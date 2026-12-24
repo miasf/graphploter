@@ -588,6 +588,20 @@ impl<'a> Build<'a> {
             };
         }
         if let Some(Elem::Tag(t)) = self.a.elems.iter().find(|e| matches!(e, Elem::Tag(_))) {
+            // 札のままで決まる式: 引数の 1 つ x ↦ x・(x, y) ↦ x と、いつも同じ元 x ↦ a（文書 32 の BA12）
+            if let OpDef::Rule(ps, body) = op {
+                let n = self.a.elems.len() as u32;
+                let plain = ps.iter().all(|p| p.len() == 1) && ps.len() == if unary { 1 } else { 2 };
+                let body = parens(body.trim()).unwrap_or(body).trim();
+                let own = ps.iter().position(|p| plain && p[0] == crate::views::unwritten(body));
+                let fixed = self.a.element(body, self.params).filter(|_| plain && own.is_none());
+                let all = 0..if unary { n } else { n * n };
+                match (own, fixed) {
+                    (Some(j), _) => return Ok(Calc::Listed(all.map(|k| if unary || j == 1 { k % n } else { k / n }).collect())),
+                    (_, Some(e)) => return Ok(Calc::Listed(all.map(|_| e).collect())),
+                    _ => {}
+                }
+            }
             return Err(format!("{} の元 {t} は値の無い文字なので、{} は演算表で決めてください（{t} を数にするなら、{t} のスライダーを足してください）", self.name(), role.sign()));
         }
         let size = |e: &Elem| if let Elem::Tuple(v) = e { v.len() } else { 1 };
@@ -963,6 +977,9 @@ pub(super) fn check_element(k: &str, text: &str, params: &Params) -> Result<(), 
     }
 }
 
+/// 文字が 3 つ以上の場合分けの数の目安（これより多いと、式が大きすぎて描けない）
+const MANY_CASES: usize = 4096;
+
 /// 元の集まりを決める条件（`(z∈D)∧(a∧_(K)z<=_(K)b)`）。代数の書き方だけなら番号の表で、約数などの数の条件は分数で調べる
 struct Candidates<'a> {
     a: &'a Algebra,
@@ -1033,25 +1050,27 @@ pub(super) fn best_cases(a: &Algebra, up: bool, z: &str, cond: &Ast, text: &str,
     let Some(f) = &a.finite else { return Err(format!("{} の台の元を並べられません", a.name)) };
     let test = Candidates::new(a, f, cond, text, params)?;
     let n = f.n as u32;
-    let row = |before: &[(String, u32)], x: &String| -> Result<String, String> {
+    let count = open.iter().try_fold(1usize, |c, _| c.checked_mul(f.n)).unwrap_or(usize::MAX);
+    if open.len() > 2 && count > MANY_CASES {
+        let names: Vec<String> = open.iter().map(|n| crate::expand::screen_name(n)).collect();
+        return Err(format!("{} の順序での{}の条件に、決まっていない文字が多すぎます（{}。元が {n} 個なので {count} 通りになります）", a.name, if up { "最大" } else { "最小" }, names.join(", ")));
+    }
+    // 文字ごとの場合分けを、内側から重ねる
+    fn split(env: &mut Vec<(String, u32)>, rest: &[String], n: u32, shown: &dyn Fn(u32) -> String, at: &dyn Fn(&[(String, u32)]) -> Result<Option<u32>, String>) -> Result<Option<String>, String> {
+        let Some((x, rest)) = rest.split_first() else { return Ok(at(env)?.map(shown)) };
         let mut cases = Vec::new();
         for e in 0..n {
-            let env: Vec<(String, u32)> = before.iter().cloned().chain([(x.clone(), e)]).collect();
-            if let Ok(top) = greatest(a, f, &test.of(&env, z)?, up) {
-                cases.push(format!("{},{}={}", shown(top), crate::views::written(x), shown(e)));
+            env.push((x.clone(), e));
+            let inner = split(env, rest, n, shown, at);
+            env.pop();
+            if let Some(v) = inner? {
+                cases.push(format!("{v},{}={}", crate::views::written(x), shown(e)));
             }
         }
-        Ok(if cases.is_empty() { "((0)/(0))".into() } else { format!("@cases({})", cases.join(";")) })
-    };
-    let out = match open {
-        [x] => row(&[], x)?,
-        [x, y] => {
-            let rows = (0..n).map(|e| Ok(format!("{},{}={}", row(&[(x.clone(), e)], y)?, crate::views::written(x), shown(e)))).collect::<Result<Vec<_>, String>>()?;
-            format!("@cases({})", rows.join(";"))
-        }
-        _ => return Err("決まっていない文字が多すぎます".into()),
-    };
-    Ok(Some(out))
+        Ok((!cases.is_empty()).then(|| format!("@cases({})", cases.join(";"))))
+    }
+    let out = split(&mut Vec::new(), open, n, shown, &|env| Ok(greatest(a, f, &test.of(env, z)?, up).ok()))?;
+    Ok(Some(out.unwrap_or_else(|| "((0)/(0))".into())))
 }
 
 /// 代数 `k` の元の集まり（`⦃z∣…⦄`・`⦃1,2⦄`・集合の名前）の番号
@@ -1189,7 +1208,7 @@ fn raw(a: &Ast) -> String {
 }
 
 /// 括弧 1 つで囲んだだけの節を外す
-fn bare(a: &Ast) -> &Ast {
+pub(super) fn bare(a: &Ast) -> &Ast {
     match a {
         Ast::Group(o, v, _) if o.trim() == "(" && v.len() == 1 => bare(&v[0].0),
         Ast::Seq(v) => {
@@ -1209,6 +1228,11 @@ fn is_statement(a: &Ast) -> bool {
         Ast::Rel(..) | Ast::Logic(..) | Ast::Not(_) | Ast::Quant(..) | Ast::Models(..) => true,
         _ => false,
     }
+}
+
+/// 空白を除いた文
+fn spaceless(t: &str) -> String {
+    t.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 /// 値の式か（文でなく）
@@ -1285,6 +1309,8 @@ impl Walk<'_> {
         match bare(a) {
             Ast::Set(k) if *k == self.a.name => Ok((0..self.f.n as u32).collect()),
             Ast::Atoms(_) => Ok(fieldnum::poset::atoms(self.f)),
+            // 台をそのまま書いた 𝒫(⦃1,2,3⦄)・⦃0,1⦄^(2)（文書 32 の BA12）
+            a if super::world().source(&self.a.name).is_ok_and(|s| s.carrier.as_ref().is_some_and(|c| !c.named && spaceless(&c.text) == spaceless(&raw(a)))) => Ok((0..self.f.n as u32).collect()),
             // 台の集合の名前 D
             Ast::Name(n, _) if super::world().source(&self.a.name).is_ok_and(|s| s.carrier.as_ref().is_some_and(|c| c.named && crate::views::unwritten(&c.text) == *n)) => Ok((0..self.f.n as u32).collect()),
             Ast::Group(o, v, _) if o.trim() == "⦃" && v.iter().all(|x| !x.1.contains('∣')) => v.iter().map(|x| self.value(&x.0)).collect(),

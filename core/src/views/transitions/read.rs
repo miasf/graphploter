@@ -251,6 +251,15 @@ fn parts(line: &str) -> Option<Vec<Part>> {
     equations(line)?.iter().map(|p| part(p)).collect()
 }
 
+/// 名前 `name` を、2 つ以上先の番号 `x_(n+2)=…` で決めている行の、進む数
+pub fn ahead(name: &str) -> Option<u32> {
+    let head = format!("{}_(", written(name));
+    crate::expand::current_defs().views.lines().iter().filter_map(|l| l.trim().strip_prefix(&head)?.split_once(')')).find_map(|(index, rest)| {
+        let k: u32 = index.split_once('+')?.1.trim().parse().ok()?;
+        (k > 1 && rest.trim_start().starts_with('=')).then_some(k)
+    })
+}
+
 /// 次の値の印 $Q^{+}$
 const PLUS: &str = "^(+)";
 

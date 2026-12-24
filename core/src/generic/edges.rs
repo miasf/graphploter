@@ -2,7 +2,7 @@
 //!
 //! - 引数が 2 つの関数 $\varphi(i,j)$ に、点の文字を 1 つだけ渡した $\varphi(p)$ は、成分を渡した $\varphi(p_1,p_2)$ と読む（前は引数の数の誤り）
 //! - $e(p,q)=\dots$ の行があれば、e とすぐ後ろの 2 つの引数は、自然対数の底との積でなく、この定義の呼び出し（[`EDGE`]）。
-//!   引数が 2 つでない $e(x+1)$・$e^x$ は、今までどおり
+//!   引数が 2 つでない $e(x+1)$・$e^x$ は、今までどおり。含意などの $i(x,y)=\dots$ も同じ（虚数単位でなく、この行の関数）
 //! - 波形の入力 $x(t)=\dots$（BA9。前は「変数 t は使えません」の誤りの行）: 0・1 の演算の行かほかの関数の定義が $x(t-2)$ のように使っていれば、x とすぐ後ろの
 //!   括弧は、座標との積でなく、この行の関数の呼び出し。括弧の無い x は、今までどおり座標
 
@@ -54,6 +54,12 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option
     let mut names: Vec<(char, usize)> = Vec::new();
     if all().any(is_edge_row) {
         names.push(('e', 2));
+    }
+    // i(x,y)=… も、虚数単位との積ではない（引数が 1 つなら、ほかの行が i(…) と使うときだけ）
+    if let Some(n) = all().filter_map(head).find(|(n, args, _)| *n == "i" && !args.contains(&"i") && args.iter().enumerate().all(|(k, a)| !args[..k].contains(a))).map(|(_, args, _)| args.len()) {
+        if n > 1 || all().any(|l| !head(l).is_some_and(|h| h.0 == "i") && calls(l, &[('i', 1)]) != l) {
+            names.push(('i', n));
+        }
     }
     for n in all().filter_map(|l| signal(l, params)).filter_map(|n| n.chars().next()) {
         let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || head(l).is_some() && signal(l, params).is_none()) && calls(l, &[(n, 1)]) != l;
@@ -181,7 +187,7 @@ impl World<'_> {
     }
 }
 
-/// 隠れた名前のうち、利用者が書いた e・x・y・z（使った定義の名前に数える）
+/// 隠れた名前のうち、利用者が書いた e・i・x・y・z（使った定義の名前に数える）
 pub(super) fn written_by_user(name: &str) -> Option<&str> {
-    name.strip_suffix(MARK).filter(|n| matches!(*n, "e" | "x" | "y" | "z"))
+    name.strip_suffix(MARK).filter(|n| matches!(*n, "e" | "i" | "x" | "y" | "z"))
 }

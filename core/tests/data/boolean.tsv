@@ -88,7 +88,7 @@
 83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	通る	1 段ごとに反転
 84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	通る	00 は固定点、ほかは 3 周期
 85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	通る	3 周期
-86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	まだ	01 と 10 が同じ先へ行くので可逆でない
+86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	通る	01 と 10 が同じ先へ行くので可逆でない
 87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	通る	節は 3 個
 88	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(\lnot x\land f(0,y,z))\lor(x\land f(1,y,z))\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(1-x)f(0,y,z)+xf(1,y,z)\right)	真	通る	1 段ずつ開く式
 89	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Diamond_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\exists y\in P\left((x,y)\in R\right)\}	点 (1,0) (2,0)	通る	
@@ -177,3 +177,20 @@
 172	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;I=\{1,2\};;L=K/I;;[3]_I=_L[5]_I	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\frac{\operatorname{lcm}(3,5)}{\gcd(3,5)}\in\{1,2\}	偽	通る	3 ⊕ 5 = 15 は入らないので違う類（数を 1 つ変えた）
 173	BA6	C=\{A\subseteq\mathbb N\mid|A|<\infty\lor|\mathbb N\setminus A|<\infty\};;\mathbb N\setminus\{1,2\}\in C	|\mathbb N\setminus(\mathbb N\setminus\{1,2\})|<\infty	真	通る	補集合が 2 個
 174	BA6	C=\{A\subseteq\mathbb N\mid|A|<\infty\lor|\mathbb N\setminus A|<\infty\};;\{2n\mid n\in\mathbb N\}\in C	|\{2n\mid n\in\mathbb N\}|<\infty\lor|\mathbb N\setminus\{2n\mid n\in\mathbb N\}|<\infty	偽	通る	偶数も奇数も無限にある
+175	BA12	G=(\mathbb Z/4\mathbb Z,+);;G\models x+x+x+x=0	\forall x\in\{0,1,2,3\}\left(\operatorname{mod}(x+x+x+x,4)=0\right)	真	通る	⊨ の中の + は G の足し算（前は数の足し算で調べて偽）
+176	BA12	v(x,y)=\begin{cases}x&\operatorname{mod}(x-y,3)=1\\y&\operatorname{mod}(x-y,3)\ne1\end{cases};;W=(\{0,1,2\},v);;W\models(x\star y)\star z=x\star(y\star z)	v(x,y)=\begin{cases}x&\operatorname{mod}(x-y,3)=1\\y&\operatorname{mod}(x-y,3)\ne1\end{cases};;\forall x,y,z\in\{0,1,2\}\left(v(v(x,y),z)=v(x,v(y,z))\right)	偽	通る	3 つの手の勝ちは結合しない。x=0,y=1,z=2（前は数の掛け算で調べて真）
+177	BA12	H=(\{1,3,7,9\},(a,b)\mapsto\operatorname{mod}(ab,10));;H\models a^2=1	\forall a\in\{1,3,7,9\}\left(\operatorname{mod}(a^2,10)=1\right)	偽	通る	3·3 = 9
+178	BA12	f(x,y,z)=(x\land y)\lor z;;L(v)=\sum_{i=1}^3(f(v)-f(v\oplus e_i));;L(1,1,0)	f(x,y,z)=(x\land y)\lor z;;3f(1,1,0)-f(0,1,0)-f(1,0,0)-f(1,1,1)	2	通る	立方体の上のラプラシアン。x・y を反転すると 0、z を反転しても 1
+179	BA12	f(x,y,z)=(x\land y)\lor z;;L(v)=\sum_{i=1}^3(f(v)-f(v\oplus e_i));;\sum_{v\in\{0,1\}^3}f(v)L(v)	f(x,y,z)=(x\land y)\lor z;;\frac12\sum_{i=1}^3\sum_{v\in\{0,1\}^3}(f(v)\oplus f(v\oplus e_i))	5	通る	値の変わる辺の数。x・y の向きに 1 本ずつ、z の向きに 3 本
+180	BA12	d(u,v)=\sum_{i=1}^3(u_i\oplus v_i);;\forall u,v,w\in\{0,1\}^3\left(d(u,w)\le d(u,v)+d(v,w)\right)	\forall A,B,C\in\mathcal P(\{1,2,3\})\left(|A\triangle C|\le|A\triangle B|+|B\triangle C|\right)	真	通る	違う成分の数の三角不等式。0・1 の組を、1 の番号の集合と見たもの
+181	BA12	m(A,B)=|A\setminus B|;;\forall A,B\in\mathcal P(\{1,2,3\})\left(m(A,B)=m(B,A)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left(|A\setminus B|=|B\setminus A|\right)	偽	通る	A = ∅、B = {1}
+182	BA12	i(x,y)=\min(1,1-x+y);;\forall x,y\in\{0,\frac12,1\}\left(i(i(x,y),y)=\max(x,y)\right)	\forall x,y\in\{0,\frac12,1\}\left(\min(1,1-\min(1,1-x+y)+y)=\max(x,y)\right)	真	通る	含意だけで「または」が書ける。i は関数の名前
+183	BA12	G=\left(\{0,\frac13,\frac23,1\},\min,\max,x\mapsto1-x,0,1\right);;a\Rightarrow_Gb=\begin{cases}1&a\le b\\b&a>b\end{cases};;G\models((x\Rightarrow y)\Rightarrow x)\Rightarrow x	c(a,b)=\begin{cases}1&a\le b\\b&a>b\end{cases};;\forall x,y\in\{0,\frac13,\frac23,1\}\left(c(c(c(x,y),x),x)=1\right)	偽	通る	x = 1/3、y = 0 で 1/3
+184	BA12	x\boxplus y=\min(1,x+y);;\forall x,y\in\{0,\frac14,\frac12,\frac34,1\}\left((1-((1-x)\boxplus y))\boxplus y=(1-((1-y)\boxplus x))\boxplus x\right)	\forall x,y\in\{0,\frac14,\frac12,\frac34,1\}\left(\min(1,1-\min(1,1-x+y)+y)=\min(1,1-\min(1,1-y+x)+x)\right)	真	通る	両辺とも max(x, y)
+185	BA12	x\boxtimes y=\max(0,x+y-1);;x\boxplus y=\min(1,x+y);;L=(\{0,\frac12,1\},\boxtimes,\boxplus,x\mapsto1-x,0,1);;L\models x\lor x=x	\forall x\in\{0,\frac12,1\}\left(\min(1,x+x)=x\right)	偽	通る	x = 1/2 で 1
+186	BA12	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\min}S;;Q_{2,1}=0.6	\max\left(\min(0.7,0.6),\min(0.2,0.5)\right)=0.6	真	通る	行列の成分の等式
+187	BA12	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\min}S;;Q_{1,2}=0.6	\max\left(\min(0.4,0.3),\min(0.9,0.8)\right)=0.6	偽	通る	0.8（番号の順を変えた）
+188	BA12	f(p,q)=p\land q;;\frac{\partial f}{\partial p}	f(x,y)=x\land y;;g(x,y)=f(0,y)\oplus f(1,y)	絵	通る	引数が座標でない関数の、微分だけの行
+189	BA12	N(F,x,y)=1-F(1-x,1-y);;N(\operatorname{luk},0.3,0.4)	1-\max(0,(1-0.3)+(1-0.4)-1)	0.7	通る	luk を名前のまま渡す
+190	BA12	(x_1,x_2)\mapsto(x_1\oplus x_2,x_1)	\operatorname{transitions}((x,y)\mapsto(\operatorname{mod}(x+y,2),x))	絵	通る	番号つきの文字の写像
+191	BA12	D=\{d\in\mathbb N\mid d\mid36\};;K=(D,\mid);;h(a,b,c)=\max_K\{z\in D\mid a\land_Kz\le_Kb\land z\le_Kc\};;h(6,2,12)	\max\{z\in\{1,2,3,4,6,9,12,18,36\}\mid\gcd(6,z)\mid2\land z\mid12\}	4	通る	決まっていない文字が 3 つの、束の順序での最大

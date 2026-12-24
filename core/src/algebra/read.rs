@@ -168,6 +168,13 @@ pub(crate) struct Source {
     pub from: Vec<String>,
 }
 
+impl Source {
+    /// 演算 1 つの構造で、その演算が +（$(\mathbb Z/4\mathbb Z,+)$）か
+    pub fn additive(&self) -> bool {
+        self.shape == Shape::One && self.ops.get(&Role::And) == Some(&OpDef::Sign('+'))
+    }
+}
+
 /// 式の一覧の、引数の無い定義の右辺・関数の引数の数
 pub(crate) struct Lines<'a> {
     pub params: &'a Params,
@@ -538,7 +545,7 @@ impl<'a> Lines<'a> {
         let t = text.trim();
         let mut cs = t.chars();
         if let (Some(c), None) = (cs.next(), cs.next()) {
-            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗".contains(c) {
+            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
         }
@@ -728,7 +735,7 @@ impl<'a> Lines<'a> {
 
     /// 演算の行 `x∧_(D)y=gcd(x,y)`・`¬_(D)x=30/x`・`x⋆y=max(0,x+y-1)`: 演算の記号・代数の名前・演算
     pub fn operation(&self, line: &str) -> Option<(char, Option<String>, OpDef)> {
-        if !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔']) {
+        if !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔', '⊞', '⊠']) {
             return None;
         }
         let toks = tokenize(line).ok()?;
@@ -785,7 +792,7 @@ impl<'a> Lines<'a> {
         match (&of, c) {
             (Some(_), _) if Role::of(c).is_some() => {}
             // 添字の無い記号は、x⋆y=1 のような等式と見分ける: 右辺が左辺の文字の式で、左辺の文字がスライダーでない
-            (None, '⋆' | '⊗' | '⊓' | '⊔') => {
+            (None, '⋆' | '⊗' | '⊓' | '⊔' | '⊞' | '⊠') => {
                 let uses = toks[eq + 1..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if names.contains(&v)));
                 let single = !toks[eq + 1..].iter().any(|t| matches!(t.tok, Tok::Rel(_)));
                 if !uses || !single || names.iter().any(|n| self.params.contains_key(*n) || n.starts_with(char::is_uppercase)) {

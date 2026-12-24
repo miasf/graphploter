@@ -256,7 +256,7 @@ impl Row<'_> {
         let mut out = String::new();
         let mut kind = Kind::Unknown;
         let mut from = a;
-        let cuts: Vec<usize> = self.outside(a, b).into_iter().filter(|&k| matches!(self.toks[k].tok, Tok::Comma | Tok::Semi)).chain([b]).collect();
+        let cuts: Vec<usize> = self.outside(a, b).into_iter().filter(|&k| matches!(self.toks[k].tok, Tok::Comma | Tok::Semi | Tok::Sym('↦'))).chain([b]).collect();
         for k in cuts {
             if from < k {
                 let item = self.formula(from, k, row)?;

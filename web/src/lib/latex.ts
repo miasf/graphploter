@@ -126,6 +126,9 @@ const SYMBOLS: Record<string, string> = {
   nvDash: '⊭',
   sqcap: '⊓',
   sqcup: '⊔',
+  // 演算の行 x⊞y=… で決める記号（文書 32 の BA12）
+  boxplus: '⊞',
+  boxtimes: '⊠',
   bullet: '*',
   centerdot: '*',
   Re: ' Re ',
@@ -1181,7 +1184,7 @@ function comparesSets(latex: string): boolean {
 /** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
 const ALGEBRA_SIGN = /(?:\\(?:cdot|times|star|otimes)|\+)\s*_\s*(?:[A-Z]|\{\s*[A-Z](?:_\{?\w+\}?)?\s*\})(?!\s*C)|\\(?:land|wedge|lor|vee|lnot|neg|Rightarrow|implies|oplus|le|leq|leqslant|ge|geq|geqslant|models|vDash|nvDash|sqcap|sqcup)\s*_/
 /** 演算 1 つだけの成分（`\\min`・`\\cap`・`T`・`x\\mapsto…`） */
-const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|sqcap|sqcup|cdot|times|sim|preceq|succeq|prec|succ|mid|le|ge|leq|geq|approx|equiv|subseteq|subset)|\\operatorname\{\w+\}|[+*<>|-]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
+const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|boxplus|boxtimes|sqcap|sqcup|cdot|times|sim|preceq|succeq|prec|succ|mid|le|ge|leq|geq|approx|equiv|subseteq|subset)|\\operatorname\{\w+\}|[+*<>|-]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
 
 /**
  * 代数の行 `K=(\{0,1\},\land,\lor,\lnot,0,1;\{1\})` と、代数の演算を使う行（文書 32 の BA2）か。この行の波括弧は、保存した行でも、
@@ -1873,7 +1876,7 @@ class Converter {
       this.i = save
       return false
     }
-    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out) && !this.structureIndex()) return false
+    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊞⊠⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out) && !this.structureIndex()) return false
     const before = this.out.trimEnd().replace(/\s*@dalembert$/, '□')
     const sub = this.arg().trim()
     if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
@@ -3682,7 +3685,7 @@ class Converter {
         }
         const rows = this.environment(env)
         // 左上に演算の記号のある行列は、見出しつきの演算表
-        if (/^[pb]matrix$/.test(env) && rows.length > 1 && /^[∧∨¬⇒⊓⊔⋆⊕∘]$/.test((rows[0][0] ?? '').trim())) {
+        if (/^[pb]matrix$/.test(env) && rows.length > 1 && /^[∧∨¬⇒⊓⊔⋆⊞⊠⊕∘]$/.test((rows[0][0] ?? '').trim())) {
           this.operationTable(rows)
           return
         }
@@ -9737,6 +9740,7 @@ function convertLatex(latex: string): string {
   // 名前の無い写像の行 z\mapsto f(z) は、等角写像の行（文書 4 の C0・D1）。z だけを受け付ける
   const anon = map ? null : latex.match(/^\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (anon) {
+    if (BIT_SIGN.test(anon[2])) return `{transitions}(${anon[1]}↦${new Converter(tokenize(anon[2])).run()})`
     if (anon[1] !== 'z') throw new LatexError('名前の無い関数 x ↦ … は、ほかの定義の引数に書いてください（例: T(x ↦ x², 3)）。行にするなら z ↦ f(z) の形です')
     return `@conformal(${new Converter(tokenize(anon[2])).run()})`
   }
@@ -10131,8 +10135,11 @@ function arrowRow(latex: string): string | null {
 const LINEAR_LHS = /^\s*(?:\\(vec|mathbf|boldsymbol)\s*(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))|(?:\\left\s*)?\(\s*x\s*,\s*y\s*(,\s*z\s*)?(?:\\right\s*)?\))\s*\\mapsto(.*)$/s
 
 /** 平面の写像の行: (名前とコロン) と、2 つの文字の組、\mapsto、右辺 */
-const LONG_MAP = /^\s*(?:([A-Za-z])\s*(?:\\colon|:|=)\s*)?(?:\\left\s*)?\(\s*((?:[A-Za-z]|\\[A-Za-z]+)(?:\s*,\s*(?:[A-Za-z]|\\[A-Za-z]+)){2,})\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$/s
-const PLANE_MAP = /^\s*(?:([A-Za-z])\s*(?:\\colon|:)\s*)?(?:\\left\s*)?\(\s*([A-Za-z]|\\[A-Za-z]+)\s*,\s*([A-Za-z]|\\[A-Za-z]+)\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$/s
+const MAP_LETTER = String.raw`(?:[A-Za-z]|\\[A-Za-z]+)(?:_(?:\d|\{\d+\}))?`
+const LONG_MAP = new RegExp(String.raw`^\s*(?:([A-Za-z])\s*(?:\\colon|:|=)\s*)?(?:\\left\s*)?\(\s*(${MAP_LETTER}(?:\s*,\s*${MAP_LETTER}){2,})\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$`, 's')
+const PLANE_MAP = new RegExp(String.raw`^\s*(?:([A-Za-z])\s*(?:\\colon|:)\s*)?(?:\\left\s*)?\(\s*(${MAP_LETTER})\s*,\s*(${MAP_LETTER})\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$`, 's')
+/** 0・1 の値の演算の記号（1 文字の写像 x \mapsto \lnot x・4 成分からの写像は、これがあるときだけ状態の動きと読む。文書 32 の BA12） */
+const BIT_SIGN = /\\(?:land|wedge|lor|vee|lnot|neg|oplus|veebar|barwedge|uparrow|downarrow|Rightarrow|implies)(?![A-Za-z])/
 /** 組だけの右辺（(x,y) そのもの・行列 × (x,y)・大きさの違う組）は、線形写像の行が読む（誤りの文も） */
 const LINEAR_TAIL = /(?:\\left\s*)?\(\s*x\s*,\s*y\s*(?:,\s*z\s*)?(?:\\right\s*)?\)\s*$/
 
@@ -10147,6 +10154,8 @@ function planeMapRow(latex: string): string | null {
     const names = long[2].split(',').map((s) => s.trim())
     if (long[1]) return convertLatex(`${long[1]}\\left(${names.join(',')}\\right)=${long[3]}`)
     const linear = names.join('') === 'xyz' && LINEAR_TAIL.test(long[3]) && !/^\s*(?:\\left\s*)?\([^()]*\)\s*$/.test(long[3].replace(/\\right\s*/g, ''))
+    if (names.length > 3 && BIT_SIGN.test(long[3])) return `{transitions}((${names.map((s) => new Converter(tokenize(s)).run().trim()).join(',')})↦${new Converter(tokenize(long[3])).run()})`
+    if (names.length > 3) throw new LatexError('4 つ以上の成分の写像は、G(a, b, c, d) = (…) のように名前を付けた行にしてください（0・1 の動きの図は transitions(G)）')
     if (names.length === 3 && !linear && long[3].trim() !== '(x,y,z)') return `{mapping}((${names.map((s) => new Converter(tokenize(s)).run()).join(',')}),${new Converter(tokenize(long[3])).run()})`
   }
   const m = latex.match(PLANE_MAP)

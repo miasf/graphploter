@@ -584,6 +584,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'Dₓf', insert: 'D_xf', ja: 'x を反転した差分（ブール微分）' },
       { label: 'DₓD_yf', insert: 'D_xD_yf', ja: '2 階のブール微分（4 つの角の値の ⊕。面を塗る）' },
+      { label: 'L(v)=Σ…', insert: 'L\\left(v\\right)=\\sum_{i=1}^3\\left(f\\left(v\\right)-f\\left(v\\oplus e_i\\right)\\right)', ja: '0・1 の組を 1 つの文字 v で受ける定義（3 変数の f の、1 つずつ反転した値との差の和）' },
       { label: '∂f/∂x=', insert: '\\frac{\\partial f}{\\partial x}=\\lnot y\\land\\lnot z', ja: '微分がこの式になる f（f の行が無いとき。解の全部の数と、その 1 つ）' },
     ],
   },
@@ -627,6 +628,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'φ⊨ψ', insert: '#?\\models_{K}#?', ja: '帰結: 左の式（, で並べる）が指定値に入る元では、いつも右も入るか' },
       { label: 'K⊨s=t', insert: 'K\\models #?=#?', ja: 'いつも等しいか' },
+      { label: 'G⊨(x⋆y)⋆z=…', insert: 'G\\models\\left(x\\star y\\right)\\star z=x\\star\\left(y\\star z\\right)', ja: '演算 1 つの構造 G の法則。⋆・並べた xy・べき x² は、どれも G の演算（足し算の G では x + y）' },
     ],
   },
   {
@@ -651,12 +653,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '代数', feature: 'algebra', label: 'x⋆y=', insert: 'x\\star y=#?', ja: '演算の定義（この行があると a ⋆ b はその値。無ければ積）。長押しで代数の演算・⊓・⊔',
+    group: '代数', feature: 'algebra', label: 'x⋆y=', insert: 'x\\star y=#?', ja: '演算の定義（この行があると a ⋆ b はその値。無ければ積）。長押しで代数の演算・⊓・⊔・⊗・⊞・⊠',
     variants: [
       { label: 'x∧ₖy=', insert: 'x\\land_{K}y=#?', ja: '集合か代数 K の ∧ を、別の行で決める' },
       { label: 'a⇒ₖb=', insert: 'a\\Rightarrow_{K}b=#?', ja: '代数 K の含意を決める' },
       { label: 'x⊓y=', insert: 'x\\sqcap y=#?', ja: '⊓ を決める（⊔ も同じ）' },
       { label: 'x⊔y=', insert: 'x\\sqcup y=#?', ja: '⊔ を決める' },
+      { label: 'x⊗y=', insert: 'x\\otimes y=#?', ja: '⊗ を決める（この行が無ければ、行列のクロネッカー積）' },
+      { label: 'x⊞y=', insert: 'x\\boxplus y=#?', ja: '⊞ を決める（この行の無い a ⊞ b は誤り）' },
+      { label: 'x⊠y=', insert: 'x\\boxtimes y=#?', ja: '⊠ を決める' },
     ],
   },
   {
@@ -861,6 +866,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '状態', feature: 'transitions', label: 'x_{n+1}=…⊕…', insert: '\\left(x_{n+1},y_{n+1}\\right)=\\left(x_n\\oplus y_n,x_n\\right)', ja: '0・1 の連立の漸化式。4 つの状態の動きの図（長押しで写像の形・入力のある形）',
     variants: [
       { label: '(x,y)↦(…)', insert: '\\left(x,y\\right)\\mapsto\\left(x\\land y,x\\lor y\\right)', ja: '写像の形（名前なし）' },
+      { label: '(a,b,c,d)↦(…)', insert: '\\left(a,b,c,d\\right)\\mapsto\\left(b,c,d,a\\oplus b\\right)', ja: '4 つの値を 1 つずつずらす写像（16 個の状態）' },
       { label: "Q'=T⊕Q", insert: "Q'=T\\oplus Q", ja: '次の値 Q′。決めていない文字 T は入力（矢印の字）' },
       { label: "Q'=(J∧¬Q)∨…", insert: "Q'=\\left(J\\land\\lnot Q\\right)\\lor\\left(\\lnot K\\land Q\\right)", ja: '入力が 2 つの記憶素子' },
     ],
@@ -1024,7 +1030,9 @@ function isAlgebraText(text: string): boolean {
   if (parts.filter((p) => p.trim() !== '').length === 2 && /^(?:[⦃(]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:<=|>=|[≼≽∣⊆⊇⊂⊃])$/.test(op)) return true
   // 構造（文書 31 の LF6）: 距離 (D,d)・関係 (D,∼)・集合の族 (X,⦃…⦄)・作用 (G,X,(g,x)↦…)
   if (parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|[A-Z](?:_\d+)?$)/.test(set) && (/^(?:[-×∼≼≽≺≻≈≡∣<>=⊂⊆]|<=|>=|(?:d|\{?rho\}?|\{delta\})(?:_\d+)?|⦃.*|\{cal_P\}.*)$/s.test(op) || (more ?? '').includes('↦'))) return true
-  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
+  // 小文字の名前の演算 (⦃0,1,2⦄,v)（文書 32 の BA12）
+  if (parts.length > 2 && /^[⦃ℤ]/.test(set) && /^[a-z](?:_[0-9]+)?$/.test(op)) return true
+  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗⊞⊠+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
 /** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
@@ -1055,8 +1063,8 @@ export function viewDefinitionName(source: string): string | null {
   if (flow) return plainName(flow[1])
   // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…・x⋆y=… は D∧・D¬・⋆、組の行 K=(…)・演算表の行は K
   const operands = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'
-  const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒⊓⊔⋆⊗])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)
-  if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
+  const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒⊓⊔⋆⊗⊞⊠])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)
+  if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗⊞⊠'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）

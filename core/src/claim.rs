@@ -840,7 +840,8 @@ fn claim_shape(e: &Expr) -> bool {
 fn is_definition(l: &Expr) -> bool {
     match l {
         Expr::Var(name) => coord_index(name).is_none(),
-        Expr::Index { .. } => true,
+        // 値が行列の名前の成分 Q_{2,1} は、決まった値（文書 32 の BA12）
+        Expr::Index { name, index } => !(matches!(&**index, Expr::Tuple(v) if v.len() == 2) && crate::expand::is_matrix_name(name)),
         Expr::Apply { primes: 0, .. } => crate::expand::definition_line(l).is_some(),
         _ => false,
     }

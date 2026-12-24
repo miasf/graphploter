@@ -254,7 +254,9 @@ fn value_row(row: &Row, e: &Expr, height: bool) -> Result<Shaped, String> {
             if vars.is_empty() && !whole {
                 return Ok(Shaped::No);
             }
-            let Some(last) = vars.iter().map(|v| crate::equation::coord_index(v).map(|k| k + 1)).collect::<Option<Vec<_>>>() else { return Ok(Shaped::No) };
+            let Some(last) = vars.iter().map(|v| crate::equation::coord_index(v).map(|k| k + 1)).collect::<Option<Vec<_>>>() else {
+                return if height { Ok(Shaped::No) } else { named_change(row, &mut x, e, &body, &vars) };
+            };
             (body, last.into_iter().max().unwrap_or(0).max(change::arity(&mut x, e).unwrap_or(0)))
         }
         _ => return Ok(Shaped::No),
@@ -268,6 +270,44 @@ fn value_row(row: &Row, e: &Expr, height: bool) -> Result<Shaped, String> {
     let Ok(t) = over("この式", vars, &body, row.params) else { return Ok(Shaped::No) };
     let picture = draw::Picture { row, name: "この式".into(), t: &t, change: change.as_ref() };
     Ok(Shaped::Scene(if change.is_some() { picture.change() } else { picture.function() }))
+}
+
+/// 引数が座標でない関数 $f(p,q)$ の、微分だけの行 $\frac{\partial f}{\partial p}$: 引数を成分の順に並べた立方体（$g(p,q)=\frac{\partial f}{\partial p}$ と同じ絵）
+fn named_change(row: &Row, x: &mut Expander, e: &Expr, body: &Expr, vars: &[String]) -> Result<Shaped, String> {
+    let mut f = e;
+    while let Expr::Binder { op, body, .. } = f {
+        if op != "diff" {
+            return Ok(Shaped::No);
+        }
+        f = body;
+    }
+    if let Expr::Op { op, args } = f {
+        f = args.get(1).filter(|_| op == "ddir").unwrap_or(f);
+    }
+    if std::ptr::eq(f, e) {
+        return Ok(Shaped::No);
+    }
+    let args = match f {
+        Expr::Var(name) => match x.defs.get(name) {
+            Some(crate::expand::Def::Function { args, .. }) => args.clone(),
+            _ => return Ok(Shaped::No),
+        },
+        // 引数の名前を並べた f(p,q)
+        Expr::Apply { primes: 0, args, .. } => {
+            let names: Vec<String> = args.iter().filter_map(|a| if let Expr::Var(v) = a { Some(v.clone()) } else { None }).collect();
+            if names.len() != args.len() || names.iter().enumerate().any(|(k, n)| names[..k].contains(n)) {
+                return Ok(Shaped::No);
+            }
+            names
+        }
+        _ => return Ok(Shaped::No),
+    };
+    if args.len() < 2 || !vars.iter().all(|v| args.contains(v)) || !is_boolean(body) {
+        return Ok(Shaped::No);
+    }
+    let Some(change) = change::find(x, e, &args) else { return Ok(Shaped::No) };
+    let Ok(t) = over("この式", args, body, row.params) else { return Ok(Shaped::No) };
+    Ok(Shaped::Scene(draw::Picture { row, name: "この式".into(), t: &t, change: Some(&change) }.change()))
 }
 
 /// `Inf_x(f)` だけの行: 値の図の代わりに、光る辺の立方体

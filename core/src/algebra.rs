@@ -100,6 +100,8 @@ pub struct World {
     values: BTreeMap<String, String>,
     /// 集合と読める名前
     sets: BTreeSet<String>,
+    /// 演算表の行の名前
+    tables: BTreeSet<String>,
     /// 表ができてから中身の決まる切れ端（[`Later`]。仮の字の番号の順）
     later: RefCell<Vec<Later>>,
 }
@@ -222,6 +224,8 @@ fn star_name(c: char) -> String {
     let word = match c {
         '⋆' => "star",
         '⊗' => "otimes",
+        '⊞' => "boxplus",
+        '⊠' => "boxtimes",
         '⊓' => "sqcap",
         _ => "sqcup",
     };
@@ -233,7 +237,7 @@ const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_("
 
 /// 代数の書き方があるかもしれない行か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆', '⊞', '⊠']) || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
 }
 
 /// `K=(集合, …)` の形か
@@ -341,6 +345,7 @@ impl World {
                 out.names.insert(name);
             }
         }
+        out.tables = table.tables.keys().cloned().collect();
         out.values = table.values();
         out.sets = out.values.keys().filter(|n| table.carrier(&crate::views::written(n)).is_some()).cloned().collect();
         for (k, s) in out.sources.iter_mut() {
@@ -396,6 +401,7 @@ impl World {
             Some(Ok(s)) => Ok(s.clone()),
             Some(Err(e)) => Err(e.clone()),
             None if self.sliders.contains(k) => Err(format!("{k} は数のスライダーなので、代数として使えません（スライダーか代数の、どちらかの名前を変えてください）")),
+            None if self.sets.contains(k) => Err(format!("代数 {k} の行がありません。{k} は集合だけの行なので、演算を付けるには、{k} = (集合, 演算) の形の行にしてください（例: G = ({k}, (x, y) ↦ …) と x ⋆_G y）")),
             None => Err(format!("代数 {k} の行がありません（{k} = (台, ∧, ∨, ¬, 0, 1) の行を書いてください。⇒ だけなら、2 変数の関数 {k}(x, y) = … の行でも使えます）")),
         }
     }
@@ -511,7 +517,7 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
                     OpDef::Sign('¬') => "¬x".to_string(),
                     OpDef::Sign('×') => "x*y".to_string(),
                     OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '-' | '*')) => format!("x{c}y"),
-                    OpDef::Sign(c @ ('⋆' | '⊗' | '⊓' | '⊔')) => match stars.get(c) {
+                    OpDef::Sign(c @ ('⋆' | '⊗' | '⊓' | '⊔' | '⊞' | '⊠')) => match stars.get(c) {
                         Some(f) => format!("{f}(x,y)"),
                         None => return Err(format!("{k} の演算 {c} が決まっていません（x {c} y = … の行を書いてください）")),
                     },
@@ -719,7 +725,8 @@ pub(crate) fn residuum(n: &str) -> bool {
 pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let world = world();
     let star = !world.stars.contains_key(&'⋆');
-    let plain = |l: &str| if star && l.contains('⋆') { l.replace('⋆', "*") } else { l.to_string() };
+    // 定義の無い ⋆ は積。G ⊨ の中では、G の演算（読み手が見分ける）
+    let plain = |l: &str| if star && l.contains('⋆') && !l.contains(['⊨', '⊭']) { l.replace('⋆', "*") } else { l.to_string() };
     let mut out = Vec::new();
     let mut touched: Vec<(String, Vec<String>)> = Vec::new();
     let mut inner: Vec<String> = Vec::new();
@@ -770,6 +777,12 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
             continue;
         }
         *r = plain(r);
+        // 演算表 T を関数のように T(a,b) と使った行
+        let called = |t: &str| r.match_indices(&format!("{}(", crate::views::written(t))).any(|(at, _)| !r[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '{' | '@')));
+        if let Some(t) = world.tables.iter().find(|t| called(t)) {
+            let t = crate::expand::screen_name(t);
+            return Err(format!("{t} は演算表なので、{t}(a, b) とは書けません。K = (台の集合, {t}) の行を足して、a ⋆_K b か K ⊨ … と書いてください"));
+        }
         if let Some((k, h)) = world.quotient(r) {
             // 保存した行では、波括弧が丸括弧で届く
             let h = &read::set_text(h);
@@ -790,7 +803,7 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         let Some(reader) = Reader::new(r, &world) else { continue };
         let a = match reader.whole() {
             Ok(a) => a,
-            Err(e) if reader.hit.get() || r.contains(['⊨', '⊭', '⊓', '⊔']) => return Err(e),
+            Err(e) if reader.hit.get() || r.contains(['⊨', '⊭', '⊓', '⊔', '⊞', '⊠']) => return Err(e),
             Err(_) => continue,
         };
         if !reader.hit.get() {
@@ -817,6 +830,8 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         let family = tables.is_some_and(|k| world.source(k).is_ok_and(|s| set_like(&s))) && a.gathers();
         let query = match (&*a, tables) {
             (Ast::Models(..), _) => Some(Query::Models(asked)),
+            // 部分集合の代数の順序での最大の元だけの行は、その元（集合を並べた値は、行に直すと数の並びと読まれる）
+            (a, _) if matches!(eval::bare(a), Ast::Best(k, ..) if world.flavors.get(k) == Some(&Flavor::Sets)) => Some(Query::Statement(used[0].clone(), asked)),
             // 関係の定義 x∼y⇔x⊕_K y∈I は、真偽を調べる文ではない
             (_, Some(k)) if used.len() == 1 && !family && !relation && !reader.counted => Some(Query::Statement(k.clone(), asked)),
             _ => None,
@@ -1396,5 +1411,5 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
 
 /// 字句が代数の添字を取る演算か（一般の定義の引数の種類「代数」の見分け）
 pub(crate) fn takes_index(t: &Tok) -> bool {
-    matches!(t, Tok::Rel(_) | Tok::Plus | Tok::Star | Tok::Cross) || matches!(t, Tok::Sym('⋆' | '⊗')) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
+    matches!(t, Tok::Rel(_) | Tok::Plus | Tok::Star | Tok::Cross) || matches!(t, Tok::Sym('⋆' | '⊗' | '⊞' | '⊠')) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
 }

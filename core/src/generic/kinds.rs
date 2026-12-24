@@ -229,11 +229,14 @@ fn function(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
                 let right = format!("@indicator(@cases(1, x∈{}; 0))", written(&v["one_".len()..]));
                 return lambda(world, &["x".into()], &right, locals).map(Some);
             }
-            // 組み込みの関数は、隠れた定義 1 つに
-            Some(Tok::Func(_) | Tok::Recip(..)) => {
+            // 組み込みの関数は、隠れた定義 1 つに（min・gcd・luk などは、2 つの引数の演算。文書 32 の BA12）
+            Some(t @ (Tok::Func(_) | Tok::Recip(..) | Tok::Var(_))) if !matches!(t, Tok::Var(v) if v != "luk" || locals.contains(v) || world.params.contains_key(v)) => {
+                use crate::functions::Func;
                 let name = arg.trim();
+                let two = matches!(t, Tok::Var(_) | Tok::Func(Func::Min | Func::Max | Func::Gcd | Func::Lcm));
                 let key = format!("{name}{MARK}").chars().filter(|c| c.is_alphabetic()).collect();
-                let text = world.hide(key, "x", &format!(" {name} (x)"), true);
+                let list = if two { "x,y" } else { "x" };
+                let text = world.hide(key, list, &format!(" {name} ({list})"), true);
                 return Ok(Some(Taken::text(world, text, locals)));
             }
             _ => return Ok(None),
