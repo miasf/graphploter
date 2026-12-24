@@ -105,7 +105,7 @@
 - `implicit_maps/given.rs`・`points.rs`: 集合・点・行列を渡した値ごとに解く。候補は条件に入れて `judge` で確かめる
 - `implicit_maps/say.rs`: 4 通りの文・足す条件のボタン・定義の行。`views/condition_maps.rs`: 縦線の判定の絵
 - 画面: `latex.ts` の `conditionMap`・`params.ts` の `conditionMapName`。サンプルは `samples/views/conditionMaps.ts`（5 個）、キーは「:⇔」の長押し
-- テスト: `core/tests/condition_maps.rs`（11 個。短い名前との対と、2 つ以上・無い・断る例）・`web/src/lib/latexConditionMaps.test.ts`
+- テスト: `core/tests/condition_maps.rs`（12 個。短い名前との対と、2 つ以上・無い・断る例。無作為な条件 50 個の答えを、刻んで数えた根の数と比べるものも）・`web/src/lib/latexConditionMaps.test.ts`
 
 **決めたこと**
 

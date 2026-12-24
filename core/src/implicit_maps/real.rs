@@ -52,7 +52,8 @@ struct Part {
     everywhere: Option<bool>,
 }
 
-pub(super) fn decide(map: &Map, f: &Formula, params: &Params) -> Found {
+/// `light`: 式と傾きだけで決め、重い文の判定は使わない（足す条件のボタンを探すとき）
+pub(super) fn decide(map: &Map, f: &Formula, params: &Params, light: bool) -> Found {
     let ask = Ask { args: &map.args, value: &map.value, params };
     let letters: Vec<String> = map.args.iter().chain([&map.value]).cloned().collect();
     let lookup = |n: &str| crate::expand::set_def(n);
@@ -63,6 +64,9 @@ pub(super) fn decide(map: &Map, f: &Formula, params: &Params) -> Found {
         Some(p) => ask.joined(p),
         None => Found::default(),
     };
+    if light {
+        return out;
+    }
     let quant = |exists: bool, v: &str, body: Formula| Formula::Quant { exists, var: v.into(), range: None, body: Box::new(body) };
     if out.single.is_none() {
         let (a, b) = (format!("{}′", map.value), format!("{}″", map.value));
@@ -71,7 +75,7 @@ pub(super) fn decide(map: &Map, f: &Formula, params: &Params) -> Found {
         out.many = ask.several(f, out.branches.as_deref());
         out.single = if out.many.is_some() { Some(false) } else { judge::truth(&ask.all(quant(false, &a, quant(false, &b, same))), params) };
     }
-    if out.everywhere.is_none() {
+    if out.everywhere.is_none() && out.single != Some(false) {
         let some = quant(true, &map.value, f.clone());
         out.everywhere = judge::truth(&ask.all(some.clone()), params);
         if out.everywhere == Some(false) && out.domain.is_none() {

@@ -42,7 +42,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let curve = |row: &Row| crate::expand::isolated(|| crate::figure_of(&p.text, row, &row.view, &ranges)).ok();
     if p.faint {
         if let Some(f) = curve(row) {
-            out.line(Layer { role: Role::Faint, points: f.lines, ..Default::default() }.named("候補の枝（値は 1 つに決まりません）"));
+            out.line(Layer { role: Role::Faint, points: f.lines, ..Default::default() });
         }
         return Ok(Shaped::Scene(out));
     }

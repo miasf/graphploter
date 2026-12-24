@@ -402,11 +402,11 @@ pub(super) fn candidates(a: &Answer, args: &[String], sheet: &[String], params: 
         real::values(map, &f, &at, &inside)
     })?;
     let name = call(map, args);
+    // 説明は 1 行に（値の行と替わっても、高さが変わらないように）。理由と例は、決める行にある
     let kind = match found.as_deref() {
         None => a.why.clone(),
-        Some([]) => format!("{name} の候補は見つかりません（条件を満たす {} が無い）", pretty_name(&map.value)),
-        Some([v]) => format!("{name} の候補は {} だけ。{}", say::values(std::slice::from_ref(v)), a.why),
-        Some(v) => format!("1 つに決まりません: {name} の候補は {}", say::values(v)),
+        Some([]) => format!("1 つに決まりません（{name} の候補は無い）"),
+        Some(v) => format!("1 つに決まりません（{name} の候補 {} 個）", v.len()),
     };
     // 値の行と同じ高さの、候補の集合（条件を足して 1 つに決まると、同じ場所が値の行に替わる）
     let notes = found.as_deref().and_then(|v| say::set(v, params)).into_iter().collect();

@@ -40,6 +40,9 @@
     }).filter((p) => p.text !== '')
   }
 
+  /** 条件で写像を決める行（使うだけの行は、説明が 1 行に収まるので、高さを取らない） */
+  const conditionRow = $derived(scene?.feature === 'condition_maps' && !!item.def)
+
   /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` のときだけ） */
   function hold(node: HTMLElement, on: boolean) {
     let [width, tallest] = [0, 0]
@@ -85,7 +88,7 @@
 </script>
 
 <!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
-<div use:hold={scene?.feature === 'condition_maps'} class:condition={scene?.feature === 'condition_maps'} class:reserve={scene?.feature === 'condition_maps' && item.usedParams.length > 0}>
+<div use:hold={conditionRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
 {#if scene}
   {#if !item.error}
     {#each scene.notes as note, n (n)}
@@ -127,6 +130,10 @@
   /* 注の行（式の入った 1 行）に替わっても、同じ高さ */
   .condition .actions {
     margin-top: 12px;
+  }
+  .condition .answer {
+    height: 21px;
+    line-height: 21px;
   }
   .reserve {
     min-height: 84px;

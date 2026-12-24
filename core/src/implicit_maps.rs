@@ -392,7 +392,7 @@ fn decided(map: &Map, body: &str, params: &Params) -> Result<Answer, String> {
     if whole::wanted(&f, &map.value) {
         return Ok(whole::answer(map, &f, params));
     }
-    let found = real::decide(map, &f, params);
+    let found = real::decide(map, &f, params, false);
     Ok(say::real(map, body, found, params))
 }
 

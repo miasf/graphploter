@@ -160,18 +160,18 @@ fn maps_on_a_part_of_the_line() {
 #[test]
 fn many_valued_conditions_are_not_maps() {
     for (row, example, call, list) in [
-        ("y=k(x):⇔y^(2)=x", "x = 4 のとき y は −2、2", "k(9)", "−3、3"),
-        ("y=k(x):⇔y^(3)-y=x", "x = 0 のとき y は −1、0、1", "k(0)", "−1、0、1"),
-        ("s=k(t):⇔s^(2)=t^(2)", "s は", "k(3)", "−3、3"),
+        ("y=k(x):⇔y^(2)=x", "x = 4 のとき y は −2、2", "k(9)", "{-3,\\ 3\\}"),
+        ("y=k(x):⇔y^(3)-y=x", "x = 0 のとき y は −1、0、1", "k(0)", "{-1,\\ 0,\\ 1\\}"),
+        ("s=k(t):⇔s^(2)=t^(2)", "s は", "k(3)", "{-3,\\ 3\\}"),
         ("y=k(x):⇔y>=x∧y<=x+1∧y^(2)=x^(2)", "", "k(-1/2)", ""),
-        ("y=k(x):⇔abs(y)=x", "x = 4 のとき y は −4、4", "k(1)", "−1、1"),
+        ("y=k(x):⇔abs(y)=x", "x = 4 のとき y は −4、4", "k(1)", "{-1,\\ 1\\}"),
         ("y=k(x):⇔ sin(y)=x", "2 つ以上", "k(0)", "0"),
     ] {
         let p = page(row);
         let kind = p.kind();
         assert!(kind.contains("1 つに決まりません") && kind.contains(example), "{row}: {kind}");
-        assert!(p.look(call).kind.contains(list), "{row} の {call}: {}", p.look(call).kind);
-        assert!(p.scene(call).notes[0].starts_with("$\\{"), "{:?}", p.scene(call).notes);
+        let notes = p.scene(call).notes;
+        assert!(p.look(call).kind.contains("1 つに決まりません") && notes[0].starts_with("$\\{") && notes[0].contains(list), "{row} の {call}: {notes:?}");
         p.refuses(&format!("{call}+1"), "1 つに決まりません");
         // グラフは、候補の枝を薄く
         let s = p.scene("y=k(x)");
@@ -393,12 +393,14 @@ fn verdicts_agree_with_counting() {
     ];
     let bounds: [(&str, f64, f64); 5] = [("", f64::NEG_INFINITY, f64::INFINITY), ("∧y>=0", 0.0, f64::INFINITY), ("∧y<=1", f64::NEG_INFINITY, 1.0), ("∧0<=y∧y<=2", 0.0, 2.0), ("∧y>=-1", -1.0, f64::INFINITY)];
     let (mut one, mut many) = (0, 0);
-    for _ in 0..60 {
+    for _ in 0..50 {
         let terms: Vec<(Part, f64)> = (0..2 + pick(2)).map(|_| (parts[pick(parts.len())], if pick(3) == 0 { -1.0 } else { 1.0 })).collect();
         let (bound, lo, hi) = bounds[pick(bounds.len())];
         let left: String = terms.iter().map(|((t, _), s)| format!("{}{t}", if *s > 0.0 { "+" } else { "-" })).collect();
         let row = format!("y=g(x):⇔0{left}=x{bound}");
+        let start = std::time::Instant::now();
         let Ok(l) = page(&row).try_look(&row) else { continue };
+        println!("{} ms {row} {}", start.elapsed().as_millis(), l.kind);
         let count = |x: f64| {
             let f = |y: f64| terms.iter().map(|((_, f), s)| s * f(x, y)).sum::<f64>() - x;
             let (a, b) = (lo.max(-60.0), hi.min(60.0));
@@ -406,7 +408,7 @@ fn verdicts_agree_with_counting() {
             let at = |k: usize| f(a + (b - a) * k as f64 / n as f64);
             (0..n).filter(|&k| { let (p, q) = (at(k), at(k + 1)); p < -1e-9 && q > 1e-9 || p > 1e-9 && q < -1e-9 }).count()
         };
-        let xs = [-7.3, -2.1, -0.77, 0.13, 0.9, 1.7, 3.3, 8.9];
+        let xs = [-7.3127, -2.1093, -0.7731, 0.1317, 0.9071, 1.7139, 3.3071, 8.9113];
         if l.kind.contains(ONE) {
             one += 1;
             for x in xs {

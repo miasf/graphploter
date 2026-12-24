@@ -52,7 +52,7 @@ pub(super) fn set(v: &[Given], params: &Params) -> Option<String> {
     };
     let list: Vec<String> = v.iter().take(6).map(one).collect::<Option<_>>()?;
     let more = if v.len() > 6 { ",\\ \\dots" } else { "" };
-    (!list.is_empty()).then(|| format!("$\\{{{}{more}\\}}$", list.join(",\\ ")))
+    Some(format!("$\\{{{}{more}\\}}$", list.join(",\\ ")))
 }
 
 /// 引数の値 `x = 4`
@@ -228,7 +228,7 @@ fn extras(map: &Map, body: &str, found: &Found, params: &Params) -> Vec<(String,
         let part = |s: &str| if s.starts_with('-') { format!("({s})") } else { s.to_string() };
         let more: Vec<String> = [lo.map(|a| format!("{y}≥{}", part(a))), hi.map(|b| format!("{y}≤{}", part(b)))].into_iter().flatten().collect();
         let Ok(f) = crate::parser::parse_formula(&format!("({body})∧{}", more.join("∧")), &crate::expand::names()) else { continue };
-        let new = real::decide(map, &f, params);
+        let new = real::decide(map, &f, params, true);
         if new.single != Some(true) {
             continue;
         }
@@ -278,8 +278,9 @@ fn picture(map: &Map, body: &str) -> Option<Picture> {
 pub(super) fn branches(a: &Answer) -> Shown {
     Shown {
         name: a.map.name.clone(),
-        kind: a.why.clone(),
-        notes: vec!["候補の枝を全部、薄く描いています".into()],
+        // 1 行に（グラフの行と替わっても、高さが変わらないように）
+        kind: format!("候補の枝を全部描いています（{} は 1 つに決まりません）", name(&a.map)),
+        notes: Vec::new(),
         uses: a.shown.uses.clone(),
         extra: Vec::new(),
         picture: a.shown.picture.clone().map(|p| Picture { faint: true, ..p }),
