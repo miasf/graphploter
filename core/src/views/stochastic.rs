@@ -85,7 +85,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if !lines.iter().any(|l| maybe(l)) {
         return None;
     }
-    let (states, noises) = sde::named_processes(&lines);
+    let (mut states, mut noises) = sde::named_processes(&lines);
+    // スライダー・ほかの行で決めた名前は、方程式の右辺に dW_t と書いてあっても、そちら
+    let declared: Vec<String> = lines.iter().filter_map(|l| sde::wieners(l)).flatten().collect();
+    states.retain(|n| !params.contains_key(n));
+    noises.retain(|n| !params.contains_key(n) && (declared.contains(n) || !decided(n, &lines, params)));
     let mut wanted: Vec<String> = Vec::new();
     for l in &lines {
         for op in ["@ito(", "@strat("] {
@@ -648,12 +652,11 @@ fn equality(row: &Row, sides: [&str; 2], mine: bool, mut notes: Vec<String>) -> 
         s.note("両辺を、端の値と時間の積分 ∫ g(W_t, t) dt に直して（伊藤の公式）、式のまま比べました");
         let k = row.settings.number("sample", 1.0).max(1.0) as u64 - 1;
         if let (Some(a), Some(b)) = (on_path(&all[0], k, row.params), on_path(&all[1], k, row.params)) {
-            let why = match verdict {
-                Verdict::Same(_) => "差は、刻みの幅の誤差",
-                Verdict::Unknown => "刻みの幅の誤差があるので、近くても等しいとは言えません",
-                _ => "刻みの幅の誤差を含む",
-            };
-            s.note(format!("標本 {} 本目の道の数値は、左 {}、右 {}（{why}）", k + 1, short4(a), short4(b)));
+            s.note(format!("標本 {} 本目の道: 左 {}、右 {}", k + 1, short4(a), short4(b)));
+            s.note(match verdict {
+                Verdict::Unknown => "道の数値には刻みの誤差があるので、近くても等しいとは言えません",
+                _ => "道の数値は参考です（刻みの幅の誤差を含みます。真偽には使っていません）",
+            });
         }
     }
     notes.into_iter().for_each(|n| s.note(n));

@@ -213,7 +213,7 @@ fn the_value_row_names_its_path() {
     assert!(a.contains("伊藤積分の値") && a.contains("標本 1 本目") && b.contains("標本 2 本目") && a != b, "{a} {b}");
     let scene = s.scene(k);
     let notes = scene.notes.join("\n");
-    assert!(notes.contains("W_1²−1") && notes.contains("平均 0・分散 2"), "{notes}");
+    assert!(notes.contains("W_1²−1") && notes.contains("平均 0、分散 2"), "{notes}");
     assert!(notes.contains("ストラトノビッチ"), "{notes}");
     // 中身が時刻だけなら正規分布。分散 ∫₀²t²dt = 8/3
     let t = sheet("@ito(t,W,0,2)(t)").0.scene(0).notes.join("\n");
@@ -238,6 +238,9 @@ fn bars_get_finer() {
     assert_eq!(t.part, Part::Shown);
     t.data.chunks(2).zip(&f.times).for_each(|(r, n)| assert_eq!(r[1], 6.0 * n));
     assert_eq!(points(&scene.fills[0]).len() as f64, 6.0 * f.times.iter().sum::<f64>());
+    // 点は、間が 32 個までの段だけ
+    let t = f.tracks.iter().find(|t| matches!(t.target, Target::Points(_))).unwrap();
+    t.data.chunks(2).zip(&f.times).for_each(|(r, n)| assert_eq!(r[1], if *n <= 32.0 { *n } else { 0.0 }));
 }
 
 /// 2 次変分
@@ -288,6 +291,11 @@ fn own_names_win() {
     // スライダー・関数の W は、確率積分にしない
     for t in ["$W=3;;@int(W,0,1)(2W)", "W(x)=x^(2);;@int(W,0,1)(2W)"] {
         assert!(!format!("{:?}", plain(t)).contains("伊藤"), "{t}: {:?}", plain(t));
+    }
+    // 方程式に dW_t があっても、W のスライダー・行があれば、∫2W dW はふつうの積分
+    for t in ["$W=3;;$X0=1;;dX_(t)=X_(t) dW_(t);;y=@int(W,0,1)(2W)", "$X0=1;;dX_(t)=X_(t) dW_(t);;W=3;;y=@int(W,0,1)(2W)"] {
+        let (s, k) = sheet(t);
+        assert!((s.graph(k, &[0.0])[0] - 1.0).abs() < 1e-9, "{t}");
     }
     // ほかの文字の積分・合成 ∘ は、今までどおり
     assert!((sheet("y=@int(x,0,1)(2x)").0.graph(0, &[0.0])[0] - 1.0).abs() < 1e-9);

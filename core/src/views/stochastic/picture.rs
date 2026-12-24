@@ -1,6 +1,7 @@
 //! 積分 1 つの行の絵（文書 41 の CG5）: 横が時刻の図に、中身 $f(W_t,t)$ の道と、間ごとの柱を 2 種類。左の端の高さ（伊藤）と、両端の平均の高さ
 //! （ストラトノビッチ）。それぞれ「高さ × その間の道の増え」を足したものが和で、▶ で間を半分ずつにすると、和の差が
-//! $\frac12\int f'\,dt$（$f=2W$ なら $T$）に近づく。点は、柱の上の角（左の端・平均）
+//! $\frac12\int f'\,dt$（$f=2W$ なら $T$）に近づく。点は、左の端の柱の上の角。細かい段では線と点が重なって塗りが見えなくなるので、
+//! 平均の柱は上の辺だけにし、点は描かない。色は、小さなグラフの系列（和 2 つと差）とそろえる
 
 use super::super::random::{self, num, short};
 use super::super::sde::{self, Integral, Kind};
@@ -13,6 +14,8 @@ use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, S
 /// 分ける段の数の上限（$2^k$ 個まで）と、初めに見せる段
 const LEVELS: u32 = 9;
 const SHOWN: usize = 3;
+/// 枠の全部と点を描く、間の数の上限
+const PLAIN: usize = 32;
 
 /// 式の時刻だけを替えた、同じ量の値の節
 fn moved(e: &Expr, at: Expr) -> Expr {
@@ -28,7 +31,7 @@ pub(super) fn scene(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr)
     let value = super::on_path(all, sample, params).ok_or("この道では、積分の値が決まりません（中身の値の無い所を通ります）")?;
     let (a, b) = (random::constant(&i.from, params).unwrap_or(0.0), random::constant(at, params).ok_or("積分の上の端は、決まった数にしてください")?);
     let name = if i.kind == Kind::Ito { "伊藤積分" } else { "ストラトノビッチ積分" };
-    let mut s = Scene::new(format!("{name}の値 {}（標本 {} 本目の道）", short4(value), sample + 1));
+    let mut s = Scene::new(format!("{name}の値 {}（標本 {} 本目）", short4(value), sample + 1));
     about(row, all, i, at, sample, &mut s);
     if !row.draw || b <= a {
         return Ok(s);
@@ -86,9 +89,13 @@ pub(super) fn scene(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr)
             let (low, mean) = (finite(fs[p]), 0.5 * (finite(fs[p]) + finite(fs[q])));
             let c = [place(t, 0.0), place(u, 0.0), place(u, low), place(t, low)];
             left.extend([c[0], c[1], c[2], c[0], c[2], c[3]]);
-            tops.push(c[3]);
-            // 平均の柱は枠だけ（塗りが重なって、左の端の柱を隠さないように）
-            middle.extend([place(t, 0.0), place(t, mean), place(u, mean), place(u, 0.0), BREAK]);
+            if n <= PLAIN {
+                tops.push(c[3]);
+                // 平均の柱は枠だけ（塗りが重なって、左の端の柱を隠さないように）
+                middle.extend([place(t, 0.0), place(t, mean), place(u, mean), place(u, 0.0), BREAK]);
+            } else {
+                middle.extend([place(t, mean), place(u, mean), BREAK]);
+            }
             ito += low * (xs[q] - xs[p]);
             strat += mean * (xs[q] - xs[p]);
         }
@@ -98,17 +105,17 @@ pub(super) fn scene(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr)
         sums[0].push(ito);
         sums[1].push(strat);
         sums[2].push(strat - ito);
-        texts.push(format!("{n} 個の間：左の端の和 {}、平均の和 {}、差 {}", short4(ito), short4(strat), short4(strat - ito)));
+        texts.push(format!("左の端 {}、平均 {}、差 {}", short4(ito), short4(strat), short4(strat - ito)));
     }
     let shown = SHOWN.min(levels as usize);
-    s.fill(Layer::new(Role::Result, &left).named("左の端の柱（伊藤）"));
+    s.fill(Layer::new(Role::Main, &left).named("左の端の柱（伊藤）"));
     tracks.push(Track { target: Target::Fills(s.fills.len() - 1), part: Part::Shown, data: ranges[0].clone() });
-    let bars = s.line(Layer::new(Role::Warn, &middle).named("両端の平均の柱（ストラトノビッチ）"));
+    let bars = s.line(Layer::new(Role::Main, &middle).tone(1).named("両端の平均の柱（ストラトノビッチ）"));
     tracks.push(Track { target: Target::Lines(bars), part: Part::Shown, data: ranges[2].clone() });
     if !same {
-        s.line(Layer::new(Role::Aux, &path(&x)).named("道"));
+        s.line(Layer::new(Role::Faint, &path(&x)).named("道"));
     }
-    s.line(Layer::new(Role::Main, &path(&f)).named(if same { "道（中身と同じ）" } else { "中身の値" }));
+    s.line(Layer::new(Role::Aux, &path(&f)).named(if same { "道（中身と同じ）" } else { "中身の値" }));
     let dots = s.point(Layer::new(Role::Main, &tops));
     tracks.push(Track { target: Target::Points(dots), part: Part::Shown, data: ranges[1].clone() });
     let xs: Vec<f64> = (0..=levels).map(|k| f64::from(1u32 << k)).collect();
@@ -157,10 +164,11 @@ fn about(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr, sample: u6
     i.body.collect_vars(&mut vars);
     let time_only = !vars.iter().any(|v| v.starts_with("sdestate_")) && sde::is_noise(&i.by);
     match (told(false), told(true)) {
-        (Ok(m), Ok(v)) if time_only => s.note(format!("標本ごとに変わる値で、平均 {m}・分散 {v} の正規分布（中身が時刻だけの式なので）")),
-        (Ok(m), Ok(v)) => s.note(format!("標本ごとに変わる値で、平均 {m}・分散 {v}")),
+        // スライダーで数の桁が変わっても行の数が変わらないように、どれも 1 行に収まる長さ
+        (Ok(m), Ok(v)) if time_only => s.note(format!("正規分布: 平均 {m}、分散 {v}")),
+        (Ok(m), Ok(v)) => s.note(format!("標本の全部では、平均 {m}、分散 {v}")),
         (Err(true), _) | (_, Err(true)) => s.note(super::ENDLESS),
-        (Ok(m), Err(_)) => s.note(format!("標本ごとに変わる値で、平均 {m}")),
+        (Ok(m), Err(_)) => s.note(format!("標本の全部では、平均 {m}")),
         _ => s.note("標本ごとに変わる値です（平均と分散は E[…]・V[…] の行で、標本から見積もれます）"),
     }
     // もう片方の積分
@@ -172,10 +180,11 @@ fn about(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr, sample: u6
         a[2] = num(column as f64);
         let other_node = Expr::Call(f, a);
         let (p, q) = if i.kind == Kind::Ito { (&other_node, all) } else { (all, &other_node) };
-        let name = if i.kind == Kind::Ito { "∘ を付けたストラトノビッチ積分" } else { "∘ の無い伊藤積分" };
+        let name = if i.kind == Kind::Ito { "∘ を付けると（ストラトノビッチ）" } else { "∘ が無いと（伊藤）" };
         if let (Some(v), Some(d)) = (super::on_path(&other_node, sample, params), gap(p, q, sample, params)) {
             let half = shown_body(i, params).filter(|t| t.chars().count() < 30).map_or("中身".to_string(), |t| format!("f = {t}"));
-            s.note(format!("{name}なら {}。差（∘ あり − なし）{} は ½∫f′dt（{half}）", short4(v), short4(d)));
+            s.note(format!("{name} {}", short4(v)));
+            s.note(format!("差 {} は ½∫f′dt（{half}）", short4(d)));
         }
     }
     s.actions.push(Action { label: "次の道".into(), what: Act::Set("sample".into(), format!("{}", sample + 2)) });

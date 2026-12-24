@@ -13,7 +13,7 @@ use crate::eval::Params;
 use crate::expand::current_defs;
 use crate::parser::Expr;
 
-/// 分割の点 1 つ: 間の左の端からの割合（番号 i のずれも）
+/// 有理数の値（間の左の端からの割合など）
 fn fraction(q: &crate::exact::num::Rat) -> f64 {
     q.to_f64().value()
 }
@@ -212,10 +212,8 @@ fn limit(n: &str, i: &str, lo: &Expr, hi: &Expr, term: &Expr, params: &Params) -
                 let s = Reading { params, now: false, nonnegative: &|_| false, node: &|_| None, opaque: &Default::default() }
                     .read(&opened)
                     .and_then(|s| {
-                        let u = Sum::letter(gap);
                         let back = |e: &Expr| Reading { params, now: false, nonnegative: &|_| false, node: &|_| None, opaque: &Default::default() }.read(e);
                         let (i_sum, n_sum) = (back(&i_text)?, back(&n_text)?);
-                        let _ = &u;
                         s.put_in(i, &i_sum)?.put_in(n, &n_sum)
                     })
                     .map_err(|_| bad())?;
