@@ -330,6 +330,11 @@ $$\text{文字列} \xrightarrow{\ \texttt{parse}\ } \text{構文木（新しい�
 | `\nabla`（勾配・`\nabla\cdot`・`\nabla\times`・`\nabla^2`） | ベクトル場 | M8 |
 | `\dot`・`\ddot` | 時間微分 | M9 |
 | 数字でない添字 `#@_{#?}` | 数列の項 | M10 |
+| `\models`・`\vDash`・`\nvDash`、`\left[\!\left[ \right]\!\right]_K`、添字つきの `\land_K`・`\lor_K`・`\lnot_K`・`\Rightarrow_K`・`\oplus_K`・`\le_K`・`\star_G`・`+_R`・`\cdot_R` | 代数・群・環の演算と、成り立つかの文 | 文書 32 の BA2・BA5、文書 31 の LF6。`G\models` の中の `+`・`\star`・並べた積・べきは G の演算（BA12） |
+| `\star`・`\sqcap`・`\sqcup`・`\otimes`・`\boxplus`・`\boxtimes` に、`x\star y=…` の行を書いたもの | 自分で決めた演算 | 文書 32 の BA2・BA12（`\star` は行が無ければ積、`\otimes` はクロネッカー積） |
+| `\oplus`・`\odot`・`\barwedge`・`\downarrow`、`\bigoplus`、両側が値の `\land`・`\lor`・`\lnot`・`\Rightarrow` | 0・1 の値の演算（行列の `\oplus` は直和） | 文書 32 の BA1 |
+| `\Diamond_R`・`\Box_R`、`\circ_{\max,\min}`、`T^{*}`、`\Rightarrow_T` | 様相・関係の合成・双対と含意 | 文書 32 の BA10・BA7 |
+| `(a,b,c,d)\mapsto(…)`・`(x_1,x_2)\mapsto(…)`・`x\mapsto\lnot x` | 0・1 の状態の動き（論理の記号があるとき） | 文書 32 の BA8・BA12 |
 | `\{ \mid \}`・`\{ : \}`、`\land`・`\wedge`・`\lor`・`\vee`・`\neg`・`\lnot`、`\implies`・`\Rightarrow`・`\Longrightarrow`、`\impliedby`・`\Leftarrow`、`\iff`・`\Leftrightarrow`・`\biconditional`、`\cap`・`\cup`・`\setminus`・`\smallsetminus`・`\backslash`、`\complement`、`\in`・`\notin`・`\ni`・`\owns`、`\ne`、`\emptyset`・`\varnothing`、`\top`・`\bot`、`\mathbb{R}`・`\mathbb{Z}`・`\mathbb{N}`・`\mathbb{C}`、半開区間の括弧、`\And` | 集合と論理 | M11 |
 | `\exists`・`\forall`、`\bigcup`・`\bigcap`・`\bigvee`・`\bigwedge`、添字つきの `\max`・`\min`・`\sup`・`\inf` | 範囲で重ねる・等分点 | M12 |
 | `\equiv`（`=` と同じ。`\pmod{n}` が付けば $\operatorname{mod}(a - b, n) = 0$）、`\bmod`、`\mid`（集合の外では「割り切る」: $\operatorname{mod}(b, a) = 0$）、`\divides`、`\perp`（$\mathbf u \cdot \mathbf v = 0$）、`\parallel`（$\mathbf u \times \mathbf v = \mathbf 0$）、`\nless`（$\ge$）・`\ngtr`（$\le$）・`\nleq`・`\nleqslant`・`\nleqq`（$>$）・`\ngeq`・`\ngeqslant`・`\ngeqq`（$<$）・`\lneq`・`\lneqq`・`\lvertneqq`（$<$）・`\gneq`・`\gneqq`・`\gvertneqq`（$>$）、`^{\circ}`・`\degree`（$\times \pi / 180$）、`\%`（$\div 100$）、`^{\ast}`・`\overline`・`\bar`（共役。集合なら補集合）、`\binom`（`nCr`）、`\cfrac`、`\gcd`（新しい関数 `gcd`・`lcm`）、`\angle`（2 つのベクトルのなす角）、`\boxed`・`\underbrace`・`\overbrace`（中身だけ読む）、`\star`・`\bullet`・`\centerdot`（掛け算） | 小さな記号 | M13 |
@@ -341,7 +346,7 @@ $$\text{文字列} \xrightarrow{\ \texttt{parse}\ } \text{構文木（新しい�
 - アクセントを付けた 1 文字（`\hat`・`\tilde`・`\check`・`\acute`・`\grave`・`\breve`・`\mathring`・`\widehat`・`\widetilde`）は、元の文字とは別の名前
 - `\ell`・`\hbar`・`\hslash`・`\imath`・`\jmath`・`\aleph`・`\beth`・`\gimel`・`\daleth`・`\wp`・`\eth`・`\mho`・`\digamma` など、文字の形のもの
 
-**(c) 除外する**（描き方として決まった 1 つの意味が無い。M14 でキーボードから外す。このうち `\approx` は文書 21 の D9、集合の関係・`\limsup`・`\liminf`・`\deg`・行列の `\otimes`・`\oplus` の仲間・`\Box` などは文書 21 の D19（RD14）で意味を付けた）
+**(c) 除外する**（描き方として決まった 1 つの意味が無い。M14 でキーボードから外す。`\models`・`\boxplus`・`\boxtimes`・`\sqcap`・`\sqcup`・`\Diamond` と `\odot` は、文書 9・文書 32 で (a) に移った（上の表）。このうち `\approx` は文書 21 の D9、集合の関係・`\limsup`・`\liminf`・`\deg`・行列の `\otimes`・`\oplus` の仲間・`\Box` などは文書 21 の D19（RD14）で意味を付けた）
 
 - 関係: `\approx`・`\sim`・`\simeq`・`\cong`・`\propto`・`\asymp`・`\doteq` の仲間、`\ll`・`\gg`・`\lll`・`\ggg`、`\lesssim`・`\lessgtr` の仲間、`\prec`・`\succ` の仲間、`\models`・`\vdash` の仲間、三角の関係（`\lhd`・`\bowtie`・`\multimap` など）、`\between`・`\pitchfork`・`\smile`・`\frown`、`\nmid`・`\nparallel`、`\triangleq`・`\coloneq`・`\eqdef`
 - 集合の関係: `\subset`・`\supset`・`\subseteq` の仲間全部（集合どうしの関係は真偽の 1 つの値で、点の集まりではない）、`\sqsubset` の仲間、`\nexists`
