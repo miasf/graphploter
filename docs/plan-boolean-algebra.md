@@ -25,7 +25,7 @@
 | BA1 値としての $\land,\lor,\oplus,\lnot$ と、足りない書き方 | 済み（2026-12-23） | BA1 の対 36 組が全部通る（表の全体は 44 / 98）。足りない口は記録に |
 | BA2 代数の行・指定値・妥当 | まだ | |
 | BA3 立方体とブール微分 | まだ | |
-| BA4 スペクトルと実数への拡張 | まだ | |
+| BA4 スペクトルと実数への拡張 | 済み（2026-12-24） | BA4 の対 12 組が全部通る（表の全体は 56 / 103）。残したものは記録に |
 | BA5 束・補元・含意 | まだ | |
 | BA6 集合の代数・ブール環・商・表現 | まだ | |
 | BA7 多値・ファジィ・確率の区間 | まだ | |
@@ -86,6 +86,42 @@
 #### BA3
 
 #### BA4
+
+- **値**（`core/src/views/walsh.rs`・`core/fieldnum/src/walsh.rs`）: $\operatorname{walsh}(f)$・$\operatorname{mle}(f)$・$\operatorname{Stab}(f)$ は関数、$\operatorname{Stab}_\rho(f)$ は数。
+  $f$ は関数の名前か式 $x\land y$。`z=mle(f)`・`2mle(f)+1`・$\frac{\partial}{\partial x}\operatorname{mle}(f)$ では座標に、`g(p,q)=mle(f)` では左辺の引数に当てはめる。
+  $g(y,x)=\operatorname{mle}(f)$ は $\frac{\partial f}{\partial x}$ と同じく、$f$ の式の $x,y$ に名前で合わせる
+- **図**（`views/walsh/draw.rs`）: `walsh(f)`・`W=walsh(f)`・`W` の行は、次数の順の棒・大きい順に足す ▶ と $(-1)^f$ の枠・たたいた組の模様を重ねた立方体。
+  `mle(f)` だけの行は $[0,1]^2$ の曲面と角の点（3 変数からは ⚙ の値での切り口）、`Stab(f)` だけの行は $-1\le\rho\le1$ の曲線
+- **直した読み**（前 → 今）:
+
+| 式（$f=(x\land\lnot y)\lor z$） | 前 | 今 |
+|---|---|---|
+| $\operatorname{walsh}(f)(0,0,1)^2$・$\sum_ss_1\operatorname{walsh}(f)(s)^2$ | 「ベクトルのべきは使えません」 | $\frac9{16}$・$\frac14$ |
+| $\operatorname{walsh}(f)(0,0,1)$ の厳密値 | 出ない（0.75） | $\frac34$（定義の行と同じ） |
+| $w(s)=2^{-3}\sum_x(-1)^{f(x)+s\cdot x}$ の $w(0,0,1)$ | 「スカラーと 3 成分のベクトルは…」 | $\frac34$（$w((0,0,1))$ も） |
+| $\hat f(s)=\dots$ の $\hat f(0,0,1)$ | 誤り | $\frac34$ |
+| $g(p)=\sum_bf(b)\prod_ip_i^{b_i}(1-p_i)^{1-b_i}$ の $g(\frac12,\frac12,\frac12)$ | 「$p$ が定義されていません」 | $\frac58$ |
+| $\sum_v\sum_u(-1)^{f(v)+f(v\oplus u)}\dots$ | 「f の引数は 2 個です（4 個あります）」（2 変数で） | 動く |
+| $\sum_v\sum_w\dots(v_1\oplus w_1)$ | 「片側が組なら…」 | 動く（束縛した $w$ の $w_1$ を、座標の $w$ と読んでいた） |
+| $\prod_{i=1}^n$ の中の $v_i$・$p_i$ の入った値の厳密値 | 出ない（「記法 cases は…」） | 分数で出る。条件が有理数どうしの比べになる場合分けを選ぶ（`exact/convert.rs` の `chosen_case`） |
+
+- **対とテスト**: 対の表の 58〜61 番が通り、61 番の定義の側を $\frac{59}{128}$ から本来の定義の和に替え、99〜103 番を足した。
+  `core/tests/bool_walsh.rs` 18 個（値 100 余り。真の文と、少し変えて偽になる文を対に）、`fieldnum` の `walsh` に 4 個（3 変数の 256 個の関数の全部で、二乗和・逆変換・影響度）
+- **計画との違い**:
+  - 角の点は `mle(f)` だけの行に付ける。$z=\operatorname{mle}(f)$ は定義の行と同じ曲面だけ（2.5 の「同じ絵」のため）
+  - `views/walsh.rs` の `shape` は、いつも `No` ではなくなった（名前だけの行 `W` と、`mle(f)`・`Stab(f)` だけの行を見る）。見るのは行の頭の文字だけなので、ほかの行は遅くならない
+  - サンプルは 4 個（拡張の切り口と、差分の XOR との違いを分けた）
+  - $f$ の中のスライダーは `mle` の式に残し、動かしても GLSL が変わらない（変数が多く式が大きいときは、今の値の数にする）
+- **今までの行**: サンプルとテストの式 7475 行の `row_digest` を前の版と比べ、変わったのは、新しいサンプルと新しいテストの式だけ（同じ版を 2 回流しても違う 154 行と、3 秒で区切る 1 行を除く）
+- **測った数**: 3 変数の棒の図 5〜17 ms、6 変数 8 ms（クラウドの機械で）
+- **残したもの**:
+  - $\sum_{s\in\{0,1\}^3}\operatorname{walsh}(f)(s)^2=1$ のように、有限の和の値を比べる文は「表示中の座標のどれかを使った式に」の誤りのまま。原因は組 1 の前の下準備に書いた `claim.rs` の行の見分けで、ほかの担当が直している。$\forall$ の中では動く
+  - 場合分けを含む値の差がちょうど 0（$g(\frac12,\frac14)-\operatorname{mle}(f)(\frac12,\frac14)$ で、$g$ が $\prod_i$ の定義）だと「値が桁落ちして形を描けません」。厳密値は 0 と出る。この仕事の前からある誤りで、$=$ の文なら真と出る
+  - $z=\sum_bf(b)\prod_ix_i^{b_i}\dots$ の $x_i$ は、組 $x$ の行が無ければ誤り（座標 $x,y$ の番号とは読まない）。$g(p)=\dots$ の形で書く
+  - $P(f=1)$ の書き方は読まない。確率は $\operatorname{mle}(f)$ で書く
+  - $\operatorname{Stab}_2(f)$ は多項式の値を出す（反転の確率として読めるのは $-1\le\rho\le1$ だけ）
+  - $y=\operatorname{Stab}_x(f)$ を境にした領域は、$f$ の中のスライダーを動かすと GLSL を組み直す（係数が数で入るため）
+- **手元で見る式**: $f(x,y,z)=(x\land\lnot y)\lor z$ と $\operatorname{walsh}(f)$（棒をたたく・▶）／$\operatorname{mle}(f)$（⚙ の「z の値」）／$\operatorname{Stab}(f)$（「ρ をスライダーにした値を足す」）／$z=\frac{\partial}{\partial x}\operatorname{mle}(x\oplus y)$
 
 #### BA5
 
