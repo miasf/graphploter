@@ -4,7 +4,7 @@
   // 項目は、ほかの項目の値で出し入れしない（押した所の位置が動かないように。docs/ui-layout.md）
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
-  import { isEquationRow } from './sdeRow.ts'
+  import { isEquationRow, isIntegralRow } from './sdeRow.ts'
 
   let { item, onView }: ViewPanelProps = $props()
 
@@ -14,6 +14,8 @@
   const whole = (key: string, value: number, fallback: number) => put(key, Math.max(1, Math.floor(value)), fallback)
   /** 方程式の行（種と刻みを持つ）。X_t² のような過程の式の行には、見せ方だけ */
   const equation = $derived(isEquationRow(item.latex))
+  /** 確率積分の行には、何本目の道かだけ */
+  const integral = $derived(isIntegralRow(item.latex))
   const FINE = [4, 5, 6, 7, 8, 9, 10, 12, 14]
 </script>
 
@@ -34,9 +36,10 @@
     </div>
   {/if}
   <div class="line">
-    <span class="label">太くする道（何本目か）</span>
+    <span class="label">{integral ? '何本目の道か' : '太くする道（何本目か）'}</span>
     <NumberInput label="太くする道" value={number('sample', 1)} onChange={(v) => whole('sample', v, 1)} />
   </div>
+  {#if !integral}
   <div class="line">
     <span class="label">重ねる道の数</span>
     <NumberInput label="重ねる道の数" value={number('copies', 20)} onChange={(v) => whole('copies', v, 20)} />
@@ -55,6 +58,7 @@
     <span>〜</span>
     <NumberInput label="帯の上の割合（%）" value={number('bandTo', 95)} onChange={(v) => put('bandTo', Math.min(100, Math.max(0, v)), 95)} />
   </div>
+  {/if}
 </div>
 
 <style>
