@@ -1,0 +1,191 @@
+A= ⟦2,1;1,3⟧ ; @det A≠0⇔ @ker A= @fracpart(0)
+S= ⟦1,2;2,4⟧ ; @det S≠0⇔ @ker S= @fracpart(0)
+A= ⟦2,1;1,3⟧ ; @det A=0⇔ @ker A= @fracpart(0)
+S= ⟦1,2;2,4⟧ ; @det S=0⇔ @ker S= @fracpart(0)
+B= ⟦1,2,0;0,1,1;1,0,1⟧ ; @rank B=3⇔ @det B≠0
+G= ⟦1,2,3;4,5,6;7,8,9⟧ ; @rank G=2⇔ @det G≠0
+W= ⟦1,2,3;0,1,4⟧ ; @ker W= @fracpart(0) ⇔ @rank W=2
+L= ⟦1,0;2,1;3,5⟧ ; @ker L= @fracpart(0) ⇔ @rank L=2
+A= ⟦2,1;1,3⟧ ; @ker A= @fracpart(0) ⇒ @rank A=2
+W= ⟦1,2,3;0,1,4⟧ ; @rank W=2⇒ @ker W= @fracpart(0)
+A= ⟦2,1;1,3⟧ ; Im A=ℝ^(2)⇔ @ker A= @fracpart(0)
+W= ⟦1,2,3;0,1,4⟧ ; Im W=ℝ^(2)⇔ @ker W= @fracpart(0)
+A= ⟦2,1;1,3⟧ ; @ker A= @fracpart(0) ∧ @det A=5
+S= ⟦1,2;2,4⟧ ; @ker S≠ @fracpart(0) ∧ @det S=1
+S= ⟦1,2;2,4⟧ ; @det S≠0∨ @ker S= @fracpart(0)
+A= ⟦2,1;1,3⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) Ax=0⇒x=0
+S= ⟦1,2;2,4⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) Sx=0⇒x=0
+B= ⟦1,2,0;0,1,1;1,0,1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) Bv=0⇒v=0
+G= ⟦1,2,3;4,5,6;7,8,9⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) Gv=0⇒v=0
+W= ⟦1,2,3;0,1,4⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) Wv=0⇒v=0
+L= ⟦1,0;2,1;3,5⟧ ; @forall(u∈[-∞,∞]×[-∞,∞]) Lu=0⇒u=0
+A= ⟦2,1;1,3⟧ ; @forall(b∈[-∞,∞]×[-∞,∞]) @exists(x∈[-∞,∞]×[-∞,∞]) Ax=b
+S= ⟦1,2;2,4⟧ ; @forall(b∈[-∞,∞]×[-∞,∞]) @exists(x∈[-∞,∞]×[-∞,∞]) Sx=b
+W= ⟦1,2,3;0,1,4⟧ ; @forall(b∈[-∞,∞]×[-∞,∞]) @exists(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) Wv=b
+L= ⟦1,0;2,1;3,5⟧ ; @forall(b∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @exists(u∈[-∞,∞]×[-∞,∞]) Lu=b
+B= ⟦1,2,0;0,1,1;1,0,1⟧ ; @forall(b∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @exists(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) Bv=b
+A= ⟦2,1;1,3⟧ ; @exists(B∈ℝ^(2×2)) AB=I
+S= ⟦1,2;2,4⟧ ; @exists(B∈ℝ^(2×2)) SB=I
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @forall(x∈[-∞,∞]×[-∞,∞]) Ax=0⇒x=0
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @exists(x∈[-∞,∞]×[-∞,∞]) Ax=0
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @ker A= @fracpart(0)
+@forall(A∈ℝ^(2×2)) @det A=0⇔ @ker A= @fracpart(0)
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @rank A=2
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @rank A=1
+M= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,1⟧ ; @rank (MK)<= min ( @rank M, @rank K)
+N= ⟦0,1;0,0⟧ ; D= ⟦1,1;1,1⟧ ; @rank (ND)<= min ( @rank N, @rank D)
+M= ⟦1,2;3,4⟧ ; D= ⟦1,1;1,1⟧ ; @rank (MD)>= max ( @rank M, @rank D)
+N= ⟦0,1;0,0⟧ ; @rank (N^(2))>= @rank N
+M= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,1⟧ ; @rank M+ @rank K-2<= @rank (MK)
+N= ⟦0,1;0,0⟧ ; @rank N+ @rank N-2<= @rank (N^(2))
+N= ⟦0,1;0,0⟧ ; @rank N+ @rank N-1<= @rank (N^(2))
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @rank (WL)<= min ( @rank W, @rank L)
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @rank W+ @rank L-3<= @rank (WL)
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @rank W+ @rank L-1<= @rank (LW)
+M= ⟦1,2;3,4⟧ ; D= ⟦1,1;1,1⟧ ; @rank (M+D)<= @rank M+ @rank D
+D= ⟦1,1;1,1⟧ ; @rank (D+D)= @rank D+ @rank D
+W= ⟦1,2,3;0,1,4⟧ ; @rank W= @rank (W^(T)W)
+N= ⟦0,1;0,0⟧ ; @rank N= @rank (N^(2))
+W= ⟦1,2,3;0,1,4⟧ ; @rank W+ @dim @ker W=3
+W= ⟦1,2,3;0,1,4⟧ ; @rank W+ @dim @ker W=2
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (AB)<= @rank A
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (AB)>= @rank A
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (AB)<= min ( @rank A, @rank B)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (AB)= min ( @rank A, @rank B)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank A+ @rank B-2<= @rank (AB)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank A+ @rank B-1<= @rank (AB)
+M= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,1⟧ ; C= ⟦2,0;1,1⟧ ; @tr (MKC)= @tr (KCM)
+M= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,1⟧ ; C= ⟦2,0;1,1⟧ ; @tr (MKC)= @tr (MCK)
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @tr (WL)= @tr (LW)
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @tr (WL)=2 @tr (LW)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @forall(C∈ℝ^(2×2)) @tr (ABC)= @tr (BCA)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @forall(C∈ℝ^(2×2)) @tr (ABC)= @tr (ACB)
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) @tr (AB)= @tr (BA)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @tr (AB)= @tr (A) @tr (B)
+X= ⟦a,b;c,d⟧ ; Y= ⟦p,q;r,s⟧ ; @tr (XY)= @tr (YX)
+X= ⟦a,b;c,d⟧ ; Y= ⟦p,q;r,s⟧ ; @tr (XY)= @tr (X) @tr (Y)
+U= ⟦1,a;a,1⟧ ; V= ⟦b,2;0,1⟧ ; @det (UV)= @det U @det V
+U= ⟦1,a;a,1⟧ ; V= ⟦b,2;0,1⟧ ; @det (UV)= @det U+ @det V
+X= ⟦a,b;c,d⟧ ; X^(2)- @tr (X)X+ @det (X)I=O
+X= ⟦a,b;c,d⟧ ; X^(2)+ @tr (X)X+ @det (X)I=O
+U= ⟦1,a;a,1⟧ ; @det U≠0⇔ @rank U=2
+U= ⟦1,a;a,1⟧ ; @det U≠0⇔ @rank U=1
+U= ⟦1,a;a,1⟧ ; @det U≠0⇔ @ker U= @fracpart(0)
+U= ⟦1,a;a,1⟧ ; @det U=0⇔ @ker U= @fracpart(0)
+A= ⟦2,1;1,3⟧ ; rho (A)>0
+A= ⟦2,1;1,3⟧ ; @det ( rho (A)I-A)=0
+A= ⟦2,1;1,3⟧ ; @det (2 rho (A)I-A)=0
+A= ⟦2,1;1,3⟧ ; 3<= rho (A)∧ rho (A)<=4
+A= ⟦2,1;1,3⟧ ; rho (A)<=3
+A= ⟦2,1;1,3⟧ ; rho (A)<= @lpnorm(A,∞)
+A= ⟦2,1;1,3⟧ ; @lpnorm(A,∞) <= rho (A)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_(min)(H)<=2
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_(max)(H)>=4
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_(min)(H)>=2
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_(max)(H)<=4
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_1(H)=3+ sqrt(3)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_1(H)=3- sqrt(3)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; {lambda}_1(H)+ {lambda}_2(H)+ {lambda}_3(H)= @tr H
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; J= ⟦2,1;1,3⟧ ; {lambda}_3(H)<= {lambda}_2(J)<= {lambda}_2(H)<= {lambda}_1(J)<= {lambda}_1(H)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; J= ⟦2,1;1,3⟧ ; {lambda}_2(J)<= {lambda}_3(H)<= {lambda}_1(J)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; J= ⟦2,1;1,3⟧ ; {lambda}_1(H)>= {lambda}_1(J)∧ {lambda}_1(J)>= {lambda}_2(H)
+H= ⟦2,1,0;1,3,1;0,1,4⟧ ; J= ⟦2,1;1,3⟧ ; {lambda}_1(J)>= {lambda}_1(H)
+f(X)=X^(-1) ; M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; Df(M) @gauss(H) =-M^(-1)HM^(-1)
+f(X)=X^(-1) ; M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; Df(M) @gauss(H) =M^(-1)HM^(-1)
+f(X)=X^(-1) ; M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; Df(M) @gauss(H) =-HM^(-2)
+M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; D(M^(-1)) @gauss(H) =-M^(-1)HM^(-1)
+M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; D(M^(-1)) @gauss(H) =M^(-1)HM^(-1)
+M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; D(M^(2)) @gauss(H) =MH+HM
+M= ⟦1,2;3,4⟧ ; H= ⟦1,0;0,2⟧ ; D(M^(2)) @gauss(H) =2MH
+X= ⟦a,b;c,d⟧ ; H= ⟦1,0;0,2⟧ ; D(X^(-1)) @gauss(H) =-X^(-1)HX^(-1)
+X= ⟦a,b;c,d⟧ ; H= ⟦1,0;0,2⟧ ; D(X^(-1)) @gauss(H) =-HX^(-2)
+A= ⟦2,0;0,1⟧ ; A^(-1)∈ℤ^(2×2)
+A= ⟦2,1;1,1⟧ ; A^(-1)∈ℤ^(2×2)
+A= ⟦2,3;3,4⟧ ; A^(-1)∈ℤ^(2×2)
+M= ⟦1,2;3,4⟧ ; M^(-1)∈M_2(ℤ)
+A= ⟦2,3;3,4⟧ ; A^(-1)∈M_2(ℤ)
+A= ⟦2,1;1,1⟧ ; A∈ℤ^(2×2)
+A= ⟦((1)/(2)),0;0,2⟧ ; A∈ℤ^(2×2)
+M= ⟦1,2;3,4⟧ ; M^(-1)∈ℚ^(2×2)
+A= ⟦2,1;1,1⟧ ; A^(-1)∈ℤ^(3×3)
+A= ⟦2,3;3,4⟧ ; abs( @det A)=1⇔A^(-1)∈ℤ^(2×2)
+M= ⟦1,2;3,4⟧ ; @det M≠0⇔M^(-1)∈ℤ^(2×2)
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @det (WL)= @det ( @submat(W,0,[1,2]) ) @det ( @submat(L,[1,2],0) )+ @det ( @submat(W,0,[1,3]) ) @det ( @submat(L,[1,3],0) )+ @det ( @submat(W,0,[2,3]) ) @det ( @submat(L,[2,3],0) )
+W= ⟦1,2,3;0,1,4⟧ ; L= ⟦1,0;2,1;3,5⟧ ; @det (WL)= @det ( @submat(W,0,[1,2]) ) @det ( @submat(L,[1,2],0) )+ @det ( @submat(W,0,[1,3]) ) @det ( @submat(L,[1,3],0) )
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; {invertible} (Q)
+T= ⟦1,0,0,1;0,1,0,0;0,0,1,0;1,0,0,1⟧ ; {invertible} (T)
+R= ⟦1,2;2,4;3,6⟧ ; {invertible} (R)
+A= ⟦1,2;3,4⟧ ; {invertible} (A)
+S= ⟦2,4;1,2⟧ ; {invertible} (S)
+A= ⟦1,2;3,4⟧ ; S= ⟦2,4;1,2⟧ ; {invertible} (AS)
+A= ⟦1,2;3,4⟧ ; {invertible} (A-5I)
+B= ⟦sqrt(2),1;2,sqrt(2)⟧ ; {invertible} (B)
+B= ⟦sqrt(2),1;1,sqrt(2)⟧ ; {invertible} (B)
+A= ⟦1,2;3,4⟧ ; {invertible} (A)⇔ @det A≠0
+S= ⟦2,4;1,2⟧ ; {invertible} (S)⇔ @det S=0
+R= ⟦1,2;2,4;3,6⟧ ; {invertible} (R)∨ @rank R=2
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; @det Q≠0⇔ @ker (Q)= @fracpart(0)
+S= ⟦2,4;1,2⟧ ; @ker S= @fracpart(0) ⇔ @rank (S)=2
+S= ⟦2,4;1,2⟧ ; @fracpart(0) = @ker S⇒ @det S=7
+A= ⟦1,2;3,4⟧ ; @fracpart(0) = @ker A⇒ @det A=7
+A= ⟦1,2;3,4⟧ ; S= ⟦2,4;1,2⟧ ; @ker (AS)= @fracpart(0) ⇔ @det (AS)≠0
+A= ⟦1,2;3,4⟧ ; S= ⟦2,4;1,2⟧ ; @ker (AS)≠ @fracpart(0) ∧ @rank (AS)=1
+A= ⟦1,2;3,4⟧ ; S= ⟦2,4;1,2⟧ ; @ker (A+S)= @fracpart(0) ∧ @ker S= @fracpart(0)
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; ¬( @ker Q= @fracpart(0) )
+S= ⟦2,4;1,2⟧ ; ¬( @ker S= @fracpart(0) )
+R= ⟦1,2;2,4;3,6⟧ ; Im R=ℝ^(2)∨ @det (R^(T)R)=0
+R= ⟦1,2;2,4;3,6⟧ ; Im R=ℝ^(3)∨ @rank R=3
+A= ⟦1,2;3,4⟧ ; Im A=ℝ^(3)∨ @det A=0
+T= ⟦1,0,0,1;0,1,0,0;0,0,1,0;1,0,0,1⟧ ; @ker T= @fracpart(0) ⇔ @det T≠0
+T= ⟦1,0,0,1;0,1,0,0;0,0,1,0;1,0,0,1⟧ ; @dim @ker T=1⇔ @rank T=3
+@forall(M∈ℝ^(2×3)) @rank M<=2
+@forall(M∈ℝ^(2×3)) @rank M=2
+@forall(M∈ℝ^(2×3)) @ker M≠ @fracpart(0)
+@forall(M∈ℝ^(2×3)) Im M=ℝ^(2)
+@forall(M∈ℝ^(2×3)) @rank M+ @dim @ker M=3
+@forall(M∈ℝ^(2×3)) @rank M+ @dim @ker M=2
+@forall(A∈ℝ^(2×2)) {invertible} (A)⇒ @rank (A^(2))=2
+@forall(A∈ℝ^(2×2)) @rank (A^(2))= @rank A
+@forall(A∈ℝ^(2×2)) @rank (A^(T)A)= @rank A
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (A+B)<= @rank A+ @rank B
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @rank (A+B)= @rank A+ @rank B
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det (AB)≠0⇔ @det A≠0∧ @det B≠0
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det (A+B)≠0⇔ @det A≠0∧ @det B≠0
+U= ⟦p,1;1,p⟧ ; @det U=p^(2)-1
+U= ⟦p,1;1,p⟧ ; @det U=p^(2)+1
+U= ⟦p,1;1,p⟧ ; W= ⟦s,t;t,s⟧ ; UW=WU
+W= ⟦s,t;t,s⟧ ; A= ⟦1,2;3,4⟧ ; WA=AW
+Z= ⟦a,b,c;b,c,a;c,a,b⟧ ; @det Z=3abc-a^(3)-b^(3)-c^(3)
+Z= ⟦a,b,c;b,c,a;c,a,b⟧ ; @det Z=3abc+a^(3)+b^(3)+c^(3)
+W= ⟦s,t;t,s⟧ ; {lambda}_2(W)<=s∧s<= {lambda}_1(W)
+W= ⟦s,t;t,s⟧ ; {lambda}_1(W)=s+t
+U= ⟦p,1;1,p⟧ ; @rank U>=1
+U= ⟦p,1;1,p⟧ ; @rank U=2
+W= ⟦s,t;t,s⟧ ; @tr (W^(T)W)>=0
+W= ⟦s,t;t,s⟧ ; @tr (W^(T)W)>0
+P= ⟦0.5,0.25;0.5,0.75⟧ ; rho (P)=1
+P= ⟦0.5,0.25;0.5,0.75⟧ ; rho (P)<1
+P= ⟦0.5,0.25;0.5,0.75⟧ ; {lambda}_1(P)=1
+P= ⟦0.5,0.25;0.5,0.75⟧ ; {lambda}_2(P)=((1)/(4))
+P= ⟦0.5,0.25;0.5,0.75⟧ ; {lambda}_(min)(P)=((1)/(3))
+D= ⟦5,0;0,-7⟧ ; {lambda}_(max)(D)= rho (D)
+D= ⟦5,0;0,-7⟧ ; {lambda}_(min)(D)=- rho (D)
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; {lambda}_1(Q)=2+ sqrt(2)
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; {lambda}_1(Q) {lambda}_2(Q) {lambda}_3(Q)= @det Q
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; {lambda}_1(Q)+ {lambda}_3(Q)=2 {lambda}_2(Q)
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; {lambda}_1(Q)+ {lambda}_3(Q)= {lambda}_2(Q)
+Q= ⟦2,-1,0;-1,2,-1;0,-1,2⟧ ; H= ⟦1,0,0;0,0,0;0,0,0⟧ ; D(Q^(-1)) @gauss(H) =-Q^(-1)HQ^(-1)
+A= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,0⟧ ; D(A^(3)) @gauss(K) =A^(2)K+AKA+KA^(2)
+A= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,0⟧ ; D(A^(3)) @gauss(K) =3A^(2)K
+A= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,0⟧ ; D(A^(T)A) @gauss(K) =K^(T)A+A^(T)K
+A= ⟦1,2;3,4⟧ ; K= ⟦0,1;1,0⟧ ; D(A^(T)A) @gauss(K) =2A^(T)K
+U= ⟦p,1;1,p⟧ ; K= ⟦0,1;1,0⟧ ; D(U^(2)) @gauss(K) =UK+KU
+U= ⟦p,1;1,p⟧ ; K= ⟦0,1;1,0⟧ ; D(U^(2)) @gauss(K) =UK-KU
+N= ⟦2,1;3,2⟧ ; F= ⟦1,2;3,5⟧ ; (NF)^(-1)∈ℤ^(2×2)
+N= ⟦2,1;3,2⟧ ; A= ⟦1,2;3,4⟧ ; (NA)^(-1)∈ℤ^(2×2)
+N= ⟦2,1;3,2⟧ ; N^(-1)∈ℤ^(2×2)∧ @det N=1
+A= ⟦1,2;3,4⟧ ; A^(-1)∈ℤ^(2×2)∨ @det A=-2
+A= ⟦1,2;3,4⟧ ; A^(-1)∉ℤ^(2×2)
+N= ⟦2,1;3,2⟧ ; N^(-1)∉M_2(ℤ)
+N= ⟦2,1;3,2⟧ ; ((1)/(2))N∈M_2(ℚ)
+N= ⟦2,1;3,2⟧ ; ((1)/(2))N∈ℤ^(2×2)

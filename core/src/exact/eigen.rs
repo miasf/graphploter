@@ -360,6 +360,16 @@ pub(crate) fn spaces(e: &Eigen) -> Option<Vec<(Term, Vec<Vec<Term>>)>> {
     whole.then(|| roots.into_iter().map(|(r, gi)| (r.clone(), root_vectors(&e.groups[gi], &r))).collect())
 }
 
+/// 固有値が全部、根号で書けて実数なら、固有値と重複度
+pub(crate) fn real_roots(m: &super::matrix::EMat) -> Result<Option<Vec<(Term, usize)>>, Stop> {
+    let e = eigen(m, MAX_EIG, &Budget::new(super::DEFAULT_WORK))?;
+    let numeric = super::super::linalg::Matrix::new(e.n, e.n, e.a.iter().flatten().map(|q| q.to_f64().value()).collect());
+    if numeric.eigenvalues().iter().any(|v| v.im != 0.0) {
+        return Err(nf("実数でない固有値があるので、大きい順に並べられません"));
+    }
+    Ok(e.groups.iter().map(|g| g.roots.as_ref().map(|r| r.iter().map(|t| (t.clone(), g.mult)).collect::<Vec<_>>())).collect::<Option<Vec<_>>>().map(|v| v.into_iter().flatten().collect()))
+}
+
 /// 有理数の行列 × 数のベクトル
 fn apply(a: &[Vec<Rat>], v: &[Term]) -> Vec<Term> {
     a.iter().map(|row| add(row.iter().zip(v).filter(|(q, _)| !q.is_zero()).map(|(q, x)| mul(vec![Term::Num(q.clone()), x.clone()])).collect())).collect()

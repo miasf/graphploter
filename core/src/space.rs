@@ -25,6 +25,7 @@ use crate::parser::{Expr, Tok};
 use crate::views::{matching, split_args, split_outside, unwritten};
 
 mod columns;
+pub(crate) mod compound;
 pub(crate) mod custom;
 mod element;
 mod maps;
@@ -642,7 +643,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let turned = turned.filter(|t| t != src);
     let src = turned.as_deref().unwrap_or(src);
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
-    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l)) {
+    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l) || compound::integral(l) || l.contains("{invertible}")) {
         return Ok(turned);
     }
     let mut lines: Vec<String> = Vec::new();
@@ -683,6 +684,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         };
         // Λ を自分で決めた行列・関数の Λ^2 は、外積ではない
         if line.contains("{Lambda}") && world.lines.iter().any(|l| l.trim_start().strip_prefix("{Lambda}").is_some_and(|r| r.trim_start().starts_with(['=', '(']) && l.contains('='))) {
+            continue;
+        }
+        // det A ≠ 0 ⇔ ker A = {0} のように、文の一部になった空間の等式（文書 37 の LN8）
+        if let Some(t) = world.compound(&line) {
+            USED.with(|u| u.borrow_mut().extend(world.reach(&line)));
+            *r = t;
             continue;
         }
         // 代数の記号 ⊕_(K)・関係の定義 ⇔ の行は、空間の行ではない

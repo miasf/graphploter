@@ -254,6 +254,10 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// どちらも $V=\mathbb R^4$・$\dim V$・$V^*$・$\Lambda^2T$ を読む。外積だけの記号（∧・⊗・Λ）がどこかにあれば外積を先に、無ければ空間を先に見る。
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 大きい順の固有値 λ_1(H)・λ_{\min}(H)（文書 37 の LN8）
+    if let Some(read) = crate::views::conditions::open(src, rows, params) {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     type Open = fn(&str, &mut [String], &Params) -> Result<Option<String>, String>;
     let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong);
     let order: [Open; 2] = if wedge { [crate::exterior::open, crate::space::open] } else { [crate::space::open, crate::exterior::open] };

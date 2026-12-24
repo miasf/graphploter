@@ -384,6 +384,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             format!("{n} つ目の {} ", link.rel.symbol())
         }
     };
+    // 答えには式が残らないので、行列式の中で数に畳まれたスライダーも、使ったと数える（|det N| = 1 が、動かしても前の値のまま残っていた）
+    crate::expand::note_params(&used);
     let when = when_text(&used, params);
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();

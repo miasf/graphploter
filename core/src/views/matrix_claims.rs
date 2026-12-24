@@ -315,6 +315,13 @@ pub(crate) fn decide(chain: &Chain, differ: bool, params: &Params) -> Option<Str
 
 /// 今までの道が「行列どうしの等式は描けません」と断った行を受ける。決められなければ、もとの誤り `why` のまま
 pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot, String> {
+    // 成分が決めていない文字の行列の文（文書 37 の LN8）
+    if let Some(kind) = super::conditions::lettered(source, params) {
+        crate::expand::clear_notes();
+        crate::expand::set_kind(kind);
+        super::note_sliders(source, params);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     if !why.contains(crate::equation::MATRIX_EQUATION) {
         return Err(why);
     }
@@ -324,7 +331,11 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
     if matches!(chain.exprs[0], Expr::Var(_)) {
         return Err(why);
     }
-    let Some(kind) = decide(chain, false, params) else { return Err(why) };
+    // 成分が決めていない文字の行列は、成分を書いた式にして（文字の値も変えて調べるため。文書 37 の LN8）
+    let inside = std::cell::RefCell::new(Vec::new());
+    let exprs: Vec<Expr> = chain.exprs.iter().map(|e| crate::judge::matrices::entries_written(e, params, &inside)).collect();
+    let written = if inside.borrow().is_empty() { chain.clone() } else { Chain { exprs, ..chain.clone() } };
+    let Some(kind) = decide(&written, false, params) else { return Err(why) };
     crate::expand::clear_notes();
     crate::expand::set_kind(kind);
     super::note_sliders(source, params);

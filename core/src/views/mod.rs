@@ -51,6 +51,7 @@ pub(crate) mod bands;
 pub mod canonical;
 pub mod cells;
 pub mod chain;
+pub(crate) mod conditions;
 pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
@@ -181,6 +182,8 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     // 分解 plu(A)・ldl(A)（文書 37 の LN3）
     ("plu", "elimination", elimination::command),
     ("ldl", "elimination", elimination::command),
+    // A は可逆・同値な条件の表（文書 37 の LN8）
+    ("invertible", "conditions", conditions::row),
     ("voronoi", "data", data::voronoi),
     ("delaunay", "data", data::delaunay),
     // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）
@@ -284,6 +287,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("chain", chain::row),
     // 掃き出し [A∣b]・PA=LU と、⚙ で手順を選んだ行列・Ax=b・1 次式の連立（文書 37 の LN3）
     ("elimination", elimination::row),
+    // 同値な条件の表（⚙ で選んだ行列）・成分が整数の行列（文書 37 の LN8）
+    ("conditions", conditions::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 分解の行 (Q,R)=qr(A)・svd(A)・polar(A)（文書 37 の LN6）
@@ -505,6 +510,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 右に並べた行列 [A∣b] と、分解の部品（文書 37 の LN3。`elimination/claims.rs` が PA=LU を書き直す）
     ("beside", elimination::values::beside),
     ("elimpart", elimination::values::part),
+    // 大きい順の固有値 λ_k(H)（文書 37 の LN8。`conditions::open` が作る）
+    (conditions::EIGEN, conditions::eigenvalue),
     // 極分解の Q・S（名前 polar は極集合なので、解析器が polar_Q(A)・(Q,S)=polar(A) から作る）
     ("polardec", decompose::values::polar),
     (decompose::values::TABLE, decompose::values::gram_table),
@@ -552,7 +559,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increm
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
