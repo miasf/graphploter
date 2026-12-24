@@ -57,8 +57,8 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\omega=x\,dy`, options: { visible: false } },
         { latex: R`M=\left\{\left(x,y\right)\mid a^2\le x^2+y^2\le4\right\}`, options: { color: BLUE, opacity: 0.35 } },
         { latex: R`\oint_{\partial M}\omega=\int_Md\omega` },
-        { latex: R`x^2+y^2=4`, options: { color: GREEN, lineWidth: 4 } },
-        { latex: R`x^2+y^2=a^2`, options: { color: RED, lineWidth: 4 } },
+        { latex: R`\left(2\cos t,2\sin t\right)`, options: { color: GREEN, lineWidth: 4 } },
+        { latex: R`\left(a\cos t,a\sin t\right)`, options: { color: RED, lineWidth: 4 } },
       ],
     },
     {

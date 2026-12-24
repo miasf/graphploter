@@ -83,7 +83,7 @@ function stokesGhosts(info: string, sliders: string[], ms: string): string[] | u
 
 /** 上の行の、式の下の注（縁の片ごとの寄与・定理が使えるか）の写し。スライダーで値の桁・理由の文が変わっても、折り返しの数を変えない */
 export function edgeNoteGhost(note: string): string | undefined {
-  if (/^(?:縁の)?片ごとの寄与: /.test(note)) return note.replace(/(→ |合計 )[^、）]+/g, `$1${WIDE}`)
+  if (/^(?:縁の)?片ごとの寄与: /.test(note)) return note.replace(/(→ |合計 )[^、（）]+/g, `$1${WIDE}`)
   if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点につぶれています`
   return undefined
 }
