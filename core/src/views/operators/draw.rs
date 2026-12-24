@@ -57,10 +57,10 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
     let half = 0.36;
     let column = |i: f64| start as f64 + i;
     // 上の段の底と、下の段の底。棒は 1 で段の高さ
-    const TOP: f64 = 1.1;
+    const TOP: f64 = 1.4;
     const DOWN: f64 = -3.8;
     const TALL: f64 = 3.0;
-    zoom(out, [column(3.6), 0.2], 5.6);
+    zoom(out, [column(3.6), 0.2], 5.8);
     let first = input[0].max(1e-9);
     let a: Vec<f64> = (0..COLUMNS).map(|k| {
         let x = row.settings.number(&format!("seq{k}"), input[k] / first);
@@ -78,13 +78,13 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
         out.line(Layer::new(Role::Aux, &[f.at(row, column(-0.6), y), f.at(row, column(COLUMNS as f64 - 0.3), y)]));
         out.labels.push(Label { at: f.at(row, column(COLUMNS as f64), y + 0.25), text: "…".into(), role: Role::Aux });
     }
-    out.labels.push(Label { at: f.at(row, column(-0.9), TOP + 0.5 * TALL), text: names[0].clone(), role: Role::Main });
-    out.labels.push(Label { at: f.at(row, column(-0.9), DOWN + 0.5 * TALL), text: names[1].clone(), role: Role::Result });
+    out.labels.push(Label { at: f.at(row, column(COLUMNS as f64 - 0.5), TOP + 0.4 * TALL), text: names[0].clone(), role: Role::Main });
+    out.labels.push(Label { at: f.at(row, column(COLUMNS as f64 - 0.5), DOWN + 0.4 * TALL), text: names[1].clone(), role: Role::Result });
     // 上の段: つかめる棒
     for (k, v) in a.iter().enumerate() {
         let x = column(k as f64);
         out.fill(Layer::new(Role::Faint, &bar(&f, row, x, half, TOP, TOP + TALL * v)).tone(TONES[k % TONES.len()]));
-        out.labels.push(Label { at: f.at(row, x, TOP - 0.3), text: format!("a{}", low(start + k as i64)), role: Role::Aux });
+        out.labels.push(Label { at: f.at(row, x, TOP - 0.45), text: format!("a{}", low(start + k as i64)), role: Role::Aux });
         let key = format!("seq{k}");
         out.handles.push(InputPoint { at: f.at(row, x, TOP + TALL * v), write: [Write::None, Write::Share(key, TOP, TOP + TALL), Write::None], within: Some([TOP, TOP + TALL]) });
     }
@@ -106,7 +106,7 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
             movers.push(Mover { from: (column(k as f64), TOP, TOP + TALL * a[k]), to: (column(n as f64), DOWN + TALL * *base, DOWN + TALL * (*base + h)), tone: TONES[k % TONES.len()] });
             *base += h;
         }
-        out.labels.push(Label { at: f.at(row, column(n as f64), DOWN - 0.3), text: (start + n as i64).to_string(), role: Role::Aux });
+        out.labels.push(Label { at: f.at(row, column(n as f64), DOWN - 0.45), text: (start + n as i64).to_string(), role: Role::Aux });
         if rows[n].is_empty() {
             out.point(Layer::new(Role::Result, &[f.at(row, column(n as f64), DOWN)]).named("0"));
             out.labels.push(Label { at: f.at(row, column(n as f64), DOWN + 0.35), text: "0".into(), role: Role::Result });
@@ -117,7 +117,7 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
     for k in &lost {
         let x = column(*k as f64);
         movers.push(Mover { from: (x, TOP, TOP + TALL * a[*k]), to: (x, TOP, TOP), tone: TONES[k % TONES.len()] });
-        out.labels.push(Label { at: f.at(row, x, TOP - 0.75), text: "消える".into(), role: Role::Warn });
+        out.labels.push(Label { at: f.at(row, x, TOP - 0.95), text: "消える".into(), role: Role::Warn });
     }
     if movers.is_empty() {
         return;
@@ -170,8 +170,8 @@ fn table(row: &Row, name: &str, rows: &[Vec<f64>], var: &str, out: &mut Scene) {
     let n = rows.len();
     // 1 マス = 1 目盛り。軸の目盛りの字と重ならないように、右下に離して置く
     let side = 1.0;
-    let (x0, y0) = (1.0, -(n as f64) - 1.0);
-    zoom(out, [n as f64 / 2.0 + 0.7, -(n as f64) / 2.0 - 0.4], n as f64 / 2.0 + 1.0);
+    let (x0, y0) = (1.0, -(n as f64) - 1.6);
+    zoom(out, [n as f64 / 2.0 + 0.7, -(n as f64) / 2.0 - 0.8], n as f64 / 2.0 + 1.3);
     let show = |v: f64| if v == 0.0 { "0".into() } else { crate::equation::format_number((v * 1e3).round() / 1e3) };
     let mut data = Vec::new();
     let mut texts = Vec::new();

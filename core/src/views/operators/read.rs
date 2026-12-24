@@ -570,7 +570,7 @@ impl<'a> World<'a> {
                     return;
                 }
                 let made = match self.listed(&items, None) {
-                    Some((heads, e)) => self.formula(&heads, Some(&(self.start + heads.len() as i64, e)), &BTreeMap::new()).map_err(said),
+                    Some((heads, e)) => self.formula(&heads, Some(&(self.start + heads.len() as i64, e)), &BTreeMap::new()).map(Seq::neat).map_err(said),
                     None => Err(format!("{name} の … の規則が読み取れません（同じ規則の項を 3 つ以上か、一般項の行 {name}_n = … を書いてください）")),
                 };
                 self.seqs.insert(name, (made, line.into()));

@@ -139,6 +139,14 @@ impl Seq {
         Seq { start: self.start, head: self.head.iter().map(|t| commands::expand(&f(t.clone()))).collect(), tail: commands::expand(&f(self.tail.clone())) }.trimmed()
     }
 
+    /// 一般項を、公比と分数式の形 $\sum\rho^nR(n)$ にそろえる（$\frac12\cdot2^{2-n}$ を $2(\frac12)^n$ に）
+    pub fn neat(mut self) -> Seq {
+        if let Some(c) = Coef::read(&self.tail, "n").filter(|_| letters(&self.tail).is_empty()) {
+            self.tail = c.term("n");
+        }
+        self
+    }
+
     /// 一般項と同じ、初めの項を外す
     pub fn trimmed(mut self) -> Seq {
         while let Some(last) = self.head.last() {

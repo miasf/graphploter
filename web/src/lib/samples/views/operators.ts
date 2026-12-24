@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '1 つ左へ詰めると、先頭が消える — ▶ で棒が 1 つずつ左へ引っ越して、a₁ だけ行き場を失う。右へずらしてから戻すと元どおり。順番を逆にすると、もう戻らない',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-0.8, 9.2, -4.6, 4.6] },
+      view: { dims: 3, half: 5, xy: [-0.6, 9.4, -4.8, 4.8] },
       items: [
         { latex: R`T\left(a\right)=\left(a_2,a_3,\dots\right)`, options: { color: BLUE } },
         { latex: R`S\left(a\right)=\left(0,a_1,a_2,\dots\right)`, options: { visible: false, color: GREEN } },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '終わりの無い行列の、角をのぞく — 微分は「1 つ上へずらして、番号を掛ける」マス目だった。左上だけを切り取って計算すると、右下のすみに −3 というおつりが残る',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-0.8, 8.6, -7.6, 0.6] },
+      view: { dims: 3, half: 5, xy: [-0.8, 8.6, -8.2, 0.4] },
       items: [
         { latex: R`D\left(p\right)=p'`, options: { color: BLUE } },
         { latex: R`M\left(p\right)=xp`, options: { visible: false } },
