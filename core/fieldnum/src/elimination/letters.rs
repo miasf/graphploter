@@ -72,6 +72,15 @@ impl Poly {
         Poly { n, t: BTreeMap::from([(e, 1)]) }
     }
 
+    /// 項の並びから作る（同じ次数の項は足す）
+    pub fn of_terms(n: usize, terms: impl IntoIterator<Item = (Vec<u16>, i128)>) -> Got<Poly> {
+        let mut p = Poly::zero(n);
+        for (e, c) in terms {
+            p.put(e, c)?;
+        }
+        Ok(p)
+    }
+
     /// 項（文字ごとの次数, 係数）。次数の高い順
     pub fn terms(&self) -> Vec<(&[u16], i128)> {
         let mut v: Vec<_> = self.t.iter().map(|(e, c)| (e.as_slice(), *c)).collect();
@@ -139,7 +148,7 @@ impl Poly {
         if p.t.len() > 4000 { Err(Trouble::Big) } else { Ok(p) }
     }
 
-    fn pow(&self, k: u16) -> Got<Poly> {
+    pub fn pow(&self, k: u16) -> Got<Poly> {
         let mut p = Poly::constant(self.n, 1);
         for _ in 0..k {
             p = p.mul(self)?;
@@ -162,7 +171,7 @@ impl Poly {
         Poly { n: self.n, t: self.t.iter().map(|(e, c)| { let mut e = e.clone(); e[v] += k; (e, *c) }).collect() }
     }
 
-    fn content(&self) -> i128 {
+    pub fn content(&self) -> i128 {
         self.t.values().fold(0, |g, c| gcd_int(g, *c))
     }
 
@@ -177,7 +186,7 @@ impl Poly {
     }
 
     /// 割り切れるときの商（係数が整数にならなければ None）
-    fn quotient(&self, o: &Poly) -> Got<Option<Poly>> {
+    pub fn quotient(&self, o: &Poly) -> Got<Option<Poly>> {
         let Some((lead, k)) = o.t.iter().next_back() else { return Ok(None) };
         let (mut rest, mut out) = (self.clone(), Poly::zero(self.n));
         while let Some((e, c)) = rest.t.iter().next_back() {

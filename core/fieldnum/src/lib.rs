@@ -25,6 +25,7 @@ pub mod lattice;
 pub mod lsq;
 pub mod markov;
 pub mod matrices;
+pub mod matrix_family;
 pub mod multilinear;
 pub mod order;
 pub mod pde1;
