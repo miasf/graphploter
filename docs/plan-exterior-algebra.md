@@ -170,6 +170,7 @@ fieldnum の外積 15 個、`web/src/lib/exteriorRows.test.ts`（文の変換・
 - $\exists$ の文に条件を足したもの（$u\cdot v=0$ など）、2 つの外積の和 $\xi=u\wedge v+w\wedge z$ に分ける文
 - 成分に決めていない文字のある行列の固有値・逆行列（値を決めるように言う）
 - コーシー–ビネの、列の組 $S$ を動かす和の書き方 $\sum_S\det A_S\det B_S$（$\det(AB)=\Lambda^mA\,\Lambda^mB$ の形は読む）
+- 画面で $e^i(e_j)=\delta_{ij}$ の行より先に $\alpha=2e^1-e^3$ を書くと、$\alpha$ はスライダー（$2e-e^3$）になる。先に $\delta_{ij}$ の行を書けば、双対の元になる
 
 **試す式**: $V=\mathbb R^4$ と $\forall\xi\in\Lambda^2V,\ \exists u,v\in V,\ \xi=u\wedge v$（偽。3 次なら真）・$\forall A\in M_4(\mathbb R),\ \det\Lambda^2A=(\det A)^3$（真）・$\operatorname{Pf}(B^{\mathsf T}AB)=\det B\operatorname{Pf}A$
 
