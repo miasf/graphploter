@@ -666,6 +666,11 @@ impl<'a> World<'a> {
 
     /// 引数 1 つを、使われ方と渡したものから、どの種類で受けるか決める
     fn slot(&mut self, name: &str, j: usize, arg: &str, locals: &[String]) -> Result<Slot, String> {
+        if edges::takes_pair(name, j) {
+            if let Some(parts) = self.point(arg, locals)?.filter(|p| p.len() != 2) {
+                return Err(format!("{} の引数 {} には 2 成分の点を渡してください（{} 成分あります）", shown(name), self.templates[name].params[j], parts.len()));
+            }
+        }
         let slots = self.templates[name].slots[j].clone();
         for (kind, _) in KINDS.iter().zip(slots).filter(|(_, used)| *used) {
             if let Some(t) = (kind.take)(self, arg, locals)? {

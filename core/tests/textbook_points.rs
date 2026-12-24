@@ -117,6 +117,12 @@ fn points_given_by_expressions() {
     for row in ["@grad f(3)", "@grad f((1,2,3))", "V(3)", "V((1,2,3))"] {
         assert!(s.read(row).is_err(), "{row}: {:?}", s.read(row));
     }
+    // 引数が 2 つの関数に点のまま渡す定義も、3 つ目の成分を黙って捨てない（どちらの引数でも、名前の付いた点でも）
+    let t = sheet().def("U(p)=f(p)").def("B(a,p)=a+f(p)").def("E=(1,2,3)");
+    check(&t, &[("U((1,2))", &[6.0]), ("B(1,(1,2))", &[7.0])]);
+    for row in ["U((1,2,3))", "U(E)", "B(1,(1,2,3))", "B(1,E)"] {
+        assert!(t.read(row).is_err(), "{row}: {:?}", t.read(row));
+    }
     // 勾配降下の定義: x ← 0.8x, y ← 0.6y
     let s = Sets::new().set("line=true").def("f(x,y)=x^(2)+2y^(2)").def("p_0=(1,1)").def("p_(n+1)=p_(n)-0.1 @grad f(p_(n))");
     check(&s, &[("p_1", &[0.8, 0.6]), ("p_(10)", &[0.8f64.powi(10), 0.6f64.powi(10)]), ("@grad f(p_1)", &[1.6, 2.4])]);

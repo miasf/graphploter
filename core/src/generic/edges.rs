@@ -10,6 +10,17 @@ use super::body::Scan;
 use super::{Template, World, MARK};
 use crate::eval::Params;
 use crate::parser::Tok;
+use std::cell::RefCell;
+
+thread_local! {
+    /// 引数が 2 つの関数に点の文字のまま渡した引数: 定義の名前と、何番目か（0 から）。成分 `p_1`・`p_2` に直したので、3 成分の点を渡すと黙って 3 つ目を捨ててしまう
+    static WHOLE: RefCell<Vec<(String, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 定義 `name` の `j` 番目の引数は、成分がちょうど 2 つの点か（[`rewrite`] が $\varphi(p)$ を直した）
+pub(super) fn takes_pair(name: &str, j: usize) -> bool {
+    WHOLE.with(|w| w.borrow().iter().any(|(n, k)| n == name && *k == j))
+}
 
 /// $e(p,q)=\dots$ の行の、隠れた名前（見せるときは e。[`super::shown`]）
 pub(crate) const EDGE: &str = "eǀ";
@@ -37,6 +48,7 @@ fn is_edge_row(line: &str) -> bool {
 
 /// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    WHOLE.with(|w| w.borrow_mut().clear());
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
     // 呼び出しと読む文字と、引数の数
     let mut names: Vec<(char, usize)> = Vec::new();
@@ -79,7 +91,7 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option
 
 /// 定義の行の右辺の `φ(p)`（φ は引数が 2 つの関数、p はこの行の引数）を `φ(p_1,p_2)` に
 fn components(line: &str, pairs: &[String]) -> Option<String> {
-    let (_, args, from) = head(line)?;
+    let (name, args, from) = head(line)?;
     let args: Vec<String> = args.iter().map(|a| crate::views::unwritten(a)).collect();
     let scan = Scan::new(&line[from..])?;
     let mut out = line[..from].to_string();
@@ -89,6 +101,8 @@ fn components(line: &str, pairs: &[String]) -> Option<String> {
         if !pairs.contains(g) || !args.contains(p) || args.contains(g) {
             continue;
         }
+        let whole = (crate::views::unwritten(name), args.iter().position(|a| a == p)?);
+        WHOLE.with(|w| if !w.borrow().contains(&whole) { w.borrow_mut().push(whole) });
         let p = super::body::written(p);
         out.push_str(&scan.chars(done, scan.start(k + 2)));
         out.push_str(&format!("{p}_1,{p}_2"));
