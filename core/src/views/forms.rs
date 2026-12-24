@@ -37,10 +37,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
 }
 
 /// 項 1 つ: 座標の組と係数
-type Item = (Vec<Coord>, Term);
+pub(crate) type Item = (Vec<Coord>, Term);
 
 /// 簡約した係数（座標の組と式。0 の項は無い）
-fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
+pub(crate) fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
     let mut out = Vec::new();
     for (key, text) in &f.terms {
         if let Some(v) = book.constants(text).first() {
@@ -67,7 +67,7 @@ fn halves(book: &Book, t: &Term, a: &crate::exact::assume::Assumptions) -> Optio
     (book.is_complex() || crate::exact::term::has_i(t)).then(|| book.real_and_imaginary(t, a))?
 }
 
-fn basis(key: &[Coord], wedge: &str) -> String {
+pub(super) fn basis(key: &[Coord], wedge: &str) -> String {
     key.iter().map(|k| format!("d{}", forms::bar_name(&k.name(), false).unwrap_or_else(|| crate::expand::screen_name(&k.name())))).collect::<Vec<_>>().join(wedge)
 }
 
@@ -102,7 +102,7 @@ fn joined(terms: &[Item], coef: impl Fn(&Term) -> String, base: impl Fn(&[Coord]
 }
 
 /// 係数の LaTeX（θ・α などの文字は、その命令に）
-fn coefficient(t: &Term) -> String {
+pub(super) fn coefficient(t: &Term) -> String {
     let mut vars = Vec::new();
     crate::exact::solve::collect_syms(t, &mut vars);
     let mut t = t.clone();
@@ -119,12 +119,12 @@ fn coefficient(t: &Term) -> String {
     to_latex(&t, &Style { decimal: false, input: false })
 }
 
-fn latex(terms: &[Item], tensor: bool) -> String {
+pub(super) fn latex(terms: &[Item], tensor: bool) -> String {
     joined(terms, coefficient, |k| basis_latex(k, tensor), r"\,", '-', false)
 }
 
 /// 長い係数の LaTeX を、説明の文の中の字に（分数は /、指数は上付きの字か ^( )）
-pub(super) fn words(latex: &str) -> String {
+pub(crate) fn words(latex: &str) -> String {
     fn group(s: &str) -> (&str, &str) {
         let Some(inner) = s.strip_prefix('{') else {
             let n = s.chars().next().map_or(0, char::len_utf8);
@@ -214,7 +214,7 @@ pub(crate) fn value_words(t: &Term) -> String {
 }
 
 /// 説明の文の中の形
-fn plain(terms: &[Item], tensor: bool) -> String {
+pub(crate) fn plain(terms: &[Item], tensor: bool) -> String {
     written(terms, |k| basis(k, sign(tensor)))
 }
 
@@ -303,7 +303,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
         let parts = f.comps.iter().map(|c| Ok(coefficient(&Book::readable(&book.term(c)?.0)))).collect::<Result<Vec<_>, String>>().ok()?;
         return Some(found(format!(r"\left({}\right)", parts.join(r",\,")), "ベクトル場: [X, Y]ⁱ = Σ (Xʲ∂ⱼYⁱ − Yʲ∂ⱼXⁱ)・(α^♯)ⁱ = Σ gⁱʲαⱼ"));
     }
-    if stokes || book.fields(source).is_some() || book.equation(source).is_some() {
+    if stokes || book.fields(source).is_some() || book.equation(source).is_some() || unequal(&book, source).is_some() {
         return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
     }
     let value = book.wirtinger_row(source);
@@ -366,6 +366,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let root = written(&[(Vec::new(), root.clone())], |_| String::new());
         let given = if assumed.is_empty() { String::new() } else { format!("。{} の所で", assumed.join("・")) };
         return Ok(Shaped::Scene(Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()))));
+    }
+    // α∧dα の行: α = 0 の平面に接する曲面があるか（文書 39 の WF7）
+    if let Some(told) = book.tangent_surface(row.source, row.params) {
+        crate::expand::add_note(&told);
+    }
+    if let Some((l, r)) = unequal(&book, row.source) {
+        return different(&book, &l, &r, row.params).map(|k| Shaped::Scene(Scene::new(k)));
     }
     let told = |k: String| if book.said().is_empty() { k } else { format!("{k}。{}", book.said().join("。")) };
     if let Some((a, b)) = book.fields(row.source) {
@@ -543,6 +550,35 @@ fn constant(row: &Row, coef: [String; 3]) -> Result<Scene, String> {
     Ok(scene)
 }
 
+/// $\alpha\wedge d\alpha\ne0$ のような、形式どうしの ≠ の行の両側
+fn unequal(book: &Book, source: &str) -> Option<(String, String)> {
+    let (l, r) = source.split_once('≠').filter(|(_, r)| !r.contains(['≠', '=']))?;
+    let (l, r) = (l.trim(), r.trim());
+    let side = |s: &str| s == "0" || book.is_form(s);
+    (!l.contains('=') && side(l) && side(r) && (l != "0" || r != "0")).then(|| (l.to_string(), r.to_string()))
+}
+
+/// ≠ の行の答え: 形式として等しくなければ真（どの点でも違う、という意味ではないことを添える）
+fn different(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, String> {
+    let said = compare(book, book.read(l)?, book.read(r)?, params, false)?;
+    if let Some(rest) = said.strip_prefix(HOLDS) {
+        return Ok(format!("{FAILS}。左右は等しい{rest}"));
+    }
+    if let Some(rest) = said.strip_prefix("一般には成り立たない。反例: ") {
+        return Ok(format!("真か偽かは、関数で変わります。{rest}"));
+    }
+    let Some(rest) = said.strip_prefix(FAILS) else { return Ok(said) };
+    let gap = book.read(l)?.minus(book.read(r)?)?;
+    let everywhere = gap.terms.values().any(|c| {
+        let now = book.term(c).ok().and_then(|(t, a)| Some(vanish::simple(&vanish::at_sliders(&t, params)?, &a)));
+        now.is_some_and(|t| crate::forms::contact::never_zero(&t))
+    });
+    Ok(format!("{HOLDS}{rest}{}", if everywhere { "（どの点でも 0 でない）" } else { "（形式として等しくないという意味。係数が 0 になる点はあるかもしれません）" }))
+}
+
+const HOLDS: &str = "成り立つ（真）";
+const FAILS: &str = "成り立たない（偽）";
+
 /// 等式の行の答え。係数の差が全部、式のまま 0 になるときだけ真
 fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Result<String, String> {
     let empty = |f: &Form| f.terms.values().map(|c| book.term(c).map(|(t, a)| whole(book, &t, &a).unwrap_or_else(|| vanish::simple(&t, &a)).is_zero())).collect::<Result<Vec<_>, _>>().map(|v| v.iter().all(|z| *z));
@@ -620,7 +656,7 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
 }
 
 /// 係数が割っている式（座標の入ったもの。0 になる所では、形式が決まらない）
-fn excluded(book: &Book, forms: [&Form; 2]) -> Vec<String> {
+pub(crate) fn excluded(book: &Book, forms: [&Form; 2]) -> Vec<String> {
     forms.iter().flat_map(|f| f.terms.values()).filter_map(|c| book.term(c).ok()).for_each(|(t, a)| book.note_poles(&whole(book, &t, &a).unwrap_or(t)));
     // 0 にならないと分かる式（スライダーだけの式・正の数）は書かない
     let found = book.divisors();

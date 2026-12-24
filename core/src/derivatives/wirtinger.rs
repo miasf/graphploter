@@ -85,6 +85,12 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains("bar_z") && !line.contains("conj") && !line.contains("@diff(z)") && !line.contains("∂z") {
         return Ok(None);
     }
+    // dz・dz̄ のある行（∂̄f = (∂f/∂z̄) dz̄）と形式の積分は、微分形式の道（core/src/forms/complex.rs）が読む
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let book = crate::forms::Book::new(lines, sheet.params);
+    if line.contains("{form}") || book.is_form(line) || line.contains('=') && book.equation(line).is_some() {
+        return Ok(None);
+    }
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let mut spots = Vec::new();
     let mut k = 0;

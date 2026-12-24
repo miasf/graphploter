@@ -356,6 +356,9 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         Err(e) => return Report::new(Outcome::NotFound(e)),
     };
     let source = opened.as_deref().unwrap_or(source);
+    if let Some(rep) = crate::views::matrix_forms::report(source, params) {
+        return rep;
+    }
     if let Some(rep) = crate::views::forms::report(source, params) {
         return rep;
     }

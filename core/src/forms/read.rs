@@ -179,7 +179,7 @@ impl<'a> Book<'a> {
     }
 
     /// `d a` と書いてある、決めていない 1 文字は、その行の座標（ほかに `dx` か ∧ があるときだけ。`b d c` のような積は積のまま）
-    fn scan(&self, t: &Text) {
+    pub(super) fn scan(&self, t: &Text) {
         let n = t.toks.len();
         let after_d = |k: usize| t.var(k) == Some("d") && t.var(k + 1).is_some();
         let sure = t.toks.iter().any(|t| matches!(t.tok, Tok::Sym('∧' | '⊗'))) || (0..n).any(|k| after_d(k) && t.var(k + 1).is_some_and(|v| Coord::standard(v).is_some()));
@@ -829,11 +829,11 @@ pub(crate) fn definition<'b>(line: &'b str, book: &Book) -> Option<(String, &'b 
     let left = left.trim();
     let name = crate::views::unwritten(left);
     let simple = crate::views::written(&name) == left && name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(|c| c.is_alphanumeric() || c == '_') && name != "d";
-    (simple && !right.contains('=') && (!reserved(&name) || matches!(name.as_str(), "theta" | "phi")) && !book.params.contains_key(&name) && book.is_form(right) && book.varies(right)).then_some((name, right.trim()))
+    (simple && !right.contains('=') && (!reserved(&name) || matches!(name.as_str(), "theta" | "phi")) && !book.params.contains_key(&name) && !super::matrix::entry(&name, book) && book.is_form(right) && book.varies(right)).then_some((name, right.trim()))
 }
 
 /// 微分形式の行（定義・式・等式）か。`∧` を値の論理として書き直さないため（[`crate::value_logic`]）
 pub(crate) fn owns(line: &str, lines: &[&str], params: &Params) -> bool {
     let book = Book::new(lines.to_vec(), params);
-    book.is_form(line) && book.varies(line) || definition(line, &book).is_some() || book.equation(line).is_some() || book.wirtinger_row(line).is_some() || book.metric_row(line).is_some() || super::operate::hinted(line) && (book.fields(line).is_some() || book.field(line).is_some())
+    book.is_form(line) && book.varies(line) || definition(line, &book).is_some() || book.equation(line).is_some() || book.wirtinger_row(line).is_some() || book.metric_row(line).is_some() || super::operate::hinted(line) && (book.fields(line).is_some() || book.field(line).is_some()) || super::matrix::ours(line, lines, params)
 }

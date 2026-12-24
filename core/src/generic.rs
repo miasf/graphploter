@@ -252,6 +252,11 @@ fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let first = match order[0](src, rows, params) {
         Err(e) => {
             rows.clone_from_slice(&before);
+            // det A の A が微分形式を成分に持つ行列なら、線形写像でない（文書 39 の WF7）
+            let lines: Vec<&str> = src.lines().map(str::trim).chain(before.iter().map(String::as_str)).collect();
+            if before.iter().all(|r| crate::forms::matrix::ours(r.trim(), &lines, params)) {
+                return Ok(None);
+            }
             let out = order[1](src, rows, params);
             return if out.is_ok() && rows != before.as_slice() { out } else { Err(e) };
         }

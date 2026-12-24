@@ -41,7 +41,7 @@ pub(super) struct Application {
 }
 
 /// 形式の左に書く演算
-enum Operator {
+pub(super) enum Operator {
     Pull(Map),
     Insert(Vector),
     Lie(Vector),
@@ -562,7 +562,7 @@ impl Book<'_> {
         Text::read(text).is_some_and(|t| (0..t.toks.len()).any(|k| t.tok(k) == Some(&Tok::Sym('⋆')) && self.star_head(&t, k, t.toks.len()).is_some()))
     }
 
-    fn operator(&self, t: &Text, k: usize, b: usize) -> Option<(Operator, usize)> {
+    pub(super) fn operator(&self, t: &Text, k: usize, b: usize) -> Option<(Operator, usize)> {
         let unset = |v: &str| !self.params.contains_key(v) && self.sides(v).is_none();
         let name_vector = |name: &str| {
             let r = Text::read(&crate::views::written(name))?;
@@ -784,13 +784,18 @@ impl Book<'_> {
         if let Some(v) = t.var(next).filter(|v| f.degree == 0 && next + 1 == b && self.constants(&crate::views::written(v)).iter().any(|c| c == v)) {
             return Err(format!("{0} が決まっていません（{0} = x dy のような微分形式の行か、関数の行を足してください）", crate::expand::screen_name(v)));
         }
+        self.worked_on(&op, &f)
+    }
+
+    /// 演算 `op` を、形式 1 つに働かせる
+    pub(super) fn worked_on(&self, op: &Operator, f: &Form) -> Result<Form, String> {
         match op {
-            Operator::Insert(x) => f.contracted(&self.along(&x, &f)?),
-            Operator::Pull(m) => self.pulled(&f, &m),
-            Operator::Lie(x) => self.lie(&x, &f),
-            Operator::Star(name) => self.star(&f, name.as_deref()),
-            Operator::Codifferential => self.codifferential(&f, None),
-            Operator::Laplace => self.hodge_laplace(&f, None),
+            Operator::Insert(x) => f.contracted(&self.along(x, f)?),
+            Operator::Pull(m) => self.pulled(f, m),
+            Operator::Lie(x) => self.lie(x, f),
+            Operator::Star(name) => self.star(f, name.as_deref()),
+            Operator::Codifferential => self.codifferential(f, None),
+            Operator::Laplace => self.hodge_laplace(f, None),
         }
     }
 

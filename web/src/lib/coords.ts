@@ -500,6 +500,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   const t = text.trim()
   // 文の定義 P(r) :⇔ r > 0（文書 31 の LF4）の r も座標ではない
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
+  // 微分形式の行 θ=g^{-1}dg・dθ+θ∧θ=0 の θ は、形式の名前か、形式の中の座標（文書 39 の WF7）
+  if (!defined.has('d') && /(?:^|[^A-Za-z{_])d\s*(?:[A-Za-z(⟦]|\{)/.test(t) && /∧|⟦|\^\(-1\)|^(?:theta|phi)\s*=/.test(t)) return null
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）

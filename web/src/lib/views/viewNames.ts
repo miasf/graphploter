@@ -1149,6 +1149,8 @@ export function viewDefinitionName(source: string): string | null {
   if (/^ds\^\(2\)\s*=[^=]+$/.test(text)) return 'ds²'
   const made = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣]+)$/.exec(text)
   if (made && !/^[xyzwd]$/.test(made[1]) && (/[⋆⌟♭♯]|\{cal_L\}_\(|\{iota\}_\(|\{vol\}/.test(made[3]) || /^\s*\[[A-Z](?:_\d+)?,[A-Z](?:_\d+)?\]\s*$/.test(made[3]))) return plainName(made[1]) + (made[2] ?? '')
+  // 行列値の形式 F=dA+A∧A・B=g^(-1)Ag+g^(-1) dg（文書 39 の WF7。core/src/forms/matrix.rs）
+  if (form && !/^[xyzwd]$/.test(form[1]) && /∧|\^\(-1\)/.test(form[3]) && /(?:^|[^A-Za-z])d\s*(?:[A-Za-z](?![A-Za-z])|\{\w+\})/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
   // 括弧が 2 つの定義 K(P,Q)(x,y) = …・ギリシャ文字の引数 I(ω) = …（文書 29 の一般の引数・文書 39 の自分で決めた演算）
   const arg = '(?:[A-Za-z](?:_\\d+)?|theta|phi|rho|sigma|tau|mu|nu|psi|\\{\\w+\\})'
   const names = `\\(\\s*${arg}(?:\\s*,\\s*${arg})*\\s*\\)\\s*`

@@ -4,7 +4,7 @@
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
 //!   [`lie`]: リー微分と交換子。[`metric`]: 計量・星・♭・♯・余微分。
-//!   [`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
+//!   [`matrix`]: 成分が形式の行列。[`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
 //!   [`complex`]: 複素の形式 $dz,d\bar z$ と $\partial,\bar\partial$（読む前に実の座標の文へ開く）
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
@@ -17,10 +17,13 @@
 mod algebra;
 mod chains;
 mod complex;
+pub(crate) mod contact;
 mod index;
 mod integral;
 mod lie;
+pub(crate) mod matrix;
 mod metric;
+pub(crate) mod normal;
 mod operate;
 mod read;
 mod shapes;
@@ -109,10 +112,19 @@ fn rewritten(lines: &[&str], params: &Params) -> Option<Vec<String>> {
 
 /// これから読む行の、形式の積分・ベクトルの ∧ を書き直す（変わらなければ None）
 pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, String> {
+    let defs = crate::expand::current_defs();
+    // 行列値の形式のうち、値が 1 つの形式になる部分 tr(A∧B)・A_12（文書 39 の WF7）
+    let opened = matrix::opened(source, &Book::new(defs.views.lines(), params), true);
+    if let Some(text) = opened {
+        note_names(source, &defs.views.lines(), params);
+        return Ok(Some(rewrite(&text, params)?.unwrap_or(text)));
+    }
+    if let Some(why) = matrix::integrated(source, &Book::new(defs.views.lines(), params)) {
+        return Err(why);
+    }
     if !marked(source) && !source.contains(['(', '⟦']) && !operate::hinted(source) {
         return Ok(None);
     }
-    let defs = crate::expand::current_defs();
     // 答えの出るストークスの等式は、書き直さずに行の機能へ
     if chain_row(source, &defs.views.lines(), params)?.is_some() {
         return Ok(None);
@@ -218,11 +230,14 @@ pub(crate) fn about_chains(source: &str, lines: &[&str], params: &Params) -> boo
 
 /// 番号の書き方（上の添字・⋯）だけをそろえた行（変わらなければ None）
 pub(crate) fn indexed(source: &str, params: &Params) -> Result<Option<String>, String> {
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    if let Some(text) = matrix::opened(source, &Book::new(lines.clone(), params), true) {
+        return Ok(Some(indexed(&text, params)?.unwrap_or(text)));
+    }
     if !source.contains(['∧', '⊗', '^', '_']) || !source.contains('d') {
         return Ok(None);
     }
-    let defs = crate::expand::current_defs();
-    let lines = defs.views.lines();
     Book::new(lines, params).indexed(source)
 }
 
@@ -330,7 +345,9 @@ impl Book<'_> {
                 }
                 Tok::Var(v) if t.tok(k + 1) != Some(&Tok::LParen) && t.tok(k + 1) != Some(&Tok::Sub) && !self.params.contains_key(v) => self.vector(v, depth),
                 Tok::Func(_) | Tok::Op(_) | Tok::Var(_) if matches!(t.tok(k + 1), Some(Tok::LParen | Tok::Sub)) => {
-                    end = t.close(k + 1).filter(|j| *j < b)? + 1;
+                    // 添字 A_(1,1) の番号の組は、ベクトルでない
+                    let open = if t.tok(k + 1) == Some(&Tok::Sub) { k + 2 } else { k + 1 };
+                    end = t.close(open).filter(|j| *j < b)? + 1;
                     None
                 }
                 Tok::Num(_) | Tok::Const(_) | Tok::Var(_) | Tok::Star | Tok::Slash => None,
