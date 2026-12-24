@@ -40,7 +40,7 @@ const DIFFERENTIALS: [(&str, usize); 10] =
     [("dxdydz", 3), ("dx dy dz", 3), ("dx dy", 2), ("dy dx", 2), ("dxdy", 2), ("dydx", 2), ("dA", 2), ("dV", 3), ("dx", 1), ("dt", 1)];
 
 /// 名前が、ほかの行で決めてあるか（測度の行のほか）
-fn taken(name: &str, line: &str, known: &Known) -> bool {
+pub(super) fn taken(name: &str, line: &str, known: &Known) -> bool {
     known.params.contains_key(name)
         || known.lines.iter().any(|l| {
             let Some((left, _)) = l.split_once('=') else { return false };
@@ -111,7 +111,7 @@ fn shaped(e: &Expr, free: &dyn Fn(&str) -> bool) -> bool {
 }
 
 /// 1 文字か、書体の付いた 1 つの名前
-fn name_of(text: &str) -> Option<String> {
+pub(super) fn name_of(text: &str) -> Option<String> {
     let t = text.trim();
     let name = unwritten(t);
     let word = !name.is_empty() && name.chars().all(char::is_alphanumeric) && !name.starts_with(|c: char| c.is_ascii_digit());
@@ -273,6 +273,12 @@ fn parse(text: &str) -> Result<Expr, String> {
     crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())
 }
 
+/// 集合の関数の右辺を読む（`set` は集合の文字。$\lambda(A)$ の括弧を、積でなく集合と読む）
+pub(super) fn parse_body(text: &str, set: &str, mut names: Vec<String>) -> Result<Expr, String> {
+    names.push(format!("{set}{}", crate::parser::notation::LETTER));
+    crate::parser::parse_with(text, &names).map_err(|e| e.to_string())
+}
+
 /// 名前を決めた測度の行の値
 fn of_name(x: &mut Expander, name: &str) -> Result<Measure, String> {
     let claim = x.defs.views.used(name, x.params).ok_or("内部エラー: 測度の名前")?;
@@ -335,7 +341,7 @@ pub(super) fn of_held(x: &mut Expander, held: &Held) -> Result<Measure, String> 
             }
             size => Ok(Measure::of(Kind::Cdf { ends: ends.clone(), size, open: *open }, 1)),
         },
-        Held::SetFunction(set, text) => of_set_function(x, set, &parse(text)?),
+        Held::SetFunction(set, text) => of_set_function(x, set, &parse_body(text, set, crate::expand::names())?),
     }
 }
 
@@ -423,6 +429,9 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
     let not = || Err("測度の式は、2λ + 3δ_1・f_*μ・μ|_A・μ × ν の形で書いてください".to_string());
     match e {
         Expr::Var(n) => {
+            if super::capacity::is_capacity(x, e) {
+                return Err(super::capacity::not_a_measure(n));
+            }
             if x.defs.views.get(n).is_some_and(|c| c.label == super::LABEL) {
                 return of_name(x, n);
             }
@@ -634,7 +643,7 @@ fn distribution(x: &mut Expander, name: &str) -> Result<Measure, String> {
 }
 
 /// 集合の関数 $\mu(A) = \dots$ の右辺を測度に
-fn of_set_function(x: &mut Expander, set: &str, e: &Expr) -> Result<Measure, String> {
+pub(super) fn of_set_function(x: &mut Expander, set: &str, e: &Expr) -> Result<Measure, String> {
     let is_set = |s: &SetE| matches!(s, SetE::Named(n) if n == set);
     let on = |m: Measure, s: &SetE, x: &mut Expander| -> Result<Measure, String> {
         match s {

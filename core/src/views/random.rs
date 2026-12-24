@@ -577,6 +577,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let left = left.trim();
+    // 分布で決めた集合関数 ν(A) = P_X(A)²（文書 41 の CG8）は、測度の機能が読む
+    if left.ends_with(')') && right.contains("P_(") && super::measure::set_function_line(line, known.lines, known.params) {
+        return None;
+    }
     let taken = |n: &str| words::taken(n, line, known.params, known.claims, known.lines);
     // 引数・番号の付いた左辺 f(x) = …・a_(n) = …（と、初めの項 a_0 = …）は、今までの道が読む定義
     let base = left.split_once('(').map_or(left, |(b, _)| b.trim_end_matches('_'));
@@ -1599,6 +1603,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let defs = current_defs();
     let taken = |n: &str| defs.get(n).is_some() || words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());
+    // 分布で決めた集合関数 ν(A) = P_X(A)²（文書 41 の CG8）は、測度の機能が性質を言う
+    if row.source.contains("P_(") && super::measure::set_function_line(row.source, &defs.views.lines(), row.params) {
+        return Ok(Shaped::No);
+    }
     if !mentions(row.source, &defs.views) && !words::spelled(row.source, &taken) {
         return Ok(Shaped::No);
     }

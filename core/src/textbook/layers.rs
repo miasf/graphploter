@@ -42,6 +42,10 @@ fn measured(name: &str, sheet: &Sheet) -> Option<String> {
         h.split('(').next().and_then(name_of).as_ref() == Some(&own)
     });
     if let Some(l) = sheet.lines.iter().find(defined) {
+        // 順序の入れ替えは、足し算の成り立つ測度だけ（ν(A) = λ(A)² は、書いたとおりに積む。文書 41 の CG8）
+        if crate::views::measure::set_function_line(l, &sheet.lines, sheet.params) {
+            return None;
+        }
         // 測度の行（関数の定義 m(x)=… は違う）
         let right = l.split_once('=').map_or("", |p| p.1);
         let density = l.trim_start().starts_with("d ");

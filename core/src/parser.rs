@@ -1870,6 +1870,10 @@ impl Parser<'_> {
                 Ok(Expr::list(items))
             }
             Tok::LParen => {
+                // 足し算でない積分 (C)∫ f dν・(S)∫ f dν（文書 41 の CG8）
+                if let Some(e) = self.nonadditive()? {
+                    return Ok(e);
+                }
                 // 測度の式と集合 (μ × ν)([0,1]×[0,1])（文書 28 の 2.6）
                 if let Some(e) = self.measure_group()? {
                     return Ok(e);

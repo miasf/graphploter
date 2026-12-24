@@ -505,6 +505,12 @@ impl<'a> Converter<'a> {
         }
     }
 
+    /// 高さの動く集合の大きさ $\nu(\{f\ge t\})$ を $t$ で積む積分なら、切れ目ごとに分けた値（文書 41 の CG8）
+    fn layered(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Term, Stop>> {
+        let e = if op == "int" { crate::views::measure::lebesgue::exact_levels(var, args, body, self.params)? } else { return None };
+        Some(self.term(&e))
+    }
+
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
         if matches!(op, "pinv" | "adj" | "diag") {
@@ -788,7 +794,7 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound("δ を含む関数の積分は、まだ厳密に計算できません".into())),
             },
             Expr::Binder { op, var, args, body } => match handler(op) {
-                Some(h) => match h(self, var, args, body) {
+                Some(h) => match self.layered(op, var, args, body).unwrap_or_else(|| h(self, var, args, body)) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
                     Err(Stop::NotFound(why)) if op == "int" => match crate::views::measure::lebesgue::exact_integral(var, args, body, self.params).or_else(|| crate::views::measure::spikes::exact(var, args, body, self.params)) {
                         Some(e) => self.term(&e)?,
