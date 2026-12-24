@@ -270,13 +270,14 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Err(format!("{what}は、1 変数の関数で計算できます（{name} は {} 変数です）", args.len()));
         }
         let g = crate::views::written(&f.name);
-        let set = with_definitions(sheet, || {
+        let (set, at) = with_definitions(sheet, || {
             if number(&f.at, sheet).is_none() {
                 return Err(format!("{what} ∂{name}({}) の点は、数かスライダーで書いてください", f.at));
             }
-            if f.clarke { clarke(&g, &f.at, sheet) } else { slopes(&g, &f.at, sheet) }
+            let set = if f.clarke { clarke(&g, &f.at, sheet) } else { slopes(&g, &f.at, sheet) }?;
+            Ok((set, super::point_text(&f.at, sheet)))
         })?;
-        notes.push(format!("∂{}{name}({}) = {}（{what}）", if f.clarke { "°" } else { "" }, f.at, shown(&set)));
+        notes.push(format!("∂{}{name}({}) = {}（{what}）", if f.clarke { "°" } else { "" }, at, shown(&set)));
         // 値を式に入れてしまうので、使った名前を覚えておく
         let mut names = vec![f.name.clone()];
         names.extend(super::slope::names(&f.at, sheet));

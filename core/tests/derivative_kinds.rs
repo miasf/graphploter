@@ -194,6 +194,12 @@ fn smooth_and_nonconvex_functions_have_one_or_no_support() {
 }
 
 #[test]
+fn notes_write_the_point_in_words() {
+    says("f(x)= sin x", "∂f(-((pi)/(2)))", &["∂f(−π/2) = {0}"]);
+    refuses("f(x)=abs(x-1/2)", "f'(((1)/(2)))", "左からの微分係数は −1、右からは 1");
+}
+
+#[test]
 fn the_subdifferential_row_is_a_set_on_the_line() {
     let s = with(TENT).set("line=true");
     s.same("∂f(0)", "⦃x∣x∈([-1,2])⦄");

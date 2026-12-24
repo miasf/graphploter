@@ -261,6 +261,12 @@ pub(crate) fn report(source: &str, params: &crate::eval::Params, work: u64) -> O
     })
 }
 
+/// 点の文の、地の文に書く形（−π/2。スライダー 1 つなら、その名前）
+fn point_text(a: &str, sheet: &Sheet) -> String {
+    let name = Scan::new(a).is_some_and(|s| s.len_tokens() == 1);
+    if name { a.trim().to_string() } else { number(a, sheet).and_then(|t| show::term_text(&t)).unwrap_or_else(|| a.trim().to_string()) }
+}
+
 /// 一覧の行 `名前(引数,…)=右辺` の、引数と右辺
 pub(crate) fn function(sheet: &Sheet, name: &str) -> Option<(Vec<String>, String)> {
     sheet.lines.iter().find_map(|l| {

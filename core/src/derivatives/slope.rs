@@ -67,7 +67,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         }
         let quotient = format!("((({fx})-({here}))/(x-({a})))");
         let (l, r) = (limit_of(&quotient, &a, -1, sheet), limit_of(&quotient, &a, 1, sheet));
-        let head = if name == "この式" { "この点での傾き".to_string() } else { format!("{name}′({a})") };
+        let at = super::point_text(&a, sheet);
+        let head = if name == "この式" { "この点での傾き".to_string() } else { format!("{name}′({at})") };
         let infinite = |sign: &str, tex: &str, note: &str| {
             Ok(Some(super::answer(Answer { kind: format!("{head} = {sign}{note}（接線が縦の点で、有限の微分係数はありません）"), latex: tex.into() })))
         };
@@ -83,7 +84,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
             (Edge::At(x), Edge::At(y)) if x == y => Ok(Some(crate::exact::latex::to_engine(x))),
             _ => match (value(&l), value(&r)) {
                 (Some(l), Some(r)) => {
-                    let head = why.take().unwrap_or_else(|| format!("x = {a} では微分できないので、導関数は存在しません"));
+                    let head = why.take().unwrap_or_else(|| format!("x = {at} では微分できないので、導関数は存在しません"));
                     Err(format!("{head}（左からの微分係数は {l}、右からは {r}）"))
                 }
                 _ => Ok(None),
