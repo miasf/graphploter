@@ -3739,6 +3739,16 @@ impl<'a> Expander<'a> {
                 if args.len() < 3 || args.len() % 2 == 0 {
                     return Err("点での値は、式|_{x = a, y = b} の形で書いてください".into());
                 }
+                // 定義の行の ∇f(p) は、f の引数の数が分からないまま読んである。p が点なら、成分ごとに入れる（文書 33 の TS6）
+                if let Some((name, dims)) = self.lone_point(args) {
+                    if let Expr::Tuple(point) = self.scalar(&args[2])? {
+                        if point.len() == dims {
+                            if let Some(e) = crate::parser::point_by_components(&args[0], &name, &point) {
+                                return self.val(&e);
+                            }
+                        }
+                    }
+                }
                 let mut names = Vec::new();
                 let mut values = Vec::new();
                 for pair in args[1..].chunks(2) {
@@ -4310,6 +4320,8 @@ impl<'a> Expander<'a> {
             Expr::Tuple(_) => return Err(format!("{name} の添字は 1 つか 2 つにしてください")),
             k if m.cols == 1 => (self.integer(k, &what)?, 1),
             k if m.rows == 1 => (1, self.integer(k, &what)?),
+            // 行列の A_{ii}・A_{ij} は、行と列の番号を並べた字（文書 33 の TS6。Σ A_{ii} = tr A）
+            Expr::Bin(BinOp::Mul, a, b) => (self.integer(a, &what)?, self.integer(b, &what)?),
             _ => return Err(format!("行列 {name} の成分は {name}_(1, 2) のように、行と列の番号で書いてください")),
         };
         if i < 1 || j < 1 || i as usize > m.rows || j as usize > m.cols {
@@ -7390,6 +7402,15 @@ impl<'a> Expander<'a> {
         match self.defs.get(name) {
             Some(Def::Function { args, .. }) => args.clone(),
             _ => ["x", "y", "z"].map(String::from).to_vec(),
+        }
+    }
+
+    /// 点での値 `@at(微分 f(x), x, p)` で、f が引数 2〜3 個の関数なら、その名前と引数の数
+    fn lone_point(&self, args: &[Expr]) -> Option<(String, usize)> {
+        let ([_, Expr::Var(letter), _], Some((name, [Expr::Var(given)]))) = (args, crate::parser::differentiated_call(&args[0])) else { return None };
+        match self.defs.get(name) {
+            Some(Def::Function { args, .. }) if letter == given && matches!(args.len(), 2 | 3) => Some((name.to_string(), args.len())),
+            _ => None,
         }
     }
 

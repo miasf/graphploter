@@ -74,6 +74,14 @@ fn point_of(name: &str, args: &[Expr]) -> Vec<Expr> {
             Expr::Var(p) if arity > 1 && matches!(defs.get(p), Some(Def::Value(_))) => {
                 return (1..=arity).map(|k| Expr::Index { name: p.clone(), index: Box::new(Expr::Num(k as f64)) }).collect();
             }
+            // 数・座標・スライダー 1 つ（引数の数が合わない）は、今までどおり誤りにする
+            Expr::Num(_) | Expr::Tuple(_) => {}
+            Expr::Var(p) if MOVING.contains(&p.as_str()) || crate::expand::is_slider(p) => {}
+            // 式で書いた点（∇f(2P)・∇f(p_n)・∇f(γ(t))）は、単位ベクトルとの内積で成分に分ける。分けないと、点を先に入れてから微分して、黙って 0 になる
+            _ if arity == 2 || arity == 3 => {
+                let unit = |k: usize| Expr::Tuple((0..arity).map(|j| Expr::Num(f64::from(u8::from(j == k)))).collect());
+                return (0..arity).map(|k| Expr::Bin(BinOp::Mul, Box::new(one.clone()), Box::new(unit(k)))).collect();
+            }
             _ => {}
         }
     }
@@ -130,6 +138,31 @@ fn shown(at: &Expr) -> Expr {
         }
         _ => at.clone(),
     }
+}
+
+/// 微分の節の、いちばん内側の呼び出し f(…) の名前と引数
+pub(crate) fn differentiated_call(node: &Expr) -> Option<(&str, &[Expr])> {
+    let mut e = body_of(node)?;
+    while let Some(inner) = body_of(e) {
+        e = inner;
+    }
+    match e {
+        Expr::Apply { name, primes: 0, args } => Some((name, args)),
+        _ => None,
+    }
+}
+
+/// 微分の節 `node` の関数 `name` に、点 `point` の成分を入れた値の式（読むときに引数の数が分からなかった $\nabla f(p)$ の読み直し）
+pub(crate) fn point_by_components(node: &Expr, name: &str, point: &[Expr]) -> Option<Expr> {
+    fn fill(node: &Expr, call: Expr) -> Expr {
+        match body_of(node) {
+            Some(inner) if body_of(inner).is_some() => with_body(node, fill(inner, call)),
+            _ => with_body(node, call),
+        }
+    }
+    let letters = letters_for(name, point.len(), node)?;
+    let call = Expr::Apply { name: name.to_string(), primes: 0, args: letters.iter().cloned().map(Expr::Var).collect() };
+    Some(shown(&point_value(fill(node, call), &letters, point)))
 }
 
 impl Parser<'_> {

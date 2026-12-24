@@ -22,6 +22,7 @@ use std::fmt;
 
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
+pub(crate) use at_point::{differentiated_call, point_by_components};
 pub(crate) mod notation;
 pub use notation::{MEASURE, NODE, PARTITION};
 
