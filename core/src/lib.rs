@@ -75,6 +75,7 @@ pub mod poi;
 pub mod groebner;
 pub mod quad;
 pub mod breakpoints;
+pub mod jets;
 pub mod selfsimilar;
 pub mod series;
 mod holes;

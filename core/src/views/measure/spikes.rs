@@ -40,7 +40,9 @@ fn roots(x: &Expander, g: &Expr, a: f64, b: f64) -> Result<Vec<Root>, String> {
             Sign::Zero if *v <= a || *v >= b => return Err(format!("δ の中身が 0 になる点 x = {} が、積分の範囲の端にあるので、値が決まりません", short(*v))),
             Sign::Zero => {
                 let e = exprs::solve(g, &num(0.0), "x", *v, params);
-                out.push(Root { exact: e.is_some(), e: e.unwrap_or(num(*v)), x: *v });
+                // 解けた根は、式の値のほう（丸めの残りの −2×10⁻¹⁷ を出さない）
+                let x = e.as_ref().and_then(|e| exprs::value(e, params)).unwrap_or(*v);
+                out.push(Root { exact: e.is_some(), e: e.unwrap_or(num(*v)), x });
             }
             Sign::Unknown => return Err(format!("δ の中身が x = {} で 0 になるかを、数値では決められません", short(*v))),
             _ => {}

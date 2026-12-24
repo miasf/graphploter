@@ -244,7 +244,7 @@ impl<'a> Meter<'_, 'a> {
             Kind::Similar { name, maps, weight } => match super::selfsimilar::plain(maps, weight, self.x.params)? {
                 Some(p) => self.part(&p, &s, dim)?,
                 None => {
-                    let g = self.x.scalar(weight)?;
+                    let g = crate::diff::exactly(|| self.x.scalar(weight))?;
                     super::selfsimilar::mass(self, name, maps, &g, &s)?
                 }
             },

@@ -4,13 +4,14 @@
 //! - **多項式の積分は厳密に**: $m_k=\int t^kd\mu$ は $m_k=\sum_ip_i\sum_j\binom kjr_i^jb_i^{k-j}m_j$ を $m_k$ について解いたもの（[`System::moments`]）。
 //!   途中までの積分 $\int_{(-\infty,t]}$ は、$t$ を $S_i^{-1}$ で広げていった先が同じ点に戻る（分数の端なら、分母が増えない縮み方でいつかは戻る）ことを使って、
 //!   1 次方程式にする（[`System::below`]）
-//! - **ほかの関数は、誤差の限界つきの数値で**（[`integrate`]）: $n$ 段目の写し $S_{i_1}\cdots S_{i_n}$ ごとにテイラー展開し、残りを区間演算で挟む
+//! - **ほかの関数は、誤差の限界つきの数値で**（[`integrate`]）: $n$ 段目の写し $S_{i_1}\cdots S_{i_n}$ ごとにテイラー展開し、残りの項を区間で挟む（[`crate::jets`]）
 //!
 //! 写しの 1 つが 1 点に縮まない限り点の重みは無い。写しが重ならず $\sum\lvert r_i\rvert<1$ なら、長さ 0 の集合の上にのっている（[`System::nature`]）
 
-use crate::eval::Program;
+use crate::eval::Params;
 use crate::exact::num::{sign, Int, Rat};
-use crate::interval::{Dec, Interval};
+use crate::jets::{jet, range, Range};
+use crate::parser::Expr;
 
 /// 写し $S(t)=rt+b$ と重み $p$
 #[derive(Debug, Clone, PartialEq)]
@@ -320,16 +321,18 @@ pub struct Bounded {
 /// 写しの数の上限（1 回の積分。これで足りなければ、足りないまま誤差の限界を返す）
 const CELLS: usize = 20_000;
 
-/// $\int_E f\,d\mu$ を、写しごとのテイラー展開で。`derivatives` は $f,f',\dots,f^{(m)}$ の命令（変数 1 つ）、`spans` は $E$ の区間（端は点の重みが無いので問わない）。
-/// 有界と言えない $f$ は `None`
-pub fn integrate(sys: &System, derivatives: &[Program], spans: &[(f64, f64)]) -> Option<Bounded> {
+/// テイラー展開の階数
+const ORDER: usize = 10;
+
+/// $\int_E f\,d\mu$ を、写しごとのテイラー展開で。`f` は変数 x の式、`spans` は $E$ の区間（端は点の重みが無いので問わない）。
+/// 有界と言えない $f$・区間の値の分からない関数を使う $f$ は `None`
+pub fn integrate(sys: &System, f: &Expr, params: &Params, spans: &[(f64, f64)]) -> Option<Bounded> {
     let maps = sys.floats();
     let (lo, hi) = sys.span();
     let (mid, half) = (0.5 * (lo + hi), 0.5 * (hi - lo));
-    let top = derivatives.len() - 1;
     // 中心と幅をそろえた座標 u ∈ [−1, 1] のモーメント
     let mut e = vec![1.0f64];
-    for k in 1..=top {
+    for k in 1..=ORDER {
         let (mut rest, mut own) = (0.0, 0.0);
         for [p, r, b] in &maps {
             let c = (r * mid + b - mid) / half;
@@ -342,35 +345,34 @@ pub fn integrate(sys: &System, derivatives: &[Program], spans: &[(f64, f64)]) ->
         }
         e.push(rest / (1.0 - own));
     }
+    // 値の大きさの目安（写しごとの誤差を、これと比べる）
+    let mut size = 0.0f64;
     let mut stack = vec![(1.0f64, 1.0f64, 0.0f64)];
     let mut out = Bounded { value: 0.0, error: 0.0 };
-    let mut size = 0.0f64;
     let mut count = 0;
     while let Some((p, r, b)) = stack.pop() {
         count += 1;
         let (x, h) = (r * mid + b, r * half);
         let w = h.abs() * (1.0 + 1e-15) + 1e-300;
-        let cell = Interval::new(x - w, x + w);
+        let cell = Range { lo: x - w, hi: x + w };
         if !spans.iter().any(|(a, b)| *a < cell.hi && *b > cell.lo) {
             continue;
         }
         let whole = spans.iter().any(|(a, b)| *a <= x - h.abs() && x + h.abs() <= *b);
         if whole {
-            // どの階も連続と言える所だけ、展開を使う
-            let bounds: Vec<_> = derivatives.iter().map(|d| d.eval_interval_dec(&[cell])).collect();
-            if top > 0 && bounds.iter().all(|b| b.dec >= Dec::Dac && b.bounded()) {
-                let (mut sum, mut scale, mut t) = (0.0, 0.0, 1.0);
-                for (j, d) in derivatives[..top].iter().enumerate() {
-                    let mut v = [f64::NAN];
-                    d.eval_batch_real(&[&[x]], &mut v);
-                    sum += v[0] * t * e[j];
-                    scale += (v[0] * t).abs();
-                    t *= h / (j + 1) as f64;
+            // 区間の全部で何回でも微分できる所だけ、展開を使う
+            if let (Some(at), Some(all)) = (jet(f, "x", Range::point(x), ORDER - 1, params), jet(f, "x", cell, ORDER, params)) {
+                let (mut sum, mut scale, mut loss, mut t) = (0.0, 0.0f64, 0.0, 1.0);
+                for (c, m) in at.iter().zip(&e) {
+                    sum += c.mid() * t * m;
+                    scale = scale.max((c.mid() * t).abs());
+                    loss += c.radius() * f64::abs(t);
+                    t *= h;
                 }
-                let last = bounds[top].lo.abs().max(bounds[top].hi.abs()) * t.abs();
-                if sum.is_finite() && (last <= 1e-15 * scale.max(size) || last == 0.0) {
+                let last = all[ORDER].size() * f64::abs(t);
+                if last <= 1e-15 * scale.max(size) || p * last <= 1e-16 * size {
                     out.value += p * sum;
-                    out.error += p * (last + 4.0 * f64::EPSILON * scale);
+                    out.error += p * (last + loss + 16.0 * f64::EPSILON * scale);
                     size = size.max(scale);
                     continue;
                 }
@@ -381,13 +383,10 @@ pub fn integrate(sys: &System, derivatives: &[Program], spans: &[(f64, f64)]) ->
             stack.extend(maps.iter().map(|m| (p * m[0], r * m[1], r * m[2] + b)));
             continue;
         }
-        let f = derivatives[0].eval_interval_dec(&[cell]);
-        if !f.bounded() || f.dec == Dec::Trv {
-            return None;
-        }
-        let (a, b) = if whole { (f.lo, f.hi) } else { (f.lo.min(0.0), f.hi.max(0.0)) };
+        let v = range(f, "x", cell, params)?;
+        let (a, b) = if whole { (v.lo, v.hi) } else { (v.lo.min(0.0), v.hi.max(0.0)) };
         out.value += p * 0.5 * (a + b);
-        out.error += p * 0.5 * (b - a) + p * f64::EPSILON * a.abs().max(b.abs());
+        out.error += p * 0.5 * (b - a) + p * f64::EPSILON * v.size();
     }
     Some(out)
 }
@@ -398,17 +397,6 @@ mod tests {
 
     fn q(a: i64, b: i64) -> Rat {
         Rat::from(Int::from(a)) / Rat::from(Int::from(b))
-    }
-
-    fn programs(f: &str, n: usize) -> Vec<Program> {
-        let params = crate::eval::Params::new();
-        let mut e = crate::expand::expand(&crate::parser::parse(f).unwrap(), &params).unwrap();
-        let mut out = Vec::new();
-        for _ in 0..=n {
-            out.push(Program::compile_with(&e, &["x"], &params).unwrap());
-            e = crate::diff::diff(&e, "x").unwrap();
-        }
-        out
     }
 
     #[test]
@@ -464,8 +452,10 @@ mod tests {
     #[test]
     fn other_functions_with_a_bound() {
         let c = System::cantor(q(1, 3)).unwrap();
+        let params = Params::new();
+        let at = |f: &str, spans: &[(f64, f64)]| integrate(&c, &crate::parser::parse(f).unwrap(), &params, spans);
         let near = |f: &str, spans: &[(f64, f64)], want: f64| {
-            let v = integrate(&c, &programs(f, 8), spans).unwrap();
+            let v = at(f, spans).unwrap();
             assert!((v.value - want).abs() <= v.error + 1e-14 && v.error < 1e-11, "{f}: {v:?} ≠ {want}");
         };
         near("x^2", &[(0.0, 1.0)], 0.375);
@@ -476,6 +466,9 @@ mod tests {
         // 折れ目のある関数: |x − 1/2| は左右対称で、∫ = 2∫_{[0,1/3]}(1/2 − x) = 2(1/4 − 1/12)
         near("abs(x-1/2)", &[(0.0, 1.0)], 1.0 / 3.0);
         near("abs(x-1/3)", &[(0.0, 1.0)], 1.0 / 6.0 - 1.0 / 12.0 + 5.0 / 12.0 - 1.0 / 6.0);
-        assert!(integrate(&c, &programs("1/x", 4), &[(0.0, 1.0)]).is_none());
+        // 0 で傾きが限りない √x: [0, 1] の左半分は、縮めた全体の 1/√3 倍
+        let right = at("sqrt(x)", &[(2.0 / 3.0, 1.0)]).unwrap().value;
+        near("sqrt(x)", &[(0.0, 1.0)], right / (1.0 - 0.5 / 3f64.sqrt()));
+        assert!(at("1/x", &[(0.0, 1.0)]).is_none());
     }
 }

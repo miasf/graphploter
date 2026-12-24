@@ -12,18 +12,17 @@ use super::exprs::{self, add, div, mul, num, sub, var};
 use super::mass::{Kind, Mass, Measure, Meter, Part, COUNTABLE};
 use super::sets::Sets;
 use super::short;
-use crate::eval::{Params, Program};
+use crate::eval::Params;
 use crate::exact::num::{Int, Rat};
 use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, SetE};
 use crate::selfsimilar::{integrate, Map, Nature, System};
+use crate::views::darboux::shape::shape;
 
 /// 写し $S(t)=rt+b$ と重み $p$ の式（[p, r, b]）
 pub type Fold = [Expr; 3];
 
-/// テイラー展開の階数
-const ORDER: usize = 8;
 /// 厳密に積む多項式の次数の上限（これより高ければ、数値で）
 const DEGREE: usize = 24;
 /// 答えと言える、誤差の限界
@@ -250,63 +249,115 @@ pub(super) fn mass(meter: &mut Meter, name: &str, maps: &[Fold], g: &Expr, s: &S
     sets.learn(s);
     let spans: Vec<_> = line.irrational.spans.iter().filter(|s| s.hi > s.lo).copied().collect();
     let note = nature_note(name, &sys);
-    if exact {
-        if let Some(m) = polynomial(meter, &sys, g, &spans, &sets)? {
-            return Ok(m.noted(note));
+    // 段・折れ目のある関数は、なめらかな区間ごとの式に分ける（分け目の点は、大きさ 0）
+    let mut pieces: Vec<(Expr, Vec<Side>)> = Vec::new();
+    let end = |v: f64| {
+        let (e, sure) = sets.end(v);
+        Side { value: v, at: if sure { exprs::rational(&e, params) } else { None } }
+    };
+    let whole: Vec<Side> = spans.iter().flat_map(|s| [end(s.lo), end(s.hi)]).collect();
+    if bent(g) {
+        let (lo, hi) = sys.span();
+        let form = shape(g, "x", params, lo - 0.5, hi + 0.5)?;
+        if let Some((a, b)) = form.holes.iter().find(|h| h.0 < hi && h.1 > lo) {
+            return Err(format!("積む関数の値が ({}, {}) でありません", short(*a), short(*b)));
         }
-    }
-    // 導関数の命令（微分できない・命令にできない階の手前まで）
-    let mut e = g.clone();
-    let mut list = Vec::new();
-    for k in 0..=ORDER {
-        match Program::compile_with(&e, &["x"], params) {
-            Ok(p) if p.supports_interval() => list.push(p),
-            Ok(_) | Err(_) if k > 0 => break,
-            Ok(_) => return Err("自己相似な測度で積む関数は、値の範囲を挟めるもの（四則・累乗・三角・指数・対数など）にしてください".into()),
-            Err(e) => return Err(e),
+        if form.unknown.iter().any(|h| h.0 < hi && h.1 > lo) {
+            return Err("積む関数を、なめらかな区間に分けきれないので、計算できません".into());
         }
-        match crate::diff::diff(&e, "x") {
-            Ok(d) if size(&d) < 4000 => e = d,
-            _ => break,
+        let cut = |v: f64| Side { value: v, at: super::increment::place(g, v, params).and_then(|e| exprs::rational(&e, params)) };
+        for p in &form.gaps {
+            let (a, b) = (cut(p.a), cut(p.b));
+            let mut own = Vec::new();
+            for w in whole.chunks(2) {
+                let l = if w[0].value >= a.value { &w[0] } else { &a };
+                let r = if w[1].value <= b.value { &w[1] } else { &b };
+                if l.value < r.value {
+                    own.extend([l.clone(), r.clone()]);
+                }
+            }
+            if !own.is_empty() {
+                pieces.push((p.e.clone(), own));
+            }
         }
+    } else {
+        pieces.push((g.clone(), whole));
     }
-    let ends: Vec<(f64, f64)> = spans.iter().map(|s| (s.lo, s.hi)).collect();
-    let v = integrate(&sys, &list, &ends).ok_or_else(|| format!("積む関数が、{name} ののっている [{}, {}] の中で有界と言えないので、計算できません", short(sys.span().0), short(sys.span().1)))?;
-    if v.error > ERROR * (1.0 + v.value.abs()) {
-        return Err(format!("計算が大きすぎます（{} ± {} まで。{name} ののっている所で、積む関数が細かく動きすぎます）", short(v.value), short(v.error)));
+    let mut out = Mass::zero();
+    let (mut error, mut rough) = (0.0, false);
+    for (e, ends) in &pieces {
+        if exact {
+            if let Some(m) = polynomial(meter, &sys, e, ends)? {
+                out = out.plus(m);
+                continue;
+            }
+        }
+        let v = numeric(name, &sys, e, ends, params)?;
+        error += v.error;
+        rough = true;
+        out = out.plus(Mass { expr: num(v.value), value: v.value, exact: false, notes: Vec::new() });
     }
-    let bound = v.error.max(1e-15);
-    Ok(Mass { expr: num(v.value), value: v.value, exact: false, notes: vec![format!("自己相似の写しごとに展開した数値（誤差は {} 以下）", short(10f64.powi(bound.log10().ceil() as i32))), note] })
+    if !rough {
+        return Ok(out.noted(note));
+    }
+    if error > ERROR * (1.0 + out.value.abs()) {
+        return Err(format!("計算が大きすぎます（{} ± {} まで。{name} ののっている所で、積む関数が細かく動きすぎます）", short(out.value), short(error)));
+    }
+    let bound = error.max(1e-15);
+    let bound = format!("自己相似の写しごとに展開した数値（誤差は {} 以下）", short(10f64.powi(bound.log10().ceil() as i32)));
+    Ok(Mass { expr: num(out.value), exact: false, ..out }.noted(bound).noted(note))
 }
 
-fn size(e: &Expr) -> usize {
-    let n = std::cell::Cell::new(0);
-    e.rewrite(&|_| {
-        n.set(n.get() + 1);
+/// 積む区間の端: 値と、分数で書けるときの式の値
+#[derive(Debug, Clone)]
+struct Side {
+    value: f64,
+    at: Option<Rat>,
+}
+
+/// 段・折れ目のある関数が、x の式の中にあるか
+fn bent(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(crate::views::onesided::jumps(e, "x"));
+    e.rewrite(&|n| {
+        found.set(found.get() || matches!(n, Expr::Call(Func::Abs | Func::Min | Func::Max, a) if a.iter().any(|a| a.uses_var("x"))));
         None
     });
-    n.get()
+    found.get()
+}
+
+/// なめらかな式 `g` の、誤差の限界つきの積分
+fn numeric(name: &str, sys: &System, g: &Expr, ends: &[Side], params: &Params) -> Result<crate::selfsimilar::Bounded, String> {
+    if let Some(e) = crate::eval::param_error_in(g, &["x"], params) {
+        return Err(e);
+    }
+    let (lo, hi) = sys.span();
+    // 値の範囲を挟めない関数（特殊関数など）は、有界でないのとは別に断る
+    let middle = crate::jets::Range::point(0.37 * lo + 0.63 * hi);
+    if crate::jets::range(g, "x", middle, params).is_none() && exprs::values(g, "x", &[middle.lo], params).is_some_and(|v| v[0].is_finite()) {
+        return Err(format!("{name} で積む関数は、値の範囲を挟めるもの（四則・累乗・根号・三角・指数・対数など）にしてください"));
+    }
+    let spans: Vec<(f64, f64)> = ends.chunks(2).map(|w| (w[0].value, w[1].value)).collect();
+    integrate(sys, g, params, &spans).ok_or_else(|| format!("積む関数が、{name} ののっている [{}, {}] の中で有界と言えないので、計算できません", short(sys.span().0), short(sys.span().1)))
 }
 
 /// 多項式の積分を厳密に。多項式でない・端が分数でない・端が戻ってこないものは `None`
-fn polynomial(meter: &mut Meter, sys: &System, g: &Expr, spans: &[crate::line_set::Span], sets: &Sets) -> Result<Option<Mass>, String> {
+fn polynomial(meter: &mut Meter, sys: &System, g: &Expr, ends: &[Side]) -> Result<Option<Mass>, String> {
     let Some(c) = coefficients(g) else { return Ok(None) };
     let n = c.len() - 1;
     let (lo, hi) = sys.span();
-    let below = |v: f64| -> Option<Vec<Rat>> {
+    let below = |s: &Side| -> Option<Vec<Rat>> {
         // のっている所の外の端は、値を問わない
-        if v < lo {
+        if s.value < lo {
             return Some(vec![Rat::from(Int::from(0)); n + 1]);
         }
-        if v > hi {
+        if s.value > hi {
             return Some(sys.moments(n));
         }
-        let (e, exact) = sets.end(v);
-        sys.below(&exprs::rational(&e, meter.x.params).filter(|_| exact)?, n)
+        sys.below(s.at.as_ref()?, n)
     };
     let mut all = vec![Rat::from(Int::from(0)); n + 1];
-    for s in spans {
-        let (Some(a), Some(b)) = (below(s.lo), below(s.hi)) else { return Ok(None) };
+    for w in ends.chunks(2) {
+        let (Some(a), Some(b)) = (below(&w[0]), below(&w[1])) else { return Ok(None) };
         all.iter_mut().zip(a.iter().zip(&b)).for_each(|(m, (a, b))| *m += b - a);
     }
     let mut out = Vec::new();

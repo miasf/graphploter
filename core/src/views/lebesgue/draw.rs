@@ -20,6 +20,9 @@ const PLAIN: usize = 3;
 /// 札を付ける点の数（これより多ければ重なって読めない）
 const TAGS: usize = 12;
 
+/// 自己相似な測度の塗りの、表示範囲の幅あたりの帯の数の目安
+const STRIPS: f64 = 160.0;
+
 /// 塗りの高さと濃さ
 struct Paint {
     /// 段ごとの三角形（正・負）
@@ -49,14 +52,28 @@ pub(in crate::views::measure) fn scene(row: &Row, x: &mut Expander, q: &Ask) -> 
     s
 }
 
-/// 写した測度は、もとの形のまま描けないので、棒と密度に直せる部分だけ
-fn drawable(x: &mut Expander, m: &Measure, on: &SetE) -> Vec<Part> {
+/// 写した測度は、もとの形のまま描けないので、棒と密度に直せる部分だけ。関数の増分は、密度と点の重みに。自己相似な測度は、`width` より短い
+/// 写しの行き先ごとの、大きさ ÷ 幅の密度に
+fn drawable(x: &mut Expander, m: &Measure, on: &SetE, width: f64) -> Vec<Part> {
     let mut out = Vec::new();
     for p in &m.parts {
         match &p.kind {
             Kind::Cdf { ends, size, .. } => {
                 if let Ok(v) = super::steps::of_cdf(&mut Meter { x }, ends, size, on) {
                     out.extend(v.into_iter().map(|q| Part { scale: exprs::mul(p.scale.clone(), q.scale.clone()), ..q }));
+                }
+            }
+            Kind::Increment { name, f, weight } => {
+                if let Ok(v) = super::super::increment::parts(&mut Meter { x }, name, f, weight, on) {
+                    let own = |q: Part| if let Some(o) = &p.on { q.within(o) } else { q };
+                    out.extend(v.parts.into_iter().map(own).map(|q| Part { scale: exprs::mul(p.scale.clone(), q.scale.clone()), ..q }));
+                }
+            }
+            Kind::Similar { maps, weight, .. } => {
+                for (a, b, w) in super::super::selfsimilar::cells(maps, x.params, width) {
+                    let q = Part::new(Kind::Density(exprs::mul(num(w / (b - a)), weight.clone())), 1).within(&SetE::closed(num(a), num(b)));
+                    let q = if let Some(o) = &p.on { q.within(o) } else { q };
+                    out.push(Part { scale: p.scale.clone(), ..q });
                 }
             }
             _ => out.push(p.clone()),
@@ -71,7 +88,7 @@ pub(super) type Dense = Vec<(Vec<Span>, Expr)>;
 /// 積分する集合の見えている所: 密度の区間と、点の重み（位置, 関数の値, 重み）
 pub(super) fn gather(line: &Line, x: &mut Expander, q: &Ask) -> (Dense, Vec<(f64, f64, f64)>) {
     let row = line.row;
-    let parts = drawable(x, &q.measure, &q.on);
+    let parts = drawable(x, &q.measure, &q.on, (line.hi - line.lo) / STRIPS);
     let seen = |s: &SetE| mass::seen(s, row.params, line.lo, line.hi);
     let mut dense: Dense = Vec::new();
     let mut bars: Vec<(f64, f64, f64)> = Vec::new();

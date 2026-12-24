@@ -324,7 +324,7 @@ impl<'a> Meter<'_, 'a> {
             Kind::Similar { name, maps, weight } => match super::super::selfsimilar::plain(maps, weight, self.x.params)? {
                 Some(p) => self.sides_of(&Measure { parts: vec![p], assumed: None }, s, e, 1),
                 None => {
-                    let g = self.x.scalar(&mul(almost(self.x, e, 1)?, weight.clone()))?;
+                    let g = crate::diff::exactly(|| Ok::<_, String>(self.x.scalar(&mul(almost(self.x, e, 1)?, weight.clone()))?))?;
                     super::super::selfsimilar::mass(self, name, maps, &g, s).map(Sides::one)
                 }
             },

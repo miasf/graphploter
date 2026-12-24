@@ -43,7 +43,8 @@ pub(super) fn is_function(x: &Expander, name: &str) -> bool {
 
 /// 関数の名前 `F` から $\mu_F$
 pub(super) fn of_name(x: &mut Expander, name: &str) -> Result<Measure, String> {
-    let body = match x.def_value(name) {
+    // 1/3 を 0.333… に丸めずに開く（跳びの場所を式のまま使うため）
+    let body = match crate::diff::exactly(|| x.def_value(name)) {
         Ok(Some(Val::Fn { arity: 1, body })) => crate::expand::apply_body(&body, &[var("x")]),
         Err(e) if e.contains('ℚ') => return Err(format!("{name} の値が有理数かどうかで変わり、どの区間でも限りなく跳ぶので、d{name} で測れません")),
         Err(e) => return Err(e),
@@ -65,7 +66,7 @@ pub(super) fn of_binder(x: &mut Expander, v: &str, body: &Expr) -> Result<Measur
         }
     }
     let at = if v == "x" { body.clone() } else { exprs::put(body, v, &var("x")) };
-    let at = x.scalar(&at)?;
+    let at = crate::diff::exactly(|| x.scalar(&at))?;
     of_body(x, &at, "F")
 }
 
@@ -89,8 +90,8 @@ fn of_body(x: &mut Expander, body: &Expr, name: &str) -> Result<Measure, String>
     }
 }
 
-/// 値 `v`（丸めてあってよい）になる点の式を、床・場合分けの中身から作る。作れなければ `None`
-fn place(f: &Expr, v: f64, params: &Params) -> Option<Expr> {
+/// 点 `v`（丸めてあってよい）の式を、床・場合分けの中身から作る。作れなければ `None`
+pub(super) fn place(f: &Expr, v: f64, params: &Params) -> Option<Expr> {
     if v.fract() == 0.0 && v.abs() < 1e15 && !told(f) {
         return Some(num(v));
     }
@@ -258,7 +259,7 @@ pub(super) fn parts(meter: &mut Meter, name: &str, f: &Expr, weight: &Expr, s: &
     let shown = if seen.len() > 6 { format!("x = {}, …, {}（{} 個）", seen[..3].join(", "), seen[seen.len() - 1], seen.len()) } else { format!("x = {}", seen.join(", ")) };
     let jumps = match (seen.is_empty(), listed) {
         (true, false) => String::new(),
-        (true, true) => format!("終わりの無い列の跳びの重み {name}(x+) − {name}(x−)"),
+        (true, true) => format!("番号の列で並ぶ点の、跳びの重み {name}(x+) − {name}(x−)"),
         _ => format!("{shown} の跳びの重み {name}(x+) − {name}(x−)"),
     };
     let mut note = match (smooth, jumps.is_empty()) {

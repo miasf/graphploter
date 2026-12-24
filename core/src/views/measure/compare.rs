@@ -530,6 +530,10 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
         let e = both.iter().map(|t| crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
         let (nu, mu) = (super::measure_value(&mut x, &e[0])?, super::measure_value(&mut x, &e[1])?);
         let names = [title(&e[0], "左の測度"), title(&e[1], "右の測度")];
+        // 決めていない ν・μ を長さと読んで、真偽を言わない
+        if let Some(n) = [&nu, &mu].into_iter().find_map(|m| m.assumed.as_ref()) {
+            return Err(format!("測度 {n} を決める行がありません（{n} = 2λ + 3δ_1 のような行を足してください。長さなら λ と書きます）"));
+        }
         let pair = [names[0].as_str(), names[1].as_str()];
         let v = if less { dominated(&mut x, &nu, &mu, pair)? } else { singular(&mut x, &nu, &mu, pair)? };
         let what = match (less, v.holds) {
@@ -540,9 +544,7 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
         };
         let mut s = Scene::new(format!("{what}: {}", v.why));
         for (m, name) in [(&nu, &names[0]), (&mu, &names[1])] {
-            if let Some(name) = &m.assumed {
-                s.note(format!("{name} を決めていないので、長さと読みました"));
-            } else if let Some(t) = told(&mut x, m, name) {
+            if let Some(t) = told(&mut x, m, name) {
                 s.note(t);
             }
         }
@@ -554,7 +556,9 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
 /// 密度 `@rnd(nu,mu)`（関数）・`@rnd(nu,mu,点)`（値）。両方が測度でなければ、今までの微分 $\frac{d\nu}{d\mu}$
 pub(crate) fn rnd(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [nu, mu, at @ ..] = args else { return Err("内部エラー: 測度の密度の形".into()) };
-    if !super::read::is_measure(x, nu) || !super::read::is_measure(x, mu) {
+    // 決めていない μ・ν は、測度でなくふつうの文字
+    let own = |x: &mut Expander, e: &Expr| super::read::is_measure(x, e) && !(matches!(e, Expr::Var(n) if matches!(n.as_str(), "mu" | "nu")) && super::measure_value(x, e).is_ok_and(|m| m.assumed.is_some()));
+    if !own(x, nu) || !own(x, mu) {
         let Expr::Var(v) = mu else { return Err("d/d の後には、変数か測度の名前を書いてください".into()) };
         let d = Expr::Binder { op: "diff".into(), var: v.clone(), args: Vec::new(), body: Box::new(nu.clone()) };
         return match at {

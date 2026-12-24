@@ -122,6 +122,9 @@ fn mixed_decreasing_and_not_right_continuous() {
     is(&["F(x)=x^(3)", "@lebint([0,1]∩ℚ; {dx}; F)(x)"], 0.0, "0");
     // 無理数の点の跳び n/√2（n = 0..4）
     is(&["F(x)=floor(sqrt(2)x)", "@lebint([0,3]; {dx}; F)(x)"], 5.0 * 2f64.sqrt(), r"5\sqrt{2}");
+    // 分数の点の跳び・境目
+    is(&["F(x)=heaviside(x-((1)/(3)))", "@lebint([0,1]; {dx}; F)(x)"], 1.0 / 3.0, r"\frac{1}{3}");
+    is(&["F(x)=@cases(0, x<((2)/(7)); x+1)", "@lebint([0,1]; {dx}; F)(1)"], 2.0, "2");
     // 1/x の跳び: 1/4・1/3・1/2・1 で 1 ずつ下がる
     is(&["F(x)=floor(((1)/(x)))", "@lebint([1/4,2]; {dx}; F)(x)"], -25.0 / 12.0, r"-\frac{25}{12}");
 }
@@ -235,6 +238,14 @@ fn absolute_continuity_and_singularity() {
         b.push("nu ⟂ mu");
         holds(&b, apart);
     }
+    // 終わりの無い点の重み・正規分布
+    let endless = "nu=@sum(n,1,∞) ((1)/(2^(n)))@pointmass(n)";
+    holds(&[endless, "@ll((nu),({lambda}))"], false);
+    holds(&[endless, "nu ⟂ {lambda}"], true);
+    holds(&["X∼N(0,1)", "@ll(({P_X}),({lambda}))"], true);
+    holds(&["X∼N(0,1)", "@ll(({lambda}),({P_X}))"], true);
+    // 決めていない ν は、長さと読んで真偽を言わない
+    assert!(Sheet::new(&["mu={lambda}", "@ll((nu),(mu))"]).error(1).contains("決める行がありません"));
     // 理由の点
     let k = kind(&["nu={lambda}+3{delta}_1", "mu={lambda}", "@ll((nu),(mu))"]);
     assert!(k.contains("x = 1") && k.contains("測ると 3"), "{k}");
@@ -289,6 +300,9 @@ fn a_delta_of_a_function() {
     is(&["@int(x,0,3)(x+dirac (x^(2)-4))"], 4.75, r"\frac{19}{4}");
     is(&["@int(x,3,0)(dirac (x^(2)-4))"], -0.25, r"-\frac{1}{4}");
     near(&["@int(x,1,5)(dirac (sin(x)))"], 1.0);
+    // 傾きの符号の違う 2 つの根（3 点の値だけ見ると 1 次式に見える）
+    is(&["@int(x,-3,3)(dirac (abs(x)-1))"], 2.0, "2");
+    is(&["@int(x,1,20)(dirac (sin(x)))"], 6.0, "6");
     // 重なった根・端の根・終わりの無い根・跳ぶ関数
     refused(&["@int(x,-1,1)(dirac (x^(2)))"], "重なった根");
     refused(&["@int(x,0,2)(dirac (x^(2)-4))"], "端");
@@ -358,6 +372,12 @@ fn other_functions_on_the_cantor_measure() {
     let n = cells.len() as f64;
     let (lo, hi) = (cells.iter().map(|c| c.0.exp()).sum::<f64>() / n, cells.iter().map(|c| (c.0 + c.1).exp()).sum::<f64>() / n);
     assert!(lo < want && want < hi);
+    // 段・折れ目のある関数は、区間ごとに厳密に: ⌊3x⌋ は右半分で 2、|x − 1/3| は 1/12 + 1/4
+    is(&[CANTOR, "@lebint([0,1]; {dx}; C)(floor(3x))"], 1.0, "1");
+    is(&[CANTOR, "@lebint([0,1]; {dx}; C)(abs(x-((1)/(3))))"], 1.0 / 3.0, r"\frac{1}{3}");
+    // 0 で傾きが限りない √x: 自己相似の和 S = Σ_{n ≥ 0} 2^{-n-1} 3^{-n/2} M（M は右半分の平均）と
+    let m = value(&[CANTOR, "@lebint([2/3,1]; {dx}; C)(sqrt(x))"], &[]).0.unwrap();
+    near(&[CANTOR, "@lebint([0,1]; {dx}; C)(sqrt(x))"], m / (1.0 - 0.5 / 3f64.sqrt()));
     refused(&[CANTOR, "@lebint([0,1]; {dx}; C)(((1)/(x)))"], "有界と言えない");
     refused(&["F(x)=cantor(x)^(2)", "@lebint([0,1]; {dx}; F)(x)"], "和の形");
     refused(&["f(x)=((x)/(3))", "mu=((1)/(3))f_(*) mu", "mu([0,1])"], "和が 1");

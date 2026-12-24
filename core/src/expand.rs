@@ -6335,6 +6335,12 @@ impl<'a> Expander<'a> {
             _ => None,
         };
         let (rest, deltas) = split_dirac(body).ok_or_else(|| MSG.to_string())?;
+        // 3 点の値だけでは、|x| − 1 も 1 次式に見えるので、傾きが変わらないことを式で確かめる
+        for (_, u) in &deltas {
+            if self.scalar(u).ok().and_then(|u| crate::diff::diff(&u, var).ok()).is_none_or(|d| d.uses_var(var)) {
+                return Err(MSG.into());
+            }
+        }
         let mut at = |e: &Expr, x: f64| -> Result<f64, String> {
             let v = e.substitute(&|name| (name == var).then(|| Expr::Num(x)));
             let v = self.scalar(&v)?;
