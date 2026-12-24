@@ -71,8 +71,26 @@ fn starts_with_set(text: &str, family: &dyn Fn(&str) -> bool) -> bool {
         return commas == 1;
     }
     let name: String = t.chars().take_while(|c| word(*c)).collect();
-    // 名前の後の `_(` まで読んでいる
-    name.strip_suffix('_').is_some_and(|n| t[name.len()..].starts_with('(') && family(&crate::expand::set_def_name(n)))
+    // 名前の後の `_(` まで読んでいる。A(t) は、文字ごとの集合の名前に `(` を付けて聞く
+    t[name.len()..].starts_with('(')
+        && match name.strip_suffix('_') {
+            Some(n) => family(&crate::expand::set_def_name(n)),
+            None => !name.is_empty() && family(&format!("{}(", crate::expand::set_def_name(&name))),
+        }
+}
+
+/// 開いた括弧の続きの、閉じ括弧の位置
+fn closing(text: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    text.char_indices().find_map(|(k, c)| {
+        depth += i32::from("([⦃".contains(c)) - i32::from(")]⦄".contains(c));
+        (depth < 0).then_some(k)
+    })
+}
+
+/// `[a, b)` で始まるか
+fn half_open(t: &str) -> bool {
+    t.strip_prefix('[').and_then(|r| closing(r).map(|k| r[k..].starts_with(')'))) == Some(true)
 }
 
 /// 書き直した文（変わらなければ None）
@@ -82,9 +100,11 @@ fn rewritten(text: &str, family: &dyn Fn(&str) -> bool, taken: &dyn Fn(&str) -> 
     let mut changed = false;
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix(PLAIN) {
-            let end = after.find(')').unwrap_or(after.len());
+            let end = closing(after).unwrap_or(after.len());
             let far = after[..end].split_once(',').is_some_and(|(_, to)| matches!(to.trim(), "∞" | "infty"));
-            if far && end < after.len() && starts_with_set(&after[end + 1..], family) {
+            // t → a の、閉じた括弧の [x, 1] は並びの極限のまま
+            let set = |t: &str| starts_with_set(t, family) && (far || !t.trim_start().starts_with('[') || half_open(t.trim_start()));
+            if end < after.len() && set(&after[end + 1..]) {
                 out.push_str(&format!("@{OP}({})", &after[..end]));
                 rest = &after[end + 1..];
                 changed = true;
@@ -118,6 +138,11 @@ fn rewritten(text: &str, family: &dyn Fn(&str) -> bool, taken: &dyn Fn(&str) -> 
     changed.then_some(out)
 }
 
+/// `(a, b]` か
+fn half_shut(t: &str) -> bool {
+    t.strip_prefix('(').and_then(|r| closing(r).map(|k| &r[k..] == "]")) == Some(true)
+}
+
 fn candidate(text: &str) -> bool {
     text.contains(PLAIN) || text.contains("_infty}") || text.contains("_∞}")
 }
@@ -125,12 +150,13 @@ fn candidate(text: &str) -> bool {
 /// 番号つきの集合の定義の行 `A_(n)=[0,1/n]`・`C_(n+1)=…` の名前（定義の表ができる前に、文だけで見る）
 fn numbered(line: &str) -> Option<String> {
     let (head, body) = line.split_once('=')?;
-    let (name, index) = head.trim().split_once("_(")?;
-    if !index.trim_end().ends_with(')') || !name.trim().chars().all(word) || name.contains("infty") {
+    let (name, index) = head.trim().split_once('(')?;
+    let (name, call) = name.strip_suffix('_').map_or((name, "("), |n| (n, ""));
+    if !index.trim_end().ends_with(')') || name.trim().is_empty() || !name.trim().chars().all(word) || name.contains("infty") {
         return None;
     }
-    let set = starts_with_set(body, &|_| false) || body.contains(['∪', '∩', '∖', '△', '×']);
-    set.then(|| crate::expand::set_def_name(name.trim()))
+    let set = starts_with_set(body, &|_| false) || body.contains(['∪', '∩', '∖', '△', '×']) || body.trim_start().starts_with('(') && half_shut(body.trim());
+    set.then(|| format!("{}{call}", crate::expand::set_def_name(name.trim())))
 }
 
 /// 定義の行（変わらなければ None）
@@ -156,28 +182,150 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
 }
 
 /// 名前が、番号つきの集合か（点の列 $(0,\frac1n)$ は、点の極限のまま）
-fn is_family(name: &str) -> bool {
+fn is_family(name: &str, intervals: bool) -> bool {
+    use crate::views::families::{member, Style};
+    // 文字ごとの集合 A(t)
+    if let Some(n) = name.strip_suffix('(') {
+        return member(n, Style::Call, &[Expr::Num(1.0)]).is_some();
+    }
     match crate::expand::seq_def(name) {
-        Some(s) => s.single_step().is_some_and(|(_, _, body)| matches!(body, Expr::List(v, ..) if v.len() == 2)),
+        Some(s) => s.single_step().is_some_and(|(_, _, body)| match body {
+            Expr::List(v, ..) => v.len() == 2,
+            // 点とも開区間とも読める (0, 1 + 1/n)
+            Expr::Tuple(v) => intervals && v.len() == 2,
+            _ => false,
+        }),
         None => crate::views::measure::numbered_set(name, &Expr::Num(1.0)).is_some(),
     }
 }
 
+/// 行が、$A_n=(0,1+\frac1n)$ の列を開区間として使っているか: 関係のもう片側が、点とは読めない集合か、∪・∩・∖・∈ がある
+fn wants_sets(source: &str) -> bool {
+    let (sides, _) = sides(source);
+    let set = |t: &str| {
+        let t = t.trim();
+        let half = t.starts_with('(') && half_shut(t) || half_open(t);
+        half || t.starts_with(['⦃', '[', '∅', 'ℝ', 'ℤ', 'ℕ', 'ℚ']) || ["@big", "@limsup(", "@liminf("].iter().any(|h| t.starts_with(h)) || (crate::expand::is_set_name(&crate::expand::set_def_name(t)))
+    };
+    source.contains(['∪', '∩', '∖', '△', '∈', '∉']) || sides.len() > 1 && (source.contains(|c| crate::parser::SUBSET_CHARS.contains(c)) || sides.iter().any(|t| set(t)))
+}
+
 /// 行の文（変わらなければ None）
 pub(crate) fn row(source: &str, params: &Params) -> Option<String> {
-    if !candidate(source) && !source.contains(&format!("@{OP}(")) {
+    let ops = [format!("@{OP}("), "@limsup(".into(), "@liminf(".into(), "@bigcup(".into(), "@bigcap(".into()];
+    if !candidate(source) && !ops.iter().any(|h| source.contains(h)) {
         return None;
     }
     let defs = crate::expand::current_defs();
     let heads: Vec<String> = defs.views.lines().iter().filter_map(|l| l.split_once('=')).map(|(h, _)| crate::expand::set_def_name(h)).collect();
     let taken = |n: &str| params.contains_key(n) || heads.iter().any(|h| h == n);
-    let first = rewritten(source, &is_family, &taken);
+    let intervals = wants_sets(source);
+    let first = rewritten(source, &|n| is_family(n, intervals), &taken);
     // 書いた記号を極限と読んだことを、黙っていない
     if first.is_some() && (source.contains("_infty}") || source.contains("_∞}")) {
         crate::expand::add_note("A_∞ のような集合の ∞ の添字は、極限 lim A_n の略記と読みました");
     }
+    // 集合の極限と比べる (2, 5) は、点でなく開区間
+    let first = open_pairs(first.as_deref().unwrap_or(source)).or(first);
     let text = first.as_deref().unwrap_or(source);
-    stacked(text, params).or(first)
+    stacked(text, params).or(first).or_else(|| points(source, params, &taken))
+}
+
+/// 関係 =・≠・⊆ などで分けた辺と、その記号
+fn sides(source: &str) -> (Vec<String>, Vec<char>) {
+    let mut depth = 0i32;
+    let (mut sides, mut signs) = (vec![String::new()], Vec::new());
+    for c in source.chars() {
+        depth += i32::from("([⦃".contains(c)) - i32::from(")]⦄".contains(c));
+        if depth == 0 && (matches!(c, '=' | '≠') || crate::parser::SUBSET_CHARS.contains(c)) {
+            sides.push(String::new());
+            signs.push(c);
+        } else if let Some(s) = sides.last_mut() {
+            s.push(c);
+        }
+    }
+    (sides, signs)
+}
+
+/// 集合の極限・⋃・⋂ の辺と並ぶ `(a,b)` を、開区間の集合に（変わらなければ None）
+fn open_pairs(source: &str) -> Option<String> {
+    let (mut sides, signs) = sides(source);
+    let limit = |t: &str| -> bool {
+        let t = t.trim_start();
+        t.starts_with(&format!("@{OP}(")) || t.starts_with("@bigcup(") || t.starts_with("@bigcap(") || {
+            let body = t.strip_prefix("@limsup(").or_else(|| t.strip_prefix("@liminf("));
+            body.and_then(|r| closing(r).map(|k| starts_with_set(&r[k + 1..], &|n| is_family(n, true)))) == Some(true)
+        }
+    };
+    if signs.is_empty() || !sides.iter().any(|t| limit(t)) {
+        return None;
+    }
+    let mut changed = false;
+    for t in &mut sides {
+        let Some(inner) = t.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|r| closing(r).is_none()) else { continue };
+        let mut depth = 0i32;
+        let commas: Vec<usize> = inner
+            .char_indices()
+            .filter(|(_, c)| {
+                depth += i32::from("([⦃".contains(*c)) - i32::from(")]⦄".contains(*c));
+                depth == 0 && *c == ','
+            })
+            .map(|(k, _)| k)
+            .collect();
+        let [k] = commas.as_slice() else { continue };
+        let finite = |e: &str| !e.contains('∞');
+        let (a, b) = (inner[..*k].trim(), inner[k + 1..].trim());
+        let cond = match (finite(a), finite(b)) {
+            (true, true) => format!("{a}<x<{b}"),
+            (true, false) => format!("x>{a}"),
+            (false, true) => format!("x<{b}"),
+            _ => continue,
+        };
+        *t = format!("⦃x∣{cond}⦄");
+        changed = true;
+    }
+    changed.then(|| {
+        let mut out = sides[0].clone();
+        signs.iter().zip(&sides[1..]).for_each(|(c, s)| out.push_str(&format!("{c}{s}")));
+        out
+    })
+}
+
+/// 点とも開区間とも読める列 $A_n=(0,1+\frac1n)$ の極限で、使う側からは区間と決まらない行。もう片側があれば点の列と読んで、
+/// 右辺を直に書いた極限に直す。極限だけの行は（点の列の名前では今まで誤りだった）開区間の列と読み、そう言う
+fn points(source: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    let at = source.find(PLAIN)?;
+    let after = &source[at + PLAIN.len()..];
+    let end = closing(after)?;
+    let (n, to) = after[..end].split_once(',')?;
+    let rest = after[end + 1..].trim_start();
+    let name: String = rest.chars().take_while(|c| word(*c)).collect();
+    let key = crate::expand::set_def_name(name.strip_suffix('_')?);
+    let index = &rest[name.len()..];
+    let whole = index.strip_prefix(&format!("({})", n.trim()))?;
+    if to.trim() != "∞" || params.contains_key(&key) || !matches!(crate::expand::seq_def(&key)?.single_step()?.2, Expr::Tuple(v) if v.len() == 2) {
+        return None;
+    }
+    if source[..at].trim().is_empty() && whole.trim().is_empty() {
+        crate::expand::add_note("点とも開区間とも読める列なので、開区間の列と読みました（点の列の極限なら、lim の右に点の式を直に書いてください）");
+        return rewritten(source, &|n| is_family(n, true), taken);
+    }
+    let defs = crate::expand::current_defs();
+    let line = defs.views.lines().iter().find_map(|l| {
+        let (h, body) = l.split_once('=')?;
+        let (name, letter) = h.trim().strip_suffix(')')?.split_once("_(")?;
+        (crate::expand::set_def_name(name) == key).then(|| (letter.trim().to_string(), body.trim().to_string()))
+    });
+    let (letter, body) = line?;
+    crate::expand::add_note("点の列の極限と読みました（区間の列なら、もう片側を (0,1] や {x | 0<x<1} のように集合で書いてください）");
+    Some(format!("{}{PLAIN}{}) {}{whole}", &source[..at], &after[..end], replaced(&body, &letter, n.trim())))
+}
+
+/// 計算エンジンの文の中の文字 1 つを替える（長い名前の一部は替えない）
+fn replaced(text: &str, from: &str, to: &str) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let joined = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '{' | '}'));
+    (0..c.len()).map(|k| if from.chars().eq([c[k]]) && !joined(k.checked_sub(1).and_then(|j| c.get(j))) && !joined(c.get(k + 1)) { to.to_string() } else { c[k].to_string() }).collect()
 }
 
 /// 段を重ねて作る列の極限 `@limset(n,∞) C_(n)` を、終わりの無い ⋂・⋃ に
@@ -202,30 +350,62 @@ fn stacked(text: &str, params: &Params) -> Option<String> {
     Some(format!("{}@{op}({n}; {from}<={n}<=∞){after}", &text[..at]))
 }
 
-/// 上極限と下極限から、極限の集合（違えば誤り。同じかを決められなければ、上極限と注）
-pub(crate) fn settled(upper: SetE, lower: SetE) -> Result<SetE, String> {
+/// 決まった集合の文（端の式が長ければ None）
+fn shown(s: &SetE, params: &Params) -> Option<String> {
+    crate::views::measure::set_text(s, params).filter(|t| t.chars().count() <= 40)
+}
+
+/// 上極限と下極限（`one(上極限か, 近づく側)`）から、極限の集合。違うか、同じかを決められなければ誤り。`two` は、右と左の両側から近づくとき
+pub(crate) fn settled(one: &dyn Fn(bool, i32) -> SetE, side: i32, two: bool) -> Result<SetE, String> {
     let params = crate::expand::sliders();
-    let open = |s: SetE| crate::views::measure::open_endless(&s, &params).unwrap_or(s);
-    let (upper, lower) = (open(upper), open(lower));
+    let open = |s: SetE| crate::views::measure::open_endless(&s, &params).or_else(|| crate::logic::endless::drawn(&s, &params)).unwrap_or(s);
+    let refuse = |why: String| {
+        NONE.with(|n| *n.borrow_mut() = Some(why.clone()));
+        Err(why)
+    };
+    let (upper, lower) = (open(one(true, side)), open(one(false, side)));
     // 番号の類が 1 つで済む列は、2 つが同じ形になる
     if upper == lower {
         return Ok(upper);
     }
-    // どちらかが決まらなければ、上極限の道が「決められません」と言う
+    let said = |s: &SetE| if s.has_big() { "決められません".to_string() } else { shown(s, &params).unwrap_or_else(|| "決まりました".into()) };
     if upper.has_big() || lower.has_big() {
-        return Ok(upper);
+        // どちらも決まらなければ、上極限の道が「決められません」と言う
+        if upper.has_big() && lower.has_big() {
+            return Ok(upper);
+        }
+        return refuse(format!("極限があるかは決められません（上極限 lim sup は {}、下極限 lim inf は {}）", said(&upper), said(&lower)));
     }
-    match crate::claim::includes(&upper, &lower, &params) {
+    match includes(&upper, &lower, &params) {
         Some(true) => Ok(lower),
         Some(false) => {
-            let why = "この集合の列に極限はありません。番号をいくら大きくしても、入ったり出たりし続ける点があります（上極限 lim sup と下極限 lim inf が違います）".to_string();
-            NONE.with(|n| *n.borrow_mut() = Some(why.clone()));
-            Err(why)
+            // 右と左で違うなら、それを言う
+            if two {
+                let of = |side: i32| {
+                    let (p, q) = (open(one(true, side)), open(one(false, side)));
+                    (p == q || includes(&p, &q, &params) == Some(true)).then(|| shown(&q, &params)).flatten()
+                };
+                if let (Some(right), Some(left)) = (of(1), of(-1)) {
+                    return refuse(format!("この集合に極限はありません。右からの極限は {right}、左からの極限は {left} です"));
+                }
+            }
+            let sets = match (shown(&upper, &params), shown(&lower, &params)) {
+                (Some(p), Some(q)) => format!("上極限 lim sup は {p}、下極限 lim inf は {q} です"),
+                _ => "上極限 lim sup と下極限 lim inf が違います".into(),
+            };
+            refuse(format!("この集合の列に極限はありません。いくら近づけても、入ったり出たりし続ける点があります（{sets}）"))
         }
-        None => {
-            crate::expand::add_note("上極限を描いています。下極限と同じになるか（極限があるか）は決められませんでした");
-            Ok(upper)
-        }
+        None => refuse(format!("極限があるかは決められません（上極限 lim sup は {}、下極限 lim inf は {}。2 つが同じ集合かが決まりません）", said(&upper), said(&lower))),
+    }
+}
+
+/// $x\subseteq y$ か（有理数の条件のある集合は、格子の道で）
+fn includes(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
+    use crate::logic::lattice::{subset, Outcome};
+    match subset(x, y, params) {
+        Some(Outcome::Holds) => Some(true),
+        Some(Outcome::Fails(_)) => Some(false),
+        _ => crate::claim::includes(x, y, params),
     }
 }
 

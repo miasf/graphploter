@@ -4006,6 +4006,9 @@ impl Parser<'_> {
     fn extremum_over(&mut self, name: &str, vars: &[String], cond: Formula) -> Result<Expr, ParseError> {
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         let body = self.term()?;
+        if let Some(e) = notation::tail_bound(name, vars, &cond, &body) {
+            return Ok(e);
+        }
         let own = |n: &str| vars.iter().any(|v| v == n) && !self.names.iter().any(|d| d == n);
         let fresh = |e: &Expr| {
             e.rewrite(&|x| match x {
@@ -4053,6 +4056,9 @@ impl Parser<'_> {
                 self.next();
                 let (vars, cond, imaginary) = self.index_set(&name)?;
                 let start = self.i;
+                if let Some(f) = self.net_definition(&name, &vars, &cond)? {
+                    return Ok(f);
+                }
                 // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
                 let body = match self.plain_set_body() {
                     Some(s) => Formula::Set(s),
