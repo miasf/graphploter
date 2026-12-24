@@ -645,10 +645,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if line.contains("@gauss") || line.contains(['[', '∈', '<', '>', '≤', '≥', ':', '⦃']) || s.names().iter().any(|n| matches!(n.as_str(), "y" | "z")) {
         return Ok(None);
     }
-    // 微分形式の名前に付いた δA は、余微分（文書 39）
+    // 微分形式の名前に付いた δA と、形式の等式 div X = −δX^♭・Δf = −δ df の δ は、余微分（文書 39）
     let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
     let book = crate::forms::Book::new(lines, sheet.params);
-    if delta && s.names().iter().any(|n| n != "delta" && book.is_form(&crate::views::written(n))) {
+    if delta && (s.names().iter().any(|n| n != "delta" && book.is_form(&crate::views::written(n))) || line.contains('=') && book.equation(line).is_some()) {
         return Ok(None);
     }
     let Some(text) = primed(line, &known) else { return Ok(None) };
