@@ -51,6 +51,7 @@ pub mod cells;
 pub mod chain;
 pub mod choice;
 pub(crate) mod complex_sets;
+pub(crate) mod construct;
 pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
@@ -158,6 +159,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // 途中の点と補助線（文書 33 の TS5）: ⚙「作図の途中」を入れた点の行・軌跡の行だけ
+    ("construct", construct::row),
     // 推移の図（文書 30 の DF11。⚙ で選んだ正方行列の行だけ）
     ("chain", chain::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
