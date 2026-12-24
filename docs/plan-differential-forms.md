@@ -186,3 +186,12 @@
 - 点とベクトルを入れた値 $A_p(v)$ は、成分ごと（$(A_{12})_p(v)$）だけ
 - 逆行列は 6 次まで。それより大きい行列・長くなりすぎる成分は「計算が大きすぎる」と言う
 - 隠したまま保存した $\theta=g^{-1}\,dg$ の名前は、画面が定義と見分けない（$\theta=p\,dq$ と同じで前から。$A$・$F$・$\omega$ などは見分ける）
+
+**テスト**（2026-12-25）: core 全体は 5192 件すべて通過・126 飛ばし。web は 226 個のファイル。始めは `views.test.ts`（サンプルの行の見張り）だけが落ち、$\alpha=dz-x\,dy$ を表に足した後は GitHub Actions で全部通過。`npm run check` は誤り 0。
+前からあるサンプルの 3947 行は、前の版と種類の文・図の数が同じ（`row_digest`。座標のハッシュだけが違う 165 行は、前の版を 2 回流しても違う行とちょうど同じ）。⟦…⟧ のある 237 行を描く時間も変わらない（1.1〜1.4 秒）。
+Chrome（ソフトウェアの描画）で 4 個のサンプルを開き、スライダーを動かす間、式の欄とスライダーの位置の動きは 0。
+
+**流していないもの**: 時間のテスト（`scripts/timing.mjs`）・`npm run test:gpu`・本物の GPU での見え方・幅 390 の画面で見たのは「輪が何を囲んだか」と「ぴったり沿って一周」だけ。
+
+**確かめ方**: `core/tests/matrix_forms.rs`・`core/src/forms/normal.rs` の中のテスト・`web/src/lib/latexMatrixForms.test.ts`。
+手元で見る式: $A=\begin{pmatrix}0&x\,dy\\z\,dx&y\,dz\end{pmatrix}$ と $F=dA+A\wedge A$ と $dF+A\wedge F-F\wedge A=0$、$g=\begin{pmatrix}\cos x&-\sin x\\\sin x&\cos x\end{pmatrix}$ と $\theta=g^{-1}\,dg$ と $d\theta+\theta\wedge\theta=0$、$\alpha=dz-y\,dx$ と $\alpha\wedge d\alpha$
