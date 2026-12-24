@@ -2739,6 +2739,8 @@ class Converter {
     }
     // 名前に使える文字（ギリシャ文字・文字の形の記号。計画 M13）。計算エンジンでは {alpha} の形
     if (isNameCommand(name)) {
+      // 挿入 \iota_XA・\iota_X(dx\wedge dy)（文書 39 の WF2）は、後ろに相手があるときだけ演算 {iota}_(X)
+      if (name === 'iota' && this.insertion()) return
       this.out += ` {${name}} `
       return
     }
@@ -3535,10 +3537,19 @@ class Converter {
           if (end !== null) {
             const body = new Converter(this.toks.slice(this.i, end)).run()
             this.i = end
-            const pieces = regionsOf(subToks, [], boundaryTokens(subToks) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
-            this.out += pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
+            this.out += formIntegral(subToks, multi, rev, body)
             return
           }
+        }
+        // d の無い中身 \oint_CA・\int_0^1x（文書 39 の D2）: 形式の名前か、どの文字で積むかは、式の一覧を知っている計算エンジンが決める
+        const bare = pv ? null : bareIntegrandEnd(this.toks, this.i)
+        if (bare !== null && (multi === 1 || (subToks !== null && hi === null)) && (hi === null || subToks !== null)) {
+          const body = new Converter(this.toks.slice(this.i, bare)).run()
+          this.i = bare
+          if (subToks === null) this.out += ` @int({auto})(${body}) `
+          else if (hi !== null) this.out += ` @int({auto},${new Converter(subToks).run()},${hi.trim()})(${body}) `
+          else this.out += formIntegral(subToks, multi, rev, body)
+          return
         }
         const integrand = this.integrand(multi)
         const { body, vector } = integrand
@@ -4231,6 +4242,24 @@ class Converter {
     return digits
   }
 
+  /** 挿入 \iota_X の添字を読み、` {iota}_(X)` と書く。添字が無い・後ろに働く相手が無い（\iota_X=…・\iota_X+1）なら読まない */
+  private insertion(): boolean {
+    if (this.peek() !== '_') return false
+    const save = this.i++
+    const sub = this.rawTokens()
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    const next = this.toks[k] ?? ''
+    const operand = /^[A-Za-z]$/.test(next) || ['(', '\\left', '\\frac', '\\mathrm', '\\iota'].includes(next) || FORM_LETTERS.has(next)
+    const field = sub.some((t) => /^[A-Za-z]$/.test(t))
+    if (!operand || !field) {
+      this.i = save
+      return false
+    }
+    this.out += ` {iota}_(${new Converter(sub).run().trim()})`
+    return true
+  }
+
   /** 引数 1 つ分（{…} か 1 トークン）を、変換せずにトークンのまま返す */
   private rawTokens(): Token[] {
     const t = this.toks[this.i++]
@@ -4307,7 +4336,7 @@ function jacobian(a: string, b: string): string | null {
  */
 function derivative(a: string, b: string): string | null {
   // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
-  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/)
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a)
   if (!num) return null
   const den = b.replace(/\s+/g, '')
   const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?)(?:\^\((\d+)\))?(?=d|∂|$)/g)]
@@ -4318,6 +4347,19 @@ function derivative(a: string, b: string): string | null {
   if (order !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${m[2]},${m[3]}) ` : `@diff(${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** 分子が、括弧でくくった式の微分 `∂(x^(2)y)`・`d(sin x)` なら、[全体, 記号, 階数, 式]（∂(x,y) はヤコビアン） */
+function derivedGroup(a: string): string[] | null {
+  const m = /^(d|∂)\s*(\(.*\))$/s.exec(a.trim())
+  if (!m) return null
+  let depth = 0
+  for (let k = 0; k < m[2].length; k++) {
+    if (m[2][k] === '(') depth++
+    else if (m[2][k] === ')' && --depth === 0 && k < m[2].length - 1) return null
+  }
+  if (splitOutside(m[2].slice(1, -1), (c) => c === ',')?.length !== 1) return null
+  return [a, m[1], undefined as unknown as string, m[2]]
 }
 
 /** 間に入ってよい空白の命令 */
@@ -4744,6 +4786,62 @@ function exteriorAt(toks: Token[], head: { sub: Token[] | null; sup: Token[] | n
   let k = head.k
   while (SPACES.has(toks[k] ?? '')) k++
   return head.sub !== null && head.sup === null && toks[k] === 'd' && (toks[k + 1] === '(' || (toks[k + 1] === '\\left' && toks[k + 2] === '('))
+}
+
+/** 微分形式の積分の文。範囲が区間の直積なら、その形のまま渡す（座標の文字は、形式から計算エンジンが決める） */
+function formIntegral(sub: Token[], multi: number, rev: string, body: string): string {
+  const box = boxText(sub)
+  if (box !== null) return ` @intset(${box}; {form}${rev})(${body}) `
+  const line = multi === 1 && regionNameOf(sub) === null && boundaryTokens(sub) === null ? lineSetText(sub, false) : null
+  if (line !== null) return ` @lebint(${line}; {dx}; {auto})(${body}) `
+  const pieces = regionsOf(sub, [], boundaryTokens(sub) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
+  return pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
+}
+
+/** 閉区間の直積 [0,1]\times[0,2]・[0,1]^4 の文。ほかの範囲は null */
+function boxText(sub: Token[]): string | null {
+  if (sub[0] !== '[' && !(sub[0] === '\\left' && sub[1] === '[') && sub[0] !== '\\lbrack') return null
+  const text = new Converter(sub).run().trim()
+  const factors = splitOutside(text, (c) => c === '×' || c === '*')?.map((f) => f.trim())
+  const interval = (f: string) => {
+    const m = /^\[(.*)\](?:\s*\^\(\d+\))?$/s.exec(f)
+    return m !== null && splitOutside(m[1], (c) => c === ',')?.length === 2
+  }
+  return factors && factors.every(interval) ? factors.join('×') : null
+}
+
+/** 積分の中身に、同じ深さの d の文字が無ければ、最初の項の終わり（\oint_CA+1 は A まで）。後ろの項に d があれば（\int x+y\,dx）ふつうの積分なので null */
+function bareIntegrandEnd(toks: Token[], start: number): number | null {
+  let first: number | null = null
+  for (let from = start; ; ) {
+    let depth = 0
+    let k = from
+    if (toks[k] === '-' || toks[k] === '+') k++
+    for (; k < toks.length; k++) {
+      const t = toks[k]
+      if (depth === 0 && arcDifferentialAt(toks, k)) return null
+      if (t === '\\left' || t === '\\right') {
+        if (t === '\\right' && depth === 0) break
+        depth += t === '\\left' ? 1 : -1
+        k++
+        continue
+      }
+      if (depth === 0 && (['+', '-', '=', ',', ';', '&', '\\\\', '\\ne', '\\neq', '\\approx'].includes(t) || RELATIONS.has(t) || INTEGRALS.has(t))) break
+      if (['{', '(', '[', '\\{', '\\begin'].includes(t)) depth++
+      else if (['}', ')', ']', '\\}', '\\end'].includes(t)) {
+        if (depth === 0) break
+        depth--
+      }
+      if (depth === 0 && differentialAt(toks, k)) return null
+    }
+    if (first === null) {
+      // 入れ子の積分の中身は、今までの道で
+      if (toks.slice(from, k).every((t) => SPACES.has(t) || t === '-' || t === '+') || INTEGRALS.has(toks[k] ?? '')) return null
+      first = k
+    }
+    if (toks[k] !== '+' && toks[k] !== '-') return first
+    from = k
+  }
 }
 
 /** 微分形式の名前に使うギリシャ文字 */
@@ -8104,6 +8202,9 @@ export function unwrapFormTokens(toks: Token[], i: number, multi: number): Token
     // 括弧の外に d が無い
   }
   const inner = toks.slice(i + (plain ? 1 : 2), r)
+  // 形式の名前・関数の微分の混じる (\omega+2\,df) は、括弧ごと計算エンジンへ
+  const terms = signedTerms(inner.filter((t) => t !== ' '))
+  if (terms.some((term) => !term.toks.some((_, k) => differentialAt(term.toks, k)) || term.toks.some((_, k) => FUNCTION_LETTER.test(differentialAt(term.toks, k)?.v ?? '')))) return toks
   let span
   try {
     span = integrandSpan(inner, 0, multi)

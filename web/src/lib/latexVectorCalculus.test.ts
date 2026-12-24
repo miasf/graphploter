@@ -76,13 +76,8 @@ for (const [latex, name] of [
   [R`y=\sin x`, null],
   [R`a=2b`, null],
 ]) check(`${latex} の名前`, viewDefinitionName(latexToText(latex as string)), name)
-let failed = false
-try {
-  latexToText(R`\int_Cf`)
-} catch {
-  failed = true
-}
-check('d の無い積分は誤り', failed, true)
+// d の無い積分は、形式の名前かどうかを計算エンジンが決める（文書 39。形式でなければ「積分の変数を dx のように…」）
+check('d の無い積分', plain(latexToText(R`\int_Cf`)), IN('x,y', 'C', 'f'))
 const shown = integralDisplay(R`\oint_{\partial D}\omega`, 1)
 check('形式の図の案内', shown !== null && 'error' in shown && shown.error.includes('P dx + Q dy'), true)
 console.log('ok latexVectorCalculus')
