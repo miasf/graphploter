@@ -357,7 +357,11 @@ impl<'a> Truth<'a> {
                             });
                             let set = SetE::Builder { point: point.clone(), cond: Box::new(settled(&at)) };
                             let found = crate::views::set_of_sets::divided(&set, self.params).ok_or(Stop::Unknown)?;
-                            self.used.extend(used.into_inner());
+                            for n in used.into_inner() {
+                                if !self.used.contains(&n) {
+                                    self.used.push(n);
+                                }
+                            }
                             Rc::new(found.into_iter().map(|p| p.into_iter().map(rat_of_literal).collect::<Option<Point>>()).collect::<Option<_>>().ok_or(Stop::Unknown)?)
                         }
                         found => found?,

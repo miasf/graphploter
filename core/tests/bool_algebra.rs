@@ -240,6 +240,9 @@ fn carriers_by_conditions() {
         yes(&format!("{k} ; K⊨x∧(y∨z)=(x∧y)∨(x∧z)"));
         error(&format!("{k} ; 5∧_(K)3"), "5 は");
     }
+    // 使ったスライダーは 1 回だけ言う
+    let k = kind("n=30 ; D=⦃d∣(d∈ℕ)∧(d∣n)⦄ ; K=(D, gcd , lcm ,x↦((n)/(x)),1,n) ; K⊨x∨¬x=1");
+    assert_eq!(k.matches("n = 30").count(), 1, "{k}");
     // 並べられない台は、表を作らずに判定へ
     let k = "K=(⦃x∣(x∈ℝ)∧(0<=x<=2)⦄, min , max ,x↦2-x,0,2)";
     yes(&format!("{k} ; K⊨¬¬x=x"));
