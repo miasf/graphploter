@@ -653,6 +653,51 @@ fn zero_run_center(value: &dyn Fn(f64) -> f64, l: f64, m: f64, r: f64) -> f64 {
     0.5 * (edge(l, m) + edge(r, m))
 }
 
+/// 被積分関数の山の真ん中の候補: 式の中の、`var` の 1 次式の零点と 2 次式の頂点（$e^{-(x-200)^2}$・$\frac1{\cosh(x-200)}$ の 200）
+pub fn centers(f: &Expr, var: &str, params: &Params) -> Vec<f64> {
+    fn walk(e: &Expr, var: &str, params: &Params, out: &mut Vec<f64>) {
+        if out.len() >= 24 || !e.uses_var(var) {
+            return;
+        }
+        if let Expr::Var(_) = e {
+            out.push(0.0);
+            return;
+        }
+        let number = |e: &Expr| if e.uses_var(var) { None } else { crate::expand::numbers(std::slice::from_ref(e), params)?.first().copied() };
+        let at_zero = |e: &Expr| number(&e.substitute(&|v: &str| (v == var).then_some(Expr::Num(0.0))));
+        if matches!(e, Expr::Bin(..) | Expr::Neg(_)) && e.node_count() < 200 {
+            if let Ok(d) = crate::diff::diff(e, var) {
+                if let Some(slope) = number(&d) {
+                    if let Some(c) = at_zero(e).filter(|_| slope != 0.0).map(|v| -v / slope).filter(|c| c.is_finite()) {
+                        out.push(c);
+                    }
+                    return;
+                }
+                if let Some(bend) = crate::diff::diff(&d, var).ok().and_then(|d| number(&d)).filter(|b| *b != 0.0) {
+                    if let Some(c) = at_zero(&d).map(|v| -v / bend).filter(|c| c.is_finite()) {
+                        out.push(c);
+                    }
+                    return;
+                }
+            }
+        }
+        match e {
+            Expr::Neg(a) => walk(a, var, params, out),
+            Expr::Bin(_, a, b) => {
+                walk(a, var, params, out);
+                walk(b, var, params, out);
+            }
+            Expr::Call(_, args) => args.iter().for_each(|a| walk(a, var, params, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(f, var, params, &mut out);
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
 /// 区間 [a, b]（端は ±∞ でもよい）の中で、被積分関数 `f`（変数 `var`）の区間を分ける点を探す
 pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
     let mut parts = Vec::new();

@@ -519,6 +519,16 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
     if !matches!(rep.outcome, Outcome::NotFound(_)) {
         return rep;
     }
+/// くり返しの合成が深すぎるときの理由
+const DEEP: &str = "合成の回数が多いので、分数の桁が大きくなりすぎて厳密には計算できません";
+
+/// 描く道（`expand.rs`）の値。数 1 つにならなければ None
+fn drawn_value(source: &str, params: &Params) -> Option<f64> {
+    let e = crate::parser::parse_with(source, &crate::expand::names()).ok()?;
+    let e = crate::expand::expand(&e, params).ok()?;
+    crate::expand::numbers(&[e], params)?.first().copied().filter(|v| v.is_finite())
+}
+
     // まず 60 桁（発散・振動する問題はここで値なしになり、100 桁は計算しない）
     let budget = Budget::new(guess_budget(work_limit).min(work_limit.saturating_sub(rep.work)));
     let v = hiprec::evaluate(source, params, hiprec::DIGITS, &budget);
@@ -528,6 +538,10 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
     rep.digits = Some(hi_digits(&v));
     rep.rules.push("元の問題の高い精度の数値を出した");
     // 推定には 100 桁の値が要る（計画の EX11 の 4）
+    // 遠い所の細い山を見落とした積分（∫ e^{−(x−200)²} dx の 0）は、描く道の値と食い違う。食い違う値からは推定しない
+    if source.contains("@int(") && crate::expand::isolated(|| drawn_value(source, params)).is_some_and(|w| (w - v.to_f64().0).abs() > 1e-6 * w.abs().max(v.to_f64().0.abs())) {
+        return rep;
+    }
     // 1 問の予算の残りを全部使ってよい（重い中身の積分 ∫ arctan(x)/x は 100 桁に 700 万ほど要り、予算の中では推定できない）
     let budget = Budget::new(work_limit.saturating_sub(rep.work));
     let w = hiprec::evaluate_full(source, params, pslq::HI_DIGITS, &budget);

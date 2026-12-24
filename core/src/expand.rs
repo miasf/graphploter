@@ -6746,7 +6746,8 @@ impl<'a> Expander<'a> {
                 }
             };
             let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
-            match crate::quad::integrate_split(&mut h, a, b, &found.points, pv, tol, &budget) {
+            let centers = crate::breakpoints::centers(&g, var, self.params);
+            match crate::quad::integrate_humps(&mut h, a, b, &found.points, &centers, pv, tol, &budget) {
                 Ok(v) if complex && !v.is_finite() && saw_complex.get() => return Some(self.complex_closed(&g, &f, var, a, b)),
                 Ok(_) if budget.exhausted() => {
                     // 今までの点の和の式に戻すと、意味の無い数になることがある（端の近くで激しく振動する関数など）
@@ -6765,7 +6766,21 @@ impl<'a> Expander<'a> {
                 }
             }
             let moving = crate::breakpoints::Moving::new(&g, &names, self.params);
-            nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false)
+            let (a, b) = (bound_at(&bounds[0].0, &[]), bound_at(&bounds[0].1, &[]));
+            // 極限の標本の 1 重の積分は、式から分かる山の真ん中でも分ける
+            let peaks: Vec<f64> = if levels.len() == 1 && a < b { crate::breakpoints::centers(&g, var, self.params).into_iter().filter(|c| *c != 0.0 && *c > a && *c < b).collect() } else { Vec::new() };
+            if peaks.is_empty() {
+                nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false)
+            } else {
+                let edges: Vec<Bound> = std::iter::once(a).chain(peaks).chain([b]).map(Bound::Inf).collect();
+                let mut total = 0.0;
+                let mut edges = edges.into_iter().peekable();
+                while let (Some(lo), Some(hi)) = (edges.next(), edges.peek()) {
+                    let Bound::Inf(hi) = hi else { break };
+                    total += nested_integral(&[(lo, Bound::Inf(*hi))], &f, &moving, 0, [0.0; 3], &budget, limit_sample, false);
+                }
+                total
+            }
         };
         if limit_sample && (budget.exhausted() || budget.rough.get() || budget.unresolved.get() || !v.is_finite()) {
             return Some(Ok((real(f64::NAN), true, infinite)));
