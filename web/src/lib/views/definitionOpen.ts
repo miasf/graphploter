@@ -30,7 +30,7 @@ export interface Call {
 
 /** 開けない理由 */
 export class CannotOpen extends Error {}
-export const cannot = (why: string): never => {
+export function cannot(why: string): never {
   throw new CannotOpen(why)
 }
 
@@ -119,6 +119,20 @@ export function valueOf(name: string, sheet: Sheet): string | null {
   return null
 }
 
+/** ほかの行の関数 `f(x,y)=…` の、仮引数の名前。無ければ null */
+export function formals(name: string, sheet: Sheet): string[] | null {
+  for (const row of sheet.rows) {
+    if (!row.replace(/^\s+/, '').startsWith(name)) continue
+    const at = row.indexOf(name) + name.length
+    const got = /^\s*(?:\\left\s*)?\(/.test(row.slice(at)) ? readArgs(row, at) : null
+    if (got && /^\s*=/.test(row.slice(got.to))) return got.args
+  }
+  return null
+}
+
+/** スライダー `a=2` か（値の決まった数） */
+export const isSlider = (name: string, sheet: Sheet): boolean => /^[-−]?[\d.]+$/.test(valueOf(name, sheet) ?? '')
+
 /** 名前なら、その定義をたどった中身 */
 export function follow(latex: string, sheet: Sheet): string {
   let now = tidy(latex)
@@ -191,10 +205,13 @@ export function putBack(latex: string, call: Call, piece: Piece): string {
   if (piece.shape === 'set') cannot('この命令の定義は集合なので、行にこの命令だけを書いたときに開けます')
   const raised = /^\s*[_^!']/.test(after)
   const ends = ENDS.test(after)
+  // 数のすぐ後の \frac13・数は、帯分数・続きの桁に読まれる（2\frac{1}{3} = 7/3）
+  const joined = /\d\s*$/.test(before) && /^(?:\d|\\[dt]?frac\s*\{?\s*\d)/.test(piece.latex)
   const ok =
-    piece.shape === 'atom' ? !raised
+    joined ? false
+    : piece.shape === 'atom' ? !raised
     : piece.shape === 'big' ? ends
-    : piece.shape === 'product' ? !raised && !/^\s*(?:\\(?:cdot|times|div)|\/)/.test(after) && !/\d\s*$/.test(before)
+    : piece.shape === 'product' ? !raised && !/^\s*(?:\\(?:cdot|times|div)|\/)/.test(after)
     : ends && STARTS.test(before)
   return before + (ok ? piece.latex : paren(piece.latex)) + after
 }

@@ -33,6 +33,7 @@
   import type { FieldHost, ItemFieldHost } from './fieldExprs'
   import type { ViewPanelProps } from './views/panels'
   import type { SceneAction } from './views/scene'
+  import OpenDefinition from './views/OpenDefinition.svelte'
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText } from './views/lineMark'
@@ -451,6 +452,8 @@
     onViewCursor?: (x: number | null) => void
     /** 計算エンジンが付けた、式の下のボタンを押した */
     onSceneAction: (a: SceneAction) => void
+    /** 短い名前の命令のある行の「定義を開く」・「元に戻す」（文書 33 の TS7）。命令の無い行では undefined */
+    onOpenDefinition?: () => void
     /** 図をたたいて点を足せる表示か・今この行に足している間か・⚙「点を足す」を押した */
     pointsAddable: boolean
     addingPoints: boolean
@@ -660,6 +663,7 @@
     onViewFrame,
     onViewCursor,
     onSceneAction,
+    onOpenDefinition,
     pointsAddable,
     addingPoints,
     onAddPoints,
@@ -2892,6 +2896,8 @@
       {/if}
     {/if}
     {#if !draft}
+      <!-- 「定義を開く」（文書 33 の TS7）: 出るかは式の形だけで決まる。計算の結果で伸び縮みする図・注より上なので、値が変わっても動かない -->
+      {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない -->
       <PairChoice {item} {onView} />
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->

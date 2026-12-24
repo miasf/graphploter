@@ -795,7 +795,7 @@
   - 色は、よく使う色と「カスタム」（彩度・明るさの面、色相の帯、16 進の入力）から選ぶ。カスタムは今の色から始まる
     （ブラウザの色選択は、スマホで「カスタム」を開くと今の色から始まらないことがあるので、アプリの中に作った）
 - 「サンプル」で大分類と欄を開き、例を押すと今の式の後ろに追加される。ただし、定義の名前（群「線形写像」の行列 `A` など）が今のグラフの定義・パラメータとぶつかる例や、同じ名前のスライダーの値・範囲が今のグラフと違う例は、今のグラフに足すと前の定義・前の値で描かれるので、新しいグラフ（「グラフ」の一覧に増える 1 枚。今のグラフは一覧に残る）で開き、画面の上に「名前（A）が前のグラフとぶつかるので、新しいグラフで開きました」と知らせる（#280。`sampleClash.ts`。値も範囲も同じスライダーは共有する）。名前・分類・式をまとめて検索できる。「x2」で「x²」の名前、「sin(x)」で「sin x」を含む式も見つかる。空白で区切るとすべての語で絞り込める。検索を消すと元の開閉状態に戻る。
-  - 大分類は 8（グラフと座標・式と計算・解析・幾何と位相・微分方程式と力学系・物理と応用・複素解析とフラクタル・高次元）、欄は 52、例は 1165 個（文書 23・25〜33）。
+  - 大分類は 8（グラフと座標・式と計算・解析・幾何と位相・微分方程式と力学系・物理と応用・複素解析とフラクタル・高次元）、欄は 52、例は 1168 個（文書 23・25〜33）。
     グラフと座標は 9 欄（断面・注目する点・名前のある曲線（陰関数）・名前のある曲線（媒介変数・極）・名前のある曲面・陰関数・陽関数のグラフと特異点・曲面・曲線・座標系）、
     式と計算は 12 欄（関数・Σ・… の略記・無限積・関係と写像・関数や集合を渡す定義・線形写像・ベクトル・行列・連立方程式・不等式・数学の記法・論理・集合の書き方・離散数学）、
     解析は 10 欄（積分の見せ方・積分定理・数列・フーリエ・リーマン和とリーマン積分・測度とルベーグ積分・凸と不等式・確率・統計・情報・数値計算と信号・極限）、
@@ -4847,6 +4847,113 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - **誤り**: 「B の引数 S には集合を渡してください（2 は数です）」のように、どの引数に何が要るかを言う。渡すものを変えながら自分を呼び続ける定義は、256 個か深さ 32 で止まる
 - 距離や関係の法則（三角不等式・推移律）は確かめない
 - 仕組み: 呼び出しごとに、渡したものを入れたふつうの定義へ直してから、今までの道で計算する（`core/src/generic.rs`）。種類は `generic/kinds.rs` の表に 1 項目ずつ
+
+### 独自の関数と定義の対
+
+短い名前の命令（独自の関数）と、教科書の定義だけで書いた行は、同じ答えになる（文書 33 の TS6）。表の元は `web/src/lib/views/definitionPairs.ts` で、
+サンプル・「定義を開く」・テスト（`definitionPairs.test.ts` と `core/tests/textbook_input.rs` の `definition_pairs_agree`）が同じ表を読む。
+答えはどれも手計算と比べ、少しだけ違う定義では答えが違うことも確かめている。サンプルは「数値計算と信号」の終わりの 2 個と「関数・Σ」の終わり。
+ブール代数の対は `core/tests/data/boolean.tsv` にある。
+
+**定義を開く**（文書 33 の TS7）: 短い名前の命令がある行の、式の下のボタン。押すと、その命令を定義の式に書き替え、要る行（点の並びの横の値 $X$・縦の値 $Y$ など）をすぐ下に足す。
+同じ所のボタンが「元に戻す」になる（式を手で書き換えると、ボタンは「定義を開く」に戻る）。
+
+- 例: $\operatorname{mid}((0,0),(4,2))$ → $\frac{(0,0)+(4,2)}{2}$、$2\operatorname{mid}(A,B)+C$ → $2\frac{A+B}{2}+C$、$A^{+}b$ → $\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert$
+- 命令が 2 つ以上ある行は、初めの 1 つだけを開く。外側の命令が先
+- 動かす文字・足す行の名前は、シートで使われていないものを選ぶ。`fit(P, ax+b)` の $a$ がスライダーなら、命令と同じく $a$ はその値のままで、$b$ だけを決める
+- 定義が集合の命令（外心・垂心・凸包など）は、行にその命令だけを書いたときに開ける。集合の命令（閉包・上界など）は、数直線の集合だけ
+- 同じ答えになる条件（列が 1 次独立など）と、開けない理由（並びの個数が分からないなど）は、押した後にボタンの下に出る
+
+| 名前 | 短い行 | 定義の行 | 条件・注 |
+|---|---|---|---|
+| pinv | $\operatorname{pinv}(A)$（擬似逆行列） | $(A^{\mathsf T}A)^{-1}A^{\mathsf T}$ | A の列が 1 次独立 |
+| A⁺b | $A^{+}b$（最小二乗解） | $\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert$ | A の列が 1 次独立（ほかでは、最小にする点の中で長さが最小のもの） |
+| cond | $\operatorname{cond}(A)$（条件数） | $\frac{\max_{\lVert v\rVert=1}\lVert Av\rVert}{\min_{\lVert v\rVert=1}\lVert Av\rVert}$ | A に逆行列がある。積 (sup‖Av‖)(sup‖A⁻¹v‖) でも同じ。sup の後ろは積の終わりまで掛かるので、2 つを括弧で囲む |
+| σ_min | $\sigma_{\min}(A)$（最小の特異値） | $\min_{\lVert v\rVert=1}\lVert Av\rVert$ |  |
+| σ_max | $\sigma_{\max}(A)$（最大の特異値（行列の ‖A‖）） | $\max_{\lVert v\rVert=1}\lVert Av\rVert$ |  |
+| tr | $\operatorname{tr}(A)$（対角成分の和） | $\sum_{i=1}^{n}A_{ii}$ |  |
+| rank | $\operatorname{rank}A$（階数） | $\dim\operatorname{Im}A$ |  |
+| eig | $\operatorname{eig}A$（固有値） | $\{\lambda\in\mathbb R\mid\det(A-\lambda I)=0\}$ | 固有値が実数。命令は固有空間の直線を描き、定義の行は値を数直線に描くので、図は違う。値を文で比べる |
+| gramschmidt | $\operatorname{gramschmidt}(u,v)$（直交化） | $e_1=\frac u{\lVert u\rVert},\;w=v-(v\cdot e_1)e_1,\;e_2=\frac w{\lVert w\rVert}$ | u・v が 1 次独立 |
+| mid | $\operatorname{mid}(A,B)$（中点） | $\frac{A+B}{2}$ |  |
+| centroid | $\operatorname{centroid}(A,B,C)$（重心） | $\frac{A+B+C}{3}$ |  |
+| divide | $\operatorname{divide}(A,B,m,n)$（内分点） | $\frac{nA+mB}{m+n}$ |  |
+| dist | $\operatorname{dist}(A,B)$（距離） | $\lVert A-B\rVert$ |  |
+| foot | $\operatorname{foot}(P,A,B)$（垂線の足） | $A+\frac{(P-A)\cdot(B-A)}{(B-A)\cdot(B-A)}(B-A)$ | A ≠ B |
+| reflect | $\operatorname{reflect}(P,A,B)$（直線での折り返し） | $2F-P\;(F\text{ は垂線の足})$ | A ≠ B |
+| rotate | $\operatorname{rotate}(P,A,\theta)$（回転） | $A+\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}(P-A)$ |  |
+| meet | $\operatorname{meet}(A,B,C,D)$（2 直線の交点） | $A+\frac{(C-A)\cdot J(D-C)}{(B-A)\cdot J(D-C)}(B-A),\;J=\begin{pmatrix}0&-1\\1&0\end{pmatrix}$ | 平行でない |
+| incenter | $\operatorname{incenter}(A,B,C)$（内心） | $\frac{\lVert B-C\rVert A+\lVert C-A\rVert B+\lVert A-B\rVert C}{\lVert B-C\rVert+\lVert C-A\rVert+\lVert A-B\rVert}$ | 3 点が一直線に並ばない |
+| circumcenter | $\operatorname{circumcenter}(A,B,C)$（外心） | $\{p\in\mathbb R^2\mid\lVert p-A\rVert=\lVert p-B\rVert=\lVert p-C\rVert\}$ | 3 点が一直線に並ばない |
+| orthocenter | $\operatorname{orthocenter}(A,B,C)$（垂心） | $\{p\in\mathbb R^2\mid(p-A)\cdot(B-C)=0\land(p-B)\cdot(C-A)=0\}$ | 3 点が一直線に並ばない |
+| interp | $\operatorname{interp}(P)$（点を全部通る多項式） | $\sum_iY_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}$ | 横の値が全部違う |
+| fit | $\operatorname{fit}(P,ax+b)$（最小二乗の直線） | $\operatorname{argmin}_{(a,b)\in\mathbb R^2}\sum_i(aX_i+b-Y_i)^2$ | 横の値が全部は同じでない |
+| spline | $\operatorname{spline}(P)$（3 次スプライン） | $S''(x_1)=0,\;S''(x_2)=m,\;S''(x_3)=0,\;m=\frac{6}{2(h_1+h_2)}\left(\frac{y_3-y_2}{h_2}-\frac{y_2-y_1}{h_1}\right)$ | 端で S″ = 0（自然なスプライン）。3 点の場合の式で比べる。4 点からは S″ の連立方程式になるので、「定義を開く」には無い |
+| bezier | $\operatorname{bezier}(P)$（ベジエ曲線） | $\left\{\sum_{k=0}^{n}\binom nkt^k(1-t)^{n-k}P_{k+1}\mid0\le t\le1\right\}$ |  |
+| hull | $\operatorname{hull}(P)$（凸包） | $\{\sum_it_iP_i\mid t_i\ge0,\;\sum_it_i=1\}$ | 定義の行は「近似」と付く。開けるのは 3 点まで（重みの文字を 3 つ以上動かす集合は、まだ遅い） |
+| mean | $\operatorname{mean}(L)$（平均） | $\frac1n\sum_iL_i$ |  |
+| var | $\operatorname{var}(L)$（分散） | $\frac1n\sum_i(L_i-\operatorname{mean}(L))^2$ | 個数 n で割る（n − 1 で割る標本分散ではない） |
+| std | $\operatorname{std}(L)$（標準偏差） | $\sqrt{\frac1n\sum_i(L_i-\operatorname{mean}(L))^2}$ |  |
+| ecdf | $\operatorname{ecdf}(L,x)$（経験分布） | $\frac1n\sum_i\mathbf1_{(-\infty,x]}(L_i)$ |  |
+| median | $\operatorname{median}(L)$（中央値） | $\frac{\min\{t\mid\frac1n\sum\mathbf1_{(-\infty,t]}(L_i)\ge\frac12\}+\max\{t\mid\frac1n\sum\mathbf1_{[t,\infty)}(L_i)\ge\frac12\}}{2}$ |  |
+| quantile | $\operatorname{quantile}(L,p)$（分位） | $\min\{t\mid F(t)\ge p\}$ | **まだ**: 分位の決め方が違う: 命令は、並べたデータの間を 1 次式でつなぐ（[1,2,4,7] の 1/2 は 3）。教科書の下側の定義は、データの中の値（2）を取る。データが 1/2 のちょうど真ん中に来るときなど、同じになることもある |
+| iqr | $\operatorname{iqr}(L)$（四分位範囲） | $\operatorname{quantile}(L,\frac34)-\operatorname{quantile}(L,\frac14)$ | 分位の決め方は quantile のもの |
+| mesh | $\operatorname{mesh}(\Delta)$（分割の幅） | $\max_{1\le k\le n}(x_k-x_{k-1})$ |  |
+| stationary | $\operatorname{stationary}(P)$（定常分布） | $\lim_{n\to\infty}(1,0)P^n$ | 1 つに決まり、同じ周期で回り続けない |
+| absorb | $\operatorname{absorb}(P)$（吸い込まれる確率） | $\lim_{n\to\infty}(0,1,0)P^n$ | **まだ**: 命令の答えは図と注の文だけで、式の値として取り出せない。手で比べると合う（初めの状態 2 から 1/2・1/2） |
+| absorbtime | $\operatorname{absorbtime}(P)$（吸い込まれるまでの平均の歩数） | $(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}$ | Q は、出入りのある状態だけの行と列。Q を選び出すのに、どの状態が吸い込むかを見る必要があるので、「定義を開く」には無い |
+| totient | $\operatorname{totient}(n)$（オイラーの φ 関数） | $\#\{k\in\{1,\dots,n\}\mid\gcd(k,n)=1\}$ | n は正の整数 |
+| modinv | $\operatorname{modinv}(a,m)$（合同式の逆元） | $\min\{k\in\mathbb N\mid ak\bmod m=1\}$ | a と m が互いに素 |
+| stirling | $\operatorname{stirling}(n,k)$（第 2 種スターリング数） | $\frac1{k!}\sum_{j=0}^{k}(-1)^j\binom kj(k-j)^n$ |  |
+| gcd | $\gcd(a,b)$（最大公約数） | $\max\{d\in\mathbb N\mid d\mid a\land d\mid b\}$ |  |
+| lcm | $\operatorname{lcm}(a,b)$（最小公倍数） | $\min\{m\in\mathbb N\mid a\mid m\land b\mid m\}$ |  |
+| taylor | $\operatorname{taylor}(f,x,a,n)$（テイラー多項式） | $\sum_{k=0}^{n}\frac{f^{(k)}(a)}{k!}(x-a)^k$ |  |
+| crit | $\operatorname{crit}f$（停留点） | $\{(x,f(x))\mid f'(x)=0\},\;\nabla f(x,y)=(0,0)$ | 命令は表示範囲の中だけを探し、極大・極小も書く |
+| area | $\operatorname{area}(D)$（面積） | $\iint_D1\,dA$ |  |
+| length | $\operatorname{length}(C)$（曲線の長さ） | $\int_a^b\lVert\gamma'(t)\rVert\,dt$ | 同じ所を 2 回通らない |
+| ub | $\operatorname{ub}(S)$（上界の全体） | $\{b\in\mathbb R\mid\forall s\in S,\;s\le b\}$ |  |
+| lb | $\operatorname{lb}(S)$（下界の全体） | $\{b\in\mathbb R\mid\forall s\in S,\;b\le s\}$ |  |
+| sup | $\sup S$（上限） | $\min\{b\in\mathbb R\mid\forall s\in S,\;s\le b\}$ | 空でなく、上に有界 |
+| inf | $\inf S$（下限） | $\max\{b\in\mathbb R\mid\forall s\in S,\;b\le s\}$ | 空でなく、下に有界 |
+| 閉包 | $\overline S$（閉包） | $\{p\in\mathbb R\mid\forall r>0,\;\exists s\in S,\;\lvert s-p\rvert<r\}$ |  |
+| 内部 | $S^\circ$（内部） | $\{p\in\mathbb R\mid\exists r>0,\;\forall q\in\mathbb R,\;(\lvert q-p\rvert<r\Rightarrow q\in S)\}$ |  |
+| 境界 | $\partial S$（境界） | $\{p\in\mathbb R\mid\forall r>0,\;(\exists s\in S,\;\lvert s-p\rvert<r)\land(\exists q\in\mathbb R,\;q\notin S\land\lvert q-p\rvert<r)\}$ |  |
+| descent | $\operatorname{descent}(f,p,h,n)$（勾配降下） | $p_{n+1}=p_n-h\nabla f(p_n)$ |  |
+| cobweb | $\operatorname{cobweb}(a_0,N)$（クモの巣図） | $\{(a_n,a_{n+1})\mid n\in\{0,\dots,N-1\}\}$ | 定義の行は角の点だけ（階段の線は無い） |
+| orbit | $\operatorname{orbit}(A,p,N)$（軌道） | $\{A^np\mid n\in\{0,\dots,N\}\}$ |  |
+| locus | $\operatorname{locus}(M,s,a,b)$（軌跡） | $\{M\mid a\le s\le b\}$ | M の行に s が隠れているので、定義の行には M の式を書く。「定義を開く」には無い |
+| envelope | $\operatorname{envelope}(F,a)$（包絡線） | $\{(x,y)\mid\exists a\in\mathbb R,\;(F=0\land\tfrac{\partial F}{\partial a}=0)\}$ |  |
+| fourier | $\operatorname{fourier}(f,N)$（フーリエ級数の部分和） | $\frac{a_0}2+\sum_{n=1}^{N}(a_n\cos nx+b_n\sin nx)$ | 周期 2π。命令の係数は等間隔の標本から求めるので、10⁻⁷ ほどずれる |
+| ifs | $\operatorname{ifs}(f,g,h,n)$（縮小写像の図形） | $S_{n+1}=f(S_n)\cup g(S_n)\cup h(S_n)$ |  |
+| hdist | $\operatorname{hdist}(p,q)$（双曲距離） | $2\operatorname{artanh}\left\vert \frac{p-q}{1-\overline pq}\right\vert $ | ポアンカレ円板の中 |
+| hcircle | $\operatorname{hcircle}(c,r)$（双曲円） | $\{z\in\mathbb C\mid\operatorname{hdist}(c,z)=r\}$ |  |
+| escape | $\operatorname{escape}(z_0,N)$（脱出時間） | $\{c\in\mathbb C\mid\forall n\in\mathbb N,\;\lvert z_n\rvert\le2\}$ | 定義の行は 60 項までで、遅い |
+| bifurcation | $\operatorname{bifurcation}(f,a_0,p,q)$（分岐図） | $\{(x,a_n)\mid x\in[p,q],\;n\in\{100,\dots,200\}\}$ |  |
+| newton | $\operatorname{newton}(f,N)$（ニュートン法） | $x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}$ | **まだ**: 命令は、平面の初めの点ごとに、どの根へ着くかを塗る図。定義の行は 1 つの初めの点の列なので、図どうしは比べられない（収束する値は手計算と合う） |
+| converge | $\operatorname{converge}(z_0,N)$（収束先で塗る） | $\lim_{n\to\infty}z_n$ | **まだ**: newton と同じ。塗り分けを集合として書く形（どの根へ着くか）が、文の極限の判定に無い |
+| epicycles | $\operatorname{epicycles}(\gamma(t),N,\tau)$（周転円） | $c_n=\frac1{2\pi}\int_0^{2\pi}\gamma(t)e^{-int}\,dt$ | **まだ**: 円と腕の図は、係数の和の曲線とは別の図。係数は fourier の対と同じ道 |
+| voronoi | $\operatorname{voronoi}(P)$（ボロノイ図） | $\{p\mid\lVert p-P_1\rVert\le\lVert p-P_j\rVert\}$ | **まだ**: 定義の行は 1 つの点の領分だけを塗る領域で、命令は全部の境目の図。領分を 1 つ取り出す書き方が無い |
+| delaunay | $\operatorname{delaunay}(P)$（三角形分割） | 外接円の中に、ほかの点が無い三角形 | **まだ**: 3 点の組を動かして三角形を描く書き方が無い |
+| act | $\operatorname{act}(S,f)$（図形を写像でくり返し写す） | $\bigcup_{n\in\mathbb Z}f^n(S)$ | **まだ**: 定義の側（写した図形の和集合）は描けて所属も答えるが、命令の側に名前を付けて ∈ で使えない |
+| frame | $\operatorname{frame}(\gamma,a)$（動く標構） | $T=\frac{\gamma'}{\lVert\gamma'\rVert},\;\kappa=\frac{\lVert T'\rVert}{\lVert\gamma'\rVert}$ | **まだ**: 曲率と円の中心は図の注に出るだけで、値として取り出せない（γ = (t, t²)、t = 1 の κ = 0.17889、中心 (−4, 3.5) は定義の行の値と合う） |
+| cells | $\operatorname{cells}(S,h)$（マスで測る） | $\{(i,j)\in\mathbb Z^2\mid\exists p\in S,\;\lfloor p_1/h\rfloor=i\land\lfloor p_2/h\rfloor=j\}$ | **まだ**: 床関数の入った ∃p の条件が読めない（「p について解けません」） |
+| spectrum | $\operatorname{spectrum}(f)$（スペクトル） | $2\left\vert \int_0^1f(x)e^{-2\pi ikx}\,dx\right\vert $ | **まだ**: 命令の山は図の注に出るだけ。定義の側も、値がちょうど 0 になる振動の積分は「確かめられません」と出て、値が無い番号がある |
+| table | $\operatorname{table}(c,m,n)$（番号の関数の表） | $\begin{pmatrix}c(1,1)&\cdots\\\vdots&\ddots\end{pmatrix}$ | **まだ**: 命令は色のマス目、行列の行は列ベクトルの矢印で、図が違う。マス目の数を値として取り出せない |
+| lsystem | $\operatorname{lsystem}(\dots)$（L システム） | 文字の置き換えの規則 | **まだ**: 文字列の置き換えを、数式の行で書く形が無い |
+| apollonius | $\operatorname{apollonius}(n)$（接する円） | $(k_1+k_2+k_3+k_4)^2=2(k_1^2+k_2^2+k_3^2+k_4^2)$ | **まだ**: 曲がり具合の等式だけでは円の中心が決まらず、円の全部を 1 つの行で書けない |
+| tiling | $\operatorname{tiling}(p,q)$（双曲の敷き詰め） | 正 p 角形を辺で折り返した全部 | **まだ**: 折り返しの全部の和集合を書く行が、描けるほど速くない |
+| hline・hseg・hpolygon | $\operatorname{hline}(p,q)$（測地線） | $\{z\mid\operatorname{hdist}(p,z)+\operatorname{hdist}(z,q)=\operatorname{hdist}(p,q)\}$ | **まだ**: 等号がぎりぎりでだけ成り立つ（左辺はいつも右辺以上）ので、線として見つけられない |
+| hangle | $\operatorname{hangle}(a,b,c)$（双曲の角） | $\left\vert \arg\frac{\varphi_b(c)}{\varphi_b(a)}\right\vert ,\;\varphi_b(z)=\frac{z-b}{1-\overline bz}$ |  |
+| weierstrass | $\operatorname{weierstrass}(f,g)$（極小曲面） | $\operatorname{Re}\int_0^z\left(\tfrac12f(1-g^2),\tfrac i2f(1+g^2),fg\right)d\zeta$ | **まだ**: 上の端が動く複素の積分の曲面は、値を出さずに描かない |
+| tube | $\operatorname{tube}(\gamma,r)$（管） | $\{p\mid\exists t,\;\lVert p-\gamma(t)\rVert=r\}$ | **まだ**: 「∃t の中の等式が t について解けません」と出る |
+| lk | $\operatorname{lk}(\alpha,\beta)$（絡み数） | $\frac1{4\pi}\iint\frac{(\alpha-\beta)\cdot(\alpha'\times\beta')}{\lVert\alpha-\beta\rVert^3}\,ds\,dt$ | **まだ**: 命令の答えは文だけ。定義の積分は −1.0000 と出て、輪 2 つの絡み数 ±1 と合う |
+
+この表を作る途中で直した読み:
+
+- **点での勾配・微分**: `\nabla f(2q)`・`\nabla f(p_n)`・`\nabla f(\gamma(t))`・`V(p)=\nabla f(p)` のように、点を式で書いても、微分してから点を入れる（前は黙って $(0,0)$ になるか、誤りだった）
+- **回数が文字の導関数** `f^{(k)}(a)`: $k$ が Σ の番号やスライダーでも、$k$ 回の微分（前は $f(a)$ の $k$ 乗と読んでいた）。$k$ は 0 以上の整数。かっこの無い `f^k(a)` は今までどおり累乗
+- 行列の成分 `A_{ii}`・`A_{ij}`（番号を並べた形）、転置 `A^{\mathsf T}`
+- 経験分布の条件の最小 $\min\{t\mid\operatorname{ecdf}(L,t)\ge\frac12\}$、双曲円 $\{z\in\mathbb C\mid\operatorname{hdist}(c,z)=r\}$
 
 ### ブール代数とその拡張
 

@@ -52,6 +52,7 @@
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
   import { noteLayoutShift } from './lib/tapGuard'
+  import { mayOpen, openDefinition, type Sheet } from './lib/views/definitionPairs'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import { clashNotice, nameClashes, savePendingSample, sliderKey, takePendingSample, type RowNames } from './lib/sampleClash'
@@ -1413,6 +1414,50 @@
     const latex = 'put' in a ? putItem(item.latex, ...a.put) : 'drop' in a ? dropItem(item.latex, a.drop) : 'number' in a ? rewriteNumber(item.latex, ...a.number) : 'append' in a ? item.latex + a.append : a.replace
     if (latex === null) return
     setLatex(item, latex)
+    schedule(item, 0)
+  }
+
+  /** 「定義を開く」（文書 33 の TS7）に渡す、ほかの行の式と、使われている名前 */
+  function definitionSheet(item: PlotItem): Sheet {
+    const others = items.filter((it) => it !== item && !isAux(it))
+    return { rows: others.map((it) => it.latex), taken: new Set(items.flatMap((it) => defNameOf(it) ?? it.param?.name ?? [])) }
+  }
+
+  /** 「定義を開く」「元に戻す」のボタンを出す行か（短い名前の命令があるか・今開いているか） */
+  function hasDefinition(item: PlotItem): boolean {
+    if (item.definition) return true
+    if (item.param || item.boolean || !mayOpen(item.latex)) return false
+    return openDefinition(item.latex, definitionSheet(item)) !== null
+  }
+
+  /** 「定義を開く」: 短い名前の命令を定義の式に書き替え、要る行をすぐ下に足す。もう一度押すと、式を戻し、足した行を消す */
+  function toggleDefinition(item: PlotItem) {
+    // 式の高さ・行の数が変わって、下の行が動く
+    noteLayoutShift()
+    const now = item.definition
+    if (now && 'before' in now) {
+      item.definition = undefined
+      // 足した行のうち、書き換えていないものだけを消す
+      for (const row of now.rows) {
+        const it = items.find((i) => i.id === row.id)
+        if (it && it.latex === row.latex) removeItem(it)
+      }
+      setLatex(item, now.before)
+      schedule(item, 0)
+      return
+    }
+    const got = openDefinition(item.latex, definitionSheet(item))
+    if (got === null) return
+    if ('problem' in got) {
+      item.definition = { note: `開けません: ${got.problem}` }
+      return
+    }
+    const before = item.latex
+    const added = got.rows.map((latex) => typedItem(latex, { folder: item.folder }))
+    items.splice(items.indexOf(item) + 1, 0, ...added)
+    setLatex(item, got.latex)
+    item.definition = { before, after: got.latex, rows: added.map(({ id, latex }) => ({ id, latex })), note: got.note }
+    for (const it of items.filter((i) => added.some((a) => a.id === i.id))) schedule(it, 0)
     schedule(item, 0)
   }
 
@@ -5927,7 +5972,12 @@
     const wasIntegral = onlyIntegral(item)
     // 数の集合 1 つだけの行（ℝ・ℤ・ℝ_{>0}）になったら、集合の絵の印を付ける（文書 26 の SN5a。前に保存した行は、書き換えるまで今までの絵）
     item.view = withLineMark(item.view, item.latex, latex)
-    if (item.latex !== latex) item.zoomed = undefined
+    if (item.latex !== latex) {
+      item.zoomed = undefined
+      // 入力欄が書き方だけを整えた（空白・かっこの大きさ）ときは、「元に戻す」を残す
+      const opened = item.definition
+      if (!(opened && 'after' in opened && engineTextOf(latex, item.view) === engineTextOf(opened.after, item.view))) item.definition = undefined
+    }
     item.latex = latex
     if (!onlyIntegral(item)) integralAutoPending.delete(item.id)
     else if (!wasIntegral && !isAux(item) && !integralItem(item)) integralAutoPending.add(item.id)
@@ -12070,6 +12120,7 @@
             onViewFrame={(k) => setViewFrame(item, k)}
             onViewCursor={(x) => viewerFor(item.id)?.setSceneCursor(item.id, x)}
             onSceneAction={(a) => runSceneAction(item, a)}
+            onOpenDefinition={hasDefinition(item) ? () => toggleDefinition(item) : undefined}
             {pointsAddable}
             addingPoints={pointAdder?.id === item.id}
             onAddPoints={() => toggleAddPoints(item)}

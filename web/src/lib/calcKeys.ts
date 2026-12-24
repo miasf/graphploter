@@ -48,7 +48,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('d/dx', '\\frac{d}{dx}#?', '微分'),
         key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分'),
         key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分'),
-        key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに）'),
+        { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
       ],
       [
         // ↘・↗ の片側極限と片側の値 f(a+0)（文書 21 の RD7）は長押しに
@@ -127,7 +127,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∭∇·F dV', '\\iiint_{V}\\nabla\\cdot #?\\,dV', '発散の体積分 ∭_V ∇ · F dV（ガウスの発散定理で、V の境界の面の外向きの面積分 ∯ F · dS と等しい）'),
         key('f=', 'f\\left(x,y,z\\right)=#?', 'スカラー場の定義 f(x, y, z) = …（積分の中で f と書ける）'),
         key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 F⃗(x, y, z) = (P, Q, R)（積分の中で F⃗ と書ける。ふつうの f・F とは別の名前）'),
-        key('∇f', '\\nabla #?', '勾配 ∇f（スカラー場からベクトル場。∫_C ∇f · dr = f(終点) − f(始点)）'),
+        { ...key('∇f', '\\nabla #?', '勾配 ∇f（スカラー場からベクトル場。∫_C ∇f · dr = f(終点) − f(始点)。長押しで点での勾配 ∇f(p)。点は (1,2)・名前・式のどれでもよい）'), variants: ['\\nabla f\\left(#?\\right)'] },
         key('∇·F', '\\nabla\\cdot #?', '発散 ∇ · F（ベクトル場からスカラー場）'),
         key('∇×F', '\\nabla\\times #?', '回転 ∇ × F（ストークスの定理: ∬_S (∇ × F) · dS = ∮_{∂S} F · dr）'),
       ],
