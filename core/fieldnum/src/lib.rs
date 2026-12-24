@@ -35,6 +35,7 @@ pub mod poset;
 pub mod rng;
 pub mod spline;
 pub mod spread;
+pub mod subspace;
 pub mod timefreq;
 pub mod tnorm;
 pub mod transition;
