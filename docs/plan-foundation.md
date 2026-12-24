@@ -84,7 +84,7 @@
 
 - 場所: 読むのは代数の行と同じ読み手（`core/src/algebra/read.rs` の `Lines::algebra`。組の種類は `Shape`）。答え・法則・図は `core/src/structure.rs` と `structure/`:
   `laws.rs`（演算と環の法則）・`relations.rs`（関係）・`spaces.rs`（距離・集合の族）・`maps.rs`（準同型・剰余類・作用）・`short.rs`（短い書き方）・
-  `clauses.rs`（文の定義の、条件ごとの答え）・`draw.rs`（図）。テストは `core/tests/structures.rs`（15 本）と `web/src/lib/structureView.test.ts`。使い方の表は README の「構造」
+  `clauses.rs`（文の定義の、条件ごとの答え）・`draw.rs`（図）。テストは `core/tests/structures.rs`（16 本）と `web/src/lib/structureView.test.ts`。使い方の表は README の「構造」
 - **法則 1 つ = 1 行**。有限なら「216 組の全部で確かめた」、無限なら式の計算（LF2 の判定）で決まったものだけ「確かめた」、ほかは「反例を探した: n 組」。
   根号などで分数にならない距離は、有限の台でも「小数で計算して、反例なし」と書き、○ を付けない
 - 閉じていない組・値の決まらない組は、法則の反例にしない。閉じていない組の行は、前は誤りだったが、その組の升を囲んだ表になった
@@ -102,6 +102,8 @@
   - $a\sim_Pb$（関係に構造の添字）・$\forall x\in\mathbb Z/6\mathbb Z$（範囲に直に書く形）は読めない。$G=(\mathbb Z/6\mathbb Z,+)$ と名前を付けて $x\in G$ と書く
   - 元が組か札の構造の $\operatorname{ord}_D$・剰余類は、それだけの行で使う（式の中では使えない）
   - 集合の族を動く量化 $\forall U\in T$ は、族に名前 $O$ を付けて $\forall U\in O$ と書く
+- 確かめ: core の全体は 4585 個中 4583 個が通った（飛ばした 125）。落ちた 2 個（`set_limit_forms` の `numbers_by_the_definition`・`textbook_points` の `points_given_by_expressions`）は、始める前の版でも落ちるので直していない。
+  前からあるサンプルの 998 行は、`row_digest` で文と頂点の数が全部同じ
 
 ## 1. 今の状態（2026-12-23 に 16 個の文を流した）
 
