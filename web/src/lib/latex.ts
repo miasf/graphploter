@@ -124,6 +124,9 @@ const SYMBOLS: Record<string, string> = {
   nvDash: '⊭',
   sqcap: '⊓',
   sqcup: '⊔',
+  // 演算の行 x⊞y=… で決める記号（文書 32 の BA12）
+  boxplus: '⊞',
+  boxtimes: '⊠',
   bullet: '*',
   centerdot: '*',
   Re: ' Re ',
@@ -1131,7 +1134,7 @@ function comparesSets(latex: string): boolean {
 /** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
 const ALGEBRA_SIGN = /(?:\\(?:cdot|times|star|otimes)|\+)\s*_\s*(?:[A-Z]|\{\s*[A-Z](?:_\{?\w+\}?)?\s*\})(?!\s*C)|\\(?:land|wedge|lor|vee|lnot|neg|Rightarrow|implies|oplus|le|leq|leqslant|ge|geq|geqslant|models|vDash|nvDash|sqcap|sqcup)\s*_/
 /** 演算 1 つだけの成分（`\\min`・`\\cap`・`T`・`x\\mapsto…`） */
-const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|sqcap|sqcup|cdot|times|sim|preceq|succeq|prec|succ|mid|le|ge|leq|geq|approx|equiv|subseteq|subset)|\\operatorname\{\w+\}|[+*<>|-]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
+const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|boxplus|boxtimes|sqcap|sqcup|cdot|times|sim|preceq|succeq|prec|succ|mid|le|ge|leq|geq|approx|equiv|subseteq|subset)|\\operatorname\{\w+\}|[+*<>|-]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
 
 /**
  * 代数の行 `K=(\{0,1\},\land,\lor,\lnot,0,1;\{1\})` と、代数の演算を使う行（文書 32 の BA2）か。この行の波括弧は、保存した行でも、

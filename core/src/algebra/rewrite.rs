@@ -420,7 +420,7 @@ impl<'a> Reader<'a> {
             Tok::Star => Some('·'),
             Tok::Cross => Some('×'),
             Tok::Compose => Some('∘'),
-            Tok::Sym(c @ ('⋆' | '⊗')) => Some(*c),
+            Tok::Sym(c @ ('⋆' | '⊗' | '⊞' | '⊠')) => Some(*c),
             _ => None,
         };
         let role = role_of_power(s);
@@ -606,16 +606,19 @@ impl<'a> Reader<'a> {
         Ok(Some((short, name, next)))
     }
 
-    /// 決めた記号 ⋆・⊗（積と同じ強さ）
+    /// 決めた記号 ⋆・⊗・⊞・⊠（積と同じ強さ）
     fn star(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
         let out = self.outside(a, b);
+        if let Some(c) = out.iter().find_map(|&j| sym(self.tok(j)).filter(|c| matches!(c, '⊞' | '⊠') && *self.tok(j + 1) != Tok::Sub && !self.world.stars.contains_key(c))) {
+            return Err(format!("{c} の定義の行（x {c} y = …）がありません"));
+        }
         if let Some(k) = k.filter(|_| out.iter().any(|&j| *self.tok(j) == Tok::Sym('⋆') && *self.tok(j + 1) != Tok::Sub) && !self.world.stars.contains_key(&'⋆')) {
             return Err(format!("⋆ が何の演算か決まっていません（x ⋆ y = … の行を足すか、{k} の演算 ∧・∨ で書いてください）"));
         }
         let found = |j: &usize| -> Option<(char, Read<Option<(String, usize)>>)> {
             let c = match self.tok(*j) {
                 Tok::Star => '·',
-                Tok::Sym(c @ ('⋆' | '⊗')) => *c,
+                Tok::Sym(c @ ('⋆' | '⊗' | '⊞' | '⊠')) => *c,
                 Tok::Cross => '×',
                 _ => return None,
             };

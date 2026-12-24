@@ -588,6 +588,20 @@ impl<'a> Build<'a> {
             };
         }
         if let Some(Elem::Tag(t)) = self.a.elems.iter().find(|e| matches!(e, Elem::Tag(_))) {
+            // 札のままで決まる式: 引数の 1 つ x ↦ x・(x, y) ↦ x と、いつも同じ元 x ↦ a（文書 32 の BA12）
+            if let OpDef::Rule(ps, body) = op {
+                let n = self.a.elems.len() as u32;
+                let plain = ps.iter().all(|p| p.len() == 1) && ps.len() == if unary { 1 } else { 2 };
+                let body = parens(body.trim()).unwrap_or(body).trim();
+                let own = ps.iter().position(|p| plain && p[0] == crate::views::unwritten(body));
+                let fixed = self.a.element(body, self.params).filter(|_| plain && own.is_none());
+                let all = 0..if unary { n } else { n * n };
+                match (own, fixed) {
+                    (Some(j), _) => return Ok(Calc::Listed(all.map(|k| if unary || j == 1 { k % n } else { k / n }).collect())),
+                    (_, Some(e)) => return Ok(Calc::Listed(all.map(|_| e).collect())),
+                    _ => {}
+                }
+            }
             return Err(format!("{} の元 {t} は値の無い文字なので、{} は演算表で決めてください（{t} を数にするなら、{t} のスライダーを足してください）", self.name(), role.sign()));
         }
         let size = |e: &Elem| if let Elem::Tuple(v) = e { v.len() } else { 1 };

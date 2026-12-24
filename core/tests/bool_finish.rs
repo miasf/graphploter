@@ -298,3 +298,43 @@ fn arrows_without_parentheses() {
     assert!(kind("{transitions}(p↦¬p)").contains("2 周期 1 個"));
     assert!(kind("{transitions}((a,b,c,d)↦(b,c,d,a⊕b))").contains("15 周期 1 個"));
 }
+
+/// 元が値の無い文字の台でも、引数そのもの・いつも同じ元の演算は式で書ける。4 元の体（a² = b = a + 1）
+#[test]
+fn operations_on_letters() {
+    let sum = "P=@optable(0,1,a,b;0,0,1,a,b;1,1,0,b,a;a,a,b,0,1;b,b,a,1,0)";
+    let times = "T=@optable(0,1,a,b;0,0,0,0,0;1,0,1,a,b;a,0,a,b,1;b,0,b,1,a)";
+    let field = |row: &str| format!("F=(⦃0,1,a,b⦄) ; {sum} ; {times} ; K=(F,T,P,x↦x,0,1) ; K⊨{row}");
+    yes(&field("x∧(y∨z)=(x∧y)∨(x∧z)"));
+    no(&field("x∨(y∧z)=(x∨y)∧(x∨z)"), "x = 1、y = 0、z = 1");
+    yes(&field("x∨x=0"));
+    no(&field("x∧x=x"), "x = a");
+    let m = |row: &str| format!("F=(⦃0,1,a,b⦄) ; {times} ; M=(F,T) ; M⊨{row}");
+    yes(&m("x^(4)=x"));
+    no(&m("x^(3)=1"), "x = 0");
+    let l = |rule: &str, row: &str| format!("L=(⦃p,q,r⦄,{rule}) ; L⊨{row}");
+    yes(&l("(x,y)↦x", "x⋆y=x"));
+    no(&l("(x,y)↦y", "x⋆y=x"), "x = p、y = q");
+    yes(&l("(s,t)↦q", "x⋆y=y⋆x"));
+    no(&l("(s,t)↦s", "x⋆y=y⋆x"), "x = p、y = q");
+    error(&l("(x,y)↦xy", "x⋆y=x"), "値の無い文字");
+    error(&format!("F=(⦃0,1,a,b⦄) ; {times} ; T(a,b)"), "a ⋆_K b");
+    error("R=(⦃0,1,2⦄) ; @forall(x∈R) x⊕_(R)x=x", "集合だけの行なので");
+}
+
+/// 自分で決める記号 ⊞・⊠
+#[test]
+fn boxed_signs() {
+    let (sum, times) = ("x⊞y=min(1,x+y)", "x⊠y=max(0,x+y-1)");
+    value(&format!("{sum} ; 0.25⊞0.5"), 0.75);
+    value(&format!("{times} ; 0.75⊠0.5"), 0.25);
+    let m = "M=(⦃0,(1/4),(1/2),(3/4),1⦄)";
+    yes(&format!("{m} ; {sum} ; @forall(x∈M) @forall(y∈M) (1-((1-x)⊞y))⊞y=max(x,y)"));
+    no(&format!("{m} ; {sum} ; @forall(x∈M) x⊞x=x"), "x = 1/4");
+    let l = |set: &str, row: &str| format!("{sum} ; {times} ; L=({set},⊠,⊞,x↦1-x,0,1) ; L⊨{row}");
+    yes(&l("[0,1]", "x∨¬x=1"));
+    no(&l("⦃0,(1/2),1⦄", "x∨x=x"), "x = 1/2");
+    yes(&l("⦃0,(1/2),1⦄", "¬(x∧y)=¬x∨¬y"));
+    no(&l("⦃0,(1/2),1⦄", "x∧(y∨z)=(x∧y)∨(x∧z)"), "x = 1/2");
+    error("0.5⊞0.7", "定義の行");
+}
