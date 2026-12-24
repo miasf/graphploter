@@ -73,8 +73,8 @@
 68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	まだ	2, 3, 5
 69	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)	点 (1,0) (3,0)	通る	環の和
 70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	通る	2 は入らない
-71	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ideals}(K)	2^3	8	まだ	元ごとに 1 つ
-72	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ultrafilters}(K)	\#\{1,2,3\}	3	まだ	原子ごとに 1 つ
+71	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ideals}(K)	2^3	8	通る	元ごとに 1 つ
+72	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ultrafilters}(K)	\#\{1,2,3\}	3	通る	原子ごとに 1 つ
 73	BA6	h(S)=S\cap\{1,2\};;\forall A,B\in\mathcal P(\{1,2,3\})\left(h(A\cup B)=h(A)\cup h(B)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left((A\cup B)\cap\{1,2\}=(A\cap\{1,2\})\cup(B\cap\{1,2\})\right)	真	通る	準同型
 74	BA6	h(S)=S\cup\{3\};;h(\varnothing)=\varnothing	\varnothing\cup\{3\}=\varnothing	偽	通る	0 を 0 に写さない
 75	BA7	\operatorname{luk}(0.6,0.6)	\max(0,0.6+0.6-1)	0.2	まだ	
@@ -106,3 +106,16 @@
 101	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\operatorname{mle}(f);;g\left(\frac12,\frac12,\frac12\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(p)=\sum_{b\in\{0,1\}^3}f(b)\prod_{i=1}^{3}p_i^{b_i}(1-p_i)^{1-b_i};;g\left(\frac12,\frac12,\frac12\right)	5/8	通る	8 点のうち 5 点が 1
 102	BA4	f(x,y)=x\oplus y;;z=\frac{\partial}{\partial x}\operatorname{mle}(f)	z=1-2y	絵	通る	差分の XOR（いつも 1）とは違う
 103	BA4	f(x,y)=x\oplus y;;\operatorname{mle}(f)\left(\frac12,\frac14\right)=\frac34	\frac12+\frac14-2\cdot\frac12\cdot\frac14=\frac34	偽	通る	1/2
+104	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\operatorname{ideals}(K)	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\{I\subseteq K\mid0_K\in I\land\forall x\in I\,\forall y\in I(x\lor_Ky\in I)\land\forall x\in I\,\forall y\in K(x\land_Ky\in I)\}	絵	通る	イデアルの定義の条件で選んだ集まりと同じ図
+105	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{filters}(K)	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\{F\subseteq K\mid1_K\in F\land\forall x\in F\,\forall y\in F(x\land_Ky\in F)\land\forall x\in F\,\forall y\in K(x\lor_Ky\in F)\}	8	通る	元ごとに、その上の全部
+106	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;I=\{1,2\};;\#(K/I)	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;I=\{1,2\};;x\sim y\Leftrightarrow x\oplus_Ky\in I;;\#(\{1,2,3,5,6,10,15,30\}/{\sim})	4	通る	8 個の元が 2 元ずつの類になる
+107	BA6	X=\{1,2,3,4\};;x\sim y\Leftrightarrow\operatorname{mod}(x-y,2)=0;;X/{\sim}	X=\{1,2,3,4\};;\{\{y\in X\mid\operatorname{mod}(x-y,2)=0\}\mid x\in X\}	絵	通る	関係で割った類の全部
+108	BA6	X=\{1,2,3,4\};;x\sim y\Leftrightarrow\operatorname{mod}(x-y,2)=0;;\{1,3\}\in X/{\sim}	X=\{1,2,3,4\};;\exists a\in X\left(\{y\in X\mid\operatorname{mod}(a-y,2)=0\}=\{1,3\}\right)	真	通る	1 と 3 は偶奇が同じ
+109	BA6	X=\{1,2,3,4\};;x\sim y\Leftrightarrow\operatorname{mod}(x-y,2)=0;;\{1,2\}\in X/{\sim}	X=\{1,2,3,4\};;\exists a\in X\left(\{y\in X\mid\operatorname{mod}(a-y,2)=0\}=\{1,2\}\right)	偽	通る	1 と 2 は偶奇が違う（数を 1 つ変えた）
+110	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\cong\mathcal P(\operatorname{atoms}(K))	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;P=\left(\mathcal P(\{2,3,5\}),\cap,\cup,{}^c,\varnothing,\{2,3,5\}\right);;r(x)=\{p\in\{2,3,5\}\mid p\mid x\};;r\colon K\to P	絵	通る	表現と、自分で書いた写像 r(x) = {p | p は x を割る}
+111	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\models x\lor y=x\oplus y\oplus(x\land y)	\forall a,b\in\{0,1\}\left(\max(a,b)=\operatorname{mod}(a+b+ab,2)\right)	真	通る	環の式から ∨ を戻す
+112	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\models x\lor y=x\oplus y	\forall a,b\in\{0,1\}\left(\max(a,b)=\operatorname{mod}(a+b,2)\right)	偽	通る	x∧y を落とすと、両方 1 の所で違う
+113	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;I=\{1,2\};;L=K/I;;[3]_I=_L[6]_I	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\frac{\operatorname{lcm}(3,6)}{\gcd(3,6)}\in\{1,2\}	真	通る	3 ⊕ 6 = 2 がイデアルに入るので同じ類
+114	BA6	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;I=\{1,2\};;L=K/I;;[3]_I=_L[5]_I	K=\left(\{1,2,3,5,6,10,15,30\},\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\frac{\operatorname{lcm}(3,5)}{\gcd(3,5)}\in\{1,2\}	偽	通る	3 ⊕ 5 = 15 は入らないので違う類（数を 1 つ変えた）
+115	BA6	C=\{A\subseteq\mathbb N\mid|A|<\infty\lor|\mathbb N\setminus A|<\infty\};;\mathbb N\setminus\{1,2\}\in C	|\mathbb N\setminus(\mathbb N\setminus\{1,2\})|<\infty	真	通る	補集合が 2 個
+116	BA6	C=\{A\subseteq\mathbb N\mid|A|<\infty\lor|\mathbb N\setminus A|<\infty\};;\{2n\mid n\in\mathbb N\}\in C	|\{2n\mid n\in\mathbb N\}|<\infty\lor|\mathbb N\setminus\{2n\mid n\in\mathbb N\}|<\infty	偽	通る	偶数も奇数も無限にある

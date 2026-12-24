@@ -253,6 +253,14 @@ fn letters_are_elements() {
     // 並びに無い、決めていない文字は、黙って札にしない
     let (c, row) = rows("⦃X⊆⦃1,2,3⦄∣n∈X⦄", true);
     assert!(c.error(&row).contains("'n'"), "{}", c.error(&row));
+    // 部分集合を取る集合に並べていない文字は、今までどおり誤り（スライダーの付け忘れ）
+    for text in ["⦃⦃a⦄,⦃7⦄⦄", "F=(⦃⦃b⦄,∅⦄)", "⦃⦃a⦄,⦃a,b⦄⦄", "{cal_P} (⦃a,B⦄)"] {
+        let (c, row) = rows(text, true);
+        c.error(&row);
+    }
+    // ほかの行の 𝒫({a,b,c}) に並べた文字は、札
+    says("P= {cal_P} (⦃a,b,c⦄) ; F=(⦃⦃b⦄,∅⦄)", "（2 個: ∅, {b}）");
+    says(&format!("{ABC} ; I=(⦃∅,⦃b⦄⦄)"), "（2 個: ∅, {b}）");
     // 代数の台の集合
     let (c, row) = rows("K=( {cal_P} (A),∩,∪,()^(c),∅,A) ; A=(⦃a,b,c⦄)", true);
     let k = c.read(&row).unwrap();
@@ -352,4 +360,238 @@ fn painted_ideals() {
     // 超フィルターは、原子の上の全部
     let s = look(&["show=paint"], "ultrafilters");
     assert!(s.frames.as_ref().unwrap().texts[0].ends_with("（{a} の上の全部）"));
+}
+
+// ---------------------------------------------------------------------------
+// 代数から作る代数: 商・直積・自由な代数
+// ---------------------------------------------------------------------------
+
+const IB: &str = "I=(⦃∅,⦃b⦄⦄)";
+
+#[track_caller]
+fn scene(text: &str, set: &[&str]) -> graph_core::scene::Scene {
+    let (mut c, row) = rows(text, true);
+    for s in set {
+        c = c.set(s);
+    }
+    match c.plot(&row) {
+        Ok(graph_core::equation::Plot::Scene(s)) => *s,
+        Ok(_) => panic!("{text}: 機能の絵でない"),
+        Err(e) => panic!("{text}: {e}"),
+    }
+}
+
+/// $\{\varnothing,\{b\}\}$ での商は 4 類（各 2 元）のブール代数。類の演算は代表によらない
+#[test]
+fn quotient_algebras() {
+    for text in ["K/I", "((K)/(I))", "L=K/I"] {
+        let s = scene(&format!("{ABC} ; {IB} ; {text}"), &[]);
+        assert!(s.kind.contains("ブール代数") && s.kind.contains("元 4 個"), "{}", s.kind);
+        assert!(s.notes.iter().any(|n| n.contains("8 個の元が、4 個の類に分かれる（どれも 2 元）")), "{:?}", s.notes);
+    }
+    let l = format!("{ABC} ; {IB} ; L=K/I");
+    yes(&format!("{l} ; L⊨x∨¬x=1"));
+    yes(&format!("{l} ; [ ⦃a⦄ ]_I=_(L)[ ⦃a,b⦄ ]_I").replace("[ ⦃a⦄ ]_I", " @class(⦃a⦄,I)").replace("[ ⦃a,b⦄ ]_I", " @class(⦃a,b⦄,I)"));
+    no(&format!("{l} ;  @class(⦃a⦄,I)=_(L) @class(⦃c⦄,I)"), "");
+    says(&format!("{l} ;  @class(⦃a⦄,I)∨_(L) @class(⦃b,c⦄,I)"), "値は [{a, c}]");
+    value(&format!("{l} ; {{count}} {{ideals}} (L)"), 4.0);
+    // 約数の代数。{1, 2} で割ると {1,2}, {3,6}, {5,10}, {15,30}
+    says(&format!("{D30} ; I=(⦃1,2⦄) ; K/I"), "ブール代数 K/I（元 4 個、指定値 {[15]}）");
+    // もう 1 度割る: {[1], [3]} で割ると 2 元
+    says(&format!("{D30} ; I=(⦃1,2⦄) ; L=K/I ; M=K/⦃1,2,3,6⦄"), "ブール代数 M（元 2 個");
+    // 12 の約数はブール代数でないが、{1, 2, 4} では類に分かれる
+    says(&format!("{D12} ; K/⦃1,2,4⦄"), "K/{1,2,4}（元 2 個");
+}
+
+/// イデアルでない集まりでは割らず、破れた条件と元を言う
+#[test]
+fn sets_that_are_not_ideals() {
+    error(&format!("{ABC} ; I=(⦃∅,⦃b⦄,⦃a⦄⦄) ; K/I"), "{a} と {b} は入るのに、{a} ∨ {b} が入っていません");
+    error(&format!("{ABC} ; I=(⦃⦃b⦄⦄) ; K/I"), "0（∅）が入っていません");
+    error(&format!("{ABC} ; I=(⦃∅,⦃a,b⦄⦄) ; K/I"), "{a, b} は入るのに、その下の {a} が入っていません");
+    error(&format!("{D12} ; I=(⦃1,2⦄) ; K/I"), "同値関係にならない");
+    error(&format!("{D30} ; I=(⦃1,7⦄) ; K/I"), "7 は、代数 K の元ではありません");
+    error(&format!("{CHAIN} ; I=(⦃0⦄) ; M/I"), "¬ が決まっていない");
+}
+
+/// 商の図: 左に 8 元、右に 4 類。▶ のコマの初めは左、終わりは右。たたいた元の類が ●
+#[test]
+fn quotient_pictures() {
+    let text = format!("{ABC} ; {IB} ; K/I");
+    let s = scene(&text, &[]);
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!((f.at, f.tracks.len()), (0, 4));
+    let filled = |s: &graph_core::scene::Scene| -> usize { s.points.iter().filter(|l| l.role == graph_core::scene::Role::Closed).map(|l| l.points.chunks(3).filter(|p| p[0].is_finite()).count()).sum() };
+    // 0 の類の 2 元と、右の 1 点
+    assert_eq!(filled(&s), 3);
+    assert!(s.notes.iter().any(|n| n.contains("{∅, {b}}")), "{:?}", s.notes);
+    // 元の並び ∅ {a} {b} {c} {a,b} {a,c} {b,c} {a,b,c}。3 番は {c}
+    let t = scene(&text, &["picked=3"]);
+    assert!(t.notes.iter().any(|n| n.contains("[{c}] = {{c}, {b, c}}")), "{:?}", t.notes);
+    // 選んでも、点と札の場所は動かない
+    let places = |s: &graph_core::scene::Scene| -> Vec<[i64; 2]> {
+        let mut v: Vec<[i64; 2]> = s.labels.iter().map(|l| [(l.at[0] * 1e6) as i64, (l.at[1] * 1e6) as i64]).collect();
+        v.sort_unstable();
+        v
+    };
+    assert_eq!(places(&s), places(&t));
+    // ⚙ で演算表
+    assert!(scene(&text, &["draw=and"]).cells.is_some());
+}
+
+#[test]
+fn products_and_free_algebras() {
+    let two = "B=(⦃0,1⦄,∧,∨,¬,0,1)";
+    says(&format!("{two} ; C=B×B"), "ブール代数 C（元 4 個、指定値 {(1, 1)}）");
+    says(&format!("{two} ; C=B×B×B ; C⊨x∧¬x=0"), "（真）。8 組");
+    says(&format!("{two} ; C=B×B ; (1,0)∨_(C)(0,1)"), "値は (1, 1)");
+    no(&format!("{two} ; K=(⦃0,((1)/(2)),1⦄, min , max ,x↦1-x,0,1) ; C=B×K ; C⊨x∨¬x=1"), "x = (0, 1/2)");
+    says(&format!("{two} ; P=( {{cal_P}} (⦃a⦄),∩,∪,()^(c),∅,⦃a⦄) ; C=B×P"), "指定値 {(1, {a})}");
+    says("G=(⦃0,1⦄,(a,b)↦ mod (a+b,2)) ; V=G×G", "可換群 V（元 4 個）");
+    // 数の集合の直積は、今までどおり
+    let (c, row) = rows("A=(⦃1,2⦄) ; B=(⦃3,4⦄) ; A×B", true);
+    assert!(c.read(&row).unwrap().contains("直積。4 個"));
+    // 自由な代数の大きさ 2^(2^n)
+    says("F= {free} (x)", "ブール代数 F（元 4 個");
+    says("F= {free} (x,y)", "ブール代数 F（元 16 個");
+    says("F= {free} (p,q,r)", "ブール代数 F（元 256 個");
+    says("{free} (p,q,r,s)", "元 2^16 個");
+    value("F= {free} (x,y) ; {count} {ideals} (F)", 16.0);
+    says("F= {free} (x,y) ; (x∧_(F)y)∨_(F)(x∧_(F)¬_(F)y)", "値は x（");
+    says("F= {free} (x,y) ; (x∧_(F)¬_(F)y)∨_(F)(¬_(F)x∧_(F)y)", "値は x⊕y（");
+    // 環から戻す式 x∨y = x+y+xy
+    yes("F= {free} (x,y) ; F⊨x∨y=x⊕y⊕(x∧y)");
+    no("F= {free} (x,y) ; F⊨x∨y=x⊕y", "");
+    yes(&format!("{D30} ; K⊨x∨y=x⊕y⊕(x∧y)"));
+    no(&format!("{D12} ; K⊨x∨y=x⊕y⊕(x∧y)"), "");
+    value(&format!("{D30} ; 6⊕_(K)10"), 15.0);
+}
+
+// ---------------------------------------------------------------------------
+// 準同型と表現
+// ---------------------------------------------------------------------------
+
+const P2: &str = "L=( {cal_P} (⦃1,2⦄),∩,∪,()^(c),∅,⦃1,2⦄)";
+
+#[test]
+fn homomorphisms() {
+    // h(S) = S∩{1,2}: 逆像は 4 つ、各 2 元
+    for text in [format!("{P3} ; {P2} ; h(S)=S∩⦃1,2⦄ ; h:K→L"), format!("{P3} ; {P2} ; @arrow h=⦃(S,y)∣((S,y)∈K×L)∧(y=S∩⦃1,2⦄)⦄")] {
+        let s = scene(&text, &[]);
+        assert_eq!(s.kind, "準同型 h: K → L");
+        assert!(s.notes.iter().any(|n| n.contains("4 個で、どれも 2 元")), "{:?}", s.notes);
+        assert!(s.notes.iter().any(|n| n.contains("0 へ行く元の全部 {∅, {3}}")), "{:?}", s.notes);
+    }
+    // h(S) = S∪{3} は ∧・∨・1 を保つが、0 と ¬ を保たない
+    let s = scene(&format!("{P3} ; h(S)=S∪⦃3⦄ ; h:K→K"), &[]);
+    assert_eq!(s.kind, "準同型でない写像 h: K → K");
+    for want in ["○ 保つ: ∧（64 組）・∨（64 組）・1", "× 0: h(∅) = {3} だが、K の 0 は ∅", "× ¬: h(¬∅) = {1, 2, 3} だが、¬h(∅) = {1, 2}"] {
+        assert!(s.notes.iter().any(|n| n.contains(want)), "{want}: {:?}", s.notes);
+    }
+    // 行き先が L に入らない
+    error(&format!("{P3} ; {P2} ; h(S)=S∪⦃3⦄ ; h:K→L"), "h(∅) = {3} が、代数 L の元ではない");
+    error(&format!("{P3} ; {P2} ; h:K→L"), "写像 h の式がありません");
+    // 数の代数: x ↦ gcd(x, 6) は、30 の約数から 6 の約数へ準同型、30 の約数の中へは 1 を保たない
+    let six = "L=(⦃1,2,3,6⦄, gcd , lcm ,x↦((6)/(x)),1,6)";
+    says(&format!("{D30} ; {six} ; h(x)= gcd (x,6) ; h:K→L"), "準同型 h: K → L");
+    let s = scene(&format!("{D30} ; h(x)= gcd (x,6) ; h:K→K"), &[]);
+    assert!(s.notes.iter().any(|n| n.contains("× 1: h(30) = 6 だが、K の 1 は 30")), "{:?}", s.notes);
+    // 商への写像・直積からの射影・1 つの元の表・群
+    says(&format!("{ABC} ; {IB} ; L=K/I ; q(x)= @class(x,I) ; q:K→L"), "準同型 q: K → L");
+    let two = "B=(⦃0,1⦄,∧,∨,¬,0,1)";
+    says(&format!("{two} ; C=B×B ; p(x,y)=x ; p:C→B"), "準同型 p: C → B");
+    says(&format!("{two} ; h= @optable(0,1;h,1,0) ; h:B→B"), "準同型でない写像");
+    says("G=(⦃0,1,2,3⦄,(a,b)↦ mod (a+b,4)) ; H=(⦃0,1⦄,(a,b)↦ mod (a+b,2)) ; h(x)= mod (x,2) ; h:G→H", "準同型 h: G → H");
+    says("G=(⦃0,1,2,3⦄,(a,b)↦ mod (a+b,4)) ; h(x)= mod (x+1,4) ; h:G→G", "準同型でない");
+    // 代数でない名前の宣言は、今までの誤り
+    error("A=(⦃1,2⦄) ; f:A→A", "写像の宣言の後に");
+}
+
+/// 選んだ 2 つの元について、両側の値を見せる
+#[test]
+fn chosen_elements_on_both_sides() {
+    let r = format!("{D30} ; {{}}K≅ {{cal_P}} ( {{atoms}} (K))").replace("{}", "");
+    // 元の並び 1 2 3 5 6 10 15 30。6 と 10
+    let s = scene(&r, &["a=4", "b=5"]);
+    assert!(s.notes[0].contains("r(6 ∧ 10) = r(2) = {2}、r(6) ∧ r(10) = {2, 3} ∧ {2, 5} = {2}（同じ）"), "{}", s.notes[0]);
+    let s = scene(&r, &["a=4", "b=5", "op=or"]);
+    assert!(s.notes[0].contains("r(6 ∨ 10) = r(30) = {2, 3, 5}"), "{}", s.notes[0]);
+    let s = scene(&r, &["a=4", "op=not"]);
+    assert!(s.notes[0].contains("r(¬6) = r(5) = {5}、¬r(6) = ¬{2, 3} = {5}（同じ）"), "{}", s.notes[0]);
+    // 準同型でないものは、はじめから反例を見せる
+    let s = scene(&format!("{P3} ; h(S)=S∪⦃3⦄ ; h:K→K"), &[]);
+    assert!(s.notes[0].contains("（違う）"), "{}", s.notes[0]);
+}
+
+/// 表現 $x\mapsto\{a\mid a\le x\}$ は、写像を自分で書いた行と同じ図。30 の約数では同型、12 の約数では 1 対 1 でない
+#[test]
+fn representation_by_atoms() {
+    let short = format!("{D30} ; K≅ {{cal_P}} ( {{atoms}} (K))");
+    let long = format!("{D30} ; P=( {{cal_P}} (⦃2,3,5⦄),∩,∪,()^(c),∅,⦃2,3,5⦄) ; r(x)=⦃p∣(p∈⦃2,3,5⦄)∧(p∣x)⦄ ; r:K→P");
+    yes(&short);
+    says(&long, "同型 r: K → P");
+    let shape = |t: &str| {
+        let (c, row) = rows(t, true);
+        c.shape(&row)
+    };
+    assert!(shape(&short).differs(&shape(&long)).is_none());
+    yes(&format!("{D30} ; r(x)=⦃p∣(p∈⦃2,3,5⦄)∧(p∣x)⦄ ; r(6)=⦃2,3⦄"));
+    yes(&format!("{D30} ; r(x)=⦃p∣(p∈⦃2,3,5⦄)∧(p∣x)⦄ ; r(30)=⦃2,3,5⦄"));
+    let s = scene(&format!("{D12} ; K≅ {{cal_P}} ( {{atoms}} (K))"), &[]);
+    assert!(s.kind.contains("（偽）") && s.notes.iter().any(|n| n.contains("r(2) = r(4) = {2}")), "{} {:?}", s.kind, s.notes);
+    // 同じ大きさの有限のブール代数どうし
+    yes(&format!("{D30} ; P=( {{cal_P}} (⦃a,b,c⦄),∩,∪,()^(c),∅,⦃a,b,c⦄) ; K≅P"));
+    no(&format!("{D30} ; P=( {{cal_P}} (⦃a,b⦄),∩,∪,()^(c),∅,⦃a,b⦄) ; K≅P"), "元の数が違う");
+    yes("P=( {cal_P} (⦃0,1⦄^(2)),∩,∪,()^(c),∅,⦃0,1⦄^(2)) ; F= {free} (x,y) ; P≅F");
+}
+
+// ---------------------------------------------------------------------------
+// 有限集合と、補集合が有限の集合だけの代数
+// ---------------------------------------------------------------------------
+
+#[test]
+fn finite_or_cofinite() {
+    let c = "C=⦃A⊆ℕ∣abs(A)<∞∨abs(ℕ∖A)<∞⦄";
+    for x in ["ℕ∖⦃1,2⦄", "ℕ", "∅", "⦃n∣(n∈ℕ)∧(n>4)⦄"] {
+        yes(&format!("{c} ; {x}∈C"));
+    }
+    let (s, row) = rows(&format!("{c} ; ⦃1,2,3⦄∈C"), true);
+    assert!(s.read(&row).unwrap().contains("（真）"));
+    for x in ["⦃2n∣n∈ℕ⦄", "ℕ∖⦃2n∣n∈ℕ⦄", "⦃n∣(n∈ℕ)∧( mod (n,3)=1)⦄"] {
+        no(&format!("{c} ; {x}∈C"), "");
+    }
+    // 整数でない数の集合は、もとの集合の部分集合でない。平方数は決めない
+    no(&format!("{c} ; [0,1]∈C"), "ℕ の部分集合ではありません");
+    says(&format!("{c} ; ⦃n^(2)∣n∈ℕ⦄∈C"), "決められません");
+}
+
+/// 文字の無い「有限か」の文: 整数の集合を、並べずに決める
+#[test]
+fn finite_or_not() {
+    yes("abs(⦃n∣(n∈ℕ)∧(n<5)⦄)<∞");
+    no("abs(⦃2n∣n∈ℕ⦄)<∞", "");
+    yes("abs(⦃2n∣n∈ℕ⦄)=∞");
+    no("abs(⦃2n∣n∈ℕ⦄)<∞∨abs(ℕ∖⦃2n∣n∈ℕ⦄)<∞", "");
+    yes("abs(ℕ∖⦃n∣(n∈ℕ)∧(n>4)⦄)<∞∧abs(ℕ)=∞");
+    // 座標の行は、今までどおり
+    assert!(!kind("abs(x)<∞").contains("（真）"));
+}
+
+/// 代数の元の部分集合を条件で選んだ集まりの個数と、代数の演算で決めた関係の類の個数
+#[test]
+fn counts_of_families_over_algebras() {
+    value(&format!("{D30} ; {{count}} ({})", filter("K")), 8.0);
+    value(&format!("{D30} ; {{count}} ({})", ultra("K")), 3.0);
+    value(&format!("{D30} ; {{count}} (⦃F⊆K∣1_(K)∈F⦄)+1"), 129.0);
+    value(&format!("{D30} ; I=(⦃1,2⦄) ; x∼y⇔x⊕_(K)y∈I ; {{count}} (⦃1,2,3,5,6,10,15,30⦄/(∼))"), 4.0);
+    value(&format!("{D30} ; I=(⦃1,2,3,6⦄) ; x∼y⇔x⊕_(K)y∈I ; {{count}} (⦃1,2,3,5,6,10,15,30⦄/(∼))"), 2.0);
+}
+
+/// 条件で決めた集合と、並べた集合の等式の ∀・∃
+#[test]
+fn equations_of_chosen_sets() {
+    yes(&format!("{D4} ; @exists(a∈D) ⦃y∣(y∈D)∧( mod (a-y,2)=0)⦄=⦃1,3⦄"));
+    no(&format!("{D4} ; @exists(a∈D) ⦃y∣(y∈D)∧( mod (a-y,2)=0)⦄=⦃1,2⦄"), "");
+    no(&format!("{D4} ; @forall(a∈D) ⦃y∣(y∈D)∧(y<a)⦄≠⦃1,2,3⦄"), "反例: a = 4");
+    yes(&format!("{D4} ; @forall(a∈D) ⦃y∣(y∈D)∧(y<a)⦄≠⦃1,3⦄"));
 }

@@ -95,7 +95,7 @@ pub(super) fn item(a: &Algebra, k: u32) -> Item {
         Elem::Num(r) => Item::Point(vec![number(r)]),
         Elem::Tuple(v) => Item::Point(v.iter().map(number).collect()),
         Elem::Tag(t) => Item::Tag(t.clone()),
-        Elem::Set(v) => Item::Set(Set::of(v.iter().map(|i| a.atom(*i).map_or_else(|| Item::Tag(a.atoms[*i as usize].clone()), |r| Item::Point(vec![number(&r)]))).collect())),
+        Elem::Set(v) => Item::Set(Set::of(v.iter().map(|i| a.atom(*i).map_or_else(|| Item::Tag(a.atoms[*i as usize].clone()), |r| Item::Point(r.iter().map(number).collect()))).collect())),
     }
 }
 

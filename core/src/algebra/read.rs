@@ -109,6 +109,8 @@ pub(crate) struct Source {
     pub designated: Option<String>,
     /// 演算 1 つの構造
     pub single: bool,
+    /// ほかの代数から作る（K/I・K×L・free(x,y)）
+    pub derived: Option<crate::views::set_algebra::derived::Derived>,
     /// 決めている行に出てくるスライダー
     pub sliders: Vec<String>,
     /// この代数を決めている行の名前（変わったら計算し直す）
@@ -129,6 +131,20 @@ pub(crate) struct Lines<'a> {
 fn braces(t: &str) -> Option<&str> {
     let cs: Vec<char> = t.chars().collect();
     (cs.first() == Some(&'⦃') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t['⦃'.len_utf8()..t.len() - '⦄'.len_utf8()].trim())
+}
+
+/// 並べた集合の冪 `⦃0,1⦄^(2)` の元の全部 `(0, 0)`・`(0, 1)`・…（多すぎれば None）
+pub(super) fn powered(text: &str) -> Option<Vec<String>> {
+    let t = set_text(text);
+    let (base, n) = t.strip_suffix(')')?.rsplit_once("^(")?;
+    let items: Vec<String> = split_args(braces(&set_text(base))?)?.into_iter().map(|a| a.text).collect();
+    let n: u32 = n.trim().parse().ok()?;
+    (n > 1 && items.len().checked_pow(n)? <= 64).then_some(())?;
+    let mut out = vec![Vec::new()];
+    for _ in 0..n {
+        out = out.iter().flat_map(|p: &Vec<String>| items.iter().map(|i| p.iter().cloned().chain([i.clone()]).collect::<Vec<_>>())).collect();
+    }
+    Some(out.into_iter().map(|p| format!("({})", p.join(", "))).collect())
 }
 
 /// 全体を囲む丸括弧の中身
@@ -246,6 +262,8 @@ impl<'a> Lines<'a> {
         if let Some(of) = t.strip_prefix("{cal_P}") {
             return match self.carrier_at(of, depth + 1)?.form {
                 Form::Listed(items) => own(Form::Power(items)),
+                // 𝒫({0,1}^2)
+                Form::Set { tuples: true } => own(Form::Power(powered(of)?)),
                 _ => None,
             };
         }

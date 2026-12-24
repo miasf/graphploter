@@ -11,6 +11,8 @@ use crate::scene::{Label, Layer, Role, Scene, BREAK, P3};
 
 /// 札の 1 文字の幅 [画素]（全角は 2 文字ぶん）
 const LETTER: f64 = 8.0;
+/// 題を、いちばん上の元から離す長さ [画素]
+const ABOVE: f64 = 22.0;
 /// 線と点を 1 つずつ描く元の数（これより多ければ、線が重なって読めない）
 pub(super) const MOST: usize = 300;
 
@@ -61,6 +63,21 @@ impl Panel {
         Ok(Panel { plane, at, texts, levels, covers })
     }
 
+    /// 順序の無い構造（群など）: 上から時計回りに、円に並べる
+    pub fn round(place: &Place, texts: Vec<String>, frame: [f64; 4]) -> Panel {
+        let n = texts.len();
+        let middle = [(frame[0] + frame[1]) / 2.0, (frame[2] + frame[3]) / 2.0];
+        let r = 0.33 * (frame[1] - frame[0]).min(frame[3] - frame[2]);
+        let plane: Vec<[f64; 2]> = (0..n)
+            .map(|k| {
+                let (s, c) = (std::f64::consts::TAU * k as f64 / n.max(1) as f64).sin_cos();
+                [middle[0] + r * s, middle[1] + r * c]
+            })
+            .collect();
+        // 札は、どの点も別の段として、全部書く
+        Panel { at: plane.iter().map(|p| place.at(*p)).collect(), plane, texts, levels: (0..n).collect(), covers: Vec::new() }
+    }
+
     /// 順序の線
     pub fn lines(&self, s: &mut Scene) {
         if !self.covers.is_empty() {
@@ -99,23 +116,26 @@ impl Panel {
         }
         hidden
     }
+
+    /// 図の題（代数の名前）: いちばん上の元の札の、すぐ上
+    pub fn title(&self, place: &Place, s: &mut Scene, text: &str) {
+        if let Some(top) = self.plane.iter().max_by(|a, b| a[1].total_cmp(&b[1])) {
+            s.labels.push(Label { at: place.at([top[0], top[1] + ABOVE * place.px]), text: text.into(), role: Role::Aux });
+        }
+    }
 }
 
 /// 図 2 つの枠: 横に並べるか、縦長の画面なら縦に（左・上が 1 つ目）
 pub(super) fn halves(frame: [f64; 4]) -> [[f64; 4]; 2] {
     let [a, b, c, d] = frame;
     if d - c > 1.3 * (b - a) {
+        // 縦長の画面は、上の端に押しボタンが重なる
+        let d = d - 0.17 * (d - c);
         let m = (c + d) / 2.0;
         return [[a, b, m, d], [a, b, c, m]];
     }
     let m = (a + b) / 2.0;
     [[a, m, c, d], [m, b, c, d]]
-}
-
-/// 図の上の題（代数の名前）
-pub(super) fn title(place: &Place, s: &mut Scene, frame: [f64; 4], text: &str) {
-    let at = place.at([(frame[0] + frame[1]) / 2.0, frame[3] - 0.07 * (frame[3] - frame[2])]);
-    s.labels.push(Label { at, text: text.into(), role: Role::Aux });
 }
 
 pub(super) const HIDDEN: &str = "札の重なる所は、名前を省いています（点をたたくか、拡大すると出ます）";

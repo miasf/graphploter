@@ -84,6 +84,8 @@ pub(crate) enum Query {
     Truth(String, Vec<String>),
     /// 含意の 2 つの定義が違う代数の、含意を使った行
     Choice(String, String),
+    /// 代数から代数への写像・同型の行（`views/set_algebra/maps.rs`）
+    Map(crate::views::set_algebra::maps::Asked),
 }
 
 /// 読んだ文（`rewrite::Ast` を外に見せない）
@@ -130,7 +132,7 @@ const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_("
 
 /// 代数の書き方があるかもしれない行か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+    line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
 }
 
 /// `K=(集合, …)` の形か
@@ -140,6 +142,11 @@ fn tupled(line: &str) -> bool {
         let first = r.strip_prefix('(').map(str::trim_start).and_then(|t| t.chars().next());
         l.chars().count() < 24 && !l.contains('(') && r.ends_with(')') && r.contains(',') && first.is_some_and(|c| "⦃[({ℝℤℕℚ".contains(c) || c.is_uppercase())
     })
+}
+
+/// 代数から作る代数の行かもしれないか（字を見るだけ）
+fn derivable(line: &str) -> bool {
+    line.contains("{free}") || line.contains(['/', '×']) && line.chars().count() < 400 && !line.contains(['∈', '∣', '⇔', '↦', '@'])
 }
 
 impl World {
@@ -160,6 +167,28 @@ impl World {
             let key = if out.sources.contains_key(&name) { format!("{name}{MARK}{}", out.rows.len()) } else { name };
             out.rows.insert(l.clone(), key.clone());
             out.sources.insert(key.clone(), source.map(|s| Rc::new(Source { name: key, sliders: table.mentions(l), ..s })));
+        }
+        // 代数から作る代数 L=K/I・K×L。作った代数から、また作れる
+        loop {
+            let before = out.rows.len();
+            for l in lines.iter().filter(|l| derivable(l)) {
+                let (name, right) = l.split_once('=').map_or((None, l.as_str()), |(h, r)| (crate::views::set_of_sets::name_of(h), r));
+                if out.rows.contains_key(l) || l.contains('=') && name.is_none() || name.as_ref().is_some_and(|n| params.contains_key(n)) {
+                    continue;
+                }
+                let Some(d) = crate::views::set_algebra::derived::read(right, &|n| out.sources.contains_key(n)) else { continue };
+                let key = match name {
+                    Some(n) if !out.sources.contains_key(&n) => n,
+                    n => format!("{}{MARK}{}", n.unwrap_or_default(), out.rows.len()),
+                };
+                out.rows.insert(l.clone(), key.clone());
+                let from = d.uses().iter().flat_map(|n| [n.clone()].into_iter().chain(out.sources.get(n).and_then(|s| s.as_ref().ok()).into_iter().flat_map(|s| s.from.clone()))).collect();
+                let single = d.uses().first().and_then(|n| out.sources.get(n)).is_some_and(|s| s.as_ref().is_ok_and(|s| s.single));
+                out.sources.insert(key.clone(), Ok(Rc::new(Source { name: key, sliders: table.mentions(l), derived: Some(d), from, single, ..Source::default() })));
+            }
+            if out.rows.len() == before {
+                break;
+            }
         }
         for l in lines {
             let Some((c, of, op)) = table.operation(l) else { continue };
@@ -207,7 +236,7 @@ impl World {
     /// 代数の名前か
     fn is_name(&self, n: &str) -> bool {
         // 演算の行だけで決めた代数 D の名前は、集合 D のまま
-        self.sources.get(n).is_some_and(|s| s.as_ref().map_or(true, |s| !s.carrier.as_ref().is_none_or(|c| c.named && c.text == crate::views::written(n))))
+        self.sources.get(n).is_some_and(|s| s.as_ref().map_or(true, |s| s.derived.is_some() || !s.carrier.as_ref().is_none_or(|c| c.named && c.text == crate::views::written(n))))
     }
 
     /// 式の一覧のどこにも無い、大文字の名前か（K ⊨ φ の、行の無い K）
@@ -249,6 +278,9 @@ fn set_like(s: &Source) -> bool {
 
 /// 元の種類と演算から、計算のしかたを決める
 fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
+    if s.derived.is_some() {
+        return Ok(Flavor::Table);
+    }
     let tables = s.ops.values().any(|o| matches!(o, OpDef::Table(_)));
     let Some(c) = &s.carrier else {
         return if tables { Err(format!("{} の台（元の集合）が決まっていません", s.name)) } else { Ok(Flavor::Rule) };
@@ -377,12 +409,23 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     let world = World::read(&lines, params);
     let table = Lines::read(&lines, params);
     let mut memory = Memory::default();
+    let map = |l: &str| {
+        let maybe = l.contains(['≅', '→']) || l.starts_with("@arrow");
+        let one = |h: &str| table.tables.get(h).filter(|t| t.rows.is_empty()).cloned();
+        maybe.then(|| crate::views::set_algebra::maps::read(l, &|n| world.sources.contains_key(n), &one)).flatten()
+    };
     // 行が、代数を決める行か
     let query = |l: &str| -> Option<Query> {
         if tupled(l) {
             if let Some((name, _)) = table.algebra(l) {
                 return (!params.contains_key(&name)).then(|| Query::Algebra(world.rows.get(l).cloned().unwrap_or(name)));
             }
+        }
+        if let (true, Some(k)) = (derivable(l), world.rows.get(l)) {
+            return Some(Query::Algebra(k.clone()));
+        }
+        if let Some(asked) = map(l) {
+            return Some(Query::Map(asked));
         }
         if let Some((c, of, op)) = table.operation(l) {
             let left = l.split('=').next().unwrap_or("").trim().replace("_(", "_").replace(')', if l.starts_with('(') { ")" } else { "" });
@@ -405,6 +448,7 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
                     out.push(format!("{}({})={body}", star_name(c), ps.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(",")));
                 }
             }
+            Some(Query::Map(asked)) => out.extend(asked.definition()),
             Some(_) => {}
             None => out.push(l.clone()),
         }
@@ -445,6 +489,11 @@ fn world() -> Rc<World> {
 /// 式の一覧に、代数の行があるか
 pub(crate) fn listed() -> bool {
     MEMORY.with(|m| !m.borrow().world.sources.is_empty())
+}
+
+/// 代数の台の文の全部
+pub(crate) fn carriers() -> Vec<String> {
+    MEMORY.with(|m| m.borrow().world.sources.values().flatten().filter_map(|s| s.carrier.as_ref()).map(|c| c.text.clone()).collect())
 }
 
 /// どれかの代数の台が、名前 `name` の集合の部分集合か
@@ -628,7 +677,7 @@ pub(crate) fn verify(rows: &mut [String], params: &Params) -> Result<Vec<String>
     }
     crate::expand::isolated(|| {
         for k in used.iter().filter(|k| world.sources.contains_key(*k)) {
-            if world.source(k)?.carrier.is_some() {
+            if world.source(k)?.carrier.is_some() || world.source(k)?.derived.is_some() {
                 eval::table(k, params)?;
             }
         }
@@ -706,6 +755,11 @@ pub(crate) fn settled_truth(text: &str, params: &Params) -> Option<bool> {
         crate::judge::Answer::Known(v, _) => Some(v),
         _ => None,
     }
+}
+
+/// 代数 `k` の作り方（組の行の代数なら None）
+pub(crate) fn derived(k: &str) -> Option<crate::views::set_algebra::derived::Derived> {
+    world().source(k).ok()?.derived.clone()
 }
 
 /// 名前の LaTeX（`K1` → `K_{1}`）
