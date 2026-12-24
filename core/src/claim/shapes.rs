@@ -108,6 +108,11 @@ impl Pt {
         Pt::new(&Expr::Bin(op, Box::new(self.e.clone()), Box::new(o.e.clone())), params)
     }
 
+    /// 分母の小さい有理数か（画面に出せて、倍精度の式にしても値が変わらない）
+    fn simple(&self) -> bool {
+        self.q.as_ref().is_some_and(|q| coset::den(q) <= Int::from(1_000_000) && q.numerator().clone().abs() < Int::from(1i64 << 53))
+    }
+
     fn sign(&self) -> Option<i32> {
         match &self.q {
             Some(q) => Some(num::sign(q)),
@@ -118,10 +123,18 @@ impl Pt {
     /// 画面に出す文
     fn text(&self) -> String {
         match &self.q {
-            Some(q) => rational_text(q),
+            Some(q) if self.simple() => plain_text(q),
+            Some(_) => crate::limit::number_text(self.v),
             None => root_two(&self.e).unwrap_or_else(|| crate::limit::number_text(self.v)),
         }
     }
+}
+
+/// 反例の数の文: 小数第 6 位までで終わるものは小数（ほかの主張の行と同じ）、ほかは分数
+fn plain_text(q: &Rat) -> String {
+    let ends = coset::whole(&(q * Rat::from(1_000_000)));
+    let v = q.to_f64().value();
+    if ends && v.abs() < 1e6 && !coset::whole(q) { crate::limit::number_text(v) } else { rational_text(q) }
 }
 
 fn rational_text(q: &Rat) -> String {
@@ -472,6 +485,17 @@ impl<'a> Map<'a> {
         }
         let near = |p: &Pt| p.q.clone().or_else(|| Rat::try_from(p.v).ok());
         let (lo, hi) = self.gap_ends(gap);
+        // 桁の少ない小数（分子・分母を倍精度の式にしても変わらない。√3 と 1.7320508075688 の間も）
+        if let (Some(l), Some(h)) = (lo, hi) {
+            for k in 0..=15 {
+                let ten = Rat::from(10i64.pow(k));
+                let q = (Rat::from(coset::floor(&(near(l)? * &ten))) + Rat::ONE) / &ten;
+                let v = q.to_f64().value();
+                if v > l.v && v < h.v && self.inside_gap(gap, &q) == Some(true) {
+                    return Some(q);
+                }
+            }
+        }
         let guess = match (lo, hi) {
             (Some(l), Some(h)) => (near(l)? + near(h)?) / Rat::from(2),
             (Some(l), None) => near(l)? + Rat::ONE,
@@ -590,7 +614,7 @@ impl<'a> Map<'a> {
     fn witness(&self, n: &Node) -> Option<Option<Option<Pt>>> {
         let mut found: Option<Option<Pt>> = None;
         let mut take = |p: Option<Pt>| {
-            let size = |p: &Option<Pt>| p.as_ref().map_or((2, 0.0), |p| (i32::from(p.q.is_none()), p.v.abs()));
+            let size = |p: &Option<Pt>| p.as_ref().map_or((3, 0.0), |p| (if p.q.is_none() { 1 } else if p.simple() { 0 } else { 2 }, p.v.abs()));
             if found.as_ref().is_none_or(|f| size(&p) < size(f)) {
                 found = Some(p);
             }
@@ -626,6 +650,23 @@ impl<'a> Map<'a> {
                         return Some(Some(Some(Pt::rational(q))));
                     }
                 }
+            }
+        }
+        // 桁の少ない小数・符号の無いほう
+        if let Some(q) = found.as_ref().and_then(|p| p.q.as_ref()) {
+            for k in 1..=6 {
+                let ten = Rat::from(10i64.pow(k));
+                let down = coset::floor(&(q * &ten));
+                for top in [down.clone(), &down + Int::ONE] {
+                    let x = Rat::from(top) / &ten;
+                    if self.has(n, &x) == Some(true) {
+                        return Some(Some(Some(Pt::rational(x))));
+                    }
+                }
+            }
+            let back = -q.clone();
+            if num::sign(q) < 0 && self.has(n, &back) == Some(true) {
+                return Some(Some(Some(Pt::rational(back))));
             }
         }
         Some(Some(found))
@@ -683,7 +724,7 @@ pub(super) fn subset(a: &SetE, b: &SetE, params: &Params) -> Option<Inclusion> {
     let map = Map::new(&[&rest], params)?;
     let Some(point) = map.witness(&map.node(&rest)?)? else { return Some(Inclusion::Holds) };
     // 反例は、もとの条件に入れ直して確かめる（食い違えば、何も言わない）
-    if let Some(p) = &point {
+    if let Some(p) = point.as_ref().filter(|p| p.q.is_none() || p.simple()) {
         use crate::belongs::Answer;
         // 変数の 2 つ以上ある像は、整数の組を順に試す所属の判定が終わらないことがあるので、形の計算（ちょうど）だけで答える
         let at = |s: &SetE| if variables(s, 0) > 1 { None } else { super::line::belongs(&p.e, s, params).map(|a| a.0) };
@@ -707,11 +748,11 @@ fn variables(s: &SetE, depth: usize) -> usize {
     }
 }
 
-/// 等しい 2 つの集合の、共通の形の短い説明
+/// 等しい 2 つの集合の、共通の形の短い説明（点と区間だけの集合には付けない）
 pub(super) fn shape_text(a: &SetE, params: &Params) -> Option<String> {
     let f = read::form(a, params)?;
-    let (text, whole) = sums::pieces(&f, params).map_or_else(|| ("区間・等間隔の点・分数の格子に分けて比べました".to_string(), true), |v| sums::described(&v));
-    Some(if whole { text } else { format!("どちらも{text}") })
+    let Some(v) = sums::pieces(&f, params) else { return Some(sums::PARTS.into()) };
+    sums::described(&v)
 }
 
 #[cfg(test)]

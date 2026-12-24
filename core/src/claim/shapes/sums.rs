@@ -291,35 +291,27 @@ fn joined(v: Vec<Piece>) -> Vec<Piece> {
     steps
 }
 
-/// 部品の並びの短い説明。2 つ目は、そのままで文になっているか（偽なら「どちらも」を前に付ける）
-pub(super) fn described(v: &[Piece]) -> (String, bool) {
+pub(super) const PARTS: &str = "区間・等間隔の点・分数の格子に分けて比べました";
+
+/// 部品の並びの短い説明。点と区間だけなら None（端を見れば分かる）
+pub(super) fn described(v: &[Piece]) -> Option<String> {
     let range = |lo: &Option<Rat>, hi: &Option<Rat>| match (lo, hi) {
-        (None, None) => String::new(),
         (Some(a), None) => format!("、{} 以上", rational_text(a)),
         (None, Some(b)) => format!("、{} 以下", rational_text(b)),
-        (Some(a), Some(b)) => format!("、{} から {}", rational_text(a), rational_text(b)),
+        _ => String::new(),
     };
+    let few = |p: &Piece| matches!(p, Piece::Span(_) | Piece::Steps { lo: Some(_), hi: Some(_), .. });
     let text = match v {
-        [] => "空集合".to_string(),
         [Piece::Span(s)] if s.endless() => "実数の全部".into(),
+        v if v.iter().all(few) => return None,
         [Piece::Steps { set, lo, hi }] => format!("等間隔の点（間 {}{}）", rational_text(&set.c), range(lo, hi)),
-        v if v.iter().all(|p| matches!(p, Piece::Steps { .. })) => {
-            let Piece::Steps { set, .. } = &v[0] else { unreachable!() };
-            if v.iter().all(|p| matches!(p, Piece::Steps { set: s, .. } if s.c == set.c)) {
-                format!("{} ごとに同じ並びを繰り返す点", rational_text(&set.c))
-            } else {
-                return ("等間隔の点に分けて比べました".into(), true);
-            }
+        [Piece::Steps { set, .. }, rest @ ..] if rest.iter().all(|p| matches!(p, Piece::Steps { set: s, .. } if s.c == set.c)) => {
+            format!("{} ごとに同じ並びを繰り返す点", rational_text(&set.c))
         }
-        [Piece::Dense { set, on }] => {
-            let part = if on.endless() { "" } else { "の、同じ区間の中" };
-            format!("{}{part}", grid_text(set))
-        }
-        v if v.iter().all(|p| p.as_point().is_some()) => "同じ有限個の点".into(),
-        v if v.iter().all(|p| matches!(p, Piece::Span(_))) => "同じ点と区間".into(),
-        _ => return ("区間・等間隔の点・分数の格子に分けて比べました".into(), true),
+        [Piece::Dense { set, on }] => format!("{}{}", grid_text(set), if on.endless() { "" } else { "の、同じ区間の中" }),
+        _ => return Some(PARTS.into()),
     };
-    (text, false)
+    Some(format!("どちらも{text}"))
 }
 
 fn grid_text(c: &Coset) -> String {
