@@ -355,7 +355,7 @@ impl<'a> Build<'a> {
         let Some(c) = &self.s.carrier else { return Ok(()) };
         let mut out: Vec<Elem> = Vec::new();
         match &c.form {
-            Form::Infinite => {}
+            Form::Infinite | Form::Opens => {}
             Form::Power(items) => {
                 for t in items {
                     let t = atom_text(t, self.params);
@@ -371,6 +371,19 @@ impl<'a> Build<'a> {
                 // 元の数の少ない順、同じ数なら先の元から
                 codes.sort_by_key(|c| (c.count_ones(), c.reverse_bits() ^ u32::MAX));
                 out = codes.into_iter().map(|c| Elem::Set((0..n as u32).filter(|k| c >> k & 1 == 1).collect())).collect();
+            }
+            Form::Family => {
+                let sets = crate::views::family_texts(&c.text).map_err(|e| format!("{} の台の元を並べられません（{e}）", self.name()))?;
+                // 点の番号は、いちばん大きい元に出てくる順（数の順）
+                if let Some(t) = sets.iter().max_by_key(|t| t.matches(',').count()) {
+                    self.listed_set(t)?;
+                }
+                for t in sets {
+                    let e = self.listed_set(&t)?;
+                    if !out.contains(&e) {
+                        out.push(e);
+                    }
+                }
             }
             Form::Set { .. } => {
                 let Some(points) = crate::value_logic::finite::points(&c.text, self.params) else {
@@ -428,7 +441,7 @@ impl<'a> Build<'a> {
 
     fn run(&mut self) -> Result<Option<Algebra>, String> {
         let n = self.a.elems.len();
-        let infinite = self.s.carrier.as_ref().is_none_or(|c| c.form == Form::Infinite || matches!(c.form, Form::Set { .. }) && n == 0 && self.flavor == Flavor::Rule);
+        let infinite = self.s.carrier.as_ref().is_none_or(|c| matches!(c.form, Form::Infinite | Form::Opens) || matches!(c.form, Form::Set { .. }) && n == 0 && self.flavor == Flavor::Rule);
         if infinite || n > LARGE && self.flavor == Flavor::Rule {
             return Ok(Some(self.a.clone()));
         }
@@ -806,6 +819,13 @@ impl<'a> Build<'a> {
 
     /// 部分集合の式の値（∪・△・∖ は左から、∩ は先に）
     fn set_value(&self, text: &str, env: &[(String, u64)], whole: u64) -> Option<u64> {
+        // 集合の集まりの和・条件で選んだ集合 ⋃{V ∈ T | V ∩ U = ∅}（有限の位相の ¬。文書 32 の BA10）: 文字に集合を入れて計算する
+        if text.contains("@cupof") || text.contains("@capof") || text.contains('∣') {
+            let own = |m: u64| if m == 0 { "∅".to_string() } else { format!("⦃{}⦄", self.a.atoms.iter().enumerate().filter(|a| m >> a.0 & 1 == 1).map(|a| a.1.as_str()).collect::<Vec<_>>().join(",")) };
+            let filled = env.iter().fold(text.trim().to_string(), |t, (n, m)| crate::views::modal::put(&t, &crate::views::written(n), &own(*m)));
+            let items = crate::views::set_items(&filled, self.params)?;
+            return items.iter().map(|t| self.a.atoms.iter().position(|a| a == t).map(|k| 1u64 << k)).try_fold(0, |m, b| Some(m | b?));
+        }
         let toks = crate::parser::tokenize(text).ok()?;
         let close = crate::value_logic::rewrite::brackets(&toks)?;
         let cs: Vec<char> = text.chars().collect();
@@ -883,7 +903,7 @@ fn shown(op: &OpDef) -> String {
 pub(super) fn check_element(k: &str, text: &str, params: &Params) -> Result<(), String> {
     let world = super::world();
     let s = world.source(k)?;
-    let Some(c) = &s.carrier else { return Ok(()) };
+    let Some(c) = s.carrier.as_ref().filter(|c| c.form != Form::Opens) else { return Ok(()) };
     let bad = || Err(format!("{} は、{k} の台の元ではありません", parens(text).unwrap_or(text)));
     match built(k) {
         Some(a) if a.finite.is_some() => {
@@ -1033,7 +1053,8 @@ pub(super) enum Reading {
 
 /// 決めていない含意を、どう読むか
 pub(super) fn implication_reading(k: &str, params: &Params) -> Result<Reading, String> {
-    if !super::world().no_implication(k) {
+    // 開集合の代数の決めていない ⇒ は、いつも最大の開集合（`opens::implication`）
+    if !super::world().no_implication(k) || super::is_open_sets(k) {
         return Ok(Reading::Settled);
     }
     let Some(a) = table(k, params)? else { return Ok(Reading::Waiting) };

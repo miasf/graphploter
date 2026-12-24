@@ -275,7 +275,7 @@ impl<'a> Truth<'a> {
     }
 
     /// 有限集合の要素（重なりは 1 つに）
-    fn elements(&mut self, s: &SetE) -> Result<Rc<Vec<Point>>, Stop> {
+    pub(crate) fn elements(&mut self, s: &SetE) -> Result<Rc<Vec<Point>>, Stop> {
         let key: *const SetE = s;
         if let Some(v) = self.listed.get(&key) {
             return Ok(v.clone());
@@ -406,7 +406,7 @@ impl<'a> Truth<'a> {
         Ok(Some(out))
     }
 
-    fn member(&mut self, s: &SetE, p: &Point) -> Result<bool, Stop> {
+    pub(crate) fn member(&mut self, s: &SetE, p: &Point) -> Result<bool, Stop> {
         Ok(match s {
             SetE::Empty => false,
             SetE::Named(n) => {

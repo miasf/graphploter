@@ -130,6 +130,8 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     let made = eval::table(k, row.params)?;
     note_algebra(k);
     let Some(a) = made else { return Ok(Scene::new(format!("代数 {name}（演算の表を作っている途中）"))) };
+    // 開集合の代数: 演算の値が開集合にならなければ、その例を言う
+    let opens = laws::open_sets(k, row.params).transpose()?;
     let key = format!("algebra laws {}", a.stamp);
     let (found, _) = laws::all(&a, &key, row.params);
     let holds: Vec<&str> = found.iter().filter(|l| l.1 == Outcome::Holds).map(|l| l.0).collect();
@@ -142,10 +144,15 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     let mut s = match &a.finite {
         Some(f) if a.ordered => Scene::new(format!("{what} {name}（元 {} 個、順序 {} から）", f.n, crate::algebra::order_sign(k))),
         Some(f) => Scene::new(format!("{what} {name}（元 {} 個、指定値 {}）", f.n, a.designated_text())),
+        None if opens.is_some() => Scene::new(format!("数直線の開集合の代数 {name}（元は無限個。反例だけを探す）")),
         // 区間か、条件で書いた集合
         None => Scene::new(format!("{what} {name}（元を並べられないので、演算の表は作りません）")),
     };
     outcomes(&mut s, &found);
+    if let Some(sample) = &opens {
+        s.note(format!("？ の法則は、3 個の点で切った開集合 {} 個のどの組でも成り立ちます（全部の開集合で確かめたのではありません）", sample.elems.len()));
+        return Ok(s);
+    }
     if let Some(n) = super::order::order_note(row, k)? {
         s.note(n);
     }
@@ -162,7 +169,7 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
 }
 
 /// 法則の ○・× の欄
-fn outcomes(s: &mut Scene, found: &[(&str, Outcome)]) {
+pub(super) fn outcomes(s: &mut Scene, found: &[(&str, Outcome)]) {
     let names = |want: &Outcome| found.iter().filter(|l| l.1 == *want).map(|l| l.0).collect::<Vec<_>>().join("・");
     let yes = names(&Outcome::Holds);
     if !yes.is_empty() {
@@ -281,6 +288,12 @@ fn models(row: &Row, asked: &Asked) -> Result<Scene, String> {
             None => format!("このとき、両側の値は {v}"),
         });
     }
+    if let Some(v) = &r.value {
+        super::modal::shown_states(row, &r.name, v, r.verdict.as_ref(), &mut s);
+    } else if let (Some(Verdict::Checked(_)), Some(_)) = (&r.verdict, &r.designated) {
+        // どの元でも成り立つ式: 全部の点を塗る（枝の数のスライダーを動かしても、図が消えない）
+        super::modal::shown_states(row, &r.name, "", None, &mut s);
+    }
     if r.vacuous {
         s.note("前提が指定値に入る組が 1 つも無いので、どんな結論も成り立ちます");
     }
@@ -302,7 +315,11 @@ fn statement(k: &str, asked: &Asked, row: &Row) -> Result<Scene, String> {
     note_algebra(k);
     let list = |v: &[(String, String)]| v.iter().map(|(n, v)| format!("{n} = {v}")).collect::<Vec<_>>().join("、");
     Ok(match eval::statement(k, asked, row.params)? {
-        Answer::Value(v) => Scene::new(format!("値は {v}（代数 {} の元）", pretty_name(k))),
+        Answer::Value(v) => {
+            let mut s = Scene::new(format!("値は {v}（代数 {} の元）", pretty_name(k)));
+            super::modal::shown_states(row, k, &v, None, &mut s);
+            s
+        }
         Answer::Unfinished(n) => {
             crate::timing::note_unfinished(&format!("{n} 組まで"));
             Scene::new("調べている途中（まだ決まらない）")

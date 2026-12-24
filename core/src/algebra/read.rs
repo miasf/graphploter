@@ -113,6 +113,10 @@ pub(crate) enum Form {
     Power(Vec<String>),
     /// 計算エンジンの集合（条件で書いた集合・直積）。元は計算して並べる。`tuples`: 元が組
     Set { tuples: bool },
+    /// 数直線の開集合の全部 {cal_O}(ℝ)（`algebra/opens.rs`）
+    Opens,
+    /// 条件で選んだ部分集合の集まり ⦃U∣(U∈{cal_P}(W))∧…⦄・⦃U⊆W∣…⦄（文書 32 の BA10。元は計算して並べる）
+    Family,
     /// 区間・数の集合
     Infinite,
 }
@@ -230,6 +234,26 @@ pub(crate) fn set_text(t: &str) -> String {
     }
 }
 
+/// 数直線の開集合の全部 `{cal_O} (ℝ)`・`⦃U⊆ℝ∣@interior (U)=U⦄`・`⦃U∣(U∈{cal_P} (ℝ))∧(U=U^(°))⦄` か
+fn opens(t: &str) -> bool {
+    let t: String = t.chars().filter(|c| !c.is_whitespace()).collect();
+    if matches!(t.as_str(), "{cal_O}(ℝ)" | "{scr_O}(ℝ)") {
+        return true;
+    }
+    let Some((head, cond)) = braces(&t).and_then(|i| i.split_once('∣')) else { return false };
+    let (u, cond) = match head.strip_suffix("⊆ℝ") {
+        Some(u) => (u, cond.to_string()),
+        None => match cond.strip_prefix(&format!("({head}∈{{cal_P}}(ℝ))∧")) {
+            Some(c) => (head, c.trim_start_matches('(').to_string()),
+            None => return false,
+        },
+    };
+    // 前提の外の括弧は、1 つだけ外してある
+    let cond = if cond.matches(')').count() > cond.matches('(').count() { &cond[..cond.len() - 1] } else { &cond[..] };
+    let inside = [format!("@interior({u})"), format!("{u}^(°)")];
+    is_word(u) && cond.split_once('=').is_some_and(|(a, b)| a == u && inside.iter().any(|i| i == b) || b == u && inside.iter().any(|i| i == a))
+}
+
 fn is_word(t: &str) -> bool {
     let n = unwritten(t);
     !n.is_empty() && n.starts_with(char::is_alphabetic) && n.chars().all(|c| c.is_alphanumeric() || c == '_') && !t.contains(['(', ' ', '^'])
@@ -324,11 +348,15 @@ impl<'a> Lines<'a> {
         if depth > 8 {
             return None;
         }
-        if let Some(inner) = braces(&t) {
+        if let Some(inner) = braces(&t).filter(|_| !opens(&t)) {
             return match split_outside(inner, '∣') {
+                Some(v) if v.len() > 1 && (v[0].text.contains('⊆') || !v[0].text.contains([',', '(']) && inner.contains(&format!("({}∈{{cal_P}}", v[0].text))) => own(Form::Family),
                 Some(v) if v.len() > 1 => own(Form::Set { tuples: v[0].text.starts_with('(') && v[0].text.contains(',') }),
                 _ => own(Form::Listed(split_args(inner)?.into_iter().map(|a| a.text).collect())),
             };
+        }
+        if opens(&t) {
+            return own(Form::Opens);
         }
         if let Some(of) = t.strip_prefix("{cal_P}") {
             return match self.carrier_at(of, depth + 1)?.form {
@@ -608,6 +636,12 @@ impl<'a> Lines<'a> {
             return None;
         }
         let carrier = self.carrier(set)?;
+        // 開集合の全部は、包含の順序で ∩・∪・int(ℝ∖U)
+        if carrier.form == Form::Opens {
+            let not = OpDef::Rule(vec![vec!["U".into()]], "@interior(ℝ∖U)".into());
+            let ops = [(Role::And, OpDef::Sign('∩')), (Role::Or, OpDef::Sign('∪')), (Role::Not, not)].into_iter().collect();
+            return (sign == "⊆").then(|| Source { carrier: Some(carrier), ops, zero: Some("∅".into()), one: Some("ℝ".into()), ..Source::default() });
+        }
         let from = carrier.named.then(|| unwritten(&carrier.text)).into_iter().chain((named || self.relations.contains(&name)).then(|| name.clone())).collect();
         // (a, a) の組が 1 つも無い並びは順序ではなく、グラフ G=(V,E) などの組
         let pairs = self.pairs(&name);

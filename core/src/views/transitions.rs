@@ -10,7 +10,7 @@
 //!   `steps`（入力の決まっている動きの歩数）・`arrowtext`（矢印のそばの字）
 //! - テストは `core/tests/bool_transitions.rs`
 
-mod draw;
+pub(super) mod draw;
 mod read;
 
 use super::{Claim, Known, Row, Shaped};

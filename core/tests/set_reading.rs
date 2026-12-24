@@ -256,8 +256,10 @@ fn a_pair_is_a_point_until_interval_is_chosen() {
     let s = s.def("A=⦃x∣x∈((0,1))⦄");
     s.member("A", &[0.5], &[0.0, 1.0]);
     line(&s, "A", &[], &[(0.0, 1.0)], &[0.0, 1.0]);
-    // 選ばない定義は点のまま（集合ではない）
-    assert!(Sets::new().def("A=(0,1)").read("0.5∈A").is_err());
+    // 選ばない定義の行は点のまま。∈ の右のように集合と決まる所で使った行の中だけ、区間と読む（文書 32 の BA10）
+    let s = Sets::new().def("A=(0,1)");
+    assert_eq!(s.read("A").unwrap(), "点");
+    s.member("A", &[0.5], &[0.0, 1.0]);
 }
 
 #[test]

@@ -242,6 +242,8 @@ const SYMBOLS: Record<string, string> = {
   // \square はグラフの直積の記号でもあるので読まない）
   deg: ' @deg ',
   Box: ' @dalembert ',
+  // 様相 \Diamond_R P・\Box_R P（文書 32 の BA10。添字の付いた \Box は algebraIndex が □ にする。添字の無い \Box P は計算エンジンが P の種類で決める）
+  Diamond: '◇',
   // 指示関数の値の印（indicatorValues が引数のある \mathbf{1}_S(x) の場合分けの前に置く。文書 23 の ST1）。計算エンジンが読み方の行を出す
   gpindicator: ' @indicator',
   prime: "'",
@@ -1781,8 +1783,8 @@ class Converter {
       this.i = save
       return false
     }
-    if (!/[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>]\s*$/.test(this.out) && !this.structureIndex()) return false
-    const before = this.out.trimEnd()
+    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out) && !this.structureIndex()) return false
+    const before = this.out.trimEnd().replace(/\s*@dalembert$/, '□')
     const sub = this.arg().trim()
     if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
     this.out = `${before}_(${sub})`
@@ -2511,8 +2513,11 @@ class Converter {
       const not = name === 'nexists' ? ' ¬' : ''
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
-      // 部分集合を動く ∀s ⊆ X は、冪集合の要素を動く ∀s ∈ 𝒫(X)（文書 31 の LF7）
-      this.toks = subsetsAsMembers(this.toks, this.i)
+      // 部分集合を動く ∀s ⊆ X は、冪集合の要素を動く ∀s ∈ 𝒫(X)（文書 31 の LF7・文書 32 の BA10）
+      const chosen = subsetsAsMembers(this.toks, this.i)
+      // 並べた波括弧を、組 (0,1) にしない（convertRow が元に戻す）
+      if (chosen !== this.toks) setsOfSets = true
+      this.toks = chosen
       // 範囲を書かない ∀x, P(x)・∃y (…) は実数の全体（文書 33 の TI14）
       const bare = bareHead(this.toks, this.i)
       const compared = bare !== null ? null : comparedRange(this.toks, this.i)
@@ -9078,6 +9083,8 @@ export function isSetRowText(text: string): boolean {
 /** 数 2 つの組だけの行 (0,1)・その定義 A=(0,1) なら、頭と組（「点｜区間」を選べる行。文書 26 の D5） */
 export function numberPair(text: string): { head: string; pair: string } | null {
   const row = setRowParts(text)
+  // 台と順序の組 K=(D,≼)・K=({Up}(W,R),⊆)（文書 32）は、点でも区間でもない
+  if (row && /,\s*(?:[⊆⊂⊇⊃≼≽∣]|<=|>=)\s*\)$/.test(row.body)) return null
   return row && /^\(.*\)$/s.test(row.body) && isIntervalText(row.body) ? { head: row.head, pair: row.body.replace(/\s+/g, ' ') } : null
 }
 

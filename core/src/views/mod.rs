@@ -88,6 +88,19 @@ pub(crate) mod set_size;
 pub(crate) use set_of_sets::exact_points as relation_points;
 pub(crate) use setmath::Num as SetNum;
 
+/// 数の有限集合の式 `@cupof ⦃V∣…⦄`・`⦃x∣…⦄` の要素の、分数の文（並べられなければ None）
+pub(crate) fn set_items(text: &str, params: &Params) -> Option<Vec<String>> {
+    if let Some(v) = crate::value_logic::finite::points(text, params) {
+        return v.into_iter().map(|p| (p.len() == 1).then(|| p[0].to_string())).collect();
+    }
+    set_of_sets::number_items(text)
+}
+
+/// 集合の集合の要素を、計算エンジンの集合の文で並べる（代数の台。文書 32 の BA10）
+pub(crate) fn family_texts(text: &str) -> Result<Vec<String>, String> {
+    set_of_sets::member_texts(text)
+}
+
 /// 区間の端 1 つ: 値・式・含まないか
 type LineEnd = (f64, crate::parser::Expr, bool);
 
@@ -1006,6 +1019,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     // 2 つの量の点の図の ⚙（周りの分布・マス目・範囲）と、ばらつく曲線の ⚙「分位の帯」（文書 30 の DF2）
     (feature, shaped) = joint::decorate(&row, feature, shaped)?;
     shaped = bands::decorate(&row, feature, shaped);
+    // ◇P・□P の定義の行（文書 32 の BA10）に、矢印の図にするボタンを付ける
+    (feature, shaped) = modal::decorate(&row, feature, shaped);
     // 時間と周波数の図・自己相関（文書 30 の DF8）: ⚙ で入れた行だけ、どの機能の行にも重ねる
     if time_frequency::wanted(&row) {
         if matches!(shaped, Shaped::No) {

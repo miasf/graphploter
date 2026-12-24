@@ -623,6 +623,47 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'α=', insert: '\\alpha=0.5', ja: '切る高さのスライダー' },
     ],
   },
+  {
+    group: '様相', feature: 'modal', label: '□P', insert: '\\Box_{R}#?', ja: '関係 R の行き先が全部 P に入る点の集合（行き先の無い点も入る。R・W・P の行が要る。⚙ で矢印の図。長押しで定義の式・ダランベール演算子の □）',
+    variants: [
+      { label: '{x∈W∣∀y…}', insert: '\\left\\{x\\in W\\mid\\forall y\\in W\\left(\\left(x,y\\right)\\in R\\Rightarrow y\\in P\\right)\\right\\}', ja: '□P の定義' },
+      { label: '□P⊆P', insert: '\\forall P\\subseteq W\\left(\\Box_{R}P\\subseteq P\\right)', ja: '反射的な関係と同じことを言う式（W の部分集合の全部で調べる）' },
+      { label: '□P⊆□□P', insert: '\\forall P\\subseteq W\\left(\\Box_{R}P\\subseteq\\Box_{R}\\Box_{R}P\\right)', ja: '推移的な関係と同じことを言う式' },
+      { label: '□u', insert: '\\Box u\\left(x,y,t\\right)', ja: 'ダランベール演算子（波の式）。□ の後ろが集合でなく関数なら、こちらの意味' },
+    ],
+  },
+  {
+    group: '様相', feature: 'modal', label: '◇P', insert: '\\Diamond_{R}#?', ja: '関係 R の行き先のどれかが P に入る点の集合（行き先の無い点は入らない。長押しで定義の式）',
+    variants: [
+      { label: '{x∈W∣∃y…}', insert: '\\left\\{x\\in W\\mid\\exists y\\in W\\left(\\left(x,y\\right)\\in R\\land y\\in P\\right)\\right\\}', ja: '◇P の定義' },
+      { label: 'P⊆□◇P', insert: '\\forall P\\subseteq W\\left(P\\subseteq\\Box_{R}\\Diamond_{R}P\\right)', ja: '対称的な関係と同じことを言う式' },
+      { label: 'R=', insert: 'R=\\left\\{\\left(0,1\\right),\\left(1,2\\right),\\left(2,0\\right),\\left(2,3\\right)\\right\\}', ja: '矢印（組）を並べた関係の行' },
+    ],
+  },
+  {
+    group: '様相', feature: 'modal', label: 'Up(W,R)', insert: '\\operatorname{Up}\\left(W,R\\right)', ja: '上に閉じた集合の全部（R の矢印に沿って進んでも出ない集合。W・R の行が要る。長押しで代数・有限の位相の内部と閉包）',
+    variants: [
+      { label: '(Up,⊆)', insert: 'K=\\left(\\operatorname{Up}\\left(W,R\\right),\\subseteq\\right)', ja: '上に閉じた集合の代数（K ⊨ p ∨ ¬p は、枝分かれする点で成り立たない）' },
+      { label: 'int_T', insert: '\\operatorname{int}_{T}\\left(#?\\right)', ja: '有限の位相 T（開集合を並べた行）の中の内部: 入っている開集合の和' },
+      { label: 'cl_T', insert: '\\operatorname{cl}_{T}\\left(#?\\right)', ja: '有限の位相 T の中の閉包' },
+    ],
+  },
+  {
+    group: '様相', feature: 'modal', label: '𝒪(ℝ)', insert: 'K=\\left(\\mathcal{O}\\left(\\mathbb{R}\\right),\\cap,\\cup,U\\mapsto\\operatorname{int}\\left(\\mathbb{R}\\setminus U\\right),\\varnothing,\\mathbb{R}\\right)', ja: '数直線の開集合の代数。¬ₖU は「U の外の内部」で、2 回で元に戻るとは限らない（長押しで順序だけの形・定義の式）',
+    variants: [
+      { label: '(𝒪(ℝ),⊆)', insert: 'K=\\left(\\mathcal{O}\\left(\\mathbb{R}\\right),\\subseteq\\right)', ja: '包含の順序だけで書いた、同じ代数' },
+      { label: 'int(ℝ∖U)', insert: '\\operatorname{int}\\left(\\mathbb{R}\\setminus #?\\right)', ja: '開集合の代数の ¬ の定義' },
+    ],
+  },
+  {
+    group: '様相', feature: 'modal', label: 'a∩(b+c)', insert: 'a\\cap\\left(b+c\\right)=\\left(a\\cap b\\right)+\\left(a\\cap c\\right)', ja: '平面の直線の交わりと、張る空間。両辺を 2 つの円に並べる（a・b・c の行が要る。長押しで直線の行・束・直交する空間）',
+    variants: [
+      { label: 'a=span{…}', insert: 'a=\\operatorname{span}\\left\\{\\left(1,1\\right)\\right\\}', ja: '0 を通る直線に名前を付ける' },
+      { label: 'L=({0},a,b,c,ℝ²)', insert: 'L=\\left(\\left\\{\\left\\{0\\right\\},a,b,c,\\mathbb{R}^2\\right\\},\\cap,+,{}^\\perp,\\left\\{0\\right\\},\\mathbb{R}^2\\right)', ja: '直線を並べた束（∧ は交わり、∨ は張る空間、¬ は直交する空間）' },
+      { label: 'Sub(a,b,c)', insert: 'L=\\operatorname{Sub}\\left(a,b,c\\right)', ja: '同じ束の短い書き方' },
+      { label: 'a^⊥', insert: '#?^{\\perp}', ja: '直交する空間' },
+    ],
+  },
   command('状態', 'transitions'),
   {
     group: '状態', feature: 'transitions', label: 'x_{n+1}=…⊕…', insert: '\\left(x_{n+1},y_{n+1}\\right)=\\left(x_n\\oplus y_n,x_n\\right)', ja: '0・1 の連立の漸化式。4 つの状態の動きの図（長押しで写像の形・入力のある形）',
@@ -700,19 +741,20 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'edge_bits',
   'fuzzy',
   'order',
+  'modal',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
 export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[] }[] = [
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
-  { title: '発展・作用・構造', groups: ['時間発展', '反復', '作用', '構造', '標構', '信号'] },
+  { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系', groups: ['表', '系', '行列'] },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束', '集合の代数'] },
-  { title: '集合の世界・多値', groups: ['集合だけの世界', '集合の極限', '多値', '様相'] },
+  { title: '集合の世界・多値', groups: ['集合だけの世界', '集合の極限', '多値'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */
@@ -741,10 +783,10 @@ function isAlgebraText(text: string): boolean {
   }
   const [set, op, more] = parts.map((p) => p.trim())
   // 台と順序だけの組 (D,≼)・(F,⊆)
-  if (parts.filter((p) => p.trim() !== '').length === 2 && /^(?:[⦃(]|[A-Z](?:_\d+)?$)/.test(set) && /^(?:<=|>=|[≼≽∣⊆⊇⊂⊃])$/.test(op)) return true
+  if (parts.filter((p) => p.trim() !== '').length === 2 && /^(?:[⦃(]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:<=|>=|[≼≽∣⊆⊇⊂⊃])$/.test(op)) return true
   // 構造（文書 31 の LF6）: 距離 (D,d)・関係 (D,∼)・集合の族 (X,⦃…⦄)・作用 (G,X,(g,x)↦…)
   if (parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|[A-Z](?:_\d+)?$)/.test(set) && (/^(?:[-×∼≼≽≺≻≈≡∣<>=⊂⊆]|<=|>=|(?:d|\{?rho\}?|\{delta\})(?:_\d+)?|⦃.*|\{cal_P\}.*)$/s.test(op) || (more ?? '').includes('↦'))) return true
-  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
+  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
 /** 分布の名前と引数の数（core/src/views/random.rs の DISTRIBUTIONS と同じ） */
@@ -772,6 +814,8 @@ export function viewDefinitionName(source: string): string | null {
   if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
+  // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）
+  if (algebra && /^(?:[◇□]|\{Up\}|\{Sub\}|@span)/.test(algebra[3])) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])

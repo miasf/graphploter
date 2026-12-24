@@ -33,6 +33,7 @@ use crate::parser::Tok;
 pub(crate) mod eval;
 pub(crate) mod laws;
 pub(crate) mod ordered;
+mod opens;
 mod read;
 mod rewrite;
 
@@ -400,6 +401,10 @@ fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
     Ok(match &c.form {
         Form::Infinite if tables => return Err(format!("{} の台には元が無限個あるので、演算を表では決められません", s.name)),
         Form::Infinite => Flavor::Rule,
+        Form::Opens if s.ops.values().any(|o| *o == OpDef::Complement) => return Err(format!("開集合の補集合は開集合とは限らないので、{} の ¬ は U ↦ int(ℝ ∖ U) と書いてください", s.name)),
+        Form::Opens if s.ops.values().any(|o| !matches!(o, OpDef::Sign(_) | OpDef::Rule(..))) => return Err(format!("{} の演算は、∩・∪ か U ↦ int(ℝ ∖ U) のような集合の式で書いてください", s.name)),
+        Form::Opens => Flavor::Sets,
+        Form::Family => Flavor::Table,
         // 順序だけの代数の値は、番号の表で
         Form::Power(_) if s.order.is_some() => Flavor::Table,
         Form::Power(items) => {
@@ -494,8 +499,10 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
 pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     MEMORY.with(|m| *m.borrow_mut() = Memory::default());
     eval::forget();
-    // 双対 T^*・関係の合成（文書 32 の BA7）は、先に定義の文へ
-    let opened = crate::views::fuzzy::open(src, rows, params);
+    // 様相 ◇P・区間の名前（BA10）・双対 T^*・関係の合成（文書 32 の BA7）は、先に定義の文へ
+    let modal = crate::views::modal::open(src, rows, params);
+    let src = modal.as_deref().unwrap_or(src);
+    let opened = crate::views::fuzzy::open(src, rows, params).or_else(|| modal.clone());
     let src = opened.as_deref().unwrap_or(src);
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
         return opened;
@@ -586,6 +593,11 @@ pub(crate) fn world() -> Rc<World> {
 /// 式の一覧に、代数の行があるか
 pub(crate) fn listed() -> bool {
     MEMORY.with(|m| !m.borrow().world.sources.is_empty())
+}
+
+/// 台が数直線の開集合の全部の代数か（文書 32 の BA10）
+pub(crate) fn is_open_sets(k: &str) -> bool {
+    world().sources.get(k).is_some_and(|s| s.as_ref().is_ok_and(|s| opens::is(s)))
 }
 
 /// 文書 29 の引数の種類「代数」: 名前が代数か
@@ -758,6 +770,7 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
     origins.extend(touched.into_iter().map(|(n, used)| (n, used.iter().flat_map(&from).collect())));
     let row: Vec<String> = own.iter().flat_map(|k| if world.sources.contains_key(k) { from(k) } else { vec![k.clone()] }).collect();
     crate::generic::also(origins, row);
+    crate::views::modal::origins();
     MEMORY.with(|m| {
         let mut m = m.borrow_mut();
         m.used = own;
@@ -1174,7 +1187,12 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
     let source = world.source(k)?;
     let made = eval::table(k, params)?;
     let mut out = Validity { name: k.clone(), letters: Vec::new(), verdict: None, text: "調べている途中（まだ決まらない）".into(), value: None, designated: None, vacuous: false, bounds: None };
-    let Some(a) = made else { return Ok(out) };
+    let Some(mut a) = made else { return Ok(out) };
+    // 開集合の全部は並べられない: 切った開集合の組で、反例だけを探す
+    let open = opens::is(&source);
+    if open {
+        a = opens::sample(&source, params)?;
+    }
     let key = &crate::timing::digest(&[&"algebra models", &a.stamp, &*asked.0]);
     let mut uses = false;
     for x in given.iter().chain([&**goal]) {
@@ -1196,6 +1214,17 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
         Some(_) => a.designated_text(),
         None => world.designated(k).unwrap_or_default().replace('⦃', "{").replace('⦄', "}"),
     });
+    if open {
+        let r = eval::valid(&a, given, goal, params, key)?;
+        (out.value, out.vacuous) = (r.value, false);
+        match r.verdict {
+            Verdict::Checked(n) | Verdict::Tried(n) => {
+                out.text = format!("真か偽か、この方法では決められません（3 個の点で切った開集合の {} 組では成り立つ。全部ではない）", crate::timing::count_text(n as f64));
+            }
+            v => out.verdict = Some(v),
+        }
+        return Ok(out);
+    }
     if a.finite.is_some() {
         // 決めていない含意は、2 つの定義が同じときだけ
         let mut implied = false;

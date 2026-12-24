@@ -51,10 +51,10 @@ impl Order {
 }
 
 /// 矢印 1 本
-struct Edge {
-    from: usize,
-    to: usize,
-    text: String,
+pub(in crate::views) struct Edge {
+    pub from: usize,
+    pub to: usize,
+    pub text: String,
 }
 
 /// 状態の書き方 `10`
@@ -353,7 +353,7 @@ fn unit(a: P3) -> P3 {
 }
 
 /// 矢印の全部を描く。(始点, 終点) → 通り道（▶ の点が同じ道を動く）
-fn lines(row: &Row, out: &mut Scene, at: &[P3], edges: &[Edge], shown: &[bool], tone: &dyn Fn(&Edge) -> u8) -> BTreeMap<(usize, usize), Vec<P3>> {
+pub(in crate::views) fn lines(row: &Row, out: &mut Scene, at: &[P3], edges: &[Edge], shown: &[bool], tone: &dyn Fn(&Edge) -> u8) -> BTreeMap<(usize, usize), Vec<P3>> {
     let mut ways = BTreeMap::new();
     let many = edges.len() > NAMED * 4;
     let seen: Vec<usize> = (0..at.len()).filter(|&s| shown[s]).collect();
@@ -497,7 +497,7 @@ fn walk(out: &mut Scene, n: usize, path: &[usize], way: &dyn Fn(usize, usize) ->
 }
 
 /// 表示範囲に比べて図が小さすぎるか、はみ出していれば、図に合わせるボタン
-fn zoom(row: &Row, out: &mut Scene, at: &[P3], shown: &[bool]) {
+pub(in crate::views) fn zoom(row: &Row, out: &mut Scene, at: &[P3], shown: &[bool]) {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in at.iter().zip(shown).filter(|(_, s)| **s).map(|(p, _)| p) {
         for j in 0..3 {

@@ -460,7 +460,7 @@ impl<'a> Reader<'a> {
         let Some(k) = named.or(order) else { return Ok(None) };
         self.named(&k)?;
         // 台が区間なら、番号の表が無いので、数の最大のまま
-        if self.world.source(&k)?.carrier.as_ref().is_none_or(|c| c.form == Form::Infinite) {
+        if self.world.source(&k)?.carrier.as_ref().is_none_or(|c| matches!(c.form, Form::Infinite | Form::Opens)) {
             return if explicit { Err(format!("{k} の台の元を並べられないので、{k} の順序での最大の元を探せません")) } else { Ok(None) };
         }
         Ok(Some((Ast::Best(k, up, z.clone(), Box::new(self.statement(a + 3, b, None)?)), self.close[open] + 1)))
@@ -759,6 +759,9 @@ impl World {
                 Ok(format!("{}({})", hidden(k, role.tail()), args.join(",")))
             }
             Flavor::Sets => {
+                if role == Role::Imp && !s.ops.contains_key(&role) && super::opens::is(&s) {
+                    return Ok(super::opens::implication(&args[0], &args[1]));
+                }
                 if role == Role::Imp && !s.ops.contains_key(&role) {
                     let no = self.applied(k, Role::Not, &args[..1])?;
                     return self.applied(k, Role::Or, &[no, args[1].clone()]);
@@ -782,6 +785,7 @@ impl World {
     fn universe(&self, s: &super::Source) -> Read<String> {
         match s.carrier.as_ref().map(|c| &c.form) {
             Some(Form::Power(_)) => Ok(hidden(&s.name, "top")),
+            Some(Form::Opens) => Ok("ℝ".into()),
             _ => Err(format!("{} の補集合の、全体の集合が決まっていません", s.name)),
         }
     }
@@ -807,6 +811,7 @@ impl World {
             _ if c.named => c.text.clone(),
             // 冪集合は、書いた形のまま（範囲 A∈𝒫(…) を見分ける所が、この字を見る）
             Form::Power(_) => c.text.clone(),
+            Form::Opens => return Err(format!("{k} の元（開集合）は無限個あるので、∀・∃ では調べられません（{k} ⊨ … の形なら、反例を探します）")),
             _ => hidden(k, "set"),
         })
     }
