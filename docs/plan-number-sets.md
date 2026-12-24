@@ -18,8 +18,8 @@
 | NS3 数の集合の形を計算して比べる | 済み | 等間隔の点・分数の格子・区間の 3 つの形。$\{3k+1\mid k\in\mathbb Z\}\cup\{3k\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z$ |
 | NS4 複素数の集合の所属と量化 | 済み（2026-12-24、`claude/ns4`） | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
 | NS5 フォン・ノイマンの自然数 | 済み | 下の「記録」 |
-| NS6 商の構成 | まだ | 組の同値類の等しさ $[(1,3)]=[(2,4)]$・切断の集まり・有理数列の集まり・組の積 |
-| NS7 列挙と集合の集まり | まだ | $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\bigcap\{K\subseteq\mathbb R\mid\dots\}$・多項式の係数の範囲 |
+| NS6 商の構成 | 済み | 組の同値類の等しさ $[(1,3)]=[(2,4)]$・切断の集まり・有理数列の集まり・組の積。下の「記録」 |
+| NS7 列挙と集合の集まり | 済み（多項式の係数の範囲を除く） | $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\bigcap\{K\subseteq\mathbb R\mid\dots\}$・多項式の剰余。$\{a_0+a_1x\mid\dots\}$ を多項式の集まりと読む所は残り |
 
 ## 1. 初回の点検（NS0）
 
@@ -191,3 +191,47 @@
 - 偏角の端がスライダーの扇は、幅が $\pi$・$2\pi$ を越えると条件の形が変わる（そのときだけ、画素の計算を組み立て直す）
 
 **手元で見る式**（2D）: `A=\{re^{i\theta}\mid r\ge0,0<\theta<2\pi\}` と `A=\mathbb C`（反例 1）、`\{e^w\mid w\in\mathbb C\}`（0 に ○）、`\{\frac1z\mid z\in\mathbb C,\left|z\right|>1\}`、`\forall z,w\in A,zw\in A`
+
+
+#### NS6・NS7 商の構成と列挙（2026-12-24）
+
+教科書の書き方を、計算エンジンの入口（`generic::open` の頭）で、今までの形の文に直す段 `core/src/textbook.rs` を作った。どの段も、書いた形から集合・文を計算する
+（式の文字列ごとに答えを返す所は無い）。直した後は今までの道が答えるので、∈・⊆・∀・図・名前がそのまま使える。読み方は行の注に出る。
+
+| 指示の例 | 前 | 後 |
+|---|---|---|
+| A `\{1,2,3,\dots\}`・`\{\dots,-1,0,1,\dots\}`・`\{5,4,3,\dots\}` と、`A=…` を使う $7\in A$・$A=\mathbb N$・$\forall x\in A$ | 「… は、最後の要素の前に 1 つだけ」 | 読む（`\{1,2,4,\dots\}` は「規則を条件で書いてください」） |
+| B $[(1,3)]=[(2,4)]$・$[(1,3)]=[(3,1)]$・$[(1,2)]=[(3,6)]$ | 「floor に 2 成分のベクトルは渡せません」 | 真・偽・真 |
+| C $M((1,3),(2,5))$・$[M((1,3),(2,5))]=[(6,0)]$・和と積が代表の選び方によらないこと | 「変数 'M' はここでは使えません」・「点の成分の数（2）が…（4）と違います」 | $(17,11)$・真・真 |
+| D 切断の集まり: $L\in D$・$\{q\le1\}\in D$・$\mathbb Q\in D$・$\emptyset\in D$ | 「A ≠ ℚ を読めません」 | 真・偽（$x=1$）・偽・偽（破れた条件つき） |
+| D $(a_n)\sim(b_n)$・$(a_n)\in\mathbb Q^{\mathbb N}$ | 「関係 ∼ は定義されていません」・読めない | 真・真 |
+| E $\bigcap\{K\subseteq\mathbb R\mid\dots\}$ の 3 つ | 「𝒫(ℝ) は無限個の集合なので…」 | $\{0,1,2,\dots\}$・$\{1,2,4,8,\dots\}$・$=\mathbb Z$ 真 |
+| F $[X]^2=[-1]$・$[X^3]=[-X]$・$[X+1]=[X]$ | 「変数 'X' はここでは使えません」 | 真・真・偽（両辺の余りつき） |
+
+- **A** `textbook/endless.rs`: 書いた数の差が、分数・根号・スライダーの式のままちょうど同じときだけ読む。±・左へ続く並びも。`textbook/again.rs`: もう決めた名前の行 `A=ℕ` は等しいかの文
+  （条件で書いた集合 `A=\{k\mid\dots\}` の 2 つ目の行は、今までどおりその行の集合を描く）
+- **B** `textbook/classes.rs`・`views/quotient/classes.rs`: 同値関係と示せれば $p\sim q$。示せなければ $\forall r\,(p\sim r\iff q\sim r)$ で集合として比べる。
+  対称律・推移律だけ成り立つ関係（$ad=bc\land b,d\ne0$）は、自分と関係のある点の中で同値類と言う（`relation/class.rs` の説明も）。`≈` は、`x≈y⇔…` の行があるシートでだけ関係
+- **C** `textbook/patterns.rs`: 組の引数を、文書 29 の点の引数 `p_(1)`・`p_(2)` に直す。`M(1,3,2,5)` は誤りにして、成分を並べた関数と分ける。`a'` を動かす ∀ は、`latex.ts` が 1 つの名前 `{aʹ}` にする。
+  途中で見つけた誤った真偽: 値が点の関数を使う $F(1,2)\sim(1,2)$ が「偽（左辺に値がありません）」、決めた点の $p\sim(2,4)$ が乱数の宣言。どちらも直した
+- **D** `set_of_sets/order.rs`: 条件が大小と ∈ だけなら、真偽は点の並び方だけで決まる。区間の端・選んだ点で数直線を分け、隙間ごとに有理数 1 つ・無理数 1 つを入れれば、全部の点を調べたのと同じ。
+  整数だけの集合・足し算のある条件は、反例だけを信じ、残りは文を調べる芯（文書 31）で。`textbook/sequences.rs`・`views/quotient/sequences.rs`: 切り捨てが一般項に 1 次で入り係数が 0 に近づくなら、⌊u⌋ を u に替える
+- **E** `textbook/least.rs`: 平行移動が作れるときは、見つけた元を等差の並びにまとめ、**全部の演算で閉じていることを確かめてから**答える。無ければ、同じ点を動かさない 1 次式の倍率の累乗
+- **F** `views/quotient/ring.rs`: 係数の並びを割った余りで比べる。係数に ∀ の文字があってもよいので、複素数の積の公式もそのまま確かめられる
+
+テスト: `core/tests/textbook_{endless,classes,patterns,cuts,sequences,least,rings}.rs`（42 個。真と偽の例をほぼ同数）、`web/src/lib/latexTextbookSets.test.ts`。
+
+確かめ: core の全体 4,318 個のうち 4,311 個が通り、7 個が落ちた（飛ばした 125 個）。落ちた 7 個は、手を付ける前の版（61c2f240）でも同じに落ちる:
+`real_and_complex_sets` の `a_name_for_the_complex_plane_is_the_whole_plane`・`imaginary_numbers_are_not_on_the_real_line`、`set_counts close_ends_are_compared_as_written`、
+`set_indexed loops_are_errors`、`textbook_input powers_of_named_sets_are_products`、`view_supremum ends_from_limits_and_closures`、`wrong_values integer_samples_do_not_hide_oscillation`。
+`npm run check` は誤り 0、`npm test` は 184 ファイルが全部通った。Chrome で A〜F の例を打って、行の文と絵を見た（console の誤り 0）。
+サンプルとテストの式 7,436 行を前の版と比べ、頂点・線・面の数は変わらなかった。ここで見つけた、書きかけの文（∃ の後に括弧が無い）で落ちる不具合と、
+画面で見つけた「[X] をガウス記号と読みました」という誤った説明は、直してテストを足した。時間のテスト・`npm run test:gpu`・全サンプルの一巡（motion-check）は流していない。
+
+**残り**
+- $\{a_0+a_1x\mid a_0,a_1\in\mathbb R\}$ を多項式の集まりと読むこと（今は、数直線の像集合と読む）。係数の範囲・多項式の所属は、集まりの値の種類を 1 つ足す仕事なので、剰余だけ作った
+- $(\tfrac{1}{2^k})$ のような 0 に近づく並びに $0$ が「入る」と言う誤り（`0∈⦃(1/2)^k∣k≥0⦄`）は `belongs.rs` の丸め（NS2 の担当の所。S6 と同じ原因）。E では、近づく先を除いた集合にして避けた
+- `\equiv` を関係の記号にした $(a,b)\equiv(c,d)\iff ad=bc$ は、`latex.ts` が `≡` を `=` と読むので使えない
+- 有理数の集合どうしの行 $\{q\in\mathbb Q\mid q<1\}\subseteq\{\dots\}$ の「ℚ は描けません」は NS3 の担当の所。切断の集まり $D$ への所属の中では決まる
+- E の、等差・等比にならない集合（$\frac{x+y}2$・$x^2$・$2x$ と $2x+1$ の組）
+- 切断の行 `L\in D` に、画面が「L は式 2 ですでに定義されているので…方程式として読んでいます」という要らない注を付ける（`App.svelte` の `shadowedDefs`。真偽は正しい）

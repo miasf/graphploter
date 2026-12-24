@@ -1265,7 +1265,7 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
-            '∼' | '≼' | '≺' | '≽' | '≻' => Tok::Sym(c),
+            '∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃' => Tok::Sym(c),
             // 名前の無い関数 x ↦ x + 1（一般の定義の引数だけ。`generic` が、読む前に関数の名前に替える。文書 29）
             '↦' => Tok::Sym(c),
             // 集合の包含（Σ の添字の条件 J ⊆ S。行の全体の包含の主張は claim::sets が字句の前に読む）と、
@@ -3379,7 +3379,7 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
 // ---------------------------------------------------------------------------
 
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
-pub const LOGIC_CHARS: &str = "⟪⟫∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
+pub const LOGIC_CHARS: &str = "⟪⟫∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻≋≅≃";
 
 /// ∃! の 2 つ目の変数の名前（利用者が書けない名前）
 pub(crate) fn other_name(var: &str) -> String {
@@ -4243,7 +4243,7 @@ impl Parser<'_> {
         let pos = self.pos();
         let (name, swap) = match self.peek() {
             Tok::Var(n) if self.rels.contains(n) => (n.clone(), false),
-            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => {
+            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃')) => {
                 let c = *c;
                 let flipped = match c {
                     '≼' => Some('≽'),
@@ -4256,7 +4256,7 @@ impl Parser<'_> {
                     (c.to_string(), false)
                 } else if let Some(f) = flipped.filter(|f| self.rels.contains(&f.to_string())) {
                     (f.to_string(), true)
-                } else if c != '∼' {
+                } else if flipped.is_some() {
                     // 定義していない ≼ ≺ ≽ ≻ は既定の順序（実数の ≤・平面の成分ごとの ≤。D13・文書 13 の PO0。所属は logic::member）
                     (c.to_string(), false)
                 } else {
@@ -4267,8 +4267,13 @@ impl Parser<'_> {
         };
         self.next();
         let right = self.expr()?;
+        // 平面の点どうしの関係の、値が点の関数 M((1,3),(2,5)) ∼ (6,0) は、成分に開く（文書 34 の NS6）
+        let wide = matches!(&left, Expr::Apply { .. } | Expr::Bin(..) | Expr::Neg(_)) || matches!(&right, Expr::Apply { .. } | Expr::Bin(..) | Expr::Neg(_));
+        let wide = wide && crate::expand::set_def(&name).is_some_and(|s| crate::logic::arity(&s, &crate::expand::set_def) == Ok(4));
         let comps = |e: Expr| match e {
             Expr::Tuple(items) => items,
+            Expr::Var(_) => vec![e],
+            e if wide => crate::relation::order::flat_points(&e),
             e => vec![e],
         };
         let (a, b) = if swap { (right, left) } else { (left, right) };
@@ -4373,7 +4378,7 @@ impl Parser<'_> {
     fn relation_name(&mut self) -> Option<String> {
         Some(match self.next().tok {
             Tok::Var(n) => n,
-            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => c.to_string(),
+            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃')) => c.to_string(),
             Tok::Rel(r) => match r {
                 Rel::Eq => "=",
                 Rel::Lt => "<",
@@ -4709,6 +4714,9 @@ pub fn relation_infix(source: &str, rels: &[String]) -> bool {
     toks.windows(3).any(|w| matches!(&w[1].tok, Tok::Var(n) if rels.contains(n)) && value_end(&w[0].tok) && value_start(&w[2].tok))
 }
 
+/// `x≈y⇔…` の行で関係と決めた ≈（決めていない ≈ は近似の記号）。`textbook/classes.rs` が替える
+pub(crate) const DEFINED_APPROX: char = '≋';
+
 /// ⇔ で関係を定義する行の頭 `左 名前 右 ⇔ 条件`（文書 13 の RL1）なら、(名前, 左の変数, 右の変数, 条件の文字列)。字句だけで決める
 /// （[`definition_head`] と同じ考え）。左・右は 1 つの変数か 2 つの変数の組で、変数は全部違う。名前は 1 文字の名前か記号 ∼ ≼ ≺ ≽ ≻
 pub fn relation_head(src: &str) -> Option<(String, Vec<String>, Vec<String>, String)> {
@@ -4733,7 +4741,7 @@ pub fn relation_head(src: &str) -> Option<(String, Vec<String>, Vec<String>, Str
     let left = side(&mut k)?;
     let name = match &toks.get(k)?.tok {
         Tok::Var(n) if n.chars().count() == 1 => n.clone(),
-        Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => c.to_string(),
+        Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃')) => c.to_string(),
         _ => return None,
     };
     k += 1;

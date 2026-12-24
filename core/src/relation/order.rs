@@ -103,6 +103,11 @@ pub fn flat_points(e: &Expr) -> Vec<Expr> {
             Some(Expr::Tuple(items)) => items,
             _ => vec![e.clone()],
         },
+        // 値が点の関数の呼び出し M(p, q) と、点の和・倍（文書 34 の NS6）
+        Expr::Apply { .. } | Expr::Bin(..) | Expr::Neg(_) => match crate::expand::expand(e, &crate::eval::Params::default()) {
+            Ok(Expr::Tuple(items)) => items,
+            _ => vec![e.clone()],
+        },
         e => vec![e.clone()],
     }
 }

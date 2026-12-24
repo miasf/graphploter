@@ -86,7 +86,7 @@ thread_local! {
     /// この plot の画面 V（[`set_view`]。無ければ表示の箱）
     static VIEW: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
     /// 関係の判定の覚え（鍵: 関係・使うパラメータの値・範囲。値: 同値関係でないか・核の形）
-    static JUDGED: RefCell<Vec<(String, bool, Option<Vec<(Expr, bool)>>)>> = const { RefCell::new(Vec::new()) };
+    static JUDGED: RefCell<Vec<(String, Broken, Option<Vec<(Expr, bool)>>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 同値類の行の頼み（`lib.rs` の `class_style`。次の plot だけに効く）
@@ -202,8 +202,17 @@ fn point_value(a: &Expr, params: &Params) -> Result<Vec<f64>, String> {
         .collect()
 }
 
+/// 同値関係の、確かな反例のある法則
+#[derive(Debug, Clone, Copy)]
+struct Broken {
+    /// 反射律だけ（$ad=bc\land b,d\ne0$ の $b=0$ の点）。自分と関係のある点の中では、同値類になる
+    reflexive: bool,
+    /// 対称律か推移律
+    other: bool,
+}
+
 /// 関係が同値関係でないか（反射律・対称律・推移律のどれかに確かな反例）と、核の形（RL6）。関係・パラメータ・範囲ごとに覚える
-fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (bool, Option<Vec<(Expr, bool)>>) {
+fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (Broken, Option<Vec<(Expr, bool)>>) {
     // 鍵: 関係の形と、名前の定義（中の関係・集合）と、そこに出てくるパラメータの値（点 a だけを動かしても判定し直さない）
     let shape = format!("{r:?}|{:?}|{:?}", crate::expand::set_def(&r.name), crate::expand::names());
     let values: Vec<(&String, &C)> = params.iter().filter(|(n, _)| shape.contains(&format!("Var({n:?})"))).collect();
@@ -212,16 +221,17 @@ fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (bool, Option<Vec<(E
         return hit;
     }
     let report = judge::judge(r, params, view);
-    let not_equivalence = [judge::REFLEXIVE, judge::SYMMETRIC, judge::TRANSITIVE].iter().any(|&k| report.verdicts[k].grade == Grade::Refuted);
+    let refuted = |k: usize| report.verdicts[k].grade == Grade::Refuted;
+    let broken = Broken { reflexive: refuted(judge::REFLEXIVE), other: refuted(judge::SYMMETRIC) || refuted(judge::TRANSITIVE) };
     let kernel = judge::prove::prove(r, params).kernel;
     JUDGED.with(|j| {
         let mut j = j.borrow_mut();
         if j.len() >= MAX_JUDGED {
             j.remove(0);
         }
-        j.push((key, not_equivalence, kernel.clone()));
+        j.push((key, broken, kernel.clone()));
     });
-    (not_equivalence, kernel)
+    (broken, kernel)
 }
 
 /// 同値類 [a]_R を調べる。`draw` は描く範囲（実数の台の類の点を探す横の範囲）、`view` は画面 V [x0, x1, y0, y1]
@@ -232,11 +242,21 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
     let text = format!("{a:?}|{r:?}|{:?}", crate::expand::set_def(&r.name));
     let used: Vec<String> = params.keys().filter(|n| text.contains(&format!("Var({n:?})"))).cloned().collect();
     crate::expand::note_params(&used);
+    let own = a.clone();
     let a = point_value(a, params)?;
     if a.len() != r.left.vars.len() {
         return Err(format!("同値類 [a]_{rel} の a の成分の数（{}）が、関係 {rel} の点の成分の数（{}）と違います", a.len(), r.left.vars.len()));
     }
-    let (not_equivalence, kernel) = judged(&r, params, view);
+    let (broken, kernel) = judged(&r, params, view);
+    let itself = || {
+        let p = match crate::expand::expand(&own, params) {
+            Ok(Expr::Tuple(v)) => v,
+            Ok(e) => vec![e],
+            Err(_) => return false,
+        };
+        settled(&related(&r, &p, &p), params) == Some(true)
+    };
+    let not_equivalence = broken.other || broken.reflexive && !itself();
     let ok = |p: (f64, f64)| p.0.is_finite() && p.1.is_finite() && p.1 > p.0;
     let range = if ok((view[0], view[1])) { (view[0], view[1]) } else { (-5.0, 5.0) };
     let draw = if ok(draw) { (draw.0.min(range.0), draw.1.max(range.1)) } else { range };
@@ -257,9 +277,44 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
         Some(mut k) if k.len() == 1 && !not_equivalence => Some(k.remove(0)),
         _ => None,
     };
-    let info = ClassInfo { status: if not_equivalence { 2 } else { 1 }, rel: rel.to_string(), a, range, points, intervals, kernel, vars: r.left.vars.clone() };
+    let info = ClassInfo { status: if not_equivalence { 2 } else { 1 }, rel: super::sign_text(rel), a, range, points, intervals, kernel, vars: r.left.vars.clone() };
     LAST.with(|l| *l.borrow_mut() = Some(info.clone()));
     Ok(info)
+}
+
+/// 数の入った文の真偽（厳密値の道と、文を調べる芯）。決められなければ None
+pub(crate) fn settled(f: &Formula, params: &Params) -> Option<bool> {
+    // ∀・∃ の文は、まず式の計算だけで
+    if matches!(f, Formula::Quant { .. }) {
+        if let Some(t) = crate::judge::truth(f, params) {
+            return Some(t);
+        }
+    }
+    let set = SetE::Builder { point: Expr::Var("#row".into()), cond: Box::new(f.clone()) };
+    let eliminate = |_: &Formula| Err(String::new());
+    match crate::belongs::judge(&Expr::Num(0.0), &set, params, &eliminate) {
+        Some(Ok(crate::belongs::Answer::Yes)) => Some(true),
+        Some(Ok(crate::belongs::Answer::No)) => Some(false),
+        _ => crate::judge::truth(f, params),
+    }
+}
+
+/// 台の所属 `p∈A`（台が無ければ None）
+pub(crate) fn inside(p: &[Expr], set: Option<&SetE>) -> Option<Formula> {
+    let point = if let [e] = p { e.clone() } else { Expr::Tuple(p.to_vec()) };
+    Some(Formula::In(point, set?.clone()))
+}
+
+/// 文 $p\mathrel Rq$（台の所属も）
+pub(crate) fn related(r: &Relation, p: &[Expr], q: &[Expr]) -> Formula {
+    let value = |n: &str| {
+        let at = |v: &[String], w: &[Expr]| v.iter().position(|x| x == n).map(|k| w[k].clone());
+        at(&r.left.vars, p).or_else(|| at(&r.right.vars, q))
+    };
+    let mut parts = vec![crate::logic::substitute(&r.cond, &value)];
+    parts.extend(inside(p, r.left.set.as_ref()));
+    parts.extend(inside(q, r.right.set.as_ref()));
+    if parts.len() == 1 { parts.remove(0) } else { Formula::And(parts) }
 }
 
 /// 行の説明（[`crate::expand::set_kind`]）

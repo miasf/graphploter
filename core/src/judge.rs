@@ -16,7 +16,7 @@ mod literal;
 pub(crate) mod regions;
 mod simplify;
 
-pub(crate) use build::POWER_SET;
+pub(crate) use build::{put_set, POWER_SET};
 
 use crate::equation::Plot;
 use crate::eval::Params;

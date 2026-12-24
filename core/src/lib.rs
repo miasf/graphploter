@@ -45,6 +45,8 @@ pub mod lsystem;
 pub mod ifs;
 pub mod functions;
 pub mod generic;
+/// 教科書の定義の書き方（終わりの無い列挙・商の構成など。文書 34 の NS6・NS7）
+mod textbook;
 pub mod gpu2d;
 pub mod interval;
 mod judge;
@@ -4139,6 +4141,10 @@ fn plot_body(
             // 時間発展の行の (F(u))_x は微分。下降階乗の読み方の行は出さない
             if matches!(&plot, equation::Plot::Scene(s) if s.feature == "evolve") {
                 ellipsis::forget_readings("下降階乗");
+            }
+            // 商・剰余環の行の [X] は類。ガウス記号の読み方の行は出さない
+            if matches!(&plot, equation::Plot::Scene(s) if s.feature == "quotient") {
+                ellipsis::forget_readings("ガウス記号");
             }
             ellipsis::reading_line(&ellipsis::take_readings())
         },

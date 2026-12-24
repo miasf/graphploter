@@ -25,6 +25,8 @@ pub(crate) enum Set {
     Power(Rc<Set>),
     /// フォン・ノイマンの自然数 0, 1, 2, … の全部（除いた数。小さい順）。`numerals.rs`
     Numerals(Rc<Vec<i64>>),
+    /// 無限個の部分集合から、条件で選んだもの。`chosen.rs`
+    Chosen(Rc<super::chosen::Chosen>),
 }
 
 #[derive(Debug)]
@@ -134,9 +136,9 @@ impl Item {
     }
 }
 
-/// 数・点の集合の包含（はっきり決まるときだけ）
+/// 数・点の集合の包含（はっきり決まるときだけ）。数直線の集合は、整数・有理数・無理数ごとの区間でも比べる
 fn includes(a: &SetE, b: &SetE) -> Option<bool> {
-    crate::claim::includes(a, b, &crate::expand::sliders())
+    crate::claim::includes(a, b, &crate::expand::sliders()).or_else(|| super::order::includes(a, b).map(|r| r.is_ok()))
 }
 
 /// 「どれも真なら真、1 つでも偽なら偽」
@@ -196,6 +198,7 @@ impl Set {
             Set::Power(_) => 1,
             Set::Region(_) => 2,
             Set::Numerals(_) => 3,
+            Set::Chosen(_) => 4,
         };
         match (self, o) {
             // 段で作った集合は、同じものを分け合う（入れ子を毎回たどらない）
@@ -205,6 +208,7 @@ impl Set {
                 a.items.iter().zip(&b.items).map(|(x, y)| x.cmp(y)).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal)
             }),
             (Set::Power(a), Set::Power(b)) => a.cmp(b),
+            (Set::Chosen(a), Set::Chosen(b)) => a.text().cmp(&b.text()),
             (Set::Region(a), Set::Region(b)) => format!("{:?}", a.set).cmp(&format!("{:?}", b.set)),
             _ => rank(self).cmp(&rank(o)),
         }
@@ -222,7 +226,7 @@ impl Set {
     pub fn count(&self) -> Option<f64> {
         match self {
             Set::List(l) => Some(l.items.len() as f64),
-            Set::Region(_) | Set::Numerals(_) => None,
+            Set::Region(_) | Set::Numerals(_) | Set::Chosen(_) => None,
             Set::Power(b) => b.count().map(f64::exp2),
         }
     }
@@ -259,6 +263,7 @@ impl Set {
                 SetE::Numbers(c) => c.to_string(),
                 _ => "条件で書いた集合".into(),
             })),
+            Set::Chosen(c) => out.push_str(&c.text()),
             Set::Power(b) => {
                 out.push_str("𝒫(");
                 b.write(out);
@@ -280,12 +285,12 @@ impl Set {
     }
 
     /// 数・点の集合の式（集合の要素があれば None）
-    fn set_expr(&self) -> Option<SetE> {
+    pub(super) fn set_expr(&self) -> Option<SetE> {
         match self {
             Set::List(l) if l.items.is_empty() => Some(SetE::Empty),
             Set::List(l) => l.items.iter().map(Item::expr).collect::<Option<_>>().map(SetE::Finite),
             Set::Region(r) => Some(r.set.clone()),
-            Set::Power(_) | Set::Numerals(_) => None,
+            Set::Power(_) | Set::Numerals(_) | Set::Chosen(_) => None,
         }
     }
 
@@ -315,8 +320,16 @@ impl Set {
                 all(l.items.iter().map(|x| x.same(i).map(|b| !b))).map(|b| !b)
             }
             Set::Region(r) => match i.expr() {
-                Some(e) => includes(&SetE::Finite(vec![e]), &r.set),
+                Some(e) => includes(&SetE::Finite(vec![e]), &r.set).or_else(|| match i {
+                    Item::Point(p) if p.len() == 1 => super::order::member(&p[0], &r.set),
+                    _ => None,
+                }),
                 None => Some(false),
+            },
+            Set::Chosen(c) => match c.check(i) {
+                super::chosen::Verdict::Yes => Some(true),
+                super::chosen::Verdict::No(_) => Some(false),
+                super::chosen::Verdict::Unsure(_) => None,
             },
             Set::Power(b) => match i {
                 Item::Point(_) => Some(false),
@@ -333,6 +346,10 @@ impl Set {
     pub fn within(&self, o: &Set) -> Option<bool> {
         match (self, o) {
             (Set::List(l), _) => all(l.items.iter().map(|i| o.has(i))),
+            (Set::Chosen(a), Set::Chosen(b)) if Rc::ptr_eq(a, b) || a.text() == b.text() && a.env.is_empty() && b.env.is_empty() => Some(true),
+            // 部分集合の集まりは、もとの集合の冪集合に入る
+            (Set::Chosen(a), Set::Power(b)) if a.base.within(b) == Some(true) => Some(true),
+            (Set::Chosen(_), _) | (_, Set::Chosen(_)) => None,
             (Set::Numerals(a), Set::Numerals(b)) => Some(b.iter().all(|n| a.contains(n))),
             // どの n も {0, …, n−1} なので、ω の全部を含む集合の冪集合にだけ入る
             (Set::Numerals(_), Set::Power(b)) => Set::Numerals(Rc::default()).within(b),
@@ -353,6 +370,7 @@ impl Set {
                 match o {
                     Set::Power(_) | Set::Numerals(_) => empty(),
                     Set::Region(s) => includes(&r.set, &s.set),
+                    Set::Chosen(_) => None,
                     Set::List(l) => {
                         let points: Vec<Expr> = l.items.iter().filter_map(Item::expr).collect();
                         if points.is_empty() { empty() } else { includes(&r.set, &SetE::Finite(points)) }
@@ -377,7 +395,8 @@ impl Set {
             // 𝒫(A) ⊄ 𝒫(B) なら A 自身が入らない
             Set::Power(a) if matches!(o, Set::Power(_)) => Some(Item::Set((**a).clone())),
             Set::Power(_) => self.base_len().filter(|n| *n <= 12).and_then(|_| self.listed().ok()?.outsider(o)),
-            Set::Region(_) | Set::Numerals(_) => None,
+            Set::Region(r) => super::order::includes(&r.set, &o.set_expr()?)?.err().map(|n| Item::Point(vec![n])),
+            Set::Numerals(_) | Set::Chosen(_) => None,
         }
     }
 

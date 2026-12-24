@@ -13,6 +13,8 @@
 //!   貼る途中の形が `quotient/shapes.rs`、絵が `quotient/glued.rs`。類の点をつまんで動かす所は `quotient/moves.rs`、平らな距離と最短の道
 //!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）
 //! - 割る側が詰まった商（ℝ/ℚ。NQ5）は `quotient/dense.rs`
+//! - 関係 $\sim$ の類どうしの等しさ $[(1,3)]=[(2,4)]$（文書 34 の NS6）は `quotient/classes.rs`、数列どうしの関係は `quotient/sequences.rs`
+//! - 多項式の剰余環 $\mathbb R[X]/(X^2+1)$（文書 34 の NS7）は `quotient/ring.rs`
 
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
@@ -28,11 +30,14 @@ use crate::exact::term::{add, div, mul, neg, re_im, split_coeff, sub, Atom, Term
 use crate::exact::{ball, convert_source_with};
 use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
 
+mod classes;
 pub(super) mod dense;
 mod far;
 mod glued;
 mod identify;
 mod moves;
+mod ring;
+mod sequences;
 mod shapes;
 mod trace;
 
@@ -197,6 +202,9 @@ fn definition(text: &str) -> Option<(String, Quotient)> {
 
 /// 名前つきの商 `T=ℝ/ℤ` を引き受ける（`T` の行と `[a]_T` に使う。式の中の値にはしない）
 pub fn claim(text: &str, known: &Known) -> Option<Claim> {
+    if let Some(c) = ring::claim(text, known) {
+        return Some(c);
+    }
     let (name, space) = definition(text)?;
     if known.params.contains_key(&name) {
         return None;
@@ -262,6 +270,13 @@ fn read_row(row: &Row) -> Option<Line> {
 
 /// 商の行・類の行・その名前の行・距離の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    // 関係 ∼ の類どうしの等しさ（群で割った商・名前つきの商の類は、下で）
+    for read in [ring::row, sequences::row, classes::row] {
+        match read(row)? {
+            Shaped::No => {}
+            s => return Ok(s),
+        }
+    }
     let Some(read) = read_row(row) else {
         return glued::ball_row(row).map_or(Ok(Shaped::No), |ball| ball.map(Shaped::Scene));
     };

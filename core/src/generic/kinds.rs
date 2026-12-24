@@ -357,7 +357,7 @@ fn between(body: &Scan, r: &str) -> bool {
 fn relation(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     let Some(scan) = Scan::new(arg) else { return Ok(None) };
     let known = match scan.tok(0) {
-        Some(Tok::Rel(_) | Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻' | '⊆' | '⊂')) => true,
+        Some(Tok::Rel(_) | Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃' | '⊆' | '⊂')) => true,
         Some(Tok::Var(v)) => world.sets.contains(v) && !locals.contains(v),
         _ => false,
     };

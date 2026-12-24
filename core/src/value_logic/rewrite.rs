@@ -563,7 +563,7 @@ impl Row<'_> {
             match &self.toks[k].tok {
                 Tok::Rel(_) | Tok::Sym('∈' | '∉' | '∋' | '≠' | '∣' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋' | '⊄' | '⊈' | '⊅' | '⊉') => cuts.push(k),
                 // 関係 x∼y・x R y は、そのまま
-                Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻') => return Ok(Item::Stmt(self.text(a, b))),
+                Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃') => return Ok(Item::Stmt(self.text(a, b))),
                 // 収束・漸近の主張（f_n ⇉ f・f ∼ g・→）も文
                 Tok::Op(o) if matches!(o.as_str(), "asymp" | "unif" | "tends") => return Ok(Item::Stmt(self.text(a, b))),
                 // 条件「Σ … が収束」（文書 33 の TS4）

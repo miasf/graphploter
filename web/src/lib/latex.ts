@@ -194,6 +194,8 @@ const SYMBOLS: Record<string, string> = {
   mid: '∣',
   // 記号の関係 x ∼ y・x ≼ y（文書 13 の RL1。x ∼ y ⇔ … の行で定義して使う。\succeq・\succ は \preceq・\prec の左右を入れ替えて読める）
   sim: '∼',
+  cong: '≅',
+  simeq: '≃',
   preceq: '≼',
   prec: '≺',
   succeq: '≽',
@@ -3636,6 +3638,14 @@ class Converter {
       this.out = `${saved}${open}${this.out.trim()}${shut}`
       return true
     }
+    // 終わりの無い列挙 \{1,2,3,\dots\}・\{\dots,-1,0,1,\dots\}・\{0,\pm1,\pm2,\dots\} は、いつも集合。規則を読むのは計算エンジン（textbook/endless.rs。文書 34 の NS7）
+    if (isDots(items[0]) || isDots(items[items.length - 1])) {
+      if (items.some((it) => it.length === 0)) throw new LatexError('… の並びの要素が空です')
+      const one = (it: Token[]) => (isDots(it) ? '…' : it[0] === '\\pm' ? `±${new Converter(it.slice(1)).run().trim()}` : new Converter(it).run().trim())
+      this.out += `⦃${items.map(one).join(',')}⦄`
+      this.i = after
+      return true
+    }
     // 終わりが文字の式の番号の並び k\in\{0,\dots,n-1\} は、整数の範囲の条件 (k∈ℤ)∧(0<=k<=n-1)（文書 25 の FV0。n はスライダーでよい）
     const index = /([A-Za-z]|\{\w+\})∈$/.exec(before)
     const range = index && integerRange(items, isDots)
@@ -5606,6 +5616,9 @@ function stripParens(toks: Token[]): Token[] {
 /** 同値類 [a]_R の下付き（文書 13 の QT0）: 関係の記号（∼ ≼ ≺ ≽ ≻）・比較（≤ < ≥ > =）・1 文字の英字の名前なら、計算エンジンの文字。ほかは null */
 const CLASS_SYMBOLS: Record<string, string> = {
   '\\sim': '∼',
+  '\\approx': '≈',
+  '\\cong': '≅',
+  '\\simeq': '≃',
   '\\preceq': '≼',
   '\\prec': '≺',
   '\\succeq': '≽',
@@ -8867,8 +8880,42 @@ export function numberPair(text: string): { head: string; pair: string } | null 
   return row && /^\(.*\)$/s.test(row.body) && isIntervalText(row.body) ? { head: row.head, pair: row.body.replace(/\s+/g, ' ') } : null
 }
 
+/**
+ * ∀・∃ で動かす、プライムの付いた文字 `\forall a,b,a',b'\in\mathbb N` を、1 つの名前 `{aʹ}` にして変換する（文書 34 の NS6）。
+ * プライムは微分の記号なので、束縛した文字のものだけ。変換の間は、行の中で使っていない番号の文字 a_{71} にしておく。無ければ null
+ */
+function boundPrimes(latex: string): string | null {
+  if (!/\\(?:forall|exists|nexists)/.test(latex) || !/'|\\prime/.test(latex)) return null
+  const primed = "([A-Za-z])((?:'|\\s*\\^\\s*\\{?\\s*(?:\\\\prime\\s*)+\\}?)+)"
+  const names = new Map<string, string>()
+  for (const m of latex.matchAll(/\\(?:forall|exists|nexists)(?![A-Za-z])((?:\s|\\[ ,;!]|\\left|\\right|\\prime|[A-Za-z(),'^{}!])*)/g)) {
+    for (const [, letter, marks] of m[1].matchAll(new RegExp(primed, 'g'))) {
+      const count = marks.replace(/\\prime/g, "'").replace(/[^']/g, '').length
+      const key = letter + "'".repeat(count)
+      if (names.has(key)) continue
+      let k = 70 + count
+      while (new RegExp(`${letter}_\\{?${k}(?!\\d)`).test(latex) || [...names.values()].includes(`${letter}_{${k}}`)) k++
+      names.set(key, `${letter}_{${k}}`)
+    }
+  }
+  if (names.size === 0) return null
+  const plain = latex.replace(new RegExp(`(?<!\\\\[A-Za-z]*)${primed}`, 'g'), (whole, letter: string, marks: string) => names.get(letter + marks.replace(/\\prime/g, "'").replace(/[^']/g, '')) ?? whole)
+  let text = convertLatex(plain)
+  for (const [name, own] of names) text = text.replace(new RegExp(`${own.replace(/[{}]/g, '')}(?!\\d)`, 'g'), `{${name.replace(/'/g, 'ʹ')}}`)
+  return text
+}
+
+/** 括弧で囲った量化の頭 `(\forall x\in A)(\exists y\in B)(…)` は、括弧の無い書き方と同じ */
+function bareQuantifiers(latex: string): string {
+  return latex.replace(/(?:\\left)?\((\s*\\(?:forall|exists|nexists)(?![A-Za-z])(?:[^()\\]|\\(?!left|right)[A-Za-z]+|\\[,;! ])*?)(?:\\right)?\)(?=\s*(?:\\[,;! ]\s*)*(?:\\left)?\()/g, '$1\\,')
+}
+
 function convertLatex(latex: string): string {
-  latex = normalizeExternalLatex(latex)
+  latex = bareQuantifiers(normalizeExternalLatex(latex))
+  // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
+  latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
+  const primes = boundPrimes(latex)
+  if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
@@ -10081,7 +10128,7 @@ function pmodItems(toks: Token[]): Token[] {
         start = k + 1
         break
       }
-      if (depth === 0 && [',', '\\mid', '∣', '\\land', '\\wedge', '\\lor', '\\vee', '\\colon', ':'].includes(t)) {
+      if (depth === 0 && [',', '\\mid', '∣', '\\land', '\\wedge', '\\lor', '\\vee', '\\colon', ':', '\\iff', '\\Leftrightarrow', '\\Longleftrightarrow', '\\Rightarrow', '\\Longrightarrow', '\\implies', '\\lnot', '\\neg'].includes(t)) {
         start = k + 1
         break
       }

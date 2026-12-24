@@ -237,6 +237,11 @@ fn separate_carrier(parts: &[Formula], point: &Expr, half: usize) -> Option<((Se
     Some(((a.clone(), b.clone()), vec![kl, kr]))
 }
 
+/// 関係の記号を、画面に書く字に（`x≈y⇔…` で決めた ≈ は、近似の記号と分けて持つ。[`crate::parser::DEFINED_APPROX`]）
+pub(crate) fn sign_text(name: &str) -> String {
+    name.replace(crate::parser::DEFINED_APPROX, "≈")
+}
+
 /// 中置で読む名前（解析器に渡す）
 pub fn names() -> Vec<String> {
     crate::expand::relation_names().to_vec()

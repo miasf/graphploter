@@ -21,7 +21,7 @@ mod kinds;
 mod points;
 mod statements;
 
-use body::Scan;
+pub(crate) use body::Scan;
 use kinds::{Kind, Taken, KINDS};
 
 /// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）
@@ -137,6 +137,11 @@ thread_local! {
     static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
 }
 
+/// 文の中に、名前 `name` が出てくるか（字句で見る）
+pub(crate) fn uses(text: &str, name: &str) -> bool {
+    Scan::new(text).is_some_and(|s| s.uses(name).next().is_some())
+}
+
 /// 隠れた名前か
 pub(crate) fn hidden(name: &str) -> bool {
     name.contains(MARK)
@@ -181,6 +186,13 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に
+    let Some(read) = crate::textbook::open(src, rows, params)? else { return general(src, rows, params) };
+    Ok(Some(general(&read, rows, params)?.unwrap_or(read)))
+}
+
+/// [`open`] の、一般の定義の所
+fn general(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(src) = indexed(src, rows, params) else { return opened(src, rows, params) };
     Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
 }
