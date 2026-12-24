@@ -188,12 +188,20 @@ pub(crate) fn relation(row: &Row, k: &str, s: &Source, name: &str) -> Result<Sce
         out.note(format!("図は、下から上へ {sign} の順。間に別の元がある線は省いています"));
         g.covers(&mut out, &|a, b| t.has(a, b));
     } else {
-        out.note(format!("図の矢印 a → b は a {sign} b（自分への矢印は小さな輪）"));
+        out.note(format!("図の矢印 a → b は a {sign} b（両向きなら矢じりの無い線、自分へは小さな輪）"));
         for a in 0..n {
             for b in 0..n {
-                if t.has(a, b) {
-                    let lit = broken.is_some_and(|f| f.marks.contains(&[a as u32, b as u32]));
-                    g.arrow(&mut out, a, b, 0, lit, t.has(b, a));
+                if !t.has(a, b) {
+                    continue;
+                }
+                let lit = |a: usize, b: usize| broken.is_some_and(|f| f.marks.contains(&[a as u32, b as u32]));
+                // 両向きの組は 1 本の線。片方が光るなら、その矢印だけ
+                if a != b && t.has(b, a) && !lit(a, b) {
+                    if a < b && !lit(b, a) {
+                        g.link(&mut out, a, b);
+                    }
+                } else {
+                    g.arrow(&mut out, a, b, 0, lit(a, b), a != b && lit(b, a));
                 }
             }
         }

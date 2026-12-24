@@ -74,7 +74,7 @@ impl Graph {
     pub fn arrow(&self, s: &mut Scene, a: usize, b: usize, tone: u8, lit: bool, both: bool) {
         let role = if lit { Role::Warn } else { Role::Main };
         if a == b {
-            let r = 0.13 * self.gap;
+            let r = 0.1 * self.gap;
             let c = [self.at[a][0] + self.out[a][0] * r * 1.9, self.at[a][1] + self.out[a][1] * r * 1.9];
             let ring: Vec<P3> = (0..=24).map(|k| std::f64::consts::TAU * f64::from(k) / 24.0).map(|t| [c[0] + r * t.cos(), c[1] + r * t.sin(), 0.0]).collect();
             s.line(Layer::new(role, &ring).tone(tone));
@@ -82,6 +82,13 @@ impl Graph {
         }
         let Some((p, q)) = self.between(a, b, if both { 0.06 * self.gap } else { 0.0 }) else { return };
         s.arrows.push(Arrow { role, tone, from: p3(p), to: p3(q), tag: String::new() });
+    }
+
+    /// 両向きの組の線（矢じりなし）
+    pub fn link(&self, s: &mut Scene, a: usize, b: usize) {
+        if let Some((p, q)) = self.between(a, b, 0.0) {
+            s.line(Layer::new(Role::Main, &[p3(p), p3(q)]));
+        }
     }
 
     /// 2 点の間の線の両端（点から少し離す。右へ `side` だけずらす）
@@ -101,7 +108,7 @@ impl Graph {
     /// 足りない矢印（破線）
     pub fn missing(&self, s: &mut Scene, a: usize, b: usize) {
         if a == b {
-            let r = 0.13 * self.gap;
+            let r = 0.1 * self.gap;
             let c = [self.at[a][0] + self.out[a][0] * r * 1.9, self.at[a][1] + self.out[a][1] * r * 1.9];
             let ring: Vec<P> = (0..=24).map(|k| std::f64::consts::TAU * f64::from(k) / 24.0).map(|t| [c[0] + r * t.cos(), c[1] + r * t.sin()]).collect();
             s.line(Layer::new(Role::Warn, &dashed(&ring, 0.05 * self.gap)));
@@ -348,15 +355,14 @@ fn rings(o: &Opened, e: u32, gens: &[u32], names: &[String]) -> Graph {
         all.push(v);
     }
     let mut out = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
-    let inner = (size as f64 * 0.2).max(1.1);
+    let inner = (size as f64 * 0.3).max(1.5);
     for (k, ring) in all.iter().rev().enumerate() {
         let r = inner + 1.1 * k as f64;
         for (j, a) in ring.iter().enumerate() {
             let t = std::f64::consts::FRAC_PI_2 - std::f64::consts::TAU * j as f64 / size as f64;
             out.at[*a as usize] = [r * t.cos(), r * t.sin()];
-            // 内側の輪の名前は、掛ける線に重ならない斜めに
-            let t = if k + 1 == all.len() { t } else { t + 0.9 };
-            let far = if k + 1 == all.len() { 1.0 } else { 1.25 };
+            // 名前は、いちばん内側の輪なら中へ、いちばん外なら外へ、間の輪は輪をつなぐ線に重ならない斜めに
+            let (t, far) = if k == 0 { (t, -1.1) } else if k + 1 == all.len() { (t, 1.0) } else { (t + 0.9, 1.1) };
             out.out[*a as usize] = [far * t.cos(), far * t.sin()];
         }
     }

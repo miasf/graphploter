@@ -400,6 +400,9 @@ fn pictures() {
     // 関係: 足りない矢印は破線、光る矢印は 2 本
     let s = scene("a∼b⇔abs(a-b)<=1 ; P=(⦃1,2,3⦄,∼)");
     assert_eq!((warn(&s), s.arrows.iter().filter(|a| a.role == Role::Warn).count()), (1, 2));
+    // 両向きの組は 1 本の線: 1-2・2-3・1-3 の 3 本と、輪 3 つ
+    let s = scene("P=(⦃1,2,3⦄,⦃(1,1),(2,2),(3,3),(1,2),(2,1),(2,3),(3,2),(1,3),(3,1)⦄)");
+    assert_eq!((s.arrows.len(), s.lines.len()), (0, 6));
     // 段の図は、間の線を省く: 1-2, 1-3, 2-6, 3-6
     let s = scene("P=(⦃1,2,3,6⦄,∣)");
     assert_eq!((s.arrows.len(), s.lines[0].len()), (0, 12));
