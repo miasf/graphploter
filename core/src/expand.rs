@@ -5379,14 +5379,17 @@ impl<'a> Expander<'a> {
             });
             // 番号ごとの値で決まらない（|a_n/a_{n+1}| の a_n = 1/2ⁿ が 0 につぶれる）とき、約分した式で決まれば、その式で（文書 33 の TS4）
             let lost = found.as_ref().map_or(true, |f| matches!(f, LimitForm::Report(_, r) if r.value().is_err()));
-            let opened = if lost { crate::views::disc::read::reduced(self, &body, &local) } else { None };
-            return match opened {
-                Some(b) => {
-                    let b = b.substitute(&|name| (name == local).then(|| Expr::Var(var.to_string())));
-                    self.limit_form(op, var, args, &b, graph)
+            // 約分した式を数で調べ直すだけだと、(1 + 2⁻ⁿ)^{2ⁿ} が丸めで 1 に見える。式から正確に決まる値と合うときだけ使う
+            let exact = if lost { crate::views::disc::read::tail_value(self, &local, args, &body) } else { None };
+            if let Some((v, b)) = exact.zip(crate::views::disc::read::reduced(self, &body, &local)) {
+                let b = b.substitute(&|name| (name == local).then(|| Expr::Var(var.to_string())));
+                if let Ok(LimitForm::Report(g, r)) = self.limit_form(op, var, args, &b, graph) {
+                    if r.value().is_ok_and(|w| (w - v).abs() <= 1e-9 * v.abs().max(1.0)) {
+                        return Ok(LimitForm::Report(g, r));
+                    }
                 }
-                None => found.map_err(unsupported),
-            };
+            }
+            return found.map_err(unsupported);
         }
         // 標本が重いので、浅い所で値が決まれば深い所を計算せず、図の標本は残りの計算量に合わせて間引く（文書 2 の X4）
         let mut sampler = BodySampler { x: self, body: &body, vars: vec![local.as_str()] };

@@ -119,6 +119,8 @@ fn unproved_answers_say_so() {
     // 集合には使わない
     let sheet = Sheet::new(&["a_(n+1)=a_(n)^(2)+0.1", "⦃x∣@sum(n,0,∞) a_(n)x^(n) が収束⦄"]).param("a0", 0.3);
     assert!(sheet.error(1).contains("証明できない"), "{}", sheet.error(1));
+    let bad = Sheet::new(&["⦃x∣@sum(n,0,∞) x^(n)/n が収束⦄"]);
+    assert!(bad.error(0).contains("n = 0 の項"), "{}", bad.error(0));
     // 周の上に確かめられない点のある集合も、答えない
     let gaps = Sheet::new(&["⦃z∣(z∈ℂ)∧(@sum(n,1,∞) z^(n^(2))/n が収束)⦄"]);
     assert!(gaps.error(0).contains("確かめられない点"), "{}", gaps.error(0));
@@ -255,6 +257,7 @@ fn off_by_default_and_reasons() {
         ("y=x^(2)", "∞ までの和 Σ のある行"),
         ("y=@sum(n,1,∞) sin(n*x)/n^(2)", "のべき"),
         ("y=@sum(n,0,∞) x^(n)+@sum(n,1,∞) x^(n)/n", "2 つ以上"),
+        ("y=@sum(n,0,∞) x^(n)/n", "n = 0 の項に値がありません"),
     ] {
         let s = on(&[row]).over(0);
         assert!(s.lines.is_empty() && s.notes[0].contains(why), "{row}: {:?}", s.notes);
@@ -312,6 +315,16 @@ fn radius_from_the_definitions() {
             assert!(k.contains("sup S = ") && !k.contains("決められません"), "{a} {row}: {k}");
         }
     }
+}
+
+/// 約分した式を数で調べ直して、丸めの 1 を答えにしない
+#[test]
+fn limits_are_not_taken_from_rounding() {
+    let s = Sets::new().def("a_(n)=2^(-n)").set("line=true");
+    let row = "@lim(n,∞) (1+a_(n))^(((1)/(a_(n))))";
+    let shown = s.read(row).unwrap_or_default();
+    let v = s.mesh(row).values();
+    assert!(!v.iter().skip(5).any(|v| (v - 1.0).abs() < 1e-6), "{shown}: {v:?}");
 }
 
 /// 変数の無い級数の文

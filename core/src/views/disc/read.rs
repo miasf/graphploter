@@ -243,6 +243,10 @@ impl Series {
         });
         let (split, circle) = read.ok_or_else(shape)?;
         let circle = if absolute { circle.and_then(Circle::absolute) } else { circle };
+        // 値の無い項（Σ_{n=0} xⁿ/n の n = 0）があれば、どの点でも和は無い
+        if let Some(j) = (from..from.saturating_add(64)).find(|j| subst(&split.coefficient, "#k", &Term::int(*j)).has_division_by_zero()) {
+            return Err(format!("{k} = {j} の項に値がありません（分母が 0）。始まりの番号を変えてください"));
+        }
         let center = circle::complex(&split.center).ok_or_else(shape)?;
         let g = if names.len() == 2 { g.substitute(&|v| (v == "y").then_some(Expr::Num(0.0))) } else { g };
         let mut out = Series { from, letter, split, circle, complex: has_i || center.im != 0.0, absolute, moving: !used.is_empty(), body: g, var: k.to_string() };
@@ -440,7 +444,7 @@ pub(crate) fn reduced(x: &Expander, body: &Expr, k: &str) -> Option<Expr> {
     let (t, _) = crate::exact::with_work_limit(WORK, || Converter::new(x.defs, x.params).term_with(vec![(k.into(), Term::Sym("n".into()))], &e).ok());
     let out = crate::parser::parse(&crate::exact::latex::to_engine(&t?)).ok()?;
     let out = out.substitute(&|v| (v == "n").then(|| var(k)));
-    (out != *body).then_some(out)
+    (out != *body && !has_recursive(x, &e, k)).then_some(out)
 }
 
 /// 番号の式の、∞ での極限（約分した式が、有理関数か、決まった速さの部分 1 つのとき）
@@ -453,13 +457,29 @@ pub(crate) fn tail_value(x: &Expander, k: &str, args: &[Expr], body: &Expr) -> O
         return Some(v);
     }
     let (t, _) = crate::exact::with_work_limit(WORK, || Converter::new(x.defs, x.params).term_with(vec![(k.into(), Term::Sym("#k".into()))], &e).ok());
-    let t = t?;
-    if !circle::uses(&t, "#k") {
-        return circle::real(&t);
+    settled_limit(&t?)
+}
+
+/// 番号 `#k` → ∞ の有限の極限。有理関数・数と、その絶対値・決まったべき・積だけ
+fn settled_limit(t: &Term) -> Option<f64> {
+    if !circle::uses(t, "#k") {
+        return circle::real(t);
     }
-    // n → ∞ で k の 0 乗の有理関数
-    let (n, d) = crate::exact::poly::to_rational(&t, "#k")?;
-    (n.deg() < d.deg()).then_some(0.0).or_else(|| (n.deg() == d.deg()).then(|| (n.0.last().cloned().zip(d.0.last().cloned())).map(|(a, b)| (a / b).to_f64().value()))?)
+    if let Some((n, d)) = crate::exact::poly::to_rational(t, "#k") {
+        return match n.deg().cmp(&d.deg()) {
+            std::cmp::Ordering::Less => Some(0.0),
+            std::cmp::Ordering::Equal => Some((n.0.last()?.clone() / d.0.last()?).to_f64().value()),
+            std::cmp::Ordering::Greater => None,
+        };
+    }
+    let v = match t {
+        Term::Fn(crate::functions::Func::Abs, v) if v.len() == 1 => settled_limit(&v[0])?.abs(),
+        Term::Mul(v) => v.iter().map(settled_limit).product::<Option<f64>>()?,
+        // 底の極限が正なら、べきは連続
+        Term::Pow(b, e) if !circle::uses(e, "#k") => settled_limit(b).filter(|b| *b > 0.0)?.powf(circle::real(e)?),
+        _ => return None,
+    };
+    v.is_finite().then_some(v)
 }
 
 /// $\limsup\lvert c_k\rvert^{1/k}$ の中身 `body`（$k$ 乗根・$1/k$ 乗）の値。$c_k$ を部分に分けられるときだけ
