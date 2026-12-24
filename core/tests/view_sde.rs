@@ -12,6 +12,14 @@ fn number_after(text: &str, head: &str) -> f64 {
     digits.parse().unwrap_or_else(|_| panic!("数でない: {text}"))
 }
 
+/// 図の行。画面と同じく、数の行 `X_0=1` はスライダー X0 にもする
+fn sheet_of(rows: &[&str]) -> Sheet {
+    rows.iter().fold(Sheet::new(rows), |s, r| match r.split_once('=').map(|(n, v)| (n.replace('_', ""), v.parse::<f64>())) {
+        Some((n, Ok(v))) => s.param(&n, v),
+        _ => s,
+    })
+}
+
 fn line(s: &Scene, name: &str) -> Vec<[f64; 3]> {
     points(s.lines.iter().find(|l| l.name == name).unwrap_or_else(|| panic!("線 {name} が無い: {:?}", s.lines.iter().map(|l| &l.name).collect::<Vec<_>>())))
 }
@@ -43,7 +51,7 @@ fn without_noise_it_is_the_ordinary_equation() {
         // 時刻の間の値 X_{2.3} も
         ("dX_(t)=dt/(2X_(t))", "X_0=1", 2.3, 3.3f64.sqrt()),
     ] {
-        let sheet = Sheet::new(&[eq, start, &format!("y=X_({at})")]);
+        let sheet = sheet_of(&[eq, start, &format!("y=X_({at})")]);
         let v = sheet.graph(2, &[0.0])[0];
         // 段の間は直線でつなぐ・表は単精度なので 10⁻⁵ まで
         assert!((v - want).abs() < 2e-5 * want.abs().max(1.0), "{eq}: {v} と {want}");
@@ -52,7 +60,7 @@ fn without_noise_it_is_the_ordinary_equation() {
         assert!(s.notes.iter().any(|n| n.contains("ふつうの微分方程式")) && s.actions.is_empty(), "{:?}", s.notes);
     }
     // 2 つの行の連立: X' = Y, Y' = −X は (sin, cos)
-    let sheet = Sheet::new(&["dX_(t)=Y_(t)dt", "dY_(t)=-X_(t)dt", "X_0=0", "Y_0=1", "y=X_2", "y=Y_2", "(X_(t),Y_(t))"]);
+    let sheet = sheet_of(&["dX_(t)=Y_(t)dt", "dY_(t)=-X_(t)dt", "X_0=0", "Y_0=1", "y=X_2", "y=Y_2", "(X_(t),Y_(t))"]);
     assert!((sheet.graph(4, &[0.0])[0] - 2f64.sin()).abs() < 1e-5 && (sheet.graph(5, &[0.0])[0] - 2f64.cos()).abs() < 1e-5);
     let s = sheet.scene(6);
     line(&s, "値").iter().for_each(|p| assert!((p[0].hypot(p[1]) - 1.0).abs() < 1e-3));
@@ -62,7 +70,7 @@ fn without_noise_it_is_the_ordinary_equation() {
 #[test]
 fn a_growing_price() {
     let rows = ["dX_(t)=0.1X_(t) dt+0.3X_(t) dW_(t)", "X_0=2", "E[X_2]", "V[X_2]", "E[ ln(X_2)]", "@prob(@cases(1,X_2>2;0))", "E[X_1X_2]"];
-    let sheet = Sheet::new(&rows).set("n", 20_000);
+    let sheet = sheet_of(&rows).set("n", 20_000);
     let grow = 0.2f64.exp();
     near(&sheet, 2, 2.0 * grow, "平均");
     near(&sheet, 3, 4.0 * grow * grow * (0.18f64.exp() - 1.0), "分散");
@@ -73,7 +81,7 @@ fn a_growing_price() {
     // E[X_1X_2] = X_0² e^{3a + b²}
     near(&sheet, 6, 4.0 * (0.3f64 + 0.09).exp(), "2 つの時刻の積の平均");
     // 正確な解 2e^{(a − b²/2)t + bW_t} に、道ごとに合う（同じブラウン運動 W）
-    let sheet = Sheet::new(&["dX_(t)=0.1X_(t) dt+0.3X_(t) dW_(t)", "X_0=2", "(X_3,2e^(0.055*3+0.3W_3))"]);
+    let sheet = sheet_of(&["dX_(t)=0.1X_(t) dt+0.3X_(t) dW_(t)", "X_0=2", "(X_3,2e^(0.055*3+0.3W_3))"]);
     points(&sheet.scene(2).points[0]).iter().for_each(|p| assert!((p[0] / p[1] - 1.0).abs() < 0.01, "{p:?}"));
 }
 
@@ -81,7 +89,7 @@ fn a_growing_price() {
 #[test]
 fn a_pull_towards_the_middle() {
     let rows = ["dX_(t)=- theta X_(t) dt+ sigma dW_(t)", "X_0=3", "E[X_1]", "V[X_1]", "V[X_6]", "{Cov} (X_6,X_7)"];
-    let sheet = Sheet::new(&rows).param("theta", 1.5).param("sigma", 0.8).set("n", 20_000);
+    let sheet = sheet_of(&rows).param("theta", 1.5).param("sigma", 0.8).set("n", 20_000);
     let var = |t: f64| 0.64 / 3.0 * (1.0 - (-3.0 * t).exp());
     near(&sheet, 2, 3.0 * (-1.5f64).exp(), "平均");
     near(&sheet, 3, var(1.0), "分散");
@@ -90,14 +98,14 @@ fn a_pull_towards_the_middle() {
     let l = sheet.read(0).unwrap();
     assert!(l.used_params.contains(&"theta".to_string()) && l.used_params.contains(&"sigma".to_string()), "{:?}", l.used_params);
     // 初めの値も乱数にできる
-    let s = Sheet::new(&["dX_(t)=-X_(t) dt+dW_(t)", "X_0∼N(0,4)", "V[X_1]"]).set("n", 20_000);
+    let s = sheet_of(&["dX_(t)=-X_(t) dt+dW_(t)", "X_0∼N(0,4)", "V[X_1]"]).set("n", 20_000);
     near(&s, 2, 4.0 * (-2f64).exp() + 0.5 * (1.0 - (-2f64).exp()), "初めが乱数");
 }
 
 /// 絵: 道の束・太い 1 本・平均・帯と、時刻の ▶
 #[test]
 fn the_picture_of_the_paths() {
-    let sheet = Sheet::new(&["dX_(t)=-X_(t) dt+0.5 dW_(t)", "X_0=1"]);
+    let sheet = sheet_of(&["dX_(t)=-X_(t) dt+0.5 dW_(t)", "X_0=1"]);
     let s = sheet.scene(0);
     assert_eq!(s.feature, "sde");
     assert!(s.kind.contains("X_t の道（t = 0〜10）"), "{}", s.kind);
@@ -121,13 +129,13 @@ fn the_picture_of_the_paths() {
     let ends: Vec<f64> = grow.data.chunks(2).map(|c| c[1]).collect();
     assert!(ends.windows(2).all(|w| w[1] > w[0]) && *ends.last().unwrap() as usize == main.len() && ends[0] == 1.0);
     // コマの文の時刻と、道の先の点
-    assert!(f.texts[0].starts_with("t = 0：太い道は 1、平均 1、標準偏差 0"), "{}", f.texts[0]);
+    assert!(f.texts[0].starts_with("t = 0：道 1、平均 1、標準偏差 0"), "{}", f.texts[0]);
     // 引き直すと道が変わり、同じ種なら同じ
     assert_eq!((s.actions[0].label.as_str(), &s.actions[0].what), ("引き直す", &Act::Set("seed".into(), "2".into())));
     let at = |seed: u32| line(&sheet.clone().set("seed", seed).scene(0), "道");
     assert!(at(1) == main && at(2) != main && at(2) == at(2));
     // ほかの行も同じ道: 行の種は @X seed で届く
-    let other = Sheet::new(&["dX_(t)=-X_(t) dt+0.5 dW_(t)", "X_0=1", "y=X_(x)"]).set("@X seed", 2);
+    let other = sheet_of(&["dX_(t)=-X_(t) dt+0.5 dW_(t)", "X_0=1", "y=X_(x)"]).set("@X seed", 2);
     let v = other.graph(2, &[2.0])[0];
     assert!((v - height(&at(2), 2.0)).abs() < 1e-6, "{v}");
     // 本数・終わりの時刻・帯の割合
@@ -139,7 +147,7 @@ fn the_picture_of_the_paths() {
 #[test]
 fn finer_steps_follow_the_same_path() {
     let rows = ["dX_(t)=sin(X_(t))dt+0.5cos(X_(t))dW_(t)", "X_0=1", "y=X_3", "y=W_3"];
-    let at = |fine: u32, k: usize| Sheet::new(&rows).set("@X fine", fine).graph(k, &[0.0])[0];
+    let at = |fine: u32, k: usize| sheet_of(&rows).set("@X fine", fine).graph(k, &[0.0])[0];
     assert!((at(4, 3) - at(10, 3)).abs() < 1e-6);
     let (coarse, middle, fine) = (at(5, 2), at(8, 2), at(12, 2));
     assert!((middle - fine).abs() < 0.02 && (middle - fine).abs() < (coarse - fine).abs() + 0.005, "{coarse} {middle} {fine}");
@@ -151,7 +159,7 @@ fn two_equations_in_the_plane() {
     let rows = [
         "dX_(t)=-X_(t) dt+dW_(t)", "dY_(t)=(X_(t)-Y_(t))dt+dB_(t)", "X_0=0", "Y_0=0", "(X_(t),Y_(t))", "{Corr} (W_2,B_2)", "V[W_2]", "X_(t)^(2)", "{Cov} (W_1,W_2)", "(X_(t),Y_(t),W_(t))",
     ];
-    let sheet = Sheet::new(&rows);
+    let sheet = sheet_of(&rows);
     let s = sheet.scene(4);
     assert!(s.feature == "sde" && s.kind.contains("平面の道"), "{}", s.kind);
     assert_eq!(line(&s, "道")[0][..2], [0.0, 0.0]);
@@ -164,7 +172,7 @@ fn two_equations_in_the_plane() {
     assert!(line(&v, "道").iter().all(|p| p[1] >= 0.0) && line(&v, "平均").len() > 100, "{}", v.kind);
     assert!(sheet.clone().solid().scene(9).kind.contains("空間の道"));
     // 同じ W を使う 2 行: 差は揺れない（dX = dW, dY = dt + dW なら Y − X = t）
-    let s = Sheet::new(&["dX_(t)=dW_(t)", "dY_(t)=dt+dW_(t)", "X_0=0", "Y_0=0", "y=Y_3-X_3"]);
+    let s = sheet_of(&["dX_(t)=dW_(t)", "dY_(t)=dt+dW_(t)", "X_0=0", "Y_0=0", "y=Y_3-X_3"]);
     assert!((s.graph(4, &[0.0])[0] - 3.0).abs() < 1e-5);
     // 引き直すのは、ブラウン運動を初めて書いた行だけ
     assert!(!s.scene(0).actions.is_empty() && s.scene(1).actions.is_empty() && s.scene(1).notes.iter().any(|n| n.contains("dX_t の行と同じ")));
@@ -173,7 +181,7 @@ fn two_equations_in_the_plane() {
 /// 引き戻しの無い √ の揺れ（0 以上の過程）: 平均 $a+(X_0-a)e^{-t}$
 #[test]
 fn a_square_root_stays_real() {
-    let sheet = Sheet::new(&["dX_(t)=(a-X_(t))dt+ sqrt(X_(t)) dW_(t)", "X_0=0.5", "E[X_1]"]).param("a", 0.2).set("n", 20_000);
+    let sheet = sheet_of(&["dX_(t)=(a-X_(t))dt+ sqrt(X_(t)) dW_(t)", "X_0=0.5", "E[X_1]"]).param("a", 0.2).set("n", 20_000);
     let s = sheet.scene(0);
     assert!(s.notes.iter().any(|n| n.contains("√ の中")) && !s.notes.iter().any(|n| n.contains("決まらなくなった")), "{:?}", s.notes);
     // 負の側へはみ出した分のずれが少し残る（刻み 1/128）
@@ -191,23 +199,26 @@ fn what_is_missing_is_said() {
         (vec!["dX_(t)=k X_(t)dt+dW_(t)", "X_0=1"], "変数 'k'"),
         (vec!["dX_(t)=dt+dY_(t)", "dY_(t)=dW_(t)", "X_0=1", "Y_0=1"], "代入"),
     ] {
-        let e = Sheet::new(&rows).error(0);
+        let e = sheet_of(&rows).error(0);
         assert!(e.contains(part), "{}: {e}", rows[0]);
     }
-    let e = Sheet::new(&["dX_(t)=dW_(t)", "X_0=1", "y=X"]).error(2);
+    // 初めの値の行は、ふつうのスライダーのまま（過程の行があっても）
+    let l = Sheet::new(&["dX_(t)=-a X_(t)dt+dW_(t)", "X_0=1"]).param("a", 1.0).read(1).unwrap();
+    assert!(l.kind.contains("パラメータ"), "{}", l.kind);
+    let e = sheet_of(&["dX_(t)=dW_(t)", "X_0=1", "y=X"]).error(2);
     assert!(e.contains("時刻"), "{e}");
-    let e = Sheet::new(&["dX_(t)=dW_(t)", "X_0=1", "y=X_(-1)"]).error(2);
+    let e = sheet_of(&["dX_(t)=dW_(t)", "X_0=1", "y=X_(-1)"]).error(2);
     assert!(e.contains("以上"), "{e}");
     // 初めの値は同じ行でもよい
-    assert!(Sheet::new(&["dX_(t)=dW_(t),X_0=1"]).scene(0).kind.contains("道"));
+    assert!(sheet_of(&["dX_(t)=dW_(t),X_0=1"]).scene(0).kind.contains("道"));
     // ほかの行は前のまま: 微分の記号の無い漸化式・測度
-    assert!(Sheet::new(&["X_(n)=n^2"]).kind(0).contains("数列"));
+    assert!(sheet_of(&["X_(n)=n^2"]).kind(0).contains("数列"));
 }
 
 /// スライダーを動かしても、ほかの標本に替わらない（道がなめらかに変わる）
 #[test]
 fn sliders_move_the_same_paths() {
-    let at = |a: f64| line(&Sheet::new(&["dX_(t)=-a X_(t) dt+0.5 dW_(t)", "X_0=1"]).param("a", a).scene(0), "道");
+    let at = |a: f64| line(&sheet_of(&["dX_(t)=-a X_(t) dt+0.5 dW_(t)", "X_0=1"]).param("a", a).scene(0), "道");
     let (p, q) = (at(1.0), at(1.001));
     assert!(p.iter().zip(&q).all(|(a, b)| (a[1] - b[1]).abs() < 0.005) && p != q);
 }

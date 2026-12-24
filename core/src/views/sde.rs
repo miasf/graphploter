@@ -208,6 +208,11 @@ fn processes(lines: &[&str]) -> Vec<String> {
     lines.iter().filter_map(|l| Some(read(l, &|_| false)?.name)).collect()
 }
 
+/// 方程式の行か（決めていない文字を集めるとき、`dt` の d などを数えない）
+pub(crate) fn is_equation(line: &str) -> bool {
+    read(line, &|_| false).is_some()
+}
+
 const LABEL: &str = "確率微分方程式";
 
 /// 引き受けた行の中身
@@ -369,12 +374,7 @@ fn system(name: &str, params: &Params) -> Result<System, String> {
                     }
                 }
             }
-            let mut allowed: Vec<&str> = vars.iter().filter(|v| v.starts_with("sdestate_")).map(String::as_str).collect();
-            allowed.push("t");
-            match crate::eval::param_error_in(&e, &allowed, params) {
-                Some(e) => Err(e),
-                None => Ok(e),
-            }
+            Ok(e)
         };
         drift.push(open(&coefs[0])?);
         let mut own_parts = Vec::new();
@@ -397,8 +397,22 @@ fn system(name: &str, params: &Params) -> Result<System, String> {
             Some((k, text)) => Some((*k, crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?)),
             None => (0..=50).find_map(|k| Some((k, random::start_of(&own, k, params)?))),
         };
+        // 決めていない文字は、初めの値 X_0 も一緒に知らせる（画面が、まとめてスライダーを足すボタンを出す）
+        let mut needed: Vec<Expr> = vec![drift[drift.len() - 1].clone()];
+        needed.extend(parts[parts.len() - 1].iter().map(|p| p.1.clone()));
+        if start.is_none() {
+            needed.push(Expr::Var(format!("{own}0")));
+        }
+        let needed = Expr::Tuple(needed);
+        let mut seen = Vec::new();
+        needed.collect_vars(&mut seen);
+        let mut allowed: Vec<&str> = seen.iter().filter(|v| v.starts_with("sdestate_")).map(String::as_str).collect();
+        allowed.push("t");
+        if let Some(e) = crate::eval::param_error_in(&needed, &allowed, params) {
+            return Err(e);
+        }
         let Some((time, e)) = start else {
-            return Err(crate::eval::param_error_in(&Expr::Var(format!("{own}0")), &[], params).unwrap_or_else(|| format!("{own} の初めの値を {own}_0 = 1 のように決めてください")));
+            return Err(format!("{own} の初めの値を {own}_0 = 1 のように決めてください"));
         };
         if from.is_some_and(|f| f != time) {
             return Err("連立の過程は、初めの時刻をそろえてください（X_0 と Y_0）".into());
@@ -698,6 +712,11 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
     }
     crate::expand::note_used(claim.name());
     let at = x.scalar(index)?;
+    // 初めの値がまだ無いときの X_0 は、決めていない文字のまま（行 X_0 = 1 が、スライダーになるように）
+    let known = |c: &Claim| held(c).is_some_and(|r| r.name != of.name || !r.starts.is_empty());
+    if random::constant(&at, x.params) == Some(0.0) && !known(claim) && (0..=50).all(|k| random::start_of(of.name, k, x.params).is_none()) {
+        return Ok(None);
+    }
     let (id, column, from, _) = paths(of.name, x.params)?;
     let at = match random::constant(&at, x.params) {
         Some(v) if v < from as f64 => return Err(format!("{0} は時刻 {from} から始まるので、{0}_t の t は {from} 以上にしてください（今は {1}）", of.name, short(v))),
@@ -943,13 +962,14 @@ fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bool) -> Resu
     }
     let layer = s.point(Layer::new(Role::Main, &tips(last)[..1]));
     tracks.push(Track { target: Target::Points(layer), part: Part::All, data: frames.iter().flat_map(|k| tips(*k)[0]).collect() });
+    // 有効数字 4 桁（標本の揺れより細かい桁は出さない）。▶ とスライダーで行の数が変わらないように、1 行に収まる長さにする
+    let rough = super::spread::rough;
     let of = |m: &Moment| {
-        let mean = m.mean.iter().map(|v| short(*v)).collect::<Vec<_>>().join(", ");
-        if size == 1 { format!("平均 {mean}、標準偏差 {}", short(m.sd)) } else { format!("平均 ({mean})、平均からの遠さ {}（2 乗の平均の √）", short(m.sd)) }
+        if size == 1 { format!("平均 {}、標準偏差 {}", rough(m.mean[0]), rough(m.sd)) } else { format!("平均からの遠さ {}", rough(m.sd)) }
     };
     if let Some(m) = c.moments.last() {
-        let var = if size == 1 { format!("、分散 {}", short(m.sd * m.sd)) } else { String::new() };
-        s.note(format!("t = {} では {}{var}（標本 {} 個から）", short(m.t), of(m), timing::count_text(count as f64)));
+        let count = timing::count_text(count as f64);
+        s.note(if size == 1 { format!("t = {} の分散 {}（標本 {count} 個から）", short(m.t), rough(m.sd * m.sd)) } else { format!("平均の線と遠さ（2 乗の平均の √）は標本 {count} 個から") });
     }
     if copies > 1 {
         s.note(format!("道 {copies} 本。太い線は {} 本目{}", sample + 1, if size == 1 { format!("、帯は時刻ごとの {}〜{} % の範囲", short(100.0 * band[0]), short(100.0 * band[1])) } else { String::new() }));
@@ -962,8 +982,9 @@ fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bool) -> Resu
             .iter()
             .map(|&k| {
                 let near = c.moments.iter().rev().find(|m| m.t <= times[k] + 1e-12);
-                let own = (0..size).map(|j| short(c.paths[k][j * copies])).collect::<Vec<_>>().join(", ");
-                format!("t = {}：太い道は {own}{}", short(times[k]), near.map_or(String::new(), |m| format!("、{}", of(m))))
+                let own = (0..size).map(|j| rough(c.paths[k][j * copies])).collect::<Vec<_>>().join(", ");
+                let own = if size == 1 { own } else { format!("({own})") };
+                format!("t = {}：道 {own}{}", rough(times[k]), near.map_or(String::new(), |m| format!("、{}", of(m))))
             })
             .collect();
         s.frames = Some(Frames { name: "t".into(), times: frames.iter().map(|k| times[*k]).collect(), at: frames.len() - 1, tracks, texts });

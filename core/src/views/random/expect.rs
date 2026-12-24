@@ -292,6 +292,16 @@ impl<'a> Terms<'a> {
 
     /// 乱数の重なる因子の積の平均
     fn group(&mut self, names: &[Expr], parts: &[Expr]) -> Found<f64> {
+        // 1 次式 1 つなら、分布の平均の式
+        if let [Some((rest, terms))] = parts.iter().map(|p| parts_of(p, self.params)).collect::<Vec<_>>().as_slice() {
+            let mean = terms.iter().try_fold(*rest, |s, (n, d)| match super::moments(n) {
+                Some((Expr::Num(m), _)) if m.is_finite() => Some(s + d * m),
+                _ => None,
+            });
+            if let Some(m) = mean {
+                return Ok(m);
+            }
+        }
         let sources = names.iter().map(Source::of).collect::<Option<Vec<_>>>().ok_or(Failure::Unknown)?;
         let name = |k: usize| format!("#draw{k}");
         let open = |e: &Expr| e.rewrite(&|n: &Expr| names.iter().position(|m| m == n).map(|k| Expr::Var(name(k))));

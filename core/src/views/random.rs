@@ -585,6 +585,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let first = crate::expand::split_subscript(&name).is_some_and(|(_, d)| d == "0");
+    // 過程の初めの値 X_0 = 1（確率微分方程式。sde.rs）は、乱数を使わなければふつうのスライダー・数の定義
+    if first && !mentions(right, known.claims) && crate::expand::split_subscript(&name).is_some_and(|(s, _)| known.claims.get(s).is_some_and(super::sde::is_process)) {
+        return None;
+    }
     if left.contains('(') || first {
         let start = if first { Held::Start(words::rewritten(right, known.claims, &taken).unwrap_or_else(|| right.trim().into())) } else { Held::Passed };
         let mut c = with(&[name], start);
