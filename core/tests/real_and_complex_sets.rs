@@ -105,3 +105,22 @@ fn a_membership_under_the_integral_is_a_pair_of_ends() {
     assert!((value("@intset((t),t∈[0,1]∪[2,3])(t)") - 3.0).abs() < 1e-9);
     assert!((value("@intset((x,y),x∈[0,1],y∈[0,x])(xy)") - 0.125).abs() < 1e-9);
 }
+
+/// 閉包を定義のまま書いた集合 {p ∣ ∀r > 0, ∃s ∈ S, |s − p| < r}。引く順・係数によらない（−1 倍を −0.9999999999999999 倍と測って {0} と言っていた）
+#[test]
+fn a_closure_written_out_keeps_its_ends() {
+    for (s, point, closed) in [
+        ("s∈([0,1])", "s", "[0,1]"),
+        ("s∈((0,2))", "s", "[0,2]"),
+        ("s∈((0,1))", "3s", "[0,3]"),
+        ("s∈((0,1))", "0.7s+0.1", "[0.1,0.8]"),
+        ("s∈((0,1))", "s/3", "[0,1/3]"),
+        ("s∈((-1,1))", "-2s", "[-2,2]"),
+    ] {
+        for gap in [format!("{point}-p"), format!("p-({point})")] {
+            let set = format!("⦃p∣(p∈ℝ)∧(@forall(r∈(0,∞)) @exists({s}) abs({gap})<r)⦄");
+            truth(&new(), &format!("{set}={closed}"), true);
+            truth(&new(), &format!("{set}=⦃0,1⦄"), false);
+        }
+    }
+}

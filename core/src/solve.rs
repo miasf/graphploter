@@ -50,8 +50,21 @@ pub fn quadratic(g: &Expr, v: &str, names: &[&str], params: &Params) -> Option<Q
         a_seen.push(av);
         b_seen.push(bv);
     }
-    let same = |xs: &[f64]| xs.first().copied().filter(|&x0| xs.iter().all(|x| (x - x0).abs() <= 1e-12 * (1.0 + x0.abs())));
-    (checked >= 3).then_some((a, b, c, same(&a_seen), same(&b_seen)))
+    let same = |xs: &[f64], p: &Program| {
+        let x0 = xs.first().copied().filter(|&x0| xs.iter().all(|x| (x - x0).abs() <= 1e-12 * (1.0 + x0.abs())))?;
+        // 確かめる点の端数の丸めを残さない（s − p の s の係数が −0.9999999999999999 だと、p ≤ p が p ≤ 0 になる）
+        let mut out = [C::new(0.0, 0.0)];
+        p.eval_batch(&vec![&[0.0][..]; names.len()], &mut out);
+        let at0 = crate::eval::as_real(out[0]);
+        Some(short(if (at0 - x0).abs() <= 1e-12 * (1.0 + x0.abs()) { at0 } else { x0 }))
+    };
+    (checked >= 3).then(|| (a, b, c, same(&a_seen, &progs[1]), same(&b_seen, &progs[2])))
+}
+
+/// 10 桁までの小数と、丸めの誤差しか違わない値は、その小数（0.30000000000000004 → 0.3）
+fn short(x: f64) -> f64 {
+    let near = format!("{x:.9e}").parse().unwrap_or(x);
+    if (near - x).abs() <= 4.0 * f64::EPSILON * (1.0 + x.abs()) { near } else { x }
 }
 
 /// g = 0 を v について解いた式の並び（v を含まない式。`names` のほかの変数の式）。解けなければ None。
