@@ -1,6 +1,9 @@
+// @ts-ignore node の型を入れていない
+import { existsSync, readFileSync } from 'node:fs'
 // 外積代数の行（文書 40）: LaTeX → 計算エンジンの文と、ほかの行から使う行の名前
 import { latexToSetText, latexToText } from './latex.ts'
 import { exteriorNames } from './exteriorRows.ts'
+import { SAMPLES } from './samples/views/exterior.ts'
 
 const R = String.raw
 function check(name: string, actual: unknown, expected: unknown) {
@@ -38,3 +41,30 @@ check('誘導する写像', names([R`g(u\wedge v)=f(u,v)`]), ['g'])
 check('積の決まり', names([R`e_i^2=0`, R`e_ie_j=-e_je_i`]), ['e', 'e'])
 check('元と空間', names([R`\xi=2e_1\wedge e_3-e_2\wedge e_5`, R`V=\mathbb F_2^3`, R`I=\langle v\otimes v\mid v\in V\rangle`, R`E=T(V)/I`]), ['xi', 'V', 'I', 'E'])
 check('ちがう行', names([R`p\wedge q`, R`x>0\wedge y>0`, R`u\wedge v=5`, R`e_1\wedge e_2=-e_2\wedge e_1`, R`y=e^x`, R`\xi\wedge\xi=0`]), [null, null, null, null, null, null])
+
+// 行列式のサンプル 2 個: 絵を出すのは外積の行だけで、等式の行（D(T)=ad-bc・D(A)=det A）は何も描かない
+const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
+if (!existsSync(wasm)) console.log('exteriorRows: WASM が無いので、絵は飛ばした（npm run wasm -- --fast）')
+else {
+  const api = await import('../wasm-core/graph_core.js')
+  await api.default({ module_or_path: readFileSync(wasm) })
+  const none = new Float64Array(0)
+  const samples = SAMPLES['ベクトル・行列'].filter((s) => /行列式/.test(s.label) && s.items.some((i) => /D\\left\([AT]\\right\)=/.test(i.latex)))
+  check('サンプルの数', samples.length, 2)
+  for (const s of samples) {
+    const flat = 'flat' in s && s.flat === true
+    const sliders = s.items.filter((i) => 'param' in i && i.param)
+    const rows = s.items.filter((i) => !sliders.includes(i)).map((i) => latexToText(i.latex))
+    const names = sliders.map((i) => (i as { param: string }).param)
+    const values = sliders.flatMap((i) => [Number(i.latex.split('=')[1]), 0])
+    const drawn = rows.map((row) => {
+      api.definitions(rows.join('\n'))
+      const r = api.plot(row, new Float64Array([-15, 15, -15, 15, -15, 15]), 60, 24, '', none, names.join(','), new Float64Array(values), '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3), new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, flat, 1, false, 0)
+      return { row, mesh: r.take_positions().length, scene: r.take_scene_data().length }
+    })
+    const equations = drawn.filter((d) => /^D\([AT]\)=/.test(plain(d.row)))
+    check(`${s.label.slice(0, 12)}: 等式の行`, equations.map((d) => [d.mesh, d.scene]), [[0, 0]])
+    const wedge = drawn.find((d) => d.row.includes('∧'))!
+    check(`${s.label.slice(0, 12)}: 外積の行`, [wedge.mesh, wedge.scene > 0], [0, true])
+  }
+}

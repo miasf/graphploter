@@ -3102,7 +3102,7 @@ fn plot_body(
     drop(reading);
     // 今までの道で描いた絵の上に重ねる絵
     let mut overlay = views::take_overlay();
-    equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only));
+    equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only) || exterior::only_value(source));
     // 跳びの端に ○● を描くか（文書 25 の FV20。⚙ の 1 項目）
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
     // 曲面の法線・主方向・平行移動（文書 30 の DF6。面を作った後に重ねる）

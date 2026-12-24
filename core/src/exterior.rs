@@ -85,6 +85,8 @@ thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     /// 今までの道に渡した行の文と、足す注・使った名前
     static NOTES: RefCell<Vec<(String, Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 外積の値だけの行（`D(T)`・`dim Λ^kV`）を書き直した文
+    static VALUES: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
     /// 前に読んだ式の一覧の答え
     static KNOWN: RefCell<Vec<(String, Vec<Fate>)>> = const { RefCell::new(Vec::new()) };
 }
@@ -100,6 +102,11 @@ pub(crate) fn explain(source: &str) {
     let Some((_, notes, uses)) = found else { return };
     notes.iter().for_each(|n| crate::expand::add_note(n));
     mark(&uses);
+}
+
+/// 外積の値だけの行か。高さがその値の平面は、外積の図（平行六面体）を隠すので描かない。値は行に出す（`z=D(T)` と書いた行は描く）
+pub(crate) fn only_value(source: &str) -> bool {
+    VALUES.with(|v| v.borrow().contains(source.trim()))
 }
 
 /// 簡約した項（基底・係数の文・係数が和か）をつないだ字
@@ -229,6 +236,7 @@ fn remember(line: &str, s: Shown) -> String {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     NOTES.with(|s| s.borrow_mut().clear());
+    VALUES.with(|s| s.borrow_mut().clear());
     if !src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_")) {
         return Ok(None);
     }
@@ -256,6 +264,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         match fate(r) {
             Some(Fate::Pass(t, notes, uses)) => {
                 NOTES.with(|n| n.borrow_mut().push((t.trim().into(), notes.clone(), uses.clone())));
+                if t.trim() != r.trim() && !r.contains(['=', '<', '>', '≤', '≥', '≠']) {
+                    VALUES.with(|v| v.borrow_mut().insert(t.trim().into()));
+                }
                 *r = t.clone();
             }
             Some(Fate::Mine(s)) => *r = remember(r, (**s).clone()),

@@ -1005,3 +1005,31 @@ fn names_that_look_like_something_else() {
     has(&k, "成り立たない");
     lacks(&k, "正しい倍率");
 }
+
+/// 値の行・真偽の行は、面も線も描かない（平行六面体を隠す板 z = 6 や、横線 y = 5 を出さない）
+#[test]
+fn values_and_verdicts_draw_nothing() {
+    let drawn = |defs: &str, row: &str, flat: bool| -> usize {
+        graph_core::definitions(&defs.replace(";;", "\n"));
+        let mut m = graph_core::plot(
+            row, &[-15.0, 15.0, -15.0, 15.0, -15.0, 15.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10],
+            &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない: {row}"));
+        m.positions().len() + m.take_scene_data().len()
+    };
+    let solid = "A=⟦2,1,1;1,2,-1;1,1,2⟧;;Ae_1∧Ae_2∧Ae_3=D(A) e_1∧e_2∧e_3";
+    let plane = "A=⟦3,1;1,2⟧;;T(x)=A x;;T(e_1)∧T(e_2)=D(T) e_1∧e_2";
+    for flat in [false, true] {
+        for row in ["D(A)=@det (A)", "D(A)=7", "D(A)", "2D(A)+1", "@dim {Lambda} ^(2)(ℝ^(4))"] {
+            assert_eq!(drawn(solid, row, flat), 0, "{row}");
+        }
+        for row in ["D(T)=3*2-1*1", "D(T)=4", "D(T)"] {
+            assert_eq!(drawn(plane, row, flat), 0, "{row}");
+        }
+        // 図の行と、面・線を頼んだ行は描く
+        assert!(drawn(plane, "T(e_1)∧T(e_2)=D(T) e_1∧e_2", flat) > 0);
+        assert!(drawn(plane, "y=D(T) x", flat) > 0);
+    }
+    assert!(drawn(solid, "z=D(A)", false) > 0);
+}
