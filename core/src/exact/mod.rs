@@ -515,11 +515,11 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     // e^{tA} の行（文書 37 の LN4）: 成分に t の残る行列のまま出す（t に数を入れた値は [`matfun::exact`] が確かめてある）
-    if items.is_none() && c.matrix_function && matches!(t, Term::Matrix(..)) {
+    if items.is_none() && c.matrix_function && matches!(t, Term::Matrix(..) | Term::Tuple(_)) {
         rep.latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: false });
         rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
         rep.engine = latex::to_engine(&t);
-        rep.rules.push("行列の関数: 固有値ごとの射影の和");
+        rep.rules.push("行列・ベクトルの値: 成分ごと（行列の関数は、固有値ごとの射影の和）");
         rep.outcome = Outcome::Found(t);
         return rep;
     }

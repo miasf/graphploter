@@ -9,7 +9,7 @@
 pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
-mod closed;
+pub(crate) mod closed;
 mod eval;
 mod induction;
 mod integral;

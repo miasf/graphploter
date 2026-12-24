@@ -202,7 +202,7 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
 /// 仮引数に数を入れれば計算できることを確かめてから、定義と言う。ほかの行・ほかの誤りは、そのまま
 pub(crate) fn function_row(source: &str, params: &crate::eval::Params, why: String) -> Result<crate::equation::Plot, String> {
     // t のまま成分が出る e^{tA} は、行列の等式と読んだ誤りで来る（文書 37 の LN4 の後）
-    if !why.starts_with(super::matrix_words::EXP_NEEDS_NUMBERS) && !why.contains(crate::equation::MATRIX_EQUATION) {
+    if !why.starts_with(super::matrix_words::EXP_NEEDS_NUMBERS) && !why.starts_with(super::product_integral::END_NEEDS_NUMBER) && !why.contains(crate::equation::MATRIX_EQUATION) {
         return Err(why);
     }
     let made = || -> Option<String> {

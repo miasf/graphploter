@@ -404,6 +404,16 @@ pub fn has_negative(e: &Eigen) -> bool {
     e.groups.iter().any(|g| super::canonical::real_roots(&g.factor, Some(true)) > 0)
 }
 
+/// 和 `t` が和 `s` の有理数倍なら、その数（$-t-u=-(t+u)$）
+fn multiple_of(t: &Term, s: &Term) -> Option<Rat> {
+    let (Term::Add(p), Term::Add(q)) = (t, s) else { return None };
+    let (a, first) = super::term::split_coeff(p.first()?);
+    let b = q.iter().map(super::term::split_coeff).find(|x| x.1 == first)?.0;
+    let c = a / b;
+    let left = super::commands::expand(&add(vec![t.clone(), mul(vec![Term::Num(-c.clone()), s.clone()])]));
+    left.is_zero().then_some(c)
+}
+
 /// $M=sA$（A は有理数の行列）と分ける: (s, A)。零行列は s = 1
 pub fn factor(m: &super::matrix::EMat) -> Option<(Term, super::matrix::EMat)> {
     let Some(first) = m.a.iter().find(|t| !t.is_zero()) else { return Some((Term::one(), m.clone())) };
@@ -417,7 +427,15 @@ pub fn factor(m: &super::matrix::EMat) -> Option<(Term, super::matrix::EMat)> {
         .iter()
         .map(|t| {
             let (c, rest) = super::term::split_coeff(t);
-            let q = if t.is_zero() { Term::zero() } else if rest == s { Term::Num(c) } else { mul(vec![t.clone(), inv.clone()]) };
+            let q = if t.is_zero() {
+                Term::zero()
+            } else if rest == s {
+                Term::Num(c)
+            } else if let Some(c) = multiple_of(t, &s) {
+                Term::Num(c)
+            } else {
+                mul(vec![t.clone(), inv.clone()])
+            };
             q.as_rat().is_some().then_some(q)
         })
         .collect();
