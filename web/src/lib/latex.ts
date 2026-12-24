@@ -1089,9 +1089,9 @@ function convertRow(latex: string): string {
 }
 
 /** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
-const ALGEBRA_SIGN = /\\(?:land|wedge|lor|vee|lnot|neg|Rightarrow|implies|oplus|le|leq|leqslant|ge|geq|geqslant|models|vDash|nvDash|sqcap|sqcup)\s*_/
+const ALGEBRA_SIGN = /(?:\\(?:cdot|times|star|otimes)|\+)\s*_\s*(?:[A-Z]|\{\s*[A-Z](?:_\{?\w+\}?)?\s*\})(?!\s*C)|\\(?:land|wedge|lor|vee|lnot|neg|Rightarrow|implies|oplus|le|leq|leqslant|ge|geq|geqslant|models|vDash|nvDash|sqcap|sqcup)\s*_/
 /** 演算 1 つだけの成分（`\\min`・`\\cap`・`T`・`x\\mapsto…`） */
-const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|sqcap|sqcup|cdot|times)|\\operatorname\{\w+\}|[+*]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
+const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|sqcap|sqcup|cdot|times|sim|preceq|succeq|prec|succ|mid|le|ge|leq|geq|approx|equiv|subseteq|subset)|\\operatorname\{\w+\}|[+*<>|-]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
 
 /**
  * 代数の行 `K=(\{0,1\},\land,\lor,\lnot,0,1;\{1\})` と、代数の演算を使う行（文書 32 の BA2）か。この行の波括弧は、保存した行でも、
@@ -1781,12 +1781,21 @@ class Converter {
       this.i = save
       return false
     }
-    if (!/[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>]\s*$/.test(this.out)) return false
+    if (!/[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>]\s*$/.test(this.out) && !this.structureIndex()) return false
     const before = this.out.trimEnd()
     const sub = this.arg().trim()
     if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
     this.out = `${before}_(${sub})`
     return true
+  }
+
+  /** 構造の名前の添字 a +_G b・a \cdot_R b・a \times_G b（文書 31 の LF6）か。大文字の名前だけ（1+_5C_2・1+_{n}C_r は組合せ） */
+  private structureIndex(): boolean {
+    if (!/[+*×⊗]\s*$/.test(this.out)) return false
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    const rest = this.toks.slice(k).join('')
+    return /^(?:[A-Z]|\{\s*[A-Z](?:_\{?\w+\}?)?\s*\})(?!\s*[CPH](?:_|\{))/.test(rest)
   }
 
   /** 値 \llbracket φ\rrbracket_K（文書 32 の BA2）→ `[\![φ]\!]_K` と同じ `@class([φ],K)` */
@@ -2382,6 +2391,11 @@ class Converter {
     if (t === '_') {
       // 代数の名前の添字 x\land_K y・x\le_K y・\models_K・1_K（文書 32 の BA2）→ `∧_(K)`・`<=_(K)`・`1_(K)`
       if (this.algebraIndex()) return
+      // 構造の単位元 e_{G_1}（文書 31 の LF6）。e だけの字は自然対数の底なので、名前の形にする
+      if (/(?:^|[^\w}])e\s*$/.test(this.out) && /^\{\s*[A-Z]_\{?\w+\}?\s*\}/.test(this.toks.slice(this.i).join(''))) {
+        this.out = `${this.out.trimEnd().slice(0, -1)}{e}_(${this.arg().trim()})`
+        return
+      }
       // 文字の前の添字 _5C_2（{} を書かない形）は、日本式の組合せ・順列
       if (!/[a-zA-Z}]\s*$/.test(this.out)) {
         const save = this.i
@@ -3887,6 +3901,13 @@ class Converter {
     if (this.out.replace(/\s+/g, '') === 'V(' && rest.length === 1 && rest[0] === ')') {
       this.i = this.toks.length
       this.out = items.map((x) => `${x}=0`).join(',')
+      return
+    }
+    // 1 つの元の作る部分群 ⟨a⟩_G（文書 31 の LF6）→ {gen_G}(a)
+    if (items.length === 1 && this.peek() === '_') {
+      this.i++
+      const k = this.arg().trim()
+      this.out += /^[A-Za-z]$/.test(k) ? ` {gen_${k}}(${items[0]}) ` : ` {gen}_(${k})(${items[0]}) `
       return
     }
     if (items.length === 1) throw new LatexError('⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')

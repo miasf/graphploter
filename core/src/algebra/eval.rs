@@ -123,8 +123,52 @@ pub(crate) fn table(k: &str, params: &Params) -> Result<Option<Rc<Algebra>>, Str
     })
 }
 
+/// 値の決まらない組の番号（[`Opened`]）
+pub(crate) const NO_VALUE: u32 = u32::MAX;
+
+/// 演算が台に閉じていなくても作る表（文書 31 の LF6。`crate::structure` が、閉じていない組・決まらない組を見せるのに使う）
+#[derive(Debug, Clone)]
+pub(crate) struct Opened {
+    /// 台の元 n 個と、その後ろに、演算で出てきた台の外の値
+    pub a: Algebra,
+    pub n: usize,
+    /// ∧ の表と、（あれば）∨ の表。`x * n + y` 番目に値の番号。n 以上なら台の外、[`NO_VALUE`] なら値が決まらない
+    pub tables: Vec<Vec<u32>>,
+}
+
+/// 組の行 `k` の、閉じているとは限らない演算の表。台が無限なら `n` は 0。途中で時間が来たら Ok(None)
+pub(crate) fn open_table(k: &str, params: &Params) -> Result<Option<Opened>, String> {
+    let world = super::world();
+    let source = world.source(k)?;
+    let key = crate::timing::digest(&[&"open", &*source, params, &crate::expand::current_defs()]);
+    let mut b = Build::new(&source, world.flavor(&source), params, &key)?;
+    let n = b.a.elems.len();
+    let mut out = Opened { a: b.a.clone(), n, tables: Vec::new() };
+    if n > LARGE {
+        return Err(format!("{k} の元が {n} 個あるので、演算の表を作れません（{LARGE} 個までにしてください）"));
+    }
+    if n == 0 {
+        return Ok(Some(out));
+    }
+    for role in [Role::And, Role::Or] {
+        let Some(op) = source.ops.get(&role) else { continue };
+        let calc = b.calc(role, op)?;
+        let Some(t) = b.fill_open(role, &calc)? else { return Ok(None) };
+        out.tables.push(t);
+    }
+    out.a.elems = std::mem::take(&mut b.a.elems);
+    Ok(Some(out))
+}
+
+/// 台の元を並べたものと、部分集合の元の札（並べられない台は Err）
+pub(crate) fn listed_elements(name: &str, c: &super::Carrier, params: &Params) -> Result<(Vec<Elem>, Vec<String>), String> {
+    let s = Source { name: name.to_string(), carrier: Some(c.clone()), ..Source::default() };
+    let b = Build::new(&s, Flavor::Table, params, "")?;
+    Ok((b.a.elems, b.a.atoms))
+}
+
 /// 数の式の値（分数で計算できなければ None）
-pub(super) fn number(text: &str, params: &Params) -> Option<Rat> {
+pub(crate) fn number(text: &str, params: &Params) -> Option<Rat> {
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
     Truth::new(params).value_at(&[], &e)
 }
@@ -143,6 +187,12 @@ impl Algebra {
             Elem::Set(v) if v.is_empty() => "∅".into(),
             Elem::Set(v) => format!("{{{}}}", v.iter().map(|k| self.atoms[*k as usize].clone()).collect::<Vec<_>>().join(", ")),
         }
+    }
+
+    /// 部分集合の元の札を付ける
+    pub(crate) fn with_atoms(mut self, atoms: Vec<String>) -> Algebra {
+        self.atoms = atoms;
+        self
     }
 
     #[allow(dead_code)]
@@ -169,7 +219,7 @@ impl Algebra {
     }
 
     /// 式に書いた元（数・札・組・集合）の番号
-    fn element(&self, text: &str, params: &Params) -> Option<u32> {
+    pub(crate) fn element(&self, text: &str, params: &Params) -> Option<u32> {
         if let Some(k) = read_element(text, &self.elems, &self.atoms, params).and_then(|e| self.index(&e)) {
             return Some(k);
         }
@@ -244,12 +294,14 @@ struct Build<'a> {
     key: &'a str,
     a: Algebra,
     at: BTreeMap<Elem, u32>,
+    /// 台の元の数（[`Build::fill_open`] が、台の外の値を後ろに足す前の数）
+    base: Option<usize>,
 }
 
 impl<'a> Build<'a> {
     fn new(s: &'a Source, flavor: Flavor, params: &'a Params, key: &'a str) -> Result<Build<'a>, String> {
         let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp) };
-        let mut b = Build { s, flavor, params, key, a, at: BTreeMap::new() };
+        let mut b = Build { s, flavor, params, key, a, at: BTreeMap::new(), base: None };
         b.elements()?;
         b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
         Ok(b)
@@ -480,7 +532,8 @@ impl<'a> Build<'a> {
                         OpDef::Sign('⊕') => format!("@bxor({a},{b})"),
                         OpDef::Sign('⇒') => format!("@bimp({a},{b})"),
                         OpDef::Sign('¬') => format!("@bnot({a})"),
-                        OpDef::Sign(c @ ('+' | '*')) => format!("{a}{c}{b}"),
+                        OpDef::Sign('×') => format!("{a}*{b}"),
+                        OpDef::Sign(c @ ('+' | '-' | '*')) => format!("{a}{c}{b}"),
                         _ => return None,
                     })
                 };
@@ -577,6 +630,60 @@ impl<'a> Build<'a> {
         Ok(Some(out))
     }
 
+    /// [`Build::fill`] と同じ表で、台の外の値にも番号を付けて足し、止まらない
+    fn fill_open(&mut self, role: Role, calc: &Calc) -> Result<Option<Vec<u32>>, String> {
+        if let Calc::Listed(t) = calc {
+            return Ok(Some(t.clone()));
+        }
+        let base = self.base.unwrap_or(self.a.elems.len());
+        self.base = Some(base);
+        let key = format!("{} {} open", self.key, role.tail());
+        type State = (Vec<u32>, Vec<Elem>);
+        let (state, job) = match crate::timing::resume::<State>(&key) {
+            crate::timing::Resumed::Done(v) => {
+                crate::timing::save(&key, v.clone(), true);
+                self.a.elems = v.1;
+                self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
+                return Ok(Some(v.0));
+            }
+            crate::timing::Resumed::Paused(v) => {
+                crate::timing::save(&key, v, false);
+                return Ok(None);
+            }
+            crate::timing::Resumed::Continue(v) => (v, crate::timing::job()),
+        };
+        let mut out = Vec::new();
+        if let Some((table, elems)) = state {
+            out = table;
+            self.a.elems = elems;
+            self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
+        }
+        let mut truth = Truth::new(self.params);
+        for k in out.len()..base * base {
+            if k % 64 == 63 && job.out_of_time() {
+                crate::timing::note_unfinished(&format!("{} の演算の表 {} / {} まで", self.name(), k, base * base));
+                crate::timing::save(&key, (out, self.a.elems.clone()), false);
+                return Ok(None);
+            }
+            let code = match self.apply(&mut truth, calc, &[(k / base) as u32, (k % base) as u32]) {
+                None => NO_VALUE,
+                Some(v) => match self.at.get(&v) {
+                    Some(c) => *c,
+                    None => {
+                        let c = self.a.elems.len() as u32;
+                        self.at.insert(v.clone(), c);
+                        self.a.elems.push(v);
+                        c
+                    }
+                },
+            };
+            out.push(code);
+        }
+        crate::expand::note_params(&truth.used);
+        crate::timing::save(&key, (out.clone(), self.a.elems.clone()), true);
+        Ok(Some(out))
+    }
+
     /// 見せる演算の記号
     fn sign(&self, role: Role) -> char {
         if self.s.single { single_sign(self.s) } else { role.sign() }
@@ -667,8 +774,11 @@ impl<'a> Build<'a> {
 
 /// 構造の演算の記号
 pub(crate) fn single_sign(s: &Source) -> char {
-    match s.ops.get(&Role::And) {
-        Some(OpDef::Sign(c)) => *c,
+    match (s.sign, s.ops.get(&Role::And)) {
+        (Some(c), _) => c,
+        (_, Some(OpDef::Sign('*'))) => '·',
+        (_, Some(OpDef::Sign('-'))) => '−',
+        (_, Some(OpDef::Sign(c))) => *c,
         _ => '∘',
     }
 }
@@ -825,6 +935,18 @@ impl Walk<'_> {
         match bare(a) {
             Ast::Name(n, _) if self.env.iter().any(|e| e.0 == *n) => Ok(self.env.iter().rev().find(|e| e.0 == *n).map_or(0, |e| e.1)),
             Ast::Const(_, one) => self.constant(*one),
+            Ast::Short(_, short, args) => {
+                let e = self.f.zero.ok_or_else(|| format!("{} には単位元がありません", self.a.name))?;
+                match (short, args.as_slice()) {
+                    (super::Short::Unit, _) => Ok(e),
+                    (super::Short::Inverse, [x]) => {
+                        let x = self.value(x)?;
+                        let found = (0..self.f.n as u32).find(|&y| self.f.meet(x, y) == e && self.f.meet(y, x) == e);
+                        found.ok_or_else(|| format!("{} の元 {} には逆元がありません", self.a.name, self.a.text(x)))
+                    }
+                    _ => Err(format!("ord・剰余類などは、元が数の構造の式か、それだけの行で使えます（{} の元は組か札です）", self.a.name)),
+                }
+            }
             Ast::Op(_, role, args) => {
                 let v: Vec<u32> = args.iter().map(|x| self.value(x)).collect::<Result<_, _>>()?;
                 let none = || format!("{} の {} が決まっていません（代数の行か、演算の行で決めてください）", self.a.name, role.sign());
@@ -845,6 +967,25 @@ impl Walk<'_> {
         match bare(a) {
             Ast::Set(k) if *k == self.a.name => Ok((0..self.f.n as u32).collect()),
             Ast::Group(o, v, _) if o.trim() == "⦃" && v.iter().all(|x| !x.1.contains('∣')) => v.iter().map(|x| self.value(&x.0)).collect(),
+            Ast::Short(_, super::Short::Span, args) => {
+                let e = self.f.zero.ok_or_else(|| format!("{} には単位元がありません", self.a.name))?;
+                let a = self.value(&args[0])?;
+                let mut out = vec![e];
+                let mut x = a;
+                while !out.contains(&x) {
+                    out.push(x);
+                    x = self.f.meet(x, a);
+                }
+                out.sort_unstable();
+                Ok(out)
+            }
+            Ast::Short(_, super::Short::Coset(right), args) => {
+                let (a, h) = (self.value(&args[0])?, self.range(&args[1])?);
+                let mut out: Vec<u32> = h.into_iter().map(|h| if *right { self.f.meet(h, a) } else { self.f.meet(a, h) }).collect();
+                out.sort_unstable();
+                out.dedup();
+                Ok(out)
+            }
             a => Err(format!("範囲 {} は、{} か、その元を並べた {{…}} にしてください", raw(a).trim(), self.a.name)),
         }
     }
@@ -1117,6 +1258,21 @@ pub(crate) fn statement(k: &str, asked: &Asked, params: &Params) -> Result<Answe
     if let Ast::Set(_) = row {
         return Ok(Answer::Value(format!("{{{}}}", (0..f.n as u32).map(|e| a.text(e)).collect::<Vec<_>>().join(", "))));
     }
+    // 位数・部分群・剰余類だけの行（元が組か札の構造）
+    let list = |v: Vec<u32>| Answer::Value(format!("{{{}}}（{} 個）", v.iter().map(|e| a.text(*e)).collect::<Vec<_>>().join(", "), v.len()));
+    match row {
+        Ast::Short(_, super::Short::Order, args) => {
+            let e = f.zero.ok_or_else(|| format!("{k} には単位元がありません"))?;
+            let x = w.value(&args[0])?;
+            let (mut n, mut y) = (1, x);
+            while y != e && n <= f.n {
+                (n, y) = (n + 1, f.meet(y, x));
+            }
+            return if y == e { Ok(Answer::Value(n.to_string())) } else { Err(format!("{} は、何回掛けても単位元になりません", a.text(x))) };
+        }
+        Ast::Short(_, super::Short::Span | super::Short::Coset(_), _) => return w.range(row).map(list),
+        _ => {}
+    }
     if !is_statement(row) {
         return w.value(row).map(|v| Answer::Value(a.text(v)));
     }
@@ -1146,6 +1302,27 @@ pub(crate) fn statement(k: &str, asked: &Asked, params: &Params) -> Result<Answe
             Ok(Answer::Unfinished(w.leaves))
         }
     }
+}
+
+/// 構造 `k` の部分集合を書いた文（⟨a⟩_G・{…}・集合の名前）の、元の番号
+pub(crate) fn subset(k: &str, asked: &Asked, params: &Params) -> Result<Vec<u32>, String> {
+    let a = table(k, params)?.ok_or_else(|| format!("{k} の表を作っている途中です"))?;
+    let f = a.finite.as_ref().ok_or_else(|| format!("{k} の台は有限ではありません"))?;
+    let mut w = Walk { a: &a, f, params, env: Vec::new(), seen: HashMap::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new() };
+    let mut out = match w.range(&asked.0) {
+        Ok(v) => v,
+        Err(e) => {
+            // 名前・条件で書いた集合
+            let world = super::world();
+            let text = world.render(&asked.0)?;
+            let points = crate::value_logic::finite::points(text.trim(), params).ok_or(e)?;
+            let at = |mut p: Vec<Rat>| if p.len() == 1 { Elem::Num(p.remove(0)) } else { Elem::Tuple(p) };
+            points.into_iter().map(at).map(|e| a.index(&e).ok_or_else(|| format!("{text} に、{k} の台に無い元が入っています"))).collect::<Result<_, _>>()?
+        }
+    };
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
 }
 
 /// 順序だけから束を作る（BA5・BA10 が使う）: $x\land y$ は最大の下界、$x\lor y$ は最小の上界。無い組があれば、その組と「下・上」
@@ -1178,7 +1355,7 @@ pub(crate) fn from_tables(name: &str, elems: Vec<Elem>, finite: Finite) -> Algeb
 }
 
 /// 無限の台の文を、今までの判定で調べる
-pub(super) fn judged(text: &str, params: &Params) -> Option<crate::judge::Answer> {
+pub(crate) fn judged(text: &str, params: &Params) -> Option<crate::judge::Answer> {
     let f: Formula = crate::parser::parse_formula(text, &crate::expand::names()).ok()?;
     let (answer, used) = crate::judge::decide(&f, params)?;
     crate::expand::note_params(&used);

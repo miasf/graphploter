@@ -200,7 +200,7 @@ fn declared(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     // 代数の行 K=(D,gcd,lcm,…)・x∧_(K)y（文書 32 の BA2）: 演算を隠れた定義にしてから、呼び出しを具体化し、使う所を書き直す
     let Some(read) = crate::algebra::declare(src, rows, params) else { return instantiated(src, rows, params) };
     let opened = instantiated(&read, rows, params)?.unwrap_or(read);
-    let done = crate::algebra::rewrite(&opened, rows)?;
+    let done = crate::algebra::rewrite(&opened, rows, params)?;
     Ok(Some(done.unwrap_or(opened)))
 }
 

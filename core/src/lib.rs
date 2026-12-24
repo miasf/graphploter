@@ -14,6 +14,7 @@
 pub mod adaptive;
 pub mod affine;
 pub(crate) mod algebra;
+pub(crate) mod structure;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;

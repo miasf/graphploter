@@ -36,8 +36,10 @@ pub use eval::{Algebra, Elem};
 // find・from_order・from_tables・models は、BA5〜BA10 の担当が使う口
 #[allow(unused_imports)]
 pub(crate) use eval::{find, from_order, from_tables, models, Verdict};
-pub(crate) use read::{OpTable, Role, Source};
-use read::{Form, Lines, OpDef};
+pub(crate) use read::{plane, Carrier, Form, OpDef, OpTable, Role, Shape, Source};
+use read::Lines;
+pub(crate) use read::residues;
+pub(crate) use rewrite::substitute;
 use rewrite::{Ast, Reader, Sign};
 
 /// 代数の演算を、式の中でどう計算するか
@@ -49,6 +51,25 @@ pub(crate) enum Flavor {
     Sets,
     /// 札・組・演算表: 番号の表だけ
     Table,
+}
+
+/// 構造の名前を添字に付ける短い書き方（文書 31 の LF6）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Short {
+    /// 単位元 $e_G$
+    Unit,
+    /// 逆元 $\operatorname{inv}_G(a)$
+    Inverse,
+    /// 位数 $\operatorname{ord}_G(a)$
+    Order,
+    /// 1 つの元の作る部分群 $\langle a\rangle_G$
+    Span,
+    /// 剰余類 $a\star_GH$（真なら $H\star_Ga$）
+    Coset(bool),
+    /// 距離 $d_X(p,q)$
+    Distance,
+    /// 球 $B_X(c,r)$（真なら閉じた球）
+    Ball(bool),
 }
 
 /// 式の一覧から読んだ代数の全部
@@ -65,6 +86,14 @@ pub struct World {
     sliders: BTreeSet<String>,
     /// ∀ の文の中に並べて書いた集合 ⦃1,2⦄ に付けた、隠れた名前の定義の行（等式の中に直に書くと読めないため）
     listed: RefCell<BTreeSet<String>>,
+    /// 行に出てきた短い書き方の、値の表が要る構造（[`crate::structure::short`] が隠れた定義を足す）
+    asked: RefCell<BTreeSet<(String, Short, String)>>,
+    /// 構造の間の矢印の写像
+    arrows: BTreeMap<String, crate::structure::maps::Sides>,
+    /// 引数の無い定義の右辺（点の名前 P の成分・集合の名前かどうか）
+    values: BTreeMap<String, String>,
+    /// 集合と読める名前
+    sets: BTreeSet<String>,
 }
 
 /// `views/algebra.rs` が答える行
@@ -78,6 +107,8 @@ pub(crate) enum Query {
     Table(OpTable),
     /// 妥当・帰結
     Models(Asked),
+    /// 剰余類の全体 G/H（H の文と、その見せ方）
+    Cosets(String, Asked, String),
     /// 番号の表で調べる文か値
     Statement(String, Asked),
     /// 文字の無い文（計算エンジンの文と、使った代数）
@@ -109,7 +140,7 @@ thread_local! {
 }
 
 /// 隠れた定義の名前 `{Kǀand}`
-fn hidden(k: &str, tail: &str) -> String {
+pub(crate) fn hidden(k: &str, tail: &str) -> String {
     let clean: String = k.chars().filter(|c| c.is_alphanumeric()).collect();
     format!("{{{clean}{MARK}{tail}}}")
 }
@@ -130,7 +161,7 @@ const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_("
 
 /// 代数の書き方があるかもしれない行か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
 }
 
 /// `K=(集合, …)` の形か
@@ -161,9 +192,11 @@ impl World {
             out.rows.insert(l.clone(), key.clone());
             out.sources.insert(key.clone(), source.map(|s| Rc::new(Source { name: key, sliders: table.mentions(l), ..s })));
         }
+        let mut starred: BTreeMap<char, OpDef> = BTreeMap::new();
         for l in lines {
             let Some((c, of, op)) = table.operation(l) else { continue };
             let Some(k) = of else {
+                starred.entry(c).or_insert(op);
                 out.stars.entry(c).or_insert(star_name(c));
                 continue;
             };
@@ -198,9 +231,22 @@ impl World {
                 out.names.insert(name);
             }
         }
+        out.values = table.values();
+        out.sets = out.values.keys().filter(|n| table.carrier(&crate::views::written(n)).is_some()).cloned().collect();
         for (k, s) in out.sources.iter_mut() {
             let Ok(source) = s else { continue };
             let flavor = flavor(source, &table);
+            // 元が組のとき、決めた記号 ⋆ は成分の文字の付いた右辺で計算する（隠れた関数は、組を受け取れない）
+            if flavor == Ok(Flavor::Table) {
+                let s = Rc::make_mut(source);
+                for op in s.ops.values_mut() {
+                    if let OpDef::Sign(c) = op {
+                        if let Some(rule) = starred.get(c) {
+                            (s.sign, *op) = (Some(*c), rule.clone());
+                        }
+                    }
+                }
+            }
             match flavor.and_then(|f| definitions(k, source, f, &out.stars).map(|_| f)) {
                 Ok(f) => {
                     out.flavors.insert(k.clone(), f);
@@ -209,6 +255,19 @@ impl World {
             }
         }
         out
+    }
+
+    /// 剰余類の全体の行 `G/H`（G が演算 1 つの構造）
+    fn quotient<'t>(&self, line: &'t str) -> Option<(String, &'t str)> {
+        let (g, h) = line.trim().split_once('/')?;
+        let k = crate::views::unwritten(g);
+        let one = self.sources.get(&k)?.as_ref().is_ok_and(|s| s.shape == Shape::One);
+        (one && !h.contains('/') && !h.contains('=')).then_some((k, h.trim()))
+    }
+
+    /// 構造の間の矢印の写像の両側
+    pub(crate) fn arrow(&self, f: &str) -> Option<&crate::structure::maps::Sides> {
+        self.arrows.get(f)
     }
 
     /// 代数の名前か
@@ -222,7 +281,7 @@ impl World {
         self.sources.contains_key(n) || n.starts_with(char::is_uppercase)
     }
 
-    fn source(&self, k: &str) -> Result<Rc<Source>, String> {
+    pub(crate) fn source(&self, k: &str) -> Result<Rc<Source>, String> {
         match self.sources.get(k) {
             Some(Ok(s)) => Ok(s.clone()),
             Some(Err(e)) => Err(e.clone()),
@@ -250,6 +309,9 @@ impl World {
 
 /// 元の種類と演算から、計算のしかたを決める
 fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
+    if !s.shape.operates() {
+        return Ok(Flavor::Rule);
+    }
     let tables = s.ops.values().any(|o| matches!(o, OpDef::Table(_)));
     let Some(c) = &s.carrier else {
         return if tables { Err(format!("{} の台（元の集合）が決まっていません", s.name)) } else { Ok(Flavor::Rule) };
@@ -289,11 +351,16 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
     }
     if let Some(c) = s.carrier.as_ref().filter(|c| !c.named) {
         let text = match c.form {
+            Form::Infinite if plane(&c.text).is_some() => c.text.clone(),
             Form::Infinite => format!("⦃q∣q∈({})⦄", c.text),
             Form::Listed(_) => format!("({})", c.text),
             _ => c.text.clone(),
         };
         out.push(format!("{}={text}", hidden(k, "set")));
+    }
+    if !s.shape.operates() {
+        out.extend(crate::structure::definitions(k, s, stars)?);
+        return Ok(out);
     }
     for (role, op) in &s.ops {
         let (params, body) = match op {
@@ -302,7 +369,8 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
                 let args = if *role == Role::Not { "x" } else { "x,y" };
                 let body = match op {
                     OpDef::Sign('¬') => "¬x".to_string(),
-                    OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '*')) => format!("x{c}y"),
+                    OpDef::Sign('×') => "x*y".to_string(),
+                    OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '-' | '*')) => format!("x{c}y"),
                     OpDef::Sign(c @ ('⋆' | '⊗' | '⊓' | '⊔')) => match stars.get(c) {
                         Some(f) => format!("{f}(x,y)"),
                         None => return Err(format!("{k} の演算 {c} が決まっていません（x {c} y = … の行を書いてください）")),
@@ -316,6 +384,8 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
                 (args.to_string(), body)
             }
         };
+        // ℤ/nℤ の演算は、n で割った余り
+        let body = s.modulus.map_or(body.clone(), |n| format!("mod({body},{n})"));
         out.push(format!("{}({params})={body}", hidden(k, role.tail())));
     }
     // 決めていない含意は ¬a∨b（もう 1 つの定義と同じ値かは、verify が確かめる。D4）
@@ -339,7 +409,7 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let listed = lines.len();
     lines.extend(rows.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty() && !src.lines().any(|l| l.trim() == *r)));
-    let world = World::read(&lines, params);
+    let mut world = World::read(&lines, params);
     let table = Lines::read(&lines, params);
     let mut memory = Memory::default();
     // 行が、代数を決める行か
@@ -361,7 +431,16 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
         let (left, right) = l.split_once('=')?;
         right.trim().starts_with("@optable").then(|| table.tables.get(&crate::expand::set_def_name(left)).cloned().map(Query::Table)).flatten()
     };
-    let mut out: Vec<String> = Vec::new();
+    // 構造の間の矢印の写像 f: G → H と、ker f・im f
+    let side = |t: &str| crate::structure::maps::side(&world, t, &|n| table.modulus(n).ok());
+    let mut arrows = BTreeMap::new();
+    for l in &lines {
+        if let Some((name, _, sides)) = crate::structure::maps::arrow(l, &side) {
+            arrows.entry(name).or_insert(sides);
+        }
+    }
+    let opened_line = |l: &str| crate::structure::maps::arrow(l, &side).map(|a| a.1).or_else(|| crate::structure::maps::kernels(l, &arrows)).unwrap_or_else(|| l.to_string());
+    let mut out: Vec<String> = arrows.values().flat_map(|s| [&s.from, &s.to]).filter_map(|s| s.definition()).collect::<BTreeSet<_>>().into_iter().collect();
     for l in &lines[..listed] {
         match query(l) {
             Some(Query::Operation(..)) => {
@@ -371,7 +450,7 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
                 }
             }
             Some(_) => {}
-            None => out.push(l.clone()),
+            None => out.push(opened_line(l)),
         }
     }
     for (k, s) in &world.sources {
@@ -383,8 +462,11 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
         if let Some(q) = query(r.trim()) {
             *r = marker(memory.queries.len());
             memory.queries.push(q);
+        } else {
+            *r = opened_line(r.trim());
         }
     }
+    world.arrows = arrows;
     memory.world = Rc::new(world);
     MEMORY.with(|m| *m.borrow_mut() = memory);
     Some(out.join("\n"))
@@ -403,7 +485,7 @@ pub(crate) fn query(line: &str) -> Option<Query> {
     MEMORY.with(|m| m.borrow().queries.get(k).cloned())
 }
 
-fn world() -> Rc<World> {
+pub(crate) fn world() -> Rc<World> {
     MEMORY.with(|m| m.borrow().world.clone())
 }
 
@@ -423,7 +505,7 @@ pub(crate) fn residuum(n: &str) -> bool {
 }
 
 /// [`declare`] で読んだ代数の書き方を、定義の行と読む行の中で書き直す（一般の定義を具体化した後に呼ぶ）
-pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, String> {
+pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let world = world();
     let star = !world.stars.contains_key(&'⋆');
     let plain = |l: &str| if star && l.contains('⋆') { l.replace('⋆', "*") } else { l.to_string() };
@@ -454,6 +536,8 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         out.push(new.unwrap_or(l));
     }
     MEMORY.with(|m| m.borrow_mut().inner = inner);
+    // ほかの行の短い書き方（その行の誤りは、この行の誤りにしない）
+    let others = std::mem::take(&mut *world.asked.borrow_mut());
     let sets = |used: &BTreeSet<String>| used.iter().any(|k| world.flavors.get(k) == Some(&Flavor::Sets));
     let mut own: Vec<String> = Vec::new();
     for r in rows.iter_mut() {
@@ -461,6 +545,21 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
             continue;
         }
         *r = plain(r);
+        if let Some((k, h)) = world.quotient(r) {
+            if let Some(a) = Reader::new(h, &world).and_then(|x| x.whole().ok()) {
+                own.push(k.clone());
+                let text = match h.split_once("gen").map(|x| x.1).and_then(|t| t.rsplit_once('(')) {
+                    Some((_, x)) => format!("⟨{}⟩", x.trim_end_matches(')')),
+                    None => h.trim().replace('⦃', "{").replace('⦄', "}"),
+                };
+                *r = MEMORY.with(|m| {
+                    let mut m = m.borrow_mut();
+                    m.queries.push(Query::Cosets(k, Asked(Rc::new(a)), text));
+                    marker(m.queries.len() - 1)
+                });
+                continue;
+            }
+        }
         let Some(reader) = Reader::new(r, &world) else { continue };
         let a = match reader.whole() {
             Ok(a) => a,
@@ -513,11 +612,16 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         };
     }
     out.extend(world.listed.borrow().iter().cloned());
+    // e_G・ord_G(a) など: 構造の表から作る隠れた定義
+    let asked = world.asked.borrow().clone();
+    if !asked.is_empty() || !others.is_empty() {
+        out.extend(crate::structure::short::definitions(&out.join("\n"), &asked, &others, params)?);
+    }
     // 使った代数の名前（その行が変わったら、計算し直す）
     let from = |k: &String| -> Vec<String> { [k.clone()].into_iter().chain(world.sources.get(k).and_then(|s| s.as_ref().ok()).into_iter().flat_map(|s| s.from.clone())).collect() };
     let mut origins: Vec<(String, Vec<String>)> = Vec::new();
     for k in world.sources.keys() {
-        for tail in ["and", "or", "not", "imp", "set", "top"] {
+        for tail in ["and", "or", "not", "imp", "set", "top", "dist", "act", "unit", "inv", "ord"] {
             origins.push((hidden(k, tail).trim_matches(['{', '}']).to_string(), from(k)));
         }
     }
@@ -588,7 +692,8 @@ pub(crate) fn verify(rows: &mut [String], params: &Params) -> Result<Vec<String>
     }
     crate::expand::isolated(|| {
         for k in used.iter().filter(|k| world.sources.contains_key(*k)) {
-            if world.source(k)?.carrier.is_some() {
+            let s = world.source(k)?;
+            if s.shape.operates() && s.carrier.is_some() {
                 eval::table(k, params)?;
             }
         }
@@ -780,5 +885,5 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
 
 /// 字句が代数の添字を取る演算か（一般の定義の引数の種類「代数」の見分け）
 pub(crate) fn takes_index(t: &Tok) -> bool {
-    matches!(t, Tok::Rel(_)) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
+    matches!(t, Tok::Rel(_) | Tok::Plus | Tok::Star | Tok::Cross) || matches!(t, Tok::Sym('⋆' | '⊗')) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
 }

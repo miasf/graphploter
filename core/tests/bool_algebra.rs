@@ -382,7 +382,10 @@ fn algebras_in_other_notations() {
 #[test]
 fn structures_with_one_operation() {
     assert!(kind("G=(⦃0,1,2,3,4,5⦄,(a,b)↦ mod (a+b,6))").starts_with("可換群 G（元 6 個"));
-    error("G=(⦃0,1,2,3,4,5⦄,+)", "1 + 5 = 6 が、G の台に入りません");
+    // 閉じていない組の行は、誤りでなく、表の図でその組を見せる（文書 31 の LF6）。使う行は誤りのまま
+    let s = scene("G=(⦃0,1,2,3,4,5⦄,+)");
+    assert!(s.kind.starts_with("構造 G") && s.notes.iter().any(|n| n.starts_with("× 閉じている（反例 1 + 5 = 6 が台に入りません")), "{:?}", s.notes);
+    error("G=(⦃0,1,2,3,4,5⦄,+) ; @forall(a∈G) a⋆_(G)0=a", "1 + 5 = 6 が、G の台に入りません");
     assert!(kind("G=(⦃1,-1⦄,*)").starts_with("可換群 G（元 2 個"));
     let s = scene("G=(⦃0,1,2,3⦄,(a,b)↦ mod (ab,4))");
     assert!(s.kind.starts_with("構造 G") && s.notes.iter().any(|n| n.starts_with("× 逆元（反例 a = 0")), "{:?}", s.notes);
