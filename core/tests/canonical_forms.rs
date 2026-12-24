@@ -349,6 +349,7 @@ fn pictures_follow_the_numbers() {
     let vector = Sheet::new(&["A=⟦0,1;-1,0⟧", "x'=A x"]).kind(1);
     let plain = Sheet::new(&["A=⟦0,1;-1,0⟧", "⟦x';y'⟧=A ⟦x;y⟧"]).kind(1);
     assert!(vector.starts_with(plain.split('（').next().unwrap()), "{vector} / {plain}");
+    assert_eq!(Sheet::new(&["A=⟦0,1;-1,0⟧", "{vec_x} '=A {vec_x}"]).kind(1), vector);
     // v, Av, A²v の関係: A²v = 5Av + 2v（(1,2;3,4)）
     let s = Sheet::new(&["{minpoly} (⟦1,2;3,4⟧,(1,0))"]).scene(0);
     assert!(s.notes.iter().any(|n| n == "A²v = 2v + 5Av"), "{:?}", s.notes);

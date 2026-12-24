@@ -494,7 +494,7 @@ pub(crate) fn named_value(x: &mut Expander, name: &str, at: &Expr) -> Result<Exp
 pub(crate) fn vector_equation(source: &str, params: &Params) -> Option<String> {
     let (left, right) = source.split_once('=')?;
     let (left, right) = (left.trim(), right.trim());
-    let x = left.strip_suffix("'")?;
+    let x = left.strip_suffix("'")?.trim_end();
     if !matches!(x, "x" | "{vec_x}") {
         return None;
     }

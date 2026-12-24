@@ -41,6 +41,20 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  // 行列の標準形（文書 37 の LN4）
+  { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
+  { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数のいちばん低い多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
+  { name: 'jordanblocks', feature: 'canonical', args: ['A'], ja: 'ジョルダン細胞の大きさを、固有値ごとの箱で' },
+  { name: 'gershgorin', feature: 'canonical', args: ['A'], ja: '固有値の入る円板（ゲルシュゴリン）。▶ で対角行列から A まで動かす' },
+  { name: 'neumann', feature: 'canonical', args: ['A'], ja: 'I + A + A² + … が収束するか（スペクトル半径）と、‖Aᵏ‖ の動き' },
+  { name: 'matpow', feature: 'canonical', args: ['A'], ja: 'A のべき Aᵏ を、文字 k の式で' },
+  { name: 'rcf', feature: 'canonical', args: ['A'], ja: '有理標準形: 固有値を求めずに決まる、不変因子の形' },
+  { name: 'smith', feature: 'canonical', args: ['A'], ja: 'スミス標準形 UMV = D（整数か、1 文字の多項式の行列）' },
+  { name: 'hermite', feature: 'canonical', args: ['A'], ja: '行のエルミート標準形 UM = H（整数か、1 文字の多項式の行列）' },
+  { name: 'triangularize', feature: 'canonical', args: ['A'], ja: '三角化 P⁻¹AP = T（2 つ目に ℝ・ℂ・𝔽₅ など、数の範囲を書ける）' },
+  { name: 'simdiag', feature: 'canonical', args: ['A', 'B'], ja: '同時対角化: 1 つの P で A も B も対角に' },
+  { name: 'schur', feature: 'canonical', args: ['A'], ja: 'シュア分解 A = QTQ*（小数。T は上三角）' },
+  { name: 'realschur', feature: 'canonical', args: ['A'], ja: '実シュア分解 A = QTQᵀ（小数。共役な固有値は 2×2 のかたまり）' },
   // ブール代数とその拡張（文書 32 の BA0）
   { name: 'cube', feature: 'cube', args: ['f'], ja: 'ブール関数 f を、0・1 の点の立方体に描く' },
   { name: 'Inf', feature: 'cube', args: ['f'], ja: '影響度: 1 つの変数を反転すると値が変わる割合（変数は添字に Inf_x(f)）' },
@@ -80,6 +94,35 @@ function command(group: string, name: string): ViewKey {
 }
 
 export const VIEW_KEYS: readonly ViewKey[] = [
+  {
+    group: '行列', feature: 'canonical', label: 'charpoly', insert: '\\operatorname{charpoly}\\left(A\\right)', ja: '固有多項式 det(tI − A) とそのグラフ（長押しで最小多項式・A のべき・固有値の入る円板・級数 I + A + A² + … ・e^{tA}・√A）',
+    variants: [
+      { label: 'minpoly', insert: '\\operatorname{minpoly}\\left(A\\right)', ja: '最小多項式' },
+      { label: 'minpoly(A,v)', insert: '\\operatorname{minpoly}\\left(A,\\left(1,0\\right)\\right)', ja: 'ベクトル v の最小多項式（v, Av, A²v, … の図）' },
+      { label: 'matpow', insert: '\\operatorname{matpow}\\left(A\\right)', ja: 'A のべきを文字 k の式で' },
+      { label: 'gershgorin', insert: '\\operatorname{gershgorin}\\left(A\\right)', ja: '固有値の入る円板' },
+      { label: 'neumann', insert: '\\operatorname{neumann}\\left(A\\right)', ja: 'I + A + A² + … が収束するか' },
+      { label: 'eᵗᴬ', insert: 'e^{tA}', ja: '行列の指数関数（A を先に定義する）' },
+      { label: '√A', insert: '\\sqrt{A}', ja: '行列の平方根（主値）' },
+      { label: 'ln A', insert: '\\ln\\left(A\\right)', ja: '行列の対数（主値）' },
+    ],
+  },
+  {
+    group: '行列', feature: 'canonical', label: 'jordanblocks', insert: '\\operatorname{jordanblocks}\\left(A\\right)', ja: 'ジョルダン細胞の大きさの図（長押しでジョルダン標準形・有理標準形・スミス標準形・エルミート標準形・シュア分解・数の範囲を決めた対角化）',
+    variants: [
+      { label: 'jordan', insert: '\\operatorname{jordan}\\left(A\\right)', ja: 'ジョルダン標準形' },
+      { label: 'rcf', insert: '\\operatorname{rcf}\\left(A\\right)', ja: '有理標準形（不変因子）' },
+      { label: 'smith', insert: '\\operatorname{smith}\\left(A\\right)', ja: 'スミス標準形 UMV = D' },
+      { label: 'hermite', insert: '\\operatorname{hermite}\\left(A\\right)', ja: '行のエルミート標準形 UM = H' },
+      { label: '対角化 ℝ', insert: '\\operatorname{diagonalize}\\left(A,\\mathbb{R}\\right)', ja: 'ℝ の上での対角化（ℚ・ℂ も書ける）' },
+      { label: '対角化 𝔽₅', insert: '\\operatorname{diagonalize}\\left(A,\\mathbb{F}_{5}\\right)', ja: '5 で割った余りの世界での対角化' },
+      { label: 'triangularize', insert: '\\operatorname{triangularize}\\left(A\\right)', ja: '三角化 P⁻¹AP = T' },
+      { label: 'simdiag', insert: '\\operatorname{simdiag}\\left(A,B\\right)', ja: '1 つの P で A も B も対角に' },
+      { label: 'Ax=λBx', insert: '\\operatorname{eig}\\left(A,B\\right)', ja: '一般化固有値' },
+      { label: 'schur', insert: '\\operatorname{schur}\\left(A\\right)', ja: 'シュア分解（小数）' },
+      { label: 'realschur', insert: '\\operatorname{realschur}\\left(A\\right)', ja: '実シュア分解（小数）' },
+    ],
+  },
   {
     group: '乱数', feature: 'random', label: 'X∼N', insert: 'X\\sim N\\left(0,1\\right)', ja: '正規分布の乱数 X ∼ N(平均, 分散)（長押しで独立な 2 つ・乱数で進む漸化式）',
     variants: [
@@ -655,6 +698,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'quotient',
   'subspaces',
   'chain',
+  'canonical',
   'set_of_sets',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',

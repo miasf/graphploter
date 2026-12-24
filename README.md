@@ -3181,7 +3181,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       固有値は 4 次の因数まで根号で、複素数も出す（$\lambda = \pm i$、$\lambda = \frac{1 \pm \sqrt5}{2}$）。3 次以上の既約な因数の固有ベクトルは $\lambda$ の式で出し、
       根号で表せない根（5 次以上など）は「$\lambda^5 - \lambda - 1 = 0$ の根」のまま
     - `\operatorname{diagonalize} A` → $P$ と $D$（$P^{-1}AP = D$）。できないときは「対角化できません（固有値 $\lambda = 1$ の重複度は 2、固有ベクトルは 1 本）」
-    - `\operatorname{jordan} A` → $P$ とジョルダン標準形 $J$（$P^{-1}AP = J$。4 × 4 まで）。細胞は固有値の小さい順、同じ固有値では大きい細胞から
+    - `\operatorname{jordan} A` → $P$ とジョルダン標準形 $J$（$P^{-1}AP = J$。8 × 8 まで。成分が全部数の行列は 8 × 8 まで書ける）。細胞は固有値の小さい順、同じ固有値では大きい細胞から
     - `\operatorname{gramschmidt}\left(\left(1,1,0\right),\left(1,0,1\right),\left(0,1,1\right)\right)` → $\mathbf u_1 = \frac{1}{\sqrt2}(1, 1, 0)^{\mathsf T}$、
       $\mathbf u_2 = \frac{1}{\sqrt6}(1, -1, 2)^{\mathsf T}$、$\mathbf u_3 = \frac{1}{\sqrt3}(-1, 1, 1)^{\mathsf T}$（4 本まで。行列 1 つなら列ベクトル。1 次結合のベクトルは除く）
     - 固有ベクトルと $P$ の列は、$A - \lambda I$ の簡約された行列の核の基底（自由変数の 1 つを 1）を、成分の係数が互いに素な整数になるように正の数倍したもの
@@ -4866,6 +4866,29 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - 横に並べた図では、座標の目盛りは図の中心からずれている（左右の図の真ん中が、それぞれの原点）
 - キー: 「行列」の頁の A⁻¹ の長押しに $A^+$、σₘᵢₙ とその長押しに残り（$\lVert A\rVert$・$\lVert A\rVert\,\lVert A^{-1}\rVert$ も）。定義の $\sup_{\lVert v\rVert=1}\lVert Av\rVert$ は sup の長押し。「分野」の「表・系」の頁に pinv・cond
 - サンプルは 6 個: 行列が消してしまう向き・行列はいちばん大きくどれだけ伸ばすか・丸い玉をつぶしていく（欄「ベクトル・行列」）・固有値はどのくらい動きやすいか・ほとんど平行な 2 本の直線の交点はあぶない（「数値計算と信号」）・直線の当てはめは影を落とすこと（「確率・統計・情報」）
+
+#### 固有値・標準形・行列の関数
+
+行列の**固有多項式・最小多項式・標準形**を答えの式で出し、骨組みを図で見る（文書 37 の LN4。答えは `core/src/exact/canonical.rs`・`matfun.rs`、図は `core/src/views/canonical.rs`、計算の芯は `core/fieldnum/src/canonical.rs`）。成分は整数・分数・有限小数・スライダー。答えはどれも、掛け戻して確かめてから出す。
+
+- **多項式**: `\operatorname{charpoly}(A)` は $\det(tI-A)$ とその因数分解・グラフ・逆行列を $A$ の多項式で書いた形。`\operatorname{minpoly}(A)` は最小多項式と、$\mathbb Q$・$\mathbb R$・$\mathbb C$ のどれで対角化できるか。
+  `\operatorname{minpoly}(A,(1,0))` は 1 本のベクトルの最小多項式で、$\mathbf v,A\mathbf v,A^2\mathbf v,\ldots$ の矢印と初めての 1 次関係の図（$\mathbf v$ をつかんで動かせる）。
+  名前 `\chi_A(t)`・`m_A(t)` は、$A$ を行列に決めれば、式の中でそのまま使える（自分で決めた同じ名前があれば、そちら）
+- **多項式に行列を入れる**: `p(t)=\det(tI-A)`・`q(t)=t^2-3t+2` と決めた関数に行列を入れると、$t$ の多項式として計算する（定数項は単位行列の倍）。字のまま置き換えて $\det(AI-A)=0$ とはしない。`p(A)=O`・`\chi_A(A)=O` は真偽を言う。
+  $\det(M)$・$\operatorname{tr}(M)+1$ のように行列そのものを引数に取る関数は、今までどおり
+- **標準形**: `\operatorname{rcf}(A)`（有理標準形と不変因子）・`\operatorname{smith}(M)`（$UMV=D$）・`\operatorname{hermite}(M)`（$UM=H$）。後ろの 2 つは整数か、1 文字の多項式の行列。整数の 2 次なら、$M$ の列（行）の張る格子とそろった基底の図。
+  `\operatorname{triangularize}(A)`・`\operatorname{simdiag}(A,B)`（同時対角化。できなければ理由）・`\operatorname{eig}(A,B)`（$A\mathbf x=\lambda B\mathbf x$。$B$ が正則でなければ $\lambda=\infty$ も）・`\operatorname{schur}(A)`・`\operatorname{realschur}(A)`（小数。掛け戻した差を書く）
+- **係数の体**: `\operatorname{diagonalize}(A,\mathbb R)`・`\operatorname{jordan}(A,\mathbb F_5)` のように、2 つ目に $\mathbb Q$・$\mathbb R$・$\mathbb C$・$\mathbb F_p$（$p$ は 10000 までの素数）を書くと、その中で答える。回転 $\begin{pmatrix}0&-1\\1&0\end{pmatrix}$ は $\mathbb R$ では対角化できず、$\mathbb C$ と $\mathbb F_5$ ではできる。
+  `charpoly`・`minpoly`・`rcf`・`triangularize`・`eig` には $\mathbb F_p$ も書ける
+- **ジョルダン細胞の図** `\operatorname{jordanblocks}(A)`: 固有値ごとに箱を積む。横の 1 段が細胞 1 つで、$j$ 列目の高さは $\dim\ker(A-\lambda I)^j$ の増えた数。▶ で $j$ を進める
+- **行列の関数**: $e^{tA}$・$\sin A$・$\cos A$・$\sinh A$・$\cosh A$・$\sqrt A$（`A^{1/2}` も）・$\ln A$。$t$ は文字のまま残るので、`e^{tA}(1,0)` は曲線になる。
+  $\sqrt A$・$\ln A$ は主値で、負の固有値があれば成分は複素数。無いとき（$\begin{pmatrix}0&1\\0&0\end{pmatrix}$ の平方根・正則でない行列の対数）は、理由を言う。文字の入った行列は、2 次か対角の等しい三角の指数関数だけ。
+  `\operatorname{matpow}(A)` は $A^k$ を文字 $k$ の式で（固有値 0 の細胞があれば、成り立つ $k$ の範囲も）
+- **$e^{tA}$ だけの行**（2 次。$t$ のスライダーが無いとき）: 正方形と 2 本の矢印が、$x'=Ax$ の道すじに乗って運ばれる（▶）。`x'=Ax`・`\vec x'=A\vec x` は、座標で書いた連立の微分方程式と同じ
+- **円板と級数**: `\operatorname{gershgorin}(A)` は固有値の入る円板。▶ で対角行列から $A$ まで動かし、固有値の道すじを描く（行に書いた行列なら、中心をつかんで対角の成分を動かせる）。`\operatorname{neumann}(A)` は $\sum A^k$ が収束するか（スペクトル半径が 1 より小さいか）と、$\lVert A^k\rVert$ の動き
+- 小数で書いた成分は、書いたとおりの分数として計算する（行にそう書く）。$\sqrt2$ などの入った行列では、最小多項式・ジョルダン細胞は言わず、行列の関数は固有値が離れているときだけ小数で出す
+- キー: 「行列」のタブの Aⁿ の長押しに $e^{tA}$・$\sqrt A$・$\ln A$、「f(x)」のタブの「表・系」の頁の charpoly・jordanblocks と、その長押し
+- サンプルは 6 個: 固有値はどの円の中にいる？・箱を積んで行列の骨組みを見る・行列を入れると消えるいちばん低い式・同じ点を打つ別のタイル（欄「ベクトル・行列」）・正方形を川に浮かべる（「常微分方程式」）・いちど大きくふくらんでから消えていく（「数値計算と信号」）
 
 #### 確率の推移（マルコフ連鎖）
 

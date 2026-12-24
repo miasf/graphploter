@@ -22,6 +22,8 @@ import { isBinaryRow } from './fuzzyView.ts'
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
+  // 行列の標準形（文書 37 の LN4）
+  'canonical',
   // 集合の集合・集合だけで作る世界（文書 31 の LF7）
   'set_of_sets',
   // ブール代数とその拡張（文書 32）
