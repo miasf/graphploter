@@ -3544,6 +3544,18 @@ class Converter {
         // 曲線の上の P dx + Q dy (+ R dz): 続く「± 中身 d座標」も、同じ曲線の上の積分にして足す
         if (!arc && vars.length === 1 && COORD_LETTERS.has(vars[0]) && isCurveRegion(subToks)) {
           const more = formTerms(this.toks, this.i, vars[0])
+          // 等式をじかに書いた曲線の上の P dx + Q dy は、1 つの積分 ∫ (P, Q) · dr に（別々に足すと、打ち消し合って 0 になる値に丸めの端数が残る）
+          const at = regions.length === 1 && more.terms.length > 0 ? manifoldPoint(subToks, vars, multi) : null
+          if (at !== null && more.terms.every((t) => at.includes(t.v))) {
+            const parts = new Map([[vars[0], body.trim()]])
+            for (const t of more.terms) {
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
+            }
+            this.i = more.next
+            this.out += ` @intset(${regions[0]}; {vec},{d_r}${rev})((${at.map((v) => parts.get(v) ?? '0').join(',')})) `
+            return
+          }
           for (const t of more.terms) {
             const term = new Converter(this.toks.slice(t.from, t.end)).run()
             sum += `${t.sign} ${regions.length > 1 ? `(${over(term, [t.v])})` : over(term, [t.v])} `

@@ -12,7 +12,10 @@ const BALL = 'x^(2)+y^(2)+z^(2)'
 
 // 1. 積分の範囲に、等式・不等式をじかに
 for (const [latex, want] of [
-  [R`\oint_{x^2+y^2=1}-y\,dx+x\,dy`, `(@intset((x,y),${CIRCLE};{d_x})(-y)+@intset((x,y),${CIRCLE};{d_y})(x))`],
+  [R`\oint_{x^2+y^2=1}-y\,dx+x\,dy`, `@intset((x,y),${CIRCLE};{vec},{d_r})((-y,x))`],
+  [R`\oint_{x^2+y^2=1}x\,dy-y\,dx+1`, `@intset((x,y),${CIRCLE};{vec},{d_r})((-(y),x))+1`],
+  [R`\oint_{x^2+y^2=1,z=x}y\,dx+x\,dz`, `@intset((x,y,z),${CIRCLE},z=x;{vec},{d_r})((y,0,x))`],
+  [R`\oint_{x^2+y^2=1}x\,dy`, `@intset((x,y),${CIRCLE};{d_y})(x)`],
   [R`\int_{x^2+y^2=1}y\,ds`, `@intset((x,y),${CIRCLE};{d_s})(y)`],
   [R`\oint_{x^2+y^2=1}(-y,x)\cdot d\mathbf{r}`, `@intset((x,y),${CIRCLE};{vec},{d_r})((-y,x))`],
   [R`\iint_{x^2+y^2+z^2=1}z^2\,dS`, `@intset((x,y,z),${BALL}=1;{d_S})(z^(2))`],
