@@ -1,6 +1,9 @@
 //! ブール関数の値の表・差分・影響度・代数標準形（文書 32 の BA3）。式を知らない純粋な関数だけを置く。
 //!
-//! 今あるのは、BA3・BA4・BA8 が一緒に使う **n 次元の立方体の頂点の置き場所と辺** だけ。
+//! - n 次元の立方体の頂点の置き場所と辺（[`place`]・[`edges`]）は、BA4・BA8 も使う
+//! - 値の表 `values` は、組の番号の順の 2ⁿ 個。変数の組 S・向き v は、番号と同じビットの並び（`mask`）で渡す
+//! - 差分 f(x) ⊕ f(x ⊕ v)（[`difference`]）、D_S f = S の変数で順に差分（[`higher`]）、影響度の個数（[`changes`]）・
+//!   感度（[`sensitivity`]）、代数標準形（[`anf`]）、点を選んだ展開（[`expansion`]）、∂f/∂x = g の解（[`antiderivative`]）
 //!
 //! 頂点は番号 `code`（0 〜 2ⁿ−1）で表し、**先頭の変数が最上位のビット**（[`bit`]。`exact/bool_props.rs`・真理値の表
 //! `value_logic/table.rs` と同じ）。n = 3 の `0b110` は x = 1, y = 1, z = 0
@@ -64,6 +67,79 @@ fn choose(n: usize, k: usize) -> f64 {
 /// 辺の全部（n · 2ⁿ⁻¹ 本）: (変数 k が 0 の端, 1 の端, 変数 k)。変数の順、同じ変数は番号の順
 pub fn edges(n: usize) -> Vec<(usize, usize, usize)> {
     (0..n).flat_map(|k| (0..1usize << n).filter(move |c| c & bit(n, k) == 0).map(move |c| (c, c | bit(n, k), k))).collect()
+}
+
+/// 番号 `mask` の変数の番号（0 から。先頭の変数から順）
+pub fn members(n: usize, mask: usize) -> Vec<usize> {
+    (0..n).filter(|&k| mask & bit(n, k) != 0).collect()
+}
+
+/// `mask` のビットだけでできた番号の全部（0 と `mask` を含む 2^|mask| 個。小さい順）
+pub fn subsets(mask: usize) -> Vec<usize> {
+    let mut out = vec![0];
+    let mut s = 0usize;
+    while s != mask {
+        s = s.wrapping_sub(mask) & mask;
+        out.push(s);
+    }
+    out
+}
+
+/// 向き `v`（1 の変数を同時に反転する）の差分 f(x) ⊕ f(x ⊕ v)
+pub fn difference(values: &[bool], v: usize) -> Vec<bool> {
+    (0..values.len()).map(|x| values[x] ^ values[x ^ v]).collect()
+}
+
+/// 変数の組 `mask` の高階の差分（変数 1 つずつの差分を重ねる。順によらない）。頂点 x を含む面・立体の、角の値の XOR
+pub fn higher(n: usize, values: &[bool], mask: usize) -> Vec<bool> {
+    members(n, mask).into_iter().fold(values.to_vec(), |v, k| difference(&v, bit(n, k)))
+}
+
+/// 変数 k を反転すると値が変わる組の数（影響度は、これを 2ⁿ で割ったもの）
+pub fn changes(n: usize, values: &[bool], k: usize) -> usize {
+    let b = bit(n, k);
+    (0..values.len()).filter(|x| values[*x] != values[x ^ b]).count()
+}
+
+/// 感度: 頂点 `code` から 1 つの変数を反転して、値が変わる変数の数
+pub fn sensitivity(n: usize, values: &[bool], code: usize) -> usize {
+    (0..n).filter(|&k| values[code] != values[code ^ bit(n, k)]).count()
+}
+
+/// 代数標準形 ⊕ a_S ∏_{i∈S} x_i の係数 a_S = ⊕_{b⊆S} f(b)（番号 S の順）。もう 1 回掛けると、値の表に戻る
+pub fn anf(values: &[bool]) -> Vec<bool> {
+    let mut a = values.to_vec();
+    let mut half = 1;
+    while half < a.len() {
+        for block in a.chunks_mut(2 * half) {
+            let (low, high) = block.split_at_mut(half);
+            high.iter_mut().zip(low).for_each(|(h, l)| *h ^= *l);
+        }
+        half *= 2;
+    }
+    a
+}
+
+/// 点 `at` での展開 f(a ⊕ h) = ⊕_S D_S f(a) ∏_{i∈S} h_i の係数 D_S f(a)（番号 S の順。S = 0 は f(a)）
+pub fn expansion(values: &[bool], at: usize) -> Vec<bool> {
+    anf(&(0..values.len()).map(|h| values[at ^ h]).collect::<Vec<_>>())
+}
+
+/// ∂f/∂x_k = g の、x_k = 0 で 0 になる解 f = x_k ∧ g。g が x_k によるなら解は無く、違いの出る組（x_k が 0 の側）を返す。
+/// 全部の解は、これに x_k によらない関数を足した 2^(2^(n−1)) 個
+pub fn antiderivative(n: usize, g: &[bool], k: usize) -> Result<Vec<bool>, usize> {
+    let b = bit(n, k);
+    match (0..g.len()).find(|x| x & b == 0 && g[*x] != g[x | b]) {
+        Some(x) => Err(x),
+        None => Ok((0..g.len()).map(|x| x & b != 0 && g[x]).collect()),
+    }
+}
+
+/// 係数が 1 の単項式の、文字の番号の並び（次数の小さい順。同じ次数は先頭の変数を含むものから）
+pub fn monomials(n: usize, coefficients: &[bool]) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = (0..coefficients.len()).filter(|&s| coefficients[s]).map(|s| members(n, s)).collect();
+    out.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    out
 }
 
 #[cfg(test)]
@@ -138,5 +214,124 @@ mod tests {
             assert_eq!(e.len(), n << (n - 1));
             assert!(e.iter().all(|&(a, b, k)| a ^ b == bit(n, k) && a < b));
         }
+    }
+
+    fn bits(text: &str) -> Vec<bool> {
+        text.chars().map(|c| c == '1').collect()
+    }
+
+    fn shown(v: &[bool]) -> String {
+        v.iter().map(|b| if *b { '1' } else { '0' }).collect()
+    }
+
+    /// f = (x∧¬y)∨z、多数決、x⊕y⊕z
+    const F: &str = "01011101";
+    const MAJ: &str = "00010111";
+    const PARITY: &str = "01101001";
+
+    #[test]
+    fn differences_of_the_example() {
+        let f = bits(F);
+        // ∂f/∂x = ¬y∧¬z、∂f/∂z = ¬x∨y、D_xD_y f = ¬z
+        assert_eq!(shown(&difference(&f, 0b100)), "10001000");
+        assert_eq!(shown(&difference(&f, 0b001)), "11110011");
+        assert_eq!(shown(&higher(3, &f, 0b110)), "10101010");
+        // 3 階は、8 個の値の XOR（5 個が 1）。空の組は f のまま
+        assert_eq!(shown(&higher(3, &f, 0b111)), "11111111");
+        assert_eq!(higher(3, &f, 0), f);
+        // x と y を同時に反転: f(000)⊕f(110) = 0、f(100)⊕f(010) = 1
+        let d = difference(&f, 0b110);
+        assert!(!d[0b000] && d[0b100] && d[0b010] && !d[0b001]);
+        // 面の値は、4 つの角の XOR
+        for x in 0..8 {
+            assert_eq!(higher(3, &f, 0b011)[x], subsets(0b011).iter().fold(false, |s, h| s ^ f[x ^ h]));
+        }
+    }
+
+    #[test]
+    fn influence_and_sensitivity() {
+        let all = |t: &str| (0..3).map(|k| changes(3, &bits(t), k)).collect::<Vec<_>>();
+        assert_eq!((all(F), all(MAJ), all(PARITY)), (vec![2, 2, 6], vec![4; 3], vec![8; 3]));
+        // 感度の合計は、変わる組の数の合計
+        let f = bits(F);
+        assert_eq!((0..8).map(|c| sensitivity(3, &f, c)).sum::<usize>(), 10);
+        // 000 は x か z で変わる。111 は z を反転して 110 = 0 になるときだけ
+        assert_eq!((sensitivity(3, &f, 0b000), sensitivity(3, &f, 0b111), sensitivity(3, &f, 0b011)), (2, 1, 1));
+    }
+
+    #[test]
+    fn algebraic_normal_forms() {
+        let terms = |t: &str, n: usize| monomials(n, &anf(&bits(t)));
+        // x⊕z⊕xy⊕xz⊕xyz、xy⊕xz⊕yz、x⊕y⊕z
+        assert_eq!(terms(F, 3), [vec![0], vec![2], vec![0, 1], vec![0, 2], vec![0, 1, 2]]);
+        assert_eq!(terms(MAJ, 3), [[0, 1], [0, 2], [1, 2]]);
+        assert_eq!(terms(PARITY, 3), [[0], [1], [2]]);
+        // x∨y = x⊕y⊕xy、¬x = 1⊕x、0 と 1
+        assert_eq!(terms("0111", 2), [vec![0], vec![1], vec![0, 1]]);
+        assert_eq!(terms("10", 1), [vec![], vec![0]]);
+        assert!(terms("0000", 2).is_empty());
+        assert_eq!(terms("1111", 2), [Vec::<usize>::new()]);
+        // 2 回で元に戻る（3 変数の 256 個の全部）
+        for c in 0..256usize {
+            let f: Vec<bool> = (0..8).map(|k| c >> k & 1 == 1).collect();
+            assert_eq!(anf(&anf(&f)), f);
+        }
+    }
+
+    #[test]
+    fn expansion_at_a_point() {
+        // x∨y を (1,0) で: 1⊕h₁⊕h₁h₂
+        assert_eq!(monomials(2, &expansion(&bits("0111"), 0b10)), [vec![], vec![0], vec![0, 1]]);
+        // どの点でも、h を入れると f(a⊕h)、係数は D_S f(a)
+        let f = bits(F);
+        for a in 0..8 {
+            let c = expansion(&f, a);
+            for h in 0..8 {
+                assert_eq!(subsets(h).iter().fold(false, |s, t| s ^ c[*t]), f[a ^ h]);
+                assert_eq!(c[h], higher(3, &f, h)[a]);
+            }
+        }
+    }
+
+    #[test]
+    fn solutions_of_a_derivative() {
+        // ∂f/∂x = ¬y∧¬z: 256 個の関数を全部調べて 16 個。f もその 1 つ
+        let g = bits("10001000");
+        let all: Vec<Vec<bool>> = (0..256usize).map(|c| (0..8).map(|k| c >> k & 1 == 1).collect::<Vec<_>>()).filter(|f| difference(f, 0b100) == g).collect();
+        assert_eq!(all.len(), 16);
+        assert!(all.contains(&bits(F)));
+        let one = antiderivative(3, &g, 0).unwrap();
+        assert_eq!(shown(&one), "00001000");
+        assert!(all.contains(&one));
+        // x による右辺には解が無い（y = z = 0 で違う）
+        assert_eq!(antiderivative(3, &bits("00001111"), 0), Err(0));
+        assert_eq!(antiderivative(2, &bits("0001"), 0), Err(1));
+    }
+
+    /// 積の微分 D(fg) = f·Dg ⊕ g·Df ⊕ Df·Dg（2 変数の 16 × 16 組の全部）。最後の項を落とすと成り立たない
+    #[test]
+    fn product_rule() {
+        let table = |c: usize| -> Vec<bool> { (0..4).map(|k| c >> k & 1 == 1).collect() };
+        let mut without = 0;
+        for f in (0..16).map(table) {
+            for g in (0..16).map(table) {
+                let fg: Vec<bool> = (0..4).map(|x| f[x] & g[x]).collect();
+                for v in 1..4 {
+                    let (d, df, dg) = (difference(&fg, v), difference(&f, v), difference(&g, v));
+                    for x in 0..4 {
+                        assert_eq!(d[x], (f[x] & dg[x]) ^ (g[x] & df[x]) ^ (df[x] & dg[x]));
+                        without += usize::from(d[x] != (f[x] & dg[x]) ^ (g[x] & df[x]));
+                    }
+                }
+            }
+        }
+        assert!(without > 0);
+    }
+
+    #[test]
+    fn subsets_of_a_mask() {
+        assert_eq!(subsets(0b101), [0b000, 0b001, 0b100, 0b101]);
+        assert_eq!(subsets(0), [0]);
+        assert_eq!(members(3, 0b101), [0, 2]);
     }
 }
