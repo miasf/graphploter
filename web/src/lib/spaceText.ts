@@ -190,3 +190,15 @@ function statement(latex: string, convert: (latex: string) => string): string | 
   if (whole && cut(s, (r) => (/^[=<>,]/.test(r) ? 1 : 0)).length === 1) s = whole[1]
   return `@spaceall(${parts.join(';')};;${convert(strip(s)).trim()})`
 }
+
+/**
+ * 1 文字のベクトルを渡す写像 `T:\mathbb R^2\to\mathbb R^3,\ v\mapsto Av` か。成分の数の違う直積になって、今までは読めなかった
+ * （始域・終域のどちらかが $\mathbb R^n$、$n\ge2$）
+ */
+export function vectorMap(latex: string): boolean {
+  if (!/\\(?:mapsto|longmapsto)(?![A-Za-z])/.test(latex)) return false
+  const m = /^\s*[A-Za-z](?:_(?:\w|\{\w+\}))?\s*(?::|\\colon(?![A-Za-z]))(.*?)\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])(.*?),(?:\s|\\[,;:! ]|\\q?quad)*[A-Za-z]\s*\\(?:mapsto|longmapsto)/s.exec(latex)
+  const power = /^(?:\s|\\[,;:! ])*\\mathbb\s*(?:\{\s*R\s*\}|R)\s*(?:\^\s*(?:\d|\{\s*\d+(?:\s*\\times\s*\d+)?\s*\}))?(?:\s|\\[,;:! ])*$/
+  const many = /\^\s*(?:[2-9]|\{\s*(?:[2-9]|\d\d|\d+\s*\\times))/
+  return !!m && power.test(m[1]) && power.test(m[2]) && (many.test(m[1]) || many.test(m[2]))
+}

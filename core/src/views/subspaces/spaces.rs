@@ -57,8 +57,11 @@ fn foot(v: &[f64], unit: &[V]) -> V {
 /// 原点に 1 つだけ置く図の場所
 fn alone(row: &Row, dims: usize, out: &mut Scene) -> Option<Panel> {
     let half = (row.view[1] - row.view[0]).min(row.view[3] - row.view[2]) / 2.0;
-    let stage = Stage::laid(row, out, dims, 0, "input", 0.8 * half);
-    stage.input
+    if row.flat && dims == 3 {
+        out.note("空間の図です（3D 表示にすると描けます）");
+        return None;
+    }
+    Stage::laid(row, out, dims, 0, "input", 0.8 * half).input
 }
 
 fn flats(row: &Row, v: &[Flat], out: &mut Scene) {
@@ -163,7 +166,7 @@ fn map(row: &Row, name: &str, (from, to): (usize, usize), m: &[f64], (kernel, im
     let keys = if stage.pair { ["px", "py", "pz"] } else { ["qx", "qy", "qz"] };
     let v = grip(row, p, keys, &start(p), out);
     let to_text = |v: &[f64]| crate::equation::vector_text(&v.iter().map(|x| (x * 1e4).round() / 1e4).collect::<Vec<_>>());
-    out.note(format!("v = {} → {name}(v) = {}", to_text(&v), to_text(&times(m, &v))));
+    out.note(format!("v = {} → {name} = {}", to_text(&v), to_text(&times(m, &v))));
     // 核の向きに ±
     let along = ker.first().cloned();
     let slide = |t: f64| along.as_ref().map_or_else(|| v.clone(), |k| add(&v, k, t));
@@ -176,11 +179,11 @@ fn map(row: &Row, name: &str, (from, to): (usize, usize), m: &[f64], (kernel, im
     }
     if let Some(q) = &stage.output {
         let y: V = times(m, &v).iter().map(|x| x * fit).collect();
-        q.arrow(row, out, &zero(to), &y, Role::Result, 0, &format!("{name}(v)"));
+        q.arrow(row, out, &zero(to), &y, Role::Result, 0, name);
         if size(&y) > 1e-12 * q.reach {
             data.push(ts.iter().flat_map(|_| [q.at(row, &zero(to)), q.at(row, &y)]).flatten().collect());
         } else {
-            out.point(Layer::new(Role::Result, &[q.at(row, &zero(to))]).named(&format!("{name}(v) = 0")));
+            out.point(Layer::new(Role::Result, &[q.at(row, &zero(to))]).named(&format!("{name} = 0")));
         }
     }
     if along.is_none() || data.is_empty() || data.len() != out.arrows.len() {
@@ -193,7 +196,7 @@ fn map(row: &Row, name: &str, (from, to): (usize, usize), m: &[f64], (kernel, im
         times: (0..ts.len()).map(|k| k as f64).collect(),
         at: 0,
         tracks: vec![Track { target: Target::Arrows, part: Part::All, data: joined }],
-        texts: ts.iter().map(|_| format!("v を核の向きに動かしても、{name}(v) は動かない")).collect(),
+        texts: ts.iter().map(|_| format!("v を核の向きに動かしても、{name} は動かない")).collect(),
     });
 }
 

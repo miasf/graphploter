@@ -8,7 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { matrixIndex, onesVectors } from './matrixText.ts'
-import { spaceNotation, spaceRow } from './spaceText.ts'
+import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
@@ -1145,7 +1145,7 @@ function convertRow(latex: string): string {
   const before = setsOfSets
   setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
-    return convertLatex(spaceNotation(latex))
+    return (vectorMap(latex) ? spaceRow(latex, convertLatex) : null) ?? convertLatex(spaceNotation(latex))
   } catch (e) {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
     const own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null

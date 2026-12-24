@@ -289,6 +289,9 @@ impl<'a, 'b> Reader<'a, 'b> {
         if let Some(n) = number("I").or(if name == "I" { self.size.get() } else { None }).filter(|n| (1..=60).contains(n)) {
             return Ok(Self::identity(n));
         }
+        if name == "O" {
+            return Ok(Value::num(Poly::zero()));
+        }
         if self.free && name.chars().count() == 1 && name.chars().all(|c| c.is_lowercase()) {
             return Ok(Value::num(Poly::var(self.var(name))));
         }

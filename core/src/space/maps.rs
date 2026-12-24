@@ -24,7 +24,7 @@ pub(super) struct Declared {
     pub vars: Vec<String>,
     pub rule: String,
     /// `@spacemap` の行か（今までの矢印の行でない）
-    own: bool,
+    pub own: bool,
 }
 
 impl Declared {
@@ -107,13 +107,16 @@ pub(super) fn declaration(line: &str) -> Option<(String, Declared)> {
     let power = |n: usize| if n == 1 { "ℝ".to_string() } else { format!("ℝ^({n})") };
     let (from, to) = if parts.len() == 2 && rules.len() == 1 && count == 1 {
         (parts[0].clone(), parts[1].clone())
+    } else if parts.len() == letters.len() && count == 1 && scalar(&parts[1..]) {
+        // p ↦ (p(0), p(1))
+        (parts[0].clone(), power(rules.len()))
     } else if parts.len() == letters.len() && scalar(&parts) {
         (power(count), power(rules.len()))
     } else {
         return None;
     };
     let rule = if let [one] = rule.as_slice() { one.clone() } else { format!("({})", rule.join(",")) };
-    let own = rules.len() + count > 3;
+    let own = rules.len() + count > 4;
     Some((name_of(name)?, Declared { from, to, vars: letters[..count].to_vec(), rule, own }))
 }
 

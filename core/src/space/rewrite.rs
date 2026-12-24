@@ -58,7 +58,7 @@ fn set_text(s: &Space) -> Option<String> {
 /// 平面・空間の部分空間を `@span(…)` の文に
 fn span_text(s: &Space) -> Option<String> {
     let n = if let (Kind::Tuple(n @ 2..=3), None, true) = (&s.kind, s.field.0, s.plain()) { *n } else { return None };
-    let v: Vec<String> = if s.span.basis.is_empty() { vec![tuple_text(&vec![Rat::ZERO; n])] } else { s.span.basis.iter().map(|b| tuple_text(b)).collect() };
+    let v: Vec<String> = if s.span.basis.is_empty() { vec![tuple_text(&vec![Rat::ZERO; n])] } else { s.span.basis.iter().map(|b| tuple_text(&say::cleared(b, s.field))).collect() };
     Some(format!("@span({})", v.join(",")))
 }
 
@@ -166,7 +166,7 @@ impl World<'_> {
         split_args(inner).unwrap_or_default().iter().all(|a| {
             let a = a.text.trim();
             let text = named_text(a).and_then(|n| self.constant(&n)).unwrap_or_else(|| a.to_string());
-            text.starts_with('(') && split_args(text.trim_start_matches('(').trim_end_matches(')')).is_some_and(|v| v.len() > 1) || text.starts_with('⟦') || a.starts_with("{vec_")
+            text.starts_with('(') && split_args(text.trim_start_matches('(').trim_end_matches(')')).is_some_and(|v| v.len() > 1) || text.starts_with('⟦') && !(text.contains(',') && text.contains(';')) || a.starts_with("{vec_")
         })
     }
 
@@ -177,7 +177,7 @@ impl World<'_> {
 
     /// 平面の部分空間だけの行（今までの `modal/plane.rs` が、√2 の入った向きでも答える）
     pub(super) fn planar(&self, line: &str) -> bool {
-        if line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
+        if self.uses_map(line) || line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
             return false;
         }
         // 点を足した行 (3,1)+U は、ここの平行移動
@@ -260,7 +260,8 @@ impl World<'_> {
                 return Ok(self.named(&n)?.as_ref().and_then(span_text));
             }
         }
-        if !MARKS.iter().any(|m| line.contains(m)) {
+        let bracket = line.contains('[') && self.uses_map(line);
+        if !MARKS.iter().any(|m| line.contains(m)) && !bracket {
             return Ok(None);
         }
         let mut cs: Vec<char> = tidy(line).chars().collect();
@@ -268,6 +269,21 @@ impl World<'_> {
         let mut changed = false;
         while k < cs.len() {
             let here: String = cs[k..cs.len().min(k + 10)].iter().collect();
+            // 標準の基底での行列 [T]・[S∘T]
+            if bracket && cs[k] == '[' {
+                if let Some(end) = matching(&cs, k) {
+                    let inner: String = cs[k + 1..end].iter().collect();
+                    let o = if inner.contains([',', '∣', '=']) || !words(&inner).iter().any(|w| self.is_map(w) || self.function(w).is_some_and(|f| f.0.len() > 1)) || Reader::new(self).text(&inner, &Default::default()).is_ok_and(|v| inner.contains('(') && !matches!(v.shape, super::element::Shape::Mat(..))) { None } else { self.operator(&inner).ok().flatten() };
+                    if let Some(o) = o {
+                        let new: Vec<char> = matrix_text(&o.linear.matrix).chars().collect();
+                        let size = new.len();
+                        cs.splice(k..=end, new);
+                        k += size;
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
             let Some(mark) = MARKS.iter().find(|m| here.starts_with(**m)) else {
                 k += 1;
                 continue;
@@ -294,7 +310,7 @@ impl World<'_> {
                 "@dim" => {
                     let end = operand(&cs, from);
                     let text: String = cs[from..end].iter().collect();
-                    let new = if self.ordinary(&text) { None } else { self.space(&text)?.map(|s| s.dim().to_string()) };
+                    let new = if self.ordinary(&text) { None } else if let Some(n) = self.custom_dim(&text)? { Some(n.to_string()) } else { self.space(&text)?.map(|s| s.dim().to_string()) };
                     (end, new)
                 }
                 _ => {

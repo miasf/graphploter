@@ -26,6 +26,12 @@ pub(super) fn unwrapped(t: &str) -> Option<String> {
     (split_args(&inner)?.len() == 1).then_some(inner)
 }
 
+/// 全体を囲む括弧の中（組でも）
+pub(super) fn strip(t: &str) -> Option<String> {
+    let cs: Vec<char> = t.trim().chars().collect();
+    (cs.first() == Some(&'(') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| cs[1..cs.len() - 1].iter().collect())
+}
+
 /// 括弧の外の `marks` で切る（前に付いた記号と、文）
 pub(super) fn cuts(t: &str, marks: &[char]) -> Vec<(char, String)> {
     let mut out = vec![(' ', String::new())];
@@ -469,7 +475,10 @@ impl World<'_> {
         }
         let mut values: Vec<Value> = Vec::new();
         for t in &texts {
-            values.push(r.text(t, &Env::new()).map_err(Halt::text)?);
+            values.push(r.text(t, &Env::new()).map_err(|e| match e {
+                Halt::Rough(why) if !why.contains('√') => format!("{} は、多項式でも数の組でも行列でもないので、まだ張る空間を計算できません", plain(t)),
+                e => e.text(),
+            })?);
         }
         if let ([v], true) = (values.as_slice(), texts.len() == 1 && !texts[0].contains('⟦')) {
             if let (Shape::Mat(..), Some(g)) = (v.shape, v.grid()) {
@@ -666,7 +675,10 @@ impl World<'_> {
             if l.matrix.rows.max(l.matrix.cols) > 12 || size(l.matrix.rows) * size(l.matrix.cols) > 4000 {
                 return Err(BIG.into());
             }
-            let matrix = big(fieldnum::subspace::wedge_power(&l.field, &l.matrix, k))?;
+            let ring = super::Checked::new(l.field);
+            let a = fieldnum::exterior::Matrix::new((0..l.matrix.rows).map(|i| l.matrix.row(i).to_vec()).collect(), l.matrix.cols);
+            let c = big(ring.done(fieldnum::exterior::compound(&ring, &a, k, 4000)))?;
+            let matrix = Grid::new(c.rows.len(), c.cols, c.rows.concat());
             return Ok(Some(Operator { linear: Linear { field: l.field, from: Kind::Wedge(Box::new(l.from), k), to: Kind::Wedge(Box::new(l.to), k), matrix }, domain: None }));
         }
         if let Some(name) = named_text(&t) {
@@ -695,8 +707,14 @@ impl World<'_> {
         let v = match r.text(&t, &Env::new()) {
             Ok(v) => v,
             Err(Halt::Cannot(_)) if used.is_none() && super::words(&t).iter().any(|w| !self.known(w) && !self.params.contains_key(w)) => return Ok(None),
+            // 虚部 Im(sin a) など
+            Err(Halt::Rough(_)) if used.is_none() && !t.contains('⟦') && !super::words(&t).iter().any(|w| self.constant(w).is_some_and(|c| c.contains('⟦'))) => return Ok(None),
             Err(e) => return Err(e.text()),
         };
+        // 点や数は、写像ではない（1 列の行列と書いたものは写像）
+        if matches!(v.shape, Shape::Vec(_)) && used.is_none() && !t.contains('⟦') && !super::words(&t).iter().any(|w| self.constant(w).is_some_and(|c| c.contains('⟦'))) {
+            return Ok(None);
+        }
         if v.shape == Shape::Num && used.is_none() && !t.contains('⟦') {
             return Ok(None);
         }
@@ -706,6 +724,16 @@ impl World<'_> {
             _ => (Kind::Tuple(g.cols), Kind::Tuple(g.rows)),
         };
         Ok(Some(Operator { linear: Linear { field: Field(None), from, to, matrix: g }, domain: None }))
+    }
+
+    /// 自分で決めた空間 $V=(\mathbb R_{>0},\oplus,\odot)$ の次元
+    pub(super) fn custom_dim(&self, text: &str) -> Result<Option<usize>, String> {
+        let Some(name) = named_text(&unwrapped(text).unwrap_or_else(|| text.to_string())) else { return Ok(None) };
+        let (Some(o), true) = (&self.custom, self.constant(&name).is_some_and(|t| t.contains(",⊕,⊙)"))) else { return Ok(None) };
+        match super::custom::examine(o, self.params).1 {
+            Some((n, _)) => Ok(Some(n)),
+            None => Err(format!("{} は、法則が全部は確かめられないので、次元を言えません（{0} の行を見てください）", shown_name(&name))),
+        }
     }
 
     /// 基底の文 `((1,1),(1,-1))`・`(1,t,t^2)`・名前・列が基底の行列。`kind` の空間での座標

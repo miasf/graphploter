@@ -129,6 +129,11 @@ impl<'a> Sheet<'a> {
             self.defined.insert(name, None);
             return;
         }
+        // 規則まで書いた空間の間の写像（文書 37 の LN5）
+        if let Some(name) = self.lines[k].strip_prefix("@spacemap(").filter(|t| !t.ends_with(";;)")).and_then(|t| t.split(';').next()).and_then(Scan::new).and_then(|s| s.names().into_iter().next()) {
+            self.defined.insert(name, None);
+            return;
+        }
         let Some(s) = &self.scans[k] else {
             // 字句に分けられない行（`X∼N(0,1)` の仲間など）は、頭の名前だけ
             let head: String = self.lines[k].chars().take_while(|c| c.is_alphabetic()).collect();

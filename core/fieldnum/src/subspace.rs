@@ -1,10 +1,11 @@
-//! 部分空間の計算の芯（文書 37 の LN5）: 張る空間・和・共通部分・像・核・逆像・零化空間・商の座標・基底の延長・小行列式の行列 $\Lambda^kA$・$A\otimes B$。
+//! 部分空間の計算の芯（文書 37 の LN5）: 張る空間・和・共通部分・像・核・逆像・零化空間・商の座標・基底の延長・双対基底・表現行列。
+//! 小行列式と外積は [`crate::exterior`]。
 //!
 //! - 成分の種類も、空間の種類（数の組・多項式・行列）も知らない。元は、決まった基底での座標の行（長さ n）
 //! - 部分空間は、行を簡約した階段形の基底で持つ（[`Span`]）。同じ空間なら基底も同じなので、`==` で比べてよい
 //! - `None` は桁あふれ（計算が大きすぎる）。「無い」とは別
 
-use crate::elimination::{det, kernel, reduce, solve, Arith, Goal, Grid};
+use crate::elimination::{kernel, reduce, solve, Arith, Goal, Grid};
 
 /// $K^n$ の部分空間
 #[derive(Debug, Clone, PartialEq)]
@@ -188,42 +189,6 @@ pub fn dual_basis<F: Arith>(f: &F, basis: &[Vec<F::E>]) -> Option<Option<Rows<F:
     Some(s.particular.map(|x| (0..n).map(|i| x.row(i).to_vec()).collect()))
 }
 
-/// 0, …, n−1 から k 個を選んだ、小さい順の組の全部（辞書順）
-pub fn choices(n: usize, k: usize) -> Vec<Vec<usize>> {
-    if k > n {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let mut at: Vec<usize> = (0..k).collect();
-    loop {
-        out.push(at.clone());
-        let Some(i) = (0..k).rev().find(|&i| at[i] < n - k + i) else { return out };
-        at[i] += 1;
-        for j in i + 1..k {
-            at[j] = at[j - 1] + 1;
-        }
-    }
-}
-
-/// $\Lambda^kA$: 行と列を k 個ずつ選んだ小行列式を、辞書順に並べた行列
-pub fn wedge_power<F: Arith>(f: &F, a: &Grid<F::E>, k: usize) -> Option<Grid<F::E>> {
-    let (rows, cols) = (choices(a.rows, k), choices(a.cols, k));
-    let mut out = Vec::new();
-    for r in &rows {
-        for c in &cols {
-            let minor = Grid::new(k, k, r.iter().flat_map(|i| c.iter().map(move |j| a.at(*i, *j).clone())).collect());
-            out.push(if k == 0 { f.one() } else { det(f, &minor)? });
-        }
-    }
-    Some(Grid::new(rows.len(), cols.len(), out))
-}
-
-/// $v_1\wedge\cdots\wedge v_k$ の座標（組の辞書順）
-pub fn wedge<F: Arith>(f: &F, v: &[Vec<F::E>]) -> Option<Vec<F::E>> {
-    let n = v.first()?.len();
-    Some(wedge_power(f, &grid(v, n), v.len())?.a)
-}
-
 pub fn combination<F: Arith>(f: &F, c: &[F::E], rows: &[Vec<F::E>], n: usize) -> Option<Vec<F::E>> {
     combine(f, c, rows, n)
 }
@@ -332,25 +297,5 @@ mod tests {
         assert_eq!(dual_basis(&f, &[vec![1, 2], vec![2, 4]]).unwrap(), None);
         assert_eq!(coordinates(&f, &[vec![1, 1, 0]], &[0, 0, 1]).unwrap(), Err(false));
         assert_eq!(coordinates(&f, &[vec![1, 1], vec![2, 2]], &[3, 3]).unwrap(), Err(true));
-    }
-
-    /// $\Lambda^k(AB)=\Lambda^kA\,\Lambda^kB$（コーシー・ビネ）と、入れ替えの符号
-    #[test]
-    fn wedges() {
-        let f = Mod(101);
-        let mut r = Pick(11);
-        for _ in 0..40 {
-            let (l, m, n) = (1 + r.below(4), 1 + r.below(4), 1 + r.below(4));
-            let (a, b) = (Grid::new(l, m, r.rows(l, m, 101).concat()), Grid::new(m, n, r.rows(m, n, 101).concat()));
-            for k in 0..=l.min(m).min(n) {
-                let left = wedge_power(&f, &times(&f, &a, &b).unwrap(), k).unwrap();
-                assert_eq!(left, times(&f, &wedge_power(&f, &a, k).unwrap(), &wedge_power(&f, &b, k).unwrap()).unwrap());
-            }
-        }
-        // (1,2,0)∧(0,1,3): e₁₂ = 1, e₁₃ = 3, e₂₃ = 6
-        assert_eq!(wedge(&f, &[vec![1, 2, 0], vec![0, 1, 3]]).unwrap(), [1, 3, 6]);
-        assert_eq!(wedge(&f, &[vec![0, 1, 3], vec![1, 2, 0]]).unwrap(), [100, 98, 95]);
-        assert_eq!(choices(4, 2).len(), 6);
-        assert!(choices(2, 3).is_empty());
     }
 }

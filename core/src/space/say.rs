@@ -7,7 +7,7 @@ use fieldnum::subspace::{apply, relations, Span};
 use super::element::{Env, Halt, Letter, Reader, Shape, Value, COORD, UNIT};
 use super::maps::{self, Fault, Map};
 use super::read::{big, cuts, unwrapped};
-use super::{definition, named_text, plain, shown_name, tidy, unify, words, worded_space, Def, Field, Kind, Space, World};
+use super::{definition, named_text, plain, shown_name, tidy, unify, words, Def, Field, Kind, Space, World};
 use crate::views::{split_args, split_outside};
 
 /// 行の答え
@@ -121,9 +121,19 @@ pub(super) fn element_text(k: &Kind, v: &[Rat]) -> String {
     }
 }
 
+/// 基底の 1 本を、分母を払って整数の比に（𝔽ₚ ではそのまま）
+pub(super) fn cleared(b: &[Rat], f: Field) -> Vec<Rat> {
+    let gcd = |mut a: i128, mut b: i128| { while b != 0 { (a, b) = (b, a % b); } a.abs().max(1) };
+    let lcm = b.iter().try_fold(1i128, |m, x| (m / gcd(m, x.d)).checked_mul(x.d));
+    match (f.0, lcm.map(Rat::int)) {
+        (None, Some(k)) => b.iter().map(|x| x.mul(k)).collect::<Option<_>>().unwrap_or_else(|| b.to_vec()),
+        _ => b.to_vec(),
+    }
+}
+
 /// `(2, 1, 0) + span{(1, −1, −1)}`
 pub(super) fn basis_text(s: &Space) -> String {
-    let base = if s.span.basis.is_empty() { "{0}".to_string() } else { format!("span{{{}}}", s.span.basis.iter().map(|b| element_text(&s.kind, b)).collect::<Vec<_>>().join(", ")) };
+    let base = if s.span.basis.is_empty() { "{0}".to_string() } else { format!("span{{{}}}", s.span.basis.iter().map(|b| element_text(&s.kind, &cleared(b, s.field))).collect::<Vec<_>>().join(", ")) };
     match &s.shift {
         None => base,
         Some(v) if s.span.basis.is_empty() => format!("{{{}}}", element_text(&s.kind, v)),
@@ -163,6 +173,11 @@ fn not_direct(e: &str) -> bool {
 const RELATIONS: &[char] = &['=', '≠', '⊆', '⊂', '⊊', '⊇', '⊃', '⊋', '∈', '∉', '∋', '≃', '≅'];
 
 impl World<'_> {
+    /// 多項式・行列などの空間の写像（今までの道に渡せないもの）を使っているか
+    fn odd(&self, t: &str) -> bool {
+        words(t).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey() && [&d.from, &d.to].iter().any(|s| self.strict(s))))
+    }
+
     fn uses(&self, line: &str) -> Vec<String> {
         self.reach(line).into_iter().collect()
     }
@@ -174,6 +189,7 @@ impl World<'_> {
     /// 行の答え（この機能の行でなければ None）
     pub(super) fn row(&self, line: &str) -> Result<Option<Shown>, String> {
         if let Some((name, d)) = maps::declaration(line) {
+            let d = self.declared.get(&name).filter(|k| k.rule == d.rule).cloned().unwrap_or(d);
             return if d.spacey() { self.map_row(line, &name, &d).map(Some) } else { Ok(None) };
         }
         let t = tidy(line);
@@ -211,7 +227,10 @@ impl World<'_> {
         if self.ordinary(right) || !(self.strict(right) || big_space) {
             return Ok(None);
         }
-        let Some(s) = self.space(right)? else { return Ok(None) };
+        let Some(s) = self.space(right)? else {
+            let odd = right.starts_with('⦃') && ["{polys}", "{vec_F}_"].iter().any(|w| right.contains(w));
+            return if odd { Err(format!("{} は、1 次の等式だけで決まる集合ではないので、部分空間として読めません", shown_name(name))) } else { Ok(None) };
+        };
         // 平面・空間の部分空間は、張る空間の行の図（`values` が書き直す）。行列の集合は、今までの行（次元は注で）
         if matches!(s.kind, Kind::Tuple(2 | 3)) && s.field.0.is_none() && s.plain() {
             return Ok(None);
@@ -242,7 +261,7 @@ impl World<'_> {
         };
         let mut out = self.answer(line, kind);
         if s.is_whole() && !matches!(s.kind, Kind::Tuple(_) | Kind::OverC(_) | Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_)) && s.dim() <= 9 {
-            out.notes.push(format!("基底: {}", s.span.basis.iter().map(|b| element_text(&s.kind, b)).collect::<Vec<_>>().join("、")));
+            out.notes.push(format!("基底: {}", s.span.basis.iter().map(|b| element_text(&s.kind, &cleared(b, s.field))).collect::<Vec<_>>().join("、")));
         }
         if let Kind::Dual(_) = s.kind {
             out.notes.push("双対空間は、1 次式 V → ℝ の全体。次元は V と同じ".into());
@@ -260,14 +279,29 @@ impl World<'_> {
             if self.ordinary(x) {
                 return Ok(None);
             }
+            if let Some(n) = self.custom_dim(x)? {
+                return Ok(Some(self.answer(line, format!("dim {} = {n}", plain(x)))));
+            }
             if super::read::cuts(t, &['+', '-']).len() == 1 {
-                let Some(s) = self.space(x)? else { return Ok(None) };
+                let Some(s) = self.space(x)? else {
+                    let set = x.contains('⦃') || named_text(&unwrapped(x).unwrap_or_else(|| x.to_string())).and_then(|n| self.constant(&n)).is_some_and(|t| t.starts_with('⦃'));
+                    return if set { Err(format!("{} は、部分空間として読めません（1 次の等式だけで決まる集合の次元を計算します）", plain(x))) } else { Ok(None) };
+                };
                 let inner = unwrapped(x).unwrap_or_else(|| x.to_string());
                 let mut out = self.answer(line, format!("dim {} = {}", bracketed(&plain(&inner)), s.dim()));
                 self.explain_dims(&inner, &s, &mut out);
                 self.draw(&inner, &s, &mut out);
                 return Ok(Some(out));
             }
+        }
+        if let Some(out) = self.dual_row(line, t)? {
+            return Ok(Some(out));
+        }
+        if let Some(rest) = t.strip_prefix("{extend}") {
+            return self.extended(line, rest).map(Some);
+        }
+        if let Some(out) = self.matrix_row(line, t)? {
+            return Ok(Some(out));
         }
         if let Some(out) = self.wedge_row(line, t)? {
             return Ok(Some(out));
@@ -295,10 +329,105 @@ impl World<'_> {
         Ok(Some(out))
     }
 
+    /// 自分で決めた演算の行 `x⊕y=xy`
+    pub(super) fn operation_row(&self, line: &str) -> Option<Shown> {
+        let c = self.custom.as_ref()?.declares(line)?;
+        let mut out = self.answer(line, format!("{} {c} の定義", if c == '⊕' { "和" } else { "定数倍" }));
+        out.notes.push(plain(&tidy(line)).replace(c, &format!(" {c} ")).replacen('=', " = ", 1));
+        Some(out)
+    }
+
+    /// 双対基底 $\mathcal B^*$
+    fn dual_row(&self, line: &str, t: &str) -> Result<Option<Shown>, String> {
+        let Some(name) = t.strip_suffix("^(∗)").and_then(named_text) else { return Ok(None) };
+        let Some(text) = self.constant(&name).filter(|t| t.starts_with(['(', '[', '⦃']) && !t.contains(['∣', '∈'])) else { return Ok(None) };
+        let inner = text.trim_start_matches(['⦃', '[']).trim_end_matches(['⦄', ']']).to_string();
+        let inner = super::read::strip(&inner).unwrap_or(inner);
+        // 組の並びか、多項式の並びだけ（1 本のベクトル (1,2) の共役転置は、今までの読み）
+        let Ok(Some(s)) = self.space(&format!("@span({inner})")) else { return Ok(None) };
+        if matches!(s.kind, Kind::Tuple(1)) || !s.is_whole() {
+            return Ok(None);
+        }
+        let b = self.basis(&text, s.field, &s.kind)?;
+        let Some(d) = big(fieldnum::subspace::dual_basis(&s.field, &b))? else { return Ok(None) };
+        let names: Vec<String> = match &s.kind {
+            Kind::Tuple(n) if *n <= 3 => ["x", "y", "z"][..*n].iter().map(|t| t.to_string()).collect(),
+            Kind::Poly(..) => (0..s.kind.dim()).map(|k| format!("c{}", small(k, false))).collect(),
+            k => (1..=k.dim()).map(|k| format!("x{}", small(k, false))).collect(),
+        };
+        let form = |row: &[Rat]| {
+            let mut out = String::new();
+            for (c, x) in row.iter().zip(&names).filter(|x| !x.0.is_zero()) {
+                let size = if c.n < 0 { c.neg() } else { *c };
+                out.push_str(match (out.is_empty(), c.n < 0) { (true, true) => "−", (true, false) => "", (false, true) => " − ", (false, false) => " + " });
+                out.push_str(&if size == Rat::ONE { x.clone() } else if size.d == 1 { format!("{}{x}", number(&size)) } else { format!("({}){x}", number(&size)) });
+            }
+            out
+        };
+        let n = shown_name(&name);
+        let mut out = self.answer(line, format!("{n} の双対基底（bᵢ*(bⱼ) は、i = j なら 1、違えば 0）"));
+        let of = match &s.kind {
+            Kind::Poly(t, k) => (0..=*k).map(|k| match k { 0 => "c₀".to_string(), 1 => format!("c₁{t}"), k => format!("c{}{t}{}", small(k, false), small(k, true)) }).collect::<Vec<_>>().join(" + "),
+            _ => format!("({})", names.join(", ")),
+        };
+        out.notes.push(format!("v = {of} に対して"));
+        out.notes.extend(d.iter().enumerate().map(|(k, row)| format!("b{}*(v) = {}", small(k + 1, false), form(row))));
+        Ok(Some(out))
+    }
+
+    /// 基底の延長 `{extend}(v_1,v_2)`
+    fn extended(&self, line: &str, rest: &str) -> Result<Shown, String> {
+        let args = unwrapped_fields_by(rest, ',').ok_or("extend(v₁, v₂, …) の形で、独立なベクトルを並べてください")?;
+        let s = self.space(&format!("@span({})", args.join(",")))?.ok_or("ベクトルを並べてください")?;
+        if s.dim() < args.len() {
+            return Err(format!("並べた {} 本は 1 次従属なので、基底に延ばせません（張る空間は {} 次元）", args.len(), s.dim()));
+        }
+        let whole = Space::whole(s.field, s.kind.clone());
+        let more = big(s.span.extend(&s.field, &whole.span))?;
+        let text = |v: &[Rat]| element_text(&s.kind, v);
+        let mut out = self.answer(line, if more.is_empty() { format!("もう {} の基底です", kind_text(&s.kind, s.field)) } else { format!("{} の基底への延長: {} を足す", kind_text(&s.kind, s.field), more.iter().map(|v| text(v)).collect::<Vec<_>>().join("、")) });
+        out.notes.push(format!("基底: {}", args.iter().map(|t| plain(t)).chain(more.iter().map(|v| text(v))).collect::<Vec<_>>().join("、")));
+        let one = |v: &[Rat], label: String, answer: bool| flat(&Space { span: Span::of(&s.field, &[v.to_vec()], s.kind.dim())?, ..whole.clone() }, &label, answer);
+        let mut flats: Vec<Flat> = flat(&s, "もとの張る空間", false).into_iter().collect();
+        flats.extend(more.iter().filter_map(|v| one(v, text(v), true)));
+        if flats.len() > 1 {
+            out.picture = Some(Picture::Flats(flats));
+        }
+        Ok(out)
+    }
+
+    /// 表現行列・$\Lambda^kA$ だけの行。図に描ける 2 次・3 次の正方行列は、今までの行列の行で
+    fn matrix_row(&self, line: &str, t: &str) -> Result<Option<Shown>, String> {
+        if !(t.starts_with("{repr}") || t.starts_with("@class") || t.starts_with("{Lambda}^") || t.starts_with('[')) || t.starts_with("{Lambda}^") && self.space(t).is_ok_and(|s| s.is_some()) {
+            return Ok(None);
+        }
+        let Some(new) = self.values(t)? else { return Ok(None) };
+        let r = Reader::new(self);
+        let Ok(v) = r.text(&new, &Env::new()) else { return Ok(None) };
+        Ok(match v.shape {
+            Shape::Mat(a, b) if a == b && a <= 3 => None,
+            Shape::Vec(2 | 3) => None,
+            _ => Some(self.answer(line, format!("{} = {}", matrix_name(t), value_text(&r, &v)))),
+        })
+    }
+
+    /// 書き直した行（表現行列）の読み方
+    pub(super) fn reading(&self, line: &str) -> Option<String> {
+        let t = tidy(line);
+        let at = t.find("{repr}").map(|k| k + 6).or_else(|| t.find("@class").map(|k| k + 6))?;
+        let cs: Vec<char> = t[at..].chars().collect();
+        let end = crate::views::matching(&cs, 0)?;
+        let args: Vec<String> = split_args(&cs[1..end].iter().collect::<String>())?.into_iter().map(|a| a.text).collect();
+        let x = args.first()?;
+        let map = self.operator(x).ok().flatten().is_some();
+        let (from, to) = (plain(args.get(1)?), plain(args.last()?));
+        let x = plain(x);
+        Some(if map { format!("表現行列: j 列目は、{from} の j 番目の元を {x} で写したものの、{to} での座標") } else { format!("{x} を、基底 {from} の 1 次結合で書いた係数") })
+    }
+
     /// 多項式・行列の空間の写像の値 `D(t^3)`
     fn element_row(&self, line: &str, t: &str) -> Option<Shown> {
-        let spacey = words(t).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey() && [&d.from, &d.to].iter().any(|s| worded_space(s))));
-        if !spacey {
+        if !self.odd(t) {
             return None;
         }
         let r = Reader::new(self);
@@ -331,7 +460,7 @@ impl World<'_> {
             }
         }
         if s.shift.is_none() && s.over.is_none() && !s.is_whole() && t.starts_with('@') {
-            out.notes.push(format!("基底: {}", if s.span.basis.is_empty() { "なし（0 だけ）".into() } else { s.span.basis.iter().map(|b| element_text(&s.kind, b)).collect::<Vec<_>>().join("、") }));
+            out.notes.push(format!("基底: {}", if s.span.basis.is_empty() { "なし（0 だけ）".into() } else { s.span.basis.iter().map(|b| element_text(&s.kind, &cleared(b, s.field))).collect::<Vec<_>>().join("、") }));
         }
     }
 
@@ -386,9 +515,10 @@ impl World<'_> {
         if rows.len() > n {
             return Ok(Some(self.answer(line, format!("{} = 0（{n} 次元の {} 個のベクトルは、いつも従属）", plain(t), rows.len()))));
         }
-        let v = big(fieldnum::subspace::wedge(&Field(None), &rows))?;
+        let ring = super::Checked::new(Field(None));
+        let v = big(ring.done(fieldnum::exterior::product(&ring, &rows)))?;
         let mut out = String::new();
-        for (c, at) in v.iter().zip(fieldnum::subspace::choices(n, rows.len())).filter(|x| !x.0.is_zero()) {
+        for (at, c) in &v.terms {
             let size = if c.n < 0 { c.neg() } else { *c };
             out.push_str(match (out.is_empty(), c.n < 0) { (true, true) => "−", (true, false) => "", (false, true) => " − ", (false, false) => " + " });
             if size != Rat::ONE {
@@ -433,7 +563,7 @@ impl World<'_> {
             // 種類の違うものは、元でない
             let inside = match self.vector(left, &s) {
                 Ok((v, s)) => big(s.has(&v))?,
-                Err(e) if e.contains("別の空間") => return Err(format!("{} は、{} の元ではありません（{e}）", plain(left), kind_text(&s.kind, s.field))),
+                Err(e) if e.contains("別の空間") => return Ok(Some(truth(sign == '∉', format!("{} は {} の元ではない（{e}）", plain(left), kind_text(&s.kind, s.field))))),
                 Err(e) => return Err(e),
             };
             let why = if inside { self.combination(left, &s).unwrap_or_else(|| format!("{} は {} の元", plain(left), plain(right))) } else { format!("{} は {} の外", plain(left), basis_text(&s)) };
@@ -506,7 +636,7 @@ impl World<'_> {
         }
         let o = self.operator(&t).ok()??;
         let name = plain(&bare(&t));
-        Some((format!("同型は v + ker {name} ↦ {name}(v)。ker {name} に平行な層 1 枚が、像の 1 点に対応する"), picture_of(&name, &o.linear)))
+        Some((format!("同型は v + ker {name} ↦ {}。ker {name} に平行な層 1 枚が、像の 1 点に対応する", if self.uses_map(&t) { format!("{name}(v)") } else { format!("{name}v") }), picture_of(&if self.uses_map(&t) { format!("{name}(v)") } else { format!("{name}v") }, &o.linear)))
     }
 
     /// $v=c_1b_1+c_2b_2$（書いた張るベクトルで）
@@ -536,7 +666,7 @@ impl World<'_> {
         }
         let new = [left, right].map(|t| self.values(t));
         let new = match new { [Ok(a), Ok(b)] => [a, b], [Err(e), _] | [_, Err(e)] => return Err(e) };
-        let spacey = |t: &str| words(t).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey() && [&d.from, &d.to].iter().any(|s| worded_space(s))));
+        let spacey = |t: &str| self.odd(t);
         if new.iter().all(Option::is_none) && !spacey(left) && !spacey(right) {
             return Ok(None);
         }
@@ -622,7 +752,7 @@ impl World<'_> {
             let _ = b;
             out.notes.push(if over { "ℂ の上でも線型".into() } else { format!("ℝ の上で線型。ℂ の上では線型ではない（{n}(iz) = i{n}(z) にならない）") });
         }
-        out.picture = picture_of(n, l).filter(|_| m.from.is_whole());
+        out.picture = picture_of(&format!("{n}(v)"), l).filter(|_| m.from.is_whole());
         Ok(out)
     }
 
@@ -654,10 +784,10 @@ impl World<'_> {
         } else {
             format!("1 次関係の空間 = {}（{} 次元、{whole} の中）", basis_text(&Space { kind: Kind::Tuple(texts.len()), span: c.clone(), ..Space::whole(span.field, Kind::Null) }), c.dim())
         });
-        out.notes.extend(c.basis.iter().take(4).map(|b| sum(b)));
+        out.notes.extend(c.basis.iter().take(4).map(|b| sum(&cleared(b, span.field))));
         out.notes.push(format!("本数 {} − 関係の次元 {} = 張る空間の次元 {}", texts.len(), c.dim(), span.dim()));
         if let (Kind::Tuple(2 | 3), None) = (&span.kind, span.field.0) {
-            out.picture = Some(Picture::Chain { vectors: rows.iter().map(|v| floats(v)).collect(), basis: c.basis.iter().map(|v| floats(v)).collect() });
+            out.picture = Some(Picture::Chain { vectors: rows.iter().map(|v| floats(v)).collect(), basis: c.basis.iter().map(|v| floats(&cleared(v, span.field))).collect() });
         }
         span.shift = None;
         Ok(out)
@@ -744,7 +874,18 @@ fn reduced(p: &Poly, f: Field) -> Option<Poly> {
     if again { reduced(&out, f) } else { Some(out) }
 }
 
+/// `[T]_{C ← B}`・`Λ²A`
+fn matrix_name(t: &str) -> String {
+    let inner = t.strip_prefix("{repr}").or_else(|| t.strip_prefix("@class")).and_then(|r| unwrapped_fields_by(r, ','));
+    match inner.as_deref() {
+        Some([x, b]) => format!("[{}]_{}", plain(x), plain(b)),
+        Some([x, b, c]) => format!("[{}]_{{{} ← {}}}", plain(x), plain(c), plain(b)),
+        _ => plain(t),
+    }
+}
+
 fn bracketed(t: &str) -> String {
+    if t.starts_with('{') { return t.to_string(); }
     if t.contains([' ', '+', '∩', '/', '⊕', '⊗']) && !t.starts_with('(') { format!("({t})") } else { t.to_string() }
 }
 

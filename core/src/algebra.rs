@@ -34,7 +34,7 @@ pub(crate) mod eval;
 pub(crate) mod laws;
 pub(crate) mod ordered;
 mod opens;
-mod read;
+pub(crate) mod read;
 mod rewrite;
 
 pub use eval::{Algebra, Elem};

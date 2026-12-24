@@ -24,6 +24,7 @@ use crate::generic::Scan;
 use crate::parser::{Expr, Tok};
 use crate::views::{matching, split_args, split_outside, unwritten};
 
+pub(crate) mod custom;
 mod element;
 mod maps;
 mod read;
@@ -83,6 +84,52 @@ impl Arith for Field {
     }
     fn weight(&self, a: &Rat) -> f64 {
         if a.n.abs() == 1 && a.d == 1 { 1.0 } else { 0.0 }
+    }
+}
+
+/// 桁あふれを覚えておく、割り算の無い計算（外積代数の芯 `fieldnum::exterior` に渡す）
+pub(crate) struct Checked {
+    pub field: Field,
+    broken: std::cell::Cell<bool>,
+}
+
+impl Checked {
+    pub fn new(field: Field) -> Checked {
+        Checked { field, broken: std::cell::Cell::new(false) }
+    }
+
+    fn keep(&self, r: Option<Rat>) -> Rat {
+        r.unwrap_or_else(|| {
+            self.broken.set(true);
+            Rat::ZERO
+        })
+    }
+
+    /// 答えを、あふれていなければ
+    pub fn done<T>(&self, v: Option<T>) -> Option<T> {
+        v.filter(|_| !self.broken.get())
+    }
+}
+
+impl fieldnum::canonical::Ring for Checked {
+    type E = Rat;
+    fn zero(&self) -> Rat {
+        Rat::ZERO
+    }
+    fn one(&self) -> Rat {
+        Rat::ONE
+    }
+    fn add(&self, a: &Rat, b: &Rat) -> Rat {
+        self.keep(self.field.add(a, b))
+    }
+    fn neg(&self, a: &Rat) -> Rat {
+        Arith::neg(&self.field, a)
+    }
+    fn mul(&self, a: &Rat, b: &Rat) -> Rat {
+        self.keep(Arith::mul(&self.field, a, b))
+    }
+    fn stopped(&self) -> bool {
+        self.broken.get()
     }
 }
 
@@ -232,15 +279,30 @@ struct World<'a> {
     declared: BTreeMap<String, maps::Declared>,
     maps: RefCell<BTreeMap<String, Option<Rc<maps::Map>>>>,
     spaces: RefCell<BTreeMap<String, Option<Space>>>,
+    /// 自分で決めた和 ⊕ と定数倍 ⊙
+    custom: Option<custom::Ops>,
     /// 調べている途中の名前（自分自身を使う定義で止まらなくなるのを防ぐ）
     busy: RefCell<BTreeSet<String>>,
 }
 
 /// 表示用に、計算エンジンの文から飾りを外す
 pub(crate) fn plain(text: &str) -> String {
-    let mut out = text.replace("@ker", "ker ").replace("@dim", "dim ").replace("@span", "span").replace("{scalars}", "").replace("^(⟂)", "⊥").replace("^(∗)", "*").replace("{Lambda}", "Λ").replace("{vec_F}_", "𝔽").replace("^(-1)", "⁻¹");
+    let mut out = text.replace("[-∞,∞]×[-∞,∞]×[-∞,∞]", "ℝ³").replace("[-∞,∞]×[-∞,∞]", "ℝ²").replace("[-∞,∞]", "ℝ").replace('∣', " | ").replace('⦃', "{").replace('⦄', "}").replace("^(T)", "ᵀ");
+    // 1 つの元の集合 @fracpart(b)
+    while let Some((head, rest)) = out.split_once("@fracpart").map(|(a, b)| (a.to_string(), b.trim_start().to_string())) {
+        let cs: Vec<char> = rest.chars().collect();
+        let Some(end) = matching(&cs, 0) else { break };
+        out = format!("{head}{{{}}}{}", cs[1..end].iter().collect::<String>(), cs[end + 1..].iter().collect::<String>());
+    }
+    out = out.replace("@ker", "ker ").replace("@dim", "dim ").replace("@span", "span").replace("{scalars}", "").replace("^(⟂)", "⊥").replace("^(∗)", "*").replace("{Lambda}", "Λ").replace("{vec_F}_", "𝔽").replace("^(-1)", "⁻¹");
     for (k, c) in "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().enumerate() {
         out = out.replace(&format!("^({k})"), &c.to_string());
+    }
+    if let Some(at) = out.find('𝔽') {
+        let from = at + '𝔽'.len_utf8();
+        let digits: String = out[from..].chars().take_while(|c| c.is_ascii_digit()).collect();
+        let low: String = digits.bytes().filter_map(|b| "₀₁₂₃₄₅₆₇₈₉".chars().nth(usize::from(b - b'0'))).collect();
+        out.replace_range(from..from + digits.len(), &low);
     }
     for c in 'A'..='Z' {
         out = out.replace(&format!("{{cal_{c}}}"), &c.to_string());
@@ -280,12 +342,17 @@ fn worded(line: &str) -> bool {
 
 /// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）
 fn hinted(line: &str) -> bool {
-    ["@class", "{relations}", ")∧(", "⊕", "@det", "@tr", "@rank"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
+    ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
+}
+
+/// 標準の基底での行列 `[T]`・`[S∘T]`（大文字で始まり、コンマの無い角括弧）
+fn bracketed(line: &str) -> bool {
+    line.split('[').skip(1).any(|t| t.split_once(']').is_some_and(|(i, _)| i.trim_start().starts_with(|c: char| c.is_ascii_uppercase()) && !i.contains([',', '∣', '='])))
 }
 
 impl<'a> World<'a> {
     fn new(lines: Vec<String>, params: &'a Params) -> World<'a> {
-        let mut w = World { params, lines, defs: BTreeMap::new(), declared: BTreeMap::new(), maps: RefCell::default(), spaces: RefCell::default(), busy: RefCell::default() };
+        let mut w = World { params, lines, defs: BTreeMap::new(), declared: BTreeMap::new(), maps: RefCell::default(), spaces: RefCell::default(), custom: None, busy: RefCell::default() };
         for l in w.lines.clone() {
             if let Some((name, d)) = maps::declaration(&l) {
                 w.declared.entry(name).or_insert(d);
@@ -293,6 +360,13 @@ impl<'a> World<'a> {
             }
             let Some((name, def)) = definition(&l) else { continue };
             w.defs.entry(name).or_insert(def);
+        }
+        // 始域・終域が、空間の名前 V=ℝ[t]_{≤2}
+        let named: Vec<String> = w.declared.iter().filter(|(_, d)| [&d.from, &d.to].iter().any(|t| named_text(t).and_then(|n| w.constant(&n)).is_some_and(|c| worded_space(&c) || c.starts_with("ℝ^(")))).map(|(n, _)| n.clone()).collect();
+        for n in named {
+            if let Some(d) = w.declared.get_mut(&n) {
+                d.own = true;
+            }
         }
         w
     }
@@ -323,8 +397,10 @@ impl<'a> World<'a> {
     }
 
     pub fn parse(&self, text: &str, env: &element::Env) -> Option<Expr> {
-        let mut names: Vec<String> = self.defs.iter().filter(|d| matches!(d.1, Def::Function(..))).map(|d| d.0.clone()).collect();
-        names.extend(self.declared.keys().cloned());
+        // 写像の名前だけの式 D^3 では、呼び出しの名前にしない
+        let called = |n: &String| { let w = crate::views::written(n); let t: String = text.chars().filter(|c| *c != ' ').collect(); t.contains(&format!("{w}(")) || t.contains(&format!("{w}'")) };
+        let mut names: Vec<String> = self.defs.iter().filter(|d| matches!(d.1, Def::Function(..))).map(|d| d.0.clone()).filter(called).collect();
+        names.extend(self.declared.keys().filter(|n| called(n)).cloned());
         names.extend(env.iter().filter(|l| l.1.arg.is_some()).map(|l| l.0.clone()));
         // p'（p=t^2 と決めた多項式）
         names.extend(self.defs.keys().filter(|n| text.contains(&format!("{n}'"))).cloned());
@@ -349,6 +425,11 @@ impl<'a> World<'a> {
         let m = self.guarded(name, || maps::Map::read(self, name))?.map(Rc::new);
         self.maps.borrow_mut().insert(name.into(), m.clone());
         Ok(m)
+    }
+
+    /// 合う型の線型写像を、文から（写像の名前・行列の式・合成）
+    pub(crate) fn linear(&self, text: &str) -> Result<Option<Linear>, String> {
+        Ok(self.operator(text)?.map(|o| o.linear))
     }
 
     /// 名前が空間の定義なら、その空間
@@ -391,7 +472,7 @@ impl<'a> World<'a> {
 
 /// 空間を作る言葉（虚部の Im は、`Im T` の T が写像か行列のときだけなので、ここでは数えない）
 fn worded_space(t: &str) -> bool {
-    ["@span", "@ker", "{polys}", "{scalars}", "{Lambda}", "{vec_F}_"].iter().any(|w| t.contains(w)) || t.contains("M_") && t.contains("(ℝ)")
+    ["@span", "@ker", "{polys}", "{scalars}", "{Lambda}", "{vec_F}_"].iter().any(|w| t.contains(w)) || t.contains("M_") && t.contains("(ℝ)") || t.split("ℝ^(").skip(1).any(|r| r.split(')').next().is_some_and(|n| n.contains('×')))
 }
 
 /// 文の中の名前
@@ -449,10 +530,29 @@ fn named_text(text: &str) -> Option<String> {
     }
 }
 
+/// 組の行 `V=((0,∞),⊕,⊙)` か
+fn is_tuple(line: &str) -> bool {
+    line.contains(",⊕") || line.contains(", ⊕")
+}
+
+/// 式の一覧 `lines` の中で読んだ、空間の文（ほかの機能の口。空間でなければ None）
+#[allow(dead_code)]
+pub(crate) fn space_of(lines: &[String], params: &Params, text: &str) -> Result<Option<Space>, String> {
+    World::new(lines.to_vec(), params).space(text)
+}
+
+/// 式の一覧 `lines` の中で読んだ、線型写像 $T:V\to W$ の文（ほかの機能の口。写像でも行列でもなければ None）
+#[allow(dead_code)]
+pub(crate) fn linear_of(lines: &[String], params: &Params, text: &str) -> Result<Option<Linear>, String> {
+    World::new(lines.to_vec(), params).linear(text)
+}
+
 thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     /// 数・行列に書き直した行が、書き直した所で使った名前
     static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 書き直した行の読み方の注
+    static READING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 書き直した行 `@space(番号)` の答え
@@ -463,6 +563,7 @@ pub(crate) fn shown(source: &str) -> Option<Shown> {
 /// 行を読んだ後に、書き直した所で使った名前を数える
 pub(crate) fn explain(params: &Params) {
     USED.with(|u| note(&u.borrow(), params));
+    READING.with(|n| n.borrow().iter().for_each(|n| crate::expand::add_note(n)));
 }
 
 pub(crate) fn note(names: &[String], params: &Params) {
@@ -486,6 +587,7 @@ fn remember(line: &str, s: Shown) -> String {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     USED.with(|s| s.borrow_mut().clear());
+    READING.with(|s| s.borrow_mut().clear());
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l)) {
         return Ok(None);
@@ -496,7 +598,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             lines.push(l.to_string());
         }
     }
-    let world = World::new(lines, params);
+    let ops = custom::Ops::find(&lines, params);
+    let world = World { custom: ops, ..World::new(lines, params) };
     let mut out: Vec<String> = Vec::new();
     let mut changed = false;
     for l in src.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -513,10 +616,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if line.is_empty() {
             continue;
         }
+        if let Some(s) = world.operation_row(&line) {
+            *r = remember(&line, s);
+            continue;
+        }
+        let line = match world.custom.as_ref().filter(|_| !is_tuple(&line)).and_then(|o| o.rewrite(&line)) {
+            Some(t) => {
+                *r = t.clone();
+                t
+            }
+            None => line,
+        };
         if let Some(s) = world.row(&line)? {
             *r = remember(&line, s);
         } else if let Some(t) = world.values(&line)? {
             USED.with(|u| u.borrow_mut().extend(world.reach(&line)));
+            READING.with(|u| u.borrow_mut().extend(world.reading(&line)));
             *r = t;
         }
     }

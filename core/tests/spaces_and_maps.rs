@@ -78,6 +78,52 @@ fn rows_say_the_space_and_its_dimension() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// 自分で決めた和と定数倍: 法則を 1 つずつ。成り立たないものは反例つき
+#[test]
+fn spaces_with_their_own_operations() {
+    let laws = |ops: &[&str], tuple: &str| read(&[ops, &[tuple]].concat());
+    let got = laws(&["x⊕y=xy", "a⊙x=x^(a)"], "V=((0,∞),⊕,⊙)");
+    assert!(got.contains("ベクトル空間 V（ℝ の上で 1 次元）") && got.contains("零ベクトル 1"), "{got}");
+    // 名前を替えても、余分な 2 倍があれば壊れる
+    let got = laws(&["u⊕v=2u v", "k⊙u=u^(k)"], "W=((0,∞),⊕,⊙)");
+    assert!(got.contains("W はベクトル空間ではありません"), "{got}");
+    // ずらした和: 零ベクトルは −1
+    let got = laws(&["x⊕y=x+y+1", "a⊙x=a x+a-1"], "V=(ℝ,⊕,⊙)");
+    assert!(got.contains("ℝ の上で 1 次元") && got.contains("零ベクトル −1"), "{got}");
+    let got = laws(&["x⊕y=x+y+1", "a⊙x=a x"], "V=(ℝ,⊕,⊙)");
+    assert!(got.contains("ベクトル空間ではありません") && got.contains("(a+b)⊙x"), "{got}");
+    // 2 つ目の成分を動かさない定数倍
+    let plane = "(x,y)⊕(u,v)=(x+u,y+v)";
+    let got = laws(&[plane, "a⊙(x,y)=(a x,a y)"], "V=(ℝ^(2),⊕,⊙)");
+    assert!(got.contains("ℝ の上で 2 次元"), "{got}");
+    let got = laws(&[plane, "a⊙(x,y)=(a x,y)"], "V=(ℝ^(2),⊕,⊙)");
+    assert!(got.contains("ベクトル空間ではありません（成り立たない法則が 1 個）"), "{got}");
+    // 定数倍が台の外へ出る
+    let got = laws(&["x⊕y=x y", "a⊙x=a x"], "V=((0,∞),⊕,⊙)");
+    assert!(got.contains("ベクトル空間ではありません") && got.contains("定数倍が閉じている"), "{got}");
+    // 使う行
+    let ops = ["x⊕y=xy", "a⊙x=x^(a)", "V=((0,∞),⊕,⊙)"];
+    for (row, truth) in [("2⊕3=6", "（真）"), ("2⊕3=5", "（偽）"), ("2⊙3=9", "（真）"), ("2⊙(3⊕4)=2⊙3⊕2⊙4", "（真）"), ("2⊙3=8", "（偽）"), ("@dim V=1", "（真）"), ("@dim V=2", "（偽）")] {
+        let got = read(&[&ops[..], &[row]].concat());
+        assert!(got.contains(truth), "{row}: {got}");
+    }
+    // 組の行が無ければ、⊕ は今までの論理の記号のまま
+    assert!(!read(&["x⊕y=xy", "2⊕3=6"]).contains("（真）"));
+}
+
+#[test]
+fn dual_bases_and_extensions() {
+    let got = read(&["{cal_B}=((1,1),(1,-1))", "{cal_B}^(∗)"]);
+    assert!(got.contains("b₁*(v) = (1/2)x + (1/2)y") && got.contains("b₂*(v) = (1/2)x − (1/2)y"), "{got}");
+    let got = read(&["B=(1,t-1,(t-1)^(2))", "B^(∗)"]);
+    assert!(got.contains("b₁*(v) = c₀ + c₁ + c₂") && got.contains("b₂*(v) = c₁ + 2c₂"), "{got}");
+    // 1 本のベクトル・行列の * は、今までの読み
+    assert!(!read(&["A=⟦1,2;3,4⟧", "A^(∗)"]).contains("双対"));
+    let got = read(&["{extend}((1,0,1),(0,1,1))"]);
+    assert!(got.contains("(1, 0, 0) を足す"), "{got}");
+    assert!(read(&["{extend}((1,2),(2,4))"]).contains("1 次従属"));
+}
+
 /// 値になる書き方は、行列・数としてほかの式で使える
 #[test]
 fn matrices_and_numbers_go_on() {
