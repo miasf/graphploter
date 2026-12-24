@@ -142,3 +142,9 @@
 140	写像のべき	V=\mathbb R[t]_{\le2};;D:V\to V,\ p\mapsto p';;D^2=O	偽	t² が 2 になる
 141	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;\dim V=1	真	
 142	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;2\odot3=6	偽	3² = 9
+143	有限体	T:\mathbb F_5^2\to\mathbb F_5^2,\ (x,y)\mapsto(x+2y,3x+y);;\ker T=\{0\}	偽	行列式は 1 − 6 = 0
+144	有限体	T:\mathbb F_7^2\to\mathbb F_7^2,\ (x,y)\mapsto(x+2y,3x+y);;\ker T=\{0\}	真	行列式は −5 ≠ 0
+145	写した先	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;U=\operatorname{span}\{(1,1)\};;A(U)=\operatorname{span}\{(1,0)\}	真	影
+146	写した先	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;U=\operatorname{span}\{(1,1)\};;A(U)=U	偽	
+147	どんな元でも	\forall p\in\mathbb R[t]_{\le1}\left(p(t+1)-p(t)=p'(t)\right)	真	1 次式なら、差が傾き
+148	どんな元でも	\forall p\in\mathbb R[t]_{\le2}\left(p(t+1)-p(t)=p'(t)\right)	偽	p = t² で 2t + 1 と 2t

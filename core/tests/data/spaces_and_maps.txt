@@ -140,3 +140,9 @@ V= {polys} (ℝ,t,2) ; @arrow D=⦃(p,y)∣((p,y)∈V×V)∧(y=p')⦄ ; D^( 3)=O
 V= {polys} (ℝ,t,2) ; @arrow D=⦃(p,y)∣((p,y)∈V×V)∧(y=p')⦄ ; D^( 2)=O
 x⊕y=xy ; a⊙x=x^(a) ; V=((0,∞),⊕,⊙) ; @dim V=1
 x⊕y=xy ; a⊙x=x^(a) ; V=((0,∞),⊕,⊙) ; 2⊙3=6
+@arrow T=⦃(x,y,w,v)∣((x,y,w,v)∈{vec_F}_5^(2)× {vec_F}_5^(2))∧(w=x+2y∧v=3x+y)⦄ ; @ker T= @fracpart(0)
+@arrow T=⦃(x,y,w,v)∣((x,y,w,v)∈{vec_F}_7^(2)× {vec_F}_7^(2))∧(w=x+2y∧v=3x+y)⦄ ; @ker T= @fracpart(0)
+A= ⟦1,0;0,0⟧ ; U= @span((1,1)) ; A(U)= @span((1,0))
+A= ⟦1,0;0,0⟧ ; U= @span((1,1)) ; A(U)=U
+@spaceall(p;{polys} (ℝ,t,1);;p(t+1)-p(t)=p'(t))
+@spaceall(p;{polys} (ℝ,t,2);;p(t+1)-p(t)=p'(t))

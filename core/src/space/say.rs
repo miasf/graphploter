@@ -884,7 +884,7 @@ impl World<'_> {
 }
 
 /// $\mathbb F_p$ の係数にそろえ、$x^p=x$ で次数を下げる
-fn reduced(p: &Poly, f: Field) -> Option<Poly> {
+pub(super) fn reduced(p: &Poly, f: Field) -> Option<Poly> {
     let Some(q) = f.0 else { return Some(p.clone()) };
     let mut out = Poly::zero();
     for (m, x) in &p.0 {

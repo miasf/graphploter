@@ -377,7 +377,7 @@ impl World<'_> {
             return Some(((h.into(), true), Some(arg)));
         }
         let name = named_text(&head)?;
-        let is = self.is_map(&name) || self.function(&name).is_some();
+        let is = self.is_map(&name) || self.function(&name).is_some() || self.constant(&name).is_some_and(|t| t.starts_with('⟦'));
         // T(U): U が空間のときだけ
         is.then(|| ((head, false), matches!(self.space(&arg), Ok(Some(_))).then_some(arg)))
     }

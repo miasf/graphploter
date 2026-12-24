@@ -310,6 +310,22 @@ pub(crate) fn plain(text: &str) -> String {
     for n in ["varphi", "phi", "psi", "theta", "rho", "sigma", "tau", "lambda", "mu", "alpha", "beta", "omega"] {
         out = out.replace(&format!("{{{n}}}"), n).replace(n, &screen_name(n));
     }
+    // 番号の添字 x_1
+    let mut low = String::new();
+    let mut sub = false;
+    for c in out.chars() {
+        match c.to_digit(10) {
+            Some(d) if sub => low.push("₀₁₂₃₄₅₆₇₈₉".chars().nth(d as usize).unwrap_or(c)),
+            _ => {
+                sub = c == '_';
+                low.push(c);
+            }
+        }
+    }
+    for d in "₀₁₂₃₄₅₆₇₈₉".chars() {
+        low = low.replace(&format!("_{d}"), &d.to_string());
+    }
+    out = low;
     for c in 'A'..='Z' {
         out = out.replace(&format!("{{cal_{c}}}"), &c.to_string());
     }

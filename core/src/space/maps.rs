@@ -105,7 +105,7 @@ pub(super) fn declaration(line: &str) -> Option<(String, Declared)> {
     let parts: Vec<String> = split_outside(range, '×')?.iter().map(|a| tidy(&a.text)).collect();
     let scalar = |p: &[String]| p.iter().all(|t| matches!(t.as_str(), "[-∞,∞]" | "(-∞,∞)" | "ℝ"));
     let power = |n: usize| if n == 1 { "ℝ".to_string() } else { format!("ℝ^({n})") };
-    let (from, to) = if parts.len() == 2 && rules.len() == 1 && count == 1 {
+    let (from, to) = if parts.len() == 2 && (rules.len() == 1 && count == 1 || !scalar(&parts)) {
         (parts[0].clone(), parts[1].clone())
     } else if parts.len() == letters.len() && count == 1 && scalar(&parts[1..]) {
         // p ↦ (p(0), p(1))
@@ -338,6 +338,8 @@ impl Map {
         let Some(c) = coordinates(&r, &self.to.kind, &out) else {
             return Err(Fault::Unknown(format!("値 {} が、終域 {} の元ではありません", say::value_text(&r, &out), say::space_name(&self.to))));
         };
+        // 𝔽ₚ では x^p = x（𝔽₂ の x² + y は線型）
+        let c: Vec<Poly> = c.iter().map(|p| say::reduced(p, field)).collect::<Option<_>>().ok_or_else(|| unknown("分母が 0 になる成分があるか、計算が大きすぎます"))?;
         let mut a = vec![Rat::ZERO; c.len() * n];
         for (i, p) in c.iter().enumerate() {
             for (m, x) in &p.0 {
