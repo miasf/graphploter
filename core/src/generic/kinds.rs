@@ -93,7 +93,10 @@ fn gridded(body: &Scan, m: &str) -> bool {
 /// 行列の名前はそのまま、行列の式 `AB`・`⟦1,2;3,4⟧`・`A^(T)` は隠れた定義に
 fn grid(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     let Some(scan) = Scan::new(arg).filter(|s| world.is_matrix(s, locals)) else { return Ok(None) };
-    let own = Taken::text(world, arg.trim().into(), locals);
+    let mut own = Taken::text(world, arg.trim().into(), locals);
+    // 転置 A^(T) の T は文字でない
+    own.locals.retain(|l| l != "T");
+    own.names.retain(|l| l != "T");
     if scan.len_tokens() == 1 {
         return Ok(Some(own));
     }

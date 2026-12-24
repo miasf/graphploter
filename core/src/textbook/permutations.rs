@@ -194,6 +194,10 @@ impl Names {
         let scans: Vec<&Scan> = read.iter().map(|x| &x.1).collect();
         let mut out = Names::default();
         for s in &scans {
+            for name in super::entries::declared(s) {
+                out.heads.insert(format!("{name}_"));
+                out.heads.insert(name);
+            }
             // ℓ(σ)=3 は、ℓ を決めた行ではない
             let count = matches!((s.tok(0), s.tok(2)), (Some(Tok::Var(f)), Some(Tok::Var(v))) if matches!(f.as_str(), "ell" | "inv") && LETTERS.contains(&v.as_str()));
             if let Some((name, indexed)) = head(s).filter(|_| !count) {
@@ -258,6 +262,10 @@ impl Names {
             }
             if rest.is_empty() && s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen) {
                 let end = s.close(k + 2)?;
+                // 座標の文字の S_x は、切り口の族など
+                if matches!(s.tok(k + 3), Some(Tok::Var(v)) if matches!(v.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v")) {
+                    return None;
+                }
                 return Some((size(s, k + 3, end, sheet), end + 1));
             }
         }
@@ -358,6 +366,16 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let end = s.len_tokens();
+    // 置換の集合どうしの包含 H⊆S_3 は、元の全部を調べる文に
+    if let Some(at) = s.find_outside(|t| matches!(t, Tok::Sym('⊆' | '⊇'))) {
+        let whole = |k: usize, stop: usize| names.member(&s, k, sheet).is_some_and(|m| m.1 == stop);
+        if whole(0, at) && whole(at + 1, end) {
+            let (l, r) = (s.chars(0, s.start(at)), s.from(at + 1));
+            let (small, large) = if s.tok(at) == Some(&Tok::Sym('⊆')) { (l, r) } else { (r, l) };
+            let p = moving_letter(names, sheet);
+            return read(&format!("@forall({{{p}}}∈{}) {{{p}}}∈{}", small.trim(), large.trim()), sheet, notes);
+        }
+    }
     let from = if matches!(head(&s), Some((n, false)) if !names.constants.contains_key(&n)) { 2 } else { 0 };
     let set = names.set_from(&s, from, sheet);
     // 置換だけの行 σ∘τ・σ^{-1}・(1 2)(2 3)
@@ -389,7 +407,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         if !out.contains('⦃') || out.contains("⦄∪") || out.contains("⦄∩") || out.contains("⦄∖") {
             // 対称群そのもの・置換の集合の ∪∩∖
             let own = s.chars(0, if from == 0 { 0 } else { s.start(from) });
-            let p = LETTERS.iter().find(|l| !names.heads.contains(**l) && !sheet.params.contains_key(**l)).copied().unwrap_or("sigma");
+            let p = moving_letter(names, sheet);
             let body = l.emit(from, end)?;
             out = format!("{own}⦃{{{p}}}∣{{{p}}}∈({})⦄", body.trim());
         }
@@ -398,7 +416,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if out == line {
         return Ok(None);
     }
-    if l.n > 0 && l.scopes.iter().any(|s| s.to > s.from) {
+    if l.n > 0 && set.is_none() && l.scopes.iter().any(|s| s.to > s.from) {
         notes.push(format!("S_{0} は、1 から {0} までの番号の置換の全部（{0}! = {1} 個）です", l.n, group::factorial(l.n)));
     }
     super::depends(&out, l.used.take());
@@ -418,6 +436,11 @@ pub(crate) fn value_text(name: &str, rank: &crate::exact::num::Rat) -> Option<St
 /// 置換を動かす文字のある行を読んだか
 pub(crate) fn moving(name: &str) -> bool {
     MOVING.with(|v| v.borrow().iter().any(|x| x.0 == name))
+}
+
+/// 置換を動かす文字（ほかの行の名前・スライダーと重ならないもの）
+fn moving_letter(names: &Names, sheet: &Sheet) -> &'static str {
+    LETTERS.into_iter().find(|l| !names.heads.contains(*l) && !sheet.params.contains_key(*l)).unwrap_or("sigma")
 }
 
 fn extended(p: &[usize], n: usize) -> Vec<usize> {
@@ -452,6 +475,17 @@ impl Line<'_> {
                 }
             }
             if let Some(v) = letter(s.tok(k)) {
+                if let Some(n) = self.names.sets.get(&v) {
+                    self.n = self.n.max(*n);
+                    found = true;
+                }
+                // σ^k の k がスライダーなら、整数だけ
+                let power = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 4) == Some(&Tok::RParen);
+                if let (true, true, Some(e)) = (power, self.names.constants.contains_key(&v), letter(s.tok(k + 3))) {
+                    if let Some(x) = self.sheet.params.get(&e).map(|x| x.re).filter(|x| x.fract() != 0.0) {
+                        return Err(format!("置換のべき {0}^{1} の {1} は、整数にしてください（今は {x}）", crate::expand::screen_name(&v), crate::expand::screen_name(&e)));
+                    }
+                }
                 if let Some(c) = self.names.constants.get(&v) {
                     self.n = self.n.max(c.images.len());
                     found = true;
@@ -499,6 +533,12 @@ impl Line<'_> {
         let Some((_, next)) = self.names.group(s, k, self.sheet) else { return Role::Other };
         if matches!(before(1), Some(Tok::Sym('∈' | '∉'))) {
             return Role::Range;
+        }
+        // H⊆S_3・S_3⊇H・S_3∖H: 相手が置換の集合
+        let known = |j: Option<usize>| j.and_then(|j| self.names.member(s, j, self.sheet)).is_some();
+        let relation = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('⊆' | '⊂' | '⊊' | '⊇' | '⊃' | '⊋' | '∪' | '∩' | '∖')));
+        if relation(before(1)) && known(k.checked_sub(2)) || relation(s.tok(next)) && known(Some(next + 1)) {
+            return Role::Whole;
         }
         let counted = matches!(before(2), Some(Tok::Var(m)) if m == "count") || before(2) == Some(&Tok::Func(Func::Abs));
         if counted && before(1) == Some(&Tok::LParen) && s.tok(next) == Some(&Tok::RParen) {
@@ -682,7 +722,7 @@ impl Line<'_> {
                 continue;
             }
             // 対称群
-            if let Some((n, next)) = self.names.group(s, k, self.sheet).filter(|_| self.role(k) != Role::Other) {
+            if let Some((n, next)) = self.names.group(s, k, self.sheet).filter(|_| self.role(k) == Role::Whole) {
                 out += &format!("(ℤ∩[1,{}])", group::factorial(n?));
                 k = next;
                 continue;
@@ -757,6 +797,10 @@ impl Line<'_> {
             let rank = if moved <= n { group::rank(&extended(&p[..moved], n)).unwrap_or(0) } else { 0 };
             let set = if self.names.group(s, at + 1, self.sheet).is_some() { format!("(ℤ∩[1,{}])", group::factorial(n)) } else { s.chars(s.start(at + 1), s.end(next - 1)) };
             return Ok(Some((format!("{rank}{sign}{set}"), next)));
+        }
+        // 動く置換の式 σ∘τ∈S_3: 同じ大きさの群なら、番号の範囲
+        if self.names.group(s, at + 1, self.sheet).is_some() && n == self.n {
+            return Ok(Some((format!("{}{sign}(ℤ∩[1,{}])", self.text(&p), group::factorial(n)), next)));
         }
         Ok(None)
     }

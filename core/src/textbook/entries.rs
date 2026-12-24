@@ -160,6 +160,24 @@ pub(crate) fn paired(s: &Scan, k: usize) -> bool {
     s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen) && list().is_some_and(|v| v.len() == 2)
 }
 
+/// `=` でなく ∼・∈ で決めた名前: 乱数 `{varepsilon}_(k)∼N(0,1)`・`X,Y∼N(0,1)`、選んだ元 `a_(k)∈[0,1]`
+pub(super) fn declared(s: &Scan) -> Vec<String> {
+    let Some(at) = s.find_outside(|t| matches!(t, Tok::Sym('∼' | '∈'))) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < at {
+        match s.tok(k) {
+            Some(Tok::Var(v)) => out.push(v.clone()),
+            // 番号の文字は、決めた名前ではない
+            Some(Tok::Sub) => k = s.close(k + 1).unwrap_or(at),
+            Some(Tok::Comma) => {}
+            _ => return Vec::new(),
+        }
+        k += 1;
+    }
+    out
+}
+
 /// 行の頭 `H_(ij)=`・`x_(i)=` の、名前・番号の文字・右辺の始まりの字句
 fn indexed_head(s: &Scan) -> Option<(String, Vec<String>, usize)> {
     let Tok::Var(name) = s.tok(0)? else { return None };
@@ -229,6 +247,15 @@ fn rule(s: &Scan) -> Option<(String, Rule)> {
             put(&v, r.clone())?;
         }
     }
+    // 集合の族 F_{a,b}={…}・区間・組・関係の合成 Q_{ij}=R∘S は、数の成分ではない
+    let b = Scan::new(&body)?;
+    let whole = |t: &Tok| b.tok(0) == Some(t) && b.close(0) == b.len_tokens().checked_sub(1);
+    let set = (0..b.len_tokens()).any(|k| b.around(k).is_empty() && matches!(b.tok(k), Some(Tok::Compose | Tok::Rel(_) | Tok::Sym('⦃' | '∪' | '∩' | '∖' | '△' | '∁' | '∂' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | '∈' | '∧' | '∨' | '⇒' | '⇔'))));
+    // max_k min(R_{ik}, S_{kj}) は、関係の合成（`views/fuzzy`）が読む
+    let chosen = (0..b.len_tokens()).any(|k| matches!(b.tok(k), Some(Tok::Op(o)) if o.starts_with("choice") || matches!(o.as_str(), "max" | "min" | "sup" | "inf")));
+    if set || chosen || whole(&Tok::LBracket) || whole(&Tok::LParen) && b.arguments(0, b.len_tokens() - 1).len() > 1 {
+        return None;
+    }
     Some((name, Rule { letters, body, ranges }))
 }
 
@@ -258,6 +285,7 @@ impl Tables {
         let scans: Vec<Scan> = sheet.lines.iter().filter_map(|l| Scan::new(l)).collect();
         let mut out = Tables::default();
         for s in &scans {
+            out.heads.extend(declared(s));
             let Some(name) = letter(s.tok(0)).filter(|n| crate::expand::callable(n) || crate::expand::definable(n)) else { continue };
             let end = match s.tok(1) {
                 Some(Tok::Sub) => s.close(2).map(|e| e + 1),
@@ -717,7 +745,8 @@ impl Line<'_> {
         if i.hat != j.hat {
             return Err(format!("小行列は {0}_{{\\hat i\\hat j}} のように、除く行と列の両方に ^ を付けてください", crate::expand::pretty_name(name)));
         }
-        if let Some(m) = self.t.matrix(name, true).filter(|_| !slider) {
+        // スライダー a と行列 A があるときの a_{ij} は、A の成分（数の a に番号は付かない）
+        if let Some(m) = self.t.matrix(name, true).filter(|m| !slider || m != name) {
             self.note(&m);
             let written = crate::views::written(&m);
             if i.hat {

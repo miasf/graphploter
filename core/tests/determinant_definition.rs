@@ -129,6 +129,13 @@ fn symmetric_groups() {
     // 反例は、番号でなく置換で言う
     let why = Sets::new().read("@forall(sigma∈S_3) @forall(tau∈S_3) sigma ∘ tau = tau ∘ sigma").unwrap();
     assert!(why.contains("σ = (2 3)、τ = (1 2)"), "{why}");
+    // 置換でない文字の x∈S_2 は、置換と読まない
+    assert!(Sets::new().read("x∈S_2").is_err());
+    // べきの回数がスライダー
+    let turn = |k: f64| Sheet::new(&["sigma =(1 2 3)", "sigma ^(k)"]).param("k", k);
+    assert!(turn(2.0).kind(1).contains("(1 3 2)") && turn(3.0).kind(1).contains("id") && turn(-1.0).kind(1).contains("(1 3 2)"));
+    assert!(turn(1.5).error(1).contains("整数"));
+    assert_eq!(turn(2.0).read(1).unwrap().used_params, ["k"]);
     // 部分集合に名前を付ける
     let g = Sets::new().def("G=⦃sigma∣(sigma∈S_4)∧(sign ( sigma )=1)⦄").def("H=⦃sigma∣(sigma∈S_4)∧(sign ( sigma )=-1)⦄");
     truths(&g, &[
@@ -138,7 +145,12 @@ fn symmetric_groups() {
         ("@sumset(sigma; sigma ∈H) sign ( sigma )=12", false),
         ("(1 2 3)∈G", true),
         ("(1 2)∈G", false),
+        ("G⊆S_4", true),
+        ("S_4⊆G", false),
     ]);
+    let all = g.read("G⊆S_4").unwrap();
+    assert!(all.contains("12 組の全部で確かめた"), "{all}");
+    assert!(Sheet::new(&["K=S_3", "K"]).kind(1).contains("置換 6 個"));
 }
 
 /// 同じ名前の数列・値・スライダーの行があれば、今までの読みのまま
@@ -149,6 +161,9 @@ fn names_already_in_use() {
     truths(&Sets::new().slider("S3", 5.0), &[("5=S_3", true), ("6=S_3", false)]);
     truths(&Sets::new().slider("sigma", 2.0), &[("sigma ^(2)=4", true), ("sigma ^(2)=1", false), ("sign ( sigma )=1", true), ("sign (- sigma )=1", false)]);
     truths(&Sets::new().def("{varepsilon}_(n)=1/n"), &[("1/12={varepsilon}_12", true), ("1={varepsilon}_12", false)]);
+    // 乱数の ε_k ∼ N(0,1) の 12 番は、交代記号 ε_{12} ではない
+    let noise = |k: &str| Sheet::new(&["{varepsilon}_(k)∼N(0,1)", &format!("y={{varepsilon}}_{k}")]).graph(1, &[0.0])[0];
+    assert!(noise("12") != noise("21") && noise("12") != 1.0 && noise("123") != 1.0);
     // 置換でない行列・数はそのまま
     let m = Sets::new().def("P=⟦1,2;2,1⟧").def("sigma=⟦1,2;3,4⟧");
     truths(&m, &[("@det(P)=-3", true), ("@det(sigma)=-2", true), ("@det(P)=1", false), ("2=P_(1,2)", true), ("sign (-3)=-1", true), ("sign (5)=-1", false)]);
@@ -157,6 +172,9 @@ fn names_already_in_use() {
     truths(&Sets::new().def(A).slider("a12", 7.0), &[("7=a_12", true), ("0=a_12", false)]);
     // 偏微分の添字
     assert!(Sets::new().def("f(x,y)=x^2 y").def(A).read("y=f_(xy)").is_ok());
+    // 番号が 2 つの集合の族・関係の合成は、行列でない
+    assert!(Sheet::new(&["F_(a,b)=⦃x∣a<x<b⦄"]).kind(0).contains("集合"));
+    assert!(!Sets::new().read("Q_(ij)=R∘S").unwrap_err().contains("大きさ"));
     // 小文字 1 つの帽子・番号 1 つの ε は、今までの名前
     truths(&Sets::new().slider("hat_x", 3.0).slider("varepsilon", 0.5), &[("3={hat_x}", true), ("2 {varepsilon} =1", true)]);
 }
@@ -214,6 +232,11 @@ fn the_sum_over_permutations() {
         // 24 + 10 + 5 の符号を外す: 24 − 10 + 5
         ("{perm} (A)=19", true),
         ("{perm} (A)=39", false),
+    ]);
+    // 数のスライダー a と、行列 A の成分 a_{ij} は別のもの
+    truths(&Sets::new().slider("a", 2.0).def("A=⟦a,0,1;1,3,-1;0,5,4⟧"), &[
+        ("@sumset(sigma; sigma ∈S_3) sign ( sigma ) @prod(i,1,3) a_(i sigma (i))=39", true),
+        ("38=@sumset(sigma; sigma ∈S_3) sign ( sigma ) @prod(i,1,3) a_(i sigma (i))", false),
     ]);
     // 厳密値の道
     let sum = "@sumset(sigma; sigma ∈S_3) sign ( sigma ) @prod(i,1,3) A_(i, sigma (i))";
@@ -404,6 +427,8 @@ fn functions_of_a_matrix() {
             ("D(⟦1,2;3,5⟧)=-1", true),
             ("D(2B)=2D(B)", false),
             ("D(2B)=4D(B)", true),
+            ("D(B^(T))=D(B)", true),
+            ("D(B^(T))=-D(B)", false),
         ]);
     }
     let s = Sets::new().def("D(M)=M_11M_22-M_12M_21").def(B);

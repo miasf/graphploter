@@ -71,9 +71,11 @@ fn order(p: &[usize]) -> usize {
     (1..).find(|k| group::power(p, *k).iter().enumerate().all(|(i, v)| *v == i + 1)).unwrap_or(1) as usize
 }
 
-/// 番号 k（1 から n）の横の位置
-fn column(k: usize, n: usize, step: f64) -> f64 {
-    (k as f64 - (n as f64 + 1.0) / 2.0) * step
+// 図はどれも第 1 象限の 0〜10 に置く（座標軸の線と目盛りの数が、行列の数・矢印に重ならないように）
+
+/// 番号 k（1 から n）の横の位置（間隔 `step`）
+fn column(k: usize, step: f64) -> f64 {
+    (k as f64 - 0.5) * step
 }
 
 /// 置換 1 つの、矢印の図
@@ -88,13 +90,14 @@ fn arrows(row: &Row, p: &[usize]) -> Scene {
     if !row.draw {
         return s;
     }
-    const STEP: f64 = 2.0;
-    const TALL: f64 = 2.0;
-    let at = |k: usize, y: f64| row.place(&[column(k, n, STEP), y]);
+    let step = (10.0 / n as f64).min(2.0);
+    const LOW: f64 = 1.0;
+    const HIGH: f64 = 5.0;
+    let at = |k: usize, y: f64| row.place(&[column(k, step), y]);
     for (k, v) in p.iter().enumerate() {
-        s.arrows.push(Arrow { role: Role::Main, tone: if *v == k + 1 { 0 } else { 1 + (k % 6) as u8 }, from: at(k + 1, TALL), to: at(*v, -TALL), tag: String::new() });
-        s.labels.push(Label { at: at(k + 1, TALL + 0.6), text: (k + 1).to_string(), role: Role::Main });
-        s.labels.push(Label { at: at(k + 1, -TALL - 0.6), text: (k + 1).to_string(), role: Role::Main });
+        s.arrows.push(Arrow { role: Role::Main, tone: if *v == k + 1 { 0 } else { 1 + (k % 6) as u8 }, from: at(k + 1, HIGH), to: at(*v, LOW), tag: String::new() });
+        s.labels.push(Label { at: at(k + 1, HIGH + 0.4), text: (k + 1).to_string(), role: Role::Main });
+        s.labels.push(Label { at: at(k + 1, LOW - 0.4), text: (k + 1).to_string(), role: Role::Main });
     }
     let mut cross: Vec<P3> = Vec::new();
     for i in 0..n {
@@ -103,8 +106,8 @@ fn arrows(row: &Row, p: &[usize]) -> Scene {
                 // 上の幅 j − i と、下の幅 p_i − p_j の比で分ける所
                 let (a, b) = ((j - i) as f64, (p[i] - p[j]) as f64);
                 let t = a / (a + b);
-                let x = column(i + 1, n, STEP) * (1.0 - t) + column(p[i], n, STEP) * t;
-                cross.push(row.place(&[x, TALL * (1.0 - 2.0 * t)]));
+                let x = column(i + 1, step) * (1.0 - t) + column(p[i], step) * t;
+                cross.push(row.place(&[x, HIGH + (LOW - HIGH) * t]));
             }
         }
     }
@@ -141,26 +144,25 @@ fn listing(row: &Row, n: usize) -> Result<Shaped, String> {
     }
     // 小さな図の並び: 横長の画面に収まる列の数
     let shown = &all[..all.len().min(SHOWN)];
-    let per = [1, 2, 3, 6, 6, 12, 12][n.min(6)].min(shown.len());
+    let per = [1, 1, 2, 3, 6, 12, 12][n.min(6)].min(shown.len());
     let rows = shown.len().div_ceil(per);
     let wide = (n as f64 - 1.0).max(1.0) + 1.4;
     let tall = 3.0;
-    // 画面の大きさ ±10 に収める
-    let scale = (18.0 / (per as f64 * wide)).min(16.0 / (rows as f64 * tall)).min(1.6);
+    let scale = (10.0 / (per as f64 * wide)).min(10.0 / (rows as f64 * tall)).min(2.0);
     let mut layers = [Vec::new(), Vec::new()];
     let mut dots = [Vec::new(), Vec::new()];
     for (k, p) in shown.iter().enumerate() {
         let (c, r) = (k % per, k / per);
-        let center = [(c as f64 - (per as f64 - 1.0) / 2.0) * wide * scale, ((rows as f64 - 1.0) / 2.0 - r as f64) * tall * scale];
+        let (left, middle) = (c as f64 * wide * scale, (rows as f64 - 0.5 - r as f64) * tall * scale);
         let odd = group::inversions(p) % 2;
         for (i, v) in p.iter().enumerate() {
-            let at = |k: usize, y: f64| row.place(&[center[0] + column(k, n, scale), center[1] + y * scale]);
-            let (a, b) = (at(i + 1, 0.9), at(*v, -0.5));
+            let at = |k: usize, y: f64| row.place(&[left + scale * (k as f64 - 0.3), middle + y * scale]);
+            let (a, b) = (at(i + 1, 1.1), at(*v, -0.4));
             layers[odd].extend([a, b, BREAK]);
             dots[odd].extend([a, b]);
         }
         if shown.len() <= 24 {
-            s.labels.push(Label { at: row.place(&[center[0], center[1] - 1.05 * scale]), text: group::cycles(p), role: Role::Aux });
+            s.labels.push(Label { at: row.place(&[left + scale * (wide / 2.0 - 0.3), middle - 1.0 * scale]), text: group::cycles(p), role: Role::Aux });
         }
     }
     for (odd, name) in [(0, "偶置換"), (1, "奇置換")] {
@@ -309,15 +311,15 @@ fn terms(row: &Row) -> Result<Option<Scene>, String> {
 /// マス目・駒・▶・途中の和
 fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f64], sarrus: bool, out: &mut Scene) {
     let n = sum.n;
-    const SIDE: f64 = 2.0;
-    let half = n as f64 * SIDE / 2.0;
+    let side = (9.0 / n as f64).min(2.0);
+    let whole = n as f64 * side;
     // 書き足した列も、同じ間隔で右へ（もとのマス目は動かさない）
-    let corner = |i: usize, j: usize| [j as f64 * SIDE - half, half - i as f64 * SIDE];
+    let corner = |i: usize, j: usize| [j as f64 * side, whole - i as f64 * side];
     let columns = if sarrus { 2 * n - 1 } else { n };
     let mut grid: Vec<P3> = Vec::new();
     for k in 0..=n {
         let [x, y] = corner(k, k);
-        grid.extend([row.place(&[-half, y]), row.place(&[half, y]), BREAK, row.place(&[x, half]), row.place(&[x, -half]), BREAK]);
+        grid.extend([row.place(&[0.0, y]), row.place(&[whole, y]), BREAK, row.place(&[x, whole]), row.place(&[x, 0.0]), BREAK]);
     }
     let short = |v: f64| {
         let t = format_number(v);
@@ -326,7 +328,7 @@ fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f6
     for i in 0..n {
         for j in 0..columns {
             let [x, y] = corner(i, j);
-            out.labels.push(Label { at: row.place(&[x + SIDE / 2.0, y - SIDE / 2.0]), text: short(entries[i * n + j % n]), role: if j < n { Role::Main } else { Role::Aux } });
+            out.labels.push(Label { at: row.place(&[x + side / 2.0, y - side / 2.0]), text: short(entries[i * n + j % n]), role: if j < n { Role::Main } else { Role::Aux } });
         }
     }
     // 行 i の駒の列（書き足した列も使うなら、斜めに並ぶほう）
@@ -350,13 +352,13 @@ fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f6
             .into_iter()
             .flat_map(|(i, j)| {
                 let [x, y] = corner(i, j);
-                let (m, w) = if on { (0.12, SIDE - 0.24) } else { (SIDE / 2.0, 0.0) };
+                let (m, w) = if on { (0.12, side - 0.24) } else { (side / 2.0, 0.0) };
                 let at = |a: f64, b: f64| row.place(&[x + m + a * w, y - m - b * w]);
                 [at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)]
             })
             .collect()
     };
-    let diagonal = |p: &[usize]| -> Vec<P3> { cells(p).into_iter().map(|(i, j)| corner(i, j)).map(|[x, y]| row.place(&[x + SIDE / 2.0, y - SIDE / 2.0])).collect() };
+    let diagonal = |p: &[usize]| -> Vec<P3> { cells(p).into_iter().map(|(i, j)| corner(i, j)).map(|[x, y]| row.place(&[x + side / 2.0, y - side / 2.0])).collect() };
     let first = &all[0];
     let mut tracks = Vec::new();
     for (odd, name) in [(0, "符号 +"), (1, "符号 −")] {
