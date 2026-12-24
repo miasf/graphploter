@@ -318,6 +318,7 @@ impl<'a> Reader<'a> {
         match s {
             SetE::Named(n) => match crate::expand::set_def(n) {
                 Some(s) => self.member(e, &s, pos, depth + 1),
+                None if order_sign(n).is_some() => self.definite(e, order_sign(n), pos),
                 None => self.unknown(&format!("集合 {n} は定義されていません")),
             },
             SetE::Empty => if pos { C::False } else { C::True },
@@ -378,6 +379,46 @@ impl<'a> Reader<'a> {
             },
             _ => self.unknown("この集合は、行列の文では調べられません"),
         }
+    }
+
+    /// 行列の順序 $L\succeq R$（文書 37 の LN1）: $L-R$ が対称で、半正定値は**全部の**主小行列式が 0 以上（先頭のものだけでは足りない）、
+    /// 正定値は先頭の主小行列式が正
+    fn definite(&mut self, pair: &Expr, sign: Option<(bool, bool)>, pos: bool) -> C {
+        let (Some((strict, swap)), Expr::Tuple(v)) = (sign, pair) else { return self.unknown("順序の両辺が読めません") };
+        let [l, r] = v.as_slice() else { return self.unknown("ベクトルの順序は、行列の文では調べられません") };
+        let (l, r) = if swap { (r, l) } else { (l, r) };
+        let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && notation("O", self.params));
+        let d = if zero(r) { l.clone() } else if zero(l) { Expr::Neg(Box::new(r.clone())) } else { bin(BinOp::Sub, l.clone(), r.clone()) };
+        let m = match self.open(&d) {
+            Ok(d) => Mat::of(&d),
+            Err(e) => return self.unknown(&e),
+        };
+        let Some(m) = m.filter(|m| m.cols > 1) else { return self.unknown("正定値の順序は、行列どうしで使えます") };
+        if m.rows != m.cols {
+            return self.unknown("正定値の順序は、正方行列で使えます");
+        }
+        let n = m.rows;
+        if n > 4 {
+            return self.unknown("5 次以上の正定値の条件は、計算が大きすぎます");
+        }
+        let mut all: Vec<Formula> = Vec::new();
+        let chain = |a: Expr, r: Rel, b: Expr| Formula::Chain(Chain { exprs: vec![a, b], rels: vec![r], pos: vec![0; 2] });
+        for i in 0..n {
+            all.extend((0..i).map(|j| chain(m.at(i, j).clone(), Rel::Eq, m.at(j, i).clone())));
+        }
+        let minor = |s: &[usize]| {
+            let items: Vec<Expr> = s.iter().flat_map(|&i| s.iter().map(move |&j| (i, j))).map(|(i, j)| m.at(i, j).clone()).collect();
+            if s.len() == 1 { items[0].clone() } else { op("det", built(s.len(), s.len(), items)) }
+        };
+        for k in 1..=n {
+            // 正定値なら、ほかの主小行列式も正（仮定に使うときは、それも添える）
+            if strict && !pos {
+                all.push(chain(minor(&(0..k).collect::<Vec<_>>()), Rel::Gt, num(0.0)));
+            } else {
+                all.extend(chosen(n, k).iter().map(|s| chain(minor(s), if strict { Rel::Gt } else { Rel::Ge }, num(0.0))));
+            }
+        }
+        self.walk(&Formula::And(all), pos)
     }
 
     /// ∀ の変数に入れてみる値（外の行列から作れるもの）
@@ -672,6 +713,17 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// 決めていない順序の記号 ≽・≻・≼・≺ の、(正定値か, 左右を入れ替えるか)
+fn order_sign(name: &str) -> Option<(bool, bool)> {
+    match name {
+        "≽" => Some((false, false)),
+        "≻" => Some((true, false)),
+        "≼" => Some((false, true)),
+        "≺" => Some((true, true)),
+        _ => None,
+    }
+}
+
 /// n 個から k 個の番号を選ぶ
 fn chosen(n: usize, k: usize) -> Vec<Vec<usize>> {
     (0u32..1 << n).filter(|b| b.count_ones() as usize == k).map(|b| (0..n).filter(|i| b >> i & 1 == 1).collect()).collect()
@@ -691,6 +743,13 @@ fn paired(a: &Expr, b: &Expr, params: &Params) -> Result<Option<(usize, usize, V
             None => Err("行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）".into()),
         }
     };
+    // 大きさを書かない 1・E_{ij} の残った辺（文書 37 の LN1）: 差の大きさを決めて、0 と比べる
+    if crate::expand::units::mentions(a) || crate::expand::units::mentions(b) {
+        use crate::expand::units;
+        let d = units::joined(BinOp::Sub, a, b).ok_or("両辺の大きさが合いません")??;
+        let d = Mat::of(&units::settled(d)?).ok_or("両辺の大きさが決まりません")?;
+        return Ok(Some((d.rows, d.cols, d.items.into_iter().map(|e| (e, num(0.0))).collect())));
+    }
     let (rows, cols, x, y) = match (Mat::of(a), Mat::of(b)) {
         (None, None) => return Ok(None),
         (Some(a), Some(b)) => {
@@ -1147,9 +1206,9 @@ fn any_expr(f: &Formula, hit: &dyn Fn(&Expr) -> bool) -> bool {
 fn about_matrices(f: &Formula) -> bool {
     any_expr(f, &|e| match e {
         Expr::Matrix { .. } => true,
-        Expr::Op { op, .. } => matches!(op.as_str(), "det" | "tr" | "rank" | "inv" | "transpose" | "adj" | "diag"),
+        Expr::Op { op, .. } => matches!(op.as_str(), "det" | "tr" | "rank" | "inv" | "transpose" | "adj" | "diag" | "submat" | "falling" | "hadamardpow" | "vec"),
         Expr::Bin(BinOp::Pow, _, t) => matches!(&**t, Expr::Var(t) if t == "T"),
-        Expr::Var(n) => matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Value(Expr::Matrix { .. }))),
+        Expr::Var(n) => matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Value(Expr::Matrix { .. }))) || crate::expand::units::mentions(e),
         _ => false,
     })
 }
@@ -1167,7 +1226,7 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
     let f = digits::restored(source, &f);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
-    let known = |v: &String| params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(&f, v);
+    let known = |v: &String| crate::expand::units::mentions(&var(v)) || params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(&f, v);
     if let Some(v) = free.iter().find(|v| !known(v)) {
         return over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v))));
     }

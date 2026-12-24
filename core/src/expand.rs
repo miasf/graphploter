@@ -41,6 +41,7 @@ pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
+pub(crate) mod units;
 pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
 
@@ -624,6 +625,7 @@ impl Defs {
                 if uses_function_value(&chain.exprs[1], &names)
                     || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
+                    || units::written(&chain.exprs[1], &|n| params.contains_key(n) || names.iter().any(|d| d == n) || lines.iter().any(|l| plain_head(l) == Some(n)))
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
                     || uses_order_value(&chain.exprs[1])
@@ -1856,6 +1858,11 @@ fn calls_point(e: &Expr, names: &[String]) -> bool {
         Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => calls_point(a, names) != calls_point(b, names),
         _ => false,
     }
+}
+
+/// 行 `E=…` の左辺の、1 文字の名前
+fn plain_head(line: &str) -> Option<&str> {
+    line.split_once('=').map(|(l, _)| l.trim()).filter(|l| l.len() == 1 && l.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// 式が、組（ベクトル）か行列を含むか（`{vec_b} = (1, 2, 3)`・`A = ⟦1, 2; 3, 4⟧` を定義として読むため）
@@ -3349,6 +3356,8 @@ impl<'a> Expander<'a> {
                 }
             }
             Def::Value(e) => match self.val(&e)? {
+                // J = E_{21} − E_{12} は、決めた所で大きさも決まる。1 のベクトルや I の残る式は、使う所で（文書 37 の LN1）
+                Val::S(e) if units::mentions(&e) => Val::S(units::settled(e.clone()).unwrap_or(e)),
                 Val::S(e) => Val::S(named_lists(e, name)),
                 v => v,
             },
@@ -3490,7 +3499,7 @@ impl<'a> Expander<'a> {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
                     // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
-                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || self.takes_extent(name, 0)) => {
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || e.starts_with(crate::views::matrix_words::EXP_NEEDS_NUMBERS) || self.takes_extent(name, 0)) => {
                         self.stack.truncate(depth);
                         // 有理数かどうかは、書いた引数から決める（下の道は引数を小数にするので、f(1/3) の 1/3 が丸めた数になる）
                         if e.starts_with(crate::logic::NOT_DRAWN_Q) {
@@ -3586,6 +3595,8 @@ impl<'a> Expander<'a> {
                         // T がパラメータでも、行列の ^T は転置を優先する
                         Expr::Var(t) if t == "T" => return Ok(Val::S(m.transpose().into_expr())),
                         Expr::Var(t) if t == "†" => return Ok(Val::S(m.dagger().into_expr())),
+                        // 逆の転置 A^{-T}（文書 37 の LN1）
+                        Expr::Neg(t) if matches!(&**t, Expr::Var(t) if t == "T") => return Ok(Val::S(m.inverse()?.transpose().into_expr())),
                         // 随伴 A^*（線型代数の教科書の書き方）。成分ごとの共役は \overline{A}
                         Expr::Var(t) if t == "∗" => {
                             add_note("A^* は共役転置（随伴）と読みました。成分ごとの共役は A に上線を付けて書きます");
@@ -3668,7 +3679,13 @@ impl<'a> Expander<'a> {
             }
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.component_value(a)).collect::<Result<_, _>>()?)),
             Expr::List(items, ..) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
-            Expr::List(items, from) => Val::S(Expr::List(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?, from.clone())),
+            Expr::List(items, from) => {
+                let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                Val::S(match crate::views::matrix_language::commutator(&items) {
+                    Some(m) => m?,
+                    None => Expr::List(items, from.clone()),
+                })
+            }
             // 添字の付いた特殊関数 T_7(x)・1 文字の名前の特殊関数 W(x)（文書 21 の RD2）
             Expr::Op { op, args } if op == crate::parser::SUBCALL => {
                 let e = self.sub_call(args)?;
@@ -3933,6 +3950,11 @@ impl<'a> Expander<'a> {
                         Val::Fn { arity: ga, body: apply_body(&fb, &items) }
                     }
                     (Val::Fn { .. }, Val::Fn { .. }) => return Err("合成 f ∘ g では、g の値の数と f の引数の数をそろえてください".into()),
+                    // 成分ごとの積 A ∘ B（文書 37 の LN1）
+                    (Val::S(a), Val::S(b)) if Mat::of(&a).is_some() && Mat::of(&b).is_some() => {
+                        let (Some(a), Some(b)) = (Mat::of(&a), Mat::of(&b)) else { return Err("内部エラー: 成分ごとの積の形".into()) };
+                        Val::S(crate::views::matrix_language::entrywise(&a, &b)?.into_expr())
+                    }
                     _ => return Err("∘ の両側には関数を書いてください".into()),
                 }
             }
@@ -4005,7 +4027,6 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Matrix { rows, cols, items } => {
-                linalg::check_size(*rows, *cols)?;
                 let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
                 Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
             }
@@ -4022,11 +4043,16 @@ impl<'a> Expander<'a> {
                     Val::S(d)
                 }
                 None if matches!(name.as_str(), "I" | "E" | "O") && self.undefined_name(name) => {
-                    match crate::views::matrix_words::indexed(name, index, |k| self.integer(k, &format!("{name} の大きさ"))) {
+                    match crate::views::matrix_words::indexed(name, index, &mut |k| self.integer(k, &format!("{name} の大きさ"))) {
                         Some(m) => Val::S(m?),
                         None => return Err(format!("{name}_(…) の添字: {name} が定義されていません（単位行列は I_n、零行列は O_n・O_{{m,n}} と書きます）")),
                     }
                 }
+                // 番号の付いた名前を 1 つずつ決めた並び M_1 = …, M_2 = … の M_j（文書 37 の LN1）
+                None if self.undefined_name(name) && self.numbered(name, index)?.is_some() => match self.numbered(name, index)? {
+                    Some(one) => return self.val(&Expr::Var(one)),
+                    None => return Err("内部エラー: 番号の付いた名前".into()),
+                },
                 // 決めていない名前の添字（数列の項 a_n など）: 何を定義すればよいかを言う（文書 21 の RD4。前は「添字はまだ使えません」）
                 None if self.undefined_name(name) => {
                     return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）"))
@@ -4039,6 +4065,19 @@ impl<'a> Expander<'a> {
             }
             Expr::Prime { name, order } => return Err(format!("{name}{} はまだ使えません", "'".repeat(*order as usize))),
         })
+    }
+
+    /// 番号 `index` の付いた名前 `M2` を、行 `M_2=…` で決めてあれば、その名前。番号が決まらない・決めていない番号なら None
+    fn numbered(&mut self, name: &str, index: &Expr) -> Result<Option<String>, String> {
+        if self.defs.get(&format!("{name}1")).is_none() && self.defs.get(&format!("{name}0")).is_none() && self.defs.get(&format!("{name}2")).is_none() {
+            return Ok(None);
+        }
+        let k = self.integer(index, &format!("{name} の番号"))?;
+        let one = format!("{name}{k}");
+        if self.defs.get(&one).is_none() {
+            return Err(format!("{name}_{k} を決めた行がありません（{name}_{k} = … の行を足してください）"));
+        }
+        Ok(Some(one))
     }
 
     /// ベクトル・行列の値（そうでなければ、演算子の名前を入れたエラー）
@@ -4059,7 +4098,10 @@ impl<'a> Expander<'a> {
                 // 1 × 1（スカラー）の行列式は、その数
                 v => match Mat::of(&v) {
                     Some(m) => m.det()?,
-                    None => v,
+                    None => {
+                        units::unsized_value(&v)?;
+                        v
+                    }
                 },
             },
             "tr" => {
@@ -4076,6 +4118,7 @@ impl<'a> Expander<'a> {
                 let v = self.scalar(&args[0])?;
                 // 数の ‖x‖ は |x|（文書 28 の RL3）。決めていないベクトルの名前は、今までどおり誤り
                 if Mat::of(&v).is_none() && !matches!(v, Expr::List(..)) && !matches!(&v, Expr::Var(n) if n.starts_with("vec_")) {
+                    units::unsized_value(&v)?;
                     return Ok(Expr::Call(Func::Abs, vec![v]));
                 }
                 let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列・ベクトルを書いてください"))?;

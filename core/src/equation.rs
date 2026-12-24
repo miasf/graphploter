@@ -1121,7 +1121,7 @@ fn logic_outside(source: &str, cases: bool) -> bool {
 
 /// 行列の直和 `A ⊕ B`（ブロック対角。文書 21 の RD14・D21）の行か: 論理・集合の記号が ⊕ のほかに無く、⊕ を直和の節に読んだもの。
 /// 数・論理の ⊕（XOR）は今までどおり論理式の道
-fn direct_sum_row(source: &str) -> bool {
+pub(crate) fn direct_sum_row(source: &str) -> bool {
     fn has(e: &Expr) -> bool {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|x| {
@@ -1404,6 +1404,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
+    crate::views::matrix_language::begin(source);
     // 数の行列の等式・正定値の順序
     if let Some(p) = crate::views::matrix_rows::row(source, params) {
         return p.map(|()| Plot::Multi(Vec::new()));
@@ -4472,6 +4473,11 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
                     return parametric_variants(tuples[0].clone(), Some(tuples), params, space);
                 }
             }
+            // E_{12} − E_{21} のような、大きさを周りから決める行列だけの行と、描けない大きさの数の行列・ベクトル（文書 37 の LN1）
+            let e = crate::expand::units::alone(e)?;
+            if matches!(e, Expr::Tuple(_)) && crate::views::matrix_language::shown(&e, space.dims, params) {
+                return Ok(Plot::Multi(Vec::new()));
+            }
             check_dims(&e, space)?;
             if let Expr::Tuple(items) = e {
                 if is_field(&items, space) || (FIELD_ROW.with(|f| f.get()) && (2..=3).contains(&items.len())) {
@@ -4480,6 +4486,9 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
                 return parametric(items, params, space);
             }
             if let Expr::Matrix { rows, cols, .. } = &e {
+                if crate::views::matrix_language::shown(&e, space.dims, params) {
+                    return Ok(Plot::Multi(Vec::new()));
+                }
                 return Err(format!("{rows}×{cols} の行列だけの行は描けません（A = … と名前を付けるか、ベクトルに掛けてください）"));
             }
             if let Some(p) = complex_plane(&e, params, space)? {

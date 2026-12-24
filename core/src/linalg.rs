@@ -227,6 +227,35 @@ impl Matrix {
         Some(rat_det(self.rationals()?, self.rows)?.f())
     }
 
+    /// 行列式。成分が有理数とみなせるなら正確に、そうでなければ部分ピボット付きの消去で。正方でないか、大きすぎれば None
+    pub fn det(&self) -> Option<f64> {
+        if let Some(v) = self.exact_det() {
+            return Some(v);
+        }
+        let n = self.rows;
+        if n != self.cols {
+            return None;
+        }
+        let mut a = self.a.clone();
+        let mut det = 1.0;
+        for k in 0..n {
+            let p = (k..n).max_by(|&i, &j| a[i * n + k].abs().total_cmp(&a[j * n + k].abs()))?;
+            if a[p * n + k] == 0.0 {
+                return Some(0.0);
+            }
+            if p != k {
+                (0..n).for_each(|j| a.swap(k * n + j, p * n + j));
+                det = -det;
+            }
+            det *= a[k * n + k];
+            for i in k + 1..n {
+                let f = a[i * n + k] / a[k * n + k];
+                (k..n).for_each(|j| a[i * n + j] -= f * a[k * n + j]);
+            }
+        }
+        det.is_finite().then_some(det)
+    }
+
     pub fn at(&self, i: usize, j: usize) -> f64 {
         self.a[i * self.cols + j]
     }

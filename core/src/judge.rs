@@ -13,7 +13,7 @@ mod closed;
 mod eval;
 mod induction;
 mod integral;
-mod literal;
+pub(crate) mod literal;
 pub(crate) mod many;
 pub(crate) mod matrices;
 pub(crate) mod regions;

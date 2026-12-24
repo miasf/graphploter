@@ -435,6 +435,10 @@ fn matrix_like(e: &Expr) -> bool {
         Expr::Op { op, .. } => matches!(op.as_str(), DIRECT_SUM | KRONECKER | KRONECKER_POWER),
         Expr::Binder { op, .. } => matches!(op.as_str(), "bigoplus" | "bigotimes"),
         Expr::Var(name) => crate::expand::is_matrix_name(name),
+        // 2A ⊕ A^T・(A + B) ⊕ C（文書 37 の LN1）
+        Expr::Neg(a) => matrix_like(a),
+        Expr::Bin(BinOp::Pow, a, _) => matrix_like(a),
+        Expr::Bin(_, a, b) => matrix_like(a) || matrix_like(b),
         _ => false,
     }
 }
@@ -1656,6 +1660,13 @@ impl Parser<'_> {
                 return self.iterated(name);
             }
         }
+        // 行列の成分ごとのべき A^(∘2)（文書 37 の LN1）
+        if (self.peek(), self.toks.get(self.i + 1).map(|t| &t.tok), self.toks.get(self.i + 2).map(|t| &t.tok)) == (&Tok::Caret, Some(&Tok::LParen), Some(&Tok::Compose)) {
+            self.i += 3;
+            let n = self.expr()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            return self.after_primary(Expr::Op { op: "hadamardpow".into(), args: vec![base, n] });
+        }
         // 擬似逆行列 A^(+)（文書 30 の DF4）: 底が関数でない定義の名前か、行列・括弧の式のときだけ
         if *self.peek() == Tok::Caret {
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
@@ -2059,7 +2070,7 @@ impl Parser<'_> {
             // 余因子行列 adj A（文書 35 の DT2）
             ("adj", Some(Tok::Var(_) | Tok::LMat), ..) => name,
             // 単位行列 I_2・E_3、零行列 O_2（決めていない名前だけ。I_2(x) は変形ベッセル関数のまま）
-            (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && !(self.i == 1 && next == Some(&Tok::Rel(Rel::Eq))) && crate::views::matrix_words::sized(name).is_some() => {
+            (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && !((self.i == 1 || matches!(self.toks.get(self.i.wrapping_sub(2)).map(|t| &t.tok), Some(Tok::Comma))) && next == Some(&Tok::Rel(Rel::Eq))) && crate::views::matrix_words::sized(name).is_some() => {
                 return Ok(crate::views::matrix_words::sized(name));
             }
             ("rho", Some(Tok::LParen), ..) => {
@@ -2540,6 +2551,10 @@ impl Parser<'_> {
         if matches!(name.as_str(), "gauss" | "fracpart" | "mixed" | "falling" | "indicator") {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            // 中身が行列かもしれない (A^3)_{12} は、値を見てから成分か下降階乗に決める（文書 37 の LN1）
+            if name == "falling" && args.len() == 2 && crate::views::matrix_language::may_be_matrix(&args[0]) {
+                return Ok(Expr::Op { op: name, args });
+            }
             return crate::ellipsis::number_notation(&name, args).map_err(|m| ParseError { message: m, pos });
         }
         if name == "qpoch" {

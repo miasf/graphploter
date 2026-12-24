@@ -497,12 +497,17 @@ impl Facts {
         Ok(())
     }
 
+    /// $p<0$ と、その負の定数倍の $-cp\le0$ が両方あるか（$\det A\ge0$ と $\det A<0$）
+    fn opposite(&self) -> bool {
+        self.lt.iter().any(|p| self.lt.iter().chain(&self.le).any(|q| matches!((lead(p), lead(q)), (Some((_, x)), Some((_, y))) if (*x < Rat::ZERO) != (*y < Rat::ZERO)) && proportional(p, q)))
+    }
+
     /// この枝がどの実数でも成り立たないと言えるか
     fn clash(&mut self) -> R<bool> {
         if self.tidy()? {
             return Ok(true);
         }
-        let signs = |f: &Facts| f.lt.iter().any(nonneg) || f.le.iter().any(positive) || f.eq.iter().any(|p| positive(p) || positive(&p.neg()));
+        let signs = |f: &Facts| f.lt.iter().any(nonneg) || f.le.iter().any(positive) || f.eq.iter().any(|p| positive(p) || positive(&p.neg())) || f.opposite();
         if signs(self) {
             return Ok(true);
         }

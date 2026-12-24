@@ -71,6 +71,7 @@ pub(crate) mod limits;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
+pub(crate) mod matrix_language;
 pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
@@ -311,6 +312,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 余因子行列・対角行列（文書 35 の DT2）
     ("adj", matrix_words::adj),
     ("diag", matrix_words::diag),
+    // 列を積んだベクトル（文書 37 の LN1）
+    ("vec", matrix_language::vec),
     // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
@@ -390,6 +393,10 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("jacobianof", jacobian::jacobianof),
     // 小行列 A_{\hat i\hat j}（文書 35 の DT1）
     ("minor", permutation::minor),
+    // 行列の部分 (A)_{:,2}・後ろの添字 (A^3)_{12}・成分ごとのべき（文書 37 の LN1）
+    ("submat", matrix_language::submat),
+    ("falling", matrix_language::suffix),
+    ("hadamardpow", matrix_language::entrywise_power),
     // 関係の合成 R ∘_(max,min) S（文書 32 の BA7。`fuzzy/notation.rs` が書き直す）
     ("relcomp", fuzzy::relcomp),
 ];

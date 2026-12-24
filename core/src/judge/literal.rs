@@ -94,7 +94,7 @@ fn digits_of(source: &str) -> HashMap<u64, Option<Rat>> {
 }
 
 /// 行の文字 `text` を読んだ式 `e` の、丸められた数を、書いてある桁に戻す。どの桁か分からなければ None
-pub(super) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
+pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
     let mut known = digits_of(text);
     known.retain(|bits, r| r.is_none() || exact(f64::from_bits(*bits)) != *r);
     if known.values().any(Option::is_none) {

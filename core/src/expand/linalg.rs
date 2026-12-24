@@ -7,8 +7,10 @@ use crate::diff::{add, div, mul, neg, sub};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 
-/// 行列の大きさの上限（6 × 6）
+/// 成分に文字のある行列の大きさの上限（6 × 6。行列式・逆行列の式が、大きさの指数で大きくなる）
 pub const MAX_SIZE: usize = 6;
+/// 成分が全部数の行列の大きさの上限
+pub const MAX_NUMBERS: usize = 20;
 
 /// 行列（成分は展開した後の式。行の順）
 #[derive(Debug, Clone)]
@@ -118,6 +120,9 @@ impl Mat {
         if let Some(v) = numbers.and_then(|a| crate::linalg::exact_det(&a, n)) {
             return Ok(Expr::Num(v));
         }
+        if n > MAX_SIZE {
+            return self.numbers(&[], n)?.det().map(Expr::Num).ok_or_else(|| "行列式の計算が大きすぎます".into());
+        }
         Ok(minors(self, &(0..n).collect::<Vec<_>>(), &(0..n).collect::<Vec<_>>()))
     }
 
@@ -136,6 +141,16 @@ impl Mat {
         if n == 1 {
             return Ok(Mat { rows: 1, cols: 1, items: vec![div(Expr::Num(1.0), d)] });
         }
+        if n > MAX_SIZE {
+            let wide = self.numbers(&Mat::identity(n).items, 2 * n)?;
+            let exact = wide.reduce_exact();
+            let sure = exact.is_some();
+            let red = exact.unwrap_or_else(|| wide.reduce(n));
+            if red.pivots.iter().filter(|p| **p < n).count() < n {
+                return Err(if sure { "行列式が 0 なので、逆行列はありません" } else { "行列式が 0 に近すぎて、逆行列を数値では決められません" }.into());
+            }
+            return Ok(Mat { rows: n, cols: n, items: (0..n * n).map(|k| Expr::Num(red.rref.at(k / n, n + k % n))).collect() });
+        }
         let all: Vec<usize> = (0..n).collect();
         let without = |k: usize| all.iter().copied().filter(|&x| x != k).collect::<Vec<_>>();
         let mut items = Vec::with_capacity(n * n);
@@ -153,6 +168,9 @@ impl Mat {
     /// 余因子行列の転置 adj（$A\operatorname{adj}(A)=\det(A)I$。$\det A=0$ でもある）
     pub fn adjugate(&self) -> Result<Mat, String> {
         let n = self.square("余因子行列")?;
+        if n > MAX_SIZE + 2 {
+            return Err(format!("{n}×{n} の余因子行列は、計算が大きすぎます"));
+        }
         let without = |k: usize| (0..n).filter(|&x| x != k).collect::<Vec<_>>();
         let items = (0..n * n)
             .map(|k| {
@@ -183,6 +201,31 @@ impl Mat {
             }
         }
         Ok(out)
+    }
+
+    /// 成分が全部、文字の無い式か
+    fn plain(&self) -> bool {
+        let mut names = Vec::new();
+        self.items.iter().for_each(|e| e.collect_vars(&mut names));
+        names.is_empty()
+    }
+
+    /// 大きさの上限（文字のある行列と、数の行列で別）を確かめる
+    pub fn checked(self) -> Result<Mat, String> {
+        if self.rows.max(self.cols) > MAX_SIZE {
+            if self.plain() {
+                check_numbers(self.rows, self.cols)?;
+            } else {
+                return Err(format!("成分に文字のある行列は {MAX_SIZE}×{MAX_SIZE} までにしてください（{}×{} です）", self.rows, self.cols));
+            }
+        }
+        Ok(self)
+    }
+
+    /// 大きい数の行列（[`MAX_SIZE`] を超えるもの）を、小数と（分かれば）分数の行列に
+    fn numbers(&self, extra: &[Expr], cols: usize) -> Result<crate::linalg::Matrix, String> {
+        let items: Vec<Expr> = if extra.is_empty() { self.items.clone() } else { (0..self.rows).flat_map(|i| self.items[i * self.cols..(i + 1) * self.cols].iter().chain(&extra[i * (cols - self.cols)..(i + 1) * (cols - self.cols)]).cloned().collect::<Vec<_>>()).collect() };
+        crate::linalg::Matrix::from_items(self.rows, cols, &items, &crate::eval::Params::new()).ok_or_else(|| format!("成分が実数の数でない {}×{} の行列は、計算が大きすぎます", self.rows, self.cols))
     }
 
     pub fn node_count(&self) -> usize {
@@ -248,6 +291,26 @@ pub fn cross(u: &[Expr], v: &[Expr]) -> Result<Expr, String> {
 
 /// ベクトル・行列の 2 項の演算（べき以外）。どちらもスカラーなら None（ふつうの演算）。リストとの演算も None（後でリストを開く）
 pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
+    use super::units;
+    match (Mat::of(a).is_some(), Mat::of(b).is_some()) {
+        (true, true) | (false, false) => return settled_binary(op, a, b),
+        _ => {}
+    }
+    // 大きさを書かない 1・E_{ij}（文書 37 の LN1）
+    if units::mentions(a) || units::mentions(b) {
+        if let Some(v) = units::joined(op, a, b) {
+            return v.map(Some);
+        }
+    }
+    // I + O・(I + I)A のような、I・O の混じった式は、今までの読みで読めないときだけ
+    match settled_binary(op, a, b) {
+        Err(why) if written(a, &["I", "E", "O"]) || written(b, &["I", "E", "O"]) => units::joined(op, a, b).unwrap_or(Err(why)).map(Some),
+        v => v,
+    }
+}
+
+/// [`binary`] の、大きさの決まった行列の計算
+pub(super) fn settled_binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
     let bin = |x: Expr, y: Expr| Expr::Bin(op, Box::new(x), Box::new(y));
     Ok(Some(match (Mat::of(a), Mat::of(b)) {
         (None, None) => return Ok(None),
@@ -283,6 +346,8 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
                 None => return Err(format!("{}に、単位行列 I の入った式は掛けられません", u.describe())),
             },
             BinOp::Add | BinOp::Sub if matches!(b, Expr::Var(n) if n == "O") && written(b, &["O"]) => u.into_expr(),
+            // 零行列との積 AO（正方の O）
+            BinOp::Mul if matches!(b, Expr::Var(n) if n == "O") && written(b, &["O"]) => u.map(|_| Expr::Num(0.0)).into_expr(),
             BinOp::Mul | BinOp::Div => u.map(|x| bin(x.clone(), b.clone())).into_expr(),
             // 単位行列 I（E）の倍との足し算・引き算: A − 3I・A − λE
             BinOp::Add | BinOp::Sub if u.rows == u.cols && identity_multiple(b).is_some() => {
@@ -299,6 +364,7 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
             },
             BinOp::Add if matches!(a, Expr::Var(n) if n == "O") && written(a, &["O"]) => v.into_expr(),
             BinOp::Sub if matches!(a, Expr::Var(n) if n == "O") && written(a, &["O"]) => v.negated().into_expr(),
+            BinOp::Mul if matches!(a, Expr::Var(n) if n == "O") && written(a, &["O"]) => v.map(|_| Expr::Num(0.0)).into_expr(),
             BinOp::Mul => v.map(|x| bin(a.clone(), x.clone())).into_expr(),
             BinOp::Div => return Err("行列・ベクトルでは割れません（逆行列 A^(-1) を掛けてください）".into()),
             // λI − A・3E + A
@@ -340,6 +406,14 @@ pub(crate) fn identity_multiple(e: &Expr) -> Option<Expr> {
 fn with_diagonal(m: &Mat, f: impl Fn(&Expr) -> Expr) -> Expr {
     let items = m.items.iter().enumerate().map(|(k, x)| if k / m.cols == k % m.cols { f(x) } else { x.clone() }).collect();
     Mat { rows: m.rows, cols: m.cols, items }.into_expr()
+}
+
+/// 数の行列の大きさの上限を確かめる
+pub fn check_numbers(rows: usize, cols: usize) -> Result<(), String> {
+    if rows > MAX_NUMBERS || cols > MAX_NUMBERS {
+        return Err(format!("行列は {MAX_NUMBERS}×{MAX_NUMBERS} までにしてください（{rows}×{cols} です）"));
+    }
+    Ok(())
 }
 
 /// 大きさの上限（6 × 6）を確かめる

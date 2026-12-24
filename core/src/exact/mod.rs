@@ -196,6 +196,17 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
     })
 }
 
+/// 展開する前の式の、厳密値の道の項（行列の等式の確かめなど。文書 37 の LN1）。計算できなければ None
+pub(crate) fn term_of(e: &crate::parser::Expr, params: &Params) -> Option<Term> {
+    let defs = crate::expand::current_defs();
+    with_work_limit(DEFAULT_WORK / 5, || {
+        let opened = crate::views::matrix_rows::opened(e, params);
+        let t = convert::Converter::new(&defs, params).term(opened.as_ref().unwrap_or(e)).ok()?;
+        (!exhausted()).then_some(t)
+    })
+    .0
+}
+
 /// [`convert_source`] の式と、入力に小数があったか
 pub fn evaluate_term(source: &str, params: &Params) -> Result<(Term, bool), Stop> {
     convert_source(source, params).0.map(|c| (c.term, c.decimal))
