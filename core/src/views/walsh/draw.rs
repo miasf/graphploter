@@ -15,7 +15,7 @@ use super::super::Row;
 use super::{degree_note, product, share};
 use crate::equation::format_number;
 use crate::expand::screen_name;
-use crate::scene::{Act, Action, Follow, Frames, Label, Layer, MiniSeries, Palette, Part, Role, Scene, Series, Target, Track, BREAK, P3};
+use crate::scene::{Act, Action, Arrow, Follow, Frames, Layer, MiniSeries, Palette, Part, Role, Scene, Series, Target, Track, BREAK, P3};
 use crate::value_logic::table::Table;
 
 /// 1 つの棒の幅（すき間も）と、全部の幅の上限
@@ -157,13 +157,18 @@ impl Sheet<'_> {
         group == 1
     }
 
-    /// 棒の下の名前: 4 変数までは組、多ければ次数
+    /// 点の下（`up` なら上）に真ん中をそろえた短い字。矢印の先の字がその向きに出るので、見えないほど短い矢印に付ける
+    fn mark(&self, s: &mut Scene, at: P3, up: bool, text: String) {
+        let mut from = at;
+        from[if self.row.flat { 1 } else { 2 }] += if up { -1e-4 } else { 1e-4 };
+        s.arrows.push(Arrow { role: Role::Aux, tone: 0, from, to: at, tag: text });
+    }
+
+    /// 棒の下の名前: 4 変数までは組、多ければ次数。軸の目盛りの数と重ならないように、−1 の線の下に並べる
     fn names(&self, s: &mut Scene) {
         if self.n <= 4 {
             for (k, set) in self.order.iter().enumerate() {
-                // 棒と重ならない側に
-                let h = if self.c[*set] < 0.0 { 0.16 } else { -0.16 };
-                s.labels.push(Label { at: self.at(self.middle(k), h), text: self.set(*set), role: Role::Aux });
+                self.mark(s, self.at(self.middle(k), -1.0), false, self.set(*set));
             }
             return;
         }
@@ -172,7 +177,7 @@ impl Sheet<'_> {
             let (Some(a), Some(b)) = (ks.first(), ks.last()) else { continue };
             // 幅の狭い次数（両端）の字は、隣と重なるので書かない
             if self.middle(*b) - self.middle(*a) > 0.35 {
-                s.labels.push(Label { at: self.at(0.5 * (self.middle(*a) + self.middle(*b)), -1.16), text: format!("{d} 次"), role: Role::Aux });
+                self.mark(s, self.at(0.5 * (self.middle(*a) + self.middle(*b)), -1.0), false, format!("{d} 次"));
             }
         }
     }
@@ -207,8 +212,8 @@ impl Sheet<'_> {
         let bars = s.fill(Layer { pieces: (0..all.len() as u32).map(|k| 6 * k).collect(), tags, ..Layer::new(Role::Aux, &self.heights(&all)) }.named("足した分"));
         s.line(Layer::new(Role::Result, &frame).named("(−1)^f（f = 1 なら下）"));
         if self.n <= 4 {
-            for (x, one) in self.values.iter().enumerate() {
-                s.labels.push(Label { at: self.at(self.slot(x).0, SUMS + if *one { 0.16 } else { -0.16 }), text: self.code(x, ""), role: Role::Aux });
+            for x in 0..self.values.len() {
+                self.mark(s, self.at(self.slot(x).0, SUMS - 1.0), false, self.code(x, ""));
             }
         }
         bars
@@ -316,16 +321,14 @@ impl Sheet<'_> {
             for k in 0..n {
                 let (a, b) = (spot(0), spot(fieldnum::cube::bit(n, k)));
                 let mut at = [0, 1, 2].map(|i| 0.5 * (a[i] + b[i]));
-                match (k, self.row.flat) {
-                    (0, true) => at[1] -= 0.16,
-                    (0, false) => at[2] -= 0.16,
-                    (2, true) => at[1] += 0.14,
-                    _ => at[0] -= 0.14,
+                // 縦の辺（2D の y・3D の z）は左に、ほかは下に
+                if k == if self.row.flat { 1 } else { 2 } {
+                    at[0] -= 0.1;
                 }
-                s.labels.push(Label { at, text: self.vars[k].clone(), role: Role::Aux });
+                self.mark(s, at, false, self.vars[k].clone());
             }
         }
-        s.labels.push(Label { at: self.at(left + 0.5 * CUBE, 0.5 * CUBE + 0.3), text: format!("{} の模様", self.set(set)), role: Role::Main });
+        self.mark(s, self.at(left + 0.5 * CUBE, 0.5 * CUBE + 0.15), true, format!("{} の模様", self.set(set)));
         let hits = size - misses;
         s.note(format!(
             "{} の模様: 符号が (−1)^f と同じ頂点 {hits} 個 − 違う頂点 {misses} 個 = {}。{size} で割って、係数 {}",

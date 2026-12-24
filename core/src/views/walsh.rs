@@ -24,7 +24,7 @@ use crate::diff::{add, mul, sub};
 use crate::equation::format_number;
 use crate::expand::{arg_name, screen_name, Expander, Val};
 use crate::parser::{BinOp, Expr};
-use crate::scene::{Act, Action, Layer, Role, Scene, BREAK};
+use crate::scene::{Act, Action, Layer, Role, Scene, SurfaceView, BREAK};
 use crate::value_logic::table::{self, Table};
 
 /// 値が関数になる命令（後ろの括弧は引数。`anf` は BA3）
@@ -256,6 +256,8 @@ fn extension(row: &Row, text: &str) -> Result<Shaped, String> {
     if n > 2 {
         let fixed: Vec<String> = vars[2..].iter().zip(&others).map(|(v, c)| format!("{v} = {}", format_number(*c))).collect();
         s.note(format!("{} の切り口（⚙ で動かせます）", fixed.join("、")));
+        // ⚙ の項目に渡す、切り口の変数の名前と値
+        s.surface = Some(SurfaceView { names: vars[2..].to_vec(), ranges: vec![(0.0, 1.0); n - 2], at: others.clone(), ..Default::default() });
     }
     if row.draw {
         corners(row, &mut s, &t, &others);

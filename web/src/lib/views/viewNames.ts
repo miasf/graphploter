@@ -363,7 +363,30 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
   command('ブール関数', 'cube'), command('ブール関数', 'Inf'), command('ブール関数', 'anf'), command('ブール関数', 'maj'),
-  command('スペクトル', 'walsh'), command('スペクトル', 'mle'), command('スペクトル', 'Stab'),
+  {
+    ...command('スペクトル', 'walsh'),
+    ja: 'ブール関数 f のスペクトル: 変数の組ごとの係数の棒（長押しで、係数 1 つ・教科書の定義の和）',
+    variants: [
+      { label: 'walsh(f)(S)', insert: '\\operatorname{walsh}\\left(#?\\right)\\left(0,0,1\\right)', ja: '係数 1 つ（S は、使う変数を 1 にした 0・1 の組）' },
+      { label: 'Σ(−1)^{f(v)+S·v}', insert: '2^{-3}\\sum_{v\\in\\left\\{0,1\\right\\}^3}\\left(-1\\right)^{f\\left(v\\right)+v_1}', ja: '係数の定義（3 変数の f の、1 番目の変数だけの組）' },
+    ],
+  },
+  {
+    ...command('スペクトル', 'mle'),
+    ja: '0・1 の点の値を通り、変数ごとに 1 次の、実数への拡張。変数が確率のときの f = 1 の確率（長押しで、点での値・教科書の定義の和）',
+    variants: [
+      { label: 'mle(f)(½,½)', insert: '\\operatorname{mle}\\left(#?\\right)\\left(\\frac12,\\frac12\\right)', ja: '点での値（2 変数の f）' },
+      { label: 'Σf(b)∏xᵇ(1−x)¹⁻ᵇ', insert: 'z=\\sum_{b\\in\\left\\{0,1\\right\\}^2}f\\left(b\\right)x^{b_1}\\left(1-x\\right)^{1-b_1}y^{b_2}\\left(1-y\\right)^{1-b_2}', ja: '拡張の定義（2 変数の f）' },
+    ],
+  },
+  {
+    ...command('スペクトル', 'Stab'), insert: '\\operatorname{Stab}_{#?}\\left(#?\\right)',
+    ja: '雑音安定性: 各入力を確率 (1−ρ)/2 で反転したときの、値が同じ割合 − 違う割合（ρ は添字に。長押しで、ρ を横にした曲線・教科書の定義の和）',
+    variants: [
+      { label: 'Stab(f)', insert: '\\operatorname{Stab}\\left(#?\\right)', ja: 'ρ を −1 から 1 まで動かした曲線' },
+      { label: 'Σρ^{|S|}c²', insert: '\\sum_{s\\in\\left\\{0,1\\right\\}^3}\\left(#?\\right)^{s_1+s_2+s_3}\\operatorname{walsh}\\left(#?\\right)\\left(s\\right)^2', ja: 'スペクトルでの定義（3 変数の f。初めの空欄は ρ）' },
+    ],
+  },
   command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   command('多値', 'luk'),
@@ -401,7 +424,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'chain',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   // 'cube',
-  // 'walsh',
+  'walsh',
   // 'transitions',
 ]
 
