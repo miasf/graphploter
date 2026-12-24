@@ -400,3 +400,20 @@ fn a_defined_function_keeps_its_prime() {
     // 連立・時間の式は今までどおり
     assert!(kind(&["x'=y, y'=-x"]).contains("微分方程式"));
 }
+
+#[test]
+fn operators_not_made_yet_are_refused_not_skipped() {
+    // 読み飛ばして「偽」と言い切っていた（文書 39）
+    for rows in [
+        &["F(t)=(t,t^(3))", "F^(∗)(x dy)=3t^(3) dt"][..],
+        &["F(t)=(t,t^(3))", "A=x dy", "F^(∗)A=3t^(3) dt"],
+        &["⋆dx=dy"],
+        &["A=y dx", "⋆A=y dy"],
+        &["A=x_5 dx∧dy", "dA=0"],
+        &["M=([0,1]×[0,1]×[0,1]×[0,1]×[0,1])", "A=x_5 dx_1∧dx_2∧dx_3∧dx_4", "@intset((x,y),(x,y)∈M; {form})(d A)=1"],
+    ] {
+        if let Ok(l) = Sheet::new(rows).read(rows.len() - 1) {
+            assert!(!l.kind.contains(TRUE) && !l.kind.contains(FALSE), "{rows:?}: {}", l.kind);
+        }
+    }
+}

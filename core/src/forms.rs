@@ -350,6 +350,11 @@ impl<'a> Book<'a> {
             let (mut p, mut q) = (from, to);
             // 形式を割る `ω/2`: 後ろの数の部分の全部で割る
             let divide = p < q && t.toks[p].tok == Tok::Slash;
+            // まだ無い演算を、掛け算の係数と読まない（文書 39 で作る）
+            if p < q && from == a && matches!(t.toks[p].tok, Tok::Star | Tok::Sym('⋆')) {
+                return Err("微分形式の星 ⋆ は、まだ計算できません".into());
+            }
+            self.known(t, p, q)?;
             while p < q && matches!(t.toks[p].tok, Tok::Star | Tok::Slash) {
                 p += 1;
             }
@@ -412,6 +417,28 @@ impl<'a> Book<'a> {
             None => Form::scalar(&coef),
             Some(f) => f.scaled(&coef),
         })
+    }
+
+    /// 係数の字句 a..b に、まだ無い形式の演算・決まっていない文字があれば断る（読み飛ばすと、値や真偽が変わる）
+    fn known(&self, t: &Text, a: usize, b: usize) -> Result<(), String> {
+        for k in a..b {
+            if t.toks[k].tok == Tok::Sym('⋆') {
+                return Err("微分形式の星 ⋆ は、まだ計算できません".into());
+            }
+            let Some(v) = t.var(k) else { continue };
+            if v == "∗" {
+                return Err("微分形式の引き戻し F^* は、まだ計算できません".into());
+            }
+            if v.starts_with("iota") || v == "delta" && !self.params.contains_key(v) && self.sides(v).is_none() {
+                return Err("微分形式の ι_X・δ は、まだ計算できません".into());
+            }
+            // x_5 のような番号つきの文字は、座標にまだ使えない
+            let numbered = v.split_once('_').is_some_and(|(_, n)| n.chars().all(|c| c.is_ascii_digit()));
+            if numbered && !self.params.contains_key(v) && self.sides(v).is_none() {
+                return Err(format!("{v} は、微分形式の座標にまだ使えません（x, y, z, w などで書いてください）"));
+            }
+        }
+        Ok(())
     }
 
     /// 係数の文。引数を書かない関数の名前 `f` は、定義の文字の `f(x,y)` に
