@@ -36,7 +36,7 @@
   import OpenDefinition from './views/OpenDefinition.svelte'
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
-  import { readAsInterval, readsAsPair, rowText } from './views/lineMark'
+  import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
@@ -4440,6 +4440,13 @@
                 媒介変数の曲面は 3 次元に入れる前の形で数えるので、自分と交わって見えても数は変わりません
               </p>
             {/if}
+          {/if}
+          {#if usesDirection(item.latex)}
+            <!-- 向きの長さで割るか（文書 41 の D5）。押しても項目は増えない・減らない -->
+            <label class="check">
+              <input type="checkbox" checked={unitDirection(item.view)} onchange={(e) => onView({ dir: e.currentTarget.checked ? 'unit' : 'raw' })} />
+              方向を長さ 1 に直す（切ると、向きの長さで割らない定義のとおりの値）
+            </label>
           {/if}
           {#if onDirectionalLesson && (item.directional || item.directionalLesson)}
             <label class="check">
