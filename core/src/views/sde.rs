@@ -1,0 +1,1027 @@
+//! 確率微分方程式 $dX_t = a(X_t,t)\,dt + b(X_t,t)\,dW_t$ の行（文書 36 の RG1）: 道の束・平均の線・分位の帯と、ほかの行で使う $X_1$・$X_t$。
+//!
+//! # 届く文と読み方
+//!
+//! `dX_(t)=-X_(t) dt+0.5 dW_(t)`（`d X_(t)`・`d t` も。`,X_0=1` を同じ行に書いてもよい）。[`read`] が、`dt`・`dW_(t)` を文字に置き換えて
+//! 「微分の記号の 1 次式」に分ける。右辺に出てくるほかの過程 $Y_t$ は、その行と連立にする（[`System`]）。`dW_(t)^(2)` は別のブラウン運動 W²
+//!
+//! # 解き方（[`Paths`]）
+//!
+//! - 刻み $h = 2^{-d}$（⚙ の `fine` = d。既定 7）。$dt$ の項は 4 次のルンゲ・クッタ、$dW$ の項は伊藤の意味のミルシテインの方法
+//!   （$b\,\Delta W + \frac12\sum_j b_j\partial_jb\,(\Delta W^2-h)$）。$b=0$ ならふつうの微分方程式の解と同じになる
+//! - ブラウン運動は、時刻の整数の間を真ん中から割って作る（レヴィの作り方。[`Motion`]）。種・名前・標本の番号・時刻だけで決まり、
+//!   刻みを細かくしても同じ道の細かい所が見えるだけで、道そのものは変わらない
+//! - 道の番号は乱数の標本の番号と同じ。$P(X_1>2)$・$\mathbb E[X_1]$・$(X_1,Y_1)$ は `random.rs` の道がそのまま計算する（値は [`Func::RandAt`] の
+//!   種類 [`PATH`]）
+//!
+//! # 行
+//!
+//! 方程式の行と、過程だけの式の行 $X_t^2$・$(X_t,Y_t)$・$W_t$（[`process`]）を描く。⚙ の鍵: `copies`（重ねる道の数）・`sample`・`n`・`until`（終わりの時刻。
+//! 0 は自動）・`fine`・`bandFrom`・`bandTo`（帯の割合 %）・`seed`。テストは `core/tests/view_sde.rs`
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::random::{self, num, rand_node, short, table_of, Table};
+use super::{split_args, Claim, Known, Row, Shaped, Use};
+use crate::diff::{add, diff, mul, neg};
+use crate::eval::{Params, Program};
+use crate::expand::{current_defs, Expander, Val};
+use crate::functions::Func;
+use crate::parser::{BinOp, Expr};
+use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
+use crate::timing;
+
+/// 過程の値: [`PATH`], 表の番号, 何番目の量か, 0, 0, 時刻, 標本の番号
+pub(super) const PATH: usize = 17;
+
+/// 刻みの細かさ d（$h = 2^{-d}$）の既定と上限（1 つの時刻の間を割る番号が 32 ビットに入るまで）
+const FINE: f64 = 7.0;
+const FINEST: f64 = 24.0;
+
+/// 重ねる道の数・分布の標本の数の既定、帯の割合
+const COPIES: f64 = 20.0;
+const DRAWN: f64 = 1_000.0;
+const BAND: [f64; 2] = [5.0, 95.0];
+
+/// ▶ のコマの数・道 1 本の点の数・平均の線の点の数の目安
+const FRAMES: usize = 120;
+const PATH_POINTS: usize = 1_500;
+const MOMENTS: usize = 400;
+
+// ---------------------------------------------------------------------------
+// 行の文を読む
+// ---------------------------------------------------------------------------
+
+/// 方程式の行（右辺はまだ文のまま）
+#[derive(Debug, Clone, PartialEq)]
+struct Raw {
+    name: String,
+    /// `dt`・`dW_(t)`・`X_(t)` を文字にした右辺
+    right: String,
+    /// 右辺のブラウン運動の名前（出てくる順）
+    noises: Vec<String>,
+    /// 同じ行に書いた初めの値（時刻, 文）
+    starts: Vec<(i64, String)>,
+}
+
+const TIME: &str = "sdetime";
+
+fn noise_letter(w: &str) -> String {
+    format!("sdenoise_{w}")
+}
+
+fn state_letter(x: &str) -> String {
+    format!("sdestate_{x}")
+}
+
+/// 位置 k から始まる名前 1 つ（`X`・`{alpha}`・`theta`）と、次の位置
+fn name_at(c: &[char], k: usize) -> Option<(String, usize)> {
+    if c.get(k) == Some(&'{') {
+        let end = k + c[k..].iter().position(|c| *c == '}')?;
+        let s: String = c[k + 1..end].iter().collect();
+        return (!s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_')).then_some((s, end + 1));
+    }
+    let word: String = c[k..].iter().take_while(|c| c.is_alphabetic()).collect();
+    if ["theta", "phi", "rho", "sigma", "tau", "mu", "nu", "psi"].contains(&word.as_str()) {
+        return Some((word.clone(), k + word.chars().count()));
+    }
+    c.get(k).filter(|c| c.is_alphabetic()).map(|c| (c.to_string(), k + 1))
+}
+
+fn skip(c: &[char], mut k: usize) -> usize {
+    while c.get(k) == Some(&' ') {
+        k += 1;
+    }
+    k
+}
+
+fn starts_with(c: &[char], k: usize, t: &str) -> bool {
+    t.chars().enumerate().all(|(j, t)| c.get(k + j) == Some(&t))
+}
+
+/// 位置 k から始まる `W_(t)`・`W_(t)^(1)`・`W_(1,t)`・`{W}_(t)`（名前 `W`・`W1`）と、次の位置
+fn at_time(c: &[char], k: usize) -> Option<(String, usize)> {
+    let (name, k) = name_at(c, k)?;
+    if starts_with(c, k, "_(t)") {
+        let k = k + 4;
+        // 番号の肩 W_t^{(1)}・W_t^1（べき W_t^2 と同じ書き方なので、dW の中だけで使う。[`noise_at`]）
+        return Some((name, k));
+    }
+    let digit = c.get(k + 2).filter(|d| d.is_ascii_digit())?;
+    starts_with(c, k, "_(").then_some(())?;
+    starts_with(c, k + 3, ",t)").then(|| (format!("{name}{digit}"), k + 6))
+}
+
+/// `d` の後ろのブラウン運動
+fn noise_at(c: &[char], k: usize) -> Option<(String, usize)> {
+    let (name, k) = at_time(c, k)?;
+    for (open, close) in [("^((", "))"), ("^(", ")")] {
+        if starts_with(c, k, open) {
+            let from = k + open.len();
+            let digits: String = c[from..].iter().take_while(|c| c.is_ascii_digit()).collect();
+            if !digits.is_empty() && starts_with(c, from + digits.len(), close) {
+                return Some((format!("{name}{digits}"), from + digits.len() + close.len()));
+            }
+        }
+    }
+    Some((name, k))
+}
+
+/// `dX_(t)=…` の行を読む（形が違えば `None`。右辺に `dt` か `dW_(t)` のどちらかが要る）。`others` は、方程式で決まるほかの過程の名前
+fn read(line: &str, others: &dyn Fn(&str) -> bool) -> Option<Raw> {
+    let t = line.trim_start();
+    if !t.starts_with('d') || !line.contains("_(t)") {
+        return None;
+    }
+    let mut parts = split_args(t)?.into_iter().map(|a| a.text);
+    let first = parts.next()?;
+    let c: Vec<char> = first.chars().collect();
+    let (name, k) = at_time(&c, skip(&c, 1))?;
+    let k = skip(&c, k);
+    if c.get(k) != Some(&'=') || c[k + 1..].iter().any(|c| matches!(c, '=' | '<' | '>' | '≤' | '≥' | '∈')) {
+        return None;
+    }
+    let (right, noises, found) = lettered(&c[k + 1..], &|n| n == name || others(n), true);
+    if !found {
+        return None;
+    }
+    let mut starts = Vec::new();
+    for p in parts {
+        // X_0=1
+        let (left, value) = p.split_once('=')?;
+        let left = super::unwritten(left.trim());
+        let time = left.strip_prefix(name.as_str())?.parse().ok()?;
+        starts.push((time, value.trim().to_string()));
+    }
+    Some(Raw { name, right, noises, starts })
+}
+
+/// 文の中の過程 `X_(t)`（`process` が真の名前）を文字にする。`differentials` なら `dt`・`dW_(t)` も。返すのは、文・ブラウン運動の名前・微分の記号があったか
+fn lettered(c: &[char], process: &dyn Fn(&str) -> bool, differentials: bool) -> (String, Vec<String>, bool) {
+    let mut out = String::new();
+    let mut noises: Vec<String> = Vec::new();
+    let mut found = false;
+    let mut k = 0;
+    while k < c.len() {
+        // 波括弧の名前・`\theta` のような語の途中からは読まない
+        let inside = k > 0 && c[k - 1] == '{';
+        if differentials && c[k] == 'd' && !inside {
+            let at = skip(c, k + 1);
+            let ends = |j: usize| !c.get(j).is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '^' | '('));
+            if c.get(at) == Some(&'t') && ends(at + 1) {
+                out.push_str(&format!(" {{{TIME}}} "));
+                (k, found) = (at + 1, true);
+                continue;
+            }
+            if let Some((w, next)) = noise_at(c, at) {
+                out.push_str(&format!(" {{{}}} ", noise_letter(&w)));
+                if !noises.contains(&w) {
+                    noises.push(w);
+                }
+                (k, found) = (next, true);
+                continue;
+            }
+        }
+        if !inside && (c[k].is_alphabetic() || c[k] == '{') {
+            if let Some((x, next)) = at_time(c, k).filter(|(x, _)| process(x)) {
+                out.push_str(&format!(" {{{}}} ", state_letter(&x)));
+                k = next;
+                continue;
+            }
+            if c[k] == '{' {
+                // 名前の終わりまで写す
+                let end = c[k..].iter().position(|c| *c == '}').map_or(c.len(), |j| k + j + 1);
+                out.extend(&c[k..end]);
+                k = end;
+                continue;
+            }
+        }
+        out.push(c[k]);
+        k += 1;
+    }
+    (out, noises, found)
+}
+
+/// 行の並びの、方程式で決まる過程の名前
+fn processes(lines: &[&str]) -> Vec<String> {
+    lines.iter().filter_map(|l| Some(read(l, &|_| false)?.name)).collect()
+}
+
+const LABEL: &str = "確率微分方程式";
+
+/// 引き受けた行の中身
+struct Held(Raw);
+
+fn held(c: &Claim) -> Option<&Raw> {
+    Some(&c.data.as_ref()?.downcast_ref::<Held>()?.0)
+}
+
+/// 過程（方程式で決めた $X$ か、そのブラウン運動 $W$）を決めた行か
+pub(super) fn is_process(c: &Claim) -> bool {
+    held(c).is_some()
+}
+
+/// 行を引き受けるか。名前は $X$ と、この行が決めるブラウン運動
+pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    let all = processes(known.lines);
+    let raw = read(line, &|n| all.iter().any(|p| p == n))?;
+    if known.params.contains_key(&raw.name) {
+        return None;
+    }
+    let mut names = vec![raw.name.clone()];
+    for w in &raw.noises {
+        // 同じブラウン運動を使う行が 2 つ以上なら、名前の順で初めの行が決めたことにする（描く行は一覧の最後に付いて届くので、
+        // 並びの順では、行ごとに答えが変わる）。利用者がほかに決めた名前は除く
+        let before = known.lines.iter().filter_map(|l| read(l, &|_| false)).any(|r| r.name < raw.name && r.noises.contains(w));
+        let own = known.params.contains_key(w) || known.lines.iter().any(|l| crate::parser::assigns(l, w) || l.split_once('∼').is_some_and(|(a, _)| super::unwritten(a.trim()) == *w));
+        if !before && !own && !all.contains(w) && *w != raw.name {
+            names.push(w.clone());
+        }
+    }
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut c = Claim::new(LABEL, line, &names);
+    c.value = Some(value);
+    c.data = Some(Rc::new(Held(raw)));
+    Some(c)
+}
+
+// ---------------------------------------------------------------------------
+// 連立の方程式
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// 描いている行が決める過程の名前（その行の ⚙ は、行そのものにある）
+    static OWN: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// 過程 `name` の行の ⚙
+fn settings_of(name: &str) -> super::Settings {
+    let settings = super::settings();
+    if OWN.with(|o| o.borrow().as_deref() == Some(name)) { settings } else { settings.of(name) }
+}
+
+/// 微分の記号 `letters` の 1 次式を、記号ごとの係数に分ける
+fn split(e: &Expr, letters: &[String]) -> Option<Vec<Expr>> {
+    let has = |e: &Expr| letters.iter().any(|l| e.uses_var(l));
+    if let Expr::Var(v) = e {
+        if letters.contains(v) {
+            return Some(letters.iter().map(|l| num(f64::from(u8::from(l == v)))).collect());
+        }
+    }
+    if !has(e) {
+        // 微分の記号の無い項があってはいけない
+        return None;
+    }
+    let all = |v: Vec<Expr>, f: &dyn Fn(Expr) -> Expr| Some(v.into_iter().map(f).collect());
+    match e {
+        Expr::Neg(a) => all(split(a, letters)?, &neg),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let (a, b) = (split(a, letters)?, split(b, letters)?);
+            Some(a.into_iter().zip(b).map(|(a, b)| add(a, if *op == BinOp::Sub { neg(b) } else { b })).collect())
+        }
+        Expr::Bin(BinOp::Mul, a, b) => match (has(a), has(b)) {
+            (true, false) => all(split(a, letters)?, &|c| mul(c, (**b).clone())),
+            (false, true) => all(split(b, letters)?, &|c| mul((**a).clone(), c)),
+            _ => None,
+        },
+        Expr::Bin(BinOp::Div, a, b) if !has(b) => all(split(a, letters)?, &|c| crate::diff::div(c, (**b).clone())),
+        _ => None,
+    }
+}
+
+/// 連立の方程式を組み立てたもの
+struct System {
+    /// 量の名前（方程式の過程と、右辺に値で出てくるブラウン運動）
+    states: Vec<String>,
+    /// 初めの時刻と、量ごとの初めの値の式（変数は標本の番号）
+    from: i64,
+    starts: Vec<Expr>,
+    drift: Vec<Expr>,
+    /// ブラウン運動の名前と種、量ごと × ブラウン運動ごとの係数
+    noises: Vec<(String, f64)>,
+    spread: Vec<Vec<Expr>>,
+    fine: u32,
+    /// √ の中を 0 以上に切った係数があるか
+    cut: bool,
+}
+
+impl System {
+    /// 揺れの項も、初めの値の乱数も無いか（どの標本でも同じ道）
+    fn still(&self, params: &Params) -> bool {
+        self.spread.iter().flatten().all(|b| random::constant(b, params) == Some(0.0)) && !self.starts.iter().any(random::random)
+    }
+}
+
+/// 過程 `name`（かブラウン運動）から始めて、右辺に出てくる過程を全部集める
+fn system(name: &str, params: &Params) -> Result<System, String> {
+    let defs = current_defs();
+    let mut x = Expander::new(&defs, params);
+    let raws: Vec<(String, &Raw)> = defs.views.iter().filter_map(|c| Some((c.name().to_string(), held(c)?))).collect();
+    let equation = |n: &str| raws.iter().find(|r| r.1.name == n);
+    let noise = |n: &str| raws.iter().any(|r| r.1.noises.iter().any(|w| w == n));
+    let mut states = vec![name.to_string()];
+    let (mut drift, mut parts, mut noises, mut starts) = (Vec::new(), Vec::new(), Vec::<String>::new(), Vec::new());
+    let mut fine = 0.0f64;
+    let mut from: Option<i64> = None;
+    let mut cut = false;
+    let mut k = 0;
+    while k < states.len() {
+        let own = states[k].clone();
+        k += 1;
+        let Some((line, raw)) = equation(&own) else {
+            // ブラウン運動そのもの: dW = 1·dW、W_0 = 0
+            drift.push(num(0.0));
+            parts.push(vec![(own.clone(), num(1.0))]);
+            if !noises.contains(&own) {
+                noises.push(own);
+            }
+            starts.push(None);
+            continue;
+        };
+        crate::expand::note_used(line);
+        fine = fine.max(settings_of(line).number("fine", FINE).floor().clamp(0.0, FINEST));
+        // 右辺に値で出てくるブラウン運動も量にする
+        let c: Vec<char> = raw.right.chars().collect();
+        let (right, _, _) = lettered(&c, &|n| noise(n), false);
+        let e = crate::parser::parse_with(&right, &crate::expand::names()).map_err(|e| e.to_string())?;
+        let mut letters = vec![TIME.to_string()];
+        letters.extend(raw.noises.iter().map(|w| noise_letter(w)));
+        if let Some(w) = raw.noises.iter().find(|w| equation(w).is_some()) {
+            return Err(format!("d{own} の右辺の d{w} は、方程式で決まる過程の微分です。右辺は dt と、ブラウン運動の dW で書いてください（d{w} の右辺を代入する）"));
+        }
+        let coefs = split(&e, &letters).ok_or_else(|| format!("d{own}_t の右辺は、a dt + b dW_t の形（dt と dW の 1 次式）にしてください"))?;
+        let mut open = |e: &Expr| -> Result<Expr, String> {
+            let e = match x.val(e)? {
+                Val::S(e @ (Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. })) => return Err(format!("{own} は数 1 つの過程にしてください（成分ごとに行を分ける。今は {e:?}）")),
+                Val::S(e) => e,
+                Val::Fn { .. } => return Err("右辺が関数になっています（引数を付けてください）".into()),
+            };
+            if random::random(&e) {
+                return Err("確率微分方程式の右辺に、ほかの乱数は使えません（初めの値 X_0 には使えます）".into());
+            }
+            let mut vars = Vec::new();
+            e.collect_vars(&mut vars);
+            for v in &vars {
+                if let Some(s) = v.strip_prefix("sdestate_") {
+                    if !states.iter().any(|n| n == s) {
+                        states.push(s.to_string());
+                    }
+                }
+            }
+            let mut allowed: Vec<&str> = vars.iter().filter(|v| v.starts_with("sdestate_")).map(String::as_str).collect();
+            allowed.push("t");
+            match crate::eval::param_error_in(&e, &allowed, params) {
+                Some(e) => Err(e),
+                None => Ok(e),
+            }
+        };
+        drift.push(open(&coefs[0])?);
+        let mut own_parts = Vec::new();
+        for (w, b) in raw.noises.iter().zip(&coefs[1..]) {
+            let b = open(b)?;
+            // 刻みの誤差で √ の中が負になった所は 0 とみる（X_t ≥ 0 の過程 √X_t dW_t）
+            let b = b.rewrite(&|e: &Expr| match e {
+                Expr::Call(Func::Sqrt, a) if uses_state(&a[0]) => Some(Expr::Call(Func::Sqrt, vec![Expr::Call(Func::Max, vec![a[0].clone(), num(0.0)])])),
+                _ => None,
+            });
+            cut |= matches!(&b, b if has_cut(b));
+            own_parts.push((w.clone(), b));
+            if !noises.contains(w) {
+                noises.push(w.clone());
+            }
+        }
+        parts.push(own_parts);
+        // 初めの値
+        let start = match raw.starts.first() {
+            Some((k, text)) => Some((*k, crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?)),
+            None => (0..=50).find_map(|k| Some((k, random::start_of(&own, k, params)?))),
+        };
+        let Some((time, e)) = start else {
+            return Err(crate::eval::param_error_in(&Expr::Var(format!("{own}0")), &[], params).unwrap_or_else(|| format!("{own} の初めの値を {own}_0 = 1 のように決めてください")));
+        };
+        if from.is_some_and(|f| f != time) {
+            return Err("連立の過程は、初めの時刻をそろえてください（X_0 と Y_0）".into());
+        }
+        from = Some(time);
+        starts.push(Some(e));
+    }
+    let starts = starts
+        .into_iter()
+        .map(|e| match e {
+            None => Ok(num(0.0)),
+            Some(e) => match random::all(|| x.val(&e))? {
+                Val::S(e) if !matches!(e, Expr::Tuple(_) | Expr::List(..)) => Ok(e),
+                _ => Err("初めの値は、数 1 つにしてください".to_string()),
+            },
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let spread = parts.iter().map(|own| noises.iter().map(|w| own.iter().find(|p| p.0 == *w).map_or(num(0.0), |p| p.1.clone())).collect()).collect();
+    // ブラウン運動の種は、その名前を決めた行のもの
+    let seeds = noises
+        .iter()
+        .map(|w| {
+            let owner = defs.views.iter().find(|c| held(c).is_some() && c.names[1..].contains(w)).or_else(|| defs.views.iter().find(|c| held(c).is_some_and(|r| r.noises.contains(w))));
+            owner.inspect(|c| crate::expand::note_used(c.name())).map_or(1.0, |c| settings_of(c.name()).number("seed", 1.0)).abs().floor().min(9e15)
+        })
+        .collect::<Vec<f64>>();
+    if fine == 0.0 && raws.iter().all(|r| r.1.name != name) {
+        // ブラウン運動だけの行: それを使う方程式と同じ刻み
+        fine = raws.iter().filter(|r| r.1.noises.iter().any(|w| w == name)).map(|r| settings_of(&r.0).number("fine", FINE).floor().clamp(0.0, FINEST)).fold(0.0, f64::max);
+    }
+    Ok(System { states, from: from.unwrap_or(0), starts, drift, noises: noises.into_iter().zip(seeds).collect(), spread, fine: fine as u32, cut })
+}
+
+fn uses_state(e: &Expr) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().any(|v| v.starts_with("sdestate_"))
+}
+
+fn has_cut(e: &Expr) -> bool {
+    let mut found = false;
+    random::walk(e, &mut |e| {
+        found |= matches!(e, Expr::Call(Func::Sqrt, a) if matches!(&a[0], Expr::Call(Func::Max, m) if uses_state(&m[0])));
+        found
+    });
+    found
+}
+
+// ---------------------------------------------------------------------------
+// 道の表
+// ---------------------------------------------------------------------------
+
+/// 1 つのかたまりで覚えておく数の個数と、表 1 つの合計（超えた段は、頼まれたら計算し直す）
+const KEPT_ROWS: usize = 1 << 21;
+const KEPT_NUMBERS: usize = 1 << 24;
+
+/// 道の表（標本の番号と時刻から引く）
+pub(super) struct Paths {
+    from: i64,
+    fine: u32,
+    states: usize,
+    starts: Vec<Program>,
+    /// 変数は [t, 量…]
+    drift: Vec<Program>,
+    noises: Vec<(u64, u64)>,
+    /// 量ごと × ブラウン運動ごと（0 なら `None`）
+    spread: Vec<Vec<Option<Program>>>,
+    /// $\frac12\sum_j b_{jm}\partial_jb_{km}$（量 k・ブラウン運動 m）
+    curve: Vec<Vec<Option<Program>>>,
+    blocks: RefCell<Vec<Block>>,
+}
+
+struct Block {
+    base: usize,
+    size: usize,
+    /// 初めの段から順の値（量ごとに標本の数ずつ）
+    rows: Vec<f32>,
+    /// 今の段の番号と値
+    step: i64,
+    now: Vec<f64>,
+    /// 1 つ前の段の値
+    last: Vec<f64>,
+    /// ブラウン運動ごとの、今の所
+    motions: Vec<Motion>,
+}
+
+/// 時刻の整数の間 `unit`〜`unit + 1` のブラウン運動を、2^d 個に割りながら左から順に進める。真ん中の値を、広い区間から順に決める
+/// （長さ l の区間の真ん中は、両端の平均 + √l/2 · Z）。覚えるのは、今の所を含む区間の右端だけ
+struct Motion {
+    seed: u64,
+    name: u64,
+    /// 今の値と、割り方の段ごとの区間の右端（標本ごとに d + 1 個）
+    now: Vec<f64>,
+    right: Vec<f64>,
+}
+
+impl Motion {
+    fn new(seed: u64, name: u64, size: usize, fine: u32) -> Motion {
+        Motion { seed, name, now: vec![0.0; size], right: vec![0.0; size * (fine as usize + 1)] }
+    }
+
+    /// 間の中の `at` 番目（0 から）の増え。`at` は 0 から順に進める
+    fn gain(&mut self, unit: i64, at: u32, base: usize, fine: u32) -> Vec<f64> {
+        let normal = |sample: u64, k: u32| {
+            let u = fieldnum::rng::unit(self.seed, self.name, unit, sample, 2 * k);
+            let v = fieldnum::rng::unit(self.seed, self.name, unit, sample, 2 * k + 1);
+            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+        };
+        let d = fine as usize;
+        // ここから始まるいちばん広い区間の段
+        let from = if at == 0 { 0 } else { d - at.trailing_zeros() as usize };
+        self.now
+            .iter_mut()
+            .zip(self.right.chunks_exact_mut(d + 1))
+            .enumerate()
+            .map(|(i, (now, right))| {
+                let sample = (base + i) as u64;
+                if at == 0 {
+                    (*now, right[0]) = (0.0, normal(sample, 0));
+                } else {
+                    // 親の区間の右半分なので、右端は同じ
+                    right[from] = right[from - 1];
+                }
+                for l in from..d {
+                    let half = 0.5 * 0.5f64.powi(l as i32).sqrt();
+                    right[l + 1] = 0.5 * (*now + right[l]) + half * normal(sample, (1 << l) + (at >> (d - l)));
+                }
+                let step = right[d] - *now;
+                *now = right[d];
+                step
+            })
+            .collect()
+    }
+}
+
+impl Paths {
+    fn new(s: &System, params: &Params) -> Result<Paths, String> {
+        let letters: Vec<String> = std::iter::once("t".to_string()).chain(s.states.iter().map(|x| state_letter(x))).collect();
+        let vars: Vec<&str> = letters.iter().map(String::as_str).collect();
+        let compile = |e: &Expr, vars: &[&str]| {
+            let p = Program::compile_with(e, vars, params).map_err(|e| crate::eval::param_error(e.clone(), || e))?;
+            crate::expand::note_params(p.used_params());
+            Ok::<Program, String>(p)
+        };
+        let some = |e: &Expr| if random::constant(e, params) == Some(0.0) { Ok(None) } else { compile(e, &vars).map(Some) };
+        let mut curve = Vec::new();
+        for own in &s.spread {
+            let mut row = Vec::new();
+            for (m, b) in own.iter().enumerate() {
+                let mut sum = num(0.0);
+                for (j, x) in s.states.iter().enumerate() {
+                    if s.spread[j][m] != num(0.0) && b.uses_var(&state_letter(x)) {
+                        sum = add(sum, mul(s.spread[j][m].clone(), diff(b, &state_letter(x)).unwrap_or(num(0.0))));
+                    }
+                }
+                row.push(some(&if sum == num(0.0) { sum } else { mul(num(0.5), sum) })?);
+            }
+            curve.push(row);
+        }
+        Ok(Paths {
+            from: s.from,
+            fine: s.fine,
+            states: s.states.len(),
+            starts: s.starts.iter().map(|e| compile(e, &[random::SAMPLE])).collect::<Result<_, _>>()?,
+            drift: s.drift.iter().map(|e| compile(e, &vars)).collect::<Result<_, _>>()?,
+            noises: s.noises.iter().map(|(w, seed)| (*seed as u64, fieldnum::rng::name_id(&format!("#wiener{w}")))).collect(),
+            spread: s.spread.iter().map(|own| own.iter().map(some).collect()).collect::<Result<_, _>>()?,
+            curve,
+            blocks: RefCell::default(),
+        })
+    }
+
+    fn step_size(&self) -> f64 {
+        0.5f64.powi(self.fine as i32)
+    }
+
+    /// 1 段進める
+    fn advance(&self, b: &mut Block) {
+        let (n, h) = (b.size, self.step_size());
+        let per = 1i64 << self.fine;
+        let (unit, at) = (self.from + b.step.div_euclid(per), b.step.rem_euclid(per) as u32);
+        let gains: Vec<Vec<f64>> = b.motions.iter_mut().map(|m| m.gain(unit, at, b.base, self.fine)).collect();
+        let t = self.from as f64 + b.step as f64 * h;
+        let run = |progs: &[Program], t: f64, x: &[f64]| -> Vec<f64> {
+            let time = vec![t; n];
+            let inputs: Vec<&[f64]> = std::iter::once(time.as_slice()).chain(x.chunks_exact(n)).collect();
+            let mut out = vec![0.0; n * progs.len()];
+            progs.iter().zip(out.chunks_exact_mut(n)).for_each(|(p, o)| p.eval_batch_real(&inputs, o));
+            out
+        };
+        let moved = |x: &[f64], k: &[f64], h: f64| -> Vec<f64> { x.iter().zip(k).map(|(x, k)| x + h * k).collect() };
+        let x = &b.now;
+        let k1 = run(&self.drift, t, x);
+        let k2 = run(&self.drift, t + 0.5 * h, &moved(x, &k1, 0.5 * h));
+        let k3 = run(&self.drift, t + 0.5 * h, &moved(x, &k2, 0.5 * h));
+        let k4 = run(&self.drift, t + h, &moved(x, &k3, h));
+        let mut next: Vec<f64> = (0..x.len()).map(|i| x[i] + h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i])).collect();
+        for (k, own) in next.chunks_exact_mut(n).enumerate() {
+            for (m, gains) in gains.iter().enumerate() {
+                if let Some(p) = &self.spread[k][m] {
+                    let c = run(std::slice::from_ref(p), t, x);
+                    own.iter_mut().enumerate().for_each(|(i, v)| *v += c[i] * gains[i]);
+                }
+                if let Some(p) = &self.curve[k][m] {
+                    let c = run(std::slice::from_ref(p), t, x);
+                    // √ の中を 0 に切った所では、傾きが決まらない（0 × ∞）。そこは 1 次の項だけ
+                    own.iter_mut().enumerate().filter(|(i, _)| c[*i].is_finite()).for_each(|(i, v)| *v += c[i] * (gains[i] * gains[i] - h));
+                }
+            }
+        }
+        b.last = std::mem::replace(&mut b.now, next);
+        b.step += 1;
+        if b.rows.len() == b.step as usize * b.now.len() && b.rows.len() + b.now.len() <= KEPT_ROWS.max(2 * b.now.len()) {
+            b.rows.extend(b.now.iter().map(|v| *v as f32));
+        }
+    }
+
+    fn block(&self, base: usize, size: usize) -> Block {
+        let samples: Vec<f64> = (base..base + size).map(|k| k as f64).collect();
+        let mut now = vec![0.0; size * self.states];
+        self.starts.iter().zip(now.chunks_exact_mut(size)).for_each(|(p, o)| p.eval_batch_real(&[&samples], o));
+        let motions = self.noises.iter().map(|(seed, name)| Motion::new(*seed, *name, size, self.fine)).collect();
+        Block { base, size, rows: now.iter().map(|v| *v as f32).collect(), step: 0, last: now.clone(), now, motions }
+    }
+
+    /// 時刻 `t`（段の間は直線でつなぐ）の、量 `state` の値
+    pub(super) fn at(&self, state: usize, t: f64, sample: usize) -> f64 {
+        let s = (t - self.from as f64) / self.step_size();
+        // 段の番号の丸め
+        let s = if (s - s.round()).abs() < 1e-7 { s.round() } else { s };
+        if !(s >= 0.0 && s < 1e12) || state >= self.states {
+            return f64::NAN;
+        }
+        let (k, part) = (s.floor() as i64, s.fract());
+        let last = if part > 0.0 { k + 1 } else { k };
+        let (base, size) = random::block_of(sample);
+        let mut blocks = self.blocks.borrow_mut();
+        let found = blocks.iter().rposition(|b| b.base == base);
+        let at = match found {
+            Some(at) => at,
+            None => {
+                while !blocks.is_empty() && blocks.iter().map(|b| b.rows.len()).sum::<usize>() > KEPT_NUMBERS {
+                    blocks.remove(0);
+                }
+                blocks.push(self.block(base, size));
+                blocks.len() - 1
+            }
+        };
+        let b = &mut blocks[at];
+        let width = b.now.len();
+        let column = state * size + sample - base;
+        let kept = |b: &Block, k: i64| b.rows.get(k as usize * width + column).map(|v| f64::from(*v));
+        let there = |b: &Block, k: i64| k == b.step || k + 1 == b.step || kept(b, k).is_some();
+        if b.step >= last && !(there(b, k) && there(b, last)) {
+            // 覚えていない、通り過ぎた段: 初めからやり直す
+            *b = self.block(base, size);
+        }
+        while b.step < last && kept(b, last).is_none() {
+            self.advance(b);
+        }
+        let value = |k: i64| if b.step == k { b.now[column] } else if b.step == k + 1 { b.last[column] } else { kept(b, k).unwrap_or(f64::NAN) };
+        let v = value(k);
+        if part > 0.0 { v + part * (value(last) - v) } else { v }
+    }
+}
+
+/// 命令 `Func::RandAt`（種類 [`PATH`]）の値。`v` は種類の次から
+pub(super) fn path_at(v: &[f64]) -> f64 {
+    match random::table(v[0] as u64).as_deref() {
+        Some(Table::Paths(p)) if v[5] >= 0.0 => p.at(v[1] as usize, v[4], v[5] as usize),
+        _ => f64::NAN,
+    }
+}
+
+/// 過程 `name` の表の番号と、その中の番号・初めの時刻
+fn paths(name: &str, params: &Params) -> Result<(u64, usize, i64, System), String> {
+    let s = system(name, params)?;
+    let mut all: Vec<&Expr> = s.starts.iter().chain(&s.drift).collect();
+    s.spread.iter().for_each(|own| all.extend(own));
+    let key = format!("sde{}", timing::digest(&[&s.states, &s.from, &s.noises, &s.fine, &random::print_of(&all, params)]));
+    // 使ったスライダーを数える
+    let mut used = Vec::new();
+    all.iter().for_each(|e| e.collect_vars(&mut used));
+    used.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&used);
+    let id = table_of(&key, || Paths::new(&s, params).map(Table::Paths))?;
+    Ok((id, 0, s.from, s))
+}
+
+/// 式の中の `X_(t)`・`X_1`
+fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
+    let Some(index) = of.index else {
+        return Err(format!("{0} は時刻 t ごとの値なので、{0}_t や {0}_1 のように時刻を付けてください", of.name));
+    };
+    if !of.args.is_empty() {
+        return Ok(None);
+    }
+    crate::expand::note_used(claim.name());
+    let at = x.scalar(index)?;
+    let (id, column, from, _) = paths(of.name, x.params)?;
+    let at = match random::constant(&at, x.params) {
+        Some(v) if v < from as f64 => return Err(format!("{0} は時刻 {from} から始まるので、{0}_t の t は {from} 以上にしてください（今は {1}）", of.name, short(v))),
+        Some(v) => num(v),
+        None => at,
+    };
+    let sample = random::sample_expr();
+    Ok(Some(Val::S(rand_node(vec![num(PATH as f64), num(id as f64), num(column as f64), num(0.0), num(0.0), at, sample]))))
+}
+
+// ---------------------------------------------------------------------------
+// 絵
+// ---------------------------------------------------------------------------
+
+/// 方程式の行と、過程だけの式の行
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    let defs = current_defs();
+    if let Some(own) = defs.views.iter().find(|c| c.line.trim() == row.source && is_process(c)) {
+        let name = own.name().to_string();
+        OWN.with(|o| *o.borrow_mut() = Some(name.clone()));
+        let out = equation_scene(row, own, &name);
+        OWN.with(|o| *o.borrow_mut() = None);
+        return out.map(Shaped::Scene);
+    }
+    if !row.source.contains("_(t)") || !defs.views.iter().any(is_process) {
+        // 名前がスライダーと同じ方程式の行
+        if row.source.starts_with('d') && read(row.source, &|_| false).is_some_and(|r| row.params.contains_key(&r.name)) {
+            return Err("過程の名前と同じ名前のスライダーがあります。スライダーの行を消すか、別の文字にしてください".into());
+        }
+        return Ok(Shaped::No);
+    }
+    process(row).map(|s| s.map_or(Shaped::No, Shaped::Scene))
+}
+
+fn equation_scene(row: &Row, own: &Claim, name: &str) -> Result<Scene, String> {
+    let (_, _, from, s) = paths(name, row.params)?;
+    let t = Expr::Var("t".into());
+    let e = Expr::Index { name: name.into(), index: Box::new(t) };
+    let parts = vec![random::all(|| crate::expand::expand(&e, row.params))?];
+    let still = s.still(row.params);
+    let mut scene = drawn(row, &parts, from, &format!("{name}_t の道"), still)?;
+    let h = if s.fine == 0 { "1".to_string() } else { format!("1/{}", timing::count_text(2f64.powi(s.fine as i32))) };
+    scene.note(if still { format!("ブラウン運動の項が無いので、ふつうの微分方程式の解（刻み {h}。4 次のルンゲ・クッタ法）") } else { format!("刻み {h}（⚙ で変えても、ブラウン運動の道は同じ）。伊藤の意味の積分") });
+    if s.cut {
+        scene.note("√ の中が刻みの誤差で負になった所は 0 とみました");
+    }
+    if row.view[1] - row.view[0] < 64.0 * 0.5f64.powi(s.fine as i32) {
+        scene.note("見えている時刻の幅に比べて刻みが粗いので、⚙ の刻みを細かくしてください");
+    }
+    if !still {
+        if let Some(raw) = held(own) {
+            // 種は、ブラウン運動を決めた行（[`claim`]）にある
+            if own.names.len() > 1 || raw.noises.iter().all(|w| current_defs().views.get(w).is_none_or(|c| c.name() == name || !is_process(c))) {
+                let seed = row.settings.number("seed", 1.0).abs().floor();
+                scene.actions.push(Action { label: "引き直す".into(), what: Act::Set("seed".into(), format!("{}", seed + 1.0)) });
+            } else if let Some(c) = raw.noises.iter().find_map(|w| current_defs().views.get(w).cloned()) {
+                scene.note(format!("ブラウン運動は d{}_t の行と同じ道です（引き直すのも、その行のボタン）", c.name()));
+            }
+        }
+    }
+    Ok(scene)
+}
+
+/// 過程だけの式の行 $X_t^2$・$(X_t,Y_t)$・$W_t$（ほかの座標や関係のある行なら `None`）
+fn process(row: &Row) -> Result<Option<Scene>, String> {
+    let defs = current_defs();
+    let Ok(chains) = crate::parser::parse_system_with(row.source, &crate::expand::names()) else { return Ok(None) };
+    let [chain] = chains.as_slice() else { return Ok(None) };
+    let ([], [e]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return Ok(None) };
+    let mut names = Vec::new();
+    random::walk(e, &mut |n| {
+        if let Expr::Index { name, index } = n {
+            if **index == Expr::Var("t".into()) && defs.views.get(name).is_some_and(is_process) {
+                names.push(name.clone());
+            }
+        }
+        false
+    });
+    if names.is_empty() || row.params.contains_key("t") {
+        return Ok(None);
+    }
+    let parts = match random::all(|| crate::expand::expand(e, row.params))? {
+        Expr::Tuple(items) => items,
+        e => vec![e],
+    };
+    if parts.len() > 3 || parts.iter().any(|p| random::free_vars(p, row.params).iter().any(|v| v != "t") || matches!(p, Expr::Tuple(_) | Expr::List(..))) {
+        return Ok(None);
+    }
+    let (mut from, mut still) = (i64::MIN, true);
+    for n in &names {
+        let (_, _, start, s) = paths(n, row.params)?;
+        from = from.max(start);
+        still &= s.still(row.params);
+    }
+    let title = match parts.len() {
+        1 => "時刻ごとの値の道",
+        2 => "平面の道",
+        _ => "空間の道",
+    };
+    // 揺れの無い方程式の組・乱数の入らない式は 1 本の線
+    let still = still || !parts.iter().any(random::random);
+    drawn(row, &parts, from, title, still).map(Some)
+}
+
+/// 時刻 1 つの、標本の平均・標準偏差・分位
+#[derive(Clone)]
+struct Moment {
+    t: f64,
+    mean: Vec<f64>,
+    sd: f64,
+    marks: [f64; 3],
+}
+
+/// 途中まで進めた絵
+#[derive(Clone, Default)]
+struct Course {
+    /// 時刻ごとの、道（太い 1 本と重ねる分）の値。成分ごとに本数ずつ
+    paths: Vec<Vec<f64>>,
+    moments: Vec<Moment>,
+    lost: usize,
+}
+
+/// 量 `parts`（時刻 `t` の式）の道の束・平均・帯と、時刻の ▶
+fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bool) -> Result<Scene, String> {
+    use timing::Resumed;
+    let size = parts.len();
+    let until = row.settings.number("until", 0.0);
+    let start = from as f64;
+    let end = if until > start {
+        until
+    } else if size == 1 && row.flat && row.view[1] > start {
+        row.view[1]
+    } else {
+        start + 10.0
+    };
+    let mut s = Scene::new(format!("{title}（t = {}〜{}）", short(start), short(end)));
+    let progs = parts.iter().map(|p| row.compile(p, &["t", random::SAMPLE])).collect::<Result<Vec<_>, _>>()?;
+    if !row.draw {
+        return Ok(s);
+    }
+    let copies = if still { 1 } else { row.settings.number("copies", COPIES).max(1.0).floor() as usize };
+    let sample = random::single_sample().unwrap_or(0) as usize;
+    let count = if still { 0 } else { random::count(DRAWN) };
+    let band = [("bandFrom", BAND[0]), ("bandTo", BAND[1])].map(|(k, d)| (row.settings.number(k, d) / 100.0).clamp(0.0, 1.0));
+    let band = [band[0].min(band[1]), band[0].max(band[1])];
+    // 時刻: 道の点は等間隔、平均の線はその一部
+    let steps = if row.coarse { PATH_POINTS / 4 } else { PATH_POINTS };
+    let times: Vec<f64> = (0..=steps).map(|k| start + (end - start) * k as f64 / steps as f64).collect();
+    let every = (steps / if row.coarse { MOMENTS / 4 } else { MOMENTS }).max(1);
+    let samples: Vec<f64> = (sample..sample + copies).chain(0..count).map(|k| k as f64).collect();
+    let refs: Vec<&Expr> = parts.iter().collect();
+    let key = format!("sdedraw{}", timing::digest(&[&random::print_of(&refs, row.params), &start, &end, &copies, &sample, &count, &band, &steps]));
+    let mut c = match timing::resume::<Course>(&key) {
+        Resumed::Done(c) | Resumed::Paused(c) => c,
+        Resumed::Continue(c) => c.unwrap_or_default(),
+    };
+    let job = timing::job();
+    while c.paths.len() < times.len() {
+        let k = c.paths.len();
+        let full = k % every == 0 || k + 1 == times.len();
+        let who = if full { &samples[..] } else { &samples[..copies] };
+        let time = vec![times[k]; who.len()];
+        let values: Vec<Vec<f64>> = progs
+            .iter()
+            .map(|p| {
+                let mut out = vec![0.0; who.len()];
+                p.eval_batch_real(&[&time, who], &mut out);
+                out
+            })
+            .collect();
+        c.paths.push(values.iter().flat_map(|v| v[..copies].iter().copied()).collect());
+        if full && count > 0 {
+            let good: Vec<usize> = (copies..who.len()).filter(|&i| values.iter().all(|v| v[i].is_finite())).collect();
+            let m = good.len() as f64;
+            let mean: Vec<f64> = values.iter().map(|v| good.iter().map(|&i| v[i]).sum::<f64>() / m).collect();
+            let var = values.iter().zip(&mean).map(|(v, mean)| good.iter().map(|&i| (v[i] - mean).powi(2)).sum::<f64>() / m).sum::<f64>();
+            let marks = if size == 1 && !good.is_empty() {
+                let mut v: Vec<f64> = good.iter().map(|&i| values[0][i]).collect();
+                v.sort_by(f64::total_cmp);
+                [band[0], 0.5, band[1]].map(|p| fieldnum::spread::quantile(&v, p))
+            } else {
+                [f64::NAN; 3]
+            };
+            c.lost = c.lost.max(count - good.len());
+            c.moments.push(Moment { t: times[k], mean, sd: var.sqrt(), marks });
+        }
+        if k > 2 && c.paths.len() < times.len() && job.out_of_time() {
+            timing::note_unfinished(&format!("t = {} まで", short(times[k])));
+            break;
+        }
+    }
+    let done = c.paths.len();
+    let place = |t: f64, v: &dyn Fn(usize) -> f64| -> P3 {
+        let p: Vec<f64> = if size == 1 { vec![t, v(0)] } else { (0..size).map(v).collect() };
+        if p.iter().all(|v| v.is_finite()) { row.place(&p) } else { BREAK }
+    };
+    let at = |k: usize, i: usize| place(times[k], &|c_| c.paths[k][c_ * copies + i]);
+    let mut tracks: Vec<Track> = Vec::new();
+    // コマの時刻（道の点の番号）
+    let frames: Vec<usize> = {
+        let n = done.min(if row.coarse { 24 } else { FRAMES } + 1);
+        (0..n).map(|j| if n > 1 { j * (done - 1) / (n - 1) } else { 0 }).collect()
+    };
+    if size == 1 && !c.moments.is_empty() {
+        let line = |k: usize| -> Vec<P3> { c.moments.iter().map(|m| place(m.t, &|_| m.marks[k])).collect() };
+        let (low, high) = (line(0), line(2));
+        let fill: Vec<P3> = low.windows(2).zip(high.windows(2)).filter(|(a, b)| a.iter().chain(*b).all(|p| p[0].is_finite())).flat_map(|(a, b)| [a[0], a[1], b[1], a[0], b[1], b[0]]).collect();
+        s.fill(Layer::new(Role::Aux, &fill).named(&format!("{}〜{} % の帯", short(100.0 * band[0]), short(100.0 * band[1]))));
+        let mut edge = low;
+        edge.push(BREAK);
+        edge.extend(high);
+        s.line(Layer::new(Role::Faint, &edge));
+    }
+    if copies > 1 {
+        // 時刻の順に並べて、▶ では初めの方だけを見せる
+        let (mut points, mut pieces, mut tags, mut ends) = (Vec::new(), Vec::new(), Vec::new(), vec![0usize]);
+        for w in frames.windows(2) {
+            for i in 1..copies {
+                pieces.push(points.len() as u32);
+                tags.push(format!("道 {} 本目", sample + i + 1));
+                points.extend((w[0]..=w[1]).map(|k| at(k, i)));
+                points.push(BREAK);
+            }
+            ends.push(points.len());
+        }
+        let layer = s.line(Layer { pieces, tags, ..Layer::new(Role::Aux, &points) }.named("ほかの道"));
+        tracks.push(Track { target: Target::Lines(layer), part: Part::Shown, data: ends.iter().flat_map(|e| [0.0, *e as f64]).collect() });
+    }
+    let main: Vec<P3> = (0..done).map(|k| at(k, 0)).collect();
+    let layer = s.line(Layer::new(Role::Main, &main).named(if still { "値" } else { "道" }));
+    tracks.push(Track { target: Target::Lines(layer), part: Part::Shown, data: frames.iter().flat_map(|k| [0.0, *k as f64 + 1.0]).collect() });
+    if !c.moments.is_empty() {
+        let mean: Vec<P3> = c.moments.iter().map(|m| place(m.t, &|k| m.mean[k])).collect();
+        s.line(Layer::new(Role::Result, &mean).named("平均"));
+    }
+    // 道の先の点
+    let last = frames.last().copied().unwrap_or(0);
+    let tips = |k: usize| -> Vec<P3> { (0..copies).map(|i| at(k, i)).collect() };
+    if size > 1 && copies > 1 {
+        let others = |k: usize| tips(k)[1..].to_vec();
+        let layer = s.point(Layer::new(Role::Aux, &others(last)));
+        tracks.push(Track { target: Target::Points(layer), part: Part::All, data: frames.iter().flat_map(|k| others(*k)).flatten().collect() });
+    }
+    let layer = s.point(Layer::new(Role::Main, &tips(last)[..1]));
+    tracks.push(Track { target: Target::Points(layer), part: Part::All, data: frames.iter().flat_map(|k| tips(*k)[0]).collect() });
+    let of = |m: &Moment| {
+        let mean = m.mean.iter().map(|v| short(*v)).collect::<Vec<_>>().join(", ");
+        if size == 1 { format!("平均 {mean}、標準偏差 {}", short(m.sd)) } else { format!("平均 ({mean})、平均からの遠さ {}（2 乗の平均の √）", short(m.sd)) }
+    };
+    if let Some(m) = c.moments.last() {
+        let var = if size == 1 { format!("、分散 {}", short(m.sd * m.sd)) } else { String::new() };
+        s.note(format!("t = {} では {}{var}（標本 {} 個から）", short(m.t), of(m), timing::count_text(count as f64)));
+    }
+    if copies > 1 {
+        s.note(format!("道 {copies} 本。太い線は {} 本目{}", sample + 1, if size == 1 { format!("、帯は時刻ごとの {}〜{} % の範囲", short(100.0 * band[0]), short(100.0 * band[1])) } else { String::new() }));
+    }
+    if c.lost > 0 {
+        s.note(format!("途中で値が決まらなくなった道があります（標本 {} 個のうち {} 個。平均と帯では除きました）", timing::count_text(count as f64), timing::count_text(c.lost as f64)));
+    }
+    if frames.len() > 1 {
+        let texts = frames
+            .iter()
+            .map(|&k| {
+                let near = c.moments.iter().rev().find(|m| m.t <= times[k] + 1e-12);
+                let own = (0..size).map(|j| short(c.paths[k][j * copies])).collect::<Vec<_>>().join(", ");
+                format!("t = {}：太い道は {own}{}", short(times[k]), near.map_or(String::new(), |m| format!("、{}", of(m))))
+            })
+            .collect();
+        s.frames = Some(Frames { name: "t".into(), times: frames.iter().map(|k| times[*k]).collect(), at: frames.len() - 1, tracks, texts });
+    }
+    if c.moments.len() > 1 {
+        let mut series = Vec::new();
+        if size == 1 {
+            series.push(Series { name: "平均".into(), ys: c.moments.iter().map(|m| m.mean[0]).collect() });
+        }
+        series.push(Series { name: if size == 1 { "標準偏差" } else { "平均からの遠さ" }.into(), ys: c.moments.iter().map(|m| m.sd).collect() });
+        s.graphs.push(MiniSeries {
+            title: if size == 1 { "平均と標準偏差の移り変わり" } else { "広がりの移り変わり" }.into(),
+            xs: c.moments.iter().map(|m| m.t).collect(),
+            series,
+            log: [false, false],
+            follow: if frames.len() > 1 { Follow::Frames } else { Follow::None },
+        });
+    }
+    timing::save(&key, c, done >= times.len());
+    Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw(line: &str) -> Option<(String, String, Vec<String>, usize)> {
+        read(line, &|n| n == "Y").map(|r| (r.name, r.right.split_whitespace().collect::<Vec<_>>().join(" "), r.noises, r.starts.len()))
+    }
+
+    #[test]
+    fn equations_are_read_from_the_text() {
+        let some = |a: &str, b: &str, w: &[&str], n: usize| Some((a.to_string(), b.to_string(), w.iter().map(|s| s.to_string()).collect::<Vec<_>>(), n));
+        assert_eq!(raw("dX_(t)=-X_(t) dt+0.5 dW_(t)"), some("X", "- {sdestate_X} {sdetime} +0.5 {sdenoise_W}", &["W"], 0));
+        assert_eq!(raw("d X_(t)=0.1X_(t) d t+0.2X_(t) d W_(t)"), some("X", "0.1 {sdestate_X} {sdetime} +0.2 {sdestate_X} {sdenoise_W}", &["W"], 0));
+        assert_eq!(raw("dX_(t)=Y_(t)dt+dB_(t)^((2)),X_0=3"), some("X", "{sdestate_Y} {sdetime} + {sdenoise_B2}", &["B2"], 1));
+        assert_eq!(raw("dS_(t)= mu S_(t) dt"), some("S", "mu {sdestate_S} {sdetime}", &[], 0));
+        assert_eq!(raw("dX_(t)=adt+bdW_(1,t)"), some("X", "a {sdetime} +b {sdenoise_W1}", &["W1"], 0));
+        // 微分の記号の無い式・ほかの形
+        for line in ["dX_(t)=X_(t)", "X_(t)=dt", "d mu =e^(-x)dx", "dx=-x dt+dW_(t)", "d(p,A)=1", "dX_(t)=dt=dW_(t)", "dX_(n)=dt", "dX_(t)=dt,Z_0=1"] {
+            assert_eq!(raw(line), None, "{line}");
+        }
+    }
+
+    /// 刻みを細かくしても、粗い目盛りの上の値は変わらない
+    #[test]
+    fn finer_steps_keep_the_same_motion() {
+        let increments = |seed, name, unit, sample: usize, fine: u32| -> Vec<f64> {
+            let mut m = Motion::new(seed, name, 1, fine);
+            (0..1u32 << fine).map(|at| m.gain(unit, at, sample, fine)[0]).collect()
+        };
+        let sum = |v: &[f64], n: usize| v.chunks(v.len() / n).map(|c| c.iter().sum::<f64>()).collect::<Vec<_>>();
+        let (a, b) = (increments(1, 2, 3, 4, 3), increments(1, 2, 3, 4, 8));
+        sum(&b, 8).iter().zip(&a).for_each(|(p, q)| assert!((p - q).abs() < 1e-12));
+        // 増えの分散は刻みの長さ、隣どうしは無関係
+        let all: Vec<f64> = (0..4000).flat_map(|s| increments(1, 2, 0, s, 4)).collect();
+        let var = all.iter().map(|v| v * v).sum::<f64>() / all.len() as f64;
+        let next = all.windows(2).map(|w| w[0] * w[1]).sum::<f64>() / all.len() as f64;
+        assert!((var * 16.0 - 1.0).abs() < 0.025 && (next * 16.0).abs() < 0.02, "{var} {next}");
+    }
+}

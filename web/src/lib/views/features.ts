@@ -17,6 +17,7 @@ import { isFlowRow } from './flowRow.ts'
 import { canSlice } from '../tripleSlices.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
+import { isEquationRow } from './sdeRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -28,6 +29,8 @@ export const VIEW_FEATURES = [
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
+  // 確率微分方程式（文書 36 の RG1）
+  'sde',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -171,6 +174,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // [0, 1] の演算として見る（文書 32 の BA7）: 2 変数の関数の行。⚙ を入れる前から出す
     case 'fuzzy':
       return item.scene?.feature === 'fuzzy' || isBinaryRow(item)
+    // 確率微分方程式（文書 36 の RG1）: 方程式の行は、誤りのときも（刻みを戻せるように）
+    case 'sde':
+      return item.scene?.feature === 'sde' || (!!item.error && isEquationRow(item.latex))
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)
