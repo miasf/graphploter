@@ -15,6 +15,12 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
     None
 }
 
+/// 代数から作る代数 $K/I$・$K\times L$（右辺の文。BA6 が中身を書く）
+#[allow(dead_code)]
+pub(crate) fn derived(_text: &str) -> Option<crate::algebra::Algebra> {
+    None
+}
+
 /// `{ideals}(…)` の行
 pub fn ideals(_row: &Row) -> Result<Shaped, String> {
     Err(super::soon("ideals"))

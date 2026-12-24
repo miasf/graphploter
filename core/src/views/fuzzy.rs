@@ -17,6 +17,11 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
     None
 }
 
+/// $a \Rightarrow_T b$・$T^*$・$\circ_{\max,\min}$ の行の書き直し（BA7 が中身を書く）。代数の書き方のある一覧でだけ、代数の書き直しの前に呼ばれる
+pub(crate) fn rewrite(_line: &str, _world: &crate::algebra::World) -> Option<String> {
+    None
+}
+
 /// 式の中の `{luk}(…)`
 pub(crate) fn luk(_x: &mut Expander, _args: &[Expr]) -> Result<Val, String> {
     Err(super::soon("luk"))

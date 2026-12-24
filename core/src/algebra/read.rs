@@ -1,0 +1,506 @@
+//! 代数の行を読む: 組の行 `K=(D,gcd,lcm,x↦30/x,1,30)`・演算の行 `x∧_(D)y=gcd(x,y)`・`x⋆y=…`・演算表の行 `T=@optable(…)`。
+//!
+//! 群などの「演算 1 つの構造」`G=(⦃0,1,2⦄,(a,b)↦mod(a+b,3))` も、同じ読み手が受ける（文書 31 の LF6 と共有する部分）
+
+use std::collections::BTreeMap;
+
+use crate::eval::Params;
+use crate::parser::{tokenize, Rel, Tok};
+use crate::views::{matching, split_args, split_outside, unwritten, written};
+
+/// 演算の役目
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Role {
+    And,
+    Or,
+    Not,
+    Imp,
+}
+
+impl Role {
+    pub fn sign(self) -> char {
+        match self {
+            Role::And => '∧',
+            Role::Or => '∨',
+            Role::Not => '¬',
+            Role::Imp => '⇒',
+        }
+    }
+
+    pub fn of(c: char) -> Option<Role> {
+        Some(match c {
+            '∧' | '⊓' => Role::And,
+            '∨' | '⊔' => Role::Or,
+            '¬' => Role::Not,
+            '⇒' => Role::Imp,
+            _ => return None,
+        })
+    }
+
+    /// 隠れた定義の名前の終わり
+    pub fn tail(self) -> &'static str {
+        match self {
+            Role::And => "and",
+            Role::Or => "or",
+            Role::Not => "not",
+            Role::Imp => "imp",
+        }
+    }
+}
+
+/// 演算の書き方
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum OpDef {
+    /// 記号（∧・∩・+・⋆ など）
+    Sign(char),
+    /// 用意された関数（gcd・min）
+    Func(String),
+    /// 名前の無い関数・演算の行。引数ごとの文字（組なら 2 つ以上）と右辺
+    Rule(Vec<Vec<String>>, String),
+    /// 利用者の関数の名前
+    Name(String),
+    /// 見出しつきの演算表
+    Table(OpTable),
+    /// 補集合 ᶜ
+    Complement,
+}
+
+/// 見出しつきの演算表（1 つの引数の表は `rows` が空）
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct OpTable {
+    pub name: String,
+    pub cols: Vec<String>,
+    pub rows: Vec<String>,
+    /// 行ごとの値（1 つの引数の表は 1 行）
+    pub cells: Vec<Vec<String>>,
+}
+
+/// 台の書き方
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Form {
+    /// 書き並べた元
+    Listed(Vec<String>),
+    /// 書き並べた集合の部分集合の全部
+    Power(Vec<String>),
+    /// 計算エンジンの集合（条件で書いた集合・直積）。元は計算して並べる。`tuples`: 元が組
+    Set { tuples: bool },
+    /// 区間・数の集合
+    Infinite,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Carrier {
+    /// 計算エンジンの集合の文（名前なら名前）
+    pub text: String,
+    /// 名前か
+    pub named: bool,
+    pub form: Form,
+}
+
+/// 代数 1 つ（行に書いてあるまま）
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Source {
+    pub name: String,
+    pub carrier: Option<Carrier>,
+    pub ops: BTreeMap<Role, OpDef>,
+    pub zero: Option<String>,
+    pub one: Option<String>,
+    /// 指定値の集合の文
+    pub designated: Option<String>,
+    /// 演算 1 つの構造
+    pub single: bool,
+    /// 決めている行に出てくるスライダー
+    pub sliders: Vec<String>,
+    /// この代数を決めている行の名前（変わったら計算し直す）
+    pub from: Vec<String>,
+}
+
+/// 式の一覧の、引数の無い定義の右辺・関数の引数の数
+pub(crate) struct Lines<'a> {
+    pub params: &'a Params,
+    values: BTreeMap<String, String>,
+    arity: BTreeMap<String, usize>,
+    pub tables: BTreeMap<String, OpTable>,
+    /// 名前 → 決めている行の文
+    texts: BTreeMap<String, String>,
+}
+
+/// 台が元の並びだけの集合 `⦃a,b⦄` の中身
+fn braces(t: &str) -> Option<&str> {
+    let cs: Vec<char> = t.chars().collect();
+    (cs.first() == Some(&'⦃') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t['⦃'.len_utf8()..t.len() - '⦄'.len_utf8()].trim())
+}
+
+/// 全体を囲む丸括弧の中身
+pub(super) fn parens(t: &str) -> Option<&str> {
+    let cs: Vec<char> = t.chars().collect();
+    (cs.first() == Some(&'(') && cs.last() == Some(&')') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t[1..t.len() - 1].trim())
+}
+
+/// 集合の文にそろえる: `(⦃0,1⦄)` の外の括弧を外し、1 つだけの波括弧（画面では小数部分と同じ字）`@fracpart(1)` と、保存した行の
+/// `(0,1/2,1)` を `⦃…⦄` に
+pub(super) fn set_text(t: &str) -> String {
+    let t = t.trim();
+    if let Some(inner) = t.strip_prefix("@fracpart").map(str::trim).and_then(parens) {
+        return format!("⦃{inner}⦄");
+    }
+    match parens(t) {
+        Some(inner) => match split_args(inner) {
+            Some(v) if v.len() > 1 => format!("⦃{inner}⦄"),
+            _ => set_text(inner),
+        },
+        None => t.to_string(),
+    }
+}
+
+fn is_word(t: &str) -> bool {
+    let n = unwritten(t);
+    !n.is_empty() && n.starts_with(char::is_alphabetic) && n.chars().all(|c| c.is_alphanumeric() || c == '_') && !t.contains(['(', ' ', '^'])
+}
+
+impl<'a> Lines<'a> {
+    pub fn read(lines: &[String], params: &'a Params) -> Lines<'a> {
+        let mut out = Lines { params, values: BTreeMap::new(), arity: BTreeMap::new(), tables: BTreeMap::new(), texts: BTreeMap::new() };
+        for l in lines {
+            let l = l.trim();
+            let Some((left, right)) = l.strip_prefix("@arrow").unwrap_or(l).split_once('=') else { continue };
+            let (left, right) = (left.trim(), right.trim());
+            let (head, args) = match left.split_once('(') {
+                Some((h, a)) if !h.ends_with('_') => (h.trim(), a.trim_end().strip_suffix(')').and_then(split_args).map_or(0, |v| v.len())),
+                _ => (left, 0),
+            };
+            if !is_word(head) {
+                continue;
+            }
+            let name = crate::expand::set_def_name(head);
+            if params.contains_key(&name) {
+                continue;
+            }
+            out.texts.entry(name.clone()).or_insert(l.to_string());
+            if let Some(t) = optable(&name, right) {
+                out.tables.entry(name).or_insert(t);
+            } else if args > 0 {
+                out.arity.entry(name).or_insert(args);
+            } else {
+                out.values.entry(name).or_insert(right.to_string());
+            }
+        }
+        out
+    }
+
+    /// 文に出てくるスライダー（名前で使ったほかの行の中も）
+    pub fn mentions(&self, text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = Vec::new();
+        let mut rest = vec![text.to_string()];
+        while let Some(t) = rest.pop() {
+            // 演算表の印は、字句に無い命令なので外す
+            for t in tokenize(&t.replace("@optable", "")).unwrap_or_default() {
+                let Tok::Var(v) = t.tok else { continue };
+                if self.params.contains_key(&v) {
+                    if !out.contains(&v) {
+                        out.push(v);
+                    }
+                } else if let (Some(l), false) = (self.texts.get(&v), seen.contains(&v)) {
+                    rest.push(l.clone());
+                    seen.push(v);
+                }
+            }
+        }
+        out
+    }
+
+    /// 式の一覧が決めている名前か
+    pub fn defines(&self, name: &str) -> bool {
+        self.values.contains_key(name) || self.arity.contains_key(name) || self.tables.contains_key(name)
+    }
+
+    /// 数と決まる式か（スライダー・定義・定数だけ）
+    pub fn numeric(&self, t: &str) -> bool {
+        let Ok(toks) = tokenize(t) else { return false };
+        toks.len() > 1
+            && toks.iter().all(|t| match &t.tok {
+                Tok::Var(v) => self.params.contains_key(v) || self.arity.contains_key(v) || self.values.get(v).is_some_and(|r| self.numeric(r)),
+                Tok::Num(_) | Tok::Const(_) | Tok::Func(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen | Tok::Eof => true,
+                _ => false,
+            })
+    }
+
+    /// 台の書き方（集合と読めなければ None）
+    pub fn carrier(&self, text: &str) -> Option<Carrier> {
+        self.carrier_at(text, 0)
+    }
+
+    fn carrier_at(&self, text: &str, depth: usize) -> Option<Carrier> {
+        let t = set_text(text);
+        let own = |form| Some(Carrier { text: t.clone(), named: false, form });
+        if depth > 8 {
+            return None;
+        }
+        if let Some(inner) = braces(&t) {
+            return match split_outside(inner, '∣') {
+                Some(v) if v.len() > 1 => own(Form::Set { tuples: v[0].text.starts_with('(') && v[0].text.contains(',') }),
+                _ => own(Form::Listed(split_args(inner)?.into_iter().map(|a| a.text).collect())),
+            };
+        }
+        if let Some(of) = t.strip_prefix("{cal_P}") {
+            return match self.carrier_at(of, depth + 1)?.form {
+                Form::Listed(items) => own(Form::Power(items)),
+                _ => None,
+            };
+        }
+        let cs: Vec<char> = t.chars().collect();
+        // 区間 [0,1]・(0,1]（(0,1) は、保存した行の {0,1} と同じ字なので、上で書き並べた集合と読む）
+        if matches!(cs.first(), Some('[' | '(')) && matches!(cs.last(), Some(']' | ')')) && matching(&cs, 0) == Some(cs.len() - 1) {
+            let inner: String = cs[1..cs.len() - 1].iter().collect();
+            return if split_args(&inner)?.len() == 2 { own(Form::Infinite) } else { None };
+        }
+        if matches!(t.as_str(), "ℝ" | "ℤ" | "ℕ" | "ℚ") {
+            return own(Form::Infinite);
+        }
+        // {0,1}^2・C×C
+        if t.starts_with(['⦃', '(']) && t.contains("^(") || t.contains('×') {
+            return own(Form::Set { tuples: true });
+        }
+        if is_word(&t) {
+            let name = unwritten(&t);
+            let right = self.values.get(&name)?;
+            let inner = self.carrier_at(right, depth + 1)?;
+            return Some(Carrier { text: written(&name), named: true, form: inner.form });
+        }
+        None
+    }
+
+    /// 演算の書き方（演算と読めなければ None）
+    fn op(&self, text: &str) -> Option<OpDef> {
+        let t = text.trim();
+        let mut cs = t.chars();
+        if let (Some(c), None) = (cs.next(), cs.next()) {
+            if "∧∨¬⇒⊕∩∪△∖+*·×⊓⊔⋆⊗".contains(c) {
+                return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
+            }
+        }
+        if matches!(t.replace(' ', "").as_str(), "()^(c)" | "^(c)" | "ᶜ" | "()ᶜ" | "∁") {
+            return Some(OpDef::Complement);
+        }
+        if let Some((left, right)) = t.split_once('↦') {
+            return Some(OpDef::Rule(patterns(left)?, right.trim().to_string()));
+        }
+        let word = t.trim_start_matches('{').trim_end_matches('}');
+        if matches!(word, "min" | "max" | "gcd" | "lcm") {
+            return Some(OpDef::Func(word.to_string()));
+        }
+        if !is_word(t) {
+            return None;
+        }
+        let name = unwritten(t);
+        match self.tables.get(&name) {
+            Some(table) => Some(OpDef::Table(table.clone())),
+            None => self.arity.contains_key(&name).then_some(OpDef::Name(name)),
+        }
+    }
+
+    /// 演算の引数の数（どちらとも読めれば 0）
+    fn sides(&self, op: &OpDef) -> usize {
+        match op {
+            OpDef::Sign('¬') | OpDef::Complement => 1,
+            OpDef::Sign(_) | OpDef::Func(_) => 2,
+            // (a,b)↦(b,a) は、組を 1 つ受ける関数とも読める
+            OpDef::Rule(p, body) if p.len() == 2 => if parens(body).and_then(split_args).is_some_and(|v| v.len() > 1) && p.iter().all(|q| q.len() == 1) { 0 } else { 2 },
+            OpDef::Rule(p, _) => p.len(),
+            OpDef::Name(n) => self.arity.get(n).copied().unwrap_or(0),
+            OpDef::Table(t) => if t.rows.is_empty() { 1 } else { 2 },
+        }
+    }
+
+    /// 組の行 `K=(台,∧,∨,¬,0,1;E)`。代数の形でなければ None、形は代数で読めなければ Err
+    pub fn algebra(&self, line: &str) -> Option<(String, Result<Source, String>)> {
+        let (left, right) = line.trim().split_once('=')?;
+        let left = left.trim();
+        let inner = parens(right.trim())?;
+        if !is_word(left) {
+            return None;
+        }
+        let mut halves = split_outside(inner, ';')?.into_iter();
+        let parts: Vec<String> = split_args(&halves.next()?.text)?.into_iter().map(|a| a.text).collect();
+        let first = parts.first()?;
+        // 1 つ目が集合で、2 つ目が演算
+        let named = is_word(first);
+        let carrier = self.carrier(first)?;
+        let second = self.op(parts.get(1)?);
+        let shaped = parts.len() >= 5 && is_word(&parts[1]) && !self.numeric(&parts[1]);
+        if second.is_none() && !shaped || named && carrier.form == Form::Infinite && second.is_none() {
+            return None;
+        }
+        let name = crate::expand::set_def_name(left);
+        let designated = halves.next().map(|a| set_text(&a.text));
+        let read = self.parts(&name, carrier, &parts, designated);
+        Some((name, if halves.next().is_some() { Err("代数の行の「;」は 1 つだけです（; の後ろは指定値の集合）".into()) } else { read }))
+    }
+
+    fn parts(&self, name: &str, carrier: Carrier, parts: &[String], designated: Option<String>) -> Result<Source, String> {
+        let mut s = Source { name: name.into(), designated, ..Source::default() };
+        s.from.extend(carrier.named.then(|| unwritten(&carrier.text)));
+        let points = matches!(&carrier.form, Form::Set { tuples: true }) || matches!(&carrier.form, Form::Listed(v) if v.iter().any(|e| parens(e).and_then(split_args).is_some_and(|p| p.len() > 1)));
+        let mut consts: Vec<String> = Vec::new();
+        for (k, p) in parts.iter().enumerate().skip(1) {
+            let op = if consts.is_empty() { self.op(p) } else { None };
+            let Some(mut op) = op else {
+                if k <= 1 || k == 2 && parts.len() >= 5 {
+                    return Err(format!("{name} の演算 {} が分かりません（{} の定義の行か、演算表の行を書いてください）", p.trim(), p.trim()));
+                }
+                consts.push(p.trim().to_string());
+                continue;
+            };
+            match &op {
+                OpDef::Name(n) => s.from.push(n.clone()),
+                OpDef::Table(t) => s.from.push(t.name.clone()),
+                _ => {}
+            }
+            let sides = match (self.sides(&op), k) {
+                (0, 1 | 2) => 2,
+                (0, _) if points => 1,
+                (0, _) => 2,
+                (n, _) => n,
+            };
+            // 組を 1 つ受ける関数 (a,b)↦(b,a)
+            if let (1, OpDef::Rule(p, body)) = (sides, &op) {
+                if p.len() > 1 {
+                    op = OpDef::Rule(vec![p.iter().flatten().cloned().collect()], body.clone());
+                }
+            }
+            let role = match (sides, k) {
+                (2, 1) => Role::And,
+                (2, 2) => Role::Or,
+                (1, _) => Role::Not,
+                (2, _) => Role::Imp,
+                (n, _) => return Err(format!("{name} の演算 {} は、引数が {n} 個です（1 個か 2 個にしてください）", p.trim())),
+            };
+            if s.ops.insert(role, op).is_some() {
+                return Err(format!("{name} の {} が 2 つあります（台・∧・∨・¬・0・1 の順に書いてください）", role.sign()));
+            }
+        }
+        s.single = !s.ops.contains_key(&Role::Or);
+        match (consts.len(), s.single) {
+            (0, _) => {}
+            // 群の単位元
+            (1, true) => s.zero = Some(consts.remove(0)),
+            (2, false) => {
+                s.one = consts.pop();
+                s.zero = consts.pop();
+            }
+            _ => return Err(format!("{name} の終わりには、0 と 1 に当たる元を 2 つ書いてください（台・∧・∨・¬・0・1 の順）")),
+        }
+        s.carrier = Some(carrier);
+        Ok(s)
+    }
+
+    /// 演算の行 `x∧_(D)y=gcd(x,y)`・`¬_(D)x=30/x`・`x⋆y=max(0,x+y-1)`: 演算の記号・代数の名前・演算
+    pub fn operation(&self, line: &str) -> Option<(char, Option<String>, OpDef)> {
+        if !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔']) {
+            return None;
+        }
+        let toks = tokenize(line).ok()?;
+        let eq = toks.iter().position(|t| t.tok == Tok::Rel(Rel::Eq))?;
+        let chars: Vec<char> = line.chars().collect();
+        // 左辺の形: 文字の組・記号・（添字）・文字の組
+        let mut k = 0;
+        let pattern = |k: &mut usize| -> Option<Vec<String>> {
+            match &toks.get(*k)?.tok {
+                Tok::Var(v) => {
+                    *k += 1;
+                    Some(vec![v.clone()])
+                }
+                Tok::LParen => {
+                    let mut out = Vec::new();
+                    loop {
+                        let Tok::Var(v) = &toks.get(*k + 1)?.tok else { return None };
+                        out.push(v.clone());
+                        *k += 2;
+                        match toks.get(*k)?.tok {
+                            Tok::Comma => {}
+                            Tok::RParen => break,
+                            _ => return None,
+                        }
+                    }
+                    *k += 1;
+                    Some(out)
+                }
+                _ => None,
+            }
+        };
+        let mut args = Vec::new();
+        if toks[0].tok != Tok::Sym('¬') {
+            args.push(pattern(&mut k)?);
+        }
+        let Tok::Sym(c) = toks.get(k)?.tok else { return None };
+        k += 1;
+        let mut of = None;
+        if toks.get(k)?.tok == Tok::Sub {
+            let (Tok::LParen, Tok::Var(n), Tok::RParen) = (&toks.get(k + 1)?.tok, &toks.get(k + 2)?.tok, &toks.get(k + 3)?.tok) else { return None };
+            of = Some(n.clone());
+            k += 4;
+        }
+        args.push(pattern(&mut k)?);
+        if k != eq {
+            return None;
+        }
+        let names: Vec<&String> = args.iter().flatten().collect();
+        let repeated = names.iter().enumerate().any(|(j, n)| names[..j].contains(n));
+        let right: String = chars[toks[eq + 1].pos..].iter().collect();
+        if repeated || right.trim().is_empty() || names.iter().any(|n| self.defines(n)) {
+            return None;
+        }
+        match (&of, c) {
+            (Some(_), _) if Role::of(c).is_some() => {}
+            // 添字の無い記号は、x⋆y=1 のような等式と見分ける: 右辺が左辺の文字の式で、左辺の文字がスライダーでない
+            (None, '⋆' | '⊗' | '⊓' | '⊔') => {
+                let uses = toks[eq + 1..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if names.contains(&v)));
+                let single = !toks[eq + 1..].iter().any(|t| matches!(t.tok, Tok::Rel(_)));
+                if !uses || !single || names.iter().any(|n| self.params.contains_key(*n) || n.starts_with(char::is_uppercase)) {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        Some((c, of, OpDef::Rule(args, right.trim().to_string())))
+    }
+}
+
+/// `x`・`(x,y)`・`((a,b),(c,d))` の、引数ごとの文字
+fn patterns(left: &str) -> Option<Vec<Vec<String>>> {
+    let left = left.trim();
+    let letter = |t: &str| is_word(t.trim()).then(|| unwritten(t.trim()));
+    match parens(left) {
+        None => Some(vec![vec![letter(left)?]]),
+        Some(inner) => split_args(inner)?
+            .iter()
+            .map(|a| match parens(&a.text) {
+                Some(p) => split_args(p)?.iter().map(|x| letter(&x.text)).collect(),
+                None => Some(vec![letter(&a.text)?]),
+            })
+            .collect(),
+    }
+}
+
+/// 見出しつきの表 `@optable(見出しの行; 行; …)`。画面は `array` の表を、左上の欄を除いて送る。
+/// 行が 1 つで見出しが 2 つ以上、または見出しが 1 つなら、1 つの引数の演算
+fn optable(name: &str, right: &str) -> Option<OpTable> {
+    let inner = parens(right.trim().strip_prefix("@optable")?.trim())?;
+    let rows: Vec<Vec<String>> = split_outside(inner, ';')?.iter().map(|r| split_args(&r.text).map(|v| v.into_iter().map(|a| a.text).collect())).collect::<Option<_>>()?;
+    let (head, body) = rows.split_first()?;
+    let mut t = OpTable { name: name.into(), ..OpTable::default() };
+    if head.len() == 1 && body.iter().all(|r| r.len() == 2) {
+        // 縦に並べた 1 つの引数の表
+        t.cols = body.iter().map(|r| r[0].clone()).collect();
+        t.cells = vec![body.iter().map(|r| r[1].clone()).collect()];
+    } else if let [one] = body {
+        t.cols = head.clone();
+        t.cells = vec![one.get(1..)?.to_vec()];
+    } else {
+        t.cols = head.clone();
+        t.rows = body.iter().map(|r| r.first().cloned()).collect::<Option<_>>()?;
+        t.cells = body.iter().map(|r| r[1..].to_vec()).collect();
+    }
+    Some(t)
+}

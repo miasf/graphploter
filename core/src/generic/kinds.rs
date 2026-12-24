@@ -59,6 +59,8 @@ impl Taken {
 
 /// 種類の表（上から順に、受けたものに決まる）
 pub(super) const KINDS: &[Kind] = &[
+    // 代数（文書 32 の BA2）: 演算の添字 x∨_(K)y と、K⊨φ
+    Kind { label: "代数", example: "K", used: algebraic, sure: algebraic, strict: true, take: algebra },
     Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
     Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
     Kind { label: "数列", example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
@@ -68,6 +70,18 @@ pub(super) const KINDS: &[Kind] = &[
     Kind { label: "集合", example: "[0, 1]", used: either, sure: never, strict: false, take: set },
     Kind { label: "集合", example: "[0, 1]", used: counted, sure: never, strict: false, take: set_or_number },
 ];
+
+fn algebraic(body: &Scan, k: &str) -> bool {
+    body.uses(k).any(|j| {
+        body.tok(j + 1) == Some(&Tok::Sym('⊨'))
+            || j > 1 && body.tok(j - 1) == Some(&Tok::LParen) && body.tok(j - 2) == Some(&Tok::Sub) && (j == 2 || body.tok(j - 3).is_some_and(crate::algebra::takes_index))
+    })
+}
+
+fn algebra(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let name = arg.trim().trim_matches(['{', '}']);
+    Ok(crate::algebra::is_name(&crate::views::unwritten(name)).then(|| Taken::text(world, arg.trim().into(), locals)))
+}
 
 fn never(_: &Scan, _: &str) -> bool {
     false

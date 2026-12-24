@@ -490,6 +490,15 @@ pub(crate) fn listed(s: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
     Some(found.iter().map(|p| p.iter().map(|v| v.to_f64().value()).collect()).collect())
 }
 
+/// 集合の文 `D`・`⦃0,1⦄^(2)` の要素（分数で。並べられなければ None）
+pub(crate) fn points(text: &str, params: &Params) -> Option<Vec<Vec<Rat>>> {
+    let Ok(Formula::In(_, s)) = crate::parser::parse_formula(&format!("q∈{text}"), &crate::expand::names()) else { return None };
+    let mut t = Truth::new(params);
+    let found = t.elements(&s).ok()?;
+    crate::expand::note_params(&t.used);
+    Some(found.to_vec())
+}
+
 /// 要素のある有限集合を、関数の入った条件で絞ったものか（要素を並べて調べるのが早い集合）
 pub(crate) fn filtered(s: &SetE, params: &Params) -> bool {
     let SetE::Builder { point: Expr::Var(_), cond } = s else { return false };

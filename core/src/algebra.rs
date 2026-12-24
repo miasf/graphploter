@@ -1,0 +1,760 @@
+//! 代数: 台と演算をまとめて名前を付けたもの $K=(B,\land,\lor,\lnot,0,1;E)$（文書 32 の BA2）。2 値・約数・部分集合・$[0,1]$・多値を、
+//! 全部この 1 種類で書く。$E$ は指定値（真とみなす値。省けば $\{1\}$）。
+//!
+//! # 道
+//!
+//! 1. [`declare`]: 式の一覧から代数の行・演算の行・演算表の行を読み（[`read`]）、演算を**隠れたふつうの定義** `{Kǀand}(x,y)=gcd(x,y)` にして
+//!    定義の行に足す。文書 29 の一般の定義（`generic`）より先に呼ぶ
+//! 2. [`rewrite`]: 一般の定義を具体化した後の文の中の `x∧_(K)y`・`K⊨φ`・`[φ]_K` を、その関数で書き直す（[`rewrite`](mod@rewrite)）。
+//!    だから曲面・スライダー・GPU・厳密値・∀ の判定は、今の道のまま動く
+//! 3. [`verify`]: 定義の表ができた後、行の使う代数の演算が台に閉じているか・書いた数が台の元かを確かめる
+//! 4. 妥当・帰結の行、元が札・組の代数の行、代数の行そのものは、印 `@algebrarow(番号)` に替えて `views/algebra.rs` が答える（[`query`]）
+//!
+//! 代数の種類は 3 つ（[`Flavor`]）: 数の代数（隠れた関数）・部分集合の代数（集合の式）・番号の表だけの代数（札・組・演算表）。
+//! どれも有限なら番号の表（[`table`]。`fieldnum::finite_algebra`）を持ち、法則は表で調べる（[`laws`]）。
+//!
+//! # ほかのステップの使う口
+//!
+//! - [`find`]（名前から代数）・[`from_order`]（順序だけから。BA5・BA10）・[`from_tables`]（商・直積。BA6）・[`models`]（妥当・帰結）
+//! - 決めていない含意は `views/order.rs` の `implication`、$K/I$ は `views/set_algebra.rs` の `derived`、$\Rightarrow_T$ などは
+//!   `views/fuzzy.rs` の `rewrite`、図は `views/order.rs` の `picture`
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use crate::eval::Params;
+use crate::generic::MARK;
+use crate::parser::Tok;
+
+pub(crate) mod eval;
+pub(crate) mod laws;
+mod read;
+mod rewrite;
+
+pub use eval::{Algebra, Elem};
+// find・from_order・from_tables・models は、BA5〜BA10 の担当が使う口
+#[allow(unused_imports)]
+pub(crate) use eval::{find, from_order, from_tables, models, Verdict};
+pub(crate) use read::{OpTable, Role, Source};
+use read::{Form, Lines, OpDef};
+use rewrite::{Ast, Reader, Sign};
+
+/// 代数の演算を、式の中でどう計算するか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flavor {
+    /// 数: 隠れた関数
+    Rule,
+    /// 部分集合: 集合の式
+    Sets,
+    /// 札・組・演算表: 番号の表だけ
+    Table,
+}
+
+/// 式の一覧から読んだ代数の全部
+#[derive(Debug, Default)]
+pub struct World {
+    sources: BTreeMap<String, Result<Rc<Source>, String>>,
+    flavors: BTreeMap<String, Flavor>,
+    /// 決めた記号 ⋆ など: 隠れた関数の名前
+    stars: BTreeMap<char, String>,
+    /// 式の一覧が決めている名前（代数を除く）
+    names: BTreeSet<String>,
+    sliders: BTreeSet<String>,
+    /// ∀ の文の中に並べて書いた集合 ⦃1,2⦄ に付けた、隠れた名前の定義の行（等式の中に直に書くと読めないため）
+    listed: RefCell<BTreeSet<String>>,
+}
+
+/// `views/algebra.rs` が答える行
+#[derive(Debug, Clone)]
+pub(crate) enum Query {
+    /// 代数の行
+    Algebra(String),
+    /// 演算の行（名前と、種類の文）
+    Operation(String, String),
+    /// 演算表の行
+    Table(OpTable),
+    /// 妥当・帰結
+    Models(Asked),
+    /// 番号の表で調べる文か値
+    Statement(String, Asked),
+    /// 文字の無い文（計算エンジンの文と、使った代数）
+    Truth(String, Vec<String>),
+    /// 含意の 2 つの定義が違う代数の、含意を使った行
+    Choice(String, String),
+}
+
+/// 読んだ文（`rewrite::Ast` を外に見せない）
+#[derive(Debug, Clone)]
+pub(crate) struct Asked(Rc<Ast>);
+
+#[derive(Default)]
+struct Memory {
+    world: Rc<World>,
+    queries: Vec<Query>,
+    /// これから読む行が使う代数
+    used: Vec<String>,
+    /// 行に書いた、代数の元のはずの数（代数の名前と文）
+    literals: Vec<(String, String)>,
+    /// 決めていない含意を使った代数
+    implied: Vec<String>,
+    /// 同じく、定義の行の中で使った代数
+    inner: Vec<String>,
+}
+
+thread_local! {
+    static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
+}
+
+/// 隠れた定義の名前 `{Kǀand}`
+fn hidden(k: &str, tail: &str) -> String {
+    let clean: String = k.chars().filter(|c| c.is_alphanumeric()).collect();
+    format!("{{{clean}{MARK}{tail}}}")
+}
+
+/// 記号の隠れた関数の名前
+fn star_name(c: char) -> String {
+    let word = match c {
+        '⋆' => "star",
+        '⊗' => "otimes",
+        '⊓' => "sqcap",
+        _ => "sqcup",
+    };
+    format!("{{{word}{MARK}op}}")
+}
+
+/// 添字を付けて使う演算の記号の終わり
+const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_(", "⊕_(", "=_(", "<_(", ">_(", "⊓_(", "⊔_("];
+
+/// 代数の書き方があるかもしれない行か（文字を見るだけ）
+fn maybe(line: &str) -> bool {
+    line.contains(['⊨', '⊭', '⊓', '⊔', '⋆']) || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+}
+
+/// `K=(集合, …)` の形か
+fn tupled(line: &str) -> bool {
+    line.split_once('=').is_some_and(|(l, r)| {
+        let r = r.trim();
+        let first = r.strip_prefix('(').map(str::trim_start).and_then(|t| t.chars().next());
+        l.chars().count() < 24 && !l.contains('(') && r.ends_with(')') && r.contains(',') && first.is_some_and(|c| "⦃[({ℝℤℕℚ".contains(c) || c.is_uppercase())
+    })
+}
+
+impl World {
+    fn read(lines: &[String], params: &Params) -> World {
+        let table = Lines::read(lines, params);
+        let mut out = World { sliders: params.keys().cloned().collect(), ..World::default() };
+        for l in lines {
+            if !tupled(l) {
+                continue;
+            }
+            let Some((name, source)) = table.algebra(l) else { continue };
+            if params.contains_key(&name) {
+                continue;
+            }
+            out.sources.entry(name).or_insert_with(|| source.map(|s| Rc::new(Source { sliders: table.mentions(l), ..s })));
+        }
+        for l in lines {
+            let Some((c, of, op)) = table.operation(l) else { continue };
+            let Some(k) = of else {
+                out.stars.entry(c).or_insert(star_name(c));
+                continue;
+            };
+            let Some(role) = Role::of(c) else { continue };
+            let entry = out.sources.entry(k.clone()).or_insert_with(|| {
+                // x∧_(D)y=… の D が集合なら、それが台
+                let carrier = table.carrier(&crate::views::written(&k));
+                Ok(Rc::new(Source { name: k.clone(), carrier, sliders: table.mentions(&crate::views::written(&k)), from: vec![k.clone()], ..Source::default() }))
+            });
+            if let Ok(s) = entry {
+                let s = Rc::make_mut(s);
+                s.ops.entry(role).or_insert(op);
+                let more: Vec<String> = table.mentions(l).into_iter().filter(|n| !s.sliders.contains(n)).collect();
+                s.sliders.extend(more);
+                let row = format!("{k}{}", role.sign());
+                if !s.from.contains(&row) {
+                    s.from.push(row);
+                }
+            }
+        }
+        for l in lines {
+            let Some((left, _)) = l.strip_prefix("@arrow").unwrap_or(l).split_once('=') else { continue };
+            let name = crate::expand::set_def_name(left.split('(').next().unwrap_or(left));
+            if table.defines(&name) {
+                out.names.insert(name);
+            }
+        }
+        for (k, s) in out.sources.iter_mut() {
+            let Ok(source) = s else { continue };
+            let flavor = flavor(source, &table);
+            match flavor.and_then(|f| definitions(k, source, f, &out.stars).map(|_| f)) {
+                Ok(f) => {
+                    out.flavors.insert(k.clone(), f);
+                }
+                Err(e) => *s = Err(e),
+            }
+        }
+        out
+    }
+
+    /// 代数の名前か
+    fn is_name(&self, n: &str) -> bool {
+        // 演算の行だけで決めた代数 D の名前は、集合 D のまま
+        self.sources.get(n).is_some_and(|s| s.as_ref().map_or(true, |s| !s.carrier.as_ref().is_none_or(|c| c.named && c.text == crate::views::written(n))))
+    }
+
+    /// 式の一覧のどこにも無い、大文字の名前か（K ⊨ φ の、行の無い K）
+    fn missing(&self, n: &str) -> bool {
+        self.sources.contains_key(n) || n.starts_with(char::is_uppercase)
+    }
+
+    fn source(&self, k: &str) -> Result<Rc<Source>, String> {
+        match self.sources.get(k) {
+            Some(Ok(s)) => Ok(s.clone()),
+            Some(Err(e)) => Err(e.clone()),
+            None if self.sliders.contains(k) => Err(format!("{k} は数のスライダーなので、代数として使えません（スライダーか代数の、どちらかの名前を変えてください）")),
+            None => Err(format!("代数 {k} の行がありません（{k} = (台, ∧, ∨, ¬, 0, 1) の行を書いてください）")),
+        }
+    }
+
+    fn flavor(&self, s: &Source) -> Flavor {
+        self.flavors.get(&s.name).copied().unwrap_or(Flavor::Rule)
+    }
+
+    /// 書いていない 0・1（表ができていれば、順序から）
+    fn found_bounds(&self, k: &str, one: bool) -> Option<String> {
+        let a = eval::built(k)?;
+        let f = a.finite.as_ref()?;
+        (if one { f.one } else { f.zero }).map(|e| a.text(e))
+    }
+
+    /// 決めた含意の無い代数か
+    fn no_implication(&self, k: &str) -> bool {
+        self.source(k).is_ok_and(|s| !s.ops.contains_key(&Role::Imp))
+    }
+}
+
+/// 元の種類と演算から、計算のしかたを決める
+fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
+    let tables = s.ops.values().any(|o| matches!(o, OpDef::Table(_)));
+    let Some(c) = &s.carrier else {
+        return if tables { Err(format!("{} の台（元の集合）が決まっていません", s.name)) } else { Ok(Flavor::Rule) };
+    };
+    Ok(match &c.form {
+        Form::Infinite if tables => return Err(format!("{} の台には元が無限個あるので、演算を表では決められません", s.name)),
+        Form::Infinite => Flavor::Rule,
+        Form::Power(items) => {
+            let plain = s.ops.values().all(|o| matches!(o, OpDef::Sign(_) | OpDef::Rule(..) | OpDef::Complement));
+            if plain && items.iter().all(|e| lines.numeric(e)) { Flavor::Sets } else { Flavor::Table }
+        }
+        Form::Listed(items) => {
+            for (k, e) in items.iter().enumerate() {
+                if !lines.numeric(e) && items[..k].contains(e) {
+                    return Err(format!("{} の台に、同じ元 {e} が 2 つあります", s.name));
+                }
+            }
+            if !tables && items.iter().all(|e| lines.numeric(e)) { Flavor::Rule } else { Flavor::Table }
+        }
+        // {0,1}^2 は組、条件で書いた集合は数
+        Form::Set { tuples } => if tables || *tuples { Flavor::Table } else { Flavor::Rule },
+    })
+}
+
+/// 代数の隠れた定義の行
+fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, String>) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    match flavor {
+        Flavor::Table => return Ok(out),
+        Flavor::Sets => {
+            if let Some(Form::Power(items)) = s.carrier.as_ref().map(|c| &c.form) {
+                out.push(format!("{}=(⦃{}⦄)", hidden(k, "top"), items.join(",")));
+            }
+            return Ok(out);
+        }
+        Flavor::Rule => {}
+    }
+    if let Some(c) = s.carrier.as_ref().filter(|c| !c.named) {
+        let text = match c.form {
+            Form::Infinite => format!("⦃q∣q∈({})⦄", c.text),
+            Form::Listed(_) => format!("({})", c.text),
+            _ => c.text.clone(),
+        };
+        out.push(format!("{}={text}", hidden(k, "set")));
+    }
+    for (role, op) in &s.ops {
+        let (params, body) = match op {
+            OpDef::Rule(params, body) => (params.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(","), body.clone()),
+            op => {
+                let args = if *role == Role::Not { "x" } else { "x,y" };
+                let body = match op {
+                    OpDef::Sign('¬') => "¬x".to_string(),
+                    OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '*')) => format!("x{c}y"),
+                    OpDef::Sign(c @ ('⋆' | '⊗' | '⊓' | '⊔')) => match stars.get(c) {
+                        Some(f) => format!("{f}(x,y)"),
+                        None => return Err(format!("{k} の演算 {c} が決まっていません（x {c} y = … の行を書いてください）")),
+                    },
+                    OpDef::Sign(c) => return Err(format!("{k} の台は数の集合なので、集合の演算 {c} は使えません")),
+                    OpDef::Complement => return Err(format!("{k} の台は数の集合なので、補集合は使えません（x ↦ 1 − x のように、式で書いてください）")),
+                    OpDef::Func(f) => format!("{f}({args})"),
+                    OpDef::Name(f) => format!("{}({args})", crate::views::written(f)),
+                    OpDef::Rule(..) | OpDef::Table(_) => return Err(format!("{k} の演算 {} を読めません", role.sign())),
+                };
+                (args.to_string(), body)
+            }
+        };
+        out.push(format!("{}({params})={body}", hidden(k, role.tail())));
+    }
+    // 決めていない含意は ¬a∨b（もう 1 つの定義と同じ値かは、verify が確かめる。D4）
+    if !s.ops.contains_key(&Role::Imp) && s.ops.contains_key(&Role::Not) && s.ops.contains_key(&Role::Or) {
+        out.push(format!("{}(x,y)={}({}(x),y)", hidden(k, "imp"), hidden(k, "or"), hidden(k, "not")));
+    }
+    Ok(out)
+}
+
+/// 式の一覧 `src` とこれから読む行 `rows` の、代数・演算・演算表の行を読む。返すのは、それらの行を隠れた定義に替えた `src`
+/// （代数の書き方がどこにも無ければ None）。読む行が代数の行なら、印の行に替える
+pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    MEMORY.with(|m| *m.borrow_mut() = Memory::default());
+    eval::forget();
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
+        return None;
+    }
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let listed = lines.len();
+    lines.extend(rows.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty() && !src.lines().any(|l| l.trim() == *r)));
+    let world = World::read(&lines, params);
+    let table = Lines::read(&lines, params);
+    let mut memory = Memory::default();
+    // 行が、代数を決める行か
+    let query = |l: &str| -> Option<Query> {
+        if tupled(l) {
+            if let Some((name, _)) = table.algebra(l) {
+                return (!params.contains_key(&name)).then_some(Query::Algebra(name));
+            }
+        }
+        if let Some((c, of, op)) = table.operation(l) {
+            let left = l.split('=').next().unwrap_or("").trim().replace("_(", "_").replace(')', if l.starts_with('(') { ")" } else { "" });
+            let what = match &of {
+                Some(k) => format!("代数 {k} の演算 {c} の定義"),
+                None => format!("演算 {c} の定義（{left} の形で使います）"),
+            };
+            let _ = op;
+            return Some(Query::Operation(format!("{}{c}", of.unwrap_or_default()), what));
+        }
+        let (left, right) = l.split_once('=')?;
+        right.trim().starts_with("@optable").then(|| table.tables.get(&crate::expand::set_def_name(left)).cloned().map(Query::Table)).flatten()
+    };
+    let mut out: Vec<String> = Vec::new();
+    for l in &lines[..listed] {
+        match query(l) {
+            Some(Query::Operation(..)) => {
+                // 記号だけの演算の行は、隠れた関数の定義に
+                if let Some((c, None, OpDef::Rule(ps, body))) = table.operation(l) {
+                    out.push(format!("{}({})={body}", star_name(c), ps.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(",")));
+                }
+            }
+            Some(_) => {}
+            None => out.push(l.clone()),
+        }
+    }
+    for (k, s) in &world.sources {
+        if let (Ok(s), Some(f)) = (s, world.flavors.get(k)) {
+            out.extend(definitions(k, s, *f, &world.stars).unwrap_or_default());
+        }
+    }
+    for r in rows.iter_mut() {
+        if let Some(q) = query(r.trim()) {
+            *r = marker(memory.queries.len());
+            memory.queries.push(q);
+        }
+    }
+    memory.world = Rc::new(world);
+    MEMORY.with(|m| *m.borrow_mut() = memory);
+    Some(out.join("\n"))
+}
+
+/// 代数の行の印
+const ROW: &str = "@algebrarow";
+
+fn marker(k: usize) -> String {
+    format!("{ROW}({k})")
+}
+
+/// 印の行の中身
+pub(crate) fn query(line: &str) -> Option<Query> {
+    let k: usize = line.trim().strip_prefix(ROW)?.strip_prefix('(')?.strip_suffix(')')?.parse().ok()?;
+    MEMORY.with(|m| m.borrow().queries.get(k).cloned())
+}
+
+fn world() -> Rc<World> {
+    MEMORY.with(|m| m.borrow().world.clone())
+}
+
+/// 文書 29 の引数の種類「代数」: 名前が代数か
+pub(crate) fn is_name(n: &str) -> bool {
+    MEMORY.with(|m| m.borrow().world.is_name(n))
+}
+
+/// [`declare`] で読んだ代数の書き方を、定義の行と読む行の中で書き直す（一般の定義を具体化した後に呼ぶ）
+pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, String> {
+    let world = world();
+    let star = !world.stars.contains_key(&'⋆');
+    let plain = |l: &str| if star && l.contains('⋆') { l.replace('⋆', "*") } else { l.to_string() };
+    let mut out = Vec::new();
+    let mut touched: Vec<(String, Vec<String>)> = Vec::new();
+    let mut inner: Vec<String> = Vec::new();
+    for l in src.lines() {
+        let l = plain(l);
+        let l = crate::views::fuzzy::rewrite(&l, &world).unwrap_or(l);
+        let new = Reader::new(&l, &world).and_then(|r| {
+            let a = r.whole().ok()?;
+            let used: Vec<String> = r.used.borrow().iter().cloned().collect();
+            let text = r.hit.get().then(|| world.render(&a).ok()).flatten()?;
+            // これから読む行と同じ文は、rows の側で見る
+            if !rows.iter().any(|r| r.trim() == l) {
+                a.walk(&mut |x| {
+                    if let Ast::Op(k, Role::Imp, _) = x {
+                        if world.no_implication(k) && !inner.contains(k) {
+                            inner.push(k.clone());
+                        }
+                    }
+                });
+            }
+            if let Some((left, _)) = l.split_once('=') {
+                touched.push((crate::expand::set_def_name(left.split('(').next().unwrap_or(left)), used));
+            }
+            Some(text)
+        });
+        out.push(new.unwrap_or(l));
+    }
+    MEMORY.with(|m| m.borrow_mut().inner = inner);
+    let sets = |used: &BTreeSet<String>| used.iter().any(|k| world.flavors.get(k) == Some(&Flavor::Sets));
+    let mut own: Vec<String> = Vec::new();
+    for r in rows.iter_mut() {
+        if r.starts_with(ROW) {
+            continue;
+        }
+        *r = plain(r);
+        if let Some(t) = crate::views::fuzzy::rewrite(r, &world) {
+            *r = t;
+        }
+        let Some(reader) = Reader::new(r, &world) else { continue };
+        let a = match reader.whole() {
+            Ok(a) => a,
+            Err(e) if reader.hit.get() || r.contains(['⊨', '⊭', '⊓', '⊔']) => return Err(e),
+            Err(_) => continue,
+        };
+        if !reader.hit.get() {
+            continue;
+        }
+        let used: Vec<String> = reader.used.borrow().iter().cloned().collect();
+        own.extend(used.iter().cloned());
+        if a_star(&a) {
+            own.extend(world.stars.keys().map(|c| c.to_string()));
+        }
+        let tables = used.iter().find(|k| world.flavors.get(*k) == Some(&Flavor::Table));
+        let asked = Asked(Rc::new(a));
+        let a = asked.0.clone();
+        let query = match (&*a, tables) {
+            (Ast::Models(..), _) => Some(Query::Models(asked)),
+            (_, Some(k)) if used.len() == 1 => Some(Query::Statement(k.clone(), asked)),
+            _ => None,
+        };
+        note(&a, &world);
+        let a = if sets(&reader.used.borrow()) { Rc::new(a.named_sets(&world, false)) } else { a };
+        *r = match query {
+            Some(q) => MEMORY.with(|m| {
+                let mut m = m.borrow_mut();
+                m.queries.push(q);
+                marker(m.queries.len() - 1)
+            }),
+            None => {
+                let text = world.render(&a)?;
+                // 6 <_K 6・a ≤_K b ≤_K c・(…) ∧ (…): 文字が無ければ、分数で調べて真偽を答える
+                let several = match &*a {
+                    Ast::Rel(_, s) => s.len() > 1 || matches!(s[0].0, Sign::Lt | Sign::Gt | Sign::Ne),
+                    Ast::Logic(..) => true,
+                    _ => false,
+                };
+                let settled = a.letters(&world).iter().all(|n| world.sliders.contains(n));
+                if several && settled && used.iter().all(|k| world.flavors.get(k) == Some(&Flavor::Rule)) && !text.contains('@') {
+                    MEMORY.with(|m| m.borrow_mut().queries.push(Query::Truth(text, used.clone())));
+                    *r = MEMORY.with(|m| marker(m.borrow().queries.len() - 1));
+                    continue;
+                }
+                // `{Kǀand}(x,y)=1` が、定義の行に見えないように
+                let call = text.starts_with('{') && text.split_once('(').is_some_and(|(h, _)| h.contains(MARK));
+                if call && matches!(&*a, Ast::Rel(_, s) if matches!(s[0].0, Sign::Eq | Sign::Le | Sign::Ge)) { format!("1*{text}") } else { text }
+            }
+        };
+    }
+    out.extend(world.listed.borrow().iter().cloned());
+    // 使った代数の名前（その行が変わったら、計算し直す）
+    let from = |k: &String| -> Vec<String> { [k.clone()].into_iter().chain(world.sources.get(k).and_then(|s| s.as_ref().ok()).into_iter().flat_map(|s| s.from.clone())).collect() };
+    let mut origins: Vec<(String, Vec<String>)> = Vec::new();
+    for k in world.sources.keys() {
+        for tail in ["and", "or", "not", "imp", "set", "top"] {
+            origins.push((hidden(k, tail).trim_matches(['{', '}']).to_string(), from(k)));
+        }
+    }
+    for (c, f) in &world.stars {
+        origins.push((f.trim_matches(['{', '}']).to_string(), vec![c.to_string()]));
+    }
+    origins.extend(touched.into_iter().map(|(n, used)| (n, used.iter().flat_map(&from).collect())));
+    let row: Vec<String> = own.iter().flat_map(|k| if world.sources.contains_key(k) { from(k) } else { vec![k.clone()] }).collect();
+    crate::generic::also(origins, row);
+    MEMORY.with(|m| m.borrow_mut().used = own);
+    Ok(Some(out.join("\n")))
+}
+
+fn a_star(a: &Ast) -> bool {
+    let mut found = false;
+    a.walk(&mut |x| found |= matches!(x, Ast::Star(..)));
+    found
+}
+
+/// 行に書いた数と、決めていない含意を覚える（[`verify`] が確かめる）
+fn note(a: &Ast, world: &World) {
+    let mut literals = Vec::new();
+    let mut implied = Vec::new();
+    a.walk(&mut |x| {
+        if let Ast::Op(k, role, args) = x {
+            if *role == Role::Imp && world.no_implication(k) && !implied.contains(k) {
+                implied.push(k.clone());
+            }
+            literals.extend(args.iter().filter_map(|a| Some((k.clone(), constant(a)?))));
+        }
+        if let Ast::Rel(sides, signs) = x {
+            for (j, s) in signs.iter().enumerate() {
+                if let (Some(k), true) = (&s.1, !matches!(s.0, Sign::In | Sign::NotIn | Sign::Other)) {
+                    literals.extend(sides[j..j + 2].iter().filter_map(|a| Some((k.clone(), constant(a)?))));
+                }
+            }
+        }
+    });
+    MEMORY.with(|m| {
+        let mut m = m.borrow_mut();
+        m.literals.extend(literals);
+        m.implied.extend(implied);
+    });
+}
+
+/// 文字の無い数の式なら、その文
+fn constant(a: &Ast) -> Option<String> {
+    let mut plain = true;
+    let mut number = false;
+    a.walk(&mut |x| match x {
+        Ast::Text(t) => number |= t.contains(|c: char| c.is_ascii_digit()),
+        Ast::Seq(_) | Ast::Group(..) => {}
+        _ => plain = false,
+    });
+    (plain && number).then(|| world().render(a).ok()).flatten().filter(|t| !t.contains(['⦃', ',']))
+}
+
+/// 行の使う代数を、定義の表ができた後に確かめる: 演算が台に閉じている・書いた数が台の元・決めていない含意が 1 通りに決まる。
+/// 含意が決まらない行は、2 つの定義を足すボタンの行に替える。ほかの行（関数の定義）が決まらない含意を使っていれば、その隠れた定義の頭を返す
+/// （定義から外して、黙って片方の値を使わないようにする）
+pub(crate) fn verify(rows: &mut [String], params: &Params) -> Result<Vec<String>, String> {
+    let (world, used, literals, implied, inner) = MEMORY.with(|m| {
+        let m = m.borrow();
+        (m.world.clone(), m.used.clone(), m.literals.clone(), m.implied.clone(), m.inner.clone())
+    });
+    if used.is_empty() && inner.is_empty() {
+        return Ok(Vec::new());
+    }
+    crate::expand::isolated(|| {
+        for k in used.iter().filter(|k| world.sources.contains_key(*k)) {
+            if world.source(k)?.carrier.is_some() {
+                eval::table(k, params)?;
+            }
+        }
+        for (k, text) in &literals {
+            eval::check_element(k, text, params)?;
+        }
+        for k in &implied {
+            let Some(reason) = eval::implication_problem(k, params)? else { continue };
+            for r in rows.iter_mut() {
+                *r = MEMORY.with(|m| {
+                    let mut m = m.borrow_mut();
+                    m.queries.push(Query::Choice(k.clone(), reason.clone()));
+                    marker(m.queries.len() - 1)
+                });
+            }
+            break;
+        }
+        let mut dropped = Vec::new();
+        for k in &inner {
+            if !matches!(eval::implication_problem(k, params), Ok(None)) {
+                dropped.push(hidden(k, "imp"));
+            }
+        }
+        Ok(dropped)
+    })
+}
+
+/// 代数 `k` を使ったと数える（代数・台・演算の行と、そこに出てくるスライダー。変わったら計算し直す）
+pub(crate) fn note_algebra(k: &str) {
+    crate::expand::note_used(k);
+    if let Ok(s) = world().source(k) {
+        s.from.iter().for_each(|n| crate::expand::note_used(n));
+        crate::expand::note_params(&s.sliders);
+    }
+}
+
+/// ⚙「読む代数」: 添字の無い演算（値の演算に書き直してある `@band(x,y)`）を、代数 `k` で読んだ文。`k` が None なら、
+/// 選べる行か（代数の行が一覧にあり、値の演算がある）だけを見る
+pub(crate) fn read_as(text: &str, k: Option<&str>) -> Result<Option<String>, String> {
+    let world = world();
+    let ops = [("@band", Role::And), ("@bor", Role::Or), ("@bnot", Role::Not), ("@bimp", Role::Imp)];
+    if world.sources.is_empty() || !ops.iter().any(|o| text.contains(o.0)) {
+        return Ok(None);
+    }
+    let Some(k) = k else { return Ok(Some(text.to_string())) };
+    let s = world.source(k)?;
+    if world.flavor(&s) != Flavor::Rule {
+        return Err(format!("代数 {k} は、元が札・組・集合か、演算が表なので、∧_{k} のように添字を付けて書いてください"));
+    }
+    if text.contains("@bxor") {
+        return Err("⊕ は、代数で読み替えられません（∧・∨・¬ で書いてください）".into());
+    }
+    let mut out = text.to_string();
+    for (op, role) in ops {
+        if out.contains(op) {
+            if role == Role::Imp && world.no_implication(k) || role != Role::Imp && !s.ops.contains_key(&role) {
+                return Err(format!("{k} の {} が決まっていません（代数の行か、演算の行で決めてください）", role.sign()));
+            }
+            out = out.replace(op, &hidden(k, role.tail()));
+        }
+    }
+    note_algebra(k);
+    Ok(Some(out))
+}
+
+/// 文字の無い文 [`Query::Truth`] の真偽（決められなければ None）
+pub(crate) fn settled_truth(text: &str, params: &Params) -> Option<bool> {
+    let f = crate::parser::parse_formula(text, &crate::expand::names()).ok()?;
+    let mut t = crate::value_logic::finite::Truth::new(params);
+    if let Ok(v) = t.at(Vec::new(), &f) {
+        crate::expand::note_params(&t.used);
+        return Some(v);
+    }
+    match eval::judged(text, params)? {
+        crate::judge::Answer::Known(v, _) => Some(v),
+        _ => None,
+    }
+}
+
+/// 名前の LaTeX（`K1` → `K_{1}`）
+pub(crate) fn latex_name(k: &str) -> String {
+    match crate::expand::split_subscript(k) {
+        Some((h, d)) => format!("{h}_{{{d}}}"),
+        None if k.chars().count() > 1 => format!("\\{k}"),
+        None => k.to_string(),
+    }
+}
+
+/// 台の LaTeX（名前が無ければ、代数の名前）
+pub(crate) fn latex_set(k: &str) -> String {
+    let named = world().source(k).ok().and_then(|s| s.carrier.clone()).filter(|c| c.named).map(|c| crate::views::unwritten(&c.text));
+    latex_name(named.as_deref().unwrap_or(k))
+}
+
+/// 妥当・帰結の行の答え
+pub(crate) struct Validity {
+    pub name: String,
+    pub letters: Vec<String>,
+    /// 番号の表だけの代数の答え（ほかは `text`）
+    pub verdict: Option<Verdict>,
+    /// 定義の文 $\forall x\in B\ ([\![\varphi]\!]\in E)$ を調べた答えの文
+    pub text: String,
+    /// 反例での値（等式なら両側の値）
+    pub value: Option<String>,
+    /// 指定値（結論が値のとき）
+    pub designated: Option<String>,
+    /// 前提が一度も満たされない
+    pub vacuous: bool,
+    /// 式で使った 0 と 1
+    pub bounds: Option<(String, String)>,
+}
+
+/// 妥当・帰結の行を調べる。数の代数は、定義を書いた ∀ の行と同じ計算（有限なら全部の組、区間なら文書 31 の判定）、
+/// 札・部分集合の代数は番号の表
+pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, String> {
+    let Ast::Models(k, given, goal) = &*asked.0 else { return Err("妥当の行を読めません".into()) };
+    let world = world();
+    let source = world.source(k)?;
+    let made = eval::table(k, params)?;
+    let mut out = Validity { name: k.clone(), letters: Vec::new(), verdict: None, text: "調べている途中（まだ決まらない）".into(), value: None, designated: None, vacuous: false, bounds: None };
+    let Some(a) = made else { return Ok(out) };
+    let key = &crate::timing::digest(&[&"algebra models", &a.stamp, &*asked.0]);
+    let mut uses = false;
+    for x in given.iter().chain([&**goal]) {
+        x.walk(&mut |x| uses |= matches!(x, Ast::Const(..)));
+        for n in x.letters(&world) {
+            if !out.letters.contains(&n) && a.index(&Elem::Tag(n.clone())).is_none() {
+                out.letters.push(n);
+            }
+        }
+    }
+    if uses {
+        let bound = |one: bool| world.constant(k, one).map(|t| t.trim_matches(['(', ')']).to_string());
+        out.bounds = match &a.finite {
+            Some(f) => f.zero.zip(f.one).map(|(z, o)| (a.text(z), a.text(o))),
+            None => bound(false).ok().zip(bound(true).ok()),
+        };
+    }
+    out.designated = eval::is_value(goal).then(|| match &a.finite {
+        Some(_) => a.designated_text(),
+        None => world.designated(k).unwrap_or_default().replace('⦃', "{").replace('⦄', "}"),
+    });
+    if a.finite.is_some() {
+        // 決めていない含意は、2 つの定義が同じときだけ
+        let mut implied = false;
+        goal.walk(&mut |x| implied |= matches!(x, Ast::Op(_, Role::Imp, _)));
+        given.iter().for_each(|g| g.walk(&mut |x| implied |= matches!(x, Ast::Op(_, Role::Imp, _))));
+        if implied && !a.implied {
+            if let Some(reason) = eval::implication_problem(k, params)? {
+                return Err(format!("{reason}。a ⇒_{k} b = … の行を足してください"));
+            }
+        }
+    }
+    if world.flavor(&source) != Flavor::Rule {
+        let r = eval::valid(&a, given, goal, params, key)?;
+        out.verdict = Some(r.verdict);
+        out.value = r.value;
+        out.vacuous = r.vacuous;
+        return Ok(out);
+    }
+    if a.finite.is_none() && !source.ops.contains_key(&Role::Imp) {
+        let mut implied = false;
+        goal.walk(&mut |x| implied |= matches!(x, Ast::Op(_, Role::Imp, _)));
+        if implied {
+            if let Some(reason) = eval::implication_problem(k, params)? {
+                return Err(format!("{reason}。a ⇒_{k} b = … の行を足してください"));
+            }
+        }
+    }
+    let text = world.valid(k, given, goal)?;
+    let answered = match crate::value_logic::finite::statement(&text, params, true).or_else(|| crate::judge::statement_row(&text, params)) {
+        Some(r) => r.map(|_| crate::expand::kind_label())?,
+        None => None,
+    };
+    out.text = answered.unwrap_or_else(|| "真か偽か、この方法では決められません（分数で正確に計算できない式か、終わりの無い台があります）".into());
+    if out.letters.is_empty() {
+        // 文字の無い文に、組の数や反例は無い
+        out.text = out.text.split('。').next().unwrap_or("").to_string();
+    }
+    let small = a.finite.as_ref().is_some_and(|f| (f.n as u64).checked_pow(out.letters.len() as u32).is_some_and(|n| n <= 1 << 17));
+    if small {
+        if let Ok(r) = eval::valid(&a, given, goal, params, &format!("{key} table")) {
+            out.value = r.value;
+            out.vacuous = r.vacuous;
+        }
+    }
+    Ok(out)
+}
+
+/// 字句が代数の添字を取る演算か（一般の定義の引数の種類「代数」の見分け）
+pub(crate) fn takes_index(t: &Tok) -> bool {
+    matches!(t, Tok::Rel(_)) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
+}
