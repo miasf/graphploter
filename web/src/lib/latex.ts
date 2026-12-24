@@ -8905,8 +8905,13 @@ function boundPrimes(latex: string): string | null {
   return text
 }
 
+/** 括弧で囲った量化の頭 `(\forall x\in A)(\exists y\in B)(…)` は、括弧の無い書き方と同じ */
+function bareQuantifiers(latex: string): string {
+  return latex.replace(/(?:\\left)?\((\s*\\(?:forall|exists|nexists)(?![A-Za-z])(?:[^()\\]|\\(?!left|right)[A-Za-z]+|\\[,;! ])*?)(?:\\right)?\)(?=\s*(?:\\[,;! ]\s*)*(?:\\left)?\()/g, '$1\\,')
+}
+
 function convertLatex(latex: string): string {
-  latex = normalizeExternalLatex(latex)
+  latex = bareQuantifiers(normalizeExternalLatex(latex))
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）

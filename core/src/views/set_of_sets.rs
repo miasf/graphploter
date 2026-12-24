@@ -4,6 +4,7 @@
 //! - `⦃0⦄∈{cal_P}(A)`・`F⊆{cal_P}(A)`・`F=…` の真偽と、個数 `abs({cal_P}(A))`（式の中のどこでも。字句の段で命令 `@setcount` に替える）
 //! - 値は [`Set`]: 要素を並べたもの・区間などの無限の集合・冪集合（𝒫(ℝ) も。開かずに、部分集合かで所属を決める）。∈ と ⊆ は 3 値で、
 //!   決められない組は「決められません」と答える
+//! - 無限個の部分集合から選んだ集まり {A ⊆ ℚ ∣ …}（デデキントの切断。文書 34 の NS6）は、条件のまま持つ（`set_of_sets/chosen.rs`）
 //! - ふつうの集合（数・点の集合）だけの行は、ここでは受けない（今までの道）。見分けは文の形だけで決める（[`is_family`]）
 //! - 数に上限は付けない。𝒫(A) から選ぶ計算と図は時間で区切って続きを足す
 //! - テストは `core/tests/set_of_sets.rs`
@@ -17,9 +18,11 @@ use crate::expand::{Expander, Val};
 use crate::parser::{Expr, Formula, SetE};
 use crate::scene::Scene;
 
+mod chosen;
 mod draw;
 mod listing;
 mod numerals;
+mod order;
 mod read;
 mod value;
 
@@ -224,7 +227,7 @@ fn settled(text: &str) -> bool {
 fn sure_set(text: &str) -> bool {
     let t = bare(text);
     let letter = |n: &String| LETTERS.with(|l| l.borrow().contains(n));
-    t == "∅" || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
+    t == "∅" || matches!(t, "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ") || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
 }
 
 /// 文が、集合の集合か（集合の位置の文の形から）

@@ -85,6 +85,9 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
                 }
             }
         }
+        Set::Chosen(c) => {
+            s.note(format!("要素は、{} の部分集合 {} のうち、次の全部をみたすもの: {}。無限個あるので図にはできません（L ∈ この集まり、の真偽は調べられます）", c.base.text(), c.var, c.conds.iter().map(|c| super::chosen::shown(&c.0)).collect::<Vec<_>>().join("、 ")));
+        }
         // 演算の答えが、数の集合になった
         Set::Region(_) => {}
         Set::Numerals(without) => {
@@ -128,6 +131,7 @@ fn kind(set: &Set, partial: bool) -> String {
             let far = if partial { "以上（調べている途中）" } else { "" };
             format!("集合の集合（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
         }
+        Set::Chosen(c) => format!("集合の集合（{} の部分集合を、条件で選んだもの）", c.base.text()),
         Set::Region(_) => format!("集合 {}", set.text()),
     }
 }

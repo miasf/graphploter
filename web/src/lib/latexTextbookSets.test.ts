@@ -40,6 +40,9 @@ for (const [latex, saved, typed] of [
   [R`\forall a,a^{\prime}\in\mathbb N,\ a=a^\prime`, '@forall(a∈ℕ)@forall({aʹ}∈ℕ)a={aʹ}'],
   [R`\exists x'\in A,\ x'>x_1`, '@exists({xʹ}∈A){xʹ}>x_1'],
   [R`\forall x\in\mathbb R,\ f'(x)>0`, "@forall(x)f'(x)>0"],
+  // 括弧で囲った量化の頭
+  [R`(\forall x\in A)(\exists y\in A)(x<y)`, '@forall(x∈A)@exists(y∈A)x<y'],
+  [R`\left(\forall x\in A\right)\left(x>0\right)`, '@forall(x∈A)x>0'],
   // 終わりのある並びは今までどおり
   [R`A=\{1,2,\dots,5\}`, 'A=⦃1,2,3,4,5⦄', 'A=(⦃1,2,3,4,5⦄)'],
   [R`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄'],
