@@ -21,6 +21,19 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
+    label: '四角い谷の底を、1 枚の板で支える — 板の縁の点をつかんで傾ける。どちらの向きの傾きも −1 から 1 までなら谷の下に収まり、越えると谷を突き抜ける（p と q を動かす）',
+    openFolder: true,
+    play: 'p',
+    view: { dims: 3, half: 3 },
+    items: [
+      knob('p', 0.6, -1.6, 1.6, 0.05),
+      knob('q', 0.3, -1.6, 1.6, 0.05),
+      { latex: R`f\left(x,y\right)=\left|x\right|+\left|y\right|`, options: { color: BLUE, opacity: 0.55 } },
+      { latex: R`\partial f\left(0,0\right)`, options: { color: RED, fieldExprs: { 'view.slope': 'p', 'view.slope2': 'q' }, view: { slope: 0.6, slope2: 0.3 } } },
+      { latex: R`\left(p,q\right)\in\partial f\left(0,0\right)`, options: { color: GRAY } },
+    ],
+  },
+  {
     label: 'X³ の微分は 3X²H にならない — X が行列だと、掛ける順が残って X²H + XHX + HX²。h を 0 に近づけると、青い矢印（差の商）は緑に重なり、灰色の 3X²H には重ならない（h を ▶）',
     flat: true,
     openFolder: true,

@@ -36,7 +36,7 @@ for (const [text, name] of [
 }
 
 // 3. サンプル: スライダーの名前に座標・媒介変数の文字を使わない・⚙ の鍵は計算エンジンが読むものだけ
-const KEYS = /^(?:graph|slicen?|slicenodes|modes(?:eps|p)?|cut\.\d+\.m?\d+|paint|atoms|stages)$/
+const KEYS = /^(?:graph|slicen?|slicenodes|bars|modes(?:eps|p)?|cut\.\d+\.m?\d+|paint|atoms|stages)$/
 for (const s of Object.values(SAMPLES).flat()) {
   check(s.label, s.items.some((i) => /^[wxyztr]$/.test(i.param ?? '')), false)
   for (const i of s.items) check(`${s.label} ⚙`, Object.keys(i.options?.view ?? {}).filter((k) => !KEYS.test(k)), [])
