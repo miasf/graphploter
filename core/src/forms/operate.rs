@@ -60,16 +60,32 @@ pub(super) enum Operator {
 
 /// WF4 の記号のある文か（早く帰るための目安）
 pub(super) fn hinted(text: &str) -> bool {
-    text.contains(['⋆', '⌟', '♭', '♯', '∗', '⊛', '[']) || ["cal_L", "{delta}", "dirac", "@fdiff(", "vol", "{iota}", "i_", "@dot(", "@norm("].iter().any(|w| text.contains(w))
+    text.contains(['⋆', '⌟', '♭', '♯', '∗', '⊛', '[']) || ["cal_L", "{delta}", "dirac", "@fdiff(", "vol", "{iota}", "i_", "@dot(", "@norm(", "@lpnorm("].iter().any(|w| text.contains(w))
 }
 
-/// 字句 `at` から `^(♭)`・`^♭` が続くなら、その終わり
+/// 字句 `at` から `^(♭)`・`^♭` か、計量の名前つきの `^(♭_(h))` が続くなら、その終わり
 pub(super) fn raised(t: &Text, at: usize, mark: char) -> Option<usize> {
     match (t.tok(at)?, t.tok(at + 1)?) {
-        (Tok::Caret, Tok::LParen) if t.tok(at + 2) == Some(&Tok::Sym(mark)) && t.tok(at + 3) == Some(&Tok::RParen) => Some(at + 4),
+        (Tok::Caret, Tok::LParen) if t.tok(at + 2) == Some(&Tok::Sym(mark)) => {
+            let end = subscript(t, at + 3).map_or(at + 3, |s| s.1);
+            (t.tok(end) == Some(&Tok::RParen)).then_some(end + 1)
+        }
         (Tok::Caret, Tok::Sym(c)) if *c == mark => Some(at + 2),
         _ => None,
     }
+}
+
+/// 字句 `at` から続く、計量の名前の添字 `_(h)` と、その終わり
+pub(super) fn subscript(t: &Text, at: usize) -> Option<(String, usize)> {
+    match (t.tok(at)?, t.tok(at + 1)?, t.var(at + 2), t.tok(at + 3)?) {
+        (Tok::Sub, Tok::LParen, Some(g), Tok::RParen) => Some((g.to_string(), at + 4)),
+        _ => None,
+    }
+}
+
+/// `^(♭_(h))`・`^(♯_(h))`（字句 `at` の ^ から）の h
+pub(super) fn raised_name(t: &Text, at: usize) -> Option<String> {
+    subscript(t, at + 3).filter(|_| t.tok(at + 1) == Some(&Tok::LParen)).map(|s| s.0)
 }
 
 impl Book<'_> {
@@ -306,6 +322,10 @@ impl Book<'_> {
         let skipped = used.iter().all(|c| matches!(c.name().as_str(), "x" | "y" | "z" | "w")) || used.iter().all(|c| c.numbered().is_some());
         if used.len() == n && !skipped {
             families.push(used.iter().cloned().collect());
+        }
+        // 複素の形式: 複素数ごとに実部・虚部を並べた x₁, y₁, x₂, y₂（ℂⁿ の向き）
+        if n % 2 == 0 {
+            families.extend(self.paired(used).filter(|v| v.len() == n));
         }
         families.into_iter().find(|names| used.iter().all(|c| names.contains(c))).ok_or_else(|| {
             let shown: Vec<String> = used.iter().map(|c| crate::expand::screen_name(&c.name())).collect();
@@ -643,8 +663,9 @@ impl Book<'_> {
     /// 演算の頭か、形式 1 つ（X^♭・⟨α,β⟩・vol）が字句 k から始まるなら、その次の字句と、それだけで形式の式と決まるか
     pub(super) fn head(&self, t: &Text, k: usize, b: usize, depth: usize) -> Option<(usize, bool)> {
         if let Some(end) = self.unit(t, k, b, depth) {
-            // 数のベクトルの ⟨X,Y⟩ だけなら、今までの内積
-            let form = !matches!(t.tok(k), Some(Tok::Op(_))) || self.formal_in(t, k + 2, t.outside(k + 2, end - 1, |j| t.toks[j].tok == Tok::Comma).first().copied().unwrap_or(end - 1), depth);
+            // 数のベクトルの ⟨X,Y⟩ だけなら、今までの内積。計量の名前つきの ⟨X,Y⟩_h は、いつもここで計算する
+            let close = if matches!(t.tok(k), Some(Tok::Op(_))) { t.close(k + 1).unwrap_or(end - 1) } else { end - 1 };
+            let form = !matches!(t.tok(k), Some(Tok::Op(_))) || close + 1 < end || self.formal_in(t, k + 2, t.outside(k + 2, close, |j| t.toks[j].tok == Tok::Comma).first().copied().unwrap_or(close), depth);
             return Some((end, form));
         }
         let (op, next) = self.operator(t, k, b)?;
@@ -665,8 +686,14 @@ impl Book<'_> {
             Tok::Op(o) if matches!(o.as_str(), "dot" | "norm") => {
                 let end = t.close(k + 1).filter(|e| *e < b)?;
                 let parts = t.split(k + 2, end, &Tok::Comma);
-                let vectors = || parts.len() == 2 && parts.iter().all(|(p, q)| self.arrow(t, *p, *q, depth + 1).is_some_and(|v| v.args.is_some()));
-                (parts.iter().all(|(p, q)| self.formal_in(t, *p, *q, depth)) || vectors()).then_some(end + 1)
+                let name = subscript(t, end + 1).filter(|s| s.1 <= b);
+                let vectors = || parts.len() == 2 && parts.iter().all(|(p, q)| self.arrow(t, *p, *q, depth + 1).is_some_and(|v| v.args.is_some() || name.is_some()));
+                (parts.iter().all(|(p, q)| self.formal_in(t, *p, *q, depth)) || vectors()).then_some(name.as_ref().map_or(end + 1, |s| s.1))
+            }
+            // ‖α‖_h: 添字が計量の行の名前で、中が形式のとき（ほかは p ノルム）
+            Tok::Op(o) if o == "lpnorm" => {
+                let end = t.close(k + 1).filter(|e| *e < b)?;
+                self.normed(t, k, end, depth).map(|_| end + 1)
             }
             Tok::Var(v) if v == "vol" && !self.params.contains_key(v) && self.sides(v).is_none() && t.tok(k + 1) != Some(&Tok::LParen) => Some(match t.tok(k + 1) {
                 Some(Tok::Sub) => t.close(k + 2).filter(|e| *e < b)? + 1,
@@ -683,6 +710,13 @@ impl Book<'_> {
             }
             _ => None,
         }
+    }
+
+    /// `@lpnorm(α,h)` の、α の範囲と計量の名前 h
+    fn normed(&self, t: &Text, k: usize, end: usize, depth: usize) -> Option<((usize, usize), String)> {
+        let [a, h] = t.split(k + 2, end, &Tok::Comma)[..] else { return None };
+        let name = t.var(h.0).filter(|v| h.1 == h.0 + 1 && !self.params.contains_key(*v) && self.is_metric(v))?;
+        self.formal_in(t, a.0, a.1, depth).then(|| (a, name.to_string()))
     }
 
     /// 字句 k が、引数を書かない関数の名前か
@@ -703,19 +737,23 @@ impl Book<'_> {
     pub(super) fn unit_form(&self, t: &Text, k: usize, end: usize, depth: usize) -> Result<Form, String> {
         match t.tok(k) {
             Some(Tok::Op(o)) => {
-                let parts = t.split(k + 2, end - 1, &Tok::Comma);
+                let close = t.close(k + 1).ok_or("内積の括弧が閉じていません")?;
+                let named = self.normed(t, k, close, depth).filter(|_| o == "lpnorm");
+                let name = named.as_ref().map(|n| n.1.clone()).or_else(|| subscript(t, close + 1).filter(|s| s.1 <= end).map(|s| s.0));
+                let name = name.as_deref();
+                let parts = named.map_or_else(|| t.split(k + 2, close, &Tok::Comma), |n| vec![n.0]);
                 let one = |(p, q): (usize, usize)| self.sum(t, p, q, depth);
                 let value = match parts[..] {
-                    [a] if o == "norm" => {
+                    [a] if o == "norm" || o == "lpnorm" => {
                         let f = one(a)?;
                         // 長さ √⟨α,α⟩
-                        let square = self.inner(&f, &f, None)?;
+                        let square = self.inner(&f, &f, name)?;
                         let real = self.used(&f).iter().map(Coord::name).chain(self.params.keys().cloned()).fold(crate::exact::assume::Assumptions::new(), |a, c| a.with(&c, crate::exact::assume::Props::REAL));
                         crate::exact::assume::refine(&crate::exact::term::pow(square, crate::exact::term::Term::rat(1, 2)), &real)
                     }
-                    [a, c] if self.formal_in(t, a.0, a.1, depth) => self.inner(&one(a)?, &one(c)?, None)?,
+                    [a, c] if self.formal_in(t, a.0, a.1, depth) => self.inner(&one(a)?, &one(c)?, name)?,
                     [a, c] => match (self.arrow(t, a.0, a.1, depth + 1), self.arrow(t, c.0, c.1, depth + 1)) {
-                        (Some(x), Some(y)) => self.dotted(&x, &y)?,
+                        (Some(x), Some(y)) => self.dotted(&x, &y, name)?,
                         _ => return Err("内積の中のベクトルを読めません".into()),
                     },
                     _ => return Err("内積は ⟨α, β⟩ のように、2 つ書いてください".into()),
@@ -729,7 +767,7 @@ impl Book<'_> {
             _ => {
                 let close = (k..end).rev().find(|j| t.tok(*j) == Some(&Tok::Caret)).ok_or("♭ を読めません")?;
                 let x = self.arrow(t, k, close, depth + 1).ok_or("♭ の相手のベクトルを読めません")?;
-                self.flat(&x)
+                self.flat(&x, raised_name(t, close).as_deref())
             }
         }
     }

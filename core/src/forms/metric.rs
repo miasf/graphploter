@@ -242,6 +242,11 @@ impl Book<'_> {
         Some(self.built(source, &BTreeSet::new()))
     }
 
+    /// 名前 `name` の行が、計量の形か
+    pub(super) fn is_metric(&self, name: &str) -> bool {
+        self.metric_source(Some(name)).is_some()
+    }
+
     /// 計量の形の定義の行 `name = dx²+…` の計量（図のため。計量として読めなければ None）
     pub(crate) fn named_metric(&self, name: &str) -> Option<Rc<Metric>> {
         let source = self.metric_source(Some(name))?;
@@ -620,8 +625,8 @@ impl Book<'_> {
     }
 
     /// $X^\flat=\sum g_{ij}X^j\,dx_i$
-    pub(super) fn flat(&self, x: &Vector) -> Result<Form, String> {
-        let (m, comps) = self.components_on(x)?;
+    pub(super) fn flat(&self, x: &Vector, name: Option<&str>) -> Result<Form, String> {
+        let (m, comps) = self.components_on(x, name)?;
         let r = Terms::new();
         let mut out = Form { degree: 1, ..Default::default() };
         for (i, c) in m.names.iter().enumerate() {
@@ -635,7 +640,7 @@ impl Book<'_> {
     }
 
     /// 計量と、その座標の順のベクトルの成分
-    fn components_on(&self, x: &Vector) -> Result<(Rc<Metric>, Vec<Term>), String> {
+    fn components_on(&self, x: &Vector, name: Option<&str>) -> Result<(Rc<Metric>, Vec<Term>), String> {
         let n = x.comps.len();
         // 引数が座標なら、その座標。数だけのベクトルは、計量か行の座標から
         let letters: BTreeSet<Coord> = match &x.args {
@@ -643,10 +648,10 @@ impl Book<'_> {
             _ => {
                 let fits = |c: &BTreeSet<Coord>| c.len() == n;
                 let world = self.world.borrow().clone();
-                if self.metric_source(None).is_some() { BTreeSet::new() } else if fits(&world) { world } else { self.ambient_of(&BTreeSet::new(), n)?.into_iter().collect() }
+                if name.is_some() || self.metric_source(None).is_some() { BTreeSet::new() } else if fits(&world) { world } else { self.ambient_of(&BTreeSet::new(), n)?.into_iter().collect() }
             }
         };
-        let m = self.metric(None, &letters)?;
+        let m = self.metric(name, &letters)?;
         if m.names.len() != n {
             return Err(format!("ベクトルの成分は {n} 個、計量の座標は {} です。成分の数を合わせてください", m.order()));
         }
@@ -656,11 +661,11 @@ impl Book<'_> {
     }
 
     /// $\alpha^\sharp=\sum g^{ij}\alpha_j\,\partial_i$
-    pub(super) fn sharp(&self, f: &Form) -> Result<Vector, String> {
+    pub(super) fn sharp(&self, f: &Form, name: Option<&str>) -> Result<Vector, String> {
         if f.degree != 1 || f.mixed || f.tensor {
             return Err(format!("♯ は 1 次の形式に使ってください（{} 次の形式です）", f.degree));
         }
-        let m = self.metric(None, &self.used(f))?;
+        let m = self.metric(name, &self.used(f))?;
         let r = Terms::new();
         let x = self.ext(f, &m, "♯ ")?;
         let comps = self.inverse_of(&m).rows.iter().map(|row| self.written_term(&row.iter().enumerate().fold(r.zero(), |s, (j, g)| r.add(&s, &r.mul(g, &x.at(&r, &[j])))))).collect::<Result<_, _>>()?;
@@ -668,8 +673,8 @@ impl Book<'_> {
     }
 
     /// $\langle X,Y\rangle=\sum g_{ij}X^iY^j$
-    pub(super) fn dotted(&self, x: &Vector, y: &Vector) -> Result<Term, String> {
-        let ((m, a), (_, b)) = (self.components_on(x)?, self.components_on(y)?);
+    pub(super) fn dotted(&self, x: &Vector, y: &Vector, name: Option<&str>) -> Result<Term, String> {
+        let ((m, a), (_, b)) = (self.components_on(x, name)?, self.components_on(y, name)?);
         if a.len() != b.len() {
             return Err("内積の 2 つのベクトルは、成分の数をそろえてください".into());
         }

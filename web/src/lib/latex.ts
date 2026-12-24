@@ -2685,7 +2685,8 @@ class Converter {
         this.out = `${this.out.slice(0, -' @grad '.length)} @bdiff(${sub.trim()}) `
         return
       }
-      if (!/[a-zA-Z}]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
+      // 計量の名前つきの X^{\flat_h}・\omega^{\sharp_h}（文書 39）
+      if (!/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
       this.out += /^\d+$/.test(sub) ? `_${sub}` : `_(${sub})`
       // 行の頭の B_1(\bm 0, 1) = \{…\}（名前でない引数の定義の左辺は、名前だけ。文書 21 の RD3）
@@ -4301,6 +4302,13 @@ class Converter {
         return
       }
       this.i = from
+      // 計量の名前つきの内積 ⟨α, β⟩_h（文書 39）→ @dot(α,β)_(h)
+      if (sub.length === 1 && /^(?:[A-Za-z]|\\[a-z]+)$/.test(sub[0])) {
+        this.i++
+        this.rawTokens()
+        this.out += ` @dot(${items.join(',')})_(${new Converter(sub).run().trim()}) `
+        return
+      }
     }
     this.out += ` @dot(${items.join(',')}) `
   }

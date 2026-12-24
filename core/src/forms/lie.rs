@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{Coord, Form};
-use super::operate::{raised, Vector};
+use super::operate::{raised, Vector, raised_name};
 use super::read::{Book, Text, DEEP};
 use crate::exact::term::Term;
 use crate::parser::{Rel, Tok};
@@ -155,7 +155,7 @@ impl Book<'_> {
         let end = self.primary(t, k, b, depth)?;
         let after = raised(t, end, '♯').filter(|e| *e <= b)?;
         let f = self.failed(self.sum(t, k, end, depth))?;
-        Some((after, self.failed(self.sharp(&f))?))
+        Some((after, self.failed(self.sharp(&f, raised_name(t, end).as_deref()))?))
     }
 
     /// `{cal_L}_(X)` の X と、その終わり
