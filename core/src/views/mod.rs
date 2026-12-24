@@ -76,6 +76,7 @@ pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
 pub mod partition;
+pub mod permutation;
 pub(crate) mod plane_transform;
 pub mod probe;
 pub mod quotient;
@@ -169,6 +170,8 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("ultrafilters", "set_algebra", set_algebra::ultrafilters),
     ("transitions", "transitions", transitions::transitions),
     ("bdd", "waveform", waveform::bdd),
+    // 置換だけの行（文書 35 の DT1。`textbook/permutations.rs` が作る）
+    ("permutation", "permutation", permutation::single),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -181,6 +184,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
+    ("permutation", permutation::shape),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::shape),
     ("cube", cube::shape),
@@ -247,6 +252,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    ("permutation", permutation::claim),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::claim),
     ("cube", cube::claim),
@@ -310,6 +316,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("Stab", walsh::stability),
     ("luk", fuzzy::luk),
     ("entropy", edge_bits::entropy),
+    // パーマネント（文書 35 の DT1）
+    ("perm", permutation::permanent),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
@@ -372,6 +380,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
     ("jacobianof", jacobian::jacobianof),
+    // 小行列 A_{\hat i\hat j}（文書 35 の DT1）
+    ("minor", permutation::minor),
     // 関係の合成 R ∘_(max,min) S（文書 32 の BA7。`fuzzy/notation.rs` が書き直す）
     ("relcomp", fuzzy::relcomp),
 ];

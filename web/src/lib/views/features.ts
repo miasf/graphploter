@@ -26,6 +26,8 @@ export const VIEW_FEATURES = [
   'set_of_sets',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
+  // 置換と行列式の項（文書 35 の DT1）
+  'permutation',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

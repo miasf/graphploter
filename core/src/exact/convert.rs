@@ -324,6 +324,17 @@ impl<'a> Converter<'a> {
         if op == "pinv" {
             return self.matrix_op(op, args);
         }
+        // 小行列と、符号を付けない置換の和（文書 35 の DT1）
+        if let ("minor", [a, i, j]) = (op, args) {
+            let t = self.term(a)?;
+            let (i, j) = (self.integer(i, "除く行の番号")?, self.integer(j, "除く列の番号")?);
+            let m = super::matrix::EMat::of_term(&t).ok_or_else(|| Stop::NotFound("小行列には、行列を書いてください".into()))?;
+            return Ok(m.without(&i, &j).ok_or_else(|| Stop::NotFound("その行と列は除けません".into()))?.into_term());
+        }
+        if let ("perm", [a]) = (op, args) {
+            let t = self.term(a)?;
+            return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
+        }
         if crate::views::walsh::FUNCTIONS.contains(&op) {
             return self.walsh_form(op, args, None);
         }
@@ -490,6 +501,7 @@ impl<'a> Converter<'a> {
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             Expr::Index { name, index } if self.defs.seq(name).is_some() => return self.sequence(name, index),
+            Expr::Index { name, index } if self.is_matrix(name, index) => return self.entry(name, index),
             Expr::Index { name, index } if matches!(**index, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0) => {
                 let Expr::Num(k) = **index else { unreachable!() };
                 return self.component(name, k as usize)?.ok_or_else(|| Stop::NotFound(format!("{name} の成分はまだ厳密に計算できません")));
@@ -608,6 +620,43 @@ impl<'a> Converter<'a> {
         }
         let whole = self.var(name)?;
         Ok(super::matrix::EMat::of_term(&whole).filter(|m| m.rows == 1 || m.cols == 1).and_then(|m| m.a.get(k - 1).cloned()))
+    }
+
+    /// 行列の成分の書き方か: 番号が 2 つか、書いた行列（行も列も 2 つ以上）
+    fn is_matrix(&self, name: &str, index: &Expr) -> bool {
+        let Some(Def::Value(e)) = self.defs.get(name) else { return false };
+        matches!(index, Expr::Tuple(v) if v.len() == 2) || matches!(e, Expr::Matrix { rows, cols, .. } if *rows > 1 && *cols > 1)
+    }
+
+    /// 行列の成分 $A_{i,j}$・$A_{ij}$（字句では i と j の積。今の道の `component` と同じ読み。文書 35 の DT1）
+    fn entry(&mut self, name: &str, index: &Expr) -> Result<Term, Stop> {
+        let (i, j) = match index {
+            Expr::Tuple(v) if v.len() == 2 => (&v[0], &v[1]),
+            Expr::Bin(BinOp::Mul, a, b) => (&**a, &**b),
+            _ => return Err(Stop::NotFound(format!("行列 {name} の成分は、行と列の番号で書いてください"))),
+        };
+        let (i, j) = (self.integer(i, "行の番号")?, self.integer(j, "列の番号")?);
+        let whole;
+        let (rows, cols) = match self.defs.get(name) {
+            Some(Def::Value(Expr::Matrix { rows, cols, .. })) => {
+                whole = None;
+                (rows, cols)
+            }
+            _ => {
+                whole = super::matrix::EMat::of_term(&self.var(name)?);
+                let Some(m) = &whole else { return Err(Stop::NotFound(format!("{name} は行列ではありません"))) };
+                (&m.rows, &m.cols)
+            }
+        };
+        let at = |k: &Int, n: usize| usize::try_from(k).ok().filter(|k| (1..=n).contains(k)).map(|k| k - 1);
+        let (Some(i), Some(j)) = (at(&i, *rows), at(&j, *cols)) else { return Err(Stop::NotFound(format!("{name} に、その番号の成分はありません"))) };
+        if let Some(m) = &whole {
+            return Ok(m.at(i, j).clone());
+        }
+        // 書いた行列は、成分の式だけを計算する（項ごとに行列の全部を計算し直さない）
+        let Some(Def::Value(Expr::Matrix { items, .. })) = self.defs.get(name) else { return Err(Stop::NotFound(format!("{name} は行列ではありません"))) };
+        let e = items[i * cols + j].clone();
+        self.term(&e)
     }
 
     /// 数列の項 `a_(k)`: 番号の式で決まる数列は、番号を入れる。漸化式は、番号が整数のときだけ、分かっている項から順に
@@ -820,7 +869,12 @@ impl<'a> Converter<'a> {
         let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
-            ("det", [a]) => m::det(&mat(a)?)?,
+            // 1 × 1（数）の行列式は、その数（今の道と同じ）
+            ("det", [a]) => match EMat::of_term(a) {
+                Some(x) => m::det(&x)?,
+                None if matches!(a, Term::List(_)) => return Err(Stop::NotFound("@det は行列かベクトルに使ってください".into())),
+                None => a.clone(),
+            },
             ("tr", [a]) => {
                 let x = mat(a)?;
                 if x.rows != x.cols {

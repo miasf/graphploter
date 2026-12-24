@@ -3651,6 +3651,9 @@ impl<'a> Expander<'a> {
                         Val::Fn { .. } => return Err(fn_as_value_error(e)),
                     }
                 }
+                if *f == Func::Perm {
+                    return Ok(Val::S(crate::permutation::folded(out)));
+                }
                 Val::S(Expr::Call(*f, out))
             }
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.component_value(a)).collect::<Result<_, _>>()?)),

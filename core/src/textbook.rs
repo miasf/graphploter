@@ -10,6 +10,8 @@
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
+//! | [`permutations`] | 置換 $\sigma\in S_n$・$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を、辞書順の番号の式に（文書 35 の DT1） |
+//! | [`entries`] | 成分で決めた行列 $H_{ij}=\dots$・小行列 $A_{\hat i\hat j}$・$\varepsilon_{ijk}$（文書 35 の DT1） |
 //! | [`listed`] | 2 点の並びの名前 `L=[A,B]` と、並びの個数 `{length}(L)` |
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
@@ -27,11 +29,13 @@ use crate::eval::Params;
 mod again;
 mod classes;
 mod endless;
+pub(crate) mod entries;
 pub(crate) mod growth;
 mod least;
 mod lengths;
 mod listed;
 mod patterns;
+pub(crate) mod permutations;
 mod sequences;
 pub(crate) mod terms;
 pub(crate) mod waves;
@@ -48,11 +52,15 @@ pub(crate) struct Sheet<'a> {
     pub lines: Vec<String>,
     /// そのうち、定義として渡された行
     pub others: Vec<String>,
+    /// 置換の名前（初めに使うときに 1 回だけ読む）
+    permutations: std::cell::OnceCell<permutations::Names>,
+    /// 行列の名前と、成分の決め方
+    entries: std::cell::OnceCell<entries::Tables>,
 }
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read];
+const STEPS: &[Step] = &[permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -85,6 +93,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     NOTES.with(|n| n.borrow_mut().clear());
     ROLES.with(|r| r.borrow_mut().clear());
     USED.with(|u| u.borrow_mut().clear());
+    permutations::forget();
+    entries::forget();
     let mut now: Option<Vec<String>> = None;
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
@@ -113,7 +123,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
 
 impl<'a> Sheet<'a> {
     fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
-        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec() }
+        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new() }
+    }
+
+    fn entries(&self) -> &entries::Tables {
+        self.entries.get_or_init(|| entries::Tables::read(self))
+    }
+
+    fn permutations(&self) -> &permutations::Names {
+        self.permutations.get_or_init(|| permutations::Names::read(self))
     }
 }
 
@@ -130,6 +148,13 @@ fn step_rows(step: Step, sheet: &Sheet, rows: &mut [String]) -> Result<(), Strin
 
 /// `new` に書き直した行の注（前の段の注も引き継ぐ）
 fn remember(old: &str, new: &str, mut notes: Vec<String>) {
+    USED.with(|u| {
+        let mut u = u.borrow_mut();
+        let before: Vec<String> = u.iter().filter(|x| x.0 == old.trim()).flat_map(|x| x.1.clone()).collect();
+        if !before.is_empty() && old.trim() != new.trim() {
+            u.push((new.trim().into(), before));
+        }
+    });
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
         if let Some((_, before)) = n.iter().find(|x| x.0 == old) {

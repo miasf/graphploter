@@ -646,7 +646,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "asymp" | "unif" | "tends" => OpKind::Func,
         // 分割・測度の、変数を束縛する命令と、直後の項に掛かる命令（文書 28。表は views::BINDERS・PREFIXES）
         // 値としての ∧・∨・⊕・¬・⇒（文書 32 の BA1）
-        _ if crate::value_logic::function(name).is_some() => OpKind::Func,
+        _ if crate::value_logic::function(name).is_some() || name == crate::permutation::NAME || name == crate::textbook::entries::NAME => OpKind::Func,
         _ if crate::views::BINDERS.contains(&name) => OpKind::Binder,
         _ if crate::views::PREFIXES.contains(&name) => OpKind::Prefix,
         // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）
@@ -2486,6 +2486,12 @@ impl Parser<'_> {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             return if f.arities().contains(&args.len()) { Ok(Expr::Call(f, args)) } else { err(format!("@{name} の引数の数が違います"), pos) };
+        }
+        // 置換の計算（`textbook::permutations` が書き直して作る。文書 35 の DT1）
+        if name == crate::permutation::NAME {
+            self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            return if args.len() == 4 { Ok(Expr::Call(crate::functions::Func::Perm, args)) } else { err(format!("@{name} の引数の数が違います"), pos) };
         }
         // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
         if name == "evaldiff" {

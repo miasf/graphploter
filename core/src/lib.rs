@@ -126,6 +126,7 @@ mod orbit;
 mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
+mod permutation;
 pub mod perturb;
 /// 分野ごとの見方ができる機能（文書 25）: 絵の共通の形と、機能の表（足し方は `views/mod.rs` の頭）
 pub mod scene;

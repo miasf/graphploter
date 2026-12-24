@@ -41,6 +41,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
   // ブール代数とその拡張（文書 32 の BA0）
   { name: 'cube', feature: 'cube', args: ['f'], ja: 'ブール関数 f を、0・1 の点の立方体に描く' },
   { name: 'Inf', feature: 'cube', args: ['f'], ja: '影響度: 1 つの変数を反転すると値が変わる割合（変数は添字に Inf_x(f)）' },
@@ -702,6 +703,42 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '−Σp log₂p', insert: '-\\sum_{b\\in\\left\\{0,1\\right\\}}p\\left(b\\right)\\log_{2}p\\left(b\\right)', ja: '情報の量の定義（p(b) の行が要る。割合が 0 の出力があると値なし）' },
     ],
   },
+  // 行列式の定義式（文書 35 の DT1）
+  {
+    group: '置換', feature: 'permutation', label: 'Σsgn(σ)Π', insert: '\\sum_{\\sigma\\in S_3}\\operatorname{sgn}\\left(\\sigma\\right)\\prod_{i=1}^{3}A_{i,\\sigma\\left(i\\right)}',
+    ja: '行列式の定義式: 置換 σ の全部の和（3 次の行列 A の行が要る。▶ で項が 1 つずつ進む。長押しで、ε の和・余因子展開・符号の無い和）',
+    variants: [
+      { label: 'Σεₘₙₖ', insert: '\\sum_{i,j,k}\\varepsilon_{ijk}a_{1i}a_{2j}a_{3k}', ja: 'ε の 3 重の和（3 次の行列 A の行が要る）' },
+      { label: 'Σ±aM', insert: '\\sum_{j=1}^{3}\\left(-1\\right)^{1+j}a_{1j}M_{1j}', ja: '1 行目での余因子展開（M_{1j} は、1 行目と j 列目を除いた小行列式）' },
+      { label: 'A_îĵ', insert: 'A_{\\hat{1}\\hat{2}}', ja: '1 行目と 2 列目を除いた小行列' },
+      { label: 'perm', insert: '\\operatorname{perm}\\left(#?\\right)', ja: 'パーマネント: 行列式の定義式から符号を外した和' },
+    ],
+  },
+  {
+    group: '置換', feature: 'permutation', label: 'σ=(1 2 3)', insert: '\\sigma=\\left(1\\ 2\\ 3\\right)', ja: '巡回置換 1 → 2 → 3 → 1（矢印の図。長押しで、2 行の書き方・積・逆・符号）',
+    variants: [
+      { label: 'σ=(1 2 3;2 1 3)', insert: '\\sigma=\\begin{pmatrix}1&2&3\\\\2&1&3\\end{pmatrix}', ja: '2 行の書き方（上の番号を下の番号へ移す）' },
+      { label: 'σ∘τ', insert: '\\sigma\\circ\\tau', ja: '積: 先に τ、次に σ（σ と τ の行が要る）' },
+      { label: 'σ⁻¹', insert: '\\sigma^{-1}', ja: '逆の置換' },
+      { label: 'sgn(σ)', insert: '\\operatorname{sgn}\\left(\\sigma\\right)', ja: '符号: 転倒の数が偶数なら 1、奇数なら −1' },
+    ],
+  },
+  {
+    group: '置換', feature: 'permutation', label: 'S₃', insert: 'S_3', ja: '対称群: 1, 2, 3 の並べ替えの全部（長押しで、個数・偶置換の集まり・全部の置換についての文）',
+    variants: [
+      { label: '#S₄', insert: '\\#S_4', ja: '置換の個数 4! = 24' },
+      { label: '{σ∈S₄∣…}', insert: '\\left\\{\\sigma\\in S_4\\mid\\operatorname{sgn}\\left(\\sigma\\right)=1\\right\\}', ja: '偶置換の集まり' },
+      { label: '∀σ,τ∈S₃', insert: '\\forall\\sigma,\\tau\\in S_3,\\ \\operatorname{sgn}\\left(\\sigma\\circ\\tau\\right)=\\operatorname{sgn}\\left(\\sigma\\right)\\operatorname{sgn}\\left(\\tau\\right)', ja: '積の符号は、符号の積（36 組の全部で確かめる）' },
+    ],
+  },
+  {
+    group: '置換', feature: 'permutation', label: '(aᵢⱼ)', insert: 'H_{ij}=\\frac{1}{i+j-1},\\ 1\\le i,j\\le3', ja: '成分の式で決めた行列（大きさはスライダー n でもよい。長押しで、括弧の書き方・行列を引数に取る関数）',
+    variants: [
+      { label: '(xᵢʲ⁻¹)', insert: 'V=\\left(i^{j-1}\\right)_{1\\le i,j\\le4}', ja: '括弧の右下に番号の範囲を書く形' },
+      { label: '[·]ᵢ,ⱼ₌₁ⁿ', insert: '\\left[\\min\\left(i,j\\right)\\right]_{i,j=1}^{3}', ja: '角括弧と、番号の下の端・上の端' },
+      { label: 'D(M)=', insert: 'D\\left(M\\right)=M_{11}M_{22}-M_{12}M_{21}', ja: '行列を引数に取る関数（D(A) のように使う）' },
+    ],
+  },
 ]
 
 /**
@@ -732,6 +769,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'subspaces',
   'chain',
   'set_of_sets',
+  'permutation',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',
   'cube',
@@ -748,7 +786,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
 export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[] }[] = [
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
-  { title: '表・系', groups: ['表', '系', '行列'] },
+  { title: '表・系・行列', groups: ['表', '系', '行列', '置換'] },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
@@ -891,8 +929,11 @@ export function viewDefinitionName(source: string): string | null {
   const ring = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℚℤℂ]\s*@gauss\([A-Za-z]\)\s*\)*\s*\//.exec(text)
   if (ring) return plainName(ring[1]) + (ring[2] ?? '')
   // 波括弧なしで届くギリシャ文字の関数 φ(i,j) = …・θ(t) = …（隠したまま開いた行も、使う行に届くように。App.svelte の DEF_HEAD は英字 1 つと {…} だけ）
-  const greek = /^(theta|phi|rho)(?:_(\d+))?\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(text)
+  const greek = /^(theta|phi|rho|sigma|tau)(?:_(\d+))?\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(text)
   if (greek) return greek[1] + (greek[2] ?? '')
+  // 置換 σ = (1 2 3)(4 5)・2 行の書き方・ρ = σ∘τ（core/src/textbook/permutations.rs）
+  const moved = /^(sigma|tau|rho|mu|nu|\{(?:varsigma|eta)\})(?:_(\d+))?\s*=\s*(?:(?:\(\d+(?:\s+\d+)+\)\s*)+|⟦[\d\s,]+;[\d\s,]+⟧|[^=]*∘[^=]*)$/.exec(text)
+  if (moved) return plainName(moved[1]) + (moved[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

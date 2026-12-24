@@ -1851,6 +1851,13 @@ class Converter {
       while (SPACES.has(this.toks[end + 1])) end++
       const { sub, sup, k: next } = limitsAt(this.toks, end)
       if (!sub) return false
+      // 成分で決めた行列 [a_{ij}]_{i,j=1}^{n}・[a_{ij}]_{1\le i,j\le n}（文書 35 の DT1）
+      const ranges = entryRanges(sub, sup)
+      if (ranges) {
+        this.out += ` @matrixof(${ranges})(${new Converter(this.toks.slice(start, k)).run().trim()}) `
+        this.i = next
+        return true
+      }
       // 同値類 [a]_{\sim}・\left[a\right]_{R}（下付きが関係の記号・1 文字の名前で、上付きが無い。文書 13 の QT0）
       const rel = !sup?.length ? classRelation(sub) : null
       if (rel) {
@@ -1924,6 +1931,14 @@ class Converter {
   private fallingFactorial(start: number, end: number, closeAt: number): boolean {
     const inner = this.toks.slice(start, end)
     if (inner.every((t) => SPACES.has(t))) return false
+    // 成分で決めた行列 (x_i^{j-1})_{1\le i,j\le n}・(a_{ij})_{i,j=1}^{n}（文書 35 の DT1）
+    const limits = limitsAt(this.toks, closeAt)
+    const ranges = limits.sub && entryRanges(limits.sub, limits.sup)
+    if (ranges) {
+      this.out += ` @matrixof(${ranges})(${new Converter(inner).run().trim()}) `
+      this.i = limits.k
+      return true
+    }
     const rel = (t: Token) => [',', '=', '<', '>', '\\in', '\\le', '\\leq', '\\ge', '\\geq', '\\ne', '\\neq', '\\mid', '|', ':'].includes(t)
     if (splitTop(inner, rel).length !== 1) return false
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
@@ -2608,6 +2623,11 @@ class Converter {
     // アクセントを付けた 1 文字 \hat{x}（元の文字とは別の名前）
     if (isAccentCommand(name)) {
       const inner = this.rawGroup().trim()
+      // 除く行・列の番号 A_{\hat1\hat j}（文書 35 の DT1）
+      if (name === 'hat' && /^\d$/.test(inner)) {
+        this.out += ` {hat_${inner}} `
+        return
+      }
       const n = engineNameOf(name, inner)
       if (!n) throw new LatexError(`\\${name}{ } の中には、文字を 1 つ書いてください`)
       this.out += ` {${n}} `
@@ -3198,6 +3218,11 @@ class Converter {
           // 添字の文字だけ（\prod_p・\sum_p）は、条件の無い ⊤（文書 19 の EL14。p を素数と読む慣習（D22）は計算エンジンが決める）
           if (hi === null && /^[A-Za-z]$/.test(cond)) {
             this.out += ` @${op}(${cond}; ⊤) `
+            return
+          }
+          // 範囲の無い \sum_{i,j,k}\varepsilon_{ijk}…（文書 35 の DT1。番号の範囲は、計算エンジンが行列の大きさから決める）
+          if (hi === null && !big && /^[A-Za-z](?:\s*,\s*[A-Za-z])+$/.test(cond)) {
+            this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
           // \bigcup_{r>0}\bigcap_{r<t} の内側で動くのは、外の r でないほう
@@ -6433,6 +6458,36 @@ function pointPairs(sub: Token[]): string {
     if (eq <= 0 || eq === p.length - 1) throw new LatexError('点での値は、式|_{x = a, y = b} の形で書いてください')
     return `${new Converter(p.slice(0, eq)).run().trim()},${new Converter(p.slice(eq + 1)).run()}`
   }).join(',')
+}
+
+/**
+ * 成分で決めた行列の、2 つの番号の範囲: `1\le i,j\le n`・`1\le i\le m,\ 1\le j\le n`・`i,j=1`（と上の `n`）→ `i,1,n;j,1,n`（@matrixof の引数）。
+ * 当てはまらなければ null。番号は座標の文字（x・y・z・w・t・u・v）でない小文字だけ
+ */
+function entryRanges(sub: Token[], sup: Token[] | null): string | null {
+  const text = (toks: Token[]) => {
+    try {
+      return new Converter(toks).run().replace(/\s+/g, '')
+    } catch {
+      return ''
+    }
+  }
+  const range = text(sub)
+  const letter = '([a-hj-su-z]|i)'
+  const upper = sup?.length ? text(sup) : ''
+  const done = (parts: [string, string, string][]) =>
+    parts.length === 2 && parts[0][0] !== parts[1][0] && parts.every(([v, lo, hi]) => !/^[xyzwtuv]$/.test(v) && lo && hi) ? parts.map((p) => p.join(',')).join(';') : null
+  // i,j=1 と、上の n
+  const from = new RegExp(`^${letter},${letter}=([^,=]+)$`).exec(range)
+  if (from) return upper ? done([[from[1], from[3], upper], [from[2], from[3], upper]]) : null
+  if (upper) return null
+  const lower = (lo: string, rel: string) => (rel === '<' ? `${lo}+1` : lo)
+  const higher = (hi: string, rel: string) => (rel === '<' ? `${hi}-1` : hi)
+  const both = new RegExp(`^([^,<>=]+)(<=|<)${letter},${letter}(<=|<)([^,<>=]+)$`).exec(range)
+  if (both) return done([both[3], both[4]].map((v) => [v, lower(both[1], both[2]), higher(both[6], both[5])]))
+  const sides = range.split(',').map((p) => new RegExp(`^([^<>=]+)(<=|<)${letter}(<=|<)([^<>=]+)$`).exec(p))
+  if (sides.length !== 2 || sides.some((s) => !s)) return null
+  return done(sides.map((s) => [s![3], lower(s![1], s![2]), higher(s![5], s![4])]))
 }
 
 /** 評価 [F]_a^b・F|_{x=a}^{x=b} → ` @evaldiff(F,a,b[,x]) `（端は値か x=a の形） */
