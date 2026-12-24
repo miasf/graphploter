@@ -18,8 +18,8 @@ export const SAMPLES: ViewSamples = {
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-3.4, 3.4, -3, 3] },
       items: [
-        { latex: 'a=2', param: 'a', options: slider(-3.1, 3.1, 0.1) },
-        { latex: 'b=2.6', param: 'b', options: slider(-3.1, 3.1, 0.1) },
+        { latex: 'a=1.3', param: 'a', options: slider(-3.1, 3.1, 0.1) },
+        { latex: 'b=2.2', param: 'b', options: slider(-3.1, 3.1, 0.1) },
         { latex: R`v^2=g\left(v,v\right)` },
         { latex: R`v=\left(2,1\right)`, options: { color: BLUE } },
         { latex: R`n=\left(\cos a,\sin a\right)`, options: hidden },
