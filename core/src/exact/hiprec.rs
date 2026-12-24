@@ -148,6 +148,18 @@ pub(super) fn scale_of(b: &Ball) -> Mag {
     mag_max(Mag::from_f64(1.0), b.mag())
 }
 
+/// 積分・和の収束の基準の大きさ。ふつうは max(1, |値|)。標本の絶対値の和 `sampled` が $2^{-20}$ より小さいときは `sampled` 自身:
+/// 標本が全部とても小さいのは、山（$e^{-(x-100)^2}$）を見落としたときで、絶対の基準では「0 に収束した」になる。
+/// 見落としていれば、刻みを細かくすると山に当たって値が桁違いに変わるので、相対の基準では収束しない。
+/// 標本が丸めの誤差 `noise` だけ（中身が恒等的に 0）なら、ふつうの基準のまま（$2^{-2000}$ より小さい誤差は、丸めでなく、$e^{-10^8}$ のように
+/// 値を持てずに 0 になった標本なので、これには入れない）
+fn scale_seen(value: &Ball, sampled: Mag, noise: Mag) -> Mag {
+    if sampled.is_zero() || !sampled.lt(&Mag::pow2(-20)) || (sampled.lt(&noise.scale(8.0)) && Mag::pow2(-2000).lt(&noise)) {
+        return scale_of(value);
+    }
+    mag_max(sampled, value.mag())
+}
+
 /// `e ≤ 2^{-bits} · scale` か
 pub(super) fn small_enough(e: Mag, bits: usize, scale: Mag) -> bool {
     !scale.mul(Mag::pow2(-(bits as i64))).lt(&e)
@@ -392,6 +404,9 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
     let half_pi = ball::mul(&ball::eval(&Term::Atom(Atom::Pi), p)?, &rat_ball(1, 2, p));
     let max_f = Cell::new(Mag::ZERO);
     let sum_abs = Cell::new(Mag::ZERO);
+    let sum_rad = Cell::new(Mag::ZERO);
+    // 0 でない値の標本があったか（全部が、小さすぎて値を持てない e^{−10^{13}} のような 0 なら、和は決まらない）
+    let seen = Cell::new(false);
     // 点の値と重みの積。点が端に近すぎて作れない・値が出ないときは None。k は t の符号、t = |t|、et = e^{|t|}
     let term = |k: i64, t: &Ball, et: &Ball| -> Result<Option<Ball>, Fail> {
         let Some(((x, q), w)) = node(range, k, t, et, p, &half_pi)? else { return Ok(None) };
@@ -404,6 +419,10 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
         max_f.set(mag_max(max_f.get(), v.abs_upper()));
         let tv = ball::mul(&v, &w);
         sum_abs.set(sum_abs.get().add(tv.abs_upper()));
+        sum_rad.set(sum_rad.get().add(tv.rad));
+        if !tv.mag().is_zero() {
+            seen.set(true);
+        }
         Ok(Some(tv))
     };
     let no_point = || Fail::NotConverged("積分の端に近すぎる点まで値が減りません".into());
@@ -422,6 +441,11 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
         let mut et = e1.clone();
         loop {
             if k > 7 {
+                // 最後の点がもう小さければ、その先は二重指数でもっと小さい（$x^{100}e^{-x}$ は 7 番目で初めて小さくなる）
+                if small >= 1 {
+                    kcut[di] = k - 1;
+                    break;
+                }
                 return Err(Fail::NotConverged("積分の端で値が減りません".into()));
             }
             if k > 1 {
@@ -436,7 +460,7 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
             };
             total = ball::add(&total, &v);
             level0.push((di, k, v.clone()));
-            if small_enough(v.abs_upper(), bits + 24, scale_of(&total)) {
+            if small_enough(v.abs_upper(), bits + 24, scale_seen(&total, sum_abs.get(), sum_rad.get())) {
                 small += 1;
                 tail = tail.add(v.abs_upper());
             } else {
@@ -459,6 +483,9 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
             level_sum = ball::add(&level_sum, v);
         }
     }
+    if !seen.get() && !sum_rad.get().is_zero() && !Mag::pow2(-2000).lt(&sum_rad.get()) {
+        return Err(Fail::NotConverged("中身の値がどこでも小さすぎて、0 と区別できません".into()));
+    }
     for level in 0..=MAX_LEVEL {
         if level >= 1 {
             let first = ball::exp(&Ball::exact_real(dyadic(1, level, p), p))?;
@@ -478,11 +505,11 @@ fn de_sum(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, range: &Range, end_rad: Mag, 
         let s = ball::mul(&level_sum, &Ball::exact_real(dyadic(1, level, p), p));
         if let Some(prev) = &prev {
             let e = sub(&s, prev).mag();
-            let scale = scale_of(&s);
+            let h = Mag::pow2(-(level as i64));
+            let scale = scale_seen(&s, sum_abs.get().mul(h), sum_rad.get().mul(h));
             if let Some(pe) = prev_e {
                 if level >= 2 && small_enough(e, bits, scale) && small_enough(pe, bits / 3, scale) {
                     // 誤差: 前の刻みとの差 × 2 ＋ 打ち切った端の分 × 2 ＋ 点を丸めた分 ＋ 端の値の半径の分
-                    let h = Mag::pow2(-(level as i64));
                     let floor = sum_abs.get().mul(h).mul(Mag::pow2(8 - p as i64));
                     let rad = s.rad.add(e.scale(2.0)).add(tail.scale(2.0)).add(floor).add(end_rad.mul(max_f.get()));
                     return Ok(Ball::new(s.re.clone(), s.im.clone(), rad, p));
@@ -562,7 +589,13 @@ pub fn series(t: &dyn Fn(&Int, usize) -> Result<Ball, Fail>, from: &Int, bits: u
     let h: Vec<Ball> = (0..=RICH_M).map(|i| rat_ball(1, (RICH_N + i) as u64, ph)).collect();
     let v = &partial[..=RICH_M];
     let table = neville_table(&h, v, budget)?;
-    extrapolated(&table, bits, "部分和の外挿")
+    // 部分和が全部とても小さいのは、項の山（$e^{-(n-1000)^2}$）が先にあるとき（[`scale_seen`]）
+    let top = v.iter().fold(Mag::ZERO, |m, x| mag_max(m, x.mag()));
+    let b = extrapolated(&table, bits, "部分和の外挿")?;
+    if !small_enough(b.rad, bits, scale_seen(&b, top, v[RICH_M].rad)) {
+        return Err(Fail::NotConverged("項がどれもとても小さく、0 と区別できません".into()));
+    }
+    Ok(b)
 }
 
 /// Neville の表の最後の 3 つの次数（点を後ろから 1 つずつ減らしたもの）で値と誤差の見積もりを作る
@@ -581,6 +614,8 @@ fn extrapolated(table: &[Vec<Ball>], bits: usize, what: &str) -> Result<Ball, Fa
 fn ratio_sum(terms: &mut Vec<Ball>, get: &dyn Fn(&mut Vec<Ball>, usize) -> Result<Ball, Fail>, bits: usize) -> Result<Ball, Fail> {
     const W: usize = 10;
     let mut s = get(terms, 0)?;
+    // 項の比が下がり続けている（1000ⁿ/n! の 1000/n）なら、比が 1 を割るまで待つ。前に見たときの比（log2）
+    let mut before = f64::INFINITY;
     for j in 1..4000 {
         let x = get(terms, j)?;
         s = ball::add(&s, &x);
@@ -606,8 +641,13 @@ fn ratio_sum(terms: &mut Vec<Ball>, get: &dyn Fn(&mut Vec<Ball>, usize) -> Resul
         let slope = logs.windows(2).map(|w| (w[1].1 - w[0].1) / (w[1].0 - w[0].0) as f64).fold(f64::NEG_INFINITY, f64::max);
         let limit = 0.9f64.log2();
         if slope > limit {
-            if j >= 40 {
-                return Err(Fail::NotConverged("項が等比より速く減りません".into()));
+            if j >= 40 && j % 40 == 0 {
+                // 残りの項の数で limit まで下がる速さか（べきで減る項・等比の項は、比が下がらない）
+                let falls = before - slope;
+                if !(before.is_infinite() || falls * (4000 - j) as f64 / 40.0 > slope - limit) || (before.is_infinite() && slope <= 0.0) {
+                    return Err(Fail::NotConverged("項が等比より速く減りません".into()));
+                }
+                before = slope;
             }
             continue;
         }
@@ -616,7 +656,7 @@ fn ratio_sum(terms: &mut Vec<Ball>, get: &dyn Fn(&mut Vec<Ball>, usize) -> Resul
         let (li, _) = *logs.last().unwrap();
         let last = win[li].abs_upper();
         let tail = last.scale(r.powi((W - 1 - li) as i32 + 1) / (1.0 - r) * 4.0);
-        if small_enough(tail, bits + 4, scale_of(&s)) {
+        if small_enough(tail, bits + 4, scale_seen(&s, s.mag(), s.rad)) {
             let p = s.prec();
             return Ok(Ball::new(s.re.clone(), s.im.clone(), s.rad.add(tail), p));
         }
@@ -697,7 +737,12 @@ pub fn limit(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, to: &End, side: i32, seque
     let attempt = |a: Option<&F>, s: i32| -> Result<Ball, Fail> {
         let mut last = Fail::NotConverged("極限が定まりません".into());
         for samp in order {
-            match approach(f, a, s, sequence, samp, bits, budget) {
+            match approach(f, a, s, sequence, samp, bits, budget).and_then(|b| {
+                if matches!(samp, Sampling::Geometric) && !CHECKED.with(Cell::get) {
+                    off_powers(f, a, s, sequence, &b, budget)?;
+                }
+                Ok(b)
+            }) {
                 Ok(b) => return Ok(b),
                 Err(Fail::TimeUp) => return Err(Fail::TimeUp),
                 Err(e) => last = e,
@@ -733,14 +778,121 @@ pub fn limit(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, to: &End, side: i32, seque
     }
 }
 
+thread_local! {
+    /// [`off_powers`] の確かめを飛ばすか（[`evaluate_again`]）
+    static CHECKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// [`evaluate_full`] の、同じ問題が少ない桁で確かめてある版（推定の 100 桁の計算）。極限の [`off_powers`] の確かめを繰り返さない
+/// （1 問の予算を使い切らないため。呼び出し側が、少ない桁の値と一致することを見る）
+pub fn evaluate_again(source: &str, params: &Params, digits: u32, budget: &Budget) -> Result<HiValue, Fail> {
+    CHECKED.with(|c| c.set(true));
+    let r = evaluate_full(source, params, digits, budget);
+    CHECKED.with(|c| c.set(false));
+    r
+}
+
+/// $2^{-j}$ の列（[`Sampling::Geometric`]）で出た値 `v` を、その列の外の点でも確かめる。2 のべきだけを見ると、
+/// 偶奇・3 で割った余りの周期（$(-1)^n$・$\cos\frac{2\pi n}{3}$）と、$\log_2 x$ の周期（$\sin(2\pi\log_2 x)$）がどれも「一定の値」に見える。
+///
+/// - 続いた 24 個の添字（関数なら 1 オクターブの中の 12 点）を、手前と奥の 2 か所で見る。`v` からの離れ方が、奥で手前の半分より縮んでいなければ値にしない
+/// - ゆっくり縮む項に隠れた小さい振動のために、別の列（$2^j + 1$・$3\cdot2^j + 2$・$3\cdot2^j + 3$。関数なら別の倍率）でも低い精度で外挿し、
+///   値が出て `v` と違えば値にしない（余りごとに係数の違う $e^{\cos(2\pi n/3)/n}$ は外挿できないことがあるので、出なければ上の縮み方だけで見る）
+fn off_powers(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: Option<&F>, s: i32, sequence: bool, v: &Ball, budget: &Budget) -> Result<(), Fail> {
+    const BITS: usize = 80;
+    let differs = || Fail::NotConverged("2 のべきの点だけで値がそろいます（振動）".into());
+    let p = BITS + 3 * GEO_J + 64;
+    let scale = scale_of(v);
+    let sign = |x: F| if s < 0 { -x } else { x };
+    // 点 (2^j の i 番目のずれ) の値の、v からの離れ方
+    let off = |j: usize, i: usize, p: usize| -> Result<Mag, Fail> {
+        let (x, q) = if sequence {
+            (ball::fl_int(&Int::from((1i64 << j) + i as i64 + 1), p), p)
+        } else {
+            let c = F::try_from(C * (1.0 + 0.0793 * (i as f64 + 1.0))).unwrap().with_precision(p).value();
+            match a {
+                None => (sign(c * dyadic(1 << j, 0, p)), p),
+                Some(a) => near_add(a, &sign(c * dyadic(1, j, p)), p, 8 * p).ok_or_else(|| Fail::NoValue("点を作れません".into()))?,
+            }
+        };
+        let y = value_at(f, x, q, q, BITS, 4 * p)?;
+        Ok(sub(&y, v).abs_upper())
+    };
+    let count = if sequence { 24 } else { 12 };
+    let widest = |j: usize| -> Result<Mag, Fail> {
+        let mut m = Mag::ZERO;
+        for i in 0..count {
+            let mut d = off(j, i, p)?;
+            // 桁落ちで離れ方が決まらなければ精度を上げる（$\frac{\sin x - x}{x^3}$ の 0 のそば）
+            for up in [2, 4] {
+                if small_enough(d, BITS / 2, scale) {
+                    break;
+                }
+                let e = off(j, i, up * p)?;
+                let settled = !e.lt(&d.scale(0.5));
+                d = e;
+                if settled {
+                    break;
+                }
+            }
+            m = mag_max(m, d);
+        }
+        Ok(m)
+    };
+    // 奥の点で値が出ない（定義域・項の数の上限）なら、出る所まで手前へ
+    let mut last = Fail::NotConverged("極限が定まりません".into());
+    let mut ends = None;
+    for (near, far) in [(8, 22), (6, 16), (4, 9)] {
+        match widest(near).and_then(|n| Ok((n, widest(far)?))) {
+            Ok(e) => {
+                ends = Some(e);
+                break;
+            }
+            Err(Fail::TimeUp) => return Err(Fail::TimeUp),
+            Err(e) => last = e,
+        }
+    }
+    let (near, far) = ends.ok_or(last)?;
+    if !small_enough(far, BITS - 8, scale) && !far.lt(&near.scale(0.5)) {
+        return Err(differs());
+    }
+    let others: &[(f64, i64)] = if sequence { &[(1.0, 1), (3.0, 2), (3.0, 3)] } else { &[(1.37, 0)] };
+    for &(c, r) in others {
+        match geometric(f, a, s, sequence, (c, r), BITS, budget) {
+            Ok(w) => {
+                let d = sub(&w, v);
+                if !small_enough(d.mag(), BITS - 8, scale) && d.rad.add(v.rad).scale(4.0).lt(&d.mag()) {
+                    return Err(differs());
+                }
+            }
+            Err(Fail::TimeUp) => return Err(Fail::TimeUp),
+            Err(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// [`approach`] の $2^{-j}$ の列を、倍率と添字のずれ `shift` = (c, r) を変えて（関数なら $C c 2^j$、数列なら $c 2^j + r$）
+fn geometric(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: Option<&F>, s: i32, sequence: bool, shift: (f64, i64), bits: usize, budget: &Budget) -> Result<Ball, Fail> {
+    approach_shifted(f, a, s, sequence, Sampling::Geometric, shift, bits, budget)
+}
+
 /// 点の列で近づけて、$h \to 0$ へ外挿する。`a` が Some なら有限の点 a へ向き `s` から（$x = a + s h$）、
 /// None なら $s \cdot \infty$ へ（$x = s C / h$。数列なら $x = 1/h$ の整数）
 fn approach(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: Option<&F>, s: i32, sequence: bool, samp: Sampling, bits: usize, budget: &Budget) -> Result<Ball, Fail> {
+    approach_shifted(f, a, s, sequence, samp, (1.0, 0), bits, budget)
+}
+
+/// [`approach`] の、$2^{-j}$ の列の倍率と添字のずれを決めた版（[`geometric`]。ほかの列では使わない）
+#[allow(clippy::too_many_arguments)]
+fn approach_shifted(
+    f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: Option<&F>, s: i32, sequence: bool, samp: Sampling, shift: (f64, i64), bits: usize, budget: &Budget,
+) -> Result<Ball, Fail> {
     let p = match samp {
         Sampling::Linear => bits + 240,
         Sampling::Geometric => bits + 3 * GEO_J + 64,
     };
-    let c = F::try_from(C).unwrap().with_precision(p).value();
+    let c = F::try_from(C * shift.0).unwrap().with_precision(p).value();
     let sign = |x: F| if s < 0 { -x } else { x };
     let count = match samp {
         Sampling::Linear => LIN_M + 1,
@@ -764,7 +916,7 @@ fn approach(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: Option<&F>, s: i32, sequ
             }
             (Sampling::Geometric, None) => {
                 let j = i + 1;
-                let x = if sequence { dyadic(1 << j, 0, p) } else { sign(&c * dyadic(1 << j, 0, p)) };
+                let x = if sequence { ball::fl_int(&Int::from(shift.0 as i64 * (1i64 << j) + shift.1), p) } else { sign(&c * dyadic(1 << j, 0, p)) };
                 (Ball::exact_real(dyadic(1, j, p), p), x, p)
             }
             (Sampling::Geometric, Some(a)) => {

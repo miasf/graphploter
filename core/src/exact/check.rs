@@ -90,6 +90,33 @@ pub fn against_f64(t: &Term, source: &str, params: &Params) -> Check {
     }
 }
 
+/// 答え `t`（数・組・行列）が、`source` を分数で直接計算した値（[`super::fractions`]）と同じか。分数で計算できない式・答えが分数でないときは None
+pub fn against_fractions(t: &Term, source: &str, params: &Params) -> Option<bool> {
+    use super::fractions::Value;
+    let v = super::fractions::value(source, params)?;
+    match (t, v) {
+        (Term::Tuple(a) | Term::List(a), Value::Matrix(_, 1, m)) | (Term::Matrix(_, _, a), Value::Matrix(_, _, m)) => {
+            Some(a.len() == m.len() && a.iter().zip(&m).all(|(x, y)| x.as_rat() == Some(y)))
+        }
+        (t, Value::Number(q)) => Some(t.as_rat() == Some(&q)),
+        _ => None,
+    }
+}
+
+/// 厳密値が見つからなかった問題の高い精度の数値（推定・50 桁の元）を、今の f64 の道が否定しないか。
+/// f64 の道に値があれば相対 $10^{-5}$ で比べ（今の道の積分・外挿の誤差より広く）、値が無ければ、理由が「振動」か「左右の極限が違う」のときだけ否定とみなす
+pub fn fallback_agrees(v: (f64, f64), source: &str, params: &Params) -> bool {
+    let run = |f: &dyn Fn() -> Result<(f64, f64), String>| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(String::new()));
+    match run(&|| crate::equation::eval_constant_complex(source, params).map(|c| (c.re, c.im))) {
+        Ok(b) => (v.0 - b.0).hypot(v.1 - b.1) <= 1e-5 * b.0.hypot(b.1).max(1.0),
+        // eval_constant_complex は理由をまとめてしまうので、理由は実数の値の道で読む
+        Err(_) => match run(&|| crate::equation::eval_constant_with(source, params).map(|(x, _)| (x, 0.0))) {
+            Err(e) => !e.contains("振動") && !e.contains("左極限と右極限"),
+            Ok(_) => true,
+        },
+    }
+}
+
 /// 高い精度の相手（EX10）との一致の基準: $|A - B| \le 10^{-30}\max(1, |B|)$（計画の 2.4 の 3）
 pub const HIPREC_TOLERANCE: f64 = 1e-30;
 

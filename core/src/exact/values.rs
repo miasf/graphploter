@@ -121,6 +121,38 @@ pub fn real_sign(t: &Term) -> Option<i32> {
     Some(if b.re.sign() == dashu::base::Sign::Positive { 1 } else { -1 })
 }
 
+/// 実数の数の式 `v` の (⌊v⌋, 整数か)。有理数は正確に、ほかは高い精度の値の幅が整数をまたがないとき（またぐなら、その整数との差が
+/// 0 とみなせるとき。D12）。決まらなければ None
+fn step_value(v: &Term) -> Option<(Int, bool)> {
+    if let Some(q) = v.as_rat() {
+        return Some((q.floor(), *q.denominator() == Nat::ONE));
+    }
+    if !v.is_number() {
+        return None;
+    }
+    let b = ball::value(v, 192).ok()?;
+    if !b.is_real() || ball::Mag::pow2(128).lt(&b.mag()) {
+        return None;
+    }
+    // いちばん近い整数 k との差で決める
+    let near = |b: &ball::Ball| -> Option<Int> {
+        let half = Rat::from_parts(Int::ONE, Nat::from(2u8));
+        let q = Rat::try_from(b.re.clone()).ok()?;
+        Some((q + half).floor())
+    };
+    let k = near(&b)?;
+    let d = add(vec![v.clone(), neg(Term::Num(Rat::from(k.clone())))]);
+    if let Some(q) = d.as_rat() {
+        let on = q.is_zero();
+        return Some((if num::sign(q) < 0 { k - Int::ONE } else { k }, on));
+    }
+    let e = ball::value(&d, 64).ok()?;
+    if !e.contains_zero() {
+        return Some((if e.re.sign() == dashu::base::Sign::Negative { k - Int::ONE } else { k }, false));
+    }
+    (ball::is_zero(&d, &mut Vec::new()) == Some(true)).then_some((k, true))
+}
+
 /// 特別な値（無ければ None）
 pub fn special(f: Func, args: &[Term]) -> Option<Term> {
     let one = |v: &[Term]| if v.len() == 1 { Some(v[0].clone()) } else { None };
@@ -271,6 +303,15 @@ pub fn special(f: Func, args: &[Term]) -> Option<Term> {
             Some(mul(vec![Term::Num(c), pow(Term::Atom(Atom::Pi), Term::int(n))]))
         }
         Func::Digamma => digamma_rational(one(args)?.as_rat()?),
+        Func::Floor => step_value(&one(args)?).map(|(below, _)| Term::Num(Rat::from(below))),
+        Func::Ceil => step_value(&one(args)?).map(|(below, on)| Term::Num(Rat::from(if on { below } else { below + Int::ONE }))),
+        Func::Sign => {
+            let v = one(args)?;
+            if !v.is_number() {
+                return None;
+            }
+            real_sign(&v).or_else(|| (ball::is_zero(&v, &mut Vec::new()) == Some(true)).then_some(0)).map(|s| Term::int(s as i64))
+        }
         _ => None,
     }
 }

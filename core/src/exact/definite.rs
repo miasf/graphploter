@@ -504,9 +504,64 @@ fn pi() -> Term {
     Term::Atom(Atom::Pi)
 }
 
+/// $\int_{-\infty}^\infty P(x)\,e^{-cx^2 + bx + d}dx$（c > 0。係数は有理数。x を含まない因子は外に出す）: 頂点 $\mu = \frac{b}{2c}$ へずらすと
+/// $e^{d + b^2/4c}\sum_j p_{2j}\,\Gamma(j + \frac12)\,c^{-j-\frac12}$（$p$ は $P(x + \mu)$ の係数。奇数次は打ち消す）。山が 0 から遠い
+/// $e^{-(x-100)^2}$ は、数値の道も標本が山に当たらないので、式で求める
+fn shifted_gaussian(f: &Term, x: &str) -> Option<Term> {
+    let fs: Vec<Term> = match f {
+        Term::Mul(v) => v.clone(),
+        other => vec![other.clone()],
+    };
+    let (dep, mut out): (Vec<Term>, Vec<Term>) = fs.into_iter().partition(|t| has(t, x));
+    let (mut exponent, mut rest) = (Vec::new(), Vec::new());
+    for t in dep {
+        match t {
+            Term::Pow(b, e) if *b == Term::Atom(Atom::E) => exponent.push(*e),
+            t => rest.push(t),
+        }
+    }
+    let q = poly::to_poly(&super::commands::expand(&add(exponent)), x)?;
+    if q.deg() != 2 || num::sign(&q.0[2]) >= 0 {
+        return None;
+    }
+    let p = poly::to_poly(&mul(rest), x)?;
+    let c = -q.0[2].clone();
+    let mu = q.0[1].clone() / (c.clone() * Rat::from(Int::from(2)));
+    let top = q.0[0].clone() + c.clone() * mu.clone() * mu.clone();
+    // P(x + μ) の係数（ホーナーの組み立て除法を繰り返す）
+    let mut a = p.0.clone();
+    for k in 0..a.len() {
+        for i in (k..a.len().saturating_sub(1)).rev() {
+            let up = a[i + 1].clone() * &mu;
+            a[i] += up;
+        }
+    }
+    let sum = a.iter().enumerate().filter(|(k, v)| k % 2 == 0 && !v.is_zero()).map(|(k, v)| {
+        let s = Rat::from(Int::from(k as i64 + 1)) / Rat::from(Int::from(2));
+        mul(vec![Term::Num(v.clone()), call(Func::Gamma, vec![Term::Num(s.clone())]), pow(Term::Num(c.clone()), Term::Num(-s))])
+    });
+    out.push(add(sum.collect()));
+    out.push(pow(Term::Atom(Atom::E), Term::Num(top)));
+    // 正規分布の密度の √2 √π (2π)^{−1/2} は 1: 2 乗が有理数の 2 乗なら、その有理数にまとめる
+    let whole = mul(out.clone());
+    let square = super::commands::expand(&mul(out.iter().map(|t| pow(t.clone(), Term::int(2))).collect()));
+    if let (Some(q), Ok(v)) = (square.as_rat(), ball::value(&whole, 64)) {
+        let root = pow(Term::Num(q.clone()), Term::rat(1, 2));
+        if root.as_rat().is_some() && v.is_real() {
+            return Some(if v.to_f64().0 < 0.0 { neg(root) } else { root });
+        }
+    }
+    Some(whole)
+}
+
 /// 表の型（当てはまらなければ None）
 fn table(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Option<Term>, Stop> {
     let xs = Term::Sym(x.into());
+    if matches!((a, b), (Point::MinusInf, Point::PlusInf)) {
+        if let Some(v) = shifted_gaussian(f, x) {
+            return Ok(Some(v));
+        }
+    }
     let zero_to_inf = is_zero_pt(a) && matches!(b, Point::PlusInf);
     if zero_to_inf {
         // P(x) e^{−c x}（c > 0）: Σ p_n n!/c^{n+1}
