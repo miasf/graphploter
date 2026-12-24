@@ -269,6 +269,18 @@ web は 221 個のファイルが全部通過、`npm run check` は誤り 0。�
 - 鎖の行 $K=\gamma_1-2\gamma_2$ そのものの図と、寄与の棒・8 つの面のカードの図（WF5）
 - $ds$・$dS$ の積分の範囲に、鎖の和は使えない（向きの無い積分なので断る）
 
+**テスト**（2026-12-25）: core 全体は 5056 件中 5048 通過・8 失敗・125 飛ばし。失敗のうち 7 件は、この仕事を始める前の版でも落ちる
+（`every_function_has_a_formula`・`the_ends_of_the_range_decide_which_jumps_count`・`values_and_integrals_of_the_cantor_function`・
+`number_functions` の `letters_and_names`・`own_names_come_first`・`undefined_arguments`・`length_of_curve_sets`。始めの版の道具で同じ式を流して確かめた。
+`every_function_has_a_formula` だけは、触っていないファイルの中の関数を直接呼ぶテストなので、流し直していない）。残る 1 件（`sliced_closure_resumes`）は、単独で 3 回流すと 3 回とも通る。
+web は 222 個のファイルが全部通過、`npm run check` は誤り 0。サンプルの 3873 行で種類の文が変わったのは、新しく足した 3 個の行だけ（`row_digest`）。
+手元の本物の GPU での確かめ・`npm run test:gpu`・`node scripts/timing.mjs` は流していない（クラウド）。`jacobian`・`set_endless` のテストは重く、ほかの組み立てと同時に流すとメモリが足りなくなることがある
+
+**確かめ方**: `core/tests/form_chains.rs`（向きが今までの線積分・面積分・重積分と同じことを、26 個の範囲で比べるテストも）・`web/src/lib/latexChains.test.ts`。スライダーの前後で、式の欄・スライダーの位置が動かないことを、
+幅 1400 と 390 の Chrome で、サンプル 3 個・値 4 つずつで測った。
+手元で見る式: $M=\{(x,y)\mid a^2\le x^2+y^2\le4\}$ と $\oint_{\partial M}\omega=\int_Md\omega$（$a$ を 0 に）、$\int_{\partial[0,1]^4}\omega=\int_{[0,1]^4}d\omega$、$\partial(\partial[0,1]^4)=0$、$\int_{C_1-2C_2}\omega$、
+$\omega=\frac{x\,dy-y\,dx}{x^2+y^2}$ と単位円板、$\int_{\partial\mathbb R}f=\int_{\mathbb R}df$（$f=\arctan x$）
+
 ### 5.5 WF7（2026-12-25）
 
 **作ったもの**

@@ -268,6 +268,8 @@ fn two_surfaces_with_one_edge() {
         assert!(k.starts_with(TRUE) == truth && k.contains("左 = π、右 = π"), "{set}: {k}");
     }
     is(&[s, t, w, &over("S-T", "d {omega}")], 0.0);
+    let notes = |set: &str| told(&[s, t, "V=⦃(x,y,z)∣z=1,x^(2)+y^(2)<=1⦄", w, &format!("{} = {}", over("∂(S)", "{omega}"), over(set, "d {omega}"))]).1;
+    assert!(notes("T").contains("縁が同じです") && notes("V").contains("範囲が違うので"), "{}\n{}", notes("T"), notes("V"));
 }
 
 // ---- ストークスの等式 ----
