@@ -11,6 +11,7 @@ import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import ChainSettings from './ChainSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import ConstructSettings from './ConstructSettings.svelte'
 import ConvergencePanel from './ConvergencePanel.svelte'
 import ConvergenceSettings from './ConvergenceSettings.svelte'
 import ConvexityPanel from './ConvexityPanel.svelte'
@@ -86,6 +87,7 @@ export interface ViewPanels {
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'neighborhood', settings: NeighborhoodSettings },
+  { feature: 'construct', settings: ConstructSettings },
   { feature: 'random', settings: RandomSettings },
   { feature: 'data', settings: DataSettings },
   { feature: 'evolve', settings: EvolveSettings },

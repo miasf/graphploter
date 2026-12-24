@@ -3,7 +3,8 @@
 //! 点 M（組か、定義した点の名前）の媒介変数 t を動かした曲線を描く。答えは 3 つ:
 //! - 曲線: 今の媒介変数の曲線と同じ道（適応サンプリング）。範囲は引数か、媒介変数の範囲の欄
 //! - 今の点: t と同じ名前のスライダーがあれば、その値の所の M（▶ で動かすと、画面が残像を残す）
-//! - 作図の線: M の定義に出てくる名前付きの点（A・P）と、図形の関数の引数・2 点の差から決めた線分（`mid(A, P)` なら AP）
+//! - 作図の線: M の定義に出てくる名前付きの点（A・P）と、図形の関数の引数・2 点の差から決めた線分（`mid(A, P)` なら AP。
+//!   自作の関数 `M(A, P)` は、値の決まり方から同じ線。[`crate::views::construct`]）
 //!
 //! 交点が 2 つある点（円・2 次曲線との交点 `@meet(x^2 + y^2 = 1, y = t)` と、それを使った点。L7）は、交点の選び方ごとの式を
 //! 枝の値の集合にして、枝を追ってつないだ曲線で描く（[`branches`]）。
@@ -209,7 +210,9 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         sets.push(variant.iter().map(|e| Program::compile_with(e, &[var.as_str()], &consts)).collect::<Result<Vec<_>, _>>()?);
     }
     // 作図の点と線分
-    let mut walk = Walk { defs: &defs, params, space, skip: label.clone(), names: Vec::new(), items: Vec::new(), segments: Vec::new(), visited: Vec::new() };
+    let mut at = params.clone();
+    at.entry(var.clone()).or_insert_with(|| 0.5.into());
+    let mut walk = Walk { defs: &defs, params, at, space, skip: label.clone(), names: Vec::new(), items: Vec::new(), segments: Vec::new(), visited: Vec::new() };
     walk.walk(&tree);
     let mut named = Vec::new();
     for (name, items) in walk.names.iter().zip(walk.items) {
@@ -534,6 +537,8 @@ fn point_items_given(e: &Expr, params: &Params, space: &crate::equation::Space) 
 struct Walk<'a> {
     defs: &'a crate::expand::Defs,
     params: &'a Params,
+    /// `params` に、動かす文字の値も入れたもの（自作の関数の引数を結ぶ線を決めるとき）
+    at: Params,
     space: &'a crate::equation::Space,
     /// 動く点そのもの（作図の点には入れない）
     skip: String,
@@ -587,6 +592,17 @@ impl Walk<'_> {
                 };
                 for &(i, j) in pairs {
                     self.segment(pts.get(i).copied().flatten(), pts.get(j).copied().flatten());
+                }
+                args.iter().for_each(|a| self.walk(a));
+            }
+            // 自作の関数 M(A, P): 値の決まり方から、専用の名前と同じ線（文書 33 の TS5）
+            Expr::Apply { name, primes: 0, args } if matches!(self.defs.get(name), Some(Def::Function { .. })) => {
+                // 名前の付いた点を渡した呼び出しだけ（数の関数 f(t) を余分に計算しない）
+                if args.iter().any(|a| matches!(a, Expr::Index { .. }) || self.point(a).is_some()) {
+                    for (a, b) in crate::views::construct::links(e, &self.at) {
+                        let (p, q) = (self.point(&Expr::Var(a)), self.point(&Expr::Var(b)));
+                        self.segment(p, q);
+                    }
                 }
                 args.iter().for_each(|a| self.walk(a));
             }

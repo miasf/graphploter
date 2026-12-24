@@ -3355,6 +3355,11 @@ impl<'a> Expander<'a> {
                         }
                         return Err(e);
                     }
+                    // 引数を数と見ると読めない定義 F(P, A, B) = A + … (P − A)·(B − A) …: 点を渡したら、点を入れてから計算する（文書 33 の TS5）
+                    Err(e) if *primes == 0 && args.iter().any(|a| matches!(self.scalar(a), Ok(Expr::Tuple(_) | Expr::Matrix { .. }))) => {
+                        self.stack.truncate(depth);
+                        return self.apply_by_substitution(name, args).ok().flatten().ok_or(e);
+                    }
                     value => value?,
                     },
                 };

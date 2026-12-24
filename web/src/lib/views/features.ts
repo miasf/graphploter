@@ -5,6 +5,7 @@ import { isMapRow } from '../imagePane.ts'
 import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { isPairRow, isRandomCurve } from './jointRow.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
+import { isConstructRow } from './constructRow.ts'
 import { isApproximation } from './convergence.ts'
 import { isChainRow } from '../chainView.ts'
 import { matrixViews } from '../subspacesView.ts'
@@ -16,7 +17,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits',
 ] as const
@@ -120,6 +121,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // ε と δ（文書 30 の DF3）: 極限・関数・数列の行。⚙ を入れる前から出す
     case 'neighborhood':
       return neighborhoodKind(item) !== null
+    // 点の計算の途中の点と補助線（文書 33 の TS5）: 点の計算の行・軌跡の行。⚙ を入れる前から出す
+    case 'construct':
+      return isConstructRow(item)
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
