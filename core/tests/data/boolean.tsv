@@ -49,14 +49,14 @@
 44	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\le_K10	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10=6	偽	まだ	gcd(6, 10) = 2
 45	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;0.3\land_L0.8	\min(0.3,0.8)	0.3	まだ	
 46	BA2	x\star y=\max(0,x+y-1);;0.6\star0.6	\max(0,0.6+0.6-1)	0.2	まだ	演算の定義の行
-47	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}	1/4	まだ	
-48	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_z(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_3)\}	3/4	まだ	
-49	BA3	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\operatorname{Inf}_y(m)	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;2^{-3}\#\{v\in\{0,1\}^3\mid m(v)\ne m(v\oplus e_2)\}	1/2	まだ	多数決は 12 本の辺のうち 6 本
-50	BA3	g(x,y,z)=\operatorname{maj}(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	232	まだ	011, 101, 110, 111
-51	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\operatorname{anf}(f);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=x\oplus z\oplus xy\oplus xz\oplus xyz;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	まだ	代数標準形も同じ関数
-52	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{cube}(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)=1\}	絵	まだ	立方体の塗った頂点
-53	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)=\frac12	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}=\frac12	偽	まだ	1/4
-54	BA3	f(x,y)=xy\oplus x;;\operatorname{Inf}_x(f)	f(x,y)=xy\oplus x;;2^{-2}\#\{v\in\{0,1\}^2\mid f(v)\ne f(v\oplus e_1)\}	1/2	まだ	y = 0 のときだけ変わる
+47	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}	1/4	通る	
+48	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_z(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_3)\}	3/4	通る	
+49	BA3	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\operatorname{Inf}_y(m)	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;2^{-3}\#\{v\in\{0,1\}^3\mid m(v)\ne m(v\oplus e_2)\}	1/2	通る	多数決は 12 本の辺のうち 6 本
+50	BA3	g(x,y,z)=\operatorname{maj}(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	232	通る	011, 101, 110, 111
+51	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\operatorname{anf}(f);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=x\oplus z\oplus xy\oplus xz\oplus xyz;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	通る	代数標準形も同じ関数
+52	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{cube}(f)	g(x,y,z)=\max(\min(x,1-y),z);;\operatorname{cube}(g)	絵	通る	立方体の塗った頂点。値を min・max で書いた関数でも同じ絵
+53	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)=\frac12	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}=\frac12	偽	通る	1/4
+54	BA3	f(x,y)=xy\oplus x;;\operatorname{Inf}_x(f)	f(x,y)=xy\oplus x;;2^{-2}\#\{v\in\{0,1\}^2\mid f(v)\ne f(v\oplus e_1)\}	1/2	通る	y = 0 のときだけ変わる
 55	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,0)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+0}	-1/4	通る	
 56	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_3}	3/4	通る	
 57	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(1,1,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_1+v_2+v_3}	1/4	通る	
