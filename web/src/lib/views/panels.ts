@@ -67,6 +67,7 @@ import ModalSettings from './ModalSettings.svelte'
 import EdgeBitsSettings from './EdgeBitsSettings.svelte'
 import OrbitSettings from './OrbitSettings.svelte'
 import SdeSettings from './SdeSettings.svelte'
+import FormsSettings from './FormsSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -162,6 +163,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'edge_bits', settings: EdgeBitsSettings },
   // 漸化式の項の ∀n・∃n（文書 33）
   { feature: 'orbit', settings: OrbitSettings },
+  // 見せ方を替えると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す（文書 39 の WF5）
+  { feature: 'forms', settings: FormsSettings, top: true },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */
