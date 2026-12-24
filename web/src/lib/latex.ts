@@ -10523,8 +10523,86 @@ function productsOfSets(toks: Token[]): Token[] {
   return toks
 }
 
+/** `\frac{a}{p}` だけの括弧 `\left(\frac{a}{p}\right)` が `at` から始まれば、分子・分母と、閉じ括弧の次の位置 */
+function lonelyFraction(toks: Token[], at: number): { top: Token[]; bottom: Token[]; next: number } | null {
+  let k = at
+  const skip = () => {
+    while (SPACES.has(toks[k] ?? '')) k++
+  }
+  const sized = toks[k] === '\\left'
+  if (sized) k++
+  if (toks[k++] !== '(') return null
+  skip()
+  if (!['\\frac', '\\dfrac', '\\tfrac'].includes(toks[k++] ?? '')) return null
+  const group = (): Token[] | null => {
+    skip()
+    if (toks[k] !== '{') return toks[k] === undefined ? null : [toks[k++]]
+    const close = closingBrace(toks, k)
+    if (close < 0) return null
+    const inner = toks.slice(k + 1, close)
+    k = close + 1
+    return inner
+  }
+  const top = group()
+  const bottom = top && group()
+  if (!top || !bottom) return null
+  skip()
+  if (sized && toks[k++] !== '\\right') return null
+  return toks[k] === ')' ? { top, bottom, next: k + 1 } : null
+}
+
+/**
+ * 数論の記号（文書 36 の RG3）:
+ * - 素数の個数 `\pi_{\mathbb P}(x)` → `\operatorname{primepi}(x)`（添字の無い `\pi(x)` は π·x のまま）
+ * - ルジャンドル・ヤコビの記号 `\left(\frac ap\right)`: 印 `_{\mathrm L}`・`_{\mathrm J}` を付けたものと、法が分母と同じ合同式
+ *   `\left(\frac ap\right)\equiv\cdots\pmod p` の中のもの（分母が法で割り切れる分数は、合同式では意味を持たない）。ほかの `\left(\frac37\right)` は分数のまま
+ */
+function arithmeticSymbols(toks: Token[]): Token[] {
+  const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}').join('')
+  const moduli = toks.flatMap((t, k) => {
+    if (t !== '\\pmod') return []
+    let q = k + 1
+    while (SPACES.has(toks[q] ?? '')) q++
+    const close = toks[q] === '{' ? closingBrace(toks, q) : q
+    return close < 0 ? [] : [solid(toks.slice(q, close + 1))]
+  })
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; ) {
+    if (toks[k] === '\\pi' && toks[k + 1] === '_') {
+      const close = toks[k + 2] === '{' ? closingBrace(toks, k + 2) : -1
+      const sub = close < 0 ? toks.slice(k + 2, k + 4) : toks.slice(k + 3, close)
+      const next = close < 0 ? k + 4 : close + 1
+      if (sub[0] === '\\mathbb' && solid(sub.slice(1)) === 'P') {
+        out.push(...tokenize('\\operatorname{primepi}'))
+        k = next
+        continue
+      }
+    }
+    const found = toks[k] === '\\left' || toks[k] === '(' ? lonelyFraction(toks, k) : null
+    if (found) {
+      let { next } = found
+      let name = moduli.includes(solid(found.bottom)) ? 'legendreSymbol' : ''
+      if (toks[next] === '_') {
+        const close = toks[next + 1] === '{' ? closingBrace(toks, next + 1) : -1
+        const mark = close < 0 ? [] : toks.slice(next + 2, close)
+        const letter = ['\\mathrm', '\\text', '\\textrm'].includes(mark[0]) ? solid(mark.slice(1)) : ''
+        name = letter === 'L' ? 'legendreSymbol' : letter === 'J' ? 'jacobiSymbol' : ''
+        if (name) next = close + 1
+      }
+      if (name) {
+        out.push(...tokenize(`\\operatorname{${name}}`), '\\left', '(', ...arithmeticSymbols(found.top), ',', ...found.bottom, '\\right', ')')
+        k = next
+        continue
+      }
+    }
+    out.push(toks[k++])
+  }
+  return out
+}
+
 /** 行の略記の読み替え（字句のまま）: 合同式・集合の直積・1 行の場合分け・後ろの括弧の条件・一般解の整数・値の並び */
 function rowAbbreviations(toks: Token[]): Token[] {
+  if (toks.includes('\\pi') || toks.includes(')')) toks = arithmeticSymbols(toks)
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
   if (toks.includes('\\prod')) toks = productsOfSets(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）

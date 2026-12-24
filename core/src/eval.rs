@@ -1535,6 +1535,11 @@ impl Program {
     }
 
     /// 点ごとの極限の命令（文書 2 の X7）を含むか
+    pub fn has_slow_pointwise(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(m, _) if !m.is_ranged()))
+    }
+
+    /// 点ごとの極限の命令を使うか（範囲に座標の入る Σ・Π も）
     pub fn has_pointwise(&self) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(..)))
     }
@@ -2055,6 +2060,17 @@ impl Compiler<'_> {
                 let key = crate::timing::digest(&[&sum, &a, &b, term, &coords, &values]);
                 let series = crate::pointwise::series::PointSeries::new(sum, a, b, prog, var, key);
                 let limit = crate::pointwise::PointwiseLimit::new_series(series, target);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
+            // 範囲に座標の入る Σ・Π（文書 36 の RG3）: 端・約数を並べる数は [座標…]、条件と項は [座標…, 添字] の式にする
+            if op == crate::pointwise::ranged::OP {
+                let with: Vec<&str> = coords.iter().copied().chain([fresh.as_str()]).collect();
+                let mut free = Vec::new();
+                body.collect_vars(&mut free);
+                let values: Vec<String> = free.iter().filter_map(|n| self.params.get(n).map(|v| format!("{n}={v:?}"))).collect();
+                let compile = |e: &Expr, inner: bool| Program::compile_with(e, if inner { &with } else { &coords }, self.params);
+                let sum = crate::pointwise::ranged::RangedSum::compile(args, coords.len(), &compile, &values.join(","))?;
+                let limit = crate::pointwise::PointwiseLimit::new_ranged(sum, target);
                 return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
             }
             // 集合の上の Σ・Π で添字の組が多いもの（BF17。`expand.rs` の `set_sum`）: 項を、座標の後ろに添字の内部の名前を並べた式にする

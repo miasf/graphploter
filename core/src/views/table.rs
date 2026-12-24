@@ -268,7 +268,8 @@ impl Node {
             Expr::Bin(op, a, b) => Node::Bin(*op, sub(a)?, sub(b)?),
             Expr::Call(f, args) => match f {
                 Func::Floor | Func::Ceil | Func::Abs | Func::Sign | Func::Mod | Func::Min | Func::Max | Func::NCr | Func::Gcd | Func::Lcm
-                | Func::Totient | Func::ModInv | Func::IsPrime | Func::Gamma | Func::Sqrt | Func::Piece => {
+                | Func::Totient | Func::ModInv | Func::IsPrime | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::PrimePi
+                | Func::LegendreSymbol | Func::JacobiSymbol | Func::Gamma | Func::Sqrt | Func::Piece => {
                     Node::Fun(*f, args.iter().map(|a| Node::of(a, vars)).collect::<Option<_>>()?)
                 }
                 _ => return None,
@@ -417,6 +418,11 @@ fn call(f: Func, args: &[Node], at: &[Int]) -> Option<Rat> {
         Func::ModInv => Rat::from(mod_inverse(&whole(0)?, &whole(1)?)?),
         Func::Totient => Rat::from(totient(&whole(0).filter(|n| *n > Int::ZERO)?, &Budget::new(1_000_000)).ok()?),
         Func::IsPrime => truth(is_prime(&whole(0)?)),
+        Func::Moebius | Func::PrimeOmega | Func::PrimeBigOmega | Func::PrimePi | Func::DivisorSigma | Func::LegendreSymbol | Func::JacobiSymbol => {
+            let at: Option<Vec<f64>> = (0..args.len()).map(|k| small(&whole(k)?).map(|v| v as f64)).collect();
+            let v = crate::arith::call(f, &at?).filter(|v| v.fract() == 0.0 && v.abs() < 9_007_199_254_740_992.0)?;
+            Rat::from(Int::from(v as i64))
+        }
         Func::Perm => {
             let args: Option<Vec<f64>> = (0..args.len()).map(|k| small(&whole(k)?).map(|v| v as f64)).collect();
             Rat::from(Int::from(crate::permutation::value(&args?)? as i64))

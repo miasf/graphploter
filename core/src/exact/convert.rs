@@ -136,7 +136,8 @@ type Handler = fn(&mut Converter, &str, &[Expr], &Expr) -> Result<Term, Stop>;
 /// 値が整数で跳ぶ関数（引数の下の桁が答えを変える）
 fn jumps_on_integers(f: crate::functions::Func) -> bool {
     use crate::functions::Func::*;
-    matches!(f, Mod | Gcd | Lcm | Totient | ModInv | IsPrime | Floor | Ceil | Round)
+    matches!(f, Mod | Gcd | Lcm | Totient | ModInv | IsPrime | Floor | Ceil | Round | Moebius | Mangoldt | DivisorSigma | PrimeOmega | PrimeBigOmega | PrimePi
+        | LegendreSymbol | JacobiSymbol)
 }
 
 /// 数で、分子か分母が 2^53 を超える（f64 でちょうど持てないかもしれない）
@@ -449,6 +450,11 @@ impl<'a> Converter<'a> {
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             Expr::Op { op, args } if op == "cases" => self.chosen_case(args)?,
+            // T_7(x)・φ(n)・σ_2(n)（特殊関数・数論の関数の書き方）は、描く道と同じ読み分けをしてから
+            Expr::Op { op, args } if op == crate::parser::SUBCALL => {
+                let e = crate::expand::Expander::new(self.defs, self.params).sub_call(args).map_err(Stop::NotFound)?;
+                self.term(&e)?
+            }
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
@@ -1073,6 +1079,14 @@ impl<'a> Converter<'a> {
         let points = crate::views::point_letters::sum_arguments(args);
         let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err(Stop::NotFound("集合の上の Σ・Π の書き方はまだ厳密に計算できません".into())) };
+        // 定義の引数・外の番号に入れた数を、範囲の条件にも入れる（$f(n)=\sum_{d\mid n}d$ の f(12)。文書 36 の RG3）
+        let mut own = Vec::new();
+        vars.collect_vars(&mut own);
+        let given = |n: &str| {
+            let Some(Term::Num(q)) = (!own.iter().any(|v| v == n)).then(|| self.lookup(n)).flatten() else { return None };
+            num::as_int(&q).and_then(|v| i64::try_from(&v).ok()).filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64))
+        };
+        let cond = &crate::logic::substitute(cond, &given);
         let (names, set) = crate::expand::index_set(sum, vars, cond, self.params).map_err(Stop::NotFound)?;
         match set {
             IndexSet::Values(values) => {

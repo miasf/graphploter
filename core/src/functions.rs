@@ -75,6 +75,18 @@ pub enum Func {
     ModInv,
     Stirling2,
     IsPrime,
+    /// メビウスの μ・フォン・マンゴルトの Λ・約数の k 乗の和 `divisorSigma(k, n)`・異なる素因数の個数・重複を込めた素因数の個数（文書 36 の RG3。
+    /// 引数は正の整数のときだけ値、ほかは NaN。[`crate::arith`]）
+    Moebius,
+    Mangoldt,
+    DivisorSigma,
+    PrimeOmega,
+    PrimeBigOmega,
+    /// x 以下の素数の個数 `primepi(x)`（実数の階段。x は 10¹² まで）
+    PrimePi,
+    /// ルジャンドルの記号 `legendreSymbol(a, p)`（p は奇素数）・ヤコビの記号 `jacobiSymbol(a, n)`（n は正の奇数）
+    LegendreSymbol,
+    JacobiSymbol,
     BetaReg,
     Digamma,
     Polygamma,
@@ -236,6 +248,14 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::ModInv, &["modinv"], &[2]),
     (Func::Stirling2, &["stirling"], &[2]),
     (Func::IsPrime, &["isprime"], &[1]),
+    (Func::Moebius, &["moebius", "mobius"], &[1]),
+    (Func::Mangoldt, &["mangoldt"], &[1]),
+    (Func::DivisorSigma, &["divisorSigma"], &[2]),
+    (Func::PrimeOmega, &["primeomega"], &[1]),
+    (Func::PrimeBigOmega, &["primebigomega"], &[1]),
+    (Func::PrimePi, &["primepi"], &[1]),
+    (Func::LegendreSymbol, &["legendreSymbol"], &[2]),
+    (Func::JacobiSymbol, &["jacobiSymbol"], &[2]),
     (Func::BetaReg, &["betaRegularized"], &[3]),
     (Func::Digamma, &["digamma", "psi", "ψ"], &[1]),
     (Func::Polygamma, &["polygamma"], &[2]),
@@ -462,6 +482,12 @@ impl Func {
             (Func::ModInv, 2) => int_args(x).and_then(|v| integer::mod_inverse(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
             (Func::Stirling2, 2) => int_args(x).and_then(|v| integer::stirling2(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
             (Func::IsPrime, 1) => int_args(x).map_or(C::new(f64::NAN, 0.0), |v| C::new(if integer::is_prime(v[0]) { 1.0 } else { 0.0 }, 0.0)),
+            (Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega | Func::PrimePi, 1)
+            | (Func::DivisorSigma | Func::LegendreSymbol | Func::JacobiSymbol, 2) => {
+                let real = x.iter().all(|c| c.im == 0.0);
+                let xs: Vec<f64> = x.iter().map(|c| c.re).collect();
+                C::new(real.then(|| crate::arith::call(self, &xs)).flatten().unwrap_or(f64::NAN), 0.0)
+            }
             (Func::Beta, 3) => sp::beta_incomplete(x[0], x[1], x[2]),
             (Func::BetaReg, 3) => sp::beta_regularized(x[0], x[1], x[2]),
             (Func::Digamma, 1) => sp::digamma(x[0]),
@@ -587,8 +613,13 @@ fn int_args(x: &[C]) -> Option<Vec<i64>> {
         .collect()
 }
 
+/// 素数か（[`integer::is_prime`]）
+pub(crate) fn is_prime(n: i64) -> bool {
+    integer::is_prime(n)
+}
+
 /// 整数の関数の f64 の道（文書 8 の DM0）。厳密値の道は `exact/num.rs`
-mod integer {
+pub(crate) mod integer {
     /// オイラーの φ 関数（n ≥ 1）
     pub fn totient(n: i64) -> Option<f64> {
         if n < 1 {

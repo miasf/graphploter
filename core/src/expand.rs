@@ -2690,6 +2690,11 @@ pub(crate) fn arg_name(k: usize) -> String {
     format!("#{k}")
 }
 
+/// 仮引数の名前 `#k`（[`arg_name`]）か
+fn is_argument(name: &str) -> bool {
+    name.strip_prefix('#').is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// 関数の本体の仮引数 `#k` に、式 `args[k]` を一度に代入する
 pub(crate) fn apply_body(body: &Expr, args: &[Expr]) -> Expr {
     body.substitute(&|v: &str| v.strip_prefix('#').and_then(|k| k.parse::<usize>().ok()).and_then(|k| args.get(k).cloned()))
@@ -3044,6 +3049,21 @@ fn same_range(var: &str, range: &crate::parser::Formula, body: &Expr) -> Option<
     hit.get().then_some(out)
 }
 
+/// 添字 v の条件に、上の端 $v\le x$・$v<x$（$x$ は v を使わない式）が「かつ」で書いてあるか
+fn upper_end(f: &crate::parser::Formula, v: &str) -> bool {
+    use crate::parser::Formula;
+    let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+    match f {
+        Formula::And(list) => list.iter().any(|g| upper_end(g, v)),
+        Formula::Chain(c) => c.rels.iter().enumerate().any(|(i, r)| match r {
+            Rel::Lt | Rel::Le => is_v(&c.exprs[i]) && !c.exprs[i + 1].uses_var(v),
+            Rel::Gt | Rel::Ge => is_v(&c.exprs[i + 1]) && !c.exprs[i].uses_var(v),
+            Rel::Eq => false,
+        }),
+        _ => false,
+    }
+}
+
 /// 添字の条件の読み（文書 19 の EL14・D22）: 添字が 1 つで文字が p、条件に下の端・集合の所属・素数の条件が書かれていなければ、
 /// p は素数と読む（`\prod_p`・`\prod_{p\le x}`・`\prod_{p\mid n}` の慣習）。条件に isprime(p) = 1 を足し、読み方の文を残す。
 /// 下の端のある `\sum_{1\le p\le10}`・ほかの文字の `\sum_{d\mid12}` は今のまま。条件の無い添字（`\sum_k` の `⊤`）で p でなければ誤り
@@ -3053,6 +3073,22 @@ fn index_condition(sym: &str, names: &[String], cond: &crate::parser::Formula) -
     if !convention {
         if matches!(cond, Formula::True) {
             return Err(format!("{sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください"));
+        }
+        // 上の端だけの $\sum_{n\le x}$ の n は、1 からの整数（文書 36 の RG3）
+        if let ([v], "Σ" | "Π") = (names, sym) {
+            if upper_end(cond, v) && !written_domain(cond, v) {
+                let tex = crate::ellipsis::tex_of(&Expr::Var(v.clone()));
+                crate::ellipsis::record(crate::ellipsis::Reading {
+                    shape: crate::ellipsis::Shape::Convention,
+                    latex: format!(r"{tex}\ \text{{は 1 以上の整数と読みました}}"),
+                    rewritten: String::new(),
+                });
+                let from_one = Formula::Chain(Chain { exprs: vec![Expr::Num(1.0), Expr::Var(v.clone())], rels: vec![Rel::Le], pos: vec![0, 0] });
+                return Ok(match cond {
+                    Formula::And(list) => Formula::And(list.iter().cloned().chain([from_one]).collect()),
+                    c => Formula::And(vec![c.clone(), from_one]),
+                });
+            }
         }
         return Ok(cond.clone());
     }
@@ -3359,7 +3395,7 @@ impl<'a> Expander<'a> {
     /// 特殊関数と読めるかもしれない呼び出し（[`crate::parser::SUBCALL`]。文書 21 の RD2・D1・D2）。
     /// 名前（`T`・`T7`・数列 `T_n`・関数・集合）を利用者がどこかの行で定義していれば書いたとおりの式（`T7·x`。2.2）、
     /// していなければ表の関数（`chebyshevT(7, x)`）にして、読み方の行に「T_7 をチェビシェフ多項式と読みました」を残す（2.3）
-    fn sub_call(&mut self, args: &[Expr]) -> Result<Expr, String> {
+    pub(crate) fn sub_call(&mut self, args: &[Expr]) -> Result<Expr, String> {
         let call = crate::parser::SubCall::of(args).ok_or("内部エラー: 特殊関数の節の形が違います")?;
         let written = call.as_written();
         let mut names = vec![call.name.to_string()];
@@ -3369,6 +3405,20 @@ impl<'a> Expander<'a> {
         let defined = |n: &String| self.params.contains_key(n) || self.defs.get(n).is_some() || self.defs.lists.contains_key(n);
         if names.iter().any(defined) || self.defs.seq(call.name).is_some() {
             return Ok(written);
+        }
+        // 数論の関数（文書 36 の RG3）: 測度などの見方の行が決めた名前なら、そちら
+        if let Some(found) = crate::arith::letter(call.name, call.sub.is_some()) {
+            if self.defs.views.mentions(call.name) {
+                return Ok(written);
+            }
+            let head = crate::ellipsis::tex_of(&Expr::Var(call.name.into()));
+            let head = match call.sub {
+                Some(sub) => format!("{head}_{{{}}}", crate::ellipsis::tex_of(sub)),
+                None => head,
+            };
+            crate::ellipsis::record_note(format!(r"{head}\ \text{{を{}（{}）と読みました}}", found.what, found.func.names()[0]));
+            let first = call.sub.cloned().or(found.before.map(Expr::Num));
+            return Ok(Expr::Call(found.func, first.into_iter().chain(call.args.iter().cloned()).collect()));
         }
         let Some((f, what)) = crate::parser::special_sub(call.name, call.sub.is_some(), call.sup.is_some(), call.args.len()) else {
             return Ok(written);
@@ -4894,6 +4944,10 @@ impl<'a> Expander<'a> {
             IndexSet::Primes { from } => return self.prime_total(sum, &names[0], from, body).map(Expr::Num),
             IndexSet::Values(_) => {}
         }
+        // 範囲に座標が入る（文書 36 の RG3）
+        if let Some(e) = self.ranged_sum(sum, &names, &cond, body)? {
+            return Ok(e);
+        }
         let values = self.enumerate(&names, &cond)?;
         if values.len() > MAX_TERMS {
             // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
@@ -4945,6 +4999,56 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
+    }
+
+    /// 範囲に座標（束縛していない名前）の入る Σ・Π（文書 36 の RG3）: 点ごとに範囲を決めて足す・掛ける節（[`crate::pointwise::ranged`]）。
+    /// 範囲が数だけなら None。定義の仮引数 `#k` が入るときは、引数を入れてから展開し直す誤り（[`Self::apply_by_substitution`]）
+    fn ranged_sum(&mut self, sum: bool, names: &[String], cond: &crate::parser::Formula, body: &Expr) -> Result<Option<Expr>, String> {
+        let sym = if sum { "Σ" } else { "Π" };
+        let mut free = Vec::new();
+        cond.collect_vars(&mut free);
+        if let Some(k) = free.iter().find(|n| is_argument(n)) {
+            return Err(format!("{sym} の範囲の '{k}' は、引数に数を入れてから決まります"));
+        }
+        let [v] = names else { return Ok(None) };
+        let Ok(clauses) = crate::logic::clauses(cond, names, &|n: &str| set_def(n)) else { return Ok(None) };
+        let [clause] = clauses.as_slice() else { return Ok(None) };
+        let mut lits = Vec::with_capacity(clause.len());
+        let mut moving = false;
+        for lit in clause {
+            let (Ok(l), Ok(r)) = (self.scalar(&lit.l), self.scalar(&lit.r)) else { return Ok(None) };
+            moving |= [&l, &r].iter().any(|e| !self.free_names(e, v).is_empty());
+            lits.push(crate::logic::Lit { l, op: lit.op, r });
+        }
+        if !moving {
+            return Ok(None);
+        }
+        let prime = |l: &crate::logic::Lit| prime_literal(&l.l, l.op, &l.r, v);
+        let Some(shape) = crate::pointwise::ranged::read(sum, lits, v, &prime) else { return Ok(None) };
+        let term = self.scalar(body)?;
+        if matches!(term, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
+            return Err(format!("範囲に座標や文字の入る {sym} は、項が 1 つの数のときだけ計算できます"));
+        }
+        Ok(Some(crate::pointwise::ranged::node(&shape, v, &term)))
+    }
+
+    /// 端が $\lfloor x\rfloor$ のように整数の値になる式で、座標が入る `Σ_{var=lo}^{hi}`（文書 36 の RG3）。ほかは None
+    fn ranged_ends(&mut self, sum: bool, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        use crate::logic::{Lit, Op};
+        let (Ok(l), Ok(h)) = (self.scalar(lo), self.scalar(hi)) else { return Ok(None) };
+        let free: Vec<String> = [&l, &h].iter().flat_map(|e| self.free_names(e, "")).collect();
+        let whole = crate::pointwise::ranged::whole_valued;
+        if free.is_empty() || free.iter().any(|n| is_argument(n)) || !whole(&l) || !whole(&h) {
+            return Ok(None);
+        }
+        let index = || Expr::Var(var.to_string());
+        let lits = vec![Lit { l, op: Op::Le, r: index() }, Lit { l: index(), op: Op::Le, r: h }];
+        let Some(shape) = crate::pointwise::ranged::read(sum, lits, var, &|_| false) else { return Ok(None) };
+        let term = self.scalar(body)?;
+        if matches!(term, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
+            return Ok(None);
+        }
+        Ok(Some(crate::pointwise::ranged::node(&shape, var, &term)))
     }
 
     /// 添字の集合の形（文書 19 の EL14・D23）。上の端の書かれていない 1 つの添字で、条件が「下の端」と「mod(k, q) = r」（1 つまで）だけなら
@@ -11360,6 +11464,9 @@ impl<'a> Expander<'a> {
                 return self.truncated_sum(var, a, &g);
             }
             return self.infinite_sum(var, a, body);
+        }
+        if let Some(e) = self.ranged_ends(sum, var, lo, hi, body)? {
+            return Ok(e);
         }
         let (a, b) = (self.integer(lo, &what)?, self.integer(hi, &what)?);
         if b < a {

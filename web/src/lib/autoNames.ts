@@ -18,6 +18,9 @@ export const OPERATOR_FUNCTIONS = [
   'sech', 'csch', 'coth', 'arsech', 'arcsch', 'arcoth', 'arsinh', 'arcosh', 'artanh', 'argsh', 'argch', 'argth', 'cosec',
   'cbrt', 'abs', 'floor', 'ceil', 'round', 'sign', 'mod', 'max', 'min', 'gcd', 'lcm', 'arg', 'conj', 'Re', 'Im',
   'nCr', 'nPr', 'binomial', 'pochhammer', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime', 'heaviside', 'unitstep', 'dirac',
+  // 数論の関数（文書 36 の RG3）
+  'moebius', 'mobius', 'mangoldt', 'divisorSigma', 'primeomega', 'primebigomega', 'primepi',
+  'legendreSymbol', 'jacobiSymbol',
   'erf', 'erfc', 'erfi', 'dawson', 'fresnelC', 'fresnelS',
   'gammaP', 'gammaQ', 'loggamma', 'lngamma', 'digamma', 'polygamma', 'betaRegularized',
   'polylog', 'dirichletEta', 'lambertW', 'productLog',
@@ -49,6 +52,8 @@ export const ENGINE_NAMES: readonly string[] = [
   'exp', 'ln', 'log', 'sqrt', 'surd', 'cbrt', 'abs', 'sinc', 'floor', 'ceil', 'round', 'sign', 'heaviside', 'unitstep', 'dirac', 'diracdelta',
   'mod', 'min', 'max', 'nCr', 'binomial', 'nPr', 'pochhammer', 'Re', 'Im', 'conj', 'arg',
   'gamma', 'loggamma', 'lngamma', 'gammaP', 'gammaQ', 'beta', 'gcd', 'lcm', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime',
+  'moebius', 'mobius', 'mangoldt', 'divisorSigma', 'primeomega', 'primebigomega', 'primepi',
+  'legendreSymbol', 'jacobiSymbol',
   'betaRegularized', 'digamma', 'psi', 'polygamma', 'zeta', 'polylog', 'Li', 'dirichletEta', 'erf', 'erfc', 'erfi', 'dawson',
   'fresnelS', 'fresnelC', 'Ei', 'expIntegralEi', 'En', 'expIntegralE', 'li', 'logIntegral', 'Si', 'sinIntegral', 'Ci', 'cosIntegral',
   'Shi', 'sinhIntegral', 'Chi', 'coshIntegral', 'besselJ', 'besselY', 'besselI', 'besselK', 'hankelH1', 'hankelH2',

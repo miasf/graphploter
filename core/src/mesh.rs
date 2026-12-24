@@ -512,7 +512,7 @@ fn explicit_surface_in(
     let threshold = if refine { h * 0.005 } else { h * 0.03 };
     // 点ごとの極限（文書 2 の X7）を含む式は、1 点ごとに極限を求めるので重い: 再生・ドラッグ中は段差も探さず最初の格子だけ。
     // 止まったときも、格子より細い山・谷・極は探さない（段差の切り分けと細分はする）
-    let heavy = prog.has_pointwise();
+    let heavy = prog.has_slow_pointwise();
 
     // 最初の格子の辺: 右 (i, j)–(i+1, j)、上 (i, j)–(i, j+1)、斜め (i, j)–(i+1, j+1)。番号の小さいほうが始点
     let rows = if heavy && !refine { 0 } else { m };
@@ -1810,7 +1810,7 @@ fn clip_to_height_range(
     let defined = |val: &C| height(*val, mode).is_finite();
     // 二分の回数。点ごとの極限（文書 2 の X7）を含む式は 1 点ごとに極限を求めるので重く、30 回では、表示範囲の上下に出る
     // 曲面（z = 2xy）の切り口だけで 7,000 点ほどを計算していた。8 回（辺の 1/256。最初の格子の辺でも画面の 1 画素より細かい）にする
-    let rounds = if prog.has_pointwise() { 8 } else { 30 };
+    let rounds = if prog.has_slow_pointwise() { 8 } else { 30 };
     // 辺 (a, b) の上で、条件 inside が成り立つ側（a の側）と成り立たない側の境目を、二分法でまとめて求めて点を足す
     let bisect = |pairs: &[(usize, usize)],
                       inside: &dyn Fn(&C) -> bool,
@@ -2097,7 +2097,7 @@ fn find_jumps_with(
     const EARLY_KEEP: f64 = 0.3;
     // 1 回目と 2 回目の二分の後、どちらも中点と両端の平均とのずれが、両端の差のこの倍より小さい候補は外す
     const MID_KEEP: f64 = 0.2;
-    let quick = early_exit && prog.has_pointwise();
+    let quick = early_exit && prog.has_slow_pointwise();
     // 候補: 両端が使えて、高さの差が大きい辺
     struct Cand {
         id: usize,

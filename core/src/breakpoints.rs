@@ -80,7 +80,7 @@ pub(crate) fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
                 Func::Sqrt | Func::Abs | Func::Sign | Func::Heaviside | Func::Dirac => push(arg(0), Kind::Jump, out),
                 // n 乗根は中身が 0 の所で傾きが無限大（積分をそこで分ける）
                 Func::Surd | Func::Cbrt => push(arg(0), Kind::Jump, out),
-                Func::Floor | Func::Ceil => push(arg(0), Kind::Integer, out),
+                Func::Floor | Func::Ceil | Func::PrimePi => push(arg(0), Kind::Integer, out),
                 // 四捨五入は半整数で飛ぶ
                 Func::Round => push(crate::diff::add(arg(0), Expr::Num(0.5)), Kind::Integer, out),
                 Func::Mod if args.len() == 2 => push(Expr::Bin(BinOp::Div, Box::new(arg(0)), Box::new(arg(1))), Kind::Integer, out),

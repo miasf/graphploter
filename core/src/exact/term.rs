@@ -869,6 +869,50 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             let budget = Budget::new(1_000_000);
             num::stirling2(n, k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
         }
+        Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega => {
+            let n = int_arg(&one(a)?)?;
+            if n < Int::ONE {
+                return None;
+            }
+            let (factors, None) = num::factor_int(&n, &Budget::new(200_000)).ok()? else { return None };
+            Some(match f {
+                Func::Moebius if factors.iter().any(|(_, e)| *e > 1) => Term::int(0),
+                Func::Moebius => Term::int(if factors.len() % 2 == 0 { 1 } else { -1 }),
+                Func::Mangoldt => match factors.as_slice() {
+                    [(p, _)] => call(Func::Ln, vec![Term::Num(Rat::from(p.clone()))]),
+                    _ => Term::int(0),
+                },
+                Func::PrimeOmega => Term::int(factors.len() as i64),
+                _ => Term::int(factors.iter().map(|(_, e)| i64::from(*e)).sum()),
+            })
+        }
+        // σ_k(n)（k は整数。σ_{−k}(n) = σ_k(n)/n^k）
+        Func::DivisorSigma if a.len() == 2 => {
+            let (k, n) = (i64::try_from(&int_arg(&a[0])?).ok().filter(|k| k.abs() <= 1000)?, int_arg(&a[1])?);
+            if n < Int::ONE {
+                return None;
+            }
+            let (factors, None) = num::factor_int(&n, &Budget::new(200_000)).ok()? else { return None };
+            let size = k.unsigned_abs() as usize;
+            let mut total = Int::ONE;
+            for (p, e) in factors {
+                let q = p.pow(size);
+                total *= (0..e).fold(Int::ONE, |s, _| s * &q + Int::ONE);
+            }
+            let whole = Rat::from(total);
+            Some(Term::Num(if k < 0 { whole / Rat::from(n.pow(size)) } else { whole }))
+        }
+        Func::PrimePi => {
+            let x = one(a)?;
+            let x = i64::try_from(&x.as_rat()?.floor()).ok()?;
+            let v = crate::arith::prime_count(x as f64);
+            v.is_finite().then(|| Term::int(v as i64))
+        }
+        Func::LegendreSymbol | Func::JacobiSymbol if a.len() == 2 => {
+            let (x, n) = (i64::try_from(&int_arg(&a[0])?).ok()?, i64::try_from(&int_arg(&a[1])?).ok()?);
+            let v = if f == Func::LegendreSymbol { crate::arith::legendre(x, n) } else { crate::arith::jacobi(x, n) };
+            v.map(|v| Term::int(i64::from(v)))
+        }
         Func::IsPrime => {
             let n = int_arg(&one(a)?)?;
             num::is_prime_certain(&n).map(|p| Term::int(p as i64))

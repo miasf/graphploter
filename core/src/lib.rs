@@ -18,6 +18,7 @@ pub(crate) mod structure;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;
+mod arith;
 mod axioms;
 pub mod basin;
 pub(crate) mod belongs;
@@ -8047,7 +8048,7 @@ fn explicit_curve_breaks(
 fn explicit_curve_ends(expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, ctx: &Ctx) -> Vec<holes::Break> {
     let (params, dom) = (&ctx.space.with_hidden(ctx.params), ctx.dom);
     let breaks = explicit_curve_breaks(expr, prog, names, axis, params, dom);
-    if !ctx.jump_ends || prog.has_pointwise() {
+    if !ctx.jump_ends || prog.has_slow_pointwise() {
         return breaks;
     }
     let free = usize::from(axis == 0);

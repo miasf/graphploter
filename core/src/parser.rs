@@ -1991,6 +1991,9 @@ impl Parser<'_> {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
                     return Ok(call);
                 }
+                if let Some(call) = self.arithmetic_call(&name, Some(index.clone())) {
+                    return Ok(call);
+                }
             }
             // 偏微分の略記に点を入れた f_x(a, b)・f_{xy}(a_n, b_n)（f は定義した名前）: 点での値 @at(f_x, x, a, y, b)（#381。
             // 前は f_x と組 (a, b) の掛け算に読んだ）
@@ -2028,6 +2031,15 @@ impl Parser<'_> {
         // 1 つの名前になった {J_F}（\det J_F）
         if let Some(f) = name.strip_prefix("J_").filter(|f| self.names.iter().any(|n| n == f)) {
             return self.jacobian(f.to_string());
+        }
+        // 数論の関数 φ(n)・μ(n)・d(n)・σ_2(n)（文書 36 の RG3）
+        if let Some(call) = self.arithmetic_call(&name, None) {
+            return Ok(call);
+        }
+        if let Some(k) = name.strip_prefix("sigma").and_then(|k| k.parse::<u32>().ok()) {
+            if let Some(call) = self.arithmetic_call("sigma", Some(Expr::Num(f64::from(k)))) {
+                return Ok(call);
+            }
         }
         // 1 文字の名前の特殊関数 W(x)・η(x)（D2）
         if name == "W" || name == "eta" {
@@ -2164,6 +2176,35 @@ impl Parser<'_> {
             self.i = start;
         }
         found
+    }
+
+    /// 数論の関数と読めるかもしれない呼び出し $\varphi(n)$・$\sigma_k(n)$（文書 36 の RG3）: 引数が整数の式の形
+    /// （[`crate::arith::integer_shape`]）のときだけ [`SUBCALL`] の節にする。読むかどうかは、同じ名前の行・スライダーを見て展開の段が決める。
+    /// 角 φ を座標に使う行（$\rho=\varphi(2)\cos\theta$）は、今までどおりの掛け算
+    fn arithmetic_call(&mut self, name: &str, sub: Option<Expr>) -> Option<Expr> {
+        if *self.peek() != Tok::LParen || crate::arith::letter(name, sub.is_some()).is_none() {
+            return None;
+        }
+        if name == "phi" {
+            let angle = |k: usize| match &self.toks[k].tok {
+                Tok::Var(v) if v == "theta" || v == "rho" => true,
+                Tok::Var(v) if v == "phi" => self.toks.get(k + 1).map(|t| &t.tok) != Some(&Tok::LParen),
+                _ => false,
+            };
+            if (0..self.toks.len()).any(angle) {
+                return None;
+            }
+        }
+        let start = self.i;
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'").ok();
+        match args {
+            Some(args) if matches!(args.as_slice(), [a] if crate::arith::integer_shape(name, a)) => Some(SubCall::expr(name, sub, None, args)),
+            _ => {
+                self.i = start;
+                None
+            }
+        }
     }
 
     /// `,` で区切った式を、`close` まで読む（`close` も読み進める）
