@@ -35,6 +35,9 @@ function spare(latex: string, count: number): string[] | null {
 
 /** 外積代数の行なら、計算エンジンの文。ほかの行は null（`convert` は今までの変換） */
 export function exteriorRow(latex: string, convert: (latex: string) => string): string | null {
+  // パフィアン \mathrm{Pf}(A)（積分の前の Pf は、有限部分の印のまま）
+  const named = latex.replace(/\\(?:mathrm|text|textrm|mathop)\s*\{\s*([Pp]f)\s*\}(?!\s*(?:\\left\s*)?\(?\s*\\int)/g, '\\operatorname{$1}')
+  if (named !== latex) return convert(named)
   if (!/\\otimes|\\Lambda|\\bigwedge|\\langle/.test(latex)) return null
   let row = latex.replace(/\\left\s*\\langle/g, '\\langle').replace(/\\right\s*\\rangle/g, '\\rangle')
   const parts: string[] = []
@@ -75,8 +78,8 @@ export function exteriorRow(latex: string, convert: (latex: string) => string): 
     row = row.replace(new RegExp(`\\\\(?:mathrm|operatorname|text|textrm)\\s*\\{\\s*id\\s*\\}(?:\\s*_\\s*(?:\\{(?:[^{}]|\\{[^{}]*\\})*\\}|[A-Za-z]))?`, 'g'), '\\operatorname{id}')
   }
 
-  // ∀ の範囲 Λ^n V
-  row = row.replace(new RegExp(`(\\\\forall\\s*[^\\\\]*?\\\\in\\s*)(${LAMBDA}(?:${RAISED})?\\s*(?:\\([A-Z]\\)|[A-Z]|\\\\mathbb\\s*\\{?[A-Z]\\}?(?:${RAISED})?))`, 'g'), (_whole, head: string, space: string) => head + keep(convert(space).trim()))
+  // ∀・∃ の範囲 Λ^n V・Λ^n(ℝ^4)
+  row = row.replace(new RegExp(`(\\\\(?:forall|exists|nexists)\\s*(?:\\\\(?:alpha|beta|gamma|eta|theta|zeta|xi|omega|varphi|phi|psi)|[^\\\\])*?\\\\in\\s*)(${LAMBDA}(?:${RAISED})?\\s*(?:(?:\\\\left\\s*)?\\(\\s*(?:[A-Z]|\\\\mathbb\\s*\\{?[A-Z]\\}?(?:${RAISED})?)\\s*(?:\\\\right\\s*)?\\)|[A-Z]|\\\\mathbb\\s*\\{?[A-Z]\\}?(?:${RAISED})?))`, 'g'), (_whole, head: string, space: string) => head + keep(convert(space).trim()))
 
   if (parts.length === 0) return row === latex.replace(/\\left\s*\\langle/g, '\\langle').replace(/\\right\s*\\rangle/g, '\\rangle') ? null : convert(row)
   const names = spare(latex, parts.length)

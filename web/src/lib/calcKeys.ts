@@ -482,9 +482,9 @@ export const MATRIX_ROWS: CalcKey[][] = [
     },
     key('a·b', '\\cdot', '内積・行列の積'),
     key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
-    // 外積代数（文書 40 の EA1・EA2）
+    // 外積代数（文書 40 の EA1〜EA3）
     {
-      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。長押しで、基本のベクトルの外積 e₁ ∧ e₂・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間）'),
+      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。長押しで、基本のベクトルの外積 e₁ ∧ e₂・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²）'),
       variants: [
         'e_1\\wedge e_2',
         '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)',
@@ -494,6 +494,11 @@ export const MATRIX_ROWS: CalcKey[][] = [
         '\\overline{f}\\left(u\\wedge v\\right)=f\\left(u,v\\right)',
         'I=\\left\\langle v\\otimes v\\mid v\\in V\\right\\rangle',
         'V=\\mathbb{F}_{2}^{#?}',
+        '\\exists u,v\\in\\mathbb{R}^{#?},\\ \\xi=u\\wedge v',
+        '\\operatorname{rank}\\Lambda^{2}A',
+        'A^{\\left[2\\right]}\\left(u\\wedge v\\right)=Au\\wedge v+u\\wedge Av',
+        '\\operatorname{Pf}\\left(#?\\right)',
+        'e^i\\left(e_j\\right)=\\delta_{ij}',
       ],
     },
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),

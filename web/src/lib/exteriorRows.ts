@@ -8,6 +8,8 @@
  * | `T(e_1)=3e_1+e_2`・`T(e_2)=…` | T（何行かで 1 つ） |
  * | `g(u∧v)=f(u,v)` | g |
  * | `e_(i)^(2)=0`・`e_(i)e_(j)=-e_(j)e_(i)` | e（積の決まり。何行かで 1 つ） |
+ * | `B={Lambda}^(2)A`・`C=A^(@gauss(2))`（外積の行がある一覧で） | B・C（ほかの行には行列として渡る） |
+ * | `{alpha}=2e^(1)-e^(3)`（双対の基底の行 `e^(i)(e_(j))=…` がある一覧で） | alpha |
  * | `{xi}=2e_1∧e_3`・`V={vec_F}_2^(3)`・`I={ideal}(…)`・`E=T(V)/I` | 左辺 |
  */
 const NAME = String.raw`(?:[A-Za-z](?:_?\d+)?|\{\w+\}(?:_\d+)?)`
@@ -42,6 +44,8 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     if (m && !functions.has(plain(m[1]))) functions.set(plain(m[1]), plain(m[2]))
   }
   const multipliers = new Set<string>()
+  /** 双対の基底の行 e^i(e_j)=δ_ij があるか */
+  const dual = sources.some((s) => s !== null && /^\s*e\s*\^\s*\(\s*\w+\s*\)\s*\(\s*e_/.test(s))
   return rows.map((r, k) => {
     if (r === null) return null
     // 共役の書き方で届く \bar f の、関数の名前の字は見ない
@@ -72,7 +76,8 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     if (/^[\s\de_()ijkl^+\-*]+$/.test(text.replace(/=/g, '')) && /e_\(|e_\d/.test(r[0]) && /\)\s*e_|\d\s*e_\d|\^\(\d+\)/.test(text)) return 'e'
     // 外積の元・空間・イデアル
     const value = new RegExp(`^(${NAME})$`).exec(r[0])
-    if (value && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e_\d|\{vec_e\}|\{vec_F\}_|\{ideal\}|\{freealgebra\}|T\([A-Z]\)\//.test(r[1])) return plain(value[1])
+    if (value && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e_\d|\{vec_e\}|\{vec_F\}_|\{ideal\}|\{freealgebra\}|T\([A-Z]\)\/|\{Lambda\}\s*\^|[A-Z]\s*\^\s*\(\s*@gauss\(/.test(r[1])) return plain(value[1])
+    if (value && dual && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e\s*\^\s*\(\s*[1-9]\d*\s*\)/.test(r[1])) return plain(value[1])
     return null
   })
 }
