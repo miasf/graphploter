@@ -356,3 +356,17 @@ Chrome（ソフトウェアの描画）で、サンプルのスライダーと �
 - 数で書いた段をつかんで動かしている間だけ、値の欄が分数から小数になって、下の行が 3 px 動く（前からある、式を書き換えている間の表示。スライダーなら動かない）
 - $\lim\int$ の ▶ で、面積の数値の積分ができない番号（$\sin nx$ の $n=160$ など）は「—」
 - 平面・空間の集合の上の $\int f\,d\mu$ の柱の図（今までの色の図のまま）
+
+**測った結果**（クラウド）: core 5303 個のうち 5302 個が通過・128 個飛ばし（時間のテストと一覧）。落ちた 1 個 `complex_forms::dolbeault_operators`（$\partial_{\bar z}f$ の等式で「変数 'f' は使えません」）は、
+作業前の版でも同じ文で落ちる（微分形式の側。直していない）。`npm run check` 誤り 0、`npm test` 230 ファイル全部通過。
+サンプルの行を `row_digest` で作業前の版と比べ、前からある行で種類の文・図の数が変わったのは、隠してある $\int\Delta t$ の行 1 つ（「積分の値」→「時間尺度の積分の値」と柱の図）だけ。
+ハッシュだけ違う 168 行は、作業前の版どうしで 2 回流しても全部違う。
+Chrome（ソフトウェアの描画）で 3 個のサンプルを幅 1300 と 390 で見た。つかむ操作の前後の行の位置は幅 1300 で測った（段・傾き・平面の縁・𝕋 の点。390 では測っていない）。
+流していないもの: `npm run test:gpu`・時間のテスト・全部のサンプルの一巡（motion-check）
+
+**確かめ方**: `core/tests/calculus_pictures.rs`（面積・柱・平面は手計算と、定義どおりの点ごとの確かめと比べる）、`npm test -- calculusPictures`。
+一覧は `CP_PROBE=文のファイル cargo nextest run --cargo-profile fasttest -E 'binary(calculus_pictures)' --run-ignored only --no-capture`。
+手元で見る式: `F\left(x\right)=x+2\left\lfloor x\right\rfloor` と `\int_0^3x\,dF\left(x\right)`（段をつかむと 2 が変わる）・`f\left(x\right)=\left|x\right|` と `\partial f\left(0\right)`・
+`f\left(x,y\right)=\left|x\right|+\left|y\right|` と `\partial f\left(0,0\right)`（3D と 2D）・`\lim_{n\to\infty}\int_0^1n^2xe^{-nx}\,dx`・`\mathbb{T}=\left\{0,1,3\right\}` と `\int_0^3t\,\Delta t`
+
+**手がかり**: ほかの機能の図に足す絵は、`SHAPES` で `Shaped::Over` を返すと、後ろの機能（`lines` など）が描かなくなる。`decorate` の形（`support.rs`・`convexity.rs`）で、描いた後に足す
