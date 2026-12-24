@@ -651,8 +651,26 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
 ///
 /// - 整数 k での片側の極限の中の $\lfloor t\rfloor$・$\lceil t\rceil$ は、k のすぐ隣では定数
 /// - $\lim_{x\to\infty}\int_a^xg(t)\,dt$ は広義積分 $\int_a^\infty g(t)\,dt$（$x\to-\infty$・下の端も同じ）
+/// - ラプラス変換の点での値 $\mathcal L\{f\}(s)$ は $\int_0^\infty f(t)e^{-st}\,dt$
 fn by_definition(e: &Expr) -> Expr {
     e.rewrite(&|x| {
+        if let Expr::Op { op, args } = x {
+            let ([Expr::Binder { op: inner, var: t, args: none, body }, Expr::Var(_), s], "at") = (&args[..], op.as_str()) else { return None };
+            if inner != "laplace" || !none.is_empty() || s.uses_var(t) {
+                return None;
+            }
+            // 関数の名前だけなら、変換の変数で呼ぶ
+            let me = Expr::Var(t.clone());
+            let body = match &**body {
+                Expr::Var(n) if matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Function { args, .. }) if args.len() == 1) => {
+                    Expr::Apply { name: n.clone(), primes: 0, args: vec![me.clone()] }
+                }
+                b => b.clone(),
+            };
+            let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+            let decay = bin(BinOp::Pow, Expr::Const(crate::parser::Constant::E), Expr::Neg(Box::new(bin(BinOp::Mul, s.clone(), me))));
+            return Some(Expr::Binder { op: "int".into(), var: t.clone(), args: vec![Expr::Num(0.0), Expr::Num(f64::INFINITY)], body: Box::new(bin(BinOp::Mul, body, decay)) });
+        }
         let Expr::Binder { op, var, args, body } = x else { return None };
         if op != "lim" {
             return None;
