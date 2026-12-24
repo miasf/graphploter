@@ -352,3 +352,35 @@ fn numbered_basis_vectors() {
     value(&format!("{F} ; I(i)=2^(-3) @sumset(v; v∈⦃0,1⦄^(3)) (f(v)⊕f(v⊕e_(i))) ; I(3)"), 0.75);
     value("f(x,y)=x⊕y ; @sum(k,1,2) @sumset(u; u∈⦃0,1⦄^(2)) (f(u)⊕f(u⊕e_(k)))", 8.0);
 }
+
+/// 組どうしの等式: 固定点の集合と、反復の文
+#[test]
+fn equalities_of_tuples() {
+    // (x,y)↦(x∧y,x∨y) の固定点は 00, 01, 11
+    for g in ["G(x,y)=(x∧y,x∨y)", "G(x,y)=(min(x,y),max(x,y))"] {
+        for line in [true, false] {
+            let row = "⦃(x,y)∣((x,y)∈⦃0,1⦄^(2))∧(G(x,y)=(x,y))⦄";
+            let s = rows(&format!("{g} ; {row}"), line).0.shape(row);
+            assert!(same_points(&s.points, &[O, Y, XY]), "{g}: {:?}（{}）", s.points, s.kind);
+        }
+        value(&format!("{g} ; {{count}}(⦃(x,y)∣((x,y)∈⦃0,1⦄^(2))∧(G(x,y)=(x,y))⦄)"), 3.0);
+    }
+    value("G(x,y,z)=(y,z,x) ; {count}(⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3))∧(G(x,y,z)=(x,y,z))⦄)", 2.0);
+    // 0・1 でない有限集合でも
+    value("D=⦃1,2,3⦄ ; G(a,b)=(b,a) ; {count}(⦃(a,b)∣((a,b)∈D×D)∧(G(a,b)=(a,b))⦄)", 3.0);
+    let all = "@forall(x∈⦃0,1⦄) @forall(y∈⦃0,1⦄)";
+    truth(&format!("G(x,y)=(x⊕y,x) ; {all} G(G(G(x,y)))=(x,y)"), true);
+    truth(&format!("G(x,y)=(x⊕y,x) ; {all} G(G(x,y))=(x,y)"), false);
+    truth(&format!("G(x,y)=(y,¬x) ; {all} G(G(G(G(x,y))))=(x,y)"), true);
+    truth("G(x,y)=(x⊕y,x) ; @forall(v∈⦃0,1⦄^(2)) G(G(G(v)))=v", true);
+    truth("G(x,y)=(x⊕y,x) ; @exists(x∈⦃0,1⦄) @exists(y∈⦃0,1⦄) (G(x,y)=(x,y)∧x=1)", false);
+}
+
+/// 値のある組に「ほかの数が入っています」と付けない。値の無い組には付ける
+#[test]
+fn notes_on_tuples() {
+    for row in ["G(x,y)=(x⊕y,x) ; G(1,0)", "G(x,y,z)=(x⊕y,y,z) ; G(1,1,0)", "a=1 ; G(x,y)=(¬x,y) ; G(a,0)"] {
+        assert!(!kind(row).contains("0 と 1 の数"), "{row}: {}", kind(row));
+    }
+    assert!(kind("G(x,y)=(x⊕y,x) ; G(0.5,0)").contains("0 と 1 の数"));
+}

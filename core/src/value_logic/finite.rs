@@ -65,6 +65,21 @@ impl<'a> Truth<'a> {
         Ok(match f {
             Formula::True => true,
             Formula::False => false,
+            // 組どうしの等式 G(x,y)=(x,y)（成分ごと）
+            Formula::Chain(c) if !c.rels.is_empty() && c.rels.iter().all(|r| *r == Rel::Eq) => {
+                let mut left = self.point(&c.exprs[0])?;
+                for e in &c.exprs[1..] {
+                    let right = self.point(e)?;
+                    if left.len() != right.len() {
+                        return Err(Stop::Unknown);
+                    }
+                    if left != right {
+                        return Ok(false);
+                    }
+                    left = right;
+                }
+                true
+            }
             Formula::Chain(c) => {
                 let mut left = self.single(&c.exprs[0])?;
                 for (r, e) in c.rels.iter().zip(&c.exprs[1..]) {
@@ -83,7 +98,13 @@ impl<'a> Truth<'a> {
                 }
                 !c.rels.is_empty()
             }
-            Formula::Ne(a, b) => self.point(a)? != self.point(b)?,
+            Formula::Ne(a, b) => {
+                let (a, b) = (self.point(a)?, self.point(b)?);
+                if a.len() != b.len() {
+                    return Err(Stop::Unknown);
+                }
+                a != b
+            }
             Formula::Not(a) => !self.truth(a, None)?,
             Formula::And(v) => {
                 for g in v {

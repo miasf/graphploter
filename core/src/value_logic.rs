@@ -177,7 +177,9 @@ pub(crate) fn explain_value(e: &Expr, params: &Params) {
     if !uses(e) || vars.iter().any(|v| !params.contains_key(v)) || crate::expand::notes().iter().any(|n| n.starts_with(ONLY_BITS)) {
         return;
     }
-    if crate::expand::numbers(std::slice::from_ref(e), params).is_none_or(|v| v.iter().any(|v| v.is_nan())) {
+    // 組の値 G(1,0) は成分ごとに見る
+    let parts = if let Expr::Tuple(v) = e { v.as_slice() } else { std::slice::from_ref(e) };
+    if crate::expand::numbers(parts, params).is_none_or(|v| v.iter().any(|v| v.is_nan())) {
         crate::expand::add_note(&format!("{ONLY_BITS}（ほかの数が入っています）"));
     }
 }
