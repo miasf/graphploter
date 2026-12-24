@@ -77,14 +77,14 @@
 72	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ultrafilters}(K)	\#\{1,2,3\}	3	まだ	原子ごとに 1 つ
 73	BA6	h(S)=S\cap\{1,2\};;\forall A,B\in\mathcal P(\{1,2,3\})\left(h(A\cup B)=h(A)\cup h(B)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left((A\cup B)\cap\{1,2\}=(A\cap\{1,2\})\cup(B\cap\{1,2\})\right)	真	まだ	準同型
 74	BA6	h(S)=S\cup\{3\};;h(\varnothing)=\varnothing	\varnothing\cup\{3\}=\varnothing	偽	まだ	0 を 0 に写さない
-75	BA7	\operatorname{luk}(0.6,0.6)	\max(0,0.6+0.6-1)	0.2	まだ	
-76	BA7	z=\operatorname{luk}(x,y)	z=\max(0,x+y-1)	絵	まだ	同じ曲面
-77	BA7	T(x,y)=\max(0,x+y-1);;S=T^*;;S(0.3,0.4)	T(x,y)=\max(0,x+y-1);;S(x,y)=1-T(1-x,1-y);;S(0.3,0.4)	0.7	まだ	双対は min(1, x+y)
-78	BA7	T(x,y)=\max(0,x+y-1);;0.8\Rightarrow_T0.3	T(x,y)=\max(0,x+y-1);;\max\{z\in[0,1]\mid T(0.8,z)\le0.3\}	0.5	まだ	
+75	BA7	\operatorname{luk}(0.6,0.6)	\max(0,0.6+0.6-1)	0.2	通る	
+76	BA7	z=\operatorname{luk}(x,y)	z=\max(0,x+y-1)	絵	通る	同じ曲面
+77	BA7	T(x,y)=\max(0,x+y-1);;S=T^*;;S(0.3,0.4)	T(x,y)=\max(0,x+y-1);;S(x,y)=1-T(1-x,1-y);;S(0.3,0.4)	0.7	通る	双対は min(1, x+y)
+78	BA7	T(x,y)=\max(0,x+y-1);;0.8\Rightarrow_T0.3	T(x,y)=\max(0,x+y-1);;\max\{z\in[0,1]\mid T(0.8,z)\le0.3\}	0.5	通る	
 79	BA7	T(x,y)=\max(0,x+y-1);;C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(T(a,b)\le c\Leftrightarrow b\le\min(1,1-a+c)\right)	C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(\max(0,a+b-1)\le c\Leftrightarrow b\le\min(1,1-a+c)\right)	真	通る	125 組の全部
 80	BA7	T(x,y)=\max(0,x+y-1);;\forall x\in[0,1]\left(T(x,x)=x\right)	\forall x\in[0,1]\left(\max(0,2x-1)=x\right)	偽	通る	べき等でない（x = 1/2）
 81	BA7	S(x,y)=x+y-xy;;\forall x\in[0,1]\left(S(x,1-x)=1\right)	\forall x\in[0,1]\left(1-x(1-x)=1\right)	偽	通る	補元が成り立たない（x = 1/2 で 3/4）
-82	BA7	\operatorname{luk}(0.6,0.6)=0.36	\max(0,0.6+0.6-1)=0.6\cdot0.6	偽	まだ	積とは違う
+82	BA7	\operatorname{luk}(0.6,0.6)=0.36	\max(0,0.6+0.6-1)=0.6\cdot0.6	偽	通る	積とは違う
 83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	通る	1 段ごとに反転
 84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	通る	00 は固定点、ほかは 3 周期
 85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	通る	3 周期
@@ -119,3 +119,18 @@
 114	BA11	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\phi(p)\oplus\phi(q)	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\operatorname{mod}(\phi(p_1,p_2)+\phi(q_1,q_2),2)	絵	通る	辺の値は、両端の頂点の値の ⊕
 115	BA11	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\phi(p)\oplus\phi(q);;e((1,0),(2,0))	\phi(i,j)=\operatorname{mod}(ij+i,2);;\phi(1,0)\oplus\phi(2,0)	1	通る	1 は i が奇数で j が偶数の頂点
 116	BA11	e(p,q)=\operatorname{mod}(p_1q_2,2);;\forall i,j\in\{0,1,2\}\left(e((i,j),(i+1,j))\oplus e((i+1,j),(i+1,j+1))\oplus e((i,j+1),(i+1,j+1))\oplus e((i,j),(i,j+1))=0\right)	\forall i,j\in\{0,1,2\}\left(\operatorname{mod}(ij+(i+1)(j+1)+2i(j+1),2)=0\right)	偽	通る	直接書いた辺の値は、頂点の値の ⊕ とは限らない（左下の四角で 1）
+117	BA7	z=\operatorname{luk}(x,y),\ 0\le x\le1,\ 0\le y\le1	z=\min\{t\in[0,1]\mid t\le x,\ t\le y,\ x+y-t\le1\}	絵	通る	P(A∩B) の下の端
+118	BA7	\operatorname{luk}(0.8,0.5)=0.8\cdot0.5	\min\{t\in[0,1]\mid t\le0.8,\ t\le0.5,\ 0.8+0.5-t\le1\}=0.4	偽	通る	下の端は 0.3。独立のときの 0.4 とは違う
+119	BA7	H(p,q)=pq;;0.8\Rightarrow_H0.3	H(p,q)=pq;;\max\{z\in[0,1]\mid H(0.8,z)\le0.3\}	3/8	通る	積の含意は 0.3/0.8
+120	BA7	T(x,y)=\min(x,y);;z=x\Rightarrow_Ty	T(x,y)=\min(x,y);;z=\max\{t\in[0,1]\mid T(x,t)\le y\}	絵	通る	同じ曲面
+121	BA7	T(x,y)=\min(x,y);;0.8\Rightarrow_T0.3=0.5	T(x,y)=\min(x,y);;\max\{z\in[0,1]\mid T(0.8,z)\le0.3\}=0.5	偽	通る	min の含意は 0.3（0.5 は max(0,x+y−1) の含意）
+122	BA7	T(x,y)=\begin{cases}\min(x,y)&x+y\ge1\\0&x+y<1\end{cases};;0.7\Rightarrow_T0.2	T(x,y)=\begin{cases}\min(x,y)&x+y\ge1\\0&x+y<1\end{cases};;\max\{z\in[0,1]\mid T(0.7,z)\le0.2\}	値なし	通る	z < 0.3 なので、最大の元が無い
+123	BA7	T(x,y)=\max(0,x+y-1);;C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(T(a,b)\le c\Leftrightarrow b\le(a\Rightarrow_Tc)\right)	C=\left\{0,\frac14,\frac12,\frac34,1\right\};;J(x,y)=\max\{z\in[0,1]\mid\max(0,x+z-1)\le y\};;\forall a,b,c\in C\left(\max(0,a+b-1)\le c\Leftrightarrow b\le J(a,c)\right)	真	通る	随伴。125 組の全部
+124	BA7	T(x,y)=\max(0,x+y-1);;C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(T(a,b)\le c\Leftrightarrow b\le(a\Rightarrow_{\min}c)\right)	C=\left\{0,\frac14,\frac12,\frac34,1\right\};;J(x,y)=\begin{cases}1&x\le y\\y&x>y\end{cases};;\forall a,b,c\in C\left(\max(0,a+b-1)\le c\Leftrightarrow b\le J(a,c)\right)	偽	通る	min の含意を混ぜると 10 組で食い違う（最初は a = b = 1/4, c = 0）
+125	BA7	H(p,q)=pq;;z=H^*(x,y)	z=x+y-xy	絵	通る	積の双対
+126	BA7	T(x,y)=\max(0,x+y-1);;S=T^*;;\forall x\in[0,1]\left(S(x,x)=x\right)	\forall x\in[0,1]\left(\min(1,2x)=x\right)	偽	通る	双対もべき等でない（x = 1/2）
+127	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;R\circ_{\max,\min}S	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q_{ij}=\max_k\min(R_{ik},S_{kj})	絵	通る	通る道を囲んだ同じ表
+128	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\min}S;;Q_{1,2}	\max(\min(0.4,0.3),\min(0.9,0.8))	0.8	通る	k = 2 を通る
+129	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\cdot}S;;Q_{1,2}	\max(0.4\cdot0.3,0.9\cdot0.8)	0.72	通る	積を使う合成
+130	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\min}S;;0.7=Q_{2,1}	\max(\min(0.7,0.6),\min(0.2,0.5))=0.7	偽	通る	0.6
+131	BA7	z=\min(x,y),\ 0\le x\le1,\ 0\le y\le1	z=\max\{t\in[0,1]\mid t\le x,\ t\le y,\ x+y-t\le1\}	絵	通る	P(A∩B) の上の端。4 つの部分の確率がどれも 0 以上になる t の最大

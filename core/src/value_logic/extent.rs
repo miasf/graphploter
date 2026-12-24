@@ -212,6 +212,8 @@ fn words(op: &str) -> (&'static str, &'static str) {
 pub(crate) fn tell(b: &Bound, op: &str) {
     let (side, name) = words(op);
     match &b.text {
+        // 関数の本体の中では、下の told と同じ理由で、式を出さない
+        Some(t) if t.contains("引数") => {}
         Some(t) => crate::expand::add_note(&format!("{name}は {t}")),
         None => crate::expand::add_note(&format!("{name}を、条件の境目の式で正確に求めています")),
     }

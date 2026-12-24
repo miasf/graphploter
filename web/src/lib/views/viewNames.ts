@@ -483,7 +483,45 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
-  command('多値', 'luk'),
+  {
+    ...command('多値', 'luk'),
+    ja: 'max(0, x+y−1)。0 と 1 の間の数の「かつ」の 1 つ（長押しで、定義の式・ほかの「かつ」・間を動かす族）',
+    variants: [
+      { label: 'max(0,x+y−1)', insert: 'T\\left(x,y\\right)=\\max\\left(0,x+y-1\\right)', ja: 'luk の定義の行。右辺を書き換えれば、自分の演算になる' },
+      { label: 'xy', insert: 'T\\left(x,y\\right)=xy', ja: '積の「かつ」（独立な 2 つが両方起こる確率）' },
+      { label: 'min(x,y)', insert: 'T\\left(x,y\\right)=\\min\\left(x,y\\right)', ja: '小さいほうを取る「かつ」' },
+      { label: '族', insert: 'T\\left(x,y\\right)=\\max\\left(0,\\left(1-a\\right)\\left(x+y-1\\right)+axy\\right)', ja: 'a = 0 で max(0, x+y−1)、a = 1 で積になる「かつ」の族（a の行が要る）' },
+    ],
+  },
+  {
+    group: '多値', feature: 'fuzzy', label: 'T*', insert: 'S=T^{*}', ja: '「かつ」T の双対 1−T(1−x, 1−y)。「または」の側の演算になる（T の行が要る。長押しで値・定義の式）',
+    variants: [
+      { label: 'T*(a,b)', insert: 'T^{*}\\left(#?,#?\\right)', ja: '双対の値' },
+      { label: '1−T(1−x,1−y)', insert: 'S\\left(x,y\\right)=1-T\\left(1-x,1-y\\right)', ja: '双対の定義の行' },
+    ],
+  },
+  {
+    group: '多値', feature: 'fuzzy', label: '⇒ₜ', insert: '#?\\Rightarrow_{T}#?', ja: '「かつ」T の含意: T(a, t) ≤ b となる最大の t（T の行が要る。長押しで定義の式・随伴の文）',
+    variants: [
+      { label: 'max{t∣T(x,t)≤y}', insert: 'z=\\max\\left\\{t\\in\\left[0,1\\right]\\mid T\\left(x,t\\right)\\le y\\right\\}', ja: '含意の定義の曲面' },
+      { label: 'T(a,b)≤c⇔b≤a⇒c', insert: '\\forall a,b,c\\in\\left\\{0,\\frac14,\\frac12,\\frac34,1\\right\\}\\left(T\\left(a,b\\right)\\le c\\Leftrightarrow b\\le\\left(a\\Rightarrow_{T}c\\right)\\right)', ja: '随伴: 5 個の数の 125 組の全部で調べる' },
+    ],
+  },
+  {
+    group: '多値', feature: 'fuzzy', label: 'R∘S', insert: '#?\\circ_{\\max,\\min}#?', ja: '関係の合成: 真ん中 k を通る道の、弱いほうの強さのうち、いちばん強いもの（R・S は強さの表。長押しで定義の式・ほかの演算）',
+    variants: [
+      { label: 'maxₖ min', insert: 'Q_{ij}=\\max_{k}\\min\\left(R_{ik},S_{kj}\\right)', ja: '合成の定義の行（R・S の行が要る）' },
+      { label: '∘(max,T)', insert: '#?\\circ_{\\max,T}#?', ja: 'min の代わりに自分の演算 T を使う合成（T の行が要る）' },
+      { label: '∘(max,·)', insert: '#?\\circ_{\\max,\\cdot}#?', ja: 'min の代わりに積を使う合成' },
+    ],
+  },
+  {
+    group: '多値', feature: 'fuzzy', label: '{μ≥α}', insert: '\\left\\{x\\mid\\mu\\left(x\\right)\\ge\\alpha\\right\\}', ja: 'α 切断: 度合い μ(x) が α 以上の x の集合（μ の行と、α の行が要る）',
+    variants: [
+      { label: 'μ(x)=', insert: '\\mu\\left(x\\right)=\\max\\left(0,1-\\left|x\\right|\\right)', ja: '度合いの関数の例（山の形）' },
+      { label: 'α=', insert: '\\alpha=0.5', ja: '切る高さのスライダー' },
+    ],
+  },
   command('状態', 'transitions'),
   {
     group: '状態', feature: 'transitions', label: 'x_{n+1}=…⊕…', insert: '\\left(x_{n+1},y_{n+1}\\right)=\\left(x_n\\oplus y_n,x_n\\right)', ja: '0・1 の連立の漸化式。4 つの状態の動きの図（長押しで写像の形・入力のある形）',
@@ -558,6 +596,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'transitions',
   'waveform',
   'edge_bits',
+  'fuzzy',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
@@ -598,7 +637,7 @@ function isAlgebraText(text: string): boolean {
     else parts[parts.length - 1] += c
   }
   const [set, op] = parts.map((p) => p.trim())
-  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
+  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
 /** 分布の名前と引数の数（core/src/views/random.rs の DISTRIBUTIONS と同じ） */

@@ -16,6 +16,7 @@ import { isSurfaceRow } from './sphere.ts'
 import { isFlowRow } from './flowRow.ts'
 import { canSlice } from '../tripleSlices.ts'
 import { VIEW_NAMES } from './viewNames.ts'
+import { isBinaryRow } from './fuzzyView.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -163,6 +164,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 漸化式の項の ∀n∈ℕ・有界・極限（文書 33）: 調べた番号の数の注が付いた行
     case 'orbit':
       return !item.error && /= \d+〜\d+ (?:まで|で)調べた近似。/.test(item.kind ?? '')
+    // [0, 1] の演算として見る（文書 32 の BA7）: 2 変数の関数の行。⚙ を入れる前から出す
+    case 'fuzzy':
+      return item.scene?.feature === 'fuzzy' || isBinaryRow(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)
