@@ -295,6 +295,11 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     // 微分形式の行と、形式の積分・ベクトルの ∧（文書 36 の RG2）
+    let opened = match crate::forms::indexed(source, params) {
+        Ok(t) => t,
+        Err(e) => return Report::new(Outcome::NotFound(e)),
+    };
+    let source = opened.as_deref().unwrap_or(source);
     if let Some(rep) = crate::views::forms::report(source, params) {
         return rep;
     }

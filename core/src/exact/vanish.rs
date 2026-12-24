@@ -24,8 +24,20 @@ pub enum Zero {
 
 /// 文の式を、スライダーの文字を残した厳密値の道の式にする
 pub fn term(text: &str, params: &Params) -> Result<(Term, Assumptions), String> {
+    term_with(text, params, &[])
+}
+
+/// [`term`] と同じ。決めていない名前 `free`（座標 x_1・q・写像の引数など）も、動く文字のまま残す
+pub fn term_with(text: &str, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
     let defs = crate::expand::current_defs();
     let e = crate::parser::parse_with(text, &defs.names()).map_err(|e| e.to_string())?;
+    drop(defs);
+    expr_with(&e, params, free)
+}
+
+/// 読んだ式から（[`term_with`] と同じ）
+pub fn expr_with(e: &crate::parser::Expr, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
+    let defs = crate::expand::current_defs();
     let (r, _) = super::with_work_limit(super::DEFAULT_WORK, || {
         let mut c = super::convert::Converter::new(&defs, params);
         c.keep_params = true;
@@ -33,8 +45,9 @@ pub fn term(text: &str, params: &Params) -> Result<(Term, Assumptions), String> 
         let mut vars = Vec::new();
         e.collect_vars(&mut vars);
         let polar = ["r", "s", "theta", "phi"].iter().filter(|v| vars.iter().any(|w| w == *v) && !params.contains_key(**v) && defs.get(v).is_none());
-        let bound = polar.map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect();
-        c.term_with(bound, &e).map(|t| (assume::refine(&t, &c.assume), c.assume))
+        let named = free.iter().filter(|v| defs.get(v).is_none()).map(String::as_str);
+        let bound = polar.copied().chain(named).map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect();
+        c.term_with(bound, e).map(|t| (assume::refine(&t, &c.assume), c.assume))
     });
     r.map_err(|s| match s {
         super::Stop::NotFound(s) | super::Stop::NotExist(s) => s,

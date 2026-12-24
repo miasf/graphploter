@@ -1,0 +1,94 @@
+// 微分形式の書き方（文書 39 の WF0〜WF2b）: LaTeX → 計算エンジンの文。計算は core/tests/differential_forms.rs
+import { latexToSetText, latexToText } from './latex.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
+
+const R = String.raw
+const failures: string[] = []
+const plain = (s: string) => s.replace(/\s+/g, '')
+const IN = (p: string, s: string, body: string) => `@intset((${p}),(${p})∈${s};{form})(${body})`
+const read = (latex: string, f: (s: string) => string) => {
+  try {
+    return plain(f(latex))
+  } catch (e) {
+    return `誤り: ${(e as Error).message}`
+  }
+}
+
+for (const [latex, want] of [
+  // 微分の書き方の揺れ
+  [R`\mathrm dx\wedge\mathrm{d}y`, 'dx∧dy'],
+  [R`d x\wedge d y`, 'dx∧dy'],
+  [R`d(x)\wedge d(x^2y)`, 'd(x)∧d(x^(2)y)'],
+  [R`dx_1\wedge dx_{12}`, 'dx_1∧dx_12'],
+  [R`dq\wedge dp`, 'dq∧dp'],
+  // 名前だけの積分
+  [R`\oint_CA`, IN('x,y', 'C', 'A')],
+  [R`\oint_CA+1`, `${IN('x,y', 'C', 'A')}+1`],
+  [R`\oint_{\partial R}A=0`, `${IN('x,y', '∂(R)', 'A')}=0`],
+  [R`\oint_{\partial D}A=\iint_DdA`, `${IN('x,y', '∂(D)', 'A')}=@intset((x,y),(x,y)∈D;{d_A})(1)`],
+  [R`\oint_CA=\int_Dx\,dx\,dy`, `${IN('x,y', 'C', 'A')}=@intset((x,y),(x,y)∈D;{d_x},{d_y})(x)`],
+  [R`\int_C(\omega+2\,df)`, IN('x,y', 'C', '({omega}+2df)')],
+  [R`\int_C\left(A-df\right)`, IN('x,y', 'C', '(A-df)')],
+  [R`\int_M\alpha\wedge d\beta`, IN('x,y', 'M', '{alpha}∧d{beta}')],
+  [R`\int_\gamma F^*\omega`, IN('x,y', '{gamma}', 'F^(∗){omega}')],
+  [R`\frac1{2\pi}\oint_C\omega`, `((1)/(2pi))${IN('x,y', 'C', '{omega}')}`],
+  [R`I(\omega)=\int_C\omega`, `I({omega})=${IN('x,y', 'C', '{omega}')}`],
+  // 区間の直積
+  [R`\int_{[0,1]}F^*\omega`, '@intset([0,1];{form})(F^(∗){omega})'],
+  [R`\int_{[0,1]\times[0,2]}x\,dx\wedge dy`, '@intset([0,1]×[0,2];{form})(xdx∧dy)'],
+  [R`\int_{\left[0,1\right]^4}dx_1\wedge dx_2\wedge dx_3\wedge dx_4`, '@intset([0,1]^(4);{form})(dx_1∧dx_2∧dx_3∧dx_4)'],
+  [R`\int_{[0,1]\times[0,2]}\left|dx\wedge dy\right|`, '@intset([0,1]×[0,2];{form})(abs(dx∧dy))'],
+  // d の無い積分
+  [R`\int x`, '@int({auto})(x)'],
+  [R`\int_0^1x`, '@int({auto},0,1)(x)'],
+  [R`\int_0^1x+1`, '@int({auto},0,1)(x)+1'],
+  [R`\int e^{-x^2}`, '@int({auto})(e^(-x^(2)))'],
+  [R`\int_{\mathbb R}x`, '@lebint(ℝ;{dx};{auto})(x)'],
+  // 挿入・引き戻し
+  [R`\iota_X(dx\wedge dy)=x\,dy-y\,dx`, '{iota}_(X)(dx∧dy)=xdy-ydx'],
+  [R`\iota_{X}\left(dx\wedge dy\right)`, '{iota}_(X)(dx∧dy)'],
+  [R`\iota_XdA`, '{iota}_(X)dA'],
+  [R`\iota_X=2`, '{iota_X}=2'],
+  [R`F^{\ast}\left(x\,dy\right)`, 'F^(∗)(xdy)'],
+  [R`F^*(x\,dy)`, 'F^(∗)(xdy)'],
+  // 点での値
+  [R`\omega_{(2,1)}((0,3))`, '{omega}_((2,1))((0,3))'],
+  [R`\omega_p(v)`, '{omega}_(p)(v)'],
+  [R`(dx\otimes dy)(v,w)`, '(dx⊗dy)(v,w)'],
+  [R`\left(F^{\ast}\left(dx\wedge dy\right)\right)_{\left(a,b\right)}\left(\left(h,0\right),\left(0,h\right)\right)`, '(F^(∗)(dx∧dy))_((a,b))((h,0),(0,h))'],
+  [R`(dx\wedge dy)_p(v,w)`, '(dx∧dy)_(p)(v,w)'],
+  [R`(n)_r`, '@falling(n,r)'],
+  [R`dx\begin{pmatrix}5\\-2\end{pmatrix}`, 'dx⟦5;-2⟧'],
+  [R`dx^i(e_j)=\delta^i_j`, 'dx^(i)(e_(j))=@cdiff(ij)'],
+  [R`dx^1\wedge\cdots\wedge dx^n`, 'dx^(1)∧…∧dx^(n)'],
+  // 括弧でくくった式の偏微分
+  [R`\frac{\partial(x^2y)}{\partial x}`, '@diff(x)(x^(2)y)'],
+  // 今までの読み
+  [R`\int_0^1x\,dx+1`, '@int(x,0,1)(x)+1'],
+  [R`\int_0^1x+y\,dx`, '@int(x,0,1)(x+y)'],
+  [R`\iint_Df\,dA`, '@intset((x,y),(x,y)∈D;{d_A})(f)'],
+  [R`\oint_C1\,ds`, '@intset((x,y),(x,y)∈C;{d_s})(1)'],
+  [R`\int_{\mathbb R}x\,dx`, '@lebint(ℝ;{dx};x)(x)'],
+  [R`\oint_{\left|z\right|=1}\left|dz\right|`, '@intset((z),abs(z)=1;{absd_z})(1)'],
+  [R`\frac{\partial(x,y)}{\partial(u,v)}`, '@det(@jacobianof((x,y),u,v))'],
+]) {
+  for (const f of [latexToText, latexToSetText]) {
+    const got = read(latex, f)
+    if (got !== want) failures.push(`${latex}\n    結果: ${got}\n    期待: ${want}`)
+  }
+}
+// 隠したまま開いた定義の行の名前（計算の前は、形だけで決める）
+for (const [latex, name] of [
+  [R`K(P,Q)(x,y)=\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}`, 'K'],
+  [R`I(\omega)=\int_C\omega`, 'I'],
+  [R`\theta=p\,dq`, null],
+  [R`A=p\,dq`, 'A'],
+  [R`\omega=x_1\,dx_2`, 'omega'],
+  [R`d(ax)=a\,dx`, null],
+  [R`f(x,y)=0`, null],
+] as [string, string | null][]) {
+  const got = viewDefinitionName(latexToText(latex))
+  if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)
+}
+if (failures.length > 0) throw new Error(`${failures.length} 件失敗\n${failures.join('\n')}`)
+console.log('ok latexForms')

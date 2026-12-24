@@ -102,6 +102,11 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
     if let Some(rest) = left.strip_prefix("d ") {
         let name = rest.split_once('(').map_or(rest, |(n, _)| n);
         let name = name_of(name).filter(fresh)?;
+        // 別の行が決めている名前の dη = … は、密度の定義でなく、微分形式の等式（文書 39）
+        let head = format!("{}=", crate::views::written(&name));
+        if known.lines.iter().any(|l| l.replace(' ', "").starts_with(&head)) {
+            return None;
+        }
         let mut parts = split_outside(right, ',')?.into_iter().map(|a| a.text);
         let density = parts.next()?;
         return has_differential(&density).then(|| (name, Held::Densities(density, parts.collect())));

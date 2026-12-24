@@ -18,6 +18,7 @@ use crate::parser::{Rel, Tok};
 
 mod body;
 mod edges;
+mod forms;
 mod kinds;
 pub(crate) mod letters;
 mod points;
@@ -81,6 +82,8 @@ struct Made {
 /// 式の一覧から分かる名前と、作った定義
 pub(crate) struct World<'a> {
     params: &'a Params,
+    /// 式の一覧の行（形式の名前を引く。文書 39）
+    lines: Vec<String>,
     templates: BTreeMap<String, Template>,
     /// 値が関数の名前（`g(x)=…`・`h=f+g`・矢印の写像・具体化した定義）
     pub(crate) functions: BTreeSet<String>,
@@ -469,7 +472,9 @@ impl<'a> World<'a> {
                 continue;
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
-            let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
+            // d がスライダーか仮の引数なら、`d a` は積（W(a,b,c,d)=ad−bc）
+            let product = params.contains_key("d") || ps.iter().any(|p| p == "d");
+            let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| !(product && k.label == kinds::FORM) && (k.used)(&body, p)).collect()).collect();
             templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots, states: false });
         }
         for l in lines {
@@ -497,6 +502,7 @@ impl<'a> World<'a> {
         }
         let mut world = World {
             params,
+            lines: lines.iter().map(|l| l.to_string()).collect(),
             templates,
             functions: plain,
             arity,
@@ -958,7 +964,8 @@ impl<'a> World<'a> {
                     let used = || KINDS.iter().zip(&t.slots[j]).filter(|(_, b)| **b).map(|(k, _)| k);
                     let sure = used().find(|k| (k.sure)(&t.body, &t.params[j]));
                     // 文の中の `|x-a|` の a は、数でも点でもよい
-                    sure.or_else(|| used().find(|k| !((t.loose[j] || t.states) && k.label == kinds::POINT)))
+                    // ∧ の隣は「かつ」のことが多いので、使われ方だけでは「形式」と言わない
+                    sure.or_else(|| used().find(|k| k.label != kinds::FORM && !((t.loose[j] || t.states) && k.label == kinds::POINT)))
                 };
                 let params = t.params.iter().enumerate().map(|(j, p)| (p.clone(), kind(j))).collect();
                 out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first, states: t.states, text: None, edge: None });
