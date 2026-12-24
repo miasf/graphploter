@@ -972,11 +972,13 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
             return Some(Some(vec![crate::parser::Chain { exprs: vec![chain.exprs[0].clone()], rels: vec![], pos: vec![0] }]));
         }
     }
+    // 隠れた名前（x(t) = … の行。`generic::edges`）は、利用者の書いた名前で見せる
+    let seen = crate::generic::shown(&name);
     let drawn = match (arity, tuple) {
         (1, true) => Some(format!("曲線 {name}(t)")),
         (2, true) => Some(format!("曲面 {name}(u, v)")),
         (3, true) => Some(format!("立体 {name}(u, v, t)")),
-        (1, false) => Some(format!("{} = {name}({})", shown[1], shown[0])),
+        (1, false) => Some(format!("{} = {seen}({})", shown[1], shown[0])),
         (2, false) => Some(format!("{} = {name}({}, {})", shown[2], shown[0], shown[1])),
         _ => None,
     };

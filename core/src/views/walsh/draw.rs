@@ -102,7 +102,7 @@ pub(super) fn spectrum(row: &Row, t: &Table, name: &str) -> Result<Scene, String
 impl Sheet<'_> {
     /// (横, 高さ) の画面の点
     fn at(&self, x: f64, h: f64) -> P3 {
-        if self.row.flat { self.row.place(&[x, h, 0.0]) } else { self.row.place(&[x, 0.0, h]) }
+        place_at(self.row, x, h)
     }
 
     /// k 番目の棒の真ん中
@@ -123,10 +123,8 @@ impl Sheet<'_> {
         format!("{} の {}", self.set(s), share(self.c[s], self.c.len()))
     }
 
-    /// 棒 1 本の三角形 2 つ（高さ a から b）
     fn bar(&self, x: f64, half: f64, a: f64, b: f64) -> [P3; 6] {
-        let (p, q, r, t) = (self.at(x - half, a), self.at(x + half, a), self.at(x + half, b), self.at(x - half, b));
-        [p, q, r, p, r, t]
+        bar(self.row, x, half, a, b)
     }
 
     /// 係数の棒。1 本ずつ描けたら真
@@ -157,11 +155,8 @@ impl Sheet<'_> {
         group == 1
     }
 
-    /// 点の下（`up` なら上）に真ん中をそろえた短い字。矢印の先の字がその向きに出るので、見えないほど短い矢印に付ける
     fn mark(&self, s: &mut Scene, at: P3, up: bool, text: String) {
-        let mut from = at;
-        from[if self.row.flat { 1 } else { 2 }] += if up { -1e-4 } else { 1e-4 };
-        s.arrows.push(Arrow { role: Role::Aux, tone: 0, from, to: at, tag: text });
+        mark(self.row, s, at, up, text);
     }
 
     /// 狭い画面でも隣の字と重ならないように、1 つおきに下げる幅
@@ -343,6 +338,24 @@ impl Sheet<'_> {
         ));
         left + CUBE
     }
+}
+
+/// (横, 高さ) の画面の点
+pub(in crate::views) fn place_at(row: &Row, x: f64, h: f64) -> P3 {
+    if row.flat { row.place(&[x, h, 0.0]) } else { row.place(&[x, 0.0, h]) }
+}
+
+/// 棒 1 本の三角形 2 つ（真ん中 x・幅の半分 `half`・高さ a から b）
+pub(in crate::views) fn bar(row: &Row, x: f64, half: f64, a: f64, b: f64) -> [P3; 6] {
+    let (p, q, r, t) = (place_at(row, x - half, a), place_at(row, x + half, a), place_at(row, x + half, b), place_at(row, x - half, b));
+    [p, q, r, p, r, t]
+}
+
+/// 点の下（`up` なら上）に真ん中をそろえた短い字。矢印の先の字がその向きに出るので、見えないほど短い矢印に付ける
+pub(in crate::views) fn mark(row: &Row, s: &mut Scene, at: P3, up: bool, text: String) {
+    let mut from = at;
+    from[if row.flat { 1 } else { 2 }] += if up { -1e-4 } else { 1e-4 };
+    s.arrows.push(Arrow { role: Role::Aux, tone: 0, from, to: at, tag: text });
 }
 
 /// 図が表示範囲からはみ出すか、小さすぎるときの「図に合わせて拡大」

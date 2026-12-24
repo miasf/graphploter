@@ -541,7 +541,9 @@ impl Defs {
         let mut repeated: Vec<String> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
             if let Some((name, args)) = definition_head(line) {
-                if callable(&name) && !params.contains_key(&name) {
+                // 命令の値の等式 `{entropy}(f)=1`（f はほかの行の関数）は、entropy という関数の定義ではない（文書 32 の BA11）
+                let command = crate::views::named(&name) && matches!(args.as_slice(), [f] if lines.iter().any(|l| definition_head(l).is_some_and(|h| h.0 == *f)));
+                if callable(&name) && !params.contains_key(&name) && !command {
                     match heads.iter().find(|h| h.1 == name) {
                         None => heads.push((k, name, args)),
                         // 同じ文をもう 1 度書いた行は、定義の行のまま
@@ -556,7 +558,7 @@ impl Defs {
         for (k, line) in lines.iter().enumerate() {
             let Some((name, args)) = crate::parser::definition_head_indexed(line) else { continue };
             let taken = heads.iter().any(|h| h.1 == name) || lines.iter().enumerate().any(|(j, l)| j != k && crate::parser::assigns(l, &name));
-            if definable(&name) && !params.contains_key(&name) && !taken {
+            if callable(&name) && !params.contains_key(&name) && !taken {
                 heads.push((k, name, args));
             }
         }
@@ -2571,7 +2573,9 @@ pub fn def_line_label() -> Option<String> {
 
 /// コンパイルした行が定義の行だったことを記録する（`equation.rs`）。`drawn` は描いたものの説明
 pub fn mark_def_line(name: &str, drawn: Option<String>) {
-    DEF_LINE.with(|d| *d.borrow_mut() = Some((crate::relation::sign_text(name), drawn)));
+    // 隠れた名前（`e(p,q)`・`x(t)` の行。`generic::edges`）は、利用者の書いた名前に
+    let name = crate::generic::shown(name);
+    DEF_LINE.with(|d| *d.borrow_mut() = Some((crate::relation::sign_text(&name), drawn)));
 }
 
 /// パラメータを「使った」に数える（展開した式に残らない初項など）

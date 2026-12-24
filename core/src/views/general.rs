@@ -7,6 +7,9 @@ use crate::scene::Scene;
 
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(d) = crate::generic::definition(row.source) else { return Ok(Shaped::No) };
+    if super::edge_bits::is_edges(&d) {
+        return Ok(Shaped::No);
+    }
     let name = pretty_name(&d.name);
     // 引数を並べて書く（`shown` は引数ごとの字）
     let call = |shown: &dyn Fn(usize) -> String| {

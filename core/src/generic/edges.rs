@@ -1,0 +1,173 @@
+//! 2 つの点の間の値 $e(p,q)=\varphi(p)\oplus\varphi(q)$（文書 32 の BA11。絵は `views/edge_bits.rs`）を、一般の定義として読むための書き直し。
+//!
+//! - 引数が 2 つの関数 $\varphi(i,j)$ に、点の文字を 1 つだけ渡した $\varphi(p)$ は、成分を渡した $\varphi(p_1,p_2)$ と読む（前は引数の数の誤り）
+//! - $e(p,q)=\dots$ の行があれば、e とすぐ後ろの 2 つの引数は、自然対数の底との積でなく、この定義の呼び出し（[`EDGE`]）。
+//!   引数が 2 つでない $e(x+1)$・$e^x$ は、今までどおり
+//! - 波形の入力 $x(t)=\dots$（BA9。前は「変数 t は使えません」の誤りの行）: 0・1 の演算の行かほかの関数の定義が $x(t-2)$ のように使っていれば、x とすぐ後ろの
+//!   括弧は、座標との積でなく、この行の関数の呼び出し。括弧の無い x は、今までどおり座標
+
+use super::body::Scan;
+use super::{Template, World, MARK};
+use crate::eval::Params;
+use crate::parser::Tok;
+
+/// $e(p,q)=\dots$ の行の、隠れた名前（見せるときは e。[`super::shown`]）
+pub(crate) const EDGE: &str = "eǀ";
+
+/// 行の頭 `名前(文字, …)=` を、字句に分けずに見る: 名前・引数・右辺の始まり（バイト）
+fn head(line: &str) -> Option<(&str, Vec<&str>, usize)> {
+    let at = line.find('=')?;
+    let left = line[..at].trim().strip_suffix(')')?;
+    let (name, args) = left.split_once('(')?;
+    let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'));
+    let args: Vec<&str> = args.split(',').map(str::trim).collect();
+    (word(name.trim()) && args.iter().all(|a| word(a))).then_some((name.trim(), args, at + 1))
+}
+
+/// 波形の入力の行 `x(t)=…` の名前（t は座標でもスライダーでもない文字）
+fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
+    let (name, args, _) = head(line)?;
+    let free = |a: &str| crate::equation::coord_index(a).is_none() && !params.contains_key(a) && a != "e" && a != "i";
+    (matches!(name, "x" | "y" | "z") && args.len() == 1 && free(args[0])).then_some(name)
+}
+
+fn is_edge_row(line: &str) -> bool {
+    head(line).is_some_and(|(n, args, _)| n == "e" && args.len() == 2 && args[0] != args[1] && !args.contains(&"e"))
+}
+
+/// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
+pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
+    // 呼び出しと読む文字と、引数の数
+    let mut names: Vec<(char, usize)> = Vec::new();
+    if all().any(is_edge_row) {
+        names.push(('e', 2));
+    }
+    for n in all().filter_map(|l| signal(l, params)).filter_map(|n| n.chars().next()) {
+        let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || head(l).is_some() && signal(l, params).is_none()) && calls(l, &[(n, 1)]) != l;
+        if !names.contains(&(n, 1)) && all().any(used) {
+            names.push((n, 1));
+        }
+    }
+    // 右辺に `(p)` のある行だけを、字句に分けて見る
+    let bare = |l: &str| {
+        head(l).is_some_and(|(_, args, from)| {
+            let body: String = l[from..].chars().filter(|c| !c.is_whitespace()).collect();
+            args.iter().any(|p| body.contains(&format!("({p})")))
+        })
+    };
+    let passes = all().any(bare);
+    if names.is_empty() && !passes {
+        return None;
+    }
+    let pairs: Vec<String> = if passes { all().filter_map(head).filter(|(_, args, _)| args.len() == 2).map(|(n, ..)| crate::views::unwritten(n)).collect() } else { Vec::new() };
+    let put = |l: &str| {
+        let mut out = l.to_string();
+        if !pairs.is_empty() && bare(l) {
+            out = components(&out, &pairs).unwrap_or(out);
+        }
+        if names.is_empty() { out } else { calls(&out, &names) }
+    };
+    let new = src.lines().map(put).collect::<Vec<_>>().join("\n");
+    let own: Vec<String> = rows.iter().map(|r| put(r)).collect();
+    if new == src && own.iter().zip(rows.iter()).all(|(a, b)| a == b) {
+        return None;
+    }
+    rows.clone_from_slice(&own);
+    Some(new)
+}
+
+/// 定義の行の右辺の `φ(p)`（φ は引数が 2 つの関数、p はこの行の引数）を `φ(p_1,p_2)` に
+fn components(line: &str, pairs: &[String]) -> Option<String> {
+    let (_, args, from) = head(line)?;
+    let args: Vec<String> = args.iter().map(|a| crate::views::unwritten(a)).collect();
+    let scan = Scan::new(&line[from..])?;
+    let mut out = line[..from].to_string();
+    let mut done = 0;
+    for k in 0..scan.len_tokens() {
+        let (Some(Tok::Var(g)), Some(Tok::LParen), Some(Tok::Var(p)), Some(Tok::RParen)) = (scan.tok(k), scan.tok(k + 1), scan.tok(k + 2), scan.tok(k + 3)) else { continue };
+        if !pairs.contains(g) || !args.contains(p) || args.contains(g) {
+            continue;
+        }
+        let p = super::body::written(p);
+        out.push_str(&scan.chars(done, scan.start(k + 2)));
+        out.push_str(&format!("{p}_1,{p}_2"));
+        done = scan.start(k + 3);
+    }
+    out.push_str(&scan.chars(done, scan.len()));
+    (done > 0).then_some(out)
+}
+
+/// 独りの字（`names` の文字）の後ろの、引数の数の合う括弧を、隠れた名前の呼び出しに
+fn calls(line: &str, names: &[(char, usize)]) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::new();
+    for (k, c) in chars.iter().enumerate() {
+        let count = names.iter().find(|n| n.0 == *c).map(|n| n.1);
+        let alone = count.is_some() && !(k > 0 && (chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{' | '@')));
+        let open = (k + 1..chars.len()).find(|j| chars[*j] != ' ').filter(|j| chars[*j] == '(');
+        let fits = |open: usize| {
+            let end = crate::views::matching(&chars, open)?;
+            let inner: String = chars[open + 1..end].iter().collect();
+            (crate::views::split_args(&inner)?.len() == count?).then_some(())
+        };
+        match open.filter(|_| alone).and_then(fits) {
+            Some(()) => out.push_str(&format!("{{{c}{MARK}}}")),
+            None => out.push(*c),
+        }
+    }
+    out
+}
+
+impl Template {
+    /// 2 つの点の間の 0・1 の値の定義か: 引数が 2 つで、どちらも成分か点として使い、式が 0・1 の演算か mod(…, 2)
+    fn edge(&self) -> bool {
+        if self.states || self.curried() || self.params.len() != 2 || self.slots.iter().any(|s| !s.contains(&true)) {
+            return false;
+        }
+        if self.name == EDGE {
+            return true;
+        }
+        let last = self.body.len_tokens().saturating_sub(1);
+        let parity = self.body.tok(0) == Some(&Tok::Func(crate::functions::Func::Mod))
+            && self.body.close(1) == Some(last)
+            && self.body.arguments(1, last).get(1).is_some_and(|a| a.trim() == "2");
+        parity || self.body.outside(|t| matches!(t, Tok::Sym('∧' | '∨' | '⊕' | '¬')))
+    }
+}
+
+impl World<'_> {
+    /// 2 つの点の間の 0・1 の値の定義 `name` を、点 (x, y)・(z, w) で読んだ文と、式の中で p だけに使った関数の、点 (x, y) での文
+    pub(super) fn edge(&mut self, name: &str, used: &mut Vec<String>) -> Option<(String, Option<String>)> {
+        let t = self.templates.get(name).filter(|t| t.edge())?;
+        let locals: Vec<String> = ["x", "y", "z", "w"].map(String::from).to_vec();
+        let call = format!("{}((x,y),(z,w))", super::body::written(name));
+        // 頂点の値かもしれない関数: φ(p)・φ(p_1,p_2)
+        let p = t.params[0].clone();
+        let mut inner = None;
+        for k in 0..t.body.len_tokens() {
+            let (Some(Tok::Var(g)), Some(Tok::LParen)) = (t.body.tok(k), t.body.tok(k + 1)) else { continue };
+            let Some(end) = t.body.close(k + 1) else { continue };
+            let args: String = t.body.arguments(k + 1, end).join(",").chars().filter(|c| !matches!(c, ' ' | '{' | '}')).collect();
+            if args == p {
+                inner = Some(format!("{}((x,y))", super::body::written(g)));
+            } else if args == format!("{p}_1,{p}_2") {
+                inner = Some(format!("{}(x,y)", super::body::written(g)));
+            }
+            if inner.is_some() {
+                break;
+            }
+        }
+        let text = self.text(&call, &locals, used).ok()?;
+        if text == call {
+            return None;
+        }
+        let inner = inner.and_then(|t| self.text(&t, &locals, used).ok());
+        Some((text, inner))
+    }
+}
+
+/// 隠れた名前のうち、利用者が書いた e・x・y・z（使った定義の名前に数える）
+pub(super) fn written_by_user(name: &str) -> Option<&str> {
+    name.strip_suffix(MARK).filter(|n| matches!(*n, "e" | "x" | "y" | "z"))
+}

@@ -275,6 +275,14 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof") {
             return self.jacobian(op, args);
         }
+        // 出力の情報の量（文書 32 の BA11）は、対数の式の値
+        if op == "entropy" {
+            let e = crate::views::edge_bits::entropy(&mut crate::expand::Expander::new(self.defs, self.params), args).map_err(Stop::NotFound)?;
+            return match e {
+                crate::expand::Val::S(e) => self.term(&e),
+                crate::expand::Val::Fn { .. } => Err(Stop::NotFound("entropy(f) は数です".into())),
+            };
+        }
         let ready = if matches!(op, "sigmamin" | "sigmamax" | "cond" | "specrad" | "lpnorm") {
             let ready = self.plain_matrix(args);
             if ready.is_none() && self.framed(args) {

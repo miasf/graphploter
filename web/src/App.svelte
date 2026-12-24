@@ -64,6 +64,7 @@
   import { MAX_HOLDS, staleError } from './lib/staleReply'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
+  import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -1047,7 +1048,7 @@
     const item = items.find((it) => it.id === r.id)
     clearPick()
     if (!item || !r.scene) return
-    if (r.scene.set) setViewByHand(item, Object.fromEntries(r.scene.set))
+    if (r.scene.set) setViewByHand(item, tapPatch(r.scene.set, item.view))
     if (!r.scene.text || (flat && !pickOn())) return
     viewer?.showPick([...r.point], r.scene.text, item.color, item.id, null)
     pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
@@ -1315,7 +1316,7 @@
     if (name) defsChanged([name], item)
   }
   /** 図の上・ボタンから ⚙ の値を書き換えた: 欄に式が書いてあれば外す（式の値ですぐ戻らないように） */
-  function setViewByHand(item: PlotItem, patch: ViewSettings) {
+  function setViewByHand(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {
     for (const key of Object.keys(patch)) bindItemField(item, `view.${key}`, null)
     setView(item, patch)
   }

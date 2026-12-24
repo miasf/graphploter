@@ -17,6 +17,7 @@ use crate::eval::Params;
 use crate::parser::{Rel, Tok};
 
 mod body;
+mod edges;
 mod kinds;
 mod points;
 mod statements;
@@ -119,6 +120,8 @@ pub(crate) struct Info {
     pub states: bool,
     /// 引数の無い文の定義 `P:⇔…` の、定義を全部展開した文
     pub text: Option<String>,
+    /// 2 つの点の間の 0・1 の値の定義 `e(p,q)=φ(p)⊕φ(q)` の、点 (x, y)・(z, w) での値の文と、頂点の値かもしれない関数の (x, y) での文（[`edges`]）
+    pub edge: Option<(String, Option<String>)>,
 }
 
 #[derive(Default)]
@@ -161,8 +164,9 @@ pub(crate) fn origins(names: Vec<String>) -> Vec<String> {
         }
         let mut out: Vec<String> = Vec::new();
         let mut add = |n: &String| {
-            if !hidden(n) && !out.contains(n) {
-                out.push(n.clone());
+            let n = edges::written_by_user(n).unwrap_or(n);
+            if !hidden(n) && !out.iter().any(|o| o == n) {
+                out.push(n.to_string());
             }
         };
         for n in names.iter().chain(&m.row) {
@@ -212,6 +216,11 @@ pub(crate) fn also(names: Vec<(String, Vec<String>)>, row: Vec<String>) {
 }
 
 fn instantiated(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let Some(src) = edges::rewrite(src, rows, params) else { return pointed(src, rows, params) };
+    Ok(Some(pointed(&src, rows, params)?.unwrap_or(src)))
+}
+
+fn pointed(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(src) = indexed(src, rows, params) else { return opened(src, rows, params) };
     Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
 }
@@ -301,6 +310,14 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     for r in rows.iter_mut() {
         *r = world.line(r.trim(), &mut row)?;
     }
+    // 辺の値の行（文書 32 の BA11）: 絵を描くための具体化も作っておく
+    let mut edges: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
+    for r in &own {
+        let Some(name) = world.templates.values().find(|t| t.line == *r).map(|t| t.name.clone()) else { continue };
+        if let Some(e) = world.edge(&name, &mut row) {
+            edges.insert(r.clone(), e);
+        }
+    }
     for name in &world.order {
         let m = &world.made[name];
         if let (Some(t), false) = (&m.text, m.inline) {
@@ -314,6 +331,11 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
             let body = world.templates[&i.name].body.from(0);
             i.text = Some(world.text(&body, &[], &mut row)?);
         }
+    }
+    for (r, e) in edges {
+        let Some(t) = world.templates.values().find(|t| t.line == r) else { continue };
+        let plain = || Info { name: t.name.clone(), params: Vec::new(), first: t.first, states: false, text: None, edge: None };
+        infos.entry(r).or_insert_with(plain).edge = Some(e);
     }
     let stated = row.iter().any(|n| world.templates.get(n).is_some_and(|t| t.states));
     for (old, new) in own.iter().zip(rows.iter()) {
@@ -814,7 +836,7 @@ impl<'a> World<'a> {
                     sure.or_else(|| used().find(|k| !((t.loose[j] || t.states) && k.label == kinds::POINT)))
                 };
                 let params = t.params.iter().enumerate().map(|(j, p)| (p.clone(), kind(j))).collect();
-                out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first, states: t.states, text: None });
+                out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first, states: t.states, text: None, edge: None });
             }
         }
         out

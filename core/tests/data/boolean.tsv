@@ -89,13 +89,13 @@
 84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	通る	00 は固定点、ほかは 3 周期
 85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	通る	3 周期
 86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	まだ	01 と 10 が同じ先へ行くので可逆でない
-87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	まだ	節は 3 個
+87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	通る	節は 3 個
 88	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(\lnot x\land f(0,y,z))\lor(x\land f(1,y,z))\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(1-x)f(0,y,z)+xf(1,y,z)\right)	真	通る	1 段ずつ開く式
 89	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Diamond_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\exists y\in P\left((x,y)\in R\right)\}	点 (1,0) (2,0)	まだ	
 90	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Box_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\forall y\in W\left((x,y)\in R\Rightarrow y\in P\right)\}	点 (1,0) (3,0)	まだ	3 は行き先が無いので入る
 91	BA10	U=(-1,0)\cup(0,1);;\operatorname{int}(\mathbb R\setminus\operatorname{int}(\mathbb R\setminus U))=U	U=(-1,0)\cup(0,1);;(-1,1)=U	偽	まだ	穴 0 が埋まる
-92	BA11	f(x,y)=x\oplus y;;\operatorname{entropy}(f)	-2\cdot\frac12\log_2\frac12	1	まだ	
-93	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)	-\frac14\log_2\frac14-\frac34\log_2\frac34	0.811278	まだ	
+92	BA11	f(x,y)=x\oplus y;;\operatorname{entropy}(f)	-2\cdot\frac12\log_2\frac12	1	通る	
+93	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)	-\frac14\log_2\frac14-\frac34\log_2\frac34	0.811278	通る	
 94	BA11	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(p(i,j)\oplus p(i+1,j)\oplus p(i+1,j)\oplus p(i+1,j+1)\oplus p(i+1,j+1)\oplus p(i,j+1)\oplus p(i,j+1)\oplus p(i,j)=0\right)	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(\operatorname{mod}(2p(i,j)+2p(i+1,j)+2p(i+1,j+1)+2p(i,j+1),2)=0\right)	真	通る	頂点から作った辺の XOR は、閉じた道で 0
 95	BA1	f(x,y)=x\lor\lnot y;;z=\frac{\partial f}{\partial x}	f(x,y)=x\lor\lnot y;;z=f(x,y)\oplus f(x\oplus1,y)	絵	通る	x によらない微分も、正方形の 4 点に描く
 96	BA1	y=\max\{t\in[0,1]\mid t^2\le x\}	y=\sup\{t\in[0,1]\mid t^2\le x\}	絵	通る	条件に座標の入った最大。√x と 1 の小さいほう
@@ -106,3 +106,16 @@
 101	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\operatorname{mle}(f);;g\left(\frac12,\frac12,\frac12\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(p)=\sum_{b\in\{0,1\}^3}f(b)\prod_{i=1}^{3}p_i^{b_i}(1-p_i)^{1-b_i};;g\left(\frac12,\frac12,\frac12\right)	5/8	通る	8 点のうち 5 点が 1
 102	BA4	f(x,y)=x\oplus y;;z=\frac{\partial}{\partial x}\operatorname{mle}(f)	z=1-2y	絵	通る	差分の XOR（いつも 1）とは違う
 103	BA4	f(x,y)=x\oplus y;;\operatorname{mle}(f)\left(\frac12,\frac14\right)=\frac34	\frac12+\frac14-2\cdot\frac12\cdot\frac14=\frac34	偽	通る	1/2
+104	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f;z,x,y)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot z\land f(x,y,0))\lor(z\land f(x,y,1));z,x,y\right)	絵	通る	順 (z,x,y) でも、z で分けた定義の式と同じ図
+105	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=\left(\lnot x\land f(0,y,z)\right)\lor\left(x\land f(1,y,z)\right)\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=\max(\min(1-x,f(0,y,z)),\min(x,f(1,y,z)))\right)	真	通る	決定図の 1 段を開く式
+106	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=\left(\lnot x\land f(1,y,z)\right)\lor\left(x\land f(0,y,z)\right)\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=\max(\min(1-x,f(1,y,z)),\min(x,f(0,y,z)))\right)	偽	通る	0 と 1 の枝を入れ替えた式。(1,0,0) で違う
+107	BA9	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=x(t)\lor\lnot x(t-2);;h(1)	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=\max(x(t),1-x(t-2));;h(1)	0	通る	¬x だけ 2 遅れると、[0,2) で 0
+108	BA9	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=x(t)\lor\lnot x(t-2);;h(2)	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=\max(x(t),1-x(t-2));;h(2)	1	通る	右の端は入らない
+109	BA9	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=x(t)\lor\lnot x(t-2)	x(t)=\begin{cases}1&t<0\\0&t\ge0\end{cases};;h(t)=x(t)\oplus\lnot x(t-2)\oplus\left(x(t)\land\lnot x(t-2)\right)	絵	通る	a∨b = a⊕b⊕ab の波形
+110	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)	f(x,y)=x\land y;;p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\};;-\sum_{b\in\{0,1\}}p(b)\log_2p(b)	0.811278	通る	割合を個数で数えた定義の和
+111	BA11	f(x,y)=x\oplus y;;\operatorname{entropy}(f)	f(x,y)=x\oplus y;;p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\};;-\sum_{b\in\{0,1\}}p(b)\log_2p(b)	1	通る	半々
+112	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)=1	f(x,y)=x\land y;;-\frac14\log_2\frac14-\frac34\log_2\frac34=1	偽	通る	0.8113 ビット
+113	BA11	G(x,y)=(x\land y,x\lor y);;\operatorname{entropy}(G)	-\frac14\log_2\frac14-\frac12\log_2\frac12-\frac14\log_2\frac14	3/2	通る	出力は (0,0)・(0,1) が 2 回・(1,1)
+114	BA11	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\phi(p)\oplus\phi(q)	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\operatorname{mod}(\phi(p_1,p_2)+\phi(q_1,q_2),2)	絵	通る	辺の値は、両端の頂点の値の ⊕
+115	BA11	\phi(i,j)=\operatorname{mod}(ij+i,2);;e(p,q)=\phi(p)\oplus\phi(q);;e((1,0),(2,0))	\phi(i,j)=\operatorname{mod}(ij+i,2);;\phi(1,0)\oplus\phi(2,0)	1	通る	1 は i が奇数で j が偶数の頂点
+116	BA11	e(p,q)=\operatorname{mod}(p_1q_2,2);;\forall i,j\in\{0,1,2\}\left(e((i,j),(i+1,j))\oplus e((i+1,j),(i+1,j+1))\oplus e((i,j+1),(i+1,j+1))\oplus e((i,j),(i,j+1))=0\right)	\forall i,j\in\{0,1,2\}\left(\operatorname{mod}(ij+(i+1)(j+1)+2i(j+1),2)=0\right)	偽	通る	直接書いた辺の値は、頂点の値の ⊕ とは限らない（左下の四角で 1）
