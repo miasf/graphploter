@@ -393,6 +393,10 @@ fn a_truth_that_depends_on_a_slider_inside_a_region_says_so() {
         assert!(yes.starts_with("成り立つ（真）（a = 2 のとき）"), "{rows:?}: {yes}");
         assert!(no.starts_with("成り立たない（偽）") && no.contains("a = 1 のとき"), "{rows:?}: {no}");
     }
+    // 両辺とも書いた組でも、数だけなら真偽（前は「図形なし（どの点も解）」）
+    let pair = |a: f64| Sheet::new(&["(a,0)=(2,0)"]).param("a", a).kind(0);
+    assert!(pair(2.0).starts_with("成り立つ（真）（a = 2 のとき）"), "{}", pair(2.0));
+    assert!(pair(1.0).starts_with("成り立たない（偽）（a = 1 のとき）"), "{}", pair(1.0));
     // スライダーの無い範囲では、条件を書かない
     let plain = kind(&["D=⦃(x,y)∣x^2+y^2<=2⦄", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi"]);
     assert!(!plain.contains("のとき"), "{plain}");

@@ -139,7 +139,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     if known.cols == 1 && known.rows == 1 {
         return None;
     }
-    if known.cols == 1 && (ordered || left.starts_with('(') && right.starts_with('(')) {
+    // 書いた組どうし (x, y) = (1, 2) は点の図・連立の行。両辺とも数なら、図ではなく真偽
+    if known.cols == 1 && (ordered || left.starts_with('(') && right.starts_with('(') && (vl.is_none() || vr.is_none())) {
         return None;
     }
     let size = vl.iter().chain(&vr).flat_map(|m| m.a.iter()).fold(1.0f64, |s, v| s.max(v.abs()));
