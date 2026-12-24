@@ -437,7 +437,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     }
     let f = super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?;
     let deep = deep_member(&f);
-    if !(judge::quantified(&f) && mentions(&f) || deep) {
+    // 複素数の集合が無くても、虚数単位の入った式の文（∀t ∈ ℝ, |e^{it}| = 1）は、決まるときだけ
+    if !(judge::quantified(&f) && (mentions(&f) || region::mentions_i(&f)) || deep) {
         return None;
     }
     let mut free = Vec::new();

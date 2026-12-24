@@ -152,13 +152,30 @@ pub(super) fn split(e: &Expr) -> (Expr, Expr) {
             _ => None,
         })
     };
-    let e = open(e);
+    let e = waves(&open(e));
     if real(&e) {
         return (e, ZERO);
     }
     let (a, b) = parts(&e, &real_name);
     let zero = |e: Expr| if vanishing(&e) { ZERO } else { e };
     (zero(tidy(a)), zero(tidy(b)))
+}
+
+/// 複素数の $\cos w$・$\sin w$・$\cosh w$・$\sinh w$ を、$e^{\pm iw}$・$e^{\pm w}$ の式に（実部と虚部に分けられるように）
+fn waves(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Call(f @ (Func::Cos | Func::Sin | Func::Cosh | Func::Sinh), v) = x else { return None };
+        if v.len() != 1 || !uses_i(&v[0]) || crate::set_image::complex::always_real(&v[0], &real_name) {
+            return None;
+        }
+        let i = || Expr::Const(Constant::I);
+        let w = waves(&v[0]);
+        let w = if matches!(f, Func::Cos | Func::Sin) { bin(BinOp::Mul, i(), w) } else { w };
+        let (p, q) = (call(Func::Exp, w.clone()), call(Func::Exp, neg(w)));
+        let sum = Expr::Bin(if matches!(f, Func::Cos | Func::Cosh) { BinOp::Add } else { BinOp::Sub }, Box::new(p), Box::new(q));
+        let two = Expr::Num(2.0);
+        Some(bin(BinOp::Div, sum, if *f == Func::Sin { bin(BinOp::Mul, two, i()) } else { two }))
+    })
 }
 
 /// 根号の中が 0 以上と分かる √ も入れて、値がいつも実数と分かる式か
@@ -291,6 +308,15 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
                 Some((s, body)) if is_complex(&s) => {
                     if let Some(f) = exists.then(|| solvable(z, &s, &body)).flatten() {
                         return Some(f);
+                    }
+                    // ∀z (f(z) ≠ c) は ¬∃z (f(z) = c)。値の無い z のある f は、[`solvable`] が読まない
+                    let equal = match &body {
+                        Formula::Ne(a, b) if !exists => Some(eq(a.clone(), b.clone())),
+                        Formula::Not(g) if !exists && single(g).is_some() => Some((**g).clone()),
+                        _ => None,
+                    };
+                    if let Some(f) = equal.and_then(|g| solvable(z, &s, &g)) {
+                        return Some(not(f));
                     }
                     if let Some(f) = substituted(*exists, z, &s, &body) {
                         return Some(f);
@@ -482,7 +508,7 @@ fn defined(e: &Expr) -> Option<Formula> {
     }
 }
 
-fn mentions_i(f: &Formula) -> bool {
+pub(super) fn mentions_i(f: &Formula) -> bool {
     let found = Cell::new(false);
     f.rewrite_exprs(&|e| {
         found.set(found.get() || uses_i(e));
@@ -653,7 +679,14 @@ struct Image {
 
 /// 式の集合 {f(t) ∣ 条件} に u + iv が入る条件
 fn image(point: &Expr, cond: &Formula, items: Vec<Formula>, u: &Expr, v: &Expr) -> Option<Formula> {
-    let bound = crate::bound::names(point, cond, &crate::expand::is_slider);
+    let mut bound = crate::bound::names(point, cond, &crate::expand::is_slider);
+    // 範囲を書いていない文字（{a + bi ∣ a² + b² ≤ 1}）も、要素と条件のどちらにもあって、決めていない名前なら、実数を動く
+    let (mut shown, mut used) = (Vec::new(), Vec::new());
+    point.collect_vars(&mut shown);
+    cond.collect_vars(&mut used);
+    bound.extend(shown.into_iter().filter(|n| used.contains(n) && !n.starts_with(' ') && !crate::expand::is_slider(n) && !crate::expand::is_defined(n)));
+    let mut seen = Vec::new();
+    bound.retain(|n| !seen.contains(n) && { seen.push(n.clone()); true });
     // 外の名前と重ならないように付け替える
     let renamed: Vec<(String, String)> = bound.iter().map(|n| (n.clone(), fresh(n))).collect();
     let to = |w: &str| renamed.iter().find(|(n, _)| n == w).map(|(_, m)| var(m));
@@ -951,8 +984,10 @@ fn factors(e: &Expr, names: &[String]) -> Option<Factors> {
         }
         Expr::Bin(BinOp::Pow, a, b) if matches!(**a, Expr::Const(Constant::E)) => Some(Factors { constant: one(), radial: None, power: (**b).clone() }),
         Expr::Call(Func::Exp, v) if v.len() == 1 => Some(Factors { constant: one(), radial: None, power: v[0].clone() }),
+        // aʷ = e^{w ln a}（a は正の数）
+        Expr::Bin(BinOp::Pow, a, b) if free(a) && is_number(a) && sign(a) == Some(1) => Some(Factors { constant: one(), radial: None, power: bin(BinOp::Mul, call(Func::Ln, (**a).clone()), (**b).clone()) }),
         // (e^{iθ})ⁿ
-        Expr::Bin(BinOp::Pow, a, b) if matches!(**b, Expr::Num(n) if n.fract() == 0.0 && n.abs() < 1e6) => {
+        Expr::Bin(BinOp::Pow, a, b) if matches!(**b, Expr::Num(n) if n.fract() == 0.0 && n.abs() < 1e6) && uses_i(a) => {
             let f = go(a)?;
             (f.radial.is_none() && is(&f.constant, 1.0)).then(|| Factors { power: bin(BinOp::Mul, (**b).clone(), f.power.clone()), ..f })
         }
@@ -1063,8 +1098,13 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
         return None;
     }
     let used = |e: &Expr| im.names.iter().any(|n| e.uses_var(n));
+    // ρ = r²・r⁴ …（r は 1 つの文字）
+    let (radial, squared) = match f.radial {
+        Some(Expr::Bin(BinOp::Pow, a, b)) if matches!(*a, Expr::Var(_)) && matches!(*b, Expr::Num(n) if n > 0.0 && n % 2.0 == 0.0) => (Some(*a), true),
+        g => (g, false),
+    };
     // ρ の文字と、ρ = a r + b（`exp` なら e^{a r + b}）
-    let (radius, exp, extra) = match (&f.radial, used(&grow)) {
+    let (radius, exp, extra) = match (&radial, used(&grow)) {
         (Some(g), false) => (Some(one_name(g, &im.names)?), false, grow),
         (None, true) => (Some(one_name(&grow, &im.names)?), true, ZERO),
         (None, false) => (None, false, grow),
@@ -1076,8 +1116,16 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
         }
     }
     // 条件を、文字ごとに分ける
+    let mut items = im.items.clone();
+    if let (Some((n, ..)), true) = (&radius, squared) {
+        // r の範囲が全部のときだけ、r² を 0 以上の新しい文字とみなす
+        if items.iter().any(|f| f_uses(f, n)) {
+            return None;
+        }
+        items.push(chain(var(n), Rel::Ge, ZERO));
+    }
     let (mut on_radius, mut on_angle, mut common) = (Vec::new(), Vec::new(), Vec::new());
-    for f in &im.items {
+    for f in &items {
         let mut names = Vec::new();
         f.collect_vars(&mut names);
         names.retain(|n| im.names.contains(n));
@@ -1201,6 +1249,12 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
     }
     common.push(or(out));
     Some(and(common))
+}
+
+fn f_uses(f: &Formula, n: &str) -> bool {
+    let mut names = Vec::new();
+    f.collect_vars(&mut names);
+    names.iter().any(|m| m == n)
 }
 
 /// 数だけの条件なら、真か偽かに
@@ -1357,6 +1411,8 @@ fn onto(f: &Expr, z: &str, u: &Expr, v: &Expr) -> Option<Formula> {
     let not_at = |points: &[(f64, f64)]| and(points.iter().map(|(a, b)| not(and(vec![relation(u.clone(), Rel::Eq, num(*a)), relation(v.clone(), Rel::Eq, num(*b))]))).collect());
     let inner = match f {
         Expr::Bin(BinOp::Pow, a, b) if matches!(**a, Expr::Const(Constant::E)) => (Func::Exp, &**b),
+        // 1 でない正の数の累乗 aʷ = e^{w ln a}
+        Expr::Bin(BinOp::Pow, a, b) if free(a) && is_number(a) && sign(a) == Some(1) && sign(&sub((**a).clone(), Expr::Num(1.0))).is_some_and(|k| k != 0) => (Func::Exp, &**b),
         Expr::Call(g, args) if args.len() == 1 => (*g, &args[0]),
         _ => return None,
     };
