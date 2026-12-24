@@ -5422,7 +5422,7 @@ fn knot_line(source: &str, params: &Params, space: &Space) -> Result<Plot, Strin
     };
     if op == "tube" {
         let sets = curve(first)?;
-        let p = Program::compile_with(&crate::expand::expand(second, params)?, &[], params).map_err(|_| "管の半径 r は、数とパラメータだけで書いてください".to_string())?;
+        let p = Program::compile_with(&crate::expand::expand(second, params)?, &[], params).map_err(|err| crate::eval::param_error(err, || "管の半径 r は、数とパラメータだけで書いてください".to_string()))?;
         crate::expand::note_params(p.used_params());
         let mut o = [C::new(0.0, 0.0)];
         p.eval_batch(&[], &mut o);
@@ -5495,7 +5495,7 @@ fn epicycles_line(source: &str, params: &Params) -> Result<Plot, String> {
         return Err(usage.into());
     }
     let number = |e: &Expr, what: &str| -> Result<f64, String> {
-        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("{what}は、数とパラメータだけで書いてください"))?;
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|err| crate::eval::param_error(err, || format!("{what}は、数とパラメータだけで書いてください")))?;
         crate::expand::note_params(p.used_params());
         let mut o = [C::new(0.0, 0.0)];
         p.eval_batch(&[], &mut o);
@@ -5545,7 +5545,7 @@ fn epicycle_samples(gamma: &Expr, params: &Params, m: usize) -> Result<Vec<C>, S
         let [x, y] = xy.as_slice() else { return Err("周転円の点は 2 次元 (x, y) にしてください".into()) };
         let mut v = [0.0; 2];
         for (k, c) in [x, y].into_iter().enumerate() {
-            let p = Program::compile_with(c, &[], params).map_err(|_| "周転円の点の座標は、数とパラメータだけで書いてください".to_string())?;
+            let p = Program::compile_with(c, &[], params).map_err(|err| crate::eval::param_error(err, || "周転円の点の座標は、数とパラメータだけで書いてください".to_string()))?;
             crate::expand::note_params(p.used_params());
             let mut o = [C::new(0.0, 0.0)];
             p.eval_batch(&[], &mut o);
@@ -8294,7 +8294,7 @@ pub fn eval_constant_complex(source: &str, params: &Params) -> Result<C, String>
 
 fn eval_constant_complex_inner(source: &str, params: &Params) -> Result<C, String> {
     let e = parse_at(source, 0, params)?;
-    let prog = Program::compile_with(&e, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+    let prog = Program::compile_with(&e, &[], params).map_err(|err| crate::eval::param_error(err, || "数値と、pi などの定数・パラメータだけで書いてください".to_string()))?;
     let mut out = [C::new(0.0, 0.0)];
     prog.eval_batch(&[], &mut out);
     if out[0].re.is_finite() && out[0].im.is_finite() {

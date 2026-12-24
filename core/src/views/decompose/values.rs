@@ -1054,7 +1054,7 @@ fn rounded(x: &mut Expander, args: &[Expr], choose: bool) -> Result<Val, String>
     if n != a.cols || b.a.len() != n || n < 2 {
         return Err(format!("{name}(A, b, 桁の数) の A は正方行列、b は同じ大きさのベクトルにしてください"));
     }
-    let numbers = |g: &[Expr]| crate::expand::numbers(g, x.params).ok_or_else(|| format!("{name} の成分は、数とスライダーだけで書いてください"));
+    let numbers = |g: &[Expr]| crate::expand::numbers(g, x.params).ok_or_else(|| crate::eval::only_numbers(g, x.params, || format!("{name} の成分は、数とスライダーだけで書いてください")));
     let (a, b) = (numbers(&a.a)?, numbers(&b.a)?);
     crate::expand::add_note(&format!("1 回計算するたびに {d} 桁に丸めた消去の答え（{}）", if choose { "割る数に、列でいちばん大きい成分を選ぶ" } else { "割る数を選ばない" }));
     match core::rounded_solve(n, &a, &b, d, choose) {

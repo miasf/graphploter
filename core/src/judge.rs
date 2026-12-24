@@ -130,6 +130,9 @@ pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, S
             used.retain(|v| params.contains_key(v));
             Some((crate::belongs::holds(&f, params)?, used))
         })?;
+        // 行列・関数の定義の中のスライダーも
+        let mut used = used;
+        crate::expand::reached_by(&f, params).into_iter().for_each(|n| if !used.contains(&n) { used.push(n) });
         report(Answer::Known(t, Vec::new()), &used, params)
     })
 }

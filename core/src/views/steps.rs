@@ -388,7 +388,7 @@ fn start(row: &Row, arg: &Arg) -> Result<Start, String> {
     }
     if let [one] = parts.as_slice() {
         if crate::parser::uses_i(one) {
-            let p = row.compile(one, &[]).map_err(|_| "歩みの初めの点は、数とスライダーだけで書いてください".to_string())?;
+            let p = row.compile(one, &[]).map_err(|err| crate::eval::param_error(err, || "歩みの初めの点は、数とスライダーだけで書いてください".to_string()))?;
             let mut out = [num_complex::Complex64::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
             if out[0].re.is_finite() && out[0].im.is_finite() && !as_real(out[0]).is_finite() {

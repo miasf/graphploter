@@ -143,3 +143,17 @@ fn sliders_inside_matrices_are_counted() {
         assert_eq!(s.used_sliders(row).unwrap(), ["k"], "{row}");
     }
 }
+
+/// 答えに、行列の中のスライダーの今の値を書く。スライダーがまだ無ければ、その名前の誤り（画面が、届くまで赤字を出さずに待つ）
+#[test]
+fn answers_say_which_slider_value_they_are_for() {
+    let at = |row: &str, a: &str| Sets::new().set("line=true").slider("a", a.parse().unwrap()).def("A=⟦2,a;1,2⟧").read(row).unwrap_or_else(|e| format!("誤り: {e}"));
+    for row in ["{invertible}(A)", "@det A≠0⇔@ker A=@fracpart(0)", "@rank A=2⇔@det A=3", "@det A≠0⇔@det A=3", "A^(-1)∈ℚ^(2×2)"] {
+        let k = at(row, "1");
+        assert!(k.starts_with("成り立つ（真）") && k.contains("（a = 1 のとき）"), "{row}: {k}");
+    }
+    let k = at("{invertible}(A)", "4");
+    assert!(k.starts_with("成り立たない（偽）") && k.contains("（a = 4 のとき）"), "{k}");
+    let k = read(&["A=⟦2,a;1,2⟧"], "{invertible}(A)");
+    assert!(k.contains("変数 'a' はここでは使えません"), "{k}");
+}

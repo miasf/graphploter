@@ -66,7 +66,7 @@ fn numbers(row: &Row, text: &str) -> Result<Numbers, String> {
             (out[0].re.is_finite() && out[0].im.is_finite()).then_some((out[0].re, out[0].im))
         })
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| format!("{text} の成分は、数とスライダーだけで書いてください"))?;
+        .ok_or_else(|| crate::eval::only_numbers(&items, row.params, || format!("{text} の成分は、数とスライダーだけで書いてください")))?;
     Ok(Numbers { rows, cols, a, items })
 }
 

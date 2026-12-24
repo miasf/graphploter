@@ -403,6 +403,8 @@ fn numbers(a: &Rows) -> Option<Matrix> {
 struct Found {
     a: Rows,
     label: String,
+    /// 成分の式から行き着くスライダー
+    used: Vec<String>,
     /// 成分ごとの書き戻し先（つかめる列）
     write: Vec<Write>,
     /// 定義の行の名前
@@ -423,7 +425,7 @@ fn entries(row: &Row, e: &Expr) -> Result<Option<Rows>, String> {
         return Err("今の値では、この行列の成分に値がありません（0 で割っています）".into());
     }
     if Matrix::from_items(rows, cols, &items, row.params).is_none() {
-        return Err("条件の表の行列は、成分を数とスライダーだけで書いてください（複素数・座標は使えません）".into());
+        return Err(crate::eval::only_numbers(&items, row.params, || "条件の表の行列は、成分を数とスライダーだけで書いてください（複素数・座標は使えません）".into()));
     }
     if rows > MAX || cols > MAX {
         return Err(format!("条件の表は {MAX}×{MAX} まで（{rows}×{cols} です）"));
@@ -495,7 +497,7 @@ fn found(row: &Row) -> Result<Option<Found>, String> {
         let e = crate::parser::parse_with(&t, &names).map_err(|e| e.to_string())?;
         let Some(a) = entries(row, &e)? else { return Err(format!("{t} は行列ではありません（可逆かどうかは、行列について言う言葉です）")) };
         let size = a.len() * a[0].len();
-        return Ok(Some(Found { write: writes(row, &e, true, size), a, label: crate::equation::matrix_label(&e), name: None, stated: true }));
+        return Ok(Some(Found { used: crate::expand::reached_in(&e, row.params), write: writes(row, &e, true, size), a, label: crate::equation::matrix_label(&e), name: None, stated: true }));
     }
     if row.settings.text(SHOW) != Some(EQUIV) {
         return Ok(None);
@@ -509,7 +511,7 @@ fn found(row: &Row) -> Result<Option<Found>, String> {
     };
     let Some(a) = entries(row, &e)?.filter(|a| a[0].len() > 1) else { return Ok(None) };
     let size = a.len() * a[0].len();
-    Ok(Some(Found { write: writes(row, &e, name.is_some() || matches!(e, Expr::Matrix { .. }), size), a, label: crate::equation::matrix_label(&e), name, stated: false }))
+    Ok(Some(Found { used: crate::expand::reached_in(&e, row.params), write: writes(row, &e, name.is_some() || matches!(e, Expr::Matrix { .. }), size), a, label: crate::equation::matrix_label(&e), name, stated: false }))
 }
 
 /// $\lambda_k(H)$ だけの行: 値を種類の文に出す（図は `det A` の行と同じく、高さがその値の平面）
@@ -538,9 +540,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let (m, n) = (f.a.len(), f.a[0].len());
     let l = &f.label;
     let truth = lines[0].truth;
+    // 成分のスライダーの今の値での答え
+    let when = || crate::claim::when_text(&f.used, row.params);
     let kind = match (f.stated, truth) {
-        (true, Truth::Yes) => format!("成り立つ（真）: {l} は可逆"),
-        (true, Truth::No) => format!("成り立たない（偽）: {l} は可逆でない"),
+        (true, Truth::Yes) => format!("成り立つ（真）: {l} は可逆{}", when()),
+        (true, Truth::No) => format!("成り立たない（偽）: {l} は可逆でない{}", when()),
         (true, Truth::Absent) => format!("成り立たない（偽）: {l} は {m}×{n} で正方行列でない"),
         (true, Truth::Unsure) => "決められません: 0 かどうかを決められない数があります".into(),
         (false, Truth::Absent) => format!("{l} と、可逆の条件（長方形では分かれる）"),
@@ -655,7 +659,8 @@ fn integral(row: &Row) -> Result<Option<String>, String> {
     };
     let Some((r, c, items)) = value else { return Ok(None) };
     crate::expand::note_names(&items);
-    let told = |inside: bool, why: String| Some(if inside == (sign == '∈') { format!("成り立つ（真）（{why}）") } else { format!("成り立たない（偽）（{why}）") });
+    let when = crate::claim::when_text(&crate::expand::reached_in(&e, row.params), row.params);
+    let told = |inside: bool, why: String| Some(if inside == (sign == '∈') { format!("成り立つ（真）{when}（{why}）") } else { format!("成り立たない（偽）{when}（{why}）") });
     if (r, c) != (rows, cols) {
         return Ok(told(false, format!("左辺は {r}×{c} の行列")));
     }

@@ -74,6 +74,12 @@ pub fn param_error_in(expr: &Expr, vars: &[&str], params: &Params) -> Option<Str
     Some(format!("変数 '{first}' はここでは使えません（パラメータとして定義してください）"))
 }
 
+/// 数とスライダーだけの所に、数にならない式 `items` があるときの誤り: 決めていない文字があれば、その名前の誤り（画面が「スライダーを追加」を出し、
+/// まだ届いていないスライダーなら赤字を出さずに待つ）。無ければ `other`
+pub fn only_numbers(items: &[Expr], params: &Params, other: impl FnOnce() -> String) -> String {
+    param_error_in(&Expr::list(items.to_vec()), &[], params).unwrap_or_else(other)
+}
+
 /// 誤り「変数 'first' はここでは使えません」の、ほかの決めていない名前 `more` を足す（行の全体から集めた名前。
 /// [`crate::equation::compile_with`]。BF23）。`first` の新しい記録に足し、無ければ作る
 pub fn note_more_unknown(first: &str, more: Vec<String>, params: &Params) {

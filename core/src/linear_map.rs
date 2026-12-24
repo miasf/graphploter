@@ -330,7 +330,7 @@ pub fn from_expr_grouped(e: &Expr, params: &Params, staged: bool, lead: usize) -
         return Err(format!("線形写像の図は 2×2・3×3 の行列で描けます（今は {rows}×{cols}）"));
     }
     let Some(m) = Matrix::from_items(rows, cols, &items, params) else {
-        return Err(format!("線形写像 {label} の行列の成分は、数とパラメータだけで書いてください"));
+        return Err(crate::eval::only_numbers(&items, params, || format!("線形写像 {label} の行列の成分は、数とパラメータだけで書いてください")));
     };
     let split = stage_factors(e, params, rows, lead).unwrap_or_default();
     // 段が多すぎてまとめるときは、「順に写す」がオンのときだけ名前を残す（説明の「まとめて写します」に使う）

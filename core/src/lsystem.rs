@@ -204,7 +204,7 @@ pub fn segment_count(pts: &[[f64; 3]]) -> usize {
 
 /// 数とパラメータだけの式の値（実数）
 fn number(e: &Expr, params: &Params, what: &str) -> Result<f64, String> {
-    let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("L システムの{what}は、数とパラメータだけで書いてください"))?;
+    let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|err| crate::eval::param_error(err, || format!("L システムの{what}は、数とパラメータだけで書いてください")))?;
     crate::expand::note_params(p.used_params());
     let mut o = [C::new(0.0, 0.0)];
     p.eval_batch(&[], &mut o);

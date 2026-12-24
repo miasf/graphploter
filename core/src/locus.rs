@@ -311,7 +311,7 @@ fn range_args(args: &[Expr], var: &str, params: &Params) -> Result<(Option<(f64,
         if let Some(s) = e.infinity_sign() {
             return Ok(s as f64 * f64::INFINITY);
         }
-        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("範囲の{what}は、数とパラメータだけで書いてください"))?;
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|err| crate::eval::param_error(err, || format!("範囲の{what}は、数とパラメータだけで書いてください")))?;
         crate::expand::note_params(p.used_params());
         let mut o = [C::new(0.0, 0.0)];
         p.eval_batch(&[], &mut o);

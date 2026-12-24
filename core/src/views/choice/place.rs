@@ -81,7 +81,7 @@ impl Ends {
             return Ok(f64::INFINITY * s as f64);
         }
         let e = x.scalar(e)?;
-        let v = x.constant_value(&e).filter(|c| c.im == 0.0).map(|c| c.re).ok_or("選ぶ集合の端は、数とスライダーだけで書いてください")?;
+        let v = x.constant_value(&e).filter(|c| c.im == 0.0).map(|c| c.re).ok_or_else(|| crate::eval::only_numbers(std::slice::from_ref(&e), x.params, || "選ぶ集合の端は、数とスライダーだけで書いてください".into()))?;
         self.known.push((v, e));
         Ok(v)
     }
@@ -162,7 +162,10 @@ pub(super) fn place(x: &mut Expander, set: &SetE) -> Result<Place, String> {
             let Expr::Tuple(cs) = x.scalar(i)? else { return Err("選ぶ集合の点を、組 (a, b) で書いてください".into()) };
             let p = cs
                 .into_iter()
-                .map(|c| x.constant_value(&c).filter(|v| v.im == 0.0).map(|v| (v.re, c)).ok_or("選ぶ集合の点は、数とスライダーだけで書いてください"))
+                .map(|c| match x.constant_value(&c).filter(|v| v.im == 0.0) {
+                    Some(v) => Ok((v.re, c)),
+                    None => Err(crate::eval::only_numbers(&[c], x.params, || "選ぶ集合の点は、数とスライダーだけで書いてください".into())),
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             out.push(p);
         }

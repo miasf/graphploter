@@ -1297,7 +1297,9 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
         return over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v))));
     }
     crate::views::note_sliders(source, params);
-    let used: Vec<String> = sizes(&f).into_iter().chain(free).filter(|n| params.contains_key(n)).collect();
+    // 行列の定義の中のスライダーも（A の成分の a）
+    let mut used: Vec<String> = Vec::new();
+    sizes(&f).into_iter().chain(free).filter(|n| params.contains_key(n)).chain(crate::expand::reached_by(&f, params)).for_each(|n| if !used.contains(&n) { used.push(n) });
     crate::expand::note_params(&used);
     let found = match decide(&f, params) {
         Ok(v) => v,

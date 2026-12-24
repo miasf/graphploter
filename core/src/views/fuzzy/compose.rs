@@ -121,7 +121,7 @@ fn title(text: &str, other: &str) -> String {
 fn numbers(row: &Row, v: &[Expr]) -> Result<Vec<f64>, String> {
     v.iter()
         .map(|e| {
-            let p = row.compile(e, &[]).map_err(|_| "合成の表は、数とスライダーだけで書いてください".to_string())?;
+            let p = row.compile(e, &[]).map_err(|err| crate::eval::param_error(err, || "合成の表は、数とスライダーだけで書いてください".to_string()))?;
             let mut out = [num_complex::Complex64::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
             Ok(crate::eval::as_real(out[0]))

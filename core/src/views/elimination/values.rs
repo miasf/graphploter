@@ -156,7 +156,7 @@ pub(super) const BIG: &str = "計算が大きすぎます（成分の分数の�
 fn matrix(x: &mut Expander, arg: &Expr, what: &str) -> Result<Numbers, String> {
     let v = x.scalar(arg)?;
     let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列を書いてください"))?;
-    Numbers::read(m.rows, m.cols, &m.items, x.params).ok_or_else(|| format!("{what} の行列の成分は、数とスライダーだけで書いてください"))
+    Numbers::read(m.rows, m.cols, &m.items, x.params).ok_or_else(|| crate::eval::only_numbers(&m.items, x.params, || format!("{what} の行列の成分は、数とスライダーだけで書いてください")))
 }
 
 fn back<F: Shown>(f: &F, g: &Grid<F::E>) -> Expr {

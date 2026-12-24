@@ -4400,7 +4400,7 @@ impl<'a> Expander<'a> {
             if o == "span" {
                 let m = self.span_columns(vs)?;
                 let Some(a) = crate::linalg::Matrix::from_items(m.rows, m.cols, &m.items, self.params) else {
-                    return Err("span{…} のベクトルの成分は、数とパラメータだけで書いてください".into());
+                    return Err(crate::eval::only_numbers(&m.items, self.params, || "span{…} のベクトルの成分は、数とパラメータだけで書いてください".into()));
                 };
                 return Ok(a.rank());
             }
@@ -4420,7 +4420,7 @@ impl<'a> Expander<'a> {
         let m = self.mat(inner, &format!("@{op}"))?;
         // 成分の式が有理数の計算なら、正確に掃き出す（`1/3` を f64 の有限小数にしない。#350）
         let Some(a) = crate::linalg::Matrix::from_items(m.rows, m.cols, &m.items, self.params) else {
-            return Err("階数・次元を求める行列の成分は、数とパラメータだけで書いてください".into());
+            return Err(crate::eval::only_numbers(&m.items, self.params, || "階数・次元を求める行列の成分は、数とパラメータだけで書いてください".into()));
         };
         let rank = a.rank();
         Ok(if kind == "ker" { m.cols - rank } else { rank })

@@ -697,7 +697,7 @@ impl Row<'_> {
         self.exprs(text)?
             .iter()
             .map(|e| {
-                let p = self.compile(e, &[]).map_err(|_| format!("{what}は、数とスライダーだけで書いてください"))?;
+                let p = self.compile(e, &[]).map_err(|err| crate::eval::param_error(err, || format!("{what}は、数とスライダーだけで書いてください")))?;
                 let mut out = [num_complex::Complex64::new(0.0, 0.0)];
                 p.eval_batch(&[], &mut out);
                 let v = crate::eval::as_real(out[0]);
