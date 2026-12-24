@@ -10295,6 +10295,7 @@
       added.set(si, row)
       if (!view) schedule(row, 0)
     }
+    if (notes.after) pushItem(newItem('', { ...noteRow(notes.after), folder }))
     if (view) {
       if (!sameLog(log2d, sample.log ?? LINEAR)) {
         log2d = sample.log ?? LINEAR

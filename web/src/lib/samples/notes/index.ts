@@ -2,6 +2,7 @@
 // サンプルのファイルには書かない（分け直しの担当と同じ行を触らないため）。題を変えたら、この表の題も直す（sampleNotes.test.ts が落ちる）。
 //
 // 書き方: 3 行・120 字くらいまで。1 行目 = 何の図か、2 行目 = どこを動かすと何が変わるか、3 行目 = なぜか（または確かめ方）。
+// 3 行目は、式の後ろの行に分けて置く（3 行を上に置くと、幅 390 の画面で初めの式が外へ出るため）。はじめの 2 行は、幅 390 で 5 行に折れるまで。
 // 数・動きは、その例を本当に動かして確かめてから書く。スライダーは「スライダー $a$」と書く（名前がその例にあるかをテストが見る）。
 import type { Sample, SampleItem } from '../../samples'
 import { sampleNote } from '../../noteText.ts'
@@ -33,14 +34,16 @@ const table = new Map(Object.values(NOTE_FIELDS).flatMap((list) => list.map((e) 
 
 /**
  * サンプルを開いたとき、式の一番上に置く文（空なら置かない）と、足す行の前に置く文。
+ * 表の文は、はじめの 2 行を一番上に、3 行目から後を最後の式の後ろ（`after`）に置く。
  * 一番上の文の順番は、`sample.note` → 表 → 題から作る文。`builtin` でない例（自分のサンプル）は、題が同じでも表を引かない。
  * 例の行の中にメモの行（options.note）があれば、題から作る文は足さない（保存した説明と二重になるため）。
  * `adding` は本当に足す行（すでにあるパラメータは足さない）。足さない行の前の文は、その次に足す行の前へ移す
  */
-export function sampleNotes(sample: Sample, builtin: boolean, adding: readonly SampleItem[]): { top: string; before: Map<SampleItem, string> } {
+export function sampleNotes(sample: Sample, builtin: boolean, adding: readonly SampleItem[]): { top: string; before: Map<SampleItem, string>; after: string } {
   const entry = builtin ? table.get(sample.label) : undefined
   const ownRows = sample.items.some((si) => si.options?.note !== undefined)
-  const top = sample.note ?? entry?.[1] ?? (ownRows ? '' : sampleNote(sample.label))
+  const lines = sample.note === undefined ? (entry?.[1].split('\n') ?? []) : []
+  const top = sample.note ?? (entry ? lines.slice(0, 2).join('\n') : undefined) ?? (ownRows ? '' : sampleNote(sample.label))
   const before = new Map<SampleItem, string>()
   let waiting: string[] = []
   sample.items.forEach((si, k) => {
@@ -50,5 +53,5 @@ export function sampleNotes(sample: Sample, builtin: boolean, adding: readonly S
     before.set(si, waiting.join('\n'))
     waiting = []
   })
-  return { top, before }
+  return { top, before, after: lines.slice(2).join('\n') }
 }

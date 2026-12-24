@@ -83,6 +83,14 @@ for (const [label, top, before] of entries) {
   check(top.includes(label) || top === sampleNote(label), false, `${label} は題のくり返し`)
 }
 
+// 上に置く 2 行は、幅 390 の画面で 6 行までに折れる長さ（それより長いと、初めの式が画面の外へ出る）。
+// 欄は 1 行に全角で 15 字ほど（フォルダの中の行）（2026-12-24 に Chrome で測った）。行の高さは打ったままの字で決まるので、LaTeX の字も数える
+const wrapped = (text: string) =>
+  text.split('\n').reduce((n, l) => n + Math.ceil([...l].reduce((w, c) => w + (c.charCodeAt(0) < 0x2000 ? 0.5 : 1), 0) / 15), 0)
+for (const [label, top] of entries) check(wrapped(top.split('\n').slice(0, 2).join('\n')) <= 6, true, `${label} の上の 2 行が長い`)
+check(wrapped('あ'.repeat(90)), 6, '6 行に折れる')
+check(wrapped('あ'.repeat(91)), 7, '7 行に折れる')
+
 // 文の見張り: 正しい文は通り、誤りのある文は落ちる（同じ数だけ）
 const good = ['丸の図。\nスライダー $a$ を 2 にすると $x^2$ になる。', String.raw`$\frac{1}{2}$ と $\{1,2\}$`, String.raw`スライダー $\tau$ で太さが変わる`, '数式の無い文', 'スライダーで動かす']
 const bad = ['丸の図。\nスライダー $b$ を 2 にする', String.raw`$\frac{1}{2$ が開いたまま`, String.raw`$\nosuchcommand$`, '$x が閉じない', '1\n2\n3\n4', 'あ'.repeat(131), String.raw`外の \frac は字`, ' 端の空白', 'なんと丸になる', '$x\ny$']
@@ -99,7 +107,11 @@ check(sampleNotes({ ...plain, items: [row('', { options: { note: 'メモ' } }), 
 if (entries.length > 0) {
   const [label, top] = entries[0]
   const s = byLabel.get(label)!
-  check(sampleNotes(s, true, s.items).top, top, '表の文')
+  const shown = sampleNotes(s, true, s.items)
+  check([shown.top, shown.after].join('\n'), top, '表の文（はじめの 2 行が上、3 行目が式の後ろ）')
+  check(shown.top.split('\n').length, 2, '上は 2 行')
+  check(sampleNotes({ ...s, note: '上書き' }, true, s.items).after, '', 'note のある例には後ろの文を足さない')
+  check(sampleNotes(s, false, s.items).after, '', '自分のサンプルには後ろの文を足さない')
   check(sampleNotes({ ...s, note: '上書き' }, true, s.items).top, '上書き', 'note が表より先')
   check(sampleNotes(s, false, s.items).top, sampleNote(label), '自分のサンプルは、題が同じでも表を引かない')
 }
@@ -109,7 +121,7 @@ const withBefore = entries.filter((e) => e[2] !== undefined)
 for (const [label, top, before] of withBefore) {
   const s = byLabel.get(label)!
   const all = sampleNotes(s, true, s.items)
-  check(all.top, top, `${label} の一番上`)
+  check([all.top, all.after].join('\n'), top, `${label} の一番上と後ろ`)
   check([...all.before].map(([si, t]) => [s.items.indexOf(si), t]), Object.entries(before!).map(([k, t]) => [Number(k), t]), `${label} の間の文`)
   // 初めの間の文の行が、もうあるパラメータで足されないとき
   const k = Number(Object.keys(before!)[0])
