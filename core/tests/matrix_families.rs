@@ -117,6 +117,8 @@ fn statements_about_every_size() {
         ("J_(n)^(3)=n^(2)J_(n)", true),
         ("J_(n)^(3)=n^(3)J_(n)", false),
         ("K_(n)^(T)=K_(n)", true),
+        ("K_(n)=K_(n)^(T)", true),
+        ("K_(n)=M_(n)", false),
         ("L_(n)^(T)=L_(n)", false),
         ("L_(n)L_(n)^(-1)=I_(n)", true),
         ("L_(n)L_(n)^(T)=I_(n)", false),
@@ -175,6 +177,9 @@ fn statements_about_every_size() {
 fn matrices_for_every_size() {
     let l = family("L", "@cases(1, i>=j; 0)");
     assert_eq!(exact(&[&l], &[], "L_(n)^(-1)").0, r"\left(\begin{cases}1 & i=j\\0 & j=i+1\\-1 & j=i-1\\0 & |i-j|>1\end{cases}\right)_{i,j=1}^{n}");
+    let t = family("T", "@cases(2, i=j; -1, abs(i-j)=1; 0)");
+    let got = exact(&[&t], &[], "T_(n)^(-1)").0;
+    assert!(got.contains("i(n-j+1)}{n+1}"), "{got}");
     let c = family("C", "@cases(2, i=j; 1)");
     assert_eq!(exact(&[&c], &[], "C_(n)^(-1)").0, r"\left(\begin{cases}\frac{n}{n+1} & i=j\\-\frac{1}{n+1} & i\ne j\end{cases}\right)_{i,j=1}^{n}");
     // 端の行だけ違う逆行列・値の後ろにカンマのある場合分け・ギリシャ文字の後ろの文字
@@ -257,6 +262,37 @@ fn letters_do_not_leak() {
     assert_eq!(v(&[&k, "a_(n)=@det K_(n)"], "a_9"), 9.0);
     let r = family("R", "i+j");
     assert_eq!([1, 2, 3, 10].map(|m| v(&[&r, "a_(n)=@det R_(n)"], &format!("a_({m})"))), [2.0, -1.0, 0.0, 0.0]);
+}
+
+/// 番号ごとの行・関数・名前を決める行は、等式の主張と読まない。番号は、同じ名前のスライダーに捕まらない
+#[test]
+fn lines_that_name_something() {
+    let (k, f) = (family("K", "max (i,j)"), family("F", "@cases(1, i=j; 1, j=i+1; -1, i=j+1; 0)"));
+    let value = |defs: &[&str], n: f64, row: &str| {
+        let params: Params = [("n".to_string(), num_complex::Complex64::new(n, 0.0))].into();
+        let mut rows = [row.to_string()];
+        let _d = graph_core::generic::install(&defs.join("\n"), &mut rows, &params).unwrap();
+        graph_core::equation::eval_constant(&rows[0]).unwrap_or_else(|e| panic!("{row}: {e}"))
+    };
+    for n in [2.0, 5.0] {
+        assert_eq!(value(&[&k, "a_(n)=@det K_(n)"], n, "a_7"), 7.0);
+        assert_eq!(value(&[&k, "a_(n)=@det K_(n)"], n, "a_1+a_2+a_3"), 2.0);
+        // 閉じた式の無い数列は、今までどおり 6 次まで
+        assert_eq!(value(&[&f, "b_(n)=@det F_(n)"], n, "b_5"), 8.0);
+    }
+    for (defs, row) in [(vec![&k], "a_(n)=@det K_(n)"), (vec![&f], "b_(n)=@det F_(n)")] {
+        let s = with(&defs.iter().map(|d| d.as_str()).collect::<Vec<_>>());
+        for s in [s.clone(), s.slider("n", 3.0)] {
+            // 同じ名前のスライダーがあると読めないのは、ふつうの数列の行も同じ
+            let Ok(got) = s.read(row) else {
+                assert!(s.read("a_(n)=n^(2)").is_err(), "{row}");
+                continue;
+            };
+            assert!(!got.contains("（偽）") && !got.contains("（真）"), "{row}: {got}");
+        }
+    }
+    let s = with(&[&k]);
+    assert!(!s.read("c=@det K_(n)").is_ok_and(|k| k.contains("（偽）")));
 }
 
 #[test]

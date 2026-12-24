@@ -363,7 +363,9 @@ fn letter(v: &str, n: &str) -> String {
 }
 
 /// 行が使う大きさの文字（行列族の添字。1 つに決まらなければ None）
-fn size_letter(book: &Book, line: &str) -> Option<String> {
+///
+/// `free` なら、同じ名前のスライダーがあってもよい（数列の行の番号）
+fn size_letter(book: &Book, line: &str, free: bool) -> Option<String> {
     let s = Scan::new(line)?;
     let mut found: Option<String> = None;
     for k in 0..s.len_tokens() {
@@ -381,7 +383,7 @@ fn size_letter(book: &Book, line: &str) -> Option<String> {
             }
         }
     }
-    let n = found.filter(|n| !book.params.contains_key(n))?;
+    let n = found.filter(|n| free || !book.params.contains_key(n))?;
     // Σ・∃ などが束縛した文字は、大きさではない
     let bound = (0..s.len_tokens()).any(|b| matches!(s.tok(b), Some(Tok::Op(_))) && s.tok(b + 1) == Some(&Tok::LParen) && matches!(s.tok(b + 2), Some(Tok::Var(x)) if *x == n) && matches!(s.tok(b + 3), Some(Tok::Comma | Tok::Semi | Tok::Sym('∈') | Tok::RParen)));
     (!bound).then_some(n)
@@ -404,7 +406,7 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
     }
     let (rest, a) = assumed(&body);
     body = rest;
-    let n = size_letter(book, &body)?;
+    let n = size_letter(book, &body, false)?;
     if let Some((v, k)) = a {
         if v != n {
             return None;
@@ -750,7 +752,7 @@ pub(super) fn sequence(book: &Book, line: &str) -> Option<String> {
     let end = (s.tok(1) == Some(&Tok::Sub)).then(|| s.close(2)).flatten()?;
     let (Some(Tok::Var(_)), Some(Tok::Var(v)), Some(Tok::Rel(Rel::Eq)), 4) = (s.tok(0), s.tok(3), s.tok(end + 1), end) else { return None };
     let right = s.from(end + 2);
-    if size_letter(book, &right).as_ref() != Some(v) {
+    if size_letter(book, &right, true).as_ref() != Some(v) {
         return None;
     }
     let r = Reader::new(book, v);

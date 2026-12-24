@@ -17,7 +17,7 @@ export const SAMPLES: ViewSamples = {
       view: BOARD,
       items: [
         { latex: R`K_n=\left(\max\left(i,j\right)\right)_{i,j=1}^{n}` },
-        { latex: R`\det K_n`, options: { visible: false } },
+        { latex: R`\det K_n` },
         { latex: R`\det K_n=\left(-1\right)^{n-1}n` },
         { latex: R`\det K_n=n` },
         { latex: R`\det K_{200}` },
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       view: BOARD,
       items: [
         { latex: 'a=0.6', param: 'a', options: slider(0.05, 1) },
-        { latex: 'n=6', param: 'n', options: slider(1, 10, 1) },
+        { latex: 'n=6', param: 'n', options: slider(2, 10, 1) },
         { latex: R`S_n=\left(a^{\left|i-j\right|}\right)_{i,j=1}^{n}` },
         { latex: R`\det S_n` },
         { latex: R`\det S_m=\left(1-a^2\right)^{m-1}` },
@@ -67,12 +67,12 @@ export const SAMPLES: ViewSamples = {
       view: BOARD,
       items: [
         { latex: R`G_n=\left(\gcd\left(i,j\right)\right)_{i,j=1}^{n}` },
-        { latex: R`\det G_n`, options: { visible: false } },
-        { latex: R`\det G_{6}=16` },
+        { latex: R`\det G_n` },
+        { latex: R`\det G_{6}=32` },
       ],
     },
     {
-      label: '全部 1 の表に、対角だけ足す — 灰色の線は、全部 b の表の対角を a に替えた行列の行列式（大きさ n）を a の関数で見たもの。a = b の所で線が横軸にぴったり寄りそう（行が全部同じ）。もう 1 か所の 0 は a = −(n − 1)b で、行を全部足すと 0 になる所',
+      label: '全部同じ数の表の、対角だけを変える — 全部 b の表の対角を x に替え、その行列式を灰色の線で描いた。x = b では行が全部同じになって 0。もう 1 か所の 0 は x = −(n − 1)b で、行を全部足すと消える所。赤い点がその 2 か所。どの大きさでも成り立つ式は、下の行',
       flat: true,
       view: { dims: 3, half: 6, xy: [-9, 7, -8, 8] },
       play: 'b',

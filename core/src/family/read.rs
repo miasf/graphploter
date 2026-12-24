@@ -86,6 +86,36 @@ fn head(s: &Scan) -> Option<(String, Vec<String>, usize)> {
     (s.tok(end + 1) == Some(&Tok::Rel(Rel::Eq)) && !letters.is_empty() && letters.len() <= 2).then(|| (name.clone(), letters, end + 2))
 }
 
+/// ほかの名前を決める行の頭 `a_(n)=`・`f(n)=`・`c=` が束縛する文字（そういう行でなければ None）
+fn bound_by_head(text: &str) -> Option<Vec<String>> {
+    let s = Scan::new(text)?;
+    let Tok::Var(name) = s.tok(0)? else { return None };
+    if let Some((_, letters, _)) = head(&s) {
+        return Some(letters);
+    }
+    // 添字の後ろの引数 f_(n)(x) も
+    let mut at = 1;
+    let mut letters = Vec::new();
+    for round in 0..2 {
+        let open = if round == 0 && s.tok(at) == Some(&Tok::Sub) { at + 1 } else { at };
+        if s.tok(open) != Some(&Tok::LParen) {
+            continue;
+        }
+        let end = s.close(open)?;
+        for k in open + 1..end {
+            match s.tok(k)? {
+                Tok::Var(v) => letters.push(v.clone()),
+                Tok::Comma => {}
+                _ => return None,
+            }
+        }
+        at = end + 1;
+    }
+    // x・y・z と、もう単位行列と読む I・O は、決める名前ではない
+    let named = at > 1 || !matches!(name.as_str(), "x" | "y" | "z" | "I" | "O");
+    (s.tok(at) == Some(&Tok::Rel(Rel::Eq)) && named).then_some(letters)
+}
+
 /// 終わりの条件 `, n>=2` を外す
 pub(super) fn assumed(text: &str) -> (String, Option<(String, i64)>) {
     let parts = crate::views::set_of_sets::split(text, |c| c == ',');
@@ -164,6 +194,15 @@ impl<'a> Book<'a> {
             }
         }
         book
+    }
+
+    /// ほかの名前を決める行なら、行の頭が束縛する文字。もう決めた行列族が頭の `K_(n)=M_(n)` は、等式の主張（None）
+    pub fn bound(&self, text: &str) -> Option<Vec<String>> {
+        let s = Scan::new(text)?;
+        if matches!((s.tok(0), s.tok(1)), (Some(Tok::Var(v)), Some(Tok::Sub)) if self.family(v).is_some()) {
+            return None;
+        }
+        bound_by_head(text)
     }
 
     /// 大きさの文字の、スライダーの値
@@ -397,6 +436,7 @@ impl<'a> Book<'a> {
     pub fn numbered(&self, text: &str, own: bool, used: &mut Vec<String>) -> Result<Option<Numbered<'_>>, String> {
         let mut now = text.to_string();
         let mut from = 0;
+        let own_letters = self.bound(text).unwrap_or_default();
         while let Some(s) = Scan::new(&now) {
             // 使う所 1 つ: 字句の範囲と、大きさ
             let found = (from..s.len_tokens()).find_map(|k| {
@@ -426,7 +466,7 @@ impl<'a> Book<'a> {
                         })
                         .collect();
                     // Σ_k の k のような束縛した文字は、スライダーと同じ名前でもそのまま
-                    let bound = (0..k).any(|b| matches!(s.tok(b), Some(Tok::Op(o)) if matches!(o.as_str(), "sum" | "prod" | "sumset" | "prodset" | "forall" | "exists")) && matches!(s.tok(b + 2), Some(Tok::Var(x)) if sliders.contains(x)));
+                    let bound = sliders.iter().any(|v| own_letters.contains(v)) || (0..k).any(|b| matches!(s.tok(b), Some(Tok::Op(o)) if matches!(o.as_str(), "sum" | "prod" | "sumset" | "prodset" | "forall" | "exists")) && matches!(s.tok(b + 2), Some(Tok::Var(x)) if sliders.contains(x)));
                     // 整数でない大きさ（スライダーが 2.5 など）は、下で断る
                     if sizes.is_none() && !bound && sliders.iter().any(|v| self.size(v).is_none()) {
                         return Some((f, k, end + 1, Vec::new(), sliders));
@@ -452,8 +492,17 @@ impl<'a> Book<'a> {
                 entry = entry.put(&f.sizes[0], &num(rows as i128)).put(&f.sizes[1], &num(cols as i128));
             }
             used.push(f.name.clone());
-            used.extend(sliders);
+            used.extend(sliders.iter().cloned());
             used.extend(self.names_in(&f.line).into_iter().filter(|n| !f.sizes.contains(n)));
+            // スライダーの大きさの det・rank・tr だけの行は、いつも値だけを出す（大きさごとに絵や説明が替わって、下の行が動かないように）
+            if !sliders.is_empty() && rows <= WRITTEN && cols <= WRITTEN {
+                let inner = if a == 2 { s.tok(1) == Some(&Tok::LParen) && s.tok(b) == Some(&Tok::RParen) && b + 1 == s.len_tokens() } else { a == 1 && b == s.len_tokens() };
+                if let (true, Some(Tok::Op(o))) = (inner, s.tok(0)) {
+                    if let Some(v) = matches!(o.as_str(), "det" | "rank" | "tr").then(|| large(o, &entry, rows, cols, self.table()).ok()).flatten() {
+                        return Ok(Some(Numbered::Text(format!("({v})"))));
+                    }
+                }
+            }
             if rows <= WRITTEN && cols <= WRITTEN {
                 match written(&entry, rows, cols, f.sizes.len() == 1) {
                     Some(m) => {

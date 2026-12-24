@@ -375,6 +375,8 @@ struct Parts {
     low: i128,
     powers: Vec<(Base, Lin)>,
     others: Vec<(String, i64, bool)>,
+    /// 符号を替えると負の項が減る 1 次式の因子: 今の文と、替えた文（外の − を、ここで消す）
+    turned: Option<(String, String)>,
 }
 
 impl Parts {
@@ -429,6 +431,12 @@ impl Parts {
 
     fn write(mut self, tab: &Table, name: Name) -> (bool, String) {
         self.gather();
+        if let Some((now, other)) = self.turned.take().filter(|_| self.minus) {
+            if let Some(o) = self.others.iter_mut().find(|o| o.0 == now && o.1 % 2 != 0) {
+                o.0 = other;
+                self.minus = false;
+            }
+        }
         // (a+b)^n と (a+b)、a^n と a を 1 つに
         for k in 0..self.powers.len() {
             let Base::Poly(p) = &self.powers[k].0 else { continue };
@@ -538,7 +546,12 @@ fn parts_of(tab: &Table, f: &F, parts: &mut Parts, name: Name) {
             if g.terms().len() == 1 {
                 atoms(tab, g.terms()[0].0, m * sign, parts, name);
             } else {
-                parts.others.push((poly(tab, &g, name), m * sign, true));
+                let t = poly(tab, &g, name);
+                let minus = g.terms().iter().filter(|t| t.1 < 0).count();
+                if 2 * minus > g.terms().len() && g.terms().iter().all(|t| t.0.iter().sum::<u16>() <= 1) {
+                    parts.turned = Some((t.clone(), poly(tab, &g.neg(), name)));
+                }
+                parts.others.push((t, m * sign, true));
             }
         }
     }

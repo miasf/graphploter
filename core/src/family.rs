@@ -138,7 +138,8 @@ fn line(book: &read::Book, l: &str, own: bool, used: &mut Vec<String>) -> Result
         used.extend(book.names_in(&text));
         return Ok(Some(t));
     }
-    if own && book.mentions(&text) {
+    // ほかの名前を決める行 `a_(n)=…`・`f(n)=…`・`c=…` は、等式の主張ではない（番号の文字はその行のもの）
+    if own && book.mentions(&text) && book.bound(&text).is_none() {
         if let Some(s) = say::answer(book, &text) {
             return Ok(Some(remember(l, s?)));
         }
@@ -197,6 +198,8 @@ pub(crate) fn report(source: &str) -> Option<Report> {
     let term = crate::exact::term::Term::Sym(s.latex.clone());
     let mut rep = Report::new(if s.guess { Outcome::Guess(term) } else { Outcome::Found(term) });
     rep.input_latex = s.latex.clone();
+    // 漸化式 D_n = … は、頭に = を付けない
+    rep.equation = s.latex.starts_with("D_");
     rep.latex = s.latex;
     rep.notes = s.reasons;
     Some(rep)
