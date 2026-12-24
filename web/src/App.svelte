@@ -10251,7 +10251,8 @@
     // 題の長い説明は、文章だけの行にして、式の上に置く（一覧の題は途中で切れて読めないため）
     // 説明の表（samples/notes/）に文のある例は、その文。式の間に置く文は、その行を足す直前に入れる
     const notes = sampleNotes(sample, SAMPLE_GROUPS.some((g) => g.samples.includes(sample)), adding)
-    if (notes.top) pushItem(newItem('', { ...noteRow(notes.top), folder }))
+    const noteItem = notes.top ? newItem('', { ...noteRow(notes.top), folder }) : undefined
+    if (noteItem) pushItem(noteItem)
     // 座標系で描く例: 用意した座標系（式・範囲が初期値のまま）があれば使い回し、無ければ作る
     let coordSys: number | undefined
     if (sample.coord) {
@@ -10357,9 +10358,11 @@
       const p = items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === sample.play)
       if (p && !playingParams.includes(p.id)) togglePlayParam(p)
     }
-    // 追加した式が見えるところまで一覧を動かす
+    // 追加した式が見えるところまで一覧を動かす（説明のある例は、説明とその下の初めの式が見えるように、説明を上に）
     await tick()
-    scrollJump(listEl.lastElementChild, { block: 'nearest', behavior: 'smooth' })
+    const noteEl = noteItem && listEl.querySelector<HTMLElement>(`li[data-item-id="${noteItem.id}"]`)
+    if (noteEl) scrollJump(noteEl, { block: 'start', behavior: 'smooth' })
+    else scrollJump(listEl.lastElementChild, { block: 'nearest', behavior: 'smooth' })
   }
 
   /**
