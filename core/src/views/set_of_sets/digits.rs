@@ -46,6 +46,11 @@ pub(super) fn set(text: &str) -> Result<Set, String> {
 
 fn value(n: usize) -> Result<Set, String> {
     let next = rows(|lines| lines.iter().find_map(|l| step(l)));
+    // 決めている行が変わったら、使う行を計算し直す（名前は画面の `params.ts` の `digitDefinitionName` と同じ）
+    crate::expand::note_used("0");
+    if let Some((letter, _)) = &next {
+        crate::expand::note_used(&format!("{letter}+1"));
+    }
     let mut at = Set::empty();
     match next {
         Some((letter, right)) => {
@@ -54,7 +59,7 @@ fn value(n: usize) -> Result<Set, String> {
             }
         }
         None => {
-            crate::ellipsis::record_note(r"0=\varnothing\ \text{の行があるので、数 }n\text{ を集合 }\{0,1,\dots,n-1\}\text{ と読みました}".into());
+            crate::ellipsis::record_note(r"0=\varnothing\ \text{の行により、数は集合 }n=\{0,\dots,n-1\}".into());
             let mut items: Vec<Item> = Vec::new();
             for _ in 0..n {
                 items.push(Item::Set(at));

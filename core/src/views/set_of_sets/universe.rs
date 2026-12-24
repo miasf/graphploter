@@ -196,6 +196,14 @@ fn tiers(s: &Set, memo: &mut Memo<usize>) -> usize {
     height(&Item::Set(s.clone()), memo)
 }
 
+/// 元の個数
+fn size(s: &Set) -> Many {
+    match s {
+        Set::Power(b) => size(b).two_to(),
+        s => Many::of(s.items().map_or(0, <[Item]>::len)),
+    }
+}
+
 /// 段ごとの元の個数（0 段目から）
 pub(super) fn counts(s: &Set) -> Vec<Many> {
     let memo = &mut Memo::new();
@@ -287,7 +295,7 @@ fn tier_places(tiers: usize, frame: [f64; 4], steady: bool) -> (Vec<[f64; 2]>, f
     let top = tiers.saturating_sub(1).max(if steady { 4 } else { 1 }) as f64;
     let step = tall / top;
     // 段の真ん中は弓なりに置く。段を飛ばす矢印（0 → 2）が、間の点（1）の上を通らない
-    let bow = |t: f64| width * (0.1 - 0.2 * t * t);
+    let bow = |t: f64| width * (0.15 - 0.4 * t * t);
     let at = (0..tiers).map(|k| [center[0] + bow(2.0 * k as f64 / top - 1.0), center[1] - tall / 2.0 + step * k as f64]).collect();
     (at, width, step)
 }
@@ -444,21 +452,16 @@ fn label(place: &Place, s: &mut Scene, at: &[[f64; 2]], tags: &[String], looks: 
     let mut turn: Vec<usize> = (0..at.len()).collect();
     turn.sort_by_key(|i| std::cmp::Reverse(looks[*i].max(Look::Plain)));
     let mut taken: Vec<[f64; 4]> = at.iter().map(|p| [p[0] - 5.0 * px, p[0] + 5.0 * px, p[1] - 5.0 * px, p[1] + 5.0 * px]).collect();
-    let mut hidden = false;
     for i in turn {
         let wide = tags[i].chars().count() as f64 * LETTER + 2.0;
         // 札は点の右上（画面の `sceneLayer.ts` の、札の置き方）
         let own = [at[i][0] + 6.0 * px, at[i][0] + (8.0 + wide) * px, at[i][1] + 5.5 * px, at[i][1] + 18.0 * px];
         if taken.iter().any(|t| own[0] < t[1] && t[0] < own[1] && own[2] < t[3] && t[2] < own[3]) {
-            hidden = true;
             continue;
         }
         taken.push(own);
         let role = if looks[i] == Look::Quiet || looks[i] == Look::Out { Role::Aux } else { Role::Main };
         s.labels.push(Label { at: place.at(at[i]), text: tags[i].clone(), role });
-    }
-    if hidden {
-        s.note("札の重なる所は、名前を省いています（点を押すか、拡大すると出ます）");
     }
 }
 
@@ -516,6 +519,8 @@ pub(super) fn scene(row: &Row, s: &mut Scene, set: &Set, view: View) -> Result<b
     let digits = digits(row.settings) && pure(&Item::Set(set.clone()), &mut Memo::new());
     let steady = steady(row.source);
     let place = Place::new(row, s);
+    // 元の名前は図にあるので、種類の文は個数だけ（▶ で長さが大きく変わらないように）
+    s.kind = format!("集合の集合（{} 個）", size(set).text);
     match view {
         View::World => world(&place, s, set, steady, digits),
         View::Nest => nest(&place, s, set, digits),
@@ -590,18 +595,17 @@ fn world(place: &Place, s: &mut Scene, set: &Set, steady: bool, digits: bool) {
     }
     if !bars.is_empty() {
         s.line(Layer::new(Role::Main, &bars));
-        s.note("元の多すぎる段は、点を並べずに、個数を書いた線にしています");
     }
+    // ▶ で段が変わっても、注の行の数は同じ（下の行が動かないように）
+    let each = if counts.is_empty() { "無し".into() } else { format!("{} 個", counts.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(", ")) };
     if rank(set).is_some() {
-        let each: Vec<String> = counts.iter().enumerate().map(|(k, c)| format!("階数 {k} が {} 個", c.text)).collect();
-        if !each.is_empty() {
-            s.note(format!("段は階数（元の階数 + 1 のうち、いちばん大きいもの）: {}", each.join("、")));
-        }
+        s.note(format!("階数 0 から順に {each}"));
+    } else {
+        s.note(format!("下の段から順に {each}（数・点は、いちばん下の段）"));
     }
+    s.note("矢印は ∈（下の集合が、上の集合の元）。点を押すと、名前と、その元・それを元に持つ集合が光ります");
     if g.nodes.iter().any(|n| !n.inside) {
-        s.note("矢印は ∈（下の集合が、上の集合の元）。○ は、この集まりの元ではない（元の元として出てくるだけ）");
-    } else if !g.edges.is_empty() {
-        s.note("矢印は ∈（下の集合が、上の集合の元）。点を押すと、その元と、それを元に持つものが光ります");
+        s.note("○ は、この集まりの元ではない（元の元として出てくるだけ）");
     }
     if let Some(p) = pick {
         told(s, &g, p, digits);

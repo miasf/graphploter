@@ -170,8 +170,10 @@ pub(super) fn row(row: &Row, text: &str) -> Result<Scene, String> {
     let world = world_row(row, text);
     let short = digits::on() || world.as_ref().is_some_and(|w| universe::digits(&w.settings));
     if why.is_empty() {
-        if let Some(n) = size {
-            s.note(format!("範囲の元 {} 個の全部で調べました（言っているのは、この範囲のことだけです）", crate::timing::count_text(n as f64)));
+        match size {
+            Some(0) => s.note("範囲に元が 1 つも無いときの答えです（∀ の文はいつも真、∃ の文はいつも偽）"),
+            Some(n) => s.note(format!("範囲の元 {} 個の全部で調べました（言っているのは、この範囲のことだけです）", crate::timing::count_text(n as f64))),
+            None => {}
         }
         return Ok(s);
     }
@@ -205,11 +207,16 @@ fn world_row(row: &Row, text: &str) -> Option<World> {
 /// 反例・例の元を、$M$ の図の上で光らせる
 fn shine(row: &Row, s: &mut Scene, world: &World, why: &[(String, Item)], truth: bool) -> Result<(), String> {
     let own = Row { source: &world.line, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: true, settings: &world.settings };
+    let lane = row.source.bytes().filter(|b| *b != b' ').fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b.into())) % 3;
     let items: Vec<Item> = why.iter().map(|w| w.1.clone()).collect();
     // 同じ点に当たる文字は、1 つの札に並べる
     let mut found: Vec<(P3, P3, String)> = Vec::new();
     for ((name, _), at) in why.iter().zip(universe::places(&own, &world.set, &items)) {
-        let Some((dot, tag)) = at else { continue };
+        let Some((dot, mut tag)) = at else { continue };
+        // 札は点の下。ほかの公理の行の札と同じ高さにならないように、文ごとに高さを変える
+        for k in 0..3 {
+            tag[k] = dot[k] + (tag[k] - dot[k]) * (1.0 + 0.62 * lane as f64);
+        }
         let name = crate::expand::pretty_name(name);
         match found.iter_mut().find(|f| f.0 == dot) {
             Some(f) => f.2 = format!("{} = {name}", f.2),

@@ -61,6 +61,8 @@ fn digits_are_sets_only_after_zero_is_defined() {
         // ∈ は <
         ("@forall(x∈5) @forall(y∈5) x∈y⇔x<y", true), ("@forall(x∈5) @forall(y∈5) x⊆y⇔x<y", false),
     ]);
+    // 偽の理由も、数に見えるものは数で
+    assert!(zero().read("3=⦃0,1⦄").unwrap().contains("2 は左にあって右にありません"), "{:?}", zero().read("3=⦃0,1⦄"));
     // 数のグラフ・スライダーは変わらない
     for row in ["y=3", "x=3"] {
         assert_eq!(zero().read(row), new().read(row), "{row}");
@@ -346,10 +348,16 @@ fn growing_does_not_move_the_old_dots() {
 fn big_stages_are_counted() {
     let s = scene(&STAGES, &[("n", 5.0)], "draw=in", "V_(n)");
     assert_eq!(points(&s).len(), 16);
-    assert!(s.notes.iter().any(|n| n.contains("階数 0 が 1 個、階数 1 が 1 個、階数 2 が 2 個、階数 3 が 12 個、階数 4 が 65520 個")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n == "階数 0 から順に 1, 1, 2, 12, 65520 個"), "{:?}", s.notes);
     assert!(labels(&s).contains(&"階数 4: 65520 個".to_string()));
     let s = scene(&STAGES, &[("n", 6.0)], "draw=in", "V_(n)");
-    assert!(s.notes.iter().any(|n| n.contains("階数 5 が 2⁶⁵⁵³⁶ − 65536 個")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n == "階数 0 から順に 1, 1, 2, 12, 65520, 2⁶⁵⁵³⁶ − 65536 個"), "{:?}", s.notes);
+    assert_eq!(s.kind, "集合の集合（2⁶⁵⁵³⁶ 個）");
+    // ▶ の間、注の行の数は同じ
+    for n in 0..=5 {
+        let s = scene(&STAGES, &[("n", n as f64)], "draw=in", "V_(n)");
+        assert_eq!((s.notes.len(), s.kind), (2, format!("集合の集合（{} 個）", [0, 1, 2, 4, 16, 65536][n])));
+    }
     for draw in ["nest", "tree"] {
         let s = scene(&STAGES, &[("n", 5.0)], &format!("draw={draw}"), "V_(n)");
         assert!(s.points.is_empty() && !s.notes.is_empty(), "{draw}");

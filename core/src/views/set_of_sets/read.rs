@@ -1011,9 +1011,10 @@ fn subsets_of_line(s: &Set) -> bool {
     base.set_expr().is_some_and(|e| crate::logic::arity(&e, &crate::expand::set_def) == Ok(1))
 }
 
-/// 理由に書く文。段 $V_4$ は $\mathcal P(\mathcal P(\dots))$ のまま持っているので、小さければ中を並べて書く
+/// 理由に書く文。`0=∅` のグラフでは、数に見えるものは数で。段 $V_4$ は $\mathcal P(\mathcal P(\dots))$ のまま持っているので、小さければ中を並べて書く
 fn brief(s: &Set) -> String {
     match s {
+        s if super::digits::on() => super::universe::name(&Item::Set(s.clone()), true),
         Set::Power(b) if matches!(**b, Set::Power(_)) => match s.base_len().filter(|n| *n <= 4).and_then(|_| s.listed().ok()) {
             Some(l) => l.text(),
             None => format!("𝒫({})", brief(b)),
