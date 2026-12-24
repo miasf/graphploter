@@ -249,8 +249,9 @@ fn usual_integrals_keep_their_words() {
     close(value(&[], "@int(x,0,3)(floor(x))"), 3.0);
     let k = kind(&[], "@int(x,0,3)(floor(x))");
     assert!(k.contains("不連続点は 3 個で、測度 0。有界なので、リーマン積分できます"), "{k}");
+    // 区間の中の特異点は、値の状態の文（文書 41 の CG3）
+    assert!(kind(&[], "@int(x,-1,1)(1/(x))").contains("∞ − ∞"));
     // 今までの誤りは、そのまま
-    assert!(error(&[], "@int(x,-1,1)(1/(x))").contains("発散"));
     assert!(error(&[SQUARE], "@int(x,0,1)(f)").contains("引数"));
 }
 

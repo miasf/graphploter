@@ -291,6 +291,42 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::family::report(source) {
         return rep;
     }
+    let rep = evaluate_plain(source, params, work_limit);
+    // 値の無い式は、どう無いのか（+∞・振動・∞ − ∞）を言う。書いた順の計算で値が出れば、今の道の値と照らし合わせて出す（文書 41 の CG3）
+    if !matches!(rep.outcome, Outcome::NotFound(_) | Outcome::NotExist(_)) {
+        return rep;
+    }
+    if matches!(rep.outcome, Outcome::NotExist(_)) && crate::limits_state::row::compares(source, params) {
+        return Report { outcome: Outcome::NotFound("等式・不等式の真偽は、種類の文に出します".into()), ..rep };
+    }
+    match crate::limits_state::row::exact(source, params) {
+        Some(Err(why)) => {
+            let told = match &rep.outcome {
+                // もう向きまで言っている・理由の詳しい文は残す
+                Outcome::NotExist(old) if !old.starts_with("発散します") && ["+∞", "−∞", "振動"].iter().any(|w| old.contains(w)) => old.clone(),
+                Outcome::NotExist(old) if !old.starts_with("発散します") => format!("{why}。{old}"),
+                _ => why,
+            };
+            Report { outcome: Outcome::NotExist(told), ..rep }
+        }
+        Some(Ok(t)) if matches!(rep.outcome, Outcome::NotFound(_)) && check::against_f64(&t, source, params) == check::Check::Agree => {
+            let t = simplify::simplify(&t, &assume::Assumptions::new(), simplify::Prefer::Any, &Budget::new(simplify_budget(work_limit)));
+            let value = ball::value(&t, 180).ok();
+            Report {
+                latex: latex::to_latex(&t, &latex::Style { decimal: rep.decimal, input: false }),
+                input_latex: latex::to_latex(&t, &latex::Style { decimal: rep.decimal, input: true }),
+                engine: latex::to_engine(&t),
+                approx: value.as_ref().map(ball::Ball::to_f64),
+                digits: value.filter(ball::Ball::is_real).map(|b| ball::to_decimal(&b.re, 50)),
+                outcome: Outcome::Found(t),
+                ..rep
+            }
+        }
+        _ => rep,
+    }
+}
+
+fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     // y 以外の名前の未知関数 u と (pu')'（文書 36 の RG2）
     if let Some(o) = crate::ode::prepared(source, params) {
         let mut rep = evaluate_with(&o.text, params, work_limit);

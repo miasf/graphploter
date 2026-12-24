@@ -130,6 +130,8 @@ pub struct Converter<'a> {
     pub matrix_notes: Vec<String>,
     /// 行列の関数を使った（文字 t の残る行列も、答えとして出す）
     pub matrix_function: bool,
+    /// 累次積分を、書いた順のまま計算する（順を替えて楽な形にしない。文書 41 の D4）
+    pub keep_order: bool,
     /// 文字の性質（EX8）。座標・媒介変数は出てきたときに実数、束縛した文字は記法ごとに決めて、束縛の外で戻す
     pub assume: assume::Assumptions,
 }
@@ -177,6 +179,9 @@ fn handler(op: &str) -> Option<Handler> {
         "limsup" => Some(|c, var, args, body| tail_limit(c, true, var, args, body)),
         "liminf" => Some(|c, var, args, body| tail_limit(c, false, var, args, body)),
         "res" => Some(super::residue::res_handler),
+        // 主値・有限部分（文書 41 の CG3）
+        "pvint" => Some(|c, var, args, body| agreed_integral(c, "pvint", var, args, body)),
+        crate::parser::FP_INT => Some(|c, var, args, body| agreed_integral(c, crate::parser::FP_INT, var, args, body)),
         // 多変数の極限（文書 8 の LM3）
         "mlim" => Some(super::multilimit::mlim_handler),
         // 量が近づく極限（文書 28 の RL3）
@@ -201,7 +206,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -1051,7 +1056,9 @@ impl<'a> Converter<'a> {
         // 入れる値は複素数のこともあるので、文字には性質を付けない（EX8）
         let saved: Vec<(String, Option<Props>)> = pairs.iter().map(|(n, _)| (n.clone(), self.assume.set(n, Props::NONE))).collect();
         self.frames.push(Frame { vars: pairs.iter().map(|(n, _)| (n.clone(), Term::Sym(n.clone()))).collect(), barrier: false });
-        let body = self.term(&args[0]);
+        // 中の積分の答えは、入れる値のそばの数で確かめる（文書 41 の CG3）
+        let around: Vec<_> = pairs.iter().filter(|(_, v)| super::term::is_real_number(v)).flat_map(|(n, v)| super::multiple::near(n, &super::limit::Point::Finite(v.clone()), 0)).collect();
+        let body = super::multiple::with_outer(&around, || self.term(&args[0]));
         self.frames.pop();
         for (n, old) in saved.into_iter().rev() {
             self.assume.restore(&n, old);
@@ -1291,11 +1298,23 @@ impl<'a> Converter<'a> {
     }
 
     /// 文字 `var` に性質 `props` を付けて `f` を動かし、終わったら前の性質に戻す（EX8）
-    fn under<T>(&mut self, var: &str, props: Props, f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
+    pub(crate) fn under<T>(&mut self, var: &str, props: Props, f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
         let old = self.assume.set(var, props);
         let r = f(self);
         self.assume.restore(var, old);
         r
+    }
+
+    /// 名前 `name` に値と性質を結び付ける（[`Self::release`] で戻す。文字の条件つきの答え。文書 41 の CG3）
+    pub(crate) fn hold(&mut self, name: &str, value: Term, props: Props) -> Option<Props> {
+        self.frames.push(Frame { vars: vec![(name.to_string(), value)], barrier: false });
+        self.assume.set(name, props)
+    }
+
+    /// [`Self::hold`] の前に戻す
+    pub(crate) fn release(&mut self, name: &str, old: Option<Props>) {
+        self.frames.pop();
+        self.assume.restore(name, old);
     }
 
     /// 不定積分の中身（`var` は性質なしの文字のまま）。有理関数の積分の根の和の答え（`rational_int::report`）が使う
@@ -1304,13 +1323,13 @@ impl<'a> Converter<'a> {
     }
 
     /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える
-    fn symbol_body(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
+    pub(crate) fn symbol_body(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
         let t = self.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
         Ok(assume::refine(&t, &self.assume))
     }
 
     /// 端（数か ±∞）の符号。実数と分からなければ None
-    fn end_sign(&self, p: &super::limit::Point) -> Option<Sign> {
+    pub(crate) fn end_sign(&self, p: &super::limit::Point) -> Option<Sign> {
         use super::limit::Point;
         match p {
             Point::PlusInf => Some(Sign::Pos),
@@ -1373,7 +1392,7 @@ impl<'a> Converter<'a> {
     }
 
     /// 整数になる式（Σ の範囲など）
-    fn integer(&mut self, e: &Expr, what: &str) -> Result<Int, Stop> {
+    pub(crate) fn integer(&mut self, e: &Expr, what: &str) -> Result<Int, Stop> {
         let t = self.term(e)?;
         t.as_rat().and_then(num::as_int).ok_or_else(|| Stop::NotFound(format!("{what}が整数の数になりません")))
     }
@@ -1395,7 +1414,8 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
         // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
         let a = c.integer(lo, "Σ・Π の下端")?;
-        let t = c.under(var, assume::index_props(&a), |c| c.symbol_body(var, body))?;
+        let range = [super::multiple::Step::Range(var.to_string(), super::limit::Point::Finite(Term::Num(Rat::from(a.clone()))), super::limit::Point::PlusInf)];
+        let t = c.under(var, assume::index_props(&a), |c| super::multiple::with_outer(&range, || c.symbol_body(var, body)))?;
         c.analytic = true;
         return if sum { super::infinite_sum::infinite_sum(&t, var, &a) } else { super::infinite_prod::infinite_prod(&t, var, &a) };
     }
@@ -1492,11 +1512,29 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
             });
             match r {
                 // 書いた順で出なければ、領域の積分にして順を変えて試す
-                Err(Stop::NotFound(_)) if matches!(body, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2) => super::multiple::reordered(c, var, args, body).or(r),
+                Err(Stop::NotFound(_)) if !c.keep_order && matches!(body, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2) => super::multiple::reordered(c, var, args, body).or(r),
                 r => r,
             }
         }
         _ => Err(Stop::NotFound("積分の書き方はまだ厳密に計算できません".into())),
+    }
+}
+
+/// 主値 `@pvint`・有限部分 `@fpint` の値
+fn agreed_integral(c: &mut Converter, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    use crate::limits_state::{eval, State};
+    let (defs, params) = c.context();
+    let mut r = eval::Reader::new(defs, params);
+    std::mem::swap(&mut r.c, c);
+    let kept = std::mem::replace(&mut r.c.keep_order, true);
+    let e = Expr::Binder { op: op.into(), var: var.into(), args: args.to_vec(), body: Box::new(body.clone()) };
+    let s = r.state(&e);
+    r.c.keep_order = kept;
+    std::mem::swap(&mut r.c, c);
+    c.analytic = true;
+    match s? {
+        State::Value(t) => Ok(t),
+        s => Err(Stop::NotExist(s.reason())),
     }
 }
 
@@ -1546,7 +1584,9 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
     };
     // 上端が変数の和（調和数）は漸近展開の分かる関数に（LM2）
     let body = &super::gruntz::asymptotic_sums(body, var);
-    let t = c.under(var, props, |c| c.symbol_body(var, body))?;
+    // 中の積分の答えは、動く変数に近づく先のそばの数を入れて確かめる
+    let near = super::multiple::near(var, &point, side);
+    let t = c.under(var, props, |c| super::multiple::with_outer(&near, || c.symbol_body(var, body)))?;
     c.analytic = true;
     match limit(&t, var, &point, side) {
         Ok(Lim::Value(v)) => Ok(v),
@@ -1678,8 +1718,25 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
         }
         _ => return Err(Stop::NotFound("微分の書き方が違います".into())),
     };
+    // スライダーの文字で微分する行 $\frac{d}{dt}\int_t^{2t}$（文書 41 の CG3）: 導関数を作ってから、今の値を入れる
+    let now = if c.keep_params || c.lookup(var).is_some() { None } else { c.params.get(var).filter(|v| v.im == 0.0).and_then(|v| num::rat_of_literal(v.re)).map(Term::Num) };
+    let around = now.as_ref().map(|v| super::multiple::near(var, &super::limit::Point::Finite(v.clone()), 0)).unwrap_or_default();
     // 微分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため。EX8）
-    let t = c.under(var, Props::NONE, |c| c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body)))?;
+    let read = |c: &mut Converter| c.under(var, Props::NONE, |c| super::multiple::with_outer(&around, || c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))));
+    let t = match read(c) {
+        // 原始関数の無い積分は、積分を開かずに微分する
+        Err(Stop::NotFound(why)) if k == 1 && matches!(body, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2) => {
+            let d = c.under(var, Props::NONE, |c| super::multiple::with_outer(&around, || super::multiple::moving_ends(c, var, body, now.as_ref())));
+            c.analytic = true;
+            return match (d, &now) {
+                (Ok(d), Some(v)) => super::diff::subst_checked(&d, var, v).map_err(|()| Stop::NotFound("0 で割っています".into())),
+                (Ok(d), None) => Ok(d),
+                (Err(Stop::NotFound(_)), _) => Err(Stop::NotFound(why)),
+                (Err(e), _) => Err(e),
+            };
+        }
+        r => r?,
+    };
     let mut d = t;
     for _ in 0..k {
         d = match &d {
@@ -1691,6 +1748,9 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
         };
     }
     c.analytic = true;
+    if let Some(v) = now.filter(|_| super::integrate::has(&d, var)) {
+        return super::diff::subst_checked(&d, var, &v).map_err(|()| Stop::NotFound("0 で割っています".into()));
+    }
     Ok(d)
 }
 

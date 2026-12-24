@@ -1263,6 +1263,20 @@ check(
     }
     check(`PV は 1 重の定積分だけ ${bad}`, msg.includes('1 重の定積分'), true)
   }
+  // 有限部分 f.p.（文書 41 の CG3）と、主値の書き方の揺れ
+  for (const [input, want] of [
+    ['\\mathrm{f.p.}\\int_0^2x^{-3/2}\\,dx', '@fpint(x,0,2)(x^(-3/2))'],
+    ['\\operatorname{f.p.}\\int_0^2x^{-3/2}\\,dx', '@fpint(x,0,2)(x^(-3/2))'],
+    ['\\operatorname{FP}\\int_1^{\\infty}s\\,ds', '@fpint(s,1,∞)(s)'],
+    ['\\mathrm{Pf.}\\int_{-1}^{1}\\frac{1}{u^2}\\,du', '@fpint(u,-1,1)(((1)/(u^(2))))'],
+    ['f.p.\\int_0^1\\frac1x\\,dx', '@fpint(x,0,1)(((1)/(x)))'],
+    ['p.v.\\int_{-1}^1\\frac1x\\,dx', '@pvint(x,-1,1)(((1)/(x)))'],
+    ['\\mathrm{v.p.}\\int_{-1}^1\\frac1x\\,dx', '@pvint(x,-1,1)(((1)/(x)))'],
+  ] as const) check(`約束の印 ${input}`, latexToText(input), want)
+  // 積分の前でなければ、f と p のまま
+  check('f p の積', latexToText('f p x'), 'fpx')
+  const part = integralDisplay('\\mathrm{f.p.}\\int_{0}^{2}x^{-2}\\,dx', 0.5, 1, true)
+  check('f.p. の途中の積分は f.p. のまま', part && !('error' in part) && latexToText(part.partial!), '@fpint(x,0,1)(x^(-2))')
   const v = integralDisplay('\\operatorname{PV}\\int_{-1}^{2}\\frac{1}{t}\\,dt', 0.5, 1, true)
   check('PV の途中の積分', v && !('error' in v) && latexToText(v.partial!), '@pvint(t,-1,0.5)(((1)/(t)))')
   const r = riemannDisplay('\\operatorname{PV}\\int_{-1}^{2}\\frac{1}{t}\\,dt', 'left', 4)

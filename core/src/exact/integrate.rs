@@ -28,7 +28,7 @@
 //! 文字の性質（文書 7 の EX8）で場合が分かれる規則（$\int u^n\,du$ の $n = -1$）は、性質で決まらなければ答えを出さない
 //! （1 つの原始関数として出すと条件を落とすため。条件つきの 2 つの答えは [`power_cases`]）
 
-use super::assume::{split_cases, Assumptions, Case};
+use super::assume::{refine, split_cases, Assumptions, Case};
 use super::mpoly::MPoly;
 use super::num::{self, Int, Nat, Rat};
 use super::poly::{self, Poly};
@@ -94,6 +94,7 @@ const RULES: &[(&str, Rule)] = &[
     ("不定積分: 1 次式の置換", rule_linear_root),
     ("不定積分: 置換（多項式の中のべき）", rule_structured_poly),
     ("不定積分: 有理関数（部分分数・Hermite の簡約・Rothstein–Trager）", rule_rational),
+    ("不定積分: 文字の入った 2 次式のべきの分母（漸化式で次数を下げる）", rule_lettered_quadratic),
     ("不定積分: 三角関数の積を和に", rule_trig_products),
     ("不定積分: 三角関数のべき", rule_trig_powers),
     ("不定積分: 三角関数の有理式の置換（Bioche）", rule_bioche),
@@ -413,6 +414,96 @@ fn integrate(f: &Term, x: &str, ctx: &mut Ctx, depth: usize) -> Result<Option<Te
         }
     }
     Ok(None)
+}
+
+/// 文字の入った分母 $q=\alpha x^2+\beta$ のべき $\int\frac{N(x)}{q^k}dx$（$\frac{x^2-y^2}{(x^2+y^2)^2}$ の内側の積分。文書 41 の CG3）。
+/// $I_{m,k}=\int\frac{x^m}{q^k}dx$ を、$I_{m,k}=\frac{I_{m-2,k-1}-\beta I_{m-2,k}}\alpha$・$I_{0,k}=\frac{x}{2\beta(k-1)q^{k-1}}+\frac{2k-3}{2\beta(k-1)}I_{0,k-1}$ で
+/// $I_{0,1}$（$\arctan$）と $I_{1,1}$（$\ln$）まで下げる
+fn rule_lettered_quadratic(f: &Term, x: &str, ctx: &mut Ctx, _: usize) -> Result<Option<Term>, Stop> {
+    let fs = factors_of(f);
+    let den = fs.iter().position(|t| matches!(t, Term::Pow(b, e) if matches!(&**b, Term::Add(_)) && has(b, x) && e.as_rat().is_some_and(|q| num::sign(q) < 0)));
+    let Some(Term::Pow(q, e)) = den.map(|k| &fs[k]) else { return Ok(None) };
+    let Some(k) = e.as_rat().and_then(num::as_int).and_then(|k| i64::try_from(&-k).ok()).filter(|k| (1..=4).contains(k)) else { return Ok(None) };
+    // 係数（x について 0 次から）
+    let coefs = |t: &Term| -> Option<Vec<Term>> {
+        let (mut d, mut out, mut fact) = (super::commands::expand(t), Vec::new(), 1u64);
+        for m in 0..=8u64 {
+            if d.is_zero() {
+                return Some(out);
+            }
+            out.push(mul(vec![super::diff::subst_checked(&d, x, &Term::zero()).ok()?, Term::rat(1, fact)]));
+            d = super::commands::expand(&super::diff::diff(&d, x).ok()?);
+            fact *= m + 1;
+        }
+        None
+    };
+    let Some(qc) = coefs(q) else { return Ok(None) };
+    if let ([beta, alpha], false) = (qc.as_slice(), qc.iter().all(Term::is_number)) {
+        // $u=\alpha x+\beta$: $x=\frac{u-\beta}\alpha$ を分子に入れて、$u$ のべきごとに
+        let rest = mul(fs.iter().enumerate().filter(|(i, _)| Some(*i) != den).map(|(_, t)| t.clone()).collect());
+        let turned = mul(vec![add(vec![Term::Sym(x.into()), neg(beta.clone())]), inv(alpha.clone())]);
+        let Some(nc) = coefs(&super::diff::subst(&rest, x, &turned)) else { return Ok(None) };
+        let q = (**q).clone();
+        let parts = nc.iter().enumerate().map(|(m, c)| {
+            let p = m as i64 - k + 1;
+            let g = if p == 0 { ln_abs(q.clone()) } else { mul(vec![pow(q.clone(), Term::int(p)), Term::rat(p.signum(), p.unsigned_abs())]) };
+            mul(vec![c.clone(), inv(alpha.clone()), g])
+        });
+        return Ok(Some(add(parts.collect())));
+    }
+    let [beta, mid, alpha] = qc.as_slice() else { return Ok(None) };
+    // 文字の無い分母は、有理関数の道が受け持つ
+    if !mid.is_zero() || beta.is_zero() || alpha.is_number() && beta.is_number() {
+        return Ok(None);
+    }
+    let rest = mul(fs.iter().enumerate().filter(|(i, _)| Some(*i) != den).map(|(_, t)| t.clone()).collect());
+    let Some(nc) = coefs(&rest) else { return Ok(None) };
+    let xs = Term::Sym(x.to_string());
+    /// $x$ の有理式・$\arctan$ の係数・$\ln$ の係数
+    type Parts = [Term; 3];
+    fn lower(m: usize, k: i64, q: &Term, alpha: &Term, beta: &Term, xs: &Term) -> Option<Parts> {
+        let zero = Term::zero;
+        let scale = |p: Parts, c: &Term| p.map(|t| mul(vec![t, c.clone()]));
+        let plus = |a: Parts, b: Parts| {
+            let mut b = b.into_iter();
+            a.map(|t| add(vec![t, b.next().unwrap_or_else(Term::zero)]))
+        };
+        if k == 0 {
+            return Some([mul(vec![pow(xs.clone(), Term::int(m as i64 + 1)), Term::rat(1, m as u64 + 1)]), zero(), zero()]);
+        }
+        Some(match (m, k) {
+            (0, 1) => [zero(), Term::one(), zero()],
+            (1, 1) => [zero(), zero(), mul(vec![Term::rat(1, 2), inv(alpha.clone())])],
+            (0, k) => {
+                let c = mul(vec![Term::rat(1, 2 * (k as u64 - 1)), inv(beta.clone())]);
+                let first = [mul(vec![xs.clone(), c.clone(), pow(q.clone(), Term::int(1 - k))]), zero(), zero()];
+                plus(first, scale(lower(0, k - 1, q, alpha, beta, xs)?, &mul(vec![Term::int(2 * k - 3), c])))
+            }
+            (1, k) => [mul(vec![Term::rat(-1, 2 * (k as u64 - 1)), inv(alpha.clone()), pow(q.clone(), Term::int(1 - k))]), zero(), zero()],
+            (m, k) => {
+                let up = lower(m - 2, k - 1, q, alpha, beta, xs)?;
+                let down = scale(lower(m - 2, k, q, alpha, beta, xs)?, &neg(beta.clone()));
+                scale(plus(up, down), &inv(alpha.clone()))
+            }
+        })
+    }
+    let mut total = [Term::zero(), Term::zero(), Term::zero()];
+    for (m, c) in nc.iter().enumerate().filter(|(_, c)| !c.is_zero()) {
+        let Some(p) = lower(m, k, q, alpha, beta, &xs) else { return Ok(None) };
+        let mut p = p.into_iter();
+        total = total.map(|t| add(vec![t, mul(vec![c.clone(), p.next().unwrap_or_else(Term::zero)])]));
+    }
+    let [plain, arc, log] = total;
+    let gone = |t: &Term| t.is_zero() || super::commands::expand(t).is_zero() || zero_test::is_zero(t, x) == zero_test::Verdict::Zero;
+    let mut out = vec![plain];
+    if !gone(&arc) {
+        let root = refine(&pow(mul(vec![alpha.clone(), beta.clone()]), Term::rat(1, 2)), ctx.asm);
+        out.push(mul(vec![arc, inv(root.clone()), call(Func::Atan, vec![mul(vec![xs, alpha.clone(), inv(root)])])]));
+    }
+    if !gone(&log) {
+        out.push(mul(vec![log, ln_abs((**q).clone())]));
+    }
+    Ok(Some(add(out)))
 }
 
 /// 置換の後の積分（入れ子の置換の数を数える）

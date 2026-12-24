@@ -10,6 +10,16 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 
+// 積分・級数・極限の等式（文書 41 の CG3）: 真でも偽でも同じ写しになり、下の行が動かない
+{
+  const cases = '（p > 1 のとき 1/(p − 1)、p ≤ 1 のとき +∞）'
+  const yes = truthGhosts(`成り立つ（真）（どちらも +∞）（p = 0.75 のとき）${cases} · 1 ms`, ['p'])
+  const no = truthGhosts(`成り立たない（偽）（左 0.5、右 +∞）（p = 3 のとき）${cases} · 1 ms`, ['p'])
+  check('条件つきの答えの写し', yes, [`成り立たない（偽）（左 −1.234…、右 −1.234…）（p = −1.25 のとき）${cases} · 1 ms`])
+  check('真と偽で同じ高さ', no, yes)
+  check('スライダーの無い行は写しを置かない', truthGhosts('成り立つ（真）（どちらも +∞） · 1 ms', []), undefined)
+}
+
 // 計算エンジンの本当の文（core/src/linear_kind.rs のテストと、例 A の画面で出たもの）
 const REAL = [
   '原点: 安定な渦状点（τ = −2、Δ = 5、固有値 −1 ± 2i）',

@@ -45,8 +45,11 @@ fn divergence() {
     assert!(not_exist("@sum(k,1,∞) k/(k^2+1)"));
     assert!(not_exist("@sum(k,0,∞) (-1)^k"));
     assert!(not_exist("@sum(k,0,∞) 2^k/k^5"));
-    // 判定できない形は「存在しない」と言わない
-    assert!(matches!(run("@sum(k,2,∞) 1/(k ln(k))").0, Outcome::NotFound(_)));
+    // 1/(k ln k) との比べ（文書 41 の CG3）
+    assert!(not_exist("@sum(k,2,∞) 1/(k ln(k))"));
+    // 判定できない形・値の無い項のある級数は「存在しない」と言わない
+    assert!(matches!(run("@sum(k,2,∞) 1/(k (ln(k))^2)").0, Outcome::NotFound(_)));
+    assert!(matches!(run("@sum(k,1,∞) sin(k)/k^(1/2)").0, Outcome::NotFound(_)));
 }
 
 /// 項が 0 の級数（Σ 0・Σ 0·k・Σ (k − k)・スライダーが 0 の Σ a/k）の値は 0。係数 0 を確かめずに残り（= 1）の有理関数の和にして、

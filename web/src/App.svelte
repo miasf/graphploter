@@ -5132,8 +5132,8 @@
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.de || /^(メンガーのスポンジ|マンデルバルブ)/.test(res.kind)
       ? '' // 3D のフラクタル（文書 3 の I3）: 光線で描く（メッシュは GPU が使えないときの面だけ）。大きさは説明の「立方体 8,000 個」で
-      : res.mesh.indices.length === 0 && STATEMENT_KIND.test(res.kind)
-      ? '' // 文を調べた行（文書 31）: 答えは真か偽か
+      : res.mesh.indices.length === 0 && (STATEMENT_KIND.test(res.kind) || res.kind.startsWith('値: '))
+      ? '' // 文を調べた行（文書 31）: 答えは真か偽か。値の無い積分・級数（文書 41 の CG3。「値: +∞ に発散」）
       : CONSTANT_KIND.test(res.kind) || (res.value && !res.mesh.curve && res.mesh.indices.length === 0)
       ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
       : res.mesh.curve

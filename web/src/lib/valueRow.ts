@@ -6,7 +6,7 @@
 // しまうので、分からないものは「値でない」とする。「値でない」と言った行は、今までどおり表示したときに計算する）
 
 /** 値を作る演算子（これ以外の @… は、図・見方の行とみなす） */
-const VALUE_OPS = new Set(['sum', 'prod', 'int', 'pvint', 'lim', 'seqlim', 'mlim', 'intset', 'sumset', 'prodset', 'max', 'min', 'sup', 'inf', 'at', 'logbase', 'mixed', 'norm', 'ind', 'res', 'diff', 'lebint', 'lowint', 'upint', 'det', 'jacobianof', 'indicator', 'cases'])
+const VALUE_OPS = new Set(['sum', 'prod', 'int', 'pvint', 'fpint', 'lim', 'seqlim', 'mlim', 'intset', 'sumset', 'prodset', 'max', 'min', 'sup', 'inf', 'at', 'logbase', 'mixed', 'norm', 'ind', 'res', 'diff', 'lebint', 'lowint', 'upint', 'det', 'jacobianof', 'indicator', 'cases'])
 /** 変数が集合の中の点になる積分（∫_A f dλ など）。座標は全部、積分の中のもの */
 const OVER_SETS = /@(intset|lebint)\(/
 /** 図の座標・媒介変数になる名前 */
