@@ -25,8 +25,8 @@ const row = (latex: string, want: string) => {
   check(`${latex}（保存した行）`, read(latex, latexToText), want)
 }
 
-const table: string[] = readFileSync(new URL('../../../core/tests/data/operators.tsv', import.meta.url), 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'))
-const texts: string[] = readFileSync(new URL('../../../core/tests/data/operators.txt', import.meta.url), 'utf8').split('\n').filter(Boolean)
+const table: string[] = readFileSync(new URL('../../../core/tests/data/operators.tsv', import.meta.url), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
+const texts: string[] = readFileSync(new URL('../../../core/tests/data/operators.txt', import.meta.url), 'utf8').split(/\r?\n/).filter(Boolean)
 check('表の行の数', texts.length, table.length)
 table.forEach((l, k) => check(`表の ${k + 1} 行目`, l.split('\t')[2].split(';;').map((t) => read(t)).join(' ; '), texts[k]))
 
