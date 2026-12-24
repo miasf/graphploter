@@ -1234,6 +1234,12 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if let Some(body) = crate::expand::arrow_body(source) {
         return compile_with(body, params, space);
     }
+    // y' = f(x, y), x ∈ [0, 3]（文書 33 の残りの組 2）: ∈ のある行は論理式の道へ行くので、微分方程式なら先に受ける
+    if let Some(row) = Some(source).filter(|s| crate::parser::may_have_derivative(s)).and_then(crate::ode::opened_ranges) {
+        if let Ok(Some(p)) = ode_line(&row, params, space) {
+            return Ok(p);
+        }
+    }
     // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄`（latex.ts の印。文書 13 の FN0・D2）: 丸括弧の組の行 `A = (1, 2, 3)` とまったく同じに描く。
     // 組の行が何も描かない並び（成分が 4 つ以上の定義）・誤りになる並びだけは、説明を「有限集合（n 個）」にする（描く図形は無い）
     // 新しく打った行（文書 26 の D2）は、いつも集合（views/lines.rs）
@@ -5674,6 +5680,8 @@ pub struct Ode {
     pub section: Option<crate::section::Spec>,
     /// 境界値問題（#168）なら、撃ち込み法の答えの説明（説明に足す文）。`inits` は見つかった始点の初期値、`t0` は始点
     pub boundary: Option<String>,
+    /// 行に書いた独立変数の範囲（無い側は ±∞）
+    pub span: Option<(f64, f64)>,
 }
 
 /// 状態の名前: 0 階は座標の名前そのもの、j 階の導関数は `#x1` のような書けない名前
@@ -5813,6 +5821,8 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
             None => true,
         })
         .collect();
+    // 独立変数の範囲 0 ≤ x ≤ 3
+    let (ranges, chains): (Vec<_>, Vec<_>) = chains.into_iter().partition(|c| crate::ode::range_of(c).is_some());
     if chains.is_empty() {
         return Ok(None);
     }
@@ -5958,6 +5968,29 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         (states, rhs, coords, "t".into(), None)
     };
     consts.remove(&indep);
+    let mut uses: Vec<String> = Vec::new();
+    let mut span: Option<(f64, f64)> = None;
+    for (v, lo, hi) in ranges.iter().filter_map(crate::ode::range_of) {
+        if v != indep {
+            return Err(format!("範囲は、独立変数 {indep} について書いてください（{v} の範囲は使えません）"));
+        }
+        let mut end = |e: Option<Expr>, none: f64| -> Result<f64, String> {
+            let Some(e) = e else { return Ok(none) };
+            if let Some(s) = e.infinity_sign() {
+                return Ok(f64::from(s) * f64::INFINITY);
+            }
+            match ode_values(&e, params, &mut uses).map_err(|e| format!("{indep} の範囲の端: {e}"))?[..] {
+                [v] => Ok(v),
+                _ => Err(format!("{indep} の範囲の端は、数を 1 つ書いてください")),
+            }
+        };
+        let (a, b) = (end(lo, f64::NEG_INFINITY)?, end(hi, f64::INFINITY)?);
+        let old = span.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+        span = Some((old.0.max(a), old.1.min(b)));
+    }
+    if let Some((a, b)) = span.filter(|(a, b)| a >= b) {
+        return Err(format!("{indep} の範囲が空です（{} から {} まで）", crate::critical::num_text(a), crate::critical::num_text(b)));
+    }
     let mut vars = states.clone();
     vars.push(indep);
     let refs: Vec<&str> = vars.iter().map(String::as_str).collect();
@@ -5973,7 +6006,6 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
             }
         })
         .collect();
-    let mut uses: Vec<String> = Vec::new();
     // 同じ行の条件（#168）: (成分の番号, 点, 値)。値はリストでもよい
     let mut given_at: Vec<(usize, f64, Vec<f64>)> = Vec::new();
     for c in &conditions {
@@ -6007,7 +6039,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         2 => {
             let (inits, t0, note) = boundary_value(&rhs, &rhs_exprs, &states, &labels, &given_at, (points[0], points[1]))?;
             crate::expand::set_ode_states(Vec::new());
-            return Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0: Some(t0), legacy: false, section: None, boundary: Some(note) }))));
+            return Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0: Some(t0), legacy: false, section: None, boundary: Some(note), span }))));
         }
         _ => return Err("条件の点は 1 つ（初期値問題）か 2 つ（境界値問題）にしてください".into()),
     }
@@ -6060,7 +6092,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         Some(src) => Some(section_spec(&src, &labels, params, &mut uses)?),
     };
     crate::expand::set_ode_states(labels);
-    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section, boundary: None }))))
+    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section, boundary: None, span }))))
 }
 
 /// 点の書き方: π の簡単な倍（π/2・2π/3 など）なら π で、そうでなければ数

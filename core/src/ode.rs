@@ -4,6 +4,92 @@
 //!
 //! 同じ入力なら同じ出力になるように、時間ではなく歩数だけで打ち切る
 
+use crate::parser::{Chain, Expr, Rel};
+
+// ---- 行に書いた独立変数の範囲 y' = f(x, y), 0 ≤ x ≤ 3（文書 33 の残りの組 2） ----
+
+/// 範囲の文 `x∈[0,3]` を、不等式の連鎖 `0<=x<=3` に（ほかの所は変えない）。変わらなければ None
+pub(crate) fn opened_ranges(source: &str) -> Option<String> {
+    if !source.contains('∈') {
+        return None;
+    }
+    let mut depth = 0;
+    let mut parts = vec![String::new()];
+    for c in source.chars() {
+        depth += i32::from("([⦃".contains(c)) - i32::from(")]⦄".contains(c));
+        if c == ',' && depth == 0 {
+            parts.push(String::new());
+        } else if let Some(p) = parts.last_mut() {
+            p.push(c);
+        }
+    }
+    let mut changed = false;
+    for p in &mut parts {
+        let Some((name, set)) = p.split_once('∈') else { continue };
+        let (name, mut set) = (name.trim(), set.trim());
+        // 打った行は、集合を ( ) で包んで届く
+        while let Some(inner) = set.strip_prefix('(').and_then(|s| s.strip_suffix(')')).filter(|s| s.starts_with(['[', '(']) && s.ends_with([']', ')'])) {
+            set = inner.trim();
+        }
+        let (Some(open), Some(shut)) = (set.chars().next().filter(|c| "[(".contains(*c)), set.chars().last().filter(|c| ")]".contains(*c))) else { continue };
+        let inner = &set[1..set.len() - 1];
+        let mut depth = 0;
+        let commas: Vec<usize> = inner
+            .char_indices()
+            .filter(|(_, c)| {
+                depth += i32::from("([⦃".contains(*c)) - i32::from(")]⦄".contains(*c));
+                *c == ',' && depth == 0
+            })
+            .map(|p| p.0)
+            .collect();
+        let [k] = commas.as_slice() else { continue };
+        if name.is_empty() || !name.chars().all(char::is_alphabetic) {
+            continue;
+        }
+        let (a, b) = (inner[..*k].trim(), inner[k + 1..].trim());
+        let below = if open == '[' { "<=" } else { "<" };
+        let above = if shut == ']' { "<=" } else { "<" };
+        *p = match (a.contains('∞'), b.contains('∞')) {
+            (false, false) => format!("{a}{below}{name}{above}{b}"),
+            (false, true) => format!("{a}{below}{name}"),
+            (true, false) => format!("{name}{above}{b}"),
+            _ => continue,
+        };
+        changed = true;
+    }
+    changed.then(|| parts.join(","))
+}
+
+/// 連鎖が、文字 1 つの範囲 a ≤ x ≤ b・x ≥ a・b > x なら、その文字と、下の端・上の端の式（無い側は None）。導関数・ほかの座標のある行は None
+pub(crate) fn range_of(c: &Chain) -> Option<(String, Option<Expr>, Option<Expr>)> {
+    let name = |e: &Expr| if let Expr::Var(v) = e { (v == "t" || crate::equation::coord_index(v).is_some()).then(|| v.clone()) } else { None };
+    let fixed = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        e.primes().is_empty() && !v.iter().any(|v| v == "t" || crate::equation::coord_index(v).is_some())
+    };
+    let less = |r: &Rel| match r {
+        Rel::Lt | Rel::Le => Some(true),
+        Rel::Gt | Rel::Ge => Some(false),
+        Rel::Eq => None,
+    };
+    match (c.exprs.as_slice(), c.rels.as_slice()) {
+        ([a, m, b], [r, s]) if fixed(a) && fixed(b) && less(r)? == less(s)? => {
+            let (lo, hi) = if less(r)? { (a, b) } else { (b, a) };
+            Some((name(m)?, Some(lo.clone()), Some(hi.clone())))
+        }
+        ([a, b], [r]) => {
+            let (v, e, below) = match (name(a), name(b)) {
+                (Some(v), None) if fixed(b) => (v, b, less(r)?),
+                (None, Some(v)) if fixed(a) => (v, a, !less(r)?),
+                _ => return None,
+            };
+            Some(if below { (v, None, Some(e.clone())) } else { (v, Some(e.clone()), None) })
+        }
+        _ => None,
+    }
+}
+
 /// 1 本の解の歩数の上限
 pub const MAX_STEPS: usize = 200_000;
 
@@ -151,6 +237,14 @@ pub fn solve_tol(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64]
 /// 歩数の上限で打ち切ったら true を返す
 pub fn solve_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options, on_step: &mut dyn FnMut(&Step) -> bool) -> bool {
     solve_with_tol(f, t0, y0, t1, opt, TOL, on_step)
+}
+
+/// 解の点の並びを、途中の点 `start`（時刻と、そこまで解いた状態）から始める。`start` が無い（そこまで届かなかった）なら、そのまま
+pub fn cut_before(points: &mut Vec<(f64, Vec<f64>)>, start: Option<(f64, Vec<f64>)>) {
+    let (Some(start), Some(end)) = (start, points.last().map(|p| p.0)) else { return };
+    let dir = end - points[0].0;
+    let from = points.iter().position(|p| (p.0 - start.0) * dir > 0.0).unwrap_or(points.len());
+    points.splice(..from, [start]);
 }
 
 /// ふだんの許し（絶対, 相対）: 成分 i の 1 歩の誤差の見積もり ≤ 10⁻⁹·[`floor_scale`] + 10⁻⁶|y_i|
