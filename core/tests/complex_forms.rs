@@ -1,0 +1,313 @@
+//! 複素の形式 dz・dz̄ と ∂・∂̄（文書 39 の WF6）: z の見分け・係数・∂ と ∂̄・積分・2 つの複素数。
+//! 文は `latexToText` の出力（LaTeX からの読みは web/src/lib/latexForms.test.ts）。答えは手計算。真の行には、符号か係数を 1 つ変えた偽の行を対で置く。
+
+#[path = "common/view.rs"]
+mod view;
+
+use graph_core::eval::Params;
+use num_complex::Complex64;
+use std::f64::consts::PI;
+use view::Sheet;
+
+const TRUE: &str = "成り立つ（真）";
+const FALSE: &str = "成り立たない（偽）";
+const GENERAL: &str = "一般には成り立たない";
+
+fn kind(rows: &[&str]) -> String {
+    Sheet::new(rows).kind(rows.len() - 1)
+}
+
+fn error(rows: &[&str]) -> String {
+    Sheet::new(rows).error(rows.len() - 1)
+}
+
+/// 前の行 `before` の下で、真の行と偽の行
+fn decided(before: &[&str], yes: &[&str], no: &[&str]) {
+    let mut wrong = Vec::new();
+    for (list, heads) in [(yes, &[TRUE][..]), (no, &[FALSE, GENERAL][..])] {
+        for row in list {
+            let mut rows = before.to_vec();
+            rows.push(row);
+            let said = match Sheet::new(&rows).read(rows.len() - 1) {
+                Ok(l) => l.kind,
+                Err(e) => format!("誤り: {e}"),
+            };
+            if !heads.iter().any(|h| said.starts_with(h)) {
+                wrong.push(format!("{rows:?} は {} のはず: {said}", heads[0]));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// 最後の行の値（実部と虚部）
+fn value_with(rows: &[&str], ps: &[(&str, f64)]) -> Result<Complex64, String> {
+    let params: Params = ps.iter().map(|(n, v)| (n.to_string(), Complex64::new(*v, 0.0))).collect();
+    let mut own = [rows[rows.len() - 1].to_string()];
+    let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params)?;
+    graph_core::equation::eval_constant_complex(&own[0], &params)
+}
+
+fn is_with(rows: &[&str], ps: &[(&str, f64)], re: f64, im: f64) {
+    let v = value_with(rows, ps).unwrap_or_else(|e| panic!("{rows:?}: {e}"));
+    assert!((v - Complex64::new(re, im)).norm() < 1e-6 * (1.0 + re.hypot(im)), "{rows:?}: {v} ≠ {re} + {im}i");
+}
+
+fn is(rows: &[&str], re: f64, im: f64) {
+    is_with(rows, &[], re, im);
+}
+
+// ---- 1. z の見分け ----
+
+#[test]
+fn z_is_complex_only_when_the_row_says_so() {
+    for rows in [&["conj(z) dz"][..], &["i z dz"], &["dz∧d conj(z)"], &["f(z)=conj(z)", "f(z) dz"], &["z=x+iy", "z dz"], &["@cl(∂)(z conj(z))"]] {
+        let k = kind(rows);
+        assert!(k.contains("z = x+iy の複素数と読みました"), "{rows:?}: {k}");
+    }
+    // 3 次元の実の座標: 読みを変えない
+    for (rows, want) in [
+        (&["x dy∧dz"][..], "2 次の微分形式 x dy∧dz"),
+        (&["z dz"], "1 次の微分形式 z dz"),
+        (&["f(z)=z^2", "d f"], "1 次の微分形式 2z dz"),
+        (&["z dx+x dz"], "1 次の微分形式 z dx + x dz"),
+        (&["dx∧dy∧dz"], "3 次の微分形式 dx∧dy∧dz"),
+    ] {
+        let k = kind(rows);
+        assert!(k.contains(want) && !k.contains("複素"), "{rows:?}: {k}");
+    }
+    // i があっても、x, y と並べば第 3 の座標
+    let k = kind(&["i x dy∧dz"]);
+    assert!(k.contains("z は、x, y と並ぶ実の座標と読みました"), "{k}");
+    // 境界の ∂ は、集合のまま
+    assert!(!Sheet::new(&["D=⦃(x,y)∣x^2+y^2<=1⦄", "∂(D)"]).read(1).is_ok_and(|l| l.kind.contains("複素")));
+}
+
+#[test]
+fn a_row_decides_what_z_is() {
+    decided(&["z=x+iy"], &["dz∧dx=-i dx∧dy", "dz=dx+i dy"], &["dz∧dx=i dx∧dy", "dz=dx-i dy"]);
+    decided(&["z=s+i t"], &["dz∧d conj(z)=-2i ds∧dt", "@cl(∂)(s^2+t^2)=z d conj(z)"], &["dz∧d conj(z)=2i ds∧dt", "@cl(∂)(s^2+t^2)=z dz"]);
+    // 極座標: dz = e^{iθ}(dr + i r dθ)
+    decided(&["z=r e^(i theta)"], &["dz∧d conj(z)=-2i r dr∧d theta", "dz=e^(i theta)(dr+i r d theta)"], &["dz∧d conj(z)=-2i dr∧d theta", "dz=e^(i theta)(dr-i r d theta)"]);
+}
+
+// ---- 2. 複素の係数の形式 ----
+
+#[test]
+fn dz_and_its_conjugate() {
+    decided(
+        &[],
+        &[
+            "dz∧d conj(z)=-2i dx∧dy",
+            "((i)/(2))dz∧d conj(z)=dx∧dy",
+            "d conj(z)∧dz=2i dx∧dy",
+            "dz=dx+i dy",
+            "d conj(z)=dx-i dy",
+            "dz∧dz=0",
+            "dz+d conj(z)=2dx",
+            "conj(dz)=d conj(z)",
+            "Re(conj(z) dz)=x dx+y dy",
+            "Im(conj(z) dz)=x dy-y dx",
+            "d(z^2)=2z dz",
+            "d(z conj(z))=conj(z) dz+z d conj(z)",
+            "d(conj(z) dz)=d conj(z)∧dz",
+            "((d conj(z))/(conj(z)))=((z d conj(z))/(abs(z)^(2)))",
+            "dw∧d conj(w)=-2i du∧dv",
+            "(x+i y)(dx+i dy)=z dz",
+            "d(e^(z))=e^(z) dz",
+            "conj(z dw)=conj(z) d conj(w)",
+        ],
+        &[
+            "dz∧d conj(z)=2i dx∧dy",
+            "((i)/(2))dz∧d conj(z)=-dx∧dy",
+            "d conj(z)∧dz=-2i dx∧dy",
+            "dz=dx-i dy",
+            "d conj(z)=dx+i dy",
+            "dz∧d conj(z)=0",
+            "dz+d conj(z)=2i dy",
+            "conj(dz)=dz",
+            "Re(conj(z) dz)=x dx-y dy",
+            "Im(conj(z) dz)=y dx-x dy",
+            "d(z^2)=2conj(z) dz",
+            "d(z conj(z))=conj(z) dz-z d conj(z)",
+            "d(conj(z) dz)=dz∧d conj(z)",
+            "((d conj(z))/(conj(z)))=((conj(z) d conj(z))/(abs(z)^(2)))",
+            "dw∧d conj(w)=-2i dv∧du",
+            "(x+i y)(dx+i dy)=conj(z) dz",
+            "d(e^(z))=e^(conj(z)) dz",
+            "conj(z dw)=z d conj(w)",
+        ],
+    );
+}
+
+#[test]
+fn answers_are_shown_in_both_bases() {
+    for (rows, parts) in [
+        (&["dz∧d conj(z)"][..], &["(1, 1) 形式", "dz∧dz̄", "−2i dx∧dy"][..]),
+        (&["d(z conj(z))∧dz"], &["(1, 1) 形式", "−z dz∧dz̄"]),
+        (&["conj(z) dz"], &["(1, 0) 形式", "z̄ dz"]),
+        (&["d(z conj(z))"], &["z̄ dz + z dz̄", "2x dx + 2y dy"]),
+    ] {
+        let k = kind(rows);
+        assert!(parts.iter().all(|p| k.contains(p)), "{rows:?}: {k}");
+    }
+}
+
+// ---- 3. ∂ と ∂̄ ----
+
+#[test]
+fn dolbeault_operators() {
+    decided(
+        &["f(z)=z^2 conj(z)"],
+        &[
+            "∂f=2abs(z)^(2) dz",
+            "@cl(∂)f=z^(2) d conj(z)",
+            "d f=∂f+@cl(∂)f",
+            "∂^(2)f=0",
+            "@cl(∂)^(2)f=0",
+            "∂@cl(∂)f=-@cl(∂)∂f",
+            "∂@cl(∂)f=2z dz∧d conj(z)",
+            "@diff(z) f dz=∂f",
+            "@cl(∂)f=(@diff({bar_z}) f) d conj(z)",
+            "(@diff({bar_z}) f)=((1)/(2))(@diff(x) f+i @diff(y) f)",
+            "@diff(z) f=((1)/(2))(@diff(x) f-i @diff(y) f)",
+            "(@diff({bar_z}) f)=z^2",
+            "d ∂f=@cl(∂)∂f",
+        ],
+        &[
+            "∂f=abs(z)^(2) dz",
+            "@cl(∂)f=z^(2) dz",
+            "d f=∂f-@cl(∂)f",
+            "∂@cl(∂)f=0",
+            "@cl(∂)∂f=0",
+            "∂@cl(∂)f=@cl(∂)∂f",
+            "∂@cl(∂)f=2conj(z) dz∧d conj(z)",
+            "@diff(z) f dz=@cl(∂)f",
+            "@cl(∂)f=(@diff({bar_z}) f) dz",
+            "(@diff({bar_z}) f)=((1)/(2))(@diff(x) f-i @diff(y) f)",
+            "(@diff({bar_z}) f)=(@diff(x) f+i @diff(y) f)",
+            "(@diff({bar_z}) f)=conj(z)^2",
+            "d ∂f=∂@cl(∂)f",
+        ],
+    );
+}
+
+#[test]
+fn holomorphic_is_no_conjugate_part() {
+    for f in ["z^(3)-2z", "e^(z)", "sin(z)", "((1)/(z))", "cos(z)+i z", "((z-1)/(z+1))"] {
+        decided(&[&format!("f(z)={f}")], &["@cl(∂)f=0", "(@diff({bar_z}) f)=0", "∂f+@cl(∂)f=d f", "∂f+@cl(∂)f=f'(z) dz"], &["@cl(∂)f=dz", "∂f+@cl(∂)f=0"]);
+    }
+    for f in ["abs(z)^(2)", "conj(z)", "Re(z)", "Im(z)+z", "abs(z)", "e^(conj(z))"] {
+        decided(&[&format!("f(z)={f}")], &["d f=∂f+@cl(∂)f"], &["@cl(∂)f=0", "(@diff({bar_z}) f)=0", "∂f=d f"]);
+    }
+    // x, y で書いた関数（コーシー–リーマン）
+    decided(&["f(x,y)=x^2-y^2+2i x y"], &["@cl(∂)f=0"], &["∂f=0"]);
+    decided(&["f(x,y)=x^2-y^2-2i x y"], &["∂f=0"], &["@cl(∂)f=0"]);
+}
+
+#[test]
+fn any_smooth_function() {
+    decided(
+        &[],
+        &["∂@cl(∂)f=-@cl(∂)∂f", "@cl(∂)@cl(∂)f=0", "d f=∂f+@cl(∂)f", "@cl(∂)f=(@diff({bar_z}) f) d conj(z)"],
+        &["∂@cl(∂)f=@cl(∂)∂f", "@cl(∂)f=0", "d f=∂f-@cl(∂)f", "@cl(∂)f=(@diff({bar_z}) f) dz"],
+    );
+}
+
+#[test]
+fn operators_on_forms_and_harmonic_functions() {
+    decided(
+        &["{omega}=conj(z) dz", "h_1(x,y)=x^3-3x y^2", "g(x,y)=x^2+y^2"],
+        &["@cl(∂){omega}=d {omega}", "∂{omega}=0", "@cl(∂){omega}=-dz∧d conj(z)", "∂@cl(∂)h_1=0", "2i∂@cl(∂)g=4dx∧dy"],
+        &["@cl(∂){omega}=0", "∂{omega}=d {omega}", "@cl(∂){omega}=dz∧d conj(z)", "∂@cl(∂)g=0", "2i∂@cl(∂)g=-4dx∧dy"],
+    );
+}
+
+// ---- 4. 積分 ----
+
+#[test]
+fn an_integral_of_a_form_is_the_contour_integral() {
+    let d = "D=⦃(x,y)∣x^2+y^2<=4⦄";
+    let c = "C=⦃(x,y)∣x^2+y^2=4⦄";
+    // 形式の道（{form}）と、経路の道（{d_z}）
+    is(&[c, "{omega}=conj(z) dz", "@intset((x,y),(x,y)∈C;{form})({omega})"], 0.0, 8.0 * PI);
+    is(&["@intset((z),abs(z)=2;{d_z})(conj(z))"], 0.0, 8.0 * PI);
+    is(&[c, "{omega}=((dz)/(z))", "@intset((x,y),(x,y)∈C;{form})({omega})"], 0.0, 2.0 * PI);
+    is(&[c, "{omega}=z^(2) dz", "@intset((x,y),(x,y)∈C;{form})({omega})"], 0.0, 0.0);
+    is(&["{gamma}(t)=2e^(i t)", "{omega}=conj(z) dz", "@intset((x,y),(x,y)∈{gamma};{form})({omega})"], 0.0, 8.0 * PI);
+    is(&["C=⦃z∣abs(z)=2⦄", "{omega}=conj(z) dz", "@intset((x,y),(x,y)∈C;{form})({omega})"], 0.0, 8.0 * PI);
+    // 領域の側
+    is(&[d, "@intset((x,y),(x,y)∈D;{form})(d conj(z)∧dz)"], 0.0, 8.0 * PI);
+    is(&[d, "f(z)=conj(z)", "@intset((x,y),(x,y)∈D;{form})(@cl(∂)f∧dz)"], 0.0, 8.0 * PI);
+    is(&[d, "f(z)=abs(z)^2+conj(z)", "@intset((x,y),(x,y)∈D;{form})(d(f dz))"], 0.0, 8.0 * PI);
+    is(&["D=⦃z∣abs(z)<=2⦄", "@intset((x,y),(x,y)∈D;{form})(((i)/(2))dz∧d conj(z))"], 4.0 * PI, 0.0);
+    // 境界の上の {d_z}
+    is(&[d, "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))"], 0.0, 8.0 * PI);
+}
+
+#[test]
+fn both_sides_of_the_theorem() {
+    decided(
+        &["D=⦃(x,y)∣x^2/4+y^2<=1⦄", "f(z)=conj(z)"],
+        &["@intset((x,y),(x,y)∈∂(D);{d_z})(f)=@intset((x,y),(x,y)∈D;{form})(@cl(∂)f∧dz)", "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))=4pi i"],
+        &["@intset((x,y),(x,y)∈∂(D);{d_z})(f)=-@intset((x,y),(x,y)∈D;{form})(@cl(∂)f∧dz)", "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))=2pi i"],
+    );
+}
+
+#[test]
+fn the_cauchy_pompeiu_formula() {
+    // f(a) = 1/(2πi) ∮ f/(z−a) dz + 1/(2πi) ∬ (∂f/∂z̄)/(z−a) dz∧dz̄。f = z̄、D は半径 2 の円板、a = 1/2
+    let rows = |last: &'static str| vec!["D=⦃(x,y)∣x^2+y^2<=4⦄", "f(z)=conj(z)", last];
+    // 円の上では z̄ = 4/z なので、∮ z̄/(z−a) dz = 0
+    is_with(&rows("@intset((x,y),(x,y)∈∂(D);{d_z})(((f(z))/(z-a)))"), &[("a", 0.5)], 0.0, 0.0);
+    // 残りの面の側だけで f(a) = 1/2
+    is_with(&rows("((1)/(2pi i))@intset((x,y),(x,y)∈D;{form})((@diff({bar_z}) f)((1)/(z-a))dz∧d conj(z))"), &[("a", 0.5)], 0.5, 0.0);
+}
+
+// ---- 5. 2 つの複素数 ----
+
+#[test]
+fn two_complex_variables() {
+    decided(
+        &["f(z_1,z_2)=z_1 {bar_z2}"],
+        &[
+            "dz_1∧d {bar_z2}=-d {bar_z2}∧dz_1",
+            "∂f={bar_z2} dz_1",
+            "@cl(∂)f=z_1 d {bar_z2}",
+            "∂@cl(∂)f=dz_1∧d {bar_z2}",
+            "@cl(∂)(z_1 z_2)=0",
+            "dz_1∧d conj(z_1)=-2i dx_1∧dy_1",
+            "dz_1∧d {bar_z1}∧dz_2∧d {bar_z2}=-4dx_1∧dy_1∧dx_2∧dy_2",
+        ],
+        &[
+            "dz_1∧d {bar_z2}=d {bar_z2}∧dz_1",
+            "∂f=z_1 d {bar_z2}",
+            "@cl(∂)f={bar_z2} dz_1",
+            "∂@cl(∂)f=d {bar_z2}∧dz_1",
+            "@cl(∂)(z_1 {bar_z2})=0",
+            "dz_1∧d conj(z_1)=-2i dx_2∧dy_2",
+            "dz_1∧d {bar_z1}∧dz_2∧d {bar_z2}=4dx_1∧dy_1∧dx_2∧dy_2",
+        ],
+    );
+}
+
+#[test]
+fn fubini_study() {
+    decided(
+        &[],
+        &["∂@cl(∂)ln(1+abs(z)^(2))=((dz∧d conj(z))/((1+abs(z)^(2))^(2)))"],
+        &["∂@cl(∂)ln(1+abs(z)^(2))=((dz∧d conj(z))/(1+abs(z)^(2)))"],
+    );
+    let k = kind(&["∂@cl(∂)ln(1+abs(z_1)^(2)+abs(z_2)^(2))"]);
+    assert!(k.contains("(1, 1) 形式"), "{k}");
+}
+
+// ---- 断る ----
+
+#[test]
+fn what_is_missing_is_said() {
+    let e = error(&["z=x+iy", "@cl(∂)(t^2)"]);
+    assert!(e.contains("どの複素数の"), "{e}");
+    let e = error(&["z=r e^(i theta)", "@cl(∂)(z conj(z))"]);
+    assert!(e.contains("実部・虚部"), "{e}");
+}

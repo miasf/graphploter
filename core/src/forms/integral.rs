@@ -94,10 +94,17 @@ impl Book<'_> {
     }
 
     fn integral(&self, head: &str, body: &str) -> Result<Option<String>, String> {
+        // 複素の形式（[`super::complex`]）: z で書いた範囲と、平面の範囲の上の f dz
+        if let Some((head, body)) = self.planar(head, body)? {
+            return self.integral(&head, &body);
+        }
         let Some((region, marks)) = head.rsplit_once(';') else { return Ok(None) };
         let marks: Vec<&str> = marks.split(',').map(str::trim).collect();
         let rev = marks.contains(&"{rev}");
-        let range = self.range(region, 0);
+        let range = self.range(region, 0).map(|r| match r.comps.as_deref() {
+            Some([c]) if r.path => self.two_parts(c).map_or(r.clone(), |(x, y)| Range { n: 2, comps: Some(vec![x, y]), ..r.clone() }),
+            _ => r,
+        });
         let mut density = false;
         let form = if marks.contains(&"{form}") {
             if let Some((c, f)) = self.unsigned(body)? {
@@ -155,6 +162,10 @@ impl Book<'_> {
             if !(form.terms.is_empty() && form.degree > 0) {
                 return Err(format!("範囲は {k} 次元なので、{k} 次の形式を積分します（中身は {} 次の形式です）", form.degree));
             }
+        }
+        // 複素の係数は、実部と虚部を別々に積分する
+        if let Some(halves) = self.halves(&form)?.filter(|_| !density) {
+            return self.by_halves(region, halves, |head, body| self.integral(head, body), rev).map(Some);
         }
         let axes = |n: usize| self.used(&form).iter().all(|c| c.axis().is_some_and(|a| a < n));
         match &range {

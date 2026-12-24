@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{ordered, reserved, times, Coord, Form};
 use crate::eval::Params;
+use crate::functions::Func;
 use crate::parser::{tokenize, Rel, Tok, Token};
 
 /// 式の一覧（形式の名前・関数の引数の文字を引く）
@@ -18,6 +19,8 @@ pub(crate) struct Book<'a> {
     extra: RefCell<BTreeSet<String>>,
     /// 決めていない係数の関数と、その引数（[`super::unknown`]）
     pub(super) unknown: RefCell<BTreeMap<String, Vec<Coord>>>,
+    /// 複素数と読んだ文字（[`super::complex`]）
+    pub(super) plane: RefCell<super::complex::Plane>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -133,7 +136,7 @@ pub(super) const DEEP: usize = 24;
 
 impl<'a> Book<'a> {
     pub(crate) fn new(lines: Vec<&'a str>, params: &'a Params) -> Book<'a> {
-        Book { lines, params, extra: RefCell::default(), unknown: RefCell::default() }
+        Book { lines, params, extra: RefCell::default(), unknown: RefCell::default(), plane: RefCell::default() }
     }
 
     /// 座標か。x, y, z, … は、名前の行があっても座標（呼ぶ側が名前の行を先に見る）。番号つき・q・p は、名前もスライダーも無いときだけ
@@ -206,7 +209,7 @@ impl<'a> Book<'a> {
 
     /// 早く帰るための目安: d の字も、形式を決めていそうな行も無ければ、形式の行でない
     pub(super) fn worth(&self, text: &str) -> bool {
-        text.contains('d') || self.lines.iter().any(|l| l.contains('d') && l.contains('='))
+        text.contains(['d', '∂']) || self.lines.iter().any(|l| l.contains('d') && l.contains('='))
     }
 
     /// 式の文が、次数 1 以上の微分形式か
@@ -218,7 +221,8 @@ impl<'a> Book<'a> {
         if !self.worth(text) {
             return false;
         }
-        let Some(t) = Text::read(text) else { return false };
+        let open = self.opened(text);
+        let Some(t) = Text::read(open.as_deref().unwrap_or(text)) else { return false };
         self.scan(&t);
         self.formal_in(&t, 0, t.toks.len(), depth)
     }
@@ -312,7 +316,9 @@ impl<'a> Book<'a> {
 
     /// 字句 k が微分の `d` で、後ろが座標・形式の名前・関数・括弧なら、その中身の終わり
     pub(super) fn differential(&self, t: &Text, k: usize, b: usize, depth: usize) -> Option<usize> {
-        if t.var(k) != Some("d") || k + 1 >= b || !self.free() {
+        // ∂・∂̄（[`super::complex`]）は、d と同じ所に書く
+        let operator = |v: Option<&str>| matches!(v, Some(super::complex::HOLO | super::complex::ANTI));
+        if t.var(k) != Some("d") && !operator(t.var(k)) || k + 1 >= b || !self.free() {
             return None;
         }
         // d F^*ω・d ι_Xω
@@ -326,7 +332,7 @@ impl<'a> Book<'a> {
                 return None;
             }
             let vars: Vec<&str> = (k + 2..end).filter_map(|j| t.var(j)).collect();
-            let known = |v: &str| v == "d" || v == "∗" || v.starts_with("iota") || self.coord(v).is_some() || self.params.contains_key(v) || self.sides(v).is_some();
+            let known = |v: &str| v == "d" || operator(Some(v)) || v == "∗" || v.starts_with("iota") || self.coord(v).is_some() || self.params.contains_key(v) || self.sides(v).is_some();
             let moves = vars.iter().any(|v| !self.params.contains_key(*v) && self.coord(v).is_some() || self.sides(v).is_some());
             // 中身は、座標か決めた関数・形式の式か、数だけの式。座標と並ぶ、決めていない 1 文字は定数 d(ax)。
             // 分割の幅 d(Δ) のような、決めていない名前だけなら形式でない
@@ -335,7 +341,7 @@ impl<'a> Book<'a> {
         }
         let v = t.var(k + 1)?;
         // d d ω
-        if v == "d" {
+        if v == "d" || operator(Some(v)) {
             return self.differential(t, k + 1, b, depth);
         }
         let defined = self.sides(v);
@@ -351,6 +357,9 @@ impl<'a> Book<'a> {
 
     /// 式の文を微分形式に。0 次（関数・数）でもよい
     pub(crate) fn read(&self, text: &str) -> Result<Form, String> {
+        let open = self.opened(text);
+        self.trouble()?;
+        let text = open.as_deref().unwrap_or(text);
         self.survey(text);
         self.read_at(text, 0)
     }
@@ -359,6 +368,8 @@ impl<'a> Book<'a> {
         if depth >= DEEP {
             return Err("微分形式の定義が、自分自身を使っています".into());
         }
+        let open = self.opened(text);
+        let text = open.as_deref().unwrap_or(text);
         let text = self.indexed(text)?.unwrap_or_else(|| text.to_string());
         let t = Text::read(&text).ok_or("微分形式の式を読めません")?;
         self.scan(&t);
@@ -450,10 +461,22 @@ impl<'a> Book<'a> {
             }
             if let Some(end) = self.differential(t, k, b, depth) {
                 flush(from, k, &mut factors)?;
-                let (f, end) = self.pointed(t, end, b, self.exterior(t, k + 1, end, depth)?)?;
+                let (f, end) = self.pointed(t, end, b, match t.var(k) {
+                    Some(v @ (super::complex::HOLO | super::complex::ANTI)) => self.dolbeault(&self.sum(t, k + 1, end, depth)?, v == super::complex::ANTI)?,
+                    _ => self.exterior(t, k + 1, end, depth)?,
+                })?;
                 factors.push(Factor::Form(f));
                 (from, k) = (end, end);
                 continue;
+            }
+            // 形式の共役・実部・虚部
+            if let Tok::Func(what @ (Func::Conj | Func::Re | Func::Im)) = t.toks[k].tok {
+                if let Some(end) = t.close(k + 1).filter(|j| *j < b && self.formal_in(t, k + 2, *j, depth)) {
+                    flush(from, k, &mut factors)?;
+                    factors.push(Factor::Form(self.part_of(&self.sum(t, k + 2, end, depth)?, what)));
+                    (from, k) = (end + 1, end + 1);
+                    continue;
+                }
             }
             if t.toks[k].tok == Tok::LParen {
                 let end = t.close(k).filter(|j| *j < b).ok_or("括弧が閉じていません")?;
@@ -557,7 +580,7 @@ impl<'a> Book<'a> {
         let mut out = Form { degree: f.degree + 1, mixed: f.mixed, ..Default::default() };
         for (key, c) in &f.terms {
             // 決めていない関数 P(x,y) の入った係数は、記号のまま
-            if let Some(slopes) = self.jet_slopes(c)? {
+            if let Some(slopes) = self.complex_slopes(c)?.map_or_else(|| self.jet_slopes(c), |s| Ok(Some(s)))? {
                 for (k, s) in slopes {
                     if let Some((all, odd)) = ordered(std::slice::from_ref(&k), key) {
                         out.put(all, if odd { format!("-({s})") } else { s });
@@ -602,6 +625,13 @@ impl<'a> Book<'a> {
         if !text.contains('=') || !self.worth(text) {
             return None;
         }
+        // 名前を決めている行 ω = z̄ dz そのものは、z を開く前の右辺で見分ける
+        let named = |l: &str, r: &str| self.sides(&crate::views::unwritten(l)).is_some_and(|(a, right)| a.is_empty() && right == r.trim());
+        if text.split_once('=').is_some_and(|(l, r)| named(l, r)) {
+            return None;
+        }
+        let open = self.opened(text);
+        let text = open.as_deref().unwrap_or(text);
         let t = Text::read(text)?;
         self.scan(&t);
         self.survey(text);
@@ -625,7 +655,7 @@ impl<'a> Book<'a> {
             return None;
         }
         // 名前 1 つだけの左辺は、その名前の定義の行（ほかの行が決めていれば、等しいかの主張）
-        let plain = (0..n).all(|j| match t.tok(j) {
+        let plain = open.is_none() && (0..n).all(|j| match t.tok(j) {
             Some(Tok::Sym('∧' | '⊗')) => false,
             Some(Tok::Var(v)) => !(v == "d" && (t.tok(j + 1) == Some(&Tok::LParen) || t.var(j + 1).is_some_and(|w| self.coord(w).is_none() || self.sides(w).is_some()))) && v != "∗" && self.named(v, 0).is_none(),
             _ => true,
@@ -669,5 +699,5 @@ pub(crate) fn definition<'b>(line: &'b str, book: &Book) -> Option<(String, &'b 
 /// 微分形式の行（定義・式・等式）か。`∧` を値の論理として書き直さないため（[`crate::value_logic`]）
 pub(crate) fn owns(line: &str, lines: &[&str], params: &Params) -> bool {
     let book = Book::new(lines.to_vec(), params);
-    book.is_form(line) || definition(line, &book).is_some() || book.equation(line).is_some()
+    book.is_form(line) || definition(line, &book).is_some() || book.equation(line).is_some() || book.wirtinger_row(line).is_some()
 }

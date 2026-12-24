@@ -3,7 +3,8 @@
 //! 係数は計算エンジンの文のまま持ち（[`Form`]）、読む・∧・外微分 d はどれも文の書き直しだけでする。値・図・真偽は、係数の式を今までの道に渡して出す:
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
-//!   [`integral`]: 積分（範囲 × 形式か密度）。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数
+//!   [`integral`]: 積分（範囲 × 形式か密度）。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
+//!   [`complex`]: 複素の形式 $dz,d\bar z$ と $\partial,\bar\partial$（読む前に実の座標の文へ開く）
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
 //! - 形式の行は [`crate::views::forms`]（図と種類の文と、右下の式）、等式の行はそこの真偽
@@ -13,6 +14,7 @@
 //! $dx_i\wedge dx_i=0$、$dx_j\wedge dx_i=-dx_i\wedge dx_j$ なので、項は座標の順に並べた組ごとに 1 つ（並べ替えの符号を係数に付ける）。
 
 mod algebra;
+mod complex;
 mod index;
 mod integral;
 mod operate;
@@ -23,6 +25,7 @@ use crate::eval::Params;
 use crate::parser::Tok;
 
 pub(crate) use algebra::{Coord, Form};
+pub(crate) use complex::bar_name;
 pub(crate) use operate::engine_text;
 pub(crate) use read::{definition, owns, Book};
 use read::{step, Text, DEEP};
