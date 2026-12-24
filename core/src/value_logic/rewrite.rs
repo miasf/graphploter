@@ -162,13 +162,17 @@ pub(super) fn head_kind(source: &str, names: &Names, params: &Params) -> Option<
     let mut row = Row { chars: source.chars().collect(), toks, close, names, params, local, rels: Default::default(), changed: Cell::new(false) };
     // 同じ行に書いた初項 `a_(n+1)=…, a_0=0`
     let stop = (at + 1..end).find(|&k| row.top(at + 1, k) && row.toks[k].tok == Tok::Comma).unwrap_or(end);
+    // 漸化式 p_(n+1)=p_(n)⊕q_(n) の p は、集合・関係の記号が無ければ数列（決めていない名前どうしの ⊕ でも、命題ではなく値）
+    let stepped = indexed && !called && row.toks[3..row.close[2]].iter().any(|t| t.tok == Tok::Plus)
+        && !row.toks[at + 1..stop].iter().any(|t| matches!(t.tok, Tok::Rel(_) | Tok::Sym('∪' | '∩' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | '∈' | '∉' | '⦃')));
     let kind = match row.formula(at + 1, stop, false).ok()? {
         Item::Val(v) => v.kind,
+        _ if stepped => Kind::Value,
         // 右辺が文（集合の定義 A = x>0 など）
         _ => Kind::Set,
     };
     // 決めていない名前だけの右辺は、値とは限らない。引数のある定義は、読めていれば値
-    Some((name, called.then_some(args), if kind == Kind::Unknown && called { Kind::Value } else { kind }))
+    Some((name, called.then_some(args), if kind == Kind::Unknown && (called || stepped) { Kind::Value } else { kind }))
 }
 
 /// 右辺が 0・1 の値の演算だけの関数の定義なら、その名前（D3。演算が 1 つも無い `f(x,y)=x` は含まない）

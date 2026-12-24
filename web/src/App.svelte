@@ -47,7 +47,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -3432,9 +3432,11 @@
     const prev = item.def ?? null
     item.def = name ?? undefined
     const changed = prev !== name || (name !== null && lastDefSource.get(item.id) !== source)
+    // 1 行に並べた漸化式は、名前がいくつもある
+    const more = [lastDefSource.get(item.id) ?? '', source].flatMap(systemNames)
     if (name) lastDefSource.set(item.id, source)
     else lastDefSource.delete(item.id)
-    if (changed) defsChanged([prev, name].filter((n): n is string => n !== null), item)
+    if (changed) defsChanged([...new Set([prev, name, ...more])].filter((n): n is string => n !== null), item)
   }
 
   /** 範囲で重ねるパラメータ → [最小, 最大] */

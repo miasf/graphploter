@@ -34,6 +34,10 @@ const SHOWN: &str = "panel.image";
 
 /// 名前の無い写像の行 `{mapping}((x,y),(…))`（`(x,y)↦(…)`）。本体には何も描かず、小窓を出すボタンを付ける
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    // 値が 0・1 の論理の演算だけの写像 (x,y)↦(x⊕y,x) は、状態の動きの図（文書 32 の BA8。`SHAPES` の transitions が描く）
+    if super::transitions::unnamed(row).is_some() {
+        return Ok(Shaped::No);
+    }
     if let Some(text) = space_map(row) {
         return Ok(Shaped::Rewrite(text));
     }
