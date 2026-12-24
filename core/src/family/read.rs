@@ -1,6 +1,7 @@
 //! 行列族の行を読む: 定義の行から [`Family`]、式から成分の式 [`T`]。大きさが数の使い方は、数の行列か値の文に書き直す。
 
 use super::*;
+use crate::timing::Resumed;
 
 /// 行列族 1 つ
 #[derive(Debug, Clone)]
@@ -198,7 +199,8 @@ impl<'a> Book<'a> {
         if !is(&rows, rv) || !is(&cols, cv) {
             return None;
         }
-        let body = worded(&r.chars(r.start(a), r.start(b)), &i.0, &j.0);
+        // 場合分けの値の後ろに書いたカンマ `2,&i=j` は、条件の前のカンマと 1 つに
+        let body = worded(&r.chars(r.start(a), r.start(b)).replace(",,", ","), &i.0, &j.0);
         let square = letters.len() == 1;
         let shifted = |v: &str, d: i128| if d == 0 { var(v) } else { T::Add(vec![var(v), num(d)]) };
         let places = |v: &str| {
@@ -632,14 +634,40 @@ fn large(op: &str, entry: &T, rows: i64, cols: i64, tab: Table) -> Result<String
         };
         return if low == top { Ok(low.to_string()) } else { Err(format!("階数は {low} 以上ですが、この大きさでは正確に決められません")) };
     }
-    let mut w = core::big::Work::new(a, rows as usize);
+    let key = crate::timing::digest(&[&"matrix_family", &rows, entry]);
+    let mut w = match crate::timing::resume::<core::big::Work>(&key) {
+        Resumed::Done(w) => w,
+        Resumed::Paused(w) => {
+            let wait = waiting(&w);
+            crate::timing::save(&key, w, false);
+            return Err(wait);
+        }
+        Resumed::Continue(w) => w.unwrap_or_else(|| core::big::Work::new(a, rows as usize)),
+    };
+    // どの n でも成り立つ式があれば、素数ごとの余りはその式から（掃き出さない）
+    let rule = det::det(&tab, entry).filter(|d| d.rule.proved() && d.from <= rows);
     while !w.done() {
-        w.step();
+        let m = w.prime();
+        let at = Env { modulus: m, ..Env::new(&[(S, rows)]) };
+        let quick = rule.as_ref().and_then(|d| d.residue(&tab, &at)).map(|r| below.iter().fold(r, |r, l| core::mul_mod(r, core::int_mod(*l, m), m)));
+        w.step(quick);
         if job.out_of_time() && !w.done() {
-            return Err(BIG.into());
+            let wait = waiting(&w);
+            crate::timing::note_unfinished(&format!("{rows}×{rows} の行列式"));
+            crate::timing::save(&key, w, false);
+            return Err(wait);
         }
     }
-    Ok(assembled(&w.parts, &below))
+    let out = assembled(&w.parts, &below);
+    crate::timing::save(&key, w, true);
+    Ok(out)
+}
+
+/// 途中で区切ったときの文の頭（続きの頼みで進む）
+pub(super) const WAITING: &str = "計算しています";
+
+fn waiting(w: &core::big::Work) -> String {
+    format!("{WAITING}（{}%）", 100 * w.parts.len() / w.needed())
 }
 
 /// 余りから、値の文を組み立てる（中国剰余定理）

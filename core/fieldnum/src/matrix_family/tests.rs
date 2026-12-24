@@ -155,7 +155,7 @@ fn constant_plus_diagonal() {
     is(&cases(&[(eq(i(), j()), num(2))], num(1)), &add(&[n(), num(1)]));
     // 対角 a_i ＋ 1: Πa_k (1+Σ1/a_k)
     let (t, r, _) = found(&cases(&[(eq(i(), j()), add(&[num(1), seq("a", i())]))], num(1)));
-    assert_eq!((t.as_str(), r), (r"\prod_{k=1}^{n}\left(a_{k}\right)(1+Σ\frac{1}{a_{k}})", Rule::Lemma(1)));
+    assert_eq!((t.as_str(), r), (r"\prod_{k=1}^{n}a_{k}(1+Σ\frac{1}{a_{k}})", Rule::Lemma(1)));
     // 対角が 0 になる b = 1 でも、多項式として正しい（δ_{ij}k + ij）
     let (_, r, _) = found(&cases(&[(eq(i(), j()), add(&[var("c"), mul(&[i(), j()])]))], mul(&[i(), j()])));
     assert_eq!(r, Rule::Lemma(1));
@@ -207,7 +207,7 @@ fn named_forms() {
     let v = |x: T| pow(x, sub(j(), num(1)));
     assert_eq!(found(&v(i())).0, r"\prod_{k=1}^{n-1}k!");
     assert_eq!(found(&v(seq("x", i()))).0, r"\prod_{1\le i<j\le n}\left(x_{j}-x_{i}\right)");
-    assert_eq!(found(&pow(seq("x", i()), j())).0, r"\prod_{1\le i<j\le n}\left(x_{j}-x_{i}\right)\prod_{k=1}^{n}\left(x_{k}\right)");
+    assert_eq!(found(&pow(seq("x", i()), j())).0, r"\prod_{1\le i<j\le n}\left(x_{j}-x_{i}\right)\prod_{k=1}^{n}x_{k}");
     // 行と列を入れ替えても
     assert_eq!(found(&pow(seq("x", j()), sub(i(), num(1)))).0, r"\prod_{1\le i<j\le n}\left(x_{j}-x_{i}\right)");
     let (t, r, _) = found(&pow(num(2), mul(&[i(), j()])));
@@ -294,6 +294,9 @@ fn products_inverses_and_ranks() {
     // I+J: I − J/(n+1)
     let v = inverse(&tab, &cases(&[(eq(i(), j()), num(2))], num(1))).unwrap();
     assert_eq!(v.latex(&tab, &name), r"\begin{cases}\frac{n}{n+1} & i=j\\-\frac{1}{n+1} & i\ne j\end{cases}");
+    // min(i,j)⁻¹ のトレースは 2n−1（終わりの対角だけ 1）
+    let v = inverse(&tab, &T::Min(vec![i(), j()])).unwrap();
+    assert_eq!(latex(&tab, &v.trace(&tab).unwrap(), &name), "2n-1");
     // 階数・トレース
     let of = |t: &T| rank(&tab, t, det(&tab, t).as_ref());
     assert_eq!(of(&add(&[i(), j()])), Some(Rank::Min(2)));
@@ -346,7 +349,7 @@ fn large_determinants() {
         let want = det::rational(rows).unwrap();
         let mut w = big::Work::new(a, size);
         while !w.done() {
-            w.step();
+            w.step(None);
         }
         for (m, r) in &w.parts {
             assert_eq!(int_mod(want.n, *m), *r);
@@ -358,7 +361,7 @@ fn large_determinants() {
     let mut w = big::Work::new(a, size);
     let clock = std::time::Instant::now();
     while !w.done() {
-        w.step();
+        w.step(None);
     }
     assert!(w.parts.iter().all(|(m, r)| *r == m - 200));
     eprintln!("200 次: {:?}（素数 {} 個）", clock.elapsed(), w.parts.len());

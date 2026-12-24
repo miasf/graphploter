@@ -2,6 +2,7 @@
 
 use fieldnum::matrix_family::{closed, det::Rule, matrix::Shape, CHECKED};
 
+use super::direct::{Cell, Exact, Residue};
 use super::read::{assumed, text, Book};
 use super::*;
 
@@ -14,7 +15,7 @@ pub(super) enum Value {
     Form(H),
     /// 行列式と、その行列
     Det(Box<Det>, T),
-    Rank(Rank, T),
+    Rank(Rank),
 }
 
 /// 式を読む
@@ -26,6 +27,12 @@ pub(super) struct Reader<'a> {
     /// 途中で使った行列式の答え（規則・別扱い）
     dets: RefCell<Vec<(Det, T)>>,
     guess: std::cell::Cell<bool>,
+    /// 値を入れるスライダー（文字のままでは成り立たない等式を、今の値で見直すとき）
+    fixed: Vec<(String, T)>,
+    /// 計算した行列の、まとめて書ける形（端の行だけ違う成分も）
+    shapes: RefCell<Vec<(T, Shape)>>,
+    /// 途中で使った式の全部が成り立つ大きさ（これより小さい n は [`super::direct`] で確かめる）
+    valid: std::cell::Cell<i64>,
 }
 
 const NO_FORM: &str = "n が文字のままの閉じた式は見つかりません。n をスライダーか数にすると計算できます";
@@ -64,16 +71,52 @@ fn moved(tab: &Table, h: &H, d: i64) -> Option<H> {
 
 impl<'a> Reader<'a> {
     pub fn new(book: &'a Book<'a>, n: &'a str) -> Reader<'a> {
-        Reader { book, n, tab: book.table(), dets: RefCell::default(), guess: std::cell::Cell::new(false) }
+        Reader { book, n, tab: book.table(), dets: RefCell::default(), guess: std::cell::Cell::new(false), fixed: Vec::new(), shapes: RefCell::default(), valid: std::cell::Cell::new(1) }
+    }
+
+    fn needs(&self, from: i64) {
+        self.valid.set(self.valid.get().max(from));
+    }
+
+    /// 行列族の成分の式
+    pub fn entry_of(&self, name: &str) -> Option<T> {
+        self.book.family(name).filter(|f| f.sizes.len() == 1).map(|f| self.filled(&f.entry))
+    }
+
+    /// 行列の入らない式
+    pub fn scalar_term(&self, e: &Expr) -> Option<T> {
+        self.book.term(e, &|v: &str| (v == self.n).then(|| var(S))).map(|t| self.filled(&t))
+    }
+
+    /// 計算した行列の成分の式（形も覚える）
+    fn kept(&self, s: Shape) -> T {
+        self.needs(s.from);
+        let t = s.entry(&self.tab);
+        self.shapes.borrow_mut().push((t.clone(), s));
+        t
+    }
+
+    fn shape(&self, m: &T) -> Option<Shape> {
+        self.shapes.borrow().iter().find(|x| x.0 == *m).map(|x| x.1.clone()).or_else(|| Shape::of(&self.tab, m))
+    }
+
+    /// 文字にスライダーの値を入れて読む
+    fn at_values(book: &'a Book<'a>, n: &'a str) -> Reader<'a> {
+        let value = |x: &num_complex::Complex64| Rat::decimal(&format!("{}", x.re)).filter(|_| x.im == 0.0).map(|r| T::Num(r.n, r.d));
+        Reader { fixed: book.params.iter().filter_map(|(v, x)| Some((v.clone(), value(x)?))).collect(), ..Reader::new(book, n) }
+    }
+
+    fn filled(&self, t: &T) -> T {
+        self.fixed.iter().fold(t.clone(), |t, (v, x)| t.put(v, x))
     }
 
     fn scalar(&self, e: &Expr) -> Result<Value, String> {
-        let t = self.book.term(e, &|v: &str| (v == self.n).then(|| var(S))).ok_or("この式は、n が文字のままでは読めません")?;
+        let t = self.scalar_term(e).ok_or("この式は、n が文字のままでは読めません")?;
         closed::read(&self.tab, &t).map(Value::Form).ok_or_else(|| "この式は、n が文字のままでは比べられません".into())
     }
 
     /// 行列（か、行列から作った値）が入る式か
-    fn holds_matrix(&self, e: &Expr) -> bool {
+    pub fn holds_matrix(&self, e: &Expr) -> bool {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|x| {
             if self.named(x).is_some() || matches!(x, Expr::Index { name, .. } if self.book.family(name).is_some()) {
@@ -85,11 +128,11 @@ impl<'a> Reader<'a> {
     }
 
     /// 行列の名前（`K_(n)`・$I_n$・$O$・$I$）
-    fn named(&self, e: &Expr) -> Option<T> {
+    pub fn named(&self, e: &Expr) -> Option<T> {
         let free = |v: &str| !self.book.params.contains_key(v) && self.book.family(v).is_none();
         match e {
             Expr::Index { name, index } if matches!(&**index, Expr::Var(v) if v == self.n) => match self.book.family(name).filter(|f| f.sizes.len() == 1) {
-                Some(f) => Some(f.entry.clone()),
+                Some(f) => Some(self.filled(&f.entry)),
                 None if matches!(name.as_str(), "I" | "E") && free(name) => Some(identity()),
                 None if name == "O" && free(name) => Some(num(0)),
                 None => None,
@@ -166,10 +209,10 @@ impl<'a> Reader<'a> {
                     let t = as_term(tab, &self.form(&a)?).ok_or_else(lost)?;
                     return closed::read(tab, &T::Pow(Box::new(t), Box::new(num(k)))).map(Value::Form).ok_or_else(lost);
                 };
-                let m = if k < 0 { matrix::inverse(tab, &m).ok_or_else(|| self.no_inverse(&m))?.entry(tab) } else { m };
+                let m = if k < 0 { self.kept(matrix::inverse(tab, &m).ok_or_else(|| self.no_inverse(&m))?) } else { m };
                 let mut out = identity();
                 for t in 0..k.abs() {
-                    out = if t == 0 { m.clone() } else { matrix::product(tab, &out, &m).ok_or_else(lost)?.entry(tab) };
+                    out = if t == 0 { m.clone() } else { self.kept(matrix::product(tab, &out, &m).ok_or_else(lost)?) };
                 }
                 Ok(Value::Matrix(out))
             }
@@ -184,7 +227,8 @@ impl<'a> Reader<'a> {
                     if let Expr::Index { name, index } = a {
                         let at = self.book.term(index, &|v: &str| (v == self.n).then(|| var(S))).and_then(|t| tab.lin(&fieldnum::matrix_family::pieces::resolve(tab, &t, fieldnum::matrix_family::pieces::Region::Band(0))?));
                         if let (Some(l), Some(f)) = (at.filter(|l| l.get(S) == 1 && l.of.len() == 1 && l.c != 0), self.book.family(name).filter(|f| f.sizes.len() == 1)) {
-                            let h = self.form(&self.det(&f.entry)?)?;
+                            let h = self.form(&self.det(&self.filled(&f.entry))?)?;
+                            self.needs(self.valid.get() - l.c);
                             return moved(tab, &h, l.c).map(Value::Form).ok_or_else(lost);
                         }
                     }
@@ -194,13 +238,13 @@ impl<'a> Reader<'a> {
                     }
                 }
                 ("tr", [a]) => match self.value(a)? {
-                    Value::Matrix(m) => matrix::trace(tab, &m).map(|f| Value::Form(H::of(f))).ok_or_else(lost),
+                    Value::Matrix(m) => self.shape(&m).and_then(|s| s.trace(tab)).or_else(|| matrix::trace(tab, &m)).map(|f| Value::Form(H::of(f))).ok_or_else(lost),
                     _ => Err("tr は、行列に書いてください".into()),
                 },
                 ("rank", [a]) => match self.value(a)? {
                     Value::Matrix(m) => {
                         let d = det::det(tab, &m);
-                        matrix::rank(tab, &m, d.as_ref()).map(|r| Value::Rank(r, m)).ok_or_else(lost)
+                        matrix::rank(tab, &m, d.as_ref()).map(|r| Value::Rank(r)).ok_or_else(lost)
                     }
                     _ => Err("rank は、行列に書いてください".into()),
                 },
@@ -217,6 +261,18 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// 式が、行列族 `name` を使うか
+    fn mentions(&self, e: &Expr, name: &str) -> bool {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            if matches!(x, Expr::Index { name: v, .. } if self.book.family(v).is_some_and(|f| f.name == name)) {
+                found.set(true);
+            }
+            None
+        });
+        found.get()
+    }
+
     fn no_inverse(&self, m: &T) -> String {
         match det::det(&self.tab, m).map(|d| d.answer) {
             Some(Answer::Closed(h)) if self.tab.is_zero(&h.f) => "行列式が 0 なので、逆行列はありません".into(),
@@ -229,6 +285,7 @@ impl<'a> Reader<'a> {
         if !d.rule.proved() {
             self.guess.set(true);
         }
+        self.needs(d.from);
         self.dets.borrow_mut().push((d.clone(), m.clone()));
         Ok(Value::Det(Box::new(d), m.clone()))
     }
@@ -242,7 +299,7 @@ impl<'a> Reader<'a> {
                 _ => Err(NO_FORM.into()),
             },
             Value::Matrix(_) => Err("行列は、数の式の中では使えません".into()),
-            Value::Rank(Rank::Full, _) => self.tab.letter(S).map(H::of).ok_or_else(|| NO_FORM.into()),
+            Value::Rank(Rank::Full) => self.tab.letter(S).map(H::of).ok_or_else(|| NO_FORM.into()),
             Value::Rank(..) => Err("この階数は、n の式の中では使えません".into()),
         }
     }
@@ -251,7 +308,7 @@ impl<'a> Reader<'a> {
         let tab = &self.tab;
         let lost = || NO_FORM.to_string();
         match (a, b) {
-            (Value::Matrix(a), Value::Matrix(b)) => matrix::product(tab, &a, &b).map(|s| Value::Matrix(s.entry(tab))).ok_or_else(lost),
+            (Value::Matrix(a), Value::Matrix(b)) => matrix::product(tab, &a, &b).map(|s| Value::Matrix(self.kept(s))).ok_or_else(lost),
             (Value::Matrix(m), k) | (k, Value::Matrix(m)) => {
                 let k = as_term(tab, &self.form(&k)?).ok_or_else(lost)?;
                 Ok(Value::Matrix(T::Mul(vec![k, m])))
@@ -260,24 +317,11 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// 大きさ n の値の余り（行列式は、規則の答えでなく、行列からじかに）
-    fn residue(&self, v: &Value, at: &Env) -> Option<u64> {
-        let n = *at.whole.get(S)?;
-        match v {
-            Value::Form(h) => h.residue(&self.tab, at),
-            Value::Det(_, m) => Some(core::det_mod(core::entries_mod(m, n, n, at)?, at.modulus)),
-            Value::Rank(_, m) => Some(matrix::rank_mod(core::entries_mod(m, n, n, at)?, at.modulus) as u64),
-            Value::Matrix(_) => None,
-        }
-    }
-
-    /// 大きさ n の正確な値（文字があれば None）
-    fn exact(&self, v: &Value, n: i64) -> Option<Rat> {
-        match v {
-            Value::Form(h) => as_term(&self.tab, h)?.exact(&Env::new(&[(S, n)])),
-            Value::Det(_, m) => det::rational(core::entries(m, n, n, n)?),
-            Value::Rank(_, m) => Some(Rat::int(matrix::rank_mod(core::entries_mod(m, n, n, &Env::new(&[(S, n)]))?, det::PRIME) as i128)),
-            Value::Matrix(_) => None,
+    /// 大きさ n の正確な値（文字のある式・行列なら None）
+    fn exact(&self, e: &Expr, n: i64) -> Option<Rat> {
+        match self.direct(&Exact(Env::new(&[(S, n)])), e)? {
+            Cell::S(v) => Some(v),
+            Cell::M(_) => None,
         }
     }
 }
@@ -349,14 +393,14 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
     // ∀n∈ℕ と、終わりの n≥2
     if let Some(s) = Scan::new(line).filter(|s| matches!(s.tok(0), Some(Tok::Op(o)) if o == "forall")) {
         let end = s.close(1)?;
-        if !matches!((s.tok(2), s.tok(3), s.tok(4)), (Some(Tok::Var(_)), Some(Tok::Sym('∈')), Some(Tok::Sym('ℕ' | 'ℤ')))) {
+        // ∀n∈ℕ か、∀n≥2（`n∈ℤ∩[2,∞)`）
+        let range = s.chars(s.start(4), s.start(end)).replace(' ', "");
+        let first = if range == "ℕ" { 1 } else { range.strip_prefix("ℤ∩[")?.strip_suffix(",∞)")?.parse::<i64>().ok()? };
+        if s.tok(3) != Some(&Tok::Sym('∈')) {
             return None;
         }
-        // ∀n∈ℕ, n≥2 ⇒ … の形は読まない
+        least = Some(first);
         body = s.from(end + 1).trim().to_string();
-        if end != 5 {
-            return None;
-        }
     }
     let (rest, a) = assumed(&body);
     body = rest;
@@ -365,7 +409,7 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
         if v != n {
             return None;
         }
-        least = Some(k);
+        least = Some(least.map_or(k, |l: i64| l.max(k)));
     }
     let own: Vec<String> = book.names_in(&body);
     let least = book.families.iter().filter(|f| own.contains(&f.name)).filter_map(|f| f.least).chain(least).max().unwrap_or(1).max(1);
@@ -385,7 +429,19 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
             if [&a, &b].iter().any(|e| matches!(e, Expr::Var(v) if matches!(v.as_str(), "x" | "y" | "z"))) {
                 return None;
             }
-            equation(&reader, &a, &b, s.tok(k) == Some(&Tok::Rel(Rel::Eq)), least)
+            let equal = s.tok(k) == Some(&Tok::Rel(Rel::Eq));
+            let first = equation(&reader, &a, &b, equal, least);
+            // 文字のままでは言えないとき: スライダーの文字は、今の値で
+            let sliders: Vec<String> = own.iter().filter(|v| book.params.contains_key(*v)).cloned().collect();
+            if sliders.is_empty() || first.as_ref().is_ok_and(|s| s.kind.contains("（真）")) {
+                first
+            } else {
+                equation(&Reader::at_values(book, &n), &a, &b, equal, least).map(|mut s| {
+                    let shown = sliders.iter().map(|v| format!("{} = {}", screen_name(v), crate::equation::format_number(book.params[v].re))).collect::<Vec<_>>();
+                    s.notes.insert(0, format!("{} として調べました", shown.join("、")));
+                    s
+                }).or(first)
+            }
         }
     };
     if let Ok(s) = &mut out {
@@ -459,11 +515,11 @@ fn det_latex(r: &Reader, d: &Det) -> String {
             let head = product.latex(tab, &name);
             format!(r"{head}\cdot\left(1+\sum_{{k=1}}^{{{n}}}{}\right)", of(term))
         }
-        Answer::Roots(c) => format!(r"\prod_{{l=0}}^{{{n}-1}}\sum_{{k=0}}^{{{n}-1}}\left({}\right)\omega^{{kl}}", of(c)),
+        Answer::Roots(c) => format!(r"\prod_{{l=0}}^{{{n}-1}}\sum_{{k=0}}^{{{n}-1}}{}\omega^{{kl}}", Some(of(c)).map(|t| if t.contains(['+', '-']) { format!(r"\left({t}\right)") } else { t }).unwrap_or_default()),
         Answer::Recurrence { a, b, first } => {
             let at = |f: &F| tab.letter(S).and_then(|s| tab.put(f, K, &s)).map_or_else(|| "?".into(), |f| of(&f));
             let factor = |t: String, d: &str| {
-                if t == "1" { d.to_string() } else if t == "-1" { format!("-{d}") } else if t.trim_start_matches('-').contains(['+', '-']) && !t.starts_with('\\') { format!(r"\left({t}\right){d}") } else { format!("{t}{d}") }
+                if t == "1" { d.to_string() } else if t == "-1" { format!("-{d}") } else if t.trim_start_matches('-').contains(['+', '-']) && !t.trim_start_matches('-').starts_with(r"\frac") { format!(r"\left({t}\right){d}") } else { format!("{t}{d}") }
             };
             let second = factor(at(&tab.neg(b)), &format!("D_{{{n}-2}}"));
             let plus = if second.starts_with('-') { "" } else { "+" };
@@ -480,18 +536,31 @@ fn single(r: &Reader, e: &Expr, least: i64) -> Result<Shown, String> {
     match &v {
         Value::Matrix(m) => {
             s.kind = format!("{n} 次の正方行列（どの {n} でも）");
-            match Shape::of(tab, m) {
-                Some(shape) => s.latex = format!(r"\left({}\right)_{{i,j=1}}^{{{n}}}", shape.latex(tab, &name)),
+            match r.shape(m) {
+                Some(shape) => {
+                    if shape.from > least {
+                        s.notes.push(format!("{n} ≧ {} のときの式です", shape.from));
+                    }
+                    s.latex = format!(r"\left({}\right)_{{i,j=1}}^{{{n}}}", shape.latex(tab, &name));
+                }
                 None => s.notes.push("成分の式は、簡単な形にまとまりません".into()),
             }
-            // 端だけ違う成分は、計算した形のまま
-            s.drawn = Some(picture::Drawn { entry: m.clone(), sizes: vec![None], letters: vec![n.to_string()] });
+            s.drawn = Some(picture::Drawn { entry: m.clone(), sizes: vec![None], letters: vec![n.to_string()], from: r.valid.get() });
         }
         Value::Form(h) => {
             s.kind = format!("{n} の式で書けます（どの {n} でも）");
             s.latex = h.latex(tab, &name);
+            // 小さい n で合わなければ、そこの値を書く
+            let wrong: Vec<i64> = (least..=r.valid.get().max(CHECKED)).filter(|k| {
+                let at = Env::new(&[(S, *k)]);
+                matches!((r.direct(&Residue(at.clone()), e), h.residue(tab, &at)), (Some(Cell::S(x)), y) if y != Some(x))
+            }).collect();
+            if let Some(last) = wrong.last() {
+                let early: Vec<String> = wrong.iter().filter_map(|k| Some(format!("${n}={k}$ のときは ${}$", number(r.exact(e, *k)?).replace('−', "-")))).collect();
+                s.reasons.push(format!(r"この式は ${n}\ge {}$ のとき。{}", last + 1, early.join("、")));
+            }
         }
-        Value::Det(d, m) => {
+        Value::Det(d, _) => {
             s.kind = match (&d.answer, d.rule.proved()) {
                 (_, false) => "推測の式です（証明はありません）".into(),
                 (Answer::Closed(h), _) if tab.is_zero(&h.f) => format!("{n} ≧ {} で、いつも 0", d.from.max(least)),
@@ -499,12 +568,11 @@ fn single(r: &Reader, e: &Expr, least: i64) -> Result<Shown, String> {
                 _ => format!("{n} の式で書けます（どの {n} でも）"),
             };
             s.latex = det_latex(r, d);
-            if let Some(size) = (1..=CHECKED).map(|k| Some(number(r.exact(&v, k)?))).collect::<Option<Vec<_>>>() {
+            if let Some(size) = (1..=CHECKED).map(|k| Some(number(r.exact(e, k)?))).collect::<Option<Vec<_>>>() {
                 s.notes.push(format!("{n} = 1, 2, … の値: {}, …", size.join(", ")));
             }
-            s.drawn = Some(picture::Drawn { entry: m.clone(), sizes: vec![None], letters: vec![n.to_string()] });
         }
-        Value::Rank(rank, _) => {
+        Value::Rank(rank) => {
             let full = |t: &str| (format!("階数 {t}"), t.to_string());
             (s.kind, s.latex) = match rank {
                 Rank::Full => full(n),
@@ -522,91 +590,135 @@ fn single(r: &Reader, e: &Expr, least: i64) -> Result<Shown, String> {
     Ok(s)
 }
 
-fn equation(r: &Reader, a: &Expr, b: &Expr, equal: bool, least: i64) -> Result<Shown, String> {
-    let (a, b) = (r.value(a)?, r.value(b)?);
-    let (tab, n) = (&r.tab, r.n);
-    let mut s = Shown::default();
-    let zero = |v: &Value| matches!(v, Value::Form(h) if tab.is_zero(&h.f));
-    // 行列 = 0 は、零行列
-    let (a, b) = match (a, b) {
-        (Value::Matrix(m), v) if zero(&v) => (Value::Matrix(m), Value::Matrix(num(0))),
-        (v, Value::Matrix(m)) if zero(&v) => (Value::Matrix(num(0)), Value::Matrix(m)),
-        v => v,
+/// 大きさ n で比べた結果
+enum Compared {
+    Same,
+    /// 違う所と値
+    Differs(String),
+    /// 値が無い（逆行列の無い大きさなど）
+    Lost,
+}
+
+/// 両辺を、式を使わずに、大きさ n で比べる
+fn compared(r: &Reader, a: &Expr, b: &Expr, k: i64) -> Compared {
+    let n = r.n;
+    let whole = |c: Cell<u64>, size: usize| match c {
+        // 行列 = 0 は、零行列
+        Cell::S(0) => vec![vec![0; size]; size],
+        Cell::S(v) => vec![vec![v]],
+        Cell::M(m) => m,
     };
+    for seed in 1..=2 {
+        let at = Residue(Env { seed, ..Env::new(&[(S, k)]) });
+        let (Some(x), Some(y)) = (r.direct(&at, a), r.direct(&at, b)) else { return Compared::Lost };
+        if x == y {
+            continue;
+        }
+        let exact = |e: &Expr| r.direct(&Exact(Env::new(&[(S, k)])), e);
+        let shown = |x: Rat, y: Rat| format!("（左 {}、右 {}）", number(x), number(y));
+        if let (Cell::S(_), Cell::S(_)) = (&x, &y) {
+            let values = match (exact(a), exact(b)) {
+                (Some(Cell::S(x)), Some(Cell::S(y))) => shown(x, y),
+                _ => String::new(),
+            };
+            return Compared::Differs(format!("{n} = {k}{values}"));
+        }
+        let (x, y) = (whole(x, k as usize), whole(y, k as usize));
+        let Some((i, j)) = (0..x.len()).flat_map(|i| (0..x.len()).map(move |j| (i, j))).find(|(i, j)| y.get(*i).and_then(|r| r.get(*j)) != Some(&x[*i][*j])) else { continue };
+        let entry = |e: &Expr| match exact(e)? {
+            Cell::S(v) => Some(v),
+            Cell::M(m) => m.get(i)?.get(j).copied(),
+        };
+        let values = entry(a).zip(entry(b)).map(|(x, y)| shown(x, y)).unwrap_or_default();
+        return Compared::Differs(format!("{n} = {k} の ({}, {}) 成分{values}", i + 1, j + 1));
+    }
+    Compared::Same
+}
+
+fn equation(r: &Reader, a: &Expr, b: &Expr, equal: bool, least: i64) -> Result<Shown, String> {
+    let n = r.n;
+    let mut s = Shown::default();
     let mut letters = Vec::new();
-    for v in [&a, &b] {
-        match v {
-            Value::Matrix(m) | Value::Det(_, m) | Value::Rank(_, m) => m.letters(&mut letters),
-            Value::Form(h) => letters.extend(tab.letters(&h.f)),
+    for e in [a, b] {
+        e.collect_vars(&mut letters);
+    }
+    for f in r.book.families.iter().filter(|f| r.mentions(a, &f.name) || r.mentions(b, &f.name)) {
+        r.filled(&f.entry).letters(&mut letters);
+    }
+    letters.retain(|v| ![I, J, S, K, P, "pi", "e", "T", "I", "O", n].contains(&v.as_str()) && !r.fixed.iter().any(|x| x.0 == *v));
+    let free = if letters.is_empty() { String::new() } else { format!("（{} はどんな値でもよいとして）", letters.iter().map(|v| screen_name(v)).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("・")) };
+    // 式の値（閉じた形にならなければ誤り）。小さい n の確かめは、式と別の道 [`compared`] で
+    let values = (r.value(a), r.value(b));
+    let last = CHECKED.max(r.valid.get() + 1).max(least + 2).min(40);
+    let mut same = 0;
+    let mut differs = None;
+    for k in least..=last {
+        match compared(r, a, b, k) {
+            Compared::Same => same = k,
+            Compared::Differs(at) if differs.is_none() => differs = Some(at),
+            Compared::Differs(_) => {}
+            Compared::Lost if k == least && differs.is_none() => {
+                return Err(values.0.err().or(values.1.err()).unwrap_or_else(|| format!("{n} = {k} のときの値がありません")));
+            }
+            Compared::Lost => break,
         }
     }
-    letters.retain(|v| ![I, J, S, K, P].contains(&v.as_str()));
-    let free = if letters.is_empty() { String::new() } else { format!("（{} はどんな値でもよいとして）", letters.iter().map(|v| screen_name(v)).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("・")) };
-    // Ok(None): 等しい、Ok(Some(違う所)): 違う、Err(k): k までは等しいが、決められない
-    let found: Result<Option<String>, i64> = match (&a, &b) {
-        (Value::Matrix(x), Value::Matrix(y)) => match matrix::same(tab, x, y, least) {
-            Same::Yes => Ok(None),
-            Same::No { n: k, i, j } => {
-                let at = Env::new(&[(S, k), (I, i), (J, j)]);
-                let values = x.exact(&at).zip(y.exact(&at)).map(|(x, y)| format!("、左 {}、右 {}", number(x), number(y))).unwrap_or_default();
-                Ok(Some(format!("{n} = {k} の ({i}, {j}) 成分{values}")))
-            }
-            Same::Upto(k) => Err(k),
-        },
-        (Value::Matrix(_), _) | (_, Value::Matrix(_)) => return Err("行列と数は比べられません".into()),
-        _ => numbers(r, &a, &b, least),
-    };
-    match found {
-        Ok(None) => {
-            s.kind = if equal { format!("成り立つ（真）。どの {n} でも{free}") } else { format!("成り立たない（偽）。どの {n} でも等しい{free}") };
-            explained(r, &mut s, least);
-            // 真と言えたのは式の形がそろったから。推測の式とそろっても、真とは言わない
-            if s.guess {
-                s.kind = format!("{n} = 1〜{CHECKED} では成り立ちますが、どの {n} でもとは言えません（決められません）");
-            }
-            s.reasons.clear();
-        }
-        // ≠ は「どの n でも違う」と読むので、違う n が 1 つあるだけでは決まらない
-        Ok(Some(_)) if !equal => {
-            let equal_at = (least..=CHECKED.max(least)).find(|k| {
-                let at = Env::new(&[(S, *k)]);
-                match (&a, &b) {
-                    (Value::Matrix(x), Value::Matrix(y)) => core::entries_mod(x, *k, *k, &at) == core::entries_mod(y, *k, *k, &at),
-                    _ => r.residue(&a, &at) == r.residue(&b, &at),
-                }
-            });
-            s.kind = match equal_at {
-                Some(k) => format!("成り立たない（偽）。{n} = {k} では等しい"),
-                None => format!("{n} = {least}〜{} では違います。どの {n} でもとは言えません（決められません）", CHECKED.max(least)),
+    let upto = |s: &mut Shown| s.kind = format!("{n} = {least}〜{last} では成り立ちますが、どの {n} でもとは言えません（決められません）");
+    match (differs, equal) {
+        // ≠ は「どの n でも違う」と読む
+        (Some(_), false) => {
+            s.kind = if same >= least {
+                format!("成り立たない（偽）。{n} = {same} では等しい")
+            } else if never_zero(r, &values) {
+                explained(r, &mut s, least);
+                s.reasons.clear();
+                format!("成り立つ（真）。どの {n} でも 0 になりません")
+            } else {
+                format!("{n} = {least}〜{last} では違います。どの {n} でもとは言えません（決められません）")
             };
         }
-        Ok(Some(at)) => s.kind = format!("成り立たない（偽）。{at} で違います{free}"),
-        Err(k) => s.kind = format!("{n} = {least}〜{k} では成り立ちますが、どの {n} でもとは言えません（決められません）"),
+        (Some(at), true) => s.kind = format!("成り立たない（偽）。{at} で違います{free}"),
+        (None, _) if same < last => return Err(format!("{n} = {} のときの値がありません", same + 1)),
+        (None, _) => {
+            let proved = r.valid.get() <= last && match &values {
+                (Ok(x), Ok(y)) => settled(r, x, y, last),
+                _ => false,
+            };
+            if proved && !r.guess.get() {
+                explained(r, &mut s, least);
+                s.reasons.clear();
+                s.kind = if equal { format!("成り立つ（真）。どの {n} でも{free}") } else { format!("成り立たない（偽）。どの {n} でも等しい{free}") };
+            } else if equal {
+                upto(&mut s);
+            } else {
+                s.kind = format!("成り立たない（偽）。{n} = {least} では等しい");
+            }
+        }
     }
     Ok(s)
 }
 
-/// 数どうしの等式
-fn numbers(r: &Reader, a: &Value, b: &Value, least: i64) -> Result<Option<String>, i64> {
+/// $\det A_n\ne0$: 答えの式が、どの大きさでも 0 にならないか
+fn never_zero(r: &Reader, values: &(Result<Value, String>, Result<Value, String>)) -> bool {
+    let zero = |v: &Value| matches!(v, Value::Form(h) if r.tab.is_zero(&h.f));
+    match values {
+        (Ok(Value::Det(d, m)), Ok(z)) | (Ok(z), Ok(Value::Det(d, m))) if zero(z) => matrix::rank(&r.tab, m, Some(d)) == Some(Rank::Full),
+        _ => false,
+    }
+}
+
+/// 大きさ `last` までの値が等しい両辺が、その先でも等しいと、式の形から言えるか
+fn settled(r: &Reader, a: &Value, b: &Value, last: i64) -> bool {
     let tab = &r.tab;
-    let from = r.dets.borrow().iter().map(|d| d.0.from).max().unwrap_or(1);
-    let last = CHECKED.max(from + 1).max(least + 2);
-    for k in least..=last {
-        for seed in 1..=2 {
-            let at = Env { seed, ..Env::new(&[(S, k)]) };
-            let (x, y) = (r.residue(a, &at), r.residue(b, &at));
-            if x.is_none() || y.is_none() {
-                return Err(k - 1);
-            }
-            if x != y {
-                let values = r.exact(a, k).zip(r.exact(b, k)).filter(|(x, y)| x != y).map(|(x, y)| format!("（左 {}、右 {}）", number(x), number(y))).unwrap_or_default();
-                return Ok(Some(format!("{} = {k}{values}", r.n)));
-            }
-        }
+    let zero = |v: &Value| matches!(v, Value::Form(h) if tab.is_zero(&h.f));
+    match (a, b) {
+        (Value::Matrix(x), Value::Matrix(y)) => return matrix::same(tab, x, y, last) == Same::Yes,
+        (Value::Matrix(x), v) | (v, Value::Matrix(x)) => return zero(v) && matrix::same(tab, x, &num(0), last) == Same::Yes,
+        _ => {}
     }
     // 小さい n は上で確かめたので、残りは式の形がそろうか
     let rank = |v: &Value, w: &Value| -> Option<bool> {
-        let (Value::Rank(rank, _), w) = (v, r.form(w).ok()?) else { return None };
+        let (Value::Rank(rank), w) = (v, r.form(w).ok()?) else { return None };
         let want = match rank {
             Rank::Full => tab.letter(S)?,
             Rank::Min(k) if last >= *k => tab.int(*k as i128),
@@ -622,15 +734,14 @@ fn numbers(r: &Reader, a: &Value, b: &Value, least: i64) -> Result<Option<String
         let n = tab.letter(S)?;
         let (a, b) = (tab.put(a, K, &n)?, tab.put(b, K, &n)?);
         let right = tab.sub(&tab.mul(&a, &tab.shift(&w, S, -1)?)?, &tab.mul(&b, &tab.shift(&w, S, -2)?)?)?;
-        Some(right == w && least == 1)
+        Some(right == w && last >= 2)
     };
     let same = || match (r.form(a), r.form(b)) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
     };
     let both = || matches!((a, b), (Value::Det(x, _), Value::Det(y, _)) if x.answer == y.answer);
-    let proved = rank(a, b).or_else(|| rank(b, a)).or_else(|| recurrence(a, b)).or_else(|| recurrence(b, a)).unwrap_or(false) || same() || both();
-    if proved { Ok(None) } else { Err(last) }
+    rank(a, b).or_else(|| rank(b, a)).or_else(|| recurrence(a, b)).or_else(|| recurrence(b, a)).unwrap_or(false) || same() || both()
 }
 
 /// 番号ごとの値の行 `a_(n)=@det K_(n)`: 閉じた式に替える（替えられなければ、今までどおり 6 次まで）
@@ -648,9 +759,9 @@ pub(super) fn sequence(book: &Book, line: &str) -> Option<String> {
     let h = r.form(&value).ok().filter(|_| !r.guess.get())?;
     let write = |t: &T| text(&t.put(S, &var(v)), &Env::new(&[]));
     let whole = write(&as_term(&r.tab, &h)?)?;
-    let from = r.dets.borrow().iter().map(|d| d.0.from).max().unwrap_or(1);
+    let from = r.valid.get();
     let early: Vec<String> = (1..from).map(|k| {
-        let own = r.exact(&value, k)?;
+        let own = r.exact(&e, k)?;
         Some(format!("{},{v}={k}", if own.d == 1 { own.n.to_string() } else { format!("({}/{})", own.n, own.d) }))
     }).collect::<Option<_>>()?;
     let body = if early.is_empty() { whole } else { format!("@cases({};{whole})", early.join(";")) };

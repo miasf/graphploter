@@ -25,6 +25,7 @@ use crate::generic::Scan;
 use crate::parser::{BinOp, Constant, Expr, Formula, Rel, Tok};
 use crate::textbook::entries::{frame, NAME};
 
+mod direct;
 mod picture;
 mod read;
 mod say;
@@ -117,7 +118,14 @@ fn line(book: &read::Book, l: &str, own: bool, used: &mut Vec<String>) -> Result
         return Ok(None);
     }
     let mut text = l.to_string();
-    if let Some(t) = book.numbered(&text, own, used)? {
+    let numbered = match book.numbered(&text, own, used) {
+        // 途中で区切った大きい行列式: 誤りではなく、続きの頼みで進む
+        Err(e) if own && e.starts_with(read::WAITING) => {
+            return Ok(Some(remember(l, Shown { kind: e, uses: used.clone(), ..Default::default() })));
+        }
+        other => other?,
+    };
+    if let Some(t) = numbered {
         // 大きすぎて書き並べない行列 1 つだけの行
         if let read::Numbered::Alone(f, sizes) = t {
             return Ok(Some(remember(l, alone(f, sizes, book))));
@@ -145,7 +153,7 @@ fn definition(book: &read::Book, f: &Family) -> Shown {
     if let Some(k) = f.least.filter(|k| *k > 1) {
         s.notes.push(format!("{size} ≧ {k} とします"));
     }
-    s.drawn = Some(picture::Drawn { entry: f.entry.clone(), sizes: f.sizes.iter().map(|v| book.size(v)).collect(), letters: f.sizes.clone() });
+    s.drawn = Some(picture::Drawn { entry: f.entry.clone(), sizes: f.sizes.iter().map(|v| book.size(v)).collect(), letters: f.sizes.clone(), from: 1 });
     s
 }
 
@@ -158,7 +166,7 @@ fn alone(f: &Family, sizes: Vec<i64>, book: &read::Book) -> Shown {
         kind: format!("{text} の行列"),
         notes: vec![format!("成分は色で描きます。det・rank・tr は、この大きさでも正確に計算します")],
         uses,
-        drawn: Some(picture::Drawn { entry: f.entry.clone(), sizes: sizes.into_iter().map(Some).collect(), letters: f.sizes.clone() }),
+        drawn: Some(picture::Drawn { entry: f.entry.clone(), sizes: sizes.into_iter().map(Some).collect(), letters: f.sizes.clone(), from: 1 }),
         ..Default::default()
     }
 }

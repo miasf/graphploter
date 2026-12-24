@@ -138,6 +138,13 @@ fn statements_about_every_size() {
         ("@det K_(n+1)=-@det K_(n)", false),
         ("K_(n)M_(n)=M_(n)K_(n)", false),
         ("J_(n)+I_(n)=I_(n)+J_(n)", true),
+        ("@det K_(n)≠0", true),
+        ("@det R_(n)≠0", false),
+        ("@forall(n∈ℤ∩[3,∞)) @det R_(n)=0", true),
+        ("@forall(n∈ℤ∩[2,∞)) @det R_(n)=0", false),
+        ("@tr (M_(n)^(-1))=2n-1", true),
+        ("@tr (M_(n)^(-1))=2n", false),
+        ("K_(n)K_(n)^(-1)=I_(n)", true),
         ("@submat(K_(n)^(2),1,1)=n(n+1)(2n+1)/6", true),
         ("@submat(K_(n)^(2),1,1)=n^(2)", false),
     ]);
@@ -145,7 +152,17 @@ fn statements_about_every_size() {
     let k = s.read("@det K_(n)=n").unwrap();
     assert!(k.contains("n = 2（左 −2、右 2）"), "{k}");
     let k = s.read("L_(n)^(T)L_(n)=M_(n)").unwrap();
-    assert!(k.contains("n = 2 の (1, 1) 成分、左 2、右 1"), "{k}");
+    assert!(k.contains("n = 2 の (1, 1) 成分（左 2、右 1）"), "{k}");
+    // 端の行の別扱いが重なる n = 1 でも、反例の値は行列からじかに
+    let k = s.read("T_(n)^(2)=T_(n)").unwrap();
+    assert!(k.contains("n = 1 の (1, 1) 成分（左 4、右 2）"), "{k}");
+    // 式が n ≥ 3 からの行列式を、ほかの式に入れても
+    truths(&s, &[("2 @det R_(n)=0", false), ("2 @det R_(n)=0,n>=3", true), ("@det R_(n+2)=0", true), ("@det R_(n+1)=0", false)]);
+    // 閉じた式の無い積でも、小さい n の反例は言う。合うだけなら、真と言わない
+    let p = with(&[&family("P", "[i+j=n+1]"), &defs[0]]);
+    truths(&p, &[("P_(n)^(2)=P_(n)", false), ("P_(n)K_(n)=K_(n)", false)]);
+    let k = p.read("P_(n)^(2)=I_(n)").unwrap();
+    assert!(k.contains("決められません"), "{k}");
     // フィボナッチ数の行列式は漸化式のまま。初めの 8 個が合うだけの式を、真と言わない
     let f = s.read("@det F_(n)=1").unwrap();
     assert!(f.contains("（偽）"), "{f}");
@@ -160,6 +177,14 @@ fn matrices_for_every_size() {
     assert_eq!(exact(&[&l], &[], "L_(n)^(-1)").0, r"\left(\begin{cases}1 & i=j\\0 & j=i+1\\-1 & j=i-1\\0 & |i-j|>1\end{cases}\right)_{i,j=1}^{n}");
     let c = family("C", "@cases(2, i=j; 1)");
     assert_eq!(exact(&[&c], &[], "C_(n)^(-1)").0, r"\left(\begin{cases}\frac{n}{n+1} & i=j\\-\frac{1}{n+1} & i\ne j\end{cases}\right)_{i,j=1}^{n}");
+    // 端の行だけ違う逆行列・値の後ろにカンマのある場合分け・ギリシャ文字の後ろの文字
+    let m = family("M", "min (i,j)");
+    let got = exact(&[&m], &[], "M_(n)^(-1)").0;
+    assert!(got.contains("1 & i=j=n") && got.contains("2 & i=j") && got.contains("-1 & |i-j|=1"), "{got}");
+    let t = family("T", "@cases(2,, i=j; 1,, abs(i-j)=1; 0)");
+    assert_eq!(exact(&[&t], &[], "@det T_(n)").0, "n+1");
+    let got = exact(&[&family("J", "1")], &[], "@det (J_(n)- {lambda} I_(n))").0;
+    assert!(!got.contains(r"\lambdan"), "{got}");
     let r = family("R", "i+j");
     let e = with(&[&r]).read("R_(n)^(-1)").unwrap_err();
     assert!(e.contains("行列式が 0"), "{e}");
@@ -210,6 +235,11 @@ fn letters_do_not_leak() {
     let k = family("K", "max (i,j)");
     let s = with(&[&k]).slider("i", 3.0).slider("j", 2.0);
     truths(&s, &[("@det K_(n)=(-1)^(n-1)n", true), ("@det K_(n)=n", false), ("@det K_4=-4", true)]);
+    // 文字がスライダーなら、いつも成り立つ式は文字のまま、ほかは今の値で
+    let a = family("A", "a^(abs(i-j))");
+    let s = with(&[&a]).slider("a", 1.0);
+    truths(&s, &[("@det A_(n)=(1-a^(2))^(n-1)", true), ("@det A_(n)=0,n>=2", true), ("@det A_(n)=0", false)]);
+    truths(&with(&[&a]).slider("a", 0.5), &[("@det A_(n)=0,n>=2", false), ("@det A_(n)=(3/4)^(n-1)", true), ("@det A_(n)=(1/4)^(n-1)", false)]);
     // K を使わない行は、そのまま
     let s = with(&[&k]);
     for row in ["y=x^(2)", "a_(n)=n^(2)", "@sum(k,1,4) k"] {
@@ -253,7 +283,9 @@ fn the_picture_grows_with_the_size() {
     let s = Sheet::new(&[&family("R", "i+j")]).param("n", 5.0).scene(0);
     let marks: Vec<&str> = s.labels.iter().filter(|l| l.role == Role::Result).map(|l| l.text.as_str()).collect();
     assert_eq!(marks, ["×1", "×−2", "×1"]);
-    // 行列式が 0 でなければ、囲まない
+    // 行列式が 0 でなければ、囲まない。説明の行の数は、大きさを変えても同じ
+    let count = |n: f64| Sheet::new(&[&family("R", "i+j")]).param("n", n).scene(0).notes.len();
+    assert!((1..=45).all(|n| count(n as f64) == count(5.0)));
     assert!(Sheet::new(&[&k]).param("n", 5.0).scene(0).labels.is_empty());
     // 文字のある成分は、スライダーがあれば色を描く
     let a = family("A", "a^(abs(i-j))");

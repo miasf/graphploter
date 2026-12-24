@@ -525,8 +525,28 @@ pub fn rank_mod(mut a: Vec<Vec<u64>>, m: u64) -> usize {
 /// トレース（和が閉じた形になるとき）
 pub fn trace(tab: &Table, t: &T) -> Option<F> {
     let p = split(tab, &t.put(S, &var(P)))?;
-    let f = tab.put(p.diagonal()?, I, &tab.letter(K)?)?;
-    back(tab, &tab.total(&f, K, &tab.int(1), &tab.letter(P)?)?)
+    summed(tab, p.diagonal()?, &[])
+}
+
+fn summed(tab: &Table, diagonal: &F, fix: &[(Place, i64, F)]) -> Option<F> {
+    let f = tab.put(diagonal, I, &tab.letter(K)?)?;
+    let mut out = tab.total(&f, K, &tab.int(1), &tab.letter(P)?)?;
+    // 端の行だけ違う分
+    for (place, _, own) in fix.iter().filter(|x| x.1 == 0) {
+        let row = match place {
+            Place::First(k) => tab.int(*k as i128),
+            Place::Last(k) => tab.sub(&tab.letter(P)?, &tab.int(*k as i128))?,
+        };
+        out = tab.add(&out, &tab.sub(own, &tab.put(diagonal, I, &row)?)?)?;
+    }
+    back(tab, &out)
+}
+
+impl Shape {
+    /// トレース（大きさ [`Shape::from`] から）
+    pub fn trace(&self, tab: &Table) -> Option<F> {
+        summed(tab, self.pieces.diagonal()?, &self.fix)
+    }
 }
 
 /// 2 つの行列族を比べる

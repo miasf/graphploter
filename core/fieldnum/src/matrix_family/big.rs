@@ -130,13 +130,19 @@ impl Work {
         self.parts.len() >= self.needed()
     }
 
-    pub fn step(&mut self) {
+    /// 次に使う素数
+    pub fn prime(&mut self) -> u64 {
         while !is_prime(self.next) {
             self.next -= 2;
         }
-        let m = self.next;
+        self.next
+    }
+
+    /// 素数 1 つ分進める。余りが分かっていれば `known`（[`Work::prime`] で割った余り）
+    pub fn step(&mut self, known: Option<u64>) {
+        let m = self.prime();
         self.next -= 2;
-        self.parts.push((m, sweep(&self.a, self.n, self.n, m).0));
+        self.parts.push((m, known.unwrap_or_else(|| sweep(&self.a, self.n, self.n, m).0)));
     }
 }
 

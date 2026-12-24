@@ -10,6 +10,8 @@ use crate::raster::{Raster, RasterKind};
 
 /// ▶ で動かす大きさの終わり
 const GROWN: i64 = 12;
+/// 行どうしの関係を調べる大きさの終わり
+const RELATED: i64 = 40;
 /// 数を書く大きさの終わり
 const LEGIBLE: usize = 14;
 
@@ -20,6 +22,8 @@ pub(crate) struct Drawn {
     /// 大きさ（行, 列。正方なら 1 つ。決まっていなければ None）
     pub sizes: Vec<Option<i64>>,
     pub letters: Vec<String>,
+    /// 成分の式が成り立つ大きさ（端の行の別扱いが重ならない所から）
+    pub from: i64,
 }
 
 /// 成分の値（文字は、スライダーがあればその値）
@@ -138,12 +142,14 @@ pub(super) fn draw(row: &crate::views::Row, d: &Drawn, s: &mut Scene) {
     if let (Some(x), Some(y)) = (at("famcol"), at("famrow")) {
         let (i, j) = (((top - y) / side).floor() as i64 + 1, (x / side).floor() as i64 + 1);
         if (1..=rows).contains(&i) && (1..=cols).contains(&j) {
-            s.line(Layer::new(Role::Result, &frame(i, j, 1, 1)).named("押した成分"));
+            s.line(Layer::new(Role::Result, &frame(i, j, 1, 1)));
             let own = env(rows).with(I, i).with(J, j);
             let text = super::read::text(&d.entry, &own).unwrap_or_default();
             let v = value(&d.entry, &own, row.params).map(crate::equation::format_number).unwrap_or_else(|| "値なし".into());
             // 決まった値しか無い成分は、式と値が同じになる
             s.note(if text == v || text.parse::<f64>().is_ok() || text.starts_with('(') && !text.contains(|c: char| c.is_alphabetic()) { format!("押した成分: {i} 行 {j} 列は {v}") } else { format!("押した成分: {i} 行 {j} 列は {v}（文字のままなら {text}）") });
+        } else {
+            s.note("押した所は、今の大きさの外です");
         }
     } else {
         s.note("マスを押すと、その成分の番号と値を書きます");
@@ -151,19 +157,27 @@ pub(super) fn draw(row: &crate::views::Row, d: &Drawn, s: &mut Scene) {
     if !square {
         return;
     }
-    // 行の関係: 初めの何行かだけで足して 0 になるとき
-    let few = rows.min(LEGIBLE as i64);
-    if fixed && rows as usize <= LEGIBLE {
-        if let Some(c) = core::entries(&d.entry, few, cols, rows).and_then(|m| relation(&m)).filter(|c| c.iter().all(|x| x.abs() < 1000)) {
+    // 行の関係: 初めの何行かだけで足して 0 になるとき。大きさのスライダーで下の行が動かないように、いつも 1 行の説明を出す
+    if fixed && free.is_empty() {
+        let whole = (rows <= RELATED).then(|| core::entries(&d.entry, rows, cols, rows)).flatten();
+        let found = whole.as_ref().and_then(|m| relation(m));
+        s.note(match (&whole, &found) {
+            (None, _) => format!("行どうしの関係は、{RELATED} 次まで調べます"),
+            (_, None) => "1 次従属な行はありません（行列式 ≠ 0）".into(),
+            _ => "囲んだ行 × 右の数の和は 0（行列式 = 0）".into(),
+        });
+        if let Some(c) = found.filter(|c| c.iter().all(|x| x.abs() < 1000)) {
             let mut lines: Vec<P3> = Vec::new();
             for (k, x) in c.iter().enumerate().filter(|x| *x.1 != 0) {
                 lines.extend(frame(k as i64 + 1, 1, 1, cols));
                 lines.push(BREAK);
                 let at = row.place(&[cols as f64 * side + 0.5, top - (k as f64 + 0.5) * side]);
+                if rows as usize > 2 * LEGIBLE {
+                    continue;
+                }
                 s.labels.push(Label { at, text: format!("×{x}").replace('-', "−"), role: Role::Result });
             }
-            s.line(Layer::new(Role::Result, &lines).named("1 次従属な行"));
-            s.note("囲んだ行に右の数を掛けて足すと 0 になるので、行列式は 0 です");
+            s.line(Layer::new(Role::Result, &lines));
         }
         return;
     }
@@ -171,7 +185,7 @@ pub(super) fn draw(row: &crate::views::Row, d: &Drawn, s: &mut Scene) {
         return;
     }
     // ▶: 1 次から大きくなる
-    let sizes: Vec<i64> = (1..=GROWN).collect();
+    let sizes: Vec<i64> = (d.from.min(GROWN)..=GROWN).collect();
     let mut tracks = vec![Track { target: Target::Cells, part: Part::Values, data: sizes.iter().flat_map(|n| table(*n)).map(f64::from).collect() }];
     let edge = s.line(Layer::new(Role::Aux, &frame(1, 1, GROWN, GROWN)));
     tracks.push(Track { target: Target::Lines(edge), part: Part::All, data: sizes.iter().flat_map(|n| frame(1, 1, *n, *n)).flatten().collect() });

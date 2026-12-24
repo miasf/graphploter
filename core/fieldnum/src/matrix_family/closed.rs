@@ -473,6 +473,10 @@ impl Parts {
                 if out.ends_with(|c: char| c.is_ascii_digit()) && t.starts_with(|c: char| c.is_ascii_digit()) {
                     out += r"\cdot ";
                 }
+                // \lambda の後ろに文字が続くときは、間を空ける
+                if out.rfind('\\').is_some_and(|k| out[k + 1..].chars().all(char::is_alphabetic)) && t.starts_with(char::is_alphabetic) {
+                    out.push(' ');
+                }
                 out += &if *sum && (list.len() > 1 || k != 1 || alone) { format!("({t})") } else { t.clone() };
             }
             out
@@ -582,7 +586,7 @@ impl H {
         if self.fact != 0 {
             parts.others.push((if self.fact.abs() == 1 { format!("{n}!") } else { format!("({n}!)") }, self.fact, false));
         }
-        let plain = |t: &str| t.len() == 1;
+        let plain = |t: &str| !t.contains(['+', '-', '!']);
         let of = |f: &F| {
             let t = latex(tab, f, name);
             if plain(&t) || t.starts_with(r"\frac") { t } else { format!(r"\left({t}\right)") }
