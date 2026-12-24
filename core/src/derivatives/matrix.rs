@@ -418,6 +418,7 @@ fn letter(n: &str, st: Style) -> String {
     if st == Style::Engine { crate::views::written(n) } else { super::show::name_latex(n) }
 }
 
+/// 行列の因子の並び（続く同じ因子は累乗に）
 fn factors(v: &[Factor], st: Style) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut k = 0;
@@ -612,7 +613,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(Some(super::answer(Answer { kind, latex: String::new() })));
         }
     }
-    Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。どの行列でも等しい（左辺を計算すると {}）", text(&first)), latex: String::new() })))
+    let which = if sides.iter().any(Val::inverts) { "逆行列のある、どの行列でも等しい" } else { "どの行列でも等しい" };
+    Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
 }
 
 type Square = [[f64; 2]; 2];

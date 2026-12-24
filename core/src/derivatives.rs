@@ -59,11 +59,14 @@ fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
 
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+    if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
 }
 
 /// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !maybe(line) {
+        return Ok(None);
+    }
     let Some((head, body)) = definition(line, sheet) else { return opened(line, sheet, notes) };
     // 値にして消した名前は、行の全体の文で覚える
     let new = opened(body.trim(), sheet, notes)?.filter(|t| answered(t).is_none());
@@ -82,11 +85,36 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             now = Some(t);
         }
     }
-    let used = USED.take();
+    let used = reached(USED.take(), sheet);
     if let Some(t) = now.as_deref().filter(|_| !used.is_empty()) {
         crate::textbook::depends(t, used);
     }
     Ok(now)
+}
+
+/// 名前と、その定義の行からたどって行き着く名前（$f$ の中のスライダー $a$ を動かしても、計算し直すため）
+fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut next = names;
+    while let Some(n) = next.pop() {
+        if out.contains(&n) {
+            continue;
+        }
+        for l in &sheet.lines {
+            let Some((head, _)) = definition(l, sheet) else { continue };
+            let Some(s) = Scan::new(l) else { continue };
+            if matches!(Scan::new(head).as_ref().and_then(|s| s.tok(0)), Some(Tok::Var(v)) if *v == n) {
+                next.extend(s.names().into_iter().filter(|m| *m != n && taken(sheet, m)));
+            }
+        }
+        out.push(n);
+    }
+    out
+}
+
+/// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
+fn maybe(line: &str) -> bool {
+    line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac"].iter().any(|w| line.contains(w))
 }
 
 thread_local! {

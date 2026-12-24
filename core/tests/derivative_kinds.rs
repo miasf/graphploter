@@ -483,6 +483,14 @@ fn sliders_move_the_answers() {
     let s = |a: f64| Sets::new().def("f(x)=max(a x,-x)").slider("a", a).set("line=true");
     s(2.0).same("∂f(0)", "⦃x∣x∈([-1,2])⦄");
     s(3.0).same("∂f(0)", "⦃x∣x∈([-1,3])⦄");
-    let used = s(2.0).used("∂f(0)").unwrap();
-    assert!(used.iter().any(|n| n == "f") , "{used:?}");
+    // f の中のスライダーも、使ったと数える（動かしたら計算し直すため）。値にして文から消した行・式の答えの行も
+    let more = |row: &str| {
+        let t = s(2.0).def("g(x)=a abs(x)").def("J(u)= @int(x,0,1)(a u^(2))").def("u(x)=x");
+        let used = t.used(row).unwrap();
+        (used, graph_core::expand::used_params())
+    };
+    for (row, f) in [("∂f(0)", "f"), ("D^(2)g=4 {delta}", "g"), ("(({delta} J)/({delta} u))=4x", "J")] {
+        let (used, params) = more(row);
+        assert!(used.iter().any(|n| n == f) && params.iter().any(|n| n == "a"), "{row}: {used:?} {params:?}");
+    }
 }

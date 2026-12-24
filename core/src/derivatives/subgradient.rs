@@ -279,9 +279,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         notes.push(format!("∂{}{name}({}) = {}（{what}）", if f.clarke { "°" } else { "" }, f.at, shown(&set)));
         // 値を式に入れてしまうので、使った名前を覚えておく
         let mut names = vec![f.name.clone()];
-        for t in [Some(f.at.clone()), sheet.lines.iter().find(|l| l.trim_start().starts_with(&format!("{g}("))).cloned()].into_iter().flatten() {
-            names.extend(Scan::new(&t).map(|t| t.names()).unwrap_or_default().into_iter().filter(|n| sheet.params.contains_key(n) || super::taken(sheet, n)));
-        }
+        names.extend(super::slope::names(&f.at, sheet));
         let v = if crate::generic::uses(line, "x") { letter(sheet, &[line]) } else { "x".into() };
         out.push_str(&s.chars(from, s.start(f.from)));
         out.push_str(&text(&set, &v));
