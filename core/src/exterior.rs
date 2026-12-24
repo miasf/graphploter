@@ -316,6 +316,9 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             if done[k] || !(mine || basis || maybe(&lines[k])) {
                 continue;
             }
+            if named_space(&lines[k]) && !lines.iter().enumerate().any(|(j, l)| j != k && maybe(l) && !named_space(l)) {
+                continue;
+            }
             let fate = one(&sheet, k, &lines[k], mine);
             if matches!(fate, Fate::Keep) && !mine {
                 continue;
@@ -333,6 +336,12 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
         }
     }
     out
+}
+
+/// 次元の決まった数の空間の名前 `A=ℝ^(4)`。外積の行が無ければ、今までの集合の名前
+fn named_space(line: &str) -> bool {
+    let digits = |t: &str| t.trim().chars().all(|c| c.is_ascii_digit() || matches!(c, '(' | ')' | ' '));
+    line.split_once('=').is_some_and(|(_, r)| r.trim().strip_prefix(['ℝ', 'ℚ', 'ℂ']).and_then(|r| r.strip_prefix('^')).is_some_and(digits))
 }
 
 /// 行が行き着く名前

@@ -131,6 +131,10 @@ fn multiplier(line: &str, lines: &[String], params: &Params) -> Option<(String, 
     }
     let s = Scan::new(line)?;
     s.find_outside(|t| *t == Tok::Rel(Rel::Eq))?;
+    // `f(x)=x∧x` は、いつもの関数の定義
+    if matches!(definition(line), Some((_, Def::Function(..)))) {
+        return None;
+    }
     let valued = |n: &str| params.contains_key(n) || lines.iter().any(|l| matches!(definition(l), Some((m, d)) if m == n && !matches!(&d, Def::Function(p, _) if p.len() == 1)));
     (0..s.len_tokens()).find_map(|k| {
         let (Some(Tok::Var(d)), Some(Tok::LParen), Some(Tok::Var(t)), Some(Tok::RParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3)) else { return None };

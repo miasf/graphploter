@@ -207,7 +207,7 @@ fn quantified(r: &Reader, t: &Scan, mut a: usize, b: usize, env: &mut Env, names
         let x = if t.tok(a + 3) == Some(&Tok::Sym('∈')) {
             match r.range(t, a + 4, close, env)? {
                 Value::Space(s) => generic(r, &v, &s)?,
-                Value::Num(c) if close == a + 5 && (a..b).any(|k| t.tok(k) == Some(&Tok::Sym('∧'))) && r.s.named(&[&c]).iter().any(|n| !r.sheet.params.contains_key(n)) => {
+                Value::Num(c) if close == a + 5 && matches!(t.tok(a + 4), Some(Tok::Var(n)) if n.chars().count() == 1) && (a..b).any(|k| t.tok(k) == Some(&Tok::Sym('∧'))) && !(a..b).any(|k| matches!(t.tok(k), Some(Tok::Sym('⇔' | '⇒' | '→')))) && r.s.named(&[&c]).iter().any(|n| !r.sheet.params.contains_key(n)) => {
                     r.sure.set(true);
                     let n = Style::Plain.coef(&r.s, &c);
                     return say(format!("{n} が決まっていません。ベクトルの空間なら {n}=ℝ^3 のように決めてください"));

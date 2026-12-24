@@ -47,7 +47,8 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     // 共役の書き方で届く \bar f の、関数の名前の字は見ない
     const text = (sources[k] ?? '').replace(/conj\s*\(/g, '(')
     // 倍率を決める行
-    if (/∧|\{Lambda\}/.test(text) && !/[⦃@]/.test(text)) {
+    // （`f(x)=x∧x` は、いつもの関数の定義）
+    if (/∧|\{Lambda\}/.test(text) && !/[⦃@]/.test(text) && !new RegExp(`^${NAME}\\s*\\(\\s*${NAME}(?:\\s*,\\s*${NAME})*\\s*\\)$`).test(r[0])) {
       for (const m of text.matchAll(new RegExp(`(${NAME})\\s*\\(\\s*(${NAME})\\s*\\)`, 'g'))) {
         const [d, t] = [plain(m[1]), plain(m[2])]
         const count = (n: string) => [...text.matchAll(new RegExp(NAME, 'g'))].filter((x) => plain(x[0]) === n).length

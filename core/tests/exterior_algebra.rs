@@ -1033,3 +1033,21 @@ fn values_and_verdicts_draw_nothing() {
     }
     assert!(drawn(solid, "z=D(A)", false) > 0);
 }
+
+/// 論理の値・集合の宇宙の ∧ は、外積の行に取られない（ほかに外積の行があっても）
+#[test]
+fn functions_with_a_logical_and_stay() {
+    for more in ["", ";;e_1∧e_2"] {
+        let p = page(&format!("f(x)=x∧x;;g(x,y)=x∧¬y{more}"));
+        assert!(!p.kind("f(x)=x∧x").contains("倍率"), "{}", p.kind("f(x)=x∧x"));
+        assert_eq!(p.exact("f(1)+2"), "3");
+        assert_eq!(p.exact("g(1,0)+2"), "3");
+        assert_eq!(p.exact("g(1,1)+2"), "2");
+        let law = page(more.trim_start_matches(";;")).try_look("@forall(a∈V_2) @forall(b∈V_2) ⦃a,b⦄=⦃a⦄⇔a=b∧b=a");
+        assert!(law.map_or_else(|e| !e.contains("ベクトルの空間"), |l| l.kind.contains("成り立")), "{more}");
+    }
+    // ℝ⁴ の名前は、外積の行があれば空間
+    assert!(page("").try_look("A=ℝ^(4)").is_err());
+    has(&page("e_1∧e_2").kind("A=ℝ^(4)"), "4 次元の空間");
+    page("A=ℝ^(4)").holds("(1,2,3,4)∈A");
+}
