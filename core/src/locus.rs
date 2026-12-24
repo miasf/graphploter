@@ -597,9 +597,12 @@ impl Walk<'_> {
             }
             // 自作の関数 M(A, P): 値の決まり方から、専用の名前と同じ線（文書 33 の TS5）
             Expr::Apply { name, primes: 0, args } if matches!(self.defs.get(name), Some(Def::Function { .. })) => {
-                for (a, b) in crate::views::construct::links(e, &self.at) {
-                    let (p, q) = (self.point(&Expr::Var(a)), self.point(&Expr::Var(b)));
-                    self.segment(p, q);
+                // 名前の付いた点を渡した呼び出しだけ（数の関数 f(t) を余分に計算しない）
+                if args.iter().any(|a| matches!(a, Expr::Index { .. }) || self.point(a).is_some()) {
+                    for (a, b) in crate::views::construct::links(e, &self.at) {
+                        let (p, q) = (self.point(&Expr::Var(a)), self.point(&Expr::Var(b)));
+                        self.segment(p, q);
+                    }
                 }
                 args.iter().for_each(|a| self.walk(a));
             }
