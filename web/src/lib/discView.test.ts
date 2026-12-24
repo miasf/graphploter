@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { latexToSetText, latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/disc.ts'
 import { isPowerSeries, onPlane } from './views/disc.ts'
-import { readScene } from './views/scene.ts'
+import { frameCount, readScene } from './views/scene.ts'
 import { viewRequest } from './views/settings.ts'
 
 function check(name: string, got: unknown, want: unknown) {
@@ -64,7 +64,7 @@ else {
       api.view_settings(viewRequest({ ...main.options!.view, [key]: v }, []))
       const r = api.plot(latexToText(main.latex), new Float64Array([...xy, -2, 2]), 60, 40, '', none, names, new Float64Array([v, 0]), '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3), new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, true, 1, true, 0)
       const scene = readScene(r.scene_head(), () => r.take_scene_data())!
-      check(`${sample.label} の絵`, [scene.feature, scene.problem ?? null, (scene.frames?.times.length ?? 0) > 5, scene.notes.length > 1], ['disc', null, true, true])
+      check(`${sample.label} の絵`, [scene.feature, scene.problem ?? null, frameCount(scene) > 5, scene.notes.length > 1], ['disc', null, true, true])
       const names2 = scene.lines.map((l) => l.name)
       check(`${sample.label} の線`, names2.some((n) => n.startsWith('収束円') || n === '収束する区間'), true)
     }

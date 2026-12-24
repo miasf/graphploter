@@ -80,13 +80,15 @@ export interface ViewPanels {
   feature: ViewFeature
   /** ⚙ の項目 */
   settings?: Component<ViewPanelProps>
+  /** ⚙ の項目を「色」のすぐ下に出すか（入れると行の種類が変わり、上の項目が出入りする機能。押したスイッチが動かないように） */
+  top?: boolean
   /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
   panel?: Component<ViewPanelProps>
 }
 
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
-  { feature: 'disc', settings: DiscSettings },
+  { feature: 'disc', settings: DiscSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'random', settings: RandomSettings },
   { feature: 'data', settings: DataSettings },

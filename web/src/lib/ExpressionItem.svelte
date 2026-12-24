@@ -3330,6 +3330,8 @@
           <span class="label">色</span>
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
+          <!-- 分野ごとの見方のうち、入れると行の種類が変わって下の項目が出入りするもの（べき級数の収束円。文書 33 の TS4） -->
+          <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} top />
           <!-- 出す場所（小窓・本体。文書 18 の D2・文書 25 の FV14a）: 本体が 3D 表示だと、選ぶと曲面 ⇄ 2D の曲線で下の項目が入れ替わるので、
                「色」のすぐ下。理由はいつも 1 行の高さ。範囲・大きさの欄は共通の項目の後ろ -->
           {#if panePlace && onPlace && !panePlace.image}

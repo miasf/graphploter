@@ -34,7 +34,7 @@ const TERMS: f64 = 8.0;
 /// ▶ のコマの、項の数の終わり（⚙ の項の数がこれより大きければ、そこまで）
 const LAST: usize = 30;
 /// 塗りの横・縦のマスの数（動かしている間は半分）
-const CELLS: usize = 96;
+const CELLS: usize = 128;
 /// $S_N(z)=0$ の点を求める次数の限り（それより大きい N では出さない）
 const ROOTS: i64 = 80;
 /// 円の折れ線の点の数
@@ -491,12 +491,14 @@ fn plane(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
             v.get(v.len() / 2).copied().unwrap_or(0.0)
         };
         let (lo, hi) = (middle - 1.0, middle + 1.5);
+        // 2 つ目の数は濃さ: とても大きくなった所は、目盛り・歩みの線が見えるように薄く
         let shade = |v: &C| {
             let l = v.norm().log10();
-            if l.is_nan() { hi } else { l.clamp(lo, hi) }
+            let l = if l.is_nan() { hi } else { l.clamp(lo, hi) };
+            [l, ((hi - l) / 0.6).clamp(0.15, 1.0)]
         };
-        let frames: Vec<Vec<f64>> = sums.iter().map(|v| v[1..].iter().map(shade).collect()).collect();
-        let raster = Raster { data: frames[now].iter().map(|v| *v as f32).collect(), ..Raster::new(RasterKind::Value, [v[0], v[1], v[2], v[3]], side, side, 1) };
+        let frames: Vec<Vec<f64>> = sums.iter().map(|v| v[1..].iter().flat_map(shade).collect()).collect();
+        let raster = Raster { data: frames[now].iter().map(|v| *v as f32).collect(), ..Raster::new(RasterKind::Value, [v[0], v[1], v[2], v[3]], side, side, 2) };
         s.cells = Some(Cells { raster, numbers: false, texts: Vec::new(), index: None });
         s.cell_style.range = Some((lo, hi));
         tracks.push(Track { target: Target::Cells, part: Part::Values, data: frames.concat() });
@@ -543,7 +545,7 @@ fn plane(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
         s.handles.push(InputPoint { at: place(z0), write: [Write::Setting("psx".into()), Write::Setting("psy".into()), Write::None], within: None });
     }
     s.graphs.push(MiniSeries {
-        title: format!("調べる点での |S_N|（横は項の数 N）"),
+        title: "調べる点での |S_N|（横は項の数 N）".into(),
         xs: stages.iter().map(|n| *n as f64).collect(),
         series: vec![Line { name: "|S_N|".into(), ys: trail.iter().map(|z| if z.norm() < 1e12 { z.norm() } else { f64::NAN }).collect() }],
         log: [false, false],
@@ -662,7 +664,7 @@ fn line(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
     let now = stages.iter().position(|n| *n == terms).unwrap_or(0);
     let units = series.units(x, stages.last().copied().unwrap_or(1), scale);
     let outer = Outer::of(row, x, r);
-    let count = if row.coarse { 200 } else { 600 };
+    let count = if row.coarse { 300 } else { 1200 };
     let zs: Vec<C> = (0..=count).map(|k| C::new(v[0] + (v[1] - v[0]) * k as f64 / count as f64, 0.0)).collect();
     let ws: Vec<C> = zs.iter().map(|z| (z - a) / scale).collect();
     let tall = v[3] - v[2];
