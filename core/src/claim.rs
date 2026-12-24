@@ -548,7 +548,7 @@ fn holds(rel: Rel, a: C, b: C, approx: Option<f64>) -> Result<bool, usize> {
 }
 
 /// 「（n = 3 のとき）」（使ったパラメータの値。無ければ空）
-fn when_text(used: &[String], params: &Params) -> String {
+pub(crate) fn when_text(used: &[String], params: &Params) -> String {
     let parts: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{n} = {}", value_text(*v, 6)))).collect();
     if parts.is_empty() {
         String::new()

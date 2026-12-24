@@ -78,6 +78,7 @@ pub mod breakpoints;
 pub mod series;
 mod holes;
 mod limit;
+mod limits_state;
 pub mod solve;
 mod region;
 pub mod implicit;

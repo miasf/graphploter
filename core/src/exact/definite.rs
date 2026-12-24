@@ -101,7 +101,7 @@ fn cmp_terms(p: &Term, q: &Term) -> Option<Ordering> {
 }
 
 /// 端（∞ を含む）の大小を厳密に。決まらなければ None
-fn cmp_points(p: &Point, q: &Point) -> Option<Ordering> {
+pub(crate) fn cmp_points(p: &Point, q: &Point) -> Option<Ordering> {
     match (p, q) {
         (Point::MinusInf, Point::MinusInf) | (Point::PlusInf, Point::PlusInf) => Some(Ordering::Equal),
         (Point::MinusInf, _) | (_, Point::PlusInf) => Some(Ordering::Less),
@@ -120,7 +120,7 @@ fn inside(t: &Term, a: &Point, b: &Point) -> Result<bool, Stop> {
 }
 
 /// 点を小さい順に並べ、同じ点を 1 つにする（厳密に比べる。f64 の値で並べてから、隣どうしを厳密に比べて直す）
-fn sort_exact(v: &mut Vec<Term>) -> Result<(), Stop> {
+pub(crate) fn sort_exact(v: &mut Vec<Term>) -> Result<(), Stop> {
     let mut keyed: Vec<(f64, Term)> = v.drain(..).map(|t| (term_f64(&t), t)).collect();
     keyed.sort_by(|p, q| p.0.total_cmp(&q.0));
     let mut out: Vec<Term> = Vec::with_capacity(keyed.len());
@@ -147,7 +147,7 @@ fn sort_exact(v: &mut Vec<Term>) -> Result<(), Stop> {
 }
 
 /// 端の値（片側の極限）。side は 1（右から: 下端）か −1（左から: 上端）。`other` は区間のもう一方の端（数値の確かめの幅に使う）
-fn end_value(g: &Term, x: &str, p: &Point, side: i32, singular: bool, other: &Point) -> Result<Term, Stop> {
+pub(crate) fn end_value(g: &Term, x: &str, p: &Point, side: i32, singular: bool, other: &Point) -> Result<Term, Stop> {
     if let (Point::Finite(v), false) = (p, singular) {
         if let Ok(t) = super::diff::subst_checked(g, x, v) {
             if t.is_number() && ball::value(&t, 64).is_ok() {
@@ -203,7 +203,7 @@ fn approaches(g: &Term, x: &str, c: &Term, side: i32, l: &Term, other: &Point) -
 }
 
 /// 区間 (a, b) の中（端を除く）の特異点と折れ目（厳密な値。小さい順）。求めきれない特異点があれば Err
-fn split_points(f: &Term, x: &str, a: &Point, b: &Point) -> Result<(Vec<Term>, Vec<Term>), Stop> {
+pub(crate) fn split_points(f: &Term, x: &str, a: &Point, b: &Point) -> Result<(Vec<Term>, Vec<Term>), Stop> {
     let mut sing = Vec::new();
     let mut kinks = Vec::new();
     for (g, kink) in guard_cores(f, x) {
@@ -755,44 +755,84 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
             }
         }
     }
-    // 区間を分ける（同じ点は 1 つにし、特異点の印を残す）
+    let cuts = cuts_at(f, x, (a, &ra), (b, &rb), &sing, &kinks)?;
+    let mut total = Vec::new();
+    for w in cuts.points.windows(2) {
+        for p in pieces(&integrand_between(f, x, &w[0], &w[1], &cuts), x, &w[0], &w[1], &cuts, asm)? {
+            let vb = end_value(&p.anti, x, &p.b.0, -1, p.b.1, &p.a.0)?;
+            let va = end_value(&p.anti, x, &p.a.0, 1, p.a.1, &p.b.0)?;
+            total.push(add(vec![vb, neg(va)]));
+        }
+    }
+    Ok(add(total))
+}
+
+/// 区間を分ける点 1 つ
+pub(crate) struct Cut {
+    pub at: Point,
+    /// 大小を比べる点（複素数の端は実部。ほかは `at`）
+    real: Point,
+    /// 特異点か（片側の極限で値を取る）
+    pub singular: bool,
+}
+
+/// 積分の区間を、特異点と折れ目で分けたもの（端も含む）
+pub(crate) struct Cuts {
+    pub points: Vec<Cut>,
+    /// 折れ目（$\lvert g\rvert$・段差）があるか
+    folded: bool,
+    /// 中身の困る部分式の芯
+    guards: Vec<Term>,
+}
+
+/// 分けた区間の 1 つと、その上の原始関数。端は（点, 特異点か）
+pub(crate) struct Piece {
+    pub f: Term,
+    pub anti: Term,
+    pub a: (Point, bool),
+    pub b: (Point, bool),
+}
+
+/// 実数の区間 $a<b$ を分ける
+pub(crate) fn cuts(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Cuts, Stop> {
+    if !is_real_end(a) || !is_real_end(b) {
+        return Err(nf("端が実数でない積分です"));
+    }
+    let (sing, kinks) = split_points(f, x, a, b)?;
+    cuts_at(f, x, (a, a), (b, b), &sing, &kinks)
+}
+
+/// 区間を、分ける点で分ける（同じ点は 1 つにし、特異点の印を残す）。端は（端, 大小を比べる点）
+fn cuts_at(f: &Term, x: &str, a: (&Point, &Point), b: (&Point, &Point), sing: &[Term], kinks: &[Term]) -> Result<Cuts, Stop> {
     let mut cuts: Vec<(Term, bool)> = sing.iter().map(|r| (r.clone(), true)).collect();
-    for k in &kinks {
+    for k in kinks {
         if !sing.iter().any(|s| cmp_terms(s, k) == Some(Ordering::Equal)) {
             cuts.push((k.clone(), false));
         }
     }
     let mut order: Vec<Term> = cuts.iter().map(|c| c.0.clone()).collect();
     sort_exact(&mut order)?;
-    // (点, 大小を比べる点（複素数の端は実部）, 特異点か)
-    let mut pts: Vec<(Point, Point, bool)> = vec![(a.clone(), ra.clone(), is_endpoint_singular(f, x, a))];
+    let mut points = vec![Cut { at: a.0.clone(), real: a.1.clone(), singular: is_endpoint_singular(f, x, a.0) }];
     for t in order {
         let s = cuts.iter().any(|(c, s)| *s && cmp_terms(c, &t) == Some(Ordering::Equal));
-        pts.push((Point::Finite(t.clone()), Point::Finite(t), s));
+        points.push(Cut { at: Point::Finite(t.clone()), real: Point::Finite(t), singular: s });
     }
-    pts.push((b.clone(), rb.clone(), is_endpoint_singular(f, x, b)));
-    let f_guards: Vec<Term> = guard_cores(f, x).into_iter().map(|g| g.0).collect();
-    let mut total = Vec::new();
-    for w in pts.windows(2) {
-        let ((pa, qa, sa), (pb, qb, sb)) = (&w[0], &w[1]);
-        let piece = if kinks.is_empty() && !has_abs(f) {
-            f.clone()
-        } else {
-            resolve_abs(f, x, &midpoint(pa, pb))
-        };
-        let g = super::integrate::antiderivative_with(&piece, x, asm)?.ok_or_else(|| nf("原始関数が見つかりません"))?;
-        // 原始関数の不連続な点（置換 t = tan(x/2)・tan x の極など）でも分け、そこでは片側の極限を取る（#297）
-        let mut sub = vec![(pa.clone(), *sa)];
-        sub.extend(jumps_inside(&g, x, qa, qb, &f_guards)?.into_iter().map(|t| (Point::Finite(t), true)));
-        sub.push((pb.clone(), *sb));
-        for s in sub.windows(2) {
-            let ((qa, ta), (qb, tb)) = (&s[0], &s[1]);
-            let vb = end_value(&g, x, qb, -1, *tb, qa)?;
-            let va = end_value(&g, x, qa, 1, *ta, qb)?;
-            total.push(add(vec![vb, neg(va)]));
-        }
-    }
-    Ok(add(total))
+    points.push(Cut { at: b.0.clone(), real: b.1.clone(), singular: is_endpoint_singular(f, x, b.0) });
+    Ok(Cuts { points, folded: !kinks.is_empty() || has_abs(f), guards: guard_cores(f, x).into_iter().map(|g| g.0).collect() })
+}
+
+/// 隣り合う 2 点の間の中身（$\lvert g\rvert$ は、間での符号で開く）
+pub(crate) fn integrand_between(f: &Term, x: &str, a: &Cut, b: &Cut, cuts: &Cuts) -> Term {
+    if cuts.folded { resolve_abs(f, x, &midpoint(&a.at, &b.at)) } else { f.clone() }
+}
+
+/// 隣り合う 2 点の間の原始関数。原始関数の不連続な点（置換 t = tan(x/2)・tan x の極など）でも分け、そこでは片側の極限を取る（#297）
+pub(crate) fn pieces(piece: &Term, x: &str, a: &Cut, b: &Cut, cuts: &Cuts, asm: &Assumptions) -> Result<Vec<Piece>, Stop> {
+    let g = super::integrate::antiderivative_with(piece, x, asm)?.ok_or_else(|| nf("原始関数が見つかりません"))?;
+    let mut sub = vec![(a.at.clone(), a.singular)];
+    sub.extend(jumps_inside(&g, x, &a.real, &b.real, &cuts.guards)?.into_iter().map(|t| (Point::Finite(t), true)));
+    sub.push((b.at.clone(), b.singular));
+    Ok(sub.windows(2).map(|s| Piece { f: piece.clone(), anti: g.clone(), a: s[0].clone(), b: s[1].clone() }).collect())
 }
 
 /// 原始関数 g の、開区間 (a, b) の中の不連続になりうる点（g の困る部分式の 0。中身 f の困る部分式と同じものは除く。小さい順）

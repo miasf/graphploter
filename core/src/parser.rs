@@ -535,6 +535,9 @@ pub fn binds(op: &str) -> bool {
     !matches!(op, "diff" | "fdiff" | "bdiff" | "cdiff")
 }
 
+/// アダマールの有限部分の積分 `@fpint(t, a, b) 項`（文書 41 の CG3）
+pub(crate) const FP_INT: &str = "fpint";
+
 /// `@名前` の演算子の一覧（名前 → 読み方）。ステップごとに足す（計画 `docs/plan-math-notation.md`）
 pub fn op_kind(name: &str) -> Option<OpKind> {
     Some(match name {
@@ -542,7 +545,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // max・min・sup・inf: 添字つきの最大・最小 `@max(t, a, b) 項`（等分点での近似。計画 M12）
         // pvint: コーシーの主値の定積分 `@pvint(t, a, b) 項`（計画 stage2b。区間の中の特異点の両側を、等しい距離でまとめて積分する）
         // laplace・ilaplace: ラプラス変換 `@laplace(t) f`・逆変換 `@ilaplace(s) F`（答えは x の関数として描く。文書 8 の OD1）
-        "sum" | "prod" | "int" | "pvint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" | "laplace" | "ilaplace" => OpKind::Binder,
+        "sum" | "prod" | "int" | "pvint" | "fpint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" | "laplace" | "ilaplace" => OpKind::Binder,
         // 多変数の極限 `@mlim((x, y), (a, b)) 中身`（LaTeX の \lim_{(x,y)\to(a,b)}。文書 2 の X0。[`Parser::op`] で読む）
         "mlim" => OpKind::Binder,
         // 留数 `@res(z, a) f`（\operatorname{Res}_{z=a} f。文書 6 の Z3）

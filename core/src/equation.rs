@@ -1400,7 +1400,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
             ok => ok,
         }
     };
-    match crate::views::row(source, params, space)? {
+    // 積分・級数・極限の値の状態（文書 41 の CG3）: 上の道で決まらなかった行だけを受ける
+    let row = || match crate::views::row(source, params, space)? {
         crate::views::Next::No => rest(source),
         crate::views::Next::Done(plot) => Ok(plot),
         // 番号ごとの線（文書 28 の 2.3）
@@ -1413,7 +1414,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
             }
             Ok(plot)
         }
-    }
+    };
+    crate::limits_state::row::settle(source, params, row())
 }
 
 /// 座標を使う初項の行 `z_0 = x + iy`（文書 3 の F0・D2）: escape・項から使われる初項の定義で、行そのものは描かない
@@ -1733,7 +1735,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         crate::value_logic::explain_value(&e, params);
         // 積分で始まる値だけの行（文書 21 の D11）: 座標を使わなければ、平面を描かない印を立てる（値・使うスライダーは今までどおり）
         let head = source.trim_start();
-        if ["@int(", "@intset(", "@pvint("].iter().any(|h| head.starts_with(h)) {
+        if ["@int(", "@intset(", "@pvint(", "@fpint("].iter().any(|h| head.starts_with(h)) {
             let mut vars = Vec::new();
             e.collect_vars(&mut vars);
             let shown = space.shown();

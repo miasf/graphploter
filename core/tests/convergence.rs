@@ -369,16 +369,17 @@ fn slow_convergence_is_not_called_divergent() {
 /// X3 の道に入らない行: 値が出る・区間の中の特異点・初めの項が実数でない・eval_constant（`core/tests/improper.rs` と同じ誤り）
 #[test]
 fn other_lines_keep_their_errors() {
-    still_refused("@int(x,-1,1) 1/x", "発散");
-    still_refused("@int(x,0,2) tan(x)", "発散");
-    still_refused("@int(x,0,∞) 1/(x-1)^2", "発散");
     still_refused("@sum(k,1,∞) 1/(k-5)", "実数");
+    // 区間の中の特異点・式の一部の ∞ の和は、パネルでなく、値の状態の文（文書 41 の CG3。tests/limits_state.rs）
+    for (src, says) in [("@int(x,-1,1) 1/x", "∞ − ∞"), ("@int(x,0,2) tan(x)", "∞ − ∞"), ("@int(x,0,∞) 1/(x-1)^2", "+∞ に発散"), ("1 + @sum(k,1,∞) 1/k", "+∞ に発散")] {
+        let m = run(src, &[]);
+        assert!(m.convergence().is_empty() && m.values().is_empty(), "{src}: パネルか値が出た");
+        assert!(m.kind().contains(says), "{src}: 「{}」（{says}と出すはず）", m.kind());
+    }
     // eval_constant は今のまま誤り
     for src in ["@sum(k,1,∞) 1/k", "@int(x,1,∞) 1/x", "@int(x,0,∞) sin(x)", "@sum(k,1,∞) (-1)^k"] {
         assert!(graph_core::equation::eval_constant(src).is_err(), "{src}: eval_constant が値を返した");
     }
-    // 式の中の ∞ の和・広義積分は今までの誤り（1 行に Σ^∞・広義積分だけの行ではない）
-    still_refused("1 + @sum(k,1,∞) 1/k", "Σ");
     // 極限の行は今までの道（目安は出さない）
     let m = run("@lim(n,∞) @sum(k,1,n) 1/k", &[]);
     assert!(m.convergence().is_empty());

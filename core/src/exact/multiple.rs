@@ -66,6 +66,53 @@ pub fn with_outer<T>(steps: &[Step], f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// 極限 $x\to p$ の中の積分のための手順: $x$ は近づく先のそばの数（`side` は 0 両側・1 右・−1 左）
+pub(crate) fn near(x: &str, p: &Point, side: i32) -> Vec<Step> {
+    let shift = |c: &Term, d: i64| Point::Finite(add(vec![c.clone(), Term::int(d)]));
+    let (a, b) = match p {
+        Point::PlusInf => (Point::Finite(Term::one()), Point::PlusInf),
+        Point::MinusInf => (Point::MinusInf, Point::Finite(Term::int(-1))),
+        Point::Finite(c) => match side {
+            1 => (p.clone(), shift(c, 1)),
+            -1 => (shift(c, -1), p.clone()),
+            _ => (shift(c, -1), shift(c, 1)),
+        },
+    };
+    vec![Step::Range(x.to_string(), a, b)]
+}
+
+/// 端と中身の動く積分の微分 $\frac{d}{dt}\int_{a(t)}^{b(t)}f(x,t)\,dx=f(b,t)\,b'-f(a,t)\,a'+\int_a^b\frac{\partial f}{\partial t}dx$
+/// （原始関数が無くて、積分を開けないとき）。`now` は $t$ の値。その値で、閉区間の上に特異点・折れ目が無いことを確かめる
+pub(crate) fn moving_ends(c: &mut Converter, t: &str, body: &Expr, now: Option<&Term>) -> Result<Term, Stop> {
+    let Expr::Binder { var, args, body, .. } = body else { return Err(nf("積分ではありません")) };
+    let ([lo, hi], Some(now), false) = (args.as_slice(), now, var == t) else { return Err(nf("端の動く積分の形が違います")) };
+    let old = c.hold(t, Term::Sym(t.into()), Props::NONE);
+    let read = (|| {
+        let (a, b) = (c.term(lo)?, c.term(hi)?);
+        let range = [Step::Range(var.clone(), Point::Finite(a.clone()), Point::Finite(b.clone()))];
+        Ok((a, b, c.under(var, Props::REAL, |c| with_outer(&range, || c.symbol_body(var, body)))?))
+    })();
+    c.release(t, old);
+    let (a, b, f) = read?;
+    let ft = diff(&f, t)?;
+    let at = |e: &Term| subst(e, t, now);
+    let (pa, pb) = (Point::Finite(at(&a)), Point::Finite(at(&b)));
+    let (lo, hi) = match super::definite::cmp_points(&pa, &pb) {
+        Some(std::cmp::Ordering::Greater) => (&pb, &pa),
+        Some(_) => (&pa, &pb),
+        None => return Err(nf("積分の端の大小が決まりません")),
+    };
+    for g in [&f, &ft] {
+        let cuts = super::definite::cuts(&at(g), var, lo, hi)?;
+        if cuts.points.len() > 2 || cuts.points.iter().any(|p| p.singular) {
+            return Err(nf("区間に、中身がなめらかでない点があります"));
+        }
+    }
+    let end = |p: &Term| Ok::<Term, Stop>(mul(vec![subst(&f, var, p), diff(p, t)?]));
+    let inside = if ft.is_zero() { Term::zero() } else { definite(&at(&ft), var, &pa, &pb, &c.assume)? };
+    Ok(add(vec![end(&b)?, neg(end(&a)?), inside]))
+}
+
 /// 数を順に入れる（値は数なので、入れる順で結果は変わらない）
 fn subst_all(t: &Term, vals: &[(String, Term)]) -> Term {
     vals.iter().fold(t.clone(), |acc, (v, x)| if has(&acc, v) { subst(&acc, v, x) } else { acc })

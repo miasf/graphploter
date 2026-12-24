@@ -3849,6 +3849,7 @@ impl<'a> Expander<'a> {
                 Val::S(crate::diff::sub(at(hi)?, at(lo)?))
             }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
+            Expr::Binder { op, var, args, body } if op == crate::parser::FP_INT => Val::S(self.finite_part(var, args, body)?),
             // 留数・回転数（文書 6 の Z3）
             Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),
             Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
@@ -3923,6 +3924,19 @@ impl<'a> Expander<'a> {
                     if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
                         return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
                     }
+                }
+                // スライダーの文字で微分する $\frac{d}{dt}\int_t^{2t}$: 今の値を入れた積分は数になり、微分が 0 になってしまうので、
+                // 文字のまま展開して微分してから、その文字に戻す（文書 41 の CG3）
+                if self.params.contains_key(var) && self.integrates(body) {
+                    let mut local = "#d".to_string();
+                    while body.uses_var(&local) {
+                        local.push('#');
+                    }
+                    let moved = body.substitute(&|v| (v == var).then(|| Expr::Var(local.clone())));
+                    let s = self.scalar(&moved)?;
+                    let d = crate::diff::diff_n_marked(&s, &local, k)?;
+                    note_param(var);
+                    return Ok(Val::S(d.substitute(&|v| (v == local).then(|| Expr::Var(var.clone())))));
                 }
                 match self.val(body)? {
                     Val::S(s) => Val::S(crate::diff::diff_n_marked(&s, var, k)?),
@@ -7213,11 +7227,86 @@ impl<'a> Expander<'a> {
     fn principal_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         let [lo, hi] = args else { return Err("主値（PV）は、∫_a^b … dt の形の定積分に付けてください".into()) };
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
-        match self.closed_integral_pv(var, &lo, &hi, body, true)? {
+        let mut found = self.closed_integral_pv(var, &lo, &hi, body, true);
+        // $(-\infty,\infty)$ で端ごとに発散しても、両側を同じ速さで広げると有限のことがある: $\int_0^\infty(f(x)+f(-x))\,dx$（文書 41 の CG3）
+        if found.is_err() && lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1) {
+            let mirror = body.substitute(&|v| (v == var).then(|| Expr::Neg(Box::new(Expr::Var(var.to_string())))));
+            let both = Expr::Bin(BinOp::Add, Box::new(body.clone()), Box::new(mirror));
+            if let Ok(v) = self.closed_integral_pv(var, &Expr::Num(0.0), &hi, &both, true) {
+                found = Ok(v);
+            }
+        }
+        // 特異点と ∞ の端が両方ある $\mathrm{PV}\int_0^\infty\frac{dx}{x^2-1}$ など、数値で確かめられないものは式で
+        if found.is_err() {
+            if let Some(v) = self.agreed_integral("pvint", var, &[lo.clone(), hi.clone()], body)?.and_then(Result::ok) {
+                return Ok(v);
+            }
+        }
+        match found? {
             // 主値は実数の道だけ（値が複素数の道は主値を取らない）
             Some(v) => Ok(Expr::Num(v.re)),
             None => Err("主値（PV）は、値が定数になる定積分（端と中身が、積分の変数とパラメータだけの式）だけ計算できます".into()),
         }
+    }
+
+    /// 式（使っている定義の中も）に定積分があるか
+    fn integrates(&self, e: &Expr) -> bool {
+        let mut seen: Vec<String> = Vec::new();
+        let mut next = vec![e.clone()];
+        while let Some(e) = next.pop() {
+            let found = std::cell::Cell::new(false);
+            let names = std::cell::RefCell::new(Vec::new());
+            e.rewrite(&|x| {
+                match x {
+                    Expr::Binder { op, args, .. } if args.len() == 2 && matches!(op.as_str(), "int" | "pvint" | crate::parser::FP_INT) => found.set(true),
+                    Expr::Apply { name, .. } => names.borrow_mut().push(name.clone()),
+                    Expr::Var(name) => names.borrow_mut().push(name.clone()),
+                    _ => {}
+                }
+                None
+            });
+            if found.get() {
+                return true;
+            }
+            for n in names.into_inner() {
+                if seen.contains(&n) {
+                    continue;
+                }
+                if let Some(Def::Function { body, .. } | Def::Value(body)) = self.defs.get(&n) {
+                    next.push(body.clone());
+                }
+                seen.push(n);
+            }
+        }
+        false
+    }
+
+    /// 有限部分 $\mathrm{f.p.}\int_a^b f(t)\,dt$（文書 41 の CG3）。原始関数の端の展開から、式で求める（[`crate::limits_state`]）
+    fn finite_part(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        let [lo, hi] = args else { return Err("有限部分（f.p.）は、∫_a^b … dt の形の定積分に付けてください".into()) };
+        let ends = [self.scalar(lo)?, self.scalar(hi)?];
+        self.agreed_integral(crate::parser::FP_INT, var, &ends, body)?.unwrap_or_else(|| Err("有限部分の値を数にできません".into()))
+    }
+
+    /// 主値・有限部分を、式の計算で求める（[`crate::limits_state`]）。値を数にできなければ None
+    fn agreed_integral(&mut self, op: &str, var: &str, ends: &[Expr; 2], body: &Expr) -> Result<Option<Result<Expr, String>>, String> {
+        let mut local = "#fp".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let f = self.scalar(&body.substitute(&|v| (v == var).then(|| Expr::Var(local.clone()))))?;
+        let mut names = Vec::new();
+        ends.iter().chain([&f]).for_each(|e| e.collect_vars(&mut names));
+        names.iter().filter(|n| self.params.contains_key(*n)).for_each(|n| note_param(n));
+        if let Some(e) = ends.iter().chain([&f]).find_map(|e| crate::eval::param_error_in(e, &[&local], self.params)) {
+            return Err(e);
+        }
+        let v = match crate::limits_state::eval::agreed_value(op, &local, ends, &f, self.params) {
+            Ok(v) => v,
+            Err(e) => return Ok(Some(Err(e))),
+        };
+        mark_numeric();
+        Ok(crate::exact::ball::value(&v, 64).ok().map(|v| Ok(Expr::Num(v.to_f64().0))))
     }
 
     fn wide_integral_primitive(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<f64> {

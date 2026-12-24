@@ -62,7 +62,7 @@ pub(super) fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
 }
 
 /// 項を c · r^k · 残り に分ける（底が k を含まず、指数が k の 1 次式の因子を集める）
-pub(super) fn split_geometric(t: &Term, k: &str) -> (Term, Term, Term) {
+pub(crate) fn split_geometric(t: &Term, k: &str) -> (Term, Term, Term) {
     let fs: Vec<Term> = match t {
         Term::Mul(v) => v.clone(),
         other => vec![other.clone()],
@@ -345,7 +345,7 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
 }
 
 /// $\sum_{k \ge lo}^{\infty} t$ の閉じた形。公比に文字があってもよい（収束する範囲は [`super::power_series`] が別に調べる）
-pub(super) fn symbolic_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
+pub(crate) fn symbolic_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     if let Some(v) = factorial_series(t, k, lo)? {
         return Ok(v);
     }
