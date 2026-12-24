@@ -774,6 +774,10 @@ fn uses_coordinates(e: &Expr, params: &Params, space: &Space) -> bool {
 /// （5 点以上で比べられたとき）。片方だけが実数の点（$\sqrt[3]{x}$ と $x^{1/3}$ の $x < 0$）は比べない。
 /// 式を計算できない（決めていない名前など）なら None
 fn identity(l: &Expr, r: &Expr, params: &Params, space: &Space) -> Option<bool> {
+    // 番号ごとの条件の節は、遠くで値がどれも 1 になり、違う式も同じに見える
+    if crate::orbit::inside(l) || crate::orbit::inside(r) {
+        return Some(false);
+    }
     let consts = space.with_hidden(params);
     let mut vars = Vec::new();
     l.collect_vars(&mut vars);

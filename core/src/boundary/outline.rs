@@ -915,17 +915,21 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
         }
         let g = &scene.atoms[k].g;
         let own_steps = scene.nudged.get(k).is_some_and(Option::is_some);
-        let mut zero = mesh::implicit_curve_2d(g, dom, res).positions;
+        // 漸化式の番号ごとの条件は、格子の線だけ（値の無い所・段差の線は引かない）
+        let orbit = g.orbit().is_some();
+        let mut zero = if orbit { crate::orbit::contour(g, dom, res) } else { mesh::implicit_curve_2d(g, dom, res).positions };
         if own_steps {
             zero = drop_steps_from_zero(scene, k, &zero, delta);
         }
-        let (poles, mut steps) = mesh::jump_curve_2d(g, dom, res);
-        let edges = mesh::domain_edge_2d(g, dom, res);
+        let (poles, mut steps) = if orbit { Default::default() } else { mesh::jump_curve_2d(g, dom, res) };
+        let edges = if orbit { Vec::new() } else { mesh::domain_edge_2d(g, dom, res) };
         // 段差のある原子（floor など）は、g < 0 の縁と g ≤ 0 の縁の飛ぶ線（#386。[`mesh::step_edges_2d`]）。ほかは、飛ぶ線と、ちょうど 0 の所の縁
         let flats = if own_steps {
             let [below, upto] = mesh::step_edges_2d(g, dom, res, scene.eps[k]);
             steps = below;
             upto
+        } else if orbit {
+            Vec::new()
         } else {
             mesh::zero_region_edge_2d(g, dom, res)
         };
@@ -980,6 +984,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     Cand::Jump(_) => snap_jumps(scene, k, pts, ns, delta),
                     // ほかの原子の段差が同じ線の上にあることがある（⌈y⌉ と y ≥ −2 の y = −2）。線の点（f32）のずれで段差のどちらの値になるかが
                     // 変わらないように、零点のちょうど上へ寄せる（#386）
+                    Cand::Zero(_) if orbit => pts.to_vec(),
                     Cand::Zero(_) if stepped => scene.onto_zero(k, pts),
                     Cand::Zero(_) => scene.chord_onto_zero(k, pts, 0.1 * delta, 0.5 * cell),
                     _ => pts.to_vec(),

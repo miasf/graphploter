@@ -638,3 +638,9 @@ fn split<'e>(e: &'e Expr, plus: bool, out: &mut Vec<(bool, &'e Expr)>) {
         _ => out.push((plus, e)),
     }
 }
+
+/// 式の形で、いつも 0 と分かるか（虚数単位は、ただの文字と見る）
+pub(crate) fn is_zero(e: &Expr) -> bool {
+    let e = e.rewrite(&|x| matches!(x, Expr::Const(Constant::I)).then(|| Expr::Var("#i".into())));
+    Calc::new(&|_| false).poly(&e, "").is_some_and(|p| p.is_zero())
+}

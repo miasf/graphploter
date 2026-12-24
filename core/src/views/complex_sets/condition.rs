@@ -65,6 +65,9 @@ pub(super) fn vanishes(e: &Expr) -> bool {
     if let Expr::Num(v) = e {
         return *v == 0.0;
     }
+    if crate::orbit::inside(e) {
+        return false;
+    }
     let params = sliders();
     let mut names = Vec::new();
     e.collect_vars(&mut names);

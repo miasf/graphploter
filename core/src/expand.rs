@@ -122,6 +122,11 @@ impl Seq {
         }
     }
 
+    /// [`Seq::single_step`] のうち、場合分けの無い漸化式
+    pub(crate) fn plain_step(&self) -> Option<(&str, i64, &Expr)> {
+        self.rules.iter().all(|r| !r.has_cases).then(|| self.single_step())?
+    }
+
     /// 番号の式 1 つで決まる数列 `a_(n) = 右辺`（自分自身も場合分けも使わない）なら（番号の文字, 右辺）
     pub(crate) fn explicit(&self) -> Option<(&str, &Expr)> {
         match self.rules.as_slice() {
@@ -3688,6 +3693,8 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, .. } if op == crate::pointwise::integral::OP => Val::S(e.clone()),
             // ∃・∀ を消した範囲の最小の節（crate::sweep::OP。中身は展開済み）も、そのまま（文書 13 の RL3）
             Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
+            // 漸化式の番号を進める節（中身は展開済み）も
+            Expr::Binder { op, .. } if op == crate::orbit::OP => Val::S(e.clone()),
             // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
             Expr::Binder { op, .. } if op == crate::relation::implicit::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
