@@ -29,6 +29,22 @@ both('C_k', 'C_(k)')
 both(raw`\bigcap_{n=1}^{\infty}\left\{\left(x,y\right)\mid x^2+y^2\le1+\frac{1}{n}\right\}`, '@bigcap(n;1<=n<=∞)⦃(x,y)∣x^(2)+y^(2)<=1+((1)/(n))⦄')
 both(raw`\bigcup_{n\in\mathbb{N}}D_n`, '@bigcup(n;n∈ℕ)D_(n)')
 both(raw`\limsup_{n\to\infty}D_n`, '@limsup(n,∞)D_(n)')
+// 集合の極限の、ほかの書き方（文書 34）
+for (const [latex, text] of [
+  [raw`\overline{\lim_{n\to\infty}}A_n`, '@limsup(n,∞)A_(n)'],
+  [raw`\underline{\lim_{n\to\infty}}A_n`, '@liminf(n,∞)A_(n)'],
+  [raw`\underline{\lim\limits_{n\to\infty}}A_n`, '@liminf(n,∞)A_(n)'],
+  [raw`\overline{\lim}_{n\to\infty}A_n`, '@limsup(n,∞)A_(n)'],
+  [raw`\lim_{t\downarrow0}A_t`, '@lim(t,0,1)A_(t)'],
+  [raw`\lim_{t\to0-}A_t`, '@lim(t,0,-1)A_(t)'],
+  [raw`\limsup_{t\to1+}A\left(t\right)`, '@limsup(t,1,1)A(t)'],
+  [raw`\bigcap_{r>0}\bigcup_{0<t<r}A_t`, '@bigcap(r;r>0)@bigcup(t;0<t<r)A_(t)'],
+  [raw`\bigcap_{r>0}\bigcup_{0<\left|t\right|<r}A_t`, '@bigcap(r;r>0)@bigcup(t;0<abs(t)<r)A_(t)'],
+  [raw`\bigcup_{h>0}\bigcap_{\left|s-2\right|<h}A_s`, '@bigcup(h;h>0)@bigcap(s;abs(s-2)<h)A_(s)'],
+] as const)
+  both(latex, text)
+// 閉包・共役の横線は、そのまま
+both(raw`\overline{A}`, 'conj(A)')
 
 // ---- 定義の行の名前（core/src/views/recursion.rs が使ったと数える名前と同じ）----
 const name = (latex: string) => {

@@ -3113,6 +3113,8 @@ class Converter {
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
             cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
+            // 近づく先のまわり \bigcup_{0<|t-a|<r}・\bigcup_{|t|<r}（集合の極限の定義。文書 34）
+            (big ? cond.match(/^\s*(?:0\s*<\s*)?abs\(\s*([A-Za-z]\w*)\s*(?:[-+][^()]*)?\)\s*(?:<=|<)/)?.[1] : undefined) ??
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
@@ -5939,7 +5941,7 @@ const NEGATED: Record<string, string> = {
 
 /**
  * 意味を付けた記号の書き換え（文書 21 の RD14）: `\not\subset` → `\nsubset`（`\not\in`・`\not=` も）、
- * `\overline{\lim}`・`\varlimsup` → `\limsup`、`\underline{\lim}`・`\varliminf` → `\liminf`、
+ * `\overline{\lim}`・`\varlimsup` → `\limsup`、`\underline{\lim}`・`\varliminf` → `\liminf`（線の下に範囲まで入れた `\overline{\lim_{n\to\infty}}` も）、
  * 黒板太字の 1 `\mathbb{1}`・`\mathbb 1`（指示関数）→ `\mathbf{1}`（RD3 の `\mathbf 1_S` と同じ文）
  */
 function symbolNotations(toks: Token[]): Token[] {
@@ -5955,6 +5957,16 @@ function symbolNotations(toks: Token[]): Token[] {
       out.push(t === '\\overline' ? '\\limsup' : '\\liminf')
       k += 3
       continue
+    }
+    if ((t === '\\overline' || t === '\\underline') && toks[k + 1] === '{' && toks[k + 2] === '\\lim' && (toks[k + 3] === '_' || toks[k + 3] === '\\limits')) {
+      // 線の下に、\lim とその下付きだけがあるとき
+      const sub = toks[k + 3] === '\\limits' ? k + 4 : k + 3
+      const end = closingBrace(toks, k + 1)
+      if (toks[sub] === '_' && toks[sub + 1] === '{' && end > 0 && closingBrace(toks, sub + 1) === end - 1) {
+        out.push(t === '\\overline' ? '\\limsup' : '\\liminf', ...toks.slice(k + 3, end))
+        k = end
+        continue
+      }
     }
     if (t === '\\varlimsup' || t === '\\varliminf') {
       out.push(t === '\\varlimsup' ? '\\limsup' : '\\liminf')
