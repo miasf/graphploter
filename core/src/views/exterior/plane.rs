@@ -105,7 +105,7 @@ pub(super) fn quotient(board: &Board, b: &Block, x: &Ratio, out: &mut Scene) {
     let (right, low) = all.iter().fold((0.0, 0.0), |(r, l): (f64, f64), p| (r.max(p[0]), l.min(p[1])));
     let place = if b.n == 2 { [right + 0.02 * board.size()[0], low - 0.06 * board.size()[1], 0.0] } else { mix(ZERO, add(scaled, other), 0.55) };
     out.labels.push(board.label(Role::Result, place, format!("{h} で割ると {shown}")));
-    out.note(format!("細い平行四辺形は {name} をそのまま使ったもの。{h} を 0 へ近づけると面積は 0 になるが、{h} で割った平行四辺形は、つぶれずに点線の形へ近づく"));
+    out.note(format!("細い平行四辺形は {name} をそのまま使ったもの。{h} を 0 へ近づけると面積は 0 になるが、{h} で割った平行四辺形は、つぶれずに薄い線の形へ近づく"));
     graph(board, b, x, &h, out);
 }
 

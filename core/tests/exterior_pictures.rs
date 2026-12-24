@@ -231,6 +231,22 @@ fn a_tip_moves_by_the_right_amount() {
     near(writes(&q, 0)[0].as_ref().unwrap().2[0], 1.0 / 6.0);
 }
 
+/// べき・階乗・添字の数は、つまみにしない（大きな数を入れて試すと、計算が終わらない）
+#[test]
+fn numbers_in_powers_are_not_tried() {
+    let start = std::time::Instant::now();
+    for (defs, row, first) in [
+        ("u=(2^(3),1);;v=(1,2)", "u∧v", ["-", "row:u:2"]),
+        ("u=(3!,1);;v=(1,2)", "u∧v", ["-", "row:u:1"]),
+        ("u=(@sum(k,1,3)(k),1);;v=(1,2)", "u∧v", ["-", "row:u:2"]),
+        ("V=ℝ^(2);;u=(4,1);;v=(1,2)", "u∧v", ["row:u:0", "row:u:1"]),
+    ] {
+        assert_eq!(keys(&page(defs).scene(row), 0)[..2], first, "{defs}");
+    }
+    // 時間を測るのではなく、止まらない計算に入っていないことの見張り
+    assert!(start.elapsed().as_secs() < 60);
+}
+
 /// 前から図の無い行・ほかの読みの行には、図を足さない
 #[test]
 fn other_rows_have_no_picture() {

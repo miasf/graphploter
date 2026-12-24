@@ -278,10 +278,11 @@ pub(super) fn terms(board: &Board, b: &Block, look: &Look, out: &mut Scene) {
         names: [Vec::new(), Vec::new()],
         corner: format!("合計 {}", look.value),
         cells,
-        wide: 1.9,
+        // 縦に 1 列（狭い画面で、積の字が隣に重ならないように）
+        wide: 3.0,
         what: "項",
     };
-    pairing(board, &x, 2, out);
+    pairing(board, &x, 1, out);
     out.graphs.push(MiniSeries { title: "ここまでの和".into(), xs: (1..=count).map(|k| k as f64).collect(), series: vec![Series { name: "和".into(), ys: sums }], log: [false; 2], follow: Follow::Frames });
 }
 

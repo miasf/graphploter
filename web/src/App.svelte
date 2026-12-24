@@ -1292,6 +1292,14 @@
         if (owner && owner !== item) setViewByHand(owner, share)
         else if (owner) Object.assign(patch, share)
       }
+      // 外積の矢先（文書 40 の EA5）: ベクトルや行列を決めた、ほかの行の中の数に足す
+      else if ('slide' in w && rowNumber(w.slide)) {
+        const { name, k } = rowNumber(w.slide)!
+        const owner = items.find((it) => !it.error && defNameOf(it) === name)
+        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
+        const next = owner && rewriteNumber(owners.get(owner) ?? owner.latex, k, to)
+        if (owner && next) owners.set(owner, next)
+      }
       // 文の中の ε・δ がスライダーなら、つまんだ分をそのスライダーへ（文書 33 の TS2）
       else if ('slide' in w && w.slide.startsWith('param:')) {
         const slider = items.find((it) => it.param?.name === w.slide.slice(6) && !it.error)
@@ -1302,14 +1310,6 @@
       else if ('slide' in w && w.slide.startsWith('number:')) {
         const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
         latex = rewriteNumber(latex, Number(w.slide.slice(7)), to) ?? latex
-      }
-      // 外積の矢先（文書 40 の EA5）: ベクトルや行列を決めた、ほかの行の中の数に足す
-      else if ('slide' in w && rowNumber(w.slide)) {
-        const { name, k } = rowNumber(w.slide)!
-        const owner = items.find((it) => !it.error && defNameOf(it) === name)
-        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
-        const next = owner && rewriteNumber(owners.get(owner) ?? owner.latex, k, to)
-        if (owner && next) owners.set(owner, next)
       }
       // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
       else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))

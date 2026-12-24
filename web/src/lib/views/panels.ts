@@ -63,11 +63,11 @@ import SetAlgebraSettings from './SetAlgebraSettings.svelte'
 import FuzzySettings from './FuzzySettings.svelte'
 import TransitionsSettings from './TransitionsSettings.svelte'
 import WaveformSettings from './WaveformSettings.svelte'
+import ExteriorSettings from './ExteriorSettings.svelte'
 import ModalSettings from './ModalSettings.svelte'
 import EdgeBitsSettings from './EdgeBitsSettings.svelte'
 import OrbitSettings from './OrbitSettings.svelte'
 import SdeSettings from './SdeSettings.svelte'
-import ExteriorSettings from './ExteriorSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -140,6 +140,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'sound', panel: SoundBar },
   // 推移の図を入れると subspaces の項目は消えるので、その上に
   { feature: 'chain', settings: ChainSettings },
+  // 見せ方を替えると行の種類が変わり、上の項目（矢印・塗りなど）が出入りするので、上に出す（文書 40 の EA5）
+  { feature: 'exterior', settings: ExteriorSettings, top: true },
   { feature: 'permutation', settings: PermutationSettings },
   // 見せ方を替えると行の種類が変わり、上の項目（線の太さなど）が出入りするので、上に出す
   { feature: 'subspaces', settings: SubspacesSettings, top: true },
@@ -163,8 +165,6 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'edge_bits', settings: EdgeBitsSettings },
   // 漸化式の項の ∀n・∃n（文書 33）
   { feature: 'orbit', settings: OrbitSettings },
-  // 見せ方を替えると行の種類が変わり、上の項目（矢印・塗りなど）が出入りするので、上に出す（文書 40 の EA5）
-  { feature: 'exterior', settings: ExteriorSettings, top: true },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

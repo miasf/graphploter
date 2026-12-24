@@ -54,7 +54,7 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
             let half = 0.5 * scale * c.value.abs().sqrt();
             let corner = |x: f64, y: f64| add(o, [half * x, half * y, 0.0]);
             let turned = if c.value < 0.0 { [0.0, -1.0, 0.0] } else { [0.0, 1.0, 0.0] };
-            board.turn(out, role_of(c.value), o, [1.6 * half, 0.0, 0.0], by(turned, 1.6 * half));
+            board.turn(out, role_of(c.value), o, [2.2 * half, 0.0, 0.0], by(turned, 2.2 * half));
             [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)]
         };
         rims.push(vec![face[0], face[1], face[2], face[3], face[0]]);
@@ -100,7 +100,7 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
         None if zero => ("0（面が無い）".into(), "0 には、張る面がありません".into()),
         None => ("影の表だけ".into(), "1 枚の面に戻せるかは、今の値では決められません".into()),
     };
-    out.labels.push(board.label(Role::Result, plane, short));
+    out.labels.push(board.label(Role::Result, [left, top + 0.06 * side, 0.0], short));
     out.note(long);
     out.note("面 1 枚の図は描かず、影の表だけを出す。カードの正方形の面積が、係数の大きさ");
 }

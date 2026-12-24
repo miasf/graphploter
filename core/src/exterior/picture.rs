@@ -272,6 +272,13 @@ fn minors(r: &Reader, m: &Map, t: &Scan, a: usize, b: usize) -> Option<Minors> {
 /// 数の字を置き換える 2 つの値（1 次式かを、3 点で確かめる）
 const TRIES: [&str; 2] = ["90817263", "1234577"];
 
+/// 数 `j` が、足し算・掛け算の中の数か。べき・添字・階乗・Σ や関数の引数の数は、大きな数に替えると計算が終わらなくなるので、試さない
+fn plain_factor(s: &Scan, j: usize) -> bool {
+    let special = |k: usize| matches!(s.tok(k), Some(Tok::Caret | Tok::Sub | Tok::Op(_) | Tok::Func(_) | Tok::Recip(..)));
+    let after = !matches!(s.tok(j + 1), Some(Tok::Caret | Tok::Bang));
+    after && !(j > 0 && special(j - 1)) && s.around(j).into_iter().all(|o| (o == 0 || !special(o - 1)) && !s.close(o).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Caret | Tok::Bang))))
+}
+
 /// 因子ごとの、書き戻せる数
 fn grips(r: &Reader, line: &str, a: usize, b: usize, parts: &[Vec<C>], n: usize) -> Vec<Vec<Grip>> {
     let mut out = vec![Vec::new(); parts.len()];
@@ -296,6 +303,9 @@ fn grips(r: &Reader, line: &str, a: usize, b: usize, parts: &[Vec<C>], n: usize)
         let Some(s) = Scan::new(text) else { continue };
         let numbers: Vec<usize> = (0..s.len_tokens()).filter(|j| matches!(s.tok(*j), Some(Tok::Num(_)))).collect();
         for (at, j) in numbers.into_iter().enumerate() {
+            if !plain_factor(&s, j) {
+                continue;
+            }
             // 数字だけを替えて、ベクトルを読み直す
             let read = |by: &str| -> Option<Vec<Now>> {
                 let changed = format!("{}{by}{}", s.chars(0, s.start(j)), s.chars(s.end(j), s.len()));
