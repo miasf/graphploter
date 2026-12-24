@@ -93,6 +93,11 @@ fn integrals_of_many_steps_count_every_step() {
     near("@int(x,0,10) floor(x^2)", steps(100), 1e-10);
     near("@int(x,0,30) floor(x^2)", steps(900), 1e-10);
     near("@int(x,0,100) floor(x^2)", steps(10_000), 1e-9);
+    // max・絶対値で包んでも同じ（図の「正の部分」がこの形。0 に触れる点が段差を拾う上限を使い切り、30 まででは 8985.35 になっていた）
+    for f in ["max(0, floor(x^2))", "abs(floor(x^2))", "max(floor(x^2), 0) + min(0, floor(x^2))"] {
+        near(&format!("@int(x,0,15) ({f})"), steps(225), 1e-10);
+        near(&format!("@int(x,0,30) ({f})"), steps(900), 1e-10);
+    }
 }
 
 /// 場合分けの 1 つで恒等的に成り立つ陰関数は、その範囲を塗る
