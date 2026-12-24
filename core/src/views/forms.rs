@@ -18,8 +18,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let book = Book::new(known.lines.to_vec(), known.params);
-    let (name, _) = forms::definition(line, &book)?;
-    Some(Claim::new("微分形式", line, &[&name]))
+    if let Some((name, _)) = forms::definition(line, &book) {
+        return Some(Claim::new("微分形式", line, &[&name]));
+    }
+    let (name, _) = book.chain_definition(line)?;
+    Some(Claim::new("鎖", line, &[&name]))
 }
 
 /// 項 1 つ: 座標の組と係数
@@ -254,6 +257,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     // ストークスの等式と、鎖の等式 ∂∂M = 0（文書 39 の WF3）
     if let Some(a) = forms::chain_row(row.source, &lines, row.params)? {
         return Ok(Shaped::Scene(Scene { notes: a.notes, ..Scene::new(a.kind) }));
+    }
+    if let Some(kind) = Book::new(lines.clone(), row.params).chain_kind(row.source) {
+        forms::note_names(row.source, &lines, row.params);
+        return Ok(Shaped::Scene(Scene::new(kind)));
     }
     if !forms::owns(row.source, &lines, row.params) {
         return Ok(Shaped::No);

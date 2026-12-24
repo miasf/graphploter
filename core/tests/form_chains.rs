@@ -104,6 +104,32 @@ fn chains_add_and_reverse() {
     assert!(k.contains("C_1 → π") && k.contains("C_2 → −4π") && k.contains("合計 −3π"), "{k}");
 }
 
+/// 鎖を決める行。数の関数の差・集合の和の行は、今までの読み
+#[test]
+fn a_row_may_define_a_chain() {
+    let (p, q) = ("P(t)=(cos t,sin t)", "Q(t)=(2cos t,2sin t)");
+    let k = kind_with(&[p, q, "K=P-2Q"], &[]);
+    assert!(k.contains("鎖") && k.contains("1 次元の片 2 個"), "{k}");
+    let k = kind_with(&["phi(u,v)=(u,v,u v)", "S=phi([0,1]^(2))"], &[]);
+    assert!(k.contains("2 次元の片 1 個"), "{k}");
+    for rows in [&["f(x)=x^(2)", "g(x)=x", "h=f-2g"][..], &[C1, C2, "K=C_1+C_2"], &["a=(1,2)", "b=(3,4)", "c=a-2b"], &["f(x)=x^(2)", "y=2f(x)"]] {
+        assert!(!sheet(rows, &[]).read(rows.len() - 1).is_ok_and(|l| l.kind.contains("鎖")), "{rows:?}");
+    }
+}
+
+/// 写像の名前の入った数の行・自分や互いを使う行を、たどり続けない
+#[test]
+fn rows_that_mention_themselves_end_quickly() {
+    let f = "F(x,y)=(x^(2)-y^(2),2x y)";
+    let s = sheet(&[f, "y=@int(y,0,1)(@int(x,0,1)(@det J_(F)(x,y)))"], &[]);
+    assert!((s.graph(1, &[0.0])[0] - 8.0 / 3.0).abs() < 1e-9);
+    for rows in [&[f, "y=2F(x,y) y+3y"][..], &[f, "K=2K-F"], &[f, "K=2L-F", "L=2K+F"], &[f, "K=2(L+K)-F", "L=2(K+L)+F", "M=K+L"]] {
+        for k in 0..rows.len() {
+            let _ = sheet(rows, &[]).read(k);
+        }
+    }
+}
+
 /// 名前の行 K = D+E・K = 2D は集合の計算（点どうしの和・拡大）。∫ の下にじかに書いた D+E は鎖の和
 #[test]
 fn a_sum_of_solid_sets_keeps_its_meaning() {

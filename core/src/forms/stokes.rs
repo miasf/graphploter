@@ -405,10 +405,13 @@ impl Book<'_> {
     /// 鎖でなければ読めない範囲の上の積分を、値の文に。ほかの範囲なら None（今までの道）
     pub(super) fn over_chain(&self, region: &str, marks: &[&str], body: &str) -> Result<Option<String>, String> {
         let Some(set) = self.set_text(region).filter(|s| self.needs_chain(s, 0)) else { return Ok(None) };
+        // 曲線の縁 ∂C だけなら、読めない印・範囲の誤りは今までの道の文（「曲線の端は点なので…」）のまま
+        let edge = bare(&set).strip_prefix('∂').is_some_and(|inner| !bare(inner).starts_with('∂') && !self.needs_chain(inner, 0));
         let names = self.box_names(&set, body);
         let chain = match self.chain(&set, names.as_deref(), 0) {
             Ok(Some(c)) => c,
             Err(e) => return Err(e),
+            Ok(None) if edge => return Ok(None),
             Ok(None) => {
                 if let Some(terms) = self.spread(&set, 0) {
                     crate::expand::add_note("範囲の和は、鎖の和（範囲ごとの積分の和。重なりは 2 度数える）と読みました");
@@ -421,7 +424,11 @@ impl Book<'_> {
             }
         };
         let chain = if marks.contains(&"{rev}") { chain.times(&Term::int(-1)) } else { chain };
-        let form = self.integrand(marks, body, &chain)?.ok_or("鎖の上では、向きのある微分形式を積分します（ds・dS は、範囲ごとに分けて書いてください）")?;
+        let form = match self.integrand(marks, body, &chain)? {
+            Some(f) => f,
+            None if edge => return Ok(None),
+            None => return Err("鎖の上では、向きのある微分形式を積分します（ds・dS は、範囲ごとに分けて書いてください）".into()),
+        };
         self.fits(&form, &chain)?;
         let parts = self.parts(&form, &chain)?;
         if parts.len() != 1 || !parts[0].label.is_empty() {

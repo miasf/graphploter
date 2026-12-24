@@ -14,7 +14,7 @@ use fieldnum::exterior;
 use super::algebra::Coord;
 use super::integral::bare;
 use super::operate::{engine_text, Map};
-use super::read::{Book, Text, DEEP};
+use super::read::{Book, Text};
 use super::shapes::Region;
 use crate::exact::assume::Assumptions;
 use crate::exact::diff::{subst, subst_checked};
@@ -70,6 +70,9 @@ pub(super) struct Chain {
 
 /// 端の ∞ の代わりに置く文字（後で N → ∞）
 pub(super) const CUT: &str = "N";
+
+/// 名前・括弧・倍をたどる深さの上限（y = … y … のような行が自分自身をたどり続けないように、小さく）
+const DEEP: usize = 8;
 
 /// 片の数の上限（文字のままの式を扱うので、これより多いと 1 秒に収まらない）
 const MOST: usize = 400;
@@ -315,7 +318,7 @@ impl Book<'_> {
     /// 範囲の文が、集合としては読めない書き方か: 鎖の和・差・$-C$・$2C$・$\partial\partial M$・写像の像の境界・4 次元以上や区間の境界
     pub(super) fn needs_chain(&self, set: &str, depth: usize) -> bool {
         let set = bare(set);
-        let Some(t) = Text::read(set).filter(|_| depth < DEEP) else { return false };
+        let Some(t) = Text::read(set).filter(|_| depth < DEEP && !commanded(set)) else { return false };
         let n = t.toks.len();
         if n == 0 || t.tok(0) == Some(&Tok::Sym('⦃')) && t.close(0) == Some(n - 1) {
             return false;
@@ -330,7 +333,7 @@ impl Book<'_> {
         if let Some(v) = t.var(0).filter(|_| n == 1) {
             return !self.params.contains_key(v) && self.sides(v).is_some_and(|(args, right)| args.is_empty() && self.needs_chain(right, depth + 1) && !self.sum_of_sets(right));
         }
-        self.image(&t).is_some_and(|(_, inner)| !matches!(self.chain(&inner, None, depth + 1), Ok(None))) || self.multiplied(&t).is_some()
+        self.image(&t).is_some_and(|(_, inner)| !matches!(self.chain(&inner, None, depth + 1), Ok(None))) || self.multiplied(&t, depth).is_some()
     }
 
     /// 名前の行の右辺が、中身の詰まった集合だけの和・倍（$K=D+E$・$K=2D$）か。集合の計算（点どうしの和・拡大）として決めた行なので、鎖にしない
@@ -338,6 +341,37 @@ impl Book<'_> {
         let Some(t) = Text::read(bare(right)) else { return false };
         let names: Vec<&str> = (0..t.toks.len()).filter_map(|k| t.var(k)).filter(|v| !self.params.contains_key(*v)).collect();
         !t.toks.iter().any(|t| t.tok == Tok::Sym('∂')) && !names.is_empty() && names.iter().all(|v| self.sides(v).is_some_and(|(args, _)| args.is_empty()) && self.set_range(&crate::views::written(v), 0).is_some_and(|r| !r.path && r.dims == Some(r.n)))
+    }
+
+    /// 鎖を決める行 $K=\gamma_1-2\gamma_2$・$S=\varphi([0,1]^2)$ の名前と右辺。写像の行（成分が 2 つ以上）の名前があるものだけ
+    /// （集合だけの和は集合の計算、数の関数の差 $h=f-2g$ は関数の定義）
+    pub(crate) fn chain_definition<'l>(&self, line: &'l str) -> Option<(String, &'l str)> {
+        let (left, right) = line.split_once('=')?;
+        let (left, right) = (left.trim(), right.trim());
+        let name = crate::views::unwritten(left);
+        let simple = crate::views::written(&name) == left && name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(char::is_alphanumeric);
+        if !simple || right.contains(['=', '<', '>', '∈', '∣', '@']) || self.params.contains_key(&name) {
+            return None;
+        }
+        let t = Text::read(right)?;
+        let mapped = |v: &str| v != name && self.sides(v).is_some_and(|s| !s.0.is_empty()) && self.map(v, 0).is_some_and(|m| m.comps.len() > 1);
+        // 自分の名前の入った式は、鎖を決めない
+        if (0..t.toks.len()).any(|k| t.var(k) == Some(name.as_str())) {
+            return None;
+        }
+        let whole = match self.image(&t) {
+            Some((v, inner)) => mapped(&v) && inner.trim_start().starts_with('['),
+            None => (0..t.toks.len()).filter_map(|k| t.var(k)).any(mapped) && self.needs_chain(right, 0),
+        };
+        (whole && matches!(self.chain(right, None, 0), Ok(Some(_)))).then_some((name, right))
+    }
+
+    /// 鎖を決める行の説明
+    pub(crate) fn chain_kind(&self, line: &str) -> Option<String> {
+        let c = self.chain(self.chain_definition(line)?.1, None, 0).ok()??;
+        let labels: Vec<&str> = c.cells.iter().take(6).map(|c| c.label.as_str()).filter(|s| !s.is_empty()).collect();
+        let list = if labels.is_empty() { String::new() } else { format!("（{}）", labels.join("、")) };
+        Some(format!("鎖: 向きのついた {} 次元の片 {} 個{list}。∫ の下・∂ の後ろで使えます", c.dims, c.cells.len()))
     }
 
     /// 境界が、今までの道（平面の領域・立体・曲面の縁）に無いもの
@@ -355,7 +389,7 @@ impl Book<'_> {
     }
 
     /// 数と範囲の積 `2C`・`a∂D`・`\frac12(C_1+C_2)`: 数の文と、範囲の文
-    fn multiplied(&self, t: &Text) -> Option<(String, String)> {
+    fn multiplied(&self, t: &Text, depth: usize) -> Option<(String, String)> {
         let n = t.toks.len();
         (1..n).find_map(|k| {
             if matches!(t.tok(k)?, Tok::Star | Tok::Slash | Tok::Caret | Tok::RParen | Tok::Comma) || !t.outside(0, k, |j| matches!(t.toks[j].tok, Tok::Sym(_) | Tok::Comma)).is_empty() {
@@ -364,17 +398,17 @@ impl Book<'_> {
             let head = t.slice(0, k);
             let head = head.trim_end_matches(['*', ' ', '·']);
             // 開いた括弧の途中では切らない
-            let depth: i32 = t.toks[..k].iter().map(|x| super::read::step(&x.tok)).sum();
+            let inside: i32 = t.toks[..k].iter().map(|x| super::read::step(&x.tok)).sum();
             let tail = t.slice(k, n);
             let ranged = |s: &str| {
                 let s = bare(s);
                 let r = Text::read(s)?;
                 let whole = r.toks.len();
-                let name = r.var(0).filter(|_| whole == 1).is_some_and(|v| !self.params.contains_key(v) && self.sides(v).is_some_and(|(a, right)| !a.is_empty() || right.contains(['⦃', '[', '∂', 'ℝ']) || self.needs_chain(right, 1)));
-                let sums = r.signs(0, whole).first().is_some_and(|_| self.needs_chain(s, 1)) && self.chain(s, None, 1).ok().flatten().is_some();
+                let name = r.var(0).filter(|_| whole == 1).is_some_and(|v| !self.params.contains_key(v) && self.sides(v).is_some_and(|(a, right)| !a.is_empty() || right.contains(['⦃', '[', '∂', 'ℝ']) || self.needs_chain(right, depth + 1)));
+                let sums = r.signs(0, whole).first().is_some_and(|_| self.needs_chain(s, depth + 1)) && self.chain(s, None, depth + 1).ok().flatten().is_some();
                 (name || sums || s.starts_with(['∂', '⦃', '[']) || self.image(&r).is_some()).then_some(())
             };
-            (depth == 0 && self.constant(head).is_some() && ranged(&tail).is_some()).then(|| (head.to_string(), tail))
+            (inside == 0 && self.constant(head).is_some() && ranged(&tail).is_some()).then(|| (head.to_string(), tail))
         })
     }
 
@@ -392,13 +426,13 @@ impl Book<'_> {
             }
             return Some(out);
         }
-        if !self.needs_chain(set, 0) {
+        if !self.needs_chain(set, depth) {
             return self.set_range(set, 0).map(|_| vec![("1".into(), set.to_string())]);
         }
         if let Some((args, right)) = t.var(0).filter(|_| n == 1).and_then(|v| self.sides(v)) {
             return if args.is_empty() { self.spread(right, depth + 1) } else { None };
         }
-        let (by, tail) = self.multiplied(&t)?;
+        let (by, tail) = self.multiplied(&t, depth)?;
         Some(self.spread(&tail, depth + 1)?.into_iter().map(|(c, s)| (format!("({by})*({c})"), s)).collect())
     }
 
@@ -473,7 +507,7 @@ impl Book<'_> {
                 return Ok(None);
             }
             let Some((args, right)) = self.sides(v) else { return Ok(None) };
-            if args.is_empty() && self.needs_chain(right, 0) && self.sum_of_sets(right) {
+            if args.is_empty() && self.needs_chain(right, depth) && self.sum_of_sets(right) {
                 return Ok(None);
             }
             return if args.is_empty() { self.chain(right, names, depth + 1) } else { self.path_chain(v, depth + 1) };
@@ -489,7 +523,7 @@ impl Book<'_> {
         if let Some(sides) = self.boxes(set, 1) {
             return Ok(self.box_chain(&sides, names, set));
         }
-        if let Some((by, tail)) = self.multiplied(&t) {
+        if let Some((by, tail)) = self.multiplied(&t, depth) {
             let by = self.constant(&by).ok_or("鎖の重みを読めません")?;
             return Ok(self.chain(&tail, names, depth + 1)?.map(|c| c.times(&by)));
         }
@@ -635,6 +669,15 @@ impl Book<'_> {
         }
         self.ambient(f, chain.n)
     }
+}
+
+/// 集合の括弧の外に、命令（`@int`・`@det` など）のある文か（範囲の式ではない）
+fn commanded(text: &str) -> bool {
+    let mut inside = 0;
+    text.chars().any(|c| {
+        inside += i32::from(c == '⦃') - i32::from(c == '⦄');
+        c == '@' && inside == 0
+    })
 }
 
 /// 範囲を条件で書いた写像 `(@cases(cos t,0<=t<=pi),@cases(sin t,0<=t<=pi))` の成分と条件
