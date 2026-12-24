@@ -201,6 +201,20 @@ impl Reader<'_> {
         });
     }
 
+    /// 漸化式の右辺が使う積み上げる値も集める。右辺を使うのは番号 $n+\text{low}+r$ から先なので、その番号での式で見る
+    fn collect_steps(&self) {
+        let bodies: Vec<Expr> = self
+            .kept
+            .borrow()
+            .iter()
+            .filter_map(|k| {
+                let Kind::Terms(_, order, left, var, body) = &k.kind else { return None };
+                Some(body.substitute(&|v| (v == var).then(|| bin(BinOp::Add, Expr::Var(self.n.into()), num(k.low + order - left)))))
+            })
+            .collect();
+        bodies.iter().for_each(|b| self.collect(b));
+    }
+
     /// 文字の名前
     fn letter(k: usize, j: i64) -> String {
         format!("s′{k}′{j}")
@@ -239,6 +253,10 @@ impl Reader<'_> {
     /// 積み上げる値 `k` の、番号 $n+to$ での値
     fn value(&self, kind: &Kind, k: usize, low: i64, to: i64, depth: usize) -> Expr {
         let here = |d: i64| bin(BinOp::Add, Expr::Var(self.n.into()), num(d));
+        // 文字の番号より前の値は、文字からは分からない
+        if to < low {
+            self.failed.set(true);
+        }
         match kind {
             Kind::Sum(sum, var, _, body) => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| {
                 let term = self.at(&body.substitute(&|v| (v == var).then(|| here(d))), 0, depth + 1);
@@ -246,9 +264,6 @@ impl Reader<'_> {
             }),
             Kind::Factorial => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| bin(BinOp::Mul, acc, here(d))),
             Kind::Terms(_, order, left, var, body) => {
-                if to < low {
-                    self.failed.set(true);
-                }
                 if to < low + order {
                     return Expr::Var(Self::letter(k, to - low));
                 }
@@ -314,6 +329,10 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64) -> Optio
         reader.collect(e);
         Some(e.clone())
     });
+    // 右辺の中の値を足すと、ほかの数列の右辺も要ることがある
+    for _ in 0..4 {
+        reader.collect_steps();
+    }
     let count = reader.kept.borrow().len();
     if reader.failed.get() || count == 0 || count > 4 {
         return None;
