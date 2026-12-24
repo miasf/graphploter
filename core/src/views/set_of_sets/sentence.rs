@@ -92,7 +92,26 @@ pub(super) fn takes(text: &str) -> bool {
     let tagged = || {
         over.iter().filter_map(|o| super::power(bare(o))).any(|b| node(b, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.items().is_some_and(|v| v.iter().any(|i| matches!(i, super::Item::Tag(_))))))
     };
-    sets && (listed() || calls(body) || tagged()) && over.iter().all(|o| node(o, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.count().is_some_and(|n| n <= f64::from(1 << 20))))
+    // 条件で決めた集合どうしの等式 ∃a∈X ({y∈X ∣ …} = {1,3})
+    let chosen = || {
+        let sides = split(bare(body), |c| "=≠⊆⊂⊊⊇⊃⊋".contains(c));
+        sides.len() == 2 && sides.iter().all(|s| super::braced(bare(s)).is_some() || s.trim() == "∅") && sides.iter().filter_map(|s| super::braced(bare(s))).any(|i| !outside(i, |c| c == '∣').is_empty())
+    };
+    sets && (listed() || calls(body) || tagged() || chosen()) && over.iter().all(|o| node(o, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.count().is_some_and(|n| n <= f64::from(1 << 20))))
+}
+
+/// 有限か無限かだけの文 $|A|<\infty\lor|\mathbb N\setminus A|<\infty$（文字の無いもの）の真偽。個数を ∞ とだけ比べ、決められなければ None
+pub(super) fn endless(text: &str) -> Option<bool> {
+    if !text.contains('∞') || !(text.contains("abs(") || text.contains("{count}")) || text.starts_with('@') {
+        return None;
+    }
+    let sized = |t: &str| t.strip_prefix("abs").or_else(|| t.strip_prefix("{count}")).map(str::trim).is_some_and(|r| matching(r) == Some(r.len() - 1) || !r.contains(' '));
+    let compared = |t: &str| {
+        let sides = split(bare(t), |c| "=≠<>≤≥".contains(c));
+        sides.len() == 2 && sides.iter().any(|s| s.trim() == "∞") && sides.iter().any(|s| sized(s.trim()))
+    };
+    split(text, |c| "∧∨⇒⇔".contains(c)).iter().all(|p| compared(bare(p).trim_start_matches('¬'))).then_some(())?;
+    condition(text, &[], 0).ok()?.holds(&mut Vec::new()).ok()
 }
 
 /// 調べた答え

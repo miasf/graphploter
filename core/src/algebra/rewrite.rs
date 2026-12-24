@@ -79,13 +79,47 @@ const QUANTIFIERS: [&str; 3] = ["exists", "forall", "unique"];
 /// 代数の名前をそのまま受け取る命令（BA5・BA6）
 const TAKES: [&str; 8] = ["hasse", "atoms", "gen", "ideals", "filters", "ultrafilters", "transitions", "table"];
 
+/// 個数 `{count} (⦃F⊆K∣…⦄)`・`abs(⦃…⦄)` の中の集合を、先に書き直した文と、使った代数（個数の命令 `@setcount` は、中の文を隠して運ぶため）
+fn counted_sets(text: &str, world: &World) -> Option<(String, Vec<String>)> {
+    let mut out = String::new();
+    let mut rest = text;
+    let mut used = Vec::new();
+    while let Some((at, head)) = ["abs(", "{count}"].iter().filter_map(|h| Some((rest.find(h)?, *h))).min() {
+        let open = at + head.len() - usize::from(head == "abs(");
+        let group = rest[open..].trim_start();
+        let start = rest.len() - group.len();
+        let set = group.starts_with('(').then(|| crate::views::set_of_sets::matching(group)).flatten().map(|end| (group[1..end].trim(), end));
+        let made = set.filter(|s| crate::views::set_of_sets::braced(s.0).is_some()).and_then(|(inner, end)| {
+            let r = Reader::new(inner, world)?;
+            let a = r.whole().ok()?;
+            let text = r.hit.get().then(|| world.render(&a).ok()).flatten()?;
+            used.extend(r.used.borrow().iter().cloned());
+            Some((text, start + end))
+        });
+        match made {
+            Some((t, end)) => {
+                out.push_str(&format!("{}({t})", &rest[..start]));
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[..at + head.len()]);
+                rest = &rest[at + head.len()..];
+            }
+        }
+    }
+    out.push_str(rest);
+    (!used.is_empty()).then_some((out, used))
+}
+
 impl<'a> Reader<'a> {
     pub fn new(text: &str, world: &'a World) -> Option<Reader<'a>> {
+        let inner = counted_sets(text, world);
+        let (text, used) = inner.as_ref().map_or((text, Vec::new()), |i| (i.0.as_str(), i.1.clone()));
         let counted = crate::views::set_of_sets::counted(text);
         let text = counted.as_deref().unwrap_or(text);
         let toks = tokenize(text).ok()?;
         let close = brackets(&toks)?;
-        Some(Reader { chars: text.chars().collect(), toks, close, world, used: RefCell::default(), hit: Default::default() })
+        Some(Reader { chars: text.chars().collect(), toks, close, world, hit: std::cell::Cell::new(!used.is_empty()), used: RefCell::new(used.into_iter().collect()) })
     }
 
     pub fn whole(&self) -> Read<Ast> {
@@ -607,6 +641,9 @@ impl World {
     /// 台の文
     pub(super) fn set_name(&self, k: &str) -> Read<String> {
         let s = self.source(k)?;
+        if let Some(d) = &s.derived {
+            return Err(format!("{} の元は、{k} ⊨ … や、{k} の式だけの行で使ってください", d.text()));
+        }
         let c = s.carrier.as_ref().ok_or_else(|| format!("{k} の台（元の集合）が決まっていません（{k} = {{…}} の行を書いてください）"))?;
         Ok(match c.form {
             _ if c.named => c.text.clone(),

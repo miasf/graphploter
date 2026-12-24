@@ -264,8 +264,7 @@ fn ordinary(t: &str) -> Result<Set, String> {
 /// 値を決めていない 1 つの文字なら、その名前（$\mathcal P(\{a,b,c\})$ の a。数でなく、札として見分ける）
 fn tag(e: &Expr) -> Option<String> {
     let Expr::Var(n) = e else { return None };
-    let free = !crate::expand::sliders().contains_key(n) && !crate::expand::is_defined(n) && crate::expand::defined_point(n).is_none();
-    free.then(|| n.clone())
+    super::letter(n).then(|| n.clone())
 }
 
 /// 札の混ざった並びの要素（$\{a,b,c,d,e\}$ の e も、数でなく札）
@@ -274,13 +273,9 @@ fn member(e: &Expr, text: &str) -> Result<Item, String> {
     Ok(match e {
         Expr::Const(Constant::E) => Item::Tag("e".into()),
         Expr::Const(Constant::I) => Item::Tag("i".into()),
-        e => match tag(e) {
-            Some(n) => {
-                super::TAGS.with(|t| t.borrow_mut().push(n.clone()));
-                Item::Tag(n)
-            }
-            None => point(e, text)?,
-        },
+        // 札と並べた文字は、もとの集合に無くても札（{a, d} ∈ 𝒫({a, b, c}) は偽）
+        Expr::Var(n) if super::free_letter(n) => Item::Tag(n.clone()),
+        e => point(e, text)?,
     })
 }
 
@@ -305,7 +300,7 @@ fn point(e: &Expr, text: &str) -> Result<Item, String> {
 }
 
 /// 要素の位置の文
-fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
+pub(super) fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
     let t = bare(text);
     if t.is_empty() {
         return Err("集合の要素が書かれていません".into());
@@ -328,8 +323,7 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
     if mentions(t, scope) {
         return Ok(Elem::Expr(e));
     }
-    // 並べた集合に出てきた札
-    if let Some(n) = tag(&e).filter(|n| super::TAGS.with(|t| t.borrow().contains(n))) {
+    if let Some(n) = tag(&e) {
         return Ok(Elem::Const(Item::Tag(n)));
     }
     crate::views::note_sliders(t, &crate::expand::sliders());
@@ -686,7 +680,7 @@ fn filled(s: &SetE, env: &Env) -> SetE {
 }
 
 impl Elem {
-    fn value(&self, env: &mut Env) -> Result<Item, String> {
+    pub(super) fn value(&self, env: &mut Env) -> Result<Item, String> {
         match self {
             Elem::Const(i) => Ok(i.clone()),
             Elem::Var(n) => look(env, n).cloned(),
@@ -760,6 +754,7 @@ impl Cond {
             }
             Cond::Num { program, vars, rel, .. } => {
                 let mut values = Vec::new();
+                let mut vague = false;
                 for v in vars {
                     values.push(match v {
                         Slot::Var(n) => match look(env, n)? {
@@ -770,14 +765,37 @@ impl Cond {
                             Item::Point(p) => p[0].v.abs(),
                             _ => f64::NAN,
                         },
-                        Slot::Count(n) => n.value(env)?.count().ok_or("無限個の要素を持つ集合の個数は、条件に使えません")?,
+                        Slot::Count(n) => {
+                            let set = n.value(env)?;
+                            let endless = || if let Set::Region(r) = &set { super::tails::infinite(&r.set) } else { None };
+                            match set.count().or_else(|| endless().map(|e| if e { f64::INFINITY } else { f64::NAN })) {
+                                // 有限と分かるが、数は分からない: ∞ とだけ比べられる
+                                Some(n) if n.is_nan() => {
+                                    vague = true;
+                                    1.0
+                                }
+                                Some(n) => n,
+                                None => return Err("無限個の要素を持つ集合の個数は、条件に使えません".into()),
+                            }
+                        }
                     });
                 }
                 let cols: Vec<&[f64]> = values.iter().map(std::slice::from_ref).collect();
                 let mut out = [num_complex::Complex64::new(0.0, 0.0)];
                 program.eval_batch(&cols, &mut out);
                 let v = as_real(out[0]);
-                let same = v.abs() <= 1e-9 * values.iter().fold(1.0f64, |m, v| m.max(v.abs()));
+                if vague && !v.is_infinite() {
+                    return Err("有限個ですが、個数を数えられない集合です".into());
+                }
+                let endless = values.iter().filter(|v| v.is_infinite()).count();
+                if endless > 1 {
+                    return Err("無限個どうしの個数は比べられません".into());
+                }
+                // |A| と ∞ の比べ
+                if endless == 1 && v.is_nan() {
+                    return Ok(matches!(rel, '=' | '≤' | '≥'));
+                }
+                let same = v.is_finite() && v.abs() <= 1e-9 * values.iter().fold(1.0f64, |m, v| m.max(v.abs()));
                 match rel {
                     // 値の無い条件は成り立たない
                     _ if v.is_nan() => false,

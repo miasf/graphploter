@@ -25,6 +25,7 @@ mod numerals;
 mod order;
 mod read;
 mod sentence;
+mod tails;
 mod value;
 
 pub(crate) use chosen::shown as condition_text;
@@ -175,8 +176,8 @@ thread_local! {
     static ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 右辺を見ている途中の、自作の定義の名前（自分を使う定義 `F(n)=F(n-1)∪⦃n⦄`・`F_(a)=F_(a)∪…` で、たどり続けない。[`call`]）
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-    /// 今の行の、並べた集合に出てきた札（`a∈X` の a を、札と読んでよいか）
-    static TAGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 今読んでいる行の文（部分集合のもとの集合の文字を探す。[`letter`]）
+    static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     /// 途中で時間を区切った結果があるか
     static PARTIAL: Cell<bool> = const { Cell::new(false) };
 }
@@ -328,7 +329,7 @@ const RELATIONS: [char; 14] = ['∈', '∉', '∋', '⊆', '⊂', '⊊', '⊇', 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     // 頭の `1*` は、自作の定義の呼び出しを書き換えた行の、定義に見えないための印（`generic.rs`）
     let text = row.source.strip_prefix("1*").filter(|t| t.contains(crate::generic::MARK)).unwrap_or(row.source);
-    TAGS.with(|t| t.borrow_mut().clear());
+    TEXT.with(|t| *t.borrow_mut() = text.into());
     if let Some(t) = image_alone(text) {
         return Ok(Shaped::Rewrite(t));
     }
@@ -379,6 +380,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 /// 集合を値に持つ関数 $h(S)=S\cap\{1,2\}$ を使う文と等式・包含（[`sentence`]）。ほかの行なら None
 fn image_claim(text: &str, source: &str) -> Result<Option<Scene>, String> {
     let known = |v: bool| if v { "成り立つ（真）" } else { "成り立たない（偽）" };
+    if let Some(v) = sentence::endless(text) {
+        return Ok(Some(Scene::new(known(v))));
+    }
     if text.starts_with("@forall") || text.starts_with("@exists") {
         if !sentence::takes(text) {
             return Ok(None);
@@ -530,7 +534,7 @@ pub(crate) fn counted(text: &str) -> Option<String> {
 pub(super) fn count(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [Expr::Var(name)] = args else { return Err("集合の個数の書き方が読めません".into()) };
     let text = super::setmath::shown_text(name).ok_or("集合の個数の書き方が読めません")?;
-    TAGS.with(|t| t.borrow_mut().clear());
+    TEXT.with(|t| *t.borrow_mut() = text.clone());
     let set = crate::timing::whole(|| read::set(&text))?;
     match set.count() {
         Some(n) => Ok(Val::S(Expr::Num(n))),
@@ -877,6 +881,51 @@ pub(crate) fn divided(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<
 pub(crate) fn exact_points(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<Num>>> {
     let all = Set::of(listing::points(s, params)?.into_iter().map(Item::Point).collect());
     all.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect()
+}
+
+/// スライダーにも定義にも無い、小文字の名前か
+fn free_letter(n: &str) -> bool {
+    n.starts_with(char::is_lowercase) && !crate::expand::sliders().contains_key(n) && !crate::expand::is_defined(n) && crate::expand::defined_point(n).is_none()
+}
+
+/// 値を決めていない文字 `n` を、数でなく元の名前（札）と読んでよいか: 式の一覧か今の行のどこかで、部分集合を取るもとの集合
+/// $\mathcal P(\{a,b,c\})$・$X\subseteq\{a,b,c\}$・$\mathcal P(A)$ に並べてある小文字だけ（ほかは、スライダーの付け忘れとして誤りにする）
+fn letter(n: &str) -> bool {
+    if !free_letter(n) {
+        return false;
+    }
+    let defs = crate::expand::current_defs();
+    let own = TEXT.with(|t| t.borrow().clone());
+    let carriers = crate::algebra::carriers();
+    let lines: Vec<&str> = defs.views.lines().into_iter().chain([own.as_str()]).chain(carriers.iter().map(String::as_str)).collect();
+    let named = |t: &str| -> Option<String> {
+        let name = name_of(t)?;
+        lines.iter().find_map(|l| l.split_once('=').filter(|(h, _)| name_of(h).is_some_and(|x| x == name)).map(|p| bare(p.1).to_string()))
+    };
+    let lists = |t: &str| {
+        let t = bare(t).to_string();
+        let t = if braced(&t).is_some() { t } else { named(&t).unwrap_or_default() };
+        braced(&t).is_some_and(|i| split(i, |c| c == ',').iter().any(|e| name_of(e).is_some_and(|x| x == n) || (*e == n)))
+    };
+    lines.iter().any(|l| {
+        POWERS.iter().flat_map(|p| l.match_indices(p).map(|(k, m)| k + m.len())).chain(l.match_indices('⊆').map(|(k, m)| k + m.len())).any(|k| {
+            let rest = l[k..].trim_start();
+            match rest.chars().next() {
+                Some('(' | '⦃') => matching(rest).is_some_and(|e| lists(&rest[..e + rest[e..].chars().next().map_or(1, char::len_utf8)])),
+                _ => lists(&rest[..rest.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(rest.len())]),
+            }
+        })
+    })
+}
+
+/// 数・点・集合の文の値（文字の無い式）
+pub(crate) fn item_of(text: &str) -> Result<Item, String> {
+    read::elem(text, &[], 0)?.value(&mut Vec::new())
+}
+
+/// 集合の文の値
+pub(crate) fn value_of(text: &str) -> Result<Set, String> {
+    read::set(text)
 }
 
 /// 集合の文の、文字を並べた元の名前（数だけの集合・並べられない集合は None）
