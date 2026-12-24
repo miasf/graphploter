@@ -4,7 +4,11 @@
 //!   ほかの文字（自分で決めた写像の引数など）は、その後ろに英字の順
 //! - 形式は「座標の組（小さい順）→ 係数の文」。$\otimes$ でできた 2 階以上の式（[`Form::tensor`]）だけは、組を並べ替えずに書いた順のまま持つ
 //! - 次数の混じった形式は、長さの違う組を 1 つの表に持つだけ
+//! - 並べ替えの符号・∧・挿入・評価・引き戻しは、外積代数の芯 [`fieldnum::exterior`]（文書 40）を呼ぶ。係数は「式の文」の環 [`Words`]。
+//!   ここが持つのは、座標の名前と番号の対応だけ
 
+use fieldnum::canonical::Ring;
+use fieldnum::exterior::{self, Ext, Matrix};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 座標の並びの元になる文字（この順に並べる）
@@ -82,39 +86,54 @@ pub(super) fn times(a: &str, b: &str) -> String {
     }
 }
 
-fn negative(c: &str) -> String {
-    format!("-({c})")
+/// 計算エンジンの文を係数とする環。書いた 0 だけを 0 と見る（式のまま 0 になるかは [`crate::exact::vanish`]）
+struct Words;
+
+impl Ring for Words {
+    type E = String;
+
+    fn zero(&self) -> String {
+        "0".into()
+    }
+
+    fn one(&self) -> String {
+        "1".into()
+    }
+
+    fn add(&self, a: &String, b: &String) -> String {
+        match (a.as_str(), b.as_str()) {
+            ("0", c) | (c, "0") => c.to_string(),
+            _ => format!("{a}+({b})"),
+        }
+    }
+
+    fn neg(&self, a: &String) -> String {
+        if a == "0" { a.clone() } else { format!("-({a})") }
+    }
+
+    fn mul(&self, a: &String, b: &String) -> String {
+        if a == "0" || b == "0" { "0".into() } else { times(a, b) }
+    }
 }
+
+const LONG: &str = "形式の項が多すぎて、計算できません";
 
 /// 2 つの組をつなげて小さい順に並べた組と、入れ替えの回数が奇数か。同じ座標があれば None（$dx\wedge dx=0$）
 pub(super) fn ordered(a: &[Coord], b: &[Coord]) -> Option<(Vec<Coord>, bool)> {
-    let mut all = [a, b].concat();
-    let mut odd = false;
-    for i in 1..all.len() {
-        let mut j = i;
-        while j > 0 && all[j - 1] > all[j] {
-            all.swap(j - 1, j);
-            odd = !odd;
-            j -= 1;
-        }
-    }
-    all.windows(2).all(|w| w[0] != w[1]).then_some((all, odd))
+    let all = [a, b].concat();
+    let names: Vec<Coord> = all.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
+    let written: Vec<usize> = all.iter().map(|c| number(&names, c)).collect();
+    let (key, odd) = exterior::sorted(&written)?;
+    Some((key.into_iter().map(|k| names[k].clone()).collect(), odd))
 }
 
-/// 並べ替えの全部と、奇数回の入れ替えか
-fn arrangements(items: &[Coord]) -> Vec<(Vec<Coord>, bool)> {
-    if items.is_empty() {
-        return vec![(Vec::new(), false)];
-    }
-    let mut out = Vec::new();
-    for k in 0..items.len() {
-        let mut rest = items.to_vec();
-        let first = rest.remove(k);
-        for (tail, odd) in arrangements(&rest) {
-            out.push((std::iter::once(first.clone()).chain(tail).collect(), odd != (k % 2 == 1)));
-        }
-    }
-    out
+fn number(names: &[Coord], c: &Coord) -> usize {
+    names.binary_search(c).expect("座標の並びは、使う座標を全部含む")
+}
+
+/// 0..n の並べ替えの全部
+fn arrangements(n: usize) -> Vec<Vec<usize>> {
+    (0..n).fold(vec![Vec::new()], |lists, _| lists.iter().flat_map(|l: &Vec<usize>| (0..n).filter(|k| !l.contains(k)).map(|k| [l.as_slice(), &[k]].concat()).collect::<Vec<_>>()).collect())
 }
 
 impl Form {
@@ -124,6 +143,19 @@ impl Form {
 
     pub(super) fn single(k: Coord) -> Form {
         Form { degree: 1, terms: BTreeMap::from([(vec![k], "1".to_string())]), ..Default::default() }
+    }
+
+    /// 芯の元に。`names` は、番号と座標の対応（座標の順）
+    fn numbered(&self, names: &[Coord]) -> Ext<String> {
+        let mut out = Ext::zero();
+        self.terms.iter().for_each(|(key, c)| out.put(&Words, key.iter().map(|k| number(names, k)).collect(), c.clone()));
+        out
+    }
+
+    /// 芯の元から（次数と、混じっているかは、書いた式のもの）
+    fn named(x: Ext<String>, names: &[Coord], degree: usize, mixed: bool) -> Form {
+        let terms = x.terms.into_iter().map(|(k, c)| (k.into_iter().map(|i| names[i].clone()).collect(), c)).collect();
+        Form { degree, mixed, terms, ..Default::default() }
     }
 
     pub(super) fn put(&mut self, key: Vec<Coord>, coef: String) {
@@ -171,16 +203,9 @@ impl Form {
         if self.tensor || other.tensor {
             return Err("⊗ でできた式は、∧ の因子に書けません（∧ は交代な形式どうしの積です）".into());
         }
-        let mut out = Form { degree: self.degree + other.degree, mixed: self.mixed || other.mixed, ..Default::default() };
-        for (a, f) in &self.terms {
-            for (b, g) in &other.terms {
-                if let Some((key, odd)) = ordered(a, b) {
-                    let c = times(f, g);
-                    out.put(key, if odd { negative(&c) } else { c });
-                }
-            }
-        }
-        Ok(out)
+        let names: Vec<Coord> = self.coords().union(&other.coords()).cloned().collect();
+        let product = self.numbered(&names).wedge(&Words, &other.numbered(&names)).ok_or(LONG)?;
+        Ok(Form::named(product, &names, self.degree + other.degree, self.mixed || other.mixed))
     }
 
     /// $\alpha\otimes\beta$（$dx\otimes dx\ne0$）
@@ -205,8 +230,9 @@ impl Form {
         }
         let mut out = Form { tensor: true, terms: BTreeMap::new(), ..self.clone() };
         for (key, c) in &self.terms {
-            for (k, odd) in arrangements(key) {
-                out.put(k, if odd { negative(c) } else { c.clone() });
+            for order in arrangements(key.len()) {
+                let odd = exterior::sorted(&order).is_some_and(|(_, odd)| odd);
+                out.put(order.iter().map(|k| key[*k].clone()).collect(), if odd { Words.neg(c) } else { c.clone() });
             }
         }
         Ok(out)
@@ -227,17 +253,18 @@ impl Form {
         if self.tensor {
             return Err("ι_X は、∧ で書いた微分形式に使ってください（⊗ の式には、どの場所に入れるかが決まりません）".into());
         }
-        let mut out = Form { degree: self.degree.saturating_sub(1), mixed: self.mixed, ..Default::default() };
-        for (key, c) in &self.terms {
-            for (j, k) in key.iter().enumerate() {
-                let Some(v) = x.get(k) else { continue };
-                let mut rest = key.clone();
-                rest.remove(j);
-                let c = times(c, v);
-                out.put(rest, if j % 2 == 1 { negative(&c) } else { c });
-            }
-        }
-        Ok(out)
+        let names: Vec<Coord> = self.coords().into_iter().collect();
+        let with: Vec<String> = names.iter().map(|k| x.get(k).cloned().unwrap_or_else(|| Words.zero())).collect();
+        let inserted = self.numbered(&names).contract(&Words, &with).ok_or(LONG)?;
+        Ok(Form::named(inserted, &names, self.degree.saturating_sub(1), self.mixed))
+    }
+
+    /// 引き戻し: 係数を移した形式に、座標ごとの $dF_i$ の成分（`slopes`。列は `args`）を入れる
+    pub(super) fn pulled(&self, slopes: &BTreeMap<Coord, BTreeMap<Coord, String>>, args: &[Coord]) -> Result<Form, String> {
+        let names: Vec<Coord> = slopes.keys().cloned().collect();
+        let rows = slopes.values().map(|d| args.iter().map(|a| d.get(a).cloned().unwrap_or_else(|| Words.zero())).collect()).collect();
+        let back = exterior::pullback(&Words, &Matrix::new(rows, args.len()), &self.numbered(&names)).ok_or(LONG)?;
+        Ok(Form::named(back, args, self.degree, self.mixed))
     }
 
     /// ベクトルを入れた値の文。`vs` は、座標ごとの成分。交代な形式は小行列式、⊗ の式は成分の積
@@ -248,33 +275,16 @@ impl Form {
         if vs.len() != self.degree {
             return Err(format!("{} 次の形式には、ベクトルを {} 本入れてください（{} 本あります）", self.degree, self.degree, vs.len()));
         }
-        let at = |v: &BTreeMap<Coord, String>, k: &Coord| v.get(k).cloned().unwrap_or_else(|| "0".into());
-        let mut parts = Vec::new();
-        for (key, c) in &self.terms {
-            let value = if self.tensor {
-                key.iter().zip(vs).map(|(k, v)| format!("({})", at(v, k))).collect::<Vec<_>>().join("*")
-            } else {
-                determinant(&key.iter().map(|k| vs.iter().map(|v| at(v, k)).collect()).collect::<Vec<_>>())
-            };
-            parts.push(times(c, if value.is_empty() { "1" } else { &value }));
-        }
-        Ok(if parts.is_empty() { "0".into() } else { parts.iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("+") })
-    }
-}
-
-/// 成分の文の行列式（1 行目で展開）
-pub(super) fn determinant(rows: &[Vec<String>]) -> String {
-    match rows {
-        [] => "1".into(),
-        [r] => format!("({})", r[0]),
-        [first, rest @ ..] => {
-            let mut out = Vec::new();
-            for (j, a) in first.iter().enumerate().filter(|(_, a)| a.as_str() != "0") {
-                let minor: Vec<Vec<String>> = rest.iter().map(|r| r.iter().enumerate().filter(|(k, _)| *k != j).map(|(_, c)| c.clone()).collect()).collect();
-                out.push(format!("{}({a})*({})", if j % 2 == 1 { "-" } else { "" }, determinant(&minor)));
+        let names: Vec<Coord> = self.coords().into_iter().collect();
+        let vectors: Vec<Vec<String>> = vs.iter().map(|v| names.iter().map(|k| v.get(k).cloned().unwrap_or_else(|| Words.zero())).collect()).collect();
+        if !self.tensor {
+            if self.degree > 7 {
+                return Err(LONG.into());
             }
-            if out.is_empty() { "0".into() } else { out.join("+").replace("+-", "-") }
+            return exterior::evaluate(&Words, &self.numbered(&names), &vectors)?.ok_or_else(|| LONG.into());
         }
+        let value = |(key, c): (&Vec<Coord>, &String)| key.iter().zip(&vectors).fold(c.clone(), |out, (k, v)| Words.mul(&out, &v[number(&names, k)]));
+        Ok(self.terms.iter().map(value).fold(Words.zero(), |out, t| Words.add(&out, &t)))
     }
 }
 
@@ -306,12 +316,5 @@ mod tests {
     fn a_wedge_opens_to_signed_tensors() {
         let f = Form::single(Coord::named("x")).wedge(&Form::single(Coord::named("y"))).unwrap().as_tensor().unwrap();
         assert_eq!(f.terms, BTreeMap::from([(key(&["x", "y"]), "1".to_string()), (key(&["y", "x"]), "-(1)".to_string())]));
-    }
-
-    #[test]
-    fn a_determinant_is_expanded_along_the_first_row() {
-        let m = |rows: &[&[&str]]| determinant(&rows.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect::<Vec<_>>());
-        assert_eq!(m(&[&["1", "2"], &["3", "4"]]), "(1)*((4))-(2)*((3))");
-        assert_eq!(m(&[&["0", "0"], &["3", "4"]]), "0");
     }
 }

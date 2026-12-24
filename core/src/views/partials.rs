@@ -133,7 +133,41 @@ fn undefined(source: &str, book: &Book, row: &Row) -> Option<String> {
     None
 }
 
+/// ベクトルの恒等式 $\operatorname{rot}(\operatorname{grad}f)=0$・$\nabla\times F=(0,0,2)$: 成分の差が全部、式のまま 0 なら真。
+/// 1 つでも残れば、今までどおり、成り立つ点の図
+fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> {
+    if !["@rot", "@curl"].iter().any(|w| source.contains(w)) || source.contains(',') && !source.contains('(') {
+        return None;
+    }
+    let (l, r) = source.split_once('=').filter(|(_, r)| !r.contains(['=', '<', '>', '≤', '≥']))?;
+    let side = |s: &str| {
+        let e = crate::parser::parse_with(s, &crate::expand::names()).ok()?;
+        Some(match crate::expand::expand(&e, params).ok()? {
+            crate::parser::Expr::Tuple(v) => v,
+            e => vec![e],
+        })
+    };
+    let (mut a, mut b) = (side(l)?, side(r)?);
+    let zero = |v: &[crate::parser::Expr]| matches!(v, [crate::parser::Expr::Num(z)] if *z == 0.0);
+    let n = a.len().max(b.len());
+    if n < 2 {
+        return None;
+    }
+    for v in [&mut a, &mut b] {
+        if zero(v) {
+            *v = vec![crate::parser::Expr::Num(0.0); n];
+        }
+    }
+    let same = a.len() == n && b.len() == n && a.iter().zip(&b).all(|(p, q)| {
+        vanish::expr_with(&crate::diff::sub(p.clone(), q.clone()), params, &[]).is_ok_and(|(t, asm)| matches!(vanish::decide(&t, &asm, &[], params), Zero::Always(_)))
+    });
+    same.then(|| Scene::new(if n == 2 { "成り立つ（真）。どの (x, y) でも、両辺の成分が全部等しい" } else { "成り立つ（真）。どの (x, y, z) でも、両辺の成分が全部等しい" }))
+}
+
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(scene) = vector_identity(row.source, row.params) {
+        return Ok(Shaped::Scene(scene));
+    }
     let source = row.source;
     if !source.contains('=') || !["_(", "@diff(", "@lap"].iter().any(|k| source.contains(k)) || source.contains(['∣', '⦃', '⇔', '<', '>', '≠', '∈']) {
         return Ok(Shaped::No);

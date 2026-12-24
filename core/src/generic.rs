@@ -954,7 +954,8 @@ impl<'a> World<'a> {
                     let used = || KINDS.iter().zip(&t.slots[j]).filter(|(_, b)| **b).map(|(k, _)| k);
                     let sure = used().find(|k| (k.sure)(&t.body, &t.params[j]));
                     // 文の中の `|x-a|` の a は、数でも点でもよい
-                    sure.or_else(|| used().find(|k| !((t.loose[j] || t.states) && k.label == kinds::POINT)))
+                    // ∧ の隣は「かつ」のことが多いので、使われ方だけでは「形式」と言わない
+                    sure.or_else(|| used().find(|k| k.label != kinds::FORM && !((t.loose[j] || t.states) && k.label == kinds::POINT)))
                 };
                 let params = t.params.iter().enumerate().map(|(j, p)| (p.clone(), kind(j))).collect();
                 out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first, states: t.states, text: None, edge: None });

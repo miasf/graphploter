@@ -4,7 +4,7 @@
 //! 演算は、右の積の終わり（次の ∧・+ の前）までに掛かる。因子のすぐ後ろの `_(p)` は点、`(v,w)`（どれもベクトル）は入れるベクトル。
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{ordered, reserved, times, Coord, Form};
 use crate::eval::Params;
@@ -16,6 +16,8 @@ pub(crate) struct Book<'a> {
     pub(super) params: &'a Params,
     /// この行で座標になった、ふだんは座標でない文字（`da` のある行の a・引き戻す写像の引数）
     extra: RefCell<BTreeSet<String>>,
+    /// 決めていない係数の関数と、その引数（[`super::unknown`]）
+    pub(super) unknown: RefCell<BTreeMap<String, Vec<Coord>>>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -131,7 +133,7 @@ pub(super) const DEEP: usize = 24;
 
 impl<'a> Book<'a> {
     pub(crate) fn new(lines: Vec<&'a str>, params: &'a Params) -> Book<'a> {
-        Book { lines, params, extra: RefCell::default() }
+        Book { lines, params, extra: RefCell::default(), unknown: RefCell::default() }
     }
 
     /// 座標か。x, y, z, … は、名前の行があっても座標（呼ぶ側が名前の行を先に見る）。番号つき・q・p は、名前もスライダーも無いときだけ
@@ -162,7 +164,8 @@ impl<'a> Book<'a> {
         }
         for v in (0..n).filter(|k| after_d(*k)).filter_map(|k| t.var(k + 1)) {
             let letter = v.trim_end_matches(|c: char| c.is_ascii_digit());
-            let small = letter.chars().count() == 1 && letter.chars().all(|c| c.is_ascii_lowercase()) || crate::parser::is_greek_letter(letter);
+            // ギリシャ文字は、測度 dμ・dν や形式の名前のことが多いので、座標にしない（θ・φ だけは、いつも座標）
+            let small = letter.chars().count() == 1 && letter.chars().all(|c| c.is_ascii_lowercase());
             if small && !matches!(v, "d" | "e" | "i") && Coord::standard(v).is_none() && !self.params.contains_key(v) && self.sides(v).is_none() {
                 self.declare(v);
             }
@@ -254,7 +257,7 @@ impl<'a> Book<'a> {
         found
     }
 
-    /// 字句 k のコンマが、決めた関数の呼び出し `K(x,y)` の引数を分けるコンマか
+    /// 字句 k のコンマが、決めた関数の呼び出し `K(x,y)`・決めていない関数 `P(x,y)` の引数を分けるコンマか
     fn inside_call(&self, t: &Text, a: usize, k: usize) -> bool {
         if t.toks[k].tok != Tok::Comma {
             return false;
@@ -263,7 +266,9 @@ impl<'a> Book<'a> {
         for j in (a..k).rev() {
             depth += step(&t.toks[j].tok);
             if depth == 1 {
-                return j > a && t.toks[j].tok == Tok::LParen && t.var(j - 1).is_some_and(|v| self.sides(v).is_some_and(|s| !s.0.is_empty()));
+                let Some(end) = t.close(j) else { return false };
+                let letters = || t.split(j + 1, end, &Tok::Comma).into_iter().all(|(p, q)| q == p + 1 && t.var(p).is_some_and(|v| self.coord(v).is_some()));
+                return j > a && t.toks[j].tok == Tok::LParen && t.var(j - 1).is_some_and(|v| if let Some(s) = self.sides(v) { !s.0.is_empty() } else { v != "d" && self.coord(v).is_none() && !self.params.contains_key(v) && letters() });
             }
         }
         false
@@ -290,10 +295,10 @@ impl<'a> Book<'a> {
     /// 字句 k から、ベクトルを入れた形式 `ω_(p)(v,w)` が始まるなら、その終わり
     pub(super) fn applies(&self, t: &Text, k: usize, b: usize, depth: usize) -> Option<usize> {
         // 早い帰り道: すぐ後ろに括弧の続くまとまりが無ければ、当たらない
-        if !(k + 1..b).any(|j| t.toks[j].tok == Tok::LParen) || k > 0 && self.calls(t, k - 1) && t.toks[k].tok == Tok::LParen {
+        if !(k + 1..b).any(|j| matches!(t.toks[j].tok, Tok::LParen | Tok::LMat)) || k > 0 && self.calls(t, k - 1) && t.toks[k].tok == Tok::LParen {
             return None;
         }
-        if t.toks[k].tok == Tok::LParen && !t.close(k).is_some_and(|e| matches!(t.tok(e + 1), Some(Tok::LParen | Tok::Sub | Tok::Caret))) {
+        if t.toks[k].tok == Tok::LParen && !t.close(k).is_some_and(|e| matches!(t.tok(e + 1), Some(Tok::LParen | Tok::LMat | Tok::Sub | Tok::Caret))) {
             return None;
         }
         let end = self.primary(t, k, b, depth)?;
@@ -334,17 +339,19 @@ impl<'a> Book<'a> {
             return self.differential(t, k + 1, b, depth);
         }
         let defined = self.sides(v);
-        if t.tok(k + 2) == Some(&Tok::LParen) && defined.as_ref().is_some_and(|(a, _)| !a.is_empty()) {
+        let unknown = defined.is_none() && self.is_unknown(v);
+        if t.tok(k + 2) == Some(&Tok::LParen) && (unknown || defined.as_ref().is_some_and(|(a, _)| !a.is_empty())) {
             let end = t.close(k + 2).filter(|j| *j < b)?;
             // 決めた関数の微分にベクトルを入れた df(v) は、f の呼び出し f(x,y) でない
             let vectors = self.application(t, k + 2, b).is_some_and(|a| a.vectors.is_some());
             return Some(if vectors { k + 2 } else { end + 1 });
         }
-        (defined.is_some() || self.coord(v).is_some() && !self.params.contains_key(v)).then_some(k + 2)
+        (defined.is_some() || unknown || self.coord(v).is_some() && !self.params.contains_key(v)).then_some(k + 2)
     }
 
     /// 式の文を微分形式に。0 次（関数・数）でもよい
     pub(crate) fn read(&self, text: &str) -> Result<Form, String> {
+        self.survey(text);
         self.read_at(text, 0)
     }
 
@@ -352,7 +359,8 @@ impl<'a> Book<'a> {
         if depth >= DEEP {
             return Err("微分形式の定義が、自分自身を使っています".into());
         }
-        let t = Text::read(text).ok_or("微分形式の式を読めません")?;
+        let text = self.indexed(text)?.unwrap_or_else(|| text.to_string());
+        let t = Text::read(&text).ok_or("微分形式の式を読めません")?;
         self.scan(&t);
         self.sum(&t, 0, t.toks.len(), depth)
     }
@@ -544,6 +552,15 @@ impl<'a> Book<'a> {
         }
         let mut out = Form { degree: f.degree + 1, mixed: f.mixed, ..Default::default() };
         for (key, c) in &f.terms {
+            // 決めていない関数 P(x,y) の入った係数は、記号のまま
+            if let Some(slopes) = self.jet_slopes(c)? {
+                for (k, s) in slopes {
+                    if let Some((all, odd)) = ordered(std::slice::from_ref(&k), key) {
+                        out.put(all, if odd { format!("-({s})") } else { s });
+                    }
+                }
+                continue;
+            }
             for k in self.letters(c, 0) {
                 if let Some((all, odd)) = ordered(std::slice::from_ref(&k), key) {
                     out.put(all, format!("{}@diff({}) ({c})", if odd { "-" } else { "" }, k.written()));
@@ -583,6 +600,7 @@ impl<'a> Book<'a> {
         }
         let t = Text::read(text)?;
         self.scan(&t);
+        self.survey(text);
         let n = t.toks.len();
         let cuts = t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Rel(_)));
         let [k] = cuts[..] else { return None };

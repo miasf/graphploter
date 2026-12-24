@@ -72,12 +72,16 @@ fn coordinates_are_the_letters_that_are_written() {
         (&["theta=p dq"], r"p\,dq"),
         (&["d(p dq)"], r"-dq\wedge dp"),
         (&["d(p_1 dq_1+p_2 dq_2)"], r"-dq_{1}\wedge dp_{1}-dq_{2}\wedge dp_{2}"),
-        (&["d(t^(2) x)"], r"t^{2}\,dx+2tx\,dt"),
+        (&["d(t^(2) x)"], r"t^{2}\,dx+2xt\,dt"),
         (&["dx_10∧dx_2"], r"-dx_{2}\wedge dx_{10}"),
     ] {
         assert_eq!(shown(rows), want, "{rows:?}");
     }
     assert!(kind(&["dp∧dq"]).contains("座標の順: q, p"));
+    assert!(kind(&["x_5 dx_1∧dx_2"]).contains("x_5 dx_1∧dx_2"), "{}", kind(&["x_5 dx_1∧dx_2"]));
+    // 測度の密度の行・文の定義は、形式と読まない
+    assert!(kind(&["d nu =e^(-x) dx"]).contains("測度"), "{}", kind(&["d nu =e^(-x) dx"]));
+    assert!(!kind(&["Big(n):⇔n>3∧n<9"]).contains("形式"), "{}", kind(&["Big(n):⇔n>3∧n<9"]));
 }
 
 #[test]

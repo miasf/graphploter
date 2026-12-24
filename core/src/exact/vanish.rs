@@ -31,6 +31,13 @@ pub fn term(text: &str, params: &Params) -> Result<(Term, Assumptions), String> 
 pub fn term_with(text: &str, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
     let defs = crate::expand::current_defs();
     let e = crate::parser::parse_with(text, &defs.names()).map_err(|e| e.to_string())?;
+    drop(defs);
+    expr_with(&e, params, free)
+}
+
+/// 読んだ式から（[`term_with`] と同じ）
+pub fn expr_with(e: &crate::parser::Expr, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
+    let defs = crate::expand::current_defs();
     let (r, _) = super::with_work_limit(super::DEFAULT_WORK, || {
         let mut c = super::convert::Converter::new(&defs, params);
         c.keep_params = true;
@@ -40,7 +47,7 @@ pub fn term_with(text: &str, params: &Params, free: &[String]) -> Result<(Term, 
         let polar = ["r", "s", "theta", "phi"].iter().filter(|v| vars.iter().any(|w| w == *v) && !params.contains_key(**v) && defs.get(v).is_none());
         let named = free.iter().filter(|v| defs.get(v).is_none()).map(String::as_str);
         let bound = polar.copied().chain(named).map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect();
-        c.term_with(bound, &e).map(|t| (assume::refine(&t, &c.assume), c.assume))
+        c.term_with(bound, e).map(|t| (assume::refine(&t, &c.assume), c.assume))
     });
     r.map_err(|s| match s {
         super::Stop::NotFound(s) | super::Stop::NotExist(s) => s,

@@ -124,7 +124,8 @@ impl Book<'_> {
                     let call = matches!(t.tok(k)?, Tok::Func(_) | Tok::Op(_)) || t.var(k).is_some_and(|v| self.sides(v).is_some_and(|s| !s.0.is_empty()));
                     if call { t.close(k + 1).filter(|e| *e < b)? + 1 } else { k + 1 }
                 }
-                Tok::Rel(_) | Tok::Comma | Tok::Sym(_) | Tok::LMat | Tok::LBracket | Tok::RParen => return None,
+                Tok::LMat => t.close(k).filter(|e| *e < b)? + 1,
+                Tok::Rel(_) | Tok::Comma | Tok::Sym(_) | Tok::LBracket | Tok::RParen => return None,
                 _ => k + 1,
             };
             let before = k.checked_sub(1).filter(|j| *j >= a).and_then(|j| t.tok(j));
@@ -157,6 +158,13 @@ impl Book<'_> {
 
     /// ベクトル 1 つ: 組・名前・ベクトル場とその点での値
     fn atom(&self, t: &Text, a: usize, b: usize, depth: usize) -> Option<Vector> {
+        // 縦に書いたベクトル ⟦5;-2⟧（横の ⟦5,-2⟧ も）
+        if t.tok(a) == Some(&Tok::LMat) {
+            let rows = t.split(a + 1, b - 1, &Tok::Semi);
+            let cells = if rows.len() > 1 { rows } else { t.split(a + 1, b - 1, &Tok::Comma) };
+            let single = cells.len() > 1 && cells.iter().all(|(p, q)| p < q && t.outside(*p, *q, |k| t.toks[k].tok == Tok::Comma).is_empty());
+            return single.then(|| Vector { comps: cells.iter().map(|(p, q)| self.coefficient(t, *p, *q)).collect(), args: None, basis: false });
+        }
         if t.tok(a) == Some(&Tok::LParen) {
             let parts = t.split(a + 1, b - 1, &Tok::Comma);
             if parts.len() < 2 {
@@ -304,6 +312,8 @@ impl Book<'_> {
 
     /// 係数の文を、座標と決めていない 1 文字を文字のまま残した式に
     pub(crate) fn term(&self, text: &str) -> Result<(crate::exact::term::Term, crate::exact::assume::Assumptions), String> {
+        let jets = self.jets(text)?;
+        let text = jets.as_deref().unwrap_or(text);
         let mut free: Vec<String> = Vec::new();
         self.free_names(text, 0, &mut free);
         let text = self.valued(text, &crate::expand::current_defs(), 0);
@@ -344,7 +354,7 @@ impl Book<'_> {
     pub(crate) fn constants(&self, text: &str) -> Vec<String> {
         let mut free = Vec::new();
         self.free_names(text, 0, &mut free);
-        free.retain(|v| v != "d" && v != "∗" && !v.starts_with("iota") && self.coord(v).is_none());
+        free.retain(|v| !super::unknown::is_jet(v) && !self.is_unknown(v) && v != "d" && v != "∗" && !v.starts_with("iota") && self.coord(v).is_none());
         free
     }
 
@@ -383,7 +393,12 @@ impl Book<'_> {
             let vs = t.split(end + 1, close, &Tok::Comma).into_iter().map(|(p, q)| self.arrow(t, p, q, 0)).collect::<Option<Vec<_>>>()?;
             Some((vs, close + 1))
         });
-        match vectors.flatten() {
+        // dx⟦5;-2⟧: 括弧の無い縦のベクトル 1 本
+        let column = || {
+            let close = t.close(end).filter(|e| t.tok(end) == Some(&Tok::LMat) && *e < b)?;
+            Some((vec![self.arrow(t, end, close + 1, 0)?], close + 1))
+        };
+        match vectors.flatten().or_else(column) {
             Some((vs, end)) => Some(Application { point, vectors: Some(vs), end }),
             None => point.is_some().then_some(Application { point, vectors: None, end }),
         }
@@ -508,12 +523,17 @@ impl Book<'_> {
                 Ok((k.clone(), d))
             })
             .collect::<Result<_, String>>()?;
-        let mut out = Form { degree: f.degree, tensor: f.tensor, mixed: f.mixed, ..Default::default() };
+        let mut moved = Form { terms: BTreeMap::new(), ..f.clone() };
         for (key, c) in &f.terms {
-            let mut part = Form::scalar(&self.substitute(c, &put)?);
-            for k in key {
-                part = if f.tensor { part.tensored(&slopes[k])? } else { part.wedge(&slopes[k])? };
-            }
+            moved.terms.insert(key.clone(), self.substitute(c, &put)?);
+        }
+        if !f.tensor {
+            let rows = slopes.into_iter().map(|(k, d)| (k, d.terms.into_iter().map(|(key, c)| (key[0].clone(), c)).collect())).collect();
+            return Ok(self.tidy(moved.pulled(&rows, &args.into_iter().collect::<Vec<_>>())?));
+        }
+        let mut out = Form { terms: BTreeMap::new(), ..f.clone() };
+        for (key, c) in &moved.terms {
+            let part = key.iter().try_fold(Form::scalar(c), |part, k| part.tensored(&slopes[k]))?;
             part.terms.into_iter().for_each(|(k, c)| out.put(k, c));
         }
         Ok(self.tidy(out))

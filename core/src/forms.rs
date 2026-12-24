@@ -3,7 +3,7 @@
 //! 係数は計算エンジンの文のまま持ち（[`Form`]）、読む・∧・外微分 d はどれも文の書き直しだけでする。値・図・真偽は、係数の式を今までの道に渡して出す:
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
-//!   [`integral`]: 積分（範囲 × 形式か密度）
+//!   [`integral`]: 積分（範囲 × 形式か密度）。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
 //! - 形式の行は [`crate::views::forms`]（図と種類の文と、右下の式）、等式の行はそこの真偽
@@ -13,9 +13,11 @@
 //! $dx_i\wedge dx_i=0$、$dx_j\wedge dx_i=-dx_i\wedge dx_j$ なので、項は座標の順に並べた組ごとに 1 つ（並べ替えの符号を係数に付ける）。
 
 mod algebra;
+mod index;
 mod integral;
 mod operate;
 mod read;
+mod unknown;
 
 use crate::eval::Params;
 use crate::parser::Tok;
@@ -37,7 +39,7 @@ fn marked(text: &str) -> bool {
 /// 定義の行の、形式の積分・ベクトルの ∧ を書き直す（どれも変わらなければ None）
 pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>> {
     let forms = lines.iter().any(|l| l.contains('d') && l.contains('='));
-    let wanted = |l: &str| marked(l) || forms && l.contains('(');
+    let wanted = |l: &str| marked(l) || forms && l.contains(['(', '⟦']);
     if !lines.iter().any(|l| wanted(l)) {
         return None;
     }
@@ -57,7 +59,7 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
 
 /// これから読む行の、形式の積分・ベクトルの ∧ を書き直す（変わらなければ None）
 pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, String> {
-    if !marked(source) && !source.contains('(') {
+    if !marked(source) && !source.contains(['(', '⟦']) {
         return Ok(None);
     }
     let defs = crate::expand::current_defs();
@@ -93,7 +95,7 @@ pub(crate) fn note_names(text: &str, lines: &[&str], params: &Params) {
 
 fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<Option<String>, String> {
     let book = Book::new(lines.to_vec(), params);
-    let mut text: Option<String> = integral::exterior_dimension(source);
+    let mut text: Option<String> = integral::exterior_dimension(source).or(book.indexed(source)?);
     fn now<'t>(t: &'t Option<String>, source: &'t str) -> &'t str {
         t.as_deref().unwrap_or(source)
     }
@@ -106,10 +108,20 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<Option<
     Ok(book.vectors(now(&text, source)).or(text))
 }
 
+/// 番号の書き方（上の添字・⋯）だけをそろえた行（変わらなければ None）
+pub(crate) fn indexed(source: &str, params: &Params) -> Result<Option<String>, String> {
+    if !source.contains(['∧', '⊗', '^', '_']) || !source.contains('d') {
+        return Ok(None);
+    }
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    Book::new(lines, params).indexed(source)
+}
+
 impl Book<'_> {
     /// ベクトルを入れた形式 `ω_(p)(v,w)` を、値の文に
     fn applied(&self, source: &str) -> Result<Option<String>, String> {
-        if !source.contains('(') || !self.worth(source) {
+        if !source.contains(['(', '⟦']) || !self.worth(source) {
             return Ok(None);
         }
         let Some(t) = Text::read(source) else { return Ok(None) };

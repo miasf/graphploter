@@ -34,7 +34,7 @@ fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
             return Err(format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）"));
         }
         let (t, a) = book.term(text).map_err(|e| format!("係数 {text} を式のまま計算できません（{e}）"))?;
-        let t = vanish::simple(&t, &a);
+        let t = Book::readable(&vanish::simple(&t, &a));
         if !t.is_zero() {
             out.push((key.clone(), t));
         }
@@ -162,7 +162,17 @@ fn words(latex: &str) -> String {
 
 /// 説明の文の中の形
 fn plain(terms: &[Item], tensor: bool) -> String {
-    joined(terms, |t| crate::exact::plain::text(t).unwrap_or_else(|| words(&coefficient(t))), |k| basis(k, sign(tensor)), " ", '−', true)
+    joined(terms, |t| crate::exact::plain::text(&lettered(t)).unwrap_or_else(|| words(&coefficient(t))), |k| basis(k, sign(tensor)), " ", '−', true)
+}
+
+/// 番号つきの文字 x5 を、画面の書き方 x_5 に
+fn lettered(t: &Term) -> Term {
+    let mut vars = Vec::new();
+    crate::exact::solve::collect_syms(t, &mut vars);
+    vars.into_iter().fold(t.clone(), |t, v| match crate::expand::screen_name(&v) {
+        s if s != v && s.contains('_') => crate::exact::diff::subst_checked(&t, &v, &Term::Sym(s)).unwrap_or(t),
+        _ => t,
+    })
 }
 
 fn sign(tensor: bool) -> &'static str {
@@ -221,6 +231,9 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
+    if let Some(kind) = Book::new(lines.clone(), row.params).dual_basis(row.source) {
+        return Ok(Shaped::Scene(Scene::new(kind)));
+    }
     if !forms::owns(row.source, &lines, row.params) {
         return Ok(Shaped::No);
     }
@@ -336,6 +349,7 @@ fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, St
     let mut constants: Vec<String> = [&a, &b].iter().flat_map(|f| f.terms.values()).flat_map(|c| book.constants(c)).collect();
     constants.sort();
     constants.dedup();
+    let general = book.unknowns();
     let diff = a.minus(b)?;
     let (mut unknown, mut now) = (false, false);
     for (key, text) in &diff.terms {
@@ -346,6 +360,15 @@ fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, St
                 continue;
             }
         };
+        if !general.is_empty() && !vanish::simple(&t, &assume).is_zero() {
+            let Some((functions, gap)) = book.counterexample(&vanish::simple(&t, &assume)) else {
+                unknown = true;
+                continue;
+            };
+            let what = if key.is_empty() { "0 次の項".to_string() } else { format!("{} の係数", basis(key, sign(diff.tensor))) };
+            let gap = crate::exact::plain::text(&gap).unwrap_or_else(|| words(&coefficient(&gap)));
+            return Ok(format!("一般には成り立たない。反例: {functions} なら、{what}の差（左 − 右）が {gap}"));
+        }
         match vanish::decide(&t, &assume, &[], params) {
             Zero::Always(at) => now |= at,
             Zero::Never(p, v) => {
@@ -357,7 +380,10 @@ fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, St
         }
     }
     let shown = |v: &[String]| v.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ");
-    let given = if constants.is_empty() { String::new() } else { format!("（{} は定数と読みました）", shown(&constants)) };
+    let mut given = if constants.is_empty() { String::new() } else { format!("（{} は定数と読みました）", shown(&constants)) };
+    if !general.is_empty() {
+        given.push_str(&format!("（{} は、どんななめらかな関数でも。偏微分の順は入れ替えてよいとしました）", shown(&general)));
+    }
     let everywhere = if undefined.is_empty() { "どの点でも".to_string() } else { format!("{} の所で", undefined.iter().map(|d| format!("{d} ≠ 0")).collect::<Vec<_>>().join("、")) };
     Ok(if unknown {
         "真か偽か、この方法では決められません".into()
