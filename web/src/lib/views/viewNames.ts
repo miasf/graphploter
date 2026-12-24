@@ -423,7 +423,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻',
+    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻・足し算の成り立たない集合関数',
     variants: [
       { label: 'λ(A)', insert: '\\lambda\\left(#?\\right)', ja: '長さ・面積・体積（ルベーグ測度）' },
       { label: '#(A)', insert: '\\#\\left(#?\\right)', ja: '元の個数' },
@@ -437,6 +437,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'ν⁺(A)', insert: '\\nu^+\\left(#?\\right)', ja: '符号つき測度の、正の部分だけの大きさ' },
       { label: 'ν⁻(A)', insert: '\\nu^-\\left(#?\\right)', ja: '符号つき測度の、負の部分だけの大きさ' },
       { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
+      { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
+      { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
     ],
   },
   // 集合の極限（文書 34 の「集合の極限の書き方」）: 記号と、長押しで定義どおりの ⋂⋃・⋃⋂
@@ -471,9 +473,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・密度 dν/dμ・≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合）',
+    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・密度 dν/dμ・≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合・ショケ積分 (C)∫・上限と最小の積分 (S)∫）',
     variants: [
       { label: '∫f μ(dx)', insert: '\\int_{#?}#?\\,\\mu\\left(dx\\right)', ja: '測度での積分の、積む文字を後ろに書く形' },
+      { label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層 {f ≥ t} の大きさ ν を、高さの順に足す（ν は、足し算の成り立たない集合関数でよい）' },
+      { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、いちばん大きい値' },
       { label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（ν ≪ μ のとき。ν・μ は、ほかの行で決めた測度）' },
       { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
       { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
@@ -1200,6 +1204,9 @@ export function viewDefinitionName(source: string): string | null {
     /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*\(\s*[[(]\s*[a-z]\s*,\s*[a-z]\s*[\])]\s*\)\s*=/.exec(text) ??
     /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*=.*(?:\{lambda\}|\{count\}|\{delta\}|@pointmass|@restrict|_\(\*\)|\{P_\w+\})(?!\s*\()/.exec(text)
   if (measure && !/^[xyzw]$/.test(measure[1])) return plainName(measure[1]) + (measure[2] ?? '')
+  // 集合関数 ν(A) = λ(A)²・μ_1(B) = |B|²（core/src/views/measure/capacity.rs の held。英字 1 つの名前は App.svelte の DEF_HEAD が見る）
+  const sized = /^(mu|nu|psi|[A-Za-z](?=_)|\{\w+\})(?:_(\d+))?\s*\(\s*[A-Z]\s*\)\s*=[^=]/.exec(text)
+  if (sized) return plainName(sized[1]) + (sized[2] ?? '')
   // 区間を使った集合 A = [0,1]∪[2,3]・A = (0,1]・A = [0,1]∖ℚ（core/src/views/measure.rs の of_intervals）
   const spans = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*([^=<>≤≥∈∣⦃]*)$/.exec(text)
   if (spans && !/^[xyzwr]$/.test(spans[1])) {
