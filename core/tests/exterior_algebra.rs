@@ -973,3 +973,35 @@ fn dimensions_with_letters() {
     s.holds("@dim {Lambda} ^(7)V=0");
     p.refused("e_1∈V", "n の値を決めて");
 }
+
+/// ほかの名前・読みとぶつかる書き方
+#[test]
+fn names_that_look_like_something_else() {
+    // R e₁ は、実部 Re と読まない。回転の倍率は 1
+    let r = page("R=⟦cos(t),-sin(t);sin(t),cos(t)⟧;;Re_1∧Re_2=D(R)e_1∧e_2");
+    r.holds("Re_1∧Re_2=e_1∧e_2");
+    r.holds("D(R)=1");
+    r.fails("D(R)=2");
+    // 形式の名前とベクトル
+    page("{omega}=x dy").refused("e_1∧{omega}", "ベクトルと微分形式");
+    page("{omega}=x dy").holds("{omega}∧dx=-x dx∧dy");
+    // 平面の u∧v に付けた名前は、係数として数
+    let c = page("u=(3,1);;v=(1,2);;c=u∧v");
+    c.holds("c e_1∧e_2=u∧v+0 e_1∧e_2");
+    c.fails("c e_1∧e_2=2(u∧v)+0 e_1∧e_2");
+    assert_eq!(c.exact("2c+1"), "11");
+    // 決めていない空間・1×1 の行列・外積の無い一覧の T(e₁)
+    page("").refused("@forall(u∈V) u∧u=0", "V が決まっていません");
+    page("A=⟦2⟧").holds("( {Lambda} ^(1)A)(e_1)=2e_1");
+    assert_eq!(page("A=⟦0,1;1,0⟧;;T(v)=A v").exact("T(e_1)"), "(0,1)");
+    // 自分を使う定義
+    page("").refused("{xi}={xi}∧e_1", "自分自身");
+    // 0 でない 2 次の元の自乗は、3 次元までなら 0、4 次元では 0 とは限らない
+    page("V=ℝ^(3)").holds("@forall(z∈{Lambda} ^(2)V) z∧z=0");
+    page("V=ℝ^(4)").fails("@forall(z∈{Lambda} ^(2)V) z∧z=0");
+    // 1 次どうしは入れ替えで −、1 次と 2 次は同じ
+    page("{alpha}=e_1;;{beta}=e_2∧e_3").holds("{alpha}∧{beta}={beta}∧{alpha}");
+    let k = page("{alpha}=e_1;;{beta}=e_2").kind("{alpha}∧{beta}={beta}∧{alpha}");
+    has(&k, "成り立たない");
+    lacks(&k, "正しい倍率");
+}

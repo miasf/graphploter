@@ -22,7 +22,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-
 use crate::eval::Params;
 use crate::expand::screen_name;
 use crate::generic::Scan;
@@ -154,7 +153,7 @@ fn maybe(line: &str) -> bool {
 
 /// 読みやすくした文: $e_i$ は太字の $\mathbf e_i$ と同じ名前に、番号の $i$ は虚数単位でなく文字に
 fn normal(line: &str) -> String {
-    let line = line.trim().replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
+    let line = apart(line.trim()).replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
     // 太字の名前の数字の添字 {vec_e}_2 は {vec_e}_(2)（行の終わりにあると、字句の位置が文の外になる）
     let line = if line.contains("}_") { bracketed(&line) } else { line };
     if !line.contains('i') {
@@ -172,6 +171,28 @@ fn normal(line: &str) -> String {
         }
     }
     out.push_str(&s.chars(from, s.len()));
+    out
+}
+
+/// 名前に続けて書いた基底 `Re_1`・`He_2` を、`R e_1`・`H e_2` に（関数の名前 Re・He と読まれないように。`He_2(x)` はエルミート多項式）
+fn apart(line: &str) -> String {
+    let c: Vec<char> = line.chars().collect();
+    let mut out = String::new();
+    let mut inside = false;
+    for (k, x) in c.iter().enumerate() {
+        inside = match x {
+            '{' => true,
+            '}' => false,
+            _ => inside,
+        };
+        if *x == 'e' && !inside && c.get(k + 1) == Some(&'_') && k > 0 && c[k - 1].is_ascii_alphabetic() {
+            let end = (k + 2..c.len()).find(|j| !c[*j].is_ascii_digit()).unwrap_or(c.len());
+            if end == k + 2 && c.get(end) == Some(&'(') || end > k + 2 && c.get(end) != Some(&'(') {
+                out.push(' ');
+            }
+        }
+        out.push(*x);
+    }
     out
 }
 
@@ -208,7 +229,7 @@ fn remember(line: &str, s: Shown) -> String {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     NOTES.with(|s| s.borrow_mut().clear());
-    if !src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim())) {
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_")) {
         return Ok(None);
     }
     let mut lines: Vec<String> = Vec::new();
@@ -278,7 +299,9 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             let mine = names.iter().any(|n| owned.contains(n));
             // e_i だけの行（ξ=2+e_1）は、外積の行がほかにあるときだけ
             let given = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Multiplier(..) | Def::Induced(..))));
-            let basis = given || wedges && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
+            // 写像の値 T(e_1)・Te_1 の e_i も
+            let mapped = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Function(p, _)) if p.len() == 1) || matches!(sheet.defs.get(n), Some(Def::Images(_))));
+            let basis = given || (wedges || mapped) && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
             if done[k] || !(mine || basis || maybe(&lines[k])) {
                 continue;
             }
@@ -422,7 +445,7 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     let t = Scan::new(line).ok_or(Halt::Not)?;
     let n = t.len_tokens();
     let lines: Vec<&str> = r.sheet.lines.iter().map(String::as_str).collect();
-    if line.contains('d') && crate::forms::owns(line, &lines, r.sheet.params) {
+    if line.contains('∧') && lines.iter().any(|l| l.contains('d')) && crate::forms::owns(line, &lines, r.sheet.params) {
         return mixed(r, &t);
     }
     if read::rules(&r.sheet.lines).iter().any(|l| *l == line) {
@@ -569,6 +592,7 @@ fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
     if claims.iter().all(|c| matches!(c, answer::Claim::Fixed(true, _))) && !own.is_empty() {
         claims.clear();
     }
+    r.scaled.set(line.rsplit('=').next().and_then(Scan::new).is_some_and(|s| s.names().iter().any(|n| read::unit(n).is_some() || n == "vec_e")));
     let mut out = answer::verdict(r, claims, &scope.join("・"));
     if r.field.p().is_some() {
         out.notes.push(format!("係数は {} の元（{} を 0 とみなす）", r.field.plain(), r.field.p().unwrap_or(0)));
@@ -928,6 +952,8 @@ mod tests {
         assert_eq!(normal("{xi}∧{xi}"), "{xi}∧{xi}");
         assert_eq!(normal("{vec_e}_1∧{vec_u}_12"), "{vec_e}_(1)∧{vec_u}_(12)");
         assert_eq!(normal("{xi}_1∧{xi}_2"), "{xi}_1∧{xi}_2");
+        assert_eq!(normal("Re_1∧Re_2"), "R e_1∧R e_2");
+        assert_eq!(normal("He_2(x)"), "He_2(x)");
     }
 
     #[test]

@@ -205,8 +205,15 @@ fn quantified(r: &Reader, t: &Scan, mut a: usize, b: usize, env: &mut Env, names
         let Some(Tok::Var(v)) = t.tok(a + 2) else { return Err(Halt::Not) };
         let v = v.clone();
         let x = if t.tok(a + 3) == Some(&Tok::Sym('∈')) {
-            let Value::Space(s) = r.range(t, a + 4, close, env)? else { return Err(Halt::Not) };
-            generic(r, &v, &s)?
+            match r.range(t, a + 4, close, env)? {
+                Value::Space(s) => generic(r, &v, &s)?,
+                Value::Num(c) if close == a + 5 && (a..b).any(|k| t.tok(k) == Some(&Tok::Sym('∧'))) && r.s.named(&[&c]).iter().any(|n| !r.sheet.params.contains_key(n)) => {
+                    r.sure.set(true);
+                    let n = Style::Plain.coef(&r.s, &c);
+                    return say(format!("{n} が決まっていません。ベクトルの空間なら {n}=ℝ^3 のように決めてください"));
+                }
+                _ => return Err(Halt::Not),
+            }
         } else if close == a + 3 {
             Value::Num(r.s.letter(super::scalar::Letter::Moving(v.clone())))
         } else {
@@ -401,7 +408,7 @@ fn correction(r: &Reader) -> String {
         return String::new();
     }
     // 左が、右の基底の倍
-    let key = b.x.terms.keys().next().filter(|k| b.x.terms.len() == 1 && !k.is_empty() && a.x.terms.keys().all(|j| j == *k));
+    let key = b.x.terms.keys().next().filter(|k| r.scaled.get() && b.x.terms.len() == 1 && !k.is_empty() && a.x.terms.keys().all(|j| j == *k));
     let right = key.map_or(String::new(), |k| format!("。正しい倍率は {}", Style::Plain.coef(&r.s, &a.x.at(&r.s.ring, k))));
     format!("。左は {p}、右は {q}{right}")
 }

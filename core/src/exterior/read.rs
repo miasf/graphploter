@@ -246,6 +246,8 @@ pub(super) struct Reader<'a> {
     pub divided: RefCell<Option<std::rc::Rc<Divided>>>,
     /// 前に比べた等式の両辺（偽の答えに書く）
     pub sides: RefCell<Option<(Value, Value)>>,
+    /// 右辺が基底 $e_1\wedge e_2$ の倍で書いてあるか（正しい倍率を言うため）
+    pub scaled: Cell<bool>,
     /// 並べて書いた積 $e_1e_2$ を、テンソルの積と読む（関係式を読む間）
     free: Cell<bool>,
     depth: Cell<usize>,
@@ -263,6 +265,7 @@ impl<'a> Reader<'a> {
             used: RefCell::default(),
             divided: RefCell::default(),
             sides: RefCell::default(),
+            scaled: Cell::new(false),
             free: Cell::new(false),
             depth: Cell::new(0),
         }
@@ -552,6 +555,9 @@ impl<'a> Reader<'a> {
             }
             (Value::Num(c), _) => b.scaled(&self.s, c),
             (_, Value::Num(c)) => a.scaled(&self.s, c),
+            // 平面の 2 本の外積 u∧v は、式の中では e₁∧e₂ の係数の数（文書 40 の D5）
+            (Value::Elem(e), _) if !self.free.get() && self.plane_number(e).is_some() => b.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
+            (_, Value::Elem(e)) if !self.free.get() && self.plane_number(e).is_some() && matches!(a, Value::Elem(_)) => a.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
             (Value::Map(m), Value::Elem(v)) => {
                 if m.grade != Grade::K(1) {
                     self.sure.set(true);
@@ -581,6 +587,11 @@ impl<'a> Reader<'a> {
             }
             _ => Err(Halt::Not),
         }
+    }
+
+    /// 平面の 2 次の元の、係数
+    fn plane_number(&self, e: &Elem) -> Option<C> {
+        (e.dim == Some(2) && e.x.degree() == Some(Some(2))).then(|| e.x.at(&self.s.ring, &[0, 1]))
     }
 
     /// 決めていない大文字 1 つだけの係数なら、その名前
@@ -1126,6 +1137,16 @@ impl<'a> Reader<'a> {
             Value::General(g) if g.sort == Sort::Base => {
                 self.sure.set(true);
                 Ok(Value::General(General { sort: grade.map_or(Sort::Whole, |k| Sort::Power(k.expr(&self.s))), ..g }))
+            }
+            // 1×1 の行列は、1 成分のベクトルと同じ形で届く
+            Value::Elem(e) if e.dim == Some(1) && e.is_degree(1) => {
+                self.sure.set(true);
+                let m = Map::plain(Matrix::new(vec![e.components(&self.s, 1)], 1));
+                match grade {
+                    None => m.raised(Grade::All).map(Value::Map),
+                    Some(Count::Number(k)) => m.raised(Grade::K(k)).map(Value::Map),
+                    Some(Count::Letters(_)) => Err(Halt::Not),
+                }
             }
             Value::Map(m) => {
                 self.sure.set(true);
