@@ -111,6 +111,15 @@ fn delta_is_a_difference_for_an_index_and_the_laplacian_for_coordinates() {
     is(&["x_(n)=n^(2)", "@sum(k,1,3) x_(k) @lap x_(k)"], 86.0, "86");
     // 格子の値 u_{i,j} は差分に読まない
     assert!(!run(&["@lap u_(m,n)"]).reading.contains("差分"));
+    // 勾配降下の ∇f(p_n) は、点での勾配のまま（1 変数でも）
+    is(&["f(x,y)=((x^(2))/(4))+y^(2)", "p_0=(-4,2)", "p_(n+1)=p_(n)-0.5 @grad f(p_(n))", "p_1*(1,0)"], -3.0, "");
+    assert!(!run(&["f(x)=x^(2)", "@grad f(p_(n))"]).reading.contains("差分"));
+    // 2 変数の関数の、番号の文字の点での勾配も
+    assert!(!run(&["f(x,y)=x^(2)y", "@grad f(m,n)"]).reading.contains("差分"));
+    assert!(run(&["f(n,k)=n^(2)k", "@lap f(n,3)"]).reading.contains("差分"));
+    assert!(kind(&["f(x,y)=x^(2)y+y^(2)", "V(p)=@grad f(p)", "V((1,2))"]).contains("点"));
+    // ブール関数の偏微分の方程式は、文字の等式に読まない
+    assert!(kind(&["D_(x)f=¬y∧¬z"]).contains("解 f は 16 個"));
     // 番号が 2 つあれば、どちらか決めずに断る
     refused(&["@lap (n^(2)k)"], "2 つ");
 }
@@ -271,6 +280,8 @@ fn derivatives_on_time_scales() {
     is(&[f, mixed, "f^({Delta})(1)"], 2.0, "2");
     is(&[f, mixed, "f^({Delta})(2)"], 5.0, "5");
     is(&[f, mixed, "f^({Delta})(4)"], 8.0, "8");
+    // 値だけの行も、画面の道で読める（分割 Δ の行を求めない）
+    assert!(look(&[f, "{vec_T}=⦃1,2,4,8⦄", "f^({Delta})(2)"]).is_ok());
     // 定義のまま
     for p in ["1", "2", "3"] {
         let t = "{vec_T}=⦃1,2,3,7⦄";

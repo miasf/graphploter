@@ -57,18 +57,17 @@ fn sequence(name: &str) -> bool {
     super::written_sequence(name) || crate::expand::current_defs().seq(name).is_some()
 }
 
-/// 引数が 1 つの関数の、引数の文字
-fn argument(name: &str) -> Option<String> {
-    super::written_argument(name).or_else(|| match crate::expand::current_defs().get(name) {
-        Some(Def::Function { args, .. }) => <&[String; 1]>::try_from(args.as_slice()).ok().map(|[a]| a.clone()),
+/// 関数の仮引数の文字
+fn formals(name: &str) -> Option<Vec<String>> {
+    super::written_arguments(name).or_else(|| match crate::expand::current_defs().get(name) {
+        Some(Def::Function { args, .. }) => Some(args.clone()),
         _ => None,
     })
 }
 
-/// 引数が 2 つ以上で、引数の名前に番号の文字が無い関数（座標の関数）か
-fn field(name: &str) -> bool {
-    let plain = |args: &[String]| args.len() > 1 && !args.iter().any(|a| INDEX.contains(&a.as_str()));
-    super::written_arguments(name).map_or_else(|| matches!(crate::expand::current_defs().get(name), Some(Def::Function { args, .. }) if plain(args)), |a| plain(&a))
+/// 引数が 1 つの関数の、引数の文字
+fn argument(name: &str) -> Option<String> {
+    formals(name).and_then(|a| <[String; 1]>::try_from(a).ok()).map(|[a]| a)
 }
 
 /// `a5` のような、番号が名前に付いた数列の項
@@ -76,6 +75,16 @@ pub(crate) fn numbered(e: &Expr) -> Option<(String, f64)> {
     let Expr::Var(v) = e else { return None };
     let (h, d) = crate::expand::split_subscript(v)?;
     (sequence(h) && !crate::expand::is_slider(v)).then(|| Some((h.to_string(), d.parse().ok()?))).flatten()
+}
+
+/// 数列の項・点の列 $p_n$ が入っているか
+fn has_term(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::Index { .. }) || numbered(e).is_some());
+        None
+    });
+    found.get()
 }
 
 /// 相手を見分ける。差分でなければ Ok(None)。`forced` は、階数を書いた $\Delta^kf(0)$（引数が 1 つの関数の 1 点の値なら、引数の名前が何でも差分）
@@ -86,6 +95,14 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
     // 番号が 2 つの格子の値 u_{i,j} は、どちらの向きの差分か決まらない
     if matches!(e, Expr::Index { index, .. } if matches!(**index, Expr::Tuple(_))) {
         return Ok(None);
+    }
+    // 仮引数が番号の文字の関数 f(n)=…・f(n,k)=… か、引数が 1 つの関数だけ。勾配降下の ∇f(p_n) は点 p_n での勾配、
+    // f(x,y)=… の ∇f(m,n) も点での勾配（関数や点を渡す定義は、点の成分にこういう文字を使う）
+    if let Expr::Apply { name, args, .. } = e {
+        let formals = formals(name).unwrap_or_default();
+        if !formals.iter().any(|a| INDEX.contains(&a.as_str())) && (formals.len() != 1 || args.len() != 1 || args.iter().any(has_term)) {
+            return Ok(None);
+        }
     }
     let own = letters(e);
     let slider = |v: &str| crate::expand::is_slider(v);
@@ -99,10 +116,6 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
         Expr::Apply { args, .. } => found.iter().copied().filter(|v| args.iter().any(|a| a.uses_var(v))).collect(),
         _ => found.clone(),
     };
-    // 引数が 2 つ以上の、座標の関数 f(x,y) の ∇f(p_n)・∇f(k,2) は、その点での勾配
-    if matches!(e, Expr::Apply { name, .. } if field(name)) {
-        return Ok(None);
-    }
     match (e, inner.as_slice()) {
         (_, [one]) => return Ok(Some(Subject::Index((*one).clone()))),
         (Expr::Index { name, .. }, _) if !sequence(name) => return Ok(None),

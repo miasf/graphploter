@@ -1113,7 +1113,12 @@ fn row_nodes(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result
 fn undefined_delta(text: &str, claims: &Claims, params: &Params) -> Option<String> {
     let mut rest = text;
     while let Some(at) = rest.find("{Delta}") {
+        // 肩の Δ は、時間尺度の微分 f^Δ(t)（文書 41 の CG4）
+        let shoulder = rest[..at].ends_with("^(");
         rest = &rest[at + "{Delta}".len()..];
+        if shoulder && rest.starts_with(')') {
+            continue;
+        }
         let digits: String = rest.strip_prefix('_').map_or(String::new(), |r| r.chars().take_while(char::is_ascii_digit).collect());
         let name = format!("Delta{digits}");
         let family = |c: &Claim| spec_of(c).is_some_and(|s| s.family.is_some());

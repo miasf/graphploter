@@ -70,7 +70,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
     let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
-    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || matches!(chain.exprs[0], Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) {
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) {
         return Ok(Shaped::No);
     }
     // 決めていない文字
@@ -169,6 +169,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`
+fn is_head(e: &Expr) -> bool {
+    matches!(e, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
 }
 
 /// 整数を入れる文字: 番号の文字と、Σ・Δt の端に出てくる文字
