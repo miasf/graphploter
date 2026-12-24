@@ -380,3 +380,33 @@ fn exact_equalities() {
         no(row);
     }
 }
+
+/// 0 以上の波の掛かった積分は、周期ごとに波の無い積分と比べる（文書 41 の CG9）。部分和の大きさでは決めない
+#[test]
+fn absolute_waves_up_to_infinity() {
+    for f in ["abs( sin x)", "abs( cos 2x)", "((abs( sin x))/(x+1))", "abs(((sin x)/(x)))", "((sin ^(2)x)/(x))", "((abs( sin x))/(sqrt(x)))", "1- cos x", "x abs( cos x)"] {
+        yes(&format!("@int(x,1,∞)({f}) =∞"));
+        no(&format!("@int(x,1,∞)({f}) =5"));
+    }
+    yes("@int(x,2,∞)(((abs( sin x))/(x ln x))) =∞");
+    yes("@int(x,-∞,∞)(abs( sin x)) =∞");
+    yes("@int(x,1,∞)(((- abs( sin x))/(x))) =-∞");
+    no("@int(x,1,∞)(((- abs( sin x))/(x))) =∞");
+    // 波が無くても収束するもの・符号の変わる波は、発散しない
+    for f in ["((abs( sin x))/(x^(2)))", "((sin ^(2)x)/(x^(2)))", "((sin x)/(x))"] {
+        no(&format!("@int(x,1,∞)({f}) =∞"));
+    }
+    missing("@int(x,0,∞)(abs( sin x))", "+∞");
+}
+
+/// 指数の減り方なら、1 つの周期から値も決まる: ∫_0^∞ e^(−x)|sin x| dx = (1 + e^(−π))/(2(1 − e^(−π)))
+#[test]
+fn a_damped_absolute_wave_has_a_value() {
+    let f = "@int(x,0,∞)(abs( sin x)e^(-x))";
+    yes(&format!("{f} =((1+e^(- pi))/(2(1-e^(- pi))))"));
+    no(&format!("{f} =((1+e^(- pi))/(1-e^(- pi)))"));
+    // 係数 2 と、後ろの和の括弧（前は 21-e^{-\pi} と読める式を出した）
+    let (o, latex) = answer(f);
+    assert!(matches!(o, Outcome::Found(_)), "{o:?}");
+    assert!(latex.contains(r"\frac{1}{2\left(1-e^{-\pi}\right)}"), "{latex}");
+}
