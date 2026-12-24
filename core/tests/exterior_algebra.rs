@@ -1060,3 +1060,17 @@ fn a_direction_as_a_subscript() {
     assert!(!read(&p).is_err_and(|e| e.contains("番号")), "{:?}", read(&p));
     assert_eq!(read(&p), read(&page("f(x,y)=x∧y;;{xi}=e_1∧e_2")));
 }
+
+/// 偽の等式の説明: 両辺は、合わなかった番号のもの。正しい倍率は、書いた基底の倍
+#[test]
+fn reasons_of_false_rows() {
+    let p = page("");
+    let k = p.kind("e_(i)∧e_(j)=e_(j)∧e_(i)");
+    has(&k, "i = 1, j = 2 のとき");
+    has(&k, "左は e₁∧e₂、右は −e₁∧e₂");
+    lacks(&k, "正しい倍率");
+    has(&p.kind("e_(i)∧e_(j)=0"), "左は e₁∧e₂、右は 0");
+    lacks(&p.kind("e_1∧e_2=e_2∧e_1"), "正しい倍率");
+    has(&p.kind("e_2∧e_1=3e_1∧e_2"), "正しい倍率は −1");
+    has(&p.kind("(2e_1)∧(3e_2)=5e_1∧e_2"), "正しい倍率は 6");
+}

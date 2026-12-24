@@ -22,6 +22,8 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use fieldnum::canonical::Ring;
+
 use crate::eval::Params;
 use crate::expand::screen_name;
 use crate::generic::Scan;
@@ -588,9 +590,14 @@ fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
     let own: BTreeSet<String> = r.every_index(line, &Env::new(), r.dim)?.first().map(|x| x.0.iter().map(|p| p.0.clone()).collect()).unwrap_or_default();
     let mut names = Vec::new();
     let mut claims = Vec::new();
+    // 番号ごとに調べるとき、説明に書く両辺は、初めに合わなかった番号のもの
+    let mut wrong = None;
     for (at, env) in r.every_index(line, &Env::new(), r.dim)? {
         names.clear();
         let one = answer::claim(r, t, 0, n, &env, &mut names)?;
+        if wrong.is_none() && one.iter().any(|c| matches!(c, answer::Claim::Gaps(g) if g.iter().any(|x| !r.s.ring.is_zero(&x.1)))) {
+            wrong = r.sides.borrow().clone();
+        }
         if !at.is_empty() {
             // 番号ごとの答えに、番号を書く
             let place = at.iter().map(|(l, k)| format!("{} = {k}", screen_name(l))).collect::<Vec<_>>().join(", ");
@@ -612,7 +619,19 @@ fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
     if claims.iter().all(|c| matches!(c, answer::Claim::Fixed(true, _))) && !own.is_empty() {
         claims.clear();
     }
-    r.scaled.set(line.rsplit('=').next().and_then(Scan::new).is_some_and(|s| s.names().iter().any(|n| read::unit(n).is_some() || n == "vec_e")));
+    if wrong.is_some() {
+        r.sides.replace(wrong);
+    }
+    // 右の基底が、番号の小さい順に 1 度ずつ書いてあるか（e₂∧e₁ の倍率は、並べ直した値の係数とちがう）
+    let written = |s: &Scan| {
+        let unit = |k: usize| match s.tok(k) {
+            Some(Tok::Var(n)) => read::unit(n),
+            _ => None,
+        };
+        let units: Vec<usize> = (0..s.len_tokens()).filter_map(unit).collect();
+        !units.is_empty() && units.windows(2).all(|w| w[0] < w[1])
+    };
+    r.scaled.set(own.is_empty() && line.rsplit('=').next().and_then(Scan::new).is_some_and(|s| written(&s)));
     let mut out = answer::verdict(r, claims, &scope.join("・"));
     if r.field.p().is_some() {
         out.notes.push(format!("係数は {} の元（{} を 0 とみなす）", r.field.plain(), r.field.p().unwrap_or(0)));
