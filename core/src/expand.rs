@@ -3191,6 +3191,18 @@ fn field_at_xyz(arity: usize, body: &Expr) -> Option<Expr> {
     (arity <= 3 && matches!(body, Expr::Tuple(_))).then(|| apply_body(body, &["x", "y", "z"][..arity].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()))
 }
 
+/// 式 `es` のどこにも（節が束縛する名前としても）出てこない内部の名前。`base` に # を足していく
+fn fresh_local(es: &[&Expr], base: &str) -> String {
+    let mut used = Vec::new();
+    es.iter().for_each(|e| e.collect_vars(&mut used));
+    let shown = format!("{es:?}");
+    let mut local = base.to_string();
+    while used.contains(&local) || shown.contains(&format!("{local:?}")) {
+        local.push('#');
+    }
+    local
+}
+
 /// 複素数の値の定数の式（虚部が 0 なら実数の数。留数の値。文書 6 の Z3）
 fn complex_constant(v: num_complex::Complex64) -> Expr {
     if v.im == 0.0 {
@@ -3408,7 +3420,7 @@ impl<'a> Expander<'a> {
         }
         // 数論の関数（文書 36 の RG3）: 測度などの見方の行が決めた名前なら、そちら
         if let Some(found) = crate::arith::letter(call.name, call.sub.is_some()) {
-            if self.defs.views.mentions(call.name) {
+            if self.defs.views.mentions(call.name) || crate::equation::coord_index(call.name).is_some() {
                 return Ok(written);
             }
             let head = crate::ellipsis::tex_of(&Expr::Var(call.name.into()));
@@ -6316,6 +6328,9 @@ impl<'a> Expander<'a> {
                 return Ok(Expr::Num(value));
             }
         }
+        if let Some(v) = self.complex_tail_integral(var, &lo, &hi, body)? {
+            return Ok(v);
+        }
         // 値が定数になる積分は、適応型の積分で 1 つの数にする（決まった点の和より、ずっと正確）。値が複素数のこともある（文書 6 の Z2）
         if let Some(v) = self.closed_integral(var, &lo, &hi, body)? {
             return Ok(if v.im == 0.0 { Expr::Num(v.re) } else { crate::diff::add(Expr::Num(v.re), crate::diff::mul(Expr::Num(v.im), Expr::Const(crate::parser::Constant::I))) });
@@ -6569,6 +6584,46 @@ impl<'a> Expander<'a> {
         Ok(Expr::Call(Func::Guard, vec![k, margin]))
     }
 
+    /// 端に ∞ のある、中身の値が複素数の積分 $\int_{-\infty}^\infty f(x)e^{-2\pi ix\xi}\,dx$（文書 36 の RG3。定義で書いたフーリエ変換）:
+    /// 実部と虚部を、点ごとに積む節（[`crate::pointwise::integral`]）にする。ξ が座標・定義の引数でも、数でも同じ道（数ならここで値にする）。
+    /// 決まった点の和では、振動する複素数の中身の誤差の見積もりが大きく、値が出なかった。中身が実数なら None
+    fn complex_tail_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        let endless = lo.infinity_sign() == Some(-1) || hi.infinity_sign() == Some(1);
+        let wrong = lo.infinity_sign() == Some(1) || hi.infinity_sign() == Some(-1);
+        if !endless || wrong || self.int_depth > 0 || self.contour_piece.is_some() || self.limit_sample_depth > 0 || has_integral(body) {
+            return Ok(None);
+        }
+        let Ok(g) = self.scalar(body) else { return Ok(None) };
+        if matches!(g, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) || !crate::parser::uses_i(&g) || crate::eval::real_expression(&g, self.params) {
+            return Ok(None);
+        }
+        let mut parts = Vec::new();
+        crate::breakpoints::collect(&g, var, &mut parts);
+        if parts.len() > crate::breakpoints::MAX_PARTS {
+            return Ok(None);
+        }
+        let local = fresh_local(&[lo, hi, &g], "#int");
+        let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
+        let part = |f: crate::functions::Func| Expr::Binder {
+            op: crate::pointwise::integral::OP.into(),
+            var: local.clone(),
+            args: vec![lo.clone(), hi.clone(), Expr::Num(1.0)],
+            body: Box::new(Expr::Call(f, vec![inner.clone()])),
+        };
+        let (re, im) = (part(crate::functions::Func::Re), part(crate::functions::Func::Im));
+        let whole = crate::diff::add(re, crate::diff::mul(im, Expr::Const(crate::parser::Constant::I)));
+        if self.free_names(&whole, "").is_empty() {
+            let Ok(p) = crate::eval::Program::compile_with(&whole, &[], self.params) else { return Ok(None) };
+            p.used_params().iter().for_each(|n| note_param(n));
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            // 確かめられないときは、理由を言う今までの道へ
+            return Ok((out[0].re.is_finite() && out[0].im.is_finite()).then(|| complex_constant(out[0])));
+        }
+        add_note("端が ∞ の複素数の積分は、点ごとに積んだ近似です。誤差を確かめられない点は、値を出さずに描きません");
+        Ok(Some(whole))
+    }
+
     /// 座標を含む積分の中身に、根を式で書いて分けられない折れ目・跳びがあれば（[`crate::breakpoints::needs_pointwise`]。
     /// $\int_0^1 \mathbf 1_{[0,x]}(f(s))\,ds$・$\int_0^x \max(\sin s, 0)\,ds$・$\int_0^x\lfloor s\rfloor ds$）、座標の値ごとに折れ目を探して積む節にする（#378。
     /// [`crate::pointwise::integral`]）。複素数の中身・もとになる式が多すぎる中身は、今までの道のまま
@@ -6591,13 +6646,7 @@ impl<'a> Expander<'a> {
         }
         self.end_checks(var, lo, hi, body)?;
         // 積分の変数は内部の名前にする（端の x・中身の x と重ならない）。中身に同じ種類の節があれば、別の名前にする
-        let mut used = Vec::new();
-        [lo, hi, &g].iter().for_each(|e| e.collect_vars(&mut used));
-        let shown = format!("{g:?}");
-        let mut local = "#int".to_string();
-        while used.contains(&local) || shown.contains(&format!("{local:?}")) {
-            local.push('#');
-        }
+        let local = fresh_local(&[lo, hi, &g], "#int");
         let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
         add_note("折れ目・跳びのある積分は、点ごとに折れ目を探して分けた近似です。折れ目の数や誤差を確かめられない点は、値を出さずに描きません");
         Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
