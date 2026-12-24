@@ -815,6 +815,8 @@ fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
         // 分母に番号のある点の集合（ℚ ∩ [0, 1]・{0, 1}）
         return match written(&o, row.params) {
             Some(body) => Ok(Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄"))),
+            // 条件の中に極限のある点の集合 {(x, 0.6) ∣ x ∈ limsup Aₙ} は、像の道が描く
+            None if text.trim_start().starts_with('⦃') => Ok(Shaped::No),
             None => Err("この極限は決まりますが、図はまだ描けません（x ∈ …・= …・⊆ … の行では使えます）".into()),
         };
     }

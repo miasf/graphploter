@@ -137,6 +137,11 @@ fn limits_of_dense_ends() {
         let e = s.error("@lim(n,∞) A_(n)");
         assert!(e.contains("極限はありません"), "{e}");
     }
+    // 平面の点の集合の条件の中でも（前は、収束する端の列でも「決められません」だった）
+    let s = Sets::new().def("A_(n)=[0,2+ sin n]").def("P= @limsup(n,∞) A_(n)");
+    for row in ["⦃(x,0.6)∣x∈ @limsup(n,∞) A_(n)⦄", "⦃(x,0.6)∣x∈P⦄"] {
+        assert!((s.shape(row).solid - 3.0).abs() < 1e-3, "{row}: {}", s.shape(row).solid);
+    }
     let s = Sets::new().def("A_(n)=[ cos n,4]");
     s.same_at("@limsup(n,∞) A_(n)", "⦃x∣-1<x<=4⦄", &["-1", "-9/10", "0", "1", "4", "5"]);
     s.same_at("@liminf(n,∞) A_(n)", "⦃x∣1<=x<=4⦄", &["-1", "9/10", "1", "4", "5"]);
@@ -310,7 +315,7 @@ fn two_named_points_are_a_list() {
         assert!(v.len() == 7 && v[5] == 2.0, "{v:?}");
         // 線で結ぶ
         assert_eq!(s.shape(list).solid, 0.0);
-        let on = s.set("chain=true");
+        let on = s.set("pointline=true");
         assert!((on.shape(list).solid - 5f64.sqrt()).abs() < 1e-6, "{:?}", on.shape(list));
     }
     // 数の区間は、今のまま

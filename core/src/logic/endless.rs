@@ -1099,6 +1099,27 @@ impl Eraser<'_> {
         }
     }
 
+    /// 条件の中の所属 $p\in S$ の、番号の消せる集合 S を消したもの（1 つも無ければ None）
+    fn within(&mut self, f: &Formula, depth: usize) -> Option<Formula> {
+        if depth > DEEP {
+            return None;
+        }
+        let mut list = |v: &[Formula]| -> Option<Vec<Formula>> {
+            let new: Vec<Option<Formula>> = v.iter().map(|g| self.within(g, depth + 1)).collect();
+            new.iter().any(Option::is_some).then(|| new.into_iter().zip(v).map(|(n, g)| n.unwrap_or_else(|| g.clone())).collect())
+        };
+        match f {
+            Formula::And(v) => list(v).map(Formula::And),
+            Formula::Or(v) => list(v).map(Formula::Or),
+            Formula::Not(a) => self.within(a, depth + 1).map(|a| Formula::Not(Box::new(a))),
+            Formula::In(p, s) => {
+                let own = if let SetE::Named(n) = s { crate::expand::set_def(n)? } else { s.clone() };
+                self.set(&own, depth + 1).map(|s| Formula::In(p.clone(), s))
+            }
+            _ => None,
+        }
+    }
+
     fn set(&mut self, s: &SetE, depth: usize) -> Option<SetE> {
         if depth > DEEP {
             return None;
@@ -1121,6 +1142,10 @@ impl Eraser<'_> {
                 let x = std::mem::replace(&mut self.x, before);
                 let f = found?;
                 Some(as_sets(&f, &x).unwrap_or_else(|| SetE::Builder { point: Expr::Var(v.clone()), cond: Box::new(super::substitute(&f, &|w: &str| (*w == *x).then(|| var(v)))) }))
+            }
+            // 平面の点の集合 {(x, 0.6) ∣ x ∈ limsup Aₙ} は、条件の中の集合ごとに（文書 33 の残りの組 2）
+            SetE::Builder { point: point @ Expr::Tuple(_), cond } if s.has_big() || crate::views::nets::nested(s) => {
+                Some(SetE::Builder { point: point.clone(), cond: Box::new(self.within(cond, depth + 1)?) })
             }
             // {p/q ∣ p ∈ ℤ, q ∈ ℕ} も、格子になれば格子に
             SetE::Builder { point, cond } if self.judging && !matches!(point, Expr::Tuple(_) | Expr::Var(_)) && !s.has_big() => {

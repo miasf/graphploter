@@ -163,6 +163,7 @@ impl<'a> Reader<'a> {
         let body = Formula::Implies(Box::new(inside), Box::new(self.before(self.element(), Rel::Le, written(c))));
         judge::holds(&Formula::Quant { exists: false, var: "s′0".into(), range: None, body: Box::new(body) }, self.params)
             .or_else(|| crate::expand::isolated(|| super::super::topology::end(self.set, self.side > 0.0)).map(|(l, _)| !self.beyond(l, c)))
+            .or_else(|| crate::textbook::terms::end(self.set, self.params, self.side > 0.0).map(|l| !self.beyond(l, c)))
     }
 
     /// 「どの ε > 0 にも、b − ε を超える要素がある」か（決められなければ None）

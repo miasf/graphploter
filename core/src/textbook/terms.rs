@@ -110,6 +110,14 @@ pub(crate) fn extreme(set: &SetE, params: &Params, up: bool) -> Option<Extreme> 
     })
 }
 
+/// [`extreme`] の値の数（有界でなければ ±∞）
+pub(crate) fn end(set: &SetE, params: &Params, up: bool) -> Option<f64> {
+    match extreme(set, params, up)?.value {
+        None => Some(if up { f64::INFINITY } else { f64::NEG_INFINITY }),
+        Some(v) => crate::expand::isolated(|| crate::views::setmath::number(&v)).map(|n| n.v),
+    }
+}
+
 const ENDLESS: Extreme = Extreme { value: None, attained: Some(false) };
 
 /// 2 つの上限の大きいほう（同じ値なら、どちらかが取れば取る）

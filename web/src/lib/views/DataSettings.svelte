@@ -23,7 +23,7 @@
     ...(has('fit') ? [['residual', '点と式のずれを縦の線で見せる', true] as const, ['graph', 'ずれの小さなグラフ', true] as const] : []),
     ...(has('bezier') ? [['polygon', '制御点を結ぶ線', true] as const] : []),
     ...(plane === 'delaunay' ? [['circles', '全部の三角形の外接円', false] as const, ['tree', '最小全域木（全部の点をつなぐ、いちばん短い線）', false] as const] : []),
-    ...(listed ? [['chain', '点を順に線で結ぶ', false] as const] : []),
+    ...(listed ? [['pointline', '点を順に線で結ぶ', false] as const] : []),
     ...(plane === 'voronoi' ? [['colors', '領分の色', true] as const] : []),
   ])
   function on(key: string, fallback: boolean): boolean {

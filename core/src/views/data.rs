@@ -1099,7 +1099,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let mut s = Scene::default();
         if row.draw {
             s.handles = handles(row, &Arg { text: right.into(), at });
-            if let Some(d) = Data::of_points(&defs, &name, row).filter(|_| row.settings.on("chain", false)) {
+            if let Some(d) = Data::of_points(&defs, &name, row).filter(|_| row.settings.on("pointline", false)) {
                 chained(row, &d, &mut s);
             }
         }
@@ -1134,7 +1134,7 @@ fn points_row(row: &Row, name: &str, d: &Data) -> Shaped {
     let kind = format!("点の並び（{} 個）", d.points.len());
     crate::expand::mark_def_line(name, Some(kind.clone()));
     let mut s = Scene::new(kind);
-    if row.draw && row.settings.on("chain", false) {
+    if row.draw && row.settings.on("pointline", false) {
         chained(row, d, &mut s);
     }
     let first = d.points.first().map(|p| p.iter().map(|v| shown(*v, 6)).collect::<Vec<_>>().join(", ")).unwrap_or_default();
