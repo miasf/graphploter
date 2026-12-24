@@ -4057,6 +4057,9 @@ impl Parser<'_> {
     fn extremum_over(&mut self, name: &str, vars: &[String], cond: Formula) -> Result<Expr, ParseError> {
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         let body = self.term()?;
+        if let Some(e) = notation::tail_bound(name, vars, &cond, &body) {
+            return Ok(e);
+        }
         let own = |n: &str| vars.iter().any(|v| v == n) && !self.names.iter().any(|d| d == n);
         let fresh = |e: &Expr| {
             e.rewrite(&|x| match x {
@@ -4104,6 +4107,9 @@ impl Parser<'_> {
                 self.next();
                 let (vars, cond, imaginary) = self.index_set(&name)?;
                 let start = self.i;
+                if let Some(f) = self.net_definition(&name, &vars, &cond)? {
+                    return Ok(f);
+                }
                 // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
                 let body = match self.plain_set_body() {
                     Some(s) => Formula::Set(s),
@@ -4116,8 +4122,19 @@ impl Parser<'_> {
                     return Ok(Formula::Set(set));
                 }
                 // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
+                // 中身が集合でなく条件（区間を開いた 0 ≤ x ≤ t）のものと、⋂_{r>0} と範囲を不等式で書いたものも（整数だけを数えない。文書 34）
+                let real = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::nets::real_range(&vars, &cond)).flatten();
+                let (cond, real) = match (real, &vars) {
+                    (Some(range), Expr::Var(v)) => {
+                        if crate::logic::as_set(&body).is_none() {
+                            return Ok(Formula::Quant { exists: name == "bigcup", var: v.clone(), range: Some(Box::new(range)), body: Box::new(body) });
+                        }
+                        (Formula::In(vars.clone(), range), true)
+                    }
+                    _ => (cond, false),
+                };
                 // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
-                let family = crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
+                let family = real || crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
                 if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
                     return Ok(Formula::Set(set));
                 }

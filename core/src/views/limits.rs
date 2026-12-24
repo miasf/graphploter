@@ -10,7 +10,8 @@
 //! - 点 1 つの所属（`belongs.rs`）でも使う（[`decided`]）: 点を入れると番号だけの条件になるので、分けられない条件も決まる
 //! - テストは `core/tests/set_limits.rs`
 
-use super::measure::tail;
+use super::measure::tail::{self, Class};
+use super::nets::{self, To};
 use crate::diff::{add, div, mul, sub};
 use crate::eval::Params;
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
@@ -28,8 +29,8 @@ struct Endless {
     from: i64,
     step: i64,
     body: Formula,
-    /// 上極限・下極限の内側（`or` なら上極限）。番号の始まりによらない
-    tail: bool,
+    /// 上極限・下極限の内側（`or` なら上極限）の、文字の動き方。番号の始まりによらない（番号の周期は [`limit`] が探す）
+    tail: Option<Class>,
 }
 
 /// 比べの、点の側
@@ -164,6 +165,8 @@ struct Builder<'a> {
     choice: Vec<i8>,
     /// 今までに会った、符号で分ける比べの数
     met: usize,
+    /// 上極限・下極限の、文字の動き方
+    tail: Option<Class>,
     guards: Vec<Formula>,
     /// その場合が起こらない
     empty: bool,
@@ -264,11 +267,23 @@ impl Builder<'_> {
             }
         }
         let gamma = sum(gamma);
-        if !delta.is_empty() && tail::vanishes(&delta, self.n, self.params) {
+        let class = self.tail.clone().unwrap_or(Class::Index { p: 1, j: 0 });
+        if !delta.is_empty() && tail::vanishes(&delta, self.n, &class, self.params) {
             delta.clear();
         }
         if groups.is_empty() {
             return leaf(gamma, neg(sum(delta)), false);
+        }
+        // 番号の式が 2 つ以上あれば、大きさの順に並べて、初めの 0 でない項の符号で（(x − t)² + y² ≤ 1 の −2xt と t²）
+        if let Some(class) = self.tail.as_ref().filter(|_| r != Rel::Eq && (groups.len() > 1 || !delta.is_empty())) {
+            let mut terms = groups.iter().map(|(a, b)| (sum(a.clone()), b.clone())).collect::<Vec<_>>();
+            terms.push((gamma.clone(), num(1.0)));
+            if !delta.is_empty() {
+                terms.push((num(1.0), sum(delta.clone())));
+            }
+            if let Some(f) = eventually_below(terms, r == Rel::Le, self.n, class, self.params) {
+                return Some(Tree::Fixed(f));
+            }
         }
         // 番号だけの項も、同じ番号の式の倍なら α に
         if !delta.is_empty() {
@@ -308,6 +323,53 @@ impl Builder<'_> {
         // αβ + γ ≤ 0 は、α > 0 なら −γ/α ≥ β、α < 0 なら −γ/α ≤ β
         Some(Tree::Leaf(Side::Scaled { alpha, gamma }, ray(beta, sign > 0, r == Rel::Lt)))
     }
+}
+
+/// $\sum_i\alpha_i\,\beta_i(t)$ が、近づいた先でいつも負（`equal` なら 0 以下）になる点の条件。$\beta_i$ を大きい順に並べると、
+/// 0 でない初めの $\alpha_i$ の項がほかの全部より大きくなるので、その符号で決まる
+fn eventually_below(terms: Vec<(Expr, Expr)>, equal: bool, n: &str, class: &Class, params: &Params) -> Option<Formula> {
+    let mut sorted: Vec<(Vec<Expr>, Expr)> = Vec::new();
+    for (a, b) in terms {
+        if a == num(0.0) {
+            continue;
+        }
+        let mut at = sorted.len();
+        let mut same = false;
+        for (k, (_, c)) in sorted.iter().enumerate() {
+            match tail::compare_size(&b, c, n, class, params)? {
+                Ok(ratio) => {
+                    // 同じ大きさなら、定数倍のときだけまとめる
+                    if !tail::vanishes(&[b.clone(), neg(mul(ratio.clone(), c.clone()))], n, class, params) {
+                        return None;
+                    }
+                    (at, same) = (k, true);
+                    sorted[k].0.push(mul(a.clone(), ratio));
+                    break;
+                }
+                Err(true) => {
+                    at = k;
+                    break;
+                }
+                Err(false) => {}
+            }
+        }
+        if !same {
+            sorted.insert(at, (vec![a], b));
+        }
+    }
+    let mut out = if equal { Formula::True } else { Formula::False };
+    for (a, b) in sorted.into_iter().rev() {
+        let a = sum(a);
+        let up = tail::sign_near(&b, n, class, params).filter(|s| *s != 0)? > 0;
+        let below = chain(a.clone(), if up { Rel::Lt } else { Rel::Gt }, num(0.0));
+        out = match a {
+            // 係数が数なら、小さい項は効かない
+            Expr::Num(v) if v != 0.0 => if (v > 0.0) == up { Formula::False } else { Formula::True },
+            Expr::Num(_) => out,
+            a => join(true, vec![below, join(false, vec![chain(a, Rel::Eq, num(0.0)), out])]),
+        };
+    }
+    Some(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -411,11 +473,11 @@ fn placed(t: &Tree, n: &str, at: i64) -> Option<Formula> {
 
 /// [`limit`]。初めのうちだけ向きが違う列（$(x-\frac1n)^2$ の、点を入れた値）は、初めの何個かを 1 つずつ書いて、残りの極限とつなぐ
 fn after_some(t: &Tree, e: &Endless, most: i64, params: &Params) -> Option<Formula> {
-    if e.tail {
+    if e.tail.is_some() {
         return limit(t, e, params);
     }
     std::iter::once(0).chain((0..).map(|k| 1 << k)).take_while(|k| *k <= most).find_map(|skip| {
-        let rest = limit(t, &Endless { from: e.from + e.step * skip, n: e.n.clone(), body: Formula::True, ..*e }, params)?;
+        let rest = limit(t, &Endless { from: e.from + e.step * skip, n: e.n.clone(), body: Formula::True, tail: None, ..*e }, params)?;
         let first = (0..skip).map(|k| placed(t, &e.n, e.from + e.step * k)).collect::<Option<Vec<_>>>()?;
         Some(join(e.or, first.into_iter().chain([rest]).collect()))
     })
@@ -429,11 +491,14 @@ fn limit(t: &Tree, e: &Endless, params: &Params) -> Option<Formula> {
         Tree::Or(v) if e.or => return Some(join(true, v.iter().map(|t| limit(t, e, params)).collect::<Option<_>>()?)),
         _ => {}
     }
+    if let Some(class @ Class::Side { .. }) = &e.tail {
+        return rebuilt(t, &mut |s| tail::limit_leaf(s, &e.n, class, params));
+    }
     (1..=tail::PERIODS).find_map(|p| {
         let parts = (0..p)
             .map(|j| {
-                if e.tail {
-                    return rebuilt(t, &mut |s| tail::limit_leaf(s, &e.n, p, j, params));
+                if e.tail.is_some() {
+                    return rebuilt(t, &mut |s| tail::limit_leaf(s, &e.n, &Class::Index { p, j }, params));
                 }
                 let first = e.from + e.step * j;
                 let at = |m: f64| first as f64 + (e.step * p) as f64 * m;
@@ -454,7 +519,7 @@ fn limit(t: &Tree, e: &Endless, params: &Params) -> Option<Formula> {
                 if way == 0 || (way > 0) != e.or {
                     return placed(t, &e.n, first);
                 }
-                rebuilt(t, &mut |s| tail::limit_leaf(s, &e.n, e.step * p, first, params))
+                rebuilt(t, &mut |s| tail::limit_leaf(s, &e.n, &Class::Index { p: e.step * p, j: first }, params))
             })
             .collect::<Option<Vec<_>>>()?;
         Some(join(e.or, parts))
@@ -473,7 +538,7 @@ fn has_sign(f: &Formula, n: &str) -> bool {
 
 /// 決まれば、番号の無い条件
 fn solve(e: &Endless, coords: &[String], most: i64, params: &Params) -> Option<Formula> {
-    if e.tail {
+    if let Some(Class::Index { .. }) = e.tail {
         // 平面の式の中の (−1)^n は、番号の偶奇で分けて、それぞれの値に（(x − (−1)^n)² を開いても、点の式と番号の式に分かれるように）
         let half = |j: f64| {
             let at = add(mul(num(2.0), Expr::Var(e.n.clone())), num(j));
@@ -484,7 +549,7 @@ fn solve(e: &Endless, coords: &[String], most: i64, params: &Params) -> Option<F
             })
         };
         if has_sign(&e.body, &e.n) {
-            let parts = [0.0, 1.0].map(|j| half(j)).into_iter().map(|body| (!has_sign(&body, &e.n)).then(|| solve(&Endless { n: e.n.clone(), body, ..*e }, coords, most, params)).flatten());
+            let parts = [0.0, 1.0].map(|j| half(j)).into_iter().map(|body| (!has_sign(&body, &e.n)).then(|| solve(&Endless { n: e.n.clone(), body, tail: e.tail.clone(), ..*e }, coords, most, params)).flatten());
             if let Some(v) = parts.collect::<Option<Vec<_>>>() {
                 return Some(join(e.or, v));
             }
@@ -495,7 +560,7 @@ fn solve(e: &Endless, coords: &[String], most: i64, params: &Params) -> Option<F
         return None;
     }
     let build = |choice: Vec<i8>| -> Option<(Tree, Builder)> {
-        let mut b = Builder { n: &e.n, params, choice, met: 0, guards: Vec::new(), empty: false };
+        let mut b = Builder { n: &e.n, params, choice, met: 0, tail: e.tail.clone(), guards: Vec::new(), empty: false };
         let t = b.tree(&body, true)?;
         Some((t, b))
     };
@@ -532,19 +597,36 @@ fn inner(f: &Formula) -> &Formula {
     }
 }
 
+/// 書いた ⋃・⋂・∃・∀ を、番号・実数の文字の無い条件に。上極限・下極限の定義の形（[`nets`]）なら、近づく側ごとに解く
+fn settle(f: &Formula, coords: &[String], most: i64, params: &Params) -> Option<Formula> {
+    let Some(net) = nets::read(f, params) else {
+        let e = read(f, params).filter(|e| !coords.contains(&e.n))?;
+        return solve(&e, coords, most, params);
+    };
+    if coords.contains(&net.letter) {
+        return None;
+    }
+    let one = |class: Class| solve(&Endless { or: net.upper, n: net.letter.clone(), from: 1, step: 1, body: net.body.clone(), tail: Some(class) }, coords, most, params);
+    match &net.to {
+        To::Index => one(Class::Index { p: 1, j: 0 }),
+        To::Real { to, sides, center } => {
+            let mut parts = sides.iter().map(|side| one(Class::Side { to: to.clone(), side: *side })).collect::<Option<Vec<_>>>()?;
+            if *center {
+                parts.push(crate::logic::substitute(&net.body, &|v: &str| (v == net.letter).then(|| to.clone())));
+            }
+            Some(join(net.upper, parts))
+        }
+    }
+}
+
 fn read(f: &Formula, params: &Params) -> Option<Endless> {
     match f {
         Formula::Big { or, vars: Expr::Var(n), cond, body } => {
             let (from, step) = tail::endless_count(n, cond, params)?;
-            let inside = inner(body);
-            if let Formula::Big { or: other, vars: Expr::Var(k), cond: after, body: set } = inside {
-                // ⋂_n ⋃_{k ≥ n} は上極限
-                if other != or && formula_uses(after, n) && !formula_uses(set, n) {
-                    return Some(Endless { or: *other, n: k.clone(), from, step, body: (**set).clone(), tail: true });
-                }
+            if matches!(inner(body), Formula::Big { .. }) {
                 return None;
             }
-            Some(Endless { or: *or, n: n.clone(), from, step, body: (**body).clone(), tail: false })
+            Some(Endless { or: *or, n: n.clone(), from, step, body: (**body).clone(), tail: None })
         }
         // `families::quantified` の作る形・∃n ∈ ℕ
         Formula::Quant { exists, var, range: Some(range), body } => {
@@ -560,11 +642,11 @@ fn read(f: &Formula, params: &Params) -> Option<Endless> {
                 (SetE::Numbers('ℕ'), _) => {
                     // ほかの条件は、中身の一部
                     let Formula::Quant { body, .. } = f else { return None };
-                    return Some(Endless { or: *exists, n: var.clone(), from: 1, step: 1, body: (**body).clone(), tail: false });
+                    return Some(Endless { or: *exists, n: var.clone(), from: 1, step: 1, body: (**body).clone(), tail: None });
                 }
                 _ => return None,
             };
-            Some(Endless { or: *exists, n: var.clone(), from, step, body: body.clone(), tail: false })
+            Some(Endless { or: *exists, n: var.clone(), from, step, body: body.clone(), tail: None })
         }
         _ => None,
     }
@@ -592,8 +674,7 @@ pub(crate) fn endless(union: bool, vars: &Expr, cond: &Formula, body: &Formula) 
 
 pub(super) fn opened(point: &Expr, f: &Formula, params: &Params) -> Option<SetE> {
     let coords: Vec<String> = crate::logic::components(point).iter().map(|e| if let Expr::Var(v) = e { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
-    let e = read(f, params).filter(|e| !coords.contains(&e.n))?;
-    let cond = solve(&e, &coords, FEW, params)?;
+    let cond = settle(f, &coords, FEW, params)?;
     Some(SetE::Builder { point: point.clone(), cond: Box::new(cond) })
 }
 
@@ -635,18 +716,21 @@ pub(crate) fn along(f: &Formula, params: &Params, test: &mut dyn FnMut(&Expr, &S
     if !super::families::any_recursion() {
         return None;
     }
-    let e = read(f, params).filter(|e| !e.tail)?;
+    let e = read(f, params)?;
     let Formula::In(p, set) = &e.body else { return None };
     super::recursion::along(e.or, &e.n, e.from, e.step, set, &mut |s| test(p, s))
 }
 
 /// 点を入れた後の、番号だけの ∃・∀（終わりの無いもの）を、番号の無い条件に（`belongs.rs` から）
 pub(crate) fn decided(f: &Formula, params: &Params) -> Option<Formula> {
-    let e = read(f, params)?;
+    let (body, n) = match nets::read(f, params) {
+        Some(net) => (net.body, net.letter),
+        None => read(f, params).map(|e| (e.body, e.n))?,
+    };
     let mut vars = Vec::new();
-    e.body.collect_vars(&mut vars);
-    if !vars.iter().all(|v| *v == e.n || params.contains_key(v)) {
+    body.collect_vars(&mut vars);
+    if !vars.iter().all(|v| *v == n || params.contains_key(v)) {
         return None;
     }
-    solve(&e, &["x".into()], MANY, params)
+    settle(f, &["x".into()], MANY, params)
 }

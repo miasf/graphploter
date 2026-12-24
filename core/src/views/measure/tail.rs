@@ -4,20 +4,17 @@
 //! - 番号を周期 $p = 1, 2, \dots, 12$ で分けて、どの類でも端が収束する（か、変わらない・±∞ へ行く）$p$ を探す。類ごとの極限は、端がどちら側から
 //!   近づくかで開閉が決まる区間 1 つになり、$\limsup$ はその和、$\liminf$ は共通部分（類ごとに 1 点ずつの極限があるので、∪・∩・∖ と順番を替えられる）
 //! - $\bigcup_n$・$\bigcap_n$ は、類ごとに増えていく・減っていく列なら同じ道で集合に、重ならない区間の列なら [`Apart`]（長さは Σ）にする
-//! - 端の近づき方は、番号 60 個ほどと 10⁷ までの標本で確かめる。決まらなければ集合にしない（使う側が「決められません」と言う）
+//! - 端の近づき方は `ends.rs`。決まらなければ集合にしない（使う側が「決められません」と言う）
 
-use super::exprs::{self, add, mul, num, var};
+use super::ends::{way, Way, FAR};
+pub(in crate::views) use super::ends::{compare_size, settled_signs, sign_near, Class};
+use super::exprs::{self, num, var};
 use crate::eval::Params;
 use crate::parser::{Expr, Formula, Rel, SetE};
+use crate::views::nets::{self, Net, To};
 
-/// 類の中の番号の文字
-const STEP: &str = "#step";
 /// 調べる周期の最大
 pub(in crate::views) const PERIODS: i64 = 12;
-/// 端の動きを見る、類の中の番号: 続いた所と、遠い所
-const NEAR: std::ops::Range<i64> = 1..100;
-const FAR: [f64; 6] = [1e3, 1e4, 1e5, 1e6, 3e6, 1e7];
-
 fn two(a: &SetE, b: &SetE, f: &mut dyn FnMut(&SetE) -> Option<SetE>) -> Option<(Box<SetE>, Box<SetE>)> {
     Some((Box::new(f(a)?), Box::new(f(b)?)))
 }
@@ -121,20 +118,9 @@ fn plain(s: &SetE, x: &str) -> Option<SetE> {
 // 端の動き
 // ---------------------------------------------------------------------------
 
-/// 類の中の番号を大きくしたときの、端の動き
-#[derive(Debug, Clone)]
-enum Way {
-    /// 変わらない
-    Still(Expr),
-    /// 値に、下から（−1）・上から（1）近づく
-    Toward(Expr, i32),
-    /// ±∞ へ
-    Away(i32),
-}
-
 /// 番号の式が、いつも 0 か（$c_n\cdot c_n-c_n^2$ のように、書き方が違って記号では消えないもの。標本の番号の全部で、丸めの大きさまで）
-pub(in crate::views) fn vanishes(parts: &[Expr], n: &str, params: &Params) -> bool {
-    let ks: Vec<f64> = NEAR.map(|m| m as f64).chain(FAR).collect();
+pub(in crate::views) fn vanishes(parts: &[Expr], n: &str, class: &Class, params: &Params) -> bool {
+    let Some(ks) = class.samples(params) else { return false };
     let Some(v) = parts.iter().map(|e| exprs::values(e, n, &ks, params)).collect::<Option<Vec<_>>>() else { return false };
     (0..ks.len()).all(|k| {
         let (sum, size) = v.iter().fold((0.0, 0.0f64), |(s, m), c| (s + c[k], m.max(c[k].abs())));
@@ -142,70 +128,12 @@ pub(in crate::views) fn vanishes(parts: &[Expr], n: &str, params: &Params) -> bo
     })
 }
 
-/// 段のある関数を使う式か
-fn stepped(e: &Expr) -> bool {
-    use crate::functions::Func;
-    let found = std::cell::Cell::new(false);
-    e.rewrite(&|x| {
-        found.set(found.get() || matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Min | Func::Max | Func::Mod | Func::Heaviside, _) | Expr::Op { .. }));
-        None
-    });
-    found.get()
-}
-
-/// 類の中で符号の変わらない $(-1)^{pm+j}$ を、その値に（$\frac{(-1)^n}n$ の極限が求まるように）
-pub(in crate::views) fn settled_signs(e: &Expr, n: &str, params: &Params) -> Expr {
-    use crate::parser::BinOp;
-    e.rewrite(&|x| {
-        let Expr::Bin(BinOp::Pow, a, k) = x else { return None };
-        if a.uses_var(n) || !k.uses_var(n) || exprs::value(a, params) != Some(-1.0) {
-            return None;
-        }
-        let ks: Vec<f64> = NEAR.map(|m| m as f64).collect();
-        let v = exprs::values(x, n, &ks, params)?;
-        (v[0].abs() == 1.0 && v.iter().all(|s| *s == v[0])).then(|| num(v[0]))
-    })
-}
-
-/// 端の式 `e`（番号の文字 `n`）の、番号 $n = pm + j$ での動き
-fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
-    if !e.uses_var(n) {
-        return Some(Way::Still(e.clone()));
-    }
-    let at = |m: f64| p as f64 * m + j as f64;
-    let ks: Vec<f64> = NEAR.map(|m| at(m as f64)).chain(FAR.iter().map(|m| at(*m))).collect();
-    let v = exprs::values(e, n, &ks, params)?;
-    if v.iter().any(|v| v.is_nan()) {
-        return None;
-    }
-    let last = v[v.len() - 1];
-    // 初めから変わらないか、段のある式（⌊5/n⌋）が、あるところから変わらない。1 − e^{−n} のように丸めで変わらなく見えるだけの式は、下で近づく側を見る
-    if v.iter().all(|x| *x == v[0]) || (stepped(e) && v[40..].iter().all(|x| *x == last)) {
-        let k = v.iter().rposition(|x| *x != last).map_or(0, |k| k + 1);
-        return Some(Way::Still(exprs::put(e, n, &num(ks[k]))));
-    }
-    let inner = settled_signs(&exprs::put(e, n, &add(mul(num(p as f64), var(STEP)), num(j as f64))), STEP, params);
-    match exprs::limit_at_infinity(&inner, STEP, params)? {
-        Err(s) => Some(Way::Away(s)),
-        Ok(l) => {
-            let to = exprs::value(&l, params).filter(|v| v.is_finite())?;
-            // 丸めで値と同じになった所は見ない。残りのうち、番号の大きいほうの半分（少なくとも 5 個）の側
-            let slack = 1e-14 * (1.0 + to.abs());
-            let sides: Vec<i32> = v.iter().filter(|x| (*x - to).abs() > slack).map(|x| if *x < to { -1 } else { 1 }).collect();
-            let near = (last - to).abs() <= (v[0] - to).abs().max(slack);
-            let tail = &sides[sides.len() / 2..];
-            let side = *tail.first()?;
-            (near && tail.len() >= 5 && tail.iter().all(|s| *s == side)).then_some(Way::Toward(l, side))
-        }
-    }
-}
-
-/// 葉 1 つの、類の中での極限（番号が大きくなると、どの点も入りっぱなしか、出たまま）
-pub(in crate::views) fn limit_leaf(s: &SetE, n: &str, p: i64, j: i64, params: &Params) -> Option<SetE> {
+/// 葉 1 つの、類の中での極限（番号が大きくなる・文字が近づくと、どの点も入りっぱなしか、出たまま）
+pub(in crate::views) fn limit_leaf(s: &SetE, n: &str, class: &Class, params: &Params) -> Option<SetE> {
     if !uses(s, n) {
         return Some(s.clone());
     }
-    let go = |e: &Expr| if e.infinity_sign().is_some() { Some(Way::Still(e.clone())) } else { way(e, n, p, j, params) };
+    let go = |e: &Expr| if e.infinity_sign().is_some() { Some(Way::Still(e.clone())) } else { way(e, n, class, params) };
     match s {
         SetE::Interval { lo, hi, lo_open, hi_open } => {
             let (lo, lo_open) = match go(lo)? {
@@ -239,9 +167,29 @@ pub(in crate::views) fn limit_leaf(s: &SetE, n: &str, p: i64, j: i64, params: &P
 /// 上極限（`upper`）・下極限の集合
 fn limit_set(body: &SetE, n: &str, upper: bool, params: &Params) -> Option<SetE> {
     (1..=PERIODS).find_map(|p| {
-        let parts = (0..p).map(|j| leaves(body, &mut |s| limit_leaf(s, n, p, j, params))).collect::<Option<Vec<_>>>()?;
+        let parts = (0..p).map(|j| leaves(body, &mut |s| limit_leaf(s, n, &Class::Index { p, j }, params))).collect::<Option<Vec<_>>>()?;
         Some(join(upper, parts))
     })
+}
+
+/// 集合の極限（[`nets`]）の、数直線の集合。実数の文字なら、近づく側ごとの極限の和（上極限）・共通部分（下極限）
+pub(in crate::views) fn net_set(net: &Net, x: &str, params: &Params) -> Option<SetE> {
+    if x == net.letter {
+        return None;
+    }
+    let body = intervals(&inner_condition(&net.body, x), x)?;
+    let t = net.letter.as_str();
+    match &net.to {
+        To::Index => limit_set(&body, t, net.upper, params),
+        To::Real { to, sides, center } => {
+            let one = |side: &i32| leaves(&body, &mut |s| limit_leaf(s, t, &Class::Side { to: to.clone(), side: *side }, params));
+            let mut parts = sides.iter().map(one).collect::<Option<Vec<_>>>()?;
+            if *center {
+                parts.push(body.rewrite_exprs(&|e| matches!(e, Expr::Var(v) if v == t).then(|| to.clone())));
+            }
+            Some(join(net.upper, parts))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +267,7 @@ fn whole(body: &SetE, n: &str, or: bool, count: Count, params: &Params) -> Optio
                     let start = num(first as f64);
                     return Some(body.rewrite_exprs(&|e| matches!(e, Expr::Var(v) if v == n).then(|| start.clone())));
                 }
-                leaves(body, &mut |s| limit_leaf(s, n, count.step * p, first, params))
+                leaves(body, &mut |s| limit_leaf(s, n, &Class::Index { p: count.step * p, j: first }, params))
             })
             .collect::<Option<Vec<_>>>()?;
         Some(join(or, parts))
@@ -336,8 +284,6 @@ struct Endless {
     n: String,
     count: Count,
     body: SetE,
-    /// 上極限・下極限の、内側の番号の文字（`or` は外側。中身の番号はこの文字）
-    tail: Option<String>,
 }
 
 /// 番号の条件（$n \in \mathbb N$・$1 \le n \le \infty$・$n \equiv 1$ など）が、終わりの無い等差の列なら、初めと差
@@ -400,18 +346,11 @@ fn inner_condition(f: &Formula, x: &str) -> Formula {
 fn endless(f: &Formula, x: &str, params: &Params) -> Option<Endless> {
     let Formula::Big { or, vars: Expr::Var(n), cond, body } = f else { return None };
     let body = &inner_condition(body, x);
-    let count = |v: &str, cond: &Formula| endless_count(v, cond, params).map(|(from, step)| Count { from, step });
-    if let Formula::Big { or: inner, vars: Expr::Var(k), cond: after, body: set } = body {
-        let mut vars = Vec::new();
-        after.collect_vars(&mut vars);
-        let mut inside = Vec::new();
-        set.collect_vars(&mut inside);
-        if inner != or && vars.contains(n) && !inside.contains(n) {
-            return Some(Endless { or: *or, n: n.clone(), count: count(n, cond)?, body: intervals(set, x)?, tail: Some(k.clone()) });
-        }
+    if matches!(body, Formula::Big { .. }) {
         return None;
     }
-    Some(Endless { or: *or, n: n.clone(), count: count(n, cond)?, body: intervals(body, x)?, tail: None })
+    let (from, step) = endless_count(n, cond, params)?;
+    Some(Endless { or: *or, n: n.clone(), count: Count { from, step }, body: intervals(body, x)? })
 }
 
 /// 重ならない区間の列 $\bigcup_n [a_n, b_n]$
@@ -427,7 +366,7 @@ pub(super) struct Apart {
 /// 集合の全体が、重ならない（と標本で確かめた）区間の列なら、その列
 pub(super) fn apart(s: &SetE, params: &Params) -> Option<Apart> {
     let SetE::Builder { point: Expr::Var(x), cond } = s else { return None };
-    let e = endless(cond, x, params).filter(|e| e.or && e.tail.is_none())?;
+    let e = endless(cond, x, params).filter(|e| e.or)?;
     let SetE::Interval { lo, hi, .. } = e.body else { return None };
     let far = (11..40).flat_map(|k| (0..4).map(move |i| f64::from(i) + 2f64.powi(k)));
     let ks: Vec<f64> = (0..2048).map(f64::from).chain(far).collect();
@@ -443,11 +382,12 @@ pub(super) fn apart(s: &SetE, params: &Params) -> Option<Apart> {
 
 /// 集合の中の終わりの無い ⋃・⋂・上極限・下極限を、区間の和に直したもの。直す所が無いか、直せなければ None
 pub(super) fn open(s: &SetE, params: &Params) -> Option<SetE> {
-    if !s.has_big() {
+    let deep = |s: &SetE| s.has_big() || nets::nested(s);
+    if !deep(s) {
         return None;
     }
     leaves(s, &mut |s| match s {
-        s if !s.has_big() => Some(s.clone()),
+        s if !deep(s) => Some(s.clone()),
         SetE::Builder { point: Expr::Var(x), cond } => open_condition(cond, x, params),
         _ => None,
     })
@@ -455,14 +395,14 @@ pub(super) fn open(s: &SetE, params: &Params) -> Option<SetE> {
 
 fn open_condition(f: &Formula, x: &str, params: &Params) -> Option<SetE> {
     let all = |v: &[Formula]| v.iter().map(|g| open_condition(g, x, params)).collect::<Option<Vec<_>>>();
+    // ⋂_n ⋃_{k≥n}・⋂_{r>0} ⋃_{0<t<r} などは、上極限・下極限
+    if let Some(net) = nets::read(f, params) {
+        return net_set(&net, x, params);
+    }
     match f {
         Formula::Big { .. } => {
             let e = endless(f, x, params)?;
-            match &e.tail {
-                // ⋂_n ⋃_{k≥n} は上極限
-                Some(k) => limit_set(&e.body, k, !e.or, params),
-                None => whole(&e.body, &e.n, e.or, e.count, params),
-            }
+            whole(&e.body, &e.n, e.or, e.count, params)
         }
         Formula::And(v) => all(v).map(|v| join(false, v)),
         Formula::Or(v) => all(v).map(|v| join(true, v)),
@@ -483,7 +423,7 @@ mod tests {
     #[test]
     fn ends_know_their_side() {
         let p = Params::default();
-        let way = |t: &str, p_: i64, j| way(&crate::parser::parse(t).unwrap(), "n", p_, j, &p);
+        let way = |t: &str, p_: i64, j| way(&crate::parser::parse(t).unwrap(), "n", &Class::Index { p: p_, j }, &p);
         assert!(matches!(way("1/n", 1, 0), Some(Way::Toward(_, 1))));
         assert!(matches!(way("1-1/n", 1, 0), Some(Way::Toward(_, -1))));
         assert!(matches!(way("n", 1, 0), Some(Way::Away(1))));

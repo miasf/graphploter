@@ -4,7 +4,7 @@ use crate::eval::Params;
 use crate::exact::convert::Converter;
 use crate::exact::num::{Int, Rat};
 use crate::exact::term::Term;
-use crate::exact::{latex, limit, poly};
+use crate::exact::{latex, limit, poly, zero_test};
 use crate::functions::Func;
 use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel};
 
@@ -198,8 +198,27 @@ pub(super) fn text(e: &Expr, params: &Params) -> Option<String> {
 
 /// $\lim_{m\to\infty}$ が厳密に求まるときの、値の式（±∞ なら `Err(符号)`）
 pub(super) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
+    limit_to(e, m, &limit::Point::PlusInf, 0, params)
+}
+
+/// 実数の文字 $m\to a+$（`side` が 1）・$a-$（−1）の極限（`to` は ±∞ でもよい）
+pub(super) fn limit_at(e: &Expr, m: &str, to: &Expr, side: i32, params: &Params) -> Option<Result<Expr, i32>> {
+    let to = match to.infinity_sign() {
+        Some(s) if s > 0 => limit::Point::PlusInf,
+        Some(_) => limit::Point::MinusInf,
+        None => limit::Point::Finite(term(to, "", params).filter(Term::is_number)?),
+    };
+    limit_to(e, m, &to, side, params)
+}
+
+/// 変数 `m` の式が、いつも 0 と分かるか
+pub(super) fn is_zero(e: &Expr, m: &str, params: &Params) -> bool {
+    term(e, m, params).is_some_and(|t| t.is_zero() || crate::exact::with_work_limit(WORK, || matches!(zero_test::is_zero(&t, m), zero_test::Verdict::Zero)).0)
+}
+
+fn limit_to(e: &Expr, m: &str, to: &limit::Point, side: i32, params: &Params) -> Option<Result<Expr, i32>> {
     let t = term(e, m, params)?;
-    let found = crate::exact::with_work_limit(WORK, || limit::limit(&t, m, &limit::Point::PlusInf, 0)).0;
+    let found = crate::exact::with_work_limit(WORK, || limit::limit(&t, m, to, side)).0;
     match found {
         Ok(limit::Lim::Value(t)) => back(&t).map(Ok),
         Ok(limit::Lim::PlusInf) => Some(Err(1)),

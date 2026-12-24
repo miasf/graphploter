@@ -687,7 +687,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             let signs = text.contains(|c| crate::parser::LOGIC_CHARS.contains(c));
             // 論理の記号の無い文（番号が 1 ≤ n ≤ 3）は、条件で書いた集合に直さないと、今までの道が読めない
             match size {
-                0 | 1 if !quantified && !text.contains("∞)") => return Ok(Shaped::Rewrite(format!("⦃x∣x∈({text})⦄"))),
+                // 区間の和に直せる集合の極限の定義 ⋂_{r>0} ⋃_{0<t<r} A_t も `measure.rs`
+                0 | 1 if !quantified && !text.contains("∞)") && !(super::nets::defines(&s, row.params) && measure::open_endless(&s, row.params).is_some()) => return Ok(Shaped::Rewrite(format!("⦃x∣x∈({text})⦄"))),
                 2 if !signs => return Ok(Shaped::Rewrite(format!("⦃(x,y)∣(x,y)∈({text})⦄"))),
                 3 if !signs => return Ok(Shaped::Rewrite(format!("⦃(x,y,z)∣(x,y,z)∈({text})⦄"))),
                 _ => {}

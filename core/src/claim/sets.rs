@@ -229,8 +229,9 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             // 集合の列の極限・上極限・下極限の等しさ lim A_n = [0, 1]（数の列なら、下で集合と読めない）
             let limit = c == '@' && matches!(name.as_str(), "limsup" | "liminf" | "limset");
             signs |= limit;
-            // 複素数の集合の ⋃・⋂（文書 34 の NS4）
-            let joined = c == '@' && matches!(name.as_str(), "bigcup" | "bigcap") && chars.contains(&'ℂ');
+            // 集合の ⋃・⋂（文書 34 の NS4 と「集合の極限の書き方」）。集合と読めない辺は、下で外れる
+            let joined = c == '@' && matches!(name.as_str(), "bigcup" | "bigcap");
+            signs |= joined && sides.len() > 1;
             if ",;:<>≤≥≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology && !limit && !joined {
                 return false;
             }

@@ -480,7 +480,7 @@ impl Judge<'_> {
         if let Some((l, f)) = endless::lattice(s, self.params).filter(|(l, _)| l.dense()) {
             return Some(Indexed::Lattice(l, f));
         }
-        s.has_big().then(|| endless::judged(s, self.params)).filter(|t| t != s).map(Indexed::Set)
+        (s.has_big() || crate::views::nets::nested(s)).then(|| endless::judged(s, self.params)).filter(|t| t != s).map(Indexed::Set)
     }
 
     /// 数 p が格子に入り、ほかの条件も満たすか

@@ -40,6 +40,7 @@
 
 mod curve;
 mod draw;
+mod ends;
 mod exprs;
 #[path = "lebesgue.rs"]
 pub(crate) mod lebesgue;
@@ -634,6 +635,49 @@ pub(crate) fn open_endless(s: &SetE, params: &Params) -> Option<SetE> {
     tail::open(s, params)
 }
 
+/// 集合の文（説明・誤りに出す）
+pub(crate) fn set_text(s: &SetE, params: &Params) -> Option<String> {
+    let text = |e: &Expr| exprs::text(e, params).map(|t| shown_fractions(&t));
+    // 整数・有理数の条件の無い集合は、点と区間に整理して
+    if !sets::rational_inside(&Formula::Set(s.clone()), 0) {
+        let parts = spans(s, params).ok()?;
+        let one = |[lo, hi]: &[Option<End>; 2]| -> Option<String> {
+            if let (Some(a), Some(b)) = (lo, hi) {
+                if a.value == b.value {
+                    return Some(format!("{{{}}}", text(&a.expr)?));
+                }
+            }
+            let end = |e: &Option<End>, far: &str| e.as_ref().map_or(Some(far.to_string()), |e| text(&e.expr));
+            let open = |e: &Option<End>| e.as_ref().is_none_or(|e| e.open);
+            Some(format!("{}{},{}{}", if open(lo) { '(' } else { '[' }, end(lo, "-∞")?, end(hi, "∞")?, if open(hi) { ')' } else { ']' }))
+        };
+        let v = parts.iter().map(one).collect::<Option<Vec<_>>>()?;
+        return Some(if v.is_empty() { "∅".into() } else { v.join(" ∪ ") });
+    }
+    written(s, params).map(|t| shown_fractions(&t))
+}
+
+/// 計算エンジンの文の分数 `((1)/(2))` を 1/2 に
+fn shown_fractions(t: &str) -> String {
+    let mut t = t.to_string();
+    // いちばん内側の、数・名前 1 つだけの括弧を外す
+    while let Some((a, b)) = t.char_indices().filter(|(_, c)| *c == '(').find_map(|(a, _)| {
+        let b = a + t[a..].find(')')?;
+        let inner = &t[a + 1..b];
+        let one = !inner.is_empty() && inner.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '/' | '-'));
+        let call = t[..a].ends_with(|c: char| c.is_alphabetic());
+        (one && !call && !inner.trim_start_matches('-').contains('-')).then_some((a, b))
+    }) {
+        t = format!("{}{}{}", &t[..a], &t[a + 1..b], &t[b + 1..]);
+    }
+    t.replace('⦃', "{").replace('⦄', "}")
+}
+
+/// 集合の極限（[`super::nets`]）の、数直線の集合（要素の文字は `x`）
+pub(crate) fn net_set(net: &super::nets::Net, x: &str, params: &Params) -> Option<SetE> {
+    tail::net_set(net, x, params)
+}
+
 /// 番号の条件が、終わりの無い等差の列なら、初めと差（数直線の位相の、点の列の集まる先。文書 26 の SN22）
 pub(crate) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
     tail::endless_count(n, cond, params)
@@ -743,6 +787,13 @@ fn interval_row(row: &Row, head: &str, body: &str) -> Result<Shaped, String> {
 fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
     let s = crate::parser::parse_set(text, &crate::expand::names()).map_err(|e| e.to_string())?;
     let open = tail::open(&s, row.params);
+    if let (None, Some(o)) = (&open, crate::logic::endless::drawn(&s, row.params).filter(|_| text.contains("@lim"))) {
+        // 分母に番号のある点の集合（ℚ ∩ [0, 1]・{0, 1}）
+        return match written(&o, row.params) {
+            Some(body) => Ok(Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄"))),
+            None => Err("この極限は決まりますが、図はまだ描けません（x ∈ …・= …・⊆ … の行では使えます）".into()),
+        };
+    }
     if s.has_big() && open.is_none() && text.contains("@lim") {
         return Err(format!("{}（番号ごとの集合 A_n の端が、番号を大きくしたときにどこへ近づくかが決まりません）", sets::UNKNOWN));
     }
@@ -760,7 +811,7 @@ fn endless_row(row: &Row) -> Option<Shaped> {
     let text = row.source;
     // 名前だけの行 T
     let named = text.chars().count() <= 24 && crate::expand::is_set_name(text) && !crate::expand::brace_list(text);
-    if !named && (!text.contains("@big") || !text.contains("∞)")) {
+    if !named && !text.contains("@big") {
         return None;
     }
     let (head, body) = match text.split_once('=') {
@@ -771,7 +822,8 @@ fn endless_row(row: &Row) -> Option<Shaped> {
         return None;
     }
     let s = if named { sets::resolved(&SetE::Named(text.into()), row.params) } else { crate::parser::parse_set(body, &crate::expand::names()).ok()? };
-    if !s.has_big() {
+    // 番号の終わりを ∞ と書いていないものは、集合の極限の定義の形 ⋂_{r>0} ⋃_{0<t<r} だけ
+    if !s.has_big() || !named && !text.contains("∞)") && !super::nets::defines(&s, row.params) {
         return None;
     }
     if let Some(open) = tail::open(&s, row.params) {

@@ -773,6 +773,39 @@ impl Parser<'_> {
         Ok(set)
     }
 
+    /// 集合の極限を定義どおりに書いた $\bigcap_{r>0}\bigcup_{0<t<r}A_t$・$\bigcup_{r>0}\bigcap_{0<t<r}A_t$ の、内側の ⋃・⋂ から
+    /// （外側の頭は読んだ後。文書 34）。内側の範囲が実数で、外側の文字で決まるときだけ。ほかは何も読まずに None
+    pub(super) fn net_definition(&mut self, outer: &str, v: &Expr, range: &Formula) -> Result<Option<Formula>, ParseError> {
+        let inner = match outer {
+            "bigcap" => "bigcup",
+            "bigcup" => "bigcap",
+            _ => return Ok(None),
+        };
+        if !matches!(self.peek(), Tok::Op(n) if n == inner) {
+            return Ok(None);
+        }
+        let start = self.i;
+        self.next();
+        let found = self.index_set(inner).ok().filter(|(t, near, _)| crate::views::nets::looks_real(v, t, near));
+        let Some((t, near, _)) = found else {
+            self.i = start;
+            return Ok(None);
+        };
+        let body = match self.plain_set_body() {
+            Some(s) => Formula::Set(s),
+            None => self.negation()?,
+        };
+        let big = |or: bool, v: Expr, cond: Formula, body: Formula| {
+            let (vars, cond, body) = crate::views::families::index_apart(v, cond, body);
+            Formula::Big { or, vars, cond: Box::new(cond), body: Box::new(body) }
+        };
+        let f = big(outer == "bigcup", v.clone(), range.clone(), big(inner == "bigcup", t, near, body));
+        Ok(Some(match crate::logic::as_set(&f) {
+            Some(s) => Formula::Set(crate::views::limits::open(s)),
+            None => f,
+        }))
+    }
+
     /// 集合の位置の書き方（文書 28 の 2.7a）: 集合の上極限・下極限 `@limsup(n,∞) A_(n)`、不連続点の集合 `{disc}(f)`・`D_(f)`、
     /// 逆像 `f^(-1)([1,4])`。当てはまらなければ何も読まずに None
     pub(super) fn notation_set(&mut self) -> Result<Option<SetE>, ParseError> {
@@ -800,17 +833,28 @@ impl Parser<'_> {
                 let Tok::Var(n) = self.next().tok else { return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos()) };
                 self.expect(Tok::Comma, "','")?;
                 let to = self.expr()?;
-                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-                if to.infinity_sign() != Some(1) {
-                    return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos());
+                // 近づく側（右 1・左 −1。無ければ両側）
+                let mut side = 0;
+                if *self.peek() == Tok::Comma {
+                    self.next();
+                    side = match self.expr()? {
+                        Expr::Num(1.0) => 1,
+                        _ => -1,
+                    };
                 }
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 let at = self.pos();
                 let body = self.set_factor()?;
-                let side = |upper: bool| crate::views::limits::open(tail_sets(upper, &n, body.clone()));
+                // n → ∞ は番号、t → ∞・t → a は実数の文字（文書 34）
+                let index = to.infinity_sign() == Some(1) && crate::views::nets::index_letter(&n);
+                let one = |upper: bool, side: i32| {
+                    crate::views::limits::open(if index { tail_sets(upper, &n, body.clone()) } else { net_sets(upper, &n, &to, side, body.clone()) })
+                };
                 if name == "limset" {
-                    return crate::set_limit::settled(side(true), side(false)).map(Some).or_else(|e| err(e, at));
+                    let two = side == 0 && to.infinity_sign().is_none();
+                    return crate::set_limit::settled(&one, side, two).map(Some).or_else(|e| err(e, at));
                 }
-                Ok(Some(side(name == "limsup")))
+                Ok(Some(one(name == "limsup", side)))
             }
             Tok::Var(name) if name == "disc" && self.at(i + 1) == Some(&Tok::LParen) => {
                 let Some(f) = self.function_name(i + 2).filter(|_| self.at(i + 3) == Some(&Tok::RParen)) else { return Ok(None) };
@@ -877,12 +921,43 @@ fn moving_letter(body: &Expr, names: &[String]) -> String {
     }
 }
 
+/// 数の列の上極限・下極限を、定義どおりに書いた $\inf_{n\ge1}\sup_{k\ge n}a_k$・$\sup_{n\ge1}\inf_{k\ge n}a_k$（文書 34）。`body` は内側の
+/// 上限・下限。番号の範囲が、いくらでも先から始まるときだけ
+pub(super) fn tail_bound(outer: &str, vars: &[String], cond: &Formula, body: &Expr) -> Option<Expr> {
+    let (inner, op) = match outer {
+        "inf" => ("supof", "limsup"),
+        "sup" => ("infof", "liminf"),
+        _ => return None,
+    };
+    let ([v], Expr::Op { op: found, args }) = (vars, body) else { return None };
+    let [Expr::Cond(set)] = args.as_slice() else { return None };
+    let Formula::Set(SetE::Builder { point, cond: near }) = &**set else { return None };
+    let mut names = Vec::new();
+    near.collect_vars(&mut names);
+    let k = names.into_iter().find(|n| n.ends_with('′')).filter(|_| found == inner)?;
+    let big = |or: bool, v: &str, cond: &Formula, body: Formula| Formula::Big { or, vars: Expr::Var(v.into()), cond: Box::new(cond.clone()), body: Box::new(body) };
+    let dummy = Formula::Ne(point.clone(), Expr::Num(0.0));
+    let net = crate::views::nets::read(&big(op == "liminf", v, cond, big(op == "limsup", &k, near, dummy)), &crate::expand::sliders())?;
+    let crate::views::nets::To::Index = net.to else { return None };
+    // 数の列の極限の番号の文字は n
+    let body = point.substitute(&|w: &str| (w == k).then(|| Expr::Var("n".into())));
+    Some(Expr::Binder { op: op.into(), var: "n".into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(body) })
+}
+
+/// 実数の文字 t の上極限・下極限の集合（$\limsup_{t\to a}A_t=\bigcap_{r>0}\bigcup_{0<\lvert t-a\rvert<r}A_t$。文書 34）
+fn net_sets(upper: bool, t: &str, to: &Expr, side: i32, body: SetE) -> SetE {
+    let (vars, _, body) = crate::views::families::index_apart(Expr::Var(t.into()), Formula::True, Formula::Set(body));
+    let Expr::Var(t) = vars else { return SetE::Empty };
+    let f = crate::views::nets::definition(upper, &t, to, side, body);
+    crate::logic::as_set(&f).unwrap_or(SetE::Builder { point: Expr::Var("x".into()), cond: Box::new(f) })
+}
+
 /// $\limsup A_n = \bigcap_n \bigcup_{k \ge n} A_k$・$\liminf A_n = \bigcup_n \bigcap_{k \ge n} A_k$（ある番号から先だけで決まる）
 fn tail_sets(upper: bool, n: &str, body: SetE) -> SetE {
     // 内側の番号（n と、中身の文字とぶつからない名前）
-    let mut used = vec![n.to_string()];
-    Formula::Set(body.clone()).collect_vars(&mut used);
-    let k = ["k", "j", "m", "l", "q"].iter().find(|c| !used.iter().any(|u| u == *c)).map_or("kk".to_string(), |c| c.to_string());
+    // 中で束縛した文字とも分ける（$\{\frac kn\mid k\in\mathbb Z\}$ の n を k に替えると、違う集合になる）
+    let whole = Formula::Set(body.clone());
+    let k = ["k", "j", "m", "l", "q"].iter().find(|c| **c != n && !crate::views::nets::written(&whole, c)).map_or("kk".to_string(), |c| c.to_string());
     let renamed = body.rewrite_exprs(&|e| matches!(e, Expr::Var(v) if v == n).then(|| Expr::Var(k.clone())));
     let natural = |v: &str| Formula::In(Expr::Var(v.into()), SetE::Numbers('ℕ'));
     let after = Formula::Chain(Chain { exprs: vec![Expr::Var(k.clone()), Expr::Var(n.into())], rels: vec![Rel::Ge], pos: vec![0, 0] });

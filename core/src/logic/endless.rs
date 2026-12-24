@@ -19,6 +19,7 @@ use crate::exact::poly::{rational_roots, Poly};
 use crate::exact::Budget;
 use crate::functions::Func;
 use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
+use crate::views::nets::{Net, To};
 
 /// 1 つずつ書く、初めの番号の数の限り
 const FEW: i64 = 64;
@@ -412,6 +413,16 @@ fn index_of(n: &str, cond: &Formula, params: &Params) -> Option<(Index, Option<(
     Some(if step == 1 { (Index { from: Some(from) }, None) } else { (Index { from: Some(0) }, Some((from, step))) })
 }
 
+/// 番号 `from` から先の全部で正の、0 に減っていく式か
+pub(crate) fn falls_to_zero(e: &Expr, n: &str, from: i64, params: &Params) -> bool {
+    trend(e, n, from, params).is_some_and(|t| t.from == from && t.way == -1 && matches!(&t.goal, Goal::Value(g) if sign(g, params) == Some(0)))
+}
+
+/// いくらでも大きくなる番号の式か
+pub(crate) fn rises_without_end(e: &Expr, n: &str, from: i64, params: &Params) -> bool {
+    trend(e, n, from, params).is_some_and(|t| matches!(t.goal, Goal::Far(true)))
+}
+
 /// 番号の範囲に終わりが無いか
 pub(crate) fn is_endless(n: &str, cond: &Formula, params: &Params) -> bool {
     index_of(n, cond, params).is_some()
@@ -445,6 +456,102 @@ impl Eraser<'_> {
         let tree = self.tree(&body, &n, true, depth + 1);
         self.starts.pop();
         self.erase(or, &tree?, &n, index)
+    }
+
+    /// 集合の極限（⋂_n ⋃_{k≥n}・⋂_{r>0} ⋃_{0<t<r} など）の条件
+    fn net(&mut self, net: &Net, depth: usize) -> Option<Formula> {
+        if let Some(s) = crate::views::measure::net_set(net, &self.x, self.params) {
+            return Some(Formula::In(var(&self.x), s));
+        }
+        let To::Index = net.to else { return None };
+        let n = self.fresh(&net.letter);
+        let body = super::substitute(&net.body, &|v: &str| (v == net.letter).then(|| var(&n)));
+        self.starts.push((n.clone(), Some(FEW)));
+        let tree = self.tree(&body, &n, true, depth + 1);
+        self.starts.pop();
+        self.tail(net.upper, &tree?, &n)
+    }
+
+    /// 番号 n が大きい所での木の条件: 限り無く多くの番号で（`upper`）・ある番号から先ずっと。
+    /// 端の比べは、点ごとにある番号から先で変わらない。式の値の集まり（格子）だけが、入ったり出たりし続ける
+    fn tail(&self, upper: bool, t: &Tree, n: &str) -> Option<Formula> {
+        fn wobbles(t: &Tree) -> bool {
+            match t {
+                Tree::Image(_) => true,
+                Tree::And(v) | Tree::Or(v) => v.iter().any(wobbles),
+                _ => false,
+            }
+        }
+        match t {
+            Tree::Fixed(f) => Some(f.clone()),
+            Tree::Leaf { u, c, above, strict } => {
+                let t = trend(c, n, 1, self.params)?;
+                match t.goal {
+                    // 広がっていく端は、近づく先を取らない
+                    Goal::Value(c) => {
+                        let wider = t.way * if *above { -1 } else { 1 } > 0;
+                        plain(&Tree::Leaf { u: u.clone(), c, above: *above, strict: if t.way == 0 { *strict } else { wider } })
+                    }
+                    Goal::Far(up) if up != *above => super::domain(u),
+                    Goal::Far(_) => Some(Formula::False),
+                }
+            }
+            Tree::And(v) | Tree::Or(v) => {
+                let or = matches!(t, Tree::Or(_));
+                // limsup(A ∪ B) = limsup A ∪ limsup B、liminf(A ∩ B) = liminf A ∩ liminf B。逆の組は、続けて変わるものが 1 つまで
+                if or != upper && v.iter().filter(|t| wobbles(t)).count() > 1 {
+                    return None;
+                }
+                Some(join(or, v.iter().map(|t| self.tail(upper, t, n)).collect::<Option<_>>()?))
+            }
+            Tree::Image(i) => {
+                let all = |from: i64| self.shared(i, n, Index { from: Some(from) });
+                // 初めの番号を変えて同じなら、番号の初めによらない式から来ている（格子の倍・符号だけが初めの番号を使う）
+                // 2ⁿ の値がちょうど書けるように、遠い番号から順に試す
+                let both = [(FEW, FEW + 7), (8, 11), (2, 3)].into_iter().find_map(|(a, b)| Some((all(a)?, all(b)?)))?;
+                if !upper && both.0 == both.1 {
+                    return Some(both.0);
+                }
+                // 係数がいくらでも大きくなる u(n)ℤ は、0 のほかの数を何度も取らない
+                if upper && both.0 == both.1 && self.spreads(i, n) {
+                    return Some(both.0);
+                }
+                // 広がっていく格子 ℤ/2ⁿ は、上極限と下極限が同じ
+                self.met(i, n)
+            }
+        }
+    }
+
+    /// 式の値の集まりの、限り無く多くの番号で入る数の条件
+    fn met(&self, i: &Image, n: &str) -> Option<Formula> {
+        let settled = i.names.iter().all(|(p, _)| {
+            // 係数の符号が、もう変わらない
+            let Some(u) = crate::diff::diff(&i.value, p).ok().filter(|u| !u.uses_var(p)) else { return true };
+            ratio(&u, n, self.params).is_none_or(|(a, b)| sign_from(&a, FEW, false).is_some() && sign_from(&b, FEW, false).is_some())
+        });
+        let from = |from: i64| {
+            let mut i = i.clone();
+            i.names.push((n.into(), Index { from: Some(from) }));
+            reduced(&i, &var(&self.x), self.params)
+        };
+        let ((l, f), (m, g)) = (from(FEW)?, from(FEW + 7)?);
+        if !settled || l != m || f != g {
+            return None;
+        }
+        // 判定では格子に、図では番号も動かした内包に
+        if self.judging || !l.dense() || l == Lattice::rationals() {
+            return Some(join(false, vec![Formula::In(var(&self.x), l.set()?), f]));
+        }
+        let mut i = i.clone();
+        i.names.push((n.into(), Index { from: Some(1) }));
+        self.collected(&i)
+    }
+
+    /// 整数 1 つの係数の大きさが、番号とともにいくらでも大きくなるか
+    fn spreads(&self, i: &Image, n: &str) -> bool {
+        let [(p, _)] = i.names.as_slice() else { return false };
+        let u = crate::diff::diff(&i.value, p).ok().filter(|u| !u.uses_var(p));
+        u.and_then(|u| trend(&u, n, 1, self.params)).is_some_and(|t| matches!(t.goal, Goal::Far(_)))
     }
 
     /// 条件（`yes` が偽なら、その否定）を、番号 n のある所で分けた木に
@@ -963,7 +1070,11 @@ impl Eraser<'_> {
             Formula::And(v) => list(v).map(|v| join(false, v)),
             Formula::Or(v) => list(v).map(|v| join(true, v)),
             Formula::Not(a) => self.formula(a, depth + 1).map(|a| Formula::Not(Box::new(a))),
-            Formula::Big { or, vars, cond, body } => self.big(*or, vars, cond, body, depth + 1),
+            Formula::Big { .. } | Formula::Quant { .. } => match (crate::views::nets::read(f, self.params), f) {
+                (Some(net), _) => self.net(&net, depth + 1),
+                (None, Formula::Big { or, vars, cond, body }) => self.big(*or, vars, cond, body, depth + 1),
+                _ => None,
+            },
             Formula::In(p, s) if matches!(p, Expr::Var(v) if *v == self.x) => self.set(s, depth + 1).map(|s| Formula::In(p.clone(), s)),
             _ => None,
         }
@@ -983,7 +1094,7 @@ impl Eraser<'_> {
             SetE::Diff(a, b) => two(a, b).map(|(a, b)| SetE::Diff(a, b)),
             SetE::SymDiff(a, b) => two(a, b).map(|(a, b)| SetE::SymDiff(a, b)),
             SetE::Complement(a) => self.set(a, depth + 1).map(|a| SetE::Complement(Box::new(a))),
-            SetE::Builder { point: Expr::Var(v), cond } if s.has_big() => {
+            SetE::Builder { point: Expr::Var(v), cond } if s.has_big() || crate::views::nets::nested(s) => {
                 let x = self.fresh("x");
                 let cond = super::substitute(cond, &|w: &str| (w == v).then(|| var(&x)));
                 let before = std::mem::replace(&mut self.x, x);
@@ -1496,7 +1607,7 @@ pub(crate) fn judged(s: &SetE, params: &Params) -> SetE {
 
 /// 番号の消せる ⋃・⋂ を消した集合（図のため。式の値の集まりは、番号も動かした内包のまま）。消せる所が無ければ None
 pub(crate) fn drawn(s: &SetE, params: &Params) -> Option<SetE> {
-    if !s.has_big() {
+    if !s.has_big() && !crate::views::nets::nested(s) {
         return None;
     }
     Eraser::new(params, false).set(s, 0).filter(|t| !t.has_big())

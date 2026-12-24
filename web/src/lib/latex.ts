@@ -1168,6 +1168,8 @@ class Converter {
   private pv = false
   /** 直前に読んだ関数の名前（\sin・\log_2・\operatorname{sinc}）の次の字句の位置（[`endsBareArgument`]） */
   private bareFrom = -1
+  /** 直前の ⋃・⋂ の添字（\bigcup_{r>0}\bigcap_{r<t} の内側で動く文字を決める） */
+  private outerIndex: string | undefined
 
   private toks: Token[]
 
@@ -3180,19 +3182,27 @@ class Converter {
             this.out += ` @${op}(${cond}; ⊤) `
             return
           }
+          // \bigcup_{r>0}\bigcap_{r<t} の内側で動くのは、外の r でないほう
+          const pair = big ? /^\s*([A-Za-z]\w*|\{\w+\})\s*(?:<=|<|>=|>)\s*([A-Za-z]\w*|\{\w+\})\s*$/.exec(cond) : null
           const v =
+            (pair && pair[1] === this.outerIndex && pair[2] !== this.outerIndex ? pair[2] : undefined) ??
             (listed && new Set(listed).size === listed.length ? `(${listed.join(',')})` : undefined) ??
             cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣⊆⊂⊊]/)?.[1] ??
             // 空でない部分集合を動く和 \sum_{\emptyset\ne J\subseteq S}（文書 21 の RD14。計算エンジンが部分集合を並べる）
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
             cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
+            // 近づく先のまわり \bigcup_{0<|t-a|<r}・\bigcup_{|t|<r}（集合の極限の定義。文書 34）
+            (big ? cond.match(/^\s*(?:0\s*<\s*)?abs\(\s*([A-Za-z]\w*|\{\w+\})\s*(?:[-+][^()]*)?\)\s*(?:<=|<)/)?.[1] : undefined) ??
+            // ギリシャ文字の \bigcap_{\varepsilon>0}
+            (big ? (cond.match(/^\s*(\{\w+\})\s*(?:∈|<=|<|>=|>)/) ?? cond.match(/^[^,]*?(?:<=|<|>=|>)\s*(\{\w+\})\s*(?:<=|<|>=|>)/))?.[1] : undefined) ??
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
             cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
           this.out += ` @${op}(${v}; ${cond}) `
+          this.outerIndex = big ? v : undefined
           return
         }
         // 外冪 \bigwedge^{p} V（下付きなし。文書 21 の RD14）: 抽象の記号なので、計算エンジンが「計算できません」と言う
@@ -6090,7 +6100,7 @@ const NEGATED: Record<string, string> = {
 
 /**
  * 意味を付けた記号の書き換え（文書 21 の RD14）: `\not\subset` → `\nsubset`（`\not\in`・`\not=` も）、
- * `\overline{\lim}`・`\varlimsup` → `\limsup`、`\underline{\lim}`・`\varliminf` → `\liminf`、
+ * `\overline{\lim}`・`\varlimsup` → `\limsup`、`\underline{\lim}`・`\varliminf` → `\liminf`（線の下に範囲まで入れた `\overline{\lim_{n\to\infty}}` も）、
  * 黒板太字の 1 `\mathbb{1}`・`\mathbb 1`（指示関数）→ `\mathbf{1}`（RD3 の `\mathbf 1_S` と同じ文）
  */
 function symbolNotations(toks: Token[]): Token[] {
@@ -6106,6 +6116,16 @@ function symbolNotations(toks: Token[]): Token[] {
       out.push(t === '\\overline' ? '\\limsup' : '\\liminf')
       k += 3
       continue
+    }
+    if ((t === '\\overline' || t === '\\underline') && toks[k + 1] === '{' && toks[k + 2] === '\\lim' && (toks[k + 3] === '_' || toks[k + 3] === '\\limits')) {
+      // 線の下に、\lim とその下付きだけがあるとき
+      const sub = toks[k + 3] === '\\limits' ? k + 4 : k + 3
+      const end = closingBrace(toks, k + 1)
+      if (toks[sub] === '_' && toks[sub + 1] === '{' && end > 0 && closingBrace(toks, sub + 1) === end - 1) {
+        out.push(t === '\\overline' ? '\\limsup' : '\\liminf', ...toks.slice(k + 3, end))
+        k = end
+        continue
+      }
     }
     if (t === '\\varlimsup' || t === '\\varliminf') {
       out.push(t === '\\varlimsup' ? '\\limsup' : '\\liminf')

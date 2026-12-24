@@ -73,6 +73,7 @@ pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
 pub mod measure;
 pub(crate) mod neighborhood;
+pub(crate) mod nets;
 pub mod numbers;
 pub mod partition;
 pub(crate) mod plane_transform;

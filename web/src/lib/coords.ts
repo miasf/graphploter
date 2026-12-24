@@ -421,6 +421,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   const bound = boundInSets(t)
   // ∀r>0 … のように量化された r・θ も座標ではない（文書 31 の文の行）
   for (const m of t.matchAll(/@(?:forall|exists|unique)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
+  // \bigcap_{r>0}\bigcup_{0<t<r}A_t の r も（集合の極限の定義。文書 34）
+  for (const m of t.matchAll(/@(?:bigcup|bigcap)\(\s*\{?([A-Za-z]+)\}?\s*;/g)) bound.add(ALIAS[m[1]] ?? m[1])
   if (['r', 'theta', 'phi', 'rho'].some((n) => bound.has(n))) return null
   const free = (n: string) => used.has(n) && !defined.has(n)
   // r だけの式（z = sin r・r = 2）も、x・y を使っていなければ（r x のようにスライダーの r かもしれない式でなければ）
