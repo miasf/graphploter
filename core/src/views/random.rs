@@ -1003,10 +1003,83 @@ fn one_moment(x: &mut Expander, e: Expr, what: Statistic) -> Result<Expr, String
     if exact.as_ref().and_then(|e| constant_or_nan(e, x.params)).is_some_and(f64::is_nan) {
         return Err(format!("この乱数の{}は有限になりません（裾が重すぎます）", if what == Statistic::Var { "分散" } else { "平均" }));
     }
+    // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
+    if exact.is_none() {
+        let endless = |power: i32| endless_moment(&e, power, x.params);
+        if endless(1) {
+            return Err("この量の平均は有限になりません（大きさ × 密度の積分が収束しません）".into());
+        }
+        if endless(2) {
+            if what == Statistic::Var {
+                return Err("この量の分散は有限になりません（2 乗 × 密度の積分が収束しません）".into());
+            }
+            crate::expand::add_note("この量の分散は有限でないので、± は誤差の目安になりません");
+        }
+    }
     match summarize(x, vec![e], what, exact)? {
         Val::S(s) => Ok(s),
         Val::Fn { .. } => Err("内部エラー: 平均が関数になりました".into()),
     }
+}
+
+/// 乱数 1 つだけの量 g(X) で、$\int\lvert g\rvert^{\text{power}}\cdot$ 密度 が発散すると分かるか（連続の分布だけ。分からなければ false）。
+/// 式から見つけた特異点と分布の範囲の端は [`crate::quad::end_check`]、無限の裾は対数の増え方で見る
+fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
+    const X: &str = "#draw";
+    let mut nodes: Vec<Expr> = Vec::new();
+    walk(e, &mut |n| {
+        let hit = is_draw(n);
+        if hit && !nodes.contains(n) {
+            nodes.push(n.clone());
+        }
+        hit
+    });
+    let [node] = nodes.as_slice() else { return false };
+    let Some((law, mean)) = law_of_node(node) else { return false };
+    if law.discrete() {
+        return false;
+    }
+    let g = e.rewrite(&|n| (n == node).then(|| Expr::Var(X.into())));
+    if random(&g) {
+        return false;
+    }
+    let Ok(prog) = crate::eval::Program::compile_with(&g, &[X], params) else { return false };
+    let value = |xs: &[f64]| {
+        let mut out = vec![0.0; xs.len()];
+        prog.eval_batch_real(&[xs], &mut out);
+        out
+    };
+    let sd = law.var().sqrt();
+    if !(sd > 0.0 && sd.is_finite() && mean.is_finite()) {
+        return false;
+    }
+    let (a, b) = match law {
+        Dist::Uniform { a, b } => (a, b),
+        Dist::Beta { .. } => (0.0, 1.0),
+        Dist::Exp { .. } | Dist::Gamma { .. } => (0.0, f64::INFINITY),
+        _ => (f64::NEG_INFINITY, f64::INFINITY),
+    };
+    let (lo, hi) = (a.max(mean - 12.0 * sd), b.min(mean + 12.0 * sd));
+    let mut f = |xs: &[f64], out: &mut [f64]| {
+        for ((o, v), x) in out.iter_mut().zip(value(xs)).zip(xs) {
+            *o = v.abs().powi(power) * law.pdf(*x);
+        }
+    };
+    let mut points = crate::breakpoints::find(&g, X, params, lo, hi).points;
+    points.extend([a, b].into_iter().filter(|c| c.is_finite()));
+    let burst = |t: Option<crate::quad::Trouble>| matches!(t, Some(crate::quad::Trouble::Diverges { .. }));
+    if points.iter().take(64).any(|&c| {
+        let h = 1e-2 * sd;
+        (c < b && burst(crate::quad::end_check(&mut f, c, 1.0, h))) || (c > a && burst(crate::quad::end_check(&mut f, c, -1.0, h)))
+    }) {
+        return true;
+    }
+    // 裾: |x| を増やしても ln(|g|^power · 密度) が −ln|x| より速く減らない
+    [(b, 1.0), (a, -1.0)].into_iter().filter(|e| e.0.is_infinite()).any(|(_, dir)| {
+        let xs: Vec<f64> = [10.0, 14.0, 18.0, 22.0, 26.0].iter().map(|k| mean + dir * k * sd).collect();
+        let size: Vec<f64> = value(&xs).iter().zip(&xs).map(|(v, x)| f64::from(power) * v.abs().ln() + law.pdf(*x).ln() + x.abs().ln()).collect();
+        size.iter().all(|v| !v.is_nan() && *v > f64::NEG_INFINITY) && size.windows(2).all(|w| w[1] >= w[0] - 1e-6 || w[1] == f64::INFINITY)
+    })
 }
 
 /// [`constant`] と同じで、値が有限でなければ `NaN` を返す
@@ -1385,24 +1458,86 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
     }
     let mut out: Option<Expr> = None;
     for r in ranges {
-        let high = r.high.map_or(Some(num(1.0)), |(v, s)| cdf(&r.node, v, s))?;
-        let low = match r.low {
-            Some((v, s)) => Some(cdf(&r.node, v, !s)?),
-            None => None,
+        let p = match (r.low, r.high) {
+            // |X| ≥ q: 下の裾 ＋ 上の裾（中の確率を 1 から引くと、遠い裾で桁が落ちる）
+            (Some((l, sl)), Some((h, sh))) if r.outside => call(Func::Min, vec![add(cdf(&r.node, l, !sl)?, tail(&r.node, h, !sh)?), num(1.0)]),
+            (low, high) => {
+                let p = between(&r.node, low, high, params)?;
+                if r.outside { sub(num(1.0), p) } else { p }
+            }
         };
-        let mut p = match low {
-            Some(low) => call(Func::Max, vec![sub(high, low), num(0.0)]),
-            None => high,
-        };
-        if r.outside {
-            p = sub(num(1.0), p);
-        }
         out = Some(match out {
             Some(q) => mul(q, p),
             None => p,
         });
     }
     out
+}
+
+/// 乱数の節が下の端・上の端（値, 端を含まないか）の間にある確率の式。上の裾は累積を 1 から引かずに裾の式で（$P(X > 9)$ の
+/// $1 - \Phi(9)$ は 0 になる）、両端が平均より上なら裾どうしの差で求める
+fn between(node: &Expr, low: Option<(Expr, bool)>, high: Option<(Expr, bool)>, params: &Params) -> Option<Expr> {
+    let positive = |e: Expr| call(Func::Max, vec![e, num(0.0)]);
+    let (low, high) = match (low, high) {
+        (None, None) => return Some(num(1.0)),
+        (None, Some((v, s))) => return cdf(node, v, s),
+        (Some((v, s)), None) => return tail(node, v, s),
+        (Some(l), Some(h)) => (l, h),
+    };
+    let lower = positive(sub(cdf(node, high.0.clone(), high.1)?, cdf(node, low.0.clone(), !low.1)?));
+    let Some((law, mean)) = law_of_node(node) else { return Some(lower) };
+    let upper = positive(sub(tail(node, low.0.clone(), low.1)?, tail(node, high.0.clone(), !high.1)?));
+    // 山に比べてとても狭い範囲は、どちらの差でも桁が落ちるので、真ん中の密度 × 幅（幅の 2 乗の誤差しかない）
+    if let (Some(a), Some(b), Some(sd)) = (constant(&low.0, params), constant(&high.0, params), Some(law.var().sqrt())) {
+        if !law.discrete() && a < b && b - a < 1e-6 * sd {
+            if let (Some(p), Some(q)) = (constant(&lower, params), constant(&upper, params)) {
+                let thin = law.pdf(0.5 * (a + b)) * (b - a);
+                if thin.is_finite() && (thin - p.max(q)).abs() <= 1e-9 {
+                    return Some(num(thin));
+                }
+            }
+        }
+    }
+    Some(when(sub(low.0, num(mean)), upper, lower))
+}
+
+/// 表でない分布と、その平均
+fn law_of_node(node: &Expr) -> Option<(Dist, f64)> {
+    let Expr::Call(Func::RandAt, args) = node else { return None };
+    let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
+    if *kind as usize == FROM_TABLE {
+        return None;
+    }
+    let d = dist(*kind as usize, *a, *b)?;
+    let mean = d.mean();
+    Some((d, mean))
+}
+
+/// 乱数の節の上の裾 $P(X > v)$（`strict` でなければ $P(X \ge v)$）の式。1 − [`cdf`] にしない（値が $10^{-16}$ より小さいと 0 になる）
+fn tail(node: &Expr, v: Expr, strict: bool) -> Option<Expr> {
+    let Some((law, _)) = law_of_node(node) else { return Some(sub(num(1.0), cdf(node, v, !strict)?)) };
+    let above = |v: Expr| call(Func::Max, vec![v, num(0.0)]);
+    let whole = |v: Expr| if strict { call(Func::Floor, vec![add(v, num(1e-9))]) } else { sub(call(Func::Ceil, vec![sub(v, num(1e-9))]), num(1.0)) };
+    Some(match law {
+        Dist::Normal { mean, var } if var > 0.0 => mul(num(0.5), call(Func::Erfc, vec![div(sub(v, num(mean)), num((2.0 * var).sqrt()))])),
+        Dist::Normal { .. } => return None,
+        Dist::Uniform { a, b } => call(Func::Min, vec![above(div(sub(num(b), v), num(b - a))), num(1.0)]),
+        Dist::Exp { rate } => call(Func::Exp, vec![mul(num(-rate), above(v))]),
+        Dist::Gamma { k, theta } => call(Func::GammaRegQ, vec![num(k), div(above(v), num(theta))]),
+        Dist::Beta { a, b } => call(Func::BetaReg, vec![call(Func::Min, vec![above(sub(num(1.0), v)), num(1.0)]), num(b), num(a)]),
+        Dist::Poisson { rate } => {
+            // P(X > m) = P(m + 1, λ)（下側の正則化したガンマ）
+            let m = whole(v);
+            when(m.clone(), call(Func::GammaRegP, vec![add(above(m), num(1.0)), num(rate)]), num(1.0))
+        }
+        Dist::Binomial { n, p } => {
+            // P(X > m) = I_p(m + 1, n − m)（0 ≤ m < n）
+            let m = whole(v);
+            let inside = call(Func::Min, vec![above(m.clone()), num(n - 1.0)]);
+            let some = call(Func::BetaReg, vec![num(p), add(inside.clone(), num(1.0)), sub(num(n), inside)]);
+            when(sub(m.clone(), num(n)), num(0.0), if n > 0.0 { when(m, some, num(1.0)) } else { num(1.0) })
+        }
+    })
 }
 
 /// 乱数の節の累積 $P(X \le v)$（`strict` なら $P(X < v)$）の式
