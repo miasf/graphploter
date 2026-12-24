@@ -4889,7 +4889,25 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 
 #### ブール関数の立方体と微分
 
-準備中（BA3）。
+$f(x,y,z)=(x\land\lnot y)\lor z$ のような 0・1 の関数の行は、頂点が 0・1 の組の立方体になる（値 1 が ●、0 が ○）。式の下に影響度と代数標準形が出る。
+サンプルは欄「論理」、キーは「f(x)」の頁「ブール関数」。頂点・辺・面をたたくと、値と微分の札が出る。
+
+| 書き方 | 答え |
+|---|---|
+| $\operatorname{cube}(f)$・$\operatorname{cube}((x\land\lnot y)\lor z)$・$f(x,y,z)=\dots$ の行 | 立方体。2 変数は正方形（3D 表示では値が高さ）、4 変数は大小 2 つの立方体、5 変数からは 1 の個数の段、9 変数からは色の表（⚙「並べ方」で替えられる） |
+| $\frac{\partial f}{\partial x}$・$D_xf$・$f(0,y,z)\oplus f(1,y,z)$・$f(x,y,z)\oplus f(x\oplus1,y,z)$ | $x$ を反転すると値が変わる辺が光る。どの書き方でも同じ絵 |
+| $D_xD_yf$・$f(0,0,z)\oplus f(0,1,z)\oplus f(1,0,z)\oplus f(1,1,z)$ | 4 つの角の値の ⊕ が 1 の面を塗る。3 階は立体 |
+| $D_{(1,1,0)}f$・$D_{e_1}f$・$f((x,y,z)\oplus e_1)$ | 1 の変数を同時に反転した差分。値の違う 2 点を線で結ぶ |
+| $\operatorname{Inf}_x(f)$・$\operatorname{Inf}_1(f)$・$\operatorname{Inf}(f)$ | 影響度 $2^{-n}\#\{v\mid f(v)\ne f(v\oplus e_1)\}$（添字なしは全部の変数の合計）。値と、光る辺 |
+| $2^{-3}\#\{v\in\{0,1\}^3\mid\dots\}=\frac14$・$\sum_{v\in\{0,1\}^2}f(v)=3$ | 有限の範囲の個数・和の値を比べる文。真・偽 |
+| $\operatorname{anf}(f)$・$g(x,y,z)=\operatorname{anf}(f)$ | 代数標準形 $x\oplus z\oplus xy\oplus xz\oplus xyz$。関数としても使える |
+| $\operatorname{maj}(x,y,z)$ | 多数決（引数はいくつでも。偶数個で同じ数なら 0） |
+| $\frac{\partial f}{\partial x}=\lnot y\land\lnot z$（$f$ の行が無いとき） | 解 $f$ の全部の数（16 個）と、その 1 つ。右辺が $x$ で変わるなら、解が無い理由と食い違う組。⚙「解の番号」で全部の解を順に、ボタンで $f$ の行にできる |
+
+- ⚙「光らせる辺」は値が変わる辺を向きごとに、「感度」は頂点ごとの、反転で値が変わる変数の数を丸の大きさで見せる
+- ⚙「点を選んで展開」: 選んだ頂点 $a$ で $f(a\oplus h)=f(a)\oplus\bigoplus_SD_Sf(a)\prod_{i\in S}h_i$ を書き、▶ で変数を 1 つずつ反転する。頂点をたたくと $a$ が替わる
+- 値が 0・1 でない関数（$g(x,y)=x+y$）は、黙って読まずに「g(1, 1) は 2」と言う誤り。$f(x,y)=xy$ の行と微分は、今までどおり数の関数
+- 仕組み: 計算の芯は `core/fieldnum/src/cube.rs`、行の見分けと絵は `core/src/views/cube.rs`。差分の向きは `views/cube/change.rs` が、記号でも定義のままでも同じ形に直す
 
 #### ブール関数のスペクトルと拡張
 

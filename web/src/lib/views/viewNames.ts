@@ -362,7 +362,24 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [{ label: 't∉ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\notin\\mathbb{Q}\\right\\}', ja: 't を無理数だけで動かした点' }],
   },
   // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
-  command('ブール関数', 'cube'), command('ブール関数', 'Inf'), command('ブール関数', 'anf'), command('ブール関数', 'maj'),
+  command('ブール関数', 'cube'),
+  {
+    ...command('ブール関数', 'Inf'), insert: '\\operatorname{Inf}_{x}\\left(#?\\right)', ja: '影響度: 変数 x を反転すると値が変わる割合（空欄は 0・1 の関数の名前。長押しで、全部の変数の合計・定義の形）',
+    variants: [
+      { label: 'Inf(f)', insert: '\\operatorname{Inf}\\left(#?\\right)', ja: '全部の変数の影響度の合計' },
+      { label: '#{f(v)≠f(v⊕e₁)}', insert: '2^{-3}\\#\\left\\{v\\in\\left\\{0,1\\right\\}^{3}\\mid f\\left(v\\right)\\ne f\\left(v\\oplus e_1\\right)\\right\\}', ja: '影響度の定義: 1 番目の変数を反転すると値が変わる組の割合（3 変数の f）' },
+    ],
+  },
+  command('ブール関数', 'anf'),
+  command('ブール関数', 'maj'),
+  {
+    group: 'ブール関数', feature: 'cube', label: 'Dᵥf', insert: 'D_{\\left(#?,#?,#?\\right)}f', ja: 'ブール関数 f の向きつきの差分 f(x) ⊕ f(x ⊕ v)（空欄は 0 か 1。1 の変数を同時に反転する。長押しで 1 つずつ・2 階・右辺から f を求める）',
+    variants: [
+      { label: 'Dₓf', insert: 'D_xf', ja: 'x を反転した差分（ブール微分）' },
+      { label: 'DₓD_yf', insert: 'D_xD_yf', ja: '2 階のブール微分（4 つの角の値の ⊕。面を塗る）' },
+      { label: '∂f/∂x=', insert: '\\frac{\\partial f}{\\partial x}=\\lnot y\\land\\lnot z', ja: '微分がこの式になる f（f の行が無いとき。解の全部の数と、その 1 つ）' },
+    ],
+  },
   command('スペクトル', 'walsh'), command('スペクトル', 'mle'), command('スペクトル', 'Stab'),
   command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
@@ -400,7 +417,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'subspaces',
   'chain',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
-  // 'cube',
+  'cube',
   // 'walsh',
   // 'transitions',
 ]
