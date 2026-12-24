@@ -122,6 +122,12 @@ fn within(v: Vec<Expr>, keep: impl Fn(&Expr) -> Option<bool>) -> Option<Vec<Expr
 fn roots(f: &Formula, z: &str) -> Option<(Vec<(Expr, String)>, bool)> {
     let (a, Rel::Eq, b) = region::single(f)? else { return None };
     let d = super::open(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())));
+    // ほかの文字の入った方程式は、解が文字で変わる
+    let mut names = Vec::new();
+    d.collect_vars(&mut names);
+    if names.iter().any(|n| n != z && !crate::expand::is_slider(n)) {
+        return None;
+    }
     let degree = region::polynomial(&d, z)?.len() - 1;
     if degree == 0 || degree > LISTED {
         return None;
@@ -141,6 +147,20 @@ fn mentions(f: &Formula) -> bool {
         Formula::And(v) | Formula::Or(v) => v.iter().any(mentions),
         Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => mentions(a) || mentions(b),
         f => super::mentions(f),
+    }
+}
+
+/// 複素数を動く ∀・∃ があるか
+pub(super) fn over_complex(f: &Formula) -> bool {
+    match f {
+        Formula::Quant { exists, var, range, body } => {
+            let here = range.as_ref().map_or_else(|| region::complex_range(*exists, var, body).is_some(), |s| is_complex(s));
+            here || over_complex(body)
+        }
+        Formula::Not(a) => over_complex(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(over_complex),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => over_complex(a) || over_complex(b),
+        _ => false,
     }
 }
 
@@ -401,13 +421,23 @@ fn doubt(f: &Formula) -> &'static str {
     }
 }
 
-/// 複素数の集合の入った ∀・∃ の行。ほかの行は None
+/// 条件の中で複素数を動く ∃・∀ のある集合への所属か
+fn deep_member(f: &Formula) -> bool {
+    match f {
+        Formula::In(_, s) => super::has_complex_quantifier(s, 0),
+        Formula::Not(f) => deep_member(f),
+        _ => false,
+    }
+}
+
+/// 複素数の集合の入った ∀・∃ の行と、条件に ∀・∃ のある集合への所属の行。ほかの行は None
 pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) {
+    if !["@exists", "@forall", "@unique", "∈", "∉"].iter().any(|q| source.contains(q)) {
         return None;
     }
     let f = super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?;
-    if !judge::quantified(&f) || !mentions(&f) {
+    let deep = deep_member(&f);
+    if !(judge::quantified(&f) && mentions(&f) || deep) {
         return None;
     }
     let mut free = Vec::new();
@@ -416,7 +446,12 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     crate::views::note_sliders(source, params);
-    let kind = match decide(&f, params) {
+    let found = decide(&f, params);
+    // 複素数を動く変数が無ければ、決まらないときは今までの道でも調べる
+    if found.as_ref().is_none_or(|f| f.truth.is_none()) && !over_complex(&f) && !deep {
+        return None;
+    }
+    let kind = match found {
         Some(Found { truth: Some(t), at, used }) => return judge::report(Answer::Known(t, at), &used, params),
         Some(_) => format!("真偽は決められません（{}）", doubt(&f)),
         None => "真偽は決められません（集合か式を、実部と虚部の条件に直せません）".into(),

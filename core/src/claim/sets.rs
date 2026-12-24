@@ -425,7 +425,8 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
     let (a, b) = plane.as_ref().map_or((a, b), |(p, q)| (p, q));
     let sub = |x: &SetE, y: &SetE| -> Result<Check, String> {
         // 複素数の集合は、まず実部と虚部の条件で正確に（文書 34 の NS4）。決まらなければ、平面の集合どうしの今までの道
-        if let (Some(_), Some((p, q))) = (&plane, complex) {
+        let whole = |(p, q): &&(SetE, SetE)| plane.is_some() || (*p == SetE::Numbers('ℂ')) != (*q == SetE::Numbers('ℂ'));
+        if let Some((p, q)) = complex.filter(whole) {
             let (p, q) = if std::ptr::eq(x, a) { (p, q) } else { (q, p) };
             if let Some((holds, at)) = crate::views::complex_sets::statement::subset(p, q, params) {
                 return Ok(Check::exact(holds, at));

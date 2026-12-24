@@ -224,6 +224,7 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
         },
         Formula::Nand(a, b) => not(and(vec![lower(a)?, lower(b)?])),
         Formula::Nor(a, b) => not(or(vec![lower(a)?, lower(b)?])),
+        Formula::Chain(c) if c.exprs.iter().any(has_arg) => super::condition::sector(&Formula::Chain(Chain { exprs: c.exprs.iter().map(open).collect(), ..c.clone() }))?,
         Formula::Chain(c) => {
             let sides: Vec<(Expr, Expr)> = c.exprs.iter().map(split).collect();
             let mut out: Vec<Formula> = c.exprs.iter().map(defined).collect::<Option<_>>()?;
@@ -265,6 +266,20 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
                 Some(s) => Some(((**s).clone(), (**body).clone())),
                 None => complex_range(*exists, z, body),
             };
+            // 外の複素数の実部・虚部の名前と、z を分けた名前が重なるなら、z の名前を変える
+            let apart = given.as_ref().is_some_and(|(s, body)| {
+                let mut outer = Vec::new();
+                Formula::And(vec![Formula::Set(s.clone()), body.clone()]).collect_vars(&mut outer);
+                is_complex(s) && outer.iter().any(|n| *n == re_name(z) || *n == im_name(z))
+            });
+            let (z, given) = if apart {
+                let new = fresh(z);
+                let body = given.map(|(s, body)| (s, substitute(&body, &|n: &str| (n == z).then(|| var(&new)))));
+                (new, body)
+            } else {
+                (z.clone(), given)
+            };
+            let z = &z;
             // 要素を全部書ける集合は、1 つずつ入れる
             let few = given.as_ref().filter(|(s, _)| is_complex(s)).and_then(|(s, body)| super::statement::few(*exists, z, s, body));
             match given {
@@ -275,6 +290,9 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
                 }
                 Some((s, body)) if is_complex(&s) => {
                     if let Some(f) = exists.then(|| solvable(z, &s, &body)).flatten() {
+                        return Some(f);
+                    }
+                    if let Some(f) = substituted(*exists, z, &s, &body) {
                         return Some(f);
                     }
                     let (x, y) = (re_name(z), im_name(z));
@@ -341,6 +359,55 @@ pub(super) fn complex_range(exists: bool, z: &str, body: &Formula) -> Option<(Se
     }))
 }
 
+fn has_arg(e: &Expr) -> bool {
+    let found = Cell::new(false);
+    open(e).rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Call(Func::Arg, v) if v.iter().any(uses_i)));
+        None
+    });
+    found.get()
+}
+
+/// ∃z ∈ S (方程式 ∧ 残り)・∀z ∈ S (方程式 ∧ 条件 ⇒ 残り) の方程式が z の 1 次式 $c_1z+c_0=0$ なら、z を消した条件:
+/// $c_1\ne0$ なら $z=-c_0/c_1$ を入れ、$c_1=c_0=0$ なら方程式の無い同じ文
+fn substituted(exists: bool, z: &str, s: &SetE, body: &Formula) -> Option<Formula> {
+    let (given, rest) = match body {
+        Formula::Implies(a, b) if !exists => (&**a, Some((**b).clone())),
+        f if exists => (f, None),
+        _ => return None,
+    };
+    let mut items: Vec<Formula> = conjuncts(given).into_iter().cloned().collect();
+    let (k, c) = items.iter().enumerate().find_map(|(k, f)| {
+        let (a, Rel::Eq, b) = single(f)? else { return None };
+        let c = coefficients(&Expr::Bin(BinOp::Sub, Box::new(open(a)), Box::new(open(b))), z)?;
+        (c.len() == 2).then_some((k, c))
+    })?;
+    items.remove(k);
+    // ∀ は、反例のある条件の否定
+    items.extend(rest.map(|f| Formula::Not(Box::new(f))));
+    let zero = |c: &Expr| {
+        let (p, q) = split(c);
+        and(vec![relation(p, Rel::Eq, ZERO), relation(q, Rel::Eq, ZERO)])
+    };
+    let at = bin(BinOp::Div, neg(c[0].clone()), c[1].clone());
+    let mut all = vec![not(zero(&c[1]))];
+    let mut out = Vec::new();
+    if all[0] != Formula::False {
+        all.push(member(&at, s)?);
+        for f in &items {
+            all.push(lower(&substitute(f, &|n: &str| (n == z).then(|| at.clone())))?);
+        }
+        out.push(and(all));
+    }
+    let free = and(vec![zero(&c[1]), zero(&c[0])]);
+    if free != Formula::False {
+        let same = lower(&Formula::Quant { exists: true, var: z.into(), range: Some(Box::new(s.clone())), body: Box::new(and(items)) })?;
+        out.push(and(vec![free, same]));
+    }
+    let found = or(out);
+    Some(if exists { found } else { not(found) })
+}
+
 /// 名前 `names` を動かす ∃（`guard` かつ `body`）・∀（`guard` ならば `body`）。名前 1 つだけの所属は、量化の範囲にする
 fn quantify(exists: bool, names: &[String], guard: Formula, body: Formula) -> Formula {
     match (&guard, &body) {
@@ -373,13 +440,19 @@ fn relation(a: Expr, rel: Rel, b: Expr) -> Formula {
     if a == b {
         return if matches!(rel, Rel::Eq | Rel::Le | Rel::Ge) { Formula::True } else { Formula::False };
     }
-    if let (Expr::Num(x), Expr::Num(y)) = (&a, &b) {
+    // スライダーの無い数どうし
+    let fixed = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.is_empty()
+    };
+    if let Some(k) = (fixed(&a) && fixed(&b)).then(|| sign(&sub(a.clone(), b.clone()))).flatten() {
         let holds = match rel {
-            Rel::Eq => x == y,
-            Rel::Lt => x < y,
-            Rel::Le => x <= y,
-            Rel::Gt => x > y,
-            Rel::Ge => x >= y,
+            Rel::Eq => k == 0,
+            Rel::Lt => k < 0,
+            Rel::Le => k <= 0,
+            Rel::Gt => k > 0,
+            Rel::Ge => k >= 0,
         };
         return if holds { Formula::True } else { Formula::False };
     }
@@ -393,7 +466,7 @@ fn defined(e: &Expr) -> Option<Formula> {
         Expr::Var(_) | Expr::Const(_) => Some(Formula::True),
         _ => {
             let mut out = Vec::new();
-            for f in conjuncts(&crate::logic::defined(&open(e), true)) {
+            for f in conjuncts(&crate::logic::complex_domain(&open(e))?) {
                 out.push(match f {
                     Formula::Ne(a, b) => {
                         let ((p, q), (r, s)) = (split(a), split(b));

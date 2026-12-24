@@ -852,6 +852,12 @@ pub(crate) fn domain(e: &Expr) -> Option<Formula> {
     defined_into(e, false, &crate::expand::sliders(), &mut out).then(|| if out.is_empty() { Formula::True } else { and_of(out) })
 }
 
+/// 展開した式 `e` に複素数の値がある条件。値のある範囲の分からない関数があれば None（文書 34 の NS4）
+pub(crate) fn complex_domain(e: &Expr) -> Option<Formula> {
+    let mut out = Vec::new();
+    defined_into(e, true, &crate::expand::sliders(), &mut out).then_some(Formula::And(out))
+}
+
 /// [`defined`] の中身。分からない関数があれば偽
 fn defined_into(e: &Expr, complex: bool, ps: &crate::eval::Params, out: &mut Vec<Formula>) -> bool {
     use crate::functions::Func as F;

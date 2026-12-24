@@ -342,6 +342,9 @@ fn different_ways_to_write_the_same_set() {
             ("⦃2z+i∣(z∈ℂ)∧(abs(z)<1)⦄=⦃z∣(z∈ℂ)∧(abs(z-i)<1)⦄", false),
             ("⦃(1)/(z)∣(z∈ℂ)∧(abs(z)>1)⦄=⦃z∣(z∈ℂ)∧(0<abs(z)<1)⦄", true),
             ("ℝ+iℝ=⦃a+bi∣a,b∈ℝ⦄", true),
+            ("⦃z∣(z∈ℂ)∧(0<arg z<(pi)/(4))⦄=⦃z∣(z∈ℂ)∧(0<Im z<Re z)⦄", true),
+            ("⦃z∣(z∈ℂ)∧(0<=arg z<(pi)/(4))⦄=⦃z∣(z∈ℂ)∧(0<Im z<Re z)⦄", false),
+            ("⦃re^(it)∣r>0,0<t<(pi)/(3)⦄=⦃z∣(z∈ℂ)∧(0<arg z<(pi)/(3))⦄", true),
             ("ℝ+iℤ⊆⦃a+bi∣a,b∈ℤ⦄", false),
             ("⦃t+ti∣t∈ℝ⦄⊆⦃z∣(z∈ℂ)∧(Re z=Im z)⦄", true),
             ("⦃t+t^(2)i∣t∈ℝ⦄⊆⦃z∣(z∈ℂ)∧(Im z>=0)⦄", true),
@@ -350,6 +353,27 @@ fn different_ways_to_write_the_same_set() {
             ("@bigcap(n; n>=1) ⦃z∣(z∈ℂ)∧(abs(z)<1+(1)/(n))⦄=⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄", true),
         ],
     );
+}
+
+/// 条件の中で複素数を動く ∃・∀
+#[test]
+fn quantifiers_in_the_condition() {
+    check("⦃w∣(w∈ℂ)∧(@exists(z∈ℂ) w=z^(2))⦄", &[("-1∈A", true), ("A=ℂ", true)]);
+    // 1 次の方程式で決まる変数・決まらない変数
+    check("⦃z∣(z∈ℂ)∧(@forall(w∈ℂ) (w=iz⇒Re w>0))⦄", &[("-i∈A", true), ("i∈A", false), ("⦃w∣(w∈ℂ)∧(Im w<0)⦄=A", true)]);
+    // 名前の重なり: 集合の点と、中の ∃ の変数が同じ名前・内と外を入れ替えた名前
+    check("⦃z∣(z∈ℂ)∧(@exists(w∈ℂ) z=w^(2)+1)⦄", &[("i∈A", true), ("@forall(w∈ℂ) w∈A", true), ("@forall(z∈A) @exists(w∈A) z=w^(2)", true)]);
+    check("⦃z∣(z∈ℂ)∧(@forall(w∈ℂ) abs(zw)=abs(w))⦄", &[("i∈A", true), ("2∈A", false)]);
+    check("⦃z∣(z∈ℂ)∧(@exists(w∈ℂ) (z=2w∧abs(w)<1))⦄", &[("i∈A", true), ("2∈A", false), ("(3)/(2)∈A", true), ("A⊆⦃w∣(w∈ℂ)∧(abs(w)<2)⦄", true), ("⦃w∣(w∈ℂ)∧(abs(w)<=2)⦄⊆A", false)]);
+    check("⦃w∣(w∈ℂ)∧(@exists(z∈ℂ) zw=1)⦄", &[("0∈A", false), ("i∈A", true), ("A=ℂ", false), ("A⊆ℂ∖⦃0⦄", true)]);
+}
+
+/// ℂ と、数直線の集合
+#[test]
+fn the_plane_and_sets_on_the_real_line() {
+    check("⦃x∣0<=x<=1⦄", &[("A=ℂ", false), ("A⊆ℂ", true), ("ℂ⊆A", false)]);
+    check("⦃x∣x∈ℝ,x^(2)<2⦄", &[("A=ℂ", false), ("A⊆ℂ", true)]);
+    rows(&Sets::new(), &[("ℝ⊆ℂ", true), ("ℂ⊆ℝ", false), ("(ℝ∪ℂ)=ℂ", true), ("ℂ∖ℝ⊆ℂ", true), ("ℂ⊆ℂ∖ℝ", false)]);
 }
 
 /// 例と反例は、複素数で書く

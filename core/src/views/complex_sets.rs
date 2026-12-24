@@ -363,7 +363,8 @@ fn closed(s: &SetE) -> Option<SetE> {
 
 fn condition_set(s: &SetE) -> Option<SetE> {
     let (x, y) = (var(re_name("z")), var(im_name("z")));
-    let f = region::region(s, &x, &y).filter(region::is_closed)?;
+    // 条件の中に複素数を動く ∃・∀ があるなら、実数の ∃・∀ が残ってもよい（今までの道は、実数だけを動かす）
+    let f = region::region(s, &x, &y).filter(|f| region::is_closed(f) || has_complex_quantifier(s, 0))?;
     Some(on_condition(x, y, f))
 }
 
@@ -397,11 +398,23 @@ fn on_condition(x: Expr, y: Expr, f: Formula) -> SetE {
     }
 }
 
+/// 条件の中に、複素数を動く ∃・∀ があるか（名前の定義もたどる）
+fn has_complex_quantifier(s: &SetE, depth: usize) -> bool {
+    let go = |s: &SetE| has_complex_quantifier(s, depth + 1);
+    match s {
+        SetE::Builder { cond, .. } => statement::over_complex(cond),
+        SetE::Named(n) => depth < DEPTH && crate::expand::set_def_written(n).is_some_and(|d| go(&d)),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
+        SetE::Complement(a) => go(a),
+        _ => false,
+    }
+}
+
 /// 要素が式の、複素数の集合があるか
 fn has_image(s: &SetE, depth: usize) -> bool {
     let go = |s: &SetE| has_image(s, depth + 1);
     match s {
-        SetE::Builder { point, .. } => !matches!(point, Expr::Var(_) | Expr::Tuple(_)) && is_complex(s),
+        SetE::Builder { point, cond } => is_complex(s) && (!matches!(point, Expr::Var(_) | Expr::Tuple(_)) || statement::over_complex(cond)),
         SetE::Named(n) => depth < DEPTH && crate::expand::set_def_written(n).is_some_and(|d| go(&d)),
         SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
         SetE::Complement(a) => go(a),

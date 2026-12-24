@@ -46,15 +46,22 @@ pub(crate) enum Answer {
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
+    // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
+    if let Some(p) = apart(|| crate::views::complex_sets::statement::row(source, params)) {
+        return Some(p);
+    }
     // S ≠ ∅ も、∃ の文（文書 33 の TI2）
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return None;
     }
-    // ほかの道で試したときの注（積分の近似など）は、この道の答えには付けない
+    apart(|| statement(source, params, stated))
+}
+
+/// ほかの道で試したときの注（積分の近似など）を、この道の答えには付けずに調べる。受けなければ、注を戻す
+fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Plot, String>> {
     let before = crate::expand::notes();
     crate::expand::clear_notes();
-    // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
-    let out = crate::views::complex_sets::statement::row(source, params).or_else(|| statement(source, params, stated));
+    let out = run();
     if out.is_none() {
         crate::expand::clear_notes();
         before.iter().for_each(|n| crate::expand::add_note(n));

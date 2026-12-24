@@ -485,21 +485,45 @@ pub(super) fn wedge(x: &Expr, y: &Expr, lo: (f64, &Expr, bool), hi: (f64, &Expr,
     cone.narrow((lo.1, lo.0, lo.2), (hi.1, hi.0, hi.2))
 }
 
+/// cos v の、π/6・π/4 の倍数（0・±1 になる所を除く）での値
+fn exact_cos(v: f64) -> Option<Expr> {
+    let root = |k: f64| bin(BinOp::Div, call(Func::Sqrt, Expr::Num(k)), Expr::Num(2.0));
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-14;
+    let c = v.cos();
+    let size = if near(c.abs(), 0.5) {
+        bin(BinOp::Div, Expr::Num(1.0), Expr::Num(2.0))
+    } else if near(c.abs(), 0.5f64.sqrt()) {
+        root(2.0)
+    } else if near(c.abs(), 0.75f64.sqrt()) {
+        root(3.0)
+    } else {
+        return None;
+    };
+    Some(if c < 0.0 { neg(size) } else { size })
+}
+
+/// 偏角と数の比べ（$0<\arg z<\frac\pi4$）を、扇の条件に。偏角が残る形なら None
+pub(super) fn sector(f: &Formula) -> Option<Formula> {
+    let f = real(f);
+    let left = std::cell::Cell::new(false);
+    let f = f.rewrite_exprs(&|e| {
+        Some(e.rewrite(&|x| {
+            left.set(left.get() || matches!(x, Expr::Call(Func::Arg, _)));
+            match x {
+                Expr::Call(g @ (Func::Cos | Func::Sin), v) if v.len() == 1 => constant(&v[0]).and_then(|v| exact_cos(if *g == Func::Cos { v } else { v - PI / 2.0 })),
+                _ => None,
+            }
+        }))
+    });
+    (!left.get()).then_some(f)
+}
+
 impl Cone<'_> {
     fn direction(&self, e: &Expr, v: f64) -> (Expr, Expr) {
         if !self.exact || constant(e).is_none() {
             return direction(e, v);
         }
-        let root = |k: f64| bin(BinOp::Div, call(Func::Sqrt, Expr::Num(k)), Expr::Num(2.0));
-        let half = || bin(BinOp::Div, Expr::Num(1.0), Expr::Num(2.0));
-        // cos v の、π/6・π/4 の倍数での値
-        let cos = |v: f64| {
-            let near = |a: f64, b: f64| (a - b).abs() < 1e-14;
-            let c = v.cos();
-            let size = if near(c.abs(), 0.5) { half() } else if near(c.abs(), 0.5f64.sqrt()) { root(2.0) } else if near(c.abs(), 0.75f64.sqrt()) { root(3.0) } else { return None };
-            Some(if c < 0.0 { neg(size) } else { size })
-        };
-        match (cos(v), cos(v - PI / 2.0)) {
+        match (exact_cos(v), exact_cos(v - PI / 2.0)) {
             (Some(c), Some(s)) => (c, s),
             _ => direction(e, v),
         }
