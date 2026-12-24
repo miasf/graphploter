@@ -322,7 +322,8 @@ pub enum Write {
     /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
     Turn(String),
     /// 曲がった面の上の点（曲面の媒介変数。`views/surface_geometry.rs`）: 設定の鍵 `key` に、今の値 `value` + 点の動いた分と `slope` の内積を書く。
-    /// 値は `range` の中に収める（`around` なら両端がつながっているので、回り込む）
+    /// 値は `range` の中に収める（`around` なら両端がつながっているので、回り込む）。鍵が `param:名前` ならスライダーに、`number:番号` なら
+    /// 行の中の数（[`Write::Number`] と同じ番号）に書く（点の座標でなく、矢印の成分のとき）
     Slide { key: String, value: f64, slope: P3, range: (f64, f64), around: bool },
 }
 
