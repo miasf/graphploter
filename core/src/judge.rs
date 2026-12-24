@@ -12,6 +12,7 @@ mod build;
 mod eval;
 mod induction;
 mod integral;
+mod literal;
 pub(crate) mod regions;
 mod simplify;
 
@@ -65,6 +66,7 @@ fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot,
     if !stated && !quantified(&f) {
         return None;
     }
+    let f = literal::restored(source, &f);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
@@ -118,7 +120,7 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
         let some = quant(true, s, Some(set), below(v(b), v(s), Rel::Lt));
         quant(false, b, None, Formula::Implies(Box::new(below(v(b), value, Rel::Lt)), Box::new(some)))
     };
-    let f = Formula::And(vec![bound, near]);
+    let f = literal::restored(source, &Formula::And(vec![bound, near]));
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     if free.iter().any(|n| !params.contains_key(n) && !settled(n, params)) {
@@ -509,19 +511,12 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
         return Some(match sample {
             Sample::Exact(v) => {
                 let v = v * Rat::from(Int::from(step.0)) + Rat::from(Int::from(step.1));
-                (format!("= {v}"), Some(ratio(&v)))
+                (format!("= {v}"), Some(literal::written(&v)))
             }
             Sample::Near(v) => (format!("≈ {}", (v * 1e6).round() / 1e6), None),
         });
     }
     None
-}
-
-fn ratio(v: &Rat) -> Expr {
-    let int = |k: Int| Expr::Num(k.to_f64().value());
-    let n = int(v.numerator().clone());
-    let d = Int::from(v.denominator().clone());
-    if d == Int::ONE { n } else { Expr::Bin(BinOp::Div, Box::new(n), Box::new(int(d))) }
 }
 
 /// 値の文

@@ -10,6 +10,7 @@
 //! 値が定義されない所（分母 0・負の数の根号）の扱いも、同じ 2 通りで決める。
 
 mod identities;
+mod terms;
 
 use super::algebra::{atom, and, or, product, power, Cond, Sign, Stop};
 use crate::exact::mpoly::MPoly;
@@ -297,9 +298,6 @@ fn sign_of(d: &Fr, s: Sign) -> R<Cond> {
     let lt = product(&f, Sign::Lt)?;
     Ok(if s == Sign::Lt { lt } else { or(vec![lt, atom(d.num.clone(), Sign::Eq)]) })
 }
-
-/// 正確な値と見る小数の桁
-const LITERAL: usize = 13;
 
 /// 場合ごとの値
 type Cases = Vec<(Cond, Fr)>;
@@ -1037,6 +1035,10 @@ impl Builder {
         let v = self.term(&e).ok();
         self.dom.truncate(dom);
         self.live.truncate(live);
+        // 消した変数の番号は、ほかの値がまた使う
+        for s in self.soft.values_mut() {
+            s.2 = s.2.filter(|t| self.live.iter().any(|a| a.var == *t));
+        }
         match &v?[..] {
             [(Cond::True, x)] => x.constant(),
             _ => None,
@@ -1091,6 +1093,11 @@ impl Builder {
         });
         // 原始関数の分かる定積分は、正確に開く（文書 33 の TI15）
         let open = super::integral::closed(&super::induction::opened(&open)).unwrap_or(open);
+        // 残った積分は数値でしか求まらず、正確な値ではない。1 つに数秒かかり、入れてみる数ごとに求めると終わらないので、求めない
+        if integral_left(&open) {
+            return Err(No::Unknown);
+        }
+        let open = self.with_terms(open)?;
         match crate::expand::expand_exactly(&open, &self.params) {
             // 番号の文字が残る和・漸化式の項は、読めるが、値は決められない
             (Err(_), _) if self.counted(&open) => Err(No::Unknown),
@@ -1141,11 +1148,13 @@ impl Builder {
     fn term(&mut self, e: &Expr) -> R<Cases> {
         Ok(match e {
             Expr::Num(v) => {
-                let r = num::rat_of_literal(*v).ok_or(No::Unknown)?;
-                if r.denominator().clone() <= num::Nat::from(10u8).pow(LITERAL) {
+                if !v.is_finite() {
+                    return Err(No::Unknown);
+                }
+                if let Some(r) = super::literal::exact(*v) {
                     return Ok(Self::one(Fr::rat(r)));
                 }
-                // 桁の長い小数は、丸めた値かもしれない。その近くの数とだけ
+                // 桁の長い小数・大きい整数は、丸めた値かもしれない。その近くの数とだけ
                 let gap = 1e-12 * (1.0 + v.abs());
                 self.near(v - gap, v + gap)?
             }
@@ -1155,6 +1164,9 @@ impl Builder {
                 if let Some(s) = self.scope.iter().rev().find(|s| s.0 == *v) {
                     return Ok(Self::one(Fr::var(s.1)));
                 }
+                if v.starts_with(terms::SOFT) {
+                    return self.soft_term(v);
+                }
                 let Some(c) = self.params.get(v).copied() else { return Err(No::Leave) };
                 if c.im != 0.0 || !c.re.is_finite() {
                     return Err(No::Leave);
@@ -1162,12 +1174,10 @@ impl Builder {
                 if !self.used.contains(v) {
                     self.used.push(v.clone());
                 }
-                let r = num::rat_of_literal(c.re).ok_or(No::Unknown)?;
                 // 短い小数でなければ（a = π など）、その数の近くとだけ
-                if r.denominator().clone() > num::Nat::from(10u8).pow(LITERAL) {
-                    self.numeric(e)?
-                } else {
-                    Self::one(Fr::rat(r))
+                match super::literal::exact(c.re) {
+                    None => self.numeric(e)?,
+                    Some(r) => Self::one(Fr::rat(r)),
                 }
             }
             Expr::Neg(a) => self.term(a)?.into_iter().map(|(g, x)| (g, x.neg())).collect(),
@@ -1706,7 +1716,17 @@ fn triangle(u: (usize, &[Fr]), v: (usize, &[Fr]), w: (usize, &[Fr])) -> R<Cond> 
 
 /// 整数を式に
 fn whole(k: &Int) -> Expr {
-    Expr::Num(k.to_f64().value())
+    super::literal::whole(k)
+}
+
+/// 開けない積分が残っているか
+fn integral_left(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Binder { op, .. } if op == "int"));
+        None
+    });
+    found.get()
 }
 
 /// 大小の比べの片側の |u|・max・min の中身（`true` なら max）
