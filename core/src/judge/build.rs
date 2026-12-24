@@ -321,11 +321,16 @@ pub(crate) struct Builder {
     units: Vec<(Vec<u32>, Int)>,
     /// 長さ（`identities` なら、開ける関数）を 1 つでも読んだか
     found: bool,
+    /// 読んだ「意味を持つ所」の外にも、値のある点があるかもしれないか（$(-2)^x$ は $x=2$ なら 4）
+    partial: bool,
+    /// 分数で計算した漸化式の項（計算できなければ None）と、近くの数とだけ分かっている項（下の端・上の端・変数）。[`terms`]
+    terms: std::collections::HashMap<(String, i64), Option<Rat>>,
+    soft: std::collections::HashMap<String, (f64, f64, Option<usize>)>,
 }
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false }
+        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default() }
     }
 
     /// 三角関数・指数関数を、加法定理などで開いて読む。`units` は、1 回読んだときの角の分母（[`Builder::angles`]）
@@ -612,6 +617,7 @@ impl Builder {
         let d = depth + 1;
         Ok(match &s {
             SetE::Empty => F::False,
+            SetE::Interval { lo, hi, .. } if lo.infinity_sign().is_some() && hi.infinity_sign().is_some() => self.defined(e)?,
             SetE::Finite(items) => F::any(items.iter().map(|x| self.relation(e, Rel::Eq, x)).collect::<R<_>>()?),
             SetE::Interval { lo, hi, lo_open, hi_open } => {
                 let mut v = Vec::new();
@@ -622,7 +628,7 @@ impl Builder {
                 }
                 F::all(v)
             }
-            SetE::Numbers('ℝ') => F::True,
+            SetE::Numbers('ℝ') => self.defined(e)?,
             SetE::Numbers(c @ ('ℤ' | 'ℕ' | 'ℚ')) => {
                 let inside = self.lattice(e, *c != 'ℚ')?;
                 if *c == 'ℕ' { F::all(vec![inside, self.relation(&Expr::Num(1.0), Rel::Le, e)?]) } else { inside }
@@ -671,35 +677,60 @@ impl Builder {
         })
     }
 
-    /// 整数か（`int`）・有理数か
-    fn lattice(&mut self, e: &Expr, int: bool) -> R<F> {
-        let e = self.expand(e)?;
-        let v = match self.term(&e) {
-            Ok(v) => v,
-            Err(No::Unknown) => return Ok(F::Unknown),
+    /// 実数の値があるか（$\frac1x\in\mathbb R$ は $x\ne0$ のこと）
+    fn defined(&mut self, e: &Expr) -> R<F> {
+        // 量化の変数そのもの
+        if matches!(e, Expr::Var(v) if self.scope.iter().any(|s| s.0 == *v)) {
+            return Ok(F::True);
+        }
+        Ok(self.value(e)?.map_or(F::Unknown, |(_, f)| f))
+    }
+
+    /// 式の値と、値がある条件。読めなければ None
+    fn value(&mut self, e: &Expr) -> R<Option<(Cases, F)>> {
+        let e = match self.expand(e) {
+            Ok(e) => e,
+            Err(No::Unknown) => return Ok(None),
             Err(x) => return Err(x),
         };
+        let (before, partial) = (self.dom.len(), std::mem::replace(&mut self.partial, false));
+        let got = self.term(&e);
+        let dom = and(self.dom.split_off(before));
+        let partial = std::mem::replace(&mut self.partial, partial);
+        let v = match got {
+            Ok(v) => v,
+            Err(No::Unknown) => return Ok(None),
+            Err(x) => return Err(x),
+        };
+        let has = match dom {
+            Cond::True => F::True,
+            // 外にも値があるかもしれなければ、「ある」とだけ言える
+            dom if partial => F::Lit { main: Cond::True, dom, way: Vec::new() },
+            Cond::False => F::False,
+            main => F::Lit { main, dom: Cond::True, way: Vec::new() },
+        };
+        Ok(Some((v, has)))
+    }
+
+    /// 整数か（`int`）・有理数か
+    fn lattice(&mut self, e: &Expr, int: bool) -> R<F> {
+        let Some((v, has)) = self.value(e)? else { return Ok(F::Unknown) };
         let [(Cond::True, x)] = &v[..] else { return Ok(F::Unknown) };
         if let Some(c) = x.constant() {
-            return Ok(if !int || num::as_int(&c).is_some() { F::True } else { F::False });
+            return Ok(if !int || num::as_int(&c).is_some() { has } else { F::False });
         }
         let kinds = |k: Kind| k == Kind::Int || (!int && k == Kind::Rat);
         let good = (0..N).all(|i| !x.uses(i) || (kinds(self.kind(i)) && self.scope.iter().any(|s| s.1 == i)));
         let whole = !int || (x.den.is_empty() && x.num.t.values().all(|c| num::as_int(c).is_some()));
-        Ok(if good && whole { F::True } else { F::Unknown })
+        Ok(if good && whole { has } else { F::Unknown })
     }
 
     fn prime(&mut self, e: &Expr) -> R<F> {
-        let e = self.expand(e)?;
-        let v = match self.term(&e) {
-            Ok(v) => v,
-            Err(No::Unknown) => return Ok(F::Unknown),
-            Err(x) => return Err(x),
-        };
+        let Some((v, has)) = self.value(e)? else { return Ok(F::Unknown) };
         let [(Cond::True, x)] = &v[..] else { return Ok(F::Unknown) };
         Ok(match x.constant().map(|c| num::as_int(&c)) {
             Some(Some(n)) => match num::is_prime_certain(&n) {
-                Some(true) => F::True,
+                Some(true) => has,
                 Some(false) => F::False,
                 None => F::Unknown,
             },
@@ -1166,6 +1197,8 @@ impl Builder {
                     let q = u32::try_from(k.denominator().clone()).ok().filter(|q| *q <= 12).ok_or(No::Unknown)?;
                     let p = i64::try_from(k.numerator().clone()).ok().filter(|p| p.abs() <= 24).ok_or(No::Unknown)?;
                     let base = self.term(a)?;
+                    // 負の数の奇数乗根は、書き方によっては実数
+                    self.partial |= q % 2 == 1;
                     for (g, x) in &base {
                         let c = sign_of(&x.neg(), if p < 0 { Sign::Lt } else { Sign::Le })?;
                         self.need(g, c);
@@ -1208,6 +1241,8 @@ impl Builder {
                     and(vec![cmp(x, &zero, Sign::Eq)?, cmp(&zero, y, Sign::Lt)?]),
                     if whole { cmp(x, &zero, Sign::Ne)? } else { Cond::False },
                 ]);
+                // 負の数の整数乗には、指数が実数の変数でも値がある
+                self.partial |= !whole && or(vec![g.not(), cmp(&zero, x, Sign::Lt)?]) != Cond::True;
                 self.need(&g, ok);
                 out.push((g, self.aux(Fun::Pow, vec![x.clone(), y.clone()])?));
             }
