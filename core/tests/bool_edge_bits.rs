@@ -229,6 +229,9 @@ fn definitions() {
         value(&format!("f(x,y)={f} ; p(b)=2^(-2) @sumset(v; v∈⦃0,1⦄^(2)) (1-(f(v)⊕b)) ; - @sumset(b; b∈⦃0,1⦄) p(b) @logbase(2) p(b)"), want);
         value(&format!("f(x,y)={f} ; p(b)=2^(-2) {{count}} (⦃v∣(v∈⦃0,1⦄^(2))∧(f(v)=b)⦄) ; - @sumset(b; b∈⦃0,1⦄) p(b) @logbase(2) p(b)"), want);
     }
+    // 割合の行だけでも、b = 0, 1 の 2 点（前は「有限集合と分からない」の誤り）
+    let s = scene("f(x,y)=x∧y ; p(b)=2^(-2) {count} (⦃v∣(v∈⦃0,1⦄^(2))∧(f(v)=b)⦄)");
+    assert_eq!(s.points[0].points, [0.0, 0.75, 0.0, 1.0, 0.25, 0.0]);
     truth("f(x,y)=x∧y ; {entropy} (f)=2-3/4 @logbase(2) 3", true);
     truth("f(x,y)=x∧y ; {entropy} (f)=1", false);
 }

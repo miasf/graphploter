@@ -109,6 +109,37 @@ pub(super) fn value(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }))
 }
 
+/// 出力が b になる割合の定義 $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$: b が 0・1 のときの 2 点。
+/// 個数が b で変わるので、今までは「有限集合と分からない」の誤りだった行だけ
+pub(super) fn shares(row: &Row) -> Result<Shaped, String> {
+    if crate::claim::size_refusal(row.source).is_none() {
+        return Ok(Shaped::No);
+    }
+    let Some((name, args)) = crate::parser::definition_head(row.source).filter(|h| h.1.len() == 1) else { return Ok(Shaped::No) };
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    let Ok(Val::Fn { arity: 1, body }) = x.val(&Expr::Var(name.clone())) else { return Ok(Shaped::No) };
+    let mut values = Vec::new();
+    for b in [0.0, 1.0] {
+        let Ok(p) = row.compile(&crate::expand::apply_body(&body, &[Expr::Num(b)]), &[]) else { return Ok(Shaped::No) };
+        let mut v = [0.0];
+        p.eval_batch_real(&[], &mut v);
+        if !v[0].is_finite() {
+            return Ok(Shaped::No);
+        }
+        values.push(v[0]);
+    }
+    let (f, b) = (screen_name(&name), screen_name(&args[0]));
+    let number = |v: f64| super::super::signal::num_short(v);
+    let mut s = Scene::new(format!("{b} = 0, 1 での値"));
+    crate::expand::mark_def_line(&name, Some(s.kind.clone()));
+    crate::expand::note_used(&name);
+    s.note(format!("{f}(0) = {}、{f}(1) = {}", number(values[0]), number(values[1])));
+    let points: Vec<P3> = values.iter().enumerate().map(|(k, v)| super::super::walsh::draw::place_at(row, k as f64, *v)).collect();
+    s.point(Layer { pieces: vec![0, 1], tags: (0..2).map(|k| format!("{f}({k}) = {}", number(values[k]))).collect(), ..Layer::new(Role::Closed, &points) });
+    Ok(Shaped::Scene(s))
+}
+
 /// `entropy(f)` だけの行: 値に、割合の棒を重ねる
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(args) = super::super::head(row.source).filter(|h| h.name == "entropy").and_then(|h| h.args) else { return Ok(Shaped::No) };

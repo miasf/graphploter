@@ -56,16 +56,23 @@ impl Wave<f64> {
 /// 遅れのせいで一瞬だけ変わる所（ハザード）: `out` の、両側と値の違う範囲のうち
 ///
 /// - 1 点だけのもの
-/// - 遅れを 0 にした波形 `ideal` が、そこに効く時間（いちばん大きいずれ `reach` の分だけ前後）に 2 回は変わらないもの。
-///   遅れて届いただけの短い波（$x(t-2)$ の幅 1 の波）は、`ideal` にも同じ波があるので入らない
-pub fn glitches(out: &Wave<f64>, ideal: &Wave<f64>, reach: f64) -> Vec<Run> {
+/// - 遅れを 0 にした波形 `ideal` に、もとになる値の無いもの。時刻 t の値は、入力の t − 遅れ 〜 t + 進み（`late`・`early` は、いちばん大きいもの）で
+///   決まる。その間ずっと `ideal` が同じ値で落ち着いている t が範囲の中にあれば、その値は遅れのせいではない。
+///   また、遅れて届いただけの短い波（$x(t-2)$ の幅 1 の波）は、効く時間に `ideal` も 2 回変わっているので入れない
+pub fn glitches(out: &Wave<f64>, ideal: &Wave<f64>, late: f64, early: f64) -> Vec<Run> {
     let changes = ideal.changes();
-    let slack = 1e-9 * (1.0 + reach);
+    let steady = ideal.runs();
+    let slack = 1e-9 * (1.0 + late + early);
     out.runs()
         .into_iter()
         .filter(|r| {
             let (Some((a, _)), Some((b, _))) = (r.from, r.to) else { return false };
-            a == b || changes.iter().filter(|t| **t >= a - reach - slack && **t <= b + reach + slack).count() < 2
+            let settled = steady.iter().filter(|s| s.value == r.value).any(|s| {
+                let from = s.from.map_or(a, |e| a.max(e.0 + late));
+                let to = s.to.map_or(b, |e| b.min(e.0 - early));
+                to - from > slack
+            });
+            a == b || !settled && changes.iter().filter(|t| **t >= a - late - slack && **t <= b + early + slack).count() < 2
         })
         .collect()
 }
@@ -111,26 +118,42 @@ mod tests {
         let out = join(&x, &late, |a, b| a || !b);
         let ideal = join(&x, &x, |a, b| a || !b);
         let want = Run { value: false, from: Some((0.0, true)), to: Some((2.0, false)) };
-        assert_eq!(glitches(&out, &ideal, 2.0), [want]);
+        assert_eq!(glitches(&out, &ideal, 2.0, 0.0), [want]);
         // y∧z = 1 を足すと、ずっと 1
-        assert!(glitches(&join(&out, &out, |_, _| true), &ideal, 2.0).is_empty());
+        assert!(glitches(&join(&out, &out, |_, _| true), &ideal, 2.0, 0.0).is_empty());
         // 遅れが無ければ、起きない
-        assert!(glitches(&ideal, &ideal, 0.0).is_empty());
+        assert!(glitches(&ideal, &ideal, 0.0, 0.0).is_empty());
     }
 
     #[test]
     fn a_late_pulse_is_not_a_glitch() {
         let pulse = |a: f64, b: f64| Wave { cuts: vec![a, b], at: vec![true, false], between: vec![false, true, false] };
-        assert!(glitches(&pulse(2.0, 3.0), &pulse(0.0, 1.0), 2.0).is_empty());
+        assert!(glitches(&pulse(2.0, 3.0), &pulse(0.0, 1.0), 2.0, 0.0).is_empty());
         // 進める（x(t+2)）ときも同じ
-        assert!(glitches(&pulse(-2.0, -1.0), &pulse(0.0, 1.0), 2.0).is_empty());
+        assert!(glitches(&pulse(-2.0, -1.0), &pulse(0.0, 1.0), 0.0, 2.0).is_empty());
         // 遅れを 0 にすると 0 のままなら、印が付く
         let zero = Wave { cuts: vec![], at: vec![], between: vec![false] };
-        assert_eq!(glitches(&pulse(2.0, 3.0), &zero, 2.0).len(), 1);
+        assert_eq!(glitches(&pulse(2.0, 3.0), &zero, 2.0, 0.0).len(), 1);
         // 1 回変わるだけの所での 0 → 1 → 0 → 1
         let twice = Wave { cuts: vec![0.0, 1.0, 2.0], at: vec![true, false, true], between: vec![false, true, false, true] };
         let once = Wave { cuts: vec![0.0], at: vec![true], between: vec![false, true] };
-        assert_eq!(glitches(&twice, &once, 2.0).len(), 2);
+        assert_eq!(glitches(&twice, &once, 2.0, 0.0).len(), 2);
+    }
+
+    /// 時計 a（幅 1）と、半分の速さの b の ⊕。b が 0.5 遅れると、値の変わる所に幅 0.5 の余りが出る。落ち着いた幅 1.5 の値には付けない
+    #[test]
+    fn clocks_with_a_small_delay() {
+        let clock = |width: f64, late: f64, t: f64| ((t - late) / width).floor().rem_euclid(2.0) == 1.0;
+        let wave = |late: f64| {
+            let cuts: Vec<f64> = (0..=32).map(|k| 0.25 * f64::from(k)).collect();
+            let f = |t: f64| clock(1.0, 0.0, t) ^ clock(2.0, late, t);
+            Wave { at: cuts.iter().map(|t| f(*t)).collect(), between: (0..=33).map(|k| f(0.25 * f64::from(k) - 0.125)).collect(), cuts }
+        };
+        let brief = glitches(&wave(0.5), &wave(0.0), 0.5, 0.0);
+        assert!(!brief.is_empty());
+        for r in &brief {
+            assert!(r.to.unwrap().0 - r.from.unwrap().0 <= 0.5, "{r:?}");
+        }
     }
 
     /// 開いた端どうしの「または」は、境目の 1 点だけ 0
@@ -138,8 +161,8 @@ mod tests {
     fn single_points() {
         let (left, right) = (falls(0.0, false), falls(0.0, true));
         let out = join(&left, &right, |a, b| a || !b);
-        assert_eq!(glitches(&out, &out, 0.0), [Run { value: false, from: Some((0.0, true)), to: Some((0.0, true)) }]);
+        assert_eq!(glitches(&out, &out, 0.0, 0.0), [Run { value: false, from: Some((0.0, true)), to: Some((0.0, true)) }]);
         // 片方が閉じていれば起きない
-        assert!(glitches(&join(&left, &left, |a, b| a || !b), &out, 0.0).is_empty());
+        assert!(glitches(&join(&left, &left, |a, b| a || !b), &out, 0.0, 0.0).is_empty());
     }
 }

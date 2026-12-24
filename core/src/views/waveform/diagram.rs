@@ -394,7 +394,7 @@ impl Picture<'_> {
             if coming.is_empty() {
                 // 始めの節
                 here.iter().for_each(|i| stage.nodes[*i] = true);
-                put(&stage, format!("{before}始めは {} の節 1 つ。ここから {} = 0（破線）と {0} = 1（実線）に分ける", self.name, self.var(l)));
+                put(&stage, format!("{before}始めは {} の節 1 つ。ここから {1} = 0（破線）と {1} = 1（実線）に分ける", self.name, self.var(l)));
                 continue;
             }
             // 同じ行き先に着く枝を、少しずつ横にずらした写し

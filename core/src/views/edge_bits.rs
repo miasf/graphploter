@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $e(p,q)=\varphi(p)\oplus\varphi(q)$・$e(p,q)=\operatorname{mod}(p_1q_2,2)$ | 格子の頂点・辺・四角（[`grid`]）。辺は 1 が太い線、四角は 4 辺の ⊕ が 1 の所を塗る |
 //! | $\operatorname{entropy}(f)$ だけの行 | 値と、出力ごとの割合の棒（[`amount`]） |
+//! | $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$（前は誤りの行） | b = 0, 1 での割合の 2 点 |
 //!
 //! - 辺の行にするのは、**引数が 2 つの点**の定義（一般の定義。`crate::generic`）で、式が 0・1 の演算（⊕・∧・mod(…, 2)）のもの。
 //!   $e(p,q)=\dots$ と書いたときは、e を自然対数の底でなく、この行の名前と読む。$d(p,q)=\lvert p_1-q_1\rvert+\dots$ は今までどおり
@@ -26,6 +27,9 @@ use crate::parser::Expr;
 pub fn shape(row: &Row) -> Result<Shaped, String> {
     if row.source.starts_with("{entropy}") {
         return amount::row(row);
+    }
+    if row.source.contains("{count}") {
+        return amount::shares(row);
     }
     match crate::generic::definition(row.source).filter(is_edges) {
         Some(d) => grid::row(row, &d),

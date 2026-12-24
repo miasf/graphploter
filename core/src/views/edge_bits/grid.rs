@@ -1,6 +1,6 @@
 //! 格子の辺のビット（文書 32 の BA11）: 頂点 $(i,j)$、右と上の隣への辺の値 $e(p,q)$、四角の値（4 辺の ⊕）。
 //!
-//! - 辺は値 1 が太い線と字の「1」、0 が細い線。四角は値 1 を塗る。頂点は、辺の値が頂点の値の ⊕ で書けるとき ● = 1・○ = 0
+//! - 辺は値 1 が太い線、0 が細い線。四角は値 1 を塗る。頂点は、辺の値が頂点の値の ⊕ で書けるとき ● = 1・○ = 0
 //! - たたくと反転: 頂点は、集まる辺を全部（四角は変わらない）。辺は 1 本だけ（両側の四角が変わる）
 //! - ▶ は、長方形の周りを 1 周して ⊕ を足していく（囲んだ四角の値の ⊕ と同じになる）。長方形の角はつかんで動かせる
 
@@ -8,15 +8,14 @@ use fieldnum::edge_bits::{from_vertices, potential, Grid};
 
 use super::super::{Row, Shaped};
 use crate::expand::screen_name;
-use crate::scene::{Act, Action, Frames, InputPoint, Label, Layer, Part, Role, Scene, Target, Track, Write, BREAK, P3};
+use crate::scene::{Act, Action, Frames, InputPoint, Layer, Part, Role, Scene, Target, Track, Write, BREAK, P3};
 
 /// つかめる角の点を、長方形の角から外へ離す幅（頂点をたたけるように）
 pub(super) const AWAY: f64 = 0.35;
 /// 1 周する道と、長方形の間
 const BESIDE: f64 = 0.12;
-/// 札と字を付ける四角の数の上限
+/// 札を付ける四角の数の上限
 const TAGGED: usize = 20_000;
-const WORDS: usize = 64;
 
 pub(super) fn row(row: &Row, d: &crate::generic::Info) -> Result<Shaped, String> {
     let Some((edge, vertex)) = &d.edge else { return Ok(Shaped::No) };
@@ -148,12 +147,6 @@ impl Picture<'_> {
         let lit: Vec<P3> = self.ends.iter().zip(self.bits).filter(|(_, v)| **v).flat_map(|((a, b), _)| [self.at(*a), self.at(*b), BREAK]).collect();
         if !lit.is_empty() {
             s.line(Layer::new(Role::Main, &lit));
-        }
-        if g.w * g.h <= WORDS {
-            for ((a, b), _) in self.ends.iter().zip(self.bits).filter(|(_, v)| **v) {
-                let (p, q) = (self.at(*a), self.at(*b));
-                s.labels.push(Label { at: [0, 1, 2].map(|k| 0.5 * (p[k] + q[k])), text: "1".into(), role: Role::Aux });
-            }
         }
         // 頂点
         let all: Vec<P3> = (0..g.vertices()).map(|v| self.at(v)).collect();

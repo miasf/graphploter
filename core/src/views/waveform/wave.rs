@@ -62,12 +62,13 @@ pub(super) fn shape(row: &Row) -> Result<Shaped, String> {
         [v] if var.is_empty() || *v == var => v.clone(),
         _ => return Ok(Shaped::No),
     };
-    let mut reach = 0.0;
-    let ideal = settle(right, &var, &mut x, &mut reach, 0);
+    let mut shifts = [0.0; 2];
+    let ideal = settle(right, &var, &mut x, &mut shifts, 0);
+    let [late, early] = shifts;
     let Ok(ideal) = x.scalar(&ideal) else { return Ok(Shaped::No) };
     // 遅れの分だけ外まで見ておく（見えている範囲の端の近くの変わり目も、正しく数えるため）
     let (lo, hi) = (row.view[0], row.view[1]);
-    let sheet = Sheet { row, var: &var, lo, hi, from: lo - reach, to: hi + reach };
+    let sheet = Sheet { row, var: &var, lo, hi, from: lo - late, to: hi + early };
     let times = match sheet.cuts(&[&body, &ideal])? {
         Cuts::Found(times, exact) => (times, exact),
         // 0・1 の点にしか値の無い式（¬t）は、変わり目があっても無くても、間の値で分かる
@@ -105,7 +106,7 @@ pub(super) fn shape(row: &Row) -> Result<Shaped, String> {
     if row.settings.on("waveideal", false) {
         lanes.push(("遅れが 0 なら".into(), ideal.clone()));
     }
-    let brief: Vec<Run> = glitches(&out, &ideal, reach).into_iter().filter(|r| r.to.is_some_and(|e| e.0 >= lo) && r.from.is_some_and(|e| e.0 <= hi)).collect();
+    let brief: Vec<Run> = glitches(&out, &ideal, late, early).into_iter().filter(|r| r.to.is_some_and(|e| e.0 >= lo) && r.from.is_some_and(|e| e.0 <= hi)).collect();
     let mut s = Scene::new(if lanes.is_empty() { "0・1 の波形".to_string() } else { format!("0・1 の波形（上に入力など {} 本、いちばん下が {title}）", lanes.len()) });
     s.note(sheet.changes(&title, &out));
     s.note(sheet.brief(&brief));
@@ -132,10 +133,10 @@ fn finish(name: Option<&str>, s: Scene) -> Scene {
 // ---------------------------------------------------------------------------
 
 /// 遅れを 0 にした式: 関数の引数 $t-d$ を $t$ に。0・1 の演算で書いた関数は、その中の遅れも（$n(t)=\lnot x(t-2)$ の $n(t)$）。
-/// `reach` は、いちばん大きいずれ
-fn settle(e: &Expr, var: &str, x: &mut Expander, reach: &mut f64, depth: usize) -> Expr {
+/// `shifts` は、いちばん大きい遅れと進み（0 以上）
+fn settle(e: &Expr, var: &str, x: &mut Expander, shifts: &mut [f64; 2], depth: usize) -> Expr {
     match e {
-        Expr::Call(f, args) if crate::value_logic::is_op(*f) => Expr::Call(*f, args.iter().map(|a| settle(a, var, x, reach, depth)).collect()),
+        Expr::Call(f, args) if crate::value_logic::is_op(*f) => Expr::Call(*f, args.iter().map(|a| settle(a, var, x, shifts, depth)).collect()),
         Expr::Apply { name, primes: 0, args } if args.len() == 1 => {
             let Some((slope, shift)) = x.scalar(&args[0]).ok().and_then(|a| line(&a, var, x.params)).filter(|l| l.0 != 0.0) else { return e.clone() };
             let at = if slope == 1.0 { Expr::Var(var.into()) } else { crate::diff::mul(Expr::Num(slope), Expr::Var(var.into())) };
@@ -143,12 +144,16 @@ fn settle(e: &Expr, var: &str, x: &mut Expander, reach: &mut f64, depth: usize) 
                 Some(Def::Function { args, body }) if args.len() == 1 && is_boolean(body) && depth < 16 => Some((args[0].clone(), body.clone())),
                 _ => None,
             };
-            let mut deeper = 0.0;
+            let mut deeper = [0.0; 2];
             let out = match inner {
                 Some((own, body)) => settle(&body, &own, x, &mut deeper, depth + 1).substitute(&|v| (v == own).then(|| at.clone())),
                 None => Expr::Apply { name: name.clone(), primes: 0, args: vec![at] },
             };
-            *reach = reach.max((shift.abs() + deeper) / slope.abs());
+            // 中の時刻 s = slope·t + shift での遅れ・進みを、t での量に（向きが逆なら入れ替わる）
+            let inner = if slope > 0.0 { deeper } else { [deeper[1], deeper[0]] };
+            let own = shift / slope;
+            shifts[0] = shifts[0].max(inner[0] / slope.abs() - own);
+            shifts[1] = shifts[1].max(inner[1] / slope.abs() + own);
             out
         }
         _ => e.clone(),

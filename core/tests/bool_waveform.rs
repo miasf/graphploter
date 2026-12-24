@@ -137,6 +137,11 @@ fn clocks() {
     // y = a(x) ⊕ b(x) の行も（前は x = 0, 1 の 2 点だけを描いていた）
     let s = scene(&format!("{ab} ; y=a(x)⊕b(x)"));
     assert_eq!(result(&s).iter().filter(|t| t.contains("（1 ≤ x < 3）")).count(), 1);
+    // 半分の速さの側が 0.5 遅れると、値の変わる所だけに幅 0.5 の余り。落ち着いた値には印を付けない
+    let s = scene(&format!("{ab} ; c(t)=a(t)⊕b(t-0.5)"));
+    let band = &s.fills[0];
+    assert!(!band.tags.is_empty());
+    assert!(band.points.chunks_exact(18).all(|p| p[3] - p[0] <= 0.5 + 1e-9), "{:?}", band.tags);
     // 1 次式でない境目は数値で探し、そう言う: sin t > 0 は (0, π)
     let s = scene("a(t)= @cases(1, sin(t)>0; 0) ; h(t)=¬a(t)");
     says(&s, "数値で探しました");
@@ -262,7 +267,7 @@ fn paths() {
 fn unfolding() {
     let s = scene("m(x,y,z)=(x∧y)∨(y∧z)∨(z∧x) ; {bdd} (m;x,y,z)");
     let f = s.frames.as_ref().unwrap();
-    assert!(f.texts[0].contains("始めは m の節 1 つ") && f.texts[1].contains("y の段: 2 個（同じ関数は無い）"), "{:?}", f.texts);
+    assert!(f.texts[0].contains("始めは m の節 1 つ。ここから x = 0（破線）と x = 1（実線）") && f.texts[1].contains("y の段: 2 個（同じ関数は無い）"), "{:?}", f.texts);
     assert!(f.texts[2].contains("z の段: 分けた先が 2 個") && f.texts[3].contains("2 個 → 1 個"), "{:?}", f.texts);
     assert!(f.texts.last().unwrap().contains("4 個 → 2 個。節は全部で 4 個"), "{:?}", f.texts);
     assert_eq!(f.at, f.times.len() - 1);
