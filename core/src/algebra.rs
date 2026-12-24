@@ -385,7 +385,7 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
             }
         };
         // ℤ/nℤ の演算は、n で割った余り
-        let body = s.modulus.map_or(body.clone(), |n| format!("mod({body},{n})"));
+        let body = s.divisor.as_ref().map_or(body.clone(), |n| format!("mod({body},{n})"));
         out.push(format!("{}({params})={body}", hidden(k, role.tail())));
     }
     // 決めていない含意は ¬a∨b（もう 1 つの定義と同じ値かは、verify が確かめる。D4）

@@ -101,7 +101,7 @@ pub(crate) fn definitions(k: &str, s: &Source, stars: &BTreeMap<char, String>) -
         }
         _ => return Err(format!("{k} の 2 つ目の成分を、2 つの元から数を決める式として読めません")),
     };
-    let body = s.modulus.map_or(body.clone(), |n| format!("mod({body},{n})"));
+    let body = s.divisor.as_ref().map_or(body.clone(), |n| format!("mod({body},{n})"));
     Ok(vec![format!("{}({})={body}", hidden(k, tail), vars.concat().join(","))])
 }
 

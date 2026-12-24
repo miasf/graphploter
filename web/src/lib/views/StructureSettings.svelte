@@ -4,7 +4,7 @@
   import type { ViewPanelProps } from './panels'
   import { structureKind, type StructureKind } from './structureKind'
 
-  let { item, onView }: ViewPanelProps = $props()
+  let { item, onView }: Pick<ViewPanelProps, 'item' | 'onView'> = $props()
 
   const kind = $derived(structureKind(item.kind ?? ''))
   /** 図の種類（値, 名前） */

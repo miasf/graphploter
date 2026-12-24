@@ -142,6 +142,8 @@ pub(crate) struct Source {
     pub shape: Shape,
     /// 台が $\mathbb Z/n\mathbb Z$ のときの n（演算の値は、n で割った余りにする）
     pub modulus: Option<u64>,
+    /// 余りを取る式の中の n の文（スライダーなら名前のまま。動かしても描く式の形が変わらないように）
+    pub divisor: Option<String>,
     /// 集合の族 $T$・作用を受ける集合
     pub other: Option<Carrier>,
     /// 関係の書き方（`∼`・`R`・`⦃(1,1),(1,2)⦄`）
@@ -363,6 +365,12 @@ impl<'a> Lines<'a> {
         }
     }
 
+    /// 余りを取る式に書く n の文
+    fn divisor(&self, n: &str) -> Option<String> {
+        let v = self.modulus(n).ok()?;
+        Some(if self.params.contains_key(&unwritten(n)) { n.to_string() } else { v.to_string() })
+    }
+
     /// 関係の書き方（関係と読めなければ None）
     fn relation(&self, text: &str) -> Option<String> {
         let t = text.trim();
@@ -447,7 +455,7 @@ impl<'a> Lines<'a> {
                 let g = unwritten(parts[0].trim());
                 let group = is_word(parts[0].trim()) && self.texts.get(&g).is_some_and(|l| self.operations(l, depth + 1).is_some());
                 let modulus = residues(x).and_then(|n| self.modulus(n).ok());
-                Source { other: Some(set), modulus, group: group.then_some(g), ops: BTreeMap::from([(Role::And, op)]), ..new(Shape::Action, &[x, act, &parts[0]]) }
+                Source { other: Some(set), modulus, divisor: residues(x).and_then(|n| self.divisor(n)), group: group.then_some(g), ops: BTreeMap::from([(Role::And, op)]), ..new(Shape::Action, &[x, act, &parts[0]]) }
             }
             _ => return None,
         };
@@ -538,6 +546,7 @@ impl<'a> Lines<'a> {
         if let Ok(s) = &mut read {
             let n = residues(first).or_else(|| residues(self.values.get(&unwritten(first)).filter(|_| named)?));
             s.modulus = n.and_then(|n| self.modulus(n).ok());
+            s.divisor = n.and_then(|n| self.divisor(n));
             // (D,+,×)・(ℤ/nℤ,*,*) は、和と積
             let sum = matches!(s.ops.get(&Role::And), Some(OpDef::Sign('+')));
             let only = s.designated.is_none() && s.ops.len() == 2 && s.ops.contains_key(&Role::Or);

@@ -423,3 +423,24 @@ fn used_rows_and_old_readings() {
     assert!(kind("P=(1,2)").starts_with("P の定義") || kind("P=(1,2)").contains("点"));
     assert!(kind("ℤ/6ℤ").starts_with("ℤ/6ℤ（6 個の類"));
 }
+
+/// スライダーを動かしても、画素ごとに描く式（GLSL）は変わらない
+#[test]
+fn sliders_do_not_rebuild_the_shader() {
+    let defs = "d(p,q)=abs(p_1-q_1)+abs(p_2-q_2)\nX=(ℝ^(2),d)\nG=(ℤ/nℤ,+)";
+    let at = |src: &str, name: &str, v: f64| {
+        graph_core::definitions(defs);
+        let names = format!("{name},{}", if name == "n" { "r" } else { "n" });
+        graph_core::plot(src, &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 60, 40, "t", &[0.0, 5.0], &names, &[v, 0.0, 3.0, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+            .unwrap_or_else(|_| panic!("{src} が描けない"))
+    };
+    for (src, name, values) in [("B_(X)((1,0),r)", "r", [0.5, 1.0, 1.3, 2.0, 3.7]), ("B_(X)((r,1),2)", "r", [0.5, 1.0, 1.3, 2.0, 3.7]), ("⦃(x,y)∣x+_(G)y<2⦄", "n", [2.0, 3.0, 5.0, 6.0, 7.0])] {
+        let first = at(src, name, 4.0);
+        assert!(!first.gpu2d_glsl().is_empty(), "{src}");
+        for v in values {
+            let g = at(src, name, v);
+            assert!(g.gpu2d_glsl() == first.gpu2d_glsl(), "{src}: {name} = {v} で GLSL が変わる\n{}\n{}", g.gpu2d_glsl(), first.gpu2d_glsl());
+            assert_ne!(g.gpu2d_values(), first.gpu2d_values(), "{src}: {name} の値が渡っていない");
+        }
+    }
+}
