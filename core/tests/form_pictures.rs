@@ -287,6 +287,12 @@ fn only_the_outer_edge_is_left() {
 }
 
 #[test]
+fn too_many_squares_are_told() {
+    let told = |n: &str| scene(&["{omega}=x dy", RING, STOKES], &[("fpn", n)]).notes.iter().any(|t| t.contains("64 個で描いています"));
+    assert!(told("100") && !told("8"));
+}
+
+#[test]
 fn the_seam_of_a_disk_and_a_box() {
     // 円板: 中心につぶれた辺と、θ = 0 と 2π の継ぎ目も消える。残りは 4 本
     let s = scene(&["{omega}=x dy", "M=⦃(x,y)∣x^(2)+y^(2)<=4⦄", STOKES], &[]);

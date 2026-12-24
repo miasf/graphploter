@@ -9,6 +9,9 @@ use super::{add, by, norm, number, signed, sub, Board, V};
 use crate::forms::picture::{Drawn, Patch, Share};
 use crate::scene::{Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track};
 
+/// 小さい四角の 1 辺の数の上限（コマの全部の点を画面に渡すので、これより多いとメモリに収まらない）
+const MANY: f64 = 64.0;
+
 /// ▶ の最後の段（外の縁だけが残った絵）のコマの数
 const LAST: usize = 10;
 
@@ -167,7 +170,11 @@ fn heads(board: &Board, c: &Patch, at: &[f64], role: Role, out: &mut Scene) {
 
 /// 小さい四角の縁と、打ち消しの ▶
 fn loops(board: &Board, inside: &[Patch], out: &mut Scene) {
-    let n = board.row.settings.number("fpn", 4.0).round().clamp(1.0, 64.0) as usize;
+    let asked = board.row.settings.number("fpn", 4.0).round().max(1.0);
+    let n = asked.min(MANY) as usize;
+    if asked > MANY {
+        out.note(format!("四角は 1 辺 {MANY} 個で描いています（{asked} 個では、全部のコマの点が多すぎて画面に渡せません）"));
+    }
     let list = sides(inside, n);
     let count = list.iter().filter(|s| s.gone).count();
     // apart: 四角どうしの離れ具合、left: 打ち消す辺の残り
