@@ -138,6 +138,27 @@ fn unsettled(s: &SetE, params: &Params) -> Option<String> {
     vars.into_iter().find(|v| !params.contains_key(v) && !crate::expand::is_defined(v))
 }
 
+/// 定義の引数の入った個数 $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$（文書 32 の BA11）: b は値が決まっていないので、数えずに、
+/// b によらない条件の範囲を渡る和 $\sum_{v\in\{0,1\}^2}[f(v)=b]$ にする。その範囲が有限の並びでなければ None
+fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Val> {
+    let [Expr::Var(m), set] = args else { return None };
+    let SetE::Builder { point, cond } = set_of(set).filter(|_| m == "count")? else { return None };
+    let v = unsettled(set_of(set)?, x.params)?;
+    let Formula::And(parts) = &**cond else { return None };
+    let (inner, outer): (Vec<Formula>, Vec<Formula>) = parts.iter().cloned().partition(|f| {
+        let mut vars = Vec::new();
+        f.collect_vars(&mut vars);
+        vars.contains(&v)
+    });
+    if inner.is_empty() || outer.is_empty() {
+        return None;
+    }
+    let cond = |list: Vec<Formula>| Expr::Cond(Box::new(Formula::And(list)));
+    let case = |args: Vec<Expr>| Expr::Op { op: "case".into(), args };
+    let one = Expr::Op { op: "cases".into(), args: vec![case(vec![Expr::Num(1.0), cond(inner)]), case(vec![Expr::Num(0.0)])] };
+    x.val(&Expr::Op { op: "sumset".into(), args: vec![point.clone(), cond(outer), one] }).ok()
+}
+
 /// 集合の外から来る文字（内包の要素の名前は除く）
 fn free_vars(s: &SetE, out: &mut Vec<String>) {
     match s {
@@ -333,6 +354,9 @@ fn ready(m: Result<Mass, String>) -> Result<Expr, String> {
 
 /// $\mu(A)$
 pub(crate) fn measure(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    if let Some(v) = count_as_sum(x, args) {
+        return Ok(v);
+    }
     taken(x, args).unwrap_or_else(|| command(x, "measure", args))
 }
 

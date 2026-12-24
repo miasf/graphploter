@@ -92,6 +92,11 @@ fn over(name: &str, vars: Vec<String>, body: &Expr, params: &crate::eval::Params
     table::tabulate(name, vars, &body, params)
 }
 
+/// 代数標準形の文 `x ⊕ z ⊕ xy`（決定図の札も使う）
+pub(crate) fn polynomial(t: &Table) -> String {
+    draw::polynomial(t)
+}
+
 /// 0・1 でない引数なら値なし、0・1 なら 1（引数ごとの 1 ∨ a の積）
 fn only_bits(args: &[Expr]) -> Expr {
     args.iter().fold(Expr::Num(1.0), |e, a| mul(e, Expr::Call(Func::BOr, vec![Expr::Num(1.0), a.clone()])))

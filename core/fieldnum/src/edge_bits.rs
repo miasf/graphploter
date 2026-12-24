@@ -51,13 +51,12 @@ impl Grid {
         (0..self.h).flat_map(|j| (0..self.w).map(move |i| (i, j))).map(|(i, j)| self.sides(i, j).iter().fold(false, |a, e| a ^ edges[*e])).collect()
     }
 
-    /// 外の周りを左下から反時計回りに 1 周する道: (辺, 着く頂点)
-    pub fn rim(&self) -> Vec<(usize, usize)> {
-        let (w, h) = (self.w, self.h);
-        let mut out: Vec<(usize, usize)> = (0..w).map(|i| (self.right(i, 0), self.vertex(i + 1, 0))).collect();
-        out.extend((0..h).map(|j| (self.up(w, j), self.vertex(w, j + 1))));
-        out.extend((0..w).rev().map(|i| (self.right(i, h), self.vertex(i, h))));
-        out.extend((0..h).rev().map(|j| (self.up(0, j), self.vertex(0, j))));
+    /// 長方形（左下の角 `a`・右上の角 `b`）の周りを、左下から左回りに 1 周する道: (辺, 着く頂点)。幅か高さが 0 なら、行って戻る道
+    pub fn rim(&self, a: [usize; 2], b: [usize; 2]) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = (a[0]..b[0]).map(|i| (self.right(i, a[1]), self.vertex(i + 1, a[1]))).collect();
+        out.extend((a[1]..b[1]).map(|j| (self.up(b[0], j), self.vertex(b[0], j + 1))));
+        out.extend((a[0]..b[0]).rev().map(|i| (self.right(i, b[1]), self.vertex(i, b[1]))));
+        out.extend((a[1]..b[1]).rev().map(|j| (self.up(a[0], j), self.vertex(a[0], j))));
         out
     }
 }
@@ -112,11 +111,12 @@ mod tests {
         assert_eq!(G.at(G.vertex(3, 2)), [3, 2]);
         // 周りの道は、つながって左下に戻る
         let mut at = G.vertex(0, 0);
-        for (k, v) in G.rim() {
+        for (k, v) in G.rim([0, 0], [4, 3]) {
             assert!(e[k] == (at, v) || e[k] == (v, at));
             at = v;
         }
-        assert_eq!((at, G.rim().len()), (0, 14));
+        assert_eq!((at, G.rim([0, 0], [4, 3]).len()), (0, 14));
+        assert_eq!(G.rim([1, 1], [1, 1]), []);
     }
 
     /// 頂点から作った辺は、どの四角も 0。頂点を全部反転しても同じ。頂点の値に戻せる
@@ -126,7 +126,7 @@ mod tests {
             let bits = some_bits(G.vertices(), s);
             let e = from_vertices(G, &bits);
             assert!(G.squares(&e).iter().all(|v| !v));
-            assert!(!G.rim().iter().fold(false, |a, (k, _)| a ^ e[*k]));
+            assert!(!G.rim([1, 0], [3, 2]).iter().fold(false, |a, (k, _)| a ^ e[*k]));
             assert_eq!(from_vertices(G, &bits.iter().map(|b| !b).collect::<Vec<_>>()), e);
             assert_eq!(potential(G, &e).unwrap(), bits.iter().map(|b| b ^ bits[0]).collect::<Vec<_>>());
         }
@@ -159,7 +159,11 @@ mod tests {
     fn rim_is_the_sum_of_squares() {
         for s in 1..30 {
             let e = some_bits(G.edges().len(), s);
-            assert_eq!(G.rim().iter().fold(false, |a, (k, _)| a ^ e[*k]), G.squares(&e).iter().fold(false, |a, v| a ^ v));
+            let squares = G.squares(&e);
+            for (a, b) in [([0, 0], [4, 3]), ([1, 0], [3, 2]), ([2, 1], [2, 3]), ([3, 2], [4, 3])] {
+                let inside = (a[1]..b[1]).flat_map(|j| (a[0]..b[0]).map(move |i| j * G.w + i)).fold(false, |s, k| s ^ squares[k]);
+                assert_eq!(G.rim(a, b).iter().fold(false, |s, (k, _)| s ^ e[*k]), inside);
+            }
         }
     }
 

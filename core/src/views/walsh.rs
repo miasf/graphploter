@@ -17,7 +17,7 @@
 //! | `wsum` | 下に、足した分と $(-1)^f$ を並べるか（既定は入） |
 //! | `mat2`・`mat3`, … | `mle(f)` の曲面の、3 番目・4 番目の変数の値（既定は 1/2） |
 
-mod draw;
+pub(super) mod draw;
 
 use super::{Claim, Known, Row, Shaped};
 use crate::diff::{add, mul, sub};
