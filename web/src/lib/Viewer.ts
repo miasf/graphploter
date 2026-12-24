@@ -8096,6 +8096,8 @@ export class Viewer {
       this.locusMarks.delete(id)
       this.dirty = true
     }
+    // 今の値では点が無い（円と直線が離れた）ときは、NaN の点を作らない
+    if (locus?.now && !Array.from(locus.now).every(Number.isFinite)) locus = { ...locus, now: undefined }
     if (locus?.now) this.locusNow.set(id, locus.now)
     else this.locusNow.delete(id)
     if (!locus) return

@@ -138,7 +138,7 @@ async function settle(page, ms) {
               const copy = li.cloneNode(true)
               copy.querySelectorAll('.kind-ghost').forEach((g) => g.remove())
               const text = (copy.textContent || '').replace(/LaTeX ソース|[⋮⚙▤⧉×]/g, ' ').replace(/\s+/g, ' ').trim()
-              return { latex, text: text.slice(0, 400) }
+              return { latex, text: text.slice(0, 1200) }
             })
             .filter((r) => r.latex !== ''),
         )

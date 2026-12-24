@@ -638,7 +638,7 @@ pub fn boundary_parts(scene: &mut SetScene, vars: &[String], params: &Params) ->
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
     let mut used: Vec<String> = Vec::new();
     let mut compile = |e: &Expr| -> Result<Program, String> {
-        let p = Program::compile_with(e, &names, params).map_err(|_| format!("境界の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", vars.join(", ")))?;
+        let p = Program::compile_with(e, &names, params).map_err(|e| crate::eval::param_error(e, || format!("境界の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", vars.join(", "))))?;
         used.extend(p.used_params().iter().cloned());
         Ok(p)
     };
@@ -936,7 +936,7 @@ pub fn surface_edge_parts(
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
     let mut used: Vec<String> = Vec::new();
     let mut compile = |e: &Expr| -> Result<Program, String> {
-        let p = Program::compile_with(e, &names, params).map_err(|_| format!("曲面の縁の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", vars.join(", ")))?;
+        let p = Program::compile_with(e, &names, params).map_err(|e| crate::eval::param_error(e, || format!("曲面の縁の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", vars.join(", "))))?;
         used.extend(p.used_params().iter().cloned());
         Ok(p)
     };
@@ -1308,7 +1308,7 @@ pub fn param_edge(dscene: &mut SetScene, params: &[String], comps: &[Expr], cons
     let names: Vec<&str> = params.iter().map(String::as_str).collect();
     let mut used = parts.used.clone();
     let mut compile = |e: &Expr| -> Result<Program, String> {
-        let p = Program::compile_with(e, &names, consts).map_err(|_| format!("媒介変数の集合の点は、媒介変数 {} とパラメータだけの式で書いてください", params.join(", ")))?;
+        let p = Program::compile_with(e, &names, consts).map_err(|e| crate::eval::param_error(e, || format!("媒介変数の集合の点は、媒介変数 {} とパラメータだけの式で書いてください", params.join(", "))))?;
         used.extend(p.used_params().iter().cloned());
         Ok(p)
     };

@@ -17,6 +17,27 @@ function check(latex: string, want: string) {
   }
 }
 
+// 広い空き \quad だけで離した条件・並び: カンマ・丸括弧で書いた行と同じ（前は 1x>0 の掛け算につながり、だまって別の図になった）
+for (const [spaced, listed] of [
+  [String.raw`x^2+y^2=1\quad x>0`, String.raw`x^2+y^2=1\quad(x>0)`],
+  [String.raw`y=x^2\quad 0\le x\le1`, String.raw`y=x^2,\ 0\le x\le1`],
+  [String.raw`y=\sin x\qquad x\in[0,\pi]`, String.raw`y=\sin x,\ x\in[0,\pi]`],
+  [String.raw`f(x)=x^2\quad x\ge0`, String.raw`f(x)=x^2\ (x\ge0)`],
+  [String.raw`y=\sin x\quad 0\le x\le\pi\quad y\ge\frac12`, String.raw`y=\sin x,\ 0\le x\le\pi,\ y\ge\frac12`],
+  [String.raw`y=\log x\quad(x>0)\quad y<1`, String.raw`y=\log x,\ x>0,\ y<1`],
+  [String.raw`z=xy\quad x\in[0,1],\ y\in[0,1]`, String.raw`z=xy,\ x\in[0,1],\ y\in[0,1]`],
+  [String.raw`x=1\quad y=2`, String.raw`x=1,\ y=2`],
+  [String.raw`y'=y\quad y(0)=1`, String.raw`y'=y,\ y(0)=1`],
+  [String.raw`y=x^2\text{ for }x>0`, String.raw`y=x^2,\ x>0`],
+  [String.raw`y=x^2\quad\text{if }x>0`, String.raw`y=x^2,\ x>0`],
+]) check(spaced, latexToSetText(listed))
+// つなぐ言葉・記号のある空き、行の終わりの空き、式の途中の空きは、今までどおり
+check(String.raw`a=b\quad\iff\quad c=d`, 'a=b⇔c=d')
+check(String.raw`y=x^2\quad`, 'y=x^(2)')
+check(String.raw`\int_0^1x\,dx\quad=\frac12`, '@int(x,0,1)(x)=((1)/(2))')
+check(String.raw`y=2\quad x`, 'y=2x')
+check(String.raw`\{x\mid x^2<2\quad\}`, '⦃x∣x^(2)<2⦄')
+
 // 範囲の無い量化: 名前の並びの続きか、本文の始まりか
 check(String.raw`\forall x,\ x^2\ge0`, '@forall(x) x^(2)>=0')
 check(String.raw`\forall x\ \exists y,\ y>x`, '@forall(x) @exists(y) y>x')

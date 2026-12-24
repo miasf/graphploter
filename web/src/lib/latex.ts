@@ -9701,7 +9701,7 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(plainEquals(latex))))
+    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(plainEquals(spacedCondition(latex)))))
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -9871,7 +9871,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(plainEquals(latex))))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(plainEquals(spacedCondition(latex)))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -9880,6 +9880,53 @@ export function latexToSetText(latex: string): string {
   } finally {
     bracesAreSets = false
   }
+}
+
+/** 広い空きの前後にあれば、つなぐ言葉のある文（条件を足した行でない） */
+const JOINING = /\\(?:forall|exists|nexists|iff|implies|impliedby|Rightarrow|Leftarrow|Leftrightarrow|Longrightarrow|Longleftrightarrow|to|land|lor|wedge|vee|lnot|neg|mid|text|mathrm|operatorname|begin|because|therefore|coloneqq|equiv|sim|simeq|approx|cong)(?![A-Za-z])|:/
+
+/**
+ * 広い空き `\quad` だけで離した 2 つの関係 `x^2+y^2=1\quad x>0`・`x=1\quad y=2`・`f(x)=x^2\quad x\ge0` を、条件の丸括弧か、並びのカンマに。
+ * 前は空きを読み飛ばして `1x>0`（掛け算）とつなぎ、だまって別の図を描いた。`\text{for }x>0` の英語・日本語のつなぎも同じ
+ */
+function spacedCondition(latex: string): string {
+  const gaps = [...latex.matchAll(/(?:\s|\\[,;: ])*(?:\\q?quad(?![A-Za-z])(?:\s|\\[,;: ]|\\q?quad(?![A-Za-z]))*)(?:\\text\s*\{\s*(?:for|if|when|where|with|ただし)\s*\}\s*)?|\s*\\text\s*\{\s*(?:for|if|when|where|with|ただし)\s*\}\s*/g)]
+  if (gaps.length === 0) return latex
+  const parts: string[] = []
+  let from = 0
+  for (const g of gaps) {
+    parts.push(latex.slice(from, g.index))
+    from = g.index + g[0].length
+  }
+  parts.push(latex.slice(from))
+  // 丸括弧の条件 (x>0) も、括弧を外して並べる
+  for (const [k, p] of parts.entries()) if (k > 0) parts[k] = p.replace(/^\s*(?:\\left)?\(([^()]*)\)\s*$/, (_, inner: string) => inner.replace(/\\right$/, ''))
+  const relation = (part: string) => {
+    if (part.trim() === '' || JOINING.test(part)) return null
+    try {
+      const all = tokenize(part)
+      let depth = 0
+      for (const t of all) {
+        depth += t === '{' || t === '(' || t === '[' || t === '\\{' ? 1 : t === '}' || t === ')' || t === ']' || t === '\\}' ? -1 : 0
+        if (depth < 0) return null
+      }
+      const top = topTokens(all).filter((t) => !isSpaceTok(t))
+      const ends = all.filter((t) => !isSpaceTok(t))
+      const rels = top.filter((t) => isRelationTok(t) || t === '\\in' || t === '\\notin')
+      const edge = (t: Token | undefined) => t === undefined || t === ',' || isRelationTok(t) || t === '\\in' || t === '\\notin' || t === '+' || t === '\\cdot' || t === '\\times'
+      // 括弧だけの条件 (x≥0) は、今までの道
+      if (depth !== 0 || rels.length === 0 || edge(ends[0]) || edge(ends[ends.length - 1])) return null
+      return { equal: rels.includes('=') }
+    } catch {
+      return null
+    }
+  }
+  const read = parts.map(relation)
+  if (read.some((r) => r === null)) return latex
+  // 後ろの等式はカンマの並び、不等号・∈ は 1 つの丸括弧にまとめる
+  const listed = parts.filter((_, k) => k === 0 || read[k]!.equal)
+  const conds = parts.filter((_, k) => k > 0 && !read[k]!.equal)
+  return listed.join(',\\quad ') + (conds.length === 0 ? '' : conds.some((c) => /,/.test(c.replace(/\[[^\]]*\]|\([^)]*\)/g, ''))) ? `,\\quad ${conds.join(',\\quad ')}` : `\\quad\\left(${conds.join(',')}\\right)`)
 }
 
 /** 括弧の外で `at` に当たる所で分ける。括弧が合わなければ null */

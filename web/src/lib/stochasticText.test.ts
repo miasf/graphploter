@@ -30,7 +30,8 @@ const texts: [string, string][] = [
   [raw`E\left[\left(\int_0^1t\,dW_t\right)^2\right]`, 'E[( @ito(t,W,0,1)(t) )^(2)]'],
   // 2 次変分
   [raw`\left[W\right]_T`, '@class(W,T)'],
-  [raw`\left[W\right]_1`, '@class(W,1)'],
+  // 数の添字は、作用素の行列の左上 [D]_4 と同じ文（どちらかは計算エンジンが W の行を見て決める）
+  [raw`\left[W\right]_1`, '{repr} (W,1)'],
   [raw`[W,B]_2`, '@class(W,B,2)'],
   // 時刻の無い dW は、計算エンジンが W を見て決める
   [raw`\int_0^12W\,dW`, '@int(W,0,1)(2W)'],

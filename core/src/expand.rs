@@ -8775,7 +8775,7 @@ impl<'a> Expander<'a> {
         let params = self.params;
         let used: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let compile = |e: &Expr| -> Result<Program, String> {
-            let p = Program::compile_with(e, &vars, params).map_err(|_| format!("境界の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", names.join(", ")))?;
+            let p = Program::compile_with(e, &vars, params).map_err(|e| crate::eval::param_error(e, || format!("境界の上の積分の集合は、変数 {} とパラメータだけの式で書いてください", names.join(", "))))?;
             used.borrow_mut().extend(p.used_params().iter().cloned());
             Ok(p)
         };
@@ -8947,12 +8947,16 @@ impl<'a> Expander<'a> {
         };
         let progs: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &vars, self.params).ok()).collect();
         if let Some(progs) = progs {
-            let mut total = 0.0;
+            let (mut total, mut size) = (0.0, 0.0);
             for (prog, cs) in progs.iter().zip(coefs) {
                 record_used_params(prog.used_params());
-                total += at(prog).iter().zip(cs).map(|(f, c)| f * c).sum::<f64>();
+                for (f, c) in at(prog).iter().zip(cs) {
+                    total += f * c;
+                    size += (f * c).abs();
+                }
             }
-            return Ok(Expr::Num(total));
+            // 打ち消し合って丸めだけが残った値は 0（∮ z̄ dz の実部 −5·10⁻¹⁸ など）
+            return Ok(Expr::Num(if total.abs() <= 1e-13 * size { 0.0 } else { total }));
         }
         let mut terms = Vec::new();
         let mut count = 0;
@@ -9163,7 +9167,7 @@ impl<'a> Expander<'a> {
         let consts = self.params;
         let used: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let compile = |e: &Expr| -> Result<Program, String> {
-            let p = Program::compile_with(e, &vars, consts).map_err(|_| format!("媒介変数の範囲は、媒介変数 {} とパラメータだけの式で書いてください", params.join(", ")))?;
+            let p = Program::compile_with(e, &vars, consts).map_err(|e| crate::eval::param_error(e, || format!("媒介変数の範囲は、媒介変数 {} とパラメータだけの式で書いてください", params.join(", "))))?;
             used.borrow_mut().extend(p.used_params().iter().cloned());
             Ok(p)
         };
@@ -9284,7 +9288,7 @@ impl<'a> Expander<'a> {
         let mut used: Vec<String> = Vec::new();
         let mut compile = |e: &Expr, what: &str| -> Result<Program, String> {
             let prog = Program::compile_with(e, &names, consts)
-                .map_err(|_| format!("等式で書いた曲線・曲面の{what}は、変数 {} とパラメータだけの式にしてください", params.join(", ")))?;
+                .map_err(|e| crate::eval::param_error(e, || format!("等式で書いた曲線・曲面の{what}は、変数 {} とパラメータだけの式にしてください", params.join(", "))))?;
             used.extend(prog.used_params().iter().cloned());
             Ok(prog)
         };

@@ -2993,7 +2993,7 @@ fn divides_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
         Err(e) => return Some(Err(e)),
     };
     crate::views::note_sliders(source, params);
-    crate::expand::set_kind(text);
+    crate::expand::set_kind(format!("{text}{}", crate::claim::when_text(&crate::expand::used_params(), params)));
     Some(Ok(Plot::Multi(Vec::new())))
 }
 
@@ -3015,7 +3015,9 @@ pub(crate) fn constant_membership(f: &crate::parser::Formula, params: &Params, s
         Ok(answer) => if (answer == crate::belongs::Answer::Yes) != negated { "成り立つ（真）".into() } else { "成り立たない（偽）".into() },
         Err(e) => return Some(Err(e)),
     };
-    crate::expand::set_kind(text);
+    // 点と集合の定義の中のスライダーも、答えの条件（(1, 1) ∈ D の D の a）
+    crate::expand::note_reached(f, params);
+    crate::expand::set_kind(format!("{text}{}", crate::claim::when_text(&crate::expand::used_params(), params)));
     Some(Ok(Plot::Multi(Vec::new())))
 }
 

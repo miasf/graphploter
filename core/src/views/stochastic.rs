@@ -170,8 +170,9 @@ fn rewritten(line: &str, names: &[String], params: &Params) -> String {
                 continue;
             }
         }
-        if starts(k, "@class(") {
-            let made = matching(&c, k + 6).and_then(|e| Some((bracket(split_args(&text(k + 7, e))?.into_iter().map(|a| a.text.trim().to_string()).collect(), None)?, e + 1)));
+        // [W]_1 は、作用素の行列の左上 [D]_4（文書 37 の LN7）と同じ書き方なので、`{repr}` の印でも来る。W が過程のときだけ 2 次変分
+        if let Some(open) = ["@class(", "{repr}(", "{repr} ("].iter().find(|t| starts(k, t)).map(|t| k + t.chars().count() - 1) {
+            let made = matching(&c, open).and_then(|e| Some((bracket(split_args(&text(open + 1, e))?.into_iter().map(|a| a.text.trim().to_string()).collect(), None)?, e + 1)));
             if let Some((t, next)) = made {
                 out.push_str(&t);
                 k = next;

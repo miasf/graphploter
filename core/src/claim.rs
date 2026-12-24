@@ -384,7 +384,10 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             format!("{n} つ目の {} ", link.rel.symbol())
         }
     };
-    let when = when_text(&used, params);
+    // 積分の範囲・集合の中など、展開の途中で値を使ったスライダーも書く（∮_{∂D} の D の a）
+    let mut told = used.clone();
+    crate::expand::used_params().into_iter().for_each(|n| if !told.contains(&n) { told.push(n) });
+    let when = when_text(&told, params);
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）

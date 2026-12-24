@@ -247,7 +247,7 @@ fn bars_get_finer() {
 #[test]
 fn quadratic_variation() {
     let brown = |r: &str| format!("W_(t),B_(t)∼{{Brown}};;{r}");
-    for (yes, no) in [("@class(W,T) =T", "@class(W,T) =2T"), ("{gen_T}(W) =T", "{gen_T}(W) =0"), ("@class(W,W,T)=T", "@class(W,B,T)=T"), ("@class(W,B,T)=0", "@class(W,3)=2")] {
+    for (yes, no) in [("@class(W,T) =T", "@class(W,T) =2T"), ("{gen_T}(W) =T", "{gen_T}(W) =0"), ("@class(W,W,T)=T", "@class(W,B,T)=T"), ("@class(W,B,T)=0", "@class(W,3)=2"), ("{repr} (W,1) =1", "{repr} (W,1) =2")] {
         pairs(&[(&brown(yes), &brown(no))]);
     }
     // dX = 3 dt + 2 dW なら [X]_T = 4T

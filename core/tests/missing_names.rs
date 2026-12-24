@@ -114,3 +114,20 @@ fn sequences_report_the_first_term_and_the_rest() {
     assert!(e.starts_with("変数 'q' はここでは使えません"), "{e}");
     assert_eq!(graph_core::missing_names("q"), "q");
 }
+
+/// 範囲の集合の式で決めていない名前も、名前の誤りにする（画面はスライダーが届くまで待つ。前は「変数 x, y とパラメータだけの式で…」が
+/// 赤く残り、サンプルを開いた直後に誤りに見えた）。座標の文字の使い間違いは、今までの文のまま
+#[test]
+fn regions_of_boundary_integrals_name_the_undefined_letter() {
+    let (disc, half, mix) = ("D= ⦃(x,y)∣x^(2)+y^(2)<=a⦄", "S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=b,z>=0⦄", "D= ⦃(x,y)∣x^(2)+y^(2)<=z⦄");
+    for (src, defs, want) in [
+        ("@intset((x,y),(x,y)∈∂(D); {vec},{d_r})((-y,x))", disc, "a"),
+        ("@intset((x,y),(x,y)∈∂(D); {d_z})(conj(z)) = @intset((x,y),(x,y)∈D; {form})(d conj(z) ∧dz)", disc, "a"),
+        ("@intset((x,y,z),(x,y,z)∈∂(S); {vec},{d_r})((-y,x,0))", half, "b"),
+    ] {
+        let err = row_error(src, defs, &[]);
+        assert!(err.starts_with(&format!("変数 '{want}' はここでは使えません")), "{src}: {err}");
+    }
+    let err = row_error("@intset((x,y),(x,y)∈∂(D); {vec},{d_r})((-y,x))", mix, &[]);
+    assert!(!err.contains("はここでは使えません") && !err.is_empty(), "{err}");
+}

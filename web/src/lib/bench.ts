@@ -690,10 +690,16 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
     list.length = Math.min(list.length, keepShots)
   }
   // only は「|」で区切って複数書ける（どれかを名前に含むサンプル）
+  // &from=N&to=M: N 番目から M 番目まで（1 から数える。長い一巡を分けて流す・止まった所から続ける）
+  const from = Math.max(1, Number(q.get('from')) || 1)
+  const to = Number(q.get('to')) || Infinity
   const list = groups
     .flatMap((g) => g.samples.map((s) => ({ group: g.title, s })))
     .filter(({ group, s }) => (!only || only.split('|').some((o) => s.label.includes(o))) && (!groupOnly || groupOnly.includes(group)))
+    .slice(from - 1, to)
   const results: SweepResult[] = []
+  // 途中の結果（tools/motion-check が、止まったときに書き出す）
+  ;(globalThis as { __benchPartial?: SweepResult[] }).__benchPartial = results
   const lt = longTasks()
   for (const [n, { group, s }] of list.entries()) {
     show(`${n + 1} / ${list.length}: ${s.label}\n\n${formatSweep(results)}`)

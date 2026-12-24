@@ -270,6 +270,11 @@ fn an_integral_of_a_form_is_the_contour_integral() {
     is(&[d, "@intset((x,y),(x,y)∈D;{form})(abs(dz∧d conj(z)))"], 8.0 * PI, 0.0);
     // 境界の上の {d_z}
     is(&[d, "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))"], 0.0, 8.0 * PI);
+    // 打ち消し合った実部に、丸めのごみ（−5·10⁻¹⁸）を残さない。小さくても本当の値（面積 10⁻⁶π の 2 倍）は残す
+    let clean = value_with(&[d, "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))"], &[]).unwrap();
+    assert_eq!(clean.re, 0.0, "{clean}");
+    let small = value_with(&["D=⦃(x,y)∣x^2+y^2<=1/1000000⦄", "@intset((x,y),(x,y)∈∂(D);{d_z})(1+conj(z))"], &[]).unwrap();
+    assert!((small.im / (2e-6 * PI) - 1.0).abs() < 1e-6, "{small}");
 }
 
 #[test]
@@ -369,4 +374,19 @@ fn a_recurrence_does_not_branch() {
     let _ = Sheet::new(&["D(i,j)=D(i-1,j)+D(i,j-1)+D(i-1,j-1)+D(j,i)+D(i,i)+D(j,j)", "D(2,3) dx"]).read(1);
     // 複素数の関数が自分自身を使えば断る
     assert!(error(&["f(z)=z f(z-1)+f(z-2)", "@cl(∂)f=0"]).contains("自身を使っています"));
+}
+
+/// 範囲の定義の中だけにあるスライダーも、答えの条件に書く（値を変えると偽になるのに、条件なしで「真」と言わない）
+#[test]
+fn a_truth_that_depends_on_a_slider_inside_a_region_says_so() {
+    let d = "D=⦃(x,y)∣x^2+y^2<=a⦄";
+    let at = |row: &str, a: f64| Sheet::new(&[d, row]).param("a", a).kind(1);
+    for row in ["@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))=4pi i", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi", "(1,1)∈D"] {
+        let (yes, no) = (at(row, 2.0), at(row, 1.0));
+        assert!(yes.starts_with("成り立つ（真）（a = 2 のとき）"), "{row}: {yes}");
+        assert!(no.starts_with("成り立たない（偽）") && no.contains("a = 1 のとき"), "{row}: {no}");
+    }
+    // スライダーの無い範囲では、条件を書かない
+    let plain = kind(&["D=⦃(x,y)∣x^2+y^2<=2⦄", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi"]);
+    assert!(!plain.contains("のとき"), "{plain}");
 }
