@@ -98,3 +98,9 @@
 - 保存した行の文では、$=\{0\}$ が小数部分・$A=\{0\}\cup\dots$ の $\{0\}$ が丸括弧で届くので、集合として読めない（`latexToText`。新しく打った行は読める）
 
 手元で見る式: `\mathbb Z=A`（$A=\{3k\mid k\in\mathbb Z\}\cup\{3k+1\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}$）・`\{\frac{a}{2^n}\mid a\in\mathbb Z,\ n\in\mathbb N\}=\mathbb Q`・`\overline{\mathbb Q\cap(0,1)}=[0,1]`
+
+確かめ: core 4291 個のうち 4285 個通過・6 個は基準の版でも落ちる（`set_indexed` の `loops_are_errors`、`real_and_complex_sets` の 2 個、`view_supremum` の `ends_from_limits_and_closures`、
+`textbook_input` の `powers_of_named_sets_are_products`、`wrong_values` の `integer_samples_do_not_hide_oscillation`）。基準で落ちていた `set_counts` の `close_ends_are_compared_as_written` は通るようになった。
+前からのテストのうち、等しいことがちょうど決まるようになった期待の文を直した（`set_claims`・`subset_points`）。
+`npm run check` の誤り 0、`npm test` 183 ファイル通過。`row_digest` は 865 行のうち 24 行が違ったが、基準の版を 2 回流しても違う行だけ。
+画面（Chrome）で 3 行の答えを見た。流していないもの: `timing` のテスト・`test:gpu`
