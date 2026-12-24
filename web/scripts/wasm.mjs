@@ -20,7 +20,7 @@
 // 接着コード（graph_core.js）は SIMD 版のものだけを使うので、SIMD 無し版を作ったら、2 つの graph_core.js が同じかを確かめる。
 // RUSTFLAGS は npm のスクリプトから渡す（.cargo/config.toml にすると、ネイティブのテストまで変わるので作らない）。
 import { execSync, spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { withoutNames } from './wasmNames.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,6 +51,9 @@ function envFor(nosimd) {
 const cargoProfile = fast ? '--profile wasm-fast' : '--release'
 
 if (both) {
+  // 置き場を先に作る。cargo は、無い置き場を「一時の名前で作って付け替える」ので、target/ が無い所で 2 つを同時に始めると、
+  // 片方の付け替えがもう片方の target/nosimd… を消して「No such file or directory」で落ちることがある（2026-12-25 の公開）
+  mkdirSync(path.join(core, 'target', 'nosimd'), { recursive: true })
   // wasm-pack が中で流すのと同じ cargo build を先に 2 つ並べて流す（同じ引数・環境なので、後の wasm-pack の cargo は何もしない）
   const builds = kinds.map(
     (nosimd) =>
