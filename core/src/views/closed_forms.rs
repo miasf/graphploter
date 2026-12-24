@@ -307,7 +307,7 @@ fn spaced(text: &str) -> String {
             rest = more;
             continue;
         }
-        let after = out.chars().last().is_some_and(|c| c.is_alphanumeric() || c == ')' || c == '|');
+        let after = out.chars().last().is_some_and(|c| c.is_alphanumeric() || c == ')');
         if let Some(w) = word {
             if after {
                 out.push(' ');
@@ -655,10 +655,13 @@ fn picture(row: &Row, book: &Book, f: &Form, study: &Study, scene: &mut Scene) {
     let v = row.view;
     let size = (v[1] - v[0]).min(v[3] - v[2]);
     let place = |p: [f64; 2]| row.place(&[p[0], p[1], 0.0]);
-    let r = row.settings.number("loopr", (size * 0.14 * 100.0).round() / 100.0).abs().max(size * 1e-3);
     let holes: Vec<([f64; 2], f64, String)> = study.periods.iter().filter_map(|p| p.circle.map(|(c, r)| (c, r, period_text(p)))).collect();
-    let start = holes.first().map_or([0.0, 0.0], |h| h.0);
-    let c = [row.settings.number("loopx", start[0] - 1.6 * r), row.settings.number("loopy", start[1])];
+    let own = holes.iter().map(|h| h.1 * 0.75).fold(size * 0.08, f64::min);
+    let r = row.settings.number("loopr", (own * 100.0).round() / 100.0).abs().max(size * 1e-3);
+    // いちばん左の穴の、少し左から
+    let left = holes.iter().map(|h| h.0).min_by(|a, b| a[0].total_cmp(&b[0]));
+    let start = left.map_or([-1.5 * r, 0.0], |h| [h[0] - 1.6 * r, h[1]]);
+    let c = [row.settings.number("loopx", start[0]), row.settings.number("loopy", start[1])];
     // 閉じた形式の積分は、囲んだ穴の周期の和（式のまま）
     let exact = matches!(study.closed, Closed::Yes) && (study.periods.iter().all(|p| p.value.is_some() && p.circle.is_some())) && !matches!(study.exact, Exact::Unknown(_));
     let told = |c: [f64; 2]| -> String {
@@ -699,20 +702,22 @@ fn picture(row: &Row, book: &Book, f: &Form, study: &Study, scene: &mut Scene) {
         p
     };
     let target = scene.lines.len();
-    scene.lines.push(Layer::new(Role::Result, &one(c)).named("輪"));
+    scene.lines.push(Layer::new(Role::Main, &one(c)).named("輪"));
     scene.handles.push(InputPoint { at: place(c), write: [Write::Setting("loopx".into()), Write::Setting("loopy".into()), Write::None], within: None });
     scene.handles.push(InputPoint { at: place([c[0] + r, c[1]]), write: [Write::Slide { key: "loopr".into(), value: r, slope: [1.0, 0.0, 0.0], range: (size * 0.01, size), around: false }, Write::None, Write::None], within: None });
-    // ▶: 左の端から右の端へ
+    // ▶: 穴の左から右へ（穴が無ければ、輪の幅の何倍か）
     const STEPS: usize = 81;
-    let (from, to) = (v[0] + r, v[1] - r);
+    let middle = 0.5 * (v[0] + v[1]);
+    let ends = holes.iter().fold([middle - 2.5 * r, middle + 2.5 * r], |e, h| [e[0].min(h.0[0] - 2.2 * r), e[1].max(h.0[0] + 2.2 * r)]);
+    let (from, to) = (ends[0].min(c[0]), ends[1].max(c[0]));
     if to > from {
-        let xs: Vec<f64> = (0..STEPS).map(|k| from + (to - from) * k as f64 / (STEPS - 1) as f64).collect();
+        let mut xs: Vec<f64> = (0..STEPS).map(|k| from + (to - from) * k as f64 / (STEPS - 1) as f64).collect();
         let at = (0..STEPS).min_by(|a, b| (xs[*a] - c[0]).abs().total_cmp(&(xs[*b] - c[0]).abs())).unwrap_or(0);
+        xs[at] = c[0];
         let data: Vec<f64> = xs.iter().flat_map(|x| one([*x, c[1]])).flatten().collect();
         let texts = xs.iter().map(|x| told([*x, c[1]])).collect();
         scene.frames = Some(Frames { name: "輪の x".into(), times: xs, at, tracks: vec![Track { target: Target::Lines(target), part: Part::All, data }], texts });
     }
-    scene.notes.push(told(c));
 }
 
 /// 反時計回りの矢じり（輪の上と下の 2 か所）

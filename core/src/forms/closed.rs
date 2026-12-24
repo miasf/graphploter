@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use super::algebra::{ordered, Coord, Form};
 use super::chains::{number, put, tidy, uses, Arg, Cell};
-use super::holes::{needs, sign, Cycle, Need, Place, Sure};
+use super::holes::{needs, rounded, sign, Cycle, Need, Place, Sure};
 use super::operate::engine_text;
 use super::read::Book;
 use crate::exact::assume::Assumptions;
@@ -449,6 +449,10 @@ impl Book<'_> {
         if g.now.is_empty() {
             return out(Closed::Yes, Exact::Yes(Eta::Found(Vec::new())), now);
         }
+        // 穴を回る積分が、角の形式の倍だけで決まるなら、η を探すまでもない
+        if let Some(values) = self.guessed(&g.now, degree, coords, place, cycles, true).filter(|_| !cycles.is_empty()) {
+            return Half { closed: Closed::Yes, exact: Exact::Periods, values, now: g.raw != g.now };
+        }
         if let Some((eta, only)) = self.potential(g, degree, place) {
             return out(Closed::Yes, Exact::Yes(Eta::Found(self.items(&eta, coords))), now || only);
         }
@@ -508,7 +512,7 @@ impl Book<'_> {
                 let size = match place.sign(u)? {
                     Sure::Positive => (**u).clone(),
                     Sure::Negative => term::neg((**u).clone()),
-                    Sure::Nonzero => return None,
+                    Sure::Nonzero => term::call(Func::Abs, vec![(**u).clone()]),
                 };
                 Some(term::pow(size, Term::Num(half)))
             };
@@ -605,27 +609,37 @@ impl Book<'_> {
 
     /// 穴ごとの積分: 式のままの値と、数値
     fn periods(&self, w: &Table, degree: usize, coords: &[Coord], place: &Place, cycles: &[Cycle]) -> Vec<(Option<Term>, Option<f64>)> {
-        let form = |w: &Table| Some(Form { degree, terms: self.items(w, coords).into_iter().map(|(k, t)| Some((k, engine_text(&t)?))).collect::<Option<_>>()?, ..Default::default() });
-        let Some(f) = form(w) else { return vec![(None, None); cycles.len()] };
-        let cells: Vec<Option<Cell>> = cycles.iter().map(|c| self.sphere(c, place.names.len(), &place.names)).collect();
-        let near: Vec<Option<f64>> = cells.iter().map(|c| self.near_period(&f, coords, c.as_ref()?)).collect();
-        // 角の形式の有理数倍を引いた残りが完全なら、その倍 × 球面の面積がちょうどの値
-        let guess: Option<Vec<(Term, Term, Table)>> = cycles.iter().zip(&near).map(|(c, v)| {
-            let size = sphere_size(c.across.len())?;
-            Some((fraction((*v)? / number(&size)?)?, size, angle(c, &place.names)?))
-        }).collect();
-        if let Some(guess) = guess.filter(|g| g.iter().any(|x| !x.0.is_zero())) {
-            let rest = guess.iter().fold(w.clone(), |w, (k, _, a)| less(&w, &a.iter().map(|(key, c)| (key.clone(), term::mul(vec![k.clone(), c.clone()]))).collect()));
-            let left = Given { raw: rest.clone(), now: rest };
-            if left.now.is_empty() || self.potential(&left, degree, place).is_some() {
-                return guess.into_iter().zip(near).map(|((k, size, _), v)| (Some(tidy(&term::mul(vec![k, size]))), v)).collect();
-            }
+        if let Some(v) = self.guessed(w, degree, coords, place, cycles, false) {
+            return v;
         }
-        let values = cells.iter().zip(near).map(|(c, near)| match c.as_ref().and_then(|c| self.period(&f, coords, c)) {
-            Some((t, v)) => (t, Some(v)),
-            None => (None, near),
-        }).collect();
-        values
+        let f = self.formed(w, degree, coords);
+        cycles.iter().map(|c| {
+            let own = f.as_ref().and_then(|f| self.period(f, coords, &self.sphere(c, place.names.len(), &place.names)?));
+            own.map_or((None, None), |(t, v)| (t, Some(v)))
+        }).collect()
+    }
+
+    fn formed(&self, w: &Table, degree: usize, coords: &[Coord]) -> Option<Form> {
+        Some(Form { degree, terms: self.items(w, coords).into_iter().map(|(k, t)| Some((k, engine_text(&t)?))).collect::<Option<_>>()?, ..Default::default() })
+    }
+
+    /// 0 でない周期を、数値から見当を付けて式のまま確かめる: 角の形式の有理数倍を引いた残りが完全なら、その倍 × 球面の面積がちょうどの値。
+    /// `quick` なら、残りがちょうど 0 か、どの点でもなめらかなときだけ
+    fn guessed(&self, w: &Table, degree: usize, coords: &[Coord], place: &Place, cycles: &[Cycle], quick: bool) -> Option<Vec<(Option<Term>, Option<f64>)>> {
+        let f = self.formed(w, degree, coords)?;
+        let guess: Vec<(Term, Term, Table, f64)> = cycles.iter().map(|c| {
+            let near = self.near_period(&f, coords, &self.sphere(c, place.names.len(), &place.names)?)?;
+            let size = sphere_size(c.across.len())?;
+            Some((fraction(near / number(&size)?)?, size, angle(c, &place.names)?, near))
+        }).collect::<Option<_>>()?;
+        if guess.iter().all(|x| x.0.is_zero()) {
+            return None;
+        }
+        let rest = guess.iter().fold(w.clone(), |w, (k, _, a, _)| less(&w, &a.iter().map(|(key, c)| (key.clone(), term::mul(vec![k.clone(), c.clone()]))).collect()));
+        let left = Given { raw: rest.clone(), now: rest };
+        // 残りがどの点でも決まってなめらかなら、穴の無い ℝⁿ の上の閉じた形式なので、完全
+        let sure = left.now.is_empty() || smooth(&left.now, &Place::everywhere(&place.names)) || !quick && self.potential(&left, degree, place).is_some();
+        sure.then(|| guess.into_iter().map(|(k, size, _, near)| (Some(tidy(&term::mul(vec![k, size]))), Some(near))).collect())
     }
 
     /// 穴を囲む球面の片（向きは、囲む座標の順で外向き。円なら反時計回り）
@@ -783,7 +797,7 @@ impl Book<'_> {
         let place = self.holed(set, &names)?;
         let dims = place.betti()?.get(degree).copied().unwrap_or(0);
         let cycles = if degree > 0 { place.cycles(degree) } else { Vec::new() };
-        let basis = if cycles.len() == dims { cycles.iter().filter_map(|c| Some((c.hole(), self.items(&angle(c, &names)?, &coords)))).collect() } else { Vec::new() };
+        let basis = if cycles.len() == dims { cycles.iter().filter_map(|c| Some((c.hole(), self.items(&angle(c, &names)?.into_iter().map(|(k, t)| (k, rounded(&t))).collect(), &coords)))).collect() } else { Vec::new() };
         Ok(Cohomology { dims, degree, place: self.shown_place(set, &place.text), basis })
     }
 }

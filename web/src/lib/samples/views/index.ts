@@ -79,6 +79,7 @@ import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
 import { SAMPLES as FORMS } from './forms.ts'
 import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as MATRIX_FORMS } from './matrixForms.ts'
+import { SAMPLES as CLOSED_FORMS } from './closedForms.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
 import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
@@ -107,7 +108,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 微分形式（文書 39 の WF0〜WF2b）
   FORMS, COMPLEX_FORMS,
   // 微分形式の応用（文書 39 の WF7）
-  MATRIX_FORMS,
+  MATRIX_FORMS, CLOSED_FORMS,
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
   // 条件で決める写像（文書 36 の RG5）

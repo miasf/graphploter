@@ -665,6 +665,11 @@ impl Place {
         Place { names: names.to_vec(), keep: Vec::new(), holes: Vec::new(), odd: Vec::new(), text }
     }
 
+    /// 穴も条件も無い範囲 $\mathbb R^n$
+    pub(super) fn everywhere(names: &[String]) -> Place {
+        Place::new(names, String::new())
+    }
+
     /// 係数の決まる所の全部
     pub(super) fn natural(names: &[String], needed: Vec<(Term, Need)>) -> Place {
         let mut out = Place::new(names, String::new());
@@ -767,8 +772,9 @@ impl Place {
             Term::Fn(Func::Abs, v) => return self.sign(&v[0]).map(|_| Positive),
             _ => {}
         }
-        // 範囲の条件と同じ式（の倍）
-        for (h, n) in &self.odd {
+        // 範囲の条件と同じ式（の倍）。抜いた円周 1 − x² − y² = 0 も
+        let edges = self.holes.iter().filter(|h| h.solid.pos.is_empty() && h.solid.zero.len() == 1).map(|h| (h.solid.zero[0].clone(), Need::Nonzero));
+        for (h, n) in &self.odd.iter().cloned().chain(edges).collect::<Vec<_>>() {
             let k = tidy(&term::div(g.clone(), h.clone()));
             if k.is_number() {
                 if let Some(s) = sign(&k).filter(|s| *s != 0) {
@@ -1127,6 +1133,21 @@ pub(super) struct Cycle {
     names: Vec<String>,
 }
 
+/// 見せるための式: スライダーを動かした途中の、分母の長い分数は小数 3 桁に
+pub(super) fn rounded(t: &Term) -> Term {
+    match t {
+        Term::Num(q) if *q.denominator() > num::Nat::from(10_000u32) => Term::Num(num::rat_of_literal((number(t).unwrap_or(0.0) * 1e3).round() / 1e3).unwrap_or_else(|| q.clone())),
+        Term::Add(v) => term::add(v.iter().map(rounded).collect()),
+        Term::Mul(v) => term::mul(v.iter().map(rounded).collect()),
+        Term::Pow(b, e) => term::pow(rounded(b), rounded(e)),
+        t => t.clone(),
+    }
+}
+
+fn words(t: &Term) -> String {
+    crate::views::forms::value_words(&rounded(t))
+}
+
 impl Cycle {
     /// 「円 x² + y² = 1」「円 (x − 2)² + y² = 1、z = 0」「球面 …」
     pub(super) fn text(&self) -> String {
@@ -1134,8 +1155,8 @@ impl Cycle {
             let v = crate::expand::screen_name(&self.names[*k]);
             match sign(c) {
                 Some(0) => format!("{v}²"),
-                Some(-1) => format!("({v} + {})²", crate::views::forms::value_words(&tidy(&term::neg(c.clone())))),
-                _ => format!("({v} − {})²", crate::views::forms::value_words(c)),
+                Some(-1) => format!("({v} + {})²", words(&tidy(&term::neg(c.clone())))),
+                _ => format!("({v} − {})²", words(c)),
             }
         };
         let left = self.across.iter().zip(&self.center).map(square).collect::<Vec<_>>().join(" + ");
@@ -1151,14 +1172,14 @@ impl Cycle {
     /// 「原点」「点 (1, 0)」「直線 x = 0, y = 0」
     pub(super) fn hole(&self) -> String {
         if self.across.len() == self.names.len() {
-            let all: Vec<String> = self.center.iter().map(crate::views::forms::value_words).collect();
+            let all: Vec<String> = self.center.iter().map(words).collect();
             return match self.thin {
                 true if self.center.iter().all(Term::is_zero) => "原点".into(),
                 true => format!("点 ({})", all.join(", ")),
                 false => format!("中心 ({}) の穴", all.join(", ")),
             };
         }
-        let list: Vec<String> = self.across.iter().zip(&self.axis).map(|(k, c)| format!("{} = {}", crate::expand::screen_name(&self.names[*k]), crate::views::forms::value_words(c))).collect();
+        let list: Vec<String> = self.across.iter().zip(&self.axis).map(|(k, c)| format!("{} = {}", crate::expand::screen_name(&self.names[*k]), words(c))).collect();
         format!("{} {}", if self.thin { "直線" } else { "柱の軸" }, list.join(", "))
     }
 }

@@ -370,7 +370,20 @@ fn unknown_is_not_false() {
         assert!(k.starts_with(FALSE) && k.contains("閉じていない") || k.starts_with(UNSURE), "{w}: {k}");
     }
     let k = kind(&["{omega}=((-y dx+x dy)/(x^(2)+y^(2)))+e^(-x^(2)) dx", "{omega} は完全形式"]);
-    assert!(k.starts_with(FALSE) && k.contains("2π") || k.starts_with(UNSURE), "{k}");
+    assert!(k.starts_with(FALSE) && k.contains("2π"), "{k}");
+}
+
+/// 原始関数の書けない項があっても、穴のまわりの周期はちょうどの値で決まる
+#[test]
+fn a_smooth_rest_does_not_change_the_period() {
+    let w = |rest: &str| format!("{{omega}}=((-y dx+x dy)/(x^(2)+y^(2))){rest}");
+    for (rest, want) in [("+e^(-x^(2)) dx", FALSE), ("+sin(y^(2)) dy", FALSE), ("+((y dx-x dy)/(x^(2)+y^(2)))+cos(x) dx", TRUE)] {
+        let k = kind(&[&w(rest), "{omega} は完全形式"]);
+        assert!(k.starts_with(want) && (want == TRUE || k.contains("積分が 2π で")), "{rest}: {k}");
+    }
+    // 円周の上で決まらない形式
+    let k = kind(&["{omega}=((x dx+y dy)/(1-x^(2)-y^(2)))", "{omega} は完全形式"]);
+    assert!(k.starts_with(TRUE) && k.contains("ln|"), "{k}");
 }
 
 /// 複素の形式は、実部と虚部の両方で
@@ -465,6 +478,9 @@ fn dimensions_in_other_rows() {
     let (k, notes) = told(&[m, "H_(d R)^(1)(M)"], &[]);
     assert!(k.contains("ℝ²") && k.contains("2 次元"), "{k}");
     assert!(notes.contains("範囲: M = ℝ² ∖ {(0, 0), (2, 0)}") && notes.contains("点 (2, 0)"), "{notes}");
+    // スライダーを動かした途中の長い小数は、丸めて見せる
+    let notes = told(&["H_(d R)^(1)(ℝ^(2)∖⦃(c,0)⦄)"], &[("c", 2.562375000000002)]).1;
+    assert!(notes.contains("点 (2.562, 0)") && !notes.contains("000"), "{notes}");
     // 穴が動いて重なると、1 つになる
     let d = ["D=⦃(x,y)∣(x-c)^(2)+y^(2)<=1⦄", "E=⦃(x,y)∣(x+c)^(2)+y^(2)<=1⦄", "H_(d R)^(1)(ℝ^(2)∖(D∪E))"];
     for (c, want) in [(2.0, "2 次元"), (1.5, "2 次元"), (0.9, "1 次元"), (0.0, "1 次元")] {
@@ -594,8 +610,9 @@ fn the_loop_jumps_only_across_a_hole() {
     let mut s = Sheet::new(&[TURN, "{omega} は完全形式"]);
     s.view = [-3.0, 3.0, -2.0, 2.0, -3.0, 3.0];
     let scene = s.clone().set("loopx", -1.5).set("loopy", 0.2).set("loopr", 0.6).scene(1);
-    assert!(scene.notes.last().is_some_and(|n| n.contains("= 0（穴を囲んでいない）")), "{:?}", scene.notes);
     let f = scene.frames.expect("▶ がある");
+    // 始めのコマは、つかんだ所
+    assert!(f.times[f.at] == -1.5 && f.texts[f.at].contains("= 0（穴を囲んでいない）"), "{:?}", f.texts);
     assert_eq!(f.texts.len(), f.times.len());
     // 輪が原点を囲む間だけ 2π。跳ぶのは 2 回だけ
     let inside = |x: f64| x.hypot(0.2) < 0.6;
@@ -609,7 +626,8 @@ fn the_loop_jumps_only_across_a_hole() {
     // 動くのは輪だけ
     assert!(f.tracks.len() == 1 && f.tracks[0].part == Part::All);
     let scene = s.clone().set("loopx", 0.3).set("loopy", 0).set("loopr", 1).scene(1);
-    assert!(scene.notes.last().is_some_and(|n| n.contains("= 2π")), "{:?}", scene.notes);
+    let f = scene.frames.as_ref().expect("▶ がある");
+    assert!(f.texts[f.at].contains("= 2π"), "{:?}", f.texts);
     assert!(scene.handles.iter().any(|h| h.write[0] == Write::Setting("loopx".into())) && scene.handles.len() == 2);
     // 閉じていない形式では、少しずつ変わる
     let mut s = Sheet::new(&["{omega}=x^(2) dy", "{omega} は完全形式"]);
