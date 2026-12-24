@@ -182,6 +182,20 @@ fn projections_onto_orthogonal_functions() {
     assert!(l.used_params.contains(&"m".to_string()), "{:?}", l.used_params);
 }
 
+/// 書き直した定義 g(x)=D(…) を使う行は、消えた名前とスライダーも使ったと数える（値が変わったら計算し直す）
+#[test]
+fn rewritten_definitions_keep_their_names() {
+    let l = Sheet::new(&[D, "q(x)=x^(3)-kx", "g(x)=D(q)", "y=g(x)"]).param("k", 2.0).read(3).unwrap();
+    for n in ["D", "g", "q"] {
+        assert!(l.used.contains(&n.to_string()), "{n}: {:?}", l.used);
+    }
+    assert!(l.used_params.contains(&"k".to_string()), "{:?}", l.used_params);
+    let l = Sheet::new(&[D, "q(x)=x^(3)-kx", "y=D(q)"]).param("k", 2.0).read(2).unwrap();
+    assert!(l.used.contains(&"q".to_string()) && l.used_params.contains(&"k".to_string()), "{:?} {:?}", l.used, l.used_params);
+    let l = Sheet::new(&[T, "a_(n)=((1)/(n))", "T @falling(a,3)"]).read(2).unwrap();
+    assert!(l.used.contains(&"T".to_string()) && l.used.contains(&"a".to_string()), "{:?}", l.used);
+}
+
 /// 漸化式で決めた数列の項は、今までの道が値を出す
 #[test]
 fn terms_of_recurrences_have_values() {
@@ -207,6 +221,8 @@ fn ordinary_rows_are_not_taken() {
         // 関数を受け取る一般の定義（文書 29）
         (&["E(f)= @int(x,0,1)(f(x))"], &["E(f) の定義", "!作用素"]),
         (&["E(f)= @int(x,0,1)(f(x)^(2))"], &["E(f) の定義", "!作用素"]),
+        // 汎関数の微分（文書 41 の CG2）
+        (&["J(u)= @int(x,0,1)((u^(2)+u'^(2)))", D, "(({delta} J)/({delta} u))"], &["!誤り"]),
         (&["E(f)= @int(x,0,1)(sqrt(1+f(x)^(4)))", "g(x)=x", "E(g)"], &["!誤り"]),
         (&["f(x)=x", "@lpnormon(f,2,[0,1])"], &["L^p ノルムの値"]),
         (&["@lap (p)=p^(2)"], &["!作用素"]),

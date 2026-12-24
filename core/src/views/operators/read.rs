@@ -329,6 +329,9 @@ impl<'a> World<'a> {
             used: RefCell::default(), letters: RefCell::default(), busy: RefCell::default(),
         };
         w.scan();
+        w.demote();
+        w.used.borrow_mut().clear();
+        w.letters.borrow_mut().clear();
         w
     }
 
@@ -446,6 +449,21 @@ impl<'a> World<'a> {
     /// `f(x)=…` で決めた関数か
     pub fn is_function(&self, name: &str) -> bool {
         self.funs.contains_key(name)
+    }
+
+    /// 値が数 1 つの $E(f)=\int_0^1f(x)\,dx$・計算できないものは、今までの読み（関数を受け取る一般の定義・汎関数の微分）のまま。
+    /// ほかの作用素と一緒に使う行でだけ、作用素として見る
+    fn demote(&mut self) {
+        let names: Vec<String> = self.rules.iter().filter(|(_, r)| r.kind == Kind::Fun && !r.curried && !r.weak).map(|(n, _)| n.clone()).collect();
+        for n in names {
+            let moves = match self.shape(&Oper::Named(n.clone()), Kind::Fun) {
+                Ok(Val::Fun(f)) => f.parts.keys().any(|k| !k.a.is_zero() || k.more.iter().any(|m| !m.a.is_zero())),
+                _ => false,
+            };
+            if let Some(r) = self.rules.get_mut(&n).filter(|_| !moves) {
+                r.weak = true;
+            }
+        }
     }
 
     /// 文の中の作用素の種類

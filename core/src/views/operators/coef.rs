@@ -307,7 +307,7 @@ mod tests {
             ("2^n-1", 0, Zeros::Few(vec![0])),
             ("2^n-1", 1, Zeros::Few(vec![])),
             ("2^n-n^2", 1, Zeros::Few(vec![2, 4])),
-            ("2^n-n-4", 1, Zeros::Few(vec![3])),
+            ("2^n-n-5", 1, Zeros::Few(vec![3])),
             ("3^n-2^n-1", 0, Zeros::Few(vec![1])),
         ] {
             assert_eq!(c(text).zeros(from), want, "{text}");

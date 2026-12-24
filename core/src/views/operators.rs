@@ -71,6 +71,8 @@ type Answer = Result<Option<Out>, String>;
 
 thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
+    /// 書き直したほかの定義の行の名前と、書き直して文から消えた名前
+    static ORIGINS: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
     /// 計算した式の文に書き直したか（スライダーがあるとき）
     static PUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 書き直した行の、注と使った名前
@@ -104,6 +106,11 @@ pub(crate) fn explain(params: &Params) {
             note(uses, params);
         }
     });
+    // g(x) = D(x³ − kx) を書き直した定義 g を使った行は、D と k も使った
+    ORIGINS.with(|o| {
+        let used = crate::expand::used();
+        o.borrow().iter().filter(|(n, _)| used.contains(n)).for_each(|(_, uses)| note(uses, params));
+    });
 }
 
 /// 行を見る前の、字の並びだけの見分け
@@ -118,6 +125,7 @@ fn worth(lines: &[&str]) -> bool {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|s| s.borrow_mut().clear());
+    ORIGINS.with(|s| s.borrow_mut().clear());
     PUT.with(|p| p.set(false));
     let listed: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let all: Vec<&str> = listed.iter().copied().chain(rows.iter().map(|r| r.trim())).collect();
@@ -165,7 +173,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     // ほかの行が使う定義: `(Tf)(x)=…`・`a=(1,1/2,…)`・`g(x)=D(x^3)`
     let world = World::new(src_lines.clone(), params);
     for (l, own) in src_lines.iter_mut().zip(world.lines.clone()) {
+        world.used.borrow_mut().clear();
         if let Some(t) = world.definition(&own).ok().flatten().filter(|t| t != l) {
+            if let Some(Tok::Var(n)) = Scan::new(&t).as_ref().and_then(|s| s.tok(0)) {
+                let uses: Vec<String> = world.used.borrow().iter().filter(|u| *u != n).cloned().collect();
+                ORIGINS.with(|o| o.borrow_mut().push((n.clone(), uses)));
+            }
             *l = t;
             changed = true;
         }
@@ -287,7 +300,8 @@ impl World<'_> {
         if self.projecting(line) {
             return self.statement(line);
         }
-        if !self.decided(line) || self.applied(line) {
+        let space = ["@ker", "Im "].iter().any(|w| line.trim_start().starts_with(w)) && !self.operators(line).is_empty();
+        if !(self.decided(line) || space) || self.applied(line) {
             return Ok(None);
         }
         let named = |curried: bool| self.rules.iter().any(|(n, r)| r.curried == curried && crate::generic::uses(line, n));
