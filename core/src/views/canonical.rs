@@ -194,7 +194,7 @@ fn flow(row: &Row) -> Result<Option<Scene>, String> {
             Track { target: Target::Fills(f), part: Part::All, data: frames.iter().flat_map(|m| fill(m).into_iter().flatten()).collect() },
             Track { target: Target::Arrows, part: Part::All, data: frames.iter().flat_map(|m| arrows(m).into_iter().flatten()).collect() },
         ],
-        texts: frames.iter().zip(&times).map(|(m, t)| format!("t = {}: 面積は {} 倍（det e^(tA) = e^(t tr A)）", short(*t), short(m[0] * m[3] - m[1] * m[2]))).collect(),
+        texts: frames.iter().zip(&times).map(|(m, t)| format!("t = {}: 面積 {} 倍 = e^(t tr A)", short(*t), short(m[0] * m[3] - m[1] * m[2]))).collect(),
     });
     Ok(Some(out))
 }
@@ -478,7 +478,18 @@ fn gershgorin(row: &Row, arg: &Arg) -> Result<Scene, String> {
     let mut out = Scene::new(format!("ゲルシュゴリンの円板（{n} 枚。固有値は、どれかの円板に入る）"));
     let exact = m.exact(row);
     let ev = m.eigenvalues(exact.as_ref())?;
-    out.note(format!("固有値 ≈ {}", ev.iter().map(|z| complex_text(*z)).collect::<Vec<_>>().join("、")));
+    // 共役な組は 1 つにまとめ、桁をそろえる（スライダーを動かしても、行の高さが変わりにくいように）
+    let digits = |v: f64| format!("{v:.2}").replace('-', "−");
+    let mirrored = |z: (f64, f64)| ev.iter().any(|w| (w.0 - z.0).hypot(w.1 + z.1) < 1e-9);
+    let shown: Vec<String> = ev
+        .iter()
+        .filter_map(|z| match z.1 {
+            y if y.abs() < 5e-3 => Some(digits(z.0)),
+            y if mirrored(*z) => (y > 0.0).then(|| format!("{} ± {}i", digits(z.0), digits(y))),
+            y => Some(format!("{} {} {}i", digits(z.0), if y < 0.0 { "−" } else { "+" }, digits(y.abs()))),
+        })
+        .collect();
+    out.note(format!("固有値 ≈ {}", shown.join("、")));
     // つながった塊
     let mut part: Vec<usize> = (0..n).collect();
     for _ in 0..n {
@@ -494,11 +505,10 @@ fn gershgorin(row: &Row, arg: &Arg) -> Result<Scene, String> {
     let mut kinds: Vec<usize> = part.clone();
     kinds.sort_unstable();
     kinds.dedup();
-    {
-        out.note(format!("離れた {} つの塊に、円板の枚数と同じ数の固有値が入る（{}）", kinds.len(), kinds.iter().map(|k| part.iter().filter(|p| *p == k).count().to_string()).collect::<Vec<_>>().join("・")));
-    }
+    // 離れた塊ごとに、円板の枚数と同じ数の固有値が入る
+    out.note(format!("離れた塊 {} つ（固有値は {} 個）", kinds.len(), kinds.iter().map(|k| part.iter().filter(|p| *p == k).count().to_string()).collect::<Vec<_>>().join("・")));
     let clear = (0..n).all(|i| center[i].0.hypot(center[i].1) > radius[i]);
-    out.note(if clear { "どの円板も 0 を含まないので、A は正則（対角優位）" } else { "0 を含む円板があるので、これだけでは正則か分からない" });
+    out.note(if clear { "0 を含む円板が無い: A は正則" } else { "0 を含む円板がある: 正則かは決まらない" });
     if !row.draw {
         return Ok(out);
     }

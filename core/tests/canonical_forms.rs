@@ -305,7 +305,7 @@ fn series_and_discs() {
     assert!(latex(&["{neumann} (⟦0,1;0,0⟧)"]).ends_with(r"\begin{pmatrix}1 & 1\\0 & 1\end{pmatrix}"));
     assert!(matches!(report(&["{neumann} (⟦2,0;0,0⟧)"]).outcome, Outcome::NotExist(_)));
     let s = Sheet::new(&["{gershgorin} (⟦5,1,0;1,0,1;0,1,-4⟧)"]).scene(0);
-    assert!(s.notes.iter().any(|n| n.contains("離れた 2 つの塊") || n.contains("離れた 3 つの塊")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n == "離れた塊 3 つ（固有値は 1・1・1 個）"), "{:?}", s.notes);
     let f = s.frames.as_ref().expect("コマ");
     // 初めのコマは対角の成分、終わりは固有値（和はどちらもトレース 1）
     let eigen = f.tracks.iter().find(|t| matches!(t.target, graph_core::scene::Target::Points(_))).expect("固有値の点");
@@ -342,7 +342,7 @@ fn pictures_follow_the_numbers() {
     // e^{tA} だけの行は、面積が e^{t tr A} 倍になる
     let s = Sheet::new(&["A=⟦1,-2;2,-1⟧", "e^(tA)"]).scene(1);
     let f = s.frames.expect("コマ");
-    assert!(f.texts.iter().all(|t| t.contains("面積は 1 倍")), "{}", f.texts[9]);
+    assert!(f.texts.iter().all(|t| t.contains("面積 1 倍")), "{}", f.texts[9]);
     // t がスライダーなら、今までの列ベクトルの図
     assert!(Sheet::new(&["A=⟦1,-2;2,-1⟧", "e^(tA)"]).param("t", 1.0).kind(1).contains("列ベクトル"));
     // x' = Ax は、座標で書いた連立と同じ
