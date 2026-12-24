@@ -173,7 +173,7 @@ fn ends_from_limits_and_closures() {
         ("@infof(⦃n^3∣n∈ℤ⦄)", "inf S は無い（下に有界でない）"),
         ("@supof(⦃n^3∣n∈ℤ⦄)", "sup S は無い（上に有界でない）"),
         ("@infof(⦃n^2∣n∈ℤ⦄)", "inf S = 0"),
-        ("@supof(⦃(1+1/n)^n∣n∈ℕ⦄)", "sup S = 2.718282"),
+        ("@supof(⦃(1+1/n)^n∣n∈ℕ⦄)", "sup S ≈ 2.718282"),
         ("@supof(⦃ln(n)/n∣n∈ℕ⦄)", "sup S = 0.366204"),
         ("@supof(⦃(-1)^n/n∣n∈ℕ⦄)", "sup S = 0.5"),
         ("@supof(ℤ)", "sup S は無い（上に有界でない）"),

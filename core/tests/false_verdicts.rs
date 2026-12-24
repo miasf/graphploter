@@ -33,7 +33,8 @@ fn check(table: &str) {
                     let got = ctx.read(row).unwrap_or_else(|e| format!("誤り: {e}"));
                     let is = |t: &str| got.contains(&format!("（{t}）"));
                     let ok = match want.strip_prefix('≠') {
-                        Some(t) => !is(t) && !got.starts_with("誤り"),
+                        // 「決められません」という断りは、真とも偽とも言っていない
+                        Some(t) => !is(t) && (!got.starts_with("誤り") || got.contains("決められません")),
                         None => is(want),
                     };
                     if !ok {

@@ -135,6 +135,11 @@ struct Number {
     rounded: bool,
 }
 
+/// 値が実数か（丸めだけの虚部は実数とみる）
+fn on_real_line(v: C) -> bool {
+    crate::eval::as_real(v).is_finite()
+}
+
 struct Judge<'a> {
     params: &'a Params,
     eliminate: Eliminate<'a>,
@@ -311,6 +316,11 @@ impl Judge<'_> {
         }
     }
 
+    /// 値が実数でない数か（i・1 + i）
+    fn off_line(&self, p: &Expr) -> bool {
+        self.number(p).is_ok_and(|n| n.value.is_some_and(|v| !on_real_line(v)))
+    }
+
     fn holds(&self, l: &Expr, op: Op, r: &Expr) -> Result<Answer, Stop> {
         if op == Op::Eq || op == Op::Ne {
             if let Some(u) = integer_argument(l, r) {
@@ -322,8 +332,9 @@ impl Judge<'_> {
         match (l.infinity_sign(), r.infinity_sign()) {
             (None, None) => {}
             (Some(a), Some(b)) => return Ok(Answer::of(if a == b { matches!(op, Op::Le | Op::Eq) } else { op == Op::Ne || (a < b && op != Op::Eq) })),
-            (Some(a), None) => return Ok(Answer::of(self.number(r)?.value.is_some() && (op == Op::Ne || (a < 0 && op != Op::Eq)))),
-            (None, Some(b)) => return Ok(Answer::of(self.number(l)?.value.is_some() && (op == Op::Ne || (b > 0 && op != Op::Eq)))),
+            // 大小は実数どうしだけ（i < ∞ は成り立たない。文書 34 の NS1）
+            (Some(a), None) => return Ok(Answer::of(self.number(r)?.value.is_some_and(|v| op == Op::Ne || (a < 0 && op != Op::Eq && on_real_line(v))))),
+            (None, Some(b)) => return Ok(Answer::of(self.number(l)?.value.is_some_and(|v| op == Op::Ne || (b > 0 && op != Op::Eq && on_real_line(v))))),
         }
         let (a, b) = (self.number(l)?, self.number(r)?);
         // 値の無い条件は成り立たない
@@ -405,6 +416,8 @@ impl Judge<'_> {
             SetE::Complement(a) => Ok(sub(a)?.not()),
             SetE::Numbers('ℂ') if crate::views::complex_sets::is_mark(p) => Ok(Answer::Yes),
             SetE::Numbers(c) if !matches!(p, Expr::Tuple(_)) => self.numbers(p, *c),
+            // 区間と、ℂ を書かない {x ∣ 条件} は実数の集合（条件の ±∞ の端や終わりの無い ⋃ は、点が実数かを見ない。文書 34 の NS1）
+            SetE::Interval { .. } | SetE::Builder { point: Expr::Var(_), .. } if !matches!(p, Expr::Tuple(_)) && self.off_line(p) => Ok(Answer::No),
             // 名前の定義。点の成分の数が合わない・点の中の点などは、下の [`crate::logic::member`] が見る
             SetE::Named(n) if self.same_size(p, s) => match lookup(n) {
                 Some(d) => self.set(p, &d, depth + 1),

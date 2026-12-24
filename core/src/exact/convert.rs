@@ -316,9 +316,15 @@ impl<'a> Converter<'a> {
                 }
             }
             // 単位球の上の ‖Av‖ の上限・下限（作用素ノルム。文書 33 の TS3）は、特異値の式に
+            // ほかの上限・下限・最大・最小は、正確に決まるときだけ（文書 33 の TI13）
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => match crate::views::subspaces::values::exact_extreme(op, args, self.params).filter(|_| !self.framed(args)) {
                 Some(form) => self.term(&form.map_err(Stop::NotFound)?)?,
-                None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+                None => {
+                    let e = crate::relation::order::exact_value(op, args, self.params).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
+                    // 照らし合わせの相手は、探して詰めた値
+                    self.analytic = true;
+                    self.term(&e)?
+                }
             },
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
@@ -327,13 +333,6 @@ impl<'a> Converter<'a> {
             }
             // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
             Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,
-            // 上限・下限・最大・最小（正確に決まるときだけ。文書 33 の TI13）
-            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
-                let e = crate::relation::order::exact_value(op, args, self.params).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
-                // 照らし合わせの相手は、探して詰めた値
-                self.analytic = true;
-                self.term(&e)?
-            }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
             // 集合の上の Σ・Π（文書 19 の EL14）
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,

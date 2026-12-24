@@ -453,8 +453,13 @@ pub(crate) fn tail_value(x: &Expander, k: &str, args: &[Expr], body: &Expr) -> O
         return None;
     }
     let e = open_terms(body, k).unwrap_or_else(|| body.clone());
+    // √[k]{|c_k|} の値は上極限。0 の項が続いて現れる列（|sin(kπ/2)|^{1/k}）では、極限ではない
     if let Some(v) = root_value(x, &e, k) {
-        return Some(v);
+        let at = |j: u32| {
+            let e = crate::expand::isolated(|| Expander::new(x.defs, x.params).scalar(&body.substitute(&|n| (n == k).then(|| Expr::Num(j.into())))).ok())?;
+            crate::expand::numbers(&[e], x.params)?.first().copied()
+        };
+        return (21..=32).all(|j| at(j).is_some_and(|w| v == 0.0 || w.abs() > 0.1 * v.abs())).then_some(v);
     }
     let (t, _) = crate::exact::with_work_limit(WORK, || Converter::new(x.defs, x.params).term_with(vec![(k.into(), Term::Sym("#k".into()))], &e).ok());
     settled_limit(&t?)

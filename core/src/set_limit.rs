@@ -172,6 +172,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<String> {
     let heads: Vec<String> = defs.views.lines().iter().filter_map(|l| l.split_once('=')).map(|(h, _)| crate::expand::set_def_name(h)).collect();
     let taken = |n: &str| params.contains_key(n) || heads.iter().any(|h| h == n);
     let first = rewritten(source, &is_family, &taken);
+    // 書いた記号を極限と読んだことを、黙っていない
+    if first.is_some() && (source.contains("_infty}") || source.contains("_∞}")) {
+        crate::expand::add_note("A_∞ のような集合の ∞ の添字は、極限 lim A_n の略記と読みました");
+    }
     let text = first.as_deref().unwrap_or(source);
     stacked(text, params).or(first)
 }

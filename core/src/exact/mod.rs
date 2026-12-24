@@ -543,18 +543,11 @@ fn hi_digits(v: &hiprec::HiValue) -> String {
     }
 }
 
-/// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
-/// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
 /// くり返しの合成が深すぎるときの理由
 const DEEP: &str = "合成の回数が多いので、分数の桁が大きくなりすぎて厳密には計算できません";
 
-/// 描く道（`expand.rs`）の値。数 1 つにならなければ None
-fn drawn_value(source: &str, params: &Params) -> Option<f64> {
-    let e = crate::parser::parse_with(source, &crate::expand::names()).ok()?;
-    let e = crate::expand::expand(&e, params).ok()?;
-    crate::expand::numbers(&[e], params)?.first().copied().filter(|v| v.is_finite())
-}
-
+/// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
+/// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
 fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
     if !matches!(rep.outcome, Outcome::NotFound(_)) {
         return rep;
@@ -567,10 +560,6 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
     // 今の道の値と食い違う・今の道が振動や左右の違いを見つけた値は、推定も桁も出さない（どちらかが誤り。どちらかは決められない）
     if !check::fallback_agrees(v.to_f64(), source, params) {
         rep.rules.push("高い精度の数値が、今の道の値と食い違ったので出さなかった");
-        return rep;
-    }
-    // 遠い所の細い山を見落とした積分（∫ e^{−(x−200)²} dx の 0）は、描く道の値と食い違う。食い違う値からは推定しない
-    if source.contains("@int(") && crate::expand::isolated(|| drawn_value(source, params)).is_some_and(|w| (w - v.to_f64().0).abs() > 1e-6 * w.abs().max(v.to_f64().0.abs())) {
         return rep;
     }
     rep.approx = Some(v.to_f64());

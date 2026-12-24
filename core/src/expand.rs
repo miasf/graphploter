@@ -2653,7 +2653,6 @@ fn named_lists(e: Expr, name: &str) -> Expr {
     })
 }
 
-/// 式の中に変数 `name` が出てくる回数
 /// 1 次式でない関数を何重にも入れ子にした、数だけの式か（分数の桁が合成のたびに 2 倍になり、厳密には計算できない）
 pub(crate) fn deep_iteration(e: &Expr) -> bool {
     let (mut e, mut depth, mut digits) = (e, 0, 1.0f64);
@@ -2683,6 +2682,7 @@ pub(crate) fn iteration_fits(name: &str, n: usize, args: &[Expr]) -> bool {
     (body.node_count() as f64) * (n as f64) * uses.powi(n as i32 - 1) <= MAX_NODES as f64
 }
 
+/// 式の中に変数 `name` が出てくる回数
 fn count_var(e: &Expr, name: &str) -> usize {
     let seen = std::cell::Cell::new(0);
     e.substitute(&|v: &str| {
@@ -3373,9 +3373,12 @@ impl<'a> Expander<'a> {
                 }
                 let depth = self.stack.len();
                 // 行列・ベクトルを渡した自作の関数（文書 33 の TS3）
+                let mut ready = None;
                 if *primes == 0 {
-                    if let Some(value) = self.given_vectors(name, args)? {
-                        return Ok(value);
+                    match self.given_vectors(name, args)? {
+                        given::Given::Value(value) => return Ok(value),
+                        given::Given::Args(vals) => ready = Some(vals),
+                        given::Given::Unread => {}
                     }
                 }
                 // 写像として定義した集合 `f = ⦃(x, y) ∣ y = …⦄`・`f: A → B, x ↦ …` の f(…)（文書 13 の RL2）
@@ -3407,7 +3410,7 @@ impl<'a> Expander<'a> {
                         return Err(e);
                     }
                     // 引数を数と見ると読めない定義 F(P, A, B) = A + … (P − A)·(B − A) …: 点を渡したら、点を入れてから計算する（文書 33 の TS5）
-                    Err(e) if *primes == 0 && args.iter().any(|a| matches!(self.scalar(a), Ok(Expr::Tuple(_) | Expr::Matrix { .. }))) => {
+                    Err(e) if *primes == 0 && ready.as_ref().is_some_and(|v| v.iter().any(|a| matches!(a, Expr::Tuple(_) | Expr::Matrix { .. }))) => {
                         self.stack.truncate(depth);
                         return self.apply_by_substitution(name, args).ok().flatten().ok_or(e);
                     }
@@ -3417,7 +3420,11 @@ impl<'a> Expander<'a> {
                 let Some(f) = f else {
                     return Err(format!("{name} は定義されていません"));
                 };
-                let mut args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                // 展開済みの引数は使い回す（2 回展開すると、入れ子 M(M(M(…))) の時間が深さごとに 2 倍になる）
+                let mut args = match ready {
+                    Some(vals) => vals,
+                    None => args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
+                };
                 // 数だけの大きな引数（くり返しの合成 f(f(⋯f(0.3)⋯))）は、値にしてから渡す（式のまま入れると、合成のたびに何倍にもなる）
                 if !crate::diff::exact_only() {
                     for a in args.iter_mut().filter(|a| a.node_count() > 100) {
@@ -8958,6 +8965,16 @@ impl<'a> Expander<'a> {
                 use crate::logic::Op as L;
                 let lookup = |n: &str| set_def(n);
                 let clauses = crate::logic::clauses(f, vars, &lookup)?;
+                // 変数の端だけの「かつ」（t ∈ [0, x]）は、0 ≤ t ≤ x と書いたのと同じに、端として渡す
+                let is_end = |e: &Expr| matches!(e, Expr::Var(v) if vars.contains(v));
+                if let [clause] = clauses.as_slice() {
+                    if !clause.is_empty() && clause.iter().all(|lit| matches!(lit.op, L::Lt | L::Le) && (is_end(&lit.l) || is_end(&lit.r))) {
+                        for lit in clause {
+                            pairs.push((self.scalar(&lit.l)?, lit.op == L::Lt, self.scalar(&lit.r)?));
+                        }
+                        continue;
+                    }
+                }
                 let mut alts = Vec::new();
                 for clause in &clauses {
                     let mut gs = Vec::new();

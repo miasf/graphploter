@@ -328,7 +328,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("restrict", measure::restrict),
     ("pointmass", measure::pointmass),
     ("lebint", measure::lebint),
-    ("lpnorm", matrix_rows::lp_norm),
+    ("lpnorm", measure::lpnorm),
     ("lpnormon", measure::lpnormon),
     // 「〜が収束」の条件を、決められなかったとき（文書 33 の TS4）
     (disc::condition::CONVERGES, disc::undecided),

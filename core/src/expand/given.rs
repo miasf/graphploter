@@ -10,27 +10,37 @@ use crate::parser::{BinOp, Expr, Formula, SetE, ORDER_VALUES};
 /// 定義をたどる深さ
 const DEEP: usize = 8;
 
+/// 自作の関数に行列・ベクトルを渡した呼び出しの読み（[`Expander::given_vectors`]）
+pub(super) enum Given {
+    /// 入れた値
+    Value(Val),
+    /// 今までの道で読む。引数は展開してある
+    Args(Vec<Expr>),
+    /// 今までの道で読む
+    Unread,
+}
+
 impl Expander<'_> {
     /// `name(args)` の値が、渡した行列・ベクトルを本体に入れて決まるなら、その値。ほかは None（今までの道へ）
-    pub(super) fn given_vectors(&mut self, name: &str, args: &[Expr]) -> Result<Option<Val>, String> {
-        let Some(Def::Function { body, args: formal }) = self.defs.get(name).cloned() else { return Ok(None) };
+    pub(super) fn given_vectors(&mut self, name: &str, args: &[Expr]) -> Result<Given, String> {
+        let Some(Def::Function { body, args: formal }) = self.defs.get(name).cloned() else { return Ok(Given::Unread) };
         if args.len() != formal.len() || !args.iter().any(|a| self.pointy(a, 0)) {
-            return Ok(None);
+            return Ok(Given::Unread);
         }
         let vals = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
         let table = |v: &Expr| matches!(v, Expr::Matrix { cols, .. } if *cols > 1);
         let matrix = vals.iter().any(table);
         if !matrix && !vals.iter().any(|v| matches!(v, Expr::Tuple(_) | Expr::Matrix { .. })) || catches(&body, &vals) {
-            return Ok(None);
+            return Ok(Given::Args(vals));
         }
         // ベクトルは、行列に掛ける・長さの上限を取るなど、数と読むと変わる本体だけ
         if !matrix && !self.multiplies(&body, 0) {
-            return Ok(None);
+            return Ok(Given::Args(vals));
         }
         let depth = self.stack.len();
         let out = self.apply_by_substitution(name, &vals);
         self.stack.truncate(depth);
-        out
+        Ok(out?.map_or(Given::Args(vals), Given::Value))
     }
 
     /// 上限・下限 $\sup\{\dots\}$ の中に仮引数がある関数 $T(r)=\sup_{\lVert v\rVert=r}\lVert Av\rVert$ か（値を入れてからでないと決まらない）

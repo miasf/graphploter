@@ -9,7 +9,7 @@
 
 use crate::eval::Params;
 use crate::expand::linalg::Mat;
-use crate::expand::{Expander, Val};
+
 use crate::functions::Func;
 use crate::groebner::Rat;
 use crate::linalg::Matrix;
@@ -284,35 +284,6 @@ fn greatest_sum(m: &Mat, rows: bool, params: &Params) -> Expr {
         }
     }
     sums.into_iter().reduce(|a, b| Expr::Call(Func::Max, vec![a, b])).unwrap_or(Expr::Num(0.0))
-}
-
-/// 行列 m（列が 2 つ以上）のノルム
-pub(crate) fn norm(x: &mut Expander, m: &Mat, sub: Option<&Expr>) -> Result<Expr, String> {
-    Ok(match kind(sub)? {
-        Kind::Operator => match super::subspaces::values::sigma_max(x, &[m.clone().into_expr()])? {
-            Val::S(e) => e,
-            Val::Fn { .. } => return Err("行列のノルムが数になりません".into()),
-        },
-        Kind::Frobenius => x.accurate_norm(&m.items),
-        Kind::Columns => greatest_sum(m, false, x.params),
-        Kind::Rows => greatest_sum(m, true, x.params),
-    })
-}
-
-/// $\lVert\cdot\rVert_p$: 中身が行列なら行列のノルム、ほかは今までの道（点の p ノルム・関数の L^p ノルム）
-pub(crate) fn lp_norm(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    if let [a, p] = args {
-        if let Some(m) = x.scalar(a).ok().and_then(|v| Mat::of(&v)).filter(|m| m.cols > 1) {
-            crate::expand::add_note(match kind(Some(p))? {
-                Kind::Operator => "行列の作用素ノルム = 最大の特異値",
-                Kind::Frobenius => "行列のフロベニウスノルム",
-                Kind::Columns => "行列のノルム = 列の絶対値の和の最大",
-                Kind::Rows => "行列のノルム = 行の絶対値の和の最大",
-            });
-            return norm(x, &m, Some(p)).map(Val::S);
-        }
-    }
-    super::measure::lpnorm(x, args)
 }
 
 /// 厳密値の道に渡す式。行列のノルムでなければ None

@@ -285,6 +285,10 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
             return Ok(Shaped::No);
         }
     }
+    // 保存した行の `A^(2)` は、今までどおり要素ごとの 2 乗（直積と読むのは、新しい行の `A^( 2)`。[`crate::set_power`]）
+    if matches!(set, SetE::Product(_)) && !body.contains(['×', '⦃', '[', '∈']) && body.contains("^(") {
+        return Ok(Shaped::No);
+    }
     // 書いたままの {(x, y) | (x, y) ∈ …} は、今までの道
     let builder = matches!(set, SetE::Builder { .. });
     if let Some(e) = mixed(set) {

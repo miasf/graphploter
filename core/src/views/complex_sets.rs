@@ -339,6 +339,19 @@ fn member(p: &Expr, s: &SetE) -> Formula {
     Formula::In(point, plane(s))
 }
 
+/// 名前の定義が ℂ そのものか（名前の名前もたどる）
+fn names_plane(name: &str) -> bool {
+    let mut name = name.to_string();
+    for _ in 0..DEPTH {
+        match crate::expand::set_def_written(&name) {
+            Some(SetE::Numbers('ℂ')) => return true,
+            Some(SetE::Named(next)) => name = next,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// 複素数の集合と並ぶ集合を、平面の集合に（数直線の集合は実軸の上に置く）
 fn plane(s: &SetE) -> SetE {
     let bx = |a: &SetE| Box::new(plane(a));
@@ -360,6 +373,8 @@ fn plane(s: &SetE) -> SetE {
             SetE::Builder { point: Expr::Tuple(vec![a, b]), cond: Box::new(cond) }
         }
         SetE::Finite(items) => SetE::Finite(items.iter().map(|e| if matches!(e, Expr::Tuple(_)) { e.clone() } else { both(e) }).collect()),
+        // ℂ に付けた名前（A = ℂ、B = A）も、実軸でなく平面の全体（文書 34 の NS1）
+        SetE::Named(n) if names_plane(n) => plane(&SetE::Numbers('ℂ')),
         _ => {
             let t = set(s, false);
             match arity(&t, &set_def) {

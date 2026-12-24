@@ -144,9 +144,9 @@ fn rd5_interval_products() {
 
 #[test]
 fn rd5_big_union_of_intervals() {
-    // \mathcal{C}_2 = ⋂ ⋃ [a, b] の定義の行は誤りにしない（名前 {cal_C}_2 は C_1 と同じく cal_C2）
+    // \mathcal{C}_2 = ⋂ ⋃ [a, b] の定義の行は誤りにしない（名前は cal_C2。画面には C_2 と出す）
     let k = run("{cal_C}_2=⦃x∣@bigcap(n; 1<=n<=2) @bigcup(k; 0<=k<=3^(n-1)-1) (((3k)/(3^(n)))<=x<=((3k+1)/(3^(n))))⦄").kind();
-    assert_eq!(k, "cal_C2 の定義");
+    assert_eq!(k, "C_2 の定義");
     // 名前の無い ⋃_k [k, k+0.5) は数直線の集合の行
     assert!(kind("⦃x∣@bigcup(k; 0<=k<=3) (k<=x<k+0.5)⦄").is_ok());
 }
