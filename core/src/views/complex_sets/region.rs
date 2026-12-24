@@ -1275,7 +1275,7 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
             let same = settled(put(&away, &(ZERO, ZERO))) == origin;
             let away = put(&away, &point);
             match (&origin, &away) {
-                // 原点を分けると「領域と点の和」になり、図の縁・抜けた線が塗りに隠れる
+                // 原点でも同じ条件が正しければ、原点を分けない（「領域と点の和」でなく、条件 1 つの領域になる）
                 _ if same => out.push(away),
                 _ => {
                     out.push(and(vec![zero.clone(), origin]));

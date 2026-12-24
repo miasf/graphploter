@@ -438,7 +438,7 @@ fn drawn(set: &str, area: f64, holes: &[(f64, f64)], dashed: f64, solid: f64) {
     let rows = [(Sets::new(), set.to_string()), (Sets::new(), format!("A={set}")), (given.clone(), "A".to_string())];
     for (s, row) in rows.iter().flat_map(|(s, row)| [(s.clone(), row), (typed(s), row)]) {
         let g = s.shape(row);
-        // 領域と点の和に分けない（濃い塗りになって、抜けた線が見えない）
+        // 原点だけを別の点に分けない（条件 1 つの領域として描く）
         assert!(!g.kind.contains("曲線・点の和") || set.contains('∪'), "{row}（A は {set}）: {}", g.kind);
         let at: Vec<[f64; 3]> = holes.iter().map(|p| [p.0, p.1, 0.0]).collect();
         assert!(near(g.area, area) && near(g.dashed, dashed) && near(g.solid, solid) && sets::same_points(&g.holes, &at), "{row}（A は {set}）: 面積 {}・○ {:?}・破線 {}・実線 {} {}", g.area, g.holes, g.dashed, g.solid, g.kind);

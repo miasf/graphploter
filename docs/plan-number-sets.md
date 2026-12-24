@@ -94,8 +94,12 @@
 
 **既存のテストの直し**: `set_image_discrete.rs` の道具 `covered` は、1 点に潰れた面積 0 の三角形を「どの点も覆う」と数えていたので、面積 0 を除いた（平面の領域の図には、前からこの三角形がある）
 
+**全体のテスト**（core、fasttest の nextest）: 4,297 個のうち 4,289 個が通り、8 個が落ちた。7 個は基準の版から落ちているもの（`real_and_complex_sets` の 2 個・`set_counts`・`set_indexed` の `loops_are_errors`・`textbook_input`・`view_supremum`・`wrong_values` の 1 個ずつ）。
+残りの 1 個 `diagram::tests::sliced_closure_resumes` は時計の刻みに頼るテストで、触っていない所。4 回の全体の実行で 2 回通って 2 回落ち、単独では 380 回のうち 1 回落ちた
+
 **残したもの**
 
+- `sliced_closure_resumes` の揺れ（上）
 - 広がりのある 2 次以上の像（$\{z^2\mid\lvert z\rvert<1\}$・$\{z+\frac1z\}$）は、∃ の付いた条件のまま。所属は決まるが、「等しい」は決められないことがある
 - 番号が指数にある文（$\forall n\ \exists z\ z^n=1$）、主値の恒等式（$\sqrt z^2=z$・$e^{\ln z}=z$）、解が平方根で書けない方程式に条件を付けた文（$z^5=1\wedge z\ne1$）は「決められません」
 - 文字が有界な式の集合（$\{x+iy\mid x^2+y^2<1\}$）と曲線の図は、変えていない
