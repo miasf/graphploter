@@ -101,3 +101,143 @@
 99	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det 2A=2\det A	偽	4 倍
 100	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}4\\7\end{pmatrix};;\det A\,(1+b^{\mathsf T}b)=66	偽	−66
 101	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}2A=6	偽	12
+102	複素次元	\dim_{\mathbb C}\mathbb C^3=3	真	
+103	複素次元	\dim_{\mathbb R}\mathbb C^3=6	真	
+104	複素次元	\dim_{\mathbb C}\mathbb C^3=6	偽	
+105	複素次元	\dim_{\mathbb C}M_2(\mathbb C)=4	真	
+106	複素次元	\dim_{\mathbb R}M_2(\mathbb C)=8	真	
+107	複素次元	\dim_{\mathbb R}M_2(\mathbb C)=4	偽	
+108	複素次元	\dim_{\mathbb C}\mathbb C[t]_{\le2}=3	真	
+109	複素次元	\dim_{\mathbb R}\mathbb C[t]_{\le2}=6	真	
+110	複素次元	\dim_{\mathbb R}\mathbb C[t]_{\le2}=3	偽	
+111	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,-1)\};;\dim_{\mathbb C}U=1	真	i(1,i)=(i,-1)
+112	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,-1)\};;\dim_{\mathbb C}U=2	偽	
+113	複素次元	U=\operatorname{span}_{\mathbb R}\{(1,i),(i,-1)\};;\dim_{\mathbb R}U=2	真	
+114	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,1)\};;\dim_{\mathbb C}U=2	真	
+115	複素次元	H=\{A\in M_2(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}H=4	真	
+116	複素次元	H=\{A\in M_2(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}H=3	偽	
+117	複素次元	S=\{A\in M_2(\mathbb C)\mid \operatorname{tr}A=0\};;\dim_{\mathbb C}S=3	真	
+118	複素次元	S=\{A\in M_2(\mathbb C)\mid \operatorname{tr}A=0\};;\dim_{\mathbb R}S=6	真	
+119	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;\dim_{\mathbb C}W=1	真	
+120	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;(1,i)\in W	真	1 + i·i = 0
+121	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;(1,-i)\in W	偽	1+1=2
+122	複素行列	U=\begin{pmatrix}0&i\\i&0\end{pmatrix};;U^*U=I	真	
+123	複素行列	U=\begin{pmatrix}0&i\\i&0\end{pmatrix};;U^2=I	偽	-I
+124	複素行列	A=\begin{pmatrix}2&1+i\\1-i&3\end{pmatrix};;A^*=A	真	
+125	複素行列	A=\begin{pmatrix}2&1+i\\1+i&3\end{pmatrix};;A^*=A	偽	
+126	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;Q=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;R=\sqrt2\begin{pmatrix}1&0\\0&1\end{pmatrix};;QR=A	真	
+127	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;Q=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;R=\begin{pmatrix}1&0\\0&1\end{pmatrix};;QR=A	偽	
+128	複素行列	U=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;U^*U=I	真	
+129	複素行列	U=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;U^{\mathsf T}U=I	偽	(1/2)(0, 2i; 2i, 0)
+130	複素行列	A=\begin{pmatrix}1&i\\0&2\end{pmatrix};;AA^*=A^*A	偽	
+131	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;AA^*=A^*A	真	
+132	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\operatorname{rank}T=2	真	(1,0,1)->(2,0);(0,1,1)->(1,1)
+133	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\mathcal B=((1,0,1),(0,1,1));;\mathcal C=((1,0),(0,1));;[T]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}2&1\\0&1\end{pmatrix}	真	
+134	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\mathcal B=((1,0,1),(0,1,1));;\mathcal C=((1,0),(0,1));;[T]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}2&0\\1&1\end{pmatrix}	偽	
+135	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\mathcal B=((1,0,1),(0,1,1));;[T]_{\mathcal B}=\begin{pmatrix}0&1\\1&0\end{pmatrix}	真	
+136	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\mathcal B=((1,0,1),(0,1,1));;\det[T]_{\mathcal B}=1	偽	-1
+137	相似	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;T(x,y)=(x+2y,3y);;\mathcal B=((1,0),(1,1));;[T]_{\mathcal B}=P^{-1}AP	真	
+138	相似	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;T(x,y)=(x+2y,3y);;\mathcal B=((1,0),(1,1));;[T]_{\mathcal B}=PAP^{-1}	偽	
+139	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=1	真	
+140	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ (x,y)+W\mapsto x-y;;\ker f=\{0\}	真	
+141	双対	\mathcal B=((1,1),(1,-1));;b_1^*(3,1)=2	真	
+142	双対	\mathcal B=((1,1),(1,-1));;b_1^*(3,1)=1	偽	
+143	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_1^*(b_1)=1	真	
+144	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_1^*(b_2)=0	真	
+145	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_2^*(b_1)=1	偽	
+146	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_2^*(5,1)=2	真	(5-1)/2
+147	含意	\forall v\in\mathbb R^2,\ (\langle v,v\rangle=0\Rightarrow v=0)	真	
+148	含意	\forall u,v\in\mathbb R^2,\ (\langle u,v\rangle=0\Rightarrow v=0)	偽	
+149	含意	U=\operatorname{span}\{(1,1,1)\};;\forall v\in U,\ (v\cdot v=0\Rightarrow v=0)	真	
+150	含意	T(x,y)=(x+y,x-y);;\forall v\in\mathbb R^2,\ (T(v)=0\Rightarrow v=0)	真	
+151	含意	T(x,y)=(x+y,2x+2y);;\forall v\in\mathbb R^2,\ (T(v)=0\Rightarrow v=0)	偽	(1,-1)
+152	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=A\Rightarrow \operatorname{tr}A=0)	偽	I
+153	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=-A\Rightarrow \operatorname{tr}A=0)	真	
+154	含意	\forall p\in\mathbb R[t]_{\le2},\ (p'=0\Rightarrow p(1)=p(0))	真	
+155	含意	\forall p\in\mathbb R[t]_{\le2},\ (p(0)=p(1)\Rightarrow p'=0)	偽	t^2-t
+156	含意	\forall A\in M_2(\mathbb R),\ (A^2=0\Rightarrow A=0)	偽	
+157	含意	\forall A\in M_2(\mathbb R),\ (\operatorname{tr}(A^{\mathsf T}A)=0\Rightarrow A=O)	真	
+158	含意	\forall z\in\mathbb C^2,\ (z_1^2+z_2^2=0\Rightarrow z=0)	偽	(1,i)
+159	含意	\forall u,v\in\mathbb R^3,\ (u\cdot v=0\Rightarrow v\cdot u=0)	真	
+160	含意	\forall v\in\mathbb R^3,\ (v_1=v_2\land v_2=v_3\Rightarrow v_1=v_3)	真	
+161	含意	\forall v\in\mathbb R^3,\ (v_1=v_2\lor v_2=v_3\Rightarrow v_1=v_3)	偽	
+162	複素の空間	\dim\mathbb C^2=2	真	体を書かなければ ℂ の上
+163	複素の空間	\dim\mathbb C^2=4	偽	
+164	複素の空間	U=\operatorname{span}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=2	真	2 本目は 1 本目の i 倍
+165	複素の空間	U=\operatorname{span}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=3	偽	
+166	複素の空間	U=\operatorname{span}_{\mathbb R}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=3	真	ℝ の上では独立
+167	複素の空間	U=\operatorname{span}\{(1,i)\};;(i,-1)\in U	真	
+168	複素の空間	U=\operatorname{span}\{(1,i)\};;(i,1)\in U	偽	
+169	複素の空間	U=\operatorname{span}_{\mathbb R}\{(1,i)\};;(i,-1)\in U	偽	ℝ の上では i 倍できない
+170	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\operatorname{span}\{(1,-i)\};;U\oplus W=\mathbb C^2	真	
+171	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\operatorname{span}\{(i,-1)\};;U+W=\mathbb C^2	偽	同じ直線
+172	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\{(z,w)\in\mathbb C^2\mid w=iz\};;U=W	真	
+173	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\{(z,w)\in\mathbb C^2\mid z=iw\};;U=W	偽	(1,i): i·i = −1
+174	複素の空間	U=\operatorname{span}\{(1,i)\};;U^\perp=\operatorname{span}\{(1,-i)\}	真	共役を掛けて 1·1 + (−i)(−i)=0 … ⟨(1,i),(1,−i)⟩ = 1 + i·conj(−i) = 1 + i·i = 0
+175	複素の空間	U=\operatorname{span}\{(1,i)\};;U^\perp=\operatorname{span}\{(1,i)\}	偽	長さ 0 でない
+176	複素の空間	K=\{A\in M_2(\mathbb C)\mid A^*=-A\};;\dim_{\mathbb R}K=4	真	歪エルミート
+177	複素の空間	K=\{A\in M_2(\mathbb C)\mid A^{\mathsf T}=-A\};;\dim_{\mathbb R}K=4	偽	1 次元（ℝ の上で 2）
+178	複素の空間	K=\{A\in M_3(\mathbb C)\mid A^{\mathsf T}=A\};;\dim_{\mathbb C}K=6	真	
+179	複素の空間	K=\{A\in M_3(\mathbb C)\mid A^{\mathsf T}=A\};;\dim_{\mathbb C}K=9	偽	
+180	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;\dim P=3	真	
+181	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;t^2+1\in P	真	
+182	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;t+1\in P	偽	
+183	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0,p(-i)=0\};;\dim_{\mathbb R}P=2	偽	4
+184	複素の空間	\dim\ker\begin{pmatrix}1&i\\i&-1\end{pmatrix}=1	真	
+185	複素の空間	\operatorname{rank}\begin{pmatrix}1&i\\i&-1\end{pmatrix}=2	偽	2 行目は 1 行目の i 倍
+186	複素の空間	\operatorname{rank}\begin{pmatrix}1&i\\i&1\end{pmatrix}=2	真	det = 2
+187	複素の空間	A=\begin{pmatrix}1&i\\i&-1\end{pmatrix};;\ker A=\operatorname{Im}A	真	どちらも (1,i)
+188	複素の空間	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;\ker A=\operatorname{Im}A	偽	像 (1,−i)、核 (1,i)
+189	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(z+iw,iz-w);;\operatorname{rank}T=1	真	2 つ目は 1 つ目の i 倍
+190	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(z+iw,iz-w);;\operatorname{rank}T=2	偽	ℝ の上なら 2
+191	複素の写像	T:\mathbb C\to\mathbb C,\ z\mapsto(1+2i)z;;\det T=1+2i	真	
+192	複素の写像	T:\mathbb C\to\mathbb C,\ z\mapsto(1+2i)z;;\det T=5	偽	ℝ の上の行列式
+193	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\mathcal B=((1,1),(1,-1));;[T]_{\mathcal B}=\frac12\begin{pmatrix}1+i&1-i\\-1+i&-1-i\end{pmatrix}	真	T(1,1)=(i,1)=a(1,1)+b(1,−1): a=(1+i)/2, b=(i−1)/2。T(1,−1)=(−i,1): a=(1−i)/2, b=(−i−1)/2
+194	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\mathcal B=((1,1),(1,-1));;[T]_{\mathcal B}=\begin{pmatrix}0&i\\1&0\end{pmatrix}	偽	標準の基底での行列
+195	複素の写像	\mathcal B=((1,i),(1,-i));;[(1,0)]_{\mathcal B}=(\frac12,\frac12)	真	
+196	複素の写像	\mathcal B=((1,i),(1,-i));;[(0,1)]_{\mathcal B}=(\frac12,-\frac12)	偽	(−i/2, i/2)
+197	複素の写像	\forall z,w\in\mathbb C,\ \overline{z+w}=\overline z+\overline w	真	
+198	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;QR=A	真	
+199	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;Q^*Q=I	真	
+200	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;Q^{\mathsf T}Q=I	偽	共役が要る
+201	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;RQ=A	偽	
+202	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\det T=-1	真	基底を入れ替える
+203	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\det T=0	偽	3 次の行列で見た値
+204	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(2x,2y,2z);;\operatorname{tr}T=4	真	
+205	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(2x,2y,2z);;\operatorname{tr}T=6	偽	
+206	部分空間から	S=\{p\in\mathbb R[t]_{\le2}\mid p(0)=0\};;D:S\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(t,t^2);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}1&0\\0&2\end{pmatrix}	真	
+207	部分空間から	S=\{p\in\mathbb R[t]_{\le2}\mid p(0)=0\};;D:S\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(t,t^2);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}1&0\\0&1\end{pmatrix}	偽	
+208	2 つの基底	T(x,y)=(2x+y,x+2y);;\mathcal B=((1,1),(1,-1));;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;[T]_{\mathcal B}=P^{-1}[T]_{\mathcal E}P	真	
+209	2 つの基底	T(x,y)=(2x+y,3y);;\mathcal B=((1,1),(1,-1));;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;[T]_{\mathcal B}=P^{\mathsf T}[T]_{\mathcal E}P	偽	
+210	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=1	真	
+211	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=2	偽	
+212	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ (x,y)+W\mapsto x-y;;\dim\ker f=0	真	
+213	商から	W=\operatorname{span}\{(1,1,0)\};;f:\mathbb R^3/W\to\mathbb R,\ [(x,y,z)]\mapsto z;;\dim\ker f=1	真	2 − 1
+214	商から	W=\operatorname{span}\{(1,1,0)\};;f:\mathbb R^3/W\to\mathbb R,\ [(x,y,z)]\mapsto z;;\dim\ker f=2	偽	W を割った後の次元
+215	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 3x-3y;;\mathcal B=([(1,0)]);;\mathcal C=(1);;[f]_{\mathcal C\leftarrow\mathcal B}=3	真	
+216	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 3x-3y;;\mathcal B=([(0,1)]);;\mathcal C=(1);;[f]_{\mathcal C\leftarrow\mathcal B}=3	偽	−3
+217	商から	W=\operatorname{span}\{(1,1,1)\};;q:\mathbb R^3\to\mathbb R^3/W,\ v\mapsto v+W;;\ker q=W	真	
+218	商から	W=\operatorname{span}\{(1,1,1)\};;q:\mathbb R^3\to\mathbb R^3/W,\ v\mapsto[v];;\operatorname{rank}q=3	偽	2
+219	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_1^*(b_1)=1	真	
+220	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_1^*(b_2)=1	偽	0
+221	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_2^*(5,1)=-3	真	b₂*(x,y) = 2y − x
+222	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_2^*(3,2)=2	偽	2·2 − 3 = 1
+223	双対	\mathcal C=((1,0,1),(0,1,1),(0,0,1));;c_3^*(1,2,5)=2	真	5 − 1 − 2
+224	双対	\mathcal C=((1,0,1),(0,1,1),(0,0,1));;c_3^*(1,2,5)=5	偽	標準の双対ではない
+225	双対	\mathcal B=((1,1),(1,-1));;f=2b_1^*-b_2^*;;f(3,1)=3	真	2·2 − 1
+226	双対	\mathcal B=((1,1),(1,-1));;f=2b_1^*-b_2^*;;f(3,1)=5	偽	
+227	双対	b_1=(1,2);;b_1^*b_1=5	真	基底が無ければ、今までの共役転置
+228	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)=0\land p(1)=0\land p(2)=0\land p(3)=0\Rightarrow p=0)	真	次数より多い根
+229	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)=0\land p(1)=0\land p(2)=0\Rightarrow p=0)	偽	t(t−1)(t−2)
+230	含意	\forall p\in\mathbb R[t]_{\le2},\ (p'=0\Leftrightarrow p(0)=p(1)\land p(1)=p(2))	真	
+231	含意	\forall p\in\mathbb R[t]_{\le3},\ (p'=0\Leftrightarrow p(0)=p(1)\land p(1)=p(2))	偽	3 次なら別の多項式がある
+232	含意	\forall z\in\mathbb C^2,\ (z^*z=0\Rightarrow z=0)	真	|z₁|²+|z₂|²
+233	含意	\forall z\in\mathbb C^2,\ (z^{\mathsf T}z=0\Rightarrow z=0)	偽	(1, i)
+234	含意	\forall A\in M_2(\mathbb C),\ (A^*A=O\Rightarrow A=O)	真	
+235	含意	\forall A\in M_2(\mathbb C),\ (A^2=O\Rightarrow A=O)	偽	
+236	含意	V=\mathbb R[t]_{\le2};;\forall p\in V,\ (p(1)\ne0\Rightarrow p\ne0)	真	
+237	含意	V=\mathbb R[t]_{\le2};;\forall p\in V,\ (p\ne0\Rightarrow p(1)\ne0)	偽	t − 1
+238	含意	\forall p\in\mathbb R[t]_{\le2},\ (p(0)^2+p(1)^2+p(2)^2=0\Rightarrow p=0)	真	2 次式を 3 点で
+239	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)^2+p(1)^2+p(2)^2=0\Rightarrow p=0)	偽	
+240	含意	\forall v\in\mathbb F_2^2,\ (v_1^2+v_2^2=0\Rightarrow v=0)	偽	(1, 1)
+241	含意	\forall v\in\mathbb F_3^2,\ (v_1^2+v_2^2=0\Rightarrow v=0)	真	

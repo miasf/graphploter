@@ -123,7 +123,16 @@ function cut(s: string, at: (rest: string) => number, limit = Infinity): string[
 }
 
 /** 計算エンジンの文が、空間の形か（ℝⁿ・多項式・行列・大文字の名前） */
-const SPACE_TEXT = /^(?:\{polys\}|\{scalars\}|\{vec_F\}|M_|[ℝℂℚ](?:\s*\^\([^()]*\))?$|[A-Z](?:_?\w+)?$)/u
+const SPACE_TEXT = /^(?:\{polys\}|\{scalars\}|\{vec_F\}|M_|@span|@ker|Im(?![A-Za-z])|[ℝℂℚ](?:\s*\^\([^()]*\))?(?:\s*\/.+)?$|[A-Z](?:_?\w+)?(?:\s*\/.+)?$)/u
+/** 商空間 V/U の文か */
+const quotient = (text: string) => text.includes('/')
+
+/** 商空間の元の書き方 `[v]`・`[(x,y)]`・`\\overline{(x,y)}`・`v+W` の、代表の元（ほかの式は、そのまま） */
+function representative(latex: string): string {
+  const s = strip(latex)
+  const m = /^(?:\\left\s*)?(?:\[|\\lbrack(?![A-Za-z]))(.*?)(?:\\right\s*)?(?:\]|\\rbrack)$/s.exec(s) ?? /^\\overline\s*\{(.*)\}$/s.exec(s) ?? /^(.*?)\s*\+\s*(?:[A-Z](?:_(?:\w|\{\w+\}))?|\\ker(?![A-Za-z])\s*[A-Z])$/s.exec(s)
+  return m ? strip(m[1]) : s
+}
 
 const gap = String.raw`(?:\s|\\[,;:! ]|\\q?quad(?![A-Za-z]))*`
 const length = (re: RegExp) => (rest: string) => re.exec(rest)?.[0].length ?? 0
@@ -167,14 +176,17 @@ export function spaceRow(latex: string, convert: (latex: string) => string): str
   let vars: string[] | null = null
   let body = ''
   if (maps.length === 2) {
-    vars = letters(strip(maps[0]))
+    vars = letters(quotient(spaces[0]) ? representative(maps[0]) : strip(maps[0]))
     body = maps[1]
   } else {
-    const call = new RegExp(String.raw`^${head[1].replace(/[{}]/g, '\\$&')}\s*((?:\\left\s*)?\([^()]*\))\s*=(.*)$`, 's').exec(strip(rule))
+    // f([(x,y)])=… の角括弧は外す
+    const plain = quotient(spaces[0]) ? rule.replace(/^([^=]*?\()\s*(?:\\left\s*)?\[\s*(?:\\left\s*)?\(?([^()[\]]*?)(?:\\right\s*)?\)?\s*(?:\\right\s*)?\](\s*(?:\\right\s*)?\)\s*=)/, '$1$2$3') : rule
+    const call = new RegExp(String.raw`^${head[1].replace(/[{}]/g, '\\$&')}\s*((?:\\left\s*)?\([^()]*\))\s*=(.*)$`, 's').exec(strip(plain))
     vars = call ? letters(strip(call[1])) : null
     body = call ? call[2] : ''
   }
   if (!vars || !strip(body)) return null
+  if (quotient(spaces[1])) body = representative(body)
   return `@spacemap(${name};${spaces.join(';')};${vars.map((v) => convert(v).trim()).join(',')};${convert(strip(body)).trim()})`
 }
 
@@ -211,6 +223,8 @@ export function vectorMap(latex: string): boolean {
   if (!/\\(?:mapsto|longmapsto)(?![A-Za-z])/.test(latex)) return false
   const m = /^\s*[A-Za-z](?:_(?:\w|\{\w+\}))?\s*(?::|\\colon(?![A-Za-z]))(.*?)\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])(.*?),(?:\s|\\[,;:! ]|\\q?quad)*[A-Za-z]\s*\\(?:mapsto|longmapsto)/s.exec(latex)
   const power = /^(?:\s|\\[,;:! ])*\\mathbb\s*(?:\{\s*R\s*\}|R)\s*(?:\^\s*(?:\d|\{\s*\d+(?:\s*\\times\s*\d+)?\s*\}))?(?:\s|\\[,;:! ])*$/
+  // 商空間 V/W から・V/W へ
+  if (m && [m[1], m[2]].some((t) => /^(?:\s|\\[,;:! ])*(?:\\mathbb|[A-Z]).*\/\s*(?:[A-Z]|\\(?:ker|operatorname))/s.test(t))) return true
   const many = /\^\s*(?:[2-9]|\{\s*(?:[2-9]|\d\d|\d+\s*\\times))/
   return !!m && power.test(m[1]) && power.test(m[2]) && (many.test(m[1]) || many.test(m[2]))
 }

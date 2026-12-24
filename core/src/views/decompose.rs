@@ -219,11 +219,13 @@ pub(crate) fn exact(c: &mut Converter, op: Op, args: &[Expr]) -> Result<Term, St
     Ok(crate::exact::matrix::EMat { rows: g.rows, cols: g.cols, a: g.a }.into_term())
 }
 
-/// 実数だけを通して、根号の式で計算する
+/// 根号の式で計算する（実数と、直交化だけの分解なら複素数も）
 fn checked(task: &Task<Term>) -> Result<Vec<Grid<Term>>, Stop> {
     let real = |t: &Term| t.as_rat().is_some() || t.is_number() && crate::exact::ball::value(t, 64).is_ok_and(|b| b.is_real());
     let all = task.a.a.iter().chain(task.form.iter().flat_map(|g| &g.a)).chain(task.b.iter().flatten());
-    if !all.into_iter().all(real) {
+    // 直交化だけで決まる分解は、複素数の成分でも同じ手順（文書 37 の LN9）。特異値・平方根の要るものは実数だけ
+    let plain = matches!(task.op, Op::GramSchmidt | Op::Orthogonalize | Op::Qr | Op::Project) && task.a.a.iter().all(Term::is_number);
+    if !plain && !all.into_iter().all(real) {
         return Err(Stop::NotFound("分解は、成分が実数の数の行列だけ厳密に計算します".into()));
     }
     values::run_exact(task)

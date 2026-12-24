@@ -294,8 +294,7 @@ impl Scalar for Term {
         crate::exact::term::div(self.clone(), o.clone())
     }
     fn conj(&self) -> Term {
-        // 実数だけを通す（[`terms`] が確かめる）
-        self.clone()
+        if self.as_rat().is_some() { self.clone() } else { crate::exact::term::call(Func::Conj, vec![self.clone()]) }
     }
     fn is_zero(&self, _: &Term, _: f64) -> Option<bool> {
         if let Some(q) = self.as_rat() {

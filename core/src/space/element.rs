@@ -142,6 +142,36 @@ impl Value {
         Some(Grid::new(r, c, self.items.iter().map(Poly::number).collect::<Option<_>>()?))
     }
 
+    /// 複素数の行列なら、実部・虚部を並べた 2 倍の大きさの実数の行列
+    pub fn doubled(&self) -> Option<Grid<Rat>> {
+        let (r, c) = self.sides();
+        let mut out = vec![Rat::ZERO; 4 * r * c];
+        for (k, p) in self.items.iter().enumerate() {
+            let (i, j) = (k / c, k % c);
+            for (m, x) in &p.0 {
+                let (row, value) = match m.as_slice() {
+                    [] => (0, *x),
+                    [(UNIT, 1)] => (1, *x),
+                    _ => return None,
+                };
+                // a+bi 倍: (1,0) → (a,b)、(0,1) → (−b,a)
+                out[(2 * i + row) * 2 * c + 2 * j] = value;
+                out[(2 * i + 1 - row) * 2 * c + 2 * j + 1] = if row == 1 { value.neg() } else { value };
+            }
+        }
+        Some(Grid::new(2 * r, 2 * c, out))
+    }
+
+    pub fn is_complex(&self) -> bool {
+        self.items.iter().any(|p| p.vars().contains(&UNIT))
+    }
+
+    pub fn of_complex(g: &Grid<(Rat, Rat)>) -> Value {
+        let items = g.a.iter().map(|(a, b)| Poly([(vec![], *a), (vec![(UNIT, 1)], *b)].into_iter().filter(|x: &(Mono, Rat)| !x.1.is_zero()).collect())).collect();
+        let shape = if g.cols == 1 && g.rows > 1 { Shape::Vec(g.rows) } else if g.rows * g.cols == 1 { Shape::Num } else { Shape::Mat(g.rows, g.cols) };
+        Value { shape, items }
+    }
+
     pub fn of_grid(g: &Grid<Rat>) -> Value {
         let shape = if g.cols == 1 && g.rows > 1 { Shape::Vec(g.rows) } else if g.rows * g.cols == 1 { Shape::Num } else { Shape::Mat(g.rows, g.cols) };
         Value { shape, items: g.a.iter().map(|r| Poly::constant(*r)).collect() }
@@ -262,7 +292,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         }
         if let Some(m) = self.world.map(name).map_err(Halt::Cannot)? {
             return match m.read_linear(self.world) {
-                Ok(l) => Ok(Value::of_grid(&l.matrix)),
+                Ok(l) => Ok(l.complex_entries().map_or_else(|| Value::of_grid(&l.matrix), |g| Value::of_complex(&g))),
                 Err(e) => no(e.text()),
             };
         }
@@ -385,6 +415,11 @@ impl<'a, 'b> Reader<'a, 'b> {
         if matches!(b, Expr::Var(t) if t == "T" && !env.contains_key("T")) {
             return self.transpose(self.eval(a, env)?);
         }
+        // 随伴 A^*・A^†（複素の数・ベクトル・行列）
+        if matches!(b, Expr::Var(t) if matches!(t.as_str(), "∗" | "†")) {
+            let minus = Poly::var(UNIT).scale(Rat::int(-1)).ok_or(Halt::Big)?;
+            return self.transpose(self.eval(a, env)?)?.each(|p| put(p, UNIT, &minus));
+        }
         let x = self.eval(a, env)?;
         let k = self.scalar(b, env)?.number().filter(|k| k.d == 1 && k.n.abs() <= 64);
         let Some(k) = k else { return Err(Halt::Rough("べきは、整数だけが使えます".into())) };
@@ -398,6 +433,15 @@ impl<'a, 'b> Reader<'a, 'b> {
     }
 
     fn inverse(&self, x: &Value) -> Result<Value, Halt> {
+        // 複素数の成分: 2 倍の大きさの実数の行列で
+        if let (true, Some(g)) = (x.is_complex(), x.doubled()) {
+            if g.rows != g.cols {
+                return no("逆行列は、正方行列だけにあります");
+            }
+            let inv = fieldnum::elimination::left_inverse(&Field(None), &g).ok_or(Halt::Big)?.ok_or_else(|| Halt::Cannot("逆行列がありません（行列式が 0）".into()))?;
+            let n = g.rows / 2;
+            return Ok(Value::of_complex(&Grid::new(n, n, (0..n * n).map(|k| (inv.row(2 * (k / n))[2 * (k % n)], inv.row(2 * (k / n) + 1)[2 * (k % n)])).collect())));
+        }
         let g = x.grid().ok_or_else(|| Halt::Rough("文字の入った逆数・逆行列は、多項式ではありません".into()))?;
         if g.rows != g.cols {
             return no("逆行列は、正方行列だけにあります");
@@ -546,6 +590,8 @@ impl<'a, 'b> Reader<'a, 'b> {
                 (r, c) if r == c => a.grid().and_then(|g| fieldnum::elimination::det(&Field(None), &g)).map(|d| Value::num(Poly::constant(d))).ok_or(Halt::Big),
                 _ => no("det には、正方行列を渡してください"),
             },
+            // 複素のベクトルの内積は、どちらの成分を共役にするかの決まりが 2 つある
+            ("dot", [a, b]) if a.is_complex() || b.is_complex() => no("複素数の成分の内積は、共役にする側が本によって違うので、u^* v のように書いてください"),
             ("dot", [a, b]) if a.items.len() == b.items.len() => a.items.iter().zip(&b.items).try_fold(Poly::zero(), |s, (p, q)| s.add(&product(p, q)?)).map(Value::num).ok_or(Halt::Big),
             ("cross", [a, b]) if a.shape == Shape::Vec(3) && b.shape == a.shape => {
                 let part = |i: usize, j: usize| product(&a.items[i], &b.items[j])?.sub(&product(&a.items[j], &b.items[i])?);

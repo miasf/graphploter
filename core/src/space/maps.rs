@@ -157,9 +157,9 @@ pub(super) fn element(r: &Reader, kind: &Kind, coords: &[Poly]) -> Option<(Value
             }
             Some((Value::num(sum), Some(v)))
         }
-        Kind::Complex(n) => {
+        Kind::Complex(k) => {
             let z = coords.chunks(2).map(|c| c[0].add(&c[1].mul(&Poly::var(UNIT))?)).collect::<Option<Vec<_>>>()?;
-            Some((Value { shape: if *n == 1 { Shape::Num } else { Shape::Vec(*n) }, items: z }, None))
+            element(r, k, &z)
         }
         _ => None,
     }
@@ -171,27 +171,31 @@ pub(super) fn coordinates(r: &Reader, kind: &Kind, v: &Value) -> Option<Vec<Poly
     if v.shape == Shape::Num && v.items[0].is_zero() {
         return Some(vec![Poly::zero(); n]);
     }
-    let real = |v: &Value| v.items.iter().all(|p| !p.vars().contains(&UNIT));
+    if let Kind::Complex(k) = kind {
+        let mut out = Vec::new();
+        for p in placed(r, k, v)? {
+            let parts = p.split(&|x| x == UNIT);
+            out.push(parts.get(&Vec::new()).cloned().unwrap_or_default());
+            out.push(parts.get(&vec![(UNIT, 1)]).cloned().unwrap_or_default());
+        }
+        return Some(out);
+    }
+    if v.is_complex() { None } else { placed(r, kind, v) }
+}
+
+/// 座標の並び（複素数のままのこともある）
+fn placed(r: &Reader, kind: &Kind, v: &Value) -> Option<Vec<Poly>> {
     match (kind, v.shape) {
-        (Kind::Tuple(m), Shape::Vec(k)) if *m == k && real(v) => Some(v.items.clone()),
-        (Kind::Tuple(1) | Kind::Matrix(1, 1), Shape::Num) if real(v) => Some(v.items.clone()),
-        (Kind::Matrix(a, b), Shape::Mat(c, d)) if (*a, *b) == (c, d) && real(v) => Some(v.items.clone()),
-        (Kind::Matrix(a, 1), Shape::Vec(k)) if *a == k && real(v) => Some(v.items.clone()),
-        (Kind::Poly(t, deg), Shape::Num) if real(v) => {
+        (Kind::Tuple(m), Shape::Vec(k)) if *m == k => Some(v.items.clone()),
+        (Kind::Tuple(1) | Kind::Matrix(1, 1), Shape::Num) => Some(v.items.clone()),
+        (Kind::Matrix(a, b), Shape::Mat(c, d)) if (*a, *b) == (c, d) => Some(v.items.clone()),
+        (Kind::Matrix(a, 1), Shape::Vec(k)) if *a == k => Some(v.items.clone()),
+        (Kind::Poly(t, deg), Shape::Num) => {
             let t = r.var(t);
             let mut out = vec![Poly::zero(); deg + 1];
             for (m, p) in v.items[0].split(&|x| x == t) {
                 let k = m.first().map_or(0, |x| x.1) as usize;
                 *out.get_mut(k)? = p;
-            }
-            Some(out)
-        }
-        (Kind::Complex(m), Shape::Num | Shape::Vec(_)) if v.items.len() == *m => {
-            let mut out = Vec::new();
-            for p in &v.items {
-                let parts = p.split(&|x| x == UNIT);
-                out.push(parts.get(&Vec::new()).cloned().unwrap_or_default());
-                out.push(parts.get(&vec![(UNIT, 1)]).cloned().unwrap_or_default());
             }
             Some(out)
         }
@@ -250,6 +254,24 @@ fn letters(n: usize) -> Vec<Poly> {
     (0..n as u32).map(|k| Poly::var(COORD + k)).collect()
 }
 
+/// 終域が商 V/U の規則 `v+U`・`[v]`・`@class(v,U)` の、代表の元 v
+fn representative(w: &World, rule: &str, to: &Space) -> String {
+    let t = rule.trim();
+    if let Some(inner) = t.strip_prefix('[').and_then(|t| t.strip_suffix(']')).filter(|i| !i.contains(['[', ']'])) {
+        return tidy(inner);
+    }
+    if let Some(args) = t.strip_prefix("@class").and_then(super::read::strip).and_then(|t| split_args(&t)) {
+        return tidy(&args[0].text);
+    }
+    let parts = super::read::cuts(t, &['+', '-']);
+    if let [head @ .., ('+', last)] = parts.as_slice() {
+        if !head.is_empty() && w.space(last).ok().flatten().is_some_and(|s| Some(&s.span) == to.over.as_ref()) {
+            return tidy(&t[..t.rfind('+').unwrap_or(t.len())]);
+        }
+    }
+    t.to_string()
+}
+
 /// 値の形から決まる、終域
 fn target(v: &Value) -> Kind {
     match v.shape {
@@ -274,10 +296,13 @@ impl Map {
             let side = |t: &str| -> Result<Space, String> {
                 let t = if matches!(t, "[-∞,∞]" | "(-∞,∞)") { "ℝ" } else { t };
                 let s = w.space(t)?.ok_or_else(|| format!("{} を、空間として読めません", plain(t)))?;
-                if s.plain() { Ok(s) } else { Err("写像の始域と終域は、部分空間にしてください".into()) }
+                if s.shift.is_none() { Ok(s) } else { Err("写像の始域と終域は、部分空間か、商 V/U にしてください".into()) }
             };
             return match (side(&d.from), side(&d.to)) {
-                (Ok(a), Ok(b)) => Ok(Some(made(a, b))),
+                (Ok(a), Ok(b)) => {
+                    let rule = if b.over.is_some() { representative(w, &rule, &b) } else { rule.clone() };
+                    Ok(Some(Map { rule, ..made(a, b) }))
+                }
                 // 数の区間の写像 f:[0,1]→ℝ は、空間の写像ではない
                 (Err(e), _) | (_, Err(e)) => if d.spacey() { Err(e) } else { Ok(None) },
             };
@@ -310,7 +335,7 @@ impl Map {
 
     /// 値 $T(v)$
     pub fn value(&self, r: &Reader, v: Value) -> Result<Value, Halt> {
-        let arg = if let Kind::Poly(t, _) = &self.from.kind { Some(r.var(t)) } else { None };
+        let arg = if let Kind::Poly(t, _) = self.from.kind.shape() { Some(r.var(t)) } else { None };
         put(r, &self.vars, &self.rule, &v, arg)
     }
 
@@ -327,7 +352,7 @@ impl Map {
         let r = Reader::new(w);
         let unknown = |t: &str| Fault::Unknown(t.to_string());
         let n = self.from.kind.dim();
-        r.size.set(Some(match &self.from.kind { Kind::Matrix(m, _) => *m, _ => n }));
+        r.size.set(Some(self.from.kind.side()));
         let Some((v, arg)) = element(&r, &self.from.kind, &letters(n)) else { return Err(unknown("この空間の写像は、まだ計算できません")) };
         let out = match put(&r, &self.vars, &self.rule, &v, arg) {
             Ok(v) => v,
@@ -340,6 +365,7 @@ impl Map {
         };
         // 𝔽ₚ では x^p = x（𝔽₂ の x² + y は線型）
         let c: Vec<Poly> = c.iter().map(|p| say::reduced(p, field)).collect::<Option<_>>().ok_or_else(|| unknown("分母が 0 になる成分があるか、計算が大きすぎます"))?;
+        self.well_defined(&r, &c, field)?;
         let mut a = vec![Rat::ZERO; c.len() * n];
         for (i, p) in c.iter().enumerate() {
             for (m, x) in &p.0 {
@@ -352,6 +378,7 @@ impl Map {
                 }
                 match m.as_slice() {
                     [(v, 1)] => a[i * n + (v - COORD) as usize] = x,
+                    _ if self.to.over.is_some() => return Err(unknown("商空間への写像で、代表の式が 1 次式でないものは、線型かどうかをまだ決められません")),
                     _ => return Err(self.counterexample(&r, &c, field)),
                 }
             }
@@ -363,6 +390,41 @@ impl Map {
             return Err(Fault::Unknown(format!("値が、終域 {} の外へ出ます", say::space_name(&self.to))));
         }
         Ok(l)
+    }
+
+    /// 商 V/N から出る写像の値が、代表の取り方で変わらないか: N の元 u を足した値との差が、（終域が商なら、その分母の）0 か
+    fn well_defined(&self, r: &Reader, c: &[Poly], field: super::Field) -> Result<(), Fault> {
+        let Some(over) = &self.from.over else { return Ok(()) };
+        let big = || Fault::Unknown(BIG.into());
+        let below = self.to.over.clone().unwrap_or_else(|| fieldnum::subspace::Span::zero(c.len()));
+        for u in &over.basis {
+            let moved = |p: &Poly| p.replace(&|v| if v >= COORD { Poly::var(v).add(&Poly::constant(u[(v - COORD) as usize])) } else { None });
+            let gap: Vec<Poly> = c.iter().map(|p| say::reduced(&moved(p)?.sub(p)?, field)).collect::<Option<_>>().ok_or_else(big)?;
+            // 0 か、分母の空間の元か（係数ごとに）
+            let monomials: std::collections::BTreeSet<_> = gap.iter().flat_map(|p| p.0.keys().cloned()).collect();
+            for m in &monomials {
+                let row: Vec<Rat> = gap.iter().map(|p| p.0.get(m).copied().unwrap_or(Rat::ZERO)).collect();
+                if below.has(&field, &row).ok_or_else(big)? {
+                    continue;
+                }
+                // 値の違う代表の例
+                let n = u.len();
+                let at = |v: &[Rat]| -> Option<Vec<Rat>> { c.iter().map(|p| p.replace(&|x| (x >= COORD).then(|| Poly::constant(v[(x - COORD) as usize])))?.number().and_then(|x| field.reduce(x))).collect() };
+                let show = |kind: &Kind, v: &[Rat]| element(r, kind, &v.iter().map(|x| Poly::constant(*x)).collect::<Vec<_>>()).map_or("?".into(), |v| say::value_text(r, &v.0));
+                let starts = std::iter::once(vec![Rat::ZERO; n]).chain((0..n).map(|k| (0..n).map(|j| Rat::int(i128::from(j == k))).collect()));
+                for v in starts {
+                    let w: Option<Vec<Rat>> = v.iter().zip(u).map(|(a, b)| field.add(a, b)).collect();
+                    if let (Some(x), Some(w)) = (at(&v), w) {
+                        if let Some(y) = at(&w).filter(|y| *y != x) {
+                            let k = &self.from.kind;
+                            return Err(Fault::Unknown(format!("代表の取り方で値が変わるので、商空間からの写像になりません（{} と {} は同じ元を表すのに、値は {} と {}）", show(k, &v), show(k, &w), show(&self.to.kind, &x), show(&self.to.kind, &y))));
+                        }
+                    }
+                }
+                return Err(Fault::Unknown("代表の取り方で値が変わるので、商空間からの写像になりません".into()));
+            }
+        }
+        Ok(())
     }
 
     /// 座標の多項式 `c` の写像が線型でない例を、小さい整数から

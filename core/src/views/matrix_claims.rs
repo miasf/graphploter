@@ -42,7 +42,7 @@ fn letters(chain: &Chain, params: &Params) -> Vec<String> {
         });
     }
     let bound = bound.into_inner();
-    all.retain(|n| !bound.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n) && !matches!(n.as_str(), "I" | "E" | "O" | "T"));
+    all.retain(|n| !bound.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n) && !matches!(n.as_str(), "I" | "E" | "O" | "T" | "∗" | "†"));
     all.sort();
     all.dedup();
     all

@@ -24,8 +24,10 @@ use crate::generic::Scan;
 use crate::parser::{Expr, Tok};
 use crate::views::{matching, split_args, split_outside, unwritten};
 
+mod claims;
 mod columns;
 pub(crate) mod custom;
+mod duals;
 mod element;
 mod maps;
 mod read;
@@ -143,10 +145,9 @@ pub(crate) enum Kind {
     /// 変数と、次数の上の端
     Poly(String, usize),
     Matrix(usize, usize),
-    /// $\mathbb C^n$ を $\mathbb R$ の上で（座標は、実部と虚部の順）
-    Complex(usize),
-    /// $\mathbb C^n$ を $\mathbb C$ の上で（次元だけ）
-    OverC(usize),
+    /// 中の空間の座標を複素数にしたもの $\mathbb C^n$・$M_{m,n}(\mathbb C)$・$\mathbb C[t]_{\le n}$。座標は、1 つずつ実部・虚部の順に並べた実数
+    /// （$\mathbb C$ の上の部分空間は、$i$ 倍で閉じた、$\mathbb R$ の上の部分空間として計算する。[`Space::complex`]）
+    Complex(Box<Kind>),
     /// 元の空間と、k（$\Lambda^k$）
     Wedge(Box<Kind>, usize),
     Tensor(Box<Kind>, Box<Kind>),
@@ -159,15 +160,41 @@ impl Kind {
     pub fn dim(&self) -> usize {
         match self {
             Kind::Null => 0,
-            Kind::Tuple(n) | Kind::OverC(n) => *n,
+            Kind::Tuple(n) => *n,
             Kind::Poly(_, n) => n + 1,
             Kind::Matrix(r, c) => r * c,
-            Kind::Complex(n) => 2 * n,
+            Kind::Complex(k) => 2 * k.dim(),
             Kind::Wedge(k, j) => (0..*j).fold(1, |s, i| s * k.dim().saturating_sub(i) / (i + 1)),
             Kind::Tensor(a, b) | Kind::Hom(a, b) => a.dim() * b.dim(),
             Kind::Dual(k) => k.dim(),
         }
     }
+
+    pub fn complexified(self) -> Kind {
+        if let Kind::Complex(_) = self { self } else { Kind::Complex(Box::new(self)) }
+    }
+
+    pub fn is_complex(&self) -> bool {
+        matches!(self, Kind::Complex(_))
+    }
+
+    /// 座標を実数と見たときの形（$\mathbb C^n$ なら $\mathbb R^n$）
+    pub fn shape(&self) -> &Kind {
+        if let Kind::Complex(k) = self { k } else { self }
+    }
+
+    /// 単位行列 $I$・基本のベクトル $e_k$ の大きさ
+    fn side(&self) -> usize {
+        match self.shape() {
+            Kind::Matrix(m, _) => *m,
+            k => k.dim(),
+        }
+    }
+}
+
+/// 複素の座標（実部・虚部の順）を $i$ 倍
+pub(crate) fn turned(v: &[Rat]) -> Vec<Rat> {
+    v.chunks(2).flat_map(|c| [c[1].neg(), c[0]]).collect()
 }
 
 /// 部分空間（$x_0+S$ や、商 $S/N$ も）
@@ -180,16 +207,44 @@ pub(crate) struct Space {
     pub shift: Option<Vec<Rat>>,
     /// 商の分母 N
     pub over: Option<Span<Rat>>,
+    /// $\mathbb C$ の上の空間として次元を数えるか（$i$ 倍で閉じているものだけ）
+    pub complex: bool,
 }
 
 impl Space {
     pub fn whole(field: Field, kind: Kind) -> Space {
         let n = kind.dim();
-        Space { field, kind, span: Span::whole(&field, n), shift: None, over: None }
+        let complex = kind.is_complex();
+        Space { field, kind, span: Span::whole(&field, n), shift: None, over: None, complex }
     }
 
     pub fn dim(&self) -> usize {
+        self.real_dim() / if self.complex { 2 } else { 1 }
+    }
+
+    /// $\mathbb R$ の上の次元
+    pub fn real_dim(&self) -> usize {
         self.span.dim() - self.over.as_ref().map_or(0, Span::dim)
+    }
+
+    /// $i$ 倍で閉じているか
+    pub fn turns(&self) -> Option<bool> {
+        if !self.kind.is_complex() {
+            return Some(false);
+        }
+        for s in std::iter::once(&self.span).chain(&self.over) {
+            for v in &s.basis {
+                if !s.has(&self.field, &turned(v))? {
+                    return Some(false);
+                }
+            }
+        }
+        Some(true)
+    }
+
+    /// 見せる基底。$\mathbb C$ の上なら、$v,iv$ の組から 1 本ずつ（簡約した階段形では、軸が実部・虚部の順に 2 つずつ並ぶ）
+    pub fn rows(&self) -> Vec<Vec<Rat>> {
+        self.span.basis.iter().step_by(if self.complex { 2 } else { 1 }).cloned().collect()
     }
 
     fn with(&self, span: Span<Rat>) -> Space {
@@ -227,12 +282,26 @@ fn unify(a: &Space, b: &Space) -> Result<(Space, Space), String> {
         (Kind::Poly(t, m), Kind::Poly(s, n)) if t == s => Kind::Poly(t.clone(), *m.max(n)),
         // 数だけの並び span{1} は、定数の多項式とも読める
         (Kind::Poly(t, n), Kind::Tuple(1)) | (Kind::Tuple(1), Kind::Poly(t, n)) => Kind::Poly(t.clone(), *n),
-        (Kind::Complex(n), Kind::Tuple(m)) | (Kind::Tuple(m), Kind::Complex(n)) if n == m => Kind::Complex(*n),
         // n×1 の行列と、n 成分の組
         (Kind::Matrix(n, 1), Kind::Tuple(m)) | (Kind::Tuple(m), Kind::Matrix(n, 1)) if n == m => Kind::Tuple(*n),
+        (x, y) if x.is_complex() || y.is_complex() => match common(x.shape(), y.shape()) {
+            Some(k) => k.complexified(),
+            None => return Err(format!("{} と {} は、別の空間です", say::kind_text(x, a.field), say::kind_text(y, b.field))),
+        },
         (x, y) => return Err(format!("{} と {} は、別の空間です", say::kind_text(x, a.field), say::kind_text(y, b.field))),
     };
     Ok((lift(a, field, &kind)?, lift(b, field, &kind)?))
+}
+
+/// 複素の空間の、中の形どうしの広い方
+fn common(a: &Kind, b: &Kind) -> Option<Kind> {
+    match (a, b) {
+        (x, y) if x == y => Some(x.clone()),
+        (Kind::Poly(t, m), Kind::Poly(s, n)) if t == s => Some(Kind::Poly(t.clone(), *m.max(n))),
+        (Kind::Poly(t, n), Kind::Tuple(1)) | (Kind::Tuple(1), Kind::Poly(t, n)) => Some(Kind::Poly(t.clone(), *n)),
+        (Kind::Matrix(n, 1), Kind::Tuple(m)) | (Kind::Tuple(m), Kind::Matrix(n, 1)) if n == m => Some(Kind::Tuple(*n)),
+        _ => None,
+    }
 }
 
 /// 座標を、広い方の空間の座標に
@@ -246,13 +315,13 @@ fn lift(s: &Space, field: Field, kind: &Kind) -> Result<Space, String> {
     let coords = |v: &Vec<Rat>| -> Result<Vec<Rat>, String> {
         let mut out = vec![Rat::ZERO; n];
         for (k, x) in v.iter().enumerate() {
-            let at = if matches!((&s.kind, kind), (Kind::Tuple(_), Kind::Complex(_))) { 2 * k } else { k };
+            let at = if kind.is_complex() && !s.kind.is_complex() { 2 * k } else { k };
             out[at] = if s.field == field { *x } else { field.reduce(*x).ok_or("分母が 0 になる成分があります")? };
         }
         Ok(out)
     };
     let span = |x: &Span<Rat>| -> Result<Span<Rat>, String> { Span::of(&field, &x.basis.iter().map(coords).collect::<Result<Vec<_>, _>>()?, n).ok_or_else(|| BIG.into()) };
-    Ok(Space { field, kind: kind.clone(), span: span(&s.span)?, shift: s.shift.as_ref().map(coords).transpose()?, over: s.over.as_ref().map(span).transpose()? })
+    Ok(Space { field, kind: kind.clone(), span: span(&s.span)?, shift: s.shift.as_ref().map(coords).transpose()?, over: s.over.as_ref().map(span).transpose()?, complex: s.complex || kind.is_complex() && s.span.dim() == 0 })
 }
 
 /// 線型写像: 始域・終域と、標準の座標での行列
@@ -262,6 +331,24 @@ pub(crate) struct Linear {
     pub from: Kind,
     pub to: Kind,
     pub matrix: Grid<Rat>,
+}
+
+impl Linear {
+    /// 複素の空間の間の写像が、$\mathbb C$ の上でも線型か（$T(iv)=iT(v)$）
+    pub fn over_c(&self) -> bool {
+        self.from.is_complex()
+            && self.to.is_complex()
+            && Span::whole(&self.field, self.matrix.cols).basis.iter().all(|e| {
+                let at = |v: &[Rat]| fieldnum::subspace::apply(&self.field, &self.matrix, v);
+                at(&turned(e)).is_some_and(|x| Some(x) == at(e).map(|v| turned(&v)))
+            })
+    }
+
+    /// $\mathbb C$ の上で線型な写像の、複素数の成分（実部, 虚部）
+    pub fn complex_entries(&self) -> Option<Grid<(Rat, Rat)>> {
+        let (r, c) = (self.matrix.rows / 2, self.matrix.cols / 2);
+        self.over_c().then(|| Grid::new(r, c, (0..r * c).map(|k| (self.matrix.row(2 * (k / c))[2 * (k % c)], self.matrix.row(2 * (k / c) + 1)[2 * (k % c)])).collect()))
+    }
 }
 
 /// 名前を決めた行
@@ -364,7 +451,7 @@ fn worded(line: &str) -> bool {
 
 /// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）
 fn hinted(line: &str) -> bool {
-    ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
+    ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || line.starts_with("@forall(") && line.contains('ℂ') || line.contains("@rank") && line.contains('i') || line.contains("∈ℂ^(") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
 }
 
 /// 標準の基底での行列 `[T]`・`[S∘T]`（大文字で始まり、コンマの無い角括弧）
@@ -641,6 +728,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let turned = turned.filter(|t| t != src);
     let src = turned.as_deref().unwrap_or(src);
+    // 双対基底の 1 本 b_1^*(v) を、関数に（文書 37 の LN9）
+    let mut listed: Vec<String> = src.lines().map(String::from).collect();
+    let duals = duals::open(&mut listed, rows, params)?;
+    let turned = if duals.is_some() { Some(listed.join("\n")) } else { turned.clone() };
+    let src = turned.as_deref().unwrap_or(src);
+    if let Some(d) = &duals {
+        USED.with(|u| u.borrow_mut().extend(d.uses.iter().cloned()));
+        READING.with(|u| u.borrow_mut().extend(d.notes.iter().cloned()));
+    }
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l)) {
         return Ok(turned);
@@ -686,7 +782,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             continue;
         }
         // 代数の記号 ⊕_(K)・関係の定義 ⇔ の行は、空間の行ではない
-        if line.contains("⊕_(") || line.contains('⇔') {
+        if line.contains("⊕_(") || line.contains('⇔') && !line.starts_with("@spaceall") && !line.starts_with("@forall") {
             continue;
         }
         // Im・ker だけの行は、数の虚部・関数の値域・群の準同型の核でもある。空間の写像を使わなければ、読めなくても今までの道へ
