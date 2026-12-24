@@ -12,9 +12,9 @@ use crate::exact::latex::{to_latex, Style};
 use crate::exact::term::Term;
 use crate::exact::vanish::{self, Zero};
 use crate::exact::{Outcome, Report};
-use crate::exterior::{Block, Shown};
+use crate::exterior::{Arrows, Block, Shown};
 use crate::limit::number_text;
-use crate::scene::{Act, Action, InputPoint, Scene, Write};
+use crate::scene::{Act, Action, Arrow, InputPoint, Label, Role, Scene, Write};
 
 /// 係数の簡約（0 になった項は外す）
 struct Simple {
@@ -92,7 +92,20 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(t) = s.picture.as_ref().filter(|_| row.draw) {
         block(row, t, &mut out);
     }
+    if let Some(a) = s.arrows.as_ref().filter(|_| row.draw) {
+        arrow(row, a, &mut out);
+    }
     Ok(Shaped::Scene(out))
+}
+
+/// 原点からの矢印と、先の成分の札
+fn arrow(row: &Row, a: &Arrows, out: &mut Scene) {
+    let Some(v) = a.items.iter().map(|t| crate::equation::eval_constant_with(t, row.params).ok().map(|x| x.0)).collect::<Option<Vec<f64>>>() else { return };
+    let part = |j: usize| v.get(j).copied().unwrap_or(0.0);
+    let tip = row.place(&[part(0), part(1), part(2)]);
+    out.arrows.push(Arrow { from: row.place(&[0.0; 3]), to: tip, role: Role::Main, tone: 0, tag: String::new() });
+    let text = format!("({})", v.iter().map(|x| number_text((x * 1e3).round() / 1e3)).collect::<Vec<_>>().join(", "));
+    out.labels.push(Label { at: tip, text, role: Role::Main });
 }
 
 /// 右下の式
@@ -103,7 +116,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let mut rep = Report::new(Outcome::Found(Term::Sym(latex.clone())));
     rep.input_latex = latex.clone();
     rep.latex = latex;
-    rep.rules = vec!["外積代数: v∧v = 0 と、入れ替えの符号"];
+    rep.rules = vec![if s.clifford { "クリフォード代数: v² = g(v,v) と、uv + vu = 2g(u,v)" } else { "外積代数: v∧v = 0 と、入れ替えの符号" }];
     Some(rep)
 }
 
