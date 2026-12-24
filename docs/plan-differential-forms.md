@@ -184,3 +184,12 @@
 - 決めていない関数の入った $\nabla f$・$\operatorname{div}X$ と星の等式（今ある $\nabla$ の側が、決めていない関数を計算できない。$d\star F$ のように形式だけの式ならできる）
 - 極座標の $\nabla f$・$\operatorname{rot}X$（成分が、座標の基底か長さ 1 の基底かで違うので断る）。$\Delta f$ だけの行の図は、今までどおり $r,\theta$ を横・縦と読む
 - 1 次元のベクトル場 $X(t)=t$（成分 1 個の行は、関数と読む）
+- 計量の行の図（長さ 1 の輪）は WF5。サンプルでは、輪を等式の行で書いた
+
+**テスト**（2026-12-25）: core 全体は 5057 件中 5050 通過・7 失敗・125 飛ばし。失敗の 7 件（`every_function_has_a_formula`・`values_and_integrals_of_the_cantor_function`・`the_ends_of_the_range_decide_which_jumps_count`・
+`undefined_arguments`・`letters_and_names`・`own_names_come_first`・`length_of_curve_sets`）は、この仕事を始める前の版（d60be30d）でも落ちる。web は 221 個のファイルが全部通過、`npm run check` は誤り 0。
+`row_digest` で、前からあるサンプルの全部の行（新しい 3 個を除く）の種類の文・図の数・GLSL が、前の版と同じことを確かめた。`npm run test:gpu` と、時間を測るテストは流していない。
+
+**確かめ方**: `core/tests/metric_forms.rs`（21 件。真の行ごとに、符号か係数を 1 つ変えた偽の行）・`web/src/lib/latexForms.test.ts`。
+リー微分は、流れ（ルンゲ・クッタ）で引き戻した値を時刻で微分した数とも比べた。$\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$ と $\star\star$ の符号は、次元 2・3・4 の全部の次数で、標準・斜め・符号が正でない計量の 3 通り。
+手元で見る式: $X(x,y)=(-y,x)$ と $\mathcal L_X(x^2\,dy)$、$ds^2=-dt^2+dx^2+dy^2+dz^2$ と $\star(dt\wedge dx)=-dy\wedge dz$、$f(r,\theta)=r^2\cos\theta$ と $\Delta f=\star d\star df$、$g=dx^2+4dy^2$ と $V=(df)^\sharp$
