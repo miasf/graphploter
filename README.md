@@ -2303,6 +2303,15 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `v_2\in v_3`・`\left|v_4\right|=4`・`\forall x\in v_4,x\subseteq v_4` と、終わりの無い `\forall m,n\in\mathbb{N}_0,(m<n\iff v_m\in v_n)` の真偽が出る。
     全部の集合は `\{v_n\mid n\in\mathbb{N}_0\}`・`\bigcup_{n=0}^{\infty}v_n`・`\bigcap\{I\mid\varnothing\in I\land\forall x\in I,s(x)\in I\}` のどれでもよい。累積階層 `V_{n+1}=\mathcal{P}(V_n)` も同じ書き方
   - 集合の集まりの和・共通部分 `\bigcup F`・`\bigcap F`（下付きの無い形）
+  - **集合だけで作る世界**（文書 31 の LF7。`core/src/views/set_of_sets/universe.rs`・`axioms.rs`・`digits.rs`。サンプルは「集合の書き方」「論理」の終わりに 2 個ずつ。キーは「f(x)」のタブの「集合だけの世界」の頁の `Vₙ₊₁=𝒫(Vₙ)`・`0=∅`・`(M,∈)` と、その長押し）:
+    - 段 `V_0=\varnothing`・`V_{n+1}=\mathcal{P}(V_n)` の個数は 0, 1, 2, 4, 16, 65536。階数 `\operatorname{rank}(V_4)=4`（元の階数 + 1 のうち、いちばん大きいもの）は、条件 `\{x\in V_4\mid\operatorname{rank}(x)=2\}` の中でも使える
+    - `0=\varnothing` と書いた行のあるグラフの中だけ、∈・⊆・波括弧の中の数字を集合として読む: `2\in3`（真）・`3=\{0,1,2\}`（真）・`3\in2`（偽）。`n+1=\{n\}` の行があれば、その決め方で（`3=\{2\}` が真）。
+      `y=3`・`1+1=2`・`2\in[0,3]`・スライダーは数のまま。この行が無いグラフは今までどおり
+    - 順序対 `p(a,b)=\{\{a\},\{a,b\}\}`、推移的 `T(x):\Leftrightarrow\forall y\in x\,(y\subseteq x)` のような自作の定義に、集合も数も渡せる
+    - 小さい世界 $(M,\in)$ の公理は、範囲を $M$ にした文をそのまま行に書く: `M=V_3` と `\forall a,b\in M\,\exists p\in M\,\forall z\in M\,(z\in p\Leftrightarrow z=a\lor z=b)`（偽。反例 $a=\varnothing$, $b=\{\{\varnothing\}\}$ など）。
+      部分集合を動く `\forall s\subseteq x`・ただ 1 つ `\exists!` も書ける。言うのは「この $M$ で、この文が成り立つか」だけ。長い文は時間で区切って続きから調べ、終わるまで真偽を言わない。全部の段の和 `\bigcup_{n=0}^{\infty}V_n` は調べ切れないと言う
+    - ⚙「図」で **∈ の図**: 矢印は下の集合が上の集合の元、段は階数、同じ集合は 1 つの点。「元だけの小さい世界」（集まりの外にある元の元は ○）・「この集合の中身を底まで」・「括弧の入れ子のままの木」。札は、数に見えるものを数で（⚙「札」で ∅ と括弧だけに）。
+      点を押すと、その元（下）と、それを元に持つ集合（上）が光る。$V_5$ は点を並べずに階数ごとの個数（1, 1, 2, 12, 65520）を言う。$M$ の行がこの図なら、偽の文の反例の元が図の上で光る
   - **無限集合の部分集合を条件で選んだ集まり**（文書 34 の NS6。`set_of_sets/chosen.rs`・`order.rs`）: デデキントの切断
     `D=\{A\subseteq\mathbb Q\mid A\ne\emptyset,\ A\ne\mathbb Q,\ \forall x\in A\,\forall y\in\mathbb Q\,(y<x\Rightarrow y\in A),\ \forall x\in A\,\exists y\in A\,(x<y)\}` と置いて、
     `\{q\in\mathbb Q\mid q<0\lor q^2<3\}\in D`（真）・`\{q\in\mathbb Q\mid q\le1\}\in D`（偽。「条件 ∀x∈A ∃y∈A x < y が成り立ちません（x = 1 のとき）」）。

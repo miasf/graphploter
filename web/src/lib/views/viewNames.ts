@@ -538,7 +538,8 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・作用', groups: ['時間発展', '反復', '作用', '標構', '信号'] },
   { title: '表・系', groups: ['表', '系', '行列'] },
   { title: '分割と測度', groups: ['分割と測度'] },
-  { title: '商・数の集合', groups: ['商', '数の集合', '集合だけの世界'] },
+  { title: '商・数の集合', groups: ['商', '数の集合'] },
+  { title: '集合だけの世界', groups: ['集合だけの世界'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束', '集合の代数', '多値', '様相'] },

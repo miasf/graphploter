@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`0=\varnothing`, options: { visible: false } },
         { latex: R`p\left(a,b\right)=\left\{\left\{a\right\},\left\{a,b\right\}\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`p\left(k,2\right)`, options: { color: PURPLE, lineWidth: 5, view: { draw: 'nest' } } },
-        { latex: R`p\left(k,2\right)=p\left(2,k\right)`, options: { color: GRAY } },
+        { latex: R`\left\{\left\{k\right\},\left\{k,2\right\}\right\}=\left\{\left\{2\right\},\left\{2,k\right\}\right\}`, options: { color: GRAY, view: { line: true } } },
         { latex: R`\left\{k,2\right\}=\left\{2,k\right\}`, options: { color: GRAY, view: { line: true } } },
         { latex: '2\\in3', options: { color: GRAY } },
       ],
