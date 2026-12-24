@@ -269,3 +269,39 @@ fn walsh_coefficients() {
     error("g(x,y)=x+y ; {walsh}(g)(0,1)", "0・1 の関数ではありません");
     error("g=3 ; {walsh}(g)(0,1)", "関数");
 }
+
+/// 向きつきの差分 D_v f = f(x) ⊕ f(x ⊕ v)。前は偏の差分に単位ベクトルを掛けて足し、1.414… を出していた
+#[test]
+fn difference_along_a_vector() {
+    // f(100)⊕f(010) = 1⊕0、f(000)⊕f(110) = 0⊕0、f(001)⊕f(111) = 1⊕1
+    for (p, want) in [("1,0,0", 1.0), ("0,1,0", 1.0), ("0,0,0", 0.0), ("1,1,0", 0.0), ("0,0,1", 0.0)] {
+        value(&format!("{F} ; g(x,y,z)= @ddir((1,1,0)) f ; g({p})"), want);
+        value(&format!("{F} ; g(x,y,z)=f(x,y,z)⊕f(x⊕1,y⊕1,z) ; g({p})"), want);
+    }
+    value("f(x,y)=x∧y ; @at( @ddir((1,1)) f,x,0,y,0)", 1.0);
+    value("f(x,y)=x∧y ; @at( @ddir((1,1)) f,x,0,y,1)", 0.0);
+    // 引数の名前が x, y でない・書いた引数・1 成分だけの向き（偏の差分と同じ）
+    value("f(p,q)=p∧q ; g(a,b)= @ddir((1,1)) f(a,b) ; g(0,0)", 1.0);
+    value("f(p,q)=p∧q ; g(a,b)= @ddir((1,0)) f ; g(0,1)", 1.0);
+    value("f(p,q)=p∧q ; g(a,b)= @ddir((1,0)) f ; g(0,0)", 0.0);
+    // 引数を入れ替えて渡す: 反転するのは f の 1 番目の引数 b で、(a⇒b) の差は a
+    value("f(p,q)=q⇒p ; g(a,b)= @ddir((1,0)) f(b,a) ; g(1,0)", 1.0);
+    // 4 変数: f(0001) = 0、f(1111) = 0。f(0001)⊕f(0111) = 0⊕1
+    value("f(x,y,z,w)=(x∧y)⊕(z∧w) ; g(x,y,z,w)= @ddir((1,1,1,0)) f ; g(0,0,0,1)", 0.0);
+    value("f(x,y,z,w)=(x∧y)⊕(z∧w) ; g(x,y,z,w)= @ddir((0,1,1,0)) f ; g(0,0,0,1)", 1.0);
+    // 向き 0 は 0
+    value("f(x,y)=x∧y ; g(x,y)= @ddir((0,0)) f ; g(1,1)", 0.0);
+    heights("f(x,y)=x∧y ; z= @ddir((1,1)) f", &[O, XY], &[X, Y]);
+    // スライダーの向き・名前を付けた向き
+    value("a=1 ; f(x,y)=x∧y ; g(x,y)= @ddir((a,1)) f ; g(0,0)", 1.0);
+    value("a=0 ; f(x,y)=x∧y ; g(x,y)= @ddir((a,1)) f ; g(1,0)", 1.0);
+    heights("f(x,y)=x∧y ; v=(1,1) ; z=D_(v)f", &[O, XY], &[X, Y]);
+    heights("f(x,y)=x∧y ; v=(1,1) ; D_(v)f(x,y)", &[O, XY], &[X, Y]);
+    // D_x D_v f: D_v f = ¬(x⊕y) なので、D_x はいつも 1
+    value("f(x,y)=x∧y ; v=(1,1) ; g(x,y)=D_(v)f ; h(x,y)=D_(x)g ; h(0,1)", 1.0);
+    error("f(x,y)=x∧y ; g(x,y)= @ddir((0.5,1)) f ; g(0,0)", "0 と 1 の組");
+    error("f(x,y)=x∧y ; g(x,y)= @ddir((1,1,0)) f ; g(0,0)", "2 変数ですが、向きは 3 次元");
+    error("f(x,y)=x∧y ; D_(v)f(x,y)", "向きを決めた名前でもありません");
+    // 数の関数は今までどおり単位ベクトルの向きの微分: (y+x)/√2
+    value("f(x,y)=x*y ; g(x,y)= @ddir((1,1)) f ; g(1,1)", 2f64.sqrt());
+}
