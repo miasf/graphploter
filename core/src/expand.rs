@@ -3430,6 +3430,11 @@ impl<'a> Expander<'a> {
                 let e = self.sub_call(args)?;
                 return self.val(&e);
             }
+                if let (Func::Mod, [a, m]) = (*f, args.as_slice()) {
+                    if let Some(v) = self.big_remainder(a, m)? {
+                        return Ok(Val::S(v));
+                    }
+                }
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());
@@ -10309,6 +10314,29 @@ impl<'a> Expander<'a> {
                     out
                 };
                 let finite = |v: f64| if v.is_finite() { v } else { f64::NAN };
+    /// スライダー・番号の入った整数のべきの余り $a^n\bmod m$ を、余りを取りながら計算する（[`crate::modular`]）。小数で正しければ None
+    fn big_remainder(&mut self, a: &Expr, m: &Expr) -> Result<Option<Expr>, String> {
+        fn grows(e: &Expr) -> bool {
+            match e {
+                Expr::Bin(BinOp::Pow, ..) => true,
+                Expr::Bin(_, a, b) => grows(a) || grows(b),
+                Expr::Neg(a) => grows(a),
+                _ => false,
+            }
+        }
+        if !grows(a) || DIRECTIONAL_XYZ.iter().chain(&["t", "u", "v"]).any(|c| a.uses_var(c) || m.uses_var(c)) {
+            return Ok(None);
+        }
+        let mut leaf = |e: &Expr| {
+            let v = self.scalar(e).ok()?;
+            self.constant_value(&v).filter(|c| c.im == 0.0).map(|c| c.re)
+        };
+        match crate::modular::value(a, m, &mut leaf) {
+            Some(v) => v.map(|v| Some(Expr::Num(v))),
+            None => Ok(None),
+        }
+    }
+
                 // 実部・虚部が周期で 0 になる項（i^k / k の実部 0, −1/2, 0, 1/4, …）は交代の加速に乗らないので、部分和の外挿も
                 // （外挿の点 N = 64·2^j は周期 2〜4 の倍数なので、周期の揺れが点ごとにそろう）
                 let part = |f: &dyn Fn(&[f64]) -> Vec<f64>| {
@@ -10905,9 +10933,11 @@ impl<'a> Expander<'a> {
         let mut t = match crate::timing::resume::<Terms>(&key) {
             Resumed::Done(t) => {
                 let v = value(&t);
+        let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
                 crate::timing::save(&key, t, true);
                 return Some(v);
             }
+                Some(s) if powers => self.scalar(&put(s))?,
             Resumed::Paused(t) => {
                 partial(&t);
                 let v = value(&t);

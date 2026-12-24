@@ -86,6 +86,7 @@ pub mod weierstrass;
 pub mod conformal;
 pub mod fourier;
 pub mod section;
+mod modular;
 pub mod slice_area;
 pub mod surface;
 mod step_equations;

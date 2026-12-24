@@ -1425,7 +1425,7 @@ impl Parser<'_> {
                 Tok::Mod => {
                     self.next();
                     let rhs = self.unary()?;
-                    lhs = Expr::Call(Func::Mod, vec![lhs, rhs]);
+                    lhs = self.remainder(vec![lhs, rhs], pos)?;
                     continue;
                 }
                 Tok::Cross | Tok::Compose => {
@@ -1473,6 +1473,21 @@ impl Parser<'_> {
     }
 
     /// `⊛` の片側が関数そのもの（呼び出しの値でなく）か: 定義した名前・その導関数・畳み込みの結果・引数の無い指示関数 `{one_A}`。
+    /// 余り `a mod m`。大きなべき・逆元のある数だけの式は、ここで正確に計算する（[`crate::modular`]）
+    fn remainder(&self, args: Vec<Expr>, pos: usize) -> Result<Expr, ParseError> {
+        if let [a, m] = args.as_slice() {
+            match crate::modular::fold(a, m, &self.literals) {
+                Some(Ok(v)) => return Ok(Expr::Num(v)),
+                Some(Err(message)) => return err(message, pos),
+                None => {}
+            }
+            if let Some(e) = crate::modular::inverse_call(a, m) {
+                return Ok(e);
+            }
+        }
+        Ok(Expr::Call(Func::Mod, args))
+    }
+
     /// 数・スライダー・`f(x)` は関数でない（積のまま）。値が本当に関数かは、展開の段（`views::signal::convolve`）が見る
     fn names_function(&self, e: &Expr) -> bool {
         match e {
@@ -2914,7 +2929,7 @@ impl Parser<'_> {
         if f == crate::functions::Func::Surd && args.len() == 1 {
             args.push(Expr::Num(3.0));
         }
-        let call = Expr::Call(f, args);
+        let call = if f == Func::Mod { self.remainder(args, pos)? } else { Expr::Call(f, args) };
         Ok(match power {
             Some(p) => Expr::Bin(BinOp::Pow, Box::new(call), Box::new(p)),
             None => call,
