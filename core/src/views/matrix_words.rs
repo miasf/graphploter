@@ -24,7 +24,12 @@ pub(crate) fn unit(name: &str, rows: usize, cols: usize) -> Expr {
 pub(crate) fn sized(name: &str) -> Option<Expr> {
     let (head, n) = (name.get(..1)?, name.get(1..)?);
     let n = n.parse::<usize>().ok().filter(|n| (2..=crate::expand::linalg::MAX_SIZE).contains(n))?;
-    (matches!(head, "I" | "E" | "O") && name.len() == 2 && free(name)).then(|| unit(head, n, n))
+    (matches!(head, "I" | "E" | "O") && name.len() == 2 && free(name) && !given(name)).then(|| unit(head, n, n))
+}
+
+/// 式の一覧に、この名前を決めようとした行 `I_2=…` があるか（定義の表に入らない行でも、黙って単位行列にしない）
+fn given(name: &str) -> bool {
+    crate::expand::current_defs().views.lines().iter().any(|l| l.split_once('=').is_some_and(|(left, _)| left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars())))
 }
 
 /// 添字を式で書いた $I_n$・$O_{m,n}$ の行列。`whole` は番号の値
@@ -93,7 +98,16 @@ pub(crate) fn assemble<T: Clone>(rows: usize, cols: usize, cells: &[Cell<T>], ze
             }
         }
     }
-    if rows == cols {
+    // 大きさの分からない列（行）が 1 つだけなら、全体が正方になるように
+    let known = |v: &[Option<usize>]| v.iter().flatten().sum::<usize>();
+    let missing = |v: &[Option<usize>]| v.iter().filter(|n| n.is_none()).count();
+    if (missing(&high), missing(&wide)) == (0, 1) && known(&high) > known(&wide) {
+        let rest = known(&high) - known(&wide);
+        wide.iter_mut().filter(|n| n.is_none()).for_each(|n| *n = Some(rest));
+    } else if (missing(&high), missing(&wide)) == (1, 0) && known(&wide) > known(&high) {
+        let rest = known(&wide) - known(&high);
+        high.iter_mut().filter(|n| n.is_none()).for_each(|n| *n = Some(rest));
+    } else if rows == cols {
         for k in 0..rows {
             (high[k], wide[k]) = (high[k].or(wide[k]), wide[k].or(high[k]));
         }

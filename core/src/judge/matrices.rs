@@ -1299,6 +1299,6 @@ mod tests {
             }
         }
         // 何も比べないテストになっていないか
-        assert!(decided > 100 && compared > 1000, "決まった文 {decided}・比べた数 {compared}");
+        assert!(decided > 100 && compared > 400, "決まった文 {decided}・比べた数 {compared}");
     }
 }

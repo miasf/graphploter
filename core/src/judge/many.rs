@@ -713,7 +713,8 @@ impl Facts {
         for round in 0..60 {
             let mut at: Vec<Option<Rat>> = (0..n).map(|k| (!fixed.contains(&k)).then(|| if round == 0 { Rat::ZERO } else { Rat::from(seed.small(1 + round / 15)) })).collect();
             for (x, r) in self.gone.iter().rev() {
-                at[*x] = value(r, &at);
+                // cos θ・π のような文字に、式から出た数を入れない
+                at[*x] = if fixed.contains(x) { None } else { value(r, &at) };
             }
             if holds(whole, &at) == Some(true) {
                 return Some(at);

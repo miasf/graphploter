@@ -2059,7 +2059,7 @@ impl Parser<'_> {
             // 余因子行列 adj A（文書 35 の DT2）
             ("adj", Some(Tok::Var(_) | Tok::LMat), ..) => name,
             // 単位行列 I_2・E_3、零行列 O_2（決めていない名前だけ。I_2(x) は変形ベッセル関数のまま）
-            (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && crate::views::matrix_words::sized(name).is_some() => {
+            (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && !(self.i == 1 && next == Some(&Tok::Rel(Rel::Eq))) && crate::views::matrix_words::sized(name).is_some() => {
                 return Ok(crate::views::matrix_words::sized(name));
             }
             ("rho", Some(Tok::LParen), ..) => {
