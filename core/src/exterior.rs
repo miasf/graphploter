@@ -159,6 +159,11 @@ pub(crate) fn strong(line: &str) -> bool {
     line.contains(['∧', '⊗']) || ["{Lambda}", "@wedgepow", "{ideal}", "{freealgebra}", "@gauss("].iter().any(|w| line.contains(w))
 }
 
+/// クリフォード代数の決まりの行がある一覧か（空間の行より先に、ここで読む）
+pub(crate) fn clifford_page(src: &str, rows: &[String], params: &Params) -> bool {
+    clifford::page(&src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect::<Vec<_>>(), params)
+}
+
 /// 外積の行かもしれない文か（字の並びだけの、早い見分け）
 fn maybe(line: &str) -> bool {
     line.contains(['∧', '⊗'])

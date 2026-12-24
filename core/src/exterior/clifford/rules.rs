@@ -827,7 +827,9 @@ pub(super) fn find(lines: &[String], params: &Params) -> Option<Recipe> {
             _ => false,
         });
         let metric = s.metric.as_ref().is_none_or(|m| free(m) || params.get(m).is_some_and(|v| v.re == 0.0) || matches!(sheet.defs.get(m), Some(Def::Value(_) | Def::Function(..))));
-        vectors && metric
+        // ∀z∈ℂ, z²=|z|² は数の文。2 次元以上の空間を動くときだけ
+        let space = s.space.as_ref().is_none_or(|v| dimension(&sheet, v).is_some_and(|n| n >= 2) && !v.trim().starts_with('ℂ'));
+        vectors && metric && space
     });
     if let Some((k, s)) = square {
         let unnamed = s.metric.as_ref().is_some_and(|m| free(m));

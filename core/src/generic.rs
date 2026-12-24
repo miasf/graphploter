@@ -269,7 +269,7 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     type Open = fn(&str, &mut [String], &Params) -> Result<Option<String>, String>;
-    let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong);
+    let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong) || crate::exterior::clifford_page(src, rows, params);
     let order: [Open; 2] = if wedge { [crate::exterior::open, crate::space::open] } else { [crate::space::open, crate::exterior::open] };
     let before = rows.to_vec();
     let first = match order[0](src, rows, params) {

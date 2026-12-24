@@ -132,6 +132,15 @@ impl Reader<'_> {
         }
     }
 
+    /// 式のままの塊のある数が、簡約すると有理数なら（$\cos^2a+\sin^2a=1$）、その数に
+    fn settled(&self, c: C) -> C {
+        if !self.s.opaque(&c) || c.letters().iter().any(|v| self.s.moves(*v)) {
+            return c;
+        }
+        let simple = crate::exact::vanish::term(&Style::Engine.coef(&self.s, &c), self.sheet.params).ok().map(|(t, a)| crate::exact::vanish::simple(&t, &a));
+        simple.and_then(|t| self.s.number(t.as_rat()?)).unwrap_or(c)
+    }
+
     /// 0 でない数の逆数。文字の入った式は「掛けて 1 になる文字」（[`Letter::Inverse`]）にする
     pub fn reciprocal(&self, c: &C) -> Got<C> {
         match self.s.rational(c) {
@@ -158,7 +167,7 @@ impl Reader<'_> {
             if !p.terms.keys().all(Vec::is_empty) {
                 continue;
             }
-            let c = p.at(r, &[]);
+            let c = self.settled(p.at(r, &[]));
             if r.is_zero(&c) {
                 let shown = self.plain(e);
                 return say(if e.x.is_zero() {

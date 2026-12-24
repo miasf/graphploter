@@ -28,7 +28,8 @@ export const SAMPLES: ViewSamples = {
         { latex: R`p=-nvn^{-1}`, options: { color: GREEN } },
         { latex: R`x\cos b+y\sin b=0`, options: { color: RED, lineStyle: 'dashed' } },
         { latex: R`q=-mpm^{-1}`, options: { color: RED } },
-        { latex: R`q=\begin{pmatrix}\cos\left(2b-2a\right) & -\sin\left(2b-2a\right)\\ \sin\left(2b-2a\right) & \cos\left(2b-2a\right)\end{pmatrix}v`, options: { color: PURPLE } },
+        { latex: R`R=mn`, options: { color: PURPLE } },
+        { latex: R`q=Rv\tilde{R}`, options: { color: PURPLE } },
       ],
     },
     {

@@ -51,6 +51,11 @@ pub(super) fn hint(line: &str) -> bool {
         || line.contains('=') && (line.contains("^(2)") || line.contains('_') || line.contains("vv") || line.contains('+') && line.contains(',')) && rules::shaped(line)
 }
 
+/// 決まりの行がある一覧か
+pub(super) fn page(lines: &[&str], params: &Params) -> bool {
+    lines.iter().any(|l| hint(l)) && rules::find(&lines.iter().filter(|l| !l.is_empty()).map(|l| super::normal(l)).collect::<Vec<_>>(), params).is_some()
+}
+
 /// 一覧の行の行き先。決まりの行が無ければ None。クリフォードの行でない所は、中が None
 pub(super) fn fates(lines: &[String], params: &Params) -> Option<Vec<Option<Fate>>> {
     if !lines.iter().any(|l| hint(l)) {
@@ -326,6 +331,14 @@ fn statement(recipe: &Recipe, r: &Reader, line: &str, t: &Scan) -> Got<Fate> {
     if !names.is_empty() && recipe.space.is_none() {
         scope.push(format!("ℝ{} の中で", super::say::raised(recipe.n)));
     }
+    // 座標の入った数の式 x²+y²=v² は、積を計算した図の行として今までの道へ
+    let coordinates = t.names().iter().any(|v| coordinate(r, v));
+    if let (true, Some(k)) = (coordinates, t.find_outside(|x| matches!(x, Tok::Rel(_)))) {
+        if let (Ok(Value::Num(a)), Ok(Value::Num(b)), true) = (r.range(t, 0, k, &env), r.range(t, k + 1, t.len_tokens(), &env), touched(r)) {
+            let text = format!("{}{}{}", Style::Engine.coef(&r.s, &a), t.chars(t.start(k), t.end(k)), Style::Engine.coef(&r.s, &b));
+            return Ok(Fate::Pass(text, vec!["クリフォードの積を計算して、数の式にしました".into()], used(recipe, r, line, &[])));
+        }
+    }
     // 不等式などの両辺に積があれば、読めないと言う（成分の積と読む今までの道に渡さない）
     if let Some(k) = t.find_outside(|x| matches!(x, Tok::Rel(o) if *o != crate::parser::Rel::Eq)) {
         let _ = (r.range(t, 0, k, &env), r.range(t, k + 1, t.len_tokens(), &env));
@@ -388,6 +401,11 @@ fn statement(recipe: &Recipe, r: &Reader, line: &str, t: &Scan) -> Got<Fate> {
     Ok(Fate::Mine(Box::new(out)))
 }
 
+/// 決めていない座標の文字か
+fn coordinate(r: &Reader, v: &str) -> bool {
+    matches!(v, "x" | "y" | "z") && !r.sheet.params.contains_key(v) && !r.sheet.defs.contains_key(v)
+}
+
 /// 文字で割った行の断り
 fn divided(r: &Reader) -> Option<String> {
     let all = r.cliff.as_ref()?.divided.borrow().iter().filter(|t| t.chars().count() <= 60).cloned().collect::<Vec<_>>();
@@ -403,6 +421,11 @@ fn value(recipe: &Recipe, r: &Reader, line: &str, name: Option<&str>, v: &Value)
     let uses = used(recipe, r, line, &[]);
     let known = |c: &[&C]| r.field.p().is_none() && r.s.named(c).iter().all(|n| r.sheet.params.contains_key(n));
     match v {
+        // 座標の式（y=v^2x のグラフ）
+        Value::Num(c) if r.field.p().is_none() && r.s.named(&[c]).iter().any(|n| coordinate(r, n)) || matches!(v, Value::Num(c) if name.is_some_and(|n| matches!(n, "x" | "y" | "z")) && known(&[c])) => {
+            let Value::Num(c) = v else { return Err(Halt::Not) };
+            Ok(Fate::Pass(format!("{head}{}", Style::Engine.coef(&r.s, c)), vec!["クリフォードの積を計算して、数の式にしました".into()], uses))
+        }
         Value::Num(c) if known(&[c]) => {
             let text = Style::Engine.coef(&r.s, c);
             let text = if name.is_some() { format!("{head}@det ⟦{text}⟧") } else { text };

@@ -487,6 +487,9 @@ fn rows_without_the_rules_stay() {
     assert_eq!(page("g(x,y)=x+y").kind("g(x,y)=x+y"), "g の定義（z = g(x, y)）");
     page("g(x,y)=x+y").refused("v^(2)=g(v,v)", "座標");
     page("").refused("{gamma}_1{gamma}_2", "gamma1");
+    // 数を動く文は、数の文のまま
+    page("").fails("@forall(z∈ℂ) z^(2)=abs(z)^(2)");
+    page("v=(1,2)").holds("@forall(a∈ℝ) a^(2)=abs(a)^(2)");
     let e = page("E={freealgebra}(e_1,e_2)/{ideal}(e_1^(2),e_1e_2+e_2e_1)");
     has(&e.kind("E={freealgebra}(e_1,e_2)/{ideal}(e_1^(2),e_1e_2+e_2e_1)"), "外積代数ではない");
 }
@@ -499,6 +502,28 @@ fn other_rows_on_the_page_stay() {
     for row in ["u=(3,1)", "u*v", "u∧v", "2u+v", "y=ax^(2)", "x^(2)+y^(2)=a", "z=xy", "abs(v)", "p∧q", "y=e^(x)", "f(x)=x^(2)", "w=u-v", "x>0∧y>0", "1+2i"] {
         assert_eq!(with.kind(row), without.kind(row), "{row}");
     }
+}
+
+/// 積が数になれば、グラフの行にも使える
+#[test]
+fn numbers_go_on_to_the_other_rows() {
+    let p = page("v=(1,2);;v^(2)=g(v,v);;c=v^(2);;a=3");
+    let same = page("v=(1,2);;a=3");
+    for (row, plain) in [("y=v^(2)x", "y=5x"), ("y=cx", "y=5x"), ("x^(2)+y^(2)=v^(2)", "x^(2)+y^(2)=5"), ("x^(2)+y^(2)<v^(2)", "x^(2)+y^(2)<5"), ("2v^(2)+1", "11")] {
+        let (k, w) = (p.kind(row), same.kind(plain));
+        assert!(k.starts_with(w.split('（').next().unwrap()), "{row}: {k} / {w}");
+    }
+    p.holds("c=5");
+    p.fails("c=6");
+}
+
+/// 有限体の上でも（割り算をしない）
+#[test]
+fn over_a_finite_field() {
+    let p = page("V={vec_F}_3^(2);;@forall(v∈V) v^(2)=g(v,v)");
+    p.holds("(e_1+e_2)^(2)=5");
+    p.fails("(e_1+e_2)^(2)=1");
+    p.holds("(e_1e_2)^(2)=2");
 }
 
 #[test]
