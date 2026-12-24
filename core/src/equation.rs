@@ -1248,7 +1248,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
     }
-    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).inspect(|_| {
+    // もう決めた行列の名前が左の A = LU は、2 つ目の定義でなく等式（文書 37 の LN9。新しく打った行だけ）
+    let again = crate::views::matrix_rows::restated(source, params);
+    let read = again.as_deref().unwrap_or(source);
+    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(read, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);

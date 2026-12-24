@@ -25,6 +25,20 @@ const FAMILY = /_P\}|\{wp\}|∅|⊆|⦃[^∣⦄]*⦃/
 /** 名前の冪 A²（A がほかの行の集合なら直積）。印は空白だけなので（latex.ts の markPowers）、空白を除いた文では分からない */
 const POWER = /\^\( [2-9]\)/
 
+/**
+ * 行列の名前（大文字・\Lambda・\mathbf b か、右辺に大文字の名前のある小文字）が左の `A=PDP^{-1}`・`b=Ax`・`M_{14}=1`。ほかの行で A を決めてあれば、
+ * 2 つ目の定義でなく等式と読む（計算エンジンの matrix_rows の `restated`。文書 37 の LN9）。右辺が行列そのものだけの行は、ふつうの定義なので印を付けない
+ */
+const AGAIN = /^(?:([A-Z]|\{(?:Lambda|Sigma|vec_\w+)\})(?:_?\d+)?|([a-qs-w])(?:_?\d+)?)=([^=<>≤≥≠∈∉∣⊆⊂⇒⇔∧∨¬≈∼]+)$/
+const again = (bare: string): boolean => {
+  if (/^[A-Z]_\d\d=[^=]+$/.test(bare)) return true
+  const m = AGAIN.exec(bare)
+  if (!m) return false
+  // 行列の中の文字は数えない（A=⟦a,b;c,d⟧）
+  const rest = m[3].replace(/⟦[^⟦⟧]*⟧/g, '')
+  return (m[1] ? /[A-Za-z]/ : /[A-Z]|\{vec_/).test(rest.replace(/@\w+|sqrt/g, '')) && /[A-Z]|\{(?:Lambda|Sigma|vec_)|⟦/.test(m[3])
+}
+
 const attempt = (read: () => string) => {
   try {
     return read()
@@ -43,7 +57,7 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || again(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
 }
 
 /** 向きを入れる微分 D_{\mathbf v} f・D_{(1,2)} f の行か（文書 41 の D5） */

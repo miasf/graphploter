@@ -151,7 +151,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         // 数と行列は比べられない（単位行列の倍 3I は、引き算の中で読む）
         for (e, v) in [(&l, &vl), (&r, &vr)] {
             if v.is_none() && !crate::expand::units::mentions(e) && crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| crate::expand::numbers(&[e], params).is_some()) {
-                return Some(Err("行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）".into()));
+                // det AB = 6 は (det A)B = 6 と読む
+                let loose = [left, right].iter().any(|t| t.contains("@det ") && !t.contains("@det ("));
+                return Some(Err(if loose { "行列と数は比べられません（det AB は (det A)B と読みます。積の行列式は det(AB) と書いてください）" } else { "行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）" }.into()));
             }
         }
         bin(BinOp::Sub, l, r)
@@ -195,6 +197,54 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         });
         Ok(())
     })
+}
+
+/// 新しく打った行 `A=LU`・`M_14=1` の左が、ほかの行で決めた行列（かベクトル）・その成分なら、定義と読まれない同じ意味の文 `1A=LU`・`@submat(M,1,4)=1`。
+/// 前に保存した行（⚙ の値 `line` が無い）は、今までの読みのまま（文書 37 の LN9）
+pub(crate) fn restated(source: &str, params: &Params) -> Option<String> {
+    let (left, claim, right) = sides(source)?;
+    if claim != Claim::Equal || !super::settings().on("line", false) {
+        return None;
+    }
+    let name = super::unwritten(left);
+    let plain = |t: &str| t.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'));
+    if !plain(left) || params.contains_key(&name) || crate::expand::is_slider(&name) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let elsewhere = |n: &str| defs.views.lines().iter().any(|l| l.trim() != source.trim() && l.split_once('=').is_some_and(|(a, _)| plain(a.trim()) && super::unwritten(a.trim()) == n))
+        // 分解の行 A=LU が決めた U
+        || defs.views.iter().any(|c| c.line.trim() != source.trim() && c.names.iter().any(|m| m == n));
+    // この行が L・U を決める分解の行なら、等式ではない
+    if defs.views.iter().any(|c| c.line.trim() == source.trim() && !c.names.is_empty()) {
+        return None;
+    }
+    let value = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().and_then(|v| crate::expand::linalg::Mat::of(&v));
+    let known = |n: &String| {
+        matches!(n.as_str(), "I" | "O" | "E" | "T" | "†" | "∗") || crate::expand::is_defined(n) || crate::expand::is_slider(n) || params.contains_key(n) || crate::expand::units::mentions(&Expr::Var(n.clone()))
+            || super::matrix_words::sized(n).is_some() || crate::expand::split_subscript(n).is_some_and(|(h, _)| crate::expand::is_defined(h))
+    };
+    let e = crate::parser::parse_with(right, &crate::expand::names()).ok()?;
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    // まだ決めていない名前のある A = LU は、分解の行
+    if !names.iter().all(known) {
+        return None;
+    }
+    if elsewhere(&name) && crate::expand::is_factor_name(&name) {
+        value(&Expr::Var(name.clone()))?;
+        return Some(format!("1{} = {right}", super::written(&name)));
+    }
+    // 成分 M_14（行と列が 1 桁）
+    let digits: Vec<usize> = left.rsplit_once('_')?.1.trim_matches(['(', ')']).chars().map(|c| c.to_digit(10).map(|d| d as usize)).collect::<Option<_>>()?;
+    let base = super::unwritten(left.rsplit_once('_')?.0);
+    let [i, j] = digits[..] else { return None };
+    if crate::expand::is_defined(&name) && elsewhere(&name) || !elsewhere(&base) || !crate::expand::is_factor_name(&base) {
+        return None;
+    }
+    let m = value(&Expr::Var(base.clone())).filter(|m| m.cols > 1)?;
+    (1..=m.rows).contains(&i).then_some(())?;
+    (1..=m.cols).contains(&j).then(|| format!("@submat({},{i},{j}) = {right}", super::written(&base)))
 }
 
 /// 決めた漸化式の項の名前 `M3`（$M_{k+1}=AM_k$ の行がある）か。初項を決める行は、画面がその行の定義として先に読む

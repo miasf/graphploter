@@ -2933,6 +2933,9 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     // x(r, θ) = … と決めた座標の ∂x/∂r（文書 35 の DT2）
     let of_coordinates = crate::views::coordinate_functions::opened(e);
     let e = of_coordinates.as_ref().unwrap_or(e);
+    // ブロック行列の中の I・O の大きさを、掛ける相手・等式の向こう側から（文書 37 の LN9）
+    let sized = if units::open_blocks(e) { units::opened(e, params) } else { None };
+    let e = sized.as_ref().unwrap_or(e);
     let terms = current().capital_terms(e, params);
     let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
     let e = &folded;
@@ -4233,6 +4236,14 @@ impl<'a> Expander<'a> {
             }
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "angle") => {
                 Val::S(self.matrix_op(op, args)?)
+            }
+            // det A (…): 括弧の中が数なら det(A)·(…)、行列なら det(A(…))（定義の途中で、まだどちらか分からなかった行。文書 37 の LN9）
+            Expr::Op { op, args } if op == "detby" => {
+                let [Expr::Text(what), a, b] = args.as_slice() else { return Err("内部エラー: 行列式の形".into()) };
+                let times = |a: Expr| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b.clone()));
+                let of = |a: Expr| Expr::Op { op: what.clone(), args: vec![a] };
+                let matrix = Mat::of(&self.scalar(b)?).is_some();
+                return self.val(&if matrix { of(times(a.clone())) } else { times(of(a.clone())) });
             }
             Expr::Op { op, args } if op == "dim" || op == "rank" => Val::S(Expr::Num(self.dimension(op, args)? as f64)),
             Expr::Op { op, .. } if op == "eig" => {

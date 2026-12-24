@@ -88,6 +88,8 @@ struct Sizes<'a> {
     /// 番号が入るために要る大きさ
     least: Vec<usize>,
     atoms: Vec<(Atom, usize, usize)>,
+    /// 全体の大きさ ＝ 並べたブロックの大きさの和
+    sums: Vec<(usize, Vec<usize>)>,
     /// 0 の行と列を足すと値が変わる演算（逆行列・行列式・$I$・$\mathbf 1$）があった
     rigid: bool,
     of: Option<&'a mut dyn FnMut(&Expr) -> Option<(usize, usize)>>,
@@ -133,6 +135,70 @@ impl Sizes<'_> {
         self.same(k, one)
     }
 
+    /// ブロックの大きさの和から決まるものを、増えなくなるまで決める。合わなければ None
+    fn add_up(&mut self) -> Option<()> {
+        loop {
+            let mut moved = false;
+            for k in 0..self.sums.len() {
+                let (total, parts) = self.sums[k].clone();
+                let known: usize = parts.iter().filter_map(|p| self.size(*p)).sum();
+                let open: Vec<usize> = parts.iter().copied().filter(|p| self.size(*p).is_none()).collect();
+                match (self.size(total), open.as_slice()) {
+                    (Some(n), []) if n != known => return None,
+                    (Some(_), []) => continue,
+                    (None, []) => self.set(total, known)?,
+                    (Some(n), [one]) => self.set(*one, n.checked_sub(known).filter(|n| *n > 0)?)?,
+                    _ => continue,
+                }
+                moved = true;
+            }
+            if !moved {
+                // 同じ大きさを、同じ数のブロックに分けた 2 つ（積の内側・等式の両辺）は、同じ所で分ける
+                let pair = (0..self.sums.len()).flat_map(|a| (0..a).map(move |b| (a, b))).find(|(a, b)| {
+                    let (x, y) = (&self.sums[*a], &self.sums[*b]);
+                    self.root(x.0) == self.root(y.0) && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).any(|(p, q)| self.root(*p) != self.root(*q))
+                });
+                let Some((a, b)) = pair else { return Some(()) };
+                let pairs: Vec<(usize, usize)> = self.sums[a].1.iter().copied().zip(self.sums[b].1.iter().copied()).collect();
+                for (p, q) in pairs {
+                    self.same(p, q)?;
+                }
+            }
+        }
+    }
+
+    /// ブロック行列: 行ごとの高さと、列ごとの幅
+    fn blocks(&mut self, rows: usize, cols: usize, items: &[Expr]) -> Option<(Shape, Expr)> {
+        let high: Vec<usize> = (0..rows).map(|_| self.fresh(None, 1)).collect();
+        let wide: Vec<usize> = (0..cols).map(|_| self.fresh(None, 1)).collect();
+        let mut made = Vec::with_capacity(items.len());
+        for (k, e) in items.iter().enumerate() {
+            let e = if matches!(e, Expr::Num(v) if *v == 0.0) { Expr::Var("O".into()) } else { e.clone() };
+            let (s, e) = if matches!(&e, Expr::Var(n) if n == "O") {
+                let (r, c) = (self.fresh(None, 1), self.fresh(None, 1));
+                self.atoms.push((Atom::Zero, r, c));
+                (Shape::Mat(r, c), Expr::Var(format!("#unit{}", self.atoms.len() - 1)))
+            } else {
+                self.pair(&e)?
+            };
+            match s {
+                Shape::Mat(r, c) => {
+                    self.same(high[k / cols], r)?;
+                    self.same(wide[k % cols], c)?;
+                }
+                Shape::Scalar => {
+                    self.set(high[k / cols], 1)?;
+                    self.set(wide[k % cols], 1)?;
+                }
+            }
+            made.push(e);
+        }
+        let (total, across) = (self.fresh(None, rows), self.fresh(None, cols));
+        self.sums.push((total, high));
+        self.sums.push((across, wide));
+        Some((Shape::Mat(total, across), Expr::Matrix { rows, cols, items: made }))
+    }
+
     /// 1 × 1 は数
     fn plain(&self, s: Shape) -> Shape {
         match s {
@@ -174,6 +240,7 @@ impl Sizes<'_> {
         }
         let bin = |o: BinOp, a: Expr, b: Expr| Expr::Bin(o, Box::new(a), Box::new(b));
         Some(match e {
+            Expr::Matrix { rows, cols, items } => return self.blocks(*rows, *cols, items),
             Expr::Neg(a) => {
                 let (s, a) = self.walk(a)?;
                 (s, Expr::Neg(Box::new(a)))
@@ -398,7 +465,7 @@ pub(crate) fn opened(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
         },
         _ => None,
     });
-    if !mentions(e) {
+    if !mentions(e) && !open_blocks(e) {
         return None;
     }
     let mut of = |e: &Expr| {
@@ -409,8 +476,21 @@ pub(crate) fn opened(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
     };
     let mut s = Sizes { of: Some(&mut of), ..Sizes::default() };
     let (_, made) = s.walk(e)?;
+    s.add_up()?;
     let rigid = s.rigid;
-    s.filled(&made, !rigid).ok()
+    s.filled(&made, !rigid && s.sums.is_empty()).ok()
+}
+
+/// 大きさを書かない $I$・$O$ を並べたブロック行列があるか（文書 37 の LN9。大きさは、掛ける相手・等式の向こう側からも決まる）
+pub(crate) fn open_blocks(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        if let Expr::Matrix { items, .. } = x {
+            found.set(found.get() || items.len() > 1 && items.iter().any(|c| matches!(atom(c), Some(Atom::Identity(_) | Atom::Zero)) || !matches!(c, Expr::Var(_)) && any_atom(c)));
+        }
+        None
+    });
+    found.get()
 }
 
 /// 大きさの決まらない行列に、数の関数を使おうとしたか

@@ -4776,8 +4776,9 @@
     const exactSource = exactOdeSource(source, wholeLatex, res.odeStates, item.ode)
     // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
+    // もう決めた行列の名前が左の等式 A = LU（文書 37 の LN9）は真偽だけ。右辺の値を答えのように出さない
     if (readAsInterval(item.view) && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
-    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !computedDefinition(exactSource) && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
+    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !computedDefinition(exactSource) && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!res.defName && item.view?.line === true && shadowedDefs[item.id] !== undefined) || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     if (item.odeStates && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== item.odeStates.join())) {
