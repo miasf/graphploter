@@ -807,9 +807,16 @@ fn bifurcation_ridges_follow_the_zoom() {
     assert!(scene(&s.clone().half(0.4).set("ridges=false"), ended).lines.is_empty());
     // 点の数
     let count = |half: f64, row: &str| scene(&s.clone().half(half), row).points[0].points.len();
-    assert_eq!(count(0.6, ended), count(0.6, endless));
+    // 終わりの無い番号は、枝が分かれる所の、落ち着く途中の点を描かない（減るのはその近くの列だけ）
+    let (all, kept) = (count(0.6, ended), count(0.6, endless));
+    assert!(kept <= all && kept > all / 20 * 19, "{all} → {kept}");
     assert!(count(0.01, endless) > 5 * count(0.01, ended));
     assert!(s.read(endless).unwrap().contains("から先の"));
+    // 枝が分かれる所（r = 1+√6、a = (r+1+√2)/(2r)）は、落ち着くのが遅いだけでカオスではないので、筋を引かない。線は枝だけ
+    let split = Sets::new().set("line=true").def("a_(n+1)=(x+3.4495)a_(n)(1-a_(n))").slider("a1", 0.3).half(0.01);
+    let line = &scene(&split, "⦃(x,a_(n)-0.8499)∣x∈[-0.1,0.1], n∈ℕ, 200<=n<=399⦄").lines[0];
+    let lights: Vec<f64> = line.points.chunks(3).zip(&line.values).filter(|(p, _)| p[0].is_finite()).map(|(_, v)| *v as f64).collect();
+    assert!(lights.len() > 100 && lights.iter().all(|v| (v - 0.4).abs() < 1e-6), "{} 点", lights.len());
     // 分岐図でない集合の終わりの無い番号は、今までどおり
     assert!(!s.read("⦃(x,n*x)∣x∈[0,4], n∈ℕ, n>=3⦄").unwrap().contains("から先の"));
 }
