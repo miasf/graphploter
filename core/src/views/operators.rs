@@ -115,7 +115,9 @@ pub(crate) fn explain(params: &Params) {
 
 /// 行を見る前の、字の並びだけの見分け
 fn worth(lines: &[&str]) -> bool {
-    lines.iter().any(|l| {
+    let any = |w: &str| lines.iter().any(|l| l.contains(w));
+    // 数列どうしの内積
+    any("@dot(") && any("_(") || lines.iter().any(|l| {
         let l = l.trim();
         ["{ell}", "@lpnorm", "∈c_0", "∉c_0", "@falling(", "…", "@norm("].iter().any(|w| l.contains(w)) || l.contains('=') && (read::defines(l) || l.starts_with("@dot"))
     })
@@ -257,7 +259,7 @@ impl World<'_> {
     /// 変数も書いて使う `T(f)(x)` があるか（自分で決めた微分・積分。文書 41 の D7 の道が計算する）
     fn applied(&self, line: &str) -> bool {
         let Some(s) = Scan::new(line) else { return false };
-        (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if self.rules.get(v).is_some_and(|r| !r.sums)) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::LParen)))
+        (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if self.rules.get(v).is_some_and(|r| !r.sums && (r.curried || r.general))) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::LParen)))
     }
 
     fn answer(&self, line: &str) -> Answer {
@@ -293,6 +295,9 @@ impl World<'_> {
         }
         if let Some(t) = curried(line).filter(|_| self.applied(&curried(line).unwrap_or_default())) {
             return Ok(Some(Out::Text(t, Vec::new())));
+        }
+        if let Some(out) = self.product_row(line)? {
+            return Ok(Some(out));
         }
         if let Some(out) = self.sum_row(line) {
             return Ok(Some(out));

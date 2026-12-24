@@ -147,6 +147,20 @@ impl Seq {
         self
     }
 
+    /// 決まらない（0 で割る）項の番号。係数が分数式の形なら、全部の番号から
+    pub fn broken(&self) -> Option<i64> {
+        let t = commands::expand(&self.tail);
+        let mut parts = Vec::new();
+        let mut rest = t.clone();
+        for (s, _) in letters(&t) {
+            parts.extend(diff(&t, &s).ok());
+            rest = subst_checked(&rest, &s, &Term::zero()).unwrap_or(Term::zero());
+        }
+        parts.push(rest);
+        let far = parts.iter().filter_map(|c| Coef::read(c, "n")?.poles(self.from())?.first().copied()).min();
+        (self.start..self.from() + LOOK).find(|k| self.at(*k).is_err()).or(far)
+    }
+
     /// 一般項と同じ、初めの項を外す
     pub fn trimmed(mut self) -> Seq {
         while let Some(last) = self.head.last() {

@@ -400,6 +400,49 @@ impl World<'_> {
         Ok(Some(Out::Text(out, vec!["作用素のノルム: ℓ² の長さ 1 の数列の像の、長さの上限".into()])))
     }
 
+    /// 決まった数列どうしの内積 $\langle a,b\rangle=\sum a_nb_n$ を、値か級数の文に
+    pub(super) fn product_row(&self, line: &str) -> Result<Option<Out>, String> {
+        if !line.contains("@dot(") {
+            return Ok(None);
+        }
+        let Some(s) = Scan::new(line) else { return Ok(None) };
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "dot") || s.start(k) < from {
+                continue;
+            }
+            let Some(end) = s.close(k + 1) else { return Ok(None) };
+            let args = s.arguments(k + 1, end);
+            let mut both = Vec::new();
+            for a in &args {
+                if !self.sequence_like(a) {
+                    return Ok(None);
+                }
+                match self.expr(a, &[]).map(|x| self.value(&x, &Scope::new(Kind::Seq))) {
+                    Some(Ok(Val::Seq(v))) if v.names().is_empty() => both.push(v),
+                    _ => return Ok(None),
+                }
+            }
+            let [a, b] = both.as_slice() else { return Ok(None) };
+            self.plain_sum()?;
+            let v = a.zip(b, &|x, y| mul(vec![x, y]))?;
+            let first = add(v.head.clone());
+            let sum = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || infinite_sum(&crate::exact::assume::refine(&v.tail, &super::seq::index()), "n", &Int::from(v.from()))).0;
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&match sum {
+                Ok(t) => format!("({})", to_engine(&commands::expand(&add(vec![first, t])))),
+                Err(crate::exact::Stop::NotExist(_)) => return Err("内積の級数 Σ aₙbₙ が発散します".into()),
+                Err(_) => format!("({}+@sum(n,{},∞) ({}))", to_engine(&first), v.from(), to_engine(&v.tail)),
+            });
+            from = s.end(end);
+        }
+        if from == 0 {
+            return Ok(None);
+        }
+        out.push_str(&s.chars(from, s.len()));
+        Ok(Some(Out::Text(out, vec![format!("数列の内積 ⟨a, b⟩ = Σ aₙbₙ（n は {} から）", self.start)])))
+    }
+
     /// 数列の名前・数列の作用素を使う式か
     fn sequence_like(&self, text: &str) -> bool {
         let names = Scan::new(text).map(|s| s.names()).unwrap_or_default();
@@ -430,6 +473,7 @@ impl World<'_> {
         }
         let room = if space.starts_with("{ell}") {
             match self.power(space) {
+                _ if space.contains(['∩', '∪', '∖']) => return Err("数列の空間は、1 行に 1 つずつ書いてください（a ∈ ℓ² と a ∈ c₀ の 2 行に）".into()),
                 Some(p) => Room::Ell(p),
                 None => return Err("ℓᵖ の p は、0 より大きい数か ∞ にしてください".into()),
             }

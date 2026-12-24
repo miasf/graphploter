@@ -153,7 +153,7 @@ impl World<'_> {
     }
 
     /// 数列の内積の決まりの行があれば、$\sum a_nb_n$（番号は初めから）か
-    fn plain_sum(&self) -> Result<(), String> {
+    pub(super) fn plain_sum(&self) -> Result<(), String> {
         for l in &self.lines {
             let Some((names, var, from, body)) = self.sum_rule(l) else { continue };
             let env = names.clone().map(|n| Seq::generic(&n, self.start));

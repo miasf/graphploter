@@ -723,7 +723,11 @@ impl<'a> World<'a> {
             };
             head.push(crate::exact::commands::expand(&t));
         }
-        Ok(Seq { start: self.start, head, tail }.trimmed())
+        let s = Seq { start: self.start, head, tail }.trimmed();
+        if let Some(k) = s.broken() {
+            return halt(format!("{k} 番目の項が決まりません（0 で割っています）"));
+        }
+        Ok(s)
     }
 
     /// 番号の式 $n+j$（`Ok` は決まった番号）
@@ -1117,6 +1121,14 @@ impl<'a> World<'a> {
     /// 点ごとの計算（sin(x)・1/x・e^x）。決まっていない関数は入らない
     fn pointwise(&self, e: &Expr, scope: &Scope) -> R<Val> {
         if scope.kind == Kind::Seq {
+            // √2 のような、数だけの式
+            let mut vars = Vec::new();
+            e.collect_vars(&mut vars);
+            if vars.iter().all(|v| self.params.contains_key(v)) {
+                if let Ok(t) = self.term(e, &[]) {
+                    return Ok(Val::Num(t));
+                }
+            }
             return halt("この書き方は、数列の式では読めません");
         }
         let table: RefCell<Vec<(String, Term)>> = RefCell::new(Vec::new());
