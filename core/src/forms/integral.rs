@@ -521,6 +521,11 @@ impl Book<'_> {
             if let Some(set) = source[..at].rfind("@lebint(").map(|k| (k, &source[k + "@lebint(".len()..at])).filter(|(_, s)| self.of_points(s)) {
                 let region = set.1.trim_end().trim_end_matches(';').trim_end().trim_end_matches("{dx}").trim_end().trim_end_matches(';').trim();
                 let tail: String = chars[end + 1..].iter().collect();
+                // 曲線の集合の和 C∪E は、今までの線積分に無い。鎖の和なら計算できる
+                let names = Text::read(region).map(|t| names_of(&t)).unwrap_or_default();
+                if names.iter().all(|v| self.set_range(&crate::views::written(v), 0).is_some_and(|r| r.dims.is_some_and(|d| d < r.n))) && region.contains(['∪', '∩', '∖']) {
+                    return Err(format!("曲線・曲面の集合の和・差の上の積分は、まだ計算できません。鎖の和（重なりは 2 度数える）なら、{} と書いてください", region.replace('∪', "+").replace('∩', "+").replace('∖', "-")));
+                }
                 let next = format!("{}@intset((x,y),(x,y)∈{region}; {{form}})({inner}){tail}", &source[..set.0]);
                 return Ok(Some(self.filled(&next)?.unwrap_or(next)));
             }

@@ -279,6 +279,8 @@ fn stokes_in_every_dimension() {
     assert!(notes.contains("x_1 = 2 → 32") && notes.contains("x_4 = 0 → 0"), "{notes}");
     let delta = "{Delta}=⦃(x_1,x_2,x_3,x_4)∣x_1>=0,x_2>=0,x_3>=0,x_4>=0,x_1+x_2+x_3+x_4<=1⦄";
     balances(&[delta, "{omega}=x_1 dx_2∧dx_3∧dx_4"], "{Delta}", "1/24");
+    // 5 次元の縁（6 次元の箱）
+    balances(&["{omega}=x_1 dx_2∧dx_3∧dx_4∧dx_5∧dx_6"], "[0,1]^(6)", "1");
     // 座標の文字を変えて（x, y, z, w・q, p）
     balances(&["{omega}=w dx∧dy∧dz"], "[0,1]^(4)", "−1");
     balances(&["E=⦃(q,p)∣q^(2)+p^(2)<=1⦄", "{omega}=q dp"], "E", "π");
@@ -389,6 +391,43 @@ fn ends_at_infinity_are_limits() {
     assert!(k.starts_with(TRUE) && k.contains("左 = −1/2"), "{k}");
     assert!(notes.contains("x = ∞ → 0") && notes.contains("x = 0 → −1/2"), "{notes}");
     assert!(told(&[w, &stokes("[0,∞)×[0,1]", "-")]).0.starts_with(FALSE));
+}
+
+/// 値が無いときは、真とも偽とも言わず、理由を言う
+#[test]
+fn sides_without_a_value() {
+    // 右の中身 −1/x² が x = 0 で決まらない
+    let (k, notes) = told(&["D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "{omega}=((1)/(x)) dy", &stokes("D", "")]);
+    assert!(k.starts_with("真か偽かを言えません") && k.contains("中身が決まらない"), "{k}");
+    assert!(notes.contains("定理は使えません"), "{notes}");
+    // 円 x² + y² = 1/2 の上で決まらない。回る向きの打ち消しで出る 0 を、値と言わない
+    let (k, _) = told(&["D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "{omega}=((1)/(x^(2)+y^(2)-1/2)) dy", &stokes("D", "")]);
+    assert!(!k.starts_with(TRUE) && !k.starts_with(FALSE), "{k}");
+    // 1/√x は、x = 0 で決まらなくても積分できる: ∫∫ y/√x = 1
+    let (k, _) = told(&[&format!("{} = 1", over("P([0,1]^(2))", "((y)/(sqrt(x))) dx∧dy")), "P(u,v)=(u,v)"].iter().rev().copied().collect::<Vec<_>>());
+    assert!(k.starts_with(TRUE), "{k}");
+    // 折れるだけの係数 |x| は、値が出る（前の版も真）
+    let k = sheet(&["D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "{omega}=abs(x) dy", &stokes("D", "")], &[]).kind(2);
+    assert!(k.starts_with(TRUE) || k.starts_with("真か偽か、数値では"), "{k}");
+    // 遠くの辺の寄与が発散する
+    let (k, _) = told(&[W, &stokes("[0,∞)×[0,1]", "")]);
+    assert!(k.starts_with("真か偽かを言えません") && k.contains("発散"), "{k}");
+    // 上半平面: y = 0 の線の寄与 ∫ e^{−x²} dx = √π だけが残る
+    let (k, notes) = told(&["H=⦃(x,y)∣y>=0⦄", "{omega}=e^(-x^(2)-y) dx", &stokes("H", "")]);
+    assert!(k.starts_with(TRUE) && k.contains("左 = √π"), "{k}\n{notes}");
+}
+
+/// 片に直せない範囲（4 次の曲線で囲んだ領域）の和は、範囲ごとの今までの積分の和
+#[test]
+fn sums_of_other_ranges_are_spread() {
+    let (d, e) = ("D=⦃(x,y)∣x^(4)+y^(4)<=1⦄", "E=⦃(x,y)∣x^(2)+y^(2)<=1⦄");
+    let one = value(&[d, &over("D", "dx∧dy")], &[]).unwrap();
+    assert!((one - 3.7081493546).abs() < 1e-6, "{one}");
+    for (set, want) in [("2D", 2.0 * one), ("3D-E", 3.0 * one - PI), ("-D-2E", -one - 2.0 * PI)] {
+        let v = value(&[d, e, &over(set, "dx∧dy")], &[]).unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - want).abs() < 1e-6, "{set}: {v} ≠ {want}");
+    }
+    assert!(error(&[C1, C2, W, "@lebint(C_1∪C_2; {dx}; {auto})({omega})"]).contains("C_1+C_2"));
 }
 
 /// 式のまま計算できない中身は、近い数でも真と言わない

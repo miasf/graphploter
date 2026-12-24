@@ -7,7 +7,7 @@
 //! - 縁の無い鎖 $\partial\partial M=0$ の等式（[`Book::chain_equation`]）も、ここ
 
 use super::algebra::{ordered, Coord, Form};
-use super::chains::{map_of, number, plainly, put, tidy, uses, Cell, Chain, CUT};
+use super::chains::{map_of, Arg, number, plainly, put, tidy, uses, Cell, Chain, CUT};
 use super::integral::bare;
 use super::operate::engine_text;
 use super::read::{Book, Text};
@@ -59,10 +59,27 @@ pub(crate) struct Answer {
     pub notes: Vec<String>,
 }
 
+/// 等式の片側が読めない理由
+enum Trouble {
+    /// 範囲・中身の形（今までの道でも読めなければ、そのまま誤り）
+    Shape(String),
+    /// 範囲は読めたが、値が無いか、出せない。端の ∞ を切った範囲か
+    Value(String, bool),
+}
+
+impl From<String> for Trouble {
+    fn from(why: String) -> Trouble {
+        Trouble::Shape(why)
+    }
+}
+
 /// 決まらない点
 enum Defined {
     Everywhere,
-    Fails(Vec<Term>),
+    /// 決まるが、折れる所がある（|x|・√x）
+    Bent,
+    /// 決まらない点（正確な座標か、符号の変わり目で見つけた、およその座標）
+    Fails(Vec<Term>, bool),
     Unknown,
 }
 
@@ -159,6 +176,9 @@ impl Book<'_> {
         if c == "0" {
             return Ok(Size::Exact(Term::zero()));
         }
+        if let Some(p) = self.unbounded(&c, cell) {
+            return Err(format!("範囲の中の{p} で中身が決まらないので、積分の値を出せません"));
+        }
         let ends = cell.args.iter().map(|a| Some((crate::views::written(&a.name), engine_text(&a.lo)?, engine_text(&a.hi)?))).collect::<Option<Vec<_>>>().ok_or("範囲の端を、式のまま書けません")?;
         let text = ends.iter().rev().fold(format!("({c})"), |inner, (v, a, b)| format!("(@int({v},{a},{b}){inner})"));
         let cut = cell.args.iter().any(|a| uses(&a.lo, CUT) || uses(&a.hi, CUT)) || cell.comps.iter().any(|t| uses(t, CUT));
@@ -175,15 +195,23 @@ impl Book<'_> {
         });
         // 切った端 N のままで原始関数に入れられなければ、はじめから端を ∞ にした広義積分
         let found = found.or_else(|| {
-            if !cut || cell.comps.iter().any(|t| uses(t, CUT)) {
+            if !cut {
                 return None;
             }
             let far = |s: &str, t: &Term| if *t == Term::Sym(CUT.into()) { "∞".to_string() } else if uses(t, CUT) { "-∞".to_string() } else { s.to_string() };
             let text = ends.iter().zip(&cell.args).rev().fold(format!("({c})"), |inner, ((v, a, b), arg)| format!("(@int({v},{},{}){inner})", far(a, &arg.lo), far(b, &arg.hi)));
-            match crate::exact::evaluate(&text, self.params).outcome {
-                Outcome::Found(t) => Some(tidy(&t)).filter(|t| number(t).is_some()),
-                _ => None,
+            if !cell.comps.iter().any(|t| uses(t, CUT)) {
+                return match crate::exact::evaluate(&text, self.params).outcome {
+                    Outcome::Found(t) => Some(tidy(&t)).filter(|t| number(t).is_some()),
+                    _ => None,
+                };
             }
+            // 遠くの面 y = N の上の、x の端も N の積分: 先に x の端を ∞ にした値が、同じ N で切った値と合うときだけ
+            let whole = self.value(&text, &[CUT.to_string()])?;
+            let at = [(CUT.to_string(), Term::int(8))];
+            let near = Cell { args: cell.args.iter().map(|a| Arg { name: a.name.clone(), lo: put(&a.lo, &at), hi: put(&a.hi, &at) }).collect(), comps: cell.comps.iter().map(|t| put(t, &at)).collect(), ..cell.clone() };
+            let Size::Near(v, _) = self.numerical(&self.density(form, target, &near).ok()?, &near, 1)? else { return None };
+            number(&put(&whole, &at)).filter(|w| (v - w).abs() < 1e-7 * (1.0 + v.abs())).map(|_| whole)
         });
         let size = match found {
             Some(t) => Size::Exact(t),
@@ -194,19 +222,30 @@ impl Book<'_> {
 
     /// 箱の上の数値の積分。点の数を変えた 2 つの値の差を、誤差の見積もりにする
     fn numerical(&self, c: &str, cell: &Cell, coarse: usize) -> Option<Size> {
-        let names: Vec<String> = cell.args.iter().map(|a| a.name.clone()).collect();
-        let body = program(c, &names, self.params)?;
-        let k = names.len();
-        let ends = cell.args.iter().enumerate().map(|(i, a)| Some([program(&engine_text(&a.lo)?, &names[..i], self.params)?, program(&engine_text(&a.hi)?, &names[..i], self.params)?])).collect::<Option<Vec<_>>>()?;
+        let k = cell.args.len();
         let orders: [usize; 2] = match k {
             0 => return None,
             1 => [120, 200],
             2 => [40, 60],
             3 => [20, 28],
             4 => [10, 14],
+            5 => [6, 8],
+            6 => [5, 6],
+            7 | 8 => [3, 4],
             _ => return None,
         };
-        let orders = orders.map(|n| (n / coarse).max(6));
+        let orders = if k > 4 { orders } else { orders.map(|n| (n / coarse).max(6)) };
+        let (a, b) = (self.gauss(c, cell, orders[0])?, self.gauss(c, cell, orders[1])?);
+        let gap = (a - b).abs();
+        (b.is_finite() && gap < 1e-3 * (1.0 + b.abs())).then_some(Size::Near(b, gap * 2.0 + 1e-13 * (1.0 + b.abs())))
+    }
+
+    /// 文字ごとに n 点のガウスの積分
+    fn gauss(&self, c: &str, cell: &Cell, n: usize) -> Option<f64> {
+        let names: Vec<String> = cell.args.iter().map(|a| a.name.clone()).collect();
+        let body = program(c, &names, self.params)?;
+        let k = names.len();
+        let ends = cell.args.iter().enumerate().map(|(i, a)| Some([program(&engine_text(&a.lo)?, &names[..i], self.params)?, program(&engine_text(&a.hi)?, &names[..i], self.params)?])).collect::<Option<Vec<_>>>()?;
         let one = |p: &Program, at: &[f64]| {
             let cols: Vec<[f64; 1]> = at.iter().map(|x| [*x]).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
@@ -214,8 +253,8 @@ impl Book<'_> {
             p.eval_batch_real(&inputs, &mut out);
             out[0]
         };
-        let total = |n: usize| -> f64 {
-            let rule = nodes(n);
+        let rule = nodes(n);
+        let total = {
             let mut columns: Vec<Vec<f64>> = vec![Vec::new(); k];
             let mut weights = Vec::new();
             let mut todo: Vec<(Vec<f64>, f64)> = vec![(Vec::new(), 1.0)];
@@ -233,17 +272,44 @@ impl Book<'_> {
             let inputs: Vec<&[f64]> = columns.iter().map(|c| c.as_slice()).collect();
             let mut out = vec![0.0; weights.len()];
             body.eval_batch_real(&inputs, &mut out);
-            out.iter().zip(&weights).map(|(v, w)| v * w).sum()
+            out.iter().zip(&weights).map(|(v, w)| v * w).sum::<f64>()
         };
-        let (a, b) = (total(orders[0]), total(orders[1]));
-        let gap = (a - b).abs();
-        (b.is_finite() && gap < 1e-3 * (1.0 + b.abs())).then_some(Size::Near(b, gap * 2.0 + 1e-13 * (1.0 + b.abs())))
+        Some(total)
     }
 
     /// 鎖の上の積分の、片ごとの値
     fn parts(&self, form: &Form, chain: &Chain) -> Result<Vec<Part>, String> {
         let target = self.target(form, chain)?;
         chain.cells.iter().map(|c| Ok(Part { label: c.label.clone(), size: self.size(form, &target, c)? })).collect()
+    }
+
+    /// 積む中身 `c`（媒介変数の式）が、範囲の中で大きくなりすぎて、積分できない点（あれば、その点の座標）。
+    /// 1/x を −1 から 1 まで足した 0 のような、打ち消しで出たにせの値を出さないため
+    fn unbounded(&self, c: &str, cell: &Cell) -> Option<String> {
+        let names: Vec<String> = cell.args.iter().map(|a| a.name.clone()).collect();
+        let t = self.value(c, &names)?;
+        let mut guards = Vec::new();
+        watch(&t, &mut guards);
+        let own = Cell { comps: names.iter().map(|v| Term::Sym(v.clone())).collect(), ..cell.clone() };
+        let (at, sure) = guards.iter().filter(|g| g.pole && !g.of.is_number() && !positive(&g.of)).find_map(|g| match vanishing(&g.of, &names, &own) {
+            Defined::Fails(p, sure) => Some((p, sure)),
+            _ => None,
+        })?;
+        // 点の数を倍にしていったときの ∫|c| の増え方。増え方が縮まなければ、積分は無い（1/√x の形なら縮む）
+        let size = format!("abs({c})");
+        let steps: &[usize] = match names.len() {
+            1 => &[40, 80, 160, 320],
+            2 => &[20, 40, 80, 160],
+            3 => &[6, 12, 24, 48],
+            _ => &[],
+        };
+        let sums: Option<Vec<f64>> = steps.iter().map(|n| self.gauss(&size, cell, *n)).collect();
+        let settles = sums.is_some_and(|s| s.len() == 4 && {
+            let gaps: Vec<f64> = s.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+            let near = |k: usize| gaps[k] < 0.02 * s[3].abs() + 1e-9;
+            near(1) && near(2) || gaps[1] < 0.9 * gaps[0] && gaps[2] < 0.9 * gaps[1]
+        });
+        (!settles).then(|| place(&cell.comps.iter().map(|t| put(t, &names.iter().cloned().zip(at.iter().cloned()).collect::<Vec<_>>())).collect::<Vec<_>>(), sure))
     }
 
     fn fits(&self, form: &Form, chain: &Chain) -> Result<(), String> {
@@ -340,7 +406,20 @@ impl Book<'_> {
     pub(super) fn over_chain(&self, region: &str, marks: &[&str], body: &str) -> Result<Option<String>, String> {
         let Some(set) = self.set_text(region).filter(|s| self.needs_chain(s, 0)) else { return Ok(None) };
         let names = self.box_names(&set, body);
-        let chain = self.chain(&set, names.as_deref(), 0)?.ok_or("この範囲は、写像の並び（鎖）に直せません（区間の直積・単体・円板・球・帯・写像の像か、その和で書いてください）")?;
+        let chain = match self.chain(&set, names.as_deref(), 0) {
+            Ok(Some(c)) => c,
+            Err(e) => return Err(e),
+            Ok(None) => {
+                if let Some(terms) = self.spread(&set, 0) {
+                    crate::expand::add_note("範囲の和は、鎖の和（範囲ごとの積分の和。重なりは 2 度数える）と読みました");
+                    let marks = marks.join(",");
+                    let sum: Vec<String> = terms.iter().map(|(by, s)| format!("({by})*(@intset((x,y),(x,y)∈{s}; {marks})({body}))")).collect();
+                    let text = format!("({})", sum.join("+"));
+                    return Ok(Some(self.integrals(&text)?.unwrap_or(text)));
+                }
+                return Err("この範囲は、写像の並び（鎖）に直せません（区間の直積・単体・円板・球・帯・写像の像か、その和で書いてください）".into());
+            }
+        };
         let chain = if marks.contains(&"{rev}") { chain.times(&Term::int(-1)) } else { chain };
         let form = self.integrand(marks, body, &chain)?.ok_or("鎖の上では、向きのある微分形式を積分します（ds・dS は、範囲ごとに分けて書いてください）")?;
         self.fits(&form, &chain)?;
@@ -410,7 +489,7 @@ impl Book<'_> {
     }
 
     /// 片側を読む。鎖に直せない範囲・形式でない中身があれば None
-    fn side(&self, t: &Text, a: usize, b: usize) -> Result<Option<Side>, String> {
+    fn side(&self, t: &Text, a: usize, b: usize) -> Result<Option<Side>, Trouble> {
         let mut pieces = Vec::new();
         let mut rest = Vec::new();
         for (minus, p, q) in t.terms(a, b) {
@@ -430,11 +509,11 @@ impl Book<'_> {
             pieces.push(piece);
         }
         let sizes: Vec<Size> = pieces.iter().map(|p| scaled(&sum(&p.parts.iter().map(|x| &x.size).collect::<Vec<_>>()), &p.by)).chain([Size::Exact(tidy(&term::add(rest.clone())))]).collect();
-        let total = settled(&sum(&sizes.iter().collect::<Vec<_>>()))?;
+        let total = settled(&sum(&sizes.iter().collect::<Vec<_>>())).map_err(|e| Trouble::Value(e, true))?;
         Ok(Some(Side { pieces, rest: tidy(&term::add(rest)), total }))
     }
 
-    fn piece(&self, head: &str, body: &str, line: bool, by: Term) -> Result<Option<Piece>, String> {
+    fn piece(&self, head: &str, body: &str, line: bool, by: Term) -> Result<Option<Piece>, Trouble> {
         let (region, marks, body) = if line {
             // ∫_ℝ df: `ℝ; {dx}; f`
             let parts: Vec<&str> = head.split(';').map(str::trim).collect();
@@ -460,7 +539,7 @@ impl Book<'_> {
         let chain = turned(chain);
         let Some(form) = self.integrand(&marks, &body, &chain)? else { return Ok(None) };
         self.fits(&form, &chain)?;
-        let parts = self.parts(&form, &chain)?;
+        let parts = self.parts(&form, &chain).map_err(|e| Trouble::Value(e, chain.cut))?;
         Ok(Some(Piece { by, chain, whole, form, parts }))
     }
 
@@ -470,12 +549,27 @@ impl Book<'_> {
             return Ok(None);
         }
         let Some((t, k)) = self.halves(source) else { return Ok(None) };
-        let sides = self.side(&t, 0, k).and_then(|l| Ok((l, self.side(&t, k + 1, t.toks.len())?)));
-        let (l, r) = match sides {
-            Ok((Some(l), Some(r))) => (l, r),
+        let chained = self.regions(&t).iter().any(|(s, _)| self.needs_chain(s, 0));
+        let (l, r) = match (self.side(&t, 0, k), self.side(&t, k + 1, t.toks.len())) {
+            (Ok(Some(l)), Ok(Some(r))) => (l, r),
+            (Ok(None), _) | (_, Ok(None)) => return Ok(None),
             // 今までの道でも読める範囲だけの行は、そちらに任せる
-            Err(e) if self.regions(&t).iter().any(|(s, _)| self.needs_chain(s, 0)) => return Err(e),
-            _ => return Ok(None),
+            (Err(Trouble::Shape(e)), _) | (_, Err(Trouble::Shape(e))) => return if chained { Err(e) } else { Ok(None) },
+            (l, r) => {
+                let far = [&l, &r].iter().any(|s| matches!(s, Err(Trouble::Value(_, true))));
+                let why = |s: Result<Option<Side>, Trouble>| match s {
+                    Err(Trouble::Value(e, _)) => Err(e),
+                    Ok(Some(s)) => Ok(shown(&s.total)),
+                    _ => Ok(String::new()),
+                };
+                let (a, b) = (why(l), why(r));
+                let sure = [&a, &b].iter().any(|s| s.as_ref().is_err_and(|e| e.contains("決まらないので") || e.contains("発散")));
+                if !sure && !chained && !far {
+                    return Ok(None);
+                }
+                let told = |s: &Result<String, String>| s.clone().unwrap_or_else(|e| format!("値なし（{e}）"));
+                return Ok(Some(Answer { kind: format!("真か偽かを言えません。左 = {}、右 = {}{}", told(&a), told(&b), self.when(source)), notes: vec!["左右の両方の値が決まるときだけ、等式を比べます。ストークスの定理は使えません".into()] }));
+            }
         };
         let mut notes = Vec::new();
         for s in [&l, &r] {
@@ -589,12 +683,11 @@ impl Book<'_> {
         }
         let mut reasons = Vec::new();
         match self.defined(&edge.form, m)? {
-            Defined::Fails(p) => {
-                let origin = p.iter().all(Term::is_zero);
-                let at = p.iter().map(|t| plainly(t).unwrap_or_else(|| "…".into())).collect::<Vec<_>>().join(", ");
-                reasons.push(format!("範囲の中の{} ({at}) で形式の係数が決まらない", if origin { "原点" } else { "点" }));
+            Defined::Fails(p, sure) => {
+                reasons.push(format!("範囲の中の{} で形式の係数が決まらない", place(&p, sure)));
             }
             Defined::Unknown => return Ok(Some("範囲の中に、形式の係数が決まらない点があるかを確かめられませんでした。定理が使えるかは分かりません".into())),
+            Defined::Bent => return Ok(Some("形式の係数に折れる所があるので、なめらかな形式のストークスの定理は、そのままでは使えません（折れ目で範囲を分ければ使えます）".into())),
             Defined::Everywhere => {}
         }
         if m.cut {
@@ -625,26 +718,26 @@ impl Book<'_> {
     fn defined(&self, form: &Form, chain: &Chain) -> Result<Defined, String> {
         let target = self.target(form, chain)?;
         let names: Vec<String> = target.iter().map(Coord::name).collect();
-        let mut guards: Vec<Term> = Vec::new();
+        let mut guards: Vec<Guard> = Vec::new();
         for c in form.terms.values() {
             let Some(t) = self.value(c, &names) else { return Ok(Defined::Unknown) };
             if !watch(&t, &mut guards) {
                 return Ok(Defined::Unknown);
             }
         }
-        guards.retain(|g| !g.is_number());
+        guards.retain(|g| !g.of.is_number() && !positive(&g.of));
+        guards.sort_by_key(|g| !g.pole);
+        let mut out = Defined::Everywhere;
         for g in &guards {
-            if positive(g) {
-                continue;
-            }
             for cell in &chain.cells {
-                match vanishing(g, &names, cell) {
+                match vanishing(&g.of, &names, cell) {
                     Defined::Everywhere => {}
+                    Defined::Fails(..) if !g.pole => out = Defined::Bent,
                     other => return Ok(other),
                 }
             }
         }
-        Ok(Defined::Everywhere)
+        Ok(out)
     }
 
     // ---- 鎖どうしの等式 ----
@@ -731,6 +824,16 @@ impl Chain {
     }
 }
 
+/// 「原点 (0, 0)」「点 (1, 2)」。およその座標なら「点 (約 0.707, 0)」
+fn place(p: &[Term], sure: bool) -> String {
+    if !sure {
+        let at = p.iter().map(|t| number(t).map_or("…".into(), |v| crate::critical::num_text((v * 1e3).round() / 1e3))).collect::<Vec<_>>().join(", ");
+        return format!("点 (約 {at})");
+    }
+    let at = p.iter().map(|t| plainly(t).unwrap_or_else(|| "…".into())).collect::<Vec<_>>().join(", ");
+    format!("{} ({at})", if p.iter().all(Term::is_zero) { "原点" } else { "点" })
+}
+
 /// 縁の片ごとの寄与の文
 fn described(set: &str, chain: &Chain, parts: &[Part]) -> String {
     let edge = bare(set).starts_with('∂');
@@ -764,11 +867,20 @@ fn turned(chain: &Chain) -> Option<String> {
     })
 }
 
-/// 係数がなめらかであるために 0 であってはいけない式を集める。分からない関数があれば false
-fn watch(t: &Term, out: &mut Vec<Term>) -> bool {
-    let mut add = |g: &Term| {
-        if !out.contains(g) {
-            out.push(g.clone());
+/// 係数がなめらかであるために 0 であってはいけない式
+struct Guard {
+    of: Term,
+    /// 0 の所で値が無い（割る数・ln の中。ちがえば、折れるだけ）
+    pole: bool,
+}
+
+/// [`Guard`] を集める。分からない関数があれば false
+fn watch(t: &Term, out: &mut Vec<Guard>) -> bool {
+    let mut add = |g: &Term, pole: bool| {
+        if let Some(old) = out.iter_mut().find(|o| o.of == *g) {
+            old.pole |= pole;
+        } else {
+            out.push(Guard { of: g.clone(), pole });
         }
     };
     match t {
@@ -778,14 +890,14 @@ fn watch(t: &Term, out: &mut Vec<Term>) -> bool {
             let whole = e.as_rat().is_some_and(|q| *q.denominator() == crate::exact::num::Nat::ONE);
             let negative = e.as_rat().is_some_and(|q| crate::exact::num::sign(q) < 0);
             if !(whole && !negative) && !b.is_number() {
-                add(b);
+                add(b, negative);
             }
             watch(b, out) && watch(e, out)
         }
         Term::Fn(f, v) => {
             match f {
                 Func::Sin | Func::Cos | Func::Exp | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh => {}
-                Func::Abs | Func::Ln if v.len() == 1 => add(&v[0]),
+                Func::Abs | Func::Ln if v.len() == 1 => add(&v[0], *f == Func::Ln),
                 _ => return false,
             }
             v.iter().all(|t| watch(t, out))
@@ -897,6 +1009,18 @@ fn vanishing(g: &Term, names: &[String], cell: &Cell) -> Defined {
                 step /= 2.0;
             }
         }
+        // 座標を、小さい分母の分数に寄せる
+        let round = |x: f64| (1..=60u64).chain([100, 1000]).find_map(|d| {
+            let n = (x * d as f64).round();
+            ((x - n / d as f64).abs() < 1e-5).then(|| Term::rat(n as i64, d))
+        });
+        // 範囲の中の割合がきりのよい点（角度 θ = 2π · 1/4 など）
+        if let Some(share) = at.iter().map(|x| round(*x)).collect::<Option<Vec<_>>>() {
+            let with: Vec<(String, Term)> = letters.iter().cloned().zip(share).collect();
+            if put(&on, &with).is_zero() {
+                return Defined::Fails(point.iter().map(|c| put(c, &with)).collect(), true);
+            }
+        }
         let Some(comps) = &comps else { break };
         let place: Vec<f64> = comps.iter().map(|c| {
             let cols: Vec<[f64; 1]> = at.iter().map(|x| [*x]).collect();
@@ -905,14 +1029,48 @@ fn vanishing(g: &Term, names: &[String], cell: &Cell) -> Defined {
             c.eval_batch_real(&inputs, &mut out);
             out[0]
         }).collect();
-        // 座標を、小さい分母の分数に寄せる
-        let round = |x: f64| (1..=60u64).chain([100, 1000]).find_map(|d| {
-            let n = (x * d as f64).round();
-            ((x - n / d as f64).abs() < 1e-5).then(|| Term::rat(n as i64, d))
-        });
         let Some(exact) = place.iter().map(|x| round(*x)).collect::<Option<Vec<_>>>() else { continue };
         if put(g, &names.iter().cloned().zip(exact.iter().cloned()).collect::<Vec<_>>()).is_zero() {
-            return Defined::Fails(exact);
+            return Defined::Fails(exact, true);
+        }
+    }
+    // 符号が変われば、間のどこかで 0（式は、1/0 の無い所では続いている）
+    let lattice = (0..5usize.pow(k.min(4) as u32)).map(|n| (0..k).map(|i| (n / 5usize.pow(i.min(3) as u32) % 5) as f64 / 4.0 * 0.98 + 0.011).collect::<Vec<f64>>());
+    let signed = |at: &[f64]| {
+        let cols: Vec<[f64; 1]> = at.iter().map(|x| [*x]).collect();
+        let inputs: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
+        let mut out = [0.0];
+        p.eval_batch_real(&inputs, &mut out);
+        out[0]
+    };
+    let (mut above, mut below) = (None, None);
+    for at in near.iter().cloned().chain(lattice) {
+        let v = signed(&at);
+        if v > 1e-6 && v.is_finite() {
+            above.get_or_insert(at);
+        } else if v < -1e-6 && v.is_finite() {
+            below.get_or_insert(at);
+        }
+    }
+    let whole = watch(&on, &mut Vec::new()) && {
+        let mut inner = Vec::new();
+        watch(&on, &mut inner);
+        inner.iter().all(|g| !g.pole)
+    };
+    if let (Some(mut a), Some(mut b), Some(comps), true) = (above, below, &comps, whole) {
+        for _ in 0..60 {
+            let mid: Vec<f64> = a.iter().zip(&b).map(|(x, y)| (x + y) / 2.0).collect();
+            if signed(&mid) > 0.0 { a = mid } else { b = mid }
+        }
+        let cols: Vec<[f64; 1]> = a.iter().map(|x| [*x]).collect();
+        let inputs: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
+        let found: Option<Vec<Term>> = comps.iter().map(|c| {
+            let mut out = [0.0];
+            c.eval_batch_real(&inputs, &mut out);
+            crate::exact::num::rat_of_literal((out[0] * 1e6).round() / 1e6).map(Term::Num)
+        }).collect();
+        if let Some(p) = found {
+            return Defined::Fails(p, false);
         }
     }
     Defined::Unknown

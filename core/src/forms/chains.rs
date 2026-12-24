@@ -41,7 +41,7 @@ pub(super) struct Cell {
     /// 行の下に書く名前（「r = 2」）
     pub label: String,
     /// 境界の面なら、もとの片と文字の番号
-    face_of: Option<(usize, usize)>,
+    pub(super) face_of: Option<(usize, usize)>,
 }
 
 /// 鎖
@@ -378,6 +378,30 @@ impl Book<'_> {
         })
     }
 
+    /// 鎖の和を、重みと、今までの道で読める範囲の並びに（そうでない範囲があれば None）
+    pub(super) fn spread(&self, set: &str, depth: usize) -> Option<Vec<(String, String)>> {
+        let set = bare(set);
+        let t = Text::read(set).filter(|t| depth < DEEP && !t.toks.is_empty())?;
+        let n = t.toks.len();
+        let terms = t.terms(0, n);
+        if terms.len() > 1 || terms.first().is_some_and(|t| t.0) {
+            let mut out = Vec::new();
+            for (minus, a, b) in terms {
+                let own = self.spread(&t.slice(a, b), depth + 1)?;
+                out.extend(own.into_iter().map(|(by, s)| (if minus { format!("-({by})") } else { by }, s)));
+            }
+            return Some(out);
+        }
+        if !self.needs_chain(set, 0) {
+            return self.set_range(set, 0).map(|_| vec![("1".into(), set.to_string())]);
+        }
+        if let Some((args, right)) = t.var(0).filter(|_| n == 1).and_then(|v| self.sides(v)) {
+            return if args.is_empty() { self.spread(right, depth + 1) } else { None };
+        }
+        let (by, tail) = self.multiplied(&t)?;
+        Some(self.spread(&tail, depth + 1)?.into_iter().map(|(c, s)| (format!("({by})*({c})"), s)).collect())
+    }
+
     /// 動く文字の無い数の文の値（スライダーは今の値）
     pub(super) fn constant(&self, text: &str) -> Option<Term> {
         let t = Text::read(text).filter(|t| !t.toks.is_empty())?;
@@ -419,9 +443,7 @@ impl Book<'_> {
             let mut out: Option<Chain> = None;
             for (minus, a, b) in terms {
                 let text = t.slice(a, b);
-                let Some(c) = self.chain(&text, names, depth + 1)? else {
-                    return Err(format!("鎖の和の中の {} を、範囲として読めません", titled(&text)));
-                };
+                let Some(c) = self.chain(&text, names, depth + 1)? else { return Ok(None) };
                 let mut c = if minus { c.times(&Term::int(-1)) } else { c };
                 // どの範囲の片か分かるように、範囲の名前を片の名前の頭に
                 let head = titled(&text);
