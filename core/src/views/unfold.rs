@@ -163,7 +163,9 @@ pub(super) fn area(row: &Row, u: P, v: P, look: Look, out: &mut Scene) {
 
 /// 値の札（`count` 字）の左の端: 平行四辺形の真ん中に収まればそこ、細くて辺に重なるなら、右の外へ引き出す
 fn inside(row: &Row, u: P, v: P, count: usize) -> P {
-    let (wide, high) = (row.view[1] - row.view[0], row.view[3] - row.view[2]);
+    // 2D では、計算する範囲は見えている範囲の 1.5 倍（web の flatView.ts）
+    let seen = if row.flat { 1.5 } else { 1.0 };
+    let (wide, high) = ((row.view[1] - row.view[0]) / seen, (row.view[3] - row.view[2]) / seen);
     // 字の大きさを、画面の幅 1000・高さ 800 ほどの割合で見積もる
     let (length, height) = ((count as f64 * 7.5 + 16.0) / 1000.0 * wide, 34.0 / 800.0 * high);
     let area = cross(u, v).abs();
@@ -195,8 +197,10 @@ fn turn(row: &Row, u: P, v: P, out: &mut Scene) {
     let role = if area >= 0.0 { Role::Main } else { Role::Warn };
     const N: usize = 24;
     let arc: Vec<P> = (0..=N).map(|k| a + angle * k as f64 / N as f64).map(|x| [size * x.cos(), size * x.sin()]).collect();
-    out.line(Layer { role, points: arc[..N].iter().flat_map(|p| at(*p)).collect(), ..Default::default() }.named("回る向き"));
-    out.arrows.push(Arrow { role, tone: 0, from: at(arc[N - 2]), to: at(arc[N]), tag: String::new() });
+    // 矢じりは矢印の長さで縮むので、終わりの 4 割を矢印にする（短い弧でも、回る向きが見えるように）
+    const HEAD: usize = 14;
+    out.line(Layer { role, points: arc[..=HEAD].iter().flat_map(|p| at(*p)).collect(), ..Default::default() }.named("回る向き"));
+    out.arrows.push(Arrow { role, tone: 0, from: at(arc[HEAD]), to: at(arc[N]), tag: String::new() });
 }
 
 /// 空間の 3 本のベクトルの平行六面体の図

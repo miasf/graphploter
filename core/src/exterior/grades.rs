@@ -496,7 +496,7 @@ impl Reader<'_> {
 }
 
 /// 全体を包む括弧を外した範囲
-fn unwrapped(t: &Scan, mut a: usize, mut b: usize) -> (usize, usize) {
+pub(super) fn unwrapped(t: &Scan, mut a: usize, mut b: usize) -> (usize, usize) {
     while a < b && t.tok(a) == Some(&Tok::LParen) && t.close(a) == Some(b - 1) {
         (a, b) = (a + 1, b - 1);
     }
@@ -757,7 +757,7 @@ fn number_terms(r: &Reader, x: &Ext<C>) -> Option<BTreeMap<Vec<usize>, Rat>> {
 }
 
 /// 2 次の元の、番号 4 つの関係式 $p_{ab}p_{cd}-p_{ac}p_{bd}+p_{ad}p_{bc}$ の文と、値
-fn relation(r: &Reader, x: &Ext<C>, i: &[usize], j: &[usize], name: &str) -> Option<(String, String)> {
+pub(super) fn relation(r: &Reader, x: &Ext<C>, i: &[usize], j: &[usize], name: &str) -> Option<(String, String)> {
     let mut all: Vec<usize> = i.iter().chain(j).copied().collect();
     all.sort_unstable();
     all.dedup();
