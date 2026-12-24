@@ -1,14 +1,14 @@
 // 多値・ファジィの行の ⚙（FuzzySettings.svelte）が使う計算（文書 32 の BA7）。升の置き方は core/src/views/fuzzy/compose.rs の `draw` と同じ
 import type { PlotItem } from '../types'
 
-type Row = Pick<PlotItem, 'kind' | 'scene' | 'error' | 'param'> & { view?: PlotItem['view'] }
+type Row = Pick<PlotItem, 'kind' | 'scene' | 'error' | 'param' | 'value'> & { view?: PlotItem['view'] }
 
 /** 2 変数の関数の曲面の行か（⚙「[0, 1] の演算として見る」を出す）。もう入れた行は、誤りになっても外せるように出す */
 export function isBinaryRow(item: Row): boolean {
   if (item.param) return false
   if (item.view?.tnorm === true) return true
-  // 2D の表示では「z の値で塗り分け」
-  return !item.error && /(?:^|の定義（)z (?:= [^（）]*\(x, y\)|の値で塗り分け)/.test(item.kind ?? '')
+  // 2D の表示では「z の値で塗り分け」。値だけの行は、3D では種類の文が同じ
+  return !item.error && !item.value && /(?:^|の定義（)z (?:= [^（）]*\(x, y\)|の値で塗り分け)/.test(item.kind ?? '')
 }
 
 /** 関係の合成の行なら、[行, 真ん中, 列] の数 */

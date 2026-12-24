@@ -35,7 +35,7 @@ export const TRIPLE_PLANES: readonly FlatPlane[] = [2, 0, 1]
 /** 平面の色（枠・十字・3D の面でそろえる。xy 青・yz 赤・zx 緑） */
 export const PLANE_COLORS: Readonly<Record<FlatPlane, string>> = { 2: '#2d70b3', 0: '#c74440', 1: '#388c46' }
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param' | 'integralOf' | 'valuePaint'> & { view?: PlotItem['view'] }
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param' | 'integralOf' | 'valuePaint' | 'value'> & { view?: PlotItem['view'] }
 
 // ---- 行 ----
 
@@ -52,7 +52,7 @@ const HAS_Z = /(?:^|[^A-Za-z\\])(?:\\(?:left|right|cdot|times|le|ge|lt|gt|pi)(?!
 export function canSlice(item: Row): boolean {
   if (item.param || item.integralOf !== undefined) return false
   if (item.view?.[TRIPLE_ON] === true) return true
-  if (item.error || !item.kind) return false
+  if (item.error || !item.kind || item.value) return false
   if (/ の定義/.test(item.kind)) return TRIPLE_SET.test(item.latex)
   if (item.valuePaint) return !/^z = f/.test(item.kind)
   // 2D 表示では、縦の座標を使わない円などの行には出さない

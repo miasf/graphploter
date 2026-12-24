@@ -13,7 +13,7 @@ export type NeighborhoodKind =
   /** 関数の列の収束 f_n ⇉ f・f_n → f */
   | 'family'
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param'>
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param' | 'value'>
 
 /** 行の形（ε と δ を出さない行は null）。式の文と種類の文だけで決めるので、⚙ を入れる前と後で変わらない */
 export function neighborhoodKind(item: Row): NeighborhoodKind | null {
@@ -33,6 +33,8 @@ export function neighborhoodKind(item: Row): NeighborhoodKind | null {
   if (/\\to(?![a-z])/.test(text) && !/\\lim|:|\\mapsto|\\colon/.test(text)) return /x/.test(text) || /_\{?n\}?\(/.test(text) ? 'family' : 'sequence'
   if (/（数列の点/.test(kind)) return 'sequence'
   if (/^(?:.* の定義（)?y = [^（）]*\(x\)/.test(kind)) return 'curve'
+  // 値だけの行は、3D では高さが値の平面で、種類の文は同じ
+  if (item.value) return null
   if (/^(?:.* の定義（)?z = [^（）]*\(x, ?y\)/.test(kind)) return 'surface'
   // 2D での f(x, y) = …（塗り分け・等高線）
   if (/^(?:z|[A-Za-z]\([A-Za-z],[A-Za-z]\))=/.test(text) && !/[<>]|\\[lg]e/.test(text)) return 'surface'
