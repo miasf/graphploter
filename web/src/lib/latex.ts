@@ -7170,6 +7170,26 @@ function limitClaimOf(part: Token[]): string | null {
   return `@tends((${l}),(${r})${range})`
 }
 
+/** 収束の種類の文字 → 計算エンジンの名前 */
+const CONVERGENCES: Record<string, string> = { P: 'P', p: 'P', Pr: 'P', d: 'd', D: 'd', L: 'd', law: 'd', 'a.s.': 'as', 'a.s': 'as', as: 'as', 'a.e.': 'as' }
+
+/**
+ * 乱数の収束の行（文書 36 の RG9）: `L_n\xrightarrow{P}c`・`\xrightarrow{d}N(0,1)`・`\overset{\mathrm{a.s.}}{\longrightarrow}`
+ * → `@converges(P,(L_n),(c))`。後ろの `(n\to\infty)` は書いても書かなくてもよい。矢印の上の文字が違えば null
+ */
+function convergenceRow(latex: string): string | null {
+  if (!/\\(?:xrightarrow|overset|stackrel)(?![A-Za-z])/.test(latex)) return null
+  const row = latex.replace(/(?:\\[,;:! ]|\\quad|\\qquad|\s|,)*(?:\\left)?\(\s*n\s*\\(?:to|rightarrow)\s*\\infty\s*(?:\\right)?\)\s*$/, '')
+  const over = String.raw`\{((?:[^{}]|\{[^{}]*\})*)\}`
+  const arrow = String.raw`(?:\\(?:long)?rightarrow|\\to|\\longrightarrow)(?![A-Za-z])`
+  const m = new RegExp(String.raw`^(.+?)(?:\\xrightarrow(?:\[[^\]]*\])?\s*${over}|\\(?:overset|stackrel)\s*${over}\s*(?:\{\s*${arrow}\s*\}|${arrow}))(.+)$`, 's').exec(row)
+  if (!m) return null
+  const mode = CONVERGENCES[(m[2] ?? m[3]).replace(/\\(?:mathrm|text|textrm|mathbb|mathcal|operatorname|rm)(?![A-Za-z])|[{}\s]|\\[,;:! ]/g, '')]
+  if (mode === undefined) return null
+  const text = (part: string) => new Converter(tokenize(part)).run()
+  return `@converges(${mode},(${text(m[1])}),(${text(m[4])}))`
+}
+
 /** 漸近の記号の字体 `\mathcal O`・`\mathrm{O}` */
 const LANDAU_FONTS = new Set(['\\mathcal', '\\mathrm', '\\mathscr', '\\mathit'])
 
@@ -10202,7 +10222,7 @@ function convertLatex(latex: string): string {
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
-  const limitClaim = limitClaimRow(latex) ?? landauRow(latex)
+  const limitClaim = convergenceRow(latex) ?? limitClaimRow(latex) ?? landauRow(latex)
   if (limitClaim !== null) return limitClaim
   // 商の行 \mathbb{R}^2/\mathbb{Z}^2・類の行 [a]_{\mathbb{R}/\mathbb{Z}}（文書 27 の NQ2）
   const quotient = quotientRow(latex)

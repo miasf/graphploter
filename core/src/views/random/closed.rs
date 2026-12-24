@@ -44,7 +44,7 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
     Some(form(what, &parts, params).ok_or_else(|| "この平均・分散は、厳密値の式にできません".into()))
 }
 
-fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<Expr> {
+pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<Expr> {
     if parts.iter().any(|p| matches!(p, Expr::Tuple(_)) || !free_vars(p, params).is_empty()) {
         return None;
     }

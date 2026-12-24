@@ -698,7 +698,20 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
         crate::expand::set_kind(format!("{name}({}) の定義（{} に乱数を渡して使います）", args.join(", "), args.join("・")));
         return Ok(Shaped::Scene(Scene::new("定義".to_string())));
     }
-    if defs.views.is_empty() || !row.source.contains('=') || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+    if defs.views.is_empty() || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+        return Ok(Shaped::No);
+    }
+    // 和の極限（大数の法則・中心極限定理）と、値の不等式（文書 36 の RG9）
+    if let Some(s) = limits::row(row)? {
+        return Ok(Shaped::Scene(s));
+    }
+    if row.source.contains(['<', '>', '≤', '≥']) {
+        let taken = |n: &str| words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());
+        if let Some(s) = inequality::row(row, &taken)? {
+            return Ok(Shaped::Scene(s));
+        }
+    }
+    if !row.source.contains('=') {
         return Ok(Shaped::No);
     }
     let taken = |n: &str| words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());

@@ -35,6 +35,8 @@ use crate::timing;
 
 mod closed;
 mod expect;
+mod inequality;
+mod limits;
 pub(super) mod laws;
 mod moments;
 mod pairs;
@@ -1081,6 +1083,33 @@ fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
 /// [`constant`] と同じで、値が有限でなければ `NaN` を返す
 fn constant_or_nan(e: &Expr, params: &Params) -> Option<f64> {
     (free_vars(e, params).is_empty() && !random(e)).then(|| constant(e, params).unwrap_or(f64::NAN))
+}
+
+/// 極限の中身が、項の数が番号 `var` と増える乱数の和の、確率・平均・分散か
+pub(crate) fn growing_sum(var: &str, body: &Expr) -> bool {
+    let found = Cell::new(false);
+    let _ = body.rewrite(&|e| {
+        if let Expr::Op { op, args } = e {
+            if matches!(op.as_str(), "prob" | "mean" | "var") {
+                args.iter().for_each(|a| {
+                    let _ = a.rewrite(&|x| {
+                        let claims = &current_defs().views;
+                        found.set(found.get() || matches!(x, Expr::Binder { op, args, body, .. } if op == "sum" && args.get(1).is_some_and(|n| n.uses_var(var)) && {
+                            let hit = Cell::new(false);
+                            let _ = body.rewrite(&|y| {
+                                hit.set(hit.get() || matches!(y, Expr::Index { name, .. } if random_claim(claims, name)));
+                                None
+                            });
+                            hit.get()
+                        }));
+                        None
+                    });
+                });
+            }
+        }
+        None
+    });
+    found.get()
 }
 
 /// 中身を「標本の全部」で展開する（中の P・E は数にする）

@@ -3950,6 +3950,10 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 // 番号で変わる分割の上の極限 lim_{n→∞} R(f,Δ,ζ)（文書 28 の RL6）
+                // 項の数が増える乱数の和の確率・平均は、番号ごとに標本を取り直すと終わらない（文書 36 の RG9）
+                if crate::views::random::growing_sum(var, body) {
+                    return Err("乱数の和の確率・平均の極限は、その行だけに書いてください（大数の法則・中心極限定理から答えます）".into());
+                }
                 // 数論の和・関数の極限は、証明された定理の主な項から（文書 36 の RG9）
                 if let Some(main) = crate::views::landau::theorems::main_part(var, args, body, self.params) {
                     if let crate::views::landau::Limit::Value(v) = crate::views::landau::exact_limit(&main, var, &args[0], 0, self.params) {
