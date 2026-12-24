@@ -225,6 +225,8 @@ struct Settled {
     thin: Vec<bool>,
     /// 枝が分かれる所の、まだ落ち着いていない列（枝の線でつないだ。カオスではないので、筋は無い）
     slow: Vec<bool>,
+    /// 隣どうしが離れていかない、まだ落ち着いていない列（カオスではないので、筋は無い）
+    calm: Vec<bool>,
 }
 
 /// 媒介変数の値ごとに、漸化式を数で進める
@@ -262,6 +264,8 @@ const BRANCH: f64 = 0.4;
 const SAME: f64 = 3e-4;
 /// これより短い（列の数）落ち着いた所は、細い窓と見る
 const THIN: usize = 8;
+/// 1 回進むごとの、隣どうしの離れ方（$\ln|f'|$ の平均）が、これより大きければカオスと見る
+const SPREADS: f64 = 0.02;
 /// 枝の線をつなぐ、落ち着いていない列の数の上限
 const BRIDGE: usize = 40;
 /// 筋の近くに点があるかを見る、前後の列の数
@@ -306,7 +310,36 @@ impl Walk<'_> {
             from = to + 1;
         }
         let slow = vec![false; values.len()];
-        Settled { values, thin, slow }
+        let calm = slow.clone();
+        Settled { values, thin, slow, calm }
+    }
+
+    /// 落ち着いていない列のうち、カオスでない列: 点の列の上の $\ln|f'|$ の平均（リアプノフ指数）が正でない。
+    /// 続きが短い所（細い窓や、たまたまの列）は数えない
+    fn calm(&self, ts: &[f64], columns: &[Vec<f64>], settled: &mut Settled) {
+        let Some(bend) = self.bend else { return };
+        let (mut t, mut v, mut of) = (Vec::new(), Vec::new(), Vec::new());
+        for (j, c) in columns.iter().enumerate().filter(|(j, _)| settled.values[*j].is_empty()) {
+            t.resize(t.len() + c.len(), ts[j]);
+            of.resize(of.len() + c.len(), j);
+            v.extend_from_slice(c);
+        }
+        let mut out = vec![f64::NAN; v.len()];
+        bend.eval_batch_real(&[&t, &v, &vec![0.0; v.len()]], &mut out);
+        let mut sum = vec![0.0; ts.len()];
+        for (j, m) in of.into_iter().zip(&out) {
+            sum[j] += m.abs().max(1e-12).ln();
+        }
+        let still = |j: usize| !settled.values[j].is_empty() || !columns[j].is_empty() && sum[j] <= SPREADS * columns[j].len() as f64;
+        let still: Vec<bool> = (0..ts.len()).map(still).collect();
+        let mut from = 0;
+        while from < still.len() {
+            let to = (from..still.len()).find(|&j| !still[j]).unwrap_or(still.len());
+            if to - from >= THIN {
+                (from..to).for_each(|j| settled.calm[j] = settled.values[j].is_empty());
+            }
+            from = to + 1;
+        }
     }
 
     /// 周期の枝を線でつなぐ（倍に分かれる所は、分かれた 2 本を元の 1 本へ）。点だけでは、拡大したとき急な所が飛び飛びになる
@@ -329,10 +362,10 @@ impl Walk<'_> {
                 } else {
                     Vec::new()
                 };
-                // 間の列の値が、つなぐ 2 点の間に収まっているときだけ（カオスをはさんだ別の窓どうしはつながない）
+                // 間の列がカオスでないか、その値が、つなぐ 2 点の間に収まっているときだけ（カオスをはさんだ別の窓どうしはつながない）
                 let gap = pairs.iter().map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
                 let inside = |v: &f64| pairs.iter().any(|(a, b)| (a.min(*b) - gap..=a.max(*b) + gap).contains(v));
-                if !columns[i + 1..j].iter().flatten().all(inside) {
+                if !settled.calm[i + 1..j].iter().all(|c| *c) && !columns[i + 1..j].iter().flatten().all(inside) {
                     before = Some(j);
                     continue;
                 }
@@ -425,7 +458,7 @@ impl Walk<'_> {
                 trace.cut();
                 for j in 0..ts.len() {
                     let side = [j.checked_sub(1), Some(j + 1)].into_iter().flatten().filter(|&i| i < ts.len());
-                    let on = settled.values[j].is_empty() && !settled.slow[j] && (shown(j) || side.clone().any(shown)) && near[j.saturating_sub(AROUND)..(j + AROUND + 1).min(ts.len())].contains(&true);
+                    let on = settled.values[j].is_empty() && !settled.slow[j] && !settled.calm[j] && (shown(j) || side.clone().any(shown)) && near[j.saturating_sub(AROUND)..(j + AROUND + 1).min(ts.len())].contains(&true);
                     let Some(p) = places[j].filter(|_| on) else {
                         trace.cut();
                         continue;
@@ -561,6 +594,7 @@ impl Walk<'_> {
                 (0..t.len()).map(|j| placing.at(&out, j)).collect()
             };
             let slope = |p: &P3, q: &P3| ((p[1 - k] - q[1 - k]) / size[1 - k]).abs() / ((p[k] - q[k]) / size[k]).abs().max(1e-12);
+            self.calm(&ts, &columns_of, &mut settled);
             self.branches(&mut trace, &ts, &columns_of, &mut settled, &to_screen, &seen);
             self.creases(&mut trace, &ts, &columns_of, &settled, zoom, &to_screen, &seen, &slope);
             // 数列だけの細い窓は、同じ所に点が重なって、ごみのような濃い点になる。拡大して窓が広がったときに描く
