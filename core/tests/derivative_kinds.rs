@@ -469,6 +469,64 @@ fn euler_lagrange_equations() {
     refuses("K(a)=a^(2)", "(({delta} K)/({delta} a))", "汎関数ではありません");
 }
 
+/// 2 変数の関数の汎関数（文書 41 の CG9）。短い書き方と、偏微分・累次積分で書いた行の対
+#[test]
+fn functionals_of_two_variables() {
+    const BOX: &str = "0<=x<=1,0<=y<=1; {d_A}";
+    let first = "(({delta} J)/({delta} u))";
+    let forms = [
+        format!("J(u)=@intset((x,y),{BOX})(abs(@grad u)^(2))"),
+        format!("J(u)=@intset((x,y),{BOX})(@norm(@grad u)^(2))"),
+        format!("J(u)=@intset((x,y),{BOX})(@grad u*@grad u)"),
+        format!("J(u)=@intset((x,y),{BOX})((@diff(x) u)^(2)+(@diff(y) u)^(2))"),
+        "J(u)=@int(y,0,1)(@int(x,0,1)((u_(x)^(2)+u_(y)^(2))))".to_string(),
+        "J(u)=@intset((x,y),(x,y)∈D; {d_A})(abs(@grad u)^(2))".to_string(),
+    ];
+    for d in &forms {
+        latex(d, first, r"-2u_{xx}\left(x,y\right)-2u_{yy}\left(x,y\right)");
+        truths(d, &[&format!("{first}=-2@lap u"), &format!("{first}=-2(u_(xx)+u_(yy))")], &[&format!("{first}=2@lap u"), &format!("{first}=-2u_(xx)")]);
+        says(d, first, &["端の項"]);
+        says(d, &format!("{first}=0"), &["オイラー–ラグランジュ方程式"]);
+    }
+    // 第 1 変分。端の項を落とした部分積分は偽（正方形でも円でも）
+    for range in [BOX, "x^(2)+y^(2)<=1; {d_A}"] {
+        let d = format!("J(u)=@intset((x,y),{range})(abs(@grad u)^(2))");
+        truths(&d, &[&format!("DJ(u) @gauss(h)=2@intset((x,y),{range})(@grad u*@grad h)")], &[&format!("DJ(u) @gauss(h)=-2@intset((x,y),{range})(h @lap u)"), &format!("DJ(u) @gauss(h)=@intset((x,y),{range})(@grad u*@grad h)")]);
+    }
+    // ほかの中身・文字
+    truths("K(v)=((1)/(2))@intset((x,y),0<=x<=3,0<=y<=2; {d_A})((@norm(@grad v)^(2)+v^(2)))", &["(({delta} K)/({delta} v))=v-@lap v"], &["(({delta} K)/({delta} v))=v+@lap v"]);
+    truths(&format!("J(u)=@intset((x,y),{BOX})((@lap u)^(2))"), &[&format!("{first}=2@lap(@lap u)")], &[&format!("{first}=-2@lap(@lap u)")]);
+    // u を決めると値。x² + y³: −2(2 + 6y)、点 (1, 2) で −28。向き xy: ∬ 4xy + 6xy² = 1 + 1
+    let d = &format!("{} ; u(x,y)=x^(2)+y^(3)", forms[0]);
+    latex(d, &format!("{first}(1,2)"), "-28");
+    latex(&format!("{d} ; h(x,y)=x y"), "DJ(u) @gauss(h)", "2");
+    truths(&format!("{} ; u(x,y)=x^(2)-y^(2)", forms[0]), &[&format!("{first}=0")], &[&format!("{first}=1")]);
+}
+
+/// 範囲の違う積分の和・値がベクトルの関数（文書 41 の CG9）
+#[test]
+fn functionals_over_different_ranges_and_of_vector_functions() {
+    let first = "(({delta} J)/({delta} u))";
+    let d = "J(u)=@int(x,0,1)(u^(2))+@int(x,0,2)(u'^(2))";
+    latex(d, first, r"\begin{cases}2u\left(x\right)-2u''\left(x\right)&0<x<1\\-2u''\left(x\right)&1<x<2\end{cases}");
+    says(d, first, &["端の項", "2h(2)u′(2)−2h(0)u′(0)"]);
+    truths(d, &["DJ(u) @gauss(h)=@int(x,0,1)(2u h)-@int(x,0,2)(2u''h)+2u'(2)h(2)-2u'(0)h(0)"], &["DJ(u) @gauss(h)=@int(x,0,1)(2u h)-@int(x,0,2)(2u''h)", &format!("{first}=-2u''")]);
+    // u = x³: 1.5 では −2u″ = −18、0.5 では 2u − 2u″ = 1/4 − 6。端の 1 では決まらない
+    let e = &format!("{d} ; u(x)=x^(3)");
+    latex(e, &format!("{first}(3/2)"), "-18");
+    latex(e, &format!("{first}(1/2)"), r"-\frac{23}{4}");
+    refuses(e, &format!("{first}(1)"), "積分の端");
+    // どの区間でも同じ式なら、等式は真。範囲の内側の端の項も残る
+    let split = "J(u)=@int(x,0,1)(u'^(2))+@int(x,1,3)(u'^(2))";
+    truths(split, &[&format!("{first}=-2u''")], &[&format!("{first}=2u''")]);
+    says("J(u)=@int(x,0,1)(u'^(2))+@int(x,0,2)(u^(2))", first, &["2u′(1)h(1)"]);
+    // ベクトル
+    let v = "J(u)=@int(t,0,1)(@norm(u')^(2)) ; u(t)=(cos t,sin t)";
+    truths(v, &[&format!("{first}=-2u''")], &[&format!("{first}=2u''")]);
+    latex(v, first, r"\left(2\cos x,2\sin x\right)");
+    truths(&format!("{v} ; h(t)=(t,t^(2))"), &["DJ(u) @gauss(h)=@int(t,0,1)(2u'*h')", "DJ(u) @gauss(h)=4sin(1)+6cos(1)-6"], &["DJ(u) @gauss(h)=@int(t,0,1)(u'*h')", "DJ(u) @gauss(h)=0"]);
+}
+
 // ---------------------------------------------------------------- 8 超関数
 
 #[test]
