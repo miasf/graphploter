@@ -7,7 +7,7 @@
 
   let { item, onView, field }: ViewPanelProps = $props()
 
-  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）' } as const
+  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）', equiv: '可逆と同値な条件（表）' } as const
   const views = $derived(matrixViews(item))
   const show = $derived(String(item.view?.[MATRIX_VIEW] ?? ''))
   /** 入力側と出力側を描く図か */

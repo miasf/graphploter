@@ -9733,6 +9733,9 @@ function plainEquals(latex: string): string {
  * 省いた dx を足す。関数に引数が書いてある行・ほかの文字で積分する行は、そのまま
  */
 function textbookQuantity(latex: string): string {
+  // 「A は可逆」「AB が正則」・A is invertible（文書 37 の LN8）
+  const said = /^\s*([^=<>]+?)\s*\\text(?:rm)?\s*\{\s*(?:(?:は|が)\s*(?:可逆|正則)(?:行列)?|is\s+(?:invertible|nonsingular))\s*\}\s*$/s.exec(latex)
+  if (said && !/\\(?:iff|Leftrightarrow|Rightarrow|implies|land|lor|wedge|vee|forall|exists|text|in)(?![A-Za-z])/.test(said[1])) return `\\operatorname{invertible}\\left(${said[1]}\\right)`
   // 2 つの文字を動かす上限・下限 \sup_{p,q\in A}\lVert p-q\rVert（直径・集合どうしの距離の定義）は、集合の上限 \sup\{…\mid p,q\in A\} と同じ
   const pair = /^\s*\\(sup|inf)\s*_\s*\{([^{}]*,[^{}]*\\in(?![A-Za-z])[^{}]*)\}\s*((?:\\left)?(?:\\[lL]?[vV]ert|\\\||\|)[^=<>]*(?:\\[rL]?[vV]ert|\\\||\|))\s*$/s.exec(latex)
   if (pair) return `\\${pair[1]}\\left\\{${pair[3]}\\mid ${pair[2]}\\right\\}`
@@ -11962,6 +11965,9 @@ export function paramConditions(latex: string): ParamCondition[] | null {
     return null
   }
   if (toks.some((t) => t === '=' || t === '\\ne' || t === '\\neq' || t === '\\mid' || t === '\\{' || t === '\\lor' || t === '\\vee' || t === '\\neg')) return null
+  // 大きい順の固有値 λ₁(H) の不等式・両辺が階数の不等式は、スライダーの範囲でなく、定理を確かめる文（文書 37 の LN8）
+  if (/\\lambda\s*_\s*\{?\s*(?:\d|\\m(?:in|ax))\s*\}?\s*(?:\\left)?\(\s*[A-Z]/.test(latex)) return null
+  if (/\\operatorname\{rank\}/.test(latex) && latex.split(/[<>]|\\(?:le|ge|lt|gt|leq|geq|leqslant|geqslant|leqq|geqq)(?![A-Za-z])/).every((p) => /\\operatorname\{rank\}/.test(p))) return null
   if (toks.includes(',')) toks = expandListedRanges(toks)
   const chains = splitTop(toks, (t) => t === ',' || t === '\\land' || t === '\\wedge').map((c) => c.filter((t) => !SPACES.has(t)))
   const out: ParamCondition[] = []

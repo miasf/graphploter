@@ -18,12 +18,12 @@ const scene = (feature: string) => ({ scene: { feature } })
 
 // 1. ⚙ を出す行
 const rows: [string, string, object, string[]][] = [
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'elim']],
-  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim']],
-  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'elim']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
+  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
+  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
   // 図にした後も、同じ行に出る（⚙ で戻せる）
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'elim']],
-  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm', 'elim']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'elim', 'equiv']],
+  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm', 'elim', 'equiv']],
   [R`B=\left[\left(1,1\right),\left(2,0\right)\right]`, 'B の定義', {}, ['qr']],
   [R`\left[\left(1,1\right),\left(2,0\right)\right]`, '点 × 2', {}, ['qr']],
   [R`\operatorname{gramschmidt}\left((1,1),(2,0)\right)`, 'グラム・シュミットの正規直交化', {}, ['qr']],
