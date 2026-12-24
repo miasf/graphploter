@@ -2,7 +2,8 @@
   import type { SavedItem } from './persist'
   import type { PlotItem } from './types'
   import { SAMPLE_GROUPS, type Sample } from './samples'
-  import { matches } from './sampleSearch'
+  import { MARKS, marksOf } from './sampleMarks'
+  import { inCategory, matches, type Category } from './sampleSearch'
   import { loadOpened, saveOpened } from './sampleOpened'
   import { newId } from './library'
   import { exportShelf, importShelf, loadShelf, saveShelf, shelfKey, toSample, type Entry, type UserSample } from './sampleShelf'
@@ -16,7 +17,8 @@
   } = $props()
   const personal = '自分のサンプル'
   let query = $state('')
-  let category = $state('')
+  /** 絞り込み: '' は全部、'目印:音'・'分野:線型代数'・'欄:行列式' */
+  let category = $state<Category>('')
   let editing = $state(false)
   let entries = $state.raw<Entry[]>([])
   let error = $state('')
@@ -88,6 +90,9 @@
     }
   }
 
+  /** 絞り込みの選択肢（分野 → 欄） */
+  const fields = [...new Set(SAMPLE_GROUPS.map(g => g.field))]
+    .map(field => ({ field, titles: SAMPLE_GROUPS.filter(g => g.field === field).map(g => g.title) }))
   const filtering = $derived(Boolean(query.trim() || category))
   // 一覧の途中で検索し直したとき、検索窓を固定したまま最初の結果を見せる。
   function showFirst(event: Event) {
@@ -104,10 +109,10 @@
   }
   const mine = $derived(entries.filter(e => !category && matches(query, e.label, personal, 'items' in e ? e.items : [])))
   const groups = $derived(SAMPLE_GROUPS
-    .filter(group => !category || group.title === category)
     .map(({ title, field, samples }) => ({
       title, field,
-      samples: samples.filter(sample => matches(query, sample.label, field + ' ' + title, sample.items)),
+      samples: samples.filter(sample => inCategory(category, field, title, () => marksOf(sample))
+        && matches(query, sample.label, field + ' ' + title, sample.items, () => marksOf(sample))),
     }))
     .filter(group => group.samples.length))
   const visibleFields = $derived([...new Set(groups.map(g => g.field))].map(field => {
@@ -128,10 +133,20 @@
       </svg>
       <input type="search" bind:value={query} oninput={showFirst} placeholder="名前・式で検索" aria-label="サンプルを検索" />
     </label>
-    <select bind:value={category} onchange={showFirst} aria-label="分野で絞り込む">
+    <select bind:value={category} onchange={showFirst} aria-label="分野・欄・目印で絞り込む">
       <option value="">全分野</option>
-      {#each SAMPLE_GROUPS as group}
-        <option>{group.title}</option>
+      <optgroup label="目印（分野をまたぐ）">
+        {#each MARKS as mark}
+          <option value="目印:{mark}">{mark}</option>
+        {/each}
+      </optgroup>
+      {#each fields as { field, titles }}
+        <optgroup label={field}>
+          <option value="分野:{field}">{field} の全部</option>
+          {#each titles as title}
+            <option value="欄:{title}">{title}</option>
+          {/each}
+        </optgroup>
       {/each}
     </select>
   </div>
