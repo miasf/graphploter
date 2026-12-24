@@ -39,7 +39,7 @@ fn statement(row: &Row, d: &crate::generic::Info, call: &dyn Fn(&dyn Fn(usize) -
     let mut s = Scene::new("文の定義".to_string());
     if d.params.is_empty() {
         let text = d.text.clone().unwrap_or_default();
-        let truth = crate::judge::statement_row(&text, row.params).and_then(Result::ok).and_then(|_| crate::expand::kind_label());
+        let truth = crate::equation::judged(&text, row.params).and_then(Result::ok).and_then(|_| crate::expand::kind_label());
         crate::expand::set_kind(match truth {
             Some(k) => format!("{name} は{k}"),
             None => format!("文 {name} の定義"),

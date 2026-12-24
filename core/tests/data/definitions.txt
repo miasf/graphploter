@@ -1,0 +1,732 @@
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; a=1 ; g(x)= @cases(1, x>0; 0, x<=0) ; {Cont} (g,a)
+a=1 ; g(x)= @cases(1, x>0; 0, x<=0) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(g(x)-g(a))< {varepsilon}
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; a=1 ; g(x)= @cases(1, x>0; 0, x<=0) ; {Cont} (g,0)
+a=1 ; g(x)= @cases(1, x>0; 0, x<=0) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-0)< {delta} ⇒ abs(g(x)-g(0))< {varepsilon}
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; {Cont} (x^(2),-3)
+F(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-(-3))< {delta} ⇒ abs(F(x)-F((-3)))< {varepsilon}
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; {Cont} ( floor(x),2)
+F(x)= floor(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-2)< {delta} ⇒ abs(F(x)-F(2))< {varepsilon}
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; {Cont} ( floor(x),((1)/(2)))
+F(x)= floor(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-(((1)/(2))))< {delta} ⇒ abs(F(x)-F((((1)/(2)))))< {varepsilon}
+{Cont} (f,a):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon} ; {Cont} (x- floor(x),2)
+F(x)=x- floor(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-2)< {delta} ⇒ abs(F(x)-F(2))< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; L=2 ; g(x)=((x^(2)-1)/(x-1)) ; h(x)=((abs(x))/(x)) ; {Lim} (g,1,L)
+L=2 ; g(x)=((x^(2)-1)/(x-1)) ; h(x)=((abs(x))/(x)) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-1)< {delta} ⇒ abs(g(x)-L)< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; L=2 ; g(x)=((x^(2)-1)/(x-1)) ; h(x)=((abs(x))/(x)) ; {Lim} (h,0,1)
+L=2 ; g(x)=((x^(2)-1)/(x-1)) ; h(x)=((abs(x))/(x)) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-0)< {delta} ⇒ abs(h(x)-1)< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; {Lim} (x^(2),2,4)
+F(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-2)< {delta} ⇒ abs(F(x)-4)< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; {Lim} (x^(2),2,5)
+F(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-2)< {delta} ⇒ abs(F(x)-5)< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; {Lim} (x sin ((1)/(x)),0,0)
+F(x)=x sin ((1)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-0)< {delta} ⇒ abs(F(x)-0)< {varepsilon}
+{Lim} (f,a,L):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-a)< {delta} ⇒ abs(f(x)-L)< {varepsilon} ; {Lim} ( sin ((1)/(x)),0,0)
+F(x)= sin ((1)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-0)< {delta} ⇒ abs(F(x)-0)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; L=2 ; g(x)=((2x+1)/(x+3)) ; {Tends} (g,L)
+L=2 ; g(x)=((2x+1)/(x+3)) ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(g(x)-L)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; L=2 ; g(x)=((2x+1)/(x+3)) ; {Tends} ( sin ,0)
+L=2 ; g(x)=((2x+1)/(x+3)) ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs( sin (x)-0)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; {Tends} (((1)/(x)),0)
+F(x)=((1)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(F(x)-0)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; {Tends} (x,0)
+F(x)=x ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(F(x)-0)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; {Tends} (((sin x)/(x)),0)
+F(x)=((sin x)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(F(x)-0)< {varepsilon}
+{Tends} (f,L):⇔@forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(f(x)-L)< {varepsilon} ; {Tends} (((1)/(x)),1)
+F(x)=((1)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists(M∈(0,∞)) @forall(x∈(M,∞)) abs(F(x)-1)< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; a=1 ; g(x)=x^(2) ; k(x)= abs(x) ; {Der} (g,a,2a)
+a=1 ; g(x)=x^(2) ; k(x)= abs(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((g(a+h)-g(a))/(h))-(2a))< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; a=1 ; g(x)=x^(2) ; k(x)= abs(x) ; {Der} (k,0,0)
+a=1 ; g(x)=x^(2) ; k(x)= abs(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((k(0+h)-k(0))/(h))-0)< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; {Der} (x^(2),3,6)
+F(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((F(3+h)-F(3))/(h))-6)< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; {Der} (x^(2),1,3)
+F(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((F(1+h)-F(1))/(h))-3)< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; {Der} ( abs(x),-1,-1)
+F(x)= abs(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((F((-1)+h)-F((-1)))/(h))-(-1))< {varepsilon}
+{Der} (f,a,m):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(a+h)-f(a))/(h))-m)< {varepsilon} ; {Der} (5,1,5)
+F(x)=5 ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((F(1+h)-F(1))/(h))-5)< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; c=1 ; g(x)=c abs(x) ; h(x)=x^(2) ; {UC} (g)
+c=1 ; g(x)=c abs(x) ; h(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(g(x)-g(y))< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; c=1 ; g(x)=c abs(x) ; h(x)=x^(2) ; {UC} (h)
+c=1 ; g(x)=c abs(x) ; h(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(h(x)-h(y))< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; {UC} ( sin )
+@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs( sin (x)- sin (y))< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; {UC} (x^(2)+x)
+F(x)=x^(2)+x ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(F(x)-F(y))< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; {UC} (7)
+F(x)=7 ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(F(x)-F(y))< {varepsilon}
+{UC} (f):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon} ; {UC} (x-3x^(2))
+F(x)=x-3x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(F(x)-F(y))< {varepsilon}
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; L=1 ; g(x)= abs(x) ; h(x)=x^(2) ; {Lip} (g,L)
+L=1 ; g(x)= abs(x) ; h(x)=x^(2) ; @forall(x) @forall(y) abs(g(x)-g(y))<=L abs(x-y)
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; L=1 ; g(x)= abs(x) ; h(x)=x^(2) ; {Lip} (h,5)
+L=1 ; g(x)= abs(x) ; h(x)=x^(2) ; @forall(x) @forall(y) abs(h(x)-h(y))<=5 abs(x-y)
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; {Lip} ( sin ,1)
+@forall(x) @forall(y) abs( sin (x)- sin (y))<=1 abs(x-y)
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; {Lip} (3x+1,2)
+F(x)=3x+1 ; @forall(x) @forall(y) abs(F(x)-F(y))<=2 abs(x-y)
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; {Lip} (3x+1,3)
+F(x)=3x+1 ; @forall(x) @forall(y) abs(F(x)-F(y))<=3 abs(x-y)
+{Lip} (f,L):⇔@forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y) ; {Lip} ( sin ,((1)/(2)))
+@forall(x) @forall(y) abs( sin (x)- sin (y))<=(((1)/(2))) abs(x-y)
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; c=3 ; g(x)=((cx)/(1+x^(2))) ; h(x)=x^(2) ; {Bdd} (g)
+c=3 ; g(x)=((cx)/(1+x^(2))) ; h(x)=x^(2) ; @exists(M∈(0,∞)) @forall(x) abs(g(x))<=M
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; c=3 ; g(x)=((cx)/(1+x^(2))) ; h(x)=x^(2) ; {Bdd} (h)
+c=3 ; g(x)=((cx)/(1+x^(2))) ; h(x)=x^(2) ; @exists(M∈(0,∞)) @forall(x) abs(h(x))<=M
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; {Bdd} ( cos )
+@exists(M∈(0,∞)) @forall(x) abs( cos (x))<=M
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; {Bdd} (x)
+F(x)=x ; @exists(M∈(0,∞)) @forall(x) abs(F(x))<=M
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; {Bdd} (x- floor(x))
+F(x)=x- floor(x) ; @exists(M∈(0,∞)) @forall(x) abs(F(x))<=M
+{Bdd} (f):⇔@exists(M∈(0,∞)) @forall(x) abs(f(x))<=M ; {Bdd} (e^(x))
+F(x)=e^(x) ; @exists(M∈(0,∞)) @forall(x) abs(F(x))<=M
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; a=1 ; g(x)=1- abs( abs(x)-1) ; {LocMax} (g,a)
+a=1 ; g(x)=1- abs( abs(x)-1) ; @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒g(x)<=g(a)
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; a=1 ; g(x)=1- abs( abs(x)-1) ; {LocMax} (g,0)
+a=1 ; g(x)=1- abs( abs(x)-1) ; @exists(r∈(0,∞)) @forall(x) abs(x-0)<r⇒g(x)<=g(0)
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; {LocMax} (3-x^(2),0)
+F(x)=3-x^(2) ; @exists(r∈(0,∞)) @forall(x) abs(x-0)<r⇒F(x)<=F(0)
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; {LocMax} (x^(2),0)
+F(x)=x^(2) ; @exists(r∈(0,∞)) @forall(x) abs(x-0)<r⇒F(x)<=F(0)
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; {LocMax} (5,2)
+F(x)=5 ; @exists(r∈(0,∞)) @forall(x) abs(x-2)<r⇒F(x)<=F(2)
+{LocMax} (f,a):⇔@exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒f(x)<=f(a) ; {LocMax} (x,1)
+F(x)=x ; @exists(r∈(0,∞)) @forall(x) abs(x-1)<r⇒F(x)<=F(1)
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; a=1 ; g(x,y)=xy ; {Diff} (g,a,1,1,a)
+a=1 ; g(x,y)=xy ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(g(a+h,1+k)-g(a,1)-1h-ak)<= {varepsilon} max ( abs(h), abs(k))
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; a=1 ; g(x,y)=xy ; {Diff} (g,1,1,0,1)
+a=1 ; g(x,y)=xy ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(g(1+h,1+k)-g(1,1)-0h-1k)<= {varepsilon} max ( abs(h), abs(k))
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; {Diff} (x+2y,3,4,1,2)
+F(x,y)=x+2y ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(F(3+h,4+k)-F(3,4)-1h-2k)<= {varepsilon} max ( abs(h), abs(k))
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; {Diff} (x+2y,3,4,2,1)
+F(x,y)=x+2y ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(F(3+h,4+k)-F(3,4)-2h-1k)<= {varepsilon} max ( abs(h), abs(k))
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; {Diff} (x^(2),1,0,2,0)
+F(x,y)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(F(1+h,0+k)-F(1,0)-2h-0k)<= {varepsilon} max ( abs(h), abs(k))
+{Diff} (f,a,b,p,q):⇔@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(f(a+h,b+k)-f(a,b)-ph-qk)<= {varepsilon} max ( abs(h), abs(k)) ; {Diff} ( abs(x),0,0,0,0)
+F(x,y)= abs(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) @forall(k) abs(h)< {delta} ∧ abs(k)< {delta} ⇒ abs(F(0+h,0+k)-F(0,0)-0h-0k)<= {varepsilon} max ( abs(h), abs(k))
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; c=1 ; g(x)=cx^(2) ; h(x)=x^(3) ; {Cvx} (g)
+c=1 ; g(x)=cx^(2) ; h(x)=x^(3) ; @forall(x) @forall(y) @forall(t,0,1) g((1-t)x+ty)<=(1-t)g(x)+tg(y)
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; c=1 ; g(x)=cx^(2) ; h(x)=x^(3) ; {Cvx} (h)
+c=1 ; g(x)=cx^(2) ; h(x)=x^(3) ; @forall(x) @forall(y) @forall(t,0,1) h((1-t)x+ty)<=(1-t)h(x)+th(y)
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; {Cvx} ( abs(x))
+F(x)= abs(x) ; @forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; {Cvx} (1-x^(2))
+F(x)=1-x^(2) ; @forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; {Cvx} (2x-1)
+F(x)=2x-1 ; @forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)
+{Cvx} (f):⇔@forall(x) @forall(y) @forall(t,0,1) f((1-t)x+ty)<=(1-t)f(x)+tf(y) ; {Cvx} (- abs(x))
+F(x)=- abs(x) ; @forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; L=1 ; p_(n)=((n+1)/(n)) ; q_(n)= sin n ; {Conv} (p,L)
+L=1 ; p_(n)=((n+1)/(n)) ; q_(n)= sin n ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(p_(n)-L)< {varepsilon}
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; L=1 ; p_(n)=((n+1)/(n)) ; q_(n)= sin n ; {Conv} (q,0)
+L=1 ; p_(n)=((n+1)/(n)) ; q_(n)= sin n ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(q_(n)-0)< {varepsilon}
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Conv} (((1)/(k)),0)
+s_(k)=((1)/(k)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(s_(n)-0)< {varepsilon}
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Conv} (((1)/(n)),1)
+s_(n)=((1)/(n)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(s_(n)-1)< {varepsilon}
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Conv} (((2m+1)/(m)),2)
+s_(m)=((2m+1)/(m)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(s_(n)-2)< {varepsilon}
+{Conv} (a,L):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Conv} (n,3)
+s_(n)=n ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(s_(n)-3)< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; c=3 ; p_(n)=((c)/(n)) ; q_(n)= sqrt(n) ; {Cauchy} (p)
+c=3 ; p_(n)=((c)/(n)) ; q_(n)= sqrt(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(p_(m)-p_(n))< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; c=3 ; p_(n)=((c)/(n)) ; q_(n)= sqrt(n) ; {Cauchy} (q)
+c=3 ; p_(n)=((c)/(n)) ; q_(n)= sqrt(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(q_(m)-q_(n))< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; {Cauchy} (((n)/(n+1)))
+s_(n)=((n)/(n+1)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(s_(m)-s_(n))< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; {Cauchy} (n)
+s_(n)=n ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(s_(m)-s_(n))< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; a_(n)=4 ; {Cauchy} (a)
+a_(n)=4 ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon}
+{Cauchy} (a):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon} ; {Cauchy} (2-((n)/(3)))
+s_(n)=2-((n)/(3)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(s_(m)-s_(n))< {varepsilon}
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; c=3 ; p_(n)=((cn)/(n+1)) ; q_(n)= sqrt(n) ; {BddS} (p)
+c=3 ; p_(n)=((cn)/(n+1)) ; q_(n)= sqrt(n) ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(p_(n))<=M
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; c=3 ; p_(n)=((cn)/(n+1)) ; q_(n)= sqrt(n) ; {BddS} (q)
+c=3 ; p_(n)=((cn)/(n+1)) ; q_(n)= sqrt(n) ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(q_(n))<=M
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; {BddS} (((1)/(n)))
+s_(n)=((1)/(n)) ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(s_(n))<=M
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; {BddS} (n^(2))
+s_(n)=n^(2) ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(s_(n))<=M
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; {BddS} ((-1)^(n))
+s_(n)=(-1)^(n) ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(s_(n))<=M
+{BddS} (a):⇔@exists(M∈(0,∞)) @forall(n∈ℕ) abs(a_(n))<=M ; {BddS} (5-n)
+s_(n)=5-n ; @exists(M∈(0,∞)) @forall(n∈ℕ) abs(s_(n))<=M
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; c=2 ; p_(n)=n^(2)-cn ; q_(n)=((6)/(n)) ; {IncS} (p)
+c=2 ; p_(n)=n^(2)-cn ; q_(n)=((6)/(n)) ; @forall(n∈ℕ) p_(n)<p_(n+1)
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; c=2 ; p_(n)=n^(2)-cn ; q_(n)=((6)/(n)) ; {IncS} (q)
+c=2 ; p_(n)=n^(2)-cn ; q_(n)=((6)/(n)) ; @forall(n∈ℕ) q_(n)<q_(n+1)
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; {IncS} (2n)
+s_(n)=2n ; @forall(n∈ℕ) s_(n)<s_(n+1)
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; {IncS} (n^(2)-4n)
+s_(n)=n^(2)-4n ; @forall(n∈ℕ) s_(n)<s_(n+1)
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; {IncS} (-((1)/(n)))
+s_(n)=-((1)/(n)) ; @forall(n∈ℕ) s_(n)<s_(n+1)
+{IncS} (a):⇔@forall(n∈ℕ) a_(n)<a_(n+1) ; {IncS} (3-n)
+s_(n)=3-n ; @forall(n∈ℕ) s_(n)<s_(n+1)
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; L=0 ; p_(n)=((1)/(n)) ; q_(n)=((n+1)/(n)) ; {Clus} (p,L)
+L=0 ; p_(n)=((1)/(n)) ; q_(n)=((n+1)/(n)) ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(p_(n)-L)< {varepsilon}
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; L=0 ; p_(n)=((1)/(n)) ; q_(n)=((n+1)/(n)) ; {Clus} (q,2)
+L=0 ; p_(n)=((1)/(n)) ; q_(n)=((n+1)/(n)) ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(q_(n)-2)< {varepsilon}
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Clus} (((n)/(n+1)),1)
+s_(n)=((n)/(n+1)) ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(s_(n)-1)< {varepsilon}
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Clus} (n,3)
+s_(n)=n ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(s_(n)-3)< {varepsilon}
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Clus} (2-((1)/(n)),2)
+s_(n)=2-((1)/(n)) ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(s_(n)-2)< {varepsilon}
+{Clus} (a,L):⇔@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon} ; {Clus} ((-1)^(n),0)
+s_(n)=(-1)^(n) ; @forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(s_(n)-0)< {varepsilon}
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; L=0 ; p_(n)=((1)/(n)) ; q_(n)= sin n ; {LSup} (p,L)
+L=0 ; p_(n)=((1)/(n)) ; q_(n)= sin n ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (p_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (p_(n)>L- {varepsilon} ))
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; L=0 ; p_(n)=((1)/(n)) ; q_(n)= sin n ; {LSup} (q,0)
+L=0 ; p_(n)=((1)/(n)) ; q_(n)= sin n ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (q_(n)<0+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (q_(n)>0- {varepsilon} ))
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; {LSup} (((n+1)/(n)),1)
+s_(n)=((n+1)/(n)) ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (s_(n)<1+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (s_(n)>1- {varepsilon} ))
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; {LSup} (((n+1)/(n)),2)
+s_(n)=((n+1)/(n)) ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (s_(n)<2+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (s_(n)>2- {varepsilon} ))
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; {LSup} (3-((1)/(n)),3)
+s_(n)=3-((1)/(n)) ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (s_(n)<3+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (s_(n)>3- {varepsilon} ))
+{LSup} (a,L):⇔@forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (a_(n)<L+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (a_(n)>L- {varepsilon} )) ; {LSup} ( sin n,2)
+s_(n)= sin n ; @forall({varepsilon}∈(0,∞)) ( @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) (s_(n)<2+ {varepsilon} ))∧( @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) (s_(n)>2- {varepsilon} ))
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; c=0.5 ; m=3 ; h(n,x)=x^(n) ; {Unif} (h,[0,c])
+c=0.5 ; m=3 ; h(n,x)=x^(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x,0,c) abs(h(n,x))< {varepsilon}
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; c=0.5 ; m=3 ; h(n,x)=x^(n) ; {Unif} (h,[0,1))
+c=0.5 ; m=3 ; h(n,x)=x^(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈[0,1)) abs(h(n,x))< {varepsilon}
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; {Unif} (((y)/(x)),[0,1])
+F(x,y)=((y)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x,0,1) abs(F(n,x))< {varepsilon}
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; {Unif} (((y)/(x)),ℝ)
+F(x,y)=((y)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x) abs(F(n,x))< {varepsilon}
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; {Unif} (((1)/(x+y)),[0,1])
+F(x,y)=((1)/(x+y)) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x,0,1) abs(F(n,x))< {varepsilon}
+{Unif} (g,A):⇔@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x∈A) abs(g(n,x))< {varepsilon} ; {Unif} (y^(x),[0,1])
+F(x,y)=y^(x) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) @forall(x,0,1) abs(F(n,x))< {varepsilon}
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; c=2 ; g(x)= abs(x)+cx ; h(x)=x^(2) ; {Inj} (g)
+c=2 ; g(x)= abs(x)+cx ; h(x)=x^(2) ; @forall(x) @forall(y) g(x)=g(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; c=2 ; g(x)= abs(x)+cx ; h(x)=x^(2) ; {Inj} (h)
+c=2 ; g(x)= abs(x)+cx ; h(x)=x^(2) ; @forall(x) @forall(y) h(x)=h(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} (x^(3))
+F(x)=x^(3) ; @forall(x) @forall(y) F(x)=F(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} (x^(3)-x)
+F(x)=x^(3)-x ; @forall(x) @forall(y) F(x)=F(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} (1-2x)
+F(x)=1-2x ; @forall(x) @forall(y) F(x)=F(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} (4)
+F(x)=4 ; @forall(x) @forall(y) F(x)=F(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} (e^(x))
+F(x)=e^(x) ; @forall(x) @forall(y) F(x)=F(y)⇒x=y
+{Inj} (f):⇔@forall(x) @forall(y) f(x)=f(y)⇒x=y ; {Inj} ( sin )
+@forall(x) @forall(y) sin (x)= sin (y)⇒x=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; c=1 ; g(x)=x^(3)-cx ; h(x)=e^(x) ; {Surj} (g)
+c=1 ; g(x)=x^(3)-cx ; h(x)=e^(x) ; @forall(y) @exists(x) g(x)=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; c=1 ; g(x)=x^(3)-cx ; h(x)=e^(x) ; {Surj} (h)
+c=1 ; g(x)=x^(3)-cx ; h(x)=e^(x) ; @forall(y) @exists(x) h(x)=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; {Surj} (2x+1)
+F(x)=2x+1 ; @forall(y) @exists(x) F(x)=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; {Surj} (x^(2))
+F(x)=x^(2) ; @forall(y) @exists(x) F(x)=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; {Surj} (x^(5))
+F(x)=x^(5) ; @forall(y) @exists(x) F(x)=y
+{Surj} (f):⇔@forall(y) @exists(x) f(x)=y ; {Surj} ( sin )
+@forall(y) @exists(x) sin (x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; c=4 ; {Onto} (x^(2),[-1,2],[0,c])
+c=4 ; F(x)=x^(2) ; ( @forall(x,-1,2) (F(x)∈[0,c]))∧ @forall(y,0,c) @exists(x,-1,2) F(x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; c=4 ; {Onto} (x^(2),[-1,2],[1,4])
+c=4 ; F(x)=x^(2) ; ( @forall(x,-1,2) (F(x)∈[1,4]))∧ @forall(y,1,4) @exists(x,-1,2) F(x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; {Onto} (x^(2),(-1,1),[0,1))
+F(x)=x^(2) ; ( @forall(x∈(-1,1)) (F(x)∈[0,1)))∧ @forall(y∈[0,1)) @exists(x∈(-1,1)) F(x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; {Onto} (x^(2),(-1,1),[0,1])
+F(x)=x^(2) ; ( @forall(x∈(-1,1)) (F(x)∈[0,1]))∧ @forall(y,0,1) @exists(x∈(-1,1)) F(x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; {Onto} (2x,⦃1,2⦄,⦃2,4⦄)
+F(x)=2x ; ( @forall(x∈⦃1,2⦄) (F(x)∈⦃2,4⦄))∧ @forall(y∈⦃2,4⦄) @exists(x∈⦃1,2⦄) F(x)=y
+{Onto} (f,A,B):⇔( @forall(x∈A) (f(x)∈B))∧ @forall(y∈B) @exists(x∈A) f(x)=y ; {Onto} (2x,⦃1,2⦄,⦃2,3,4⦄)
+F(x)=2x ; ( @forall(x∈⦃1,2⦄) (F(x)∈⦃2,3,4⦄))∧ @forall(y∈⦃2,3,4⦄) @exists(x∈⦃1,2⦄) F(x)=y
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; c=1 ; g(x)=x^(3)+cx ; h(x)=x^(2) ; {Inc} (g)
+c=1 ; g(x)=x^(3)+cx ; h(x)=x^(2) ; @forall(x) @forall(y) x<y⇒g(x)<g(y)
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; c=1 ; g(x)=x^(3)+cx ; h(x)=x^(2) ; {Inc} (h)
+c=1 ; g(x)=x^(3)+cx ; h(x)=x^(2) ; @forall(x) @forall(y) x<y⇒h(x)<h(y)
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; {Inc} (x^(3))
+F(x)=x^(3) ; @forall(x) @forall(y) x<y⇒F(x)<F(y)
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; {Inc} (x^(3)-x)
+F(x)=x^(3)-x ; @forall(x) @forall(y) x<y⇒F(x)<F(y)
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; {Inc} (e^(x))
+F(x)=e^(x) ; @forall(x) @forall(y) x<y⇒F(x)<F(y)
+{Inc} (f):⇔@forall(x) @forall(y) x<y⇒f(x)<f(y) ; {Inc} ( floor(x))
+F(x)= floor(x) ; @forall(x) @forall(y) x<y⇒F(x)<F(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; c=1 ; g(x)=1-cx ; h(x)=((1)/(x)) ; {Dec} (g)
+c=1 ; g(x)=1-cx ; h(x)=((1)/(x)) ; @forall(x) @forall(y) x<y⇒g(x)>g(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; c=1 ; g(x)=1-cx ; h(x)=((1)/(x)) ; {Dec} (h)
+c=1 ; g(x)=1-cx ; h(x)=((1)/(x)) ; @forall(x) @forall(y) x<y⇒h(x)>h(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; {Dec} (-x^(3))
+F(x)=-x^(3) ; @forall(x) @forall(y) x<y⇒F(x)>F(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; {Dec} (x-x^(3))
+F(x)=x-x^(3) ; @forall(x) @forall(y) x<y⇒F(x)>F(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; {Dec} (e^(-x))
+F(x)=e^(-x) ; @forall(x) @forall(y) x<y⇒F(x)>F(y)
+{Dec} (f):⇔@forall(x) @forall(y) x<y⇒f(x)>f(y) ; {Dec} (3)
+F(x)=3 ; @forall(x) @forall(y) x<y⇒F(x)>F(y)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; c=0 ; g(x)=x^(2)+cx ; h(x)=x^(3) ; {Even} (g)
+c=0 ; g(x)=x^(2)+cx ; h(x)=x^(3) ; @forall(x) g(-x)=g(x)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; c=0 ; g(x)=x^(2)+cx ; h(x)=x^(3) ; {Even} (h)
+c=0 ; g(x)=x^(2)+cx ; h(x)=x^(3) ; @forall(x) h(-x)=h(x)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; {Even} ( cos )
+@forall(x) cos (-x)= cos (x)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; {Even} (x^(2)+x)
+F(x)=x^(2)+x ; @forall(x) F(-x)=F(x)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; {Even} ( abs(x))
+F(x)= abs(x) ; @forall(x) F(-x)=F(x)
+{Even} (f):⇔@forall(x) f(-x)=f(x) ; {Even} ( sin )
+@forall(x) sin (-x)= sin (x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; c=0 ; g(x)=x^(3)-x+c ; h(x)= cos x ; {Odd} (g)
+c=0 ; g(x)=x^(3)-x+c ; h(x)= cos x ; @forall(x) g(-x)=-g(x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; c=0 ; g(x)=x^(3)-x+c ; h(x)= cos x ; {Odd} (h)
+c=0 ; g(x)=x^(3)-x+c ; h(x)= cos x ; @forall(x) h(-x)=-h(x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; {Odd} ( sin )
+@forall(x) sin (-x)=- sin (x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; {Odd} (x^(3)+1)
+F(x)=x^(3)+1 ; @forall(x) F(-x)=-F(x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; {Odd} (0)
+F(x)=0 ; @forall(x) F(-x)=-F(x)
+{Odd} (f):⇔@forall(x) f(-x)=-f(x) ; {Odd} (x^(2))
+F(x)=x^(2) ; @forall(x) F(-x)=-F(x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; c=1 ; g(x)=c sin x ; h(x)=x^(2) ; {Per} (g,2 pi )
+c=1 ; g(x)=c sin x ; h(x)=x^(2) ; @forall(x) g(x+(2 pi ))=g(x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; c=1 ; g(x)=c sin x ; h(x)=x^(2) ; {Per} (h,1)
+c=1 ; g(x)=c sin x ; h(x)=x^(2) ; @forall(x) h(x+1)=h(x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; {Per} ( cos ,2 pi )
+@forall(x) cos (x+(2 pi ))= cos (x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; {Per} ( sin , pi )
+@forall(x) sin (x+( pi ))= sin (x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; {Per} (4,3)
+F(x)=4 ; @forall(x) F(x+3)=F(x)
+{Per} (f,T):⇔@forall(x) f(x+T)=f(x) ; {Per} (x- floor(x),((1)/(2)))
+F(x)=x- floor(x) ; @forall(x) F(x+(((1)/(2))))=F(x)
+{Fix} (f,a):⇔f(a)=a ; a=2 ; g(x)=x^(2)-2 ; {Fix} (g,a)
+{Fix} (f,a):⇔f(a)=a ; a=2 ; g(x)=x^(2)-2 ; {Fix} (g,1)
+{Fix} (f,a):⇔f(a)=a ; {Fix} (x^(2)-2,-1)
+{Fix} (f,a):⇔f(a)=a ; {Fix} ( cos ,0)
+{Fix} (f,a):⇔f(a)=a ; {Fix} (x^(3),1)
+{Fix} (f,a):⇔f(a)=a ; {Fix} (x+1,5)
+{Invo} (f):⇔@forall(x) f(f(x))=x ; c=2 ; g(x)=c-x ; h(x)=2x ; {Invo} (g)
+c=2 ; g(x)=c-x ; h(x)=2x ; @forall(x) g(g(x))=x
+{Invo} (f):⇔@forall(x) f(f(x))=x ; c=2 ; g(x)=c-x ; h(x)=2x ; {Invo} (h)
+c=2 ; g(x)=c-x ; h(x)=2x ; @forall(x) h(h(x))=x
+{Invo} (f):⇔@forall(x) f(f(x))=x ; {Invo} (-x)
+F(x)=-x ; @forall(x) F(F(x))=x
+{Invo} (f):⇔@forall(x) f(f(x))=x ; {Invo} (x^(2))
+F(x)=x^(2) ; @forall(x) F(F(x))=x
+{Invo} (f):⇔@forall(x) f(f(x))=x ; {Invo} (x)
+F(x)=x ; @forall(x) F(F(x))=x
+{Invo} (f):⇔@forall(x) f(f(x))=x ; {Invo} (x+1)
+F(x)=x+1 ; @forall(x) F(F(x))=x
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; c=1 ; g(x)=c abs(x) ; h(x)=x+1 ; {Idem} (g)
+c=1 ; g(x)=c abs(x) ; h(x)=x+1 ; @forall(x) g(g(x))=g(x)
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; c=1 ; g(x)=c abs(x) ; h(x)=x+1 ; {Idem} (h)
+c=1 ; g(x)=c abs(x) ; h(x)=x+1 ; @forall(x) h(h(x))=h(x)
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; {Idem} (3)
+F(x)=3 ; @forall(x) F(F(x))=F(x)
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; {Idem} (x^(2))
+F(x)=x^(2) ; @forall(x) F(F(x))=F(x)
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; {Idem} (x)
+F(x)=x ; @forall(x) F(F(x))=F(x)
+{Idem} (f):⇔@forall(x) f(f(x))=f(x) ; {Idem} (-x)
+F(x)=-x ; @forall(x) F(F(x))=F(x)
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; c=2 ; S= ⦃(x,y)∣x^(2)=y^(2)⦄ ; T= ⦃(x,y)∣abs(x-y)<=1⦄ ; {Eqv} ([-c,c],S)
+c=2 ; S= ⦃(x,y)∣x^(2)=y^(2)⦄ ; T= ⦃(x,y)∣abs(x-y)<=1⦄ ; ( @forall(x,-c,c) ((x,x)∈S))∧( @forall(x,-c,c) @forall(y,-c,c) ((x,y)∈S⇒(y,x)∈S))∧( @forall(x,-c,c) @forall(y,-c,c) @forall(z,-c,c) ((x,y)∈S∧(y,z)∈S⇒(x,z)∈S))
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; c=2 ; S= ⦃(x,y)∣x^(2)=y^(2)⦄ ; T= ⦃(x,y)∣abs(x-y)<=1⦄ ; {Eqv} ([-c,c],T)
+c=2 ; S= ⦃(x,y)∣x^(2)=y^(2)⦄ ; T= ⦃(x,y)∣abs(x-y)<=1⦄ ; ( @forall(x,-c,c) ((x,x)∈T))∧( @forall(x,-c,c) @forall(y,-c,c) ((x,y)∈T⇒(y,x)∈T))∧( @forall(x,-c,c) @forall(y,-c,c) @forall(z,-c,c) ((x,y)∈T∧(y,z)∈T⇒(x,z)∈T))
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Eqv} ([0,1], ⦃(x,y)∣abs(x-y)<=1⦄ )
+V= ⦃(x,y)∣abs(x-y)<=1⦄ ; ( @forall(x,0,1) ((x,x)∈V))∧( @forall(x,0,1) @forall(y,0,1) ((x,y)∈V⇒(y,x)∈V))∧( @forall(x,0,1) @forall(y,0,1) @forall(z,0,1) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Eqv} (ℝ, ⦃(x,y)∣x<=y⦄ )
+V= ⦃(x,y)∣x<=y⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V⇒(y,x)∈V))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Eqv} (ℝ, ⦃(x,y)∣x=y⦄ )
+V= ⦃(x,y)∣x=y⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V⇒(y,x)∈V))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Eqv} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R⇒(y,x)∈R))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Eqv} (ℝ, ⦃(x,y)∣xy>0⦄ )
+V= ⦃(x,y)∣xy>0⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V⇒(y,x)∈V))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; c=0 ; S= ⦃(x,y)∣x^(2)<=y^(2)⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; {Ord} ([c,2],S)
+c=0 ; S= ⦃(x,y)∣x^(2)<=y^(2)⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; ( @forall(x,c,2) ((x,x)∈S))∧( @forall(x,c,2) @forall(y,c,2) ((x,y)∈S∧(y,x)∈S⇒x=y))∧( @forall(x,c,2) @forall(y,c,2) @forall(z,c,2) ((x,y)∈S∧(y,z)∈S⇒(x,z)∈S))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; c=0 ; S= ⦃(x,y)∣x^(2)<=y^(2)⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; {Ord} ([c,2],T)
+c=0 ; S= ⦃(x,y)∣x^(2)<=y^(2)⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; ( @forall(x,c,2) ((x,x)∈T))∧( @forall(x,c,2) @forall(y,c,2) ((x,y)∈T∧(y,x)∈T⇒x=y))∧( @forall(x,c,2) @forall(y,c,2) @forall(z,c,2) ((x,y)∈T∧(y,z)∈T⇒(x,z)∈T))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Ord} (ℝ, ⦃(x,y)∣x<=y⦄ )
+V= ⦃(x,y)∣x<=y⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V∧(y,x)∈V⇒x=y))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Ord} (ℝ, ⦃(x,y)∣x^(2)<=y^(2)⦄ )
+V= ⦃(x,y)∣x^(2)<=y^(2)⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V∧(y,x)∈V⇒x=y))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Ord} (ℝ, ⦃(x,y)∣x>=y⦄ )
+V= ⦃(x,y)∣x>=y⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V∧(y,x)∈V⇒x=y))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Ord} (A,R):⇔( @forall(x∈A) ((x,x)∈R))∧( @forall(x∈A) @forall(y∈A) ((x,y)∈R∧(y,x)∈R⇒x=y))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) ((x,y)∈R∧(y,z)∈R⇒(x,z)∈R)) ; {Ord} (ℝ, ⦃(x,y)∣abs(x-y)<=1⦄ )
+V= ⦃(x,y)∣abs(x-y)<=1⦄ ; ( @forall(x) ((x,x)∈V))∧( @forall(x) @forall(y) ((x,y)∈V∧(y,x)∈V⇒x=y))∧( @forall(x) @forall(y) @forall(z) ((x,y)∈V∧(y,z)∈V⇒(x,z)∈V))
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; c=0 ; S= ⦃(x,y)∣x<=y+c⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; {Comp} (ℝ,S)
+c=0 ; S= ⦃(x,y)∣x<=y+c⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; @forall(x) @forall(y) (x,y)∈S∨(y,x)∈S
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; c=0 ; S= ⦃(x,y)∣x<=y+c⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; {Comp} (ℝ,T)
+c=0 ; S= ⦃(x,y)∣x<=y+c⦄ ; T= ⦃(x,y)∣y=x+1⦄ ; @forall(x) @forall(y) (x,y)∈T∨(y,x)∈T
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; {Comp} (ℝ, ⦃(x,y)∣x>=y⦄ )
+V= ⦃(x,y)∣x>=y⦄ ; @forall(x) @forall(y) (x,y)∈V∨(y,x)∈V
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; {Comp} (ℝ, ⦃(x,y)∣x=y⦄ )
+V= ⦃(x,y)∣x=y⦄ ; @forall(x) @forall(y) (x,y)∈V∨(y,x)∈V
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; {Comp} ([0,1], ⦃(x,y)∣abs(x-y)<=1⦄ )
+V= ⦃(x,y)∣abs(x-y)<=1⦄ ; @forall(x,0,1) @forall(y,0,1) (x,y)∈V∨(y,x)∈V
+{Comp} (A,R):⇔@forall(x∈A) @forall(y∈A) (x,y)∈R∨(y,x)∈R ; {Comp} ([0,2], ⦃(x,y)∣abs(x-y)<=1⦄ )
+V= ⦃(x,y)∣abs(x-y)<=1⦄ ; @forall(x,0,2) @forall(y,0,2) (x,y)∈V∨(y,x)∈V
+{UB} (A,M):⇔@forall(x∈A) x<=M ; M=2 ; S= ⦃x∣0<=x<2⦄ ; {UB} (S,M)
+M=2 ; S= ⦃x∣0<=x<2⦄ ; @forall(x∈S) x<=M
+{UB} (A,M):⇔@forall(x∈A) x<=M ; M=2 ; S= ⦃x∣0<=x<2⦄ ; {UB} (S,1)
+M=2 ; S= ⦃x∣0<=x<2⦄ ; @forall(x∈S) x<=1
+{UB} (A,M):⇔@forall(x∈A) x<=M ; {UB} (⦃1,2,5⦄,5)
+@forall(x∈⦃1,2,5⦄) x<=5
+{UB} (A,M):⇔@forall(x∈A) x<=M ; {UB} (⦃1,2,5⦄,4)
+@forall(x∈⦃1,2,5⦄) x<=4
+{UB} (A,M):⇔@forall(x∈A) x<=M ; {UB} ((-∞,0),0)
+@forall(x∈(-∞,0)) x<=0
+{UB} (A,M):⇔@forall(x∈A) x<=M ; {UB} ([0,∞),9)
+@forall(x,0,∞) x<=9
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; M=2 ; S= ⦃x∣0<=x<2⦄ ; {IsSup} (S,M)
+M=2 ; S= ⦃x∣0<=x<2⦄ ; ( @forall(x∈S) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈S) x>M- {varepsilon}
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; M=2 ; S= ⦃x∣0<=x<2⦄ ; {IsSup} (S,3)
+M=2 ; S= ⦃x∣0<=x<2⦄ ; ( @forall(x∈S) (x<=3))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈S) x>3- {varepsilon}
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; {IsSup} ((0,1),1)
+( @forall(x∈(0,1)) (x<=1))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈(0,1)) x>1- {varepsilon}
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; {IsSup} ([0,1],((1)/(2)))
+( @forall(x,0,1) (x<=(((1)/(2)))))∧ @forall({varepsilon}∈(0,∞)) @exists(x,0,1) x>(((1)/(2)))- {varepsilon}
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; {IsSup} (⦃1,2,5⦄,5)
+( @forall(x∈⦃1,2,5⦄) (x<=5))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈⦃1,2,5⦄) x>5- {varepsilon}
+{IsSup} (A,M):⇔( @forall(x∈A) (x<=M))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈A) x>M- {varepsilon} ; {IsSup} ((0,1),2)
+( @forall(x∈(0,1)) (x<=2))∧ @forall({varepsilon}∈(0,∞)) @exists(x∈(0,1)) x>2- {varepsilon}
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; M=2 ; S= ⦃x∣0<x<=2⦄ ; T= ⦃x∣3<x<5⦄ ; {Largest} (S,M)
+M=2 ; S= ⦃x∣0<x<=2⦄ ; T= ⦃x∣3<x<5⦄ ; M∈S∧ @forall(x∈S) x<=M
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; M=2 ; S= ⦃x∣0<x<=2⦄ ; T= ⦃x∣3<x<5⦄ ; {Largest} (T,5)
+M=2 ; S= ⦃x∣0<x<=2⦄ ; T= ⦃x∣3<x<5⦄ ; 5∈T∧ @forall(x∈T) x<=5
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; {Largest} (⦃1,2,5⦄,5)
+5∈⦃1,2,5⦄∧ @forall(x∈⦃1,2,5⦄) x<=5
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; {Largest} (⦃1,2,5⦄,2)
+2∈⦃1,2,5⦄∧ @forall(x∈⦃1,2,5⦄) x<=2
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; {Largest} ([0,1],1)
+1∈[0,1]∧ @forall(x,0,1) x<=1
+{Largest} (A,M):⇔M∈A∧ @forall(x∈A) x<=M ; {Largest} ([0,1),1)
+1∈[0,1)∧ @forall(x∈[0,1)) x<=1
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; c=2 ; S= ⦃x∣0<x<c⦄ ; T= ⦃x∣3<=x<c+3⦄ ; {Open} (S)
+c=2 ; S= ⦃x∣0<x<c⦄ ; T= ⦃x∣3<=x<c+3⦄ ; @forall(a∈S) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈S
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; c=2 ; S= ⦃x∣0<x<c⦄ ; T= ⦃x∣3<=x<c+3⦄ ; {Open} (T)
+c=2 ; S= ⦃x∣0<x<c⦄ ; T= ⦃x∣3<=x<c+3⦄ ; @forall(a∈T) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈T
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; {Open} ((0,1)∪(2,3))
+U=((0,1)∪(2,3)) ; @forall(a∈U) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈U
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; {Open} ((0,1])
+@forall(a∈(0,1]) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈(0,1]
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; {Open} (ℝ)
+@forall(a) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈ℝ
+{Open} (A):⇔@forall(a∈A) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈A ; {Open} (⦃0⦄)
+@forall(a∈⦃0⦄) @exists(r∈(0,∞)) @forall(x) abs(x-a)<r⇒x∈⦃0⦄
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; c=2 ; S= ⦃x∣0<=x<=c⦄ ; T= ⦃x∣3<=x<=5,x≠4⦄ ; {Closed} (S)
+c=2 ; S= ⦃x∣0<=x<=c⦄ ; T= ⦃x∣3<=x<=5,x≠4⦄ ; @forall(a) ( @forall(r∈(0,∞)) @exists(x∈S) ( abs(x-a)<r))⇒a∈S
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; c=2 ; S= ⦃x∣0<=x<=c⦄ ; T= ⦃x∣3<=x<=5,x≠4⦄ ; {Closed} (T)
+c=2 ; S= ⦃x∣0<=x<=c⦄ ; T= ⦃x∣3<=x<=5,x≠4⦄ ; @forall(a) ( @forall(r∈(0,∞)) @exists(x∈T) ( abs(x-a)<r))⇒a∈T
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Closed} (⦃1,2⦄)
+@forall(a) ( @forall(r∈(0,∞)) @exists(x∈⦃1,2⦄) ( abs(x-a)<r))⇒a∈⦃1,2⦄
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Closed} ([0,1))
+@forall(a) ( @forall(r∈(0,∞)) @exists(x∈[0,1)) ( abs(x-a)<r))⇒a∈[0,1)
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Closed} ([0,∞))
+@forall(a) ( @forall(r∈(0,∞)) @exists(x,0,∞) ( abs(x-a)<r))⇒a∈[0,∞)
+{Closed} (A):⇔@forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Closed} ((0,1)∪(1,2))
+U=((0,1)∪(1,2)) ; @forall(a) ( @forall(r∈(0,∞)) @exists(x∈U) ( abs(x-a)<r))⇒a∈U
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; c=0.5 ; S= ⦃x∣x≠c⦄ ; {Dense} (S)
+c=0.5 ; S= ⦃x∣x≠c⦄ ; @forall(x) @forall(r∈(0,∞)) @exists(a∈S) abs(x-a)<r
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; c=0.5 ; S= ⦃x∣x≠c⦄ ; {Dense} (ℤ)
+c=0.5 ; S= ⦃x∣x≠c⦄ ; @forall(x) @forall(r∈(0,∞)) @exists(a∈ℤ) abs(x-a)<r
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; {Dense} (ℚ)
+@forall(x) @forall(r∈(0,∞)) @exists(a∈ℚ) abs(x-a)<r
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; {Dense} ([0,1])
+@forall(x) @forall(r∈(0,∞)) @exists(a,0,1) abs(x-a)<r
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; {Dense} (ℝ)
+@forall(x) @forall(r∈(0,∞)) @exists(a) abs(x-a)<r
+{Dense} (A):⇔@forall(x) @forall(r∈(0,∞)) @exists(a∈A) abs(x-a)<r ; {Dense} (ℕ)
+@forall(x) @forall(r∈(0,∞)) @exists(a∈ℕ) abs(x-a)<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; p=0 ; S= ⦃x∣0<x<1∨x=3⦄ ; {Acc} (S,p)
+p=0 ; S= ⦃x∣0<x<1∨x=3⦄ ; @forall(r∈(0,∞)) @exists(x∈S) 0< abs(x-p)<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; p=0 ; S= ⦃x∣0<x<1∨x=3⦄ ; {Acc} (S,3)
+p=0 ; S= ⦃x∣0<x<1∨x=3⦄ ; @forall(r∈(0,∞)) @exists(x∈S) 0< abs(x-3)<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; {Acc} ((0,1),1)
+@forall(r∈(0,∞)) @exists(x∈(0,1)) 0< abs(x-1)<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; {Acc} ((0,1),-1)
+@forall(r∈(0,∞)) @exists(x∈(0,1)) 0< abs(x-(-1))<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; {Acc} ([0,1],((1)/(2)))
+@forall(r∈(0,∞)) @exists(x,0,1) 0< abs(x-(((1)/(2))))<r
+{Acc} (A,p):⇔@forall(r∈(0,∞)) @exists(x∈A) 0< abs(x-p)<r ; {Acc} (⦃1,2⦄,1)
+@forall(r∈(0,∞)) @exists(x∈⦃1,2⦄) 0< abs(x-1)<r
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; p=3 ; S= ⦃x∣0<x<=1∨x=3⦄ ; {Alone} (S,p)
+p=3 ; S= ⦃x∣0<x<=1∨x=3⦄ ; p∈S∧ @exists(r∈(0,∞)) @forall(x∈S) abs(x-p)<r⇒x=p
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; p=3 ; S= ⦃x∣0<x<=1∨x=3⦄ ; {Alone} (S,1)
+p=3 ; S= ⦃x∣0<x<=1∨x=3⦄ ; 1∈S∧ @exists(r∈(0,∞)) @forall(x∈S) abs(x-1)<r⇒x=1
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; {Alone} (⦃1,2⦄,1)
+1∈⦃1,2⦄∧ @exists(r∈(0,∞)) @forall(x∈⦃1,2⦄) abs(x-1)<r⇒x=1
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; {Alone} ([0,1],0)
+0∈[0,1]∧ @exists(r∈(0,∞)) @forall(x,0,1) abs(x-0)<r⇒x=0
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; {Alone} ([0,1]∪⦃2⦄,2)
+U=([0,1]∪⦃2⦄) ; 2∈U∧ @exists(r∈(0,∞)) @forall(x∈U) abs(x-2)<r⇒x=2
+{Alone} (A,p):⇔p∈A∧ @exists(r∈(0,∞)) @forall(x∈A) abs(x-p)<r⇒x=p ; {Alone} (⦃1,2⦄,3)
+3∈⦃1,2⦄∧ @exists(r∈(0,∞)) @forall(x∈⦃1,2⦄) abs(x-3)<r⇒x=3
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; c=1 ; S= ⦃x∣0<=x<=c∨1<=x<=2⦄ ; T= ⦃x∣3<=x<=4∨5<=x<=6⦄ ; {Convex} (S)
+c=1 ; S= ⦃x∣0<=x<=c∨1<=x<=2⦄ ; T= ⦃x∣3<=x<=4∨5<=x<=6⦄ ; @forall(a∈S) @forall(b∈S) @forall(s,0,1) (1-s)a+sb∈S
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; c=1 ; S= ⦃x∣0<=x<=c∨1<=x<=2⦄ ; T= ⦃x∣3<=x<=4∨5<=x<=6⦄ ; {Convex} (T)
+c=1 ; S= ⦃x∣0<=x<=c∨1<=x<=2⦄ ; T= ⦃x∣3<=x<=4∨5<=x<=6⦄ ; @forall(a∈T) @forall(b∈T) @forall(s,0,1) (1-s)a+sb∈T
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; {Convex} ((0,1])
+@forall(a∈(0,1]) @forall(b∈(0,1]) @forall(s,0,1) (1-s)a+sb∈(0,1]
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; {Convex} (⦃1,2⦄)
+@forall(a∈⦃1,2⦄) @forall(b∈⦃1,2⦄) @forall(s,0,1) (1-s)a+sb∈⦃1,2⦄
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; {Convex} ([0,∞))
+@forall(a,0,∞) @forall(b,0,∞) @forall(s,0,1) (1-s)a+sb∈[0,∞)
+{Convex} (A):⇔@forall(a∈A) @forall(b∈A) @forall(s,0,1) (1-s)a+sb∈A ; {Convex} ((0,1)∪(1,2))
+U=((0,1)∪(1,2)) ; @forall(a∈U) @forall(b∈U) @forall(s,0,1) (1-s)a+sb∈U
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; c=1 ; S= ⦃x∣0<=x<=c∨x=3⦄ ; T= ⦃x∣4<x<=5⦄ ; {Cpt} (S)
+c=1 ; S= ⦃x∣0<=x<=c∨x=3⦄ ; T= ⦃x∣4<x<=5⦄ ; ( @exists(M∈(0,∞)) @forall(x∈S) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈S) ( abs(x-a)<r))⇒a∈S
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; c=1 ; S= ⦃x∣0<=x<=c∨x=3⦄ ; T= ⦃x∣4<x<=5⦄ ; {Cpt} (T)
+c=1 ; S= ⦃x∣0<=x<=c∨x=3⦄ ; T= ⦃x∣4<x<=5⦄ ; ( @exists(M∈(0,∞)) @forall(x∈T) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈T) ( abs(x-a)<r))⇒a∈T
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Cpt} (⦃1,2,5⦄)
+( @exists(M∈(0,∞)) @forall(x∈⦃1,2,5⦄) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈⦃1,2,5⦄) ( abs(x-a)<r))⇒a∈⦃1,2,5⦄
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Cpt} ([0,∞))
+( @exists(M∈(0,∞)) @forall(x,0,∞) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x,0,∞) ( abs(x-a)<r))⇒a∈[0,∞)
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Cpt} ([-1,1])
+( @exists(M∈(0,∞)) @forall(x,-1,1) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x,-1,1) ( abs(x-a)<r))⇒a∈[-1,1]
+{Cpt} (A):⇔( @exists(M∈(0,∞)) @forall(x∈A) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈A) ( abs(x-a)<r))⇒a∈A ; {Cpt} ((0,1))
+( @exists(M∈(0,∞)) @forall(x∈(0,1)) ( abs(x)<=M))∧ @forall(a) ( @forall(r∈(0,∞)) @exists(x∈(0,1)) ( abs(x-a)<r))⇒a∈(0,1)
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; c=1 ; {Metric} (c abs(x-y))
+c=1 ; F(x,y)=c abs(x-y) ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; c=1 ; {Metric} ((x-y)^(2))
+c=1 ; F(x,y)=(x-y)^(2) ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; {Metric} (3 abs(x-y))
+F(x,y)=3 abs(x-y) ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; {Metric} ( abs(x^(2)-y^(2)))
+F(x,y)= abs(x^(2)-y^(2)) ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; {Metric} ( abs(2x-2y))
+F(x,y)= abs(2x-2y) ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Metric} (d):⇔( @forall(x) @forall(y) (d(x,y)>=0∧(d(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (d(x,y)=d(y,x)))∧( @forall(x) @forall(y) @forall(z) (d(x,z)<=d(x,y)+d(y,z))) ; {Metric} (x-y)
+F(x,y)=x-y ; ( @forall(x) @forall(y) (F(x,y)>=0∧(F(x,y)=0⇔x=y)))∧( @forall(x) @forall(y) (F(x,y)=F(y,x)))∧( @forall(x) @forall(y) @forall(z) (F(x,z)<=F(x,y)+F(y,z)))
+{Symm} (A):⇔A^(T)=A ; c=2 ; S= ⟦1,c;2,1⟧ ; T= ⟦0,-1;1,0⟧ ; {Symm} (S)
+{Symm} (A):⇔A^(T)=A ; c=2 ; S= ⟦1,c;2,1⟧ ; T= ⟦0,-1;1,0⟧ ; {Symm} (T)
+{Symm} (A):⇔A^(T)=A ; {Symm} ( ⟦0,5;5,2⟧ )
+{Symm} (A):⇔A^(T)=A ; {Symm} ( ⟦0,5;-5,2⟧ )
+{Symm} (A):⇔A^(T)=A ; {Symm} ( ⟦1,2,3;2,4,5;3,5,6⟧ )
+{Symm} (A):⇔A^(T)=A ; {Symm} ( ⟦1,2,3;2,4,5;3,0,6⟧ )
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; c=1 ; S= ⟦2,c;c,2⟧ ; T= ⟦1,2;2,1⟧ ; {PosDef} (S)
+c=1 ; S= ⟦2,c;c,2⟧ ; T= ⟦1,2;2,1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Sv)>0
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; c=1 ; S= ⟦2,c;c,2⟧ ; T= ⟦1,2;2,1⟧ ; {PosDef} (T)
+c=1 ; S= ⟦2,c;c,2⟧ ; T= ⟦1,2;2,1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Tv)>0
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; {PosDef} ( ⟦1,0;0,1⟧ )
+M= ⟦1,0;0,1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Mv)>0
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; {PosDef} ( ⟦1,1;1,1⟧ )
+M= ⟦1,1;1,1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Mv)>0
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; {PosDef} ( ⟦3,-1;-1,2⟧ )
+M= ⟦3,-1;-1,2⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Mv)>0
+{PosDef} (A):⇔@forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0 ; {PosDef} ( ⟦1,0;0,-1⟧ )
+M= ⟦1,0;0,-1⟧ ; @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Mv)>0
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; c=1 ; S= ⟦2,1;1,2⟧ ; B= ⟦1,2+c;c,1+2c⟧ ; {EigVec} (S,(1,c))
+c=1 ; S= ⟦2,1;1,2⟧ ; B= ⟦1,2+c;c,1+2c⟧ ; @norm((1,c)) >0∧ @exists(k) S(1,c)=k(1,c)
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; c=1 ; S= ⟦2,1;1,2⟧ ; B= ⟦1,2+c;c,1+2c⟧ ; {EigVec} (S,(1,0))
+c=1 ; S= ⟦2,1;1,2⟧ ; B= ⟦1,2+c;c,1+2c⟧ ; @norm((1,0)) >0∧ @exists(k) S(1,0)=k(1,0)
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; {EigVec} ( ⟦2,0;0,5⟧ ,(0,1))
+M= ⟦2,0;0,5⟧ ; @norm((0,1)) >0∧ @exists(k) M(0,1)=k(0,1)
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; {EigVec} ( ⟦2,0;0,5⟧ ,(1,1))
+M= ⟦2,0;0,5⟧ ; @norm((1,1)) >0∧ @exists(k) M(1,1)=k(1,1)
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; {EigVec} ( ⟦1,1;0,1⟧ ,(1,0))
+M= ⟦1,1;0,1⟧ ; @norm((1,0)) >0∧ @exists(k) M(1,0)=k(1,0)
+{EigVec} (A,v):⇔@norm(v) >0∧ @exists(k) Av=kv ; {EigVec} ( ⟦2,0;0,5⟧ ,(0,0))
+M= ⟦2,0;0,5⟧ ; @norm((0,0)) >0∧ @exists(k) M(0,0)=k(0,0)
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; k=3 ; S= ⟦2,1;1,2⟧ ; {EigVal} (S,k)
+k=3 ; S= ⟦2,1;1,2⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Sv=kv
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; k=3 ; S= ⟦2,1;1,2⟧ ; {EigVal} (S,2)
+k=3 ; S= ⟦2,1;1,2⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Sv=2v
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; {EigVal} ( ⟦2,0;0,5⟧ ,5)
+M= ⟦2,0;0,5⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Mv=5v
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; {EigVal} ( ⟦2,0;0,5⟧ ,3)
+M= ⟦2,0;0,5⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Mv=3v
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; {EigVal} ( ⟦1,1;1,1⟧ ,0)
+M= ⟦1,1;1,1⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Mv=0v
+{EigVal} (A,k):⇔@exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Av=kv ; {EigVal} ( ⟦0,-1;1,0⟧ ,1)
+M= ⟦0,-1;1,0⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0∧Mv=1v
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; c=2 ; B= ⟦2,1;1,c⟧ ; C= ⟦-1,-2;-1,-2⟧ ; {Indep} ((2,1),(1,c))
+c=2 ; B= ⟦2,1;1,c⟧ ; C= ⟦-1,-2;-1,-2⟧ ; @forall(a) @forall(b) @norm(a(2,1)+b(1,c)) =0⇒a=0∧b=0
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; c=2 ; B= ⟦2,1;1,c⟧ ; C= ⟦-1,-2;-1,-2⟧ ; {Indep} ((-1,-1),(-2,-2))
+c=2 ; B= ⟦2,1;1,c⟧ ; C= ⟦-1,-2;-1,-2⟧ ; @forall(a) @forall(b) @norm(a(-1,-1)+b(-2,-2)) =0⇒a=0∧b=0
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; {Indep} ((1,0),(1,1))
+@forall(a) @forall(b) @norm(a(1,0)+b(1,1)) =0⇒a=0∧b=0
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; {Indep} ((1,2),(2,4))
+@forall(a) @forall(b) @norm(a(1,2)+b(2,4)) =0⇒a=0∧b=0
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; {Indep} ((1,2),(2,1))
+@forall(a) @forall(b) @norm(a(1,2)+b(2,1)) =0⇒a=0∧b=0
+{Indep} (u,v):⇔@forall(a) @forall(b) @norm(au+bv) =0⇒a=0∧b=0 ; {Indep} ((1,1),(0,0))
+@forall(a) @forall(b) @norm(a(1,1)+b(0,0)) =0⇒a=0∧b=0
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; c=-1 ; B= ⟦2,c;1,2⟧ ; C= ⟦-1,2;-2,-1.5⟧ ; {Orth} ((2,1),(c,2))
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; c=-1 ; B= ⟦2,c;1,2⟧ ; C= ⟦-1,2;-2,-1.5⟧ ; {Orth} ((-1,-2),(2,-1.5))
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; {Orth} ((1,2),(-2,1))
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; {Orth} ((1,2),(2,1))
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; {Orth} ((3,0),(0,5))
+{Orth} (u,v):⇔u_1v_1+u_2v_2=0 ; {Orth} ((1,1),(1,0))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; c=1 ; B= ⟦((3)/(5)),-((4c)/(5));((4)/(5)),((3c)/(5))⟧ ; C= ⟦1,((3)/(5));0,-((4)/(5))⟧ ; {ON} ((((3)/(5)),((4)/(5))),(-((4c)/(5)),((3c)/(5))))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; c=1 ; B= ⟦((3)/(5)),-((4c)/(5));((4)/(5)),((3c)/(5))⟧ ; C= ⟦1,((3)/(5));0,-((4)/(5))⟧ ; {ON} ((1,0),(((3)/(5)),-((4)/(5))))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; {ON} ((1,0),(0,-1))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; {ON} ((1,1),(1,-1))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; {ON} ((0,1),(1,0))
+{ON} (u,v):⇔@norm(u) =1∧ @norm(v) =1∧u_1v_1+u_2v_2=0 ; {ON} ((1,0),(1,0))
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; c=2 ; g(x)=cx ; h(x)=x+1 ; {Lin} (g)
+c=2 ; g(x)=cx ; h(x)=x+1 ; ( @forall(x) @forall(y) (g(x+y)=g(x)+g(y)))∧ @forall(a) @forall(x) g(ax)=ag(x)
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; c=2 ; g(x)=cx ; h(x)=x+1 ; {Lin} (h)
+c=2 ; g(x)=cx ; h(x)=x+1 ; ( @forall(x) @forall(y) (h(x+y)=h(x)+h(y)))∧ @forall(a) @forall(x) h(ax)=ah(x)
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; {Lin} (-x)
+F(x)=-x ; ( @forall(x) @forall(y) (F(x+y)=F(x)+F(y)))∧ @forall(a) @forall(x) F(ax)=aF(x)
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; {Lin} (x^(2))
+F(x)=x^(2) ; ( @forall(x) @forall(y) (F(x+y)=F(x)+F(y)))∧ @forall(a) @forall(x) F(ax)=aF(x)
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; {Lin} (0)
+F(x)=0 ; ( @forall(x) @forall(y) (F(x+y)=F(x)+F(y)))∧ @forall(a) @forall(x) F(ax)=aF(x)
+{Lin} (f):⇔( @forall(x) @forall(y) (f(x+y)=f(x)+f(y)))∧ @forall(a) @forall(x) f(ax)=af(x) ; {Lin} ( abs(x))
+F(x)= abs(x) ; ( @forall(x) @forall(y) (F(x+y)=F(x)+F(y)))∧ @forall(a) @forall(x) F(ax)=aF(x)
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; c=1 ; {Assoc} (x+y+cxy)
+c=1 ; F(x,y)=x+y+cxy ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; c=1 ; {Assoc} (x-y)
+c=1 ; F(x,y)=x-y ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; {Assoc} (xy)
+F(x,y)=xy ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; {Assoc} (((x+y)/(2)))
+F(x,y)=((x+y)/(2)) ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; {Assoc} ( max (x,y))
+F(x,y)= max (x,y) ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Assoc} (f):⇔@forall(x) @forall(y) @forall(z) f(f(x,y),z)=f(x,f(y,z)) ; {Assoc} (x+2y)
+F(x,y)=x+2y ; @forall(x) @forall(y) @forall(z) F(F(x,y),z)=F(x,F(y,z))
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; c=2 ; {Comm} (cx+2y)
+c=2 ; F(x,y)=cx+2y ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; c=2 ; {Comm} (x-y)
+c=2 ; F(x,y)=x-y ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; {Comm} (xy)
+F(x,y)=xy ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; {Comm} (x+2y)
+F(x,y)=x+2y ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; {Comm} ( abs(x-y))
+F(x,y)= abs(x-y) ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Comm} (f):⇔@forall(x) @forall(y) f(x,y)=f(y,x) ; {Comm} (x)
+F(x,y)=x ; @forall(x) @forall(y) F(x,y)=F(y,x)
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; c=0 ; {Unit} (x+y+xy,c)
+c=0 ; F(x,y)=x+y+xy ; @forall(x) F(c,x)=x∧F(x,c)=x
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; c=0 ; {Unit} (x-y,0)
+c=0 ; F(x,y)=x-y ; @forall(x) F(0,x)=x∧F(x,0)=x
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; {Unit} (xy,1)
+F(x,y)=xy ; @forall(x) F(1,x)=x∧F(x,1)=x
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; {Unit} (xy,0)
+F(x,y)=xy ; @forall(x) F(0,x)=x∧F(x,0)=x
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; {Unit} (x+y-3,3)
+F(x,y)=x+y-3 ; @forall(x) F(3,x)=x∧F(x,3)=x
+{Unit} (f,u):⇔@forall(x) f(u,x)=x∧f(x,u)=x ; {Unit} ( max (x,y),0)
+F(x,y)= max (x,y) ; @forall(x) F(0,x)=x∧F(x,0)=x
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; c=1 ; {Hom} (e^(x),x+y,cxy)
+c=1 ; F(x)=e^(x) ; G(x,y)=x+y ; H(x,y)=cxy ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; c=1 ; {Hom} (x^(2),x+y,x+y)
+c=1 ; F(x)=x^(2) ; G(x,y)=x+y ; H(x,y)=x+y ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; {Hom} (x^(2),xy,xy)
+F(x)=x^(2) ; G(x,y)=xy ; H(x,y)=xy ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; {Hom} (x+1,x+y,x+y)
+F(x)=x+1 ; G(x,y)=x+y ; H(x,y)=x+y ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; {Hom} (3x,x+y,x+y)
+F(x)=3x ; G(x,y)=x+y ; H(x,y)=x+y ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Hom} (f,g,h):⇔@forall(x) @forall(y) f(g(x,y))=h(f(x),f(y)) ; {Hom} (2x,xy,xy)
+F(x)=2x ; G(x,y)=xy ; H(x,y)=xy ; @forall(x) @forall(y) F(G(x,y))=H(F(x),F(y))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; c=0 ; {Group} (⦃0,1,2⦄, mod (x+y,3),c)
+c=0 ; G(x,y)= mod (x+y,3) ; ( @forall(x∈⦃0,1,2⦄) @forall(y∈⦃0,1,2⦄) (G(x,y)∈⦃0,1,2⦄))∧( @forall(x∈⦃0,1,2⦄) @forall(y∈⦃0,1,2⦄) @forall(z∈⦃0,1,2⦄) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈⦃0,1,2⦄) (G(c,x)=x∧G(x,c)=x))∧( @forall(x∈⦃0,1,2⦄) @exists(y∈⦃0,1,2⦄) (G(x,y)=c∧G(y,x)=c))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; c=0 ; {Group} (⦃0,1,2,3⦄, mod (xy,4),1)
+c=0 ; G(x,y)= mod (xy,4) ; ( @forall(x∈⦃0,1,2,3⦄) @forall(y∈⦃0,1,2,3⦄) (G(x,y)∈⦃0,1,2,3⦄))∧( @forall(x∈⦃0,1,2,3⦄) @forall(y∈⦃0,1,2,3⦄) @forall(z∈⦃0,1,2,3⦄) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈⦃0,1,2,3⦄) (G(1,x)=x∧G(x,1)=x))∧( @forall(x∈⦃0,1,2,3⦄) @exists(y∈⦃0,1,2,3⦄) (G(x,y)=1∧G(y,x)=1))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} (ℤ,x+y,0)
+G(x,y)=x+y ; ( @forall(x∈ℤ) @forall(y∈ℤ) (G(x,y)∈ℤ))∧( @forall(x∈ℤ) @forall(y∈ℤ) @forall(z∈ℤ) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈ℤ) (G(0,x)=x∧G(x,0)=x))∧( @forall(x∈ℤ) @exists(y∈ℤ) (G(x,y)=0∧G(y,x)=0))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} (ℕ,x+y,0)
+G(x,y)=x+y ; ( @forall(x∈ℕ) @forall(y∈ℕ) (G(x,y)∈ℕ))∧( @forall(x∈ℕ) @forall(y∈ℕ) @forall(z∈ℕ) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈ℕ) (G(0,x)=x∧G(x,0)=x))∧( @forall(x∈ℕ) @exists(y∈ℕ) (G(x,y)=0∧G(y,x)=0))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} (⦃1,-1⦄,xy,1)
+G(x,y)=xy ; ( @forall(x∈⦃1,-1⦄) @forall(y∈⦃1,-1⦄) (G(x,y)∈⦃1,-1⦄))∧( @forall(x∈⦃1,-1⦄) @forall(y∈⦃1,-1⦄) @forall(z∈⦃1,-1⦄) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈⦃1,-1⦄) (G(1,x)=x∧G(x,1)=x))∧( @forall(x∈⦃1,-1⦄) @exists(y∈⦃1,-1⦄) (G(x,y)=1∧G(y,x)=1))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} (ℝ,xy,1)
+G(x,y)=xy ; ( @forall(x) @forall(y) (G(x,y)∈ℝ))∧( @forall(x) @forall(y) @forall(z) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x) (G(1,x)=x∧G(x,1)=x))∧( @forall(x) @exists(y) (G(x,y)=1∧G(y,x)=1))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} ((0,∞),xy,1)
+G(x,y)=xy ; ( @forall(x∈(0,∞)) @forall(y∈(0,∞)) (G(x,y)∈(0,∞)))∧( @forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈(0,∞)) (G(1,x)=x∧G(x,1)=x))∧( @forall(x∈(0,∞)) @exists(y∈(0,∞)) (G(x,y)=1∧G(y,x)=1))
+{Group} (A,f,u):⇔( @forall(x∈A) @forall(y∈A) (f(x,y)∈A))∧( @forall(x∈A) @forall(y∈A) @forall(z∈A) (f(f(x,y),z)=f(x,f(y,z))))∧( @forall(x∈A) (f(u,x)=x∧f(x,u)=x))∧( @forall(x∈A) @exists(y∈A) (f(x,y)=u∧f(y,x)=u)) ; {Group} (⦃0,1⦄,x+y,0)
+G(x,y)=x+y ; ( @forall(x∈⦃0,1⦄) @forall(y∈⦃0,1⦄) (G(x,y)∈⦃0,1⦄))∧( @forall(x∈⦃0,1⦄) @forall(y∈⦃0,1⦄) @forall(z∈⦃0,1⦄) (G(G(x,y),z)=G(x,G(y,z))))∧( @forall(x∈⦃0,1⦄) (G(0,x)=x∧G(x,0)=x))∧( @forall(x∈⦃0,1⦄) @exists(y∈⦃0,1⦄) (G(x,y)=0∧G(y,x)=0))
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; a=3 ; {Divides} (a,12)
+a=3 ; @exists(k∈ℤ) (12)=ak
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; a=3 ; {Divides} (5,12)
+a=3 ; @exists(k∈ℤ) (12)=5k
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; {Divides} (-2,6)
+@exists(k∈ℤ) 6=(-2)k
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; {Divides} (4,6)
+@exists(k∈ℤ) 6=4k
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; {Divides} (7,0)
+@exists(k∈ℤ) 0=7k
+{Divides} (a,b):⇔@exists(k∈ℤ) b=ak ; {Divides} (0,3)
+@exists(k∈ℤ) 3=0k
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; m=7 ; {Prime} (m)
+m=7 ; m>1∧ ¬ @exists(d∈ℕ) 1<d∧d<m∧d∣m
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; m=7 ; {Prime} (91)
+m=7 ; (91)>1∧ ¬ @exists(d∈ℕ) 1<d∧d<(91)∧d∣(91)
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; {Prime} (2)
+2>1∧ ¬ @exists(d∈ℕ) 1<d∧d<2∧d∣2
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; {Prime} (1)
+1>1∧ ¬ @exists(d∈ℕ) 1<d∧d<1∧d∣1
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; {Prime} (97)
+(97)>1∧ ¬ @exists(d∈ℕ) 1<d∧d<(97)∧d∣(97)
+{Prime} (n):⇔n>1∧ ¬ @exists(d∈ℕ) 1<d∧d<n∧d∣n ; {Prime} (9)
+9>1∧ ¬ @exists(d∈ℕ) 1<d∧d<9∧d∣9
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; m=5 ; {Coprime} (m,12)
+m=5 ; @forall(d∈ℕ) d∣m∧d∣(12)⇒d=1
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; m=5 ; {Coprime} (9,12)
+m=5 ; @forall(d∈ℕ) d∣9∧d∣(12)⇒d=1
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; {Coprime} (4,9)
+@forall(d∈ℕ) d∣4∧d∣9⇒d=1
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; {Coprime} (4,6)
+@forall(d∈ℕ) d∣4∧d∣6⇒d=1
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; {Coprime} (8,15)
+@forall(d∈ℕ) d∣8∧d∣(15)⇒d=1
+{Coprime} (a,b):⇔@forall(d∈ℕ) d∣a∧d∣b⇒d=1 ; {Coprime} (15,21)
+@forall(d∈ℕ) d∣(15)∧d∣(21)⇒d=1
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; m=6 ; {Perfect} (m)
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; m=6 ; {Perfect} (12)
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; {Perfect} (28)
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; {Perfect} (8)
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; {Perfect} (496)
+{Perfect} (n):⇔@sumset(d; d∣n) d=2n ; {Perfect} (1)
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; m=8 ; {Cong} (m,2,3)
+m=8 ; @exists(k∈ℤ) m-2=k3
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; m=8 ; {Cong} (8,2,4)
+m=8 ; @exists(k∈ℤ) 8-2=k4
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (17,5,12)
+@exists(k∈ℤ) (17)-5=k(12)
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (17,5,7)
+@exists(k∈ℤ) (17)-5=k7
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (-1,2,3)
+@exists(k∈ℤ) (-1)-2=k3
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (5,5,0)
+@exists(k∈ℤ) 5-5=k0
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (5,4,0)
+@exists(k∈ℤ) 5-4=k0
+{Cong} (a,b,n):⇔@exists(k∈ℤ) a-b=kn ; {Cong} (1,0,2)
+@exists(k∈ℤ) 1-0=k2
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; c=0.1 ; g(x)=((1)/(4))+c(x-((3)/(2))) ; h(x)=((x)/(5)) ; {Dist} (g)
+c=0.1 ; g(x)=((1)/(4))+c(x-((3)/(2))) ; h(x)=((x)/(5)) ; ( @forall(k∈⦃0,1,2,3⦄) (g(k)>=0))∧ @sum(k,0,3) g(k)=1
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; c=0.1 ; g(x)=((1)/(4))+c(x-((3)/(2))) ; h(x)=((x)/(5)) ; {Dist} (h)
+c=0.1 ; g(x)=((1)/(4))+c(x-((3)/(2))) ; h(x)=((x)/(5)) ; ( @forall(k∈⦃0,1,2,3⦄) (h(k)>=0))∧ @sum(k,0,3) h(k)=1
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; {Dist} (((x)/(6)))
+F(x)=((x)/(6)) ; ( @forall(k∈⦃0,1,2,3⦄) (F(k)>=0))∧ @sum(k,0,3) F(k)=1
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; {Dist} (((x-1)/(2)))
+F(x)=((x-1)/(2)) ; ( @forall(k∈⦃0,1,2,3⦄) (F(k)>=0))∧ @sum(k,0,3) F(k)=1
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; b(k)=((1)/(8)) nCr(3,k) ; {Dist} (b)
+b(k)=((1)/(8)) nCr(3,k) ; ( @forall(k∈⦃0,1,2,3⦄) (b(k)>=0))∧ @sum(k,0,3) b(k)=1
+{Dist} (p):⇔( @forall(k∈⦃0,1,2,3⦄) (p(k)>=0))∧ @sum(k,0,3) p(k)=1 ; {Dist} (1)
+F(x)=1 ; ( @forall(k∈⦃0,1,2,3⦄) (F(k)>=0))∧ @sum(k,0,3) F(k)=1
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; m=1.5 ; g(k)=((1)/(8)) nCr(3,k) ; {Mean} (g,m)
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; m=1.5 ; g(k)=((1)/(8)) nCr(3,k) ; {Mean} (g,1)
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; {Mean} (((1)/(4)),((3)/(2)))
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; {Mean} (((x)/(6)),2)
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; {Mean} (((x)/(6)),((7)/(3)))
+{Mean} (p,m):⇔@sum(k,0,3) k p(k)=m ; {Mean} (((1)/(4)),1)
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; c=0 ; {IndepP} (((1)/(4))+c(1-2x)(1-2y))
+c=0 ; F(x,y)=((1)/(4))+c(1-2x)(1-2y) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; c=0 ; {IndepP} (((x+y)/(4)))
+c=0 ; F(x,y)=((x+y)/(4)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; {IndepP} ((((1+x)(1+2y))/(12)))
+F(x,y)=(((1+x)(1+2y))/(12)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; {IndepP} (((1+xy)/(5)))
+F(x,y)=((1+xy)/(5)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; {IndepP} (((1+x)/(6)))
+F(x,y)=((1+x)/(6)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))
+{IndepP} (p):⇔@forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j)) ; {IndepP} (((1-xy)/(3)))
+F(x,y)=((1-xy)/(3)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) F(i,j)=(F(i,0)+F(i,1))(F(0,j)+F(1,j))

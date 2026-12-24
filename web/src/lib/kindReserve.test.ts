@@ -1,5 +1,5 @@
 // 平衡点の種類の文の行の高さを先に取る写し（文書 18 の区切りの決めごと 2。kindReserve.ts）のテスト。実行: npm test
-import { LONGEST_KIND_TEXTS, kindGhosts, kindText } from './kindReserve.ts'
+import { LONGEST_KIND_TEXTS, kindGhosts, kindText, truthGhosts } from './kindReserve.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -49,6 +49,15 @@ check('説明が無い', kindGhosts(undefined, true), undefined)
 // 前に種類の文が出た式（1 次式でなくなった）は、ms の前に足した写しで高さを保つ
 check('前に出た式', kindGhosts('ベクトル場 · 36 本の矢印 · 144 個の三角形 · 1 ms', true)![1], `ベクトル場 · 36 本の矢印 · 0000144 個の三角形 · ${LONGEST_KIND_TEXTS[1]} · 1 ms`)
 check('前に出た式（ms なし）', kindGhosts('ベクトル場 · 36 本の矢印', true)![1], `ベクトル場 · 36 本の矢印 · ${LONGEST_KIND_TEXTS[1]}`)
+
+// 真偽の行（文書 31 の LF8）: 本当の説明のどれよりも短くない。スライダーを使わない行・ほかの行には置かない
+for (const t of ['成り立つ（真）（a = 1 のとき） · 8 ms', '成り立たない（偽）（a = 0 のとき）。反例: ε = 1 · 8 ms', '真か偽か、この方法では決められません（a = 0.5 のとき） · 8 ms', '調べた 16 個の値では成り立つ（全部で成り立つかは決められません） · 8 ms']) {
+  const ghost = truthGhosts(t, ['a'])
+  check(`真偽の行の写し: ${t}`, [ghost?.length, ghost?.[0].endsWith(' · 8 ms'), width(ghost?.[0] ?? '') >= width(t) || t.startsWith('調べた')], [1, true, true])
+  check(`スライダーを使わない: ${t}`, truthGhosts(t, []), undefined)
+}
+check('ほかの行', truthGhosts('y = f(x) · 401 個の点 · 20 ms', ['a']), undefined)
+check('説明が無い真偽の行', truthGhosts(undefined, ['a']), undefined)
 
 if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)
 console.log('kindReserve: 全部通った')

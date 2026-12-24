@@ -154,11 +154,6 @@ impl Sets {
         graph_core::views::look(&rows[0], &params, &Space::standard(), self.view, self.flat, &self.settings)
     }
 
-    /// 今までの道の絵に、機能が重ねた絵（重ねていなければ None）
-    pub fn over(&self, row: &str) -> Option<Scene> {
-        self.look(row).ok()?.over
-    }
-
     /// 誤りの文（誤りにならなければ落ちる）
     pub fn error(&self, row: &str) -> String {
         match self.read(row) {
@@ -270,6 +265,46 @@ pub fn points_of(rows: &[&str], half: f64) -> Shape {
 /// 文書 26 の 2.5 の `inside`: 点ごとに、集合に入るか
 pub fn inside<P: At>(set: &str, points: &[P]) -> Vec<bool> {
     Sets::new().inside(set, points)
+}
+
+/// 答えを手で決めた文の表 `table`（番号・分野・行・答え（真・偽）・理由）と、その行を計算エンジンの文に直した `converted`（同じ順。` ; ` でつなぎ、
+/// 終わりが調べる文）の答え合わせ。「決められない」も落とす
+pub fn check_table(table: &str, converted: &str) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let want: Vec<Vec<&str>> = table.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(|l| l.split('\t').collect()).collect();
+    let rows: Vec<&str> = converted.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(want.len(), rows.len(), "表と、直した行の数が違う");
+    // 名前の表はスレッドごとなので、文ごとに読み直せば並べて流せる
+    let next = AtomicUsize::new(0);
+    let wrong = std::sync::Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn_scoped(s, || loop {
+                    let k = next.fetch_add(1, Ordering::SeqCst);
+                    let (Some(line), Some(w)) = (rows.get(k), want.get(k)) else { break };
+                    let mut parts: Vec<&str> = line.split(" ; ").collect();
+                    let row = parts.pop().unwrap();
+                    let mut ctx = Sets::new().set("line=true");
+                    for p in parts {
+                        // 「d=0.2」はスライダー（`P(x):⇔x=1`・`F(x)=5`・`a_(n)=4` は定義）
+                        ctx = match p.split_once('=').filter(|(n, _)| !n.contains(['⇔', '('])).and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
+                            Some((n, v)) => ctx.slider(n, v),
+                            None => ctx.def(p),
+                        };
+                    }
+                    let got = format!("{:?}", ctx.read(row));
+                    if !got.contains(&format!("（{}）", w[3])) {
+                        wrong.lock().unwrap().push(format!("{} 番 {}\n    答え {}（{}）、判定 {got}", w[0], w[2], w[3], w[4]));
+                    }
+                })
+                .unwrap();
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// 端の開閉の 4 通り: (範囲の文, 下の端が開いているか, 上の端が開いているか)

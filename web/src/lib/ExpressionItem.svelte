@@ -74,7 +74,7 @@
   import type { PaneFieldsView, PanePlaceView } from './paramPane'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
-  import { kindGhosts, kindText } from './kindReserve'
+  import { kindGhosts, kindText, truthGhosts } from './kindReserve'
   import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
@@ -1275,7 +1275,7 @@
     if (item.unfinished && info && (busyInfo?.latex !== item.latex || busyInfo.info.length < info.length)) busyInfo = { latex: item.latex, info }
   })
   const infoGhosts = $derived(
-    kindGhosts(item.info, kindSeenLatex === item.latex) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined),
+    kindGhosts(item.info, kindSeenLatex === item.latex) ?? truthGhosts(item.info, item.usedParams) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined),
   )
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [

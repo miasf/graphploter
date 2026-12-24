@@ -3,7 +3,7 @@
 //! （[`super::kinds`]・[`super::body`]）。連続・単射・開集合などを、ここは知らない
 
 use super::body::{fill, Scan};
-use super::kinds::Taken;
+use super::kinds::{interval, Taken, KINDS};
 use super::{Slot, Template, World, DEPTH};
 use crate::parser::{Rel, Tok};
 
@@ -69,7 +69,15 @@ impl World<'_> {
         if !used.contains(name) {
             used.push(name.clone());
         }
-        let args: Vec<String> = args.iter().map(|a| self.text(a, locals, used)).collect::<Result<_, _>>()?;
+        let mut args: Vec<String> = args.iter().map(|a| self.text(a, locals, used)).collect::<Result<_, _>>()?;
+        // 関数・数列の所に渡した式 `x^2`・`1/n` は、`x↦x^2`・`n↦1/n` と同じ
+        let mut outer: Vec<String> = scan.bound_at(at).into_iter().collect();
+        outer.extend(locals.iter().cloned());
+        for (j, a) in args.iter_mut().enumerate() {
+            if let Some(f) = self.as_function(name, j, a, &outer)? {
+                *a = f;
+            }
+        }
         // 名前の無い関数 `x↦ax` は、使う所 `f(b)` へ値を入れる（a がこの場所だけの文字でもよいように）
         let t = &self.templates[name];
         let (params, mut body) = (t.params.clone(), t.body.from(0));
@@ -114,6 +122,67 @@ impl World<'_> {
         let text = self.text(&filled.text, locals, used);
         self.depth -= 1;
         Ok(Some((text?, end)))
+    }
+
+    /// 引数 `j` が関数か数列として使われていて、渡したものが数の式なら、名前の無い関数 `x↦…`・`(x,y)↦…`・`n↦…` の文。
+    /// `outer` は、呼び出しの外の ∀・∃ などの文字（この場所では決まった数）
+    fn as_function(&self, name: &str, j: usize, arg: &str, outer: &[String]) -> Result<Option<String>, String> {
+        let t = &self.templates[name];
+        let Some(kind) = KINDS.iter().zip(&t.slots[j]).filter(|(_, used)| **used).map(|(k, _)| k).find(|k| !k.letters().is_empty()) else { return Ok(None) };
+        let Some(scan) = Scan::new(arg) else { return Ok(None) };
+        // 関数の名前・関数の式・集合・点・行列は、種類の表が受ける
+        let made = |t: &Tok| matches!(t, Tok::Sym('↦' | '⦃' | '∪' | '∩' | '∖' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ') | Tok::LMat | Tok::Rel(_) | Tok::Compose | Tok::Prime);
+        let named = |n: &String| !outer.contains(n) && (self.functions.contains(n) || self.sequences.contains(n) || self.sets.contains(n) || self.points.contains_key(n));
+        let single = match scan.tok(0) {
+            Some(Tok::Var(n)) => named(n),
+            Some(Tok::Func(_) | Tok::Recip(..)) => true,
+            _ => false,
+        } && scan.len_tokens() == 1;
+        if single || scan.len_tokens() == 0 || scan.outside(made) || interval(&scan).is_some() || scan.uncalled(&self.functions) || self.is_set(&scan, outer) {
+            return Ok(None);
+        }
+        let count = self.arity_of(name, j, 0).unwrap_or(1);
+        let free: Vec<String> = self.local_letters(&scan).into_iter().filter(|n| !outer.contains(n)).collect();
+        let row = kind.label == "数列";
+        let letters: Vec<String> = if count == 1 {
+            // 使っている文字 1 つ（無ければおすすめの文字の、定数の関数）
+            let usual = kind.letters();
+            vec![free.iter().find(|n| usual.contains(&n.as_str())).map_or(usual[0], |n| n.as_str()).to_string()]
+        } else {
+            ["x", "y", "z"].iter().take(count).map(|l| l.to_string()).collect()
+        };
+        // 数にも読める `a(x+1)` は、関数の文字の式を渡したときだけ。`p(k)` のように文字か数だけを括弧に入れていれば、かけ算ではない
+        let uses = free.iter().any(|n| letters.contains(n));
+        if letters.len() != count || !(uses || (t.firm[j] || applied_to_letters(&t.body, &t.params[j])) && !row) {
+            return Ok(None);
+        }
+        let shown = arg.trim();
+        if let Some(n) = free.iter().find(|n| !letters.contains(n)) {
+            return Err(format!("関数の式 {shown} の {n} が決まっていません（{name} の {} には、{} の式を渡してください）", t.params[j], letters.join(", ")));
+        }
+        if let Some(n) = scan.names().iter().find(|n| outer.contains(n) && letters.contains(n)) {
+            return Err(format!("関数の式 {shown} の {n} は、外の ∀・∃ の {n} です。関数を渡すときは {n}↦{shown} と書いてください"));
+        }
+        Ok(Some(if count == 1 { format!("{}↦{shown}", letters[0]) } else { format!("({})↦{shown}", letters.join(",")) }))
+    }
+
+    /// 本体が、引数 `j` の関数を何個の引数で呼んでいるか（別の文の定義に渡すだけなら、その先で）
+    fn arity_of(&self, name: &str, j: usize, depth: usize) -> Option<usize> {
+        let t = self.templates.get(name)?;
+        let (body, p) = (&t.body, t.params.get(j)?);
+        let count = |k: usize| Some(body.arguments(k + 1, body.close(k + 1)?).len());
+        let called = body.uses(p).filter(|&k| body.tok(k + 1) == Some(&Tok::LParen)).find_map(count);
+        called.or_else(|| {
+            (0..body.len_tokens()).filter(|_| depth < DEPTH).find_map(|k| {
+                let Some(Tok::Var(g)) = body.tok(k) else { return None };
+                if g == name || !self.templates.contains_key(g) || body.tok(k + 1) != Some(&Tok::LParen) {
+                    return None;
+                }
+                let args = body.arguments(k + 1, body.close(k + 1)?);
+                let i = args.iter().position(|a| a.trim().trim_matches(['{', '}']) == p)?;
+                self.arity_of(g, i, depth + 1)
+            })
+        })
     }
 
     /// 本体の中の `f(b, …)` を、`(right の引数に b, … を入れた式)` に
@@ -175,4 +244,11 @@ fn arrow(text: &str) -> Option<(Vec<String>, String)> {
     let left = left.strip_prefix('(').and_then(|l| l.strip_suffix(')')).unwrap_or(left);
     let params: Vec<String> = left.split(',').map(|p| p.trim().trim_matches(['{', '}']).to_string()).collect();
     params.iter().all(|p| !p.is_empty() && p.chars().all(char::is_alphanumeric)).then(|| (params, right.trim().to_string()))
+}
+
+/// `f` の後ろがいつも、文字か数だけを入れた括弧 `f(k)`・`f(i,0)` か（かけ算なら ak と書くので、呼び出しと読む）
+fn applied_to_letters(body: &Scan, f: &str) -> bool {
+    let plain = |a: &String| Scan::new(a).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_) | Tok::Num(_))));
+    let mut uses = body.uses(f).peekable();
+    uses.peek().is_some() && uses.all(|k| body.tok(k + 1) == Some(&Tok::LParen) && body.close(k + 1).is_some_and(|end| body.arguments(k + 1, end).iter().all(plain)))
 }

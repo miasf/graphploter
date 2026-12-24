@@ -1294,7 +1294,7 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if let Some(name) = source.trim().strip_suffix("=∅").map(str::trim) {
         let name = crate::expand::set_def_name(name);
         if crate::expand::set_def_written(&name).is_some_and(|s| s != crate::parser::SetE::Empty) {
-            if let Some(p) = crate::judge::statement_row(&format!("¬(@exists(t∈{}) t∈{0})", crate::views::written(&name)), params) {
+            if let Some(p) = judged(&format!("¬(@exists(t∈{}) t∈{0})", crate::views::written(&name)), params) {
                 return p;
             }
         }
@@ -1371,6 +1371,20 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     }
 }
 
+/// ∀・∃ の文と、名前を付けた文の答え（[`crate::judge::statement_row`]）。答えには式が残らないので、使ったスライダーをここで数える
+/// （数えないと、スライダーを動かしても行が計算し直されず、前の値の答えが残る。文書 31 の LF8）
+pub(crate) fn judged(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    let out = crate::judge::statement_row(source, params)?;
+    note_statement(source, params);
+    Some(out)
+}
+
+fn note_statement(source: &str, params: &Params) {
+    if let Ok(f) = crate::parser::parse_formula(source, &crate::expand::names()) {
+        crate::expand::note_reached(&f, params);
+    }
+}
+
 fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     FIELD_ROW.with(|f| f.set(false));
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
@@ -1413,7 +1427,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = crate::value_logic::finite::statement(source, params, false) {
         return p;
     }
-    if let Some(p) = crate::judge::statement_row(source, params) {
+    if let Some(p) = judged(source, params) {
         let open = crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
         return if open { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
     }
@@ -1434,6 +1448,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 上限・最大の値の等式は、まず定義どおりの文で正確に調べる（文書 33 の TI11）
     if let Some(p) = crate::judge::extreme_row(source, params) {
+        note_statement(source, params);
         return p;
     }
     // |ℕ| = 3 など、要素の数を比べられない等式（文書 33 の TI13）

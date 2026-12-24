@@ -165,3 +165,122 @@ fn exact_regions_are_short_and_have_no_unknown_letters() {
         assert!(ctx.error(row).contains('b'), "{row}: {}", ctx.error(row));
     }
 }
+
+/// 関数の所に渡した式は、x（引数が 2 つなら x と y）の関数。数列の所なら n の式。答えは手計算
+#[test]
+fn an_expression_is_passed_as_a_function() {
+    let inc = "{Inc} (f):⇔ @forall(x) @forall(y) x<y⇒f(x)<f(y)";
+    let comm = "{Comm} (f):⇔ @forall(x) @forall(y) f(x,y)=f(y,x)";
+    let conv = "{Conv} (a,L):⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon}";
+    // f を、別の文の定義に渡すだけの定義
+    let both = "{Both} (f,p):⇔ {Inj} (f)∧ {Cont} (f,p)";
+    let max = "{Top} (u,a):⇔ @forall(x) u(x)<=u(a)";
+    // p はよくある関数の文字ではないが、p(k) と、文字を括弧に入れている。1/4 は k·(1/4)·k でなく、一様な分布
+    let mean = "{Mean} (p,m):⇔ @sum(k,0,3) k p(k)=m";
+    answers(
+        &[mean, INJ, CONT, inc, comm, conv, both, max, "g(x)=x^(2)"],
+        &[
+            ("{Inj} (x^(3))", true),
+            ("{Inj} (x^(2))", false),
+            ("{Inj} (x)", true),
+            ("{Inj} (2t+1)", true),
+            ("{Inj} (t^(2))", false),
+            ("{Inj} (g(x))", false),
+            ("{Inj} (g(x)+1)", false),
+            ("{Inc} (x^(3)+x)", true),
+            ("{Inc} (-x)", false),
+            ("{Cont} (x^(2),1)", true),
+            ("{Cont} ( floor (x),2)", false),
+            // 定数は、定数の関数（3·(x) ではない）
+            ("{Inj} (3)", false),
+            ("{Inc} (3)", false),
+            ("{Cont} (3,1)", true),
+            ("{Mean} (((1)/(4)),((3)/(2)))", true),
+            ("{Mean} (((1)/(4)),((7)/(2)))", false),
+            ("@exists(c) {Mean} (c,3)", true),
+            // 2 つの引数
+            ("{Comm} (x+y)", true),
+            ("{Comm} (x-y)", false),
+            ("{Comm} (xy)", true),
+            ("{Comm} (x)", false),
+            // 外の ∀ の文字が入った式。x は、その ∀ の外なら関数の文字
+            ("@forall(a) {Inj} (x+a)", true),
+            ("@forall(a) {Inj} (a x)", false),
+            ("( @forall(x) x^(2)>=0)∧ {Inj} (x^(3))", true),
+            ("( @forall(x) x^(2)>=0)∧ {Inj} (x^(2))", false),
+            // 数列
+            ("{Conv} (((1)/(n)),0)", true),
+            ("{Conv} (((1)/(n)),1)", false),
+            ("{Conv} (((k+1)/(k)),1)", true),
+            // 定義から定義へ渡す
+            ("{Both} (2x+1,1)", true),
+            ("{Both} (x^(2),1)", false),
+            ("{Both} ( floor (x),1)", false),
+            // 関数によく使う文字でなくても、x の式なら関数
+            ("{Top} (-x^(2),0)", true),
+            ("{Top} (-x^(2),1)", false),
+        ],
+    );
+}
+
+/// 何の関数か分からない式は、黙って積と読まずに、言う
+#[test]
+fn an_unclear_function_is_an_error() {
+    for (row, word) in [
+        // ∀x の中の x は、もう決まった数
+        ("@forall(x) {Inj} (x^(2))", "↦"),
+        // q は決まっていない
+        ("{Inj} (qx)", "q"),
+        ("{Inj} (q)", "q"),
+        ("{Inj} (xy)", "y"),
+    ] {
+        let got = read(&[INJ], row);
+        assert!(got.starts_with("Err") && got.contains(word), "{row}: {got}");
+    }
+}
+
+/// 数にかける文字は、今までどおり積
+#[test]
+fn a_number_times_a_bracket_stays_a_product() {
+    answers(&["Q(a):⇔ @forall(x) a(x^(2)+1)>0"], &[("Q(2)", true), ("Q(-1)", false), ("@exists(b) Q(b)", true), ("@forall(b) Q(b)", false)]);
+}
+
+/// 定義の棚（文書 31 の LF8）: 63 個の定義の、成り立つ例・成り立たない例と、同じ文を名前を付けずに直に書いた行
+#[test]
+fn the_shelf_of_definitions_gets_the_right_answers() {
+    sets::check_table(include_str!("data/definitions.tsv"), include_str!("data/definitions.txt"));
+}
+
+/// 文の答えの行は、使ったスライダーを届ける（届けないと、画面はスライダーを動かしても計算し直さない）。定義・数列・集合・行列の中のスライダーも
+#[test]
+fn statements_report_the_sliders_they_use() {
+    let conv = "{Conv} (a,L):⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon}";
+    let positive = "{Pos} (A):⇔ @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0";
+    let ctx = [INJ, CONT, OPEN, conv, positive, "g(x)=x^(2)+cx", "h(x)=g(x)+1", "p_(n)=((c)/(n))", "S= ⦃x∣0<x∧x<c⦄", "M=⟦2,c;c,2⟧", "P:⇔ @forall(x) x^(2)+c>0"]
+        .iter()
+        .fold(Sets::new().set("line=true").slider("a", 1.0).slider("c", 1.0).slider("b", 2.0), |s, d| s.def(d));
+    for (row, want) in [
+        // 名前を付けない文
+        ("@forall(x) x^(2)+a>0", "a"),
+        ("@forall(x) abs(x)<c⇒x<b", "b,c"),
+        ("@forall(a) a^(2)+b>0", "b"),
+        // 名前を付けた文
+        ("{Cont} (g,a)", "a,c"),
+        ("{Cont} (x^(2),a)", "a"),
+        ("{Inj} (g)", "c"),
+        ("{Inj} (h)", "c"),
+        ("{Inj} (x^(3))", ""),
+        ("{Conv} (p,0)", "c"),
+        ("{Conv} (((1)/(n)),b)", "b"),
+        ("{Open} (S)", "c"),
+        ("{Open} ((0,b))", "b"),
+        ("{Pos} (M)", "c"),
+        ("P", "c"),
+        ("P:⇔ @forall(x) x^(2)+c>0", "c"),
+    ] {
+        let used = ctx.mesh(row).used_params();
+        let mut used: Vec<&str> = used.split(',').collect();
+        used.sort();
+        assert_eq!(used.join(","), want, "{row}: {}", ctx.read(row).unwrap());
+    }
+}
