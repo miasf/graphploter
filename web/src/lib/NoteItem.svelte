@@ -167,9 +167,9 @@
   textarea:not(:focus):not(:placeholder-shown) { color: transparent; }
   .sheet:focus-within .shown { visibility: hidden; }
   .sheet:focus-within { box-shadow: inset 0 0 0 2px var(--accent, #2d70b3); }
-  /* iOS は 16px より小さい欄を押すと画面を拡大する */
+  /* iOS は 16px より小さい欄を押すと画面を拡大する。字が大きい分、行の間はつめる（幅 390 で、サンプルの説明の下に初めの式が見えるように） */
   @media (pointer: coarse) {
-    .layer { font-size: 16px; }
+    .layer { font-size: 16px; line-height: 1.45; }
   }
   .actions {
     display: flex;

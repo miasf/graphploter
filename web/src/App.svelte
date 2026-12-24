@@ -142,8 +142,8 @@
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
-  import { sampleNote } from './lib/noteText'
   import { fitsNow, sampleBox, type Box, type Screen } from './lib/sampleRange'
+  import { sampleNotes } from './lib/samples/notes'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -10318,8 +10318,10 @@
     // 式が3つ以上の例は、フォルダにまとめる（4つ以上なら折りたたんでおく）
     const folder = adding.length >= 3 ? addFolder(sample.label.replace(/（.*$| — .*$/, ''), adding.length >= 4 && !sample.openFolder).id : undefined
     // 題の長い説明は、文章だけの行にして、式の上に置く（一覧の題は途中で切れて読めないため）
-    const about = sample.items.some((si) => si.options?.note !== undefined) ? '' : (sample.note ?? sampleNote(sample.label))
-    if (about) pushItem(newItem('', { ...noteRow(about), folder }))
+    // 説明の表（samples/notes/）に文のある例は、その文。式の間に置く文は、その行を足す直前に入れる
+    const notes = sampleNotes(sample, SAMPLE_GROUPS.some((g) => g.samples.includes(sample)), adding)
+    const noteItem = notes.top ? newItem('', { ...noteRow(notes.top), folder }) : undefined
+    if (noteItem) pushItem(noteItem)
     // 座標系で描く例: 用意した座標系（式・範囲が初期値のまま）があれば使い回し、無ければ作る
     let coordSys: number | undefined
     if (sample.coord) {
@@ -10354,6 +10356,8 @@
       // 次元・回転を変える例は、全体の回転で描く（例の回転・再生は全体の回転に入れる）
       const mapTo = si.mapRow === undefined ? undefined : added.get(sample.items[si.mapRow])?.id
       const made = newItem(si.latex, { ...si.options, folder, ...(view ? { rotGroup: GLOBAL_GROUP } : {}), ...(coordSys !== undefined ? { coordSys } : {}), ...(mapTo !== undefined ? { mapCoord: mapTo } : {}) })
+      const between = notes.before.get(si)
+      if (between) pushItem(newItem('', { ...noteRow(between), folder }))
       pushItem(made)
       // 前の例の積分の図の行は一覧の最後にあり、式はその前に入る。最後の行ではなく id で探す
       const row = items.find((x) => x.id === made.id)!
@@ -10361,6 +10365,7 @@
       if (!view) schedule(row, 0)
     }
     let keep: 'no' | 'screen' | 'all' = 'no'
+    if (notes.after) pushItem(newItem('', { ...noteRow(notes.after), folder }))
     if (view) {
       if (!sameLog(log2d, sample.log ?? LINEAR)) {
         log2d = sample.log ?? LINEAR
@@ -10401,7 +10406,7 @@
     // 立体を平面で切って開く例（入れ子の面の内側を見せる）
     if (sample.cut && !flat) void setCut({ enabled: true, flip: false, ...sample.cut })
     if (sample.playLift) {
-      const row = items.slice(items.length - adding.length).find((it) => it.kind === 'z = f(x, y)' || /^\s*z\s*=/.test(it.latex))
+      const row = [...added.values()].find((it) => it.kind === 'z = f(x, y)' || /^\s*z\s*=/.test(it.latex))
       if (row) togglePlayLift(row, false)
     }
     // 拡大の再生のある例（文書 3 の K4。群「フラクタル」の深い拡大の名所）: スライダーの値の幅で中心へ（深い拡大の座標で開く）
@@ -10431,9 +10436,11 @@
       const p = items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === sample.play)
       if (p && !playingParams.includes(p.id)) togglePlayParam(p)
     }
-    // 追加した式が見えるところまで一覧を動かす
+    // 追加した式が見えるところまで一覧を動かす（説明のある例は、説明とその下の初めの式が見えるように、説明を上に）
     await tick()
-    scrollJump(listEl.lastElementChild, { block: 'nearest', behavior: 'smooth' })
+    const noteEl = noteItem && listEl.querySelector<HTMLElement>(`li[data-item-id="${noteItem.id}"]`)
+    if (noteEl) scrollJump(noteEl, { block: 'start', behavior: 'smooth' })
+    else scrollJump(listEl.lastElementChild, { block: 'nearest', behavior: 'smooth' })
   }
 
   /**
