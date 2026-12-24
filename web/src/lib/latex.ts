@@ -1837,6 +1837,37 @@ class Converter {
   }
 
   /**
+   * 測度の密度 \frac{d\nu}{d\mu} → @rnd(nu,mu)、点での値 \frac{d\nu}{d\mu}(2) → @rnd(nu,mu,2)（文書 41 の CG1）。分子と分母がどちらも測度の名前になる文字か、
+   * それを足した括弧のときだけ。測度でない μ・ν なら、計算エンジンが今までの微分に戻す
+   */
+  private measureDensity(a: string, b: string): string | null {
+    const name = String.raw`(?:mu|nu|\{(?:lambda|mu_\w+|nu_\w+|delta)\}|[PQ])(?:_\w+|_\(\w+\))?`
+    const of = (t: string) => {
+      const s = t.trim().replace(/^d\s*/, '')
+      if (s === t.trim()) return null
+      return new RegExp(`^${name}$`).test(s) || (/^\(.*\)$/s.test(s) && /(?:^|[^\w])(?:mu|nu|\{lambda\}|\{delta\})/.test(s)) ? s : null
+    }
+    const [nu, mu] = [of(a), of(b)]
+    if (nu === null || mu === null) return null
+    const args = bracketSpan(this.toks, this.skipSpaces(), ['('])
+    const parts = args ? splitTop(args.inner, (t) => t === ',') : []
+    if (!args || parts.length !== 1 || parts[0].length === 0) return ` @rnd(${nu},${mu}) `
+    this.i = args.next
+    return ` @rnd(${nu},${mu},${new Converter(parts[0]).run().trim()}) `
+  }
+
+  /** ハウスドルフ測度 \mathcal H^1(C)・\mathcal H^0(A)・\mathcal H^2(D) → {length}(C)・{count}(A)・{area}(D)（文書 41 の CG1）。括弧が続かなければ null */
+  private hausdorff(): string | null {
+    const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+    const digit = sup?.filter((t) => !SPACES.has(t)) ?? []
+    const word = digit.length === 1 && !sub ? ({ 0: 'count', 1: 'length', 2: 'area' } as Record<string, string>)[digit[0]] : undefined
+    const args = word ? bracketSpan(this.toks, this.skipSpaces(k), ['(']) : null
+    if (!word || !args) return null
+    this.i = args.next
+    return ` {${word}}(${setText(args.inner)}) `
+  }
+
+  /**
    * 引数の番号の偏微分 D_k f → @pdiff(k) f、D_k f(a, b) → @at(@pdiff(k) f,x,a,y,b)（文書 21 の RD4。点の書き方は方向微分 D_u f と同じ）。
    * k は 1〜3 の数字 1 つ、名前は文字 1 つ（e・i・d を除く）。ほかは何も読まずに false（D_n・D_{u} は数列の項のまま）。
    * 名前 D_k を利用者が定義していれば、計算エンジンが書いたとおりの掛け算にする（2.2）
@@ -2421,7 +2452,13 @@ class Converter {
     }
     const f = body === '' ? '1' : body
     if (d.kind === 'function') {
-      if (!sub || !sup) throw new LatexError('∫ f dg は、∫_a^b の形で下と上の端を書いてください')
+      if (!sub) throw new LatexError('∫ f dg は、∫_a^b の形で下と上の端を書くか、∫_{(0,4]} のように下に集合を書いてください')
+      if (!sup) {
+        // 集合の上の ∫_A f dF(x)・d⌊x⌋: 関数の増分の測度で積む（文書 41 の CG1）
+        this.out += ` @lebint(${this.measuredSet(sub)}; @increment(${d.v})(${run(d.of)}); ${d.v})(${f}) `
+        this.i = d.next
+        return true
+      }
       this.out += ` @stieltjes(${d.v},${run(sub)},${run(sup)})(${f},${run(d.of)}) `
       this.i = d.next
       return true
@@ -2430,14 +2467,17 @@ class Converter {
     if (sub && sup) {
       const [lo, hi] = [run(sub), run(sup)]
       set = `${/^-\s*∞$/.test(lo) ? '(' : '['}${lo},${hi}${/^\+?\s*∞$/.test(hi) ? ')' : ']'}`
-    } else if (sub) {
-      const name = regionNameOf(sub)
-      const field = name === null ? '' : (REGIONS[name] ?? '')
-      set = setText(regionFieldEmpty(field) ? sub : tokenize(field))
-    }
+    } else if (sub) set = this.measuredSet(sub)
     this.out += ` @lebint(${set}; ${run(d.of)}${d.v ? `; ${d.v}` : ''})(${f}) `
     this.i = d.next
     return true
+  }
+
+  /** 測度の積分の下に書いた集合の文（範囲の欄のある名前なら、その欄の中身） */
+  private measuredSet(sub: Token[]): string {
+    const name = regionNameOf(sub)
+    const field = name === null ? '' : (REGIONS[name] ?? '')
+    return setText(regionFieldEmpty(field) ? sub : tokenize(field))
   }
 
   /** 上積分・下積分 `\overline{\int_a^b}f\,dx`（字句の段で `\upperint_a^b` にしてある）→ `@upint(x,a,b)(f)`、`dg` なら `@upint(x,a,b)(f,g(x))` */
@@ -2499,6 +2539,8 @@ class Converter {
     let k = paren.next
     while (SPACES.has(this.toks[k] ?? '')) k++
     if (this.toks[k] !== '=') return
+    // 測度の値の等式 \mu_F([0,3]) = 4・\nu_1((0,1]) = 2 の集合は、読み飛ばさない（文書 41 の CG1）
+    if (/^\{(?:mu|nu|lambda|delta|P)(?:_\w+)?\}/.test(this.out.trim()) && lineSetText(paren.inner, false) !== null) return
     const names = splitTop(paren.inner, (t) => t === ',').every((p) => {
       const q = p.filter((t) => !SPACES.has(t))
       return q.length === 1 && (/^[A-Za-z]$/.test(q[0]) || greekEngineName(q[0]) !== null)
@@ -2871,7 +2913,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = jacobian(a, b) ?? this.derivativeAt(a, b) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? derivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -3037,6 +3079,13 @@ class Converter {
           const lap = this.laplace()
           if (lap !== null) {
             this.out += lap
+            return
+          }
+        }
+        if (name === 'mathcal' && c === 'H') {
+          const size = this.hausdorff()
+          if (size !== null) {
+            this.out += size
             return
           }
         }
@@ -4674,12 +4723,30 @@ type MeasureDifferential = { kind: 'measure' | 'function' | 'variation'; at: num
 const FUNCTION_LETTER = /^[f-hF-HΦ]$/
 const MEASURE_LETTERS = new Set(['\\mu', '\\nu', '\\lambda', '\\#', '\\delta'])
 
+/** 測度の後ろに (dx) を書いた `\mu(dx)`・`P(dx)`・`(\lambda+3\delta_2)(dt)`（文書 41 の CG1）。x(dx) のような小文字との積は読まない */
+function kernelAt(toks: Token[], p: number): { of: Token[]; v: string; next: number } | null {
+  const t = toks[p] ?? ''
+  const group = bracketSpan(toks, p, ['('])
+  const named = MEASURE_LETTERS.has(t) || t === '\\rho' || /^[A-Z]$/.test(t)
+  if (!named && !group?.inner.some((x) => MEASURE_LETTERS.has(x))) return null
+  const after = group ? group.next : limitsAt(toks, p).k
+  let k = after
+  while (SPACES.has(toks[k] ?? '')) k++
+  const span = bracketSpan(toks, k, ['('])
+  const inner = span?.inner.filter((x) => !SPACES.has(x)) ?? []
+  const d = inner[0] === '\\mathrm' || inner[0] === '\\operatorname' ? inner.splice(0, 4).slice(2, 3)[0] : inner.shift()
+  if (!span || (d !== 'd' && d !== '\\differentialD') || inner.length !== 1 || !/^[a-z]$/.test(inner[0])) return null
+  return { of: group ? group.inner : toks.slice(p, after), v: inner[0], next: span.next }
+}
+
 /** 積分の中身 `start` から、同じ深さで最初に出てくる d が 1 文字の変数でなければ、その読み方。ふつうの dx・入れ子の積分があれば null */
 function measureDifferentialAfter(toks: Token[], start: number): MeasureDifferential | null {
   let depth = 0
   for (let p = start; p < toks.length; p++) {
     const t = toks[p]
     if (INTEGRALS.has(t)) return null
+    const kernel = depth === 0 ? kernelAt(toks, p) : null
+    if (kernel) return { kind: 'measure', at: p, ...kernel }
     if (depth === 0 && ['|', '\\vert', '\\lvert', '\\left'].includes(t)) {
       const arc = arcDifferentialAt(toks, p)
       if (arc) return FUNCTION_LETTER.test(arc.v) ? { kind: 'variation', at: p, of: [arc.v], v: '', next: p + arc.len } : null

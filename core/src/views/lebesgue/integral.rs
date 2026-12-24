@@ -312,6 +312,22 @@ impl<'a> Meter<'_, 'a> {
                 let parts = super::steps::of_cdf(self, ends, size, s)?;
                 self.sides_of(&Measure { parts, assumed: None }, s, e, 1)
             }
+            Kind::Increment { name, f, weight } => {
+                let low = super::super::increment::parts(self, name, f, weight, s)?;
+                let mut out = self.sides_of(&Measure { parts: low.parts, assumed: None }, s, e, 1)?;
+                for m in [&mut out.plus, &mut out.minus, &mut out.total] {
+                    m.exact &= low.exact;
+                }
+                out.total.notes.splice(0..0, low.notes);
+                Ok(out)
+            }
+            Kind::Similar { name, maps, weight } => match super::super::selfsimilar::plain(maps, weight, self.x.params)? {
+                Some(p) => self.sides_of(&Measure { parts: vec![p], assumed: None }, s, e, 1),
+                None => {
+                    let g = crate::diff::exactly(|| Ok::<_, String>(self.x.scalar(&mul(almost(self.x, e, 1)?, weight.clone()))?))?;
+                    super::super::selfsimilar::mass(self, name, maps, &g, s).map(Sides::one)
+                }
+            },
             Kind::Image { map, of } => {
                 let k = of.dim().max(1);
                 let moved = put_coords(e, map);
@@ -330,7 +346,19 @@ impl<'a> Meter<'_, 'a> {
             if v.len() == 1 { format!("x = {}", v[0]) } else { format!("({})", v.join(", ")) }
         };
         match exprs::value(&open, self.x.params) {
-            Some(v) if v.is_finite() => self.mass(open, true),
+            Some(v) if v.is_finite() => {
+                // 1/2 を計算して 0.5 になった値は、分数のまま（小数を書いた式なら、小数のまま）
+                let own = |e: &Expr| {
+                    let found = std::cell::Cell::new(false);
+                    e.rewrite(&|n| {
+                        found.set(found.get() || matches!(n, Expr::Num(v) if v.fract() != 0.0));
+                        None
+                    });
+                    found.get()
+                };
+                let whole = matches!(open, Expr::Num(v) if v.fract() != 0.0) && !own(e) && !at.iter().any(own);
+                self.mass(if whole { super::exactly(v) } else { open }, true)
+            }
             _ => {
                 if let Some(why) = crate::eval::param_error_in(&open, &[], self.x.params) {
                     return Err(why);

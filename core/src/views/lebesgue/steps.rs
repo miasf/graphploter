@@ -11,7 +11,7 @@ use crate::views::darboux::shape::{shape, tiny};
 const FAR: f64 = crate::line_set::image::FAR;
 
 /// 集合 `s` を含む区間の上の、測度の部分
-pub(super) fn of_cdf(meter: &mut Meter, ends: &[String; 2], size: &Expr, s: &SetE) -> Result<Vec<Part>, String> {
+pub(in crate::views::measure) fn of_cdf(meter: &mut Meter, ends: &[String; 2], size: &Expr, s: &SetE) -> Result<Vec<Part>, String> {
     let params = meter.x.params;
     let sets = Sets::new(params);
     let Some(hull) = sets.line(s).ok_or_else(|| sets.unknown(s))?.reach() else { return Ok(Vec::new()) };

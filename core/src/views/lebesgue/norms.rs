@@ -201,6 +201,10 @@ fn highest(x: &mut Expander, m: &Measure, s: &SetE, f: &Expr, dim: usize) -> Res
                 let parts = super::steps::of_cdf(&mut Meter { x }, ends, size, &on)?;
                 highest(x, &Measure { parts, assumed: None }, &on, f, 1)?
             }
+            Kind::Increment { name, f: g, weight } => {
+                let low = super::super::increment::parts(&mut Meter { x }, name, g, weight, &on)?;
+                highest(x, &Measure { parts: low.parts, assumed: None }, &on, f, 1)?
+            }
             Kind::Image { map, of } => {
                 let k = of.dim().max(1);
                 highest(x, of, &super::super::mass::pulled(map, &on, k), &put_coords(f, map), k)?

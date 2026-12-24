@@ -185,7 +185,8 @@ check('RD7 #915', text(raw`\iint_{D} f(x,y)\,dx\,dy = \iint_{D} f(x,y)\,d(x,y) =
   '@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_A},{by_mu})(f)=@intset((x,y),(x,y)∈D;{d_A},{by_mu})(f)')
 // 積分の外・分母の d(…)・d\mu は今どおり
 check('RD7 積分の無い d(x,y)', text(raw`d(x,y)`), 'd(x,y)')
-check('RD7 分母の dμ', text(raw`\int_{A}\frac{d\nu}{d\mu}\,d\mu`).includes('@diff(mu)'), true)
+// 分母の dμ は、積分の終わりの印と取り違えない（測度の密度 @rnd。測度でなければ計算エンジンが微分に戻す。文書 41 の CG1）
+check('RD7 分母の dμ', text(raw`\int_{A}\frac{d\nu}{d\mu}\,d\mu`).includes('@rnd(nu,mu)'), true)
 // 定義の記号は =、≒ は ≈（#935）
 same('RD7 \\coloneqq', raw`f(x)\coloneqq x^2`, raw`f(x)=x^2`)
 same('RD7 :=', raw`f(x):=x^2`, raw`f(x)=x^2`)

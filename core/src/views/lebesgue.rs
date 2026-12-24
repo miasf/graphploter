@@ -53,7 +53,7 @@ pub(super) mod norms;
 #[path = "lebesgue/slices.rs"]
 pub(super) mod slices;
 #[path = "lebesgue/steps.rs"]
-mod steps;
+pub(super) mod steps;
 
 pub(crate) use integral::Sides;
 
@@ -74,7 +74,7 @@ fn uses_coords(e: &Expr, dim: usize) -> bool {
 }
 
 /// 短い小数で書ける数なら分数の式、ほかは数のまま
-fn exactly(v: f64) -> Expr {
+pub(super) fn exactly(v: f64) -> Expr {
     if v.fract() == 0.0 || !v.is_finite() {
         return num(v);
     }
@@ -274,7 +274,7 @@ fn spelled(x: &mut Expander, f: &Expr, dim: usize) -> Result<Expr, String> {
             }
         },
         // f ∘ g・f + g の書き方
-        Expr::Op { op, .. } if op == "compose" => match crate::expand::isolated(|| Expander::new(x.defs, x.params).val(n)) {
+        Expr::Op { op, .. } if op == "compose" || op == "rnd" => match crate::expand::isolated(|| Expander::new(x.defs, x.params).val(n)) {
             Ok(Val::Fn { arity, body }) if arity == dim => Some(crate::expand::apply_body(&body, &at())),
             _ => None,
         },
@@ -451,11 +451,24 @@ fn region(args: &[Expr]) -> Result<(SetE, &Expr), String> {
 // dx と書いた積分
 // ---------------------------------------------------------------------------
 
+/// $d$ の後の名前が、決めた関数 F なら、増分の測度 $\mu_F$（積む文字・座標なら `None`。文書 41 の D2）
+fn increment(x: &mut Expander, v: &str, f: &Expr) -> Result<Option<Measure>, String> {
+    if !crate::expand::is_defined(v) || f.uses_var(v) || matches!(v, "x" | "y" | "z") {
+        return Ok(None);
+    }
+    super::increment::of_name(x, v).map(Some)
+}
+
 /// $dx$ と書いた、数直線の集合の上の積分（広義の積分。正と負に分けない）
 fn plain(x: &mut Expander, f: &Expr, v: &str, on: &SetE) -> Result<Mass, String> {
     // ∫_{(0,3]} x dF（F は決めた関数）の dF は、長さでなく F の増分。長さで測ると違う値になる
-    if crate::expand::is_defined(v) && !f.uses_var(v) && !matches!(v, "x" | "y" | "z") {
-        return Err(format!("d{v}（関数 {v} の増分で測る積分）は、集合の上ではまだ計算できません。下と上の端を ∫_a^b の形で書いてください"));
+    if let Some(m) = increment(x, v, f)? {
+        return Ask::of(x, f, "x", on, m)?.value(x);
+    }
+    // δ(g(x)) は、点ごとの重みにする（長さで積む道では、0 と見落とす。文書 41 の CG1）
+    let opened = crate::expand::isolated(|| x.scalar(&if v == "x" { f.clone() } else { exprs::put(f, v, &var("x")) }));
+    if let Some(e) = opened.ok().filter(crate::expand::has_dirac) {
+        return super::spikes::on_set(x, &e, on);
     }
     let q = Ask::of(x, f, v, on, Measure::lebesgue())?;
     if q.dim != 1 {
@@ -657,10 +670,10 @@ fn line_range(args: &[Expr]) -> Option<(SetE, &Expr, Option<String>)> {
     };
     let modes: Vec<String> = args.iter().filter_map(mode).collect();
     let [d] = modes.as_slice() else { return None };
-    let letter = d.strip_prefix("d_").filter(|d| *d == "A" || d.len() == 1 && d.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(*d, "z" | "s"))?;
+    let letter = d.strip_prefix("d_").filter(|d| *d == "A" || crate::expand::function_arity(d) == Some(1) || d.len() == 1 && d.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(*d, "z" | "s"))?;
     let (set, f) = region(args).ok()?;
     // 番号・点ごとの集合の 1 つ F(2)・漸化式の段 C_2 は、読むときに中身になっている（点が組なのに数直線の集合なのは、名前で書いた範囲だけ。文書 26 の SN16・SN17）
-    let whole = |s: &SetE| matches!(s, SetE::Builder { .. } | SetE::Interval { .. } | SetE::Finite(_) | SetE::Union(..) | SetE::Class(..)) && matches!(args.first(), Some(Expr::Tuple(_)));
+    let whole = |s: &SetE| matches!(s, SetE::Builder { .. } | SetE::Interval { .. } | SetE::Finite(_) | SetE::Union(..) | SetE::Class(..)) && (matches!(args.first(), Some(Expr::Tuple(_))) || d.strip_prefix("d_").is_some_and(|d| d.chars().count() > 1 || d.starts_with(char::is_uppercase)));
     if !matches!(set, SetE::Named(_)) && !whole(&set) {
         return None;
     }
@@ -671,17 +684,28 @@ fn line_range(args: &[Expr]) -> Option<(SetE, &Expr, Option<String>)> {
 /// 塗りを重ねる行（$\int_Af\,d\mu$ と、数直線の集合の上の $\int_Af\,dx$）の、頼みと種類の文
 pub(super) fn painted(x: &mut Expander, e: &Expr) -> Option<(Ask, &'static str)> {
     const LINE: &str = "数直線の集合の上の積分の値";
+    const INCREMENT: &str = "関数の増分で測る積分の値";
     if let Some(q) = asked(x, e) {
-        return Some((q.ok()?, "ルベーグ積分の値"));
+        let grown = matches!(e, Expr::Binder { args, .. } if matches!(args.get(1), Some(Expr::Binder { op, .. }) if op == "increment"));
+        return Some((q.ok()?, if grown { INCREMENT } else { "ルベーグ積分の値" }));
     }
     match e {
         Expr::Binder { op, var, args, body } if op == "lebint" => {
             let set = super::set_of(args.first()?)?;
             let moves = matches!(set, SetE::Interval { lo, hi, .. } if [lo, hi].iter().any(|e| uses_coords(e, 3)));
-            if moves { None } else { Some((Ask::of(x, body, var, set, Measure::lebesgue()).ok()?, LINE)) }
+            if moves {
+                return None;
+            }
+            if let Some(m) = increment(x, var, body).ok()? {
+                return Some((Ask::of(x, body, "x", set, m).ok()?, INCREMENT));
+            }
+            Some((Ask::of(x, body, var, set, Measure::lebesgue()).ok()?, LINE))
         }
         Expr::Op { op, args } if op == "intset" => {
             let (set, f, letter) = line_range(args)?;
+            if let Some(m) = letter.as_deref().and_then(|v| increment(x, v, f).transpose()) {
+                return Some((Ask::of(x, f, "x", &set, m.ok()?).ok()?, INCREMENT));
+            }
             let kind = if letter.is_some() { LINE } else { "ルベーグ積分の値" };
             Some((line_ask(x, f, letter.as_deref().unwrap_or("x"), &set).ok()?, kind))
         }
@@ -700,7 +724,22 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
     }
     let own = |x: &mut Expander| -> Result<Expr, String> {
         let dx = matches!(m, Expr::Var(m) if m == "dx");
-        let measure = if dx { Measure::lebesgue() } else { super::measure_value(x, m)? };
+        let named = if dx { increment(x, v, f)? } else { None };
+        let v = if named.is_some() { "x" } else { v };
+        // 増分だけで、積む関数が定数なら、跳びの前後の値の差
+        let whole = match (&named, dx) {
+            (Some(m), _) => Some(m.clone()),
+            (None, false) => super::measure_value(x, m).ok(),
+            _ => None,
+        };
+        if let Some(e) = whole.and_then(|m| moved_ends(x, &m, &if v == "x" { f.clone() } else { exprs::put(f, v, &var("x")) }, [&a, &b], [*lo_open, *hi_open])) {
+            return Ok(e);
+        }
+        let measure = if let Some(m) = named {
+            m
+        } else if dx { Measure::lebesgue() } else { super::measure_value(x, m)? };
+        // 増分の測度は、数直線の全部の上で密度と点の重みに分けておく
+        let measure = super::jordan::lowered(x, &measure)?;
         let letter = "lebvar";
         let q = Ask::of(x, f, v, &SetE::Numbers('ℝ'), measure)?;
         let e = q.almost(x)?;
@@ -742,6 +781,17 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
         x.scalar(&exprs::total(terms))
     };
     Some(own(x))
+}
+
+/// 端の動く $\int_{(a,b]}c\,dF=c\,(F(b+)-F(a+))$（含む左の端は $F(a-)$、含まない右の端は $F(b-)$。$b<a$ なら 0）。測度が増分 1 つで、c が定数のときだけ
+fn moved_ends(x: &mut Expander, m: &Measure, c: &Expr, ends: [&Expr; 2], open: [bool; 2]) -> Option<Expr> {
+    let [super::mass::Part { kind: super::mass::Kind::Increment { f, weight: Expr::Num(1.0), .. }, scale, on: None, .. }] = m.parts.as_slice() else { return None };
+    let c = x.scalar(c).ok().filter(|c| !uses_coords(c, 3))?;
+    let at = |right: bool, e: &Expr| crate::views::onesided::sided(f, "x", right, x.params).ok().map(|f| exprs::put(&f, "x", e));
+    let size = exprs::sub(at(!open[1], ends[1])?, at(open[0], ends[0])?);
+    let empty = exprs::sub(ends[1].clone(), ends[0].clone());
+    let strict = f64::from(u8::from(open[0] || open[1]));
+    Some(exprs::mul(exprs::mul(scale.clone(), c), Expr::Call(Func::Piece, vec![num(1.0), num(strict), empty, size, num(0.0), num(0.0), num(0.0)])))
 }
 
 /// 厳密値の道に渡す、命令の値の式（[`super::exact_form`] から）

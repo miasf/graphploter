@@ -88,6 +88,7 @@ pub(crate) mod landau;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
+pub(crate) mod onesided;
 pub mod partition;
 pub mod permutation;
 pub(crate) mod plane_transform;
@@ -440,6 +441,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("pushforward", measure::pushforward),
     ("restrict", measure::restrict),
     ("pointmass", measure::pointmass),
+    ("increment", measure::increment),
+    ("rnd", measure::rnd),
     ("absmeasure", measure::jordan),
     ("posmeasure", measure::jordan),
     ("negmeasure", measure::jordan),
@@ -491,7 +494,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
-pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
+pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment"];
 
 /// 直後の項に掛かる命令: `@infpart U(f,Δ)`・`@suppart L(f,Δ)`
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];

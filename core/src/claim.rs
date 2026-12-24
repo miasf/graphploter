@@ -228,7 +228,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
     // 論理・集合の記号（≠ のほか）のある行は論理式の道。2 次形式・± は今の道
     // （最小・最大の範囲 `@min(t∈(0,1))` の ∈ は数えない。文書 26 の SN13）
     // 上限・最大の引数の中の記号 `@supof(⦃…⦄)=1` も数えない（文書 33 の TI11）
-    if without_order_sets(&crate::expand::extremum::outside_heads(source)).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+    if without_order_sets(&crate::expand::extremum::outside_heads(source)).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) && !crate::views::measure::value_row(source) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
         return None;
     }
     let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());

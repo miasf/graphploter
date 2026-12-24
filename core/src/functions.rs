@@ -84,6 +84,8 @@ pub enum Func {
     PrimeBigOmega,
     /// x 以下の素数の個数 `primepi(x)`（実数の階段。x は 10¹² まで）
     PrimePi,
+    /// カントール関数 `cantor(x)`・真ん中の抜き方を変えた `cantor(x, r)`（残す割合 $0<r\le\frac12$。ふつうは 1/3。文書 41 の CG1。[`crate::selfsimilar`]）
+    Cantor,
     /// ルジャンドルの記号 `legendreSymbol(a, p)`（p は奇素数）・ヤコビの記号 `jacobiSymbol(a, n)`（n は正の奇数）
     LegendreSymbol,
     JacobiSymbol,
@@ -257,6 +259,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::PrimeOmega, &["primeomega"], &[1]),
     (Func::PrimeBigOmega, &["primebigomega"], &[1]),
     (Func::PrimePi, &["primepi"], &[1]),
+    (Func::Cantor, &["cantor"], &[1, 2]),
     (Func::LegendreSymbol, &["legendreSymbol"], &[2]),
     (Func::JacobiSymbol, &["jacobiSymbol"], &[2]),
     (Func::BetaReg, &["betaRegularized"], &[3]),
@@ -492,6 +495,7 @@ impl Func {
                 let xs: Vec<f64> = x.iter().map(|c| c.re).collect();
                 C::new(real.then(|| crate::arith::call(self, &xs)).flatten().unwrap_or(f64::NAN), 0.0)
             }
+            (Func::Cantor, 1 | 2) if x.iter().all(|c| c.im == 0.0) => C::new(crate::selfsimilar::cantor(x[0].re, x.get(1).map_or(1.0 / 3.0, |r| r.re)), 0.0),
             (Func::Beta, 3) => sp::beta_incomplete(x[0], x[1], x[2]),
             (Func::BetaReg, 3) => sp::beta_regularized(x[0], x[1], x[2]),
             (Func::Digamma, 1) => sp::digamma(x[0]),

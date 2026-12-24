@@ -423,8 +423,7 @@ fn a_difference_and_an_increment_are_not_read_as_something_else() {
     // Σ の番号の Δ は差分（前はラプラシアン f″ と読んでいた）: Σ_{n=1}^{3} Δ(n³) = 64 − 1
     is(&["f(n)=n^(3)", "@sum(n,1,3) @lap f(n)"], 63.0, "63");
     is(&["f(k)=k^(2)", "@sum(k,2,5) k @lap f(k)"], 122.0, "122");
-    // 集合の上の dF を長さ dx と読まない（前は (0,4] の上で 8 と答えた）
-    let (v, _) = value(&["F(x)=floor(x)", "@lebint((0,4]; {dx}; F)(x)"], &[]);
-    assert!(v.unwrap_err().contains("F の増分"));
+    // 集合の上の dF は、長さ dx でなく F の増分（前は (0,4] の上で 8 と答えた）: 1 + 2 + 3 + 4
+    is(&["F(x)=floor(x)", "@lebint((0,4]; {dx}; F)(x)"], 10.0, "10");
     is(&["F(x)=floor(x)", "@lebint((0,4]; {dx}; x)(x)"], 8.0, "8");
 }

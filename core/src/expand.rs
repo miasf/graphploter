@@ -549,7 +549,10 @@ impl Defs {
             if let Some((name, args)) = definition_head(line) {
                 // 命令の値の等式 `{entropy}(f)=1`（f はほかの行の関数）は、entropy という関数の定義ではない（文書 32 の BA11）
                 let command = crate::views::named(&name) && matches!(args.as_slice(), [f] if lines.iter().any(|l| definition_head(l).is_some_and(|h| h.0 == *f)));
-                if callable(&name) && !params.contains_key(&name) && !command {
+                // 集合の大きさの等式 `mu(A)=11/12`・`{length}(C)=2 pi`（A・C はほかの行の集合）も（文書 41 の CG1）
+                let measured = matches!(name.as_str(), "length" | "area" | "volume" | "count" | "lambda" | "mu" | "nu" | "m") || views.get(&name).is_some();
+                let sized = measured && matches!(args.as_slice(), [a] if a.starts_with(|c: char| c.is_ascii_uppercase()) && lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| set_def_name(h) == *a && r.trim_start().starts_with(['[', '⦃']))));
+                if callable(&name) && !params.contains_key(&name) && !command && !sized {
                     match heads.iter().find(|h| h.1 == name) {
                         None => heads.push((k, name, args)),
                         // 同じ文をもう 1 度書いた行は、定義の行のまま
@@ -3859,6 +3862,10 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 // 番号で変わる分割の上の極限 lim_{n→∞} R(f,Δ,ζ)（文書 28 の RL6）
+                // 跳びの前後の値 F(x−)・F(x+) は、標本で近づけずに式のまま（文書 41 の CG1）
+                if let Some(e) = self.one_sided(var, args, body) {
+                    return Ok(Val::S(e));
+                }
                 match crate::netlimit::partitions::sequence_value(self, var, args, body)? {
                     Some(e) => Val::S(e),
                     None => Val::S(match self.matrix_tail(false, var, args.first(), body)? {
@@ -5325,6 +5332,19 @@ impl<'a> Expander<'a> {
 
     /// 1 変数の実数の極限。近づく先と中身には、スライダーや定義を使える。
     /// 極限の値の式: 定数の極限はその値（判定できなければ誤り）、座標を使う極限は点ごとの極限の節（[`crate::pointwise::OP`]）
+    /// 跳ぶ式の片側の極限 $\lim_{t\to a\pm}$ を、式のまま（[`crate::views::onesided`]）。跳ばない中身・決められないものは `None`
+    pub(crate) fn one_sided(&mut self, var: &str, args: &[Expr], body: &Expr) -> Option<Expr> {
+        let [target, side] = args else { return None };
+        let target = isolated(|| self.scalar(target)).ok()?;
+        let mut local = "onesided".to_string();
+        while body.uses_var(&local) || target.uses_var(&local) {
+            local.push('a');
+        }
+        let body = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
+        let body = isolated(|| self.scalar(&body)).ok()?;
+        crate::views::onesided::value(&body, &local, &target, !side.is_minus_one(), self.params)
+    }
+
     fn limit_value(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         Ok(match self.limit_form(op, var, args, body, false)? {
             // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
@@ -6311,7 +6331,7 @@ impl<'a> Expander<'a> {
     /// 端が変数（$\int_0^x$）なら、区間の中かを $\operatorname{H}(b - x_k) - \operatorname{H}(a - x_k)$ の式にする（端の上は重さの半分。$H(0) = \frac12$）。
     /// 1 次式でない中身・不定積分は誤り
     fn sifted_integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
-        const MSG: &str = "デルタ関数を含む積分は、定積分で、δ(1 次式) が項に掛かった形だけ計算できます";
+        const MSG: &str = SIFTED;
         let [lo, hi] = args else { return Err(MSG.into()) };
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
         let ends = match (self.numeric_value(&lo), self.numeric_value(&hi)) {
@@ -6320,6 +6340,12 @@ impl<'a> Expander<'a> {
             _ => None,
         };
         let (rest, deltas) = split_dirac(body).ok_or_else(|| MSG.to_string())?;
+        // 3 点の値だけでは、|x| − 1 も 1 次式に見えるので、傾きが変わらないことを式で確かめる
+        for (_, u) in &deltas {
+            if self.scalar(u).ok().and_then(|u| crate::diff::diff(&u, var).ok()).is_none_or(|d| d.uses_var(var)) {
+                return Err(MSG.into());
+            }
+        }
         let mut at = |e: &Expr, x: f64| -> Result<f64, String> {
             let v = e.substitute(&|name| (name == var).then(|| Expr::Num(x)));
             let v = self.scalar(&v)?;
@@ -6388,8 +6414,14 @@ impl<'a> Expander<'a> {
     fn integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         // デルタ関数は今の道では x ≠ 0 で 0 なので、そのまま数値積分すると重さを黙って落とす。
         // 端が数の定積分で、δ(1 次式) が項の因子なら、その項は g(x₀)/|c|（定義どおり）、残りをふつうに積分する
+        let opened = hides_dirac(body).then(|| self.scalar(body)).transpose()?.filter(has_dirac);
+        let body = opened.as_ref().unwrap_or(body);
         if has_dirac(body) {
-            return self.sifted_integral(var, args, body);
+            // δ(1 次式) は今までの道、ほかは根ごとの重みの和（文書 41 の CG1）
+            return match self.sifted_integral(var, args, body) {
+                Err(e) if e == SIFTED && args.len() == 2 => crate::views::measure::spikes::integral(self, var, args, body),
+                r => r,
+            };
         }
         if args.is_empty() {
             return self.indefinite(var, body);
@@ -12241,6 +12273,31 @@ enum Bound {
     Inf(f64),
 }
 
+/// 式が呼び出す関数の定義の中に、デルタ関数があるか（f(t) = δ(t − 1) の ∫ f(t) dt。開かずに積むと、重さを落として 0 になる）
+pub(crate) fn hides_dirac(e: &Expr) -> bool {
+    fn inside(e: &Expr, defs: &Defs, seen: &mut Vec<String>) -> bool {
+        let mut names = Vec::new();
+        let called = RefCell::new(&mut names);
+        e.rewrite(&|n| {
+            if let Expr::Apply { name, .. } | Expr::Var(name) = n {
+                called.borrow_mut().push(name.clone());
+            }
+            None
+        });
+        names.into_iter().any(|n| {
+            if seen.contains(&n) {
+                return false;
+            }
+            seen.push(n.clone());
+            matches!(defs.get(&n), Some(Def::Function { body, .. }) if has_dirac(body) || inside(body, defs, seen))
+        })
+    }
+    inside(e, &current(), &mut Vec::new())
+}
+
+/// 1 次式でない δ の積分を、今までの道が断る文
+const SIFTED: &str = "デルタ関数を含む積分は、定積分で、δ(1 次式) が項に掛かった形だけ計算できます";
+
 /// 式の中にデルタ関数があるか
 pub(crate) fn has_dirac(e: &Expr) -> bool {
     match e {
@@ -12255,7 +12312,7 @@ pub(crate) fn has_dirac(e: &Expr) -> bool {
 
 /// 積分の中身を「デルタ関数の無い部分 r」と「g·δ(u) の項の (g, u)」に分ける。δ が和・差・符号・積と割り算の因子として
 /// 1 つずつ出る形だけ（δ どうしの積・関数の中の δ は None）
-fn split_dirac(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
+pub(crate) fn split_dirac(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
     use crate::diff::{add, div, mul, neg, sub};
     if !has_dirac(e) {
         return Some((e.clone(), Vec::new()));

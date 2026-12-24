@@ -413,6 +413,19 @@ impl Parser<'_> {
                 }
             }
             Tok::Sub if self.at(i + 1) == Some(&Tok::LParen) => {
+                // ルベーグ分解の部分 ν_(ac)(A)・ν_(s)(A)（文書 41 の CG1）
+                if self.marked(name, MEASURE) || MEASURE_NAMES.contains(&name) {
+                    if let Some(end) = self.close_of(i + 1).filter(|e| self.at(e + 1) == Some(&Tok::LParen) && self.set_like(e + 1)) {
+                        let letters: Option<String> = (i + 2..end).map(|k| if let Some(Tok::Var(v)) = self.at(k) { Some(v.as_str()) } else { None }).collect();
+                        if letters.as_deref().is_some_and(|t| matches!(t, "ac" | "s" | "pp" | "sc")) {
+                            self.i = i + 2;
+                            let index = self.expr()?;
+                            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                            let m = Expr::Index { name: name.into(), index: Box::new(index) };
+                            return Ok(Some(op("measure", vec![m, self.set_in_parens()?])));
+                        }
+                    }
+                }
                 // 乱数の分布 P_(X)(A)
                 if let (Some(Tok::Var(r)), Some(Tok::RParen)) = (self.at(i + 2).cloned(), self.at(i + 3)) {
                     if name == "P" && self.set_like(i + 4) {
@@ -481,7 +494,8 @@ impl Parser<'_> {
     /// 位置 k の `(` が、測度 `name` の引数か
     fn measures(&self, name: &str, k: usize) -> bool {
         let point = crate::expand::split_subscript(name).is_some_and(|(h, _)| h == "delta");
-        self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || ((point || MEASURE_NAMES.contains(&name)) && self.set_like(k)))
+        let increment = name.strip_prefix("mu_").is_some_and(|f| self.names.iter().any(|n| n == f));
+        self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || ((point || increment || MEASURE_NAMES.contains(&name)) && self.set_like(k)))
     }
 
     /// 測度の式の括弧と集合 `( mu × nu )([0,1]×[0,1])`・`( {lambda} + {delta}_0)([0,1])`（初めの `(` は読んだ後）。当てはまらなければ何も読まずに None
@@ -662,6 +676,15 @@ impl Parser<'_> {
                 };
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 let body = self.term()?;
+                // ∫_A f dF の F が決めた関数なら、積む文字は x で、測り方が F の増分（文書 41 の D2）
+                if let (Expr::Var(d), Some(f)) = (&measure, &named) {
+                    let function = d == "dx" && !matches!(f.as_str(), "x" | "y" | "z") && self.names.iter().any(|n| n == f) && !crate::expand::is_factor_name(f) && !body.uses_var(f);
+                    if function {
+                        let at = Expr::Apply { name: f.clone(), primes: 0, args: vec![Expr::Var("x".into())] };
+                        let increment = Expr::Binder { op: "increment".into(), var: "x".into(), args: Vec::new(), body: Box::new(at) };
+                        return Ok(Some(Expr::Binder { op: name.into(), var: "x".into(), args: vec![set_value(set), increment], body: Box::new(body) }));
+                    }
+                }
                 let var = named.unwrap_or_else(|| moving_letter(&body, self.names));
                 Ok(Some(Expr::Binder { op: name.into(), var, args: vec![set_value(set), measure], body: Box::new(body) }))
             }
@@ -699,7 +722,7 @@ impl Parser<'_> {
         self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
         let mut args = Vec::new();
         loop {
-            args.push(if args.len() == k { set_value(self.set_expr()?) } else if args.is_empty() { self.function_arg()? } else { self.expr()? });
+            args.push(if args.len() == k && args.is_empty() && self.image_like(self.i - 1) { set_value(self.image_of_set()?) } else if args.len() == k { set_value(self.set_expr()?) } else if args.is_empty() { self.function_arg()? } else { self.expr()? });
             if *self.peek() != Tok::Comma {
                 break;
             }
@@ -714,9 +737,24 @@ impl Parser<'_> {
         SET_ARGUMENTS.iter().any(|s| s.0 == name)
     }
 
+    /// 像 `gamma([0,4 pi])`（[`Parser::image_like`] を確かめた後）
+    fn image_of_set(&mut self) -> Result<SetE, ParseError> {
+        let Tok::Var(f) = self.next().tok else { return err("像 f(A) の f は、決めた関数の名前にしてください", self.pos()) };
+        self.expect(Tok::LParen, "'('")?;
+        let of = self.set_expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(SetE::Image(f, Box::new(of)))
+    }
+
+    /// 位置 k の括弧の中が、決めた関数による集合の像 `(gamma([0,4 pi]))` か（集合を取る命令の引数だけで見る。ほかの所の f([1,2]) は、並びの値のまま）
+    pub(super) fn image_like(&self, k: usize) -> bool {
+        let named = matches!(self.at(k + 1), Some(Tok::Var(n)) if self.names.contains(n)) && self.at(k + 2) == Some(&Tok::LParen);
+        named && self.close_of(k + 2).zip(self.close_of(k)).is_some_and(|(a, b)| a + 1 == b) && (self.at(k + 3) == Some(&Tok::LBracket) || self.set_like(k + 2))
+    }
+
     /// `∫_a^b f dg`（`@int(g,a,b)(f)`。g は定義した関数で、中身に数としての g が無い）は、スティルチェス積分。ほかは None
     pub(super) fn stieltjes(&self, var: &str, args: &[Expr], body: &Expr) -> Option<Expr> {
-        if args.len() != 2 || !matches!(var, "f" | "g" | "h" | "F" | "G" | "H") || !self.names.iter().any(|n| n == var) || body.uses_var(var) {
+        if args.len() != 2 || !(matches!(var, "f" | "g" | "h") || var.len() == 1 && var.starts_with(|c: char| c.is_ascii_uppercase()) && !crate::expand::is_factor_name(var)) || !self.names.iter().any(|n| n == var) || body.uses_var(var) {
             return None;
         }
         let x = Expr::Var("x".into());

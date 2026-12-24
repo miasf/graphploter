@@ -9,6 +9,7 @@
 //! | `conj(J)(A)`・`{under_J}(A)`・`{outercontent}(A)`・`{innercontent}(A)` | `outercontent`・`innercontent` | 集合 |
 //! | `abs(A)`（条件・区間で決めた集合）・`{length}(A)`・`{area}(A)`・`{volume}(A)` | `size`・`length`・`area`・`volume` | 集合 |
 //! | `f_(*) mu`・`f_(*)(@restrict(…))`（`f_(*) mu(B)` は `measure` の測度の式） | `pushforward` | 写像の名前, 測度の式 |
+//! | `@increment(t)(F(t))`（$dF(t)$・$d\lfloor x\rfloor$。`{mu_F}`・測度の行の `dF` も同じ測度） | `increment` | t, 式 |
 //! | `@restrict(mu,A)`・`@pointmass(a)` | `restrict`・`pointmass` | 測度の式, 集合・点の式（組も） |
 //! | `@lebint(集合; 測度; x)(f)` | `lebint` | x, 集合, 測度の式（`{dx}` は、$dx$ と書いた 1 次元の集合の上の積分）, f |
 //! | `@lpnorm(f,p)`・`@lpnorm(f,p,{mu})`・`@lpnormon(f,p,集合)` | `lpnorm`・`lpnormon` | f, p（∞ は `Num(∞)`）, 測度の式・集合 |
@@ -20,6 +21,10 @@
 //! - `measure/sets.rs`: 集合を測れる形に読む（整数・有理数・無理数の組ごとの区間の並び、端の式）
 //! - `measure/tail.rs`: 番号で並べた終わりの無い ⋃・⋂・上極限・下極限を、区間の和に
 //! - `measure/mass.rs`: 測度の値 [`Measure`] と、集合の大きさ [`Mass`]（[`Meter`]）
+//! - `measure/increment.rs`: 関数の増分で測る測度 $\mu_F$（文書 41 の CG1）
+//! - `measure/selfsimilar.rs`: 自己相似な測度（カントール関数の増分・$\mu=\sum p_i(f_i)_*\mu$）
+//! - `measure/compare.rs`: $\nu\ll\mu$・$\nu\perp\mu$・密度 $\frac{d\nu}{d\mu}$・ルベーグ分解
+//! - `measure/spikes.rs`: 1 次式でない $\delta(g(x))$ の積分
 //! - `measure/read.rs`: 測度の書き方を読む（行 [`claim`] と、式の中の測度）
 //! - `measure/draw.rs`: 絵
 //!
@@ -38,16 +43,20 @@
 //! - 厳密値の欄は、厳密値の道が [`exact_form`] で同じ値の式を受け取って答える
 //! - テストは `core/tests/view_measure.rs`
 
+mod compare;
 mod curve;
 mod draw;
 mod ends;
 mod exprs;
+mod increment;
 mod jordan;
 #[path = "lebesgue.rs"]
 pub(crate) mod lebesgue;
 mod mass;
 mod read;
+mod selfsimilar;
 mod sets;
+pub(crate) mod spikes;
 pub(super) mod tail;
 
 use super::{Claim, Known, Row, Shaped, Use};
@@ -86,6 +95,29 @@ pub(crate) fn measure_value(x: &mut Expander, e: &Expr) -> Result<Measure, Strin
 /// 数の式の値
 pub(crate) fn number(e: &Expr, params: &Params) -> Option<f64> {
     exprs::value(e, params)
+}
+
+/// 変数 `v` の値ごとの式の値（値の無い所は NaN）
+pub(crate) fn numbers(e: &Expr, v: &str, xs: &[f64], params: &Params) -> Option<Vec<f64>> {
+    exprs::values(e, v, xs, params)
+}
+
+/// 式の中のスライダーを、使ったものに数える。今の値では答えに出てこなくても（高さ 0 の段）、動かしたら計算し直すため
+pub(crate) fn note_sliders(e: &Expr, params: &Params) {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&vars);
+}
+
+/// 片側から近づけた極限の式（±∞ なら `Err(符号)`。式の形で求められなければ None）
+pub(crate) fn side_limit(e: &Expr, v: &str, at: &Expr, right: bool, params: &Params) -> Option<Result<Expr, i32>> {
+    exprs::limit_at(e, v, at, if right { 1 } else { -1 }, params)
+}
+
+/// 説明の文に出す数
+pub(crate) fn shown_number(v: f64) -> String {
+    short(v)
 }
 
 /// 集合の大きさ $\mu(A)$
@@ -247,6 +279,17 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
             // 平面・空間の曲線の集合（文書 33 の TI10）
             _ => match curve::length(x, &sets::opened(&set, x.params)) {
                 Some(m) => m,
+                // 等式で書いた平面の曲線 {(x, y) ∣ x² + y² = 1} は、弧の長さの積分で
+                None if Meter { x }.arity(&set) == Ok(2) => {
+                    let point = sets::point_of(&["x", "y"]);
+                    let on = Expr::Cond(Box::new(Formula::In(point.clone(), set.clone())));
+                    let ds = Expr::Op { op: "mode:d_s".into(), args: Vec::new() };
+                    let whole = Expr::Op { op: "intset".into(), args: vec![point, on, ds, Expr::Num(1.0)] };
+                    match (Meter { x }).mass(whole, true) {
+                        Ok(m) => Ok(m.noted("曲線の長さ（∫ ds）")),
+                        Err(_) => measured(x, Some(1), "length"),
+                    }
+                }
                 None => measured(x, Some(1), "length"),
             },
         },
@@ -337,6 +380,9 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Res
     if let Some(e) = super::setmath::extent::exact_form(&mut x, op, args) {
         return Some(e);
     }
+    if op == "rnd" {
+        return compare::exact_form(&mut x, args);
+    }
     if !own {
         return lebesgue::exact_form(&mut x, op, args).map(ready);
     }
@@ -424,6 +470,13 @@ pub(crate) fn jordan(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
     Err(NOT_A_NUMBER.into())
 }
 
+/// 増分の測度 $dF$（値にならない。積分・測度の行の中で使う）
+pub(crate) fn increment(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
+    Err(NOT_A_NUMBER.into())
+}
+
+pub(crate) use compare::{relates, rnd};
+
 /// 点の重み $\delta_a$
 pub(crate) fn pointmass(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
     Err(NOT_A_NUMBER.into())
@@ -444,6 +497,21 @@ pub(crate) fn over_region(x: &mut Expander, args: &[Expr]) -> Result<Expr, Strin
 fn essential(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
     let m = lebesgue::norms::mass(x, op, args)?;
     lebesgue::told(x, m)
+}
+
+/// $\int_a^bf\,dg$ の、g の中のカントール関数の分の値と、残りの g（変数 `v` の式）。カントール関数が無ければ `None`（`darboux.rs` から）
+pub(crate) fn singular_increment(x: &mut Expander, f: &Expr, g: &Expr, v: &str, ends: [&Expr; 2]) -> Option<Result<(Mass, Expr), String>> {
+    let open = |x: &mut Expander, e: &Expr| x.scalar(&if v == "x" { e.clone() } else { exprs::put(e, v, &exprs::var("x")) });
+    let name = if let Expr::Apply { name, .. } = g { name.clone() } else { "積む側の関数".into() };
+    let g = crate::expand::isolated(|| crate::diff::exactly(|| open(x, g))).ok().filter(selfsimilar::uses_cantor)?;
+    let go = |x: &mut Expander| -> Result<(Mass, Expr), String> {
+        let (parts, rest) = selfsimilar::of_body(x, &g, &name)?.ok_or("内部エラー: カントール関数の増分")?;
+        let f = open(x, f)?;
+        let on = SetE::closed(ends[0].clone(), ends[1].clone());
+        let mass = lebesgue::Ask::of(x, &f, "x", &on, Measure { parts, assumed: None })?.value(x)?;
+        Ok((mass, if v == "x" { rest } else { exprs::put(&rest, "x", &exprs::var(v)) }))
+    };
+    Some(go(x))
 }
 
 /// $\lVert f\rVert_p$・$\lVert f\rVert_{L^p(\mu)}$
@@ -903,6 +971,10 @@ fn written(s: &SetE, params: &Params) -> Option<String> {
 
 /// 画面に出す測度の名前
 fn shown(name: &str) -> String {
+    // 増分の測度 μ_F
+    if let Some(f) = name.strip_prefix("mu_") {
+        return format!("μ_{f}");
+    }
     let greek = |n: &str| match n {
         "mu" => "μ".to_string(),
         "nu" => "ν".to_string(),
@@ -990,6 +1062,19 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(Shaped::No);
     }
+    if let Some(r) = compare::row(row) {
+        return r;
+    }
+    // 密度だけの行 dν/dμ は、そのグラフ
+    if text.starts_with("@rnd(") {
+        if let Ok(Expr::Op { op, args }) = crate::parser::parse_with(text, &crate::expand::names()) {
+            let x = Expander::new(&defs, row.params);
+            if op == "rnd" && args.len() == 2 && args.iter().all(|a| read::is_measure(&x, a)) {
+                let inner = text.trim_end().trim_end_matches(')');
+                return Ok(Shaped::Rewrite(format!("y={inner},x)")));
+            }
+        }
+    }
     if let Some(r) = lebesgue::converge::row(row) {
         return r;
     }
@@ -1018,10 +1103,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     // 測度だけの行（名前・2μ + δ_1・f_*μ）。決めていない μ・2λ だけの行は、今までどおり「スライダーを追加」を出す
     let mut vars = Vec::new();
     e.collect_vars(&mut vars);
+    if let Expr::Index { name, .. } = &e {
+        vars.push(name.clone());
+    }
     let own = vars.iter().any(|v| defs.views.get(v).is_some_and(|c| c.label == LABEL));
     if (own || !read::only_lebesgue(&e)) && read::is_measure(&x, &e) {
         let m = measure_value(&mut x, &e)?;
-        let name = if let Expr::Var(n) = &e { format!(" {}", shown(n)) } else { String::new() };
+        let name = match &e {
+            Expr::Var(n) => format!(" {}", shown(n)),
+            Expr::Index { .. } => format!(" {}", compare::title(&e, "")),
+            _ => String::new(),
+        };
         return draw::measure_scene(row, &m, &name).map(Shaped::Scene);
     }
     // μ(A) だけの行
@@ -1049,7 +1141,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 集合の記号が、集合を取る命令 μ(…)・|A|・length(…) の中だけにある、数の式の行か（論理式の行と読まない。`equation.rs` から）
 pub(crate) fn value_row(text: &str) -> bool {
-    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
+    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !text.contains("@lebint(") && !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
         return false;
     }
     let sized = |e: &Expr| {

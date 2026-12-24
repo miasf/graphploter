@@ -368,7 +368,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'N(f)', insert: 'N_{#?}^{#?}\\left(f\\right)', ja: '負の変動（下がった分の合計）' },
     ],
   },
-  { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい）' },
+  { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい。長押しで、端を選べる集合の上の ∫ f dF・跳びの前後の値・カントール関数）',
+    variants: [
+      { label: '∫₍ₐ,ᵦ₎f dF', insert: '\\int_{\\left(#?,#?\\right]}#?\\,dF', ja: '集合の上の、関数 F の増分での積分（端の跳びは、端が範囲に入るときだけ足す。F は、ほかの行で決めた関数）' },
+      { label: 'F(x−)', insert: 'F\\left(#?-\\right)', ja: '左から近づけた F の値（跳びの直前の値）' },
+      { label: 'F(x+)', insert: 'F\\left(#?+\\right)', ja: '右から近づけた F の値（跳びの直後の値）' },
+      { label: 'cantor', insert: '\\operatorname{cantor}\\left(#?\\right)', ja: 'カントール関数: 0 から 1 へ、傾き 0 の所ばかりで上がる連続な関数（2 つ目の引数は、残す割合。ふつうは 1/3）' },
+    ],
+  },
   {
     group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻',
     variants: [
@@ -378,6 +385,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'μ*(A)', insert: '\\mu^{*}\\left(#?\\right)', ja: '外測度: 開いた区間で覆う長さの下限' },
       { label: 'μ_*(A)', insert: '\\mu_{*}\\left(#?\\right)', ja: '内測度: 中に入る閉じた集合の上限' },
       { label: 'J̄(A)', insert: '\\overline{J}\\left(#?\\right)', ja: '外容積: 有限個の区間や長方形で覆う大きさ' },
+      { label: 'μ_F(A)', insert: '\\mu_F\\left(#?\\right)', ja: '関数 F の増分で測った大きさ（F は、ほかの行で決めた関数。跳ぶ点は、跳びの高さが重み）' },
+      { label: 'H¹(C)', insert: '\\mathcal{H}^1\\left(#?\\right)', ja: '曲線の像の長さ（同じ所を何回なぞっても 1 回だけ数える）' },
       { label: '|ν|(A)', insert: '\\left|\\nu\\right|\\left(#?\\right)', ja: '符号つき測度の全変動: 負の重みも正に数えた大きさ（ν は、ほかの行で決めた測度）' },
       { label: 'ν⁺(A)', insert: '\\nu^+\\left(#?\\right)', ja: '符号つき測度の、正の部分だけの大きさ' },
       { label: 'ν⁻(A)', insert: '\\nu^-\\left(#?\\right)', ja: '符号つき測度の、負の部分だけの大きさ' },
@@ -416,8 +425,13 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合）',
+    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・密度 dν/dμ・≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合）',
     variants: [
+      { label: '∫f μ(dx)', insert: '\\int_{#?}#?\\,\\mu\\left(dx\\right)', ja: '測度での積分の、積む文字を後ろに書く形' },
+      { label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（ν ≪ μ のとき。ν・μ は、ほかの行で決めた測度）' },
+      { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
+      { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
+      { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
       { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
       { label: '⟨f,g⟩_{L²}', insert: '\\left\\langle #?,#?\\right\\rangle_{L^2\\left(\\left[#?,#?\\right]\\right)}', ja: '関数の内積: 区間の上の f(x)g(x) の積分（空欄は 2 つの関数と区間の両端）' },
       { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },

@@ -51,10 +51,29 @@ fn positive(g: &Expr, open: bool, dim: usize) -> SetE {
     SetE::Builder { point, cond: Box::new(Formula::Chain(Chain { exprs, rels: vec![rel], pos: vec![0; 2] })) }
 }
 
+/// 関数の増分の部分を、数直線の全部の上の密度と点の重みに直した測度（文書 41 の CG1）
+pub(super) fn lowered(x: &mut Expander, m: &Measure) -> Result<Measure, String> {
+    let mut parts = Vec::new();
+    for p in &m.parts {
+        let Kind::Increment { name, f, weight } = &p.kind else {
+            parts.push(p.clone());
+            continue;
+        };
+        let on = p.on.clone().unwrap_or(SetE::Numbers('ℝ'));
+        for q in super::increment::parts(&mut Meter { x }, name, f, weight, &on)?.parts {
+            let q = if let Some(on) = &p.on { q.within(on) } else { q };
+            parts.push(Part { scale: mul(p.scale.clone(), q.scale.clone()), ..q });
+        }
+    }
+    Ok(Measure { parts, assumed: m.assumed.clone() })
+}
+
 pub(super) fn split(x: &mut Expander, m: &Measure, side: Side) -> Result<Measure, String> {
+    let m = &lowered(x, m)?;
     let mut atoms: Vec<(Vec<Expr>, Expr)> = Vec::new();
     let mut endless: Vec<Part> = Vec::new();
     let mut dense: Vec<Part> = Vec::new();
+    let mut fractal: Vec<Part> = Vec::new();
     for p in &m.parts {
         match &p.kind {
             Kind::Density(_) => dense.push(p.clone()),
@@ -67,10 +86,18 @@ pub(super) fn split(x: &mut Expander, m: &Measure, side: Side) -> Result<Measure
                 }
             }
             Kind::Points { .. } | Kind::Count => endless.push(p.clone()),
+            // 自己相似な測度は、ほかの部分と互いに特異（同じ測度を足し引きした 2 つは、分けて答えない）
+            Kind::Similar { weight: Expr::Num(1.0), .. } if m.parts.iter().filter(|q| matches!(q.kind, Kind::Similar { .. })).count() == 1 => fractal.push(p.clone()),
             _ => return Err(ONLY.into()),
         }
     }
     let mut parts = Vec::new();
+    for p in fractal {
+        let (value, zero) = sign(x, &p.scale)?;
+        if !zero && side.keeps(value) {
+            parts.push(Part { scale: exprs::call(Func::Abs, p.scale.clone()), ..p });
+        }
+    }
     let dim = m.dim();
     for (at, w) in atoms {
         let (value, zero) = sign(x, &w)?;
@@ -122,6 +149,31 @@ fn gather(x: &mut Expander, atoms: &mut Vec<(Vec<Expr>, Expr)>, at: &[Expr], w: 
     }
     atoms.push((at.to_vec(), w));
     Ok(())
+}
+
+/// 点の重みの部分を、同じ点のものを足した（点, 重み）の並びに。重みが 0 になった点は除く（文書 41 の CG1）
+pub(super) fn gathered(x: &mut Expander, points: &[Part]) -> Result<Vec<(Expr, Expr)>, String> {
+    let mut atoms = Vec::new();
+    for p in points {
+        match &p.kind {
+            Kind::Point(at) => gather(x, &mut atoms, at, p.scale.clone(), p.on.as_ref())?,
+            Kind::Points { n, from, to: Some(to), weight, at } => {
+                for k in *from..=*to {
+                    let k = num(k as f64);
+                    let place: Vec<Expr> = at.iter().map(|a| exprs::put(a, n, &k)).collect();
+                    gather(x, &mut atoms, &place, mul(p.scale.clone(), exprs::put(weight, n, &k)), p.on.as_ref())?;
+                }
+            }
+            _ => return Err(ONLY.into()),
+        }
+    }
+    let mut out = Vec::new();
+    for (at, w) in atoms {
+        if !sign(x, &w)?.1 {
+            out.push((at[0].clone(), w));
+        }
+    }
+    Ok(out)
 }
 
 /// 番号の終わらない点の重みと、数える測度

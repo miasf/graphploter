@@ -158,7 +158,12 @@ fn back(t: &Term) -> Option<Expr> {
     crate::parser::parse(&latex::to_engine(t)).ok()
 }
 
-fn of_rat(r: &Rat) -> Option<Expr> {
+/// 式の値が分数なら、その分数（丸めない）
+pub(super) fn rational(e: &Expr, params: &Params) -> Option<Rat> {
+    term(e, "", params)?.as_rat().cloned()
+}
+
+pub(super) fn of_rat(r: &Rat) -> Option<Expr> {
     let int = |v: Int| i64::try_from(&v).ok().filter(|v| v.unsigned_abs() < 1 << 53).map(|v| num(v as f64));
     Some(div(int(r.numerator().clone())?, int(Int::from(r.denominator().clone()))?))
 }

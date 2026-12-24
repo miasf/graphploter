@@ -161,6 +161,10 @@ fn parts(x: &mut Expander, m: &Measure, on: &SetE, f: &Expr, r: Rel, c: &Expr) -
                 let parts: Vec<Part> = super::steps::of_cdf(&mut Meter { x }, ends, size, &on)?;
                 self::parts(x, &Measure { parts, assumed: None }, &on, f, r, c)?
             }
+            Kind::Increment { name, f: g, weight } => {
+                let low = super::super::increment::parts(&mut Meter { x }, name, g, weight, &on)?;
+                self::parts(x, &Measure { parts: low.parts, assumed: None }, &on, f, r, c)?
+            }
             Kind::Image { map, of } => {
                 let k = of.dim().max(1);
                 if k != 1 {
