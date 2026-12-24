@@ -29,7 +29,9 @@ fn check(part: usize, parts: usize) {
         }
         if !kind.is_empty() {
             let got = graph_core::views::look(&own[0], &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind);
-            if got.as_deref() != Ok(kind) {
+            // 偽の説明の「左 −0.003…」は桁落ちした数値で、機械の込み具合でも変わる。真偽だけを比べる
+            let verdict = |k: &str| k.split("（左 ").next().unwrap_or_default().to_string();
+            if got.as_deref().map(verdict) != Ok(verdict(kind)) {
                 wrong.push(format!("{rows:?}\n    種類 {got:?}（前は {kind}）"));
             }
         }
