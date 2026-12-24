@@ -1,5 +1,6 @@
 // 微分形式の書き方（文書 39 の WF0〜WF2b）: LaTeX → 計算エンジンの文。計算は core/tests/differential_forms.rs
 import { latexToSetText, latexToText } from './latex.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
 
 const R = String.raw
 const failures: string[] = []
@@ -75,6 +76,19 @@ for (const [latex, want] of [
     const got = read(latex, f)
     if (got !== want) failures.push(`${latex}\n    結果: ${got}\n    期待: ${want}`)
   }
+}
+// 隠したまま開いた定義の行の名前（計算の前は、形だけで決める）
+for (const [latex, name] of [
+  [R`K(P,Q)(x,y)=\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}`, 'K'],
+  [R`I(\omega)=\int_C\omega`, 'I'],
+  [R`\theta=p\,dq`, null],
+  [R`A=p\,dq`, 'A'],
+  [R`\omega=x_1\,dx_2`, 'omega'],
+  [R`d(ax)=a\,dx`, null],
+  [R`f(x,y)=0`, null],
+] as [string, string | null][]) {
+  const got = viewDefinitionName(latexToText(latex))
+  if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)
 }
 if (failures.length > 0) throw new Error(`${failures.length} 件失敗\n${failures.join('\n')}`)
 console.log('ok latexForms')

@@ -1068,7 +1068,13 @@ export function viewDefinitionName(source: string): string | null {
   if (named) return plainName(named[1])
   // 微分形式 ω=x dy-y dx・σ=x dy∧dz・η=dω（文書 36 の RG2。core/src/forms.rs の definition）
   const form = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣@]+)$/.exec(text)
-  if (form && !/^[xyzwd]$/.test(form[1]) && /(?:^|[^A-Za-z])d\s*(?:[xyz](?![A-Za-z(])|\{\w+\}|(?:sigma|tau|mu|nu|psi)\b)/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
+  if (form && !/^[xyzwd]$/.test(form[1]) && /(?:^|[^A-Za-z])d\s*(?:[xyzwrstuvqp](?![A-Za-z(])|\{\w+\}|(?:theta|phi|sigma|tau|mu|nu|psi)\b)/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
+  // 括弧が 2 つの定義 K(P,Q)(x,y) = …・ギリシャ文字の引数 I(ω) = …（文書 29 の一般の引数・文書 39 の自分で決めた演算）
+  const arg = '(?:[A-Za-z](?:_\\d+)?|theta|phi|rho|sigma|tau|mu|nu|psi|\\{\\w+\\})'
+  const names = `\\(\\s*${arg}(?:\\s*,\\s*${arg})*\\s*\\)\\s*`
+  const general = new RegExp(`^([A-Za-z]|\\{\\w+\\})(?:_(\\d+))?\\s*${names}(${names})?=`).exec(text)
+  // 括弧 1 つでふつうの文字だけの f(x,y) = … は、App.svelte の DEF_HEAD が見る
+  if (general && general[1] !== 'd' && (general[3] !== undefined || /^[^=]*\((?:[^=()]*,)?\s*\{/.test(text))) return plainName(general[1]) + (general[2] ?? '')
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
