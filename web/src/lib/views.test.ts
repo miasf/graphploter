@@ -76,6 +76,9 @@ const names: [string, string | null][] = [
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
   [String.raw`f(x)\sim x^2`, null],
   [String.raw`y=x^2`, null],
+  [String.raw`L\left(f\right)\left(x\right)=\lim_{k\to0}\frac{f\left(x+k\right)-f\left(x\right)}{k}`, 'L'],
+  [String.raw`J_1\left(f\right)\left(x\right)=\int_{0}^{x}f\left(t\right)dt`, 'J1'],
+  [String.raw`L\left(J\left(p\right)\right)\left(x\right)=p\left(x\right)`, null],
   [String.raw`s\in\partial f\left(0\right)`, null],
   [String.raw`c\in\partial A`, 'c'],
   [String.raw`f(x,y)=0`, null],
@@ -83,7 +86,7 @@ const names: [string, string | null][] = [
 ]
 for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
 // PA=LU は分解の行（文書 37 の LN3）
-// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、K = (…) と T = (演算表) は代数（文書 32 の BA2）、G = (ℤ/12ℤ,+)・(a,s)⋆(b,t) = … は構造（文書 31 の LF6）、K = (Up(W,R), ⊆)・K = (𝒪(ℝ), …)・a = span{…} は文書 32 の BA10、φ(i,j) = … はギリシャ文字の関数、ω = x dy − y dx は微分形式（文書 36 の RG2）
+// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、K = (…) と T = (演算表) は代数（文書 32 の BA2）、G = (ℤ/12ℤ,+)・(a,s)⋆(b,t) = … は構造（文書 31 の LF6）、K = (Up(W,R), ⊆)・K = (𝒪(ℝ), …)・a = span{…} は文書 32 の BA10、φ(i,j) = … はギリシャ文字の関数、ω = x dy − y dx は微分形式（文書 36 の RG2）、L(f)(x) = … は自分で決めた微分・積分（文書 41 の CG2。隠した行も定義と分かるように）
 const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
   try {
     return viewDefinitionName(latexToText(it.latex)) !== null
@@ -91,7 +94,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^\\omega=.*\\,d[xyz]/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^\\omega=.*\\,d[xyz]|^[A-Z]\\left\([a-z]\\right\)\\left\([a-z]\\right\)=/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })
