@@ -1301,6 +1301,11 @@
   function setView(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {
     const before = viewRequest(item.view, [])
     item.view = patchView(item.view, patch)
+    // 合成の表のマスを選んだら、▶ の途中のコマより、そのマス（文書 32 の BA7）
+    if ('rcX' in patch && item.viewFrame !== undefined) {
+      item.viewFrame = undefined
+      viewerFor(item.id)?.setSceneFrame(item.id, null)
+    }
     if (viewRequest(item.view, []) === before) return
     schedule(item, 0)
     const name = defNameOf(item)
