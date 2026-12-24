@@ -230,6 +230,23 @@ fn operations_on_their_own_rows() {
     assert!(kind(&format!("{m} ; (1,1)∧_(V)(1,0)")).starts_with("値は (1, 1)"));
 }
 
+/// 台を条件で書く: 約数だけの集合・範囲の整数・直積
+#[test]
+fn carriers_by_conditions() {
+    for d in ["D=⦃d∣(d∈ℕ)∧(d∣12)⦄", "n=12 ; D=⦃d∣(d∈ℕ)∧(d∣n)⦄", "D=⦃d∣(d∈ℕ∩[1,12])∧(d∣12)⦄", "D=(⦃1,2,3,4,6,12⦄)"] {
+        let k = format!("{d} ; K=(D, gcd , lcm ,x↦((12)/(x)),1,12)");
+        assert!(kind(&k).starts_with("代数 K（元 6 個"), "{}", kind(&k));
+        no(&format!("{k} ; K⊨x∨¬x=1"), "x = 2");
+        yes(&format!("{k} ; K⊨x∧(y∨z)=(x∧y)∨(x∧z)"));
+        error(&format!("{k} ; 5∧_(K)3"), "5 は");
+    }
+    // 並べられない台は、表を作らずに判定へ
+    let k = "K=(⦃x∣(x∈ℝ)∧(0<=x<=2)⦄, min , max ,x↦2-x,0,2)";
+    yes(&format!("{k} ; K⊨¬¬x=x"));
+    no(&format!("{k} ; K⊨x∨¬x=1"), "x = 1");
+    assert!(kind("C=⦃0,1⦄ ; K=(C×C,((a,b),(c,d))↦(ac,bd),((a,b),(c,d))↦( max (a,c), max (b,d)),(a,b)↦(1-a,1-b),(0,0),(1,1))").starts_with("ブール代数 K（元 4 個"));
+}
+
 /// 決めた記号 ⋆・⊓（16 番）。定義の行が無ければ、⋆ は積のまま
 #[test]
 fn stars_and_square_caps() {
@@ -383,10 +400,21 @@ fn tables_are_drawn() {
     assert_eq!(c.texts[..3], ["0", "u", "1"].map(String::from));
     assert_eq!(c.texts[6..], ["0", "0", "0"].map(String::from));
     assert_eq!(s.labels.len(), 7);
+    // 左上の角が原点
+    assert_eq!(c.raster.rect, [0.0, 3.0, -3.0, 0.0]);
     let (c, row) = rows(TAGS, true);
     let Ok(Plot::Scene(s)) = c.set("draw=not").plot(&row) else { panic!("絵が無い") };
     let c = s.cells.as_ref().expect("¬ の表");
     assert_eq!((c.raster.w, c.raster.h, c.texts.join("")), (3, 1, "1u0".to_string()));
+}
+
+/// 同じ名前の代数の行が 2 つあれば、使うのは上の行。下の行は、自分の行の中身を答える
+#[test]
+fn the_first_row_of_a_name_is_used() {
+    let two = format!("{D30} ; K=(⦃0,1,2⦄, min , max ,x↦2-x,0,2)");
+    assert!(kind(&two).starts_with("代数 K（元 3 個"), "{}", kind(&two));
+    value(&format!("{two} ; 6∧_(K)10"), 2.0);
+    error(&format!("{D30} ; K=(⦃1,2,3,4⦄, gcd , lcm ,1,4)"), "2 ∨ 3 = 6 が、K の台");
 }
 
 /// 今までの読みを変えない
@@ -410,6 +438,9 @@ fn rows_read_in_a_chosen_algebra() {
     c.clone().solid().set("algebra=L").same(&row, "z= min (x,1-y)");
     let (c, row) = rows(&format!("{FUZZY} ; 0.3∨0.8"), true);
     assert!((c.set("algebra=L").mesh(&row).values()[5] - 0.8).abs() < 1e-9);
+    let feature = |c: &Sets, row: &str| if let Ok(Plot::Scene(s)) = c.plot(row) { s.feature } else { "なし" };
+    assert_eq!(feature(&rows(&format!("{FUZZY} ; z=x∧¬y"), true).0, "z=x∧¬y"), "algebra");
+    assert_eq!(feature(&rows("z=x∧¬y", true).0, "z=x∧¬y"), "");
     // 代数の行が無ければ、何も足さない
     let (c, row) = rows("z=x∧¬y", true);
     assert_eq!(c.clone().solid().shape(&row).kind, before.kind);
@@ -433,7 +464,7 @@ fn sliders_inside_tables() {
     };
     assert_eq!(used(&t(1.0)), ["k"]);
     assert_eq!(used(&format!("{} ; 1∧_(K)2", t(1.0))), ["k"]);
-    let n = "n=12 ; D=⦃d∣(d∈ℕ∩[1,n])∧(d∣n)⦄ ; K=(D, gcd , lcm ,x↦((n)/(x)),1,n)";
+    let n = "n=12 ; D=⦃d∣(d∈ℕ)∧(d∣n)⦄ ; K=(D, gcd , lcm ,x↦((n)/(x)),1,n)";
     assert_eq!(used(n), ["n"]);
     assert_eq!(used(&format!("{n} ; K⊨x∨¬x=1")), ["n"]);
 }

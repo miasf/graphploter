@@ -58,6 +58,8 @@ pub struct World {
     flavors: BTreeMap<String, Flavor>,
     /// 決めた記号 ⋆ など: 隠れた関数の名前
     stars: BTreeMap<char, String>,
+    /// 組の行の文 → 代数の名前。同じ名前の 2 つ目からの行は、使われないので、自分だけの名前（`Kǀ1`）を付けて読む
+    rows: BTreeMap<String, String>,
     /// 式の一覧が決めている名前（代数を除く）
     names: BTreeSet<String>,
     sliders: BTreeSet<String>,
@@ -152,7 +154,12 @@ impl World {
             if params.contains_key(&name) {
                 continue;
             }
-            out.sources.entry(name).or_insert_with(|| source.map(|s| Rc::new(Source { sliders: table.mentions(l), ..s })));
+            if out.rows.contains_key(l) {
+                continue;
+            }
+            let key = if out.sources.contains_key(&name) { format!("{name}{MARK}{}", out.rows.len()) } else { name };
+            out.rows.insert(l.clone(), key.clone());
+            out.sources.insert(key.clone(), source.map(|s| Rc::new(Source { name: key, sliders: table.mentions(l), ..s })));
         }
         for l in lines {
             let Some((c, of, op)) = table.operation(l) else { continue };
@@ -329,7 +336,7 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     let query = |l: &str| -> Option<Query> {
         if tupled(l) {
             if let Some((name, _)) = table.algebra(l) {
-                return (!params.contains_key(&name)).then_some(Query::Algebra(name));
+                return (!params.contains_key(&name)).then(|| Query::Algebra(world.rows.get(l).cloned().unwrap_or(name)));
             }
         }
         if let Some((c, of, op)) = table.operation(l) {
@@ -388,6 +395,11 @@ pub(crate) fn query(line: &str) -> Option<Query> {
 
 fn world() -> Rc<World> {
     MEMORY.with(|m| m.borrow().world.clone())
+}
+
+/// 式の一覧に、代数の行があるか
+pub(crate) fn listed() -> bool {
+    MEMORY.with(|m| !m.borrow().world.sources.is_empty())
 }
 
 /// 文書 29 の引数の種類「代数」: 名前が代数か
@@ -697,7 +709,7 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
         }
     }
     if uses {
-        let bound = |one: bool| world.constant(k, one).map(|t| t.trim_matches(['(', ')']).to_string());
+        let bound = |one: bool| world.constant(k, one).map(|t| eval::number(&t, params).map_or(t, |v| v.to_string()));
         out.bounds = match &a.finite {
             Some(f) => f.zero.zip(f.one).map(|(z, o)| (a.text(z), a.text(o))),
             None => bound(false).ok().zip(bound(true).ok()),

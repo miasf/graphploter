@@ -761,7 +761,7 @@ pub(super) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
 }
 
 /// 約数の集合 {d ∈ ℕ ∣ d ∣ 12}・{d ∈ ℕ ∣ ∃k ∈ ℕ, 12 = dk}: 候補は約数だけなので、1 つずつ条件を調べれば全部（文書 33 の TI13）
-fn divided(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
+pub(crate) fn divided(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
     let mut s = s.clone();
     for _ in 0..32 {
         let SetE::Named(n) = &s else { break };

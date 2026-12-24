@@ -86,6 +86,7 @@ pub(super) fn built(k: &str) -> Option<Rc<Algebra>> {
 }
 
 /// 名前から代数（まだなら表を作る。代数の行が無い・誤り・途中なら None）
+#[allow(dead_code)]
 pub(crate) fn find(name: &str, params: &Params) -> Option<Rc<Algebra>> {
     if let Some(a) = built(name) {
         return Some(a);
@@ -123,7 +124,7 @@ pub(crate) fn table(k: &str, params: &Params) -> Result<Option<Rc<Algebra>>, Str
 }
 
 /// 数の式の値（分数で計算できなければ None）
-fn number(text: &str, params: &Params) -> Option<Rat> {
+pub(super) fn number(text: &str, params: &Params) -> Option<Rat> {
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
     Truth::new(params).value_at(&[], &e)
 }
@@ -144,6 +145,7 @@ impl Algebra {
         }
     }
 
+    #[allow(dead_code)]
     pub fn latex(&self, a: u32) -> String {
         match &self.elems[a as usize] {
             Elem::Num(v) => {
@@ -1147,6 +1149,7 @@ pub(crate) fn statement(k: &str, asked: &Asked, params: &Params) -> Result<Answe
 }
 
 /// 順序だけから束を作る（BA5・BA10 が使う）: $x\land y$ は最大の下界、$x\lor y$ は最小の上界。無い組があれば、その組と「下・上」
+#[allow(dead_code)]
 pub(crate) fn from_order(name: &str, elems: Vec<Elem>, le: &dyn Fn(usize, usize) -> bool) -> Result<Algebra, (usize, usize, char)> {
     let n = elems.len();
     // 上（下）の界のうち、ほかの全部の界の下（上）にあるもの
@@ -1167,6 +1170,7 @@ pub(crate) fn from_order(name: &str, elems: Vec<Elem>, le: &dyn Fn(usize, usize)
 }
 
 /// 番号の表から作る（BA6 の商・直積・部分代数が使う）
+#[allow(dead_code)]
 pub(crate) fn from_tables(name: &str, elems: Vec<Elem>, finite: Finite) -> Algebra {
     let implied = finite.imp.is_some();
     let stamp = crate::timing::digest(&[&name, &elems, &finite]);
@@ -1179,4 +1183,44 @@ pub(super) fn judged(text: &str, params: &Params) -> Option<crate::judge::Answer
     let (answer, used) = crate::judge::decide(&f, params)?;
     crate::expand::note_params(&used);
     Some(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tags(names: &str) -> Vec<Elem> {
+        names.chars().map(|c| Elem::Tag(c.into())).collect()
+    }
+
+    fn holds(a: &Algebra, given: &[&str], goal: &str) -> Verdict {
+        models(a, given, goal, &Params::new()).unwrap()
+    }
+
+    /// 後のステップの口: 順序から束を作り、文を調べる
+    #[test]
+    fn lattices_from_an_order() {
+        // 0 < a, b, c < 1（a, b, c は比べられない）
+        let le = |x: usize, y: usize| x == y || x == 0 || y == 4;
+        let m = from_order("M", tags("oabce"), &le).unwrap();
+        assert_eq!(holds(&m, &[], "x∧(y∨z)=(x∧y)∨(x∧z)"), Verdict::Counter(vec![("x".into(), "a".into()), ("y".into(), "b".into()), ("z".into(), "c".into())]));
+        assert_eq!(holds(&m, &[], "x∧(x∨y)=x"), Verdict::Checked(25));
+        assert_eq!(holds(&m, &["x", "y"], "x∧y"), Verdict::Checked(25));
+        // 否定は無い
+        assert!(models(&m, &[], "x∨¬x", &Params::new()).is_err());
+        // 上に最小の界が無い順序: a, b < c, d
+        let le = |x: usize, y: usize| x == y || x < 2 && y >= 2;
+        assert_eq!(from_order("N", tags("abcd"), &le), Err((0, 1, '∧')));
+        let le = |x: usize, y: usize| x == y || x == 0 || x < 3 && y >= 3;
+        assert_eq!(from_order("N", tags("oabcd"), &le), Err((1, 2, '∨')));
+    }
+
+    #[test]
+    fn elements_are_written() {
+        let n = |a: i64, b: i64| Rat::from(crate::exact::num::Int::from(a)) / Rat::from(crate::exact::num::Int::from(b));
+        let f = Finite { n: 4, ..Finite::default() };
+        let a = from_tables("K", vec![Elem::Num(n(-1, 2)), Elem::Num(n(3, 1)), Elem::Tuple(vec![n(0, 1), n(1, 1)]), Elem::Set(vec![])], f);
+        assert_eq!([0, 1, 2, 3].map(|k| a.text(k)), ["-1/2", "3", "(0, 1)", "∅"]);
+        assert_eq!([0, 3].map(|k| a.latex(k)), ["-\\frac{1}{2}", "\\varnothing"]);
+    }
 }

@@ -132,7 +132,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },
   // ブール代数とその拡張（文書 32）
-  { feature: 'algebra', settings: AlgebraSettings },
+  // 読む代数を入れると、点の絵が曲面に替わるので上に
+  { feature: 'algebra', settings: AlgebraSettings, top: true },
   { feature: 'cube', settings: CubeSettings },
   { feature: 'walsh', settings: WalshSettings },
   { feature: 'order', settings: OrderSettings },

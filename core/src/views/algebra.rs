@@ -17,7 +17,11 @@ use crate::scene::{Act, Action, Label, Role, Scene};
 pub fn shape(row: &Row) -> Result<Shaped, String> {
     let Some(q) = crate::algebra::query(row.source) else { return read_as(row) };
     let scene = match &q {
-        Query::Algebra(k) => algebra(row, k)?,
+        // 同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）。誤りの文でも、書いた名前で言う
+        Query::Algebra(k) => algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
+            Some((name, _)) => e.replace(k.as_str(), name),
+            None => e,
+        })?,
         Query::Operation(name, what) => {
             mark_def_line(name, None);
             Scene::new(what.clone())
@@ -64,8 +68,9 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
 
 /// 代数の行
 fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
-    mark_def_line(k, None);
-    let name = pretty_name(k);
+    let written = crate::generic::shown(k);
+    mark_def_line(written, None);
+    let name = pretty_name(written);
     let made = eval::table(k, row.params)?;
     note_algebra(k);
     let Some(a) = made else { return Ok(Scene::new(format!("代数 {name}（演算の表を作っている途中）"))) };
@@ -149,7 +154,7 @@ fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
     let unary = cells.len() == n && sign == "¬";
     let rows = if unary { vec!["¬".to_string()] } else { names.clone() };
     paint(s, &rows, &names, cells, &names);
-    s.labels.push(Label { at: [-1.0, 1.0, 0.0], text: sign.into(), role: Role::Main });
+    s.labels.push(Label { at: [-0.5, 0.5, 0.0], text: sign.into(), role: Role::Main });
     s.note(if unary { "絵は ¬ の表（上が元、下がその否定）".to_string() } else { format!("絵は a {sign} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元") });
 }
 
@@ -159,7 +164,8 @@ fn paint(s: &mut Scene, rows: &[String], cols: &[String], cells: &[u32], names: 
     if h == 0 || w == 0 {
         return;
     }
-    let place = Place::matrix([0, 0], h, w);
+    // 表の左上の角を原点に置く（座標軸が、升の字と見出しに重ならないように）
+    let place = Place { corner: [0.5, 0.5 - h as f64], ..Place::matrix([0, 0], h, w) };
     // 下の行から
     let order: Vec<usize> = (0..h).rev().flat_map(|i| (0..w).map(move |j| i * w + j)).collect();
     let values: Vec<f64> = order.iter().map(|k| f64::from(cells[*k])).collect();
@@ -173,8 +179,8 @@ fn paint(s: &mut Scene, rows: &[String], cols: &[String], cells: &[u32], names: 
     b.index = None;
     s.cells = Some(b);
     let head = |at, text: &String| Label { at, text: text.clone(), role: Role::Aux };
-    s.labels.extend(rows.iter().enumerate().step_by(h.div_ceil(40)).map(|(k, t)| head([-1.0, -(k as f64), 0.0], t)));
-    s.labels.extend(cols.iter().enumerate().step_by(w.div_ceil(40)).map(|(k, t)| head([k as f64, 1.0, 0.0], t)));
+    s.labels.extend(rows.iter().enumerate().step_by(h.div_ceil(40)).map(|(k, t)| head([-0.5, -0.5 - k as f64, 0.0], t)));
+    s.labels.extend(cols.iter().enumerate().step_by(w.div_ceil(40)).map(|(k, t)| head([k as f64 + 0.5, 0.5, 0.0], t)));
 }
 
 /// 演算表の行の絵（字のまま。どの代数の元かは、使う代数の行が決める）
