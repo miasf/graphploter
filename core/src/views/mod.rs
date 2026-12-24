@@ -78,6 +78,7 @@ pub mod grid;
 pub(crate) mod grips;
 pub mod image_pane;
 pub(crate) mod limits;
+pub(crate) mod limit_steps;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
@@ -327,6 +328,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("partition", partition::row),
     ("darboux", darboux::row),
     ("measure", measure::row),
+    // 時間尺度の積分 ∫ f Δt の柱・極限と積分の順番（文書 41 の CG7）。記法が無ければすぐ帰る
+    ("limit_steps", limit_steps::row),
     ("netlimit", crate::netlimit::row),
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
