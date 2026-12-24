@@ -312,7 +312,7 @@ fn after_scope(t: &str) -> Option<(usize, usize)> {
     let mut vars = Vec::new();
     let mut at = 0;
     while let Some(open) = ["@forall", "@exists"].iter().find_map(|q| t[at..].strip_prefix(q)).map(|r| t.len() - r.trim_start().len()) {
-        let end = open + matching(&t[open..])?;
+        let end = open + matching(&t[open..]).filter(|_| t[open..].starts_with('('))?;
         vars.extend(words(t[open + 1..end].split(['∈', ';']).next()?));
         at = end + 1 + (t[end + 1..].len() - t[end + 1..].trim_start().len());
     }
@@ -404,7 +404,7 @@ fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String>
         let Some(rest) = t.strip_prefix(op) else { continue };
         let bad = || format!("{} の書き方が読めません（∀a∈X, a>0 の形で書いてください）", quoted(t));
         let rest = rest.trim_start();
-        let end = matching(rest).ok_or_else(bad)?;
+        let end = matching(rest).filter(|_| rest.starts_with('(')).ok_or_else(bad)?;
         // 範囲を書かない ∃m は、実数の全体
         let (var, over) = rest[1..end].split_once('∈').unwrap_or((&rest[1..end], "ℝ"));
         let var = name_of(var).ok_or_else(bad)?;

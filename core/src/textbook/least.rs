@@ -107,7 +107,7 @@ fn rules(name: &str, conds: &[String], sheet: &Sheet, used: &mut Vec<String>) ->
         let mut vars: Vec<String> = Vec::new();
         while let Some(rest) = t.strip_prefix("@forall") {
             let rest = rest.trim_start();
-            let Some(end) = matching(rest) else { return Ok(None) };
+            let Some(end) = matching(rest).filter(|_| rest.starts_with('(')) else { return Ok(None) };
             let Some((v, over)) = rest[1..end].split_once('∈') else { return Ok(None) };
             let (Some(v), true) = (name_of(v), own(over)) else { return Ok(None) };
             vars.push(v);

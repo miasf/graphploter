@@ -120,6 +120,25 @@ fn undecided_with_a_reason() {
     assert!(e, "{got}");
 }
 
+/// 打っている途中の文で落ちない
+#[test]
+fn unfinished_rows() {
+    let s = Sets::new().def("D=⦃A⊆ℚ∣A≠∅⦄").def("(a,b)∼(c,d)⇔a+d=b+c").def("(a_(n))∼(b_(n))⇔@lim(n,∞)(a_(n)-b_(n))=0").def("M((a,b),(c,d))=(a+c,b+d)").def("R=ℝ @gauss(X) /(X^(2)+1)");
+    for row in [
+        "⦃x∣@existsRANGE x=t^2⦄", "⦃A⊆ℚ∣@forall⦄", "⦃A⊆ℚ∣@forall(x∈A)⦄", "⦃A⊆ℚ∣@forall(x∈A) @exists⦄", "⦃A⊆ℚ∣@forall(x∈A) (x<1),⦄", "⦃A⊆ℚ∣A≠⦄", "⦃A⊆ℚ∣⦄",
+        "@capof", "@capof ⦃K⊆ℝ∣⦄", "@capof ⦃K⊆ℝ∣0∈K,⦄", "@capof ⦃K⊆ℝ∣@forall⦄", "@capof ⦃K⊆ℝ∣0∈K, @forall(x∈K)⦄", "@capof ⦃K⊆ℝ∣0∈K, @forall(x∈K) x+∈K⦄",
+        "⦃1,2,3,…", "⦃…⦄", "⦃…,…⦄", "⦃1,,2,…⦄", "⦃±,±1,±2,…⦄", "A=⦃1,2,3,…", "∈⦃1,2,3,…⦄",
+        "[(1,3)]=", "=[(1,3)]", "@gauss((1,3)) =", "@gauss((1,3)) = @gauss()", "@gauss((1,)) = @gauss((2,4))", "[(1,3)]∩", "@class(,∼)=@class((1,2),∼)", "@class((1,3),∼)=",
+        "M(", "M((1,3),)", "M()", "M((1,3),(2,5)", "M((a,b),(c,d))=", "M((a,a),(c,d))=(a,c)", "(a_(n))∼", "∼(a_(n))", "(a_(n))∼()", "()∼()", "(a_())∼(b_(n))", "(1/n)∈ℚ^(ℕ", "∈ℚ^(ℕ)", "()∈ℚ^(ℕ)",
+        "R=ℝ @gauss(X) /()", "R=ℝ @gauss() /(X)", "ℝ @gauss(X) /", "@gauss(X) ^()= @gauss(1)", "@gauss(X) ^(2)=", "[X", "[]", "[]=[X]", "@gauss(X) /0= @gauss(1)",
+        "∅∈", "∈D", "D∈D", "⦃q∣q∈ℚ⦄∈", "(0,)∈D", "(,)∈D",
+    ] {
+        // 誤りでも答えでもよい。落ちなければよい
+        let _ = s.read(row);
+        let _ = Sets::new().def(row).read("1∈A");
+    }
+}
+
 /// 数の集合の集まり {ℕ, ℤ}
 #[test]
 fn families_of_number_sets() {
