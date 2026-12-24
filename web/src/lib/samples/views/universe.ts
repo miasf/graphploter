@@ -52,6 +52,24 @@ export const SAMPLES: ViewSamples = {
         { latex: '2\\in3', options: { color: GRAY } },
       ],
     },
+    {
+      label: '空集合だけで自然数を作る — 0 は何も無い集合、次の数は「今までの数を全部集めた集合」。だから 3 = {0, 1, 2} で、n にはちょうど n 個の元がある。小さい数から大きい数へ、いつも矢印が届く（フォン・ノイマンの構成。n を ▶）',
+      flat: true,
+      openFolder: true,
+      play: 'n',
+      view: { dims: 3, half: 5, xy: [-7, 7, -4.6, 4.6] },
+      items: [
+        { latex: 'n=4', param: 'n', options: slider(0, 6, 1) },
+        { latex: R`v_0=\varnothing`, options: { visible: false } },
+        { latex: R`v_{n+1}=v_n\cup\left\{v_n\right\}`, options: { visible: false } },
+        { latex: 'v_n', options: { color: BLUE, lineWidth: 5, view: { draw: 'in' } } },
+        { latex: R`\left|v_n\right|`, options: { color: GRAY } },
+        { latex: R`v_3=\left\{v_0,v_1,v_2\right\}`, options: { color: GRAY, view: { line: true } } },
+        { latex: R`\forall i,j\in\mathbb{N}_0,\left(i<j\iff v_i\in v_j\right)`, options: { color: GRAY } },
+        { latex: R`\omega=\left\{v_k\mid k\in\mathbb{N}_0\right\}`, options: { visible: false } },
+        { latex: R`\forall x\in\omega,\ x\cup\left\{x\right\}\in\omega`, options: { color: GRAY } },
+      ],
+    },
   ],
   論理: [
     {

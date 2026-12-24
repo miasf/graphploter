@@ -435,6 +435,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '集合だけの世界', feature: 'set_of_sets', label: 'vₙ₊₁=vₙ∪{vₙ}', insert: 'v_{n+1}=v_n\\cup\\left\\{v_n\\right\\}', ja: 'フォン・ノイマンの自然数: 次の数は、今までの数を全部集めた集合（v_0 = ∅ の行と一緒に。v_3 = {v_0, v_1, v_2}）。長押しで初めの数・自然数の全体',
+    variants: [
+      { label: 'v₀=∅', insert: 'v_0=\\varnothing', ja: '初めの数 0（空集合）' },
+      { label: 'ω={vₙ}', insert: '\\omega=\\left\\{v_n\\mid n\\in\\mathbb{N}_0\\right\\}', ja: 'フォン・ノイマンの自然数の全体' },
+      { label: 'm<n⇔vₘ∈vₙ', insert: '\\forall m,n\\in\\mathbb{N}_0,\\left(m<n\\iff v_m\\in v_n\\right)', ja: '大小が、元かどうかと同じ（どの m・n でも成り立つかを調べる）' },
+    ],
+  },
+  {
     group: '集合だけの世界', feature: 'set_of_sets', label: '0=∅', insert: '0=\\varnothing', ja: 'この行のあるグラフでは、∈・⊆・波括弧の中の数字を集合として読む（3 = {0, 1, 2}、2 ∈ 3）。長押しで次の数・別の決め方・順序対',
     variants: [
       { label: '3={0,1,2}', insert: '3=\\left\\{0,1,2\\right\\}', ja: '0 = ∅ の行があれば、成り立つかを調べる' },
