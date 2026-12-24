@@ -158,7 +158,10 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
 const SHARED: &[&str] = &["orbit"];
 
-/// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
+/// 形で見つける行。ブール関数の行（文書 32）は cube → walsh → transitions の順に見る: 値が 1 つの関数の定義は cube、値が組の写像
+/// $G(x,y)=(\dots)$ は transitions が受け持ち、walsh は命令 `walsh(f)` だけ（`shape` は、いつも `No`）
+///
+/// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
@@ -284,6 +287,7 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("Inf", cube::influence),
     ("anf", cube::anf),
     ("maj", cube::maj),
+    ("walsh", walsh::value),
     ("mle", walsh::mle),
     ("Stab", walsh::stability),
     ("luk", fuzzy::luk),
@@ -400,6 +404,24 @@ pub fn has(name: &str) -> bool {
 /// 今度の機能の名前か（今までの命令と同じ名前は入れない）。解析器が `{名前}(…)` を命令と読むのに使う
 pub fn named(name: &str) -> bool {
     name.len() >= 3 && !SHARED.contains(&name) && (VIEWS.iter().any(|v| v.0 == name) || CALLS.iter().any(|c| c.0 == name))
+}
+
+/// 添字を取る命令 $\operatorname{Inf}_x(f)$・$\operatorname{Stab}_{1/2}(f)$（[`CALLS`] の名前）。添字は、関数の引数の頭に入る:
+/// `Inf_x(f)` は `[x, f]`、`Inf(f)` は `[f]`
+const SUBSCRIPTED: &[&str] = &["Inf", "Stab"];
+
+/// 字句の名前が添字を取る命令なら、その命令と、名前に付いて届いた添字（`Inf1` → `1`・`Stab_rho` → `rho`。`{Inf}_(x)` の `Inf` なら無し）
+pub fn subscripted(name: &str) -> Option<(&'static str, Option<&str>)> {
+    SUBSCRIPTED.iter().find_map(|op| {
+        let rest = name.strip_prefix(op)?;
+        if rest.is_empty() {
+            return Some((*op, None));
+        }
+        let sub = rest.strip_prefix('_').unwrap_or(rest);
+        let number = !sub.is_empty() && sub.len() < 9 && sub.bytes().all(|b| b.is_ascii_digit());
+        let word = rest.starts_with('_') && !sub.is_empty() && sub.chars().all(char::is_alphanumeric);
+        (number || word).then_some((*op, Some(sub)))
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -818,6 +840,18 @@ pub(crate) fn call(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, Str
     if x.params.contains_key(op) {
         let arg = if let [a] = args { a.clone() } else { Expr::Tuple(args.to_vec()) };
         return x.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(op.into())), Box::new(arg)));
+    }
+    // 添字の付いた同じ名前のスライダー Inf_1・Stab_ρ も
+    if let (true, [sub, rest @ ..]) = (SUBSCRIPTED.contains(&op) && args.len() > 1, args) {
+        let own = match sub {
+            Expr::Num(k) => format!("{op}{k}"),
+            Expr::Var(v) => format!("{op}_{v}"),
+            _ => String::new(),
+        };
+        if x.params.contains_key(&own) {
+            let arg = if let [a] = rest { a.clone() } else { Expr::Tuple(rest.to_vec()) };
+            return x.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(own)), Box::new(arg)));
+        }
     }
     match CALLS.iter().chain(SIGNS).find(|c| c.0 == op) {
         Some((_, f)) => f(x, args),

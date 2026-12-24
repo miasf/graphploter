@@ -783,6 +783,13 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members>
         }
         checked = end;
     }
+    // 境目が残ったら、要素を分数で正確に調べる（組どうしの等式 G(x,y)=(x,y) は、上の道では読めない。文書 32）
+    if edges > 0 && checked == total {
+        let set = SetE::Builder { point: point.clone(), cond: Box::new(Formula::And(vec![Formula::In(point.clone(), carrier.clone()), r.cond.clone()])) };
+        if let Some(found) = crate::value_logic::finite::listed(&set, params) {
+            (inside, edges) = (found, 0);
+        }
+    }
     // 座標ごとの、台に出てくる値（出てくる順。表の見出し。文書 25 の FV5）
     let mut lists: Vec<Vec<f64>> = Vec::new();
     for f in &factors {

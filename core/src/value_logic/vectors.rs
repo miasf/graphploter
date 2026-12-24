@@ -133,16 +133,30 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
                 }
                 k += 1;
             }
-            // 基本ベクトル e_1・e_(i)
-            Some(Tok::Var(n)) if part.is_some() && basis(n).is_some() => {
-                out += if basis(n) == part { "1" } else { "0" };
+            // 基本ベクトル e_1・e_(i)。関数の引数の外（v⊕e_1=w）では組
+            Some(Tok::Var(n)) if basis(n).is_some_and(|b| b <= v.n) => {
+                let unit = |j: usize| if basis(n) == Some(j) { "1" } else { "0" };
+                match part {
+                    Some(j) => out += unit(j),
+                    None => out += &format!("({})", (1..=v.n).map(unit).collect::<Vec<_>>().join(",")),
+                }
                 k += 1;
             }
-            Some(Tok::Var(n)) if n == BASIS && part.is_some() && index(k).is_some() => {
+            Some(Tok::Var(n)) if n == BASIS && index(k).is_some() => {
                 let end = index(k).unwrap_or(k);
                 let i = open_range(s, k + 3, end, v, None, names);
-                out += &format!("@cases(1,{0}={1};0,{0}≠{1})", i.trim(), part.unwrap_or(0));
+                let unit = |j: usize| chosen(i.trim(), &(1..=v.n).map(|b| if b == j { "1".into() } else { "0".into() }).collect::<Vec<_>>());
+                match part {
+                    Some(j) => out += &unit(j),
+                    None => out += &format!("({})", (1..=v.n).map(unit).collect::<Vec<_>>().join(",")),
+                }
                 k = end + 1;
+            }
+            // 組で書いた向き (1,0,0) の、この番号の成分（呼び出しの括弧は別）
+            Some(Tok::LParen) if part.is_some() && !matches!(k.checked_sub(1).and_then(|p| s.tok(p)), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::RParen)) && components(s, k).len() == v.n => {
+                let (from, to) = components(s, k)[part.unwrap_or(1) - 1];
+                out += &format!("({})", open_range(s, from, to, v, None, names));
+                k = s.close[k] + 1;
             }
             // 関数の引数: 文字か基本ベクトルを含む引数を、成分ごとに並べる
             Some(Tok::Var(f)) if s.tok(k + 1) == Some(&Tok::LParen) && *f != v.name && names.functions.contains_key(f) => {
@@ -153,7 +167,10 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
                 let mut i = from;
                 while i <= close {
                     if i == close || s.tok(i) == Some(&Tok::Comma) {
-                        if mentions(s, from, i, v) {
+                        // 引数の全体が 1 つの呼び出し G(G(v)) なら、組の値をそのまま渡す
+                        let first = (from..i).find(|&j| !matches!(s.tok(j), Some(Tok::Var(n)) if names.functions.contains_key(n)));
+                        let call = first == Some(from + 1) && s.tok(from + 1) == Some(&Tok::LParen) && s.close[from + 1] + 1 == i;
+                        if mentions(s, from, i, v) && !call {
                             args.extend((1..=v.n).map(|j| open_range(s, from, i, v, Some(j), names)));
                         } else {
                             args.push(open_range(s, from, i, v, None, names));
@@ -171,6 +188,22 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
                 k += 1;
             }
         }
+    }
+    out
+}
+
+/// 括弧 `open` の中の、いちばん外のカンマで分けた範囲
+fn components(s: &Scan, open: usize) -> Vec<(usize, usize)> {
+    let end = s.close[open];
+    let mut out = Vec::new();
+    let mut from = open + 1;
+    let mut k = from;
+    while k <= end {
+        if k == end || s.tok(k) == Some(&Tok::Comma) {
+            out.push((from, k));
+            from = k + 1;
+        }
+        k = if s.close[k] > k { s.close[k] + 1 } else { k + 1 };
     }
     out
 }

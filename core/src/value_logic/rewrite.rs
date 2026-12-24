@@ -182,11 +182,15 @@ pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<Stri
     }
     let eq = toks.iter().position(|t| t.tok == Tok::Rel(crate::parser::Rel::Eq))?;
     let mut logic = false;
-    for t in &toks[eq + 1..toks.len() - 1] {
-        match &t.tok {
+    let mut at = eq + 1;
+    while at < toks.len() - 1 {
+        let k = at;
+        at += 1;
+        match &toks[k].tok {
             Tok::Op(o) if super::function(o).is_some() => logic = true,
-            // ブール関数の微分もブール関数
+            // ブール関数の微分もブール関数。向き @ddir((1,1))・@ddir(v) の中は見ない
             Tok::Op(o) if o == "diff" => {}
+            Tok::Op(o) if o == "ddir" => at = close[k + 1] + 1,
             Tok::Var(v) if known.contains(v) => logic = true,
             Tok::Var(v) if params.contains(v) => {}
             Tok::Num(v) if *v == 0.0 || *v == 1.0 => {}
@@ -704,7 +708,7 @@ impl Row<'_> {
                         end = self.close[end + 1] + 1;
                     }
                     if end < b && self.toks[end].tok == Tok::LParen {
-                        if crate::views::named(&name) || MEASURES.contains(&name.as_str()) {
+                        if crate::views::named(&name) || crate::views::subscripted(&name).is_some() || MEASURES.contains(&name.as_str()) {
                             own = Kind::Value;
                         }
                         out += &self.group(end)?;
@@ -859,8 +863,24 @@ impl Row<'_> {
         if !boolean {
             return Ok(None);
         }
+        // D_v f の v がほかの行で決めた向き (1,1) なら、向きつきの差分。決めていない名前は、黙って 0 にしない
+        let head_args = if let Tok::Var(f) = &self.toks[k].tok { self.names.functions.get(f) } else { None };
+        let direction = |v: &str| -> Result<bool, String> {
+            let Some(args) = head_args else { return Ok(false) };
+            let written = matches!(self.toks[k + 1].tok, Tok::LParen) && (k + 2..self.close[k + 1]).any(|i| matches!(&self.toks[i].tok, Tok::Var(n) if n == v));
+            if args.iter().any(|a| a == v) || written || crate::equation::coord_index(v).is_some() {
+                return Ok(false);
+            }
+            if self.names.kinds.contains_key(v) && !self.params.contains_key(v) {
+                return Ok(true);
+            }
+            Err(format!("D_{v} の {v} は、関数の変数でも、向きを決めた名前でもありません（{v}=(1,0) のように、0 と 1 の組の行を足してください）"))
+        };
+        let mut text = String::new();
+        for v in &vars {
+            text += &if direction(v)? { format!(" @ddir({}) ", crate::views::written(v)) } else { format!(" @diff({v}) ") };
+        }
         self.changed.set(true);
-        let mut text: String = vars.iter().map(|v| format!(" @diff({v}) ")).collect();
         if let Some((f, args)) = vars.last().and_then(|x| self.with_arguments(k, b, x)) {
             text += &format!("{}({args})", self.text(f, f + 1).trim());
             k += 1;

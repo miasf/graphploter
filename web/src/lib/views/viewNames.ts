@@ -399,6 +399,10 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'quotient',
   'subspaces',
   'chain',
+  // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
+  // 'cube',
+  // 'walsh',
+  // 'transitions',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */

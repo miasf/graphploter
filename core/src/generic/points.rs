@@ -179,6 +179,12 @@ impl World<'_> {
             let Some(k) = (from..s.len_tokens()).find(|&k| s.tok(k) == Some(&Tok::Sym('⦃'))) else { return Ok(now) };
             from = k + 1;
             let (Some(Tok::Var(p)), Some(Tok::Sym('∣' | '∈')), Some(end)) = (s.tok(k + 1), s.tok(k + 2), s.close(k)) else { continue };
+            // v∈⦃0,1⦄^(3) の v は、値の論理の書き直し（`value_logic/vectors.rs`）が基本ベクトル e_1 と一緒に開く（文書 32）。
+            // 先に (x,y,z) に開くと、f(v⊕e_1) の e_1 が決めていない名前として残る。点を取る定義 d(v,c) を使う集合は、今までどおりここで
+            let listed = (k + 1..end).any(|j| s.tok(j) == Some(&Tok::Var(p.clone())) && s.tok(j + 1) == Some(&Tok::Sym('∈')) && s.tok(j + 2) == Some(&Tok::Sym('⦃')) && s.close(j + 2).is_some_and(|c| s.tok(c + 1) == Some(&Tok::Caret)));
+            if listed && !(k + 1..end).any(|j| matches!(s.tok(j), Some(Tok::Var(n)) if self.templates.contains_key(n))) {
+                continue;
+            }
             let Some(n) = self.dimension(&s, p, k + 2, end, locals)? else { continue };
             let global = |n: &str| self.params.contains_key(n) || self.defined.contains(n);
             let mut busy: BTreeSet<String> = s.names().into_iter().chain(locals.iter().cloned()).collect();

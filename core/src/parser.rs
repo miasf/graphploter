@@ -1809,6 +1809,12 @@ impl Parser<'_> {
                 }
             }
         }
+        // 添字つきの命令 `{Inf}_(x)(f)`・`{Inf}_1(f)`・`{Stab_rho}(f)`（文書 32。名前の表は views::SUBSCRIPTED）: 引数の頭に添字を入れる
+        if primes == 0 && !self.names.contains(&name) {
+            if let Some(e) = self.subscripted_command(&name)? {
+                return Ok(e);
+            }
+        }
         // 分野ごとの見方の命令 `{fit}(P, ax+b)`（latex.ts は知らない \operatorname{fit} を {fit} にする。文書 25）。
         // 利用者が同じ名前の関数を定義していれば、上の呼び出しが先に勝つ。同じ名前のスライダーは views::call が積に戻す
         if primes == 0 && *self.peek() == Tok::LParen && crate::views::named(&name) {
@@ -1948,6 +1954,32 @@ impl Parser<'_> {
         } else {
             vec![self.power()?]
         };
+        Ok(Some(Expr::Op { op: op.into(), args }))
+    }
+
+    /// 添字つきの命令の後: 添字と引数を読んで `Op{命令, [添字, 引数…]}` にする。添字の後ろに括弧が無ければ、何も読まずに None
+    fn subscripted_command(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        let Some((op, sub)) = crate::views::subscripted(name) else { return Ok(None) };
+        let start = self.i;
+        let index = match sub {
+            Some(sub) => sub.parse::<u32>().map_or_else(|_| Expr::Var(sub.into()), |k| Expr::Num(f64::from(k))),
+            None => {
+                if *self.peek() != Tok::Sub || self.toks.get(self.i + 1).map(|t| &t.tok) != Some(&Tok::LParen) {
+                    return Ok(None);
+                }
+                self.next();
+                self.next();
+                let mut ix = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                if ix.len() == 1 { ix.remove(0) } else { Expr::Tuple(ix) }
+            }
+        };
+        if *self.peek() != Tok::LParen {
+            self.i = start;
+            return Ok(None);
+        }
+        self.next();
+        let mut args = vec![index];
+        args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
         Ok(Some(Expr::Op { op: op.into(), args }))
     }
 

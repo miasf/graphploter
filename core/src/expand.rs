@@ -7413,6 +7413,9 @@ impl<'a> Expander<'a> {
     /// u は単位ベクトルに直して計算する（単位ベクトルでなければ説明に書く）。点での値は外側の `@at` が入れる
     fn directional(&mut self, u: &Expr, body: &Expr) -> Result<Expr, String> {
         use crate::diff::{add, diff_n_marked, div, mul, pow};
+        if let Some(flipped) = self.boolean_direction(u, body)? {
+            return Ok(flipped);
+        }
         let (comps, f) = self.directional_parts(u, body)?;
         // 長さ。成分が全部実数の定数なら値を確かめる（0 なら誤り、1 なら割らない）
         let norm = match self.real_values(&comps) {
@@ -7459,6 +7462,81 @@ impl<'a> Expander<'a> {
         Ok(div(s, norm))
     }
 
+    /// ブール関数の向きつき差分 $D_{\mathbf v} f(x) = f(x) \oplus f(x \oplus \mathbf v)$（文書 32。v の 1 の成分を同時に反転する）。
+    /// 中身の全体が 0・1 の値の演算でなければ None（ふつうの方向微分）
+    fn boolean_direction(&mut self, u: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        use crate::functions::Func;
+        // 中身と、反転する引数の式。引数が x, y, z のどれでもない定義の中の D_v f(a, b) は、書いた引数を反転する
+        let own = self.formal_args().is_some_and(|f| !f.iter().any(|a| matches!(a.as_str(), "x" | "y" | "z")));
+        let value = match body {
+            Expr::Apply { name, primes: 0, args } if own && args.len() > 1 => match self.def_value(name) {
+                Ok(Some(Val::Fn { arity, body })) if arity == args.len() && crate::value_logic::is_boolean(&body) => {
+                    let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                    Some((body, Some(args)))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let value = match value {
+            Some(v) => v,
+            // 読めない中身の誤りは、ふつうの方向微分が言う
+            None => match self.val(body) {
+                Ok(Val::Fn { arity, body }) if crate::value_logic::is_boolean(&body) => {
+                    let coords = self.boolean_coordinates(arity).into_iter().map(Expr::Var).collect();
+                    (body, Some(coords))
+                }
+                Ok(Val::S(e)) if crate::value_logic::is_boolean(&e) => (e, None),
+                _ => return Ok(None),
+            },
+        };
+        let Val::S(Expr::Tuple(comps)) = self.val(u)? else { return Ok(None) };
+        let n = comps.len();
+        // 座標の式は、座標を #v0, #v1, … に替えて関数にそろえる（外の定義の引数 #0 と混ぜない）
+        let mark = if value.1.is_some() { "#" } else { "#v" };
+        let (g, args) = match value {
+            (g, Some(args)) => (g, args),
+            (e, None) => {
+                let coords = self.boolean_coordinates(n);
+                (e.substitute(&|v| coords.iter().position(|c| c == v).map(|k| Expr::Var(format!("#v{k}")))), coords.into_iter().map(Expr::Var).collect::<Vec<_>>())
+            }
+        };
+        if args.len() != n {
+            return Err(format!("{} は {} 変数ですが、向きは {n} 次元です", if let Expr::Var(v) = body { v.as_str() } else { "関数" }, args.len()));
+        }
+        let mut moved = Vec::with_capacity(n);
+        for (c, a) in comps.iter().zip(&args) {
+            match self.constant_value(c).map(|v| v.re) {
+                Some(v) if v != 0.0 && v != 1.0 => {
+                    return Err(format!("ブール関数の差分 D_v f の向き v は、0 と 1 の組で書いてください（{} が入っています）", crate::equation::format_number(v)));
+                }
+                _ => {}
+            }
+            // スライダーの成分は、値が変わっても式の形を変えない
+            moved.push(match c {
+                Expr::Num(0.0) => a.clone(),
+                Expr::Num(_) => Expr::Call(Func::BNot, vec![a.clone()]),
+                c => Expr::Call(Func::BXor, vec![a.clone(), c.clone()]),
+            });
+        }
+        let put = |to: &[Expr]| g.substitute(&|v: &str| v.strip_prefix(mark).and_then(|k| k.parse::<usize>().ok()).and_then(|k| to.get(k).cloned()));
+        add_note("ブール関数なので、向き v の差分 f(x) ⊕ f(x ⊕ v) で計算");
+        Ok(Some(Expr::Call(Func::BXor, vec![put(&args), put(&moved)])))
+    }
+
+    /// [`Expander::coordinates`] の、4 つ以上の座標（x, y, z, w, …）でも使える形
+    fn boolean_coordinates(&self, n: usize) -> Vec<String> {
+        if n <= 3 {
+            return self.coordinates(n).into_iter().take(n).collect();
+        }
+        let formal = self.formal_args().unwrap_or_default();
+        let named = |k: usize| crate::equation::coord_name(k);
+        if formal.len() == n && !(0..n).any(|k| formal.contains(&named(k))) {
+            return (0..n).map(arg_name).collect();
+        }
+        (0..n).map(|k| formal.iter().position(|a| *a == named(k)).map_or(named(k), arg_name)).collect()
+    }
+
     /// 方向微分の向きの成分（2 つか 3 つ）と、中身の式（座標 x, y（, z）の式。関数の名前なら座標に当てはめる）
     fn directional_parts(&mut self, u: &Expr, body: &Expr) -> Result<(Vec<Expr>, Expr), String> {
         // 名前だけの向き・中身が、定義もパラメータも無い名前のまま残ったら、そう言う（W0 では「成分のベクトルで書いてください」・
@@ -7502,6 +7580,10 @@ impl<'a> Expander<'a> {
     /// 定義の極限 $\lim_{h\to0} (f(\mathbf a + h\hat{\mathbf u}) - f(\mathbf a))/h$ でも求めて記号の値 $S$（`body` に点を入れたもの）とくらべ、
     /// 出す値の式を返す（一致: 点を入れた `body`、食い違い: 極限の値、無い・判定できない: NaN）。確かめられない形なら None（W0 のまま）
     fn directional_at(&mut self, u: &Expr, inner: &Expr, body: &Expr, names: &[String], values: &[Expr]) -> Result<Option<Expr>, String> {
+        // ブール関数の差分は極限でない
+        if crate::value_logic::is_boolean(body) {
+            return Ok(None);
+        }
         let (comps, f) = self.directional_parts(u, inner)?;
         let n = comps.len();
         let xyz = &DIRECTIONAL_XYZ[..n];

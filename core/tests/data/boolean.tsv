@@ -57,9 +57,9 @@
 52	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{cube}(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)=1\}	絵	まだ	立方体の塗った頂点
 53	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)=\frac12	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}=\frac12	偽	まだ	1/4
 54	BA3	f(x,y)=xy\oplus x;;\operatorname{Inf}_x(f)	f(x,y)=xy\oplus x;;2^{-2}\#\{v\in\{0,1\}^2\mid f(v)\ne f(v\oplus e_1)\}	1/2	まだ	y = 0 のときだけ変わる
-55	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,0)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+0}	-1/4	まだ	
-56	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_3}	3/4	まだ	
-57	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(1,1,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_1+v_2+v_3}	1/4	まだ	
+55	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,0)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+0}	-1/4	通る	
+56	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_3}	3/4	通る	
+57	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(1,1,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_1+v_2+v_3}	1/4	通る	
 58	BA4	f(x,y)=x\lor y;;g(x,y)=\operatorname{mle}(f);;g\left(\frac12,\frac12\right)	f(x,y)=x\lor y;;g(x,y)=\sum_{b\in\{0,1\}^2}f(b)x^{b_1}(1-x)^{1-b_1}y^{b_2}(1-y)^{1-b_2};;g\left(\frac12,\frac12\right)	3/4	まだ	x + y − xy
 59	BA4	f(x,y)=x\oplus y;;z=\operatorname{mle}(f)	z=x+y-2xy	絵	まだ	同じ曲面
 60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	まだ	x ∧ x の拡張は x（x² ではない）

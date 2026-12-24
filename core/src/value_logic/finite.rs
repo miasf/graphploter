@@ -65,6 +65,21 @@ impl<'a> Truth<'a> {
         Ok(match f {
             Formula::True => true,
             Formula::False => false,
+            // 組どうしの等式 G(x,y)=(x,y)（成分ごと）
+            Formula::Chain(c) if !c.rels.is_empty() && c.rels.iter().all(|r| *r == Rel::Eq) => {
+                let mut left = self.point(&c.exprs[0])?;
+                for e in &c.exprs[1..] {
+                    let right = self.point(e)?;
+                    if left.len() != right.len() {
+                        return Err(Stop::Unknown);
+                    }
+                    if left != right {
+                        return Ok(false);
+                    }
+                    left = right;
+                }
+                true
+            }
             Formula::Chain(c) => {
                 let mut left = self.single(&c.exprs[0])?;
                 for (r, e) in c.rels.iter().zip(&c.exprs[1..]) {
@@ -83,7 +98,13 @@ impl<'a> Truth<'a> {
                 }
                 !c.rels.is_empty()
             }
-            Formula::Ne(a, b) => self.point(a)? != self.point(b)?,
+            Formula::Ne(a, b) => {
+                let (a, b) = (self.point(a)?, self.point(b)?);
+                if a.len() != b.len() {
+                    return Err(Stop::Unknown);
+                }
+                a != b
+            }
             Formula::Not(a) => !self.truth(a, None)?,
             Formula::And(v) => {
                 for g in v {
@@ -225,6 +246,8 @@ impl<'a> Truth<'a> {
                     BinOp::Add => a + b,
                     BinOp::Sub => a - b,
                     BinOp::Mul => a * b,
+                    // 0⁰ = 1（数の計算と同じ。x^{b}(1−x)^{1−b} の形で出る）
+                    BinOp::Pow if b == Rat::ZERO => Rat::ONE,
                     op => crate::views::table::exact_bin(*op, a, b).ok_or(Stop::Unknown)?,
                 }
             }
@@ -492,6 +515,25 @@ pub(crate) fn contains(s: &SetE, v: f64, params: &Params) -> Option<bool> {
     got
 }
 
+/// 文の、束縛されていない名前。$\sum_{(a,b)\in S}$ の a, b も束縛された名前（[`Formula::collect_vars`] は、これを数えてしまう）
+fn free_names(f: &Formula) -> Vec<String> {
+    fn masked(e: &Expr) -> Expr {
+        e.rewrite(&|x| {
+            let Expr::Op { op, args } = x else { return None };
+            if !matches!(op.as_str(), "sumset" | "prodset") {
+                return None;
+            }
+            let (mut bound, mut inner) = (Vec::new(), Vec::new());
+            args.first()?.collect_vars(&mut bound);
+            args[1..].iter().for_each(|a| masked(a).collect_vars(&mut inner));
+            Some(Expr::Tuple(inner.into_iter().filter(|v| !bound.contains(v)).map(Expr::Var).collect()))
+        })
+    }
+    let mut free = Vec::new();
+    f.rewrite_exprs(&|e| Some(masked(e))).collect_vars(&mut free);
+    free
+}
+
 /// 量化が論理の記号だけをたどった所にあるか
 fn quantified(f: &Formula) -> bool {
     match f {
@@ -535,9 +577,9 @@ pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Resu
     if !quantified(&f) {
         return None;
     }
-    let mut free = Vec::new();
-    f.collect_vars(&mut free);
-    if free.iter().any(|v| !params.contains_key(v)) || !any && !uses_logic(&f, params) {
+    // 命令の引数に書いた関数の名前 walsh(f) は、決まっている名前
+    let defined = crate::expand::names();
+    if free_names(&f).iter().any(|v| !params.contains_key(v) && !defined.contains(v)) || !any && !uses_logic(&f, params) {
         return None;
     }
     let key = crate::timing::digest(&[&"value_logic", &source, params, &crate::expand::current_defs()]);
