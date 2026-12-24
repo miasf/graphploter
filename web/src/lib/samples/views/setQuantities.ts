@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
   ],
   凸と不等式: [
     {
-      label: 'いちばん離れた 2 点が、縦から横へ乗り換える — 横の半径 a、縦の半径 1 の楕円板の直径（赤）。a が 1 より小さい間は縦の 2 で変わらず、1 を越えると横へ移って 2a になる（a を ▶）',
+      label: 'いちばん離れた 2 点が、縦から横へ乗り換える — 横の半径 a、縦の半径 1 の楕円板の直径（太い線と、両端の赤い点）。a が 1 より小さい間は縦の 2 で変わらず、1 を越えると横へ移って 2a になる（a を ▶）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -66,7 +66,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '測度とルベーグ積分': [
     {
-      label: '正と負が打ち消し合う前の大きさ — 符号の変わる重さ ν（青）と、負の所を折り返した |ν|（橙）。区間の全体の ν は正と負が相殺し、|ν| は両方をそのまま足す（c で符号の変わる所を動かす。▶）',
+      label: '正と負が打ち消し合う前の大きさ — 符号の変わる重さ ν（青）と、負の所を折り返した |ν|（橙）。区間の全体の ν は正と負が相殺し、|ν| は両方をそのまま足す。下の 2 行は、正の部分 ν⁺ と負の部分 ν⁻ の和と差で、|ν| と ν の全体に合う（c で符号の変わる所を動かす。▶）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -75,10 +75,8 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=1.2', param: 'c', options: slider(0, 3, 0.05) },
         { latex: R`d\nu=\left(x-c\right)\,dx-\frac12\delta_2,0\le x\le3`, options: { color: BLUE } },
         { latex: R`\mu=\left|\nu\right|`, options: { color: ORANGE } },
-        { latex: R`\nu\left(\left[0,3\right]\right)`, options: { color: BLUE, visible: false } },
-        { latex: R`\left|\nu\right|\left(\left[0,3\right]\right)`, options: { color: ORANGE, visible: false } },
-        { latex: R`\nu^+\left(\left[0,3\right]\right)`, options: { color: RED, visible: false } },
-        { latex: R`\nu^-\left(\left[0,3\right]\right)`, options: { color: GREEN, visible: false } },
+        { latex: R`\nu^+\left(\left[0,3\right]\right)+\nu^-\left(\left[0,3\right]\right)`, options: { color: GRAY } },
+        { latex: R`\nu^+\left(\left[0,3\right]\right)-\nu^-\left(\left[0,3\right]\right)`, options: { color: GRAY } },
       ],
     },
     {
