@@ -431,6 +431,21 @@ impl Book<'_> {
                 k = to;
                 continue;
             }
+            // Δf: 座標ごとの 2 階の微分の和
+            if matches!(t.tok(k), Some(Tok::Op(o)) if o == "lap") {
+                let to = self.derived_end(t, k + 1, b);
+                let f = go(k + 1, to)?;
+                let mut sum = Vec::new();
+                for (c, s) in self.slopes(&f)? {
+                    sum.extend(self.slopes(&s)?.into_iter().filter(|p| p.0 == c).map(|p| format!("({})", p.1)));
+                }
+                glue(&mut out, &if sum.is_empty() { "(0)".to_string() } else { format!("({})", sum.join("+")) });
+                k = to;
+                continue;
+            }
+            if let Some(Tok::Op(o)) = t.tok(k).filter(|o| matches!(o, Tok::Op(o) if matches!(o.as_str(), "grad" | "div" | "rot" | "curl" | "pdiff" | "ddir" | "bdiff" | "fdiff" | "cdiff"))) {
+                return Err(format!("複素数の文字のある形式の行では、{} はまだ計算できません（∂/∂x・∂/∂z・∂・∂̄・Δ で書いてください）", if o == "grad" { "∇" } else { o }));
+            }
             // d|z|²・d log z: 関数の値に掛かる
             if t.var(k) == Some("d") && is_func(t, k + 1) && k + 1 < b {
                 let to = self.atom_end(t, k + 1, b);
@@ -595,9 +610,26 @@ impl Book<'_> {
 
     /// 係数に $\bar{\ }$・$|\ |$ などと $i$ が一緒にあるとき（今までの `@diff` では微分できない）の偏微分
     pub(super) fn complex_slopes(&self, c: &str) -> Result<Option<Vec<(Coord, String)>>, String> {
-        let Some(t) = Text::read(c) else { return Ok(None) };
-        let mixed = t.toks.iter().any(|t| t.tok == Tok::Const(Constant::I)) && t.toks.iter().any(|t| matches!(t.tok, Tok::Func(Func::Conj | Func::Abs | Func::Re | Func::Im | Func::Arg)));
-        if mixed { self.slopes(c).map(Some) } else { Ok(None) }
+        let (mut i, mut other) = (false, false);
+        self.kinds(c, 0, &mut i, &mut other);
+        if i && other { self.slopes(c).map(Some) } else { Ok(None) }
+    }
+
+    /// 文と、文が使う名前の行に、$i$・正則でない関数があるか
+    fn kinds(&self, c: &str, depth: usize, i: &mut bool, other: &mut bool) {
+        let Some(t) = Text::read(c).filter(|_| depth < DEEP) else { return };
+        for (k, x) in t.toks.iter().enumerate() {
+            match &x.tok {
+                Tok::Const(Constant::I) => *i = true,
+                Tok::Func(Func::Conj | Func::Abs | Func::Re | Func::Im | Func::Arg) => *other = true,
+                Tok::Var(v) if t.var(k.wrapping_sub(1)) != Some(v) => {
+                    if let Some((_, right)) = self.sides(v) {
+                        self.kinds(right, depth + 1, i, other);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// $\frac{\partial f}{\partial z}$（`bar` なら $\frac{\partial f}{\partial\bar z}$）の文

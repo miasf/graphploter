@@ -241,6 +241,8 @@ fn an_integral_of_a_form_is_the_contour_integral() {
     is(&[d, "f(z)=conj(z)", "@intset((x,y),(x,y)∈D;{form})(@cl(∂)f∧dz)"], 0.0, 8.0 * PI);
     is(&[d, "f(z)=abs(z)^2+conj(z)", "@intset((x,y),(x,y)∈D;{form})(d(f dz))"], 0.0, 8.0 * PI);
     is(&["D=⦃z∣abs(z)<=2⦄", "@intset((x,y),(x,y)∈D;{form})(((i)/(2))dz∧d conj(z))"], 4.0 * PI, 0.0);
+    // 向きの無い密度 |dz∧dz̄| = 2 dA
+    is(&[d, "@intset((x,y),(x,y)∈D;{form})(abs(dz∧d conj(z)))"], 8.0 * PI, 0.0);
     // 境界の上の {d_z}
     is(&[d, "@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))"], 0.0, 8.0 * PI);
 }
@@ -289,6 +291,23 @@ fn two_complex_variables() {
             "dz_1∧d {bar_z1}∧dz_2∧d {bar_z2}=4dx_1∧dy_1∧dx_2∧dy_2",
         ],
     );
+}
+
+#[test]
+fn the_laplacian_is_four_times_the_mixed_derivative() {
+    for f in ["f(z)=abs(z)^(2)", "f(z)=z^2 conj(z)", "f(x,y)=abs(x+i y)^(4)", "f(z)=e^(conj(z))+Re(z)^3"] {
+        decided(&[f], &["(@diff(z) @diff({bar_z}) f)=((1)/(4))@lap f", "d f=∂f+@cl(∂)f"], &["d f=∂f-@cl(∂)f"]);
+    }
+    decided(&["f(z)=abs(z)^(2)"], &["(@diff(z) @diff({bar_z}) f)=1"], &["(@diff(z) @diff({bar_z}) f)=@lap f", "(@diff(z) @diff({bar_z}) f)=2"]);
+    // d だけの行でも、|x+iy| を実数の絶対値と取り違えない
+    decided(&["f(x,y)=abs(x+i y)^(2)"], &["d f=2x dx+2y dy"], &["d f=2x dx-2y dy"]);
+}
+
+#[test]
+fn another_letter_keeps_its_orientation() {
+    decided(&[], &["d{zeta}∧d conj({zeta})=-2i d{xi}∧d{eta}"], &["d{zeta}∧d conj({zeta})=2i d{xi}∧d{eta}"]);
+    let k = kind(&["d{zeta}∧d conj({zeta})"]);
+    assert!(k.contains("−2i dξ∧dη"), "{k}");
 }
 
 #[test]

@@ -36,7 +36,7 @@ impl Coord {
         let cut = name.len() - name.bytes().rev().take_while(u8::is_ascii_digit).count();
         let (stem, digits) = name.split_at(cut);
         let number = digits.parse().ok();
-        let rank = STEMS.iter().position(|s| *s == stem).unwrap_or(STEMS.len());
+        let rank = STEMS.iter().position(|s| *s == stem).unwrap_or_else(|| STEMS.len() + ["xi", "eta"].iter().position(|s| *s == stem).unwrap_or(2));
         Coord { rank, stem: stem.into(), number }
     }
 

@@ -190,7 +190,7 @@ fn lettered(t: &Term) -> Term {
     let mut vars = Vec::new();
     crate::exact::solve::collect_syms(t, &mut vars);
     vars.into_iter().fold(t.clone(), |t, v| match crate::expand::screen_name(&v) {
-        s if s != v && s.contains('_') => crate::exact::diff::subst_checked(&t, &v, &Term::Sym(s)).unwrap_or(t),
+        s if s != v && (s.contains('_') || matches!(v.as_str(), "zeta" | "xi" | "eta")) => crate::exact::diff::subst_checked(&t, &v, &Term::Sym(s)).unwrap_or(t),
         _ => t,
     })
 }
@@ -308,7 +308,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let value = book.wirtinger_row(row.source);
     if let Some((l, Some(r))) = &value {
-        return equation(&book, l, r, row.params).map(|k| Shaped::Scene(Scene::new(k)));
+        let said = equation(&book, l, r, row.params)?;
+        if let Some(why) = book.reading() {
+            crate::expand::add_note(&why);
+        }
+        return Ok(Shaped::Scene(Scene::new(said)));
     }
     let text = value.map(|v| v.0).unwrap_or_else(|| forms::definition(row.source, &book).map_or(row.source, |d| d.1).to_string());
     let f = book.read(&text)?;
@@ -444,7 +448,8 @@ fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, St
     if a.degree != b.degree && !a.mixed && !b.mixed && !empty(&a)? && !empty(&b)? {
         return Ok(format!("成り立たない（偽）。左は {} 次、右は {} 次の形式です", a.degree, b.degree));
     }
-    let undefined = [&a, &b].map(|f| excluded(book, f)).concat();
+    let mut undefined: Vec<String> = Vec::new();
+    [&a, &b].into_iter().flat_map(|f| excluded(book, f)).for_each(|d| if !undefined.contains(&d) { undefined.push(d) });
     let mut constants: Vec<String> = [&a, &b].iter().flat_map(|f| f.terms.values()).flat_map(|c| book.constants(c)).collect();
     constants.sort();
     constants.dedup();

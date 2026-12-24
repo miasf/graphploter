@@ -421,6 +421,8 @@ impl Book<'_> {
 
     /// 向きの無い密度 `f |ω|`: 掛ける数の文と、絶対値の中の形式
     fn unsigned(&self, body: &str) -> Result<Option<(String, Form)>, String> {
+        let open = self.opened(body);
+        let body = open.as_deref().unwrap_or(body);
         let Some(t) = Text::read(body).filter(|t| t.toks.iter().any(|t| t.tok == Tok::Func(crate::functions::Func::Abs))) else { return Ok(None) };
         let n = t.toks.len();
         if t.signs(0, n).iter().any(|k| *k > 0) {

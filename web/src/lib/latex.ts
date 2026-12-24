@@ -475,6 +475,12 @@ function fractionDifferentials(toks: Token[]): Token[] {
           let r = at
           while (r > 0 && SPACES.has(num[r - 1])) r--
           const rest = num.slice(0, r)
+          // 分子が ∧ でつないだ形式 \frac{\bar\partial f\wedge dz}{z-a} なら、分母だけを前に出す（文書 39 の WF6）
+          if (rest.includes('\\wedge')) {
+            out.push(t, '{', '1', '}', '{', ...den, '}', '\\left', '(', ...num.slice(0, q), '\\right', ')')
+            k = denEnd
+            continue
+          }
           out.push(t, '{', ...(rest.length > 0 ? rest : ['1']), '}', '{', ...den, '}', '\\,', ...num.slice(at, q))
           k = denEnd
           continue
