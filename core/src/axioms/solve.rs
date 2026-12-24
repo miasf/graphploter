@@ -24,8 +24,8 @@ pub(super) enum State {
     Known { left: Vec<(String, usize)> },
     /// 足りない（何が足りないか）
     Missing(String),
-    /// 全部を満たす写像は無い
-    Clash,
+    /// 全部を満たす写像は無い。ぶつかる行を除けば決まるなら、残った定数（[`State::Known`] と同じ）
+    Clash(Option<Vec<(String, usize)>>),
 }
 
 /// 性質の行が言っていること
@@ -49,8 +49,8 @@ pub(super) enum Verdict {
     New,
     /// 上の行から出る（真）
     Follows,
-    /// 今のスライダーの値のときだけ、上の行と合う
-    Now,
+    /// 今のスライダーの値のときだけ、上の行と合う（値を変えるとぶつかる相手の行の番号）
+    Now(Vec<usize>),
     /// ぶつかる（ぶつかる相手の行の番号）
     Clash(Vec<usize>),
     /// まだ使えない（理由）
@@ -141,7 +141,9 @@ fn number(e: &Expr) -> Option<f64> {
 impl Row {
     /// 線型・入れ替え・同じものを入れると 0・関数の等式の、どれかの形か
     pub fn structural(&self) -> bool {
-        self.functional || self.identity.as_ref().is_some_and(|i| self.arity > 1 && (i.swap().is_some() || i.repeat().is_some()) || linearity(std::slice::from_ref(i), self.arity).1.iter().any(|k| k.sum || k.multiple))
+        // どの呼び出しの引数も文字 1 つだけの f(x) + f(y) + f(z) = 0 は、これから決める関数の図の行かもしれない
+        let mixed = |i: &fieldnum::multilinear::Identity| i.terms.iter().flat_map(|t| &t.args).any(|a| a.len() > 1 || a.values().any(|k| k.number() != Some(Rat::ONE)));
+        self.functional || self.identity.as_ref().is_some_and(|i| self.arity > 1 && (i.swap().is_some() || i.repeat().is_some()) || mixed(i) && linearity(std::slice::from_ref(i), self.arity).1.iter().any(|k| k.sum || k.multiple))
     }
 }
 
@@ -228,7 +230,7 @@ pub(super) fn solve<'a>(sheet: &'a Sheet<'a>, name: &'a str, rows: Vec<Row>) -> 
                         Some(Added::New) => {}
                         Some(Added::Clash(p)) => {
                             if held(&ctx, &p) {
-                                verdict = Verdict::Now;
+                                verdict = Verdict::Now(partners(&used, &eqs).into_iter().map(|j| rows[j].line).collect());
                                 continue;
                             }
                             verdict = Verdict::Clash(partners(&used, &eqs).into_iter().map(|j| rows[j].line).collect());
@@ -253,7 +255,7 @@ pub(super) fn solve<'a>(sheet: &'a Sheet<'a>, name: &'a str, rows: Vec<Row>) -> 
         });
     }
     let clash = |v: &[Verdict]| v.iter().any(|v| matches!(v, Verdict::Clash(_)));
-    let mut state = State::Clash;
+    let mut state = State::Clash(None);
     if let Some((_, free)) = system.solution(ctx.unknowns(), &|i| Poly::var(i as u32)) {
         if free.len() > FREE {
             state = State::Missing(format!("あと {} 個の値（{} など）を決めれば決まります", free.len(), spot(&ctx, free[0])));
@@ -268,7 +270,7 @@ pub(super) fn solve<'a>(sheet: &'a Sheet<'a>, name: &'a str, rows: Vec<Row>) -> 
             for k in later {
                 verdicts[k] = match residue(&ctx, &rows[k]) {
                     Ok(p) if p.iter().all(Poly::is_zero) => Verdict::Follows,
-                    Ok(p) if left.is_empty() && p.iter().all(|p| held(&ctx, p)) => Verdict::Now,
+                    Ok(p) if left.is_empty() && p.iter().all(|p| held(&ctx, p)) => Verdict::Now(used.iter().map(|u| rows[u.0].line).collect()),
                     Ok(_) if left.is_empty() => Verdict::Clash(used.iter().map(|u| rows[u.0].line).collect()),
                     Ok(_) => Verdict::Unused(format!("{} が 2 回以上掛かる式なので、決めるのには使いません", crate::expand::pretty_name(name))),
                     Err(e) => Verdict::Unused(e.text()),
@@ -286,7 +288,7 @@ pub(super) fn solve<'a>(sheet: &'a Sheet<'a>, name: &'a str, rows: Vec<Row>) -> 
         }
     }
     if clash(&verdicts) {
-        state = State::Clash;
+        state = State::Clash(if let State::Known { left } = state { Some(left) } else { None });
     }
     ctx.numeric = false;
     told.extend(rows.iter().zip(whats).zip(verdicts).filter(|((r, _), _)| !others.contains(&r.line)).map(|((r, what), verdict)| Told { line: r.line, what, verdict }));

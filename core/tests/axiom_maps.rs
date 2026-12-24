@@ -130,7 +130,10 @@ fn two_dimensions() {
     has(&p.kind(LINE), "1 つ目の引数で線型");
     has(&p.kind(SWAP), "入れ替えると符号が変わる");
     has(&p.summary(), "D(u,v)=u_1 v_2-u_2 v_1");
-    // まとめは最後の行だけ
+    // まとめは、決めている最後の行だけ（性質から出る文を下に足しても動かない）
+    let more = page(&format!("{LINE} ; {SWAP} ; D(e_1,e_2)=1 ; D(Au,Av)= @det (A)D(u,v)"));
+    has(&more.scene("D(e_1,e_2)=1").notes.join(""), "1 つに決まります");
+    assert!(more.scene("D(Au,Av)= @det (A)D(u,v)").notes.is_empty());
     assert!(p.scene(LINE).notes.is_empty() && p.scene(SWAP).notes.is_empty());
     // 使う行は、ふつうの定義と同じに動く
     has(&p.kind("y=D((1,0),(x,x^2))"), "y = f(x");
@@ -328,14 +331,22 @@ fn sliders() {
     // 引数の中のスライダー: D((a,0),(0,1)) = a は、a = 0 なら何も決めない
     let row = "D((a,0),(0,1))=a";
     assert_eq!(page(&format!("{base} ; {row}")).with("a", 2.0).exact("D((1,2),(3,4))"), "-2");
-    has(&page(&format!("{base} ; {row}")).with("a", 0.0).summary(), "定数を除いて");
+    has(&page(&format!("{base} ; {row}")).with("a", 0.0).scene(SWAP).notes.join(""), "定数を除いて");
     // 性質の行の a・b・u がスライダーでも、「どんな数でも」
     let p = page(&format!("{base} ; D(e_1,e_2)=1")).with("a", 2.0).with("b", 0.5).with("u", 1.0);
     assert_eq!(p.exact("D((1,2),(3,4))"), "-2");
     // 今の値のときだけ合う
     let two = format!("{base} ; D(e_1,e_2)=q ; D(e_2,e_1)=-2");
-    has(&page(&two).with("q", 2.0).kind("D(e_2,e_1)=-2"), "今のスライダーの値では成り立つ");
+    has(&page(&two).with("q", 2.0).kind("D(e_2,e_1)=-2"), "今の値では成り立つ");
     has(&page(&two).with("q", 3.0).kind("D(e_2,e_1)=-2"), "成り立たない");
+    // ぶつかっても、まとめの行の絵と説明の数は変わらない（スライダーを動かしている間に、下の行がずれない）
+    let scenes = [2.0, 3.0].map(|q| page(&two).with("q", q).scene("D(e_1,e_2)=q"));
+    assert!(scenes.iter().all(|s| s.frames.is_some() && s.notes.len() == scenes[0].notes.len()));
+    // 使う行も、性質の行のスライダーを使ったと数える（戻したときに計算し直される）
+    for q in [2.0, 3.0] {
+        let names = page(&two).with("q", q).look("D((1,2),(3,4))").used_params;
+        assert!(names.contains(&"q".to_string()), "{names:?}");
+    }
 }
 
 /// 今までの読みを奪わない
@@ -354,6 +365,9 @@ fn other_readings_stay() {
     same("D(u,v)=u_1v_2-u_2v_1", "D(u,v)=u_1v_2-u_2v_1");
     same("f(x+1)=f(x)+2", "f(x+1)=f(x)+2");
     same("f(n)=nf(n-1) ; f(0)=1", "f(n)=nf(n-1)");
+    same("T_4(x)+T_4(y)+T_4(z)=0", "T_4(x)+T_4(y)+T_4(z)=0");
+    same("J_0(u+v)=J_0(u)+J_0(v)", "J_0(u+v)=J_0(u)+J_0(v)");
+    same("g(x)+g(y)+g(z)=0", "g(x)+g(y)+g(z)=0");
     // スライダーなら積
     let p = page("a(x+y)=a(x)+a(y)").with("a", 2.0);
     has(&p.kind("a(x+y)=a(x)+a(y)"), "陰関数");

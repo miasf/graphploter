@@ -19,6 +19,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             crate::expand::note_used(n);
         }
     }
+    // 決まっていない定数のスライダーができたら、計算し直す
+    crate::expand::note_params(&s.constants);
     crate::expand::note_used(&s.name);
     if s.defines {
         crate::expand::mark_def_line(&s.name, None);
@@ -113,7 +115,7 @@ fn stages(u: P, v: P, name: &str) -> Vec<([Tile; 4], String)> {
         (four, "v も分けて、4 つの和にする".into()),
         (two, format!("同じ向きの 2 つは 0: {} = {} = 0", call("e₁", "e₁"), call("e₂", "e₂"))),
         (home, format!("残りは 2 つ: u₁v₂ {} と u₂v₁ {}", call("e₁", "e₂"), call("e₂", "e₁"))),
-        (home, format!("{} = −{} なので、(u₁v₂ − u₂v₁) {}", call("e₂", "e₁"), call("e₁", "e₂"), call("e₁", "e₂"))),
+        (home, format!("まとめると (u₁v₂ − u₂v₁) {}", call("e₁", "e₂"))),
     ]
 }
 

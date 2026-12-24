@@ -296,7 +296,7 @@ pub(super) fn kind(s: &Solved, t: &Told) -> String {
             What::Value | What::Other => format!("成り立つ（真）: {name} の性質から出ます"),
             _ => of("ほかの性質からも出る"),
         },
-        Verdict::Now => format!("今のスライダーの値では成り立つ（{name} の性質から出ます）"),
+        Verdict::Now(_) => format!("今の値では成り立つ: {name} のほかの性質と合います"),
         Verdict::Clash(_) => format!("成り立たない: {name} のほかの性質とぶつかります"),
         Verdict::Unused(_) => of("決めるのには使っていません"),
     }
@@ -306,9 +306,13 @@ pub(super) fn kind(s: &Solved, t: &Told) -> String {
 pub(super) fn notes(s: &Solved, t: &Told, line: &dyn Fn(usize) -> String) -> Vec<String> {
     let name = pretty_name(s.ctx.name);
     match &t.verdict {
-        Verdict::Clash(with) => {
+        // 値を変えてぶつかったときと、説明の行の数をそろえる（動かしている間に、下の行が動かない）
+        Verdict::Now(with) | Verdict::Clash(with) => {
             let list: Vec<String> = with.iter().map(|k| format!("${}$", quoted(&line(*k)))).collect();
             let with = if list.is_empty() { "線型であること".into() } else { list.join("、") };
+            if matches!(t.verdict, Verdict::Now(_)) {
+                return vec![format!("{with} と、この行を全部満たす {name} は今の値だけ")];
+            }
             vec![format!("{with} と、この行を全部満たす {name} はありません")]
         }
         Verdict::Unused(why) if !why.is_empty() => vec![why.clone()],
@@ -321,16 +325,18 @@ pub(super) fn summary(s: &Solved) -> Vec<String> {
     let name = pretty_name(s.ctx.name);
     match &s.state {
         State::Missing(why) => vec![format!("{name} はまだ決まりません: {why}")],
-        State::Clash => vec![format!("性質を全部満たす写像 {name} はありません")],
-        State::Known { left } => {
+        State::Clash(None) => vec![format!("性質を全部満たす写像 {name} はありません")],
+        State::Known { left } | State::Clash(Some(left)) => {
+            // 長さをそろえる（スライダーを動かしてぶつかっても、説明の行の数が変わらない）
+            let all = !matches!(s.state, State::Clash(_));
             let map = format!("${}$ から ${}$ へ", s.ctx.takes.iter().map(|s| s.latex()).collect::<Vec<_>>().join("\\times "), s.ctx.gives.latex());
             let formula = format!("${}={}$", call(&s.ctx, Style::Latex), body(&s.ctx, Style::Latex));
             if left.is_empty() {
-                return vec![format!("これで 1 つに決まります: {formula}（{map}）")];
+                return vec![format!("{}: {formula}（{map}）", if all { "これで 1 つに決まります" } else { "ぶつかる行を除くと決まります" })];
             }
             let free: Vec<String> = left.iter().map(|(n, k)| format!("${}$ = {}", latex_name(n), spot(&s.ctx, *k))).collect();
             let count = if left.len() == 1 { "値を 1 つ".into() } else { format!("{} つの値を", left.len()) };
-            vec![format!("定数を除いて決まります: {formula}（{map}）"), format!("{} の{count}決めれば、1 つに決まります", free.join("、"))]
+            vec![format!("{}: {formula}（{map}）", if all { "定数を除いて決まります" } else { "ぶつかる行と定数を除いて決まります" }), format!("{} の{count}決めれば、1 つに決まります", free.join("、"))]
         }
     }
 }

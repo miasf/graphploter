@@ -26,7 +26,7 @@ mod value;
 
 use read::{Row, Sheet};
 use say::Style;
-use solve::{State, Verdict};
+use solve::State;
 use value::{Ctx, Env, Shape};
 
 /// 性質の行（と、まだ決まらない写像を使う行）の答え
@@ -71,9 +71,13 @@ struct Answer {
     definition: Option<String>,
     /// 残った定数で、スライダーの無いもの
     open: Vec<String>,
+    /// 性質の行から行き着くスライダー（値が変われば、使う行も計算し直す）
+    sliders: Vec<String>,
 }
 
 thread_local! {
+    /// これから読む行が、性質の行を通して使ったスライダー
+    static DEPENDS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     static KNOWN: RefCell<Vec<(String, Rc<Answer>)>> = const { RefCell::new(Vec::new()) };
 }
@@ -81,6 +85,11 @@ thread_local! {
 /// 書き直した行 `@axiom(番号)` の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 行を読んだ後に、性質の行を通して使ったスライダーを数える
+pub(crate) fn explain() {
+    DEPENDS.with(|d| crate::expand::note_params(&d.borrow()));
 }
 
 fn remember(line: &str, s: Shown) -> String {
@@ -95,6 +104,7 @@ fn remember(line: &str, s: Shown) -> String {
 /// （変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
+    DEPENDS.with(|d| d.borrow_mut().clear());
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     if !src.lines().chain(own.iter().map(String::as_str)).any(|l| read::maybe(l) || l.contains("@mapdecl(")) {
         return Ok(None);
@@ -117,16 +127,30 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if let Some((name, takes, gives)) = &declared[k] {
             return Ok(row.then(|| remember(line, declaration(&sheet, &answers, name, takes, *gives))));
         }
-        if let Some(s) = answers.iter().find_map(|a| a.rows.iter().find(|r| r.0 == line).map(|r| &r.1)) {
+        let depend = |a: &Answer| {
+            if row {
+                DEPENDS.with(|d| d.borrow_mut().extend(a.sliders.iter().cloned()));
+            }
+        };
+        if let Some((a, s)) = answers.iter().find_map(|a| a.rows.iter().find(|r| r.0 == line).map(|r| (a, &r.1))) {
+            depend(a);
             return Ok(row.then(|| remember(line, s.clone())));
         }
         let mut text = line.to_string();
         for a in &answers {
             let Some(scan) = Scan::new(&text).filter(|s| s.uses(&a.name).next().is_some()) else { continue };
+            depend(a);
             if a.definition.is_none() {
                 let why = unready(a);
                 let named = matches!((scan.tok(0), scan.tok(1)), (Some(Tok::Var(n)), Some(Tok::Rel(Rel::Eq))) if !["x", "y", "z"].contains(&n.as_str()));
-                return if !row || named { Err(why) } else { Ok(Some(remember(line, Shown { name: a.name.clone(), kind: why, uses: used(&sheet, line), ..Default::default() }))) };
+                return if !row || named { Err(why) } else { Ok(Some(remember(line, Shown {
+                    name: a.name.clone(),
+                    kind: why,
+                    // 値の出る行と、行の高さをそろえる
+                    notes: if a.sliders.is_empty() { Vec::new() } else { vec!["値はありません".into()] },
+                    uses: used(&sheet, line),
+                    ..Default::default()
+                }))) };
             }
             if row && !a.open.is_empty() {
                 if let Some(s) = with_constants(&sheet, a, line) {
@@ -162,7 +186,7 @@ fn unready(a: &Answer) -> String {
     let n = pretty_name(&a.name);
     match &a.state {
         State::Missing(why) => format!("{n} はまだ決まりません: {why}"),
-        State::Clash => format!("性質を全部満たす写像 {n} はありません"),
+        State::Clash(_) => format!("性質を全部満たす写像 {n} はありません"),
         State::Known { .. } => format!("{n} の式を作れません"),
     }
 }
@@ -226,7 +250,8 @@ fn answers(sheet: &Sheet) -> Vec<Rc<Answer>> {
         let key = crate::timing::digest(&[&n, &sheet.lines, &values, &sliders]);
         let found = KNOWN.with(|m| m.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone()));
         out.push(found.unwrap_or_else(|| {
-            let a = Rc::new(answer(sheet, n, rows));
+            let sliders = reach.into_iter().filter(|n| sheet.params.contains_key(n)).collect();
+            let a = Rc::new(Answer { sliders, ..answer(sheet, n, rows) });
             KNOWN.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() >= 32 {
@@ -249,8 +274,10 @@ fn used(sheet: &Sheet, line: &str) -> Vec<String> {
 fn answer(sheet: &Sheet, name: &str, rows: Vec<Row>) -> Answer {
     let s = solve::solve(sheet, name, rows);
     let (mut open, mut constants, mut normal, mut picture, mut definition) = (Vec::new(), Vec::new(), None, None, None);
-    if let State::Known { left } = &s.state {
-        definition = Some(format!("{}={}", say::call(&s.ctx, Style::Engine), say::body(&s.ctx, Style::Engine)));
+    if let State::Known { left } | State::Clash(Some(left)) = &s.state {
+        if matches!(s.state, State::Known { .. }) {
+            definition = Some(format!("{}={}", say::call(&s.ctx, Style::Engine), say::body(&s.ctx, Style::Engine)));
+        }
         open = left.iter().map(|l| l.0.clone()).filter(|n| !sheet.params.contains_key(n)).collect();
         constants = open.clone();
         if s.ctx.gives == Shape::Num && s.ctx.takes.iter().all(|t| matches!(t, Shape::Vec(_))) {
@@ -261,7 +288,9 @@ fn answer(sheet: &Sheet, name: &str, rows: Vec<Row>) -> Answer {
         }
         picture = drawn(sheet, &s.ctx);
     }
-    let last = s.told.last().map(|t| t.line);
+    // まとめを出す行: 決めている最後の行（性質から出る文・ぶつかる文を下に足しても、まとめの場所は動かない）
+    let decides = |t: &&solve::Told| t.verdict == solve::Verdict::New || !matches!(t.what, solve::What::Value | solve::What::Other);
+    let last = s.told.iter().filter(decides).next_back().or(s.told.last()).map(|t| t.line);
     let told = s
         .told
         .iter()
@@ -269,9 +298,7 @@ fn answer(sheet: &Sheet, name: &str, rows: Vec<Row>) -> Answer {
             let line = &sheet.lines[t.line];
             let mut shown = Shown { name: name.into(), kind: say::kind(&s, t), notes: say::notes(&s, t, &|k| sheet.lines[k].clone()), defines: true, uses: used(sheet, line), ..Default::default() };
             if Some(t.line) == last {
-                if !matches!((&t.verdict, &s.state), (Verdict::Clash(_), State::Clash)) {
-                    shown.notes.extend(say::summary(&s));
-                }
+                shown.notes.extend(say::summary(&s));
                 shown.constants = constants.clone();
                 shown.normal = normal.clone();
                 shown.picture = picture.clone();
@@ -282,7 +309,7 @@ fn answer(sheet: &Sheet, name: &str, rows: Vec<Row>) -> Answer {
         })
         .collect();
     let (takes, gives, atoms) = (s.ctx.takes.clone(), s.ctx.gives, s.ctx.atoms());
-    Answer { name: name.into(), takes, gives, values: s.ctx.values, atoms, state: s.state, rows: told, definition, open }
+    Answer { name: name.into(), takes, gives, values: s.ctx.values, atoms, state: s.state, rows: told, definition, open, sliders: Vec::new() }
 }
 
 /// 平面の写像の絵

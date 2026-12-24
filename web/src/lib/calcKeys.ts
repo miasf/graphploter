@@ -82,6 +82,17 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
             'd\\left(\\cdot,#?\\right)',
           ],
         },
+        // 性質だけで決めた写像（文書 35 の DT3）: 続けて押すと、線型・入れ替え・値の 3 行になる
+        {
+          ...key('D(u,v)', 'D\\left(au+bv,w\\right)=a\\,D\\left(u,w\\right)+b\\,D\\left(v,w\\right)', '性質だけで決める写像。式を書かずに、線型・入れ替え・値の行を並べると、D の式が導かれる（長押しで、入れ替えると符号が変わる D(u,v)=−D(v,u)・同じなら 0・値 D(e₁,e₂)=1・大きさの宣言 D: ℝ²×ℝ²→ℝ・引数 1 つの線型 T）'),
+          variants: [
+            'D\\left(u,v\\right)=-D\\left(v,u\\right)',
+            'D\\left(u,u\\right)=0',
+            'D\\left(e_1,e_2\\right)=#?',
+            'D\\colon\\mathbb{R}^2\\times\\mathbb{R}^2\\to\\mathbb{R}',
+            'T\\left(au+bv\\right)=a\\,T\\left(u\\right)+b\\,T\\left(v\\right)',
+          ],
+        },
         // ダランベール演算子（文書 21 の RD14。2 段目は 8 個なので 3 段目の終わりに）
         key('□u', '\\Box #?', 'ダランベール演算子 □u = (1/c²)∂²u/∂t² − ∇²u（中身は式か、定義した関数 f(x, y, t)。c は名前 c で、定義が無ければスライダー）'),
       ],

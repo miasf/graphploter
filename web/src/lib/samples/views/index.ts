@@ -63,6 +63,7 @@ import { SAMPLES as WAVEFORM } from './waveform.ts'
 import { SAMPLES as MODAL } from './modal.ts'
 import { SAMPLES as EDGE_BITS } from './edgeBits.ts'
 import { SAMPLES as DEFINITIONS } from './definitions.ts'
+import { SAMPLES as AXIOMS } from './axioms.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
@@ -71,7 +72,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // ブール代数とその拡張（文書 32）
   VALUE_LOGIC, ALGEBRA, CUBE, WALSH, ORDER, SET_ALGEBRA, FUZZY, TRANSITIONS, WAVEFORM, MODAL, EDGE_BITS,
   // 定義の棚（文書 31 の LF8）
-  DEFINITIONS]
+  DEFINITIONS,
+  // 性質だけで決めた写像（文書 35 の DT3）
+  AXIOMS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

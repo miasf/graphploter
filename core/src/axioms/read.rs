@@ -195,7 +195,10 @@ impl<'a> Sheet<'a> {
 
     /// 性質で決めてよい名前か
     pub fn open_name(&self, name: &str) -> bool {
-        !self.is_defined(name) && !self.params.contains_key(name) && !COORDS.contains(&name) && unit(name).is_none() && !self.scans.iter().flatten().any(|s| s.uses(name).any(|k| matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub))))
+        // 添字つきで特殊関数の名前 T_4(x)・J_0(x) は、その関数
+        let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        let special = crate::parser::SPECIAL_SUBS.iter().any(|s| s.0 == base && s.1 == (base.len() < name.len()));
+        !special && !self.is_defined(name) && !self.params.contains_key(name) && !COORDS.contains(&name) && unit(name).is_none() && !self.scans.iter().flatten().any(|s| s.uses(name).any(|k| matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub))))
     }
 
     /// 値の行 `A=…` の右辺（決めた行が無ければ None、値の行でなければ Some(None)）

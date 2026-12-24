@@ -135,8 +135,6 @@ pub mod waveform;
 /// 名前で始まる行 `act(S, f)`（行の全体がこの形のとき）: 名前, 機能（ファイルの名前。[`Scene::feature`]）, 関数。`No` なら今までの道
 pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("viewprobe", "probe", probe::row),
-    // 性質だけで決めた写像の行（文書 35 の DT3。`axioms::open` が作る）
-    ("axiom", "axioms", axioms::row),
     ("orbit", "steps", steps::orbit),
     ("descent", "steps", steps::descent),
     ("act", "act", act::row),
@@ -169,6 +167,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
+    ("axioms", axioms::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
     // ブール代数とその拡張（文書 32）

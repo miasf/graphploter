@@ -101,6 +101,7 @@
     RelationView,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
+  import { axiomNames } from './lib/axiomRows'
   import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
@@ -1421,7 +1422,8 @@
     if ('zoom' in a) return zoomToFigure(item, a.zoom)
     if ('copy' in a) return void navigator.clipboard?.writeText(a.copy).catch(() => {})
     if ('rows' in a) {
-      const k = items.indexOf(item) + 1
+      // 性質の行のボタン（文書 35 の DT3）は一覧の終わりに足す: 押した行も、その下の行も動かない
+      const k = item.scene?.feature === 'axioms' ? items.length : items.indexOf(item) + 1
       items.splice(k, 0, ...a.rows.map((latex) => typedItem(latex, { folder: item.folder })))
       for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
       // 選んだ元の名前をスライダーにした: この行は、その範囲の条件になる（文書 28）
@@ -3307,6 +3309,13 @@
     return new Map(dependentParamNames(sources, known).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
+  /** 性質だけで決めた写像の行（文書 35 の DT3）: 行の id → 写像の名前。何行も集まって 1 つの D を決めるので、同じ名前の行が並んでよい */
+  const axiomRows = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it) && !it.param)
+    const taken = new Set([...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])
+    return new Map(axiomNames(rows.map((it) => engineTextOf(it.latex, it.view)), taken).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+  })
+
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
@@ -3321,7 +3330,7 @@
     const out: Record<number, { name: string; row: number }> = {}
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
-      if (isAux(it) || it.param) return
+      if (isAux(it) || it.param || axiomRows.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
       if (src === null || sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src)
@@ -3353,7 +3362,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
+      return axiomRows.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
@@ -3363,7 +3372,8 @@
   function currentDefinitions(except: PlotItem): string {
     const out: string[] = []
     for (const it of items) {
-      if (it === except || !defNameOf(it)) continue
+      // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
+      if ((it === except && !axiomRows.has(it.id)) || !defNameOf(it)) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       try {
