@@ -50,6 +50,21 @@ pub(crate) fn numbers(range: &SetE) -> Option<Numbers> {
             list.dedup();
             (!list.is_empty()).then_some(Numbers { list, endless: false })
         }
+        // n ≥ 3 と書いた範囲 ℤ ∩ [3, ∞)
+        SetE::Inter(a, b) => {
+            let (all, span) = if matches!(**a, SetE::Numbers(_)) { (a, b) } else { (b, a) };
+            let (SetE::Numbers(c @ ('ℕ' | 'ℤ')), SetE::Interval { lo, hi, lo_open, hi_open }) = (&**all, &**span) else { return None };
+            let first = if *c == 'ℕ' { 1 } else { i64::MIN };
+            let lo = if lo.infinity_sign() == Some(-1) { first } else { (whole(lo)? + i64::from(*lo_open)).max(first) };
+            if lo == i64::MIN {
+                return None;
+            }
+            if hi.infinity_sign() == Some(1) {
+                return Some(Numbers { list: vec![lo], endless: true });
+            }
+            let hi = whole(hi)? - i64::from(*hi_open);
+            (lo <= hi && hi - lo < 1_000_000).then(|| Numbers { list: (lo..=hi).collect(), endless: false })
+        }
         SetE::Builder { point: Expr::Var(n), cond } => {
             let (mut lo, mut hi, mut inside) = (None::<i64>, None::<i64>, false);
             let mut parts = Vec::new();
@@ -403,22 +418,22 @@ fn squares(e: &Expr) -> Expr {
 }
 
 /// 規則の全部が、状態の 1 次式で、係数が座標を含まないか（項は座標の 1 次式のまま。今までの道のほうが正確）
-fn straight(starts: &[Expr], rules: &[Expr]) -> bool {
+fn straight(starts: &[Expr], rules: &[Expr], complex: &[String]) -> bool {
     let known = sliders();
     let fixed = |e: &Expr| {
         let mut v = Vec::new();
         e.collect_vars(&mut v);
-        v.iter().all(|n| known.contains_key(n) || n == orbit::INDEX) && !uses_i(e)
+        v.iter().all(|n| known.contains_key(n) && !complex.contains(n) || n == orbit::INDEX) && !uses_i(e)
     };
     (0..starts.len()).all(|k| rules.iter().all(|r| !r.uses_var(&state(k)) || crate::diff::diff(r, &state(k)).is_ok_and(|d| fixed(&d))))
 }
 
-/// 初項か規則が、座標か集合の文字を使うか（全部が数の数列は、今までの道のまま）
-fn moves(exprs: &[Expr]) -> bool {
+/// 初項か規則が、座標か集合の文字を使うか（全部が数の数列は、今までの道のまま）。集合の文字 `complex` は、同じ名前のスライダーがあっても動く
+fn moves(exprs: &[Expr], complex: &[String]) -> bool {
     let known = sliders();
     let mut v = Vec::new();
     exprs.iter().for_each(|e| e.collect_vars(&mut v));
-    v.iter().any(|n| !n.starts_with('#') && !known.contains_key(n))
+    v.iter().any(|n| !n.starts_with('#') && (complex.contains(n) || !known.contains_key(n)))
 }
 
 /// 複素数を動く名前を、実部と虚部の名前に
@@ -492,7 +507,7 @@ fn node_of(kind: Kind, numbers: &Numbers, var: &str, g: &Expr, complex: &[String
     let system = System::of(std::slice::from_ref(g), var)?;
     let (from, starts, rules) = system.motion()?;
     let g = expand(&system.read(g, var), &sliders()).ok()?;
-    if !moves(&starts) && !moves(&rules) || !tail && straight(&starts, &rules) {
+    if !moves(&starts, complex) && !moves(&rules, complex) || !tail && straight(&starts, &rules, complex) {
         return None;
     }
     let each = |v: &[Expr]| v.iter().map(|e| put(e, complex)).collect::<Vec<_>>();
@@ -550,7 +565,7 @@ fn each_term(f: &Formula, complex: &[String]) -> Option<Formula> {
         None
     });
     let (_, starts, rules) = System::of(&exprs.into_inner(), var)?.motion()?;
-    if !moves(&starts) && !moves(&rules) || !straight(&starts, &rules) {
+    if !moves(&starts, complex) && !moves(&rules, complex) || !straight(&starts, &rules, complex) {
         return None;
     }
     let params = sliders();

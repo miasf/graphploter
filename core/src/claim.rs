@@ -636,11 +636,70 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
         return if used.is_empty() { compare_exactly(&link.l, &link.r, rounded, &given) } else { None };
     }
     // 数値で求めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
-    let open = |e: &Expr| match crate::expand::expand_exactly(e, params) {
-        (Ok(e), false) => Some(e),
-        _ => None,
+    // 開いても数値の値が残る側は、書いた式のまま厳密の道に渡す
+    let open = |e: &Expr| {
+        let e = by_definition(&e.substitute(&|v| given.get(v).map(|v| Expr::Num(v.re))));
+        match crate::expand::expand_exactly(&e, params) {
+            (Ok(e), false) => e,
+            _ => e,
+        }
     };
-    compare_exactly(&open(l)?, &open(r)?, rounded, &given)
+    compare_exactly(&open(l), &open(r), rounded, &given)
+}
+
+/// 定義から値がすぐ決まる極限を開いた式:
+///
+/// - 整数 k での片側の極限の中の $\lfloor t\rfloor$・$\lceil t\rceil$ は、k のすぐ隣では定数
+/// - $\lim_{x\to\infty}\int_a^xg(t)\,dt$ は広義積分 $\int_a^\infty g(t)\,dt$（$x\to-\infty$・下の端も同じ）
+fn by_definition(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        if op != "lim" {
+            return None;
+        }
+        let me = |e: &Expr| matches!(e, Expr::Var(v) if v == var);
+        let end = args.first()?;
+        if let (Some(_), Expr::Binder { op, var: t, args: ends, body: inner }) = (end.infinity_sign(), &**body) {
+            let [lo, hi] = &ends[..] else { return None };
+            if op != "int" || t == var || inner.uses_var(var) {
+                return None;
+            }
+            let ends = match (me(lo), me(hi)) {
+                (false, true) if !lo.uses_var(var) => vec![lo.clone(), end.clone()],
+                (true, false) if !hi.uses_var(var) => vec![end.clone(), hi.clone()],
+                _ => return None,
+            };
+            return Some(Expr::Binder { op: op.clone(), var: t.clone(), args: ends, body: inner.clone() });
+        }
+        let side = match args.get(1)? {
+            Expr::Num(v) => *v,
+            Expr::Neg(v) => if let Expr::Num(v) = **v { -v } else { return None },
+            _ => return None,
+        };
+        let k = match end {
+            Expr::Num(v) if v.fract() == 0.0 => *v,
+            Expr::Neg(v) => if let Expr::Num(v) = **v { -v } else { return None },
+            _ => return None,
+        };
+        if side == 0.0 || k.fract() != 0.0 {
+            return None;
+        }
+        let plain = crate::expand::expand(body, &Params::new()).ok()?;
+        let changed = std::cell::Cell::new(false);
+        let flat = plain.rewrite(&|x| match x {
+            Expr::Call(f @ (Func::Floor | Func::Ceil), v) if v.len() == 1 && me(&v[0]) => {
+                changed.set(true);
+                Some(Expr::Num(match (f, side > 0.0) {
+                    (Func::Floor, false) => k - 1.0,
+                    (Func::Ceil, true) => k + 1.0,
+                    _ => k,
+                }))
+            }
+            _ => None,
+        });
+        // 極限の文字が残らなければ、その値
+        changed.get().then(|| if flat.uses_var(var) { Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(flat) } } else { flat })
+    })
 }
 
 /// 値の差が、丸めの許しの中か（f64 に収まらない値も）

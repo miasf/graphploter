@@ -136,3 +136,26 @@ fn zero_coefficients_are_quiet() {
     assert!(!k.contains("目標") && !k.contains("誤り"), "{k}");
     assert!(said("-1=b_(2)", defs, &[]).starts_with("成り立つ（真）"));
 }
+
+/// 定義から決まる極限は、数値の近さでなく正確に比べる
+#[test]
+fn limits_by_definition() {
+    let floor = "f(x)=floor(x)";
+    for (row, defs, want) in [
+        ("( @lim(t,2,1) f(t))-( @lim(t,2,-1) f(t))=1", floor, true),
+        ("( @lim(t,-3,1) f(t))+( @lim(t,-3,-1) f(t))=-7", floor, true),
+        ("( @lim(t,2,1) f(t))-( @lim(t,2,-1) f(t))=1+10^(-12)", floor, false),
+        ("( @lim(t,2,1) ceil(t))-( @lim(t,2,-1) ceil(t))=1", "", true),
+        ("( @lim(t,1,-1) (t^(2)+floor(t)))+( @lim(t,1,1) floor(t))=2", "", true),
+        ("@lim(x,∞) @int(t,-∞,x)(e^(-t^(2)))=sqrt(pi)", "", true),
+        ("@lim(x,∞) @int(t,-∞,x)(e^(-t^(2)))=sqrt(pi)+10^(-13)", "", false),
+        ("@lim(x,-∞) @int(t,x,0)(e^(t))=1", "", true),
+        ("@at(@laplace(t)(f),x,2)=@int(t,0,∞)(f(t)*e^(-2*t))", "f(x)=x^2+1", true),
+        ("@at(@laplace(t)(f),x,2)=@int(t,0,∞)(f(t)*e^(-2*t))+10^(-12)", "f(x)=x^2+1", false),
+    ] {
+        let k = said(row, defs, &[]);
+        assert!(k.starts_with(if want { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {k}");
+    }
+    let k = said("( @lim(t,a,1) f(t))-( @lim(t,a,-1) f(t))=1", floor, &[("a", 2.0)]);
+    assert!(k.starts_with("成り立つ（真）") && k.contains("a = 2 のとき"), "{k}");
+}

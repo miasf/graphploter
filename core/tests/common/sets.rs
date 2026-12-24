@@ -191,8 +191,9 @@ impl Sets {
             .map(|p| {
                 let row = format!("{}∈{set}", p.text());
                 match self.read(&row) {
-                    Ok(k) if k.contains("成り立つ（真）") => true,
-                    Ok(k) if k.contains("成り立たない（偽）") => false,
+                    // 「調べた 100 個の値では成り立つ」は、番号に終わりの無い条件を途中まで調べた答え
+                    Ok(k) if k.contains("成り立つ（真）") || k.contains("個の値では成り立つ") => true,
+                    Ok(k) if k.contains("成り立たない（偽）") || k.contains("個の値では成り立たない") => false,
                     Ok(k) => panic!("{row} の真偽が決まらない: {k}"),
                     Err(e) => panic!("{row} が誤り: {e}"),
                 }

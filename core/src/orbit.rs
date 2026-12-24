@@ -27,6 +27,44 @@ pub(crate) fn steps() -> i64 {
     (crate::views::settings().number(KEY, STEPS as f64) as i64).max(1)
 }
 
+thread_local! {
+    /// 終わりの無い番号を途中まで調べて、決まらなかった点があったか
+    static OPEN: Cell<bool> = const { Cell::new(false) };
+    /// 決まらなかった点を、逆の答えにするか（[`settle`]）
+    static TURNED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 真偽の行 `read` を読む。途中の番号までしか調べていない点で答えが変わりうるなら、「真」「偽」と言い切らない:
+/// 決まらなかった点を全部逆の答えにして、もう一度読んで比べる
+pub(crate) fn settle<T>(read: impl Fn() -> Result<T, String>) -> Result<T, String> {
+    if TURNED.get() {
+        return read();
+    }
+    OPEN.set(false);
+    let out = read()?;
+    let verdict = || {
+        let k = crate::expand::kind_label()?;
+        let truth = if k.starts_with(TRUE) { true } else if k.starts_with(FALSE) { false } else { return None };
+        Some((truth, k))
+    };
+    let Some((truth, kind)) = verdict().filter(|_| OPEN.get()) else { return Ok(out) };
+    TURNED.set(true);
+    let again = read();
+    TURNED.set(false);
+    let same = again.is_ok() && verdict().is_some_and(|v| v.0 == truth);
+    crate::expand::set_kind(if same {
+        kind
+    } else {
+        let rest = &kind[if truth { TRUE } else { FALSE }.len()..];
+        let says = if truth { "成り立つ" } else { "成り立たない" };
+        format!("調べた {} 個の値では{says}（その先の番号でもそうかは決められません）{rest}", steps())
+    });
+    Ok(out)
+}
+
+const TRUE: &str = "成り立つ（真）";
+const FALSE: &str = "成り立たない（偽）";
+
 /// 何を求めるか
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -223,6 +261,19 @@ impl Orbit {
         }
     }
 
+    /// 調べ終わった値。終わりの無い番号で決まらなかった点に印を付ける
+    fn told(&self, d: f64) -> f64 {
+        let unsure = matches!(self.range, Range::Span(..)) && (self.kind == Kind::All && d <= 0.0 || self.kind == Kind::Any && d >= 0.0);
+        if unsure {
+            OPEN.set(true);
+        }
+        match (unsure && TURNED.get(), self.kind) {
+            (true, Kind::All) => 1.0,
+            (true, _) => -1.0,
+            _ => d,
+        }
+    }
+
     /// 1 点での値。`regs`・`out` は作業領域
     fn one(&self, coords: impl Iterator<Item = f64>, regs: &mut [Vec<f64>; 2], out: &mut Vec<f64>, at: &mut Vec<f64>) -> f64 {
         at.clear();
@@ -259,10 +310,17 @@ impl Orbit {
         if len <= FEW {
             let (mut regs, mut out, mut at) = ([Vec::new(), Vec::new()], Vec::new(), Vec::new());
             for (j, d) in dst.iter_mut().enumerate() {
-                *d = self.one(cols.iter().map(|c| c[j]), &mut regs, &mut out, &mut at);
+                *d = self.told(self.one(cols.iter().map(|c| c[j]), &mut regs, &mut out, &mut at));
             }
             return;
         }
+        self.eval_many(cols, dst);
+        dst.iter_mut().for_each(|d| *d = self.told(*d));
+    }
+
+    /// 点が多いときの [`Orbit::eval`]
+    fn eval_many(&self, cols: &[&[f64]], dst: &mut [f64]) {
+        let len = dst.len();
         // 生きている点だけを詰めた列: 座標・状態・番号
         let mut alive: Vec<usize> = Vec::with_capacity(len);
         for (j, d) in dst.iter_mut().enumerate() {
@@ -328,7 +386,7 @@ impl Orbit {
 
     /// 1 点での値
     pub(crate) fn eval_one(&self, coords: &[f64]) -> f64 {
-        self.one(coords.iter().copied(), &mut [Vec::new(), Vec::new()], &mut Vec::new(), &mut Vec::new())
+        self.told(self.one(coords.iter().copied(), &mut [Vec::new(), Vec::new()], &mut Vec::new(), &mut Vec::new()))
     }
 
     /// 座標の箱の上での値の範囲
@@ -341,7 +399,7 @@ impl Orbit {
     pub(crate) fn interval_dec(&self, boxes: &[Interval]) -> DecInterval {
         /// 状態の箱の広さの上限
         const WIDE: f64 = 1e3;
-        if matches!(self.kind, Kind::First | Kind::FirstStrict) {
+        if matches!(self.kind, Kind::First | Kind::FirstStrict) || TURNED.get() {
             return DecInterval::entire(Dec::Trv);
         }
         let all = self.kind == Kind::All;
