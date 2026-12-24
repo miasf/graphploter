@@ -1,5 +1,5 @@
 // 群「積分の見せ方」のサンプル（文書 12 の IV9）: 式が積分の図として描けること・開いたときの設定が範囲に収まっていること
-import { SAMPLE_GROUPS } from './samples.ts'
+import { OLD_SAMPLE_GROUPS } from './samples.ts'
 import { integralDisplay, integralTargets, hasIntegral } from './latex.ts'
 
 let failed = 0
@@ -10,7 +10,7 @@ function check(name: string, ok: boolean, detail = '') {
   }
 }
 
-const group = SAMPLE_GROUPS.find((g) => g.title === '積分の見せ方')
+const group = OLD_SAMPLE_GROUPS.find((g) => g.title === '積分の見せ方')
 check('群がある', group !== undefined)
 const samples = group?.samples ?? []
 // 文書 23 の ST14 で 2 つ足した（∫₀^π sin x dx と円板の上の ∬）

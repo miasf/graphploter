@@ -5018,8 +5018,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   },
 ])
 
-/** 分け直しの切り替え（文書 38）。true にすると、画面の並びが samples/placement.ts の表の新しい欄になる（SG2 で切り替える） */
-export const REGROUPED: boolean = false
+/** 分け直しの切り替え（文書 38）。画面の並びは samples/placement.ts の表の新しい欄。false にすると、ファイルに書いてある旧い欄（OLD_SAMPLE_GROUPS）の並びに戻る */
+export const REGROUPED: boolean = true
 
 export const SAMPLE_GROUPS: SampleGroup[] = REGROUPED ? regroup(OLD_SAMPLE_GROUPS) : OLD_SAMPLE_GROUPS
 

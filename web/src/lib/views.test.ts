@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { FUNCTION_SHORTCUTS } from './autoNames.ts'
 import { keyInsert } from './keyboardSymbols.ts'
-import { SAMPLE_GROUPS } from './samples.ts'
+import { OLD_SAMPLE_GROUPS, SAMPLE_GROUPS } from './samples.ts'
 import { strayTitles } from './samples/views/index.ts'
 import { hasFeature, VIEW_FEATURES } from './views/features.ts'
 import { frameCount, frameOf, isBlank, part, readScene } from './views/scene.ts'
@@ -144,7 +144,7 @@ check('描いた機能', shown(row('u_t=u_{xx}', '時間発展', 'evolve')), ['e
 check('誤りの行は命令の名前で', shown(row(String.raw`\operatorname{act}(S,f)`)), ['act'])
 
 // 7. サンプルを足す欄の題名の書き間違い
-check('欄の題名', strayTitles(SAMPLE_GROUPS), [])
+check('欄の題名', strayTitles(OLD_SAMPLE_GROUPS), [])
 
 // 8. 計算エンジンの絵を読む（Worker と同じ手順）。WASM を作っていなければ飛ばす（CI は先に作る）
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)

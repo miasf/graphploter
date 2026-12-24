@@ -1,5 +1,7 @@
 # 計画: 見かけの境界（4 次元の図形を 3 次元に写した像の、外側の境界だけを描く）
 
+> この文書の群・欄の名前は、2026-12-25 の分け直しの前のもの。今の欄は [文書 38](plan-sample-regroup.md) の「5. 旧い欄と新しい欄の対応」で引く
+
 文書 16（`docs/plan-roadmap.md`）。`docs/plan-render-algorithms.md` の **P4-3**（A64・T16）を、1 ステップずつ（1 ステップ = 1 コミット）の指示書にする。
 **GitHub の issue #136 は、この文書の AC5 で完了の条件がそろう**（閉じるのは利用者）。`docs/plan-math-notation.md` 7.3 の N5（多変数の図形を射影した輪郭）は、この文書で置き換える。
 ステップの名前は **AC0〜AC7**（apparent contour。AC7 は区切りの後に足した）。各ステップの「担当」は `docs/agent-tiers.md` の段階。
