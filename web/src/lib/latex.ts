@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { matrixIndex, onesVectors } from './matrixText.ts'
+import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
@@ -9707,6 +9708,9 @@ function bareQuantifiers(latex: string): string {
 
 function convertLatex(latex: string): string {
   latex = bareQuantifiers(normalizeExternalLatex(latex))
+  // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
+  const exterior = exteriorRow(latex, convertLatex)
+  if (exterior !== null) return exterior
   // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
   latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
   const primes = boundPrimes(latex)
