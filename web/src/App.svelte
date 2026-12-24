@@ -32,6 +32,7 @@
   import { frameCount, part, type SceneAction } from './lib/views/scene'
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
+  import { rowNumber } from './lib/views/exteriorPictures'
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
@@ -1276,6 +1277,8 @@
   function moveSceneHandle(item: PlotItem, h: Extract<Handle, { kind: 'text' }>, p: Vec3, span: number) {
     let latex = item.latex
     const patch: ViewSettings = {}
+    /** 書き換えるほかの行と、その新しい式 */
+    const owners = new Map<PlotItem, string>()
     h.write.forEach((w, j) => {
       if (!w || !Number.isFinite(p[j])) return
       // 分割の点は隣の点を越えない（文書 28。丸めた後の数で見る）
@@ -1295,6 +1298,19 @@
         const to = slideValue(w, h.at, p)
         if (slider && sliderValue(to, slider.slider) !== slider.param!.re) setParam(slider, to, 0)
       }
+      // 形式に入れたベクトルの成分（文書 39 の WF5）: 矢先の動いた分を、行の中の数に足す
+      else if ('slide' in w && w.slide.startsWith('number:')) {
+        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
+        latex = rewriteNumber(latex, Number(w.slide.slice(7)), to) ?? latex
+      }
+      // 外積の矢先（文書 40 の EA5）: ベクトルや行列を決めた、ほかの行の中の数に足す
+      else if ('slide' in w && rowNumber(w.slide)) {
+        const { name, k } = rowNumber(w.slide)!
+        const owner = items.find((it) => !it.error && defNameOf(it) === name)
+        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
+        const next = owner && rewriteNumber(owners.get(owner) ?? owner.latex, k, to)
+        if (owner && next) owners.set(owner, next)
+      }
       // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
       else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
       else if ('param' in w) {
@@ -1303,6 +1319,11 @@
       }
     })
     if (Object.keys(patch).length > 0) setViewByHand(item, patch)
+    for (const [owner, next] of owners) {
+      if (next === owner.latex) continue
+      setLatex(owner, next)
+      schedule(owner, 0)
+    }
     if (latex !== item.latex) {
       setLatex(item, latex)
       schedule(item, 0)
@@ -1319,7 +1340,7 @@
     const before = viewRequest(item.view, [])
     item.view = patchView(item.view, patch)
     // 合成の表のマスを選んだら、▶ の途中のコマより、そのマス（文書 32 の BA7）
-    if ('rcX' in patch && item.viewFrame !== undefined) {
+    if (('rcX' in patch || 'extpick' in patch) && item.viewFrame !== undefined) {
       item.viewFrame = undefined
       viewerFor(item.id)?.setSceneFrame(item.id, null)
     }

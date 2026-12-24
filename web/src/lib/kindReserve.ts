@@ -138,3 +138,25 @@ export function spaceGhosts(info: string | undefined, sliders: string[]): string
   const vector = `(${Array(size).fill('−1/2').join(', ')})`
   return [`${m[1]} = span{${Array(size - 1).fill(vector).join(', ')}}（${size - 1} 次元、ℝ³ の中）${m[2] ?? ''}`]
 }
+
+/** 外積の行（文書 40 の EA5。core/src/views/exterior/）の文の、数を全部長い形に替えた写し。つかんでいる間に桁が変わっても、折り返しの数を変えない。
+ *  `terms` なら、係数 1 を省いた項 e₁ にも数を書く */
+export function wideNumbers(text: string, terms = false): string {
+  const wide = text.replace(/−?\d+(?:\.\d+)?(?:\/\d+)?/g, (d) => (d.length >= 6 ? d : '−12.34'))
+  return terms ? wide.replace(/(?<![∧\d.] ?)e(?=[₀-₉])/g, '−12.34 e') : wide
+}
+
+/** 外積の値の行の説明（「数の値（外積 5 e₁∧e₂。…）」・「点（外積 e₁∧e₂ + 3 e₁∧e₃。…）」）の写し: 平面は 1 項、空間は 3 項の全部を書いた高さにする */
+export function exteriorGhosts(info: string | undefined): string[] | undefined {
+  const m = info ? /（外積 [^。]*。/.exec(info) : null
+  if (!info || !m) return undefined
+  const all = info.includes('3 成分は') ? ['e₁∧e₂', 'e₁∧e₃', 'e₂∧e₃'] : ['e₁∧e₂']
+  return [info.replace(m[0], `（外積 ${all.map((e) => `−12.34 ${e}`).join(' − ')}。`)]
+}
+
+/** 外積の図の注の写し。4 次元の元は、戻せる・戻せないで文の長さが違うので、長いほうの高さにする */
+export function exteriorNoteGhost(note: string): string {
+  const vector = `(${Array(4).fill('−12.34').join(', ')})`
+  if (/^(?:1 枚の面に|0 には、張る面)/.test(note)) return `1 枚の面に戻せる: 1 本目 = ${vector}、2 本目 = ${vector}（同じ面を張る組は、ほかにもある）`
+  return wideNumbers(note)
+}

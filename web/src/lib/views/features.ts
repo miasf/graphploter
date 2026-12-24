@@ -37,6 +37,8 @@ export const VIEW_FEATURES = [
   'permutation',
   // 確率微分方程式（文書 36 の RG1）
   'sde',
+  // 外積の図（文書 40 の EA5）
+  'exterior',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

@@ -482,11 +482,15 @@ export const MATRIX_ROWS: CalcKey[][] = [
     },
     key('a·b', '\\cdot', '内積・行列の積'),
     key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
-    // 外積代数（文書 40 の EA1〜EA3）
+    // 外積代数（文書 40 の EA1〜EA3・EA5）
     {
-      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。長押しで、基本のベクトルの外積 e₁ ∧ e₂・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²）'),
+      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。2 本なら、つかめる平行四辺形の図が出る。長押しで、数で書いた 2 本（先をつかめる）・3 本の体積・基本のベクトルの外積 e₁ ∧ e₂・4 つの升に分ける (ae₁ + be₂) ∧ (ce₁ + de₂)・近い 2 点の差を間隔 h で割る (γ(c + h) − γ(c)) ∧ v・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²）'),
       variants: [
+        '\\left(3,1\\right)\\wedge\\left(1,2\\right)',
+        '\\left(2,0,1\\right)\\wedge\\left(0,2,1\\right)\\wedge\\left(1,0,2\\right)',
         'e_1\\wedge e_2',
+        '\\left(ae_1+be_2\\right)\\wedge\\left(ce_1+de_2\\right)',
+        '\\left(\\gamma\\left(c+h\\right)-\\gamma\\left(c\\right)\\right)\\wedge v',
         '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)',
         '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)',
         'T\\left(e_1\\right)\\wedge T\\left(e_2\\right)=D\\left(T\\right)e_1\\wedge e_2',
