@@ -326,7 +326,12 @@ pub(crate) fn plain_index(name: &str) -> Option<Expr> {
 
 /// 文が、族の 1 つを使っているか
 fn mentions(text: &str) -> bool {
-    crate::parser::tokenize(text).is_ok_and(|toks| (0..toks.len()).any(|k| member_at(&toks, k).is_some()))
+    crate::parser::tokenize(text).is_ok_and(|toks| (0..toks.len()).any(|k| member_at(&toks, k).is_some_and(|(name, style, _)| !is_map(&name, style))))
+}
+
+/// 引数が 2 つ以上で、値が丸括弧の組の `G(x,y)=(y,1-x)` は、点を点に写す写像: 合成の定義 `H(x,y)=G(G(x,y))` を区間の族と読まない（文書 32）
+fn is_map(name: &str, style: Style) -> bool {
+    style == Style::Call && find(name, style).is_some_and(|f| f.letters.len() > 1 && f.set.starts_with('(') && f.set.ends_with(')') && unmarked(&f.set).is_none())
 }
 
 /// 族の定義の行と、族の 1 つを右辺に持つ集合の定義の行を引き受ける

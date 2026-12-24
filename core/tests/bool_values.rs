@@ -384,3 +384,22 @@ fn notes_on_tuples() {
     }
     assert!(kind("G(x,y)=(x⊕y,x) ; G(0.5,0)").contains("0 と 1 の数"));
 }
+
+/// 写像の合成の定義 H(x,y) = G(G(x,y))。前は「区間の族」と読んで誤り
+#[test]
+fn compositions_of_maps() {
+    let point = |text: &str, want: P3| {
+        for line in [true, false] {
+            let (c, row) = rows(text, line);
+            let s = c.shape(&row);
+            assert!(same_points(&s.points, &[want]), "{text}: {:?}（{}）", s.points, s.kind);
+        }
+    };
+    // 11 → 01 → 10
+    point("G(x,y)=(x⊕y,x) ; H(x,y)=G(G(x,y)) ; H(1,1)", X);
+    point("G(x,y)=(x⊕y,x) ; H(x,y)=G(G(G(x,y))) ; H(1,0)", X);
+    // (1,1) → (1,0) → (0,0)
+    point("G(x,y)=(y,1-x) ; H(x,y)=G(G(x,y)) ; H(1,1)", O);
+    point("G(a,b)=(b,2a) ; H(a,b)=G(b,a) ; H(1,2)", [1.0, 4.0, 0.0]);
+    point("G(a,b)=(b,2a) ; K(a,b)=(a+b,b) ; H(a,b)=K(G(a,b)) ; H(1,2)", [4.0, 2.0, 0.0]);
+}
