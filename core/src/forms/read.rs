@@ -31,6 +31,8 @@ pub(crate) struct Book<'a> {
     pub(super) poles: RefCell<Vec<crate::exact::term::Term>>,
     /// 複素数と読んだ文字（[`super::complex`]）
     pub(super) plane: RefCell<super::complex::Plane>,
+    /// 端の ∞ を、箱でなく球で切る（[`super::stokes`]）
+    pub(super) round_cut: std::cell::Cell<bool>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -157,6 +159,7 @@ impl<'a> Book<'a> {
             fault: RefCell::default(),
             poles: RefCell::default(),
             plane: RefCell::default(),
+            round_cut: Default::default(),
         }
     }
 
@@ -780,6 +783,12 @@ impl<'a> Book<'a> {
         }
         let (a, b) = (self.is_form(&l), self.is_form(&r));
         if a && self.element(&r) || b && self.element(&l) {
+            return Some((l, r));
+        }
+        // 片側が 0 次だけの式の等式 (1+dx)∧(1−dx) = 1: もう片方に ∧ があり、決めていない文字の無いとき
+        let wedge = |s: &str| s.contains('∧');
+        let plain_side = |s: &str| self.scalar(s) && Text::read(s).is_some_and(|t| (0..t.toks.len()).all(|j| t.var(j).is_none_or(|v| self.params.contains_key(v) || self.coord(v).is_some() || self.sides(v).is_some())));
+        if a && !b && !zero(&r) && wedge(&l) && plain_side(&r) || b && !a && !zero(&l) && !(k == 1 && t.var(0).is_some()) && wedge(&r) && plain_side(&l) {
             return Some((l, r));
         }
         // 0 次の答えになる演算 𝓛_X f・⋆d⋆X^♭・⟨α,β⟩ のある等式: もう片方は、ふつうの式でよい

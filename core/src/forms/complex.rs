@@ -66,6 +66,15 @@ pub(super) struct Plane {
     trouble: Option<String>,
 }
 
+/// 曲がった座標で書いた複素数の文字（[`Book::curved`]）
+struct Frame {
+    of: [Coord; 2],
+    /// $\partial z/\partial a$・$\partial z/\partial b$
+    z: [String; 2],
+    /// $\partial\bar z/\partial a$・$\partial\bar z/\partial b$
+    bar: [String; 2],
+}
+
 /// 複素数の文字かを決める、文の中のしるし
 #[derive(Debug, Clone, Default)]
 struct Signs {
@@ -251,7 +260,12 @@ impl Book<'_> {
             let s = self.signs(t, from, to, depth + 1);
             let tuple = !t.outside(from, to, |j| t.toks[j].tok == Tok::Comma).is_empty();
             // x, y だけの式は、∂̄ のある行だけ（∂(x+1) は、集合の境界の書き間違いと見分けられない）
-            !set && !tuple && (s.sure || !s.letters.is_empty() || bar && (s.i || s.real.iter().any(|v| self.coord(v).is_some())))
+            // 行 z = re^{iθ} の r, θ だけの式は、∂ だけでも
+            let turned = || STEMS.iter().any(|z| self.plane_row(z.0).is_some_and(|r| {
+                let own = self.letters(&r, 0);
+                !s.real.is_empty() && s.real.iter().all(|v| own.contains(&Coord::named(v)))
+            }));
+            !set && !tuple && (s.sure || !s.letters.is_empty() || bar && (s.i || s.real.iter().any(|v| self.coord(v).is_some())) || turned())
         };
         match &t.toks[k].tok {
             Tok::LParen => t.close(k).is_some_and(|e| e < b && inside(k + 1, e)),
@@ -352,6 +366,16 @@ impl Book<'_> {
         if !all.sure && each.iter().any(Signs::beside) {
             self.plane.borrow_mut().third.extend(all.letters);
             return None;
+        }
+        // ∂̄(r²) のように、z を書いていない行でも、r, θ が行 z = re^{iθ} の座標なら、その z で
+        if (0..n).any(|k| symbol(&t, k).is_some()) {
+            for z in STEMS.iter().map(|s| s.0) {
+                if let Some(right) = self.plane_row(z).filter(|r| self.pair(r).is_none()) {
+                    if self.letters(&right, 0).iter().any(|c| all.real.contains(&c.name())) {
+                        all.letters.insert(z.to_string());
+                    }
+                }
+            }
         }
         let mut plane = Plane { open: true, written: own || !all.letters.is_empty() || all.sure, ..Default::default() };
         for v in &all.letters {
@@ -700,6 +724,18 @@ impl Book<'_> {
         })
     }
 
+    /// 座標 `used` を含む、複素数ごとの実部・虚部の並び（複素の形式の行だけ）
+    pub(super) fn paired(&self, used: &BTreeSet<Coord>) -> Option<Vec<Coord>> {
+        if !self.plane.borrow().open && !self.plane.borrow().given {
+            return None;
+        }
+        let mut pairs: BTreeSet<(Coord, Coord)> = BTreeSet::new();
+        for c in used {
+            pairs.insert(self.partner(c)?);
+        }
+        Some(pairs.into_iter().flat_map(|(x, y)| [x, y]).collect())
+    }
+
     /// 形式に出る座標の、実部・虚部の組の全部
     fn planes(&self, f: &Form) -> Result<Vec<(Coord, Coord)>, String> {
         let mut out: Vec<(Coord, Coord)> = Vec::new();
@@ -712,10 +748,87 @@ impl Book<'_> {
         Ok(out)
     }
 
+    /// 行 $z=re^{i\theta}$ のように、実部と虚部が座標 1 つずつでない複素数の文字: 2 つの座標と、$z,\bar z$ のそれぞれでの偏微分の文
+    fn curved(&self) -> Result<Vec<Frame>, String> {
+        let letters: Vec<String> = self.plane.borrow().letters.keys().cloned().collect();
+        let mut out = Vec::new();
+        for z in letters {
+            let Some(right) = self.plane_row(&z).filter(|r| self.pair(r).is_none()) else { continue };
+            let own: Vec<Coord> = self.letters(&right, 0).into_iter().collect();
+            let [a, b] = &own[..] else { continue };
+            // e^{iθ} は cos θ + i sin θ に開いて、係数を θ の sin・cos の式にそろえる
+            let right = self.two_parts(&right).map_or(right.clone(), |(x, y)| format!("({x})+i*({y})"));
+            let slopes = |text: &str| -> Result<[String; 2], String> {
+                let all = self.slopes(text)?;
+                let of = |c: &Coord| all.iter().find(|s| s.0 == *c).map_or("0".to_string(), |s| s.1.clone());
+                Ok([of(a), of(b)])
+            };
+            out.push(Frame { of: [a.clone(), b.clone()], z: slopes(&right)?, bar: slopes(&format!("conj({right})"))? });
+        }
+        Ok(out)
+    }
+
+    /// 曲がった座標のある $\partial\alpha$・$\bar\partial\alpha$: $dr,d\theta$ を $dz,d\bar z$ に直してから係数を微分し、$dr,d\theta$ に戻す
+    fn dolbeault_curved(&self, f: &Form, bar: bool, frames: &[Frame]) -> Result<Form, String> {
+        let mark = |k: usize| [Coord::named(&format!("holo{k}")), Coord::named(&format!("anti{k}"))];
+        let frame = |c: &Coord| frames.iter().position(|p| p.of.contains(c));
+        // dr = (z̄_θ dz − z_θ dz̄)/D、dθ = (−z̄_r dz + z_r dz̄)/D、D = z_r z̄_θ − z_θ z̄_r
+        let det = |p: &Frame| format!("(({})*({})-({})*({}))", p.z[0], p.bar[1], p.z[1], p.bar[0]);
+        let mut to: BTreeMap<Coord, BTreeMap<Coord, String>> = BTreeMap::new();
+        let mut from: BTreeMap<Coord, BTreeMap<Coord, String>> = BTreeMap::new();
+        for (k, p) in frames.iter().enumerate() {
+            let ([z, w], d) = (mark(k), det(p));
+            to.insert(p.of[0].clone(), BTreeMap::from([(z.clone(), format!("({})/{d}", p.bar[1])), (w.clone(), format!("-({})/{d}", p.z[1]))]));
+            to.insert(p.of[1].clone(), BTreeMap::from([(z.clone(), format!("-({})/{d}", p.bar[0])), (w.clone(), format!("({})/{d}", p.z[0]))]));
+            for (c, s) in [(z, &p.z), (w, &p.bar)] {
+                from.insert(c, BTreeMap::from([(p.of[0].clone(), s[0].clone()), (p.of[1].clone(), s[1].clone())]));
+            }
+        }
+        let own = f.coords();
+        let plain: BTreeSet<Coord> = own.iter().filter(|c| frame(c).is_none()).cloned().collect();
+        let marks: BTreeSet<Coord> = (0..frames.len()).flat_map(mark).collect();
+        let same = |c: &Coord| (c.clone(), BTreeMap::from([(c.clone(), "1".to_string())]));
+        to.extend(plain.iter().map(same));
+        let basis = |more: &BTreeSet<Coord>| plain.iter().chain(more).cloned().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let moved = self.tidy(f.pulled(&to, &basis(&marks))?);
+        let mut out = Form { degree: f.degree + 1, mixed: f.mixed, ..Default::default() };
+        for (key, c) in &moved.terms {
+            let slopes = self.slopes(c)?;
+            let of = |c: &Coord| slopes.iter().find(|s| s.0 == *c).map_or("0", |s| s.1.as_str());
+            for (k, p) in frames.iter().enumerate() {
+                let (a, b) = (of(&p.of[0]), of(&p.of[1]));
+                let [z, w] = mark(k);
+                let (value, by) = if bar { (format!("(({b})*({})-({a})*({}))/{}", p.z[0], p.z[1], det(p)), w) } else { (format!("(({a})*({})-({b})*({}))/{}", p.bar[1], p.bar[0], det(p)), z) };
+                let mut one = Form { degree: f.degree, mixed: f.mixed, ..Default::default() };
+                one.put(key.clone(), value);
+                out = out.plus(Form::single(by).wedge(&one)?)?;
+            }
+            // ふつうの組 z₂ = x₂ + iy₂ の分
+            let rest: BTreeSet<Coord> = slopes.iter().map(|s| s.0.clone()).filter(|c| frame(c).is_none()).collect();
+            let all = Form { degree: 1, terms: rest.into_iter().map(|c| (vec![c], "1".to_string())).collect(), ..Default::default() };
+            for (x, y) in self.planes(&all)? {
+                let mut one = Form { degree: f.degree, mixed: f.mixed, ..Default::default() };
+                one.put(key.clone(), format!("1/2*(({}){}i*({}))", of(&x), if bar { "+" } else { "-" }, of(&y)));
+                let mut dz = Form::single(x);
+                dz.put(vec![y], if bar { "-i".into() } else { "i".into() });
+                out = out.plus(dz.wedge(&one)?)?;
+            }
+        }
+        let left: BTreeSet<Coord> = out.coords();
+        from.extend(left.iter().filter(|c| !marks.contains(c)).map(same));
+        let names: BTreeSet<Coord> = left.iter().filter(|c| !marks.contains(c)).cloned().chain(frames.iter().flat_map(|p| p.of.clone())).collect();
+        Ok(self.tidy(out.pulled(&from, &names.into_iter().collect::<Vec<_>>())?))
+    }
+
     /// $\partial\alpha$（`bar` なら $\bar\partial\alpha$）
     pub(super) fn dolbeault(&self, f: &Form, bar: bool) -> Result<Form, String> {
         if f.tensor {
             return Err("⊗ でできた式に、∂・∂̄ は使えません（∧ で書いた微分形式に使ってください）".into());
+        }
+        let used = self.used(f);
+        let frames: Vec<Frame> = self.curved()?.into_iter().filter(|p| p.of.iter().any(|c| used.contains(c))).collect();
+        if !frames.is_empty() {
+            return self.dolbeault_curved(f, bar, &frames);
         }
         // 決めていない関数の入った係数は、使う座標が文字に出ないので、偏微分から集める
         let mut slopes: Vec<(&Vec<Coord>, Vec<(Coord, String)>)> = Vec::new();
@@ -793,11 +906,13 @@ impl Book<'_> {
             return Ok(None);
         }
         let region = region.trim();
+        // 点が複素数の組 (z₁, z₂) の範囲は、中身が複素数の形式のときだけ
+        let several = |p: &str| self.complex_tuple(p, body);
         let single = |p: &str| Some(p.trim().trim_matches(['(', ')']).trim().to_string()).filter(|v| self.candidate(v));
         let parts: Vec<String> = crate::views::split_args(region).unwrap_or_default().into_iter().map(|a| a.text).collect();
         let next = match parts.as_slice() {
             // 名前だけの範囲 C
-            [name] => match self.plane_set(name, 0)? {
+            [name] => match self.plane_set(name, body, 0)? {
                 Some((point, set, _)) if !form || self.sides(&crate::views::unwritten(name)).is_some() => member(&point, &set),
                 _ => return Ok(None),
             },
@@ -806,17 +921,23 @@ impl Book<'_> {
                     return Ok(None);
                 }
                 let v = single(point).unwrap_or_default();
-                let (point, conds) = self.plane_conditions(&v, conds)?;
+                let (point, conds) = self.plane_conditions(&[v], conds)?;
+                format!("{point},{}", conds.join(","))
+            }
+            [point, conds @ ..] if form && several(point).is_some() && !conds.iter().any(|c| c.contains('∈')) => {
+                let (point, conds) = self.plane_conditions(&several(point).unwrap_or_default(), conds)?;
                 format!("{point},{}", conds.join(","))
             }
             [point, cond] => {
                 let plain = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
                 let Some(set) = plain(cond).strip_prefix(&format!("{}∈", plain(point))).map(String::from) else { return Ok(None) };
                 // 範囲が平面なら、中身の z は複素数（写像 γ(t) は、値が複素数のとき）
-                let found = self.plane_set(&set, 0)?;
+                let found = self.plane_set(&set, body, 0)?;
                 let name = crate::views::unwritten(&set);
                 let path = self.map(&name, 0).is_some_and(|m| matches!(&m.comps[..], [c] if m.args.len() == 1 && self.two_parts(c).is_some()));
-                if found.is_some() || path {
+                // 点を実の座標 (z, w) で書いた集合の上の dz∧dw は、実の形式
+                let real = found.as_ref().is_some_and(|(p, _, changed)| !changed && Text::read(p).is_some_and(|t| (0..t.toks.len()).any(|k| t.var(k).is_some_and(|v| self.candidate(v)))));
+                if found.is_some() && !real || path {
                     self.plane.borrow_mut().given = true;
                 }
                 match found {
@@ -837,22 +958,23 @@ impl Book<'_> {
     }
 
     /// 平面の集合 `D`・`∂(D)`・`⦃z∣…⦄` の、点の文と、点を `(x,y)` で書いた集合の文。書き直したかも。平面の集合でなければ None
-    fn plane_set(&self, set: &str, depth: usize) -> Result<Option<(String, String, bool)>, String> {
+    fn plane_set(&self, set: &str, body: &str, depth: usize) -> Result<Option<(String, String, bool)>, String> {
         let set = set.trim();
         if depth >= DEEP {
             return Ok(None);
         }
         if let Some(inner) = set.strip_prefix('∂') {
             let inner = inner.trim().strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(inner);
-            return Ok(self.plane_set(inner, depth + 1)?.map(|(p, s, c)| (p, format!("∂({s})"), c)));
+            return Ok(self.plane_set(inner, body, depth + 1)?.map(|(p, s, c)| (p, format!("∂({s})"), c)));
         }
         if let Some(inner) = set.strip_prefix('⦃').and_then(|s| s.strip_suffix('⦄')) {
             let Some(parts) = crate::views::split_outside(inner, '∣') else { return Ok(None) };
             let [point, conds] = &parts[..] else { return Ok(None) };
             let point = point.text.trim();
-            if self.candidate(point) {
+            let letters = if self.candidate(point) { Some(vec![point.to_string()]) } else { self.complex_tuple(point, body) };
+            if let Some(letters) = letters {
                 let conds: Vec<String> = crate::views::split_args(&conds.text).unwrap_or_default().into_iter().map(|c| c.text).collect();
-                let (point, conds) = self.plane_conditions(point, &conds)?;
+                let (point, conds) = self.plane_conditions(&letters, &conds)?;
                 return Ok(Some((point.clone(), format!("⦃{point}∣{}⦄", conds.join(",")), true)));
             }
             let t = Text::read(point);
@@ -865,17 +987,36 @@ impl Book<'_> {
             return Ok(None);
         }
         // 変わらない集合は、名前のまま
-        Ok(self.plane_set(right, depth + 1)?.map(|(p, s, c)| if c { (p, s, c) } else { (p, set.to_string(), c) }))
+        Ok(self.plane_set(right, body, depth + 1)?.map(|(p, s, c)| if c { (p, s, c) } else { (p, set.to_string(), c) }))
     }
 
-    /// 複素数の文字 v の条件を、実部・虚部の座標の条件に。$|w|\le r$ は $u^2+v^2\le r^2$
-    fn plane_conditions(&self, v: &str, conds: &[String]) -> Result<(String, Vec<String>), String> {
-        let (x, y) = self.axes_of(v)?;
-        [&x, &y].into_iter().for_each(|c| self.declare(&c.name()));
-        let plane = format!("{}+i {}", x.written(), y.written());
-        let put = BTreeMap::from([(v.to_string(), plane)]);
+    /// 点 `(z_1,z_2)` が複素数の文字の組か。(z, w) は実の座標のことも多いので、中身 `body` が複素の形式のときだけ
+    fn complex_tuple(&self, point: &str, body: &str) -> Option<Vec<String>> {
+        let inner = point.trim().strip_prefix('(')?.strip_suffix(')')?;
+        let letters: Vec<String> = crate::views::split_args(inner)?.into_iter().map(|a| crate::views::unwritten(a.text.trim())).collect();
+        if letters.len() < 2 || !letters.iter().all(|v| self.candidate(v)) {
+            return None;
+        }
+        let t = Text::read(body)?;
+        let s = self.signs(&t, 0, t.toks.len(), 0);
+        (s.sure || s.i && s.real.is_empty()).then_some(letters)
+    }
+
+    /// 複素数の文字 `letters` の条件を、実部・虚部の座標の条件に。$|w|\le r$ は $u^2+v^2\le r^2$。点の並び（向き）は $x_1,y_1,x_2,y_2$ の順
+    fn plane_conditions(&self, letters: &[String], conds: &[String]) -> Result<(String, Vec<String>), String> {
+        let mut put = BTreeMap::new();
+        let mut point = Vec::new();
+        for v in letters {
+            let (x, y) = self.axes_of(v)?;
+            [&x, &y].into_iter().for_each(|c| self.declare(&c.name()));
+            put.insert(v.clone(), format!("{}+i {}", x.written(), y.written()));
+            point.extend([x.written(), y.written()]);
+        }
         let mut out = Vec::new();
-        let whole = |c: &String| c.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect::<String>() == format!("{v}∈ℂ");
+        let whole = |c: &String| {
+            let c: String = c.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect();
+            letters.iter().any(|v| c == format!("{v}∈ℂ")) || c.strip_prefix(&letters.join(",")).is_some_and(|r| r.starts_with("∈ℂ"))
+        };
         for c in conds.iter().flat_map(|c| super::integral::conjuncts(c)).filter(|c| !whole(c)) {
             let c = &c;
             let t = Text::read(c).ok_or("範囲の条件を読めません")?;
@@ -914,7 +1055,7 @@ impl Book<'_> {
                 out.push(im.join("="));
             }
         }
-        Ok((format!("({},{})", x.written(), y.written()), out))
+        Ok((format!("({})", point.join(",")), out))
     }
 
     /// 複素数の経路 $\gamma(t)=2e^{it}$ の、実部と虚部の式（実数の式なら None）
@@ -952,7 +1093,9 @@ impl Book<'_> {
     /// 係数を「実部 + i 虚部」にして、それぞれ簡約した式。実部・虚部に分けられなければ None
     pub(crate) fn real_and_imaginary(&self, t: &Term, a: &Assumptions) -> Option<(Term, Term)> {
         let (re, im) = parts(t, self)?;
-        Some((vanish::simple(&re, a), vanish::simple(&im, a)))
+        // cos²θ + sin²θ の残る式は、標準形のほうが短ければそちらに
+        let short = |t: Term| super::normal::polynomial(&t).filter(|p| p.size() < t.size()).unwrap_or(t);
+        Some((short(vanish::simple(&re, a)), short(vanish::simple(&im, a))))
     }
 
     /// $dx,dy$ の係数の形式を、$dz,d\bar z$ の形式に。複素数の文字の無い行なら None

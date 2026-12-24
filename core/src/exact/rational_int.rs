@@ -572,7 +572,7 @@ fn nice_roots(q: &Poly, budget: &Budget) -> Option<Vec<CRad>> {
 }
 
 /// 終結式 res(a, b)（有理数の上。ユークリッドの互除法で）
-fn resultant(a: &Poly, b: &Poly) -> Rat {
+pub(crate) fn resultant(a: &Poly, b: &Poly) -> Rat {
     let (mut a, mut b) = (a.clone(), b.clone());
     let mut acc = Rat::ONE;
     loop {

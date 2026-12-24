@@ -4,7 +4,7 @@
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
 //!   [`lie`]: リー微分と交換子。[`metric`]: 計量・星・♭・♯・余微分。
-//!   [`matrix`]: 成分が形式の行列。[`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
+//!   [`matrix`]: 成分が形式の行列。[`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`sweep`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
 //!   [`picture`]: 図に渡す値（文書 39 の WF5）。
 //!   [`complex`]: 複素の形式 $dz,d\bar z$ と $\partial,\bar\partial$（読む前に実の座標の文へ開く）
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
@@ -30,6 +30,7 @@ pub(crate) mod picture;
 mod read;
 mod shapes;
 mod stokes;
+mod sweep;
 mod unknown;
 
 use std::cell::RefCell;
@@ -110,6 +111,23 @@ fn rewritten(lines: &[&str], params: &Params) -> Option<Vec<String>> {
         })
         .collect();
     changed.then_some(out)
+}
+
+thread_local! {
+    /// 厳密値の道で読んでいる（[`rewrite_exact`]）
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn exactly() -> bool {
+    EXACT.with(std::cell::Cell::get)
+}
+
+/// [`rewrite`] と同じ。値と図を今までの道で出す行 $\oint_{\partial D}x\,dy$ も、式で書ける値があれば、その値に
+pub(crate) fn rewrite_exact(source: &str, params: &Params) -> Result<Option<String>, String> {
+    let before = EXACT.with(|e| e.replace(true));
+    let out = rewrite(source, params);
+    EXACT.with(|e| e.set(before));
+    out
 }
 
 /// これから読む行の、形式の積分・ベクトルの ∧ を書き直す（変わらなければ None）
