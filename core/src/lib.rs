@@ -33,6 +33,7 @@ pub mod diff;
 pub mod equation;
 pub mod eval;
 pub mod exact;
+mod exact_zero;
 pub mod expand;
 pub mod field;
 pub mod flowmap;

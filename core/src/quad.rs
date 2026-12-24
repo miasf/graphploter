@@ -201,15 +201,18 @@ fn finite(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budge
     let sums = |ps: &[(f64, f64, f64, f64, f64)]| {
         let total: f64 = ps.iter().map(|p| p.2).sum();
         let err: f64 = ps.iter().map(|p| p.3).sum();
-        (total, err)
+        let size: f64 = ps.iter().map(|p| p.2.abs()).sum();
+        (total, err, size)
     };
-    let (mut total, mut err) = sums(&panels);
+    // size は ∫|f| の見積もり（正と負が打ち消し合って合計が 0 に近いとき、丸めの誤差の大きさはこれで決まる）
+    let (mut total, mut err, mut size) = sums(&panels);
     let mut steps = 0usize;
     loop {
         if steps % 64 == 0 || !err.is_finite() {
-            (total, err) = sums(&panels);
+            (total, err, size) = sums(&panels);
         }
-        if err <= tol.rel * total.abs() || err <= f64::MIN_POSITIVE {
+        // 丸めの誤差だけが残っていれば、それ以上分けても良くならない（1 区間の見積もりの下限は 50ε∫|f|）
+        if err <= tol.rel * total.abs() || err <= (200.0 * f64::EPSILON * size).max(f64::MIN_POSITIVE) {
             return sums(&panels).0;
         }
         // 誤差のいちばん大きい区間を 2 つに分ける
@@ -223,11 +226,11 @@ fn finite(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budge
         let mid = if cut > pa && cut < pb { cut } else { 0.5 * (pa + pb) };
         if panels.len() >= tol.panels || mid <= pa || mid >= pb {
             // 区間の数の上限・浮動小数点の幅の下限に届いた。有限でない区間が残っていれば、積分できない
-            let (total, err) = sums(&panels);
+            let (total, err, size) = sums(&panels);
             if !err.is_finite() {
                 return f64::NAN;
             }
-            if err > 1e3 * tol.rel * total.abs() {
+            if err > 1e3 * tol.rel * total.abs().max(1e-3 * size) {
                 budget.rough.set(true);
             }
             return total;
@@ -235,6 +238,7 @@ fn finite(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budge
         let (Some(l), Some(r)) = (panel(pa, mid, &mut xs, &mut fs), panel(mid, pb, &mut xs, &mut fs)) else { return f64::NAN };
         total += l.2 + r.2 - pv;
         err += l.3 + r.3 - pe;
+        size += l.2.abs() + r.2.abs() - pv.abs();
         panels[k] = l;
         panels.push(r);
         heap.push(ByErr(l.3, k));

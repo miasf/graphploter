@@ -1205,7 +1205,9 @@ impl Builder {
             _ => None,
         });
         // 原始関数の分かる定積分は、正確に開く（文書 33 の TI15）
-        let open = super::integral::closed(&super::induction::opened(&open)).unwrap_or(open);
+        let ints: Vec<String> = self.whole_names();
+        let whole = |v: &str| ints.iter().any(|n| n == v);
+        let open = super::integral::closed(&super::induction::opened(&open), &whole).unwrap_or(open);
         // 残った積分は数値でしか求まらず、正確な値ではない。1 つに数秒かかり、入れてみる数ごとに求めると終わらないので、求めない
         if integral_left(&open) {
             return Err(No::Unknown);
@@ -1217,8 +1219,21 @@ impl Builder {
             (Err(_), _) => Err(No::Leave),
             // 積分・極限・無限和を数値で求めた値は、正確な値ではない
             (Ok(_), true) => Err(No::Unknown),
-            (Ok(e), false) => Ok(e),
+            // 整数 k の sin kπ = 0・cos kπ = (−1)^k
+            (Ok(e), false) => {
+                let calc = crate::exact_zero::Calc::new(&whole);
+                Ok(e.rewrite(&|x| match x {
+                    Expr::Call(f @ (Func::Sin | Func::Cos), a) if a.len() == 1 && !ints.is_empty() => calc.turn(*f, &a[0]),
+                    _ => None,
+                }))
+            }
         }
+    }
+
+    /// 整数を動く変数の名前（同じ名前が内側でほかの数を動くものは除く）
+    fn whole_names(&self) -> Vec<String> {
+        let last = |v: &str| self.scope.iter().rev().find(|s| s.0 == v).is_some_and(|s| s.2 == Kind::Int);
+        self.scope.iter().filter(|s| last(&s.0)).map(|s| s.0.clone()).collect()
     }
 
     fn one(v: Fr) -> Cases {
@@ -1272,7 +1287,21 @@ impl Builder {
                 self.near(v - gap, v + gap)?
             }
             Expr::Const(Constant::I) => return Err(No::Leave),
-            Expr::Const(_) => self.numeric(e)?,
+            // 同じ定数 π・e は、いつも同じ値（出てくるたびに別の値にすると、π = π も決まらない）
+            Expr::Const(c) => {
+                let key = vec![Fr::int(if matches!(c, Constant::Pi) { 1 } else { 2 })];
+                if !matches!(c, Constant::Pi | Constant::E) {
+                    return self.numeric(e);
+                }
+                if let Some(a) = self.live.iter().find(|a| a.fun == Fun::Number && a.args == key) {
+                    return Ok(Self::one(Fr::var(a.var)));
+                }
+                let v = self.numeric(e)?;
+                if let Some(a) = self.live.last_mut() {
+                    a.args = key;
+                }
+                v
+            }
             Expr::Var(v) => {
                 if let Some(s) = self.scope.iter().rev().find(|s| s.0 == *v) {
                     return Ok(Self::one(Fr::var(s.1)));
