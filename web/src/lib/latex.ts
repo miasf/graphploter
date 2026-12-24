@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { RAW, discreteTokens } from './discreteText.ts'
+import { productTokens } from './productIntegral.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
@@ -1307,7 +1308,7 @@ class Converter {
     // 条件の並びの省略形 a ≤ x, y ≤ b（関係の連立・集合・場合分け・Σ の下、どこに書いても同じに読む）
     const listed = toks.length > 4 && toks.includes(',') ? expandListedRanges(toks) : toks
     // 差分・q 解析・分数階・時間尺度の書き方（文書 41 の CG4）
-    this.toks = discreteTokens(listed)
+    this.toks = discreteTokens(productTokens(listed))
   }
 
   run(): string {

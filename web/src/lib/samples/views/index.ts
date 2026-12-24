@@ -81,6 +81,7 @@ import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
 import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
+import { SAMPLES as MATRIX_INTEGRAL } from './matrixIntegral.ts'
 import { SAMPLES as BOOL_FINISH } from './boolFinish.ts'
 import { SAMPLES as MATRIX_FAMILY } from './matrixFamily.ts'
 import { SAMPLES as SPACES } from './spaces.ts'
@@ -110,6 +111,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   CONDITION_MAPS,
   // 行列の式の書き方（文書 37 の LN1）
   MATRIX_LANGUAGE,
+  // 値が行列の積分と、積の積分（文書 41 の CG6）
+  MATRIX_INTEGRAL,
   // 大きさが文字 n の行列（文書 37 の LN2）
   MATRIX_FAMILY,
   // 空間と写像（文書 37 の LN5）

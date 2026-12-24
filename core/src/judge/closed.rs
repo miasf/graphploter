@@ -36,7 +36,7 @@ fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
 }
 
 /// 厳密値の式を、文の判定が読む式に（数は桁を落とさない）。書けない形なら None
-pub(super) fn expr(t: &Term) -> Option<Expr> {
+pub(crate) fn expr(t: &Term) -> Option<Expr> {
     let join = |v: &[Term], op: BinOp| -> Option<Expr> {
         let mut parts = v.iter().map(expr);
         let first = parts.next()??;

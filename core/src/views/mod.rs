@@ -79,9 +79,11 @@ pub(crate) mod limits;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
+pub(crate) mod matrix_claims;
 pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
 pub(crate) mod matrix_rows;
+pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub mod measure;
@@ -237,6 +239,10 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("condition_maps", condition_maps::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // 積の積分 ∏_a^b (I + A(s) ds)（文書 41 の CG6）。記号が無ければすぐ帰る
+    ("product_integral", product_integral::row),
+    // 値がベクトル・行列の積分の、文字の等式
+    ("matrix_claims", matrix_claims::row),
     // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ）
     ("discrete", crate::discrete::letters::row),
     // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
@@ -522,10 +528,13 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("tsnext", crate::discrete::tsnext),
     ("tsprev", crate::discrete::tsprev),
     ("tsgrain", crate::discrete::tsgrain),
+    // 積の積分・順序のある指数関数（文書 41 の CG6）
+    (product_integral::PRODUCT, product_integral::product),
+    (product_integral::ORDERED, product_integral::ordered),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
-pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment"];
+pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment", product_integral::PRODUCT, product_integral::ORDERED];
 
 /// 直後の項に掛かる命令: `@infpart U(f,Δ)`・`@suppart L(f,Δ)`
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];

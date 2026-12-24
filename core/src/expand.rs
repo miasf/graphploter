@@ -39,6 +39,7 @@ pub mod geometry;
 mod given;
 pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
+pub(crate) mod parts;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
 pub(crate) mod units;
@@ -638,6 +639,8 @@ impl Defs {
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
                     || uses_order_value(&chain.exprs[1])
+                    // 値がベクトル・行列の積分と、積の積分（文書 41 の CG6）
+                    || parts::integral_value(&chain.exprs[1], &|n| bodies.iter().find(|(f, _)| *f == n).map(|b| b.1.clone()).or_else(|| value_bodies.iter().find(|(v, _)| v == n).map(|b| b.1.clone())))
                     || !free_param_vars(&chain.exprs[1], params).is_empty()
                 {
                     names.push(name.clone());
@@ -3652,7 +3655,7 @@ impl<'a> Expander<'a> {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
                     // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
-                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || e.starts_with(crate::views::matrix_words::EXP_NEEDS_NUMBERS) || self.takes_extent(name, 0)) => {
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || e.starts_with(crate::views::matrix_words::EXP_NEEDS_NUMBERS) || e.starts_with(crate::views::product_integral::END_NEEDS_NUMBER) || self.takes_extent(name, 0)) => {
                         self.stack.truncate(depth);
                         // 有理数かどうかは、書いた引数から決める（下の道は引数を小数にするので、f(1/3) の 1/3 が丸めた数になる）
                         if e.starts_with(crate::logic::NOT_DRAWN_Q) {
@@ -3886,7 +3889,11 @@ impl<'a> Expander<'a> {
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
             // 文字列（文書 3 の I0）。@lsystem は行の段で受けるので、ここに来るのはほかの所の文字列
             Expr::Text(_) => return Err(TEXT_HERE.into()),
-            Expr::Op { op, args } if op == "intset" => Val::S(self.region_integral(args)?),
+            Expr::Op { op, args } if op == "intset" => Val::S(match self.region_integral(args) {
+                Ok(v) if args.last().is_some_and(|b| parts::left_over(b, &v)) => self.region_by_parts(args).unwrap_or(Ok(v))?,
+                Err(e) => self.region_by_parts(args).unwrap_or(Err(e))?,
+                v => v?,
+            }),
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（[`Expander::nest_limit`]）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(NEST_COORDINATES.into()),
@@ -3899,9 +3906,22 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if op == "int" => {
                 let spelled = crate::views::measure::lebesgue::spelled_body(self, var, body);
                 let body = spelled.as_ref().unwrap_or(body);
-                Val::S(match self.integral(var, args, body) {
-                    Err(e) => crate::views::measure::lebesgue::rational_integral(self, var, args, body).unwrap_or(Err(e))?,
-                    v => v?,
+                let before = notes();
+                let whole = self.integral(var, args, body);
+                // 値がベクトル・行列の積分は、成分ごとに（文書 41 の CG6）
+                let split = if whole.as_ref().map_or(true, |v| parts::left_over(body, v)) {
+                    let tried = NOTES.replace(before);
+                    self.integral_by_parts(var, args, body).or_else(|| {
+                        NOTES.set(tried);
+                        None
+                    })
+                } else {
+                    None
+                };
+                Val::S(match (split, whole) {
+                    (Some(v), _) => v?,
+                    (None, Err(e)) => crate::views::measure::lebesgue::rational_integral(self, var, args, body).unwrap_or(Err(e))?,
+                    (None, v) => v?,
                 })
             }
             Expr::Binder { op, var, args, body } if op == "laplace" || op == "ilaplace" => Val::S(self.laplace(op == "ilaplace", var, args, body)?),
@@ -3933,6 +3953,10 @@ impl<'a> Expander<'a> {
                 // 跳びの前後の値 F(x−)・F(x+) は、標本で近づけずに式のまま（文書 41 の CG1）
                 if let Some(e) = self.one_sided(var, args, body) {
                     return Ok(Val::S(e));
+                }
+                // 有限個の行列の積の極限（積の積分の定義。文書 41 の CG6）
+                if let Some(v) = crate::views::product_integral::refined(self, var, args, body) {
+                    return v.map(Val::S);
                 }
                 match crate::netlimit::partitions::sequence_value(self, var, args, body)? {
                     Some(e) => Val::S(e),

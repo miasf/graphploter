@@ -71,6 +71,25 @@ function namesUsed(text: string): Set<string> {
   return out
 }
 
+/** 積分・積の積分の頭 */
+const INTEGRAL = /@(?:int|prodint|pexp)\(/
+
+/** 値がベクトル・行列の関数 `A(s)=⟦…⟧`・`{gamma}(t)=(…)` の名前 */
+function vectorFunctions(sources: readonly (string | null)[]): Set<string> {
+  const out = new Set<string>()
+  for (const s of sources) {
+    const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*\([^()]*\)\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(s ?? '')
+    if (m && hasVectorOrMatrix(m[4])) out.add(m[3] ?? m[1] + m[2])
+  }
+  return out
+}
+
+/** 中身が行列・ベクトルの関数の積分 `@int(s,0,1)(A(s))`・`@prodint(s,0,1)(I+A(s){dstep})` か（大きさ・内積を作るものは数。文書 41 の CG6） */
+function integratesVector(text: string, vectors: ReadonlySet<string>): boolean {
+  if (!INTEGRAL.test(text) || /abs|@(?:norm|dot|det|tr)|[*·]/.test(text)) return false
+  return [...text.matchAll(/([A-Za-z])_?(\d*)\s*\(|\{(\w+)\}\s*\(/g)].some((m) => vectors.has(m[3] ?? m[1] + m[2]))
+}
+
 /**
  * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
  * `defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
@@ -78,10 +97,11 @@ function namesUsed(text: string): Set<string> {
 export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
+  const vectors = vectorFunctions(sources)
   const known = new Set(defined)
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
-  const out = rows.map((r) => (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken)) ? r.name : null))
+  const out = rows.map((r) => (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false

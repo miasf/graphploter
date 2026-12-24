@@ -746,6 +746,8 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
+            // 積の積分（文書 41 の CG6）
+            Expr::Binder { op, var, args, body } if crate::views::product_integral::is_name(op) => crate::views::product_integral::closed::exact(self, op, var, args, body)?,
             // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから
             Expr::Binder { op, var, args, body } if crate::views::has(op) => {
                 let args: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain([(**body).clone()]).collect();
@@ -808,6 +810,19 @@ impl<'a> Converter<'a> {
                 self.apply(name, k, at)?
             }
             // 範囲の上の積分: 複素の経路積分（d_z。文書 8 の CF0）と、重積分・線積分・面積分（文書 8 の IG3）
+            Expr::Op { op, args } if op == "intset" && matches!(args.last(), Some(Expr::Tuple(_) | Expr::Matrix { .. })) && !args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op == "mode:vec")) => {
+                // 値がベクトル・行列なら、成分ごとに（文書 41 の CG6）
+                let (rows, cols, items) = match args.last() {
+                    Some(Expr::Matrix { rows, cols, items }) => (*rows, *cols, items),
+                    Some(Expr::Tuple(items)) => (items.len(), 1, items),
+                    _ => return Err(Stop::NotFound("内部エラー: 積分の形".into())),
+                };
+                let a = items.iter().map(|u| if matches!(u, Expr::Num(v) if *v == 0.0) { Ok(Term::zero()) } else {
+                    let one: Vec<Expr> = args[..args.len() - 1].iter().cloned().chain([u.clone()]).collect();
+                    self.term(&Expr::Op { op: op.clone(), args: one })
+                }).collect::<Result<Vec<_>, _>>()?;
+                super::matrix::EMat { rows, cols, a }.into_term()
+            }
             Expr::Op { op, args } if op == "intset" => {
                 if matches!(args.get(2), Some(Expr::Op { op: mode, .. }) if mode == "mode:d_z") {
                     super::residue::contour_handler(self, args)?
@@ -1312,6 +1327,12 @@ impl<'a> Converter<'a> {
                 return self.term(&form.map_err(Stop::NotFound)?);
             }
         }
+        // 積の積分の行列式は、値を式で書けなくても e^{∫tr A}（文書 41 の CG6）
+        if let ("det", Some(Expr::Binder { op: of, var, args: ends, body })) = (op, args.first()) {
+            if crate::views::product_integral::is_name(of) {
+                return crate::views::product_integral::closed::det(self, of, var, ends, body);
+            }
+        }
         let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
@@ -1659,6 +1680,25 @@ fn evaluation_difference(c: &mut Converter, var: &str, args: &[Expr], body: &Exp
     Ok(sub(at(hi)?, at(lo)?))
 }
 
+/// 値がベクトル・行列なら成分ごとに `f` をかける（文書 41 の CG6）。値の無い成分があれば、その成分を言う
+pub(crate) fn each_part(t: &Term, mut f: impl FnMut(&Term) -> Result<Term, Stop>) -> Result<Term, Stop> {
+    let (cols, items) = match t {
+        Term::Matrix(_, cols, v) => (*cols, v),
+        Term::Tuple(v) => (1, v),
+        t => return f(t),
+    };
+    let at = |k: usize, why: String| format!("{}: {why}", crate::expand::parts::place(k, cols));
+    let mut out = Vec::with_capacity(items.len());
+    for (k, u) in items.iter().enumerate() {
+        out.push(match if u.is_zero() { Ok(Term::zero()) } else { f(&super::commands::expand(u)) } {
+            Err(Stop::NotFound(why)) => return Err(Stop::NotFound(at(k, why))),
+            Err(Stop::NotExist(why)) => return Err(Stop::NotExist(at(k, why))),
+            r => r?,
+        });
+    }
+    Ok(if let Term::Matrix(rows, cols, _) = t { Term::Matrix(*rows, *cols, out) } else { Term::Tuple(out) })
+}
+
 /// 積分 `@int(x) 項`（不定積分。IG0）・`@int(x, a, b) 項`（定積分。IG2）
 fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     match args {
@@ -1666,6 +1706,19 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
             // 不定積分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため）
             let f = c.under(var, Props::NONE, |c| c.symbol_body(var, body))?;
             c.analytic = true;
+            if matches!(f, Term::Matrix(..) | Term::Tuple(_)) {
+                // 文字の残る答えのまま出す
+                c.matrix_function = true;
+                c.matrix_notes.push("\\text{積分定数は省いた（成分ごとに、別の定数を足してよい）}".into());
+                return each_part(&f, |u| {
+                    let g = super::integrate::antiderivative_with(u, var, &c.assume)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
+                    // 微分して戻ることを、成分ごとに確かめる
+                    match super::zero_test::derivative_is(&g, u, var) {
+                        super::zero_test::Verdict::Zero => Ok(g),
+                        _ => Err(Stop::NotFound("原始関数を微分して、元に戻ることを確かめられません".into())),
+                    }
+                });
+            }
             let (g, rules) = super::integrate::antiderivative_traced(&f, var, &c.assume)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
             c.antiderivative = Some((f, var.to_string()));
             c.integral_rules = rules;
@@ -1690,7 +1743,7 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
             let r = c.under(var, props, |c| {
                 let f = super::multiple::with_outer(&range, || c.symbol_body(var, body))?;
                 c.analytic = true;
-                super::multiple::definite(&f, var, &a, &b, &c.assume)
+                each_part(&f, |u| super::multiple::definite(u, var, &a, &b, &c.assume))
             });
             match r {
                 // 書いた順で出なければ、領域の積分にして順を変えて試す

@@ -1248,7 +1248,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
     }
-    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).inspect(|_| {
+    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
