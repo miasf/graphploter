@@ -128,6 +128,24 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('リマソンは負の半径も', signed('r=1+2\\cos\\theta'), true)
   check('不等式は負の半径なし', signed('r\\le 2+\\cos\\theta'), false)
   check('z = f(r, θ) は負の半径なし', signed('z=r\\cos\\theta', false), false)
+  // 後ろに書いた角度の範囲は、曲線の式ではない（前は内側の輪が落ちた）。書いた範囲を作る範囲にする（前は既定の 0〜2π と重なる所だけ）
+  check('範囲つきのリマソンも', signed('r=1+2\\cos\\theta,\\ 0\\le\\theta\\le2\\pi'), true)
+  check('r の条件があれば負の半径なし', signed('r=1+2\\cos\\theta,\\ r\\ge0'), false)
+  const written = (latex: string, flat = true) => {
+    const w = autoCoord(latexToText(latex), flat, new Set())?.written ?? {}
+    return Object.entries(w).map(([n, { lo, hi }]) => `${lo ?? ''}<${n}<${hi ?? ''}`.replace(/\s/g, '')).join(' ')
+  }
+  check('負の角から', written('r=6\\cos\\theta,\\ -\\frac{\\pi}{2}\\le\\theta\\le\\frac{\\pi}{2}'), '-((pi)/(2))<theta<((pi)/(2))')
+  check('括弧で添えた範囲', written('r=\\theta\\ (0\\le\\theta\\le16\\pi)'), '0<theta<16pi')
+  check('大きいほうから', written('r=\\theta,\\ 4\\pi\\ge\\theta>1'), '1<theta<4pi')
+  check('区間で', written('r=\\theta,\\ \\theta\\in[\\pi,3\\pi]'), 'pi<theta<3pi')
+  check('片側だけ', written('r=\\theta,\\ \\theta\\ge-\\pi'), '-pi<theta<')
+  check('端の無い側は既定', written('r=e^{\\theta},\\ -\\infty<\\theta<\\pi'), '<theta<pi')
+  check('端に座標', written('r=1,\\ 0\\le\\theta\\le z', false), '0<theta<')
+  check('球座標の 2 つの角', written('r=2,\\ 0\\le\\phi\\le\\frac{\\pi}{3},\\ -1\\le\\theta\\le1', false), '0<phi<((pi)/(3)) -1<theta<1')
+  check('領域は少し広げて切る', written('r\\le6\\cos\\theta,\\ -\\frac{\\pi}{2}\\le\\theta\\le\\frac{\\pi}{2}'), '(-((pi)/(2)))-0.05<theta<(((pi)/(2)))+0.05')
+  check('1 周の領域は広げない', [written('r\\le2,\\ 0\\le\\theta\\le2\\pi'), written('r\\le2,\\ -\\pi\\le\\theta\\le\\pi')], ['0<theta<2pi', '-pi<theta<pi'])
+  check('範囲が無ければ無し', written('r=\\theta'), '')
   check('円柱座標は xy 平面', autoRadius('cylinder', [[-3, 3], [-4, 4], [-9, 9]]), ['0', '5'])
   check('球座標は 3 つの座標', autoRadius('sphere', [[-2, 2], [-3, 3], [-6, 6]]), ['0', '7'])
 }

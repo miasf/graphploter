@@ -9261,17 +9261,20 @@
     if (!c) {
       const a = autoCoordOf(item)
       item.autoCoord = a?.kind
+      item.writtenAngles = a ? Object.keys(a.written).filter((n) => a.written[n].lo !== undefined && a.written[n].hi !== undefined) : undefined
       if (!a) return null
       // 半径の範囲は図の範囲（2D で画面に合わせるときは R。VW3）から
       const axes = shownAxes()
       const angle = (name: string): [string, string] => {
         const [lo, hi] = angleRangeOf(item, name)
+        // 欄で変えていなければ、行に書いた範囲 0 ≤ θ ≤ 6π を作る範囲にする（条件で切るだけだと、既定の範囲の外が落ちる）
+        const own = item.angleRanges?.[name] ? {} : (a.written[name] ?? {})
         const t = (v: string, side: string) => {
           const s = latexToText(v)
           if (s.trim() === '') throw new Error(`${GREEK_NAMES[name] ?? name} の${side}が空です`)
           return s
         }
-        return [t(lo, '最小値'), t(hi, '最大値')]
+        return [own.lo ?? t(lo, '最小値'), own.hi ?? t(hi, '最大値')]
       }
       const third: [string, string] = a.kind === 'sphere' ? angle('phi') : [String(domain.zmin), String(domain.zmax)]
       return { map: a.map, ranges: [autoRadius(a.kind, axes, a.signedRadius), angle('theta'), third], names: a.names.join(',') }
@@ -12304,7 +12307,7 @@
           onRange={(name, side, v) => setRange(item, name, side, v)}
           rangeLabels={rangeLabelsOf(item)}
           autoCoordName={item.autoCoord && AUTO_COORD_NAMES[item.autoCoord]}
-          autoAngles={item.autoCoord ? (item.autoCoord === 'sphere' ? ['theta', 'phi'] : ['theta']).map((name) => ({ name, range: angleRangeOf(item, name) })) : []}
+          autoAngles={item.autoCoord ? (item.autoCoord === 'sphere' ? ['theta', 'phi'] : ['theta']).filter((name) => item.angleRanges?.[name] || !item.writtenAngles?.includes(name)).map((name) => ({ name, range: angleRangeOf(item, name) })) : []}
           onAngleRange={(name, side, v) => setAngleRange(item, name, side, v)}
             onToggle={() => {
               // 自分で ● を押したら、その表示・非表示に従う（積分の図を消しても戻さない）

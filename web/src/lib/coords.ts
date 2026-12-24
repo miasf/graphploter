@@ -395,6 +395,67 @@ export interface AutoCoord {
   angles: string[]
   /** 負の半径も描くか（極座標の曲線。リマソン r = 1 + 2cos θ の内側の輪） */
   signedRadius: boolean
+  /** 行に書いた角度の範囲 `0 ≤ θ ≤ 6π`（計算エンジン用の式。書いていない端は無し）。作る範囲に使う */
+  written: Record<string, { lo?: string; hi?: string }>
+}
+
+/**
+ * 行をカンマ・∧ で分けて、角度の範囲だけの条件 `-(pi)/(2)<=theta<=(pi)/(2)`・`theta>=0`・`theta∈[0,pi]` と、残りの式に分ける。
+ * 範囲を既定（0〜2π など）のままにして条件で切ると、$-\frac\pi2\le\theta\le\frac\pi2$ の円が半分、12π を超えるらせんが途中までになっていた
+ */
+function angleConditions(text: string): { rest: string[]; written: AutoCoord['written'] } {
+  const written: AutoCoord['written'] = {}
+  const rest: string[] = []
+  const parts: string[] = []
+  for (let i = 0; i <= text.length; ) {
+    const end = topLevel(text, i, ',;∧')
+    parts.push(text.slice(i, end))
+    i = end + 1
+  }
+  const angle = (t: string | undefined) => {
+    const w = (t ?? '').trim()
+    const n = ALIAS[w] ?? w
+    return n === 'theta' || n === 'phi' ? n : null
+  }
+  // 端は、座標を使わない有限の値だけ
+  const end = (t: string) => (t.trim() !== '' && !/[∞]|\binf(?:ty)?\b/.test(t) && !words(t).some((w) => ['x', 'y', 'z', 'r', 'theta', 'phi', 'rho'].includes(ALIAS[w] ?? w)) ? t.trim() : undefined)
+  const put = (name: string, lo?: string, hi?: string) => {
+    const at = (written[name] ??= {})
+    if (lo !== undefined) at.lo ??= lo
+    if (hi !== undefined) at.hi ??= hi
+  }
+  for (const part of parts) {
+    const inside = /^\s*([A-Za-zθϑφϕ]+)\s*∈\s*[[(](.*)[\])]\s*$/.exec(part)
+    const name = inside && angle(inside[1])
+    if (inside && name) {
+      const comma = topLevel(inside[2], 0, ',')
+      put(name, end(inside[2].slice(0, comma)), end(inside[2].slice(comma + 1)))
+      continue
+    }
+    const sides = part.split(/<=|>=|[<>≤≥]/)
+    const rels = part.match(/<=|>=|[<>≤≥]/g) ?? []
+    const up = rels.every((r) => /[<≤]/.test(r))
+    const down = rels.every((r) => /[>≥]/.test(r))
+    const k = sides.findIndex((t) => angle(t))
+    const plain = (sides.length === 2 || (sides.length === 3 && k === 1)) && k >= 0 && (up || down) && !sides.some((t) => /[=≠]/.test(t))
+    if (!plain) {
+      rest.push(part)
+      continue
+    }
+    const before = k > 0 ? end(sides[k - 1]) : undefined
+    const after = k + 1 < sides.length ? end(sides[k + 1]) : undefined
+    put(angle(sides[k])!, up ? before : after, up ? after : before)
+  }
+  // 不等式の領域は、作る範囲を条件より少し広げて、端の面を条件で切り出させる。ちょうど 1 周なら、つなぎ目に線を出さないよう広げない
+  if (!rest.some((p) => /(^|[^<>])=/.test(p))) {
+    for (const at of Object.values(written)) {
+      const key = `${at.lo ?? ''}~${at.hi ?? ''}`.replace(/[\s()*]/g, '').replace(/π/g, 'pi')
+      if (key === '-pi~pi') continue
+      if (at.lo !== undefined && at.lo !== '0') at.lo = `(${at.lo})-0.05`
+      if (at.hi !== undefined && !key.endsWith('~2pi')) at.hi = `(${at.hi})+0.05`
+    }
+  }
+  return { rest, written }
 }
 
 /**
@@ -459,17 +520,19 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (!free('theta') && !free('phi') && !free('rho') && !onlyR) return null
   // 負の半径は、等式で r と θ だけの式（極座標の曲線と、それを縦に延ばした面）だけ。不等式では r < 0 の所が
   // 全部満たしてしまい、z = f(r, θ) では r < 0 の所に別の面ができる
-  const signedRadius = !/[<>≤≥]/.test(t) && !free('z')
+  // （後ろに書いた角度の範囲 r = 1 + 2cos θ, 0 ≤ θ ≤ 2π は、曲線の式ではないので数えない）
+  const { rest, written } = angleConditions(t)
+  const signedRadius = rest.length > 0 && !rest.some((p) => /[<>≤≥]/.test(p)) && !free('z')
   if (flat) {
     if (free('phi') || free('rho')) return null
-    return { kind: 'polar', names: ['r', 'theta', 'z'], map: '(x cos(y), x sin(y), z)', angles: ['theta'], signedRadius }
+    return { kind: 'polar', names: ['r', 'theta', 'z'], map: '(x cos(y), x sin(y), z)', angles: ['theta'], signedRadius, written }
   }
   if (free('phi') || free('rho')) {
     const radius = free('rho') ? 'rho' : 'r'
     const map = '(x sin(z) cos(y), x sin(z) sin(y), x cos(z))'
-    return { kind: 'sphere', names: [radius, 'theta', 'phi'], map, angles: ['theta', 'phi'], signedRadius: false }
+    return { kind: 'sphere', names: [radius, 'theta', 'phi'], map, angles: ['theta', 'phi'], signedRadius: false, written }
   }
-  return { kind: 'cylinder', names: ['r', 'theta', 'z'], map: '(x cos(y), x sin(y), z)', angles: ['theta'], signedRadius }
+  return { kind: 'cylinder', names: ['r', 'theta', 'z'], map: '(x cos(y), x sin(y), z)', angles: ['theta'], signedRadius, written }
 }
 
 /** 自動の座標系の名前（式の説明に出す） */
