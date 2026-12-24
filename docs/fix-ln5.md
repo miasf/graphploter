@@ -8,6 +8,11 @@
 `git fetch origin && git checkout -b claude/ln5 origin/claude/ln5`（この指示のファイルだけを足した枝。最後に docs/fix-ln5.md を消してから終わる）
 まず docs/cloud-notes.md を全部読み、「共通の決まり」に従ってください。次に docs/plan-linear-algebra.md（文書 37）の 0・1 章と LN5 の所、docs/plan-determinant.md（文書 35）の全部、README の行列・線形写像・固有値の節、docs/plan-foundation.md の LF6 の記録、docs/ui-layout.md、触る所のコードと、その頭の説明を読む。
 
+# 途中で足した指示（2026-12-24 23:50。始めた後に足したので、ここを先に読む）
+外積代数は、行列式・微分形式と共通の土台として別の計画になった（docs/plan-exterior-algebra.md、文書 40）。芯 `core/fieldnum/src/exterior.rs` をこの枝に足してある。
+- **LN5 では、外積 $u\wedge v$・$\Lambda^kT$・ベクトルどうしの $\otimes$ は作らない**（枝 ea1 の担当が作る）。もう作り始めていたら、符号の計算は芯を呼ぶ形にして、そこで止める
+- 代わりに、空間（体・次元・基底・どの空間の双対か）と線型写像 $T:V\to W$ を、ほかのファイルから使える型として `core/src/space.rs` に置く。文書 40 の D2 の「空間の型」はこれを使う
+
 # 進め方
 1. 下の「下調べ」は、少し前の版で試した結果。行の番号はずれているので、名前で探す。答えの値は手計算で確かめ直してから使う。
 2. 1 件ごとに、テストを先に書く。名前・数・向き・開閉を変えた例を入れ、真の例と同じ数だけ偽の例を入れる。文字列を 1 つずつ見分けて答えを返す直し方はしない。
