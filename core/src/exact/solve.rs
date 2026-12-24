@@ -24,8 +24,10 @@ pub struct Solutions {
     pub points: Vec<Term>,
     /// 一般解の族: $x = b + p n$（$n$ は整数で、範囲に入るもの。$0 \le b < p$）
     pub families: Vec<(Term, Term, NRange)>,
-    /// どの $x$ でも成り立つ（恒等式）
+    /// どの $x$ でも成り立つ（恒等式）。[`solve_zero`] の答えでは「場合分けした先のどれかが恒等式」で、範囲は [`solve_on`] が決める
     pub all: bool,
+    /// 成り立つ区間（小さい順。どの x でも成り立つなら空で `all`）。$\lvert x\rvert = x$ の $x \ge 0$ など（[`super::spans`]）
+    pub spans: Vec<super::spans::Span>,
 }
 
 /// 一般解の族の $n$ の範囲（整数）: lo ≤ n ≤ hi（None は限りなし）で、except を除く。
@@ -60,7 +62,7 @@ impl Solutions {
         Solutions { points: v, ..Solutions::default() }
     }
     pub fn is_empty(&self) -> bool {
-        self.points.is_empty() && self.families.is_empty() && !self.all
+        self.points.is_empty() && self.families.is_empty() && self.spans.is_empty() && !self.all
     }
     fn merge(&mut self, o: Solutions) {
         self.points.extend(o.points);
@@ -108,7 +110,7 @@ fn sqrt(t: Term) -> Term {
 }
 
 /// 実数の値（f64。並べる・比べるため）
-fn approx(t: &Term) -> Option<f64> {
+pub(super) fn approx(t: &Term) -> Option<f64> {
     let b = ball::value(t, 64).ok()?;
     let (re, im) = b.to_f64();
     (im.abs() <= 1e-12 * (1.0 + re.abs())).then_some(re)
@@ -1098,9 +1100,29 @@ fn log10_to_ln(t: &Term, x: &str) -> Term {
 
 /// 方程式 lhs = rhs を x について解く（確かめ済み）
 pub fn solve(lhs: &Term, rhs: &Term, x: &str, budget: &Budget) -> Result<Solutions, Stop> {
+    solve_on(lhs, rhs, x, &[], budget)
+}
+
+/// [`solve`] と同じ。`domain` は、書いた式から読んだ定義域の条件（正規化で消えたものも入る。[`super::spans::needs_of_expr`]）
+pub fn solve_on(lhs: &Term, rhs: &Term, x: &str, domain: &[super::spans::Need], budget: &Budget) -> Result<Solutions, Stop> {
     let h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
-    let s = solve_zero(&h, x, budget, 0)?;
-    verify(&h, x, s)
+    let mut s = verify(&h, x, solve_zero(&h, x, budget, 0)?)?;
+    // 恒等式になったのが、絶対値・根号の場合分けの先だけのことがある（|x| = x は x ≥ 0 だけ）。元の式で範囲を決める
+    if s.all && (!domain.is_empty() || !h.is_zero()) {
+        let (spans, points) = super::spans::find(&h, x, domain, budget)?;
+        if spans.iter().any(|s| s.lo.is_none() && s.hi.is_none()) {
+            return Ok(s);
+        }
+        if !s.families.is_empty() {
+            return Err(nf("区間と一般解が混ざる方程式は、まだ書けません"));
+        }
+        s.all = false;
+        s.points.extend(points);
+        s.points.retain(|p| approx(p).map_or(true, |v| !spans.iter().any(|s| s.covers(v, 1e-12 * (1.0 + v.abs())))));
+        sort_points(&mut s.points);
+        s.spans = spans;
+    }
+    Ok(s)
 }
 
 // ---------------------------------------------------------------- 方程式の行
@@ -1191,6 +1213,13 @@ pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> Stri
     if s.is_empty() {
         return "\\text{実数の解はありません}".into();
     }
+    if !s.spans.is_empty() {
+        let mut parts = super::spans::latex(x, &s.spans, st);
+        if !s.points.is_empty() {
+            parts.insert(0, format!("{x}={}", points_latex(&s.points, st)));
+        }
+        return parts.join(",\\ ");
+    }
     let mut items = Vec::new();
     if !s.points.is_empty() {
         items.push(points_latex(&s.points, st));
@@ -1269,7 +1298,8 @@ fn missing_root(lhs: &str, rhs: &str, x: &str, s: &Solutions, excluded: &[f64], 
             let q = (r * d as f64).round() / d as f64;
             (q - r).abs() <= 1e-6 * (1.0 + r.abs()) && f(q).is_none()
         });
-        if !hole && !pts.iter().any(|&v| near(v)) && !fams.iter().any(in_family) && !excluded.iter().any(|&v| near(v)) {
+        let in_span = s.spans.iter().any(|q| q.covers(r, 1e-6 * (1.0 + r.abs())));
+        if !hole && !in_span && !pts.iter().any(|&v| near(v)) && !fams.iter().any(in_family) && !excluded.iter().any(|&v| near(v)) {
             return Some(r);
         }
     }
@@ -1320,7 +1350,13 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
                     return Ok(Some(rep));
                 }
             }
-            let mut s = solve(l, r, x, &budget)?;
+            // 書いた式の定義域（√x·√x・sin(arcsin x) は正規化で消える）。読めない所があれば、範囲を言う答えは出さない
+            let mut domain = Vec::new();
+            let read = chains[0].exprs.iter().try_for_each(|e| super::spans::needs_of_expr(e, x, &mut |e| c.term(e), &mut domain));
+            let mut s = solve_on(l, r, x, &domain, &budget)?;
+            if s.all || !s.spans.is_empty() {
+                read?;
+            }
             let mut excluded: Vec<f64> = Vec::new();
             let (ls, rs) = source.split_once('=').unwrap_or((source, "0"));
             if source.matches('=').count() == 1 {

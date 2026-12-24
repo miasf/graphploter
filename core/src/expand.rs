@@ -7357,6 +7357,24 @@ impl<'a> Expander<'a> {
                 }
             };
             let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
+            // 飛ぶ所が多すぎて分ける点に入れなかったとき（∫₀³⁰ ⌊x²⌋ dx の 899 か所）: 飛ぶ所を全部求めて、間ごとに積分する。
+            // 分けないままの適応型の求積は、小さい段差を見落としても誤差の見積もりに出ない（8985.2065 が 8985.1915 になっていた）
+            if found.dropped && !pv && a.is_finite() && b.is_finite() {
+                match crate::breakpoints::find_jumps(&g, var, self.params, a, b) {
+                    Some(cuts) => {
+                        let (lo, hi) = (a.min(b), a.max(b));
+                        let mut edges = vec![lo];
+                        edges.extend(cuts);
+                        edges.push(hi);
+                        let budget = crate::quad::Budget::new(CLOSED_BUDGET);
+                        let v: f64 = edges.windows(2).map(|w| crate::quad::integrate(&mut h, w[0], w[1], tol, &budget)).sum();
+                        if v.is_finite() && !budget.exhausted() {
+                            return Some(Ok((real(if a > b { -v } else { v }), budget.rough.get(), false)));
+                        }
+                    }
+                    None => add_note("飛ぶ・折れる所が多すぎるので、積分の値は近似です（段差を見落としていることがあります）"),
+                }
+            }
             let centers = crate::breakpoints::centers(&g, var, self.params);
             match crate::quad::integrate_humps(&mut h, a, b, &found.points, &centers, pv, tol, &budget) {
                 Ok(v) if complex && !v.is_finite() && saw_complex.get() => return Some(self.complex_closed(&g, &f, var, a, b)),

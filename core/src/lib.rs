@@ -130,6 +130,7 @@ mod orbit;
 mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
+mod perfect_square;
 mod permutation;
 pub mod perturb;
 /// 分野ごとの見方ができる機能（文書 25）: 絵の共通の形と、機能の表（足し方は `views/mod.rs` の頭）
@@ -10121,6 +10122,12 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let fill = if exactly_zero_2d(prog, dom) { prog.clone() } else { prog.defined_marker() };
             b.inner = mesh::Field::region_strict(std::slice::from_ref(&fill), &[false]).cap(dom, 2, 0.0, true, res2 / 2);
         }
+        // 絶対値・max・√ などの場合分けの 1 つで恒等的に成り立つ解（|x| = x の右半分・|x| + |y| = |x + y| の 2 つの四半分）: その範囲を塗る。
+        // 境目を探すだけでは、何も描かない（または縁だけ描く）のに、何も言わなかった
+        P::Implicit { prog, from: None, sides, .. } if flat_part_2d(prog, sides.as_deref(), ctx, res2 / 2).is_some() => {
+            b.kind = "陰関数（面積のある解を含む）".into();
+            (b.inner, b.extra) = flat_part_2d(prog, sides.as_deref(), ctx, res2 / 2).unwrap_or_default();
+        }
         P::Implicit { prog, from, gpu, .. } => {
             b.curve = true;
             b.kind = match from {
@@ -10510,6 +10517,64 @@ fn identically_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
     let vals = system::values_of(prog)(&pts);
     let defined: Vec<f64> = vals.into_iter().filter(|v| v.is_finite()).collect();
     !defined.is_empty() && defined.iter().all(|v| v.abs() <= 1e-13)
+}
+
+/// 折れ目・符号のある 2D の式の、面積をもって F = 0 になる所（塗る領域）と、残りの曲線。無ければ None。
+/// 41 × 41 の点のうち、まわりの 8 点（間隔の 1/4 離れた所）も全部 0 のものがあれば、面積があるとみなす
+fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &Ctx, n: usize) -> Option<(mesh::Mesh, Vec<f32>)> {
+    use crate::functions::Func;
+    /// 0 とみなす値（1 の大きさの項の丸めの誤差より少し大きく）
+    const ZERO: f64 = 1e-12;
+    if !(prog.may_crease() || prog.branch_sites() > 0) {
+        return None;
+    }
+    let (dom, k) = (ctx.dom, 41);
+    let h = [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / k as f64);
+    let mut values = system::values_of(prog);
+    let pts: Vec<[f64; 3]> = (0..k * k).map(|i| [dom.lo[0] + h[0] * ((i % k) as f64 + 0.37), dom.lo[1] + h[1] * ((i / k) as f64 + 0.61), 0.0]).collect();
+    let flat: Vec<[f64; 3]> = pts.iter().zip(values(&pts)).filter(|(_, v)| v.abs() <= ZERO).map(|(p, _)| *p).collect();
+    let around: Vec<[f64; 3]> = flat
+        .iter()
+        .flat_map(|p| (0..9).map(move |i| [p[0] + 0.25 * h[0] * ((i % 3) as f64 - 1.0), p[1] + 0.25 * h[1] * ((i / 3) as f64 - 1.0), 0.0]))
+        .collect();
+    let near = values(&around);
+    let mut solid: Vec<([f64; 3], f64)> = Vec::new();
+    for (p, v) in around.chunks_exact(9).zip(near.chunks_exact(9)) {
+        if v.iter().all(|v| v.abs() <= ZERO) {
+            // 丸めの誤差より小さい 0 でない値は、本当に小さい値（e^(−30|x|)）: 0 ではない
+            if v.iter().any(|v| *v != 0.0 && v.abs() < 1e-20) {
+                return None;
+            }
+            solid.extend(p.iter().copied().zip(v.iter().map(|v| v.abs())));
+        }
+    }
+    if solid.is_empty() {
+        return None;
+    }
+    // 高い精度では 0 でない（桁落ち）なら、面積のある解ではない
+    solid.sort_by(|a, b| b.1.total_cmp(&a.1));
+    if sides.is_some_and(|s| cancelled_at(s, prog, ctx, solid.iter().map(|p| p.0).collect())) {
+        return None;
+    }
+    let region = mesh::Field::region_strict(&[prog.level_of(Func::Abs, ZERO)], &[false]).cap(dom, 2, 0.0, true, n);
+    if region.indices.is_empty() {
+        return None;
+    }
+    // 残りの曲線: 線分の真ん中で F がほとんど 0 で、塗った所の中でないもの（sgn x = 1 の飛ぶ線 x = 0 は解ではない）
+    let line = mesh::implicit_curve_2d(prog, dom, 2 * n).positions;
+    let mut extra: Vec<f32> = Vec::new();
+    for w in line.windows(6).step_by(3).filter(|w| w.iter().all(|v| v.is_finite())) {
+        let at = |c: usize| 0.5 * (origin::abs64(w[c], c) + origin::abs64(w[c + 3], c));
+        let mid = [at(0), at(1), 0.0];
+        let on = values(&[mid])[0].abs();
+        let e = 0.02;
+        let beside = values(&[[mid[0] - e * h[0], mid[1], 0.0], [mid[0] + e * h[0], mid[1], 0.0], [mid[0], mid[1] - e * h[1], 0.0], [mid[0], mid[1] + e * h[1], 0.0]]);
+        if on <= 1e-3 && !beside.iter().any(|v| v.abs() <= ZERO) {
+            extra.extend_from_slice(w);
+            extra.extend_from_slice(&[f32::NAN; 3]);
+        }
+    }
+    Some((region, extra))
 }
 
 /// 桁落ちで f64 の値がどこでも 0 になる陰関数の種類（文書 21 の RD9）

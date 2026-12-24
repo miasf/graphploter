@@ -7624,8 +7624,18 @@ pub(crate) fn zero_set_reduced(f: &Expr) -> Option<Expr> {
     (g != *f && !nonzero_const(&g)).then_some(g)
 }
 
-/// 等式 l = r の片側が 0 なら、もう片側を [`zero_set_reduced`] で書き換えた (l, r)（0 の側はそのまま）。変わらなければ元のまま
+/// 等式 l = r の、描く形: 重根の因数の累乗と絶対値を外し（[`zero_set_reduced`]）、展開した完全平方は 2 乗を外す（[`crate::perfect_square`]）
 fn zero_set_reduced_pair(l: &Expr, r: &Expr) -> (Expr, Expr) {
+    let (l, r) = zero_side_reduced(l, r);
+    // 展開した完全平方（x² − 2xy + y² = 0）は G = 0 に
+    match crate::perfect_square::reduced(&l, &r) {
+        Some(g) => (g, Expr::Num(0.0)),
+        None => (l, r),
+    }
+}
+
+/// 等式 l = r の片側が 0 なら、もう片側を [`zero_set_reduced`] で書き換えた (l, r)（0 の側はそのまま）。変わらなければ元のまま
+fn zero_side_reduced(l: &Expr, r: &Expr) -> (Expr, Expr) {
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     if zero(r) {
         if let Some(g) = zero_set_reduced(l) {

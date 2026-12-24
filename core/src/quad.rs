@@ -1222,7 +1222,17 @@ fn oscillatory(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: 
     if early > 0.0 && x_late > x_early {
         let q = (early / late.max(f64::MIN_POSITIVE)).ln() / (x_late / x_early).ln();
         if q <= 0.05 {
-            budget.nondecay.set(true);
+            // 「収束しない」と言い切れるのは、零点の間隔が縮まないか、間ごとの積分の大きさがそろっている（x sin x²）ときだけ。
+            // 速さの違う振動の積（sin x · sin x²）は、間隔が縮んで 1 つずつの積分は 0 に近づくのに、遅い方の振幅の波に乗った
+            // 並びを見て「小さくならない」としていた（正しい値は 0.4917 で、収束する）
+            let gap = |k: usize| (zeros[k] - zeros[k - 1]).abs();
+            let width = |r: std::ops::Range<usize>| r.clone().map(gap).sum::<f64>() / r.len() as f64;
+            let (low, high) = pieces[ZEROS - 16..].iter().fold((f64::INFINITY, 0.0f64), |(l, h), &p| (l.min(p), h.max(p)));
+            if width(ZEROS - 8..ZEROS) >= 0.9 * width(8..16) || high <= 1.5 * low {
+                budget.nondecay.set(true);
+            } else {
+                budget.slowdecay.set(true);
+            }
             return None;
         }
         if q < 0.3 {

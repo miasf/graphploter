@@ -381,6 +381,7 @@ impl Expander<'_> {
                     (Some(a), Some((b, _))) => better(a, b),
                     (a, b) => a.or(b.map(|b| b.0))?,
                 };
+                let value = climbed(h, var, &span, self.params, max).map_or(value, |v| better(v, value));
                 Some(Bound { value, taken: None })
             }
         }
@@ -460,6 +461,41 @@ fn magnify(h: &Expr, var: &str, span: &Span, params: &Params) -> f64 {
     }
     let k = (size / width).log2().round().min(1000.0).exp2();
     if k.is_finite() { k } else { 1.0 }
+}
+
+/// 調べ切れなかった式の、いちばん大きい（`max` でなければ小さい）値: 端からの距離を何桁にもわたって等比に並べた点から選び、黄金分割で詰める。
+/// 山が高く遠い x¹⁰⁰ e^(−x)（x = 100 で 3.7 × 10¹⁵⁶）で、途中の標本の値 1.3 × 10¹³¹ を上限としていた
+fn climbed(h: &Expr, var: &str, span: &Span, params: &Params, max: bool) -> Option<f64> {
+    const N: i32 = 2048;
+    let prog = Program::compile_with(h, &[var], params).ok()?;
+    let sign = if max { 1.0 } else { -1.0 };
+    let at = |ts: &[f64]| -> Vec<f64> {
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+        prog.eval_batch(&[ts], &mut out);
+        out.iter().map(|v| sign * crate::eval::as_real(*v)).collect()
+    };
+    // 10⁻⁶ から 10⁶ まで
+    let steps: Vec<f64> = (0..=N).map(|k| 10f64.powf(-6.0 + 12.0 * k as f64 / N as f64)).collect();
+    let base = [span.lo, span.hi, 0.0].into_iter().filter(|e| e.is_finite());
+    let mut ts: Vec<f64> = base.flat_map(|e| steps.iter().flat_map(move |d| [e - d, e + d])).filter(|t| *t > span.lo && *t < span.hi).collect();
+    ts.sort_by(f64::total_cmp);
+    ts.dedup();
+    let vs = at(&ts);
+    // あふれた値があれば、本当の値は分からない
+    if vs.iter().any(|v| *v == f64::INFINITY) {
+        return None;
+    }
+    let k = (0..ts.len()).filter(|&k| vs[k].is_finite()).max_by(|&i, &j| vs[i].total_cmp(&vs[j]))?;
+    let g = 0.5 * (5f64.sqrt() - 1.0);
+    let (mut a, mut b) = (ts[k.saturating_sub(1)], ts[(k + 1).min(ts.len() - 1)]);
+    let mut best = vs[k];
+    for _ in 0..80 {
+        let (p, q) = (b - g * (b - a), a + g * (b - a));
+        let v = at(&[p, q]);
+        best = v.iter().copied().filter(|v| v.is_finite()).fold(best, f64::max);
+        if v[0] >= v[1] { b = q } else { a = p }
+    }
+    Some(sign * best)
 }
 
 /// t の周期（t によらなければ 0、周期が分からなければ None）。sin・cos・tan の中の 1 次式から、部分の周期の公倍数を取る

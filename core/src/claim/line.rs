@@ -186,7 +186,7 @@ impl Reader<'_> {
     }
 
     /// 解く範囲（±[`line_set::image::FAR`]）の外でも、条件の真偽が変わらないと言えるか。係数の大きくない多項式・分数式は根がその中にある。
-    /// ほか（$\ln x = 50$・$x = 10^{20}$）は x = ±10ˢ と置いて、10⁴⁰ までを調べる
+    /// ほか（$\ln x = 50$・$x = 10^{20}$）は x = ±10ˢ と置いて、10⁴⁰ までを調べ、その先に変わる所が見つからないことも見る
     fn same_far_away(&self, clause: &[Lit], var: &str) -> bool {
         fn plain(e: &Expr, var: &str, params: &Params) -> bool {
             if !e.uses_var(var) {
@@ -208,7 +208,31 @@ impl Reader<'_> {
                 let x = if *sign > 0.0 { ten } else { Expr::Neg(Box::new(ten)) };
                 let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| x.clone()));
                 let set = line_set::solve_all(&[vec![Lit { l: put(&l.l), op: l.op, r: put(&l.r) }]], var, self.params, Some((12.0, 40.0)));
-                set.complete && (set.spans.is_empty() || set.spans == [Span::closed(12.0, 40.0)])
+                let same = set.complete && (set.spans.is_empty() || set.spans == [Span::closed(12.0, 40.0)]);
+                // その先の 10³⁰⁷ までの標本に、はっきり違う所があれば（ln x ≤ 100 の x = e¹⁰⁰ ≈ 2.7 × 10⁴³）、遠くまで同じとは言えない。
+                // あふれて決められない所は飛ばす
+                same && {
+                    let holds = !set.spans.is_empty();
+                    let xs: Vec<f64> = (0..=1068).map(|k| sign * 10f64.powf(40.0 + 0.25 * f64::from(k))).collect();
+                    let at = |e: &Expr| -> Option<Vec<f64>> {
+                        let p = Program::compile_with(e, &[var], self.params).ok()?;
+                        let mut out = vec![C::new(0.0, 0.0); xs.len()];
+                        p.eval_batch(&[&xs], &mut out);
+                        Some(out.into_iter().map(crate::eval::as_real).collect())
+                    };
+                    match (at(&l.l), at(&l.r)) {
+                        (Some(a), Some(b)) => a.iter().zip(&b).all(|(a, b)| {
+                            let gap = a - b;
+                            let clear = gap.is_finite() && gap.abs() > 1e-9 * a.abs().max(b.abs());
+                            !clear || holds == match l.op {
+                                Op::Eq => false,
+                                Op::Ne => true,
+                                Op::Lt | Op::Le => gap < 0.0,
+                            }
+                        }),
+                        _ => true,
+                    }
+                }
             })
         })
     }

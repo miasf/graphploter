@@ -32,6 +32,9 @@ check(String.raw`\{x\mid\exists y, x>y\}`, '⦃x∣@exists(y) x>y⦄')
 // 範囲のある今までの形はそのまま
 check(String.raw`\exists a,b\in[0,1],\ a+b=x`, '@exists(a,0,1) @exists(b,0,1) a+b=x')
 check(String.raw`\forall x,y>0,\ xy>0`, '@forall(x∈(0,∞)) @forall(y∈(0,∞)) xy>0')
+// 名前が 3 つ以上でも、全部が量化される（前は、並べた条件 y, z > 0 の略記と読んで z > 0 が本文に落ちていた）
+check(String.raw`\forall x,y,z>0,\ xyz>0`, '@forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) xyz>0')
+check(String.raw`\exists a,b,c\ge1,\ a+b=c`, '@exists(a∈[1,∞)) @exists(b∈[1,∞)) @exists(c∈[1,∞)) a+b=c')
 check(String.raw`\forall\varepsilon>0\ \exists\delta>0,\ \delta<\varepsilon`, '@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) {delta}<{varepsilon}')
 
 // 1 つの名前の範囲は、区間で書いたときと同じ形
