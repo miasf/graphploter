@@ -5,6 +5,7 @@
 //   `fit`・`act` は文字の積（f·i·t）と紛れるので、キーと \operatorname だけ
 // - VIEW_KEYS: 数式キーボードの頁「分野」のキー（FV0b が calcKeys.ts で頁にする）。命令の名前の無い書き方（X ∼ N(0,1) など）も入れる
 import type { ViewFeature } from './features.ts'
+import { spaceDefinition } from '../spaceText.ts'
 
 export interface ViewName {
   name: string
@@ -38,6 +39,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
   { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
+  // 空間と写像（文書 37 の LN5）
+  { name: 'relations', feature: 'subspaces', args: ['v_1', 'v_2', 'v_3'], ja: '1 次関係の空間 {c | c₁v₁ + c₂v₂ + … = 0}（係数の棒をつかむと、つないだ矢印が 0 に戻ったまま動く）' },
+  { name: 'extend', feature: 'subspaces', args: ['v_1', 'v_2'], ja: '独立なベクトルに足して、全体の基底にするベクトル（基底の延長）' },
   { name: 'adj', feature: 'subspaces', args: ['A'], ja: '余因子行列（A と掛けると det(A) 倍の単位行列。行列式が 0 でもある）' },
   { name: 'diag', feature: 'subspaces', args: ['1', '2', '3'], ja: '対角行列（数・行列を対角に並べ、ほかは 0）' },
   { name: 'rref', feature: 'elimination', args: ['A'], ja: '簡約した階段形（掃き出しの終わりの形。行列から 1 つに決まる）' },
@@ -117,6 +121,48 @@ function command(group: string, name: string): ViewKey {
 }
 
 export const VIEW_KEYS: readonly ViewKey[] = [
+  // 空間と写像（文書 37 の LN5）
+  {
+    group: '空間', feature: 'subspaces', label: 'U∩W', insert: 'U\\cap W', ja: '部分空間の共通部分（次元と基底が出る。長押しで、和・直和・商・次元・直交する空間・1 次関係・基底の延長・𝔽₅ の上の空間）',
+    variants: [
+      { label: 'U+W', insert: 'U+W', ja: '和の空間（次元の公式も出る）' },
+      { label: 'V=U⊕W', insert: '\\mathbb{R}^{3}=U\\oplus W', ja: '直和か（和が全体で、共通部分が 0 だけか）の真偽' },
+      { label: 'V/U', insert: '\\mathbb{R}^{3}/U', ja: '商の空間: U に平行な層。代表をつかめる' },
+      { label: 'dim', insert: '\\dim\\left(U\\cap W\\right)', ja: '次元（式の中でも数として使える）' },
+      { label: 'U⊥', insert: 'U^{\\perp}', ja: 'U の全部に直交する空間（U で 0 になる 1 次式の全部）' },
+      { label: 'relations', insert: '\\operatorname{relations}\\left(\\left(1,0\\right),\\left(0,1\\right),\\left(1,1\\right)\\right)', ja: '1 次関係の空間と、0 に戻る折れ線' },
+      { label: 'extend', insert: '\\operatorname{extend}\\left(\\left(1,0,1\\right),\\left(0,1,1\\right)\\right)', ja: '基底の延長' },
+      { label: 'span 𝔽₅', insert: '\\operatorname{span}_{\\mathbb{F}_{5}}\\left\\{\\left(1,2\\right),\\left(3,1\\right)\\right\\}', ja: '5 で割った余りの世界で張る空間' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T）',
+    variants: [
+      { label: 'D: p↦p′', insert: 'D:\\mathbb{R}\\left[t\\right]_{\\le3}\\to\\mathbb{R}\\left[t\\right]_{\\le2},\\ p\\mapsto p\'', ja: '微分は、多項式の空間の線型写像' },
+      { label: 'X↦Xᵀ', insert: 'T:M_{2}\\left(\\mathbb{R}\\right)\\to M_{2}\\left(\\mathbb{R}\\right),\\ X\\mapsto X^{T}', ja: '転置は、行列の空間の線型写像' },
+      { label: 'φ(x;y)=', insert: '\\varphi\\begin{pmatrix}x\\\\ y\\end{pmatrix}=2x-5y', ja: '縦のベクトルで決めた写像' },
+      { label: 'φ∈V*', insert: '\\varphi\\in\\left(\\mathbb{R}^{2}\\right)^{\\ast}', ja: '双対空間の元（値が数の線型写像）か' },
+      { label: 'T∈Hom', insert: 'T\\in\\operatorname{Hom}\\left(\\mathbb{R}^{3},\\mathbb{R}^{2}\\right)', ja: '線型写像か' },
+      { label: 'T⁻¹({b})', insert: 'T^{-1}\\left(\\left\\{\\left(1,2\\right)\\right\\}\\right)', ja: '逆像（平行移動した核）' },
+      { label: 'V/ker T≃Im T', insert: '\\mathbb{R}^{3}/\\ker T\\simeq\\operatorname{Im}T', ja: '準同型定理: 核に平行な層 1 枚が、像の 1 点' },
+      { label: '∀p,q∈V', insert: '\\forall p,q\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\left(\\left(p+q\\right)\'=p\'+q\'\\right)', ja: '空間の全部の元で成り立つかを、式の計算で' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: '[T]ᴮ', insert: '\\left[T\\right]_{\\mathcal{C}\\leftarrow\\mathcal{B}}', ja: '基底 𝓑・𝓒 での表現行列（長押しで、基底の行・元の座標・双対基底・多項式の空間・行列の空間・条件で決めた部分空間・自分で決めた演算の空間）',
+    variants: [
+      { label: '𝓑=', insert: '\\mathcal{B}=\\left(\\left(1,1\\right),\\left(1,-1\\right)\\right)', ja: '基底の並び（多項式なら (1, t, t²)）' },
+      { label: '[v]ᴮ', insert: '\\left[\\left(3,1\\right)\\right]_{\\mathcal{B}}', ja: '元の座標' },
+      { label: '𝓑*', insert: '\\mathcal{B}^{\\ast}', ja: '双対基底（座標を取り出す 1 次式）' },
+      { label: 'ℝ[t]≤n', insert: 'V=\\mathbb{R}\\left[t\\right]_{\\le2}', ja: 'n 次以下の多項式の空間' },
+      { label: 'M₂₃(ℝ)', insert: '\\dim M_{2,3}\\left(\\mathbb{R}\\right)', ja: '行列の空間の次元' },
+      { label: '{p | p(1)=0}', insert: 'U=\\left\\{p\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\mid p\\left(1\\right)=0\\right\\}', ja: '1 次の条件で決めた部分空間' },
+      { label: 'dim ℂ', insert: '\\dim_{\\mathbb{R}}\\mathbb{C}', ja: '係数の範囲を書いた次元' },
+      { label: 'x⊕y=xy', insert: 'x\\oplus y=xy', ja: '自分で決めた和（a⊙x = … と V = (ℝ₍＞0₎, ⊕, ⊙) の行と一緒に）' },
+      { label: 'a⊙x=xᵃ', insert: 'a\\odot x=x^{a}', ja: '自分で決めた定数倍' },
+      { label: '(V,⊕,⊙)', insert: 'V=\\left(\\mathbb{R}_{>0},\\oplus,\\odot\\right)', ja: 'ベクトル空間の法則を 1 つずつ確かめる' },
+    ],
+  },
   {
     group: '行列', feature: 'canonical', label: 'charpoly', insert: '\\operatorname{charpoly}\\left(A\\right)', ja: '固有多項式 det(tI − A) とそのグラフ（長押しで最小多項式・A のべき・固有値の入る円板・級数 I + A + A² + … ・e^{tA}・√A）',
     variants: [
@@ -986,7 +1032,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値', groups: ['表', '系', '多値'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分', groups: ['置換'], tab: 'matrix' },
+  { title: '置換と成分・空間', groups: ['置換', '空間'], tab: 'matrix' },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
@@ -1040,6 +1086,9 @@ const DISTRIBUTION =
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 空間と写像（文書 37 の LN5。core/src/space.rs）
+  const space = spaceDefinition(text)
+  if (space) return space
   // 行列の分解 (Q,R)=qr(A)（文書 37 の LN6。代表は初めの名前。core/src/views/decompose/notation.rs の parts）
   const parts = /^\(\s*([A-Za-z]|\{\w+\})(?:_(\d+))?\s*,[^()=]*\)\s*=\s*\{(?:qr|svd|polar)\}\s*\(/.exec(text)
   if (parts) return plainName(parts[1]) + (parts[2] ?? '')

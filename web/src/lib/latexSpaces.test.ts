@@ -3,6 +3,7 @@
 // @ts-ignore node の型を入れていない
 import { readFileSync } from 'node:fs'
 import { latexToSetText, latexToText } from './latex.ts'
+import { spaceDefinition } from './spaceText.ts'
 
 let failures = 0
 const R = String.raw
@@ -52,6 +53,25 @@ row(R`[x^2]_0^1`, read(R`\left[x^2\right]_0^1`))
 row(R`[a]_R`, '@class(a,R)')
 row(R`T:\mathbb R^3\to\mathbb R^2`, '@mapdecl(T;3;2)')
 check('読めない宣言の案内', /↦/.test(read(R`f:A\cup B\to\mathbb R`)), true)
+
+// 縦のベクトルの引数の矢印・1 文字のベクトルの写像
+row(R`T:\mathbb R^2\to\mathbb R,\ \begin{pmatrix}x\\y\end{pmatrix}\mapsto 2x-y`, '@spacemap(T;ℝ^(2);ℝ;x,y;2x-y)')
+row(R`T:\mathbb R^2\to\mathbb R^3,\ v\mapsto Av`, '@spacemap(T;ℝ^(2);ℝ^(3);v;Av)')
+
+// 隠した行も、定義の行と分かる
+const defines = (latex: string, want: string | null) => check(`${latex} の名前`, spaceDefinition(read(latex)), want)
+defines(R`T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,y-z)`, 'T')
+defines(R`\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y`, 'phi')
+defines(R`A\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix}`, null)
+defines(R`V=\mathbb R[t]_{\le2}`, 'V')
+defines(R`U_1=\ker A`, 'U1')
+defines(R`M=[T]_{\mathcal B}`, 'M')
+defines(R`x\oplus y=xy`, '⊕')
+defines(R`(x,y)\oplus(u,v)=(x+u,y+v)`, '⊕')
+defines(R`a\odot x=x^a`, '⊙')
+defines(R`x\oplus x=0`, null)
+defines(R`a\oplus b=1`, null)
+defines(R`y=x^2`, null)
 
 const lines = (file: string): string[] => readFileSync(new URL(`../../../core/tests/data/${file}`, import.meta.url), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
 const table = lines('spaces_and_maps.tsv').map((l) => l.split('\t'))

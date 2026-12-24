@@ -5061,6 +5061,34 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **断るとき**: 特異値が 3 次以上の方程式の根なら根号の式は出さない（小数の値と図は出る）。0 に近い固有値のある小数の行列では、`inertia` は正負 0 を言わない。6×6 まで（番号の式の絵を除く）
 - キー: 「行列」のタブの「図と分解」の頁の qr・gramschmidt と、その長押し。サンプルは 6 個（「ベクトル・行列」「フーリエ」「確率・統計・情報」「数値計算と信号」）
 
+#### 空間と写像
+
+部分空間・多項式や行列の空間・空間の間の写像を、教科書の書き方のまま書く（文書 37 の LN5。`core/src/space.rs`・`core/src/views/subspaces/spaces.rs`）。成分は分数のまま正確に計算する。
+
+| 書き方 | 答え |
+|---|---|
+| $U\cap W$・$U+W$・$U\oplus W$・$\mathbb R^3/U$・$U^\perp$・$(3,1)+U$ | 次元と基底。和と共通部分には、次元の公式 $\dim(U+W)=\dim U+\dim W-\dim(U\cap W)$ の数も |
+| $\dim(U\cap W)$・$\dim(V/U)$・$\dim M_{2,3}(\mathbb R)$ | 数。`y=\dim(U)x` のように、ほかの式の中でも使える |
+| $U=W$・$U\subseteq W$・$\mathbb R^3=U\oplus W$・$(1,2,3)\in U$・$V/\ker T\simeq\operatorname{Im}T$ | 真偽と理由（片方だけの元・1 次結合の書き方） |
+| $T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,y-z)$ | 線型か・階数・核・像・行列・単射か全射か。線型でなければ、破れる例 |
+| $D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le2},\ p\mapsto p'$・$X\mapsto X^{\mathsf T}$・$p\mapsto\int_0^1p(t)\,dt$・$z\mapsto\overline z$ | 多項式・行列・複素数の空間の写像も同じ。$D(t^3)=3t^2$・$D^3=O$・$\det D$ も |
+| $T^{-1}(\{b\})$・$T^{-1}(W)$・$T(U)$・$\ker(S\circ T)$ | 平行に動かした核・逆像・写した先 |
+| $[T]_{\mathcal C\leftarrow\mathcal B}$・$[T]_{\mathcal B}^{\mathcal C}$・$[T]_{\mathcal B}$・$[T]$ | 表現行列。行列としてほかの式で使える（$\det[T]_{\mathcal B}$・$P^{-1}AP=[A]_{\mathcal B}$） |
+| $[v]_{\mathcal B}$・$\mathcal B^*$ | 元の座標・双対基底（基底は $\mathcal B=((1,1),(1,-1))$・$\mathcal B=(1,t,t^2)$ の行で） |
+| $\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y$・$\varphi\in V^*$・$T\in\operatorname{Hom}(V,W)$ | 縦のベクトルで書いても $\varphi(x,y)=2x-5y$ と同じ。線型でない式は $V^*$ に入らないと、破れる例つきで言う |
+| $\forall p,q\in\mathbb R[t]_{\le3}\,((p+q)'=p'+q')$ | 空間の全部の元で成り立つか。一般の元を入れた式の計算で決め、偽なら反例 |
+| `\operatorname{relations}(v_1,v_2,v_3)`・`\operatorname{extend}(v_1,v_2)` | 1 次関係の空間 $\{c\mid\sum c_jv_j=0\}$・基底の延長 |
+
+- **空間**: $\mathbb R^n$・$\mathbb R[t]_{\le n}$・$\mathbb R[t]_{<n}$・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$・$\mathbb F_p^n$（p は素数）・$\mathbb C^n$（$\mathbb R$ の上で 2n 次元。$\dim_{\mathbb C}$ と書けば n）と、
+  その中で 1 次の等式だけで決まる集合 $\{p\in\mathbb R[t]_{\le3}\mid p(1)=0,\ p'(0)=0\}$・$\{X\in M_2(\mathbb R)\mid XB=BX\}$。平方などの入った条件は、部分空間ではないと言う。
+  $\operatorname{span}_{\mathbb F_5}\{(1,2),(3,1)\}$ は 5 で割った余りの世界で張る（こちらは 1 次元、$\mathbb R$ の上なら 2 次元）
+- **自分で決めた演算の空間**: $x\oplus y=xy$・$a\odot x=x^a$・$V=(\mathbb R_{>0},\oplus,\odot)$ の 3 行で、ベクトル空間の法則を 1 つずつ調べる。どの法則も式の計算で決まったときだけ「確かめた」と言い、破れていれば反例を出す。
+  この 3 行があるときだけ、$2\oplus3$・$2\odot(3\oplus4)$ も決めた式で計算する（無ければ、⊕ は今までどおり排他的論理和）。台は $\mathbb R$・$\mathbb R^n$・$\mathbb R_{>0}$
+- **図**: 部分空間は材料を薄く、答えを太く（空間の図は 3D 表示で）。$V/U$ は U に平行な層で、v をつかむと乗っている層が光る。写像と $V/\ker T\simeq\operatorname{Im}T$ は、左の層 1 枚が右の点 1 つに写る図で、
+  ▶ を押すと v が核に沿って動き、右の点は動かない。relations は、つないだ矢印が 0 に戻る折れ線で、下の棒をつかんで係数を変えられる。多項式の空間は基底のグラフ
+- **断るもの**: $\sqrt2$・$\pi$ の入った成分（近い値で次元を決めない）、始域が部分空間の写像の表現行列、$\mathbb C[t]$・$M_n(\mathbb C)$。平面の部分空間だけの行（$a\cap b$・$a=b$）は、今までの 2 つの円の図が、$\sqrt2$ の入った向きでも答える
+- キーは「行列」のタブの「置換と成分・空間」の頁の U∩W・T:V→W・[T]ᴮ（どれも長押しに仲間）。サンプルは欄「ベクトル・行列」の終わりの 6 個
+
 #### 確率の推移（マルコフ連鎖）
 
 今いる所だけで次の行き先の確率が決まる動きを、**状態の丸と、太さが確率の矢印**で見る（文書 30 の DF11。`core/src/views/chain.rs`）。

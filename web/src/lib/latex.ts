@@ -1148,7 +1148,12 @@ function convertRow(latex: string): string {
     return (vectorMap(latex) ? spaceRow(latex, convertLatex) : null) ?? convertLatex(spaceNotation(latex))
   } catch (e) {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
-    const own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null
+    let own: string | null = null
+    try {
+      own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null
+    } catch {
+      // 初めの誤りの文の方が、何が読めないかを言っている
+    }
     if (own === null) throw e
     return own
   } finally {

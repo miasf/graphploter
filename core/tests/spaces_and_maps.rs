@@ -160,6 +160,25 @@ fn sliders_change_the_dimension() {
     }
 }
 
+/// 表現行列の数を領域に使っても、スライダーで GLSL が変わらない（変わる数は uniform）
+#[test]
+fn sliders_do_not_rebuild_the_shader() {
+    let at = |defs: &str, src: &str, k: f64| {
+        graph_core::definitions(defs);
+        graph_core::plot(src, &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 60, 40, "t", &[0.0, 5.0], "k", &[k, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+            .unwrap_or_else(|_| panic!("{src} が描けない"))
+    };
+    let defs = "T(x,y)=(2x+k y,x+3y)\nB=((1,1),(1,-1))";
+    let src = "⦃(x,y)∣y<@det(@class(T,B)) x+k⦄";
+    let first = at(defs, src, 0.3);
+    assert!(!first.gpu2d_glsl().is_empty());
+    for j in 0..=20 {
+        let k = -1.0 + 0.1 * f64::from(j);
+        let g = at(defs, src, (k * 10.0).round() / 10.0);
+        assert!(g.gpu2d_glsl() == first.gpu2d_glsl(), "k = {k} で GLSL が変わる");
+    }
+}
+
 /// 断るべきものを、違う答えで通さない
 #[test]
 fn refusals_say_why() {

@@ -509,7 +509,9 @@ impl<'a> Lines<'a> {
                 let point = |n: &String| add.iter().flatten().any(|m| m == n) || "xyzuvwpq".contains(n.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_'));
                 if add.len() == 2 && act.len() == 2 && act[0].len() == 1 && !point(&act[0][0]) && act[1].len() == add[0].len() && of(&act)[1..].iter().all(point) {
                     let ops = BTreeMap::from([(Role::And, OpDef::Rule(add.clone(), sum)), (Role::Or, OpDef::Rule(act.clone(), scaled))]);
-                    return Some((name.clone(), Ok(Source { ops, ..new(Shape::Linear, &[]) })));
+                    let mut made = Source { ops, ..new(Shape::Linear, &[]) };
+                    made.from.extend([p.trim().to_string(), m.trim().to_string()]);
+                    return Some((name.clone(), Ok(made)));
                 }
             }
         }

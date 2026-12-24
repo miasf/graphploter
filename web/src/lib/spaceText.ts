@@ -153,6 +153,8 @@ export function spaceRow(latex: string, convert: (latex: string) => string): str
   const spaces = [sides[0], to].map((t) => convert(strip(t)).trim())
   // 空間（か、空間の名前 1 つ）でない側があれば、今までの誤りの文のまま
   if (!spaces.every((t) => SPACE_TEXT.test(t))) return null
+  // 規則の前のカンマが無い行・数から数への写像も、今までの案内のまま
+  if (cut(sides[1], MAPS, 1).length > 1 && rest.length === 0 || spaces.every((t) => t === 'ℝ')) return null
   if (rest.length === 0) return `@spacemap(${name};${spaces.join(';')};;)`
   const maps = cut(rule, MAPS, 1)
   let vars: string[] | null = null
@@ -204,4 +206,33 @@ export function vectorMap(latex: string): boolean {
   const power = /^(?:\s|\\[,;:! ])*\\mathbb\s*(?:\{\s*R\s*\}|R)\s*(?:\^\s*(?:\d|\{\s*\d+(?:\s*\\times\s*\d+)?\s*\}))?(?:\s|\\[,;:! ])*$/
   const many = /\^\s*(?:[2-9]|\{\s*(?:[2-9]|\d\d|\d+\s*\\times))/
   return !!m && power.test(m[1]) && power.test(m[2]) && (many.test(m[1]) || many.test(m[2]))
+}
+
+const NAME_TEXT = String.raw`(?:([A-Za-z])(?:_?(\d+))?|(?:\{(\w+)\}|(theta|phi|psi|rho|sigma|tau|mu|nu)(?![A-Za-z]))(?:_(\d+))?)`
+const COLUMN_HEAD = new RegExp(String.raw`^${NAME_TEXT}\s*⟦([^⟦⟧,]*;[^⟦⟧,]*)⟧\s*=(?!=)(.*)$`, 's')
+const SPACE_MAP = new RegExp(String.raw`^@spacemap\(\s*${NAME_TEXT}\s*;`)
+const SPACE_VALUE = new RegExp(String.raw`^${NAME_TEXT}\s*=\s*(?:@ker|@span|@class|Im(?![A-Za-z])|\{(?:polys|scalars|repr|Lambda)\}|\[\s*[A-Z][^\],]*\]|\S*\^\(-1\)\s*\(\()`)
+/** 自分で決めた和・定数倍の行 `x⊕y=…`・`(x,y)⊕(u,v)=…`・`a⊙x=…` */
+const OPERATION = /^(\([a-z](?:,\s*[a-z])*\)|[a-z])\s*([⊕⊙])\s*(\([a-z](?:,\s*[a-z])*\)|[a-z])\s*=(.*)$/s
+
+/** 計算エンジンの文が、空間・写像を決める行なら、その名前（隠した行・まだ計算していない行を、定義としてほかの行へ渡すため）。ちがえば null */
+export function spaceDefinition(text: string): string | null {
+  const name = (m: RegExpExecArray) => (m[1] ?? m[3] ?? m[4]) + (m[2] ?? m[5] ?? '')
+  const map = SPACE_MAP.exec(text)
+  if (map) return name(map)
+  const column = COLUMN_HEAD.exec(text)
+  if (column) {
+    // 違う文字だけの縦のベクトルで、右辺がその文字を使うもの（A⟦x;y⟧=⟦1;2⟧ は方程式）
+    const letters = column[6].split(';').map((t) => t.trim())
+    const plain = letters.every((t) => /^[A-Za-z](?:_?\d+)?$/.test(t)) && new Set(letters).size === letters.length
+    return plain && letters.some((t) => column[7].includes(t)) ? name(column) : null
+  }
+  const operation = OPERATION.exec(text)
+  if (operation) {
+    const letters = `${operation[1]},${operation[3]}`.match(/[a-z]/g) ?? []
+    return new Set(letters).size === letters.length && letters.some((t) => operation[4].includes(t)) ? operation[2] : null
+  }
+  const value = SPACE_VALUE.exec(text)
+  // z = Im(…) は、高さの式
+  return value && !/^[xyz]$/.test(name(value)) ? name(value) : null
 }

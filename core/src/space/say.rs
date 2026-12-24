@@ -334,6 +334,8 @@ impl World<'_> {
     pub(super) fn operation_row(&self, line: &str) -> Option<Shown> {
         let c = self.custom.as_ref()?.declares(line)?;
         let mut out = self.answer(line, format!("{} {c} の定義", if c == '⊕' { "和" } else { "定数倍" }));
+        out.defines = Some(c.to_string());
+        out.uses = self.custom_names();
         out.notes.push(plain(&tidy(line)).replace(c, &format!(" {c} ")).replacen('=', " = ", 1));
         Some(out)
     }

@@ -37,7 +37,9 @@ fn tuple_text(v: &[Rat]) -> String {
 }
 
 /// 平面・空間の部分空間（平行移動つき）を、条件で書いた集合の文に
-fn set_text(s: &Space) -> Option<String> {
+///
+/// `loose`: スライダーがあるときは、0・1 の係数も書く（動かしている間、式の形が変わらないように）
+fn set_text(s: &Space, loose: bool) -> Option<String> {
     let n = if let (Kind::Tuple(n @ 2..=3), None, None) = (&s.kind, s.field.0, &s.over) { *n } else { return None };
     let names = &["x", "y", "z"][..n];
     let eqs = s.span.annihilator(&s.field)?.basis;
@@ -47,7 +49,7 @@ fn set_text(s: &Space) -> Option<String> {
     let conds: Vec<String> = eqs
         .iter()
         .map(|w| {
-            let left: Vec<String> = w.iter().zip(names).filter(|(c, _)| !c.is_zero()).map(|(c, x)| if *c == Rat::ONE { x.to_string() } else { format!("{}{x}", fraction(c)) }).collect();
+            let left: Vec<String> = w.iter().zip(names).filter(|(c, _)| loose || !c.is_zero()).map(|(c, x)| if *c == Rat::ONE && !loose { x.to_string() } else { format!("{}{x}", fraction(c)) }).collect();
             let right = s.shift.as_ref().and_then(|v| fieldnum::subspace::apply(&s.field, &Grid::new(1, n, w.clone()), v)).map_or(Rat::ZERO, |v| v[0]);
             format!("({}={})", left.join("+"), fraction(&right))
         })
@@ -225,11 +227,12 @@ impl World<'_> {
         if let Some((name, Def::Value(right))) = definition(l) {
             if self.constant(&name).as_deref() == Some(&right) && self.strict(&right) {
                 if let Ok(Some(s)) = self.space(&right) {
+                    let loose = !self.params.is_empty();
                     let flat = matches!(s.kind, Kind::Tuple(2));
                     if flat && right.starts_with("@span") {
                         return None;
                     }
-                    let text = if flat { span_text(&s).filter(|_| !s.is_whole()).or_else(|| set_text(&s)) } else { set_text(&s) };
+                    let text = if flat { span_text(&s).filter(|_| !s.is_whole()).or_else(|| set_text(&s, loose)) } else { set_text(&s, loose) };
                     return Some(text.map_or(String::new(), |t| format!("{}={t}", written(&name))));
                 }
                 // 今までの道が読む行（√2 の入った向きの直線など）

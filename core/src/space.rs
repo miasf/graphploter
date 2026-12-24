@@ -393,6 +393,12 @@ impl<'a> World<'a> {
         if let Some(Def::Function(p, b)) = self.defs.get(name) { Some((p.clone(), b.clone())) } else { None }
     }
 
+    /// 自分で決めた和と定数倍の、行の名前
+    fn custom_names(&self) -> Vec<String> {
+        let tuple = self.defs.iter().find(|(_, d)| matches!(d, Def::Value(t) if is_tuple(t))).map(|(n, _)| n.clone());
+        ["⊕".to_string(), "⊙".to_string()].into_iter().chain(tuple).collect()
+    }
+
     /// 始域と終域を書いた写像か
     pub fn is_map(&self, name: &str) -> bool {
         self.declared.contains_key(name)
@@ -557,6 +563,8 @@ thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     /// 数・行列に書き直した行が、書き直した所で使った名前
     static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 行列・次元・部分空間の式を、数にして文に入れたか（スライダーがあるとき）
+    static PUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 書き直した行の読み方の注
     static READING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -564,6 +572,11 @@ thread_local! {
 /// 書き直した行 `@space(番号)` の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 行の式に、スライダーで変わる数を入れたか（描く側が uniform にして、シェーダーを組み立て直さないように）
+pub(crate) fn numbers_put() -> bool {
+    PUT.with(|p| p.get())
 }
 
 /// 行を読んだ後に、書き直した所で使った名前を数える
@@ -593,6 +606,7 @@ fn remember(line: &str, s: Shown) -> String {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     USED.with(|s| s.borrow_mut().clear());
+    PUT.with(|p| p.set(false));
     READING.with(|s| s.borrow_mut().clear());
     // 縦のベクトルで書いた写像 φ⟦x;y⟧=… は、φ(x,y)=… に
     let columns = columns::Columns::new(src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())), params);
@@ -641,6 +655,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         let line = match world.custom.as_ref().filter(|_| !is_tuple(&line)).and_then(|o| o.rewrite(&line)) {
             Some(t) => {
                 *r = t.clone();
+                USED.with(|u| u.borrow_mut().extend(world.custom_names()));
                 t
             }
             None => line,
@@ -650,8 +665,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         } else if let Some(t) = world.values(&line)? {
             USED.with(|u| u.borrow_mut().extend(world.reach(&line)));
             READING.with(|u| u.borrow_mut().extend(world.reading(&line)));
+            PUT.with(|p| p.set(!params.is_empty()));
             *r = t;
         }
+    }
+    if changed && !params.is_empty() {
+        PUT.with(|p| p.set(true));
     }
     Ok(if changed { Some(out.join("\n")) } else { turned })
 }

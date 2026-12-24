@@ -183,6 +183,9 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("rcf", "canonical", canonical::row),
     ("smith", "canonical", canonical::row),
     ("hermite", "canonical", canonical::row),
+    // 空間と写像（文書 37 の LN5。行は `space::open` が先に `@space(番号)` に替える）
+    ("relations", "subspaces", subspaces::spaces::row),
+    ("extend", "subspaces", subspaces::spaces::row),
     ("triangularize", "canonical", canonical::row),
     ("simdiag", "canonical", canonical::row),
     ("schur", "canonical", canonical::row),
