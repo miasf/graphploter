@@ -224,6 +224,10 @@ fn open_marked(src: &str, rows: &mut [String], params: &Params) -> Result<Option
 
 /// [`open`] の、条件で決めた写像を定義に替えた後
 fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 名前を付けた空間の、双対 V^∨ と宣言 f:V×V→ℝ（文書 40 の EA3）
+    if let Some(read) = crate::exterior::named_spaces(src, rows)? {
+        return Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read)));
+    }
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
     let (lettered, mut used) = letters::open(src, rows, params);
     // 部分集合の大きさを返す定義 d(A,B)=|A△B| を、部分集合を動く文の中へ（文書 32 の BA12）

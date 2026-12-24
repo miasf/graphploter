@@ -1,4 +1,4 @@
-//! 外積代数の行（文書 40 の EA1・EA2。`core/src/exterior.rs`）。答えは手計算。式は計算エンジンの文（latexToText の出力）
+//! 外積代数の行（文書 40 の EA1〜EA3。`core/src/exterior.rs`）。答えは手計算。式は計算エンジンの文（latexToText の出力）
 //!
 //! 流すのは `cd core && cargo nextest run --cargo-profile fasttest -E 'binary(exterior_algebra)' < /dev/null`
 
@@ -1074,4 +1074,384 @@ fn reasons_of_false_rows() {
     lacks(&p.kind("e_1∧e_2=e_2∧e_1"), "正しい倍率");
     has(&p.kind("e_2∧e_1=3e_1∧e_2"), "正しい倍率は −1");
     has(&p.kind("(2e_1)∧(3e_2)=5e_1∧e_2"), "正しい倍率は 6");
+}
+
+// ---- 途中の次数（文書 40 の EA3） ----
+// A の 2 次の小行列式は手計算: 行 12 → 1, 3, 6 / 行 13 → −8, 1, 2 / 行 23 → −4, −12, 1。det A = 1·(1−0) − 2·(0−12) = 25
+
+const A: &str = "A=⟦1,2,0;0,1,3;4,0,1⟧";
+/// 4 次の交代行列。Pf = a₁₂a₃₄ − a₁₃a₂₄ + a₁₄a₂₃ = 2·5 − 1·3 + 0 = 7
+const S4: &str = "A=⟦0,2,1,0;-2,0,0,3;-1,0,0,5;0,-3,-5,0⟧";
+const LETTERS4: &str = "A=⟦0,a,b,c;-a,0,d,f;-b,-d,0,g;-c,-f,-g,0⟧";
+
+/// 名前を付けた Λ²A を、ふつうの行列と同じように使う
+#[test]
+fn a_named_power_is_a_matrix() {
+    let p = page(&format!("{A};;B={{Lambda}}^(2)A"));
+    assert_eq!(p.exact("B={Lambda}^(2)A"), "\\begin{pmatrix}1 & 3 & 6\\\\-8 & 1 & 2\\\\-4 & -12 & 1\\end{pmatrix}");
+    assert_eq!(p.exact("@rank B"), "3");
+    assert_eq!(p.exact("@tr B"), "3");
+    assert_eq!(p.exact("@det B"), "625");
+    assert_eq!(p.exact("B^(T)"), "\\begin{pmatrix}1 & -8 & -4\\\\3 & 1 & -12\\\\6 & 2 & 1\\end{pmatrix}");
+    // 1 行 1 列: 1·1 + 3·(−8) + 6·(−4) = −47
+    assert!(p.exact("BB").starts_with("\\begin{pmatrix}-47 & -66 & 18"));
+    // 同じものを、名前を付けずに
+    let q = page(A);
+    for (row, want) in [("@rank {Lambda}^(2)A", "3"), ("@tr {Lambda}^(2)A", "3"), ("@det {Lambda}^(2)A", "625"), ("@tr {Lambda}^(3)A", "25"), ("@rank {Lambda}^(3)A", "1"), ("@tr {Lambda}^(0)A", "1")] {
+        assert_eq!(q.exact(row), want, "{row}");
+    }
+    has(&p.kind("@eig(B)"), "6.435836");
+    has(&q.kind("@eig({Lambda}^(2)A)"), "6.435836");
+    // 写像としても使える
+    assert_eq!(p.exact("B(e_1∧e_2)"), "e1∧e2-8e1∧e3-4e2∧e3");
+    p.holds("@det B=(@det A)^(2)");
+    p.fails("@det B=@det A");
+    p.holds("@tr B=3");
+    p.fails("@tr B=4");
+    p.holds("B={Lambda}^(2)A={Lambda}^(2)A");
+    // 階数の落ちる行列: 2 行目が 1 行目の 2 倍 → 階数 2 → Λ² の階数は 1
+    let low = page("A=⟦1,2,3;2,4,6;0,1,1⟧;;C={Lambda}^(2)A");
+    assert_eq!(low.exact("@rank A"), "2");
+    assert_eq!(low.exact("@rank C"), "1");
+}
+
+#[test]
+fn powers_of_a_rectangular_matrix() {
+    let p = page("A=⟦1,2,0;0,1,3⟧;;B={Lambda}^(2)A");
+    assert_eq!(p.exact("{Lambda}^(2)A"), "\\begin{pmatrix}1 & 3 & 6\\end{pmatrix}");
+    assert_eq!(p.exact("({Lambda}^(2)A)^(T)"), "\\begin{pmatrix}1\\\\3\\\\6\\end{pmatrix}");
+    assert_eq!(p.exact("@rank B"), "1");
+    p.holds("{Lambda}^(2)(A^(T))=({Lambda}^(2)A)^(T)");
+    p.fails("{Lambda}^(1)A={Lambda}^(1)(2A)");
+    assert!(p.try_look("{Lambda}^(2)(A^(T))={Lambda}^(2)A").is_err());
+    // 3×4 の小行列式の表は 3×6
+    has(&page("A=⟦1,2,0,1;0,1,3,1;4,0,1,2⟧").kind("{Lambda}^(2)A"), "3×6 の行列");
+}
+
+/// 次数 0 は (1)、次元を超えた次数は大きさ 0。固有値などは、理由を言って断る
+#[test]
+fn degrees_at_the_ends() {
+    let p = page(&format!("{A};;Z={{Lambda}}^(4)A;;D={{Lambda}}^(3)A"));
+    assert_eq!(p.exact("{Lambda}^(0)A"), "\\begin{pmatrix}1\\end{pmatrix}");
+    has(&p.all("Z={Lambda}^(4)A"), "0 次元の空間");
+    for (row, want) in [("@rank Z", "0"), ("@tr Z", "0"), ("@det Z", "1"), ("@rank {Lambda}^(4)A", "0")] {
+        assert_eq!(p.exact(row), want, "{row}");
+        has(&p.all(row), "大きさ 0 の行列");
+    }
+    p.refused("@eig(Z)", "大きさ 0");
+    p.refused("@eig({Lambda}^(4)A)", "大きさ 0");
+    p.refused("@eig(D)", "その成分 25");
+    page("A=⟦a,b;c,d⟧;;B={Lambda}^(1)A;;C={Lambda}^(2)A").refused("@rank C", "a, b, c, d の値を決めてください");
+    page("A=⟦1,2,0;0,1,3⟧;;B={Lambda}^(2)A").refused("@tr B={Lambda}^(2)A(e_1∧e_2)", "正方行列");
+}
+
+/// スライダーは、成分の文字のまま渡る（動かしても式の形が変わらない）
+#[test]
+fn sliders_in_a_power() {
+    let p = page("A=⟦a,2,0;0,1,3;4,0,1⟧;;B={Lambda}^(2)A").with("a", 2.0);
+    // tr Λ²A = a·1 + a·1 + 1
+    assert_eq!(p.exact("@tr B"), "5");
+    assert_eq!(p.exact("@tr {Lambda}^(2)A"), "5");
+    assert_eq!(p.look("@tr B").used_params, ["a"]);
+    // det A = a + 24。a = −24 で階数が落ちる
+    let q = page("A=⟦a,2,0;0,1,3;4,0,1⟧;;B={Lambda}^(2)A;;D={Lambda}^(3)A").with("a", -24.0);
+    assert_eq!((q.exact("@rank A"), q.exact("@rank B"), q.exact("@rank D")), ("2".into(), "1".into(), "0".into()));
+    // 次数もスライダーで
+    let k = page(&format!("{A};;B={{Lambda}}^(k)A")).with("k", 2.0);
+    assert_eq!(k.exact("@rank B"), "3");
+    assert_eq!(page(&format!("{A};;B={{Lambda}}^(k)A")).with("k", 3.0).exact("@rank B"), "1");
+}
+
+#[test]
+fn laws_of_the_powers() {
+    let p = page(&format!("{A};;B=⟦1,0,2;0,2,1;1,1,3⟧;;R=⟦1,2,0;0,1,3⟧;;C=⟦1,2;0,1;1,1⟧"));
+    for yes in [
+        "{Lambda}^(2)(AB)={Lambda}^(2)A{Lambda}^(2)B",
+        "{Lambda}^(2)(RC)={Lambda}^(2)R{Lambda}^(2)C",
+        "@det(RC)={Lambda}^(2)R{Lambda}^(2)C",
+        "@det{Lambda}^(2)A=(@det A)^(nCr(3-1,2-1))",
+        "@det{Lambda}^(1)A=(@det A)^(nCr(3-1,1-1))",
+        "@det{Lambda}^(3)A=(@det A)^(nCr(3-1,3-1))",
+        "@tr{Lambda}^(2)A=((@tr A)^(2)-@tr A^(2))/2",
+        "@det(tI-A)=t^(3)-@tr(A)t^(2)+@tr({Lambda}^(2)A)t-@det A",
+        "@det(tI-A)=@sum(k,0,3)(-1)^(k)@tr({Lambda}^(k)A)t^(3-k)",
+        "@det(I+A)=@sum(k,0,3)@tr({Lambda}^(k)A)",
+        "@rank{Lambda}^(2)A=3",
+    ] {
+        p.holds(yes);
+    }
+    for no in [
+        "{Lambda}^(2)(AB)={Lambda}^(2)B{Lambda}^(2)A",
+        "{Lambda}^(2)(RC)=-{Lambda}^(2)R{Lambda}^(2)C",
+        "{Lambda}^(2)(A+B)={Lambda}^(2)A+{Lambda}^(2)B",
+        "@det{Lambda}^(2)A=(@det A)^(nCr(3,2))",
+        "@det{Lambda}^(1)A=(@det A)^(nCr(3,1))",
+        "@det{Lambda}^(3)A=-@det A",
+        "@tr{Lambda}^(2)A=((@tr A)^(2)+@tr A^(2))/2",
+        "@det(I+A)=@sum(k,0,2)@tr({Lambda}^(k)A)",
+        "@rank{Lambda}^(2)A=2",
+    ] {
+        p.fails(no);
+    }
+    // 決めていない t が残る差は、条件で: 2·tr(A)t² = 6t²、2·25 + 6t²
+    p.when("@det(tI-A)=t^(3)+@tr(A)t^(2)+@tr({Lambda}^(2)A)t-@det A", "t² = 0");
+    p.fails("@det(tI-A)=@sum(k,0,3)@tr({Lambda}^(k)A)t^(3-k)");
+}
+
+/// 成分が全部動く行列で（多項式として比べる）
+#[test]
+fn laws_for_every_matrix() {
+    let p = page("");
+    for yes in [
+        "@forall(A∈M_3(ℝ))@forall(B∈M_3(ℝ)){Lambda}^(2)(AB)={Lambda}^(2)A{Lambda}^(2)B",
+        "@forall(A∈M_(2×3)(ℝ))@forall(B∈M_(3×2)(ℝ))@det(AB)={Lambda}^(2)A{Lambda}^(2)B",
+        "@forall(A∈ℝ^(2×4))@forall(B∈ℝ^(4×2))@det(AB)={Lambda}^(2)A{Lambda}^(2)B",
+        "@forall(A∈M_3(ℝ))@det{Lambda}^(2)A=(@det A)^(2)",
+        "@forall(A∈M_4(ℝ))@det{Lambda}^(2)A=(@det A)^(3)",
+        "@forall(A∈M_3(ℝ))@det(tI-A)=@sum(k,0,3)(-1)^(k)@tr({Lambda}^(k)A)t^(3-k)",
+        "@forall(A∈M_4(ℝ))@tr{Lambda}^(2)A=((@tr A)^(2)-@tr A^(2))/2",
+        "@forall(A∈M_3(ℝ)){Lambda}^(2)(A^(T))=({Lambda}^(2)A)^(T)",
+    ] {
+        p.holds(yes);
+    }
+    for no in [
+        "@forall(A∈M_3(ℝ))@forall(B∈M_3(ℝ)){Lambda}^(2)(AB)={Lambda}^(2)B{Lambda}^(2)A",
+        "@forall(A∈M_(2×3)(ℝ))@forall(B∈M_(3×2)(ℝ))@det(AB)=-{Lambda}^(2)A{Lambda}^(2)B",
+        "@forall(A∈M_3(ℝ))@det{Lambda}^(2)A=@det A",
+        "@forall(A∈M_4(ℝ))@det{Lambda}^(2)A=(@det A)^(2)",
+        "@forall(A∈M_3(ℝ))@det(tI-A)=@sum(k,0,3)@tr({Lambda}^(k)A)t^(3-k)",
+        "@forall(A∈M_4(ℝ))@tr{Lambda}^(2)A=(@tr A)^(2)-@tr A^(2)",
+        "@forall(A∈M_3(ℝ)){Lambda}^(2)(A^(T))={Lambda}^(2)A",
+    ] {
+        p.fails(no);
+    }
+    // 長い差は、反例で
+    has(&p.kind("@forall(A∈M_3(ℝ))@det{Lambda}^(2)A=@det A"), "例えば A₁₃ = 1, A₂₂ = 1, A₃₁ = 1（ほかの文字は 0） のとき");
+    // 決めていない成分でも
+    let l = page("A=⟦a,b;c,d⟧;;B={Lambda}^(2)A");
+    l.holds("@tr B=a d-b c");
+    l.holds("@tr{Lambda}^(2)A=a d-b c");
+    l.when("@tr{Lambda}^(2)A=a d+b c", "bc = 0");
+    // 大きすぎる計算は、止めて言う
+    p.refused("@forall(A∈M_6(ℝ))@det{Lambda}^(3)A=(@det A)^(10)", "大きすぎ");
+}
+
+#[test]
+fn rank_and_minors() {
+    let low = page("A=⟦1,2;2,4⟧");
+    let full = page(A);
+    let l = page("A=⟦a,b;c,d⟧");
+    for p in [&low, &full, &l] {
+        p.holds("@rank A>=2⇔{Lambda}^(2)A≠0");
+        p.holds("@rank A>=1⇔{Lambda}^(1)A≠0");
+        p.holds("@rank A<2⇔{Lambda}^(2)A=0");
+        p.holds("{Lambda}^(2)A≠0⇒A≠0");
+        p.fails("@rank A<2⇔{Lambda}^(2)A≠0");
+    }
+    low.holds("@forall(k∈ℕ)@rank A>=k⇔{Lambda}^(k)A≠0");
+    full.holds("@forall(k∈ℕ)@rank A>=k⇔{Lambda}^(k)A≠0");
+    low.fails("@forall(k∈ℕ)@rank A>k⇔{Lambda}^(k)A≠0");
+    low.fails("@rank A>=1⇔{Lambda}^(2)A≠0");
+    full.holds("@rank A>=1⇔{Lambda}^(2)A≠0");
+    l.fails("@rank A>=1⇔{Lambda}^(2)A≠0");
+    has(&l.kind("@rank A>=1⇔{Lambda}^(2)A≠0"), "a = 1, b = 0, c = 0, d = 0 のとき");
+    l.fails("A≠0⇒{Lambda}^(2)A≠0");
+    l.holds("@rank A>=2⇔@det A≠0");
+    l.fails("@rank A>=1⇔@det A≠0");
+    page("").holds("@forall(A∈M_3(ℝ))@rank A>=2⇔{Lambda}^(2)A≠0");
+    page("").fails("@forall(A∈M_3(ℝ))@rank A>=2⇔{Lambda}^(3)A≠0");
+    // 名前を付けた Λ² でも
+    page(&format!("{A};;B={{Lambda}}^(2)A")).holds("@rank A>=2⇔B≠0");
+}
+
+/// 微分としての作用 A^{[k]}: 教科書の和で書いた行と同じ。Λ^k とは別
+#[test]
+fn acting_as_a_derivation() {
+    let p = page(&format!("{A};;V=ℝ^(3);;D(u∧v)=Au∧v+u∧Av"));
+    // Ae₁ = e₁ + 4e₃、Ae₂ = 2e₁ + e₂ → Ae₁∧e₂ + e₁∧Ae₂ = 2e₁∧e₂ − 4e₂∧e₃
+    assert_eq!(p.exact("D(e_1∧e_2)"), "2e1∧e2-4e2∧e3");
+    assert_eq!(p.exact("A^(@gauss(2))(e_1∧e_2)"), "2e1∧e2-4e2∧e3");
+    p.holds("D=A^(@gauss(2))");
+    p.holds("@forall(u∈V)@forall(v∈V)A^(@gauss(2))(u∧v)=Au∧v+u∧Av");
+    p.holds("A^(@gauss(3))(e_1∧e_2∧e_3)=@tr(A)e_1∧e_2∧e_3");
+    p.holds("A^(@gauss(1))=A");
+    p.holds("@tr D=2@tr A");
+    p.fails("D={Lambda}^(2)A");
+    p.fails("@forall(u∈V)@forall(v∈V)A^(@gauss(2))(u∧v)=Au∧v-u∧Av");
+    p.fails("@forall(u∈V)@forall(v∈V)A^(@gauss(2))(u∧v)=Au∧Av");
+    p.fails("A^(@gauss(3))(e_1∧e_2∧e_3)=@det(A)e_1∧e_2∧e_3");
+    p.fails("@tr D=@tr A");
+    has(&p.all("A^(@gauss(2))"), "Λ²A とは別");
+    // 3 次も、定義の和と
+    let q = page("A=⟦1,2,0,1;0,1,3,0;4,0,1,1;1,1,0,2⟧;;V=ℝ^(4)");
+    q.holds("@forall(u∈V)@forall(v∈V)@forall(w∈V)A^(@gauss(3))(u∧v∧w)=Au∧v∧w+u∧Av∧w+u∧v∧Aw");
+    q.fails("@forall(u∈V)@forall(v∈V)@forall(w∈V)A^(@gauss(3))(u∧v∧w)=Au∧v∧w+u∧Av∧w");
+    // 固有値は、2 つの固有値の和: diag(1,2,5) → 3, 6, 7
+    let d = page("A=⟦1,0,0;0,2,0;0,0,5⟧;;C=A^(@gauss(2));;{eta}=e_1∧e_2");
+    assert_eq!(d.exact("C=A^(@gauss(2))"), "\\begin{pmatrix}3 & 0 & 0\\\\0 & 6 & 0\\\\0 & 0 & 7\\end{pmatrix}");
+    assert_eq!(d.exact("@det C"), "126");
+    // 外積の行の無い一覧では、今までの読みのまま（ガウス記号のべき）
+    assert_eq!(page("A=⟦1,2;3,4⟧").exact("A^(@gauss(2))"), "\\begin{pmatrix}7 & 10\\\\15 & 22\\end{pmatrix}");
+    page("A=⟦1,2,0;0,1,3⟧;;{eta}=e_1∧e_2").refused("A^(@gauss(2))", "正方行列");
+}
+
+const UV: &str = "@exists(u∈V)@exists(v∈V)";
+const UVW: &str = "@exists(u∈V)@exists(v∈V)@exists(w∈V)";
+
+/// 1 枚の平面に戻せるか。戻した 2 本は、掛け直して確かめる
+#[test]
+fn one_plane_or_not() {
+    for (n, xi, k) in [
+        (3, "e_1∧e_2+e_1∧e_3", 2),
+        (3, "2e_1∧e_2+3e_2∧e_3-e_1∧e_3", 2),
+        (4, "(e_1+2e_3)∧(e_2-e_4)", 2),
+        (4, "e_2∧e_3", 2),
+        (5, "(e_1+e_4)∧(e_2-e_5)∧(e_3+2e_4)", 3),
+        (4, "e_1∧e_2∧e_3+e_1∧e_2∧e_4+5e_2∧e_3∧e_4", 3),
+    ] {
+        let p = page(&format!("V=ℝ^({n});;{{xi}}={xi}"));
+        let (row, not) = if k == 2 { (format!("{UV}{{xi}}=u∧v"), format!("¬{UV}{{xi}}=u∧v")) } else { (format!("{UVW}{{xi}}=u∧v∧w"), format!("¬{UVW}{{xi}}=u∧v∧w")) };
+        p.holds(&row);
+        p.fails(&not);
+        // 答えに書いた組を、そのまま掛ける
+        let kind = p.kind(&row);
+        let vectors: Vec<String> = kind.split(" = (").skip(1).map(|t| format!("({})", t.split(')').next().unwrap().replace('−', "-"))).collect();
+        assert_eq!(vectors.len(), k, "{kind}");
+        p.holds(&format!("{}+0e_1∧e_2={{xi}}", vectors.join("∧")));
+    }
+    for (n, xi, k) in [
+        (4, "e_1∧e_2+e_3∧e_4", 2),
+        (4, "e_1∧e_2+e_2∧e_3+e_1∧e_4", 2),
+        (5, "e_1∧e_2+e_3∧e_5", 2),
+        // 3 次は自乗が 0 でも、戻せない元がある
+        (6, "e_1∧e_2∧e_3+e_4∧e_5∧e_6", 3),
+        (5, "e_1∧e_2∧e_3+e_3∧e_4∧e_5", 3),
+        // 次数の違う元
+        (3, "e_1∧e_2∧e_3", 2),
+        (3, "e_1+e_1∧e_2", 2),
+    ] {
+        let p = page(&format!("V=ℝ^({n});;{{xi}}={xi}"));
+        let (row, not) = if k == 2 { (format!("{UV}{{xi}}=u∧v"), format!("¬{UV}{{xi}}=u∧v")) } else { (format!("{UVW}{{xi}}=u∧v∧w"), format!("¬{UVW}{{xi}}=u∧v∧w")) };
+        p.fails(&row);
+        p.holds(&not);
+    }
+    page("{xi}=e_1∧e_2∧e_3+e_4∧e_5∧e_6").holds("{xi}∧{xi}=0");
+    // 理由の値: ξ₁₂ξ₃₄ − ξ₁₃ξ₂₄ + ξ₁₄ξ₂₃ = 2·5 − 1·3 = 7
+    let k = page("V=ℝ^(4);;{xi}=2e_1∧e_2+e_1∧e_3+3e_2∧e_4+5e_3∧e_4").kind(&format!("{UV}{{xi}}=u∧v"));
+    has(&k, "ξ₁₂ξ₃₄ − ξ₁₃ξ₂₄ + ξ₁₄ξ₂₃ の値が 7");
+}
+
+#[test]
+fn planes_with_letters_and_other_forms() {
+    let p = page("V=ℝ^(4)");
+    p.when(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v"), "pq = 0");
+    has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 2.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 2）では偽");
+    has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 0.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 0）では真");
+    // 係数・順番・左右
+    p.holds(&format!("{UV}3v∧u=e_1∧e_2+e_1∧e_4"));
+    p.fails(&format!("{UV}3v∧u=e_1∧e_2+e_3∧e_4"));
+    // 式のままの係数
+    p.holds(&format!("{UV}sqrt(2)e_1∧e_2+e_1∧e_3=u∧v"));
+    p.fails(&format!("{UV}sqrt(2)e_1∧e_2+e_3∧e_4=u∧v"));
+    // どの元でも: n − 1 次はいつも戻せる
+    page("").holds("@forall({xi}∈{Lambda}^(2)ℝ^(3))@exists(u∈ℝ^(3))@exists(v∈ℝ^(3)){xi}=u∧v");
+    p.holds(&format!("@forall({{xi}}∈{{Lambda}}^(3)V){UVW}{{xi}}=u∧v∧w"));
+    p.fails(&format!("@forall({{xi}}∈{{Lambda}}^(2)V){UV}{{xi}}=u∧v"));
+    has(&p.kind(&format!("@forall({{xi}}∈{{Lambda}}^(2)V){UV}{{xi}}=u∧v")), "ξ₁₄ = 1, ξ₂₃ = 1（ほかの文字は 0）");
+    // 有限体
+    page("V={vec_F}_2^(4)").holds(&format!("{UV}e_1∧e_2+e_1∧e_4=u∧v"));
+    page("V={vec_F}_2^(4)").fails(&format!("{UV}e_1∧e_2+e_3∧e_4=u∧v"));
+    // 1 次の等式
+    let q = page("V=ℝ^(3)");
+    has(&q.kind("@exists(u∈V)e_1∧u=e_1∧e_2+3e_1∧e_3"), "u = (0, 1, 3)");
+    q.fails("@exists(u∈V)e_1∧u=e_2∧e_3");
+    q.when("@exists(u∈V)e_1∧u=e_1∧e_2+t e_2∧e_3", "t = 0");
+    q.refused("@exists(u∈V)@exists(v∈V)u∧v=u∧e_1", "1 次の等式");
+    // 外積でない ∃ の行は、今までのまま
+    assert!(page("").kind("@exists(x)x^(2)=2").starts_with("成り立つ（真）。例: x ≈ -1.414214"));
+}
+
+/// パフィアン: 定義の行 ω∧ω = 2! Pf(A) e₁∧…∧e₄ と、行列式の平方
+#[test]
+fn pfaffians() {
+    let p = page(&format!("{S4};;B=⟦1,2,0,1;0,1,3,0;1,0,1,0;0,1,0,2⟧;;{{omega}}=@sumset(i;1<=i<j<=4)A_(ij)e_(i)∧e_(j)"));
+    assert_eq!(p.exact("{Pf}(A)"), "7");
+    assert_eq!(p.exact("{omega}=@sumset(i;1<=i<j<=4)A_(ij)e_(i)∧e_(j)"), "2e1∧e2+e1∧e3+3e2∧e4+5e3∧e4");
+    // 同じ ω の、ほかの書き方
+    for same in ["@sumset(i;i<j)A_(ij)e_(i)∧e_(j)", "@sumset(i;i<j)a_(ij)e_(i)∧e_(j)", "(1/2)@sum(i,1,4)@sum(j,1,4)A_(ij)e_(i)∧e_(j)", "2e_1∧e_2+e_1∧e_3+3e_2∧e_4+5e_3∧e_4"] {
+        p.holds(&format!("{{omega}}={same}+0e_1∧e_2"));
+    }
+    for yes in ["{omega}^(∧2)=2!{Pf}(A)e_1∧e_2∧e_3∧e_4", "{omega}∧{omega}=2{Pf}(A)e_1∧e_2∧e_3∧e_4", "{Pf}(A)^(2)=@det A", "{Pf}(B^(T)AB)=@det B{Pf}A", "{Pf}(-A)={Pf}(A)", "{Pf}(A^(T))={Pf}(A)"] {
+        p.holds(yes);
+    }
+    for no in ["{omega}^(∧2)={Pf}(A)e_1∧e_2∧e_3∧e_4", "{omega}∧{omega}=-2{Pf}(A)e_1∧e_2∧e_3∧e_4", "{Pf}(A)^(2)=-@det A", "{Pf}(B^(T)AB)={Pf}A", "{Pf}(2A)=2{Pf}(A)", "{Pf}(A)=-7"] {
+        p.fails(no);
+    }
+    let l = page(LETTERS4);
+    assert_eq!(l.exact("{Pf}(A)"), "a g-b f+c d");
+    l.holds("{Pf}(A)=a g-b f+c d");
+    l.holds("{Pf}(A)^(2)=@det A");
+    l.when("{Pf}(A)=a g+b f+c d", "bf = 0");
+    l.holds("@forall(B∈M_4(ℝ)){Pf}(B^(T)AB)=@det(B){Pf}(A)");
+    l.fails("@forall(B∈M_4(ℝ)){Pf}(B^(T)AB)=@det(B)^(2){Pf}(A)+1");
+    // 6 次: 並べて書いた 2 次のかたまり 3 つなら、積 2·3·5
+    assert_eq!(page("A=⟦0,2,0,0,0,0;-2,0,0,0,0,0;0,0,0,3,0,0;0,0,-3,0,0,0;0,0,0,0,0,5;0,0,0,0,-5,0⟧").exact("{Pf}(A)"), "30");
+    has(&page("A=⟦0,1,2;-1,0,3;-2,-3,0⟧").all("{Pf}(A)"), "いつも 0");
+    page("A=⟦1,2;3,4⟧").refused("{Pf}(A)", "交代行列");
+    page("A=⟦0,2;2,0⟧").refused("{Pf}(A)", "交代行列");
+    // 式の中でも。M(x) のグラフ
+    let m = page("M(s)=⟦0,s,1,0;-s,0,0,3;-1,0,0,5;0,-3,-5,0⟧;;K=⟦0,2;-2,0⟧");
+    assert_eq!(m.kind("y={Pf}(M(x))"), "y = f(x, z)");
+    assert_eq!(m.kind("y={Pf}(K)x"), "y = f(x, z)");
+    // 自分で決めた Pf は、それ
+    assert_eq!(page("{Pf}(M)=2M;;A=⟦0,2;-2,0⟧").kind("{Pf}(A)"), "行列の列ベクトル");
+}
+
+/// 双対の基底 e^i は、∧ の相手と、自分で決めた行で見分ける
+#[test]
+fn the_dual_basis() {
+    let p = page("u=(3,1);;v=(1,2)");
+    assert_eq!(p.exact("(e^(1)∧e^(2))(u,v)"), "5");
+    p.holds("(e^(1)∧e^(2))(u,v)=5");
+    p.fails("(e^(1)∧e^(2))(v,u)=5");
+    p.holds("(e^(1)∧e^(2))(e_1,e_2)=1");
+    p.refused("(e^(1)∧e^(2))(e_1)", "2 本");
+    let d = page("V=ℝ^(3);;e^(i)(e_(j))=@cdiff(ij);;{alpha}=2e^(1)-e^(3);;u=(1,2,3)");
+    d.holds("e^(i)(e_(j))=@cdiff(ij)");
+    d.fails("e^(i)(e_(j))=1");
+    assert_eq!(d.exact("{alpha}(u)"), "-1");
+    assert_eq!(d.exact("{alpha}∧e^(2)"), "2e^{1}∧e^{2}+e^{2}∧e^{3}");
+    d.holds("{alpha}∈V^(∗)");
+    d.fails("{alpha}∈V");
+    d.holds("{alpha}∧{alpha}=0");
+    d.fails("e^(1)∧e^(2)∈{Lambda}^(2)V");
+    d.holds("e^(1)∧e^(2)∈{Lambda}^(2)V^(∗)");
+    d.refused("{alpha}∧e_1", "双対");
+    // 自然対数の底のまま
+    assert_eq!(d.kind("y=e^(x)"), "y = f(x, z)");
+    assert_eq!(page("").exact("e^(2)e_1∧e_2"), "e^{2}e1∧e2");
+    assert!(page("").exact("e^(2)+1").contains("e^{2}"));
+    assert_eq!(page("{eta}=e_1∧e_2").exact("e^(2)-e^(1)"), page("").exact("e^(2)-e^(1)"));
+}
+
+/// 双対 V^∨・宣言だけの行・ξ² の案内
+#[test]
+fn small_notations() {
+    let p = page("V=ℝ^(3)");
+    p.holds("V^(∨)=V^(∗)");
+    p.fails("V^(∨)=V");
+    assert_eq!(p.exact("@dim V^(∨)"), "3");
+    p.holds("@dim{Lambda}^(2)V^(∨)=3");
+    has(&p.kind("@mapdecl(f;V,V;1)"), "f の宣言（ℝ³ × ℝ³ → ℝ）");
+    page("").refused("@mapdecl(f;V,V;1)", "空間として決める");
+    page("V=⦃1,2⦄").refused("@mapdecl(f;V,V;1)", "空間として決める");
+    let f = page("V=ℝ^(2);;@mapdecl(f;V,V;1);;f(u,v)=u_1v_2-u_2v_1;;g(u∧v)=f(u,v)");
+    assert_eq!(f.exact("f(e_1,e_2)"), "1");
+    assert_eq!(f.exact("g(e_2∧e_1)"), "-1");
+    let x = page("{xi}=e_1∧e_2+e_3∧e_4");
+    x.refused("{xi}^(2)", "ξ∧ξ か ξ^{∧2}");
+    x.refused("{xi}^(2)=0", "ξ∧ξ か ξ^{∧2}");
+    x.holds("{xi}^(∧2)=2e_1∧e_2∧e_3∧e_4");
+    // 行列の双対の印は、空間と読まない
+    assert!(page("A=⟦1,2;3,4⟧").try_look("A^(∨)").is_err());
 }

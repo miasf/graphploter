@@ -17,6 +17,7 @@
 //! | [`read`] | 式の一覧の定義と、式の読み |
 //! | [`general`] | 次元・次数が文字のままの空間と、$\binom nk$・$2^n$ の等式 |
 //! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
+//! | [`grades`] | 途中の次数（EA3）: 行列の値としての $\Lambda^kA$・$A^{[k]}$・$\operatorname{Pf}$・$\exists u,v,\ \xi=u\wedge v$・階数と小行列式 |
 //! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
 
 use std::cell::RefCell;
@@ -31,6 +32,7 @@ use crate::parser::{Constant, Rel, Tok};
 
 mod answer;
 mod general;
+mod grades;
 mod read;
 mod say;
 mod scalar;
@@ -81,6 +83,8 @@ pub(crate) struct Shown {
     /// 式のままの塊のある等式の、0 になるはずの係数（名前と、計算エンジンの文）
     pub judge: Vec<(String, String)>,
     pub picture: Option<Block>,
+    /// ほかの行に渡す定義の文（行列の値になる `B={Lambda}^(2)A` の `B=⟦…⟧`）
+    pub given: Option<String>,
 }
 
 thread_local! {
@@ -153,6 +157,9 @@ fn maybe(line: &str) -> bool {
         || line.contains("{ideal}")
         || line.contains("{freealgebra}")
         || line.contains("@gauss(")
+        || line.contains("{Pf}")
+        || line.contains("@rank") && line.contains(['⇔', '⇒'])
+        || line.contains("{pf}")
         || line.contains("@dim ")
         || line.starts_with("@arrow")
         || line.contains("{vec_F}_")
@@ -239,6 +246,54 @@ fn remember(line: &str, s: Shown) -> String {
     key
 }
 
+/// 名前を付けた空間 $V=\mathbb R^3$ を使う 2 つの書き方を、前からある形に: 双対 $V^\vee$ → $V^*$、宣言 $f:V\times V\to\mathbb R$（`@mapdecl(f;V,V;1)`）→ 大きさの数。
+/// 書き直すものが無ければ None。V が空間として決まっていない宣言は、その行だけ誤り
+pub(crate) fn named_spaces(src: &str, rows: &mut [String]) -> Result<Option<String>, String> {
+    let named = |l: &str| l.trim().strip_prefix("@mapdecl(").and_then(|r| r.split(';').nth(1)).is_some_and(|a| a.contains(|c: char| c.is_ascii_uppercase()));
+    let hit = |l: &str| l.contains("^(∨)") || named(l);
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(hit) {
+        return Ok(None);
+    }
+    let all: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).map(|l| l.replace(' ', "")).collect();
+    // 空間の名前と、右辺
+    let space = |n: &str| all.iter().find_map(|l| l.strip_prefix(n)?.strip_prefix('=').filter(|r| r.starts_with(['ℝ', 'ℚ', 'ℂ']) || r.starts_with("{vec_F}_")).map(str::to_string));
+    let size = |n: &str| -> Option<usize> {
+        let r = space(n)?;
+        let r = r.strip_prefix('ℝ')?;
+        if r.is_empty() { Some(1) } else { r.strip_prefix("^(")?.strip_suffix(')')?.parse().ok() }
+    };
+    let read = |l: &str| -> Result<String, String> {
+        let mut out = l.to_string();
+        // V^∨・(ℝ³)^∨。空間でないものの ^∨ は、そのまま（今までどおりの誤り）
+        for part in l.match_indices("^(∨)").map(|x| x.0).collect::<Vec<_>>().into_iter().rev() {
+            let before = l[..part].trim_end();
+            let name: String = before.chars().last().filter(char::is_ascii_uppercase).map(String::from).unwrap_or_default();
+            let group = before.ends_with(')') && before.contains(['ℝ', 'ℚ', 'ℂ']);
+            if group || !name.is_empty() && space(&name).is_some() {
+                out.replace_range(part..part + "^(∨)".len(), "^(∗)");
+            }
+        }
+        if named(l) {
+            let parts: Vec<&str> = l.trim().trim_start_matches("@mapdecl(").trim_end_matches(')').split(';').collect();
+            let [name, from, to] = parts[..] else { return Ok(out) };
+            let sizes: Option<Vec<String>> = from.split(',').map(|n| if n.contains(|c: char| c.is_ascii_uppercase()) { size(n.trim()).map(|k| k.to_string()) } else { Some(n.into()) }).collect();
+            let Some(sizes) = sizes else {
+                return Err(format!("写像の宣言の {} を V=ℝ^3 のように空間として決めるか、宣言の後に「, x ↦ 式」を続けて書いてください（{name}: A → B, x ↦ x^2）", from.split(',').find(|n| n.contains(|c: char| c.is_ascii_uppercase()) && size(n.trim()).is_none()).unwrap_or(from)));
+            };
+            out = format!("@mapdecl({name};{};{to})", sizes.join(","));
+        }
+        Ok(out)
+    };
+    let before = rows.to_vec();
+    // ほかの行の誤りは、その行を読むときに出る
+    let out: Vec<String> = src.lines().filter_map(|l| if hit(l) { read(l).ok() } else { Some(l.to_string()) }).collect();
+    for r in rows.iter_mut().filter(|r| hit(r)) {
+        *r = read(r)?;
+    }
+    let out = out.join("\n");
+    Ok((out != src || before != rows).then_some(out))
+}
+
 /// 式の一覧の行 `src`（改行区切り）と、これから読む行 `rows` の、外積の行を書き直す。返すのは書き直した `src`（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
@@ -263,7 +318,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         .filter_map(|l| match fate(l) {
             Some(Fate::Pass(t, ..)) => Some(t.clone()),
             // 外積の元の名前は、今までの式の中では値にならない
-            Some(Fate::Mine(_)) => None,
+            Some(Fate::Mine(s)) => s.given.clone(),
             _ => Some(l.to_string()),
         })
         .collect();
@@ -303,11 +358,14 @@ fn known(lines: &[String], params: &Params) -> Vec<Fate> {
 }
 
 fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
-    let sheet = Sheet::new(lines.iter().map(|l| normal(l)).collect(), params);
+    let given = grades::dual_context(lines);
+    let sheet = Sheet::new(lines.iter().map(|l| { let l = normal(l); grades::rewritten(&l, given).unwrap_or(l) }).collect(), params);
     let wedges = lines.iter().any(|l| l.contains('∧') || l.contains("{Lambda}")) || !read::rules(&sheet.lines).is_empty();
     let mut out = vec![Fate::Keep; lines.len()];
     // 外積の元を決めた名前。それを使う行も、外積の行
     let mut owned: BTreeSet<String> = BTreeSet::new();
+    // ほかの行に行列として渡す名前（⇔ の行のほかは、今までの行列の道で読む）
+    let mut matrices: BTreeSet<String> = BTreeSet::new();
     let mut done = vec![false; lines.len()];
     loop {
         let mut grew = false;
@@ -318,8 +376,10 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             // e_i だけの行（ξ=2+e_1）は、外積の行がほかにあるときだけ
             let given = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Multiplier(..) | Def::Induced(..))));
             // 写像の値 T(e_1)・Te_1 の e_i も
-            let mapped = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Function(p, _)) if p.len() == 1) || matches!(sheet.defs.get(n), Some(Def::Images(_))));
-            let basis = given || (wedges || mapped) && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
+            let mapped = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Function(p, _)) if p.len() == 1 || !sheet.spaces.is_empty()) || matches!(sheet.defs.get(n), Some(Def::Images(_))));
+            let mine = mine || lines[k].contains(['⇔', '⇒']) && names.iter().any(|n| matrices.contains(n));
+            let dual = names.iter().any(|n| n == read::DUAL) || wedges && lines[k].contains("^(@gauss(");
+            let basis = given || dual || (wedges || mapped) && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
             if done[k] || !(mine || basis || maybe(&lines[k])) {
                 continue;
             }
@@ -333,7 +393,7 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             done[k] = true;
             if let Fate::Mine(s) = &fate {
                 if let Some(n) = &s.name {
-                    grew |= owned.insert(n.clone());
+                    grew |= if s.given.is_some() { matrices.insert(n.clone()) } else { owned.insert(n.clone()) };
                 }
             }
             out[k] = fate;
@@ -405,6 +465,9 @@ fn numeric(sheet: &Sheet, line: &str, field: Field) -> bool {
         return false;
     }
     let names = Scan::new(line).map(|s| s.names()).unwrap_or_default();
+    if names.iter().any(|n| n == read::DUAL) {
+        return false;
+    }
     if names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) || matches!(sheet.defs.get(n), Some(Def::Induced(..)))) {
         return false;
     }
@@ -438,6 +501,7 @@ fn line_needs(sheet: &Sheet, line: &str, dim: Option<usize>) -> bool {
 fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field, dim: Option<usize>) -> Fate {
     let r = Reader::new(sheet, field, dim);
     r.sure.set(mine);
+    r.identity.set(["@det", "@tr", "@rank", "{Lambda}"].iter().any(|w| line.contains(w)));
     // 途中で誤りになっても、字の並びだけで外積の行と分かるもの
     let signs = line.contains(['∧', '⊗']) || line.contains("{Lambda}") || line.contains("@wedgepow");
     let free = |n: &String| !sheet.defs.contains_key(n) && !sheet.params.contains_key(n);
@@ -474,6 +538,12 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     let lines: Vec<&str> = r.sheet.lines.iter().map(String::as_str).collect();
     if line.contains('∧') && lines.iter().any(|l| l.contains('d')) && crate::forms::owns(line, &lines, r.sheet.params) {
         return mixed(r, &t);
+    }
+    if let Some(s) = grades::statement(r, &t)? {
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));
+    }
+    if let Some((text, notes)) = grades::written(r, original, true)? {
+        return Ok(Fate::Pass(text, notes, used(r, line, &[])));
     }
     if read::rules(&r.sheet.lines).iter().any(|l| *l == line) {
         return relations(r, line);
@@ -638,6 +708,10 @@ fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
     };
     r.scaled.set(own.is_empty() && line.rsplit('=').next().and_then(Scan::new).is_some_and(|s| written(&s)));
     let mut out = answer::verdict(r, claims, &scope.join("・"));
+    out.notes.extend(r.said.take());
+    if out.kind == "成り立つ（真）" && line.contains("@tr") && !line.contains("@rank") {
+        out.kind.push_str(&grades::both_sides(r).unwrap_or_default());
+    }
     if r.field.p().is_some() {
         out.notes.push(format!("係数は {} の元（{} を 0 とみなす）", r.field.plain(), r.field.p().unwrap_or(0)));
     }
@@ -699,19 +773,25 @@ fn multiplier(r: &Reader, line: &str, t: &Scan, name: &str, letter: &str) -> Got
 
 /// ほかの式の中の $D(T)$・$\bar f(\xi)$・$\dim\Lambda^kV$ を、その値に替えた文
 fn substituted(r: &Reader, original: &str) -> Option<Fate> {
+    // Λ^kA は、行列の文に
+    let (original, mut notes) = grades::written(r, original, false).ok()?.map_or((original.to_string(), Vec::new()), |(t, n)| (t, if n.is_empty() { vec![String::new()] } else { n }));
+    let original = original.as_str();
     let t = Scan::new(original)?;
     let n = t.len_tokens();
     let (mut out, mut from, mut k, mut count) = (String::new(), 0, 0, 0);
+    let pfaffian = |k: usize| matches!(t.tok(k), Some(Tok::Var(v)) if matches!(v.as_str(), "Pf" | "pf") && !r.sheet.defs.contains_key(v) && !r.sheet.params.contains_key(v));
     while k < n {
         let head = match t.tok(k) {
             Some(Tok::Var(v)) => t.tok(k + 1) == Some(&Tok::LParen) && matches!(r.sheet.defs.get(v), Some(Def::Multiplier(..) | Def::Induced(..))),
             Some(Tok::Op(o)) => o == "dim",
             _ => false,
-        } || read::barred(&t, k).is_some_and(|(f, next)| t.tok(next) == Some(&Tok::LParen) && r.sheet.defs.contains_key(&f));
+        } || pfaffian(k) || read::barred(&t, k).is_some_and(|(f, next)| t.tok(next) == Some(&Tok::LParen) && r.sheet.defs.contains_key(&f));
         if head {
             let mut at = k;
             if let Ok(Value::Num(c)) = r.factor(&t, &mut at, n, &Env::new()) {
-                if r.s.named(&[&c]).iter().all(|n| r.sheet.params.contains_key(n)) && r.field.p().is_none() {
+                // Pf(M(x)) のグラフは、座標の式として
+                let known = |n: &String| r.sheet.params.contains_key(n) || pfaffian(k) && matches!(n.as_str(), "x" | "y" | "z");
+                if r.s.named(&[&c]).iter().all(known) && r.field.p().is_none() {
                     out.push_str(&t.chars(from, t.start(k)));
                     out.push_str(&format!("({})", Style::Engine.coef(&r.s, &c)));
                     from = t.end(at - 1);
@@ -724,7 +804,9 @@ fn substituted(r: &Reader, original: &str) -> Option<Fate> {
         k += 1;
     }
     out.push_str(&t.chars(from, t.len()));
-    (count > 0).then(|| Fate::Pass(out, Vec::new(), used(r, original, &[])))
+    let changed = count > 0 || !notes.is_empty();
+    notes.retain(|n| !n.is_empty());
+    changed.then(|| Fate::Pass(out, notes, used(r, &r.sheet.lines.iter().find(|l| **l == normal(original)).cloned().unwrap_or(original.to_string()), &[])))
 }
 
 /// 定義の行
@@ -844,12 +926,18 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
         let mut s = answer::value(r, v)?;
         s.uses = used(r, line, &s.uses);
         s.name = name.map(Into::into);
+        s.notes.extend(r.said.take());
+        if let (Some(_), Value::Map(m)) = (name, v) {
+            s.given = grades::engine(r, m).filter(|_| m.grade != Grade::All).map(|t| format!("{head}{t}"));
+        }
         s.picture = picture;
         Ok(Fate::Mine(Box::new(s)))
     };
     match v {
         Value::Num(c) => {
-            if !r.sure.get() && !line.contains("@dim") {
+            // f(e_1,e_2)（V を決めた一覧の、ベクトル 2 本を受ける関数）
+            let several = r.basis.get() && !r.sheet.spaces.is_empty() && t.names().iter().any(|n| matches!(r.sheet.defs.get(n), Some(Def::Function(p, _)) if p.len() > 1));
+            if !r.sure.get() && !several && !line.contains("@dim") {
                 return Err(Halt::Not);
             }
             // 座標の入った式は、今までの道のもの
@@ -864,9 +952,11 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
             // 数だけの右辺 c=5 は、スライダーの行と読まれて定義の表に入らないので、1 次の行列式の形で渡す
             let text = Style::Engine.coef(&r.s, c);
             let text = if name.is_some() { format!("{head}@det ⟦{text}⟧") } else { text };
-            Ok(Fate::Pass(text, if r.s.opaque(c) { Vec::new() } else { vec![note] }, uses))
+            let mut notes = if r.s.opaque(c) { Vec::new() } else { vec![note] };
+            notes.extend(r.said.take());
+            Ok(Fate::Pass(text, notes, uses))
         }
-        Value::Elem(e) if e.is_degree(1) && !e.x.is_zero() => {
+        Value::Elem(e) if e.is_degree(1) && !e.dual && !e.x.is_zero() => {
             let column = |t: &Scan, a: usize| t.tok(a) == Some(&Tok::LMat);
             let written = Scan::new(line.split_once('=').map_or(line, |x| x.1)).ok_or(Halt::Not)?;
             let transposed = name.is_some() && written.tok(0) == Some(&Tok::LParen) && line.trim_end().ends_with(")^(T)");
@@ -941,7 +1031,7 @@ fn picture(r: &Reader, t: &Scan, a: usize, b: usize) -> Option<Block> {
         Some(cuts.chunks(2).map(|c| (c[0], c[1])).collect())
     };
     let vector = |(a, b): (usize, usize)| match r.range(t, a, b, &Env::new()) {
-        Ok(Value::Elem(e)) if e.is_degree(1) => Some(e),
+        Ok(Value::Elem(e)) if e.is_degree(1) && !e.dual => Some(e),
         _ => None,
     };
     let text = |(a, b): (usize, usize)| pretty(&t.chars(t.start(a), t.end(b - 1)));

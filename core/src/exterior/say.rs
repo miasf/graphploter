@@ -22,6 +22,22 @@ pub(super) fn name(n: &str) -> String {
     if n == super::read::LAMBDA { "Λ".into() } else { crate::expand::screen_name(n) }
 }
 
+/// 基底のつなぎ方
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Sign {
+    Wedge,
+    Tensor,
+    /// 双対の基底 $e^1\wedge e^2$
+    Dual,
+}
+
+/// ⊗ でつなぐか
+impl From<bool> for Sign {
+    fn from(tensor: bool) -> Sign {
+        if tensor { Sign::Tensor } else { Sign::Wedge }
+    }
+}
+
 /// 書き方
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Style {
@@ -122,26 +138,33 @@ impl Style {
     }
 
     /// 基底の 1 つ $e_1\wedge e_3$（空なら空の文）
-    pub fn basis(self, key: &[usize], tensor: bool) -> String {
-        let one = |k: &usize| if self == Style::Plain { format!("e{}", below(k + 1)) } else { format!("e_{{{}}}", k + 1) };
-        let sign = match (self, tensor) {
-            (Style::Plain, false) => "∧",
-            (Style::Plain, true) => "⊗",
-            (_, false) => "\\wedge ",
-            (_, true) => "\\otimes ",
+    pub fn basis(self, key: &[usize], sign: impl Into<Sign>) -> String {
+        let sign = sign.into();
+        let one = |k: &usize| match (self, sign) {
+            (Style::Plain, Sign::Dual) => format!("e{}", raised(k + 1)),
+            (Style::Plain, _) => format!("e{}", below(k + 1)),
+            (_, Sign::Dual) => format!("e^{{{}}}", k + 1),
+            _ => format!("e_{{{}}}", k + 1),
+        };
+        let sign = match (self, sign) {
+            (Style::Plain, Sign::Tensor) => "⊗",
+            (Style::Plain, _) => "∧",
+            (_, Sign::Tensor) => "\\otimes ",
+            _ => "\\wedge ",
         };
         key.iter().map(one).collect::<Vec<_>>().join(sign)
     }
 
     /// 係数 × 基底の和
-    pub fn terms<'a>(self, s: &Scalars, terms: impl Iterator<Item = (&'a Vec<usize>, &'a C)>, tensor: bool) -> String {
+    pub fn terms<'a>(self, s: &Scalars, terms: impl Iterator<Item = (&'a Vec<usize>, &'a C)>, sign: impl Into<Sign>) -> String {
+        let sign = sign.into();
         let mut terms: Vec<_> = terms.collect();
         terms.sort_by_key(|(k, _)| k.len());
-        joined(self, terms.into_iter().map(|(k, c)| (self.basis(k, tensor), self.coef(s, c), c.terms.len() > 1)))
+        joined(self, terms.into_iter().map(|(k, c)| (self.basis(k, sign), self.coef(s, c), c.terms.len() > 1)))
     }
 
     pub fn elem(self, s: &Scalars, e: &Elem) -> String {
-        self.terms(s, e.x.terms.iter(), false)
+        self.terms(s, e.x.terms.iter(), if e.dual { Sign::Dual } else { Sign::Wedge })
     }
 
     pub fn ten(self, s: &Scalars, t: &Ten) -> String {

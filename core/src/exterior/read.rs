@@ -26,6 +26,8 @@ pub(super) const LAMBDA: &str = "Lambda";
 /// 両側イデアル `{ideal}(v⊗v∣v∈V)`・自由な代数 `{freealgebra}(e_1,e_2)`（`latex.ts` が作る）
 pub(super) const IDEAL: &str = "ideal";
 const FREE: &str = "freealgebra";
+/// 双対の基底 $e^i$ の名前（`exterior::normal` が、`e^(i)` を書き直す）
+pub(super) const DUAL: &str = "co_e";
 const DEEP: usize = 24;
 
 /// 次元か次数: 数か、文字の式
@@ -118,6 +120,12 @@ impl<'a> Sheet<'a> {
         known.iter().for_each(|n| {
             defs.remove(n);
         });
+        // Pf(A)=ag−bf+cd の A がもう決めてあれば、自分で決める Pf ではなく、値の等式
+        for n in ["Pf", "pf"] {
+            if matches!(defs.get(n), Some(Def::Function(l, _)) if l.iter().any(|v| defs.contains_key(v))) {
+                defs.remove(n);
+            }
+        }
         let space = |t: &str| t.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) || t.contains("{vec_F}_") || t.contains("(ℤ/");
         let spaces = lines.iter().filter_map(|l| definition(l)).filter(|(_, d)| matches!(d, Def::Value(t) if space(t))).map(|d| d.0).collect();
         Sheet { params, lines, defs, spaces }
@@ -138,7 +146,7 @@ fn multiplier(line: &str, lines: &[String], params: &Params) -> Option<(String, 
     let valued = |n: &str| params.contains_key(n) || lines.iter().any(|l| matches!(definition(l), Some((m, d)) if m == n && !matches!(&d, Def::Function(p, _) if p.len() == 1)));
     (0..s.len_tokens()).find_map(|k| {
         let (Some(Tok::Var(d)), Some(Tok::LParen), Some(Tok::Var(t)), Some(Tok::RParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3)) else { return None };
-        let free = !matches!(d.as_str(), LAMBDA | "T" | "id" | "vec_F" | "x" | "y" | "z") && d != t && unit(t).is_none() && unit(d).is_none();
+        let free = !matches!(d.as_str(), LAMBDA | "Pf" | "pf" | "T" | "id" | "vec_F" | "x" | "y" | "z") && d != t && unit(t).is_none() && unit(d).is_none();
         (free && s.uses(d).count() == 1 && s.uses(t).count() >= 2 && !valued(d) && !own_function(lines, d, t)).then(|| (d.clone(), Def::Multiplier(t.clone(), line.to_string())))
     })
 }
@@ -252,6 +260,10 @@ pub(super) struct Reader<'a> {
     pub sides: RefCell<Option<(Value, Value)>>,
     /// 右辺が基底 $e_1\wedge e_2$ の倍で書いてあるか（正しい倍率を言うため）
     pub scaled: Cell<bool>,
+    /// 行の下に足す説明（大きさ 0 の行列・$A^{[k]}$ の読み）
+    pub said: RefCell<Vec<String>>,
+    /// 決めていない I・E を、単位行列と読む行か
+    pub identity: Cell<bool>,
     /// 並べて書いた積 $e_1e_2$ を、テンソルの積と読む（関係式を読む間）
     free: Cell<bool>,
     depth: Cell<usize>,
@@ -270,6 +282,8 @@ impl<'a> Reader<'a> {
             divided: RefCell::default(),
             sides: RefCell::default(),
             scaled: Cell::new(false),
+            said: RefCell::default(),
+            identity: Cell::new(false),
             free: Cell::new(false),
             depth: Cell::new(0),
         }
@@ -280,11 +294,11 @@ impl<'a> Reader<'a> {
         Ok(v)
     }
 
-    fn note(&self, name: &str) {
+    pub fn note(&self, name: &str) {
         self.used.borrow_mut().insert(name.to_string());
     }
 
-    fn deeper<T>(&self, f: impl FnOnce() -> Got<T>) -> Got<T> {
+    pub fn deeper<T>(&self, f: impl FnOnce() -> Got<T>) -> Got<T> {
         let d = self.depth.get();
         if d > DEEP {
             return say("定義の入れ子が深すぎるか、自分自身を使っています");
@@ -323,7 +337,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 字句 a..b の整数の値。$\mathbb F_p$ の上でも、番号・次数は割った余りにしない
-    fn whole_at(&self, t: &Scan, (a, b): (usize, usize), env: &Env, what: &str) -> Got<i64> {
+    pub fn whole_at(&self, t: &Scan, (a, b): (usize, usize), env: &Env, what: &str) -> Got<i64> {
         // 添字がベクトルの D_(e_1) f は、方向微分
         if what == "番号" && (a..b).any(|k| matches!(t.tok(k), Some(Tok::Var(n)) if unit(n).is_some())) {
             return Err(Halt::Not);
@@ -338,7 +352,7 @@ impl<'a> Reader<'a> {
         k
     }
 
-    fn size_at(&self, t: &Scan, at: (usize, usize), env: &Env, what: &str) -> Got<usize> {
+    pub fn size_at(&self, t: &Scan, at: (usize, usize), env: &Env, what: &str) -> Got<usize> {
         let k = self.whole_at(t, at, env, what)?;
         usize::try_from(k).map_or_else(|_| say(format!("{what}は、0 以上の整数にしてください")), Ok)
     }
@@ -473,7 +487,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 1 つの因子（積のまとまり）の終わりまで進む
-    fn skip(&self, t: &Scan, at: &mut usize, end: usize) {
+    pub fn skip(&self, t: &Scan, at: &mut usize, end: usize) {
         while *at < end {
             match t.tok(*at) {
                 Some(Tok::LParen | Tok::LBracket | Tok::LMat) => match t.close(*at) {
@@ -641,6 +655,19 @@ impl<'a> Reader<'a> {
                 v = self.times(v, x, false)?;
                 continue;
             }
+            // 双対の側の元にベクトルを入れた値 (e^1∧e^2)(u,v)
+            if t.tok(*at) == Some(&Tok::LParen) && matches!(&v, Value::Elem(e) if e.dual) {
+                let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
+                let args = t.arguments(*at, close);
+                *at = close + 1;
+                v = self.measured(&v, &args, env)?;
+                continue;
+            }
+            if t.tok(*at) == Some(&Tok::Bang) {
+                *at += 1;
+                v = self.factorial(&v)?;
+                continue;
+            }
             if t.tok(*at) != Some(&Tok::Caret) {
                 break;
             }
@@ -665,17 +692,23 @@ impl<'a> Reader<'a> {
             return match v {
                 // 横に書いた並びの転置 (3,1)^T は、縦のベクトル。縦のベクトルの転置は、1 行の行列
                 Value::Elem(e) if e.is_degree(1) && t.tok(from) == Some(&Tok::LParen) => Ok(Value::Elem(e)),
-                Value::Elem(Elem { dim: Some(n), x }) if x.degree().is_some_and(|d| d.is_none_or(|d| d == 1)) => {
-                    let e = Elem { dim: Some(n), x };
+                Value::Elem(Elem { dim: Some(n), x, dual: false }) if x.degree().is_some_and(|d| d.is_none_or(|d| d == 1)) => {
+                    let e = Elem::new(Some(n), x);
                     Ok(Value::Map(Map::plain(Matrix::new(vec![e.components(&self.s, n)], n))))
                 }
                 Value::Map(m) => match m.matrix() {
                     Some(x) if x.rows.len() == 1 => Ok(Value::Elem(Elem::vector(&self.s, &x.rows[0]))),
                     Some(x) => Ok(Value::Map(Map::plain(x.transposed()))),
-                    None => say("転置は、行列に使えます"),
+                    None => match m.table(&self.s)? {
+                        Some(x) => Ok(Value::Map(Map { grade: m.grade, how: How::Table(x.transposed()) })),
+                        None => say("転置は、行列に使えます"),
+                    },
                 },
                 _ => Err(Halt::Not),
             };
+        }
+        if let Some(k) = super::grades::bracketed(t, a, b) {
+            return self.derived(v, self.size_at(t, k, env, "[k] の次数"));
         }
         // 双対 V^*。数・行列の A^* は、今までの読み（随伴・共役）
         if (a..b).all(|k| matches!(t.tok(k), Some(Tok::Star)) || matches!(t.tok(k), Some(Tok::Var(v)) if v == "∗")) && b > a {
@@ -699,7 +732,7 @@ impl<'a> Reader<'a> {
                 Value::Elem(e) if wedge => {
                     self.sure.set(true);
                     let x = e.x.power(&self.s.ring, m).ok_or(Halt::Big)?;
-                    Ok(Value::Elem(Elem { dim: e.dim, x }))
+                    Ok(Value::Elem(Elem { dim: e.dim, x, dual: e.dual }))
                 }
                 Value::Elem(_) => (0..m).try_fold(Value::Num(self.s.ring.one()), |out, _| out.tensor(&self.s, &v)),
                 Value::Space(s) if s.kind == Kind::Base => self.surely(Value::Space(Space { kind: if wedge { Kind::Power(m) } else { Kind::Tensors(m) }, ..s.clone() })),
@@ -754,6 +787,12 @@ impl<'a> Reader<'a> {
             // 代数の積のべき e_i^2
             Value::Elem(_) => {
                 let k = self.size_at(t, (a, b), env, "べきの数")?;
+                if !self.free.get() && k >= 2 && matches!(&v, Value::Elem(e) if !e.is_degree(1)) && self.presented()?.is_none() {
+                    let n = t.chars(t.start(from), t.start(a - 2));
+                    let n = Scan::new(&n).filter(|s| s.len_tokens() == 1).and_then(|s| if let Some(Tok::Var(v)) = s.tok(0) { Some(crate::expand::screen_name(v)) } else { None }).unwrap_or("ξ".into());
+                    self.sure.set(true);
+                    return say(format!("外積のべきは {n}∧{n} か {n}^{{∧{k}}} と書いてください（{n}{} だけでは、∧ のべきか、ほかの積か決まりません）", super::say::raised(k)));
+                }
                 if !(1..=16).contains(&k) {
                     return Err(Halt::Not);
                 }
@@ -943,6 +982,9 @@ impl<'a> Reader<'a> {
     }
 
     fn var(&self, v: &str, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
+        if matches!(v, "Pf" | "pf") && !self.sheet.defs.contains_key(v) && !self.sheet.params.contains_key(v) {
+            return self.pfaffian(t, at, end, env);
+        }
         if v == LAMBDA && !matches!(self.sheet.defs.get(v), Some(Def::Value(_) | Def::Sequence(..) | Def::Other)) && !self.sheet.params.contains_key(v) && !env.contains_key(v) {
             return self.lambda(t, at, end, env);
         }
@@ -1000,7 +1042,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 名前 1 つの値
-    fn name(&self, v: &str, env: &Env) -> Got<Value> {
+    pub fn name(&self, v: &str, env: &Env) -> Got<Value> {
         if let Some(x) = env.get(v) {
             // 番号の文字を係数に使えば、体の元
             return Ok(match x {
@@ -1017,6 +1059,8 @@ impl<'a> Reader<'a> {
             return match d {
                 Def::Value(text) => self.deeper(|| self.text(text, &Env::new())),
                 Def::Function(..) | Def::Images(_) => self.linear(v, self.dim).map(Value::Map),
+                // D(u∧v)=Au∧v+u∧Av で決めた写像
+                Def::Induced(letters, body) => self.induced_map(v, letters, body).map(Value::Map),
                 _ => Err(Halt::Not),
             };
         }
@@ -1034,6 +1078,8 @@ impl<'a> Reader<'a> {
         match v {
             // 恒等写像
             "id" => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
+            // 単位行列 tI−A。I_3 は大きさの決まったもの
+            "I" | "E" if self.identity.get() => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
             _ => Ok(Value::Num(self.s.letter(Letter::Named(v.into())))),
         }
     }
@@ -1064,7 +1110,7 @@ impl<'a> Reader<'a> {
             Some(_) => return Err(Halt::Not),
             None => {}
         }
-        if matches!(base, "e" | "vec_e") && !self.sheet.params.contains_key(base) {
+        if matches!(base, "e" | "vec_e" | DUAL) && !self.sheet.params.contains_key(base) {
             self.basis.set(true);
             if k == 0 {
                 return say("基本のベクトル e_i の番号は 1 からです");
@@ -1074,13 +1120,17 @@ impl<'a> Reader<'a> {
             }
             let mut x = Ext::zero();
             x.put(&self.s.ring, vec![k - 1], self.s.ring.one());
-            return Ok(Some(Value::Elem(Elem { dim: self.dim, x })));
+            return Ok(Some(Value::Elem(Elem { dim: self.dim, x, dual: base == DUAL })));
         }
         Ok(None)
     }
 
     /// ベクトルの成分
     fn part(&self, x: &Value, k: usize, name: &str) -> Got<Value> {
+        // 行列の成分 A_{12}（番号が 2 つとも 1 桁）
+        if let (Value::Map(_), 11..=99, true) = (x, k, k % 10 != 0) {
+            return self.cell(x, k / 10, k % 10, name).map(Value::Num);
+        }
         let Value::Elem(e) = x else { return Err(Halt::Not) };
         if !e.is_degree(1) || k == 0 || e.dim.is_some_and(|n| k > n) {
             return say(format!("{}{} という成分はありません", crate::expand::screen_name(name), super::say::below(k)));
@@ -1091,6 +1141,10 @@ impl<'a> Reader<'a> {
     /// 字句 `*at` の `_(番号)` の付いた名前
     fn numbered(&self, v: &str, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         let close = t.close(*at + 1).filter(|e| *e < end).ok_or(Halt::Not)?;
+        if let Some(c) = self.entry(v, t, (*at + 2, close), env)? {
+            *at = close + 1;
+            return Ok(Value::Num(c));
+        }
         let k = self.size_at(t, (*at + 2, close), env, "番号")?;
         *at = close + 1;
         match self.indexed_name(v, k, env)? {
@@ -1214,8 +1268,7 @@ impl<'a> Reader<'a> {
                     }
                 }
                 let Value::Map(m) = self.factor(t, at, end, env)? else { return Err(Halt::Not) };
-                let Some(m) = m.table(&self.s)? else { return Err(Halt::Not) };
-                self.det(&m)
+                self.det(&self.cells(&Value::Map(m))?)
             }
             "dot" => {
                 let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
@@ -1227,6 +1280,10 @@ impl<'a> Reader<'a> {
                     _ => Err(Halt::Not),
                 }
             }
+            "tr" | "rank" => self.measure(op, t, at, end, env),
+            "eig" | "inv" | "diagonalize" | "jordan" | "ker" => self.beyond(op, t, at, end, env),
+            "cdiff" => self.kronecker(t, at, end, env),
+            "sumset" => self.pairs(t, at, end, env),
             "bigcap" | "sum" => self.repeated(op == "bigcap", t, at, end, env),
             "bigoplus" => self.graded(t, at, end, env),
             "gauss" => {
@@ -1242,7 +1299,8 @@ impl<'a> Reader<'a> {
     /// 行列式: 最高次の誘導写像の倍率
     fn det(&self, m: &Matrix<C>) -> Got<Value> {
         if m.rows.len() > 14 {
-            return Err(Halt::Not);
+            // 数の行列は、今までの行列の道（割り算のある掃き出し）が計算する
+            return Err(if m.rows.iter().flatten().all(|c| self.s.rational(c).is_some()) { Halt::Not } else { Halt::Big });
         }
         match core::determinant(&self.s.ring, m) {
             Ok(Some(c)) => Ok(Value::Num(c)),
@@ -1260,6 +1318,9 @@ impl<'a> Reader<'a> {
         let body = close + 1;
         *at = body;
         self.skip(t, at, end);
+        if !wedge {
+            self.skip_wedges(&i, t, at, end);
+        }
         let value = |k: i64| -> Got<Value> {
             let mut inner = env.clone();
             inner.insert(i.clone(), Value::Num(super::scalar::plain(k)));
@@ -1447,13 +1508,14 @@ impl<'a> Reader<'a> {
     pub fn every_index(&self, text: &str, env: &Env, dim: Option<usize>) -> Got<Vec<(Vec<(String, usize)>, Env)>> {
         let t = Scan::new(text).ok_or(Halt::Not)?;
         let mut letters: Vec<String> = Vec::new();
+        let bound = Reader::bound_indices(&t);
         let mut top = 0;
         for k in 0..t.len_tokens() {
-            let basis = matches!(t.tok(k), Some(Tok::Var(v)) if v == "vec_e");
+            let basis = matches!(t.tok(k), Some(Tok::Var(v)) if v == "vec_e" || v == DUAL);
             if let (true, Some(Tok::Sub), Some(close)) = (basis, t.tok(k + 1), t.close(k + 2)) {
                 for j in k + 3..close {
                     match t.tok(j) {
-                        Some(Tok::Var(v)) if !letters.contains(v) && !env.contains_key(v) && !self.sheet.params.contains_key(v) && !self.sheet.defs.contains_key(v) => letters.push(v.clone()),
+                        Some(Tok::Var(v)) if !letters.contains(v) && !bound.contains(v) && !env.contains_key(v) && !self.sheet.params.contains_key(v) && !self.sheet.defs.contains_key(v) => letters.push(v.clone()),
                         Some(Tok::Num(n)) => top = top.max(*n as usize + 1),
                         _ => {}
                     }
@@ -1582,7 +1644,7 @@ impl<'a> Reader<'a> {
             return say(format!("{} 次元の空間のテンソルを、{} 次元の空間の商で考えることはできません", t.dim.or(t.top().map(|k| k + 1)).unwrap_or(0), d.by.n));
         }
         if d.exterior {
-            return Ok(Value::Elem(Elem { dim, x: t.x.alternated(&self.s.ring) }));
+            return Ok(Value::Elem(Elem::new(dim, t.x.alternated(&self.s.ring))));
         }
         // 文字の単項式ごとに、数の係数のテンソルを割る
         let mut parts: BTreeMap<_, Tensor<Rat>> = BTreeMap::new();
@@ -1604,7 +1666,7 @@ impl<'a> Reader<'a> {
     // ---- 写像 ----
 
     /// 調べる次元の順: 決まっていればそれだけ
-    fn sizes(&self, want: Option<usize>) -> Vec<usize> {
+    pub fn sizes(&self, want: Option<usize>) -> Vec<usize> {
         match want.or(self.dim) {
             Some(n) => vec![n],
             None => vec![2, 3, 1, 4, 5, 6, 7, 8],
@@ -1789,7 +1851,7 @@ impl<'a> Reader<'a> {
                     }
                 }
             }
-            return Ok(if f.scalar { Value::Num(out.at(&self.s.ring, &[])) } else { Value::Elem(Elem { dim: f.dim, x: out }) });
+            return Ok(if f.scalar { Value::Num(out.at(&self.s.ring, &[])) } else { Value::Elem(Elem::new(f.dim, out)) });
         }
         Err(why)
     }
