@@ -902,6 +902,14 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             let whole = Rat::from(total);
             Some(Term::Num(if k < 0 { whole / Rat::from(n.pow(size)) } else { whole }))
         }
+        Func::Cantor => {
+            let x = a.first()?.as_rat()?;
+            let r = match a.get(1) {
+                Some(r) => r.as_rat()?.clone(),
+                None => Rat::from(Int::ONE) / Rat::from(Int::from(3)),
+            };
+            crate::selfsimilar::System::cantor(r).ok()?.cdf(x).map(Term::Num)
+        }
         Func::PrimePi => {
             let x = one(a)?;
             let x = i64::try_from(&x.as_rat()?.floor()).ok()?;

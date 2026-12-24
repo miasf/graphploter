@@ -663,10 +663,15 @@ impl<'a> Converter<'a> {
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && crate::views::matrix_language::may_be_matrix(body) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
             }
+            // 名前で呼んだ関数の中の δ（f(t) = δ(t² − 4)）は、開いて根ごとの重みに（文書 41 の CG1）
+            Expr::Binder { op, var, args, body } if op == "int" && crate::expand::hides_dirac(body) => match crate::views::measure::spikes::exact(var, args, body, self.params) {
+                Some(e) => self.term(&e)?,
+                None => return Err(Stop::NotFound("δ を含む関数の積分は、まだ厳密に計算できません".into())),
+            },
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
-                    Err(Stop::NotFound(why)) if op == "int" => match crate::views::measure::lebesgue::exact_integral(var, args, body, self.params) {
+                    Err(Stop::NotFound(why)) if op == "int" => match crate::views::measure::lebesgue::exact_integral(var, args, body, self.params).or_else(|| crate::views::measure::spikes::exact(var, args, body, self.params)) {
                         Some(e) => self.term(&e)?,
                         None => return Err(Stop::NotFound(why)),
                     },
@@ -1489,7 +1494,14 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
 
 /// 極限 `@lim(x, a) 項`・`@lim(x, a, ±1) 項`（片側）（文書 8 の LM1）
 fn limit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
-    limit_common(c, var, args, body, false)
+    match limit_common(c, var, args, body, false) {
+        // 跳びの前後の値 F(2−)（文書 41 の CG1）: 床・場合分けを決めた式で
+        Err(Stop::NotFound(why)) if args.len() == 2 => match crate::expand::Expander::new(c.defs, c.params).one_sided(var, args, body) {
+            Some(e) => c.term(&e),
+            None => Err(Stop::NotFound(why)),
+        },
+        found => found,
+    }
 }
 
 /// 数列の極限 `@seqlim(n, ∞) 項`。関数の極限があれば数列の極限も同じ（無ければ、数列では分からないので「見つからない」）

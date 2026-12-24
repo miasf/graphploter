@@ -1,13 +1,14 @@
 //! 曲線の集合 $C=\{(t,t^{3/2})\mid 0\le t\le4\}$・$\{(x,y)\mid y=x^2,\ 0\le x\le1\}$ の長さ（文書 33 の TI10）。
 //!
 //! 点が 1 つの文字 $t$ の式で、$t$ の条件が区間（の和）なら、$\sum\int\lVert\gamma'(t)\rVert\,dt$。式のまま返すので、厳密値の道も同じ積分を計算する。
-//! 集合の長さなので、同じ所を 2 回通る書き方（$0\le t\le4\pi$ の円周）は、積分と違う値になる。通っていれば、そう言って止める。
+//! 集合の長さ $\mathcal H^1(C)$ なので、同じ所を何回も通る書き方（$0\le t\le4\pi$ の円周）は、道の長さ $\int\lVert\gamma'\rVert dt$ と違う。
+//! 点を通る回数 $N(t)$ を数えて、$\int\frac{\lVert\gamma'(t)\rVert}{N(t)}dt$ にする（文書 41 の CG1。[`visits`]）。
 
 use super::exprs::value as number;
 use super::mass::Mass;
 use crate::diff::{add, diff, mul};
 use crate::eval::Program;
-use crate::expand::Expander;
+use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::logic::conjuncts;
 use crate::parser::{Expr, Formula, Rel, SetE};
@@ -69,6 +70,14 @@ pub(super) fn length(x: &mut Expander, set: &SetE) -> Option<Result<Mass, String
         let SetE::Named(n) = &set else { break };
         set = crate::expand::set_def(n)?;
     }
+    // 道の像 γ([0, 4π])（文書 41 の CG1）
+    if let SetE::Image(name, on) = &set {
+        let body = match x.def_value(name).ok()?? {
+            Val::Fn { arity: 1, body } => crate::expand::apply_body(&body, &[Expr::Var("t".into())]),
+            _ => return None,
+        };
+        set = SetE::Builder { point: body, cond: Box::new(Formula::In(Expr::Var("t".into()), (**on).clone())) };
+    }
     let SetE::Builder { point, cond } = &set else { return None };
     let c = read(point, cond, x)?;
     let on = SetE::Builder { point: Expr::Var(c.letter.clone()), cond: Box::new(c.range.clone()) };
@@ -95,28 +104,139 @@ fn total(x: &mut Expander, c: &Curve, segs: Vec<(Option<Expr>, Option<Expr>)>) -
         sum = add(sum, Expr::Binder { op: "int".into(), var: LETTER.into(), args: vec![lo, hi], body: Box::new(speed.clone()) });
     }
     if retraced(&point, &ranges, x) {
-        return Err(format!("{} の動く範囲で、同じ所を 2 回以上通るので、集合の長さは積分では求められません（1 回だけ通る範囲にしてください）", c.letter));
+        return folded(x, c, &point, &speed, sum, &ranges);
     }
     let value = x.scalar(&sum)?;
     let value = number(&value, x.params).ok_or("曲線の長さを計算できません")?;
     Ok(Mass { expr: sum, value, exact: true, notes: vec!["曲線の長さ（∫‖γ′‖）".into()] })
 }
 
+/// 点 `t` と同じ所を通る文字の値（自分も入る）。`on` は、標本 `ts` での点
+struct Visits<'a> {
+    programs: Vec<Program>,
+    ranges: &'a [(f64, f64)],
+    ts: Vec<f64>,
+    on: Vec<Vec<f64>>,
+    size: f64,
+}
+
+impl Visits<'_> {
+    fn at(&self, ts: &[f64]) -> Vec<Vec<f64>> {
+        places(&self.programs, ts)
+    }
+
+    /// 通る回数（決められなければ `None`）
+    fn count(&self, t: f64) -> Option<usize> {
+        self.all(t).map(|v| v.len().max(1))
+    }
+
+    fn all(&self, t: f64) -> Option<Vec<f64>> {
+        let here: Vec<f64> = self.at(&[t]).iter().map(|v| v[0]).collect();
+        let far = |v: &[Vec<f64>], j: usize| here.iter().zip(v).map(|(p, q)| (p - q[j]).powi(2)).sum::<f64>();
+        let d: Vec<f64> = (0..self.ts.len()).map(|j| far(&self.on, j)).collect();
+        if d.iter().any(|d| d.is_nan()) {
+            return None;
+        }
+        let mut found: Vec<f64> = Vec::new();
+        for j in 0..d.len() {
+            let left = j == 0 || self.ts[j - 1] >= self.ts[j] || d[j] <= d[j - 1];
+            let right = j + 1 == d.len() || self.ts[j + 1] <= self.ts[j] || d[j] <= d[j + 1];
+            if !left || !right {
+                continue;
+            }
+            let (from, to) = *self.ranges.iter().find(|r| r.0 <= self.ts[j] && self.ts[j] <= r.1)?;
+            let step = (to - from) / GRID as f64;
+            let (mut lo, mut hi) = ((self.ts[j] - step).max(from), (self.ts[j] + step).min(to));
+            for _ in 0..80 {
+                let (p, q) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                let v = self.at(&[p, q]);
+                if far(&v, 0) < far(&v, 1) { hi = q } else { lo = p }
+            }
+            let s = 0.5 * (lo + hi);
+            if far(&self.at(&[s]), 0).sqrt() <= 1e-9 * (1.0 + self.size) && !found.iter().any(|f| (f - s).abs() < step) {
+                found.push(s);
+            }
+        }
+        Some(found)
+    }
+}
+
+/// 同じ所を何回も通る曲線の、像の長さ $\int\frac{\lVert\gamma'\rVert}{N}dt$。`path` は道の長さの式
+fn folded(x: &mut Expander, c: &Curve, point: &[Expr], speed: &Expr, path: Expr, ranges: &[(f64, f64)]) -> Result<Mass, String> {
+    let lost = || format!("{} の動く範囲で同じ所を 2 回以上通り、通る回数を数えきれないので、集合の長さを決められません（1 回だけ通る範囲にしてください）", c.letter);
+    if ranges.iter().any(|r| !(r.0.is_finite() && r.1.is_finite())) {
+        return Err(lost());
+    }
+    let programs = point.iter().map(|e| Program::compile_with(e, &[LETTER], x.params)).collect::<Result<Vec<_>, _>>()?;
+    let mut ts: Vec<f64> = Vec::new();
+    for (a, b) in ranges {
+        ts.extend((0..=GRID).map(|k| a + (b - a) * k as f64 / GRID as f64));
+    }
+    let on = places(&programs, &ts);
+    let size = on.iter().flatten().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    let seen = Visits { programs, ranges, ts, on, size };
+    let total = number(&x.scalar(&path)?, x.params).ok_or("曲線の長さを計算できません")?;
+    // 通る回数の変わらない区間に分ける（変わり目は 2 分法で。範囲の端と同じ点に来る所で変わるので、そこへそろえる）
+    let turns: Vec<f64> = ranges.iter().flat_map(|r| [r.0, r.1]).filter_map(|e| seen.all(e)).flatten().collect();
+    let mut parts: Vec<(f64, f64, usize)> = Vec::new();
+    for (a, b) in ranges {
+        let at = |k: usize| a + (b - a) * (k as f64 + 0.381_966) / PROBES as f64;
+        let mut last = (*a, at(0), seen.count(at(0)).ok_or_else(lost)?);
+        for k in 1..PROBES {
+            let n = seen.count(at(k)).ok_or_else(lost)?;
+            if n == last.2 {
+                last.1 = at(k);
+                continue;
+            }
+            // 1 点だけの交わりは、前後が同じ回数
+            if k + 1 < PROBES && seen.count(at(k + 1)) == Some(last.2) {
+                continue;
+            }
+            let (mut p, mut q) = (last.1, at(k));
+            for _ in 0..50 {
+                let m = 0.5 * (p + q);
+                if seen.count(m) == Some(last.2) { p = m } else { q = m }
+            }
+            let p = turns.iter().copied().find(|t| (t - p).abs() < 1e-6 * (1.0 + p.abs())).unwrap_or(p);
+            parts.push((last.0, p, last.2));
+            last = (p, at(k), n);
+        }
+        parts.push((last.0, *b, last.2));
+    }
+    let note = format!("道の長さ ∫‖γ′‖ は {}。同じ所を重ねて通るので、像の長さ（1 回だけ数える）とは違う", super::short(total));
+    // どこも同じ回数なら、道の長さ ÷ 回数
+    if let Some(n) = parts.first().map(|p| p.2).filter(|n| parts.iter().all(|p| p.2 == *n)) {
+        let expr = crate::diff::div(path, Expr::Num(n as f64));
+        return Ok(Mass { expr, value: total / n as f64, exact: true, notes: vec![format!("曲線の像の長さ（どの点も {n} 回ずつ通る）"), note] });
+    }
+    let mut value = 0.0;
+    for (a, b, n) in &parts {
+        let e = Expr::Binder { op: "int".into(), var: LETTER.into(), args: vec![Expr::Num(*a), Expr::Num(*b)], body: Box::new(speed.clone()) };
+        value += number(&x.scalar(&e)?, x.params).ok_or("曲線の長さを計算できません")? / *n as f64;
+    }
+    Ok(Mass { expr: Expr::Num(value), value, exact: false, notes: vec!["曲線の像の長さ（通る回数の変わり目は、数値で求めた）".into(), note] })
+}
+
+/// 標本の細かさと、通る回数を見る点の数
+const GRID: usize = 2000;
+const PROBES: usize = 61;
+
+fn places(programs: &[Program], ts: &[f64]) -> Vec<Vec<f64>> {
+    programs
+        .iter()
+        .map(|p| {
+            let mut out = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+            p.eval_batch(&[ts], &mut out);
+            out.into_iter().map(crate::eval::as_real).collect()
+        })
+        .collect()
+}
+
 /// 同じ所を 2 回以上通るか: 決まった何点かについて、離れた文字の値で同じ点に来るかを見る（交わるだけの点には、まず当たらない）
 fn retraced(point: &[Expr], ranges: &[(f64, f64)], x: &Expander) -> bool {
-    const GRID: usize = 2000;
     const TRIES: usize = 16;
     let Ok(programs) = point.iter().map(|e| Program::compile_with(e, &[LETTER], x.params)).collect::<Result<Vec<_>, _>>() else { return false };
-    let at = |ts: &[f64]| -> Vec<Vec<f64>> {
-        programs
-            .iter()
-            .map(|p| {
-                let mut out = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
-                p.eval_batch(&[ts], &mut out);
-                out.into_iter().map(crate::eval::as_real).collect()
-            })
-            .collect()
-    };
+    let at = |ts: &[f64]| places(&programs, ts);
     let ranges: Vec<(f64, f64)> = ranges.iter().map(|r| (r.0.max(-1e3), r.1.min(1e3))).filter(|r| r.0 < r.1).collect();
     let mut ts: Vec<f64> = Vec::new();
     for (a, b) in &ranges {

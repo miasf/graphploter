@@ -127,6 +127,30 @@ impl Line<'_, '_> {
                 }
                 curves.push(flat);
             }
+            Kind::Increment { name, f, weight } => {
+                // 見えている範囲の、密度と点の重み
+                let seen = SetE::Interval { lo: num(self.lo), hi: num(self.hi), lo_open: false, hi_open: false };
+                let own = super::increment::parts(&mut Meter { x }, name, f, weight, &seen).map(|l| l.parts).unwrap_or_default();
+                for q in own {
+                    let (cs, points) = self.part(&q, x);
+                    curves.extend(cs.into_iter().filter(|_| p.on.is_none()).map(|l| l.into_iter().map(|[x, y]| [x, c * y]).collect()));
+                    atoms.extend(points.into_iter().filter(|a| inside(a.0)).map(|(x, w)| (x, c * w)));
+                    // 制限した測度は、密度を制限の集合の上だけに
+                    if let (Some(on), true) = (&p.on, matches!(q.kind, Kind::Density(_))) {
+                        let (cs, _) = self.part(&q.clone().within(on), x);
+                        curves.extend(cs.into_iter().map(|l| l.into_iter().map(|[x, y]| [x, c * y]).collect()));
+                    }
+                }
+            }
+            Kind::Similar { maps, weight, .. } => {
+                // 写しの行き先ごとの、大きさ ÷ 幅の帯
+                let step = (self.hi - self.lo) / BINS as f64;
+                for (a, b, w) in super::selfsimilar::cells(maps, self.row.params, step).into_iter().filter(|s| s.1 >= self.lo && s.0 <= self.hi && inside(0.5 * (s.0 + s.1))) {
+                    let g = exprs::values(weight, "x", &[0.5 * (a + b)], self.row.params).map_or(1.0, |v| v[0]);
+                    let y = c * g * w / (b - a);
+                    curves.push(vec![[a, y], [b, y]]);
+                }
+            }
             Kind::Image { map, of } => {
                 // もとの密度の標本を写して、帯ごとに集める（点の重みは写してある）
                 let mut bins = vec![0.0; BINS];
@@ -305,6 +329,8 @@ fn describe(m: &Measure) -> String {
             Kind::Points { .. } => add("終わりの無い列の点の重み"),
             Kind::Count => add("数える測度"),
             Kind::Cdf { .. } => add("区間の大きさで決めた測度"),
+            Kind::Increment { name, .. } => add(&format!("{name} の増分")),
+            Kind::Similar { .. } => add("自己相似な測度"),
             Kind::Image { .. } => add("写した測度"),
             Kind::Product(..) => add("積の測度"),
         }
@@ -349,6 +375,14 @@ pub(super) fn measure_scene(row: &Row, m: &Measure, name: &str) -> Result<Scene,
             painted(&mut s, row, &p.fills, Role::Main, DENSITY);
             s.line(Layer::new(Role::Main, &p.tops).named(DENSITY));
             layers(&mut s, &line, &atoms, Role::Main);
+            for p in &m.parts {
+                if let Kind::Similar { name, maps, .. } = &p.kind {
+                    if let Ok((sys, _)) = super::selfsimilar::system(maps, row.params) {
+                        s.note(super::selfsimilar::nature_note(name, &sys));
+                        s.note("帯の高さは、写しの行き先ごとの大きさ ÷ 幅です（細かくするほど高くなり、密度には落ち着きません）");
+                    }
+                }
+            }
             if m.parts.iter().any(|p| matches!(p.kind, Kind::Image { .. })) {
                 s.note("写した測度の密度は、標本を帯に集めた見積もりです（大きさの計算には使いません）");
             }

@@ -57,15 +57,45 @@ fn delta_point(name: &str) -> Option<f64> {
     }
 }
 
+/// 増分の測度の名前 `mu_F` の F
+fn increment_name(name: &str) -> Option<&str> {
+    name.strip_prefix("mu_").filter(|f| f.chars().next().is_some_and(char::is_alphabetic))
+}
+
+/// `dF`・`dF(x)` で終わる項の、係数の文と F（`function` は、1 変数の関数として決めた名前か）
+fn increment_term<'t>(term: &'t str, function: &dyn Fn(&str) -> bool) -> Option<(&'t str, String)> {
+    let t = term.trim_end();
+    let bare = t.strip_suffix(')').and_then(|t| t.rsplit_once('(')).filter(|(_, v)| v.trim().len() == 1 && v.trim().starts_with(|c: char| c.is_ascii_lowercase())).map_or(t, |(h, _)| h).trim_end();
+    let (head, name) = t[..bare.len()].char_indices().rev().filter(|(_, c)| *c == 'd').find_map(|(k, _)| {
+        let name = unwritten(bare[k + 1..].trim());
+        let word = !name.is_empty() && name.chars().all(char::is_alphanumeric);
+        (word && function(&name)).then(|| (&t[..k], name))
+    })?;
+    // `add F` のような、名前の途中の d ではない
+    let apart = !head.ends_with(|c: char| c.is_alphabetic() || c == '{' || c == '_') || head.ends_with(' ') || head.chars().last().is_some_and(|c| matches!(c, 'x' | 'y' | 'z')) && !head.trim_end_matches(['x', 'y', 'z']).ends_with(char::is_alphabetic);
+    apart.then_some((head, name))
+}
+
+/// 行に、1 変数の関数 `name(x)=…` の定義があるか
+fn defined_function(name: &str, known: &Known) -> bool {
+    !known.params.contains_key(name)
+        && known.lines.iter().any(|l| {
+            let head = l.split_once('=').and_then(|(l, _)| l.trim().strip_suffix(')')).and_then(|l| l.split_once('('));
+            head.is_some_and(|(h, v)| unwritten(h) == name && v.trim().chars().count() == 1)
+        })
+}
+
 /// 式の形が測度か（`free` は、決めていない λ などの名前か・測度の行の名前か）
 fn shaped(e: &Expr, free: &dyn Fn(&str) -> bool) -> bool {
     let go = |e: &Expr| shaped(e, free);
     match e {
         Expr::Var(n) => free(n),
+        Expr::Index { name, index } => free(name) && super::compare::part_name(index).is_some(),
         Expr::Neg(a) => go(a),
         Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => go(a) && go(b),
         Expr::Bin(BinOp::Mul, a, b) => go(a) != go(b),
         Expr::Bin(BinOp::Div, a, b) => go(a) && !go(b),
+        Expr::Binder { op, .. } if op == "increment" => true,
         Expr::Binder { op, body, .. } => op == "sum" && go(body),
         Expr::Op { op, args } => match op.as_str() {
             "pointmass" => true,
@@ -104,7 +134,8 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
         let name = name_of(name).filter(fresh)?;
         let mut parts = split_outside(right, ',')?.into_iter().map(|a| a.text);
         let density = parts.next()?;
-        return has_differential(&density).then(|| (name, Held::Densities(density, parts.collect())));
+        let increment = || terms(&density, &|n| defined_function(n, known)).iter().any(|t| matches!(t.1, Some(Differential::Increment(_))));
+        return (has_differential(&density) || increment()).then(|| (name, Held::Densities(density, parts.collect())));
     }
     // μ((a,b]) = …・μ(A) = …
     if let Some((head, inner)) = left.strip_suffix(')').and_then(|l| l.split_once('(')) {
@@ -130,7 +161,7 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
         return (letter && fresh(&set.to_string()) && measured).then(|| (name, Held::SetFunction(set.into(), right.into())));
     }
     // μ = 測度の式
-    let quick = ["lambda", "count", "delta", "@pointmass", "@restrict", "_(*)", "{P_"].iter().any(|m| right.contains(m)) || known.claims.iter().any(|c| c.label == super::LABEL);
+    let quick = ["lambda", "count", "delta", "@pointmass", "@restrict", "_(*)", "{P_", "{mu_"].iter().any(|m| right.contains(m)) || known.claims.iter().any(|c| c.label == super::LABEL);
     if !quick {
         return None;
     }
@@ -139,6 +170,7 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
     let free = |n: &str| match n {
         "lambda" | "count" => !taken(n, line, known),
         n if delta_point(n).is_some() => !taken(n, line, known) && !known.params.contains_key("delta"),
+        n if increment_name(n).is_some_and(|f| defined_function(f, known)) => !taken(n, line, known) && !known.params.contains_key(n),
         n if n.starts_with("P_") => known.claims.get(&n[2..]).is_some() && !known.params.contains_key(n),
         n => known.claims.get(n).is_some_and(|c| c.label == super::LABEL),
     };
@@ -153,10 +185,11 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
 /// 測度らしいものが、決めていない λ・μ・ν・m のほかに無い式か（δ・#・写像・制限・積が無い）
 pub(super) fn only_lebesgue(e: &Expr) -> bool {
     match e {
-        Expr::Var(n) => LEBESGUE.contains(&n.as_str()) || !(n == "count" || n.starts_with("P_") || delta_point(n).is_some()),
+        Expr::Var(n) => LEBESGUE.contains(&n.as_str()) || !(n == "count" || n.starts_with("P_") || delta_point(n).is_some() || increment_name(n).is_some()),
         Expr::Neg(a) => only_lebesgue(a),
         Expr::Bin(_, a, b) => only_lebesgue(a) && only_lebesgue(b),
         Expr::Op { op, .. } => !matches!(op.as_str(), "pointmass" | "pushforward" | "restrict" | "compose" | "cross" | "absmeasure" | "posmeasure" | "negmeasure"),
+        Expr::Binder { op, .. } if op == "increment" => false,
         Expr::Binder { body, .. } => only_lebesgue(body),
         _ => true,
     }
@@ -164,7 +197,7 @@ pub(super) fn only_lebesgue(e: &Expr) -> bool {
 
 /// 微分の書き方（`dx`・`d {lambda}`）で終わる項があるか
 fn has_differential(text: &str) -> bool {
-    terms(text).iter().any(|t| t.1.is_some())
+    terms(text, &|_| false).iter().any(|t| t.1.is_some())
 }
 
 /// 項の微分: 長さ・面積の次元か、測度の式の文
@@ -172,10 +205,12 @@ fn has_differential(text: &str) -> bool {
 enum Differential {
     Plain(usize),
     Of(String),
+    /// 関数の増分 $dF$
+    Increment(String),
 }
 
 /// $d\mu$ の右辺を項に分ける: 係数の文と、微分（無ければ、測度の式の項）
-fn terms(text: &str) -> Vec<(String, Option<Differential>)> {
+fn terms(text: &str, function: &dyn Fn(&str) -> bool) -> Vec<(String, Option<Differential>)> {
     let mut out = Vec::new();
     let mut from = 0;
     let mut depth = 0i32;
@@ -195,7 +230,8 @@ fn terms(text: &str) -> Vec<(String, Option<Differential>)> {
     cuts.push(text.len());
     for k in cuts {
         let part = text[from..k].trim();
-        if let Some((c, d)) = differential(part) {
+        let increment = || increment_term(part, function).map(|(c, f)| (c.trim().to_string(), Differential::Increment(f)));
+        if let Some((c, d)) = increment().or_else(|| differential(part)) {
             out.push((c, Some(d)));
             from = k;
         } else if k == text.len() && !part.is_empty() {
@@ -236,6 +272,12 @@ fn parse(text: &str) -> Result<Expr, String> {
 fn of_name(x: &mut Expander, name: &str) -> Result<Measure, String> {
     let claim = x.defs.views.used(name, x.params).ok_or("内部エラー: 測度の名前")?;
     let held = claim.data.as_ref().and_then(|d| d.downcast_ref::<Held>()).ok_or("内部エラー: 測度の行の形")?;
+    // 自分を使う自己相似の等式 μ = ½f_*μ + ½g_*μ（文書 41 の CG1）
+    if let Held::Terms(text) = held {
+        if let Some(m) = super::selfsimilar::of_equation(x, name, &parse(text)?)? {
+            return Ok(m);
+        }
+    }
     if INSIDE.with(|s| s.borrow().iter().any(|n| n == name)) {
         return Err(format!("測度 {name} の定義が、自分自身を使っています"));
     }
@@ -251,7 +293,8 @@ pub(super) fn of_held(x: &mut Expander, held: &Held) -> Result<Measure, String> 
         Held::Terms(text) => of_expr(x, &parse(text)?),
         Held::Densities(text, conds) => {
             let mut out = Measure::default();
-            for (coefficient, d) in terms(text) {
+            let functions = |n: &str| crate::expand::function_arity(n) == Some(1);
+            for (coefficient, d) in terms(text, &functions) {
                 let Some(d) = d else {
                     out = out.plus(of_expr(x, &parse(&coefficient)?)?);
                     continue;
@@ -265,6 +308,7 @@ pub(super) fn of_held(x: &mut Expander, held: &Held) -> Result<Measure, String> 
                 let base = match d {
                     Differential::Plain(k) => Measure::of(Kind::Density(num(1.0)), k),
                     Differential::Of(name) => of_expr(x, &parse(&name)?)?,
+                    Differential::Increment(f) => super::increment::of_name(x, &f)?,
                 };
                 out = out.plus(weighted(x, base, &g)?);
             }
@@ -278,7 +322,14 @@ pub(super) fn of_held(x: &mut Expander, held: &Held) -> Result<Measure, String> 
             }
             Ok(out.on(&place(Formula::And(all), dim)))
         }
-        Held::Cdf(ends, text, open) => Ok(Measure::of(Kind::Cdf { ends: ends.clone(), size: parse(text)?, open: *open }, 1)),
+        Held::Cdf(ends, text, open) => match parse(text)? {
+            // C(b) − C(a) の C がカントール関数を使うなら、増分の測度
+            Expr::Bin(BinOp::Sub, b, a) if matches!((&*a, &*b), (Expr::Apply { name: f, primes: 0, args: p }, Expr::Apply { name: g, primes: 0, args: q }) if f == g && *p == [var(&ends[0])] && *q == [var(&ends[1])] && super::increment::is_singular(x, f)) => {
+                let Expr::Apply { name, .. } = *a else { return Err("内部エラー: 分布関数の形".into()) };
+                super::increment::of_name(x, &name)
+            }
+            size => Ok(Measure::of(Kind::Cdf { ends: ends.clone(), size, open: *open }, 1)),
+        },
         Held::SetFunction(set, text) => of_set_function(x, set, &parse(text)?),
     }
 }
@@ -351,6 +402,7 @@ fn weighted(x: &mut Expander, m: Measure, g: &Expr) -> Result<Measure, String> {
             Kind::Density(h) => *h = mul(g.clone(), h.clone()),
             Kind::Point(a) => p.scale = mul(at(a), p.scale.clone()),
             Kind::Points { weight, at: a, .. } => *weight = mul(at(a), weight.clone()),
+            Kind::Increment { weight, .. } | Kind::Similar { weight, .. } => *weight = mul(g.clone(), weight.clone()),
             _ => return Err("密度を掛けられるのは、λ・点の重みと、その和の測度です".into()),
         }
     }
@@ -378,11 +430,23 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
             if let Some(name) = n.strip_prefix("P_") {
                 return distribution(x, name);
             }
+            if let Some(f) = increment_name(n).filter(|f| x.defs.get(n).is_none() && super::increment::is_function(x, f)) {
+                return super::increment::of_name(x, f);
+            }
             if LEBESGUE.contains(&n.as_str()) && x.defs.get(n).is_none() {
                 let assumed = matches!(n.as_str(), "mu" | "nu").then(|| if n == "mu" { "μ".to_string() } else { "ν".to_string() });
                 return Ok(Measure { assumed, ..Measure::lebesgue() });
             }
+            // F(dx) は、関数 F の増分
+            if super::increment::is_function(x, n) {
+                return super::increment::of_name(x, n);
+            }
             Err(format!("測度 {n} を決める行がありません（{n} = 2λ + 3δ_1 のような行を足してください）"))
+        }
+        // ルベーグ分解の部分 ν_ac・ν_s（文書 41 の CG1）
+        Expr::Index { name, index } if super::compare::part_name(index).is_some() => {
+            let m = of_expr(x, &var(name))?;
+            super::compare::part(x, &m, super::compare::part_name(index).unwrap_or_default())
         }
         Expr::Neg(a) => Ok(of_expr(x, a)?.scaled(&num(-1.0))),
         Expr::Bin(BinOp::Add, a, b) => Ok(of_expr(x, a)?.plus(of_expr(x, b)?)),
@@ -433,6 +497,7 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
             _ => not(),
         },
         Expr::Binder { op, var: n, args, body } if op == "sum" => sum(x, n, args, body),
+        Expr::Binder { op, var: v, body, .. } if op == "increment" => super::increment::of_binder(x, v, body),
         _ => not(),
     }
 }
@@ -444,7 +509,7 @@ pub(super) fn is_measure(x: &Expander, e: &Expr) -> bool {
             return false;
         }
         x.defs.views.get(n).is_some_and(|c| c.label == super::LABEL)
-            || (x.defs.get(n).is_none() && (LEBESGUE.contains(&n) || n == "count" || delta_point(n).is_some() || n.strip_prefix("P_").is_some_and(|r| x.defs.views.get(r).is_some())))
+            || (x.defs.get(n).is_none() && (LEBESGUE.contains(&n) || n == "count" || delta_point(n).is_some() || n.strip_prefix("P_").is_some_and(|r| x.defs.views.get(r).is_some()) || increment_name(n).is_some_and(|f| super::increment::is_function(x, f))))
     })
 }
 
@@ -614,14 +679,24 @@ fn of_set_function(x: &mut Expander, set: &str, e: &Expr) -> Result<Measure, Str
 mod tests {
     use super::*;
 
+    fn split(t: &str) -> Vec<(String, Option<Differential>)> {
+        terms(t, &|n| matches!(n, "F" | "g"))
+    }
+
     #[test]
     fn differentials_are_split() {
-        let t = terms("e^(-x)dx+3 {delta}_1");
+        let t = split("e^(-x)dx+3 {delta}_1");
         assert_eq!(t, [("e^(-x)".to_string(), Some(Differential::Plain(1))), ("+3 {delta}_1".to_string(), None)]);
-        assert_eq!(terms("1+x dx"), [("1+x".to_string(), Some(Differential::Plain(1)))]);
-        assert_eq!(terms("e^(-x^(2)-y^(2)) dx dy")[0].1, Some(Differential::Plain(2)));
-        assert_eq!(terms("2 d {lambda}"), [("2".to_string(), Some(Differential::Of("{lambda}".into())))]);
-        assert_eq!(terms("x d mu"), [("x".to_string(), Some(Differential::Of("mu".into())))]);
+        assert_eq!(split("1+x dx"), [("1+x".to_string(), Some(Differential::Plain(1)))]);
+        assert_eq!(split("e^(-x^(2)-y^(2)) dx dy")[0].1, Some(Differential::Plain(2)));
+        assert_eq!(split("2 d {lambda}"), [("2".to_string(), Some(Differential::Of("{lambda}".into())))]);
+        assert_eq!(split("x d mu"), [("x".to_string(), Some(Differential::Of("mu".into())))]);
         assert!(!has_differential("2+x"));
+        // 決めた関数の増分
+        let f = |n: &str| Some(Differential::Increment(n.into()));
+        assert_eq!(split("dF"), [(String::new(), f("F"))]);
+        assert_eq!(split("x dF(x)+2dx"), [("x".to_string(), f("F")), ("+2".to_string(), Some(Differential::Plain(1)))]);
+        assert_eq!(split("2dg-3 dF"), [("2".to_string(), f("g")), ("-3".to_string(), f("F"))]);
+        assert_eq!(split("dG")[0].1, None);
     }
 }

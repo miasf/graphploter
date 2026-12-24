@@ -1977,7 +1977,7 @@ impl Parser<'_> {
                 return Ok(e);
             }
             // 集合を取る名前 length(A)・area(A)・outercontent(A)（数の引数なら、今までどおり決めていない名前）
-            if self.takes_set(&name) && self.set_like(self.i) {
+            if self.takes_set(&name) && (self.set_like(self.i) || self.image_like(self.i)) {
                 if let Some(e) = self.notation_op(&name)? {
                     return Ok(e);
                 }

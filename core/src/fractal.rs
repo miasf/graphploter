@@ -706,7 +706,7 @@ fn first_arg_text(source: &str) -> Option<String> {
 fn not_holomorphic(f: crate::functions::Func) -> bool {
     use crate::functions::Func::*;
     matches!(f, Abs | Floor | Ceil | Round | Sign | Heaviside | Dirac | Mod | Min | Max | Re | Im | Conj | Arg | Gcd | Lcm | Totient | ModInv | Stirling2 | IsPrime | Moebius | Mangoldt | DivisorSigma | PrimeOmega
-        | PrimeBigOmega | PrimePi | LegendreSymbol | JacobiSymbol)
+        | PrimeBigOmega | PrimePi | Cantor | LegendreSymbol | JacobiSymbol)
 }
 
 /// 行 `@newton(f, N)`（文書 3 の F3）の関数と回数から、規則・初項・$f$ の式を作る（定義は [`crate::expand::install`] したもの）。

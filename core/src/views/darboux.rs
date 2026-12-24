@@ -1345,6 +1345,15 @@ fn weighted(x: &mut Expander, f: &Expr, g: &Expr, var: &str, a: &Expr, b: &Expr)
     if a == b {
         return Ok(Outcome { value: 0.0, form: Some(num(0.0)), notes: vec!["区間の長さが 0".into()] });
     }
+    // カントール関数の増分は、自己相似の式から（文書 41 の CG1）。残りの g は今までどおり
+    let (own, whole_f) = (applied(x, g, var), applied(x, f, var));
+    if let Some(found) = super::measure::singular_increment(x, &whole_f, &own, var, [&ea, &eb]) {
+        let (part, rest) = found?;
+        let more = if rest.uses_var(var) { weighted(x, f, &rest, var, &ea, &eb)? } else { Outcome { value: 0.0, form: Some(num(0.0)), notes: Vec::new() } };
+        let value = part.value + more.value;
+        let form = more.form.filter(|_| part.exact).map(|e| crate::diff::add(part.expr, e)).map(|e| if back { Expr::Neg(Box::new(e)) } else { e });
+        return Ok(Outcome { value: if back { -value } else { value }, form, notes: part.notes.into_iter().chain(more.notes).collect() });
+    }
     let w = weight(x, g, var, a, b)?;
     let f = applied(x, f, var);
     let list = parts(x, &f, var, a, b)?;
@@ -1405,7 +1414,7 @@ fn weighted(x: &mut Expander, f: &Expr, g: &Expr, var: &str, a: &Expr, b: &Expr)
         let (Some(p), Some(q), true) = (p, q, smooth) else { return Err("∫ f dg の値を、数値では決められません".into()) };
         let (fa, fb) = (constant(x, &edge(&f, &ea))?, constant(x, &edge(&f, &eb))?);
         let d = crate::diff::diff(&list[0].e, var)?;
-        let rest = constant(x, &int(var, ea, eb, crate::diff::mul(w.e.clone(), d)))?;
+        let rest = constant(x, &int(var, ea.clone(), eb.clone(), crate::diff::mul(w.e.clone(), d)))?;
         let (Some(fa), Some(fb), Some(rest)) = (fa, fb, rest) else { return Err("∫ f dg の値を、数値では決められません".into()) };
         value = fb * q - fa * p - rest;
         whole = false;
@@ -1419,11 +1428,31 @@ fn weighted(x: &mut Expander, f: &Expr, g: &Expr, var: &str, a: &Expr, b: &Expr)
             (false, n) => format!("g の跳び {n} 個の f × 跳びの大きさ"),
         });
     }
+    notes.extend(outer_jump(x, &own, var, [&ea, &eb]));
     if list[0].shape.bounds() != (Some(true), Some(true)) {
         notes.push("f が有界でないか、決められないので、広義の積分として".into());
     }
     let form = whole.then(|| sum(items)).map(|e| if back { Expr::Neg(Box::new(e)) } else { e });
     Ok(Outcome { value: if back { -value } else { value }, form, notes })
+}
+
+/// $\int_a^bf\,dg$ は $[a,b]$ の中での g の動きだけを足す。端で g が範囲の外へも跳んでいれば、集合 $[a,b]$ の上の積分とは違うことを言う（文書 41 の D2）
+fn outer_jump(x: &mut Expander, g: &Expr, var: &str, ends: [&Expr; 2]) -> Option<String> {
+    let g = crate::expand::isolated(|| x.scalar(g)).ok()?;
+    if !super::onesided::jumps(&g, var) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (at, right) in ends.into_iter().zip([false, true]) {
+        let outside = super::onesided::at_number(&g, var, at, right, x.params).ok().and_then(|e| super::measure::number(&e, x.params));
+        let own = super::onesided::settled(&put(&g, var, at), x.params).and_then(|e| super::measure::number(&e, x.params));
+        let (Some(p), Some(q), Some(at)) = (outside, own, super::measure::number(at, x.params)) else { continue };
+        let d = if right { p - q } else { q - p };
+        if tiny(d, p.abs().max(q.abs())) != 0.0 {
+            out.push(format!("x = {} の{}側の跳び {}", told(at), if right { "右" } else { "左" }, told(d)));
+        }
+    }
+    (!out.is_empty()).then(|| format!("∫_a^b では、範囲の外へ出る {} は入らない（入れるなら、∫ の下に集合 [a, b] を書く）", out.join("・")))
 }
 
 /// $\overline{\int}f\,dg$・$\underline{\int}f\,dg$（g が増えるとき）

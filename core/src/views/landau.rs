@@ -600,6 +600,10 @@ impl Ratio {
 /// 漸近の主張の行の絵と答え
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
+    // ν ≪ μ が測度どうしなら、絶対連続（文書 41 の CG1）
+    if super::measure::relates(text, row.params) {
+        return Ok(Shaped::No);
+    }
     if !(text.starts_with(TOWARD) || text.starts_with(LESS) || text.contains('∼') || mentions(text)) {
         return Ok(Shaped::No);
     }

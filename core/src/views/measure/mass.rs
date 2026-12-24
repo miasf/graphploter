@@ -34,6 +34,10 @@ pub enum Kind {
     Count,
     /// 分布関数: 区間の大きさの式 `size`（変数 `ends` の 2 つが端。`open` は、その区間の左・右の端を含まないか）
     Cdf { ends: [String; 2], size: Expr, open: [bool; 2] },
+    /// 関数の増分 $w\,dF$（`f` は展開した $x$ の式。測る集合が決まってから、密度と点の重みに分ける。[`super::increment`]）
+    Increment { name: String, f: Expr, weight: Expr },
+    /// 自己相似な測度（カントール関数の増分など）に `weight` を掛けたもの。`maps` は写し $rt+b$ と重み $p$ の組（[`super::selfsimilar`]）
+    Similar { name: String, maps: Vec<super::selfsimilar::Fold>, weight: Expr },
     /// 写した測度: 写像の成分（変数は [`COORDS`]）と、もとの測度
     Image { map: Vec<Expr>, of: Box<Measure> },
     /// 積 $\mu \times \nu$（密度どうし・点どうしは、密度・点に直してある）
@@ -61,6 +65,12 @@ pub struct Measure {
 impl Part {
     pub fn new(kind: Kind, dim: usize) -> Part {
         Part { scale: num(1.0), kind, dim, on: None }
+    }
+
+    /// 集合への制限
+    pub(super) fn within(mut self, s: &SetE) -> Part {
+        self.on = Some(meet(s, self.on.as_ref()));
+        self
     }
 }
 
@@ -224,6 +234,20 @@ impl<'a> Meter<'_, 'a> {
             Kind::Points { n, from, to, weight, at } => self.points(n, *from, *to, weight, at, &s)?,
             Kind::Count => self.count(&s, dim)?,
             Kind::Cdf { ends, size, open } => self.cdf(ends, size, *open, &s)?,
+            Kind::Increment { name, f, weight } => {
+                let low = super::increment::parts(self, name, f, weight, &s)?;
+                let mut out = self.measure(&Measure { parts: low.parts, assumed: None }, &s)?;
+                out.exact &= low.exact;
+                out.notes.splice(0..0, low.notes);
+                out
+            }
+            Kind::Similar { name, maps, weight } => match super::selfsimilar::plain(maps, weight, self.x.params)? {
+                Some(p) => self.part(&p, &s, dim)?,
+                None => {
+                    let g = self.x.scalar(weight)?;
+                    super::selfsimilar::mass(self, name, maps, &g, &s)?
+                }
+            },
             Kind::Image { map, of } => {
                 let k = of.dim().max(1);
                 self.measure(of, &pulled(map, &s, k))?
