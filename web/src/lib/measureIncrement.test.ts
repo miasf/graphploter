@@ -54,8 +54,8 @@ for (const [latex, want] of [
 ] as [string, string][]) {
   check(latex, text(latex), want)
 }
-// 小文字との積は、測度と読まない
-check('x(dx)', text(raw`\int_0^2x(dx)`).startsWith('誤り'), true)
+// 小文字との積は、測度と読まない（形式 x dx の積分）
+check('x(dx)', text(raw`\int_0^2x(dx)`), '@int({auto},0,2)(x(dx))')
 check('中身の中の密度', text(raw`\int_{[0,2]}\frac{d\nu}{d\mu}\,d\mu`), '@lebint([0,2]; mu)(@rnd(nu,mu))')
 
 if (failures > 0) throw new Error(`${failures} 件が合わない`)
