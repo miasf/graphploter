@@ -158,6 +158,9 @@ pub enum Func {
     /// 置換の計算 `@permute(何, n, σ, b)`（文書 35 の DT1。中身は [`crate::permutation`]）。利用者は名前で呼べない
     /// （$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を書き直して作る）。GPU では描かず、CPU で計算する
     Perm,
+    /// 条件で決めた整数の値 `@condint(番号, 引数…)`（文書 36 の RG5。中身は [`crate::implicit_maps::whole`]）。利用者は名前で呼べない。
+    /// GPU では描かず、CPU で計算する
+    CondInt,
 }
 
 /// 場合分け [`Func::Piece`] の引数（`n` 個。`get(i)` は i 番目の引数の実部）のうち、選ばれた値の番号。どの場合も成り立たなければ None
@@ -292,6 +295,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::RandAt, &[], &[]),
     (Func::MatVal, &[], &[]),
     (Func::Perm, &[], &[4]),
+    (Func::CondInt, &[], &[]),
     (Func::BAnd, &[], &[2]),
     (Func::BOr, &[], &[2]),
     (Func::BXor, &[], &[2]),
@@ -523,6 +527,10 @@ impl Func {
             (Func::LambertW, 1) => sp::lambert_w(0.0, x[0]),
             (Func::RandAt, 7) => crate::views::random::rand_at(x),
             (Func::MatVal, n) if n > 3 => crate::views::subspaces::values::at_complex(x),
+            (Func::CondInt, n) if n > 1 => {
+                let real: Option<Vec<f64>> = x.iter().map(|z| (z.im == 0.0).then_some(z.re)).collect();
+                C::new(real.map_or(f64::NAN, |v| crate::implicit_maps::whole::value(&v)), 0.0)
+            }
             (Func::Perm, 4) => {
                 let args: Vec<f64> = x.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
                 r(crate::permutation::value(&args).unwrap_or(f64::NAN))

@@ -457,6 +457,7 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
         }
         // 0・1 だけの演算（文書 32 の BA1）: 式の全体なら差分（[`diff_n_marked`]）。ほかの式の一部では、傾きが無い
         Expr::Call(f, _) if crate::value_logic::is_op(*f) => return Err("∧・∨・⊕・¬ の値は 0・1 の点だけにあるので、ほかの式と混ぜては微分できません（式の全体が ∧・∨・⊕・¬ なら、差分 f(0) ⊕ f(1) になります）".into()),
+        Expr::Call(Func::CondInt, _) => return Err("整数の値の写像は、文字では微分できません".into()),
         Expr::Call(Func::Perm, _) => return Err("置換の値は番号だけで決まるので、番号の文字では微分できません".into()),
         Expr::Call(f, args) => {
             match (f, args.as_slice()) {

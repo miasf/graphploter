@@ -81,3 +81,22 @@ function matrixGhosts(info: string): string[] {
   const count = shown ? shown[1].split(' = ').length - 1 : Math.round(Number(letters?.[1] ?? 0) / (n * n))
   return [Array.from({ length: Math.min(4, Math.max(1, count)) }, () => 'A = [[−1, 0, 0], [0, −1, 0], [0, 0, −1]]').join('、')]
 }
+
+/** 条件で決める写像の行の説明（core/src/implicit_maps/say.rs。文書 36 の RG5） */
+const CONDITION_RE = /^([^\s（]+)(?: の定義: | は 1 つに決まりません| の条件を満たす )/
+/** 行ごとの、前に出た説明（長いもの） */
+const conditionSeen = new Map<number, string>()
+
+/**
+ * 条件で決める写像の行の、説明の高さを取る写し。「y ≥ 0 を足す」を押す・スライダーを動かすと、4 通りの答えの間で長さが変わるので、
+ * その行で前に出た長い説明と、スライダーを使う行なら 2 つ以上ある例の説明の高さにする。ちがう行は undefined
+ */
+export function conditionGhosts(id: number, info: string | undefined, sliders: string[]): string[] | undefined {
+  const m = info ? CONDITION_RE.exec(info) : null
+  if (!info || !m) return undefined
+  const seen = conditionSeen.get(id)
+  if (!seen || seen.length < info.length) conditionSeen.set(id, info)
+  const long = `${m[1]} は 1 つに決まりません（y が 2 つ以上ある x がある。x = −4 のとき y は 約 −1.234567、約 −0.123456、約 1.234567） · 1,000 個の点 · 100 ms`
+  const out = [...(seen && seen !== info ? [seen] : []), ...(sliders.length > 0 ? [long] : [])]
+  return out.length > 0 ? out : undefined
+}

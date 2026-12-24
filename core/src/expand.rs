@@ -3801,6 +3801,19 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
             // 漸化式の番号を進める節（中身は展開済み）も
             Expr::Binder { op, .. } if op == crate::orbit::OP => Val::S(e.clone()),
+            // 条件で決めた写像の値（文書 36 の RG5）は、式で解けない写像の値の節に
+            Expr::Binder { op, var, args, body } if op == crate::relation::implicit::TEXT => {
+                use crate::relation::implicit::{MARKED, OP, SURE, VAR};
+                let own = if matches!(args.get(2), Some(Expr::Num(v)) if *v == MARKED) { SURE } else { VAR };
+                let body = self.scalar(&body.substitute(&|n| (n == var).then(|| Expr::Var(own.into()))))?;
+                let end = |a: &Expr| match a {
+                    Expr::Neg(b) => if let Expr::Num(v) = &**b { Some(Expr::Num(0.0 - v)) } else { None },
+                    Expr::Num(_) => Some(a.clone()),
+                    _ => None,
+                };
+                let args = args.iter().take(2).map(|a| end(a).ok_or("内部エラー: 条件で決めた値の範囲")).collect::<Result<Vec<_>, _>>()?;
+                Val::S(Expr::Binder { op: OP.into(), var: own.into(), args, body: Box::new(body) })
+            }
             // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
             Expr::Binder { op, .. } if op == crate::relation::implicit::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {

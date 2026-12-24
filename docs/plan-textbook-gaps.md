@@ -10,7 +10,7 @@
 | RG2 ベクトル解析（範囲に式をじかに・微分形式・未定乗数・偏微分の文） | 済み（2026-12-24） | 下の「記録」 |
 | RG3 数論の関数と、漸近の記法 | まだ | |
 | RG4 集合と関数の量（直径・像の等式・商・内積・全変動） | まだ | |
-| RG5 値の決まる写像を、条件で定義する（$y=f(x):\Leftrightarrow\varphi(x,y)$） | まだ。文書 35 の DT3 の後 | |
+| RG5 値の決まる写像を、条件で定義する（$y=f(x):\Leftrightarrow\varphi(x,y)$） | 済み（2026-12-24） | 下の「RG5」の記録 |
 
 共通の決まり:
 
@@ -159,3 +159,45 @@
 `wrong_values.rs` の、有限な平均に標本の ± が付くことを見ていた所は、密度の積分の値（$E[X^4]=3$ など）と比べる形に直した
 
 手元で見る式: $dX_t=-X_t\,dt+0.5\,dW_t$ と $X_0=1$・$X,Z\sim N(0,1)$ の $E[X+Z\mid X]$・$X\sim\operatorname{Cauchy}(0,1)$
+
+#### RG5
+
+（2026-12-24）
+
+**場所**
+
+- `core/src/implicit_maps.rs`: 入口 `open`（`generic::open` の頭）。条件の行を読み、答えに合わせてふつうの定義の行に替える。条件の行が無ければ、字の並びだけ見て帰る
+- `implicit_maps/real.rs`: 数から数への写像。`solve::isolate`・2 次式で解く → $F_y$ の符号と端の極限（`monotone`）→ 文の判定 `judge` の順
+- `implicit_maps/whole.rs`: 整数の値。条件から出る範囲の整数を全部調べる（`Func::CondInt`。GPU では描かず CPU で）
+- `implicit_maps/given.rs`・`points.rs`: 集合・点・行列を渡した値ごとに解く。候補は条件に入れて `judge` で確かめる
+- `implicit_maps/say.rs`: 4 通りの文・足す条件のボタン・定義の行。`views/condition_maps.rs`: 縦線の判定の絵
+- 画面: `latex.ts` の `conditionMap`・`params.ts` の `conditionMapName`。サンプルは `samples/views/conditionMaps.ts`（5 個）、キーは「:⇔」の長押し
+- テスト: `core/tests/condition_maps.rs`（12 個。短い名前との対と、2 つ以上・無い・断る例。無作為な条件 50 個の答えを、刻んで数えた根の数と比べるものも）・`web/src/lib/latexConditionMaps.test.ts`
+
+**決めたこと**
+
+- 根の節（文書 13 の RL9）に、値がいつも 1 つあると確かめた印を付け、`judge` が根を文字のまま使えるようにした。$\forall x\ g(x)^3+g(x)=x$ が真、$\forall x\ g(x)\ge0$ が偽と決まる
+- 厳密値: 多項式の、範囲の中のただ 1 つの根が分数なら、その分数（$g(10)=2$・$g(\frac58)=\frac12$）。分数でなければ数値だけ
+- $g(x):=\exists!y\dots$ を写像と読むのは、名前が小文字のときだけ。大文字の $P(x):=\exists!\dots$ は、今までどおり真偽の定義
+- $\forall x\in A\,(x\le u)\Rightarrow m\le u$ の括弧は、条件の行の中でだけ、$\forall$ の中身の全体と読む（ほかの行の読みは、今までどおり中身が終わりまで続く）
+- 値の文字が大文字・太字なら引数と同じ形（点なら点、行列なら行列）、小文字なら数
+- 整数の写像は、見本の引数（1 から）を全部調べ、「調べた…では 1 つ」と範囲を書く。全部の引数で 1 つとは、`judge` で決まったときだけ言う。使うときは、渡した値で 1 つかを確かめる
+
+**確かめたこと**（クラウド）
+
+- core の全体（nextest・fasttest）: 4,742 個のうち 4,740 個が通った。落ちた 2 個（`determinants_by_size`・`the_letter_i_is_an_index_in_a_definition`）は、この変更の前から落ちている。
+  `npm test` は 204 ファイル全部、`npm run check` は誤り 0
+- サンプルとテストの中の式 10,006 行の図と種類の文を、変更の前後で比べた（`row_digest`）。違った 163 行は、前の版どうしで 2 回流しても毎回違う行
+- 無作為に作った条件 50 個で、「1 つに決まる」という答えと、刻んで数えた根の数に食い違いは無い
+- Chrome（ソフトウェアの描画）の幅 1400・390 で、「y ≥ 0 を足す」を押す前後・スライダーで決まり方が変わる前後の、行の位置を測って同じにした。サンプルは 5 個のうち 4 個を 1400 で、2 個を 390 で撮って見た
+- 重いのは、決められずに終わる条件（$\lvert y\rvert$ と三角関数の混ざった等式など）。答えは覚えるので、同じ条件・同じ値では 1 回だけ
+
+**手元で見る式**: `y=g(x):\Leftrightarrow y^3+y=x` と `g(10)`・`y=k(x):\Leftrightarrow y^2=x` と `k(4)`・`y=k(x):\Leftrightarrow\cos y=x`（ボタン「0 ≤ y ≤ π」）・
+`y=g(x):\Leftrightarrow ye^y=x\land y\ge-1`・`y=g(x):\Leftrightarrow\int_0^y(1+t^2)dt=x`・`n=k(x):\Leftrightarrow n\in\mathbb N\land n^2\le x<(n+1)^2`
+
+**残したもの**
+
+- 集合・点・行列を渡す写像は、決まった値だけ渡せる（座標やスライダーでない文字の入った点は断る）。成分は分数に決まるものだけ。スライダーの点は動く
+- 集合を値にする写像（補集合など）は断る
+- $\forall x\forall y\ (x<y\Rightarrow g(x)<g(y))$ のように、根の値を 2 つ比べる文は「決められません」
+- 引数が 2 つ以上の写像には、縦線の絵を出さない（$z=g(x,y)$ の行で曲面は描ける）

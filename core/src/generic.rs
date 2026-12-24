@@ -202,6 +202,15 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(src) = opened {
         return Ok(Some(open(&src, rows, params)?.unwrap_or(src)));
     }
+    // 条件で決めた写像 `y=g(x):⇔…`（文書 36 の RG5）を、ふつうの定義に
+    match crate::implicit_maps::open(src, rows, params)? {
+        None => ordinary(src, rows, params),
+        Some(read) => Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read))),
+    }
+}
+
+/// [`open`] の、条件で決めた写像を定義に替えた後
+fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
     let (lettered, used) = letters::open(src, rows, params);
     let from = lettered.as_deref().unwrap_or(src);

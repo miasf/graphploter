@@ -121,8 +121,20 @@ function oneEditApart(a: string, b: string): boolean {
 }
 
 /** 計算エンジン用の式から、数列の定義の名前を取り出す。左辺の項にはべきが付くこともある。 */
+/** 計算エンジン用の文の、条件で決めた写像 `y=g(x):⇔…`・`g(x)=y:⇔…`・`g(x):=@unique(y)…` の名前（文書 36 の RG5）。ちがう行は null */
+export function conditionMapName(source: string): string | null {
+  const name = String.raw`(?:\{([\p{L}\p{N}_]+)\}|([\p{L}]+(?:_?\d+)?))\s*\([^()=]*\)`
+  const letter = String.raw`\{?[\p{L}\p{N}_]+\}?`
+  const m =
+    new RegExp(`^\\s*${letter}\\s*=\\s*${name}\\s*:⇔`, 'u').exec(source) ??
+    new RegExp(`^\\s*${name}\\s*(?:=\\s*${letter}\\s*:⇔|:=\\s*@unique\\()`, 'u').exec(source)
+  return m ? (m[1] ?? m[2]).replace(/_(?=\d)/, '') : null
+}
+
 /** 計算エンジン用の文の、文の定義 `Cont(f,a):⇔…`・`P:⇔…`・`P(x)⇔…` の名前（文書 31 の LF4）。定義の行でなければ null */
 export function statementName(source: string): string | null {
+  const map = conditionMapName(source)
+  if (map) return map
   const m = /^\s*(?:\{([\p{L}\p{N}_]+)\}|([\p{L}]+(?:_?\d+)?))\s*(\(\s*\{?[\p{L}\p{N}_]+\}?(?:\s*,\s*\{?[\p{L}\p{N}_]+\}?)*\s*\))?\s*(:?)⇔/u.exec(source)
   return m && (m[3] || m[4]) ? (m[1] ?? m[2]).replace(/_(?=\d)/, '') : null
 }

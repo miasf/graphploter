@@ -12,7 +12,8 @@
   import { definedElsewhere, isRuleAction } from './choiceRule'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
-  let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
+  /** held: 値の行の場所が、この下に取ってあるか（スライダーを使う行） */
+  let { item, held = false, onAction }: { item: PlotItem; held?: boolean; onAction: (a: SceneAction) => void } = $props()
   const scene = $derived(item.param ? null : (item.scene ?? null))
   /** 選んだ元の行の「取り方」のボタンは、今どれかが分かる並びにまとめて出す（ChoiceBar） */
   const rules = $derived(scene?.feature === 'choice' ? scene.actions.filter(isRuleAction) : [])
@@ -40,6 +41,33 @@
     }).filter((p) => p.text !== '')
   }
 
+  /** 条件で写像を決める行（使うだけの行は、説明が 1 行に収まるので、高さを取らない） */
+  const conditionRow = $derived(scene?.feature === 'condition_maps' && !!item.def)
+
+  /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` のときだけ） */
+  function hold(node: HTMLElement, on: boolean) {
+    let [width, tallest] = [0, 0]
+    const look = () => {
+      if (!on) return
+      if (node.clientWidth !== width) [width, tallest, node.style.minHeight] = [node.clientWidth, 0, '']
+      const h = node.getBoundingClientRect().height
+      if (h > tallest) {
+        tallest = h
+        node.style.minHeight = `${h}px`
+      }
+    }
+    const watch = new ResizeObserver(look)
+    watch.observe(node)
+    return {
+      update(next: boolean) {
+        on = next
+        if (!on) [tallest, node.style.minHeight] = [0, '']
+        else look()
+      },
+      destroy: () => watch.disconnect(),
+    }
+  }
+
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
     if (!scene) return []
@@ -60,13 +88,15 @@
   })
 </script>
 
+<!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
+<div use:hold={conditionRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
 {#if scene}
   {#if !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
-      {@const answer = scene.feature === 'axioms' && note.startsWith('$=')}
-      <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer>
+      {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
+      <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer class:over={answer && held && scene.feature === 'condition_maps'}>
         {#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}
       </p>
     {/each}
@@ -95,8 +125,28 @@
     </p>
   {/if}
 {/if}
+</div>
 
 <style>
+  /* 注の行（式の入った 1 行）に替わっても、同じ高さ */
+  .condition .actions {
+    margin-top: 12px;
+  }
+  .condition .answer {
+    height: 21px;
+    line-height: 21px;
+  }
+  /* 値の行のために取ってある場所の上に出す（場所を 2 つ取らない） */
+  .condition .answer.over {
+    position: relative;
+    top: 2px;
+    height: 0;
+    margin: 0;
+    overflow: visible;
+  }
+  .reserve {
+    min-height: 84px;
+  }
   .note {
     margin: 2px 0 0;
     font-size: 12px;

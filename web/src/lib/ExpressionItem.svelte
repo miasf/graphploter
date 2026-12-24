@@ -74,7 +74,7 @@
   import type { PaneFieldsView, PanePlaceView } from './paramPane'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
-  import { kindGhosts, kindText, truthGhosts } from './kindReserve'
+  import { conditionGhosts, kindGhosts, kindText, truthGhosts } from './kindReserve'
   import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
@@ -1275,7 +1275,7 @@
     if (item.unfinished && info && (busyInfo?.latex !== item.latex || busyInfo.info.length < info.length)) busyInfo = { latex: item.latex, info }
   })
   const infoGhosts = $derived(
-    kindGhosts(item.info, kindSeenLatex === item.latex) ?? truthGhosts(item.info, item.usedParams) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined),
+    kindGhosts(item.info, kindSeenLatex === item.latex) ?? truthGhosts(item.info, item.usedParams) ?? conditionGhosts(item.id, item.info, item.usedParams) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined),
   )
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [
@@ -2971,7 +2971,7 @@
     {#if !item.error && moreDims && moreDims <= MAX_DIMS}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}
-    <ViewNotes {item} onAction={onSceneAction} />
+    <ViewNotes {item} held={!!valueReserve} onAction={onSceneAction} />
     {#if asComplex}
       <!-- \{z\mid z^4=1\} の図は実数の集合のまま。押すと z\in\mathbb{C} を足す（式の欄より下なので、出ても欄・⚙ は動かない） -->
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => asComplex && onInput(asComplex.latex)}>{asComplex.label}</button>
