@@ -222,6 +222,21 @@ fn exact_equalities_of_measures() {
     holds(&["A=[0,2]", m, "mu(A)=((10)/(12))"], false);
     holds(&["B=⦃x∣0<x<1⦄", m, "mu(B)=((1)/(3))"], true);
     holds(&["B=⦃x∣0<x<1⦄", m, "mu(B)=((7)/(12))"], false);
+    // 集合の記号のある等式（前は「座標を使った式にしてください」と断っていた）
+    for (row, truth) in [
+        ("{lambda}([0,1]∪[2,3])=2", true),
+        ("{lambda}([0,1]∪[2,3])=3", false),
+        ("{lambda}(ℚ∩[0,1])=0", true),
+        ("{lambda}([0,1]∖ℚ)=0", false),
+        ("mu([0,1]∪[2,3])=((11)/(12))", true),
+        ("mu([0,1)∪[2,3])=((11)/(12))", false),
+        ("@lebint(ℝ; {dx}; x)(e^(-x^(2)))=sqrt(pi)", true),
+        ("@lebint(ℝ; {dx}; x)(e^(-x^(2)))=((7)/(4))", false),
+        ("@lebint([0,1]∪[2,3]; {dx}; x)(x)=3", true),
+        ("@lebint([0,1]∪[2,3]; {dx}; x)(x)=4", false),
+    ] {
+        holds(&[m, row], truth);
+    }
     holds(&["m={lambda}+sqrt(2){delta}_1", "m([0,2])=2+sqrt(2)"], true);
     holds(&["m={lambda}+sqrt(2){delta}_1", "m([0,2])=((17)/(5))"], false);
     holds(&["d mu=2x dx", "mu([0,1/2])=((1)/(4))"], true);
@@ -311,6 +326,9 @@ fn a_delta_of_a_function() {
     for row in ["@int(x,-∞,∞)(dirac (x^(2)-4)e^(x))", "@lebint(ℝ; {dx}; x)(dirac (x^(2)-4)e^(x))"] {
         near(&[row], want);
     }
+    // 等式（前は、ℝ のある文を集合の条件と読んで断っていた）
+    holds(&["@lebint(ℝ; {dx}; x)(dirac (x^(2)-4)e^(x))=((e^(2)+e^(-2))/(4))"], true);
+    holds(&["@lebint(ℝ; {dx}; x)(dirac (x^(2)-4)e^(x))=((e^(2)+e^(-2))/(2))"], false);
     // 片方の根だけの範囲
     near(&["@int(x,0,3)(dirac (x^(2)-4)e^(x))"], e2 / 4.0);
     is(&["@int(t,0,3)(t dirac (t^(2)-4))"], 0.5, r"\frac{1}{2}");

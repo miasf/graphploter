@@ -2533,6 +2533,8 @@ class Converter {
     let k = paren.next
     while (SPACES.has(this.toks[k] ?? '')) k++
     if (this.toks[k] !== '=') return
+    // 測度の値の等式 \mu_F([0,3]) = 4・\nu_1((0,1]) = 2 の集合は、読み飛ばさない（文書 41 の CG1）
+    if (/^\{(?:mu|nu|lambda|delta|P)(?:_\w+)?\}/.test(this.out.trim()) && lineSetText(paren.inner, false) !== null) return
     const names = splitTop(paren.inner, (t) => t === ',').every((p) => {
       const q = p.filter((t) => !SPACES.has(t))
       return q.length === 1 && (/^[A-Za-z]$/.test(q[0]) || greekEngineName(q[0]) !== null)

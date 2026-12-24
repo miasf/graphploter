@@ -1141,7 +1141,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 集合の記号が、集合を取る命令 μ(…)・|A|・length(…) の中だけにある、数の式の行か（論理式の行と読まない。`equation.rs` から）
 pub(crate) fn value_row(text: &str) -> bool {
-    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
+    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !text.contains("@lebint(") && !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
         return false;
     }
     let sized = |e: &Expr| {

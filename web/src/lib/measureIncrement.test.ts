@@ -43,6 +43,9 @@ for (const [latex, want] of [
   [raw`\frac{dy}{dx}`, '@diff(x) y'],
   [raw`\frac{dP}{dT}`, '@diff(T) P'],
   [raw`\frac{df}{dx}(3)`, '@at(@diff(x) f(x),x,3)'],
+  // 測度の値の等式（前は、名前の後ろの集合を定義の引数として読み飛ばしていた）
+  [raw`\mu_F([0,3])=4`, '{mu_F} ([0,3])=4'],
+  [raw`\nu_1((0,1])=2`, '{nu}_1((0,1])=2'],
   // ハウスドルフ測度
   [raw`\mathcal{H}^1(C)`, '{length}(C)'],
   [raw`\mathcal H^{1}\left(\gamma([0,4\pi])\right)`, '{length}({gamma} ([0,4 pi ]))'],
