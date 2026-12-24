@@ -469,14 +469,18 @@ fn sum(a: Expr, b: Expr) -> Expr {
     }
 }
 
-/// 向き (x, y)（0 でない）の偏角が、`lo` から `hi` まで（幅は 2π まで）に入る条件。端は (値, 式, 入るか)
-pub(super) fn wedge(x: &Expr, y: &Expr, lo: (f64, &Expr, bool), hi: (f64, &Expr, bool)) -> Formula {
+/// 向き (x, y)（0 でない）の偏角が、`lo` から `hi` まで（幅は 2π まで）に入る条件。端は (値, 式, 入るか)。
+/// `origin` は、半直線 1 本だけを除く条件を、原点では成り立つ形にするか（原点でない所では同じ）
+pub(super) fn wedge(x: &Expr, y: &Expr, lo: (f64, &Expr, bool), hi: (f64, &Expr, bool), origin: bool) -> Formula {
     let cone = Cone { re: x, im: y, nonzero: &Formula::True, exact: true };
     let width = hi.0 - lo.0;
     if width.abs() < 1e-12 {
         return and(vec![chain(cone.cross(lo.1, lo.0), Rel::Eq, ZERO), chain(ZERO, Rel::Lt, cone.dot(lo.1, lo.0))]);
     }
     if (width - 2.0 * PI).abs() < 1e-12 {
+        if origin {
+            return Formula::Not(Box::new(and(vec![chain(cone.cross(hi.1, hi.0), Rel::Eq, ZERO), chain(ZERO, Rel::Lt, cone.dot(hi.1, hi.0))])));
+        }
         return Formula::Not(Box::new(cone.ray(hi.1, hi.0)));
     }
     if width > PI + 1e-12 {

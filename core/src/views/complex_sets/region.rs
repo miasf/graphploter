@@ -1195,6 +1195,10 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
         (div(add(mul(sr.clone(), p.clone()), mul(si.clone(), q.clone())), size.clone()), div(sub(mul(sr, q), mul(si, p)), size))
     };
     let zero = and(vec![relation(x.clone(), Rel::Eq, ZERO), relation(y.clone(), Rel::Eq, ZERO)]);
+    // 条件は点 (p, q) で作り、後で x・y を入れる（原点でも同じ条件が正しければ、1 つにまとめる）
+    let point = (x, y);
+    let (x, y) = (var(" p"), var(" q"));
+    let put = |f: &Formula, (a, b): &(Expr, Expr)| substitute(f, &|w: &str| if w == " p" { Some(a.clone()) } else { (w == " q").then(|| b.clone()) });
     let square_size = add(square(&x), square(&y));
 
     // 偏角: 値の範囲の端（None は全部の向き）
@@ -1211,12 +1215,12 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
     if matches!(arc, Arc::Empty) {
         return Some(Formula::False);
     }
-    let toward = |back: bool| arc.contains(&x, &y, back);
+    let toward = |back: bool, origin: bool| arc.contains(&x, &y, back, origin);
 
     // 大きさ
     let mut out = Vec::new();
     match &radius {
-        None => out.push(and(vec![relation(square_size, Rel::Eq, Expr::Num(1.0)), toward(false)?])),
+        None => out.push(put(&and(vec![relation(square_size, Rel::Eq, Expr::Num(1.0)), toward(false, false)?]), &point)),
         Some((n, a, b)) => {
             // ρ から r へ
             let back = |rho: Expr| div(sub(if exp { call(Func::Ln, rho) } else { rho }, b.clone()), a.clone());
@@ -1262,13 +1266,17 @@ fn polar(im: &Image, u: &Expr, v: &Expr) -> Option<Formula> {
                 let r = back(ZERO);
                 settled(and(on_radius.iter().map(|f| substitute(f, &|w: &str| (w == n).then(|| r.clone()))).collect()))
             };
-            let mut away = vec![and(vec![at(false)?, toward(false)?])];
+            let center = origin == Formula::True;
+            let mut away = vec![and(vec![at(false)?, toward(false, center)?])];
             if !exp {
-                away.push(and(vec![at(true)?, toward(true)?]));
+                away.push(and(vec![at(true)?, toward(true, center)?]));
             }
             let away = or(away);
+            let same = settled(put(&away, &(ZERO, ZERO))) == origin;
+            let away = put(&away, &point);
             match (&origin, &away) {
-                (Formula::True, Formula::True) => out.push(Formula::True),
+                // 原点を分けると「領域と点の和」になり、図の縁・抜けた線が塗りに隠れる
+                _ if same => out.push(away),
                 _ => {
                     out.push(and(vec![zero.clone(), origin]));
                     out.push(and(vec![not(zero), away]));
@@ -1358,8 +1366,8 @@ impl Arc {
         Some(Arc::Between((constant(&lo.0).or_else(|| value(&lo.0))?, lo.0, lo.1), (constant(&hi.0).or_else(|| value(&hi.0))?, hi.0, hi.1)))
     }
 
-    /// 0 でない (x, y) の向きが入る条件（`back` なら、反対の向き）
-    fn contains(&self, x: &Expr, y: &Expr, back: bool) -> Option<Formula> {
+    /// 0 でない (x, y) の向きが入る条件（`back` なら、反対の向き。`origin` は [`wedge`]）
+    fn contains(&self, x: &Expr, y: &Expr, back: bool, origin: bool) -> Option<Formula> {
         let (x, y) = if back { (neg(x.clone()), neg(y.clone())) } else { (x.clone(), y.clone()) };
         Some(match self {
             Arc::Whole => Formula::True,
@@ -1367,7 +1375,7 @@ impl Arc {
             Arc::Ray => and(vec![relation(y, Rel::Eq, ZERO), relation(ZERO, Rel::Lt, x)]),
             Arc::Between(lo, hi) => {
                 debug_assert!(hi.0 - lo.0 <= 2.0 * PI + 1e-9);
-                wedge(&x, &y, (lo.0, &lo.1, lo.2), (hi.0, &hi.1, hi.2))
+                wedge(&x, &y, (lo.0, &lo.1, lo.2), (hi.0, &hi.1, hi.2), origin)
             }
         })
     }
