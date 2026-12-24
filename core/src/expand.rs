@@ -2615,6 +2615,8 @@ pub(crate) struct Expander<'a> {
     stack: Vec<String>,
     /// 漸化式の項（名前, 添字 → 値の式）。同じ展開の中で使い回す
     memo: HashMap<TermKey, Expr>,
+    /// 初項を少し変えた計算（[`Self::keeps_digits`]）: (数列の名前, 変えた値（変える初項が無ければ None）, 項の覚え)
+    nudged: Option<(String, Option<Params>, HashMap<TermKey, Expr>)>,
     /// 記号のまま残った項の、記号の項の連なりの深さ（数になった項は 0。[`MAX_SYMBOLIC_TERM_DEPTH`]）
     term_depth: HashMap<TermKey, usize>,
     /// 今の項の式を展開する間に使った項の深さの最大
@@ -3024,7 +3026,7 @@ impl crate::sampled::Sampler for BodySampler<'_, '_> {
 impl<'a> Expander<'a> {
     pub(crate) fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Self {
-            defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
+            defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
             contour_piece: None, jump_split: false, flat_gradient: false,
         }
@@ -3886,7 +3888,47 @@ impl<'a> Expander<'a> {
             return Err(LIMIT_INDEX_SAMPLE.into());
         }
         let k = self.integer(index, &format!("{name} の添字"))?;
-        self.term_value(name, k)
+        let value = self.term_value(name, k)?;
+        self.keeps_digits(name, k, &value)?;
+        Ok(value)
+    }
+
+    /// 漸化式の遠い項が、初項の丸めほどの違い（相対 2⁻⁵⁰）で変わってしまう（$a_{n+1} = 4a_n(1 - a_n)$ の $a_{100}$）なら誤り。
+    /// 数の初項を少し変えた同じ計算と比べる。初項が全部整数なら見ない（コラッツの偶奇のように、整数であることを使う規則がある）
+    fn keeps_digits(&mut self, name: &str, k: i64, value: &Expr) -> Result<(), String> {
+        const FAR: i64 = 30;
+        if k <= FAR || self.term_evaluation.is_some() || self.limit_sample_depth > 0 || !self.defs.seq(name).is_some_and(|s| s.rules.iter().any(|r| r.recursive)) {
+            return Ok(());
+        }
+        let Expr::Num(v) = value else { return Ok(()) };
+        if self.nudged.is_none() {
+            let mut params = self.params.clone();
+            let mut moved = false;
+            for (n, c) in params.iter_mut() {
+                if initial_index(name, n).is_some() && c.re.fract() != 0.0 {
+                    c.re *= 1.0 + 2f64.powi(-50);
+                    moved = true;
+                }
+            }
+            self.nudged = Some((name.to_string(), moved.then_some(params), HashMap::new()));
+        }
+        let Some((of, Some(params), memo)) = self.nudged.take() else { return Ok(()) };
+        if of != name {
+            self.nudged = Some((of, Some(params), memo));
+            return Ok(());
+        }
+        let (other, memo) = {
+            let mut x = Expander::new(self.defs, &params);
+            x.memo = memo;
+            (x.term_value(name, k), std::mem::take(&mut x.memo))
+        };
+        self.nudged = Some((of, Some(params), memo));
+        match other {
+            Ok(Expr::Num(w)) if v.is_finite() && !((w - v).abs() <= 1e-5 * v.abs().max(w.abs()).max(1e-9)) => Err(format!(
+                "{name}_{k} は、初項の丸め（10⁻¹⁵ ほどの違い）で値が変わってしまうので、数値では決められません"
+            )),
+            _ => Ok(()),
+        }
     }
 
     fn term_value(&mut self, name: &str, k: i64) -> Result<Expr, String> {
@@ -5321,6 +5363,7 @@ impl<'a> Expander<'a> {
             }
         }
         let symbolic = expanded.and_then(|expanded| {
+            let expanded = if sequence { limit::whole_turns(&expanded, &local) } else { expanded };
             let prog = Program::compile_with(&expanded, &[&local], self.params)?;
             Ok((expanded, prog))
         });
@@ -6724,17 +6767,23 @@ impl<'a> Expander<'a> {
                     return Some(Ok((real(v), false, false)));
                 }
             }
-            let found = crate::breakpoints::find(&g, var, self.params, a, b);
+            let mut found = crate::breakpoints::find(&g, var, self.params, a, b);
+            if !pv {
+                found.points.extend(crate::breakpoints::peak_cuts(&g, var, self.params, a, b));
+            }
             if found.too_many_singular {
                 return Some(Err(trouble_message(var, crate::quad::Trouble::TooManyPoints)));
             }
             // 値が複素数の点に当たったか（区間の一部だけ複素数の中身。調べた 33 点に入らなかった）
             let saw_complex = std::cell::Cell::new(false);
+            // 標本の大きさの最大（どこでもほとんど 0 なら、狭い山を見落としたかもしれない）
+            let largest = std::cell::Cell::new(0.0f64);
             let mut h = |ts: &[f64], out: &mut [f64]| {
                 let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
                 f.eval_batch(&[ts], &mut vals);
                 for (o, v) in out.iter_mut().zip(&vals) {
                     *o = crate::eval::as_real(*v);
+                    largest.set(largest.get().max(o.abs()));
                     if o.is_nan() && v.re.is_finite() && v.im.is_finite() {
                         saw_complex.set(true);
                     }
@@ -6746,6 +6795,9 @@ impl<'a> Expander<'a> {
                 Ok(_) if budget.exhausted() => {
                     // 今までの点の和の式に戻すと、意味の無い数になることがある（端の近くで激しく振動する関数など）
                     return Some(Err("計算の回数の上限に届いたので、積分の値を確かめられません（中身が激しく振動する・発散しうる所が多いなど）".into()));
+                }
+                Ok(v) if v.is_finite() && a != b && largest.get() < 1e-60 && crate::breakpoints::hidden_peaks(&g, var, self.params) => {
+                    return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い山を見落としているかもしれないので、値を出しません。山のある所だけに区間を狭めてください）".into()));
                 }
                 Ok(v) => v,
                 Err(t) => return Some(Err(trouble_message(var, t))),
@@ -10284,7 +10336,7 @@ impl<'a> Expander<'a> {
     /// `Σ_{var=a}^{∞} body`（値が定数になるもの）。項の式をコンパイルして [`sum_to_infinity`] で計算する。
     /// 項が実数にならず、項が複素数の式なら、実部と虚部をそれぞれ同じ加速で足す（文書 19 の EL15・D26）
     fn infinite_sum(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
-        let g = self.scalar(body)?;
+        let g = crate::limit::whole_turns(&self.scalar(body)?, var);
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
             .map_err(|_| "∞ までの総和は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;
         USED_PARAMS.with(|u| {
@@ -11177,8 +11229,10 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
     // 1. そのまま足す（Neumaier の補償つき和）
     {
         let (mut s, mut comp) = (0.0f64, 0.0f64);
-        let mut small = 0;
+        // 項の大きさの和。項 1 つの丸め（相対 4ε ほど）の合計が和に比べて大きければ、残った桁は無い（Σ(−20)ⁿ/n! は e²⁰ の項が打ち消し合う）
+        let mut size = 0.0f64;
         let mut k = a;
+        let mut small = 0;
         // 最後の 0 でない項の添字（a からの数）
         let mut nonzero: Option<i64> = None;
         // 1. の最後の項（quick のときだけ。実数にならなければ止めない）
@@ -11206,8 +11260,13 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
                 let n = s + t;
                 comp += if s.abs() >= t.abs() { (s - n) + t } else { (t - n) + s };
                 s = n;
+                size += t.abs();
                 small = if t.abs() <= 1e-17 * (s + comp).abs() { small + 1 } else { 0 };
                 if small >= 8 {
+                    let error = 4.0 * f64::EPSILON * size;
+                    if error > 1e-10 && error > 1e-6 * (s + comp).abs() {
+                        return Err("大きい項どうしが打ち消し合って、数値では和の桁が残りません".into());
+                    }
                     return Ok(s + comp);
                 }
             }

@@ -542,6 +542,8 @@ fn sequence_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
 
 /// 片側の極限（[`side_judged`]）が調べる 2 つの標本の位置の列（近づく先 `point`、向き `dir`）。
 /// 点ごとの極限（[`crate::pointwise`]。文書 2 の X7）が、全部の点の標本を先にまとめて計算するのにも使う
+///
+/// 行き先が ∞ なら、2 列目の倍率は √2（の f64）: 181/128 では $k \ge 7$ で両方の列が整数になり、$\sin\pi x$ が 0・$x - \lfloor x\rfloor$ が 0 に見えた
 pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
     // 有限の点 a では、a ± h が丸めなしで表せる h を使う（#205）: 2 のべき H と、その 181/128 倍（√2 に近い、短い仮数の数）。
     // a = 10¹⁶ のような点で a ± h が丸められると、標本の間隔が等比でなくなり、丸めの雑音を極限として外挿していた
@@ -550,7 +552,7 @@ pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
         std::array::from_fn::<_, STEPS, _>(|k| {
             let step = 2.0_f64.powi(k as i32);
             if point.is_infinite() {
-                dir * scale * step
+                dir * (if scale == 1.0 { 1.0 } else { std::f64::consts::SQRT_2 }) * step
             } else {
                 point + dir * (base * (scale / step))
             }
@@ -603,6 +605,66 @@ pub(crate) fn side_judged(
     Ok((behavior, error))
 }
 
+/// [`behind_noise`] の、落ち着く前の様子
+#[derive(Clone, Copy, PartialEq)]
+enum Jump {
+    /// 雑音が見えてから変わった
+    Noise,
+    /// 近づいていた値から、雑音なしに急に変わった
+    Bare,
+}
+
+/// 判定した値 `v` が、桁落ちの雑音の先のものか。$\frac1x - \frac1{e^x-1}$ は $x$ が小さくなると、極限 $\frac12$ へ近づく → 雑音（$\varepsilon/x$）が
+/// 大きくなる → 2 つの項が同じ f64 に丸まってちょうど 0、と進むので、最後の 0 だけを見ると極限を 0 と読む。
+/// $\frac{\sin x - x + x^3/6}{x^5}$ は、雑音の先で $\sin x = x$ になり、$\frac{1}{6x^2}\to\infty$ に見える。
+///
+/// 手前に値のほぼそろった（幅が相対 5 % 以下の。ちょうど一定ではない）続く [`WINDOW`] 個があり、その値が `v` と違って、さらに
+/// - `v` が有限なら: 離れた所から急に `v` に落ち着く。標本ごとの動きが、いちばん小さくなった後にまた 2 回以上（3 倍より）大きくなれば
+///   雑音が見える（[`Jump::Noise`]）。見えなければ、本物の段かもしれない（[`Jump::Bare`]。$\frac1x + H(x - 10^4)$）
+/// - `v` が ±∞ なら: 増え続け始める前に、増減の向きが 3 回以上入れ替わる（$1 + 10^{-9}/x$ のような本物の発散は、入れ替わらない）
+fn behind_noise(s: &[f64], v: f64) -> Option<Jump> {
+    let n = s.len();
+    // `v` に落ち着いた（∞ なら、同じ符号で大きさが増え続ける）所の始まり
+    let settled = if v.is_finite() {
+        if (s[n - 1] - v).abs() > 1e-9 * v.abs().max(1.0) {
+            return None;
+        }
+        s.iter().rposition(|y| *y != s[n - 1]).map_or(0, |i| i + 1)
+    } else {
+        let grows = |i: usize| s[i + 1].signum() == v.signum() && (s[i + 1].abs() > s[i].abs() || s[i + 1].is_infinite());
+        (0..n - 1).rev().find(|&i| !grows(i)).map_or(0, |i| i + 1)
+    };
+    if settled < WINDOW + 2 {
+        return None;
+    }
+    let Some(start) = (0..settled - WINDOW).find(|&i| {
+        let w = &s[i..i + WINDOW];
+        let width = spread(w.iter().copied());
+        width > 0.0 && width <= 0.05 * w[WINDOW - 1].abs()
+    }) else {
+        return None;
+    };
+    let level = s[start + WINDOW - 1];
+    if v.is_finite() && (level - v).abs() <= 0.05 * level.abs() {
+        return None;
+    }
+    let before = &s[start..settled];
+    if before.iter().any(|y| !y.is_finite()) {
+        return None;
+    }
+    let moves: Vec<f64> = before.windows(2).map(|w| w[1] - w[0]).collect();
+    if v.is_infinite() {
+        let large: Vec<f64> = moves.into_iter().filter(|d| d.abs() > 1e-4 * level.abs()).collect();
+        return (large.windows(2).filter(|w| (w[0] > 0.0) != (w[1] > 0.0)).count() >= 3).then_some(Jump::Noise);
+    }
+    let Some((at, least)) = moves.iter().map(|d| d.abs()).enumerate().filter(|m| m.1 > 0.0).min_by(|a, b| a.1.total_cmp(&b.1)) else { return None };
+    let again = moves[at + 1..].iter().filter(|d| d.abs() > 3.0 * least).count();
+    if (before[before.len() - 1] - v).abs() <= 1e-3 * level.abs() {
+        return None;
+    }
+    if again >= 2 { Some(Jump::Noise) } else { (before.len() >= 2 * WINDOW).then_some(Jump::Bare) }
+}
+
 /// 片側の極限の判定（[`side_judged`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
 /// 多変数の極限の経路（[`crate::multilimit`]。文書 2 の X0）も、経路の上の標本でこの判定を使う
 pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
@@ -615,6 +677,14 @@ pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
         .or_else(|| both(|s| growing(s, 1e6)))
         .or_else(|| both(|s| overflowing(s, 1e6)))
         .or_else(|| both(power_growth));
+    // 桁落ちの雑音の先で作られた値なら、雑音の手前の外挿の値か、「判定できない」
+    if let Some(v) = value {
+        match (behind_noise(a, v), behind_noise(b, v)) {
+            (None, None) => {}
+            (p, q) if [p, q].contains(&Some(Jump::Noise)) => return smooth_estimate(a, b).map_or(Behavior::Unknown, Behavior::Value),
+            _ => return Behavior::Unknown,
+        }
+    }
     if let Some(value) = value {
         Behavior::Value(value)
     } else if oscillates(a) && oscillates(b) {
@@ -722,6 +792,81 @@ fn epsilon(s: &[f64]) -> Option<f64> {
         }
     }
     best.is_finite().then_some(best)
+}
+
+/// 番号 `n`（整数）の式の中の $\sin(\frac pq\pi n + \frac rs\pi)$・$\cos$・$\tan$ を、角を半回転ごとに折り返してから計算する式に書き直す。
+/// f64 の $\pi n$ の正弦は $10^{-16}n$ ほどの雑音になり、ちょうど 0 の $\sin\pi n$ が「振動」、$\lvert\sin\frac{n\pi}2\rvert^{1/n}$ が 1 に見えた。
+/// $u$（角 ÷ π）を先に求めれば、整数のとき（番号 × 分子 ÷ 分母は正しく丸まる）ちょうど 0 になる
+pub(crate) fn whole_turns(body: &Expr, n: &str) -> Expr {
+    use crate::functions::Func;
+    let num = |v: f64| Expr::Num(v);
+    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+    // 角を π (p n + r)/q と読む: (p, r, q)
+    fn turns(e: &Expr, n: &str) -> Option<(f64, f64, f64)> {
+        /// $\pi^i n^j$ の係数（分数 p/q）の和
+        fn read(e: &Expr, n: &str) -> Option<Vec<(u32, u32, f64, f64)>> {
+            let whole = |v: f64| v.fract() == 0.0 && v.abs() <= 1e6;
+            Some(match e {
+                Expr::Num(v) => {
+                    let q = [1.0, 10.0, 100.0, 1000.0].into_iter().find(|q| whole(v * q) && v * q / q == *v)?;
+                    vec![(0, 0, v * q, q)]
+                }
+                Expr::Const(crate::parser::Constant::Pi) => vec![(1, 0, 1.0, 1.0)],
+                Expr::Var(v) if v == n => vec![(0, 1, 1.0, 1.0)],
+                Expr::Neg(a) => read(a, n)?.into_iter().map(|(i, j, p, q)| (i, j, -p, q)).collect(),
+                Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => {
+                    let s = if matches!(e, Expr::Bin(BinOp::Sub, ..)) { -1.0 } else { 1.0 };
+                    let mut v = read(a, n)?;
+                    v.extend(read(b, n)?.into_iter().map(|(i, j, p, q)| (i, j, s * p, q)));
+                    v
+                }
+                Expr::Bin(BinOp::Mul, a, b) => {
+                    let (a, b) = (read(a, n)?, read(b, n)?);
+                    a.iter().flat_map(|x| b.iter().map(move |y| (x.0 + y.0, x.1 + y.1, x.2 * y.2, x.3 * y.3))).collect()
+                }
+                Expr::Bin(BinOp::Div, a, b) => {
+                    let below = read(b, n)?;
+                    let &[(0, 0, p, q)] = below.as_slice() else { return None };
+                    if p == 0.0 {
+                        return None;
+                    }
+                    let s = p.signum();
+                    read(a, n)?.into_iter().map(|(i, j, x, y)| (i, j, x * q * s, y * p.abs())).collect()
+                }
+                _ => return None,
+            })
+        }
+        let parts = read(e, n)?;
+        if parts.is_empty() || parts.iter().any(|t| t.0 != 1 || t.1 > 1 || t.3 > 1e6) {
+            return None;
+        }
+        let q = parts.iter().map(|t| t.3).product::<f64>();
+        let sum = |j: u32| parts.iter().filter(|t| t.1 == j).map(|t| t.2 * (q / t.3)).sum::<f64>();
+        let (p, r) = (sum(1), sum(0));
+        (q <= 1e6 && p.abs() <= 1e6 && r.abs() <= 1e6 && p != 0.0 && p.fract() == 0.0 && r.fract() == 0.0).then_some((p, r, q))
+    }
+    // sin π(t/q)、t = p n + r（整数）: t を 2q で割った余りから、q/2 で折り返す
+    let sine = |p: f64, r: f64, q: f64| {
+        let t = bin(BinOp::Add, bin(BinOp::Mul, num(p), Expr::Var(n.into())), num(r));
+        let m = Expr::Call(Func::Mod, vec![t, num(2.0 * q)]);
+        // m ∈ [0, 2q): 後ろ半分（m ≥ q）は −sin π(m − q)/q。前半は m と q − m の小さいほう
+        let half = Expr::Call(Func::Mod, vec![m.clone(), num(q)]);
+        let small = Expr::Call(Func::Min, vec![half.clone(), bin(BinOp::Sub, num(q), half)]);
+        let sign = bin(BinOp::Sub, num(1.0), bin(BinOp::Mul, num(2.0), Expr::Call(Func::Floor, vec![bin(BinOp::Div, m, num(q))])));
+        bin(BinOp::Mul, sign, Expr::Call(Func::Sin, vec![bin(BinOp::Div, bin(BinOp::Mul, Expr::Const(crate::parser::Constant::Pi), small), num(q))]))
+    };
+    body.rewrite(&|e| {
+        let Expr::Call(f @ (Func::Sin | Func::Cos | Func::Tan), a) = e else { return None };
+        let (p, r, q) = turns(a.first()?, n)?;
+        // cos πu = sin π(u + 1/2)
+        let sin = || sine(p, r, q);
+        let cos = || sine(2.0 * p, 2.0 * r + q, 2.0 * q);
+        Some(match f {
+            Func::Sin => sin(),
+            Func::Cos => cos(),
+            _ => bin(BinOp::Div, sin(), cos()),
+        })
+    })
 }
 
 /// 数列は整数の位置だけで調べる。標本を連続して取る区間も設け、等比に増やした添字が周期と重なる場合を検出する。
