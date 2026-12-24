@@ -16,6 +16,11 @@ mod stages;
 mod stretch;
 pub(crate) mod values;
 
+/// 列を順に直交化する図（QR 分解の行も使う）
+pub(crate) fn stages(row: &Row, m: &Matrix) -> Result<crate::scene::Scene, String> {
+    stages::row(row, m)
+}
+
 use super::{Row, Shaped};
 use crate::equation::matrix_label;
 use crate::expand::{expand, matrix_value, note_names};
@@ -108,6 +113,10 @@ fn numbers(row: &Row, e: &Expr) -> Result<Option<Matrix>, String> {
 /// 直交化する列の並び: 行列の列か、同じ次元の点の並び・`@gramschmidt(…)`・`@span(…)` の引数
 fn columns(row: &Row, e: &Expr) -> Result<Option<Matrix>, String> {
     if let Expr::Op { op, args } = e {
+        // 自分で決めた内積での直交化は、段の図にしない（引く射影の長さと角度が、見た目と合わない）
+        if crate::views::decompose::values::indexed(args) {
+            return Ok(None);
+        }
         if matches!(op.as_str(), "gramschmidt" | "span") {
             return match args.as_slice() {
                 [one] => match numbers(row, one)? {

@@ -63,6 +63,10 @@ const names: [string, string | null][] = [
   [String.raw`A_1=\operatorname{hull}(P)\cup\operatorname{hull}(Q)`, 'A1'],
   [String.raw`y=\operatorname{area}(\operatorname{hull}(P))`, null],
   [String.raw`X_{i,j}\sim U(0,1)`, 'X'],
+  // 行列の分解に付けた名前（文書 37 の LN6。代表は初めの名前）
+  [String.raw`\left(Q,R\right)=\operatorname{qr}\left(A\right)`, 'Q'],
+  [String.raw`(U_1,\Sigma,V)=\operatorname{svd}(A)`, 'U1'],
+  [String.raw`(x,y)=(1,2)`, null],
   // 波括弧なしで届くギリシャ文字の関数（文書 32 の BA11）
   [String.raw`\phi(i,j)=ij`, 'phi'],
   [String.raw`\theta(t)=t^2`, 'theta'],
@@ -85,7 +89,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

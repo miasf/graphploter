@@ -15,6 +15,7 @@ pub mod cheb;
 pub mod closure;
 pub mod congruence;
 pub mod cube;
+pub mod decompose;
 pub mod dist;
 pub mod edge_bits;
 pub mod elimination;

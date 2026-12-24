@@ -123,7 +123,12 @@ impl World<'_> {
         match s.tok(a) {
             Some(Tok::LParen) => {
                 let inner = s.chars(s.end(a), s.start(b));
-                if s.arguments(a, b).len() > 1 { self.point(&format!("({inner})"), locals) } else { self.point(&inner, locals) }
+                // 点は 3 成分まで（max(1,2,3,4) の括弧を、同じ文のまま読み直し続けない）
+                let count = s.arguments(a, b).len();
+                if count > 3 {
+                    return Ok(None);
+                }
+                if count > 1 { self.point(&format!("({inner})"), locals) } else { self.point(&inner, locals) }
             }
             Some(Tok::Var(v)) if a == b && !locals.contains(v) => Ok(self.points.get(v).map(|n| (1..=*n).map(|j| format!("{{{v}}}_({j})")).collect())),
             Some(Tok::Var(v)) if a < b && !locals.contains(v) => {

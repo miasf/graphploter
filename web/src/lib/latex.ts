@@ -3125,7 +3125,8 @@ class Converter {
           return
         }
         // 対角化・ジョルダン標準形・グラム・シュミット（文書 8 の LA1。1 行にそれだけ。今の道では固有値・固有空間・正規直交にしたベクトルを描く）
-        if (name === 'operatorname' && ['diagonalize', 'jordan', 'gramschmidt'].includes(s)) {
+        // 内積を添字に書いた gramschmidt_H(…) は、ほかの命令と同じ {gramschmidt_H}(…)（文書 37 の LN6）
+        if (name === 'operatorname' && ['diagonalize', 'jordan', 'gramschmidt'].includes(s) && !(s === 'gramschmidt' && this.peek() === '_')) {
           this.out += ` @${s} `
           return
         }

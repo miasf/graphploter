@@ -347,6 +347,12 @@ impl<'a> Converter<'a> {
         if op == "beside" {
             return self.beside(args);
         }
+        if op == crate::views::decompose::values::TABLE {
+            return crate::views::decompose::exact_table(self, args);
+        }
+        if let Some(d) = crate::views::decompose::values::Op::of(op) {
+            return crate::views::decompose::exact(self, d, args);
+        }
         if crate::views::walsh::FUNCTIONS.contains(&op) {
             return self.walsh_form(op, args, None);
         }

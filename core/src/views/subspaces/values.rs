@@ -143,6 +143,10 @@ fn power(e: &Expr) -> Option<Power> {
 /// 2 列以上の行列の `‖A‖_p`（引数は [A, p]）。行列でなければ None
 pub(crate) fn matrix_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>, String> {
     let [a, p] = args else { return Ok(None) };
+    // ‖x‖_G（自分で決めた内積の長さ。文書 37 の LN6）
+    if let Some(v) = crate::views::decompose::values::weighted_norm(x, args)? {
+        return Ok(Some(v));
+    }
     // 関数の L^p ノルムなど、行列でない中身は試すだけ（注記を残さない）
     let read = crate::expand::isolated(|| Expander::new(x.defs, x.params).scalar(a).ok().and_then(|v| Mat::of(&v)));
     if read.is_none_or(|m| m.cols < 2) {
@@ -592,7 +596,7 @@ pub(crate) fn exact_extreme(op: &str, args: &[Expr], params: &crate::eval::Param
     use crate::relation::optimum::ball;
     let [Expr::Cond(f)] = args else { return None };
     let Formula::Set(s) = &**f else { return None };
-    let r = ball::of_set(s, params)?;
+    let Some(r) = ball::of_set(s, params) else { return crate::relation::optimum::rayleigh::exact(op, s, params).map(Ok) };
     let up = matches!(op, "supof" | "maxof");
     if !r.exact(up) || op == "maxof" && r.ball == Some(ball::Ball::Solid(true)) {
         return None;

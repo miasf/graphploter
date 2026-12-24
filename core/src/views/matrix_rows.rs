@@ -148,6 +148,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         }
         bin(BinOp::Sub, l, r)
     };
+    let gap = difference.clone();
     let d = match numbers(&difference, params) {
         Ok(Some(d)) => d,
         // 成分に座標のある等式・微分方程式は、今までの道
@@ -158,6 +159,13 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         let (answer, sure) = match claim {
             Claim::Equal | Claim::Different => (equal(&d, size), d.q.is_some()),
             Claim::Above { strict, swap } => (definite(&d, strict, swap, size), d.q.is_some()),
+        };
+        // 小数では「ほとんど等しい」までなので、根号の式でちょうど等しいかを確かめる（文書 37 の LN6）
+        let proven = !sure && matches!(claim, Claim::Equal | Claim::Different) && matches!(answer, Answer::Yes | Answer::Unsure);
+        let (answer, sure) = match proven.then(|| super::decompose::vanishes(&gap, params)).flatten() {
+            Some(true) => (Answer::Yes, true),
+            Some(false) => (Answer::No("差は 0 にとても近いが、0 ではない".into()), true),
+            None => (answer, sure),
         };
         let negated = claim == Claim::Different;
         let how = if sure { "" } else { "（数値で確かめた）" };
