@@ -46,8 +46,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A'), variants: ['\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
         key('d/dx', '\\frac{d}{dx}#?', '微分'),
-        key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分'),
-        key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分'),
+        { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0'), variants: ['u_t=u_{xx}', '\\Delta u=0'] },
+        { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
         { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
       ],
       [
@@ -118,7 +118,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\oint_{C}#?\\cdot d\\mathbf{r}'],
         },
         key('∮_C F·dr', '\\oint_{C}#?\\cdot d\\mathbf{r}', '閉じた曲線の上のベクトル場の線積分 ∮_C F · dr（計算は ∫ と同じ。平面ならグリーンの定理で ∬_D (Q_x − P_y) dA と等しい）'),
-        key('∫dx+dy', '\\int_{C}#?\\,dx+#?\\,dy', '座標についての線積分 ∫_C P dx + Q dy = ∫_a^b (P x′(t) + Q y′(t)) dt（(P, Q) · dr と同じ。向きに依る）'),
+        { ...key('∫dx+dy', '\\int_{C}#?\\,dx+#?\\,dy', '座標についての線積分 ∫_C P dx + Q dy = ∫_a^b (P x′(t) + Q y′(t)) dt（(P, Q) · dr と同じ。向きに依る）。長押しで、範囲に等式をじかに書く形・分母でまとめた形・微分形式 ω = P dx + Q dy と、その積分 ∮_{∂D} ω・∫_D dω・∧'), variants: ['\\oint_{x^2+y^2=1}#?\\,dx+#?\\,dy', '\\oint_{C}\\frac{#?\\,dx+#?\\,dy}{#?}', '\\omega=#?\\,dx+#?\\,dy', 'd\\omega', '\\oint_{\\partial D}\\omega', '\\int_{D}d\\omega', '#?\\,dx\\wedge dy'] },
       ],
       [
         key('∬_D f dA', '\\iint_{D}#?\\,dA', '2 重積分 ∬_D f dA（平面の領域 D の上の積分。D を媒介変数で書くと変数変換 |det J| du dv になる）'),
@@ -179,7 +179,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('(a,b)', '\\left(#?,#?\\right)', '2 成分のベクトル'),
         key('(a,b,c)', '\\left(#?,#?,#?\\right)', '3 成分のベクトル'),
         key('a·b', '\\cdot', '内積（スカラーなら掛け算）'),
-        key('a×b', '\\times', '外積 a × b（数どうしなら掛け算、集合どうしなら直積 A × B）'),
+        { ...key('a×b', '\\times', '外積 a × b（数どうしなら掛け算、集合どうしなら直積 A × B）。長押しで u ∧ v（平面なら符号つきの面積、空間なら 3 成分）'), variants: ['\\wedge'] },
         key('|a|', '\\left|#0\\right|', 'ベクトルの大きさ（スカラーなら絶対値）'),
         key('∠(u,v)', '\\angle\\left(#?,#?\\right)', '2 つのベクトルのなす角'),
         // ヤコビ行列と変数変換の倍率（文書 30 の DF14）
@@ -190,7 +190,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∂(x,y)/∂(u,v)', '\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(u,v\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換で面積が何倍になるか。上には u, v の式か、X(u,v) = … と決めた関数の名前を書く）'),
       ],
       [
-        key('∇f', '\\nabla #?', '勾配 grad'),
+        { ...key('∇f', '\\nabla #?', '勾配 grad。長押しで、未定乗数の行 ∇f = λ∇g, g = 0（条件の曲線の上で、f の等高線が触れる点と λ）'), variants: ['\\nabla f=\\lambda\\nabla g,\\ g\\left(x,y\\right)=0'] },
         key('∇·F', '\\nabla\\cdot #?', '発散 div'),
         key('∇×F', '\\nabla\\times #?', '回転 rot'),
         key('∇²f', '\\nabla^{2}#?', 'ラプラシアン'),

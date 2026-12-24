@@ -5023,6 +5023,32 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - 同じ名前を式で決めた行があれば、そちらが定義（今までと同じ）。係数は有理数で正確に解く。スライダーは右辺なら文字のまま、引数の中なら今の値で解く
 - 仕組み: $D(u,v)=\sum T_{ij}u_iv_j$ と置いた $T$ の連立 1 次方程式だけで決め、行列式・内積・外積を見分けない（`core/src/axioms.rs`・`core/fieldnum/src/multilinear.rs`）。決まった式は、元の行の全部に入れて確かめる
 
+#### ベクトル解析の行（微分形式・未定乗数・偏微分の文）
+
+文書 36 の RG2。サンプルは「積分定理」の終わりの 2 つと、「連立方程式・不等式」「偏微分方程式の解」「常微分方程式」の終わりの 1 つずつ
+（`web/src/lib/samples/views/vectorCalculus.ts`）。キーは「∑∫∈」のタブの $\int dx+dy$・$\partial/\partial x$・$d^2/dx^2$ と、「行列」のタブの $a\times b$・$\nabla f$ の長押し。
+
+- **積分の範囲に等式・不等式をじかに**: $\oint_{x^2+y^2=1}-y\,dx+x\,dy$・$\iint_{x^2+y^2+z^2=1}z^2\,dS$・$\int_{y=x^2,\,0\le x\le1}x\,ds$。
+  $C=\{(x,y)\mid x^2+y^2=1\}$ と名前を付けた行と同じ値・同じ厳密値・同じ図。等式の範囲は曲線か曲面なので、点の座標は、条件と $d$ の文字に出る $x,y,z$ から決める
+  （$z$ があるか、$dS$・$d\sigma$ なら空間、ほかは平面。`web/src/lib/latex.ts` の `manifoldPoint`）。$\lvert z\rvert=1$ の上の $dz$ は、今までどおり複素積分
+- **まとめて書いた線積分**: 分母でまとめた $\oint_C\frac{-y\,dx+x\,dy}{x^2+y^2}$、係数を外に出した $\oint_C\frac1{2\pi}(x\,dy-y\,dx)$、括弧の $\oint_C(P\,dx+Q\,dy)$ は、項ごとに配ってから計算する
+- **微分形式**（`core/src/forms.rs`・`core/src/views/forms.rs`）: $\omega=x\,dy-y\,dx$ と決めると、$d\omega$・$\alpha\wedge\beta$・$f\,dx\wedge dy$・$df$（$f$ は決めた関数）が使える。
+  0〜3 次。式の下に整理した形（$2\,dx\wedge dy$）を出す。スライダーの文字は文字のまま。図は係数の場（平面の 1 次は矢印 $(P,Q)$、空間の 1 次・2 次は $(P,Q,R)$、平面の 2 次は値）。
+  - 等式 $d(d\omega)=0$・$\alpha\wedge\beta=-\beta\wedge\alpha$ は、係数の差が式のまま 0 になるときだけ真。値が 0 でない点が見つかれば偽と、その点。どちらでもなければ「決められません」。
+    $2xy\,dx+x^2\,dy=0$ のような、名前も $\wedge$ も無い 1 次の式の等式は、微分方程式の書き方なので読まない
+  - 積分 $\oint_{\partial D}\omega$・$\int_Dd\omega$・$\iint_Sx\,dy\wedge dz$・$\iiint_Vdx\wedge dy\wedge dz$ は、係数の線積分・重積分・面積分に直して計算する。$\int_Dd\omega=\oint_{\partial D}\omega$ の行は、両辺の値の比べ
+  - $\wedge$ は「かつ」と同じ記号。$dx$・形式の名前のある式だけを形式と読み、文どうし（$x>0\wedge y>0$・$p\wedge q$）は「かつ」のまま。$d$ という名前のスライダーがあれば、$d\,x$ は積
+  - 両側が数のベクトルなら $u\wedge v$ は外積: 平面は符号つきの面積 $u_1v_2-u_2v_1$、空間は 3 成分
+- **未定乗数**（`core/src/views/lagrange.rs`）: $\nabla f=\lambda\nabla g,\ g(x,y)=0$（$g=0$・$g(x,y)=4$・$x^2+y^2=8$、$\nabla f-\lambda\nabla g=0$ でもよい）は、条件の曲線・曲面の上で
+  $f$ の等高線が触れる点。式の下に、点・$\lambda$・$f$ の値。図は、条件の曲線・触れる点・そこを通る $f$ の等高線・2 つの勾配の矢印。3 変数と、条件 2 つ（$\lambda\nabla g+\mu\nabla h$）も。
+  多項式なら実数の点の全部、ほかの式は表示範囲の中で見つけた点だけ（そう書く）。$\nabla g=0$ の点は $\lambda$ が決まらないので、別に知らせる。$\lambda$ がスライダーなら、今までどおり $\nabla f=\lambda\nabla g$ の連立方程式
+- **偏微分の文**（`core/src/views/partials.rs`）: $u(x,t)=\dots$ を決めた後の $u_t=u_{xx}$・$u_{tt}=c^2u_{xx}$・$\Delta u=0$・$u_x=v_y,\ u_y=-v_x$ は、恒等式なら真、違えば偽と、外れる点。
+  スライダーの今の値でだけ成り立つときは、そう書く。引数が座標だけの $f_x=f_y$・$\Delta f=0$ は、成り立つ点の図のまま、「恒等式としては偽」と外れる点を添える（$f_x=0$ だけなら図だけ）。$u$ を決めていなければ「$u$ の式を決めてください」
+  （時間の式 $u_t=\dots$ は、今までどおり時間発展の行）
+- **端 2 つの条件の行**: $-u''=1,\ u(0)=0,\ u(1)=0$。未知関数の名前は $y$ でなくてよい（スライダー・決めた名前・座標を除く）。$(pu')'$・$-((1+x)u')'$ の形も、積の微分に開いて解く。
+  解が 1 つ・無数・無いのどれかは、$y$ の行と同じに書く
+- 正しさは `core/tests/vector_calculus.rs`・`web/src/lib/latexVectorCalculus.test.ts`
+
 ### 独自の関数と定義の対
 
 短い名前の命令（独自の関数）と、教科書の定義だけで書いた行は、同じ答えになる（文書 33 の TS6）。表の元は `web/src/lib/views/definitionPairs.ts` で、
