@@ -66,6 +66,7 @@ fn short_forms_agree_with_the_definitions() {
         ("@falling(A^(2),21)", "3·1+4·3", "15"),
         ("@submat(AB,2,1)", "3·0+4·1", "4"),
         ("@submat(A,0,2)", "A⟦0;1⟧", r"\left(2,4\right)"),
+        ("{vec} A", "(1,3,2,4)", r"\left(1,3,2,4\right)"),
         ("{vec}(A)", "(1,3,2,4)", r"\left(1,3,2,4\right)"),
         ("A∘B", "⟦0,2;3,4⟧", r"\begin{pmatrix}0 & 2\\3 & 4\end{pmatrix}"),
         ("A^(∘2)", "A∘A", r"\begin{pmatrix}1 & 4\\9 & 16\end{pmatrix}"),
@@ -177,6 +178,11 @@ fn functions_and_sequences_of_matrices() {
     // 対角化のいる e^{tA} も、t に数を入れれば計算できる
     judged(&[A, "R(t)=e^(tA)"], &[("R(1)R(2)=R(3)", "R(1)R(2)=R(4)")]);
     judged(&["N=⟦0,1;0,0⟧", "R(t)=e^(tN)"], &[("@forall(s) @forall(t) R(s)R(t)=R(s+t)", "@forall(s) @forall(t) R(s)R(t)=R(st)")]);
+    // 定義の行は、誤りではない。使うスライダーと、t に数を入れても計算できないものは、今までどおり
+    assert_eq!(read(&[A], "R(t)=e^(tA)"), "R の定義（値が 2×2 の行列の関数）");
+    assert!(read(&["C=⟦1,2,3;4,5,6⟧"], "R(t)=e^(tC)").starts_with("誤り"));
+    let s = Sets::new().def("B=⟦k,1;1,0⟧").slider("k", 2.0);
+    assert_eq!(s.used_sliders("Q(a)=e^(aB)").unwrap(), ["k"]);
     // 行列を受け取って行列を返す関数
     judged(&[A, "f(X)=AX-XA"], &[("f(A^(2))=O", "f(A^(T))=O")]);
     // 番号の付いた行列を 1 つずつ決めた並び

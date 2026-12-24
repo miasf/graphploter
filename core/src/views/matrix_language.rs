@@ -198,6 +198,32 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
     true
 }
 
+/// 行列を返す関数の定義の行 $R(t)=e^{tA}$。t に数を入れるまで成分が決まらない（誤り `why`）のは、誤りではない。
+/// 仮引数に数を入れれば計算できることを確かめてから、定義と言う。ほかの行・ほかの誤りは、そのまま
+pub(crate) fn function_row(source: &str, params: &crate::eval::Params, why: String) -> Result<crate::equation::Plot, String> {
+    if !why.starts_with(super::matrix_words::EXP_NEEDS_NUMBERS) {
+        return Err(why);
+    }
+    let made = || -> Option<String> {
+        // 自分の行が定義の表に無くても（ほかの行だけを渡されたとき）読めるように、左辺は字の形で見る
+        let (left, right) = source.split_once('=')?;
+        let (name, args) = left.trim().strip_suffix(')')?.split_once('(')?;
+        let name = name.trim().trim_matches(['{', '}']).replace('_', "");
+        let word = |t: &str| !t.is_empty() && t.chars().all(char::is_alphanumeric);
+        let letters: Vec<&str> = args.split(',').map(str::trim).collect();
+        if !word(&name) || !letters.iter().all(|l| word(l)) {
+            return None;
+        }
+        let body = crate::parser::parse_with(right, &crate::expand::names()).ok()?;
+        let one = body.substitute(&|n| letters.contains(&n).then_some(Expr::Num(1.0)));
+        let (rows, cols, _) = crate::expand::matrix_value(&one, params).ok()??;
+        Some(format!("{} の定義（値が {rows}×{cols} の行列の関数）", crate::expand::screen_name(&name)))
+    };
+    let kind = made().ok_or(why)?;
+    crate::expand::set_kind(kind);
+    Ok(crate::equation::Plot::Multi(Vec::new()))
+}
+
 /// 成分ごとの積。大きさが違えば誤り
 pub(crate) fn entrywise(a: &Mat, b: &Mat) -> Result<Mat, String> {
     if (a.rows, a.cols) != (b.rows, b.cols) {
