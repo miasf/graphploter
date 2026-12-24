@@ -7,12 +7,15 @@
 //! - `{A_infty}` は、名前 $A$ が番号つきの集合で、$A_\infty$ をほかの行もスライダーも決めていないときだけ、この極限と読む
 //! - 段を重ねて作る列 $C_{n+1}=\frac13C_n\cup\dots$ は、初めの 2 段の包含が決まれば、どの段も同じ向きに変わる（右辺が ∖ などを使わないとき）
 //!   ので、$\bigcap_nC_n$ か $\bigcup_nC_n$ に直す
+//! - 端が振動する列（文書 33 の残りの組 2）: $[0,2+\sin\frac{n\pi}2]$ は、周期の類に分ける（[`classes`]）。$[0,2+\sin n]$ は、端の値が
+//!   $[1,3]$ に詰まり、どの値も限り無く多くの番号では取らないことから決める（[`swinging`]）
 //! - 集合に直すのは解析器（`parser/notation.rs`）と [`settled`]。上極限と下極限が違えば「極限はありません」と言う
 
 use std::cell::RefCell;
 
 use crate::eval::Params;
 use crate::parser::{Expr, SetE};
+use crate::textbook::waves;
 
 /// 集合の極限の命令 `@limset(n,∞) A_(n)`
 pub(crate) const OP: &str = "limset";
@@ -408,6 +411,99 @@ fn includes(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
         Some(Outcome::Holds) => Some(true),
         Some(Outcome::Fails(_)) => Some(false),
         _ => crate::claim::includes(x, y, params),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 振動する端
+// ---------------------------------------------------------------------------
+
+/// 分ける類の数の限り
+const CLASSES: i64 = 60;
+
+/// 端が番号の周期で回る列を、周期の類 $n=pm+j$ ごとの列に（どの類でも、回る部分は定数）。回らなければ None
+pub(crate) fn classes(body: &SetE, n: &str, params: &Params) -> Option<Vec<SetE>> {
+    let all = std::cell::Cell::new(1i64);
+    body.rewrite_exprs(&|e| {
+        let (p, q) = (all.get(), waves::period(e, n, params));
+        let (mut a, mut b) = (p, q);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        all.set((p / a.max(1)).saturating_mul(q));
+        None
+    });
+    let p = all.get();
+    (p > 1 && p <= CLASSES).then(|| (0..p).map(|j| body.rewrite_exprs(&|e| e.uses_var(n).then(|| waves::on_class(e, n, (p, j), params)))).collect())
+}
+
+/// 値の詰まる波の端がある列の、上極限（`upper`）・下極限。`still` は、振動しない葉の極限。
+///
+/// 波 $w_n=\sin(\alpha n+\beta)$（$\alpha/\pi$ が無理数）は、どの開いた範囲にも限り無く多くの番号で入り、1 つの値は多くて 2 つの番号でしか取らない。
+/// それで端 $c+dw_n$ の上側の条件 $x\le c+dw_n$ は、上極限で $x<c+|d|$、下極限で $x\le c-|d|$（もとの端の開閉によらない）。
+/// 振動する葉は 1 つまで（2 つあると、動きの重なりが決まらない）
+pub(crate) fn swinging(body: &SetE, n: &str, upper: bool, params: &Params, still: &dyn Fn(&SetE) -> Option<SetE>) -> Option<SetE> {
+    fn go(s: &SetE, upper: bool, leaf: &mut dyn FnMut(&SetE, bool) -> Option<SetE>) -> Option<SetE> {
+        let mut two = |a: &SetE, p: bool, b: &SetE, q: bool| Some((Box::new(go(a, p, leaf)?), Box::new(go(b, q, leaf)?)));
+        Some(match s {
+            SetE::Union(a, b) => two(a, upper, b, upper).map(|(a, b)| SetE::Union(a, b))?,
+            SetE::Inter(a, b) => two(a, upper, b, upper).map(|(a, b)| SetE::Inter(a, b))?,
+            SetE::Diff(a, b) => two(a, upper, b, !upper).map(|(a, b)| SetE::Diff(a, b))?,
+            SetE::Complement(a) => SetE::Complement(Box::new(go(a, !upper, leaf)?)),
+            s => leaf(s, upper)?,
+        })
+    }
+    let mut moving = 0;
+    let out = go(body, upper, &mut |s, upper| {
+        if let Some(s) = still(s) {
+            return Some(s);
+        }
+        moving += 1;
+        swinging_leaf(s, n, upper, params, still)
+    });
+    out.filter(|_| moving == 1)
+}
+
+fn swinging_leaf(s: &SetE, n: &str, upper: bool, params: &Params, still: &dyn Fn(&SetE) -> Option<SetE>) -> Option<SetE> {
+    // 端の、番号の全部での大きいほうと小さいほう
+    let range = |e: &Expr| -> Option<(Expr, Expr)> {
+        let w = waves::swing(e, n, params).filter(|w| !w.scale.uses_var(n))?;
+        Some((w.end(false, &w.scale, params)?.0, w.end(true, &w.scale, params)?.0))
+    };
+    match s {
+        // 動く点は、どの x にも多くて 2 度しか当たらない
+        SetE::Finite(items) => {
+            let rest: Vec<Expr> = items.iter().filter(|e| range(e).is_none()).cloned().collect();
+            if rest.is_empty() { Some(SetE::Empty) } else { still(&SetE::Finite(rest)) }
+        }
+        SetE::Interval { lo, hi, lo_open, hi_open } => {
+            let far = |up: bool| Expr::Num(if up { f64::INFINITY } else { f64::NEG_INFINITY });
+            let below = |e: Expr, open: bool| SetE::Interval { lo: far(false), hi: e, lo_open: true, hi_open: open };
+            let above = |e: Expr, open: bool| SetE::Interval { lo: e, hi: far(true), lo_open: open, hi_open: true };
+            let ray = |under: bool, (min, max): (Expr, Expr)| match (under, upper) {
+                (true, true) => below(max, true),
+                (true, false) => below(min, false),
+                (false, true) => above(min, true),
+                (false, false) => above(max, false),
+            };
+            let joined = |a: SetE, b: SetE| match (a, b) {
+                (SetE::Interval { lo, lo_open, .. }, SetE::Interval { hi, hi_open, .. }) => Some(SetE::Interval { lo, hi, lo_open, hi_open }),
+                _ => None,
+            };
+            match (range(lo), range(hi)) {
+                (None, Some(h)) => joined(still(&above(lo.clone(), *lo_open))?, ray(true, h)),
+                (Some(l), None) => joined(ray(false, l), still(&below(hi.clone(), *hi_open))?),
+                (Some(l), Some(h)) => {
+                    // 両端が同じ幅でいっしょに動く区間
+                    let slope = |e: &Expr| waves::swing(e, n, params).map(|w| (w.base, w.scale, w.folded));
+                    let (a, b) = (slope(lo)?, slope(hi)?);
+                    let same = a.2 == b.2 && crate::belongs::order(&a.1, &b.1, params) == Some(0) && waves::same_wave(lo, hi, n);
+                    if same && crate::belongs::order(&b.0, &a.0, params) == Some(1) { joined(ray(false, l), ray(true, h)) } else { None }
+                }
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

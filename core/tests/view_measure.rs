@@ -317,10 +317,12 @@ fn sequences_of_lengths() {
 #[test]
 fn undecided_sets_are_not_guessed() {
     // 数直線の全体では、いくつもの区間に分かれて終わらない
-    for text in ["m (⦃x∣sin x+sin( sqrt(2) x)>1⦄)", "m ( @limsup(n,∞) [0, sin n])"] {
+    for text in ["m (⦃x∣sin x+sin( sqrt(2) x)>1⦄)", "m ( @limsup(n,∞) [0, sin (n^(2))])"] {
         let e = error(&[text]);
         assert!(e.contains("決められません"), "{text}: {e}");
     }
+    // sin n は [−1, 1] に詰まるので、上極限は [0, 1)（文書 33 の残りの組 2）
+    close(value(&[], "m ( @limsup(n,∞) [0, sin n])"), 1.0);
     // 解いた端が式に直せない集合（cos x = x）は、厳密値を名乗らない
     close(value(&[], "m (⦃x∣cos(x)>x,x>0⦄)"), 0.7390851332151607);
     assert!(exact(&[], "m (⦃x∣cos(x)>x,x>0⦄)").contains("NotFound"));

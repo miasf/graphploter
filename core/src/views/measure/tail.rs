@@ -170,6 +170,9 @@ fn limit_set(body: &SetE, n: &str, upper: bool, params: &Params) -> Option<SetE>
         let parts = (0..p).map(|j| leaves(body, &mut |s| limit_leaf(s, n, &Class::Index { p, j }, params))).collect::<Option<Vec<_>>>()?;
         Some(join(upper, parts))
     })
+    // 端が振動する列（周期の類・値の詰まる波）
+    .or_else(|| crate::set_limit::classes(body, n, params)?.iter().map(|b| limit_set(b, n, upper, params)).collect::<Option<Vec<_>>>().map(|v| join(upper, v)))
+    .or_else(|| crate::set_limit::swinging(body, n, upper, params, &|s| limit_leaf(s, n, &Class::Index { p: 1, j: 0 }, params)))
 }
 
 /// 集合の極限（[`nets`]）の、数直線の集合。実数の文字なら、近づく側ごとの極限の和（上極限）・共通部分（下極限）
