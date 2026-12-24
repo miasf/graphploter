@@ -161,13 +161,6 @@ fn a_sum_that_does_not_telescope_stays_open() {
     assert_ne!(s.answer("@forall(n∈ℕ) (@sum(k,1,n) (k-3)/((k-3) k (k+1)))<1"), "真");
 }
 
-#[allow(dead_code)]
-fn exact(sliders: &[&str], defs: &[&str], row: &str) -> Outcome {
-    let params = Params::new();
-    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(&defs.join("\n"), &params));
-    set_written(&sliders.join("\n"));
-    graph_core::exact::evaluate(row, &params).outcome
-}
 
 // ---------------------------------------------------------------- 3 座標の字の複素数・4 要素の数・5 成分の名前
 
@@ -208,6 +201,9 @@ fn a_complex_number_can_have_the_name_of_a_coordinate() {
         s.sets = s.sets.slider("b", b);
         s.values(&[("abs(z)", (want, 0.0))]);
     }
+    // 別の座標の字を束縛する集合の中でも（半径 5 の円）
+    let circle = sheet(&[], &["z=3+4i"]).sets.half(8.0).shape("⦃w∣(w∈ℂ)∧(abs(w)=abs(z))⦄");
+    assert!((circle.solid - 10.0 * std::f64::consts::PI).abs() < 0.2, "{circle:?}");
     // ほかの定義の中でも
     sheet(&[], &["z=3+4i", "f(s)=s z"]).values(&[("f(2)", (6.0, 8.0))]);
     sheet(&[], &["z=3+4i", "f(z)=z^(2)"]).values(&[("f(2)", (4.0, 0.0)), ("f(z)", (-7.0, 24.0))]);
@@ -252,4 +248,52 @@ fn the_components_of_w_are_its_numbers() {
         assert_eq!(plain.read(row), sheet(&[], &["v=(3,4)"]).read(row));
         assert!(plain.read(row).unwrap_err().contains("次元"));
     }
+}
+
+// ---------------------------------------------------------------- 7 厳密値
+
+#[track_caller]
+fn latex(defs: &[&str], row: &str) -> String {
+    let params = Params::new();
+    let mut rows = [row.to_string()];
+    let all: Vec<&str> = defs.iter().copied().chain([row]).collect();
+    let _d = graph_core::generic::install(&all.join("\n"), &mut rows, &params).unwrap();
+    let r = graph_core::exact::evaluate(&rows[0], &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{defs:?} ; {row}: {:?}", r.outcome);
+    r.latex
+}
+
+#[test]
+fn the_area_of_a_named_region_is_exact() {
+    let area = |d: &str, body: &str| latex(&[d], &format!("@intset((x,y),(x,y)∈D; {{d_A}})({body})"));
+    // 半径 2 の円板 4π・三角形 1/2・放物線と直線の間 ∫₋₁² (x+2−x²) dx = 9/2
+    assert_eq!(area("D=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "1"), "4\\pi");
+    assert_eq!(area("D=⦃(x,y)∣x^(2)+y^(2)<9⦄", "1"), "9\\pi");
+    assert_eq!(area("D=⦃(x,y)∣(x>=0, y>=0, x+y<=1)⦄", "1"), "\\frac{1}{2}");
+    assert_eq!(area("D=⦃(x,y)∣x^(2)<=y<=x+2⦄", "1"), "\\frac{9}{2}");
+    assert_eq!(area("D=⦃(a,b)∣a^(2)<=b<=1⦄", "1"), "\\frac{4}{3}");
+    // 中身のある積分・直積・共通部分
+    assert_eq!(area("D=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "x^(2)"), "4\\pi");
+    assert_eq!(area("D=[0,1]×[0,3]", "x y"), "\\frac{9}{4}");
+    assert_eq!(latex(&["D=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "E=⦃(x,y)∣y>=0⦄"], "@intset((x,y),(x,y)∈D∩E; {d_A})(1)"), "2\\pi");
+    // 定義の行も
+    assert_eq!(latex(&["D=⦃(x,y)∣x^(2)+y^(2)<=4⦄"], "S= @intset((x,y),(x,y)∈D; {d_A})(1)"), "4\\pi");
+}
+
+#[test]
+fn a_definition_row_has_the_exact_value_of_its_right_side() {
+    // 三角形 (0,0)・(4,0)・(1,3): 垂心は x = 1 と、(0,0) から QR に下ろした y = x の交点 (1,1)。重心 (5/3, 1)
+    let points = ["P=(0,0)", "Q=(4,0)", "R=(1,3)"];
+    assert_eq!(latex(&points, "H= @orthocenter (P,Q,R)"), "\\left(1,1\\right)");
+    assert_eq!(latex(&points, "G=((P+Q+R)/(3))"), "\\left(\\frac{5}{3},1\\right)");
+    assert_eq!(latex(&["v=(1,2)"], "n=((v)/(abs(v)))"), latex(&["v=(1,2)"], "((v)/(abs(v)))"));
+    // A = (1 2; 3 4; 5 6) の (AᵀA)⁻¹Aᵀ = 1/24 (−32 −8 16; 26 8 −10)
+    let a = ["A= ⟦1,2;3,4;5,6⟧"];
+    let want = "\\begin{pmatrix}-\\frac{4}{3} & -\\frac{1}{3} & \\frac{2}{3}\\\\\\frac{13}{12} & \\frac{1}{3} & -\\frac{5}{12}\\end{pmatrix}";
+    for row in ["(A^(T)A)^(-1)A^(T)", "{pinv} (A)", "B=(A^(T)A)^(-1)A^(T)", "B= {pinv} (A)"] {
+        assert_eq!(latex(&a, row), want, "{row}");
+    }
+    // 名前の付いた成分・複素数
+    assert_eq!(latex(&["w=(3,4)"], "w_1+w_2"), "7");
+    assert_eq!(latex(&["z=3+4i"], "abs(z)"), "5");
 }

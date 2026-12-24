@@ -34,19 +34,18 @@ fn complex_number(text: &str, params: &Params) -> bool {
     if vars.iter().any(|v| crate::equation::coord_index(v).is_some() || (crate::equation::is_param_var(v) || matches!(v.as_str(), "theta" | "phi")) && !params.contains_key(v)) {
         return false;
     }
-    imaginary(&e, params)
+    imaginary(&e)
 }
 
 /// 値が実数でないかもしれない式か
-fn imaginary(e: &Expr, params: &Params) -> bool {
+fn imaginary(e: &Expr) -> bool {
     use crate::functions::Func;
     match e {
         Expr::Const(Constant::I) => true,
-        Expr::Var(v) => params.get(v).is_some_and(|c| c.im != 0.0),
-        Expr::Neg(a) => imaginary(a, params),
-        Expr::Bin(_, a, b) => imaginary(a, params) || imaginary(b, params),
+        Expr::Neg(a) => imaginary(a),
+        Expr::Bin(_, a, b) => imaginary(a) || imaginary(b),
         Expr::Call(Func::Abs | Func::Re | Func::Im | Func::Arg, _) => false,
-        Expr::Call(_, a) => a.iter().any(|a| imaginary(a, params)),
+        Expr::Call(_, a) => a.iter().any(|a| imaginary(a)),
         _ => false,
     }
 }
@@ -106,11 +105,8 @@ fn with_value(line: &str, name: &str, value: &str, others: &[(String, String)]) 
     if scan.uses(name).next().is_none() || line.contains(['↦', '"']) || line.trim_start().starts_with("@arrow") {
         return None;
     }
-    // 左辺が座標 1 つの行はグラフ。値を付けていない座標があれば、z も座標
+    // 左辺が座標 1 つの行はグラフ
     if COORDINATES.iter().any(|c| right_of(line, c).is_some()) {
-        return None;
-    }
-    if scan.names().iter().any(|v| crate::equation::coord_index(v).is_some() && v != name && !others.iter().any(|o| o.0 == *v)) {
         return None;
     }
     // f(z)=… の z・Σ_z・{z ∣ …}・∀z
@@ -118,6 +114,10 @@ fn with_value(line: &str, name: &str, value: &str, others: &[(String, String)]) 
     let mut bound = scan.bound(&|_| false);
     if head {
         bound.extend(scan.arguments(1, scan.close(1)?));
+    }
+    // 値を付けていない座標があれば、z も座標
+    if scan.names().iter().any(|v| crate::equation::coord_index(v).is_some() && v != name && !bound.contains(v.as_str()) && !others.iter().any(|o| o.0 == *v)) {
+        return None;
     }
     if bound.contains(name) {
         return None;

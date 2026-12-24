@@ -93,15 +93,16 @@ export interface ValueReserve {
 }
 
 /**
+ * `follows`: パラメータを使わなくても、ほかの行の点をつかんで動かすと厳密値が消えて出る行（H = orthocenter(P, Q, R)。文書 33 の残りの組 1）。
  * 次の覚え: パラメータを使う行で、値か厳密値（found・guess）が出たら覚える。厳密値が消えている間・値が無い間は前のものを保つ。
  * 式を書き換えたら、出るまで覚えない。パラメータを使わない行は覚えない（入れ替わらないので写しは要らない）。
  * 常微分方程式の行の厳密解（equation）は exactReserve の写しで取るので、ここでは覚えない
  */
 export function nextValueReserve(
   prev: ValueReserve | null,
-  row: { latex: string; usedParams: readonly string[]; exact: ExactState | undefined; value: ShownText | null },
+  row: { latex: string; usedParams: readonly string[]; exact: ExactState | undefined; value: ShownText | null; follows?: boolean },
 ): ValueReserve | null {
-  if (row.usedParams.length === 0) return null
+  if (row.usedParams.length === 0 && !row.follows) return null
   const same = prev !== null && prev.latex === row.latex
   const e = row.exact
   const shownExact = (e?.kind === 'found' && !e.equation) || e?.kind === 'guess'
