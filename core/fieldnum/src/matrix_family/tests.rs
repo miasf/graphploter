@@ -266,11 +266,17 @@ fn products_inverses_and_ranks() {
     // 上三角の 1 の 2 乗: j−i+1
     let u = cases(&[(le(i(), j()), num(1))], num(0));
     let sq = product(&tab, &u, &u).unwrap();
-    assert_eq!(same(&tab, &sq.entry(&tab), &cases(&[(le(i(), j()), add(&[j(), mul(&[num(-1), i()]), num(1)]))], num(0))), Same::Yes);
-    assert_eq!(same(&tab, &sq.entry(&tab), &cases(&[(le(i(), j()), add(&[j(), mul(&[num(-1), i()]), num(2)]))], num(0))), Same::No { n: 1, i: 1, j: 1 });
+    assert_eq!(same(&tab, &sq.entry(&tab), &cases(&[(le(i(), j()), add(&[j(), mul(&[num(-1), i()]), num(1)]))], num(0)), 1), Same::Yes);
+    assert_eq!(same(&tab, &sq.entry(&tab), &cases(&[(le(i(), j()), add(&[j(), mul(&[num(-1), i()]), num(2)]))], num(0)), 1), Same::No { n: 1, i: 1, j: 1 });
     // min(i,j) = LLᵀ
     let l = cases(&[(le(j(), i()), num(1))], num(0));
-    assert_eq!(same(&tab, &product(&tab, &l, &u).unwrap().entry(&tab), &T::Min(vec![i(), j()])), Same::Yes);
+    assert_eq!(same(&tab, &product(&tab, &l, &u).unwrap().entry(&tab), &T::Min(vec![i(), j()]), 1), Same::Yes);
+    // 帯行列を右・左から掛けても（はみ出す項が 0 になるとき）
+    let v = inverse(&tab, &l).unwrap().entry(&tab);
+    let unit = cases(&[(eq(i(), j()), num(1))], num(0));
+    assert_eq!(same(&tab, &product(&tab, &l, &v).unwrap().entry(&tab), &unit, 1), Same::Yes);
+    assert_eq!(same(&tab, &product(&tab, &v, &l).unwrap().entry(&tab), &unit, 1), Same::Yes);
+    assert!(product(&tab, &T::Max(vec![i(), j()]), &v).is_none());
     // 三重対角の 2 乗は、端だけ違う
     let t = band(num(2), num(-1), num(-1));
     let sq = product(&tab, &t, &t).unwrap();
@@ -284,7 +290,7 @@ fn products_inverses_and_ranks() {
     assert_eq!(v.pieces.band(0), Some(&tab.int(2)));
     let v = inverse(&tab, &t).unwrap();
     let want = mul(&[T::Min(vec![i(), j()]), add(&[n(), num(1), mul(&[num(-1), T::Max(vec![i(), j()])])]), inv(add(&[n(), num(1)]))]);
-    assert_eq!(same(&tab, &v.entry(&tab), &want), Same::Yes);
+    assert_eq!(same(&tab, &v.entry(&tab), &want, 1), Same::Yes);
     // I+J: I − J/(n+1)
     let v = inverse(&tab, &cases(&[(eq(i(), j()), num(2))], num(1))).unwrap();
     assert_eq!(v.latex(&tab, &name), r"\begin{cases}\frac{n}{n+1} & i=j\\-\frac{1}{n+1} & i\ne j\end{cases}");

@@ -216,6 +216,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
+    // 大きさが文字の行列の行 `@family(番号)`（文書 37 の LN2。`family::open` が作る。無ければすぐ帰る）
+    ("matrix_family", crate::family::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）

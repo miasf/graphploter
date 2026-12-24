@@ -56,6 +56,22 @@ impl Pieces {
         Some(Pieces { w: self.w, low: side(&self.up)?, up: side(&self.low)?, band })
     }
 
+    /// 外側の 2 本が端の式と同じなら、幅を縮める
+    pub fn shrink(&mut self, tab: &Table) {
+        while self.w > 0 {
+            let same = |tail: &Option<F>, c: i64| {
+                let at = tail.as_ref().and_then(|f| tab.put(f, J, &tab.of_lin(&Lin::shifted(I, c))?));
+                at.is_some() && at.as_ref() == self.band(c)
+            };
+            if !same(&self.low, -self.w) || !same(&self.up, self.w) {
+                break;
+            }
+            self.band.pop();
+            self.band.remove(0);
+            self.w -= 1;
+        }
+    }
+
     pub fn is_zero(tab: &Table, f: &Option<F>) -> bool {
         f.as_ref().is_some_and(|f| tab.is_zero(f))
     }
@@ -66,19 +82,7 @@ pub fn split(tab: &Table, t: &T) -> Option<Pieces> {
     let w = (0..=WIDTH).find(|w| matches!(sides(*w), (Some(_), Some(_)))).unwrap_or(0);
     let (low, up) = sides(w);
     let mut out = Pieces { w, low, up, band: (-w..=w).map(|c| resolve(tab, t, Region::Band(c))).collect() };
-    // 外側の 2 本が端の式と同じなら、幅を縮める
-    while out.w > 0 {
-        let same = |tail: &Option<F>, c: i64| {
-            let at = tail.as_ref().and_then(|f| tab.put(f, J, &tab.of_lin(&Lin::shifted(I, c))?));
-            at.is_some() && at.as_ref() == out.band(c)
-        };
-        if !same(&out.low, -out.w) || !same(&out.up, out.w) {
-            break;
-        }
-        out.band.pop();
-        out.band.remove(0);
-        out.w -= 1;
-    }
+    out.shrink(tab);
     Some(out)
 }
 

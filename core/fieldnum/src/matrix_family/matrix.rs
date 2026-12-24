@@ -177,12 +177,60 @@ fn at(tab: &Table, f: &F, a: &F, b: &F) -> Option<F> {
 /// 積 AB
 pub fn product(tab: &Table, a: &T, b: &T) -> Option<Shape> {
     let (x, y) = (Shape::of(tab, a)?.pieces, Shape::of(tab, b)?.pieces);
-    let out = if x.w == 0 && y.w == 0 { dense(tab, &x, &y) } else { banded(tab, &x, &y) }?;
-    out.agrees(tab, &|n, at| {
+    let narrow = |p: &Pieces| Pieces::is_zero(tab, &p.low) && Pieces::is_zero(tab, &p.up);
+    let turned = || slid(tab, &y.transpose(tab)?, &x.transpose(tab)?)?.pieces.transpose(tab).map(Shape::new);
+    let ways: [&dyn Fn() -> Option<Shape>; 4] = [
+        &|| (x.w == 0 && y.w == 0).then(|| dense(tab, &x, &y))?,
+        &|| narrow(&y).then(|| slid(tab, &x, &y))?,
+        &|| narrow(&x).then(turned)?,
+        &|| banded(tab, &x, &y),
+    ];
+    let right = |out: &Shape| out.agrees(tab, &|n, at| {
         let (a, b) = (entries_mod(a, n, n, at)?, entries_mod(b, n, n, at)?);
         Some(times(&a, &b, at.modulus))
-    })
-    .then_some(out)
+    });
+    ways.iter().find_map(|w| w().filter(right))
+}
+
+/// 帯行列 y を右から: $C_{ij}=\sum_cX_{i,j-c}Y_{j-c,j}$。$j-c$ が 1〜n からはみ出す項が、式のままで 0 になるときだけ
+fn slid(tab: &Table, x: &Pieces, y: &Pieces) -> Option<Shape> {
+    let (i, j, n) = (tab.letter(I)?, tab.letter(J)?, tab.letter(P)?);
+    let zero = tab.int(0);
+    // X の (i, m)。m−i の範囲は side で決まっている
+    let far = |up: bool, m: &F| at(tab, if up { x.up.as_ref()? } else { x.low.as_ref()? }, &i, m);
+    for c in -y.w..=y.w {
+        let f = y.band(c)?;
+        // m = j−c がはみ出すのは、c>0 なら m ≤ 0（i の左）、c<0 なら m > n（i の右）
+        for m in if c > 0 { 1 - c..=0 } else { 1..=-c } {
+            let col = if c > 0 { tab.int(m as i128) } else { tab.add(&n, &tab.int(m as i128))? };
+            if !tab.is_zero(&tab.mul(&far(c < 0, &col)?, &tab.put(f, I, &col)?)?) {
+                return None;
+            }
+        }
+    }
+    let w = x.w + y.w;
+    // (i, j) の成分。d = j−i が帯の中なら、X も帯か端の式のどちらかに決まる
+    let cell = |d: Option<i64>, up: bool| -> Option<F> {
+        let col = match d {
+            Some(d) => tab.add(&i, &tab.int(d as i128))?,
+            None => j.clone(),
+        };
+        (-y.w..=y.w).try_fold(zero.clone(), |s, c| {
+            let m = tab.sub(&col, &tab.int(c as i128))?;
+            let left = match d.map(|d| d - c) {
+                Some(e) => match x.band(e) {
+                    Some(f) => f.clone(),
+                    None => far(e > 0, &m)?,
+                },
+                None => far(up, &m)?,
+            };
+            tab.add(&s, &tab.mul(&left, &tab.put(y.band(c)?, I, &m)?)?)
+        })
+    };
+    let band = (-w..=w).map(|d| cell(Some(d), true).map(Some)).collect::<Option<_>>()?;
+    let mut out = Pieces { w, low: Some(cell(None, false)?), up: Some(cell(None, true)?), band };
+    out.shrink(tab);
+    Some(Shape::new(out))
 }
 
 fn times(a: &[Vec<u64>], b: &[Vec<u64>], m: u64) -> Vec<Vec<u64>> {
@@ -492,9 +540,10 @@ pub enum Same {
     Upto(i64),
 }
 
-pub fn same(tab: &Table, a: &T, b: &T) -> Same {
+/// `from`: 大きさの仮定
+pub fn same(tab: &Table, a: &T, b: &T, from: i64) -> Same {
     let mut upto = 0;
-    'sizes: for n in 1..=CHECKED {
+    'sizes: for n in from..=CHECKED.max(from + 2) {
         let at = Env::new(&[(S, n)]);
         for i in 1..=n {
             for j in 1..=n {
@@ -518,5 +567,5 @@ pub fn same(tab: &Table, a: &T, b: &T) -> Same {
         Some(x.low == y.low && x.up == y.up && (-w..=w).all(|c| band(&x, c).is_some() && band(&x, c) == band(&y, c)))
     };
     // 等しいと言うのは、式の形がそろったときだけ
-    if upto == CHECKED && proved() == Some(true) { Same::Yes } else { Same::Upto(upto) }
+    if upto >= CHECKED && proved() == Some(true) { Same::Yes } else { Same::Upto(upto) }
 }

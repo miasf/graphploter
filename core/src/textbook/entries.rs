@@ -432,7 +432,7 @@ fn numbered(v: &str) -> Option<(&str, &str)> {
 
 /// `@matrixof(i,1,n;j,1,n)(式)`（`at` は命令）の、番号ごとの文字と範囲・式の字句の範囲
 #[allow(clippy::type_complexity)]
-fn frame(s: &Scan, at: usize) -> Option<((String, Range), (String, Range), usize, usize)> {
+pub(crate) fn frame(s: &Scan, at: usize) -> Option<((String, Range), (String, Range), usize, usize)> {
     if !matches!(s.tok(at), Some(Tok::Op(o)) if o == NAME) {
         return None;
     }

@@ -429,6 +429,20 @@ impl Parts {
 
     fn write(mut self, tab: &Table, name: Name) -> (bool, String) {
         self.gather();
+        // (a+b)^n と (a+b)、a^n と a を 1 つに
+        for k in 0..self.powers.len() {
+            let Base::Poly(p) = &self.powers[k].0 else { continue };
+            let t = poly(tab, p, name);
+            while let Some(at) = self.others.iter().position(|o| o.0 == t) {
+                self.powers[k].1.c += self.others.remove(at).1;
+            }
+        }
+        // 符号・数・文字の順
+        self.powers.sort_by_key(|x| match x.0 {
+            Base::Minus => 0,
+            Base::Prime(p) => p,
+            Base::Poly(_) => i128::MAX,
+        });
         let (mut top, mut low) = (Vec::new(), Vec::new());
         for (b, l) in &self.powers {
             let own = match b {
@@ -522,14 +536,6 @@ fn parts_of(tab: &Table, f: &F, parts: &mut Parts, name: Name) {
             } else {
                 parts.others.push((poly(tab, &g, name), m * sign, true));
             }
-        }
-    }
-    // (a+b)^n と (a+b) を 1 つに
-    let bases: Vec<(Base, String)> = parts.powers.iter().filter_map(|x| if let Base::Poly(p) = &x.0 { Some((x.0.clone(), poly(tab, p, name))) } else { None }).collect();
-    for (b, t) in bases {
-        if let Some(k) = parts.others.iter().position(|o| o.0 == t) {
-            let m = parts.others.remove(k).1;
-            parts.power(&b, &Lin::int(1), m);
         }
     }
 }
