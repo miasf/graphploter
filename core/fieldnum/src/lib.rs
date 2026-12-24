@@ -10,6 +10,7 @@
 
 pub mod bins;
 pub mod bdd;
+pub mod canonical;
 pub mod cheb;
 pub mod closure;
 pub mod congruence;
