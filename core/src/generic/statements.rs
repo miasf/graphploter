@@ -151,9 +151,9 @@ impl World<'_> {
         } else {
             ["x", "y", "z"].iter().take(count).map(|l| l.to_string()).collect()
         };
-        // 数にも読める `a(x+1)` は、関数の文字の式を渡したときだけ
+        // 数にも読める `a(x+1)` は、関数の文字の式を渡したときだけ。`p(k)` のように文字か数だけを括弧に入れていれば、かけ算ではない
         let uses = free.iter().any(|n| letters.contains(n));
-        if letters.len() != count || !(uses || t.firm[j] && !row) {
+        if letters.len() != count || !(uses || (t.firm[j] || applied_to_letters(&t.body, &t.params[j])) && !row) {
             return Ok(None);
         }
         let shown = arg.trim();
@@ -244,4 +244,11 @@ fn arrow(text: &str) -> Option<(Vec<String>, String)> {
     let left = left.strip_prefix('(').and_then(|l| l.strip_suffix(')')).unwrap_or(left);
     let params: Vec<String> = left.split(',').map(|p| p.trim().trim_matches(['{', '}']).to_string()).collect();
     params.iter().all(|p| !p.is_empty() && p.chars().all(char::is_alphanumeric)).then(|| (params, right.trim().to_string()))
+}
+
+/// `f` の後ろがいつも、文字か数だけを入れた括弧 `f(k)`・`f(i,0)` か（かけ算なら ak と書くので、呼び出しと読む）
+fn applied_to_letters(body: &Scan, f: &str) -> bool {
+    let plain = |a: &String| Scan::new(a).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_) | Tok::Num(_))));
+    let mut uses = body.uses(f).peekable();
+    uses.peek().is_some() && uses.all(|k| body.tok(k + 1) == Some(&Tok::LParen) && body.close(k + 1).is_some_and(|end| body.arguments(k + 1, end).iter().all(plain)))
 }

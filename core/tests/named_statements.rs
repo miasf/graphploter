@@ -175,8 +175,10 @@ fn an_expression_is_passed_as_a_function() {
     // f を、別の文の定義に渡すだけの定義
     let both = "{Both} (f,p):⇔ {Inj} (f)∧ {Cont} (f,p)";
     let max = "{Top} (u,a):⇔ @forall(x) u(x)<=u(a)";
+    // p はよくある関数の文字ではないが、p(k) と、文字を括弧に入れている。1/4 は k·(1/4)·k でなく、一様な分布
+    let mean = "{Mean} (p,m):⇔ @sum(k,0,3) k p(k)=m";
     answers(
-        &[INJ, CONT, inc, comm, conv, both, max, "g(x)=x^(2)"],
+        &[mean, INJ, CONT, inc, comm, conv, both, max, "g(x)=x^(2)"],
         &[
             ("{Inj} (x^(3))", true),
             ("{Inj} (x^(2))", false),
@@ -193,6 +195,9 @@ fn an_expression_is_passed_as_a_function() {
             ("{Inj} (3)", false),
             ("{Inc} (3)", false),
             ("{Cont} (3,1)", true),
+            ("{Mean} (((1)/(4)),((3)/(2)))", true),
+            ("{Mean} (((1)/(4)),((7)/(2)))", false),
+            ("@exists(c) {Mean} (c,3)", true),
             // 2 つの引数
             ("{Comm} (x+y)", true),
             ("{Comm} (x-y)", false),
@@ -238,4 +243,10 @@ fn an_unclear_function_is_an_error() {
 #[test]
 fn a_number_times_a_bracket_stays_a_product() {
     answers(&["Q(a):⇔ @forall(x) a(x^(2)+1)>0"], &[("Q(2)", true), ("Q(-1)", false), ("@exists(b) Q(b)", true), ("@forall(b) Q(b)", false)]);
+}
+
+/// 定義の棚（文書 31 の LF8）: 63 個の定義の、成り立つ例・成り立たない例と、同じ文を名前を付けずに直に書いた行
+#[test]
+fn the_shelf_of_definitions_gets_the_right_answers() {
+    sets::check_table(include_str!("data/definitions.tsv"), include_str!("data/definitions.txt"));
 }
