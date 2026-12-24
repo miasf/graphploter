@@ -1807,6 +1807,16 @@ impl Parser<'_> {
                 if *self.peek() == Tok::Semi {
                     return self.continued_fraction(first, t.pos);
                 }
+                // 右に並べた行列 [A∣b]・[A∣I]（文書 37 の LN3）
+                if *self.peek() == Tok::Sym('∣') {
+                    let mut items = vec![first];
+                    while *self.peek() == Tok::Sym('∣') {
+                        self.next();
+                        items.push(self.expr()?);
+                    }
+                    self.expect(Tok::RBracket, "閉じ括弧 ']'")?;
+                    return Ok(Expr::Op { op: "beside".into(), args: items });
+                }
                 let mut items = vec![first];
                 while *self.peek() == Tok::Comma {
                     self.next();
@@ -2056,6 +2066,7 @@ impl Parser<'_> {
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Min)), Some(Tok::RParen)) => "sigmamin",
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Max)), Some(Tok::RParen)) => "sigmamax",
             ("pinv" | "cond", Some(Tok::Var(_) | Tok::LMat), ..) => name,
+            ("rref" | "echelon" | "linv" | "rinv", Some(Tok::Var(_) | Tok::LMat | Tok::LBracket), ..) => name,
             ("rho", Some(Tok::LParen), ..) => {
                 let mut depth = 0;
                 let inside = self.toks[self.i..].iter().take_while(|t| {
