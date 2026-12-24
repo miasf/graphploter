@@ -2092,7 +2092,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     端が座標の式の `\exists t\in[0,2x],y=t` は、条件 $0\le t\le2x$ として消す。∃ は要素・区間ごとの「または」、∀ は「かつ」で、要素の数に上限は無い
     （200 個なら 200 個の点・曲線を描く。要素の代入が 1.5 秒を過ぎたら、調べた数を説明に出す）。
     整数の範囲は、表示範囲に入りうる整数を区間演算で漏れなく選ぶ。`y=nx` のようにどの整数も図に関わるときは、0 に近い側から描く時間の見積もりで区切り、
-    「n は −48 から 48 までの整数を調べた」と説明に出す。$\mathbb C$・$\mathbb Q$ は誤り
+    「n は −48 から 48 までの整数を調べた」と説明に出す。座標を使う行（描く行）では、$\mathbb C$・$\mathbb Q$ は誤り（座標の無い $\forall z\in\mathbb C$ の文の真偽は、「複素数の集合」の節）
   - 作用域は、囲む括弧の終わり（無ければ行の終わり）までで、中身の「かつ」`\land`・「または」`\lor`・否定は作用域の中で閉じる（#145）。
     `\exists a\in[0,1],x=a\land y=a\land z=0` は $(0,0,0)$ から $(1,1,0)$ の線分（`,` で区切った連立と同じ）、
     `\forall a\in[0,1],x\le a\lor x>a` は全部の点。$\exists$ は「または」で分けたかたまりごとに上の道で描いて重ねる
@@ -2283,6 +2283,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 平面の集合なので、∂・閉包・∪・∩・∖・⊆・面積、番号つき `D_n=\{z\in\mathbb{C}\mid\left|z-n\right|<1\}` がそのまま使える。`1+i\in A`・`2\in A` は点 $(1,1)$・$(2,0)$ の所属。
     数の集合と混ぜると、数は実軸の上の点: `A\setminus\{0\}`・`\mathbb{C}\setminus\mathbb{R}`・`A\cup\{1+i\}`
   - 像は `\{f(z)\mid z\in A\}` か `f(A)`（$A$ は複素数の集合）
+  - **書き方が違っても同じ答え**（文書 34 の NS4。`complex_sets/region.rs`・`complex_sets/statement.rs`）: `\{a+bi\mid a,b\in\mathbb R\}`・`\{re^{i\theta}\mid r\ge0,0\le\theta<2\pi\}`・`\{e^w\mid w\in\mathbb C\}\cup\{0\}`・
+    `\{z^2\mid z\in\mathbb C\}`・`\bigcup_{n\ge1}\{z\in\mathbb C\mid\left|z\right|\le n\}`・`\mathbb R+i\mathbb R` を $A$ と置くと、どれも `A=\mathbb C`・`\mathbb C\subseteq A` が真。
+    式の集合を実部と虚部の条件に直して比べるので、正確に決まる（「格子で確かめました」が付かない）。偽なら反例「−i は左にあって右にありません」。$A$ をほかの行で決めた後の `A=\mathbb C` は、決め直しでなく主張
+  - **集合を動く ∀・∃**: `\forall z,w\in A,zw\in A`・`\exists z\in A,z^2+z+1=0`・`\forall z\in\mathbb C\setminus\{0\},\exists w\in\mathbb C,zw=1`。例と反例は複素数で出る（「例: z = −1/2+(√3/2)i」）。
+    決まらなければ「真偽は決められません（反例は見つかりませんが、全部で成り立つことも示せません）」
+  - 文字が限り無く動く式の集合（$re^{i\theta}$・$e^w$・$a+bi$）は、画面の全部を塗り、入らない点は ○、入らない縁・半直線は破線。`\{a+bi\mid a,b\in\mathbb Q\}`・`\mathbb Q+i\mathbb Q` は有理数の点の図
   - $\mathbb C$ を書かない `\{z\mid z^4=1\}` は、今までどおり実数の集合（2 点）。式の下に「複素数として読む」のボタンが出て、押すと `z\in\mathbb{C}` を足す
   **集合の集合**（文書 26 の SN21。`core/src/views/set_of_sets.rs`。サンプルは「離散数学」「集合の書き方」の終わり。キーは「集合」の頁の ⊆ の長押し）:
   - 冪集合 `\mathcal{P}(A)`、集合を並べた `\{\emptyset,\{0\},\{0,1\}\}`・`F=\{A,B,A\cup B\}`、条件で選んだ `\{X\subseteq A\mid\left|X\right|=2\}`・`\{X\in\mathcal{P}(A)\mid0\in X\}`、

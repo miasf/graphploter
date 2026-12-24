@@ -20,11 +20,11 @@ fn num(v: f64) -> Expr {
     if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) }
 }
 
-fn chain(a: Expr, rel: Rel, b: Expr) -> Formula {
+pub(super) fn chain(a: Expr, rel: Rel, b: Expr) -> Formula {
     Formula::Chain(Chain { exprs: vec![a, b], rels: vec![rel], pos: vec![0; 2] })
 }
 
-fn and(v: Vec<Formula>) -> Formula {
+pub(super) fn and(v: Vec<Formula>) -> Formula {
     let mut out: Vec<Formula> = Vec::new();
     for f in v {
         match f {
@@ -47,7 +47,7 @@ pub(super) fn plainly_real(e: &Expr) -> bool {
 }
 
 /// 数の式の値（スライダーを含むものは None: 動かすたびに式の形が変わらないように）
-fn constant(e: &Expr) -> Option<f64> {
+pub(super) fn constant(e: &Expr) -> Option<f64> {
     let mut names = Vec::new();
     e.collect_vars(&mut names);
     if !names.is_empty() || uses_i(e) {
@@ -121,7 +121,7 @@ fn exponential(u: &Expr) -> Expr {
 }
 
 /// 0 以上と分かる辺の 2 乗と、複素数の絶対値があるか
-fn squared(e: &Expr) -> Option<(Expr, bool)> {
+pub(super) fn squared(e: &Expr) -> Option<(Expr, bool)> {
     match e {
         Expr::Num(v) if *v >= 0.0 => Some((square(e), false)),
         Expr::Const(Constant::Pi | Constant::E) => Some((square(e), false)),
@@ -412,7 +412,7 @@ impl Sector {
         };
         let (re, im) = parts(&u, &real_name);
         let nonzero = Formula::Or(vec![Formula::Ne(re.clone(), ZERO), Formula::Ne(im.clone(), ZERO)]);
-        let cone = Cone { re: &re, im: &im, nonzero: &nonzero };
+        let cone = Cone { re: &re, im: &im, nonzero: &nonzero, exact: false };
         // 範囲の外の端: 値は (−π, π] だけ
         let ((lo, lo_text, lo_closed), (hi, hi_text, hi_closed)) = (self.lo, self.hi);
         if lo > hi || lo == hi && !(lo_closed && hi_closed) || lo > PI || hi < -PI || hi == -PI {
@@ -441,6 +441,8 @@ struct Cone<'a> {
     re: &'a Expr,
     im: &'a Expr,
     nonzero: &'a Formula,
+    /// 端の向きの cos・sin を、分かるときは平方根で書くか
+    exact: bool,
 }
 
 /// 向き θ の (cos θ, sin θ)。π/2 の倍数はちょうどの数で
@@ -467,16 +469,79 @@ fn sum(a: Expr, b: Expr) -> Expr {
     }
 }
 
+/// 向き (x, y)（0 でない）の偏角が、`lo` から `hi` まで（幅は 2π まで）に入る条件。端は (値, 式, 入るか)。
+/// `origin` は、半直線 1 本だけを除く条件を、原点では成り立つ形にするか（原点でない所では同じ）
+pub(super) fn wedge(x: &Expr, y: &Expr, lo: (f64, &Expr, bool), hi: (f64, &Expr, bool), origin: bool) -> Formula {
+    let cone = Cone { re: x, im: y, nonzero: &Formula::True, exact: true };
+    let width = hi.0 - lo.0;
+    if width.abs() < 1e-12 {
+        return and(vec![chain(cone.cross(lo.1, lo.0), Rel::Eq, ZERO), chain(ZERO, Rel::Lt, cone.dot(lo.1, lo.0))]);
+    }
+    if (width - 2.0 * PI).abs() < 1e-12 {
+        if origin {
+            return Formula::Not(Box::new(and(vec![chain(cone.cross(hi.1, hi.0), Rel::Eq, ZERO), chain(ZERO, Rel::Lt, cone.dot(hi.1, hi.0))])));
+        }
+        return Formula::Not(Box::new(cone.ray(hi.1, hi.0)));
+    }
+    if width > PI + 1e-12 {
+        return Formula::Not(Box::new(cone.narrow((hi.1, hi.0, !hi.2), (lo.1, lo.0, !lo.2))));
+    }
+    cone.narrow((lo.1, lo.0, lo.2), (hi.1, hi.0, hi.2))
+}
+
+/// cos v の、π/6・π/4 の倍数（0・±1 になる所を除く）での値
+fn exact_cos(v: f64) -> Option<Expr> {
+    let root = |k: f64| bin(BinOp::Div, call(Func::Sqrt, Expr::Num(k)), Expr::Num(2.0));
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-14;
+    let c = v.cos();
+    let size = if near(c.abs(), 0.5) {
+        bin(BinOp::Div, Expr::Num(1.0), Expr::Num(2.0))
+    } else if near(c.abs(), 0.5f64.sqrt()) {
+        root(2.0)
+    } else if near(c.abs(), 0.75f64.sqrt()) {
+        root(3.0)
+    } else {
+        return None;
+    };
+    Some(if c < 0.0 { neg(size) } else { size })
+}
+
+/// 偏角と数の比べ（$0<\arg z<\frac\pi4$）を、扇の条件に。偏角が残る形なら None
+pub(super) fn sector(f: &Formula) -> Option<Formula> {
+    let f = real(f);
+    let left = std::cell::Cell::new(false);
+    let f = f.rewrite_exprs(&|e| {
+        Some(e.rewrite(&|x| {
+            left.set(left.get() || matches!(x, Expr::Call(Func::Arg, _)));
+            match x {
+                Expr::Call(g @ (Func::Cos | Func::Sin), v) if v.len() == 1 => constant(&v[0]).and_then(|v| exact_cos(if *g == Func::Cos { v } else { v - PI / 2.0 })),
+                _ => None,
+            }
+        }))
+    });
+    (!left.get()).then_some(f)
+}
+
 impl Cone<'_> {
+    fn direction(&self, e: &Expr, v: f64) -> (Expr, Expr) {
+        if !self.exact || constant(e).is_none() {
+            return direction(e, v);
+        }
+        match (exact_cos(v), exact_cos(v - PI / 2.0)) {
+            (Some(c), Some(s)) => (c, s),
+            _ => direction(e, v),
+        }
+    }
+
     /// $\lvert u\rvert\sin(\arg u-\theta)$
     fn cross(&self, e: &Expr, v: f64) -> Expr {
-        let (c, s) = direction(e, v);
+        let (c, s) = self.direction(e, v);
         sum(times(self.im, c), neg(times(self.re, s)))
     }
 
     /// $\lvert u\rvert\cos(\arg u-\theta)$
     fn dot(&self, e: &Expr, v: f64) -> Expr {
-        let (c, s) = direction(e, v);
+        let (c, s) = self.direction(e, v);
         sum(times(self.re, c), times(self.im, s))
     }
 

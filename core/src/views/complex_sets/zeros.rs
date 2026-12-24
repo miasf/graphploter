@@ -239,6 +239,14 @@ pub(crate) fn preimages(p: &Expr, cond: &Formula, params: &Params) -> Option<(Ve
     Some((conds, complete))
 }
 
+/// z = ` Re z` + i ` Im z` の多項式の方程式 d = 0 の、正確に書けた解（実部と虚部の式と、値の文）。求められなければ None
+pub(super) fn exact_roots(d: &Expr, params: &Params) -> Option<Vec<(Expr, Expr, String)>> {
+    let (re, im) = names_of(d)?;
+    let z = Unknown { re, im };
+    z.fraction(d, params)?;
+    Some(z.solve(d, params)?.into_iter().filter_map(|r| r.exact.zip(r.text).map(|((x, y), t)| (x, y, t))).collect())
+}
+
 /// 解の個数と値を、説明に
 fn describe(found: &[Root]) {
     if found.is_empty() {

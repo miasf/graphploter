@@ -16,7 +16,7 @@
 | NS1 実数の集合と複素数の所属 | 済み | 下の「記録」 |
 | NS2 終わりの無い ⋃・⋂ の中の集合 | 済み | $\bigcup_{m\ge1}(\mathbb Z\cap[0,m])$・$\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}$ を名前にして、∈・⊆・∀・∃ で使う |
 | NS3 数の集合の形を計算して比べる | 済み | 等間隔の点・分数の格子・区間の 3 つの形。$\{3k+1\mid k\in\mathbb Z\}\cup\{3k\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z$ |
-| NS4 複素数の集合の所属と量化 | まだ | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
+| NS4 複素数の集合の所属と量化 | 済み（2026-12-24、`claude/ns4`） | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
 | NS5 フォン・ノイマンの自然数 | 済み | 下の「記録」 |
 | NS6 商の構成 | まだ | 組の同値類の等しさ $[(1,3)]=[(2,4)]$・切断の集まり・有理数列の集まり・組の積 |
 | NS7 列挙と集合の集まり | まだ | $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\bigcap\{K\subseteq\mathbb R\mid\dots\}$・多項式の係数の範囲 |
@@ -148,3 +148,46 @@
 - 保存した行の $\bigcup_{m\in\mathbb Z}\{2m,2m+1\}$ は、画面が $2m<x<2m+1$ と読んで送る（`latex.ts`。NS6・NS7 の側）。新しく打った行は 2 点の集合
 
 手元で見る式: `A=\bigcup_{m\ge1}(\mathbb Z\cap[1,m])` の下に `A`・`\forall x\in A,\ x+1\in A`・`A\subseteq[0,100]`、`\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}=\mathbb Q`
+
+#### NS4 複素数の集合（2026-12-24）
+
+クラウド（枝 `claude/ns4`）。テストは `core/tests/set_complex_statements.rs`（20 個。答えは手計算）と、`numbers/strips.rs` の中の 1 個。
+
+**作ったもの**
+
+| もの | 場所 |
+|---|---|
+| 複素数の集合 S への所属 $u+iv\in S$ を、実部 u・虚部 v の実数の条件に直す。式の集合 $\{f(t)\mid\dots\}$ は $f(t)=u+iv$ を解いて t を消す（1 次式・極形式 $c+C\rho e^{i\varphi}$・全部の値を取る関数・1 次分数式）。どれも同値な書き換えだけ | 新しい `core/src/views/complex_sets/region.rs` |
+| ∀z・∃z の文と、包含。有限集合と方程式の解は 1 つずつ入れ、例・反例は解と決まった点から探し、残りは実数の文にして `judge` に渡す | 新しい `complex_sets/statement.rs` |
+| $\mathbb R+i\mathbb R$・$\mathbb R+i\mathbb Z$・$1+i\mathbb R$・$\mathbb Q+i\mathbb Q$ を式の集合に | 新しい `core/src/views/numbers/strips.rs` |
+| 文字が限り無く動く式の集合は、像の標本でなく、直した条件から描く | `region.rs` の `endless_image` |
+
+- $\exists w\in S\,(f(w)=c\wedge\dots)$ は、f が 1 次式なら w を消し、多項式なら「0 でない係数があるか」、$e^w$・$\sin w$ なら取る値で決める。それで $\forall z\in\mathbb C\ \exists w\in\mathbb C\ (w^2=z)$ も真になる
+- $A$ をほかの行で決めた後の $A=\mathbb C$ は主張（$A=\varnothing$ と同じ）
+- 条件の中の ∃z ∈ ℂ を、前は**実数だけを動かして「偽」と言っていた**（$-1\in\{w\in\mathbb C\mid\exists z\in\mathbb C\ w=z^2\}$）。直した。直せない形が残ったときは「決められません」（`belongs.rs` に 1 か所）
+
+**前と後**（一覧の A〜C の 19 個の集合 × 使う行 15 本と、単独の文 6 本。$A=\dots$ と名前を付けた行。画面から届く文と保存した行の文で、同じ数）
+
+| | 前 | 後 |
+|---|---:|---:|
+| 正しい真・偽 | 112 | 291 |
+| 真だが「格子で確かめました。証明ではない」 | 24 | 0 |
+| 決められない | 17 | 0 |
+| 誤り（読めない） | 107 | 0 |
+| 主張として読まない（「A の定義」・領域の図） | 31 | 0 |
+| 誤った真偽 | 0 | 0 |
+
+**図**（箱 ±5）: $\{re^{i\theta}\mid r\ge0,0\le\theta<2\pi\}$ は面積 81.7 の円（隅が塗れない）→ 100。$\{e^w\}$・$r>0$ の 0 に ○。$0<\theta<2\pi$ の抜けた半直線は破線。$\{a+bi\mid a,b\in\mathbb Q\}$ は誤り → 有理数の点の図
+
+**ほかの行への影響**: `row_digest` で、今まであったサンプルとテストの式 7,436 行を前後の版で比べた。サンプルで変わった行は 0。テストの式は 2 行だけで、1 行は帯 $\{s+ti\mid s\ge0,0\le t\le1\}$ の図（狙いどおり）、もう 1 行は 3 秒で区切る数え上げの個数。ほかに座標のビットだけが違う 154 行があり、前の版どうしで 2 回流しても 154 行違う
+
+**既存のテストの直し**: `set_image_discrete.rs` の道具 `covered` は、1 点に潰れた面積 0 の三角形を「どの点も覆う」と数えていたので、面積 0 を除いた（平面の領域の図には、前からこの三角形がある）
+
+**残したもの**
+
+- 広がりのある 2 次以上の像（$\{z^2\mid\lvert z\rvert<1\}$・$\{z+\frac1z\}$）は、∃ の付いた条件のまま。所属は決まるが、「等しい」は決められないことがある
+- 番号が指数にある文（$\forall n\ \exists z\ z^n=1$）、主値の恒等式（$\sqrt z^2=z$・$e^{\ln z}=z$）、解が平方根で書けない方程式に条件を付けた文（$z^5=1\wedge z\ne1$）は「決められません」
+- 文字が有界な式の集合（$\{x+iy\mid x^2+y^2<1\}$）と曲線の図は、変えていない
+- 偏角の端がスライダーの扇は、幅が $\pi$・$2\pi$ を越えると条件の形が変わる（そのときだけ、画素の計算を組み立て直す）
+
+**手元で見る式**（2D）: `A=\{re^{i\theta}\mid r\ge0,0<\theta<2\pi\}` と `A=\mathbb C`（反例 1）、`\{e^w\mid w\in\mathbb C\}`（0 に ○）、`\{\frac1z\mid z\in\mathbb C,\left|z\right|>1\}`、`\forall z,w\in A,zw\in A`

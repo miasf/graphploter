@@ -14,6 +14,8 @@
 //! $\{f(z)\mid z\in\mathbb C,\ \dots\}$・$\{e^{it}\mid\dots\}$ だけの行も、今までの像の道（SN9）のまま
 
 mod condition;
+mod region;
+pub(crate) mod statement;
 mod zeros;
 
 use std::cell::{Cell, RefCell};
@@ -46,6 +48,8 @@ thread_local! {
     /// 複素数の集合の名前（[`beside`] が使う）
     static LATER: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     static NESTED: Cell<usize> = const { Cell::new(0) };
+    /// 書いたままの文を読んでいるか（[`written`]）
+    static WRITTEN: Cell<bool> = const { Cell::new(false) };
     /// 今の問い（[`is_complex`]）で見た名前の答え
     static SEEN: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
 }
@@ -57,6 +61,18 @@ impl Drop for Later {
     fn drop(&mut self) {
         LATER.with(|c| *c.borrow_mut() = self.0.take());
     }
+}
+
+/// `f` の間に読んだ文は、平面の集合に直さず、書いたままにする（[`statement`] が自分で直す）
+pub(crate) fn written<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            WRITTEN.with(|c| c.set(self.0));
+        }
+    }
+    let _back = Back(WRITTEN.with(|c| c.replace(true)));
+    f()
 }
 
 /// 戻り値を持っている間、[`lift`] は何もしない（[`crate::expand::Defs::parse`]。`src` は定義を集める行の全部）
@@ -187,7 +203,7 @@ fn one_to_one(f: &str) -> bool {
 
 /// 論理式の中の複素数の集合を、平面の集合に直す。無ければ None
 pub(crate) fn lift(f: &Formula) -> Option<Formula> {
-    if is_later() || !mentions(f) {
+    if is_later() || WRITTEN.with(Cell::get) || !mentions(f) {
         return None;
     }
     let out = match row_member(f) {
@@ -210,7 +226,7 @@ fn row_member(f: &Formula) -> Option<Formula> {
 
 /// [`lift`] の集合 1 つ（∈ の右・⊆ の両辺・名前の定義）
 pub(crate) fn lift_set(s: &SetE) -> Option<SetE> {
-    if is_later() || !mentions(&Formula::Set(s.clone())) {
+    if is_later() || WRITTEN.with(Cell::get) || !mentions(&Formula::Set(s.clone())) {
         return None;
     }
     let out = set(s, false);
@@ -336,7 +352,107 @@ fn member(p: &Expr, s: &SetE) -> Formula {
         Expr::Var(n) if crate::expand::defined_point(n).is_some() => p.clone(),
         _ => both(p),
     };
-    Formula::In(point, plane(s))
+    Formula::In(point, closed(s).unwrap_or_else(|| plane(s)))
+}
+
+/// 式の集合 {f(t) ∣ 条件} の入った集合 s を、実部と虚部だけの条件（∃ の無い条件）の平面の集合に（文書 34 の NS4）。
+/// 式の集合が無いか、f(t) = w が解けなければ None（今までの道）
+fn closed(s: &SetE) -> Option<SetE> {
+    has_image(s, 0).then(|| condition_set(s))?
+}
+
+fn condition_set(s: &SetE) -> Option<SetE> {
+    let (x, y) = (var(re_name("z")), var(im_name("z")));
+    // 条件の中に複素数を動く ∃・∀ があるなら、実数の ∃・∀ が残ってもよい（今までの道は、実数だけを動かす）
+    let f = region::region(s, &x, &y).filter(|f| region::is_closed(f) || has_complex_quantifier(s, 0))?;
+    Some(on_condition(x, y, f))
+}
+
+/// 複素数の集合の文が、実部と虚部のそれぞれ別の数の集合への所属だけで決まるなら、その 2 つの文字（$\{a+bi\mid a,b\in\mathbb Q\}$ は ℚ と ℚ）
+pub(crate) fn number_sides(text: &str) -> Option<[char; 2]> {
+    let s = written(|| crate::parser::parse_set(text, &crate::expand::names())).ok()?;
+    if !is_complex(&s) {
+        return None;
+    }
+    let (x, y) = (re_name("z"), im_name("z"));
+    let f = region::region(&s, &var(x.clone()), &var(y.clone()))?;
+    let mut out = ['ℝ', 'ℝ'];
+    for g in conjuncts(&f) {
+        match g {
+            Formula::True => {}
+            Formula::In(Expr::Var(n), SetE::Numbers(c)) if *n == x && out[0] == 'ℝ' => out[0] = *c,
+            Formula::In(Expr::Var(n), SetE::Numbers(c)) if *n == y && out[1] == 'ℝ' => out[1] = *c,
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// 平面の点 (x, y) の条件 f の集合
+fn on_condition(x: Expr, y: Expr, f: Formula) -> SetE {
+    let real = |v: &Expr| Formula::In(v.clone(), SetE::Numbers('ℝ'));
+    let cond = condition::and(vec![mark(), real(&x), real(&y), f]);
+    match cond {
+        Formula::False => SetE::Diff(Box::new(plane(&SetE::Numbers('ℂ'))), Box::new(plane(&SetE::Numbers('ℂ')))),
+        cond => SetE::Builder { point: Expr::Tuple(vec![x, y]), cond: Box::new(cond) },
+    }
+}
+
+/// 条件の中に、複素数を動く ∃・∀ があるか（名前の定義もたどる）
+fn has_complex_quantifier(s: &SetE, depth: usize) -> bool {
+    let go = |s: &SetE| has_complex_quantifier(s, depth + 1);
+    match s {
+        SetE::Builder { cond, .. } => statement::over_complex(cond),
+        SetE::Named(n) => depth < DEPTH && crate::expand::set_def_written(n).is_some_and(|d| go(&d)),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
+        SetE::Complement(a) => go(a),
+        _ => false,
+    }
+}
+
+/// 要素が式の、複素数の集合があるか
+fn has_image(s: &SetE, depth: usize) -> bool {
+    let go = |s: &SetE| has_image(s, depth + 1);
+    match s {
+        SetE::Builder { point, cond } => is_complex(s) && (!matches!(point, Expr::Var(_) | Expr::Tuple(_)) || statement::over_complex(cond)),
+        SetE::Named(n) => depth < DEPTH && crate::expand::set_def_written(n).is_some_and(|d| go(&d)),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
+        SetE::Complement(a) => go(a),
+        SetE::Image(..) => is_complex(s),
+        _ => false,
+    }
+}
+
+/// 終わりの無い ⋃・⋂ を極限の条件に直した平面の集合 `s` に、もとが複素数の集合 `each` なら印を付ける
+pub(crate) fn marked(s: SetE, each: &SetE) -> SetE {
+    match s {
+        SetE::Builder { point, cond } if is_complex(each) && !conjuncts(&cond).contains(&&mark()) => SetE::Builder { point, cond: Box::new(condition::and(vec![mark(), *cond])) },
+        s => s,
+    }
+}
+
+/// ⋃・⋂ の条件の、番号ごとの集合
+pub(crate) fn each_of(f: &Formula) -> Option<SetE> {
+    match f {
+        Formula::In(Expr::Tuple(_), s) => Some(s.clone()),
+        Formula::Big { body, .. } | Formula::Quant { body, .. } => each_of(body),
+        Formula::And(v) => v.last().and_then(each_of),
+        Formula::Implies(_, b) => each_of(b),
+        _ => None,
+    }
+}
+
+/// 複素数の集合の終わりの無い ⋃・⋂ `big`（点 `point` の条件）を、番号の無い条件に。直せなければ None
+pub(crate) fn endless(point: &Expr, big: &Formula) -> Option<SetE> {
+    let Formula::Big { body, .. } = big else { return None };
+    let (Formula::In(_, each), Expr::Tuple(at)) = (&**body, point) else { return None };
+    let [x, y] = at.as_slice() else { return None };
+    if !is_complex(each) {
+        return None;
+    }
+    let s = SetE::Builder { point: point.clone(), cond: Box::new(condition::and(vec![mark(), big.clone()])) };
+    let f = region::region(&s, x, y).filter(region::is_closed)?;
+    Some(SetE::Builder { point: point.clone(), cond: Box::new(condition::and(vec![mark(), f])) })
 }
 
 /// 名前の定義が ℂ そのものか（名前の名前もたどる）
@@ -437,6 +553,10 @@ fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
     let plain = || SetE::Builder { point: point.clone(), cond: Box::new(lifted(cond, false)) };
     if given.contains(&&mark()) {
         return SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
+    }
+    // 文字が限り無く動く式の集合（re^{iθ}・e^w・a + bi）は、像の標本では画面の隅・縁・抜けた点が出ないので、平面の条件に（文書 34 の NS4）
+    if let Some(s) = region::endless_image(point, cond) {
+        return s;
     }
     // 条件が z ∈ S（S は複素数の集合）と宣言した名前
     let mut inputs: Vec<&String> = Vec::new();

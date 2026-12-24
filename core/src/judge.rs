@@ -46,14 +46,22 @@ pub(crate) enum Answer {
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
+    // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
+    if let Some(p) = apart(|| crate::views::complex_sets::statement::row(source, params)) {
+        return Some(p);
+    }
     // S ≠ ∅ も、∃ の文（文書 33 の TI2）
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return None;
     }
-    // ほかの道で試したときの注（積分の近似など）は、この道の答えには付けない
+    apart(|| statement(source, params, stated))
+}
+
+/// ほかの道で試したときの注（積分の近似など）を、この道の答えには付けずに調べる。受けなければ、注を戻す
+fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Plot, String>> {
     let before = crate::expand::notes();
     crate::expand::clear_notes();
-    let out = statement(source, params, stated);
+    let out = run();
     if out.is_none() {
         crate::expand::clear_notes();
         before.iter().for_each(|n| crate::expand::add_note(n));
@@ -136,7 +144,7 @@ fn extreme(op: &str, set: &SetE, value: &Expr) -> Formula {
 }
 
 /// 文の答えを、行の説明に
-fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
+pub(crate) fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
     let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
@@ -155,7 +163,7 @@ fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plo
 }
 
 /// 座標の入らない定義の名前（行列 A・ベクトル b）か。決まった値として、式の中で開く（文書 33 の TI11）
-fn settled(name: &str, params: &Params) -> bool {
+pub(crate) fn settled(name: &str, params: &Params) -> bool {
     crate::expand::is_defined(name)
         && crate::expand::expand(&crate::parser::Expr::Var(name.into()), params).is_ok_and(|e| {
             let mut vars = Vec::new();
@@ -165,7 +173,7 @@ fn settled(name: &str, params: &Params) -> bool {
 }
 
 /// 論理の記号だけをたどって、∀・∃ があるか
-fn quantified(f: &Formula) -> bool {
+pub(crate) fn quantified(f: &Formula) -> bool {
     match f {
         Formula::Quant { .. } => true,
         Formula::Not(a) => quantified(a),
@@ -556,7 +564,7 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
 }
 
 /// 値の文
-fn text(e: &Expr) -> String {
+pub(crate) fn text(e: &Expr) -> String {
     match e {
         Expr::Num(v) => format!("{v}"),
         Expr::Neg(a) => format!("−{}", text(a)),

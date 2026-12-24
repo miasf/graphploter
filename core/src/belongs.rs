@@ -682,6 +682,10 @@ impl Judge<'_> {
         if depth > MAX_DEPTH {
             return Err(Stop::Fail("∃・∀ の入れ子が深すぎます".into()));
         }
+        // 複素数を動く ∃・∀ は、実部と虚部に直してから来る（views/complex_sets/region.rs）。直せずに残ったものを、実数だけで調べない
+        if matches!(f, Formula::Quant { range: Some(r), .. } if crate::views::complex_sets::is_complex(r)) {
+            return Ok(Answer::Unsure("複素数を動く ∃・∀ の条件を、実部と虚部の式に直せません".into()));
+        }
         // 終わりの無い番号で、条件が 1 つの向きに変わる（近づく）もの・漸化式の段（文書 26 の SN17）
         if let Some(a) = self.along(f, depth) {
             return Ok(a);

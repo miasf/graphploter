@@ -44,7 +44,9 @@ fn covered(s: &Sets, row: &str, p: (f64, f64)) -> bool {
         let (a, b, c) = (v(t[0]), v(t[1]), v(t[2]));
         let side = |a: (f64, f64), b: (f64, f64)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
         let d = [side(a, b), side(b, c), side(c, a)];
-        d.iter().all(|&d| d >= -1e-9) || d.iter().all(|&d| d <= 1e-9)
+        // 1 点に潰れた三角形（平面の領域の図の、縁の余り）は、何も覆わない
+        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        area != 0.0 && (d.iter().all(|&d| d >= -1e-9) || d.iter().all(|&d| d <= 1e-9))
     })
 }
 

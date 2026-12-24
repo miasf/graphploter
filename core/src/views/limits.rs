@@ -578,16 +578,19 @@ pub(crate) fn endless(union: bool, vars: &Expr, cond: &Formula, body: &Formula) 
     let size = crate::logic::arity(&set, &crate::expand::set_def).ok().filter(|k| (2..=3).contains(k))?;
     tail::endless_count(n, cond, &params)?;
     let point = crate::logic::standard_point(size).ok()?;
-    let big = Formula::Big { or: union, vars: vars.clone(), cond: Box::new(cond.clone()), body: Box::new(Formula::In(point.clone(), set)) };
+    let big = Formula::Big { or: union, vars: vars.clone(), cond: Box::new(cond.clone()), body: Box::new(Formula::In(point.clone(), set.clone())) };
     if !super::families::in_scope() {
         if let Some(s) = opened(&point, &big, &params) {
+            return Some(super::complex_sets::marked(s, &set));
+        }
+        if let Some(s) = super::complex_sets::endless(&point, &big) {
             return Some(s);
         }
     }
     super::families::quantified(union, vars, cond, body)
 }
 
-fn opened(point: &Expr, f: &Formula, params: &Params) -> Option<SetE> {
+pub(super) fn opened(point: &Expr, f: &Formula, params: &Params) -> Option<SetE> {
     let coords: Vec<String> = crate::logic::components(point).iter().map(|e| if let Expr::Var(v) = e { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
     let e = read(f, params).filter(|e| !coords.contains(&e.n))?;
     let cond = solve(&e, &coords, FEW, params)?;
@@ -603,8 +606,10 @@ pub(crate) fn open(s: SetE) -> SetE {
     match s {
         SetE::Builder { point: point @ Expr::Tuple(_), cond } => {
             let params = crate::expand::sliders();
-            match opened(&point, &cond, &params) {
-                Some(s) => s,
+            // 複素数の集合の ⋃・⋂ は、直した後も複素数の集合（文書 34 の NS4）
+            let each = super::complex_sets::each_of(&cond);
+            match opened(&point, &cond, &params).or_else(|| super::complex_sets::endless(&point, &cond)) {
+                Some(s) => each.map_or(s.clone(), |e| super::complex_sets::marked(s, &e)),
                 None => SetE::Builder { point, cond },
             }
         }
