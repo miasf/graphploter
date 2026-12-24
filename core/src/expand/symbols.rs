@@ -277,7 +277,9 @@ impl Expander<'_> {
         while body.uses_var(&local) {
             local.push('#');
         }
-        let renamed = body.substitute(&|n| (n == var).then(|| Expr::Var(local.clone())));
+        // 番号の式で決まる数列の項は、右辺の式で（文書 33 の TS4）
+        let opened = crate::views::disc::read::open_terms(body, var);
+        let renamed = opened.as_ref().unwrap_or(body).substitute(&|n| (n == var).then(|| Expr::Var(local.clone())));
         self.undefined_terms(&renamed)?;
         let expanded = self.limit_body(&renamed);
         if let Ok(e) = &expanded {
@@ -296,11 +298,22 @@ impl Expander<'_> {
         let sign = if sup { 1.0 } else { -1.0 };
         let sequence = target == f64::INFINITY && var == "n";
         if sequence {
+            // n 乗根 |a_n|^{1/n} は、式の増え方から正確に（数で見ると、1/n の n 乗根は 1.0006 ほどまでしか近づかない。文書 33 の TS4）
+            if sup {
+                if let Some(v) = crate::views::disc::read::root_value(self, &renamed, &local) {
+                    return Ok(Expr::Num(v));
+                }
+            }
             let ks: Vec<f64> = (1..=LIMSUP_LAST).map(|k| k as f64).collect();
             let values = match &prog {
                 Some(p) => limit::program_samples(p, &ks),
                 None => {
-                    expanded?;
+                    // 漸化式の数列の項は、番号ごとに計算する
+                    if let Err(e) = expanded {
+                        if e != super::LIMIT_INDEX_SAMPLE {
+                            return Err(e);
+                        }
+                    }
                     self.limit_samples(&renamed, &local, &ks)?
                 }
             };

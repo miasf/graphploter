@@ -337,6 +337,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、ヘッセ行列で極大・極小・鞍点に分ける。1 行にそれだけ。説明に一覧、図に点）'),
         // 上極限・漸近等価・一様収束（文書 21 の RD14）
         { ...key('lim sup', '\\limsup_{n\\to\\infty}#0', '上極限 lim sup（数列は n → ∞、関数は x → a。長押しで下極限 lim inf）'), variants: ['\\liminf_{n\\to\\infty}#0'] },
+        // 条件「〜が収束」（文書 33 の TS4）
+        {
+          ...key('Σ収束', '\\left\\{x\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '級数が収束する点の集合 {x | Σ aₙxⁿ が収束}（長押しで複素数 z ∈ ℂ・「が収束」だけ・「が発散」。級数の行は ⚙ で収束円が描ける）'),
+          variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}'],
+        },
         key('∼', '#?\\sim #?\\quad\\left(x\\to#?\\right)', '漸近等価 f ∼ g（x → a）: x → a で f/g → 1 かを確かめる'),
         key('⇉', '#?\\rightrightarrows #?\\quad\\left(x\\in\\left[#?,#?\\right]\\right)', '一様収束 f_n ⇉ f（x ∈ [a, b]）: sup|f_n − f| → 0（n → ∞）かを確かめる'),
       ],

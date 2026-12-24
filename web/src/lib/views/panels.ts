@@ -18,6 +18,7 @@ import ConvexityPanel from './ConvexityPanel.svelte'
 import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
+import DiscSettings from './DiscSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
@@ -81,12 +82,15 @@ export interface ViewPanels {
   feature: ViewFeature
   /** ⚙ の項目 */
   settings?: Component<ViewPanelProps>
+  /** ⚙ の項目を「色」のすぐ下に出すか（入れると行の種類が変わり、上の項目が出入りする機能。押したスイッチが動かないように） */
+  top?: boolean
   /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
   panel?: Component<ViewPanelProps>
 }
 
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
+  { feature: 'disc', settings: DiscSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },

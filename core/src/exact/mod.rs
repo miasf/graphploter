@@ -16,6 +16,7 @@ pub mod bool_notation;
 pub mod bool_props;
 pub mod boolean;
 pub mod check;
+pub mod circle;
 pub mod commands;
 pub mod complex;
 pub mod consts;

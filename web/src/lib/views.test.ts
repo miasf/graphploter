@@ -24,8 +24,8 @@ const engine = readFileSync(new URL('../../../core/src/views/mod.rs', import.met
 const table = (name: string) => /&\[\s*([\s\S]*?)\n\];/.exec(engine.slice(engine.indexOf(` const ${name}:`)))![1]
 const entries = [...table('VIEWS').matchAll(/\("(\w+)", "(\w+)"/g)].map((m) => [m[1], m[2]])
 const calls = [...table('CALLS').matchAll(/\("(\w+)"/g)].map((m) => m[1])
-// 見本・今ある命令・記号で書くもの（P(…)・𝔼[…]）は、名前の表に無くてよい
-const own = (n: string) => !['viewprobe', 'mapping', 'orbit', 'prob', 'mean', 'var'].includes(n)
+// 見本・今ある命令・記号や言葉で書くもの（P(…)・𝔼[…]・「〜が収束」）は、名前の表に無くてよい
+const own = (n: string) => !['viewprobe', 'mapping', 'orbit', 'prob', 'mean', 'var', 'converges'].includes(n)
 check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
 for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
 const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))

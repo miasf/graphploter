@@ -56,6 +56,7 @@ pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
+pub(crate) mod disc;
 pub mod evolve;
 pub mod families;
 pub mod family;
@@ -174,6 +175,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_sets", matrix_sets::row),
     // 番号・点ごとの集合の定義と、その 1 つの行（文書 26 の SN16）
     ("families", families::row),
+    // 文「Σ 1/n² が収束」（文書 33 の TS4）
+    ("disc", disc::statement),
     // 集合の計算 A+B・dom f・argmin と、距離 d(p,A)（文書 26 の SN18）。集合の行の道へ書き直す
     ("setmath", setmath::row),
     ("numbers", numbers::row),
@@ -306,6 +309,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("lebint", measure::lebint),
     ("lpnorm", measure::lpnorm),
     ("lpnormon", measure::lpnormon),
+    // 「〜が収束」の条件を、決められなかったとき（文書 33 の TS4）
+    (disc::condition::CONVERGES, disc::undecided),
     ("esssup", measure::esssup),
     ("essinf", measure::essinf),
     // 選んだ元の上限・下限・最大・最小 sup_ζ（引数は [名前, 集合か空の文, 中身]。解析器の `notation_op` が作る）
@@ -842,6 +847,7 @@ impl Drop for Entered {
 /// 行を読む前に、表示範囲・⚙ の値などを置く
 pub(crate) fn enter(view: [f64; 6], flat: bool, coarse: bool, draw: bool, settings: &str) -> Entered {
     choice::forget();
+    disc::condition::forget();
     topology::forget();
     CONTEXT.with(|c| *c.borrow_mut() = Some(Context { view, flat, coarse, draw, settings: Settings::parse(settings), over: None }));
     PASSED.with(|p| p.set(false));
@@ -954,6 +960,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "convergence";
         }
         shaped = convergence::attach(&row, shaped);
+    }
+    // べき級数の収束円と部分和（文書 33 の TS4）: ⚙ で入れた行だけ
+    if disc::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "disc";
+        }
+        shaped = disc::attach(&row, shaped);
     }
     // 2 変数のフーリエ変換・ラドン変換（文書 30 の DF9）: ⚙ で入れた、2 変数の関数・平面の集合の行に重ねる
     if plane_transform::wanted(&row) {

@@ -1064,6 +1064,15 @@ fn name_table() -> &'static NameTable {
     })
 }
 
+/// 「〜が収束」「〜が発散」の字句（文書 33 の TS4。`views/disc/condition.rs` が条件に直す）
+const CONVERGENT: char = '⤓';
+const DIVERGENT: char = '⤒';
+
+/// [`CONVERGENT`]・[`DIVERGENT`] の字句か
+pub(crate) fn is_convergence(t: &Tok) -> bool {
+    matches!(t, Tok::Sym(CONVERGENT | DIVERGENT))
+}
+
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
     if let Some(text) = crate::views::set_of_sets::counted(src) {
@@ -1103,6 +1112,12 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
         let letter = |c: char| c.is_alphabetic() && !"ℝℤℕℂℚᶜᵀ".contains(c);
         if letter(c) {
             while i < chars.len() && letter(chars[i]) {
+                // 条件「Σ … が収束」「… converges」（文書 33 の TS4）
+                if let Some((n, apart)) = crate::views::disc::condition::word(&chars[i..]).filter(|_| i == start || !chars[i].is_ascii()) {
+                    out.push(Token { tok: Tok::Sym(if apart { DIVERGENT } else { CONVERGENT }), pos: i });
+                    i += n;
+                    continue;
+                }
                 // 数字を含む名前（hyp2F1 など）は英字の並びの外まで見て探す
                 if let Some((name, tok)) = names.with_digits.iter().find(|(n, _)| chars[i..].starts_with(n)) {
                     out.push(Token { tok: tok.clone(), pos: i });
@@ -3997,6 +4012,12 @@ impl Parser<'_> {
                 let p = self.expr()?;
                 Ok(Formula::In(p, set_of_expr(e, pos)?))
             }
+            // Σ … が収束・発散（文書 33 の TS4）
+            (_, Some(c @ (CONVERGENT | DIVERGENT))) => {
+                self.next();
+                let f = crate::views::disc::condition::mark(e);
+                Ok(if c == CONVERGENT { f } else { Formula::Not(Box::new(f)) })
+            }
             _ => Ok(Formula::Set(set_of_expr(e, pos)?)),
         }
     }
@@ -4370,7 +4391,9 @@ impl Parser<'_> {
                     return err("集合の括弧 } が閉じていません", self.pos());
                 }
                 self.next();
-                SetE::Builder { point, cond: Box::new(cond) }
+                let s = SetE::Builder { point, cond: Box::new(cond) };
+                // 条件「Σ … が収束」を、-1 ≤ x < 1 などの条件に（文書 33 の TS4）
+                crate::views::disc::condition::settle_set(&s).unwrap_or(s)
             }
             (_, Some('∅')) => {
                 self.next();
@@ -4663,6 +4686,11 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
     }
     crate::bound::family::finish(src);
     let f = if crate::bound::only_bound_i(&p.toks, &p.bound) { f } else { principal_roots_formula(f) };
+    // 条件「Σ … が収束」を、|z| < R などの条件に（文書 33 の TS4）
+    let f = crate::views::disc::condition::settle(&f).unwrap_or(f);
+    if crate::views::disc::condition::raw() {
+        return Ok(f);
+    }
     // 複素数の集合 {z ∈ ℂ ∣ …} は、複素平面の点の集合に（文書 26 の SN19）
     Ok(crate::views::complex_sets::lift(&f).unwrap_or(f))
 }
@@ -4679,6 +4707,10 @@ pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
     let s = p.set_expr()?;
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
+    }
+    let s = crate::views::disc::condition::settle_set(&s).unwrap_or(s);
+    if crate::views::disc::condition::raw() {
+        return Ok(s);
     }
     Ok(crate::views::complex_sets::lift_set(&s).unwrap_or(s))
 }
