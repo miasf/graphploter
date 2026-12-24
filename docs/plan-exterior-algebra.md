@@ -122,6 +122,7 @@
 **計画と変えた所**
 
 - $\Lambda^kA$ を行列として出す所（EA3）と、図の一部（EA5）は、ここで先に作った。EA3 の階数・固有値などへの受け渡しはまだ
+- $V=\mathbb R^4$ だけの一覧は、今までの集合の名前のまま（描けないという案内）。外積の行がほかにあれば空間として読む
 - 仕事の上限は、時計でなく掛け算の回数（150 万）。機械の速さで答えが変わらない
 
 **まだ無いもの**
@@ -135,5 +136,9 @@
 
 **試す式**: $e_2\wedge e_1$・$(2e_1-e_3)\wedge(e_2+te_3)$・$V=\mathbb R^4$ と $\forall z\in\Lambda^2V,\ z\wedge z=0$（偽）・$V=\mathbb F_2^3$ と $e_1\wedge e_2=e_2\wedge e_1$（真）・$\dim\Lambda^kV^*=\binom nk$
 
-**テスト**: `core/tests/exterior_algebra.rs` 40 個（真の例と同じくらいの数の偽の例・短い書き方と定義の対・置換の和や行列式との比べ・変えてはいけない読み）、`core/src/exterior.rs` 2 個、
+**テスト**: `core/tests/exterior_algebra.rs` 43 個（真の例と同じくらいの数の偽の例・短い書き方と定義の対・置換の和や行列式との比べ・変えてはいけない読み）、`core/src/exterior.rs` 2 個、
 fieldnum の外積 15 個、`web/src/lib/exteriorRows.test.ts`（文の変換・名前・サンプル 2 個の絵）。
+
+**確かめ**: core の全体 4988 個のうち 4982 個が通り、6 個が落ちる。6 個は、始める前の版でも落ちていたもの（`sliced_closure_resumes`・`cosets_of_ideals`・`letters_relations_and_labels_beside_algebras`・
+`short_names_and_definitions_agree`・`functions_and_sequences_of_matrices`・`operators_not_made_yet_are_refused_not_skipped`）で、直していない。サンプルとテストの式 10,803 行を前後で描いて比べ、
+変わったのは外積の行と、時間で変わる 1 行だけ。
