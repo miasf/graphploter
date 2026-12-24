@@ -143,6 +143,7 @@
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
   import { sampleNote } from './lib/noteText'
+  import { fitsNow, sampleBox, type Box, type Screen } from './lib/sampleRange'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -397,6 +398,7 @@
       // 名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
       const pending = takePendingSample(sessionStorage, (label) => SAMPLE_GROUPS.flatMap((g) => g.samples).find((x) => x.label === label))
       if (pending) {
+        takeRange()
         await addSample(pending.sample)
         showSampleNotice(clashNotice(pending.names))
       }
@@ -9912,7 +9914,7 @@
             applyView({ dims: 3, half: 5 })
             await benchIdle()
             pushItem(newItem(''))
-            await addSample(s)
+            await addSample(s, 'fit')
           },
         },
         set === 'flow' ? flowBenchGroups(SAMPLE_GROUPS) : SAMPLE_GROUPS,
@@ -10134,7 +10136,7 @@
             label: c.label,
             items: c.items,
             view: { dims: c.dims, half: c.half, rotation: c.rotation, perspective: c.perspective },
-          })
+          }, 'fit')
           await benchIdle()
         },
       },
@@ -10200,15 +10202,82 @@
     const clash = nameClashes(currentRowNames(), sampleRowNames(sample), regions, sample.regions)
     const builtin = SAMPLE_GROUPS.some((g) => g.samples.includes(sample))
     if (clash.length && loaded && savePendingSample(sessionStorage, sample, clash, builtin)) {
+      handRange()
       reloadInto(markNew)
       return
     }
     await addSample(sample)
   }
 
-  /** サンプルを一覧の最後に追加する（今ある式は消さない） */
-  async function addSample(sample: Sample) {
+  const KEEP_RANGE_KEY = 'graphploter:sampleKeepRange'
+  /** 「表示範囲を変えない」（文書 38 の D9）: サンプルを開いても、今の範囲のままにする */
+  let keepRange = $state(localStorage.getItem(KEEP_RANGE_KEY) === '1')
+  /** 最後に開いた例の範囲と、開く前の範囲・2D の画面（スイッチを押したとき、行き来する） */
+  let sampleRange: { want: Box; before: Box; screen: Screen | null; flat: boolean } | null = null
+
+  /** 今見えている範囲（2D の xy 平面なら画面、3D なら設定の箱）。例の範囲と比べられない見方なら null */
+  function seenRange(): { screen: Screen | null } | null {
+    if (deepFrame || !sameLog(log2d, LINEAR) || aspect2d !== 1) return null
+    if (!flat) return { screen: null }
+    if (flatSlice && (planeOf(space) !== 2 || space.flatCoord !== undefined)) return null
+    const r = viewer?.flatView()
+    return r ? { screen: { ...r } } : null
+  }
+
+  function showScreen(r: Screen) {
+    viewer?.setFlatView({ cx: (r.xmin + r.xmax) / 2, cy: (r.ymin + r.ymax) / 2, height: r.ymax - r.ymin }, true)
+  }
+
+  const RANGE_HANDOFF = 'graphploter:sampleRange'
+  /** 名前がぶつかって新しいグラフで開くとき（読み込み直しをはさむ）、今の範囲と画面を渡す。戻すほう（take）は 1 回だけ */
+  function handRange() {
+    const seen = seenRange()
+    try {
+      if (seen) sessionStorage.setItem(RANGE_HANDOFF, JSON.stringify({ domain, flat, screen: seen.screen }))
+    } catch { /* 既定の範囲で開く */ }
+  }
+  function takeRange() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(RANGE_HANDOFF) ?? 'null') as { domain: Box; flat: boolean; screen: Screen | null } | null
+      sessionStorage.removeItem(RANGE_HANDOFF)
+      if (!v) return
+      if (v.flat !== flat) setFlat(v.flat)
+      showRange(v.domain, v.screen)
+    } catch { /* 既定の範囲で開く */ }
+  }
+
+  /** 範囲を入れ替えて、画面もそこへ合わせる */
+  function showRange(next: Box, screen: Screen | null = null) {
+    domain = { ...next }
+    domainError = ''
+    dropDomainExprs()
+    savedView = undefined
+    viewer?.setDomain(viewerDomain(), true)
+    if (screen && flat) showScreen(screen)
+    updateSpaceRangeErrors()
+    replotAll(0)
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+  }
+
+  /** スイッチを押したとき: 入れたら例を開く前の範囲へ、切ったら例の範囲へ。間に自分で範囲を変えていたら、動かさない */
+  function setKeepRange(on: boolean) {
+    keepRange = on
+    try { localStorage.setItem(KEEP_RANGE_KEY, on ? '1' : '0') } catch { /* この画面だけで保持 */ }
+    const last = sampleRange
+    if (!last || last.flat !== flat || !seenRange()) return
+    if (JSON.stringify(domain) !== JSON.stringify(on ? last.want : last.before)) return
+    if (on) showRange(last.before, last.screen)
+    else showRange(last.want)
+  }
+
+  /**
+   * サンプルを一覧の最後に追加する（今ある式は消さない）。range が 'fit' なら、いつも例の範囲にする（計測。どの順で開いても同じ絵にする）
+   */
+  async function addSample(sample: Sample, range: 'auto' | 'fit' = 'auto') {
     const view = sample.view
+    // 何も書いていないグラフの初めの例は、例の範囲で（「表示範囲を変えない」を入れていれば、今の範囲のまま）
+    const seen = range === 'fit' || (currentEmpty() && !keepRange) ? null : seenRange()
+    const wasFlat = flat
     if (view) {
       // 次元・回転・表示範囲を変える例: 今ある式は非表示にする（見え方が変わってしまうため）
       for (const it of items) {
@@ -10299,7 +10368,14 @@
       linearRange = [null, null]
       viewer?.setLogs(logNow())
       setAspect2d(sample.aspect ?? 1)
-      applyView(view)
+      // 対数の軸・縦の倍率・断面の例は、その範囲でないと図にならないので、いつも例の範囲で開く
+      const free = seen && !sample.slice && !sample.log && (sample.aspect ?? 1) === 1
+      const screen = free && flat && wasFlat ? seen.screen : null
+      const want = sampleBox(view)
+      const before = { ...domain }
+      const keep = !free ? 'no' : keepRange ? 'all' : fitsNow(want, screen ?? domain) ? 'screen' : 'no'
+      sampleRange = free ? { want, before, screen, flat } : null
+      applyView(view, keep)
     }
     if (view || sample.slice) finishSampleSlice(sample.slice)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
@@ -10471,7 +10547,8 @@
   }
 
   /** サンプルの見え方（次元・回転・4次元の遠近感・表示範囲・回転の再生）にして、すべて計算し直す */
-  function applyView(view: SampleView) {
+  /** keep: 'no' = 例の範囲に合わせる、'screen' = 画面は動かさない（2D では計算の範囲だけ例に合わせる）、'all' = 範囲も画面もそのまま */
+  function applyView(view: SampleView, keep: 'no' | 'screen' | 'all' = 'no') {
     const dims = view.dims
     // グループの回転も、次元に合わせて作り直す
     if (dims !== space.dims) {
@@ -10493,15 +10570,15 @@
       complexFrom: undefined,
     }
     // 図形が大きく見えるよう、表示範囲を合わせて視点もリセットする
-    const h = view.half
-    const [xmin, xmax, ymin, ymax] = view.xy ?? [-h, h, -h, h]
-    domain = { xmin, xmax, ymin, ymax, zmin: -h, zmax: h }
-    domainError = ''
-    // 表示範囲を決める例: 表示範囲の欄の式は外す（読み込んだ範囲になる。文書 20 の D4）
-    dropDomainExprs()
+    if (keep === 'no' || (keep === 'screen' && flat)) {
+      domain = sampleBox(view)
+      domainError = ''
+      // 表示範囲を決める例: 表示範囲の欄の式は外す（読み込んだ範囲になる。文書 20 の D4）
+      dropDomainExprs()
+    }
     // 2D の画面も設定の箱の長方形に戻す（VW4。視点のリセットの跳びでも無しになるが、画面の大きさが分からない間も確実に）
-    savedView = undefined
-    viewer?.setDomain(viewerDomain(), true)
+    if (keep === 'no') savedView = undefined
+    viewer?.setDomain(viewerDomain(), keep === 'no')
     updateSpaceRangeErrors()
     replotAll(0)
     // 全体の回転の再生は、この例のものだけにする
@@ -12294,7 +12371,7 @@
           </div>
         {/if}
       </div>
-      <SampleBrowser bind:this={sampleBrowser} onAdd={openSample} restoreOptions={restoredSettings} onRegisterAll={() => registerSample(listed())} />
+      <SampleBrowser bind:this={sampleBrowser} {keepRange} onKeepRange={setKeepRange} onAdd={openSample} restoreOptions={restoredSettings} onRegisterAll={() => registerSample(listed())} />
 
 
     </div>

@@ -33,9 +33,15 @@ fn reduced_forms() {
     // 分数は分数のまま: (3 1; 1 1/3) は階数 1
     yes(&["M=⟦3,1;1,1/3⟧", "{rref} (M)-⟦1,1/3;0,0⟧=0"]);
     no(&["M=⟦3,1;1,0.3333333333⟧", "{rref} (M)-⟦1,1/3;0,0⟧=0"]);
-    // √ の入った行列は小数で（近似）
-    let k = Sheet::new(&["M=⟦sqrt(2),2;1,sqrt(2)⟧", "{rref} (M)-⟦1,sqrt(2);0,0⟧=0"]).kind(1);
-    assert!(k.starts_with("成り立つ（真）（数値で確かめた）"), "{k}");
+    // √ の入った行列の等式は、根号の式のまま確かめる（文書 37 の LN6 から。前は「数値で確かめた」）
+    let k = |rows: &[&str]| Sheet::new(rows).kind(rows.len() - 1);
+    let m = "M=⟦sqrt(2),2;1,sqrt(2)⟧";
+    assert_eq!(k(&[m, "{rref} (M)-⟦1,sqrt(2);0,0⟧=0"]), "成り立つ（真）");
+    assert_eq!(k(&[m, "R={rref} (M)", "R=⟦1,sqrt(2);0,0⟧"]), "成り立つ（真）");
+    // わずかに違うものを、等しいと言わない
+    no(&[m, "{rref} (M)-⟦1,1.41421356237;0,0⟧=0"]);
+    let near = k(&["M=⟦sqrt(2),2;1,sqrt(2)+10^(-12)⟧", "{rref} (M)-⟦1,sqrt(2);0,0⟧=0"]);
+    assert!(!near.starts_with("成り立つ（真）"), "{near}");
     // 自分で決めた rref は、そちら
     assert!(Sheet::new(&["{rref}(x)=x+1", "y={rref}(x)"]).kind(1).contains("y = f(x"));
 }

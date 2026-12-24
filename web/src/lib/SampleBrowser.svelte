@@ -6,7 +6,9 @@
   import { newId } from './library'
   import { exportShelf, importShelf, loadShelf, saveShelf, shelfKey, toSample, type Entry, type UserSample } from './sampleShelf'
 
-  let { onAdd, onRegisterAll, restoreOptions }: {
+  let { onAdd, onRegisterAll, restoreOptions, keepRange, onKeepRange }: {
+    keepRange: boolean
+    onKeepRange: (on: boolean) => void
     onAdd: (sample: Sample) => void
     onRegisterAll: () => void
     restoreOptions: (item: SavedItem) => Partial<PlotItem>
@@ -137,6 +139,10 @@
       {/each}
     </select>
   </div>
+  <label class="keep" title="入れると、サンプルを開いても今の表示範囲のまま。開いた直後に入れると、開く前の範囲へ戻る">
+    <input type="checkbox" checked={keepRange} onchange={e => onKeepRange(e.currentTarget.checked)} />
+    表示範囲を変えない
+  </label>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if !filtering || mine.length}
     <details class="personal" open={filtering || opened.includes(personal)}
@@ -249,6 +255,8 @@
     text-overflow: ellipsis;
   }
   input { padding-left: 32px }
+  .keep { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px; cursor: pointer }
+  .keep input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--ink) }
   input::placeholder { color: var(--muted) }
   @media (pointer: coarse) {
     input, select { font-size: 16px }
