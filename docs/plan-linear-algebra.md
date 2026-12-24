@@ -267,9 +267,13 @@ LN3・LN4・LN6 は、計算の芯が別々のファイルなので並べて進�
 
 **確かめたこと**
 
-- `core/tests/spaces_and_maps.rs` 11 個（答えの表 148 行を含む）・web の `npm run check`（誤り 0）・`npm test`（218 ファイル）は通った
+- `core/tests/spaces_and_maps.rs` 13 個（答えの表 148 行を含む）・web の `npm run check`（誤り 0）・`npm test`（218 ファイル）は通った
 - Chrome（1400 と 390 の幅）でサンプル 6 個: console の誤り無し・横のはみ出し無し・スライダーを動かしても行のずれ 0 px
-- core の全体のテストと、前からのサンプルの行の答えを始めの版と比べることは、まだ（終わったらここに書く）
+- core の全体: 4956 個のうち 4951 個が通り、5 個が落ちる（125 個は飛ばす印）。5 個は始めの版でも同じ文で落ちるので直していない: `cosets_of_ideals`・
+  `letters_relations_and_labels_beside_algebras`・`short_names_and_definitions_agree`・`functions_and_sequences_of_matrices`・`operators_not_made_yet_are_refused_not_skipped`
+- 前からの行 10637 個の答えを始めの版と比べた: 種類の文が変わったのは、時間で区切る数の揺れ 1 個と、`A=ℝ⁴`（誤り → 4 次元の空間）だけ。
+  この比べと全体のテストで見つけて直した後戻り: 分数で書けない向きの `c=span{(cos πp, sin πp)}` を断っていた・`Im f`（値域・虚部）と `ker f`（群の準同型）を横取りして断っていた
+- 断っていた 3 行に答えるようになったので、前からのテストの期待を直した: `A=ℝ⁴`・3 成分の `a∩b`・`f(x,y)=x+y` の `Im f`
 - `npm run test:gpu` と時間のテストは流していない（クラウドのため）
 
 **手元で見る式**: サンプル「ベクトル・行列」の終わりの 6 個。`C=\{X\in M_2(\mathbb R)\mid XB=BX\}`（行列 B と）・`\forall p\in\mathbb R[t]_{\le2}(p(t+1)-p(t)=p'(t))`・`T:\mathbb R^2\to\mathbb R^2,\ (x,y)\mapsto(x+1,y)`
