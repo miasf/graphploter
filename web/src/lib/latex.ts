@@ -1151,8 +1151,22 @@ class Converter {
       this.i = brace.next
       return braceSet(brace.inner)
     }
+    // 区間 \sup[0,1)・\sup(0,1)、数の集合 \sup\mathbb{Z}、\min\operatorname{ub}(S)（文書 33 の TS1）
+    const whole = (next: number) => {
+      const text = new Converter(this.toks.slice(this.i, next)).run().trim()
+      this.i = next
+      return text
+    }
+    const square = bracketSpan(this.toks, this.i, ['['])
+    if (square) return whole(square.next)
+    if (this.toks[this.i] === '\\mathbb') return whole(this.i + (this.toks[this.i + 1] === '{' ? 4 : 2))
+    const bounds = boundsSpan(this.toks, this.i)
+    if (bounds) return whole(bounds)
     const paren = bracketSpan(this.toks, this.i, ['('])
     if (paren) {
+      let depth = 0
+      const commas = paren.inner.filter((x) => (depth += '([{'.includes(x) ? 1 : ')]}'.includes(x) ? -1 : 0) === 0 && x === ',')
+      if (commas.length === 1) return whole(paren.next)
       this.i = paren.next
       const b = braceSpan(paren.inner, 0)
       if (b && b.next === paren.inner.length) return braceSet(b.inner)
@@ -1244,9 +1258,11 @@ class Converter {
       while (SPACES.has(this.toks[k] ?? '')) k++
       const paren = bracketSpan(this.toks, k, ['('])
       const inner = paren ? paren.inner.filter((x) => !SPACES.has(x)) : null
+      // 上界の集合の最小 \min\operatorname{ub}(S)（文書 33 の TS1）
+      const bounds = boundsSpan(this.toks, k) !== null || (inner !== null && boundsSpan(inner, 0) === inner.length)
       const single = (ts: Token[]) => ts.length >= 1 && /^[A-Za-z]$/.test(ts[0]) && (ts.length === 1 || (ts[1] === '_' && (ts.length === 3 || (ts[2] === '{' && ts[ts.length - 1] === '}' && !ts.includes(',')))))
-      if (inner !== null && !single(inner)) return null
-      if (inner === null && !(this.toks[k] !== undefined && /^[A-Za-z]$/.test(this.toks[k]))) return null
+      if (!bounds && inner !== null && !single(inner)) return null
+      if (!bounds && inner === null && !(this.toks[k] !== undefined && /^[A-Za-z]$/.test(this.toks[k]))) return null
     }
     const arg = this.orderArgument()
     if (arg === null) {
@@ -5183,6 +5199,14 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
     if (depth === 0) return { inner: toks.slice(start, j), next: j + 1 }
   }
   return null
+}
+
+/** k から \operatorname{ub}(S)・\operatorname{lb}(S) が続けば、その次の位置 */
+function boundsSpan(toks: Token[], k: number): number | null {
+  if (toks[k] !== '\\operatorname' || toks[k + 1] !== '{') return null
+  const end = toks.indexOf('}', k)
+  if (!['ub', 'lb'].includes(toks.slice(k + 2, end).join(''))) return null
+  return bracketSpan(toks, end + 1, ['('])?.next ?? null
 }
 
 /** 量化の記号 */

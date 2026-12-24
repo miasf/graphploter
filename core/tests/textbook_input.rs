@@ -198,9 +198,9 @@ fn extrema_over_conditions() {
     far("@sup(n∈ℕ) (1-1/n)", 1.0);
     // 定義の集合で書いた形も同じ
     far("@supof(⦃@norm(Av)∣v∈ℝ^2,@norm(v)=1⦄)+0", root + 1.0);
-    // 取られない最大・決まらない上限は、値を言わない
+    // 取られない最大・無い上限は、値を言わない（x + 1/x はいくらでも大きくなる。文書 33 の TS1 で、閉包の形から決まるようになった）
     assert!(s.error("@max(v; @norm(v)<1) @norm(Av)").contains("max"));
-    assert!(s.error("@sup(x,y; x*y=1) (x+y)").contains("決められません"));
+    assert!(s.error("@sup(x,y; x*y=1) (x+y)").contains("上に有界でありません"));
     // 使わなかった読み方（v を関数と見た L² ノルム）の注を付けない
     let kind = s.read("@sup(v; @lpnorm(v,2)=1) @lpnorm(Av,2)").unwrap();
     assert!(kind.contains("向きを細かく分けて") && !kind.contains("積分"), "{kind}");

@@ -599,6 +599,11 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
         if let Some(j) = claims.judged(upward) {
             return judged_extent(&claims, j, s, order, up, upward, range);
         }
+        // 番号の極限・閉包の形から（文書 33 の TS1）
+        if let Some(e) = if dim == 1 { crate::views::supremum::end(s, params, upward) } else { None } {
+            let j = Judged { bound: vec![e.at], attained: e.attained };
+            return Ok(Extent { note: e.note, ..judged_extent(&claims, j, s, order, up, upward, range)? });
+        }
     }
     let mut best = continuous_extent(s, order, params, up, range)?;
     let sign = if upward { 1.0 } else { -1.0 };
@@ -1279,6 +1284,9 @@ pub fn line_extent(line: &Line, params: &Params) -> Result<(Extent, String), Str
     note_used_params(s, rel, params);
     let order = order_of(rel, &lookup)?;
     let e = analyze(s, &order, params, up, None)?;
+    if let Some(n) = &e.note {
+        crate::expand::add_note(n);
+    }
     let name = set_name(s);
     let text = format!("{} · {}", head(line, &name, &e.order), summary(&e, &name));
     Ok((e, text))
@@ -1311,7 +1319,7 @@ mod tests {
 }
 
 /// 2 進の小数 v を、ちょうどの分数 m/2ᵏ で書いた式（判定は、桁の長い小数を丸めた値と見るため）
-fn dyadic(v: f64) -> Expr {
+pub(crate) fn dyadic(v: f64) -> Expr {
     let mut k = 1.0;
     while (v * k).fract() != 0.0 && k < 1e300 {
         k *= 2.0;

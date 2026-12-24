@@ -827,6 +827,35 @@ pub(crate) fn resolved_at(p: &Expr, s: &SetE) -> Option<Result<SetE, String>> {
     })
 }
 
+/// 数直線の全体で形の決まった集合の、上の端（`up` でなければ下の端）と、それが集合に入るか。有界でなければ ±∞。
+/// 空集合・点の列の混ざる集合・決められない集合は None（上限・下限。文書 33 の TS1）
+pub(crate) fn end(s: &SetE, up: bool) -> Option<(f64, bool)> {
+    if !matches!(crate::logic::arity(s, &crate::expand::set_def), Ok(1)) {
+        return None;
+    }
+    let (state, seen) = read(s, Scope::Everywhere).ok()?;
+    if seen || !state.plain() {
+        return None;
+    }
+    let Cells { cuts, at, gaps } = &state.cells;
+    let last = if up { gaps.last() } else { gaps.first() }?;
+    if *last != NONE {
+        return Some((if up { f64::INFINITY } else { f64::NEG_INFINITY }, false));
+    }
+    let n = cuts.len();
+    (0..n).map(|k| if up { n - 1 - k } else { k }).find_map(|k| {
+        let inner = if up { gaps[k] } else { gaps[k + 1] };
+        if at[k] {
+            Some(Some((cuts[k].v, true)))
+        } else if inner.dense() {
+            Some(Some((cuts[k].v, false)))
+        } else {
+            // 整数だけの間の端は、切り目ではない
+            (inner != NONE).then_some(None)
+        }
+    })?
+}
+
 /// 行に描くもの
 pub(super) struct Shown {
     pub set: SetE,

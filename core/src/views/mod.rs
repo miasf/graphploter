@@ -86,6 +86,7 @@ pub mod spread;
 pub mod states;
 pub mod steps;
 pub mod subspaces;
+pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
 pub(crate) mod point_letters;
@@ -158,6 +159,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // ⚙「上限の証拠」を入れた sup・inf・max・min の行（文書 33 の TS1）。⚙ が切ってあれば何も見ない
+    ("supremum", supremum::row),
     // 推移の図（文書 30 の DF11。⚙ で選んだ正方行列の行だけ）
     ("chain", chain::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
