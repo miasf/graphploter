@@ -277,3 +277,68 @@ fn one_plane_or_not() {
     assert!(matches!(factors(&f, &lift(&e(&[(&[1, 4], 1), (&[2, 3], 1)])), 4), Ok(Some(Plane::Mixed { .. }))));
     assert!(factors(&f, &Ext::zero(), 3).is_err() && factors(&f, &lift(&e(&[(&[], 1), (&[1], 1)])), 3).is_err());
 }
+
+/// 2 乗が 0 の数 a + bε（微分を、割り算も極限も使わずに）
+struct Dual;
+impl Ring for Dual {
+    type E = (i64, i64);
+    fn zero(&self) -> (i64, i64) {
+        (0, 0)
+    }
+    fn one(&self) -> (i64, i64) {
+        (1, 0)
+    }
+    fn add(&self, a: &(i64, i64), b: &(i64, i64)) -> (i64, i64) {
+        (a.0 + b.0, a.1 + b.1)
+    }
+    fn neg(&self, a: &(i64, i64)) -> (i64, i64) {
+        (-a.0, -a.1)
+    }
+    fn mul(&self, a: &(i64, i64), b: &(i64, i64)) -> (i64, i64) {
+        (a.0 * b.0, a.0 * b.1 + a.1 * b.0)
+    }
+}
+
+#[test]
+fn the_additive_compound_is_a_derivative() {
+    let mut dice = Dice(0x51ce);
+    for (n, k) in [(2, 1), (3, 2), (4, 2), (4, 3), (4, 4), (5, 3), (3, 0), (2, 3)] {
+        let a = dice.matrix(n, n);
+        // Λ^k(I+εA) = I + ε A^{[k]}
+        let near = Matrix::new((0..n).map(|i| (0..n).map(|j| (i64::from(i == j), a.rows[i][j])).collect()).collect(), n);
+        let (big, d) = (compound(&Dual, &near, k, 1000).unwrap(), additive_compound(&Z, &a, k, 1000).unwrap());
+        for i in 0..d.cols {
+            for j in 0..d.cols {
+                assert_eq!(big.rows[i][j], (i64::from(i == j), d.rows[i][j]), "{n} {k}");
+            }
+        }
+        assert_eq!((d.rows.len(), d.cols), (big.rows.len(), big.cols));
+    }
+}
+
+/// 𝔽_2 の上で、分けられる元を全部作って並べたものと、関係式が全部 0 の元が一致する
+#[test]
+fn relations_pick_out_the_products() {
+    let f = Fp(2);
+    for (n, k) in [(4usize, 2usize), (5, 2), (5, 3), (3, 2), (4, 3)] {
+        let all = keys(n, k, 100).unwrap();
+        let vector = |bits: usize| (0..n).map(|i| (bits >> i & 1) as u64).collect::<Vec<_>>();
+        let mut made = std::collections::BTreeSet::new();
+        for code in 0..1usize << (n * k) {
+            let v: Vec<_> = (0..k).map(|s| vector(code >> (s * n) & ((1 << n) - 1))).collect();
+            made.insert(product(&f, &v).unwrap().terms.into_keys().collect::<Vec<_>>());
+        }
+        for code in 0..1usize << all.len() {
+            let mut x = Ext::zero();
+            all.iter().enumerate().filter(|(i, _)| code >> i & 1 == 1).for_each(|(_, key)| x.put(&f, key.clone(), 1));
+            let simple = made.contains(&x.terms.keys().cloned().collect::<Vec<_>>());
+            // 係数が 0 の番号のまわりの関係式も、分けられる元では 0
+            let every = all.iter().all(|i| relations(&f, &x, i, n).unwrap().is_zero());
+            assert_eq!(every, simple, "{n} {k} {x:?}");
+            if let Some(i) = x.terms.keys().next() {
+                assert_eq!(relations(&f, &x, i, n).unwrap().is_zero(), simple, "{x:?}");
+                assert_eq!(matches!(factors(&f, &x, n), Ok(Some(Plane::Simple { .. }))), simple, "{x:?}");
+            }
+        }
+    }
+}

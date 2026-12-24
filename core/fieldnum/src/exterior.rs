@@ -317,6 +317,16 @@ pub fn derivation<R: Ring>(r: &R, a: &Matrix<R::E>, x: &Ext<R::E>) -> Option<Ext
     Some(out)
 }
 
+/// [`derivation`] の、基底 $e_J$ についての行列（加法的な複合行列 $A^{[k]}=\left.\frac{d}{dt}\Lambda^k(I+tA)\right|_{t=0}$）。並びと上限は [`compound`] と同じ
+pub fn additive_compound<R: Ring>(r: &R, a: &Matrix<R::E>, k: usize, limit: usize) -> Option<Matrix<R::E>> {
+    let all = keys(a.cols, k, limit)?;
+    if all.len().checked_mul(all.len())? > limit {
+        return None;
+    }
+    let images: Vec<Ext<R::E>> = all.iter().map(|j| derivation(r, a, &Ext::term(r, j.clone(), r.one()))).collect::<Option<_>>()?;
+    Some(Matrix { rows: all.iter().map(|i| images.iter().map(|w| w.at(r, i)).collect()).collect(), cols: all.len() })
+}
+
 /// 星 $\star$: $\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,v\,e_1\wedge\cdots\wedge e_n$。
 /// `inner` は、この元の側の内積の表（形式なら $G^{-1}$）、`volume` は体積の係数 $v$（正の向きの座標で $\sqrt{|\det G|}$）
 pub fn star<R: Ring>(r: &R, inner: &Matrix<R::E>, volume: &R::E, x: &Ext<R::E>) -> Option<Ext<R::E>> {
@@ -373,6 +383,27 @@ pub enum Plane<E> {
     Mixed { at: Key },
 }
 
+/// 番号 `pivot` のまわりから組み立てた $k$ 本 $w_s=\sum_j\xi_{I[s\to j]}e_j$（$n$ は空間の次元）
+fn around<R: Ring>(r: &R, x: &Ext<R::E>, pivot: &[usize], n: usize) -> Vec<Vec<R::E>> {
+    let entry = |s: usize, j: usize| {
+        let mut written = pivot.to_vec();
+        written[s] = j;
+        // 並べ直した組の係数に、並べ直しの符号を付ける。同じ番号が 2 つなら 0
+        sorted(&written).map_or_else(|| r.zero(), |(key, odd)| signed(r, odd, x.at(r, &key)))
+    };
+    (0..pivot.len()).map(|s| (0..n).map(|j| entry(s, j)).collect()).collect()
+}
+
+/// 1 枚の平面に戻せるための関係式 $\xi_I^{k-1}\xi-w_1\wedge\cdots\wedge w_k$（$k\ge1$ 次。割り算をしない）。
+///
+/// $\xi_I\ne0$ なら、これが 0 であることと $\xi=u_1\wedge\cdots\wedge u_k$ と書けることは同じ。分けられる元では $\xi_I=0$ でも 0 になるので、
+/// 係数に文字があって $\xi_I$ が 0 になりうるときは、$\xi$ に出てくる全部の $I$ の関係式を合わせると、必要十分になる
+pub fn relations<R: Ring>(r: &R, x: &Ext<R::E>, pivot: &[usize], n: usize) -> Option<Ext<R::E>> {
+    let c = x.at(r, pivot);
+    let scale = (1..pivot.len()).fold(r.one(), |p, _| r.mul(&p, &c));
+    Some(x.scale(r, &scale).sub(r, &product(r, &around(r, x, pivot, n))?))
+}
+
 /// 斉次の元を $c\,u_1\wedge\cdots\wedge u_k$ と書く（$n$ は空間の次元）。0・次数の混じった元は `Err`（平面が決まらない）。
 /// 自乗が 0 かどうかでは決めない（3 次から上では、自乗が 0 でも分けられない元がある）
 pub fn factors<F: Field>(f: &F, x: &Ext<F::E>, n: usize) -> Result<Option<Plane<F::E>>, String> {
@@ -386,17 +417,7 @@ pub fn factors<F: Field>(f: &F, x: &Ext<F::E>, n: usize) -> Result<Option<Plane<
         return Ok(Some(Plane::Simple { by: by.clone(), along: Vec::new() }));
     }
     let inverse = f.inv(by);
-    let along: Vec<Vec<F::E>> = (0..k)
-        .map(|s| {
-            let entry = |j: usize| {
-                let mut written = pivot.clone();
-                written[s] = j;
-                // 並べ直した組の係数に、並べ直しの符号を付ける。同じ番号が 2 つなら 0
-                sorted(&written).map_or_else(|| f.zero(), |(key, odd)| signed(f, odd, f.mul(&x.at(f, &key), &inverse)))
-            };
-            (0..n).map(entry).collect()
-        })
-        .collect();
+    let along: Vec<Vec<F::E>> = around(f, x, pivot, n).into_iter().map(|w| w.iter().map(|c| f.mul(c, &inverse)).collect()).collect();
     let Some(built) = product(f, &along) else { return Ok(None) };
     let gap = x.sub(f, &built.scale(f, by));
     Ok(Some(match gap.terms.into_iter().next() {
