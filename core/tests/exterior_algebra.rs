@@ -1124,6 +1124,11 @@ fn powers_of_a_rectangular_matrix() {
     p.holds("{Lambda}^(2)(A^(T))=({Lambda}^(2)A)^(T)");
     p.fails("{Lambda}^(1)A={Lambda}^(1)(2A)");
     assert!(p.try_look("{Lambda}^(2)(A^(T))={Lambda}^(2)A").is_err());
+    // 影の面積: det(CᵀC) = |Λ²C|²（C は 3×2。成分 1 つの行列のトレースも）
+    let c = page("C=⟦2,b;a,2;1,c⟧;;B={Lambda}^(2)C").with("a", 1.0).with("b", 0.5).with("c", 2.0);
+    c.holds("@det(C^(T)C)=@tr(B^(T)B)");
+    assert!(!c.kind("@det(C^(T)C)=2@tr(B^(T)B)").starts_with("成り立つ（真）"));
+    assert_eq!(c.exact("@rank B"), "1");
     // 3×4 の小行列式の表は 3×6
     has(&page("A=⟦1,2,0,1;0,1,3,1;4,0,1,2⟧").kind("{Lambda}^(2)A"), "3×6 の行列");
 }
@@ -1347,6 +1352,11 @@ fn planes_with_letters_and_other_forms() {
     p.when(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v"), "pq = 0");
     has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 2.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 2）では偽");
     has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 0.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 0）では真");
+    // 今の値で真なら、その例（スライダーを動かしても、注の数は同じ）
+    let row = format!("{UV}e_1∧e_2+p e_1∧e_3+q e_2∧e_4+2e_3∧e_4=u∧v");
+    let (hit, miss) = (page("V=ℝ^(4)").with("p", 1.0).with("q", 2.0), page("V=ℝ^(4)").with("p", 1.0).with("q", 1.0));
+    has(&hit.all(&row), "今の値での例: u = (1, 0, 0, −2)、v = (0, 1, 1, 0)");
+    assert_eq!(hit.scene(&row).notes.len(), miss.scene(&row).notes.len());
     // 係数・順番・左右
     p.holds(&format!("{UV}3v∧u=e_1∧e_2+e_1∧e_4"));
     p.fails(&format!("{UV}3v∧u=e_1∧e_2+e_3∧e_4"));

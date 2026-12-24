@@ -366,6 +366,8 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
     let mut owned: BTreeSet<String> = BTreeSet::new();
     // ほかの行に行列として渡す名前（⇔ の行のほかは、今までの行列の道で読む）
     let mut matrices: BTreeSet<String> = BTreeSet::new();
+    // そのうち、行か列が 1 つのもの（B^T B が成分 1 つの行列になり、今までの道ではトレース・階数を取れない）
+    let mut thin: BTreeSet<String> = BTreeSet::new();
     let mut done = vec![false; lines.len()];
     loop {
         let mut grew = false;
@@ -377,7 +379,7 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             let given = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Multiplier(..) | Def::Induced(..))));
             // 写像の値 T(e_1)・Te_1 の e_i も
             let mapped = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Function(p, _)) if p.len() == 1 || !sheet.spaces.is_empty()) || matches!(sheet.defs.get(n), Some(Def::Images(_))));
-            let mine = mine || lines[k].contains(['⇔', '⇒']) && names.iter().any(|n| matrices.contains(n));
+            let mine = mine || lines[k].contains(['⇔', '⇒']) && names.iter().any(|n| matrices.contains(n)) || ["@tr", "@rank"].iter().any(|o| lines[k].contains(o)) && names.iter().any(|n| thin.contains(n) && scan.as_ref().is_some_and(|s| s.uses(n).count() > 1));
             let dual = names.iter().any(|n| n == read::DUAL) || wedges && lines[k].contains("^(@gauss(");
             let basis = given || dual || (wedges || mapped) && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
             if done[k] || !(mine || basis || maybe(&lines[k])) {
@@ -393,6 +395,9 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             done[k] = true;
             if let Fate::Mine(s) = &fate {
                 if let Some(n) = &s.name {
+                    if s.given.as_ref().is_some_and(|g| !g.contains(';') || !g.contains(',')) {
+                        thin.insert(n.clone());
+                    }
                     grew |= if s.given.is_some() { matrices.insert(n.clone()) } else { owned.insert(n.clone()) };
                 }
             }

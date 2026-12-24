@@ -597,6 +597,7 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
     let scope = every.iter().map(|n| format!("どの {n} でも")).collect::<Vec<_>>().join("・");
     let uses = |g: &[Gap]| r.s.named(&g.iter().map(|x| &x.1).collect::<Vec<_>>());
     let plain = gaps.is_empty() || gaps.iter().any(|g| r.s.rational(&g.1).is_some());
+    let example = asked.example.clone();
     let answer = if gaps.is_empty() {
         Found::Yes(asked.example)
     } else if let Some((at, (place, value))) = asked.gaps.iter().filter(|g| !every.is_empty() && r.s.rational(&g.1).is_none()).find_map(|g| Some((&g.0, counterexample(r, &g.1)?))) {
@@ -612,7 +613,8 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
             return say("「存在しない」の文は、文字の無い式で使えます（∃ の文にすると、成り立つ条件を答えます）");
         }
         let mut out = answer::verdict(r, vec![Claim::Gaps(asked.gaps)], &scope);
-        out.notes.push(asked.about);
+        // 真になる今の値では、その例を。行の高さが変わらないように、説明と入れ替える
+        out.notes.push(if example.is_empty() { asked.about } else { format!("今の値での例: {}", example.join("、")) });
         return Ok(Some(out));
     }
     let truth = matches!(answer, Found::Yes(_)) != denied;
@@ -718,7 +720,8 @@ fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) 
     let mut example = Vec::new();
     let now = number_terms(r, &xi);
     let changed = now.as_ref().is_some_and(|x| x.len() != xi.terms.len() || xi.terms.iter().any(|(i, c)| r.s.rational(c).as_ref() != x.get(i)));
-    if let (true, Some(terms)) = (answer::spread(r, gaps.clone()).is_empty(), now) {
+    let fits = answer::spread(r, gaps.clone()).iter().all(|g| r.s.at_sliders(&g.1, r.sheet.params).is_some_and(|c| ring.is_zero(&c)));
+    if let (true, Some(terms)) = (fits, now) {
         let base = &ring.base;
         let x = Ext { terms };
         let vectors = if x.is_zero() {
@@ -1083,8 +1086,11 @@ fn compared(r: &Reader, p: Side, q: Side, both: bool, used: &mut Used) -> Got<Op
             }
         };
         if let Some(Some(why)) = judge(&put(&p), &put(&q))? {
-            let place: Vec<String> = ids.iter().zip(&digits).take(9).map(|(v, x)| format!("{} = {x}", Style::Plain.coef(&r.s, &letter(*v)))).collect();
-            return Ok(Some(format!("{} のとき、{why}", place.join(", "))));
+            // 文字が多いときは、0 でないものだけ
+            let many = ids.len() > 6;
+            let rest = if many { "（ほかの文字は 0）" } else { "" };
+            let place: Vec<String> = ids.iter().zip(&digits).filter(|x| !many || *x.1 != 0).map(|(v, x)| format!("{} = {x}", Style::Plain.coef(&r.s, &letter(*v)))).collect();
+            return Ok(Some(format!("{}{rest} のとき、{why}", place.join(", "))));
         }
         if r.s.stopped() {
             break;
