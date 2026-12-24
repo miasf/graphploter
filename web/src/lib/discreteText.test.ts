@@ -1,6 +1,6 @@
 // とびとびの微積分・q 解析・分数階の書き方（文書 41 の CG4）の、計算エンジンの文への変換。実行: npm test
 // 値・読みの見分けは core/tests/discrete_calculus.rs。ここは LaTeX の書き方の揺れと、今までの読みが変わらないこと
-import { latexToSetText, latexToText } from './latex.ts'
+import { hasIntegral, latexToSetText, latexToText } from './latex.ts'
 
 const raw = String.raw
 let failures = 0
@@ -74,6 +74,17 @@ check(raw`f^{\Delta}\left(t\right)`, 'f^({Delta})(t)')
 // ふつうの dx で終わる積分の中の Δ は、今までどおり
 check(raw`\int_0^1\Delta f\left(x\right)\,dx`, '@int(x,0,1)(@lapf(x))')
 check(raw`\int_0^1x\,dx`, '@int(x,0,1)(x)')
+
+// 「積分を描く」のボタンは、ふつうの積分のある行だけ
+for (const [latex, want] of [
+  [raw`\int_0^1x\,dx`, true], [raw`\int_{0}^{1}x_1\,dx`, true], [raw`\int_0^1\Delta f\,dx`, true], [raw`\int_{\mathbb T}t\,\Delta t`, false],
+  [raw`\int_0^1x\,d_qx`, false], [raw`\int_0^1x\,d_qx=\int_0^1x\,dx`, true], [raw`\iint_{D}x\,dA`, true],
+] as const) {
+  if (hasIntegral(latex) !== want) {
+    failures++
+    console.log(`NG  hasIntegral ${latex}`)
+  }
+}
 
 if (failures > 0) throw new Error(`${failures} 件の失敗`)
 console.log('discreteText.ts: すべて成功')

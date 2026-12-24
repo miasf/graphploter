@@ -5738,7 +5738,14 @@ export interface IntegralExtra {
 
 /** 式に積分記号があるか（「積分を描く」のボタンを出すかどうか） */
 export function hasIntegral(latex: string): boolean {
-  return /\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(latex)
+  if (!/\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(latex)) return false
+  // とびとびの点の積分 ∫ f Δt・∫ f d_q x は、面積の図の対象でない（値だけを出す。文書 41 の CG4）
+  if (!/\\Delta|_/.test(latex)) return true
+  try {
+    return discreteTokens(tokenize(latex)).some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
+  } catch {
+    return true
+  }
 }
 
 /** トークンを LaTeX に戻す（コマンドの後に空白を入れる） */

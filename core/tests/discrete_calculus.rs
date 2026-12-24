@@ -435,6 +435,9 @@ fn the_start_is_always_said() {
     assert!(r.contains("始まりの点は}\\ a=a") && !r.contains("書いていない"), "{r}");
     // 数値の答えには、誤差の見積もり
     assert!(kind(&["f(x)= sin x", "D^(1/2)f(1)"]).contains("誤差の見積もり"));
+    // 階数のスライダーを動かしても、行の文の長さがほとんど変わらない（画面の下の行をずらさない）
+    let long: Vec<usize> = ["0", "0.01", "0.3", "0.77", "1"].iter().map(|a| kind(&[&format!("$alpha={a}"), "f(x)= sin x", "y=D^({alpha})f(x)"]).chars().count()).collect();
+    assert!(long.iter().max().unwrap() - long.iter().min().unwrap() <= 4, "{long:?}");
 }
 
 #[test]

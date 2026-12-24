@@ -23,6 +23,9 @@ use crate::parser::{BinOp, Constant, Expr};
 /// 階数の大きさの上限（微分の回数の上限 8 と同じ）
 const MAX_ORDER: f64 = 8.0;
 
+/// 十分に小さい誤差の文
+const TINY: &str = "誤差の見積もり 10⁻¹⁰ より小さい";
+
 struct Job<'a, 'b, 'c> {
     x: &'a mut Expander<'b>,
     var: &'c str,
@@ -73,10 +76,6 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
     if matches!(f, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
         return Err("分数階の微分・積分は、値が数 1 つの式に使ってください".into());
     }
-    // 整数の階は、ふつうの微分
-    if whole(v) && v >= 0.0 {
-        return diff_n(&f, var, v as usize);
-    }
     let infinite = start.infinity_sign() == Some(-1);
     let a = if infinite { start.clone() } else { x.scalar(start)? };
     let a_value = if infinite { f64::NEG_INFINITY } else { x.number(start, "始まりの点")? };
@@ -87,6 +86,14 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
         _ => None,
     });
     let mut job = Job { x, var, order, v, a, a_value, exact, error: None };
+    // 整数の階は、ふつうの微分
+    if whole(v) && v >= 0.0 {
+        // 階数のスライダーが整数の所を通っても、行の文の長さが変わらない（下の行の位置を動かさない）
+        if !exact && super::literal(alpha).is_none() && !infinite && (op == "glfd" || job.is_hard(&f)) {
+            crate::expand::add_note(&format!("整数の階なので、ふつうの微分（{TINY}）"));
+        }
+        return diff_n(&f, var, v as usize);
+    }
     if infinite {
         return job.from_minus_infinity(&f);
     }
@@ -105,9 +112,14 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
     };
     if let Some((e, n)) = job.error {
         crate::expand::mark_numeric();
-        let how = if op == "glfd" { format!("定義の和を {n} 個まで足して外挿した近似") } else { format!("分数階の積分を {n} 点の求積で近似") };
-        let size = if e < 1e-15 { "10⁻¹⁵ 以下".to_string() } else { format!("{} ほど", shown(e)) };
-        crate::expand::add_note(&format!("{how}（誤差の見積もり {size}）"));
+        // 小さい誤差は同じ文にする（スライダーを動かすたびに文が変わって、下の行がずれないように）
+        crate::expand::add_note(&if op == "glfd" {
+            format!("定義の和を {n} 個まで足して外挿した近似（誤差の見積もり {} ほど）", shown(e))
+        } else if e < 1e-10 {
+            format!("分数階の積分を求積の和で近似（{TINY}）")
+        } else {
+            format!("分数階の積分を {n} 点の求積で近似（誤差の見積もり {} ほど）", shown(e))
+        });
     }
     // x < a では決めていない（整数回のくり返しの積分だけは、x < a でも同じ式）
     if exact || whole(v) {
@@ -259,6 +271,19 @@ impl Job<'_, '_, '_> {
         };
         let s = self.slope(&g)?;
         Some((g, s))
+    }
+
+    /// 式の答えに直せない項があるか（数値の求積が要る）
+    fn is_hard(&mut self, f: &Expr) -> bool {
+        if taylor(f, self.var, &self.a).is_some() {
+            return false;
+        }
+        let mut items = Vec::new();
+        addends(f, self.var, &mut items);
+        items.iter().any(|t| {
+            let k = self.factor(t);
+            taylor(&k.rest, self.var, &self.a).is_none() && !(k.p_value == 0.0 && self.exponent(&k.rest).is_some())
+        })
     }
 
     /// ν 階（ν < 0 は積分）のリーマン–リウヴィル
