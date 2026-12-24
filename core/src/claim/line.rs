@@ -487,7 +487,8 @@ pub(super) fn subset(a: &SetE, b: &SetE, params: &Params) -> Option<Outcome> {
         if l.finite() {
             return Some(point_by_point(l, a, b, params));
         }
-        if nb == SetE::Numbers('ℚ') && l.rest.spans.iter().any(|s| !s.is_point()) {
+        // 調べ切れていない並び（{2ⁿ} の広い区間）からは、無理数があるとは言えない
+        if nb == SetE::Numbers('ℚ') && l.complete() && l.rest.spans.iter().any(|s| !s.is_point()) {
             return Some(Outcome::Fails(None));
         }
         return None;
@@ -642,7 +643,12 @@ fn closed_under(s: &SetE, params: &Params) -> Option<usize> {
             Expr::Bin(BinOp::Div, a, b) => go(a)?.max(go(b)?).max(2),
             Expr::Bin(BinOp::Pow, a, b) => match **b {
                 Expr::Num(k) if k >= 1.0 && k.fract() == 0.0 => go(a)?,
-                _ => return None,
+                // 2ⁿ: 0 でない数の整数乗
+                _ => match (go(b)?, crate::belongs::exact_rational(a, params)) {
+                    (0, Some(_)) => go(a)?,
+                    (1, Some(q)) if !q.is_zero() => 2,
+                    _ => return None,
+                },
             },
             _ => return None,
         })

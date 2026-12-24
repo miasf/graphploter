@@ -685,8 +685,8 @@ pub(super) fn subset(a: &SetE, b: &SetE, params: &Params) -> Option<Inclusion> {
     // 反例は、もとの条件に入れ直して確かめる（食い違えば、何も言わない）
     if let Some(p) = &point {
         use crate::belongs::Answer;
-        // 変数の 3 つ以上ある像は、整数の組を順に試す所属の判定が終わらないので、形の計算（ちょうど）だけで答える
-        let at = |s: &SetE| if variables(s, 0) > 2 { None } else { super::line::belongs(&p.e, s, params).map(|a| a.0) };
+        // 変数の 2 つ以上ある像は、整数の組を順に試す所属の判定が終わらないことがあるので、形の計算（ちょうど）だけで答える
+        let at = |s: &SetE| if variables(s, 0) > 1 { None } else { super::line::belongs(&p.e, s, params).map(|a| a.0) };
         if matches!(at(a), Some(Answer::No)) || matches!(at(b), Some(Answer::Yes)) {
             return None;
         }
@@ -847,5 +847,62 @@ mod tests {
             }
         }
         assert!(known > 200, "{known}");
+    }
+
+    /// 像の形を、変数に小さい整数を入れた値と比べる: 出てくる値は全部入り、入る小さい数はどれかの組から出てくる
+    #[test]
+    fn images_agree_with_listed_values() {
+        type Value = fn(i64, i64) -> Option<Rat>;
+        fn q(n: i64, d: i64) -> Option<Rat> {
+            (d != 0).then(|| Rat::from(n) / Rat::from(d))
+        }
+        fn two(n: i64) -> i64 {
+            1 << n
+        }
+        let rows: Vec<(&str, Value)> = vec![
+            ("⦃a/b∣a∈ℤ, b∈ℕ⦄", |a, b| (b >= 1).then(|| q(a, b))?),
+            ("⦃a/b∣a∈ℕ, b∈ℤ, b≠0⦄", |a, b| (a >= 1).then(|| q(a, b))?),
+            ("⦃a/b∣a,b∈ℕ, a<=2b⦄", |a, b| (a >= 1 && b >= 1 && a <= 2 * b).then(|| q(a, b))?),
+            ("⦃-3a/b∣a,b∈ℕ, a<b⦄", |a, b| (a >= 1 && b >= 1 && a < b).then(|| q(-3 * a, b))?),
+            ("⦃a/b∣a∈ℤ, b∈ℤ, b<0, 2a>=b⦄", |a, b| (b < 0 && 2 * a >= b).then(|| q(a, b))?),
+            ("⦃a/b∣a,b∈ℤ, b≠0, gcd(a,b)=1⦄", |a, b| (b != 0 && num::gcd(&Int::from(a), &Int::from(b)) == Int::ONE).then(|| q(a, b))?),
+            ("⦃a/b∣a∈ℤ, b∈ℕ, b>=3, gcd(a,b)=1⦄", |a, b| (b >= 3 && num::gcd(&Int::from(a), &Int::from(b)) == Int::ONE).then(|| q(a, b))?),
+            ("⦃a/b∣a∈ℤ, b∈⦃4,6⦄, gcd(a,b)=1⦄", |a, b| ((b == 4 || b == 6) && num::gcd(&Int::from(a), &Int::from(b)) == Int::ONE).then(|| q(a, b))?),
+            ("⦃a/2^n∣a∈ℤ, n∈ℕ, n>=2⦄", |a, n| (2..=20).contains(&n).then(|| q(a, two(n)))?),
+            ("⦃a/2^n∣a∈ℤ, n∈ℕ, n>=2, gcd(a,2^n)=1⦄", |a, n| ((2..=20).contains(&n) && a % 2 != 0).then(|| q(a, two(n)))?),
+            ("⦃a/2^n∣a∈ℕ, n∈ℕ, n<=3⦄", |a, n| ((1..=3).contains(&n) && a >= 1).then(|| q(a, two(n)))?),
+            ("⦃a*2^n∣a∈ℤ, n∈ℕ⦄", |a, n| (1..=20).contains(&n).then(|| q(a * two(n), 1))?),
+            ("⦃a/(3n+1)∣a∈ℤ, n∈ℤ⦄", |a, n| q(a, 3 * n + 1)),
+            ("⦃a/(4n+6)∣a∈ℤ, n∈ℕ⦄", |a, n| (n >= 1).then(|| q(a, 4 * n + 6))?),
+            ("⦃a/(6n)∣a∈ℤ, n∈ℕ⦄", |a, n| (n >= 1).then(|| q(a, 6 * n))?),
+            ("⦃a/(n^2)∣a∈ℤ, n∈ℕ⦄", |a, n| (n >= 1).then(|| q(a, n * n))?),
+            ("⦃a b∣a∈ℤ, b∈ℕ, b>=2, b<=2⦄", |a, b| (b == 2).then(|| q(a * b, 1))?),
+            ("⦃a b∣a,b∈ℕ⦄", |a, b| (a >= 1 && b >= 1).then(|| q(a * b, 1))?),
+            ("⦃3a+5b∣a,b∈ℕ⦄", |a, b| (a >= 1 && b >= 1).then(|| q(3 * a + 5 * b, 1))?),
+            ("⦃4a-6b∣a,b∈ℕ⦄", |a, b| (a >= 1 && b >= 1).then(|| q(4 * a - 6 * b, 1))?),
+            ("⦃-4a-6b+1∣a,b∈ℕ⦄", |a, b| (a >= 1 && b >= 1).then(|| q(-4 * a - 6 * b + 1, 1))?),
+            ("⦃a/4+b/6∣a∈ℤ, b∈ℕ⦄", |a, b| (b >= 1).then(|| q(3 * a + 2 * b, 12))?),
+        ];
+        let params = Params::default();
+        for (text, value) in rows {
+            let set = crate::parser::parse_set(text, &[]).unwrap_or_else(|e| panic!("{text}: {e}"));
+            let f = read::form(&set, &params).unwrap_or_else(|| panic!("{text}: 形に直せない"));
+            let mut made = std::collections::BTreeSet::new();
+            for a in -200..=200 {
+                for b in -90..=90 {
+                    made.extend(value(a, b));
+                }
+            }
+            for x in &made {
+                assert!(has(&f, x, false), "{text}: {x} が入らない: {f:?}");
+            }
+            for d in 1..=8i64 {
+                for n in -3 * d..=3 * d {
+                    let x = Rat::from(n) / Rat::from(d);
+                    assert_eq!(has(&f, &x, false), made.contains(&x), "{text}: {x}: {f:?}");
+                }
+            }
+            assert!(!has(&f, &(Rat::from(1) / Rat::from(7)), true), "{text}");
+        }
     }
 }
