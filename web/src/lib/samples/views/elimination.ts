@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'a=5', param: 'a', options: slider(2, 6, 0.5) },
         { latex: R`A=\begin{pmatrix}1&2\\2&a\end{pmatrix}`, options: { visible: false } },
         { latex: R`\left[A\mid I\right]`, options: { color: '#fa7e19', lineWidth: 3 } },
-        { latex: R`A^{-1}A=\begin{pmatrix}1&0\\0&1\end{pmatrix}` },
+        { latex: R`\operatorname{rank}A` },
       ],
     },
     {

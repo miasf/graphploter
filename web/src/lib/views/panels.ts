@@ -136,7 +136,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'sound', panel: SoundBar },
   // 推移の図を入れると subspaces の項目は消えるので、その上に
   { feature: 'chain', settings: ChainSettings },
-  { feature: 'subspaces', settings: SubspacesSettings },
+  // 見せ方を替えると行の種類が変わり、上の項目（線の太さなど）が出入りするので、上に出す
+  { feature: 'subspaces', settings: SubspacesSettings, top: true },
   // 見せ方で「掃き出し」を選ぶと出るので、その下に（文書 37 の LN3）
   { feature: 'elimination', settings: EliminationSettings, panel: EliminationPanel },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },

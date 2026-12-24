@@ -154,7 +154,7 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
       return matrixViews(item).length > 0
     // 掃き出しの手順（文書 37 の LN3）: 描いた行と、手順を選んだまま誤りになった行（手を選び直せるように）
     case 'elimination':
-      return item.scene?.feature === 'elimination' || (item.error !== undefined && item.error !== null && item.view?.linalg === 'elim')
+      return item.scene?.feature === 'elimination' || (!!item.error && (item.view?.linalg === 'elim' || item.view?.elimops !== undefined))
     // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
     case 'surface_geometry':
       return isSurfaceRow(item)

@@ -47,6 +47,7 @@ check('いつも', [fixedElimination(row(R`\left[A\mid b\right]`, '', swept)), f
 check('右辺', [isAugmented(row(R`\left[A\mid b\right]`, '', swept)), isAugmented(row(M, 'A の掃き出し', swept))], [true, false])
 // 手順の欄: 描いた行と、選んだ手が使えなくなった行
 check('欄', [hasFeature(row(M, '', swept), 'elimination'), hasFeature(row(M, 'A の定義（列ベクトル）'), 'elimination'), hasFeature(row(M, '', { error: '使えません', view: { linalg: 'elim' } }), 'elimination')], [true, false, true])
+check('大きさを変えて手が使えない [A∣b]', hasFeature(row(R`\left[A\mid b\right]`, '', { error: '使えません', view: { elimops: 's0,2' } }), 'elimination'), true)
 
 // 2. 行の決める名前（計算の前にも分かるように）
 for (const [latex, want] of [

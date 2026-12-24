@@ -1,8 +1,10 @@
 <script lang="ts">
   // 掃き出しの手順の表（文書 37 の LN3）: 今の手の後の行列・基本行列・ここまでの積・det の倍率と、次の 1 手を自分で選ぶ欄、文字の値による場合の木。
   // 手の番号は、式の下の ▶ の棒（item.viewFrame）と同じ。表の幅は全部の手でいちばん長い成分に合わせるので、手を進めても何も動かない
+  import { untrack } from 'svelte'
   import type { ViewPanelProps } from './panels'
   import { part } from './scene'
+  import { cssOf, rgbOf, toneColor } from './sceneColors'
   import { circled, coefficient, gridAt, movesDone, treeLines, widths, withMove, type Elimination } from './elimination'
 
   let { item, onView, ask, onFrame }: ViewPanelProps = $props()
@@ -10,12 +12,19 @@
   const scene = $derived(!item.error && item.scene?.feature === 'elimination' ? item.scene : null)
   let table = $state<Elimination | null>(null)
   let turn = 0
+  /** 手を選んだ直後: 計算し直した絵が届いたら、棒をこの手の後へ */
+  let pending: number | null = null
   $effect(() => {
     const now = scene
     const mine = ++turn
     if (!now) {
       table = null
       return
+    }
+    if (pending !== null) {
+      const n = pending
+      pending = null
+      untrack(() => go(n))
     }
     // 計算し直した絵のたびに、表も頼み直す（前の表は、届くまで残す）
     ask('elimination', '')
@@ -50,7 +59,7 @@
   let typed = $state<string | null>(null)
   let held = $state<number | null>(null)
   const rowsOk = $derived(table !== null && to < table.rows && from < table.rows && to !== from)
-  const suggested = $derived(table && rowsOk ? (k > 0 ? table.moves[k - 1].clear : table.clear)[to][from] || '1' : '1')
+  const suggested = $derived(table && rowsOk ? ((v) => (v === '' || v === '0' ? '1' : v))((k > 0 ? table.moves[k - 1].clear : table.clear)[to][from]) : '1')
   const factor = $derived(typed ?? suggested)
   const c = $derived(coefficient(factor))
   const zero = $derived(c !== null && Number(c.split('/')[0]) === 0)
@@ -58,6 +67,7 @@
   function pick(code: string) {
     if (!table) return
     typed = null
+    pending = k + 1
     onView({ elimops: withMove(table, k, code), elimat: k + 1 })
   }
   function choose(a: number, b: number) {
@@ -106,6 +116,7 @@
                 class="grip"
                 class:to={!table!.split && i === to}
                 class:from={!table!.split && i === from}
+                style:color={cssOf(toneColor(i + 1, rgbOf(item.color)))}
                 disabled={table!.split || table!.rows < 2}
                 title="つかんで、ほかの行の上で放すと、次の手の相手に選べます"
                 aria-label="{i + 1} 行目を、次の手で変える行に選ぶ"
@@ -122,7 +133,7 @@
             </th>
           {/if}
           {#each Array.from({ length: cols }, (_, j) => j) as j (j)}
-            <td class:bar={bar === j} class:pivot={main && pivot(i, j)} class:zero={cells[i * cols + j] === '0'} style:min-width="{w[j]}ch">{cells[i * cols + j]}</td>
+            <td class:bar={bar === j} class:pivot={main && pivot(i, j)} class:zero={cells[i * cols + j] === '0'} style:min-width="calc({w[j]}ch + 13px)">{cells[i * cols + j]}</td>
           {/each}
         </tr>
       {/each}
@@ -153,7 +164,7 @@
       </div>
     {/if}
     {#if table.square}
-      <p class="det">det の倍率: この手 <b>{move?.factor ?? '1'}</b>、ここまで <b>{move?.total ?? '1'}</b>（はじめの det = {table.det ?? '—'}）</p>
+      <p class="det"><span>det の倍率: この手 <b>{move?.factor ?? '1'}</b>、ここまで <b>{move?.total ?? '1'}</b></span><span>はじめの行列の det = {table.det ?? '—'}</span></p>
     {/if}
 
     {#if !table.split && table.rows > 1}
@@ -183,7 +194,7 @@
       <p class="note">{table.casesProblem}</p>
     {:else if table.cases}
       <div class="cases">
-        <p class="head">文字の値で場合が分かれます（文字は実数。印は今のスライダーの値）</p>
+        <p class="head">{table.cases.length > 1 ? '文字の値で場合が分かれます（文字は実数。印は今のスライダーの値）' : '文字の値で場合は分かれません'}</p>
         <ul>
           {#each lines as l, n (n)}
             {@const one = l.leaf === null ? null : table.cases[l.leaf]}
@@ -301,11 +312,12 @@
     cursor: grab;
     touch-action: none;
   }
+  /* 次の手で変える行は実線、足す行は破線（字の色は、図の線・矢印の色） */
   .grip.from {
-    border-color: #2d70b3;
+    border: 1px dashed currentcolor;
   }
   .grip.to {
-    border-color: #fa7e19;
+    border: 1px solid currentcolor;
   }
   .own {
     display: grid;
@@ -325,6 +337,11 @@
   }
   p {
     margin: 0;
+  }
+  .det {
+    display: grid;
+    overflow-x: auto;
+    white-space: nowrap;
   }
   .note,
   .head {

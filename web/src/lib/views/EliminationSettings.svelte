@@ -28,3 +28,7 @@
   />
   右に単位行列を並べる（終わると右側が逆行列）
 </label>
+<!-- 行列の大きさを変えて、選んだ手が使えなくなったとき（誤りの間は、式の下の表が出ない）にも戻せるように -->
+<div class="sliders">
+  <button type="button" disabled={item.view?.elimops === undefined} onclick={() => onView({ elimops: undefined, elimat: undefined })}>自分で選んだ手を、自動に戻す</button>
+</div>
