@@ -212,25 +212,13 @@ fn loops(board: &Board, inside: &[Patch], out: &mut Scene) {
     out.frames = Some(Frames { name: "打ち消し".into(), times: (0..total).map(|k| k as f64).collect(), at: 0, tracks: vec![Track { target: Target::Lines(layer), part: Part::All, data }], texts });
 }
 
-/// 字の幅（全角は 2）
-fn wide(s: &str) -> usize {
-    s.chars().map(|c| if c as u32 >= 0x3000 { 2 } else { 1 }).sum()
-}
-
-/// 寄与の棒。範囲の図 `area` の右に、同じくらいの高さで
+/// 寄与の棒。範囲の図 `area` の右に、上から 1 段ずつ（正は右へ、負は左へ）。名前と値は棒の右に 1 行で書くので、狭い画面でも字が重ならない
 fn bars(board: &Board, d: &Drawn, area: Option<[V; 2]>, out: &mut Scene) {
     let v = board.row.view;
-    // 空間の図では、棒を縦（z）に立てる
+    // 空間の図では、段を縦（z）に重ねる
     let up = if d.n == 3 && !board.row.flat { 2 } else { 1 };
-    let [lo, hi] = area.unwrap_or([[v[0] + 0.2 * (v[1] - v[0]), v[2] + 0.35 * (v[3] - v[2]), 0.0], [v[0] + 0.4 * (v[1] - v[0]), v[2] + 0.65 * (v[3] - v[2]), 0.0]]);
+    let [lo, hi] = area.unwrap_or([[v[0] + 0.1 * (v[1] - v[0]), v[2] + 0.35 * (v[3] - v[2]), 0.0], [v[0] + 0.3 * (v[1] - v[0]), v[2] + 0.65 * (v[3] - v[2]), 0.0]]);
     let size = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(hi[2] - lo[2]).max(1e-9);
-    let start = if area.is_some() { hi[0] + 0.25 * size } else { lo[0] };
-    let floor = 0.5 * (lo[up] + hi[up]);
-    let place = |x: f64, h: f64| -> V {
-        let mut p = if up == 2 { [x, 0.5 * (lo[1] + hi[1]), 0.0] } else { [x, 0.0, 0.0] };
-        p[up] = floor + h;
-        p
-    };
     let mut list: Vec<(Share, Role)> = d.shares.iter().map(|s| (s.clone(), if s.value < 0.0 { Role::Warn } else { Role::Main })).collect();
     let single = d.shares.len();
     list.extend(d.total.iter().map(|s| (Share { label: "縁の合計".into(), ..s.clone() }, Role::Result)));
@@ -240,27 +228,32 @@ fn bars(board: &Board, d: &Drawn, area: Option<[V; 2]>, out: &mut Scene) {
     if top < most {
         top = super::nice(2.0 * most);
     }
-    let high = if most > 0.0 { 0.5 * size / top } else { 0.0 };
-    // 名前の字が隣と重ならないだけの間
-    let longest = list.iter().map(|x| wide(&x.0.label).max(wide(&x.0.text) + 1)).max().unwrap_or(1) as f64;
-    let step = (0.045 * longest * size).max(0.26 * size);
+    let reach = 0.5 * size;
+    let zero = if area.is_some() { hi[0] + 0.15 * size + reach } else { lo[0] + reach };
+    let long = if most > 0.0 { reach / top } else { 0.0 };
+    // 段の高さは、字 1 行が入るだけ。全部の段の真ん中を、範囲の真ん中にそろえる
+    let step = (0.24 * size).max(0.03 * (v[3] - v[2]));
+    let rows = list.len() as f64 + 0.4;
+    let first = 0.5 * (lo[up] + hi[up]) + 0.5 * rows * step;
+    let place = |x: f64, h: f64| -> V {
+        let mut p = if up == 2 { [x, 0.5 * (lo[1] + hi[1]), 0.0] } else { [x, 0.0, 0.0] };
+        p[up] = h;
+        p
+    };
+    // 札の字の真ん中は、置いた点より少し上に来る
+    let drop = 0.009 * (v[3] - v[2]);
     let mut faces: [Vec<[V; 4]>; 3] = Default::default();
     for (k, (s, role)) in list.iter().enumerate() {
-        let x = start + k as f64 * step + if k >= single { 0.3 * step } else { 0.0 };
-        let h = if s.value.is_finite() { s.value * high } else { 0.0 };
-        faces[match role { Role::Main => 0, Role::Warn => 1, _ => 2 }].push([place(x, 0.0), place(x + 0.5 * step, 0.0), place(x + 0.5 * step, h), place(x, h)]);
-        let text = signed(&s.text, s.value);
-        // 名前は棒の反対側、値は棒の先
-        let gap = 0.08 * size;
-        let (name, value) = if h < 0.0 { (gap, h - 1.2 * gap) } else { (-1.2 * gap, h + gap) };
-        out.labels.push(Label { at: board.at(place(x, name)), text: s.label.clone(), role: Role::Aux });
-        out.labels.push(Label { at: board.at(place(x, value)), text, role: *role });
+        let middle = first - (k as f64 + 0.5 + if k >= single { 0.4 } else { 0.0 }) * step;
+        let x = zero + if s.value.is_finite() { s.value * long } else { 0.0 };
+        let half = 0.32 * step;
+        faces[match role { Role::Main => 0, Role::Warn => 1, _ => 2 }].push([place(zero, middle - half), place(x, middle - half), place(x, middle + half), place(zero, middle + half)]);
+        out.labels.push(Label { at: board.at(place(zero + reach, middle - drop)), text: format!("{} → {}", s.label, signed(&s.text, s.value)), role: *role });
     }
-    let end = start + (list.len() as f64 + 0.3) * step;
-    out.line(board.line(Role::Faint, &[vec![place(start - 0.1 * step, 0.0), place(end, 0.0)]]));
+    out.line(board.line(Role::Faint, &[vec![place(zero, first), place(zero, first - rows * step)]]));
     for (f, (role, name)) in faces.iter().zip([(Role::Main, "正の寄与"), (Role::Warn, "負の寄与"), (Role::Result, "合計")]) {
         // 正と負の層をいつも両方置く（凡例の行の数を変えない）
-        let empty = [[place(start, 0.0); 4]];
+        let empty = [[place(zero, first); 4]];
         out.fill(board.faces(role, if f.is_empty() { &empty } else { f }).named(name));
     }
 }
@@ -284,7 +277,7 @@ pub(super) fn cards(board: &Board, d: &Drawn, out: &mut Scene) {
         groups[k].1 += 1;
     }
     let deep = groups.iter().map(|g| g.1).max().unwrap_or(1);
-    let (w, h, gap) = (3.2, 1.8, 0.5);
+    let (w, h, gap) = (3.2, 2.2, 0.5);
     let wide = groups.len() as f64 * (w + gap) - gap;
     let tall = deep as f64 * (h + gap) - gap;
     let corner = |(k, j): (usize, usize)| [k as f64 * (w + gap) - 0.5 * wide, 0.5 * tall - h - j as f64 * (h + gap), 0.0];
@@ -296,8 +289,8 @@ pub(super) fn cards(board: &Board, d: &Drawn, out: &mut Scene) {
         faces.push(own);
         colors.extend([if s.value.is_finite() { s.value as f32 } else { 0.0 }; 6]);
         rims.push(vec![own[0], own[1], own[2], own[3], own[0]]);
-        out.labels.push(Label { at: board.at(add(c, [0.08 * w, 0.72 * h, 0.0])), text: s.label.clone(), role: Role::Main });
-        out.labels.push(Label { at: board.at(add(c, [0.08 * w, 0.28 * h, 0.0])), text: signed(&s.text, s.value), role: Role::Main });
+        out.labels.push(Label { at: board.at(add(c, [0.08 * w, 0.52 * h, 0.0])), text: s.label.clone(), role: Role::Main });
+        out.labels.push(Label { at: board.at(add(c, [0.08 * w, 0.14 * h, 0.0])), text: signed(&s.text, s.value), role: Role::Main });
     }
     let total = d.total.as_ref().map(|t| format!("縁の合計 {}", signed(&t.text, t.value)));
     let inner = d.other.as_ref().map(|t| format!("中の積分 {}", signed(&t.text, t.value)));
@@ -347,7 +340,7 @@ pub(super) fn chain(board: &Board, d: &Drawn, out: &mut Scene) {
                 let run = outline(c).concat();
                 let up = if k % 2 == 0 { 1.0 } else { -1.0 };
                 let end = run.iter().copied().filter(|p| p[1].is_finite()).max_by(|a, b| (up * a[1]).total_cmp(&(up * b[1]))).unwrap_or([0.0; 3]);
-                add(end, [0.0, up * 0.03 * board.size()[1], 0.0])
+                add(end, [0.0, if up > 0.0 { 0.005 } else { -0.035 } * board.size()[1], 0.0])
             }
             2 => {
                 out.line(board.line(role, &outline(c)).tone(tone));

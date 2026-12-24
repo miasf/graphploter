@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: 'となりどうしの縁は、くっつけると消える — ▶ で小さい四角を寄せると、中の辺は打ち消し合い、外の縁だけが残る。a で上の辺を傾けても同じ',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-0.6, 8.6, -1.9, 4.2] },
+      view: { dims: 3, half: 4, xy: [-0.6, 6.8, -1.4, 3.4] },
       items: [
         { latex: 'a=0.5', param: 'a', options: slider(-0.4, 1, 0.1) },
         { latex: R`\omega=x\,dy-y\,dx`, options: { visible: false } },

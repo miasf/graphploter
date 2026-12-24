@@ -127,7 +127,7 @@ impl Board<'_, '_> {
     fn held(&self, out: &mut Scene, n: usize, vectors: usize) -> (Vec<Slot>, Vec<Vec<Slot>>) {
         let v = self.row.view;
         let [w, h] = self.size();
-        let step = nice(w.min(h) / 9.0);
+        let step = nice(w.min(h) / 16.0);
         let slot = |x: f64| Slot { value: x, write: None };
         let point = (0..n).map(|k| slot(self.kept(out, &format!("fp{k}"), (((v[2 * k] + v[2 * k + 1]) / 2.0 / step).round() + 1.0) * step))).collect();
         let first = [[1.0, 1.0, 0.0], [2.0, 0.0, 0.0]][vectors - 1];

@@ -258,10 +258,10 @@ const STOKES: &str = "@intset((x,y),(x,y)∈∂M; {form},{closed})({omega})=@int
 fn bars_are_the_numbers_under_the_row() {
     let s = scene(&["{omega}=x dy", RING, STOKES], &[]);
     assert!(s.kind.starts_with("成り立つ（真）。左 = 3π、右 = 3π"), "{}", s.kind);
-    for t in ["r = 2", "+4π", "r = 1", "−π", "縁の合計", "中 ∫dω"] {
-        has(&s, t);
-    }
-    assert_eq!(texts(&s).iter().filter(|t| *t == "+3π").count(), 2);
+    assert_eq!(texts(&s), ["r = 2 → +4π", "r = 1 → −π", "縁の合計 → +3π", "中 ∫dω → +3π"]);
+    // 棒の向きと長さ: 正は右、負は左で、4π と −π は 4 : 1
+    let wide = |role: Role| { let f = s.fills.iter().find(|f| f.role == role).unwrap(); let p = points(f); p[1][0] - p[0][0] };
+    assert!((wide(Role::Main) + 4.0 * wide(Role::Warn)).abs() < 1e-9 && wide(Role::Main) > 0.0);
     // 行の下の文と同じ値
     let said = s.notes.iter().find(|n| n.contains("縁の片ごとの寄与")).unwrap();
     assert!(said.contains("r = 2 → 4π") && said.contains("r = 1 → −π") && said.contains("合計 3π"), "{said}");
@@ -292,10 +292,10 @@ fn the_seam_of_a_disk_and_a_box() {
     let s = scene(&["{omega}=x dy", "M=⦃(x,y)∣x^(2)+y^(2)<=4⦄", STOKES], &[]);
     let last = s.frames.as_ref().unwrap().times.len() - 1;
     assert!(at_frame(&s, last).iter().all(|p| p[0].hypot(p[1]) > 1.6));
-    has(&s, "+4π");
+    has(&s, "縁の合計 → +4π");
     // 正方形: x = 1 の辺だけが 1、ほかは 0
     let s = scene(&["{alpha}=x dy", "@intset((x,y),(x,y)∈∂[0,1]^(2); {form})({alpha})=@intset((x,y),(x,y)∈[0,1]^(2); {form})(d {alpha})"], &[]);
-    assert_eq!(texts(&s).iter().filter(|t| *t == "0").count(), 3, "{:?}", texts(&s));
+    assert_eq!(texts(&s).iter().filter(|t| t.ends_with(" → 0")).count(), 3, "{:?}", texts(&s));
     let last = s.frames.as_ref().unwrap().times.len() - 1;
     assert!(at_frame(&s, last).iter().all(|p| [p[0], p[1]].iter().any(|x| x.min(1.0 - x).abs() < 0.08)));
 }
@@ -305,8 +305,8 @@ fn a_false_equation_shows_different_bars() {
     let wrong = STOKES.replace("(d {omega})", "(2d {omega})");
     let s = scene(&["{omega}=x dy", RING, &wrong], &[]);
     assert!(s.kind.starts_with("成り立たない（偽）"), "{}", s.kind);
-    has(&s, "+3π");
-    has(&s, "+6π");
+    has(&s, "縁の合計 → +3π");
+    has(&s, "中 ∫dω → +6π");
     // 消した行
     assert!(scene(&["{omega}=x dy", RING, STOKES], &[("formpic", "none")]).lines.is_empty());
 }
