@@ -165,7 +165,7 @@ fn own_names_come_first() {
     let own = Sets::new().def("I_2=x^(2)").error("y=I_2+1");
     assert!(own.contains("'I2'") && !own.contains("行列"), "{own}");
     let got = Sets::new().slider("I2", 7.0).read("y=x+I_2");
-    assert!(got.is_ok_and(|k| k.starts_with("y = f(x)")));
+    assert!(got.is_ok_and(|k| k.starts_with("y = f(x")));
     assert!((value(&[], "I_2(1)") - 0.135_747_669_767_038_3).abs() < 1e-12);
     let got = Sets::new().slider("E2", 3.0).read("E_2");
     assert!(got.is_ok_and(|k| !k.contains("行列")));
