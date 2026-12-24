@@ -11,7 +11,7 @@
 | EA0 計算の芯 `core/fieldnum/src/exterior.rs` | 済み（2026-12-24） | |
 | EA1 型と読み（$e_i$・$\wedge$ の見分け・$\bigwedge$・$\dim\Lambda^k$・等式） | 済み（2026-12-24。残りは 5 章） | EA0 |
 | EA2 教科書の定義のまま（商・普遍性・$\Lambda^kT$・倍率としての行列式） | 済み（2026-12-24。残りは 5 章） | EA1・文書 29 の一般の引数 |
-| EA3 途中の次数（小行列式の行列・階数・平面に戻す・パフィアン）と、文字 $n$ | まだ | EA1。文字 $n$ は文書 37 の LN2 |
+| EA3 途中の次数（小行列式の行列・階数・平面に戻す・パフィアン）と、文字 $n$ | 文字 $n$ の族のほかは済み（2026-12-25。残りは 5 章） | EA1。文字 $n$ は文書 37 の LN2 |
 | EA4 微分形式を芯の上に載せる（評価・引き戻し・$\iota$・$\star$） | $\star$ と余標構のほかは済み（2026-12-24。文書 39 の 5.1） | 文書 39 の WF0。WF1・WF2・WF4 と同じ作業 |
 | EA5 図 | まだ | EA1〜EA3 |
 | EA6 その先（複素の形式・クリフォード代数・無限次元の有限個） | まだ | EA2・EA4 |
@@ -143,3 +143,39 @@ fieldnum の外積 15 個、`web/src/lib/exteriorRows.test.ts`（文の変換・
 **確かめ**: core の全体 4988 個のうち 4982 個が通り、6 個が落ちる。6 個は、始める前の版でも落ちていたもの（`sliced_closure_resumes`・`cosets_of_ideals`・`letters_relations_and_labels_beside_algebras`・
 `short_names_and_definitions_agree`・`functions_and_sequences_of_matrices`・`operators_not_made_yet_are_refused_not_skipped`）で、直していない。サンプルとテストの式 10,803 行を前後で描いて比べ、
 変わったのは外積の行と、時間で変わる 1 行だけ。
+
+### EA3（2026-12-25）
+
+**作ったもの**
+
+- 芯（`fieldnum::exterior`）に 2 つ: `additive_compound`（$A^{[k]}=\frac{d}{dt}\Lambda^k(I+tA)|_{t=0}$ の行列）と `relations`（1 枚の平面に戻せるための関係式 $\xi_I^{k-1}\xi-w_1\wedge\cdots\wedge w_k$。割り算をしない）。
+  `factors` も同じ組み立てを使う。$\mathbb F_2$ で、分けられる元を全部作ったものと、関係式が全部 0 の元が一致することをテストで見た（5 次元の 3 次まで）
+- `core/src/exterior/grades.rs`（新）: 行列の値としての $\Lambda^kA$・$\operatorname{tr}$・$\operatorname{rank}$・$tI-A$・$A^{[k]}$・$\operatorname{Pf}$・階乗・$A_{ij}$・$\sum_{i<j}$・$\exists$ の文・$\iff$ の文・双対の基底の読み
+- $B=\Lambda^2A$ は、成分が数とスライダーなら、ほかの行に `B=⟦…⟧` として渡す（`Shown::given`）。階数・固有値・逆行列・積・転置・連立方程式は、今までの行列の道がそのまま計算する。
+  決めていない文字・$\mathbb F_p$・成分 1 つ・大きさ 0 の行列は、ここで計算するか、足りないものを言う
+- $\exists u,v,\ \xi=u\wedge v$: 真なら、作った組を掛け直して $\xi$ に戻ることを確かめてから見せる。係数が文字なら、出てくる全部の番号の関係式を合わせて条件で答え、成り立つときの例も文字のまま出す（スライダーで行の高さが変わらないように、今の値の例は出さない）。動く文字について 1 次の等式は、連立方程式で
+- $\operatorname{rank}A\ge k\iff\Lambda^kA\ne0$: 数の行列では、階数は掃き出し、$\Lambda^k$ は小行列式と、別の道で計算して比べる。成分が文字のままで同じ行列・同じ $k$ なら、定理だと書いて真。違う $k$ なら、合わない値を見せる
+- 短いもの: $V^\vee$・$f:V\times V\to\mathbb R$ だけの宣言・双対の基底 $e^i$・$\xi^2$ の案内・$\forall A\in M_n(\mathbb R)$
+- サンプル 3 個（板の影・曲線に乗せると戻せる元・横軸を突き抜けない行列式）・キー（$a\wedge b$ の長押しに 5 個）・README
+
+**計画と変えた所**
+
+- 微分としての作用の名前は $A^{[k]}$。前から $[2]$ はガウス記号と読んでいたので、外積の行（∧ か Λ）がある一覧でだけこの読みにし、行の下にそう書く
+- $e^i$ は、∧ の両側が $e^i$ と数だけの所・$e^1(e_2)$・$e^i(e_j)=\delta_{ij}$ の行がある一覧、の 3 つでだけ双対の基底。$\alpha=2e^1-e^3$ だけの一覧では、今までどおり自然対数の底
+- 長い差の式（100 字を超えるもの）で偽と言うときは、式の代わりに、小さい整数の反例を見せる
+
+**まだ無いもの**
+
+- 文字 $n$ の族の $\Lambda^kK_n$・$\operatorname{Pf}(K_{2n})$（文書 37 の LN2 の族に、小行列式の規則が無い）。次数 $k$ が文字のままの等式も、値を決めるように言う
+- $\exists$ の文に条件を足したもの（$u\cdot v=0$ など）、2 つの外積の和 $\xi=u\wedge v+w\wedge z$ に分ける文
+- 成分に決めていない文字のある行列の固有値・逆行列（値を決めるように言う）
+- コーシー–ビネの、列の組 $S$ を動かす和の書き方 $\sum_S\det A_S\det B_S$（$\det(AB)=\Lambda^mA\,\Lambda^mB$ の形は読む）
+
+**試す式**: $V=\mathbb R^4$ と $\forall\xi\in\Lambda^2V,\ \exists u,v\in V,\ \xi=u\wedge v$（偽。3 次なら真）・$\forall A\in M_4(\mathbb R),\ \det\Lambda^2A=(\det A)^3$（真）・$\operatorname{Pf}(B^{\mathsf T}AB)=\det B\operatorname{Pf}A$
+
+**テスト**: `core/tests/exterior_algebra.rs` に 13 個（全部で 56 個。真の例と同じくらいの数の偽の例・戻した組を掛け直す・教科書の和と $A^{[k]}$・$\omega\wedge\omega$ と $\operatorname{Pf}$・変えてはいけない読み）、
+fieldnum の外積に 2 個（全部で 17 個）、`web/src/lib/exteriorRows.test.ts`（文の変換と名前）。
+
+**確かめ**: core の全体 5188 個が通った（飛ばした 126 個は時間のテストなど）。その後に変えたのは $\exists$ の行の注の文だけで、外積のテスト 56 個を流し直した。`npm run check` は誤り 0、`npm test` は 225 ファイル。
+今あるサンプルの行 1661 個を前後で描いて比べ、種類の文・三角形と線の数は全部同じ（座標のハッシュが違う 30 行は、同じ版で 2 回流しても違う行）。
+Chrome（SwiftShader）で新しいサンプル 3 個を幅 1400 と 390 で開き、スライダーの前後で行の位置が変わらないことを測った。文字の $6\times6$ の $\det\Lambda^3A$ のような大きい計算は「大きすぎる」と断る
