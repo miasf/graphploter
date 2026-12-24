@@ -79,6 +79,7 @@ mod limit;
 pub mod solve;
 mod region;
 pub mod implicit;
+mod implicit_maps;
 pub mod parser;
 pub mod ellipsis;
 pub mod proxy;

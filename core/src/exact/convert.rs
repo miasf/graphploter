@@ -224,6 +224,22 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 多項式 `body`（文字 `var`）の、範囲 `args` の中の根がちょうど 1 つで、有理数なら、その値
+    fn only_root(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+        let no = |why: &str| Stop::NotFound(format!("条件で決まる値を、式で書けません（{why}）"));
+        let t = self.term_with(vec![(var.to_string(), Term::Sym(var.into()))], body)?;
+        let p = super::poly::to_poly(&t, var).ok_or_else(|| no("多項式の等式でない"))?;
+        let budget = super::Budget::new(200_000);
+        let ends: Vec<f64> = args.iter().map(|a| a.infinity_sign().map_or(if let Expr::Num(v) = a { *v } else { f64::NAN }, |s| f64::from(s) * f64::INFINITY)).collect();
+        let inside = |v: f64| ends.len() >= 2 && ends[0] <= v && v <= ends[1];
+        let all = super::roots::real_roots_f64(&p, &budget).map_err(|_| no("根を調べ切れない"))?;
+        let near: Vec<f64> = all.into_iter().filter(|v| inside(*v)).collect();
+        let [one] = near[..] else { return Err(no("1 つに決まらない")) };
+        let found = super::poly::rational_roots(&p, &budget).map_err(|_| no("根を調べ切れない"))?;
+        let hit = found.into_iter().find(|r| (r.to_f64().value() - one).abs() <= 1e-9 * (1.0 + one.abs()));
+        hit.map(Term::Num).ok_or_else(|| no("分数でない根"))
+    }
+
     /// 式が、関数の仮引数など、いま値を結び付けている文字を使っているか（行の外の定義から読む命令には渡せない。同じ名前の行列と取り違える）
     fn framed(&self, args: &[Expr]) -> bool {
         self.frames.iter().flat_map(|f| &f.vars).any(|(n, _)| args.iter().any(|a| a.uses_var(n)))
@@ -449,6 +465,8 @@ impl<'a> Converter<'a> {
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             Expr::Op { op, args } if op == "cases" => self.chosen_case(args)?,
+            // 式で解けない写像の値（文書 13 の RL9・文書 36 の RG5）: 多項式の、範囲の中のただ 1 つの根が有理数のとき
+            Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP || op == crate::relation::implicit::TEXT => self.only_root(var, args, body)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）

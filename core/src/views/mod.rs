@@ -54,6 +54,7 @@ pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
 pub(crate) mod coordinate_functions;
+pub(crate) mod condition_maps;
 pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
@@ -187,6 +188,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
+    // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）
+    ("condition_maps", condition_maps::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）

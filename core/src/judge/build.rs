@@ -57,6 +57,8 @@ pub(crate) enum Fun {
     Mod,
     /// 長さ $\sqrt{u_1^2+\dots+u_n^2}$（三角不等式だけを使う）
     Norm,
+    /// 多項式 $\sum c_kv^k=0$ の、ただ 1 つあると分かっている根（引数は $c_0,\dots,c_n$、下の端・上の端。端は、ビットが立っているときだけ使う）
+    Only(u8),
     /// 数（囲みだけ分かっている）
     Number,
 }
@@ -79,7 +81,7 @@ pub(crate) struct Aux {
 impl Aux {
     /// `facts` が値をちょうど 1 つに決めるか
     pub fn exact(&self) -> bool {
-        matches!(self.fun, Fun::Root(_))
+        matches!(self.fun, Fun::Root(_) | Fun::Only(_))
     }
 }
 
@@ -1340,6 +1342,7 @@ impl Builder {
             },
             Expr::Call(f, args) => self.call(*f, args, e)?,
             Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. } | Expr::Text(_) => return Err(No::Leave),
+            Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP && var == crate::relation::implicit::SURE => self.only(var, args, body)?,
             _ => return Err(No::Unknown),
         })
     }
@@ -1458,6 +1461,44 @@ impl Builder {
     }
 
     /// n 乗根（n が奇数なら負の数も）
+    /// 条件で決めた写像の値（文書 36 の RG5）: ただ 1 つの根。中身が、根の文字の多項式のときだけ
+    fn only(&mut self, var: &str, ends: &[Expr], body: &Expr) -> R<Cases> {
+        let v = self.fresh()?;
+        let before = self.live.len();
+        self.scope.push((var.to_string(), v, Kind::Real));
+        let made = self.term(body);
+        self.scope.pop();
+        let made = made?;
+        // 中身の関数の値（√ など）が根の文字を使っていれば、だめ
+        if self.live[before..].iter().any(|a| a.args.iter().any(|x| x.uses(v))) {
+            self.live.truncate(before);
+            return Err(No::Unknown);
+        }
+        let [(Cond::True, f)] = &made[..] else { return Err(No::Unknown) };
+        if !f.den.is_empty() {
+            return Err(No::Unknown);
+        }
+        let mut args = vec![MPoly::zero(N); f.num.deg_in(v) as usize + 1];
+        for (e, c) in &f.num.t {
+            let mut rest = e.clone();
+            let k = std::mem::take(&mut rest[v]) as usize;
+            args[k].t.insert(rest, c.clone());
+        }
+        let mut args: Vec<Fr> = args.into_iter().map(Fr::of).collect();
+        let mut used = 0;
+        for (k, e) in ends.iter().enumerate().take(2) {
+            let Expr::Num(x) = e else { return Err(No::Unknown) };
+            if x.is_finite() {
+                used |= 1 << k;
+                args.push(Fr::rat(super::literal::exact(*x).ok_or(No::Unknown)?));
+            } else {
+                args.push(Fr::int(0));
+            }
+        }
+        // 中身を読むときに足した関数の値があると、番号がずれる
+        Ok(Self::one(self.aux(Fun::Only(used), args)?))
+    }
+
     fn root(&mut self, base: Cases, n: u32, _e: &Expr) -> R<Cases> {
         let mut out = Vec::new();
         for (g, u) in base {
@@ -1961,6 +2002,21 @@ fn facts(fun: Fun, t: &Fr, args: &[Fr], whole: bool) -> R<Vec<Cond>> {
         Ok(vec![implies(le(&zero, u)?, le(t, u)?), implies(le(u, &zero)?, le(u, t)?)])
     };
     Ok(match fun {
+        Fun::Only(used) => {
+            let (c, ends) = args.split_at(args.len() - 2);
+            let mut sum = Fr::int(0);
+            for k in c.iter().rev() {
+                sum = sum.mul(t)?.add(k)?;
+            }
+            let mut out = vec![atom(sum.num, Sign::Eq)];
+            if used & 1 != 0 {
+                out.push(le(&ends[0], t)?);
+            }
+            if used & 2 != 0 {
+                out.push(le(t, &ends[1])?);
+            }
+            out
+        }
         Fun::Root(n) => {
             let mut p = Fr::int(1);
             for _ in 0..n {

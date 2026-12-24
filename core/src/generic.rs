@@ -197,6 +197,15 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 条件で決めた写像 `y=g(x):⇔…`（文書 36 の RG5）を、ふつうの定義に
+    match crate::implicit_maps::open(src, rows, params)? {
+        None => ordinary(src, rows, params),
+        Some(read) => Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read))),
+    }
+}
+
+/// [`open`] の、条件で決めた写像を定義に替えた後
+fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
     let (lettered, used) = letters::open(src, rows, params);
     let from = lettered.as_deref().unwrap_or(src);

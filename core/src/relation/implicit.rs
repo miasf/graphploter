@@ -21,8 +21,15 @@ use std::sync::Mutex;
 
 /// 根の節の名前（`Expr::Binder { op: OP, var: VAR, args: [下の端, 上の端], body: g }`。端は y を探す範囲（終域の区間。無ければ ±∞））
 pub const OP: &str = "#implicit_root";
+/// 行の文に書く名前 `@rootof(y,下の端,上の端) (g)`（`implicit_maps` が作る定義。展開の段で [`OP`] の節になる）
+pub const TEXT: &str = "rootof";
 /// 根の節が束縛する変数の名前（利用者の変数と重ならない。`f(y)` の引数の y を取り込まない）
 pub const VAR: &str = "#y";
+
+/// 値がいつもちょうど 1 つあると確かめた節の、束縛する変数の名前（文書 36 の RG5。文の判定 `judge` が、値を文字のまま使える）
+pub const SURE: &str = "#y1";
+/// 行の文での、確かめた節の印（[`TEXT`] の 4 つ目の引数）
+pub const MARKED: f64 = 1.0;
 
 /// 標本の 2 のべきの指数の範囲（$2^{-20} \approx 10^{-6}$ 〜 $2^{40} \approx 10^{12}$）
 const POW_LO: i32 = -20;

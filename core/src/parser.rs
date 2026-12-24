@@ -644,6 +644,9 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 極限で確かめる主張（1 行にそれだけ。claim::limits が読む）: 漸近等価 `@asymp(x, a, f, g)`・
         // 一様収束 `@unif(f_n, f)`・`@unif(f_n, f, x, a, b)`・収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`
         "asymp" | "unif" | "tends" => OpKind::Func,
+        // 条件で決めた写像の値（文書 36 の RG5）
+        _ if name == crate::relation::implicit::TEXT => OpKind::Binder,
+        _ if name == crate::implicit_maps::whole::NAME => OpKind::Func,
         // 分割・測度の、変数を束縛する命令と、直後の項に掛かる命令（文書 28。表は views::BINDERS・PREFIXES）
         // 値としての ∧・∨・⊕・¬・⇒（文書 32 の BA1）
         _ if crate::value_logic::function(name).is_some() || name == crate::permutation::NAME || name == crate::textbook::entries::NAME => OpKind::Func,
@@ -2498,6 +2501,11 @@ impl Parser<'_> {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             return if args.len() == 4 { Ok(Expr::Call(crate::functions::Func::Perm, args)) } else { err(format!("@{name} の引数の数が違います"), pos) };
+        }
+        // 条件で決めた整数の値（`implicit_maps::whole` が作る。文書 36 の RG5）
+        if name == crate::implicit_maps::whole::NAME {
+            self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+            return Ok(Expr::Call(crate::functions::Func::CondInt, self.args_until(Tok::RParen, "閉じ括弧 ')'")?));
         }
         // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
         if name == "evaldiff" {
