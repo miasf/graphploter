@@ -139,8 +139,9 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
 
     let whole = apply(n, last, start.as_deref());
     let mut out = Scene::new(match &start {
-        None => format!("積の積分（{n}×{n} の行列）≈ {}", shown(n, last)),
-        Some(_) => format!("積の積分で動かした先 ≈ ({})", whole[0].iter().map(|z| entry(*z)).collect::<Vec<_>>().join(", ")),
+        // 桁をそろえて短く（幅 390 でも、値や計算の時間の桁で 1 行 ⇄ 2 行に変わらない）
+        None => format!("積の積分（{n}×{n} の行列）≈ {}", even(n, last)),
+        Some(_) => format!("行き先 ≈ ({})", whole[0].iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")),
     });
     out.note(format!("後の時刻を左から掛けます。Y′ = A({name})Y、Y({from}) = I の解の Y({to}) です"));
     let same = crate::exact::with_work_limit(400_000, || {
