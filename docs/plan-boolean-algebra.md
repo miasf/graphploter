@@ -214,6 +214,7 @@
   - 札・組・部分集合の代数の $\max_K$・$\operatorname{atoms}$ は、行の全体がその代数の文のときだけ（BA2 と同じ制限）
   - $\operatorname{gen}$ は 3 変数まで（図）、$\#\operatorname{gen}$ は 2 変数。代数 $K$ の元の上の関数（$K$ の演算から作れるもの）は作っていない
   - 含意の 2 つの定義を比べるのは、前と同じく元 256 個まで。順序だけの代数は 2048 個まで
+  - 幅 390 では、印の付いた長い名前「6（a∨b）」が、右どなりの点のすぐ手前まで来る。$\operatorname{gen}$ の図は線が多く、薄い線が名前の後ろを通る
   - 関係の名前が $\preceq$ のとき、$\preceq$ の行を消すと、文書 13 の決まりで実数の $\le$ と読む（誤りにはならない）
 - **手元で見る式**: $\operatorname{hasse}(\{1,2,3,4,6,12\},\mid)$／$D=\{d\in\mathbb N\mid d\mid36\}$・$K=(D,\mid)$ と $6\Rightarrow_K2$（4）・$\lnot_K\lnot_K6$（36）／$\operatorname{hasse}(K,\{z\in D\mid\gcd(6,z)\mid2\})$／$F=(\{\varnothing,\{1\},\{1,2\},\{3\},\{1,2,3\}\},\subseteq)$ の ⚙「モジュラーの法則の反例」／$\operatorname{gen}(\Rightarrow)$ の ▶
 
