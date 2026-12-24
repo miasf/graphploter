@@ -172,7 +172,7 @@ pub(super) fn head_kind(source: &str, names: &Names, params: &Params) -> Option<
 }
 
 /// 右辺が 0・1 の値の演算だけの関数の定義なら、その名前（D3。演算が 1 つも無い `f(x,y)=x` は含まない）
-pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<String>) -> Option<String> {
+pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<String>, sliders: &std::collections::BTreeSet<String>) -> Option<String> {
     let toks = tokenize(source).ok()?;
     let close = brackets(&toks)?;
     let params = head_params(&toks, &close);
@@ -194,7 +194,7 @@ pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<Stri
             Tok::Var(v) if known.contains(v) => logic = true,
             // 代数標準形・多数決の命令（文書 32 の BA3）の値も 0・1 だけ
             Tok::Var(v) if matches!(v.as_str(), "anf" | "maj") => logic = true,
-            Tok::Var(v) if params.contains(v) => {}
+            Tok::Var(v) if params.contains(v) || sliders.contains(v) => {}
             Tok::Num(v) if *v == 0.0 || *v == 1.0 => {}
             Tok::LParen | Tok::RParen | Tok::Comma => {}
             _ => return None,
@@ -833,6 +833,15 @@ impl Row<'_> {
     /// ほかの行は座標。引数を書いてあるか、行がこれだけなら None
     fn normal_form_arguments(&self, at: usize, end: usize) -> Option<String> {
         if self.toks[at].tok != Tok::Var("anf".into()) || self.toks[end].tok == Tok::LParen || at == 0 && end + 1 == self.toks.len() {
+            return None;
+        }
+        // 関数を受ける命令 cube(anf(f))・Inf_x(anf(f)) の中では、関数のまま渡す
+        let around = (0..at).rev().find(|&o| self.close[o] > at && self.toks[o].tok == Tok::LParen).and_then(|o| o.checked_sub(1));
+        let name = around.map(|k| match self.toks[k].tok {
+            Tok::RParen => (0..k).rev().find(|&q| self.close[q] == k).and_then(|q| q.checked_sub(2)).unwrap_or(k),
+            _ => k,
+        });
+        if matches!(name.map(|k| &self.toks[k].tok), Some(Tok::Var(n)) if n != "maj" && (crate::views::named(n) || crate::views::subscripted(n).is_some())) {
             return None;
         }
         let head = head_params(&self.toks, &self.close);

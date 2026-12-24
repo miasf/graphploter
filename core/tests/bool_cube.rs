@@ -77,9 +77,9 @@ fn ends(l: &Layer) -> Vec<(P3, P3)> {
     p.chunks(3).map(|c| (c[0], c[1])).collect()
 }
 
-/// 光る線の両端
+/// 光る線の両端（微分の行は行の色、関数の行は目立つ色）
 fn lit(s: &Scene) -> Vec<(P3, P3)> {
-    s.lines.iter().filter(|l| l.role == Role::Result).flat_map(ends).collect()
+    s.lines.iter().filter(|l| matches!(l.role, Role::Result | Role::Main)).flat_map(ends).collect()
 }
 
 fn corner(code: &str) -> P3 {
@@ -107,7 +107,6 @@ fn lights(text: &str, want: &str) {
 fn filled(s: &Scene) -> Vec<Vec<P3>> {
     s.fills
         .iter()
-        .filter(|l| l.role == Role::Result)
         .flat_map(|l| points(l).chunks(6).map(|c| c.to_vec()).collect::<Vec<_>>())
         .map(|mut c| {
             c.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -201,6 +200,10 @@ fn derivatives_light_the_edges() {
     // 2 変数も
     lights("f(x,y)=x∧y ; z= @diff(x) f", "01-11");
     lights("f(x,y)=x∧y ; z=f(x,y)⊕f(x⊕1,y)", "01-11");
+    // スライダーの入った関数の D_x・D_xD_y も（前は「変数 'D' は使えません」）
+    lights("a=1 ; f(x,y,z)=(x∧¬y)∨(a∧z) ; D_(z) f", "000-001 010-011 110-111");
+    lights("a=0 ; f(x,y,z)=(x∧¬y)∨(a∧z) ; D_(z) f", "");
+    lights("a=0 ; f(x,y,z)=(x∧¬y)∨(a∧z) ; g(x,y,z)=D_(x) f", "000-100 001-101");
     // 種類の文に、向きと本数
     let (s, k) = sheet(&format!("{F} ; @diff(z) f"));
     assert!(s.kind(k).contains("z を反転すると値が変わる辺") && s.kind(k).contains("4 本のうち 3 本"), "{}", s.kind(k));
@@ -215,6 +218,9 @@ fn directions_light_the_diagonals() {
     }
     // x∧y を (1,1) 向き: 00-11 だけ
     lights("f(x,y)=x∧y ; z= @ddir((1,1)) f", "00-11");
+    // 向き 0 は、どこも光らない（○ も置かない）
+    let s = solid(&format!("a=0 ; {F} ; @ddir((a,0,0)) f"));
+    assert!(lit(&s).is_empty() && spots(&s, Role::Open).is_empty() && s.kind.contains("いつも 0"), "{}", s.kind);
     // スライダーの向き (a,1,0)
     lights(&format!("a=0 ; {F} ; @ddir((a,1,0)) f"), "100-110");
     lights(&format!("a=1 ; {F} ; @ddir((a,1,0)) f"), "010-100");
@@ -280,7 +286,7 @@ fn influence_row_lights_the_edges() {
         s.solid().over(k)
     };
     let s = over(&format!("{F} ; {{Inf}}_(z)(f)"));
-    assert!(lit(&s).len() == 3 && s.value_only);
+    assert!(lit(&s).len() == 3 && s.value_only && s.notes[0].contains("変わる 3 本（この向きの辺は 4 本）"), "{:?}", s.notes);
     // 多数決は 12 本のうち 6 本、f は 5 本
     assert_eq!(lit(&over(&format!("{MAJ} ; {{Inf}}(m)"))).len(), 6);
     assert_eq!(lit(&over(&format!("{F} ; {{Inf}}(f)"))).len(), 5);
@@ -317,6 +323,13 @@ fn normal_forms_are_the_same_function() {
     assert!(s.kind.contains("代数標準形 xy ⊕ xz ⊕ yz") && spots(&s, Role::Closed) == corners("011 101 110 111"), "{}", s.kind);
     // 代数標準形の関数もブール関数: 微分は差分
     lights(&format!("{F} ; g(x,y,z)={{anf}}(f) ; @diff(x) g"), "000-100");
+    // 関数を受ける命令の中・ほかの式と混ぜた形
+    value(&format!("{F} ; {{Inf}}_(z)({{anf}}(f))"), 0.75);
+    value("f(p,q)=p∨q ; {Inf}_(q)(f)", 0.5);
+    value(&format!("{F} ; h(x,y,z)={{anf}}(f)⊕f(x,y,z) ; h(1,0,0)+h(0,1,1)"), 0.0);
+    assert_eq!(spots(&solid(&format!("{F} ; {{cube}}({{anf}}(f))")), Role::Closed), corners("001 011 100 101 111"));
+    // D_y f は y によらないが、3 変数の立方体のまま（x = 1, z = 0 の 2 点）
+    assert_eq!(spots(&solid(&format!("{F} ; {{cube}}(D_(y)f)")), Role::Closed), corners("100 110"));
     // 10 変数（1023 項）でも答えが出る
     value("g(a,b,c,d,h,k,l,m,n,p)=a∨b∨c∨d∨h∨k∨l∨m∨n∨p ; {anf}(g)(0,0,0,0,0,0,0,0,0,1)", 1.0);
     error("g(x,y)=x+y ; {anf}(g)(0,1)", "0・1 の関数ではありません");
@@ -381,6 +394,20 @@ fn settings_of_the_cube() {
     let s = with(F, "cubeform", "table");
     let c = s.cells.unwrap();
     assert_eq!((c.raster.w, c.raster.h, c.raster.data), (2, 4, vec![0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0]));
+}
+
+/// 小さく見える図には、合わせて拡大するボタン。大きく見えれば、ボタンの代わりに角の 0・1 の並び
+#[test]
+fn small_pictures_offer_to_zoom() {
+    let s = solid(F);
+    assert!(s.labels.is_empty() && s.actions.iter().any(|a| matches!(a.what, Act::Zoom([x, y, z, h]) if [x, y, z] == [0.5; 3] && (h - 0.7).abs() < 1e-12)));
+    let (mut s, k) = sheet(F);
+    s.view = [-0.4, 1.4, -0.4, 1.4, -0.4, 1.4];
+    let s = s.solid().scene(k);
+    let mut names: Vec<&str> = s.labels.iter().map(|l| l.text.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["000", "001", "010", "011", "100", "101", "110", "111"]);
+    assert!(s.actions.is_empty());
 }
 
 #[test]

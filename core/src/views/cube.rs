@@ -78,7 +78,9 @@ fn function(x: &mut Expander, e: &Expr) -> Result<Table, String> {
             let Some(last) = last else {
                 return Err("0・1 の関数の名前か、x, y, z の式を入れてください（例: f(x, y) = x ∧ y の f）".into());
             };
-            over("この式", (0..=last).map(crate::equation::coord_name).collect(), &body, x.params)
+            // D_y f のように、書いた変数が消えても、f の変数の数のまま
+            let n = change::arity(x, e).unwrap_or(0).max(last + 1);
+            over("この式", (0..n).map(crate::equation::coord_name).collect(), &body, x.params)
         }
         _ => table::of(x, e),
     }
@@ -277,6 +279,12 @@ fn influence_row(row: &Row, args: &[Expr]) -> Result<Shaped, String> {
     };
     let mut scene = draw::Picture { row, name: name_of(f), t: &t, change: None }.lit(lit);
     scene.value_only = true;
+    let n = t.n();
+    let count = |k: usize| core::changes(n, &t.values, k) / 2;
+    scene.notes = vec![match lit {
+        draw::Lit::One(k) => format!("光る辺は、{} を反転すると値が変わる {} 本（この向きの辺は {} 本）。その割合が影響度", screen_name(&t.vars[k]), count(k), 1usize << (n - 1)),
+        _ => format!("光る辺は、値が変わる {} 本（1 つの向きの辺は {} 本）。向きごとの割合の合計", (0..n).map(count).sum::<usize>(), 1usize << (n - 1)),
+    }];
     Ok(Shaped::Over(scene))
 }
 
@@ -352,7 +360,7 @@ fn solutions(row: &Row, left: &Expr, right: &Expr) -> Result<Option<Shaped>, Str
     let x_ = screen_name(&t.vars[k]);
     scene.kind = format!("解 {name} は {count} 個。その 1 つ {}", draw::polynomial(&one));
     scene.notes = vec![format!("全部の解は {name} = ({x_} ∧ 右辺) ⊕ h({others})。h は {others} のどんな 0・1 の関数でもよい（⚙ で選ぶ）")];
-    scene.actions.push(Action {
+    scene.actions.insert(0, Action {
         label: format!("この {name} を行にする"),
         what: Act::AddRows(vec![format!("{}\\left({}\\right)={}", crate::ellipsis::tex_of(&Expr::Var(f.clone())), t.vars.join(","), draw::polynomial_latex(&one))]),
     });

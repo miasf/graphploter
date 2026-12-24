@@ -238,6 +238,8 @@ pub(crate) struct Names {
     functions: BTreeMap<String, Vec<String>>,
     /// 右辺が 0・1 の値の演算だけの関数（D3）
     booleans: BTreeSet<String>,
+    /// スライダーの名前（$f(x,y)=(x\land a)\lor y$ も、ブール関数に数える）
+    sliders: BTreeSet<String>,
 }
 
 /// 書き直しが要るかもしれない文か（文字を見るだけ）
@@ -300,7 +302,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
 
 impl Names {
     fn read(lines: &[&str], params: &Params) -> Names {
-        let mut out = Names::default();
+        let mut out = Names { sliders: params.keys().cloned().collect(), ..Default::default() };
         // 名前が名前を使うので（B = A ∪ C）、増えなくなるまで
         for _ in 0..4 {
             let before = out.kinds.clone();
@@ -333,7 +335,7 @@ impl Names {
     /// 書き直した行から、右辺が 0・1 の値の演算だけの関数を集める
     fn find_booleans(&mut self, lines: &[String]) {
         loop {
-            let found: Vec<String> = lines.iter().filter_map(|l| rewrite::boolean_head(l, &self.booleans)).filter(|n| !self.booleans.contains(n)).collect();
+            let found: Vec<String> = lines.iter().filter_map(|l| rewrite::boolean_head(l, &self.booleans, &self.sliders)).filter(|n| !self.booleans.contains(n)).collect();
             if found.is_empty() {
                 return;
             }

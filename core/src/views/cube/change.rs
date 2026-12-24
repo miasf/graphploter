@@ -117,7 +117,7 @@ pub(super) fn find(x: &mut Expander, e: &Expr, coords: &[String]) -> Option<Chan
             let Ok(Val::S(Expr::Tuple(v))) = x.val(&u) else { return None };
             let v = crate::expand::numbers(&v, x.params).filter(|v| v.len() == n)?;
             let mask = (0..n).filter(|&k| v[k] == 1.0).map(|k| bit(n, k)).sum();
-            (mask != 0).then_some(Change::Along(mask))
+            Some(Change::Along(mask))
         }
         Expr::Call(Func::BXor, _) => written(x, e, coords),
         _ => None,
@@ -257,6 +257,7 @@ mod tests {
             ("@bxor(f(x,y,z),f(@bxor((x,y,z),(1,0,1))))", Some(Change::Along(0b101))),
             ("@bxor(f(x,y,z),f(@bxor((x,y,z),e_2)))", Some(Change::Along(0b010))),
             ("@ddir(e_3) f", Some(Change::Along(0b001))),
+            ("@ddir((0,0,0)) f", Some(Change::Along(0))),
             // 引数を入れ替えた f(z,y,x) でも、反転する座標
             ("@bxor(f(z,y,x),f(z,y,@bnot(x)))", Some(Change::Along(0b100))),
             // 差分でないもの: 同じ値が 2 回・組が足りない・別の関数・x と x∧y・同じ変数で 2 回
@@ -266,7 +267,6 @@ mod tests {
             ("@bxor(f(x,y,z),@band(x,y))", None),
             ("@bxor(f(x,y,z),f(@band(x,y),y,z))", None),
             ("@diff(x) @diff(x) f(x,y,z)", None),
-            ("@ddir((0,0,0)) f", None),
             ("@bxor(@bxor(f(0,y,z),f(1,y,z)),z)", None),
             ("f(x,y,z)", None),
         ] {

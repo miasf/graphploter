@@ -161,6 +161,7 @@ impl Picture<'_> {
         });
         let play = self.row.settings.on("cubeplay", false);
         self.vertices(&mut s, play);
+        self.zoom(&mut s);
         if play {
             self.expansion(&mut s);
         }
@@ -173,6 +174,7 @@ impl Picture<'_> {
         let Some(change) = self.change else { return self.function() };
         let names = |mask: usize| members(n, mask).into_iter().map(|k| self.var(k)).collect::<Vec<_>>().join(", ");
         let (mask, what, unit) = match *change {
+            Change::Along(0) => (0, "向き 0 の差分（どこも反転しないので、いつも 0）".to_string(), "組"),
             Change::Along(m) if m.count_ones() == 1 => (m, format!("ブール微分（{} を反転すると値が変わる辺）", names(m)), "本"),
             Change::Along(m) => (m, format!("向き {} の差分（{} を同時に反転すると値が変わる組）", self.tuple(m), names(m)), "組"),
             Change::Group(m) if m.count_ones() == 2 => (m, format!("2 階のブール微分（{} の面で、角の値の ⊕ が 1 の所）", names(m)), "枚"),
@@ -205,7 +207,7 @@ impl Picture<'_> {
             Change::Along(_) => {
                 self.edges(&mut s, &|_, _, _| false, &|a, b, _| format!("{} と {}", self.tuple(a), self.tuple(b)));
                 let lit: Vec<(usize, usize)> = starts.iter().filter(|c| self.t.values[**c]).map(|c| (*c, c ^ mask)).collect();
-                self.segments(&mut s, Role::Result, &lit, &|a, b| format!("{} と {}: 値が変わる", self.tuple(a), self.tuple(b)));
+                self.segments(&mut s, Role::Main, &lit, &|a, b| format!("{} と {}: 値が変わる", self.tuple(a), self.tuple(b)));
             }
             Change::Group(_) => {
                 self.edges(&mut s, &|_, _, _| false, &|a, b, _| format!("{} と {}", self.tuple(a), self.tuple(b)));
@@ -215,6 +217,7 @@ impl Picture<'_> {
             }
         }
         self.vertices(&mut s, false);
+        self.zoom(&mut s);
         s
     }
 
@@ -249,7 +252,7 @@ impl Picture<'_> {
         if self.table_form() {
             let half = n.div_ceil(2);
             let names = |r: std::ops::Range<usize>| r.map(|k| self.var(k)).collect::<Vec<_>>().join("");
-            s.note(format!("横は {}、縦は {} を 2 進の数と見た番号。塗ったマスが 1", names(half..n), names(0..half)));
+            s.note(format!("横は {}、縦は {} を 2 進の数と見た番号。明るいマスが 1、暗いマスが 0", names(half..n), names(0..half)));
             return;
         }
         match n {
@@ -276,7 +279,9 @@ impl Picture<'_> {
     fn edges(&self, s: &mut Scene, on: &dyn Fn(usize, usize, usize) -> bool, tag: &dyn Fn(usize, usize, usize) -> String) {
         let n = self.n();
         let (lit, plain): (Vec<_>, Vec<_>) = edges(n).into_iter().partition(|(a, b, k)| on(*a, *b, *k));
-        for (role, list) in [(Role::Aux, plain), (Role::Result, lit)] {
+        // 差分の行は行の色で（2 つの向きの行を見分けられるように）、関数の行は目立つ色で
+        let bright = if self.change.is_some() { Role::Main } else { Role::Result };
+        for (role, list) in [(Role::Aux, plain), (bright, lit)] {
             let list: Vec<(usize, usize)> = list.into_iter().map(|e| (e.0, e.1)).collect();
             self.segments(s, role, &list, &|a, b| tag(a, b, (0..n).find(|&k| a ^ b == bit(n, k)).unwrap_or(0)));
         }
@@ -300,20 +305,18 @@ impl Picture<'_> {
                 _ => return,
             }
         };
-        for (role, value) in [(Role::Faint, false), (Role::Result, true)] {
-            let mut layer = Layer::new(role, &[]).sheets(if value { 2 } else { 1 });
-            for &c in starts.iter().filter(|c| self.t.values[**c] == value) {
-                layer.pieces.push(layer.len() as u32);
-                let corners: Vec<String> = subsets(mask).iter().take(8).map(|h| self.tuple(c | h)).collect();
-                layer.tags.push(format!("角 {} の値の ⊕ は {}", corners.join("・"), u8::from(value)));
-                for (add, a, b) in &pairs {
-                    let q = [0, *a, a | b, *b].map(|d| self.floor(c | add | d));
-                    layer.points.extend([q[0], q[1], q[2], q[0], q[2], q[3]].iter().flatten());
-                }
+        let mut layer = Layer::new(Role::Main, &[]);
+        for &c in starts.iter().filter(|c| self.t.values[**c]) {
+            layer.pieces.push(layer.len() as u32);
+            let corners: Vec<String> = subsets(mask).iter().map(|h| self.tuple(c | h)).collect();
+            layer.tags.push(format!("角 {} の値の ⊕ は 1", corners.join("・")));
+            for (add, a, b) in &pairs {
+                let q = [0, *a, a | b, *b].map(|d| self.floor(c | add | d));
+                layer.points.extend([q[0], q[1], q[2], q[0], q[2], q[3]].iter().flatten());
             }
-            if !layer.is_empty() {
-                s.fill(layer);
-            }
+        }
+        if !layer.is_empty() {
+            s.fill(layer);
         }
     }
 
@@ -342,10 +345,23 @@ impl Picture<'_> {
                 }
             }
         }
-        // 2 変数までは値、3〜5 変数は 0・1 の並び
-        if n <= 2 || n <= 5 && self.change.is_none() {
+        // 2 変数までは値、3・4 変数は 0・1 の並び（引いて見て、字が重なる間は出さない）
+        let wide = self.row.view[1] - self.row.view[0];
+        if n <= 2 || self.change.is_none() && (n == 3 && wide <= 8.0 || n == 4 && wide <= 6.0) {
             let text = |c: usize| if n <= 2 { self.digit(c).to_string() } else { format!("{c:0n$b}") };
             s.labels = (0..all.len()).map(|c| Label { at: all[c], text: text(c), role: Role::Main }).collect();
+        }
+    }
+
+    /// 図が画面の 1/4 より小さければ、合わせて拡大するボタン
+    fn zoom(&self, s: &mut Scene) {
+        let all: Vec<P3> = (0..self.t.values.len()).map(|c| self.at(c)).collect();
+        let side = |k: usize| all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
+        let ends = [side(0), side(1), side(2)];
+        let half = ends.iter().map(|(a, b)| (b - a) / 2.0).fold(0.0, f64::max);
+        if half > 0.0 && self.row.view[1] - self.row.view[0] > 8.0 * half {
+            let c = ends.map(|(a, b)| (a + b) / 2.0);
+            s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([c[0], c[1], c[2], 1.4 * half]) });
         }
     }
 
