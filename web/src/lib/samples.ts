@@ -30,6 +30,7 @@ import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
 import { FV16A_COORDS, FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
 // 分野ごとの見方（文書 25）のサンプル: 機能ごとのファイル（samples/views/）が、欄の題名ごとに終わりに足す
 import { withViewSamples } from './samples/views/index.ts'
+import { regroup } from './samples/placement.ts'
 import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
 import { FV17B_ODE } from './samples/fv17b.ts'
@@ -542,7 +543,8 @@ function tilingSample(label: string, p: number, q: number, color: string): Sampl
   }
 }
 
-export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
+/** 旧い欄のままの並び。分け直し（文書 38）の表 samples/placement.ts は、この欄の題名で行き先を書く */
+export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   CURVE_IMPLICIT,
   CURVE_PARAMETRIC,
   {
@@ -5009,6 +5011,11 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     ],
   },
 ])
+
+/** 分け直しの切り替え（文書 38）。true にすると、画面の並びが samples/placement.ts の表の新しい欄になる（SG2 で切り替える） */
+export const REGROUPED: boolean = false
+
+export const SAMPLE_GROUPS: SampleGroup[] = REGROUPED ? regroup(OLD_SAMPLE_GROUPS) : OLD_SAMPLE_GROUPS
 
 /**
  * 深い拡大の名所（文書 3 の K4）: マンデルブロ集合 z_{n+1} = z_n² + c を、中心 (re, im)・幅 10^{−d} で開く。スライダー d（0〜max）を動かすか ▶ で拡大を再生する。
