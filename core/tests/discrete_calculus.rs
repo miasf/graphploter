@@ -467,8 +467,9 @@ fn letters_the_user_defines_come_first() {
     assert_eq!(run(&["D=⟦2,0;0,3⟧", "D^(2)"]).exact, r"\begin{pmatrix}4 & 0\\0 & 9\end{pmatrix}");
     assert_eq!(run(&["D=⟦2,0;0,4⟧", "D^(-1)"]).exact, r"\begin{pmatrix}\frac{1}{2} & 0\\0 & \frac{1}{4}\end{pmatrix}");
     assert_eq!(run(&["A=⟦2,0;0,4⟧", "A+I"]).exact, r"\begin{pmatrix}3 & 0\\0 & 5\end{pmatrix}");
-    // 決めていない D^2 f は、今までどおり D の案内
-    refused(&["f(x)=x^(2)", "D^(2)f(3)"], "D");
+    // 決めていない D の D^2 f(3) は、2 回の微分の値（文書 41 の CG2。f'' と同じ）
+    near(&["f(x)=x^(3)", "D^(2)f(3)"], 18.0, 1e-12);
+    near(&["f(x)=x^(3)", "D^(2)f(3)+1"], 19.0, 1e-12);
     // q のスライダーと、値の q
     near(&["$sigma=2", "{vec_T}=ℤ", "sigma(3)"], 6.0, 1e-12);
 }
@@ -485,4 +486,17 @@ fn the_order_slides_from_a_function_to_its_derivative() {
         Ok(Plot::Explicit { .. }) => {}
         p => panic!("{:?}", p.map(|p| p.kind_label())),
     }
+}
+
+/// 引数が 2 つ以上の座標の関数の ∇f(…) は、番号の文字が入っていても点での勾配（差分にしない）
+#[test]
+fn a_gradient_at_an_indexed_point_is_not_a_difference() {
+    let f = "f(x,y)=x^(2)y+y^(2)";
+    // ∇f = (2xy, x² + 2y)、Δf = 2y + 2
+    is(&[f, "G(k)=@lap f(k,2)", "G(1)"], 6.0, "6");
+    is(&[f, "p_(n)=(n,2)", "( @grad f(p_(3)))*(1,0)"], 12.0, "12");
+    is(&[f, "V(p)=( @grad f(p))*(0,1)", "V((1,2))"], 5.0, "5");
+    // 番号の文字で決めた関数・引数が 1 つの関数は、今までどおり差分
+    is(&["g(n)=n^(2)", "@grad g(3)"], 5.0, "5");
+    assert!(run(&["f(m,n)=m n", "@lap f(m,n)"]).value.is_err());
 }

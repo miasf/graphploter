@@ -681,6 +681,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             }
             None => line,
         };
+        // Λ を自分で決めた行列・関数の Λ^2 は、外積ではない
+        if line.contains("{Lambda}") && world.lines.iter().any(|l| l.trim_start().strip_prefix("{Lambda}").is_some_and(|r| r.trim_start().starts_with(['=', '(']) && l.contains('='))) {
+            continue;
+        }
         // 代数の記号 ⊕_(K)・関係の定義 ⇔ の行は、空間の行ではない
         if line.contains("⊕_(") || line.contains('⇔') {
             continue;

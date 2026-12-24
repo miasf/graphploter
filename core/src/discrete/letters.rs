@@ -33,6 +33,22 @@ fn vanishes(d: &Term, letters: &[String]) -> bool {
     letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
 }
 
+/// 行にこの機能だけの書き方があるか。Δ・∇・Σ・[ ] は、ほかの機能（ラプラシアン・未定乗数・格子の漸化式・類）も使う。
+/// `D_(x)f`（偏微分・ブール微分）も、$q$ や階数が無ければ数えない
+fn own_sign(s: &str) -> bool {
+    let shared = |w: &str| matches!(w, "@lap" | "@grad" | "@sum(" | "@class" | "D_(");
+    let d = s.match_indices("D_(").any(|(i, w)| {
+        let rest = &s[i + w.len()..];
+        rest.starts_with(|c: char| c == 'q' || c.is_ascii_digit()) || rest.split_once(')').is_some_and(|(_, r)| r.trim_start().starts_with('^'))
+    });
+    d || SIGNS.iter().chain(&ALSO).any(|w| !shared(w) && s.contains(w))
+}
+
+/// Δ・∇・Σ・[ ] だけの行は、ほかの機能がどれも受けなかった後で見る（`views::SHAPES` の終わり）
+pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
+    if own_sign(row.source) { Ok(Shaped::No) } else { equation(row, false) }
+}
+
 pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
     if let Some(scene) = super::scale::scene(row) {
@@ -44,6 +60,11 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
             return Ok(Shaped::Rewrite(format!("@qnum({rest}")));
         }
     }
+    if own_sign(s) { equation(row, true) } else { Ok(Shaped::No) }
+}
+
+fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
+    let s = row.source;
     if !s.contains('=') || !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
         return Ok(Shaped::No);
     }
@@ -64,7 +85,6 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     // f^Δ(t) = 2t + 1 の t（𝕋 の点の文字）も、決めていない文字に数える
     let scale = s.contains("({Delta})") || s.contains("^(@lap)");
     let alone = scale && !free.is_empty() && free.iter().all(|n| n == "t");
-    let own = SIGNS.iter().chain(&ALSO).any(|w| !matches!(*w, "@lap" | "@grad" | "@sum(" | "@class") && s.contains(w));
     // 座標の文字だけの等式（I^{1/2}I^{1/2}f(x) = x³/3）は、どの x でも成り立つときだけ答える。ほかは、今までどおり x の方程式
     if letters.is_empty() && !alone && own && matches!(free.as_slice(), [x] if x == "x" || x == "t") {
         if chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], row.params)) {
@@ -82,7 +102,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if scale && free.iter().any(|n| n == "t") {
         whole.push("t".into());
     }
-    if !row.draw {
+    if !row.draw && own {
         return Ok(Shaped::Scene(Scene::new("文字の等式")));
     }
 
@@ -118,6 +138,10 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
         if !kind.is_empty() || good == 0 {
             break;
         }
+    }
+    // 値を 1 つも計算できない ∇f = λ∇g などは、何が足りないかを言う今までの案内へ
+    if !own && kind.is_empty() && undecided && tried == 0 {
+        return Ok(Shaped::No);
     }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();

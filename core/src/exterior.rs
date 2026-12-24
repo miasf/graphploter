@@ -139,6 +139,11 @@ enum Fate {
     Fail(String),
 }
 
+/// 外積代数だけの記号のある文か（次元・双対・空間の名前だけの行は、文書 37 の空間の行でもある）
+pub(crate) fn strong(line: &str) -> bool {
+    line.contains(['∧', '⊗']) || ["{Lambda}", "@wedgepow", "{ideal}", "{freealgebra}", "@gauss("].iter().any(|w| line.contains(w))
+}
+
 /// 外積の行かもしれない文か（字の並びだけの、早い見分け）
 fn maybe(line: &str) -> bool {
     line.contains(['∧', '⊗'])

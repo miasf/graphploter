@@ -519,7 +519,9 @@ fn primed(line: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
             continue;
         }
         let (n, j) = match (s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) {
-            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) => (*n as usize, k + 5),
+            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) if n.fract() == 0.0 => (*n as usize, k + 5),
+            // D^{1.4}f は分数階の微分（文書 41 の CG4）
+            (Some(Tok::Caret), ..) => return None,
             _ => (1, k + 1),
         };
         // D(x|x|)・D|x| のような式は、括弧ごと印に
@@ -643,7 +645,17 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if line.contains("@gauss") || line.contains(['[', '∈', '<', '>', '≤', '≥', ':', '⦃']) || s.names().iter().any(|n| matches!(n.as_str(), "y" | "z")) {
         return Ok(None);
     }
+    // 微分形式の名前に付いた δA は、余微分（文書 39）
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let book = crate::forms::Book::new(lines, sheet.params);
+    if delta && s.names().iter().any(|n| n != "delta" && book.is_form(&crate::views::written(n))) {
+        return Ok(None);
+    }
     let Some(text) = primed(line, &known) else { return Ok(None) };
+    // 決めた関数の 1 点の値 D^2f(3) は、ふつうの f''(3)（ほかの式の中でも値になる）
+    if !delta && !pairing && !step && !line.contains('=') && Scan::new(&text).is_some_and(|t| !t.names().iter().any(|n| n == "x" || n == "H" || n == "D")) && !text.contains("@norm") {
+        return Ok(Some(text));
+    }
     // 分数の δJ/δu・δ を数として使った行
     if text.contains("/({delta}") {
         return Ok(None);

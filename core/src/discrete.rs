@@ -46,7 +46,7 @@ thread_local! {
     /// 厳密値の道の中か（入れ子の $I^{1/2}I^{1/2}f$ の内側も、数値の求積にしない）
     static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 今の行の一覧から分かること（[`note_rows`]）
-    static ROWS: RefCell<Rows> = const { RefCell::new(Rows { own: Vec::new(), scale: None, functions: Vec::new(), sequences: Vec::new() }) };
+    static ROWS: RefCell<Rows> = const { RefCell::new(Rows { own: Vec::new(), scale: None, functions: Vec::new(), sequences: Vec::new(), several: Vec::new() }) };
 }
 
 /// 定義の行の中の Δ・D^{1/2} も読めるように、定義の表ができる前に、行の文から取り出しておくもの
@@ -59,6 +59,8 @@ struct Rows {
     functions: Vec<(String, String)>,
     /// 数列の名前
     sequences: Vec<String>,
+    /// 引数が 2 つ以上の関数の、名前と引数の文字
+    several: Vec<(String, Vec<String>)>,
 }
 
 /// `f(n)=…`・`{phi}(x)=…` の名前と引数の文字、`a_(n)=…`・`a_(n+1)=…` の名前（引数の文字は None）
@@ -85,6 +87,11 @@ fn definition(line: &str) -> Option<(String, Option<String>)> {
 /// 引数が 1 つの関数の、引数の文字（行の文から）
 pub(crate) fn written_argument(name: &str) -> Option<String> {
     ROWS.with(|r| r.borrow().functions.iter().find(|(n, _)| n == name).map(|(_, a)| a.clone()))
+}
+
+/// 引数が 2 つ以上の関数の、引数の文字（行の文から）
+pub(crate) fn written_arguments(name: &str) -> Option<Vec<String>> {
+    ROWS.with(|r| r.borrow().several.iter().find(|(n, _)| n == name).map(|(_, a)| a.clone()))
 }
 
 /// 数列の名前か（行の文から）
@@ -134,7 +141,13 @@ pub(crate) fn note_rows(src: &str, params: &Params) {
     let mut own: Vec<String> = LETTERS.iter().filter(|n| params.contains_key(**n)).map(|n| n.to_string()).collect();
     let mut set = None;
     let (mut functions, mut sequences) = (Vec::new(), Vec::new());
+    let mut several = Vec::new();
     for line in src.lines() {
+        if let Some((name, args)) = line.contains(',').then(|| line.split_once('=')).flatten().and_then(|(head, _)| crate::parser::definition_head(&format!("{head}=0"))) {
+            if args.len() > 1 {
+                several.push((name, args));
+            }
+        }
         match definition(line) {
             Some((name, Some(arg))) => functions.push((name, arg)),
             Some((name, None)) => sequences.push(name),
@@ -147,7 +160,7 @@ pub(crate) fn note_rows(src: &str, params: &Params) {
             }
         }
     }
-    ROWS.with(|r| *r.borrow_mut() = Rows { own, scale: set, functions, sequences });
+    ROWS.with(|r| *r.borrow_mut() = Rows { own, scale: set, functions, sequences, several });
 }
 
 /// 利用者が決めている名前か（スライダー・定義の行）

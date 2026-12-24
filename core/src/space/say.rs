@@ -14,6 +14,8 @@ use crate::views::{split_args, split_outside};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shown {
     pub kind: String,
+    /// 答えが次元（数 1 つ）の行の、その数
+    pub number: Option<usize>,
     pub notes: Vec<String>,
     /// この行が決める名前
     pub defines: Option<String>,
@@ -281,7 +283,7 @@ impl World<'_> {
                 return Ok(None);
             }
             if let Some(n) = self.custom_dim(x)? {
-                return Ok(Some(self.answer(line, format!("dim {} = {n}", plain(x)))));
+                return Ok(Some(Shown { number: Some(n), ..self.answer(line, format!("dim {} = {n}", plain(x))) }));
             }
             if super::read::cuts(t, &['+', '-']).len() == 1 {
                 let Some(s) = self.space(x)? else {
@@ -290,6 +292,7 @@ impl World<'_> {
                 };
                 let inner = unwrapped(x).unwrap_or_else(|| x.to_string());
                 let mut out = self.answer(line, format!("dim {} = {}", bracketed(&plain(&inner)), s.dim()));
+                out.number = Some(s.dim());
                 self.explain_dims(&inner, &s, &mut out);
                 self.draw(&inner, &s, &mut out);
                 return Ok(Some(out));

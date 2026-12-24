@@ -339,7 +339,7 @@ fn letters_for_indices() {
 #[test]
 fn finite_fields() {
     let two = page("V={vec_F}_2^(3);;u=(1,1,0);;v=(0,1,1)");
-    has(&two.kind("V={vec_F}_2^(3)"), "3 次元の空間 𝔽₂³");
+    has(&two.kind("V={vec_F}_2^(3)"), "3 次元の空間");
     // 入れ替えても同じなのに、自乗は 0
     two.holds("e_1∧e_2=e_2∧e_1");
     two.holds("(e_1+e_2)∧(e_1+e_2)=0");
@@ -911,7 +911,7 @@ fn dual_spaces_and_direct_sums() {
     ] {
         q.fails(no);
     }
-    has(&q.kind("V=V^(∗)"), "次元が同じでも別の空間");
+    has(&q.kind("V=V^(∗)"), "別の空間");
     // 数・行列の * と、集合族の ⋀ は、今までのまま
     for (defs, row) in [("A=⟦1,2;3,4⟧", "A^(∗)"), ("A=⟦1,2;3,4⟧", "A^(∗)A"), ("a=3+4i", "a^(∗)")] {
         let read = |defs: &str| page(defs).try_look(row).map(|l| l.kind);
@@ -1046,9 +1046,10 @@ fn functions_with_a_logical_and_stay() {
         let law = page(more.trim_start_matches(";;")).try_look("@forall(a∈V_2) @forall(b∈V_2) ⦃a,b⦄=⦃a⦄⇔a=b∧b=a");
         assert!(law.map_or_else(|e| !e.contains("ベクトルの空間"), |l| l.kind.contains("成り立")), "{more}");
     }
-    // ℝ⁴ の名前は、外積の行があれば空間
-    assert!(page("").try_look("A=ℝ^(4)").is_err());
-    has(&page("e_1∧e_2").kind("A=ℝ^(4)"), "4 次元の空間");
+    // ℝ⁴ の名前は、空間（文書 37 の LN5 とどちらが読んでも）
+    for more in ["", "e_1∧e_2"] {
+        has(&page(more).kind("A=ℝ^(4)"), "4 次元");
+    }
     page("A=ℝ^(4)").holds("(1,2,3,4)∈A");
 }
 

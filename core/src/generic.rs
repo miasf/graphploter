@@ -231,22 +231,33 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     let from = lettered.as_deref().unwrap_or(src);
     // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
     let axioms = crate::axioms::open(from, rows, params)?;
-    // 部分空間・空間の間の写像（文書 37 の LN5）を、数・行列・ふつうの集合の文に
-    let spaces = crate::space::open(axioms.as_deref().unwrap_or(from), rows, params)?.or(axioms);
+    let spaces = linear(axioms.as_deref().unwrap_or(from), rows, params)?.or(axioms);
     let out = match spaces {
-        None => exterior(from, rows, params)?,
-        Some(read) => Some(exterior(&read, rows, params)?.unwrap_or(read)),
+        None => textbook(from, rows, params)?,
+        Some(read) => Some(textbook(&read, rows, params)?.unwrap_or(read)),
     };
     MEMORY.with(|m| m.borrow_mut().row.extend(used));
     Ok(out.or(lettered))
 }
 
-/// 外積代数の行（文書 40）を、答えの行か、今までの形の値に
-fn exterior(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
-    match crate::exterior::open(src, rows, params)? {
-        None => textbook(src, rows, params),
-        Some(read) => Ok(Some(textbook(&read, rows, params)?.unwrap_or(read))),
-    }
+/// 外積代数の行（文書 40）と、部分空間・空間の間の写像の行（文書 37 の LN5）。
+///
+/// どちらも $V=\mathbb R^4$・$\dim V$・$V^*$・$\Lambda^2T$ を読む。外積だけの記号（∧・⊗・Λ）がどこかにあれば外積を先に、無ければ空間を先に見る。
+/// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
+fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    type Open = fn(&str, &mut [String], &Params) -> Result<Option<String>, String>;
+    let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong);
+    let order: [Open; 2] = if wedge { [crate::exterior::open, crate::space::open] } else { [crate::space::open, crate::exterior::open] };
+    let before = rows.to_vec();
+    let first = match order[0](src, rows, params) {
+        Err(e) => {
+            rows.clone_from_slice(&before);
+            let out = order[1](src, rows, params);
+            return if out.is_ok() && rows != before.as_slice() { out } else { Err(e) };
+        }
+        r => r?,
+    };
+    Ok(order[1](first.as_deref().unwrap_or(src), rows, params)?.or(first))
 }
 
 /// 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に

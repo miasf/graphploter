@@ -65,6 +65,12 @@ fn argument(name: &str) -> Option<String> {
     })
 }
 
+/// 引数が 2 つ以上で、引数の名前に番号の文字が無い関数（座標の関数）か
+fn field(name: &str) -> bool {
+    let plain = |args: &[String]| args.len() > 1 && !args.iter().any(|a| INDEX.contains(&a.as_str()));
+    super::written_arguments(name).map_or_else(|| matches!(crate::expand::current_defs().get(name), Some(Def::Function { args, .. }) if plain(args)), |a| plain(&a))
+}
+
 /// `a5` のような、番号が名前に付いた数列の項
 pub(crate) fn numbered(e: &Expr) -> Option<(String, f64)> {
     let Expr::Var(v) = e else { return None };
@@ -93,6 +99,10 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
         Expr::Apply { args, .. } => found.iter().copied().filter(|v| args.iter().any(|a| a.uses_var(v))).collect(),
         _ => found.clone(),
     };
+    // 引数が 2 つ以上の、座標の関数 f(x,y) の ∇f(p_n)・∇f(k,2) は、その点での勾配
+    if matches!(e, Expr::Apply { name, .. } if field(name)) {
+        return Ok(None);
+    }
     match (e, inner.as_slice()) {
         (_, [one]) => return Ok(Some(Subject::Index((*one).clone()))),
         (Expr::Index { name, .. }, _) if !sequence(name) => return Ok(None),

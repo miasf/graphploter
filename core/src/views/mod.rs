@@ -316,6 +316,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
     ("probe", probe::shape),
+    // Δ・∇・Σ だけの、文字の入った等式（文書 41 の CG4）。ほかの機能の後で
+    ("discrete_late", crate::discrete::letters::late),
 ];
 
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。

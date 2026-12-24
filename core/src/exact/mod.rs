@@ -339,6 +339,13 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::derivatives::report(source, params, work_limit) {
         return rep;
     }
+    // 空間の行（文書 37 の LN5）。次元だけの行は、数も
+    if let Some(s) = crate::space::shown(source) {
+        return s.number.map_or_else(
+            || Report::new(Outcome::NotFound("答えは式の下に書きました".into())),
+            |n| evaluate_with(&n.to_string(), params, work_limit),
+        );
+    }
     // 外積代数の行（文書 40 の EA1・EA2）
     if let Some(rep) = crate::views::exterior::report(source, params) {
         return rep;
