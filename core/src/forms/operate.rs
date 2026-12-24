@@ -347,7 +347,7 @@ impl Book<'_> {
         for (e, m) in put.values().zip(&marks) {
             term = change(&term, m, &self.term(e)?.0)?;
         }
-        engine_text(&vanish::simple(&term, &assume)).ok_or_else(|| format!("式 {text} に文字を入れた式を書けません"))
+        engine_text(&super::metric::simple(&term, &assume)).ok_or_else(|| format!("式 {text} に文字を入れた式を書けません"))
     }
 
     /// 係数の文を、座標と決めていない 1 文字を文字のまま残した式に
@@ -402,7 +402,10 @@ impl Book<'_> {
     pub(super) fn tidy(&self, f: Form) -> Form {
         let mut out = Form { terms: BTreeMap::new(), ..f.clone() };
         for (key, c) in f.terms {
-            match self.term(&c).ok().map(|(t, a)| vanish::simple(&t, &a)) {
+            match self.term(&c).ok().map(|(t, a)| {
+                self.note_poles(&t);
+                super::metric::simple(&t, &a)
+            }) {
                 Some(t) if t.is_zero() => {}
                 Some(t) => {
                     out.terms.insert(key, engine_text(&t).unwrap_or(c));

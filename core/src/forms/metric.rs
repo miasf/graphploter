@@ -7,8 +7,8 @@
 //! - 符号と小行列式は、外積代数の芯 [`fieldnum::exterior`] を呼ぶ。約束は $\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$・
 //!   $\delta=(-1)^{n(k+1)+1}\star d\star$・$\Delta_H=d\delta+\delta d$（文書 39 の D6）
 
-use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use fieldnum::canonical::Ring;
@@ -70,6 +70,28 @@ impl Ring for Terms {
     }
 }
 
+thread_local! {
+    /// 整理した式（文字のままの計算なので、スライダーの値では変わらない）
+    static TIDY: RefCell<HashMap<(Term, String), Term>> = RefCell::default();
+}
+
+/// [`vanish::simple`] と同じ。定義の行は、ほかの行を読むたびに計算するので、答えを覚えておく
+pub(super) fn simple(t: &Term, a: &Assumptions) -> Term {
+    let key = (t.clone(), if a.is_empty() { String::new() } else { format!("{a:?}") });
+    if let Some(known) = TIDY.with(|m| m.borrow().get(&key).cloned()) {
+        return known;
+    }
+    let out = vanish::simple(t, a);
+    TIDY.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 4000 {
+            m.clear();
+        }
+        m.insert(key, out.clone());
+    });
+    out
+}
+
 const LARGE: &str = "計算が大きすぎます（座標の少ない計量か、斜めの項の無い計量にしてください）";
 
 /// 計量
@@ -80,12 +102,11 @@ pub(crate) struct Metric {
     /// $g_{ij}$・$g^{ij}$
     pub rows: Vec<Vec<Term>>,
     inverse: Vec<Vec<Term>>,
-    /// $\sqrt{|\det g|}$
-    pub volume: Term,
+    det: Term,
+    /// $\sqrt{|\det g|}$ と、決めた符号（「r > 0」「sin θ > 0」と、スライダーの今の値の符号）。使うときに計算する（[`Book::root_of`]）
+    root: OnceCell<(Term, Vec<String>)>,
     /// 行の下に書く文（どの計量か）
     label: String,
-    /// 決めた符号（「r > 0」「sin θ > 0」と、スライダーの今の値の符号）
-    pub assumed: Vec<String>,
     source: Option<String>,
 }
 
@@ -97,10 +118,6 @@ impl Metric {
 
     pub fn order(&self) -> String {
         listed(&self.names)
-    }
-
-    fn positives(&self) -> String {
-        if self.assumed.is_empty() { String::new() } else { format!("、{} の所で", self.assumed.join("・")) }
     }
 }
 
@@ -119,7 +136,7 @@ fn quadratic_text(names: &[Coord], rows: &[Vec<Term>]) -> String {
         for (j, b) in names.iter().enumerate().skip(i) {
             let c = if i == j { rows[i][i].clone() } else { mul(vec![Term::int(2), rows[i][j].clone()]) };
             if !c.is_zero() {
-                items.push((vec![a.clone(), b.clone()], vanish::simple(&Book::readable(&c), &Assumptions::new())));
+                items.push((vec![a.clone(), b.clone()], simple(&Book::readable(&c), &Assumptions::new())));
             }
         }
     }
@@ -248,7 +265,7 @@ impl Book<'_> {
             }
             None => self.plain(used)?,
         };
-        self.say(format!("計量は{}{}", m.label, m.positives()));
+        self.say(format!("計量は{}", m.label));
         Ok(m)
     }
 
@@ -257,6 +274,7 @@ impl Book<'_> {
         if let Some(m) = self.metrics.borrow().iter().find(|m| m.source.as_deref() == Some(name.as_str()) && used.iter().all(|c| m.names.contains(c))) {
             return Ok(m.clone());
         }
+        self.survey(&right);
         let t = Text::read(&right).ok_or("計量の式を読めません")?;
         let what = if name == LINE { name.clone() } else { format!("計量 {}", crate::expand::screen_name(&name)) };
         let (names, rows) = if t.tok(0) == Some(&Tok::LMat) {
@@ -281,7 +299,7 @@ impl Book<'_> {
             let rows = names.iter().map(|i| names.iter().map(|j| at(i, j)).collect()).collect::<Result<Vec<Vec<Term>>, String>>()?;
             (names, rows)
         };
-        let uneven = (0..names.len()).flat_map(|i| (0..i).map(move |j| (i, j))).find(|(i, j)| !vanish::simple(&crate::exact::term::sub(rows[*i][*j].clone(), rows[*j][*i].clone()), &Assumptions::new()).is_zero());
+        let uneven = (0..names.len()).flat_map(|i| (0..i).map(move |j| (i, j))).find(|(i, j)| !simple(&crate::exact::term::sub(rows[*i][*j].clone(), rows[*j][*i].clone()), &Assumptions::new()).is_zero());
         if let Some((i, j)) = uneven {
             return Err(format!("{what} は対称ではないので、計量になりません（{} と {} の成分を入れ替えると値が違います）", shown(&names[j]), shown(&names[i])));
         }
@@ -297,21 +315,34 @@ impl Book<'_> {
         let n = names.len();
         let table = Matrix::new(rows.clone(), n);
         let det = exterior::determinant(&r, &table)?.ok_or(LARGE)?;
-        let (det, none) = (vanish::simple(&det, &Assumptions::new()), Assumptions::new());
-        if !matches!(vanish::decide(&det, &none, &[], self.params), vanish::Zero::Never(..)) {
-            let zero = matches!(vanish::decide(&det, &none, &[], self.params), vanish::Zero::Always(_));
-            return Err(if zero { format!("{what} は退化しています（行列式が 0）。逆が無いので、⋆・♯・体積は計算できません") } else { format!("{what} の行列式が 0 でないことを確かめられません") });
+        let (det, none) = (simple(&det, &Assumptions::new()), Assumptions::new());
+        let decided = vanish::decide(&det, &none, &[], self.params);
+        if !matches!(decided, vanish::Zero::Never(..)) {
+            return Err(if matches!(decided, vanish::Zero::Always(_)) { format!("{what} は退化しています（行列式が 0）。逆が無いので、⋆・♯・体積は計算できません") } else { format!("{what} の行列式が 0 でないことを確かめられません") });
         }
         let under = pow(det.clone(), Term::int(-1));
         // クラメルの公式: g^{ij} は、i 列目を e_j に替えた行列式を det で割ったもの
         let cell = |i: usize, j: usize| -> Option<Term> {
             let put = (0..n).map(|row| (0..n).map(|c| if c == i { if row == j { Term::one() } else { Term::zero() } } else { rows[row][c].clone() }).collect()).collect();
             let top = exterior::determinant(&r, &Matrix::new(put, n)).ok()??;
-            Some(vanish::simple(&mul(vec![top, under.clone()]), &none))
+            Some(simple(&mul(vec![top, under.clone()]), &none))
         };
         let inverse = (0..n).map(|i| (0..n).map(|j| cell(i, j)).collect()).collect::<Option<Vec<Vec<Term>>>>().ok_or(LARGE)?;
-        let (volume, assumed) = self.root(&det, &names);
-        Ok(Metric { names, rows, inverse, volume, label, assumed, source })
+        Ok(Metric { names, rows, inverse, det, root: OnceCell::new(), label, source })
+    }
+
+    /// $\sqrt{|\det g|}$ と、決めた符号
+    pub(crate) fn root_of<'m>(&self, m: &'m Metric) -> &'m (Term, Vec<String>) {
+        m.root.get_or_init(|| self.root(&m.det, &m.names))
+    }
+
+    /// 体積の係数。決めた符号を、行の下に書く
+    fn volume_of(&self, m: &Metric) -> Term {
+        let (root, assumed) = self.root_of(m);
+        if !assumed.is_empty() {
+            self.say(format!("{} の所で", assumed.join("・")));
+        }
+        root.clone()
     }
 
     /// $\sqrt{|\det g|}$ と、正とした式
@@ -346,7 +377,7 @@ impl Book<'_> {
                 Sign::Neg | Sign::NonPos => neg(hidden.clone()),
                 _ => call(Func::Abs, vec![hidden.clone()]),
             };
-            vanish::simple(&assume::refine(&pow(size, Term::rat(1, 2)), a), a)
+            simple(&assume::refine(&pow(size, Term::rat(1, 2)), a), a)
         };
         let all = marks.iter().fold(base.clone(), |a, (v, _)| a.with(v, Props::POSITIVE));
         let best = root(&all);
@@ -447,8 +478,36 @@ impl Book<'_> {
 
     // ---- 計量を使う演算 ----
 
+    /// 式が割っている式を覚える
+    pub(crate) fn note_poles(&self, t: &Term) {
+        match t {
+            Term::Pow(b, e) => {
+                if e.as_rat().is_some_and(|q| crate::exact::num::sign(q) < 0) && !self.poles.borrow().contains(b) {
+                    self.poles.borrow_mut().push((**b).clone());
+                }
+                self.note_poles(b);
+                self.note_poles(e);
+            }
+            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().for_each(|t| self.note_poles(t)),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn divisors(&self) -> Vec<Term> {
+        self.poles.borrow().clone()
+    }
+
+    /// $g^{ij}$ の表
+    fn inverse_of(&self, m: &Metric) -> Matrix<Term> {
+        m.inverse.iter().flatten().for_each(|t| self.note_poles(t));
+        Matrix::new(m.inverse.clone(), m.names.len())
+    }
+
     fn coefficient_term(&self, c: &str) -> Result<Term, String> {
-        self.term(c).map(|t| t.0).map_err(|e| format!("係数 {c} を式のまま計算できません（{e}）"))
+        self.term(c).map(|t| {
+            self.note_poles(&t.0);
+            t.0
+        }).map_err(|e| format!("係数 {c} を式のまま計算できません（{e}）"))
     }
 
     /// 芯の元に。番号は、計量の座標（向きの順）
@@ -482,7 +541,7 @@ impl Book<'_> {
     }
 
     pub(super) fn written_term(&self, t: &Term) -> Result<String, String> {
-        super::engine_text(&vanish::simple(t, &Assumptions::new())).ok_or_else(|| "答えの式を書けません".into())
+        super::engine_text(&simple(t, &Assumptions::new())).ok_or_else(|| "答えの式を書けません".into())
     }
 
     /// 星 $\star\alpha$
@@ -493,7 +552,7 @@ impl Book<'_> {
         if f.degree > n {
             return Err(format!("{n} 次元には、{} 次の形式はありません", f.degree));
         }
-        let x = exterior::star(&Terms::new(), &Matrix::new(m.inverse.clone(), n), &m.volume, &self.ext(f, &m, "星 ⋆ ")?).ok_or(LARGE)?;
+        let x = exterior::star(&Terms::new(), &self.inverse_of(&m), &self.volume_of(&m), &self.ext(f, &m, "星 ⋆ ")?).ok_or(LARGE)?;
         let degree = if f.mixed { x.terms.keys().map(Vec::len).max().unwrap_or(0) } else { n - f.degree };
         self.unext(x, &m, degree, f.mixed)
     }
@@ -511,8 +570,8 @@ impl Book<'_> {
         let used = self.used(a).union(&self.used(b)).cloned().collect();
         let m = self.metric(name, &used)?;
         let r = Terms::new();
-        let raised = exterior::induced(&r, &Matrix::new(m.inverse.clone(), m.names.len()), &self.ext(b, &m, "内積")?).ok_or(LARGE)?;
-        Ok(vanish::simple(&exterior::pair(&r, &self.ext(a, &m, "内積")?, &raised), &Assumptions::new()))
+        let raised = exterior::induced(&r, &self.inverse_of(&m), &self.ext(b, &m, "内積")?).ok_or(LARGE)?;
+        Ok(simple(&exterior::pair(&r, &self.ext(a, &m, "内積")?, &raised), &Assumptions::new()))
     }
 
     /// 余微分 $\delta=(-1)^{n(k+1)+1}\star d\star$
@@ -597,7 +656,7 @@ impl Book<'_> {
         let m = self.metric(None, &self.used(f))?;
         let r = Terms::new();
         let x = self.ext(f, &m, "♯ ")?;
-        let comps = m.inverse.iter().map(|row| self.written_term(&row.iter().enumerate().fold(r.zero(), |s, (j, g)| r.add(&s, &r.mul(g, &x.at(&r, &[j])))))).collect::<Result<_, _>>()?;
+        let comps = self.inverse_of(&m).rows.iter().map(|row| self.written_term(&row.iter().enumerate().fold(r.zero(), |s, (j, g)| r.add(&s, &r.mul(g, &x.at(&r, &[j])))))).collect::<Result<_, _>>()?;
         Ok(Vector { comps, args: Some(m.names.iter().map(Coord::name).collect()), basis: false })
     }
 
@@ -614,21 +673,22 @@ impl Book<'_> {
                 out = r.add(&out, &r.mul(&r.mul(p, g), q));
             }
         }
-        Ok(vanish::simple(&out, &Assumptions::new()))
+        Ok(simple(&out, &Assumptions::new()))
     }
 
     /// 関数のラプラシアン $\frac1{\sqrt{|g|}}\sum_i\partial_i\bigl(\sqrt{|g|}\,g^{ij}\partial_jf\bigr)$（極座標の $\Delta f$。星を使わない式）
     pub(super) fn laplacian(&self, f: &str) -> Result<Term, String> {
         let m = self.metric(None, &self.letters(f, 0))?;
         let f = self.coefficient_term(f)?;
+        let (volume, inverse) = (self.volume_of(&m), self.inverse_of(&m).rows);
         let stop = |_| "ラプラシアンの偏微分を計算できません".to_string();
         let diff = |t: &Term, c: &Coord| crate::exact::diff::diff(t, &c.name()).map_err(stop);
         let mut out = Vec::new();
         for (i, a) in m.names.iter().enumerate() {
-            let flow = m.names.iter().enumerate().map(|(j, b)| Ok(mul(vec![m.volume.clone(), m.inverse[i][j].clone(), diff(&f, b)?]))).collect::<Result<Vec<_>, String>>()?;
-            out.push(mul(vec![pow(m.volume.clone(), Term::int(-1)), diff(&add(flow), a)?]));
+            let flow = m.names.iter().enumerate().map(|(j, b)| Ok(mul(vec![volume.clone(), inverse[i][j].clone(), diff(&f, b)?]))).collect::<Result<Vec<_>, String>>()?;
+            out.push(mul(vec![pow(volume.clone(), Term::int(-1)), diff(&add(flow), a)?]));
         }
-        Ok(vanish::simple(&add(out), &Assumptions::new()))
+        Ok(simple(&add(out), &Assumptions::new()))
     }
 
     // ---- dx² の式 ----
@@ -636,7 +696,7 @@ impl Book<'_> {
     /// $dx$ の 2 次式 $dr^2+r^2d\theta^2$・$\frac{dx^2+dy^2}{y^2}$・$2\,dx\,dy$ を、対称な 2 階のテンソルに。∧・⊗ のある式と、2 次でない式は None。
     /// `sure` でなければ、$dx^2$ の形があるときだけ
     pub(super) fn quadratic(&self, t: &Text, sure: bool) -> Option<Result<Form, String>> {
-        if t.toks.iter().any(|t| matches!(t.tok, Tok::Sym(_) | Tok::Comma | Tok::Rel(_) | Tok::LMat)) || !t.toks.iter().any(|t| t.tok == Tok::Caret) && !sure {
+        if t.toks.iter().any(|t| matches!(t.tok, Tok::Sym(_) | Tok::Rel(_) | Tok::LMat)) || !t.outside(0, t.toks.len(), |k| t.toks[k].tok == Tok::Comma).is_empty() || !t.toks.iter().any(|t| t.tok == Tok::Caret) && !sure {
             return None;
         }
         let squared = Cell::new(false);

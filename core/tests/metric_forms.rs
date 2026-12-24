@@ -236,6 +236,13 @@ fn a_metric_can_be_a_matrix_a_tensor_or_a_line_element() {
     for g in ["g=⟦1,0;0,r^(2)⟧", "g(r,theta)=⟦1,0;0,r^(2)⟧", "ds^(2)=dr^(2)+r^(2) d theta ^(2)"] {
         decided(&[g], &[("⋆dr=r d theta", true), ("⋆dr=-r d theta", false), ("⋆d theta =-((1)/(r)) dr", true), ("⋆d theta =((1)/(r)) dr", false)]);
     }
+    // 割る数が 0 になる所は、整理で消えても落とさない
+    let hole = "ds^(2)=-(1-((2)/(r))) dt^(2)+((dr^(2))/(1-((2)/(r))))+r^(2) d theta ^(2)+r^(2) sin(theta)^(2) d phi ^(2)";
+    decided(&[hole], &[("d⋆(((1)/(r^(2))) dt∧dr)=0", true), ("d⋆(((1)/(r^(3))) dt∧dr)=0", false)]);
+    let k = kind(&[hole, "d⋆(((1)/(r^(2))) dt∧dr)=0"]);
+    assert!(k.contains("r ≠ 0") && k.contains("sin θ > 0"), "{k}");
+    // 決めていない関数の計量: 第 1 基本形式
+    assert!(kind(&["g=E(u,v) du^(2)+2F(u,v) du dv+G(u,v) dv^(2)", "{vol}"]).contains("√(|EG−F²|) du∧dv"), "{}", kind(&["g=E(u,v) du^(2)+2F(u,v) du dv+G(u,v) dv^(2)", "{vol}"]));
     decided(&["h=4dx^(2)+dy^(2)"], &[("⋆_(h)dx=((1)/(2)) dy", true), ("⋆_(h)dx=2 dy", false), ("⋆dx=dy", true), ("{vol}_(h)=2dx∧dy", true), ("{vol}_(h)=4dx∧dy", false)]);
     let k = kind(&["ds^(2)=dr^(2)+r^(2) d theta ^(2)"]);
     assert!(k.contains("計量 dr² + r² dθ²") && k.contains("√|det g| = r") && k.contains("r > 0"), "{k}");

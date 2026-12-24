@@ -26,6 +26,8 @@ pub(crate) struct Book<'a> {
     pub(super) said: RefCell<Vec<String>>,
     /// ベクトルを計算できなかった理由
     pub(super) fault: RefCell<Option<String>>,
+    /// 整理する前の係数・計量が割っている式（整理で消えても、0 になる所では決まらない）
+    pub(super) poles: RefCell<Vec<crate::exact::term::Term>>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -150,6 +152,7 @@ impl<'a> Book<'a> {
             metrics: RefCell::default(),
             said: RefCell::default(),
             fault: RefCell::default(),
+            poles: RefCell::default(),
         }
     }
 

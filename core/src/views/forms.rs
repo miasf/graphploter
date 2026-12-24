@@ -274,8 +274,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let book = Book::new(lines, row.params);
     if let Some(m) = book.metric_row(row.source) {
         let m = m?;
-        let root = written(&[(Vec::new(), m.volume.clone())], |_| String::new());
-        let given = if m.assumed.is_empty() { String::new() } else { format!("。{} の所で", m.assumed.join("・")) };
+        let (root, assumed) = book.root_of(&m);
+        let root = written(&[(Vec::new(), root.clone())], |_| String::new());
+        let given = if assumed.is_empty() { String::new() } else { format!("。{} の所で", assumed.join("・")) };
         return Ok(Shaped::Scene(Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()))));
     }
     let told = |k: String| if book.said().is_empty() { k } else { format!("{k}。{}", book.said().join("。")) };
@@ -413,8 +414,7 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
     if a.degree != b.degree && !a.mixed && !b.mixed && !empty(&a)? && !empty(&b)? {
         return Ok(format!("成り立たない（偽）。左は {} 次、右は {} 次の形式です", a.degree, b.degree));
     }
-    let mut undefined = excluded(book, &a);
-    undefined.extend(excluded(book, &b).into_iter().filter(|u| !undefined.contains(u)).collect::<Vec<_>>());
+    let undefined = excluded(book, [&a, &b]);
     let mut constants: Vec<String> = [&a, &b].iter().flat_map(|f| f.terms.values()).flat_map(|c| book.constants(c)).collect();
     constants.sort();
     constants.dedup();
@@ -473,22 +473,10 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
 }
 
 /// 係数が割っている式（座標の入ったもの。0 になる所では、形式が決まらない）
-fn excluded(book: &Book, f: &Form) -> Vec<String> {
-    fn walk(t: &Term, out: &mut Vec<Term>) {
-        match t {
-            Term::Pow(b, e) => {
-                if e.as_rat().is_some_and(|q| crate::exact::num::sign(q) < 0) && !out.contains(b) {
-                    out.push((**b).clone());
-                }
-                walk(b, out);
-                walk(e, out);
-            }
-            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().for_each(|t| walk(t, out)),
-            _ => {}
-        }
-    }
-    let mut found = Vec::new();
-    f.terms.values().filter_map(|c| book.term(c).ok()).for_each(|(t, _)| walk(&t, &mut found));
+fn excluded(book: &Book, forms: [&Form; 2]) -> Vec<String> {
+    forms.iter().flat_map(|f| f.terms.values()).filter_map(|c| book.term(c).ok()).for_each(|(t, _)| book.note_poles(&t));
+    // 0 にならないと分かる式（スライダーだけの式・正の数）は書かない
+    let found = book.divisors();
     let moves = |t: &Term| {
         let mut vars = Vec::new();
         crate::exact::solve::collect_syms(t, &mut vars);
