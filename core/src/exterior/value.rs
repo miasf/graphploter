@@ -86,6 +86,8 @@ pub(super) enum Kind {
     Power(usize),
     /// $\Lambda V$
     Whole,
+    /// 次数 lo から hi までの直和（$\Lambda V$ の全部でないもの）
+    Graded(usize, usize),
     /// $V^{\otimes r}$
     Tensors(usize),
     /// $T(V)$
@@ -109,6 +111,8 @@ pub(super) struct Space {
     pub field: Field,
     pub n: usize,
     pub kind: Kind,
+    /// もとの空間が双対 $V^*$ か
+    pub dual: bool,
 }
 
 /// 式の値
@@ -121,6 +125,8 @@ pub(super) enum Value {
     Class(Ten),
     Map(Map),
     Space(Space),
+    /// 次元か次数が文字の空間
+    General(super::general::General),
     /// 両側イデアル（生成元の関係）
     Ideal(Box<Quotient<Rat>>),
 }
@@ -154,6 +160,8 @@ impl Space {
                 }
                 super::scalar::binomial(self.n as u64, k as u64)
             }
+            Kind::Graded(lo, hi) if self.n <= 2000 => (lo..=hi.min(self.n)).fold(Int::ZERO, |s, k| s + super::scalar::binomial(self.n as u64, k as u64)),
+            Kind::Graded(..) => return Err(Halt::Big),
             Kind::Whole if self.n > 50_000 => return Err(Halt::Big),
             Kind::Whole => power(2, self.n),
             Kind::Tensors(r) if r > 20_000 => return Err(Halt::Big),
@@ -407,7 +415,7 @@ impl Value {
             Value::Ten(_) => "テンソル",
             Value::Class(_) => "商の類",
             Value::Map(_) => "写像",
-            Value::Space(_) => "空間",
+            Value::Space(_) | Value::General(_) => "空間",
             Value::Ideal(_) => "イデアル",
         }
     }
@@ -446,7 +454,7 @@ impl Value {
             Value::Ten(t) => Value::Ten(Ten { dim: t.dim, x: t.x.scale(&s.ring, c) }),
             Value::Class(t) => Value::Class(Ten { dim: t.dim, x: t.x.scale(&s.ring, c) }),
             Value::Map(m) => Value::Map(m.scaled(s, c)?),
-            Value::Space(_) | Value::Ideal(_) => return say(format!("{}には、数を掛けられません", self.what())),
+            Value::Space(_) | Value::General(_) | Value::Ideal(_) => return say(format!("{}には、数を掛けられません", self.what())),
         })
     }
 

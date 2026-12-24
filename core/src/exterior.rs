@@ -15,6 +15,7 @@
 //! | [`scalar`] | 係数: 有理数か $\mathbb F_p$ の上の、文字の多項式 |
 //! | [`value`] | 値の型（元・テンソル・類・写像・空間）と、型と次元をそろえる演算 |
 //! | [`read`] | 式の一覧の定義と、式の読み |
+//! | [`general`] | 次元・次数が文字のままの空間と、$\binom nk$・$2^n$ の等式 |
 //! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
 //! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
 
@@ -28,6 +29,7 @@ use crate::generic::Scan;
 use crate::parser::{Constant, Rel, Tok};
 
 mod answer;
+mod general;
 mod read;
 mod say;
 mod scalar;
@@ -65,8 +67,10 @@ pub(crate) struct Shown {
     pub notes: Vec<String>,
     /// 右下の式
     pub latex: Option<String>,
-    /// 定義の行なら、その名前
+    /// 値の定義の行なら、その名前（種類の文の頭に付く）
     pub name: Option<String>,
+    /// ほかの行と集まって 1 つを決める行（倍率 D・行き先 T(e_1)・積の決まり e）の、決めるもの
+    pub part_of: Option<String>,
     /// 使ったスライダーと定義
     pub uses: Vec<String>,
     /// 決めていない文字（スライダーを足すボタン）
@@ -142,6 +146,8 @@ fn maybe(line: &str) -> bool {
         || line.contains("(ℤ/")
         || line.split_once('=').is_some_and(|(l, r)| l.trim().chars().count() == 1 && r.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) && r.contains(['^', '×']))
         || line.contains("@bigcap(")
+        || line.contains(['≅'])
+        || line.contains("^(∗)") || line.contains("^(**)")
         || line.contains("(e_") && line.contains(")=")
         || line.contains('e') && read::relation_row(&normal(line)).is_some()
 }
@@ -524,7 +530,7 @@ fn relations(r: &Reader, line: &str) -> Got<Fate> {
     r.sure.set(true);
     let all = read::rules(&r.sheet.lines);
     let (rows, last) = (all.len(), all.last().is_some_and(|l| *l == line));
-    let mut out = Shown { kind: format!("{} 個の文字 e₁, …, e{} の積の決まり", d.by.n, say::below(d.by.n)), uses: used(r, line, &[]), ..Shown::default() };
+    let mut out = Shown { kind: format!("{} 個の文字 e₁, …, e{} の積の決まり", d.by.n, say::below(d.by.n)), part_of: Some("e".into()), uses: used(r, line, &[]), ..Shown::default() };
     if last {
         out.notes.push(if d.exterior {
             format!("この {rows} 行の決まりで、e_i e_j は外積 e_i∧e_j と同じ（外積代数。全部で {} 次元）", scalar::power(2, d.by.n))
@@ -602,6 +608,7 @@ fn multiplier(r: &Reader, line: &str, t: &Scan, name: &str, letter: &str) -> Got
     let mut out = Shown { uses: used(r, line, &[]), ..Shown::default() };
     let map = match r.sheet.defs.get(letter) {
         None if !r.sheet.params.contains_key(letter) => {
+            out.part_of = Some(name.into());
             out.kind = format!("{d}({l}) の定義（写像か行列 {l} を決めると、倍率が決まります）");
             return Ok(Fate::Mine(Box::new(out)));
         }
@@ -610,6 +617,7 @@ fn multiplier(r: &Reader, line: &str, t: &Scan, name: &str, letter: &str) -> Got
             v => return value::say(format!("{l} は{}です。倍率を決める {d}({l}) の {l} は、写像か行列にしてください", v.what())),
         },
     };
+    out.part_of = Some(name.into());
     let c = answer::multiplier(r, name, letter, line, &map)?;
     let shown = answer::value(r, &Value::Num(c.clone()))?;
     let zero = fieldnum::canonical::Ring::is_zero(&r.s.ring, &c);
@@ -681,9 +689,12 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
                     Err(Halt::Not)
                 };
             };
-            let Value::Space(s) = r.text(space, &Env::new())? else { return Err(Halt::Not) };
-            let v = r.text(body, &Env::from([(l.clone(), Value::Space(s))]))?;
-            if !matches!(v, Value::Space(_)) {
+            let s = r.text(space, &Env::new())?;
+            if !matches!(s, Value::Space(_) | Value::General(_)) {
+                return Err(Halt::Not);
+            }
+            let v = r.text(body, &Env::from([(l.clone(), s)]))?;
+            if !matches!(v, Value::Space(_) | Value::General(_)) {
                 return Err(Halt::Not);
             }
             let mut s = answer::value(r, &v)?;
@@ -721,7 +732,7 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
                         if !table.is_empty() && table.len() <= 6 {
                             notes.push(format!("基底での値: {}（ほかは 0。{n} 次元で）", table.join("、")));
                         }
-                        Fate::Mine(Box::new(Shown { kind: format!("Λ{} からの線型写像 {shown} の定義", say::raised(k)), notes, uses, ..Shown::default() }))
+                        Fate::Mine(Box::new(Shown { kind: format!("Λ{} からの線型写像 {shown} の定義", say::raised(k)), notes, part_of: (!name.starts_with("bar_")).then(|| name.into()), uses, ..Shown::default() }))
                     }
                 });
             }
@@ -735,7 +746,7 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
             let uses = used(r, line, &[]);
             let kind = format!("{} の、基本のベクトルの行き先", screen_name(name));
             if !last || a.rows.iter().flatten().any(|c| r.s.named(&[c]).iter().any(|n| !r.sheet.params.contains_key(n))) {
-                return Ok(Fate::Mine(Box::new(Shown { kind, uses, ..Shown::default() })));
+                return Ok(Fate::Mine(Box::new(Shown { kind, uses, part_of: Some(name.into()), ..Shown::default() })));
             }
             // 最後の行で、写像の定義 T(v)=A v にする
             let letter = if name == "v" { "u" } else { "v" };
@@ -834,7 +845,7 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
             // 平面・空間の全体 ℝ²・ℝ³ は、今までどおり描ける
             // 剰余の組 (ℤ/2ℤ)² も、2 次元までは前からトーラスの上の点として描ける
             let drawn = if matches!(s.field, Field::P(_)) { s.n <= 2 && line.contains('ℤ') } else { s.n <= 3 };
-            if s.kind == Kind::Base && drawn {
+            if s.kind == Kind::Base && drawn && !s.dual {
                 return Err(Halt::Not);
             }
             mine(r, None)
@@ -901,7 +912,11 @@ fn picture(r: &Reader, t: &Scan, a: usize, b: usize) -> Option<Block> {
 /// 計算エンジンの文を、札の字に
 fn pretty(text: &str) -> String {
     let Some(s) = Scan::new(text) else { return text.into() };
-    (0..s.len_tokens()).map(|k| if let Some(Tok::Var(v)) = s.tok(k) { screen_name(v) } else { s.chars(s.start(k), s.end(k)) }).collect()
+    let name = |v: &str| {
+        let base = v.trim_end_matches(|c: char| c.is_ascii_digit());
+        v[base.len()..].parse().map_or_else(|_| screen_name(v), |k| format!("{}{}", screen_name(base), say::below(k)))
+    };
+    (0..s.len_tokens()).map(|k| if let Some(Tok::Var(v)) = s.tok(k) { name(v) } else { s.chars(s.start(k), s.end(k)) }).collect()
 }
 
 #[cfg(test)]

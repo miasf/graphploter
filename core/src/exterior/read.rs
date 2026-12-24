@@ -12,6 +12,7 @@ use fieldnum::canonical::Ring;
 use fieldnum::exterior::tensor::{Quotient, Tensor};
 use fieldnum::exterior::{self as core, Ext, Matrix};
 
+use super::general::{self, General, Sort};
 use super::scalar::{Letter, Scalars, C};
 use super::value::{product, say, Elem, Field, Got, Grade, Halt, How, Kind, Map, Space, Ten, Value, MANY};
 use crate::eval::Params;
@@ -26,6 +27,22 @@ pub(super) const LAMBDA: &str = "Lambda";
 pub(super) const IDEAL: &str = "ideal";
 const FREE: &str = "freealgebra";
 const DEEP: usize = 24;
+
+/// 次元か次数: 数か、文字の式
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Count {
+    Number(usize),
+    Letters(C),
+}
+
+impl Count {
+    fn expr(&self, s: &Scalars) -> C {
+        match self {
+            Count::Number(k) => s.int(*k as i64),
+            Count::Letters(c) => c.clone(),
+        }
+    }
+}
 
 /// 束縛された文字の値
 pub(super) type Env = BTreeMap<String, Value>;
@@ -81,7 +98,11 @@ pub(super) fn arrow(line: &str) -> Option<(String, String, String)> {
 
 impl<'a> Sheet<'a> {
     pub fn new(lines: Vec<String>, params: &'a Params) -> Sheet<'a> {
-        let mut defs: BTreeMap<String, Def> = lines.iter().filter_map(|l| multiplier(l, &lines, params)).collect();
+        let mut defs: BTreeMap<String, Def> = BTreeMap::new();
+        // 倍率を決めるのは、初めの 1 行。同じ D を使う 2 行目からは、確かめる等式
+        for (name, def) in lines.iter().filter_map(|l| multiplier(l, &lines, params)) {
+            defs.entry(name).or_insert(def);
+        }
         for l in &lines {
             let Some((name, def)) = definition(l) else { continue };
             match (defs.get_mut(&name), def) {
@@ -311,6 +332,23 @@ impl<'a> Reader<'a> {
         usize::try_from(k).map_or_else(|_| say(format!("{what}は、0 以上の整数にしてください")), Ok)
     }
 
+    /// 次元・次数。決めていない文字があれば、式のまま
+    fn count(&self, t: &Scan, at: (usize, usize), env: &Env, what: &str) -> Got<Count> {
+        if self.field.p().is_none() {
+            if let Value::Num(c) = self.range(t, at.0, at.1, env)? {
+                if c.letters().iter().any(|v| self.s.moves(*v)) {
+                    return Ok(Count::Letters(c));
+                }
+                let names = self.s.named(&[&c]);
+                if names.iter().any(|n| !self.sheet.params.contains_key(n)) {
+                    names.iter().for_each(|n| self.note(n));
+                    return Ok(Count::Letters(c));
+                }
+            }
+        }
+        self.size_at(t, at, env, what).map(Count::Number)
+    }
+
     fn whole_text_at(&self, text: &str, env: &Env, what: &str) -> Got<i64> {
         let t = Scan::new(text).ok_or(Halt::Not)?;
         self.whole_at(&t, (0, t.len_tokens()), env, what)
@@ -399,7 +437,7 @@ impl<'a> Reader<'a> {
                         _ => None,
                     };
                     match (part(p), part(q)) {
-                        (Some(r), Some(s)) if p.n == q.n && p.field == q.field => self.surely(Value::Space(Space { kind: Kind::Tensors(r + s), ..p.clone() })),
+                        (Some(r), Some(s)) if p.n == q.n && p.field == q.field && p.dual == q.dual => self.surely(Value::Space(Space { kind: Kind::Tensors(r + s), ..p.clone() })),
                         _ => say("⊗ は、同じ空間どうし（V⊗V）で使えます"),
                     }
                 }
@@ -620,6 +658,16 @@ impl<'a> Reader<'a> {
                 _ => Err(Halt::Not),
             };
         }
+        // 双対 V^*。数・行列の A^* は、今までの読み（随伴・共役）
+        if (a..b).all(|k| matches!(t.tok(k), Some(Tok::Star)) || matches!(t.tok(k), Some(Tok::Var(v)) if v == "∗")) && b > a {
+            let odd = (b - a) % 2 == 1;
+            return match v {
+                Value::Space(s) if s.kind == Kind::Base => self.surely(Value::Space(Space { dual: s.dual != odd, ..s })),
+                Value::General(g) if g.sort == Sort::Base => self.surely(Value::General(General { dual: g.dual != odd, ..g })),
+                Value::Space(_) | Value::General(_) => say("双対 * は、もとの空間に付けてください（Λ^k V^* の形）"),
+                _ => Err(Halt::Not),
+            };
+        }
         for (sign, wedge) in [('∧', true), ('⊗', false)] {
             if !is_sym(t.tok(a), sign) {
                 continue;
@@ -641,8 +689,10 @@ impl<'a> Reader<'a> {
         }
         match &v {
             Value::Space(s) if s.kind == Kind::Base => {
-                let k = self.size_at(t, (a, b), env, "空間の次元")?;
-                Ok(Value::Space(Space { n: s.n.checked_mul(k).ok_or(Halt::Big)?, ..s.clone() }))
+                Ok(match self.count(t, (a, b), env, "空間の次元")? {
+                    Count::Number(k) => Value::Space(Space { n: s.n.checked_mul(k).ok_or(Halt::Big)?, ..s.clone() }),
+                    Count::Letters(c) => Value::General(General { field: s.field, n: self.s.ring.mul(&self.s.int(s.n as i64), &c), sort: Sort::Base, dual: s.dual }),
+                })
             }
             Value::Num(c) => {
                 let fixed = if self.field.p().is_some() {
@@ -651,6 +701,14 @@ impl<'a> Reader<'a> {
                     let Value::Num(k) = self.range(t, a, b, env)? else { return Err(Halt::Not) };
                     self.s.rational(&k).and_then(|q| num::as_int(&q)).and_then(|n| i64::try_from(n).ok())
                 };
+                if let (None, Some(two)) = (fixed, self.s.rational(c).filter(|q| *q == Rat::from(num::Int::from(2)))) {
+                    let _ = two;
+                    if let Ok(Count::Letters(k)) = self.count(t, (a, b), env, "べきの数") {
+                        if !self.s.opaque(&k) && !self.s.named(&[&k]).iter().any(|n| self.sheet.params.contains_key(n)) {
+                            return Ok(Value::Num(general::two(&self.s, &k)));
+                        }
+                    }
+                }
                 match fixed.filter(|n| n.abs() <= 200) {
                     Some(k) if k >= 0 => Ok(Value::Num((0..k).fold(self.s.ring.one(), |p, _| self.s.ring.mul(&p, c)))),
                     Some(k) => {
@@ -734,6 +792,19 @@ impl<'a> Reader<'a> {
                 self.s.number(&q).map_or_else(|| say(format!("分母が {} で割り切れる数は使えません", self.field.p().unwrap_or(0))), |c| Ok(Value::Num(c)))
             }
             Tok::Const(_) => self.whole_text(t, k, k + 1, env),
+            Tok::Func(Func::NCr) if t.tok(*at) == Some(&Tok::LParen) => {
+                let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
+                let args = t.arguments(*at, close);
+                *at = close + 1;
+                let [n, k] = args.as_slice() else { return Err(Halt::Not) };
+                let (n, k) = (Scan::new(n).ok_or(Halt::Not)?, Scan::new(k).ok_or(Halt::Not)?);
+                let (n, k) = (self.count(&n, (0, n.len_tokens()), env, "二項係数の番号")?, self.count(&k, (0, k.len_tokens()), env, "二項係数の番号")?);
+                Ok(Value::Num(match (&n, &k) {
+                    (Count::Number(n), Count::Number(k)) if (*k).min(n.saturating_sub(*k)) <= 5000 => self.s.ring.number(self.s.ring.base.of(&Rat::from(super::scalar::binomial(*n as u64, *k as u64))).unwrap_or(Rat::ZERO)),
+                    (Count::Number(_), Count::Number(_)) => return Err(Halt::Big),
+                    _ => general::choose(&self.s, &n.expr(&self.s), &k.expr(&self.s)),
+                }))
+            }
             Tok::Func(_) | Tok::Recip(..) => {
                 if t.tok(*at) == Some(&Tok::Caret) && t.tok(*at + 1) == Some(&Tok::LParen) {
                     *at = t.close(*at + 1).filter(|e| *e < end).ok_or(Halt::Not)? + 1;
@@ -758,7 +829,7 @@ impl<'a> Reader<'a> {
                 if is_sym(t.tok(k + 1), 'ℤ') && t.tok(k + 2) == Some(&Tok::Slash) {
                     let to = if is_sym(t.tok(close - 1), 'ℤ') { close - 1 } else { close };
                     let p = self.size_at(t, (k + 3, to), env, "剰余の体の p")?;
-                    return Ok(Value::Space(Space { field: prime(p)?, n: 1, kind: Kind::Base }));
+                    return Ok(Value::Space(Space { field: prime(p)?, n: 1, kind: Kind::Base, dual: false }));
                 }
                 self.range(t, k + 1, close, env)
             }
@@ -767,7 +838,7 @@ impl<'a> Reader<'a> {
                 *at = close + 1;
                 if let [a, b] = t.arguments(k, close).as_slice() {
                     // 実数の全体 [-∞,∞]
-                    return if a.replace(' ', "") == "-∞" && b.trim() == "∞" { Ok(Value::Space(Space { field: Field::R, n: 1, kind: Kind::Base })) } else { Err(Halt::Not) };
+                    return if a.replace(' ', "") == "-∞" && b.trim() == "∞" { Ok(Value::Space(Space { field: Field::R, n: 1, kind: Kind::Base, dual: false })) } else { Err(Halt::Not) };
                 }
                 self.bracket(self.range(t, k + 1, close, env)?)
             }
@@ -782,7 +853,7 @@ impl<'a> Reader<'a> {
                     'ℚ' => Field::Q,
                     _ => Field::C,
                 };
-                Ok(Value::Space(Space { field, n: 1, kind: Kind::Base }))
+                Ok(Value::Space(Space { field, n: 1, kind: Kind::Base, dual: false }))
             }
             Tok::Op(op) => self.op(&op, t, at, end, env),
             Tok::Var(v) => self.var(&v, t, at, end, env),
@@ -842,7 +913,7 @@ impl<'a> Reader<'a> {
             let n = t.arguments(*at, close).len();
             *at = close + 1;
             self.sure.set(true);
-            return Ok(Value::Space(Space { field: self.field, n, kind: Kind::Free }));
+            return Ok(Value::Space(Space { field: self.field, n, kind: Kind::Free, dual: false }));
         }
         // 𝔽_p
         if (v == "vec_F" || v == "𝔽") && !self.sheet.defs.contains_key(v) {
@@ -852,7 +923,7 @@ impl<'a> Reader<'a> {
             let close = t.close(*at + 1).filter(|e| *e < end).ok_or(Halt::Not)?;
             let p = self.size_at(t, (*at + 2, close), env, "体 𝔽_p の p")?;
             *at = close + 1;
-            return Ok(Value::Space(Space { field: prime(p)?, n: 1, kind: Kind::Base }));
+            return Ok(Value::Space(Space { field: prime(p)?, n: 1, kind: Kind::Base, dual: false }));
         }
         if t.tok(*at) == Some(&Tok::Sub) {
             return self.numbered(v, t, at, end, env);
@@ -987,23 +1058,18 @@ impl<'a> Reader<'a> {
 
     /// `Λ^(k)` の後ろ: 空間か写像
     fn lambda(&self, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
-        let mut grade = Grade::All;
+        let mut grade = None;
         if t.tok(*at) == Some(&Tok::Caret) {
             let close = t.close(*at + 1).filter(|e| *e < end).ok_or(Halt::Not)?;
             if !matches!((t.tok(*at + 2), close - *at), (Some(Tok::Var(v)), 3) if v == "∗") {
-                grade = Grade::K(self.degree(t, (*at + 2, close), env)?);
+                grade = Some(self.count(t, (*at + 2, close), env, "Λ の次数")?);
             }
             *at = close + 1;
         }
         self.over_space(grade, t, at, end, env)
     }
 
-    /// 次数。文字のままなら、外積の式だと分かるときだけ、決めるように言う
-    fn degree(&self, t: &Scan, (a, b): (usize, usize), env: &Env) -> Got<usize> {
-        self.size_at(t, (a, b), env, "Λ の次数")
-    }
-
-    fn over_space(&self, grade: Grade, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
+    fn over_space(&self, grade: Option<Count>, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         if *at >= end || !matches!(t.tok(*at), Some(Tok::Var(_) | Tok::LParen | Tok::LMat | Tok::Sym('ℝ' | 'ℚ' | 'ℂ') | Tok::LBracket)) {
             return Err(Halt::Not);
         }
@@ -1027,10 +1093,26 @@ impl<'a> Reader<'a> {
         match x {
             Value::Space(s) if s.kind == Kind::Base => {
                 self.sure.set(true);
-                Ok(Value::Space(Space { kind: if let Grade::K(k) = grade { Kind::Power(k) } else { Kind::Whole }, ..s }))
+                Ok(match grade {
+                    None => Value::Space(Space { kind: Kind::Whole, ..s }),
+                    Some(Count::Number(k)) => Value::Space(Space { kind: Kind::Power(k), ..s }),
+                    Some(Count::Letters(k)) => Value::General(General { field: s.field, n: self.s.int(s.n as i64), sort: Sort::Power(k), dual: s.dual }),
+                })
+            }
+            Value::General(g) if g.sort == Sort::Base => {
+                self.sure.set(true);
+                Ok(Value::General(General { sort: grade.map_or(Sort::Whole, |k| Sort::Power(k.expr(&self.s))), ..g }))
             }
             Value::Map(m) => {
                 self.sure.set(true);
+                let grade = match grade {
+                    None => Grade::All,
+                    Some(Count::Number(k)) => Grade::K(k),
+                    Some(Count::Letters(c)) => {
+                        let n = self.s.named(&[&c]).into_iter().find(|n| !self.sheet.params.contains_key(n)).unwrap_or_default();
+                        return say(format!("{} の値を決めてください（Λ の次数に使っています）", crate::expand::screen_name(&n)));
+                    }
+                };
                 m.raised(grade).map(Value::Map)
             }
             _ => Err(Halt::Not),
@@ -1041,9 +1123,9 @@ impl<'a> Reader<'a> {
         match op {
             "wedgepow" => {
                 let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
-                let k = self.degree(t, (*at + 1, close), env)?;
+                let k = self.count(t, (*at + 1, close), env, "Λ の次数")?;
                 *at = close + 1;
-                self.over_space(Grade::K(k), t, at, end, env)
+                self.over_space(Some(k), t, at, end, env)
             }
             "dim" => {
                 let mut x = self.factor(t, at, end, env)?;
@@ -1052,6 +1134,10 @@ impl<'a> Reader<'a> {
                     *at += 1;
                     let y = self.factor(t, at, end, env)?;
                     x = self.joined(&Tok::Sym('⊗'), x, y, t, ((0, 0), (0, 0)))?;
+                }
+                if let Value::General(g) = &x {
+                    self.sure.set(true);
+                    return g.dimension(&self.s).map(Value::Num);
                 }
                 let Value::Space(s) = x else { return Err(Halt::Not) };
                 match s.dimension()? {
@@ -1136,6 +1222,9 @@ impl<'a> Reader<'a> {
         };
         let items: Vec<i64> = if t.tok(head.0) == Some(&Tok::Comma) {
             let c = (head.0 + 1..head.1).find(|k| t.tok(*k) == Some(&Tok::Comma)).ok_or(Halt::Not)?;
+            if let Count::Letters(top) = self.count(t, (c + 1, head.1), env, "番号の範囲")? {
+                return self.binomial_sum(&i, whole(head.0 + 1, c)?, &top, &|env| self.range(t, body, *at, env), env);
+            }
             (whole(head.0 + 1, c)?..=whole(c + 1, head.1)?).collect()
         } else if t.tok(head.0) == Some(&Tok::Semi) {
             let mid = (head.0 + 1..head.1).find(|k| t.tok(*k) == Some(&Tok::Var(i.clone()))).ok_or(Halt::Not)?;
@@ -1177,6 +1266,23 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
+    /// 上の端が文字の和: $\sum_{k=0}^n c\binom nk=c\,2^n$ だけ
+    fn binomial_sum(&self, i: &str, low: i64, top: &C, body: &dyn Fn(&Env) -> Got<Value>, env: &Env) -> Got<Value> {
+        let k = self.s.letter(Letter::Moving(format!("·{i}")));
+        let mut inner = env.clone();
+        inner.insert(i.to_string(), Value::Num(k.clone()));
+        let Value::Num(c) = body(&inner)? else { return Err(Halt::Not) };
+        let own = general::choose(&self.s, top, &k);
+        let id = own.letters();
+        let parts = c.split(|v| id.contains(&v));
+        let one: Vec<_> = parts.iter().collect();
+        match one.as_slice() {
+            [(m, rest)] if low == 0 && id.len() == 1 && matches!(m.as_slice(), [(_, 1)]) && !rest.letters().iter().any(|v| k.letters().contains(v)) => Ok(Value::Num(self.s.ring.mul(rest, &general::two(&self.s, top)))),
+            _ if self.sure.get() => say("上の端が文字の和は、∑_{k=0}^{n} dim Λ^k V（二項係数の全部の和）だけ計算できます"),
+            _ => Err(Halt::Not),
+        }
+    }
+
     /// 次数で分けた直和 $\bigoplus_{r\ge0}V^{\otimes r}$・$\bigoplus_{k=0}^n\Lambda^kV$
     fn graded(&self, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
@@ -1189,23 +1295,32 @@ impl<'a> Reader<'a> {
         let low = self.whole_text_at(low, env, "直和の始まり")?;
         let mut inner = env.clone();
         inner.insert(r.clone(), Value::Num(super::scalar::plain(low.max(0))));
-        let Value::Space(s) = self.range(t, from, *at, &inner)? else { return Err(Halt::Not) };
-        // 次数は、書いた文字そのもの（V^{⊗2r} などは、テンソル代数の全部ではない）
+        let first = self.range(t, from, *at, &inner)?;
+        if !matches!(first, Value::Space(_) | Value::General(_)) {
+            return Err(Halt::Not);
+        }
+        // 次数は、書いた文字そのもの（V^{⊗2r} などは、次数の全部ではない）
         let plain = (from..*at).any(|k| t.tok(k) == Some(&Tok::Var(r.clone())) && matches!(t.tok(k - 1), Some(Tok::LParen | Tok::Sym('⊗'))) && t.tok(k + 1) == Some(&Tok::RParen));
-        if low != 0 || !plain {
-            return say("直和は、次数 0 からの全部（⨁_{r≥0} V^{⊗r}・⨁_{k=0}^{n} Λ^k V）だけ使えます");
+        if !plain || low < 0 {
+            return say("直和は、次数を 1 つずつ動かす形（⨁_{r≥0} V^{⊗r}・⨁_{k=0}^{n} Λ^k V）で書いてください");
         }
         self.sure.set(true);
-        match s.kind {
-            Kind::Tensors(_) if high.trim() == "∞" => Ok(Value::Space(Space { kind: Kind::Free, ..s })),
-            Kind::Power(_) => {
-                let top = if high.trim() == "∞" { i64::MAX } else { self.whole_text_at(high, env, "直和の終わり")? };
-                if top < s.n as i64 {
-                    return say(format!("Λ の直和は、次数 {} までの全部を足してください", s.n));
-                }
-                Ok(Value::Space(Space { kind: Kind::Whole, ..s }))
+        let endless = high.trim() == "∞";
+        let top = || Scan::new(high).ok_or(Halt::Not).and_then(|h| self.count(&h, (0, h.len_tokens()), env, "直和の終わり"));
+        match first {
+            Value::Space(Space { kind: Kind::Tensors(_), n, field, dual }) if endless && low == 0 => Ok(Value::Space(Space { kind: Kind::Free, n, field, dual })),
+            Value::Space(s) if matches!(s.kind, Kind::Power(_)) => Ok(match if endless { Count::Number(s.n) } else { top()? } {
+                Count::Number(h) if low == 0 && h >= s.n => Value::Space(Space { kind: Kind::Whole, ..s }),
+                Count::Number(h) => Value::Space(Space { kind: Kind::Graded(low as usize, h), ..s }),
+                Count::Letters(h) if low == 0 => Value::General(General { field: s.field, n: self.s.int(s.n as i64), sort: Sort::UpTo(h), dual: s.dual }),
+                Count::Letters(_) => return say("上の端が文字の直和は、次数 0 から始めてください"),
+            }),
+            Value::General(g) if matches!(g.sort, Sort::Power(_)) && low == 0 => {
+                let sort = if endless { Sort::Whole } else { Sort::UpTo(top()?.expr(&self.s)) };
+                Ok(Value::General(General { sort, ..g }))
             }
-            _ => say("テンソル代数は、∞ までの直和 ⨁_{r≥0} V^{⊗r} です"),
+            Value::General(_) => say("次元が文字の空間の直和は、⨁_{k=0}^{n} Λ^k V だけ使えます"),
+            _ => say("テンソル代数は、次数 0 から ∞ までの直和 ⨁_{r≥0} V^{⊗r} です"),
         }
     }
 

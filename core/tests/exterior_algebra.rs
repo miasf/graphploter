@@ -790,6 +790,11 @@ fn a_determinant_of_ones_own() {
     has(&s.kind(define), "D(T) = ab − 1");
     assert_eq!(s.exact("D(T)"), "5");
     assert_eq!(s.look(define).used_params, ["a", "b"]);
+    // 2 行目からは、確かめる等式
+    let two = page("A=⟦3,1;1,2⟧;;Ae_1∧Ae_2=D(A) e_1∧e_2;;Ae_2∧Ae_1=-D(A) e_1∧e_2");
+    has(&two.kind("Ae_1∧Ae_2=D(A) e_1∧e_2"), "の定義");
+    two.holds("Ae_2∧Ae_1=-D(A) e_1∧e_2");
+    two.fails("Ae_2∧Ae_1=D(A) e_1∧e_2");
     // T がまだ無い
     has(&page("").kind(define), "決めると、倍率が決まります");
     // 決まらない式
@@ -839,4 +844,106 @@ fn six_terms_of_a_solid() {
     has(&f.texts[7], "39 倍");
     assert_eq!(s.graphs[0].series[0].ys.last(), Some(&39.0));
     assert_eq!(s.labels[0].text, "+39 e₁∧e₂∧e₃");
+}
+
+// ---- 双対・直和・文字の次元 ----
+
+#[test]
+fn dual_spaces_and_direct_sums() {
+    let p = page("V=ℝ^(4);;m=4");
+    has(&p.kind("V^(∗)"), "4 次元の空間 (ℝ⁴)*");
+    has(&p.kind("{Lambda} V^(∗)"), "Λ((ℝ⁴)*)（16 次元）");
+    has(&p.kind("{Lambda} ^(2)(V^(∗))"), "6 次元");
+    let q = page("V=ℝ^(3)").with("m", 3.0);
+    for yes in [
+        "{Lambda} V^(∗)= @bigoplus(k,0,m) {Lambda} ^(k)V^(∗)",
+        "{Lambda} V^(∗)= @bigoplus(k,0,3) @wedgepow(k) V^(∗)",
+        "{Lambda} V= @bigoplus(j,0,∞) {Lambda} ^(j)V",
+        // 次数 4 は 0 次元なので、足しても同じ
+        "{Lambda} V= @bigoplus(j,0,4) {Lambda} ^(j)V",
+        "V^(**)=V",
+        "{Lambda} ^(1)V=V",
+        "@dim V^(∗)=3",
+        "@dim {Lambda} V^(∗)=2^(3)",
+        "@sum(k,0,3) @dim {Lambda} ^(k)V=8",
+        "@dim ( @bigoplus(k,1,2) {Lambda} ^(k)V)=6",
+        "V≅V^(∗)",
+    ] {
+        q.holds(yes);
+    }
+    for no in [
+        "{Lambda} V^(∗)= @bigoplus(k,0,2) {Lambda} ^(k)V^(∗)",
+        "{Lambda} V^(∗)= @bigoplus(k,1,3) {Lambda} ^(k)V^(∗)",
+        "{Lambda} V= @bigoplus(k,0,m) {Lambda} ^(k)V^(∗)",
+        "V=V^(∗)",
+        "{Lambda} ^(1)V={Lambda} ^(2)V",
+        "@dim V^(∗)=4",
+        "@dim {Lambda} V^(∗)=2^(2)",
+        "@sum(k,0,2) @dim {Lambda} ^(k)V=8",
+        "e_1∧e_2∈ {Lambda} ^(2)V^(∗)",
+        "V≅{Lambda} V",
+    ] {
+        q.fails(no);
+    }
+    has(&q.kind("V=V^(∗)"), "次元が同じでも別の空間");
+    // 数・行列の * と、集合族の ⋀ は、今までのまま
+    for (defs, row) in [("A=⟦1,2;3,4⟧", "A^(∗)"), ("A=⟦1,2;3,4⟧", "A^(∗)A"), ("a=3+4i", "a^(∗)")] {
+        let read = |defs: &str| page(defs).try_look(row).map(|l| l.kind);
+        assert_eq!(read(defs), read(&format!("{defs};;{{eta}}=e_1∧e_2;;V=ℝ^(3)")), "{row}");
+    }
+    assert_eq!(page("A_(n)=[0,1/n]").kind("@bigcap(i; 1<=i<=3) A_(i)"), "像集合（数直線・近似）");
+}
+
+#[test]
+fn dimensions_with_letters() {
+    let p = page("V=ℝ^(n)");
+    has(&p.kind("V=ℝ^(n)"), "ℝ^(n)");
+    assert_eq!(p.exact("@dim {Lambda} ^(k)V"), "\\binom{n}{k}");
+    for yes in [
+        "@dim {Lambda} ^(k)V^(∗)= nCr(n,k)",
+        "@dim @wedgepow(k) V^(∗)= nCr(n,k)",
+        "@dim {Lambda} ^(k)V= nCr(n,n-k)",
+        "@dim {Lambda} ^(k)V= nCr(n-1,k)+nCr(n-1,k-1)",
+        "@dim {Lambda} ^(k)ℝ^(n+2)= nCr(n,k)+2nCr(n,k-1)+nCr(n,k-2)",
+        "@dim {Lambda} ^(2)V=(n(n-1))/(2)",
+        "@dim {Lambda} V=2^(n)",
+        "@dim {Lambda} V^(∗)=2*2^(n-1)",
+        "@sum(k,0,n) @dim {Lambda} ^(k)V=2^(n)",
+        "@dim V^(∗)=n",
+        "@dim {Lambda} ^(n)V=1",
+        "@dim {Lambda} ^(n+1)V=0",
+        "{Lambda} V^(∗)= @bigoplus(k,0,n) {Lambda} ^(k)V^(∗)",
+        "@dim ( @bigoplus(k,0,n-1) {Lambda} ^(k)V)=2^(n)-1",
+    ] {
+        p.holds(yes);
+    }
+    for no in [
+        "@dim {Lambda} ^(k)V^(∗)= nCr(n,k-1)",
+        "@dim @wedgepow(k) V^(∗)= nCr(n+1,k)",
+        "@dim {Lambda} ^(k)V= nCr(n,n-k+1)",
+        "@dim {Lambda} ^(k)V= nCr(n-1,k)+nCr(n-1,k-2)",
+        "@dim {Lambda} ^(k)ℝ^(n+2)= nCr(n,k)+nCr(n,k-1)+nCr(n,k-2)",
+        "@dim {Lambda} ^(2)V=(n(n+1))/(2)",
+        "@dim {Lambda} V=2^(n+1)",
+        "@dim {Lambda} V^(∗)=n^(2)",
+        "@sum(k,0,n) @dim {Lambda} ^(k)V=2^(n)-1",
+        "@dim V^(∗)=n+1",
+        "@dim {Lambda} ^(n)V=0",
+        "@dim {Lambda} ^(n-1)V=1",
+        "{Lambda} V^(∗)= @bigoplus(k,0,n-1) {Lambda} ^(k)V^(∗)",
+        "{Lambda} V^(∗)= @bigoplus(k,0,n) {Lambda} ^(k)V",
+    ] {
+        let k = p.kind(no);
+        assert!(k.starts_with("成り立たない（偽）") || k.contains("のときだけ成り立つ"), "{no}: {k}");
+    }
+    // 外れる組を言う
+    has(&p.kind("@dim {Lambda} ^(k)V^(∗)= nCr(n,k-1)"), "のとき、差");
+    // 係数の式で書いた関係（(k+1)C(n,k+1)=(n−k)C(n,k)）は、整理しても 0 にならないので、真とも偽とも言わない
+    has(&p.kind("(k+1)@dim {Lambda} ^(k+1)V=(n-k) nCr(n,k)"), "決められません");
+    // n がスライダーなら、数
+    let s = page("V=ℝ^(n)").with("n", 5.0);
+    s.holds("@dim {Lambda} ^(2)V= nCr(5,2)");
+    s.fails("@dim {Lambda} ^(2)V= nCr(5,3)+1");
+    s.holds("@dim {Lambda} ^(7)V=0");
+    p.refused("e_1∈V", "n の値を決めて");
 }

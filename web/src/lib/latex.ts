@@ -3402,6 +3402,11 @@ class Converter {
           this.outerIndex = big ? v : undefined
           return
         }
+        // 添字の無い \bigwedge V は、外積代数の全体（文書 40）。右が空間かどうかは、計算エンジンが見る
+        if (name === 'bigwedge' && lo === null && hi === null) {
+          this.out += ' {Lambda} '
+          return
+        }
         // 外冪 \bigwedge^{p} V（下付きなし。文書 21 の RD14）: 抽象の記号なので、計算エンジンが「計算できません」と言う
         if (name === 'bigwedge' && lo === null && hi !== null) {
           this.out += ` @wedgepow(${hi.trim()}) `

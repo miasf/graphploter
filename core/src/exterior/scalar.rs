@@ -76,6 +76,10 @@ pub(super) enum Letter {
     Text(String),
     /// ∀ で動く文字の成分（字は見せるため）
     Moving(String),
+    /// 二項係数 $\binom NK$（番号が文字のもの）
+    Choose(Box<(C, C)>),
+    /// $2^N$（指数が文字のもの）
+    Two(Box<C>),
 }
 
 /// 1 行を読む間の、係数の環と文字の表
@@ -121,7 +125,12 @@ impl Scalars {
     /// 式に出てくる文字の名前（式のままの塊・動く文字は除く）
     pub fn named(&self, items: &[&C]) -> Vec<String> {
         let all: BTreeSet<u32> = items.iter().flat_map(|c| c.letters()).collect();
-        all.into_iter().filter_map(|v| if let Letter::Named(n) = self.name(v) { Some(n) } else { None }).collect()
+        all.into_iter().flat_map(|v| match self.name(v) {
+            Letter::Named(n) => vec![n],
+            Letter::Choose(x) => self.named(&[&x.0, &x.1]),
+            Letter::Two(x) => self.named(&[&x]),
+            _ => Vec::new(),
+        }).collect::<BTreeSet<_>>().into_iter().collect()
     }
 
     /// 式のままの塊（$\sin t$）があるか

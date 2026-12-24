@@ -79,6 +79,9 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         crate::expand::mark_def_line(n, Some(format!("{} の定義。{kind}", crate::expand::screen_name(n))));
         kind = format!("{} の定義。{kind}", crate::expand::screen_name(n));
     }
+    if let Some(n) = &s.part_of {
+        crate::expand::mark_def_line(n, None);
+    }
     crate::expand::set_kind(kind.clone());
     let mut out = Scene::new(kind);
     s.notes.iter().for_each(|n| out.note(n.clone()));

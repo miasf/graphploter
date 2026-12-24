@@ -46,8 +46,13 @@ impl Style {
         }
     }
 
-    fn letter(self, l: &Letter) -> String {
+    fn letter(self, s: &Scalars, l: &Letter) -> String {
         match (l, self) {
+            (Letter::Choose(x), Style::Plain) => format!("C({}, {})", self.coef(s, &x.0), self.coef(s, &x.1)),
+            (Letter::Choose(x), Style::Latex) => format!("\\binom{{{}}}{{{}}}", self.coef(s, &x.0), self.coef(s, &x.1)),
+            (Letter::Choose(x), Style::Engine) => format!("nCr({},{})", self.coef(s, &x.0), self.coef(s, &x.1)),
+            (Letter::Two(x), Style::Latex) => format!("2^{{{}}}", self.coef(s, x)),
+            (Letter::Two(x), _) => format!("2^({})", self.coef(s, x)),
             (Letter::Named(n), Style::Engine) => crate::views::written(n),
             (Letter::Named(n), Style::Latex) => crate::axioms::latex_name(n),
             (Letter::Named(n), Style::Plain) => crate::expand::screen_name(n),
@@ -65,7 +70,7 @@ impl Style {
         let parts: Vec<String> = m
             .iter()
             .map(|(v, k)| {
-                let l = self.letter(&s.name(*v));
+                let l = self.letter(s, &s.name(*v));
                 match (k, self) {
                     (1, _) => l,
                     (k, Style::Plain) => format!("{l}{}", raised(*k as usize)),
@@ -191,13 +196,21 @@ pub(super) fn space(v: &Space, style: Style) -> String {
         (Field::C, _) => "\\mathbb{C}".into(),
         (Field::P(p), _) => format!("\\mathbb{{F}}_{{{p}}}"),
     };
+    let field = if v.dual && v.n == 1 { format!("{field}{}", if latex { "^{*}" } else { "*" }) } else { field };
     let up = |n: usize| if latex { format!("^{{{n}}}") } else { raised(n) };
     let base = if v.n == 1 { field } else { format!("{field}{}", up(v.n)) };
+    let base = match (v.dual && v.n != 1, latex) {
+        (false, _) => base,
+        (true, true) => format!("({base})^{{*}}"),
+        (true, false) => format!("({base})*"),
+    };
     let lambda = if latex { "\\Lambda" } else { "Λ" };
     match v.kind {
         Kind::Base => base,
         Kind::Power(k) => format!("{lambda}{}({base})", up(k)),
         Kind::Whole => format!("{lambda}({base})"),
+        Kind::Graded(lo, hi) if latex => format!("\\bigoplus_{{j={lo}}}^{{{hi}}}\\Lambda^{{j}}({base})"),
+        Kind::Graded(lo, hi) => format!("Λ{} から Λ{} までの直和（{base}）", raised(lo), raised(hi)),
         Kind::Tensors(r) if latex => format!("({base})^{{\\otimes {r}}}"),
         Kind::Tensors(r) => format!("({base})の {r} 個の ⊗"),
         Kind::Free => format!("T({base})"),

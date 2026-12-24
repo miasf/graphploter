@@ -72,17 +72,47 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
     };
     match (a, b) {
         (Value::Space(p), Value::Space(q)) => {
-            let same = p == q || p.field == q.field && p.n == q.n && (matches!((&p.kind, &q.kind), (Kind::Power(1) | Kind::Tensors(1), Kind::Base) | (Kind::Base, Kind::Power(1) | Kind::Tensors(1))));
-            if !same {
-                if let (Some(m), Some(n)) = (p.dimension()?, q.dimension()?) {
-                    if p.field == q.field && m == n {
-                        return Ok(Claim::Fixed(false, format!("次元は同じ {m} ですが、{} と {} は別の空間です（同型 ≅ なら成り立ちます）", space(p, Style::Plain), space(q, Style::Plain))));
-                    }
+            // 次数の並び。Λ¹V は V と、V^{⊗1} も V と同じ
+            let degrees = |s: &super::value::Space| -> Option<Vec<usize>> {
+                match s.kind {
+                    Kind::Base | Kind::Tensors(1) => Some(vec![1]),
+                    Kind::Power(k) => Some(vec![k]),
+                    Kind::Whole => Some((0..=s.n).collect()),
+                    Kind::Graded(lo, hi) => Some((lo..=hi.min(s.n)).collect()),
+                    _ => None,
                 }
+            };
+            let texts = format!("左は {}、右は {}", space(p, Style::Plain), space(q, Style::Plain));
+            let parts = match (degrees(p), degrees(q)) {
+                (Some(a), Some(b)) => a.into_iter().filter(|k| *k <= p.n).eq(b.into_iter().filter(|k| *k <= q.n)),
+                _ => p.kind == q.kind,
+            };
+            if p.field == q.field && p.n == q.n && p.dual == q.dual && parts {
+                return Ok(Claim::Fixed(true, texts));
             }
-            Ok(Claim::Fixed(same, format!("左は {}、右は {}", space(p, Style::Plain), space(q, Style::Plain))))
+            let sizes = (p.dimension()?, q.dimension()?);
+            let more = match sizes {
+                _ if p.field == q.field && p.n == q.n && p.dual != q.dual => "。V と双対 V* は、次元が同じでも別の空間です".to_string(),
+                (Some(m), Some(n)) if p.field == q.field && m == n => format!("。次元は同じ {m} ですが、別の空間です（同型 ≅ なら成り立ちます）"),
+                (Some(m), Some(n)) => format!("（次元は {m} と {n}）"),
+                _ => String::new(),
+            };
+            Ok(Claim::Fixed(false, format!("{texts}{more}")))
         }
-        (Value::Space(_) | Value::Ideal(_), _) | (_, Value::Space(_) | Value::Ideal(_)) => say(format!("{}と{}は比べられません", a.what(), b.what())),
+        (Value::Space(_) | Value::General(_), Value::Space(_) | Value::General(_)) => {
+            let general = |v: &Value| match v {
+                Value::General(g) => Some(g.clone()),
+                Value::Space(s) => super::general::General::of(&r.s, s),
+                _ => None,
+            };
+            let (Some(p), Some(q)) = (general(a), general(b)) else { return say("次元が文字の空間と、この空間は比べられません") };
+            let texts = format!("左は {}、右は {}", p.text(&r.s, Style::Plain), q.text(&r.s, Style::Plain));
+            Ok(match p.differs(&r.s, &q) {
+                None => Claim::Fixed(true, texts),
+                Some(why) => Claim::Fixed(false, format!("{texts}。{why}")),
+            })
+        }
+        (Value::Space(_) | Value::General(_) | Value::Ideal(_), _) | (_, Value::Space(_) | Value::General(_) | Value::Ideal(_)) => say(format!("{}と{}は比べられません", a.what(), b.what())),
         (Value::Map(m), Value::Map(n)) => whole(&m.plus(&r.s, n, true)?),
         (Value::Map(m), o) | (o, Value::Map(m)) if zero(o) => whole(m),
         (Value::Map(_), _) | (_, Value::Map(_)) => say(format!("{}と{}は比べられません", a.what(), b.what())),
@@ -115,6 +145,10 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
 
 /// 元が空間に入るか
 fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
+    if let Value::General(g) = v {
+        let missing = r.s.named(&[&g.n]).into_iter().find(|n| !r.sheet.params.contains_key(n));
+        return say(format!("{} の値を決めてください（空間の次元に使っています）", screen_name(&missing.unwrap_or("次数".into()))));
+    }
     let Value::Space(v) = v else { return Err(Halt::Not) };
     let name = space(v, Style::Plain);
     let zero = matches!(x, Value::Num(c) if r.s.ring.is_zero(c));
@@ -131,7 +165,8 @@ fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
     let rational = |e: &Elem| v.field != Field::Q || e.x.terms.values().all(|c| r.s.rational(c).is_some());
     match (x, &v.kind) {
         _ if zero => Ok(Claim::Fixed(true, format!("0 は {name} の元です"))),
-        (Value::Num(_) | Value::Elem(_), Kind::Base | Kind::Power(_) | Kind::Whole) => {
+        (Value::Num(_) | Value::Elem(_) | Value::Ten(_), _) if v.dual => Ok(Claim::Fixed(false, format!("ベクトルの側の元なので、双対の側の {name} の元ではありません"))),
+        (Value::Num(_) | Value::Elem(_), Kind::Base | Kind::Power(_) | Kind::Whole | Kind::Graded(..)) => {
             let Some(e) = x.element(&r.s) else { return Err(Halt::Not) };
             if let Some(why) = small(e.dim, e.top()) {
                 return Ok(Claim::Fixed(false, why));
@@ -143,6 +178,7 @@ fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
             Ok(match v.kind {
                 Kind::Base => rest(terms, false, &|k| k == 1),
                 Kind::Power(d) => rest(terms, false, &|k| k == d),
+                Kind::Graded(lo, hi) => rest(terms, false, &|k| (lo..=hi).contains(&k)),
                 _ => Claim::Gaps(Vec::new()),
             })
         }
@@ -423,6 +459,18 @@ pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
         let gap = moving.map_or_else(|| Style::Plain.coef(&r.s, c), |m| format!("{m}（いつも 0 ではない）"));
         return Shown { kind: format!("成り立たない（偽）。{at}の差（左 − 右）が {gap}{}", correction(r)), uses, ..Shown::default() };
     }
+    // 次元の等式 dim Λ^k V = C(n,k): 0 以上の整数の文字について
+    if let [(_, c)] = gaps.as_slice() {
+        if super::general::counts(&r.s, c) {
+            let names = uses.iter().map(|n| screen_name(n)).collect::<Vec<_>>().join(", ");
+            let kind = match super::general::vanishes(&r.s, c) {
+                super::general::Same::Yes => format!("成り立つ（真）。どの 0 以上の整数 {names} でも"),
+                super::general::Same::No(place, gap) => format!("成り立たない（偽）。{place} のとき、差（左 − 右）が {gap}"),
+                super::general::Same::Unknown => "真か偽か、この方法では決められません（小さい整数では合っていますが、どの整数でもとは示せません）".into(),
+            };
+            return Shown { kind, uses: Vec::new(), ..Shown::default() };
+        }
+    }
     if gaps.iter().any(|g| r.s.opaque(&g.1)) {
         let judge = gaps.iter().map(|(at, c)| (at.clone(), Style::Engine.coef(&r.s, c))).collect();
         return Shown { kind: String::new(), judge, uses, add, ..Shown::default() };
@@ -549,6 +597,11 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                 (_, Some(n)) => format!("空間 {name}（{n} 次元）"),
                 _ => format!("空間 {name}"),
             };
+        }
+        Value::General(g) => {
+            out.kind = format!("空間 {}（次元 {}）", g.text(s, Style::Plain), g.dimension(s).map_or("は、式で書けません".into(), |d| Style::Plain.coef(s, &d)));
+            out.latex = Some(g.text(s, Style::Latex));
+            out.uses = s.named(&[&g.n]);
         }
         Value::Ideal(i) => {
             let n = i.relations.iter().filter(|r| !r.is_zero()).count();

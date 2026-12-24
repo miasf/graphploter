@@ -468,6 +468,20 @@ export const MATRIX_ROWS: CalcKey[][] = [
     },
     key('a·b', '\\cdot', '内積・行列の積'),
     key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
+    // 外積代数（文書 40 の EA1・EA2）
+    {
+      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。長押しで、基本のベクトルの外積 e₁ ∧ e₂・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間）'),
+      variants: [
+        'e_1\\wedge e_2',
+        '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)',
+        '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)',
+        'T\\left(e_1\\right)\\wedge T\\left(e_2\\right)=D\\left(T\\right)e_1\\wedge e_2',
+        '\\bigwedge_{i=1}^{#?}v_i',
+        '\\overline{f}\\left(u\\wedge v\\right)=f\\left(u,v\\right)',
+        'I=\\left\\langle v\\otimes v\\mid v\\in V\\right\\rangle',
+        'V=\\mathbb{F}_{2}^{#?}',
+      ],
+    },
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),
     // 縦に並べた \begin{Vmatrix}（文書 21 の RD5）は長押しに
     { ...key('‖a‖', '\\left\\Vert#0\\right\\Vert', 'ノルム（大きさ。長押しで成分を縦に並べた形 \\begin{Vmatrix}）', true), variants: ['\\begin{Vmatrix}#?\\\\#?\\end{Vmatrix}'] },
