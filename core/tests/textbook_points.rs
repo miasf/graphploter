@@ -383,6 +383,11 @@ fn undefined_functions_are_named() {
         let e = s.error(row);
         assert!(e.contains("u が決まっていません"), "{row}: {e}");
     }
+    // まだ決めていない g の微分も、g を文字とみた 0 にしない（画面では、g の行を後から足す）
+    for row in ["@diff(x) g(2)", "@diff(x) g(1,2)", "@lap g(2)", "@grad g(1,2)"] {
+        let e = s.error(row);
+        assert!(e.starts_with("変数 'g' はここでは使えません"), "{row}: {e}");
+    }
     // 決めてあれば確かめる: Δ(x² + y²) = 4
     let s = s.def("u(x,y)=x^(2)+y^(2)");
     assert!(s.read("@lap u").is_ok());

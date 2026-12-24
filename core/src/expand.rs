@@ -3076,6 +3076,17 @@ impl<'a> Expander<'a> {
         self.defs.get(name).is_none() && !self.params.contains_key(name) && self.defs.seq(name).is_none() && !self.defs.lists.contains_key(name)
     }
 
+    /// 微分の中身が、決めていない名前と括弧 `g(2)` で、微分の文字が無ければ、名前の誤り（g を文字とみた積の微分で、黙って 0 にしない）
+    fn undefined_call(&self, body: &Expr, vars: &[&str]) -> Result<(), String> {
+        let Expr::Bin(BinOp::Mul, f, _) = body else { return Ok(()) };
+        match &**f {
+            Expr::Var(n) if definable(n) && !n.starts_with('#') && self.undefined_name(n) && !vars.iter().any(|v| body.uses_var(v)) => {
+                Err(format!("変数 '{n}' はここでは使えません（関数 {n} の定義の行を足してください）"))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// 偏微分の添字・D_k f の中身の名前 `name`（値 `value`）を、座標 x, y, z の式にして `vars` の順に微分する（文書 21 の RD4）。
     /// 関数 f(x, y) = … は仮引数を座標に当てはめる（方向微分 D_u f と同じ）。値の定義はその式、スライダーは定数。決めていない名前は名前の誤り
     fn partial_of_name(&mut self, name: &str, value: Option<Val>, vars: &[&str]) -> Result<Expr, String> {
@@ -3588,6 +3599,7 @@ impl<'a> Expander<'a> {
                         return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
                     }
                 }
+                self.undefined_call(body, &[var])?;
                 match self.val(body)? {
                     Val::S(s) => Val::S(crate::diff::diff_n_marked(&s, var, k)?),
                     // df/dx（f は引数 1 つの関数）は f'(x)
@@ -7308,6 +7320,7 @@ impl<'a> Expander<'a> {
                 };
             }
         }
+        self.undefined_call(arg, &DIRECTIONAL_XYZ)?;
         let v = match self.val(arg)? {
             Val::S(s) => s,
             Val::Fn { arity, body } if arity <= 3 => {

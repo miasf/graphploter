@@ -49,5 +49,5 @@ for (const latex of ['\\prod_{i=1}^{n}\\left[0,1\\right]', '\\prod_{i=1}^{4}\\le
 both('f^{\\circ3}\\left(1\\right)', 'f^(∘3)(1)')
 both('\\left(\\nabla f\\right)\\left(1,2\\right)', '(@gradf)(1,2)')
 
-if (bad > 0) process.exit(1)
+if (bad > 0) throw new Error(`${bad} 個が違う`)
 console.log('latexTextbookPoints: 全部通過')
