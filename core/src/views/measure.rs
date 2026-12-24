@@ -1026,6 +1026,19 @@ fn lebesgue_row(row: &Row) -> Option<Shaped> {
         });
         return Some(Shaped::Over(scene));
     }
+    // 「面積と柱」の図（文書 41 の CG7）
+    if q.dim == 1 && super::columns::on(row, "bars") {
+        let read = |row: &Row| {
+            let defs = crate::expand::current_defs();
+            let mut x = Expander::new(&defs, row.params);
+            let e = crate::parser::parse_with(row.source, &crate::expand::names()).ok()?;
+            let (q, _) = lebesgue::painted(&mut x, &e)?;
+            lebesgue::draw::found(row, &mut x, &q)
+        };
+        if let Some(f) = lebesgue::draw::found(row, &mut x, &q) {
+            return Some(Shaped::Over(crate::expand::isolated(|| super::columns::scene(row, &f, &read))));
+        }
+    }
     Some(Shaped::Over(lebesgue::draw::scene(row, &mut x, &q)))
 }
 

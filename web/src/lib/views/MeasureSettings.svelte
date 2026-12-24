@@ -43,6 +43,13 @@
 {@render check('paint', '密度の下・集合の上の部分を塗る')}
 {@render check('atoms', '点の重みを棒と ● で描く')}
 <label class="row">
+  <span class="name">重みの見せ方</span>
+  <select value={String(item.view?.bars ?? '')} onchange={(e) => onView({ bars: e.currentTarget.value || undefined })}>
+    <option value="">棒（高さ f）と、重みの札</option>
+    <option value="column">柱（高さ f × 重み。∫ f dμ の行）</option>
+  </select>
+</label>
+<label class="row">
   <span class="name">覆う段の数</span>
   <input type="text" inputmode="numeric" value={stages} placeholder="7" onchange={(e) => change(e.currentTarget)} />
 </label>
@@ -84,7 +91,8 @@
     flex: 0 0 7em;
   }
 
-  .row input[type='text'] {
+  .row input[type='text'],
+  .row select {
     flex: 1 1 0;
     min-width: 0;
   }

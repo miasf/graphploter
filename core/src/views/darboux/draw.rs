@@ -8,7 +8,7 @@
 //! | `path` | 変動: 空（上がり・下がりの色分け）・`curve`（$V_a^x(f)$ の曲線）・`both` |
 //! | `plane` | スティルチェス積分: 空（横に g・縦に f）・`x`（横は x のまま） |
 
-use super::super::{Row, Shaped};
+use super::super::{columns, Row, Shaped};
 use super::*;
 use crate::scene::{Follow, Frames, Label, Layer, MiniSeries, Part as Moves, Role, Scene, Series, Target, Track, BREAK, P3};
 
@@ -370,10 +370,66 @@ fn path_scene(row: &Row, x: &mut Expander, args: &[Expr], side: Side) -> Result<
     Ok(s)
 }
 
+/// 「面積と柱」の図（文書 41 の CG7）の材料: $\int_a^bf\,dg=\int_a^bfg'\,dx+\sum f(x_k)\cdot$ 跳び
+fn jumps(row: &Row, x: &mut Expander, args: &[Expr]) -> Result<columns::Found, String> {
+    let [Expr::Var(var), a, b, Expr::Tuple(pair)] = args else { return Err("内部エラー: ∫ f dg の形".into()) };
+    let [f, g] = pair.as_slice() else { return Err("内部エラー: ∫ f dg の形".into()) };
+    weighted(x, f, g, var, a, b)?;
+    let (_, _, a, b, back) = oriented(x, a, b)?;
+    let w = weight(x, g, var, a, b)?;
+    // 下の端のほうが大きければ、全部の符号が逆
+    let sign = if back { -1.0 } else { 1.0 };
+    let f = applied(x, f, var);
+    let part = parts(x, &f, var, a, b)?.swap_remove(0);
+    let height = Program::compile_with(&part.e, &[var], x.params)?;
+    let eval = |p: &Program, xs: &[f64]| {
+        let mut out = vec![f64::NAN; xs.len()];
+        p.eval_batch_real(&[xs], &mut out);
+        out
+    };
+    let (left, right) = (row.view[0], row.view[1]);
+    let mut out = columns::Found { beyond: a < left || b > right, ..Default::default() };
+    // f の折れ目・跳びでも切る
+    for gap in &w.shape.gaps {
+        let slope = crate::diff::diff(&gap.e, var)?;
+        if matches!(slope, Expr::Num(v) if v == 0.0) {
+            continue;
+        }
+        let slope = Program::compile_with(&slope, &[var], x.params)?;
+        let (a, b) = (gap.a.max(left), gap.b.min(right));
+        let nodes: Vec<f64> = std::iter::once(a).chain(part.shape.nodes.iter().map(|n| n.x).filter(|n| *n > a && *n < b)).chain([b]).collect();
+        for w in nodes.windows(2).filter(|w| w[1] > w[0]) {
+            let n = ((2.0 * SAMPLES as f64 * (w[1] - w[0]) / (right - left)).ceil() as usize).max(8);
+            let pad = 1e-9 * (w[1] - w[0]);
+            let at = |k: usize| w[0] + (w[1] - w[0]) * k as f64 / n as f64;
+            let xs: Vec<f64> = (0..=n).map(|k| at(k).clamp(w[0] + pad, w[1] - pad)).collect();
+            let (fs, ds) = (eval(&height, &xs), eval(&slope, &xs));
+            out.cells.extend((0..n).map(|k| ([at(k), at(k + 1)], [sign * fs[k] * ds[k], sign * fs[k + 1] * ds[k + 1]])));
+        }
+    }
+    for step in &w.steps {
+        let height = around(&part.shape, &part.e, var, x.params, step.x).v.unwrap_or(f64::NAN);
+        out.bars.push(columns::Bar { x: step.x, height, weight: sign * (step.left + step.right) });
+    }
+    out.stairs = Some(put(&w.e, var, &Expr::Var("x".into())));
+    Ok(out.gathered())
+}
+
 /// スティルチェス積分: 横に $g(x)$・縦に $f(x)$ を取った面積（跳びは、高さ f・幅が跳びの大きさの四角）
 fn weights(row: &Row, x: &mut Expander, args: &[Expr]) -> Result<Scene, String> {
     let [Expr::Var(var), a, b, Expr::Tuple(pair)] = args else { return Ok(Scene::default()) };
     let [f, g] = pair.as_slice() else { return Ok(Scene::default()) };
+    if columns::on(row, "plane") {
+        let f = crate::expand::isolated(|| jumps(row, x, args))?;
+        let read = |row: &Row| {
+            let defs = crate::expand::current_defs();
+            let mut x = Expander::new(&defs, row.params);
+            let Ok(Expr::Binder { var, args, body, .. }) = crate::parser::parse_with(row.source, &crate::expand::names()) else { return None };
+            let args: Vec<Expr> = std::iter::once(Expr::Var(var)).chain(args).chain([*body]).collect();
+            jumps(row, &mut x, &args).ok()
+        };
+        return Ok(crate::expand::isolated(|| columns::scene(row, &f, &read)));
+    }
     // 値が無いなら、絵も出さない（理由は値の道が言う）
     weighted(x, f, g, var, a, b)?;
     let (_, _, a, b, _) = oriented(x, a, b)?;
@@ -428,6 +484,7 @@ fn weights(row: &Row, x: &mut Expander, args: &[Expr]) -> Result<Scene, String> 
     if !bars.is_empty() {
         s.line(Layer::new(Role::Result, &bars).named(if along { "f × g の跳び" } else { "" }));
     }
+
     s.note(if along { "横は x。塗りは f g′、棒は f × g の跳びの大きさ" } else { "横に g(x)、縦に f(x) を取った絵（塗った面積が値。g が減る所と f < 0 の所は引く）" });
     Ok(s)
 }
