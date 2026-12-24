@@ -57,7 +57,7 @@ for (const [latex, want] of texts) check(latex, latexToText(latex).trim(), want)
 // 3. キー: 逆行列の長押しに A⁺、特異値のキーの長押しに残り
 const keys = MATRIX_ROWS.flat()
 const variants = (label: string) => (keys.find((k) => k.label === label)?.variants ?? []) as readonly string[]
-check('A⁺ のキー', variants('A⁻¹'), ['#@^{+}'])
+check('A⁺ のキー', variants('A⁻¹'), ['#@^{+}', '#@^{\\ast}'])
 check('σ のキー', variants('σₘᵢₙ').map((v) => latexToText(v.replaceAll('#?', 'M')).trim()), ['{sigma}_(max)(M)', '{cond} (M)', 'rho (M)', '{sigma}_(min)(zI-A)=0.5', 'Ax=b'])
 
 // 4. サンプル: 3 個、座標の名前のスライダーを使わない、動かせるものがある
