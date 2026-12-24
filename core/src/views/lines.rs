@@ -189,7 +189,8 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     if body.contains("{cal_P}") {
         power_set(row)?;
     }
-    if marked && name.as_ref().is_some_and(|n| n.starts_with("vec_")) && braces {
+    // 𝕋 = {1, 2, 4, 8} は時間尺度の行（文書 41 の CG4）
+    if marked && name.as_ref().is_some_and(|n| n.starts_with("vec_") && n != "vec_T") && braces {
         return Err(GUIDE.into());
     }
     let head = head(text, body);

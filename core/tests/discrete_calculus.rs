@@ -107,6 +107,10 @@ fn delta_is_a_difference_for_an_index_and_the_laplacian_for_coordinates() {
     // 幅の名前 Δx・Δn は変えない
     assert!(!run(&["@lap x"]).reading.contains("差分"));
     assert!(!run(&["@lap n"]).reading.contains("差分"));
+    // 今まで差分だった Σ の中の値は変わらない（x_k・t_k の幅も）
+    is(&["x_(n)=n^(2)", "@sum(k,1,3) x_(k) @lap x_(k)"], 86.0, "86");
+    // 格子の値 u_{i,j} は差分に読まない
+    assert!(!run(&["@lap u_(m,n)"]).reading.contains("差分"));
     // 番号が 2 つあれば、どちらか決めずに断る
     refused(&["@lap (n^(2)k)"], "2 つ");
 }
@@ -292,6 +296,9 @@ fn a_time_scale_row_shows_its_points() {
     }
     // 有限集合の行は、今までの図
     assert!(kind(&["{vec_T}=⦃1,2,4,8⦄"]).contains("有限集合"));
+    // 新しく打った行（集合の行の印のある読み）でも、ベクトルの書き間違いとして断らない
+    let typed = Sheet::new(&["{vec_T}=⦃1,2,4,8⦄"]).set("line", "true").kind(0);
+    assert!(typed.contains("有限集合"), "{typed}");
 }
 
 // ---- 5. q ----

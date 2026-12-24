@@ -77,6 +77,10 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
     if matches!(e, Expr::Var(_)) {
         return Ok(numbered(e).map(|_| Subject::Point));
     }
+    // 番号が 2 つの格子の値 u_{i,j} は、どちらの向きの差分か決まらない
+    if matches!(e, Expr::Index { index, .. } if matches!(**index, Expr::Tuple(_))) {
+        return Ok(None);
+    }
     let own = letters(e);
     let slider = |v: &str| crate::expand::is_slider(v);
     if own.iter().any(|v| XYZ.contains(&v.as_str()) && !slider(v)) {

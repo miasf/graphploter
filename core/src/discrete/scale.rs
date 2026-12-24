@@ -703,7 +703,7 @@ fn picture(x: &mut Expander, row: &crate::views::Row, text: &str) -> Result<Scen
     }
     let at = |v: f64| row.place(&[v]);
     let points: Vec<_> = parts.iter().filter(|p| p.2 == p.3).map(|p| at(p.2)).collect();
-    let mut out = Scene::new("時間尺度 𝕋 の定義（画面に入る点と区間）");
+    let mut out = Scene::new("時間尺度 𝕋（画面に入る点と区間）");
     for p in parts.iter().filter(|p| p.2 < p.3) {
         out.line(Layer::new(Role::Main, &[at(p.2), at(p.3)]));
         out.point(Layer::new(Role::Closed, &[at(p.2), at(p.3)]));
