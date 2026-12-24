@@ -117,8 +117,7 @@ impl Ask<'_> {
 
     /// かたまり 1 つを解く
     fn part(&self, clause: &[Lit]) -> Option<Part> {
-        let open = |e: &Expr| super::text::open(e, self.params).ok();
-        let lits: Vec<Lit> = clause.iter().map(|l| Some(Lit { l: self.plain(&l.l, open(&l.l)?), op: l.op, r: self.plain(&l.r, open(&l.r)?) })).collect::<Option<_>>()?;
+        let lits: Vec<Lit> = clause.iter().map(|l| Some(Lit { l: self.opened(&l.l)?, op: l.op, r: self.opened(&l.r)? })).collect::<Option<_>>()?;
         let uses = |l: &Lit| l.l.uses_var(self.value) || l.r.uses_var(self.value);
         let guards: Vec<Formula> = lits.iter().filter(|l| !uses(l)).map(formula).collect();
         if self.never(&guards) {
@@ -165,13 +164,15 @@ impl Ask<'_> {
     }
 
     /// 積分・和などの残る式は、厳密値の道で計算できれば、その式（$\int_0^y(1+t^2)dt=y+\frac{y^3}3$）
-    fn plain(&self, written: &Expr, open: Expr) -> Expr {
-        if super::text::plain(&open).is_some() {
-            return open;
+    fn opened(&self, e: &Expr) -> Option<Expr> {
+        if super::text::plain(e).is_none() {
+            let names: Vec<String> = self.args.iter().cloned().chain([self.value.to_string()]).collect();
+            let made = super::text::engine(e, &names, self.params).and_then(|t| crate::parser::parse(&t).ok()).and_then(|e| super::text::open(&e, self.params).ok());
+            if let Some(e) = made.filter(|e| super::text::plain(e).is_some()) {
+                return Some(e);
+            }
         }
-        let names: Vec<String> = self.args.iter().cloned().chain([self.value.to_string()]).collect();
-        let made = super::text::engine(written, &names, self.params).and_then(|t| crate::parser::parse(&t).ok()).and_then(|e| super::text::open(&e, self.params).ok());
-        made.filter(|e| super::text::plain(e).is_some()).unwrap_or(open)
+        super::text::open(e, self.params).ok()
     }
 
     /// 式に実数の値がある条件（引数だけの式）。値のない所の分からない関数があれば None
@@ -397,7 +398,7 @@ impl Ask<'_> {
         let exact = |v: f64| {
             let simple = (1..=12).map(f64::from).find_map(|q| {
                 let p = (v * q).round();
-                ((p / q - v).abs() <= 1e-9 * (1.0 + v.abs())).then(|| if q == 1.0 { num(p) } else { bin(BinOp::Div, num(p), num(q)) })
+                ((p / q - v).abs() <= 4.0 * f64::EPSILON * (1.0 + v.abs())).then(|| if q == 1.0 { num(p) } else { bin(BinOp::Div, num(p), num(q)) })
             })?;
             let at = crate::logic::substitute(&g, &|n| (n == self.value).then(|| simple.clone()));
             (judge::holds(&at, self.params) == Some(true)).then_some(simple)
@@ -695,8 +696,9 @@ impl Ask<'_> {
         (0..PIECES).all(|k| {
             let at = |k: usize| if k == PIECES { b } else { a + (b - a) * k as f64 / PIECES as f64 };
             let v = p.eval_interval_dec(&[crate::interval::Interval::new(at(k), at(k + 1))]);
-            // 端の 0 は、外向きの丸めの分だけ越えてよい
-            !v.is_empty() && v.dec >= crate::interval::Dec::Dac && if up { v.interval().lo >= -1e-15 } else { v.interval().hi <= 1e-15 }
+            // 範囲の端で 0 になるときは、囲みの外向きの丸めの分だけ越えてよい
+            let slack = if k == 0 || k == PIECES - 1 { 1e-11 } else { 0.0 };
+            !v.is_empty() && v.dec >= crate::interval::Dec::Dac && if up { v.interval().lo >= -slack } else { v.interval().hi <= slack }
         })
     }
 
