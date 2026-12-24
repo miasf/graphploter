@@ -2440,6 +2440,11 @@ pub(crate) fn noted(ok: &dyn Fn(&str) -> bool) -> bool {
     NOTES.with(|n| n.borrow().iter().any(|n| ok(n)))
 }
 
+/// 頭が `head` の注意だけを消す（ほかの道で試し読みしたときの、別の読み方の注意）
+pub(crate) fn forget_note(head: &str) {
+    NOTES.with(|n| n.borrow_mut().retain(|n| !n.starts_with(head)));
+}
+
 /// 式の説明に足した注意を消す（値が出ずに、別の道で描き直すとき。文書 2 の X3）
 pub(crate) fn clear_notes() {
     NOTES.with(|n| n.borrow_mut().clear());
@@ -10056,6 +10061,55 @@ impl<'a> Expander<'a> {
         crate::solve::quadratic(g, v, names, self.params)
     }
 
+    /// 球殻 $a^2\le x^2+y^2+z^2\le b^2$（$a>0$）の上の積分を、球座標の累次積分で。中身に折れる・跳ぶ関数があるとき、条件が距離だけでないときは None
+    fn shell(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Option<Expr> {
+        use crate::diff::{mul, sub};
+        use crate::functions::Func;
+        let [x, y, z] = vars else { return None };
+        let names = [x.as_str(), y.as_str(), z.as_str()];
+        // 条件 r − l = c − k (x² + y² + z²)
+        let (mut inner, mut outer) = (0.0f64, f64::INFINITY);
+        for (l, _, r) in pairs {
+            let mut g = sub(r.clone(), l.clone());
+            let mut k = None;
+            for v in names {
+                let (_, _, c, Some(p), Some(q)) = crate::solve::quadratic(&g, v, &names, self.params)? else { return None };
+                if q.abs() > 1e-14 || p == 0.0 || k.is_some_and(|k: f64| (k - p).abs() > 1e-12 * p.abs()) {
+                    return None;
+                }
+                k = Some(p);
+                g = c;
+            }
+            let (c, k) = (self.constant_value(&g).filter(|c| c.im == 0.0)?.re, k?);
+            let square = -c / k;
+            if k > 0.0 { inner = inner.max(square) } else { outer = outer.min(square) }
+        }
+        if !(inner > 0.0 && outer.is_finite() && inner < outer) {
+            return None;
+        }
+        let rough = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            let plain = |f: &Func| matches!(f, Func::Sin | Func::Cos | Func::Exp | Func::Sqrt | Func::Ln | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan);
+            rough.set(rough.get() || matches!(e, Expr::Call(f, _) if !plain(f)));
+            None
+        });
+        if rough.get() {
+            return None;
+        }
+        let var = |n: &str| Expr::Var(n.into());
+        let call = |f: Func, n: &str| Expr::Call(f, vec![var(n)]);
+        let (r, p, t) = ("#ρ", "#φ", "#θ");
+        let flat = mul(var(r), call(Func::Sin, p));
+        let at = [mul(flat.clone(), call(Func::Cos, t)), mul(flat.clone(), call(Func::Sin, t)), mul(var(r), call(Func::Cos, p))];
+        let f = body.substitute(&|v: &str| names.iter().position(|n| *n == v).map(|k| at[k].clone()));
+        let f = mul(f, mul(var(r), flat));
+        let ends = |a: f64, b: f64| (vec![Expr::Num(a)], vec![Expr::Num(b)]);
+        let order = [t, p, r].map(String::from);
+        let bounds = [ends(0.0, std::f64::consts::TAU), ends(0.0, std::f64::consts::PI), ends(inner.sqrt(), outer.sqrt())];
+        let value = self.nested_integral(&order, &bounds, f).ok()?;
+        self.constant_value(&value).is_some_and(|v| v.re.is_finite()).then_some(value)
+    }
+
     /// 3 重積分の領域で、ある変数 v の条件が全部「v の範囲」に直せるとき（v について 2 次以下の不等式で、v² の係数が負の数か 0）、
     /// v の積分を内側の 1 次元の積分 $\int_{\max_i l_i}^{\min_j h_j} f\,dv$ にし、残り 2 変数の領域（v を含まない条件と、
     /// 2 次式の判別式 ≥ 0、すべての l_i ≤ h_j）の上で 2 重の領域の積分（`region.rs`）にする。
@@ -10404,6 +10458,10 @@ impl<'a> Expander<'a> {
             });
             let budget = crate::quad::Budget::new(CLOSED_BUDGET);
             // 3 重積分で、ある変数の条件が全部その変数の範囲に直せるなら、その変数を内側の 1 次元の積分にする
+            // 球殻（条件が全部、原点からの距離だけ）は、球座標の累次積分に
+            if let Some(e) = self.shell(vars, pairs, scalar.as_ref().unwrap_or(body)) {
+                return Ok(Some(e));
+            }
             let reduced = if n == 3 { self.reduced_region(vars, pairs, &f, &budget) } else { None };
             let rv = reduced.or_else(|| crate::region::integrate(progs.clone(), n, &known, &crate::region::program_integrand(&f), &budget));
             if let Some(v) = rv {

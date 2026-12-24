@@ -407,6 +407,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 });
                 return Ok(Plot::Multi(Vec::new()));
             }
+            // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH)) => {
+                crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、積分の誤差の見積もりより小さい）{when}", place(link)));
+                return Ok(Plot::Multi(Vec::new()));
+            }
             None => holds(link.rel, *a, *b, tol),
         };
         match verdict {
@@ -459,6 +464,18 @@ impl Link {
     /// 小数を書いているか
     fn has_decimals(&self) -> bool {
         [&self.l_text, &self.r_text].iter().any(|t| !decimal_places(t).is_empty())
+    }
+
+    /// 数値で求めた値（領域の上の積分は、展開が数にしている）が入っているか
+    fn estimated(&self) -> bool {
+        let found = std::cell::Cell::new(self.numeric);
+        self.exact.iter().flatten().for_each(|e| {
+            e.rewrite(&|x| {
+                found.set(found.get() || matches!(x, Expr::Op { op, .. } if op == "intset"));
+                None
+            });
+        });
+        found.get()
     }
 
     /// ≈ の許す差（D9）: 両辺に書いた小数の、最後の桁の半分の大きいほう。小数が無ければ None（相対 10⁻³）
@@ -621,7 +638,8 @@ fn tiny_text(v: f64) -> String {
 ///
 /// 使ったスライダー `used` は、値が整数のときだけ、その値を入れて比べる
 fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    if link.rel == Rel::Approx || !near(a, b) && !steep(&link.l) && !steep(&link.r) {
+    // 数値で求めた積分は、丸めの許しより大きくずれることがある（球殻の上の積分 28π が 6·10⁻⁷ ずれた。文書 39）
+    if link.rel == Rel::Approx || !near(a, b) && !(link.estimated() && nearly(a, b)) && !steep(&link.l) && !steep(&link.r) {
         return None;
     }
     let [l, r] = link.exact.as_ref()?;
@@ -733,6 +751,14 @@ fn by_definition(e: &Expr) -> Expr {
 fn near(a: C, b: C) -> bool {
     let scale = a.norm().max(b.norm());
     !scale.is_finite() || (a - b).norm() <= 1e-9 * (1.0 + scale)
+}
+
+/// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
+const ROUGH: &str = "積分の誤差の見積もりが目標";
+
+/// 値の差が、数値で求めた積分の誤差かもしれないほど小さいか
+fn nearly(a: C, b: C) -> bool {
+    (a - b).norm() <= 1e-5 * (1.0 + a.norm().max(b.norm()))
 }
 
 /// 引数の少しの違いで値が大きく変わる関数（余り・床関数・約数）を使っているか
