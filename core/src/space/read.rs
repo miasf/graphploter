@@ -1,0 +1,820 @@
+//! 空間・元・基底・線型写像の文を読む（文書 37 の LN5）。
+//!
+//! 演算の強さ: $+$・$\oplus$ ＜ $\cap$ ＜ $\otimes$・$\times$ ＜ $/$ ＜ 肩の $^\perp$・$^*$ ＜ $\ker$・$\operatorname{Im}$ などの名前
+
+use fieldnum::elimination::{solve, Grid};
+use fieldnum::multilinear::{Poly, Rat};
+use fieldnum::subspace::{times, Span};
+
+use super::element::{Env, Halt, Letter, Reader, Shape, Value, COORD, UNIT};
+use super::{maps, named_text, plain, say, shown_name, tidy, unify, Field, Kind, Linear, Space, World, BIG};
+use crate::views::{matching, split_args, split_outside};
+
+type Read<T> = Result<Option<T>, String>;
+
+pub(super) fn big<T>(v: Option<T>) -> Result<T, String> {
+    v.ok_or_else(|| BIG.into())
+}
+
+/// 全体を囲む括弧を外す（組なら None）
+pub(super) fn unwrapped(t: &str) -> Option<String> {
+    let cs: Vec<char> = t.chars().collect();
+    if cs.first() != Some(&'(') || matching(&cs, 0) != Some(cs.len() - 1) {
+        return None;
+    }
+    let inner: String = cs[1..cs.len() - 1].iter().collect();
+    (split_args(&inner)?.len() == 1).then_some(inner)
+}
+
+/// 全体を囲む括弧の中（組でも）
+pub(super) fn strip(t: &str) -> Option<String> {
+    let cs: Vec<char> = t.trim().chars().collect();
+    (cs.first() == Some(&'(') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| cs[1..cs.len() - 1].iter().collect())
+}
+
+/// 括弧の外の `marks` で切る（前に付いた記号と、文）
+pub(super) fn cuts(t: &str, marks: &[char]) -> Vec<(char, String)> {
+    let mut out = vec![(' ', String::new())];
+    let mut depth = 0i32;
+    for c in t.chars() {
+        match c {
+            '(' | '[' | '⟦' | '⦃' | '{' => depth += 1,
+            ')' | ']' | '⟧' | '⦄' | '}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && marks.contains(&c) {
+            out.push((c, String::new()));
+        } else {
+            out.last_mut().expect("空でない").1.push(c);
+        }
+    }
+    if out.len() > 1 && out[0].1.trim().is_empty() {
+        out.remove(0);
+    }
+    out.into_iter().map(|(c, t)| (c, tidy(&t))).collect()
+}
+
+/// `名前(…)後ろ` の、括弧の中と後ろ
+fn argument(rest: &str) -> Option<(String, String)> {
+    let cs: Vec<char> = rest.trim_start().chars().collect();
+    if cs.first() != Some(&'(') {
+        return None;
+    }
+    let end = matching(&cs, 0)?;
+    Some((cs[1..end].iter().collect(), cs[end + 1..].iter().collect::<String>().trim().to_string()))
+}
+
+/// 肩の `^(…)` が終わりにあれば、その前と中
+fn power(t: &str) -> Option<(String, String)> {
+    let cs: Vec<char> = t.chars().collect();
+    if cs.last() != Some(&')') {
+        return None;
+    }
+    let open = (0..cs.len()).rev().find(|k| cs[*k] == '(' && matching(&cs, *k) == Some(cs.len() - 1))?;
+    (open > 1 && cs[open - 1] == '^').then(|| (cs[..open - 1].iter().collect(), cs[open + 1..cs.len() - 1].iter().collect()))
+}
+
+/// 係数の体（ℝ・ℚ・ℂ・𝔽_p）
+enum Scalars {
+    Real,
+    Complex,
+    Prime(u64),
+}
+
+fn scalars(t: &str) -> Result<Scalars, String> {
+    match t.trim() {
+        "ℝ" | "ℚ" | "[-∞,∞]" => Ok(Scalars::Real),
+        "ℂ" => Ok(Scalars::Complex),
+        t => match t.strip_prefix("{vec_F}_").map(|p| p.trim_matches(['(', ')']).parse::<u64>()) {
+            Some(Ok(p)) => prime(p).map(Scalars::Prime),
+            _ => Err(format!("係数の体 {} は、ℝ・ℚ・ℂ か、素数 p の 𝔽ₚ にしてください", plain(t))),
+        },
+    }
+}
+
+fn prime(p: u64) -> Result<u64, String> {
+    if p > 1 && p < 1 << 31 && (2..).take_while(|d| d * d <= p).all(|d| p % d != 0) { Ok(p) } else { Err(format!("𝔽ₚ の p = {p} は、素数にしてください（p で割った余りで割り算ができるのは、素数のときだけ）")) }
+}
+
+/// 写像か行列の、線型写像としての値
+pub(super) struct Operator {
+    pub linear: Linear,
+    /// 写像の始域（部分空間のこともある）
+    pub domain: Option<Space>,
+}
+
+impl World<'_> {
+    fn whole_number(&self, text: &str) -> Result<usize, String> {
+        let v = Reader::new(self).text(text, &Env::new()).map_err(Halt::text)?;
+        let n = (v.shape == Shape::Num).then(|| v.items[0].number()).flatten().filter(|r| r.d == 1 && (0..=400).contains(&r.n));
+        n.map(|r| r.n as usize).ok_or_else(|| format!("大きさ {} は、0 以上の整数にしてください", plain(text)))
+    }
+
+    /// 空間の文（空間でなければ None。空間なのに計算できなければ Err）
+    pub fn space(&self, text: &str) -> Read<Space> {
+        let t = tidy(text);
+        if t.is_empty() {
+            return Ok(None);
+        }
+        if let Some(inner) = unwrapped(&t) {
+            return self.space(&inner);
+        }
+        let parts = cuts(&t, &['+', '-', '⊕']);
+        if parts.len() > 1 {
+            return self.sum(&parts);
+        }
+        let parts = cuts(&t, &['∩']);
+        if parts.len() > 1 {
+            return self.folded(&parts, |a, b| {
+                let (a, b) = unify(a, b)?;
+                if !(a.plain() && b.plain()) {
+                    return affine_meet(&a, &b);
+                }
+                Ok(Some(a.with(big(a.span.meet(&a.field, &b.span))?)))
+            });
+        }
+        let parts = cuts(&t, &['⊗', '×']);
+        if parts.len() > 1 {
+            let tensor = parts[1].0 == '⊗';
+            return self.folded(&parts, |a, b| {
+                if !(a.is_whole() && b.is_whole()) {
+                    return Err("⊗・× は、ℝⁿ のような全体の空間どうしで使えます".into());
+                }
+                let kind = match (&a.kind, &b.kind) {
+                    _ if tensor => Kind::Tensor(Box::new(a.kind.clone()), Box::new(b.kind.clone())),
+                    (Kind::Tuple(m), Kind::Tuple(n)) => Kind::Tuple(m + n),
+                    _ => return Err("× は、ℝᵐ × ℝⁿ の形で使えます".into()),
+                };
+                Ok(Some(Space::whole(a.field, kind)))
+            });
+        }
+        let parts = cuts(&t, &['/']);
+        if parts.len() > 1 {
+            return self.folded(&parts, |a, b| {
+                let (a, b) = unify(a, b)?;
+                if a.shift.is_some() || !b.plain() || a.over.is_some() {
+                    return Err("商 V/U は、部分空間どうしで書いてください".into());
+                }
+                if !big(b.span.inside(&a.field, &a.span))? {
+                    return Err("商 V/U の U は、V の部分空間にしてください".into());
+                }
+                Ok(Some(Space { over: Some(b.span), ..a }))
+            });
+        }
+        self.single(&t)
+    }
+
+    fn folded(&self, parts: &[(char, String)], f: impl Fn(&Space, &Space) -> Read<Space>) -> Read<Space> {
+        let mut out: Option<Space> = None;
+        for (_, p) in parts {
+            let Some(s) = self.space(p)? else { return Ok(None) };
+            out = match out {
+                None => Some(s),
+                Some(a) => match f(&a, &s)? {
+                    None => return Ok(None),
+                    s => s,
+                },
+            };
+        }
+        Ok(out)
+    }
+
+    /// 和 $U+W$・$U\oplus W$ と、平行移動 $v+U$
+    fn sum(&self, parts: &[(char, String)]) -> Read<Space> {
+        let mut total: Option<Space> = None;
+        let mut rest = String::new();
+        for (sign, p) in parts {
+            let s = if *sign == '-' { None } else { self.space(p)? };
+            let Some(s) = s else {
+                rest.push_str(&format!("{}{p}", if *sign == '-' { "-" } else { "+" }));
+                continue;
+            };
+            if s.over.is_some() {
+                return Err("商空間どうしの和は、まだ計算できません".into());
+            }
+            total = Some(match total {
+                None => s,
+                Some(a) => {
+                    let (a, b) = unify(&a, &s)?;
+                    let span = big(a.span.sum(&a.field, &b.span))?;
+                    if *sign == '⊕' && span.dim() < a.span.dim() + b.span.dim() {
+                        return Err("⊕ で書いた和は、直和ではありません（共通部分が 0 だけではない）。+ と書いてください".into());
+                    }
+                    let shift = match (&a.shift, &b.shift) {
+                        (None, None) => None,
+                        (Some(x), None) | (None, Some(x)) => Some(x.clone()),
+                        (Some(x), Some(y)) => Some(big(x.iter().zip(y).map(|(p, q)| fieldnum::elimination::Arith::add(&a.field, p, q)).collect::<Option<Vec<_>>>())?),
+                    };
+                    moved(a.with(span), shift)?
+                }
+            });
+        }
+        let Some(total) = total else { return Ok(None) };
+        if rest.is_empty() {
+            return Ok(Some(total));
+        }
+        let rest = rest.trim_start_matches('+');
+        let (point, total) = self.vector(rest, &total)?;
+        let old = total.shift.clone();
+        let shift = match old {
+            None => point,
+            Some(x) => big(x.iter().zip(&point).map(|(p, q)| fieldnum::elimination::Arith::add(&total.field, p, q)).collect::<Option<Vec<_>>>())?,
+        };
+        moved(total.with(total.span.clone()), Some(shift)).map(Some)
+    }
+
+    fn single(&self, t: &str) -> Read<Space> {
+        let real = Field(None);
+        if let Some(rest) = t.strip_prefix("@ker") {
+            let Some(o) = self.operator(rest)? else { return Ok(None) };
+            let l = &o.linear;
+            let ker = big(Span::zero(l.matrix.rows).preimage(&l.field, &l.matrix))?;
+            let span = match &o.domain { Some(d) => big(ker.meet(&l.field, &d.span))?, None => ker };
+            return Ok(Some(Space { field: l.field, kind: l.from.clone(), span, shift: None, over: None }));
+        }
+        if let Some(rest) = t.strip_prefix("Im").filter(|r| !r.starts_with(|c: char| c.is_alphanumeric())) {
+            let Some(o) = self.operator(rest)? else { return Ok(None) };
+            let l = &o.linear;
+            let all = o.domain.as_ref().map_or_else(|| Span::whole(&l.field, l.matrix.cols), |d| d.span.clone());
+            return Ok(Some(Space { field: l.field, kind: l.to.clone(), span: big(all.image(&l.field, &l.matrix))?, shift: None, over: None }));
+        }
+        if let Some((args, rest)) = t.strip_prefix("@span").and_then(argument) {
+            if !rest.is_empty() {
+                return Ok(self.lifted(t)?);
+            }
+            return self.spanned(&args, real).map(Some);
+        }
+        if let Some((k, rest)) = t.strip_prefix("{scalars}").and_then(argument) {
+            // 𝔽ₚ の上で張る空間は、張る元を余りにしてから掃き出す
+            if let (Some((args, more)), Ok(Scalars::Prime(p))) = (rest.strip_prefix("@span").and_then(argument), scalars(&k)) {
+                if more.is_empty() {
+                    return self.spanned(&args, Field(Some(p))).map(Some);
+                }
+            }
+            let Some(s) = self.space(&rest)? else { return Ok(None) };
+            return Ok(Some(match (scalars(&k)?, &s.kind) {
+                (Scalars::Real, _) => s,
+                (Scalars::Complex, Kind::Complex(n)) if s.is_whole() => Space::whole(real, Kind::OverC(*n)),
+                (Scalars::Complex, _) => return Err("ℂ の上の空間は、いまは ℂⁿ の次元だけが分かります".into()),
+                (Scalars::Prime(p), kind) => super::lift(&s, Field(Some(p)), kind)?,
+            }));
+        }
+        if let Some(rest) = t.strip_prefix("{Lambda}^") {
+            let Some((k, rest)) = argument(rest) else { return Ok(None) };
+            let k = self.whole_number(&k)?;
+            let Some(s) = self.space(&rest)? else { return Ok(None) };
+            if !s.is_whole() {
+                return Err("Λᵏ は、ℝⁿ のような全体の空間か、写像・行列に付けてください".into());
+            }
+            if s.kind.dim() > 24 {
+                return Err(BIG.into());
+            }
+            return Ok(Some(Space::whole(s.field, Kind::Wedge(Box::new(s.kind), k))));
+        }
+        if let Some((args, rest)) = t.strip_prefix("{polys}").and_then(argument) {
+            let args = split_args(&args).unwrap_or_default();
+            let ([k, v, n], true) = (args.as_slice(), rest.is_empty()) else { return self.lifted(t) };
+            let Some(v) = named_text(&v.text) else { return Err("多項式の空間は ℝ[t]_{≤ n} の形で書いてください".into()) };
+            let field = match scalars(&k.text)? {
+                Scalars::Real => real,
+                Scalars::Prime(p) => Field(Some(p)),
+                Scalars::Complex => return Err("ℂ[t] は、まだ使えません（ℝ[t] か 𝔽ₚ[t] で書いてください）".into()),
+            };
+            let deg = Reader::new(self).text(&n.text, &Env::new()).map_err(Halt::text)?.items[0].number();
+            return match deg {
+                Some(r) if r == Rat::int(-1) => Ok(Some(Space { span: Span::zero(0), ..Space::whole(field, Kind::Null) })),
+                _ => Ok(Some(Space::whole(field, Kind::Poly(v, self.whole_number(&n.text)?)))),
+            };
+        }
+        if let Some((args, rest)) = t.strip_prefix("{Hom}").and_then(argument) {
+            let parts = split_args(&args).unwrap_or_default();
+            let ([a, b], true) = (parts.as_slice(), rest.is_empty()) else { return Ok(None) };
+            let (Some(a), Some(b)) = (self.space(&a.text)?, self.space(&b.text)?) else { return Ok(None) };
+            if !a.is_whole() || !b.is_whole() {
+                return Err("Hom(V, W) の V と W は、ℝⁿ のような全体の空間にしてください".into());
+            }
+            let kind = if b.kind == Kind::Tuple(1) { Kind::Dual(Box::new(a.kind)) } else { Kind::Hom(Box::new(a.kind), Box::new(b.kind)) };
+            return Ok(Some(Space::whole(a.field, kind)));
+        }
+        if let Some(rest) = t.strip_prefix("{ann}") {
+            return self.dual_side(rest);
+        }
+        if t.starts_with("@fracpart") || t.starts_with('⦃') && !t.contains('∣') {
+            let inner = t.strip_prefix("@fracpart").and_then(unwrapped).or_else(|| t.strip_prefix('⦃')?.strip_suffix('⦄').map(String::from));
+            let Some(inner) = inner else { return Ok(None) };
+            return self.point(&inner).map(Some);
+        }
+        if t.starts_with('⦃') {
+            return self.set_builder(t);
+        }
+        if let Some(s) = self.standard(t)? {
+            return Ok(Some(s));
+        }
+        // T^{-1}(S)・T(U)
+        if let Some((head, arg)) = self.applied(t) {
+            let Some(arg) = arg else { return Ok(None) };
+            let Some(o) = self.operator(&head.0)? else { return Ok(None) };
+            let l = &o.linear;
+            return if head.1 {
+                let target = match self.space(&arg)? { Some(s) => s, None => self.point(&arg)? };
+                self.preimage(&o, &target).map(Some)
+            } else {
+                let Some(u) = self.space(&arg)? else { return Ok(None) };
+                let (_, u) = unify(&Space::whole(l.field, l.from.clone()), &u)?;
+                let out = Space { field: l.field, kind: l.to.clone(), span: big(u.span.image(&l.field, &l.matrix))?, shift: None, over: None };
+                moved(out, match &u.shift { Some(s) => Some(big(fieldnum::subspace::apply(&l.field, &l.matrix, s))?), None => None }).map(Some)
+            };
+        }
+        self.lifted(t)
+    }
+
+    /// 肩の付いた空間と、名前
+    fn lifted(&self, t: &str) -> Read<Space> {
+        if let Some((base, up)) = power(t) {
+            return match up.as_str() {
+                "⟂" | "°" => self.dual_side(&base),
+                "∗" => {
+                    let Some(s) = self.space(&base)? else { return Ok(None) };
+                    if !s.plain() {
+                        return Err("双対は、部分空間に付けてください".into());
+                    }
+                    let n = s.dim();
+                    let kind = if s.is_whole() { s.kind } else { Kind::Tuple(n) };
+                    Ok(Some(Space::whole(s.field, Kind::Dual(Box::new(kind)))))
+                }
+                _ => Ok(None),
+            };
+        }
+        match named_text(t) {
+            Some(n) if !self.params.contains_key(&n) => self.named(&n),
+            _ => Ok(None),
+        }
+    }
+
+    /// $U^\perp$・零化空間
+    fn dual_side(&self, base: &str) -> Read<Space> {
+        let Some(s) = self.space(base)? else { return Ok(None) };
+        if !s.plain() {
+            return Err("U⊥ の U は、部分空間（原点を通るもの）にしてください".into());
+        }
+        Ok(Some(s.with(big(s.span.annihilator(&s.field))?)))
+    }
+
+    /// `T^(-1)(S)`・`T(U)` の、写像の文と逆か、引数の文
+    #[allow(clippy::type_complexity)]
+    fn applied(&self, t: &str) -> Option<((String, bool), Option<String>)> {
+        let cs: Vec<char> = t.chars().collect();
+        if cs.last() != Some(&')') {
+            return None;
+        }
+        let open = (0..cs.len()).rev().find(|k| cs[*k] == '(' && matching(&cs, *k) == Some(cs.len() - 1))?;
+        let head: String = cs[..open].iter().collect();
+        let arg: String = cs[open + 1..cs.len() - 1].iter().collect();
+        if head.is_empty() || head.ends_with(['^', '_']) {
+            return None;
+        }
+        if let Some(h) = head.strip_suffix("^(-1)") {
+            return Some(((h.into(), true), Some(arg)));
+        }
+        let name = named_text(&head)?;
+        let is = self.is_map(&name) || self.function(&name).is_some() || self.constant(&name).is_some_and(|t| t.starts_with('⟦'));
+        // T(U): U が空間のときだけ
+        is.then(|| ((head, false), matches!(self.space(&arg), Ok(Some(_))).then_some(arg)))
+    }
+
+    /// 逆像
+    fn preimage(&self, o: &Operator, target: &Space) -> Result<Space, String> {
+        let l = &o.linear;
+        let (_, s) = unify(&Space::whole(l.field, l.to.clone()), target)?;
+        let f = l.field;
+        let mut span = big(s.span.preimage(&f, &l.matrix))?;
+        if let Some(d) = &o.domain {
+            span = big(span.meet(&f, &d.span))?;
+        }
+        let out = Space { field: f, kind: l.from.clone(), span, shift: None, over: None };
+        let Some(b) = &s.shift else { return Ok(out) };
+        // T(x) + s = b の解
+        let mut columns: Vec<Vec<Rat>> = match &o.domain { Some(d) => d.span.basis.clone(), None => Span::whole(&f, l.matrix.cols).basis };
+        let n = columns.len();
+        let images = big(columns.iter().map(|c| fieldnum::subspace::apply(&f, &l.matrix, c)).collect::<Option<Vec<_>>>())?;
+        let all = [images, s.span.basis.clone()].concat();
+        let a = Grid::new(all.len(), l.matrix.rows, all.concat()).transpose();
+        match big(solve(&f, &a, &Grid::new(b.len(), 1, b.clone())))?.particular {
+            None => Err("逆像は空集合です（像の外にある）".into()),
+            Some(x) => {
+                columns.truncate(n);
+                let at = big(fieldnum::subspace::combination(&f, &x.a[..n], &columns, l.matrix.cols))?;
+                moved(out, Some(at))
+            }
+        }
+    }
+
+    /// $\mathbb R^n$・$\mathbb C^n$・$\mathbb F_p^n$・$M_{m,n}(\mathbb R)$
+    fn standard(&self, t: &str) -> Read<Space> {
+        let real = Field(None);
+        let (head, up) = match power(t) {
+            Some((h, u)) => (h, Some(u)),
+            None => (t.to_string(), None),
+        };
+        if head == "[-∞,∞]" && up.is_none() {
+            return Ok(Some(Space::whole(real, Kind::Tuple(1))));
+        }
+        if matches!(head.as_str(), "ℝ" | "ℚ" | "ℂ") || head.starts_with("{vec_F}_") {
+            let k = scalars(&head)?;
+            let field = if let Scalars::Prime(p) = k { Field(Some(p)) } else { real };
+            let complex = matches!(k, Scalars::Complex);
+            let kind = match up {
+                None => if complex { Kind::Complex(1) } else { Kind::Tuple(1) },
+                Some(u) => match u.split_once('×') {
+                    Some(_) if complex => return Err("ℂ の上の行列の空間は、まだ使えません".into()),
+                    Some((r, c)) => Kind::Matrix(self.whole_number(r)?, self.whole_number(c)?),
+                    None => match (complex, self.whole_number(&u)?) {
+                        (true, n) => Kind::Complex(n),
+                        (false, n) => Kind::Tuple(n),
+                    },
+                },
+            };
+            return Ok(Some(Space::whole(field, kind)));
+        }
+        // M_n(K)・M_(m,n)(K)
+        let Some(rest) = t.strip_prefix("M_").filter(|_| !self.known("M")) else { return Ok(None) };
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let (size, rest) = if digits.is_empty() {
+            match argument(rest) {
+                Some(x) => x,
+                None => return Ok(None),
+            }
+        } else {
+            (digits.clone(), rest[digits.len()..].trim().to_string())
+        };
+        if self.known(&format!("M{size}")) {
+            return Ok(None);
+        }
+        let field = match rest.as_str() {
+            // 画面は、左辺の M_2(ℝ) の (ℝ) を落とすことがある
+            "" => real,
+            r => match unwrapped(r).map(|k| scalars(&k)) {
+                Some(Ok(Scalars::Real)) => real,
+                Some(Ok(Scalars::Prime(p))) => Field(Some(p)),
+                Some(Ok(Scalars::Complex)) => return Err("ℂ の上の行列の空間は、まだ使えません".into()),
+                _ => return Ok(None),
+            },
+        };
+        let sizes: Vec<usize> = split_args(&size).unwrap_or_default().iter().map(|a| self.whole_number(&a.text)).collect::<Result<_, _>>()?;
+        Ok(match sizes.as_slice() {
+            [n] => Some(Space::whole(field, Kind::Matrix(*n, *n))),
+            [m, n] => Some(Space::whole(field, Kind::Matrix(*m, *n))),
+            _ => None,
+        })
+    }
+
+    /// 張る空間
+    fn spanned(&self, args: &str, field: Field) -> Result<Space, String> {
+        let (_, kind, rows) = self.listed_elements(args)?;
+        let n = kind.dim();
+        let rows: Vec<Vec<Rat>> = rows.into_iter().map(|v| v.into_iter().map(|x| field.reduce(x)).collect::<Option<_>>()).collect::<Option<_>>().ok_or("分母が 0 になる成分があります")?;
+        Ok(Space { field, span: big(Span::of(&field, &rows, n))?, kind, shift: None, over: None })
+    }
+
+    /// 書き並べた元の、いちばん狭い全体の空間と座標（行列 1 つだけなら、その列）
+    fn listed_elements(&self, args: &str) -> Result<(Field, Kind, Vec<Vec<Rat>>), String> {
+        let r = Reader::new(self);
+        let texts: Vec<String> = split_args(args).unwrap_or_default().into_iter().map(|a| a.text).collect();
+        if texts.is_empty() {
+            return Err("中に、元を書いてください".into());
+        }
+        let mut values: Vec<Value> = Vec::new();
+        for t in &texts {
+            values.push(r.text(t, &Env::new()).map_err(|e| match e {
+                Halt::Rough(why) if !why.contains('√') => format!("{} は、多項式でも数の組でも行列でもないので、まだ張る空間を計算できません", plain(t)),
+                e => e.text(),
+            })?);
+        }
+        if let ([v], true) = (values.as_slice(), texts.len() == 1 && !texts[0].contains('⟦')) {
+            if let (Shape::Mat(..), Some(g)) = (v.shape, v.grid()) {
+                values = (0..g.cols).map(|j| Value::of_grid(&Grid::new(g.rows, 1, g.column(j)))).collect();
+            }
+        }
+        let kind = self.smallest(&r, &values)?;
+        let rows = values.iter().map(|v| numbers(&r, &kind, v)).collect::<Result<_, _>>()?;
+        Ok((Field(None), kind, rows))
+    }
+
+    /// 元の並びを全部含む、いちばん狭い全体の空間
+    fn smallest(&self, r: &Reader, values: &[Value]) -> Result<Kind, String> {
+        let shapes: Vec<Shape> = values.iter().filter(|v| !v.is_zero() || v.shape != Shape::Num).map(|v| v.shape).collect();
+        let vars: std::collections::BTreeSet<u32> = values.iter().flat_map(|v| &v.items).flat_map(|p| p.vars()).collect();
+        let complex = vars.contains(&UNIT);
+        let letters: Vec<u32> = vars.into_iter().filter(|v| *v != UNIT).collect();
+        let Some(first) = shapes.first() else { return Ok(Kind::Null) };
+        if shapes.iter().any(|s| s != first) {
+            return Err("元の種類か、成分の数がそろっていません".into());
+        }
+        Ok(match (*first, letters.as_slice()) {
+            (Shape::Num, []) if complex => Kind::Complex(1),
+            (Shape::Num, []) => Kind::Tuple(1),
+            (Shape::Num, [t]) if !complex => {
+                let deg = values.iter().flat_map(|v| v.items[0].0.keys()).map(|m| m.first().map_or(0, |x| x.1)).max().unwrap_or(0);
+                Kind::Poly(r.name(*t), deg as usize)
+            }
+            (Shape::Vec(n), []) if complex => Kind::Complex(n),
+            (Shape::Vec(n), []) => Kind::Tuple(n),
+            (Shape::Mat(a, b), []) if !complex => Kind::Matrix(a, b),
+            (_, l) if !l.is_empty() => return Err(format!("{} が決まっていません", l.iter().map(|v| crate::expand::screen_name(&r.name(*v))).collect::<Vec<_>>().join("・"))),
+            _ => return Err("複素数の成分の行列は、まだ使えません".into()),
+        })
+    }
+
+    /// $\{v\}$
+    fn point(&self, text: &str) -> Result<Space, String> {
+        let (field, kind, rows) = self.listed_elements(text)?;
+        let [v] = rows.as_slice() else { return Err("元を 1 つだけ書いてください".into()) };
+        let n = kind.dim();
+        moved(Space { field, span: Span::zero(n), kind, shift: None, over: None }, Some(v.clone()))
+    }
+
+    /// 空間 `s` の中の元として読む（広い方の空間にそろえて返す）
+    pub fn vector(&self, text: &str, s: &Space) -> Result<(Vec<Rat>, Space), String> {
+        let r = Reader::new(self);
+        r.size.set(Some(match &s.kind { Kind::Matrix(m, _) => *m, k => k.dim() }));
+        let v = r.text(text, &Env::new()).map_err(Halt::text)?;
+        if let Ok(c) = numbers(&r, &s.kind, &v) {
+            let c = big(c.into_iter().map(|x| s.field.reduce(x)).collect::<Option<Vec<_>>>())?;
+            return Ok((c, s.clone()));
+        }
+        let kind = self.smallest(&r, std::slice::from_ref(&v))?;
+        let c = numbers(&r, &kind, &v)?;
+        let n = kind.dim();
+        let p = Space { field: Field(None), kind, span: Span::zero(n), shift: Some(c), over: None };
+        let (p, s) = unify(&p, s)?;
+        Ok((p.shift.unwrap_or_default(), s))
+    }
+
+    /// $\{(x,y,z)\in V\mid 1\ 次の等式\}$。等式でない・1 次でない条件なら None
+    fn set_builder(&self, t: &str) -> Read<Space> {
+        let Some(inner) = t.strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄')) else { return Ok(None) };
+        let Some(sides) = split_outside(inner, '∣') else { return Ok(None) };
+        let [head, cond] = sides.as_slice() else { return Ok(None) };
+        let head = tidy(&head.text);
+        let letters: Option<Vec<String>> = match head.strip_prefix('(').and_then(|h| h.strip_suffix(')')) {
+            Some(h) => split_args(h).and_then(|v| v.iter().map(|a| named_text(&a.text)).collect()),
+            None => named_text(&head).map(|n| vec![n]),
+        };
+        let (Some(letters), Some(conds)) = (letters, maps::conditions(&cond.text)) else { return Ok(None) };
+        let mut ambient: Option<Space> = None;
+        let mut equations: Vec<(String, String)> = Vec::new();
+        for c in &conds {
+            if let Some((l, range)) = c.split_once('∈').filter(|(l, _)| tidy(l) == head) {
+                let _ = l;
+                let boxes = split_outside(range, '×').unwrap_or_default();
+                let s = if boxes.iter().all(|b| matches!(b.text.trim(), "[-∞,∞]" | "(-∞,∞)" | "ℝ")) { Some(Space::whole(Field(None), Kind::Tuple(boxes.len()))) } else { self.space(range)? };
+                let Some(s) = s.filter(Space::plain) else { return Ok(None) };
+                ambient = Some(s);
+                continue;
+            }
+            if c.contains(['∈', '<', '>', '≤', '≥', '≠', '∧', '∨', '⇒']) {
+                return Ok(None);
+            }
+            let parts: Vec<String> = split_outside(c, '=').unwrap_or_default().into_iter().map(|a| a.text).collect();
+            if parts.len() < 2 {
+                return Ok(None);
+            }
+            equations.extend(parts.windows(2).map(|w| (w[0].clone(), w[1].clone())));
+        }
+        let guesses: Vec<Space> = match ambient {
+            Some(a) => vec![a],
+            None if letters.len() > 1 => vec![Space::whole(Field(None), Kind::Tuple(letters.len()))],
+            // {c | c₁v₁ + c₂v₂ = 0}: 使っている成分の、いちばん大きい番号
+            None => {
+                let used = super::words(&cond.text).iter().filter_map(|w| w.strip_prefix(letters[0].as_str())?.trim_start_matches('_').parse::<usize>().ok()).max();
+                match used { Some(n) if n > 1 && n < 60 => vec![Space::whole(Field(None), Kind::Tuple(n))], _ => return Ok(None) }
+            }
+        };
+        let Some(a) = guesses.into_iter().next() else { return Ok(None) };
+        let n = a.kind.dim();
+        let mut r = Reader::new(self);
+        r.free = false;
+        r.size.set(Some(match &a.kind { Kind::Matrix(m, _) => *m, _ => n }));
+        let coords: Vec<Poly> = (0..n as u32).map(|k| Poly::var(COORD + k)).collect();
+        let Some((v, arg)) = maps::element(&r, &a.kind, &coords) else { return Ok(None) };
+        let mut env = Env::new();
+        if let [one] = letters.as_slice() {
+            env.insert(one.clone(), Letter { value: v, arg });
+        } else {
+            if letters.len() != v.items.len() {
+                return Ok(None);
+            }
+            for (l, p) in letters.iter().zip(&v.items) {
+                env.insert(l.clone(), Letter { value: Value::num(p.clone()), arg: None });
+            }
+        }
+        // 多項式の変数は、束縛する字として使える
+        if let (Kind::Poly(t, _), false) = (&a.kind, letters.len() > 1) {
+            env.entry(t.clone()).or_insert(Letter { value: Value::num(Poly::var(r.var(t))), arg: None });
+        }
+        let (mut rows, mut right) = (Vec::new(), Vec::new());
+        for (x, y) in &equations {
+            let d = match r.text(x, &env).and_then(|p| p.plus(r.text(y, &env)?, true)) {
+                Ok(d) => d,
+                Err(Halt::Rough(_)) => return Ok(None),
+                Err(e) => return if super::worded_space(t) || arg.is_some() { Err(e.text()) } else { Ok(None) },
+            };
+            for p in d.items.iter().flat_map(|p| p.split(&|v| v < COORD).into_values()) {
+                let mut row = vec![Rat::ZERO; n];
+                let mut constant = Rat::ZERO;
+                for (m, x) in &p.0 {
+                    let x = a.field.reduce(*x).ok_or("分母が 0 になる係数があります")?;
+                    match m.as_slice() {
+                        [] => constant = x,
+                        [(v, 1)] => row[(v - COORD) as usize] = x,
+                        _ if x.is_zero() => {}
+                        _ => return Ok(None),
+                    }
+                }
+                rows.push(row);
+                right.push(fieldnum::elimination::Arith::neg(&a.field, &constant));
+            }
+        }
+        let f = a.field;
+        let span = big(big(Span::vanishing(&f, &rows, n))?.meet(&f, &a.span))?;
+        let out = a.with(span);
+        if right.iter().all(|x| x.is_zero()) {
+            return Ok(Some(out));
+        }
+        if !a.is_whole() {
+            return Ok(None);
+        }
+        let s = big(solve(&f, &Grid::new(rows.len(), n, rows.concat()), &Grid::new(right.len(), 1, right)))?;
+        match s.particular {
+            // 空集合は、空間ではない
+            None => Ok(None),
+            Some(x) => moved(out, Some(x.a)).map(Some),
+        }
+    }
+
+    /// 線型写像の文: 写像の名前・行列の式・合成 $S\circ T$（写像も行列でもなければ None）
+    pub fn operator(&self, text: &str) -> Read<Operator> {
+        let t = tidy(text);
+        if let Some(inner) = unwrapped(&t) {
+            return self.operator(&inner);
+        }
+        let parts = cuts(&t, &['∘']);
+        if parts.len() > 1 {
+            let mut out: Option<Operator> = None;
+            for (_, p) in &parts {
+                let Some(b) = self.operator(p)? else { return Ok(None) };
+                out = Some(match out {
+                    None => b,
+                    Some(a) => {
+                        if a.linear.from.dim() != b.linear.to.dim() {
+                            return Err(format!("{} は合成できません（終域と始域が違う）", plain(&t)));
+                        }
+                        let matrix = big(times(&a.linear.field, &a.linear.matrix, &b.linear.matrix))?;
+                        Operator { linear: Linear { matrix, to: a.linear.to, ..b.linear }, domain: b.domain }
+                    }
+                });
+            }
+            return Ok(out);
+        }
+        // Λ^k T
+        if let Some((k, rest)) = t.strip_prefix("{Lambda}^").and_then(argument) {
+            let Some(o) = self.operator(&rest)? else { return Ok(None) };
+            let k = self.whole_number(&k)?;
+            let l = o.linear;
+            let size = |n: usize| Kind::Wedge(Box::new(Kind::Tuple(n)), k).dim();
+            if l.matrix.rows.max(l.matrix.cols) > 12 || size(l.matrix.rows) * size(l.matrix.cols) > 4000 {
+                return Err(BIG.into());
+            }
+            let ring = super::Checked::new(l.field);
+            let a = fieldnum::exterior::Matrix::new((0..l.matrix.rows).map(|i| l.matrix.row(i).to_vec()).collect(), l.matrix.cols);
+            let c = big(ring.done(fieldnum::exterior::compound(&ring, &a, k, 4000)))?;
+            let matrix = Grid::new(c.rows.len(), c.cols, c.rows.concat());
+            return Ok(Some(Operator { linear: Linear { field: l.field, from: Kind::Wedge(Box::new(l.from), k), to: Kind::Wedge(Box::new(l.to), k), matrix }, domain: None }));
+        }
+        if let Some(name) = named_text(&t) {
+            if self.params.contains_key(&name) && !self.known(&name) {
+                return Ok(None);
+            }
+            if let Some(m) = self.map(&name)? {
+                return match m.read_linear(self) {
+                    Ok(l) => Ok(Some(Operator { linear: l.clone(), domain: (!m.from.is_whole()).then(|| m.from.clone()) })),
+                    Err(e) => Err(format!("{} は、{}", shown_name(&name), e.text())),
+                };
+            }
+        }
+        // 行列の式（写像の名前は、その行列）。大きさの分からない I は、使っている写像・行列に合わせる
+        let mut r = Reader::new(self);
+        r.free = false;
+        let mut used: Option<std::rc::Rc<maps::Map>> = None;
+        for w in super::words(&t) {
+            if let Some(m) = if self.is_map(&w) || self.function(&w).is_some() { self.map(&w)? } else { None } {
+                r.size.set(Some(m.from.kind.dim()));
+                used = Some(m);
+            } else if let Some(g) = self.constant(&w).and_then(|c| r.text(&c, &Env::new()).ok()).and_then(|v| v.grid()).filter(|g| g.cols > 1) {
+                r.size.set(Some(g.rows));
+            }
+        }
+        let v = match r.text(&t, &Env::new()) {
+            Ok(v) => v,
+            Err(Halt::Cannot(_)) if used.is_none() && super::words(&t).iter().any(|w| !self.known(w) && !self.params.contains_key(w)) => return Ok(None),
+            // 虚部 Im(sin a) など
+            Err(Halt::Rough(_)) if used.is_none() && !t.contains('⟦') && !super::words(&t).iter().any(|w| self.constant(w).is_some_and(|c| c.contains('⟦'))) => return Ok(None),
+            Err(e) => return Err(e.text()),
+        };
+        // 点や数は、写像ではない（1 列の行列と書いたものは写像）
+        if matches!(v.shape, Shape::Vec(_)) && used.is_none() && !t.contains('⟦') && !super::words(&t).iter().any(|w| self.constant(w).is_some_and(|c| c.contains('⟦'))) {
+            return Ok(None);
+        }
+        if v.shape == Shape::Num && used.is_none() && !t.contains('⟦') {
+            return Ok(None);
+        }
+        let g = v.grid().ok_or("行列の成分は、数にしてください")?;
+        let (from, to) = match &used {
+            Some(m) if m.from.kind.dim() == g.cols && m.to.kind.dim() == g.rows => (m.from.kind.clone(), m.to.kind.clone()),
+            _ => (Kind::Tuple(g.cols), Kind::Tuple(g.rows)),
+        };
+        Ok(Some(Operator { linear: Linear { field: Field(None), from, to, matrix: g }, domain: None }))
+    }
+
+    /// 自分で決めた空間 $V=(\mathbb R_{>0},\oplus,\odot)$ の次元
+    pub(super) fn custom_dim(&self, text: &str) -> Result<Option<usize>, String> {
+        let Some(name) = named_text(&unwrapped(text).unwrap_or_else(|| text.to_string())) else { return Ok(None) };
+        let (Some(o), true) = (&self.custom, self.constant(&name).is_some_and(|t| t.contains(",⊕,⊙)"))) else { return Ok(None) };
+        match super::custom::examine(o, self.params).1 {
+            Some((n, _)) => Ok(Some(n)),
+            None => Err(format!("{} は、法則が全部は確かめられないので、次元を言えません（{0} の行を見てください）", shown_name(&name))),
+        }
+    }
+
+    /// 基底の文 `((1,1),(1,-1))`・`(1,t,t^2)`・名前・列が基底の行列。`kind` の空間での座標
+    pub fn basis(&self, text: &str, field: Field, kind: &Kind) -> Result<Vec<Vec<Rat>>, String> {
+        let t = tidy(text);
+        let named = named_text(&t);
+        let source = match &named {
+            Some(n) => match self.constant(n) {
+                Some(s) => s,
+                // 標準の基底 E・𝓔
+                None if matches!(n.as_str(), "E" | "cal_E" | "cal_S") => return Ok(Span::whole(&field, kind.dim()).basis),
+                None => return Err(format!("基底 {} が決まっていません（{0} = ((1, 1), (1, −1)) のような行を足してください）", shown_name(n))),
+            },
+            None => t.clone(),
+        };
+        if let Some(n) = named_text(&source).filter(|n| self.constant(n).is_some()) {
+            let _ = n;
+            return self.basis(&source, field, kind);
+        }
+        let cs: Vec<char> = source.chars().collect();
+        let list = matches!(cs.first(), Some('(' | '[' | '⦃')) && matching(&cs, 0) == Some(cs.len() - 1);
+        let r = Reader::new(self);
+        r.size.set(Some(match kind { Kind::Matrix(m, _) => *m, k => k.dim() }));
+        let coords = |v: &Value| -> Result<Vec<Rat>, String> { big(numbers(&r, kind, v)?.into_iter().map(|x| field.reduce(x)).collect::<Option<Vec<_>>>()) };
+        if list {
+            let inner: String = cs[1..cs.len() - 1].iter().collect();
+            let parts = split_args(&inner).unwrap_or_default();
+            // 1 次元の空間の基底 (3)、多項式の基底 (1,t,t²)、組の並び
+            return parts.iter().map(|p| coords(&r.text(&p.text, &Env::new()).map_err(Halt::text)?)).collect();
+        }
+        let v = r.text(&source, &Env::new()).map_err(Halt::text)?;
+        let g = v.grid().filter(|_| matches!(v.shape, Shape::Mat(..))).ok_or_else(|| format!("{} を、基底の並びとして読めません", plain(text)))?;
+        (0..g.cols).map(|j| coords(&Value::of_grid(&Grid::new(g.rows, 1, g.column(j))))).collect()
+    }
+}
+
+/// 元の座標（数だけ）
+pub(super) fn numbers(r: &Reader, kind: &Kind, v: &Value) -> Result<Vec<Rat>, String> {
+    let c = maps::coordinates(r, kind, v).ok_or_else(|| format!("{} は、{} の元ではありません", say::value_text(r, v), say::kind_text(kind, Field(None))))?;
+    c.iter().map(Poly::number).collect::<Option<_>>().ok_or_else(|| format!("{} に、決まっていない文字があります", say::value_text(r, v)))
+}
+
+/// 平行移動を付ける（基底で割った余りにそろえる）
+pub(super) fn moved(s: Space, shift: Option<Vec<Rat>>) -> Result<Space, String> {
+    let shift = match shift {
+        None => None,
+        Some(v) => Some(big(s.span.residue(&s.field, &v))?).filter(|v| v.iter().any(|x| !x.is_zero())),
+    };
+    Ok(Space { shift, ..s })
+}
+
+/// 平行移動した空間どうしの共通部分
+fn affine_meet(a: &Space, b: &Space) -> Read<Space> {
+    let f = a.field;
+    let n = a.kind.dim();
+    let mut rows = Vec::new();
+    let mut right = Vec::new();
+    for s in [a, b] {
+        for w in big(s.span.annihilator(&f))?.basis {
+            let v = s.shift.clone().unwrap_or_else(|| vec![Rat::ZERO; n]);
+            right.push(big(fieldnum::subspace::apply(&f, &Grid::new(1, n, w.clone()), &v))?[0]);
+            rows.push(w);
+        }
+    }
+    let out = a.with(big(a.span.meet(&f, &b.span))?);
+    if rows.is_empty() {
+        return Ok(Some(out));
+    }
+    let s = big(solve(&f, &Grid::new(rows.len(), n, rows.concat()), &Grid::new(right.len(), 1, right)))?;
+    match s.particular {
+        None => Err("共通部分は空集合です".into()),
+        Some(x) => moved(out, Some(x.a)).map(Some),
+    }
+}

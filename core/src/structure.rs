@@ -141,6 +141,7 @@ pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
         Shape::Family => spaces::family(row, k, s, &name)?,
         Shape::Relation => relations::relation(row, k, s, &name)?,
         Shape::Action => maps::action(row, k, s, &name)?,
+        Shape::Linear => crate::space::custom::scene(s, &name, row.params)?,
     };
     mark_def_line(shown, None);
     crate::algebra::note_algebra(k);

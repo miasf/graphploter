@@ -12,6 +12,7 @@
 //! `fieldnum::matrices`（特異値・固有値・直交化の段）。
 
 mod figure;
+pub(crate) mod spaces;
 mod stages;
 mod stretch;
 pub(crate) mod values;

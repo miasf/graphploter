@@ -220,7 +220,10 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     used.extend(crate::value_logic::heads::counting(src, rows));
     let from = lettered.as_deref().unwrap_or(src);
     // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
-    let out = match crate::axioms::open(from, rows, params)? {
+    let axioms = crate::axioms::open(from, rows, params)?;
+    // 部分空間・空間の間の写像（文書 37 の LN5）を、数・行列・ふつうの集合の文に
+    let spaces = crate::space::open(axioms.as_deref().unwrap_or(from), rows, params)?.or(axioms);
+    let out = match spaces {
         None => textbook(from, rows, params)?,
         Some(read) => Some(textbook(&read, rows, params)?.unwrap_or(read)),
     };

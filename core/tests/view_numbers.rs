@@ -369,9 +369,9 @@ fn named_sets_are_drawn_and_usable() {
     assert_eq!(dots(&s.scene(2)).len(), 4);
     assert_eq!([3, 4, 6, 7].map(|k| s.kind(k).contains("真")), [true, false, false, true]);
     assert_eq!(ends(&s.scene(5), Role::Open), [O]);
-    // 4 次元の名前は、行は描けないが、所属には使える
+    // 4 次元の名前は、図は無いが次元を言う（文書 37 の LN5）。所属にも使える
     let s = cube(&["A=ℝ^(4)", "(1,2,3,4)∈A"], 3.0);
-    assert!(s.error(0).contains("4 次元") && s.kind(1).contains("真"));
+    assert!(s.kind(0).contains("4 次元の空間") && s.kind(1).contains("真"));
     // 名前だけの行の見た目は、定義の行の印に従う
     let mut s = saved(&["A=ℝ", "A"], 3.0);
     assert!(!matches!(s.read(1).unwrap().plot, Plot::Scene(_)));

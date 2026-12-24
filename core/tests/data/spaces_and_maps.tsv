@@ -1,0 +1,150 @@
+# 文書 37（docs/plan-linear-algebra.md）の LN5: 空間と写像の、答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。次元・成分・名前・基底を変え、真の例とほぼ同じ数の偽の例を入れてある
+1	次元	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U\cap W)=1	真	(1, −1, 0) の直線
+2	次元	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U\cap W)=0	偽	3 次元の中の 2 つの平面
+3	次元	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U+W)=3	真	
+4	次元	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U+W)=4	偽	次元の和は 4 だが、重なりが 1
+5	次元の公式	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U+W)=\dim U+\dim W-\dim(U\cap W)	真	
+6	次元の公式	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\dim(U+W)=\dim U+\dim W	偽	重なりを 2 回数えている
+7	次元の公式	P=\operatorname{span}\{(1,2,0,1)\};;Q=\operatorname{span}\{(0,1,1,0),(1,0,0,0)\};;\dim(P+Q)=\dim P+\dim Q	真	4 次元の中の直線と平面。重なりは 0
+8	次元の公式	P=\operatorname{span}\{(1,3,2,1)\};;Q=\operatorname{span}\{(0,1,1,0),(1,1,0,1)\};;\dim(P+Q)=\dim P+\dim Q	偽	(1,3,2,1) = 2(0,1,1,0) + (1,1,0,1)
+9	等しい空間	U=\operatorname{span}\{(1,2),(3,6)\};;W=\operatorname{span}\{(-2,-4)\};;U=W	真	基底が違っても同じ直線
+10	等しい空間	U=\operatorname{span}\{(1,2),(3,5)\};;W=\operatorname{span}\{(-2,-4)\};;U=W	偽	U は平面の全部
+11	等しい空間	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\operatorname{span}\{(1,1,2),(1,-1,0)\};;U=W	真	和と差
+12	等しい空間	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\operatorname{span}\{(1,1,2),(1,-1,1)\};;U=W	偽	(1,−1,1) は U の外
+13	含む	U=\operatorname{span}\{(1,1,0)\};;W=\operatorname{span}\{(1,0,0),(0,1,0)\};;U\subseteq W	真	
+14	含む	U=\operatorname{span}\{(1,1,0)\};;W=\operatorname{span}\{(1,0,0),(0,1,0)\};;W\subseteq U	偽	
+15	含む	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;(2,3,5)\in U	真	2 + 3 = 5
+16	含む	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;(2,3,4)\in U	偽	
+17	含む	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;(2,3,4)\notin U	真	
+18	含む	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;(2,3,5)\notin U	偽	
+19	直和	U=\operatorname{span}\{(1,1)\};;W=\operatorname{span}\{(1,-1)\};;U\oplus W=\mathbb R^2	真	
+20	直和	U=\operatorname{span}\{(1,1)\};;W=\operatorname{span}\{(2,2)\};;U\oplus W=\mathbb R^2	偽	同じ直線
+21	直和	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;L=\operatorname{span}\{(1,1,1)\};;\mathbb R^3=U\oplus L	真	1 + 1 ≠ 1
+22	直和	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;\mathbb R^3=U\oplus W	偽	和は全部だが、重なる
+23	和	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;W=\{(x,y,z)\in\mathbb R^3\mid x+y+z=0\};;U+W=\mathbb R^3	真	直和でなくてもよい
+24	和	U=\operatorname{span}\{(1,0,1)\};;W=\operatorname{span}\{(0,1,1)\};;U+W=\mathbb R^3	偽	平面だけ
+25	商	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;\dim(\mathbb R^3/U)=1	真	
+26	商	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;\dim(\mathbb R^3/U)=2	偽	3 − 2
+27	商	V=\mathbb R^4;;U=\operatorname{span}\{(1,1,1,1)\};;\dim(V/U)=\dim V-\dim U	真	
+28	商	V=\mathbb R^4;;U=\operatorname{span}\{(1,1,1,1)\};;\dim(V/U)=\dim V	偽	
+29	商	U=\operatorname{span}\{(1,1)\};;(3,1)+U=(5,3)+U	真	差は (2, 2)
+30	商	U=\operatorname{span}\{(1,1)\};;(3,1)+U=(5,2)+U	偽	差は (2, 1)
+31	核と像	T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,y-z);;\operatorname{Im}T=\mathbb R^2	真	
+32	核と像	T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,2x+2y);;\operatorname{Im}T=\mathbb R^2	偽	直線 b = 2a だけ
+33	核と像	T:\mathbb R^2\to\mathbb R^3,\ (x,y)\mapsto(x,y,x+y);;\ker T=\{0\}	真	
+34	核と像	T:\mathbb R^2\to\mathbb R^3,\ (x,y)\mapsto(x-y,2y-2x,0);;\ker T=\{0\}	偽	(1, 1) が 0 へ
+35	核と像	T(x,y,z)=(x+y,y-z);;\ker T=\operatorname{span}\{(1,-1,-1)\}	真	
+36	核と像	T(x,y,z)=(x+y,y-z);;\ker T=\operatorname{span}\{(1,-1,1)\}	偽	T(1,−1,1) = (0,−2)
+37	次元定理	T(x,y,z)=(x+y,y-z);;\dim\ker T+\dim\operatorname{Im}T=3	真	
+38	次元定理	T(x,y,z)=(x+y,y-z);;\dim\ker T+\dim\operatorname{Im}T=2	偽	始域の次元は 3
+39	核と像	A=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix};;\ker A=\operatorname{span}\{(1,-2,1)\}	真	
+40	核と像	A=\begin{pmatrix}1&2&3\\4&5&6\\7&8&10\end{pmatrix};;\ker A=\operatorname{span}\{(1,-2,1)\}	偽	行列式は −3
+41	核と像	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\operatorname{Im}A=\operatorname{span}\{(1,2)\}	真	
+42	核と像	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\operatorname{Im}A=\operatorname{span}\{(2,1)\}	偽	それは行の向き
+43	逆像	T(x,y,z)=(x+y,y-z);;T^{-1}(\{(3,1)\})=(2,1,0)+\ker T	真	T(2,1,0) = (3,1)
+44	逆像	T(x,y,z)=(x+y,y-z);;T^{-1}(\{(3,1)\})=(1,1,0)+\ker T	偽	T(1,1,0) = (2,1)
+45	逆像	S(x,y)=(x+y,2x+2y);;(1,2)\in\operatorname{Im}S	真	
+46	逆像	S(x,y)=(x+y,2x+2y);;(1,1)\in\operatorname{Im}S	偽	
+47	同型	T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,y-z);;\mathbb R^3/\ker T\simeq\operatorname{Im}T	真	準同型定理
+48	同型	T:\mathbb R^3\to\mathbb R^2,\ (x,y,z)\mapsto(x+y,y-z);;\ker T\simeq\operatorname{Im}T	偽	1 次元と 2 次元
+49	いろいろな空間	\dim_{\mathbb R}\mathbb C=2	真	
+50	いろいろな空間	\dim_{\mathbb C}\mathbb C=2	偽	1
+51	いろいろな空間	\dim_{\mathbb R}\mathbb C^3=6	真	
+52	いろいろな空間	\dim_{\mathbb C}\mathbb C^3=6	偽	3
+53	いろいろな空間	\dim\mathbb R[t]_{\le2}=3	真	1, t, t²
+54	いろいろな空間	\dim\mathbb R[t]_{\le2}=2	偽	
+55	いろいろな空間	\dim\mathbb R[x]_{<4}=4	真	次数は 3 まで
+56	いろいろな空間	\dim\mathbb R[x]_{<4}=5	偽	
+57	いろいろな空間	\dim M_{2,3}(\mathbb R)=6	真	
+58	いろいろな空間	\dim M_{2,3}(\mathbb R)=5	偽	
+59	いろいろな空間	\dim\mathbb F_5^3=3	真	
+60	いろいろな空間	\dim\mathbb F_5^3=125	偽	それは元の数
+61	多項式の空間	U=\{p\in\mathbb R[t]_{\le3}\mid p(1)=0\};;\dim U=3	真	条件 1 本
+62	多項式の空間	U=\{p\in\mathbb R[t]_{\le3}\mid p(1)=0,\ p'(1)=0\};;\dim U=3	偽	2
+63	多項式の空間	U=\{p\in\mathbb R[t]_{\le3}\mid p(1)=0\};;t^3-t\in U	真	
+64	多項式の空間	U=\{p\in\mathbb R[t]_{\le3}\mid p(1)=0\};;t^3+t\in U	偽	値は 2
+65	多項式の空間	W=\{q\in\mathbb R[t]_{\le2}\mid\int_0^1q(t)\,dt=0\};;W=\operatorname{span}\{2t-1,3t^2-1\}	真	
+66	多項式の空間	W=\{q\in\mathbb R[t]_{\le2}\mid\int_0^1q(t)\,dt=0\};;W=\operatorname{span}\{t,t^2\}	偽	積分は 1/2 と 1/3
+67	行列の空間	S=\{A\in M_2(\mathbb R)\mid A^{\mathsf T}=A\};;\dim S=3	真	対称
+68	行列の空間	S=\{A\in M_2(\mathbb R)\mid A^{\mathsf T}=-A\};;\dim S=3	偽	交代は 1
+69	行列の空間	S=\{A\in M_3(\mathbb R)\mid A^{\mathsf T}=A\};;K=\{A\in M_3(\mathbb R)\mid A^{\mathsf T}=-A\};;M_3(\mathbb R)=S\oplus K	真	6 + 3
+70	行列の空間	S=\{A\in M_2(\mathbb R)\mid\operatorname{tr}A=0\};;K=\{A\in M_2(\mathbb R)\mid A^{\mathsf T}=A\};;M_2(\mathbb R)=S\oplus K	偽	対称でトレース 0 の行列がある
+71	写像の線型性	D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le2},\ p\mapsto p';;\operatorname{Im}D=\mathbb R[t]_{\le2}	真	微分は全射
+72	写像の線型性	D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le3},\ p\mapsto p';;\operatorname{Im}D=\mathbb R[t]_{\le3}	偽	終域を広げると t³ に届かない
+73	写像の核	D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le2},\ p\mapsto p';;\ker D=\operatorname{span}\{1\}	真	定数
+74	写像の核	D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le1},\ p\mapsto p'';;\ker D=\operatorname{span}\{1\}	偽	1 と t
+75	写像の核	T:M_2(\mathbb R)\to\mathbb R,\ A\mapsto\operatorname{tr}A;;\dim\ker T=3	真	
+76	写像の核	T:M_2(\mathbb R)\to M_2(\mathbb R),\ A\mapsto A^{\mathsf T};;\dim\ker T=3	偽	転置は単射
+77	写像の核	I:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto\int_0^1p(t)\,dt;;\dim\ker I=2	真	
+78	写像の核	I:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto\int_0^1p(t)\,dt;;\dim\ker I=1	偽	
+79	どんな元でも	\forall p,q\in\mathbb R[t]_{\le3}\left((p+q)'=p'+q'\right)	真	
+80	どんな元でも	\forall p,q\in\mathbb R[t]_{\le3}\left((pq)'=p'q'\right)	偽	p = q = t
+81	どんな元でも	D:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le3},\ p\mapsto tp';;\forall p,q\in\mathbb R[t]_{\le3}\left(D(p+q)=D(p)+D(q)\right)	真	
+82	どんな元でも	E:\mathbb R[t]_{\le3}\to\mathbb R[t]_{\le3},\ p\mapsto p+1;;\forall p,q\in\mathbb R[t]_{\le3}\left(E(p+q)=E(p)+E(q)\right)	偽	平行移動
+83	零化空間	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;U^\perp=\operatorname{span}\{(1,1,-1)\}	真	
+84	零化空間	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;U^\perp=\operatorname{span}\{(1,1,1)\}	偽	(1,0,1) との内積は 2
+85	零化空間	U=\operatorname{span}\{(1,2,3,4)\};;\dim U+\dim U^\perp=4	真	
+86	零化空間	U=\operatorname{span}\{(1,2,3,4)\};;\dim U=\dim U^\perp	偽	1 と 3
+87	零化空間	A=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;(\ker A)^\perp=\operatorname{Im}A^{\mathsf T}	真	行空間
+88	零化空間	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;(\ker A)^\perp=\ker A	偽	直交する 2 本
+89	表現行列	T(x,y)=(2x+y,x+2y);;B=((1,1),(1,-1));;[T]_{B}=\begin{pmatrix}3&0\\0&1\end{pmatrix}	真	固有ベクトルの基底
+90	表現行列	T(x,y)=(2x+y,x+2y);;B=((1,1),(1,0));;[T]_{B}=\begin{pmatrix}3&0\\0&1\end{pmatrix}	偽	(1,0) ↦ (2,1) = (1,1) + (1,0)
+91	表現行列	D:\mathbb R[t]_{\le2}\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(1,t,t^2);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}0&1&0\\0&0&2\end{pmatrix}	真	
+92	表現行列	D:\mathbb R[t]_{\le2}\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(t^2,t,1);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}0&1&0\\0&0&2\end{pmatrix}	偽	基底の順を替えると、列が入れ替わる
+93	表現行列	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;B=((1,1),(1,-1));;P^{-1}AP=[A]_{B}	真	
+94	表現行列	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;Q=\begin{pmatrix}1&0\\1&1\end{pmatrix};;B=((1,1),(1,-1));;Q^{-1}AP=[A]_{B}	偽	Q が違えば、終域の基底も違う
+95	座標	B=((1,1),(1,-1));;[(3,1)]_{B}=(2,1)	真	2(1,1) + (1,−1)
+96	座標	B=((1,1),(1,-1));;[(3,1)]_{B}=(3,1)	偽	それは標準の座標
+97	座標	\mathcal B=(1,t-1,(t-1)^2);;[t^2]_{\mathcal B}=(1,2,1)	真	t² = 1 + 2(t−1) + (t−1)²
+98	座標	\mathcal B=(1,t-1,(t-1)^2);;[t^2]_{\mathcal B}=(0,0,1)	偽	
+99	有限体	\dim\operatorname{span}_{\mathbb F_5}\{(1,2),(3,1)\}=1	真	(3,1) = 3(1,2)
+100	有限体	\dim\operatorname{span}\{(1,2),(3,1)\}=1	偽	ℝ の上では 2
+101	有限体	U=\{x\in\mathbb F_2^3\mid x_1+x_2+x_3=0\};;(1,1,0)\in U	真	
+102	有限体	U=\{x\in\mathbb F_2^3\mid x_1+x_2+x_3=0\};;(1,1,1)\in U	偽	3 = 1
+103	有限体	U=\operatorname{span}_{\mathbb F_3}\{(1,1,1)\};;W=\{x\in\mathbb F_3^3\mid x_1+x_2+x_3=0\};;U\subseteq W	真	3 = 0
+104	有限体	U=\operatorname{span}_{\mathbb F_5}\{(1,1,1)\};;W=\{x\in\mathbb F_5^3\mid x_1+x_2+x_3=0\};;U\subseteq W	偽	3 ≠ 0
+105	一次関係	R=\{c\in\mathbb R^3\mid c_1(1,0)+c_2(0,1)+c_3(1,1)=0\};;R=\operatorname{span}\{(1,1,-1)\}	真	
+106	一次関係	R=\{c\in\mathbb R^3\mid c_1(1,0)+c_2(0,1)+c_3(2,1)=0\};;R=\operatorname{span}\{(1,1,-1)\}	偽	(2,1,−1)
+107	外積	\dim\Lambda^2\mathbb R^4=6	真	
+108	外積	\dim\Lambda^3\mathbb R^4=6	偽	4
+109	外積	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\Lambda^2A=-2	真	行列式
+110	外積	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\Lambda^2A=2	偽	
+111	外積	A=\begin{pmatrix}1&0&2\\0&1&0\\0&3&1\end{pmatrix};;B=\begin{pmatrix}2&1&0\\0&1&1\\1&0&1\end{pmatrix};;\Lambda^2(AB)=\Lambda^2A\,\Lambda^2B	真	
+112	外積	A=\begin{pmatrix}1&0&2\\0&1&0\\0&3&1\end{pmatrix};;B=\begin{pmatrix}2&1&0\\0&1&1\\1&0&1\end{pmatrix};;\Lambda^2(A+B)=\Lambda^2A+\Lambda^2B	偽	
+113	テンソル積	\dim(\mathbb R^2\otimes\mathbb R^3)=6	真	
+114	テンソル積	\dim(\mathbb R^2\otimes\mathbb R^3)=5	偽	それは直和
+115	双対	V=\mathbb R[t]_{\le2};;\dim V^*=3	真	
+116	双対	V=\mathbb R[t]_{\le2};;\dim V^*=2	偽	
+117	写した先	T(x,y,z)=(x+y,y-z);;U=\operatorname{span}\{(1,0,0),(1,-1,-1)\};;T(U)=\operatorname{span}\{(1,0)\}	真	2 本目は核
+118	写した先	T(x,y,z)=(x+y,y-z);;U=\operatorname{span}\{(1,0,0),(0,0,1)\};;T(U)=\operatorname{span}\{(1,0)\}	偽	平面の全部
+119	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\begin{pmatrix}3\\1\end{pmatrix}=1	真	6 − 5
+120	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\begin{pmatrix}1\\3\end{pmatrix}=1	偽	2 − 15
+121	双対	\psi(x,y)=2x-5y;;\psi\begin{pmatrix}3\\1\end{pmatrix}=1	真	書き方が違っても同じ写像
+122	双対	V=\mathbb R^2;;\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\in V^*	真	
+123	双対	V=\mathbb R^2;;\varphi\begin{pmatrix}x\\y\end{pmatrix}=x^2+y;;\varphi\in V^*	偽	線型でない
+124	双対	V=\mathbb R^2;;f(x,y)=x+1;;f\in V^*	偽	f(0) = 1
+125	双対	V=\mathbb R^2;;f(x,y)=x+1;;f\notin V^*	真	
+126	双対	V=\mathbb R^3;;g(x,y)=x+y;;g\in V^*	偽	ℝ² の上の写像
+127	双対	V=\mathbb R^3;;V^*=\operatorname{Hom}(V,\mathbb R)	真	
+128	双対	V=\mathbb R^3;;V^*=\operatorname{Hom}(\mathbb R,\mathbb R)	偽	3 次元と 1 次元
+129	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;T\in\operatorname{Hom}(\mathbb R^3,\mathbb R^2)	真	
+130	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;T\in\operatorname{Hom}(\mathbb R^2,\mathbb R^3)	偽	向きが逆
+131	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;\ker T=\operatorname{span}\{(1,-1,-1)\}	真	
+132	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\ker\varphi=\operatorname{span}\{(2,5)\}	偽	核は (5, 2)
+133	双対	P=\mathbb R[t]_{\le2};;E:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto p(2);;E\in P^*	真	値を取る写像は線型
+134	双対	P=\mathbb R[t]_{\le2};;E:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto p(2)^2;;E\in P^*	偽	
+135	行列の空間	C=\{X\in M_2(\mathbb R)\mid X\begin{pmatrix}0&1\\0&0\end{pmatrix}=\begin{pmatrix}0&1\\0&0\end{pmatrix}X\};;\dim C=2	真	I と N の 1 次結合
+136	行列の空間	C=\{X\in M_2(\mathbb R)\mid X\begin{pmatrix}1&0\\0&1\end{pmatrix}=\begin{pmatrix}1&0\\0&1\end{pmatrix}X\};;\dim C=2	偽	全部の行列と交換する
+137	行列の空間	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\in M_2(\mathbb R)	真	
+138	行列の空間	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\in M_{2,3}(\mathbb R)	偽	2×2
+139	写像のべき	V=\mathbb R[t]_{\le2};;D:V\to V,\ p\mapsto p';;D^3=O	真	3 回微分すると 0
+140	写像のべき	V=\mathbb R[t]_{\le2};;D:V\to V,\ p\mapsto p';;D^2=O	偽	t² が 2 になる
+141	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;\dim V=1	真	
+142	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;2\odot3=6	偽	3² = 9
+143	有限体	T:\mathbb F_5^2\to\mathbb F_5^2,\ (x,y)\mapsto(x+2y,3x+y);;\ker T=\{0\}	偽	行列式は 1 − 6 = 0
+144	有限体	T:\mathbb F_7^2\to\mathbb F_7^2,\ (x,y)\mapsto(x+2y,3x+y);;\ker T=\{0\}	真	行列式は −5 ≠ 0
+145	写した先	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;U=\operatorname{span}\{(1,1)\};;A(U)=\operatorname{span}\{(1,0)\}	真	影
+146	写した先	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;U=\operatorname{span}\{(1,1)\};;A(U)=U	偽	
+147	どんな元でも	\forall p\in\mathbb R[t]_{\le1}\left(p(t+1)-p(t)=p'(t)\right)	真	1 次式なら、差が傾き
+148	どんな元でも	\forall p\in\mathbb R[t]_{\le2}\left(p(t+1)-p(t)=p'(t)\right)	偽	p = t² で 2t + 1 と 2t

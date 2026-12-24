@@ -129,7 +129,7 @@ pub fn auto_counted(r: &Relation) -> bool {
 /// 定義の行 `name` の「写像か」の帯を、頼み `spec` に従って作る。`view` は画面 [横の最小, 最大, 縦の最小, 最大]
 pub fn show(name: Option<&str>, spec: Option<Spec>, params: &Params, view: [f64; 4]) -> Counted {
     let mut out = Counted::default();
-    let Some(r) = name.and_then(crate::relation::of) else { return out };
+    let Some(r) = name.filter(|n| !crate::space::defines(n)).and_then(crate::relation::of) else { return out };
     if r.left.vars.len() != 1 || r.right.vars.len() != 1 {
         return out;
     }

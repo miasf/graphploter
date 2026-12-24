@@ -95,6 +95,8 @@ pub(crate) enum Shape {
     Family,
     /// 作用 $(G,X,\cdot)$
     Action,
+    /// 和と定数倍を自分で決めた、ℝ の上の空間 $(V,\oplus,\odot)$（文書 37 の LN5。答えは `space/custom.rs`）
+    Linear,
 }
 
 impl Shape {
@@ -185,6 +187,8 @@ pub(crate) struct Lines<'a> {
     texts: BTreeMap<String, String>,
     /// `x≼y⇔…`・`a H b⇔…` で決めた関係の名前
     relations: Vec<String>,
+    /// 行 `x⊕y=xy`・`a⊙x=x^(a)` で決めた ⊕・⊙（組の行の成分に書いたときだけ使う。ほかの行の ⊕・⊙ は論理のまま）
+    signs: BTreeMap<char, OpDef>,
 }
 
 /// 順序の記号（台の後ろに書く。`K=(D,≼)`）
@@ -284,9 +288,15 @@ fn is_word(t: &str) -> bool {
 
 impl<'a> Lines<'a> {
     pub fn read(lines: &[String], params: &'a Params) -> Lines<'a> {
-        let mut out = Lines { params, values: BTreeMap::new(), arity: BTreeMap::new(), tables: BTreeMap::new(), texts: BTreeMap::new(), relations: Vec::new() };
+        let mut out = Lines { params, values: BTreeMap::new(), arity: BTreeMap::new(), tables: BTreeMap::new(), texts: BTreeMap::new(), relations: Vec::new(), signs: BTreeMap::new() };
         for l in lines {
             let l = l.trim();
+            if l.contains(['⊕', '⊙']) {
+                if let Some((c, None, op)) = out.operation_of(l, &['⊕', '⊙']) {
+                    out.signs.entry(c).or_insert(op);
+                    continue;
+                }
+            }
             if let Some(name) = related(l) {
                 out.texts.entry(name.clone()).or_insert(l.to_string());
                 out.relations.push(name);
@@ -370,6 +380,10 @@ impl<'a> Lines<'a> {
         let own = |form| Some(Carrier { text: t.clone(), named: false, form });
         if depth > 8 {
             return None;
+        }
+        // (0,∞) は、書き並べた 2 つの元ではない
+        if braces(&t).and_then(split_args).is_some_and(|v| v.len() == 2 && v[1].text.trim() == "∞") {
+            return Some(Carrier { text: text.trim().to_string(), named: false, form: Form::Infinite });
         }
         if let Some(inner) = braces(&t).filter(|_| !opens(&t)) {
             return match split_outside(inner, '∣') {
@@ -495,6 +509,19 @@ impl<'a> Lines<'a> {
             Source { name: name.clone(), shape, carrier: Some(carrier.clone()), from, ..Source::default() }
         };
         let finite = matches!(carrier.form, Form::Listed(_) | Form::Set { .. });
+        // 和と定数倍: 定数倍 a⊙x の 1 つ目の文字が、和 x⊕y の文字でない（x⊙y の形なら積）
+        if let ([p, m], false) = (&parts[1..], finite) {
+            if let (Some(OpDef::Rule(add, sum)), Some(OpDef::Rule(act, scaled))) = (self.op(p), self.op(m)) {
+                let of = |v: &Vec<Vec<String>>| v.iter().flatten().cloned().collect::<Vec<_>>();
+                let point = |n: &String| add.iter().flatten().any(|m| m == n) || "xyzuvwpq".contains(n.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_'));
+                if add.len() == 2 && act.len() == 2 && act[0].len() == 1 && !point(&act[0][0]) && act[1].len() == add[0].len() && of(&act)[1..].iter().all(point) {
+                    let ops = BTreeMap::from([(Role::And, OpDef::Rule(add.clone(), sum)), (Role::Or, OpDef::Rule(act.clone(), scaled))]);
+                    let mut made = Source { ops, ..new(Shape::Linear, &[]) };
+                    made.from.extend([p.trim().to_string(), m.trim().to_string()]);
+                    return Some((name.clone(), Ok(made)));
+                }
+            }
+        }
         let made = match &parts[1..] {
             [r] => {
                 if let Some(text) = self.relation(r) {
@@ -545,6 +572,9 @@ impl<'a> Lines<'a> {
         let t = text.trim();
         let mut cs = t.chars();
         if let (Some(c), None) = (cs.next(), cs.next()) {
+            if let Some(op) = self.signs.get(&c) {
+                return Some(op.clone());
+            }
             if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
@@ -735,7 +765,12 @@ impl<'a> Lines<'a> {
 
     /// 演算の行 `x∧_(D)y=gcd(x,y)`・`¬_(D)x=30/x`・`x⋆y=max(0,x+y-1)`: 演算の記号・代数の名前・演算
     pub fn operation(&self, line: &str) -> Option<(char, Option<String>, OpDef)> {
-        if !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔', '⊞', '⊠']) {
+        self.operation_of(line, &['⋆', '⊗', '⊓', '⊔', '⊞', '⊠'])
+    }
+
+    /// `own`: 添字が無くても、演算の定義と読む記号
+    fn operation_of(&self, line: &str, own: &[char]) -> Option<(char, Option<String>, OpDef)> {
+        if !line.contains(own) && !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔', '⊞', '⊠']) {
             return None;
         }
         let toks = tokenize(line).ok()?;
@@ -792,7 +827,7 @@ impl<'a> Lines<'a> {
         match (&of, c) {
             (Some(_), _) if Role::of(c).is_some() => {}
             // 添字の無い記号は、x⋆y=1 のような等式と見分ける: 右辺が左辺の文字の式で、左辺の文字がスライダーでない
-            (None, '⋆' | '⊗' | '⊓' | '⊔' | '⊞' | '⊠') => {
+            (None, c) if own.contains(&c) => {
                 let uses = toks[eq + 1..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if names.contains(&v)));
                 let single = !toks[eq + 1..].iter().any(|t| matches!(t.tok, Tok::Rel(_)));
                 if !uses || !single || names.iter().any(|n| self.params.contains_key(*n) || n.starts_with(char::is_uppercase)) {

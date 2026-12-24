@@ -9,6 +9,7 @@
 
 import { RAW, discreteTokens } from './discreteText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
+import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
@@ -1159,7 +1160,17 @@ function convertRow(latex: string): string {
   const before = setsOfSets
   setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
-    return convertLatex(latex)
+    return (vectorMap(latex) ? spaceRow(latex, convertLatex) : null) ?? convertLatex(spaceNotation(latex))
+  } catch (e) {
+    // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
+    let own: string | null = null
+    try {
+      own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null
+    } catch {
+      // 初めの誤りの文の方が、何が読めないかを言っている
+    }
+    if (own === null) throw e
+    return own
   } finally {
     setsOfSets = before
   }

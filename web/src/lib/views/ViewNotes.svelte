@@ -44,8 +44,11 @@
   /** 条件で写像を決める行（使うだけの行は、説明が 1 行に収まるので、高さを取らない） */
   const conditionRow = $derived(scene?.feature === 'condition_maps' && !!item.def)
 
-  /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` のときだけ） */
-  function hold(node: HTMLElement, on: boolean) {
+  /** スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
+  const heldRow = $derived(conditionRow ? 'condition' : scene?.feature === 'subspaces' && item.usedParams.length > 0 ? item.latex : '')
+
+  /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` が空でないときだけ。`on` が変わったら忘れる） */
+  function hold(node: HTMLElement, on: string) {
     let [width, tallest] = [0, 0]
     const look = () => {
       if (!on) return
@@ -59,10 +62,10 @@
     const watch = new ResizeObserver(look)
     watch.observe(node)
     return {
-      update(next: boolean) {
+      update(next: string) {
+        if (next !== on) [tallest, node.style.minHeight] = [0, '']
         on = next
-        if (!on) [tallest, node.style.minHeight] = [0, '']
-        else look()
+        look()
       },
       destroy: () => watch.disconnect(),
     }
@@ -89,7 +92,7 @@
 </script>
 
 <!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
-<div use:hold={conditionRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
+<div use:hold={heldRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
 {#if scene}
   {#if !item.error}
     {#each scene.notes as note, n (n)}

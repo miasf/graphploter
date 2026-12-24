@@ -1,0 +1,436 @@
+//! 空間の言葉のうち、値が数・行列・ふつうの集合になるものを、その文に書き直す（文書 37 の LN5）。書き直した後は、今までの道が計算して描く。
+//!
+//! | 書き方 | 書き直した文 |
+//! |---|---|
+//! | `@dim (U∩W)` | `1` |
+//! | `{repr}(T,B,C)`・`@class(T,B)`（B が基底のとき） | `⟦…⟧`（元なら座標の組） |
+//! | `{Lambda}^(2)A` | `⟦…⟧`（小行列式の行列） |
+//! | `@det T`・`@rank T`（T は写像） | `@det ⟦…⟧` |
+//! | 定義の行 `U=@ker T` | `U=@span(…)`・`U=⦃(x,y,z)∣…⦄` |
+
+use fieldnum::elimination::Grid;
+use fieldnum::multilinear::Rat;
+use fieldnum::subspace::{coordinates, represent};
+
+use super::element::Reader;
+use super::read::{big, numbers, unwrapped};
+use super::{definition, maps, named_text, plain, say, shown_name, tidy, words, worded_space, Def, Field, Kind, Space, World};
+use crate::views::{matching, split_args, written};
+
+/// 分数の文（計算エンジンの文。式の中でも 1 つの値に読める形）
+fn fraction(r: &Rat) -> String {
+    let body = if r.d == 1 { format!("{}", r.n) } else { format!("{}/{}", r.n, r.d) };
+    if r.n < 0 || r.d != 1 { format!("({body})") } else { body }
+}
+
+pub(super) fn matrix_text(g: &Grid<Rat>) -> String {
+    if g.rows * g.cols == 1 {
+        return fraction(&g.a[0]);
+    }
+    let row = |i: usize| g.row(i).iter().map(fraction).collect::<Vec<_>>().join(",");
+    format!("⟦{}⟧", (0..g.rows).map(row).collect::<Vec<_>>().join(";"))
+}
+
+fn tuple_text(v: &[Rat]) -> String {
+    let t: Vec<String> = v.iter().map(fraction).collect();
+    if t.len() == 1 { t[0].clone() } else { format!("({})", t.join(",")) }
+}
+
+/// 平面・空間の部分空間（平行移動つき）を、条件で書いた集合の文に
+///
+/// `loose`: スライダーがあるときは、0・1 の係数も書く（動かしている間、式の形が変わらないように）
+fn set_text(s: &Space, loose: bool) -> Option<String> {
+    let n = if let (Kind::Tuple(n @ 2..=3), None, None) = (&s.kind, s.field.0, &s.over) { *n } else { return None };
+    let names = &["x", "y", "z"][..n];
+    let eqs = s.span.annihilator(&s.field)?.basis;
+    if eqs.is_empty() {
+        return Some(format!("ℝ^({n})"));
+    }
+    let conds: Vec<String> = eqs
+        .iter()
+        .map(|w| {
+            let left: Vec<String> = w.iter().zip(names).filter(|(c, _)| loose || !c.is_zero()).map(|(c, x)| if *c == Rat::ONE && !loose { x.to_string() } else { format!("{}{x}", fraction(c)) }).collect();
+            let right = s.shift.as_ref().and_then(|v| fieldnum::subspace::apply(&s.field, &Grid::new(1, n, w.clone()), v)).map_or(Rat::ZERO, |v| v[0]);
+            format!("({}={})", left.join("+"), fraction(&right))
+        })
+        .collect();
+    Some(format!("⦃({})∣{}⦄", names.join(","), conds.join("∧")))
+}
+
+/// 平面・空間の部分空間を `@span(…)` の文に
+fn span_text(s: &Space) -> Option<String> {
+    let n = if let (Kind::Tuple(n @ 2..=3), None, true) = (&s.kind, s.field.0, s.plain()) { *n } else { return None };
+    let v: Vec<String> = if s.span.basis.is_empty() { vec![tuple_text(&vec![Rat::ZERO; n])] } else { s.span.basis.iter().map(|b| tuple_text(&say::cleared(b, s.field))).collect() };
+    Some(format!("@span({})", v.join(",")))
+}
+
+/// 値にする印
+const MARKS: &[&str] = &["@dim", "{repr}", "@class", "{Lambda}^", "@det", "@tr", "@rank"];
+
+/// 印の後ろの、1 つの空間・写像の文の終わり
+fn operand(cs: &[char], mut k: usize) -> usize {
+    let at = |k: usize, w: &str| cs[k.min(cs.len())..].iter().collect::<String>().starts_with(w);
+    let group = |k: usize| if matches!(cs.get(k), Some('(' | '⦃' | '⟦')) { matching(cs, k).map(|e| e + 1) } else { None };
+    // ker・Im の後ろは、行列の式 A^T B・A−2I でなく、積まで
+    let mut product = false;
+    loop {
+        // 頭に付く名前
+        loop {
+            while cs.get(k) == Some(&' ') {
+                k += 1;
+            }
+            if at(k, "@ker") {
+                k += 4;
+                product = true;
+            } else if at(k, "Im") && !cs.get(k + 2).is_some_and(|c| c.is_alphanumeric()) {
+                k += 2;
+                product = true;
+            } else if let Some(w) = ["{scalars}", "{Lambda}^", "{ann}"].iter().find(|w| at(k, w)) {
+                k += w.chars().count();
+                while cs.get(k) == Some(&' ') {
+                    k += 1;
+                }
+                if *w != "{ann}" {
+                    k = group(k).unwrap_or(k + 1);
+                }
+            } else {
+                break;
+            }
+        }
+        // 本体
+        let mut first = true;
+        while first || product && cs.get(k).is_some_and(|c| c.is_alphabetic() || matches!(c, '(' | '{' | '⟦' | '∘')) {
+            first = false;
+            if cs.get(k) == Some(&'∘') {
+                k += 1;
+            }
+            if at(k, "@span") {
+                k += 5;
+            }
+            if let Some(e) = group(k) {
+                k = e;
+            } else {
+                match cs.get(k) {
+                    Some('{') => k = cs[k..].iter().position(|c| *c == '}').map_or(cs.len(), |j| k + j + 1),
+                    Some(_) => k += 1,
+                    None => return cs.len(),
+                }
+                while cs.get(k).is_some_and(|c| c.is_ascii_digit()) {
+                    k += 1;
+                }
+                if cs.get(k) == Some(&'_') {
+                    k += 1;
+                    match group(k) {
+                        Some(e) => k = e,
+                        None => while cs.get(k).is_some_and(|c| c.is_ascii_digit()) { k += 1; },
+                    }
+                }
+                // T(U)・M_2(ℝ)・{polys}(…)
+                if let Some(e) = group(k).filter(|_| !product) {
+                    k = e;
+                }
+            }
+            while cs.get(k) == Some(&'^') {
+                match group(k + 1) {
+                    Some(e) => k = e,
+                    None => return k,
+                }
+                // T^{-1}(S)
+                if let Some(e) = group(k).filter(|_| !product) {
+                    k = e;
+                }
+            }
+        }
+        match cs.get(k) {
+            Some('∩' | '⊗' | '×') => k += 1,
+            Some('/') if !cs.get(k + 1).is_none_or(|c| c.is_ascii_digit()) && !at(k + 1, "@dim") && !at(k + 1, "(@dim") => k += 1,
+            _ => return k,
+        }
+    }
+}
+
+impl World<'_> {
+    /// 今までの道が答える形（写像の名前の無い ker A・Im A・数の組の span）か
+    pub(super) fn ordinary(&self, text: &str) -> bool {
+        let t = unwrapped(&tidy(text)).unwrap_or_else(|| tidy(text));
+        let head = t.starts_with("@ker") || t.starts_with("Im") || t.starts_with("@span");
+        if !head || super::read::cuts(&t, &['+', '-', '⊕', '∩', '/', '⊗', '×', '=']).len() > 1 && !t.starts_with("@ker") {
+            return false;
+        }
+        if self.uses_map(&t) || t.contains("{polys}") || t.contains("{Lambda}") {
+            return false;
+        }
+        if !t.starts_with("@span") {
+            return super::read::cuts(&t, &['+', '⊕', '∩', '/', '⊗']).len() == 1;
+        }
+        // 多項式・行列の span は、今までの道には無い
+        let inner = t.strip_prefix("@span").and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).unwrap_or("");
+        split_args(inner).unwrap_or_default().iter().all(|a| {
+            let a = a.text.trim();
+            let text = named_text(a).and_then(|n| self.constant(&n)).unwrap_or_else(|| a.to_string());
+            text.starts_with('(') && split_args(text.trim_start_matches('(').trim_end_matches(')')).is_some_and(|v| v.len() > 1) || text.starts_with('⟦') && !(text.contains(',') && text.contains(';')) || a.starts_with("{vec_")
+        })
+    }
+
+    /// `Im`・`@ker` のほかに空間の言葉が無く、空間の間の写像（宣言した写像・2 変数以上の関数）も使わない行か
+    pub(super) fn shared(&self, line: &str) -> bool {
+        (line.contains("Im") || line.contains("@ker"))
+            && !["@span", "@dim", "{polys}", "{scalars}", "{Lambda}", "{vec_F}", "{Hom}", "{repr}", "{ann}", "≃", "≅", "ℝ^("].iter().any(|w| line.contains(w))
+            && !words(line).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey()) || self.function(w).is_some_and(|f| f.0.len() > 1))
+    }
+
+    /// 写像の名前（線型かどうかは見ない）を使っているか
+    pub(super) fn uses_map(&self, text: &str) -> bool {
+        words(text).iter().any(|w| self.is_map(w) || self.function(w).is_some())
+    }
+
+    /// 平面の部分空間だけの行（今までの `modal/plane.rs` が、√2 の入った向きでも答える）
+    pub(super) fn planar(&self, line: &str) -> bool {
+        if self.uses_map(line) || line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
+            return false;
+        }
+        // 点を足した行 (3,1)+U は、ここの平行移動
+        let mut rest = line.to_string();
+        while let Some(at) = rest.find("@span") {
+            let cs: Vec<char> = rest[at + 5..].trim_start().chars().collect();
+            let Some(end) = matching(&cs, 0) else { return false };
+            rest = format!("{}{}", &rest[..at], cs[end + 1..].iter().collect::<String>());
+        }
+        if rest.contains(',') && !rest.contains("L=") && !rest.contains("⦃") {
+            return false;
+        }
+        let two = |t: &str| {
+            let spans: Vec<&str> = t.split("@span").skip(1).collect();
+            spans.iter().all(|s| {
+                let cs: Vec<char> = s.trim_start().chars().collect();
+                let Some(end) = matching(&cs, 0) else { return false };
+                let inner: String = cs[1..end].iter().collect();
+                split_args(&inner).is_some_and(|v| {
+                    v.iter().all(|a| {
+                        let a = a.text.trim().to_string();
+                        let t = named_text(&a).and_then(|n| self.constant(&n)).unwrap_or(a);
+                        t.strip_prefix('(').and_then(|t| t.strip_suffix(')')).and_then(split_args).is_some_and(|v| v.len() == 2) || t.starts_with('⟦') && t.matches(';').count() == 1 && !t.contains(',')
+                    })
+                })
+            })
+        };
+        let names = self.reach(line);
+        let spaces: Vec<String> = names.iter().filter_map(|n| self.constant(n)).filter(|t| worded_space(t)).collect();
+        (line.contains("@span") || !spaces.is_empty()) && two(line) && spaces.iter().all(|t| t.trim_start().starts_with("@span") && two(t)) && !names.iter().any(|n| self.is_map(n))
+            && names.iter().filter(|n| self.constant(n).is_some()).all(|n| spaces.contains(&self.constant(n).unwrap_or_default()) || !line_uses(line, n))
+    }
+
+    /// 一覧の行 `l` の書き直し（変わらなければ None、ほかの行に渡せない行は空）
+    pub(super) fn listed(&self, l: &str) -> Option<String> {
+        if let Some((name, d)) = maps::declaration(l).filter(|(_, d)| d.spacey()) {
+            let m = self.map(&name).ok().flatten()?;
+            let plane = |s: &Space| matches!(s.kind, Kind::Tuple(_)) && s.field.0.is_none();
+            if d.rule.is_empty() || !plane(&m.from) || !plane(&m.to) {
+                return Some(String::new());
+            }
+            let vars: Vec<String> = d.vars.iter().map(|v| written(v)).collect();
+            return Some(format!("{}({})={}", written(&name), vars.join(","), d.rule));
+        }
+        if let Some((name, Def::Value(right))) = definition(l) {
+            if self.constant(&name).as_deref() == Some(&right) && self.strict(&right) {
+                if let Ok(Some(s)) = self.space(&right) {
+                    let loose = !self.params.is_empty();
+                    let flat = matches!(s.kind, Kind::Tuple(2));
+                    if flat && right.starts_with("@span") {
+                        return None;
+                    }
+                    let text = if flat { span_text(&s).filter(|_| !s.is_whole()).or_else(|| set_text(&s, loose)) } else { set_text(&s, loose) };
+                    return Some(text.map_or(String::new(), |t| format!("{}={t}", written(&name))));
+                }
+                // 今までの道が読む行（√2 の入った向きの直線など）
+                if right.starts_with("@span") {
+                    return None;
+                }
+            }
+        }
+        self.values(l).ok().flatten()
+    }
+
+    /// 数・行列になる書き方を書き直した文（変わらなければ None）
+    pub(super) fn values(&self, line: &str) -> Result<Option<String>, String> {
+        // 定義の行 `U=@ker T`・名前だけの行 `U` は、張る空間の行の図で描く
+        if let Some((name, Def::Value(right))) = definition(line) {
+            if self.constant(&name).as_deref() == Some(&right) && self.strict(&right) && !self.ordinary(&right) || self.constant(&name).as_deref() == Some(&right) && right.starts_with("@ker") {
+                let s = match self.space(&right) {
+                    // 分数で書けない成分（cos 1・π）の張る空間は、今までの道が答える
+                    Err(_) if right.starts_with("@span") => return Ok(None),
+                    s => s?,
+                };
+                if let Some(t) = s.as_ref().and_then(span_text) {
+                    return Ok(Some(format!("{}={t}", written(&name))));
+                }
+            }
+            if right.starts_with("Im") && self.constant(&name).as_deref() == Some(&right) {
+                if let Some(t) = self.space(&right)?.as_ref().and_then(span_text) {
+                    return Ok(Some(format!("{}={t}", written(&name))));
+                }
+            }
+        } else if let Some(n) = named_text(line).filter(|n| self.constant(n).is_some_and(|t| self.strict(&t) && !t.starts_with('⦃'))) {
+            if !self.planar(line) {
+                return Ok(self.named(&n)?.as_ref().and_then(span_text));
+            }
+        }
+        let bracket = line.contains('[') && self.uses_map(line);
+        if !MARKS.iter().any(|m| line.contains(m)) && !bracket {
+            return Ok(None);
+        }
+        let mut cs: Vec<char> = tidy(line).chars().collect();
+        let mut k = 0;
+        let mut changed = false;
+        while k < cs.len() {
+            let here: String = cs[k..cs.len().min(k + 10)].iter().collect();
+            // 標準の基底での行列 [T]・[S∘T]
+            if bracket && cs[k] == '[' {
+                if let Some(end) = matching(&cs, k) {
+                    let inner: String = cs[k + 1..end].iter().collect();
+                    let o = if inner.contains([',', '∣', '=']) || !words(&inner).iter().any(|w| self.is_map(w) || self.function(w).is_some_and(|f| f.0.len() > 1)) || Reader::new(self).text(&inner, &Default::default()).is_ok_and(|v| inner.contains('(') && !matches!(v.shape, super::element::Shape::Mat(..))) { None } else { self.operator(&inner).ok().flatten() };
+                    if let Some(o) = o {
+                        let new: Vec<char> = matrix_text(&o.linear.matrix).chars().collect();
+                        let size = new.len();
+                        cs.splice(k..=end, new);
+                        k += size;
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
+            let Some(mark) = MARKS.iter().find(|m| here.starts_with(**m)) else {
+                k += 1;
+                continue;
+            };
+            let from = k + mark.chars().count();
+            let (end, new) = match *mark {
+                "{repr}" | "@class" => {
+                    let open = cs[from..].iter().position(|c| *c != ' ').map_or(from, |j| from + j);
+                    let Some(end) = (cs.get(open) == Some(&'(')).then(|| matching(&cs, open)).flatten() else {
+                        k = from;
+                        continue;
+                    };
+                    let inner: String = cs[open + 1..end].iter().collect();
+                    let args: Vec<String> = split_args(&inner).unwrap_or_default().into_iter().map(|a| a.text).collect();
+                    let new = if *mark == "{repr}" { self.represented(&args).map(Some)? } else { self.class(&args)? };
+                    (end + 1, new)
+                }
+                "{Lambda}^" => {
+                    let end = operand(&cs, k);
+                    let text: String = cs[k..end].iter().collect();
+                    let new = if self.space(&text).is_ok_and(|s| s.is_some()) { None } else { self.operator(&text)?.map(|o| matrix_text(&o.linear.matrix)) };
+                    (end, new)
+                }
+                "@dim" => {
+                    let end = operand(&cs, from);
+                    let text: String = cs[from..end].iter().collect();
+                    let new = if self.ordinary(&text) { None } else if let Some(n) = self.custom_dim(&text)? { Some(n.to_string()) } else { self.space(&text)?.map(|s| s.dim().to_string()) };
+                    (end, new)
+                }
+                _ => {
+                    let end = operand(&cs, from);
+                    let text: String = cs[from..end].iter().collect();
+                    let name = named_text(&unwrapped(&text).unwrap_or(text));
+                    let new = match name.filter(|n| self.is_map(n) || self.function(n).is_some_and(|f| f.0.len() > 1)) {
+                        Some(n) => self.operator(&written(&n))?.map(|o| format!("{mark}{}", { let t = matrix_text(&o.linear.matrix); if t.starts_with('⟦') { t } else { format!("⟦{t}⟧") } })),
+                        None => None,
+                    };
+                    (end, new)
+                }
+            };
+            let Some(new) = new else {
+                k = from;
+                continue;
+            };
+            changed = true;
+            let new: Vec<char> = new.chars().collect();
+            let size = new.len();
+            cs.splice(k..end, new);
+            k += size;
+        }
+        Ok(changed.then(|| cs.into_iter().collect()))
+    }
+
+    /// $[a]_R$ の R が基底の並びのときだけ、表現行列・座標
+    fn class(&self, args: &[String]) -> Result<Option<String>, String> {
+        let [x, b] = args else { return Ok(None) };
+        let Some(text) = named_text(b).and_then(|n| self.constant(&n)) else { return Ok(None) };
+        // 基底の並び: 組の並び、多項式の並び、列が基底の行列
+        let cs: Vec<char> = text.chars().collect();
+        let list = matches!(cs.first(), Some('(' | '[' | '⦃')) && matching(&cs, 0) == Some(cs.len() - 1) && !text.contains(['∣', '∈']);
+        let vectors = list && split_args(&cs[1..cs.len() - 1].iter().collect::<String>()).is_some_and(|v| {
+            v.len() > 1 && v.iter().all(|a| {
+                let t = a.text.trim();
+                let t = named_text(t).and_then(|n| self.constant(&n)).unwrap_or_else(|| t.to_string());
+                t.starts_with(['(', '⟦'])
+            }) && !(text.starts_with('⦃') && self.relation_like(x))
+        });
+        if !vectors && !text.starts_with('⟦') {
+            // (1,t,t^2)
+            let r = Reader::new(self);
+            let poly = list && split_args(&cs[1..cs.len() - 1].iter().collect::<String>()).is_some_and(|v| v.iter().any(|a| r.text(&a.text, &Default::default()).is_ok_and(|v| v.items.iter().any(|p| p.number().is_none()))));
+            if !poly {
+                return Ok(None);
+            }
+        }
+        self.represented(args).map(Some)
+    }
+
+    /// 関係 $R=\{(1,1),(1,2)\}$ の同値類 $[1]_R$（中が数 1 つ）
+    fn relation_like(&self, x: &str) -> bool {
+        Reader::new(self).text(x, &Default::default()).is_ok_and(|v| v.items.len() == 1)
+    }
+
+    /// $[T]_{\mathcal C\leftarrow\mathcal B}$・$[v]_{\mathcal B}$（引数は、中身・始域の基底・終域の基底）
+    fn represented(&self, args: &[String]) -> Result<String, String> {
+        let (x, from, to) = match args {
+            [x, b] => (x, b, b),
+            [x, b, c] => (x, b, c),
+            _ => return Err("表現行列は [T]_{C ← B}、座標は [v]_B の形で書いてください".into()),
+        };
+        // 点・多項式は、1 列の行列でなく元と読む
+        let element = !self.uses_map(x) && Reader::new(self).text(x, &Default::default()).is_ok_and(|v| !matches!(v.shape, super::element::Shape::Mat(..)));
+        if let Some(o) = if element { None } else { self.operator(x)? } {
+            let l = &o.linear;
+            if o.domain.is_some() {
+                return Err("始域が部分空間の写像の表現行列は、まだ作れません".into());
+            }
+            if args.len() == 2 && l.from.dim() != l.to.dim() {
+                return Err(format!("{} は {} から {} への写像なので、[ ]_{{C ← B}} のように基底を 2 つ書いてください", plain(x), say::kind_text(&l.from, l.field), say::kind_text(&l.to, l.field)));
+            }
+            let (b, c) = (self.basis(from, l.field, &l.from)?, self.basis(to, l.field, &l.to)?);
+            return match big(represent(&l.field, &l.matrix, &b, &c))? {
+                Ok(g) => Ok(matrix_text(&g)),
+                Err(k) => Err(format!("{} は {} の基底ではありません（独立な元が {} 個要ります）", plain(if k == 0 { from } else { to }), say::kind_text(if k == 0 { &l.from } else { &l.to }, l.field), if k == 0 { l.from.dim() } else { l.to.dim() })),
+            };
+        }
+        // 元の座標: 基底が張る空間の中で
+        let r = Reader::new(self);
+        let (kind, field) = self.basis_kind(from)?;
+        let v = r.text(x, &Default::default()).map_err(super::element::Halt::text)?;
+        let v = big(numbers(&r, &kind, &v)?.into_iter().map(|x| field.reduce(x)).collect::<Option<Vec<_>>>())?;
+        let b = self.basis(from, field, &kind)?;
+        match big(coordinates(&field, &b, &v))? {
+            Ok(c) => Ok(tuple_text(&c)),
+            Err(true) => Err(format!("{} は独立でないので、座標が 1 つに決まりません", plain(from))),
+            Err(false) => Err(format!("{} は、{} の張る空間の元ではありません", plain(x), plain(from))),
+        }
+    }
+
+    /// 基底の並びの入る、いちばん狭い全体の空間
+    fn basis_kind(&self, text: &str) -> Result<(Kind, Field), String> {
+        let t = tidy(text);
+        let source = named_text(&t).and_then(|n| self.constant(&n)).unwrap_or(t);
+        let inner = if source.starts_with('⟦') { source.clone() } else { source.trim_start_matches(['⦃', '[']).trim_end_matches(['⦄', ']']).to_string() };
+        let inner = inner.strip_prefix('(').and_then(|s| s.strip_suffix(')')).filter(|_| matching(&inner.chars().collect::<Vec<_>>(), 0) == Some(inner.chars().count() - 1)).map(String::from).unwrap_or(inner);
+        // 組 1 つだけの基底 ((1,2)) は、もう外してある
+        let s = self.space(&format!("@span({inner})"))?.ok_or_else(|| format!("{} を、基底の並びとして読めません", shown_name(text)))?;
+        Ok((s.kind, s.field))
+    }
+}
+
+/// 行の文そのものに、その名前があるか
+fn line_uses(line: &str, name: &str) -> bool {
+    words(line).iter().any(|w| w == name)
+}
