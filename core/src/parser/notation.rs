@@ -559,7 +559,7 @@ impl Parser<'_> {
                 };
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 let body = self.term()?;
-                let var = named.unwrap_or_else(|| moving_letter(&body));
+                let var = named.unwrap_or_else(|| moving_letter(&body, self.names));
                 Ok(Some(Expr::Binder { op: name.into(), var, args: vec![set_value(set), measure], body: Box::new(body) }))
             }
             // 選んだ元の上限など: `@choicesup({zeta}) 項`・`@choicesup(c∈A) 項`・`@choicesup({zeta}_(k)∈[x_(k-1),x_(k)]) 項`
@@ -773,10 +773,12 @@ fn numbered(name: &str) -> Option<SetE> {
     crate::views::measure::numbered_set(head, &Expr::Num(digits.parse().ok()?))
 }
 
-/// 測度の積分の動く文字（書いていないとき）: 中身の x、無ければ中身にただ 1 つある座標・番号の文字、どちらも無ければ x
-fn moving_letter(body: &Expr) -> String {
+/// 測度の積分の動く文字（書いていないとき）: 中身の x、無ければ中身にただ 1 つある座標・番号の文字、どちらも無ければ x。
+/// 定義した名前 `names` は、関数か数で、動く文字ではない（$s(x)=x+3$ の $\int s\,d\lambda$）
+fn moving_letter(body: &Expr, names: &[String]) -> String {
     let mut vars = Vec::new();
     body.collect_vars(&mut vars);
+    vars.retain(|v| !names.contains(v));
     let plain: Vec<&String> = vars.iter().filter(|v| matches!(v.as_str(), "x" | "y" | "z" | "t" | "s" | "u" | "v" | "w" | "r" | "n" | "k" | "theta" | "omega")).collect();
     match plain.as_slice() {
         list if list.iter().any(|v| *v == "x") => "x".into(),
