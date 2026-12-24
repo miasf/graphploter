@@ -170,10 +170,29 @@ pub(crate) fn exact_table(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop
     Ok(crate::exact::matrix::EMat { rows: g.rows, cols: g.cols, a: g.a }.into_term())
 }
 
+/// 式が（定義をたどって）スライダー `name` を使うか
+fn depends(e: &Expr, name: &str, defs: &crate::expand::Defs, depth: usize) -> bool {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    used.iter().any(|v| {
+        v == name
+            || depth < 12
+                && match defs.get(v) {
+                    Some(crate::expand::Def::Value(e)) => depends(e, name, defs, depth + 1),
+                    _ => false,
+                }
+    })
+}
+
 /// 行列の式がちょうど 0 か（根号の式で確かめる。決められなければ None）。`Q^T Q = I` のように、小数では「ほとんど 0」としか言えない等式に
 pub(crate) fn vanishes(e: &Expr, params: &crate::eval::Params) -> Option<bool> {
     let defs = crate::expand::current_defs();
     let opened = super::matrix_rows::opened(e, params);
+    // 動かしている途中のスライダーの長い小数では、根号の中の約分に時間がかかるので、確かめない
+    let long = |v: f64| format!("{}", v.abs()).bytes().filter(u8::is_ascii_digit).skip_while(|b| *b == b'0').count() > 3;
+    if params.iter().any(|(n, v)| long(v.re) && depends(e, n, &defs, 0)) {
+        return None;
+    }
     let (t, _) = crate::exact::with_work_limit(300_000, || {
         let t = Converter::new(&defs, params).term(opened.as_ref().unwrap_or(e)).ok()?;
         let items = match t {

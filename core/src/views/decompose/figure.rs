@@ -57,22 +57,38 @@ pub(super) fn row(row: &Row, op: Op, names: &[String], task: &Task<Expr>, grids:
         out.note(if n == 3 && task.a.rows == 3 { "3D 表示にすると、段の図を描けます" } else { "段の図は、2×2 と 3×3 の行列だけ描きます" });
         return Ok(out);
     }
+    let mut parts = parts;
+    if op == Op::Svd && determinant(&parts[2]) < 0.0 {
+        // V が鏡映（裏返し）なら、U と V の終わりの列の符号を一緒に変えると、積は同じまま V が回転になる（平面の中で回して見せられる）
+        for m in [0, 2] {
+            (0..n).for_each(|i| parts[m].a[i * n + n - 1] *= -1.0);
+        }
+    }
+    let word = |m: &Matrix| if determinant(m) < 0.0 { "裏返して回す" } else { "回す" };
     let stages: Vec<(Matrix, String)> = if op == Op::Svd {
         vec![
             (parts[2].transpose(), format!("1. {}ᵀ で回す（向きだけが変わる）", name(2))),
             (parts[1].clone(), format!("2. {} で軸の向きに伸ばす（{} 倍）", name(1), (0..n).map(|k| format_number(parts[1].at(k, k))).collect::<Vec<_>>().join(" 倍と "))),
-            (parts[0].clone(), format!("3. {} で回す → A の行き先", name(0))),
+            (parts[0].clone(), format!("3. {} で{} → A の行き先", name(0), word(&parts[0]))),
         ]
     } else {
         vec![
             (parts[1].clone(), format!("1. {} で、直角に交わる向きに伸ばす", name(1))),
-            (parts[0].clone(), format!("2. {} で回す → A の行き先", name(0))),
+            (parts[0].clone(), format!("2. {} で{} → A の行き先", name(0), word(&parts[0]))),
         ]
     };
     // 目印: 特異値分解は V の列（最後に σU の列になる）、極分解は標準の向き
     let marks: Vec<Vec<f64>> = (0..n).map(|j| (0..n).map(|i| if op == Op::Svd { parts[2].at(i, j) } else { f64::from(u8::from(i == j)) }).collect()).collect();
     draw(row, &mut out, n, &stages, &marks);
     Ok(out)
+}
+
+fn determinant(m: &Matrix) -> f64 {
+    let v = |i: usize, j: usize| m.at(i, j);
+    if m.rows == 2 {
+        return v(0, 0) * v(1, 1) - v(0, 1) * v(1, 0);
+    }
+    v(0, 0) * (v(1, 1) * v(2, 2) - v(1, 2) * v(2, 1)) - v(0, 1) * (v(1, 0) * v(2, 2) - v(1, 2) * v(2, 0)) + v(0, 2) * (v(1, 0) * v(2, 1) - v(1, 1) * v(2, 0))
 }
 
 fn apply(m: &Matrix, v: &[f64]) -> Vec<f64> {

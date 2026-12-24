@@ -58,7 +58,7 @@ pub(crate) fn parts(line: &str) -> Option<Parts> {
         names.push(n.clone());
     }
     let args = scan.from(close + 3);
-    Some(Parts { op, names, call: format!("{{{}}}{args}", op.name()), args })
+    Some(Parts { op, names, call: format!("@{}{args}", op.name()), args })
 }
 
 /// 関数の並びに名前を付けた行 `P=@gramfunctions(…)`（書き直した後）の、名前と右辺

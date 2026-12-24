@@ -339,3 +339,58 @@ fn old_readings_stay() {
     // 4 つ以上の引数の括弧（関数を渡す定義があると、読み終わらずに落ちていた）
     look(&["H(f,g)=@int(t,-1,1)(f(t)g(t))", "M=max(1,2,3,4)", "y=2x"], &[], true).unwrap();
 }
+
+#[test]
+fn lengths_and_angles_of_ones_own() {
+    let value = |rows: &[&str]| {
+        let mut last = [rows[rows.len() - 1].to_string()];
+        let _d = graph_core::generic::install(&rows.join("\n"), &mut last, &Params::new()).unwrap();
+        graph_core::equation::eval_constant(&last[0])
+    };
+    let near = |rows: &[&str], w: f64| assert!((value(rows).unwrap() - w).abs() < 1e-12, "{rows:?} {:?}", value(rows));
+    let (g, h) = ("G=⟦2,1;1,2⟧", "H(x,y)=x^(T)Gy");
+    near(&[g, "@lpnorm((1,1),G)"], 6f64.sqrt());
+    near(&[g, h, "@lpnorm((1,1),H)"], 6f64.sqrt());
+    near(&[g, h, "sqrt(H((1,1),(1,1)))"], 6f64.sqrt());
+    // (1,0) と (0,1) は、この内積では cos θ = 1/2
+    near(&[g, h, "arccos(H((1,0),(0,1))/(@lpnorm((1,0),H)@lpnorm((0,1),H)))"], std::f64::consts::FRAC_PI_3);
+    // 今までの下付きは変えない
+    near(&["@lpnorm((1,-2),1)"], 3.0);
+    near(&["A=⟦1,2;3,4⟧", "@lpnorm(A,F)"], 30f64.sqrt());
+    assert!(value(&["G=⟦2,1;1,-2⟧", "@lpnorm((1,1),G)"]).unwrap_err().contains("内積になっていません"));
+    // 長さ 1 の点の曲線
+    assert_eq!(kind(&[g, "@lpnorm((x,y),G)=1"]), "陰関数");
+}
+
+#[test]
+fn pictures_with_few_numbers() {
+    let s = scene(&["c(i,j)=ij+1", "{lowrank}(c,1,6,8)"], true);
+    let cells = s.cells.as_ref().unwrap();
+    assert_eq!((cells.raster.w, cells.raster.h), (8, 6));
+    // ij + 1 は階数 2。2 つ足せば、もとの表に戻る（絵は下の行から: 左下は c(6,1) = 7、右上は c(1,8) = 9）
+    let s = scene(&["c(i,j)=ij+1", "{lowrank}(c,2,6,8)"], true);
+    let data = &s.cells.as_ref().unwrap().raster.data;
+    assert!((data[0] - 7.0).abs() < 1e-4 && (data[47] - 9.0).abs() < 1e-4, "{:?}", &data[..3]);
+    assert!(s.notes.iter().any(|n| n.contains("2 個でほとんどちょうど")) && s.notes[0].contains("28 個（もとの表は 48 個）"), "{:?}", s.notes);
+    assert!(s.check().is_ok());
+    assert!(error(&["c(i,j)=1/(i-3)", "{lowrank}(c,1,6,8)"]).contains("c(3, 1)"));
+    assert!(error(&["c(i)=i", "{lowrank}(c,1,6,8)"]).contains("行の番号と列の番号の関数"));
+}
+
+#[test]
+fn rounding_while_solving() {
+    let a = "A=⟦0.0001,1;1,1⟧";
+    let at = |e: &str| {
+        let p = Params::new();
+        let mut last = [e.to_string()];
+        let _d = graph_core::generic::install(&[a, e].join("\n"), &mut last, &p).unwrap();
+        let e = graph_core::parser::parse_with(e, &graph_core::expand::names()).unwrap();
+        let items = graph_core::expand::matrix_value(&e, &p).unwrap().unwrap().2;
+        graph_core::expand::numbers(&items, &p).unwrap()
+    };
+    // 3 桁では、割る数を選ばないと (0, 1)、選べば (1, 1)
+    assert_eq!(at("{roundsolve}(A,(1,2),3)"), [0.0, 1.0]);
+    assert_eq!(at("{pivotsolve}(A,(1,2),3)"), [1.0, 1.0]);
+    assert!(error(&[a, "{roundsolve}(A,(1,2),0)"]).contains("1 から 15 まで"));
+    assert!(error(&["{roundsolve}(⟦0,1;1,0⟧,(1,2),3)"]).contains("割る数が 0"));
+}

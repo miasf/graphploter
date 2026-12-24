@@ -75,10 +75,13 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if rank < short {
         out.note(format!("この表は、{rank} 個でほとんどちょうどに戻ります"));
     }
-    let last = rank.clamp(1, STAGES).max(shown.min(STAGES));
-    let mut stages: Vec<f64> = Vec::with_capacity((last + 1) * m * n);
-    (0..=last).for_each(|k| stages.extend(upside(&real(k))));
-    out.frames = Some(steps("k", (0..=last).map(|k| k as f64).collect(), shown.min(last), &stages, &paint, (0..=last).map(|k| format!("大きい方から {k} 個を足した絵")).collect()));
+    // k がスライダーなら、▶ はそちらに任せる（同じ k の棒が 2 本並ばないように）
+    if args[1].text.trim().parse::<f64>().is_ok() {
+        let last = rank.clamp(1, STAGES).max(shown.min(STAGES));
+        let mut stages: Vec<f64> = Vec::with_capacity((last + 1) * m * n);
+        (0..=last).for_each(|k| stages.extend(upside(&real(k))));
+        out.frames = Some(steps("k", (0..=last).map(|k| k as f64).collect(), shown.min(last), &stages, &paint, (0..=last).map(|k| format!("大きい方から {k} 個を足した絵")).collect()));
+    }
     let count = rank.max(shown).clamp(2, short.max(2)).min(short);
     out.graphs.push(MiniSeries {
         title: "1 つずつの大きさ（特異値）".into(),
