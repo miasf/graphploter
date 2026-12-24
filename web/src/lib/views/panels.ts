@@ -17,6 +17,7 @@ import ConvexityPanel from './ConvexityPanel.svelte'
 import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
+import DiscSettings from './DiscSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
@@ -85,6 +86,7 @@ export interface ViewPanels {
 
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
+  { feature: 'disc', settings: DiscSettings },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'random', settings: RandomSettings },
   { feature: 'data', settings: DataSettings },

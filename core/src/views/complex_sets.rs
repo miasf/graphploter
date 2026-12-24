@@ -81,7 +81,7 @@ pub(crate) fn later(src: &str) -> Later {
     Later(LATER.with(|c| c.replace(Some(names))))
 }
 
-fn is_later() -> bool {
+pub(super) fn is_later() -> bool {
     LATER.with(|c| c.borrow().is_some())
 }
 

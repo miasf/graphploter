@@ -560,6 +560,8 @@ impl Row<'_> {
                 Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻') => return Ok(Item::Stmt(self.text(a, b))),
                 // 収束・漸近の主張（f_n ⇉ f・f ∼ g・→）も文
                 Tok::Op(o) if matches!(o.as_str(), "asymp" | "unif" | "tends") => return Ok(Item::Stmt(self.text(a, b))),
+                // 条件「Σ … が収束」（文書 33 の TS4）
+                t if crate::parser::is_convergence(t) => return Ok(Item::Stmt(self.text(a, b))),
                 Tok::Var(n) if k > from && self.rels.contains(n) && !opens(&self.toks[k + 1].tok) && k + 1 < b => return Ok(Item::Stmt(self.text(a, b))),
                 _ => {}
             }

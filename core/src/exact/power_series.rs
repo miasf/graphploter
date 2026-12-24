@@ -99,7 +99,7 @@ fn growth(rest: &Term, k: &str) -> Option<Growth> {
 }
 
 /// 数の文: 分母の小さい分数・小さい整数の平方根はそのまま、ほかは小数
-fn number(v: f64) -> String {
+pub(super) fn number(v: f64) -> String {
     let square = (v * v).round();
     if (2.0..=100.0).contains(&square) && (v * v - square).abs() < 1e-11 * square && (v - v.round()).abs() > 1e-9 {
         return format!("{}√{square}", if v < 0.0 { "−" } else { "" });

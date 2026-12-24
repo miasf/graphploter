@@ -2113,7 +2113,8 @@ pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
         return Some(s);
     }
     // 定義の中の、漸化式の段 C_k（文書 26 の SN17）は、使う所で番号を値にする
-    defined_set(name).map(|s| crate::views::terms::open(crate::views::limits::open(crate::views::recursion::settled(s))))
+    let settled = |s| crate::views::disc::condition::settle_set(&s).unwrap_or(s);
+    defined_set(name).map(|s| crate::views::terms::open(crate::views::limits::open(crate::views::recursion::settled(settled(s)))))
 }
 
 fn defined_set(name: &str) -> Option<crate::parser::SetE> {
@@ -3499,7 +3500,11 @@ impl<'a> Expander<'a> {
                     Some(e) => Val::S(e),
                     None => Val::S(match self.matrix_tail(false, var, args.first(), body)? {
                         Some(v) => v,
-                        None => self.limit_value(op, var, args, body)?,
+                        // 部分和の極限で書いた級数 lim_{N→∞} Σ_{n=0}^{N} xⁿ は、∞ までの和と同じ（文書 33 の TS4。今までの道が断ったときだけ）
+                        None => match (self.limit_value(op, var, args, body), crate::views::disc::read::endless(e)) {
+                            (Err(why), Some((k, lo, inner))) => self.sum_or_prod(true, k, &[lo.clone(), Expr::Num(f64::INFINITY)], inner).map_err(|_| why)?,
+                            (v, _) => v?,
+                        },
                     }),
                 }
             }
@@ -4795,7 +4800,11 @@ impl<'a> Expander<'a> {
     /// 極限の値の式: 定数の極限はその値（判定できなければ誤り）、座標を使う極限は点ごとの極限の節（[`crate::pointwise::OP`]）
     fn limit_value(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         Ok(match self.limit_form(op, var, args, body, false)? {
-            LimitForm::Report(_, report) => Expr::Num(report.value()?),
+            // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
+            LimitForm::Report(_, report) => match report.value() {
+                Ok(v) => Expr::Num(v),
+                Err(why) => Expr::Num(crate::views::disc::read::tail_value(self, var, args, body).ok_or(why)?),
+            },
             LimitForm::Pointwise(node, _) => node,
             LimitForm::Vector(v) => vector_value(&v)?,
         })
@@ -5364,12 +5373,20 @@ impl<'a> Expander<'a> {
         let unsupported = |e: String| if coordinates { pointwise_body_error(LIMIT_INTEGRAL_SAMPLE) } else { e };
         if sequence || (indexed && point == f64::INFINITY) {
             let mut sample = |xs: &[f64]| self.limit_samples(&body, &local, xs);
-            return limit::sequence(&mut sample, var, graph, start)
-                .map(|(graph, mut report)| {
-                    limit::accelerate(&mut sample, &mut report);
-                    done((graph, report))
-                })
-                .map_err(unsupported);
+            let found = limit::sequence(&mut sample, var, graph, start).map(|(graph, mut report)| {
+                limit::accelerate(&mut sample, &mut report);
+                done((graph, report))
+            });
+            // 番号ごとの値で決まらない（|a_n/a_{n+1}| の a_n = 1/2ⁿ が 0 につぶれる）とき、約分した式で決まれば、その式で（文書 33 の TS4）
+            let lost = found.as_ref().map_or(true, |f| matches!(f, LimitForm::Report(_, r) if r.value().is_err()));
+            let opened = if lost { crate::views::disc::read::reduced(self, &body, &local) } else { None };
+            return match opened {
+                Some(b) => {
+                    let b = b.substitute(&|name| (name == local).then(|| Expr::Var(var.to_string())));
+                    self.limit_form(op, var, args, &b, graph)
+                }
+                None => found.map_err(unsupported),
+            };
         }
         // 標本が重いので、浅い所で値が決まれば深い所を計算せず、図の標本は残りの計算量に合わせて間引く（文書 2 の X4）
         let mut sampler = BodySampler { x: self, body: &body, vars: vec![local.as_str()] };
@@ -10660,7 +10677,7 @@ impl<'a> Expander<'a> {
     /// 印を付けたときは、同じ項の式は命令列で 1 つにまとまるので（`eval.rs` の `Builder`）、増える計算は |項| と足し算だけ。
     /// 説明に、表示範囲の調べた点のうち描かない点の数（変数が 1 つなら、描かない範囲を二分法で 4 桁まで）を出す
     /// もう 1 つ、項が等比で減る点で、打ち切った後の残りの見積もりが和の 10⁻⁶ 倍を超える点も描かない（Σ xᵏ の |x| が 1 のすぐ内側。#293）
-    fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params, told: bool) -> Expr {
+    pub(crate) fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params, told: bool) -> Expr {
         let len = terms.len();
         let q = len / 4;
         if q == 0 {
@@ -10791,8 +10808,14 @@ impl<'a> Expander<'a> {
         // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
             let a = self.integer(lo, &what)?;
+            // 番号の式で決まる数列の項 Σ a_n xⁿ は、右辺の式で（漸化式の数列は、項を並べて足す。文書 33 の TS4）
+            let opened = crate::views::disc::read::open_terms(body, var);
+            let body = opened.as_ref().unwrap_or(body);
             if !sum {
                 return self.infinite_prod(var, (lo, a), body);
+            }
+            if let Some(e) = crate::views::disc::read::recursive_sum(self, var, a, body)? {
+                return Ok(e);
             }
             if let Some(v) = self.matrix_tail(true, var, Some(lo), body)? {
                 return Ok(v);
@@ -11898,7 +11921,7 @@ fn warn_outside() {
     }
 }
 
-fn balanced(mut terms: Vec<Expr>, op: BinOp) -> Expr {
+pub(crate) fn balanced(mut terms: Vec<Expr>, op: BinOp) -> Expr {
     while terms.len() > 1 {
         let mut next = Vec::with_capacity(terms.len().div_ceil(2));
         let mut it = terms.into_iter();

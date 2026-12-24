@@ -393,6 +393,20 @@ fn new_set(text: &str) -> bool {
     text.contains("@limsup(") || text.contains("@liminf(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}")
 }
 
+/// 上極限・下極限の入る文が、数の式か: 前後に集合の記号の無い式の中にあるか、中身が関数・数で始まる
+fn numeric_limit(text: &str) -> bool {
+    use crate::parser::Tok;
+    let set_sign = |c: char| matches!(c, '∪' | '∩' | '∖' | '△' | '⦃' | '[');
+    let Some(at) = text.find("@limsup(").or_else(|| text.find("@liminf(")) else { return false };
+    if text.contains(set_sign) {
+        return false;
+    }
+    let Ok(toks) = crate::parser::tokenize(&text[at..]) else { return false };
+    let after = toks.iter().position(|t| t.tok == Tok::RParen).and_then(|k| toks.get(k + 1));
+    let number = matches!(after.map(|t| &t.tok), Some(Tok::Func(_) | Tok::Num(_) | Tok::Minus | Tok::Const(_)));
+    number || text[..at].contains('/')
+}
+
 /// 関係・論理の記号が括弧の外に無いか（集合だけの文か）
 pub(super) fn alone(text: &str) -> bool {
     let mut depth = 0i32;
@@ -453,6 +467,10 @@ fn of_intervals(right: &str, known: &Known) -> bool {
 fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     let (left, right) = line.split_once('=')?;
     let right = right.trim();
+    // 1/limsup …・limsup |a_n|^{1/n} は数（文書 33 の TS4）
+    if numeric_limit(right) {
+        return None;
+    }
     if !new_set(right) && !of_intervals(right, known) || !alone(right) || right.contains("{hull}") && super::data::plane::taken(known.lines) {
         return None;
     }
