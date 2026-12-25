@@ -184,6 +184,25 @@ fn tables_on_numbers() {
     truths(&[(&format!("{base} ; f(1)=f(3)"), true), (&format!("{base} ; f(1)=f(2)"), false)]);
 }
 
+/// 自分の中への写像を重ねる・名前が 2 文字以上の写像（$p\mapsto q\mapsto s\mapsto p$ の 3 回で元に戻る）
+#[test]
+fn maps_into_themselves() {
+    for h in ["h", "{phi}"] {
+        let base = format!("D=(⦃p,q,s⦄) ; {h}(p)=q ; {h}(q)=s ; {h}(s)=p");
+        let r = |t: &str| format!("{base} ; {}", t.replace('$', h));
+        truths(&[
+            (&r("$($(p))=s"), true),
+            (&r("$($(p))=p"), false),
+            (&r("$($($(p)))=p"), true),
+            (&r("$($($(p)))=q"), false),
+            (&r("$(D)=D"), true),
+            (&r("$(⦃p,q⦄)=D"), false),
+            (&r("@forall(x∈D) $(x)≠x"), true),
+            (&r("@exists(x∈D) $(x)=x"), false),
+        ]);
+    }
+}
+
 /// 今までの読みのまま: 仮引数・スライダー・関数の式のある名前・関係
 #[test]
 fn other_readings_stay() {

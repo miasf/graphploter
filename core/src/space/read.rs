@@ -624,7 +624,8 @@ impl World<'_> {
         let Some(conds) = maps::conditions(cond) else { return Ok(None) };
         let mut letters: Vec<String> = Vec::new();
         for c in &conds {
-            let Some((l, range)) = c.split_once('∈') else { return Ok(None) };
+            // s,t∈ℝ の s
+            let Some((l, range)) = c.split_once('∈').or_else(|| named_text(c).map(|_| (c.as_str(), "ℝ"))).filter(|_| conds.last().is_some_and(|c| c.contains('∈'))) else { return Ok(None) };
             if !matches!(range.trim(), "ℝ" | "[-∞,∞]" | "(-∞,∞)") {
                 return Ok(None);
             }
@@ -665,7 +666,9 @@ impl World<'_> {
             Some(h) => split_args(h).and_then(|v| v.iter().map(|a| named_text(&a.text)).collect()),
             None => named_text(&head).map(|n| vec![n]),
         };
-        let (Some(letters), Some(conds)) = (letters, maps::conditions(&cond.text)) else { return self.swept(&head, &cond.text) };
+        // {(t,t,t) | t∈ℝ} は、同じ文字を成分に何度も書いた、文字を動かす集合
+        let once = letters.filter(|l| l.iter().enumerate().all(|(k, a)| !l[..k].contains(a)));
+        let (Some(letters), Some(conds)) = (once, maps::conditions(&cond.text)) else { return self.swept(&head, &cond.text) };
         let mut ambient: Option<Space> = None;
         let mut equations: Vec<(String, String)> = Vec::new();
         for c in &conds {

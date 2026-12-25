@@ -33,8 +33,15 @@ function parts(text: string): string[] {
 function entries(source: string): { name: string; list: Entry[] } | null {
   let name: string | null = null
   const list: Entry[] = []
-  for (const part of parts(source)) {
-    const m = /^\s*([A-Za-z]|\{\w+\})\s*\(\s*([a-z](?:_?\d+)?|-?\d+(?:\.\d+)?)\s*\)\s*=([^=<>≤≥≠∈⇔⇒]+)$/.exec(part)
+  const all = parts(source)
+  // 矢印の並び f:X→Y,f(a)=1,f(b)=2 の頭の宣言
+  const head = /^\s*(?:(phi|theta|rho|[A-Za-z]|\{\w+\})\s*:(?!⇔)[^=↦]*→|@mapdecl\(\s*(phi|theta|rho|[A-Za-z]|\{\w+\})\s*;)/.exec(all[0])
+  if (head && all.length > 1) {
+    name = head[1] ?? head[2]
+    all.shift()
+  }
+  for (const part of all) {
+    const m = /^\s*(phi|theta|rho|[A-Za-z]|\{\w+\})\s*\(\s*([a-z](?:_?\d+)?|-?\d+(?:\.\d+)?)\s*\)\s*=([^=<>≤≥≠∈⇔⇒]+)$/.exec(part)
     if (!m || (name !== null && name !== m[1])) return null
     name = m[1]
     if (new RegExp(`(?<![A-Za-z])${name.replace(/[{}]/g, '\\$&')}\\s*\\(`).test(m[3])) return null

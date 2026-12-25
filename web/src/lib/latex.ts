@@ -10870,7 +10870,8 @@ function mapletsRow(latex: string): string | null {
   const declared = list.slice(0, head)
   if (declared.length === 0) return values.join(',')
   const between = declared.reduce<Token[]>((out, p, k) => [...out, ...(k > 0 ? [','] : []), ...p], [])
-  return [convertLatex(joinToks([...toks.slice(0, 2), ...between])).trim(), ...values].join(',')
+  const declaration = joinToks([...toks.slice(0, 2), ...between])
+  return [(setDeclaration(declaration) ?? convertLatex(declaration)).trim(), ...values].join(',')
 }
 
 /**

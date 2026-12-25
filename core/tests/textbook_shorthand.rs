@@ -79,6 +79,11 @@ fn operators_take_function_names() {
         // 掛ける作用素 (Mf)(x) = x f(x)
         ("Mf(x)=xf(x) ; M cos (x)=xcos(x)".into(), true),
         ("Mf(x)=xf(x) ; M cos (x)=cos(x)".into(), false),
+        ("Df(x)=f'(x) ; D sin (x)=cos(x)".into(), true),
+        ("Df(x)=f'(x) ; D sin (x)=sin(x)".into(), false),
+        ("Df(x)=f'(x) ; D^(2) sin (x)=-sin(x)".into(), true),
+        ("Sf(x)=f(x+1) ; g(x)=x^(2) ; SSg(x)=(x+2)^(2)".into(), true),
+        ("Sf(x)=f(x+1) ; g(x)=x^(2) ; SSg(x)=(x+1)^(2)".into(), false),
         ("Mg(s)=sg(s) ; f(x)=x^(2) ; Mf(3)=27".into(), true),
         ("Mg(s)=sg(s) ; f(x)=x^(2) ; MMf(3)=27".into(), false),
     ];
@@ -250,6 +255,11 @@ fn perpendicular_subspaces() {
         // 定義のままの行（対）
         (format!("{floor} ; {up} ; @forall(a∈A) @forall(b∈B) @dot(a,b)=0"), true),
         (format!("{floor} ; {lean} ; @forall(a∈A) @forall(b∈B) @dot(a,b)=0"), false),
+        // 同じ文字を何度も・2 つの文字で動かす
+        ("P= ⦃(x,y,z)∣x+y+z=0⦄ ; L= ⦃(t,t,t)∣t∈ℝ⦄ ; P⟂L".into(), true),
+        ("P= ⦃(x,y,z)∣x+y+z=0⦄ ; L= ⦃(t,t,2t)∣t∈ℝ⦄ ; P⟂L".into(), false),
+        ("P= ⦃(s,t,s-t)∣s,t∈ℝ⦄ ; L= ⦃(t,-t,-t)∣t∈ℝ⦄ ; P⟂L".into(), true),
+        ("P= ⦃(s,t,s-t)∣s,t∈ℝ⦄ ; L= ⦃(t,t,t)∣t∈ℝ⦄ ; P⟂L".into(), false),
         // 平面の中の 2 本の直線
         ("L=@span((1,2)) ; M=@span((-2,1)) ; L⟂M".into(), true),
         ("L=@span((1,2)) ; M=@span((2,1)) ; L⟂M".into(), false),

@@ -270,7 +270,7 @@ fn rule(line: &str, name: &str) -> bool {
     }
     match s.tok(1) {
         Some(Tok::Rel(Rel::Eq)) => arrow || pairs(line).is_none(),
-        Some(Tok::LParen) => s.close(1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq)) && (2..e).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v.starts_with(|c: char| c.is_lowercase()))) && !(2..e).any(|k| matches!(s.tok(k), Some(Tok::Sym(_))))),
+        Some(Tok::LParen) => s.close(1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq)) && (2..e).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v.starts_with(|c: char| c.is_lowercase())) && s.tok(k + 1) != Some(&Tok::LParen)) && !(2..e).any(|k| matches!(s.tok(k), Some(Tok::Sym(_))))),
         _ => false,
     }
 }

@@ -112,7 +112,7 @@ fn taker(scan: &Scan, k: usize) -> bool {
         Some(Tok::Op(o)) => matches!(o.as_str(), "forall" | "exists" | "unique" | "cupof" | "capof" | "bigcup" | "bigcap" | "arrow"),
         // A_({i,j}) の番号の集合
         Some(Tok::Sub) => false,
-        Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()),
+        Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()) || TABLES.with(|t| t.borrow().contains(n)),
         _ => true,
     }
 }
@@ -164,8 +164,8 @@ fn heads(line: &str, scan: &Scan) -> Vec<String> {
             return Vec::new();
         }
     }
-    // f({a,c})=… の波括弧の中は、元
-    let braced = |e: usize| (2..e).any(|k| scan.tok(k) == Some(&Tok::Sym('⦃')));
+    // f({a,c})=…・f(f(a))=… の中は、元
+    let braced = |e: usize| (2..e).any(|k| scan.tok(k) == Some(&Tok::Sym('⦃')) || matches!(scan.tok(k), Some(Tok::Var(_))) && scan.tok(k + 1) == Some(&Tok::LParen));
     if matches!(scan.tok(0), Some(Tok::Var(_))) && scan.tok(1) == Some(&Tok::LParen) && scan.close(1).is_some_and(|e| e < eq && !braced(e)) {
         return names(2, eq);
     }

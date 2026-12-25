@@ -101,7 +101,7 @@ fn defines(line: &str) -> bool {
 struct Operators {
     /// 作用素の名前と、関数の仮引数・値の仮引数の文字
     names: Vec<(String, String, String)>,
-    /// 極限・積分・微分を使わない作用素（等式は「どの x でも」の判定へ。使うものは、式のまま計算する道がもう「どの x でも」と読む）
+    /// 極限・積分・和を使わない作用素（等式は「どの x でも」の判定へ。使うものは、式のまま計算する道がもう「どの x でも」と読む）
     plain: Vec<String>,
     /// 式の一覧の関数の名前
     functions: Vec<String>,
@@ -130,7 +130,7 @@ impl Operators {
     fn read(lines: &[String], own: &[String], params: &Params) -> Option<Operators> {
         let mut names: Vec<(String, String, String)> = Vec::new();
         let mut plain: Vec<String> = Vec::new();
-        let simple = |body: &str| !["@int", "@lim", "@diff", "@sum", "@prod", "'"].iter().any(|w| body.contains(w));
+        let simple = |body: &str| !["@int", "@lim", "@sum", "@prod"].iter().any(|w| body.contains(w));
         for (t, f, x, body) in lines.iter().chain(own).filter_map(|l| operator_head(l)) {
             if simple(&body) && !plain.contains(&t) {
                 plain.push(t.clone());
@@ -235,7 +235,7 @@ impl Operators {
         (out != line).then_some(out)
     }
 
-    /// 掛け算やずらしだけの作用素の等式 `M cos (x)=x cos(x)` を、「どの x でも」の文に
+    /// 掛け算・ずらし・微分の作用素の等式 `M cos (x)=x cos(x)` を、「どの x でも」の文に
     fn everywhere(&self, s: &Scan, start: usize, text: &str) -> Option<String> {
         let Some(Tok::Var(name)) = s.tok(start) else { return None };
         // Mf(x)=x f(x) そのものは定義
