@@ -8,6 +8,8 @@
 //! - $C\colon z=(1+i)t,\ 0\le t\le1$・$C\colon\mathbf r(t)=(t,t^2),\ 0\le t\le1$
 //! - $C=\{(1+i)t\mid0\le t\le1\}$
 //!
+//! 商 $\mathbb C/\Lambda$ の道 $\gamma(t)=[it]$（$[\ ]$ は類）の上の $\int_\gamma c\,dz$ は、持ち上げた道 $it$ で計算する。
+//!
 //! 範囲がどこにも無い $\gamma(t)=e^{it}$ は、今までどおり $0\le t\le2\pi$（`expand.rs` の `complex_path`）
 
 use super::{Read, Sheet};
@@ -86,6 +88,19 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
     None
 }
 
+/// 商の道 `[点]`（式だけの行では切り捨ての `@gauss(点)` になる）の、持ち上げた点の式。道の全体が切り捨てだと階段で、積分の経路にならない
+fn lifted(point: &str) -> Option<&str> {
+    let r = bare(point).strip_prefix("@gauss")?;
+    (r.starts_with('(') && matching(r) == Some(r.len() - 1)).then(|| r[1..r.len() - 1].trim())
+}
+
+/// 積分の記号の後ろの、括弧の中（被積分関数）が z によらないか
+fn constant_integrand(after: &str) -> bool {
+    let after = after.trim_start();
+    let Some(end) = matching(after).filter(|_| after.starts_with('(')) else { return false };
+    crate::parser::parse(&after[1..end]).is_ok_and(|e| !e.uses_var("z"))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains("@intset(") {
         return Ok(None);
@@ -108,6 +123,19 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             _ => None,
         };
         let Some((point, range, apart)) = name.as_ref().and_then(|n| declared(n, sheet)) else { continue };
+        let shown = crate::expand::screen_name(name.as_deref().unwrap_or_default());
+        let point = match lifted(&point).filter(|_| complex) {
+            Some(up) if constant_integrand(&rest[end + 1..]) => {
+                notes.push(format!("{shown} は類の道なので、持ち上げた道 {up} で計算"));
+                up.to_string()
+            }
+            Some(up) => {
+                return Err(format!(
+                    "{shown} は商の道（[ ] は類）です。被積分関数が z によるときは、格子でずらしても同じ値になる関数でないと積分が決まりません。持ち上げた道を {shown}(t) = {up} のように書いてください"
+                ))
+            }
+            None => point,
+        };
         let tuple = components(&point).is_some();
         // 複素積分の経路を実の組 (cos t, sin t) で書いた行は、x + iy に
         let point = match (complex && places.len() == 1 && tuple, tuple) {
@@ -121,7 +149,6 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         out.push_str(&format!("({point},{range}; {})", marks.join("; ")));
         rest = &rest[end + 1..];
         changed = true;
-        let shown = crate::expand::screen_name(name.as_deref().unwrap_or_default());
         let pretty = range.replace("<=", " ≤ ").replace('<', " < ").replace("pi", "π");
         notes.push(format!("経路 {shown} の範囲は {}{}", pretty.split_whitespace().collect::<Vec<_>>().join(" "), if apart { "（別の行の範囲）" } else { "" }));
     }

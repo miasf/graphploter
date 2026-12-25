@@ -62,3 +62,19 @@ fn a_range_row_changes_only_paths() {
     near(&["f(t)=t^2", "0<=t<=1"], "@int(x,0,3)(f(x))", [9.0, 0.0]);
     near(&["C(t)=(1+i)t", "0<=t<=1"], "C(2)", [2.0, 2.0]);
 }
+
+/// 商 ℂ/Λ の道 γ(t) = [it]（[ ] は類）。dz は格子でずらしても同じなので、持ち上げた道で決まる。z dz は決まらない
+#[test]
+fn a_path_of_classes_is_lifted() {
+    for (rows, want) in [
+        (&["{gamma} (t)= @gauss(it)", "0<=t<=1"][..], [0.0, 1.0]),
+        (&["{gamma} (t)= @gauss((2+i)t)", "0<=t<=1"], [2.0, 1.0]),
+        (&["{gamma} (t)= @cases(@gauss(it),0<=t<=2)"], [0.0, 2.0]),
+    ] {
+        near(rows, "@intset({gamma}; {d_z})(1)", want);
+        let e = sheet(rows).read("@intset({gamma}; {d_z})(z)").unwrap_err();
+        assert!(e.contains("商の道"), "{e}");
+    }
+    // 値としての [2.5] は、今までどおり切り捨て
+    near(&["g(t)= @gauss(2.5t)"], "g(1)", [2.0, 0.0]);
+}
