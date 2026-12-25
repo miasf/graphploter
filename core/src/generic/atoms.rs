@@ -208,7 +208,7 @@ fn name_at(s: &Scan, k: usize) -> Option<&str> {
 /// 定数の $e$・$i$ が、どの行でも元の位置（並び・∈ などの隣）にだけあるか。$e^x$・$2i$ のように計算に使っていれば数
 fn only_listed(name: &str, scans: &[(&str, Scan)]) -> bool {
     let edge = |t: Option<&Tok>| matches!(t, None | Some(Tok::Comma | Tok::LParen | Tok::RParen | Tok::Rel(Rel::Eq) | Tok::Sym(_)));
-    scans.iter().all(|(_, s)| (0..s.len_tokens()).filter(|&k| name_at(s, k) == Some(name)).all(|k| edge(k.checked_sub(1).and_then(|j| s.tok(j))) && edge(s.tok(k + 1)) && !matches!((k.checked_sub(2).and_then(|j| s.tok(j)), s.tok(k - 1)), (Some(Tok::Func(_)), Some(Tok::LParen)))))
+    scans.iter().all(|(_, s)| (0..s.len_tokens()).filter(|&k| name_at(s, k) == Some(name)).all(|k| edge(k.checked_sub(1).and_then(|j| s.tok(j))) && edge(s.tok(k + 1)) && !matches!((k.checked_sub(2).and_then(|j| s.tok(j)), k.checked_sub(1).and_then(|j| s.tok(j))), (Some(Tok::Func(_)), Some(Tok::LParen)))))
 }
 
 /// 目印を付ける文字（書いてある順）
