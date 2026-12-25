@@ -135,6 +135,15 @@ fn the_rows_themselves() {
         ("X=(⦃a,b⦄) ; f(a)=1 ; f(b)=2 ; f(a)=3", &["写像ではありません", "f(a)", "1 と 3"]),
         ("X=(⦃a,b⦄) ; f(a)=(1)/(2) ; f(a)=0.5", &["f の定義（値の表"]),
     ]);
+    // 矢印の図は 1 つだけ（いちばん前の元の行。宣言の行があれば、宣言の行）
+    let arrows = |text: &str| {
+        let (c, row) = ctx(text);
+        let Ok(graph_core::equation::Plot::Scene(s)) = c.plot(&row) else { panic!("{text}: 図が無い") };
+        s.labels.iter().map(|l| l.text.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(arrows("X=(⦃a,b⦄) ; f(b)=5 ; f(a)=4"), ["a", "b", "4", "5"]);
+    assert!(arrows("X=(⦃a,b⦄) ; f(a)=4 ; f(b)=5").is_empty());
+    assert!(arrows("X=(⦃a,b⦄) ; f:X→ℝ ; f(b)=5 ; f(a)=4").is_empty());
     // 画面は、読む行も定義の終わりに付けて渡す
     says(&[
         ("X=(⦃a,b⦄) ; f(b)=2 ; f(a)=1 ; f(a)=1", &["f の定義（値の表", "2 個の元"]),

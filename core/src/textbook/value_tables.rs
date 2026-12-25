@@ -26,10 +26,10 @@ struct Entry {
 #[derive(Debug, Clone)]
 pub(crate) struct Shown {
     pub name: String,
-    /// 元と値（書いた順。文は計算エンジンの文）
+    /// 元と値（元の並びの順。文は計算エンジンの文）
     pub pairs: Vec<(String, String)>,
-    /// 宣言の行 f:X→Y がある（図は宣言の行が描く）
-    pub declared: bool,
+    /// この行が図を描くか: 宣言の行 f:X→Y があれば宣言の行、無ければ、いちばん前の元の行だけ
+    pub draws: bool,
 }
 
 thread_local! {
@@ -219,8 +219,11 @@ pub(crate) fn open(src: &str, rows: &mut [String]) -> Result<Option<String>, Str
                 Some(mine) if !mine.iter().all(|e| known.iter().any(|k| same(&k.key, &e.key) && same(&k.value, &e.value))) => {
                     let mut table = known.clone();
                     table.extend(mine.iter().cloned());
+                    // どの行から見ても同じ並びに
+                    table.sort_by(|a, b| number(&a.key).unwrap_or(f64::MAX).total_cmp(&number(&b.key).unwrap_or(f64::MAX)));
+                    let draws = !declared && table.first().is_some_and(|f| mine.iter().any(|e| same(&e.key, &f.key)));
                     let pairs = table.into_iter().map(|e| (e.key, e.value)).collect();
-                    SHOWN.with(|s| *s.borrow_mut() = Some((t.clone(), Shown { name: name.clone(), pairs, declared })));
+                    SHOWN.with(|s| *s.borrow_mut() = Some((t.clone(), Shown { name: name.clone(), pairs, draws })));
                 }
                 // もう書いてある値と同じ行も、f を使う文も、表を関数にして答える
                 _ => asked |= pairs(&t).is_none_or(|p| p.0 != name) && crate::views::mappings::declaration(&t).is_none() && calls(&t, &name),

@@ -432,7 +432,7 @@ fn table_row(row: &Row, t: &crate::textbook::value_tables::Shown) -> Option<Scen
     let shown = if list.len() > 12 { format!("{}, …", list[..12].join(", ")) } else { list.join(", ") };
     definition(format!("値の表。{} 個の元: {shown}", f.xs.len()));
     let mut s = Scene::new(format!("{label} の値の表"));
-    if row.draw && !t.declared {
+    if row.draw && t.draws {
         draw::arrows(row, &mut s, &label, &f);
     }
     Some(s)
