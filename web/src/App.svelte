@@ -32,7 +32,7 @@
   import { frameCount, part, type SceneAction } from './lib/views/scene'
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
-  import { rowNumber } from './lib/views/exteriorPictures'
+  import { rewriteBasis, rowBasis, rowNumber } from './lib/views/exteriorPictures'
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
@@ -107,7 +107,7 @@
   import { axiomNames } from './lib/axiomRows'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
-  import { exteriorContext, exteriorNames } from './lib/exteriorRows'
+  import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
   import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
@@ -1306,6 +1306,14 @@
         const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
         const next = owner && rewriteNumber(owners.get(owner) ?? owner.latex, k, to)
         if (owner && next) owners.set(owner, next)
+      }
+      // 書いていない 1 の係数 u=3e_1+e_2 の e_2 も（文書 40 の EX7）
+      else if ('slide' in w && rowBasis(w.slide)) {
+        const { name, k } = rowBasis(w.slide)!
+        const owner = name === '' ? item : items.find((it) => !it.error && defNameOf(it) === name)
+        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
+        if (owner === item) latex = rewriteBasis(latex, k, to) ?? latex
+        else if (owner) owners.set(owner, rewriteBasis(owners.get(owner) ?? owner.latex, k, to) ?? owners.get(owner) ?? owner.latex)
       }
       // 文の中の ε・δ がスライダーなら、つまんだ分をそのスライダーへ（文書 33 の TS2）
       else if ('slide' in w && w.slide.startsWith('param:')) {
@@ -3370,10 +3378,22 @@
     const rows = items.filter((it) => !isAux(it) && !it.param)
     const taken = new Set([...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])
     const texts = rows.map((it) => engineTextOf(it.latex, it.view))
-    const wedges = exteriorNames(texts, taken)
+    const wedges = exteriorNames(texts, taken, covectors)
     const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
     const tables = setTableNames(texts, taken)
     return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k]; return name === null ? [] : [[rows[k].id, name]] }))
+  })
+
+  /** 双対の基底 e^i を使う一覧の、双対の元の名前（文書 40 の EX7）。値の決まる行 α=2e^1−e^3 も見る（行の順によらない） */
+  const covectorText = $derived(JSON.stringify(dualNames(items.filter((it) => !isAux(it)).map((it) => engineTextOf(it.latex, it.view)))))
+  const covectors = $derived(JSON.parse(covectorText) as string[] | null)
+  let hadCovectors = 'null'
+  $effect(() => {
+    const now = covectorText
+    if (now === hadCovectors) return
+    hadCovectors = now
+    // e^1 の読みが、自然対数の底と双対の基底の間で変わった: それを書いた行を計算し直す（α のスライダーは消える）
+    untrack(() => items.filter((it) => !isAux(it) && /e\s*\}?\s*\^/.test(it.latex)).forEach((it) => schedule(it, 0)))
   })
 
   /** 外積の行（あれば最初の 1 行）。4 次元以上の空間の名前 V=ℝ^4 を、集合でなく空間として読ませる（文書 40） */
@@ -3456,6 +3476,8 @@
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
   function currentDefinitions(except: PlotItem): string {
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
+    // 双対の基底の決まりの行（まだ書いていなくても、書き方から分かるとき）
+    if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       if ((it === except && !axiomRows.has(it.id)) || !defNameOf(it)) continue
