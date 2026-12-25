@@ -5414,7 +5414,7 @@ fn knot_line(source: &str, params: &Params, space: &Space) -> Result<Plot, Strin
     let [first, second] = args.as_slice() else { return Err(usage.into()) };
     // 曲線: 組を媒介変数表示としてコンパイルし、t の曲線であることを確かめる
     let curve = |e: &Expr| -> Result<Vec<Vec<Program>>, String> {
-        let Expr::Tuple(items) = crate::expand::expand(e, params)? else { return Err(usage.into()) };
+        let Expr::Tuple(items) = crate::expand::expand(&crate::tube::at_t(e), params)? else { return Err(usage.into()) };
         // 管・絡み数は 3 次元の中の曲線（2 つなら z = 0 の平面の曲線）。4 つ目以降の座標は 0（断面の値ではない）
         if !(2..=3).contains(&items.len()) {
             return Err(format!("{usage}（曲線は 3 次元の組にしてください）"));

@@ -36,6 +36,41 @@ impl Knot {
     }
 }
 
+/// 曲線を名前だけで書いた γ は、γ(t) に
+pub fn at_t(e: &crate::parser::Expr) -> crate::parser::Expr {
+    use crate::parser::Expr;
+    match e {
+        Expr::Var(n) if matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Function { args, .. }) if args.len() == 1) => {
+            Expr::Apply { name: n.clone(), primes: 0, args: vec![Expr::Var("t".into())] }
+        }
+        e => e.clone(),
+    }
+}
+
+/// 絡み数を数える折れ線の点の数（曲線ごと）
+pub const LINK_POINTS: usize = 1000;
+
+/// 式の中の値としての絡み数 $\operatorname{lk}(\gamma_1,\gamma_2)$（文書 33）。範囲の欄は 1 行だけの行のものなので、式の中では $0\le t\le2\pi$
+pub fn link_value(args: &[crate::parser::Expr], params: &crate::eval::Params) -> Result<i64, String> {
+    use crate::parser::Expr;
+    const USAGE: &str = "絡み数は lk(γ₁, γ₂)（γ₁・γ₂ は t の閉じた曲線 (x(t), y(t), z(t))）の形で書いてください";
+    let [a, b] = args else { return Err(USAGE.into()) };
+    let curve = |e: &Expr| -> Result<Vec<[f64; 3]>, String> {
+        let Expr::Tuple(items) = crate::expand::expand(&at_t(e), params)? else { return Err(USAGE.into()) };
+        if !(2..=3).contains(&items.len()) {
+            return Err(format!("{USAGE}（曲線は 3 次元の組にしてください）"));
+        }
+        let progs = items.iter().map(|i| Program::compile_with(i, &["t"], params)).collect::<Result<Vec<_>, _>>()?;
+        progs.iter().for_each(|p| crate::expand::note_params(p.used_params()));
+        let p = first3(&sample(&progs, (0.0, std::f64::consts::TAU), LINK_POINTS)?, items.len());
+        if !is_closed(&p) {
+            return Err("式の中の絡み数は、t が 0 から 2π まで動いて元の点に戻る、閉じた曲線どうしで数えます".into());
+        }
+        Ok(p)
+    };
+    crate::topology::linking_number(&curve(a)?, &curve(b)?)
+}
+
 /// 曲線を t ∈ [t0, t1] の等間隔の n 点で計算する（点ごとに `progs.len()` 個の座標）。どれかの点が定義されなければ誤り
 pub fn sample(progs: &[Program], t: (f64, f64), n: usize) -> Result<Vec<f64>, String> {
     let n = n.max(2);

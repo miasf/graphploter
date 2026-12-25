@@ -535,6 +535,24 @@ impl<'a> Converter<'a> {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;
             return crate::views::elimination::values::exact(op, args, &value).map_err(Stop::NotFound);
         }
+        // データの分位（並べた値の間を 1 次式でつなぐ。文書 33）
+        if let ("quantile", [data, p]) = (op, args) {
+            let (Term::List(v), p) = (self.term(data)?, self.term(p)?) else { return Err(Stop::NotFound("分位の正確な値は、数のデータだけで出します".into())) };
+            let unclear = || Stop::NotFound("データの大小か、割合 p が正確に決まりません".into());
+            let mut keyed = v.iter().map(|t| super::ball::value(t, 64).ok().map(|b| (b.to_f64().0, t.clone())).filter(|_| t.is_number())).collect::<Option<Vec<_>>>().ok_or_else(unclear)?;
+            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if keyed.windows(2).any(|w| w[1].0 - w[0].0 <= 1e-12 * w[0].0.abs().max(1.0) && w[0].1 != w[1].1) {
+                return Err(unclear());
+            }
+            let p = p.as_rat().filter(|p| num::sign(p) >= 0 && **p <= Rat::ONE).cloned().ok_or_else(unclear)?;
+            let last = keyed.len().checked_sub(1).ok_or_else(unclear)?;
+            let at = p * Rat::from(Int::from(last));
+            let k = usize::try_from(at.floor()).map_err(|_| unclear())?.min(last);
+            let part = Term::Num(at - Rat::from(Int::from(k)));
+            let low = keyed[k].1.clone();
+            let high = keyed[(k + 1).min(last)].1.clone();
+            return Ok(super::commands::expand(&add(vec![low.clone(), mul(vec![part, sub(high, low)])])));
+        }
         if op == "beside" {
             return self.beside(args);
         }
@@ -871,6 +889,8 @@ impl<'a> Converter<'a> {
                 }
             }
             // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
+            // 絡み数は整数（文書 33）
+            Expr::Op { op, args } if op == "lk" => Term::int(crate::tube::link_value(args, self.params).map_err(Stop::NotFound)?),
             // 等式の曲線の交点（点の並び。文書 33）
             Expr::Op { op, args } if op == "meet" && args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("rel:"))) => super::figures::meet(self, args)?,
             Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,

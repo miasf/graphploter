@@ -4240,6 +4240,7 @@ impl<'a> Expander<'a> {
             }
             // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う
+            Expr::Op { op, args } if op == "lk" => Val::S(Expr::Num(crate::tube::link_value(args, self.params)? as f64)),
             Expr::Op { op, args } if geometry::is_name(op) || (op == "angle" && args.len() == 3) => {
                 if let Some(Val::Fn { arity, body }) = self.def_value(op)? {
                     let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
