@@ -46,3 +46,6 @@ export function putPaths(latex: readonly string[], toText: (latex: string) => st
 
 /** 自分で置いた経路で値が違うと分かったか（計算エンジンの注の頭） */
 export const ownPathsDiffer = (item: Pick<PlotItem, 'scene'>): boolean => !!item.scene?.notes.some((n) => n.startsWith('極限なし'))
+
+/** 自分で置いた経路を図に描いたか（描いた行では、決まった経路の線は描かない） */
+export const ownPathsDrawn = (item: Pick<PlotItem, 'scene'>): boolean => !!item.scene?.lines.some((l) => l.name.startsWith('経路 '))

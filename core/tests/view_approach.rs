@@ -125,3 +125,18 @@ fn no_setting_no_change() {
     // ほかの行の種類には何もしない
     assert!(sheet("y=x^(2)", "(t,t)").read(0).expect("読める").over.is_none());
 }
+
+/// 道の色は 1 番から順で、下のグラフの線と同じ。決まった経路の線は、自分の経路を置いた行では描かない
+#[test]
+fn own_paths_replace_the_usual_ones() {
+    let s = sheet(G, "(t,q);;y=x;;(t,t^(2))").solid();
+    let scene = s.over(0);
+    assert_eq!(scene.lines.iter().map(|l| l.tone).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(scene.graphs[0].series.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["", "経路 2", "経路 3"]);
+    let labels: Vec<_> = scene.labels.iter().map(|l| l.at).collect();
+    assert!(labels.len() == 2 && (0..3).any(|k| (labels[0][k] - labels[1][k]).abs() > 0.1), "{labels:?}");
+    assert!(s.mesh(0).take_multi_paths().is_empty());
+    // 無い・読めない経路だけなら、今までどおり
+    assert!(!Sheet::new(&[G]).solid().mesh(0).take_multi_paths().is_empty());
+    assert!(!sheet(G, "(t,q)").solid().mesh(0).take_multi_paths().is_empty());
+}

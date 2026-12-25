@@ -24,7 +24,8 @@
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
   import MultiLimitPanel from './MultiLimitPanel.svelte'
-  import { ownPathsDiffer } from './views/approachPaths'
+  import { holdHeight } from './holdHeight'
+  import { ownPathsDiffer, ownPathsDrawn } from './views/approachPaths'
   import VectorLimitPanel from './VectorLimitPanel.svelte'
   import PreimageLimitPanel from './PreimageLimitPanel.svelte'
   import DirectionalLesson from './DirectionalLesson.svelte'
@@ -1987,7 +1988,7 @@
     {/if}
     {#if !item.error && item.multiLimit}
       <!-- 多変数の極限（文書 2 の X0） -->
-      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} />
+      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} ownPaths={ownPathsDrawn(item)} />
     {/if}
     {#if !item.error && item.vectorLimit}
       <!-- 中身がベクトルの極限（文書 2 の X6） -->
@@ -2360,7 +2361,7 @@
       {/if}
     {/if}
     {#if integralView || kinds.length || partner || sumNote || [...regionNames, ...inlineNames].some((name) => regionViews[name]?.error)}
-      <div class="integral-readout" role="region" aria-label="積分の結果と説明">
+      <div class="integral-readout" use:holdHeight={integralView?.accum ? item.latex : ''} role="region" aria-label="積分の結果と説明">
         {#if sumNote}<p class="sum-note" role="status">{sumNote}</p>{/if}
         {#if integralView && !integralView.error && integralView.colorScale !== undefined}
           {@const q = integralView.colorScale}
@@ -2471,8 +2472,9 @@
                 {#if ac.integrandAt !== undefined}<span class="sweep-hint">（接線の傾き = 曲線の高さ）</span>{/if}
               </span>
             {/if}
-            {#if ac.defined && ac.reversed}
-              <span class="sweep-hint">上の端が下の端より左なので、面積の符号が逆（軸より上が負の寄与）</span>
+            {#if ac.defined}
+              <!-- 向きがそろっている間も場所は取っておく（x₀ が下の端をまたいだときに、下の行が動かない） -->
+              <span class="sweep-hint" class:unseen={!ac.reversed} aria-hidden={!ac.reversed}>上の端が下の端より左なので、面積の符号が逆（軸より上が負の寄与）</span>
             {/if}
           </div>
         {/if}
@@ -6164,6 +6166,9 @@
     flex-wrap: wrap;
     align-items: center;
     column-gap: 12px;
+  }
+  .accum-values .sweep-hint.unseen {
+    visibility: hidden;
   }
   .accum-values .sweep-hint,
   .unroll-values .sweep-hint {

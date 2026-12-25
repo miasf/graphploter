@@ -14,6 +14,7 @@
     body = null,
     exact = null,
     ownDiffer = false,
+    ownPaths = false,
   }: {
     result: MultiLimitResult
     /** lim の後に書いた式（数式の表示。書けなければ null で f と出す） */
@@ -22,6 +23,8 @@
     exact?: ExactState | null
     /** 自分で置いた経路（⚙。issue 127）で、値の違う 2 本か振動が見つかった */
     ownDiffer?: boolean
+    /** 自分の経路を置いたか（図には、その経路だけを描く） */
+    ownPaths?: boolean
   } = $props()
 
   const proof = $derived(multiLimitProof(exact))
@@ -88,7 +91,7 @@
           </li>
         {/each}
       </ul>
-      <p class="hint">図の線は、経路に沿った値で色分けしています（小さい値が紫、大きい値が黄。値の無い経路は灰色）</p>
+      <p class="hint">{ownPaths ? '図には、この一覧の経路でなく、自分で置いた経路だけを描いています' : '図の線は、経路に沿った値で色分けしています（小さい値が紫、大きい値が黄。値の無い経路は灰色）'}</p>
     </details>
   {/if}
   <p class="hint">{#if proof}厳密な判定と{/if}数値判定（経路ごとに 1 変数の極限{#if result.radial}・円の上の差の最大{/if}）</p>

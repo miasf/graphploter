@@ -1875,7 +1875,7 @@ fn multi_limit_line(source: &str, var: &str, args: &[Expr], body: &Expr, params:
                 None
             };
             let panel = *panel;
-            Ok(Some(Plot::MultiLimit(Box::new(crate::multilimit::MultiLimit { report: panel.report, body: panel.body, surface }))))
+            Ok(Some(Plot::MultiLimit(Box::new(crate::multilimit::MultiLimit { report: panel.report, body: panel.body, surface, own_paths: crate::views::approach::drawn() }))))
         }
         crate::expand::MultiLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::MultiLine::Pointwise(names) => {

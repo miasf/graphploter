@@ -7258,7 +7258,8 @@
             it.integralOf,
             {
               color: it.color,
-              arrows: it.auxArrows && source ? source.integralArrows !== false : undefined,
+              // 定義されない x₀ では矢印（接線）が無いが、動かしている棒がずれないように、選ぶ行は残す
+              arrows: (it.auxArrows || it.auxAccum?.defined === false) && source ? source.integralArrows !== false : undefined,
               note: curtainApprox(it, val) ? `${it.auxNote ?? ''}。幕は近似です（節の間を直線でつないだ幕の面積が、積分の値と 0.1% 以上ずれています）` : it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,

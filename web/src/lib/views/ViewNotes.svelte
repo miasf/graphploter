@@ -6,6 +6,7 @@
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import { IMAGE_ON } from '../imagePane'
+  import { holdHeight } from '../holdHeight'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
   import { edgeNoteGhost, closedNoteGhost, exteriorNoteGhost } from '../kindReserve'
@@ -54,30 +55,6 @@
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
   const heldRow = $derived(conditionRow ? 'condition' : (scene?.feature === 'subspaces' && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
 
-  /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` が空でないときだけ。`on` が変わったら忘れる） */
-  function hold(node: HTMLElement, on: string) {
-    let [width, tallest] = [0, 0]
-    const look = () => {
-      if (!on) return
-      if (node.clientWidth !== width) [width, tallest, node.style.minHeight] = [node.clientWidth, 0, '']
-      const h = node.getBoundingClientRect().height
-      if (h > tallest) {
-        tallest = h
-        node.style.minHeight = `${h}px`
-      }
-    }
-    const watch = new ResizeObserver(look)
-    watch.observe(node)
-    return {
-      update(next: string) {
-        if (next !== on) [tallest, node.style.minHeight] = [0, '']
-        on = next
-        look()
-      },
-      destroy: () => watch.disconnect(),
-    }
-  }
-
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
     if (!scene) return []
@@ -99,7 +76,7 @@
 </script>
 
 <!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
-<div use:hold={heldRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
+<div use:holdHeight={heldRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
 {#if scene}
   {#if !item.error}
     {#each scene.notes as note, n (n)}

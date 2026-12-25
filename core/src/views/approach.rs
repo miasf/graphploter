@@ -30,6 +30,11 @@ pub(super) fn wanted(row: &Row) -> bool {
     row.draw && row.settings.text("paths").is_some_and(|t| !t.replace(";;", "").trim().is_empty())
 }
 
+/// 今読んでいる行に、自分の経路を描いたか（描いた行では、決まった経路の線を描かない）
+pub(crate) fn drawn() -> bool {
+    super::CONTEXT.with(|c| c.borrow().as_ref().and_then(|c| c.over.as_ref()).is_some_and(|s| s.lines.iter().any(|l| l.name.starts_with("経路 "))))
+}
+
 /// 行の形 `shaped` に経路を重ねる。使えない行・読めない経路は、わけを注に書く
 pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
     let Some((var, args, body)) = asked(row) else { return shaped };
@@ -258,7 +263,7 @@ fn path(row: &Row, text: &str, k: usize, panel: &MultiPanel) -> Result<Path, Str
         return Err("点から動きません".into());
     }
     let along = sides.into_iter().map(|s| along(row, panel, &at, s)).collect();
-    Ok(Path { name: format!("経路 {}", k + 1), tone: k as u8, programs, along })
+    Ok(Path { name: format!("経路 {}", k + 1), tone: 0, programs, along })
 }
 
 /// 2 つの値が、違うと言えるか
@@ -298,7 +303,9 @@ fn scene(row: &Row, var: &str, args: &[Expr], body: &Expr) -> Result<Scene, Stri
             continue;
         }
         match crate::expand::without_param(T, || path(row, text, k, &panel)) {
-            Ok(p) => {
+            Ok(mut p) => {
+                // 0 番は行の色（面の縁と同じ）なので、1 番から
+                p.tone = paths.len() as u8 + 1;
                 s.note(format!("{}: {}", p.name, p.told()));
                 paths.push(p);
             }
@@ -331,7 +338,7 @@ fn picture(row: &Row, s: &mut Scene, paths: &[Path], f: &Program, point: &[f64])
     let mut far = 0.0f64;
     for p in paths {
         let mut line = Vec::new();
-        let mut label = None;
+        let mut seen_at: Vec<P3> = Vec::new();
         for a in &p.along {
             for j in 0..=SIDE {
                 // 点の近くを細かく
@@ -344,13 +351,15 @@ fn picture(row: &Row, s: &mut Scene, paths: &[Path], f: &Program, point: &[f64])
                 let seen = within(&q, axes);
                 line.push(if seen { q } else { BREAK });
                 if seen && a.side == p.side() {
-                    label = Some(q);
+                    seen_at.push(q);
                 }
             }
             line.push(BREAK);
         }
         s.line(Layer::new(Role::Result, &line).tone(p.tone).named(&p.name));
-        if let Some(at) = label {
+        // 札は、道ごとに少しずつ違う所に（同じ角へ出ていく道でも重ならないように）
+        let share = [0.92, 0.74, 0.83, 0.65][(p.tone as usize - 1) % 4];
+        if let Some(at) = seen_at.get((seen_at.len() as f64 * share) as usize).copied() {
             s.labels.push(Label { at, text: p.name.clone(), role: Role::Result });
         }
     }
@@ -385,9 +394,9 @@ fn picture(row: &Row, s: &mut Scene, paths: &[Path], f: &Program, point: &[f64])
     let texts = texts.into_iter().map(|t| format!("経路の上の値 {}", t.join(" ／ "))).collect();
     s.frames = Some(Frames { name: "|t|".into(), times, at: 0, tracks, texts });
     let xs: Vec<f64> = (0..200).map(|k| far * (k as f64 + 0.5) / 200.0).collect();
-    let series = paths
-        .iter()
-        .map(|p| Series { name: p.name.clone(), ys: xs.iter().map(|t| spot(p, p.side() * t).1).map(|w| if w.is_finite() { w } else { f64::NAN }).collect() })
+    // グラフの線の色は番号の順で、0 番が行の色。道の色と合わせるために、名前も線も無い 1 本を先に置く
+    let series = std::iter::once(Series { name: String::new(), ys: vec![f64::NAN; xs.len()] })
+        .chain(paths.iter().map(|p| Series { name: p.name.clone(), ys: xs.iter().map(|t| spot(p, p.side() * t).1).map(|w| if w.is_finite() { w } else { f64::NAN }).collect() }))
         .collect();
     s.graphs.push(MiniSeries { title: "経路に沿った f の値（左の端が近づく先）".into(), xs, series, log: [false; 2], follow: Follow::Frames });
 }

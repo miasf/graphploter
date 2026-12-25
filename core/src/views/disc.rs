@@ -156,7 +156,7 @@ fn picture(row: &Row) -> Result<Picture, String> {
         // 部分和だけ: 行の図を描かない。残る曲線を行の色に
         Some("partial") => {
             alone = true;
-            scene.lines.iter_mut().filter(|l| l.name == SUMS).for_each(|l| l.role = Role::Main);
+            scene.lines.iter_mut().filter(|l| l.name == SUMS).for_each(|l| (l.role, l.tone) = (Role::Main, 0));
         }
         _ => {}
     }
