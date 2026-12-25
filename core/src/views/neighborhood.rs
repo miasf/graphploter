@@ -7,7 +7,7 @@
 //! - $x$ によらない δ（一様連続）・$x$ によらない $N$（一様収束）: 点ごとの δ・N のグラフ（`neighborhood/uniform.rs`）
 //!
 //! ⚙（画面は `NeighborhoodSettings.svelte`）: `nbhd`（入り切り）・`nbeps`（ε）・`nbat`・`nbaty`（点 a。2 変数は (a, b)）・`nbval`（L。無ければ極限の値か f(a)）・
-//! `nbbig`（値が ∞ の極限の K）・`nbuni`（一様）・`nblo`・`nbhi`・`nbends`（一様を見る区間）
+//! `nbdel`（2 変数で、自分で選ぶ δ）・`nbbig`（値が ∞ の極限の K）・`nbuni`（一様）・`nblo`・`nbhi`・`nbends`（一様を見る区間）
 
 mod delta;
 mod plane;

@@ -71,6 +71,7 @@ import OrbitSettings from './OrbitSettings.svelte'
 import SdeSettings from './SdeSettings.svelte'
 import FormsSettings from './FormsSettings.svelte'
 import SupportSettings from './SupportSettings.svelte'
+import ApproachSettings from './ApproachSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -105,6 +106,7 @@ export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
+  { feature: 'approach', settings: ApproachSettings },
   { feature: 'evidence', settings: EvidenceSettings },
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },

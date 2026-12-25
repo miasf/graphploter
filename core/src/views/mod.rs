@@ -93,6 +93,7 @@ pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub mod measure;
 pub(crate) mod landau;
+pub(crate) mod approach;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
@@ -1235,6 +1236,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "convergence";
         }
         shaped = convergence::attach(&row, shaped);
+    }
+    // 多変数の極限の、自分で決めた経路（issue 127）: ⚙ に経路を書いた行だけ
+    if approach::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "approach";
+        }
+        shaped = approach::attach(&row, shaped);
     }
     // べき級数の収束円と部分和（文書 33 の TS4）: ⚙ で入れた行だけ
     if disc::wanted(&row) {

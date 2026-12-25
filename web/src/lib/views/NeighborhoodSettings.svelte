@@ -5,6 +5,7 @@
   // （押しても、押した所は動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
+  import { isPairLimit } from './approachPaths'
   import { EPS_MAX, EPS_MIN, epsOf, slideOf, neighborhoodKind, RANGE_ENDS } from './neighborhoodRow'
 
   let { item, onView, field }: ViewPanelProps = $props()
@@ -24,6 +25,9 @@
     return h ? Number(h.at[key === 'nbat' ? 0 : 1].toPrecision(6)) : 1
   }
   const claim = $derived(kind === 'family')
+  /** 2 変数（円板の半径 δ を自分で選べる。issue 127） */
+  const disc = $derived(kind === 'surface' || isPairLimit(item))
+  const ownDelta = $derived(item.view?.nbdel !== undefined)
   const canUniform = $derived(kind === 'curve' || claim)
   const uniform = $derived(claim || item.view?.nbuni === true)
   const ends = $derived(String(item.view?.nbends ?? ''))
@@ -69,6 +73,17 @@
   {/if}
   {#if kind === 'surface'}
     {@render value('nbaty', '点 b', '近づく先の点の縦の座標 b', num('nbaty', usual('nbaty')), () => true)}
+  {/if}
+  {#if disc}
+    <label class="check">
+      <input type="checkbox" checked={ownDelta} onchange={(e) => onView({ nbdel: e.currentTarget.checked ? 0.5 : undefined })} />
+      自分で選んだ δ の円板も描く
+    </label>
+    <!-- 切っても消さずに薄くする（下の項目が動かない） -->
+    <div class="row" class:off={!ownDelta}>
+      <span class="name">選ぶ δ</span>
+      <EditableValue chars={7} value={num('nbdel', 0.5)} label="自分で選ぶ円板の半径 δ（ε のスライダーの式も書ける）" disabled={!ownDelta} onChange={(v) => v > 0 && onView({ nbdel: v })} {...field('view.nbdel')} />
+    </div>
   {/if}
   {#if !claim}
     <label class="row">

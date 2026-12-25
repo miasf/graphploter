@@ -24,6 +24,7 @@
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
   import MultiLimitPanel from './MultiLimitPanel.svelte'
+  import { ownPathsDiffer } from './views/approachPaths'
   import VectorLimitPanel from './VectorLimitPanel.svelte'
   import PreimageLimitPanel from './PreimageLimitPanel.svelte'
   import DirectionalLesson from './DirectionalLesson.svelte'
@@ -1986,7 +1987,7 @@
     {/if}
     {#if !item.error && item.multiLimit}
       <!-- 多変数の極限（文書 2 の X0） -->
-      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} />
+      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} />
     {/if}
     {#if !item.error && item.vectorLimit}
       <!-- 中身がベクトルの極限（文書 2 の X6） -->

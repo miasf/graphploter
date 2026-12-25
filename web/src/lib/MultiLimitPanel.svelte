@@ -5,7 +5,7 @@
   import * as THREE from 'three'
   import { untrack } from 'svelte'
   import type { ExactState, MultiLimitResult } from './types'
-  import { approachText, multiLimitProof, multiLimitSummary, pathValueText } from './multiLimitText'
+  import { approachText, multiLimitProof, multiLimitSummary, pathValueText, withOwnPaths } from './multiLimitText'
   import { colormapColor } from './valueColor'
   import MultiLimitRadial from './MultiLimitRadial.svelte'
 
@@ -13,16 +13,19 @@
     result,
     body = null,
     exact = null,
+    ownDiffer = false,
   }: {
     result: MultiLimitResult
     /** lim の後に書いた式（数式の表示。書けなければ null で f と出す） */
     body?: string | null
     /** 行の厳密値（文書 8 の LM3。見つかった・存在しないなら証明つき） */
     exact?: ExactState | null
+    /** 自分で置いた経路（⚙。issue 127）で、値の違う 2 本か振動が見つかった */
+    ownDiffer?: boolean
   } = $props()
 
   const proof = $derived(multiLimitProof(exact))
-  const summary = $derived(multiLimitSummary(result, proof))
+  const summary = $derived(withOwnPaths(multiLimitSummary(result, proof), ownDiffer))
   /**
    * 経路の一覧に出す結果。続けて変わる間（近づく先のスライダーの ▶・ドラッグ）は 0.2 秒に 1 回だけ書き換える
    * （72 行の文を毎回並べ直すと、一覧を開いたままの ▶ で 1 コマが 36 ms ほどに延びた）。結論の文はすぐ変わる
