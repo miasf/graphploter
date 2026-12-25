@@ -19,7 +19,7 @@ const bad = []
 let pressed = 0
 let tips = 0
 
-async function lane([width, height], k) {
+async function lane([width, height], k, seenKeys) {
   const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: shot ? 2 : 1 })
   await page.goto(url)
   const field = page.locator('math-field:visible').first()
@@ -35,12 +35,17 @@ async function lane([width, height], k) {
     for (let i = 0; i < list.length; i++) {
       if (only && !list[i].includes(only)) continue
       if (n++ % LANES !== k) continue
+      if (page.isClosed()) throw new Error('ページが閉じた')
       await page.evaluate(id => { window.mathVirtualKeyboard.show(); window.mathVirtualKeyboard.currentLayer = id }, id)
       const at = await page.evaluate(async ([id, i]) => {
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         const r = document.getElementById(id).querySelectorAll('.MLK__row > .has-variants')[i].getBoundingClientRect()
         return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }
       }, [id, i])
+      // どの頁にも同じ位置にある同じキー（数字の段）は、1 回だけ押す
+      const same = `${list[i]} ${Math.round(at.x)} ${Math.round(at.y)}`
+      if (seenKeys.has(same)) continue
+      seenKeys.add(same)
       if (!at.w) { bad.push(`${width}×${height} ${id}: キーが見えない「${list[i].slice(0, 30)}」`); continue }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] })
       await page.waitForTimeout(620)
@@ -73,7 +78,10 @@ async function lane([width, height], k) {
 }
 
 try {
-  for (const size of sizes) await Promise.all(Array.from({ length: LANES }, (_, k) => lane(size, k)))
+  for (const size of sizes) {
+    const seenKeys = new Set()
+    await Promise.all(Array.from({ length: LANES }, (_, k) => lane(size, k, seenKeys)))
+  }
 } finally {
   await browser.close()
 }

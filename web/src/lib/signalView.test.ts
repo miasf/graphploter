@@ -7,12 +7,11 @@ import { SAMPLES } from './samples/views/signal.ts'
 import { readScene } from './views/scene.ts'
 import { viewRequest, type ViewSettings } from './views/settings.ts'
 
-// × のキー 2 つ（数・変数のキーボード）の長押しの候補に ∗ がある。mathSetup.ts は画面が無いと読み込めないので、文で見る
-const keys = (readFileSync(new URL('./mathSetup.ts', import.meta.url), 'utf8') as string).split('\n').filter((l) => /latex: '\\\\cdot', label: '×'/.test(l))
-if (keys.length !== 2) throw new Error(`× のキーが ${keys.length} 個`)
-for (const k of keys) {
-  if (!/variants: \[.*\{ latex: '\\\\ast', label: '∗' \}/.test(k) || !k.includes('畳み込み ∗')) throw new Error(`× のキーの候補に ∗ が無い: ${k}`)
-}
+// × のキー（数・変数のキーボードの両方が TIMES_KEY を使う）の長押しの候補に ∗ と ∧ がある。mathSetup.ts は画面が無いと読み込めないので、文で見る
+const setup = readFileSync(new URL('./mathSetup.ts', import.meta.url), 'utf8') as string
+const times = /const TIMES_KEY = \{[\s\S]*?\n\}/.exec(setup.replaceAll('\r', ''))?.[0] ?? ''
+if (setup.split('TIMES_KEY').length !== 4 || /latex: '\\\\cdot', label: '×'/.test(setup.replaceAll('\r', '').replace(times, ''))) throw new Error('× のキーは、数と変数の 2 つのキーボードで TIMES_KEY を使う')
+if (!/variants: \[.*'\\\\wedge'.*\{ latex: '\\\\ast', label: '∗' \}/.test(times) || !times.includes('畳み込み ∗')) throw new Error(`× のキーの候補に ∧ か ∗ が無い: ${times}`)
 
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
 if (!existsSync(wasm)) console.log('signalView: WASM が無いので飛ばした（npm run wasm -- --fast）')

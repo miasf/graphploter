@@ -49,7 +49,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -3294,11 +3294,6 @@
     return out.join('\n')
   }
 
-  /**
-   * 計算エンジン用の式の、関数の定義の左辺 `f(x, y) =`・`f_1(x, y) =`（添字の _ は計算エンジンでは消える: f_1 → f1。
-   * 隠した行は計算しないので、この形だけで定義と分かる必要がある。IFS の写像を隠したサンプル（文書 3 の I2）で見つけた）
-   */
-  const DEF_HEAD = /^\s*([A-Za-z]_?\d*|\{\w+\})\s*\(\s*[A-Za-z]\w*(\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`・`S = ∂A`・`S = @cl(A)`（右辺に集合の記号がある）。矢印の書き方の写像 `@arrow f = ⦃…⦄`（文書 13 の RL2）も */
   const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
 
@@ -3317,7 +3312,7 @@
     if (digit) return digit
     const relation = relationDefinitionName(source)
     if (relation) return relation
-    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
+    return functionDefinitionName(source) ?? (source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1] ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
@@ -4798,7 +4793,7 @@
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
       if (pendingParamName(item) !== undefined) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
-      noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
+      noteDefinition(item, functionDefinitionName(source) ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
       dropPartner(item)
       return
     }
@@ -13210,7 +13205,7 @@
                 「複素数」を押すと、複素平面の上で点を動かして値を決められます
               </li>
               <li>
-                数学の記法（数式キーボードの「∑∫∈」のタブに、雛形があります。◀ ▶ で「微積」「積分」「範囲」「ベクトル」「方程式」「漸化式」「集合」「極限・論理」のページ）
+                数学の記法（数式キーボードの「∑∫∈」のタブに、雛形があります。◀ ▶ で「微積」「積分」「範囲」「ベクトル」「微分の種類」「微分形式」「方程式」「数論」「漸化式」「集合」「極限・上限」「論理・定義」「分割とリーマン和」「測度」のページ）
                 <ul>
                   <li>関数: <code>f(x) = x^2</code> と定義して <code>z = f(x) - f(y)</code>。合成 <code>(f∘g)(x)</code>、導関数 <code>f′(x)</code>、逆関数 <code>y = f^(-1)(x)</code></li>
                   <li>微積: <code>Σ</code>・<code>Π</code>（中身は直後の項）、<code>d/dx</code>・<code>∂/∂x</code>、差分 <code>Δₓ</code>、場合分け</li>

@@ -138,43 +138,63 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、終わりの無い数列をずらす作用素・多項式の微分と掛け算・ℓ² への所属・多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T）',
+    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、多項式の微分・転置・Hom・逆像・準同型定理）',
     variants: [
-      // 数列・多項式・関数の作用素（文書 37 の LN7）
-      { label: 'S(a)=(0,a₁,…)', insert: 'S\\left(a\\right)=\\left(0,a_1,a_2,\\dots\\right)', ja: '終わりの無い数列を右へ 1 つずらす作用素（▶ で項が動く。単射だが全射でない・固有値が無いことも出る）' },
-      { label: 'T(a)=(a₂,…)', insert: 'T\\left(a\\right)=\\left(a_2,a_3,\\dots\\right)', ja: '左へ 1 つずらす作用素（先頭が消える）' },
-      { label: 'T(a)ₙ=', insert: 'T\\left(a\\right)_{n}=a_{n+1}-a_{n}', ja: '作用素を、n 番目の項で決める（差分・対角など）' },
-      { label: 'D(p)=p′', insert: "D\\left(p\\right)=p'", ja: '多項式を微分する作用素（終わりの無い行列の左上の図。M(p) = xp の行と一緒に使う）' },
-      { label: 'M(p)=xp', insert: 'M\\left(p\\right)=xp', ja: 'x を掛ける作用素（D(p) = p′ の行と一緒に）' },
-      { label: '[D,M]=I', insert: '\\left[D,M\\right]=I', ja: '交換子 DM − MD が、何もしない作用素に等しいか' },
-      { label: '[D]₄', insert: '\\left[D\\right]_{4}', ja: '作用素の行列の、左上 4×4' },
-      { label: 'a∈ℓ²', insert: 'a\\in\\ell^{2}', ja: '数列 a（a_n = 1/n など）の 2 乗の和が有限か（ℓ¹・ℓ^∞・c₀・c₀₀ も）' },
-      { label: '‖a‖₂', insert: '\\left\\Vert a\\right\\Vert_{2}', ja: '数列の長さ（‖a‖₁・‖a‖_∞ も）' },
-      { label: '⟨Tf,g⟩=⟨f,Ug⟩', insert: '\\left\\langle T\\left(f\\right),g\\right\\rangle=\\left\\langle f,U\\left(g\\right)\\right\\rangle', ja: 'U が T の随伴か（T(f)(x) = ∫…・⟨f, g⟩ = ∫… の行と一緒に）' },
-      { label: 'Σ⟨f,sₖ⟩sₖ', insert: 'y=\\sum_{k=1}^{3}\\frac{\\left\\langle f,s_k\\right\\rangle}{\\left\\langle s_k,s_k\\right\\rangle}s_k\\left(x\\right)', ja: '直交する関数の列への射影（s_k(x) = sin(kx)・⟨f, g⟩ = ∫… の行と一緒に）' },
       { label: 'D: p↦p′', insert: 'D:\\mathbb{R}\\left[t\\right]_{\\le3}\\to\\mathbb{R}\\left[t\\right]_{\\le2},\\ p\\mapsto p\'', ja: '微分は、多項式の空間の線型写像' },
       { label: 'X↦Xᵀ', insert: 'T:M_{2}\\left(\\mathbb{R}\\right)\\to M_{2}\\left(\\mathbb{R}\\right),\\ X\\mapsto X^{T}', ja: '転置は、行列の空間の線型写像' },
-      { label: 'φ(x;y)=', insert: '\\varphi\\begin{pmatrix}x\\\\ y\\end{pmatrix}=2x-5y', ja: '縦のベクトルで決めた写像' },
-      { label: 'φ∈V*', insert: '\\varphi\\in\\left(\\mathbb{R}^{2}\\right)^{\\ast}', ja: '双対空間の元（値が数の線型写像）か' },
       { label: 'T∈Hom', insert: 'T\\in\\operatorname{Hom}\\left(\\mathbb{R}^{3},\\mathbb{R}^{2}\\right)', ja: '線型写像か' },
       { label: 'T⁻¹({b})', insert: 'T^{-1}\\left(\\left\\{\\left(1,2\\right)\\right\\}\\right)', ja: '逆像（平行移動した核）' },
       { label: 'V/ker T≃Im T', insert: '\\mathbb{R}^{3}/\\ker T\\simeq\\operatorname{Im}T', ja: '準同型定理: 核に平行な層 1 枚が、像の 1 点' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: 'φ∈V*', insert: '\\varphi\\in\\left(\\mathbb{R}^{2}\\right)^{\\ast}', ja: '双対空間の元（値が数の線型写像）か（長押しで、縦のベクトルで決めた 1 次式・双対基底）',
+    variants: [
+      { label: 'φ(x;y)=', insert: '\\varphi\\begin{pmatrix}x\\\\ y\\end{pmatrix}=2x-5y', ja: '縦のベクトルで決めた写像' },
+      { label: '𝓑*', insert: '\\mathcal{B}^{\\ast}', ja: '双対基底（座標を取り出す 1 次式）' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: 'S(a)=(0,…)', insert: 'S\\left(a\\right)=\\left(0,a_1,a_2,\\dots\\right)', ja: '終わりの無い数列を右へ 1 つずらす作用素（▶ で項が動く。長押しで、左へずらす・n 番目の項で決める・2 乗の和が有限か a ∈ ℓ²・長さ ‖a‖₂）',
+    variants: [
+      { label: 'T(a)=(a₂,…)', insert: 'T\\left(a\\right)=\\left(a_2,a_3,\\dots\\right)', ja: '左へ 1 つずらす作用素（先頭が消える）' },
+      { label: 'T(a)ₙ=', insert: 'T\\left(a\\right)_{n}=a_{n+1}-a_{n}', ja: '作用素を、n 番目の項で決める（差分・対角など）' },
+      { label: 'a∈ℓ²', insert: 'a\\in\\ell^{2}', ja: '数列 a（a_n = 1/n など）の 2 乗の和が有限か（ℓ¹・ℓ^∞・c₀・c₀₀ も）' },
+      { label: '‖a‖₂', insert: '\\left\\Vert a\\right\\Vert_{2}', ja: '数列の長さ（‖a‖₁・‖a‖_∞ も）' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: 'D(p)=p′', insert: "D\\left(p\\right)=p'", ja: '多項式を微分する作用素（長押しで、x を掛ける作用素・交換子 [D, M]・作用素の行列・随伴・直交する関数への射影・全部の元で成り立つか）',
+    variants: [
+      { label: 'M(p)=xp', insert: 'M\\left(p\\right)=xp', ja: 'x を掛ける作用素（D(p) = p′ の行と一緒に）' },
+      { label: '[D,M]=I', insert: '\\left[D,M\\right]=I', ja: '交換子 DM − MD が、何もしない作用素に等しいか' },
+      { label: '[D]₄', insert: '\\left[D\\right]_{4}', ja: '作用素の行列の、左上 4×4' },
+      { label: '⟨Tf,g⟩=⟨f,Ug⟩', insert: '\\left\\langle T\\left(f\\right),g\\right\\rangle=\\left\\langle f,U\\left(g\\right)\\right\\rangle', ja: 'U が T の随伴か（T(f)(x) = ∫…・⟨f, g⟩ = ∫… の行と一緒に）' },
+      { label: 'Σ⟨f,sₖ⟩sₖ', insert: 'y=\\sum_{k=1}^{3}\\frac{\\left\\langle f,s_k\\right\\rangle}{\\left\\langle s_k,s_k\\right\\rangle}s_k\\left(x\\right)', ja: '直交する関数の列への射影（s_k(x) = sin(kx)・⟨f, g⟩ = ∫… の行と一緒に）' },
       { label: '∀p,q∈V', insert: '\\forall p,q\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\left(\\left(p+q\\right)\'=p\'+q\'\\right)', ja: '空間の全部の元で成り立つかを、式の計算で' },
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: '[T]ᴮ', insert: '\\left[T\\right]_{\\mathcal{C}\\leftarrow\\mathcal{B}}', ja: '基底 𝓑・𝓒 での表現行列（長押しで、基底の行・元の座標・双対基底・多項式の空間・行列の空間・条件で決めた部分空間・自分で決めた演算の空間）',
+    group: '空間', feature: 'subspaces', label: '[T]ᴮ', insert: '\\left[T\\right]_{\\mathcal{C}\\leftarrow\\mathcal{B}}', ja: '基底 𝓑・𝓒 での表現行列（長押しで、基底の行・元の座標・双対基底）',
     variants: [
       { label: '𝓑=', insert: '\\mathcal{B}=\\left(\\left(1,1\\right),\\left(1,-1\\right)\\right)', ja: '基底の並び（多項式なら (1, t, t²)）' },
       { label: '[v]ᴮ', insert: '\\left[\\left(3,1\\right)\\right]_{\\mathcal{B}}', ja: '元の座標' },
       { label: '𝓑*', insert: '\\mathcal{B}^{\\ast}', ja: '双対基底（座標を取り出す 1 次式）' },
-      { label: 'ℝ[t]≤n', insert: 'V=\\mathbb{R}\\left[t\\right]_{\\le2}', ja: 'n 次以下の多項式の空間' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: 'ℝ[t]≤n', insert: 'V=\\mathbb{R}\\left[t\\right]_{\\le2}', ja: 'n 次以下の多項式の空間（長押しで、行列の空間・条件で決めた部分空間・係数の範囲を書いた次元）',
+    variants: [
       { label: 'M₂₃(ℝ)', insert: '\\dim M_{2,3}\\left(\\mathbb{R}\\right)', ja: '行列の空間の次元' },
       { label: '{p | p(1)=0}', insert: 'U=\\left\\{p\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\mid p\\left(1\\right)=0\\right\\}', ja: '1 次の条件で決めた部分空間' },
       { label: 'dim ℂ', insert: '\\dim_{\\mathbb{R}}\\mathbb{C}', ja: '係数の範囲を書いた次元' },
+    ],
+  },
+  {
+    group: '空間', feature: 'subspaces', label: '(V,⊕,⊙)', insert: 'V=\\left(\\mathbb{R}_{>0},\\oplus,\\odot\\right)', ja: '自分で決めた和 ⊕ と定数倍 ⊙ で、ベクトル空間の法則を 1 つずつ確かめる（長押しで、⊕・⊙ を決める行）',
+    variants: [
       { label: 'x⊕y=xy', insert: 'x\\oplus y=xy', ja: '自分で決めた和（a⊙x = … と V = (ℝ₍＞0₎, ⊕, ⊙) の行と一緒に）' },
       { label: 'a⊙x=xᵃ', insert: 'a\\odot x=x^{a}', ja: '自分で決めた定数倍' },
-      { label: '(V,⊕,⊙)', insert: 'V=\\left(\\mathbb{R}_{>0},\\oplus,\\odot\\right)', ja: 'ベクトル空間の法則を 1 つずつ確かめる' },
     ],
   },
   {
@@ -191,13 +211,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '行列', feature: 'canonical', label: 'jordanblocks', insert: '\\operatorname{jordanblocks}\\left(A\\right)', ja: 'ジョルダン細胞の大きさの図（長押しでジョルダン標準形・有理標準形・スミス標準形・エルミート標準形・シュア分解・数の範囲を決めた対角化）',
+    group: '行列', feature: 'canonical', label: 'jordanblocks', insert: '\\operatorname{jordanblocks}\\left(A\\right)', ja: 'ジョルダン細胞の大きさの図（長押しでジョルダン標準形・有理標準形・スミス標準形・エルミート標準形）',
     variants: [
       { label: 'jordan', insert: '\\operatorname{jordan}\\left(A\\right)', ja: 'ジョルダン標準形' },
       { label: 'rcf', insert: '\\operatorname{rcf}\\left(A\\right)', ja: '有理標準形（不変因子）' },
       { label: 'smith', insert: '\\operatorname{smith}\\left(A\\right)', ja: 'スミス標準形 UMV = D' },
       { label: 'hermite', insert: '\\operatorname{hermite}\\left(A\\right)', ja: '行のエルミート標準形 UM = H' },
-      { label: '対角化 ℝ', insert: '\\operatorname{diagonalize}\\left(A,\\mathbb{R}\\right)', ja: 'ℝ の上での対角化（ℚ・ℂ も書ける）' },
+    ],
+  },
+  {
+    group: '行列', feature: 'canonical', label: '対角化 ℝ', insert: '\\operatorname{diagonalize}\\left(A,\\mathbb{R}\\right)', ja: 'ℝ の上での対角化（ℚ・ℂ も書ける。長押しで、𝔽₅ の上・三角化・2 つを 1 つの P で・一般化固有値・シュア分解）',
+    variants: [
       { label: '対角化 𝔽₅', insert: '\\operatorname{diagonalize}\\left(A,\\mathbb{F}_{5}\\right)', ja: '5 で割った余りの世界での対角化' },
       { label: 'triangularize', insert: '\\operatorname{triangularize}\\left(A\\right)', ja: '三角化 P⁻¹AP = T' },
       { label: 'simdiag', insert: '\\operatorname{simdiag}\\left(A,B\\right)', ja: '1 つの P で A も B も対角に' },
@@ -221,22 +245,26 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（長押しで二項・ポアソン・幾何・t・χ²・F・コーシーなど、ほかの分布）',
+    group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（長押しで、ガンマ・ベータ・t・χ²・F・コーシー・対数正規・ワイブル。続いた値の分布）',
     variants: [
-      { label: 'Ber(p)', insert: 'X\\sim\\operatorname{Ber}\\left(#?\\right)', ja: 'ベルヌーイ分布: 確率 p で 1、ほかは 0' },
-      { label: 'Geom(p)', insert: 'X\\sim\\operatorname{Geom}\\left(#?\\right)', ja: '幾何分布: 確率 p のくじに初めて当たるまでに引く回数（1 以上）' },
-      { label: 'NB(r,p)', insert: 'X\\sim\\operatorname{NB}\\left(#?,#?\\right)', ja: '負の二項分布: 確率 p のくじに r 回当たるまでに引く回数' },
-      { label: 'HG(N,K,n)', insert: 'X\\sim\\operatorname{HG}\\left(#?,#?,#?\\right)', ja: '超幾何分布: N 個のうち K 個が当たりの袋から、戻さずに n 個引いたときの当たりの数' },
+      { label: 'Gamma(k,θ)', insert: 'X\\sim\\operatorname{Gamma}\\left(#?,#?\\right)', ja: 'ガンマ分布（平均 kθ）' },
+      { label: 'Beta(a,b)', insert: 'X\\sim\\operatorname{Beta}\\left(#?,#?\\right)', ja: 'ベータ分布（0 から 1 の値）' },
       { label: 't(ν)', insert: 'X\\sim t\\left(#?\\right)', ja: 't 分布（自由度 ν）' },
       { label: 'χ²(ν)', insert: 'X\\sim\\chi^2\\left(#?\\right)', ja: 'カイ二乗分布（自由度 ν）' },
       { label: 'F(d₁,d₂)', insert: 'X\\sim F\\left(#?,#?\\right)', ja: 'F 分布（自由度 2 つ）' },
       { label: 'Cauchy(x₀,γ)', insert: 'X\\sim\\operatorname{Cauchy}\\left(0,1\\right)', ja: 'コーシー分布（真ん中と幅。平均が無い）' },
       { label: 'LogNormal(μ,σ²)', insert: 'X\\sim\\operatorname{LogNormal}\\left(0,1\\right)', ja: '対数正規分布: ln X が正規分布 N(μ, σ²)' },
       { label: 'Weibull(k,λ)', insert: 'X\\sim\\operatorname{Weibull}\\left(#?,#?\\right)', ja: 'ワイブル分布（形と尺度）' },
-      { label: 'Bin(n,p)', insert: 'X\\sim\\operatorname{Bin}\\left(#?,#?\\right)', ja: '二項分布: 確率 p で当たるくじを n 回引いた当たりの数' },
+    ],
+  },
+  {
+    group: '乱数', feature: 'random', label: 'X∼Bin', insert: 'X\\sim\\operatorname{Bin}\\left(#?,#?\\right)', ja: '二項分布: 確率 p で当たるくじを n 回引いた当たりの数（長押しで、ベルヌーイ・ポアソン・幾何・負の二項・超幾何。とびとびの値の分布）',
+    variants: [
+      { label: 'Ber(p)', insert: 'X\\sim\\operatorname{Ber}\\left(#?\\right)', ja: 'ベルヌーイ分布: 確率 p で 1、ほかは 0' },
       { label: 'Poisson(λ)', insert: 'X\\sim\\operatorname{Poisson}\\left(#?\\right)', ja: 'ポアソン分布: 平均 λ 回起きることの回数' },
-      { label: 'Beta(a,b)', insert: 'X\\sim\\operatorname{Beta}\\left(#?,#?\\right)', ja: 'ベータ分布（0 から 1 の値）' },
-      { label: 'Gamma(k,θ)', insert: 'X\\sim\\operatorname{Gamma}\\left(#?,#?\\right)', ja: 'ガンマ分布（平均 kθ）' },
+      { label: 'Geom(p)', insert: 'X\\sim\\operatorname{Geom}\\left(#?\\right)', ja: '幾何分布: 確率 p のくじに初めて当たるまでに引く回数（1 以上）' },
+      { label: 'NB(r,p)', insert: 'X\\sim\\operatorname{NB}\\left(#?,#?\\right)', ja: '負の二項分布: 確率 p のくじに r 回当たるまでに引く回数' },
+      { label: 'HG(N,K,n)', insert: 'X\\sim\\operatorname{HG}\\left(#?,#?,#?\\right)', ja: '超幾何分布: N 個のうち K 個が当たりの袋から、戻さずに n 個引いたときの当たりの数' },
     ],
   },
   {
@@ -444,22 +472,28 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻・足し算の成り立たない集合関数',
+    group: '測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積。長押しで、ルベーグ測度 λ・個数・f が t より大きい所・曲線の長さ）',
     variants: [
       { label: 'λ(A)', insert: '\\lambda\\left(#?\\right)', ja: '長さ・面積・体積（ルベーグ測度）' },
       { label: '#(A)', insert: '\\#\\left(#?\\right)', ja: '元の個数' },
       { label: 'μ({f>t})', insert: '\\mu\\left(\\left\\{f>t\\right\\}\\right)', ja: 'f が t より大きい所の測度' },
-      { label: 'μ*(A)', insert: '\\mu^{*}\\left(#?\\right)', ja: '外測度: 開いた区間で覆う長さの下限' },
+      { label: 'H¹(C)', insert: '\\mathcal{H}^1\\left(#?\\right)', ja: '曲線の像の長さ（同じ所を何回なぞっても 1 回だけ数える）' },
+    ],
+  },
+  {
+    group: '測度', feature: 'measure', label: 'μ*(A)', insert: '\\mu^{*}\\left(#?\\right)', ja: '外測度: 開いた区間で覆う長さの下限（長押しで、内測度・外容積・内容積）',
+    variants: [
       { label: 'μ_*(A)', insert: '\\mu_{*}\\left(#?\\right)', ja: '内測度: 中に入る閉じた集合の上限' },
       { label: 'J̄(A)', insert: '\\overline{J}\\left(#?\\right)', ja: '外容積: 有限個の区間や長方形で覆う大きさ' },
-      { label: 'μ_F(A)', insert: '\\mu_F\\left(#?\\right)', ja: '関数 F の増分で測った大きさ（F は、ほかの行で決めた関数。跳ぶ点は、跳びの高さが重み）' },
-      { label: 'H¹(C)', insert: '\\mathcal{H}^1\\left(#?\\right)', ja: '曲線の像の長さ（同じ所を何回なぞっても 1 回だけ数える）' },
-      { label: '|ν|(A)', insert: '\\left|\\nu\\right|\\left(#?\\right)', ja: '符号つき測度の全変動: 負の重みも正に数えた大きさ（ν は、ほかの行で決めた測度）' },
+      { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
+    ],
+  },
+  {
+    group: '測度', feature: 'measure', label: '|ν|(A)', insert: '\\left|\\nu\\right|\\left(#?\\right)', ja: '符号つき測度の全変動: 負の重みも正に数えた大きさ（長押しで、正の部分・負の部分・関数 F の増分で測った大きさ）',
+    variants: [
       { label: 'ν⁺(A)', insert: '\\nu^+\\left(#?\\right)', ja: '符号つき測度の、正の部分だけの大きさ' },
       { label: 'ν⁻(A)', insert: '\\nu^-\\left(#?\\right)', ja: '符号つき測度の、負の部分だけの大きさ' },
-      { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
-      { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
-      { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
+      { label: 'μ_F(A)', insert: '\\mu_F\\left(#?\\right)', ja: '関数 F の増分で測った大きさ（F は、ほかの行で決めた関数。跳ぶ点は、跳びの高さが重み）' },
     ],
   },
   // 集合の極限（文書 34 の「集合の極限の書き方」）: 記号と、長押しで定義どおりの ⋂⋃・⋃⋂
@@ -494,25 +528,39 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・密度 dν/dμ・≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合・ショケ積分 (C)∫・上限と最小の積分 (S)∫）',
+    group: '測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで、μ(dx) と書く形・L^p ノルム・関数の内積）',
     variants: [
       { label: '∫f μ(dx)', insert: '\\int_{#?}#?\\,\\mu\\left(dx\\right)', ja: '測度での積分の、積む文字を後ろに書く形' },
-      { label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層 {f ≥ t} の大きさ ν を、高さの順に足す（ν は、足し算の成り立たない集合関数でよい）' },
-      { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、いちばん大きい値' },
-      { label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（ν ≪ μ のとき。ν・μ は、ほかの行で決めた測度）' },
-      { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
-      { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
-      { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
       { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
       { label: '⟨f,g⟩_{L²}', insert: '\\left\\langle #?,#?\\right\\rangle_{L^2\\left(\\left[#?,#?\\right]\\right)}', ja: '関数の内積: 区間の上の f(x)g(x) の積分（空欄は 2 つの関数と区間の両端）' },
-      { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },
-      { label: 'f=g a.e.', insert: 'f=g\\ \\text{a.e.}', ja: 'ほとんど至る所で等しい: 違う所の測度が 0 か' },
-      { label: 'D_f', insert: 'D_f', ja: 'f の不連続点の集合' },
-      { label: 'fₙ→f a.e.', insert: 'f_n\\to #?\\ \\text{a.e.}', ja: 'ほとんど至る所で近づくか（⚙ で収束の種類を見比べる）' },
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度。長押しで、密度・写した測度・制限',
+    group: '測度', feature: 'measure', label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（長押しで、絶対連続 ≪・特異 ⊥・ルベーグ分解）',
+    variants: [
+      { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
+      { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
+      { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
+    ],
+  },
+  {
+    group: '測度', feature: 'measure', label: 'f=g a.e.', insert: 'f=g\\ \\text{a.e.}', ja: 'ほとんど至る所で等しい: 違う所の測度が 0 か（長押しで、ほとんど至る所で近づくか・本質的な上限・不連続点の集合）',
+    variants: [
+      { label: 'fₙ→f a.e.', insert: 'f_n\\to #?\\ \\text{a.e.}', ja: 'ほとんど至る所で近づくか（⚙ で収束の種類を見比べる）' },
+      { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },
+      { label: 'D_f', insert: 'D_f', ja: 'f の不連続点の集合' },
+    ],
+  },
+  {
+    group: '測度', feature: 'measure', label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層の大きさ ν を、高さの順に足す（長押しで、上限と最小の積分 (S)∫・足し算の成り立たない集合関数の行）',
+    variants: [
+      { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、いちばん大きい値' },
+      { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
+      { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
+    ],
+  },
+  {
+    group: '測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度。長押しで、密度・写した測度・制限',
     variants: [
       { label: 'dμ=…dx', insert: 'd\\mu=#?\\,dx', ja: '密度で決めた測度' },
       { label: 'f_*μ', insert: 'f_{*}\\mu', ja: 'f で写した測度: 集合の逆像の測度' },
@@ -520,8 +568,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'μ×ν', insert: '\\mu\\times\\nu', ja: '2 つの測度の積' },
     ],
   },
-  { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
-  { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
+  { group: '測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
+  { group: '測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
   {
     group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系（長押しで 2 階の式・1 つの量の増え方・感染の広がり）',
     variants: [
@@ -1073,15 +1121,18 @@ export const READY_FEATURES: readonly ViewFeature[] = [
 
 /**
  * 数式キーボードに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる）。
- * 置く所は「f(x)」のタブで、`tab: 'matrix'` は「行列」のタブ
+ * 置く所は「f(x)」のタブで、`tab: 'matrix'` は「行列」、`'calc'` は「∑∫∈」のタブ
  */
-export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]; tab?: 'matrix' }[] = [
-  { title: '乱数・データ', groups: ['乱数', 'データ'] },
+export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]; tab?: 'matrix' | 'calc' }[] = [
+  { title: '乱数', groups: ['乱数'] },
+  { title: 'データ', groups: ['データ'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値', groups: ['表', '系', '多値'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分・空間', groups: ['置換', '空間'], tab: 'matrix' },
-  { title: '分割と測度', groups: ['分割と測度'] },
+  { title: '置換と成分', groups: ['置換'], tab: 'matrix' },
+  { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
+  { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
+  { title: '測度', groups: ['測度'], tab: 'calc' },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },

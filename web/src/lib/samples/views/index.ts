@@ -76,6 +76,7 @@ import { SAMPLES as AXIOMS } from './axioms.ts'
 import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as EXTERIOR_PICTURES } from './exteriorPictures.ts'
 import { SAMPLES as CLIFFORD } from './clifford.ts'
+import { SAMPLES as FROM_KEYS } from './fromKeys.ts'
 import { SAMPLES as CANONICAL } from './canonical.ts'
 import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
 import { SAMPLES as FORMS } from './forms.ts'
@@ -108,6 +109,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   EXTERIOR, EXTERIOR_PICTURES,
   // クリフォード代数の積（文書 40 の EA6）
   CLIFFORD,
+  FROM_KEYS,
   // 固有値・標準形・行列の関数（文書 37 の LN4）
   CANONICAL,
   // ベクトル解析（文書 36 の RG2）
