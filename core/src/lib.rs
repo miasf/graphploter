@@ -81,6 +81,7 @@ pub mod breakpoints;
 pub mod jets;
 pub mod selfsimilar;
 pub mod series;
+mod cut_curve;
 mod holes;
 mod limit;
 mod limits_state;
@@ -10277,15 +10278,32 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             1 => {
                 b.curve = true;
                 b.kind = "陰関数の曲線（不等式で切り取り）".into();
-                (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
-                b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
-                let whole = b.inner.positions.clone();
-                for (i, g) in cuts.iter().enumerate() {
-                    // 曲線が不等式の縁の上に乗る所は、等号の有無で残すか決める（文書 26 の SN8）
-                    let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
-                    system::clip_segments(&mut b.inner.positions, &mut value, 12);
-                    system::clip_segments(&mut b.extra, &mut value, 12);
-                }
+                let explicit = match base.as_deref() {
+                    Some(P::Explicit { axis: axis @ (0 | 1), prog, names, expr, rotated: false }) => Some((*axis, prog, names, expr)),
+                    _ => None,
+                };
+                let mut breaks = Vec::new();
+                let whole = if let Some((axis, prog, names, expr)) = explicit {
+                    // 陽関数は、範囲の無いときと同じ細かさで追う（陰関数の格子では、細かい段がつぶれる）
+                    breaks = explicit_curve_ends(expr, prog, names, axis, ctx);
+                    let more = |line: &mut Vec<f32>| add_narrow_extrema(line, expr, prog, names, axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
+                    let c = cut_curve::Cuts { cuts, strict };
+                    let run = || cut_curve::trace(prog, &eqs[0], axis, &c, dom, ctx.size * 1e-4, res2, breaks.clone(), more);
+                    let (whole, cut) = if prog.has_slow_pointwise() { mesh::with_curve_ms(1000.0, run) } else { run() };
+                    b.inner = cut;
+                    whole.positions
+                } else {
+                    (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
+                    b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
+                    let whole = b.inner.positions.clone();
+                    for (i, g) in cuts.iter().enumerate() {
+                        // 曲線が不等式の縁の上に乗る所は、等号の有無で残すか決める（文書 26 の SN8）
+                        let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
+                        system::clip_segments(&mut b.inner.positions, &mut value, 12);
+                        system::clip_segments(&mut b.extra, &mut value, 12);
+                    }
+                    whole
+                };
                 // 切り取りで残った、マスの 1/100 より短い切れ端（接する点のすぐ脇で、折れ線が境目を少しはみ出した所）は捨てる
                 let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
                 drop_slivers(&mut b.inner.positions, 1e-2 * h);
@@ -10299,30 +10317,19 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     b.extra.extend(system::points_mesh(&touches).positions);
                 }
                 // 定義域つきの陽関数の跳びの端（文書 25 の FV20）: 跳びの点と、そのすぐ両側が、全部の条件を満たすか
-                if let Some(P::Explicit { axis: axis @ (0 | 1), prog, names, expr, rotated: false }) = base.as_deref() {
-                    let breaks = if ctx.jump_ends { explicit_curve_ends(expr, prog, names, *axis, ctx) } else { Vec::new() };
-                    let step = 1e-6 * (dom.hi[1 - *axis] - dom.lo[1 - *axis]);
-                    curve_ends(&mut b, &breaks, *axis, ctx, |br| {
+                if let Some((axis, ..)) = explicit.filter(|_| ctx.jump_ends) {
+                    let step = 1e-6 * (dom.hi[1 - axis] - dom.lo[1 - axis]);
+                    curve_ends(&mut b, &breaks, axis, ctx, |br| {
                         // その点の値（無ければ、どちらかの端の高さで条件の中かを見る）
                         let own = br.ends.and_then(|e| (0..2).find(|&k| e[k])).and_then(|k| br.sides[k]).or(br.value);
                         let at = [(br.x - step, br.sides[0]), (br.x, own.or(br.sides[0]).or(br.sides[1])), (br.x + step, br.sides[1])];
                         at.map(|(x, y)| {
                             y.is_none_or(|y| {
-                                let p = [if *axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }];
+                                let p = [if axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }];
                                 cuts.iter().zip(strict).all(|(g, &strict)| system::values_of(g)(&p).iter().all(|&v| if strict { v < 0.0 } else { v <= 0.0 }))
                             })
                         })
                     });
-                    // 陰関数の格子の線・画素ごとの線は、跳びの 1 マスほど手前で切れる（傾いた段 mod(2x, 1)）。丸を付けた行は、
-                    // 条件の無いときと同じ陽関数の線（端がちょうど丸の所）を切り取って描く
-                    if b.jump_marks > 0 || !b.holes.is_empty() {
-                        b.inner = mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks).0;
-                        for (i, g) in cuts.iter().enumerate() {
-                            let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
-                            system::clip_segments(&mut b.inner.positions, &mut value, 12);
-                        }
-                        b.gpu2d = None;
-                    }
                 }
             }
             2 => {

@@ -11,6 +11,7 @@ use num_complex::Complex64;
 const CURVE_SAMPLES: usize = 400;
 const MAX_MARKS: usize = 128;
 
+#[derive(Clone)]
 pub(crate) struct Break {
     pub x: f64,
     pub sides: [Option<f64>; 2],

@@ -1,0 +1,125 @@
+//! 範囲つきの陽関数の曲線 `y=C(x), 0≤x<1` の折れ線（2D）。範囲の無い `y=C(x)` と同じ細かさで曲線を追い、条件で切る。
+//!
+//! 条件つきの行の式は連立方程式（$y-C(x)=0$ と不等式）として届く。陰関数の格子で追うと、マスより細かい段（カントール関数の途中の段など）が
+//! つぶれるので、元の式が陽関数なら、ここで描く。
+//!
+//! - 動く座標だけの条件（$0\le x<1$）は、境目の値そのものを曲線の区切りにする。端の高さは中の側から近づけた値なので、境目で跳ぶ関数でも、
+//!   外の値へ向かう線が付かない
+//! - ほかの条件（$y>0$・$x+y<1$）は、できた折れ線を切り取る
+
+use crate::eval::Program;
+use crate::holes::{curve_samples, Break};
+use crate::mesh::{self, Domain, Mesh};
+use crate::system;
+
+/// 境目を探す刻みの数（条件 1 本ごと）
+const STEPS: usize = 400;
+/// 端の高さを測る点の、境目からの距離（表示範囲の幅に対する比）
+const BESIDE: f64 = 1e-10;
+
+/// 条件（$g\le0$、`strict` なら $g<0$）
+pub(crate) struct Cuts<'a> {
+    pub cuts: &'a [Program],
+    pub strict: &'a [bool],
+}
+
+impl Cuts<'_> {
+    fn strict(&self, i: usize) -> bool {
+        self.strict.get(i) == Some(&true)
+    }
+
+    /// 動く座標 `free` だけの条件か
+    fn along(g: &Program, free: usize) -> bool {
+        (0..3).all(|k| k == free || !g.uses_var_index(k))
+    }
+}
+
+fn at(g: &Program, free: usize, x: f64) -> f64 {
+    let mut p = [0.0; 3];
+    p[free] = x;
+    system::values_of(g)(&[p])[0]
+}
+
+/// 条件の境目（動く座標だけの条件の、中と外が入れ替わる所）
+fn borders(c: &Cuts, free: usize, (lo, hi): (f64, f64)) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    for g in c.cuts.iter().filter(|g| Cuts::along(g, free)) {
+        let inside = |x: f64| at(g, free, x) <= 0.0;
+        let xs: Vec<f64> = (0..=STEPS).map(|k| lo + (hi - lo) * k as f64 / STEPS as f64).collect();
+        let points: Vec<[f64; 3]> = xs.iter().map(|&x| std::array::from_fn(|k| if k == free { x } else { 0.0 })).collect();
+        let values = system::values_of(g)(&points);
+        for k in 0..STEPS {
+            if (values[k] <= 0.0) == (values[k + 1] <= 0.0) {
+                continue;
+            }
+            let (mut a, mut b) = (xs[k], xs[k + 1]);
+            let left = inside(a);
+            loop {
+                let m = a + (b - a) / 2.0;
+                if m <= a || m >= b {
+                    break;
+                }
+                if inside(m) == left { a = m } else { b = m }
+            }
+            // 境目の値そのもの（g = 0 の側）
+            let x = if at(g, free, a).abs() <= at(g, free, b).abs() { a } else { b };
+            out.push(x);
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
+/// 範囲つきの陽関数の曲線。`breaks` は範囲の無いときの区切り（跳び・抜けた点）、`more` は切る前の折れ線に足す所（細い山の頂）。
+/// 返すのは（切る前の折れ線, 切った折れ線）
+pub(crate) fn trace(
+    prog: &Program, eq: &Program, axis: usize, c: &Cuts, dom: Domain, tol: f64, res: usize, breaks: Vec<Break>, more: impl FnOnce(&mut Vec<f32>),
+) -> (Mesh, Mesh) {
+    let free = usize::from(axis == 0);
+    let (lo, hi) = (dom.lo[free], dom.hi[free]);
+    let mut all = breaks;
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-12 * (hi - lo);
+    for x in borders(c, free, (lo, hi)).into_iter().filter(|x| *x > lo && *x < hi) {
+        if all.iter().any(|b| near(b.x, x)) {
+            continue;
+        }
+        let d = BESIDE * (hi - lo);
+        let v = curve_samples(prog, &[x - d, x + d]);
+        let side = |y: f64| y.is_finite().then_some(y);
+        all.push(Break { x, sides: [side(v[0]), side(v[1])], value: None, ends: Some([true; 2]), dot: false });
+    }
+    all.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let mut whole = mesh::explicit_curve_with_holes(prog, axis, dom, tol, &all).0;
+    more(&mut whole.positions);
+    // 動く座標だけの条件: 区切りの間は、まるごと中か外
+    let keep = |run: &[f32]| {
+        let xs: Vec<f64> = run.chunks_exact(3).map(|p| crate::origin::abs3(p)[free]).collect();
+        let (a, b) = (xs[0], xs[xs.len() - 1]);
+        let point = a == b;
+        let mut x = a + (b - a) / 2.0;
+        if point {
+            // 1 点だけの値: 32 ビットに丸める前の位置で
+            x = all.iter().map(|b| b.x).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs())).filter(|p| (p - x).abs() <= 1e-6 * (hi - lo)).unwrap_or(x);
+        }
+        c.cuts.iter().enumerate().filter(|(_, g)| Cuts::along(g, free)).all(|(i, g)| {
+            let v = at(g, free, x);
+            if c.strict(i) { v < 0.0 } else { v <= 0.0 }
+        })
+    };
+    let mut cut: Vec<f32> = Vec::new();
+    for run in whole.positions.chunks_exact(3).collect::<Vec<_>>().split(|p| p.iter().any(|v| v.is_nan())) {
+        let run: Vec<f32> = run.iter().flat_map(|p| p.iter().copied()).collect();
+        if !run.is_empty() && keep(&run) {
+            if !cut.is_empty() {
+                cut.extend([f32::NAN; 3]);
+            }
+            cut.extend(run);
+        }
+    }
+    for (i, g) in c.cuts.iter().enumerate().filter(|(_, g)| !Cuts::along(g, free)) {
+        let mut value = system::values_on_curve(eq, g, c.strict(i), dom, res);
+        system::clip_segments(&mut cut, &mut value, 12);
+    }
+    (whole, Mesh { positions: cut, ..Default::default() })
+}
