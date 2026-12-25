@@ -47,8 +47,5 @@ check(String.raw`\{1,\ 2,\,3\}`, String.raw`\{1,2,3\}`)
 check(String.raw`\{x\mid\exists k\in\mathbb Z\ (x=2k)\}`, String.raw`\{x\mid\exists k\in\mathbb Z(x=2k)\}`)
 check(String.raw`\{2\,k\mid k\in\{1,2\}\}`, String.raw`\{2k\mid k\in\{1,2\}\}`)
 
-if (failed) {
-  console.error(`失敗 ${failed} 件`)
-  process.exit(1)
-}
+if (failed) throw new Error(`失敗 ${failed} 件`)
 console.log('空きで離した式のテスト 通過')

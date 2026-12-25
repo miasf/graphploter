@@ -19,7 +19,7 @@ const NEW = ['joint', 'bands', 'convergence', 'transport', 'plane_transform', 'c
 /** 行ごとの答え: 「引き受けた機能: ⚙ の出る新しい見方」。機能の絵が無い行は - */
 const WANT: Record<string, string[][]> = {
   // 乱数の組・ばらつく曲線は、乱数の行のまま重ねる
-  JOINT: [['random:', 'random:', 'random: joint', '-:'], ['random:', 'random: bands convergence', '-:'], ['random:', 'random: joint', '-:']],
+  JOINT: [['random:', 'random:', 'random: joint', '-:'], ['random:', 'random: bands', '-:'], ['random:', 'random: joint', '-:']],
   // 誤差の図は、今までの行（値・リーマン和・数列）の絵に重ねる
   CONVERGENCE: [
     ['-: convergence', 'convergence: convergence plane_transform', '-: convergence', '-: convergence', '-: convergence'],

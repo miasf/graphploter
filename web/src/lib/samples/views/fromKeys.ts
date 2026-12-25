@@ -12,7 +12,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 const hidden = { visible: false }
 
 export const SAMPLES: ViewSamples = {
-  積分の見せ方: [
+  数学の記法: [
     {
       label: '穴のあいた波でも、広さは 0 から測れる — sin t / t は t = 0 で 0 ÷ 0。それでも 0 から x までの広さ（赤）は、とぎれずに 0 から始まる。a を ▶ で右へ動かすと、波を越えるたびに増えて減って、π/2 に落ち着く',
       flat: true,
