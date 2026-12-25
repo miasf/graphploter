@@ -12366,6 +12366,18 @@ function fenceBareFloors(latex: string): string {
  * 式全体が1組の括弧で、その一番外側にカンマがあれば、成分の LaTeX の配列を返す。そうでなければ null。
  * 例) "\left(\cos t,\sin t,t\right)" → ["\cos t", "\sin t", "t"]
  */
+/** 組の成分が、数でなく集合（ℝ・ℝ∖{−1}・{0,1}）か、演算・関係の記号だけか */
+const SET_PART = /^(?:\\left)?(?:\\mathbb(?:\{[A-Z]\}|\s*[A-Z])|\\\{|\\varnothing|\\emptyset|\\mathcal\{?\s*P\}?)/
+const SIGN_PART = /^\\(?:star|ast|bullet|diamond|odot|oplus|otimes|ominus|oslash|boxplus|boxtimes|triangle|circ|cdot|times|cup|cap|sqcap|sqcup|land|lor|wedge|vee|leq?|geq?|leqslant|preceq|subseteq|sim|mid)(?:_\{?\w+\}?)?$/
+/**
+ * 縦に並べて編集する、点の成分 (x, y, z)。集合と演算の組 $(\mathbb R,\star)$（代数）は座標でないので、分けずに 1 行のまま（null）。
+ * `sets`: 集合と決まっている名前（位相の空間 $(X,T)$ など）
+ */
+export function pointComponents(latex: string, sets: (name: string) => boolean = () => false): string[] | null {
+  const parts = splitTuple(latex)
+  return parts !== null && parts.some((p) => SET_PART.test(p) || SIGN_PART.test(p) || sets(p)) ? null : parts
+}
+
 export function splitTuple(latex: string): string[] | null {
   const s = latex.trim()
   let inner: string

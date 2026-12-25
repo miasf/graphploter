@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, pointComponents, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
@@ -869,8 +869,9 @@
     if (latex !== item.latex) onInput(latex)
   }
 
-  /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6） */
-  const parts = $derived(item.boolean || isBooleanNotation(item.latex) ? null : splitTuple(item.latex))
+  /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6。
+   *  代数 (ℝ, ⋆)・位相の空間 (X, T) も、座標ではないので分けない） */
+  const parts = $derived(item.boolean || isBooleanNotation(item.latex) || item.scene?.feature === 'finite_topology' ? null : pointComponents(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   // シートの行で定義した名前（C: x^2+y^2=1）で、欄が空のものは欄を出さない（計算エンジンがシートの定義を引く。2026-12-09 の AB4）。
   // 欄に書いてあれば、欄が優先なので出す

@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
+import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, pointComponents, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 import { OLD_SAMPLE_GROUPS } from './samples.ts'
 
@@ -437,6 +437,12 @@ for (const [input, want] of [
 
 // 組の分割・結合
 check('split', splitTuple('\\left(\\cos t,\\sin t,\\frac{t}{4}\\right)'), ['\\cos t', '\\sin t', '\\frac{t}{4}'])
+// 集合と演算の組（代数）は、座標の欄に分けない。点は、大文字の名前・打っている途中の符号でも分ける
+for (const l of ['\\left(\\mathbb{R},\\star\\right)', '\\left(\\mathbb{R}\\setminus\\left\\{-1\\right\\},\\star\\right)', '(\\mathbb Z,+)', '\\left(\\mathbb{Z},+,\\cdot\\right)', '\\left(\\left\\{0,1\\right\\},\\oplus\\right)', '\\left(G,\\star\\right)', '\\left(X,\\le\\right)', '\\left(G,\\star_G\\right)'])
+  check(`代数の組 ${l}`, pointComponents(l), null)
+check('位相の空間', pointComponents('\\left(X,T\\right)', (n) => n === 'T'), null)
+for (const l of ['\\left(X,Y\\right)', '\\left(1,-\\right)', '\\left(x,+\\right)', '\\left(X_t,Y_t\\right)', '\\left(N,f\\left(N\\right)\\right)', '\\left(2\\times3,4\\right)', '\\left(\\cos t,\\sin t\\right)', '\\left(\\left|x\\right|,1\\right)'])
+  check(`点の組 ${l}`, pointComponents(l)?.length, 2)
 check('split 括弧の掛け算は組ではない', splitTuple('\\left(x+1\\right)\\left(y+1\\right)'), null)
 check('split 入れ子のカンマ', splitTuple('\\left(\\operatorname{max}\\left(t,1\\right),2\\right)'), [
   '\\operatorname{max}\\left(t,1\\right)',
