@@ -1073,6 +1073,7 @@ graphploter/
             ├── samples/applied.ts     欄「金融・生物・音・暗号」
             ├── samples/special.ts     欄「特殊関数と直交多項式」
             ├── samples/numberTheory.ts 欄「数論と保型形式」
+            ├── samples/views/linearRest.ts 線型代数の続きのサンプル 6 個（文書 37 の LN9。旧い欄「ベクトル・行列」の終わりへ。画面では「行列式」など 4 つの欄に分かれる）
             ├── samples/views/         分野ごとの見方のサンプル（機能ごと。欄の題名を書くと、その旧い欄の終わりに足される）
             ├── views/                 分野ごとの見方（名前とキーの表・⚙ の項目・図の層 sceneLayer.ts・式の下の ▶ と小さなグラフ・つかめる点の書き戻し）
             ├── samples.test.ts        サンプル全部の共通の検査（題名の重なりなど）

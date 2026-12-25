@@ -81,7 +81,16 @@ pub(super) fn kind_text(k: &Kind, f: Field) -> String {
 }
 
 pub(super) fn space_name(s: &Space) -> String {
+    if let Some(n) = &s.over {
+        // 商は「上 / 下」で（ℝ²/span{(1, 1)}）
+        return format!("{}/{}", space_name(&above(s)), basis_text(&Space { span: n.clone(), ..above(s) }));
+    }
     if s.is_whole() { kind_text(&s.kind, s.field) } else { basis_text(s) }
+}
+
+/// 商 V/N の V（商でなければ、そのまま）
+fn above(s: &Space) -> Space {
+    Space { over: None, ..s.clone() }
 }
 
 /// 多項式の文（変数の次数の大きい順）
@@ -802,7 +811,8 @@ impl World<'_> {
         if l.from.is_complex() && l.to.is_complex() {
             out.notes.push(if l.over_c() { "ℂ の上でも線型（次元・階数は ℂ の上で数えています）".into() } else { format!("ℝ の上で線型。ℂ の上では線型ではない（{n}(iz) = i{n}(z) にならない）。次元・階数は ℝ の上で数えています") });
         }
-        out.picture = picture_of(&format!("{n}(v)"), l).filter(|_| m.from.is_whole() && m.to.is_whole());
+        // 商 ℝ²/W から出る写像も、W に平行な層 1 枚が 1 点に写る同じ図
+        out.picture = picture_of(&format!("{n}(v)"), l).filter(|_| above(&m.from).is_whole() && m.to.is_whole());
         Ok(out)
     }
 

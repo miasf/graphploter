@@ -103,6 +103,10 @@ fn maps_from_quotients_are_checked() {
     let f = "@spacemap(f;ℝ^(2)/W;ℝ;x,y;2x-2y)";
     says(&[w, f], &["階数 1、核は 0 次元。全単射", "代表の取り方によらない"]);
     says(&[w, f, "[f]=2"], &["誤り", "決まった基底がありません"]);
+    // 始域は、商のまま書く。図は、W に平行な層が 1 点に写る図
+    says(&[w, f], &["線型写像 f: ℝ²/span{(1, 1)} → ℝ"]);
+    assert!(!Sheet::new(&[w, f]).set("line", true).scene(1).lines.is_empty());
+    says(&["U=@span((1,0,1),(0,1,1))", "W=@span((1,1,2))", "@spacemap(g;U/W;ℝ;x,y,z;x-y)"], &["g: span{(1, 0, 1), (0, 1, 1)}/span{(1, 1, 2)} → ℝ", "階数 1"]);
     // 終域が商なら、分母の元の違いは同じ値
     says(&[w, "@spacemap(f;ℝ^(2)/W;ℝ^(2)/W;x,y;(y,x))"], &["階数 1", "全単射"]);
     says(&["V=@span((1,0))", w, "@spacemap(f;ℝ^(2)/W;ℝ^(2)/V;x,y;(y,x))"], &["誤り", "代表の取り方で値が変わる"]);
