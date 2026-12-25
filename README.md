@@ -3195,6 +3195,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   閉じた形（ここでは $-\ln(1-x)$）があれば端のすぐ近くまでそれで描き、無ければ 400 項の和で、足りない端の近くは描かない。`\sum n!\,x^n` は「x = 0 だけ」。関数の定義 `f(x)=\sum\dots` の中でも同じ。
   係数を別の行で決めた `a_n=\frac1n`・`y=\sum_{n=1}^{\infty}a_nx^n` も同じ（番号の式で決まる数列は右辺に開く。漸化式の数列は項を 400 個並べて足す）。
   部分和の極限 `y=\lim_{N\to\infty}\sum_{n=0}^{N}x^n` も、∞ までの和と同じに読む。
+  **回数が文字の導関数**（文書 33 の残り。`core/src/exact/taylor.rs`）: `f(x)=\ln\left(1+x\right)` の後の `y=\sum_{k=0}^{\infty}\frac{f^{(k)}(0)}{k!}x^k` は、$f^{(k)}(0)$ を $k$ の式に直してから足す（収束する範囲は −1 < x ≤ 1）。
+  書けるのは、多項式・指数・三角・対数・逆三角・1 次の因数の分数式・その累乗の組み合わせ。$\tan x$ のように書けない関数や、$e^{-1/x^2}$ のようにその点で値の無い関数は、わけを言って断る（途中までの和で済ませない）。Σ の上の端を数にすれば、どの関数でも計算する
   **収束円と部分和**（文書 33 の TS4。`core/src/views/disc.rs`・`core/src/exact/circle.rs`。サンプルは「極・留数・べき級数」の 2 個と「微分とテイラー展開」の 1 個）:
   べき級数の行（`\sum\frac{z^n}{n}`・`f(z)=\sum\dots`・`w=f(z)`・`y=\sum a_nx^n`、収束する点の集合の行）の ⚙「べき級数の収束円と部分和」（既定は切）で描く
   - 文字が z・w・ζ か、式に i があれば**複素平面**: 収束円（周が全部発散するか、確かめられない点があれば破線）、周の上で発散する点 ○、
@@ -3239,11 +3241,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   右下に厳密値と近似値を出す（`\frac{1}{3}+\frac{1}{6}` → $= \frac12$、`\sqrt{8}` → $= 2\sqrt2$、`\frac{1}{\sqrt{3}-1}` → $= \frac{1+\sqrt3}{2}$、
   `25!` → 全部の桁、`e^{i\pi/3}` → $= \frac12 + \frac{\sqrt3}{2}i$、`0.1+0.2` → $= 0.3$）。近似値（≈）を押すと 10 → 17 → 50 桁に切り替わる。
   - 図形の関数（重心・垂心・外心・内心・垂線の足など）の値も分数・根号で出す: 3 点 $(0,0),(4,0),(1,3)$ の重心は $\left(\frac53,1\right)$（文書 33 の TI13）。
+    点の並びを渡しても点ごとに出す（文書 33 の残り。`core/src/exact/figures.rs`）: `P=\operatorname{meet}\left(x^2+y^2=4,y=x\right)` は $[(\sqrt2,\sqrt2),(-\sqrt2,-\sqrt2)]$、
+    その後の `\operatorname{dist}\left(P_1,P_2\right)` は 4、`\operatorname{circumcenter}\left(A,B,P\right)` は外心 2 つ。3 点の並び 1 つだけの `\operatorname{centroid}\left(P\right)` は、その 3 点の重心
     導関数の行 $\frac{d}{dx}x^x$ は、計算した式 $x^x(\ln x+1)$ をいつも出す
   - スライダーの行に式で書いた値（`a=\frac{\pi}{3}`・`a=\sqrt2`）は、動かすまで式のまま使う（文書 33 の TI6）: $\cos a=\frac12$、$a^2=\frac{\pi^2}{9}$。動かした後は、行に書かれた小数
     文の真偽・所属も、この式で決める: `a=\sqrt2` の後の `a\in\mathbb Q` は偽、`a=\sqrt2\cdot\sqrt8` なら真、`a^2=2` は真。動かした後の小数からは「決められません」
   - 計算で決める定義の行 `H=\operatorname{orthocenter}\left(P,Q,R\right)`・`B=\left(A^{\mathsf T}A\right)^{-1}A^{\mathsf T}`・`S=\iint_{D}1\,dA` にも、右下に正確な値を出す
     （$P=(0,0)$ のように書いたものがそのまま値の行には出さない）。名前を付けた領域 $D$ の上の積分も、条件を直に書いたときと同じ値（$x^2\le y\le x+2$ なら $\frac92$）
+  - **∪・∩・∖ でつないだ領域の重積分**（文書 33 の残り。`core/src/exact/cells.rs`）: `\iint_{A\cup B}1\,dA` は、重なりを 1 回だけ数えた正確な値
+    （中心が 1 離れた単位円 2 つで $\frac{4\pi}3+\frac{\sqrt3}2$）。境目の曲線が交わる所・折り返す所の $x$ を終結式の根から全部求め、帯ごとに積分する。
+    条件は有理数の係数の 2 次までで、ほかは断る。近似値も同じ帯で確かめるので、三日月形の先のように細い所を切り落とさない
+  - **折れ目のある関数の導関数**（文書 33 の残り。`core/src/exact/kinks.rs`）: `\frac{d}{dx}\left|x\right|` は $\frac{x}{|x|}$ の下に「$x=0$ では微分できません（左からの微分係数は $-1$、右からは $1$）」、
+    `\frac{d}{dx}\max\left(x,x^2\right)` は区間ごとの式と、微分できない点 2 つ。$|x|^3$・$\max(x^2,2x-1)$ のように折れ目でも微分できるものには注を出さない
+  - **区分求積の極限**（文書 33 の残り。`core/src/exact/riemann.rs`）: `\lim_{n\to\infty}\left(\prod_{k=1}^{n}\left(1+\frac{k}{n}\right)\right)^{\frac1n}` は $\frac4e$、
+    `\lim_{n\to\infty}\sum_{k=1}^{n}\frac{n}{n^2+k^2}` は $\frac\pi4$。中身が $k$・$n$ について同次なときに $\int g$ へ直す。$n\left(\sum-\int\right)$ のような打ち消し合う形には使わない
   - 厳密値は描画とは別の計算担当（Worker）で計算するので、計算中も描画は止まらない。0.5 秒たっても終わらなければ「厳密値を計算中…」と出し、8 秒で打ち切る。
     スライダーを動かしている間は計算せず、止まってから計算する
   - 出す前に、今までの近似値の計算（別の方法）の値と照らし合わせ、食い違えば出さない（規則の間違いを画面に出さないため）。見つからないときは何も出さない
@@ -3403,7 +3414,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - **⚙ を入れなくても読む行**（文書 21 の RD12）: `\sum m(…)`・`\prod M(…)`・`\operatorname{minterms}(…)`・`\operatorname{maxterms}(…)` の行は意味が 1 つなので、自動でブール代数として読む
       （`\sum m(0,1,2,5,8,9,10)` → 4 変数 $A, B, C, D$。添字のある普通の $\sum$ は変えない）。`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)` のように中が論理式なら、
       その式の最小項の番号を出す（$\sum m(1,3,4,5,7)$。変数は名前の順）。大文字 1 字の変数・積・和・上線だけの論理式らしい行（`AB+\overline{A}C`）は自動では読まず、
-      説明に「論理式なら ⚙「ブール代数として読む」」と、押すと ⚙ の項目を入れるボタンを出す
+      説明に「論理式なら ⚙「ブール代数として読む」」と、押すと ⚙ の項目を入れるボタンを出す。
+      1・0 のある等式 `A+1=1`・`A\overline{A}=0` にも、$A$ を決めていなくて数の式として読めないときは、同じボタンを出す
     - 真理値表は 0・1 で、最小項の番号の順（000 の行から）に番号の列を付けて出す。ドントケアの行は ×
     - **入力の制約**: 式の後ろにカンマで条件を書くと、条件を満たさない入力の組は起こらないものとしてドントケアにする（禁止入力）。
       `f(x,y,z,w)=\overline{x}\cdot w\cdot\overline{y}+y\cdot\overline{z}+\overline{x}\cdot\overline{z},\ x+\overline{y}=1` → $f = \overline{x}\,\overline{z}+\overline{x}w+y\overline{z}$
@@ -3491,6 +3503,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     欄を手で変えると、行の後ろの括弧も書き直す（全部同じ範囲なら `0\le s,t\le1`、違えば名前ごと。空の欄は書き直さない）。
     点や複素数を返す式の後ろの範囲（`B(s)+tB'(s)\ (0\le t\le1)`・`\Gamma(1+it)\ (-4\le t\le4)`）、曲線の定義（`\gamma(t)=(\cos t,\sin t)\ (0\le t\le4\pi)`）、
     時刻の微分方程式を解く時間（`x'=y,\ y'=-x\ (0\le t\le40)`。`,\ 0\le t\le40` でも）、写像の範囲（`z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`）も同じ。
+    写像の範囲は極座標でも書ける（`z\mapsto z^2\ (0\le r\le1,\ 0\le\theta\le\frac{\pi}{2})`・`z\mapsto\frac{1}{z}\ (1\le\left|z\right|\le2)`。角を書かなければ 1 周。範囲の欄も r・θ になる）。
     数の関数の定義域 `f(x)=x^2\ (0\le x\le1)`・`f(x)=x^2,\ x>0` は、波括弧の `f(x)=x^2\{0\le x\le1\}` と同じ。
     新しく打った行では、座標を関数と書いた `y(x)=x^2`・`z(x,y)=xy`・`y''(x)=-y(x)`・`x'(t)=y(t)` を `y=x^2`・`z=xy`・`y''=-y`・`x'=y` と読む（保存した行は今までどおり積 $y\cdot x$）。
     範囲が長方形でない（`0\le s\le t`）・範囲でない条件がある（`t
@@ -3910,6 +3923,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   整数の範囲は条件から決まればよい（$p^2+q^2\le9$・$\lvert k\rvert\le2$）。入力や組の数に上限は無く、3 秒で区切って、どこまで調べたかを説明に書く。
   同じ値は 1 つにする: 分数は分数のまま比べ、$\sqrt2\sqrt3$ と $\sqrt6$ のような値は高い精度の差で確かめる（近いだけの別の点はまとめない）。
   要素が虚数単位を含む式 1 つなら複素平面の点（横が実部・縦が虚部）で、`\{e^{it}\mid0\le t\le\pi\}` は上半分の円。$z\in\mathbb C$ の入力も使える
+  **方程式の解の集合**（文書 33 の残り。`core/src/views/set_size/solutions.rs`）: `\left\{x\mid\sin x=0\right\}` は「限りなく続く集合（x = πn、n は整数）」、`\left\{x\mid e^x=2\right\}` は「有限集合（1 個: ln 2）」、
+  `\left\{x\mid\sin x=0,\ 0\le x\le10\right\}` は 4 個を並べる。厳密値の道が解の全部を求められた方程式だけで、数値で見つけた点からは言わない（$\sin x=\cos x$ は「近似」のまま）。
+  `\left\{n\in\mathbb N\mid\gcd\left(n,12\right)=n\right\}` は 12 の約数の 6 個。
   **要素の数の文**（文書 33 の TI13）: 条件で書いた集合の要素が全部見つかったと言えれば、「像集合（近似）」でなく「有限集合（2 個: −√2, √2）」・「空集合」と出る
   （数直線の全体で解けた条件・整数の条件・約数の集合 `\{d\in\mathbb N\mid d\mid12\}`・有理数の条件・平面の点の条件 `\{(x,y)\mid x^2+y^2=1,\ y=x\}`）。
   小数でしか分からない要素には ≈ が付く。全部とは言えない集合（`\sin x=0`・`e^x=2`）は「近似」のまま。描く印の数「6 個の点」は、集合の行には出さない。
@@ -4111,6 +4127,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - 上限・下限の値は、正確に分かれば「sup S = √2 ≈ 1.414214」と式も書き、右下に厳密値を出す（文書 33 の TI13）。式は、集合の端の式
     （`x^2<2` の $\sqrt2$、`e^x\le2` の $\ln2$）か、簡単な形の候補（$\sqrt q$・$\frac{a+\sqrt b}c$）のうち、上限の定義の文で確かめられたもの
     （$\sup\{x+y\mid x^2+y^2\le1\}=\sqrt2$）。分からなければ「sup S ≈ 1.167304」と小数だけ（= は正確な値にだけ使う）
+    平面の集合の成分ごとの上限も同じ（文書 33 の残り）: $\{(x,y)\mid x^2+y^2\le2\}$ なら「sup S = (√2, √2) ≈ (1.414214, 1.414214)」
   - 集合の相等は文の中にも書ける（文書 33 の TI2）: `S\ne\emptyset` は $\exists t\in S$、`S=T` は $S\subseteq T$ かつ $T\subseteq S$。
     `\forall r>0\ \left((x-r,x+r)\cap B\ne\emptyset\right)` のように閉包の定義がそのまま書ける
   - 数 2 つの組の定義 `A=(0,1)` は、ほかの行が $A$ を集合として使っていれば（`x\in A`・`\overline A`・`A\cap B`・`\sup A`）開区間、
@@ -4126,6 +4143,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - 長さ・面積: `\int_a^b\lVert\gamma'(t)\rVert\,dt`・`\frac12\int_a^b\left(\gamma_1(t)\gamma_2'(t)-\gamma_2(t)\gamma_1'(t)\right)dt`。$\gamma_1$ は点の値の関数 $\gamma$ の 1 つ目の成分
     - ラグランジュ補間: `\sum_{i=1}^{n}Y_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`。$j$ は外の $i$ と同じ範囲を動く
     - 行列の級数と極限 `\sum_{n=0}^{\infty}A^n`・`\lim_{n\to\infty}A^n`、区分求積 `\lim_{n\to\infty}\sum_{k=1}^{n}f\left(\frac kn\right)\frac1n`（和の並びから加速した近似）
+  - **たたみ込めない和の大小**（文書 33 の残り。`core/src/judge/sandwich.rs`）: `\forall n\in\mathbb N,\ \sum_{k=1}^{n}\frac{1}{k^2}<2` は、初めの項を分数で足し、残りを隣どうしで消える大きめの和（$\frac1{k!}$ は等比数列）ではさんで「真」。
+    $\frac85$ なら「偽。反例: n = 22」、$\frac{\pi^2}6$ ちょうどなら、極限に届かないので「真」。$\sum\frac1k<100$ は、いくらでも大きくなるので「偽」。項の符号が決まらない $\sum\frac{\sin k}{k^2}$ は「決められません」
   - **漸化式の項の ∀・∃**（文書 33 の「漸化式の ∀n と、ちょうど 0 の積分」。`core/src/recurrence_rule.rs`・`core/src/orbit.rs`。サンプルは「式のくり返しで作るフラクタル」に 2 個。キーは `ε–N` の長押し）:
     初項か規則に座標の入った漸化式の項について、番号を 1 つずつ進めて調べた集合を描く。2 つ組・前の 2 項を使う規則・$z^3+c$・共役・番号そのものの入る規則でもよい
     - `\forall n\in\mathbb N,\ |z_n|\le R`・`\exists n\in\mathbb N,\ |z_n|>R`・`\forall n\in\{1,\dots,6\},\ \dots`・`|z_{n+1}-z_n|\le1`・`|z_n|\le1\lor|z_n|\ge2`
@@ -5699,11 +5718,11 @@ $D$・$I$・$E$・$q$・$\sigma$・$\mu$ と同じ名前のスライダー・行
 | std | $\operatorname{std}(L)$（標準偏差） | $\sqrt{\frac1n\sum_i(L_i-\operatorname{mean}(L))^2}$ |  |
 | ecdf | $\operatorname{ecdf}(L,x)$（経験分布） | $\frac1n\sum_i\mathbf1_{(-\infty,x]}(L_i)$ |  |
 | median | $\operatorname{median}(L)$（中央値） | $\frac{\min\{t\mid\frac1n\sum\mathbf1_{(-\infty,t]}(L_i)\ge\frac12\}+\max\{t\mid\frac1n\sum\mathbf1_{[t,\infty)}(L_i)\ge\frac12\}}{2}$ |  |
-| quantile | $\operatorname{quantile}(L,p)$（分位） | $\min\{t\mid F(t)\ge p\}$ | **まだ**: 分位の決め方が違う: 命令は、並べたデータの間を 1 次式でつなぐ（[1,2,4,7] の 1/2 は 3）。教科書の下側の定義は、データの中の値（2）を取る。データが 1/2 のちょうど真ん中に来るときなど、同じになることもある |
+| quantile | $\operatorname{quantile}(L,p)$（分位（L は小さい順）） | $L_k+(h-k)(L_{k+1}-L_k),\ h=1+(n-1)p,\ k=\lfloor h\rfloor$ | 並べたデータの間を 1 次式でつなぐ決め方。教科書の $\min\{t\mid F(t)\ge p\}$（下側の分位）は、データの中の値を取る。違うときは、行の説明に両方を出す |
 | iqr | $\operatorname{iqr}(L)$（四分位範囲） | $\operatorname{quantile}(L,\frac34)-\operatorname{quantile}(L,\frac14)$ | 分位の決め方は quantile のもの |
 | mesh | $\operatorname{mesh}(\Delta)$（分割の幅） | $\max_{1\le k\le n}(x_k-x_{k-1})$ |  |
 | stationary | $\operatorname{stationary}(P)$（定常分布） | $\lim_{n\to\infty}(1,0)P^n$ | 1 つに決まり、同じ周期で回り続けない |
-| absorb | $\operatorname{absorb}(P)$（吸い込まれる確率） | $\lim_{n\to\infty}(0,1,0)P^n$ | **まだ**: 命令の答えは図と注の文だけで、式の値として取り出せない。手で比べると合う（初めの状態 2 から 1/2・1/2） |
+| absorb | $\operatorname{absorb}(P)$（吸い込まれる確率） | $\lim_{n\to\infty}(0,1,0)P^n$ | 値は行列で、i 行 j 列が「i から始めて、j 番目の出られないかたまりに入る確率」。定義の行は、初めの状態を 1 つ決めた 1 行分 |
 | absorbtime | $\operatorname{absorbtime}(P)$（吸い込まれるまでの平均の歩数） | $(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}$ | Q は、出入りのある状態だけの行と列。Q を選び出すのに、どの状態が吸い込むかを見る必要があるので、「定義を開く」には無い |
 | totient | $\operatorname{totient}(n)$（オイラーの φ 関数） | $\#\{k\in\{1,\dots,n\}\mid\gcd(k,n)=1\}$ | n は正の整数 |
 | modinv | $\operatorname{modinv}(a,m)$（合同式の逆元） | $\min\{k\in\mathbb N\mid ak\bmod m=1\}$ | a と m が互いに素 |
@@ -5757,7 +5776,7 @@ $D$・$I$・$E$・$q$・$\sigma$・$\mu$ と同じ名前のスライダー・行
 | hangle | $\operatorname{hangle}(a,b,c)$（双曲の角） | $\left\vert \arg\frac{\varphi_b(c)}{\varphi_b(a)}\right\vert ,\;\varphi_b(z)=\frac{z-b}{1-\overline bz}$ |  |
 | weierstrass | $\operatorname{weierstrass}(f,g)$（極小曲面） | $\operatorname{Re}\int_0^z\left(\tfrac12f(1-g^2),\tfrac i2f(1+g^2),fg\right)d\zeta$ | **まだ**: 上の端が動く複素の積分の曲面は、値を出さずに描かない |
 | tube | $\operatorname{tube}(\gamma,r)$（管） | $\{p\mid\exists t,\;\lVert p-\gamma(t)\rVert=r\}$ | **まだ**: 「∃t の中の等式が t について解けません」と出る |
-| lk | $\operatorname{lk}(\alpha,\beta)$（絡み数） | $\frac1{4\pi}\iint\frac{(\alpha-\beta)\cdot(\alpha'\times\beta')}{\lVert\alpha-\beta\rVert^3}\,ds\,dt$ | **まだ**: 命令の答えは文だけ。定義の積分は −1.0000 と出て、輪 2 つの絡み数 ±1 と合う |
+| lk | $\operatorname{lk}(\alpha,\beta)$（絡み数） | $\frac1{4\pi}\iint\frac{(\alpha-\beta)\cdot(\alpha'\times\beta')}{\lVert\alpha-\beta\rVert^3}\,ds\,dt$ | 式の中（$2\operatorname{lk}(\alpha,\beta)$ など）では、t が 0 から 2π まで動く閉じた曲線どうし |
 
 この表を作る途中で直した読み:
 
