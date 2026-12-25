@@ -1906,6 +1906,13 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
         Expr::Neg(e) if matches!(&**e, Expr::Num(v) if v.is_infinite()) => Point::MinusInf,
         other => Point::Finite(c.term(other)?),
     };
+    // 番号が端と中身の両方に入った和・積は、区分求積で（文書 33）
+    if matches!(point, Point::PlusInf) {
+        if let Some(r) = super::riemann::limit_of(c, var, body) {
+            c.analytic = true;
+            return r;
+        }
+    }
     // n → ∞ は数列の極限（今の道と同じく、`@seqlim` か変数の名前が n）。添字は自然数、ほかは近づく先のそばの実数（EX8）
     let sequence = sequence || (var == "n" && matches!(point, Point::PlusInf));
     let props = if sequence {

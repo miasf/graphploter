@@ -57,6 +57,7 @@ pub mod pslq;
 pub mod rational_int;
 pub mod recurrence;
 pub mod residue;
+pub mod riemann;
 pub mod roots;
 pub mod sequential;
 pub mod series;
