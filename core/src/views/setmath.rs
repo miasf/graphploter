@@ -162,13 +162,19 @@ fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
     let function = |n: &str| match defs.get(n) {
         Some(Def::Function { args, .. }) => Some(args.len()),
         // 合成 h=g∘f
-        Some(Def::Value(_)) => crate::expand::function_arity(n),
+        Some(Def::Value(Expr::Op { op, .. })) if op == "compose" => crate::expand::function_arity(n),
         _ => None,
     };
     let whole = |t: &str| {
         let value = crate::parser::parse_with(t, &crate::expand::names()).ok().and_then(|e| crate::expand::expand(&e, &sliders).ok());
         // 値が数か点に決まらなければ、点を受ける関数ではない
-        value.is_none_or(|v| has_list(&v) || !crate::logic::components(&v).iter().all(|c| number(c).is_some()))
+        // 値が座標・媒介変数の式（リストの数だけ曲線を描く c(a)=(a cos t,a sin t) の c([2,5])）なら、並びのまま
+        let moving = |v: &Expr| {
+            let mut names = Vec::new();
+            v.collect_vars(&mut names);
+            names.iter().any(|n| !sliders.contains_key(n))
+        };
+        value.is_none_or(|v| if has_list(&v) { !moving(&v) } else { !crate::logic::components(&v).iter().all(|c| number(c).is_some()) })
     };
     f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false, whole: &whole, domain: &|n| super::mappings::domain(n, defs.views.lines().into_iter()) })
 }

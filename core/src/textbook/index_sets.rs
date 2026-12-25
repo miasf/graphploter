@@ -72,6 +72,16 @@ fn factor(text: &str) -> Option<usize> {
     Some(lead + end)
 }
 
+/// ⋃・⋂ の頭を外した中身が、集合でなく条件か
+fn condition(body: &str) -> bool {
+    let mut t = body.trim();
+    while let Some(rest) = t.strip_prefix("@bigcup").or_else(|| t.strip_prefix("@bigcap")) {
+        let Some(end) = matching(rest) else { return false };
+        t = rest[end + 1..].trim();
+    }
+    !outside(bare(t), |c| "<>≤≥=∈∧∨".contains(c)).is_empty()
+}
+
 /// 文の中の初めの ⋃・⋂（外側のもの）
 fn first(text: &str, after: usize) -> Option<Big<'_>> {
     let from = after + [text[after..].find("@bigcup("), text[after..].find("@bigcap(")].into_iter().flatten().min()?;
@@ -80,6 +90,10 @@ fn first(text: &str, after: usize) -> Option<Big<'_>> {
     let close = open + matching(&text[open..])?;
     let (letter, range) = text[open + 1..close].split_once(';')?;
     let to = close + 1 + factor(&text[close + 1..])?;
+    // 中身が集合でなく条件（a ≤ x ≤ b）のものは、条件の「ある・すべて」として前からある道が読む
+    if condition(&text[close + 1..to]) {
+        return first(text, to);
+    }
     Some(Big { from, to, union, letter: letter.trim(), range: range.trim(), body: text[close + 1..to].trim() })
 }
 
@@ -113,7 +127,7 @@ fn over(b: &Big, sheet: &Sheet) -> Over {
     if range == "⊤" || range.is_empty() {
         return Over::Endless(1);
     }
-    if let Some((l, s)) = range.split_once('∈').filter(|(l, _)| l.trim() == b.letter) {
+    if let Some((_, s)) = range.split_once('∈').filter(|(l, _)| l.trim() == b.letter) {
         return match bare(s) {
             "ℕ" => Over::Endless(1),
             s => listed(s, sheet, 0).map_or(Over::Other, Over::Listed),
@@ -191,11 +205,22 @@ fn universe(before: &str, after: &str, body: &str) -> Option<String> {
 }
 
 /// 書き並べる所か: 2 重・補集合や差の中・関数に渡したもの・関係のある行
-fn wanted(text: &str, b: &Big) -> bool {
+fn wanted(text: &str, b: &Big, sheet: &Sheet) -> bool {
     let related = !outside(text, |c| "=≠⊆⊂⊊⊇⊃⊋⊄⊈∈∉⇒⇔∧∨".contains(c)).is_empty() && !defines(text);
-    let nested = b.body.contains("@bigcup(") || b.body.contains("@bigcap(");
+    let nested = nests(b.body);
     let (before, after) = (text[..b.from].trim_end(), text[b.to..].trim_start());
-    related || nested || before.ends_with(['(', '[', '∖', '∩', '∪', '△']) || after.starts_with(['^', 'ᶜ', '∩', '∪', '∖', '△'])
+    // 決めた関数に渡したもの f(⋃…)・f^(-1)(⋃…) と、括弧の補集合 (⋃…)^(c)。測度 λ(⋃…) などの命令は、前からある道
+    let given = before.strip_suffix(['(', '[']).is_some_and(|l| {
+        let from = l.char_indices().rev().take_while(|(_, c)| c.is_alphanumeric()).last().map_or(l.len(), |p| p.0);
+        let name = &l[from..];
+        l.ends_with("^(-1)") || after.starts_with(")^(c)") || after.starts_with(")ᶜ") || !name.is_empty() && !l[..from].ends_with(['{', '@']) && sheet.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == name && h.1.len() == 1))
+    });
+    related || nested || given || before.ends_with(['∖', '∩', '∪', '△']) || after.starts_with(['^', 'ᶜ', '∩', '∪', '∖', '△'])
+}
+
+/// 中に、族 `A_(m,n)` の ⋃・⋂ があるか（条件で書いた集合 ⦃…∣…⦄ の 2 重の ⋃ は、前からある道が読む）
+fn nests(body: &str) -> bool {
+    (body.contains("@bigcup(") || body.contains("@bigcap(")) && !body.contains('∣')
 }
 
 /// 定義の行 `B=⋃…` か（左辺が名前 1 つか、その添字）
@@ -260,7 +285,7 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>, inner: bool, depth
             break;
         }
         let range = over(&b, sheet);
-        let nested = b.body.contains("@bigcup(") || b.body.contains("@bigcap(");
+        let nested = nests(b.body);
         let new = match range {
             Over::Listed(v) if v.is_empty() => {
                 if b.union {
@@ -271,7 +296,7 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>, inner: bool, depth
                     Some(all)
                 }
             }
-            Over::Listed(v) if v.len() <= MOST && (inner || wanted(&text, &b)) => {
+            Over::Listed(v) if v.len() <= MOST && (inner || wanted(&text, &b, sheet)) => {
                 let parts: Option<Vec<String>> = v.iter().map(|x| put(b.body, b.letter, x)).collect();
                 match parts {
                     Some(parts) => {

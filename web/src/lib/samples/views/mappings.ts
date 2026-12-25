@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '続けて写すと、どこへ着くか — 1 から 4 を k だけずらしてから、偶数か奇数かで分ける。k = 2 からは、ずらした先が次の写像の入口に無くなって、続けられない（k を ▶。点を押すと、道をさかのぼる）',
+      label: '続けて写すと、どこへ着くか — 1 から 4 を k だけずらしてから、偶数か奇数かで分ける。1 つずらすだけで、0 に着く元と 1 に着く元がそっくり入れ替わる（k を ▶。右の点を押すと、道をさかのぼる）',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -68,7 +68,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 8, xy: [-10, 10, -7, 7] },
       items: [
         { latex: 'n=2', param: 'n', options: slider(1, 3, 1) },
-        { latex: R`X=\left\{1,2,3\right\}`, options: { visible: false } },
+        { latex: R`X=\left\{k\in\mathbb{Z}\mid1\le k\le3\right\}`, options: { visible: false } },
         { latex: R`Y=\left\{k\in\mathbb{Z}\mid0\le k<n\right\}`, options: { visible: false } },
         { latex: R`\left\{f\mid f\colon X\to Y\right\}`, options: { color: BLUE } },
         { latex: R`\#\left\{f\mid f\colon X\to Y,\ \forall y\in Y,\ \exists x\in X,\ f\left(x\right)=y\right\}`, options: { color: RED, visible: false } },

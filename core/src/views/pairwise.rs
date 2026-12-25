@@ -206,6 +206,11 @@ impl Laws {
                 return Some(Cond::each(false, dot.clone(), String::new(), both(true, vec![inner, Cond::Hits(format!("{f}({dot})"))])));
             }
         }
+        // 区間・数の集合（[0,5]∖⋃…）
+        let ends = t.starts_with(['[', '(']) && t.ends_with([']', ')']) && matching(t) == Some(t.len() - 1) && split(&t[1..t.len() - 1], |c| c == ',').len() == 2;
+        if ends || matches!(t, "ℝ" | "ℤ" | "ℕ" | "ℚ") {
+            return Some(Cond::In(point.to_string(), t.to_string(), yes));
+        }
         // 集合の名前か、その添字 A_(i)
         let base = t.split("_(").next()?;
         let set = name_of(base).is_some_and(|n| n.starts_with(|c: char| c.is_uppercase())) && (base == t || matching(&t[base.len() + 1..]) == Some(t.len() - base.len() - 2));
@@ -407,6 +412,17 @@ impl Checker<'_, '_> {
     }
 }
 
+/// 文の中の名前
+fn words(text: &str) -> impl Iterator<Item = String> {
+    use crate::parser::{Constant, Tok};
+    crate::parser::tokenize(text).unwrap_or_default().into_iter().filter_map(|t| match t.tok {
+        Tok::Var(v) => Some(v),
+        Tok::Const(Constant::I) => Some("i".into()),
+        Tok::Const(Constant::E) => Some("e".into()),
+        _ => None,
+    })
+}
+
 /// 文の中の、値の決まっていない添字の文字
 fn free_letters(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -477,6 +493,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let Some(mut s) = statement(source) else { return Ok(Shaped::No) };
+    // 関係 1 つの文は、今までの道（ここが 1 つずつの文を渡す先でもある）
+    if matches!(s, Stmt::Atom(_)) {
+        return Ok(Shaped::No);
+    }
     let mut atoms = Vec::new();
     s.atoms(&mut atoms);
     // 添字の付いた集合どうしの文だけ（数列の文は、今までの道）
@@ -486,6 +506,19 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let one = |s: &str| s.trim().split_once("_(").is_some_and(|(n, r)| name_of(n).is_some_and(|n| n.starts_with(|c: char| c.is_uppercase())) && matching(&format!("({r}")) == Some(r.len()));
         sides.len() == 2 && sides.iter().any(|s| one(s) || s.trim() == "∅" || !outside(s, |c| "∩∪∖".contains(c)).is_empty() || s.contains("@big")) && t.contains("_(")
     };
+    // 動く文字が全部、添字に出てくる文だけ（∀y∈V_n y⊆V_n は、集合の集合の文）。段で作る集合の列も、今までの道
+    let indices = |v: &str| source.match_indices("_(").any(|(k, _)| matching(&source[k + 1..]).is_some_and(|e| words(&source[k + 2..k + 1 + e]).any(|w| w == v)));
+    let mut now = &s;
+    while let Stmt::Each(_, v, _, c) = now {
+        if !indices(v) {
+            return Ok(Shaped::No);
+        }
+        now = c;
+    }
+    let toks = crate::parser::tokenize(source).unwrap_or_default();
+    if !(0..toks.len()).any(|k| super::families::member_at(&toks, k).is_some()) {
+        return Ok(Shaped::No);
+    }
     if !atoms.iter().any(|t| family(t)) || atoms.iter().any(|t| braced(t).is_some()) {
         return Ok(Shaped::No);
     }

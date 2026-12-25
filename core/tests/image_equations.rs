@@ -108,8 +108,9 @@ fn image_equals_its_definition() {
 #[test]
 fn single_rows_keep_their_reading() {
     let s = typed().def("f(x)=x^2");
-    // 並びとも読める f([0,2]) だけの行は、要素ごとの値のまま
-    assert!(!s.read("f([0,2])").unwrap().contains("集合"));
+    // 並びとも読める f([0,2]) も、行の全部なら像（文書 42 の ST3）。式の中では、要素ごとの値のまま
+    assert!(s.read("f([0,2])").unwrap().contains("[0, 4]"));
+    assert!(!s.read("f([0,2])+1").unwrap().contains("集合"));
     assert!(s.read("f(2)=4").unwrap().contains(TRUE));
     assert!(s.read("f(x)=[0,2]").is_ok());
     // ほかに読み方の無いものは像

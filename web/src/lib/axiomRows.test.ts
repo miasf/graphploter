@@ -34,6 +34,9 @@ check('写像の宣言（コロン・3 次元・点の値）', text(raw`T:\mathb
 check('写像の宣言（べきの直積・行列）', [text(raw`D:(\mathbb{R}^2)^3\to\mathbb{R}`), text(raw`f:\mathbb{R}^{2\times2}\to\mathbb{R}`)], ['@mapdecl(D;2,2,2;1)', '@mapdecl(f;2x2;1)'])
 check('宣言の名前も', names([raw`D\colon\mathbb{R}^2\times\mathbb{R}^2\to\mathbb{R}`]), ['D'])
 check('ほかの集合の宣言は、値の入る所などを調べる行（文書 42 の ST3）', text(raw`f\colon\mathbb{Z}\to\mathbb{Z}`), 'f:ℤ→ℤ')
+check('集合の間の写像の宣言と、値を並べた行（文書 42 の ST3）', names([raw`f\colon X\to Y`, raw`f\left(1\right)=0,\ f\left(2\right)=1`, raw`f\left(3\right)=1`]), ['f', 'f', 'f'])
+check('式のある写像の値の行は、定義でない', names([raw`f\colon X\to Y`, 'f(x)=x-1', 'f(3)=1']), ['f', null, null])
+check('宣言の無い値の行は、今までどおり', names(['f(3)=1', 'f(1)=0,f(2)=1']), [null, null])
 check('x ↦ 式 の続く写像は、今までどおり', text(raw`f:\mathbb{R}\to\mathbb{R},\ x\mapsto x^2`).startsWith('@arrow'), true)
 
 // サンプル: 全部の行が変換でき、1 つの写像の性質の行がそろっている。スライダーの名前に座標の文字を使わない

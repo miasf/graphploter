@@ -158,7 +158,7 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
     let last = b.columns - 1;
     let kind = |k: usize| -> usize {
         let node = &b.nodes[k];
-        if node.outside || node.column < last && out(k) == 0 {
+        if node.outside || node.column == 0 && out(k) == 0 {
             3
         } else if node.column == 0 {
             0
@@ -222,7 +222,8 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
             let at = match node.column {
                 0 => across(node.at, -(0.28 + (long + 8.0) * px)),
                 c if c == last => across(node.at, 0.28),
-                _ => across(node.at, 0.1),
+                // 間の列は、点の真上（右へ出る矢印に重ならないように）
+                _ => across(node.at, -(14.0 + long / 2.0) * px),
             };
             s.labels.push(Label { at, text: node.text.clone(), role: if node.outside { Role::Warn } else { Role::Main } });
         }
@@ -350,7 +351,11 @@ pub(super) fn graph(row: &Row, s: &mut Scene, d: &Declared, from: &Set, to: &Set
     let place = if to.has(&crate::views::set_of_sets::real_item(c)) == Some(false) { format!("（{} は行き先 {} の外）", t(c), to.text()) } else { String::new() };
     let found = match hits.len() {
         0 => "見えている範囲には無い".into(),
-        n if n <= 6 => format!("{{{}}}", hits.iter().map(|h| t(h[0])).collect::<Vec<_>>().join(", ")),
+        n if n <= 6 => {
+            // きりのよい値（0.5 刻み）でなければ、近い値
+            let near = |v: f64| if (2.0 * v - (2.0 * v).round()).abs() < 1e-7 { t((2.0 * v).round() / 2.0) } else { format!("≈ {}", t(v)) };
+            format!("{{{}}}", hits.iter().map(|h| near(h[0])).collect::<Vec<_>>().join(", "))
+        }
         n => format!("見えている範囲に {n} 個"),
     };
     s.note(format!("高さ c = {} の線をつかんで動かすと、逆像 {name}⁻¹({{c}}) が変わる: {found}{place}", t(c)));

@@ -116,6 +116,8 @@ fn opened(c: &[char], names: &Names, at: At) -> String {
     let mut from = 0;
     for call in calls(c, names) {
         let sure = match kind(call.arg, names) {
+            // 式の中の逆像 λ(f^(-1)([0,1/2))) は、今までの道が読む（宣言した定義域・像の入れ子があるときだけ直す）
+            _ if call.inverse && at == At::Value && call.domain.is_none() && calls(call.arg, names).is_empty() => false,
             Kind::Sure if mark::single(call.arg).is_some() => among || call.domain.is_some(),
             Kind::Sure => true,
             // (0,1) は、2 変数の関数なら点。逆像の相手は値なので、引数の数によらない

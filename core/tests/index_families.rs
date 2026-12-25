@@ -78,9 +78,9 @@ fn empty_index_sets() {
 fn unions_of_collections() {
     let t = "T=⦃∅,⦃1⦄,⦃1,2⦄,⦃1,2,3⦄⦄";
     says(&[
-        ("{cal_A}=⦃⦃1,2⦄,⦃2,3⦄⦄ ; @cupof {cal_A}", &["{1, 2, 3}"], &["集合の集合"]),
-        ("{cal_A}=⦃⦃1,2⦄,⦃2,3⦄⦄ ; @capof {cal_A}", &["{2}"], &["集合の集合"]),
-        (&format!("{t} ; x=2 ; @capof ⦃U∣(U∈T)∧(x∈U)⦄"), &["{1, 2}"], &["誤り"]),
+        ("{cal_A}=⦃⦃1,2⦄,⦃2,3⦄⦄ ; @cupof {cal_A}", &["有限集合（3 個: 1, 2, 3）"], &["集合の集合"]),
+        ("{cal_A}=⦃⦃1,2⦄,⦃2,3⦄⦄ ; @capof {cal_A}", &["有限集合（1 個: 2）"], &["集合の集合"]),
+        (&format!("{t} ; x=2 ; @capof ⦃U∣(U∈T)∧(x∈U)⦄"), &["有限集合（2 個: 1, 2）"], &["誤り"]),
         (&format!("{t} ; @capof ⦃U∣(U∈T)∧(5∈U)⦄"), &["誤り", "決まりません"], &[]),
     ]);
     truths(&[
@@ -178,6 +178,8 @@ fn laws_of_families() {
         ("f(x)=x^(2) ; I=(⦃1,2⦄) ; A_(i)=⦃3-2i⦄ ; f(@bigcap(i; i∈I) A_(i))=@bigcap(i; i∈I) f(A_(i))", false),
         ("f(x)=x^(2) ; I=(⦃1,2⦄) ; A_(i)=⦃3-2i⦄ ; f(@bigcap(i; i∈I) A_(i))⊆@bigcap(i; i∈I) f(A_(i))", true),
         ("f(x)=x^(2) ; I=(⦃1,2⦄) ; A_(i)=⦃3-2i⦄ ; @bigcap(i; i∈I) f(A_(i))⊆f(@bigcap(i; i∈I) A_(i))", false),
+        ("I=(⦃1,2,3⦄) ; A_(i)=[i,i+1/2) ; [0,5]∖@bigcup(i; i∈I) A_(i)=@bigcap(i; i∈I) ([0,5]∖A_(i))", true),
+        ("I=(⦃1,2,3⦄) ; A_(i)=[i,i+1/2) ; [0,5]∖@bigcup(i; i∈I) A_(i)=@bigcap(i; i∈I) ([0,4]∖A_(i))", false),
         // 向きを変えた偽の式を、「どの族でも」と言わない
         (&format!("{own} ; (@bigcap(i; i∈I) A_(i))^(c)=@bigcap(i; i∈I) A_(i)^(c)"), false),
         (&format!("{own} ; X∖@bigcap(i; i∈I) A_(i)=@bigcap(i; i∈I) (X∖A_(i))"), false),
@@ -215,5 +217,12 @@ fn single_families_keep_their_answers() {
         ("A_(n)=([1/n,2]) ; @bigcup(n; n∈ℕ) A_(n)=[0,2]", false),
         ("A_(n)=[n,n+1) ; @bigcup(n; n∈ℤ) A_(n)=ℝ", true),
     ]);
-    says(&[(&format!("{I} ; @bigcup(i; i∈I) A_(i)"), &["有限集合（4 個: 1, 2, 3, 4）"], &[])]);
+    says(&[
+        (&format!("{I} ; @bigcup(i; i∈I) A_(i)"), &["有限集合（4 個: 1, 2, 3, 4）"], &[]),
+        // 長さの中の ⋃・条件で書いた集合の 2 重の ⋃・集合の段の文は、書き並べない
+        ("{lambda} ( @bigcup(k; 1<=k<=3) (k,k+1/2))", &["z ="], &["誤り"]),
+        ("⦃x∣@bigcap(n; 1<=n<=2) @bigcup(k; 0<=k<=2) (k/n<=x<=(k+1)/n)⦄", &["集合"], &["誤り"]),
+        ("@bigcup(j; 0<=j<=2) @bigcup(k; 1<=k<=2) ⦃(j+t,kt)∣0<=t<=1⦄", &["曲線の族（6 本）"], &[]),
+        ("V_(0)=∅ ; V_(n+1)={cal_P}(V_(n)) ; n=3 ; @forall(y∈V_(n)) y⊆V_(n)", &["成り立つ（真）"], &[]),
+    ]);
 }

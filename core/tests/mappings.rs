@@ -91,6 +91,8 @@ fn lists_and_points_keep_their_reading() {
         ("f(x)=x^(2) ; f([1,2])+1", "× 2"),
         ("f(x)=x^(2) ; f([-1,2,3])", "× 3"),
         ("f(x,y)=x+y ; f((0,1))", "z = f(x, y)"),
+        // 値が曲線の関数は、リストの数だけ曲線
+        ("c(a)=(a cos(t),a sin(t)) ; c([2,5])", "媒介変数表示"),
     ] {
         let k = read(row).unwrap();
         assert!(k.contains(want), "{row}: {k}");
