@@ -663,6 +663,18 @@ impl<'a> Converter<'a> {
                 let Expr::Op { op, args } = &**a else { return Err(Stop::NotFound("内部エラー: 命令の形".into())) };
                 self.walsh_form(op, args, Some(b))?
             }
+            // 随伴 A^*・A^†（文書 37 の LN9）と、行列の後ろの転置 ^T
+            Expr::Bin(BinOp::Pow, a, b) if matches!(&**b, Expr::Var(t) if matches!(t.as_str(), "∗" | "†") || t == "T" && !crate::expand::is_defined("T") && !self.params.contains_key("T")) => {
+                let x = self.term(a)?;
+                let turned = !matches!(&**b, Expr::Var(t) if t == "T");
+                match super::matrix::EMat::of_term(&x) {
+                    Some(m) if turned => conjugated(&m.transpose()).into_term(),
+                    Some(m) => m.transpose().into_term(),
+                    // 数の共役 z^*
+                    None if turned && x.is_number() => call(crate::functions::Func::Conj, vec![x]),
+                    None => return Err(Stop::NotFound("転置は、行列・ベクトルに付けてください".into())),
+                }
+            }
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.term(a)?, self.term(b)?);
                 if let Some(t) = matrix_function(*op, b, &x, &y)? {
@@ -703,6 +715,9 @@ impl<'a> Converter<'a> {
                 }
                 if let (crate::functions::Func::Exp, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.cols > 1)) {
                     return Ok(super::matrix::exponential(&m)?.into_term());
+                }
+                if let (crate::functions::Func::Conj, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term)) {
+                    return Ok(conjugated(&m).into_term());
                 }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
@@ -2145,3 +2160,8 @@ fn short(e: &Expr) -> String {
     s.chars().take(40).collect()
 }
 
+
+/// 成分ごとの共役
+fn conjugated(m: &super::matrix::EMat) -> super::matrix::EMat {
+    super::matrix::EMat { rows: m.rows, cols: m.cols, a: m.a.iter().map(|t| call(crate::functions::Func::Conj, vec![t.clone()])).collect() }
+}

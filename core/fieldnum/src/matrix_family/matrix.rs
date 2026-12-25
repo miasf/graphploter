@@ -472,6 +472,8 @@ pub enum Rank {
     Min(i64),
     /// どの n でも n
     Full,
+    /// この大きさから s（小さい所では、左上の小行列の階数がもっと小さい）
+    From(i64, i64),
     /// s 以下（下の端は確かめていない）
     AtMost(i64),
     /// 行列式が 0 でないときだけ n
@@ -489,7 +491,11 @@ pub fn rank(tab: &Table, t: &T, det: Option<&Det>) -> Option<Rank> {
         t.letters(&mut left);
         let plain = left.iter().all(|v| [I, J].contains(&v.as_str())) && !t.any(&|t| matches!(t, T::Seq(..)));
         let same = || (1..=CHECKED.max(s + 1)).all(|n| entries_mod(t, n, n, &Env::new(&[])).is_some_and(|m| rank_mod(m, super::det::PRIME) as i64 == n.min(s)));
-        return Some(if nested && plain && same() { Rank::Min(s) } else { Rank::AtMost(s) });
+        if !(nested && plain) {
+            return Some(Rank::AtMost(s));
+        }
+        let full = || (1..=CHECKED.max(s + 1)).find(|n| entries_mod(t, *n, *n, &Env::new(&[])).is_some_and(|m| rank_mod(m, super::det::PRIME) as i64 == s));
+        return Some(if same() { Rank::Min(s) } else { full().map_or(Rank::AtMost(s), |n| Rank::From(s, n)) });
     }
     let d = det.filter(|d| d.rule.proved() && d.from == 1)?;
     let Answer::Closed(h) = &d.answer else { return Some(Rank::Unless) };
@@ -560,6 +566,26 @@ pub enum Same {
     Upto(i64),
 }
 
+/// 成分の式の形が、対角の下・近く・上のどこでも同じか
+pub fn alike(tab: &Table, a: &T, b: &T) -> Option<bool> {
+    let (x, y) = (Shape::of(tab, a)?.pieces, Shape::of(tab, b)?.pieces);
+    let w = x.w.max(y.w);
+    let band = |p: &Pieces, c: i64| match p.band(c) {
+        Some(f) => Some(f.clone()),
+        None => tab.put(if c > 0 { p.up.as_ref()? } else { p.low.as_ref()? }, J, &tab.of_lin(&Lin::shifted(I, c))?),
+    };
+    Some(x.low == y.low && x.up == y.up && (-w..=w).all(|c| band(&x, c).is_some() && band(&x, c) == band(&y, c)))
+}
+
+/// 対角も 0 の三角行列か（大きさ n なら、n 乗すると 0）
+pub fn nilpotent(tab: &Table, t: &T) -> bool {
+    Shape::of(tab, t).is_some_and(|s| {
+        let p = &s.pieces;
+        let side = |f: &Option<F>, sign: i64| Pieces::is_zero(tab, f) && (0..=p.w).all(|c| p.band(sign * c).is_some_and(|f| tab.is_zero(f)));
+        side(&p.low, -1) || side(&p.up, 1)
+    })
+}
+
 /// `from`: 大きさの仮定
 pub fn same(tab: &Table, a: &T, b: &T, from: i64) -> Same {
     let mut upto = 0;
@@ -577,15 +603,6 @@ pub fn same(tab: &Table, a: &T, b: &T, from: i64) -> Same {
         }
         upto = n;
     }
-    let proved = || {
-        let (x, y) = (Shape::of(tab, a)?.pieces, Shape::of(tab, b)?.pieces);
-        let w = x.w.max(y.w);
-        let band = |p: &Pieces, c: i64| match p.band(c) {
-            Some(f) => Some(f.clone()),
-            None => tab.put(if c > 0 { p.up.as_ref()? } else { p.low.as_ref()? }, J, &tab.of_lin(&Lin::shifted(I, c))?),
-        };
-        Some(x.low == y.low && x.up == y.up && (-w..=w).all(|c| band(&x, c).is_some() && band(&x, c) == band(&y, c)))
-    };
     // 等しいと言うのは、式の形がそろったときだけ
-    if upto >= CHECKED && proved() == Some(true) { Same::Yes } else { Same::Upto(upto) }
+    if upto >= CHECKED && alike(tab, a, b) == Some(true) { Same::Yes } else { Same::Upto(upto) }
 }

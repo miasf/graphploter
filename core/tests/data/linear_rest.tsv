@@ -1,0 +1,405 @@
+# 文書 37（docs/plan-linear-algebra.md）の LN9: ブロック行列・もう決めた行列の等式・複素の空間・始域が部分空間の写像・∀ と ⇒ の、答えの表。
+# 1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算。真の例とほぼ同じ数の偽の例を入れてある
+1	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=\det A\det D	真	-1*5
+2	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=5	偽	-5
+3	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det A\det(D-CA^{-1}B)	真	シューア
+4	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det A\det(D-BA^{-1}C)	偽	順が違う
+5	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det D-\det B\det C	偽	
+6	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\begin{pmatrix}A&O\\O&D\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&D^2\end{pmatrix}	真	
+7	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\begin{pmatrix}A&B\\O&D\end{pmatrix}^2=\begin{pmatrix}A^2&B^2\\O&D^2\end{pmatrix}	偽	
+8	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\begin{pmatrix}A&B\\O&D\end{pmatrix}^2=\begin{pmatrix}A^2&AB+BD\\O&D^2\end{pmatrix}	真	
+9	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&-A^{-1}BD^{-1}\\O&D^{-1}\end{pmatrix}	真	
+10	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;D=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&A^{-1}BD^{-1}\\O&D^{-1}\end{pmatrix}	偽	符号
+11	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}4\\7\end{pmatrix};;\det\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}=\det A\,(2-b^{\mathsf T}A^{-1}b)	真	縁付き
+12	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}4\\7\end{pmatrix};;\det\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}=\det A\,(2+b^{\mathsf T}A^{-1}b)	偽	
+13	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;Q=\begin{pmatrix}I&P\\O&I\end{pmatrix};;Q^{-1}=\begin{pmatrix}I&-P\\O&I\end{pmatrix}	真	
+14	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;Q=\begin{pmatrix}I&P\\O&I\end{pmatrix};;Q^{-1}=\begin{pmatrix}I&P^{-1}\\O&I\end{pmatrix}	偽	
+15	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}O&P\\P&O\end{pmatrix}^2=\begin{pmatrix}P^2&O\\O&P^2\end{pmatrix}	真	
+16	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}P&P\\P&P\end{pmatrix}=2	真	
+17	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}\begin{pmatrix}P&O\\O&P\end{pmatrix}=2\operatorname{tr}P	真	
+18	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}\begin{pmatrix}P&O\\O&P\end{pmatrix}=\operatorname{tr}P	偽	
+19	ブロック	A=\begin{pmatrix}1&2&0\\3&5&1\\0&1&1\end{pmatrix};;B=\begin{pmatrix}1\\2\\0\end{pmatrix};;\det\begin{pmatrix}A&B\\O&4\end{pmatrix}=4\det A	真	
+20	ブロック	A=\begin{pmatrix}1&2&0\\3&5&1\\0&1&1\end{pmatrix};;B=\begin{pmatrix}1\\2\\0\end{pmatrix};;\det\begin{pmatrix}A&B\\O&4\end{pmatrix}=4+\det A	偽	-8 vs 2
+21	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;L=\begin{pmatrix}1&0\\3&1\end{pmatrix};;U=\begin{pmatrix}2&1\\0&2\end{pmatrix};;A=LU	真	
+22	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;L=\begin{pmatrix}1&0\\3&1\end{pmatrix};;U=\begin{pmatrix}2&1\\0&3\end{pmatrix};;A=LU	偽	
+23	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;D=\begin{pmatrix}3&0\\0&1\end{pmatrix};;A=PDP^{-1}	真	
+24	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;D=\begin{pmatrix}1&0\\0&3\end{pmatrix};;A=PDP^{-1}	偽	
+25	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;Q=\frac{1}{\sqrt2}\begin{pmatrix}1&1\\1&-1\end{pmatrix};;\Lambda=\begin{pmatrix}3&0\\0&1\end{pmatrix};;A=Q\Lambda Q^{\mathsf T}	真	
+26	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;Q=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;\Lambda=\begin{pmatrix}3&0\\0&1\end{pmatrix};;A=Q\Lambda Q^{\mathsf T}	偽	2 倍
+27	等式	M=\begin{pmatrix}4&1\\2&3\end{pmatrix};;S=\begin{pmatrix}1&1\\1&-2\end{pmatrix};;J=\begin{pmatrix}5&0\\0&2\end{pmatrix};;M=SJS^{-1}	真	
+28	等式	M=\begin{pmatrix}4&1\\2&3\end{pmatrix};;S=\begin{pmatrix}1&1\\1&-2\end{pmatrix};;J=\begin{pmatrix}5&0\\0&2\end{pmatrix};;M=S^{-1}JS	偽	
+29	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A=B	真	
+30	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}2&1\\1&0\end{pmatrix};;A=B	偽	
+31	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A=A^{\mathsf T}	真	
+32	等式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;A=A^{\mathsf T}	偽	
+33	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A=2I+\begin{pmatrix}0&1\\1&0\end{pmatrix}	真	
+34	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A=I+\begin{pmatrix}0&1\\1&0\end{pmatrix}	偽	
+35	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det A(3)=-3	真	
+36	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det A(1+2)=-9	偽	
+37	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det A\,(1+2)=-3	真	
+38	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det(A(1+2))=-9	真	
+39	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det(A\cdot3)=-9	真	
+40	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det A\cdot3=-3	真	
+41	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det 2A=-4	真	
+42	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det A^2=1	真	
+43	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}2&0\\0&3\end{pmatrix};;\det A(A+B)=\det A\det(A+B)	真	
+44	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;t=2;;\det A(t-1)=-1	真	
+45	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;t=3;;\det A(t-1)=-4	偽	
+46	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;t=3;;\det A\,(t-1)^2=-4	真	
+47	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}4\\7\end{pmatrix};;\det A\,b^{\mathsf T}b=-65	真	
+48	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;t=3;;\det A\,t=-3	真	
+49	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;t=3;;\det tA=-9	真	
+50	rank	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}A(3)=6	真	
+51	rank	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}A(3)=2	偽	
+52	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;D=\begin{pmatrix}1&0&0\\0&2&0\\0&0&3\end{pmatrix};;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=6	真	
+53	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;D=\begin{pmatrix}1&0&0\\0&2&0\\0&0&3\end{pmatrix};;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=5	偽	
+54	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;\begin{pmatrix}I&O\\O&A\end{pmatrix}\begin{pmatrix}A\\A\end{pmatrix}=\begin{pmatrix}A\\A^2\end{pmatrix}	真	
+55	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;\begin{pmatrix}A&B\end{pmatrix}\begin{pmatrix}I_2\\O\end{pmatrix}=A	真	
+56	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;\begin{pmatrix}A&B\end{pmatrix}\begin{pmatrix}O\\I_3\end{pmatrix}=B	真	
+57	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;\begin{pmatrix}A&B\end{pmatrix}\begin{pmatrix}O\\I_3\end{pmatrix}=2B	偽	
+58	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;S=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\begin{pmatrix}A&S\\O&A\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&O\\S^{\mathsf T}&A^{\mathsf T}\end{pmatrix}	真	
+59	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;S=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\begin{pmatrix}A&S\\O&A\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&S^{\mathsf T}\\O&A^{\mathsf T}\end{pmatrix}	偽	
+60	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\det\left(\begin{array}{c|c}A&I\\\hline I&A\end{array}\right)=\det(A^2-I)	真	
+61	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\det\left(\begin{array}{c|c}A&I\\\hline I&A\end{array}\right)=\det(A^2+I)	偽	
+62	形	A=\begin{pmatrix}a&1\\1&1\end{pmatrix};;a=3;;\det\begin{pmatrix}A&I\\O&A\end{pmatrix}=(a-1)^2	真	
+63	形	A=\begin{pmatrix}a&1\\1&1\end{pmatrix};;a=3;;\det\begin{pmatrix}A&I\\O&A\end{pmatrix}=a-1	偽	
+64	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;M=\begin{pmatrix}A&2A\\O&3A\end{pmatrix};;M^{-1}M=I	真	
+65	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;M=\begin{pmatrix}A&A\\O&A\end{pmatrix};;M^3=\begin{pmatrix}A^3&3A^3\\O&A^3\end{pmatrix}	真	
+66	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;M=\begin{pmatrix}A&A\\O&A\end{pmatrix};;M^3=\begin{pmatrix}A^3&A^3\\O&A^3\end{pmatrix}	偽	
+67	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\begin{pmatrix}A&O\\O&A\end{pmatrix}=I_2\otimes A	真	
+68	形	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\begin{pmatrix}A&O\\O&A\end{pmatrix}=A\otimes I_2	偽	
+69	形	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\O&A\end{pmatrix};;M_{14}=1	真	
+70	形	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\O&A\end{pmatrix};;M_{13}=1	偽	
+71	形	A=\begin{pmatrix}1&2&3\\0&1&4\\5&6&0\end{pmatrix};;B=\begin{pmatrix}1&0&0\\0&1&0\\0&0&1\end{pmatrix};;D=\begin{pmatrix}2&0&0\\0&2&1\\0&0&2\end{pmatrix};;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=8	真	det A=1
+72	形	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det\begin{pmatrix}P&O&O\\O&P&O\\O&O&P\end{pmatrix}=(\det P)^3	真	
+73	形	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det\begin{pmatrix}P&O&O\\O&P&O\\O&O&P\end{pmatrix}=3\det P	偽	
+74	逆	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;S=D-CA^{-1}B;;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;M=\begin{pmatrix}I&O\\CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&O\\O&S\end{pmatrix}\begin{pmatrix}I&A^{-1}B\\O&I\end{pmatrix}	真	
+75	逆	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;S=D-CA^{-1}B;;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;(M^{-1})_{\{3,4\},\{3,4\}}=S^{-1}	真	
+76	逆	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;S=D-CA^{-1}B;;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;(M^{-1})_{\{1,2\},\{1,2\}}=A^{-1}	偽	
+77	大	A=\begin{pmatrix}1&2&3&4\\0&1&4&1\\5&6&0&2\\1&1&1&1\end{pmatrix};;\begin{pmatrix}A&O\\O&A\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&A^2\end{pmatrix}	真	
+78	大	A=\begin{pmatrix}1&2&3&4\\0&1&4&1\\5&6&0&2\\1&1&1&1\end{pmatrix};;\det\begin{pmatrix}A&I\\O&A\end{pmatrix}=(\det A)^2	真	
+79	大	A=\begin{pmatrix}1&2&3&4\\0&1&4&1\\5&6&0&2\\1&1&1&1\end{pmatrix};;\det\begin{pmatrix}A&I\\O&A\end{pmatrix}=\det A	偽	
+80	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;B=\begin{pmatrix}1&0&2\\2&1&1\end{pmatrix};;\begin{pmatrix}I&O\\O&A\end{pmatrix}\begin{pmatrix}A\\A\end{pmatrix}=\begin{pmatrix}A^2\\A\end{pmatrix}	偽	上は IA
+81	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;M=\begin{pmatrix}A&2A\\O&3A\end{pmatrix};;M^{-1}M=2I	偽	
+82	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}O&P\\P&O\end{pmatrix}^2=\begin{pmatrix}O&P^2\\P^2&O\end{pmatrix}	偽	対角に来る
+83	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}P&P\\P&P\end{pmatrix}=4	偽	
+84	ブロック	P=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}P&O\\O&P\end{pmatrix}=2\operatorname{rank}P	真	
+85	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;S=D-CA^{-1}B;;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;M=\begin{pmatrix}I&O\\CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&O\\O&D\end{pmatrix}\begin{pmatrix}I&A^{-1}B\\O&I\end{pmatrix}	偽	右下は S
+86	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;b=\begin{pmatrix}3\\4\end{pmatrix};;\begin{pmatrix}A&b\\O&1\end{pmatrix}^2=\begin{pmatrix}A^2&Ab+b\\O&1\end{pmatrix}	真	
+87	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;b=\begin{pmatrix}3\\4\end{pmatrix};;\begin{pmatrix}A&b\\O&1\end{pmatrix}^2=\begin{pmatrix}A^2&2b\\O&1\end{pmatrix}	偽	Ab ≠ b
+88	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;P=\begin{pmatrix}1&2\\0&1\end{pmatrix};;B=P^{-1}AP;;A=PBP^{-1}	真	
+89	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;P=\begin{pmatrix}1&2\\0&1\end{pmatrix};;B=P^{-1}AP;;A=P^{-1}BP	偽	向きが逆
+90	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;v=\begin{pmatrix}1\\-1\end{pmatrix};;w=\begin{pmatrix}1\\1\end{pmatrix};;w=Av	真	(2−1, 6−5)
+91	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;v=\begin{pmatrix}1\\-1\end{pmatrix};;w=\begin{pmatrix}1\\1\end{pmatrix};;w=A^{\mathsf T}v	偽	(−4, −4)
+92	等式	A=\begin{pmatrix}a&1\\6&5\end{pmatrix};;L=\begin{pmatrix}1&0\\3&1\end{pmatrix};;U=\begin{pmatrix}2&1\\0&2\end{pmatrix};;a=2;;A=LU	真	スライダーの今の値で
+93	等式	A=\begin{pmatrix}a&1\\6&5\end{pmatrix};;L=\begin{pmatrix}1&0\\3&1\end{pmatrix};;U=\begin{pmatrix}2&1\\0&2\end{pmatrix};;a=3;;A=LU	偽	
+94	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;A_{21}=5	偽	6
+95	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;A=A^2	偽	
+96	等式	E=\begin{pmatrix}1&1\\0&0\end{pmatrix};;E=E^2	真	射影
+97	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;A=LU;;U_{22}=2	真	分解の行の後の成分
+98	等式	A=\begin{pmatrix}2&1\\6&5\end{pmatrix};;A=LU;;L_{21}=2	偽	3
+99	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det 2A=2\det A	偽	4 倍
+100	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}4\\7\end{pmatrix};;\det A\,(1+b^{\mathsf T}b)=66	偽	−66
+101	det	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}2A=6	偽	12
+102	複素次元	\dim_{\mathbb C}\mathbb C^3=3	真	
+103	複素次元	\dim_{\mathbb R}\mathbb C^3=6	真	
+104	複素次元	\dim_{\mathbb C}\mathbb C^3=6	偽	
+105	複素次元	\dim_{\mathbb C}M_2(\mathbb C)=4	真	
+106	複素次元	\dim_{\mathbb R}M_2(\mathbb C)=8	真	
+107	複素次元	\dim_{\mathbb R}M_2(\mathbb C)=4	偽	
+108	複素次元	\dim_{\mathbb C}\mathbb C[t]_{\le2}=3	真	
+109	複素次元	\dim_{\mathbb R}\mathbb C[t]_{\le2}=6	真	
+110	複素次元	\dim_{\mathbb R}\mathbb C[t]_{\le2}=3	偽	
+111	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,-1)\};;\dim_{\mathbb C}U=1	真	i(1,i)=(i,-1)
+112	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,-1)\};;\dim_{\mathbb C}U=2	偽	
+113	複素次元	U=\operatorname{span}_{\mathbb R}\{(1,i),(i,-1)\};;\dim_{\mathbb R}U=2	真	
+114	複素次元	U=\operatorname{span}_{\mathbb C}\{(1,i),(i,1)\};;\dim_{\mathbb C}U=2	真	
+115	複素次元	H=\{A\in M_2(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}H=4	真	
+116	複素次元	H=\{A\in M_2(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}H=3	偽	
+117	複素次元	S=\{A\in M_2(\mathbb C)\mid \operatorname{tr}A=0\};;\dim_{\mathbb C}S=3	真	
+118	複素次元	S=\{A\in M_2(\mathbb C)\mid \operatorname{tr}A=0\};;\dim_{\mathbb R}S=6	真	
+119	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;\dim_{\mathbb C}W=1	真	
+120	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;(1,i)\in W	真	1 + i·i = 0
+121	複素次元	W=\{(z,w)\in\mathbb C^2\mid z+iw=0\};;(1,-i)\in W	偽	1+1=2
+122	複素行列	U=\begin{pmatrix}0&i\\i&0\end{pmatrix};;U^*U=I	真	
+123	複素行列	U=\begin{pmatrix}0&i\\i&0\end{pmatrix};;U^2=I	偽	-I
+124	複素行列	A=\begin{pmatrix}2&1+i\\1-i&3\end{pmatrix};;A^*=A	真	
+125	複素行列	A=\begin{pmatrix}2&1+i\\1+i&3\end{pmatrix};;A^*=A	偽	
+126	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;Q=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;R=\sqrt2\begin{pmatrix}1&0\\0&1\end{pmatrix};;QR=A	真	
+127	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;Q=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;R=\begin{pmatrix}1&0\\0&1\end{pmatrix};;QR=A	偽	
+128	複素行列	U=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;U^*U=I	真	
+129	複素行列	U=\frac1{\sqrt2}\begin{pmatrix}1&i\\i&1\end{pmatrix};;U^{\mathsf T}U=I	偽	(1/2)(0, 2i; 2i, 0)
+130	複素行列	A=\begin{pmatrix}1&i\\0&2\end{pmatrix};;AA^*=A^*A	偽	
+131	複素行列	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;AA^*=A^*A	真	
+132	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\operatorname{rank}T=2	真	(1,0,1)->(2,0);(0,1,1)->(1,1)
+133	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\mathcal B=((1,0,1),(0,1,1));;\mathcal C=((1,0),(0,1));;[T]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}2&1\\0&1\end{pmatrix}	真	
+134	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y);;\mathcal B=((1,0,1),(0,1,1));;\mathcal C=((1,0),(0,1));;[T]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}2&0\\1&1\end{pmatrix}	偽	
+135	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\mathcal B=((1,0,1),(0,1,1));;[T]_{\mathcal B}=\begin{pmatrix}0&1\\1&0\end{pmatrix}	真	
+136	部分始域	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\mathcal B=((1,0,1),(0,1,1));;\det[T]_{\mathcal B}=1	偽	-1
+137	相似	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;T(x,y)=(x+2y,3y);;\mathcal B=((1,0),(1,1));;[T]_{\mathcal B}=P^{-1}AP	真	
+138	相似	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;T(x,y)=(x+2y,3y);;\mathcal B=((1,0),(1,1));;[T]_{\mathcal B}=PAP^{-1}	偽	
+139	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=1	真	
+140	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ (x,y)+W\mapsto x-y;;\ker f=\{0\}	真	
+141	双対	\mathcal B=((1,1),(1,-1));;b_1^*(3,1)=2	真	
+142	双対	\mathcal B=((1,1),(1,-1));;b_1^*(3,1)=1	偽	
+143	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_1^*(b_1)=1	真	
+144	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_1^*(b_2)=0	真	
+145	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_2^*(b_1)=1	偽	
+146	双対	b_1=(1,1);;b_2=(1,-1);;\mathcal B=(b_1,b_2);;b_2^*(5,1)=2	真	(5-1)/2
+147	含意	\forall v\in\mathbb R^2,\ (\langle v,v\rangle=0\Rightarrow v=0)	真	
+148	含意	\forall u,v\in\mathbb R^2,\ (\langle u,v\rangle=0\Rightarrow v=0)	偽	
+149	含意	U=\operatorname{span}\{(1,1,1)\};;\forall v\in U,\ (v\cdot v=0\Rightarrow v=0)	真	
+150	含意	T(x,y)=(x+y,x-y);;\forall v\in\mathbb R^2,\ (T(v)=0\Rightarrow v=0)	真	
+151	含意	T(x,y)=(x+y,2x+2y);;\forall v\in\mathbb R^2,\ (T(v)=0\Rightarrow v=0)	偽	(1,-1)
+152	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=A\Rightarrow \operatorname{tr}A=0)	偽	I
+153	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=-A\Rightarrow \operatorname{tr}A=0)	真	
+154	含意	\forall p\in\mathbb R[t]_{\le2},\ (p'=0\Rightarrow p(1)=p(0))	真	
+155	含意	\forall p\in\mathbb R[t]_{\le2},\ (p(0)=p(1)\Rightarrow p'=0)	偽	t^2-t
+156	含意	\forall A\in M_2(\mathbb R),\ (A^2=0\Rightarrow A=0)	偽	
+157	含意	\forall A\in M_2(\mathbb R),\ (\operatorname{tr}(A^{\mathsf T}A)=0\Rightarrow A=O)	真	
+158	含意	\forall z\in\mathbb C^2,\ (z_1^2+z_2^2=0\Rightarrow z=0)	偽	(1,i)
+159	含意	\forall u,v\in\mathbb R^3,\ (u\cdot v=0\Rightarrow v\cdot u=0)	真	
+160	含意	\forall v\in\mathbb R^3,\ (v_1=v_2\land v_2=v_3\Rightarrow v_1=v_3)	真	
+161	含意	\forall v\in\mathbb R^3,\ (v_1=v_2\lor v_2=v_3\Rightarrow v_1=v_3)	偽	
+162	複素の空間	\dim\mathbb C^2=2	真	体を書かなければ ℂ の上
+163	複素の空間	\dim\mathbb C^2=4	偽	
+164	複素の空間	U=\operatorname{span}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=2	真	2 本目は 1 本目の i 倍
+165	複素の空間	U=\operatorname{span}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=3	偽	
+166	複素の空間	U=\operatorname{span}_{\mathbb R}\{(1,i,0),(i,-1,0),(0,0,1)\};;\dim U=3	真	ℝ の上では独立
+167	複素の空間	U=\operatorname{span}\{(1,i)\};;(i,-1)\in U	真	
+168	複素の空間	U=\operatorname{span}\{(1,i)\};;(i,1)\in U	偽	
+169	複素の空間	U=\operatorname{span}_{\mathbb R}\{(1,i)\};;(i,-1)\in U	偽	ℝ の上では i 倍できない
+170	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\operatorname{span}\{(1,-i)\};;U\oplus W=\mathbb C^2	真	
+171	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\operatorname{span}\{(i,-1)\};;U+W=\mathbb C^2	偽	同じ直線
+172	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\{(z,w)\in\mathbb C^2\mid w=iz\};;U=W	真	
+173	複素の空間	U=\operatorname{span}\{(1,i)\};;W=\{(z,w)\in\mathbb C^2\mid z=iw\};;U=W	偽	(1,i): i·i = −1
+174	複素の空間	U=\operatorname{span}\{(1,i)\};;U^\perp=\operatorname{span}\{(1,-i)\}	真	共役を掛けて 1·1 + (−i)(−i)=0 … ⟨(1,i),(1,−i)⟩ = 1 + i·conj(−i) = 1 + i·i = 0
+175	複素の空間	U=\operatorname{span}\{(1,i)\};;U^\perp=\operatorname{span}\{(1,i)\}	偽	長さ 0 でない
+176	複素の空間	K=\{A\in M_2(\mathbb C)\mid A^*=-A\};;\dim_{\mathbb R}K=4	真	歪エルミート
+177	複素の空間	K=\{A\in M_2(\mathbb C)\mid A^{\mathsf T}=-A\};;\dim_{\mathbb R}K=4	偽	1 次元（ℝ の上で 2）
+178	複素の空間	K=\{A\in M_3(\mathbb C)\mid A^{\mathsf T}=A\};;\dim_{\mathbb C}K=6	真	
+179	複素の空間	K=\{A\in M_3(\mathbb C)\mid A^{\mathsf T}=A\};;\dim_{\mathbb C}K=9	偽	
+180	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;\dim P=3	真	
+181	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;t^2+1\in P	真	
+182	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0\};;t+1\in P	偽	
+183	複素の空間	P=\{p\in\mathbb C[t]_{\le3}\mid p(i)=0,p(-i)=0\};;\dim_{\mathbb R}P=2	偽	4
+184	複素の空間	\dim\ker\begin{pmatrix}1&i\\i&-1\end{pmatrix}=1	真	
+185	複素の空間	\operatorname{rank}\begin{pmatrix}1&i\\i&-1\end{pmatrix}=2	偽	2 行目は 1 行目の i 倍
+186	複素の空間	\operatorname{rank}\begin{pmatrix}1&i\\i&1\end{pmatrix}=2	真	det = 2
+187	複素の空間	A=\begin{pmatrix}1&i\\i&-1\end{pmatrix};;\ker A=\operatorname{Im}A	真	どちらも (1,i)
+188	複素の空間	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;\ker A=\operatorname{Im}A	偽	像 (1,−i)、核 (1,i)
+189	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(z+iw,iz-w);;\operatorname{rank}T=1	真	2 つ目は 1 つ目の i 倍
+190	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(z+iw,iz-w);;\operatorname{rank}T=2	偽	ℝ の上なら 2
+191	複素の写像	T:\mathbb C\to\mathbb C,\ z\mapsto(1+2i)z;;\det T=1+2i	真	
+192	複素の写像	T:\mathbb C\to\mathbb C,\ z\mapsto(1+2i)z;;\det T=5	偽	ℝ の上の行列式
+193	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\mathcal B=((1,1),(1,-1));;[T]_{\mathcal B}=\frac12\begin{pmatrix}1+i&1-i\\-1+i&-1-i\end{pmatrix}	真	T(1,1)=(i,1)=a(1,1)+b(1,−1): a=(1+i)/2, b=(i−1)/2。T(1,−1)=(−i,1): a=(1−i)/2, b=(−i−1)/2
+194	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\mathcal B=((1,1),(1,-1));;[T]_{\mathcal B}=\begin{pmatrix}0&i\\1&0\end{pmatrix}	偽	標準の基底での行列
+195	複素の写像	\mathcal B=((1,i),(1,-i));;[(1,0)]_{\mathcal B}=(\frac12,\frac12)	真	
+196	複素の写像	\mathcal B=((1,i),(1,-i));;[(0,1)]_{\mathcal B}=(\frac12,-\frac12)	偽	(−i/2, i/2)
+197	複素の写像	\forall z,w\in\mathbb C,\ \overline{z+w}=\overline z+\overline w	真	
+198	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;QR=A	真	
+199	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;Q^*Q=I	真	
+200	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;Q^{\mathsf T}Q=I	偽	共役が要る
+201	複素の行列	A=\begin{pmatrix}1&1\\i&0\end{pmatrix};;(Q,R)=\operatorname{qr}(A);;RQ=A	偽	
+202	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\det T=-1	真	基底を入れ替える
+203	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(y,x,x+y);;\det T=0	偽	3 次の行列で見た値
+204	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(2x,2y,2z);;\operatorname{tr}T=4	真	
+205	部分空間から	U=\operatorname{span}\{(1,0,1),(0,1,1)\};;T:U\to U,\ (x,y,z)\mapsto(2x,2y,2z);;\operatorname{tr}T=6	偽	
+206	部分空間から	S=\{p\in\mathbb R[t]_{\le2}\mid p(0)=0\};;D:S\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(t,t^2);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}1&0\\0&2\end{pmatrix}	真	
+207	部分空間から	S=\{p\in\mathbb R[t]_{\le2}\mid p(0)=0\};;D:S\to\mathbb R[t]_{\le1},\ p\mapsto p';;\mathcal B=(t,t^2);;\mathcal C=(1,t);;[D]_{\mathcal C\leftarrow\mathcal B}=\begin{pmatrix}1&0\\0&1\end{pmatrix}	偽	
+208	2 つの基底	T(x,y)=(2x+y,x+2y);;\mathcal B=((1,1),(1,-1));;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;[T]_{\mathcal B}=P^{-1}[T]_{\mathcal E}P	真	
+209	2 つの基底	T(x,y)=(2x+y,3y);;\mathcal B=((1,1),(1,-1));;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;[T]_{\mathcal B}=P^{\mathsf T}[T]_{\mathcal E}P	偽	
+210	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=1	真	
+211	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y;;\operatorname{rank}f=2	偽	
+212	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ (x,y)+W\mapsto x-y;;\dim\ker f=0	真	
+213	商から	W=\operatorname{span}\{(1,1,0)\};;f:\mathbb R^3/W\to\mathbb R,\ [(x,y,z)]\mapsto z;;\dim\ker f=1	真	2 − 1
+214	商から	W=\operatorname{span}\{(1,1,0)\};;f:\mathbb R^3/W\to\mathbb R,\ [(x,y,z)]\mapsto z;;\dim\ker f=2	偽	W を割った後の次元
+215	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 3x-3y;;\mathcal B=([(1,0)]);;\mathcal C=(1);;[f]_{\mathcal C\leftarrow\mathcal B}=3	真	
+216	商から	W=\operatorname{span}\{(1,1)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 3x-3y;;\mathcal B=([(0,1)]);;\mathcal C=(1);;[f]_{\mathcal C\leftarrow\mathcal B}=3	偽	−3
+217	商から	W=\operatorname{span}\{(1,1,1)\};;q:\mathbb R^3\to\mathbb R^3/W,\ v\mapsto v+W;;\ker q=W	真	
+218	商から	W=\operatorname{span}\{(1,1,1)\};;q:\mathbb R^3\to\mathbb R^3/W,\ v\mapsto[v];;\operatorname{rank}q=3	偽	2
+219	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_1^*(b_1)=1	真	
+220	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_1^*(b_2)=1	偽	0
+221	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_2^*(5,1)=-3	真	b₂*(x,y) = 2y − x
+222	双対	b_1=(2,1);;b_2=(1,1);;\mathcal B=(b_1,b_2);;b_2^*(3,2)=2	偽	2·2 − 3 = 1
+223	双対	\mathcal C=((1,0,1),(0,1,1),(0,0,1));;c_3^*(1,2,5)=2	真	5 − 1 − 2
+224	双対	\mathcal C=((1,0,1),(0,1,1),(0,0,1));;c_3^*(1,2,5)=5	偽	標準の双対ではない
+225	双対	\mathcal B=((1,1),(1,-1));;f=2b_1^*-b_2^*;;f(3,1)=3	真	2·2 − 1
+226	双対	\mathcal B=((1,1),(1,-1));;f=2b_1^*-b_2^*;;f(3,1)=5	偽	
+227	双対	b_1=(1,2);;b_1^*b_1=5	真	基底が無ければ、今までの共役転置
+228	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)=0\land p(1)=0\land p(2)=0\land p(3)=0\Rightarrow p=0)	真	次数より多い根
+229	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)=0\land p(1)=0\land p(2)=0\Rightarrow p=0)	偽	t(t−1)(t−2)
+230	含意	\forall p\in\mathbb R[t]_{\le2},\ (p'=0\Leftrightarrow p(0)=p(1)\land p(1)=p(2))	真	
+231	含意	\forall p\in\mathbb R[t]_{\le3},\ (p'=0\Leftrightarrow p(0)=p(1)\land p(1)=p(2))	偽	3 次なら別の多項式がある
+232	含意	\forall z\in\mathbb C^2,\ (z^*z=0\Rightarrow z=0)	真	|z₁|²+|z₂|²
+233	含意	\forall z\in\mathbb C^2,\ (z^{\mathsf T}z=0\Rightarrow z=0)	偽	(1, i)
+234	含意	\forall A\in M_2(\mathbb C),\ (A^*A=O\Rightarrow A=O)	真	
+235	含意	\forall A\in M_2(\mathbb C),\ (A^2=O\Rightarrow A=O)	偽	
+236	含意	V=\mathbb R[t]_{\le2};;\forall p\in V,\ (p(1)\ne0\Rightarrow p\ne0)	真	
+237	含意	V=\mathbb R[t]_{\le2};;\forall p\in V,\ (p\ne0\Rightarrow p(1)\ne0)	偽	t − 1
+238	含意	\forall p\in\mathbb R[t]_{\le2},\ (p(0)^2+p(1)^2+p(2)^2=0\Rightarrow p=0)	真	2 次式を 3 点で
+239	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)^2+p(1)^2+p(2)^2=0\Rightarrow p=0)	偽	
+240	含意	\forall v\in\mathbb F_2^2,\ (v_1^2+v_2^2=0\Rightarrow v=0)	偽	(1, 1)
+241	含意	\forall v\in\mathbb F_3^2,\ (v_1^2+v_2^2=0\Rightarrow v=0)	真	
+242	n+1	K_n=\left(\max(i,j)\right)_{i,j=1}^{n+1};;\det K_n=(-1)^n(n+1)	真	
+243	n+1	K_n=\left(\max(i,j)\right)_{i,j=1}^{n+1};;\det K_n=(-1)^{n-1}n	偽	
+244	n+1	A_n=\left(\min(i,j)\right)_{i,j=0}^{n};;\det A_n=0	真	0 行
+245	n+1	A_n=\left(1+\min(i,j)\right)_{i,j=0}^{n};;\det A_n=1	真	
+246	n+1	A_n=\left(1+\min(i,j)\right)_{i,j=0}^{n};;\operatorname{tr}A_n=\frac{n(n+1)}2	偽	(n+1)(n+2)/2
+247	n+1	A_n=\left(1+\min(i,j)\right)_{i,j=0}^{n};;\operatorname{tr}A_n=\frac{(n+1)(n+2)}2	真	
+248	2n	J_n=\left(1\right)_{i,j=1}^{2n};;J_n^2=2nJ_n	真	
+249	2n	J_n=\left(1\right)_{i,j=1}^{2n};;J_n^2=nJ_n	偽	
+250	長方形	B_{m,n}=\left(i+j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le2	真	
+251	長方形	B_{m,n}=\left(ij\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}=1	真	
+252	長方形	B_{m,n}=\left(ij\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}=2	偽	
+253	長方形	J_{m,n}=\left(1\right)_{1\le i\le m,1\le j\le n};;J_{m,n}J_{n,m}=nJ_{m,m}	真	
+254	長方形	J_{m,n}=\left(1\right)_{1\le i\le m,1\le j\le n};;J_{m,n}J_{n,m}=mJ_{m,m}	偽	
+255	長方形	J_{m,n}=\left(1\right)_{1\le i\le m,1\le j\le n};;J_{m,n}^{\mathsf T}=J_{n,m}	真	
+256	長方形	B_{m,n}=\left(i\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=B_{n,m}	偽	
+257	べき	J_n=\left(1\right)_{i,j=1}^{n};;J_n^m=n^{m-1}J_n	真	m≥1
+258	べき	J_n=\left(1\right)_{i,j=1}^{n};;J_n^m=n^{m}J_n	偽	
+259	べき	A_n=\left(\begin{cases}a&i=j\\0&i\ne j\end{cases}\right)_{i,j=1}^{n};;A_n^m=a^mI_n	真	
+260	べき	A_n=\left(\begin{cases}a&i=j\\0&i\ne j\end{cases}\right)_{i,j=1}^{n};;A_n^m=ma I_n	偽	
+261	べき	N_n=\left([j=i+1]\right)_{i,j=1}^{n};;N_n^n=O	真	
+262	べき	J_n=\left(1\right)_{i,j=1}^{n};;\det(J_n^m)=0,n\ge2	真	
+263	端	T_n=\left(\begin{cases}1&i=j=1\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=1	真	
+264	端	T_n=\left(\begin{cases}1&i=j=n\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=1	真	
+265	端	G_n=\left(\begin{cases}1&i=1\\1&j=1\\3&i=j\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det G_n=3^{n-2}(4-n)	真	n=1:1 =3^{-1}*3=1 ok n=2: 3-1=2=2 ok
+266	端	G_n=\left(\begin{cases}1&i=1\\1&j=1\\3&i=j\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det G_n=3^{n-2}(5-n)	偽	
+267	端	E_n=\left(\begin{cases}i+j&i=1\\2ij&i>1\end{cases}\right)_{i,j=1}^{n};;\det E_n=0,n\ge3	真	
+268	帯	P_n=\left(\begin{cases}1&|i-j|\le2\\0&|i-j|>2\end{cases}\right)_{i,j=1}^{n};;\det P_n=0,n\ge2	偽	
+269	帯	P_n=\left(\begin{cases}6&i=j\\-4&|i-j|=1\\1&|i-j|=2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=\frac{(n+1)(n+2)^2(n+3)}{12}	真	n=1:2*9*4/12=6; n=2:3*16*5/12=20=36-16
+270	帯	P_n=\left(\begin{cases}6&i=j\\-4&|i-j|=1\\1&|i-j|=2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=\frac{(n+1)(n+2)(n+3)}{4}	偽	n=1: 6 n=2: 15
+271	帯	P_n=\left(\begin{cases}1&i=j\\2&j=i+1\\3&j=i+2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=1	真	三角
+272	大きさ	K_n=\left(\max(i,j)\right)_{i,j=1}^{n+1};;K_2=\begin{pmatrix}1&2&3\\2&2&3\\3&3&3\end{pmatrix}	真	3 次
+273	大きさ	K_n=\left(\max(i,j)\right)_{i,j=1}^{n+1};;n=2;;\det K_n=3	真	(−1)^2·3
+274	大きさ	K_n=\left(\max(i,j)\right)_{i,j=1}^{n+1};;n=2;;\det K_n=-2	偽	2 次の値
+275	大きさ	A_n=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n+1};;\det A_n=n+2	真	n+1 次で (n+1)+1
+276	大きさ	A_n=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n+1};;\det A_n=n+1	偽	
+277	大きさ	A_n=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{2n};;\det A_n=2n+1	真	
+278	大きさ	A_n=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{2n};;\det A_n=n+1	偽	
+279	大きさ	A_n=\left(i+j\right)_{i,j=0}^{n};;\det A_n=0,n\ge2	真	階数 2、3 次から
+280	大きさ	A_n=\left(i+j\right)_{i,j=0}^{n};;\det A_n=0	偽	n = 1 で −1
+281	大きさ	A_n=\left(i+j\right)_{i,j=0}^{n};;\operatorname{rank}A_n=2	真	n=1 でも 2 次
+282	大きさ	A_n=\left(1\right)_{i,j=0}^{n};;A_n^2=(n+1)A_n	真	
+283	大きさ	A_n=\left(1\right)_{i,j=0}^{n};;A_n^2=nA_n	偽	
+284	大きさ	A_n=\left(1\right)_{i,j=0}^{n};;\det(A_n+I_{n+1})=n+2	真	
+285	大きさ	A_n=\left(1\right)_{i,j=0}^{n};;\det(A_n+I_{n+1})=n+1	偽	
+286	長方形	B_{m,n}=\left(ij\right)_{1\le i\le m,1\le j\le n};;B_{m,n}B_{m,n}^{\mathsf T}=\frac{n(n+1)(2n+1)}{6}B_{m,m}	真	Σ k²
+287	長方形	B_{m,n}=\left(ij\right)_{1\le i\le m,1\le j\le n};;B_{m,n}B_{m,n}^{\mathsf T}=\frac{n(n+1)}{2}B_{m,m}	偽	
+288	長方形	B_{m,n}=\left(i+j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}=2	偽	m = 1 なら 1
+289	長方形	B_{m,n}=\left(i+j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le1	偽	
+290	長方形	B_{m,n}=\left(i+j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le3	真	
+291	長方形	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=-B_{n,m}	真	
+292	長方形	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=B_{n,m}	偽	
+293	長方形	B_{m,n}=\left(i\right)_{1\le i\le m,1\le j\le n};;C_{m,n}=\left(j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=C_{n,m}	真	
+294	長方形	B_{m,n}=\left(i\right)_{1\le i\le m,1\le j\le n};;C_{m,n}=\left(j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}C_{n,m}=nB_{m,m}	偽	(i·j) の n 倍
+295	文字のべき	J_n=\left(1\right)_{i,j=1}^{n};;A_n=\left(\begin{cases}0&i=j\\1&i\ne j\end{cases}\right)_{i,j=1}^{n};;A_n^m=\frac{(n-1)^m-(-1)^m}{n}J_n+(-1)^mI_n	真	
+296	文字のべき	J_n=\left(1\right)_{i,j=1}^{n};;(2J_n)^m=2^mn^{m-1}J_n	真	
+297	文字のべき	J_n=\left(1\right)_{i,j=1}^{n};;(2J_n)^m=2n^{m-1}J_n	偽	
+298	文字のべき	D_n=\left(\begin{cases}i&i=j\\0&i\ne j\end{cases}\right)_{i,j=1}^{n};;\det(D_n^m)=m\,n!	偽	
+299	文字のべき	J_n=\left(1\right)_{i,j=1}^{n};;J_n^k=n^{k-1}J_n	真	べきの文字を替えて
+300	文字のべき	N_n=\left([j=i+1]\right)_{i,j=1}^{n};;N_n^{n+1}=O	真	
+301	文字のべき	N_n=\left([j=i+1]\right)_{i,j=1}^{n};;N_n^{n-1}=O	偽	右上の角が残る（n = 1 では I）
+302	文字のべき	U_n=\left([i<j]\right)_{i,j=1}^{n};;U_n^{n}=O	真	
+303	文字のべき	U_n=\left([i\le j]\right)_{i,j=1}^{n};;U_n^{n}=O	偽	対角が 1
+304	端	T_n=\left(\begin{cases}a&i=j=1\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=na-n+1	真	a·n − (n−1)
+305	端	T_n=\left(\begin{cases}a&i=j=1\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=na-n	偽	
+306	端	T_n=\left(\begin{cases}3&i=j=n\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=2n+1	真	3n − (n−1)
+307	端	T_n=\left(\begin{cases}3&i=j=n\\2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_n=n+1	偽	
+308	端	G_n=\left(\begin{cases}1&i=1\\1&j=1\\i&i=j\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det G_3=1	真	6(1 − 1/2 − 1/3)
+309	端	G_n=\left(\begin{cases}1&i=n\\1&j=n\\2&i=j\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det G_n=2^{n-2}(3-n)	真	2^{n−1}(1 − (n−1)/2)
+310	端	G_n=\left(\begin{cases}1&i=n\\1&j=n\\2&i=j\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det G_n=2^{n-1}(3-n)	偽	
+311	端	E_n=\left(\begin{cases}j^2&i=1\\ij&i>1\end{cases}\right)_{i,j=1}^{n};;\det E_n=0,n\ge3	真	
+312	端	E_n=\left(\begin{cases}j^2&i=1\\ij&i>1\end{cases}\right)_{i,j=1}^{n};;\det E_n=0,n\ge2	偽	2 次は 1·4 − 4·2 = −4
+313	帯	P_n=\left(\begin{cases}2&i=j\\1&j=i+1\\1&i=j+2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_4=2\det P_3+\det P_1	真	D_n = 2D_{n−1} + D_{n−3}
+314	帯	P_n=\left(\begin{cases}1&|i-j|\le2\\0&|i-j|>2\end{cases}\right)_{i,j=1}^{n};;\det P_n=0,n\ge6	偽	
+315	帯	P_n=\left(\begin{cases}6&i=j\\-4&|i-j|=1\\1&|i-j|=2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n\ne0	真	
+316	文字のべき	J_n=\left(1\right)_{i,j=1}^{n};;A_n=\left(\begin{cases}0&i=j\\1&i\ne j\end{cases}\right)_{i,j=1}^{n};;A_n^m=\frac{(n-1)^m-1}{n}J_n+I_n	偽	奇数のとき符号が違う
+317	端	E_n=\left(\begin{cases}j^2&i=1\\ij&i>1\end{cases}\right)_{i,j=1}^{n};;\det E_2=-4	真	1·4 − 4·2
+318	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;S=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\det\begin{pmatrix}A&S\\S&A\end{pmatrix}=\det A^2+\det S^2	偽	det(A−S)det(A+S) = 2·2 = 4 と 2
+319	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&A\\O&A\end{pmatrix}=2	偽	4
+320	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}A\\A\end{pmatrix}=\begin{pmatrix}A\\A\end{pmatrix}	偽	上は A²
+321	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\begin{pmatrix}A&I\\I&O\end{pmatrix}^{-1}=\begin{pmatrix}O&I\\I&A\end{pmatrix}	偽	右下は −A
+322	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\begin{pmatrix}A&I\\I&O\end{pmatrix}^{-1}=\begin{pmatrix}O&I\\I&-A\end{pmatrix}	真	
+323	ブロック	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A&I\\I&A\end{pmatrix}=2\operatorname{tr}A+4	偽	対角の外の I は数えない
+324	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;P=P^{-1}	偽	P² = 2I
+325	等式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A=A^{-1}	偽	
+326	等式	R=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;R=R^{\mathsf T}	偽	
+327	複素の空間	U=\operatorname{span}\{(1,i,0)\};;W=\operatorname{span}\{(0,1,i)\};;\dim(U+W)=4	偽	ℂ の上では 2
+328	複素の空間	U=\operatorname{span}\{(1,i,0)\};;W=\operatorname{span}\{(i,-1,0)\};;U\cap W=\{0\}	偽	同じ空間
+329	複素の空間	\dim M_{2,3}(\mathbb C)=12	偽	体を書かなければ ℂ の上（6）
+330	複素の空間	H=\{A\in M_2(\mathbb C)\mid A^*=A,\operatorname{tr}A=0\};;\dim_{\mathbb R}H=4	偽	3（パウリ行列）
+331	複素の空間	H=\{A\in M_2(\mathbb C)\mid A^*=A,\operatorname{tr}A=0\};;\dim_{\mathbb R}H=3	真	
+332	複素の空間	\dim_{\mathbb C}(\mathbb C^3/\operatorname{span}\{(1,i,0)\})=1	偽	2
+333	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\det T=i	偽	0·0 − i·1 = −i
+334	複素の写像	T:\mathbb C^2\to\mathbb C^2,\ (z,w)\mapsto(iw,z);;\operatorname{tr}T=1+i	偽	0
+335	複素の写像	T:\mathbb C^2\to\mathbb C,\ (z,w)\mapsto z-iw;;(1,i)\in\ker T	偽	1 − i·i = 2
+336	部分空間から	U=\operatorname{span}\{(1,1,0),(0,0,1)\};;T:U\to\mathbb R^3,\ (x,y,z)\mapsto(x,y,0);;\dim\ker T=0	偽	(0,0,1) が 0 へ
+337	部分空間から	U=\operatorname{span}\{(1,1,0),(0,0,1)\};;T:U\to\mathbb R,\ (x,y,z)\mapsto x-y+z;;\dim\ker T=2	偽	U の中では z だけ
+338	商から	W=\operatorname{span}\{(1,1,1)\};;f:\mathbb R^3/W\to\mathbb R^2,\ [(x,y,z)]\mapsto(x-y,y-z);;\ker f=\{0\}	真	
+339	商から	W=\operatorname{span}\{(1,1,1)\};;f:\mathbb R^3/W\to\mathbb R^2,\ [(x,y,z)]\mapsto(x-y,2x-2y);;\ker f=\{0\}	偽	
+340	双対	\mathcal B=((1,2),(0,1));;b_2^*(1,1)=1	偽	b₂*(x,y) = y − 2x
+341	双対	\mathcal B=((1,2),(0,1));;b_1^*(1,1)+b_2^*(1,1)=2	偽	1 − 1
+342	双対	\mathcal B=((1,1),(1,-1));;\forall v\in\mathbb R^2,\ b_1^*(v)=b_2^*(v)	偽	
+343	含意	\forall A\in M_2(\mathbb R),\ (\det A=0\Rightarrow A=O)	偽	
+344	含意	\forall p\in\mathbb R[t]_{\le2},\ (p''=0\Rightarrow p'=0)	偽	t
+345	含意	\forall z\in\mathbb C^2,\ (z_1=\overline{z_2}\Rightarrow z_1=z_2)	偽	
+346	含意	\forall p,q\in\mathbb R[t]_{\le2},\ (p'=q'\Rightarrow p=q)	偽	定数だけ違う
+347	含意	\forall p,q\in\mathbb R[t]_{\le2},\ (p'=q'\land p(0)=q(0)\Rightarrow p=q)	真	
+348	大きさ	A_n=\left(1\right)_{i,j=1}^{2n};;\operatorname{tr}A_n=n	偽	2n
+349	長方形	B_{m,n}=\left(ij\right)_{1\le i\le m,1\le j\le n};;B_{m,n}=B_{m,n}+I_{m,n}	偽	
+350	長方形	B_{m,n}=\left(2i+j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=B_{n,m}	偽	
+351	端	T_n=\left(\begin{cases}4&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_2=8	偽	12 − 1
+352	帯	P_n=\left(\begin{cases}5&i=j\\1&|i-j|=2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=5^n	偽	3 次から違う
+353	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det D\det(A-BD^{-1}C)	真	D を軸にしたシューア
+354	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det D\det(A-CD^{-1}B)	偽	掛ける順。-21 と 49/2
+355	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=42	真	-2 × -21
+356	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&B\\O&O\end{pmatrix}=2	真	A が正則
+357	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&B\\O&O\end{pmatrix}=4	偽	2
+358	ブロック	X=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\begin{pmatrix}X&O\\O&X\end{pmatrix}^2=I	真	X²=I
+359	ブロック	X=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;\begin{pmatrix}X&O\\O&X\end{pmatrix}^2=I	偽	−I
+360	等式	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;D=\begin{pmatrix}1&0\\0&3\end{pmatrix};;A=PDP^{-1}	真	固有ベクトル (1,0),(1,1)
+361	等式	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;D=\begin{pmatrix}1&0\\0&3\end{pmatrix};;A=P^{-1}DP	偽	(1,2) 成分が −2
+362	等式	A=\begin{pmatrix}4&2\\2&5\end{pmatrix};;L=\begin{pmatrix}2&0\\1&2\end{pmatrix};;A=LL^{\mathsf T}	真	コレスキー
+363	等式	A=\begin{pmatrix}4&2\\2&5\end{pmatrix};;L=\begin{pmatrix}2&0\\1&2\end{pmatrix};;A=L^{\mathsf T}L	偽	(5,2;2,4)
+364	複素	\dim_{\mathbb C}M_{2,3}(\mathbb C)=6	真	成分の数
+365	複素	\dim_{\mathbb R}\mathbb C[t]_{\le4}=10	真	2 × 5
+366	複素	\dim_{\mathbb R}\mathbb C[t]_{\le4}=5	偽	10
+367	複素	U=\operatorname{span}_{\mathbb C}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb C}U=2	真	2 本目は i 倍
+368	複素	U=\operatorname{span}_{\mathbb R}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb R}U=2	偽	3
+369	複素	U=\operatorname{span}_{\mathbb C}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb R}U=4	真	2 × 2
+370	複素	U=\frac1{\sqrt5}\begin{pmatrix}1&2i\\2i&1\end{pmatrix};;U^*U=I	真	(1+4)/5
+371	複素	U=\frac1{\sqrt5}\begin{pmatrix}1&2i\\2i&1\end{pmatrix};;U^{\mathsf T}U=I	偽	(1−4)/5
+372	複素	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;A^2=2A	真	手計算
+373	複素	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;A^2=A	偽	2A
+374	複素	K=\{A\in M_3(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}K=9	真	3+6
+375	複素	K=\{A\in M_3(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}K=6	偽	9
+376	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x,z);;\operatorname{rank}T=2	真	(1,0),(0,1)
+377	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x-y+z,2x);;\operatorname{rank}T=2	偽	U の上で x−y+z=0
+378	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R,\ (x,y,z)\mapsto x-y+z;;\operatorname{rank}T=0	真	U の上で 0
+379	写像	W=\operatorname{span}\{(1,2)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 2x-y;;\operatorname{rank}f=1	真	0 でない
+380	写像	W=\operatorname{span}\{(1,2)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 2x-y;;\dim\ker f=1	偽	0
+381	写像	\mathcal B=((1,1),(0,1));;b_2^*(3,5)=2	真	3b₁+2b₂
+382	写像	\mathcal B=((1,1),(0,1));;b_1^*(3,5)=5	偽	3
+383	行列族	A_n=\left(\min(i,j)\right)_{i,j=1}^{2n};;\det A_n=1	真	何次でも 1
+384	行列族	A_n=\left(\min(i,j)\right)_{i,j=1}^{2n};;\det A_n=2n	偽	1
+385	行列族	T_n=\left(\begin{cases}1&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_3=5	真	1·8−3
+386	行列族	T_n=\left(\begin{cases}1&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_3=8	偽	5
+387	行列族	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le2	真	i·1 − 1·j
+388	行列族	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le1	偽	(0,−1;1,0)
+389	行列族	J_n=\left(1\right)_{i,j=1}^{n};;(J_n+I_n)^m=I_n+\frac{(n+1)^m-1}nJ_n	真	J²=nJ
+390	行列族	J_n=\left(1\right)_{i,j=1}^{n};;(J_n+I_n)^m=I_n+\frac{(n+1)^m}nJ_n	偽	m=1 で合わない
+391	行列族	P_n=\left(\begin{cases}2&i=j\\5&i=j+2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=2^n	真	三角
+392	行列族	P_n=\left(\begin{cases}2&i=j\\1&1\le|i-j|\le2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=n+1	偽	n ≤ 3 では合うが、n=4 で 4
+393	行列族	P_n=\left(\begin{cases}2&i=j\\1&1\le|i-j|\le2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_4=4	真	対称・反対称に分けて 2·2
+394	含意	\forall v\in\mathbb R^3,\ (v\cdot v=0\Rightarrow v=0)	真	正定値
+395	含意	\forall v\in\mathbb R^3,\ (v_1^2+v_2^2=0\Rightarrow v=0)	偽	(0,0,1)
+396	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}A=O\Rightarrow A=O)	真	対角が 2 乗の和
+397	含意	\forall A\in M_2(\mathbb R),\ (A^2=A\Rightarrow A=O)	偽	I
+398	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=-A\Rightarrow A^2=O)	偽	−a²I
+399	含意	\forall p\in\mathbb R[t]_{\le3},\ (p''=0\Rightarrow p(0)+p(2)=2p(1))	真	1 次式
+400	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)+p(2)=2p(1)\Rightarrow p''=0)	偽	t(t−1)(t−2)
+401	含意	\forall A\in M_2(\mathbb C),\ (A^*=A\Rightarrow\operatorname{tr}A=0)	偽	I
+402	含意	\forall u,v\in\mathbb R^2,\ (u=2v\Rightarrow u\cdot v=2(v\cdot v))	真	代入
+403	含意	\forall u,v\in\mathbb R^2,\ (u=2v\Rightarrow u\cdot v=v\cdot v)	偽	v=(1,0)

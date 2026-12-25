@@ -1074,6 +1074,7 @@ graphploter/
             ├── samples/applied.ts     欄「金融・生物・音・暗号」
             ├── samples/special.ts     欄「特殊関数と直交多項式」
             ├── samples/numberTheory.ts 欄「数論と保型形式」
+            ├── samples/views/linearRest.ts 線型代数の続きのサンプル 6 個（文書 37 の LN9。旧い欄「ベクトル・行列」の終わりへ。画面では「行列式」など 4 つの欄に分かれる）
             ├── samples/views/         分野ごとの見方のサンプル（機能ごと。欄の題名を書くと、その旧い欄の終わりに足される）
             ├── views/                 分野ごとの見方（名前とキーの表・⚙ の項目・図の層 sceneLayer.ts・式の下の ▶ と小さなグラフ・つかめる点の書き戻し）
             ├── samples.test.ts        サンプル全部の共通の検査（題名の重なりなど）
@@ -1859,6 +1860,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       零行列は $O_{2\times3}$ とも書ける
     - 成分ごとの積 $A\circ B$ とべき $A^{\circ2}$、列を積んだ $\operatorname{vec}(A)$、逆の転置 $A^{-\mathsf T}$、交換子 $[A,B]=AB-BA$（2 つとも同じ大きさの正方行列のときだけ）
     - 1 つずつ決めた $M_1,M_2,M_3$ の $\prod_{j=1}^3M_j$（左から掛ける）・$\sum_jM_j$、行列を返す関数 $R(t)=e^{tA}$・行列を受け取る関数 $q(X)=X^2-5X-2I$・行列の漸化式 $M_{k+1}=AM_k$
+    - ブロック行列の続き（文書 37 の LN9）: $\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$・$\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}$。
+      ブロックの中の $I$・$O$ の大きさは、周りのブロックから決める。大きさが合わなければどの列かを、$A$ が正則でなければ逆行列が無いことを言う。$\det A(3)$ は $(\det A)\cdot3$
+    - もう決めた行列の名前が左の行 $A=LU$・$A=PDP^{-1}$・$A=Q\Lambda Q^{\mathsf T}$・$A_{12}=2$ は、定義のやり直しでなく等式として真偽を言う。新しく打った行だけで、前に保存した行は 2 つ目の定義のまま。
+      まだ決めていない名前のある $A=LU$ は、今までどおり分解
     - 図に描けない大きさの行列だけの行（$A\otimes B$・$\operatorname{vec}(A)$）は、大きさと、厳密値の欄に成分の表
   - 固有方程式 `\det(A-\lambda I)=0`: 決めていない文字が 1 つだけなら、その文字の値を言う（`λ = 3、−1 のとき成り立つ`。根号で書けなければ ≈）。$\lambda$ がスライダーなら、今の値で成り立つか
   - 座標の名前の関数 `x(r,\theta)=r\cos\theta` を書いておくと、$\frac{\partial x}{\partial r}$・$\frac{\partial(x,y)}{\partial(r,\theta)}$・$x(2,0)$ の x はその式（`core/src/views/coordinate_functions.rs`。ほかの所の x は座標のまま）
@@ -1942,6 +1947,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       - $n$ が文字のままの $\det K_n$・$\operatorname{rank}K_n$・$\operatorname{tr}K_n$・$K_n^2$・$K_n^{-1}$・$(K_n^2)_{2,3}$。証明のある規則だけで答え、使った規則を式の下に書く: 三角・$\sum_{r\le s}u_r(i)v_r(j)$（$n>s$ で 0）・行列式の補題・終わりの行から前の行の倍を引く・三重対角の漸化式・掃き出しの途中の式の帰納法・ヴァンデルモンド・コーシー・$\gcd$（スミス）・巡回・列の逆順。
         閉じた式が無ければ、漸化式・有限の和・1 のべき根の積のまま。小さい $n$ の別の値と、文字が重なる場合（$a=b$ で分母が 0）の式も書く。$n=1,\dots,8$ の値と合わない式は出さず、小さい $n$ の値だけから当てた式は「推測」と書く
       - 等式 $\det K_n=(-1)^{n-1}n$・$L_nL_n^{\mathsf T}=M_n$・$\operatorname{rank}A_n=2,\ n\ge2$（$\forall n\in\mathbb N$ を付けても）は、どの $n$ でも成り立つかを真・偽で。偽なら、違う $n$ と両辺の値。小さい $n$ で合うだけなら「決められません」
+      - 大きさは $n+1$・$2n$ でも（$(\cdots)_{i,j=1}^{2n}$・$(\cdots)_{i,j=0}^{n}$）。行と列の大きさが違う $B_{m,n}=(ij)_{1\le i\le m,1\le j\le n}$ は、階数・転置・積の等式を、成分が 1 つの式のときに（文書 37 の LN9）
+      - 文字のべき $J_n^m=n^{m-1}J_n$ は等式の行で、$m$ についての帰納法。端の行・列だけ違う行列（$i=j=1$・$i=n$ など）と、幅が 2 以上で 1 本ずつが同じ数の帯行列の $\det$ も。帯は、係数の一定な漸化式で答える
       - $K_5$・$\det K_{200}$・$n$ がスライダー: 20 次までは数の行列と同じ。それより大きいと $\det$・$\operatorname{rank}$・$\operatorname{tr}$ だけ（整数・分数で正確に。200 次の小さい整数で 1 秒以内）
       - 図は成分の値を色で塗ったマス目。$n$ のスライダーか ▶ で大きくなり、マスを押すと番号と値。初めの何行かを何倍かして足すと 0 になるとき、その行を囲んで倍率を書く
     - 行列 A の行があれば $a_{12}$・$a_{ij}$ はその成分（a を決めた行かスライダーがあれば、そちら）。$A_{12}$ も 1 行 2 列
@@ -5305,15 +5312,20 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 | $\forall p,q\in\mathbb R[t]_{\le3}\,((p+q)'=p'+q')$ | 空間の全部の元で成り立つか。一般の元を入れた式の計算で決め、偽なら反例 |
 | `\operatorname{relations}(v_1,v_2,v_3)`・`\operatorname{extend}(v_1,v_2)` | 1 次関係の空間 $\{c\mid\sum c_jv_j=0\}$・基底の延長 |
 
-- **空間**: $\mathbb R^n$・$\mathbb R[t]_{\le n}$・$\mathbb R[t]_{<n}$・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$・$\mathbb F_p^n$（p は素数）・$\mathbb C^n$（$\mathbb R$ の上で 2n 次元。$\dim_{\mathbb C}$ と書けば n）と、
+- **始域が部分空間・商の写像**（LN9）: $T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x+z,y)$ の階数・核・$[T]_{\mathcal C\leftarrow\mathcal B}$（$\mathcal B$ は $U$ の基底）・$\det T$（$U\to U$ なら $U$ の中で）。
+  $f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto x-y$ は、代表の取り方で値が変わらないことを確かめてから使い、変わるなら食い違う 2 点と値を言う
+- **双対基底の 1 本**（LN9）: $\mathcal B=((1,1),(1,-1))$ の行があれば、$b_1^*(3,1)$・$2b_1^*-b_2^*$ は関数。基底の行が無ければ、今までの共役転置
+- **$\forall$ と $\Rightarrow$**（LN9）: $\forall v\in\mathbb R^2,\ (v\cdot v=0\Rightarrow v=0)$・$\forall p\in\mathbb R[t]_{\le2},\ (p'=0\Rightarrow p(0)=p(1))$・$\forall A\in M_2(\mathbb C),\ (A^*A=O\Rightarrow A=O)$。$\land$・$\lor$・$\Leftrightarrow$ も。
+  偽なら反例を入れて確かめ、どちらとも決まらなければ「決められません」。条件は等式だけ（$<$ は断る）
+- **空間**: $\mathbb R^n$・$\mathbb R[t]_{\le n}$・$\mathbb R[t]_{<n}$・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$・$\mathbb F_p^n$（p は素数）・$\mathbb C^n$・$M_n(\mathbb C)$・$\mathbb C[t]_{\le n}$（$\dim$ は $\mathbb C$ の上の次元。$\dim_{\mathbb R}$ と書けば倍。どちらの上かをいつも書く。$\operatorname{span}_{\mathbb C}$・$\operatorname{span}_{\mathbb R}$ も）と、
   その中で 1 次の等式だけで決まる集合 $\{p\in\mathbb R[t]_{\le3}\mid p(1)=0,\ p'(0)=0\}$・$\{X\in M_2(\mathbb R)\mid XB=BX\}$。平方などの入った条件は、部分空間ではないと言う。
   $\operatorname{span}_{\mathbb F_5}\{(1,2),(3,1)\}$ は 5 で割った余りの世界で張る（こちらは 1 次元、$\mathbb R$ の上なら 2 次元）
 - **自分で決めた演算の空間**: $x\oplus y=xy$・$a\odot x=x^a$・$V=(\mathbb R_{>0},\oplus,\odot)$ の 3 行で、ベクトル空間の法則を 1 つずつ調べる。どの法則も式の計算で決まったときだけ「確かめた」と言い、破れていれば反例を出す。
   この 3 行があるときだけ、$2\oplus3$・$2\odot(3\oplus4)$ も決めた式で計算する（無ければ、⊕ は今までどおり排他的論理和）。台は $\mathbb R$・$\mathbb R^n$・$\mathbb R_{>0}$
 - **図**: 部分空間は材料を薄く、答えを太く（空間の図は 3D 表示で）。$V/U$ は U に平行な層で、v をつかむと乗っている層が光る。写像と $V/\ker T\simeq\operatorname{Im}T$ は、左の層 1 枚が右の点 1 つに写る図で、
   ▶ を押すと v が核に沿って動き、右の点は動かない。relations は、つないだ矢印が 0 に戻る折れ線で、下の棒をつかんで係数を変えられる。多項式の空間は基底のグラフ
-- **断るもの**: $\sqrt2$・$\pi$ の入った成分（近い値で次元を決めない）、始域が部分空間の写像の表現行列、$\mathbb C[t]$・$M_n(\mathbb C)$。平面の部分空間だけの行（$a\cap b$・$a=b$）は、今までの 2 つの円の図が、$\sqrt2$ の入った向きでも答える
-- キーは「行列」のタブの「空間と写像」の頁の U∩W・T:V→W・[T]ᴮ（どれも長押しに仲間）。サンプルは欄「空間と写像」の 6 個
+- **断るもの**: $\sqrt2$・$\pi$ の入った成分（近い値で次元を決めない）、$\mathbb C$ の上で閉じていない集合（$\{A\in M_2(\mathbb C)\mid A^*=A\}$）の $\dim_{\mathbb C}$、代表の取り方で値が変わる商からの写像。平面の部分空間だけの行（$a\cap b$・$a=b$）は、今までの 2 つの円の図が、$\sqrt2$ の入った向きでも答える
+- キーは「行列」のタブの「置換と成分・空間」の頁の U∩W・T:V→W・[T]ᴮ（どれも長押しに仲間）。サンプルは欄「空間と写像」の 8 個
 
 #### 数列・多項式・関数の作用素（無限次元）
 

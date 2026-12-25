@@ -9,13 +9,45 @@ pub(super) struct Family {
     pub name: String,
     /// 大きさの文字（正方行列なら 1 つ）
     pub sizes: Vec<String>,
-    /// 成分の式（番号は [`I`]・[`J`]。正方行列の大きさは [`S`]、長方形なら大きさの文字のまま）
+    /// 大きさの文字 v の行（列）の数が $av+b$（$K_n$ が $n+1$ 次なら (1, 1)）
+    pub scale: Vec<(i64, i64)>,
+    /// 成分の式（番号は [`I`]・[`J`]。正方行列の、本当の大きさは [`S`]、長方形なら [`ROWS`]・[`COLS`]）
     pub entry: T,
     /// 大きさの仮定 $n\ge$
     pub least: Option<i64>,
     /// 定義の行の文と、ほかの段に渡す文（変わらなければ None）
     pub line: String,
     pub plain: Option<String>,
+}
+
+/// 長方形の行列の、行の数・列の数
+pub(super) const ROWS: &str = "#r";
+pub(super) const COLS: &str = "#c";
+
+/// 大きさ $s=av+b$ を文字 `size` で書いたときの v
+pub(super) fn back(size: &str, (a, b): (i64, i64)) -> T {
+    if (a, b) == (1, 0) {
+        return var(size);
+    }
+    let moved = T::Add(vec![var(size), num(-b as i128)]);
+    if a == 1 { moved } else { T::Mul(vec![T::Num(1, a as i128), moved]) }
+}
+
+/// $av+b$ の文
+pub(super) fn size_text(v: &str, (a, b): (i64, i64)) -> String {
+    let head = if a == 1 { v.to_string() } else { format!("{a}{v}") };
+    match b { 0 => head, b if b > 0 => format!("{head}+{b}"), b => format!("{head}−{}", -b) }
+}
+
+impl Family {
+    pub fn size_texts(&self) -> Vec<String> {
+        self.sizes.iter().zip(&self.scale).map(|(v, s)| size_text(v, *s)).collect()
+    }
+
+    /// 図の「n = 5」の名前（大きさが n+1 なら「n+1 = 6」）
+    pub fn drawn_letters(&self) -> Vec<String> {
+        self.sizes.iter().zip(&self.scale).map(|(v, s)| if *s == (1, 0) { v.clone() } else { size_text(v, *s).replace('−', "-") }).collect()
+    }
 }
 
 pub(super) struct Book<'a> {
@@ -233,9 +265,16 @@ impl<'a> Book<'a> {
             Some((lo.n - 1, T::Add(vec![at(&range.1)?, num(1 - lo.n)])))
         };
         let ((di, rows), (dj, cols)) = (side(&i.1)?, side(&j.1)?);
-        let is = |t: &T, v: &str| (1..=3).all(|k| t.exact(&Env::new(&letters.iter().map(|x| (x.as_str(), if x == v { k } else { 7 })).collect::<Vec<_>>())) == Some(Rat::int(k as i128)));
+        // 大きさは、文字の 1 次式 av+b（a ≥ 1、v = 1 で 1 以上）
+        let scaled = |t: &T, v: &str| -> Option<(i64, i64)> {
+            let at = |k: i64, other: i64| t.exact(&Env::new(&letters.iter().map(|x| (x.as_str(), if x == v { k } else { other })).collect::<Vec<_>>())).filter(|r| r.d == 1).map(|r| r.n as i64);
+            let (one, two) = (at(1, 7)?, at(2, 7)?);
+            let (a, b) = (two - one, 2 * one - two);
+            (a >= 1 && one >= 1 && (1..=4).all(|k| at(k, 7) == Some(a * k + b) && at(k, 5) == Some(a * k + b))).then_some((a, b))
+        };
         let (rv, cv) = (letters.first()?, letters.last()?);
-        if !is(&rows, rv) || !is(&cols, cv) {
+        let scale = if letters.len() == 1 { vec![scaled(&rows, rv)?] } else { vec![scaled(&rows, rv)?, scaled(&cols, cv)?] };
+        if letters.len() == 1 && scaled(&cols, cv)? != scale[0] {
             return None;
         }
         // 場合分けの値の後ろに書いたカンマ `2,&i=j` は、条件の前のカンマと 1 つに
@@ -248,7 +287,7 @@ impl<'a> Book<'a> {
             } else if v == j.0 {
                 Some(shifted(J, dj))
             } else if letters.iter().any(|x| x == v) {
-                Some(if square { var(S) } else { var(v) })
+                Some(if square { back(S, scale[0]) } else if v == rv { back(ROWS, scale[0]) } else { back(COLS, scale[1]) })
             } else {
                 None
             }
@@ -262,7 +301,7 @@ impl<'a> Book<'a> {
         } else {
             least.as_ref().map(|_| format!("{}{right}", s.until(from)))
         };
-        Some(Family { name, sizes: letters, entry, least: least.map(|x| x.1), line: l.into(), plain })
+        Some(Family { name, sizes: letters.clone(), scale, entry, least: least.map(|x| x.1), line: l.into(), plain })
     }
 
     /// `T_(n)=K_(n)+2I_(n)`（行列になる式だけ）
@@ -272,9 +311,10 @@ impl<'a> Book<'a> {
         let [n] = letters.as_slice() else { return None };
         let (right, least) = assumed(&s.from(from));
         let e = self.parse(&right)?;
-        let super::say::Value::Matrix(m) = super::say::Reader::new(self, n).value(&e).ok()? else { return None };
+        let reader = super::say::Reader::new(self, n, &[&e]);
+        let super::say::Value::Matrix(m) = reader.value(&e).ok()? else { return None };
         let least = self.families.iter().filter(|f| self.uses(&right, &f.name)).filter_map(|f| f.least).chain(least.map(|x| x.1)).max();
-        Some(Family { name, sizes: letters, entry: m, least, line: l.into(), plain: None })
+        Some(Family { name, scale: vec![reader.scale], sizes: letters, entry: m, least, line: l.into(), plain: None })
     }
 
     /// 行列族の名前（[`Book::parse`] の印の付いた名前でも）
@@ -486,10 +526,12 @@ impl<'a> Book<'a> {
             if sizes.iter().any(|n| *n < least) {
                 return Err(format!("{name} の大きさは {least} 以上にしてください（今は {}）", sizes[0]));
             }
+            // 番号の値から、本当の行と列の数
+            let sizes: Vec<i64> = sizes.iter().zip(&f.scale).map(|(k, (a, b))| a * k + b).collect();
             let (rows, cols) = (sizes[0], *sizes.last().unwrap_or(&1));
             let mut entry = f.entry.clone();
             if f.sizes.len() == 2 {
-                entry = entry.put(&f.sizes[0], &num(rows as i128)).put(&f.sizes[1], &num(cols as i128));
+                entry = entry.put(ROWS, &num(rows as i128)).put(COLS, &num(cols as i128));
             }
             used.push(f.name.clone());
             used.extend(sliders.iter().cloned());
@@ -535,7 +577,7 @@ impl<'a> Book<'a> {
     }
 
     pub fn table(&self) -> Table {
-        Table::new(&[I, J, S, K, P, "#t", "#g", "#s"])
+        Table::new(&[I, J, S, K, P, M, "#t", "#g", "#s", ROWS, COLS])
     }
 }
 
@@ -678,7 +720,7 @@ fn large(op: &str, entry: &T, rows: i64, cols: i64, tab: Table) -> Result<String
         // 素数で割った余りの階数は、下の端。成分の形から出る上の端と合えば決まる
         let low = core::big::rank_at_least(&a, rows as usize, cols as usize) as i64;
         let top = match matrix::rank(&tab, entry, None) {
-            Some(Rank::Min(s) | Rank::AtMost(s)) => s.min(rows.min(cols)),
+            Some(Rank::Min(s) | Rank::AtMost(s) | Rank::From(s, _)) => s.min(rows.min(cols)),
             _ => rows.min(cols),
         };
         return if low == top { Ok(low.to_string()) } else { Err(format!("階数は {low} 以上ですが、この大きさでは正確に決められません")) };

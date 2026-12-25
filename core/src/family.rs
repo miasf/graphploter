@@ -14,7 +14,7 @@
 
 use std::cell::RefCell;
 
-use fieldnum::matrix_family::{self as core, closed::H, det::{self, Answer, Det}, field::{Atom, Table, F}, matrix::{self, Rank, Same}, num, var, Cmp, Env, C, I, J, K, P, S, T};
+use fieldnum::matrix_family::{self as core, closed::H, det::{self, Answer, Det}, field::{Atom, Table, F}, matrix::{self, Rank, Same}, num, var, Cmp, Env, C, I, J, K, M, P, S, T};
 use fieldnum::multilinear::Rat;
 
 use crate::eval::Params;
@@ -28,6 +28,7 @@ use crate::textbook::entries::{frame, NAME};
 mod direct;
 mod picture;
 mod read;
+mod rect;
 mod say;
 
 use read::Family;
@@ -140,6 +141,10 @@ fn line(book: &read::Book, l: &str, own: bool, used: &mut Vec<String>) -> Result
     }
     // ほかの名前を決める行 `a_(n)=…`・`f(n)=…`・`c=…` は、等式の主張ではない（番号の文字はその行のもの）
     if own && book.mentions(&text) && book.bound(&text).is_none() {
+        // 大きさの文字が 2 つの B_{m,n}
+        if let Some(s) = rect::answer(book, &text) {
+            return Ok(Some(remember(l, s?)));
+        }
         if let Some(s) = say::answer(book, &text) {
             return Ok(Some(remember(l, s?)));
         }
@@ -149,12 +154,12 @@ fn line(book: &read::Book, l: &str, own: bool, used: &mut Vec<String>) -> Result
 
 fn definition(book: &read::Book, f: &Family) -> Shown {
     let mut s = Shown { defines: Some(f.name.clone()), uses: book.names_in(&f.line), ..Default::default() };
-    let size = f.sizes.join(" × ");
+    let size = f.size_texts().join(" × ");
     s.kind = if f.sizes.len() == 1 { format!("{size} 次の正方行列") } else { format!("{size} の行列") };
     if let Some(k) = f.least.filter(|k| *k > 1) {
-        s.notes.push(format!("{size} ≧ {k} とします"));
+        s.notes.push(format!("{} ≧ {k} とします", f.sizes.join(" × ")));
     }
-    s.drawn = Some(picture::Drawn { entry: f.entry.clone(), sizes: f.sizes.iter().map(|v| book.size(v)).collect(), letters: f.sizes.clone(), from: 1 });
+    s.drawn = Some(picture::Drawn { entry: f.entry.clone(), sizes: f.sizes.iter().zip(&f.scale).map(|(v, (a, b))| book.size(v).map(|k| a * k + b)).collect(), letters: f.drawn_letters(), from: 1 });
     s
 }
 
@@ -167,7 +172,7 @@ fn alone(f: &Family, sizes: Vec<i64>, book: &read::Book) -> Shown {
         kind: format!("{text} の行列"),
         notes: vec![format!("成分は色で描きます。det・rank・tr は、この大きさでも正確に計算します")],
         uses,
-        drawn: Some(picture::Drawn { entry: f.entry.clone(), sizes: sizes.into_iter().map(Some).collect(), letters: f.sizes.clone(), from: 1 }),
+        drawn: Some(picture::Drawn { entry: f.entry.clone(), sizes: sizes.into_iter().map(Some).collect(), letters: f.drawn_letters(), from: 1 }),
         ..Default::default()
     }
 }

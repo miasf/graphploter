@@ -10,7 +10,7 @@
 
 use fieldnum::elimination::Grid;
 use fieldnum::multilinear::Rat;
-use fieldnum::subspace::{coordinates, represent};
+use fieldnum::subspace::coordinates;
 
 use super::element::Reader;
 use super::read::{big, numbers, unwrapped};
@@ -18,7 +18,7 @@ use super::{definition, maps, named_text, plain, say, shown_name, tidy, words, w
 use crate::views::{matching, split_args, written};
 
 /// 分数の文（計算エンジンの文。式の中でも 1 つの値に読める形）
-fn fraction(r: &Rat) -> String {
+pub(super) fn fraction(r: &Rat) -> String {
     let body = if r.d == 1 { format!("{}", r.n) } else { format!("{}/{}", r.n, r.d) };
     if r.n < 0 || r.d != 1 { format!("({body})") } else { body }
 }
@@ -29,6 +29,37 @@ pub(super) fn matrix_text(g: &Grid<Rat>) -> String {
     }
     let row = |i: usize| g.row(i).iter().map(fraction).collect::<Vec<_>>().join(",");
     format!("⟦{}⟧", (0..g.rows).map(row).collect::<Vec<_>>().join(";"))
+}
+
+/// 複素数の文 `(1-2i)`
+fn complex_text((a, b): &(Rat, Rat)) -> String {
+    let i = |b: &Rat| match (b.n, b.d) { (1, 1) => "i".to_string(), (-1, 1) => "-i".into(), (n, 1) => format!("{n}i"), (n, d) => format!("{n}i/{d}") };
+    match (a.is_zero(), b.is_zero()) {
+        (_, true) => fraction(a),
+        (true, false) => format!("({})", i(b)),
+        (false, false) => format!("({}{}{})", fraction(a), if b.n > 0 { "+" } else { "" }, i(b)),
+    }
+}
+
+fn complex_matrix(g: &Grid<(Rat, Rat)>) -> String {
+    if g.rows * g.cols == 1 {
+        return complex_text(&g.a[0]);
+    }
+    let row = |i: usize| g.row(i).iter().map(complex_text).collect::<Vec<_>>().join(",");
+    format!("⟦{}⟧", (0..g.rows).map(row).collect::<Vec<_>>().join(";"))
+}
+
+/// 複素の座標の並び（実部・虚部の順）を、$v,iv$ の組の並びに
+fn doubled(b: &[Vec<Rat>]) -> Vec<Vec<Rat>> {
+    b.iter().flat_map(|v| [v.clone(), super::turned(v)]).collect()
+}
+
+/// 標準の基底での行列の文。始域・終域が部分空間・商の写像には、標準の基底が無い
+fn standard_matrix(o: &super::read::Operator, name: &str) -> Result<String, String> {
+    if !o.free() {
+        return Err(format!("{} は、始域か終域が部分空間・商の写像なので、決まった基底がありません。[{0}]_{{C ← B}} のように基底を書いてください", plain(name)));
+    }
+    Ok(o.linear.complex_entries().map_or_else(|| matrix_text(&o.linear.matrix), |g| complex_matrix(&g)))
 }
 
 fn tuple_text(v: &[Rat]) -> String {
@@ -162,6 +193,9 @@ impl World<'_> {
     /// 今までの道が答える形（写像の名前の無い ker A・Im A・数の組の span）か
     pub(super) fn ordinary(&self, text: &str) -> bool {
         let t = unwrapped(&tidy(text)).unwrap_or_else(|| tidy(text));
+        if self.imaginary(&t) {
+            return false;
+        }
         let head = t.starts_with("@ker") || t.starts_with("Im") || t.starts_with("@span");
         if !head || super::read::cuts(&t, &['+', '-', '⊕', '∩', '/', '⊗', '×', '=']).len() > 1 && !t.starts_with("@ker") {
             return false;
@@ -193,9 +227,24 @@ impl World<'_> {
         words(text).iter().any(|w| self.is_map(w) || self.function(w).is_some())
     }
 
+    /// 文か、文が使う名前の定義に、虚数単位 $i$ があるか（今までの道の部分空間は、実数の成分だけ）
+    pub(super) fn imaginary(&self, text: &str) -> bool {
+        let has = |t: &str| {
+            t.contains('i') && self.parse(t.trim_start_matches("@ker").trim_start_matches("Im").trim_start_matches("{scalars}(ℂ)").trim_start_matches("{scalars}(ℝ)"), &Default::default()).is_some_and(|e| {
+                let found = std::cell::Cell::new(false);
+                e.rewrite(&|x| {
+                    found.set(found.get() || matches!(x, crate::parser::Expr::Const(crate::parser::Constant::I)));
+                    None
+                });
+                found.get()
+            })
+        };
+        has(text) || self.reach(text).iter().filter_map(|n| self.constant(n)).any(|t| has(&t))
+    }
+
     /// 平面の部分空間だけの行（今までの `modal/plane.rs` が、√2 の入った向きでも答える）
     pub(super) fn planar(&self, line: &str) -> bool {
-        if self.uses_map(line) || line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
+        if self.imaginary(line) || self.uses_map(line) || line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
             return false;
         }
         // 点を足した行 (3,1)+U は、ここの平行移動
@@ -299,7 +348,7 @@ impl World<'_> {
                     let inner: String = cs[k + 1..end].iter().collect();
                     let o = if inner.contains([',', '∣', '=']) || !words(&inner).iter().any(|w| self.is_map(w) || self.function(w).is_some_and(|f| f.0.len() > 1)) || Reader::new(self).text(&inner, &Default::default()).is_ok_and(|v| inner.contains('(') && !matches!(v.shape, super::element::Shape::Mat(..))) { None } else { self.operator(&inner).ok().flatten() };
                     if let Some(o) = o {
-                        let new: Vec<char> = apart(&cs, k, end + 1, matrix_text(&o.linear.matrix)).chars().collect();
+                        let new: Vec<char> = apart(&cs, k, end + 1, standard_matrix(&o, &inner)?).chars().collect();
                         let size = new.len();
                         cs.splice(k..=end, new);
                         k += size;
@@ -342,7 +391,9 @@ impl World<'_> {
                     let text: String = cs[from..end].iter().collect();
                     let name = named_text(&unwrapped(&text).unwrap_or(text));
                     let new = match name.filter(|n| self.is_map(n) || self.function(n).is_some_and(|f| f.0.len() > 1)) {
-                        Some(n) => self.operator(&written(&n))?.map(|o| format!("{mark}{}", { let t = matrix_text(&o.linear.matrix); if t.starts_with('⟦') { t } else { format!("⟦{t}⟧") } })),
+                        Some(n) => self.operator(&written(&n))?.map(|o| self.measured(mark, &o, &n)).transpose()?,
+                        // 複素数の成分の行列の階数は、今までの道に無い
+                        None if *mark == "@rank" && self.imaginary(&cs[from..end].iter().collect::<String>()) => self.operator(&cs[from..end].iter().collect::<String>())?.map(|o| big(o.image()).map(|s| s.dim().to_string())).transpose()?,
                         None => None,
                     };
                     (end, new)
@@ -359,6 +410,64 @@ impl World<'_> {
             k += size;
         }
         Ok(changed.then(|| cs.into_iter().collect()))
+    }
+
+    /// 写像の $\det T$・$\operatorname{tr}T$・$\operatorname{rank}T$ の文
+    fn measured(&self, mark: &str, o: &super::read::Operator, name: &str) -> Result<String, String> {
+        if mark == "@rank" && !(o.free() && !o.linear.over_c()) {
+            return big(o.image()).map(|s| s.dim().to_string());
+        }
+        let t = if o.free() {
+            standard_matrix(o, name)?
+        } else {
+            // 部分空間・商の上の変換: どの基底で書いても同じ値なので、計算しやすい基底で
+            let (a, b) = (o.from(), o.to());
+            if a.kind != b.kind || a.span != b.span || a.over != b.over {
+                return Err(format!("{}T は、始域と終域が同じ写像 T: U → U だけで決まります", if mark == "@det" { "det " } else { "tr " }));
+            }
+            let basis = match &a.over { None => a.rows(), Some(n) => big(n.extend(&a.field, &a.span))? };
+            if basis.is_empty() {
+                return Ok(if mark == "@det" { "1" } else { "0" }.into());
+            }
+            self.matrix_of(o, &basis, &basis, name, ["", ""])?
+        };
+        Ok(format!("{mark}{}", if t.starts_with('⟦') { t } else { format!("⟦{t}⟧") }))
+    }
+
+    /// 基底 `b`・`c`（座標）での表現行列の文。複素の空間では、本数が ℂ の上の次元なら ℂ の上の基底と読む
+    fn matrix_of(&self, o: &super::read::Operator, b: &[Vec<Rat>], c: &[Vec<Rat>], name: &str, texts: [&str; 2]) -> Result<String, String> {
+        let l = &o.linear;
+        let f = &l.field;
+        let (from, to) = (o.from(), o.to());
+        let complex = from.complex && to.complex && !(b.len() == from.real_dim() && c.len() == to.real_dim());
+        if complex && !l.over_c() {
+            return Err(format!("{} は ℂ の上では線型でないので、ℂ の上の基底での表現行列はありません（ℝ の上の基底 {} 本でなら書けます）", plain(name), from.real_dim()));
+        }
+        let place = |s: &Space, given: &[Vec<Rat>], text: &str| -> Result<Vec<Vec<Rat>>, String> {
+            let count = if complex { s.real_dim() / 2 } else { s.real_dim() };
+            let mut rows = if complex { doubled(given) } else { given.to_vec() };
+            // 商の基底は、分母の基底と合わせて、もとの空間の基底
+            rows.extend(s.over.iter().flat_map(|n| n.basis.clone()));
+            let span = big(fieldnum::subspace::Span::of(f, &rows, s.kind.dim()))?;
+            if given.len() != count || span.dim() < rows.len() || span != s.span {
+                return Err(format!("{} は {} の基底ではありません（独立な元が {count} 個要ります）", plain(text), say::space_name(s)));
+            }
+            Ok(rows)
+        };
+        let (rows, target) = (place(&from, b, texts[0])?, place(&to, c, texts[1])?);
+        let step = if complex { 2 } else { 1 };
+        let mut columns: Vec<Vec<Rat>> = Vec::new();
+        for v in rows[..b.len() * step].iter().step_by(step) {
+            let image = big(fieldnum::subspace::apply(f, &l.matrix, v))?;
+            let x = big(coordinates(f, &target, &image))?.map_err(|_| format!("{} の値が、{} の張る空間の外へ出ます", plain(name), plain(texts[1])))?;
+            columns.push(x[..c.len() * step].to_vec());
+        }
+        let (m, n) = (c.len(), b.len());
+        Ok(if complex {
+            complex_matrix(&Grid::new(m, n, (0..m * n).map(|k| (columns[k % n][2 * (k / n)], columns[k % n][2 * (k / n) + 1])).collect()))
+        } else {
+            matrix_text(&Grid::new(m, n, (0..m * n).map(|k| columns[k % n][k / n]).collect()))
+        })
     }
 
     /// $[a]_R$ の R が基底の並びのときだけ、表現行列・座標
@@ -402,25 +511,24 @@ impl World<'_> {
         let element = !self.uses_map(x) && Reader::new(self).text(x, &Default::default()).is_ok_and(|v| !matches!(v.shape, super::element::Shape::Mat(..)));
         if let Some(o) = if element { None } else { self.operator(x)? } {
             let l = &o.linear;
-            if o.domain.is_some() {
-                return Err("始域が部分空間の写像の表現行列は、まだ作れません".into());
-            }
-            if args.len() == 2 && l.from.dim() != l.to.dim() {
-                return Err(format!("{} は {} から {} への写像なので、[ ]_{{C ← B}} のように基底を 2 つ書いてください", plain(x), say::kind_text(&l.from, l.field), say::kind_text(&l.to, l.field)));
+            if args.len() == 2 && o.from().dim() != o.to().dim() {
+                return Err(format!("{} は {} から {} への写像なので、[ ]_{{C ← B}} のように基底を 2 つ書いてください", plain(x), say::space_name(&o.from()), say::space_name(&o.to())));
             }
             let (b, c) = (self.basis(from, l.field, &l.from)?, self.basis(to, l.field, &l.to)?);
-            return match big(represent(&l.field, &l.matrix, &b, &c))? {
-                Ok(g) => Ok(matrix_text(&g)),
-                Err(k) => Err(format!("{} は {} の基底ではありません（独立な元が {} 個要ります）", plain(if k == 0 { from } else { to }), say::kind_text(if k == 0 { &l.from } else { &l.to }, l.field), if k == 0 { l.from.dim() } else { l.to.dim() })),
-            };
+            return self.matrix_of(&o, &b, &c, x, [from, to]);
         }
         // 元の座標: 基底が張る空間の中で
         let r = Reader::new(self);
-        let (kind, field) = self.basis_kind(from)?;
+        let (kind, field, complex) = self.basis_kind(from)?;
         let v = r.text(x, &Default::default()).map_err(super::element::Halt::text)?;
         let v = big(numbers(&r, &kind, &v)?.into_iter().map(|x| field.reduce(x)).collect::<Option<Vec<_>>>())?;
         let b = self.basis(from, field, &kind)?;
+        let b = if complex { doubled(&b) } else { b };
         match big(coordinates(&field, &b, &v))? {
+            Ok(c) if complex => {
+                let t: Vec<String> = c.chunks(2).map(|c| complex_text(&(c[0], c[1]))).collect();
+                Ok(if t.len() == 1 { t[0].clone() } else { format!("({})", t.join(",")) })
+            }
             Ok(c) => Ok(tuple_text(&c)),
             Err(true) => Err(format!("{} は独立でないので、座標が 1 つに決まりません", plain(from))),
             Err(false) => Err(format!("{} は、{} の張る空間の元ではありません", plain(x), plain(from))),
@@ -428,14 +536,14 @@ impl World<'_> {
     }
 
     /// 基底の並びの入る、いちばん狭い全体の空間
-    fn basis_kind(&self, text: &str) -> Result<(Kind, Field), String> {
+    fn basis_kind(&self, text: &str) -> Result<(Kind, Field, bool), String> {
         let t = tidy(text);
         let source = named_text(&t).and_then(|n| self.constant(&n)).unwrap_or(t);
         let inner = if source.starts_with('⟦') { source.clone() } else { source.trim_start_matches(['⦃', '[']).trim_end_matches(['⦄', ']']).to_string() };
         let inner = inner.strip_prefix('(').and_then(|s| s.strip_suffix(')')).filter(|_| matching(&inner.chars().collect::<Vec<_>>(), 0) == Some(inner.chars().count() - 1)).map(String::from).unwrap_or(inner);
         // 組 1 つだけの基底 ((1,2)) は、もう外してある
         let s = self.space(&format!("@span({inner})"))?.ok_or_else(|| format!("{} を、基底の並びとして読めません", shown_name(text)))?;
-        Ok((s.kind, s.field))
+        Ok((s.kind, s.field, s.complex))
     }
 }
 

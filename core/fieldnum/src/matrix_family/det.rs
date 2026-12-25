@@ -37,6 +37,14 @@ pub enum Rule {
     Circulant,
     /// 列を逆の順に並べ替えてから
     Flipped(Box<Rule>),
+    /// 帯の 1 本ずつが番号によらない行列: r 次以下の、係数の一定な漸化式（[`super::edge`]）
+    Band(usize),
+    /// 端の行・列を l 本除くと、階数が s 以下
+    Edges(usize, usize),
+    /// 角の成分だけ違う三重対角
+    Corner,
+    /// 1 行目と 1 列目のほかは対角行列
+    Arrow,
     /// 小さい n の値だけから見つけた（証明していない）
     Guess(i64),
 }
@@ -56,6 +64,8 @@ pub enum Answer {
     Closed(H),
     /// $D_n=a(n)D_{n-1}-b(n)D_{n-2}$（$n\ge2$。$D_0=1$、$D_1$ は first）
     Recurrence { a: F, b: F, first: F },
+    /// $D_n=c_1D_{n-1}+\dots+c_mD_{n-m}$（$n\ge m$）。first は $D_0,\dots,D_{m-1}$
+    Linear { c: Vec<F>, first: Vec<F> },
     /// $\text{product}\cdot(1+\sum_{k=1}^n\text{term}(k))$
     Series { product: H, term: F },
     /// $\prod_{l=0}^{n-1}\sum_{k=0}^{n-1}c(k)\,\omega^{kl}$（ω は 1 の原始 n 乗根）
@@ -77,6 +87,9 @@ pub fn det(tab: &Table, t: &T) -> Option<Det> {
     if let Some(d) = straight(tab, t) {
         return Some(d);
     }
+    if let Some(d) = super::edge::edged(tab, t).into_iter().find_map(|d| settled(tab, t, d)) {
+        return Some(d);
+    }
     // 列を逆の順に: i+j で決まる成分が、i−j で決まる
     let turned = t.put(J, &T::Add(vec![T::Var(S.into()), T::Num(1, 1), T::Mul(vec![T::Num(-1, 1), T::Var(J.into())])]));
     if let Some(d) = straight(tab, &turned) {
@@ -95,7 +108,7 @@ fn straight(tab: &Table, t: &T) -> Option<Det> {
     let fixed = t.put(S, &T::Var(P.into()));
     let pieces = split(tab, &fixed)?;
     let p = Some(&pieces);
-    let ways: [&dyn Fn() -> Option<Det>; 9] = [
+    let ways: [&dyn Fn() -> Option<Det>; 10] = [
         &|| triangular(tab, p?),
         &|| separable(tab, p?),
         &|| vandermonde(tab, &fixed),
@@ -105,6 +118,7 @@ fn straight(tab: &Table, t: &T) -> Option<Det> {
         &|| step(tab, p?),
         &|| tridiagonal(tab, p?),
         &|| induction(tab, p?),
+        &|| super::edge::toeplitz(tab, p?),
     ];
     ways.iter().find_map(|w| w().and_then(|d| settled(tab, t, d))).or_else(|| settled(tab, t, circulant(tab, &pieces)?))
 }
@@ -130,6 +144,7 @@ fn settled(tab: &Table, t: &T, d: Det) -> Option<Det> {
             }
             d.answer.clone()
         }
+        Answer::Linear { .. } => d.answer.clone(),
         Answer::Series { product, term } => Answer::Series { product: whole(product)?, term: back(term)? },
         Answer::Roots(f) => Answer::Roots(back(f)?),
     };
@@ -152,6 +167,14 @@ impl Det {
                     (x, y) = (y, next);
                 }
                 Some(y)
+            }
+            Answer::Linear { c, first } => {
+                let of = |l: &[F]| l.iter().map(|f| residue(tab, f, at)).collect::<Option<Vec<u64>>>();
+                let (c, mut d) = (of(c)?, of(first)?);
+                for k in d.len()..=n as usize {
+                    d.push(c.iter().enumerate().fold(0, |s, (j, c)| (s + mul_mod(*c, d[k - j - 1], m)) % m));
+                }
+                d.get(n as usize).copied()
             }
             Answer::Series { product, term } => {
                 let mut sum = 1;
@@ -224,6 +247,11 @@ fn closed(p: Product, from: i64, tab: &Table) -> (Answer, i64) {
         Product::Is(h) => (Answer::Closed(*h), from),
         Product::ZeroFrom(k) => (Answer::Closed(H::of(tab.int(0))), k.max(from)),
     }
+}
+
+/// $\prod_{k=from}^nf(k)$（0 にならないとき）
+pub(super) fn product_from(tab: &Table, f: &F, from: i64) -> Option<H> {
+    if let Product::Is(h) = product(tab, f, from)? { Some(*h) } else { None }
 }
 
 fn zero(tab: &Table) -> Answer {
@@ -421,7 +449,7 @@ fn root_of(tab: &Table, f: &F) -> Option<F> {
 }
 
 /// $D_n=a(n)D_{n-1}-b(n)D_{n-2}$、$D_0=1$、$D_1$ の閉じた形（無ければ漸化式のまま）
-fn recurrence(tab: &Table, a: &F, b: &F, first: &F) -> Option<(Answer, i64)> {
+pub(super) fn recurrence(tab: &Table, a: &F, b: &F, first: &F) -> Option<(Answer, i64)> {
     if tab.is_zero(b) {
         let start = H::of(first.clone());
         return Some(match product(tab, a, 2)? {
@@ -478,7 +506,7 @@ pub(super) fn constant(tab: &Table, a: &F, b: &F, first: &F) -> Option<F> {
 }
 
 /// 分子と分母に使う関数の組: 1, k, k² と、成分に出てくるべき
-fn bases(tab: &Table, fs: &[&F]) -> Option<Vec<Vec<F>>> {
+pub(super) fn bases(tab: &Table, fs: &[&F]) -> Option<Vec<Vec<F>>> {
     let k = tab.letter(K)?;
     let one = tab.int(1);
     let mut out = vec![vec![one.clone()], vec![one.clone(), k.clone()], vec![one.clone(), k.clone(), tab.mul(&k, &k)?]];
@@ -505,7 +533,7 @@ fn bases(tab: &Table, fs: &[&F]) -> Option<Vec<Vec<F>>> {
 }
 
 /// 番号ごとの値に合う分数式（未知数の数より 1 つ以上多い値で確かめる）
-fn fit(tab: &Table, values: &[(i64, F)], bases: &[Vec<F>]) -> Option<F> {
+pub(super) fn fit(tab: &Table, values: &[(i64, F)], bases: &[Vec<F>]) -> Option<F> {
     bases.iter().find_map(|b| {
         let m = b.len();
         if values.len() < 2 * m + 1 {

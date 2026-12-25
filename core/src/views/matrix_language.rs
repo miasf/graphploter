@@ -155,6 +155,18 @@ pub(crate) fn may_be_matrix(e: &Expr) -> bool {
     }
 }
 
+/// 式の値が数か（真）、行列・ベクトルか（偽）。まだ決めていない名前があって分からなければ None
+pub(crate) fn is_number(e: &Expr) -> Option<bool> {
+    if !may_be_matrix(e) {
+        return Some(true);
+    }
+    let v = crate::expand::isolated(|| crate::expand::expand(e, &crate::expand::sliders())).ok()?;
+    if crate::expand::units::mentions(&v) || matches!(&v, Expr::Var(n) if matches!(n.as_str(), "I" | "O" | "E")) {
+        return Some(false);
+    }
+    Some(crate::expand::linalg::Mat::of(&v).is_none())
+}
+
 /// 名前の定義の右辺。中の名前をさらにたどるのは 1 段だけにして、循環を避ける
 fn may_be_matrix_within(v: &Expr) -> bool {
     let mut names = Vec::new();

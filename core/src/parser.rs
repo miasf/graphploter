@@ -2851,7 +2851,40 @@ impl Parser<'_> {
             }
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
             Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit" | "deg") && *self.peek() != Tok::LParen => {
-                Ok(Expr::Op { op: name, args: vec![self.power()?] })
+                let start = self.i;
+                let body = self.power()?;
+                // det A (2 − bᵀA⁻¹b): 行列の名前の後の括弧の中が数なら、det はその前まで（文書 37 の LN9）
+                if let ("det" | "rank", Expr::Apply { name: m, primes: 0, args }) = (name.as_str(), &body) {
+                    if let ([factor], true) = (args.as_slice(), crate::expand::is_factor_name(m)) {
+                        match crate::views::matrix_language::is_number(factor) {
+                            Some(true) => {
+                                self.i = start + 1;
+                                return Ok(Expr::Op { op: name, args: vec![Expr::Var(m.clone())] });
+                            }
+                            None => return Ok(Expr::Op { op: "detby".into(), args: vec![Expr::Text(name), Expr::Var(m.clone()), factor.clone()] }),
+                            Some(false) => {}
+                        }
+                    }
+                }
+                if let ("det" | "rank", Expr::Bin(BinOp::Mul, m, factor)) = (name.as_str(), &body) {
+                    // det A (t − 1)²
+                    if matches!(&**m, Expr::Var(v) if crate::expand::is_factor_name(v)) && self.toks[start + 1..self.i].first().is_some_and(|t| t.tok == Tok::LParen) && crate::views::matrix_language::is_number(factor) == Some(true) {
+                        self.i = start + 1;
+                        return Ok(Expr::Op { op: name, args: vec![(**m).clone()] });
+                    }
+                }
+                // det 2A・det tA: 数の後に行列が続けば、det(2A)（数 1 つの行列式は書かない）
+                if matches!(name.as_str(), "det" | "rank" | "tr") && matches!(body, Expr::Num(_) | Expr::Var(_)) && crate::views::matrix_language::is_number(&body) == Some(true) {
+                    let matrix = |t: &Tok| matches!(t, Tok::Var(m) if crate::expand::is_factor_name(m) && crate::views::matrix_language::is_number(&Expr::Var(m.clone())) == Some(false));
+                    if matrix(self.peek()) {
+                        let mut product = body;
+                        while matrix(self.peek()) {
+                            product = Expr::Bin(BinOp::Mul, Box::new(product), Box::new(self.power()?));
+                        }
+                        return Ok(Expr::Op { op: name, args: vec![product] });
+                    }
+                }
+                Ok(Expr::Op { op: name, args: vec![body] })
             }
             Some(OpKind::Func) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
