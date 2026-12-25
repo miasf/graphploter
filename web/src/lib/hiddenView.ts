@@ -47,12 +47,15 @@ const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/（この断面の点は見つかりません。空とは言い切れません）/, () => '点が見つからない（空とは限らない）'],
 ]
 
+/** 影の色分け（⚙「隠れた成分の値で色を付ける」。core/src/lib.rs の color_by_hidden）の注 */
+const COLORS = /（色は (\S+) の値: (紫 \S+ 〜 黄 [^）]+)）/
+
 /**
- * 種類の文から、断面の様子の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
+ * 種類の文から、断面の様子・影の色の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
  * 説明が 2 行に伸び、下の行が動く。docs/ui-layout.md）
  */
 export function withoutSectionNote(kind: string): string {
-  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind)
+  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind).replace(COLORS, '')
 }
 
 /** 種類の文の、断面の様子の短い文（無ければ空） */
@@ -71,7 +74,11 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
   // 名前を付けた図 `A の定義（不等式の領域…` は、中の種類で
   const kind = v.kind.replace(/^\S+ の定義（(?=.)/, '')
   const placed = v.parameters > 0 || PLACED.test(kind) || PLACED.test(v.kind)
-  if (placed && !v.cut) return `影（${hidden.map(name).join('・')} の向きにつぶした形）`
+  if (placed && !v.cut) {
+    const color = COLORS.exec(v.kind)
+    // 色の範囲も同じ行に（色を付けたとき・外したときに、下の行が動かない）
+    return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
+  }
   if (!placed && !RELATION.test(kind)) return null
   if (v.many) return `断面を重ねた図（${hidden.map(name).join('・')} を動かした切り口）`
   const fixed = hidden.filter((k) => !v.ranged.includes(k))

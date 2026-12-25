@@ -30,6 +30,9 @@ check('1 点', say({ kind: '陰関数（点だけの解）（この断面は 1 �
 check('見つからない', say({ kind: '陰関数（この断面の点は見つかりません。空とは言い切れません）' }), '断面 w = 0.6 — 点が見つからない（空とは限らない）')
 check('動かしている間は、前の値での様子を書かない', say({ kind: empty, drawnAt: [0, 0, 0, 3] }), '断面 w = 0.6')
 check('計算したときと同じ値', say({ kind: empty, drawnAt: [0, 0, 0, 0.6] }), '断面 w = 0.6 — 空（表示範囲の中）')
+const colored = 'p の定義（曲線 p(t)）（色は w の値: 紫 −1 〜 黄 1）'
+check('影の色', say({ kind: colored, parameters: 1 }), '影（色は w: 紫 −1 〜 黄 1）')
+check('影の色は、種類の文から外す', withoutSectionNote(colored), 'p の定義（曲線 p(t)）')
 check('種類の文からは外す', withoutSectionNote(empty), '不等式の領域')
 check('ほかの注は残す', withoutSectionNote('陰関数（点だけの解）（この断面は 1 点 (0, 0, 0) だけ）'), '陰関数（点だけの解）')
 // 頂点の集合・番号の並びの、計算エンジンの文
