@@ -81,7 +81,7 @@ pub(super) fn read(line: &str, lines: &[String], params: &Params) -> Result<Opti
     }
     let mut heads: Vec<Head> = Vec::new();
     // 右辺が自分を使う行 D(u,v)=-D(v,u) は、性質の行（axioms.rs）
-    for h in lines.iter().filter(|l| l.as_str() != line).filter_map(|l| head(l)).filter(|h| !crate::generic::uses(&h.body, &h.name)) {
+    for h in lines.iter().filter(|l| l.as_str() != line).filter_map(|l| head(l)).filter(|h| !crate::generic::uses(&h.body, &h.name) && !endless(&h.body)) {
         if !heads.iter().any(|x| x.name == h.name) {
             heads.push(h);
         }
@@ -210,4 +210,9 @@ fn calls(s: &Scan, line: &str, sides: [&String; 2], heads: &[Head], lines: &[Str
         }
     }
     Ok(Some((format!("{text}{}", line.trim()), format!("「すべての {names} ∈ {} で」と読みました", places.join("・")))))
+}
+
+/// 終わりの無い並び (a_1, a_2, …) を書いた行か（数列の作用素。`views/operators.rs` が、どの数列でもの文として答える）
+fn endless(body: &str) -> bool {
+    body.contains(['…', '⋯']) || body.contains("...")
 }
