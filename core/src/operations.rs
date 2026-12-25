@@ -15,6 +15,7 @@
 //! | $a^\ast=\dots$ | `a^(∗)=…` |
 //!
 //! くり返しの冪 $a^{\star n}$（`a^(⋆n)`）は、先に組の行の冪に直す（[`powered`]）。
+//! 値が関数の演算 $f\star g=\int_0^xf(t)g(x-t)\,dt$ を、引数なしで書いた行 $u\star v=v\star u$ は、どの x でも等しいという文（[`lifted`]）。
 //! 宣言が無く、$(a\star b)\star c=a\star(b\star c)$ のような等式の行だけがある記号は、公理だけの演算（[`crate::structure::theory`]）。
 //!
 //! `algebra` が前から読む記号（⋆ ⊗ ⊓ ⊔ ⊞ ⊠）の、添字の無い演算は、記号のまま渡す。ほかは、宣言ごとに**内部の記号**（私用領域の 1 文字）を割り当て、
@@ -550,6 +551,43 @@ fn general(f: &Found, call: &str, body: &str) -> Option<String> {
     Some(format!("{call}({}){at}={body}", args.join(",")))
 }
 
+/// 値が関数の演算（`calls` の頭の呼び出し）を、引数を省いて書いた行 $h=u\star v$・$u\star v=v\star u$ に、引数 x を補う。
+/// 名前だけの左辺は定義（`define` のとき）、両側が関数なら、どの x でも等しいという文。`function`: 1 変数の関数の名前か
+fn lifted(line: &str, calls: &[String], function: &dyn Fn(&str) -> bool, define: bool) -> Option<String> {
+    let cs: Vec<char> = line.trim().chars().collect();
+    let mut depth = 0;
+    let mut cut = None;
+    for (k, c) in cs.iter().enumerate() {
+        match c {
+            '(' | '[' | '⦃' | '⟦' => depth += 1,
+            ')' | ']' | '⦄' | '⟧' => depth -= 1,
+            '=' | '≠' if depth == 0 => {
+                if cut.replace(k).is_some() {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    let at = cut?;
+    let side = |t: &[char]| -> (String, bool, bool) {
+        let mut t: String = t.iter().collect::<String>().trim().to_string();
+        while t.starts_with('(') && close(&t.chars().collect::<Vec<_>>(), 0) == Some(t.chars().count() - 1) {
+            t = t[1..t.len() - 1].trim().to_string();
+        }
+        let whole = calls.iter().any(|c| t.strip_prefix(c.as_str()).is_some_and(|r| r.starts_with('(') && close(&r.chars().collect::<Vec<_>>(), 0) == Some(r.chars().count() - 1)));
+        let known = function(&t);
+        (t, whole, known)
+    };
+    let (l, lw, lf) = side(&cs[..at]);
+    let (r, rw, rf) = side(&cs[at + 1..]);
+    if (lw || lf) && (rw || rf) && (lw || rw) {
+        let all = format!("@forall(x) {l}(x)={r}(x)");
+        return Some(if cs[at] == '=' { all } else { format!("¬({all})") });
+    }
+    (define && rw && name(&l) && !coordinate(&l) && cs[at] == '=').then(|| format!("{l}(x)={r}(x)"))
+}
+
 /// 行の中の、決めた演算の記号を内部の記号に替える
 fn replaced(line: &str, own: &[Own]) -> String {
     let cs: Vec<char> = line.chars().collect();
@@ -983,6 +1021,9 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     };
     // 式の無い宣言だけの演算を使った行
     let missing = |l: &str| found.iter().find(|f| f.body.is_none() && l.contains(&f.key.text())).map(|f| f.key.shown());
+    // 値が関数の演算
+    let whole: Vec<String> = own.iter().filter_map(|o| Some((o.call.clone()?, found.iter().find(|f| f.key == o.key)?))).filter(|(c, f)| general(f, c, f.body.as_deref().unwrap_or("")).is_some_and(|g| g.contains(")(x)="))).map(|o| o.0).collect();
+    let function = |n: &str| name(n) && lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.trim() == format!("{n}(x)") || h.trim() == format!("{n}(t)")));
     let mut out: Vec<String> = Vec::new();
     for l in src.lines() {
         match settled(l) {
@@ -995,7 +1036,10 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
                 }
             }
             Some(Err(_)) => {}
-            None => out.push(uses(&bare(l).unwrap_or_else(|_| l.to_string()))),
+            None => {
+                let l = uses(&bare(l).unwrap_or_else(|_| l.to_string()));
+                out.push(if whole.is_empty() { l } else { lifted(&l, &whole, &function, true).unwrap_or(l) });
+            }
         }
     }
     for r in rows.iter_mut() {
@@ -1005,7 +1049,8 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
                 if let Some(s) = missing(r) {
                     return Err(format!("{s} の式がまだありません（x {s} y = … の行を足してください）"));
                 }
-                calls(&bare(r)?)?
+                let l = calls(&bare(r)?)?;
+                if whole.is_empty() { l } else { lifted(&l, &whole, &function, false).unwrap_or(l) }
             }
         };
     }

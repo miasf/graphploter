@@ -77,14 +77,15 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 つの数を除くだけで、群になる — x ⋆ y = x + y + xy の「打ち消す相手」を式で出す。−1 にだけ相手がいない。曲線は x ⋆ y = 0、つまり打ち消し合う 2 つの数。x = −1 の所だけ、曲線が通らない',
+      label: '1 つの数を除くだけで、群になる — x ⋆ y = x + y + xy の「打ち消す相手」を式で出す。−1 にだけ相手がいない。明るい曲線は x ⋆ y = 0、つまり打ち消し合う 2 つの数。x = −1 の所だけ、曲線が通らない。等高線は、細い線の y = x で折り返しても同じ形（交換できる）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-6, 4, -6, 4] },
       items: [
         { latex: String.raw`x\star y=x+y+xy` },
-        { latex: String.raw`\left(\mathbb{R},\star\right)` },
-        { latex: String.raw`\left(\mathbb{R}\setminus\left\{-1\right\},\star\right)` },
-        { latex: String.raw`x\star y=0`, options: { color: BLUE } },
+        { latex: String.raw`\left(\mathbb{R},\star\right)`, options: { color: BLUE } },
+        { latex: String.raw`\left(\mathbb{R}\setminus\left\{-1\right\},\star\right)`, options: { view: { draw: 'none' } } },
+        { latex: String.raw`3^{\star\left(-1\right)}`, options: { visible: false } },
+        { latex: String.raw`3\star3^{\star\left(-1\right)}=0`, options: { visible: false } },
       ],
     },
     {
@@ -94,9 +95,56 @@ export const SAMPLES: ViewSamples = {
       items: [
         knob('v', 0.5, -0.95, 0.95, 0.05),
         { latex: String.raw`x\oplus y=\frac{x+y}{1+xy}` },
-        { latex: String.raw`M=\left(\left(-1,1\right),\oplus\right)`, options: { view: { line: true } } },
+        { latex: String.raw`M=\left(\left(-1,1\right),\oplus\right)`, options: { view: { line: true, draw: 'none' } } },
         { latex: String.raw`y=x\oplus v\left\{-1<x<1\right\}`, options: { color: BLUE } },
         { latex: String.raw`0.9\oplus0.9` },
+      ],
+    },
+    {
+      label: '見方を変えると、ただの足し算 — x ⋆ y は「3 乗して足して、3 乗根」。上の数直線の 2 つの点をつかんで動かすと、下（3 乗の目盛り）では、矢印をつぎ足すだけの足し算になっている。だから、かっこの付け方も順番も関係ない',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-5, 5, -3.6, 3.6] },
+      items: [
+        { latex: String.raw`x\star y=\sqrt[3]{x^3+y^3}` },
+        { latex: String.raw`M=\left(\mathbb{R},\star\right)`, options: { color: BLUE, view: { draw: 'line', opa: '1.6', opb: '2' } } },
+        { latex: String.raw`\left(1\star2\right)\star3=1\star\left(2\star3\right)` },
+        { latex: String.raw`1^{\star8}`, options: { visible: false } },
+      ],
+    },
+    {
+      label: '計算の式は書かずに、決まりを 3 つだけ — それでも e ⋆ a = a は必ず出てくる。a ⋆ b = b ⋆ a は出てこない: 3 つとも守るのに、順番で値が変わる表がある（元は 6 個。これより小さい表では見つからない）。囲んだ 2 つの升が、入れ替えて違った所',
+      flat: true,
+      view: { dims: 3, half: 4.2, xy: [-1.6, 7, -6.8, 1.4] },
+      items: [
+        { latex: String.raw`\left(a\star b\right)\star c=a\star\left(b\star c\right)` },
+        { latex: String.raw`a\star e=a` },
+        { latex: String.raw`a\star a^{-1}=e`, options: { view: { draw: 'none' } } },
+        { latex: String.raw`e\star a=a` },
+        { latex: String.raw`a\star b=b\star a`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: 'かっこを付け替えてよい、という決まり 1 つだけの世界 — 元が 2 つなら、できる表は 5 通り。3 つなら 24 通り、4 つなら 188 通りにふえる。下の行で決まりを足すと、残る表の数が減る（「この行も公理にする」を押す）',
+      flat: true,
+      view: { dims: 3, half: 8, xy: [-2.6, 15.4, -6, 4] },
+      items: [
+        { latex: String.raw`\left(a\star b\right)\star c=a\star\left(b\star c\right)`, options: { view: { size: '2' } } },
+        { latex: String.raw`a\star b=b\star a`, options: { view: { draw: 'none' } } },
+        { latex: String.raw`a\star a=a`, options: { view: { draw: 'none' } } },
+      ],
+    },
+    {
+      label: '2 つの関数を混ぜる演算 — u の一部と v の一部を掛けて、分け方の全部で足す。u ⋆ v の曲線は、混ぜる順番を変えても同じ。定数 1 を混ぜると、面積をためていく曲線になる。k を動かして、v の形を変える',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-1, 7, -3, 5] },
+      items: [
+        knob('k', 3, 0, 5, 0.5),
+        { latex: String.raw`f\star g=\int_0^xf\left(t\right)g\left(x-t\right)\,dt`, options: { visible: false } },
+        { latex: String.raw`u\left(x\right)=1`, options: { color: GRAY } },
+        { latex: String.raw`v\left(x\right)=k-x`, options: { color: BLUE } },
+        { latex: String.raw`h=u\star v`, options: { color: RED } },
+        { latex: String.raw`u\star v=v\star u` },
+        { latex: String.raw`h\left(2\right)`, options: { visible: false } },
       ],
     },
     {

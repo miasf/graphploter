@@ -359,3 +359,27 @@ fn declared_operations_are_not_axioms() {
     assert!(!kind("x⋆y=y⋆x").contains("公理"));
     assert!(!kind(&format!("{NEAR} ; x⋆y=0")).contains("公理"));
 }
+
+/// 関数を受ける演算: 名前だけの行 h = u ⋆ v と、関数どうしの等式
+#[test]
+fn operations_on_functions_give_functions() {
+    let c = "f⋆g=@int(t,0,x)(f(t)g(x-t)) ; u(x)=x ; v(x)=x^(2)";
+    yes(&format!("{c} ; u⋆v=v⋆u"));
+    yes(&format!("{c} ; (u⋆v)=(v⋆u)"));
+    no(&format!("{c} ; u⋆v=u⋆u"));
+    no(&format!("{c} ; u⋆v≠v⋆u"));
+    yes(&format!("{c} ; u⋆v≠u⋆u"));
+    // 定義のとおりの行と同じ
+    yes(&format!("{c} ; @forall(x) @int(t,0,x)(u(t)v(x-t))=@int(t,0,x)(v(t)u(x-t))"));
+    // 名前を付けて使う: u ⋆ v = x⁴/12
+    yes(&format!("{c} ; h=u⋆v ; @forall(x) h(x)=x^(4)/12"));
+    no(&format!("{c} ; h=u⋆v ; @forall(x) h(x)=x^(4)/10"));
+    yes(&format!("{c} ; w(x)=x^(4)/12 ; u⋆v=w"));
+    no(&format!("{c} ; w(x)=x^(4)/10 ; w=u⋆v"));
+    // ほかの演算・名前: 合成は交換できない
+    let o = "f⋆g=f(g(x)) ; p(x)=x+1 ; q(x)=x^(2)";
+    no(&format!("{o} ; p⋆q=q⋆p"));
+    yes(&format!("{o} ; (p⋆q)⋆p=p⋆(q⋆p)"));
+    no("f⋆g=f(x)+2g(x) ; p(x)=x+1 ; q(x)=x^(2) ; p⋆q=q⋆p");
+    yes("f⋆g=f(x)+g(x)+1 ; p(x)=x+1 ; q(x)=x^(2) ; p⋆q=q⋆p");
+}
