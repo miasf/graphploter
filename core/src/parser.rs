@@ -1416,8 +1416,42 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
         i += 1;
     }
     out.push(Token { tok: Tok::Eof, pos: chars.len() });
+    psi_names(&mut out, &chars);
     crate::bound::letters(&mut out);
     Ok(out)
+}
+
+/// 引数の続かない ψ（$\psi=(1,i)$・$\psi^*\psi$・$\lvert\psi\rvert$）は、ディガンマ関数でなく文字の名前。`psi(x)`・`psi^(2)(x)`・`psi x` は今までどおり
+fn psi_names(toks: &mut [Token], chars: &[char]) {
+    for k in 0..toks.len() {
+        if toks[k].tok != Tok::Func(Func::Digamma) || !matches!(chars.get(toks[k].pos), Some('p' | 'ψ')) {
+            continue;
+        }
+        let mut next = k + 1;
+        if toks.get(next).is_some_and(|t| t.tok == Tok::Caret) {
+            next += 1;
+            if toks.get(next).is_some_and(|t| t.tok == Tok::LParen) {
+                let mut depth = 0;
+                while let Some(t) = toks.get(next) {
+                    depth += i32::from(t.tok == Tok::LParen) - i32::from(t.tok == Tok::RParen);
+                    next += 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            } else {
+                next += 1;
+            }
+        }
+        let argument = match toks.get(next).map(|t| &t.tok) {
+            Some(Tok::LParen | Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Prime | Tok::Recip(..)) => true,
+            Some(Tok::Func(f)) => *f != Func::Digamma,
+            _ => false,
+        };
+        if !argument {
+            toks[k].tok = Tok::Var(PSI.into());
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -5557,6 +5591,10 @@ mod tests {
         assert_eq!(definition_head(" psi (x)=e^(-x^(2))"), Some(("psi".into(), vec!["x".into()])));
         assert_eq!(definition_head("ψ(x) = x"), Some(("psi".into(), vec!["x".into()])));
         assert_eq!(definition_head("digamma(x) = x"), None);
+        // 引数の無い ψ は名前。ψ(x) はディガンマ関数のまま
+        assert_eq!(parse("psi^(2)+psi*psi"), parse("q^(2)+q*q").map(|e| e.substitute(&|v| (v == "q").then(|| Expr::Var("psi".into())))));
+        assert_eq!(parse("psi(x)"), parse("digamma(x)"));
+        assert_eq!(parse("psi^(2)(x)"), parse("digamma^(2)(x)"));
         assert_eq!(definition_head("f(x) + 1 = 2"), None);
     }
 

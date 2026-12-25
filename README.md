@@ -1477,6 +1477,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $S(x)=\sum_{k=1}^{x}k$ と名前を付けても同じで、$S(2.5)=3$、$S'(x)$ は段の上で 0・跳ぶ整数の所では無い（$\frac{x(x+1)}2$ の微分ではない）
   - ∞・−∞: `\sum_{k=x}^{\infty}`・`\sum_{n=-\infty}^{\infty}`・`\sum_{n\in\mathbb{Z}}`（`\prod` も）。両側の和は $n\ge0$ と $n<0$ に分け、両方が収束するときだけ値を出す（$\sum_{n=-\infty}^{\infty}n$ は 0 でなく発散）
   - 決めていない文字の等式 `\prod_{k=1}^{n}k=n!`・`\sum_{k=1}^{n}(ak+b)=\ldots`・`S(n+1)-S(n)=n+1`: 両辺を別々に閉じた形にして、真か偽（反例つき）か、決められないかを答える。閉じた形は端が整数のときだけ使う
+  - 決めていない文字の複素数の恒等式 $e^{it}=\cos t+i\sin t$・$|e^{it}|=1$・$(a+bi)(a-bi)=a^2+b^2$（`core/src/discrete/complex_letters.rs`）: 文字は実数、$r$・$R$・$\rho$ は正、$n$・$k$・$m$・$j$・$l$ は整数として調べ、読み方を行に書く
   - 下だけに書いた添字: `\sum_{1\le i,j\le3}`・`\sum_{\substack{1\le i\le3\\1\le j\le i}}`・`\sum_{|k|\le N}`・`\sum_{n\text{ odd}}`（1 以上の奇数）・`\sum_{n=1,3,5,\dots}`・`\sum_{k=1,2,\dots,n}`。
     等差でない並びと、始まりを書かない偶数は、決めつけずに書き方を聞く
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
@@ -1791,13 +1792,15 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       （`core/src/level_curve.rs`。角・交点・尖った所があってもよい）。向きは囲む側を左に見る向き（輪が 1 つなら反時計回り。左辺と右辺を入れ替えても同じ）で、輪が 2 つ以上なら全部を足して、そう書く。
       不等式を足すとその中の弧だけになり（$\oint_{|z|=1,\ \operatorname{Im}z\ge0}$ は $1\to-1$ の半円、$\int_{\operatorname{Im}z=0,\ |\operatorname{Re}z|\le1}$ は $-1\to1$）、端を説明に書く。
       $|\sin z|=1$ は、$k\pi$ を囲む輪が $z=\frac\pi2+k\pi$ で限りなくつながった鎖なので、どの輪かが決まらず断る。$|\sin z|=1,\ |\operatorname{Re}z|\le\frac\pi2$ なら $0$ を囲む輪 1 つ
-    - 名前の曲線 `C:|z|=1`・`C=\{z\in\mathbb{C}\mid |z-1|+|z+1|=4\}` の行と `\oint_{C}`
+    - 名前の曲線 `C:|z|=1`・`C=\{z\in\mathbb{C}\mid |z-1|+|z+1|=4\}` の行と `\oint_{C}`（文字は `C:|w|=1`・`\{\zeta\in\mathbb{C}\mid…\}` でもよい）
     - 媒介変数 `\oint_{\{e^{it}\mid 0\le t\le 2\pi\}}`（点が複素数の式 1 つの集合）
-    - 線分 `\int_{0}^{1+i}`・`\int_{[0,1+i]}`（端が複素数）、折れ線 `\int_{0\to1\to1+i}`・`\int_{[0,1,1+i]}`
+    - 線分 `\int_{0}^{1+i}`・`\int_{[0,1+i]}`（端が複素数）、折れ線 `\int_{0\to1\to1+i}`・`\int_{[0,1,1+i]}`・点の並びの行 `C=[0,1,1+i]` と `\int_{C}`
     - 名前 `\oint_{\gamma}`: 別の行の定義 `\gamma(t)=2e^{it}`。範囲は、その行の後ろ（`C(t)=(1+i)t,\ 0\le t\le1`）・別の行（`0\le t\le1`）・宣言（`\gamma\colon[0,1]\to\mathbb C,\ \gamma(t)=\dots`）・
       `C\colon z=(1+i)t,\ 0\le t\le1`・`C=\{(1+i)t\mid0\le t\le1\}` のどれでもよく、使った範囲を説明に書く（`core/src/textbook/paths.rs`。実の曲線 `C(t)=(t,t^2)` の $\int_Cx\,ds$ も）。
       範囲がどこにも無ければ、1 周して戻る経路だけ $0\le t\le2\pi$ と読み、戻らない経路は範囲を聞く
-    - 積分の文字は $z$ でなくてもよい（$\oint_{|w|=1}\frac{dw}{w}$・$\oint_{|\zeta|=2}\frac{e^\zeta}{\zeta-1}d\zeta$・折れ線）。中身に別の $z$ があるもの（コーシーの積分公式の $\frac{f(w)}{w-z}$）はまだ読めない
+    - 積分の文字は $z$ でなくてもよい（$\oint_{|w|=1}\frac{dw}{w}$・$\oint_{|\zeta|=2}\frac{e^\zeta}{\zeta-1}d\zeta$・折れ線）。
+      別の文字が中身や経路に残ってもよい: $f(z)=\frac1{2\pi i}\oint_{|w|=1}\frac{e^w}{w-z}dw$ と決めて $f(\frac12)=e^{1/2}$・$f'(\frac12)$（コーシーの積分公式。点ごとに適応型で積む。$z$ が経路の上に乗る点は、主値にせず値なし）。
+      経路を重ねた $\oint_{|w|=1}\oint_{|z|=1}\frac{dz\,dw}{zw}=-4\pi^2$ は、滑らかな輪どうしなら等間隔の 2 重の和（`core/src/expand/double_contour.rs`）
     - $\oint f\,d\bar z$（`d\overline{z}`・`d\bar z`）は $\overline{\oint\bar f\,dz}$
     - 弧長 `|dz|`（`\oint_{|z|=1}\left|dz\right|` は円周 $2\pi$）。分子に `dz` を書いた `\frac{dz}{z}` も読める
 
@@ -1910,7 +1913,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 行列は数式キーボードの「行列」のひな形か、式の一覧の「＋ 行列」（大きさをマス目で選ぶと `A = (…)` の行ができる）で入れる。
     括弧は `pmatrix`（丸）・`bmatrix`（角）のどちらでもよい。`vmatrix`（縦棒）は行列式
   - 計算: 和・差（同じ大きさ）、スカラー倍、積（行列 × 行列・行列 × ベクトル）、べき $A^n$（$n$ は整数。負は逆行列のべき。成分が整数・分数なら、厳密値の欄に $A^{1000}$ の全部の桁）、
-    逆行列 $A^{-1}$、転置 $A^{T}$（`^{\top}` でも。$T$ がスライダーでも、行列の右上の $T$ は転置）、共役転置 $A^{\dagger}$、
+    逆行列 $A^{-1}$、転置 $A^{T}$（`^{\top}` でも。$u=(1,i)^T$・$\psi=(1,i)^T/\sqrt2$ の行は縦ベクトルの定義。$T$ がスライダーでも、行列の右上の $T$ は転置）、共役転置 $A^{\dagger}$、
     行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`（複素数の成分は $\sqrt{\sum|c|^2}$）、
     行列のノルム `\left\Vert A\right\Vert`・`\left\Vert A\right\Vert_2`（作用素ノルム = 最大の特異値）・`\left\Vert A\right\Vert_F`（フロベニウス）・`_1`・`_\infty`（列・行の絶対値の和の最大）、
     なす角 `@angle(u, v)`（計算エンジンの書き方）。`Re`・`Im`・`conj` は成分ごと。

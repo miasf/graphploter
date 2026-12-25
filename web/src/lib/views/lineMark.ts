@@ -50,6 +50,9 @@ const attempt = (read: () => string) => {
 /** 劣微分 ∂f(a)・∂_C f(a)・∂°f(a) の行（値は数直線の集合。文書 41 の CG2） */
 const SUBGRADIENT = /^(?:[^=∈∣⦃]+=)?(?:∂(?:\^\(°\))?|@diff\(C\))[a-z]\([^=]*\)$/
 
+/** 不定積分の等式 ∫2x dx = x²（範囲の無い積分 1 つ = 式）。新しく打った行は「微分して中身に戻るか」の文、保存した行は前からの x の方程式の絵 */
+const PRIMITIVE = /^@int\([A-Za-z]\)[^=<>≤≥≠∈∣⦃;]*=[^=<>≤≥≠∈∣⦃;]+$/
+
 const textOf = (latex: string) => attempt(() => latexToText(latex))?.replace(/\s+/g, '') ?? null
 
 /** 印を付ける行か: 数の集合 1 つ・集合の演算・区間と、波括弧の並びを集合と読むと文が変わる行 */
@@ -134,7 +137,7 @@ export const worldPixel = (source: string, view: ViewSettings | undefined, other
  */
 export function withLineMark(view: ViewSettings | undefined, before: string, after: string): ViewSettings | undefined {
   if (before === after || (textOf(before) ?? before) === (textOf(after) ?? after)) return view
-  const mark = isSingleSet(after)
+  const mark = isSingleSet(after) || PRIMITIVE.test(textOf(after) ?? '')
   const read = view?.read !== undefined && !readsAsPair(after) ? patchView(view, { read: undefined }) : view
   // 方向微分を新しく書いた行は、長さで割らない読みに。前から方向微分だった行・手で選んだ行は、そのまま
   const directed = usesDirection(after)

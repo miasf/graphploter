@@ -33,6 +33,8 @@ for (const [latex, want] of [
 
 const measured = raw`\int_{\left[0,2\right]}x^2\,d\mu`
 check('打った行', withLineMark(undefined, '', measured), { bars: 'column' })
+check('不定積分の等式', [raw`\int 2x\,dx=x^2`, raw`\int_0^12x\,dx=1`, raw`y=\int 2x\,dx`].map((s) => withLineMark(undefined, '', s)?.line === true), [true, false, false])
+check('保存した不定積分の行', withLineMark(undefined, raw`\int 2x\,dx=x^3`, raw`\int 2x\, dx=x^3`), undefined)
 check('積分の書き方が変わる', withLineMark({ bars: 'column' }, measured, raw`\int_0^2x\,dF\left(x\right)`), { plane: 'column' })
 check('積分でなくなれば外す', withLineMark({ bars: 'column' }, measured, 'y=x'), undefined)
 check('保存した行の中身を直しても、前の絵のまま', withLineMark(undefined, measured, raw`\int_{\left[0,3\right]}x^2\,d\mu`), undefined)

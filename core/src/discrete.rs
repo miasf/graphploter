@@ -22,6 +22,7 @@ use crate::parser::{BinOp, Expr};
 use std::cell::RefCell;
 
 mod any_sequence;
+mod complex_letters;
 pub(crate) mod delta;
 pub(crate) mod fractional;
 mod kinks;

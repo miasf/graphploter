@@ -233,26 +233,31 @@ pub(crate) fn contour_handler(c: &mut Converter, args: &[Expr]) -> Result<Term, 
 
 const NOT_CIRCLE: &str = "円の経路ではありません";
 
-fn circle_contour(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
+/// 円の経路。中身の積分の文字は z か、別の z があれば印 `inner_w` の `#w`
+pub(crate) fn circle_contour(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     let unsupported = || nf(NOT_CIRCLE);
     let [Expr::Var(zv), Expr::Op { op: rel, args: sides }, Expr::Op { op: mode, args: m }, body] = args else { return Err(unsupported()) };
-    if zv != crate::contour::COMPLEX_VAR || rel != "rel:=" || mode != "mode:d_z" || !m.is_empty() {
+    let letter = match mode.strip_prefix(crate::contour::INNER) {
+        Some(v) => format!("#{v}"),
+        None if mode == "mode:d_z" => crate::contour::COMPLEX_VAR.to_string(),
+        None => return Err(unsupported()),
+    };
+    if *zv != letter || rel != "rel:=" || !m.is_empty() {
         return Err(unsupported());
     }
-    let (center, rad) = circle(c, sides)?.ok_or_else(unsupported)?;
+    let (center, rad) = circle(c, sides, zv)?.ok_or_else(unsupported)?;
     let f = c.integrand(zv, body)?;
     c.analytic = true;
     around(&f, zv, &center, &rad)
 }
 
 /// 等式の両辺 $\lvert pz+q\rvert=r$ の円の中心と半径。円でなければ None
-pub(super) fn circle(c: &mut Converter, sides: &[Expr]) -> Result<Option<(Term, Term)>, Stop> {
+pub(super) fn circle(c: &mut Converter, sides: &[Expr], z: &str) -> Result<Option<(Term, Term)>, Stop> {
     let [left, right] = sides else { return Ok(None) };
     let (inner, radius) = match (left, right) {
         (Expr::Call(Func::Abs, a), r) | (r, Expr::Call(Func::Abs, a)) if a.len() == 1 => (&a[0], r),
         _ => return Ok(None),
     };
-    let z = crate::contour::COMPLEX_VAR;
     let lin = c.integrand(z, inner)?;
     let r = c.term(radius)?;
     let Some(pq) = super::solve::poly_in(&lin, z).filter(|v| v.len() == 2 && v.iter().all(Term::is_number) && !v[1].is_zero()) else { return Ok(None) };

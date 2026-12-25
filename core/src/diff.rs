@@ -539,7 +539,18 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
 /// 跳びの位置が `var` で動く中身（$\mathbf 1_{[0,x]}(f(t))$）は $\partial_x f$ が跳びの分を落とすので、この式は使えない。
 /// 利用者が書いた微分では中心差分にし（導関数の表に無い関数と同じ）、内部の調べもの（細い山の探しなど）では誤り（導関数なし）にする
 fn integral_derivative(e: &Expr, var: &str, t: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
-    let [lo, hi] = args else { return Err("内部エラー: 点ごとに積む積分の形".into()) };
+    let (lo, hi) = match args {
+        [lo, hi] => (lo, hi),
+        // 複素数の積分の実部・虚部の組（$\int \operatorname{Re}g + i\int \operatorname{Im}g$）: 組にしてから微分したのと同じになるよう、中身を先に微分する
+        [lo, hi, _] if !lo.uses_var(var) && !hi.uses_var(var) => {
+            let Expr::Call(part, inner) = body else { return Err("内部エラー: 点ごとに積む積分の形".into()) };
+            let before = MARK.replace(false);
+            let inner = inner.iter().map(|g| diff(g, var)).collect::<Result<Vec<_>, _>>();
+            MARK.set(before);
+            return Ok(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: t.to_string(), args: args.to_vec(), body: Box::new(Expr::Call(*part, inner?)) });
+        }
+        _ => return Err("内部エラー: 点ごとに積む積分の形".into()),
+    };
     if jumps_with(body, var, t) {
         if !MARK.get() {
             return Err("跳びの位置が動く積分の導関数は、式になりません".into());

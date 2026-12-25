@@ -1115,6 +1115,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let mut x = Expander::new(&defs, row.params);
     let Val::S(Expr::List(items, ..)) = x.val(&var(&name))? else { return Ok(Shaped::No) };
     let shown_name = name_text(&name);
+    if let Some(points) = complex_points(&x, &items) {
+        return Ok(complex_row(row, &name, points));
+    }
     let values = items.iter().enumerate().map(|(k, c)| value(&x, c, &shown_name, k + 1)).collect::<Result<Vec<_>, _>>();
     let values = values.map_err(|e| e.replace("番目の点", "番目の数"))?;
     let kind = format!("数の並び（{} 個）", values.len());
@@ -1122,6 +1125,35 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let mut s = Scene::new(kind);
     s.note(format!("{shown_name}_1 = {} のように、番号で使えます", values.first().map_or("…".into(), |v| shown(*v, 6))));
     Ok(Shaped::Scene(s))
+}
+
+/// 実数でない数の入った並び C = [0, 1, 1 + i] の、複素平面の点（全部実数なら None）
+fn complex_points(x: &Expander, items: &[Expr]) -> Option<Vec<Vec<f64>>> {
+    let values: Vec<_> = items.iter().map(|e| x.constant_value(e)).collect::<Option<_>>()?;
+    if values.iter().all(|v| v.im == 0.0) {
+        return None;
+    }
+    let mut used = Vec::new();
+    items.iter().for_each(|i| i.collect_vars(&mut used));
+    used.retain(|v| x.params.contains_key(v));
+    crate::expand::note_params(&used);
+    Some(values.iter().map(|v| vec![v.re, v.im]).collect())
+}
+
+/// 複素数の並びの行の絵: 点と、書いた順に結ぶ折れ線（経路 $\int_C f(z)\,dz$ の C として使える）
+fn complex_row(row: &Row, name: &str, points: Vec<Vec<f64>>) -> Shaped {
+    let kind = format!("複素数の並び（{} 個）", points.len());
+    crate::expand::mark_def_line(name, Some(kind.clone()));
+    let mut s = Scene::new(kind);
+    let shown_name = name_text(name);
+    if row.draw {
+        let d = Data { name: shown_name.clone(), points };
+        chained(row, &d, &mut s);
+        s.point(Layer::new(Role::Main, &d.points.iter().map(|p| row.place(p)).collect::<Vec<_>>()).named(&d.name));
+    }
+    s.note("x 軸が実部、y 軸が虚部");
+    s.note(format!("書いた順に結ぶ折れ線の経路として、∫_{shown_name} f(z) dz に使えます"));
+    Shaped::Scene(s)
 }
 
 /// 点の並びの点を、書いた順に結ぶ線（⚙「点を順に線で結ぶ」）

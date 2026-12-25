@@ -1352,7 +1352,7 @@ class Converter {
   /** 直前に出力したものが「値の終わり」か（| が開きか閉じかの判定に使う） */
   private afterValue(): boolean {
     const t = this.out.trimEnd()
-    return /[\w)!.]$/.test(t) || (this.bars > 0 ? /[\]⦄ℝℤℕℚℂ∅ᶜ]$/.test(t) : bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
+    return /[\w)!.]$/.test(t) || (this.bars > 0 ? /(?:[\]⦄ℝℤℕℚℂ∅ᶜ]|\{[A-Za-z]\w*\})$/.test(t) : bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
   }
 
   /**
@@ -3927,7 +3927,7 @@ class Converter {
           this.out += ` @intset([${pts.join(',')}]; ${marks(vars)}${rev})(${body}) `
           return
         }
-        if (path !== null && vars.length === 1 && (vars[0] === 'z' || (vars[0] === 'w' && /^(?:\\[a-z]+|[a-z])$/.test(subToks!.join(''))))) {
+        if (path !== null && vars.length === 1 && (vars[0] === 'z' || (vars[0] === 'w' && /^(?:\\[a-z]+|[a-z]|[CLKΓ])$/.test(subToks!.join(''))))) {
           // 範囲の欄が空の名前 ∮_γ … dz: 計算エンジンが定義 γ(t) = … を引く（範囲は 0 ≤ t ≤ 2π）
           this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)}${rev})(${body}) `
           return
@@ -12587,8 +12587,14 @@ function figureRowLatex(toks: Token[]): string | null {
   // 命令の名前の数字の添字 \ell_1 の図形は、まだ読まない。複素平面の経路 \gamma_1: |z| = 1 だけ
   if (head.startsWith('\\') && /^\d/.test(sub.digits) && (!body.includes('z') || body.includes('x') || body.includes('y'))) return null
   const top = topTokens(body)
-  if (top.some((t) => FIGURE_STOPS.has(t)) || !top.some(isRelationTok) || !body.some((t) => COORD_LETTERS.has(t))) return null
+  if (top.some((t) => FIGURE_STOPS.has(t)) || !top.some(isRelationTok)) return null
   const name = sub.digits ? `${head}_{${sub.digits}}` : head
+  if (!body.some((t) => COORD_LETTERS.has(t))) {
+    // z でない文字の複素平面の曲線 C: |w| = 1・C: |ζ - 1| = 2・C: \operatorname{Re}w = 0
+    const letters = ['w', '\\zeta'].filter((v) => body.includes(v))
+    const complex = body.some((t) => ['|', '\\vert', '\\lvert', '\\Re', '\\Im'].includes(t)) || /\\operatorname(?:\{|\*)*(?:Re|Im)/.test(joinToks(body).replace(/\s+/g, ''))
+    return letters.length === 1 && complex ? `${name}=\\left\\{${letters[0]}\\in\\mathbb{C}\\mid ${joinToks(body)}\\right\\}` : null
+  }
   const point = body.includes('z') ? '\\left(x,y,z\\right)' : '\\left(x,y\\right)'
   return `${name}=\\left\\{${point}\\mid ${joinToks(body)}\\right\\}`
 }

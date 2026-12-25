@@ -46,7 +46,11 @@ pub(crate) struct PointIntegral {
     pub(crate) hi: End,
     /// 複素数の積分の実部か虚部か。値が $\int\lvert f\rvert$ に比べて丸めの程度なら 0 にする（値が実数の積分に、虚部のごみを残さない）
     pub(crate) part: bool,
+    /// 複素平面の経路の積分か。経路の上の極の左右が打ち消し合って値（主値）が出ないよう、区間を半端な所（黄金比）でも分ける
+    pub(crate) path: bool,
     pub(crate) body: Program,
+    /// 実部・虚部に分ける前の中身の大きさ。0 のはずの実部は丸めだけが残り、自分の大きさに対する誤差では確かめられないので、こちらを物差しにする
+    pub(crate) whole: Option<Program>,
     /// 変わり目のもとになる式と種類
     pub(crate) parts: Vec<(Program, Kind)>,
     /// 中身の細い山の中心と幅（[`crate::breakpoints::quadratic_peaks`]）
@@ -181,6 +185,9 @@ impl At<'_> {
     /// u の区間 [u0, u1] の積分
     fn piece(&self, map: Map, u0: f64, u1: f64) -> Option<Sum> {
         let mut cuts = Vec::new();
+        if self.whole.path {
+            cuts.push(u0 + 0.381_966_011_250_105 * (u1 - u0));
+        }
         // 細い山は、中心と両側（山を含む小区間の外には裾しか無い所）でも分ける
         if matches!(map, Map::Same) {
             for &(c, h) in &self.peaks {
@@ -413,6 +420,7 @@ impl At<'_> {
             }
         }
         let mut done: Vec<Panel> = Vec::new();
+        let mut whole = 0.0;
         let mut used = 0;
         loop {
             used += todo.len();
@@ -452,7 +460,7 @@ impl At<'_> {
                 (n.value, n.size, n.err) = (kronrod, size, (kronrod - gauss).abs());
             }
             done.append(&mut todo);
-            let size: f64 = done.iter().map(|n| n.size).sum();
+            let size: f64 = done.iter().map(|n| n.size).sum::<f64>().max(whole);
             let err: f64 = done.iter().map(|n| n.err).sum();
             let finish = |done: &[Panel]| {
                 let mut sum = crate::accurate::Sum::default();
@@ -461,6 +469,17 @@ impl At<'_> {
             };
             if err <= TARGET * size {
                 return finish(&done);
+            }
+            if whole == 0.0 {
+                if let Some(p) = &self.whole.whole {
+                    whole = self.eval(p, &ts).iter().zip(&ws).enumerate().map(|(k, (f, w))| (f * w).abs() * WGK[if k % 15 < 7 { k % 15 } else { 14 - k % 15 }]).sum();
+                    if !whole.is_finite() {
+                        return None;
+                    }
+                    if err <= TARGET * whole {
+                        return Some((finish(&done)?.0, whole));
+                    }
+                }
             }
             // 誤差の大きい小区間を半分にする。これ以上分けられない（丸めの程度の幅）・差が丸めの程度の小区間はそのまま
             let share = 0.5 * TARGET * size / done.len() as f64;

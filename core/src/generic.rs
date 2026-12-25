@@ -18,6 +18,7 @@ use crate::parser::{Rel, Tok};
 
 pub(crate) mod atoms;
 pub(crate) mod body;
+mod columns;
 pub(crate) mod dependent;
 mod edges;
 mod forms;
@@ -324,6 +325,17 @@ fn open_marked(src: &str, rows: &mut [String], params: &Params) -> Result<Option
 fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 名前を付けた空間の、双対 V^∨ と宣言 f:V×V→ℝ（文書 40 の EA3）
     if let Some(read) = crate::exterior::named_spaces(src, rows)? {
+        return Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read)));
+    }
+    // 転置で書いた縦のベクトル u = (1, i)^T/√2
+    let upright: Vec<Option<String>> = src.lines().map(columns::upright).collect();
+    for r in rows.iter_mut() {
+        if let Some(new) = columns::upright(r) {
+            *r = new;
+        }
+    }
+    if upright.iter().any(Option::is_some) {
+        let read = src.lines().zip(upright).map(|(old, new)| new.unwrap_or(old.into())).collect::<Vec<String>>().join("\n");
         return Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read)));
     }
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）

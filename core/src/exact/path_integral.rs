@@ -100,7 +100,7 @@ fn route(c: &mut Converter, over: &Expr, conds: &[Expr]) -> Result<Option<Route>
         Expr::Var(v) if v == COMPLEX_VAR => {
             let [one] = conds else { return Ok(None) };
             match relation(one) {
-                Some((r, args)) if r == "=" => residue::circle(c, &args)?.map(|(center, rad)| Route::Legs(vec![Leg { gamma: add(vec![center, mul(vec![rad, exp(mul(vec![i(), t()]))])]), a: Term::zero(), b: two_pi() }])),
+                Some((r, args)) if r == "=" => residue::circle(c, &args, COMPLEX_VAR)?.map(|(center, rad)| Route::Legs(vec![Leg { gamma: add(vec![center, mul(vec![rad, exp(mul(vec![i(), t()]))])]), a: Term::zero(), b: two_pi() }])),
                 Some((r, args)) if r.chars().all(|r| matches!(r, '<' | '≤')) && args.len() == 3 && args[1] == *over => {
                     Some(Route::Legs(vec![Leg::segment(&number(c, &args[0])?, &number(c, &args[2])?)]))
                 }
@@ -116,6 +116,11 @@ fn route(c: &mut Converter, over: &Expr, conds: &[Expr]) -> Result<Option<Route>
                 let leg = Leg { gamma, a: Term::zero(), b: two_pi() };
                 // 範囲を書いていない経路は、1 周して戻るときだけ（今の道の `complex_path` と同じ）
                 return if vanishes(&sub(leg.at(&leg.a)?, leg.at(&leg.b)?)) { Ok(Some(Route::Legs(vec![leg]))) } else { Err(nf("経路の範囲が決まっていません")) };
+            }
+            // 点の並び C = [0, 1, 1 + i] の行は、その場に並べた折れ線と同じ
+            if let Some(Def::Value(list @ Expr::List(..))) = c.context().0.get(name) {
+                let list = list.clone();
+                return route(c, &list, &[]);
             }
             crate::expand::level_conditions(name).map(Route::Conditions)
         }

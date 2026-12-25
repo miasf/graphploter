@@ -911,6 +911,8 @@ impl Book<'_> {
         let single = |p: &str| Some(p.trim().trim_matches(['(', ')']).trim().to_string()).filter(|v| self.candidate(v));
         let parts: Vec<String> = crate::views::split_args(region).unwrap_or_default().into_iter().map(|a| a.text).collect();
         let next = match parts.as_slice() {
+            // 等式で決めた複素平面の曲線の名前 C = {w ∈ ℂ | |w| = 1} の上の f dz は、複素積分の道が条件のまま読む（別の経路の文字が中身にあってもよい）
+            [name] if !form && self.sides(&crate::views::unwritten(name)).is_some_and(|(_, right)| right.contains("∈ℂ)") && right.contains('=')) => return Ok(None),
             // 名前だけの範囲 C
             [name] => match self.plane_set(name, body, 0)? {
                 Some((point, set, _)) if !form || self.sides(&crate::views::unwritten(name)).is_some() => member(&point, &set),

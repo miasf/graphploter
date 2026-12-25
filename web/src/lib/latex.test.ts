@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { latexToSetText, type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, pointComponents, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
+import { latexToSetText, namedFigureLatex, type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, pointComponents, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 import { OLD_SAMPLE_GROUPS } from './samples.ts'
 
@@ -2409,6 +2409,15 @@ for (const [src, want] of [
   [String.raw`B_1(0)=\{1,2,3\}`, 'B_1=(⦃1,2,3⦄)'],
   ['U_1(0)=(-1,1)', 'U_1=(-1,1)'],
 ]) check(`番号の付いた名前 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
+
+// z でない文字の複素平面の曲線の名前と、その上の dw（前は C: |w|=1 が読めず、dw は平面の点の集合の積分に、|\zeta| は閉じない縦棒になった）
+for (const [src, want] of [
+  ['C:|w|=1', 'C=⦃w∣(w∈ℂ)∧(abs(w)=1)⦄'],
+  [String.raw`C:|\zeta-1|=2`, 'C=⦃{zeta}∣({zeta}∈ℂ)∧(abs({zeta}-1)=2)⦄'],
+  [String.raw`C:|\zeta|=1`, 'C=⦃{zeta}∣({zeta}∈ℂ)∧(abs({zeta})=1)⦄'],
+  ['C:|z|=1', 'C=⦃(x,y,z)∣abs(z)=1⦄'],
+]) check(`複素平面の曲線の名前 ${src}`, latexToSetText(namedFigureLatex(src) ?? src).replace(/ /g, ''), want)
+check('名前の曲線の dw', latexToText(String.raw`\oint_{C}\frac{dw}{w}`).replace(/ /g, ''), '@intset(C;{d_w})(((1)/(w)))')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

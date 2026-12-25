@@ -2118,10 +2118,10 @@ impl Compiler<'_> {
     /// [座標…, 積分の変数] の式にして、1 つの命令にする。積分の変数は `#` で始まる名前なので、座標と重ならない
     fn pointwise_integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
         use crate::pointwise::integral::{End, PointIntegral};
-        // 3 つ目の引数は、複素数の積分の実部・虚部の印（丸めの程度の値を 0 にする）
-        let (lo, hi, part) = match args {
-            [lo, hi] => (lo, hi, false),
-            [lo, hi, Expr::Num(_)] => (lo, hi, true),
+        // 3 つ目の引数は、複素数の積分の実部・虚部の印（丸めの程度の値を 0 にする）。2 なら複素平面の経路の積分
+        let (lo, hi, part, path) = match args {
+            [lo, hi] => (lo, hi, false, false),
+            [lo, hi, Expr::Num(k)] => (lo, hi, true, *k == 2.0),
             _ => return Err("内部エラー: 点ごとに積む積分の形".into()),
         };
         let mut names = Vec::new();
@@ -2145,7 +2145,12 @@ impl Compiler<'_> {
             lo: end(lo)?,
             hi: end(hi)?,
             part,
+            path,
             body: Program::compile_with(body, &inner, self.params)?,
+            whole: match body {
+                Expr::Call(Func::Re | Func::Im, g) if part && g.len() == 1 => Program::compile_with(&Expr::Call(Func::Abs, g.clone()), &inner, self.params).ok(),
+                _ => None,
+            },
             parts: parts.iter().map(|(g, k)| Ok((Program::compile_with(g, &inner, self.params)?, *k))).collect::<Result<_, String>>()?,
             peaks: crate::breakpoints::quadratic_peaks(body, var, self.params)
                 .into_iter()

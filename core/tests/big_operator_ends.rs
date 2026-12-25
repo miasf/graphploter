@@ -116,7 +116,7 @@ fn statements_about_sequences_and_dots() {
     // 媒介変数 t だけの等式は、どの t でも成り立つと示せるときだけ
     assert!(said(&["{vec_r}(t)=(cos t,sin t)", "abs({vec_r}'(t))=1"]).contains("（真）"));
     assert!(said(&["f(x)=x^2", "f(t+1)-f(t)=2t+1"]).contains("（真）"));
-    assert!(Sets::new().set("line=true").def("f(x)=x^2").read("f(t+1)-f(t)=2t").is_err());
+    assert!(said(&["f(x)=x^2", "f(t+1)-f(t)=2t"]).contains("（偽）"));
     // 片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま。保存した古い行の ∫2x dx = x³ は、x の方程式
     let new = Sets::new().set("line=true");
     assert!(new.read("@int(x,0,a)(x^2)=9").unwrap_err().contains("変数 'a'"));

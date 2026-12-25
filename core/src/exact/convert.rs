@@ -1619,6 +1619,19 @@ impl<'a> Converter<'a> {
             let same = turns % 2 == 0 || super::path_integral::mark(&ahead) == Some(true);
             return Ok(self.path_integral(&ahead)?.map(|v| if same { v } else { super::term::neg(v) }));
         }
+        // 中身に別の z がある経路（$\oint_{\lvert w\rvert=1}\oint_{\lvert z\rvert=1}\cdots dz\,dw$ の外側。[`crate::contour::lettered`]）は、円の留数だけ
+        if args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with(crate::contour::INNER))) {
+            // 名前の曲線 C は、決めた等式に開く（条件の文字は、この積分の文字に）
+            if let [Expr::Var(name), Expr::Op { op, .. }, body] = args {
+                let own = op.strip_prefix(crate::contour::INNER).map(|v| Expr::Var(format!("#{v}")));
+                if let (Some(own), Some(conds)) = (own, crate::expand::level_conditions(name)) {
+                    let conds = conds.iter().map(|c| c.substitute(&|v: &str| (v == crate::contour::COMPLEX_VAR).then(|| own.clone())));
+                    let opened: Vec<Expr> = std::iter::once(own.clone()).chain(conds).chain([args[1].clone(), body.clone()]).collect();
+                    return super::residue::circle_contour(self, &opened).map(Some);
+                }
+            }
+            return super::residue::circle_contour(self, args).map(Some);
+        }
         let Some(length) = super::path_integral::mark(args) else { return Ok(None) };
         let curve = !length && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR);
         let first = if curve { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };

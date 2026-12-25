@@ -82,7 +82,9 @@ fn antiderivative(row: &Row) -> Option<String> {
     let chains = crate::parser::parse_system_with(s, &crate::expand::names()).ok()?;
     let ([chain], true) = (chains.as_slice(), chains.len() == 1) else { return None };
     let ([Expr::Binder { op, var, args, body }, right], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
-    if op != "int" || !args.is_empty() || row.params.contains_key(var) {
+    // ∫2x dx = y は、右辺が座標のグラフ
+    let graph = matches!(right, Expr::Var(n) if n != var && crate::equation::coord_index(n).is_some());
+    if op != "int" || !args.is_empty() || graph || row.params.contains_key(var) {
         return None;
     }
     let slope = Expr::Binder { op: "diff".into(), var: var.clone(), args: Vec::new(), body: Box::new(right.clone()) };
@@ -140,11 +142,16 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let named = !signed && !calculus;
+    let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
+    if named && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
+        if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
+            return Ok(shaped);
+        }
+    }
     if named && !s.contains('(') {
         return Ok(Shaped::No);
     }
-    let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
-    let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
     if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) && !shifted_call(&chain.exprs[0]) {
         return Ok(Shaped::No);
     }
@@ -156,7 +163,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）と、決めてある数列の項の等式（$S_{n+1}-S_n=n+1$）だけ
     if named && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
-        return Ok(if row.settings.on("line", false) { along_parameter(&chain.exprs, row.params) } else { Shaped::No });
+        return Ok(along_parameter(&chain.exprs, row.params));
     }
     // 決めていない文字
     let mut names = Vec::new();
@@ -229,7 +236,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // 片側だけの文字: どの値でも成り立つと示せる $\lim_{n\to\infty}\frac{a^n}{n!}=0$ だけ
-        if !letters.iter().all(both) && !(row.settings.on("line", false) && all(&numbers)) {
+        if !letters.iter().all(both) && !all(&numbers) {
             return Ok(Shaped::No);
         }
     }
@@ -455,7 +462,7 @@ fn shifted_call(e: &Expr) -> bool {
 }
 
 /// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`
-fn is_head(e: &Expr) -> bool {
+pub(super) fn is_head(e: &Expr) -> bool {
     matches!(e, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
 }
 

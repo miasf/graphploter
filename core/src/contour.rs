@@ -47,15 +47,21 @@ pub const PATH_VAR: &str = "#t";
 /// 複素積分の変数（`dz` の z）。範囲の積分（`@intset`）では、経路が複素数の書き方のときだけ、z を座標ではなく束縛変数にする
 pub const COMPLEX_VAR: &str = "z";
 
+/// 別の z がある複素積分の印（積分の文字が w なら `mode:inner_w`。w は `#w`。[`lettered`]）と、その $\lvert dw\rvert$ の形
+pub(crate) const INNER: &str = "mode:inner_";
+const INNER_ARC: &str = "mode:absinner_";
+
 /// z でない文字の複素積分 $\oint_{\lvert w\rvert=1}\frac{dw}w$（文書 36 の RG9）の、積分の文字を z にそろえる。積分の文字は中だけの名前なので、
-/// 円や等式の曲線の条件（$\lvert w-a\rvert=r$・$\lvert w-1\rvert+\lvert w+1\rvert=4$）・折れ線・名前の経路のときに限り、中身や条件に別の z があればそのままにする。`args` は `@intset` の引数
+/// 円や等式の曲線の条件（$\lvert w-a\rvert=r$・$\lvert w-1\rvert+\lvert w+1\rvert=4$）・折れ線・名前の経路のときに限る。条件か中身に別の z がある
+/// （$\oint_{\lvert w\rvert=1}\oint_{\lvert z\rvert=1}\frac{dz\,dw}{zw}$・$f(z)=\frac1{2\pi i}\oint_{\lvert w-z\rvert=1}\frac{f(w)}{w-z}dw$）なら、
+/// 関数の引数の z と混ざらないよう、w を `#w` にして印 `inner_w` を付け、経路を読むときに直す（`expand.rs` の `lettered_path`）。`args` は `@intset` の引数
 pub(crate) fn lettered(args: &mut [Expr]) {
     let marks: Vec<usize> = (1..args.len().saturating_sub(1)).filter(|k| matches!(&args[*k], Expr::Op { op, .. } if op.starts_with("mode:"))).collect();
     let [mark] = marks.as_slice() else { return };
     let Expr::Op { op, .. } = &args[*mark] else { return };
     let Some((head, v)) = ["mode:d_", "mode:absd_"].iter().find_map(|h| Some((*h, op.strip_prefix(h)?.to_string()))) else { return };
     // d の後の印の字（s・A・V は弧長・面積・体積。x・y は座標）
-    if v.is_empty() || matches!(v.as_str(), "x" | "y" | "z" | "s" | "S" | "A" | "V" | "r" | "t") || args.iter().any(|a| a.uses_var(COMPLEX_VAR)) {
+    if v.is_empty() || matches!(v.as_str(), "x" | "y" | "z" | "s" | "S" | "A" | "V" | "r" | "t") {
         return;
     }
     // 複素数の文字として使っている等式（|w − a| = r・|w − 1| + |w + 1| = 4・Re w = 0）
@@ -77,9 +83,14 @@ pub(crate) fn lettered(args: &mut [Expr]) {
         return;
     }
     let mark = *mark;
-    args[mark] = Expr::Op { op: format!("{head}{COMPLEX_VAR}"), args: Vec::new() };
+    let (op, name) = if args.iter().any(|a| a.uses_var(COMPLEX_VAR)) {
+        (format!("{}{v}", if head == "mode:d_" { INNER } else { INNER_ARC }), format!("#{v}"))
+    } else {
+        (format!("{head}{COMPLEX_VAR}"), COMPLEX_VAR.to_string())
+    };
+    args[mark] = Expr::Op { op, args: Vec::new() };
     for a in args.iter_mut() {
-        *a = a.substitute(&|n| (n == v).then(|| Expr::Var(COMPLEX_VAR.into())));
+        *a = a.substitute(&|n| (n == v).then(|| Expr::Var(name.clone())));
     }
 }
 

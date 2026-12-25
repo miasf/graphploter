@@ -1,0 +1,261 @@
+//! 決めていない文字の恒等式 $e^{it}=\cos t+i\sin t$・$\lvert e^{(2+3i)t}\rvert=e^{2t}$・$(a+bi)(a-bi)=a^2+b^2$ の行（文書 44）。
+//!
+//! 座標の無い等式は描くものが無いので、前は「座標のどれかを使った式に」の誤りだった。文字は実数（番号の名前 n・k・m は整数、r・R・ρ は正）として:
+//!
+//! 1. 文字に数を入れて両辺を比べる。違えば、それを反例に「偽」（$\sqrt{t^2}=t$ は t = −0.7）
+//! 2. 違わず、両辺を指数関数の式に直した差が、式の計算だけで 0 になれば「真」
+//! 3. どちらでもなければ「調べた何組では成り立つ」
+//!
+//! 偽・未決定と言うのは、$i$ の入った式か、角の文字 $t,\theta,\varphi$ だけの式で、両辺に同じ文字があるか、差がいつも同じ数のとき。
+//! $\sin t=\frac12$・$t^2=4$（値を決める式）と、$a+b=2$（スライダーの案内）は、今までのまま。
+
+use num_complex::Complex64 as C;
+
+use super::letters::is_head;
+use super::shown;
+use crate::eval::{Params, Program};
+use crate::exact::assume::{self, Assumptions, Props};
+use crate::exact::num;
+use crate::exact::term::{add, call, mul, neg, pow, Atom, Term};
+use crate::functions::Func;
+use crate::parser::{Constant, Expr};
+use crate::scene::Scene;
+use crate::views::{Row, Shaped};
+
+/// 角・時刻の文字
+const ANGLES: [&str; 6] = ["t", "theta", "phi", "varphi", "psi", "tau"];
+/// 大きさの文字（正の数として）
+const SIZES: [&str; 3] = ["r", "R", "rho"];
+/// 整数の文字
+const NUMBERS: [&str; 5] = ["n", "k", "m", "j", "l"];
+
+pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
+    let params = row.params;
+    let definition = |e: &Expr| match e {
+        Expr::Apply { args, .. } => args.iter().all(|a| matches!(a, Expr::Var(_))),
+        e => is_head(e),
+    };
+    // u^T・A^H・A^t の肩の字は、転置の印
+    if definition(&sides[0]) || sides.iter().any(|e| transposes(e)) {
+        return None;
+    }
+    let letters = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+        names
+    };
+    let mut free: Vec<String> = sides.iter().flat_map(letters).collect();
+    free.sort();
+    free.dedup();
+    let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "lambda" | "omega") || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
+    let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "u" | "v" | "D" | "I" | "E");
+    if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
+        return None;
+    }
+    let complex = sides.iter().any(|e| uses_i(e, 0));
+    let angles = free.iter().all(|n| ANGLES.contains(&n.as_str()));
+    let shared = free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
+
+    let title = |n: &String| crate::expand::screen_name(n).to_string();
+    let (mut good, mut broken) = (0, None);
+    let mut gaps: Vec<C> = Vec::new();
+    for k in 0..SAMPLES.len() {
+        let at: Vec<(String, f64)> = free.iter().enumerate().map(|(i, n)| (n.clone(), sample(n, i, k))).collect();
+        let mut own = params.clone();
+        own.extend(at.iter().map(|(n, v)| (n.clone(), C::new(*v, 0.0))));
+        let values: Option<Vec<(C, bool)>> = sides.iter().map(|e| value(e, &own)).collect();
+        let Some(values) = values else { continue };
+        for p in values.windows(2) {
+            let (a, b) = (p[0].0, p[1].0);
+            gaps.push(a - b);
+            if (a - b).norm() > if p[0].1 || p[1].1 { 1e-4 } else { 1e-8 } * a.norm().max(b.norm()).max(1.0) && broken.is_none() {
+                broken = Some((at.clone(), a, b));
+            }
+        }
+        good += 1;
+    }
+    if good == 0 {
+        return None;
+    }
+    if let Some((at, a, b)) = broken {
+        let fixed = sides.len() == 2 && gaps.iter().all(|g| (g - gaps[0]).norm() <= 1e-9 * (1.0 + gaps[0].norm()));
+        if !(complex || angles) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
+            return None;
+        }
+        crate::views::note_sliders(row.source, params);
+        let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), shown(*v))).collect::<Vec<_>>().join("、");
+        // $e^{it}=1$ は、成り立つ t もある式
+        let head = if shared || fixed { "成り立たない（偽）" } else { "いつでも成り立つ式ではありません（偽）" };
+        return Some(Shaped::Scene(Scene::new(format!("{head}。反例: {when} のとき、左辺 {}・右辺 {}", complex_text(a), complex_text(b)))));
+    }
+    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &whole(&free), params) || same(&p[0], &p[1], &free, params));
+    if !proved && !(complex || angles) {
+        return None;
+    }
+    crate::views::note_sliders(row.source, params);
+    let kind = if proved {
+        let mut about: Vec<String> = Vec::new();
+        for n in &free {
+            about.push(match n.as_str() {
+                v if NUMBERS.contains(&v) => format!("整数 {}", title(n)),
+                v if SIZES.contains(&v) => format!("{} > 0", title(n)),
+                _ => title(n),
+            });
+        }
+        format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", about.join("、"))
+    } else {
+        format!("調べた {good} 組の値では成り立つ（全部で成り立つかは決められません）")
+    };
+    Some(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 転置の印（肩の T・H と、行列・ベクトルの名前の肩の t）があるか
+fn transposes(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let defs = crate::expand::current_defs();
+    let list = |b: &Expr| match b {
+        Expr::Matrix { .. } | Expr::Tuple(_) => true,
+        Expr::Var(n) => matches!(defs.get(n), Some(crate::expand::Def::Value(Expr::Matrix { .. } | Expr::Tuple(_)))),
+        _ => false,
+    };
+    let _ = e.rewrite(&|x| {
+        if let Expr::Bin(crate::parser::BinOp::Pow, base, sign) = x {
+            found.set(found.get() || matches!(&**sign, Expr::Var(t) if matches!(t.as_str(), "T" | "H" | "∗" | "†") || t == "t" && list(base)));
+        }
+        None
+    });
+    found.get()
+}
+
+/// 試す値（正負・1 より大きい・小さい・π を超える）
+const SAMPLES: [f64; 8] = [0.7, -0.7, 1.3, 2.1, -3.7, 4.2, 0.4, -1.9];
+
+fn sample(name: &str, place: usize, k: usize) -> f64 {
+    if NUMBERS.contains(&name) {
+        return [2, 3, -1, 4, 5, -2, 1, 6][(k + place) % 8] as f64;
+    }
+    let v = SAMPLES[(k + 3 * place) % 8] + 0.1 * place as f64;
+    if SIZES.contains(&name) { v.abs() } else { v }
+}
+
+fn whole(free: &[String]) -> Vec<String> {
+    free.iter().filter(|n| NUMBERS.contains(&n.as_str())).cloned().collect()
+}
+
+/// 値（複素数）と、数値の手続きを通ったか
+fn value(e: &Expr, params: &Params) -> Option<(C, bool)> {
+    let (out, rough) = crate::expand::numeric_in(|| {
+        crate::expand::isolated(|| {
+            let e = crate::expand::expand(e, params).ok()?;
+            let p = Program::compile_with(&e, &[], params).ok()?;
+            let mut out = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
+        })
+    });
+    out.map(|v| (v, rough))
+}
+
+fn complex_text(v: C) -> String {
+    let tiny = |x: f64| x.abs() <= 1e-12 * (1.0 + v.norm());
+    match (tiny(v.re), tiny(v.im)) {
+        (_, true) => shown(if tiny(v.re) { 0.0 } else { v.re }),
+        (true, false) => format!("{}i", shown(v.im)),
+        _ => format!("{} {} {}i", shown(v.re), if v.im < 0.0 { "−" } else { "+" }, shown(v.im.abs())),
+    }
+}
+
+/// $i$ が、式か、式の使う定義の中にあるか
+fn uses_i(e: &Expr, depth: usize) -> bool {
+    let found = std::cell::Cell::new(false);
+    let defs = crate::expand::current_defs();
+    let _ = e.rewrite(&|x| {
+        let hit = match x {
+            Expr::Const(Constant::I) => true,
+            Expr::Call(Func::Conj | Func::Re | Func::Im, _) => true,
+            Expr::Var(n) | Expr::Apply { name: n, .. } if depth < 4 => match defs.get(n) {
+                Some(crate::expand::Def::Value(b) | crate::expand::Def::Function { body: b, .. }) => uses_i(b, depth + 1),
+                _ => false,
+            },
+            _ => false,
+        };
+        found.set(found.get() || hit);
+        None
+    });
+    found.get()
+}
+
+/// 両辺を指数関数の式に直した差が 0 か
+fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+    let defs = crate::expand::current_defs();
+    let ints = whole(free);
+    let props = |n: &String| {
+        if ints.contains(n) {
+            Props::INTEGER
+        } else if SIZES.contains(&n.as_str()) {
+            Props::POSITIVE
+        } else {
+            Props::REAL
+        }
+    };
+    let asm = free.iter().fold(Assumptions::new(), |s, n| s.with(n, props(n)));
+    crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
+        let side = |e: &Expr| {
+            let mut c = crate::exact::convert::Converter::new(&defs, params);
+            let t = c.with_letters(free, &ints, e).ok().filter(|t| !t.has_division_by_zero())?;
+            Some(assume::refine(&crate::exact::commands::expand(&flat(&t, &asm)?), &asm))
+        };
+        let (Some(p), Some(q)) = (side(a), side(b)) else { return false };
+        let gap = crate::exact::commands::expand(&add(vec![p, neg(q)]));
+        gap.is_zero() || crate::exact::commands::expand(&assume::refine(&gap, &asm)).is_zero()
+    })
+    .0
+}
+
+/// 三角関数・双曲線関数を指数関数に、共役・実部・虚部・絶対値を $u\bar u$ の式に
+fn flat(t: &Term, asm: &Assumptions) -> Option<Term> {
+    let i = || Term::Atom(Atom::I);
+    let expand = crate::exact::commands::expand;
+    let go = |u: &Term| flat(u, asm);
+    let all = |v: &[Term]| v.iter().map(go).collect::<Option<Vec<_>>>();
+    let bar = |u: &Term| assume::conjugate(u, asm).map(|v| expand(&v));
+    Some(match t {
+        Term::Add(v) => add(all(v)?),
+        Term::Mul(v) => mul(all(v)?),
+        Term::Pow(b, e) => pow(go(b)?, expand(&go(e)?)),
+        Term::Fn(f, a) if a.len() == 1 => {
+            let u = expand(&go(&a[0])?);
+            match f {
+                Func::Sin | Func::Cos | Func::Sinh | Func::Cosh => {
+                    let w = expand(&if matches!(f, Func::Sin | Func::Cos) { mul(vec![i(), u]) } else { u });
+                    let e = |w: Term| pow(Term::Atom(Atom::E), w);
+                    let (p, m) = (e(w.clone()), e(expand(&neg(w))));
+                    match f {
+                        Func::Cos | Func::Cosh => mul(vec![Term::rat(1, 2), add(vec![p, m])]),
+                        Func::Sin => mul(vec![Term::rat(-1, 2), i(), add(vec![p, neg(m)])]),
+                        _ => mul(vec![Term::rat(1, 2), add(vec![p, neg(m)])]),
+                    }
+                }
+                Func::Conj => bar(&u)?,
+                Func::Re => mul(vec![Term::rat(1, 2), add(vec![u.clone(), bar(&u)?])]),
+                Func::Im => mul(vec![Term::rat(-1, 2), i(), add(vec![u.clone(), neg(bar(&u)?)])]),
+                Func::Abs if !assume::is_real(&u, asm) => root(&expand(&mul(vec![u.clone(), bar(&u)?]))),
+                f => call(*f, vec![u]),
+            }
+        }
+        _ => t.clone(),
+    })
+}
+
+/// $\sqrt q$（$q\ge0$）。$e^{4t}$ は $e^{2t}$ に
+fn root(q: &Term) -> Term {
+    let half = |f: &Term| match f {
+        Term::Pow(b, e) if crate::exact::term::is_positive_number(b) && !e.as_rat().is_some_and(|r| num::as_int(r).is_none()) => pow((**b).clone(), mul(vec![Term::rat(1, 2), (**e).clone()])),
+        f => pow(f.clone(), Term::rat(1, 2)),
+    };
+    match q {
+        Term::Mul(v) if v.iter().all(|f| crate::exact::term::is_positive_number(f) || matches!(f, Term::Pow(b, _) if crate::exact::term::is_positive_number(b))) => mul(v.iter().map(half).collect()),
+        q => half(q),
+    }
+}

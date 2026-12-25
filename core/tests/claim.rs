@@ -121,7 +121,11 @@ fn limits_as_claims() {
 #[test]
 fn names_and_parameters() {
     // 923: \frac{a}{b} = a / b = a \div b = a b^{-1}
-    let e = compiled("((a)/(b))=a/b=a/b=ab^(-1)", "", &[]).map(|_| ()).unwrap_err();
+    // 文字の恒等式なので、a・b の値を決めなくても、どの値でもと言える
+    let k = kind("((a)/(b))=a/b=a/b=ab^(-1)", "", &[]);
+    assert!(k.starts_with("成り立つ（真）") && k.contains("どの"), "{k}");
+    // 恒等式でない等式の文字は、今までどおり値を聞く
+    let e = compiled("((a)/(b))=3", "", &[]).map(|_| ()).unwrap_err();
     assert!(e.starts_with("変数 'a' はここでは使えません"), "{e}");
     let k = kind("((a)/(b))=a/b=a/b=ab^(-1)", "", &[("a", 1.0), ("b", 1.0)]);
     assert!(k.starts_with("成り立つ（真）") && k.contains("a = 1、b = 1 のとき"), "{k}");

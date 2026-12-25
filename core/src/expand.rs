@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 pub(crate) mod cycles;
+mod double_contour;
 pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
@@ -443,22 +444,29 @@ fn uses_coordinates(e: &Expr) -> bool {
     vars.iter().any(|v| crate::equation::coord_index(v).is_some())
 }
 
-/// 名前 `name` の集合が z の等式・不等式だけで決まるなら、その条件（z の集合か、z の等式だけの (x, y, z) の集合）
+/// 名前 `name` の集合が z の等式・不等式だけで決まるなら、その条件（z の集合か、z の等式だけの (x, y, z) の集合）。
+/// 複素数の集合 $\{w\in\mathbb C\mid \lvert w\rvert=1\}$ の文字は、z にそろえる
 pub(crate) fn level_conditions(name: &str) -> Option<Vec<Expr>> {
     use crate::parser::{Formula, SetE};
     let zv = crate::contour::COMPLEX_VAR;
     let own = |s: Option<SetE>| match s {
-        Some(SetE::Builder { point, cond }) if matches!(&point, Expr::Var(v) if v == zv) || matches!(&point, Expr::Tuple(v) if matches!(v.last(), Some(Expr::Var(w)) if w == zv)) => Some(cond),
+        Some(SetE::Builder { point, cond }) if matches!(&point, Expr::Var(v) if v == zv) || matches!(&point, Expr::Tuple(v) if matches!(v.last(), Some(Expr::Var(w)) if w == zv)) => Some((zv.to_string(), cond)),
+        Some(SetE::Builder { point: Expr::Var(v), cond }) => {
+            let mut conds = Vec::new();
+            formula_conditions((*cond).clone(), &mut conds);
+            let complex = conds.iter().any(|c| matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(w), SetE::Numbers('ℂ')) if *w == v)));
+            (complex && !conds.iter().any(|c| c.uses_var(zv))).then_some((v, cond))
+        }
         _ => None,
     };
     // {z ∈ ℂ | …} は、ふだん平面の点の集合に直して引くので、書いたままの条件を
-    let cond = own(set_def(name)).or_else(|| own(set_def_written(name)))?;
+    let (letter, cond) = own(set_def(name)).or_else(|| own(set_def_written(name)))?;
     let mut conds = Vec::new();
     formula_conditions((*cond).clone(), &mut conds);
     // z ∈ ℂ は点の種類を言っているだけ
-    conds.retain(|c| !matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if v == zv)));
+    conds.retain(|c| !matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if *v == letter)));
     let plain = conds.iter().all(|c| matches!(c, Expr::Op { op, .. } if op.starts_with("rel:"))) && !conds.iter().any(|c| c.uses_var("x") || c.uses_var("y"));
-    plain.then_some(conds)
+    plain.then(|| conds.iter().map(|c| c.substitute(&|v: &str| (v == letter).then(|| Expr::Var(zv.into())))).collect())
 }
 
 /// 集合の定義の行の左辺の名前（`S`・`{ell}`・添字の数字の付いた `C_1` は `C1`。式の中の `C_1` と同じ名前。2026-12-09 の AB2c）
@@ -3099,6 +3107,8 @@ pub(crate) struct Expander<'a> {
     /// 複素積分の経路の片を積分している間だけ（文書 6 の Z2。[`Expander::contour_integral`] が立て、
     /// [`Expander::closed_integral_value`] の値が複素数の道が読む）
     contour_piece: Option<PieceInfo>,
+    /// 今展開している中身の、外側の複素積分の文字（`#w`・z。値は複素数で、点ごとに積む節の座標にはならない）
+    path_letters: Vec<String>,
     /// 座標を含む積分を、動く跳びで分けた小区間を積分している間だけ true（小区間をもう一度分けない。文書 22 の RC7）
     jump_split: bool,
     /// 相手が 2 成分のベクトルの間だけ true: 2 変数の $\nabla f$ を 2 成分にする（[`Expander::bin_flat`]。文書 25 の FV4）
@@ -3560,7 +3570,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, jump_split: false, flat_gradient: false, moving: Vec::new(),
+            contour_piece: None, path_letters: Vec::new(), jump_split: false, flat_gradient: false, moving: Vec::new(),
         }
     }
 
@@ -7155,16 +7165,7 @@ impl<'a> Expander<'a> {
         if parts.len() > crate::breakpoints::MAX_PARTS {
             return Ok(None);
         }
-        let local = fresh_local(&[lo, hi, &g], "#int");
-        let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
-        let part = |f: crate::functions::Func| Expr::Binder {
-            op: crate::pointwise::integral::OP.into(),
-            var: local.clone(),
-            args: vec![lo.clone(), hi.clone(), Expr::Num(1.0)],
-            body: Box::new(Expr::Call(f, vec![inner.clone()])),
-        };
-        let (re, im) = (part(crate::functions::Func::Re), part(crate::functions::Func::Im));
-        let whole = crate::diff::add(re, crate::diff::mul(im, Expr::Const(crate::parser::Constant::I)));
+        let whole = point_parts(var, lo, hi, &g, 1.0);
         if self.free_names(&whole, "").is_empty() {
             let Ok(p) = crate::eval::Program::compile_with(&whole, &[], self.params) else { return Ok(None) };
             p.used_params().iter().for_each(|n| note_param(n));
@@ -7175,6 +7176,28 @@ impl<'a> Expander<'a> {
         }
         add_note("端が ∞ の複素数の積分は、点ごとに積んだ近似です。誤差を確かめられない点は、値を出さずに描きません");
         Ok(Some(whole))
+    }
+
+    /// 複素平面の経路の片の積分 $\int_a^b f(t)\,dt$ で、積分の文字のほかに決まっていない文字が残るもの
+    /// （コーシーの積分公式 $f(z)=\frac1{2\pi i}\oint\frac{f(w)}{w-z}dw$ の z）。点ごとに適応型で積む。
+    /// 決まった点の和では、極が経路に近い z で値が出ず、経路の上に乗る z で主値を出していた。文字が残らなければ None
+    fn path_point_integral(&mut self, a: &Expr, b: &Expr, f: &Expr) -> Option<Expr> {
+        let var = crate::contour::PATH_VAR;
+        if self.int_depth > 0 || self.limit_sample_depth > 0 || has_integral(f) {
+            return None;
+        }
+        let g = self.scalar(f).ok()?;
+        let names = self.free_names(&g, var);
+        if matches!(g, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) || names.is_empty() || names.iter().any(|n| self.path_letters.contains(n)) {
+            return None;
+        }
+        let mut parts = Vec::new();
+        crate::breakpoints::collect(&g, var, &mut parts);
+        if parts.len() > crate::breakpoints::MAX_PARTS {
+            return None;
+        }
+        add_note("別の文字の残る経路の積分は、点ごとに積んだ近似です。極が経路の上に乗る点など、誤差を確かめられない点は値を出しません");
+        Some(point_parts(var, a, b, &g, 2.0))
     }
 
     /// 座標を含む積分の中身に、根を式で書いて分けられない折れ目・跳びがあれば（[`crate::breakpoints::needs_pointwise`]。
@@ -10111,6 +10134,7 @@ impl<'a> Expander<'a> {
     /// - 点が `z` で、条件が z の等式 1 つ（と不等式）→ 等式の曲線（[`Self::level_path`]）
     /// - 点が `z` で、条件が `a ≤ z ≤ b`（端のどちらかの値が実数でない）→ 線分
     /// - 点が点の並び `[z₀, z₁, …]`（条件なし）→ 折れ線
+    /// - 点が名前（条件なし）で、点の並びの定義 `C = [z₀, z₁, …]` → 折れ線
     /// - 点が名前（条件なし）で、1 変数の関数の定義 `γ(t) = …` → その経路（$0 \le t \le 2\pi$）
     /// - 点が組でない式（`e^(it)`）で、条件が媒介変数の範囲 → 媒介変数の経路
     ///
@@ -10175,6 +10199,8 @@ impl<'a> Expander<'a> {
                         };
                         Ok(Some(c))
                     }
+                    // 点の並び C = [0, 1, 1 + i] の行: その場に並べた折れ線と同じ
+                    Ok(Val::S(list @ Expr::List(..))) => self.complex_path(&list, &[]),
                     Ok(Val::Fn { .. }) => Err(format!("経路 {shown} は、1 変数の関数 {shown}(t) = … で定義してください")),
                     _ if self.defs.get(name).is_none() => Err(format!(
                         "経路 {shown} を、{shown}(t) = … の行で定義するか、下の欄に {{e^{{it}} | 0 ≤ t ≤ 2π}} の形で書いてください"
@@ -10219,6 +10245,27 @@ impl<'a> Expander<'a> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// 積分の文字が `letter`（z か `#w`。[`crate::contour::lettered`]）の経路。`#w` のときは、w を z に、別の z を `#z` にして読み、戻す
+    fn lettered_path(&mut self, vars_e: &Expr, chains: &[Expr], letter: &str) -> Result<Option<crate::contour::Contour>, String> {
+        const OTHER: &str = "#z";
+        let zv = crate::contour::COMPLEX_VAR;
+        let own = letter == zv;
+        let swap = |e: &Expr| if own { e.clone() } else { e.substitute(&|v: &str| if v == letter { Some(Expr::Var(zv.into())) } else { (v == zv).then(|| Expr::Var(OTHER.into())) }) };
+        let (at, conds): (Expr, Vec<Expr>) = (swap(vars_e), chains.iter().map(swap).collect());
+        // 名前の曲線 C: |z| = 1・C = {z ∈ ℂ | |z − 1| + |z + 1| = 4}: 定義の条件を、その場に書いたのと同じに
+        let found = match self.named_level(&at, &conds)? {
+            Some(c) => Some(c),
+            None => self.complex_path(&at, &conds)?,
+        };
+        Ok(found.map(|mut c| {
+            if !own {
+                let back = |e: &mut Expr| *e = e.substitute(&|v: &str| (v == OTHER).then(|| Expr::Var(zv.into())));
+                c.pieces.iter_mut().for_each(|p| [&mut p.gamma, &mut p.dgamma, &mut p.a, &mut p.b].into_iter().for_each(back));
+            }
+            c
+        }))
     }
 
     /// 等式で決めた集合の名前（z の集合か、z の等式だけの (x, y, z) の集合）の経路。ほかの名前（媒介変数の曲線・平面の点の集合）は None
@@ -10304,7 +10351,7 @@ impl<'a> Expander<'a> {
         let pairs = self.condition_pairs(&[zv.to_string(), "x".into(), "y".into()], &rest)?;
         const NAMES: [&str; 2] = ["#x", "#y"];
         let z = add(Expr::Var(NAMES[0].into()), mul(Expr::Const(crate::parser::Constant::I), Expr::Var(NAMES[1].into())));
-        let mut compile = |e: &Expr| -> Result<Program, String> {
+        let compile = |e: &Expr| -> Result<Program, String> {
             // 条件の x・y は z の実部・虚部（|z| = 1, y ≥ 0・x² + y² = 1）
             let e = e.substitute(&|v: &str| match v {
                 "x" => Some(Expr::Var(NAMES[0].into())),
@@ -10359,8 +10406,16 @@ impl<'a> Expander<'a> {
     }
 
     fn contour_integral_inner(&mut self, c: &crate::contour::Contour, body: &Expr, zvar: &str, arc: bool) -> Result<Expr, String> {
+        // 滑らかに閉じた 2 つの経路の 2 重の積分は、等間隔の 2 重の和で（文書 44）
+        if let Some(v) = self.double_contour(c, body, zvar, arc) {
+            mark_numeric();
+            return Ok(complex_constant(v));
+        }
         let z = Expr::Var(zvar.into());
-        let g = match self.val(body)? {
+        self.path_letters.push(zvar.into());
+        let inner = self.val(body);
+        self.path_letters.pop();
+        let g = match inner? {
             Val::S(s) => s,
             Val::Fn { arity: 1, body } => apply_body(&body, &[z]),
             Val::Fn { .. } => return Err(fn_as_value_error(body)),
@@ -10371,6 +10426,9 @@ impl<'a> Expander<'a> {
         // 経路の近く・上の特異点（文書 6 の Z2）: 経路の上の極は誤り、近くの特異点はその点に一番近い t で区間を分ける
         let length = crate::contour::Traced::new(c, self.params).map_or(0.0, |t| t.length);
         let near = self.contour_singularities(c, &g, zvar)?;
+        if near.is_none() {
+            self.fixed_poles(c, &g, zvar)?;
+        }
         let close = near.as_ref().and_then(|v| v.iter().find(|n| n.dist < 1e-2 * length)).map(|n| near_text("z", n));
         // 多価関数を経路に沿って続ける（文書 6 の Z5）。枝の切れ目を通らない（続けた値が主値のまま）なら今までの道
         let cont = self.continuation(c, &g, zvar)?;
@@ -10380,7 +10438,10 @@ impl<'a> Expander<'a> {
             let prev = self.contour_piece.replace(PieceInfo { cuts, gamma: c.pieces[k].gamma.clone(), near: close.clone() });
             let v = match &cont {
                 Some(ct) => self.continued_piece(ct, k, &f, arc),
-                None => self.integral(crate::contour::PATH_VAR, &[a, b], &f),
+                None => match self.path_point_integral(&a, &b, &f) {
+                    Some(v) => Ok(v),
+                    None => self.integral(crate::contour::PATH_VAR, &[a, b], &f),
+                },
             };
             self.contour_piece = prev;
             let v = v?;
@@ -10678,6 +10739,35 @@ impl<'a> Expander<'a> {
         Ok(Some(near))
     }
 
+    /// 中身や経路に別の文字が残るとき、その文字の値によらず経路の上にある極（$\oint_{\lvert w\rvert=1}\frac{dw}{(w-1)(w-z)}$ の 1）を断る。
+    /// 文字に半端な複素数を 2 通り入れて、どちらでも経路の上に極があるかを見る
+    fn fixed_poles(&self, c: &crate::contour::Contour, g: &Expr, zvar: &str) -> Result<(), String> {
+        let mut names = self.free_names(g, zvar);
+        c.pieces.iter().for_each(|p| names.extend(self.free_names(&p.gamma, crate::contour::PATH_VAR)));
+        names.sort();
+        names.dedup();
+        let mut found: Vec<String> = Vec::new();
+        for shift in [0.0, 0.618_033_988_75] {
+            let put = |e: &Expr| {
+                e.substitute(&|v: &str| {
+                    let k = names.iter().position(|n| n == v)? as f64;
+                    Some(complex_constant(num_complex::Complex64::new(0.313_7 + 0.271_8 * k + shift, 0.141_4 + 0.173_2 * k - 0.5 * shift)))
+                })
+            };
+            let mut at = c.clone();
+            at.pieces.iter_mut().for_each(|p| (p.gamma, p.dgamma) = (put(&p.gamma), put(&p.dgamma)));
+            match self.contour_singularities(&at, &put(g), zvar) {
+                Ok(_) => return Ok(()),
+                Err(e) => found.push(e),
+            }
+        }
+        // 場所が文字の値で変わる極（|w − z| = 1 の上の w = z + 1）は、入れてみた値での場所を見せない
+        Err(match found.pop() {
+            Some(e) if found.contains(&e) => e,
+            _ => "経路の上にいつも極があります（場所は、残った文字の値で変わります）。経路の上に極があると、積分は発散します（経路を少しずらしてください）".into(),
+        })
+    }
+
     /// 留数 `@res(z, a) f`（文書 6 の Z3）。値は複素数の定数
     fn residue_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         let [at] = args else { return Err("留数は Res_{z=a} f（@res(z, a) f）の形で書いてください".into()) };
@@ -10744,6 +10834,8 @@ impl<'a> Expander<'a> {
         let mut diffs: Vec<String> = Vec::new();
         // 弧長 |dz| の印 `{absd_z}`（複素数の経路だけ。文書 6 の Z1）
         let mut arc: Option<String> = None;
+        // 別の z がある経路の、積分の文字（[`crate::contour::lettered`]）
+        let mut inner: Option<String> = None;
         for a in &args[1..args.len() - 1] {
             let Expr::Op { op, .. } = a else { continue };
             let Some(m) = op.strip_prefix("mode:") else { continue };
@@ -10758,6 +10850,12 @@ impl<'a> Expander<'a> {
                 diffs.push(d.to_string());
             } else if let Some(d) = m.strip_prefix("absd_") {
                 arc = Some(d.to_string());
+            } else if let Some(d) = m.strip_prefix("inner_") {
+                inner = Some(format!("#{d}"));
+                diffs.push(crate::contour::COMPLEX_VAR.into());
+            } else if let Some(d) = m.strip_prefix("absinner_") {
+                inner = Some(format!("#{d}"));
+                arc = Some(crate::contour::COMPLEX_VAR.into());
             } else {
                 return Err(format!("; の後の {m} は使えません（{{vec}} か {{d_s}} のように書いてください）"));
             }
@@ -10778,18 +10876,28 @@ impl<'a> Expander<'a> {
         if let Some((zv, is_arc)) = complex_mark {
             if zv == crate::contour::COMPLEX_VAR {
                 let turned = |c: crate::contour::Contour| if rev { c.reversed() } else { c };
-                // 名前の曲線 C: |z| = 1・C = {z ∈ ℂ | |z − 1| + |z + 1| = 4}: 定義の条件を、その場に書いたのと同じに
-                if let Some(c) = self.named_level(vars_e, &chains)? {
+                let zv = inner.unwrap_or(zv);
+                if let Some(c) = self.lettered_path(vars_e, &chains, &zv)? {
                     return self.contour_integral(&turned(c), body, &zv, is_arc);
                 }
-                if let Some(c) = self.complex_path(vars_e, &chains)? {
-                    return self.contour_integral(&turned(c), body, &zv, is_arc);
+                // 経路でない集合の名前（数直線の区間の和 C = [0, 1] ∪ [2, 3] など）: 名前の集合の点の上の積分
+                if let (Expr::Var(name), true) = (vars_e, chains.is_empty()) {
+                    if set_def(name).is_some() {
+                        let point = |n: &[&str]| Expr::Tuple(n.iter().map(|v| Expr::Var((*v).to_string())).collect());
+                        let here = Expr::Cond(Box::new(crate::parser::Formula::In(point(&["x", "y"]), crate::parser::SetE::Named(name.clone()))));
+                        // d の文字は、数直線の座標 x に
+                        let body = body.substitute(&|v: &str| (v == zv).then(|| Expr::Var("x".into())));
+                        let marks = rev.then(|| Expr::Op { op: "mode:rev".into(), args: Vec::new() });
+                        let d = Expr::Op { op: format!("mode:{}", if is_arc { "absd_x" } else { "d_x" }), args: Vec::new() };
+                        let args: Vec<Expr> = [point(&["x", "y"]), here, d].into_iter().chain(marks).chain([body]).collect();
+                        return self.region_integral(&args);
+                    }
                 }
                 // 平面の曲線 x² + y² = 1 の上の f(z) dz: z = x + iy。z の出てこない等式 1 つだけの範囲は、空間では曲面なので、
                 // dz の積分としてはほかの読みが無い
                 let coords = matches!(vars_e, Expr::Tuple(v) if v.len() >= 2 && ["x", "y"].iter().zip(v).all(|(n, e)| matches!(e, Expr::Var(w) if w == n)));
                 let eqs = chains.iter().filter(|c| matches!(c, Expr::Op { op, .. } if op == "rel:=")).count();
-                if coords && eqs == 1 && !chains.iter().any(|c| c.uses_var(&zv)) {
+                if coords && eqs == 1 && !chains.iter().any(|c| c.uses_var(crate::contour::COMPLEX_VAR)) {
                     if let Some(c) = self.level_path(&chains)? {
                         add_note("z = x + iy と読みました");
                         return self.contour_integral(&turned(c), body, &zv, is_arc);
@@ -14459,4 +14567,18 @@ impl Candidates {
             }
         }
     }
+}
+
+/// 複素数の中身の積分 $\int_{lo}^{hi} g\,dt$ を、点ごとに積む節の組 $\int\operatorname{Re}g + i\int\operatorname{Im}g$ にする（`kind` は [`crate::pointwise::integral`] の 3 つ目の引数）
+fn point_parts(var: &str, lo: &Expr, hi: &Expr, g: &Expr, kind: f64) -> Expr {
+    use crate::functions::Func;
+    let local = fresh_local(&[lo, hi, g], "#int");
+    let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
+    let part = |f: Func| Expr::Binder {
+        op: crate::pointwise::integral::OP.into(),
+        var: local.clone(),
+        args: vec![lo.clone(), hi.clone(), Expr::Num(kind)],
+        body: Box::new(Expr::Call(f, vec![inner.clone()])),
+    };
+    crate::diff::add(part(Func::Re), crate::diff::mul(part(Func::Im), Expr::Const(crate::parser::Constant::I)))
 }
