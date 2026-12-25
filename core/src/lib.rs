@@ -2113,6 +2113,8 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
     exact::convert::set_written(written);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
     let r = match &installed {
+        // x ∈ ℝ^n のある一覧の |x| = 1 は、球面の式。数の方程式として解かない（前は「x = ±1」と出た）
+        Ok(_) if numbered::reads(&rows[0], &params) => return ExactResult { status: 0, reason: "x は座標のベクトルです".into(), ..Default::default() },
         Ok(_) => exact::evaluate_with(&rows[0], &params, limit),
         Err(e) => return ExactResult { status: 4, reason: e.clone(), ..Default::default() },
     };
@@ -3124,6 +3126,8 @@ fn plot_body(
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
     // 曲面の法線・主方向・平行移動（文書 30 の DF6。面を作った後に重ねる）
     let surface_view = Some(views::settings()).filter(|s| !poi_only && views::surface_geometry::wanted(s));
+    // 影の色分け（⚙「隠れた成分の値で色を付ける」）
+    let hidden_color = views::settings().on("hiddenColor", false);
     drop(views_entered);
     // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
     let series_used = expand::take_series_stage();
@@ -3643,7 +3647,7 @@ fn plot_body(
         }
     }
     // 影の色分け: 4 成分以上の点の曲線・曲面・立体を、表示していない座標（1 つ目）の値の色で塗る（⚙「隠れた成分の値で色を付ける」）
-    let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && views::settings().on("hiddenColor", false) && color_by_hidden(&plot, &mut built, &space);
+    let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && hidden_color && color_by_hidden(&plot, &mut built, &space);
     // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
     // リーマン面の位相は R3 で出す（今は測らない）
     let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 || riemann_drawn {
@@ -3977,7 +3981,7 @@ fn plot_body(
     let mut extra = built.extra;
     // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
     let mut section_note = String::new();
-    if coord.is_none() && inner.indices.is_empty() && inner.positions.len() <= 9 {
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 {
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat) {
             section_note = note;
             if let Some(p) = point.filter(|_| inner.positions.is_empty() && extra.is_empty()) {

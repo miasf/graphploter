@@ -65,7 +65,8 @@ fn taken(name: &str, lines: &[&str], params: &Params) -> bool {
             if s.tok(end) == Some(&Tok::LParen) {
                 end = s.close(end).map_or(end, |e| e + 1);
             }
-            matches!(s.tok(end), Some(Tok::Rel(crate::parser::Rel::Eq) | Tok::Sym('∼' | '⇔' | '∈' | '⊆' | '⊂')))
+            // e_2∈A は、e の宣言でなく所属の文
+            matches!(s.tok(end), Some(Tok::Rel(crate::parser::Rel::Eq) | Tok::Sym('∼' | '⇔' | '⊆' | '⊂'))) || v == name && end == 1 && s.tok(end) == Some(&Tok::Sym('∈'))
         })
         // 中置の関係 a R b
         || lines.iter().any(|l| l.contains('⇔') && Scan::new(l).is_some_and(|s| s.uses(name).any(|k| k > 0 && matches!(s.tok(k - 1), Some(Tok::Var(_))))))
@@ -145,7 +146,8 @@ fn lettered(s: &Scan, k: usize) -> bool {
 
 /// 外積・⊕・群など、$e_i$ がほかの物の元になる一覧か
 fn other_units(lines: &[&str]) -> bool {
-    lines.iter().any(|l| ["∧", "⊗", "⊕", "⊙", "∨", "{Lambda}", "{Cl}", "@exterior", "@ring", "@group", "@operator", "@axiom", "{SB}", "{SV}"].iter().any(|w| l.contains(w)))
+    // 集合の条件の「かつ」⦃…∣(1<=i<=4)∧(i≠j)⦄ は、外積ではない
+    lines.iter().map(|l| if l.contains('⦃') { l.split('∣').next().unwrap_or(l) } else { l }).any(|l| ["∧", "⊗", "⊕", "⊙", "∨", "{Lambda}", "{Cl}", "@exterior", "@ring", "@group", "@operator", "@axiom", "{SB}", "{SV}"].iter().any(|w| l.contains(w)))
 }
 
 /// 組の字句（関数・命令・名前の引数でない、カンマのある丸括弧）の成分の数と、行列の行の数の最大。`matrices` は行列の名前（`M(1,0)` は積）
@@ -444,10 +446,11 @@ fn listed(text: &str, params: &Params, units: bool) -> Result<Option<String>, St
     for open in (0..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Sym('⦃'))) {
         let Some(close) = s.close(open) else { continue };
         let inside = |f: &dyn Fn(&Tok) -> bool| (open + 1..close).any(|k| s.tok(k).is_some_and(f));
-        if inside(&|t| *t == Tok::Sym('⦃')) {
+        let bar = inside(&|t| *t == Tok::Sym('∣'));
+        // 番号の範囲 k∈⦃1,2,4⦄ のほかは、集合の集合
+        if !bar && inside(&|t| *t == Tok::Sym('⦃')) {
             continue;
         }
-        let bar = inside(&|t| *t == Tok::Sym('∣'));
         let sign = inside(&|t| matches!(t, Tok::PlusMinus | Tok::MinusPlus));
         let items = if bar {
             if !units {
@@ -457,7 +460,7 @@ fn listed(text: &str, params: &Params, units: bool) -> Result<Option<String>, St
                 Some(v) => v,
                 None => continue,
             }
-        } else if sign && !inside(&|t| matches!(t, Tok::Rel(_))) {
+        } else if sign && !inside(&|t| matches!(t, Tok::Rel(_) | Tok::Ellipsis)) {
             s.arguments(open, close)
         } else {
             continue;

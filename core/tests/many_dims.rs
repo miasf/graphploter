@@ -39,6 +39,8 @@ struct Seen {
     /// 描いた点・線の頂点と、分野ごとの絵のデータの数
     drawn: usize,
     positions: Vec<f32>,
+    /// 頂点の値（色）。頂点ごとに 3 つの並びの 1 つ目
+    values: Vec<f32>,
 }
 
 fn page(rows: &[&str]) -> Page {
@@ -116,6 +118,7 @@ impl Page {
         )
         .unwrap_or_else(|_| panic!("{src} が描けない"));
         let (pos, idx) = (r.positions(), r.indices());
+        let values = r.complex_values();
         let extra = r.take_extra();
         let scene = r.take_scene_data();
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -147,7 +150,7 @@ impl Page {
             });
             volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
         }
-        Seen { kind: r.kind(), lo, hi, volume, triangles: idx.len() / 3, drawn, positions: pos }
+        Seen { kind: r.kind(), lo, hi, volume, triangles: idx.len() / 3, drawn, positions: pos, values }
     }
 }
 
@@ -223,6 +226,11 @@ fn other_meanings_of_x_are_kept() {
     }
     let e = page(&["x_1+x_2=1"]).param("x1", 2.0).kind().unwrap_err();
     assert!(e.contains("x2"), "{e}");
+    // 宣言した一覧の x_1 = 0.5 は、スライダーでなく超平面。ほかの行の x₁ も座標のまま
+    let rows = ["x∈ℝ^(4)", "x_1=0.5"];
+    let s = page(&rows).draw();
+    assert!((s.lo[0] - 0.5).abs() < 1e-6 && (s.hi[0] - 0.5).abs() < 1e-6 && s.hi[1] > 2.9, "{s:?}");
+    same("ほかの行", &page(&["x∈ℝ^(4)", "x_1=0.5", "x_1+x_2=1"]).draw(), &page(&["x+y=1"]).draw());
     // 宣言があっても、x がふつうの座標の行は変わらない
     for plain in ["y=x^(2)", "x=1", "y=abs(x)"] {
         same(plain, &page(&["x∈ℝ^(4)", plain]).draw(), &page(&[plain]).draw());
@@ -320,10 +328,9 @@ fn the_shadow_of_the_sphere_is_a_full_ball() {
     let rows = ["(cos t_1,sin t_1 cos t_2,sin t_1 sin t_2 cos t_3,sin t_1 sin t_2 sin t_3)"];
     let mut p = page(&rows);
     p.t = [0.0, std::f64::consts::TAU];
-    let s = p.draw();
-    near("影の半径", s.hi[0], 1.0, 1e-3);
-    let inner = s.positions.chunks_exact(3).filter(|p| p.iter().map(|c| c * c).sum::<f32>() < 0.25).count();
-    assert!(inner > 0, "影の中身の点が無い");
+    near("影の半径", p.draw().hi[0], 1.0, 1e-3);
+    let ball = p.flags(OUTLINE).draw();
+    near("影は詰まった球", ball.volume, 4.0 / 3.0 * std::f64::consts::PI, 0.05);
     let cut = page(&["x^(2)+y^(2)+z^(2)+w^(2)=1"]).w(0.6).draw();
     assert!(cut.positions.chunks_exact(3).all(|p| (p.iter().map(|c| c * c).sum::<f32>().sqrt() - 0.8).abs() < 1e-2), "断面は球面だけ");
 }
@@ -405,6 +412,18 @@ fn curves_with_four_components_show_the_rest_as_color() {
     let colored = p.clone().set("hiddenColor=true").draw();
     assert!(colored.kind.contains("色は w の値: 紫 −2 〜 黄 2"), "{}", colored.kind);
     same("色を付けても形は同じ", &plain, &colored);
+    assert!(plain.values.is_empty());
+    // 点ごとの値が、本当に w = 2 sin 2t か（x = cos t, y = sin t から 2 sin 2t = 4xy）
+    assert_eq!(colored.values.len(), colored.positions.len());
+    for (p, v) in colored.positions.chunks_exact(3).zip(colored.values.chunks_exact(3)) {
+        assert!((v[0] - 4.0 * p[0] * p[1]).abs() < 1e-4, "{p:?} の値 {v:?}");
+    }
+    // 曲面も: (cos u, sin u, cos v, sin v) の w = sin v は z² + w² = 1
+    let mut torus = page(&["(cos u,sin u,cos v,sin v)"]).set("hiddenColor=true");
+    torus.t = [0.0, std::f64::consts::TAU];
+    let s = torus.draw();
+    assert_eq!(s.values.len(), s.positions.len());
+    assert!(s.positions.chunks_exact(3).zip(s.values.chunks_exact(3)).all(|(p, v)| (p[2] * p[2] + v[0] * v[0] - 1.0).abs() < 1e-4));
     // 回した後の w の値: xw を 90° 回すと、w は元の x（−1〜1）
     let turned = p.clone().turn(90.0).set("hiddenColor=true").draw();
     assert!(turned.kind.contains("紫 −1 〜 黄 1"), "{}", turned.kind);
@@ -439,6 +458,8 @@ fn unit_vectors_and_vertices_are_points() {
         let named = page(&[&format!("A={s}"), "A"]).typed().draw();
         assert!(named.drawn == n, "A={s}: {}", named.kind);
     }
+    // 条件の「かつ」は外積ではない。番号の条件を変えても
+    assert_eq!(page(&["⦃e_(i)+e_(j)∣(1<=i)∧(i<j)∧(j<=5)⦄"]).typed().dims(5).draw().drawn, 10);
     // スライダーは点に残る
     let p = page(&["⦃a e_(i)∣1<=i<=4⦄"]).typed();
     near("a = 2", p.clone().param("a", 2.0).draw().hi[0], 2.0, 1e-6);
@@ -463,6 +484,25 @@ fn too_many_points_are_refused_with_the_count() {
     // 次元が足りなければ、点の数と、要る次元を言う
     let k = page(&["⦃±e_(i)∣1<=i<=4⦄"]).typed().dims(3).kind().unwrap();
     assert!(k.contains("8 個の点") && k.contains("次元を 4 にしてください"), "{k}");
+}
+
+/// 前から読めていた書き方（クラウドの全体のテストで、読み替えが先に取ってしまったもの）
+#[test]
+fn earlier_readings_are_not_taken() {
+    // 終わりの無い列挙の ±
+    assert!(page(&["A=(⦃0,±1,±2,…⦄)", "-7∈A"]).kind().unwrap().contains("（真）"));
+    // 微分方程式の状態 x₁・微分形式 dx₁
+    assert!(page(&["x_1'=-@sum(k,1,2) x_(k),x_2'=1"]).kind().unwrap_err().contains("添字"));
+    assert!(page(&["@intset([0,1]^(4); {form})(dx_1∧dx_2)"]).kind().unwrap_err().contains("範囲は 4 次元"));
+}
+
+#[test]
+fn a_vector_equation_is_not_solved_as_a_number() {
+    let solved = |src: &str, defs: &str| graph_core::exact_eval(src, defs, "", &[], "", 0.0).latex();
+    assert!(solved("abs(x)=1", "abs(x)=1").contains("1"), "宣言が無ければ、数の方程式");
+    for src in ["abs(x)=1", "abs(x)^(2)=1", "x_1=1"] {
+        assert_eq!(solved(src, &format!("x∈ℝ^(4)\n{src}")), "", "{src}");
+    }
 }
 
 #[test]

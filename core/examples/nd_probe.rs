@@ -4,7 +4,7 @@
 //!
 //! 1 行に 1 つ、エンジンの文。ほかの行の定義は `;;` で区切って前に置く。`$a=0.5` はスライダーの値。
 //! `%dims=4`・`%slice=0,0,0,0.6`・`%rot=xw:20,yz:5`（度）・`%half=2.5`・`%flags=65536`（ビット 15 は外側の境界、16 は断面）・
-//! `%t=-1,1`（媒介変数 t, u, v, t1…t6 の範囲）・`%set=鍵=値`（⚙）・`%flat`（2D の投影）
+//! `%t=-1,1`（媒介変数 t, u, v, t1…t6 の範囲）・`%set=鍵=値`（⚙）・`%flat`（2D の投影）・`%range=3:-1,1`（座標 3 = w を −1〜1 の範囲で重ねる）
 
 use graph_core::equation::{coord_index, rot_dims, Space};
 use graph_core::eval::Params;
@@ -24,6 +24,7 @@ fn main() {
 fn one(line: &str) {
     let (mut dims, mut half, mut flags, mut flat) = (4usize, 3.0f64, 0u32, false);
     let (mut slice, mut rot, mut t) = (Vec::new(), Vec::new(), [0.0, std::f64::consts::TAU]);
+    let mut stacked: Vec<(usize, f64, f64)> = Vec::new();
     let (mut rows, mut settings, mut names, mut values) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let numbers = |s: &str| s.split(',').map(|v| v.parse::<f64>().expect("数")).collect::<Vec<_>>();
     for r in line.split(";;") {
@@ -34,6 +35,10 @@ fn one(line: &str) {
                 ("flags", v) => flags = v.parse().expect("ビット"),
                 ("slice", v) => slice = numbers(v),
                 ("t", v) => t = [numbers(v)[0], numbers(v)[1]],
+                ("range", v) => {
+                    let (k, r) = v.split_once(':').expect("座標:範囲");
+                    stacked.push((k.parse().expect("座標の番号"), numbers(r)[0], numbers(r)[1]));
+                }
                 ("flat", _) => flat = true,
                 ("set", v) => settings.push(v.to_string()),
                 ("rot", v) => rot = v.split(',').map(|p| p.split_once(':').map(|(a, d)| (a.to_string(), d.parse::<f64>().expect("角度"))).expect("組:角度")).collect(),
@@ -76,12 +81,16 @@ fn one(line: &str) {
         }
         drop(kept);
     }
+    let mut spread = vec![f64::NAN; 2 * dims];
+    for (k, a, b) in stacked {
+        (spread[2 * k], spread[2 * k + 1]) = (a, b);
+    }
     let ranges: Vec<f64> = (0..9).flat_map(|_| t).collect();
     let out = std::panic::catch_unwind(|| {
         definitions(&defs);
         view_settings(&text);
         plot(
-            &src, &view, 100, 60, "t,u,v,t1,t2,t3,t4,t5,t6", &ranges, &names.join(","), &values, "", dims as u32, &[0, 1, 2], &slice, &vec![f64::NAN; 2 * dims], "", &[], 16,
+            &src, &view, 100, 60, "t,u,v,t1,t2,t3,t4,t5,t6", &ranges, &names.join(","), &values, "", dims as u32, &[0, 1, 2], &slice, &spread, "", &[], 16,
             &angles, &vec![0.0; m], 0.0, 0, false, flat, 1, false, flags,
         )
     });

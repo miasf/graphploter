@@ -3669,7 +3669,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           },
           { latex: String.raw`\max(|x|,|y|,|z+1.4|,|w|)=1`, options: { color: '#fa7e19', opacity: 0.85 } },
         ],
-        view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.6, play: XW },
+        view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.6 },
       },
       {
         label: '5 次元の球と多面体を番号の座標で — |x₁|ᵖ + … + |x₅|ᵖ = 1 の切り口。p = 1 で正軸体、p = 2 で球、p が大きいと立方体に近づく（p の ▶ と、w・w₂ のスライダーで動かす）',

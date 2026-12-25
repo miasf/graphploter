@@ -74,12 +74,14 @@ fn taken(source: &str, lines: &[&str], params: &Params) -> bool {
     if params.keys().any(|k| k == "x" || numbered(k).is_some()) {
         return true;
     }
+    // x ∈ ℝ^n と宣言した一覧の x_1 = 2 は、x₁ の値でなく、座標の条件（超平面）
+    let declared = lines.iter().any(|l| declaration(l, params).is_some());
     let defines = |line: &&str| -> bool {
         let Some(s) = Scan::new(line) else { return false };
         let Some(Tok::Var(v)) = s.tok(0) else { return false };
         let head = match s.tok(1) {
             _ if v == "x" && s.tok(1) == Some(&Tok::Sub) => s.close(2).map_or(1, |e| e + 1),
-            _ if v == "x" || numbered(v).is_some() => 1,
+            _ if v == "x" || numbered(v).is_some() && !declared => 1,
             _ => return false,
         };
         // x_1=x_2 は、右に番号の付いた x がまだ残っているので、x₁ の値を決めていない
@@ -117,7 +119,14 @@ fn uses(s: &Scan) -> Option<Uses> {
         return None;
     }
     for k in 0..s.len_tokens() {
+        // 微分方程式 x_1'=x_2・微分形式 dx_1∧dx_2 の x₁ は、座標でない
+        if s.tok(k) == Some(&Tok::Prime) {
+            return None;
+        }
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        if (v == "x" || numbered(v).is_some()) && k > 0 && s.tok(k - 1) == Some(&Tok::Var("d".into())) {
+            return None;
+        }
         if v == "x" {
             if s.tok(k + 1) == Some(&Tok::Sub) {
                 out.numbered = true;
@@ -390,6 +399,23 @@ pub(crate) fn declared(source: &str, params: &Params, read: &dyn Fn(&str) -> Res
         crate::expand::note_params(&[name.clone()]);
     }
     Some(compiled(&text, Some(n), params, read).inspect(|_| explain(n)))
+}
+
+/// 一覧の宣言 $x\in\mathbb R^n$ のために、行 `source` の x をベクトルと読むか（宣言の行そのものも）
+pub(crate) fn reads(source: &str, params: &Params) -> bool {
+    if !source.contains('x') {
+        return false;
+    }
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    if declaration(source, params).is_some() {
+        return !taken(source, &lines, params);
+    }
+    let own = trailing(source, params);
+    let text = own.as_ref().map_or(source, |t| &t.0);
+    (own.is_some() || lines.iter().any(|l| declaration(l, params).is_some()))
+        && Scan::new(text).and_then(|s| uses(&s)).is_some_and(|u| u.numbered || u.vector)
+        && !taken(source, &lines, params)
 }
 
 /// 今までの道で誤りになった行 `source`（誤りの文は `err`）が、番号の座標の行・宣言の行なら読む。ほかは元の誤りのまま

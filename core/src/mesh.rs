@@ -10907,7 +10907,8 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
     let Some((m, grid)) = &shape.grid else {
         // 曲線: 点をそのまま並べる（NaN は線の切れ目として残る）
         let positions = (0..count).flat_map(|k| crate::origin::p32(to3(k))).collect();
-        return Mesh { positions, ..Default::default() };
+        // 頂点の値（影の色分け）も、点の並びのまま
+        return Mesh { positions, complex: shape.complex.clone(), ..Default::default() };
     };
 
     // 表示範囲から大きく外れた点（無限大の近くなど）は省く。はみ出た部分は描画側で切り落とす。
