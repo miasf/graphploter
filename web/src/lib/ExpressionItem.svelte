@@ -1917,7 +1917,7 @@
           {:else if behavior.kind === 'oscillating'}
             振動{#if result.cycle}（{cycleText(result.cycle)}）{/if}
           {:else}
-            判定できません
+            数値では判定できません
           {/if}
         </dd>
       {/snippet}

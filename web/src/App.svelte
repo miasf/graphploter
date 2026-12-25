@@ -470,8 +470,9 @@
     const written = writtenSliders()
     const key = JSON.stringify([source, defs, names, values, written])
     if (item.exactKey === key) return
-    // 古い厳密値は、式が変わった時点で消す（違う式の厳密値を見せない）
+    // 古い厳密値は、式が変わった時点で消す（違う式の厳密値を見せない）。計算中の前の頼みも、届いたら捨てる（▶ の間に遅れて届くと、前の値が残った）
     item.exact = undefined
+    item.exactKey = undefined
     if (pointerOnControl) return
     exactTimers.set(
       item.id,
