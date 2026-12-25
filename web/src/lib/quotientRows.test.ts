@@ -1,6 +1,6 @@
 // ほかの行の読み方を決める行（はり合わせ・商・商の上の写像）の見分け（文書 42 の ST7）と、違う類 [a]≠[b] の変換
 import { latexToSetText, latexToText } from './latex.ts'
-import { isCompanionRow, isRangeRow, readsCompanions, readsRanges } from './views/quotientRows.ts'
+import { isCompanionRow, isRangeRow, readsCompanions, readsRanges, pathOfRange } from './views/quotientRows.ts'
 
 const R = String.raw
 let failures = 0
@@ -60,6 +60,18 @@ const class2 = R`\left[\frac13\right]_{\mathbb{R}/\mathbb{Z}}`
 check('違う類', latexToText(`${class1}\\ne${class2}`).replace(/\s+/g, ''), '[((1)/(2))]_(ℝ/ℤ)≠[((1)/(3))]_(ℝ/ℤ)')
 check('違う類 \\neq', latexToText(`${class1}\\neq ${class2}`).replace(/\s+/g, ''), '[((1)/(2))]_(ℝ/ℤ)≠[((1)/(3))]_(ℝ/ℤ)')
 check('同じ類', latexToText(`${class1}=${class2}`).replace(/\s+/g, ''), '[((1)/(2))]_(ℝ/ℤ)=[((1)/(3))]_(ℝ/ℤ)')
+
+// 範囲の行を使っている経路: C(t)=… と、C の上の積分が両方あるときだけ
+for (const [rows, want] of [
+  [['C(t)=(1+i)t', '@intset(C; {d_z})(conj(z))'], 'C'],
+  [['{gamma} (t)=e^(it)', '@intset({gamma}; {d_z})(1)'], '{gamma}'],
+  [['C(t)=(t,t^2)', '@intset((x,y),(x,y)∈C; {d_s})(x)'], 'C'],
+  [['C(t)=(1+i)t'], null],
+  [['C(s)=(1+i)s', '@intset(C; {d_z})(1)'], null],
+  [['C(t)=t', '@intset(D; {d_z})(1)', null], null],
+] as const)
+  check(`範囲の経路 ${rows.join(' ; ')}`, pathOfRange('0<=t<=1', [...rows]), want)
+check('範囲でない行', pathOfRange('x=1', ['C(t)=t', '@intset(C; {d_z})(1)']), null)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('quotientRows: すべて成功')

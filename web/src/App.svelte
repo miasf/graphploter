@@ -37,7 +37,7 @@
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
-  import { isCompanionRow, isRangeRow, readsCompanions, readsRanges } from './lib/views/quotientRows'
+  import { isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -3672,7 +3672,11 @@
 
   /** はり合わせ・商の行（views/quotientRows.ts）の、最後に渡した文。変わったら、角括弧・∼ のある行を計算し直す */
   const lastCompanion = new Map<number, string>()
+  /** 範囲だけの行（0 ≤ t ≤ 1）ごとの、最後に見た経路の名前。経路や積分の行が変わったら、範囲の行の文を直す */
+  const rangePaths = new Map<number, string | null>()
+  const rangePathOf = (item: PlotItem) => pathOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
   function noteCompanion(item: PlotItem, source: string | null) {
+    for (const it of items) if (it !== item && rangePaths.has(it.id) && rangePaths.get(it.id) !== rangePathOf(it)) schedule(it, 0)
     const range = isRangeRow(source)
     const now = range || isCompanionRow(source) ? source : null
     const before = lastCompanion.get(item.id) ?? null
@@ -4513,12 +4517,22 @@
       item.directional = undefined
       item.contour = undefined
       item.info = undefined
+      const path = rangePathOf(item)
+      rangePaths.set(item.id, path)
+      if (path !== null) {
+        item.error = undefined
+        item.rangeSliders = undefined
+        item.usedParams = []
+        item.info = `経路 ${prettyName(path.replace(/[{}]/g, ''))}(${pendingSliders.map((s) => prettyName(s.name)).join(', ')}) の範囲（この経路の上の積分が使っています）`
+        return
+      }
       const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
       item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
       item.rangeSliders = pendingSliders
       return
     }
     item.rangeSliders = undefined
+    rangePaths.delete(item.id)
     const token = (latest.get(item.id) ?? 0) + 1
     latest.set(item.id, token)
     item.stale = false

@@ -21,6 +21,18 @@ export function isRangeRow(source: string | null): boolean {
   return source !== null && RANGE.test(source)
 }
 
+/** 範囲だけの行 `range` を使っている経路の名前（計算エンジンの式の文で、別の行に C(t)=… と、C の上の積分があるとき）。無ければ null */
+export function pathOfRange(range: string | null, others: (string | null)[]): string | null {
+  const letter = /<=?\s*([^<>=]+?)\s*<=?/.exec(range ?? '')?.[1]
+  if (!letter || !isRangeRow(range)) return null
+  for (const row of others) {
+    const head = /^\s*([A-Za-z](?:_\w+)?|\{\w+\}(?:_\w+)?)\s*\(\s*([^()=,]+?)\s*\)\s*=/.exec(row ?? '')
+    if (!head || head[2] !== letter) continue
+    if (others.some((o) => o !== null && (o.includes(`@intset(${head[1]};`) || (o.includes('@intset(') && o.includes(`∈${head[1]};`))))) return head[1]
+  }
+  return null
+}
+
 /** 経路の範囲の行を使いうる行か（LaTeX） */
 export function readsRanges(latex: string): boolean {
   return /\\o?int(?![A-Za-z])|\\ind(?![A-Za-z])/.test(latex)
