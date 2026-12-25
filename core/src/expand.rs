@@ -1747,6 +1747,7 @@ pub(crate) fn sequence_terms(head: &SequenceHead, from: i64, to: i64, params: &P
     let mut out = Vec::new();
     let mut first_missing = None;
     let mut has_calculated_term = false;
+    let mut undefined = Vec::new();
     for k in indices.into_iter().take(MAX_TERMS) {
         let initial = params.contains_key(&format!("{}{k}", head.name));
         let rule = seq.rules.iter().find(|r| r.index.parameter(k).is_some());
@@ -1766,8 +1767,15 @@ pub(crate) fn sequence_terms(head: &SequenceHead, from: i64, to: i64, params: &P
             Err(e) => return Err(e),
         };
         let Some(value) = x.numeric_value(&e) else { return Ok(None) };
+        if value.re.is_nan() && !initial && x.term_body(&(head.name.clone(), k), &(head.name.clone(), k)).is_ok_and(|b| matches!(b, Expr::Num(v) if v.is_nan())) {
+            undefined.push(k);
+        }
         out.push((k, value));
         has_calculated_term |= !initial;
+    }
+    if !undefined.is_empty() {
+        let var = head.index.var.trim_matches(['{', '}']);
+        add_note(&format!("{var} = {} の項は、0 で割る式になって決まらないので描いていません", index_list(&undefined)));
     }
     if let Some(error) = first_missing {
         if !has_calculated_term {
@@ -2735,6 +2743,40 @@ fn vector_derivative(op: &str, v: &Expr, coords: &[String]) -> Result<Expr, Stri
         }
         _ => return Err(format!("{name} は 2 成分か 3 成分のベクトル場 (P, Q, R) に使ってください")),
     })
+}
+
+/// 式の中に、数だけでできた 0 の分母があるか（場合分け・Σ など、使わないかもしれない所の中は見ない）
+fn divides_by_zero(e: &Expr) -> bool {
+    fn number(e: &Expr) -> Option<f64> {
+        Some(match e {
+            Expr::Num(v) => *v,
+            Expr::Neg(a) => -number(a)?,
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (number(a)?, number(b)?);
+                match op {
+                    BinOp::Add => a + b,
+                    BinOp::Sub => a - b,
+                    BinOp::Mul => a * b,
+                    BinOp::Div => a / b,
+                    BinOp::Pow => a.powf(b),
+                }
+            }
+            _ => return None,
+        })
+    }
+    match e {
+        Expr::Bin(BinOp::Div, a, b) => number(b) == Some(0.0) || divides_by_zero(a) || divides_by_zero(b),
+        Expr::Bin(_, a, b) => divides_by_zero(a) || divides_by_zero(b),
+        Expr::Neg(a) => divides_by_zero(a),
+        Expr::Call(f, args) if *f != Func::Piece => args.iter().any(divides_by_zero),
+        _ => false,
+    }
+}
+
+/// 添字の値の並びの文（`0`・`0, 3`。多ければ初めの 3 つと個数）
+fn index_list(ks: &[i64]) -> String {
+    let shown: Vec<String> = ks.iter().take(3).map(i64::to_string).collect();
+    if ks.len() > 3 { format!("{} など {} 個", shown.join(", "), ks.len()) } else { shown.join(", ") }
 }
 
 /// ∇・∇·・∇×・Δ の演算子か
@@ -4542,7 +4584,9 @@ impl<'a> Expander<'a> {
                 return Err(missing(i64::from(root.0 == *name && root.1 > 0 && rule.index.step.unsigned_abs() == 1)));
             }
         }
-        Ok(rule.body.substitute(&|v| (v == rule.index.var).then_some(Expr::Num(n as f64))))
+        let body = rule.body.substitute(&|v| (v == rule.index.var).then_some(Expr::Num(n as f64)));
+        // 0 で割る番号の項は決まらない。∞ として計算を続けると、$(1+\frac1m)^m$ の m = 0 が ∞⁰ = 1、$e^{-1/m}$ が 0 と、値があるように見える
+        Ok(if divides_by_zero(&body) { Expr::Num(f64::NAN) } else { body })
     }
 
     /// 成分が全部実数の組・行列なら、成分を数にしたもの
