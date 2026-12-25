@@ -21,7 +21,7 @@ const check = (name: string, got: unknown, want: unknown) => {
 }
 
 // 1. 文の表
-const read = (name: string): string[] => readFileSync(new URL(`../../../core/tests/data/${name}`, import.meta.url), 'utf8').split('\n')
+const read = (name: string): string[] => readFileSync(new URL(`../../../core/tests/data/${name}`, import.meta.url), 'utf8').split(/\r?\n/)
 const rows = read('linear_theorems.tsv').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t'))
 const texts = read('linear_theorems.txt').filter((l) => l)
 check('行の数', texts.length, rows.length)

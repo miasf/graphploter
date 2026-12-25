@@ -29,6 +29,25 @@ pub(super) enum Sign {
     Tensor,
     /// 双対の基底 $e^1\wedge e^2$
     Dual,
+    /// 並べて書いた、クリフォードの積 $e_1e_2$
+    Product(Names),
+}
+
+/// クリフォード代数の生成元の書き方（行に書いてあった名前）
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(in crate::exterior) struct Names {
+    pub plain: &'static str,
+    pub latex: &'static str,
+    /// 初めの番号（$\gamma_0$ からなら 0）
+    pub first: usize,
+    /// $i^2=j^2=k^2=ijk=-1$ の 3 文字（説明の字と LaTeX）
+    pub triple: Option<[(&'static str, &'static str); 3]>,
+    /// 3 つ目の文字が $-e_1e_2$ か
+    pub minus: bool,
+}
+
+impl Names {
+    pub const E: Names = Names { plain: "e", latex: "e", first: 1, triple: None, minus: false };
 }
 
 /// ⊗ でつなぐか
@@ -69,6 +88,8 @@ impl Style {
             (Letter::Choose(x), Style::Engine) => format!("nCr({},{})", self.coef(s, &x.0), self.coef(s, &x.1)),
             (Letter::Two(x), Style::Latex) => format!("2^{{{}}}", self.coef(s, x)),
             (Letter::Two(x), _) => format!("2^({})", self.coef(s, x)),
+            (Letter::Inverse(x), Style::Latex) => format!("\\frac{{1}}{{{}}}", self.coef(s, x)),
+            (Letter::Inverse(x), _) => format!("(1/({}))", self.coef(s, x)),
             (Letter::Named(n), Style::Engine) => crate::views::written(n),
             (Letter::Named(n), Style::Latex) => crate::axioms::latex_name(n),
             (Letter::Named(n), Style::Plain) => crate::expand::screen_name(n),
@@ -140,6 +161,18 @@ impl Style {
     /// 基底の 1 つ $e_1\wedge e_3$（空なら空の文）
     pub fn basis(self, key: &[usize], sign: impl Into<Sign>) -> String {
         let sign = sign.into();
+        if let Sign::Product(n) = sign {
+            let latex = self != Style::Plain;
+            if let Some(t) = n.triple {
+                let (p, l) = match key {
+                    [] => return String::new(),
+                    [k] => t[*k],
+                    _ => t[2],
+                };
+                return if latex { l.into() } else { p.into() };
+            }
+            return key.iter().map(|k| if latex { format!("{}_{{{}}}", n.latex, k + n.first) } else { format!("{}{}", n.plain, below(k + n.first)) }).collect();
+        }
         let one = |k: &usize| match (self, sign) {
             (Style::Plain, Sign::Dual) => format!("e{}", raised(k + 1)),
             (Style::Plain, _) => format!("e{}", below(k + 1)),
@@ -238,5 +271,7 @@ pub(super) fn space(v: &Space, style: Style) -> String {
         Kind::Tensors(r) => format!("({base})の {r} 個の ⊗"),
         Kind::Free => format!("T({base})"),
         Kind::Divided => format!("T({base})/I"),
+        Kind::Clifford(_) if latex => format!("\\operatorname{{Cl}}({base})"),
+        Kind::Clifford(_) => format!("Cl({base})"),
     }
 }

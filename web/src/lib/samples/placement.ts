@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
@@ -22,7 +23,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -1247,6 +1248,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: 'ベクトル・行列', labels: [
         '0 になるはずの面積が、割ると残る — 青い曲線の上の近い 2 点と、横向きの矢印で作った平行四辺形。間隔 h を 0 へ近づけるとつぶれるのに、h で割ったほうは、薄い線の形に落ち着く',
       ] },
+      { old: 'ベクトル・行列', file: 'clifford' },
     ],
   },
   {
@@ -1415,6 +1417,7 @@ export const PLACEMENT: readonly Placement[] = [
         'δ を当てる遊び — 相手が ε を出し、自分が δ を答える。外れると、帯からはみ出す x が 1 つ赤く出る（1/x では、ε = 0.5 に効く δ は 1/3 まで）',
         'グラフが切れていない、を 1 行で（連続の定義） — a を 0 に動かすと、g がとぶ所で真が偽に変わる',
         '自分で名付けた「連続」— Cont(f, a) を定義の文で書き、段のある関数の a を動かす。段の上でだけ「成り立たない」に変わり、どんな δ でも残る点が出る',
+        '横線が 2 回当たったら、1 対 1 ではない — 1 対 1 の定義を自分で書いて、文で判定させる。a が 0 を越えると曲線に山と谷ができ、答えが「偽」に変わって、同じ高さになる 2 つの点が出る',
         '天井と床の間に収まるか（有界な関数の定義） — 青は c をいくら大きくしても、高さの限りがある',
         '同じ δ が、どこでも通用するか（一様連続の定義） — 赤の x² は、右へ行くほど急になって δ が足りなくなる。c で青の傾き',
         '連続なのに、点によらない δ が無い — 1/x は 0 に近い点ほど δ が小さくなる（下のグラフが 0 へ落ちる。点 a もつかんで動かせる）',
@@ -1728,6 +1731,8 @@ export const PLACEMENT: readonly Placement[] = [
         '輪が穴をまたいだ瞬間だけ、値が跳ぶ — 緑の輪をつかんで動かすか、▶ で左から右へ。形を変えても値は同じで、変わるのは穴を囲んだときだけ',
         'どこで輪を回しても 0 になる、たった 1 つの k — k を 1 に合わせると、輪の大きさにも場所にも関係なく合計が 0 になり、元の「坂」の式が見つかる',
         '2 つの穴がくっつくと、穴の数え方が 1 減る — c を ▶ で動かすと円板どうしが近づき、触れた瞬間に 2 が 1 に変わる',
+        '外の輪から、内の輪を 2 回引く — 向きのついた輪どうしを足し引きした K に沿って回る。▶ で内の輪の広さ b を増やすと、b = 2 で合計がちょうど 0 になる',
+        '4 歩で 1 周したのに、出発点に戻らない — 横・縦・横の逆・縦の逆と、同じ幅 k で 4 回ずらす。どちらの向きも 1 つずつなら戻るのに、混ぜるとずれる。ずれの素は A ∧ A（k を ▶）',
       ] },
     ],
   },
