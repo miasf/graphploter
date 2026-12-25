@@ -12,6 +12,7 @@
 
 use super::measure::tail::{self, Class};
 use super::nets::{self, To};
+use super::recursion::limit::Stages;
 use crate::diff::{add, div, mul, sub};
 use crate::eval::Params;
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
@@ -718,7 +719,22 @@ pub(crate) fn along(f: &Formula, params: &Params, test: &mut dyn FnMut(&Expr, &S
     }
     let e = read(f, params)?;
     let Formula::In(p, set) = &e.body else { return None };
+    // 段の行が縮める 1 次の写像の合併なら、有理数の所属は厳密に決まる（文書 42 の ST9）
+    let stages = super::recursion::limit::stage_of(&e.n, set).map(|recursion| Stages { or: e.or, from: e.from, step: e.step, recursion });
+    if let Some(v) = stages.and_then(|s| super::recursion::limit::decide(p, &s)) {
+        return Some(Ok(v));
+    }
     super::recursion::along(e.or, &e.n, e.from, e.step, set, &mut |s| test(p, s))
+}
+
+/// 集合が、漸化式の段の終わりの無い ⋂・⋃ そのものなら、その段（文書 42 の ST9）
+pub(crate) fn stages(s: &SetE) -> Option<Stages> {
+    let SetE::Builder { point: point @ Expr::Var(_), cond } = s else { return None };
+    let e = read(cond, &crate::expand::sliders())?;
+    match &e.body {
+        Formula::In(p, set) if p == point => super::recursion::limit::stage_of(&e.n, set).map(|recursion| Stages { or: e.or, from: e.from, step: e.step, recursion }),
+        _ => None,
+    }
 }
 
 /// 点を入れた後の、番号だけの ∃・∀（終わりの無いもの）を、番号の無い条件に（`belongs.rs` から）

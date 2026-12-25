@@ -161,6 +161,7 @@ pub(crate) mod terms;
 pub(crate) mod time_frequency;
 pub(crate) mod topology;
 pub mod transport;
+pub(crate) mod unbounded;
 // ブール代数とその拡張（文書 32 の BA0 が先に全部の行を足した。中身は各ステップの担当が書く）
 pub mod algebra;
 pub mod cube;
@@ -279,6 +280,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("permutation", permutation::shape),
     // 写像の宣言 f:X→Y と合成 g∘f（文書 42 の ST3）。代数の準同型の行は、もう `algebra::rewrite` が番号に替えている
     ("mappings", mappings::row),
+    // 無限の側: 段の共通部分・p 進・直積・濃度・順序数・逆極限（文書 42 の ST9）
+    ("unbounded", unbounded::row),
     // 添字の付いた集合の族の文 i≠j⇒A_i∩A_j=∅（文書 42 の ST2）
     ("pairwise", pairwise::row),
     // ブール代数とその拡張（文書 32）
