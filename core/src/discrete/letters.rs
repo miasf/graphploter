@@ -139,11 +139,13 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let s = row.source;
     // 番号の条件の中の ≤ は、関係の行の印に数えない
     let bare = outside_heads(s);
+    // 円の上の複素積分 $\oint_{|z|=1}z^{m-n-1}dz=2\pi i\delta_{mn}$（ほかの範囲の積分は、今までの道）
+    let circle = s.contains("@intset((");
     if !bare.contains('=') || bare.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
         return Ok(Shaped::No);
     }
     let signed = own || SIGNS.iter().chain(&ALSO).any(|w| s.contains(w));
-    let calculus = !signed && CALCULUS.iter().any(|w| s.contains(w));
+    let calculus = !signed && (circle || CALCULUS.iter().any(|w| s.contains(w)));
     // 広義積分 ∫_0^∞ e^(-st) dt = 1/s は、成り立つ範囲を言う道（`limits_state::row`）へ
     if calculus && s.contains('∞') && !(s.contains("@lim(") && !s.contains("@int(")) {
         return Ok(Shaped::No);
@@ -151,6 +153,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let named = !signed && !calculus;
     let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
     let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
+    let mut chain = chain.clone();
+    if circle {
+        let Some(new) = super::circles::turned(&chain.exprs) else { return Ok(Shaped::No) };
+        chain.exprs = new;
+    }
     if named && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
             return Ok(shaped);
@@ -245,8 +252,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         } else if let Some(kind) = exception(&chain.exprs, &letters, &free, &numbers, row.params) {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
-        // 片側だけの文字: どの値でも成り立つと示せる $\lim_{n\to\infty}\frac{a^n}{n!}=0$ だけ
-        if !letters.iter().all(both) && !all(&numbers) {
+        // 片側だけの文字: どの値でも成り立つと示せる $\lim_{n\to\infty}\frac{a^n}{n!}=0$ だけ（円の半径と中心は、反例も言う）
+        if !circle && !letters.iter().all(both) && !all(&numbers) {
             return Ok(Shaped::No);
         }
     }
@@ -288,14 +295,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             if !ends.iter().all(|(lo, hi)| number(lo, &params).zip(number(hi, &params)).is_none_or(|(l, h)| l.0 <= h.0 + if corner { 0.0 } else { 1.0 })) {
                 continue;
             }
-            let (Some(p), Some(q)) = (number(&pair[0], &params), number(&pair[1], &params)) else { continue };
-            let gap = (p.0 - q.0).abs();
-            let size = p.0.abs().max(q.0.abs()).max(1.0);
-            // 数値の積分などを通った値は、その誤差より十分に大きく違うときだけ
-            if gap > if p.1 || q.1 { 1e-4 } else { 1e-8 } * size {
+            let (Some(p), Some(q)) = (value(&pair[0], &params), value(&pair[1], &params)) else { continue };
+            if super::stray::differ(p, q) {
                 let when = at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), shown(*v))).collect::<Vec<_>>().join("、");
                 let rest = if corner { format!("（ほかに調べた {good} 組の値では成り立つ）") } else { String::new() };
-                kind = format!("成り立たない（偽）。反例: {when} のとき、左辺 {}・右辺 {}{rest}", shown(p.0), shown(q.0));
+                kind = format!("成り立たない（偽）。反例: {when} のとき、{}{rest}", super::stray::both(p.0, q.0));
                 break;
             }
             good += 1;
@@ -308,6 +312,20 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     // 値を 1 つも計算できない ∇f = λ∇g などは、何が足りないかを言う今までの案内へ
     if !own && kind.is_empty() && undecided && tried == 0 {
         return Ok(Shaped::No);
+    }
+    // とびとびの番号でだけ違う等式 $\int_0^{2\pi}\cos((n-3)x)\,dx=0$
+    let mut unseen = "";
+    if calculus && kind.is_empty() && !undecided {
+        for pair in chain.exprs.windows(2) {
+            let (found, all) = super::stray::find([&pair[0], &pair[1]], &free, &whole, row.params);
+            if let Some(s) = found {
+                kind = format!("いつでも成り立つ式ではありません（偽）。例外: {}（{}）。例外でない値では、文字のまま計算した両辺の式が同じ", s.when(), s.values());
+                break;
+            }
+            if !all {
+                unseen = "。とびとびの番号の例外は、全部は調べていません";
+            }
+        }
     }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();
@@ -331,7 +349,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
                 about.push(list(reals));
             }
             let order = if ends.is_empty() { "" } else { "。和・積分の下の端 ≦ 上の端のとき" };
-            format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ{order}）", about.join("、"))
+            format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ{order}{unseen}）", about.join("、"))
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
@@ -396,9 +414,9 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
         let at = |n: &String, v: f64| set.iter().find(|s| s.0 == n).map(|s| s.1).or_else(|| whole.iter().position(|w| w == n).map(|k| 3.0 + 2.0 * k as f64)).unwrap_or(v);
         let mut p = params.clone();
         p.extend(assignment(free, whole, 0).into_iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(at(&n, v), 0.0))));
-        let (Some(l), Some(r)) = (number(a, &p), number(b, &p)) else { return };
-        if (l.0 - r.0).abs() > 1e-3 * l.0.abs().max(r.0.abs()).max(1.0) {
-            found.push(format!("{title}左辺 {}・右辺 {}）", shown(l.0), shown(r.0)));
+        let (Some(l), Some(r)) = (value(a, &p), value(b, &p)) else { return };
+        if (l.0 - r.0).norm() > 1e-3 * l.0.norm().max(r.0.norm()).max(1.0) {
+            found.push(format!("{title}{}）", super::stray::both(l.0, r.0)));
         }
     };
     let name = |n: &str| crate::expand::screen_name(n).to_string();
@@ -421,7 +439,7 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
 fn outside_heads(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
-    while let Some(at) = ["@sumset(", "@prodset("].iter().filter_map(|w| rest.find(w).map(|k| k + w.len())).min() {
+    while let Some(at) = ["@sumset(", "@prodset(", "@intset("].iter().filter_map(|w| rest.find(w).map(|k| k + w.len())).min() {
         out.push_str(&rest[..at]);
         let mut depth = 1;
         let end = rest[at..].char_indices().find(|(_, c)| {
@@ -663,13 +681,18 @@ fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)>
 
 /// 値と、数値の手続きを通ったか
 pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
+    value(e, params).map(|(v, rough)| (crate::eval::as_real(v), rough)).filter(|v| v.0.is_finite())
+}
+
+/// 値（複素数のまま）と、数値の手続きを通ったか
+pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;
             let p = Program::compile_with(&e, &[], params).ok()?;
             let mut out = [num_complex::Complex64::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
-            Some(crate::eval::as_real(out[0])).filter(|v| v.is_finite())
+            Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
         })
     });
     out.map(|v| (v, rough))

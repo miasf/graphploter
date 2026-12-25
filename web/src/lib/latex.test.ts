@@ -2482,5 +2482,29 @@ for (const src of [String.raw`\sum_{x^2=4}x`, String.raw`\sum_{a_1+a_2=3}1`]) ch
 check('経路の名前 z', integralKinds('\\int_{K}z^2dz', { K: '' }, new Set(['K']))[0]?.region.includes('まだ空'), false)
 check('経路の名前 w', integralKinds('\\int_{K}w^2dw', { K: '' }, new Set(['K']))[0]?.region.includes('まだ空'), false)
 
+// 経路の、教科書の書き方（pathRegions.ts）
+for (const [src, want] of [
+  [String.raw`\oint_{x^2+y^2=4}(-y,x)\cdot d\mathbf r`, '@intset((x,y),x^(2)+y^(2)=4;{vec},{d_r})((-y,x))'],
+  [String.raw`\oint_{x^2+y^2=4}(-y,x)\cdot(dx,dy)`, '@intset((x,y),x^(2)+y^(2)=4;{vec},{d_r})((-y,x))'],
+  [String.raw`\oint_{x^2+y^2=4}(-y,x)\cdot d\vec{\ell}`, '@intset((x,y),x^(2)+y^(2)=4;{vec},{d_r})((-y,x))'],
+  [String.raw`\iint_{x^2+y^2+z^2=1}(x,y,z)\cdot d\vec S`, '@intset((x,y,z),x^(2)+y^(2)+z^(2)=1;{vec},{d_S})((x,y,z))'],
+  [String.raw`\oint_{\partial D(0,2)}z\,dz`, '@intset((z),abs(z)=2;{d_z})(z)'],
+  [String.raw`\oint_{\partial D_2(1)}z\,dz`, '@intset((z),abs(z-(1))=2;{d_z})(z)'],
+  [String.raw`\oint_{C(i;1)}w\,dw`, '@intset((w),abs(w-(i))=1;{d_w})(w)'],
+  [String.raw`\oint_{\partial\mathbb{D}}z\,dz`, '@intset((z),abs(z)=1;{d_z})(z)'],
+  [String.raw`\oint_{\partial D(0,2)}x\,dy`, '@intset((x,y),x^(2)+y^(2)=(2)^(2);{d_y})(x)'],
+  [String.raw`\int_{\gamma,\,0\le t\le1}z\,dz`, '@intset({gamma}(t),0<=t<=1;{d_z})(z)'],
+  [String.raw`\int_{\gamma_1-\gamma_2}z\,dz+1`, '(@intset({gamma}_1;{d_z})(z)-@intset({gamma}_2;{d_z})(z))+1'],
+  [String.raw`\int_{(0,0)}^{(1,2)}2xy\,dx+x^2\,dy`, '@intset(((0)+t*((1)-(0)),(0)+t*((2)-(0))),0<=t<=1;{vec},{d_r},{free})((2xy,x^(2)))'],
+  [String.raw`\int_{(0,0)}^{(1,2)}F\cdot d\vec r`, '@intset(((0)+t*((1)-(0)),(0)+t*((2)-(0))),0<=t<=1;{vec},{d_r},{free})(F)'],
+  [String.raw`\oint_{x^2+y^2=4}(x,y)\cdot\vec n\,ds`, '@intset((x,y),x^(2)+y^(2)=4;{vec},{d_n})((x,y))'],
+  [String.raw`\delta_{k0}`, '@cdiff(k*0)'],
+  // 今までの読み（実の線積分の鎖・集合の境界）
+  [String.raw`\int_{C_1+C_2}x\,dy`, '@intset((x,y),(x,y)∈C_1+C_2;{d_y})(x)'],
+  [String.raw`\oint_{\partial D}x\,dy`, '@intset((x,y),(x,y)∈∂(D);{d_y})(x)'],
+  [String.raw`\sum_{\max(|a|,|b|)\le2}1`, '@sumset((a,b);-(2)<=a<=2,-(2)<=b<=2)1'],
+  [String.raw`\sum_{\max(a,b)\le3,\,a,b\ge1}ab`, '@sumset((a,b);a<=3,b<=3,a>=1,b>=1)ab'],
+]) check(`経路 ${src}`, latexToText(src).replace(/ /g, ''), want)
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

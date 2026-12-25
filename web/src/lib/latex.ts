@@ -19,6 +19,7 @@ import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
+import { bracedLetters, pathRegions } from './pathRegions.ts'
 
 /** 変換できない書き方があったときのエラー */
 export class LatexError extends Error {}
@@ -305,8 +306,9 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src)))))))))))))
-  return rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src))))))))))))))
+  const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
+  return pathRegions(plain, { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
 
 /** 括弧の無い関数の引数がそこで終わる、座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
@@ -2311,6 +2313,12 @@ class Converter {
     const next = this.i
     this.i = save
     if (raw.length === 0 || nameSubscript(raw)) return false
+    // 番号と数の \delta_{k0}・\delta_{0n} は、クロネッカーの δ
+    if (raw.length === 2 && ((/^[i-n]$/.test(raw[0]) && /^\d$/.test(raw[1])) || (/^\d$/.test(raw[0]) && /^[i-n]$/.test(raw[1])))) {
+      this.out += ` @cdiff(${raw[0]}*${raw[1]}) `
+      this.i = next
+      return true
+    }
     const after = this.skipSpaces(next)
     const letter = raw.length === 1 && /^[a-z]$/.test(raw[0])
     // 幅の付いた差分 \delta_{x,h}・クロネッカーの \delta_{ij}
@@ -3912,6 +3920,23 @@ class Converter {
         if (arc && subToks === null) throw new LatexError('|dz| の積分には、経路を下に書いてください（例: ∮_{|z|=1} f |dz|）')
         /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り）。|dz| は {absd_z} */
         const marks = (vs: string[]) => (arc ? `{absd_${vs[0]}}` : vs.map((v) => `{d_${v}}`).join(','))
+        // 端の点だけの線積分 ∫_{(0,0)}^{(1,1)} P dx + Q dy・F · dr: 線分に沿って積む。経路で値が変わらないかは、計算エンジンが確かめる（{free}）
+        const from = subToks !== null && hi !== null && multi === 1 && !pv && !arc ? pointParts(new Converter(subToks).run()) : null
+        const to = from === null ? null : pointParts(hi!)
+        if (from !== null && to !== null && from.length === to.length && (vector || COORD_LETTERS.has(vars[0]))) {
+          const parts = new Map([[vars[0], body.trim()]])
+          if (!vector) {
+            const more = formTerms(this.toks, this.i, vars[0])
+            for (const t of more.terms) {
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
+            }
+            this.i = more.next
+          }
+          const field = vector ? body : `(${['x', 'y', 'z'].slice(0, from.length).map((v) => parts.get(v) ?? '0').join(',')})`
+          this.out += ` @intset((${from.map((a, k) => `(${a})+t*((${to[k]})-(${a}))`).join(',')}),0<=t<=1; {vec},{d_r},{free})(${field}) `
+          return
+        }
         if (arc && subToks !== null && hi !== null) {
           // ∫_a^b f |dz|: a から b への線分
           this.out += ` @intset([${new Converter(subToks).run()},${hi.trim()}]; ${marks(vars)})(${body}) `
@@ -5257,6 +5282,8 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
     // F · T ds（単位接線）は F · dr、F · n dS（単位法線）は F · dS
     if (!d.vector && pending === 0) {
       const unit = unitVectorBefore(toks, start, end)
+      // 平面の曲線を横切る F · n ds（{d_n}）
+      if (unit && d.v === 's' && 'nN'.includes(unit.letter) && multi === 1) return { end: unit.at, vars: ['n'], vector: true, next: p + d.len + 1 }
       if (unit && ((d.v === 's' && 'Tt'.includes(unit.letter)) || (['S', 'A', '\\sigma'].includes(d.v) && 'nN'.includes(unit.letter)))) {
         return { end: unit.at, vars: [d.v === 's' ? 'r' : 'S'], vector: true, next: p + d.len + 1 }
       }
@@ -5587,6 +5614,14 @@ function conjugateDifferential(toks: Token[], start: number): { end: number; nex
     return next > 0 && after !== '\\wedge' && after !== '\\land' && after !== 'd' ? { end: k, next } : null
   }
   return null
+}
+
+/** 座標の組 `(0,0)`・`(1,2,3)` の成分。組でなければ null */
+function pointParts(text: string): string[] | null {
+  const t = text.trim()
+  if (!t.startsWith('(') || !t.endsWith(')')) return null
+  const parts = splitOutside(t.slice(1, -1), (c) => c === ',')
+  return parts !== null && (parts.length === 2 || parts.length === 3) && parts.every((p) => p.trim() !== '') ? parts.map((p) => p.trim()) : null
 }
 
 /** 折れ線の点が全部、同じ数の座標の組 (a, b)・(a, b, c) なら、点ごとの座標の式。そうでなければ null */
@@ -7093,7 +7128,20 @@ function rangedIndices(cond: string): string[] {
  * （無ければ、1 文字の式 k² ≤ n の側）の文字が添字で、反対の辺の文字 n は外の文字。並べた `a,b>=0` は 1 つずつに開く。
  * 範囲が決まるかは計算エンジンが見る。1 文字の等式 x² = 4 は、整数を動くとは限らないので読まない
  */
-function solvedIndices(cond: string): { names: string[]; cond: string } | null {
+function solvedIndices(source: string): { names: string[]; cond: string } | null {
+  // max(a, b) ≤ n は「a ≤ n かつ b ≤ n」、min(a, b) ≥ n は「a ≥ n かつ b ≥ n」
+  const sized: string[] = []
+  const cond = topCommas(source)
+    .flatMap((p) => {
+      const m = /^\s*(max|min)\s*\((.*)\)\s*(<=|<|>=|>)([^<>=≠]+)$/.exec(p)
+      const items = m && (m[1] === 'max') === m[3].startsWith('<') ? topCommas(m[2]) : []
+      const letters = items.map((a) => /^\s*(?:abs\s*\(\s*([A-Za-z])\s*\)|([A-Za-z]))\s*$/.exec(a))
+      if (items.length < 2 || letters.some((l) => l === null)) return [p]
+      sized.push(...letters.map((l) => l![1] ?? l![2]))
+      const end = m![4].trim()
+      return letters.map((l) => (l![1] && m![1] === 'max' ? `-(${end})${m![3]}${l![1]}${m![3]}${end}` : `${l![0].trim()}${m![3]}${end}`))
+    })
+    .join(',')
   const lettersOf = (s: string): string[] | null => {
     const out: string[] = []
     // 添字の付いた文字・波括弧の名前・束縛のある式は、決めつけない
@@ -7130,6 +7178,7 @@ function solvedIndices(cond: string): { names: string[]; cond: string } | null {
     waiting = []
   }
   if (waiting.length > 0) return null
+  if (sized.length > 1) return { names: [...new Set(sized)], cond: open.join(',') }
   for (const p of open) {
     if (/[∈∉∣⊆⊂⊊∧∨≠]/.test(p) || !/[<>=]/.test(p)) continue
     const sides = p.split(/<=|>=|<|>|=/).map((s) => s.trim())

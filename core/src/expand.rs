@@ -35,6 +35,7 @@ use std::rc::Rc;
 
 pub(crate) mod cycles;
 mod double_contour;
+mod endpoints;
 pub(crate) mod lattice;
 mod tails;
 pub(crate) mod ends;
@@ -10905,6 +10906,8 @@ impl<'a> Expander<'a> {
         // `; {rev}`: 範囲の向きを逆にする（文書 11 の BD6。範囲の欄の「向きを逆にする」と、書き方 −S・−C）
         let mut rev = false;
         let mut diffs: Vec<String> = Vec::new();
+        // `; {free}`: 端の 2 点だけを書いた線積分（文書 44）
+        let mut free = false;
         // 弧長 |dz| の印 `{absd_z}`（複素数の経路だけ。文書 6 の Z1）
         let mut arc: Option<String> = None;
         // 別の z がある経路の、積分の文字（[`crate::contour::lettered`]）
@@ -10916,6 +10919,8 @@ impl<'a> Expander<'a> {
                 vec_mode = true;
             } else if m == "rev" {
                 rev = !rev;
+            } else if m == "free" {
+                free = true;
             } else if m.starts_with("by_") {
                 // 測度 μ を決めた図の ∫_A f dμ（文書 28 の 2.7）
                 return crate::views::measure::over_region(self, args);
@@ -10933,6 +10938,37 @@ impl<'a> Expander<'a> {
                 return Err(format!("; の後の {m} は使えません（{{vec}} か {{d_s}} のように書いてください）"));
             }
         }
+        // 場の成分を先に決める積分: 端の点だけの線積分・F · n ds
+        let field = match (vec_mode, free, diffs.as_slice()) {
+            (true, true, _) => Some(self.path_free(if let Expr::Tuple(p) = vars_e { p.len() } else { 1 }, body)?),
+            (true, false, [d]) if d == "n" => {
+                diffs = vec!["r".into()];
+                Some(self.across(body)?)
+            }
+            _ => None,
+        };
+        let body = field.as_ref().unwrap_or(body);
+        // 平面の範囲の ∬_R |z|² dA の z は、x + iy（絶対値・共役・実部・虚部・偏角の中にだけ出てくるとき）
+        let planar = matches!(vars_e, Expr::Tuple(v) if matches!(v.as_slice(), [Expr::Var(a), Expr::Var(b)] if a == "x" && b == "y"));
+        let read = (planar && !vec_mode && matches!(diffs.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["A"] | ["x", "y"] | ["y", "x"]))
+            .then(|| {
+                // 条件 |z| ≤ 1 の z も
+                let put = |e: &Expr| match e {
+                    Expr::Cond(f) => Expr::Cond(Box::new(f.rewrite_exprs(&|e| endpoints::plane_letter(e)))),
+                    e => endpoints::plane_letter(e).unwrap_or_else(|| e.clone()),
+                };
+                (endpoints::plane_letter(body), args[1..args.len() - 1].iter().map(put).collect::<Vec<_>>())
+            })
+            .filter(|(b, a)| b.is_some() || a.as_slice() != &args[1..args.len() - 1]);
+        if read.is_some() {
+            add_note("z = x + iy と読みました");
+        }
+        let args: Vec<Expr> = match &read {
+            Some((_, conds)) => std::iter::once(vars_e.clone()).chain(conds.iter().cloned()).chain([body.clone()]).collect(),
+            None => args.to_vec(),
+        };
+        let args = args.as_slice();
+        let body = read.as_ref().and_then(|r| r.0.as_ref()).unwrap_or(body);
         // 数直線の集合を決めた名前 A の ∫_A f dx（文書 28 の RL5。平面の範囲として読むと、いつも誤り）
         if let Some(v) = crate::views::measure::lebesgue::over_line(self, args) {
             return v;

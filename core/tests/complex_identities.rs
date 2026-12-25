@@ -318,3 +318,62 @@ fn functions_named_like_coordinates() {
     // 微分方程式と読める行は、解曲線のまま
     assert!(kind(x, "x''=-x").contains("微分方程式"));
 }
+
+/// 文字のまま計算した式が、とびとびの番号でだけ違う等式を「どの整数でも」と言わない
+#[test]
+fn exceptional_indices_are_found() {
+    pairs(&[
+        (&[], "@int(x,0,2pi)(cos((2n-1)x))=0", "@int(x,0,2pi)(cos((2n-4)x))=0"),
+        (&[], "@int(x,0,2pi)(sin(mx)cos(nx))=0", "@int(x,0,2pi)(cos(mx)cos(nx))=0"),
+        (&[], "@int(x,0,2pi)(sin(x)^(3)cos(nx))=0", "@int(x,0,2pi)(sin(x)^(3)sin(nx))=0"),
+        (&[], "((1)/(2pi))@int(x,0,2pi)(e^(i(k-4)x))=@cdiff(k,4)", "((1)/(2pi))@int(x,0,2pi)(e^(i(k-4)x))=@cdiff(k,0)"),
+    ]);
+    for (row, at) in [
+        ("@int(x,0,2pi)(cos((n-3)x))=0", "n = 3"),
+        ("@int(x,0,2pi)(e^(i(n-7)x))=0", "n = 7"),
+        ("@intset((z),abs(z)=1; {d_z})(z^(n))=0", "n = -1（左辺 6.283185 i・右辺 0）"),
+        ("@int(x,0,2pi)(e^(i(m-n-7)x))=0", "m = 2、n = -5"),
+        ("@int(x,0,2pi)(e^(i(m-2n)x))=0", "m = 2、n = 1"),
+    ] {
+        let k = kind(&[], row);
+        assert!(k.contains("偽") && k.contains(at), "{row}: {k}");
+    }
+}
+
+/// 円の上の積分の直交性
+#[test]
+fn powers_on_a_circle_are_orthogonal() {
+    pairs(&[
+        (&[], "@intset((z),abs(z)=1; {d_z})(z^(m-n-1))=2pi i@cdiff(mn)", "@intset((z),abs(z)=1; {d_z})(z^(m-n))=2pi i@cdiff(mn)"),
+        (&[], "((1)/(2pi i))@intset((z),abs(z)=1; {d_z})(z^(k-1))=@cdiff(k*0)", "((1)/(2pi i))@intset((z),abs(z)=1; {d_z})(z^(k))=@cdiff(k*0)"),
+        (&[], "@intset((z),abs(z-a)=r; {d_z})(((1)/(z-a)))=2pi i", "@intset((z),abs(z-a)=r; {d_z})(((1)/(z-a)))=pi i"),
+    ]);
+}
+
+/// 端の 2 点だけを書いた線積分・法線の線積分
+#[test]
+fn line_integrals_between_points() {
+    let ends = |f: &str| format!("@intset((t,t),0<=t<=1; {{vec}},{{d_r}},{{free}})({f})");
+    assert!((value(&[], &ends("(2xy,x^(2))"))[0] - 1.0).abs() < 1e-12);
+    assert!(kind(&[], &ends("(2xy,x^(2))")).contains("どの経路でも同じ値"));
+    assert!((value(&["F(x,y)=(e^(x)cos y,-e^(x)sin y)"], &ends("F"))[0] - (1f64.exp() * 1f64.cos() - 1.0)).abs() < 1e-10);
+    // 経路で値が変わる場は、値を出さない
+    assert!(kind(&[], &ends("(y,-x)")).contains("経路で値が変わります"));
+    // 値の無い点のある場は、そう言う
+    assert!(kind(&[], "@intset((1-t,t),0<=t<=1; {vec},{d_r},{free})((((-y)/(x^(2)+y^(2))),((x)/(x^(2)+y^(2)))))").contains("まわり込む"));
+    let circle = |f: &str| value(&[], &format!("@intset((x,y),x^(2)+y^(2)=4; {{vec}},{{d_n}})({f})"))[0];
+    assert!((circle("(x,y)") - 8.0 * std::f64::consts::PI).abs() < 1e-8);
+    assert!(circle("(-y,x)").abs() < 1e-8);
+}
+
+/// 点を x + iy と書いた集合と、平面の範囲の上の |z|²
+#[test]
+fn regions_written_with_real_and_imaginary_parts() {
+    let r = &["R=⦃x+iy∣0<=x<=1,0<=y<=1⦄"][..];
+    let v = value(r, "@intset((x,y),(x,y)∈∂(R); {d_z})(conj(z))");
+    assert!(v[0].abs() < 1e-9 && (v[1] - 2.0).abs() < 1e-9, "{v:?}");
+    let v = value(&["R=⦃a+bi∣0<=a<=1,0<=b<=2⦄"], "@intset((x,y),(x,y)∈∂(R); {d_z})(conj(z))");
+    assert!(v[0].abs() < 1e-9 && (v[1] - 4.0).abs() < 1e-9, "{v:?}");
+    assert!((value(r, "@intset((x,y),(x,y)∈R; {d_A})(abs(z)^(2))")[0] - 2.0 / 3.0).abs() < 1e-9);
+    assert!((value(&[], "@intset((x,y),abs(z)<=1; {d_x},{d_y})(abs(z)^(2))")[0] - std::f64::consts::FRAC_PI_2).abs() < 1e-8);
+}

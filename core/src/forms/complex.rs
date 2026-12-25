@@ -979,6 +979,20 @@ impl Book<'_> {
                 let (point, conds) = self.plane_conditions(&letters, &conds)?;
                 return Ok(Some((point.clone(), format!("⦃{point}∣{}⦄", conds.join(",")), true)));
             }
+            // 点を x + iy と書いた集合 ⦃x+iy∣0≤x≤1, 0≤y≤1⦄
+            if let Some((a, b)) = rectangular(point) {
+                let known = self.coord(a).is_some() && self.coord(b).is_some();
+                let (x, y) = if known { (a, b) } else { ("x", "y") };
+                let conds = match known {
+                    true => conds.text.trim().to_string(),
+                    false => {
+                        let put = BTreeMap::from([(a.to_string(), x.to_string()), (b.to_string(), y.to_string())]);
+                        let t = Text::read(&conds.text).ok_or("範囲の条件を読めません")?;
+                        self.write(&t, 0, t.toks.len(), &put, &[], 0)?
+                    }
+                };
+                return Ok(Some((format!("({x},{y})"), format!("⦃({x},{y})∣{conds}⦄"), true)));
+            }
             let t = Text::read(point);
             let pair = t.is_some_and(|t| t.toks.len() == 5 && t.tok(0) == Some(&Tok::LParen) && t.tok(2) == Some(&Tok::Comma) && t.var(1).is_some_and(|v| self.coord(v).is_some()) && t.var(3).is_some_and(|v| self.coord(v).is_some()));
             return Ok(pair.then(|| (point.replace(' ', ""), set.to_string(), false)));
@@ -1410,4 +1424,14 @@ pub(crate) fn bar_name(v: &str, latex: bool) -> Option<String> {
         (false, s, "") => format!("{}\u{304}", crate::expand::screen_name(s)),
         (false, s, n) => format!("{}\u{304}_{n}", crate::expand::screen_name(s)),
     })
+}
+
+/// `x+iy`・`x+yi`・`x+i y` の 2 つの文字
+fn rectangular(point: &str) -> Option<(&str, &str)> {
+    let (a, rest) = point.trim().split_once('+')?;
+    let rest = rest.trim();
+    let b = rest.strip_prefix('i').or_else(|| rest.strip_suffix('i'))?.trim();
+    let letter = |s: &str| s.len() == 1 && s != "i" && s.chars().all(|c| c.is_ascii_lowercase());
+    let a = a.trim();
+    (letter(a) && letter(b) && a != b).then_some((a, b))
 }

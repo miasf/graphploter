@@ -116,8 +116,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\oint_{C}#?\\,ds'],
         },
         {
-          ...key('∫_C F·dr', '\\int_{C}#?\\cdot d\\mathbf{r}', 'ベクトル場の線積分 ∫_C F · dr = ∫_a^b F(r(t)) · r′(t) dt（接線成分の積分。C の向きで符号が変わる。F は (P, Q, R) か、定義したベクトル場 F⃗。長押しで ∮）'),
-          variants: ['\\oint_{C}#?\\cdot d\\mathbf{r}'],
+          ...key('∫_C F·dr', '\\int_{C}#?\\cdot d\\mathbf{r}', 'ベクトル場の線積分 ∫_C F · dr = ∫_a^b F(r(t)) · r′(t) dt（接線成分の積分。C の向きで符号が変わる。F は (P, Q, R) か、定義したベクトル場 F⃗。長押しで ∮・端の 2 点だけの形・法線の形 F · n ds）'),
+          variants: ['\\oint_{C}#?\\cdot d\\mathbf{r}', '\\int_{(0,0)}^{(1,1)}#?\\cdot d\\mathbf{r}', '\\oint_{C}#?\\cdot\\vec{n}\\,ds'],
         },
         key('∮_C F·dr', '\\oint_{C}#?\\cdot d\\mathbf{r}', '閉じた曲線の上のベクトル場の線積分 ∮_C F · dr（計算は ∫ と同じ。平面ならグリーンの定理で ∬_D (Q_x − P_y) dA と等しい）'),
         { ...key('∫dx+dy', '\\int_{C}#?\\,dx+#?\\,dy', '座標についての線積分 ∫_C P dx + Q dy = ∫_a^b (P x′(t) + Q y′(t)) dt（(P, Q) · dr と同じ。向きに依る）。長押しで、範囲に等式をじかに書く形・分母でまとめた形。形式 ω や dω・∧ は「微分形式」の頁'), variants: ['\\oint_{x^2+y^2=1}#?\\,dx+#?\\,dy', '\\oint_{C}\\frac{#?\\,dx+#?\\,dy}{#?}'] },

@@ -23,6 +23,8 @@ use std::cell::RefCell;
 
 mod any_sequence;
 pub(crate) mod complex_index;
+mod circles;
+mod stray;
 pub(crate) mod kronecker;
 mod complex_letters;
 pub(crate) use complex_letters::complex_text;

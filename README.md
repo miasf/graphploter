@@ -1485,6 +1485,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     （`core/src/expand/lattice.rs` が、正定値の 2 次式と、0 以上で増える式から範囲を出す）。範囲が決まらない $\sum_{i+j=5}$ は、決めつけずに範囲を聞く。
     $n$ が座標なら点ごとに計算し、整数の係数の等式なら整数の点で描く。範囲を先に書いた $\sum_{1\le m\le n,\,\gcd(m,n)=1}$ は $m$ だけが添字
   - クロネッカーの $\delta_{ij}$: 番号が決まれば 1 か 0。`\int_0^{\pi}\sin(mx)\sin(nx)dx=\frac{\pi}{2}\delta_{mn}` は、$m\ne n$ と $m=n$ に分けて確かめる（`core/src/discrete/kronecker.rs`）。
+  - とびとびの番号でだけ違う等式は、例外の番号を探してから答える（`core/src/discrete/stray.rs`）: `\int_0^{2\pi}\cos((n-3)x)dx=0` は $n=3$、`\oint_{|z|=1}z^ndz=0` は $n=-1$ が例外。円の上の積分は $z=a+re^{it}$ と置いて文字のまま計算する（`circles.rs`）。
+  - 経路は教科書の書き方のまま読む（`web/src/lib/pathRegions.ts`）: `\oint_{\partial D(a,r)}`・`\oint_{\partial\mathbb{D}}`・`\int_{\gamma,\,0\le t\le1}`・`\int_{\gamma_1-\gamma_2}f\,dz`・`F\cdot d\vec r`・`F\cdot(dx,dy)`・`F\cdot\vec n\,ds`（$n$ は進む向きの右）。
+  - 端の 2 点だけの線積分 `\int_{(0,0)}^{(1,1)}2xy\,dx+x^2\,dy` は、保存場か確かめてから値を出す。経路で値が変わる場には、経路を書くように言う（`core/src/expand/endpoints.rs`）。
     `\delta_x f`・`\delta_{x,h}f` は今までどおり差分
   - 複素数を動く和と積: `\sum_{z\in\{1,i,-1,-i\}}z^2`・`\sum_{z\in G}`（$G$ は並べた集合の名前）・`\sum_{z^6=1}z`・`\prod_{z^5=1}(2-z)`・`\sum_{z\in\mathbb{Z}[i],\,|z|\le2}|z|^2`（`core/src/discrete/complex_index.rs`）
   - フーリエ変換・ラプラス変換の等式 $\int_{-\infty}^{\infty}e^{-x^2}e^{-ikx}dx=\sqrt\pi e^{-k^2/4}$・$\int_{-\infty}^{\infty}\frac{\cos kx}{x^2+a^2}dx=\frac\pi ae^{-a|k|}$: 文字のまま計算して比べ、
