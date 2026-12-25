@@ -67,7 +67,7 @@ check('積分の行', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^12W\circ dW`, raw`\int
 check('面積の図', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^tt\,dW_t+\int_0^tW_s\,ds`, raw`\int_0^1x\,dx`, raw`\int_0^1x_1\,dx`].map(hasIntegral), [false, false, true, true])
 
 // キーの入れる式
-const inserted = VIEW_KEYS.flatMap((k) => (k.variants ?? []).map((v) => v.insert)).filter((i) => /Brown|dW_t|W\\right\]_T/.test(i) && !i.startsWith('d'))
+const inserted = VIEW_KEYS.flatMap((k) => [k, ...(k.variants ?? [])].map((v) => v.insert)).filter((i) => /Brown|dW_t|W\\right\]_T/.test(i) && !i.startsWith('d'))
 check('キーの数', inserted.length, 6)
 check('キーの文', inserted.map((i) => text(i.replaceAll('#?', 't'))), ['W_(t)∼ {Brown}', '@ito(t,W,0,t)(t)', '@strat(t,W,0,t)(t)', '(W_(t),B_(t))∼ {Brown} (0.5)', '@ito(t,W,0,∞)(e^(-t)) ∼N(0,((1)/(2)))', '@class(W,T)'])
 
