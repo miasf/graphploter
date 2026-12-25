@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step?: number) => ({ slider: { min, ma
 const hidden = { visible: false }
 
 export const SAMPLES: ViewSamples = {
-  '積分の見せ方': [
+  'リーマン和とリーマン積分': [
     {
       label: '重なった 2 つの円の広さを、二重に数えない — 右の円の位置 d を ▶ で動かすと、離れているときは 2π、重なるほど減り、ぴったり重なると π。d = 1 で止めると、右下に π と √3 の入った正確な値',
       flat: true,

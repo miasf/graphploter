@@ -884,8 +884,8 @@ export const PAIRS: readonly DefinitionPair[] = [
     when: '並べたデータの間を 1 次式でつなぐ決め方',
     why: R`教科書によって決め方が違う。$\min\{t\mid F(t)\ge p\}$（下側の分位）は、データの中の値を取る（[1,2,4,7] の 1/2 は、命令が 3、下側の分位が 2）。違うときは、行の説明に両方を出す`,
     examples: [
-      { rows: DATA, short: R`\operatorname{quantile}\left(L,\frac{1}{2}\right)`, long: R`h=1+3\cdot\frac{1}{2};;L_2+\left(h-2\right)\left(L_3-L_2\right)`, want: [3], wrong: R`\min\left\{t\in\mathbb{R}\mid\operatorname{ecdf}\left(L,t\right)\ge\frac{1}{2}\right\}` },
-      { rows: DATA, short: R`2\operatorname{quantile}\left(L,\frac{3}{4}\right)`, long: R`h=1+3\cdot\frac{3}{4};;2\left(L_3+\left(h-3\right)\left(L_4-L_3\right)\right)`, want: [9.5], wrong: '2L_3' },
+      { rows: DATA, short: R`\operatorname{quantile}\left(L,\frac{1}{2}\right)`, long: R`L_2+\left(1+3\cdot\frac{1}{2}-2\right)\left(L_3-L_2\right)`, want: [3], wrong: R`\min\left\{t\in\mathbb{R}\mid\operatorname{ecdf}\left(L,t\right)\ge\frac{1}{2}\right\}` },
+      { rows: DATA, short: R`2\operatorname{quantile}\left(L,\frac{3}{4}\right)`, long: R`2\left(L_3+\left(1+3\cdot\frac{3}{4}-3\right)\left(L_4-L_3\right)\right)`, want: [9.5], wrong: '2L_3' },
     ],
   },
   {
