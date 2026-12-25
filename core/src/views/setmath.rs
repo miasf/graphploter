@@ -161,9 +161,16 @@ fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
     let known = |n: &str| sliders.contains_key(n) || matches!(defs.get(n), Some(Def::Value(_)));
     let function = |n: &str| match defs.get(n) {
         Some(Def::Function { args, .. }) => Some(args.len()),
+        // 合成 h=g∘f
+        Some(Def::Value(_)) => crate::expand::function_arity(n),
         _ => None,
     };
-    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false })
+    let whole = |t: &str| {
+        let value = crate::parser::parse_with(t, &crate::expand::names()).ok().and_then(|e| crate::expand::expand(&e, &sliders).ok());
+        // 値が数か点に決まらなければ、点を受ける関数ではない
+        value.is_none_or(|v| has_list(&v) || !crate::logic::components(&v).iter().all(|c| number(c).is_some()))
+    };
+    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false, whole: &whole, domain: &|n| super::mappings::domain(n, defs.views.lines().into_iter()) })
 }
 
 /// 集合の計算・距離のある行
@@ -184,6 +191,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let imaged = if image::maybe(row.source) { with_names(marked, |n| image::line(row.source, n)) } else { None };
     let source = imaged.as_deref().unwrap_or(row.source);
     let read = if mark::maybe(row.source) || imaged.is_some() { with_names(marked, |n| mark::line(source, n))? } else { None };
+    if let Some(t) = imaged.as_deref().filter(|t| read.is_none() && image::alone(t)) {
+        if let Some(value) = super::set_of_sets::described(t) {
+            crate::expand::add_note(&format!("{} = {value}", image::shown(row.source)));
+        }
+    }
     let (text, set) = match (read, &imaged) {
         (Some(read), _) => read,
         (None, Some(t)) => (t.clone(), crate::parser::parse_set(t, &[]).is_ok()),
@@ -266,7 +278,7 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
         let known = |n: &str| params.contains_key(n) || values.iter().any(|v| v == n);
         let function = |n: &str| heads.iter().find(|h| h.0 == n).map(|h| h.1);
         let listed = |n: &str| lists.contains(n);
-        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false };
+        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false, whole: &|t| !gathers(&lines, t), domain: &|n| super::mappings::domain(n, lines.iter().map(String::as_str)) };
         let new: Vec<String> = lines
             .iter()
             .map(|l| {
@@ -293,6 +305,25 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
 /// 集合の計算の入った文（`((1)/(3))C_(2)∪[0,1]`）を集合に（`recursion.rs` の段の右辺）
 pub(super) fn read(text: &str) -> Result<SetE, String> {
     with_names(true, |n| operand(text, n))
+}
+
+/// 値が並びの入った式か
+fn has_list(e: &Expr) -> bool {
+    let found = Cell::new(false);
+    e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::List(..)));
+        None
+    });
+    found.get()
+}
+
+/// 呼び出し `f(…)` の f が、並びを集めて数にする関数 `f(L)={total}(L)` か（定義を集めている間。行の文だけで決める）
+fn gathers(lines: &[String], call: &str) -> bool {
+    let Some(name) = call.split('(').next() else { return false };
+    lines.iter().filter_map(|l| crate::parser::definition_head(l).filter(|h| h.0 == name.trim()).and_then(|h| Some((h.1, l.split_once('=')?.1)))).any(|(args, body)| {
+        let body: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        matches!(args.as_slice(), [x] if ["{total}", "total", "{length}", "mean", "median", "std", "var", "max", "min"].iter().any(|h| body.contains(&format!("{h}({x})"))) || body.contains(&format!("{x}_(")))
+    })
 }
 
 /// 数とスライダーだけの式の値
@@ -658,7 +689,7 @@ fn side_of(text: &str, left: bool) -> Option<Result<SetE, String>> {
 }
 
 /// 定義域
-fn domain(text: &str) -> Result<SetE, String> {
+pub(super) fn domain(text: &str) -> Result<SetE, String> {
     if let Some(s) = side_of(text, true) {
         return s;
     }

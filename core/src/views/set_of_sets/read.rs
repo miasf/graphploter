@@ -305,7 +305,7 @@ fn member(e: &Expr, text: &str) -> Result<Item, String> {
 }
 
 /// 数か点の式の値
-fn point(e: &Expr, text: &str) -> Result<Item, String> {
+pub(super) fn point(e: &Expr, text: &str) -> Result<Item, String> {
     let e = match e {
         Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| e.clone()),
         e => e.clone(),
@@ -322,6 +322,14 @@ fn point(e: &Expr, text: &str) -> Result<Item, String> {
         super::super::setmath::number(e).ok_or_else(|| format!("{} の要素の値が決まりません（要素は、数・点・集合で書いてください）", quoted(text)))
     };
     parts.iter().map(value).collect::<Result<_, _>>().map(Item::Point)
+}
+
+/// 要素 1 つの文の値（決めていない 1 文字の名前は、札）
+pub(super) fn item(text: &str) -> Result<Item, String> {
+    if let Some(e) = crate::parser::parse_with(text, &crate::expand::names()).ok().filter(|e| matches!(e, Expr::Var(n) if super::free_letter(n))) {
+        return member(&e, text);
+    }
+    elem(text, &[], 0)?.value(&mut Vec::new())
 }
 
 /// 要素の位置の文

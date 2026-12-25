@@ -91,6 +91,7 @@ pub(crate) mod matrix_rows;
 pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
+pub(crate) mod mappings;
 pub mod measure;
 mod integer_rows;
 pub(crate) mod landau;
@@ -275,6 +276,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
     ("permutation", permutation::shape),
+    // 写像の宣言 f:X→Y と合成 g∘f（文書 42 の ST3）。代数の準同型の行は、もう `algebra::rewrite` が番号に替えている
+    ("mappings", mappings::row),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::shape),
     ("cube", cube::shape),
@@ -378,6 +381,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("waveform", waveform::claim),
     ("modal", modal::claim),
     ("edge_bits", edge_bits::claim),
+    ("mappings", mappings::functions::claim),
     ("set_of_sets", set_of_sets::claim),
     ("matrix_sets", matrix_sets::claim),
     ("numbers", numbers::claim),

@@ -3,9 +3,13 @@
 //! 丸括弧の中が集合なのは、中身の書き方と、一覧の名前から決める:
 //!
 //! - ほかに読み方の無いもの（$A\cap B$・$[0,2)$・$\mathbb R$・$\{1,2\}$）は、いつも像
-//! - 並びとも読める $[0,2]$・集合の名前 1 つの $f(A)$ は、集合どうしの関係（$=$・$\subseteq$ など）で、ほかの辺も集合のときだけ。
-//!   $f([0,2])$ だけの行は、今までどおり要素ごとの値の並び（$f(A)$ だけの行は、今までの道が像と読む）
+//! - 並びとも読める $[0,2]$ は、**集合の位置**だけ（文書 42 の ST3）: 行の全部・∪∩∖△ の相手・$\in$ の右・大文字の名前の定義 $B=f([0,2])$・
+//!   集合どうしの関係（$=$・$\subseteq$ など。ほかの辺も集合のとき）・ほかの像の中 $f^{-1}(f([1,2]))$。
+//!   式の中の $y=f([1,4])$・$f([1,4])+1$ は、要素ごとの値の並びのまま。並びを受けて数を返す関数（合計など）・点を受ける関数
+//!   （$f(p)=\lvert p\rvert$ の $f((0,1))$）は、行の全部でも像にしない（[`Names::whole`]）
+//! - 集合の名前 1 つの $f(A)$ は、集合どうしの関係とほかの像の中だけ直す（$f(A)$ だけの行・$3\in f(A)$ は、今までの道が像と読む）
 //! - 保存した行の `(0,2)` は、波括弧の {0, 2} かもしれないので、新しく打った行だけ
+//! - ∧∨⇒⇔・∀∃ のある文と、$\{x\mid\dots\}$ の条件は、関係 1 つずつに分けて同じ決まり
 //!
 //! $\sin(\mathbb R)$ のような決まった関数の像は、要素を式で書いた像 `⦃ sin(t)∣t∈ℝ⦄` にする
 
@@ -29,6 +33,8 @@ struct Call<'c> {
     /// 決まった関数の名前の文（利用者の関数なら None）
     known: Option<String>,
     inverse: bool,
+    /// 宣言した定義域 X の文（あれば、逆像は X の中だけ、像は X にある元だけ）
+    domain: Option<String>,
 }
 
 /// 文の中の、写像の呼び出しの全部（外側だけ。括弧の外にあるもの）
@@ -39,9 +45,13 @@ fn calls<'c>(c: &'c [char], names: &Names) -> Vec<Call<'c>> {
         if out.last().is_some_and(|l| t.pos < l.end) {
             continue;
         }
+        let mut user = None;
         let (known, arity) = match &t.tok {
             Tok::Var(n) => match (names.function)(n) {
-                Some(k) => (None, k),
+                Some(k) => {
+                    user = Some(n.clone());
+                    (None, k)
+                }
                 None => continue,
             },
             Tok::Func(f) if KNOWN.contains(f) => (Some(()), 1),
@@ -53,7 +63,8 @@ fn calls<'c>(c: &'c [char], names: &Names) -> Vec<Call<'c>> {
         let Some(open) = toks.get(if inverse { k + 6 } else { k + 1 }).filter(|t| t.tok == Tok::LParen || t.tok == Tok::LBracket && known.is_none()).map(|t| t.pos) else { continue };
         let Some(end) = close(c, open) else { continue };
         let name = known.map(|_| text(&c[t.pos..open]));
-        out.push(Call { from: t.pos, open, end, arg: trimmed(&c[open + 1..end]), arity, known: name, inverse });
+        let domain = user.and_then(|n| (names.domain)(&n));
+        out.push(Call { from: t.pos, open, end, arg: trimmed(&c[open + 1..end]), arity, known: name, inverse, domain });
     }
     out
 }
@@ -82,20 +93,37 @@ fn braces(c: &[char]) -> bool {
     c.first() == Some(&'(') && unwrapped(c, '(').is_some_and(|i| split(i, ",").len() > 1)
 }
 
-/// 像を直した文。`among` は、集合どうしの関係の辺か
-fn opened(c: &[char], names: &Names, among: bool) -> String {
+/// 数の並び・点とも読めるものを渡した呼び出しが、どれも像と読んでよいか（並びを受けて数を返す関数・点を受ける関数でない）
+fn elementwise(c: &[char], names: &Names) -> bool {
+    calls(c, names).iter().all(|k| k.inverse || k.known.is_some() || kind(k.arg, names) != Kind::Maybe || (names.whole)(&text(&c[k.from..=k.end])))
+}
+
+/// 項の置かれている所
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    /// 数の式の中
+    Value,
+    /// 集合の位置（行の全部・∈ の右・定義の右辺）
+    Set,
+    /// 集合どうしの関係の辺・ほかの像の中
+    Among,
+}
+
+/// 像を直した文
+fn opened(c: &[char], names: &Names, at: At) -> String {
+    let among = at == At::Among;
     let mut out = String::new();
     let mut from = 0;
     for call in calls(c, names) {
         let sure = match kind(call.arg, names) {
-            Kind::Sure if mark::single(call.arg).is_some() => among,
+            Kind::Sure if mark::single(call.arg).is_some() => among || call.domain.is_some(),
             Kind::Sure => true,
-            // (0,1) は、2 変数の関数なら点
-            Kind::Maybe if braces(call.arg) => among && names.marked && call.arity == 1,
-            Kind::Maybe => among,
+            // (0,1) は、2 変数の関数なら点。逆像の相手は値なので、引数の数によらない
+            Kind::Maybe if braces(call.arg) => at != At::Value && names.marked && (call.arity == 1 || call.inverse),
+            Kind::Maybe => at != At::Value,
             Kind::No => false,
         };
-        let inner = opened(call.arg, names, among || sure);
+        let inner = opened(call.arg, names, if sure { At::Among } else { at });
         out.extend(&c[from..call.from]);
         from = call.end + 1;
         match &call.known {
@@ -108,8 +136,14 @@ fn opened(c: &[char], names: &Names, among: bool) -> String {
             }
             Some(f) => out.push_str(&format!("⦃{f}(t)∣t∈({inner})⦄")),
             None => {
-                out.extend(&c[call.from..call.open]);
-                out.push_str(&format!("[{inner}]"));
+                let name: String = c[call.from..call.open].iter().collect();
+                out.push_str(&match (&call.domain, call.inverse) {
+                    // 行の辺の全部なら、括弧は付けない
+                    (Some(x), true) if trimmed(c).len() == call.end + 1 - call.from => format!("{x}∩{name}[{inner}]"),
+                    (Some(x), true) => format!("({x}∩{name}[{inner}])"),
+                    (Some(x), false) if inner.trim() != x => format!("{name}[({inner})∩{x}]"),
+                    _ => format!("{name}[{inner}]"),
+                });
             }
         }
     }
@@ -119,12 +153,12 @@ fn opened(c: &[char], names: &Names, among: bool) -> String {
 
 /// 全部の行で呼ばれるので、字の並びだけで早く返す: 集合を入れた呼び出しがあるかもしれないか
 pub(super) fn maybe(source: &str) -> bool {
-    possible(source, source.contains(['=', '≠', '⊆', '⊂', '⊇', '⊃', '⊄', '⊈']))
+    possible(source, true)
 }
 
-/// 定義の右辺 `C=f(A∩B)` の像があるかもしれないか（ほかに読み方の無いもの。`C=f(A)` は解析器が像と読む）
+/// 定義の右辺 `C=f(A∩B)`・`B=f([-1,2])` の像があるかもしれないか（`C=f(A)` は解析器が像と読む）
 pub(super) fn defines(line: &str) -> bool {
-    possible(line, false)
+    possible(line, line.trim_start_matches('{').starts_with(|c: char| c.is_uppercase()))
 }
 
 /// `claims` は、集合どうしの関係の行かもしれないか
@@ -152,39 +186,100 @@ fn possible(source: &str, claims: bool) -> bool {
 /// 行の文の像を直したもの（像が無ければ None）
 pub(super) fn line(source: &str, names: &Names) -> Option<String> {
     let c: Vec<char> = source.chars().collect();
-    let all = calls(&c, names);
-    // 関数の定義 f(x)=… の左辺・量化の中は見ない
-    if all.is_empty() || ["@forall", "@exists", "@unique", "⇔"].iter().any(|q| source.contains(q)) {
-        return None;
+    let new = sentence(&c, names);
+    (new != source).then_some(new)
+}
+
+/// 文をつなぐ記号
+const LOGIC: &str = "∧∨⇒⇐⇔";
+
+fn joined(c: &[char]) -> String {
+    c.iter().collect()
+}
+
+/// 文を、関係 1 つずつに分けて直す
+fn sentence(c: &[char], names: &Names) -> String {
+    let joints: Vec<usize> = outside(c).into_iter().filter(|&k| LOGIC.contains(c[k])).collect();
+    // ∀・∃ の頭は、後ろの全部に掛かる
+    for q in ["@forall", "@exists", "@unique"] {
+        let n = q.chars().count();
+        if c.len() > n && c[n] == '(' && joined(&c[..n]) == q {
+            let Some(end) = close(c, n) else { break };
+            return format!("{q}({}){}", atom(&c[n + 1..end], names), sentence(&c[end + 1..], names));
+        }
     }
-    let sides = split(&c, RELATIONS);
-    // 逆像だけの行は、今までの道が読む
-    let forward = |c: &[char]| calls(c, names).iter().any(|k| !k.inverse || calls(k.arg, names).iter().any(|k| !k.inverse));
-    if !forward(&c) {
-        return None;
-    }
-    let claims = |s: &[char]| s.iter().any(|x| "=≠⊆⊂⊊⊇⊃⊋⊄⊈⊅⊉".contains(*x));
-    let among = sides.len() > 1 && sides.iter().all(|s| kind(s, names) != Kind::No) && outside(&c).iter().any(|&k| claims(&c[k..=k]));
-    let new = opened(&c, names, among);
-    // 相手の辺の開区間 (0,4) は、点の組と読まれないように、集合の形に（新しく打った行だけがここに来る）
-    let new = if among && names.marked {
-        let c: Vec<char> = new.chars().collect();
+    if !joints.is_empty() {
         let mut out = String::new();
         let mut from = 0;
-        let cuts: Vec<usize> = outside(&c).into_iter().filter(|&k| RELATIONS.contains(c[k])).chain([c.len()]).collect();
-        for k in cuts {
-            let side = trimmed(&c[from..k]);
-            if braces(side) && kind(side, names) == Kind::Maybe {
-                out.push_str(&format!("⦃x∣x∈({})⦄", text(side)));
-            } else {
-                out.extend(&c[from..k]);
-            }
+        for k in joints.into_iter().chain([c.len()]) {
+            out.push_str(&sentence(&c[from..k], names));
             out.extend(c.get(k));
             from = k + 1;
         }
-        out
-    } else {
-        new
+        return out;
+    }
+    if c.first() == Some(&'¬') {
+        return format!("¬{}", sentence(&c[1..], names));
+    }
+    // 括弧でくくった文
+    if let Some(inner) = unwrapped(c, '(').filter(|i| outside(i).iter().any(|&k| LOGIC.contains(i[k]) || RELATIONS.contains(i[k]) || i[k] == '¬')) {
+        return format!("({})", sentence(inner, names));
+    }
+    atom(c, names)
+}
+
+/// 関係 1 つか、集合の式
+fn atom(c: &[char], names: &Names) -> String {
+    // {x ∣ 条件} の条件の中
+    if let Some(inner) = unwrapped(c, '⦃') {
+        let Some(bar) = outside(inner).into_iter().find(|&k| inner[k] == '∣') else { return joined(c) };
+        return format!("⦃{}∣{}⦄", joined(&inner[..bar]), sentence(&inner[bar + 1..], names));
+    }
+    if calls(c, names).is_empty() {
+        return joined(c);
+    }
+    let sides = split(c, RELATIONS);
+    let cuts: Vec<usize> = outside(c).into_iter().filter(|&k| RELATIONS.contains(c[k])).collect();
+    let claims = cuts.iter().any(|&k| "=≠⊆⊂⊊⊇⊃⊋⊄⊈⊅⊉".contains(c[k]));
+    let among = claims && sides.iter().all(|s| kind(s, names) != Kind::No);
+    // 大文字の名前の定義 B=f([-1,2])
+    let defined = matches!(cuts.as_slice(), [k] if c[*k] == '=') && mark::single(sides[0]).is_some_and(|n| n.starts_with(|c: char| c.is_uppercase()) && !crate::expand::is_slider(&n));
+    let place = |k: usize| {
+        let before = k.checked_sub(1).map(|j| c[cuts[j]]);
+        let set = cuts.is_empty() || defined && k == 1 || matches!(before, Some('∈' | '∉')) || cuts.get(k).is_some_and(|&j| c[j] == '∋');
+        if among {
+            At::Among
+        } else if set && kind(sides[k], names) != Kind::No && elementwise(sides[k], names) {
+            At::Set
+        } else {
+            At::Value
+        }
     };
-    (new != source).then_some(new)
+    let mut out = String::new();
+    let mut from = 0;
+    for (k, end) in cuts.iter().copied().chain([c.len()]).enumerate() {
+        let made = opened(&c[from..end], names, place(k));
+        // 相手の辺の開区間 (0,4) は、点の組と読まれないように、集合の形に（新しく打った行だけがここに来る）
+        let own: Vec<char> = made.chars().collect();
+        let side = trimmed(&own);
+        if among && names.marked && braces(side) && kind(side, names) == Kind::Maybe {
+            out.push_str(&format!("⦃x∣x∈({})⦄", text(side)));
+        } else {
+            out.push_str(&made);
+        }
+        out.extend(c.get(end));
+        from = end + 1;
+    }
+    out
+}
+
+/// 関係の記号の無い、集合だけの行か（名前の定義・文でない）
+pub(super) fn alone(source: &str) -> bool {
+    let c: Vec<char> = source.chars().collect();
+    !outside(&c).iter().any(|&k| RELATIONS.contains(c[k]) || LOGIC.contains(c[k]) || c[k] == '¬') && !source.starts_with('@')
+}
+
+/// 行の文を、説明に書く形に（`f^(-1)(f([1,2]))` → f⁻¹(f([1, 2]))）
+pub(crate) fn shown(source: &str) -> String {
+    source.replace("^(-1)", "⁻¹").replace('⦃', "{").replace('⦄', "}").replace('-', "−").replace(',', ", ").replace("^(2)", "²").replace("^(3)", "³")
 }
