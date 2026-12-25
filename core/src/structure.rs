@@ -22,6 +22,7 @@ pub(crate) mod clauses;
 pub(crate) mod draw;
 pub(crate) mod laws;
 pub(crate) mod maps;
+pub(crate) mod named;
 pub(crate) mod portrait;
 pub(crate) mod powers;
 pub(crate) mod relations;
@@ -204,6 +205,10 @@ fn single(row: &Row, k: &str, s: &Source, name: &str, o: Opened) -> Result<Scene
     let what = group_name(&found);
     let mut out = Scene::new(format!("{what} {name}（元 {} 個）", o.n));
     tell(&mut out, &found);
+    // 書いたままの ℤ/nℤ には、言うことが無い
+    if what != "構造" && s.modulus.is_none() {
+        named::note(&o).into_iter().for_each(|n| out.note(n));
+    }
     if row.draw {
         draw::operations(row, &mut out, &o, &[sign], &found);
     }

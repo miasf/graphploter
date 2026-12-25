@@ -274,3 +274,20 @@ fn a_tapped_row_shows_how_elements_move() {
     assert!(s.notes.iter().any(|n| n.contains("a = 1") && n.contains("並べ替え）")), "{:?}", s.notes);
     note(&format!("x⋆y=mod(x y,4) ; :opy=-2.5 ; {row}"), "並べ替えではない");
 }
+
+/// 小さい群の名前と、対応
+#[test]
+fn small_groups_are_named() {
+    note("x⋆y=mod(x+y,6) ; G=(⦃0,1,2,3,4,5⦄,⋆)", "ℤ/6ℤ と同じ形");
+    // 2 を何回か掛けた 1, 2, 4, 3
+    note("x⋆y=mod(x y,5) ; G=(⦃1,2,3,4⦄,⋆)", "ℤ/4ℤ と同じ形（同型）。対応の 1 つ: 1 ↦ 0、2 ↦ 1、3 ↦ 3、4 ↦ 2");
+    note("x⋆y=mod(x y,8) ; G=(⦃1,3,5,7⦄,⋆)", "ℤ/2ℤ × ℤ/2ℤ と同じ形");
+    let turns = |m: usize| format!("(a,s)⋆(b,t)=(mod(a+(-1)^(s)b,{m}),mod(s+t,2)) ; D=(⦃{}⦄×⦃0,1⦄,⋆)", (0..m).map(|k| k.to_string()).collect::<Vec<_>>().join(","));
+    note(&turns(3), "S₃（3 つの物の並べ替え） と同じ形");
+    note(&turns(4), "D₄");
+    note(&turns(2), "ℤ/2ℤ × ℤ/2ℤ と同じ形");
+    // 群でないものには、名前を言わない。書いたままの ℤ/6ℤ にも
+    for t in ["x⋆y=mod(x y,6) ; G=(⦃0,1,2,3,4,5⦄,⋆)", "G=(ℤ/6ℤ,+)"] {
+        assert!(!notes(t).iter().any(|n| n.contains("同じ形")), "{t}");
+    }
+}
