@@ -32,6 +32,18 @@ impl Cuts<'_> {
     fn along(g: &Program, free: usize) -> bool {
         (0..3).all(|k| k == free || !g.uses_var_index(k))
     }
+
+    /// 動く座標の 1 次の条件だけか（表示範囲の両端・真ん中・ほかの 1 点の値が、1 つの直線に乗る）
+    pub(crate) fn straight(&self, axis: usize, dom: Domain) -> bool {
+        let free = usize::from(axis == 0);
+        let (lo, hi) = (dom.lo[free], dom.hi[free]);
+        self.cuts.iter().all(|g| {
+            let v = [0.0, 0.5, 0.3, 1.0].map(|t| at(g, free, lo + (hi - lo) * t));
+            let line = |t: f64| v[0] + (v[3] - v[0]) * t;
+            let size = v[0].abs().max(v[3].abs());
+            Cuts::along(g, free) && !g.may_crease() && (v[1] - line(0.5)).abs() <= 1e-12 * size && (v[2] - line(0.3)).abs() <= 1e-12 * size
+        })
+    }
 }
 
 fn at(g: &Program, free: usize, x: f64) -> f64 {
@@ -71,11 +83,26 @@ fn borders(c: &Cuts, free: usize, (lo, hi): (f64, f64)) -> Vec<f64> {
     out
 }
 
-/// 範囲つきの陽関数の曲線。`breaks` は範囲の無いときの区切り（跳び・抜けた点）、`more` は切る前の折れ線に足す所（細い山の頂）。
-/// 返すのは（切る前の折れ線, 切った折れ線）
+/// 切った後に残った、長さが `min` より短い続きを捨てる（長さ 0 の点はそのまま）
+pub(crate) fn drop_short(positions: &mut Vec<f32>, min: f64) {
+    let mut out: Vec<f32> = Vec::new();
+    for run in positions.chunks_exact(3).collect::<Vec<_>>().split(|p| p.iter().any(|v| v.is_nan())).filter(|r| !r.is_empty()) {
+        let length: f64 = run.windows(2).map(|w| (0..3).map(|k| f64::from(w[1][k] - w[0][k]).powi(2)).sum::<f64>().sqrt()).sum();
+        if length > 0.0 && length < min {
+            continue;
+        }
+        if !out.is_empty() {
+            out.extend([f32::NAN; 3]);
+        }
+        out.extend(run.iter().flat_map(|p| p.iter().copied()));
+    }
+    *positions = out;
+}
+
+/// 範囲つきの陽関数の曲線。`breaks` は範囲の無いときの区切り（跳び・抜けた点）、`more` は切る前の折れ線に足す所（細い山の頂）
 pub(crate) fn trace(
     prog: &Program, eq: &Program, axis: usize, c: &Cuts, dom: Domain, tol: f64, res: usize, breaks: Vec<Break>, more: impl FnOnce(&mut Vec<f32>),
-) -> (Mesh, Mesh) {
+) -> Mesh {
     let free = usize::from(axis == 0);
     let (lo, hi) = (dom.lo[free], dom.hi[free]);
     let mut all = breaks;
@@ -121,5 +148,5 @@ pub(crate) fn trace(
         let mut value = system::values_on_curve(eq, g, c.strict(i), dom, res);
         system::clip_segments(&mut cut, &mut value, 12);
     }
-    (whole, Mesh { positions: cut, ..Default::default() })
+    Mesh { positions: cut, ..Default::default() }
 }

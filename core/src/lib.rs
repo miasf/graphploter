@@ -10289,9 +10289,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     let more = |line: &mut Vec<f32>| add_narrow_extrema(line, expr, prog, names, axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
                     let c = cut_curve::Cuts { cuts, strict };
                     let run = || cut_curve::trace(prog, &eqs[0], axis, &c, dom, ctx.size * 1e-4, res2, breaks.clone(), more);
-                    let (whole, cut) = if prog.has_slow_pointwise() { mesh::with_curve_ms(1000.0, run) } else { run() };
-                    b.inner = cut;
-                    whole.positions
+                    b.inner = if prog.has_slow_pointwise() { mesh::with_curve_ms(1000.0, run) } else { run() };
+                    // 境目に接するだけの点は、マスごとに頂点のある線から探す（1 次の条件 0 ≤ x < 1 だけなら、接する所は無い）
+                    if c.straight(axis, dom) { Vec::new() } else { mesh::implicit_curve_2d(&eqs[0], dom, res2).positions }
                 } else {
                     (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
                     b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
@@ -10306,7 +10306,11 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 };
                 // 切り取りで残った、マスの 1/100 より短い切れ端（接する点のすぐ脇で、折れ線が境目を少しはみ出した所）は捨てる
                 let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
-                drop_slivers(&mut b.inner.positions, 1e-2 * h);
+                if explicit.is_some() {
+                    cut_curve::drop_short(&mut b.inner.positions, 1e-2 * h);
+                } else {
+                    drop_slivers(&mut b.inner.positions, 1e-2 * h);
+                }
                 // 等号つきの不等式の境目に、曲線が接するだけの点（x² + y² = 1, x ≥ 1 の (1, 0)。#206）: 切り取ると長さが無くなって消える。
                 // 境目の線と接する点のうち、残った曲線から離れていて、ほかの不等式も満たすものを点として足す
                 let touches = inequality_touches_2d(&eqs[0], cuts, strict, &whole, &b.inner.positions, dom, res2);

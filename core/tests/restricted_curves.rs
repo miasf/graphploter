@@ -95,3 +95,22 @@ fn other_conditions() {
     // どこも満たさない
     assert!(draw("", "y=x, x>4", [-3.0, 3.0], [-3.0, 3.0]).is_empty());
 }
+
+/// 狭い範囲・細かい刻みでも、頂点の列を抜かない（どの点も式のとおりで、続きは 1 本）
+#[test]
+fn no_vertex_is_lost() {
+    for (row, f) in [("y=sin(30x), 0<=x<=2", (|x: f64| (30.0 * x).sin()) as fn(f64) -> f64), ("y=x^2, 0<=x<=0.05", |x| x * x)] {
+        let runs = draw("", row, [-3.0, 3.0], [-3.0, 3.0]);
+        assert_eq!(runs.len(), 1, "{row}");
+        let end = runs[0][runs[0].len() - 1][0];
+        for k in 0..=1000 {
+            let x = end * f64::from(k) / 1000.0;
+            assert!(far(&runs, [x, f(x)]) < 6e-3, "{row}: x = {x} で {}", far(&runs, [x, f(x)]));
+        }
+    }
+    // 接するだけの点
+    for row in ["y=x^2, y<=0", "y=x, x^2<=0"] {
+        let runs = draw("", row, [-3.0, 3.0], [-3.0, 3.0]);
+        assert!(runs.iter().flatten().all(|p| p[0].hypot(p[1]) < 1e-3), "{row}: {runs:?}");
+    }
+}
