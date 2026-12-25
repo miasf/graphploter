@@ -6628,6 +6628,9 @@ impl<'a> Expander<'a> {
             if let Some(v) = self.pointwise_integral(var, &lo, &hi, body)? {
                 return Ok(v);
             }
+            if let Some(v) = self.mended_integral(var, &lo, &hi, body)? {
+                return Ok(v);
+            }
             if let Some(v) = self.jump_split_integral(var, &lo, &hi, body)? {
                 return Ok(v);
             }
@@ -6936,6 +6939,44 @@ impl<'a> Expander<'a> {
         let local = fresh_local(&[lo, hi, &g], "#int");
         let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
         add_note("折れ目・跳びのある積分は、点ごとに折れ目を探して分けた近似です。折れ目の数や誤差を確かめられない点は、値を出さずに描きません");
+        Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
+    }
+
+    /// 端の片方が数で、もう片方が 1 つの座標の式の積分のうち、中身に取り除ける穴があるもの（[`crate::pointwise::mend`]）と、数の端で中身が
+    /// 積分できる大きさで値を失うもの（$\ln t$ の 0）を、点ごとに積む節にする。決まった点の和では、端の重なる x（値は 0）と、
+    /// 和の点が穴に乗る x が白丸になった。中身がほかの座標を使う・積分できない極が範囲にあるなら None（今までの道）
+    fn mended_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        if self.contour_piece.is_some() || self.probing_limit || self.limit_sample_depth > 0 || lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+            return Ok(None);
+        }
+        let Ok(g) = self.scalar(body) else { return Ok(None) };
+        let mut used = Vec::new();
+        [lo, hi].iter().for_each(|e| e.collect_vars(&mut used));
+        used.retain(|v| !self.params.contains_key(v.as_str()));
+        used.sort();
+        used.dedup();
+        let Ok(f) = crate::eval::Program::compile_with(&g, &[var], self.params) else { return Ok(None) };
+        if used.len() != 1 || used[0].strip_prefix('#').is_some_and(|k| !k.chars().all(|c| c.is_ascii_digit())) || !crate::eval::real_expression(&g, self.params) {
+            return Ok(None);
+        }
+        let ends: Vec<f64> = [lo, hi].iter().filter_map(|e| self.constant_value(e)).filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re).collect();
+        let mended = crate::pointwise::mend::mend(&g, var, &ends, self.params);
+        let lost = |x: &f64| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            f.eval_batch(&[&[*x]], &mut out);
+            !crate::eval::as_real(out[0]).is_finite()
+        };
+        if mended.is_none() && !ends.iter().any(lost) {
+            return Ok(None);
+        }
+        self.end_checks(var, lo, hi, body)?;
+        if !self.interior_poles(var, lo, hi, body).is_empty() {
+            return Ok(None);
+        }
+        let g = mended.unwrap_or(g);
+        let local = fresh_local(&[lo, hi, &g], "#int");
+        let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
+        add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
         Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
     }
 

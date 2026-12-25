@@ -34,6 +34,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard};
 
 pub mod integral;
+pub(crate) mod mend;
 pub mod ranged;
 pub mod series;
 
