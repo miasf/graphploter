@@ -148,3 +148,19 @@ fn a_supremum_without_time_is_not_called_empty() {
     assert!(e.contains(none), "区間の計算だけで「無い」と示せるので、時間が無くても断言してよい: {e}");
     graph_core::line_set::set_budget_ms(None);
 }
+
+/// 時間が途中で切れたとき（範囲までは決まり、導関数の符号が決まらない）: 標本の間の山を見落としたまま「無い」・0 と言い切らない
+#[test]
+fn a_supremum_cut_short_halfway_does_not_miss_the_peak() {
+    graph_core::mesh::set_fixed_timing(false);
+    // 切れる所は計算機の速さで変わるので、いろいろな時間で確かめる
+    for ms in [0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0] {
+        graph_core::line_set::set_budget_ms(Some(ms));
+        near("@sup(x∈(0,∞)) x^100 e^(-x)", 3.720075976020836e156, 1e-9);
+        near("@sup(x∈(0,∞)) x^3 e^(-2x)", 27.0 / 8.0 * (-3f64).exp(), 1e-9);
+        near("@inf(x∈ℝ) (-x^80 e^(-x^2))", -(40f64.ln() * 40.0 - 40.0).exp(), 1e-9);
+    }
+    graph_core::line_set::set_budget_ms(None);
+    // 時間があっても、原点から遠い山（標本の間）を見落として 0 と言わない
+    near("@sup(x∈ℝ) (x-300)^20 e^(-(x-300)^2)", 1e10 * (-10f64).exp(), 1e-9);
+}

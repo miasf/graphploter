@@ -215,11 +215,13 @@ pub(crate) struct Solver<'a> {
     limit: Cell<(f64, usize)>,
     /// 区間演算で「無い」と言えない式（特殊関数など）を、標本で調べた
     pub sampled: Cell<bool>,
+    /// 時間で区切った所がある（決まらなかった符号は、時間が足りなかっただけかもしれない）
+    pub hurried: Cell<bool>,
 }
 
 impl<'a> Solver<'a> {
     pub fn new(var: &'a str, params: &'a Params, size: f64) -> Solver<'a> {
-        Solver { var, params, size, near: f64::INFINITY, cells: Cell::new(0), limit: Cell::new((crate::timing::now_ms() + budget_ms(), FIXED_CELLS)), sampled: Cell::new(false) }
+        Solver { var, params, size, near: f64::INFINITY, cells: Cell::new(0), limit: Cell::new((crate::timing::now_ms() + budget_ms(), FIXED_CELLS)), sampled: Cell::new(false), hurried: Cell::new(false) }
     }
 
     /// 1 行の中で何度も解くときの、短い時間の道具（決まらない所は、呼ぶ側が標本で補う。文書 26 の SN11）
@@ -233,12 +235,16 @@ impl<'a> Solver<'a> {
     pub fn out_of_time(&self) -> bool {
         let n = self.cells.get() + 1;
         self.cells.set(n);
-        if crate::mesh::fixed_timing() { n > self.limit.get().1 } else { n % 16 == 0 && self.late() }
+        if crate::mesh::fixed_timing() || n % 16 == 0 { self.late() } else { false }
     }
 
     pub fn late(&self) -> bool {
         let (time, cells) = self.limit.get();
-        if crate::mesh::fixed_timing() { self.cells.get() > cells } else { crate::timing::now_ms() > time }
+        let late = if crate::mesh::fixed_timing() { self.cells.get() > cells } else { crate::timing::now_ms() > time };
+        if late {
+            self.hurried.set(true);
+        }
+        late
     }
 
     /// 残りの時間の 1/n だけを使って `f` をする（(−1, 0) と (0, 1) のように分かれた区間の、初めの 1 つが全部を使わないように）
@@ -374,6 +380,24 @@ impl<'a> Solver<'a> {
                 }
                 None => none,
             },
+        }
+    }
+
+    /// 0 でない数の積・商・累乗・指数関数が、小さすぎて 0 に丸まる所が式の中にあるか
+    fn vanished(&self, e: &Expr, x: f64) -> bool {
+        let v = |e: &Expr| self.value(e, x).v;
+        match e {
+            Expr::Neg(a) => self.vanished(a, x),
+            Expr::Bin(op, a, b) => {
+                let lost = match op {
+                    BinOp::Mul => v(a) != 0.0 && v(b) != 0.0 && v(e) == 0.0,
+                    BinOp::Div | BinOp::Pow => v(a) != 0.0 && v(b).is_finite() && v(e) == 0.0,
+                    _ => false,
+                };
+                lost || self.vanished(a, x) || self.vanished(b, x)
+            }
+            Expr::Call(f, args) => (*f == Func::Exp && v(e) == 0.0) || args.iter().any(|a| self.vanished(a, x)),
+            _ => false,
         }
     }
 
@@ -824,7 +848,9 @@ impl<'a> Solver<'a> {
             (a, b) = if p > 0.0 { (p, q.min(p + self.size)) } else { (p.max(q - self.size), q) };
         }
         let inner = |t: f64| a + (b - a) * t;
-        if [0.5, 0.123, 0.271, 0.382, 0.617, 0.749, 0.891, 0.967].iter().all(|&t| self.sign_at(e, inner(t)) == Zero) {
+        // 小さすぎて 0 に丸まった値（原点から遠い山 e^(−(x − 300)²) の、原点の近く）は、0 の証拠にしない
+        let spots = [0.5, 0.123, 0.271, 0.382, 0.617, 0.749, 0.891, 0.967].map(inner);
+        if spots.iter().all(|&x| self.sign_at(e, x) == Zero) && !spots.iter().any(|&x| self.vanished(e, x)) {
             return Cut::uniform(p, q, Zero);
         }
         let Some(first) = self.program(e) else { return Cut::uniform(p, q, Unknown) };

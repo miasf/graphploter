@@ -153,7 +153,9 @@ impl Work<'_, '_> {
                     (Some(u), Some(v)) if self.monotone(e, a, b, u, v) => {
                         self.found.push(Span::new(u.min(v), u.max(v), true, true));
                         let ends = [(a.abs() >= FAR || (k == 0 && !p.1), u), (b.abs() >= FAR || (k + 1 == n && !q.1), v)];
-                        self.doubt |= !ends.iter().any(|e| e.0);
+                        // 時間切れで符号が決まらなかっただけなら、標本の間の山を見落としているかもしれない（x¹⁰⁰ e⁻ˣ の標本は両端の 0 ばかり）。
+                        // 両端が同じ値なら、単調なのは定数だけなので、これも同じ
+                        self.doubt |= self.s.hurried.get() || u == v || !ends.iter().any(|e| e.0);
                         limits.extend(ends.iter().filter(|e| e.0 && e.1.is_finite()).map(|e| e.1));
                     }
                     _ => self.pending.push((a, b, e.clone())),
