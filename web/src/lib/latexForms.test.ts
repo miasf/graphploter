@@ -140,6 +140,11 @@ for (const [latex, name] of [
   [R`\omega=\bar z\,dz`, 'omega'],
   [R`d\bar z=dx-i\,dy`, null],
   [R`\bar\partial f=0`, null],
+  // 鎖の行。隠したまま開いたサンプルで、∫_K が「K の範囲を書いてください」になっていた
+  [R`K=\gamma_1-2\gamma_2`, 'K'],
+  [R`M_1=C_1+C_2`, 'M1'],
+  [R`x=u+v`, null],
+  [R`C_1+C_2=0`, null],
 ] as [string, string | null][]) {
   const got = viewDefinitionName(latexToText(latex))
   if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)
