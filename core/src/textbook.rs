@@ -27,6 +27,7 @@
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
 //! | [`paths`] | 別の行で範囲つきで決めた経路の上の積分 $\int_C$ |
+//! | [`principal`] | 主値の名前 $\operatorname{Log}$・$\operatorname{Arg}$（自分で決めた名前なら、その定義） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -59,6 +60,7 @@ mod partitions;
 mod paths;
 mod patterns;
 pub(crate) mod permutations;
+pub(crate) mod principal;
 mod point_classes;
 mod quantities;
 mod quotients;
@@ -154,6 +156,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     entries::forget();
     cosets::forget();
     descents::forget();
+    principal::remember(src.lines().chain(rows.iter().map(String::as_str)), params);
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）
     let listed: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();

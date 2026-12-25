@@ -3,7 +3,7 @@
 //!     cargo run --profile fasttest --example row_probe -- 文のファイル
 //!
 //! 1 行に 1 つ、エンジンの文（`latexToText` の出力）。ほかの行の定義は `;;` で区切って前に置く（`X~@N(0,1);;P(X>8)`）。
-//! `$a=0.5` はスライダーの値、`%line=true` は見る行の ⚙ の値
+//! `$a=0.5`・`$c=1+2i` はスライダーの行（式で書いてよい）、`%line=true` は見る行の ⚙ の値
 
 use graph_core::equation::Space;
 use graph_core::eval::Params;
@@ -19,13 +19,20 @@ fn main() {
         let settings: Vec<&str> = rows.iter().filter_map(|r| r.strip_prefix('%')).collect();
         let settings = settings.join("\n");
         rows.retain(|r| !r.starts_with('%'));
+        let mut written = Vec::new();
         rows.retain(|r| match r.strip_prefix('$').and_then(|r| r.split_once('=')) {
             Some((n, v)) => {
-                params.insert(n.trim().into(), num_complex::Complex64::new(v.trim().parse().expect("スライダーの値"), 0.0));
+                let value = graph_core::equation::eval_constant_complex(v, &params).expect("スライダーの値");
+                params.insert(n.trim().replace(['_', '{', '}'], ""), value);
+                // 数だけの行は、画面と同じく送らない
+                if v.trim().parse::<f64>().is_err() {
+                    written.push(format!("{}={v}", n.trim()));
+                }
                 false
             }
             None => true,
         });
+        graph_core::exact::convert::set_written(&written.join("\n"));
         // 画面と同じく、引数に関数・集合を取る定義も開いてから
         let mut own = [rows[rows.len() - 1].to_string()];
         let opened = graph_core::generic::install(&rows.join("\n"), &mut own, &params);

@@ -32,8 +32,14 @@ check('RD1 cosec', text(raw`y=\operatorname{cosec} x`), 'y=cosecx')
 check('RD1 擬球（#360）', text(raw`\left( \operatorname{sech}(u)\cos(v), \operatorname{sech}(u)\sin(v), u - \tanh(u) \right)`), '(sech(u)cos(v),sech(u)sin(v),u-tanh(u))')
 
 // ---- RD1: \operatorname・\mathrm の中だけの短い別名（D4） ----
-same('RD1 Arg（#130）', raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`, raw`z = \arg\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`)
-same('RD1 Arg（#120）', raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`, raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \arg\left(\overline{x + iy} + 1\right)`)
+// 大文字の主値は、名前 {Arg}・{Log} のまま。利用者が決めていなければ、計算エンジンが arg・主値の対数に読む（core/src/textbook/principal.rs）
+check('RD1 Arg（#130）', text(raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`), 'z={Arg}((((x+iy)-i)/((x+iy)+i)))')
+check('RD1 Arg（#120）', text(raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`), 'z=Re(sin(x+iy))+{Arg}(conj(x+iy)+1)')
+check('Log（主値）', text(raw`\operatorname{Log}(z^2)=2\operatorname{Log}z`), '{Log}(z^(2))=2{Log}z')
+same('Log の立体の字', raw`\mathrm{Log}(-1)`, raw`\operatorname{Log}(-1)`)
+check('半径 R の円 Re^{it} は、実部 Re でなく R と e', text(raw`\Gamma_R(t)=Re^{it}`), '{Gamma_R}(t)=Re^(it)')
+check('半径 R の円: 計算エンジンの字句が R と e に分かれる', /R e\s*\^/.test(latexToText(raw`z=Re^{i\theta}`)), true)
+check('\\operatorname{Re} の累乗は実部', /Re\s*\^/.test(latexToText(raw`\operatorname{Re}^2 z`)), true)
 check('RD1 Ai（#145）', text(raw`y = \operatorname{Ai}(x)`), 'y=airyAi(x)')
 check('RD1 Bi', text(raw`y = \operatorname{Bi}(x)`), 'y=airyBi(x)')
 check('RD1 FresnelC・FresnelS（#143）', text(raw`(\operatorname{FresnelC}(t), \operatorname{FresnelS}(t), 0.1 t)`), '(fresnelC(t),fresnelS(t),0.1t)')

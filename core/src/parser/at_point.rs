@@ -166,6 +166,40 @@ pub(crate) fn point_by_components(node: &Expr, name: &str, point: &[Expr]) -> Op
 }
 
 impl Parser<'_> {
+    /// 関数の式の導関数の値 $(f\circ g)'(a)$・$(f+g)''(a)$・$(f\circ g)^{(3)}(a)$。中身が、決めた関数の名前の合成と四則だけのとき
+    pub(super) fn group_derivative(&mut self, e: &Expr) -> Result<Option<Expr>, ParseError> {
+        let primes = self.toks[self.i..].iter().take_while(|t| t.tok == Tok::Prime).count();
+        let composed = matches!(e, Expr::Op { op, .. } if op == "compose");
+        let (order, len) = match (primes, self.paren_order()) {
+            (0, Some((n, len))) if composed && (1..=64).contains(&n) => (n as usize, len),
+            (0, _) => return Ok(None),
+            (n, _) => (n, n),
+        };
+        if self.toks.get(self.i + len).map(|t| &t.tok) != Some(&Tok::LParen) {
+            return Ok(None);
+        }
+        let v = Expr::Var("#c".into());
+        let Some(body) = self.group_at(e, &v).filter(|b| b.uses_var("#c")) else { return Ok(None) };
+        self.i += len + 1;
+        let at = self.expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let count = if order == 1 { Vec::new() } else { vec![Expr::Num(order as f64)] };
+        let d = Expr::Binder { op: "diff".into(), var: "#c".into(), args: count, body: Box::new(body) };
+        Ok(Some(Expr::Op { op: "at".into(), args: vec![d, v, at] }))
+    }
+
+    /// 関数の式 `e` に x を当てはめた式（関数の名前・合成・四則・数だけ）。ほかの形は None
+    fn group_at(&self, e: &Expr, x: &Expr) -> Option<Expr> {
+        Some(match e {
+            Expr::Num(_) | Expr::Const(_) => e.clone(),
+            Expr::Var(n) if self.names.contains(n) => Expr::Apply { name: n.clone(), primes: 0, args: vec![x.clone()] },
+            Expr::Neg(a) => Expr::Neg(Box::new(self.group_at(a, x)?)),
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), a, b) => Expr::Bin(*op, Box::new(self.group_at(a, x)?), Box::new(self.group_at(b, x)?)),
+            Expr::Op { op, args } if op == "compose" && args.len() == 2 => self.group_at(&args[0], &self.group_at(&args[1], x)?)?,
+            _ => return None,
+        })
+    }
+
     /// `(f)(1,2)` の名前だけの括弧を外す（$\operatorname{div}(F)(1,2)$）
     pub(super) fn open_function_name(&mut self) {
         let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);

@@ -35,7 +35,7 @@ const FUNCTIONS = new Set([
  */
 const OPERATOR_ONLY_ALIASES: Record<string, string> = {
   sh: 'sinh', ch: 'cosh', th: 'tanh', cth: 'coth', tg: 'tan', ctg: 'cot', cotg: 'cot', arctg: 'atan', sgn: 'sign',
-  Arg: 'arg', Arcsin: 'asin', Arccos: 'acos', Arctan: 'atan', Ai: 'airyAi', Bi: 'airyBi',
+  Log: '{Log}', Arg: '{Arg}', Arcsin: 'asin', Arccos: 'acos', Arctan: 'atan', Ai: 'airyAi', Bi: 'airyBi',
   FresnelC: 'fresnelC', FresnelS: 'fresnelS', sn: 'jacobiSN', cn: 'jacobiCN', dn: 'jacobiDN', lg: 'log',
 }
 
@@ -2750,6 +2750,11 @@ class Converter {
     // 確率 P(X\le1)（括弧の中が乱数の条件のときだけ。P(x)・P(1,2) は今までどおり。文書 25 の FV0）
     if (t === 'P' || t === 'E' || t === 'V') this.conditionBar(this.i)
     if (t === 'P' && this.probability(false)) return
+    // 半径 R の円 Re^{it}: 文字の R と e。続けて書くと実部 Re と読む
+    if (t === 'R' && this.peek() === 'e' && this.toks[this.i + 1] === '^') {
+      this.out += 'R '
+      return
+    }
     if (!t.startsWith('\\')) {
       this.out += t
       return

@@ -19,6 +19,7 @@ mod images;
 mod limits;
 pub(crate) mod line;
 mod points;
+pub(crate) mod principal;
 mod sets;
 mod shapes;
 pub(crate) mod vectors;
@@ -358,6 +359,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     let mut values = Vec::with_capacity(constants.len());
     for link in &constants {
         let mut pair = [C::new(0.0, 0.0); 2];
+        // 片側に i を書いた等式 √(−3) = √3 i は、複素数の等式。もう片側の途中の値が実数でなくても、複素数として計算する
+        let complex = [&link.l, &link.r].iter().any(|e| crate::parser::uses_i(e) || params.iter().any(|(n, v)| v.im != 0.0 && e.uses_var(n)));
         for (side, e) in [&link.l, &link.r].into_iter().enumerate() {
             let prog = match Program::compile_with(e, &[], params) {
                 Ok(p) => p,
@@ -373,6 +376,12 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             }
             let mut out = [C::new(0.0, 0.0)];
             prog.eval_batch(&[], &mut out);
+            if complex && out[0].re.is_nan() && !crate::parser::uses_i(e) {
+                let zero = Expr::Bin(BinOp::Mul, Box::new(Expr::Num(0.0)), Box::new(Expr::Const(crate::parser::Constant::I)));
+                if let Ok(p) = Program::compile_with(&Expr::Bin(BinOp::Add, Box::new(e.clone()), Box::new(zero)), &[], params) {
+                    p.eval_batch(&[], &mut out);
+                }
+            }
             pair[side] = out[0];
         }
         values.push(pair);
@@ -396,7 +405,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
         // 式で書いたスライダー a = √2 は、その式の値で
-        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im == 0.0 && v.re.fract() == 0.0) || by_formula(n, params));
+        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im.fract() == 0.0 && v.re.fract() == 0.0) || by_formula(n, params));
         let exact = if whole { exact_order(link, &used, params, *a, *b) } else { None };
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
@@ -649,6 +658,16 @@ fn tiny_text(v: f64) -> String {
 ///
 /// 使ったスライダー `used` は、値が整数のときだけ、その値を入れて比べる
 fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    // 数値の差が丸めの許しの中なのに、厳密の道の差が大きいのは、どちらかの計算が違う。どちらも信じない
+    let agrees = |found: &(std::cmp::Ordering, Option<f64>)| {
+        let scale = a.norm().max(b.norm());
+        !scale.is_finite() || steep(&link.l) || steep(&link.r) || !near(a, b) || found.1.is_none_or(|gap| gap.abs() <= 1e-5 * (1.0 + scale))
+    };
+    ordered(link, used, params, a, b).filter(agrees)
+}
+
+/// [`exact_order`] の計算
+fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     // 数値で求めた積分は、丸めの許しより大きくずれることがある（球殻の上の積分 28π が 6·10⁻⁷ ずれた。文書 39）
     if link.rel == Rel::Approx || !near(a, b) && !(link.estimated() && nearly(a, b)) && !steep(&link.l) && !steep(&link.r) {
         return None;
@@ -811,7 +830,8 @@ fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(s
             return Some(None);
         }
         let diff = term::sub(l, r);
-        if diff.is_zero() {
+        // 式の形で 0 と示せる差（展開・根号と三角関数の書き直し）も
+        if diff.is_zero() || plain && diff.is_number() && crate::limits_state::apart(&diff).is_none() && crate::limits_state::shown_zero(&diff) {
             return Some(Some((Ordering::Equal, None)));
         }
         if let Some(q) = diff.as_rat() {
@@ -822,6 +842,10 @@ fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(s
         if !re.is_finite() {
             // f64 に収まらない差（e¹⁰⁰⁰ − e¹⁰⁰¹）
             return (d.is_real() && !d.contains_zero()).then(|| Some((re.total_cmp(&0.0), Some(re))));
+        }
+        // 実数でない差（複素数の値の等式）: 誤差の範囲が 0 を含まなければ、等しくない
+        if plain && !d.is_real() && im.abs() > rad && !d.contains_zero() {
+            return Some(Some((Ordering::Greater, Some(re.hypot(im)))));
         }
         // 誤差の範囲が 0 を含まない（虚部は 0 とみなせる）
         (re.abs() > 2.0 * rad && im.abs() <= rad).then(|| Some((re.total_cmp(&0.0), Some(re))))
