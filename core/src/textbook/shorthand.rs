@@ -3,7 +3,6 @@
 //! | 書き方 | 開いた文 |
 //! |---|---|
 //! | 作用素 $Tf(x)=\int_0^xf(t)\,dt$ の行と、$T\sin$・$TTf$・$T^2f(x)$・$(Tf)(x)$ | `T(f)(x)=…`・`T(sin)`・`T(T(f))`（一般の定義の呼び出し） |
-//! | 主値 $\operatorname{Log}z$ | `ln z`（複素数の対数の、虚部が $(-\pi,\pi]$ の枝） |
 //! | 台を書かない $\{z\mid\operatorname{Im}z>0\}$（実部・虚部・偏角を使う） | $\{z\in\mathbb C\mid\dots\}$（実数の集合と読むと空になる） |
 //! | 零化する集合 $\{v\in\mathbb R^2\mid Bv=0\}$（$B$ は数の行列） | `@ker(B)`（読む行だけ） |
 //! | 類の集合の中の、範囲を書かない $\exists b$ | 同じ $\mathbb Z/n\mathbb Z$ を動く $\exists b\in\mathbb Z/n\mathbb Z$ |
@@ -57,13 +56,6 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             }
         }
     }
-    if !lines.iter().chain(&own).any(|l| defines(l)) {
-        lines.iter_mut().for_each(|l| *l = l.replace("{Log}", " ln "));
-        for (k, r) in now.iter_mut().enumerate().filter(|(_, r)| r.contains("{Log}")) {
-            *r = principal(&r.replace("{Log}", " ln "), &lines, params);
-            told[k].notes.push("Log は主値（虚部が −π より大きく π 以下）。切れ目は負の実数".into());
-        }
-    }
     lines.iter_mut().chain(now.iter_mut()).for_each(|l| *l = complexed(l).unwrap_or_else(|| l.clone()));
     lines.iter_mut().for_each(|l| *l = ranged(l).unwrap_or_else(|| l.clone()));
     for (k, r) in now.iter_mut().enumerate() {
@@ -87,11 +79,6 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let out = lines.join("\n");
     Ok((changed || out != src.lines().map(str::trim).collect::<Vec<_>>().join("\n")).then_some(out))
-}
-
-/// Log を自分で決めた行 `Log(x)=…` か（右辺が Log を使う行は、Log についての文）
-fn defines(line: &str) -> bool {
-    line.trim_start().starts_with("{Log}") && super::laws::head(line).is_some_and(|h| h.name == "Log" && !h.body.contains("{Log}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -270,41 +257,13 @@ impl Operators {
 }
 
 // ---------------------------------------------------------------------------
-// 主値の対数の等式
-// ---------------------------------------------------------------------------
-
-/// `ln` に直した行: 文字の無い等式は両辺を複素数の値として比べ、文字のある等式は「どの複素数でも」の文に
-fn principal(line: &str, lines: &[String], params: &Params) -> String {
-    let Some(s) = Scan::new(line) else { return line.into() };
-    if line.trim_start().starts_with('@') || s.outside(|t| matches!(t, Tok::Sym('∀' | '∃' | '⇒' | '⇔' | '∧' | '∨' | '∈') | Tok::Comma)) {
-        return line.into();
-    }
-    let relation = |t: &Tok| *t == Tok::Rel(Rel::Eq) || *t == Tok::Sym('≠');
-    let Some(at) = s.find_outside(relation) else { return line.into() };
-    let known = |n: &String| params.contains_key(n) || lines.iter().any(|l| super::laws::left_name(l).as_deref() == Some(n));
-    let free: Vec<String> = s.names().into_iter().filter(|n| !known(n)).collect();
-    let (left, right) = (s.until(at), s.from(at + 1));
-    let bare = |t: &str| Scan::new(t).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_))));
-    if free.is_empty() {
-        // 実数の値を求める道に入らないように、複素数の式にする
-        return format!("({left})+0i{}{right}", s.chars(s.start(at), s.end(at)));
-    }
-    // y=Log x はグラフ
-    if bare(&left) || bare(&right) && !left.contains("ln") || free.iter().any(|n| n.chars().count() > 1) {
-        return line.into();
-    }
-    let heads: String = free.iter().map(|n| format!("@forall({n}∈ℂ∖⦃0⦄) ")).collect();
-    format!("{heads}{}", line.trim())
-}
-
-// ---------------------------------------------------------------------------
 // 類の集合の中の、範囲の無い ∃
 // ---------------------------------------------------------------------------
 
 /// `⦃z∣Im z>0⦄` に、台 `z∈ℂ` を。条件に実部・虚部・偏角があり、z の台が書いていないときだけ
 fn complexed(line: &str) -> Option<String> {
     use crate::functions::Func;
-    if !line.contains('∣') || !["Im", "Re", "arg"].iter().any(|w| line.contains(w)) {
+    if !line.contains('∣') || !["Im", "Re", "arg", "Arg"].iter().any(|w| line.contains(w)) {
         return None;
     }
     let s = Scan::new(line)?;

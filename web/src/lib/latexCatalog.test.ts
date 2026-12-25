@@ -31,9 +31,22 @@ check('RD1 argsh', text(raw`\operatorname{argsh} x`), 'argshx')
 check('RD1 cosec', text(raw`y=\operatorname{cosec} x`), 'y=cosecx')
 check('RD1 擬球（#360）', text(raw`\left( \operatorname{sech}(u)\cos(v), \operatorname{sech}(u)\sin(v), u - \tanh(u) \right)`), '(sech(u)cos(v),sech(u)sin(v),u-tanh(u))')
 
+// ---- 添字の付いた経路の名前（複素積分） ----
+check('経路 C_R: |z| = R', text(raw`C_R:|z|=R`), '{C_R}=⦃(x,y,z)∣abs(z)=R⦄')
+check('経路 γ_1: |z| = 1', text(raw`\gamma_1:|z|=1`), '{gamma}_1=⦃(x,y,z)∣abs(z)=1⦄')
+check('経路の宣言 γ_1: [0,1] → ℂ', text(raw`\gamma_1\colon[0,1]\to\mathbb C,\ \gamma_{1}(t)=(1+i)t`), '{gamma}_1(t)=@cases((1+i)t,0<=t<=1)')
+check('経路の宣言の名前が違えば、経路の宣言でない', /@cases/.test((() => { try { return text(raw`\gamma_1\colon[0,1]\to\mathbb C,\ \gamma_2(t)=(1+i)t`) } catch { return '' } })()), false)
+check('経路 C_ε の積分', text(raw`\oint_{C_\varepsilon}\frac{dz}{z}`), '@intset({C_varepsilon};{d_z})(((1)/(z)))')
+
 // ---- RD1: \operatorname・\mathrm の中だけの短い別名（D4） ----
-same('RD1 Arg（#130）', raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`, raw`z = \arg\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`)
-same('RD1 Arg（#120）', raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`, raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \arg\left(\overline{x + iy} + 1\right)`)
+// 大文字の主値は、名前 {Arg}・{Log} のまま。利用者が決めていなければ、計算エンジンが arg・主値の対数に読む（core/src/textbook/principal.rs）
+check('RD1 Arg（#130）', text(raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`), 'z={Arg}((((x+iy)-i)/((x+iy)+i)))')
+check('RD1 Arg（#120）', text(raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`), 'z=Re(sin(x+iy))+{Arg}(conj(x+iy)+1)')
+check('Log（主値）', text(raw`\operatorname{Log}(z^2)=2\operatorname{Log}z`), '{Log}(z^(2))=2{Log}z')
+same('Log の立体の字', raw`\mathrm{Log}(-1)`, raw`\operatorname{Log}(-1)`)
+check('半径 R の円 Re^{it} は、実部 Re でなく R と e', text(raw`\Gamma_R(t)=Re^{it}`), '{Gamma_R}(t)=Re^(it)')
+check('半径 R の円: 計算エンジンの字句が R と e に分かれる', /R e\s*\^/.test(latexToText(raw`z=Re^{i\theta}`)), true)
+check('\\operatorname{Re} の累乗は実部', /Re\s*\^/.test(latexToText(raw`\operatorname{Re}^2 z`)), true)
 check('RD1 Ai（#145）', text(raw`y = \operatorname{Ai}(x)`), 'y=airyAi(x)')
 check('RD1 Bi', text(raw`y = \operatorname{Bi}(x)`), 'y=airyBi(x)')
 check('RD1 FresnelC・FresnelS（#143）', text(raw`(\operatorname{FresnelC}(t), \operatorname{FresnelS}(t), 0.1 t)`), '(fresnelC(t),fresnelS(t),0.1t)')

@@ -1076,6 +1076,8 @@ const RECIPROCAL_NAMES: &[(&[&str], Func, bool)] = &[
     (&["arsech", "arcsech", "asech"], Func::Acosh, true),
     (&["arcsch", "arccsch", "acsch"], Func::Asinh, true),
     (&["arcoth", "arccoth", "acoth"], Func::Atanh, true),
+    // 主値の対数 Log z = ln(z + 0i)。引数が実数でも複素数として読む（`textbook/principal.rs`）
+    (&["Log"], Func::Ln, true),
 ];
 
 /// 識別子として認識する名前（関数と定数）。長いものを優先して照合する。
@@ -1287,6 +1289,14 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             let name: String = chars[i + 1..end].iter().collect();
             let start = i;
             i = end + 1;
+            // 主値の {Log}・{Arg}。自分で決めた名前なら、ふつうの名前のまま
+            if let Some(f) = crate::textbook::principal::function(&name) {
+                let f: Vec<char> = f.chars().collect();
+                if let Some((_, tok)) = f.first().and_then(|c| names.by_first.get(c)).and_then(|l| l.iter().find(|(n, _)| *n == f)) {
+                    out.push(Token { tok: tok.clone(), pos: start });
+                    continue;
+                }
+            }
             // 書体の付いた文字の数字の添字 `{cal_C}_4`（\mathcal{C}_4）は、1 つの名前 `cal_C4`（集合の名前。C_1 → C1 と同じ。
             // 成分の取り出しではない。文書 21 の RD5 の 376）
             let font = ["cal_", "scr_", "frak_", "sf_", "tt_"].iter().any(|p| name.starts_with(p));
@@ -1930,6 +1940,9 @@ impl Parser<'_> {
                     return Ok(Expr::Tuple(items));
                 }
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                if let Some(value) = self.group_derivative(&e)? {
+                    return Ok(value);
+                }
                 let e = self.derived(e)?;
                 // (∇f)(1, 2)・(∂_x f)(1, 2) は点での値（後ろの括弧との積ではない）
                 if *self.peek() == Tok::LParen {
@@ -3119,6 +3132,10 @@ impl Parser<'_> {
         }
         let one = || Box::new(Expr::Num(1.0));
         let wrap = |c: Expr| match c {
+            Expr::Call(Func::Ln, mut args) if args.len() == 1 => {
+                let zero = Expr::Bin(BinOp::Mul, Box::new(Expr::Num(0.0)), Box::new(Expr::Const(Constant::I)));
+                Expr::Call(Func::Ln, vec![Expr::Bin(BinOp::Add, Box::new(args.remove(0)), Box::new(zero))])
+            }
             Expr::Call(g, mut args) if inner && args.len() == 1 => {
                 let a = args.remove(0);
                 Expr::Call(g, vec![Expr::Bin(BinOp::Div, one(), Box::new(a))])

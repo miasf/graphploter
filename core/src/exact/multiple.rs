@@ -1011,32 +1011,6 @@ fn subst_many(t: &Term, map: &[(String, Term)]) -> Term {
     out
 }
 
-/// 式で書いた経路 z(t)・a ≤ t ≤ b の上の複素積分 $\int f(z(t))\,z'(t)\,dt$。範囲が 1 つの区間のときだけ
-fn along(c: &mut Converter, point: &Expr, chains: &[Expr], body: &Expr, rev: bool) -> Result<Term, Stop> {
-    let refuse = || nf("複素数の経路の積分はまだ厳密に計算できません");
-    let (mut used, mut ranged) = (Vec::new(), Vec::new());
-    point.collect_vars(&mut used);
-    chains.iter().for_each(|ch| ch.collect_vars(&mut ranged));
-    let defs = crate::expand::current_defs();
-    let mut letters: Vec<String> = used.into_iter().filter(|v| ranged.contains(v) && !c.is_slider(v) && defs.get(v).is_none()).collect();
-    letters.dedup();
-    let [t] = letters.as_slice() else { return Err(refuse()) };
-    // 中身の z を先に経路の式に替える（t が実数と分かってから、共役・絶対値を整理するため）
-    let inside = body.substitute(&|v: &str| (v == "z").then(|| point.clone()));
-    let bind = vec![(t.clone(), Term::Sym(t.clone()))];
-    let saved = c.assume.set(t, Props::REAL);
-    let r = (|| {
-        let path = c.term_with(bind.clone(), point)?;
-        let f = c.term_with(bind.clone(), &inside)?;
-        let conds = read_conds(c, &bind, chains)?;
-        let Some((lo, hi, _)) = bounds_of(t, &conds.ineqs).filter(|b| conds.eqs.is_empty() && b.2.is_empty()) else { return Err(refuse()) };
-        let v = definite(&mul(vec![f, diff(&path, t)?]), t, &lo, &hi, &c.assume)?;
-        Ok(if rev { neg(v) } else { v })
-    })();
-    c.assume.restore(t, saved);
-    r
-}
-
 /// 範囲の上の積分 `@intset(点, 条件…; 印)(中身)`（展開の前の構文木の引数）
 pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     let (Some(point), Some(body)) = (args.first(), args.last()) else { return Err(nf("範囲の積分の形が違います")) };
@@ -1089,7 +1063,7 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     c.analytic = true;
     // 複素数の経路の積分（dz。文書 6）
     if !vec_mode && diffs.len() == 1 && diffs[0] == "z" && !matches!(point, Expr::Tuple(v) if v.len() >= 2) {
-        return if joined { Err(nf("複素数の経路の積分はまだ厳密に計算できません")) } else { along(c, point, &chains, body, rev) };
+        return Err(nf("複素数の経路の積分はまだ厳密に計算できません"));
     }
     let xyz: Vec<String> = XYZ.iter().map(|s| s.to_string()).collect();
     let names = plain_names(point);

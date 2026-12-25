@@ -110,8 +110,12 @@ fn exact_values_along_paths() {
         (line, "@intset(C; {d_z})(e^z)", "e^{1+i}-1"),
         ("", "@intset(t+it^2,0<=t<=1; {d_z})(Re z)", r"\frac{1}{2}+\frac{2}{3}i"),
         ("", "@intset(e^(it),0<=t<=2pi; {d_z})(1/(z+2))", "0"),
-        // 対数の枝をまたぐ・極の上を通る
-        ("", "@intset(1+it,-1<=t<=1; {d_z})(1/z)", ""),
+        ("", "@intset(1+it,-1<=t<=1; {d_z})(1/z)", r"\frac{\pi}{2}i"),
+        ("", "@intset(1+it,-1<=t<=1; {d_z},{rev})(1/z)", r"-\frac{\pi}{2}i"),
+        (half, "@intset(C; {absd_z},{rev})(1)", r"\pi"),
+        // 枝のある関数（続けた値は主値と違うことがある）・極の上を通る
+        ("", "@intset(e^(it),0<=t<=(3pi)/2; {d_z})(sqrt(z))", ""),
+        ("", "@intset(e^(it),0<=t<=(3pi)/2; {d_z},{rev})(sqrt(z))", ""),
         ("", "@intset(t,-1<=t<=1; {d_z})(1/z)", ""),
     ] {
         assert_eq!(exact(defs, row), want, "{defs} の下の {row}");

@@ -65,7 +65,7 @@ impl Range {
     }
 
     /// 条件の文（s > 1・−1 < r ≤ 1・r = 1）
-    fn condition(&self, letter: &str) -> String {
+    pub(super) fn condition(&self, letter: &str) -> String {
         let say = super::say::term;
         if self.is_point() {
             return self.lo.as_ref().map_or_else(String::new, |(t, _)| format!("{letter} = {}", say(t)));
@@ -86,7 +86,7 @@ pub(crate) fn text(list: &[Range], letter: &str) -> String {
         let s = r.state.as_ref().map_or_else(|| "まだ決められません".to_string(), State::told);
         format!("{} のとき {s}", r.condition(letter))
     };
-    if let [r] = list {
+    if let [r @ Range { lo: None, hi: None, .. }] = list {
         return format!("{letter} がいくつでも {}", r.state.as_ref().map_or_else(String::new, State::told));
     }
     list.iter().rev().map(say).collect::<Vec<_>>().join("、")
@@ -268,7 +268,7 @@ fn denominators(t: &Term, s: &str, out: &mut Vec<Term>) -> Result<(), Stop> {
 }
 
 /// 開区間の中の、書きやすい有理数を 2 つ
-fn between(lo: Option<&Term>, hi: Option<&Term>) -> Result<[Term; 2], Stop> {
+pub(super) fn between(lo: Option<&Term>, hi: Option<&Term>) -> Result<[Term; 2], Stop> {
     let f = |t: &Term| ball::value(t, 64).map(|b| b.to_f64().0).map_err(|_| nf("条件の境目の値が決まりません"));
     let ok = |v: &Rat| {
         let p = Point::Finite(Term::Num(v.clone()));
@@ -341,6 +341,26 @@ pub(crate) fn of_binder(r: &mut Reader, e: &Expr, s: &str) -> Result<Vec<Range>,
         list.push(Range { lo: lo.map(|t| (t.clone(), false)), hi: hi.map(|t| (t.clone(), false)), state });
     }
     Ok(merged(list, s))
+}
+
+/// ラプラス変換の形 $\int_0^\infty f(t)e^{-st}dt$ の、変換の表で決まる範囲 $s>\sigma$（振動する $f=\cos t$ などは、端での増え方では分けられない）
+pub(crate) fn transform(r: &mut Reader, e: &Expr, s: &str) -> Option<Vec<Range>> {
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    let ("int", [lo, hi]) = (op.as_str(), args.as_slice()) else { return None };
+    if var == s || hi.infinity_sign() != Some(1) || !r.c.term(lo).ok()?.is_zero() {
+        return None;
+    }
+    let old = r.c.hold(s, Term::Sym(s.to_string()), Props::REAL);
+    let f = r.c.under(var, Props::REAL, |c| c.symbol_body(var, body));
+    r.c.release(s, old);
+    let (x, t) = (Term::Sym(s.to_string()), Term::Sym(var.clone()));
+    // f(t) = 中身 · e^{st} に s が残らなければ、変換の形
+    let f = expand(&mul(vec![f.ok()?, pow(Term::Atom(Atom::E), mul(vec![x, t]))]));
+    if has(&f, s) {
+        return None;
+    }
+    let found = crate::exact::laplace::forward(&f, var, s)?;
+    Some(vec![Range { lo: Some((Term::Num(found.sigma), false)), hi: None, state: Some(State::Value(found.value)) }])
 }
 
 /// 隣と同じ状態の範囲をまとめる

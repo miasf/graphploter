@@ -436,6 +436,24 @@ fn uses_coordinates(e: &Expr) -> bool {
     vars.iter().any(|v| crate::equation::coord_index(v).is_some())
 }
 
+/// 名前 `name` の集合が z の等式・不等式だけで決まるなら、その条件（z の集合か、z の等式だけの (x, y, z) の集合）
+pub(crate) fn level_conditions(name: &str) -> Option<Vec<Expr>> {
+    use crate::parser::{Formula, SetE};
+    let zv = crate::contour::COMPLEX_VAR;
+    let own = |s: Option<SetE>| match s {
+        Some(SetE::Builder { point, cond }) if matches!(&point, Expr::Var(v) if v == zv) || matches!(&point, Expr::Tuple(v) if matches!(v.last(), Some(Expr::Var(w)) if w == zv)) => Some(cond),
+        _ => None,
+    };
+    // {z ∈ ℂ | …} は、ふだん平面の点の集合に直して引くので、書いたままの条件を
+    let cond = own(set_def(name)).or_else(|| own(set_def_written(name)))?;
+    let mut conds = Vec::new();
+    formula_conditions((*cond).clone(), &mut conds);
+    // z ∈ ℂ は点の種類を言っているだけ
+    conds.retain(|c| !matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if v == zv)));
+    let plain = conds.iter().all(|c| matches!(c, Expr::Op { op, .. } if op.starts_with("rel:"))) && !conds.iter().any(|c| c.uses_var("x") || c.uses_var("y"));
+    plain.then_some(conds)
+}
+
 /// 集合の定義の行の左辺の名前（`S`・`{ell}`・添字の数字の付いた `C_1` は `C1`。式の中の `C_1` と同じ名前。2026-12-09 の AB2c）
 pub fn set_def_name(lhs: &str) -> String {
     // 書体の付いた文字の数字の添字 `{cal_C}_4` は `cal_C4`（parser の字句と同じ名前。文書 21 の RD5）
@@ -4493,7 +4511,12 @@ impl<'a> Expander<'a> {
         if self.defs.get(&format!("{name}1")).is_none() && self.defs.get(&format!("{name}0")).is_none() && self.defs.get(&format!("{name}2")).is_none() && !has_numbered(name, self.params) {
             return Ok(None);
         }
-        let k = self.integer(index, &format!("{name} の番号"))?;
+        let k = match self.integer(index, &format!("{name} の番号")) {
+            Ok(k) => k,
+            // 値で決めた項（スライダー）だけの a_(n+1): 数列 a を決める行の案内のほうへ
+            Err(_) if ["0", "1", "2"].iter().all(|k| self.defs.get(&format!("{name}{k}")).is_none()) => return Ok(None),
+            Err(e) => return Err(e),
+        };
         let one = term_name(name, k);
         if self.params.contains_key(&one) {
             note_param(&one);
@@ -10157,7 +10180,6 @@ impl<'a> Expander<'a> {
     /// 等式で決めた集合の名前（z の集合か、z の等式だけの (x, y, z) の集合）の経路。ほかの名前（媒介変数の曲線・平面の点の集合）は None
     fn named_level(&mut self, vars_e: &Expr, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
         use crate::parser::{Formula, SetE};
-        let zv = crate::contour::COMPLEX_VAR;
         let name = match (vars_e, chains) {
             (Expr::Var(name), []) => name.clone(),
             (_, [Expr::Cond(f)]) => match &**f {
@@ -10166,19 +10188,8 @@ impl<'a> Expander<'a> {
             },
             _ => return Ok(None),
         };
-        let Some(SetE::Builder { point, cond }) = set_def(&name) else { return Ok(None) };
-        let own = matches!(&point, Expr::Var(v) if v == zv) || matches!(&point, Expr::Tuple(v) if matches!(v.last(), Some(Expr::Var(w)) if w == zv));
-        if !own {
-            return Ok(None);
-        }
-        let mut conds = Vec::new();
-        formula_conditions((*cond).clone(), &mut conds);
-        // z ∈ ℂ は点の種類を言っているだけ
-        conds.retain(|c| !matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if v == zv)));
-        if !conds.iter().all(|c| matches!(c, Expr::Op { op, .. } if op.starts_with("rel:"))) || conds.iter().any(|c| c.uses_var("x") || c.uses_var("y")) {
-            return Ok(None);
-        }
-        self.complex_path(&Expr::Var(zv.into()), &conds)
+        let Some(conds) = level_conditions(&name) else { return Ok(None) };
+        self.complex_path(&Expr::Var(crate::contour::COMPLEX_VAR.into()), &conds)
     }
 
     /// 平面の範囲の条件が極座標の等式 r = 1 + cos θ（x・y を使わず、r・θ に行やスライダーの値が無い）なら、

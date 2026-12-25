@@ -879,9 +879,8 @@ impl<'a> Converter<'a> {
                 super::matrix::EMat { rows, cols, a }.into_term()
             }
             Expr::Op { op, args } if op == "intset" => {
-                let marks: Vec<&str> = args.iter().filter_map(|a| if let Expr::Op { op, .. } = a { op.strip_prefix("mode:") } else { None }).collect();
-                if marks == ["d_z"] && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR) {
-                    super::residue::contour_handler(self, args)?
+                if let Some(value) = self.path_integral(args)? {
+                    value
                 } else if let Some(form) = crate::views::measure::exact_form(op, args, self.params) {
                     // 測度 μ での積分・数直線の集合の上の積分（文書 28 の RL5）
                     self.term(&form.map_err(Stop::NotFound)?)?
@@ -1602,8 +1601,32 @@ impl<'a> Converter<'a> {
 
     /// 等式で書いた複素平面の経路（円でないもの。数でたどった片の列）
     pub(crate) fn traced_path(&self, conds: &[Expr]) -> Option<crate::contour::Contour> {
-        let z = Expr::Var(crate::contour::COMPLEX_VAR.into());
-        crate::expand::isolated(|| crate::expand::Expander::new(self.defs, self.params).complex_path(&z, conds)).ok().flatten()
+        self.numeric_path(&Expr::Var(crate::contour::COMPLEX_VAR.into()), conds)
+    }
+
+    /// 複素平面の経路 `@intset(over, conds…)` を、数の片の列に
+    pub(crate) fn numeric_path(&self, over: &Expr, conds: &[Expr]) -> Option<crate::contour::Contour> {
+        crate::expand::isolated(|| crate::expand::Expander::new(self.defs, self.params).complex_path(over, conds)).ok().flatten()
+    }
+
+    /// 複素平面の経路の上の積分（$dz$・$\lvert dz\rvert$）。留数で決まる閉じた曲線は留数で、ほかは経路の式を入れて（[`super::path_integral`]）
+    fn path_integral(&mut self, args: &[Expr]) -> Result<Option<Term>, Stop> {
+        // 向きを逆にした経路 −C: dz の積分は符号が変わり、|dz| の積分は同じ
+        let back = |a: &Expr| matches!(a, Expr::Op { op, .. } if op == "mode:rev");
+        let turns = args.iter().filter(|a| back(a)).count();
+        if turns > 0 {
+            let ahead: Vec<Expr> = args.iter().filter(|a| !back(a)).cloned().collect();
+            let same = turns % 2 == 0 || super::path_integral::mark(&ahead) == Some(true);
+            return Ok(self.path_integral(&ahead)?.map(|v| if same { v } else { super::term::neg(v) }));
+        }
+        let Some(length) = super::path_integral::mark(args) else { return Ok(None) };
+        let curve = !length && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR);
+        let first = if curve { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };
+        match first {
+            Ok(None) => super::path_integral::value(self, args),
+            Err(Stop::NotFound(why)) => super::path_integral::value(self, args)?.ok_or(Stop::NotFound(why)).map(Some),
+            r => r,
+        }
     }
 
     /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える
@@ -1885,6 +1908,13 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
                 (Some(sa), Some(sb)) => assume::interval_props(sa, sb),
                 _ => Props::NONE,
             };
+            // 端が複素数なら、線分の上の積分。$\bar z$・$\lvert z\rvert$ のある中身も決まる
+            if let (super::limit::Point::Finite(p), super::limit::Point::Finite(q)) = (&a, &b) {
+                if p.is_number() && q.is_number() && (super::term::has_i(p) || super::term::has_i(q)) {
+                    // 実数の区間の原始関数（ln|x| など）は、線分の上では使えない
+                    return super::path_integral::segment(c, var, p, q, body)?.ok_or_else(|| Stop::NotFound("線分の上の複素積分は、この中身ではまだ厳密に計算できません".into()));
+                }
+            }
             // 中身の累次積分の内側は、端・中身にこの変数が残る（IG3。範囲を積んで、内側の答えを数を入れて確かめる）
             let range = [super::multiple::Step::Range(var.to_string(), a.clone(), b.clone())];
             let r = c.under(var, props, |c| {
