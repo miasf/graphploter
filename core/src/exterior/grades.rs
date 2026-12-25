@@ -175,6 +175,12 @@ impl Reader<'_> {
     /// 固有値・逆行列など、ここでは計算しない命令。渡せない理由を言う
     pub fn beyond(&self, op: &str, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         let v = self.operand(t, at, end, env)?;
+        // 文字の行列の逆行列は、式のまま
+        if let (Value::Map(x), "inv") = (&v, op) {
+            if x.table(&self.s)?.is_some_and(|m| !unknown(self, &m).is_empty()) {
+                return self.letters_inverse(x).map(Value::Map);
+            }
+        }
         if !matches!(&v, Value::Map(m) if m.grade != Grade::K(1)) {
             return Err(Halt::Not);
         }
@@ -406,7 +412,13 @@ impl Reader<'_> {
         self.skip_wedges(&j, t, at, end);
         let low = if first == 1 { self.whole_at(t, parts[0], env, "番号の範囲")? + strict(0) } else { 1 };
         let high = match parts.get(first + 2) {
-            Some(p) => self.whole_at(t, *p, env, "番号の範囲")? - strict(first + 1),
+            Some(p) => {
+                let top = match self.upper(t, *p, body, *at, env) {
+                    Some(n) => n,
+                    None => self.whole_at(t, *p, env, "番号の範囲")?,
+                };
+                top - strict(first + 1)
+            }
             None => {
                 let size = (body..*at).find_map(|k| match t.tok(k) {
                     Some(Tok::Var(v)) if t.tok(k + 1) == Some(&Tok::Sub) => [v.clone(), v.to_uppercase()].iter().find(|n| matches!(self.sheet.defs.get(*n), Some(Def::Value(_)))).and_then(|n| self.name(n, &Env::new()).ok()).and_then(|x| if let Value::Map(m) = x { m.matrix().map(|m| m.cols) } else { None }),
@@ -1233,12 +1245,76 @@ pub(super) fn both_sides(r: &Reader) -> Option<String> {
     (a.chars().count() + b.chars().count() < 60).then(|| format!(": 左辺は {a}、右辺は {b}"))
 }
 
-/// 双対の基底の行か（[`rewritten`]）を決める、一覧の印: `e^(i)(e_(j))=δ` の行
-pub(super) fn dual_context(lines: &[String]) -> bool {
-    lines.iter().any(|l| {
-        let l: String = l.chars().filter(|c| !c.is_whitespace()).collect();
-        l.starts_with("e^(") && l.contains(")=") && (l.contains(")(e_") || l.contains(")({vec_e}_"))
-    })
+/// 双対の基底 $e^i$ を使う一覧か（行の順によらない。web の `exteriorRows.ts` の `dualNames` と同じ見分け）
+pub(super) struct Dual {
+    /// $e^i(e_j)=\delta_{ij}$ の行がある
+    rule: bool,
+    /// 使い方から分かる双対の元の名前（$\alpha(e_1)$・$\alpha\wedge\beta$・$\alpha\in V^*$ のある、$\alpha=2e^1-e^3$ の α）
+    names: Option<BTreeSet<String>>,
+}
+
+impl Dual {
+    /// この行の $e^i$ を、全部双対の基底と読むか
+    pub fn given(&self, line: &str) -> bool {
+        self.rule || self.names.is_some() && (covector(line).is_some() || line.contains("^(∗)"))
+    }
+
+    /// $\alpha=2e^1-e^3\in V^*$ の、決める所だけの文（双対の元と読むので、所属は書いたとおり）
+    pub fn untailed(&self, line: &str) -> Option<String> {
+        covector(line).filter(|_| self.given(line))?;
+        let s = Scan::new(line)?;
+        s.find_outside(|t| *t == Tok::Sym('∈')).map(|k| s.chars(0, s.start(k)))
+    }
+}
+
+/// 太字・内積の書き方の決まりの行 `{vec_e}^(i)({vec_e}_(j))=…`・`@dot(e^(i),e_(j))=…` を、`e^(i)(e_(j))=…` に
+pub(super) fn pairing(line: &str) -> String {
+    let l: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(rest) = l.strip_prefix("{vec_e}^(").filter(|r| r.contains(")({vec_e}_")) {
+        return format!("e^({rest}");
+    }
+    if let Some((a, b)) = l.strip_prefix("@dot(").and_then(|r| r.split_once(")=")).and_then(|(x, b)| Some((x.split_once(',')?, b))).filter(|((x, y), _)| x.contains("e^(") && y.contains("e_(") || x.contains("e}^(") && y.contains("e}_(")) {
+        return format!("{}({})={b}", a.0.replace("{vec_e}^", "e^"), a.1);
+    }
+    line.to_string()
+}
+
+/// $\alpha=2e^1-e^3$ の形（数の倍の $e^k$ の和と外積だけ。後ろに $\in V^*$ があってもよい）なら、その名前
+fn covector(line: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) else { return None };
+    let end = s.find_outside(|t| *t == Tok::Sym('∈')).unwrap_or(s.len_tokens());
+    let (mut k, mut found) = (2, false);
+    while k < end {
+        match s.tok(k)? {
+            Tok::Const(crate::parser::Constant::E) if s.tok(k + 1) == Some(&Tok::Caret) && s.close(k + 2) == Some(k + 4) && matches!(s.tok(k + 3), Some(Tok::Num(x)) if x.fract() == 0.0 && *x >= 1.0) => {
+                found = true;
+                k += 5;
+            }
+            Tok::Num(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::LParen | Tok::RParen | Tok::Sym('∧') => k += 1,
+            _ => return None,
+        }
+    }
+    (found && !matches!(name.as_str(), "x" | "y" | "z")).then(|| name.clone())
+}
+
+pub(super) fn dual_context(lines: &[String]) -> Dual {
+    let rows: Vec<String> = lines.iter().map(|l| pairing(l).chars().filter(|c| !c.is_whitespace()).collect()).collect();
+    if !rows.iter().any(|l| l.contains("e^(")) {
+        return Dual { rule: false, names: None };
+    }
+    let rule = rows.iter().any(|l| l.starts_with("e^(") && l.contains(")=") && (l.contains(")(e_") || l.contains(")({vec_e}_")));
+    let own: BTreeSet<String> = rows.iter().filter_map(|l| covector(l)).collect();
+    let evidence = |l: &String| {
+        let Some(s) = Scan::new(l) else { return false };
+        let name = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if own.contains(v));
+        let basis = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if v == "vec_e" || v == "e" || super::read::unit(v).is_some()) || s.tok(k) == Some(&Tok::Const(crate::parser::Constant::E)) && s.tok(k + 1) == Some(&Tok::Sub);
+        let member = s.find_outside(|t| matches!(t, Tok::Sym('∈' | '⊂' | '⊆'))).filter(|_| l.ends_with("^(∗)"));
+        member.is_some_and(|m| l.split(['∈', '⊂', '⊆']).next().is_some_and(|a| a.contains("e^(")) || m == 1 && name(0))
+            || (0..s.len_tokens()).any(|k| name(k) && (s.tok(k + 1) == Some(&Tok::LParen) && basis(k + 2) || s.tok(k + 1) == Some(&Tok::Sym('∧')) && name(k + 2)))
+    };
+    let names = rows.iter().any(evidence).then_some(own);
+    Dual { rule, names }
 }
 
 /// 双対の基底 $e^i$ を、名前 `{co_e}_(i)` に書き直した文。自然対数の底のべき $e^2$ と分ける:

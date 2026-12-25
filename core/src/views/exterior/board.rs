@@ -156,7 +156,11 @@ fn freedoms(row: &Row, arm: &Arm) -> Vec<Free> {
             let mut moves = vec![0.0; n];
             moves[g.axis] = g.rate;
             // 番号の書き方は、web の App.svelte の moveSceneHandle と同じ
-            let key = g.row.as_ref().map_or_else(|| format!("number:{}", g.at), |r| format!("row:{r}:{}", g.at));
+            let key = match (&g.row, g.basis) {
+                (row, true) => format!("basis:{}:{}", row.as_deref().unwrap_or(""), g.at),
+                (None, _) => format!("number:{}", g.at),
+                (Some(r), _) => format!("row:{r}:{}", g.at),
+            };
             Free { key, value: g.value, moves, slider: false }
         });
     let mut names: Vec<(String, Vec<f64>)> = Vec::new();

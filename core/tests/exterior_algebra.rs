@@ -726,9 +726,8 @@ fn the_parallelogram_shows_the_orientation() {
     assert!(wide(&t, 0) == 0.0 && (wide(&t, 1) - 5.0).abs() < 1e-9);
     assert_eq!(t.labels[0].text, "−5 e₁∧e₂");
     assert_eq!((s.lines.len(), s.arrows.len()), (t.lines.len(), t.arrows.len()));
-    // 和には、張る 2 本が無いので描かない
+    // 平面の和には、張る 2 本が無いので描かない（空間の和の図は、tests/exterior_pictures.rs）
     assert!(p.scene("( {Lambda} ^(2)T)(e_1∧e_2)+e_1∧e_2").fills.is_empty());
-    assert!(page("").scene("e_1∧e_2+e_1∧e_3").fills.is_empty());
 }
 
 /// 大きすぎる計算は、途中の答えを言わずに断る

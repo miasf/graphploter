@@ -407,3 +407,200 @@ fn a_wedge_of_statements_is_still_logic() {
     assert!(p.look("@exists(x∈ℝ)x>0∧x^(2)=2").kind.contains('真'));
     has(&p.look("x>0∧y>0").kind, "領域");
 }
+
+// ---- 3. 番号の組を動かす和 ----
+
+#[test]
+fn cauchy_binet_over_sets() {
+    // A の小行列式: −3, −6, −3、B（縦 3 行）の小行列式: 1, 3, 6。和は −3−18−18 = −39
+    let p = page("A=⟦1,2,3;4,5,6⟧;;B=⟦1,0;2,1;0,3⟧");
+    for sum in [
+        "@sumset(S;⊤)@det {A_S}@det {B_S}",
+        "@sumset(S;⊤)@det({A_S})@det({B_S})",
+        "@sumset(J;J⊂⦃1,2,3⦄,abs(J)=2)@det {A_J}@det {B_J}",
+        "@sumset(S;S∈nCr(@gauss(3),2))@det {A_S}@det {B_S}",
+        "@sumset(i;1<=i<j<=3)@det A_(ij)@det B_(ij)",
+        "@sumset(p;1<=p<q<=n)@det A_(pq)@det B_(pq)",
+        "@sumset(i;1<=i<j<=3)@det A_(⦃i,j⦄)@det B_(⦃i,j⦄)",
+        "@sumset(i;1<=i<j<=3)(a_(1i)a_(2j)-a_(1j)a_(2i))(b_(i1)b_(j2)-b_(j1)b_(i2))",
+    ] {
+        let row = format!("@det(AB)={sum}");
+        p.holds(&row);
+        if sum.contains("@det") {
+            has(&p.look(&row).kind, "左辺は −39、右辺は −39");
+        }
+        p.fails(&format!("@det(AB)=-{sum}"));
+        p.fails(&format!("@det(BA)={sum}"));
+    }
+    assert_eq!(p.exact("@sumset(S;⊤)@det {A_S}@det {B_S}"), "-39");
+    // 1 つずつの積でなく、2 乗の和（グラム行列式）: 9 + 36 + 9 = 54
+    p.holds("@det(AA^(T))=@sumset(S;⊤)(@det {A_S})^(2)");
+    p.fails("@det(AA^(T))=@sumset(S;⊤)@det {A_S}");
+    // 大きさの合わない組は、理由を言う
+    p.refused("@det(AB)=@sumset(S;S⊂⦃1,2,3⦄,abs(S)=1)@det {A_S}@det {B_S}", "2 個選んで");
+    p.refused("@sumset(S;⊤)@det {C_S}@det {B_S}", "C が決まっていません");
+}
+
+#[test]
+fn three_columns_and_letters() {
+    // 3×4 と 4×3。A の列 {1,2,3} だけが 0 でない小行列式を持つ形: det(AB) = 2·(B の上の 3 行の行列式 = 1) = 2
+    let p = page("A=⟦1,0,0,0;0,1,0,0;0,0,2,0⟧;;B=⟦1,0,0;0,1,0;0,0,1;5,6,7⟧");
+    p.holds("@det(AB)=@sumset(i;1<=i<j<k<=4)@det A_(ijk)@det B_(ijk)");
+    p.holds("@det(AB)=@sumset(S;⊤)@det {A_S}@det {B_S}");
+    assert_eq!(p.exact("@sumset(i;1<=i<j<k<=4)@det A_(ijk)@det B_(ijk)"), "2");
+    p.fails("@det(AB)=2@sumset(i;1<=i<j<k<=4)@det A_(ijk)");
+    // 文字の成分でも、どの値でも
+    let p = page("A=⟦a,b,c;d,f,g⟧;;B=⟦p,q;r,s;t,u⟧");
+    p.holds("@det(AB)=@sumset(S;⊤)@det {A_S}@det {B_S}");
+    assert!(!p.look("@det(AB)=@sumset(S;⊤)@det {A_S}+@sumset(S;⊤)@det {B_S}").kind.starts_with("成り立つ（真）"));
+}
+
+#[test]
+fn sums_of_principal_minors_by_sets() {
+    // 正方行列の A_S は主小行列: [[2,1,0],[0,3,1],[1,0,1]] の 2 次は 6 + 2 + 3 = 11
+    let p = page("A=⟦2,1,0;0,3,1;1,0,1⟧");
+    p.holds("@tr{Lambda}^(2)A=@sumset(S;S⊂⦃1,2,3⦄,abs(S)=2)@det {A_S}");
+    p.fails("@tr{Lambda}^(2)A=@sumset(S;S⊂⦃1,2,3⦄,abs(S)=1)@det {A_S}");
+    assert_eq!(p.exact("@sumset(S;S⊂⦃1,2,3⦄,abs(S)=2)@det {A_S}"), "11");
+    // 組の全部（空も）の和は det(I+A) = 1 + 6 + 11 + 7 = 25
+    assert_eq!(p.exact("@sumset(S;S⊂⦃1,2,3⦄)@det {A_S}"), "25");
+    p.refused("@sumset(S;⊤)@det {A_S}", "大きさが決まりません");
+}
+
+#[test]
+fn ordinary_sums_are_not_taken() {
+    // 組を動かさない和・正方行列の成分は、今までの読み
+    let p = page("A=⟦1,2;3,4⟧");
+    assert_eq!(p.exact("@det A"), "-2");
+    let q = page("").exact("@sumset(k;1<=k<=4)k^(2)");
+    assert_eq!(q, "30");
+}
+
+// ---- 4. 文字の行列の逆行列・固有値 ----
+
+#[test]
+fn inverses_with_letters() {
+    let p = page("A=⟦a,b;c,d⟧");
+    assert_eq!(p.exact("A^(-1)"), "\\frac{1}{ad-bc}\\begin{pmatrix}d&-b\\\\-c&a\\end{pmatrix}");
+    let all = p.all("A^(-1)");
+    has(&all, "ad − bc ≠ 0 のとき");
+    has(&all, "ad − bc = 0 のときは、逆行列がありません");
+    assert_eq!(p.exact("@inv A"), p.exact("A^(-1)"));
+    // 名前を変えても・定数の成分でも（det = 3p − 2）
+    let q = page("M=⟦p,2;1,3⟧");
+    assert_eq!(q.exact("M^(-1)"), "\\frac{1}{3p-2}\\begin{pmatrix}3&-2\\\\-1&p\\end{pmatrix}");
+    // 行列式が数なら、割る式は無い
+    let u = page("U=⟦1,s;0,1⟧");
+    assert_eq!(u.exact("U^(-1)"), "\\begin{pmatrix}1&-s\\\\0&1\\end{pmatrix}");
+    assert!(!u.all("U^(-1)").contains('≠'));
+    page("A=⟦a,b;2a,2b⟧").refused("{Lambda}^(1)(A^(-1))", "いつも 0");
+}
+
+#[test]
+fn inverses_in_the_middle_degree() {
+    let p = page("A=⟦a,b,0;c,d,0;0,0,1⟧");
+    // Λ²(A⁻¹) = (Λ²A)⁻¹。Λ²A = diag(ad−bc) ⊕ [[a,b],[c,d]]
+    p.holds("{Lambda}^(2)(A^(-1))=({Lambda}^(2)A)^(-1)");
+    // 文字は決まった数なので、合わない式は、成り立つ条件を言う
+    for wrong in ["{Lambda}^(2)(A^(-1))={Lambda}^(2)A", "{Lambda}^(2)(A^(-1))=2({Lambda}^(2)A)^(-1)"] {
+        assert!(!p.look(wrong).kind.starts_with("成り立つ（真）"), "{wrong}");
+    }
+    has(&p.all("{Lambda}^(2)(A^(-1))=({Lambda}^(2)A)^(-1)"), "ad − bc ≠ 0");
+    assert_eq!(p.exact("({Lambda}^(2)A)^(-1)"), "\\frac{1}{ad-bc}\\begin{pmatrix}1&0&0\\\\0&d&-b\\\\0&-c&a\\end{pmatrix}");
+    // 2 次の最高次: 1/det
+    let q = page("A=⟦a,b;c,d⟧");
+    q.holds("@det{Lambda}^(1)(A^(-1))=1/@det A");
+    assert!(!q.look("@det{Lambda}^(1)(A^(-1))=@det A").kind.starts_with("成り立つ（真）"));
+    // 決めてある数・スライダーの行列は、今までの答え
+    let r = page("A=⟦a,2;1,3⟧").with("a", 1.0);
+    r.look("({Lambda}^(2)A)^(-1)");
+}
+
+#[test]
+fn eigenvalues_with_letters() {
+    // 三角行列は対角の成分
+    let p = page("A=⟦a,b;0,d⟧");
+    assert_eq!(p.exact("@eig(A)"), "\\lambda=a,\\d");
+    // 重なる固有値
+    has(&page("A=⟦a,1;0,a⟧").look("@eig(A)").kind, "a（2 重）");
+    // 一般の 2 次
+    let q = page("A=⟦a,b;c,d⟧");
+    assert_eq!(q.exact("@eig(A)"), "\\lambda=\\frac{a+d\\pm\\sqrt{a^{2}+d^{2}-2ad+4bc}}{2}");
+    has(&q.all("@eig(A)"), "λ² − (a + d)λ + ad − bc");
+    // 対称: [[p,q],[q,p]] は p ± q（平方根が外れる）
+    let s = page("A=⟦p,q;q,p⟧").look("@eig(A)").kind;
+    assert!(s.contains("p + q") && s.contains("p − q"), "{s}");
+    // Λ²A の固有値は、2 つずつの積
+    let t = page("A=⟦a,1,0;0,b,1;0,0,c⟧").look("@eig({Lambda}^(2)A)").kind;
+    assert!(["ab", "ac", "bc"].iter().all(|w| t.contains(w)), "{t}");
+    // 3 次のまま残るものは、方程式を答える
+    let u = page("A=⟦0,0,c;1,0,b;0,1,a⟧").look("@eig(A)");
+    has(&u.kind, "λ³ − aλ² − bλ − c = 0");
+    has(&u.kind, "3 つの根");
+}
+
+// ---- 6. 双対の基底 e^i を、決まりの行より先に使う一覧 ----
+
+/// 行の順を入れ替えた全部の一覧
+fn orders(rows: &[&str]) -> Vec<Vec<String>> {
+    if rows.is_empty() {
+        return vec![Vec::new()];
+    }
+    (0..rows.len())
+        .flat_map(|k| {
+            let rest: Vec<&str> = rows.iter().enumerate().filter(|x| x.0 != k).map(|x| *x.1).collect();
+            orders(&rest).into_iter().map(move |mut v| {
+                v.insert(0, rows[k].to_string());
+                v
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_covector_does_not_depend_on_the_order_of_rows() {
+    // 教科書の 5 通りの書き方。どれも α(e₁) = 2、α(e₃) = −1
+    for rows in [
+        vec!["e^(i)(e_(j))=@cdiff(ij)", "{alpha}=2e^(1)-e^(3)"],
+        vec!["{vec_e}^(i)({vec_e}_(j))=@cdiff(ij)", "{alpha}=2e^(1)-e^(3)", "V=ℝ^(3)"],
+        vec!["@dot(e^(i),e_(j))=@cdiff(ij)", "{alpha}=2e^(1)-e^(3)"],
+        vec!["V=ℝ^(3)", "{alpha}=2e^(1)-e^(3)", "{alpha}∈V^(∗)"],
+        vec!["{alpha}=2e^(1)-e^(3)"],
+    ] {
+        for order in orders(&rows) {
+            let p = page(&order.join(";;"));
+            assert_eq!(p.exact("{alpha}(e_1)"), "2", "{order:?}");
+            assert_eq!(p.exact("{alpha}(e_3)"), "-1", "{order:?}");
+            p.holds("{alpha}(e_2)=0");
+            p.fails("{alpha}(e_1)=3");
+            // α の行は、値のスライダーでなく、双対の元
+            if rows.len() > 1 {
+                has(&p.look("{alpha}=2e^(1)-e^(3)").kind, "双対");
+            }
+        }
+    }
+    // 所属を 1 行で書いたもの・基底の並び
+    let p = page("V=ℝ^(3);;{omega}=2e^(1)-e^(3)∈V^(∗)");
+    has(&p.look("{omega}=2e^(1)-e^(3)∈V^(∗)").kind, "双対");
+    assert_eq!(p.exact("{omega}(e_1)"), "2");
+    p.holds("⦃e^(1),e^(2),e^(3)⦄⊂V^(∗)");
+    p.fails("⦃e^(1),e^(2)∧e^(3)⦄⊂V^(∗)");
+    // α∧β と使う一覧
+    for order in orders(&["{alpha}=2e^(1)-e^(3)", "{beta}=e^(2)", "u=(1,2,3)", "v=(0,1,1)"]) {
+        let p = page(&order.join(";;"));
+        // α(u) = −1, α(v) = −1, β(u) = 2, β(v) = 1 → −1·1 + 1·2 = 1
+        assert_eq!(p.exact("({alpha}∧{beta})(u,v)"), "1", "{order:?}");
+    }
+}
+
+#[test]
+fn powers_of_e_stay_numbers() {
+    // 双対の基底を使う印の無い一覧では、自然対数の底
+    let k = page("").look("a=2e^(1)-e^(3)").kind;
+    assert!(!k.contains("双対"), "{k}");
+    let q = page("e_1∧e_2=0").look("b=e^(2)");
+    assert!(!q.kind.contains("双対"), "{}", q.kind);
+    // 使い方から分かる一覧でも、ほかの行の e^2 は数のまま
+    let r = page("{alpha}=2e^(1)-e^(3);;{alpha}(e_1)").look("y=e^(2)x");
+    assert!(!r.kind.contains("双対"), "{}", r.kind);
+}

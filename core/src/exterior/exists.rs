@@ -18,6 +18,7 @@ use super::grades::{unwrapped, Asked};
 use super::read::{Env, Reader};
 use super::say::Style;
 use super::scalar::C;
+use super::symbolic::square_root as root;
 use super::value::{say, Elem, Got, Halt, Value, MANY};
 use crate::exact::num::{self, Int, Rat};
 use crate::expand::screen_name;
@@ -104,7 +105,7 @@ pub(super) fn pieces(r: &Reader, t: &Scan, a: usize, b: usize, env: &Env) -> Got
     for k in (a..b).filter(|k| outside(*k)) {
         if relation(t, k) {
             anchors.push((k, k));
-        } else if let Some(e) = t.close(k).filter(|e| t.tok(k) == Some(&Tok::LParen) && (k + 1..*e).any(|j| t.around(j).last() == Some(&k) && relation(t, j))) {
+        } else if let Some(e) = t.close(k).filter(|e| t.tok(k) == Some(&Tok::LParen) && (k + 1..*e).any(|j| t.around(j).first() == Some(&k) && relation(t, j))) {
             anchors.push((k, e));
         }
     }
@@ -491,28 +492,6 @@ pub(super) fn conditioned(r: &Reader, found: &[(String, Value)], mut asked: Aske
     asked.letters = None;
     asked.now = Some(slid);
     Ok(asked)
-}
-
-/// 有理数の平方根（無ければ None）
-fn root(q: &Rat) -> Option<Rat> {
-    if num::sign(q) < 0 {
-        return None;
-    }
-    let whole = |n: &Int| -> Option<Int> {
-        // ニュートン法の整数の平方根
-        let two = Int::from(2);
-        let mut x: Int = n.clone() + Int::ONE;
-        loop {
-            let next = (&x + n / &x) / &two;
-            if next >= x {
-                break;
-            }
-            x = next;
-        }
-        (&x * &x == *n).then_some(x)
-    };
-    let below = whole(&q.denominator().clone().into())?;
-    Some(Rat::from(whole(q.numerator())?) / Rat::from(below))
 }
 
 /// 内積と長さだけの条件。平面の中の組 $(u_1,\dots,u_k)$ の内積の表は、行列式が $|\xi|^2$ の正定値の表の全部を動く

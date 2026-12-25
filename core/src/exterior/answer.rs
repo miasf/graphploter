@@ -455,9 +455,10 @@ pub(super) fn multiplier(r: &Reader, name: &str, letter: &str, line: &str, m: &M
 
 /// 真偽の行の答え。`scope` は「どの u, v でも」「どの番号 i, j でも」
 pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
-    // クリフォードの行の 1/x は、全体に x を掛けて消してから比べる
+    // 1/x（クリフォードの積の逆元・文字の行列の逆行列）は、全体に x を掛けて消してから比べる。x ≠ 0 なので、x の因子は落としてよい
+    let known = if r.cliff.is_some() { Vec::new() } else { r.s.divisors() };
     let claims: Vec<Claim> = claims.into_iter().map(|c| match c {
-        Claim::Gaps(g) if r.cliff.is_some() => Claim::Gaps(g.into_iter().map(|(at, c)| (at, r.s.cleared(&c))).collect()),
+        Claim::Gaps(g) => Claim::Gaps(g.into_iter().map(|(at, c)| (at, r.s.stripped(&r.s.cleared(&c), &known))).collect()),
         c => c,
     }).collect();
     let mut gaps: Vec<Gap> = Vec::new();
@@ -604,7 +605,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                     if t.rows.is_empty() || t.cols == 0 {
                         out.notes.push("次数が次元より大きいので、0 次元の空間の写像です".into());
                     } else if t.rows.len() <= 10 && t.cols <= 10 {
-                        out.latex = Some(Style::Latex.matrix(s, &t));
+                        out.latex = Some(super::symbolic::latex(s, &t));
                         if t.cols > 1 {
                             out.notes.push(format!("列の順は {}", order(t.cols, k, m.sizes().map(|x| x.0))));
                         }
@@ -640,6 +641,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
             out.kind = format!("両側イデアル（{} 次元の空間のテンソル代数の中。関係 {n} 個で生成）", i.n);
         }
     }
+    out.notes.extend(super::symbolic::needed(r));
     Ok(out)
 }
 

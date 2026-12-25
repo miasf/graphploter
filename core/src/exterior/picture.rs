@@ -40,6 +40,8 @@ pub(crate) struct Grip {
     /// 動く成分と、数が 1 増えたときの動き
     pub axis: usize,
     pub rate: f64,
+    /// `at` は数の番号でなく、基本のベクトル $e_k$ の番号（書いていない 1 の係数 $u=3e_1+e_2$ の $e_2$。符号も入れた係数を、その前に書く）
+    pub basis: bool,
 }
 
 /// ベクトル 1 本
@@ -203,7 +205,7 @@ fn block(r: &Reader, line: &str, a: usize, b: usize, found: Vec<(String, Elem, b
     let k = found.len();
     let top = found.iter().filter_map(|x| x.1.top()).max().map_or(0, |t| t + 1);
     let n = found.iter().find_map(|x| x.1.dim).unwrap_or(0).max(top).max(k);
-    if !(k == 2 || (k, n) == (3, 3)) {
+    if !(k == 2 || k == 3 && n >= 3) {
         return None;
     }
     let ring = &r.s.ring;
@@ -221,15 +223,17 @@ fn block(r: &Reader, line: &str, a: usize, b: usize, found: Vec<(String, Elem, b
     Some(Block { n, k, axes, arms, written: true, coefs, square: square(r, &product), mixed: None })
 }
 
-/// 4 次元から上の、2 次の元（因子の書いていないもの）
+/// 因子の書いていない 2 次の元（$e_1\wedge e_2+e_1\wedge e_3$）と、4 次元から上の 3 次の元
 fn element(r: &Reader, e: &Elem) -> Option<Block> {
     let n = e.dim.unwrap_or(0).max(e.top().map_or(0, |t| t + 1));
-    if e.dual || !e.is_degree(2) || n < 4 {
+    let k = e.x.degree()??;
+    // 平面の元は、向きつきの数 1 つなので、値の文だけ
+    if e.dual || !(k == 2 && n >= 3 || k == 3 && n >= 4) {
         return None;
     }
     let axes = axes(n, e.x.terms.keys().flatten().copied());
-    let coefs = coefficients(r, &e.x, &axes, 2)?;
-    let mut out = Block { n, k: 2, axes, arms: Vec::new(), written: false, coefs, square: square(r, &e.x), mixed: None };
+    let coefs = coefficients(r, &e.x, &axes, k)?;
+    let mut out = Block { n, k, axes, arms: Vec::new(), written: false, coefs, square: square(r, &e.x), mixed: None };
     let base = &r.s.ring.base;
     let Some(now) = at_now(r, &e.x).filter(|x| !x.is_zero()) else { return Some(out) };
     match core::factors(base, &now, n).ok()?? {
@@ -240,7 +244,7 @@ fn element(r: &Reader, e: &Elem) -> Option<Block> {
                 return Some(out);
             }
             let num = |q: &Rat| Num { text: shown(q), engine: Style::Engine.rat(q), value: q.to_f64().value() };
-            out.arms = along.iter().zip(["1 本目", "2 本目"]).map(|(v, name)| Arm { name: name.into(), parts: v.iter().map(num).collect(), grips: Vec::new(), difference: false }).collect();
+            out.arms = along.iter().zip(["1 本目", "2 本目", "3 本目"]).map(|(v, name)| Arm { name: name.into(), parts: v.iter().map(num).collect(), grips: Vec::new(), difference: false }).collect();
         }
         Plane::Mixed { at } => {
             let first = now.terms.keys().next()?.clone();
@@ -279,6 +283,16 @@ fn plain_factor(s: &Scan, j: usize) -> bool {
     after && !(j > 0 && special(j - 1)) && s.around(j).into_iter().all(|o| (o == 0 || !special(o - 1)) && !s.close(o).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Caret | Tok::Bang))))
 }
 
+/// 字句 `k` が、基本のベクトル $e_1$・$\mathbf e_1$ か
+fn is_basis(s: &Scan, k: usize) -> bool {
+    matches!(s.tok(k), Some(Tok::Var(v)) if super::read::unit(v).is_some() || v == "vec_e" && s.tok(k + 1) == Some(&Tok::Sub))
+}
+
+/// 前に係数が書いていない（1 か −1 の）基本のベクトルか
+fn uncounted(s: &Scan, k: usize) -> bool {
+    k == 0 || matches!(s.tok(k - 1), Some(Tok::Plus | Tok::Minus | Tok::LParen | Tok::Rel(Rel::Eq) | Tok::Sym('∧')))
+}
+
 /// 因子ごとの、書き戻せる数
 fn grips(r: &Reader, line: &str, a: usize, b: usize, parts: &[Vec<C>], n: usize) -> Vec<Vec<Grip>> {
     let mut out = vec![Vec::new(); parts.len()];
@@ -301,26 +315,29 @@ fn grips(r: &Reader, line: &str, a: usize, b: usize, parts: &[Vec<C>], n: usize)
             _ => continue,
         };
         let Some(s) = Scan::new(text) else { continue };
-        let numbers: Vec<usize> = (0..s.len_tokens()).filter(|j| matches!(s.tok(*j), Some(Tok::Num(_)))).collect();
-        for (at, j) in numbers.into_iter().enumerate() {
-            if !plain_factor(&s, j) {
-                continue;
-            }
-            // 数字だけを替えて、ベクトルを読み直す
+        // 書いてある数と、係数の書いていない基本のベクトル（1 を掛けたもの）
+        let numbers = (0..s.len_tokens()).filter(|j| matches!(s.tok(*j), Some(Tok::Num(_)))).enumerate().filter(|x| plain_factor(&s, x.1)).map(|(at, j)| (at, j, false));
+        let units: Vec<usize> = (0..s.len_tokens()).filter(|j| is_basis(&s, *j)).collect();
+        let bare = units.iter().copied().enumerate().filter(|x| uncounted(&s, x.1)).map(|(at, j)| (at, j, true));
+        for (at, j, basis) in numbers.chain(bare).collect::<Vec<_>>() {
+            // 数字だけを替えて（書いていなければ足して）、ベクトルを読み直す
             let read = |by: &str| -> Option<Vec<Now>> {
-                let changed = format!("{}{by}{}", s.chars(0, s.start(j)), s.chars(s.end(j), s.len()));
+                let changed = format!("{}{by}{}", s.chars(0, s.start(j)), s.chars(if basis { s.start(j) } else { s.end(j) }, s.len()));
                 let mut lines = r.sheet.originals.clone();
                 lines[k] = changed;
                 let sheet = Sheet { originals: lines.clone(), ..Sheet::new(prepared(&lines), r.sheet.params) };
                 let r = Reader::new(&sheet, r.field, r.dim);
                 let t = Scan::new(&sheet.lines[own])?;
+                // 図の行に数を足すと、図にする範囲の終わりが 1 字句ずれる
+                let b = b + usize::from(basis && k == own && j < b);
                 written(&r, &t, a, b)?.iter().map(|x| now(&r, &x.1.components(&r.s, n))).collect()
             };
             let Some(first) = read(TRIES[0]) else { continue };
-            // 前の − が数の符号か（書き戻すときに、− ごと書き直す所。web の rewrite.ts の OPENS と同じ）
-            let minus = j > 0 && s.tok(j - 1) == Some(&Tok::Minus) && (j == 1 || matches!(s.tok(j - 2), Some(Tok::LParen | Tok::LMat | Tok::Comma | Tok::Semi | Tok::Rel(_) | Tok::Sym('⦃'))));
+            // 前の − が数の符号か（書き戻すときに、− ごと書き直す所。web の rewrite.ts の OPENS と同じ）。基本のベクトルの係数は、いつも符号ごと
+            let minus = j > 0 && s.tok(j - 1) == Some(&Tok::Minus) && (basis || j == 1 || matches!(s.tok(j - 2), Some(Tok::LParen | Tok::LMat | Tok::Comma | Tok::Semi | Tok::Rel(_) | Tok::Sym('⦃'))));
             let literal = |t: &str| t.parse().ok().and_then(num::rat_of_literal).map(|q| if minus { -q } else { q });
-            let (Some(x0), Some(x1), Some(x2)) = (literal(&s.chars(s.start(j), s.end(j))), literal(TRIES[0]), literal(TRIES[1])) else { continue };
+            let old = if basis { "1".to_string() } else { s.chars(s.start(j), s.end(j)) };
+            let (Some(x0), Some(x1), Some(x2)) = (literal(&old), literal(TRIES[0]), literal(TRIES[1])) else { continue };
             for (i, old) in before.iter().enumerate() {
                 let (Some(old), Some(new)) = (old, first.get(i)) else { continue };
                 let moved: Vec<usize> = (0..n).filter(|c| old[*c].0 != new[*c].0).collect();
@@ -329,8 +346,23 @@ fn grips(r: &Reader, line: &str, a: usize, b: usize, parts: &[Vec<C>], n: usize)
                 let rate = base.mul(&(y1.clone() - y0), &(Rat::ONE / (x1.clone() - &x0)));
                 let straight = read(TRIES[1]).and_then(|v| v.get(i).cloned()).is_some_and(|v| v[axis].1 == Some(y0.clone() + base.mul(&rate, &(x2.clone() - &x0))));
                 if straight && !out[i].iter().any(|g: &Grip| g.axis == axis) {
-                    out[i].push(Grip { row: row.clone(), at, value: x0.to_f64().value(), axis, rate: rate.to_f64().value() });
+                    out[i].push(Grip { row: row.clone(), at, value: x0.to_f64().value(), axis, rate: rate.to_f64().value(), basis });
                 }
+            }
+        }
+        // 書いていない係数に数を書くと、後ろの数の番号がずれるので、同じ行の e_k の係数は、どれも e_k の番号で言う
+        for v in &mut out {
+            if !v.iter().any(|g| g.basis && g.row == row) {
+                continue;
+            }
+            for g in v.iter_mut().filter(|g| !g.basis && g.row == row) {
+                let Some(j) = (0..s.len_tokens()).filter(|j| matches!(s.tok(*j), Some(Tok::Num(_)))).nth(g.at) else { continue };
+                let Some(at) = units.iter().position(|u| *u == j + 1) else { continue };
+                // 符号ごとの係数に
+                if j > 0 && s.tok(j - 1) == Some(&Tok::Minus) && g.value > 0.0 {
+                    (g.value, g.rate) = (-g.value, -g.rate);
+                }
+                (g.basis, g.at) = (true, at);
             }
         }
     }

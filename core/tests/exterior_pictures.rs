@@ -183,8 +183,8 @@ fn a_tip_writes_back_to_the_number_it_came_from() {
         ("u=(3,1);;v=(1,2)", "W=u∧v", ["row:u:0", "row:u:1"], ["row:v:0", "row:v:1"]),
         ("", "(3,1)∧(1,2)", ["number:0", "number:1"], ["number:2", "number:3"]),
         ("u=(3,1)", "u∧(1,2)", ["row:u:0", "row:u:1"], ["number:0", "number:1"]),
-        // 基底で書いたベクトル: e₂ の係数 1 は書いてないので、縦には動かない
-        ("u=3e_1+e_2;;v=e_1+2e_2", "u∧v", ["row:u:0", "-"], ["-", "row:v:0"]),
+        // 基底で書いたベクトル: 書いていない係数 1 も
+        ("u=3e_1+e_2;;v=e_1+2e_2", "u∧v", ["basis:u:0", "basis:u:1"], ["basis:v:0", "basis:v:1"]),
         ("", "(3e_1+4e_2)∧(5e_1+2e_2)", ["number:0", "number:1"], ["number:2", "number:3"]),
         // 列が行き先の行列
         ("A=⟦3,1;1,2⟧;;T(x)=A x", "T(e_1)∧T(e_2)", ["row:A:0", "row:A:2"], ["row:A:1", "row:A:3"]),
@@ -198,7 +198,7 @@ fn a_tip_writes_back_to_the_number_it_came_from() {
         assert_eq!(keys(&s, 0)[2], "-");
     }
     // 1 つの数で 2 つの成分が動く・数で書いていない成分は、つかめない
-    for (defs, row, n) in [("u=(pi,1);;v=(1,2)", "u∧v", 2), ("p=(1,1);;u=2p;;v=(1,2)", "u∧v", 2), ("u=(pi,e);;v=(1,2)", "u∧v", 1), ("u=e_1;;v=e_2", "u∧v", 0)] {
+    for (defs, row, n) in [("u=(pi,1);;v=(1,2)", "u∧v", 2), ("p=(1,1);;u=2p;;v=(1,2)", "u∧v", 2), ("u=(pi,e);;v=(1,2)", "u∧v", 1), ("u=e_1;;v=e_2", "u∧v", 2)] {
         assert_eq!(page(defs).scene(row).handles.len(), n, "{defs}");
     }
 }
@@ -254,7 +254,12 @@ fn other_rows_have_no_picture() {
         let s = page(defs).draw(row).scene;
         assert!(s.is_none_or(|s| choices(&s).is_empty()), "{row}");
     }
-    assert!(page("").scene("e_1∧e_2+e_1∧e_3").fills.is_empty());
+    assert!(page("").scene("e_1∧e_2+2e_1∧e_2").fills.is_empty());
+    // 数のベクトルの和は、前からの値の絵のまま
+    for row in ["u∧v+v∧a", "2(u∧v)"] {
+        let s = page("u=(3,1,0);;v=(1,2,1);;a=(0,1,1)").solid().draw(row).scene;
+        assert!(s.is_none_or(|s| choices(&s).is_empty()), "{row}");
+    }
     assert!(page("V={vec_F}_3^(3)").scene("e_1∧e_2").fills.is_empty());
 }
 
@@ -585,4 +590,78 @@ fn the_first_frame_is_the_still_picture() {
             assert!(own.iter().zip(still).all(|(a, b)| a == b || a.is_nan() && b.is_nan()), "{name}");
         }
     }
+}
+
+// ---- EX7: 3 次の元の札・因子を書いていない元・書いていない 1 の係数 ----
+
+#[test]
+fn a_three_vector_in_four_dimensions_has_cards() {
+    // e₁∧e₂∧(e₃ + e₄): (1,2,3) と (1,2,4) の係数が 1、ほかの 2 枚は 0。体積 √2
+    let s = page("").scene("e_1∧e_2∧e_3+e_1∧e_2∧e_4");
+    assert_eq!(choices(&s), "solids,none");
+    let l = labels(&s);
+    for part in ["+1 e₁∧e₂∧e₃", "+1 e₁∧e₂∧e₄", "0 e₁∧e₃∧e₄", "0 e₂∧e₃∧e₄", "体積 √2"] {
+        assert!(l.contains(&part), "{part}: {l:?}");
+    }
+    has(&s.notes.join("/"), "ベクトル 3 本の外積に戻せる");
+    // 符号は色と札で。向きを変えると、負の塗りに
+    let t = page("V=ℝ^(4)").scene("e_2∧e_1∧e_3");
+    assert!(labels(&t).contains(&"−1 e₁∧e₂∧e₃"), "{:?}", labels(&t));
+    assert!(area(&t, "負の向き") > 0.0 && area(&t, "正の向き") == 0.0);
+    // 5 次元の、戻せない元 e₁∧(e₂∧e₃ + e₄∧e₅)
+    let m = page("V=ℝ^(5)").scene("e_1∧e_2∧e_3+e_1∧e_4∧e_5");
+    assert_eq!(m.labels.len(), 11);
+    assert!(labels(&m).contains(&"ベクトル 3 本の外積には戻せない"));
+    // 3 本を書いたもの・スライダーで動く元も、物の数は同じ
+    let p = page("V=ℝ^(4);;{xi}=a*e_1∧e_2∧e_3+e_1∧e_2∧e_4");
+    let row = "{xi}=a*e_1∧e_2∧e_3+e_1∧e_2∧e_4";
+    let all: Vec<[usize; 6]> = [-2.0, 0.0, 3.0].iter().map(|a| count(&p.clone().with("a", *a).scene(row))).collect();
+    assert_eq!((all[0], all[1]), (all[1], all[2]));
+    let w = page("u=(1,0,0,1);;v=(0,1,0,0);;w=(0,0,2,0)").scene("u∧v∧w");
+    // u∧v∧w = 2e₁∧e₂∧e₃ + e₄∧e₂∧(2e₃) = 2e₁₂₃ + 2e₂₃₄（e₄∧e₂∧e₃ は偶置換）
+    let l = labels(&w);
+    assert!(l.contains(&"+2 e₁∧e₂∧e₃") && l.contains(&"+2 e₂∧e₃∧e₄"), "{l:?}");
+    // 3 次元の 3 本は、今までの平行六面体
+    assert_eq!(choices(&page("u=(1,0,0);;v=(0,1,0);;w=(0,0,2)").solid().scene("u∧v∧w")), "solid,terms,none");
+}
+
+#[test]
+fn an_element_of_space_without_factors_is_drawn() {
+    // e₁∧e₂ + e₁∧e₃ = e₁∧(e₂ + e₃): 面積 √2、3 枚の影は 1, 1, 0
+    let s = page("").solid().scene("e_1∧e_2+e_1∧e_3");
+    assert_eq!(choices(&s), "shadows,none");
+    near(area(&s, "もとの平行四辺形"), 2f64.sqrt());
+    near(area(&s, "壁への影（正の向き）"), 2.0);
+    let l = labels(&s);
+    assert!(l.contains(&"+1 e₁∧e₂") && l.contains(&"+1 e₁∧e₃") && l.contains(&"面積 √2"), "{l:?}");
+    // どの数で動くか決まらない組なので、つかむ点は無い
+    assert!(s.handles.is_empty());
+    // 名前の行・符号を変えたもの
+    let t = page("").solid().scene("{xi}=2e_1∧e_2-e_2∧e_3");
+    near(area(&t, "もとの平行四辺形"), 5f64.sqrt());
+    near(area(&t, "壁への影（負の向き）"), 1.0);
+    // 打ち消して 0 になる元に、面は描かない
+    let z = page("V=ℝ^(3)").solid().scene("e_1∧e_2+e_2∧e_1");
+    assert!(z.fills.is_empty() && z.arrows.is_empty());
+}
+
+#[test]
+fn a_coefficient_of_one_can_be_grabbed() {
+    // 書いていない 1 は、基本のベクトルの番号で言う。同じ行の書いてある係数も、番号がずれないように同じ言い方
+    let s = page("u=3e_1+e_2;;v=e_1+2e_2").scene("u∧v");
+    assert_eq!(writes(&s, 0), vec![Some(("basis:u:0".into(), 3.0, vec![1.0, 0.0, 0.0])), Some(("basis:u:1".into(), 1.0, vec![0.0, 1.0, 0.0])), None]);
+    assert_eq!(writes(&s, 1), vec![Some(("basis:v:0".into(), 1.0, vec![1.0, 0.0, 0.0])), Some(("basis:v:1".into(), 2.0, vec![0.0, 1.0, 0.0])), None]);
+    // 引いてある e₂ の係数は −1。書いてある −4 も、符号ごと
+    let s = page("u=e_1-e_2;;v=e_1-4e_2").scene("u∧v");
+    assert_eq!(writes(&s, 0)[1], Some(("basis:u:1".into(), -1.0, vec![0.0, 1.0, 0.0])));
+    assert_eq!(writes(&s, 1)[1], Some(("basis:v:1".into(), -4.0, vec![0.0, 1.0, 0.0])));
+    // 図の行に書いてあるもの
+    let s = page("").scene("(e_1+2e_2)∧(3e_1+e_2)");
+    assert_eq!(keys(&s, 0)[..2], ["basis::0", "basis::1"]);
+    assert_eq!(keys(&s, 1)[..2], ["basis::2", "basis::3"]);
+    // 係数が全部書いてあれば、今までどおり数の番号
+    assert_eq!(keys(&page("u=3e_1+4e_2;;v=(1,2)").scene("u∧v"), 0)[..2], ["row:u:0", "row:u:1"]);
+    // 文字の係数の付いた e₂ は、文字のほうを動かす
+    let s = page("u=e_1+a e_2;;v=(1,2)").with("a", 2.0).scene("u∧v");
+    assert_eq!(keys(&s, 0)[..2], ["basis:u:0", "param:a"]);
 }

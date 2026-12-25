@@ -218,8 +218,12 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
     let whole = if b.n == 2 { "area" } else { "shadows" };
     let choices: &[&'static str] = match (b.n, b.k) {
         (2 | 3, 2) if ratio.is_some() => &["quotient", whole, "table", NONE],
-        (2 | 3, 2) => &[whole, "table", NONE],
+        (2 | 3, 2) if b.written => &[whole, "table", NONE],
+        // 因子を書いていない空間の元: 係数から戻した 1 組の図（0 なら、張る面が無い）
+        (2 | 3, 2) if b.arms.len() == 2 => &[whole, NONE],
+        (2 | 3, 2) => &[NONE],
         (3, _) => &["solid", "terms", NONE],
+        (_, 3) => &["solids", NONE],
         _ if b.written => &["cards", "table", NONE],
         _ => &["cards", NONE],
     };
@@ -235,6 +239,7 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
         ("table", _) => tables::table(&board, &b, &look, out),
         ("terms", _) => tables::terms(&board, &b, &look, out),
         ("cards", _) => cards::draw(&board, &b, out),
+        ("solids", _) => cards::solids(&board, &b, out),
         _ => return false,
     }
     true

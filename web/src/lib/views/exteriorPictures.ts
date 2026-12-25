@@ -13,6 +13,7 @@ export const EXTERIOR_PICTURES: Record<string, string> = {
   solid: '平行六面体と高さ',
   terms: '残る 6 つの項',
   cards: '座標平面ごとの影のカード',
+  solids: '座標 3 つずつの影の体積',
   minors: '小行列式が使う行と列',
   none: '図を出さない（値だけ）',
 }
@@ -44,4 +45,33 @@ export function showPatch(show: string, first: string): Record<string, string | 
 export function rowNumber(key: string): { name: string; k: number } | null {
   const m = /^row:(.+):(\d+)$/.exec(key)
   return m && { name: m[1], k: Number(m[2]) }
+}
+
+/** 書き込む先が「行の中の k 番目の基本のベクトルの係数」（`basis:u:1`。名前が空なら、図の行そのもの）なら、その名前と番号 */
+export function rowBasis(key: string): { name: string; k: number } | null {
+  const m = /^basis:(.*):(\d+)$/.exec(key)
+  return m && { name: m[1], k: Number(m[2]) }
+}
+
+/**
+ * 行の LaTeX の、k 番目の基本のベクトル e_i（太字・矢印の e も）の係数を、符号ごと value に。書いていない 1（`3e_1+e_2` の e_2）なら書き足す。
+ * 数でない係数（`ae_1`）なら null
+ */
+export function rewriteBasis(latex: string, k: number, value: number): string | null {
+  if (!Number.isFinite(value)) return null
+  const re = /\\(?:mathbf|boldsymbol|bm|vec|overrightarrow)\s*(?:\{\s*e\s*\}|e)\s*_\s*(?:\d|\{\s*\d+\s*\})|\\(?:text|mathrm|operatorname)\s*\{[^{}]*\}|\\[A-Za-z]+|e\s*_\s*(?:\d|\{\s*\d+\s*\})/g
+  const found = [...latex.matchAll(re)].filter((m) => /e\s*\}?\s*_\s*(?:\d|\{\s*\d+\s*\})$/.test(m[0]))[k]
+  if (!found) return null
+  const tail = latex.slice(found.index)
+  let head = latex.slice(0, found.index)
+  // もう書いてある数（添字・べきの数は除く）
+  const old = /(?:^|[^_^\d.])((?:\d+(?:\.\d+)?|\.\d+)\s*(?:\\[,;: ]|\\cdot(?![A-Za-z]))?\s*)$/.exec(head)
+  if (old) head = head.slice(0, head.length - old[1].length)
+  const sign = /([+\-−])\s*$/.exec(head)
+  const open = sign ? head.slice(0, sign.index) : head
+  if (!sign && !/(?:^|[([{=&]|\\wedge(?![A-Za-z])|\\land(?![A-Za-z]))\s*$/.test(head)) return null
+  const first = /(?:^|[([{=&]|\\wedge(?![A-Za-z])|\\land(?![A-Za-z]))\s*$/.test(open)
+  const digits = String(Math.abs(value)).includes('e') ? Math.abs(value).toFixed(12).replace(/\.?0+$/, '') : String(Math.abs(value))
+  const negative = value < 0 && Number(digits) !== 0
+  return `${open}${negative ? '-' : first ? '' : '+'}${digits}${tail}`
 }
