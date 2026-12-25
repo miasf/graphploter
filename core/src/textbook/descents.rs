@@ -169,11 +169,7 @@ fn descent(line: &str, sheet: &Sheet) -> Result<Option<Descent>, String> {
     // 差で決まる関係の周期
     let form = relation.filter(|_| vars.len() == 1).and_then(|r| super::class_sums::of_difference(&r.1[0], &r.2[0], &r.3));
     let whole = form.as_deref().and_then(super::class_sums::modulus).map(|n| n.trim().to_string());
-    let period = match (&whole, form.as_deref().and_then(|f| f.strip_prefix("0∈")).and_then(|f| f.strip_suffix('ℤ'))) {
-        (_, Some(l)) => Some(if l.trim().is_empty() { "1".to_string() } else { l.trim().to_string() }),
-        (Some(n), None) => Some(n.clone()),
-        _ => None,
-    };
+    let period = form.as_deref().and_then(super::class_sums::period).or_else(|| whole.clone().filter(|_| form.as_deref().is_some_and(|f| !f.starts_with("0∈"))));
     let integers = form.as_deref().is_some_and(|f| !f.starts_with("0∈")) && whole.is_some();
     let range = match &set {
         Some(s) => format!("∈({s})"),

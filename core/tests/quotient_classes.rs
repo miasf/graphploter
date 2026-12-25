@@ -90,6 +90,8 @@ fn classes_belong_to_the_quotient() {
 fn infinite_carriers_and_points() {
     let s = Sets::new().def("x∼y⇔mod((x)-(y),3)=0");
     truths(&s, &[("@gauss(2) ∈ℤ/(∼)", true), ("@gauss(1/2) ∈ℤ/(∼)", false), ("@gauss(-7) ∈ℤ/(∼)", true)]);
+    // 整数の上でだけ同値関係（実数の全体では、1/3 + 1/3 が偶数でないので反射しない）。示せないので「同値関係でない」とも言わない
+    refuses(&Sets::new().def("x∼y⇔mod(x+y,2)=0"), "@gauss(3) ∈ℤ/(∼)", "確かめられない");
     let s = Sets::new().def("A=(⦃(1,1),(2,2),(1,2)⦄)").def("(a,b)∼(c,d)⇔a+d=b+c");
     truths(&s, &[("@gauss((1,1)) ∈A/(∼)", true), ("@gauss((3,3)) ∈A/(∼)", false), ("A/(∼)=⦃@gauss((1,1)) , @gauss((1,2))⦄", true), ("A/(∼)=⦃@gauss((1,1)) , @gauss((2,2))⦄", false)]);
 }
@@ -346,6 +348,9 @@ fn gluings_from_a_formula() {
         refuses(&Sets::new().def(def), row, "読み取れません");
     }
     refuses(&Sets::new().def("x∼y⇔x-y∈ℤ").def("X=[0,2]"), "X/(∼)", "読み取れません");
+    // 差の集合が群の倍数でない
+    refuses(&Sets::new().def("x∼y⇔x-y∈1+3ℤ"), "ℝ/(∼)", "読み取れません");
+    refuses(&Sets::new().def("x∼y⇔x-y∈2ℤ∪3ℤ"), "ℝ/(∼)", "読み取れません");
 }
 
 /// 前からある読みは、そのまま
@@ -410,6 +415,8 @@ fn maps_on_infinite_quotients() {
         ("g( @gauss(x) )= @gauss(2x)", true),
         ("g( @gauss(x) )= @gauss(((x)/(2)))", false),
     ]);
+    // 差が 1, 4, 7, … の関係は、周期 4 と読まない: f(0) = 0 と f(1) = 1
+    assert!(!Sets::new().def("x∼y⇔x-y∈1+3ℤ").read("g( @gauss(x) )= sin ( pi x/2)").is_ok_and(|k| k.contains("（真）")));
     truths(&Sets::new().def("x∼y⇔x=±y"), &[("g( @gauss(x) )=x^(2)", true), ("g( @gauss(x) )=x^(3)", false)]);
     truths(&Sets::new().def("(a,b)∼(c,d)⇔a+d=b+c"), &[("g( @gauss((a,b)) )=a-b", true), ("g( @gauss((a,b)) )=a+b", false)]);
 }
@@ -455,11 +462,11 @@ fn pressing_a_point_shows_its_relatives() {
         let places = |p: &Scene| -> Vec<Vec<u64>> { p.points.iter().map(|l| l.points.iter().map(|v| if v.is_nan() { 0 } else { v.to_bits() }).collect()).collect() };
         assert_eq!(places(&before), places(&after), "{row}");
         assert_eq!(before.labels.iter().map(|l| l.at).collect::<Vec<_>>(), after.labels.iter().map(|l| l.at).collect::<Vec<_>>());
-        assert_eq!(before.notes.len(), after.notes.len());
+        assert_eq!(before.notes, after.notes);
         // 元 1（a）の類は 2 つなので、線は 1 本
         let ties = |p: &Scene| p.lines.iter().filter(|l| l.role == graph_core::scene::Role::Aux).map(|l| l.points.chunks(3).filter(|q| q[0].is_nan()).count()).sum::<usize>();
         assert_eq!(ties(&after), 1, "{row}");
-        assert!(after.notes.last().unwrap().contains("関係"), "{:?}", after.notes);
+        assert!(after.points[0].tags[0].contains(", "), "{:?}", after.points[0].tags);
     }
 }
 

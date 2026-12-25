@@ -3,8 +3,8 @@
 //! - `line`: 元の場所のまま（数直線の点・平面の点。文書 36 の RG4 の図）。同じ類の隣どうしを弧でつなぐ
 //! - `group`: 類ごとに円で囲んで並べる。元が数でない（文字の元の）集合は、数直線に意味が無いので、こちらが初め
 //!
-//! 点を押すと `pick` に元の番号が入り、**その元と関係のある元だけ**に線が出る（推移律・対称律を、線の行き先で確かめられる）。
-//! 押す前後で、点・囲み・字の場所は変わらない（注も 1 行のまま、文だけが変わる）
+//! 点を押すと `pick` に元の番号が入り、**その元と関係のある元だけ**に線が出る。札には、その元の全部を書く。
+//! 押す前後で、点・囲み・字の場所と、行の下の注は変わらない
 
 use super::super::Row;
 use super::finite::Parted;
@@ -15,6 +15,8 @@ use crate::scene::{Label, Layer, Role, Scene, BREAK, P3};
 const LETTERED: usize = 60;
 const ARC: usize = 24;
 const RIM: usize = 48;
+/// 押した点の札に並べる元の数
+const TIED: usize = 12;
 /// 囲みの中の、点の間
 const GAP: f64 = 1.1;
 
@@ -91,7 +93,12 @@ pub(super) fn draw(row: &Row, p: &Parted, sign: &str, scene: &mut Scene) {
         let rim: Vec<P3> = (0..=RIM).map(|j| (std::f64::consts::TAU * j as f64 / RIM as f64).sin_cos()).map(|(s, x)| place([c[0] + r * x, c[1] + r * s])).collect();
         scene.line(Layer::new(Role::Main, &rim).tone(tone(k)));
     }
-    let tags: Vec<String> = p.shown.iter().zip(&p.class).map(|(t, k)| format!("{t}（類 {}）", k + 1)).collect();
+    let tags: Vec<String> = (0..n)
+        .map(|i| {
+            let own: Vec<&str> = (0..n).filter(|&j| p.class[j] == p.class[i]).map(|j| p.shown[j].as_str()).collect();
+            format!("{} {sign} {}{}", p.shown[i], own[..own.len().min(TIED)].join(", "), if own.len() > TIED { ", …" } else { "" })
+        })
+        .collect();
     for k in 0..count {
         let own: Vec<usize> = (0..n).filter(|&i| p.class[i] == k).collect();
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
@@ -133,11 +140,6 @@ pub(super) fn draw(row: &Row, p: &Parted, sign: &str, scene: &mut Scene) {
             scene.labels.push(Label { at, text: p.shown[i].clone(), role: Role::Main });
         }
     }
-    scene.note(match picked {
-        None => format!("点を押すと、その元と関係 {sign} のある元だけに線が出ます"),
-        Some(i) => {
-            let list: Vec<&str> = (0..n).filter(|&j| p.class[j] == p.class[i]).take(12).map(|j| p.shown[j].as_str()).collect();
-            format!("{} と関係 {sign} のある元: {}", p.shown[i], list.join(", "))
-        }
-    });
+    // 押す前後で行の高さが変わらないよう、注はいつも同じ文（関係のある元は、押した点の札に出る）
+    scene.note(format!("点を押すと、その元と関係 {sign} のある元だけに線が出ます"));
 }

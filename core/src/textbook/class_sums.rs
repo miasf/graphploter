@@ -192,6 +192,20 @@ pub(super) fn modulus(form: &str) -> Option<&str> {
     Some(&form[a..b])
 }
 
+/// [`of_difference`] の形 `0∈Lℤ`（$x-y\in L\mathbb Z$）の周期 L の文（$\mathbb Z$ なら 1）。$1+3\mathbb Z$・$2\mathbb Z\cup3\mathbb Z$ は群の倍数でないので None
+pub(super) fn period(form: &str) -> Option<String> {
+    let l = form.strip_prefix("0∈")?.strip_suffix('ℤ')?.trim();
+    if l.is_empty() {
+        return Some("1".into());
+    }
+    let mut depth = 0i32;
+    let plain = l.chars().all(|c| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        depth >= 0 && !"∪∩∖×ℤℝℚℕ∈,".contains(c) && (depth > 0 || !"+-".contains(c))
+    });
+    plain.then(|| l.to_string())
+}
+
 /// 整数と分かる式か: 整数だけの式・整数のスライダー・行の中で整数の範囲を動かす文字
 fn whole(text: &str, line: &str, sheet: &Sheet) -> bool {
     let compact: String = line.split_whitespace().collect();

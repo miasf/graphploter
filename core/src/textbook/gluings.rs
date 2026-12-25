@@ -173,7 +173,11 @@ fn divisor(set: &str, (left, right, body): &(Vec<String>, Vec<String>, String), 
             if matches!(t.split_whitespace().collect::<String>().as_str(), s if s == format!("{x}={y}") || s == format!("{y}={x}")) {
                 return Some("⦃0⦄".into());
             }
-            super::class_sums::of_difference(x, y, t)?.strip_prefix("0∈").filter(|g| g.ends_with('ℤ')).map(String::from)
+            {
+                let form = super::class_sums::of_difference(x, y, t)?;
+                super::class_sums::period(&form)?;
+                form.strip_prefix("0∈").map(String::from)
+            }
         };
         let (p, q) = one(p, a, c).zip(one(q, b, d)).or_else(|| one(q, a, c).zip(one(p, b, d)))?;
         return (p != "⦃0⦄" || q != "⦃0⦄").then(|| format!("({}×{})", grouped(&p), grouped(&q)));
@@ -185,7 +189,7 @@ fn divisor(set: &str, (left, right, body): &(Vec<String>, Vec<String>, String), 
             Some(g) => g.to_string(),
             None => format!("{}ℤ", super::class_sums::modulus(&form).map(|n| if n.chars().all(char::is_alphanumeric) { n.to_string() } else { format!("({n})") })?),
         };
-        if set == "ℝ" && (group.ends_with('ℤ') || group == "ℚ") {
+        if set == "ℝ" && (group == "ℚ" || super::class_sums::period(&format!("0∈{group}")).is_some()) {
             return Some(if group == "ℚ" || group == "ℤ" { group } else { format!("({group})") });
         }
         if set == "ℝ^(2)" && matches!(group.as_str(), "ℤ^(2)" | "ℤ×ℤ") {
@@ -193,7 +197,7 @@ fn divisor(set: &str, (left, right, body): &(Vec<String>, Vec<String>, String), 
         }
         // 長さが周期の区間は、両端だけが同じ類
         let (a, b) = ends(set, sheet)?;
-        let period = group.strip_suffix('ℤ').map(str::trim).map(|n| if n.is_empty() { Some(1.0) } else { crate::equation::eval_constant_with(n, sheet.params).ok().map(|v| v.0.abs()) })??;
+        let period = crate::equation::eval_constant_with(&super::class_sums::period(&format!("0∈{group}"))?, sheet.params).ok()?.0.abs();
         let inner = &set[1..set.len() - 1];
         return (period == b - a).then(|| format!("({})", split(inner, |c| c == ',').join("∼")));
     }

@@ -56,7 +56,7 @@ fn same(p: &[Num], q: &[Num]) -> bool {
     p.len() == q.len() && p.iter().zip(q).all(|(a, b)| a.cmp(b) == std::cmp::Ordering::Equal)
 }
 
-fn parse(t: &str) -> Result<SetE, String> {
+pub(super) fn parse(t: &str) -> Result<SetE, String> {
     // ∼・≈ は、名前と同じに引ける関係の記号
     if crate::expand::relation_names().iter().any(|n| n == t) {
         return Ok(SetE::Named(t.into()));

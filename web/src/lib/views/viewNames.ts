@@ -629,6 +629,10 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '[a]=[b]', insert: '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}=\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}', ja: '2 つの点が同じ類かを答える（下付きは同じ商）' },
       { label: 'x∼y⇔x≡y', insert: 'x\\sim y\\iff x\\equiv y\\pmod{#?}', ja: '関係 ∼ を決める行: n で割った余りが同じ（下付きの無い [2]+[3]=[1] の行と一緒に）' },
       { label: '[a]+[b]=[c]', insert: '\\left[#?\\right]+\\left[#?\\right]=\\left[#?\\right]', ja: '類の足し算（積 [a][b]・べき [a]^2 も。関係 ∼ の行が要る）' },
+      { label: '[a]∈X/∼', insert: '\\left[#?\\right]\\in #?/{\\sim}', ja: '類が商の元か（∼ が X の上の同値関係なら、a ∈ X と同じ）' },
+      { label: 'x∼y⇔∃A∈P', insert: 'x\\sim y\\iff\\exists A\\in P\\ \\left(x\\in A\\land y\\in A\\right)', ja: '分割 P={{…},{…}} から決まる関係: 同じ組に入ること' },
+      { label: 'q(x)=[x]', insert: 'q\\left(x\\right)=\\left[x\\right]_{\\sim}', ja: '商の写像: x を、その類へ' },
+      { label: 'f̄([x])=f(x)', insert: '\\bar{f}\\left(\\left[x\\right]\\right)=#?', ja: '商の上の写像。代表元の選び方で値が変わらないかを、反例つきで答える' },
     ],
   },
   { group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商）' },
@@ -638,6 +642,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: '同じ向き', insert: '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,t\\right)\\right)', ja: '同じ向きに貼った円柱' },
       { label: '線分の端', insert: '\\left[0,1\\right]/\\left\\{0,1\\right\\}', ja: '線分の両端を 1 点にした円' },
+      { label: 'はり合わせの行', insert: '\\left(0,t\\right)\\sim\\left(1,1-t\\right)', ja: '同じ点にする 2 つを決める行。X=[0,1]×[0,1] の行と X/∼ の行と一緒に（文字の無い p ∼ q は、同じ点かの問い）' },
+      { label: 'X/∼', insert: 'X/{\\sim}', ja: 'ほかの行のはり合わせ (0, t) ∼ (1, 1−t)・x ∼ −x か、x∼y⇔… の行で、集合 X を割った商' },
     ],
   },
   {
@@ -1323,6 +1329,9 @@ export function viewDefinitionName(source: string): string | null {
   // 名前つきの商 T = ℝ/ℤ（core/src/views/quotient.rs の claim）
   const quotient = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℤℚℂ][ℝℤℚℂ()^×\d\s]*\//.exec(text)
   if (quotient) return plainName(quotient[1]) + (quotient[2] ?? '')
+  // 別の行のはり合わせ・関係で割った商 M = X/∼（core/src/textbook/gluings.rs・quotients.rs）
+  const divided = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈∣]+\/\s*(?:∼|\(\s*∼\s*\))$/.exec(text)
+  if (divided) return plainName(divided[1]) + (divided[2] ?? '')
   // 同一視で割った商 M = [0,1]×[-1,1]/((0,t)∼(1,-t))（core/src/views/quotient/identify.rs）
   const glued = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:ℝ|\[[^\]=]*\]|[SD]\^)[^=/]*\/[^=]*[∼∂⦃][^=]*$/.exec(text)
   if (glued) return plainName(glued[1]) + (glued[2] ?? '')

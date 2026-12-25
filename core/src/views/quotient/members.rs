@@ -55,6 +55,12 @@ fn verified(row: &Row, m: &Member) -> Result<(), String> {
     }
     let r = relation_of(m.rel)?;
     crate::expand::note_used(m.rel);
+    // 台の中だけの同値関係か（$x+y$ が偶数、は整数の上で同値関係）
+    let within = finite::parse(m.set).ok().filter(|_| r.left.vars.len() == 1 && r.left.set.is_none() && r.right.set.is_none());
+    let r = match within {
+        Some(s) => crate::relation::Relation { left: crate::relation::Side { set: Some(s.clone()), ..r.left.clone() }, right: crate::relation::Side { set: Some(s), ..r.right.clone() }, ..r },
+        None => r,
+    };
     match super::classes::equivalence(&r, row) {
         Some(true) => Ok(()),
         Some(false) => Err(format!("{} は同値関係でないので、類に分けた商 {}/{} が決まりません", crate::relation::sign_text(m.rel), super::pretty(m.set), crate::relation::sign_text(m.rel))),

@@ -36,6 +36,7 @@
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
+  import { isCompanionRow, readsCompanions } from './lib/views/quotientRows'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -3512,7 +3513,7 @@
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
-      if ((it === except && !axiomRows.has(it.id)) || !defNameOf(it)) continue
+      if ((it === except && !axiomRows.has(it.id)) || (!defNameOf(it) && (isAux(it) || !isCompanionRow(engineTextOf(it.latex, it.view))))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       try {
@@ -3635,8 +3636,19 @@
   /** 式ごとの、最後に計算した定義の行の式（中身が変わったら、それを使う式を計算し直す） */
   const lastDefSource = new Map<number, string>()
 
+  /** はり合わせ・商の行（views/quotientRows.ts）の、最後に渡した文。変わったら、角括弧・∼ のある行を計算し直す */
+  const lastCompanion = new Map<number, string>()
+  function noteCompanion(item: PlotItem, source: string | null) {
+    const now = isCompanionRow(source) ? source : null
+    if (now === (lastCompanion.get(item.id) ?? null)) return
+    if (now === null) lastCompanion.delete(item.id)
+    else lastCompanion.set(item.id, now)
+    for (const it of items) if (it !== item && !isAux(it) && readsCompanions(it.latex)) schedule(it, 0)
+  }
+
   /** 計算の結果から、この行が定義の行かを覚え、定義が変わったら使う式を計算し直す */
   function noteDefinition(item: PlotItem, name: string | null, source: string) {
+    noteCompanion(item, isAux(item) ? null : engineTextOf(item.latex, item.view))
     const prev = item.def ?? null
     item.def = name ?? undefined
     const changed = prev !== name || (name !== null && lastDefSource.get(item.id) !== source)
@@ -5845,6 +5857,7 @@
     partnersChanged()
     if (item.param) paramsChanged([item.param.name])
     if (item.def) defsChanged([item.def])
+    noteCompanion(item, null)
     if (!isAux(item)) recheckCoordConstants()
     lastDefSource.delete(item.id)
     fractalDefsChanged()
