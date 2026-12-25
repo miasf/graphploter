@@ -190,10 +190,16 @@ fn transforms_in_letters() {
         ("@int(x,-∞,∞)(cos(kx)/(x^(2)+a^(2)))=(pi/a)e^(-a abs(k))", "a > 0 のとき成り立つ（真）"),
         ("@int(x,-∞,∞)(e^(-ikx)/(1+x^(2)))=pi e^(-k)", "k > 0 のとき成り立つ（真）"),
         ("@int(x,-∞,∞)((1/(sqrt(2 pi) sigma))e^(-x^(2)/(2 sigma^(2))))=1", "σ > 0 のとき成り立つ（真）"),
+        ("@int(x,0,∞)(sin(ax)/x)=pi/2", "a > 0 のとき成り立つ（真）"),
+        ("@int(x,0,∞)(sin^(2)(ax)/x^(2))=(pi a)/2", "a > 0 のとき成り立つ（真）"),
+        ("@int(t,0,∞)(t^(n)e^(-st))=n!/s^(n+1)", "n > −1、s > 0 のとき成り立つ（真）"),
+        ("@int(x,0,∞)(1/(1+x^(n)))=(pi/n)/(sin(pi/n))", "n > 1 のとき成り立つ（真）"),
     ] {
         assert!(kind(&[], row).contains(range), "{row}: {}", kind(&[], row));
     }
-    assert!(kind(&[], "@int(t,0,∞)(e^(-st) cos(at))=a/(s^(2)+a^(2))").contains("（偽）"));
+    for row in ["@int(t,0,∞)(e^(-st) cos(at))=a/(s^(2)+a^(2))", "@int(x,0,∞)(sin(ax)/x)=pi a", "@int(t,0,∞)(t^(n)e^(-st))=n!/s^(n)", "@int(x,0,∞)(1/(1+x^(n)))=pi/n"] {
+        assert!(kind(&[], row).contains("（偽）"), "{row}: {}", kind(&[], row));
+    }
 }
 
 /// 定義で書いたフーリエ変換のグラフは、文字のまま計算した式で描く（点ごとに積むと 10 秒ほどかかった）
@@ -253,6 +259,22 @@ fn sums_with_conditions_on_expressions() {
     for row in ["@sumset((i,j); i+j=5) ij", "@sumset((a,b); ab=6,a>=0,b>=0) 1", "@sumset((a,b); a-b=2,a>=0,b>=0) 1"] {
         assert!(kind(&[], row).contains("範囲を"), "{row}: {}", kind(&[], row));
     }
+}
+
+/// クロネッカーの δ_{mn} の値と、直交性の等式（`core/src/discrete/kronecker.rs`）
+#[test]
+fn kronecker_deltas() {
+    pairs(&[
+        (&[], "@sum(i,1,3)@sum(j,1,3)@cdiff(ij)=3", "@sum(i,1,3)@sum(j,1,3)@cdiff(ij)=9"),
+        (&[], "@sum(j,1,3)@sum(k,1,3)@cdiff(jk)jk=14", "@sum(j,1,3)@sum(k,1,3)@cdiff(jk)jk=36"),
+        (&[], "(1/(2pi))@int(x,-pi,pi)(e^(inx)e^(-imx))=@cdiff(nm)", "(1/(2pi))@int(x,-pi,pi)(e^(inx)e^(-imx))=2@cdiff(nm)"),
+        (&[], "@int(x,0,pi)(sin(mx)sin(nx))=(pi/2)@cdiff(mn)", "@int(x,0,pi)(sin(mx)sin(nx))=pi @cdiff(mn)"),
+    ]);
+    // 番号が 0 なら違う等式は、範囲と、違う例を言う
+    let s = kind(&[], "@int(x,0,pi)(cos(mx)cos(nx))=(pi/2)@cdiff(mn)");
+    assert!(s.starts_with("正の整数 m、n のとき成り立つ（真）") && s.contains("m = 0、n = 0 では"), "{s}");
+    // 差分 δ_h f(x) は今までどおり
+    assert!(kind(&[], "y=@cdiff(x)(x^(2))").starts_with("y = f(x"), "{}", kind(&[], "y=@cdiff(x)(x^(2))"));
 }
 
 /// 複素数・格子の点を動く和と積

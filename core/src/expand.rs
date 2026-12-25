@@ -5573,9 +5573,11 @@ impl<'a> Expander<'a> {
         // 添字 2 つ以上 $\sum_{a^2+b^2=x}$ は、外の添字から順に入れ子にする。条件は、使う添字が全部決まる所で確かめる
         let mut body = body.clone();
         for (k, v) in names.iter().enumerate().rev() {
-            let own = lits.iter().filter(|l| [&l.l, &l.r].iter().any(|e| e.uses_var(v)) && !names[k + 1..].iter().any(|w| l.l.uses_var(w) || l.r.uses_var(w)));
+            let own: Vec<crate::logic::Lit> = lits.iter().filter(|l| [&l.l, &l.r].iter().any(|e| e.uses_var(v)) && !names[k + 1..].iter().any(|w| l.l.uses_var(w) || l.r.uses_var(w))).cloned().collect();
             let prime = |l: &crate::logic::Lit| prime_literal(&l.l, l.op, &l.r, v);
-            let Some(mut shape) = crate::pointwise::ranged::read(sum, own.chain(&bounds[k]).cloned().collect(), v, &prime) else { return Ok(None) };
+            // 書いてある条件で端が決まる添字には、何も足さない（$\sum_{n\le x}$ の形を見分ける道がある）
+            let written = crate::pointwise::ranged::read(sum, own.clone(), v, &prime).filter(|s| !s.endless() || bounds[k].is_empty());
+            let Some(mut shape) = written.or_else(|| crate::pointwise::ranged::read(sum, own.into_iter().chain(bounds[k].iter().cloned()).collect(), v, &prime)) else { return Ok(None) };
             if names.len() > 1 && shape.endless() {
                 return Ok(None);
             }

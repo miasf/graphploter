@@ -40,6 +40,14 @@ fn condition(t: &Term) -> String {
     match t {
         // −a > 0
         Term::Mul(v) if matches!(v.as_slice(), [q, Term::Sym(_)] if q.as_rat().is_some_and(|q| num::sign(q) < 0)) => format!("{} < 0", say::term(&v[1])),
+        // n + 1 > 0 は n > −1
+        Term::Add(v) => {
+            let (fixed, rest): (Vec<Term>, Vec<Term>) = v.iter().cloned().partition(Term::is_number);
+            match rest.as_slice() {
+                [n @ Term::Sym(_)] => format!("{} > {}", say::term(n), say::term(&expand(&crate::exact::term::neg(crate::exact::term::add(fixed))))),
+                _ => format!("{} > 0", say::term(t)),
+            }
+        }
         t => format!("{} > 0", say::term(t)),
     }
 }

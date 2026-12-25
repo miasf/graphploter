@@ -232,7 +232,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ）'), variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}'] },
         { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
-        key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
+        { ...key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)（長押しで、番号が同じなら 1・違えば 0 のクロネッカーの δ_{mn}）'), variants: ['\\delta_{mn}'] },
         key('n^k̲', '#@^{\\underline{#?}}', '下降階乗 n(n−1)⋯（差分で、べきの代わりになる。(n)_r とも書ける）'),
         { ...key('[n]_q', '\\left[#?\\right]_{q}', 'q 数 [n]_q = 1 + q + ⋯ + q^{n−1}（長押しで、q 階乗 [n]_q!）'), variants: ['\\left[#?\\right]_{q}!'] },
       ],

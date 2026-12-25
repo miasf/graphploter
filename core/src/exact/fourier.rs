@@ -4,6 +4,9 @@
 //!   整関数なので積分の道を $\mu=\frac b{2c}$ だけずらせる。$p$ は $P(x+\mu)$ の係数）
 //! - $\int_0^\infty P(x)\,e^{-\lambda x+d}dx=e^d\sum_np_n\,n!\,\lambda^{-n-1}$（$\mathrm{Re}\,\lambda>0$）と、$\int_0^\infty P(x)e^{-cx^2+d}dx$
 //! - $\int_{-\infty}^\infty\frac{P(x)}{D(x)^n}e^{i\omega x}dx$（$D$ は実数の根の無い 2 次式、$n=1,2$）。$\frac1{u^2+s^2}$ なら $\frac\pi s\,e^{-s\lvert\omega\rvert}$
+//! - $\int_0^\infty x^pe^{-\lambda x}dx=\Gamma(p+1)\lambda^{-p-1}$・$\int_0^\infty x^pe^{-cx^2}dx$（$p$ は文字でもよい。$p>-1$）
+//! - $\int_0^\infty\frac{x^p}{c+dx^n}dx=\frac{\pi}{nc}\left(\frac cd\right)^{(p+1)/n}\frac1{\sin(\pi(p+1)/n)}$（$0<p+1<n$、$c,d>0$。$n$ か $p$ が文字のとき）
+//! - $\int_0^\infty\frac{\sin\omega x}xdx=\frac\pi2\operatorname{sgn}\omega$・$\int_0^\infty\frac{\sin^2\omega x}{x^2}dx=\frac\pi2\lvert\omega\rvert$
 //! - $\cos$・$\sin$・$\cosh$・$\sinh$ は指数に開き、$\lvert x\rvert$ は 0 で分ける
 //!
 //! 文字は実数とする。収束に要る条件 $\mathrm{Re}\,c>0$ のうち、文字の性質だけでは決まらないものは、答えと一緒に返す
@@ -140,6 +143,10 @@ impl Work<'_> {
     /// 項に分けて積む。`whole` は $(-\infty,\infty)$、でなければ $(0,\infty)$
     fn over(&mut self, f: &Term, whole: bool) -> Option<Term> {
         let x = self.x;
+        let raw = expand(f);
+        if let Some(v) = self.sine(&raw).or_else(|| if whole { None } else { self.powers(&raw) }) {
+            return Some(if whole { mul(vec![Term::int(2), v]) } else { v });
+        }
         let f = expand(&opened(f, &|t| has(t, x)));
         let terms = match f {
             Term::Add(v) => v,
@@ -149,6 +156,101 @@ impl Work<'_> {
             return None;
         }
         terms.iter().map(|t| self.one(t, whole)).collect::<Option<Vec<_>>>().map(add)
+    }
+
+    /// 掛け算 1 つの項を、x の無い因子とある因子に
+    fn split(&self, t: &Term) -> (Vec<Term>, Vec<Term>) {
+        let v = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
+        v.into_iter().partition(|t| !has(t, self.x))
+    }
+
+    /// $a\cdot x$ の a
+    fn slope(&self, t: &Term) -> Option<Term> {
+        let v = coefficients(t, self.x, 1)?;
+        match v.as_slice() {
+            [zero, a] if zero.is_zero() && assume::is_real(a, self.asm) => Some(a.clone()),
+            _ => None,
+        }
+    }
+
+    /// $\int_0^\infty\frac{\sin\omega x}xdx$・$\int_0^\infty\frac{\sin^2\omega x}{x^2}dx$
+    fn sine(&mut self, t: &Term) -> Option<Term> {
+        let (mut out, parts) = self.split(t);
+        let [a, b] = parts.as_slice() else { return None };
+        let (over, wave) = if matches!(a, Term::Pow(b, _) if **b == Term::Sym(self.x.into())) { (a, b) } else { (b, a) };
+        let power = |n: i64| pow(Term::Sym(self.x.into()), Term::int(n));
+        let angle = |t: &Term| if let Term::Fn(Func::Sin, v) = t { self.slope(&v[0]) } else { None };
+        out.push(Term::rat(1, 2));
+        out.push(Term::Atom(Atom::Pi));
+        out.push(match wave {
+            t @ Term::Fn(..) if *over == power(-1) => call(Func::Sign, vec![angle(t)?]),
+            Term::Pow(b, e) if **e == Term::int(2) && *over == power(-2) => call(Func::Abs, vec![angle(b)?]),
+            _ => return None,
+        });
+        Some(mul(out))
+    }
+
+    /// 文字か分数の肩の $x^p$ のある、$x^pe^{-\lambda x}$・$x^pe^{-cx^2}$・$\frac{x^p}{c+dx^n}$ の $(0,\infty)$ の積分
+    fn powers(&mut self, t: &Term) -> Option<Term> {
+        let x = Term::Sym(self.x.into());
+        let (mut out, parts) = self.split(t);
+        let (mut p, mut exponent, mut bottom) = (Vec::new(), Vec::new(), None);
+        for t in parts {
+            match t {
+                t if t == x => p.push(Term::one()),
+                Term::Pow(b, e) if *b == x && !has(&e, self.x) => p.push(*e),
+                Term::Pow(b, e) if *b == Term::Atom(Atom::E) => exponent.push(*e),
+                Term::Pow(b, e) if *e == Term::int(-1) && bottom.is_none() => bottom = Some(*b),
+                _ => return None,
+            }
+        }
+        let p1 = expand(&add(p.into_iter().chain([Term::one()]).collect()));
+        let whole_number = |t: &Term| t.as_rat().and_then(super::num::as_int).is_some();
+        if let Some(d) = bottom {
+            if !exponent.is_empty() {
+                return None;
+            }
+            let Term::Add(v) = &d else { return None };
+            let (fixed, moving): (Vec<Term>, Vec<Term>) = v.iter().cloned().partition(|t| !has(t, self.x));
+            let ([m], c) = (moving.as_slice(), add(fixed)) else { return None };
+            let (front, tail) = self.split(m);
+            let n = match tail.as_slice() {
+                [Term::Pow(b, e)] if **b == x && !has(e, self.x) => (**e).clone(),
+                _ => return None,
+            };
+            // 数だけのものは、今までの厳密な積分へ
+            if whole_number(&n) && whole_number(&p1) {
+                return None;
+            }
+            let front = mul(front);
+            for t in [&c, &front, &p1, &expand(&add(vec![n.clone(), neg(p1.clone())]))] {
+                self.need(t)?;
+            }
+            let share = mul(vec![p1, pow(n.clone(), Term::int(-1))]);
+            let ratio = mul(vec![c.clone(), pow(front, Term::int(-1))]);
+            let sine = call(Func::Sin, vec![mul(vec![Term::Atom(Atom::Pi), share.clone()])]);
+            out.extend([Term::Atom(Atom::Pi), pow(n, Term::int(-1)), pow(c, Term::int(-1)), pow(ratio, share), pow(sine, Term::int(-1))]);
+            return Some(mul(out));
+        }
+        if exponent.is_empty() || whole_number(&p1) {
+            return None;
+        }
+        let mut q = coefficients(&add(exponent), self.x, 2)?;
+        q.resize(3, Term::zero());
+        out.push(e_to(q[0].clone()));
+        let (slope, c) = (expand(&neg(q[1].clone())), expand(&neg(q[2].clone())));
+        self.need(&p1)?;
+        if c.is_zero() {
+            self.need(&slope)?;
+            out.extend([call(Func::Gamma, vec![p1.clone()]), pow(slope, neg(p1))]);
+        } else if slope.is_zero() {
+            self.need(&c)?;
+            let half = expand(&mul(vec![Term::rat(1, 2), p1]));
+            out.extend([Term::rat(1, 2), call(Func::Gamma, vec![half.clone()]), pow(c, neg(half))]);
+        } else {
+            return None;
+        }
+        Some(mul(out))
     }
 
     /// $\int_{-\infty}^\infty\frac{P(x)}{D(x)^n}e^{qx}dx$（$q=i\omega$、$n$ は 1 か、`square` なら 2）。$x=u+\mu$ と置いて $D=A(u^2+s^2)$

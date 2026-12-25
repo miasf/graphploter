@@ -667,6 +667,40 @@ impl Parser<'_> {
     }
 
     /// `@名前` の後ろの書き方（名前は読んだ後）: 点の幅 `@lap x_(k)`・`@norm({Delta})`・測度の積分 `@lebint(集合; 測度; x)(中身)`・集合を取る命令
+    /// クロネッカーの $\delta_{ij}$（`@cdiff(ij)`）と、後ろに掛かる式の無い $\delta_{i,j}$（`@cdiff(i,j)`）: $1-\lvert\operatorname{sgn}(i-j)\rvert$。
+    /// ほかは None（差分 $\delta_xf$・$\delta_{x,h}f$ のまま）
+    fn kronecker(&mut self, end: usize) -> Result<Option<Expr>, ParseError> {
+        let start = self.i;
+        if self.at(start) != Some(&Tok::LParen) {
+            return Ok(None);
+        }
+        let index = |e: &Expr| match e {
+            Expr::Var(v) if v.chars().count() == 1 => Some(e.clone()),
+            // 決めていない i は、字句では虚数単位
+            Expr::Const(crate::parser::Constant::I) => Some(Expr::Var("i".into())),
+            Expr::Num(v) if v.fract() == 0.0 => Some(e.clone()),
+            _ => None,
+        };
+        self.next();
+        let first = self.expr();
+        let pair = match (first, self.peek().clone()) {
+            (Ok(Expr::Bin(BinOp::Mul, a, b)), Tok::RParen) if self.i == end => index(&a).zip(index(&b)),
+            (Ok(a), Tok::Comma) => {
+                self.next();
+                let b = self.expr();
+                let alone = matches!(self.at(end + 1), None | Some(Tok::Eof | Tok::RParen | Tok::Comma | Tok::Semi | Tok::Plus | Tok::Minus | Tok::Rel(Rel::Eq) | Tok::Star | Tok::Slash));
+                if self.i == end && alone { b.ok().and_then(|b| index(&a).zip(index(&b))) } else { None }
+            }
+            _ => None,
+        };
+        let Some((a, b)) = pair else {
+            self.i = start;
+            return Ok(None);
+        };
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(Some(crate::discrete::kronecker::node(a, b)))
+    }
+
     pub(super) fn notation_op(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
         let i = self.i;
         match name {
@@ -697,7 +731,7 @@ impl Parser<'_> {
                 let Some(end) = self.close_of(i) else { return Ok(None) };
                 let named = matches!(self.at(end + 2), Some(Tok::Var(a)) if crate::expand::is_set_name(a) && !crate::expand::brace_list(a)) && self.at(end + 3) == Some(&Tok::RParen);
                 if self.at(i) != Some(&Tok::LParen) || self.at(end + 1) != Some(&Tok::LParen) || !named {
-                    return Ok(None);
+                    return self.kronecker(end);
                 }
                 self.next();
                 let at = self.expr()?;

@@ -206,6 +206,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let letters = if alone { free.clone() } else { letters };
+    if let Some(kind) = super::kronecker::answer(&chain.exprs, &free, row.params) {
+        return Ok(Shaped::Scene(Scene::new(kind)));
+    }
     // 名前から整数と読んだ文字
     let mut numbers: Vec<String> = Vec::new();
     let short = |n: &String| n.chars().count() == 1 || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "nu" | "lambda");
@@ -594,7 +597,7 @@ pub(crate) fn cleared(t: &Term) -> bool {
 }
 
 /// 端が文字の定積分を、原始関数の差 $F(b)-F(a)$ に直して比べる。中身が実数全体で連続と、式の形で分かるものだけ（$\int_a^b\frac{dx}x$ は、0 をまたぐと言えないので直さない）
-fn proved_by_primitives(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+pub(super) fn proved_by_primitives(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
     let hit = std::cell::Cell::new(false);
     let open = |e: &Expr| {
         e.rewrite(&|x| {

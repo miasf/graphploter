@@ -1484,9 +1484,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 式の値の条件で決まる添字: `\sum_{a+b=n,\,a,b\ge0}ab`・`\sum_{a^2+b^2=n}1`・`\sum_{ab\le6,\,a,b\ge1}1`・`\sum_{k^2\le n}k`。2 つ以上の文字のある辺が添字で、反対の辺の $n$ は外の文字
     （`core/src/expand/lattice.rs` が、正定値の 2 次式と、0 以上で増える式から範囲を出す）。範囲が決まらない $\sum_{i+j=5}$ は、決めつけずに範囲を聞く。
     $n$ が座標なら点ごとに計算し、整数の係数の等式なら整数の点で描く。範囲を先に書いた $\sum_{1\le m\le n,\,\gcd(m,n)=1}$ は $m$ だけが添字
+  - クロネッカーの $\delta_{ij}$: 番号が決まれば 1 か 0。`\int_0^{\pi}\sin(mx)\sin(nx)dx=\frac{\pi}{2}\delta_{mn}` は、$m\ne n$ と $m=n$ に分けて確かめる（`core/src/discrete/kronecker.rs`）。
+    `\delta_x f`・`\delta_{x,h}f` は今までどおり差分
   - 複素数を動く和と積: `\sum_{z\in\{1,i,-1,-i\}}z^2`・`\sum_{z\in G}`（$G$ は並べた集合の名前）・`\sum_{z^6=1}z`・`\prod_{z^5=1}(2-z)`・`\sum_{z\in\mathbb{Z}[i],\,|z|\le2}|z|^2`（`core/src/discrete/complex_index.rs`）
   - フーリエ変換・ラプラス変換の等式 $\int_{-\infty}^{\infty}e^{-x^2}e^{-ikx}dx=\sqrt\pi e^{-k^2/4}$・$\int_{-\infty}^{\infty}\frac{\cos kx}{x^2+a^2}dx=\frac\pi ae^{-a|k|}$: 文字のまま計算して比べ、
-    「a > 0 のとき成り立つ」と範囲を、成り立たなければ反例を言う（`core/src/exact/fourier.rs`。肩が 1 次・2 次の指数と、分母が 2 次式かその 2 乗の分数）。定義で書いた $F(k)$ のグラフも、この式で描く
+    「a > 0 のとき成り立つ」と範囲を、成り立たなければ反例を言う（`core/src/exact/fourier.rs`。肩が 1 次・2 次の指数と、分母が 2 次式かその 2 乗の分数。$\int_0^\infty\frac{\sin ax}xdx$・$\int_0^\infty t^ne^{-st}dt$・$\int_0^\infty\frac{dx}{1+x^n}$ も）。定義で書いた $F(k)$ のグラフも、この式で描く
   - 下だけに書いた添字: `\sum_{1\le i,j\le3}`・`\sum_{\substack{1\le i\le3\\1\le j\le i}}`・`\sum_{|k|\le N}`・`\sum_{n\text{ odd}}`（1 以上の奇数）・`\sum_{n=1,3,5,\dots}`・`\sum_{k=1,2,\dots,n}`。
     等差でない並びと、始まりを書かない偶数は、決めつけずに書き方を聞く
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
