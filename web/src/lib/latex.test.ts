@@ -2363,5 +2363,16 @@ for (const [src, want] of [
   [String.raw`\oint_{|\zeta|=1}\frac{d\zeta}{\zeta}`, '@intset((w),abs(w)=1; {d_w})(((1)/(w)))'],
 ]) check(`経路 ${src}`, latexToSetText(src).trim(), want)
 
+// 区間を打っている途中の [0]・[a] は、断るだけ（前は同じ字のまま自分を呼び続けて、変換が落ちた）
+for (const src of [String.raw`\int_{[0]}dx`, String.raw`\int_{[a]}z\,dz`, String.raw`\oint_{[it]}dz`]) {
+  let message = ''
+  try {
+    latexToSetText(src)
+  } catch (e) {
+    message = String(e)
+  }
+  check(`途中の区間 ${src}`, message.includes('積分する領域は'), true)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

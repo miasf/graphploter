@@ -4907,7 +4907,10 @@ function lineSetText(toks: Token[], names = true): string | null {
     if (/^[[(].*[\])]$/s.test(t)) {
       const parts = splitOutside(t.slice(1, -1), (c) => c === ',')
       if (parts?.length === 2 && parts.every((p) => p.trim() !== '')) return 'set'
-      return parts?.length === 1 && lineSetText(stripParens(toks), names) !== null && terms.length === 1 ? 'set' : /[∪∩∖]/.test(t) ? 'set' : null
+      // 丸括弧が外れたときだけ中を見る（[a] は外れない。同じ字のまま呼ぶと終わらない）
+      const inner = stripParens(toks)
+      const wrapped = parts?.length === 1 && terms.length === 1 && inner.length < toks.length && lineSetText(inner, names) !== null
+      return wrapped || /[∪∩∖]/.test(t) ? 'set' : null
     }
     if (/^[A-Za-z]\s*\^\(-1\)\s*[([].*[\])]$/s.test(t)) return 'set'
     return /^(?:[A-Z](?:_\(?\w+\)?)?|\{\w+\})$/.test(t) ? 'name' : null
