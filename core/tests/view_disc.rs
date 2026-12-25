@@ -357,3 +357,49 @@ fn sliders_do_not_rebuild_the_shader() {
     all.dedup();
     assert_eq!(all.len(), 1);
 }
+
+/// 端の点（issue 126）: 収束のしかたと和の値・発散のしかた
+#[test]
+fn ends_say_how() {
+    let ends = |row: &str| on(&[row]).over(0).notes.into_iter().filter(|n| n.starts_with("端 ")).collect::<Vec<_>>();
+    for (row, left, right) in [
+        ("y=@sum(n,0,∞) x^(n)", "x = −1 では発散: 部分和が 1・0 をくり返して", "x = 1 では発散: 部分和が +∞ へ"),
+        // −ln 2・調和級数
+        ("y=@sum(n,1,∞) x^(n)/n", r"x = −1 では条件収束し、和は $-\ln", "x = 1 では発散: 部分和が +∞ へ"),
+        ("y=@sum(n,1,∞) (-1)^(n)*x^(n)/n", "x = −1 では発散: 部分和が +∞ へ", r"x = 1 では条件収束し、和は $-\ln"),
+        ("y=-@sum(n,1,∞) x^(n)/n", "条件収束", "発散"),
+        // Σ1/n² = π²/6、交互なら −π²/12
+        ("y=@sum(n,1,∞) x^(n)/n^(2)", "x = −1 では絶対収束し、和は $", "x = 1 では絶対収束し、和は $"),
+        ("y=@sum(n,0,∞) (-1)^(n)*x^(2n+1)/(2n+1)", "x = −1 では条件収束", "x = 1 では条件収束"),
+        // 中心 3・半径 2
+        ("f(x)=@sum(n,1,∞) (-1)^(n)*(x-3)^(n)/(n*2^(n))", "x = 1 では発散: 部分和が +∞ へ", r"x = 5 では条件収束し、和は $-\ln"),
+        ("y=@sum(n,0,∞) -x^(n)", "をくり返して", "部分和が −∞ へ"),
+        // 1 − 2 + 3 − 4 + ⋯
+        ("y=@sum(n,1,∞) n*x^(n)", "振れ幅が 0 に縮まず", "+∞"),
+    ] {
+        let e = ends(row);
+        assert_eq!(e.len(), 2, "{row}: {e:?}");
+        assert!(e[0].contains(left) && e[1].contains(right), "{row}: {e:?}");
+    }
+    // どこでも収束・1 点だけの級数には、端が無い
+    for row in ["y=@sum(n,0,∞) x^(n)/(n!)", "y=@sum(n,0,∞) (n!)*x^(n)"] {
+        assert!(ends(row).is_empty(), "{row}");
+    }
+}
+
+/// 描く曲線の選び方（issue 126）: 両方・和だけ・部分和だけ
+#[test]
+fn sum_or_partial_sum_can_be_chosen() {
+    let row = "y=@sum(n,1,∞) x^(n)/n";
+    let both = on(&[row]).over(0);
+    assert!(layer(&both, "部分和").is_some() && both.frames.is_some());
+    let sum = on(&[row]).set("psdraw", "sum").over(0);
+    assert!(layer(&sum, "部分和").is_none() && sum.frames.is_none() && layer(&sum, "収束する区間").is_some());
+    // 部分和だけ: 行の図の代わりに描く。範囲の外にも線がある（S₂(2) = 2 + 2）
+    let part = on(&[row]).set("psdraw", "partial").set("psn", 2).scene(0);
+    let curve = points(layer(&part, "部分和").unwrap());
+    assert!(curve.iter().any(|p| (p[0] - 2.0).abs() < 0.01 && (p[1] - (p[0] + p[0] * p[0] / 2.0)).abs() < 1e-9));
+    // 範囲を決められない級数は、今までの打ち切りの文のまま
+    let k = Sheet::new(&["y=@sum(n,1,∞) sin(n x)/n"]).kind(0);
+    assert!(k.contains("打ち切り"), "{k}");
+}

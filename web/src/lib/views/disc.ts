@@ -14,13 +14,21 @@ export const PLACES: readonly (readonly [string, string])[] = [
   ['real', '数直線'],
 ]
 
+/** 数直線の見方で描く曲線（item.view.psdraw。空は両方） */
+export const DRAWS: readonly (readonly [string, string])[] = [
+  ['', '和と部分和を重ねる'],
+  ['sum', '和だけ（収束する範囲）'],
+  ['partial', '部分和 S_N だけ（どこでも）'],
+]
+
 type Row = Pick<PlotItem, 'latex' | 'kind' | 'param'> & { view?: PlotItem['view']; scene?: PlotItem['scene'] }
 
 /** 入れた行の絵が、複素平面の見方か（まだ計算していなければ、複素平面とみなす） */
 export function onPlane(item: Row): boolean {
   if (item.view?.psplane === 'complex') return true
   // 数直線の見方の絵には、部分和の曲線がある
-  return item.scene?.feature ? !item.scene.lines.some((l) => l.name === '部分和 S_N') : !/^\s*y\s*=/.test(item.latex)
+  if (item.view?.psplane === 'real' && item.view?.psdraw) return false
+  return item.scene?.feature ? !item.scene.lines.some((l) => l.name === '部分和 S_N' || l.name === '収束する区間') : !/^\s*y\s*=/.test(item.latex)
 }
 
 /** 番号のべき（`x^n`・`\left(z-1\right)^{2n+1}`・`x^{n!}`）があるか。`2^n`・`(-1)^n`・`n^n` は数えない */
