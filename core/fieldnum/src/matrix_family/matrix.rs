@@ -499,7 +499,7 @@ pub fn rank(tab: &Table, t: &T, det: Option<&Det>) -> Option<Rank> {
         // Π φ(k) は 0 にならない
         super::closed::Prod::Divisors(f) => tab.letter(K).as_ref() == Some(f),
         super::closed::Prod::Grid(f) => f.p.as_constant().is_some_and(|c| c != 0),
-        super::closed::Prod::Pairs(_) => false,
+        super::closed::Prod::Pairs(_) | super::closed::Prod::Doubled(_) => false,
     }) && h.tri.iter().all(|(b, _)| !matches!(b, Base::Poly(_)));
     Some(if own && sure && tab.never_zero(&h.f.p, S, 1) == Some(true) { Rank::Full } else { Rank::Unless })
 }

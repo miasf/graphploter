@@ -16,6 +16,7 @@
 //! | [`value`] | 値の型（元・テンソル・類・写像・空間）と、型と次元をそろえる演算 |
 //! | [`read`] | 式の一覧の定義と、式の読み |
 //! | [`general`] | 次元・次数が文字のままの空間と、$\binom nk$・$2^n$ の等式 |
+//! | [`graded`] | 次数が文字のままの等式 $\alpha\wedge\beta=(-1)^{pq}\beta\wedge\alpha$ |
 //! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
 //! | [`grades`] | 途中の次数（EA3）: 行列の値としての $\Lambda^kA$・$A^{[k]}$・$\operatorname{Pf}$・$\exists u,v,\ \xi=u\wedge v$・階数と小行列式 |
 //! | [`picture`] | 図の中身（EA5）: 因子・係数・小行列式と、つかんだ値の書き戻し先 |
@@ -35,6 +36,7 @@ use crate::parser::{Constant, Rel, Tok};
 mod answer;
 mod clifford;
 mod general;
+mod graded;
 mod grades;
 pub(crate) mod picture;
 mod read;
@@ -574,6 +576,9 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     let lines: Vec<&str> = r.sheet.lines.iter().map(String::as_str).collect();
     if line.contains('∧') && lines.iter().any(|l| l.contains('d')) && crate::forms::owns(line, &lines, r.sheet.params) {
         return mixed(r, &t);
+    }
+    if let Some(s) = graded::statement(r, &t)? {
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));
     }
     if let Some(s) = grades::statement(r, &t)? {
         return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));

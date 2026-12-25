@@ -15,6 +15,7 @@ pub mod det;
 pub mod field;
 pub mod matrix;
 pub mod pieces;
+pub mod wedge;
 #[cfg(test)]
 mod tests;
 

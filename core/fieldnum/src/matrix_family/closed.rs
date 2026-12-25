@@ -14,6 +14,8 @@ pub enum Prod {
     Single { from: i64, f: F },
     /// $\prod_{1\le i<j\le n}f(i,j)$
     Pairs(F),
+    /// $\prod_{1\le i<j\le2n}f(i,j)$（大きさ $2n$ のパフィアン）
+    Doubled(F),
     /// $\prod_{i,j=1}^nf(i,j)$
     Grid(F),
     /// $\prod_{k=1}^n\sum_{d\mid k}\mu(k/d)f(d)$（f は番号 k の式）
@@ -99,6 +101,7 @@ impl H {
             match p {
                 Prod::Single { from, f } => (*from..=n).try_for_each(|k| each(f, &at.clone().with(K, k)))?,
                 Prod::Pairs(f) => (1..=n).try_for_each(|j| (1..j).try_for_each(|i| each(f, &at.clone().with(I, i).with(J, j))))?,
+                Prod::Doubled(f) => (1..=2 * n).try_for_each(|j| (1..j).try_for_each(|i| each(f, &at.clone().with(I, i).with(J, j))))?,
                 Prod::Grid(f) => (1..=n).try_for_each(|j| (1..=n).try_for_each(|i| each(f, &at.clone().with(I, i).with(J, j))))?,
                 Prod::Divisors(f) => {
                     for k in 1..=n {
@@ -617,6 +620,7 @@ impl H {
             tail += &match p {
                 Prod::Single { from, f } => format!(r"\prod_{{k={from}}}^{{{n}}}{}", of(f)),
                 Prod::Pairs(f) => format!(r"\prod_{{1\le i<j\le {n}}}{}", of(f)),
+                Prod::Doubled(f) => format!(r"\prod_{{1\le i<j\le 2{n}}}{}", of(f)),
                 Prod::Grid(f) => format!(r"\prod_{{i,j=1}}^{{{n}}}{}", of(f)),
                 // Σ_{d∣k} μ(k/d) d はオイラーの関数
                 Prod::Divisors(f) if tab.letter(K).as_ref() == Some(f) => format!(r"\prod_{{k=1}}^{{{n}}}\varphi(k)"),

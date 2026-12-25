@@ -23,6 +23,8 @@ pub(super) struct Book<'a> {
     pub families: Vec<Family>,
     /// 番号の式で決めた数列 `x_(k)=k^2`（文字と右辺）
     lists: Vec<(String, String, String)>,
+    /// 式の中の $\Lambda^k$ の次数の式（[`super::wedge`]）
+    pub degrees: RefCell<Vec<Expr>>,
 }
 
 /// 大きさが数の行の書き直し
@@ -161,7 +163,7 @@ pub(super) type Letters<'a> = &'a dyn Fn(&str) -> Option<T>;
 
 impl<'a> Book<'a> {
     pub fn new(lines: &[String], params: &'a Params) -> Book<'a> {
-        let mut book = Book { params, families: Vec::new(), lists: Vec::new() };
+        let mut book = Book { params, families: Vec::new(), lists: Vec::new(), degrees: RefCell::default() };
         for l in lines.iter().filter(|l| l.contains("_(")) {
             let Some(s) = Scan::new(l) else { continue };
             if let Some((name, letters, from)) = head(&s).filter(|h| h.1.len() == 1) {
@@ -279,7 +281,7 @@ impl<'a> Book<'a> {
 
     /// 行列族の名前（[`Book::parse`] の印の付いた名前でも）
     pub fn family(&self, name: &str) -> Option<&Family> {
-        let name = name.strip_prefix(MARK).unwrap_or(name);
+        let name = super::wedge::mark(name).map(|m| m.1).or_else(|| name.strip_prefix(MARK)).unwrap_or(name);
         self.families.iter().find(|f| f.name == name)
     }
 
@@ -288,7 +290,18 @@ impl<'a> Book<'a> {
         let s = Scan::new(text)?;
         let mut out = String::new();
         let mut at = 0;
+        let mut next = 0;
         for k in 0..s.len_tokens() {
+            if k < next {
+                continue;
+            }
+            if let Some((name, to)) = self.wedged(&s, k) {
+                out += &s.chars(at, s.start(k));
+                out += &name;
+                at = s.end(to - 1);
+                next = to;
+                continue;
+            }
             if let (Some(Tok::Var(v)), Some(Tok::Sub)) = (s.tok(k), s.tok(k + 1)) {
                 if self.family(v).is_some() {
                     out += &s.chars(at, s.start(k));
@@ -535,7 +548,7 @@ impl<'a> Book<'a> {
     }
 
     pub fn table(&self) -> Table {
-        Table::new(&[I, J, S, K, P, "#t", "#g", "#s"])
+        Table::new(&[I, J, S, K, P, "#t", "#g", "#s", core::wedge::W])
     }
 }
 

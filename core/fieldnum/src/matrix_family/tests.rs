@@ -367,3 +367,105 @@ fn large_determinants() {
     eprintln!("200 次: {:?}（素数 {} 個）", clock.elapsed(), w.parts.len());
     assert!(big::is_prime((1 << 61) - 1) && !big::is_prime(((1 << 61) - 1) / 3 * 3));
 }
+
+// ---- パフィアンと、小行列式の和（wedge.rs） ----
+
+use super::wedge::{binomial_mod, general, joined, pfaffian, sum, Lost, Rule as Way, B, W};
+
+fn wide() -> Table {
+    Table::new(&[I, J, S, K, P, "#t", "#g", W])
+}
+
+/// 上が f、下がその符号違い
+fn skew(f: T, turned: T) -> T {
+    cases(&[(lt(i(), j()), f), (eq(i(), j()), num(0))], mul(&[num(-1), turned]))
+}
+
+#[track_caller]
+fn pf_is(t: &T, value: &T, from: i64, rule: Way) {
+    let tab = wide();
+    let d = pfaffian(&tab, t).unwrap_or_else(|e| panic!("{e:?}: {t:?}"));
+    assert_eq!(d.answer, read(&tab, value).unwrap());
+    assert_eq!((d.from, d.rule), (from, rule));
+}
+
+#[test]
+fn pfaffians_of_any_size() {
+    // 符号だけ: 1。q^{j−i}: 1 段ごとに q
+    pf_is(&skew(num(1), num(1)), &num(1), 1, Way::Product);
+    pf_is(&skew(pow(var("q"), sub(j(), i())), pow(var("q"), sub(i(), j()))), &pow(var("q"), n()), 1, Way::Product);
+    // i−j は階数 2: n = 1 で −1、n ≥ 2 で 0。x_i−x_j も
+    pf_is(&sub(i(), j()), &num(0), 2, Way::Rank(2));
+    pf_is(&sub(seq("x", i()), seq("x", j())), &num(0), 2, Way::Rank(2));
+    // 三重対角の上が c: c^n
+    pf_is(&band(num(0), var("c"), mul(&[num(-1), var("c")])), &pow(var("c"), n()), 1, Way::Tridiagonal);
+    // 上が i·j: Π(2k−1)(2k) = (2n)!。n = 3 で 720
+    let tab = wide();
+    let d = pfaffian(&tab, &skew(mul(&[i(), j()]), mul(&[i(), j()]))).unwrap();
+    assert_eq!(d.answer.residue(&tab, &Env::new(&[(S, 3)])), Some(720));
+    // 成分に大きさ N があるもの: 上が N なら (2n)^n
+    pf_is(&skew(n(), n()), &pow(mul(&[num(2), n()]), n()), 1, Way::Product);
+    // シューア
+    let x = |k: T| seq("x", k);
+    let d = pfaffian(&tab, &mul(&[sub(x(i()), x(j())), inv(add(&[x(i()), x(j())]))])).unwrap();
+    assert_eq!(d.answer.latex(&tab, &name), r"\prod_{1\le i<j\le 2n}\frac{x_{i}-x_{j}}{x_{i}+x_{j}}");
+    assert_eq!(d.rule, Way::Schur);
+    // 交代でない・規則が無い
+    assert_eq!(pfaffian(&tab, &T::Min(vec![i(), j()])), Err(Lost::Shape));
+    assert_eq!(pfaffian(&tab, &cases(&[(eq(i(), j()), num(1))], sub(i(), j()))), Err(Lost::Shape));
+    assert_eq!(pfaffian(&tab, &skew(add(&[i(), j()]), add(&[i(), j()]))), Err(Lost::Rule));
+}
+
+#[test]
+fn sums_of_principal_minors() {
+    let tab = wide();
+    let is = |t: &T, k: usize, value: &T| {
+        let s = sum(&tab, t, k).unwrap_or_else(|| panic!("{t:?}"));
+        assert_eq!(latex(&tab, &s.f, &name), read(&tab, value).unwrap().latex(&tab, &name), "k = {k}");
+        s.rule
+    };
+    let down = |c: i128| add(&[n(), num(c)]);
+    // min(i,j): C(n+k, 2k)
+    is(&T::Min(vec![i(), j()]), 1, &mul(&[n(), down(1), T::Num(1, 2)]));
+    is(&T::Min(vec![i(), j()]), 2, &mul(&[down(2), down(1), n(), down(-1), T::Num(1, 24)]));
+    assert_eq!(is(&T::Min(vec![i(), j()]), 3, &mul(&[down(3), down(2), down(1), n(), down(-1), down(-2), T::Num(1, 720)])), Way::Newton);
+    // i−j: Σ(i−j)² = n²(n²−1)/12、3 次からは 0
+    is(&sub(i(), j()), 2, &mul(&[n(), n(), down(1), down(-1), T::Num(1, 12)]));
+    assert_eq!(is(&sub(i(), j()), 3, &num(0)), Way::Lemma(2));
+    // I + J: (k+1)C(n, k)
+    let one = cases(&[(eq(i(), j()), num(2))], num(1));
+    is(&one, 2, &mul(&[num(3), n(), down(-1), T::Num(1, 2)]));
+}
+
+#[test]
+fn sums_of_any_degree() {
+    let tab = wide();
+    let whole = |t: &T| {
+        let g = general(&tab, t).unwrap();
+        let f = joined(&tab, &g, 0).unwrap();
+        // 小さい n, k の値と照らし合わせる
+        for n in 2..=7 {
+            for k in 0..=n {
+                let env = Env::new(&[(S, n), (W, k)]);
+                let own = super::wedge::direct_mod(t, &env).unwrap()[k as usize];
+                let f = tab.put(&f, B, &tab.int(1)).unwrap();
+                assert_eq!(mul_mod(closed::residue(&tab, &f, &env).unwrap(), binomial_mod(n, k, env.modulus), env.modulus), own, "n = {n}, k = {k}");
+            }
+        }
+        f
+    };
+    let (b, k) = (tab.letter(B).unwrap(), tab.letter(W).unwrap());
+    // I + J: (k+1)C(n, k)。tI + J も
+    assert_eq!(whole(&cases(&[(eq(i(), j()), num(2))], num(1))), tab.mul(&b, &tab.add(&k, &tab.int(1)).unwrap()).unwrap());
+    whole(&cases(&[(eq(i(), j()), add(&[var("t"), num(1)]))], num(1)));
+    // 三角で対角が 3: 3^k C(n, k)
+    assert_eq!(whole(&cases(&[(eq(i(), j()), num(3)), (lt(i(), j()), mul(&[i(), j()]))], num(0))), tab.mul(&b, &tab.power(&tab.int(3), &Lin::var(W)).unwrap()).unwrap());
+    // 2I + (i−j): 階数 2
+    whole(&cases(&[(eq(i(), j()), num(2))], sub(i(), j())));
+    // 階数だけのもの: 次数ごとに
+    let g = general(&tab, &sub(i(), j())).unwrap();
+    assert!(tab.is_zero(&g.c) && g.e.len() == 3 && tab.is_zero(&g.e[1]));
+    assert!(joined(&tab, &g, 0).is_none());
+    // 対角が一定でない・規則の無いもの
+    assert!(general(&tab, &T::Min(vec![i(), j()])).is_none());
+}

@@ -117,7 +117,7 @@ fn sweep<A: Arith>(a: &A, m: &mut Grid<A::E>, side: &mut Grid<A::E>) -> Option<(
 }
 
 impl Reader<'_> {
-    fn grid<A: Arith>(&self, a: &A, t: &T, n: i64) -> Option<Grid<A::E>> {
+    pub(super) fn grid<A: Arith>(&self, a: &A, t: &T, n: i64) -> Option<Grid<A::E>> {
         let at = a.at().clone().with(S, n);
         (1..=n).map(|i| (1..=n).map(|j| a.read(t, &at.clone().with(I, i).with(J, j))).collect()).collect()
     }
@@ -130,6 +130,9 @@ impl Reader<'_> {
         }
         if !self.holds_matrix(e) {
             return a.read(&self.scalar_term(e)?, a.at()).map(Cell::S);
+        }
+        if let Expr::Index { name, index } = e {
+            return self.wedge_direct(a, name, index);
         }
         let each = |x: Cell<A::E>, f: &dyn Fn(&A::E) -> Option<A::E>| match x {
             Cell::S(v) => f(&v).map(Cell::S),

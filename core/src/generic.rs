@@ -272,6 +272,11 @@ fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     if let Some(read) = crate::views::conditions::open(src, rows, params) {
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
     }
+    // 大きさが文字の行列の Pf(K_{2n})・tr Λ^k K_n（文書 40）
+    let families = crate::family::wedge::open(src, rows, params)?;
+    if let Some(read) = families {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     type Open = fn(&str, &mut [String], &Params) -> Result<Option<String>, String>;
     let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong) || crate::exterior::clifford_page(src, rows, params);
     let order: [Open; 2] = if wedge { [crate::exterior::open, crate::space::open] } else { [crate::space::open, crate::exterior::open] };
