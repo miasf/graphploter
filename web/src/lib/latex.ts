@@ -1487,6 +1487,21 @@ class Converter {
   }
 
   /**
+   * 上と下に端を書いた \max_{k=1}^{n} は、\sum_{k=1}^{n} と同じく整数の k を動く: @max(k∈ℤ∩[1,n])（\max_{1\le k\le n} と同じ形）。
+   * その形でなければ何も読まない
+   */
+  private countedExtreme(name: string): boolean {
+    const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+    const text = (toks: Token[]) => new Converter(toks).run().trim()
+    const head = sub?.filter((t) => !isSpaceTok(t) && t.trim() !== '')
+    if (!head || !sup || sup.length === 0 || !/^[A-Za-z]$/.test(head[0] ?? '') || head[1] !== '=' || head.length < 3 || topCommas(head.join('')).length > 1) return false
+    const [lo, hi] = [text(head.slice(2)), text(sup)]
+    this.i = k
+    this.out += ` @${name}(${head[0]}∈ℤ∩${lo === '-∞' ? '(' : '['}${lo},${hi}${/^\+?∞$/.test(hi) ? ')' : ']'}) `
+    return true
+  }
+
+  /**
    * 条件を下付きにした \sup_{\lVert v\rVert=1}・\max_{0\le t\le2}・\max_{x^2+y^2=1}（文書 33 の TI4）。∈ だけ・順序の記号・名前だけの
    * 下付きなら null（何も読まない）。1 つの名前を数で挟んだ範囲は、区間を書いたときと同じ形（@max(t,0,2)・@sup(t∈(0,∞))。番号の文字
    * i〜n は整数）、ほかは、動く名前を並べた @sup(v; 条件)
@@ -2422,7 +2437,9 @@ class Converter {
    * 順序の関係を付けた `\sup_R S`（後ろに R が出てこない）は今までの道。当てはまらなければ何も読まずに false
    */
   private choiceExtreme(t: Token): boolean {
-    if (!['\\sup', '\\inf', '\\max', '\\min'].includes(t) || this.peek() !== '_') return false
+    if (!['\\sup', '\\inf', '\\max', '\\min'].includes(t)) return false
+    if (this.countedExtreme(t.slice(1))) return true
+    if (this.peek() !== '_') return false
     const over = this.conditionExtreme(t.slice(1))
     if (over !== null) {
       this.out += over
@@ -2827,6 +2844,7 @@ class Converter {
     // 集合の上限・下限・最大・最小（順序。文書 13 の PO0）: \sup S・\inf\left(S\right)・\sup_{\preceq}S → @supof(S)・@infof(S)・@supof(S,≼)。
     // \max・\min は、引数が名前 1 つ（\max S・\max(S)）のときだけ（\max(a,b) は今までどおり 2 つの数の大きいほう）
     if (['max', 'min', 'sup', 'inf'].includes(name)) {
+      if (this.countedExtreme(name)) return
       const order = this.orderValue(name)
       if (order !== null) {
         this.out += order
@@ -3654,7 +3672,12 @@ class Converter {
           // \bigcup_{k=1}^{3} → @bigcup(k; 1<=k<=3)
           if (!m || hi === null || hi.trim() === '') throw new LatexError(`${sym} の下と上に、k=1 と 3 のように添字の範囲を書いてください`)
           const op = name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap'
-          for (const v of idx) this.out += ` @${op}(${v}; ${m[2].trim()}<=${v}<=${hi.trim()}) `
+          const [first, ...rest] = topCommas(m[2])
+          const from = first.trim()
+          const top = hi.trim()
+          // 下の端が −∞ なら整数の全部か、上の端まで
+          const range = (v: string) => (from === '-∞' ? `${v}∈ℤ${/^\+?∞$/.test(top) ? '' : `,${v}<=${top}`}` : `${from}<=${v}<=${top}`)
+          for (const v of idx) this.out += ` @${op}(${v}; ${[range(v), ...rest.map((c) => c.trim())].join(',')}) `
           return
         }
         if (!m) throw new LatexError(`${sym} の下に n=1 の形で書いてください`)
@@ -6900,6 +6923,10 @@ function indexConditionTokens(raw: Token[]): Token[] | null {
   let changed = false
   if (toks[0] === '\\substack' && toks[1] === '{' && toks.at(-1) === '}') {
     toks = toks.slice(2, -1).map((t) => (t === '\\\\' ? ',' : t))
+    changed = true
+  } else if (toks.includes('\\\\') && !toks.includes('\\begin')) {
+    // \substack を書かずに改行だけした \sum_{k=1\\k\ne2} も、同じ「かつ」
+    toks = toks.map((t) => (t === '\\\\' ? ',' : t))
     changed = true
   }
   const isprime = (v: Token): Token[] => ['\\operatorname', '{', ...'isprime'.split(''), '}', '(', v, ')', '=', '1']

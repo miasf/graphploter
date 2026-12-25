@@ -25,8 +25,13 @@ pub const OP: &str = "#sumrange";
 
 /// 1 点で並べる添字の数の上限・表の長さの上限（超える点は描かずに、そう書く）
 const REACH: i64 = 1 << 26;
+/// 表を引けない和（項にも座標が入る）で、1 つの式が足す項の数の合計の上限（1 秒ほど）。超えたら残りの点は描かずに、そう書く
+const WORK: u64 = 14_000_000;
 /// 全部の整数の部分和を並べて覚える長さ（ここから先は、聞かれた所の和だけを覚える）
 const DENSE: i64 = 1 << 22;
+/// 節の 1 つ目の数: 積は 0、和は 1、最大・最小は次の数
+const MAX: f64 = 2.0;
+const MIN: f64 = 3.0;
 /// 1 回の命令列の実行でまとめて計算する数
 const BATCH: i64 = 1 << 14;
 /// 覚えておく表の数
@@ -35,6 +40,8 @@ const SLOTS: usize = 8;
 /// 範囲の形
 pub(crate) struct Shape {
     pub sum: bool,
+    /// 和・積でなく、最大（真）・最小を選ぶ（$\max_{1\le k\le x}$。bg1）
+    pub pick: Option<bool>,
     /// 素数だけを足す
     pub prime: bool,
     /// 約数を並べる数 N
@@ -52,10 +59,24 @@ fn call(f: Func, args: Vec<Expr>) -> Expr {
     Expr::Call(f, args)
 }
 
+impl Shape {
+    /// 上の端が ∞ か
+    pub(crate) fn endless(&self) -> bool {
+        matches!(self.hi, Some(Expr::Num(v)) if v == f64::INFINITY)
+    }
+}
+
+/// 原子が $v\in\mathbb Z$（`logic.rs` は $\sin(\pi v)=0$ にする）か。番号の条件では、いつも真
+pub(crate) fn integer_literal(l: &Expr, op: Cmp, r: &Expr, v: &str) -> bool {
+    let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+    let turn = |e: &Expr| matches!(e, Expr::Bin(BinOp::Mul, p, k) if matches!(**p, Expr::Const(crate::parser::Constant::Pi)) && is_v(k));
+    op == Cmp::Eq && matches!(r, Expr::Num(z) if *z == 0.0) && matches!(l, Expr::Call(Func::Sin, a) if a.len() == 1 && turn(&a[0]))
+}
+
 /// 条件の並び（「かつ」）から、添字 `v` の範囲の形を読む。`prime` は素数の条件の見分け。端が決まらなければ None
 pub(crate) fn read(sum: bool, lits: Vec<Lit>, v: &str, prime: &dyn Fn(&Lit) -> bool) -> Option<Shape> {
     let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
-    let mut s = Shape { sum, prime: false, target: None, lo: None, hi: None, whole: Vec::new(), rest: Vec::new() };
+    let mut s = Shape { sum, pick: None, prime: false, target: None, lo: None, hi: None, whole: Vec::new(), rest: Vec::new() };
     let narrow = |old: Option<Expr>, new: Expr, f: Func| Some(match old {
         None => new,
         Some(old) => call(f, vec![old, new]),
@@ -63,6 +84,10 @@ pub(crate) fn read(sum: bool, lits: Vec<Lit>, v: &str, prime: &dyn Fn(&Lit) -> b
     for lit in lits {
         if prime(&lit) {
             s.prime = true;
+            continue;
+        }
+        let above = is_v(&lit.l) && lit.r.infinity_sign() == Some(1);
+        if integer_literal(&lit.l, lit.op, &lit.r, v) || above && matches!(lit.op, Cmp::Lt | Cmp::Le) {
             continue;
         }
         if let (Expr::Call(Func::Mod, args), Cmp::Eq, Expr::Num(zero)) = (&lit.l, lit.op, &lit.r) {
@@ -93,6 +118,10 @@ pub(crate) fn read(sum: bool, lits: Vec<Lit>, v: &str, prime: &dyn Fn(&Lit) -> b
     }
     if s.prime && s.target.is_none() && s.lo.is_none() {
         s.lo = Some(Expr::Num(2.0));
+    }
+    // 上の端の無い $k\ge x$ は ∞ まで（bg1）。素数と、条件の付いた積は、級数の足し方が無いので受けない
+    if s.target.is_none() && s.lo.is_some() && s.hi.is_none() && !s.prime && (sum || s.rest.is_empty()) {
+        s.hi = Some(Expr::Num(f64::INFINITY));
     }
     for lit in &s.rest {
         for e in [&lit.l, &lit.r] {
@@ -132,7 +161,8 @@ fn strict_arguments(e: &Expr) -> Option<&[Expr]> {
 }
 
 /// 節を作る。添字は `v`、項は `term`。節の中では内部の名前にするので、外の同じ名前と重ならない
-pub(crate) fn node(shape: &Shape, v: &str, term: &Expr) -> Expr {
+/// `log` は、上の端が ∞ の積の、項の対数の式（[`crate::product::node`]）
+pub(crate) fn node(shape: &Shape, v: &str, term: &Expr, log: Option<Expr>) -> Expr {
     let shown = format!("{term:?}{:?}", shape.rest.iter().map(|l| (&l.l, &l.r)).collect::<Vec<_>>());
     let depth = (0..).find(|d| !shown.contains(&format!("#range{d}\""))).unwrap_or(0);
     let local = format!("#range{depth}");
@@ -148,10 +178,11 @@ pub(crate) fn node(shape: &Shape, v: &str, term: &Expr) -> Expr {
         };
         [Expr::Num(code), inside(&l.l), inside(&l.r)]
     });
-    let args = vec![
-        flag(shape.sum), flag(shape.prime), some(&shape.target), some(&shape.lo), some(&shape.hi),
+    let mut args = vec![
+        shape.pick.map_or(flag(shape.sum), |max| Expr::Num(if max { MAX } else { MIN })), flag(shape.prime), some(&shape.target), some(&shape.lo), some(&shape.hi),
         Expr::Tuple(shape.whole.clone()), Expr::Tuple(rest.collect()), inside(term),
     ];
+    args.extend(log.map(|e| inside(&e)));
     let outer = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(0.0)];
     Expr::Binder { op: super::OP.into(), var: local, args: outer, body: Box::new(Expr::Op { op: OP.into(), args }) }
 }
@@ -164,10 +195,62 @@ pub(crate) fn simple_sum(e: &Expr) -> Option<(bool, &Expr, &Expr, &str, &Expr)> 
         return None;
     }
     match args.as_slice() {
-        [Expr::Num(1.0), Expr::Num(prime), Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), _, Expr::Tuple(rest), term] if target.is_empty() && rest.is_empty() => {
+        [Expr::Num(1.0), Expr::Num(prime), Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), _, Expr::Tuple(rest), term] if target.is_empty() && rest.is_empty() && !matches!(hi.first(), Some(Expr::Num(v)) if v.is_infinite()) => {
             Some((*prime != 0.0, lo.first()?, hi.first()?, var, term))
         }
         _ => None,
+    }
+}
+
+/// 節の微分（bg1）: 範囲は段ごとに変わらないので、項の微分の和。端が整数の値を越える所では値が跳ぶので、導関数は無い。
+/// 積は、項に `var` が無いときだけ（段の上で 0）
+pub(crate) fn derivative(e: &Expr, var: &str) -> Result<Expr, String> {
+    use crate::diff::{diff, jump, kink, off_integer};
+    let Expr::Binder { op: outer, var: local, args: head, body } = e else { return Err("内部エラー: 範囲に座標の入る Σ・Π の形".into()) };
+    let Expr::Op { op, args } = &**body else { return Err("内部エラー: 範囲に座標の入る Σ・Π の形".into()) };
+    let [Expr::Num(sum), _, Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), Expr::Tuple(whole), Expr::Tuple(rest), term, ..] = args.as_slice() else {
+        return Err("内部エラー: 範囲に座標の入る Σ・Π の形".into());
+    };
+    if target.iter().chain(whole).chain(rest).any(|e| e.uses_var(var)) {
+        return Err(format!("範囲の条件が {} で変わる Σ・Π は、微分できません（整数の点でしか決まらない・跳ぶ所を式で書けない）", crate::expand::screen_name(var)));
+    }
+    let mut out = if !term.uses_var(var) {
+        Expr::Num(0.0)
+    } else if *sum == 1.0 {
+        let mut args = args.clone();
+        args[7] = diff(term, var)?;
+        Expr::Binder { op: outer.clone(), var: local.clone(), args: head.clone(), body: Box::new(Expr::Op { op: op.clone(), args }) }
+    } else {
+        return Err("範囲にも項にも座標の入る Π・max・min は、微分できません".into());
+    };
+    let mut steps = Vec::new();
+    if !lo.iter().chain(hi).all(|e| stairs(e, var, &mut steps)) {
+        return Err("内部エラー: 範囲に座標の入る Σ・Π の端の形".into());
+    }
+    for u in &steps {
+        out = jump(kink(out, off_integer(u)), off_integer(u));
+    }
+    Ok(out)
+}
+
+/// 端の式の、床・天井の中身のうち `var` で動くもの。ほかの所に `var` があれば false
+fn stairs(e: &Expr, var: &str, out: &mut Vec<Expr>) -> bool {
+    match e {
+        e if !e.uses_var(var) => true,
+        Expr::Call(Func::Floor | Func::Ceil, a) if a.len() == 1 => {
+            // ⌊⌊x⌋⌋ のように重ねた端は、中の段で跳ぶ
+            if whole_valued(&a[0]) && stairs(&a[0], var, out) {
+                return true;
+            }
+            if !out.contains(&a[0]) {
+                out.push(a[0].clone());
+            }
+            true
+        }
+        Expr::Call(Func::Min | Func::Max, a) => a.iter().all(|e| stairs(e, var, out)),
+        Expr::Neg(a) => stairs(a, var, out),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => stairs(a, var, out) && stairs(b, var, out),
+        _ => false,
     }
 }
 
@@ -187,17 +270,30 @@ struct Prefix {
 enum Total {
     Sum(crate::accurate::Sum),
     Product(crate::accurate::Product),
+    /// 最大（真）・最小と、そこまでの値（1 つも無ければ NaN）
+    Pick(bool, f64),
 }
 
 impl Total {
-    fn new(sum: bool) -> Total {
-        if sum { Total::Sum(Default::default()) } else { Total::Product(Default::default()) }
+    fn new(kind: f64) -> Total {
+        if kind == MAX || kind == MIN {
+            Total::Pick(kind == MAX, f64::NAN)
+        } else if kind != 0.0 {
+            Total::Sum(Default::default())
+        } else {
+            Total::Product(Default::default())
+        }
     }
 
     fn add(&mut self, t: f64) {
         match self {
             Total::Sum(s) => s.add(t),
             Total::Product(p) => p.add(t),
+            Total::Pick(max, v) => {
+                if v.is_nan() || if *max { t > *v } else { t < *v } {
+                    *v = t;
+                }
+            }
         }
     }
 
@@ -205,6 +301,7 @@ impl Total {
         match self {
             Total::Sum(s) => s.value(),
             Total::Product(p) => p.value(),
+            Total::Pick(_, v) => *v,
         }
     }
 }
@@ -214,6 +311,8 @@ static TABLES: Mutex<Vec<(String, Arc<Mutex<Prefix>>)>> = Mutex::new(Vec::new())
 /// 命令の中身。式の入力は [座標…]、条件と項は [座標…, 添字]
 pub(crate) struct RangedSum {
     sum: bool,
+    /// 節の 1 つ目の数
+    kind: f64,
     prime: bool,
     target: Option<Program>,
     lo: Option<Program>,
@@ -223,6 +322,26 @@ pub(crate) struct RangedSum {
     term: Program,
     /// 上の端のほかは座標によらない: 前から足した表
     table: Option<Arc<Mutex<Prefix>>>,
+    /// 上の端が ∞
+    endless: Option<Endless>,
+    /// 点ごとに足した項の数（[`WORK`]）
+    spent: std::sync::atomic::AtomicU64,
+}
+
+/// 上の端が ∞ の Σ・Π
+struct Endless {
+    /// 項の対数の式（積だけ）
+    log: crate::product::Log,
+    /// 項が座標によらない: 下の端の整数 → 値
+    known: Option<Mutex<std::collections::BTreeMap<i64, Point>>>,
+}
+
+/// 級数の値が無いわけ
+enum Lost {
+    /// 実数でない項がある（下の端を変えれば、値があるかもしれない）
+    Term,
+    /// 収束しない
+    Diverges,
 }
 
 /// 値 1 つ（実数でなければ None）
@@ -242,12 +361,15 @@ fn integer(p: &Program, at: &[f64]) -> Option<i64> {
 impl RangedSum {
     /// 節の引数から（`compile` は [座標…] か、真なら [座標…, 添字] の命令列にする）
     pub(crate) fn compile(args: &[Expr], coords: usize, compile: &dyn Fn(&Expr, bool) -> Result<Program, String>, params: &str) -> Result<RangedSum, String> {
-        let [Expr::Num(sum), Expr::Num(prime), Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), Expr::Tuple(whole), Expr::Tuple(rest), term] = args else {
+        let [Expr::Num(sum), Expr::Num(prime), Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), Expr::Tuple(whole), Expr::Tuple(rest), term, log @ ..] = args else {
             return Err("内部エラー: 範囲に座標の入る Σ・Π の形".into());
         };
+        let endless = matches!(hi.first(), Some(Expr::Num(v)) if *v == f64::INFINITY);
+        let hi = if endless { &[][..] } else { hi.as_slice() };
         let one = |e: &[Expr]| e.first().map(|e| compile(e, false)).transpose();
         let mut out = RangedSum {
             sum: *sum != 0.0,
+            kind: *sum,
             prime: *prime != 0.0,
             target: one(target)?,
             lo: one(lo)?,
@@ -262,10 +384,20 @@ impl RangedSum {
                 .collect::<Result<_, _>>()?,
             term: compile(term, true)?,
             table: None,
+            endless: None,
+            spent: Default::default(),
         };
         let fixed = |p: &Program| (0..coords).all(|k| !p.uses_var_index(k));
         let start = out.lo.as_ref().filter(|p| fixed(p)).and_then(|p| integer(p, &vec![0.0; coords]));
         let steady = out.target.is_none() && out.whole.is_empty() && fixed(&out.term) && out.rest.iter().all(|(_, l, r)| fixed(l) && fixed(r));
+        if endless {
+            let log = match log {
+                [Expr::Op { args, .. }] => crate::product::read_node(args).map(|(_, _, log)| crate::product::compile_log_with(&log, &|e| compile(e, true).ok())),
+                _ => None,
+            };
+            out.endless = Some(Endless { log: log.unwrap_or(crate::product::Log::Direct), known: steady.then(Default::default) });
+            return Ok(out);
+        }
         if let (Some(from), true) = (start, steady) {
             // 鍵: 上の端のほかの式と、使ったパラメータの値
             let key = format!("{sum}{prime}{from}{rest:?}{term:?}{params}");
@@ -345,7 +477,7 @@ impl RangedSum {
             None => Some(none),
             Some(p) => integer(p, at),
         };
-        let mut total = Total::new(self.sum);
+        let mut total = Total::new(self.kind);
         let (Some(lo), Some(hi)) = (bound(&self.lo, i64::MIN), bound(&self.hi, i64::MAX)) else { return Point::NotReal };
         let mut ok = true;
         if let Some(target) = &self.target {
@@ -368,8 +500,15 @@ impl RangedSum {
             let ks: Vec<f64> = ds.into_iter().filter(|d| (lo..=hi).contains(&(*d as i64))).map(|d| d as f64).collect();
             ok = self.terms(at, &ks, &mut |_, t| total.add(t)).is_ok();
         } else {
-            if hi.saturating_sub(lo) > REACH {
-                return self.too_long();
+            // 1 点ごとに足し直すので、表を引くときより短く
+            if hi.saturating_sub(lo) > DENSE {
+                crate::expand::add_note(&format!("項が {} 個を超える所は描いていません", crate::primes::grouped(DENSE as u64)));
+                return Point::Unknown;
+            }
+            let count = (hi - lo + 1).max(0) as u64;
+            if self.spent.fetch_add(count, std::sync::atomic::Ordering::Relaxed) + count > WORK {
+                crate::expand::add_note("計算が大きすぎるので、途中までの点だけを描いています（範囲を狭くするか、端を小さくしてください）");
+                return Point::Unknown;
             }
             self.indices(lo, hi, &mut |ks| {
                 ok = self.terms(at, ks, &mut |_, t| total.add(t)).is_ok();
@@ -377,6 +516,107 @@ impl RangedSum {
             });
         }
         if ok { finite(total.value()) } else { Point::NotReal }
+    }
+
+    /// 添字ごとの項の値（条件に合わない添字は、和なら 0・積なら 1。実数でなければ NaN）
+    fn each(&self, at: &[f64], ks: &[f64]) -> Vec<f64> {
+        let mut out = vec![if self.sum { 0.0 } else { 1.0 }; ks.len()];
+        let mut from = 0;
+        // 実数でない項で止まるので、その続きから
+        while from < ks.len() {
+            let mut j = from;
+            let stopped = self.terms(at, &ks[from..], &mut |k, t| {
+                while ks[j] != k {
+                    j += 1;
+                }
+                out[j] = t;
+            });
+            let Err(k) = stopped else { break };
+            let Some(bad) = ks[from..].iter().position(|v| *v == k) else { break };
+            out[from + bad] = f64::NAN;
+            from += bad + 1;
+        }
+        out
+    }
+
+    /// 下の端 `lo` から ∞ までの値
+    fn series(&self, endless: &Endless, at: &[f64], lo: i64) -> Result<f64, Lost> {
+        if self.sum {
+            return crate::expand::sum_to_infinity_quick(&|ks| self.each(at, ks), lo).map_err(|e| if e.contains("実数の値になりません") { Lost::Term } else { Lost::Diverges });
+        }
+        let term = crate::product::Term { value: &self.term, log: endless.log.clone(), at };
+        use crate::product::ProdOutcome as Out;
+        match crate::product::product_to_infinity(&term, lo, "k", &mut || None) {
+            Out::Value { value, .. } if value.im == 0.0 => Ok(value.re),
+            Out::Zero { .. } | Out::ToZero => Ok(0.0),
+            Out::NotReal => Err(Lost::Term),
+            _ => Err(Lost::Diverges),
+        }
+    }
+
+    /// 項が座標によらない級数の、下の端 `los`（小さい順・重なり無し）ごとの値: いちばん大きい端の先の値から、項を 1 つずつ戻って足す
+    fn tails(&self, endless: &Endless, at: &[f64], los: &[i64], out: &mut std::collections::BTreeMap<i64, Point>) {
+        let (Some(&first), Some(&last)) = (los.first(), los.last()) else { return };
+        if last.saturating_sub(first) > DENSE {
+            let (a, b) = los.split_at(los.len() / 2);
+            self.tails(endless, at, a, out);
+            self.tails(endless, at, b, out);
+            return;
+        }
+        let far = last.saturating_add(64);
+        let start = match self.series(endless, at, far) {
+            Ok(v) => v,
+            Err(Lost::Term) if los.len() > 1 => {
+                let (a, b) = los.split_at(los.len() / 2);
+                self.tails(endless, at, a, out);
+                self.tails(endless, at, b, out);
+                return;
+            }
+            Err(Lost::Term) => {
+                let p = self.series(endless, at, last).map_or(Point::NotReal, finite);
+                out.insert(last, p);
+                return;
+            }
+            Err(Lost::Diverges) => {
+                out.extend(los.iter().map(|k| (*k, Point::NotReal)));
+                return;
+            }
+        };
+        let mut total = Total::new(self.kind);
+        total.add(start);
+        let mut left = los.iter().rev().copied().peekable();
+        let mut end = far;
+        let mut broken = false;
+        while end > first {
+            let from = (end - BATCH).max(first);
+            let ks: Vec<f64> = (from..end).map(|k| k as f64).collect();
+            for (t, k) in self.each(at, &ks).into_iter().rev().zip((from..end).rev()) {
+                broken |= !t.is_finite();
+                if !broken {
+                    total.add(t);
+                }
+                if left.next_if_eq(&k).is_some() {
+                    out.insert(k, if broken { Point::NotReal } else { finite(total.value()) });
+                }
+            }
+            end = from;
+        }
+    }
+
+    /// 上の端が ∞ の、点ごとの値
+    fn endless_points(&self, endless: &Endless, ats: &[Vec<f64>]) -> Vec<Point> {
+        let los: Vec<Option<i64>> = ats.iter().map(|at| self.lo.as_ref().and_then(|p| integer(p, at)).filter(|_| self.whole.iter().all(|p| integer(p, at).is_some()))).collect();
+        let Some(known) = &endless.known else {
+            return ats.iter().zip(los).map(|(at, lo)| lo.map_or(Point::NotReal, |lo| self.series(endless, at, lo).map_or(Point::NotReal, finite))).collect();
+        };
+        let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ask: Vec<i64> = los.iter().flatten().copied().filter(|k| !known.contains_key(k)).collect();
+        ask.sort_unstable();
+        ask.dedup();
+        if let Some(at) = ats.first() {
+            self.tails(endless, at, &ask, &mut known);
+        }
+        los.iter().map(|lo| lo.and_then(|k| known.get(&k).copied()).unwrap_or(Point::NotReal)).collect()
     }
 
     fn too_long(&self) -> Point {
@@ -389,7 +629,7 @@ impl RangedSum {
         let mut t = table.lock().unwrap_or_else(PoisonError::into_inner);
         let from = t.from;
         let at = vec![0.0; coords];
-        let empty = Total::new(self.sum);
+        let empty = Total::new(self.kind);
         // 並べて覚える所を、聞かれた所の 2 の累乗まで伸ばす
         let near = his.iter().flatten().copied().filter(|h| *h - from < DENSE).max().unwrap_or(from - 1);
         if near - from >= t.dense.len() as i64 {
@@ -450,6 +690,9 @@ impl RangedSum {
     /// 点 `which` の値（[`super::PointwiseLimit`] から）
     pub(crate) fn points(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
         let ats: Vec<Vec<f64>> = which.iter().map(|&i| coords.iter().map(|c| c[i]).collect()).collect();
+        if let Some(endless) = &self.endless {
+            return self.endless_points(endless, &ats);
+        }
         match (&self.table, &self.hi) {
             (Some(table), Some(hi)) => self.from_table(table, coords.len(), &ats.iter().map(|at| integer(hi, at)).collect::<Vec<_>>()),
             _ => ats.iter().map(|at| self.direct(at)).collect(),
@@ -458,7 +701,7 @@ impl RangedSum {
 }
 
 fn finite(v: f64) -> Point {
-    if v.is_finite() { Point::Value(v) } else { Point::TooLarge }
+    if v.is_finite() { Point::Value(v) } else if v.is_nan() { Point::NotReal } else { Point::TooLarge }
 }
 
 /// 式が、変数 `var` の整数の点でしか値を持たないなら、その点の並び $x=\frac{k-b}{a}$ の (a, b): 約数の和の $N$・$\gcd$ の条件・$\varphi$ の引数などが

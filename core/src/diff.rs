@@ -19,7 +19,7 @@ thread_local! {
 /// 折れ目の印: 値は v のまま（余裕 |s| ≥ 0 の [`Func::Guard`]）。s = 0 の所で導関数の片側の値が違えば、
 /// 描くときにその点を除いて白丸にする（`holes.rs` の `kinks`）。|x|³ の導関数 3x|x| のように、
 /// 外の掛け算で跳びが消えれば、そのまま描く
-fn kink(v: Expr, s: Expr) -> Expr {
+pub(crate) fn kink(v: Expr, s: Expr) -> Expr {
     if MARK.get() {
         call(Func::Guard, vec![v, c1(Func::Abs, &s)])
     } else {
@@ -29,7 +29,7 @@ fn kink(v: Expr, s: Expr) -> Expr {
 
 /// 段差の印: s = 0 の所（`floor` の引数が整数の所など）で値を NaN にする（余裕 |s| − 10⁻³⁰⁰ の [`Func::Guard`]）。
 /// 関数そのものが跳ぶので、導関数は存在しない
-fn jump(v: Expr, s: Expr) -> Expr {
+pub(crate) fn jump(v: Expr, s: Expr) -> Expr {
     if MARK.get() {
         call(Func::Guard, vec![v, sub(c1(Func::Abs, &s), num(1e-300))])
     } else {
@@ -123,7 +123,7 @@ fn flat(u: &Expr, var: &str) -> bool {
 }
 
 /// 整数との差 u − round(u)（整数で 0、そこで符号が変わる）
-fn off_integer(u: &Expr) -> Expr {
+pub(crate) fn off_integer(u: &Expr) -> Expr {
     sub(u.clone(), c1(Func::Round, u))
 }
 
@@ -529,6 +529,8 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
         }
         // 点ごとに積む積分（#378）
         Expr::Binder { op, var: t, args, body } if op == crate::pointwise::integral::OP => integral_derivative(e, var, t, args, body)?,
+        // 端に座標の入る Σ・Π は階段（bg1）
+        Expr::Binder { body, .. } if matches!(&**body, Expr::Op { op, .. } if op == crate::pointwise::ranged::OP) => crate::pointwise::ranged::derivative(e, var)?,
         _ => return Err("内部エラー: 展開されていない式は微分できません".into()),
     })
 }

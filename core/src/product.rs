@@ -71,7 +71,11 @@ pub(crate) enum LogExpr {
 
 /// 項の対数の式を、変数 `vars` の命令列にする。作れなければ（命令列にできない式がある・部品が「項から ln」1 つだけ）[`Log::Direct`]
 pub(crate) fn compile_log(log: &LogExpr, vars: &[&str], params: &Params) -> Log {
-    let compile = |e: &Expr| Program::compile_with(e, vars, params).ok();
+    compile_log_with(log, &|e| Program::compile_with(e, vars, params).ok())
+}
+
+/// [`compile_log`] の、式を命令列にする関数を渡す形
+pub(crate) fn compile_log_with(log: &LogExpr, compile: &dyn Fn(&Expr) -> Option<Program>) -> Log {
     let parts = match log {
         LogExpr::MinusOne(h) => return compile(h).map_or(Log::Direct, Log::MinusOne),
         LogExpr::Parts(parts) => parts,

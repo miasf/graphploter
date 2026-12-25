@@ -303,6 +303,16 @@ const cases: [string, string][] = [
   [String.raw`\sum_p\frac{1}{p}`, '@sumset(p; ⊤) ((1)/(p))'],
   [String.raw`\bigcup_{p}A`, '@bigcup(p; ⊤) A'],
   [String.raw`\sum_{\substack{1\le n\le10\\ \operatorname{mod}(n,2)=1}}n`, '@sumset(n; 1<=n<=10, mod (n,2)=1) n'],
+  // \substack の無い改行・上下に端を書いた max と、−∞ からの ⋃（bg1）
+  [String.raw`\sum_{k=1\\k\ne2}^{4}k`, '@sumset(k; 1<=k<=4,k≠2) k'],
+  [String.raw`\prod_{1\le j\le5\\j\ne3}j`, '@prodset(j; 1<=j<=5,j≠3) j'],
+  [String.raw`\max_{k=1}^{x}k`, '@max(k∈ℤ∩[1,x]) k'],
+  [String.raw`\max^{x}_{k=1}k`, '@max(k∈ℤ∩[1,x]) k'],
+  [String.raw`\min_{j=0}^{\infty}j^2`, '@min(j∈ℤ∩[0,∞)) j^(2)'],
+  [String.raw`\max_{0\le t\le2}t`, '@max(t,0,2) t'],
+  [String.raw`\bigcup_{k=-\infty}^{\infty}\left[2k,2k+1\right]`, '⦃x∣@bigcup(k; k∈ℤ) (2k<=x<=2k+1)⦄'],
+  [String.raw`\bigcup_{k=-\infty}^{3}\left[2k,2k+1\right]`, '⦃x∣@bigcup(k; k∈ℤ,k<=3) (2k<=x<=2k+1)⦄'],
+  [String.raw`\bigcup_{k=1\\k\ne2}^{4}\left[2k,2k+1\right]`, '⦃x∣@bigcup(k; 1<=k<=4,k≠2) (2k<=x<=2k+1)⦄'],
   // \mathbb{P} が素数の集合なのは Σ・Π・⋃・⋂ の下だけ（ほかは今のまま太字の P）
   [String.raw`p\in\mathbb{P}`, 'p∈ {vec_P}'],
   ['x\\in\\left\\{1,2,3\\right\\}', 'x∈⦃1,2,3⦄'],

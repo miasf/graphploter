@@ -1739,6 +1739,13 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
                         }
                         r => r?,
                     };
+                    // 端に引数の入る Σ・Π でも、整数の所にしか値が無い（$(-1)^{k-j}$ など）なら、描くものが無い
+                    if crate::expand::ends::only_at_integers(e, params) {
+                        if let Some(name) = crate::expand::def_line() {
+                            crate::expand::mark_def_line(&name, Some("引数が Σ・Π の範囲なので、整数の引数でだけ使えます。描きません".into()));
+                        }
+                        return Ok(Plot::Multi(Vec::new()));
+                    }
                 }
             }
             chains

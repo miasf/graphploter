@@ -954,6 +954,40 @@ pub(crate) fn rel_of_chain(c: Chain) -> Expr {
     Expr::Op { op: format!("rel:{rels}"), args: c.exprs }
 }
 
+/// 番号の条件が $a\le v\le b$（$a\le v,\ v\le b$・$b\ge v\ge a$ も）だけなら、その端
+fn closed_range(cond: &Formula, v: &str) -> Option<[Expr; 2]> {
+    fn chains<'a>(f: &'a Formula, out: &mut Vec<&'a Chain>) -> bool {
+        match f {
+            Formula::Chain(c) => {
+                out.push(c);
+                true
+            }
+            Formula::And(all) => all.iter().all(|g| chains(g, out)),
+            _ => false,
+        }
+    }
+    let mut all = Vec::new();
+    if !chains(cond, &mut all) {
+        return None;
+    }
+    let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+    let (mut lo, mut hi) = (None, None);
+    for c in all {
+        for (pair, rel) in c.exprs.windows(2).zip(&c.rels) {
+            let (small, large) = match rel {
+                Rel::Le => (&pair[0], &pair[1]),
+                Rel::Ge => (&pair[1], &pair[0]),
+                _ => return None,
+            };
+            let (slot, end) = if is_v(large) { (&mut lo, small) } else if is_v(small) { (&mut hi, large) } else { return None };
+            if end.uses_var(v) || slot.replace(end.clone()).is_some() {
+                return None;
+            }
+        }
+    }
+    Some([lo?, hi?])
+}
+
 /// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 f(n+1) − f(n) に。x, y, z のある式はラプラシアンのまま。
 /// 読み分けと差分の式は [`crate::discrete::delta`]
 fn difference_of_index(e: &Expr, index: &str) -> Option<Expr> {
@@ -2742,6 +2776,13 @@ impl Parser<'_> {
             let (vars, cond, imaginary) = self.index_set(&name)?;
             let body = self.term()?;
             let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
+            // a ≤ k ≤ b だけの条件は、上と下に端を書いた @sum(k, a, b) と同じ節（bg1）
+            if let Expr::Var(v) = &vars {
+                if let Some(ends) = closed_range(&cond, v) {
+                    let body = if matches!(v.as_str(), "x" | "y" | "z") { body } else { body.rewrite(&|e| difference_of_index(e, v)) };
+                    return Ok(Expr::Binder { op: name.trim_end_matches("set").into(), var: v.clone(), args: ends.to_vec(), body: Box::new(body) });
+                }
+            }
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
         if matches!(name.as_str(), "exists" | "forall" | "unique") {

@@ -20,8 +20,8 @@ use crate::views::{Row, Shaped};
 const SIGNS: [&str; 17] = [
     "@findiff", "@backdiff", "@lap", "@grad", "@under", "@over", "@fracd", "@capd", "@fraci", "@qint", "@qnum", "@qbinom", "@tsint", "@class", "D_(", "D^(", "I^(",
 ];
-/// Σ の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）
-const ALSO: [&str; 3] = ["@sum(", "({Delta})", "Ea"];
+/// Σ・Π の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）。条件で書いた $\sum_{1\le k\le n}$ も
+const ALSO: [&str; 6] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea"];
 
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
@@ -30,13 +30,13 @@ fn vanishes(d: &Term, letters: &[String]) -> bool {
     if d.is_zero() || crate::exact::commands::expand(d).is_zero() {
         return true;
     }
-    letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
+    crate::exact::commands::expand(&crate::exact::finite_prod::common_gamma(d)).is_zero() || letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
 }
 
 /// 行にこの機能だけの書き方があるか。Δ・∇・Σ・[ ] は、ほかの機能（ラプラシアン・未定乗数・格子の漸化式・類）も使う。
 /// `D_(x)f`（偏微分・ブール微分）も、$q$ や階数が無ければ数えない
 fn own_sign(s: &str) -> bool {
-    let shared = |w: &str| matches!(w, "@lap" | "@grad" | "@sum(" | "@class" | "D_(");
+    let shared = |w: &str| matches!(w, "@lap" | "@grad" | "@sum(" | "@prod(" | "@sumset(" | "@prodset(" | "@class" | "D_(");
     let d = s.match_indices("D_(").any(|(i, w)| {
         let rest = &s[i + w.len()..];
         rest.starts_with(|c: char| c == 'q' || c.is_ascii_digit()) || rest.split_once(')').is_some_and(|(_, r)| r.trim_start().starts_with('^'))
@@ -65,17 +65,41 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let s = row.source;
-    if !s.contains('=') || !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+    // 番号の条件の中の ≤ は、関係の行の印に数えない
+    let bare = outside_heads(s);
+    if !bare.contains('=') || bare.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return Ok(Shaped::No);
+    }
+    let named = !own && !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w));
+    if named && !s.contains('(') {
         return Ok(Shaped::No);
     }
     let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
     let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
-    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) {
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) && !shifted_call(&chain.exprs[0]) {
+        return Ok(Shaped::No);
+    }
+    // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）だけ
+    if named && !chain.exprs.iter().any(calls_sum) {
         return Ok(Shaped::No);
     }
     // 決めていない文字
     let mut names = Vec::new();
     chain.exprs.iter().for_each(|e| e.collect_vars(&mut names));
+    // 番号の条件で書いた Σ・Π の番号は、動く文字
+    let mut bound = Vec::new();
+    let found = std::cell::RefCell::new(&mut bound);
+    chain.exprs.iter().for_each(|e| {
+        let _ = e.rewrite(&|x| {
+            if let Expr::Op { op, args } = x {
+                if matches!(op.as_str(), "sumset" | "prodset") {
+                    args[0].collect_vars(&mut found.borrow_mut());
+                }
+            }
+            None
+        });
+    });
+    names.retain(|n| !bound.contains(n));
     names.sort();
     names.dedup();
     let known = |n: &String| row.params.contains_key(n) || crate::expand::is_defined(n);
@@ -171,6 +195,50 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     Ok(Shaped::Scene(Scene::new(kind)))
 }
 
+/// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文
+fn outside_heads(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = ["@sumset(", "@prodset("].iter().filter_map(|w| rest.find(w).map(|k| k + w.len())).min() {
+        out.push_str(&rest[..at]);
+        let mut depth = 1;
+        let end = rest[at..].char_indices().find(|(_, c)| {
+            depth += i32::from(*c == '(') - i32::from(*c == ')');
+            depth == 0
+        });
+        rest = end.map_or("", |(k, _)| &rest[at + k..]);
+    }
+    out + rest
+}
+
+/// 中身が Σ・Π の関数（端に引数を使うもの）を呼んでいるか
+pub(crate) fn calls_sum(e: &Expr) -> bool {
+    let defs = crate::expand::current_defs();
+    let found = std::cell::Cell::new(false);
+    let ranged = |args: &[String], body: &Expr| {
+        let hit = std::cell::Cell::new(false);
+        let _ = body.rewrite(&|x| {
+            if let Expr::Binder { op, args: ends, .. } = x {
+                hit.set(hit.get() || matches!(op.as_str(), "sum" | "prod") && ends.iter().any(|e| args.iter().any(|a| e.uses_var(a))));
+            }
+            None
+        });
+        hit.get()
+    };
+    let _ = e.rewrite(&|x| {
+        if let Expr::Apply { name, .. } = x {
+            found.set(found.get() || matches!(defs.get(name), Some(crate::expand::Def::Function { args, body }) if ranged(args, body)));
+        }
+        None
+    });
+    found.get()
+}
+
+/// Σ・Π で決めた関数を、番号の文字 1 つでないものに当てた $P(n+1)$（$P(n)$ の行と違って、定義の左辺でない）
+fn shifted_call(e: &Expr) -> bool {
+    matches!(e, Expr::Apply { args, .. } if !args.iter().all(|a| matches!(a, Expr::Var(_)))) && calls_sum(e)
+}
+
 /// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`
 fn is_head(e: &Expr) -> bool {
     matches!(e, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
@@ -196,6 +264,12 @@ fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -
                             pairs.borrow_mut().push((lo.clone(), hi.clone()));
                         }
                     }
+                }
+            }
+            // Σ・Π で決めた関数の引数も番号
+            if let Expr::Apply { args, .. } = e {
+                if calls_sum(e) {
+                    args.iter().for_each(|a| a.collect_vars(&mut cell.borrow_mut()));
                 }
             }
             if let Expr::Op { op, args } = e {
