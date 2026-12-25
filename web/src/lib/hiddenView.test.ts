@@ -1,4 +1,5 @@
 // 「断面 w = 0.6」「影」の文（hiddenView.ts）
+import { latexToSetText } from './latex.ts'
 import { hiddenViewText, withoutSectionNote, type HiddenViewInput } from './hiddenView.ts'
 
 const base: HiddenViewInput = { dims: 4, axes: [0, 1, 2], slice: [0, 0, 0, 0.6], ranged: [], kind: '陰関数', parameters: 0, cut: false, many: false }
@@ -31,6 +32,14 @@ check('動かしている間は、前の値での様子を書かない', say({ k
 check('計算したときと同じ値', say({ kind: empty, drawnAt: [0, 0, 0, 0.6] }), '断面 w = 0.6 — 空（表示範囲の中）')
 check('種類の文からは外す', withoutSectionNote(empty), '不等式の領域')
 check('ほかの注は残す', withoutSectionNote('陰関数（点だけの解）（この断面は 1 点 (0, 0, 0) だけ）'), '陰関数（点だけの解）')
+// 頂点の集合・番号の並びの、計算エンジンの文
+const four = Array(4).fill('⦃-1,1⦄').join('×')
+check('{±1}^4', latexToSetText(String.raw`\{\pm1\}^4`), four)
+check('left・right', latexToSetText(String.raw`\left\{\pm1\right\}^4`), four)
+check('{-1,1}^4 と同じ', latexToSetText(String.raw`\{-1,1\}^4`), four)
+check('冪が無ければ 2 個の集合', latexToSetText(String.raw`\{\pm1\}`), '⦃±1⦄')
+check('番号の並び', latexToSetText(String.raw`\{\pm e_1,\dots,\pm e_4\}`), '⦃±e_1,…,±e_4⦄')
+check('番号の最大', latexToSetText(String.raw`\max\{|x_1|,\dots,|x_5|\}\le1`).replace(/\s/g, ''), 'max(abs(x_1),…,abs(x_5))<=1')
 // 書かない行
 check('3 次元の表示', say({ dims: 3, slice: [0, 0, 0] }), null)
 check('図の無い行', say({ kind: '成り立つ（真）' }), null)

@@ -531,6 +531,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
+    let sets = crate::numbered::open(src, rows, params);
+    let src = sets.as_deref().unwrap_or(src);
     let turned = crate::basis::open(src, rows, params, false)?;
     let src = turned.as_ref().map_or(src, |t| &t.0);
     let opened = open(src, rows, params)?;

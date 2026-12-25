@@ -181,6 +181,11 @@ fn powers(text: &str) -> usize {
 
 /// 行の左辺の名前（`v=…`・`p(t)=…`）
 fn defined(s: &Scan) -> Option<String> {
+    // 宣言 x∈ℝ^(4)・(x_1,…,x_4)∈ℝ^(4) は、x の大きさを決める
+    let declares = s.find_outside(|t| *t == Tok::Sym('∈')).is_some_and(|k| k == 1 && s.tok(0) == Some(&Tok::Var("x".into())) || k > 1 && s.tok(1) == Some(&Tok::Var("x1".into())) && s.close(0) == Some(k - 1));
+    if declares {
+        return Some("x".into());
+    }
     let Some(Tok::Var(v)) = s.tok(0) else { return None };
     let end = if s.tok(1) == Some(&Tok::LParen) { s.close(1)? + 1 } else { 1 };
     (s.tok(end) == Some(&Tok::Rel(crate::parser::Rel::Eq))).then(|| v.clone())
@@ -258,6 +263,18 @@ pub(crate) fn put(text: &str, v: &str, by: usize) -> Option<String> {
 
 fn value(text: &str, params: &Params) -> Option<f64> {
     crate::equation::eval_constant_with(text, params).ok().map(|v| v.0).filter(|v| v.is_finite())
+}
+
+/// 番号の条件 `i=1,…,4` を `1<=i<=4` に。ほかの条件は、そのまま
+fn spelled(cond: &str, name: &str) -> String {
+    let t = squeezed(cond);
+    let ends = || {
+        let parts: Vec<&str> = t.strip_prefix(name)?.strip_prefix('=')?.split(',').collect();
+        let [first @ .., "…", last] = parts.as_slice() else { return None };
+        let first: Vec<usize> = first.iter().map(|v| v.parse().ok()).collect::<Option<_>>()?;
+        first.windows(2).all(|w| w[1] == w[0] + 1).then(|| format!("{}<={name}<={last}", first[0]))
+    };
+    ends().unwrap_or_else(|| cond.into())
 }
 
 /// 番号の条件が、番号を数に替えた後で成り立つか。読めない条件なら None
@@ -359,6 +376,7 @@ fn enumerated(s: &Scan, open: usize, close: usize, params: &Params) -> Result<Op
     if names.is_empty() || names.len() > 3 {
         return Ok(None);
     }
+    let cond = if let [name] = names.as_slice() { spelled(&cond, name) } else { cond };
     // 番号は 1 から次元の上限まで。上限の次でも成り立つなら、範囲を書いていない
     let mut out = Vec::new();
     let top = MAX_DIMS + 1;
@@ -470,6 +488,13 @@ fn listed(text: &str, params: &Params, units: bool) -> Result<Option<String>, St
         };
         let items = signed(items)?;
         let set = if items.is_empty() { "∅".to_string() } else { format!("⦃{}⦄", items.join(",")) };
+        // {±1}^4 は直積（{-1,1}^4 は、画面がもう直積にして送る）
+        let power = if s.tok(close + 1) == Some(&Tok::Caret) && s.tok(close + 2) == Some(&Tok::LParen) { s.close(close + 2) } else { None };
+        let times = power.and_then(|e| s.chars(s.end(close + 2), s.start(e)).trim().parse::<usize>().ok()).filter(|n| (2..=MAX_DIMS).contains(n));
+        let (set, close) = match (times, power) {
+            (Some(n), Some(e)) => (vec![set; n].join("×"), e),
+            _ => (set, close),
+        };
         let out = format!("{}{set}{}", s.until(open), s.chars(s.end(close), s.len()));
         return Ok(Some(listed(&out, params, units)?.unwrap_or(out)));
     }

@@ -38,7 +38,9 @@ fn whole(text: &str, params: &Params) -> Option<usize> {
 fn declaration(line: &str, params: &Params) -> Option<Result<usize, String>> {
     let t = squeezed(line);
     let (left, right) = t.split_once('∈')?;
-    let power = right.strip_prefix("ℝ^")?;
+    // 画面は ℝ^2・ℝ^3 を [-∞,∞] の直積で送る
+    let product = right.split('×').all(|f| f == "[-∞,∞]").then(|| right.split('×').count()).filter(|n| *n > 1).map(|n| format!("({n})"));
+    let power = product.as_deref().or_else(|| right.strip_prefix("ℝ^"))?;
     let listed = left.strip_prefix('(').and_then(|l| l.strip_suffix(')'));
     if left != "x" && listed.is_none_or(|l| !l.starts_with("x_1,")) || !power.trim_matches(['(', ')']).chars().all(char::is_alphanumeric) {
         return None;
@@ -111,6 +113,33 @@ struct Uses {
     vector: bool,
 }
 
+/// 値がベクトル・行列の名前か
+fn vector_name(v: &str) -> bool {
+    use crate::expand::Def;
+    matches!(crate::expand::current_defs().get(v), Some(Def::Value(Expr::Tuple(_) | Expr::Matrix { .. })))
+}
+
+/// 字句 `k` の x に、ベクトル・行列が掛かっているか: $x\cdot(1,1,1,1)$・$x\cdot x$・$a\cdot x$・$Ax$・$x^Tx$
+fn multiplied(s: &Scan, k: usize) -> bool {
+    let tuple = |open: usize| s.tok(open) == Some(&Tok::LParen) && s.close(open).is_some_and(|e| s.arguments(open, e).len() > 1);
+    let after = |j: usize| match s.tok(j) {
+        Some(Tok::Var(v)) => v == "x" || vector_name(v),
+        Some(Tok::LMat) => true,
+        _ => tuple(j),
+    };
+    let before = |j: usize| match s.tok(j) {
+        Some(Tok::Var(v)) => v == "x" || vector_name(v),
+        Some(Tok::RMat) => true,
+        Some(Tok::RParen) => (0..j).any(|o| s.close(o) == Some(j) && tuple(o)),
+        _ => false,
+    };
+    let star = |t: Option<&Tok>| matches!(t, Some(Tok::Star | Tok::Ast));
+    let transposed = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && matches!(s.tok(k + 3), Some(Tok::Var(t)) if t == "T");
+    let next = if star(s.tok(k + 1)) { k + 2 } else { k + 1 };
+    let last = k.checked_sub(1).map(|j| if star(s.tok(j)) { j.checked_sub(1) } else { Some(j) });
+    transposed || after(next) || last.flatten().is_some_and(before)
+}
+
 /// x だけの行か（ほかの座標・x を束縛する命令・x の関数の定義があれば None）
 fn uses(s: &Scan) -> Option<Uses> {
     let mut out = Uses { numbered: false, bare: false, vector: false };
@@ -134,7 +163,7 @@ fn uses(s: &Scan) -> Option<Uses> {
             }
             out.bare = true;
             let normed = s.around(k).first().is_some_and(|&o| s.norm(o) || o > 0 && matches!(s.tok(o - 1), Some(Tok::Op(p)) if p == "lpnorm"));
-            out.vector |= normed || matches!(s.tok(k + 1), Some(Tok::Sym('∈' | '∉')));
+            out.vector |= normed || matches!(s.tok(k + 1), Some(Tok::Sym('∈' | '∉'))) || multiplied(s, k);
         } else if let Some(j) = numbered(v) {
             // x₀ は、座標でなく「1 つの点」の書き方
             if j == 0 {
@@ -351,7 +380,7 @@ fn compiled(text: &str, n: Option<usize>, params: &Params, read: &dyn Fn(&str) -
 }
 
 /// 使った番号のいちばん大きいもの（注に書く割り当ての長さ）
-fn reach(text: &str, params: &Params) -> usize {
+fn reach(plot: &Plot, text: &str, params: &Params) -> usize {
     let s = Scan::new(&filled(text, &["x"]).unwrap_or_else(|| text.into()));
     let mut most = s.iter().flat_map(|s| s.names()).filter_map(|v| numbered(&v)).max().unwrap_or(0);
     // Σ_{j=1}^5 の上の端
@@ -367,7 +396,9 @@ fn reach(text: &str, params: &Params) -> usize {
             }
         }
     }
-    most.clamp(1, MAX_DIMS)
+    // Σ_{i<j≤4} x_i x_j・x_{j+1} など: 式に残った、表示していない座標
+    let hidden = plot.used_params().iter().filter_map(|v| coord_index(v)).max().map_or(0, |k| k + 1);
+    most.max(hidden).clamp(1, MAX_DIMS)
 }
 
 fn explain(n: usize) {
@@ -399,6 +430,51 @@ pub(crate) fn declared(source: &str, params: &Params, read: &dyn Fn(&str) -> Res
         crate::expand::note_params(&[name.clone()]);
     }
     Some(compiled(&text, Some(n), params, read).inspect(|_| explain(n)))
+}
+
+/// 1 つの文字 x で書いた点の集合 `⦃x∣…⦄` を、読める形に: 宣言 $x\in\mathbb R^n$ のある一覧では、条件に $x\in\mathbb R^n$ を足し
+/// （足さないと、x は数直線の数）、$x\in\mathbb R^n$ のある集合では、番号の範囲を書いていない $\max_j$・$\sum_j$ と有限の番号の $\max$ を開く。
+/// 定義の行にも効くように、一覧を読む前に書き直す
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    let set = |l: &str| squeezed(l).contains("⦃x∣");
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(set) {
+        return None;
+    }
+    let lines: Vec<&str> = src.lines().chain(rows.iter().map(String::as_str)).collect();
+    let given = lines.iter().find_map(|l| declaration(l, params)).and_then(Result::ok).filter(|_| !taken("", &lines, params));
+    let put = |l: &str| if set(l) { gathered(l, given, params) } else { l.to_string() };
+    let out: Vec<String> = src.lines().map(put).collect();
+    let own: Vec<String> = rows.iter().map(|r| put(r)).collect();
+    let same = out.iter().zip(src.lines()).all(|(a, b)| a == b) && own.iter().zip(rows.iter()).all(|(a, b)| a == b);
+    if same {
+        return None;
+    }
+    rows.clone_from_slice(&own);
+    Some(out.join("\n"))
+}
+
+/// 1 行の [`open`]
+fn gathered(line: &str, given: Option<usize>, params: &Params) -> String {
+    let Some(s) = Scan::new(line) else { return line.into() };
+    let head = |k: usize| s.tok(k) == Some(&Tok::Sym('⦃')) && s.tok(k + 1) == Some(&Tok::Var("x".into())) && s.tok(k + 2) == Some(&Tok::Sym('∣'));
+    let Some((open, close)) = (0..s.len_tokens()).filter(|&k| head(k)).find_map(|k| s.close(k).map(|c| (k, c))) else { return line.into() };
+    let cond = s.chars(s.end(open + 2), s.start(close));
+    let member = (open + 3..close).any(|k| s.tok(k) == Some(&Tok::Var("x".into())) && s.tok(k + 1) == Some(&Tok::Sym('∈')));
+    // 条件の中の x∈ℝ^(n) が決める成分の数
+    let own = crate::views::split_outside(&cond, '∧').and_then(|p| {
+        p.iter().find_map(|p| {
+            let t = p.text.trim();
+            let bare = t.strip_prefix('(').and_then(|t| t.strip_suffix(')')).unwrap_or(t);
+            declaration(bare, params)?.ok()
+        })
+    });
+    let (n, cond) = match (own, given) {
+        (Some(n), _) => (n, cond),
+        (None, Some(n)) if !member => (n, format!("(x∈ℝ^({n}))∧({cond})")),
+        _ => return line.into(),
+    };
+    let cond = opened(&cond, Some(n), params).unwrap_or(cond);
+    format!("{}⦃x∣{cond}⦄{}", s.until(open), gathered(&s.chars(s.end(close), s.len()), given, params))
 }
 
 /// 一覧の宣言 $x\in\mathbb R^n$ のために、行 `source` の x をベクトルと読むか（宣言の行そのものも）
@@ -454,7 +530,13 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
         return Err("番号の動く範囲が決まっていません（x ∈ ℝ^4 のような行を足すか、1 ≤ j ≤ 4 のように書いてください）".into());
     }
     // 読み替えた文の誤りが、書き方の誤り・番号 0 の成分なら、書いた行の誤りの方が正しい（文字の位置もずれない）
-    let plot = compiled(source, None, params, read).map_err(|e| if e.contains("文字目") || e.contains("成分のベクトルなので") { err } else { e })?;
-    explain(reach(source, params));
+    let plot = compiled(source, None, params, read).map_err(|e| {
+        let index = e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok());
+        if let Some(k) = index.filter(|k| *k > MAX_DIMS) {
+            return format!("x{} まで使う式は描けません（次元は {MAX_DIMS} まで）", subscript(k));
+        }
+        if e.contains("文字目") || e.contains("成分のベクトルなので") { err } else { e }
+    })?;
+    explain(reach(&plot, source, params));
     Ok(plot)
 }

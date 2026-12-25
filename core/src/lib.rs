@@ -3982,7 +3982,8 @@ fn plot_body(
     // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
     let mut section_note = String::new();
     if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 {
-        if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat) {
+        // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
+        if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
             if let Some(p) = point.filter(|_| inner.positions.is_empty() && extra.is_empty()) {
                 let p = p.map(|c| c as f32);

@@ -10158,7 +10158,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -10167,6 +10167,14 @@ export function latexToSetText(latex: string): string {
   } finally {
     bracesAreSets = false
   }
+}
+
+/**
+ * 頂点の集合 `\{\pm1\}^4` を `\{-1,1\}^4` に。波括弧の中が 1 つだけだと、式の括弧（小数部分・まとめ）と読まれて (±1)⁴ = 1 になっていた。
+ * 冪の付いたものだけ（`\{\pm1\}` は、そのままで 2 個の集合）
+ */
+function signedPower(latex: string): string {
+  return latex.replace(/(\\left\s*)?\\\{\s*\\pm\s*(\d+(?:\.\d+)?|[a-z])\s*(\\right\s*)?\\\}(?=\s*\^)/g, (_, l, v, r) => `${l ?? ''}\\{-${v},${v}${r ?? ''}\\}`)
 }
 
 /** 広い空きの前後にあれば、つなぐ言葉のある文（条件を足した行でない） */

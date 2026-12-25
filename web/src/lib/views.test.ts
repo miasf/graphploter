@@ -111,6 +111,7 @@ const names: [string, string | null][] = [
   // 番号の座標の宣言（core/src/numbered.rs）
   [String.raw`x\in\mathbb{R}^5`, 'x'],
   [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
+  [String.raw`x\in\mathbb{R}^3`, 'x'],
   [String.raw`x\in\mathbb{R}`, null],
   [String.raw`(1,2)\in\mathbb R^2`, null],
 ]

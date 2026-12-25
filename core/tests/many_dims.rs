@@ -164,7 +164,8 @@ fn same(what: &str, a: &Seen, b: &Seen) {
         near(what, a.lo[k], b.lo[k], 2e-3);
         near(what, a.hi[k], b.hi[k], 2e-3);
     }
-    near(what, a.volume, b.volume, 1e-2);
+    // 同じ図形でも、√ の付いた式と二乗の式では、格子の補間の誤差が少し違う
+    near(what, a.volume, b.volume, 1e-2_f64.max(2e-3 * b.volume.abs()));
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +202,41 @@ fn numbered_coordinates_are_the_coordinates_in_order() {
         assert!(a.triangles > 0, "{rows:?}: 図が無い（{}）", a.kind);
         same(rows[rows.len() - 1], &a, &b);
         assert!(a.kind.contains("x₁ = x, x₂ = y"), "{rows:?}: 割り当ての説明が無い（{}）", a.kind);
+    }
+}
+
+/// 宣言した x は、掛け算・集合の中でもベクトル（黙って数の x と読むと、平面・区間になる）
+#[test]
+fn a_declared_vector_is_a_vector_everywhere() {
+    let d = "x∈ℝ^(4)";
+    let pairs = [
+        (&[d, "x*(1,1,1,1)=1"][..], "x+y+z+w=1"),
+        (&[d, "(1,2,0,1)*x=1"], "x+2y+w=1"),
+        (&[d, "a=(1,2,0,1)", "a*x=1"], "x+2y+w=1"),
+        (&[d, "@dot((0,0,1,1),x) =1"], "z+w=1"),
+        (&[d, "x*x=1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&[d, "abs(x-(1,0,0,0))=1"], "(x-1)^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&[d, "abs(x-e_1)=1"], "(x-1)^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&[d, "abs(x-e_4)=1"], "x^(2)+y^(2)+z^(2)+(w-1)^(2)=1"),
+        (&[d, "⦃x∣abs(x)<=1⦄"], "x^(2)+y^(2)+z^(2)+w^(2)<=1"),
+        (&[d, "S=⦃x∣abs(x)<=1⦄", "S"], "x^(2)+y^(2)+z^(2)+w^(2)<=1"),
+        (&["S=⦃x∣(x∈ℝ^(4))∧(abs(x)<=1)⦄", "S"], "x^(2)+y^(2)+z^(2)+w^(2)<=1"),
+        (&["⦃x∣(x∈ℝ^(4))∧(@choicemax(j) abs(x_(j))<=1)⦄"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        (&["⦃x∣(x∈ℝ^(4))∧(@max(j∈ℤ∩[1,4]) abs(x_(j))<=1)⦄"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        // 画面は ℝ^3 を [-∞,∞] の直積で送る
+        (&["x∈[-∞,∞]×[-∞,∞]×[-∞,∞]", "abs(x)<=1"], "x^(2)+y^(2)+z^(2)<=1"),
+        (&["x∈[-∞,∞]×[-∞,∞]", "abs(x)=1"], "x^(2)+y^(2)=1"),
+    ];
+    for (rows, plain) in pairs {
+        let (a, b) = (page(rows).typed().w(0.25).draw(), page(&[plain]).typed().w(0.25).draw());
+        assert!(a.triangles > 0, "{rows:?}: 図が無い（{}）", a.kind);
+        same(&format!("{rows:?}"), &a, &b);
+    }
+    // 宣言が無ければ、{x ∣ |x| ≤ 1} は数直線の区間のまま
+    assert!(page(&["⦃x∣abs(x)<=1⦄"]).typed().kind().unwrap().contains("数直線"));
+    // 説明の割り当ては、使った座標まで
+    for row in ["@sumset(i; 1<=i<j<=4) x_(i)x_(j)=1", "@sum(i,1,3) x_(i)x_(i+1)=1"] {
+        assert!(page(&[row]).kind().unwrap().contains("x₄ = w"), "{row}");
     }
 }
 
@@ -246,6 +282,7 @@ fn what_is_missing_is_said() {
     assert!(err(&["abs(x)<=1,x_1>=0"]).contains("x ∈ ℝ^4"));
     assert!(err(&["(x_1,x_2,x_3,x_4)∈ℝ^(5)"]).contains("合いません"));
     assert!(err(&["x∈ℝ^(12)"]).contains("10 まで"));
+    assert!(err(&["@sum(j,1,12) x_(j)=1"]).contains("10 まで"));
     // 次元が足りないときは、1 回で足りる次元を言う（画面のボタンがこの文を読む）
     let e = page(&["@sum(j,1,5) x_(j)^(2)=1"]).dims(3).kind().unwrap_err();
     assert!(e.contains("次元を 5 以上にしてください"), "{e}");
@@ -318,6 +355,9 @@ fn a_ball_shrinks_to_a_point_and_vanishes() {
     assert!(s.drawn == 0 && !s.kind.contains("1 点"), "{}", s.kind);
     // 空と、描けない（誤り）は別の文
     assert!(page(&["x^(2)+y^(2)+z^(2)+w^(2)=1"]).dims(3).kind().unwrap_err().contains("次元を"));
+    // もう点を描いた行に「見つかりません」と言わない
+    let s = page(&["x=1,y=2,z=0.5"]).draw();
+    assert!(s.drawn > 0 && !s.kind.contains("見つかりません"), "{}", s.kind);
     // 中身のある断面には何も足さない
     assert!(!page(&["x^(2)+y^(2)+z^(2)+w^(2)<=1"]).w(0.5).draw().kind.contains("断面"));
 }
@@ -443,10 +483,13 @@ fn unit_vectors_and_vertices_are_points() {
         ("⦃±e_(k)∣k∈⦃1,2,4⦄⦄", 6),
         ("⦃e_(i)-e_(j)∣(1<=i<=4)∧(1<=j<=4)∧(i≠j)⦄", 12),
         ("⦃±e_(i)±e_(j)∣1<=i<j<=4⦄", 24),
+        ("⦃±e_(i)∣i=1,…,4⦄", 8),
         ("⦃±e_1,…,±e_4⦄", 8),
         ("⦃e_1,…,e_4⦄", 4),
         ("⦃(±1,±1,±1,±1)⦄", 16),
         ("⦃(±1,0,0,∓1)⦄", 2),
+        ("⦃±1⦄^(4)", 16),
+        ("⦃0,±1⦄^(4)", 81),
         ("⦃-1,1⦄×⦃-1,1⦄×⦃-1,1⦄×⦃-1,1⦄", 16),
         ("⦃(1,0,0,0),(0,1,0,0)⦄∪⦃(0,0,0,1),(1,0,0,0)⦄", 3),
         ("⦃0,1⦄×⦃0,1⦄×⦃0,1⦄×⦃0,1⦄∖⦃(0,0,0,0)⦄", 15),

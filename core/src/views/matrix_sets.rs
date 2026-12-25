@@ -795,7 +795,7 @@ fn wide_names(text: &str) -> Option<String> {
         from = at + p.len();
     }
     out.push_str(&t[from..]);
-    let set = crate::parser::parse_set(&out, &crate::expand::names()).ok()?;
+    let set = crate::parser::parse_set(&out, &crate::expand::names()).map(super::point_letters::open).ok()?;
     let wide = crate::logic::arity(&set, &crate::expand::set_def).is_ok_and(|k| k >= 4);
     if wide {
         parts.iter().filter_map(|p| name_of(bare(p))).for_each(|n| crate::expand::note_used(&n));
