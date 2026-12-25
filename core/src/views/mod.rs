@@ -74,6 +74,7 @@ pub(crate) mod forms;
 pub(crate) mod lagrange;
 pub(crate) mod partials;
 pub mod family;
+pub(crate) mod finite_topology;
 pub mod frame;
 pub(crate) mod general;
 pub mod grid;
@@ -277,6 +278,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
     ("permutation", permutation::shape),
+    // 有限の位相 (X,T)・連続な写像・位相の全部（文書 42 の ST6）。(X,T) は開区間とも読めるので、写像の宣言より先に見る（空間の行の無い f:(0,1)→(0,1) は、すぐ帰る）
+    ("finite_topology", finite_topology::shape),
     // 写像の宣言 f:X→Y と合成 g∘f（文書 42 の ST3）。代数の準同型の行は、もう `algebra::rewrite` が番号に替えている
     ("mappings", mappings::row),
     // 添字の付いた集合の族の文 i≠j⇒A_i∩A_j=∅（文書 42 の ST2）
@@ -386,6 +389,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("edge_bits", edge_bits::claim),
     ("mappings", mappings::functions::claim),
     ("set_of_sets", set_of_sets::claim),
+    ("finite_topology", finite_topology::claim),
     ("matrix_sets", matrix_sets::claim),
     ("numbers", numbers::claim),
     ("elimination", elimination::claim),

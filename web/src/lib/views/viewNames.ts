@@ -976,6 +976,44 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '有限の位相', feature: 'finite_topology', label: '(X,T)', insert: '\\left(X,T\\right)', ja: '有限集合 X と開集合の族 T の組。位相の 3 つの条件を反例つきで調べ、点を押して閉包・内部・境界を見る図を描く（X と T の行が要る。長押しで名前つき・族の作り方）',
+    variants: [
+      { label: 'S=(X,T)', insert: 'S=\\left(X,T\\right)', ja: '名前を付けた空間' },
+      { label: 'T={∅,…,X}', insert: 'T=\\left\\{\\varnothing,\\left\\{#?\\right\\},X\\right\\}', ja: '開集合を並べた族' },
+      { label: 'top_X(B)', insert: '\\operatorname{top}_{X}\\left(#?\\right)', ja: '部分集合を並べた族 B を含む、X のいちばん小さい位相（B を開基・準開基にして作る位相）' },
+      { label: '{U∩A∣U∈T}', insert: '\\left\\{U\\cap A\\mid U\\in T\\right\\}', ja: '部分集合 A に T から決まる位相（部分空間の位相）' },
+      { label: 'top_{X×Y}', insert: '\\operatorname{top}_{X\\times Y}\\left(\\left\\{U\\times V\\mid U\\in S,V\\in T\\right\\}\\right)', ja: '直積の位相（X の位相 S と Y の位相 T の開集合どうしの直積から作る）' },
+    ],
+  },
+  {
+    group: '有限の位相', feature: 'finite_topology', label: 'cl_T', insert: '\\operatorname{cl}_{T}\\left(#?\\right)', ja: '開集合の族 T の中の閉包（長押しで定義の式・内部・境界・外部・導集合・最小の開近傍・特殊化順序）',
+    variants: [
+      { label: '{x∣∀U…}', insert: '\\left\\{x\\in X\\mid\\forall U\\in T\\left(x\\in U\\Rightarrow U\\cap A\\ne\\varnothing\\right)\\right\\}', ja: '閉包の定義: x を含む開集合が、どれも A と交わる' },
+      { label: 'int_T', insert: '\\operatorname{int}_{T}\\left(#?\\right)', ja: 'T の中の内部' },
+      { label: '⋃{U∣U⊆A}', insert: '\\bigcup\\left\\{U\\in T\\mid U\\subseteq A\\right\\}', ja: '内部の定義: A に入る開集合を全部合わせたもの' },
+      { label: '∂_T', insert: '\\partial_{T}\\left(#?\\right)', ja: 'T の中の境界（閉包から内部を除いたもの）' },
+      { label: 'ext_T', insert: '\\operatorname{ext}_{T}\\left(#?\\right)', ja: 'T の中の外部（補集合の内部）' },
+      { label: 'der_T', insert: '\\operatorname{der}_{T}\\left(#?\\right)', ja: '導集合: x を含む開集合が、どれも x のほかの A の点と交わる' },
+      { label: '⋂{U∣x∈U}', insert: '\\bigcap\\left\\{U\\in T\\mid x\\in U\\right\\}', ja: '点を含む開集合を全部重ねた、最小の開近傍' },
+      { label: 'x≤y', insert: 'x\\le y\\iff x\\in\\operatorname{cl}_{T}\\left(\\left\\{y\\right\\}\\right)', ja: '特殊化順序: x が {y} の閉包に入る組を並べる（空間の行 (X,T) が 1 つ要る）' },
+    ],
+  },
+  {
+    group: '有限の位相', feature: 'finite_topology', label: 'f:X→Y', insert: 'f:\\left(X,S\\right)\\to\\left(Y,T\\right)', ja: '写像 f が連続か（開集合の逆像が全部 開集合か）・同相かを調べて、矢印の図を描く（f の行が要る。長押しで定義の式・逆像）',
+    variants: [
+      { label: '∀U f⁻¹(U)∈S', insert: '\\forall U\\in T\\ f^{-1}\\left(U\\right)\\in S', ja: '連続の定義: 行き先の開集合の逆像が、全部 開集合' },
+      { label: 'f⁻¹(U)', insert: 'f^{-1}\\left(#?\\right)', ja: '集合の逆像（有限集合の中の点だけ）' },
+    ],
+  },
+  {
+    group: '有限の位相', feature: 'finite_topology', label: 'Top(X)', insert: '\\operatorname{Top}\\left(X\\right)', ja: '有限集合 X の位相の全部（4 個の点まで。3 個までは一覧の図。長押しで個数・定義の式）',
+    variants: [
+      { label: '|Top(X)|', insert: '\\left|\\operatorname{Top}\\left(X\\right)\\right|', ja: '位相の個数' },
+      { label: 'T∈Top(X)', insert: 'T\\in\\operatorname{Top}\\left(X\\right)', ja: 'T が X の位相か' },
+      { label: '{T∣∅,X∈T…}', insert: '\\left\\{T\\subseteq\\mathcal{P}\\left(X\\right)\\mid\\varnothing\\in T\\land X\\in T\\land\\forall U\\in T\\,\\forall V\\in T\\left(U\\cup V\\in T\\land U\\cap V\\in T\\right)\\right\\}', ja: '位相の全部の定義の式' },
+    ],
+  },
+  {
     group: '様相', feature: 'modal', label: '□P', insert: '\\Box_{R}#?', ja: '関係 R の行き先が全部 P に入る点の集合（行き先の無い点も入る。R・W・P の行が要る。⚙ で矢印の図。長押しで定義の式・ダランベール演算子の □）',
     variants: [
       { label: '{x∈W∣∀y…}', insert: '\\left\\{x\\in W\\mid\\forall y\\in W\\left(\\left(x,y\\right)\\in R\\Rightarrow y\\in P\\right)\\right\\}', ja: '□P の定義' },
@@ -1142,6 +1180,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'fuzzy',
   'order',
   'modal',
+  'finite_topology',
 ]
 
 /**
@@ -1152,7 +1191,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '乱数', groups: ['乱数'] },
   { title: 'データ', groups: ['データ'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
-  { title: '表・系・多値', groups: ['表', '系', '多値'] },
+  { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
   { title: '置換と成分', groups: ['置換'], tab: 'matrix' },
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
@@ -1257,6 +1296,8 @@ export function viewDefinitionName(source: string): string | null {
   if (operation && operation[2] !== undefined) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
+  // 有限の位相（文書 42 の ST6。core/src/views/finite_topology.rs）: 空間 S=(X,{cal_T})・作った位相 T={top_X} (B)・位相の全部 Z={Top} (X)・閉包 B=@relcl(T) (A)
+  if (algebra && /^(?:\(\s*(?:[A-Z](?:_\d+)?|\{\w+\}|⦃.*⦄)\s*,\s*(?:\{(?:cal|scr|frak)_[A-Z]\}|\{[A-Z]_\w+\}|tau|\{top[_}].*)\s*\)$|\{top[_}]|\{Top\}|\{der_|@rel(?:cl|int|bd|ext)\()/.test(algebra[3])) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）
   if (algebra && /^(?:[◇□]|\{Up\}|\{Sub\}|@span)/.test(algebra[3])) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 分解の行 A=LU・PA=LU・A=LDL^(T)・A=CR・(P,L,U)={plu}(A)（core/src/views/elimination/claims.rs。代表は 1 つ目の部品）

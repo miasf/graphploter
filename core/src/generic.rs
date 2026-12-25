@@ -505,6 +505,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let opened = open(src, rows, params)?;
     let src = opened.as_deref().unwrap_or(src);
     let out = crate::expand::install(crate::expand::Defs::parse(src, params));
+    // 有限の位相の中の閉包・逆像など（文書 42 の ST6）は、定義の表ができてから値にする
+    let (settled, out) = crate::views::finite_topology::settle(src, rows, params, out).map_err(|e| atoms::shown(&e))?;
+    let src = settled.as_deref().unwrap_or(src);
     // 代数の演算が台に閉じているか・決めていない含意が 1 通りか（定義の表ができてから調べる）
     let fixed = crate::algebra::verify(rows, params)?;
     if fixed.is_empty() {

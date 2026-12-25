@@ -7,7 +7,8 @@
 
   let { item, onView }: { item: PlotItem; onView: ViewPanelProps['onView'] } = $props()
 
-  const shown = $derived(readsAsPair(item.latex))
+  // 位相空間の行 (X, T) は、2 つの集合の組（文書 42 の ST6）
+  const shown = $derived(item.scene?.feature !== 'finite_topology' && readsAsPair(item.latex))
   const interval = $derived(readAsInterval(item.view))
   const choices = [
     [false, '点', '平面の点 (a, b)'],

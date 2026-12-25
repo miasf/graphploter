@@ -454,6 +454,14 @@ impl Set {
         if let (Set::Power(a), '∩', Set::Power(b)) = (self, sign, o) {
             return Ok(Set::Power(Rc::new(a.combine('∩', b)?)));
         }
+        if sign == '×' {
+            let points = |s: &Set| -> Result<Vec<Vec<Num>>, String> {
+                let wrong = || format!("{} は、数・点を並べた有限集合でないので、直積 × を計算できません", s.text());
+                s.items().ok_or_else(wrong)?.iter().map(|i| if let Item::Point(p) = i { Ok(p.clone()) } else { Err(wrong()) }).collect()
+            };
+            let (a, b) = (points(self)?, points(o)?);
+            return Ok(Set::of(a.iter().flat_map(|x| b.iter().map(move |y| Item::Point(x.iter().chain(y).cloned().collect()))).collect()));
+        }
         if sign == '△' {
             return self.combine('∖', o)?.combine('∪', &o.combine('∖', self)?);
         }

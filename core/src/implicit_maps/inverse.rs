@@ -46,8 +46,8 @@ fn curve(s: &Scan, k: usize, end: usize) -> bool {
     k == 0 && eq(end + 1) && coordinate(end - 1) && s.chars(s.start(end - 2), s.end(end - 2)).trim() == "(" || k == 2 && coordinate(0) && eq(1) && end + 1 == n || k == 0 && end + 3 == n && eq(end + 1) && coordinate(end + 2)
 }
 
-/// 行の中の逆関数を名前に替えた文と、使った関数の名前
-fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bool) -> Option<(String, Vec<String>)> {
+/// 行の中の逆関数を名前に替えた文と、使った関数の名前。`finite`: 有限の位相の行がある一覧（1 要素の集合の逆像 f⁻¹({2}) は、小数部分と同じ字で届く）
+fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bool, finite: bool) -> Option<(String, Vec<String>)> {
     let s = Scan::new(line)?;
     let (mut out, mut from, mut used) = (String::new(), 0, Vec::new());
     for k in 0..s.len_tokens() {
@@ -59,7 +59,7 @@ fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bo
             Some(Tok::LParen) => {
                 let end = s.close(next)?;
                 let args = s.arguments(next, end);
-                if args.len() != 1 || set(&args[0]) || pair(&args[0]) && !points(f) || curve(&s, k, end) {
+                if args.len() != 1 || set(&args[0]) || pair(&args[0]) && !points(f) || finite && args[0].trim().starts_with("@fracpart") || curve(&s, k, end) {
                     continue;
                 }
                 (s.start(k), s.start(next))
@@ -98,15 +98,16 @@ pub(super) fn written(src: &str, rows: &[String]) -> Option<(String, Vec<String>
             let body = l.split_once('=')?.1;
             let names = Scan::new(body)?.names();
             let t = ["t", "s", "u", "v", "w"].into_iter().find(|t| t != x && !names.iter().any(|n| n == t))?;
-            Some(own(t, x, &format!("({})={t}", renamed(body, &|n| n != f, &|_| true).map_or(body.to_string(), |r| r.0))))
+            Some(own(t, x, &format!("({})={t}", renamed(body, &|n| n != f, &|_| true, false).map_or(body.to_string(), |r| r.0))))
         })
     };
     let known = |f: &str| rule(f).is_some();
     // 値が点の関数（平面の曲線）か
     let points = |f: &str| lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == f) && l.split_once('=').is_some_and(|(_, r)| pair(r)));
+    let finite = lines.iter().any(|l| crate::views::finite_topology::is_row(l));
     let mut used: Vec<String> = Vec::new();
     let mut change = |l: &str| -> String {
-        match if maybe(l) { renamed(l, &known, &points) } else { None } {
+        match if maybe(l) { renamed(l, &known, &points, finite) } else { None } {
             Some((t, names)) => {
                 used.extend(names);
                 t

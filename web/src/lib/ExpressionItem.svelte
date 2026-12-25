@@ -898,7 +898,9 @@
       return null
     }
   }
-  const showVertical = $derived(item.vertical && parts !== null && !editingLine)
+  /** 位相空間の行 (X, T)（文書 42 の ST6）。2 つの座標の点ではないので、成分ごとの欄・「点｜区間」を出さない */
+  const spaceRow = $derived(item.scene?.feature === 'finite_topology')
+  const showVertical = $derived(item.vertical && parts !== null && !editingLine && !spaceRow)
   /**
    * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
    * `\quad` の所で区切って並べ、狭いと折り返す（「（2 項ずつまとめた）」が横に隠れて見えなくならないように）
@@ -1004,7 +1006,7 @@
     return item.error || item.param || exactReserve || item.directional || item.contour?.rows ? null : valueReserveSeen
   })
   /** 「点｜区間」を選べる行 (0, 1)（文書 26 の D5） */
-  const pairRow = $derived(readsAsPair(item.latex))
+  const pairRow = $derived(!spaceRow && readsAsPair(item.latex))
   /** 「区間」を選んでいる行: 点の値「= (0, 1)」は見せずに、場所だけ残す（押した前後で下の行が動かない） */
   const asInterval = $derived(pairRow && readAsInterval(item.view))
   /** その行の、最後に出た点の厳密値 */
@@ -1885,7 +1887,7 @@
         }}
         {onEnter}
       />
-      {#if parts && !item.vertical}
+      {#if parts && !item.vertical && !spaceRow}
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}

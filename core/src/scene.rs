@@ -366,6 +366,8 @@ pub enum Act {
     Zoom([f64; 4]),
     /// 式の文（LaTeX）を写す
     Copy(String),
+    /// 名前（空ならこの行）の行の、波括弧に並べた最後の集まりに、元（LaTeX）を書き足す（開集合の族に足りない集合。文書 42 の ST6）
+    PutMember(String, String),
 }
 
 /// 曲面の行に重ねる絵（`views/surface_geometry.rs`）の、⚙ と小窓に渡すもの
@@ -895,6 +897,7 @@ fn action_json(a: &Action) -> String {
         Act::Number(k, v) => ("number", nums(&[*k as f64, *v])),
         Act::Zoom(z) => ("zoom", nums(z)),
         Act::Copy(s) => ("copy", text(s)),
+        Act::PutMember(n, v) => ("member", arr([text(n), text(v)])),
     };
     obj(&[("label", text(&a.label)), (what, value)])
 }

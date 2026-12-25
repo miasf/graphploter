@@ -34,13 +34,13 @@ mod universe;
 mod value;
 
 pub(crate) use chosen::shown as condition_text;
-pub(crate) use read::{conjuncts, quoted};
+pub(crate) use read::{conjuncts, point_of, quoted};
 
 pub(crate) use draw::Place;
 pub(crate) use value::{Item, Set, SHOWN};
 
 /// 引き受けた行の種類
-const LABEL: &str = "集合の集合";
+pub(crate) const LABEL: &str = "集合の集合";
 
 // ---------------------------------------------------------------------------
 // 文を見る道具
@@ -219,12 +219,28 @@ fn rows<T>(f: impl FnOnce(&[&str]) -> T) -> T {
     f(&own.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
+/// 文の全体が、集合の集合か（ほかの機能が見る）
+pub(crate) fn holds_sets(text: &str) -> bool {
+    is_family(text)
+}
+
+/// 集合の集合が出てくる条件か
+pub(crate) fn mentions_families(cond: &str) -> bool {
+    about_families(cond)
+}
+
+/// 条件の中に集合の集合が出てくる、元の集合 `⦃x∣(x∈X)∧(@forall(U∈T) …)⦄` か
+pub(crate) fn over_families(text: &str) -> bool {
+    let t = bare(text);
+    braced(t).is_some_and(|i| matches!(split(i, |c| c == '∣')[..], [_, cond] if about_families(cond))) && !is_family(t)
+}
+
 /// 集合の集合を返す自作の定義 `p(a,b)=⦃⦃a⦄,⦃a,b⦄⦄` の行なら、引数の名前
 fn maker(line: &str) -> Option<Vec<String>> {
     let (head, body) = line.split_once('=')?;
     let head = head.trim();
     let k = head.find('(').filter(|_| body.contains(['⦃', '∪', '∅']) || body.contains("_P}"))?;
-    let name = name_of(&head[..k]).filter(|n| !head[..k].ends_with('_') && !POWERS.contains(&head[..k].trim()) && crate::expand::definable(n))?;
+    let name = name_of(&head[..k]).filter(|n| !head[..k].ends_with('_') && n != "Top" && !POWERS.contains(&head[..k].trim()) && crate::expand::definable(n))?;
     (matching(&head[k..]) == Some(head.len() - 1 - k) && !CALLS.with(|c| c.borrow().contains(&name))).then_some(())?;
     let params: Vec<String> = split(&head[k + 1..head.len() - 1], |c| c == ',').into_iter().map(name_of).collect::<Option<_>>()?;
     CALLS.with(|c| c.borrow_mut().push(name));
@@ -279,7 +295,21 @@ fn settled(text: &str) -> bool {
 fn sure_set(text: &str) -> bool {
     let t = bare(text);
     let letter = |n: &String| LETTERS.with(|l| l.borrow().contains(n));
-    t == "∅" || digits::is(t) || matches!(t, "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ") || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
+    t == "∅" || digits::is(t) || matches!(t, "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ") || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || product(t) || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
+}
+
+/// 集合どうしの直積 `U×V` か（ベクトルの外積 a×b は違う）
+fn product(t: &str) -> bool {
+    let parts = split(t, |c| c == '×');
+    parts.len() > 1 && parts.iter().all(|p| sure_set(p) || settled(p) || name_of(p).is_some_and(|n| is_set(&n)))
+}
+
+/// 条件の中で、集合の集合を動く文字 `U∈T`・`U⊆X` の名前
+fn moving_sets(cond: &str) -> Vec<String> {
+    read::conjuncts(cond).iter().filter_map(|p| match outside(p, |c| matches!(c, '∈' | '⊆' | '⊂')).as_slice() {
+        [(k, c)] if *c != '∈' || is_family(&p[k + c.len_utf8()..]) => name_of(&p[..*k]),
+        _ => None,
+    }).collect()
 }
 
 /// 文が、集合の集合か（集合の位置の文の形から）
@@ -293,7 +323,7 @@ fn is_family(text: &str) -> bool {
     if ops.len() > 1 {
         return ops.iter().any(|o| is_family(o));
     }
-    if power(t).is_some() || digits::is(t) || from_algebra(t) || name_of(t).is_some_and(|n| is_family_name(&n)) {
+    if super::finite_topology::tops_of(t).is_some() || power(t).is_some() || digits::is(t) || from_algebra(t) || name_of(t).is_some_and(|n| is_family_name(&n)) {
         return true;
     }
     if numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || t.strip_prefix("@bigcup").is_some_and(numerals::endless) {
@@ -311,7 +341,7 @@ fn is_family(text: &str) -> bool {
             if let [(k, c)] = outside(head, |c| matches!(c, '∈' | '⊆' | '⊂')).as_slice() {
                 return *c != '∈' || is_family(&head[k + c.len_utf8()..]);
             }
-            sure_set(head) || read::conjuncts(cond).iter().any(|p| match outside(p, |c| matches!(c, '∈' | '⊆' | '⊂')).as_slice() {
+            sure_set(head) || head.contains('×') && with_letters(&moving_sets(cond), || product(head)) || read::conjuncts(cond).iter().any(|p| match outside(p, |c| matches!(c, '∈' | '⊆' | '⊂')).as_slice() {
                 [(k, c)] => p[..*k].trim() == *head && (*c != '∈' || is_family(&p[k + c.len_utf8()..])),
                 _ => false,
             })
@@ -322,7 +352,7 @@ fn is_family(text: &str) -> bool {
 
 /// 全部の行・式で呼ばれるので、字の並びだけで早く返す: 集合の集合が出てくるかもしれない文か
 fn maybe(text: &str) -> bool {
-    text.contains("_P}") || text.contains(super::quotient::FINITE) || text.contains("{ideals}") || text.contains("filters}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) || text.contains(|c: char| c.is_ascii_digit()) && digits::on() || made(text)
+    text.contains("_P}") || text.contains(super::quotient::FINITE) || text.contains("{Top}") || text.contains("{ideals}") || text.contains("filters}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) || text.contains(|c: char| c.is_ascii_digit()) && digits::on() || made(text)
 }
 
 /// 集合の集合を返す自作の定義を呼んでいるかもしれない文か（`p(1,2)=p(2,1)`）
@@ -617,7 +647,7 @@ fn logical(row: &Row, text: &str) -> Result<Shaped, String> {
 
 /// 定義の行 `F=⦃∅,⦃0⦄⦄`・`Q={cal_P}(A)`・段の行 `v_(n+1)=v_(n)∪⦃v_(n)⦄`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    if !line.contains(['∅', '⦃', '⊆']) && !line.contains(super::quotient::FINITE) && !line.contains("{ideals}") && !line.contains("filters}") && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
+    if !line.contains(['∅', '⦃', '⊆']) && !line.contains(super::quotient::FINITE) && !line.contains("{Top}") && !line.contains("{ideals}") && !line.contains("filters}") && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
         return None;
     }
     let found = known.claims.iter().filter(|c| c.label == LABEL).map(|c| c.name().to_string()).collect::<Vec<_>>();
@@ -658,6 +688,13 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
 // 個数
 // ---------------------------------------------------------------------------
 
+/// `{Top}(X)` で始まる文の、その後ろ
+fn tops_rest(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("{Top}")?.trim_start();
+    let end = matching(rest).filter(|_| rest.starts_with('('))?;
+    super::finite_topology::tops_of(&text[..text.len() - rest.len() + end + 1]).map(|_| &rest[end + 1..])
+}
+
 /// 式の文の中の、集合の集合の個数 `abs({cal_P}(A))`・`{count}(F)`・`{count} {cal_P}(A)` を、命令 `@setcount(…)` に替えた文（無ければ None）。
 /// 解析器の字句の頭で呼ぶので、値の計算・定義・主張のどこに書いても同じ値になる
 pub(crate) fn counted(text: &str) -> Option<String> {
@@ -673,7 +710,7 @@ pub(crate) fn counted(text: &str) -> Option<String> {
         let found = if after.starts_with('(') {
             matching(after).map(|end| (after[1..end].trim(), &after[end + 1..]))
         } else {
-            power_head(after).map(|p| p.1).or_else(|| super::set_algebra::family_rest(after)).map(|r| (after[..after.len() - r.len()].trim(), r))
+            power_head(after).map(|p| p.1).or_else(|| tops_rest(after)).or_else(|| super::set_algebra::family_rest(after)).map(|r| (after[..after.len() - r.len()].trim(), r))
         };
         match found.filter(|(inner, _)| is_family(inner) || super::mappings::functions::is(inner)) {
             Some((inner, r)) => {

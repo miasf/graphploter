@@ -14,7 +14,7 @@
 | ST3 写像の宣言・写像の集まり・像と逆像 | 済み（2026-12-25。5 章） | ST1 |
 | ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
 | ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
-| ST6 有限の位相 | まだ | ST1・ST3 |
+| ST6 有限の位相 | 済み（2026-12-25、`core/src/views/finite_topology.rs`・`tests/finite_topology.rs`。記録は 5 章）。残り: 写像の表 $f(a)=1$（ST1）と宣言だけの写像 $f:X\to Y$（ST3）を受ける口 | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | まだ | ST4 |
 | ST8 環・体・加群 | まだ | ST4 |
 | ST9 無限の側（入れ子の共通部分・直積・$p$ 進の絶対値・順序数） | まだ | ST2 |
@@ -113,3 +113,29 @@
 
 **手元で見る式**: `X=\{1,2,3\}`・`Y=\{0,1\}`・`f(x)=x\bmod2`・`f\colon X\to Y`、`Y^X`、`f\colon[0,\infty)\to[0,\infty)`、`A_i=[i,i+1)`・`I=\{1,2,3\}`・`i\ne j\Rightarrow A_i\cap A_j=\varnothing`
 
+### ST6 有限の位相（2026-12-25）
+
+**作ったもの**
+
+- 空間の行 $(X,T)$・$S=(X,T)$。台と族は別の行の名前でもよい。3 つの公理を反例つきで。足りない集合は破線で出し、ボタンで $T$ の行に足す（`Act::PutMember`、`web/src/lib/views/putMember.ts`）
+- $T$ の中の閉包・内部・境界・外部・導集合。文字の無い所は点の番号のビットで計算した有限集合に、∀ などで束縛した文字の入る所は定義の式 $X\setminus\bigcup\{U\in T\mid U\cap A=\varnothing\}$ に直す
+  （`settle`。定義の表ができた後の段）。2 つは別の計算なので、対のテストで照らし合わせられる
+- 添字の無い $\overline A$・$A^\circ$・$\partial A$・$A'$ は、空間の行が 1 つで $A\subseteq X$ のときだけ $T$ の中。数直線の無限集合の行がある一覧・空間の行が 2 つある一覧では $\mathbb R$ のままで、そう書く。文字の元なら $\mathbb R$ では読めないので断る
+- 特殊化順序の行、連結・連結成分・$T_0$・$T_1$・ハウスドルフ・コンパクト、$\operatorname{top}_X(B)$、写像の連続と同相、有限集合の中の逆像、$\operatorname{Top}(X)$（4 個の点まで。5 個からは候補の数 $2^{30}$ を言って断る）
+- 集合の集合の読みを広げた: 開集合を動く条件で選んだ元の集合、$\{\bigcup C\mid C\subseteq B\}$、$\{U\times V\mid U\in S,V\in T\}$
+
+**計画・指示との違い**
+
+- 前は $\operatorname{cl}_T$・$\operatorname{int}_T$ を様相の段（`views/modal/notation.rs`）が定義の式に直していた（族が位相でなくても答えていた）。その書き直しは外し、この段に一本化した
+- 値が数・点だけの $\bigcup$・$\bigcap$ の行の種類の文は「集合の集合」から「有限集合」になった
+- $\operatorname{top}$・$\operatorname{Top}$・$\operatorname{der}$ は、この画面だけの名前。定義のままの行と同じ答えになるテストを置いた
+- 図を押して変わるのは、行 $A=\dots$ の中身でなく、空間の行の図の中の $A$（⚙ の値 `topflip`）。ほかの行へは「閉包の行を足す」ボタンで渡す
+- 構造の行として前から読めていた $T=(\{1,2,3\},O)$ の図は、囲みのまま。ボタンで段の図に替えられる
+
+**足りない口**: 定義域だけを宣言した $f:X\to Y$（ST3）は、まだ見ていない。定義域は、写像の行 $f:(X,S)\to(Y,T)$ → 逆像が入るかを聞いた族 $f^{-1}(U)\in S$ の台 → 1 つだけの空間の行、の順に決める
+
+**手元で見る式**: $X=\{1,2,3\}$・$T=\{\varnothing,\{1\},\{1,2\},X\}$・$A=\{2\}$ の下に $(X,T)$・$\overline A$・$\operatorname{cl}_T(A)$・$\forall M\subseteq X\ \operatorname{cl}_T(M)=M$・$\operatorname{Top}(X)$
+
+**測った数**: core は 5073 + 598 個（nextest、fasttest）のうち 5668 個が通った。落ちた 3 個（`form_regions` の `a_hole_is_left_the_other_way`、`residue_sets` の `subsets_and_sizes`・`units`）と、
+web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の版でも同じ所で落ちる。サンプルの 1978 行は、`row_digest` で変更の前後に違いが無い（同じ版を 2 回流しても揺れる 33 行を除く）。
+始めに開いて 1 行 5〜50 ms（クラウドの 4 個の CPU）。4 個の点の `Top(X)` は候補 16384 個を調べる
