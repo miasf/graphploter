@@ -35,6 +35,8 @@ use std::rc::Rc;
 
 pub(crate) mod cycles;
 mod double_contour;
+pub(crate) mod lattice;
+mod tails;
 pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
@@ -3158,12 +3160,20 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     }
     let defs = current();
     let mut x = Expander::new(&defs, params);
+    let told = NOTES.with(|n| n.borrow().iter().any(|n| n == tails::NOTE));
     let out = match x.val(e)? {
         Val::S(s) => s,
         Val::Fn { arity, body } => x.at_coordinates(e, arity, &body).ok_or_else(|| fn_as_value_error(e))?,
     };
     if out.node_count() > MAX_NODES {
         return Err("式が大きくなりすぎます（関数の入れ子・Σ の項の数を減らしてください）".into());
+    }
+    if !has(&out, &tails::is_tail) {
+        return Ok(out);
+    }
+    let out = tails::closed(&out, &defs, params);
+    if !told && !has(&out, &tails::is_tail) {
+        NOTES.with(|n| n.borrow_mut().retain(|n| n != tails::NOTE));
     }
     Ok(out)
 }
@@ -5324,6 +5334,18 @@ impl<'a> Expander<'a> {
                         }
                     }
                 }
+                // a² + b² ≤ 4・|a + bi| ≤ 2 からの範囲（文書 44）
+                if l.iter().chain(&h).any(|v| !v.is_finite()) {
+                    for (k, (p, q)) in lattice::ranges(self, vars, c).unwrap_or_default().into_iter().enumerate() {
+                        (l[k], h[k]) = (l[k].max(p), h[k].min(q));
+                    }
+                }
+                // a + b = 4・ab ≤ 6（a, b ≥ 0 か 1）からの上の端
+                if h.iter().any(|v| !v.is_finite()) {
+                    for (k, q) in lattice::ceilings(self, vars, &l, c).into_iter().enumerate() {
+                        h[k] = h[k].min(q);
+                    }
+                }
                 for (k, v) in vars.iter().enumerate() {
                     if !l[k].is_finite() || !h[k].is_finite() {
                         return Err(format!("Σ・Π の添字 {v} の範囲を、1 ≤ {v} ≤ 10 や {v} ∈ {{1, 2, 3}} のように書いてください"));
@@ -5442,6 +5464,10 @@ impl<'a> Expander<'a> {
     /// 集合の上の総和・総積 `@sumset(n; 条件) 項`
     fn set_sum(&mut self, sum: bool, args: &[Expr]) -> Result<Expr, String> {
         let sym = if sum { "Σ" } else { "Π" };
+        // Σ_{z ∈ {1, i, −1, −i}}・Σ_{zⁿ = 1}（文書 44 の CN5）
+        if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
+            return self.scalar(&e);
+        }
         // Σ_{p ∈ A} の番号が点（文書 30 の NX2）
         let points = crate::views::point_letters::sum_arguments(args);
         let args = points.as_deref().unwrap_or(args);
@@ -5523,22 +5549,33 @@ impl<'a> Expander<'a> {
         if let Some(k) = free.iter().find(|n| is_argument(n)) {
             return Err(format!("{sym} の範囲の '{k}' は、引数に数を入れてから決まります"));
         }
-        let [v] = names else { return Ok(None) };
+        let [v, ..] = names else { return Ok(None) };
         let Ok(clauses) = crate::logic::clauses(cond, names, &|n: &str| set_def(n)) else { return Ok(None) };
         let [clause] = clauses.as_slice() else { return Ok(None) };
         let mut lits = Vec::with_capacity(clause.len());
         let mut moving = false;
         for lit in clause {
             let (Ok(l), Ok(r)) = (self.scalar(&lit.l), self.scalar(&lit.r)) else { return Ok(None) };
-            moving |= [&l, &r].iter().any(|e| !self.free_names(e, v).is_empty());
+            moving |= [&l, &r].iter().any(|e| self.free_names(e, v).iter().any(|n| !names.contains(n)));
             lits.push(crate::logic::Lit { l, op: lit.op, r });
         }
         if !moving {
             return Ok(None);
         }
-        let prime = |l: &crate::logic::Lit| prime_literal(&l.l, l.op, &l.r, v);
-        let Some(shape) = crate::pointwise::ranged::read(sum, lits, v, &prime) else { return Ok(None) };
-        self.ranged_node(&shape, v, body).map(Some)
+        let (bounds, whole) = lattice::moving(self, names, &lits);
+        // 添字 2 つ以上 $\sum_{a^2+b^2=x}$ は、外の添字から順に入れ子にする。条件は、使う添字が全部決まる所で確かめる
+        let mut body = body.clone();
+        for (k, v) in names.iter().enumerate().rev() {
+            let own = lits.iter().filter(|l| [&l.l, &l.r].iter().any(|e| e.uses_var(v)) && !names[k + 1..].iter().any(|w| l.l.uses_var(w) || l.r.uses_var(w)));
+            let prime = |l: &crate::logic::Lit| prime_literal(&l.l, l.op, &l.r, v);
+            let Some(mut shape) = crate::pointwise::ranged::read(sum, own.chain(&bounds[k]).cloned().collect(), v, &prime) else { return Ok(None) };
+            if names.len() > 1 && shape.endless() {
+                return Ok(None);
+            }
+            shape.whole.extend(whole.iter().filter(|_| k == 0).cloned());
+            body = self.ranged_node(&shape, v, &body)?;
+        }
+        Ok(Some(body))
     }
 
     /// 添字の集合の形（文書 19 の EL14・D23）。上の端の書かれていない 1 つの添字で、条件が「下の端」と「mod(k, q) = r」（1 つまで）だけなら
@@ -7187,7 +7224,7 @@ impl<'a> Expander<'a> {
             // 確かめられないときは、理由を言う今までの道へ
             return Ok((out[0].re.is_finite() && out[0].im.is_finite()).then(|| complex_constant(out[0])));
         }
-        add_note("端が ∞ の複素数の積分は、点ごとに積んだ近似です。誤差を確かめられない点は、値を出さずに描きません");
+        add_note(tails::NOTE);
         Ok(Some(whole))
     }
 

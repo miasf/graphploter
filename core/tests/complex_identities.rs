@@ -40,7 +40,7 @@ fn identities_in_real_letters() {
     // 主値の枝で違う・成り立つ値もある式・式の計算では決まらない式
     assert!(kind(&[], "ln(e^(it))=it").contains("（偽）"));
     assert!(kind(&[], "e^(it)=1").starts_with("いつでも成り立つ式ではありません（偽）"));
-    assert!(kind(&[], "abs(1+e^(it))=2 abs(cos(t/2))").starts_with("調べた"));
+    assert!(kind(&[], "abs(1+e^(it))=2 abs(cos(t/2))").contains("（真）"));
     assert!(kind(&[], "abs(re^(i theta))=r").contains("r > 0"));
 }
 
@@ -156,4 +156,139 @@ fn curves_in_other_letters() {
     // 数直線の区間の和の名前は、今までどおり実の積分
     let union = kind(&["C=([0,1]∪[2,3])"], "@intset(C; {d_w})(w^(2))=6");
     assert!(union.contains("（偽）") && union.contains("6.666"), "{union}");
+}
+
+fn pairs(list: &[(&[&str], &str, &str)]) {
+    for (defs, yes, no) in list {
+        assert!(kind(defs, yes).contains("（真）"), "{defs:?} {yes}: {}", kind(defs, yes));
+        assert!(kind(defs, no).contains("（偽）"), "{defs:?} {no}: {}", kind(defs, no));
+    }
+}
+
+/// フーリエ変換・ラプラス変換の等式を、文字のまま（`core/src/exact/fourier.rs`）
+#[test]
+fn transforms_in_letters() {
+    pairs(&[
+        (&[], "@int(x,-∞,∞)(e^(-x^(2))e^(-ikx))=sqrt(pi)e^(-k^(2)/4)", "@int(x,-∞,∞)(e^(-x^(2))e^(-ikx))=sqrt(pi)e^(-k^(2)/2)"),
+        (&[], "@int(x,-∞,∞)(e^(-abs(x))e^(-ikx))=2/(1+k^(2))", "@int(x,-∞,∞)(e^(-abs(x))e^(-ikx))=1/(1+k^(2))"),
+        (&[], "@int(x,-∞,∞)(xe^(-x^(2)) sin(kx))=(sqrt(pi)/2)k e^(-k^(2)/4)", "@int(x,-∞,∞)(xe^(-x^(2)) sin(kx))=(sqrt(pi)/2)e^(-k^(2)/4)"),
+        (&[], "(1/sqrt(2 pi)) @int(x,-∞,∞)(e^(-x^(2)/2)e^(-ikx))=e^(-k^(2)/2)", "(1/sqrt(2 pi)) @int(x,-∞,∞)(e^(-x^(2)/2)e^(-ikx))=e^(-k^(2))"),
+        (&[], "@int(x,-1,1)(e^(-ikx))=(2 sin k)/k", "@int(x,-1,1)(e^(-ikx))=(2 cos k)/k"),
+        // 分母が 2 次式の分数（$\pi e^{-|k|}$ の形）
+        (&[], "@int(x,-∞,∞)(e^(-ikx)/(1+x^(2)))=pi e^(-abs(k))", "@int(x,-∞,∞)(e^(-ikx)/(1+x^(2)))=2 pi e^(-abs(k))"),
+        (&[], "@int(x,-∞,∞)(cos(kx)/(x^(2)+1)^(2))=(pi/2)(1+abs(k))e^(-abs(k))", "@int(x,-∞,∞)(cos(kx)/(x^(2)+1)^(2))=(pi/2)e^(-abs(k))"),
+        (&[], "@int(x,-∞,∞)(e^(ikx)/(x^(2)+2x+5))=(pi/2)e^(-ik-2 abs(k))", "@int(x,-∞,∞)(e^(ikx)/(x^(2)+2x+5))=(pi/2)e^(ik-2 abs(k))"),
+        // 数を入れた値も、厳密に
+        (&[], "@int(x,-∞,∞)(e^(-x^(2))e^(-3ix))=sqrt(pi)e^(-9/4)", "@int(x,-∞,∞)(e^(-x^(2))e^(-3ix))=sqrt(pi)e^(-3/4)"),
+        (&["F(k)=@int(x,-∞,∞)(e^(-x^(2))e^(-ikx))"], "F(2)=sqrt(pi)e^(-1)", "F(2)=sqrt(pi)e^(-2)"),
+    ]);
+    // 収束する範囲・文字が正のときだけの等式
+    for (row, range) in [
+        ("@int(x,-∞,∞)(e^(-ax^(2)+bx))=sqrt(pi/a)e^(b^(2)/(4a))", "a > 0 のとき成り立つ（真）"),
+        ("@int(x,-∞,∞)(e^(-a abs(x))e^(-ikx))=(2a)/(a^(2)+k^(2))", "a > 0 のとき成り立つ（真）"),
+        ("@int(t,0,∞)(e^(-st) cos(at))=s/(s^(2)+a^(2))", "s > 0 のとき成り立つ（真）"),
+        ("@int(x,-∞,∞)(cos(kx)/(x^(2)+a^(2)))=(pi/a)e^(-a abs(k))", "a > 0 のとき成り立つ（真）"),
+        ("@int(x,-∞,∞)(e^(-ikx)/(1+x^(2)))=pi e^(-k)", "k > 0 のとき成り立つ（真）"),
+        ("@int(x,-∞,∞)((1/(sqrt(2 pi) sigma))e^(-x^(2)/(2 sigma^(2))))=1", "σ > 0 のとき成り立つ（真）"),
+    ] {
+        assert!(kind(&[], row).contains(range), "{row}: {}", kind(&[], row));
+    }
+    assert!(kind(&[], "@int(t,0,∞)(e^(-st) cos(at))=a/(s^(2)+a^(2))").contains("（偽）"));
+}
+
+/// 定義で書いたフーリエ変換のグラフは、文字のまま計算した式で描く（点ごとに積むと 10 秒ほどかかった）
+#[test]
+fn transforms_are_drawn_from_the_formula() {
+    for (body, at_one) in [
+        ("e^(-x^(2))e^(-ikx)", std::f64::consts::PI.sqrt() * (-0.25f64).exp()),
+        ("e^(-abs(x))e^(-ikx)", 1.0),
+        ("e^(-ikx)/(1+x^(2))", std::f64::consts::PI * (-1.0f64).exp()),
+    ] {
+        let def = format!("F(k)=@int(x,-∞,∞)({body})");
+        let v = value(&[&def], "F(1)");
+        assert!((v[0] - at_one).abs() < 1e-9, "{body}: {v:?}");
+        // 近似の注記が付かない = 式で描いている
+        assert_eq!(kind(&[&def], "y=F(x)"), "y = f(x, z)", "{body}");
+    }
+    // 収束しない所のある積分は、式にしない（|Im k| < 1 でだけ収束する式に、2i を入れない）
+    let ctx = Sets::new().def("F(k)=@int(x,-∞,∞)(e^(-abs(x))e^(-ikx))");
+    assert!(ctx.read("F(2i)").map_or(true, |k| !k.contains("（真）")));
+    assert!(!kind(&["F(k)=@int(x,-∞,∞)(e^(-abs(x))e^(-ikx))"], "F(2i)=-2/3").contains("（真）"));
+}
+
+/// 式の値の条件で決まる番号の和（$\sum_{a+b=n}$・$\sum_{ab\le n}$）と、格子の点の個数
+#[test]
+fn sums_with_conditions_on_expressions() {
+    let r = &["r(n)=@sumset((a,b); a^(2)+b^(2)=n) 1"][..];
+    pairs(&[
+        (&[], "@sumset((a,b); a+b=4,a>=0,b>=0) ab=10", "@sumset((a,b); a+b=4,a>=0,b>=0) ab=9"),
+        (&[], "@sumset((a,b,c); a+b+c=4,a>=1,b>=1,c>=1) abc=6", "@sumset((a,b,c); a+b+c=4,a>=1,b>=1,c>=1) abc=3"),
+        (&[], "@sumset((a,b); ab<=6,a>=1,b>=1) 1=14", "@sumset((a,b); ab<=6,a>=1,b>=1) 1=13"),
+        (&[], "@sumset((a,b); 2a+3b=12,a>=0,b>=0) 1=3", "@sumset((a,b); 2a+3b=12,a>=0,b>=0) 1=4"),
+        (r, "r(25)=12", "r(25)=8"),
+        (r, "@sum(n,0,25) r(n)=81", "@sum(n,0,25) r(n)=80"),
+        (&["f(n)=@sumset(z; z∈ℤ @gauss(i) , abs(z)<=n) 1"], "f(2)=13", "f(2)=12"),
+        (&["f(n)=@sumset(k; k∈2ℤ, abs(k)<=n) k^(2)"], "f(4)=40", "f(4)=30"),
+        (&[], "abs( ⦃a+bi∣a,b∈ℤ, abs((a+bi))^(2)=25⦄)=12", "abs( ⦃a+bi∣a,b∈ℤ, abs((a+bi))^(2)=25⦄)=8"),
+        (&[], "abs( ⦃a+bi∣a,b∈ℤ, abs((a+bi))<=2⦄)=13", "abs( ⦃a+bi∣a,b∈ℤ, abs((a+bi))<=2⦄)=12"),
+    ]);
+    // 範囲に座標の入る和（点ごとに計算したグラフ）を、積分で確かめる: 階段の面積
+    for (row, area) in [
+        ("@int(x,0,10)(@sumset(k; k^(2)<=x,k>=1) 1)", 9.0 + 6.0 + 1.0),
+        ("@int(x,0,5)(@sumset((a,b); 1<=a<=x,1<=b<=x) 1)", 1.0 + 4.0 + 9.0 + 16.0),
+        ("@int(x,0,3)(@sumset((a,b); a^(2)+b^(2)<=x) 1)", 1.0 + 5.0 + 9.0),
+        ("@int(x,0,4)(@sumset((a,b); a+b<=x,a>=0,b>=0) 1)", 1.0 + 3.0 + 6.0 + 10.0),
+    ] {
+        let v = value(&[], row)[0];
+        assert!((v - area).abs() < 1e-3, "{row}: {v}");
+    }
+    for row in ["y=@sumset((a,b); a^(2)+b^(2)=x) 1", "y=@sumset((a,b); a+b=x,a>=0,b>=0) ab"] {
+        assert!(kind(&[], row).starts_with("整数の点"), "{row}: {}", kind(&[], row));
+    }
+    // 下の端が決まらない和は、決めつけない
+    for row in ["@sumset((i,j); i+j=5) ij", "@sumset((a,b); ab=6,a>=0,b>=0) 1", "@sumset((a,b); a-b=2,a>=0,b>=0) 1"] {
+        assert!(kind(&[], row).contains("範囲を"), "{row}: {}", kind(&[], row));
+    }
+}
+
+/// 複素数・格子の点を動く和と積
+#[test]
+fn sums_over_complex_numbers() {
+    let g = &["G=⦃1,i,-1,-i⦄"][..];
+    pairs(&[
+        (&[], "@sumset(z; z∈⦃1,i,-1,-i⦄) z^(2)=0", "@sumset(z; z∈⦃1,i,-1,-i⦄) z^(2)=1"),
+        // 同じ要素は 1 回だけ
+        (&[], "@sumset(z; z∈⦃1,i,i⦄) z=1+i", "@sumset(z; z∈⦃1,i,i⦄) z=1+2i"),
+        (g, "@prodset(z; z∈G) (2-z)=15", "@prodset(z; z∈G) (2-z)=17"),
+        (&[], "@sumset(z; z^(6)=1) z=0", "@sumset(z; z^(6)=1) z=1"),
+        (&[], "@prodset(z; z^(5)=1) (2-z)=31", "@prodset(z; z^(5)=1) (2-z)=33"),
+        (&[], "@sumset((a,b); a,b∈ℤ,a^(2)+b^(2)<=4) 1=13", "@sumset((a,b); a,b∈ℤ,a^(2)+b^(2)<=4) 1=12"),
+        (&[], "@sumset((a,b); a,b∈ℤ,a^(2)+ab+b^(2)=7) 1=12", "@sumset((a,b); a,b∈ℤ,a^(2)+ab+b^(2)=7) 1=6"),
+        (&[], "@sumset((a,b); a,b∈ℤ,abs(a+bi)<=2) abs(a+bi)^(2)=28", "@sumset((a,b); a,b∈ℤ,abs(a+bi)<=2) abs(a+bi)^(2)=48"),
+        (&["G=ℤ @gauss(i)"], "@sumset(z; z∈G,abs(z)<=2) abs(z)^(2)=28", "@sumset(z; z∈G,abs(z)<=2) abs(z)^(2)=48"),
+        (&[], "@sumset(z; z∈ℤ @gauss(i),z conj(z)=5) 1=8", "@sumset(z; z∈ℤ @gauss(i),z conj(z)=5) 1=4"),
+        (&[], "@sum(k,-n,n) k=0", "@sum(k,-n,n) k=1"),
+    ]);
+    // 点を並べた集合の和は、今までどおり点
+    let v = value(&["A=⦃(1,2),(3,4)⦄"], "@sumset(p; p∈A) p");
+    assert!((v[0] - 4.0).abs() < 1e-12, "{v:?}");
+    // 正定値でない式からは、範囲が決まらない
+    assert!(kind(&[], "@sumset((a,b); a,b∈ℤ,a^(2)-b^(2)<=4) 1").contains("範囲を"));
+}
+
+/// 座標と同じ名前の関数 z(t)・x(t) の値と導関数
+#[test]
+fn functions_named_like_coordinates() {
+    let (z, x) = (&["z(t)=e^(it)"][..], &["x(t)=cos t"][..]);
+    pairs(&[
+        (z, "abs(z')=1", "abs(z')=2"),
+        (z, "z'=iz(t)", "z'=2iz(t)"),
+        (x, "x(0)=1", "x(0)=2"),
+        (x, "x(pi)=-1", "x(pi)=1"),
+        (&["f(t)=t^(2)"], "f'(t)=2t", "f'(t)=3t"),
+        (&[], "(x^(n))'=n x^(n-1)", "(x^(n))'=x^(n-1)"),
+        (&[], "(sin(ax))'=a cos(ax)", "(sin(ax))'=cos(ax)"),
+    ]);
+    // 微分方程式と読める行は、解曲線のまま
+    assert!(kind(x, "x''=-x").contains("微分方程式"));
 }

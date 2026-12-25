@@ -858,13 +858,16 @@ impl Report {
         for (g, v) in &self.partial {
             out.extend([g.re, g.im, v.re, v.im]);
         }
+        // 0 の点が −3.9e−31 と出ないように、経路の大きさに比べて桁落ちの分しか無い成分は 0
+        let size = self.path.iter().map(|z| z.norm()).fold(0.0, f64::max);
+        let clean = |v: f64| if v.abs() <= 1e-13 * size { 0.0 } else { v };
         for m in &self.marks {
             let order = match m.s.kind {
                 SingularKind::Pole(k) => k as f64,
                 SingularKind::Other => 0.0,
             };
             let (rr, ri) = m.residue.map_or((f64::NAN, f64::NAN), |r| (r.re, r.im));
-            out.extend([m.s.z.re, m.s.z.im, order, rr, ri, m.index.map_or(f64::NAN, |k| k as f64)]);
+            out.extend([clean(m.s.z.re), clean(m.s.z.im), order, rr, ri, m.index.map_or(f64::NAN, |k| k as f64)]);
         }
         out
     }

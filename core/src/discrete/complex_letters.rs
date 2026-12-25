@@ -32,7 +32,7 @@ const NUMBERS: [&str; 5] = ["n", "k", "m", "j", "l"];
 pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let params = row.params;
     let definition = |e: &Expr| match e {
-        Expr::Apply { args, .. } => args.iter().all(|a| matches!(a, Expr::Var(_))),
+        Expr::Apply { primes: 0, args, .. } => args.iter().all(|a| matches!(a, Expr::Var(_))),
         e => is_head(e),
     };
     // u^T・A^H・A^t の肩の字は、転置の印
@@ -55,7 +55,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     let complex = sides.iter().any(|e| uses_i(e, 0));
     let angles = free.iter().all(|n| ANGLES.contains(&n.as_str()));
-    let shared = free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
+    // 定義した関数の導関数のある式（$x''+x=0$）は、t の方程式でなく、どの t でも成り立つかの文
+    let moving = sides.iter().any(differentiated);
+    let shared = moving || free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
 
     let title = |n: &String| crate::expand::screen_name(n).to_string();
     let (mut good, mut broken) = (0, None);
@@ -80,7 +82,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     if let Some((at, a, b)) = broken {
         let fixed = sides.len() == 2 && gaps.iter().all(|g| (g - gaps[0]).norm() <= 1e-9 * (1.0 + gaps[0].norm()));
-        if !(complex || angles) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
+        if !(complex || angles || moving) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
             return None;
         }
         crate::views::note_sliders(row.source, params);
@@ -90,7 +92,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         return Some(Shaped::Scene(Scene::new(format!("{head}。反例: {when} のとき、左辺 {}・右辺 {}", complex_text(a), complex_text(b)))));
     }
     let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &whole(&free), params) || same(&p[0], &p[1], &free, params));
-    if !proved && !(complex || angles) {
+    if !proved && !(complex || angles || moving) {
         return None;
     }
     crate::views::note_sliders(row.source, params);
@@ -144,6 +146,16 @@ fn whole(free: &[String]) -> Vec<String> {
 }
 
 /// 値（複素数）と、数値の手続きを通ったか
+/// 定義した関数の導関数 $x'(t)$ があるか
+fn differentiated(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Apply { primes, args, .. } if *primes > 0 && args.iter().all(|a| matches!(a, Expr::Var(_)))));
+        None
+    });
+    found.get()
+}
+
 fn value(e: &Expr, params: &Params) -> Option<(C, bool)> {
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
@@ -157,7 +169,7 @@ fn value(e: &Expr, params: &Params) -> Option<(C, bool)> {
     out.map(|v| (v, rough))
 }
 
-fn complex_text(v: C) -> String {
+pub(crate) fn complex_text(v: C) -> String {
     let tiny = |x: f64| x.abs() <= 1e-12 * (1.0 + v.norm());
     match (tiny(v.re), tiny(v.im)) {
         (_, true) => shown(if tiny(v.re) { 0.0 } else { v.re }),

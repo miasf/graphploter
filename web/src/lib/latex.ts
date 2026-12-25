@@ -1329,6 +1329,8 @@ class Converter {
   private bareFrom = -1
   /** 直前の ⋃・⋂ の添字（\bigcup_{r>0}\bigcap_{r<t} の内側で動く文字を決める） */
   private outerIndex: string | undefined
+  /** 前の Σ・Π の添字（入れ子の内側の条件 a² + b² = n の a が、外の添字かを見る） */
+  private readonly sumIndices = new Set<string>()
 
   private toks: Token[]
 
@@ -3626,8 +3628,12 @@ class Converter {
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
-          const cond = indexConditions(lo.trim(), sym, big)
-          const several = rangedIndices(cond)
+          const plain = indexConditions(lo.trim(), sym, big)
+          const several = rangedIndices(plain)
+          const solved = big || several.length > 0 ? null : solvedIndices(plain)
+          const cond = solved?.cond ?? plain
+          const inner = solved?.names.filter((n) => !this.sumIndices.has(n)) ?? []
+          if (solved && inner.length > 0) solved.names = inner
           // 名前を並べた \sum_{i,j\in S} は、組の添字 @sumset((i,j); i,j∈S)（名前ごとの ∈ は計算エンジンが開く。2026-12-08 の AB2a）
           const listed = cond.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[∈∉]/)?.[1].split(',').map((n) => n.trim())
           const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
@@ -3647,6 +3653,7 @@ class Converter {
             (pair && pair[1] === this.outerIndex && pair[2] !== this.outerIndex ? pair[2] : undefined) ??
             (listed && new Set(listed).size === listed.length ? `(${listed.join(',')})` : undefined) ??
             (several.length > 0 ? `(${several.join(',')})` : undefined) ??
+            (solved ? (solved.names.length > 1 ? `(${solved.names.join(',')})` : solved.names[0]) : undefined) ??
             cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣⊆⊂⊊]/)?.[1] ??
             // 空でない部分集合を動く和 \sum_{\emptyset\ne J\subseteq S}（文書 21 の RD14。計算エンジンが部分集合を並べる）
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
@@ -3658,6 +3665,8 @@ class Converter {
             (big ? (cond.match(/^\s*(\{\w+\})\s*(?:∈|<=|<|>=|>)/) ?? cond.match(/^[^,]*?(?:<=|<|>=|>)\s*(\{\w+\})\s*(?:<=|<|>=|>)/))?.[1] : undefined) ??
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
+            // 1 の n 乗根を動く \sum_{z^n=1}（文書 44）
+            (big ? undefined : cond.match(/^\s*([A-Za-z])\^\([^=]*\)\s*=\s*1\s*$/)?.[1]) ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
             cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1] ??
             // 偶数・奇数が先の \sum_{k\text{ even},\,k\ge0}
@@ -3665,6 +3674,7 @@ class Converter {
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
           this.out += ` @${op}(${v}; ${cond}) `
           this.outerIndex = big ? v : undefined
+          if (!big) for (const n of v.replace(/[()\s]/g, '').split(',')) this.sumIndices.add(n)
           return
         }
         // 添字の無い \bigwedge V は、外積代数の全体（文書 40）。右が空間かどうかは、計算エンジンが見る
@@ -7077,6 +7087,61 @@ function rangedIndices(cond: string): string[] {
 }
 
 /**
+ * 式の値の条件で決まる添字（文書 44）: `a^(2)+b^(2)=n`・`a+b=n,a,b>=0`・`ab<=n,a,b>=1`・`k^(2)<=n`。最初の条件の、文字が 2 つ以上ある辺
+ * （無ければ、1 文字の式 k² ≤ n の側）の文字が添字で、反対の辺の文字 n は外の文字。並べた `a,b>=0` は 1 つずつに開く。
+ * 範囲が決まるかは計算エンジンが見る。1 文字の等式 x² = 4 は、整数を動くとは限らないので読まない
+ */
+function solvedIndices(cond: string): { names: string[]; cond: string } | null {
+  const lettersOf = (s: string): string[] | null => {
+    const out: string[] = []
+    // 添字の付いた文字・波括弧の名前・束縛のある式は、決めつけない
+    if (/[_{}@#]/.test(s)) return null
+    // gcd(m, n) = 1 の m・n は、範囲を決めない（どちらが外の文字かも、これだけでは分からない）
+    const plain = s.replace(/\babs(?=\s*\()/g, ' ').replace(/[A-Za-z]{2,}\s*\([^()]*\)/g, ' ')
+    for (const m of plain.matchAll(/[A-Za-z]+/g)) {
+      for (const c of m[0]) if (!out.includes(c)) out.push(c)
+    }
+    return out
+  }
+  // 途中に書いた 1<=a,b<=4 も、1<=a<=4,1<=b<=4 に（先頭のものは [`indexConditions`]）
+  const each = cond.replace(/([^,<>=≠]+)(<=|<)\s*([A-Za-z](?:\s*,\s*[A-Za-z])+)\s*(<=|<)([^,<>=≠]+)/g, (_, a, p, names, q, b) => names.split(',').map((n: string) => `${a}${p}${n.trim()}${q}${b}`).join(','))
+  const ranged = (p: string) => /^[^<>=≠]+(?:<=|<)\s*([A-Za-z])\s*(?:<=|<)[^<>=≠]+$/.exec(p.trim())?.[1]
+  const pieces = topCommas(each).map((s) => s.trim())
+  const listed = rangedIndices(each)
+  if (listed.length > 0) return { names: listed, cond: each }
+  // 範囲が先に書いてあれば、その文字が添字（1≤m≤n, gcd(m,n)=1 の n は外の文字）
+  if (ranged(pieces[0]) !== undefined) return null
+  // 名前を並べた条件 a,b>=0（a だけの片と b>=0）を 1 つずつに
+  const open: string[] = []
+  let waiting: string[] = []
+  for (const p of pieces) {
+    if (/^[A-Za-z]$/.test(p)) {
+      waiting.push(p)
+      continue
+    }
+    const tail = /^[A-Za-z]\s*((?:<=|>=|<|>|≠|∈).*)$/s.exec(p)?.[1]
+    if (waiting.length > 0 && tail === undefined) return null
+    open.push(...waiting.map((n) => `${n}${tail}`), p)
+    waiting = []
+  }
+  if (waiting.length > 0) return null
+  for (const p of open) {
+    if (/[∈∉∣⊆⊂⊊∧∨≠]/.test(p) || !/[<>=]/.test(p)) continue
+    const sides = p.split(/<=|>=|<|>|=/).map((s) => s.trim())
+    const letters = sides.map(lettersOf)
+    if (letters.some((l) => l === null)) return null
+    const rich = letters.filter((l) => l!.length > 1)
+    // 1 文字の式は k² ≤ n・2k ≤ n の形だけ
+    const lone = sides.length === 2 && /^[^=>]*<=?[^=>]*$/.test(p) && letters[0]!.length === 1 && /\^\(|^\d+\s*[A-Za-z]/.test(sides[0]) ? letters[0]! : null
+    const names = rich.length === 1 ? rich[0]! : rich.length === 0 ? lone : null
+    if (!names || (names.length === 1 && /^[xyzt]$/.test(names[0])) || letters.some((l) => l !== names && l!.some((n) => names.includes(n)))) continue
+    return { names, cond: open.join(',') }
+  }
+  const only = open.map(ranged).filter((n): n is string => n !== undefined)
+  return only.length === 1 ? { names: only, cond: open.join(',') } : null
+}
+
+/**
  * Σ・Π・⋃・⋂ の下付きの、素数と `\substack` の書き方（文書 19 の EL14・D22）を、今の条件の書き方に写したトークン。
  * 構造を写すだけで、意味（`\prod_p` の p を素数と読む慣習など）は計算エンジンが決める。当てはまる所が無ければ null（今のまま）
  * - `\substack{A\\B}` → `A, B`（行は「かつ」。\lim の下の \substack と同じ読み）
@@ -8222,12 +8287,13 @@ function shapeOf(k: number, n: number): string {
  * 式の中の積分を、出てきた順に分類する（入れ子の累次積分 ∫∫ … dx dy は 1 つにまとめる）。
  * regions は名前で書いた範囲（∬_D の D）の中身。書いている途中で読めない積分は飛ばす
  */
-export function integralKinds(latex: string, regions: Record<string, string> = REGIONS): IntegralKind[] {
+export function integralKinds(latex: string, regions: Record<string, string> = REGIONS, paths: Set<string> = new Set()): IntegralKind[] {
+  DEFINED_PATHS = paths
   // 積分の文字 ζ は、w に替えて調べ、説明を ζ に戻す（変換と同じ。[`zetaIntegral`]）
   if (/d\s*\\zeta(?![A-Za-z])/.test(latex) && !/(?<![\\A-Za-z])w/.test(latex)) {
     const plain = (s: string) => s.replace(/\\zeta(?![A-Za-z])/g, 'w ')
     const back = (s: string) => s.replace(/(?<![A-Za-z])(d?)w(?![A-Za-z])/g, '$1ζ')
-    return integralKinds(plain(latex), Object.fromEntries(Object.entries(regions).map(([k, v]) => [k, plain(v)]))).map((k) => ({ ...k, region: back(k.region), formula: back(k.formula) }))
+    return integralKinds(plain(latex), Object.fromEntries(Object.entries(regions).map(([k, v]) => [k, plain(v)])), paths).map((k) => ({ ...k, region: back(k.region), formula: back(k.formula) }))
   }
   if (!hasIntegral(latex)) return []
   let toks: Token[]
@@ -8628,6 +8694,11 @@ function plainText(ts: Token[]): string {
   return out.replace(/\s+/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')')
 }
 
+/** ほかの行で経路として決めた名前（C(t) = …・C = [0, 1, 1 + i]。[`integralKinds`] が入れる） */
+let DEFINED_PATHS: Set<string> = new Set()
+
+const emptyRegion = (set: string | undefined) => (set ?? '').trim() === '' || (set ?? '').includes('\\placeholder')
+
 /**
  * 複素積分の分類（文書 6 の Z1）。d の文字が z の 1 重の積分で、経路が複素数の経路の書き方（円 |z − a| = r・媒介変数 {e^{it} | …}・
  * 端が複素数・折れ線・名前で定義した経路）のときだけ。そうでなければ null（今までの分類）
@@ -8661,6 +8732,7 @@ function classifyComplex(head: { sub: Token[] | null; sup: Token[] | null }, spa
       path = `定義した経路 ${label}（${label}(t) = … の行。範囲は、その行の後ろか別の行の 0 ≤ t ≤ 1。無ければ 0 ≤ t ≤ 2π）`
     } else {
       const name = regionNameOf(sub)
+      if (name !== null && DEFINED_PATHS.has(name) && emptyRegion(regions[name])) path = `ほかの行の経路 ${regionLabel(name)}`
       if (name !== null) sub = tokenize((regions[name] ?? '').trim())
       const point = setPoint(stripParens(sub))
       const eq = splitTop(sub, (t) => t === '=')
@@ -8753,6 +8825,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
       if (new RegExp(`^(?:\\\\?[A-Za-z]+)(?:_\\w|_\\{\\w+\\})?(?:\\\\left)?\\(${name}(?:\\\\right)?\\)=`).test(joinToks(toks).replace(/\s+/g, ''))) {
         return { kind: '渡した集合の上の積分', region: `${regionLabel(name)} は、この行の関数に渡す集合（μ([0, 1]) のように使う）`, formula: '中身を、渡した集合の上で積む' }
       }
+      if (DEFINED_PATHS.has(name)) return { kind: '線積分', region: `ほかの行の経路 ${regionLabel(name)}`, formula: '経路の向きに沿って積む' }
       return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
     sub = tokenize(def)

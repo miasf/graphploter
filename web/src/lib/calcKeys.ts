@@ -490,7 +490,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('⇉', '#?\\rightrightarrows #?\\quad\\left(x\\in\\left[#?,#?\\right]\\right)', '一様収束 f_n ⇉ f（x ∈ [a, b]）: sup|f_n − f| → 0（n → ∞）かを確かめる'),
       ],
       [
-        key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など）'),
+        {
+          ...key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など。長押しで a + b = n・a² + b² = n の組の和、1 の n 乗根の和、ℤ[i] の点の和）'),
+          variants: ['\\sum_{a+b=#?,\\,a,b\\ge0}#?', '\\sum_{a^{2}+b^{2}=#?}#?', '\\sum_{z^{#?}=1}#?', '\\sum_{z\\in\\mathbb{Z}\\left[i\\right],\\,\\left|z\\right|\\le#?}#?'],
+        },
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),

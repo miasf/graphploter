@@ -905,7 +905,7 @@
   const partnerMarkup = $derived(partner ? convertLatexToMarkup(partner.latex, { macros: FIELD_MACROS }) : '')
   /** 面積の図・分類を出す積分の行か（W を決めずに書いた ∫ 2W dW も、計算エンジンが確率積分と読んだら出さない。文書 41 の CG5） */
   const pictured = $derived(hasIntegral(item.latex) && item.scene?.feature !== 'sde')
-  const kinds = $derived(pictured && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets)) : [])
+  const kinds = $derived(pictured && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets), pathNames) : [])
   const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(pictured ? integralTargets(item.latex, regions) : [])

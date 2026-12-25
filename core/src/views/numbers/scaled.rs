@@ -486,14 +486,16 @@ pub(super) fn claim(line: &str, known: &Known) -> Option<Claim> {
     Some(Claim { line: line.into(), label: set.label, ..set })
 }
 
-/// 関係の定義の行 `x ∼ y ⇔ x-y ∈ 3ℤ` の中の伸ばした集合を、条件で書いた集合に（[`crate::expand::Defs::parse`] から。文書 30 の NX3）
+/// 関係の定義の行 `x ∼ y ⇔ x-y ∈ 3ℤ`・伸ばした集合を動く和の定義 `f(n)=@sumset(z; z∈ℤ @gauss(i) , abs(z)<=n) 1` の中の集合を、条件で書いた集合に
+/// （[`crate::expand::Defs::parse`] から。文書 30 の NX3・文書 44）
 pub(crate) fn relations(lines: Vec<String>, params: &crate::eval::Params) -> Vec<String> {
-    if !lines.iter().any(|l| l.contains('⇔') && l.contains(SETS)) {
+    let wanted = |l: &str| (l.contains('⇔') || l.contains("@sumset(") || l.contains("@prodset(")) && l.contains(SETS);
+    if !lines.iter().any(|l| wanted(l)) {
         return lines;
     }
     let (space, settings) = (crate::equation::Space::standard(), Settings::default());
     let row = blank(params, &space, &settings);
-    lines.into_iter().map(|l| if l.contains('⇔') { opened(&row, &l).ok().flatten().unwrap_or(l) } else { l }).collect()
+    lines.into_iter().map(|l| if wanted(&l) { opened(&row, &l).ok().flatten().unwrap_or(l) } else { l }).collect()
 }
 
 /// 名前 `n` の和の文（`A=2ℤ` の 2ℤ、`B=A+1` の (2ℤ)+1）

@@ -289,9 +289,8 @@ fn the_range_is_told() {
         ],
     );
     // 分からなければ、スライダーを足すボタンの出る誤りのまま
-    for row in ["@int(t,0,∞)(e^(-st)((sin t)/(t))) =((pi)/(2))- arctan s", "@int(t,0,∞)(e^(-st) cos (at)) =((s)/(s^(2)+a^(2)))"] {
-        assert!(said(&[row]).contains("ここでは使えません"), "{row}");
-    }
+    let row = "@int(t,0,∞)(e^(-st)((sin t)/(t))) =((pi)/(2))- arctan s";
+    assert!(said(&[row]).contains("ここでは使えません"), "{row}");
     decided(&["$s=2"], &["@int(t,0,∞)(e^(-st) cos t) =((s)/(s^(2)+1))"], &["@int(t,0,∞)(e^(-st) cos t) =((1)/(s^(2)+1))"]);
 }
 

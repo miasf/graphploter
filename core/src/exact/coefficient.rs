@@ -47,7 +47,7 @@ pub(crate) fn handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) 
     if s.terms.iter().any(|(_, k)| super::circle::uses(k, series::LOG_H)) || s.terms.iter().any(|(e, _)| num::as_int(e).is_none()) {
         return Err(nf("0 のまわりで整数のべきの級数に展開できません"));
     }
-    Ok(s.terms.iter().find(|(e, _)| *e == r(n)).map_or_else(Term::zero, |(_, k)| k.clone()))
+    Ok(s.terms.iter().find(|(e, _)| *e == r(n)).map_or_else(Term::zero, |(_, k)| super::commands::expand(k)))
 }
 
 fn whole(t: &Term) -> Option<i64> {
@@ -157,7 +157,7 @@ impl Work<'_> {
         if to - from > MAX_TERMS {
             return Err(nf("和・積の項が多すぎます"));
         }
-        let mut item = |c: &mut Converter, i: i64| -> Result<Ser, Stop> { self.ser(c, &body.substitute(&|v: &str| (v == k).then(|| Expr::Num(i as f64)))) };
+        let item = |c: &mut Converter, i: i64| -> Result<Ser, Stop> { self.ser(c, &body.substitute(&|v: &str| (v == k).then(|| Expr::Num(i as f64)))) };
         let mut out = if sum { Ser::constant(Term::zero(), &self.cap) } else { self.one() };
         for i in from..=to {
             let s = item(c, i)?;

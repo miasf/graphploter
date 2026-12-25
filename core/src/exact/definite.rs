@@ -742,6 +742,12 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
     }
+    // 肩が複素数の e^{−x²−3ix}・e^{−|x|−2ix}（文書 44 の CN5）
+    if super::term::has_i(f) && !complex {
+        if let Some(c) = super::fourier::closed(f, x, a, b, asm).filter(|c| c.positive.is_empty()) {
+            return Ok(c.value);
+        }
+    }
     // 留数による実積分（文書 8 の CF0）: 有理関数 × 振動の (−∞, ∞)、cos・sin の有理式の 1 周期
     if let Some(v) = super::residue::real_integral(f, x, a, b)? {
         return Ok(v);

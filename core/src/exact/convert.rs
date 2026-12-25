@@ -1668,6 +1668,9 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
+            return self.term(&e);
+        }
         // 番号が点 p ∈ A なら、成分の組に開く（文書 30 の NX2）
         let points = crate::views::point_letters::sum_arguments(args);
         let args = points.as_deref().unwrap_or(args);
@@ -1811,6 +1814,10 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         }
         let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
         c.analytic = true;
+        // $\sum_{k=-n}^{n}$ の奇関数は、k と −k が打ち消す
+        if sum && add(vec![lo_t.clone(), hi_t.clone()]).is_zero() && super::commands::expand(&add(vec![t.clone(), super::diff::subst(&t, var, &super::term::neg(Term::Sym(var.into())))])).is_zero() {
+            return Ok(Term::zero());
+        }
         let budget = super::Budget::new(super::DEFAULT_WORK);
         return if sum {
             super::finite_sum::closed_form(&t, var, &lo_t, &hi_t, &budget)?.ok_or_else(|| Stop::NotFound("Σ の閉じた形は見つかりません".into()))

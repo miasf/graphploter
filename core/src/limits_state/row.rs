@@ -76,8 +76,31 @@ fn open(old: &Result<Plot, String>) -> bool {
     }
 }
 
-/// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける
+/// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
+    let out = settle_state(source, params, old);
+    if !source.contains("@int(") || !(open(&out) || matches!(&out, Err(e) if e.contains("ここでは使えません"))) {
+        return out;
+    }
+    let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return out };
+    let [chain] = chains.as_slice() else { return out };
+    let mut letters: Vec<String> = chain.exprs.iter().flat_map(free).filter(|n| !crate::expand::is_defined(n) && !params.contains_key(n)).collect();
+    letters.sort();
+    letters.dedup();
+    if letters.is_empty() || letters.len() > 4 || letters.iter().any(|n| coordinate(n, params)) {
+        return out;
+    }
+    let work = crate::exact::DEFAULT_WORK / 2;
+    let Some(kind) = crate::exact::with_work_limit(work, || super::transforms::answer(chain, &letters, params)).0 else { return out };
+    crate::value::remember(Vec::new());
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    let used: Vec<String> = chain.exprs.iter().flat_map(free).filter(|n| params.contains_key(n)).collect();
+    crate::expand::note_params(&used);
+    Ok(Plot::Multi(Vec::new()))
+}
+
+fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
     if !HEADS.iter().any(|h| source.contains(h)) {
         return old;
     }

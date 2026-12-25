@@ -2451,5 +2451,31 @@ for (const [src, want] of [
   [String.raw`\{a+b\sqrt{-2}\mid a,b\in\mathbb{Z},|a+b\sqrt{-2}|\le2\}`, '⦃a+bsqrt(2)i∣a,b∈ℤ,abs(a+bsqrt(2)i)<=2⦄'],
 ]) check(`格子の点の集合 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 
+// Σ・Π の下の、式の値の条件（前は「添字を書いてください」の誤り）。反対の辺の n は外の文字
+for (const [src, want] of [
+  [String.raw`\sum_{a^2+b^2=n}1`, '@sumset((a,b);a^(2)+b^(2)=n)1'],
+  [String.raw`\sum_{a^2+b^2\le r^2}1`, '@sumset((a,b);a^(2)+b^(2)<=r^(2))1'],
+  [String.raw`\sum_{7=a^2+ab+b^2}1`, '@sumset((a,b);7=a^(2)+ab+b^(2))1'],
+  [String.raw`\sum_{a+b=n,\,a,b\ge0}ab`, '@sumset((a,b);a+b=n,a>=0,b>=0)ab'],
+  [String.raw`\sum_{\substack{ab\le6\\a,b\ge1}}1`, '@sumset((a,b);ab<=6,a>=1,b>=1)1'],
+  [String.raw`\sum_{\gcd(a,b)=1,\,1\le a,b\le4}1`, '@sumset((a,b);gcd(a,b)=1,1<=a<=4,1<=b<=4)1'],
+  [String.raw`\sum_{k^2\le n}k`, '@sumset(k;k^(2)<=n)k'],
+  [String.raw`\sum_{k\ge1,\,k^2\le n}k`, '@sumset(k;k>=1,k^(2)<=n)k'],
+  [String.raw`\sum_{1\le a\le n}\sum_{b\ge1,\,a^2+b^2=n}1`, '@sumset(a;1<=a<=n)@sumset(b;b>=1,a^(2)+b^(2)=n)1'],
+  [String.raw`\sum_{z^4=1}z`, '@sumset(z;z^(4)=1)z'],
+  [String.raw`\sum_{\gcd(m,n)=1,\,1\le m\le n}m`, '@sumset(m;gcd(m,n)=1,1<=m<=n)m'],
+  [String.raw`\sum_{a+b=5,\,1\le a<b}ab`, '@sumset((a,b);a+b=5,1<=a<b)ab'],
+  // 今までの読み
+  [String.raw`\sum_{1\le m\le n,\gcd(m,n)=1}m`, '@sumset(m;1<=m<=n,gcd(m,n)=1)m'],
+  [String.raw`\sum_{1\le i<j\le4}ij`, '@sumset(i;1<=i<j<=4)ij'],
+  [String.raw`\sum_{d\mid12}d`, '@sumset(d;d∣12)d'],
+  [String.raw`\sum_{1\le i,j\le3}ij`, '@sumset((i,j);1<=i<=3,1<=j<=3)ij'],
+]) check(`式の値の条件 ${src}`, latexToText(src).replace(/ /g, ''), want)
+for (const src of [String.raw`\sum_{x^2=4}x`, String.raw`\sum_{a_1+a_2=3}1`]) check(`決めつけない ${src}`, (() => { try { latexToText(src); return '読めた' } catch { return '誤り' } })(), '誤り')
+
+// ほかの行で決めた経路の名前は、「範囲がまだ空」と言わない
+check('経路の名前 z', integralKinds('\\int_{K}z^2dz', { K: '' }, new Set(['K']))[0]?.region.includes('まだ空'), false)
+check('経路の名前 w', integralKinds('\\int_{K}w^2dw', { K: '' }, new Set(['K']))[0]?.region.includes('まだ空'), false)
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

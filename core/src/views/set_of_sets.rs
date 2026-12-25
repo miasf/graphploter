@@ -869,6 +869,8 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                 Expr::Bin(crate::parser::BinOp::Mul, a, b) if a == b => Some(Expr::Bin(crate::parser::BinOp::Pow, a.clone(), Box::new(Expr::Num(2.0)))),
                 _ => None,
             };
+            // |a + bi| は √(a² + b²) に（展開は |z|² を z·conj z にするので、その前に）
+            let gap = crate::expand::lattice::real_sizes(&gap, vars, &params);
             let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
             // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
             let most = match (&l.l, l.op, &l.r) {
@@ -911,11 +913,11 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             })
         })
     };
-    // 外側: 座標 1 つが遠く、ほかは何でもよい所
-    let any: Vec<Interval> = natural.iter().map(|n| Interval::new(if *n { 1.0 } else { -1e150 }, 1e150)).collect();
+    // 外側: 座標 1 つが遠く、ほかは何でもよい所（4 乗しても桁あふれしない大きさまで）
+    let any: Vec<Interval> = natural.iter().map(|n| Interval::new(if *n { 1.0 } else { -1e70 }, 1e70)).collect();
     let mut unknown = false;
     for k in 0..vars.len() {
-        for far in [Interval::new(FAR, 1e150), Interval::new(-1e150, -FAR)] {
+        for far in [Interval::new(FAR, 1e70), Interval::new(-1e70, -FAR)] {
             if natural[k] && far.hi < 0.0 {
                 continue;
             }

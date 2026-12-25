@@ -197,7 +197,8 @@ fn without_order_sets(text: &str) -> String {
                 inside.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) && is_finite_set(&inside) == Some(true)
             }
             // 積分の範囲の中の記号 `@intset((x,y),(x,y)∈∂(D); …)` も数えない（文書 36 の RG2。∫_D dω = ∮_{∂D} ω）
-            '(' => head.ends_with("@intset") || crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
+            // Σ・Π の番号の条件 `@sumset(z; z∈⦃1,i,-1,-i⦄)` も（文書 44）
+            '(' => ["@intset", "@sumset", "@prodset"].iter().any(|n| head.ends_with(n)) || crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
             '⦃' => head.ends_with("max") || head.ends_with("min"),
             _ => false,
         };

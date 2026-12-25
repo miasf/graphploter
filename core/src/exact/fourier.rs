@@ -1,0 +1,283 @@
+//! 指数の肩が 1 次式・2 次式の広義積分を、文字のまま（文書 44 の CN5）。フーリエ変換・ラプラス変換の、よく出る形の全部:
+//!
+//! - $\int_{-\infty}^{\infty}P(x)\,e^{-cx^2+bx+d}dx=e^{d+b^2/4c}\sum_jp_{2j}\,\Gamma(j+\frac12)\,c^{-j-\frac12}$（$\mathrm{Re}\,c>0$。$b$ は複素数でもよい。
+//!   整関数なので積分の道を $\mu=\frac b{2c}$ だけずらせる。$p$ は $P(x+\mu)$ の係数）
+//! - $\int_0^\infty P(x)\,e^{-\lambda x+d}dx=e^d\sum_np_n\,n!\,\lambda^{-n-1}$（$\mathrm{Re}\,\lambda>0$）と、$\int_0^\infty P(x)e^{-cx^2+d}dx$
+//! - $\int_{-\infty}^\infty\frac{P(x)}{D(x)^n}e^{i\omega x}dx$（$D$ は実数の根の無い 2 次式、$n=1,2$）。$\frac1{u^2+s^2}$ なら $\frac\pi s\,e^{-s\lvert\omega\rvert}$
+//! - $\cos$・$\sin$・$\cosh$・$\sinh$ は指数に開き、$\lvert x\rvert$ は 0 で分ける
+//!
+//! 文字は実数とする。収束に要る条件 $\mathrm{Re}\,c>0$ のうち、文字の性質だけでは決まらないものは、答えと一緒に返す
+
+use super::assume::{self, Assumptions, Sign};
+use super::commands::expand;
+use super::diff::{diff, subst};
+use super::integrate::has;
+use super::limit::Point;
+use super::term::{add, call, mul, neg, pow, Atom, Term};
+use crate::functions::Func;
+
+/// 答えと、正でなければならない式・0 であってはならない式
+pub(crate) struct Closed {
+    pub value: Term,
+    pub positive: Vec<Term>,
+    pub nonzero: Vec<Term>,
+}
+
+/// 掛け算の因子が多すぎる展開はしない
+const MOST: usize = 64;
+
+fn e_to(t: Term) -> Term {
+    pow(Term::Atom(Atom::E), t)
+}
+
+/// `x` を含む $\cos u$・$\sin u$・$\cosh u$・$\sinh u$ を指数に
+pub(crate) fn opened(t: &Term, dep: &dyn Fn(&Term) -> bool) -> Term {
+    let go = |t: &Term| opened(t, dep);
+    match t {
+        Term::Fn(f @ (Func::Cos | Func::Sin | Func::Cosh | Func::Sinh), v) if dep(t) && v.len() == 1 => {
+            let i = Term::Atom(Atom::I);
+            let u = go(&v[0]);
+            let u = if matches!(f, Func::Cos | Func::Sin) { mul(vec![i.clone(), u]) } else { u };
+            let (p, q) = (e_to(expand(&u)), e_to(expand(&neg(u))));
+            match f {
+                Func::Cos | Func::Cosh => mul(vec![Term::rat(1, 2), add(vec![p, q])]),
+                Func::Sinh => mul(vec![Term::rat(1, 2), add(vec![p, neg(q)])]),
+                _ => mul(vec![Term::rat(-1, 2), i, add(vec![p, neg(q)])]),
+            }
+        }
+        Term::Add(v) => add(v.iter().map(go).collect()),
+        Term::Mul(v) => mul(v.iter().map(go).collect()),
+        Term::Pow(b, e) => pow(go(b), go(e)),
+        t => t.clone(),
+    }
+}
+
+/// $x>0$ での $\lvert cx\rvert=\lvert c\rvert x$（$c$ は数）
+fn unfolded(t: &Term, x: &str) -> Option<Term> {
+    let all = |v: &[Term]| v.iter().map(|t| unfolded(t, x)).collect::<Option<Vec<_>>>();
+    Some(match t {
+        t if !has(t, x) => t.clone(),
+        Term::Fn(Func::Abs, v) => {
+            let c = expand(&mul(vec![v[0].clone(), pow(Term::Sym(x.into()), Term::int(-1))]));
+            if !c.is_number() {
+                return None;
+            }
+            mul(vec![call(Func::Abs, vec![c]), Term::Sym(x.into())])
+        }
+        Term::Fn(f, v) => call(*f, all(v)?),
+        Term::Add(v) => add(all(v)?),
+        Term::Mul(v) => mul(all(v)?),
+        Term::Pow(b, e) => pow(unfolded(b, x)?, unfolded(e, x)?),
+        Term::Sym(_) => t.clone(),
+        _ => return None,
+    })
+}
+
+fn folded(t: &Term, x: &str) -> bool {
+    match t {
+        Term::Fn(f, v) => *f == Func::Abs && has(t, x) || v.iter().any(|t| folded(t, x)),
+        Term::Add(v) | Term::Mul(v) => v.iter().any(|t| folded(t, x)),
+        Term::Pow(a, b) => folded(a, x) || folded(b, x),
+        _ => false,
+    }
+}
+
+/// `x` の多項式の係数（ほかの文字を含んでよい）。`most` 次までで終わらなければ None
+fn coefficients(t: &Term, x: &str, most: usize) -> Option<Vec<Term>> {
+    let mut d = expand(t);
+    let mut out = Vec::new();
+    let mut factorial = 1u64;
+    for k in 0..=most {
+        if !has(&d, x) {
+            out.push(mul(vec![d, Term::rat(1, factorial)]));
+            return Some(out);
+        }
+        out.push(mul(vec![subst(&d, x, &Term::zero()), Term::rat(1, factorial)]));
+        d = expand(&diff(&d, x).ok()?);
+        factorial *= k as u64 + 1;
+    }
+    None
+}
+
+/// 実部（文字は `asm` で実数）
+fn real_part(t: &Term, asm: &Assumptions) -> Option<Term> {
+    Some(expand(&mul(vec![Term::rat(1, 2), add(vec![t.clone(), assume::conjugate(t, asm)?])])))
+}
+
+struct Work<'a> {
+    x: &'a str,
+    asm: &'a Assumptions,
+    positive: Vec<Term>,
+    nonzero: Vec<Term>,
+}
+
+/// $P(x+\mu)$ の係数（ホーナーの組み立て除法を繰り返す）
+fn moved(mut a: Vec<Term>, mu: &Term) -> Vec<Term> {
+    for k in 0..a.len() {
+        for i in (k..a.len().saturating_sub(1)).rev() {
+            a[i] = expand(&add(vec![a[i].clone(), mul(vec![a[i + 1].clone(), mu.clone()])]));
+        }
+    }
+    a
+}
+
+impl Work<'_> {
+    /// $\mathrm{Re}\,t>0$ を使う。数で正でなければ None、文字の性質で決まらなければ条件に足す
+    fn need(&mut self, t: &Term) -> Option<()> {
+        let re = real_part(t, self.asm)?;
+        if assume::sign(&re, self.asm) == Sign::Pos {
+            return Some(());
+        }
+        if re.is_number() {
+            return super::term::is_positive_number(&re).then_some(());
+        }
+        if !self.positive.contains(&re) {
+            self.positive.push(re);
+        }
+        Some(())
+    }
+
+    /// 項に分けて積む。`whole` は $(-\infty,\infty)$、でなければ $(0,\infty)$
+    fn over(&mut self, f: &Term, whole: bool) -> Option<Term> {
+        let x = self.x;
+        let f = expand(&opened(f, &|t| has(t, x)));
+        let terms = match f {
+            Term::Add(v) => v,
+            t => vec![t],
+        };
+        if terms.len() > MOST {
+            return None;
+        }
+        terms.iter().map(|t| self.one(t, whole)).collect::<Option<Vec<_>>>().map(add)
+    }
+
+    /// $\int_{-\infty}^\infty\frac{P(x)}{D(x)^n}e^{qx}dx$（$q=i\omega$、$n$ は 1 か、`square` なら 2）。$x=u+\mu$ と置いて $D=A(u^2+s^2)$
+    fn rational(&mut self, p: &Term, d: &Term, square: bool, q: &Term) -> Option<Term> {
+        let (x, asm) = (self.x, self.asm);
+        let d = coefficients(d, x, 2)?;
+        let [c, b, a] = d.as_slice() else { return None };
+        let omega = expand(&mul(vec![Term::int(-1), Term::Atom(Atom::I), q.clone()]));
+        if ![a, b, c, &omega].iter().all(|t| assume::is_real(t, asm)) {
+            return None;
+        }
+        let over_a = pow(a.clone(), Term::int(-1));
+        let mu = expand(&mul(vec![Term::rat(-1, 2), b.clone(), over_a.clone()]));
+        let s2 = expand(&add(vec![mul(vec![c.clone(), over_a.clone()]), neg(pow(mu.clone(), Term::int(2)))]));
+        self.need(&s2)?;
+        let s = assume::refine(&pow(s2.clone(), Term::rat(1, 2)), asm);
+        let p = moved(coefficients(p, x, 3)?, &mu);
+        // いちばん高い次数は、振動があるときだけ収束する
+        if p.len() > if square { 3 } else { 2 } {
+            return None;
+        }
+        if !square && p.len() == 2 {
+            if omega.is_zero() {
+                return None;
+            }
+            if !omega.is_number() && !self.nonzero.contains(&omega) {
+                self.nonzero.push(omega.clone());
+            }
+        }
+        // |−k| と |k| を同じ形に
+        let front = if let Term::Add(v) = &omega { v[0].clone() } else { omega.clone() };
+        let negative = super::num::sign(&super::term::split_coeff(&front).0) < 0;
+        let size = call(Func::Abs, vec![if negative { expand(&neg(omega.clone())) } else { omega.clone() }]);
+        let (i, pi, turns) = (Term::Atom(Atom::I), Term::Atom(Atom::Pi), mul(vec![s.clone(), size.clone()]));
+        let over = |k: i64| pow(s.clone(), Term::int(-k));
+        let moments = if square {
+            vec![
+                mul(vec![Term::rat(1, 2), pi.clone(), over(3), add(vec![Term::one(), turns.clone()])]),
+                mul(vec![Term::rat(1, 2), i, pi.clone(), over(1), omega.clone()]),
+                mul(vec![Term::rat(1, 2), pi, over(1), add(vec![Term::one(), neg(turns.clone())])]),
+            ]
+        } else {
+            vec![mul(vec![pi.clone(), over(1)]), mul(vec![i, pi, call(Func::Sign, vec![omega])])]
+        };
+        let sum = add(p.into_iter().zip(moments).map(|(p, m)| mul(vec![p, m])).collect());
+        let scale = if square { pow(over_a, Term::int(2)) } else { over_a };
+        Some(mul(vec![scale, sum, e_to(expand(&mul(vec![q.clone(), mu]))), e_to(neg(turns))]))
+    }
+
+    fn one(&mut self, t: &Term, whole: bool) -> Option<Term> {
+        let x = self.x;
+        let factors = match t {
+            Term::Mul(v) => v.clone(),
+            t => vec![t.clone()],
+        };
+        let (mut exponent, mut rest, mut out) = (Vec::new(), Vec::new(), Vec::new());
+        for t in factors {
+            match t {
+                t if !has(&t, x) => out.push(t),
+                Term::Pow(b, e) if *b == Term::Atom(Atom::E) => exponent.push(*e),
+                t => rest.push(t),
+            }
+        }
+        let mut q = coefficients(&add(exponent), x, 2)?;
+        q.resize(3, Term::zero());
+        if whole && q[2].is_zero() {
+            if let Some(k) = rest.iter().position(|t| matches!(t, Term::Pow(_, e) if **e == Term::int(-1) || **e == Term::int(-2))) {
+                let Term::Pow(d, n) = rest.remove(k) else { return None };
+                out.push(e_to(q[0].clone()));
+                out.push(self.rational(&mul(rest), &d, *n == Term::int(-2), &q[1])?);
+                return Some(mul(out));
+            }
+        }
+        let p = coefficients(&mul(rest), x, 12)?;
+        let c = expand(&neg(q[2].clone()));
+        let half = |k: usize| Term::rat(k as i64 + 1, 2);
+        let gamma = |k: usize| call(Func::Gamma, vec![half(k)]);
+        let sum = if whole {
+            if c.is_zero() {
+                return None;
+            }
+            self.need(&c)?;
+            let mu = mul(vec![q[1].clone(), Term::rat(1, 2), pow(c.clone(), Term::int(-1))]);
+            let a = moved(p, &mu);
+            out.push(e_to(expand(&add(vec![q[0].clone(), mul(vec![pow(q[1].clone(), Term::int(2)), Term::rat(1, 4), pow(c.clone(), Term::int(-1))])]))));
+            a.into_iter().enumerate().step_by(2).map(|(k, v)| mul(vec![v, gamma(k), pow(c.clone(), neg(half(k)))])).collect()
+        } else if c.is_zero() {
+            let slope = expand(&neg(q[1].clone()));
+            if slope.is_zero() {
+                return None;
+            }
+            self.need(&slope)?;
+            out.push(e_to(q[0].clone()));
+            let mut factorial = Term::one();
+            let mut sum = Vec::new();
+            for (n, v) in p.into_iter().enumerate() {
+                factorial = mul(vec![factorial, Term::int(n.max(1) as i64)]);
+                sum.push(mul(vec![v, factorial.clone(), pow(slope.clone(), Term::int(-(n as i64) - 1))]));
+            }
+            sum
+        } else {
+            // 1 次の項があると、誤差関数の要る値になる
+            if !q[1].is_zero() {
+                return None;
+            }
+            self.need(&c)?;
+            out.push(e_to(q[0].clone()));
+            p.into_iter().enumerate().map(|(k, v)| mul(vec![v, Term::rat(1, 2), gamma(k), pow(c.clone(), neg(half(k)))])).collect()
+        };
+        out.push(add(sum));
+        Some(mul(out))
+    }
+}
+
+/// $\int_a^bf\,dx$。文字は `asm` で実数と分かっているものだけ
+pub(crate) fn closed(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Option<Closed> {
+    let mut w = Work { x, asm, positive: Vec::new(), nonzero: Vec::new() };
+    let xs = Term::Sym(x.into());
+    let mirrored = |f: &Term| subst(f, x, &neg(xs.clone()));
+    let shifted = |f: &Term, p: &Term| if p.is_zero() { f.clone() } else { subst(f, x, &add(vec![xs.clone(), p.clone()])) };
+    let value = match (a, b) {
+        (Point::MinusInf, Point::PlusInf) if folded(f, x) => {
+            let (right, left) = (unfolded(f, x)?, unfolded(&mirrored(f), x)?);
+            add(vec![w.over(&right, false)?, w.over(&left, false)?])
+        }
+        (Point::MinusInf, Point::PlusInf) => w.over(f, true)?,
+        (Point::Finite(p), Point::PlusInf) => w.over(&unfolded(&shifted(f, p), x)?, false)?,
+        (Point::MinusInf, Point::Finite(p)) => w.over(&unfolded(&mirrored(&shifted(f, p)), x)?, false)?,
+        _ => return None,
+    };
+    (!value.has_division_by_zero()).then_some(Closed { value, positive: w.positive, nonzero: w.nonzero })
+}

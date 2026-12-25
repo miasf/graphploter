@@ -38,7 +38,7 @@ pub(super) fn head(line: &str) -> Option<(&str, Vec<&str>, usize)> {
 /// 波形の入力の行 `x(t)=…` の名前（t は座標でもスライダーでもない文字）
 pub(super) fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
     let (name, args, _) = head(line)?;
-    let free = |a: &str| crate::equation::coord_index(a).is_none() && !params.contains_key(a) && a != "e" && a != "i";
+    let free = |a: &str| crate::equation::coord_index(a).is_none() && !params.contains_key(a) && !matches!(a, "e" | "i" | "pi") && a.starts_with(|c: char| c.is_alphabetic() || c == '{');
     (matches!(name, "x" | "y" | "z") && args.len() == 1 && free(args[0])).then_some(name)
 }
 
@@ -53,14 +53,51 @@ pub(super) fn without_range(line: &str) -> Option<&str> {
     line[at..].contains('<').then(|| line[..at].trim_end())
 }
 
-/// 括弧の無い導関数 `x'`・`y''` のある行（微分方程式）か
-fn equation_of_motion(line: &str) -> bool {
+/// 括弧の無い導関数 `x'`・`y''` の文字（あれば、微分方程式の行）
+fn moving(line: &str) -> Vec<char> {
     let chars: Vec<char> = line.chars().collect();
-    (0..chars.len()).any(|k| {
-        let alone = matches!(chars[k], 'x' | 'y' | 'z') && !(k > 0 && (chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{' | '@')));
+    letters(&chars).filter(|(_, primes, open)| *primes > 0 && !open).map(|(k, ..)| chars[k]).collect()
+}
+
+/// k 番目の字が、1 文字の名前か。`iz`・`ax` のような 2 文字の積の後ろの字も（3 文字以上の並びは、exp などの関数の名前）
+fn single(chars: &[char], k: usize) -> bool {
+    let from = (0..k).rev().take_while(|j| chars[*j].is_alphabetic()).last().unwrap_or(k);
+    let product = from == k || k - from == 1 && !chars.get(k + 1).is_some_and(|c| c.is_alphabetic());
+    product && !(from > 0 && matches!(chars[from - 1], '_' | '{' | '@'))
+}
+
+/// 独りの x・y・z の（番号, 後ろの ′ の数, その後ろが括弧か）
+fn letters(chars: &[char]) -> impl Iterator<Item = (usize, usize, bool)> + '_ {
+    (0..chars.len()).filter_map(|k| {
+        let alone = matches!(chars[k], 'x' | 'y' | 'z') && single(chars, k);
         let after = (k + 1..chars.len()).find(|j| chars[*j] != '\'').unwrap_or(chars.len());
-        alone && after > k + 1 && chars[after..].iter().find(|c| **c != ' ') != Some(&'(')
+        alone.then(|| (k, after - k - 1, chars[after..].iter().find(|c| **c != ' ') == Some(&'(')))
     })
+}
+
+/// 微分した文字が全部、ほかの行 `x(t)=cos t` で決めた関数なら、微分方程式でなく、その関数の等式（$x'(t)=-\sin t$・$x''=-x$。画面は x'(t) の
+/// (t) を外して送る）: 括弧の無い x・x' を x(t)・x'(t) に。`x''=-x` のように微分方程式と読める行は、解曲線の行のまま（解かどうかは、その行が添える）。
+/// 読み直すのは、`x(t)` と書いた所か、絶対値・共役のある行だけ
+fn verified(line: &str, known: &[(char, String)]) -> Option<String> {
+    let moved = moving(line);
+    if moved.is_empty() || !moved.iter().all(|c| known.iter().any(|(n, _)| n == c)) {
+        return None;
+    }
+    let chars: Vec<char> = line.chars().collect();
+    let called = letters(&chars).any(|(k, primes, open)| open && primes == 0 && known.iter().any(|(n, t)| *n == chars[k] && chars[k + 1..].iter().filter(|c| **c != ' ').take(t.chars().count() + 2).collect::<String>() == format!("({t})")));
+    if !called && !["abs(", "conj("].iter().any(|f| line.contains(f)) {
+        return None;
+    }
+    let mut out = String::new();
+    let mut done = 0;
+    for (k, primes, open) in letters(&chars) {
+        let Some((_, t)) = known.iter().find(|(n, _)| *n == chars[k]).filter(|_| !open) else { continue };
+        out.extend(&chars[done..k + 1 + primes]);
+        out += &format!("({t})");
+        done = k + 1 + primes;
+    }
+    out.extend(&chars[done..]);
+    Some(out)
 }
 
 fn is_edge_row(line: &str) -> bool {
@@ -70,6 +107,13 @@ fn is_edge_row(line: &str) -> bool {
 /// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     WHOLE.with(|w| w.borrow_mut().clear());
+    let known: Vec<(char, String)> = src.lines().map(str::trim).filter(|l| signal(l, params).is_some()).filter_map(head).filter_map(|(n, args, _)| Some((n.chars().next()?, args.first()?.to_string()))).collect();
+    if !known.is_empty() && src.lines().chain(rows.iter().map(String::as_str)).any(|l| verified(l, &known).is_some()) {
+        let put = |l: &str| verified(l, &known).unwrap_or_else(|| l.to_string());
+        let new = src.lines().map(put).collect::<Vec<_>>().join("\n");
+        rows.iter_mut().for_each(|r| *r = put(r));
+        return Some(rewrite(&new, rows, params).unwrap_or(new));
+    }
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
     // 呼び出しと読む文字と、引数の数
     let mut names: Vec<(char, usize)> = Vec::new();
@@ -83,9 +127,9 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option
         }
     }
     // 微分方程式の行 `x'=y` があれば、`x(0)=1` は初期値の条件なので、定義の呼び出しにしない
-    let flow = all().any(equation_of_motion);
+    let flow = |n: char| all().any(|l| moving(l).contains(&n));
     for n in all().filter_map(|l| signal(l, params)).filter_map(|n| n.chars().next()) {
-        let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || !flow || head(l).is_some()) && signal(l, params).is_none() && calls(l, &[(n, 1)]) != l;
+        let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || !flow(n) || head(l).is_some()) && signal(l, params).is_none() && calls(l, &[(n, 1)]) != l;
         if !names.contains(&(n, 1)) && all().any(used) {
             names.push((n, 1));
         }
@@ -148,7 +192,7 @@ fn calls(line: &str, names: &[(char, usize)]) -> String {
     let mut out = String::new();
     for (k, c) in chars.iter().enumerate() {
         let count = names.iter().find(|n| n.0 == *c).map(|n| n.1);
-        let alone = count.is_some() && !(k > 0 && (chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{' | '@')));
+        let alone = count.is_some() && single(&chars, k);
         // 導関数 x'(t) も、同じ名前の呼び出し
         let open = (k + 1..chars.len()).find(|j| !matches!(chars[*j], ' ' | '\'')).filter(|j| chars[*j] == '(');
         let fits = |open: usize| {

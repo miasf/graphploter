@@ -24,12 +24,12 @@ const SIGNS: [&str; 17] = [
 const ALSO: [&str; 7] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea", "…"];
 /// 積分と微分の行 $\int_a^bx\,dx=\frac{b^2-a^2}2$・$\frac d{dx}x^n=nx^{n-1}$ は、決めていない文字が両辺にあるときだけ（片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま）
 /// 極限 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$ も
-const CALCULUS: [&str; 3] = ["@int(", "@diff(", "@lim("];
+const CALCULUS: [&str; 4] = ["@int(", "@diff(", "@lim(", ")'="];
 
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
 /// 記号で 0 と示せるか
-fn vanishes(d: &Term, letters: &[String]) -> bool {
+pub(crate) fn vanishes(d: &Term, letters: &[String]) -> bool {
     if d.is_zero() || crate::exact::commands::expand(d).is_zero() {
         return true;
     }
@@ -470,7 +470,7 @@ fn shifted_call(e: &Expr) -> bool {
 
 /// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`
 pub(super) fn is_head(e: &Expr) -> bool {
-    matches!(e, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
+    matches!(e, Expr::Var(_) | Expr::Apply { primes: 0, .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
 }
 
 /// 整数を入れる文字: 番号の文字と、Σ・Δt の端に出てくる文字
@@ -530,11 +530,67 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], para
         if p == q || vanishes(&gap, free) {
             return true;
         }
+        if by_exponentials(&p, &q, &gap, free, whole) {
+            return true;
+        }
         // 整数の文字の $\sin2\pi n=0$・$\cos2\pi n=1$
         let ints = whole.iter().fold(crate::exact::assume::Assumptions::new(), |a, n| a.with(n, crate::exact::assume::Props::INTEGER));
         !whole.is_empty() && vanishes(&crate::exact::assume::refine(&crate::exact::commands::expand(&gap), &ints), free)
     })
     .0
+}
+
+/// $\cos$・$\sin$ を $e^{\pm i\theta}$ に開いて比べる（$e^{ik}-e^{-ik}=2i\sin k$）。どちらの辺も絶対値・根号で負にならなければ、2 乗どうしで
+/// （$\lvert1+e^{it}\rvert=2\lvert\cos\frac t2\rvert$。$\lvert u\rvert^2=u\bar u$）。文字は実数
+fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[String]) -> bool {
+    use crate::exact::assume::{conjugate, Assumptions, Props};
+    use crate::exact::commands::expand;
+    use crate::exact::term::{has_i, mul, pow};
+    let asm = free.iter().fold(Assumptions::new(), |a, n| a.with(n, if whole.contains(n) { Props::INTEGER } else { Props::REAL }));
+    let opened = |t: &Term| expand(&crate::exact::fourier::opened(t, &|_| true));
+    if has_i(gap) && (vanishes(&opened(gap), free) || cleared(&opened(gap))) {
+        return true;
+    }
+    // 負にならない積の 2 乗
+    let square = |t: &Term| -> Option<Term> {
+        let factors = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
+        factors
+            .iter()
+            .map(|t| match t {
+                Term::Num(n) if crate::exact::num::sign(n) >= 0 => Some(pow(t.clone(), Term::int(2))),
+                Term::Fn(crate::functions::Func::Abs, v) => Some(mul(vec![v[0].clone(), conjugate(&v[0], &asm)?])),
+                Term::Pow(b, e) if e.as_rat().is_some_and(|e| *e == crate::exact::num::Rat::ONE / crate::exact::num::Rat::from(crate::exact::num::Int::from(2))) => Some((**b).clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(mul)
+    };
+    let (Some(a), Some(b)) = (square(p), square(q)) else { return false };
+    vanishes(&opened(&crate::exact::term::sub(a, b)), free)
+}
+
+/// 分母を払うと 0 になるか（$\frac1{1+ik}+\frac1{1-ik}=\frac2{1+k^2}$。$i^2=-1$ は展開が使う）
+pub(crate) fn cleared(t: &Term) -> bool {
+    use crate::exact::term::{add, mul, pow};
+    let terms = if let Term::Add(v) = t { v.clone() } else { vec![t.clone()] };
+    // 分母ごとの、いちばん高いべき
+    let mut below: Vec<(Term, i64)> = Vec::new();
+    for t in &terms {
+        for f in if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] } {
+            let Term::Pow(b, e) = f else { continue };
+            let Some(k) = e.as_rat().and_then(crate::exact::num::as_int).and_then(|k| i64::try_from(&k).ok()).filter(|k| *k < 0 && *k >= -8) else { continue };
+            match below.iter_mut().find(|(d, _)| *d == *b) {
+                Some((_, n)) => *n = (*n).max(-k),
+                None => below.push((*b, -k)),
+            }
+        }
+    }
+    if below.is_empty() || below.len() > 6 {
+        return false;
+    }
+    let whole: Vec<Term> = below.into_iter().map(|(b, k)| pow(b, Term::int(k))).collect();
+    let pieces = terms.iter().map(|t| crate::exact::commands::expand(&mul(whole.iter().cloned().chain([t.clone()]).collect())));
+    crate::exact::commands::expand(&add(pieces.collect())).is_zero()
 }
 
 /// 端が文字の定積分を、原始関数の差 $F(b)-F(a)$ に直して比べる。中身が実数全体で連続と、式の形で分かるものだけ（$\int_a^b\frac{dx}x$ は、0 をまたぐと言えないので直さない）

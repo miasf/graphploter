@@ -78,4 +78,18 @@ export const RG3_FOURIER: Sample[] = [
       row(R`\left(0,a\right)`, { color: RED, lineWidth: 7 }),
     ],
   },
+  {
+    label: '釣鐘の形 a/(a² + x²)（緑）のフーリエ変換は、とがった山 πe^{−a|k|}（青）— a を広げると、緑は低く広く、青は細くなる。いちばん下の行は、文字のまま確かめた等式',
+    flat: true,
+    openFolder: true,
+    play: 'a',
+    view: { dims: 3, half: 4, xy: [-4.5, 4.5, -0.5, 3.6] },
+    items: [
+      knob('a', 1, 0.3, 3, 0.05),
+      row(R`f(x)=\frac{a}{a^2+x^2}`, { color: GREEN, lineWidth: 2.5 }),
+      row(R`F(k)=\int_{-\infty}^{\infty}f(x)e^{-ikx}\,dx`, hidden),
+      row(R`y=F(x)`, { color: BLUE, lineWidth: 3 }),
+      row(R`\int_{-\infty}^{\infty}\frac{\cos\left(kx\right)}{x^2+b^2}\,dx=\frac{\pi}{b}e^{-b\left|k\right|}`),
+    ],
+  },
 ]
