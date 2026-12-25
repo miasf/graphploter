@@ -24,10 +24,11 @@ fn power(s: &Scan, k: usize) -> Option<usize> {
     (s.tok(k + 2) == Some(&Tok::LParen) && end == k + 5 && s.chars(s.end(k), s.end(end)).split_whitespace().collect::<String>() == "^(-1)").then_some(end + 1)
 }
 
-/// 引数が集合か（`{1,2}`・区間・大文字の名前）。逆像はそのままの読みで
+/// 引数が集合か（`{1,2}`・区間・大文字の名前と、その像 `f(A)`・`A∩B`）。逆像はそのままの読みで
 fn set(arg: &str) -> bool {
     let a = arg.trim();
-    a.contains(['⦃', '[', '∪', '∩', '∅']) || a.chars().next().is_some_and(char::is_uppercase) && a.chars().skip(1).all(|c| c == '_' || c.is_ascii_digit())
+    let capital = |n: &str| n.chars().next().is_some_and(char::is_uppercase) && n.chars().skip(1).all(|c| c == '_' || c.is_ascii_digit());
+    a.contains(['⦃', '[', '∪', '∩', '∅', '∖']) || capital(a) || Scan::new(a).is_some_and(|s| s.names().iter().any(|n| capital(n)))
 }
 
 /// `y=f^(-1)(x)` の形（片側がそれだけで、もう片側が座標の文字）か、`f^(-1)(x)=(x-1)/2` の形（引数が文字の、左辺の全体）か

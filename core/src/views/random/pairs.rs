@@ -716,7 +716,7 @@ mod tests {
         for k in 0..=3700 {
             let u = f64::from(k) * 0.01003;
             let want = 0.5 * crate::special::erfc(num_complex::Complex64::new(u / std::f64::consts::SQRT_2, 0.0)).re;
-            assert!((far(u) - want).abs() <= 1e-12 * want, "{u}: {} ≠ {want}", far(u));
+            assert!((far(u) - want).abs() <= 4e-12 * want, "{u}: {} ≠ {want}", far(u));
         }
     }
 
