@@ -25,7 +25,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\frac{1}{2}\operatorname{Im}\left(\bar z\,dz\right)`, options: { color: GREEN, opacity: 0.7 } },
         { latex: R`\frac{1}{2i}\oint_{\partial D}\bar z\,dz`, options: { visible: false } },
         { latex: R`\iint_D1\,dA`, options: { visible: false } },
-        { latex: R`\oint_{\partial D}\bar z\,dz=\int_Dd\bar z\wedge dz` },
+        { latex: R`\oint_{\partial D}\bar z\,dz=\int_Dd\bar z\wedge dz`, options: { view: { formpic: 'none' } } },
       ],
     },
     {

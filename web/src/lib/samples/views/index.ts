@@ -81,6 +81,7 @@ import { SAMPLES as CANONICAL } from './canonical.ts'
 import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
 import { SAMPLES as FORMS } from './forms.ts'
 import { SAMPLES as FORM_PICTURES } from './formPictures.ts'
+import { SAMPLES as FORM_REGIONS } from './formRegions.ts'
 import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as MATRIX_FORMS } from './matrixForms.ts'
 import { SAMPLES as CLOSED_FORMS } from './closedForms.ts'
@@ -119,6 +120,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   FORMS, COMPLEX_FORMS,
   // 微分形式の図（文書 39 の WF5）
   FORM_PICTURES,
+  FORM_REGIONS,
   // 微分形式の応用（文書 39 の WF7）
   MATRIX_FORMS, CLOSED_FORMS,
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）

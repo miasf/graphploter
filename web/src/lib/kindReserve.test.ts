@@ -1,5 +1,5 @@
 // 平衡点の種類の文の行の高さを先に取る写し（文書 18 の区切りの決めごと 2。kindReserve.ts）のテスト。実行: npm test
-import { LONGEST_KIND_TEXTS, conditionGhosts, kindGhosts, kindText, spaceGhosts, truthGhosts } from './kindReserve.ts'
+import { LONGEST_KIND_TEXTS, chainGhosts, conditionGhosts, edgeNoteGhost, edgeValueGhosts, kindGhosts, kindText, spaceGhosts, truthGhosts } from './kindReserve.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -102,6 +102,37 @@ check('ほかの行', conditionGhosts(2, ONE, []), undefined)
 check('スライダーを使う行', conditionGhosts(3, ONE, ['a'])?.length, 1)
 check('グラフの行', conditionGhosts(5, '1 つに決まりません（候補の枝を全部） · 2 ms', ['a']), undefined)
 check('使うだけの行', conditionGhosts(4, '1 つに決まりません（k(4) の候補 2 個） · 8 ms', ['a']), undefined)
+
+// 鎖の行（文書 39）: ひねる回数 k で「付いています ⇄ 付きません」が替わっても、同じ写し
+{
+  const row = (t: string) => `K の定義（鎖: 向きのついた 2 次元の片 2 個。∫ の下・∂ の後ろで使えます${t}） · 5 ms`
+  const yes = chainGhosts(row('。貼った辺 2 本は、どれも逆向きに重なって打ち消し合います。貼って作った面に、向きが付いています'), ['k'])!
+  const no = chainGhosts(row('。貼った辺をたどると、片の向きをどう選んでも打ち消し合わない辺が残るので、貼って作った面には向きが付きません（メビウスの帯など）'), ['k'])
+  check('鎖の写しは、向きの答えに依らない', no, yes)
+  check('貼った辺の無い k でも同じ', chainGhosts(row(''), ['k']), yes)
+  check('鎖の写しは ms を残す', yes.every((t) => t.endsWith('） · 5 ms')), true)
+  check('片が 1 個なら無し', chainGhosts(row('').replace('2 個', '1 個'), ['k']), undefined)
+  check('スライダーの無い鎖は無し', chainGhosts(row(''), []), undefined)
+  check('曲線の鎖は無し', chainGhosts(row('').replace('2 次元', '1 次元'), ['k']), undefined)
+}
+
+// 縁の上の積分の値の行（文書 39）: 2 つの円の重なりが、離れる・ちょうど重なる間も、寄与の並びの高さを保つ
+{
+  const share = (c: string, v: string) => `数の値（縁の片ごとの寄与: x² + y² = 1 → ${v}、(x − ${c})² + y² = 1 → ${v}（合計 ${v}））（向き: 座標の順 (x, y) が正） · 7 ms`
+  const none = '数の値（集合に内部（面積のある所）が見つかりません。（値は 0）） · 96 ms'
+  check('寄与の並びが出る前は、写しなし', edgeValueGhosts(901, 'A', none, ['c']), undefined)
+  const wide = edgeValueGhosts(901, 'A', share('1/2', '1.560178…'), ['c'])!
+  check('値と中心の数が変わっても同じ', edgeValueGhosts(901, 'A', share('0.1', 'π'), ['c']), wide)
+  check('中身が無くなっても保つ', edgeValueGhosts(901, 'A', none, ['c']), wide)
+  check('曲線の本数の文でも保つ', edgeValueGhosts(901, 'A', '数の値（境界は 1 本の曲線: 反時計回り（領域を左に見る向き）） · 119 ms', ['c']), wide)
+  check('式を書き換えたら忘れる', edgeValueGhosts(901, 'B', none, ['c']), undefined)
+  check('スライダーの無い行', edgeValueGhosts(902, 'A', share('1', 'π'), []), undefined)
+  check('ふつうの値の行', edgeValueGhosts(902, 'A', '数の値 · 1 ms', ['c']), undefined)
+  // 輪の内の縁がつぶれたとき（a = 0）と、同じ長さ
+  const note = (a: string, v: string, gone = '') => `縁の片ごとの寄与: r = 2 → 2πi、r = ${a} → ${v}${gone}（合計 ${gone ? '2πi' : '0'}）。逆向きに 2 度通る辺 1 組は、打ち消し合います`
+  check('つぶれた縁の断り書き', edgeNoteGhost(note('7/5', '−2πi')), edgeNoteGhost(note('0', '0', '（1 点につぶれた縁）')))
+  check('半径の √ の有る無し', edgeNoteGhost('縁の片ごとの寄与: r = 1 → π（合計 π）'), edgeNoteGhost('縁の片ごとの寄与: r = 20√39/117 → 20√39π/117（合計 20√39π/117）'))
+}
 
 if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)
 console.log('kindReserve: 全部通った')

@@ -93,9 +93,40 @@ function stokesGhosts(info: string, sliders: string[], ms: string): string[] | u
   return [`成り立つ（真）。左 = ${WIDE}、右 = ${WIDE}（左右を別々に計算）${when}${ms}`, `成り立たない（偽）。左 = ${WIDE}、右 = ${WIDE}（差 ${WIDE}）${when}${ms}`]
 }
 
+/** 寄与の並び「r = 2 → 4π、(x − 0.1)² + y² = 1 → 1.77063…（合計 …）」の、値・半径・中心の数を長くそろえた文。輪の内の縁は、つぶれたときの断り書きも */
+function wideShares(text: string): string {
+  const wide = text
+    .replace(/(→ |合計 )[^、（）]+/g, `$1${WIDE}`)
+    .replace(/\br = [^→、（）]+ →/g, 'r = 20√399/399 →')
+    .replace(/(\([a-z] [−+] )[\d./]+\)/g, '$112/25)')
+  const rings = wide.match(/\br = /g)?.length ?? 0
+  return rings > 1 && !wide.includes('1 点につぶれた縁') ? wide.replace('（合計 ', '（1 点につぶれた縁）（合計 ') : wide
+}
+
+/** 縁の上の積分の値の行（文書 39）の説明: 縁の片の寄与・曲線の本数・範囲に中身が無い断り書き */
+const EDGE_VALUE_RE = /^数の値（(?:縁の片ごとの寄与: |境界は \d+ 本の曲線|集合に内部（面積のある所）が見つかりません)/
+/** 行ごとの、前に出た一番長い写しと、その式 */
+const edgeSeen = new Map<number, { latex: string; ghost: string }>()
+
+/**
+ * スライダーを使う、縁の上の積分の値の行の写し。範囲の形が変わると、寄与の並び ⇄ 曲線の本数 ⇄ 「中身が無い」と文が替わるので、
+ * 寄与の並びが 1 度でも出た行は、それを長くそろえた高さを保つ（式を書き換えたら忘れる）。ちがう行は undefined
+ */
+export function edgeValueGhosts(id: number, latex: string, info: string | undefined, sliders: string[]): string[] | undefined {
+  if (!info || sliders.length === 0 || !EDGE_VALUE_RE.test(info)) return undefined
+  const old = edgeSeen.get(id)
+  const seen = old?.latex === latex ? old.ghost : ''
+  if (info.startsWith('数の値（縁の片')) {
+    const ghost = wideShares(info.replace(/ · \d+ ms/, ' · 1000 ms'))
+    if (ghost.length > seen.length) edgeSeen.set(id, { latex, ghost })
+    return seen.length > ghost.length ? [ghost, seen] : [ghost]
+  }
+  return seen ? [seen] : undefined
+}
+
 /** 上の行の、式の下の注（縁の片ごとの寄与・定理が使えるか）の写し。スライダーで値の桁・理由の文が変わっても、折り返しの数を変えない */
 export function edgeNoteGhost(note: string): string | undefined {
-  if (/^(?:縁の)?片ごとの寄与: /.test(note)) return note.replace(/(→ |合計 )[^、（）]+/g, `$1${WIDE}`)
+  if (/^(?:縁の)?片ごとの寄与: /.test(note)) return wideShares(note)
   if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点につぶれています`
   return undefined
 }
@@ -174,4 +205,18 @@ export function exteriorNoteGhost(note: string): string {
   const vector = `(${Array(4).fill('−12.34').join(', ')})`
   if (/^(?:1 枚の面に|0 には、張る面)/.test(note)) return `1 枚の面に戻せる: 1 本目 = ${vector}、2 本目 = ${vector}（同じ面を張る組は、ほかにもある）`
   return wideNumbers(note)
+}
+
+/** 鎖の行（core/src/forms/chains.rs。文書 39）の説明。片が 2 個以上なら、貼った面に向きが付くかの文が続く */
+const CHAIN_RE = /^(\S+ の定義（鎖: 向きのついた 2 次元の片 (\d+) 個.*?使えます)(?:。.*)?(）(?: · \d+ ms.*)?)$/s
+
+/** スライダーを使う鎖の行の写し。ひねる回数で、貼った辺が合う・合わない・向きを変えれば合うの文が替わるので、長いものの高さにする */
+export function chainGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
+  const m = info && sliders.length > 0 ? CHAIN_RE.exec(info) : null
+  if (!m || Number(m[2]) < 2) return undefined
+  const flips = Array.from({ length: Math.min(3, Math.floor(Number(m[2]) / 2)) }, (_, k) => `${k + 2} 番目の片`).join('、')
+  return [
+    '貼った辺をたどると、片の向きをどう選んでも打ち消し合わない辺が残るので、貼って作った面には向きが付きません（メビウスの帯など）',
+    `今の向きのままでは、貼った辺に打ち消し合わないものがあります。${flips} の向きを逆（重みを −1 倍）にすれば全部打ち消し合うので、向きは付きます`,
+  ].map((t) => `${m[1]}。${t}${m[3]}`)
 }

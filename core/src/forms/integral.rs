@@ -275,6 +275,14 @@ impl Book<'_> {
                 return Ok(format!("({value})"));
             }
         }
+        // 式のまま計算できなければ、数値で
+        if let Some(sides) = sides {
+            let set = sides.iter().map(|(a, b)| format!("[{a},{b}]")).collect::<Vec<_>>().join("×");
+            let form = Form { degree: names.len(), terms: [(names.iter().map(|n| Coord::named(&crate::views::unwritten(n))).collect::<std::collections::BTreeSet<_>>().into_iter().collect(), c.to_string())].into(), ..Default::default() };
+            if let Some(value) = self.over_box(&form, &set)? {
+                return Ok(value);
+            }
+        }
         Err(format!("{} 重の積分は、式のまま計算できる中身だけです（この中身の原始関数が見つかりません）", names.len()))
     }
 

@@ -3,7 +3,10 @@
 //! - 積分は、片ごとに引き戻して累次積分にする。式のまま計算できなければ、箱の上の数値の積分（誤差の見積もりつき）
 //! - 等式の行は、左右を**別々に**計算する。片方からもう片方を作らない。縁の片ごとの寄与を、行の下に並べる
 //! - 「等しい」と「定理が使える」は別に言う: 範囲の中に決まらない点がある・縁の点を含まない・向きが付かない・$d\omega$ でない、を調べる
-//! - 端の ∞ は N で切り、全部の片を足してから N → ∞ の極限を取る
+//! - 端の ∞ は N で切り、全部の片を足してから N → ∞ の極限を取る。式で書けなければ、N を大きくしていった数値の落ち着き先。
+//!   $\int|\omega|$ が大きくなり続ける積分（中の範囲と、もとからある縁）は、打ち消しで落ち着いて見えても「発散」と言う
+//! - 複素の係数は、片ごとに実部と虚部を積分して、1 つの複素数にまとめる
+//! - 等しいことを数値だけでは言わない。定理の仮定（係数が範囲のどの点でもなめらか・範囲が有界・中身が $d\omega$）を全部確かめられた等式は、定理から真
 //! - 縁の無い鎖 $\partial\partial M=0$ の等式（[`Book::chain_equation`]）も、ここ
 
 use super::algebra::{ordered, Coord, Form};
@@ -19,6 +22,7 @@ use crate::exact::vanish::{self, Zero};
 use crate::exact::Outcome;
 use crate::functions::Func;
 use crate::interval::{Interval, Range};
+use num_complex::Complex64;
 use crate::parser::{Rel, Tok};
 use std::rc::Rc;
 
@@ -27,7 +31,36 @@ use std::rc::Rc;
 enum Size {
     Exact(Term),
     /// 数値の値と、誤差の見積もり
-    Near(f64, f64),
+    Near(Complex64, f64),
+    /// 端の ∞ を [`FAR`] の N で切った数値の値の並びと、誤差の見積もり
+    Tends([Complex64; 4], f64),
+}
+
+/// 数値の極限を見るときの N
+const FAR: [i64; 4] = [100, 1000, 10_000, 100_000];
+
+/// 数の式の値（複素数も）
+fn both(t: &Term) -> Option<Complex64> {
+    if !t.is_number() || t.has_division_by_zero() {
+        return None;
+    }
+    let v = crate::exact::ball::eval(t, 80).ok()?.to_f64();
+    (v.0.is_finite() && v.1.is_finite()).then(|| Complex64::new(v.0, v.1))
+}
+
+/// 切った端 N に数を入れた値の並び
+fn tending(s: &Size) -> Option<([Complex64; 4], f64)> {
+    match s {
+        Size::Near(v, e) => Some(([*v; 4], *e)),
+        Size::Tends(v, e) => Some((*v, *e)),
+        Size::Exact(t) => {
+            let mut out = [Complex64::new(0.0, 0.0); 4];
+            for (o, n) in out.iter_mut().zip(FAR) {
+                *o = both(&put(t, &[(CUT.into(), Term::int(n))]))?;
+            }
+            Some((out, 0.0))
+        }
+    }
 }
 
 /// 片 1 つの寄与（重みを掛けた値）
@@ -99,26 +132,47 @@ fn sum(sizes: &[&Size]) -> Size {
     if let Some(all) = sizes.iter().map(|s| if let Size::Exact(t) = s { Some(t.clone()) } else { None }).collect::<Option<Vec<_>>>() {
         return Size::Exact(tidy(&term::add(all)));
     }
+    let zero = Complex64::new(0.0, 0.0);
+    let none = Complex64::new(f64::NAN, 0.0);
+    if sizes.iter().any(|s| matches!(s, Size::Tends(..)) || matches!(s, Size::Exact(t) if uses(t, CUT))) {
+        let (mut out, mut gap) = ([zero; 4], 0.0);
+        for s in sizes {
+            let (v, e) = tending(s).unwrap_or(([none; 4], 0.0));
+            out.iter_mut().zip(v).for_each(|(o, v)| *o += v);
+            gap += e;
+        }
+        return Size::Tends(out, gap);
+    }
     let near = sizes.iter().map(|s| match s {
-        Size::Exact(t) => (number(t).unwrap_or(f64::NAN), 0.0),
         Size::Near(v, e) => (*v, *e),
+        Size::Exact(t) => (both(t).unwrap_or(none), 0.0),
+        Size::Tends(..) => (none, 0.0),
     });
-    near.fold(Size::Near(0.0, 0.0), |a, (v, e)| if let Size::Near(w, f) = a { Size::Near(v + w, e + f) } else { a })
+    let (v, e) = near.fold((zero, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+    Size::Near(v, e)
 }
 
 fn scaled(s: &Size, by: &Term) -> Size {
     match s {
         Size::Exact(t) => Size::Exact(tidy(&term::mul(vec![by.clone(), t.clone()]))),
         Size::Near(v, e) => {
-            let k = number(by).unwrap_or(f64::NAN);
-            Size::Near(v * k, e * k.abs())
+            let k = both(by).unwrap_or(Complex64::new(f64::NAN, 0.0));
+            Size::Near(v * k, e * k.norm())
+        }
+        Size::Tends(v, e) => {
+            let k = both(by).unwrap_or(Complex64::new(f64::NAN, 0.0));
+            Size::Tends(v.map(|v| v * k), e * k.norm())
         }
     }
 }
 
 /// N → ∞ の極限（N の無い式は、そのまま）
 fn settled(s: &Size) -> Result<Size, String> {
-    let Size::Exact(t) = s else { return Ok(s.clone()) };
+    let t = match s {
+        Size::Near(..) => return Ok(s.clone()),
+        Size::Tends(v, e) => return tail(v, *e),
+        Size::Exact(t) => t,
+    };
     if !uses(t, CUT) {
         return Ok(s.clone());
     }
@@ -130,13 +184,50 @@ fn settled(s: &Size) -> Result<Size, String> {
     }
 }
 
+/// N を 10 倍ずつ大きくした値の落ち着き先。差が同じ割合で縮んでいくときだけ
+fn tail(v: &[Complex64; 4], e: f64) -> Result<Size, String> {
+    let gaps: Vec<f64> = v.windows(2).map(|w| (w[1] - w[0]).norm()).collect();
+    let floor = 20.0 * e + 1e-12 * (1.0 + v[3].norm());
+    if !v.iter().all(|v| v.is_finite()) || gaps.iter().any(|g| !g.is_finite()) {
+        return Err("切った範囲の極限が決まりません".into());
+    }
+    if gaps[2] <= floor && gaps[1] <= floor {
+        return Ok(Size::Near(v[3], floor + gaps[2]));
+    }
+    if gaps[2] > floor && gaps[2] >= gaps[1] && gaps[1] >= gaps[0] {
+        return Err("範囲を広げるほど大きくなり、発散します".into());
+    }
+    let q = gaps[2] / gaps[1];
+    if q > 0.5 || gaps[1] > 0.5 * gaps[0] + floor {
+        return Err("範囲を広げていっても、値が落ち着くことを確かめられません".into());
+    }
+    let more = (v[3] - v[2]) * (q / (1.0 - q));
+    // 縮み方の割合が変わっていれば、その分も誤差に
+    Ok(Size::Near(v[3] + more, floor + 2.0 * more.norm() * (gaps[1] / gaps[0].max(1e-300) - q).abs().max(1e-3)))
+}
+
+/// 複素数の数値の文
+fn value_words(v: Complex64, e: f64) -> String {
+    let num = crate::critical::num_text;
+    // 誤差より小さい部分は 0 と見る
+    let small = |x: f64| x.abs() <= e.max(1e-13 * (1.0 + v.norm()));
+    match (small(v.re), small(v.im)) {
+        (true, true) => num(0.0),
+        (_, true) => num(v.re),
+        (true, _) => format!("{}i", num(v.im)),
+        _ => format!("{} {} {}i", num(v.re), if v.im < 0.0 { "−" } else { "+" }, num(v.im.abs())),
+    }
+}
+
 fn shown(s: &Size) -> String {
     match s {
-        Size::Exact(t) => plainly(t).filter(|w| !long_decimal(w)).unwrap_or_else(|| match number(t) {
-            Some(v) => format!("{}…", crate::critical::num_text(v)),
+        Size::Exact(t) => plainly(t).filter(|w| !long_decimal(w)).unwrap_or_else(|| match both(t) {
+            Some(v) if v.im == 0.0 => format!("{}…", crate::critical::num_text(v.re)),
+            Some(v) => value_words(v, 0.0),
             None => "…".into(),
         }),
-        Size::Near(v, _) => format!("約 {}", crate::critical::num_text(*v)),
+        Size::Near(v, e) => format!("約 {}", value_words(*v, *e)),
+        Size::Tends(v, e) => format!("約 {}", value_words(v[3], *e)),
     }
 }
 
@@ -168,6 +259,35 @@ fn nodes(n: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// これより広い範囲の数値の積分は、対数の目盛りで
+const WIDE: f64 = 90.0;
+
+/// 積の因子に分ける（指数の和 $e^{a+b}$ も）
+fn factors(t: &Term, out: &mut Vec<Term>) {
+    match t {
+        Term::Mul(v) => v.iter().for_each(|t| factors(t, out)),
+        Term::Pow(b, e) if b.is_number() => match &**e {
+            Term::Add(v) => v.iter().for_each(|e| out.push(term::pow((**b).clone(), e.clone()))),
+            _ => out.push(t.clone()),
+        },
+        Term::Pow(b, e) if matches!(&**b, Term::Mul(_)) => {
+            let mut inner = Vec::new();
+            factors(b, &mut inner);
+            out.extend(inner.into_iter().map(|b| term::pow(b, (**e).clone())));
+        }
+        Term::Fn(Func::Exp, v) => match &v[..] {
+            [Term::Add(v)] => v.iter().for_each(|e| out.push(term::call(Func::Exp, vec![e.clone()]))),
+            _ => out.push(t.clone()),
+        },
+        _ => out.push(t.clone()),
+    }
+}
+
+/// 端に点を集めた積分の点と重み（区間 [0, 1] を $x=s^2(3-2s)$ と置く）。端で縦に向く曲線 $\sqrt{1-x^2}$ が、$s$ ではなめらかになる
+fn ends_heavy(n: usize) -> Vec<(f64, f64)> {
+    nodes(n).into_iter().map(|(s, w)| (s * s * (3.0 - 2.0 * s), w * 6.0 * s * (1.0 - s))).collect()
+}
+
 impl Book<'_> {
     // ---- 片の上の積分 ----
 
@@ -177,29 +297,51 @@ impl Book<'_> {
         let order: Vec<Coord> = m.args.iter().map(|a| Coord::named(a)).collect();
         let pulled = self.pulled_to(form, &m, target)?;
         let (key, odd) = ordered(&order, &[]).ok_or("範囲の媒介変数の名前が重なっています")?;
-        Ok(pulled.terms.get(&key).map_or("0".into(), |c| if odd { format!("-({c})") } else { c.clone() }))
+        let c = pulled.terms.get(&key).map_or("0".into(), |c| if odd { format!("-({c})") } else { c.clone() });
+        // 球座標の x² + y² + z² を r² に: 割り算・根号・指数の中の sin・cos の多項式を、標準形に
+        let names: Vec<String> = m.args.iter().cloned().chain([CUT.to_string()]).collect();
+        let round = self.value(&c, &names).map(|t| (rounded(&t), t)).filter(|(r, t)| r != t).and_then(|(r, _)| engine_text(&tidy(&r)));
+        Ok(round.unwrap_or(c))
     }
 
+    /// 片 1 つの上の積分（重みを掛けた値）。`real` は、もとからある範囲・縁か（切った端の N の面は、遠くで打ち消し合うことがある）
     fn size(&self, form: &Form, target: &[Coord], cell: &Cell) -> Result<Size, String> {
+        // 複素の係数は、実部と虚部を別々に
+        if let Some((re, im)) = self.halves(form)? {
+            let one = |f: &Form| if f.terms.is_empty() { Ok(Size::Exact(Term::zero())) } else { self.size(f, target, cell) };
+            let (a, b) = (one(&re)?, one(&im)?);
+            return Ok(sum(&[&a, &scaled(&b, &Term::Atom(term::Atom::I))]));
+        }
         let c = self.density(form, target, cell)?;
         if c == "0" {
             return Ok(Size::Exact(Term::zero()));
         }
         if let Some(p) = self.unbounded(&c, cell) {
-            return Err(format!("範囲の中の{p} で中身が決まらないので、積分の値を出せません"));
+            return Err(no_value(&p));
         }
         let ends = cell.args.iter().map(|a| Some((crate::views::written(&a.name), engine_text(&a.lo)?, engine_text(&a.hi)?))).collect::<Option<Vec<_>>>().ok_or("範囲の端を、式のまま書けません")?;
         let text = ends.iter().rev().fold(format!("({c})"), |inner, (v, a, b)| format!("(@int({v},{a},{b}){inner})"));
-        let cut = cell.args.iter().any(|a| uses(&a.lo, CUT) || uses(&a.hi, CUT)) || cell.comps.iter().any(|t| uses(t, CUT));
-        let quick = self.value(&text, &[CUT.to_string()]).filter(|t| cut || number(t).is_some());
+        let far = cell.comps.iter().any(|t| uses(t, CUT));
+        let cut = cell.args.iter().any(|a| uses(&a.lo, CUT) || uses(&a.hi, CUT)) || far;
+        // もとからある範囲・縁の上では、|中身| の積分も落ち着くこと。x を −N から N まで足した 0 を、値と言わない
+        if cut && !far {
+            let size = self.faraway(&format!("abs({c})"), cell);
+            if let Some(Err(e)) = size.map(|s| settled(&s)) {
+                return Err(e);
+            }
+        }
+        // 端が近い分数の片は、値も数値だけ
+        let turn = self.full_turn(&c, cell);
+        let quick = if cell.rough || turn.is_some() { None } else { self.value(&text, &[CUT.to_string()]).filter(|t| cut || number(t).is_some()) };
         // 原始関数から出した値を、箱の上の数値の積分と照らし合わせる。合わなければ、照らし合わせつきの厳密値の道
         let near = if cut || cell.args.is_empty() { None } else { self.numerical(&c, cell, 1) };
         let agrees = |t: &Term| match (&near, number(t)) {
-            (Some(Size::Near(v, e)), Some(w)) => (v - w).abs() <= 100.0 * e + 1e-9 * (1.0 + v.abs()),
+            (Some(Size::Near(v, e)), Some(w)) => (v.re - w).abs() <= 100.0 * e + 1e-9 * (1.0 + v.norm()),
             _ => cut || cell.args.is_empty(),
         };
-        let found = quick.filter(agrees).or_else(|| match crate::exact::evaluate(&text, self.params).outcome {
-            Outcome::Found(t) if !cut => Some(tidy(&t)).filter(|t| number(t).is_some()),
+        let quick = turn.or(quick).filter(agrees).or_else(|| self.separated(&c, cell));
+        let found = quick.or_else(|| match crate::exact::evaluate(&text, self.params).outcome {
+            Outcome::Found(t) if !cut && !cell.rough => Some(tidy(&t)).filter(|t| number(t).is_some()),
             _ => None,
         });
         // 切った端 N のままで原始関数に入れられなければ、はじめから端を ∞ にした広義積分
@@ -220,10 +362,11 @@ impl Book<'_> {
             let at = [(CUT.to_string(), Term::int(8))];
             let near = Cell { args: cell.args.iter().map(|a| Arg { name: a.name.clone(), lo: put(&a.lo, &at), hi: put(&a.hi, &at) }).collect(), comps: cell.comps.iter().map(|t| put(t, &at)).collect(), ..cell.clone() };
             let Size::Near(v, _) = self.numerical(&self.density(form, target, &near).ok()?, &near, 1)? else { return None };
-            number(&put(&whole, &at)).filter(|w| (v - w).abs() < 1e-7 * (1.0 + v.abs())).map(|_| whole)
+            number(&put(&whole, &at)).filter(|w| (v.re - w).abs() < 1e-7 * (1.0 + v.norm())).map(|_| whole)
         });
         let size = match found {
             Some(t) => Size::Exact(t),
+            None if cut => self.faraway(&c, cell).ok_or("この中身の積分は、式のままでも数値でも計算できません")?,
             None => near.ok_or("この中身の積分は、式のままでも数値でも計算できません")?,
         };
         Ok(scaled(&size, &cell.weight))
@@ -249,6 +392,100 @@ impl Book<'_> {
         }
     }
 
+    /// 角 θ の 1 周 $\int_0^{2\pi}\frac{\alpha\,d\theta}{A\cos^2\theta+2B\cos\theta\sin\theta+D\sin^2\theta}=\frac{2\pi\alpha}{\pm\sqrt{AD-B^2}}$
+    /// （斜めの楕円の縁の上の、原点のまわりの角。原始関数の arctan は途中で飛ぶので、値の公式から）。分母が 0 にならないときだけ
+    fn full_turn(&self, c: &str, cell: &Cell) -> Option<Term> {
+        let [a] = &cell.args[..] else { return None };
+        let whole = tidy(&term::sub(a.hi.clone(), a.lo.clone())) == tidy(&term::mul(vec![Term::int(2), Term::Atom(term::Atom::Pi)]));
+        if !whole || cell.rough {
+            return None;
+        }
+        let t = self.value(c, std::slice::from_ref(&a.name))?;
+        let mut over: Option<Term> = None;
+        let mut tops = Vec::new();
+        for part in if let Term::Add(v) = &t { v.clone() } else { vec![t.clone()] } {
+            let mut own = Vec::new();
+            factors(&part, &mut own);
+            let (low, top): (Vec<Term>, Vec<Term>) = own.into_iter().partition(|f| matches!(f, Term::Pow(b, e) if uses(b, &a.name) && **e == Term::int(-1)));
+            let low = term::mul(low.into_iter().map(|f| term::pow(f, Term::int(-1))).collect());
+            if over.get_or_insert(low.clone()) != &low {
+                return None;
+            }
+            tops.push(term::mul(top));
+        }
+        let ([p, q, r], [k, l, m]) = (round_form(&over?, &a.name)?, round_form(&term::add(tops), &a.name)?);
+        // 分子は定数 α（= α cos² + α sin²）だけ
+        if !tidy(&l).is_zero() || !tidy(&term::sub(k.clone(), m)).is_zero() {
+            return None;
+        }
+        let det = tidy(&term::sub(term::mul(vec![p.clone(), r]), term::mul(vec![Term::rat(1, 4), q.clone(), q])));
+        if number(&det)? <= 0.0 {
+            return None;
+        }
+        let sign = if number(&p)? > 0.0 { 2 } else { -2 };
+        Some(tidy(&term::mul(vec![Term::int(sign), Term::Atom(term::Atom::Pi), k, term::pow(det, Term::rat(-1, 2))]))).filter(|t| number(t).is_some())
+    }
+
+    /// 文字ごとの式の積に分かれ、端も数（か ∞）の積分は、1 重の積分の積（$\int_{\mathbb R^4}e^{-|x|^2}$）
+    fn separated(&self, c: &str, cell: &Cell) -> Option<Term> {
+        let names: Vec<String> = cell.args.iter().map(|a| a.name.clone()).collect();
+        let only = |t: &Term| -> bool { number(t).is_some() || *t == Term::Sym(CUT.into()) || *t == term::neg(Term::Sym(CUT.into())) };
+        if names.len() < 2 || cell.rough || cell.comps.iter().any(|t| uses(t, CUT)) || !cell.args.iter().all(|a| only(&a.lo) && only(&a.hi)) {
+            return None;
+        }
+        let mut parts = Vec::new();
+        factors(&self.value(c, &names)?, &mut parts);
+        let mut groups: Vec<Vec<Term>> = vec![Vec::new(); names.len()];
+        let mut rest = Vec::new();
+        for f in parts {
+            let own: Vec<usize> = (0..names.len()).filter(|k| uses(&f, &names[*k])).collect();
+            match own[..] {
+                [] => rest.push(f),
+                [k] => groups[k].push(f),
+                _ => return None,
+            }
+        }
+        for (g, a) in groups.into_iter().zip(&cell.args) {
+            let end = |t: &Term| if uses(t, CUT) { Some(if *t == Term::Sym(CUT.into()) { "∞".to_string() } else { "-∞".into() }) } else { engine_text(t) };
+            let text = format!("@int({},{},{})({})", crate::views::written(&a.name), end(&a.lo)?, end(&a.hi)?, engine_text(&term::mul(g))?);
+            let Outcome::Found(t) = crate::exact::evaluate(&text, self.params).outcome else { return None };
+            rest.push(tidy(&t));
+        }
+        Some(tidy(&term::mul(rest))).filter(|t| number(t).is_some())
+    }
+
+    /// 端の ∞ を切った片の、[`FAR`] の N ごとの数値の積分
+    fn faraway(&self, c: &str, cell: &Cell) -> Option<Size> {
+        if cell.args.len() > 3 {
+            return None;
+        }
+        let orders: [usize; 2] = match cell.args.len() {
+            0 => [1, 1],
+            1 => [200, 300],
+            2 => [70, 100],
+            _ => [24, 32],
+        };
+        let mut out = [Complex64::new(0.0, 0.0); 4];
+        let mut gap = 0.0f64;
+        for (o, n) in out.iter_mut().zip(FAR) {
+            let at = [(CUT.to_string(), Term::int(n))];
+            let here = Cell { args: cell.args.iter().map(|a| Arg { name: a.name.clone(), lo: put(&a.lo, &at), hi: put(&a.hi, &at) }).collect(), comps: cell.comps.iter().map(|t| put(t, &at)).collect(), ..cell.clone() };
+            let c = engine_text(&put(&self.value(c, &here.args.iter().map(|a| a.name.clone()).chain([CUT.to_string()]).collect::<Vec<_>>())?, &at))?;
+            if here.args.is_empty() {
+                *o = both(&self.constant(&c)?)?;
+                continue;
+            }
+            let (a, b) = (self.gauss(&c, &here, orders[0])?, self.gauss(&c, &here, orders[1])?);
+            if !b.is_finite() {
+                return None;
+            }
+            gap = gap.max((a - b).abs() * 2.0);
+            *o = Complex64::new(b, 0.0);
+        }
+        let size = out.iter().map(|v| v.norm()).fold(0.0, f64::max);
+        (gap < 1e-2 * (1.0 + size)).then_some(Size::Tends(out, gap + 1e-13 * (1.0 + size)))
+    }
+
     /// 箱の上の数値の積分。点の数を変えた 2 つの値の差を、誤差の見積もりにする
     fn numerical(&self, c: &str, cell: &Cell, coarse: usize) -> Option<Size> {
         let k = cell.args.len();
@@ -264,9 +501,18 @@ impl Book<'_> {
             _ => return None,
         };
         let orders = if k > 4 { orders } else { orders.map(|n| (n / coarse).max(6)) };
-        let (a, b) = (self.gauss(c, cell, orders[0])?, self.gauss(c, cell, orders[1])?);
-        let gap = (a - b).abs();
-        (b.is_finite() && gap < 1e-3 * (1.0 + b.abs())).then_some(Size::Near(b, gap * 2.0 + 1e-13 * (1.0 + b.abs())))
+        let (a, mut b) = (self.gauss(c, cell, orders[0])?, self.gauss(c, cell, orders[1])?);
+        let mut gap = (a - b).abs();
+        // まだ落ち着いていなければ、点を増やす（細長い楕円の角など）
+        for n in [[400, 800], [100, 160]].get(k - 1).filter(|_| coarse == 1).into_iter().flatten() {
+            if gap <= 1e-12 * (1.0 + b.abs()) {
+                break;
+            }
+            let next = self.gauss(c, cell, *n)?;
+            gap = (next - b).abs();
+            b = next;
+        }
+        (b.is_finite() && gap < 1e-3 * (1.0 + b.abs())).then_some(Size::Near(Complex64::new(b, 0.0), gap * 2.0 + 1e-13 * (1.0 + b.abs())))
     }
 
     /// 文字ごとに n 点のガウスの積分
@@ -282,7 +528,8 @@ impl Book<'_> {
             p.eval_batch_real(&inputs, &mut out);
             out[0]
         };
-        let rule = nodes(n);
+        let smooth = nodes(n);
+        let gathered = if cell.bent { ends_heavy(n) } else { Vec::new() };
         let total = {
             let mut columns: Vec<Vec<f64>> = vec![Vec::new(); k];
             let mut weights = Vec::new();
@@ -294,7 +541,16 @@ impl Book<'_> {
                     continue;
                 }
                 let (a, b) = (one(&ends[at.len()][0], &at), one(&ends[at.len()][1], &at));
-                for (x, h) in &rule {
+                // 広い範囲は、x = sinh u と置いて、大きさの違う所を同じ細かさで見る
+                if b - a > WIDE {
+                    let (p, q) = (a.asinh(), b.asinh());
+                    for (x, h) in &smooth {
+                        let u = p + (q - p) * x;
+                        todo.push(([at.as_slice(), &[u.sinh()]].concat(), w * h * (q - p) * u.cosh()));
+                    }
+                    continue;
+                }
+                for (x, h) in if cell.bent && at.is_empty() { &gathered } else { &smooth } {
                     todo.push(([at.as_slice(), &[a + (b - a) * x]].concat(), w * h * (b - a)));
                 }
             }
@@ -319,11 +575,20 @@ impl Book<'_> {
         let t = self.value(c, &names)?;
         let mut guards = Vec::new();
         watch(&t, &mut guards);
-        let own = Cell { comps: names.iter().map(|v| Term::Sym(v.clone())).collect(), ..cell.clone() };
-        let (at, sure) = guards.iter().filter(|g| g.pole && !g.of.is_number() && !positive(&g.of)).find_map(|g| match vanishing(&g.of, &names, &own) {
+        let own = Cell { comps: names.iter().map(|v| Term::Sym(v.clone())).collect(), bent: false, ..cell.clone() };
+        let cell = &Cell { bent: false, ..cell.clone() };
+        let mut unsure = false;
+        let found = guards.iter().filter(|g| g.pole && !g.of.is_number() && !positive(&g.of)).find_map(|g| match vanishing(&g.of, &names, &own) {
             Defined::Fails(p, sure) => Some((p, sure)),
+            Defined::Unknown => {
+                unsure = true;
+                None
+            }
             _ => None,
-        })?;
+        });
+        if found.is_none() && !unsure {
+            return None;
+        }
         // 点の数を倍にしていったときの ∫|c| の増え方。増え方が縮まなければ、積分は無い（1/√x の形なら縮む）
         let size = format!("abs({c})");
         let steps: &[usize] = match names.len() {
@@ -338,6 +603,7 @@ impl Book<'_> {
             let near = |k: usize| gaps[k] < 0.02 * s[3].abs() + 1e-9;
             near(1) && near(2) || gaps[1] < 0.9 * gaps[0] && gaps[2] < 0.9 * gaps[1]
         });
+        let Some((at, sure)) = found else { return (!settles).then(String::new) };
         (!settles).then(|| place(&cell.comps.iter().map(|t| put(t, &names.iter().cloned().zip(at.iter().cloned()).collect::<Vec<_>>())).collect::<Vec<_>>(), sure))
     }
 
@@ -439,7 +705,10 @@ impl Book<'_> {
 
     /// 鎖でなければ読めない範囲の上の積分を、値の文に。ほかの範囲なら None（今までの道）
     pub(super) fn over_chain(&self, region: &str, marks: &[&str], body: &str) -> Result<Option<String>, String> {
-        let Some(set) = self.set_text(region).filter(|s| self.needs_chain(s, 0)) else { return Ok(None) };
+        let Some(set) = self.set_text(region) else { return Ok(None) };
+        if !self.needs_chain(&set, 0) {
+            return self.finer(&set, marks, body);
+        }
         // 曲線の縁 ∂C だけなら、読めない印・範囲の誤りは今までの道の文（「曲線の端は点なので…」）のまま
         let edge = bare(&set).strip_prefix('∂').is_some_and(|inner| !bare(inner).starts_with('∂') && !self.needs_chain(inner, 0));
         let names = self.box_names(&set, body);
@@ -465,7 +734,7 @@ impl Book<'_> {
             None => return Err("鎖の上では、向きのある微分形式を積分します（ds・dS は、範囲ごとに分けて書いてください）".into()),
         };
         self.fits(&form, &chain)?;
-        let parts = self.parts(&form, &chain)?;
+        let (chain, parts, total) = self.cut_well(&set, names.as_deref(), marks.contains(&"{rev}"), chain, &form)?;
         if parts.len() != 1 || !parts[0].label.is_empty() {
             crate::expand::add_note(&described(&set, &chain, &parts));
         }
@@ -478,10 +747,122 @@ impl Book<'_> {
             None => None,
         };
         keep(Some(drawn(&chain, whole.as_ref(), &parts)));
-        match settled(&sum(&parts.iter().map(|p| &p.size).collect::<Vec<_>>()))? {
+        match total? {
             Size::Exact(t) => Ok(Some(format!("({})", engine_text(&t).ok_or("積分の値を書けません")?))),
-            Size::Near(..) => self.reopened(&form, &chain).map(Some),
+            s if chain.fine || chain.cut || chain.dims > 3 || !matches!(&s, Size::Near(v, _) if v.im == 0.0) => numeral(&s, chain.dims).map(Some),
+            _ => self.reopened(&form, &chain).map(Some),
         }
+    }
+
+    /// 鎖の上の積分の、片ごとの値と合計。端の ∞ を箱で切った値が式で書けなければ、球で切ってみる
+    fn cut_well(&self, set: &str, names: Option<&[String]>, rev: bool, chain: Chain, form: &Form) -> Result<(Chain, Vec<Part>, Result<Size, String>), String> {
+        let total = |p: &[Part]| settled(&sum(&p.iter().map(|p| &p.size).collect::<Vec<_>>()));
+        // 空間で、球座標にすると角が割り算・指数の中に残らない中身は、先に球で切る（箱の 3 重の積分は遠回り）
+        if chain.cut && chain.n == 3 {
+            self.round_cut.set(true);
+            let other = self.chain(set, names, 0);
+            self.round_cut.set(false);
+            if let Ok(Some(c)) = other {
+                let c = if rev { c.times(&Term::int(-1)) } else { c };
+                let target = self.target(form, &c)?;
+                let calm = c.cells.iter().all(|cell| self.density(form, &target, cell).ok().and_then(|d| self.value(&d, &cell.args.iter().map(|a| a.name.clone()).chain([CUT.to_string()]).collect::<Vec<_>>())).is_some_and(|t| calm(&t, cell)));
+                if let Some(p) = if calm { self.parts(form, &c).ok() } else { None } {
+                    let t = total(&p);
+                    if matches!(t, Ok(Size::Exact(_))) {
+                        return Ok((c, p, t));
+                    }
+                }
+            }
+        }
+        let first = self.parts(form, &chain).map(|p| {
+            let t = total(&p);
+            (p, t)
+        });
+        // もとからある所の |中身| の積分が発散するなら、切り方を替えても値は無い
+        let lost = matches!(&first, Err(e) if e.contains("発散") || e.contains("落ち着く"));
+        if chain.cut && !lost && !matches!(&first, Ok((_, Ok(Size::Exact(_))))) {
+            self.round_cut.set(true);
+            let other = self.chain(set, names, 0);
+            self.round_cut.set(false);
+            if let Ok(Some(c)) = other {
+                let c = if rev { c.times(&Term::int(-1)) } else { c };
+                if let Ok(p) = self.parts(form, &c) {
+                    let t = total(&p);
+                    if matches!(t, Ok(Size::Exact(_))) {
+                        return Ok((c, p, t));
+                    }
+                }
+            }
+        }
+        let (parts, t) = first?;
+        Ok((chain, parts, t))
+    }
+
+    /// 今までの道でも読める範囲の上の、微分形式の積分のうち、鎖の道のほうがよく分かるもの: 斜めの楕円・∪∩∖ の範囲・複素の形式・
+    /// 端が ∞ の範囲・4 次元以上。ほかの範囲では、発散する積分だけを断る（値は今までの道のまま）
+    fn finer(&self, set: &str, marks: &[&str], body: &str) -> Result<Option<String>, String> {
+        let exact = super::exactly();
+        let several = marks.iter().filter(|m| m.starts_with("{d_")).count() > 1;
+        if several || marks.contains(&"{vec}") || !marks.contains(&"{form}") && !bare(set).starts_with('∂') && self.joined_sets(set).is_none() {
+            return Ok(None);
+        }
+        let names = self.box_names(set, body);
+        let Ok(Some(chain)) = self.chain(set, names.as_deref(), 0) else { return Ok(None) };
+        let rev = marks.contains(&"{rev}");
+        let chain = if rev { chain.times(&Term::int(-1)) } else { chain };
+        let Ok(Some(form)) = self.integrand(marks, body, &chain) else { return Ok(None) };
+        if self.fits(&form, &chain).is_err() || self.target(&form, &chain).is_err() {
+            return Ok(None);
+        }
+        let complex = self.halves(&form)?.is_some();
+        let wide = chain.n > 3 && self.boxes(set, 1).is_none();
+        if !(exact || chain.fine || complex || chain.cut || wide) {
+            // 値は今までの道のまま。範囲の中で中身が大きくなりすぎて、値の無い積分だけを断る
+            let Ok(target) = self.target(&form, &chain) else { return Ok(None) };
+            for cell in &chain.cells {
+                if let Some(p) = self.density(&form, &target, cell).ok().filter(|c| c != "0").and_then(|c| self.unbounded(&c, cell)) {
+                    return Err(no_value(&p));
+                }
+            }
+            return Ok(None);
+        }
+        let done = self.cut_well(set, names.as_deref(), rev, chain, &form);
+        let lost = |e: &str| e.contains("決まらないので") || e.contains("発散");
+        let (chain, parts, total) = match done {
+            Ok(d) => d,
+            Err(e) if wide || lost(&e) => return Err(e),
+            Err(_) => return Ok(None),
+        };
+        let total = match total {
+            Ok(t) => t,
+            Err(e) if wide || lost(&e) => return Err(e),
+            Err(_) => return Ok(None),
+        };
+        let text = match &total {
+            Size::Exact(t) => engine_text(t).map(|t| format!("({t})")),
+            _ if exact => None,
+            s => numeral(s, chain.dims).ok(),
+        };
+        let Some(text) = text else { return if wide { numeral(&total, chain.dims).map(Some) } else { Ok(None) } };
+        if parts.len() != 1 || !parts[0].label.is_empty() {
+            crate::expand::add_note(&described(set, &chain, &parts));
+        }
+        if bare(set).starts_with('∂') || wide {
+            let whole = bare(set).strip_prefix('∂').and_then(|inner| self.chain(inner, names.as_deref(), 0).ok().flatten());
+            crate::expand::add_note(&format!("向き: {}{}", chain.sense.join("。"), whole.as_ref().map_or("", facing)));
+        }
+        Ok(Some(text))
+    }
+
+    /// 4 重以上の積分で、式のまま計算できなかったときの、区間の直積の上の数値の値
+    pub(super) fn over_box(&self, form: &Form, set: &str) -> Result<Option<String>, String> {
+        let names: Vec<String> = match self.boxes(set, 0) {
+            Some(s) => self.ambient(form, s.len())?.iter().map(Coord::name).collect(),
+            None => return Ok(None),
+        };
+        let Some(chain) = self.chain(set, Some(&names), 0)? else { return Ok(None) };
+        let parts = self.parts(form, &chain)?;
+        numeral(&settled(&sum(&parts.iter().map(|p| &p.size).collect::<Vec<_>>()))?, chain.dims).map(Some)
     }
 
     /// 式のまま計算できなかった鎖の積分を、今までの重積分の和の文に（誤差の守りは、今までの道のもの）
@@ -571,6 +952,12 @@ impl Book<'_> {
             let Some((region, marks)) = head.rsplit_once(';') else { return Ok(None) };
             (region.to_string(), marks.to_string(), body.to_string())
         };
+        // 複素の形式: z で書いた範囲と f dz
+        if !line {
+            if let Some((head, body)) = self.planar(head, &body)? {
+                return self.piece(&head, &body, false, by);
+            }
+        }
         let marks: Vec<&str> = marks.split(',').map(str::trim).collect();
         // ∫_{[a,b]}df は `f,a<=f<=b` で届く
         let own = marks.iter().find_map(|m| m.strip_prefix("{d_")?.strip_suffix('}')).and_then(|v| self.function_of(v, &region)).and_then(|f| f.1);
@@ -586,8 +973,9 @@ impl Book<'_> {
         let chain = turned(chain);
         let Some(form) = self.integrand(&marks, &body, &chain)? else { return Ok(None) };
         self.fits(&form, &chain)?;
-        let parts = self.parts(&form, &chain).map_err(|e| Trouble::Value(e, chain.cut))?;
-        Ok(Some(Piece { by, chain, whole, form, parts }))
+        let cut = chain.cut;
+        let (now, parts, _) = self.cut_well(&set, names.as_deref(), marks.contains(&"{rev}"), chain, &form).map_err(|e| Trouble::Value(e, cut))?;
+        Ok(Some(Piece { by, chain: now, whole, form, parts }))
     }
 
     /// ストークスの等式の行の答え。その形でない・鎖に直せない範囲なら None
@@ -615,7 +1003,7 @@ impl Book<'_> {
                     _ => Ok(String::new()),
                 };
                 let (a, b) = (why(l), why(r));
-                let sure = [&a, &b].iter().any(|s| s.as_ref().is_err_and(|e| e.contains("決まらないので") || e.contains("発散")));
+                let sure = [&a, &b].iter().any(|s| s.as_ref().is_err_and(|e| e.contains("決まらないので") || e.contains("発散") || e.contains("落ち着く")));
                 if !sure && !chained && !far {
                     return Ok(None);
                 }
@@ -626,26 +1014,35 @@ impl Book<'_> {
         let mut notes = Vec::new();
         for s in [&l, &r] {
             for p in s.pieces.iter().filter(|p| p.whole.is_some() || p.chain.cells.len() > 1) {
+                // 切り分けた中の片には、名前が無い
+                if p.chain.edge.is_some() {
+                    notes.push(format!("中の積分は、範囲を {} 個の片に切り分けて足しました（重なりは 1 度だけ）", p.chain.cells.len()));
+                    continue;
+                }
                 notes.push(described(if p.whole.is_some() { "∂" } else { "" }, &p.chain, &p.parts));
             }
         }
+        let (reason, proved) = self.theorem(&l, &r)?;
         let when = self.when(source);
         let (a, b) = (shown(&l.total), shown(&r.total));
         let kind = match (&l.total, &r.total) {
-            (Size::Exact(x), Size::Exact(y)) => match vanish::decide(&term::sub(x.clone(), y.clone()), &Default::default(), &[], self.params) {
+            (Size::Exact(x), Size::Exact(y)) => match self.equal(x, y) {
                 Zero::Always(_) => format!("成り立つ（真）。左 = {a}、右 = {b}（左右を別々に計算）{when}"),
                 Zero::Never(_, v) => format!("成り立たない（偽）。左 = {a}、右 = {b}（差 {}）{when}", crate::critical::num_text(v)),
                 Zero::Unknown => format!("真か偽か、この方法では決められません。左 = {a}、右 = {b}{when}"),
             },
             (x, y) => {
                 let at = |s: &Size| match s {
-                    Size::Exact(t) => (number(t).unwrap_or(f64::NAN), 0.0),
+                    Size::Exact(t) => (both(t).unwrap_or(Complex64::new(f64::NAN, 0.0)), 0.0),
                     Size::Near(v, e) => (*v, *e),
+                    Size::Tends(v, e) => (v[3], *e),
                 };
                 let ((v, e), (w, f)) = (at(x), at(y));
-                let gap = (v - w).abs();
-                if gap > 100.0 * (e + f) + 1e-9 * (1.0 + v.abs()) {
-                    format!("成り立たない（偽）。左 = {a}、右 = {b}（差 {}）{when}", crate::critical::num_text(v - w))
+                let gap = (v - w).norm();
+                if gap > 100.0 * (e + f) + 1e-9 * (1.0 + v.norm()) {
+                    format!("成り立たない（偽）。左 = {a}、右 = {b}（差 {}）{when}", value_words(v - w, 0.0))
+                } else if proved {
+                    format!("成り立つ（真）。左 = {a}、右 = {b}（左右を別々に計算した数値が合い、等しいことはストークスの定理から）{when}")
                 } else {
                     format!("真か偽か、数値では決められません（左 = {a}、右 = {b}。差は誤差の見積もりより小さい）{when}")
                 }
@@ -660,18 +1057,10 @@ impl Book<'_> {
         if !senses.is_empty() {
             // 縁の向き（外向きが先頭）を、次元ごとの言葉で
             let whole = [&l, &r].iter().flat_map(|s| &s.pieces).find_map(|p| p.whole.as_ref());
-            let edge = whole.map(|m| match (m.dims, m.n) {
-                (1, _) => "。縁は、終わりの端が +、始めの端が −",
-                (2, 2) => "。縁は、範囲を左に見て進む向き",
-                (2, _) => "。縁は、面を左に見て進む向き",
-                (3, 3) => "。縁の面は、外へ向く向き",
-                _ => "。縁は、外へ向く方向を先頭に置いた向き",
-            });
+            let edge = whole.map(facing);
             notes.push(format!("向き: {}{}", senses.join("。"), edge.unwrap_or_default()));
         }
-        if let Some(n) = self.theorem(&l, &r)? {
-            notes.push(n);
-        }
+        notes.extend(reason);
         Ok(Some(Answer { kind, notes, picture: edge_picture(&l, &r).map(Rc::new) }))
     }
 
@@ -706,7 +1095,14 @@ impl Book<'_> {
     }
 
     /// 片側が $\int_{\partial M}\omega$、もう片側が $\int_Md\omega$ のとき、定理が使えるか
-    fn theorem(&self, l: &Side, r: &Side) -> Result<Option<String>, String> {
+    /// 定理の話と、仮定を全部確かめられて、等式が定理から成り立つか
+    fn theorem(&self, l: &Side, r: &Side) -> Result<(Option<String>, bool), String> {
+        let mut proved = false;
+        let said = self.reasons(l, r, &mut proved)?;
+        Ok((said, proved))
+    }
+
+    fn reasons(&self, l: &Side, r: &Side, proved: &mut bool) -> Result<Option<String>, String> {
         let one = |s: &Side| s.pieces.len() == 1 && s.rest.is_zero();
         if !one(l) || !one(r) {
             return Ok(None);
@@ -757,8 +1153,10 @@ impl Book<'_> {
         if m.open {
             said = "範囲が縁の点を含まない（閉じていない）ので、縁を足した範囲でストークスの定理を使います".into();
         }
+        *proved = true;
         if let Some(n) = turned(&edge.chain) {
             said = n;
+            *proved = false;
         }
         if !m.collapsed.is_empty() {
             said.push_str(&format!("。穴の大きさは 0 で、内の縁（{}）は 1 点につぶれ、寄与はありません", m.collapsed.join("、")));
@@ -766,10 +1164,37 @@ impl Book<'_> {
         Ok(Some(said))
     }
 
+    /// 数の式 2 つが等しいか。複素数は、実部と虚部を別々に
+    fn equal(&self, x: &Term, y: &Term) -> Zero {
+        let gap = term::sub(x.clone(), y.clone());
+        let one = |t: &Term| vanish::decide(t, &Default::default(), &[], self.params);
+        if !term::has_i(&gap) {
+            return one(&gap);
+        }
+        let Some((re, im)) = self.real_and_imaginary(&gap, &Default::default()) else { return Zero::Unknown };
+        match (one(&re), one(&im)) {
+            (Zero::Always(a), Zero::Always(_)) => Zero::Always(a),
+            (Zero::Never(p, v), _) | (_, Zero::Never(p, v)) => Zero::Never(p, v),
+            _ => Zero::Unknown,
+        }
+    }
+
     // ---- 決まらない点 ----
 
     /// 形式の係数が、範囲のどの点でも決まって、なめらかか
     fn defined(&self, form: &Form, chain: &Chain) -> Result<Defined, String> {
+        // 複素の係数は、実部と虚部のどちらも
+        if let Some((re, im)) = self.halves(form)? {
+            let mut out = Defined::Everywhere;
+            for f in [re, im] {
+                match self.defined(&f, chain)? {
+                    Defined::Everywhere => {}
+                    Defined::Bent => out = Defined::Bent,
+                    other => return Ok(other),
+                }
+            }
+            return Ok(out);
+        }
         let target = self.target(form, chain)?;
         let names: Vec<String> = target.iter().map(Coord::name).collect();
         let mut guards: Vec<Guard> = Vec::new();
@@ -799,10 +1224,14 @@ impl Book<'_> {
     /// 鎖の等式の行 $\partial\partial M=0$・$\partial(S-T)=0$・$\partial(C_1+C_2)=\partial C_1+\partial C_2$ の答え。
     /// 右辺（か左辺）が 0 か、左右のどちらかが鎖の和で、∂ があるときだけ。集合の等式 $\partial D=C$・$\partial D=\emptyset$ は今までどおり
     pub(crate) fn chain_equation(&self, source: &str) -> Result<Option<Answer>, String> {
-        if !source.contains('∂') || source.contains("@int") || source.contains(['∅', '∈', '⊂', '⊆', '∪', '∩', '∖', '/']) {
+        if !source.contains('∂') || source.contains("@int") || source.contains(['∅', '∈', '⊂', '⊆', '/']) {
             return Ok(None);
         }
         let Some((t, k)) = self.equation_halves(source) else { return Ok(None) };
+        // 集合の記号のある行は、片側が 0 の鎖の等式 ∂∂(D∪E) = 0 だけ（ほかは集合の等式）
+        if source.contains(['∪', '∩', '∖']) && ![t.slice(0, k), t.slice(k + 1, t.toks.len())].iter().any(|s| bare(s) == "0") {
+            return Ok(None);
+        }
         // 関数・形式に働く ∂f・∂̄f（文書 39 の WF6）は、鎖の境界でない
         if self.has_dolbeault(&t) {
             return Ok(None);
@@ -838,6 +1267,12 @@ impl Book<'_> {
         if !left.twisted.is_empty() {
             notes.push(format!("同じ辺を同じ向きに 2 度通ります（{}）", left.twisted.join("、")));
         }
+        // ∂(S+T) = 0: 貼って作った面に向きが付くか
+        for s in [&l, &r] {
+            if let Some(g) = bare(s).strip_prefix('∂').and_then(|inner| self.chain(inner, None, 0).ok().flatten()).and_then(|c| c.glued()) {
+                notes.push(g);
+            }
+        }
         Ok(Some(Answer { kind, notes, picture: None }))
     }
 
@@ -868,7 +1303,8 @@ impl Book<'_> {
                 let sizes = chain.cells.iter().map(one).collect::<Option<Vec<_>>>();
                 sizes.map(|v| sum(&v.iter().collect::<Vec<_>>())).is_some_and(|s| match s {
                     Size::Exact(t) => number(&t).is_some_and(|v| v.abs() > 1e-9),
-                    Size::Near(v, e) => v.abs() > 100.0 * e + 1e-6,
+                    Size::Near(v, e) => v.norm() > 100.0 * e + 1e-6,
+                    Size::Tends(..) => false,
                 })
             })
         })
@@ -878,6 +1314,10 @@ impl Book<'_> {
 impl Chain {
     /// 鎖の差
     fn minus(&self, other: &Chain) -> Option<Chain> {
+        // 同じ片の並びなら、比べるまでもない
+        if self.cells == other.cells && self.dims == other.dims {
+            return Some(Chain { cells: Vec::new(), edge: None, ..self.clone() });
+        }
         self.clone().plus(other.clone().times(&Term::int(-1))).ok()
     }
 }
@@ -897,9 +1337,9 @@ pub(super) fn tagged(edge: bool, chain: &Chain, parts: &[Part]) -> (Vec<Share>, 
     let share = |label: String, size: &Size| {
         let size = settled(size);
         let value = match &size {
-            Ok(Size::Exact(t)) => number(t).unwrap_or(f64::NAN),
-            Ok(Size::Near(v, _)) => *v,
-            Err(_) => f64::NAN,
+            Ok(Size::Exact(t)) => both(t).filter(|v| v.im == 0.0).map_or(f64::NAN, |v| v.re),
+            Ok(Size::Near(v, e)) if v.im.abs() <= *e => v.re,
+            _ => f64::NAN,
         };
         Share { label, text: size.map_or_else(|e| e, |s| shown(&s)), value }
     };
@@ -934,6 +1374,50 @@ fn edge_picture(l: &Side, r: &Side) -> Option<Drawn> {
     Some(out)
 }
 
+fn no_value(p: &str) -> String {
+    if p.is_empty() {
+        return "範囲の中に、中身が大きくなりすぎて決まらないので、積分できない所があります（積分の値はありません）".into();
+    }
+    format!("範囲の中の{p} で中身が決まらないので、積分の値を出せません")
+}
+
+/// 縁の向き（外向きが先頭）を、次元ごとの言葉で
+fn facing(m: &Chain) -> &'static str {
+    match (m.dims, m.n) {
+        (1, _) => "。縁は、終わりの端が +、始めの端が −",
+        (2, 2) => "。縁は、範囲を左に見て進む向き",
+        (2, _) => "。縁は、面を左に見て進む向き",
+        (3, 3) => "。縁の面は、外へ向く向き",
+        _ => "。縁は、外へ向く方向を先頭に置いた向き",
+    }
+}
+
+/// 数値の値の文（計算エンジンの式）。誤差の見積もりが大きければ、値を言わない
+fn numeral(s: &Size, dims: usize) -> Result<String, String> {
+    let (v, e) = match s {
+        Size::Exact(t) => return Ok(format!("({})", engine_text(t).ok_or("積分の値を書けません")?)),
+        // 数値の値を、式で書いた値として見せない
+        _ if super::exactly() => return Err("式で書ける値が見つかりません（値は数値の積分です）".into()),
+        Size::Near(v, e) => (*v, *e),
+        Size::Tends(..) => return Err("切った範囲の極限が決まりません".into()),
+    };
+    // 3 重までは今までの道があるので、よく合った値だけ
+    let least = if dims > 3 { 1e-6 } else { 1e-9 };
+    if e > least * (1.0 + v.norm()) {
+        return Err(format!("{dims} 重の数値の積分の誤差が 10⁻⁶ より小さくならないので、値を言えません（1 秒ほどで終わる点の数で止めました）"));
+    }
+    if dims > 3 {
+        crate::expand::add_note(&format!("{dims} 重の数値の積分（ガウスの点。誤差の見積もり {}）", crate::critical::num_text(e)));
+    }
+    let clean = |x: f64| if x.abs() <= e.max(1e-15) { 0.0 } else { x };
+    let (a, b) = (clean(v.re), clean(v.im));
+    Ok(match (a == 0.0, b == 0.0) {
+        (_, true) => format!("({a})"),
+        (true, _) => format!("(({b})*i)"),
+        _ => format!("({a}+({b})*i)"),
+    })
+}
+
 /// 縁の片ごとの寄与の文
 fn described(set: &str, chain: &Chain, parts: &[Part]) -> String {
     let edge = bare(set).starts_with('∂');
@@ -951,6 +1435,9 @@ fn described(set: &str, chain: &Chain, parts: &[Part]) -> String {
 
 /// 向きの付かない面の説明
 fn turned(chain: &Chain) -> Option<String> {
+    if chain.twisted.is_empty() {
+        return chain.glued();
+    }
     (!chain.twisted.is_empty()).then(|| {
         format!("{} の辺は、向かいの辺と同じ向きに重なります。写した面には向きが付かない（メビウスの帯など）ので、面そのものにはストークスの定理は使えません。値は、媒介変数の向きで、この辺を 2 度数えたもの", chain.twisted.join("、"))
     })
@@ -995,6 +1482,86 @@ fn watch(t: &Term, out: &mut Vec<Guard>) -> bool {
     }
 }
 
+/// θ の式を $a\cos^2\theta+b\cos\theta\sin\theta+d\sin^2\theta$ と見た係数（定数 e は $e\cos^2\theta+e\sin^2\theta$）。その形でなければ None
+fn round_form(t: &Term, theta: &str) -> Option<[Term; 3]> {
+    fn marked(t: &Term, theta: &str) -> Term {
+        let all = |v: &[Term]| v.iter().map(|t| marked(t, theta)).collect::<Vec<_>>();
+        match t {
+            Term::Fn(f @ (Func::Sin | Func::Cos), v) if v[..] == [Term::Sym(theta.into())] => Term::Sym(if *f == Func::Cos { "#cos" } else { "#sin" }.into()),
+            Term::Add(v) => term::add(all(v)),
+            Term::Mul(v) => term::mul(all(v)),
+            Term::Pow(b, e) => term::pow(marked(b, theta), (**e).clone()),
+            _ => t.clone(),
+        }
+    }
+    let t = marked(t, theta);
+    let mut out = [Term::zero(), Term::zero(), Term::zero()];
+    let mut plus = |k: usize, c: &Term| out[k] = term::add(vec![out[k].clone(), c.clone()]);
+    for (i, row) in crate::exact::solve::poly_in(&t, "#cos")?.iter().enumerate() {
+        for (j, c) in crate::exact::solve::poly_in(row, "#sin")?.iter().map(tidy).enumerate().filter(|c| !c.1.is_zero()) {
+            number(&c)?;
+            match (i, j) {
+                (0, 0) => [0, 2].into_iter().for_each(|k| plus(k, &c)),
+                (2, 0) => plus(0, &c),
+                (1, 1) => plus(1, &c),
+                (0, 2) => plus(2, &c),
+                _ => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
+/// 割り算・根号・指数の中の、sin・cos の多項式を標準形にした式（短くなるときだけ）
+fn rounded(t: &Term) -> Term {
+    let all = |v: &[Term]| v.iter().map(rounded).collect::<Vec<_>>();
+    let short = |t: &Term| match t {
+        Term::Add(_) => super::normal::polynomial(t).filter(|p| p.size() < t.size()).unwrap_or_else(|| rounded(t)),
+        _ => rounded(t),
+    };
+    match t {
+        Term::Pow(b, e) => term::pow(short(b), short(e)),
+        Term::Fn(f, v) if !matches!(f, Func::Sin | Func::Cos) => term::call(*f, v.iter().map(short).collect()),
+        Term::Add(v) => term::add(all(v)),
+        Term::Mul(v) => term::mul(all(v)),
+        _ => t.clone(),
+    }
+}
+
+/// 角（端に切った端 N の無い文字）が、割り算・根号・指数の中に出てこない式か
+fn calm(t: &Term, cell: &Cell) -> bool {
+    let angle = |t: &Term| cell.args.iter().any(|a| !uses(&a.lo, CUT) && !uses(&a.hi, CUT) && uses(t, &a.name));
+    match t {
+        Term::Pow(b, e) => (e.as_rat().is_some_and(|q| *q.denominator() == crate::exact::num::Nat::ONE && crate::exact::num::sign(q) > 0) || !angle(b) && !angle(e)) && calm(b, cell),
+        Term::Add(v) | Term::Mul(v) => v.iter().all(|t| calm(t, cell)),
+        Term::Fn(Func::Sin | Func::Cos, _) => true,
+        Term::Fn(_, v) => !v.iter().any(angle),
+        _ => true,
+    }
+}
+
+/// 文字の入った √ があるか
+fn has_root(t: &Term) -> bool {
+    match t {
+        Term::Pow(b, e) => !b.is_number() && e.as_rat().is_some_and(|q| *q.denominator() != crate::exact::num::Nat::ONE) || has_root(b) || has_root(e),
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(has_root),
+        _ => false,
+    }
+}
+
+/// √u を √|u| に替えた式
+fn steady(t: &Term) -> Term {
+    let all = |v: &[Term]| v.iter().map(steady).collect::<Vec<_>>();
+    match t {
+        Term::Pow(b, e) if !b.is_number() && e.as_rat().is_some_and(|q| *q.denominator() != crate::exact::num::Nat::ONE) => Term::Pow(Box::new(Term::Fn(Func::Abs, vec![steady(b)])), e.clone()),
+        Term::Pow(b, e) => term::pow(steady(b), steady(e)),
+        Term::Add(v) => term::add(all(v)),
+        Term::Mul(v) => term::mul(all(v)),
+        Term::Fn(f, v) => term::call(*f, all(v)),
+        _ => t.clone(),
+    }
+}
+
 /// どの点でも正と、形から分かる式（1 + x² など）
 fn positive(t: &Term) -> bool {
     fn square(t: &Term) -> bool {
@@ -1031,6 +1598,8 @@ fn vanishing(g: &Term, names: &[String], cell: &Cell) -> Defined {
         return Defined::Everywhere;
     }
     let none = Params::new();
+    // √ の中は範囲の上で 0 以上なので、絶対値にしても同じ。区間の計算が、丸めで負の数を見て止まらない
+    let (on, point): (Term, Vec<Term>) = if cell.bent || cell.args.iter().any(|a| has_root(&a.lo) || has_root(&a.hi)) { (steady(&on), point.iter().map(steady).collect()) } else { (on, point) };
     let Some(p) = engine_text(&on).and_then(|t| program(&t, &letters, &none)) else { return Defined::Unknown };
     // もとの座標のままの式でも確かめる（極座標に直すと、区間が広がることがある）
     let comps: Option<Vec<Program>> = point.iter().map(|c| engine_text(c).and_then(|t| program(&t, &letters, &none))).collect();

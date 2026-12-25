@@ -416,7 +416,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH)) => {
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED)) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、積分の誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
@@ -763,6 +763,9 @@ fn near(a: C, b: C) -> bool {
 
 /// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
 const ROUGH: &str = "積分の誤差の見積もりが目標";
+/// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
+/// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
+const TRACED: &str = "境界は ";
 
 /// 値の差が、数値で求めた積分の誤差かもしれないほど小さいか
 fn nearly(a: C, b: C) -> bool {

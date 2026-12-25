@@ -250,7 +250,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     rows: [
       [
         { ...key('ω=', '\\omega=#?\\,dx+#?\\,dy', '微分形式 ω = P dx + Q dy（長押しで、2 次の形式 ω = f dx∧dy）'), variants: ['\\omega=#?\\,dx\\wedge dy'] },
-        key('dω', 'd\\omega', '外微分 dω（(Q_x − P_y) dx∧dy）'),
+        { ...key('dω', 'd\\omega', '外微分 dω（(Q_x − P_y) dx∧dy。長押しで、行列を係数に持つ形式 A = (…) と、その曲率 dA + A∧A・枠を替えた形 g⁻¹Ag + g⁻¹dg）'), variants: ['A=\\begin{pmatrix}0&#?\\,dx\\\\#?\\,dy&0\\end{pmatrix}', 'dA+A\\wedge A', 'g^{-1}Ag+g^{-1}\\,dg'] },
         key('dx∧dy', '#?\\,dx\\wedge dy', '向きのある面積の形式 dx∧dy（入れ替えると符号が変わる）'),
         key('⊗', '#?\\otimes#?', 'テンソル積 α ⊗ β'),
         { ...key('ω_p(v)', '\\omega_{#?}\\left(#?\\right)', '点 p で、ベクトル v を入れた値（図は、矢印が横切る線の本数。長押しで、2 本を入れた値 (dx∧dy)(u, v)。図は平行四辺形）'), variants: ['\\left(dx\\wedge dy\\right)\\left(#?,#?\\right)'] },
@@ -261,17 +261,17 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         key('g=', 'g=dx^2+dy^2', '長さの測り方（計量）の行 g = dx² + dy²（⋆・♭・♯・δ・Δ_H は、これで決まる）'),
         key('⋆ω', '\\star\\omega', '星 ⋆ω（直角な向きの形式）'),
-        key('⟨α,β⟩', '\\left\\langle\\alpha,\\beta\\right\\rangle', '形式どうしの内積'),
+        { ...key('⟨α,β⟩', '\\left\\langle\\alpha,\\beta\\right\\rangle', '形式どうしの内積（長押しで、計量 h の名前つき ⟨α, β⟩_h）'), variants: ['\\left\\langle\\alpha,\\beta\\right\\rangle_{h}'] },
         key('vol', '\\operatorname{vol}', '計量で決まる体積の形式'),
-        key('X♭', 'X^{\\flat}', 'ベクトル場を 1 次の形式に X^♭'),
-        key('ω♯', '\\omega^{\\sharp}', '1 次の形式をベクトル場に ω^♯'),
+        { ...key('X♭', 'X^{\\flat}', 'ベクトル場を 1 次の形式に X^♭（長押しで、計量 h の名前つき X^{♭_h}）'), variants: ['X^{\\flat_{h}}'] },
+        { ...key('ω♯', '\\omega^{\\sharp}', '1 次の形式をベクトル場に ω^♯（長押しで、計量 h の名前つき ω^{♯_h}）'), variants: ['\\omega^{\\sharp_{h}}'] },
         key('δω', '\\delta\\omega', '余微分 δω（発散の仲間）'),
         key('Δ_H', '\\Delta_{H}\\omega', 'ホッジのラプラス Δ_H ω = dδω + δdω'),
       ],
       [
-        { ...key('∮_∂D ω', '\\oint_{\\partial D}\\omega', '縁の上の積分 ∮_{∂D} ω（長押しで、4 次元の箱の縁 ∂[0,1]⁴ の上）'), variants: ['\\int_{\\partial\\left[0,1\\right]^{4}}#?'] },
+        { ...key('∮_∂D ω', '\\oint_{\\partial D}\\omega', '縁の上の積分 ∮_{∂D} ω（長押しで、4 次元の箱の縁 ∂[0,1]⁴ の上・集合の和の縁 ∂(D∪E)・ストークスの定理・縁の縁 ∂(∂M) = 0）'), variants: ['\\int_{\\partial\\left[0,1\\right]^{4}}#?', '\\oint_{\\partial\\left(D\\cup E\\right)}\\omega', '\\int_{\\partial M}\\omega=\\int_{M}d\\omega', '\\partial\\left(\\partial M\\right)=0'] },
         key('∫_D dω', '\\int_{D}d\\omega', '中の積分 ∫_D dω（ストークスの定理で、縁の積分と等しい）'),
-        key('∫_{C₁−C₂}', '\\int_{C_1-C_2}#?', '範囲の足し引き C₁ − C₂ の上の積分（引いた曲線は逆向き。K = C₁ − 2C₂ と名前を付けてもよい）'),
+        { ...key('∫_{C₁−C₂}', '\\int_{C_1-C_2}#?', '範囲の足し引き C₁ − C₂ の上の積分（引いた曲線は逆向き。長押しで、K = γ₁ − 2γ₂ と名前を付ける）'), variants: ['K=\\gamma_1-2\\gamma_2'] },
       ],
       [
         key('閉形式', '#?\\text{ は閉形式}', 'dω = 0 かを調べる文'),

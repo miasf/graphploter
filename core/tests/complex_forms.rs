@@ -362,8 +362,9 @@ fn fubini_study() {
 fn what_is_missing_is_said() {
     let e = error(&["z=x+iy", "@cl(∂)(t^2)"]);
     assert!(e.contains("どの複素数の"), "{e}");
-    let e = error(&["z=r e^(i theta)", "@cl(∂)(z conj(z))"]);
-    assert!(e.contains("実部・虚部"), "{e}");
+    // z = re^{iθ} の行があれば、r, θ のまま計算する
+    let k = kind(&["z=r e^(i theta)", "@cl(∂)(z conj(z))"]);
+    assert!(k.contains("r dr") && k.contains("r² dθ"), "{k}");
 }
 
 /// 自分自身を使う漸化式の行があっても、右辺をたどる手間が枝分かれで増えない（前は 4 分の 1 秒の行が 5 分止まった）
@@ -383,7 +384,7 @@ fn a_truth_that_depends_on_a_slider_inside_a_region_says_so() {
     let at = |row: &str, a: f64| Sheet::new(&[d, row]).param("a", a).kind(1);
     for row in ["@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))=4pi i", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi", "(1,1)∈D"] {
         let (yes, no) = (at(row, 2.0), at(row, 1.0));
-        assert!(yes.starts_with("成り立つ（真）（a = 2 のとき）"), "{row}: {yes}");
+        assert!(yes.starts_with("成り立つ（真）") && yes.contains("（a = 2 のとき）"), "{row}: {yes}");
         assert!(no.starts_with("成り立たない（偽）") && no.contains("a = 1 のとき"), "{row}: {no}");
     }
     // 関数・曲線の定義の中のスライダーも
@@ -400,4 +401,104 @@ fn a_truth_that_depends_on_a_slider_inside_a_region_says_so() {
     // スライダーの無い範囲では、条件を書かない
     let plain = kind(&["D=⦃(x,y)∣x^2+y^2<=2⦄", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi"]);
     assert!(!plain.contains("のとき"), "{plain}");
+}
+
+// ---- 極座標の行・縁ごとの値（文書 39 の「残したもの」の続き） ----
+
+/// z = re^{iθ} の行があるときの ∂・∂̄。x + iy の行と同じ等式が、同じ真偽になる
+#[test]
+fn dolbeault_in_polar_coordinates() {
+    let p = "z=r e^(i theta)";
+    decided(
+        &[p],
+        &[
+            "@cl(∂)(r^(2))=z d conj(z)",
+            "∂(r^(2))=conj(z) dz",
+            "@cl(∂)(z conj(z))=z d conj(z)",
+            "@cl(∂)(z^(2))=0",
+            "∂(z^(2))=2z dz",
+            "∂(r^(2))+@cl(∂)(r^(2))=2r dr",
+            "@cl(∂)(z d conj(z))=0",
+            "∂(z d conj(z))=-2i r dr∧d theta",
+            "@cl(∂)(@cl(∂)(r^(3)))=0",
+            "∂@cl(∂)(r^(2))=dz∧d conj(z)",
+        ],
+        &[
+            "@cl(∂)(r^(2))=conj(z) dz",
+            "∂(r^(2))=z d conj(z)",
+            "@cl(∂)(z conj(z))=conj(z) d conj(z)",
+            "@cl(∂)(conj(z)^(2))=0",
+            "∂(z^(2))=z dz",
+            "∂(r^(2))+@cl(∂)(r^(2))=r dr",
+            "@cl(∂)(conj(z) dz)=0",
+            "∂(z d conj(z))=2i r dr∧d theta",
+            "@cl(∂)(r^(3))=0",
+            "∂@cl(∂)(r^(2))=-dz∧d conj(z)",
+        ],
+    );
+    // 別の文字・対数の座標
+    decided(&["z=e^(s+i t)"], &["@cl(∂)(z^(3))=0", "∂(s)=((dz)/(2z))"], &["@cl(∂)(conj(z)^(3))=0", "∂(s)=((dz)/(z))"]);
+    let k = kind(&[p, "@cl(∂)(r^(2))"]);
+    assert!(k.contains("dr") && k.contains("dθ"), "{k}");
+}
+
+/// 縁の曲線ごとの値が、1 つの複素数で並ぶ
+#[test]
+fn each_curve_has_one_complex_value() {
+    let ring = "M=⦃z∣1<=abs(z)<=2⦄";
+    let rows = [ring, "@intset((x,y),(x,y)∈∂(M); {form})(conj(z) dz)"];
+    let k = kind(&rows);
+    assert!(k.contains("r = 2 → 8πi") && k.contains("r = 1 → −2πi") && k.contains("合計 6πi"), "{k}");
+    assert_eq!(k.matches("ごとの").count(), 1, "{k}");
+    is(&rows, 0.0, 6.0 * PI);
+    is(&[ring, "@intset((x,y),(x,y)∈∂(M); {d_z})(((1)/(z)))"], 0.0, 0.0);
+    let k = kind(&[ring, "@intset((x,y),(x,y)∈∂(M); {d_z})(((1)/(z)))"]);
+    assert!(k.contains("r = 2 → 2πi") && k.contains("r = 1 → −2πi"), "{k}");
+    // 実部と虚部の両方: ∮ z̄(1+i) dz = 2πi(1+i) = −2π + 2πi
+    is(&["D=⦃z∣abs(z)<=1⦄", "@intset((x,y),(x,y)∈∂(D); {form})((1+i)conj(z) dz)"], -2.0 * PI, 2.0 * PI);
+    is(&[ring, "@intset((x,y),(x,y)∈∂(M); {form},{rev})(conj(z) dz)"], 0.0, -6.0 * PI);
+}
+
+/// 等式の行: 縁ごとの値と、決まらない点の理由
+#[test]
+fn the_reason_a_residue_appears() {
+    let d = "D=⦃z∣abs(z)<=1⦄";
+    let row = |by: &str| format!("@intset((x,y),(x,y)∈∂(D); {{form}})(f(z) dz)={by}@intset((x,y),(x,y)∈D; {{form}})(d(f(z) dz))");
+    let told = |rows: &[&str]| {
+        let s = Sheet::new(rows);
+        (s.kind(rows.len() - 1), s.scene(rows.len() - 1).notes.join("\n"))
+    };
+    let (k, notes) = told(&[d, "f(z)=((1)/(z))", &row("")]);
+    assert!(k.starts_with(FALSE) && k.contains("左 = 2πi、右 = 0"), "{k}");
+    assert!(notes.contains("原点 (0, 0)") && notes.contains("定理は使えません"), "{notes}");
+    let (k, notes) = told(&[d, "f(z)=conj(z)", &row("")]);
+    assert!(k.starts_with(TRUE) && k.contains("左 = 2πi、右 = 2πi") && notes.contains("定理が使えます"), "{k}\n{notes}");
+    assert!(told(&[d, "f(z)=conj(z)", &row("-")]).0.starts_with(FALSE));
+    // 穴を開ければ、使える
+    let (k, notes) = told(&["D=⦃z∣1/2<=abs(z)<=1⦄", "f(z)=((1)/(z))", &row("")]);
+    assert!(k.starts_with(TRUE) && notes.contains("定理が使えます"), "{k}\n{notes}");
+    // 決まらない点が原点でない
+    let (_, notes) = told(&[d, "f(z)=((1)/(2z-1))", &row("")]);
+    assert!(notes.contains("(1/2, 0)"), "{notes}");
+}
+
+/// 円板の縁の上の積分の、式で書いた値
+#[test]
+fn boundary_integrals_have_exact_values() {
+    let exact = |rows: &[&str]| {
+        let params = Params::new();
+        let mut own = [rows[rows.len() - 1].to_string()];
+        let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
+        graph_core::exact::evaluate(&own[0], &params).latex
+    };
+    for (rows, want) in [
+        (&["D=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "@intset((x,y),(x,y)∈∂(D); {form})(x dy)"][..], r"4\pi"),
+        (&["D=⦃(x,y)∣x^(2)+4y^(2)<=4⦄", "@intset((x,y),(x,y)∈∂(D); {form})(y dx)"], r"-2\pi"),
+        (&["D=⦃z∣abs(z)<=1⦄", "@intset((x,y),(x,y)∈∂(D); {form})(conj(z) dz)"], r"2\pi i"),
+        (&["D=⦃z∣abs(z)<=1⦄", "@intset((x,y),(x,y)∈∂(D); {d_z})(conj(z)^(2))"], "0"),
+    ] {
+        let got = exact(rows);
+        let tight = |s: &str| s.replace([' ', '{', '}'], "").replace("\\,", "");
+        assert_eq!(tight(&got), tight(want), "{rows:?}: {got}");
+    }
 }

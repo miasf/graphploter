@@ -20,7 +20,7 @@ use crate::exact::assume::Assumptions;
 use crate::exact::diff::{subst, subst_checked};
 use crate::exact::term::{self, Term};
 use crate::exact::vanish;
-use crate::parser::Tok;
+use crate::parser::{Rel, Tok};
 
 /// 媒介変数 1 つと、その端
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +31,7 @@ pub(super) struct Arg {
 }
 
 /// 片 1 つ
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Cell {
     pub args: Vec<Arg>,
     /// 点の成分（媒介変数の式）
@@ -42,6 +42,12 @@ pub(super) struct Cell {
     pub label: String,
     /// 境界の面なら、もとの片と文字の番号
     pub(super) face_of: Option<(usize, usize)>,
+    /// 端が正確な式でなく、近い分数（積分の値も「約」にする）
+    pub(super) rough: bool,
+    /// 端で縦に向く曲線のある片（数値の積分で、端に点を集める）
+    pub(super) bent: bool,
+    /// 端の面の名前: 文字・上の端か・行の下に書く名前（「x⁴ + y⁴ = 1」。無ければ「r = 1」）
+    pub(super) marks: Vec<(String, bool, String)>,
 }
 
 /// 鎖
@@ -66,6 +72,12 @@ pub(super) struct Chain {
     pub collapsed: Vec<String>,
     /// 同じ辺を同じ向きに 2 度通る縁（向きの付かない面）
     pub twisted: Vec<String>,
+    /// 切り分けた範囲（[`super::sweep`]）の縁。片の面からでなく、じかに求めたもの
+    pub edge: Option<Vec<Cell>>,
+    /// 閉じた曲線だけの鎖（[`Chain::edge`] から作った縁）。境界は空
+    pub closed: bool,
+    /// 今までの積分の道より、鎖の道のほうが正確な範囲（斜めの 2 次式・同次式・切り分けた範囲）
+    pub fine: bool,
 }
 
 /// 端の ∞ の代わりに置く文字（後で N → ∞）
@@ -136,13 +148,17 @@ impl Cell {
         let order: Vec<usize> = std::iter::once(k).chain((0..self.args.len()).filter(|j| *j != k)).collect();
         let odd = exterior::sorted(&order)?.1;
         let args = self.args.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, a)| Some(Arg { name: a.name.clone(), lo: fix(&a.lo)?, hi: fix(&a.hi)? })).collect::<Option<Vec<_>>>()?;
-        let at = format!("{} = {}", crate::expand::screen_name(v), plainly(to).unwrap_or_else(|| "…".into()));
+        let own = self.marks.iter().find(|m| m.0 == *v && m.1 == high).map(|m| m.2.clone());
+        let at = own.unwrap_or_else(|| format!("{} = {}", crate::expand::screen_name(v), plainly(to).unwrap_or_else(|| "…".into())));
         Some(Cell {
             args,
             comps: self.comps.iter().map(fix).collect::<Option<_>>()?,
             weight: if odd == high { term::neg(self.weight.clone()) } else { self.weight.clone() },
             label: if self.label.is_empty() { at } else { format!("{}, {at}", self.label) },
             face_of: None,
+            rough: self.rough,
+            bent: self.bent,
+            marks: self.marks.iter().filter(|m| m.0 != *v).cloned().collect(),
         })
     }
 
@@ -178,70 +194,87 @@ fn symmetries(k: usize) -> Vec<(Vec<usize>, Vec<bool>, bool)> {
     out
 }
 
-/// 同じ片（点の動き方が同じもの）を 1 つにまとめ、重みが 0 になったものを消す
-fn gathered(cells: Vec<Cell>, chain: &mut Chain) {
-    struct Seen {
-        cell: Cell,
-        straight: Vec<Term>,
-        middle: Option<Vec<f64>>,
-        same: bool,
-    }
-    let at = |s: &[Term], p: &[Term]| -> Option<Vec<f64>> {
-        let with: Vec<(String, Term)> = p.iter().enumerate().map(|(k, v)| (unit(k), v.clone())).collect();
-        s.iter().map(|c| number(&with.iter().fold(c.clone(), |t, (v, e)| subst(&t, v, e)))).collect()
-    };
-    let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-9 * (1.0 + x.abs() + y.abs()));
-    let mut kept: Vec<Seen> = Vec::new();
-    for cell in cells {
+/// 片の動き方（もとの範囲を箱にそろえた成分）と、並べ替えても動かない真ん中の点
+struct Trace {
+    k: usize,
+    straight: Vec<Term>,
+    middle: Option<Vec<f64>>,
+    probe: Vec<Term>,
+    here: Option<Vec<f64>>,
+}
+
+fn near(a: &[f64], b: &[f64]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-9 * (1.0 + x.abs() + y.abs()))
+}
+
+impl Trace {
+    fn of(cell: &Cell) -> Trace {
         let k = cell.args.len();
         let straight = cell.straight();
-        // 真ん中の点は、並べ替えても裏返しても動かない
-        let middle = at(&straight, &vec![Term::rat(1, 2); k]);
+        let middle = Trace::at(&straight, &vec![Term::rat(1, 2); k]);
         let probe: Vec<Term> = (0..k).map(|j| Term::rat([1, 2, 3, 5][j % 4], [7, 11, 13, 17][j % 4])).collect();
-        let here = middle.is_some().then(|| at(&straight, &probe)).flatten();
-        let mut joined = false;
-        for old in kept.iter_mut().filter(|o| o.cell.args.len() == k && !o.cell.weight.is_zero()) {
-            // 数にならない成分（切った端 N の入った面）は、文字のまま同じときだけ
-            let fits = match (&middle, &old.middle) {
-                (Some(a), Some(b)) => near(a, b),
-                (None, None) => true,
-                _ => false,
-            };
-            if !fits {
-                continue;
-            }
-            let hit = symmetries(k).into_iter().find(|(order, flips, _)| {
-                let moved: Vec<Term> = order.iter().zip(flips).map(|(j, f)| if *f { term::sub(Term::one(), probe[*j].clone()) } else { probe[*j].clone() }).collect();
-                let likely = match &here {
-                    Some(h) => at(&old.straight, &moved).is_some_and(|p| near(h, &p)),
-                    None => order.iter().enumerate().all(|(i, j)| i == *j) && flips.iter().all(|f| !f),
-                };
-                likely && {
-                    let with: Vec<(String, Term)> = order.iter().zip(flips).enumerate().map(|(i, (j, f))| (unit(i), if *f { term::sub(Term::one(), Term::Sym(unit(*j))) } else { Term::Sym(unit(*j)) })).collect();
-                    old.straight.iter().zip(&straight).all(|(a, b)| tidy(&term::sub(put(a, &with), b.clone())).is_zero())
-                }
-            });
-            let Some((_, _, reversed)) = hit else { continue };
-            let more = if reversed { term::neg(cell.weight.clone()) } else { cell.weight.clone() };
-            let sum = tidy(&term::add(vec![old.cell.weight.clone(), more]));
-            if sum.is_zero() {
-                chain.cancelled += 1;
-            } else if let (Some(a), Some(b)) = (old.cell.face_of, cell.face_of) {
-                // 1 枚の片の向かい合う面が、同じ向きに重なる
-                if a == b {
-                    chain.twisted.push(old.cell.label.clone());
-                }
-            }
-            old.cell.weight = sum;
-            old.same = true;
-            joined = true;
-            break;
-        }
-        if !joined {
-            kept.push(Seen { cell, straight, middle, same: false });
-        }
+        let here = middle.is_some().then(|| Trace::at(&straight, &probe)).flatten();
+        Trace { k, straight, middle, probe, here }
     }
-    chain.cells = kept.into_iter().filter(|s| !s.cell.weight.is_zero()).map(|s| s.cell).collect();
+
+    fn at(s: &[Term], p: &[Term]) -> Option<Vec<f64>> {
+        let with: Vec<(String, Term)> = p.iter().enumerate().map(|(k, v)| (unit(k), v.clone())).collect();
+        s.iter().map(|c| number(&with.iter().fold(c.clone(), |t, (v, e)| subst(&t, v, e)))).collect()
+    }
+
+    /// 同じ点の集まりを動くか。動くなら、向きが逆か
+    fn same(&self, o: &Trace) -> Option<bool> {
+        if self.k != o.k || self.straight.len() != o.straight.len() {
+            return None;
+        }
+        // 数にならない成分（切った端 N の入った面）は、文字のまま同じときだけ
+        let fits = match (&o.middle, &self.middle) {
+            (Some(a), Some(b)) => near(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !fits {
+            return None;
+        }
+        let hit = symmetries(self.k).into_iter().find(|(order, flips, _)| {
+            let moved: Vec<Term> = order.iter().zip(flips).map(|(j, f)| if *f { term::sub(Term::one(), o.probe[*j].clone()) } else { o.probe[*j].clone() }).collect();
+            let likely = match &o.here {
+                Some(h) => Trace::at(&self.straight, &moved).is_some_and(|p| near(h, &p)),
+                None => order.iter().enumerate().all(|(i, j)| i == *j) && flips.iter().all(|f| !f),
+            };
+            likely && {
+                let with: Vec<(String, Term)> = order.iter().zip(flips).enumerate().map(|(i, (j, f))| (unit(i), if *f { term::sub(Term::one(), Term::Sym(unit(*j))) } else { Term::Sym(unit(*j)) })).collect();
+                self.straight.iter().zip(&o.straight).all(|(a, b)| tidy(&term::sub(put(a, &with), b.clone())).is_zero())
+            }
+        });
+        hit.map(|h| h.2)
+    }
+}
+
+/// 同じ片（点の動き方が同じもの）を 1 つにまとめ、重みが 0 になったものを消す
+fn gathered(cells: Vec<Cell>, chain: &mut Chain) {
+    let mut kept: Vec<(Cell, Trace)> = Vec::new();
+    for cell in cells {
+        let own = Trace::of(&cell);
+        let hit = kept.iter().enumerate().filter(|(_, o)| !o.0.weight.is_zero()).find_map(|(i, o)| Some((i, o.1.same(&own)?)));
+        let Some((i, reversed)) = hit else {
+            kept.push((cell, own));
+            continue;
+        };
+        let old = &mut kept[i].0;
+        let more = if reversed { term::neg(cell.weight.clone()) } else { cell.weight.clone() };
+        let sum = tidy(&term::add(vec![old.weight.clone(), more]));
+        if sum.is_zero() {
+            chain.cancelled += 1;
+        } else if let (Some(a), Some(b)) = (old.face_of, cell.face_of) {
+            // 1 枚の片の向かい合う面が、同じ向きに重なる
+            if a == b {
+                chain.twisted.push(old.label.clone());
+            }
+        }
+        old.weight = sum;
+    }
+    chain.cells = kept.into_iter().map(|s| s.0).filter(|c| !c.weight.is_zero()).collect();
 }
 
 impl Chain {
@@ -250,7 +283,22 @@ impl Chain {
         if self.dims == 0 {
             return Err("点の境界はありません（∂ は 1 次元以上の範囲に使ってください）".into());
         }
-        let mut out = Chain { dims: self.dims - 1, cells: Vec::new(), sense: self.sense.clone(), cancelled: 0, twisted: Vec::new(), ..self.clone() };
+        let mut out = Chain { dims: self.dims - 1, cells: Vec::new(), sense: self.sense.clone(), cancelled: 0, twisted: Vec::new(), edge: None, closed: self.edge.is_some(), ..self.clone() };
+        if let Some(edge) = &self.edge {
+            out.cells = edge.clone();
+            return Ok(out);
+        }
+        if self.closed {
+            out.cancelled = self.cells.len();
+            return Ok(out);
+        }
+        gathered(self.faces()?, &mut out);
+        out.cells.iter_mut().for_each(|c| c.face_of = None);
+        Ok(out)
+    }
+
+    /// 片の面の全部（打ち消す前）
+    fn faces(&self) -> Result<Vec<Cell>, String> {
         if self.cells.len() * self.dims * 2 > MOST {
             return Err(LARGE.into());
         }
@@ -267,16 +315,75 @@ impl Chain {
                 }
             }
         }
-        gathered(faces, &mut out);
-        out.cells.iter_mut().for_each(|c| c.face_of = None);
-        Ok(out)
+        Ok(faces)
     }
 
     /// 重みを掛ける
     pub(super) fn times(mut self, by: &Term) -> Chain {
-        self.cells.iter_mut().for_each(|c| c.weight = tidy(&term::mul(vec![by.clone(), c.weight.clone()])));
-        self.cells.retain(|c| !c.weight.is_zero());
+        for list in std::iter::once(&mut self.cells).chain(&mut self.edge) {
+            list.iter_mut().for_each(|c| c.weight = tidy(&term::mul(vec![by.clone(), c.weight.clone()])));
+            list.retain(|c| !c.weight.is_zero());
+        }
         self
+    }
+
+    /// 何枚も貼って作った面（立体）に向きが付くか。辺の全体が重なる所だけを、貼った所と見る。
+    /// 貼った所が無ければ None、あれば説明の文
+    pub(super) fn glued(&self) -> Option<String> {
+        const MANY: usize = 24;
+        if self.dims < 2 || self.cells.len() < 2 || self.cells.len() > MANY || self.edge.is_some() {
+            return None;
+        }
+        let faces: Vec<(usize, f64, Trace)> = Chain { cells: self.cells.clone(), ..self.clone() }.faces().ok()?.into_iter().map(|f| Some((f.face_of?.0, number(&f.weight)?.signum(), Trace::of(&f)))).collect::<Option<_>>()?;
+        // 貼った組: 片 i・片 j・今の向きのままで打ち消し合うか
+        let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
+        let mut times = vec![0; faces.len()];
+        for i in 0..faces.len() {
+            for j in 0..i {
+                let Some(reversed) = faces[j].2.same(&faces[i].2) else { continue };
+                times[i] += 1;
+                times[j] += 1;
+                pairs.push((faces[j].0, faces[i].0, (faces[i].1 == faces[j].1) == reversed));
+            }
+        }
+        if !pairs.iter().any(|p| p.0 != p.1) {
+            return None;
+        }
+        if times.iter().any(|t| *t > 1) {
+            return Some("3 枚以上の片が 1 つの辺に集まるので、面（多様体）として貼れていません".into());
+        }
+        // 片ごとに、向きを逆にするかを決めていく
+        let mut turn: Vec<Option<bool>> = vec![None; self.cells.len()];
+        for start in 0..turn.len() {
+            if turn[start].is_some() {
+                continue;
+            }
+            turn[start] = Some(false);
+            let mut moved = true;
+            while moved {
+                moved = false;
+                for (i, j, fits) in &pairs {
+                    for (a, b) in [(*i, *j), (*j, *i)] {
+                        if let (Some(t), None) = (turn[a], turn[b]) {
+                            turn[b] = Some(t == *fits);
+                            moved = true;
+                        }
+                    }
+                }
+            }
+        }
+        // fits なら同じ、そうでなければ逆
+        let clash = pairs.iter().any(|(i, j, fits)| (turn[*i] == turn[*j]) != *fits);
+        if clash {
+            return Some("貼った辺をたどると、片の向きをどう選んでも打ち消し合わない辺が残るので、貼って作った面には向きが付きません（メビウスの帯など）".into());
+        }
+        let name = |k: usize| Some(self.cells[k].label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("{} 番目の片", k + 1));
+        let flips: Vec<String> = (0..turn.len()).filter(|k| turn[*k] == Some(true)).map(name).collect();
+        Some(if flips.is_empty() {
+            format!("貼った辺 {} 本は、どれも逆向きに重なって打ち消し合います。貼って作った面に、向きが付いています", pairs.len())
+        } else {
+            format!("今の向きのままでは、貼った辺に打ち消し合わないものがあります。{} の向きを逆（重みを −1 倍）にすれば全部打ち消し合うので、向きは付きます", flips.join("、"))
+        })
     }
 
     /// 鎖の和
@@ -290,6 +397,18 @@ impl Chain {
         if self.coords.is_some() && other.coords.is_some() && self.coords != other.coords {
             return Err("点の文字の違う範囲は、鎖として足せません（どちらも同じ文字の組で書いてください）".into());
         }
+        // 縁をじかに持つ範囲との和は、縁どうしの和も持つ
+        self.edge = match (&self.edge, &other.edge) {
+            (None, None) => None,
+            _ => {
+                let rim = |c: &Chain| c.edge.clone().map_or_else(|| c.faces(), Ok);
+                let mut out = Chain { dims: self.dims.saturating_sub(1), n: self.n, ..Default::default() };
+                gathered(rim(&self)?.into_iter().chain(rim(&other)?).collect(), &mut out);
+                Some(out.cells)
+            }
+        };
+        self.closed &= other.closed;
+        self.fine |= other.fine;
         let cells = std::mem::take(&mut self.cells).into_iter().chain(other.cells).collect::<Vec<_>>();
         if cells.len() > MOST {
             return Err(LARGE.into());
@@ -371,7 +490,8 @@ impl Book<'_> {
         let c = self.chain(self.chain_definition(line)?.1, None, 0).ok()??;
         let labels: Vec<&str> = c.cells.iter().take(6).map(|c| c.label.as_str()).filter(|s| !s.is_empty()).collect();
         let list = if labels.is_empty() { String::new() } else { format!("（{}）", labels.join("、")) };
-        Some(format!("鎖: 向きのついた {} 次元の片 {} 個{list}。∫ の下・∂ の後ろで使えます", c.dims, c.cells.len()))
+        let glued = c.glued().map(|g| format!("。{g}")).unwrap_or_default();
+        Some(format!("鎖: 向きのついた {} 次元の片 {} 個{list}。∫ の下・∂ の後ろで使えます{glued}", c.dims, c.cells.len()))
     }
 
     /// 境界が、今までの道（平面の領域・立体・曲面の縁）に無いもの
@@ -406,7 +526,7 @@ impl Book<'_> {
                 let whole = r.toks.len();
                 let name = r.var(0).filter(|_| whole == 1).is_some_and(|v| !self.params.contains_key(v) && self.sides(v).is_some_and(|(a, right)| !a.is_empty() || right.contains(['⦃', '[', '∂', 'ℝ']) || self.needs_chain(right, depth + 1)));
                 let sums = r.signs(0, whole).first().is_some_and(|_| self.needs_chain(s, depth + 1)) && self.chain(s, None, depth + 1).ok().flatten().is_some();
-                (name || sums || s.starts_with(['∂', '⦃', '[']) || self.image(&r).is_some()).then_some(())
+                (name || sums || s.starts_with(['∂', '⦃', '[']) || self.image(&r).is_some() || self.joined_sets(s).is_some()).then_some(())
             };
             (inside == 0 && self.constant(head).is_some() && ranged(&tail).is_some()).then(|| (head.to_string(), tail))
         })
@@ -462,6 +582,10 @@ impl Book<'_> {
         let set = bare(set);
         let Some(t) = Text::read(set).filter(|t| !t.toks.is_empty()) else { return Ok(None) };
         let n = t.toks.len();
+        // 集合の和・共通部分・差（重なりは 1 度だけ）
+        if self.joined_sets(set).is_some() {
+            return self.combined(set, names, depth + 1);
+        }
         if t.tok(0) == Some(&Tok::Sym('⦃')) && t.close(0) == Some(n - 1) {
             let inner = t.slice(1, n - 1);
             let Some([point, conds]) = crate::views::split_outside(&inner, '∣').as_deref().map(|v| match v {
@@ -470,7 +594,8 @@ impl Book<'_> {
             }) else {
                 return Ok(None);
             };
-            return self.set_chain(&point, &conds, depth + 1);
+            let own = self.set_chain(&point, &conds, depth + 1)?;
+            return if own.is_some() { Ok(own) } else { self.swept(set, names) };
         }
         let terms = t.terms(0, n);
         if terms.len() > 1 || terms.first().is_some_and(|t| t.0) {
@@ -530,6 +655,32 @@ impl Book<'_> {
         Ok(None)
     }
 
+    /// $A\cup B$・$A\cap B$・$A\setminus B$。条件を並べて 1 つの範囲に直せれば（円環など）それ、平面なら切り分けた片
+    fn combined(&self, set: &str, names: Option<&[String]>, depth: usize) -> Result<Option<Chain>, String> {
+        let Some((sign, parts)) = self.joined_sets(set) else { return Ok(None) };
+        let Some(range) = self.set_range(&parts[0], depth) else { return self.swept(set, names) };
+        let own = names.filter(|v| v.len() == range.n).map(<[String]>::to_vec);
+        let letters = if range.vars.len() == range.n { range.vars } else { own.unwrap_or_else(|| if range.n <= 4 { ["x", "y", "z", "w"][..range.n].iter().map(|s| s.to_string()).collect() } else { Vec::new() }) };
+        if letters.len() == range.n && sign != '∪' {
+            let lists: Option<Vec<Vec<String>>> = parts.iter().map(|p| self.spelled(&letters, p, depth)).collect();
+            let flipped = |list: &Vec<String>| match &list[..] {
+                [one] => opposite(one).map(|c| vec![c]),
+                _ => None,
+            };
+            let conds = lists.and_then(|l| {
+                let rest = l[1..].iter().map(|c| if sign == '∩' { Some(c.clone()) } else { flipped(c) }).collect::<Option<Vec<_>>>()?;
+                Some([l[0].clone(), rest.concat()].concat())
+            });
+            if let Some(conds) = conds {
+                if let Some(r) = self.solved(&letters, &conds)? {
+                    let base = r.chain(&letters);
+                    return Ok(Some(Chain { coords: Some(letters), ..base }));
+                }
+            }
+        }
+        self.swept(set, names)
+    }
+
     /// 区間の直積
     fn box_chain(&self, sides: &[(String, String)], names: Option<&[String]>, set: &str) -> Option<Chain> {
         let n = sides.len();
@@ -538,6 +689,13 @@ impl Book<'_> {
             None if n <= 4 => ["x", "y", "z", "w"][..n].iter().map(|s| s.to_string()).collect(),
             None => (1..=n).map(|k| format!("x{k}")).collect(),
         };
+        // 端が 0 と ±∞ だけの範囲を、箱でなく球で切る（[`super::stokes`] が、箱で切った値を式で書けなかったとき）
+        if self.round_cut.get() {
+            let far = |s: &str| matches!(s.replace(' ', "").as_str(), "∞" | "+∞" | "-∞");
+            let conds: Vec<String> = names.iter().zip(sides).flat_map(|(v, (a, b))| [(a, ">="), (b, "<=")].into_iter().filter(|(e, _)| !far(e)).map(|(e, sign)| format!("{}{sign}{e}", crate::views::written(v))).collect::<Vec<_>>()).collect();
+            let r = self.solved(&names, &conds).ok()??;
+            return Some(Chain { coords: None, ..r.chain(&names) });
+        }
         let mut cut = false;
         let mut end = |s: &str| match s.replace(' ', "").as_str() {
             "∞" | "+∞" => {
@@ -560,7 +718,7 @@ impl Book<'_> {
             let f = f.text.split('^').next().unwrap_or_default().trim();
             f.starts_with('(') && !f.starts_with("(-∞") && f.contains(',') && !f.contains(['[', '⦃']) || f.ends_with(')') && f.starts_with('[') && !f.ends_with("∞)")
         }));
-        let cell = Cell { args, comps, weight: Term::one(), label: String::new(), face_of: None };
+        let cell = Cell { args, comps, weight: Term::one(), label: String::new(), face_of: None, rough: false, bent: false, marks: Vec::new() };
         if cell.args.iter().any(|a| number(&term::sub(a.hi.clone(), a.lo.clone())).is_some_and(|w| w < 0.0)) {
             return None;
         }
@@ -643,19 +801,17 @@ impl Book<'_> {
         let mut allowed = m.args.clone();
         allowed.push(CUT.into());
         let comps: Vec<Term> = m.comps.iter().map(|c| self.value(c, &allowed).ok_or_else(|| format!("写像の成分 {c} を、式のまま計算できません"))).collect::<Result<_, _>>()?;
-        let cells = domain
-            .cells
-            .into_iter()
-            .map(|c| {
-                let with: Vec<(String, Term)> = m.args.iter().cloned().zip(c.comps.iter().cloned()).collect();
-                Cell { comps: comps.iter().map(|t| put(t, &with)).collect(), ..c }
-            })
-            .collect();
+        let moved = |c: Cell| {
+            let with: Vec<(String, Term)> = m.args.iter().cloned().zip(c.comps.iter().cloned()).collect();
+            Cell { comps: comps.iter().map(|t| put(t, &with)).collect(), ..c }
+        };
+        let cells = domain.cells.iter().cloned().map(moved).collect();
+        let edge = domain.edge.clone().map(|v| v.into_iter().map(moved).collect());
         let sense = vec![match &m.args[..] {
             [t] => format!("{} が増える向き", crate::expand::screen_name(t)),
             many => format!("媒介変数 ({}) の順が正", many.iter().map(|v| crate::expand::screen_name(v)).collect::<Vec<_>>().join(", ")),
         }];
-        Ok(Chain { n: comps.len(), coords: None, cells, sense, ..domain })
+        Ok(Chain { n: comps.len(), coords: None, cells, edge, sense, ..domain })
     }
 
     /// 片の点の成分に当たる座標
@@ -669,6 +825,21 @@ impl Book<'_> {
         }
         self.ambient(f, chain.n)
     }
+}
+
+/// 大小 1 つだけの条件の、反対の条件（$x^2+y^2<1$ → $x^2+y^2\ge1$）
+fn opposite(cond: &str) -> Option<String> {
+    let t = Text::read(cond)?;
+    let n = t.toks.len();
+    let [k] = t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Rel(_)))[..] else { return None };
+    let sign = match &t.toks[k].tok {
+        Tok::Rel(Rel::Le) => ">",
+        Tok::Rel(Rel::Lt) => ">=",
+        Tok::Rel(Rel::Ge) => "<",
+        Tok::Rel(Rel::Gt) => "<=",
+        _ => return None,
+    };
+    Some(format!("{}{sign}{}", t.slice(0, k), t.slice(k + 1, n)))
 }
 
 /// 集合の括弧の外に、命令（`@int`・`@det` など）のある文か（範囲の式ではない）
@@ -702,8 +873,8 @@ impl Region {
     fn chain(self, vars: &[String]) -> Chain {
         let comps = vars.iter().map(|v| self.comps.get(v).cloned().unwrap_or_else(|| Term::Sym(v.clone()))).collect();
         let weight = if self.flip { Term::int(-1) } else { Term::one() };
-        let cell = Cell { args: self.args, comps, weight, label: String::new(), face_of: None };
-        Chain { dims: cell.args.len(), n: vars.len(), coords: None, cells: vec![cell], sense: vec![self.sense], open: self.open, cut: self.cut, collapsed: self.collapsed, ..Default::default() }
+        let cell = Cell { args: self.args, comps, weight, label: String::new(), face_of: None, rough: false, bent: false, marks: self.marks };
+        Chain { dims: cell.args.len(), n: vars.len(), coords: None, cells: vec![cell], sense: vec![self.sense], open: self.open, cut: self.cut, collapsed: self.collapsed, fine: self.fine, ..Default::default() }
     }
 }
 

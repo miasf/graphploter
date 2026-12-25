@@ -374,7 +374,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::forms::report(source, params) {
         return rep;
     }
-    let integrals = match crate::forms::rewrite(source, params) {
+    let integrals = match crate::forms::rewrite_exact(source, params) {
         Ok(t) => t,
         Err(e) => return Report::new(Outcome::NotFound(e)),
     };

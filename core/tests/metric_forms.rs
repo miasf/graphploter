@@ -486,3 +486,47 @@ fn sliders_do_not_rebuild_the_shader() {
         assert!(glsl(&forms, a) == glsl(&forms, 0.3) || glsl(&plain, a) != glsl(&plain, 0.3), "a = {a} で GLSL が変わる");
     }
 }
+
+/// 計量の名前つきの内積・♭・♯・長さ。標準の計量 g と、名前の行 h で答えが変わる
+#[test]
+fn products_and_flats_of_a_named_metric() {
+    let h = "h=dx^(2)+4dy^(2)";
+    let k = "k=9dx^(2)+dy^(2)";
+    let x = "X(x,y)=(y,x)";
+    decided(
+        &[h, k, x, "{omega}=x dx+y dy", "Y(x,y)=(1,1)"],
+        &[
+            ("@dot(dx,dx)_(h)=1", true),
+            ("@dot(dx,dx)_(k)=((1)/(9))", true),
+            ("@dot(dy,dy)_(h)=((1)/(4))", true),
+            ("@dot(dy,dy)_(k)=1", true),
+            ("@dot(dy,dy)_(h)=1", false),
+            ("@dot(dy,dy)_(k)=((1)/(4))", false),
+            ("@dot(dy,dy)=1", true),
+            ("@dot({omega},{omega})_(h)=x^(2)+((y^(2))/(4))", true),
+            ("@dot({omega},{omega})_(h)=x^(2)+y^(2)", false),
+            ("X^(♭_(h))=y dx+4x dy", true),
+            ("X^(♭_(k))=9y dx+x dy", true),
+            ("X^(♭_(h))=y dx+x dy", false),
+            ("X^(♭)=y dx+x dy", true),
+            ("X^(♭_(h))=X^(♭_(k))", false),
+            ("@dot(X,Y)_(h)=y+4x", true),
+            ("@dot(X,Y)_(h)=y+x", false),
+            ("dx∧dy=2@dot(dy,dy)_(k)dx∧dy", false),
+            ("({omega}^(♯_(h)))^(♭_(h))={omega}", true),
+            ("({omega}^(♯_(h)))^(♭_(k))={omega}", false),
+            ("(dx∧dy)∧1=2@dot(dx∧dy,dx∧dy)_(h){vol}_(h)", true),
+            ("{omega}∧⋆_(h){omega}=@dot({omega},{omega})_(h){vol}_(h)", true),
+            ("{omega}∧⋆_(h){omega}=@dot({omega},{omega}){vol}_(h)", false),
+        ],
+    );
+    // ベクトル (0, 1/4) と (0, 1)
+    let shown = |rows: &[&str]| Sheet::new(rows).kind(rows.len() - 1);
+    let (a, b) = (shown(&[h, k, "(dy)^(♯_(h))"]), shown(&[h, k, "(dy)^(♯_(k))"]));
+    assert!(a.contains("1/4") && !b.contains("1/4"), "{a}\n{b}");
+    assert!(shown(&[h, "@lpnorm(2dy,h)"]).contains('1'), "{}", shown(&[h, "@lpnorm(2dy,h)"]));
+    // 数だけのベクトル: 1·3 + 4·2·4 = 35
+    assert!(shown(&[h, "@dot((1,2),(3,4))_(h)"]).contains("35"), "{}", shown(&[h, "@dot((1,2),(3,4))_(h)"]));
+    // 計量の行が無い・退化
+    assert!(error(&["@dot(dx,dx)_(h)"]).contains("h を計量として読めません"));
+}

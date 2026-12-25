@@ -5504,7 +5504,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 
 #### ベクトル解析の行（微分形式・未定乗数・偏微分の文）
 
-文書 36 の RG2・文書 39。サンプルは「微分形式とストークスの定理」の 18 個と「関数の性質と、関数を受け取る関数」の 1 個（微分形式。`samples/views/forms.ts`・`matrixForms.ts`・`formPictures.ts`・`closedForms.ts`）、「ベクトルの場と積分定理」の 2 個と「書き方の見本」「熱の広がりと、つり合い」「常微分方程式の解」の 1 個ずつ
+文書 36 の RG2・文書 39。サンプルは「微分形式とストークスの定理」の 22 個と「関数の性質と、関数を受け取る関数」の 1 個（微分形式。`samples/views/forms.ts`・`matrixForms.ts`・`formPictures.ts`・`closedForms.ts`・`formRegions.ts`）、「ベクトルの場と積分定理」の 2 個と「書き方の見本」「熱の広がりと、つり合い」「常微分方程式の解」の 1 個ずつ
 （`web/src/lib/samples/views/vectorCalculus.ts`）。キーは「∑∫∈」のタブの $\int dx+dy$・$\partial/\partial x$・$d^2/dx^2$ と、「行列」のタブの $a\times b$・$\nabla f$ の長押し。
 
 - **積分の範囲に等式・不等式をじかに**: $\oint_{x^2+y^2=1}-y\,dx+x\,dy$・$\iint_{x^2+y^2+z^2=1}z^2\,dS$・$\int_{y=x^2,\,0\le x\le1}x\,ds$。
@@ -5528,7 +5528,8 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - **計量**（`core/src/forms/metric.rs`）: $g=dr\otimes dr+r^2\,d\theta\otimes d\theta$・$g=dx^2+2b\,dx\,dy+dy^2$・行列の $g$（座標を並べるなら $g(r,\theta)=\dots$）・$ds^2=-dt^2+dx^2+dy^2+dz^2$ の行。名前を添えれば $\star_h$・$\mathrm{vol}_h$ で行 $h$ を使う。
     行が無ければ標準の計量で、極座標 $(r,\theta)$・円柱座標 $(r,\theta,z)$・球座標 $(r,\theta,\varphi)$（$\theta$ は z 軸からの角）は座標の文字から決まる。文字が $x$ だけのように次元が決まらない・退化した・対称でない計量は、理由を言って断る。
     使った計量・向き（座標の順。$t$ は先頭）・正とした式（$r>0$ など）は、使ったときだけ行の下に書く
-  - **星と内積**: $\star\alpha$・$*\alpha$（$\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$）、$\langle\alpha,\beta\rangle$・$\lVert\alpha\rVert$・$\mathrm{vol}$、添字を下げ上げする $X^\flat$・$\alpha^\sharp$。右だけが形式なら $x\star dy$ も星。$2*dx$ は積、両側が数なら $\star$ は積か決めた演算
+  - **星と内積**: $\star\alpha$・$*\alpha$（$\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$）、$\langle\alpha,\beta\rangle$・$\lVert\alpha\rVert$・$\mathrm{vol}$、添字を下げ上げする $X^\flat$・$\alpha^\sharp$。右だけが形式なら $x\star dy$ も星。$2*dx$ は積、両側が数なら $\star$ は積か決めた演算。
+    計量の行 $h=\dots$ を名指しする $\langle\alpha,\beta\rangle_h$・$\lVert\alpha\rVert_h$・$X^{\flat_h}$・$\omega^{\sharp_h}$ も（行 $g$ があっても $h$ で計算する）
   - **余微分とラプラス**: $\delta=(-1)^{n(k+1)+1}\star d\star$・$\Delta_H=d\delta+\delta d$（関数では $-\nabla^2$）。右に形式があるときだけ（$\delta(x)$ はディラック、$\delta_{ij}$ はクロネッカーのまま）。
     $\nabla f=(df)^\sharp$・$\operatorname{rot}X=(\star dX^\flat)^\sharp$・$\operatorname{div}X=\star d\star X^\flat$・極座標の $\Delta f=\frac1r\partial_r(r\,\partial_rf)+\frac1{r^2}\partial_\theta^2f$ が確かめられる。$\nabla$・$\operatorname{rot}$・$\operatorname{div}$ は $x,y,z$ の演算なので、ほかの座標では断る
   - **マクスウェルの方程式**: $F$ の行と $dF=0$・$d\star F=\star J$（計量は $ds^2$ の行）。電場・磁場を決めなくても、成分で書いた式と同じかを確かめる
@@ -5540,7 +5541,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - 両側が数のベクトルなら $u\wedge v$ は外積: 平面は符号つきの面積 $u_1v_2-u_2v_1$、空間は 3 成分
 - **形式の積分**（`core/src/forms/integral.rs`。「範囲」×「形式か密度」）: 中身は値が形式になる式なら何でもよい: $\oint_CA$・$\int_DdA$・$\int_C(\omega+2\,df)$・$\int_M\alpha\wedge d\beta$・$\int_{[0,1]}F^*\omega$。
   範囲は、平面・空間の集合とその境界・$-C$、媒介変数の集合（4 次元以上でも）、写像の行 $\gamma(t)=\dots$（$0\le t\le2\pi$ と読む）、区間の直積 $[0,1]^4$、$q,p$ などの文字の集合。
-  - 座標が $x,y,z$ の範囲は、係数の線積分・重積分・面積分に直す。ほかは、範囲を写像で表して引き戻し、媒介変数の上の重積分にする。4 重以上は、式のまま計算できる中身だけ
+  - 座標が $x,y,z$ の範囲は、係数の線積分・重積分・面積分に直す。ほかは、範囲を写像で表して引き戻し、媒介変数の上の重積分にする。4 重以上は、式のまま計算し、できなければ数値で積む（「約」。右下の厳密値の欄には出さない）
   - 次数と範囲の次元が合わない・次数が混じる・$\otimes$ の式は、理由を言って断る（0 と答えない）
   - **体積の 3 つの書き方**: $dV$ は向きの無い体積の要素（$\int_VdV$ と $\int$ が 1 つでもよい）。$dx\,dy\,dz$ はくり返しの積分で、順を替えても同じ値。$dx\wedge dy\wedge dz$ は向きつきで、1 回入れ替えると符号が変わる。$\lvert dx\wedge dy\rvert$ は向きの無い密度
   - **$d$ の無い積分**: $\int x$・$\int_0^1x$・$\int e^{-x^2}$ は、積む文字が 1 つに決まるときだけ補い、行の下に書く（スライダー $a$ のある $\int ax$ は $x$ で）。$\int xy$ は、どの文字かを聞く。$\int_{\mathbb R}x$ は「発散（主値は 0）」。曲線の上の $\int_Cf$ は、$ds$ か $dx$ かで値が違うので補わない
@@ -5553,19 +5554,25 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
     $2i\,\partial\bar\partial u=\Delta u\,dx\wedge dy$。集合の境界 $\partial D$ とは、右にあるものの種類で見分ける。決めていない $f$ の $\partial f$ は、$\bar\partial$ のある行だけ
   - 等式は、係数の差の実部と虚部がどちらも式のまま 0 のときだけ真。$\overline\omega$・$\operatorname{Re}\omega$・$\operatorname{Im}\omega$ も形式。図は係数の実部（全部 0 なら虚部）
   - **積分**: $\oint_{\partial D}f\,dz$・$\int_D\bar\partial f\wedge dz$・$\int_Dd(f\,dz)$ と、$z$ で書いた範囲 $D=\{z\mid\lvert z\rvert\le2\}$。係数を実部と虚部に分けて、形式の積分と同じ道で計算する。$\oint_{\lvert z\rvert=r}f\,dz$ は今までの複素積分のまま
+    縁の曲線ごとの値は 1 つの複素数で並ぶ（$r=2\to8\pi i$、$r=1\to-2\pi i$、合計 $6\pi i$）。$\mathbb C^2$ の範囲 $\{(z_1,z_2)\mid\dots\}$ の向きは $x_1,y_1,x_2,y_2$ の順。
+    等式 $\oint_{\partial D}f\,dz=\int_Dd(f\,dz)$ が $f=\frac1z$ で崩れるときは、係数の決まらない点を書く
+  - 行 $z=re^{i\theta}$・$z=e^{s+it}$ があれば、$\bar\partial(r^2)$ のように $r,\theta$ で書いた $\partial$・$\bar\partial$ も計算する
   - 自然対数は $\ln$（$\log$ は底 10 なので、$\partial\bar\partial\log(1+\lvert z\rvert^2)$ は $\frac1{\ln10}$ 倍になる）
   - サンプルは 3 個（`samples/views/complexForms.ts`。欄「極・留数・べき級数」「複素数と平面」「等角写像」に 1 個ずつ）、キーは $\int dx+dy$ の長押し。正しさは `core/tests/complex_forms.rs`・`web/src/lib/latexForms.test.ts`
-- **鎖と境界・ストークスの定理**（`core/src/forms/chains.rs`・`shapes.rs`・`stokes.rs`。文書 39 の WF3）: $\int_{\partial M}\omega=\int_Md\omega$ が、次元 1（端の値の差）・2・3・4 以上で同じ形の行。
+- **鎖と境界・ストークスの定理**（`core/src/forms/chains.rs`・`shapes.rs`・`sweep.rs`・`stokes.rs`。文書 39 の WF3・WF9）: $\int_{\partial M}\omega=\int_Md\omega$ が、次元 1（端の値の差）・2・3・4 以上で同じ形の行。
   左右は別々に計算し（片方からもう片方を作らない）、式の下に、縁の片ごとの寄与・向き・定理が使えるかを書く
   - **鎖**: 範囲の和 $\int_{C_1+C_2}\omega$・差・逆向き $-C$・倍 $2C$・$\frac12(C_1+C_2)$（重みはスライダーでもよい）・写像の行の和 $K=\gamma_1-2\gamma_2$。重なりを 2 度数えるので、集合の和 $C_1\cup C_2$ とは別。
     $K=D+E$・$K=2D$ のように、中身の詰まった集合だけで決めた行は、今までどおり集合の計算（点どうしの和・拡大）
   - **範囲**: 区間の直積（何次元でも。$[0,\infty)$・$\mathbb R$ も）・単体 $\{x_i\ge0,\ \sum x_i\le1\}$・円板・円環・楕円・球・球殻・球面とその半分・帯・円柱・$g(x)\le y\le h(x)$・グラフの曲面・媒介変数の集合・
-    写像の像 $\varphi([0,1]^2)$・$F(D)$・区間つきの写像の行 $\gamma(t)=(\cos t,\sin t),\ 0\le t\le\pi$。条件の式の形だけで決め、図形の名前では見分けない。直せない範囲は、今までの数値の道
+    写像の像 $\varphi([0,1]^2)$・$F(D)$・区間つきの写像の行 $\gamma(t)=(\cos t,\sin t),\ 0\le t\le\pi$。条件の式の形だけで決め、図形の名前では見分けない。直せない範囲は、今までの数値の道。
+    斜めの楕円 $x^2+xy+y^2\le1$（平方完成）・$x^4+y^4\le1$ のような同次式の範囲・4 次元の球も
+  - **$\cup$・$\cap$・$\setminus$ で作った範囲**: 条件の曲線が会う所で縦に切り分けて足す（重なりは 1 度だけ）。縁は、範囲を左に見る弧だけをつなぐので、抜いた穴の縁は逆回り。$|x|+|y|\le1$・円板と半平面の重なりも同じ道
+  - **貼って作った面**: 2 枚以上の面の鎖では、重なる辺をたどって、向きが付いている・片の向きを変えれば付く・付かない（メビウスの帯）を言う
   - **境界** $\partial$: 向きは「外向きが先頭」。同じ辺を逆に回る 2 つは打ち消し、点や線につぶれた縁は落とす。$\partial(\partial M)=0$・$\partial(S-T)=0$（同じ縁を持つ 2 枚の面）は鎖の等式の行。
     $\partial D$ だけの行・$\partial D=\varnothing$ は、今までどおり集合としての境界（位相の境界）で、どちらで読んだかを式の下に書く
-  - **定理が使えないとき**: 範囲の中に係数の決まらない点がある（その点を書く）・縁の点を含まない・向きが付かない（メビウスの帯）・右が $d\omega$ でない、を値と別に言う。端の $\infty$ は切った範囲の縁の項も足して、極限を取る。
+  - **定理が使えないとき**: 範囲の中に係数の決まらない点がある（その点を書く）・縁の点を含まない・向きが付かない（メビウスの帯）・右が $d\omega$ でない、を値と別に言う。端の $\infty$ は切った範囲の縁の項も足して、極限を取る（式で書けなければ、切る所を大きくしていった数値の落ち着き先）。$\int\lvert\omega\rvert$ が落ち着かなければ、値を言わない。
     中身が決まらない点をまたいで積分が無い側（$\int_Dd(\frac1x\,dy)$）・発散する側があれば「真か偽かを言えません」と、その点や理由
-  - 式のまま計算できない中身は数値で積み、誤差の見積もりより細かい差では真とも偽とも言わない。正しさは `core/tests/form_chains.rs`・`web/src/lib/latexChains.test.ts`
+  - 式のまま計算できない中身は数値で積み、誤差の見積もりより細かい差では真とも偽とも言わない（定理の仮定を全部確かめられた等式だけ、定理から真と言う）。正しさは `core/tests/form_chains.rs`・`core/tests/form_regions.rs`・`web/src/lib/latexChains.test.ts`
 - **形式の図**（`core/src/views/form_pictures.rs`・`core/src/views/form_pictures/`・図に渡す値は `core/src/forms/picture.rs`・⚙ は `web/src/lib/views/FormsSettings.svelte`。文書 39 の WF5）。
   描く値は、どれも行の答えを出した計算が返したもの。符号は、色のほかに、矢印の向き・回る印・± でも分かる。⚙「見せ方」で選び、「図を出さない」もできる。丸い点は、つかんで動かせる（座標を回していない表示で）
   - **1 次の形式**: 値の行 $\omega_p(v)$ に、点 $p$ の平行線の束と矢印 $v$。横切った線の本数が値（増える向きなら +、逆なら −。$v$ の始まりの線は数えない。空間では平行な面）。矢先をつかむと、行の中の数かスライダーが変わる。
