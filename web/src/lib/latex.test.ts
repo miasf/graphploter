@@ -30,6 +30,18 @@ const cases: [string, string][] = [
   // 添字を並べた多重の和: \sum_{x,y,z=0}^{n} は x・y・z それぞれ 0〜n
   ['\\sum_{x,y,z=0}^{2}xyz', '@sum(x,0,2) @sum(y,0,2) @sum(z,0,2) xyz'],
   ['\\prod_{m,n=1}^{3}\\left(m+n\\right)', '@prod(m,1,3) @prod(n,1,3) (m+n)'],
+  // 下だけに書いた添字: 2 つの添字の範囲・絶対値・奇数・並び
+  [String.raw`\sum_{\substack{1\le i,j\le3\\i\ne j}}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=3,i≠j) ij'],
+  [String.raw`\sum_{\substack{1\le i\le3\\1\le j\le i}}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=i) ij'],
+  [String.raw`\sum_{\substack{i,j=1\\i\ne j}}^{3}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=3,i≠j) ij'],
+  [String.raw`\sum_{1\le i<j\le4}ij`, '@sumset(i; 1<=i<j<=4) ij'],
+  [String.raw`\sum_{\left|k\right|\le2}k^2`, '@sumset(k; -(2)<=k<=2) k^(2)'],
+  [String.raw`\sum_{0<\left|k\right|\le n}k`, '@sumset(k; -(n)<=k<=n,k≠0) k'],
+  [String.raw`\sum_{n\text{ odd}}\frac{1}{n^2}`, '@sumset(n; n>=1,mod (n,2)=1) ((1)/(n^(2)))'],
+  [String.raw`\sum_{k=1,\,k\text{ 奇数}}^{9}k`, '@sumset(k; 1<=k<=9,mod (k,2)=1) k'],
+  [String.raw`\sum_{n=1,3,5,\dots}\frac{1}{n^2}`, '@sumset(n; n>=1,mod(n,2)=1) ((1)/(n^(2)))'],
+  [String.raw`\prod_{k=1,2,\dots,n}k`, '@prodset(k; 1<=k<=n) k'],
+  [String.raw`\sum_{k=1,4,9}k`, '@sumset(k; k∈⦃1,4,9⦄) k'],
   ['\\sum_{k=1}^{N}\\frac{\\sin\\left(kx\\right)}{k}+1', '@sum(k,1,N) ((sin (kx))/(k))+1'],
   ['\\prod\\limits_{k=1}^{5}\\left(x-k\\right)', '@prod(k,1,5) (x-k)'],
   ['y=\\pm\\sqrt{x}', 'y=± sqrt(x)'],

@@ -193,6 +193,11 @@ impl SequenceHead {
         self.index.parameter(k)
     }
 
+    /// 左辺が数列の項そのもの a_(n+s) か（比・べき・積の形でない）
+    pub(crate) fn is_term(&self) -> bool {
+        self.inverses.is_empty()
+    }
+
     pub(crate) fn uses_principal_root(&self) -> bool {
         self.inverses.iter().any(|inverse| matches!(inverse, SequenceInverse::Root(p) if *p > 1.0))
     }
@@ -1415,6 +1420,23 @@ pub(crate) fn note_fixed_term(param: &str, written: &Expr, value: num_complex::C
     let term = explicit_term(&name, &Expr::Num(k as f64)).unwrap_or(fixed);
     let same = crate::claim::sign_of_difference(&term, written, &others) == Some(std::cmp::Ordering::Equal);
     add_note(&if same { format!("式で決まる {shown} と同じ: 成り立つ（真）") } else { format!("式で決まる {shown} と数値では同じです（等しいかは確かめていません）") });
+}
+
+/// 行 `a_(n) = 式` が、前の行でもう決めた数列 a をもう一度書いた行か（どの番号も前の行の規則で決まる）。番号の文字と、左辺の番号のずれ
+pub(crate) fn sequence_twice(head: &SequenceHead, rhs: &Expr) -> Option<(String, i64)> {
+    let defs = current();
+    let first = defs.seq(&head.name)?.rules.first()?;
+    let single = head.index.step == 1 && first.index.step == 1 && !first.has_cases;
+    // 比・べきの形 a_(n+1)/a_(n)=3 は、右辺を解き直して覚えるので、番号のずれだけで見分ける
+    let own = first.index == head.index && (first.body == *rhs || !head.inverses.is_empty());
+    (single && !own).then(|| (head.index.var.clone(), head.index.shift))
+}
+
+/// 番号 `from` から `count` 個の項の、実数の値（決まらない項は飛ばす）。どの行の規則かは問わない
+pub(crate) fn real_terms(name: &str, from: i64, count: i64, params: &Params) -> Vec<(i64, f64)> {
+    let defs = current();
+    let mut x = Expander::new(&defs, params);
+    (from..from + count).filter_map(|k| Some((k, x.term_value(name, k).ok().and_then(|e| x.numeric_value(&e)).filter(|v| v.im == 0.0 && v.re.is_finite())?.re))).collect()
 }
 
 pub(crate) fn sequence_start(head: &SequenceHead, params: &Params) -> i64 {

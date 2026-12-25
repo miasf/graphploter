@@ -5276,6 +5276,8 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
         .collect();
     if complex {
         crate::expand::mark_def_line(name, Some("数列の軌道（複素平面）".into()));
+    } else if let Some(said) = crate::discrete::letters::sequence_again(&head, &row.lhs, &row.rhs, first, params) {
+        crate::expand::mark_def_line(name, Some(format!("数列の点。{said}")));
     }
     Ok(Some(Plot::Points { points, line: complex, sequence: Some(SequencePoints { head, terms }) }))
 }

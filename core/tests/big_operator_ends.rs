@@ -39,6 +39,39 @@ fn close(got: &[f64], want: &[f64], what: &str) {
     assert!(got.len() == want.len() && got.iter().zip(want).all(|(a, b)| near(*a, *b)), "{what}\n  得た {got:?}\n  正解 {want:?}");
 }
 
+/// 数列の項の等式と、決めた数列をもう一度書いた行（式が同じ・違う・漸化式と式）、… で書いた和、番号の下の端での反例
+#[test]
+fn statements_about_sequences_and_dots() {
+    let said = |rows: &[&str]| {
+        let sets = rows[..rows.len() - 1].iter().fold(Sets::new().set("line=true"), |c, r| c.def(r));
+        sets.read(rows[rows.len() - 1]).unwrap_or_else(|e| panic!("{rows:?}: {e}"))
+    };
+    let sum = "S_(n)=@sum(k,1,n) k";
+    for (rows, want) in [
+        (vec![sum, "S_(n+1)-S_(n)=n+1"], "成り立つ（真）"),
+        (vec![sum, "S_(n+1)-S_(n)=n"], "成り立たない（偽）"),
+        (vec!["a_(n)=2n-1", "a_(n+1)-a_(n)=2"], "成り立つ（真）"),
+        (vec![sum, "S_(n)=(n(n+1))/2"], "前の行の S_n と、どの番号でも同じ（真）"),
+        (vec![sum, "S_(n)=n^2"], "前の行の S_n とは違う数列です（2 番は、前の行 3・この行 4）"),
+        (vec!["a_(n)=2^n", "a_(n+1)/a_(n)=2"], "成り立つ（真）"),
+        (vec!["a_(n)=2^n", "a_(n+1)/a_(n)=3"], "成り立たない（偽）"),
+        (vec!["1+2+…+n=(n(n+1))/2"], "成り立つ（真）"),
+        (vec!["1+3+5+…+(2n-1)=n^2"], "成り立つ（真）"),
+        (vec!["1+2+…+n=n^2"], "成り立たない（偽）。反例: n = 2"),
+        (vec!["@sum(k,0,n) (-1)^k nCr(n,k)=0"], "反例: n = 0 のとき、左辺 1・右辺 0"),
+        (vec!["A=⦃1,2,3⦄", "@prodset(a; a∈A) a=6"], "成り立つ（真）"),
+        (vec!["A=⦃1,2,3⦄", "@prodset(a; a∈A) a=5"], "成り立たない（偽）"),
+        (vec!["@sumset((i,j); 1<=i<=3,1<=j<=3,i≠j) i j=22"], "成り立つ（真）"),
+    ] {
+        let got = said(&rows);
+        assert!(got.contains(want), "{rows:?}: {got}");
+    }
+    // 漸化式で決めた数列と、一般項の式
+    let sets = Sets::new().set("line=true").slider("a1", 1.0).def("a_(n+1)=2a_(n)+1");
+    assert!(sets.read("a_(n)=2^n-1").unwrap().contains("同じ"), "{:?}", sets.read("a_(n)=2^n-1"));
+    assert!(sets.read("a_(n)=2^n").unwrap().contains("違う数列"));
+}
+
 fn value_at(src: &str, params: &[(&str, f64)]) -> Result<f64, String> {
     let ps: Params = params.iter().map(|(n, v)| (n.to_string(), Complex64::new(*v, 0.0))).collect();
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &ps));

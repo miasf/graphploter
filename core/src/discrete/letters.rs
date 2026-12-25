@@ -20,8 +20,8 @@ use crate::views::{Row, Shaped};
 const SIGNS: [&str; 17] = [
     "@findiff", "@backdiff", "@lap", "@grad", "@under", "@over", "@fracd", "@capd", "@fraci", "@qint", "@qnum", "@qbinom", "@tsint", "@class", "D_(", "D^(", "I^(",
 ];
-/// Σ・Π の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）。条件で書いた $\sum_{1\le k\le n}$ も
-const ALSO: [&str; 6] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea"];
+/// Σ・Π の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）。条件で書いた $\sum_{1\le k\le n}$・… で書いた $1+2+\cdots+n$ も
+const ALSO: [&str; 7] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea", "…"];
 
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
@@ -36,7 +36,7 @@ fn vanishes(d: &Term, letters: &[String]) -> bool {
 /// 行にこの機能だけの書き方があるか。Δ・∇・Σ・[ ] は、ほかの機能（ラプラシアン・未定乗数・格子の漸化式・類）も使う。
 /// `D_(x)f`（偏微分・ブール微分）も、$q$ や階数が無ければ数えない
 fn own_sign(s: &str) -> bool {
-    let shared = |w: &str| matches!(w, "@lap" | "@grad" | "@sum(" | "@prod(" | "@sumset(" | "@prodset(" | "@class" | "D_(");
+    let shared = |w: &str| matches!(w, "@lap" | "@grad" | "@sum(" | "@prod(" | "@sumset(" | "@prodset(" | "@class" | "D_(" | "…");
     let d = s.match_indices("D_(").any(|(i, w)| {
         let rest = &s[i + w.len()..];
         rest.starts_with(|c: char| c == 'q' || c.is_ascii_digit()) || rest.split_once(')').is_some_and(|(_, r)| r.trim_start().starts_with('^'))
@@ -79,8 +79,14 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) && !shifted_call(&chain.exprs[0]) {
         return Ok(Shaped::No);
     }
-    // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）だけ
-    if named && !chain.exprs.iter().any(calls_sum) {
+    // 漸化式で数列を決めている行 a_(n+2)-5a_(n+1)+6a_(n)=0・a_(n+1)/a_(n)=3 自身は、主張でない
+    if let Some(r) = crate::expand::sequence_row(&chains) {
+        if crate::expand::sequence_head(&r.lhs).is_some_and(|h| crate::expand::seq_def(&h.name).is_some() && crate::expand::sequence_twice(&h, &r.rhs).is_none()) {
+            return Ok(Shaped::No);
+        }
+    }
+    // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）と、決めてある数列の項の等式（$S_{n+1}-S_n=n+1$）だけ
+    if named && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         return Ok(Shaped::No);
     }
     // 決めていない文字
@@ -139,12 +145,22 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         }
         undecided = true;
         let mut good = 0;
-        for k in 0..12 {
-            let at = assignment(&free, &whole, k);
+        let started = crate::timing::now_ms();
+        for k in 0..13 {
+            // 遅い級数（ζ(s)）で、画面を止めない
+            if good > 0 && crate::timing::now_ms() - started > 1500.0 {
+                break;
+            }
+            // 最後に、下の端が 0 の和の端の場合 n = 0（$\sum_{k=0}^n(-1)^k\binom nk=0$ は、n = 0 だけ違う）
+            let corner = k == 12;
+            if corner && (ends.is_empty() || whole.is_empty()) {
+                break;
+            }
+            let at: Vec<(String, f64)> = assignment(&free, &whole, k % 12).into_iter().map(|(n, v)| if corner && whole.contains(&n) { (n, 0.0) } else { (n, v) }).collect();
             let mut params = row.params.clone();
             params.extend(at.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))));
             // 端の順が逆の和（Σ_{k=5}^{2}）になる値は試さない
-            if !ends.iter().all(|(lo, hi)| number(lo, &params).zip(number(hi, &params)).is_none_or(|(l, h)| l.0 <= h.0 + 1.0)) {
+            if !ends.iter().all(|(lo, hi)| number(lo, &params).zip(number(hi, &params)).is_none_or(|(l, h)| l.0 <= h.0 + if corner { 0.0 } else { 1.0 })) {
                 continue;
             }
             let (Some(p), Some(q)) = (number(&pair[0], &params), number(&pair[1], &params)) else { continue };
@@ -153,7 +169,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             // 数値の積分などを通った値は、その誤差より十分に大きく違うときだけ
             if gap > if p.1 || q.1 { 1e-4 } else { 1e-8 } * size {
                 let when = at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), shown(*v))).collect::<Vec<_>>().join("、");
-                kind = format!("成り立たない（偽）。反例: {when} のとき、左辺 {}・右辺 {}", shown(p.0), shown(q.0));
+                let rest = if corner { format!("（ほかに調べた {good} 組の値では成り立つ）") } else { String::new() };
+                kind = format!("成り立たない（偽）。反例: {when} のとき、左辺 {}・右辺 {}{rest}", shown(p.0), shown(q.0));
                 break;
             }
             good += 1;
@@ -195,6 +212,41 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     Ok(Shaped::Scene(Scene::new(kind)))
 }
 
+/// 前の行で決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$（前は $S_n=\sum_{k=1}^nk$）が、同じ数列か。はじめて決める行は None
+pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, first: i64, params: &Params) -> Option<String> {
+    let (var, shift) = crate::expand::sequence_twice(head, rhs)?;
+    let shown_name = format!("{}_n", crate::expand::screen_name(&head.name));
+    let letters = [var.clone()];
+    let term = head.is_term();
+    if proved(lhs, rhs, &letters, &letters, params) {
+        return Some(if term { format!("前の行の {shown_name} と、どの番号でも同じ（真）") } else { format!("前の行の {shown_name} で、どの番号でも成り立つ（真）") });
+    }
+    if !term {
+        let mut good = 0;
+        for k in first..first + 30 {
+            let mut at = params.clone();
+            at.insert(var.clone(), num_complex::Complex64::new(k as f64, 0.0));
+            let (Some(p), Some(q)) = (number(lhs, &at), number(rhs, &at)) else { continue };
+            if (p.0 - q.0).abs() > if p.1 || q.1 { 1e-4 } else { 1e-8 } * p.0.abs().max(q.0.abs()).max(1.0) {
+                return Some(format!("前の行の {shown_name} では成り立たない（偽）（{} = {k} のとき、左辺 {}・右辺 {}）。ほかの行の {shown_name} には、前の行を使います", crate::expand::screen_name(&var), shown(p.0), shown(q.0)));
+            }
+            good += 1;
+        }
+        return (good > 0).then(|| format!("前の行の {shown_name} で、調べた {good} 個の番号では成り立つ（全部で成り立つかは決められません）"));
+    }
+    let mut good = 0;
+    for (k, v) in crate::expand::real_terms(&head.name, first, 30, params) {
+        let mut at = params.clone();
+        at.insert(var.clone(), num_complex::Complex64::new((k - shift) as f64, 0.0));
+        let Some((own, rough)) = number(rhs, &at) else { continue };
+        if (own - v).abs() > if rough { 1e-4 } else { 1e-8 } * own.abs().max(v.abs()).max(1.0) {
+            return Some(format!("前の行の {shown_name} とは違う数列です（{k} 番は、前の行 {}・この行 {}）。ほかの行の {shown_name} には、前の行を使います", shown(v), shown(own)));
+        }
+        good += 1;
+    }
+    (good > 0).then(|| format!("前の行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
+}
+
 /// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文
 fn outside_heads(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -229,6 +281,16 @@ pub(crate) fn calls_sum(e: &Expr) -> bool {
         if let Expr::Apply { name, .. } = x {
             found.set(found.get() || matches!(defs.get(name), Some(crate::expand::Def::Function { args, body }) if ranged(args, body)));
         }
+        None
+    });
+    found.get()
+}
+
+/// 決めてある数列の項 $a_{n+1}$ が入っているか
+fn uses_sequence(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Index { name, .. } if crate::expand::seq_def(name).is_some()));
         None
     });
     found.get()
@@ -271,6 +333,10 @@ fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -
                 if calls_sum(e) {
                     args.iter().for_each(|a| a.collect_vars(&mut cell.borrow_mut()));
                 }
+            }
+            // 数列の項 a_{p+1} の番号も
+            if let Expr::Index { index, .. } = e {
+                index.collect_vars(&mut cell.borrow_mut());
             }
             if let Expr::Op { op, args } = e {
                 if matches!(op.as_str(), "qnum" | "qfact" | "qbinom") {

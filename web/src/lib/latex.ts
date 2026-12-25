@@ -3626,7 +3626,8 @@ class Converter {
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
-          const cond = lo.trim()
+          const cond = indexConditions(lo.trim(), sym, big)
+          const several = rangedIndices(cond)
           // 名前を並べた \sum_{i,j\in S} は、組の添字 @sumset((i,j); i,j∈S)（名前ごとの ∈ は計算エンジンが開く。2026-12-08 の AB2a）
           const listed = cond.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[∈∉]/)?.[1].split(',').map((n) => n.trim())
           const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
@@ -3645,6 +3646,7 @@ class Converter {
           const v =
             (pair && pair[1] === this.outerIndex && pair[2] !== this.outerIndex ? pair[2] : undefined) ??
             (listed && new Set(listed).size === listed.length ? `(${listed.join(',')})` : undefined) ??
+            (several.length > 0 ? `(${several.join(',')})` : undefined) ??
             cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣⊆⊂⊊]/)?.[1] ??
             // 空でない部分集合を動く和 \sum_{\emptyset\ne J\subseteq S}（文書 21 の RD14。計算エンジンが部分集合を並べる）
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
@@ -3689,10 +3691,11 @@ class Converter {
         if (hi === null || hi.trim() === '') throw new LatexError(`${sym} の上に終わりの値を書いてください`)
         // 下の行に条件を足した \sum_{\substack{j=1\\j\ne i}}^{n}・\sum_{k=1,\,k\text{ 奇数}}^{n} は、条件の付いた添字の集合（文書 33 の TI10）
         const [from, ...more] = topCommas(m[2])
-        if (idx.length === 1 && more.length > 0) {
+        if (more.length > 0) {
           const op = name === 'sum' ? 'sumset' : 'prodset'
-          const top = /^\s*∞\s*$/.test(hi) ? '' : `<=${hi.trim()}`
-          this.out += ` @${op}(${idx[0]}; ${from.trim()}<=${idx[0]}${top},${more.join(',').trim()}) `
+          const top = /^\s*\+?∞\s*$/.test(hi) ? '' : `<=${hi.trim()}`
+          const range = (v: string) => (from.trim() === '-∞' ? `${v}∈ℤ${top && `,${v}${top}`}` : `${from.trim()}<=${v}${top}`)
+          this.out += ` @${op}(${idx.length === 1 ? idx[0] : `(${idx.join(',')})`}; ${idx.map(range).join(',')},${more.join(',').trim()}) `
           return
         }
         for (const v of idx) this.out += ` @${name}(${v},${m[2].trim()},${hi.trim()}) `
@@ -6919,11 +6922,50 @@ function classRelation(sub: Token[]): string | null {
 
 /** Σ・Π・⋃・⋂ の下付きで、添字の文字の後ろに書く「素数」の言葉（`\text{素数}`・`\text{ prime}`。文書 19 の EL14・D22） */
 const PRIME_WORDS = new Set(['素数', 'は素数', 'prime', 'primes', 'isprime'])
+/** 同じ所の「奇数」「偶数」の言葉と、2 で割った余り */
+const PARITY_WORDS = new Map([['奇数', '1'], ['は奇数', '1'], ['odd', '1'], ['isodd', '1'], ['偶数', '0'], ['は偶数', '0'], ['even', '0'], ['iseven', '0']])
+
+/**
+ * Σ・Π・⋃・⋂ の下だけに書いた添字の条件を、計算エンジンの読む形にそろえる（上の端の無いとき）
+ * - `1<=i,j<=3` → `1<=i<=3,1<=j<=3`
+ * - `abs(k)<=N` → `-(N)<=k<=N`、`0<abs(k)<=N` は `k≠0` も（⋃・⋂ の |t|<r は、連続な t なのでそのまま）
+ * - `n=1,3,5,…` → 1 以上の奇数、`k=1,2,…,n` → `1<=k<=n`、`k=1,4,9` → `k∈⦃1,4,9⦄`。等差でない並びは、続きを決められない
+ * - `n 奇数` だけ → 1 以上の奇数
+ */
+function indexConditions(cond: string, sym: string, continuous: boolean): string {
+  const many = /^([^,<>=≠]*)(<=|<)\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*(<=|<)\s*([^,<>=≠]+)(,.*)?$/s.exec(cond)
+  if (many) return `${many[3].split(',').map((n) => `${many[1].trim()}${many[2]}${n.trim()}${many[4]}${many[5].trim()}`).join(',')}${many[6] ?? ''}`
+  const size = continuous ? null : /^\s*(0\s*<\s*)?abs\(\s*([A-Za-z]\w*)\s*\)\s*(<=|<)\s*([^,<>=≠]+)(,.*)?$/s.exec(cond)
+  if (size) return `-(${size[4].trim()})${size[3]}${size[2]}${size[3]}${size[4].trim()}${size[1] ? `,${size[2]}≠0` : ''}${size[5] ?? ''}`
+  const parity = /^\s*mod\s*\(\s*([A-Za-z]\w*)\s*,2\)=([01])\s*$/.exec(cond)
+  if (parity?.[2] === '1') return `${parity[1]}>=1,${cond.trim()}`
+  if (parity) throw new LatexError(`${sym} の偶数の添字は、始まりも書いてください（${parity[1]} ≥ 0 か ${parity[1]} ≥ 2）`)
+  const list = /^\s*([A-Za-z]\w*)\s*=(.*)$/s.exec(cond)
+  const items = list ? topCommas(list[2]).map((s) => s.trim()) : []
+  if (!list || items.length < 2 || items.some((s) => s === '' || /[<>=≠∈∉∣]|\bmod\b/.test(s))) return cond
+  const v = list[1]
+  const at = items.indexOf('…')
+  if (at < 0) return `${v}∈⦃${items.join(',')}⦄`
+  const first = items.slice(0, at)
+  const step = Number(first[1]) - Number(first[0])
+  const even = first.length > 1 && first.every((s, k) => /^-?\d+$/.test(s) && Number(s) === Number(first[0]) + k * step) && step > 0
+  if (!even || at < items.length - 2) throw new LatexError(`${sym} の添字の並びは、1, 3, 5, … や 1, 2, …, n のように同じ幅で増える形だけです。ほかは条件（n ≥ 1 など）で書いてください`)
+  const last = items[at + 1]
+  const range = last === undefined ? `${v}>=${first[0]}` : `${first[0]}<=${v}<=${last}`
+  return step === 1 ? range : `${range},mod(${v},${step})=${((Number(first[0]) % step) + step) % step}`
+}
+
+/** 条件の並び `1<=i<=3,1<=j<=3,i≠j` が範囲を決めている、2 つ以上の添字 */
+function rangedIndices(cond: string): string[] {
+  const names = topCommas(cond).map((p) => /^[^<>=≠]+(?:<=|<)\s*([A-Za-z]\w*)\s*(?:<=|<)[^<>=≠]+$/.exec(p.trim())?.[1]).filter((n): n is string => n !== undefined)
+  return names.length > 1 && new Set(names).size === names.length ? names : []
+}
 
 /**
  * Σ・Π・⋃・⋂ の下付きの、素数と `\substack` の書き方（文書 19 の EL14・D22）を、今の条件の書き方に写したトークン。
  * 構造を写すだけで、意味（`\prod_p` の p を素数と読む慣習など）は計算エンジンが決める。当てはまる所が無ければ null（今のまま）
  * - `\substack{A\\B}` → `A, B`（行は「かつ」。\lim の下の \substack と同じ読み）
+ * - `k\text{ 奇数}`・`k\text{ odd}` → `\operatorname{mod}(k,2)=1`
  * - `p\ \text{素数}`・`p\text{ prime}`・`p\in\mathbb{P}`（`\mathbb P`）→ `\operatorname{isprime}(p)=1`（`\mathbb{P}` を素数の集合と読むのはここだけ）
  */
 function indexConditionTokens(raw: Token[]): Token[] | null {
@@ -6951,6 +6993,13 @@ function indexConditionTokens(raw: Token[]): Token[] | null {
         const word = end < 0 ? '' : toks.slice(j + 2, end).filter((c) => !isSpaceTok(c) && c.trim() !== '').join('').toLowerCase()
         if (PRIME_WORDS.has(word)) {
           out.push(...isprime(t))
+          k = end
+          changed = true
+          continue
+        }
+        const rest = PARITY_WORDS.get(word)
+        if (rest !== undefined) {
+          out.push('\\operatorname', '{', 'm', 'o', 'd', '}', '(', t, ',', '2', ')', '=', rest)
           k = end
           changed = true
           continue

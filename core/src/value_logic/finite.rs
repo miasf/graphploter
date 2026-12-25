@@ -636,7 +636,7 @@ fn counts(f: &Formula) -> bool {
     let found = std::cell::Cell::new(false);
     exprs.iter().for_each(|e| {
         e.rewrite(&|x| {
-            if matches!(x, Expr::Op { op, args } if op == "sumset" || op == "measure" && matches!(args.first(), Some(Expr::Var(n)) if n == "count")) {
+            if matches!(x, Expr::Op { op, args } if op == "sumset" || op == "prodset" || op == "measure" && matches!(args.first(), Some(Expr::Var(n)) if n == "count")) {
                 found.set(true);
             }
             None
@@ -681,7 +681,7 @@ pub(crate) fn uses_logic(f: &Formula, params: &Params) -> bool {
 /// ∀・∃ の行（座標を使わないもの）を、全部の組で調べた答え。範囲に終わりが無い・分数で計算できない文は None。
 /// `any` が偽なら、∧・∨ などの値の演算を使う文だけを受ける（ほかの文は、先に今までの判定が答える）
 pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Result<Plot, String>> {
-    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) && !(source.contains('∈') && ["{count}", "@sumset"].iter().any(|q| source.contains(q))) {
+    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) && !(source.contains('∈') && ["{count}", "@sumset", "@prodset"].iter().any(|q| source.contains(q))) {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
