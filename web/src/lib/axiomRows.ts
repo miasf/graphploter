@@ -73,7 +73,8 @@ function valueList(text: string): string | null {
 
 /** 写像の宣言の行 `f:X→Y`（文書 42 の ST3）が決める名前。ちがえば null */
 export function declaredMap(text: string | null): string | null {
-  const m = text === null ? null : MAP.exec(text)
+  // 終域が ℝ の f:X→ℝ は、大きさの形 @mapdecl(f;X;1) で届く（X は集合の名前）
+  const m = text === null ? null : (MAP.exec(text) ?? /^\s*@mapdecl\((?:([A-Za-z])_?(\d*)|\{(\w+)\});\s*[A-Z]\s*;\s*\d+\s*\)\s*$/.exec(text))
   return m ? (m[3] ?? m[1] + m[2]) : null
 }
 

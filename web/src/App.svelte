@@ -4600,10 +4600,11 @@
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
-      if (repeatedParams.has(item.id)) source = asEquality(source)
-      // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）も、上の行の U と等しいかを答える
+      // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）は、上の行の U と等しいかを答える
       const shadowed = shadowedDefs[item.id]
-      if (shadowed && !valueTables.has(item.id)) source = restatedDefinition(source, shadowed.name, item.view?.line === true) ?? source
+      const restated = shadowed && !valueTables.has(item.id) ? restatedDefinition(source, shadowed.name, item.view?.line === true) : null
+      if (restated !== null) source = restated
+      else if (repeatedParams.has(item.id)) source = asEquality(source)
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(

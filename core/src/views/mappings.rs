@@ -101,6 +101,10 @@ fn listed_values<'l>(line: &'l str, name: &str) -> Option<Vec<(&'l str, &'l str)
             let [(k, '=')] = marks[..] else { return None };
             let left = part[..k].trim();
             let open = left.find('(')?;
+            // f(a)=f(b) は、値についての文（画面は、宣言した f の行として渡す）
+            if crate::generic::uses(&part[k + 1..], name) {
+                return None;
+            }
             (name_of(&left[..open])? == name && matching(&left[open..]) == Some(left.len() - open - 1)).then(|| (left[open + 1..left.len() - 1].trim(), part[k + 1..].trim()))
         })
         .collect()

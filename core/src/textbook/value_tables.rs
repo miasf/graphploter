@@ -200,10 +200,15 @@ pub(crate) fn open(src: &str, rows: &mut [String]) -> Result<Option<String>, Str
         return Ok(None);
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    // 画面は、読む行自身も一覧の終わりに付けて渡す。その 1 つは、もう書いてある値に数えない
+    let mut others: Vec<&str> = src.lines().map(str::trim).collect();
+    if others.last().is_some_and(|l| own.iter().any(|r| r.trim() == *l)) {
+        others.pop();
+    }
     let mut changed = false;
     for name in names {
-        let listed: Vec<Entry> = src.lines().filter_map(|l| entries(l.trim())).filter(|e| e.0 == name).flat_map(|e| e.1).collect();
-        let paired: Vec<Entry> = src.lines().filter_map(|l| pairs(l.trim())).filter(|e| e.0 == name).flat_map(|e| e.1).collect();
+        let listed: Vec<Entry> = others.iter().filter_map(|l| entries(l)).filter(|e| e.0 == name).flat_map(|e| e.1).collect();
+        let paired: Vec<Entry> = others.iter().filter_map(|l| pairs(l)).filter(|e| e.0 == name).flat_map(|e| e.1).collect();
         let known: Vec<Entry> = if listed.is_empty() { paired } else { listed };
         let declared = source_of(&name, &all).is_some();
         let mut asked = false;

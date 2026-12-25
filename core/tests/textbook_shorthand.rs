@@ -331,3 +331,19 @@ fn half_plane_goes_to_the_disc() {
     t.member("f(H)", &["0", "1/3", "(1/2)i"], &["3", "-1", "2i"]);
     assert_eq!(s.read("f(H)"), t.read("f(H)"));
 }
+
+/// 微分で決めた関数 g(x) = (d/dx) f(x) の、値と、もう 1 回の微分（f = x³ なら g(2) = 12・g'(2) = 12、f = x²y + y³ の勾配の J_g は H_f）
+#[test]
+fn functions_defined_by_a_derivative() {
+    let g = "f(x)=x^(3) ; g(x)=@diff(x)(f(x))";
+    let v = "f(x,y)=x^(2)y+y^(3) ; g(x,y)=(@diff(x)(f(x,y)),@diff(y)(f(x,y)))";
+    let rows = [
+        (format!("{g} ; g(1)=3"), true),
+        (format!("{g} ; g(1)=4"), false),
+        (format!("{g} ; g'(2)=12"), true),
+        (format!("{g} ; g'(2)=0"), false),
+        (format!("{v} ; J_(g)(1,2)= ⟦4,2;2,12⟧"), true),
+        (format!("{v} ; J_(g)(1,2)= ⟦4,2;2,13⟧"), false),
+    ];
+    truths(&rows.iter().map(|(a, b)| (a.as_str(), *b)).collect::<Vec<_>>());
+}

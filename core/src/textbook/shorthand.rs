@@ -61,7 +61,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         lines.iter_mut().for_each(|l| *l = l.replace("{Log}", " ln "));
         for (k, r) in now.iter_mut().enumerate().filter(|(_, r)| r.contains("{Log}")) {
             *r = principal(&r.replace("{Log}", " ln "), &lines, params);
-            told[k].notes.push("Log は主値（虚部が −π より大きく π 以下の対数）です。負の実数では虚部が π になり、そこが切れ目です".into());
+            told[k].notes.push("Log は主値（虚部が −π より大きく π 以下）。切れ目は負の実数".into());
         }
     }
     lines.iter_mut().chain(now.iter_mut()).for_each(|l| *l = complexed(l).unwrap_or_else(|| l.clone()));

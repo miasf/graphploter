@@ -10,7 +10,8 @@ export function isPlainNumberRow(latex: string): boolean {
 export function asEquality(source: string): string {
   const m = /^\s*([^=<>!]+?)\s*=\s*([^=<>]+?)\s*$/.exec(source)
   if (!m || topLevelComma(m[2])) return source
-  return `${m[2]}=${m[1]}`
+  // 集合の定義の印の括弧 (⦃1,5⦄) は、等式の左には付けない
+  return `${/^\(\s*⦃/.test(m[2]) ? unwrapped(m[2]) : m[2]}=${m[1]}`
 }
 
 /** 外側の丸括弧 1 組 `(⦃1,5⦄)` を外す（定義の行の、集合と読む印） */
@@ -45,7 +46,9 @@ export function restatedDefinition(source: string, name: string, fresh: boolean)
   if (names.some((n) => n.replace(/[{}_]/g, '') === name.replace(/[{}_]/g, ''))) return null
   const matrix = /^⟦[^⟦⟧]*⟧$/.test(right)
   const set = /[⦃∅]/.test(outside) && (fresh || !right.includes('∣'))
-  return matrix || set ? `${right}=${m[1]}` : null
+  // 直交補空間 B=A^⊥（前は読めなかった行）
+  const perp = /^(?:[A-Za-z]|\{\w+\})_?\d*\s*\^\(⟂\)$/.test(right)
+  return matrix || set || perp ? `${right}=${m[1]}` : null
 }
 
 /** 打っている途中で文にできない行 `U=\{1,` の、決めようとしている名前（下の行の `U=…` が、その間だけ定義に替わらないように） */
