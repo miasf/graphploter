@@ -19,6 +19,8 @@ export interface HiddenViewInput {
   cut: boolean
   /** 等値面を何枚も・塗り分けなど、断面 1 枚でない見せ方か */
   many: boolean
+  /** 種類の文を計算したときの断面の値。今の値と違う（動かしている間の速い道）なら、断面の様子を書かない */
+  drawnAt?: readonly number[]
 }
 
 /** 座標 = 値の関係から描く図（切り口になる）の種類の文 */
@@ -38,6 +40,30 @@ function value(v: number): string {
   return (s === '-0' ? '0' : s).replace('-', '−')
 }
 
+/** 計算エンジンが種類の文に付ける、描けなかった断面の様子（core/src/section_point.rs）→ 1 行に収まる短い文 */
+const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/（この断面は、表示範囲の中では空です）/, () => '空（表示範囲の中）'],
+  [/（この断面は 1 点 (\([^()]*\)) だけ）/, (m) => `1 点 ${m[1]} だけ`],
+  [/（この断面の点は見つかりません。空とは言い切れません）/, () => '点が見つからない（空とは限らない）'],
+]
+
+/**
+ * 種類の文から、断面の様子の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
+ * 説明が 2 行に伸び、下の行が動く。docs/ui-layout.md）
+ */
+export function withoutSectionNote(kind: string): string {
+  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind)
+}
+
+/** 種類の文の、断面の様子の短い文（無ければ空） */
+function sectionNote(kind: string): string {
+  for (const [r, say] of NOTES) {
+    const m = r.exec(kind)
+    if (m) return say(m)
+  }
+  return ''
+}
+
 /** 式の下に書く文。4 次元より低い表示・図の無い行では null */
 export function hiddenViewText(v: HiddenViewInput): string | null {
   if (v.dims < 4 || !v.kind) return null
@@ -52,5 +78,7 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
   const moved = hidden.filter((k) => v.ranged.includes(k))
   const at = fixed.map((k) => `${name(k)} = ${value(v.slice[k] ?? 0)}`).join(', ')
   if (moved.length > 0) return `${moved.map(name).join('・')} の範囲で重ねた影${at ? `（${at} の断面）` : ''}`
-  return `断面 ${at}`
+  const fresh = !v.drawnAt || fixed.every((k) => Math.abs((v.drawnAt![k] ?? 0) - (v.slice[k] ?? 0)) < 1e-12)
+  const note = fresh ? sectionNote(v.kind) : ''
+  return `断面 ${at}${note ? ` — ${note}` : ''}`
 }

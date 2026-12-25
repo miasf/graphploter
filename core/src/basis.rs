@@ -147,7 +147,10 @@ fn lettered(s: &Scan, k: usize) -> bool {
 /// 外積・⊕・群など、$e_i$ がほかの物の元になる一覧か
 fn other_units(lines: &[&str]) -> bool {
     // 集合の条件の「かつ」⦃…∣(1<=i<=4)∧(i≠j)⦄ は、外積ではない
-    lines.iter().map(|l| if l.contains('⦃') { l.split('∣').next().unwrap_or(l) } else { l }).any(|l| ["∧", "⊗", "⊕", "⊙", "∨", "{Lambda}", "{Cl}", "@exterior", "@ring", "@group", "@operator", "@axiom", "{SB}", "{SV}"].iter().any(|w| l.contains(w)))
+    let head = |l: &str| if l.contains('⦃') { l.split('∣').next().unwrap_or(l).to_string() } else { l.to_string() };
+    lines.iter().any(|l| {
+        ["⊗", "⊕", "⊙", "{Lambda}", "{Cl}", "@exterior", "@ring", "@group", "@operator", "@axiom", "{SB}", "{SV}"].iter().any(|w| l.contains(w)) || head(l).contains(['∧', '∨'])
+    })
 }
 
 /// 組の字句（関数・命令・名前の引数でない、カンマのある丸括弧）の成分の数と、行列の行の数の最大。`matrices` は行列の名前（`M(1,0)` は積）
@@ -504,7 +507,13 @@ fn points(text: &str, params: &Params) -> String {
             _ => None,
         }
     };
-    let Some(values) = items.iter().map(parts).collect::<Option<Vec<_>>>().filter(|v| v.iter().all(|p| p.len() >= 4)) else { return same() };
+    // 角度の入った回転 R_{xw}(20°)e_i など、式の文に戻せない成分は、スライダーが無ければ値で
+    let numbers = |i: &String| -> Option<Vec<String>> {
+        let fixed = !Scan::new(i)?.names().iter().any(|n| params.contains_key(n));
+        let v = crate::equation::eval_point_with(i, params).ok().filter(|_| fixed)?.0;
+        Some(v.iter().map(|c| format!("{}", c + 0.0)).collect())
+    };
+    let Some(values) = items.iter().map(|i| parts(i).or_else(|| numbers(i))).collect::<Option<Vec<_>>>().filter(|v| v.iter().all(|p| p.len() >= 4)) else { return same() };
     let mut out: Vec<String> = Vec::new();
     for p in values {
         let t = format!("({})", p.join(","));
@@ -582,7 +591,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, after: bool)
             let same = uniform(l);
             let sum = summed(&same, params)?.unwrap_or(same);
             let full = crate::numbered::filled(&sum, &["e"]).unwrap_or(sum);
-            Ok(if after { full } else { listed(&full, params, true)?.unwrap_or(full) })
+            let full = if after { full } else { listed(&full, params, true)?.unwrap_or(full) };
+            // 番号の残った e_(i) しか無ければ、書いたまま
+            Ok(if reach(&full, false, true).is_some() || !full.contains("{vec_e}") { full } else { l.clone() })
         };
         match step() {
             Ok(t) => new[k] = t,

@@ -453,7 +453,8 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
     if Scan::new(&plain).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "choicemax" | "choicemin" | "choicesup" | "choiceinf")) || matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset")) && s.tok(k + 4) == Some(&Tok::Sym('⊤')))) {
         return Err("番号の動く範囲が決まっていません（x ∈ ℝ^4 のような行を足すか、1 ≤ j ≤ 4 のように書いてください）".into());
     }
-    let plot = compiled(source, None, params, read)?;
+    // 読み替えた文の誤りが、書き方の誤り・番号 0 の成分なら、書いた行の誤りの方が正しい（文字の位置もずれない）
+    let plot = compiled(source, None, params, read).map_err(|e| if e.contains("文字目") || e.contains("成分のベクトルなので") { err } else { e })?;
     explain(reach(source, params));
     Ok(plot)
 }

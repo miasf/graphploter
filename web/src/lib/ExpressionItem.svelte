@@ -1174,6 +1174,7 @@
           slice: globalSlice.map((v, k) => item.slice?.[coordName(k)] ?? v),
           ranged: rangedCoords,
           kind: item.kind,
+          drawnAt: item.kindSlice,
           parameters: item.params.length,
           cut: drawMode === 'section',
           many: hiddenCoords.length > 0 && !['slice', 'field', 'fog'].includes(hidden.mode),

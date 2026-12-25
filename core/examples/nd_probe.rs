@@ -111,6 +111,9 @@ fn one(line: &str) {
     }
     idx.iter().for_each(|&i| eat(&pos[3 * i as usize..3 * i as usize + 3]));
     eat(&lists[0]);
+    eat(&lists[1]);
+    let scene = m.take_scene_data();
+    eat(&scene);
     let mut volume = 0.0;
     for f in idx.chunks_exact(3) {
         let p = |i: usize| [0, 1, 2].map(|k| f64::from(pos[3 * f[i] as usize + k]));
@@ -127,7 +130,7 @@ fn one(line: &str) {
         lists[0].len() / 3,
         lists[1].len(),
         lists[2].len(),
-        m.take_scene_data().len(),
+        scene.len(),
         far[0][0], far[0][1], far[1][0], far[1][1], far[2][0], far[2][1],
         start.elapsed().as_millis()
     );

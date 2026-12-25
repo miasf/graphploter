@@ -460,6 +460,11 @@ fn unit_vectors_and_vertices_are_points() {
     }
     // 条件の「かつ」は外積ではない。番号の条件を変えても
     assert_eq!(page(&["⦃e_(i)+e_(j)∣(1<=i)∧(i<j)∧(j<=5)⦄"]).typed().dims(5).draw().drawn, 10);
+    // 回した頂点: x の半幅は cos 20°
+    let turned = page(&["⦃R_(xw)(20^(°))e_(i)∣1<=i<=4⦄"]).typed().draw();
+    assert_eq!(turned.drawn, 4);
+    near("回した単位ベクトル", turned.hi[0], 20f64.to_radians().cos(), 1e-6);
+    near("回した単位ベクトル", turned.lo[0], -20f64.to_radians().sin(), 1e-6);
     // スライダーは点に残る
     let p = page(&["⦃a e_(i)∣1<=i<=4⦄"]).typed();
     near("a = 2", p.clone().param("a", 2.0).draw().hi[0], 2.0, 1e-6);
@@ -491,6 +496,10 @@ fn too_many_points_are_refused_with_the_count() {
 fn earlier_readings_are_not_taken() {
     // 終わりの無い列挙の ±
     assert!(page(&["A=(⦃0,±1,±2,…⦄)", "-7∈A"]).kind().unwrap().contains("（真）"));
+    // {0,1}³ の e₁ は、⊕ で足すビット
+    assert!(!page(&["f(x,y,z)=x∧y", "⦃v∣(v∈⦃0,1⦄^(3))∧(f(v)≠f(v⊕e_1))⦄"]).kind().unwrap_or_default().contains("単位ベクトル"));
+    // 書き方の誤りの位置は、書いた行のまま
+    assert_eq!(page(&["x_1+(x_2=1"]).kind(), page(&["q_1+(q_2=1"]).kind());
     // 微分方程式の状態 x₁・微分形式 dx₁
     assert!(page(&["x_1'=-@sum(k,1,2) x_(k),x_2'=1"]).kind().unwrap_err().contains("添字"));
     assert!(page(&["@intset([0,1]^(4); {form})(dx_1∧dx_2)"]).kind().unwrap_err().contains("範囲は 4 次元"));

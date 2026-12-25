@@ -1,5 +1,5 @@
 // 「断面 w = 0.6」「影」の文（hiddenView.ts）
-import { hiddenViewText, type HiddenViewInput } from './hiddenView.ts'
+import { hiddenViewText, withoutSectionNote, type HiddenViewInput } from './hiddenView.ts'
 
 const base: HiddenViewInput = { dims: 4, axes: [0, 1, 2], slice: [0, 0, 0, 0.6], ranged: [], kind: '陰関数', parameters: 0, cut: false, many: false }
 let failed = 0
@@ -22,6 +22,15 @@ check('点の並び', say({ kind: '有限集合（8 個。4 次元の点の影�
 check('6 次元の影', say({ dims: 6, kind: '点' }), '影（w・w₂・w₃ の向きにつぶした形）')
 check('範囲で重ねる', say({ dims: 5, slice: [0, 0, 0, 0, 0.5], ranged: [3] }), 'w の範囲で重ねた影（w₂ = 0.5 の断面）')
 check('何枚も', say({ many: true }), '断面を重ねた図（w を動かした切り口）')
+// 断面の様子（空・1 点・見つからない）は、同じ行に続ける
+const empty = '不等式の領域（この断面は、表示範囲の中では空です）'
+check('空', say({ kind: empty }), '断面 w = 0.6 — 空（表示範囲の中）')
+check('1 点', say({ kind: '陰関数（点だけの解）（この断面は 1 点 (0, −0.5, 1) だけ）', slice: [0, 0, 0, 1] }), '断面 w = 1 — 1 点 (0, −0.5, 1) だけ')
+check('見つからない', say({ kind: '陰関数（この断面の点は見つかりません。空とは言い切れません）' }), '断面 w = 0.6 — 点が見つからない（空とは限らない）')
+check('動かしている間は、前の値での様子を書かない', say({ kind: empty, drawnAt: [0, 0, 0, 3] }), '断面 w = 0.6')
+check('計算したときと同じ値', say({ kind: empty, drawnAt: [0, 0, 0, 0.6] }), '断面 w = 0.6 — 空（表示範囲の中）')
+check('種類の文からは外す', withoutSectionNote(empty), '不等式の領域')
+check('ほかの注は残す', withoutSectionNote('陰関数（点だけの解）（この断面は 1 点 (0, 0, 0) だけ）'), '陰関数（点だけの解）')
 // 書かない行
 check('3 次元の表示', say({ dims: 3, slice: [0, 0, 0] }), null)
 check('図の無い行', say({ kind: '成り立つ（真）' }), null)
