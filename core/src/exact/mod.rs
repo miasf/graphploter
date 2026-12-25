@@ -38,6 +38,7 @@ pub mod infinite_prod;
 pub mod infinite_sum;
 pub mod power_series;
 pub mod integrate;
+pub mod kinks;
 pub mod latex;
 pub mod limit;
 pub mod logic_json;
