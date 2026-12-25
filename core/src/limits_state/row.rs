@@ -70,6 +70,8 @@ fn open(old: &Result<Plot, String>) -> bool {
     match old {
         Err(e) => UNSETTLED.iter().any(|w| e.contains(w)),
         Ok(Plot::Limit { .. }) => false,
+        // 文字に数を入れて調べただけの答え（`discrete::letters`）
+        Ok(Plot::Scene(s)) if s.kind.starts_with("調べた") => true,
         Ok(_) => crate::expand::kind_label().is_some_and(|k| k.contains("決められません")),
     }
 }
@@ -96,13 +98,14 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     let letters: Vec<String> = names.iter().filter(|n| !crate::expand::is_defined(n) && !params.contains_key(*n)).cloned().collect();
     let used: Vec<String> = names.iter().filter(|n| params.contains_key(*n)).cloned().collect();
     // 決めていない文字が 1 つなら、誤り（スライダーを足すボタンの文）に、条件つきの答えを添える
-    if let [letter] = letters.as_slice() {
+    if let Some((letter, others)) = main_letter(chain, &letters) {
+        let letter = &letter;
         return match (old, chain.rels.is_empty()) {
-            (Err(e), true) if e.contains("ここでは使えません") => Err(match told(&chain.exprs[0], letter, params) {
+            (Err(e), true) if others.is_empty() && e.contains("ここでは使えません") => Err(match told(&chain.exprs[0], letter, params) {
                 Some(t) => format!("{e}。{t}"),
                 None => e,
             }),
-            (old, false) if open(&old) || matches!(&old, Err(e) if e.contains("ここでは使えません")) => match (conditioned(chain, letter, params), old) {
+            (old, false) if open(&old) || matches!(&old, Err(e) if e.contains("ここでは使えません")) => match (conditioned(chain, letter, &others, params), old) {
                 (Some((kind, true)), _) => {
                     crate::value::remember(Vec::new());
                     crate::expand::clear_notes();
@@ -110,7 +113,7 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
                     crate::expand::note_params(&used);
                     Ok(Plot::Multi(Vec::new()))
                 }
-                (Some((why, false)), Err(e)) => Err(format!("{e}。{why}")),
+                (Some((why, false)), Err(e)) if !why.is_empty() => Err(format!("{e}。{why}")),
                 (_, old) => old,
             },
             (old, _) => old,
@@ -165,9 +168,51 @@ fn r_positive(lo: &Option<(crate::exact::term::Term, bool)>) -> bool {
     lo.as_ref().is_some_and(|(t, _)| t.is_zero() || crate::exact::values::real_sign(t) == Some(1))
 }
 
+/// 中身を、動く文字 `var` の無い因子と、残りに分ける
+fn pulled(body: &Expr, var: &str) -> (Option<Expr>, Option<Expr>) {
+    use crate::parser::BinOp;
+    if !body.uses_var(var) {
+        return (Some(body.clone()), None);
+    }
+    let join = |a: Option<Expr>, b: Option<Expr>| match (a, b) {
+        (Some(a), Some(b)) => Some(Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b))),
+        (a, b) => a.or(b),
+    };
+    match body {
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let ((c, f), (d, g)) = (pulled(a, var), pulled(b, var));
+            (join(c, d), join(f, g))
+        }
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(var) => {
+            let (c, f) = pulled(a, var);
+            (Some(Expr::Bin(BinOp::Div, Box::new(c.unwrap_or(Expr::Num(1.0))), b.clone())), f)
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            let (c, f) = pulled(a, var);
+            (c, Some(Expr::Bin(BinOp::Div, Box::new(f.unwrap_or(Expr::Num(1.0))), b.clone())))
+        }
+        _ => (None, Some(body.clone())),
+    }
+}
+
+/// 場合を分ける文字と、ほかの文字。2 つ以上あるときは、積分・級数の中身から掛け算でくくり出せる文字（$\sum_{n=0}^\infty ar^n$ の a）を除いて 1 つになるときだけ
+fn main_letter(chain: &crate::parser::Chain, letters: &[String]) -> Option<(String, Vec<String>)> {
+    if let [letter] = letters {
+        return Some((letter.clone(), Vec::new()));
+    }
+    let binder = chain.exprs.iter().find(|e| matches!(e, Expr::Binder { .. }) && eval::endless(e))?;
+    let Expr::Binder { var, args, body, .. } = binder else { return None };
+    let rest = pulled(body, var).1?;
+    let (main, others): (Vec<String>, Vec<String>) = letters.iter().cloned().partition(|n| rest.uses_var(n) || args.iter().any(|a| a.uses_var(n)));
+    match main.as_slice() {
+        [m] if !others.is_empty() => Some((m.clone(), others)),
+        _ => None,
+    }
+}
+
 /// 決めていない文字 `letter` の入った等式 $\int_0^\infty e^{-st}\cos t\,dt=\frac s{s^2+1}$ が、どの範囲で成り立つか。答えの文と、決まったか
 /// （決まらなければ、分かった所までの文を添える）。片側が積分・級数・極限 1 つで、もう片側が文字の式のときだけ
-fn conditioned(chain: &crate::parser::Chain, letter: &str, params: &Params) -> Option<(String, bool)> {
+fn conditioned(chain: &crate::parser::Chain, letter: &str, others: &[String], params: &Params) -> Option<(String, bool)> {
     use crate::exact::{diff::subst_checked, term::{pow, sub, Term}, zero_test};
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
     let limit = |e: &Expr| matches!(e, Expr::Binder { .. }) && eval::endless(e);
@@ -176,17 +221,35 @@ fn conditioned(chain: &crate::parser::Chain, letter: &str, params: &Params) -> O
         (false, true) if !eval::endless(l) => (r, l, true),
         _ => return None,
     };
-    let list = of_letter(whole, letter, params)?;
     let defs = crate::expand::current_defs();
     let mut c = crate::exact::convert::Converter::new(&defs, params);
-    let g = c.with_letters(&[letter.to_string()], &[], other).ok()?;
+    let all: Vec<String> = std::iter::once(letter.to_string()).chain(others.iter().cloned()).collect();
+    let mut g = c.with_letters(&all, &[], other).ok()?;
+    let list = if others.is_empty() {
+        of_letter(whole, letter, params)?
+    } else {
+        // ほかの文字は、中身から掛け算でくくり出して、右辺を割る
+        let Expr::Binder { op, var, args, body } = whole else { return None };
+        let (Some(k), Some(rest)) = pulled(body, var) else { return None };
+        if others.iter().any(|o| rest.uses_var(o)) {
+            return None;
+        }
+        let k = c.with_letters(&all, &[], &k).ok()?;
+        g = crate::exact::commands::expand(&crate::exact::term::mul(vec![g, pow(k, Term::int(-1))]));
+        if others.iter().any(|o| crate::exact::circle::uses(&g, o)) {
+            return None;
+        }
+        of_letter(&Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(rest) }, letter, params)?
+    };
     let shown = |s: &str, v: [String; 2]| {
         let [a, b] = if swapped { let [a, b] = v; [b, a] } else { v };
         format!("反例: {letter} = {s}（左 {a}、右 {b}）")
     };
     let known: Vec<&cases::Range> = list.iter().filter(|r| matches!(r.state, Some(State::Value(_)))).collect();
-    let mut same = !known.is_empty();
-    for range in &known {
+    let mut same = Vec::new();
+    // 値はあるが、両辺が違う範囲と、反例
+    let mut wrong: Vec<(&cases::Range, String)> = Vec::new();
+    for range in known.iter().copied() {
         let Some(State::Value(f)) = &range.state else { continue };
         let d = sub(f.clone(), g.clone());
         // 文字が正の範囲なら、s = r²（r > 0）と置いて根号を開いてからも
@@ -199,29 +262,40 @@ fn conditioned(chain: &crate::parser::Chain, letter: &str, params: &Params) -> O
             (u.is_zero() || zero_test::is_zero(&u, r) == zero_test::Verdict::Zero).then_some(())
         };
         if d.is_zero() || zero_test::is_zero(&d, letter) == zero_test::Verdict::Zero || opened().is_some() {
+            same.push(range);
             continue;
         }
-        same = false;
-        // 範囲の中の数を入れて、両辺がはっきり違えば偽
-        let ends = [&range.lo, &range.hi].map(|e| e.as_ref().map(|x| &x.0));
-        for v in cases::between(ends[0], ends[1]).ok()? {
-            let (Ok(a), Ok(b)) = (subst_checked(f, letter, &v), subst_checked(&g, letter, &v)) else { continue };
-            if a.is_number() && b.is_number() && super::apart(&sub(a.clone(), b.clone())).is_some() {
-                let place: &Term = &v;
-                return Some((format!("成り立たない（偽）。{}", shown(&super::number(place), [super::number(&a), super::number(&b)])), true));
-            }
+        // 範囲の中の数を入れて、両辺がはっきり違えば、そこでは偽
+        let tries = match (range.point(), [&range.lo, &range.hi].map(|e| e.as_ref().map(|x| &x.0))) {
+            (Some(v), _) => vec![v.clone()],
+            (None, [lo, hi]) => cases::between(lo, hi).ok()?.to_vec(),
+        };
+        let found = tries.iter().find_map(|v| {
+            let (a, b) = (subst_checked(f, letter, v).ok()?, subst_checked(&g, letter, v).ok()?);
+            (a.is_number() && b.is_number() && super::apart(&sub(a.clone(), b.clone())).is_some()).then(|| shown(&super::number(v), [super::number(&a), super::number(&b)]))
+        });
+        match found {
+            Some(text) => wrong.push((range, text)),
+            None if others.is_empty() => return Some((told(whole, letter, params)?, false)),
+            None => return Some((String::new(), false)),
         }
     }
-    if !same {
-        return Some((told(whole, letter, params)?, false));
+    if same.is_empty() {
+        return match wrong.first() {
+            Some((_, text)) if others.is_empty() => Some((format!("成り立たない（偽）。{text}"), true)),
+            Some(_) => None,
+            None if others.is_empty() => Some((told(whole, letter, params)?, false)),
+            None => None,
+        };
     }
-    let place: Vec<String> = known.iter().map(|r| r.condition(letter)).collect();
+    let place: Vec<String> = same.iter().map(|r| r.condition(letter)).collect();
     let rest: Vec<String> = list
         .iter()
         .filter(|r| matches!(r.state, Some(State::Infinite(_) | State::Oscillates | State::Cancels)))
-        .map(|r| format!("{} では、積分・和・極限が{}", r.condition(letter), r.state.as_ref().map_or_else(String::new, |s| match s { State::Infinite(true) => " +∞".into(), State::Infinite(false) => " −∞".into(), _ => "決まらない".to_string() })))
+        .map(|r| format!("{} では、積分・和・極限が{}", r.condition(letter), r.state.as_ref().map_or_else(String::new, |s| match s { _ if !others.is_empty() => "決まらない".to_string(), State::Infinite(true) => " +∞".into(), State::Infinite(false) => " −∞".into(), _ => "決まらない".to_string() })))
         .collect();
     let place = place.iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join("、");
+    let rest: Vec<String> = wrong.iter().map(|(r, t)| format!("{} では成り立たない（{t}）", r.condition(letter))).chain(rest).collect();
     let head = if place.is_empty() { format!("成り立つ（真）。どの実数 {letter} でも") } else { format!("{place} のとき成り立つ（真）") };
     Some((std::iter::once(head).chain((!rest.is_empty()).then(|| rest.join("、"))).collect::<Vec<_>>().join("。"), true))
 }

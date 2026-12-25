@@ -207,7 +207,14 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             });
             found.get()
         };
-        if !letters.iter().all(both) || chain.exprs.iter().any(unknown) {
+        if chain.exprs.iter().any(unknown) {
+            return Ok(Shaped::No);
+        }
+        if let Some(kind) = exception(&chain.exprs, &letters, &free, row.params) {
+            return Ok(Shaped::Scene(Scene::new(kind)));
+        }
+        // 片側だけの文字: どの値でも成り立つと示せる $\lim_{n\to\infty}\frac{a^n}{n!}=0$ だけ
+        if !letters.iter().all(both) && !(row.settings.on("line", false) && chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], row.params))) {
             return Ok(Shaped::No);
         }
     }
@@ -329,6 +336,26 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         good += 1;
     }
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
+}
+
+/// 文字のまま計算した式は両辺で同じでも、文字が 0・1・−1 のときだけ違う等式（$\lim_{n\to\infty}\sqrt[n]a=1$ の a = 0）の答え
+fn exception(sides: &[Expr], letters: &[String], free: &[String], params: &Params) -> Option<String> {
+    let [a, b] = sides else { return None };
+    if !proved(a, b, free, &[], params) {
+        return None;
+    }
+    let mut found = Vec::new();
+    for n in letters {
+        for v in [0.0, 1.0, -1.0] {
+            let mut p = params.clone();
+            p.extend(assignment(free, &[], 0).into_iter().map(|(m, x)| (m.clone(), num_complex::Complex64::new(if m == *n { v } else { x }, 0.0))));
+            let (Some(l), Some(r)) = (number(a, &p), number(b, &p)) else { continue };
+            if (l.0 - r.0).abs() > 1e-3 * l.0.abs().max(r.0.abs()).max(1.0) {
+                found.push(format!("{} = {}（左辺 {}・右辺 {}）", crate::expand::screen_name(n), shown(v), shown(l.0), shown(r.0)));
+            }
+        }
+    }
+    (!found.is_empty()).then(|| format!("いつでも成り立つ式ではありません（偽）。例外: {}。それ以外は、文字のまま計算した両辺の式が同じ", found.join("、")))
 }
 
 /// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文

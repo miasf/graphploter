@@ -1471,7 +1471,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
   - 決めていない数列の等式 $\sum_{k=1}^n(a_k+b_k)=\sum_{k=1}^na_k+\sum_{k=1}^nb_k$・$\sum_{k=1}^n(a_{k+1}-a_k)=a_{n+1}-a_1$: どの数列でも成り立つかを、$n$ を 1 つ進めたときの増え方で示すか、
     反例（$n$ と項の値）で答える（`core/src/discrete/any_sequence.rs`）。数列が片側だけの行は、数列を決める条件かもしれないので答えない
-  - 文字の入った極限の等式 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$・$\lim_{n\to\infty}(1+\frac an)^n=e^a$ も、積分・微分の等式と同じに真偽を答える
+  - 文字の入った極限の等式 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$・$\lim_{n\to\infty}(1+\frac an)^n=e^a$ も、積分・微分の等式と同じに真偽を答える。
+    範囲を限れば成り立つ $\sum_{n=0}^\infty ar^n=\frac a{1-r}$・$\lim_{n\to\infty}a^n=0$ は「−1 < r < 1 のとき」と範囲を、$\lim_{n\to\infty}\sqrt[n]a=1$ は例外 $a=0$ を言う
+  - 約数の和 `\sum_{d|12}d` の縦線 1 本は `\mid`（割り切る）。`\sum_{|k|\le3}` の 2 本は絶対値
   - `\prod_{k}a_k\prod_{k}b_k` の 2 つ目の ∏・∑ は、1 つ目の中身に入れない。入れ子は `\prod_k\left(a_k\prod_jb_j\right)` か、1 つ目の番号を使う `\prod_ia_i\prod_jb_{ij}`
   - `\max_{k=1}^{x}`・`\min_{1\le k\le x}` も、同じく整数の $k$ を点ごとに並べる（範囲に整数が無い所は値が無い）
 

@@ -6966,6 +6966,7 @@ function rangedIndices(cond: string): string[] {
  * 構造を写すだけで、意味（`\prod_p` の p を素数と読む慣習など）は計算エンジンが決める。当てはまる所が無ければ null（今のまま）
  * - `\substack{A\\B}` → `A, B`（行は「かつ」。\lim の下の \substack と同じ読み）
  * - `k\text{ 奇数}`・`k\text{ odd}` → `\operatorname{mod}(k,2)=1`
+ * - `d|12`（1 本の縦線）→ `d\mid12`。`|k|\le3` の 2 本は絶対値
  * - `p\ \text{素数}`・`p\text{ prime}`・`p\in\mathbb{P}`（`\mathbb P`）→ `\operatorname{isprime}(p)=1`（`\mathbb{P}` を素数の集合と読むのはここだけ）
  */
 function indexConditionTokens(raw: Token[]): Token[] | null {
@@ -6978,6 +6979,14 @@ function indexConditionTokens(raw: Token[]): Token[] | null {
     // \substack を書かずに改行だけした \sum_{k=1\\k\ne2} も、同じ「かつ」
     toks = toks.map((t) => (t === '\\\\' ? ',' : t))
     changed = true
+  }
+  const bar = (t: Token) => t === '|' || t === '\\vert'
+  if (toks.some(bar)) {
+    const parts = splitTop(toks, (t) => t === ',')
+    if (parts.some((p) => p.filter(bar).length === 1)) {
+      toks = parts.flatMap((p, k) => [...(k > 0 ? [','] : []), ...(p.filter(bar).length === 1 ? p.map((t) => (bar(t) ? '\\mid' : t)) : p)])
+      changed = true
+    }
   }
   const isprime = (v: Token): Token[] => ['\\operatorname', '{', ...'isprime'.split(''), '}', '(', v, ')', '=', '1']
   const out: Token[] = []

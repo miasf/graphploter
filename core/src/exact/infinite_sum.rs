@@ -354,11 +354,28 @@ pub(crate) fn symbolic_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     Ok(mul(vec![c, geometric_rational(&r, &n, &d, lo)?]))
 }
 
+/// 始まりの番号 `lo` で肩が 0 になる $0^{k-lo}$ があるか（$0^0=1$ なので、はじめの項だけ 0 でない）
+fn starts_at_zero_power(t: &Term, k: &str, lo: &Int) -> bool {
+    match t {
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|x| starts_at_zero_power(x, k, lo)),
+        Term::Pow(b, e) => {
+            let rises = || super::diff::diff(e, k).is_ok_and(|d| d.as_rat().is_some_and(|q| num::sign(q) > 0));
+            b.is_zero() && rises() && super::diff::subst_checked(e, k, &Term::Num(Rat::from(lo.clone()))).is_ok_and(|e| e.is_zero())
+        }
+        _ => false,
+    }
+}
+
 /// $\sum_{k \ge lo}^{\infty} t$
 pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     // 項が 0（Σ 0・Σ 0·k・スライダーが 0 の Σ a/k² など）なら和は 0（#261。係数 0 のまま残りの有理関数の和にすると「発散します」と言ってしまう）
     if t.is_zero() {
         return Ok(Term::zero());
+    }
+    if starts_at_zero_power(t, k, lo) {
+        let first = super::diff::subst_checked(t, k, &Term::Num(Rat::from(lo.clone()))).map_err(|()| nf("はじめの項の値が決まりません"))?;
+        let next = lo + Int::ONE;
+        return Ok(add(vec![first, infinite_sum(t, k, &next)?]));
     }
     if let Some(v) = factorial_series(t, k, lo)? {
         return Ok(v);

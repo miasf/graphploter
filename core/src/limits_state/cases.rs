@@ -39,6 +39,11 @@ impl Range {
         matches!((&self.lo, &self.hi), (Some((a, true)), Some((b, true))) if a == b)
     }
 
+    /// 1 点だけの範囲なら、その値
+    pub(super) fn point(&self) -> Option<&Term> {
+        self.lo.as_ref().filter(|_| self.is_point()).map(|(t, _)| t)
+    }
+
     /// `c` を含むか
     pub(crate) fn contains(&self, c: &Term) -> bool {
         let p = Point::Finite(c.clone());
