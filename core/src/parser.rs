@@ -1294,7 +1294,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
         let tok = match c {
             '+' => Tok::Plus,
             '-' | '−' => Tok::Minus,
-            '*' | '·' => Tok::Star,
+            // • は、宣言が無ければ積（あれば `operations` が、読む前に内部の記号に替える。文書 43）
+            '*' | '·' | '•' => Tok::Star,
             '⊛' => Tok::Ast,
             '×' => Tok::Cross,
             '∘' => Tok::Compose,
@@ -1306,6 +1307,9 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃' => Tok::Sym(c),
             // 代数の書き方（文書 32 の BA2。`algebra` が、読む前に書き直す）: 妥当 ⊨・束の演算 ⊓ ⊔・決めた演算 ⋆ ⊞ ⊠ と、記号の添字 ∧_(K)
             '⊨' | '⊭' | '⊓' | '⊔' | '⋆' | '⊞' | '⊠' => Tok::Sym(c),
+            // 自分で決めた演算（文書 43）。⊖ は、宣言が無ければ対称差
+            '⊖' => Tok::Sym('△'),
+            c if crate::operations::is_own(c) || matches!(c, '⋄' | '⊘') => Tok::Sym(c),
             // 微分形式の挿入 X⌟α・X^(♭)・α^(♯)（文書 39 の WF4。`forms` が読む）
             '⌟' | '♭' | '♯' => Tok::Sym(c),
             '_' if chars.get(i + 1) == Some(&'(') => Tok::Sub,

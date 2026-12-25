@@ -7,6 +7,7 @@
 import type { ViewFeature } from './features.ts'
 import { operatorDefinition } from '../operatorText.ts'
 import { spaceDefinition } from '../spaceText.ts'
+import { operationDefinition } from '../operationText.ts'
 
 export interface ViewName {
   name: string
@@ -1196,6 +1197,9 @@ export function viewDefinitionName(source: string): string | null {
   // 空間と写像（文書 37 の LN5。core/src/space.rs）
   const space = spaceDefinition(text)
   if (space) return space
+  // 自分で決めた演算（文書 43。core/src/operations.rs）
+  const declared = operationDefinition(text)
+  if (declared) return declared
   // 数列・多項式の作用素（文書 37 の LN7。core/src/views/operators.rs）
   const operator = operatorDefinition(text)
   if (operator) return operator

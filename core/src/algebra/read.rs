@@ -292,7 +292,7 @@ impl<'a> Lines<'a> {
         for l in lines {
             let l = l.trim();
             if l.contains(['⊕', '⊙']) {
-                if let Some((c, None, op)) = out.operation_of(l, &['⊕', '⊙']) {
+                if let Some((c, None, op)) = out.operation_of(l, &|c| matches!(c, '⊕' | '⊙')) {
                     out.signs.entry(c).or_insert(op);
                     continue;
                 }
@@ -575,7 +575,7 @@ impl<'a> Lines<'a> {
             if let Some(op) = self.signs.get(&c) {
                 return Some(op.clone());
             }
-            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) {
+            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) || crate::operations::is_own(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
         }
@@ -765,11 +765,11 @@ impl<'a> Lines<'a> {
 
     /// 演算の行 `x∧_(D)y=gcd(x,y)`・`¬_(D)x=30/x`・`x⋆y=max(0,x+y-1)`: 演算の記号・代数の名前・演算
     pub fn operation(&self, line: &str) -> Option<(char, Option<String>, OpDef)> {
-        self.operation_of(line, &['⋆', '⊗', '⊓', '⊔', '⊞', '⊠'])
+        self.operation_of(line, &|c| crate::operations::is_star(c) || matches!(c, '⊓' | '⊔'))
     }
 
     /// `own`: 添字が無くても、演算の定義と読む記号
-    fn operation_of(&self, line: &str, own: &[char]) -> Option<(char, Option<String>, OpDef)> {
+    fn operation_of(&self, line: &str, own: &dyn Fn(char) -> bool) -> Option<(char, Option<String>, OpDef)> {
         if !line.contains(own) && !line.contains(['∧', '∨', '¬', '⇒', '⋆', '⊗', '⊓', '⊔', '⊞', '⊠']) {
             return None;
         }
@@ -827,7 +827,7 @@ impl<'a> Lines<'a> {
         match (&of, c) {
             (Some(_), _) if Role::of(c).is_some() => {}
             // 添字の無い記号は、x⋆y=1 のような等式と見分ける: 右辺が左辺の文字の式で、左辺の文字がスライダーでない
-            (None, c) if own.contains(&c) => {
+            (None, c) if own(c) => {
                 let uses = toks[eq + 1..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if names.contains(&v)));
                 let single = !toks[eq + 1..].iter().any(|t| matches!(t.tok, Tok::Rel(_)));
                 if !uses || !single || names.iter().any(|n| self.params.contains_key(*n) || n.starts_with(char::is_uppercase)) {

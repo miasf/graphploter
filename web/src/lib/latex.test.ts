@@ -211,7 +211,7 @@ const cases: [string, string][] = [
   ['\\left\\{P\\mid\\left|P-A\\right|=2\\left|P-B\\right|\\right\\}', '⦃P∣abs(P-A)=2 abs(P-B)⦄'],
   ['\\left\\{P\\mid\\angle APB=\\frac{\\pi}{2}\\right\\}', '⦃P∣@angle(A,P,B) =((pi)/(2))⦄'],
   ['z=\\boxed{x}+\\underbrace{y}_{a}+\\overbrace{x}^{b}', 'z=(x)+(y)+(x)'],
-  ['z=x\\star y\\bullet x\\centerdot y', 'z=x⋆y*x*y'],
+  ['z=x\\star y\\bullet x\\centerdot y', 'z=x⋆y•x*y'],
   ['z=\\Re x+\\Im y', 'z= Re x+ Im y'],
   // ∃・∀・添字つきの max（M12）
   ['\\exists a\\in\\left[0,1\\right],x^2+y^2+\\left(z-a\\right)^2=1', '@exists(a,0,1) x^(2)+y^(2)+(z-a)^(2)=1'],

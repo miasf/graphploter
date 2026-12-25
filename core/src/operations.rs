@@ -1,0 +1,829 @@
+//! 自分で決めた演算（文書 43 の OP1・OP2）。
+//!
+//! 演算は「記号と、添字の台の名前」の組 1 つにつき 1 つ。どの書き方の宣言も、ここで `x⋆y=式` の行 1 つにそろえる:
+//!
+//! | 書き方 | 計算エンジンに届く文 |
+//! |---|---|
+//! | $x\star y=\dots$・$x\star y:=\dots$ | `x⋆y=…` |
+//! | $x\star y=\dots\quad(x,y\in A)$ | `x⋆y=…, x,y∈A` |
+//! | $\forall x,y\in A\ (x\star y=\dots)$ | `@forall(x∈A) @forall(y∈A) x⋆y=…` |
+//! | $\star:A\times A\to A,\ (x,y)\mapsto\dots$ | `@op(⋆;A×A;A)x⋆y=…` |
+//! | $\star:A\times A\to A$（式は別の行） | `@op(⋆;A×A;A)` |
+//! | $\star(x,y)=\dots$ | `⋆(x,y)=…` |
+//! | $x\star_Gy=\dots$・$a+_Kb=\dots$ | `x⋆_(G)y=…` |
+//! | $x\operatorname{op}y=\dots$ | `x {op} y=…` |
+//! | $a^\ast=\dots$ | `a^(∗)=…` |
+//!
+//! `algebra` が前から読む記号（⋆ ⊗ ⊓ ⊔ ⊞ ⊠）の、添字の無い演算は、記号のまま渡す。ほかは、宣言ごとに**内部の記号**（私用領域の 1 文字）を割り当て、
+//! 宣言と使う所の両方をそれに替える。だから、同じ $\star$ でも $\star_G$ と $\star_H$ は別の演算になり、1 つの式の中で混ぜられる。
+//! $+$・$\cdot$ などは、添字の付いたものだけが替わる（添字なしの $3+4$ はいつも 7）。
+
+use std::cell::RefCell;
+
+use crate::eval::Params;
+use crate::parser::{tokenize, Rel, Tok};
+
+/// 内部の記号の始まりと、数
+const FIRST: u32 = 0xE200;
+const MOST: u32 = 0x100;
+
+/// 決めた演算と読める記号。右は、宣言が無くても意味のある記号か（あれば、∀ の行は宣言でなく文）
+const SIGNS: [(char, bool); 15] = [
+    ('⋆', false),
+    ('⊞', false),
+    ('⊠', false),
+    ('⋄', false),
+    ('⊖', false),
+    ('⊗', true),
+    ('⊓', false),
+    ('⊔', false),
+    ('•', true),
+    ('⊛', true),
+    ('⊕', true),
+    ('⊙', true),
+    ('△', true),
+    ('∘', true),
+    ('⊘', false),
+];
+/// 記号のまま `algebra` に渡すもの
+const KEPT: [char; 6] = ['⋆', '⊗', '⊓', '⊔', '⊞', '⊠'];
+/// 添字を付けたときだけ、決めた演算になる記号
+const INDEXED: [char; 5] = ['+', '-', '*', '×', '/'];
+
+/// 演算の名前: 記号（か、$\operatorname{op}$ の名前）と、添字
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Key {
+    sign: String,
+    of: Option<String>,
+}
+
+impl Key {
+    /// 文の中の書き方
+    fn text(&self) -> String {
+        self.of.as_ref().map_or(self.sign.clone(), |k| format!("{}_({k})", self.sign))
+    }
+
+    /// 画面での書き方
+    fn shown(&self) -> String {
+        let sign = match self.sign.as_str() {
+            "*" => "·".to_string(),
+            "⊛" => "∗".to_string(),
+            s => s.trim_matches(['{', '}']).to_string(),
+        };
+        self.of.as_ref().map_or(sign.clone(), |k| format!("{sign}_{k}"))
+    }
+
+    fn first(&self) -> char {
+        self.sign.chars().next().unwrap_or(' ')
+    }
+
+    /// 画面が行の名前に使う字（添字が先: `G⋆`・`K+`。web/src/lib/operationText.ts と同じ）
+    fn page(&self) -> String {
+        format!("{}{}", self.of.as_deref().unwrap_or(""), self.sign.trim_matches(['{', '}']))
+    }
+
+    /// 和の強さ（積より弱い）の演算か: ⊕・⊖・$+_K$・$-_K$
+    fn loose(&self) -> bool {
+        matches!(self.first(), '⊕' | '⊖' | '+' | '-')
+    }
+
+    /// 記号のまま渡せるか
+    fn kept(&self) -> bool {
+        self.of.is_none() && self.sign.chars().count() == 1 && KEPT.contains(&self.first())
+    }
+}
+
+/// 宣言 1 つ
+#[derive(Debug, Clone)]
+struct Found {
+    key: Key,
+    /// 左の文字・右の文字（組なら括弧つき）。後ろに付く印（$a^\ast$）は左だけ
+    left: String,
+    right: Option<String>,
+    /// 式。別の行に書いた宣言だけの行は None
+    body: Option<String>,
+    /// ∀ の行（ほかに宣言があれば、宣言でなく文）
+    claim: bool,
+    /// `x⋆y=…` だけの行
+    plain: bool,
+}
+
+/// 決めた演算 1 つの、画面での字
+#[derive(Debug, Clone, Default)]
+struct Told {
+    shown: String,
+    page: String,
+    /// そろえた後の宣言の行と、その説明
+    line: String,
+    what: String,
+}
+
+thread_local! {
+    /// 内部の記号の順の、画面での字（終わりに、後ろに付く印 a^* の分）
+    static SHOWN: RefCell<Vec<Told>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 内部の記号の、画面が行の名前に使う字
+pub(crate) fn page(c: char) -> String {
+    let k = (c as u32).wrapping_sub(FIRST) as usize;
+    SHOWN.with(|s| s.borrow().get(k).filter(|_| is_own(c)).map_or(c.to_string(), |t| t.page.clone()))
+}
+
+/// 行が、そろえた宣言の行なら、演算の名前と説明
+pub(crate) fn declared(line: &str) -> Option<(String, String)> {
+    SHOWN.with(|s| s.borrow().iter().find(|t| t.line == line.trim()).map(|t| (t.page.clone(), t.what.clone())))
+}
+
+/// 隠れた関数の名前から、画面が行の名前に使う字へ
+pub(crate) fn origins() -> Vec<(String, Vec<String>)> {
+    let bare = |n: String| n.trim_matches(['{', '}']).to_string();
+    let names = |k: usize, t: &Told| if t.page == "∗" { vec![postfix_name()] } else { vec![function_name(k), general_name(k)] };
+    SHOWN.with(|s| s.borrow().iter().enumerate().flat_map(|(k, t)| names(k, t).into_iter().map(|n| (bare(n), vec![t.page.clone()]))).collect())
+}
+
+/// 後ろに付く印 a^* の、隠れた関数の名前
+fn postfix_name() -> String {
+    format!("{{ast{}op}}", crate::generic::MARK)
+}
+
+/// 内部の記号か
+pub(crate) fn is_own(c: char) -> bool {
+    (FIRST..FIRST + MOST).contains(&(c as u32))
+}
+
+/// 決めた演算（積と同じ強さ）の記号か
+pub(crate) fn is_star(c: char) -> bool {
+    matches!(c, '⋆' | '⊗' | '⊞' | '⊠') || is_own(c)
+}
+
+/// 内部の記号を、画面での書き方に戻す
+pub(crate) fn shown(text: &str) -> String {
+    if !text.contains(is_own) {
+        return text.to_string();
+    }
+    SHOWN.with(|s| {
+        let s = s.borrow();
+        text.chars().map(|c| if is_own(c) { s.get((c as u32 - FIRST) as usize).map_or("⋆".into(), |t| t.shown.clone()) } else { c.to_string() }).collect()
+    })
+}
+
+/// 文字の並び（引用符の中は飛ばす）の、開き括弧 `at` に対応する閉じ括弧
+fn close(cs: &[char], at: usize) -> Option<usize> {
+    let mut depth = 0;
+    for (k, c) in cs.iter().enumerate().skip(at) {
+        match c {
+            '(' | '[' | '⦃' | '⟦' => depth += 1,
+            ')' | ']' | '⦄' | '⟧' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 1 文字の名前か（`x`・`x_1`・`alpha`）
+fn name(t: &str) -> bool {
+    let t = t.trim();
+    !t.is_empty() && t.chars().next().is_some_and(char::is_alphabetic) && t.chars().all(|c| c.is_alphanumeric() || c == '_') && matches!(tokenize(t), Ok(v) if matches!(v.first().map(|t| &t.tok), Some(Tok::Var(_))) && matches!(v.get(1).map(|t| &t.tok), Some(Tok::Eof) | None))
+}
+
+/// 演算の相手の文字: 1 文字か、文字の組。中の文字
+fn operand(t: &str) -> Option<Vec<String>> {
+    let t = t.trim();
+    if name(t) {
+        return Some(vec![t.to_string()]);
+    }
+    let inner = t.strip_prefix('(')?.strip_suffix(')')?;
+    let parts: Vec<String> = inner.split(',').map(|p| p.trim().to_string()).collect();
+    (parts.len() > 1 && parts.iter().all(|p| name(p))).then_some(parts)
+}
+
+/// `at` から始まる演算の記号と、その後ろの字
+fn sign_at(cs: &[char], at: usize) -> Option<(Key, usize)> {
+    let c = *cs.get(at)?;
+    let (sign, mut end) = if c == '{' {
+        let e = (at + 1..cs.len()).find(|&k| cs[k] == '}')?;
+        let word: String = cs[at + 1..e].iter().collect();
+        if word.is_empty() || !word.chars().all(|c| c.is_ascii_alphabetic()) {
+            return None;
+        }
+        (format!("{{{word}}}"), e + 1)
+    } else {
+        (c.to_string(), at + 1)
+    };
+    let mut of = None;
+    if cs.get(end) == Some(&'_') && cs.get(end + 1) == Some(&'(') {
+        let e = close(cs, end + 1)?;
+        let word: String = cs[end + 2..e].iter().collect();
+        if !name(&word) {
+            return None;
+        }
+        of = Some(word.trim().to_string());
+        end = e + 1;
+    }
+    let known = c == '{' || SIGNS.iter().any(|s| s.0 == c) || of.is_some() && INDEXED.contains(&c);
+    known.then_some((Key { sign, of }, end))
+}
+
+/// 文の、いちばん外の `=`（関係の等号）の位置。ほかの関係があれば None
+fn equals(text: &str) -> Option<usize> {
+    let toks = tokenize(text).ok()?;
+    let mut depth = 0i32;
+    let mut at = None;
+    for t in &toks {
+        match &t.tok {
+            Tok::LParen | Tok::LBracket => depth += 1,
+            Tok::RParen | Tok::RBracket => depth -= 1,
+            Tok::Rel(r) if depth == 0 => {
+                if at.is_some() || *r != Rel::Eq {
+                    return None;
+                }
+                at = Some(t.pos);
+            }
+            _ => {}
+        }
+    }
+    at
+}
+
+/// 左辺 `x⋆y`・`⋆(x,y)`・`a^(∗)` の、記号・左・右
+fn left_side(text: &str) -> Option<(Key, String, Option<String>)> {
+    let t = text.trim();
+    let cs: Vec<char> = t.chars().collect();
+    // ⋆(x,y)=…
+    if let Some((key, end)) = sign_at(&cs, 0) {
+        let rest: String = cs[end..].iter().collect();
+        let [a, b] = &operand(&rest)?[..] else { return None };
+        return Some((key, a.clone(), Some(b.clone())));
+    }
+    if let Some(a) = t.strip_suffix("^(∗)") {
+        return (name(a) && !a.starts_with(char::is_uppercase)).then(|| (Key { sign: "∗".into(), of: None }, a.trim().to_string(), None));
+    }
+    let start = if cs.first() == Some(&'(') { close(&cs, 0)? + 1 } else { cs.iter().position(|c| !c.is_alphanumeric() && *c != '_')? };
+    // 文字のすぐ後の `_(`（添字の番号）は、演算の添字ではない
+    let at = (start..cs.len()).find(|&k| cs[k] != ' ')?;
+    let (key, end) = sign_at(&cs, at)?;
+    let (a, b): (String, String) = (cs[..start].iter().collect(), cs[end..].iter().collect());
+    operand(&a)?;
+    operand(&b)?;
+    Some((key, a.trim().to_string(), Some(b.trim().to_string())))
+}
+
+/// 式の後ろの範囲 `, x,y∈A` を外す（文字は左辺のものだけ）
+fn unranged<'a>(body: &'a str, letters: &[String]) -> (&'a str, bool) {
+    let cs: Vec<(usize, char)> = body.char_indices().collect();
+    let mut depth = 0;
+    for (at, c) in &cs {
+        match c {
+            '(' | '[' | '⦃' | '⟦' => depth += 1,
+            ')' | ']' | '⦄' | '⟧' => depth -= 1,
+            ',' if depth == 0 => {
+                let rest = &body[at + 1..];
+                let ranged = rest.contains('∈')
+                    && rest.split('∈').enumerate().all(|(k, part)| {
+                        // 1 つ目は文字だけ。2 つ目からは「台」か「台,文字…」
+                        let names = if k == 0 { part } else { part.split_once(',').map_or("", |p| p.1) };
+                        names.split(',').all(|n| n.trim().is_empty() && k > 0 || letters.iter().any(|l| l == n.trim()))
+                    });
+                return if ranged { (body[..*at].trim_end(), true) } else { (body, false) };
+            }
+            _ => {}
+        }
+    }
+    (body, false)
+}
+
+/// 行が、演算の宣言か
+fn declaration(line: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Option<Found> {
+    let mut rest = line.trim();
+    if let Some(r) = rest.strip_prefix("@op(") {
+        let sign = r.split(';').next()?;
+        let cs: Vec<char> = sign.chars().collect();
+        let (key, _) = sign_at(&cs, 0)?;
+        let all: Vec<char> = rest.chars().collect();
+        let end = close(&all, 3)?;
+        let tail: String = all[end + 1..].iter().collect();
+        if tail.trim().is_empty() {
+            return Some(Found { key, left: String::new(), right: None, body: None, claim: false, plain: false });
+        }
+        let (left, body) = tail.split_at(tail.char_indices().nth(equals(&tail)?)?.0);
+        let (own, a, b) = left_side(left)?;
+        return (own == key).then(|| Found { key, left: a, right: b, body: Some(body[1..].trim().to_string()), claim: false, plain: false });
+    }
+    let mut bound: Vec<String> = Vec::new();
+    while let Some(r) = rest.strip_prefix("@forall(") {
+        let cs: Vec<char> = r.chars().collect();
+        let end = close(&["(".chars().collect::<Vec<_>>(), cs.clone()].concat(), 0)? - 1;
+        let one: String = cs[..end].iter().collect();
+        bound.push(one.split('∈').next()?.trim().to_string());
+        let at = r.char_indices().nth(end + 1)?.0;
+        rest = r[at..].trim_start();
+    }
+    let claim = !bound.is_empty();
+    if claim {
+        let cs: Vec<char> = rest.chars().collect();
+        if cs.first() == Some(&'(') && close(&cs, 0) == Some(cs.len() - 1) {
+            rest = rest[1..rest.len() - 1].trim();
+        }
+    }
+    if rest.starts_with('@') || !rest.contains('=') {
+        return None;
+    }
+    // 式の中の関係（場合分けの条件など）は括弧の中。いちばん外の = は 1 つ
+    let split = |t: &str| -> Option<(String, String)> {
+        let at = t.char_indices().nth(equals(t)?)?.0;
+        Some((t[..at].to_string(), t[at + 1..].trim().to_string()))
+    };
+    let (left, body) = split(rest).or_else(|| rest.split_once('=').map(|(l, r)| (l.to_string(), r.trim().to_string())))?;
+    let (key, a, b) = left_side(&left)?;
+    let letters: Vec<String> = operand(&a)?.into_iter().chain(b.as_ref().and_then(|b| operand(b)).unwrap_or_default()).collect();
+    let (body, ranged) = unranged(&body, &letters);
+    if body.is_empty() || equals(&format!("t={body}")).is_none() {
+        return None;
+    }
+    // x⋆x=…・スライダーの文字・大文字の名前は、式の値の等式
+    let repeated = letters.iter().enumerate().any(|(k, n)| letters[..k].contains(n));
+    if repeated || letters.iter().any(|n| params.contains_key(n) || taken(n)) {
+        return None;
+    }
+    let toks = tokenize(body).ok()?;
+    if !toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if letters.contains(v))) {
+        return None;
+    }
+    let own = key.text();
+    // 自分を使った式（x⋆y=y⋆x）は、法則の文
+    if body.contains(&own) && !(key.of.is_none() && body.contains(&format!("{own}_("))) {
+        return None;
+    }
+    // もとの意味のある記号と大文字の行 A△B=… は、集合・行列の恒等式
+    let capital = letters.iter().any(|n| n.starts_with(char::is_uppercase));
+    let meaning = SIGNS.iter().any(|s| s.1 && s.0 == key.first()) && key.of.is_none();
+    if meaning && (claim || capital) {
+        return None;
+    }
+    // もとの意味のある記号の、論理・集合の式との等式 x⊕y=(x∧¬y)∨(¬x∧y) は、恒等式の行
+    if meaning && body.contains(['∧', '∨', '¬', '∩', '∪', '∖']) {
+        return None;
+    }
+    if claim && !letters.iter().all(|l| bound.contains(l)) {
+        return None;
+    }
+    Some(Found { plain: !claim && !ranged && left.trim().chars().next().is_some_and(|c| c.is_alphanumeric() || c == '('), key, left: a, right: b, body: Some(body.to_string()), claim })
+}
+
+/// 台の名前 `k` が、組の行 `k=(台,演算,…)` か（その添字の演算は `algebra` が読む）
+fn structured(k: &str, lines: &[&str]) -> bool {
+    lines.iter().any(|l| l.split_once('=').is_some_and(|(n, r)| n.trim() == k && r.trim().starts_with('(') && r.contains(',')))
+}
+
+/// `at` で終わる式 1 つ（後ろに印の付いた相手）の始まり
+fn atom_start(cs: &[char], at: usize) -> Option<usize> {
+    let mut k = at;
+    if k == 0 {
+        return None;
+    }
+    if cs[k - 1] == ')' {
+        k = (0..k - 1).rev().find(|&o| cs[o] == '(' && close(cs, o) == Some(k - 1))?;
+        // f(x)^* の f
+        while k > 0 && (cs[k - 1].is_alphanumeric() || cs[k - 1] == '_') {
+            k -= 1;
+        }
+        return Some(k);
+    }
+    if cs[k - 1].is_ascii_digit() {
+        while k > 0 && (cs[k - 1].is_ascii_digit() || matches!(cs[k - 1], '.' | '_')) {
+            k -= 1;
+        }
+        // x_1
+        return Some(if k > 0 && k < at && cs[k] == '_' { k - 1 } else { k });
+    }
+    (cs[k - 1].is_alphabetic() && !cs[k - 1].is_uppercase()).then(|| k - 1)
+}
+
+/// 決めた演算 1 つと、内部の記号
+struct Own {
+    key: Key,
+    sign: char,
+    /// 点・集合・行列・関数を受ける演算: 一般の定義（文書 29）の関数の名前。中置きの記号でなく、この関数の呼び出しに替える
+    call: Option<String>,
+    /// 数の演算でも呼び出しに替える、和の強さの演算
+    loose: bool,
+}
+
+/// `k` 番目の内部の記号の、隠れた関数の名前（`algebra` の記号の関数と同じ名前）
+fn function_name(k: usize) -> String {
+    format!("{{own{k}{}op}}", crate::generic::MARK)
+}
+
+/// `k` 番目の演算の、一般の定義（点・集合・行列・関数を受ける）の関数の名前
+fn general_name(k: usize) -> String {
+    format!("{{gen{k}{}op}}", crate::generic::MARK)
+}
+
+/// 演算の相手の式の、切れ目になる字（いちばん外）
+fn cuts(c: char) -> bool {
+    "=≠<>≤≥∈∉⇒⇐⇔∧∨¬,;∣∼≈+-−∪∩∖⊆⊂→↦|".contains(c)
+}
+
+/// 閉じ括弧 `at` に対応する開き括弧
+fn open_of(cs: &[char], at: usize) -> Option<usize> {
+    (0..at).rev().find(|&o| matches!(cs[o], '(' | '[' | '⦃' | '⟦') && close(cs, o) == Some(at))
+}
+
+/// `@forall(…)`・`@int(0,x)` の括弧（演算の相手の外）か
+fn headed(cs: &[char], open: usize) -> bool {
+    let mut k = open;
+    while k > 0 && (cs[k - 1].is_alphanumeric() || cs[k - 1] == ' ') {
+        k -= 1;
+    }
+    k > 0 && cs[k - 1] == '@' && !cs[k..open].contains(&' ')
+}
+
+/// 組の行 `M=(ℝ,⊕,⊗)` の成分の記号（相手が無い）か
+fn component(cs: &[char], at: usize) -> bool {
+    let near = |k: Option<&char>| k.copied().unwrap_or(' ');
+    near(cs[..at].iter().rev().find(|c| **c != ' ')) == ',' && matches!(near(cs[at + 1..].iter().find(|c| **c != ' ')), ',' | ')')
+}
+
+/// 中置きの記号 `signs` のどれかを、左から順に、関数の呼び出し `call(左,右)` に替える。和の強さの演算は、積の強さの演算の外側
+fn called(line: &str, signs: &[(char, &str)], loose: bool) -> Result<String, String> {
+    let mut cs: Vec<char> = line.chars().collect();
+    let edge = |c: char| cuts(c) || if loose { signs.iter().any(|s| s.0 == c) } else { is_star(c) };
+    while let Some((at, call)) = (0..cs.len()).find_map(|k| signs.iter().find(|s| s.0 == cs[k] && !component(&cs, k)).map(|s| (k, s.1))) {
+        let sign = cs[at];
+        let mut a = at;
+        while a > 0 {
+            let c = cs[a - 1];
+            if matches!(c, ')' | ']' | '⦄' | '⟧') {
+                let Some(o) = open_of(&cs, a - 1).filter(|&o| !headed(&cs, o)) else { break };
+                a = o;
+            } else if edge(c) || matches!(c, '(' | '[' | '⦃' | '⟦') {
+                break;
+            } else {
+                a -= 1;
+            }
+        }
+        while a < at && cs[a] == ' ' {
+            a += 1;
+        }
+        let mut b = at + 1;
+        while b < cs.len() && matches!(cs[b], ' ' | '-' | '−') {
+            b += 1;
+        }
+        while b < cs.len() {
+            let c = cs[b];
+            if matches!(c, '(' | '[' | '⦃' | '⟦') {
+                let Some(e) = close(&cs, b) else { break };
+                b = e + 1;
+            } else if edge(c) || matches!(c, ')' | ']' | '⦄' | '⟧') {
+                break;
+            } else {
+                b += 1;
+            }
+        }
+        let (l, r): (String, String) = (cs[a..at].iter().collect(), cs[at + 1..b].iter().collect());
+        let (l, r) = (l.trim(), r.trim());
+        if l.is_empty() || r.is_empty() {
+            return Err(format!("{sign} の両側に式を書いてください"));
+        }
+        let new: Vec<char> = format!("{call}({l},{r})").chars().collect();
+        cs.splice(a..b, new);
+    }
+    // (f⋆g)(x) の、値を取る括弧
+    let mut text: String = cs.into_iter().collect();
+    for (_, call) in signs {
+        while let Some(k) = text.find(&format!("({call}(")) {
+            let cs: Vec<char> = text[k..].chars().collect();
+            let inner = 1 + call.chars().count();
+            let Some(end) = close(&cs, inner).filter(|&e| cs.get(e + 1) == Some(&')') && cs.get(e + 2) == Some(&'(')) else { break };
+            let new: String = cs[1..=end].iter().chain(&cs[end + 2..]).collect();
+            text = format!("{}{new}", &text[..k]);
+        }
+    }
+    Ok(text)
+}
+
+/// 文字 `n` を、後ろに括弧を付けて関数として使っているか（`f(t)`。積の `a(b+c)` は、名前が f・g・h のときだけ関数）
+fn applied(body: &str, n: &str) -> bool {
+    matches!(n, "f" | "g" | "h") && body.contains(&format!("{n}("))
+}
+
+/// 数でないものを受ける演算の、一般の定義の行 `名前(p,q)=…`。数だけの演算なら None
+fn general(f: &Found, call: &str, body: &str) -> Option<String> {
+    let sides = [operand(&f.left)?, operand(f.right.as_ref()?)?];
+    let all: Vec<&String> = sides.iter().flatten().collect();
+    if !sides.iter().any(|s| s.len() > 1) && !all.iter().any(|n| n.starts_with(char::is_uppercase) || applied(body, n)) {
+        return None;
+    }
+    // 組 (a,b) で受けた文字は、点 p の成分 p_1・p_2
+    let used = |n: &str| crate::generic::uses(body, n) || all.iter().any(|a| *a == n);
+    let mut fresh = ["p", "q", "r", "s", "u", "v", "w"].into_iter().filter(|n| !used(n));
+    let (mut names, mut put, mut args) = (Vec::new(), Vec::new(), Vec::new());
+    for side in &sides {
+        if let [one] = &side[..] {
+            args.push(one.clone());
+            continue;
+        }
+        let p = fresh.next()?;
+        for (k, n) in side.iter().enumerate() {
+            names.push(n);
+            put.push(format!("{p}_{}", k + 1));
+        }
+        args.push(p.to_string());
+    }
+    let body = if names.is_empty() { body.to_string() } else { crate::algebra::substitute(body, &names, &put)? };
+    // 関数どうしの演算で、式に x が残れば、値は x の関数
+    let at = if all.iter().any(|n| applied(&body, n)) && crate::generic::uses(&body, "x") && !all.iter().any(|n| *n == "x") { "(x)" } else { "" };
+    Some(format!("{call}({}){at}={body}", args.join(",")))
+}
+
+/// 行の中の、決めた演算の記号を内部の記号に替える
+fn replaced(line: &str, own: &[Own]) -> String {
+    let cs: Vec<char> = line.chars().collect();
+    let mut out = String::new();
+    let mut quoted = false;
+    let mut k = 0;
+    while k < cs.len() {
+        if cs[k] == '"' {
+            quoted = !quoted;
+        }
+        if !quoted {
+            if let Some((key, end)) = sign_at(&cs, k) {
+                if let Some(o) = own.iter().find(|o| o.key == key) {
+                    while key.sign.starts_with('{') && out.ends_with(' ') {
+                        out.pop();
+                    }
+                    out.push(o.sign);
+                    k = end;
+                    continue;
+                }
+            }
+        }
+        out.push(cs[k]);
+        k += 1;
+    }
+    out
+}
+
+/// 後ろの印 `a^(∗)` を、隠れた関数の呼び出しに替える
+fn starred(line: &str, function: &str) -> String {
+    let mark: Vec<char> = "^(∗)".chars().collect();
+    let mut cs: Vec<char> = line.chars().collect();
+    let mut from = 0;
+    while let Some(at) = (from..cs.len().saturating_sub(3)).find(|&k| cs[k..k + 4] == mark[..]) {
+        let Some(a) = atom_start(&cs, at) else {
+            from = at + 4;
+            continue;
+        };
+        let inner: String = cs[a..at].iter().collect();
+        let new: Vec<char> = format!("{function}({inner})").chars().collect();
+        from = a + new.len();
+        cs.splice(a..at + 4, new);
+    }
+    cs.into_iter().collect()
+}
+
+/// 式の一覧 `src` と、これから読む行 `rows` の、演算の宣言をそろえる。返すのは、そろえた `src`（決めた演算が無ければ None）。
+///
+/// 使う行の演算が決まらないとき（同じ記号が 2 つの台にある・式の無い宣言）は、その行だけの誤り
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let read = rows.to_vec();
+    let lines: Vec<&str> = src.lines().chain(read.iter().map(String::as_str)).collect();
+    let quick = |l: &&str| l.contains(|c| SIGNS.iter().any(|s| s.0 == c)) || l.contains("@op(") || l.contains("^(∗)=") || INDEXED.iter().any(|c| l.contains(&format!("{c}_("))) || l.contains("} ") && l.contains('=');
+    if !lines.iter().any(quick) {
+        SHOWN.with(|s| s.borrow_mut().clear());
+        return Ok(None);
+    }
+    // ほかの行で決めた名前は、宣言の文字でない（A=…・B=… の後の A△B=C は、値の等式）
+    let taken = |n: &str| lines.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == n));
+    let mut found: Vec<Found> = Vec::new();
+    // ベクトル空間の行 V=(台,⊕,⊙) があれば、⊕・⊙ は `space` が読む
+    let vectors = lines.iter().any(|l| l.contains(",⊕,") && l.contains(",⊙)"));
+    // 1 回目は、文でない宣言。∀ の行は、ほかに宣言が無いときだけ
+    for claims in [false, true] {
+        for l in &lines {
+            let Some(d) = declaration(l, params, &taken).filter(|d| d.claim == claims) else { continue };
+            if d.key.of.as_ref().is_some_and(|k| structured(k, &lines)) || vectors && d.key.of.is_none() && matches!(d.key.first(), '⊕' | '⊙') {
+                continue;
+            }
+            match found.iter_mut().find(|f| f.key == d.key) {
+                Some(f) if f.body.is_none() => *f = d,
+                Some(_) => {}
+                None => found.push(d),
+            }
+        }
+    }
+    if found.is_empty() {
+        SHOWN.with(|s| s.borrow_mut().clear());
+        return Ok(None);
+    }
+    let mut own: Vec<Own> = Vec::new();
+    let mut names = Vec::new();
+    let broad = |f: &Found| f.body.as_ref().is_some_and(|b| general(f, "f", b).is_some());
+    for f in found.iter().filter(|f| f.right.is_some() && (!f.key.kept() || broad(f))) {
+        let Some(sign) = char::from_u32(FIRST + own.len() as u32).filter(|_| own.len() < MOST as usize) else { return Err("決めた演算が多すぎます（256 個まで）".into()) };
+        let call = general_name(own.len());
+        let call = general(f, &call, f.body.as_deref().unwrap_or("")).map(|_| call);
+        own.push(Own { key: f.key.clone(), sign, call, loose: f.key.loose() });
+        names.push(Told { shown: f.key.shown(), page: f.key.page(), ..Told::default() });
+    }
+    SHOWN.with(|s| *s.borrow_mut() = names);
+    let postfix = found.iter().find(|f| f.right.is_none() && f.body.is_some()).cloned();
+    let function = postfix_name();
+    let calls = |l: &str| -> Result<String, String> {
+        let mut l = replaced(l, &own);
+        // K ⊨ … の中の演算は、`algebra` が K の演算と見比べて読む
+        if !l.contains(['⊨', '⊭']) {
+            for loose in [true, false] {
+                let named: Vec<(char, String)> = own.iter().enumerate().filter(|(_, o)| o.loose == loose && (loose || o.call.is_some())).map(|(k, o)| (o.sign, o.call.clone().unwrap_or_else(|| function_name(k)))).collect();
+                if !named.is_empty() {
+                    l = called(&l, &named.iter().map(|(c, n)| (*c, n.as_str())).collect::<Vec<_>>(), loose)?;
+                }
+            }
+        }
+        Ok(if postfix.is_some() { starred(&l, &function) } else { l })
+    };
+    let uses = |l: &str| calls(l).unwrap_or_else(|_| l.to_string());
+    // 宣言の行を、そろえた形に
+    let row = |f: &Found| -> Option<String> {
+        let body = uses(f.body.as_ref()?);
+        Some(match &f.right {
+            None => format!("{function}({})={body}", f.left),
+            Some(_) if own.iter().any(|o| o.key == f.key && o.call.is_some()) => {
+                let call = own.iter().find(|o| o.key == f.key)?.call.clone()?;
+                general(f, &call, &body)?
+            }
+            Some(r) => {
+                let sign = own.iter().find(|o| o.key == f.key).map_or(f.key.first(), |o| o.sign);
+                format!("{}{sign}{r}={body}", f.left)
+            }
+        })
+    };
+    // 組を受ける演算の、中置きの形の行
+    let infix = |f: &Found| -> Option<String> {
+        let o = own.iter().find(|o| o.key == f.key && o.call.is_some())?;
+        let r = f.right.as_ref()?;
+        let small = [&f.left, r].iter().all(|t| operand(t).is_some_and(|v| v.iter().all(|n| !n.starts_with(char::is_uppercase) && !applied(f.body.as_deref().unwrap_or(""), n))));
+        small.then(|| Some(format!("{}{}{r}={}", f.left, o.sign, uses(f.body.as_ref()?)))).flatten()
+    };
+    // 宣言の行の説明（どの書き方の行でも同じ）
+    for f in &found {
+        let Some(line) = row(f) else { continue };
+        let s = f.key.shown();
+        let form = f.right.as_ref().map_or(format!("{}^{s}", f.left), |r| format!("{} {s} {r}", f.left));
+        let what = format!("演算 {s} の定義（{form} の形で使います）");
+        SHOWN.with(|all| {
+            let mut all = all.borrow_mut();
+            match own.iter().position(|o| o.key == f.key) {
+                Some(k) => (all[k].line, all[k].what) = (line, what),
+                None if f.right.is_none() => all.push(Told { shown: s, page: f.key.page(), line, what }),
+                None => {}
+            }
+        });
+    }
+    let settled = |l: &str| -> Option<Result<String, String>> {
+        let d = declaration(l, params, &taken)?;
+        let f = found.iter().find(|f| f.key == d.key)?;
+        if d.claim && !f.claim {
+            return None;
+        }
+        // 2 つ目の宣言は、宣言でなく式の行
+        if d.body.is_some() && d.body != f.body {
+            return None;
+        }
+        if f.plain && f.key.kept() && d.plain && !own.iter().any(|o| o.key == f.key) {
+            return Some(Ok(l.to_string()));
+        }
+        Some(row(f).ok_or_else(|| {
+            let s = f.key.shown();
+            format!("{s} の式がまだありません（x {s} y = … の行を足してください）")
+        }))
+    };
+    // 添字の無い記号の、1 つしか無い演算（D2）か、決まらない理由（D3）
+    let bare = |l: &str| -> Result<String, String> {
+        let cs: Vec<char> = l.chars().collect();
+        let mut out = String::new();
+        let mut k = 0;
+        while k < cs.len() {
+            if let Some((key, end)) = sign_at(&cs, k).filter(|s| s.0.of.is_none() && !INDEXED.contains(&s.0.first()) && !found.iter().any(|f| f.key == s.0)) {
+                let same: Vec<&Found> = found.iter().filter(|f| f.key.sign == key.sign && f.body.is_some()).collect();
+                let alone = !SIGNS.iter().any(|s| s.1 && s.0 == key.first());
+                match &same[..] {
+                    [one] if alone => {
+                        out.push_str(&one.key.text());
+                        k = end;
+                        continue;
+                    }
+                    [_, _, ..] if alone && !l.contains(['⊨', '⊭']) => {
+                        let all: Vec<String> = same.iter().filter_map(|f| f.key.of.clone()).collect();
+                        let s = key.shown();
+                        return Err(format!("{s} は {} の {} つにあります。どれかが決まるように、{s}_{} のように書いてください", all.join("・"), all.len(), all[0]));
+                    }
+                    _ => {}
+                }
+            }
+            out.push(cs[k]);
+            k += 1;
+        }
+        Ok(out)
+    };
+    // 式の無い宣言だけの演算を使った行
+    let missing = |l: &str| found.iter().find(|f| f.body.is_none() && l.contains(&f.key.text())).map(|f| f.key.shown());
+    let mut out: Vec<String> = Vec::new();
+    for l in src.lines() {
+        match settled(l) {
+            Some(Ok(new)) => {
+                // 組の行 D=(台,⋆) の表のために、中置きの形でも渡す（組の演算だけ）
+                for one in declaration(l, params, &taken).and_then(|d| infix(found.iter().find(|f| f.key == d.key)?)).into_iter().chain([new]) {
+                    if !out.contains(&one) {
+                        out.push(one);
+                    }
+                }
+            }
+            Some(Err(_)) => {}
+            None => out.push(uses(&bare(l).unwrap_or_else(|_| l.to_string()))),
+        }
+    }
+    for r in rows.iter_mut() {
+        *r = match settled(r) {
+            Some(new) => new?,
+            None => {
+                if let Some(s) = missing(r) {
+                    return Err(format!("{s} の式がまだありません（x {s} y = … の行を足してください）"));
+                }
+                calls(&bare(r)?)?
+            }
+        };
+    }
+    Ok(Some(out.join("\n")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opened(src: &[&str], row: &str) -> (Vec<String>, Result<String, String>) {
+        let mut rows = [row.to_string()];
+        let out = open(&src.join("\n"), &mut rows, &Params::default());
+        match out {
+            Ok(s) => (s.unwrap_or_default().lines().map(shown).collect(), Ok(shown(&rows[0]))),
+            Err(e) => (Vec::new(), Err(e)),
+        }
+    }
+
+    /// どの書き方の宣言も、同じ行になる
+    #[test]
+    fn every_way_to_declare_is_the_same_row() {
+        for d in ["x⋆y=x+y+xy", "x⋆y=x+y+xy, x,y∈ℝ", "x⋆y=x+y+xy, x∈ℝ,y∈ℝ", "@forall(x) @forall(y) x⋆y=x+y+xy", "@forall(x∈A) @forall(y∈A) (x⋆y=x+y+xy)", "@op(⋆;ℝ×ℝ;ℝ)x⋆y=x+y+xy", "⋆(x,y)=x+y+xy"] {
+            assert_eq!(opened(&[d], "2⋆3"), (vec!["x⋆y=x+y+xy".to_string()], Ok("2⋆3".to_string())), "{d}");
+        }
+    }
+
+    /// 文と宣言を取り違えない
+    #[test]
+    fn statements_are_not_declarations() {
+        let p = Params::default();
+        for l in ["x⋆y=y⋆x", "x⋆x=3", "x⊕y=1", "@forall(x) @forall(y) x⊕y=x+y-2xy", "x⊕y=(x∧¬y)∨(¬x∧y)", "A△B=C", "x⋆y=1", "A^(∗)=A", "x+y=xy"] {
+            assert!(declaration(l, &p, &|_| false).is_none(), "{l}");
+        }
+        // ほかに宣言があれば、∀ の行は文のまま
+        assert_eq!(opened(&["x⋆y=x+y"], "@forall(x) @forall(y) x⋆y=x+y+xy").1, Ok("@forall(x) @forall(y) x⋆y=x+y+xy".into()));
+    }
+
+    /// ⊕ は和の強さ、⊗・⊙ は積の強さ。組の行の記号には、相手が無い
+    #[test]
+    fn sums_are_looser_than_products() {
+        let two = ["a⊕b= max (a,b)", "a⊙b=a+b+1"];
+        assert_eq!(opened(&two, "2⊙3⊕2⊙4").1, Ok("{own0ǀop}(2⊙3,2⊙4)".into()));
+        assert_eq!(opened(&two, "1⊕2⊕3").1, Ok("{own0ǀop}({own0ǀop}(1,2),3)".into()));
+        assert_eq!(opened(&two, "M=(ℝ,⊕,⊙)").1, Ok("M=(ℝ,⊕,⊙)".into()));
+        assert_eq!(opened(&["x⊕y=x y", "a⊙x=x^(a)"], "V=(ℝ,⊕,⊙)").1, Ok("V=(ℝ,⊕,⊙)".into()));
+    }
+
+    /// 組・集合・関数の演算は、一般の定義の関数になる
+    #[test]
+    fn operations_on_other_things_are_general_definitions() {
+        let f = "{gen0ǀop}";
+        let (src, row) = opened(&["(a,b)⋆(c,d)=(ac,ad+b)"], "(2,1)⋆(3,4)");
+        assert!(src[0] == "(a,b)⋆(c,d)=(ac,ad+b)" && src[1].starts_with(&format!("{f}(p,q)=(")) && src[1].contains("p_1"), "{src:?}");
+        assert_eq!(row, Ok(format!("{f}((2,1),(3,4))")));
+        assert_eq!(opened(&["A⋆B=(A∪B)∖(A∩B)"], "S⋆T").1, Ok(format!("{f}(S,T)")));
+        assert_eq!(opened(&["f⋆g=@int(t,0,x)(f(t)g(x-t))"], "(p⋆q)(1)"), (vec![format!("{f}(f,g)(x)=@int(t,0,x)(f(t)g(x-t))")], Ok(format!("{f}(p,q)(1)"))));
+        assert_eq!(opened(&["(a,b)⋆(c,d)=(ac,ad+b)"], "@forall(p∈A) p⋆p=p").1, Ok(format!("@forall(p∈A) {f}(p,p)=p")));
+    }
+
+    /// 式の無い宣言・2 つの台の同じ記号は、黙って掛け算にしない
+    #[test]
+    fn an_unsettled_operation_is_refused() {
+        assert!(opened(&["@op(⋆;ℝ×ℝ;ℝ)"], "2⋆3").1.unwrap_err().contains("式がまだありません"));
+        let two = ["x⋆_(G)y=x+y", "x⋆_(H)y=xy"];
+        assert!(opened(&two, "2⋆3").1.unwrap_err().contains("G・H"));
+        assert_eq!(opened(&two, "2⋆_(G)3+2⋆_(H)3").1, Ok("2⋆_G3+2⋆_H3".into()));
+        // 1 つだけなら、添字なしでも
+        assert_eq!(opened(&two[..1], "2⋆3").1, Ok("2⋆_G3".into()));
+    }
+}

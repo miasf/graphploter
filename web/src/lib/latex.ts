@@ -139,7 +139,10 @@ const SYMBOLS: Record<string, string> = {
   // 演算の行 x⊞y=… で決める記号（文書 32 の BA12）
   boxplus: '⊞',
   boxtimes: '⊠',
-  bullet: '*',
+  // • は、演算の行 x•y=… が無ければ積（計算エンジンの `operations`。文書 43）。⋄・⊘ は、宣言があるときだけ
+  bullet: '•',
+  diamond: '⋄',
+  oslash: '⊘',
   centerdot: '*',
   Re: ' Re ',
   Im: ' Im ',
@@ -190,7 +193,8 @@ const SYMBOLS: Record<string, string> = {
   triangle: '△',
   bigtriangleup: '△',
   vartriangle: '△',
-  ominus: '△',
+  // ⊖ は、演算の行 x⊖y=… が無ければ対称差
+  ominus: '⊖',
   in: '∈',
   notin: '∉',
   ni: '∋',
@@ -1244,6 +1248,13 @@ const SET_CLAIM = new Set(['\\subseteq', '\\subset', '\\subsetneq', '\\supseteq'
 const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' || t === '\\times' || WEAK_SET_OPS.has(t)
 /** 集合 1 つだけの前: 行の頭・定義の `A=`・集合の演算・直積の後 */
 const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
+/**
+ * 1 要素の波括弧が、中に座標の文字があっても集合になる前（文書 42 の D2）: 添字かダッシュの付いた大文字の名前の定義 `A_(n)=`・`A'=`、
+ * 逆像 `f^(-1)(`。小文字の数列 a_n=\\{n√2\\} は小数部分のまま
+ */
+const ALWAYS_SINGLE_SET = /^(?:[A-Z]|\{\w+\})(?:'+|_\([^()=]+\)'*)=$|\w\^\(-1\)\($/
+/** 個数の縦棒 |\\{5\\}|。整数の小数部分は 0 なので、整数だけの波括弧は集合 */
+const COUNTED_SINGLE_SET = /(?:^|[^A-Za-z@])abs\($/
 /** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
 const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ][=≠]$/s
 /** 括弧の外の字句 */
@@ -3179,7 +3190,10 @@ class Converter {
         // 共役（計画 M13）。中に集合の記号があれば閉包 @cl(…)（文書 11 の BD3）。名前だけの \overline{A} は conj(A) のまま、
         // 計算エンジンが「A が集合なら閉包」と読み分ける
         if (this.barName()) return
-        const inner = this.arg()
+        const written = this.arg().trim()
+        // 1 要素の集合の閉包 \overline{\{y\}}（小数部分の共役を書く人はいない。文書 42 の D2）
+        const single = bracesAreSets ? singleBrace(written) : undefined
+        const inner = single === undefined ? written : `⦃${single}⦄`
         // 片方だけ丸い括弧 [0,1) は、いつも区間。[0,1] は、保存した行では数の並び（文書 26 の SN22）
         const interval = isIntervalText(inner) && (bracesAreSets || inner[0] === '(' !== inner.endsWith(')'))
         this.out += interval || /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext|rel\w+)\b|^[ℝℤℕℚ]$/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
@@ -4088,6 +4102,15 @@ class Converter {
       // 大文字の名前の引数 M(\{3\})・S(\{1,2\},\{4\}) も
       const argument = SET_ARGUMENT.test(argumentHead(this.out.replace(/\s+/g, ''))) && [',', ')', '\\right'].includes(this.toks[next] ?? '')
       if (argument && newSet && inner.length > 0 && !inner.some((t) => /^[xyzwtuv]$/.test(t))) {
+        const saved = this.out
+        this.out = ''
+        this.seq(end)
+        this.i = after
+        this.out = `${saved}⦃${this.out.trim()}⦄`
+        return true
+      }
+      const written = this.out.replace(/\s+/g, '')
+      if (newSet && inner.length > 0 && (ALWAYS_SINGLE_SET.test(written) || (COUNTED_SINGLE_SET.test(written) && inner.every((t) => /^\d$/.test(t))))) {
         const saved = this.out
         this.out = ''
         this.seq(end)
@@ -10054,7 +10077,7 @@ function openPowers(body: string, terms: string[]): string {
   return out
 }
 
-/** 1 要素の波括弧だけの辺（変換では小数部分 @fracpart(0)）の中身。ほかは undefined */
+/** 1 要素の波括弧だけの文（変換では小数部分 @fracpart(0)）の中身。ほかは undefined */
 function singleBrace(side: string): string | undefined {
   const inner = /^@fracpart\((.*)\)$/s.exec(side)?.[1]
   return inner !== undefined && splitOutside(inner, () => false) !== null ? inner.trim() : undefined
@@ -10263,6 +10286,8 @@ function convertLatex(latex: string): string {
   if (quotient !== null) return quotient
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13。行の中・集合の中のどこでも。rowAbbreviations の pmodItems）
   // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
+  const operation = operationRow(latex)
+  if (operation !== null) return operation
   const arrow = arrowRow(latex)
   if (arrow !== null) return arrow
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
@@ -10672,6 +10697,52 @@ function arrowRow(latex: string): string | null {
   const cond = values.map((v, k) => `${fresh[k]}=${joinToks(v)}`).join('\\land ')
   return `@arrow ${convertLatex(`${name}=\\left\\{\\left(${point}\\right)\\in ${side(domain)}\\times ${side(codomain)}\\mid ${cond}\\right\\}`)}`
 }
+
+/** 演算の宣言の頭に書ける記号（文書 43）。`+`・`\\cdot` などは、添字の付いたものだけ */
+const OPERATION_SIGNS = new Set(['\\star', '\\ast', '\\bullet', '\\diamond', '\\odot', '\\ominus', '\\oslash', '\\boxplus', '\\boxtimes', '\\oplus', '\\otimes', '\\triangle', '\\circ', '\\sqcap', '\\sqcup', '*'])
+const INDEXED_SIGNS = new Set(['+', '-', '\\cdot', '\\times'])
+
+/**
+ * 演算の宣言の行（文書 43 の OP1）: `\\star:A\\times A\\to A,\\ (x,y)\\mapsto 式` → `@op(⋆;A×A;A)x⋆y=式`。
+ * `\\star:A\\times A\\to A,\\ x\\star y=式`・`,\\ \\star(x,y)=式` も同じ。式の無い宣言だけの行は `@op(⋆;A×A;A)`。演算の宣言でなければ null
+ */
+function operationRow(latex: string): string | null {
+  if (!/\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])/.test(latex)) return null
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  let k = 1
+  if (toks[0] === '\\operatorname' && toks[1] === '{') k = toks.indexOf('}') + 1
+  const indexed = toks[k] === '_'
+  if (indexed) k = toks[k + 1] === '{' ? toks.indexOf('}', k) + 1 : k + 2
+  const named = toks[0] === '\\operatorname'
+  if (!(named || OPERATION_SIGNS.has(toks[0]) || (indexed && INDEXED_SIGNS.has(toks[0])))) return null
+  if (toks[k] !== ':' && toks[k] !== '\\colon') return null
+  const head = toks.slice(0, k)
+  const rest = toks.slice(k + 1)
+  const sides = splitTop(rest, (t) => MAP_ARROWS.has(t))
+  if (sides.length !== 2) return null
+  const [codomain, ...more] = splitTop(sides[1], (t) => t === ',')
+  // 式の中のコンマは戻す
+  const tail = more.reduce<Token[]>((out, p, n) => (n ? [...out, ',', ...p] : p), [])
+  if (sides[0].length === 0 || codomain.length === 0) throw new LatexError(OPERATION_FORM)
+  // 記号は、文字ではさんだ形で変換してから切り出す
+  const infix = (a: Token[], b: Token[]) => [...a, ...head, ...b]
+  const sign = convertPiece(infix(['x'], ['y'])).replace(/^x\s*/, '').replace(/\s*y$/, '')
+  const typed = `@op(${sign};${convertPiece(sides[0])};${convertPiece(codomain)})`
+  if (tail.length === 0) return typed
+  const arrow = splitTop(tail, (t) => t === '\\mapsto' || t === '\\longmapsto')
+  const row = (vars: Token[], body: Token[]): string => {
+    const names = splitTop(stripParens(vars), (t) => t === ',')
+    if (names.length !== 2 || body.length === 0) throw new LatexError(OPERATION_FORM)
+    return `${typed}${convertLatex(joinToks([...infix(names[0], names[1]), '=', ...body]))}`
+  }
+  if (arrow.length === 2) return row(arrow[0], arrow[1])
+  const equal = tail.indexOf('=')
+  if (equal < 0) throw new LatexError(OPERATION_FORM)
+  const left = tail.slice(0, equal)
+  if (joinToks(left.slice(0, head.length)) === joinToks(head)) return row(left.slice(head.length), tail.slice(equal + 1))
+  return `${typed}${convertLatex(joinToks(tail))}`
+}
+const OPERATION_FORM = '演算の宣言は ⋆: A × A → A, (x, y) ↦ 式 の形で書いてください（式を別の行に x ⋆ y = 式 と書いても同じです）'
 
 /** 線形写像の行の左辺: \vec{x}・\mathbf{x}・\boldsymbol{x}（括弧なしの \vec x も）・(x, y)・(x, y, z)（\left・\right は付いても付かなくても） */
 const LINEAR_LHS = /^\s*(?:\\(vec|mathbf|boldsymbol)\s*(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))|(?:\\left\s*)?\(\s*x\s*,\s*y\s*(,\s*z\s*)?(?:\\right\s*)?\))\s*\\mapsto(.*)$/s

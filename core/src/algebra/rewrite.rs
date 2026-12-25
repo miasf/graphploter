@@ -420,7 +420,7 @@ impl<'a> Reader<'a> {
             Tok::Star => Some('·'),
             Tok::Cross => Some('×'),
             Tok::Compose => Some('∘'),
-            Tok::Sym(c @ ('⋆' | '⊗' | '⊞' | '⊠')) => Some(*c),
+            Tok::Sym(c) if crate::operations::is_star(*c) => Some(*c),
             _ => None,
         };
         let role = role_of_power(s);
@@ -618,7 +618,7 @@ impl<'a> Reader<'a> {
         let found = |j: &usize| -> Option<(char, Read<Option<(String, usize)>>)> {
             let c = match self.tok(*j) {
                 Tok::Star => '·',
-                Tok::Sym(c @ ('⋆' | '⊗' | '⊞' | '⊠')) => *c,
+                Tok::Sym(c) if crate::operations::is_star(*c) => *c,
                 Tok::Cross => '×',
                 _ => return None,
             };

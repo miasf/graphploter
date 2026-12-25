@@ -22,6 +22,7 @@ mod forms;
 mod kinds;
 pub(crate) mod letters;
 mod points;
+mod related;
 mod statements;
 
 pub(crate) use body::Scan;
@@ -109,6 +110,8 @@ pub(crate) struct World<'a> {
     depth: usize,
     /// 渡した関数の累乗 g² を、値の累乗 g(x)² と読んだ
     squared: bool,
+    /// 関係の行（点どうしの比べを開くため。文書 42）
+    related: Vec<related::Related>,
 }
 
 /// 引数 1 つの具体化
@@ -200,6 +203,20 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 自分で決めた演算の宣言をそろえ、記号と添字の組ごとに分ける（文書 43）
+    let opened = match crate::operations::open(src, rows, params)? {
+        Some(read) => {
+            let out = open_sums(&read, rows, params).map(|o| Some(o.unwrap_or(read)));
+            also(crate::operations::origins(), Vec::new());
+            out
+        }
+        None => open_sums(src, rows, params),
+    };
+    opened.map_err(|e: String| crate::operations::shown(&e))
+}
+
+/// [`open`] の、決めた演算をそろえた後
+fn open_sums(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 確率積分の書き方と、宣言の無いブラウン運動（文書 41 の CG5）
     if let Some(src) = crate::views::stochastic::open(src, rows, params) {
         return Ok(Some(opened_marks(&src, rows, params)?.unwrap_or(src)));
@@ -451,6 +468,12 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         let plain = || Info { name: t.name.clone(), params: Vec::new(), first: t.first, states: false, text: None, edge: None };
         infos.entry(r).or_insert_with(plain).edge = Some(e);
     }
+    // 関係を開いた印の名前は、関係の記号に戻す
+    for r in &world.related {
+        for n in row.iter_mut().chain(origins.values_mut().flatten()).filter(|n| **n == r.key) {
+            *n = r.shown.clone();
+        }
+    }
     let stated = row.iter().any(|n| world.templates.get(n).is_some_and(|t| t.states));
     for (old, new) in own.iter().zip(rows.iter()) {
         if let Some(i) = infos.get(old).cloned() {
@@ -552,6 +575,13 @@ impl<'a> World<'a> {
                 templates.insert(t.name.clone(), t);
             }
         }
+        let mut kept = Vec::new();
+        for (r, t) in related::all(lines) {
+            if let Some(t) = t {
+                templates.insert(r.key.clone(), t);
+            }
+            kept.push(r);
+        }
         spread(&mut templates);
         let all: BTreeSet<String> = templates.keys().cloned().collect();
         let plain: BTreeSet<String> = templates.values().filter(|t| !t.curried() && !t.states).map(|t| t.name.clone()).collect();
@@ -565,7 +595,7 @@ impl<'a> World<'a> {
         }
         let families: Vec<(String, Scan)> = templates.values().filter(|t| !t.states).filter_map(|t| Some((t.name.clone(), Scan::new(&t.body.from(0))?))).collect();
         templates.retain(|_, t| t.states || t.curried() || t.slots.iter().flatten().any(|b| *b));
-        if templates.is_empty() && !lines.iter().any(|l| points::maybe(l)) {
+        if templates.is_empty() && kept.is_empty() && !lines.iter().any(|l| points::maybe(l)) {
             return None;
         }
         let mut world = World {
@@ -585,6 +615,7 @@ impl<'a> World<'a> {
             called: BTreeSet::new(),
             depth: 0,
             squared: false,
+            related: kept,
         };
         // `0=∅` と決めたグラフでは、数字も集合として渡せる（文書 31 の LF7）
         if lines.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == ZERO && b.trim() == "∅")) {
@@ -760,6 +791,10 @@ impl<'a> World<'a> {
     }
 
     fn rewritten(&mut self, text: &str, scan: &Scan, locals: &[String], used: &mut Vec<String>) -> Result<String, String> {
+        if let Some(new) = self.relate(scan, locals)? {
+            let Some(scan) = Scan::new(&new) else { return Ok(new) };
+            return self.rewritten(&new, &scan, locals, used);
+        }
         let mut out = String::new();
         let mut done = 0;
         let mut k = 0;

@@ -221,6 +221,9 @@ pub(crate) fn hidden(k: &str, tail: &str) -> String {
 
 /// 記号の隠れた関数の名前
 fn star_name(c: char) -> String {
+    if crate::operations::is_own(c) {
+        return format!("{{own{}{MARK}op}}", c as u32 - 0xE200);
+    }
     let word = match c {
         '⋆' => "star",
         '⊗' => "otimes",
@@ -237,7 +240,7 @@ const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_("
 
 /// 代数の書き方があるかもしれない行か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆', '⊞', '⊠']) || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆', '⊞', '⊠']) || line.contains(crate::operations::is_own) || crate::operations::declared(line).is_some() || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
 }
 
 /// `K=(集合, …)` の形か
@@ -517,7 +520,7 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
                     OpDef::Sign('¬') => "¬x".to_string(),
                     OpDef::Sign('×') => "x*y".to_string(),
                     OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '-' | '*')) => format!("x{c}y"),
-                    OpDef::Sign(c @ ('⋆' | '⊗' | '⊓' | '⊔' | '⊞' | '⊠')) => match stars.get(c) {
+                    OpDef::Sign(c) if crate::operations::is_star(*c) || matches!(c, '⊓' | '⊔') => match stars.get(c) {
                         Some(f) => format!("{f}(x,y)"),
                         None => return Err(format!("{k} の演算 {c} が決まっていません（x {c} y = … の行を書いてください）")),
                     },
@@ -620,6 +623,9 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
         if let Some(asked) = map(l) {
             return Some(Query::Map(asked));
         }
+        if let Some((page, what)) = crate::operations::declared(l) {
+            return Some(Query::Operation(page, what));
+        }
         if let Some((c, of, op)) = table.operation(l) {
             let left = l.split('=').next().unwrap_or("").trim().replace("_(", "_").replace(')', if l.starts_with('(') { ")" } else { "" });
             let what = match &of {
@@ -648,6 +654,9 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
                 // 記号だけの演算の行は、隠れた関数の定義に
                 if let Some((c, None, OpDef::Rule(ps, body))) = table.operation(l) {
                     out.push(format!("{}({})={body}", star_name(c), ps.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(",")));
+                } else {
+                    // 点・集合・関数の演算は、もう一般の定義の行になっている（文書 43）
+                    out.push(l.clone());
                 }
             }
             Some(Query::Map(asked)) => out.extend(asked.definition()),
@@ -896,7 +905,7 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         }
     }
     for (c, f) in &world.stars {
-        origins.push((f.trim_matches(['{', '}']).to_string(), vec![c.to_string()]));
+        origins.push((f.trim_matches(['{', '}']).to_string(), vec![crate::operations::page(*c)]));
     }
     origins.extend(touched.into_iter().map(|(n, used)| (n, used.iter().flat_map(&from).collect())));
     let row: Vec<String> = own.iter().flat_map(|k| if world.sources.contains_key(k) { from(k) } else { vec![k.clone()] }).collect();
@@ -1418,5 +1427,5 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
 
 /// 字句が代数の添字を取る演算か（一般の定義の引数の種類「代数」の見分け）
 pub(crate) fn takes_index(t: &Tok) -> bool {
-    matches!(t, Tok::Rel(_) | Tok::Plus | Tok::Star | Tok::Cross) || matches!(t, Tok::Sym('⋆' | '⊗' | '⊞' | '⊠')) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
+    matches!(t, Tok::Rel(_) | Tok::Plus | Tok::Star | Tok::Cross) || matches!(t, Tok::Sym(c) if crate::operations::is_star(*c)) || matches!(t, Tok::Sym(c) if "∧∨¬⇒⇐⇔⊕⊓⊔⊨⊭".contains(*c))
 }

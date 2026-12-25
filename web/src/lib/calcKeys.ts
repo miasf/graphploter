@@ -493,6 +493,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key(':⇔', '\\operatorname{P}\\left(#?\\right):\\Leftrightarrow #?', '文に名前を付ける定義。P(x) :⇔ x > 3 と書いた行の下で、P(5)・P(1) ∧ ¬P(4)・∀x∈A P(x) のように使う（長押しで、値を条件で決める写像 y = g(x) :⇔ …・g(x) := ∃!y …。連続・単射・開集合・素数などの定義の全文は、サンプルを「の定義」で検索）'), variants: ['y=g\\left(x\\right):\\Leftrightarrow #?', 'g\\left(x\\right):=\\exists!y\\in\\mathbb{R},\\ #?'] },
       ],
       [
+        { ...key('x⋆y=', 'x\\star y=#?', '演算を自分で決める。下の行で 2 ⋆ 3 のように使う（長押しで、台を書いた宣言・台の名前を付けた ⋆_G と +_G（記号が同じでも別の演算になる）・組どうしの演算・法則を調べる組の行 (A, ⋆)・ほかの記号 ⋄ と ⊖）'), variants: ['\\star:#?\\times#?\\to#?,\\ \\left(x,y\\right)\\mapsto#?', '#?\\star_{G}#?', '#?+_{G}#?', '\\left(a,b\\right)\\star\\left(c,d\\right)=\\left(#?,#?\\right)', 'M=\\left(#?,\\star\\right)', '\\diamond', '\\ominus'] },
         key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
         key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),

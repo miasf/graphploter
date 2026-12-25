@@ -4,7 +4,7 @@ import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
 import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
-import { FUNCTION_SHORTCUTS } from './autoNames'
+import { FUNCTION_SHORTCUTS } from './autoNames'
 import { placeTip, shortTip } from './keyTip.ts'
 
 // フォントは public/mathlive-fonts に置いてある（npm run fonts でコピーされる）
@@ -904,7 +904,7 @@ const mathLabels = new Map(Object.entries({
   'n^k̲': 'n^{\\underline{k}}', '[n]_q': '[n]_q', 'δJ/δu': '\\delta J/\\delta u', '⟨Dδ,φ⟩': '\\langle D\\delta,\\varphi\\rangle', 'H′=δ': "H'=\\delta",
   'μ(n)': '\\mu(n)', 'Λ(n)': '\\Lambda(n)', 'σₖ(n)': '\\sigma_k(n)', 'd(n)': 'd(n)', 'ω(n)': '\\omega(n)', 'Ω(n)': '\\Omega(n)', 'd∣n': 'd\\mid n',
   'ω=': '\\omega=', 'dω': 'd\\omega', 'dx∧dy': 'dx{\\wedge}dy', 'ω_p(v)': '\\omega_p(v)', 'F*ω': 'F^{\\ast}\\omega', 'ι_X': '\\iota_X', '𝓛_X': '\\mathcal{L}_X',
-  'g=': 'g=', '⋆ω': '\\star\\omega', '⟨α,β⟩': '\\langle\\alpha,\\beta\\rangle', 'X♭': 'X^\\flat', 'ω♯': '\\omega^\\sharp', 'δω': '\\delta\\omega', 'Δ_H': '\\Delta_H',
+  'x⋆y=': 'x\\star y=', 'g=': 'g=', '⋆ω': '\\star\\omega', '⟨α,β⟩': '\\langle\\alpha,\\beta\\rangle', 'X♭': 'X^\\flat', 'ω♯': '\\omega^\\sharp', 'δω': '\\delta\\omega', 'Δ_H': '\\Delta_H',
   '∮_∂D ω': '\\oint_{\\partial D}\\omega', '∫_D dω': '\\int_D d\\omega', '∫_{C₁−C₂}': '\\int_{C_1-C_2}', 'H¹': 'H^1', '∂f': '\\partial f', '∂̄f': '\\bar\\partial f',
   'e₁∧e₂': 'e_1{\\wedge}e_2', '⋀vᵢ': '\\bigwedge v_i', 'Λ²T': '\\Lambda^2T', 'dim Λᵏ': '\\dim\\Lambda^k', 'eⁱ(eⱼ)': 'e^i(e_j)', '⟨v⊗v⟩': '\\langle v{\\otimes}v\\rangle', '𝔽₂ⁿ': '\\mathbb{F}_2^n',
   'v²=g(v,v)': 'v^2=g(v,v)', '−nvn⁻¹': '-nvn^{-1}', 'RvR̃': 'Rv\\tilde R', 'Cl(V,g)': '\\operatorname{Cl}(V,g)', 'a∧b': 'a\\wedge b',
