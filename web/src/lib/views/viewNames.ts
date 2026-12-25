@@ -137,7 +137,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、終わりの無い数列をずらす作用素・多項式の微分と掛け算・ℓ² への所属・多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T）',
+    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、終わりの無い数列をずらす作用素・多項式の微分と掛け算・ℓ² への所属・多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T・始まりが部分空間や商の写像・「P なら Q」の文）',
     variants: [
       // 数列・多項式・関数の作用素（文書 37 の LN7）
       { label: 'S(a)=(0,a₁,…)', insert: 'S\\left(a\\right)=\\left(0,a_1,a_2,\\dots\\right)', ja: '終わりの無い数列を右へ 1 つずらす作用素（▶ で項が動く。単射だが全射でない・固有値が無いことも出る）' },
@@ -158,19 +158,25 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'T∈Hom', insert: 'T\\in\\operatorname{Hom}\\left(\\mathbb{R}^{3},\\mathbb{R}^{2}\\right)', ja: '線型写像か' },
       { label: 'T⁻¹({b})', insert: 'T^{-1}\\left(\\left\\{\\left(1,2\\right)\\right\\}\\right)', ja: '逆像（平行移動した核）' },
       { label: 'V/ker T≃Im T', insert: '\\mathbb{R}^{3}/\\ker T\\simeq\\operatorname{Im}T', ja: '準同型定理: 核に平行な層 1 枚が、像の 1 点' },
+      { label: 'T:U→V', insert: 'T:U\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+z,y\\right)', ja: '始まりが部分空間 U の写像（U = span{…} の行と一緒に）' },
+      { label: 'V/W→ℝ', insert: 'f:\\mathbb{R}^{2}/W\\to\\mathbb{R},\\ \\left[\\left(x,y\\right)\\right]\\mapsto x-y', ja: '商から出る写像。代表の取り方で値が変わらないかも確かめる（W = span{…} の行と一緒に）' },
       { label: '∀p,q∈V', insert: '\\forall p,q\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\left(\\left(p+q\\right)\'=p\'+q\'\\right)', ja: '空間の全部の元で成り立つかを、式の計算で' },
+      { label: '∀v(P⇒Q)', insert: '\\forall v\\in\\mathbb{R}^{2},\\ \\left(v\\cdot v=0\\Rightarrow v=0\\right)', ja: '空間の全部の元で「P なら Q」か（偽なら反例）' },
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: '[T]ᴮ', insert: '\\left[T\\right]_{\\mathcal{C}\\leftarrow\\mathcal{B}}', ja: '基底 𝓑・𝓒 での表現行列（長押しで、基底の行・元の座標・双対基底・多項式の空間・行列の空間・条件で決めた部分空間・自分で決めた演算の空間）',
+    group: '空間', feature: 'subspaces', label: '[T]ᴮ', insert: '\\left[T\\right]_{\\mathcal{C}\\leftarrow\\mathcal{B}}', ja: '基底 𝓑・𝓒 での表現行列（長押しで、基底の行・元の座標・双対基底とその 1 本・ℂ の上で張る空間・多項式の空間・行列の空間・条件で決めた部分空間・自分で決めた演算の空間）',
     variants: [
       { label: '𝓑=', insert: '\\mathcal{B}=\\left(\\left(1,1\\right),\\left(1,-1\\right)\\right)', ja: '基底の並び（多項式なら (1, t, t²)）' },
       { label: '[v]ᴮ', insert: '\\left[\\left(3,1\\right)\\right]_{\\mathcal{B}}', ja: '元の座標' },
       { label: '𝓑*', insert: '\\mathcal{B}^{\\ast}', ja: '双対基底（座標を取り出す 1 次式）' },
+      { label: 'b₁*(v)', insert: 'b_1^{\\ast}\\left(3,1\\right)', ja: '双対基底の 1 本を関数として使う（𝓑 = … の行と一緒に）' },
       { label: 'ℝ[t]≤n', insert: 'V=\\mathbb{R}\\left[t\\right]_{\\le2}', ja: 'n 次以下の多項式の空間' },
       { label: 'M₂₃(ℝ)', insert: '\\dim M_{2,3}\\left(\\mathbb{R}\\right)', ja: '行列の空間の次元' },
       { label: '{p | p(1)=0}', insert: 'U=\\left\\{p\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\mid p\\left(1\\right)=0\\right\\}', ja: '1 次の条件で決めた部分空間' },
       { label: 'dim ℂ', insert: '\\dim_{\\mathbb{R}}\\mathbb{C}', ja: '係数の範囲を書いた次元' },
+      { label: 'span ℂ', insert: '\\operatorname{span}_{\\mathbb{C}}\\left\\{\\left(1,i\\right),\\left(i,-1\\right)\\right\\}', ja: '複素数倍も許して張る空間（span_ℝ なら実数倍だけ）' },
+      { label: '{A | A*=A}', insert: 'H=\\left\\{A\\in M_{2}\\left(\\mathbb{C}\\right)\\mid A^{\\ast}=A\\right\\}', ja: '複素数の行列の、条件で決めた空間（ℝ の上の空間になる例）' },
       { label: 'x⊕y=xy', insert: 'x\\oplus y=xy', ja: '自分で決めた和（a⊙x = … と V = (ℝ₍＞0₎, ⊕, ⊙) の行と一緒に）' },
       { label: 'a⊙x=xᵃ', insert: 'a\\odot x=x^{a}', ja: '自分で決めた定数倍' },
       { label: '(V,⊕,⊙)', insert: 'V=\\left(\\mathbb{R}_{>0},\\oplus,\\odot\\right)', ja: 'ベクトル空間の法則を 1 つずつ確かめる' },
@@ -1010,12 +1016,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '置換', feature: 'permutation', label: '(aᵢⱼ)', insert: 'H_{ij}=\\frac{1}{i+j-1},\\ 1\\le i,j\\le3', ja: '成分の式で決めた行列（大きさはスライダー n でもよい。長押しで、括弧の書き方・行列を引数に取る関数）',
+    group: '置換', feature: 'permutation', label: '(aᵢⱼ)', insert: 'H_{ij}=\\frac{1}{i+j-1},\\ 1\\le i,j\\le3', ja: '成分の式で決めた行列（大きさはスライダー n でもよい。長押しで、括弧の書き方・大きさを決めない行列とその行列式・長方形・文字のべき・行列を引数に取る関数）',
     variants: [
       { label: '(xᵢʲ⁻¹)', insert: 'V=\\left(i^{j-1}\\right)_{1\\le i,j\\le4}', ja: '括弧の右下に番号の範囲を書く形' },
       { label: '[·]ᵢ,ⱼ₌₁ⁿ', insert: '\\left[\\min\\left(i,j\\right)\\right]_{i,j=1}^{3}', ja: '角括弧と、番号の下の端・上の端' },
       { label: 'Kₙ=(·)ₙ', insert: 'K_n=\\left(\\max\\left(i,j\\right)\\right)_{i,j=1}^{n}', ja: '大きさ n を決めない行列（K_5・det K_n・K_n⁻¹ のように使う）' },
       { label: 'det Kₙ', insert: '\\det K_n', ja: 'n が文字のままの行列式（K_n = … の行が要る。rank K_n・tr K_n も）' },
+      { label: 'Bₘ,ₙ', insert: 'B_{m,n}=\\left(i+j\\right)_{1\\le i\\le m,1\\le j\\le n}', ja: '長方形の行列族（行 m・列 n。階数・転置・積）' },
+      { label: 'Kₙᵐ', insert: 'K_n^{m}', ja: '行列族の、文字 m のべき（K_n = … の行が要る）' },
       { label: 'D(M)=', insert: 'D\\left(M\\right)=M_{11}M_{22}-M_{12}M_{21}', ja: '行列を引数に取る関数（D(A) のように使う）' },
     ],
   },

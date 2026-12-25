@@ -352,3 +352,54 @@
 350	長方形	B_{m,n}=\left(2i+j\right)_{1\le i\le m,1\le j\le n};;B_{m,n}^{\mathsf T}=B_{n,m}	偽	
 351	端	T_n=\left(\begin{cases}4&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_2=8	偽	12 − 1
 352	帯	P_n=\left(\begin{cases}5&i=j\\1&|i-j|=2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=5^n	偽	3 次から違う
+353	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det D\det(A-BD^{-1}C)	真	D を軸にしたシューア
+354	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\det D\det(A-CD^{-1}B)	偽	掛ける順。-21 と 49/2
+355	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=42	真	-2 × -21
+356	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&B\\O&O\end{pmatrix}=2	真	A が正則
+357	ブロック	A=\begin{pmatrix}2&1\\5&3\end{pmatrix};;B=\begin{pmatrix}1&4\\0&2\end{pmatrix};;C=\begin{pmatrix}3&0\\1&1\end{pmatrix};;D=\begin{pmatrix}2&2\\1&0\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&B\\O&O\end{pmatrix}=4	偽	2
+358	ブロック	X=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\begin{pmatrix}X&O\\O&X\end{pmatrix}^2=I	真	X²=I
+359	ブロック	X=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;\begin{pmatrix}X&O\\O&X\end{pmatrix}^2=I	偽	−I
+360	等式	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;D=\begin{pmatrix}1&0\\0&3\end{pmatrix};;A=PDP^{-1}	真	固有ベクトル (1,0),(1,1)
+361	等式	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;P=\begin{pmatrix}1&1\\0&1\end{pmatrix};;D=\begin{pmatrix}1&0\\0&3\end{pmatrix};;A=P^{-1}DP	偽	(1,2) 成分が −2
+362	等式	A=\begin{pmatrix}4&2\\2&5\end{pmatrix};;L=\begin{pmatrix}2&0\\1&2\end{pmatrix};;A=LL^{\mathsf T}	真	コレスキー
+363	等式	A=\begin{pmatrix}4&2\\2&5\end{pmatrix};;L=\begin{pmatrix}2&0\\1&2\end{pmatrix};;A=L^{\mathsf T}L	偽	(5,2;2,4)
+364	複素	\dim_{\mathbb C}M_{2,3}(\mathbb C)=6	真	成分の数
+365	複素	\dim_{\mathbb R}\mathbb C[t]_{\le4}=10	真	2 × 5
+366	複素	\dim_{\mathbb R}\mathbb C[t]_{\le4}=5	偽	10
+367	複素	U=\operatorname{span}_{\mathbb C}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb C}U=2	真	2 本目は i 倍
+368	複素	U=\operatorname{span}_{\mathbb R}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb R}U=2	偽	3
+369	複素	U=\operatorname{span}_{\mathbb C}\{(1,i,1),(i,-1,i),(0,1,0)\};;\dim_{\mathbb R}U=4	真	2 × 2
+370	複素	U=\frac1{\sqrt5}\begin{pmatrix}1&2i\\2i&1\end{pmatrix};;U^*U=I	真	(1+4)/5
+371	複素	U=\frac1{\sqrt5}\begin{pmatrix}1&2i\\2i&1\end{pmatrix};;U^{\mathsf T}U=I	偽	(1−4)/5
+372	複素	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;A^2=2A	真	手計算
+373	複素	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;A^2=A	偽	2A
+374	複素	K=\{A\in M_3(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}K=9	真	3+6
+375	複素	K=\{A\in M_3(\mathbb C)\mid A^*=A\};;\dim_{\mathbb R}K=6	偽	9
+376	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x,z);;\operatorname{rank}T=2	真	(1,0),(0,1)
+377	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R^2,\ (x,y,z)\mapsto(x-y+z,2x);;\operatorname{rank}T=2	偽	U の上で x−y+z=0
+378	写像	U=\operatorname{span}\{(1,1,0),(0,1,1)\};;T:U\to\mathbb R,\ (x,y,z)\mapsto x-y+z;;\operatorname{rank}T=0	真	U の上で 0
+379	写像	W=\operatorname{span}\{(1,2)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 2x-y;;\operatorname{rank}f=1	真	0 でない
+380	写像	W=\operatorname{span}\{(1,2)\};;f:\mathbb R^2/W\to\mathbb R,\ [(x,y)]\mapsto 2x-y;;\dim\ker f=1	偽	0
+381	写像	\mathcal B=((1,1),(0,1));;b_2^*(3,5)=2	真	3b₁+2b₂
+382	写像	\mathcal B=((1,1),(0,1));;b_1^*(3,5)=5	偽	3
+383	行列族	A_n=\left(\min(i,j)\right)_{i,j=1}^{2n};;\det A_n=1	真	何次でも 1
+384	行列族	A_n=\left(\min(i,j)\right)_{i,j=1}^{2n};;\det A_n=2n	偽	1
+385	行列族	T_n=\left(\begin{cases}1&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_3=5	真	1·8−3
+386	行列族	T_n=\left(\begin{cases}1&i=j=1\\3&i=j\\1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det T_3=8	偽	5
+387	行列族	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le2	真	i·1 − 1·j
+388	行列族	B_{m,n}=\left(i-j\right)_{1\le i\le m,1\le j\le n};;\operatorname{rank}B_{m,n}\le1	偽	(0,−1;1,0)
+389	行列族	J_n=\left(1\right)_{i,j=1}^{n};;(J_n+I_n)^m=I_n+\frac{(n+1)^m-1}nJ_n	真	J²=nJ
+390	行列族	J_n=\left(1\right)_{i,j=1}^{n};;(J_n+I_n)^m=I_n+\frac{(n+1)^m}nJ_n	偽	m=1 で合わない
+391	行列族	P_n=\left(\begin{cases}2&i=j\\5&i=j+2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=2^n	真	三角
+392	行列族	P_n=\left(\begin{cases}2&i=j\\1&1\le|i-j|\le2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_n=n+1	偽	n ≤ 3 では合うが、n=4 で 4
+393	行列族	P_n=\left(\begin{cases}2&i=j\\1&1\le|i-j|\le2\\0&\text{otherwise}\end{cases}\right)_{i,j=1}^{n};;\det P_4=4	真	対称・反対称に分けて 2·2
+394	含意	\forall v\in\mathbb R^3,\ (v\cdot v=0\Rightarrow v=0)	真	正定値
+395	含意	\forall v\in\mathbb R^3,\ (v_1^2+v_2^2=0\Rightarrow v=0)	偽	(0,0,1)
+396	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}A=O\Rightarrow A=O)	真	対角が 2 乗の和
+397	含意	\forall A\in M_2(\mathbb R),\ (A^2=A\Rightarrow A=O)	偽	I
+398	含意	\forall A\in M_2(\mathbb R),\ (A^{\mathsf T}=-A\Rightarrow A^2=O)	偽	−a²I
+399	含意	\forall p\in\mathbb R[t]_{\le3},\ (p''=0\Rightarrow p(0)+p(2)=2p(1))	真	1 次式
+400	含意	\forall p\in\mathbb R[t]_{\le3},\ (p(0)+p(2)=2p(1)\Rightarrow p''=0)	偽	t(t−1)(t−2)
+401	含意	\forall A\in M_2(\mathbb C),\ (A^*=A\Rightarrow\operatorname{tr}A=0)	偽	I
+402	含意	\forall u,v\in\mathbb R^2,\ (u=2v\Rightarrow u\cdot v=2(v\cdot v))	真	代入
+403	含意	\forall u,v\in\mathbb R^2,\ (u=2v\Rightarrow u\cdot v=v\cdot v)	偽	v=(1,0)

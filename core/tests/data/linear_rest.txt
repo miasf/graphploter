@@ -350,3 +350,54 @@ B_(m,n)= @matrixof(i,1,m;j,1,n)(ij) ; B_(m,n)=B_(m,n)+I_(m,n)
 B_(m,n)= @matrixof(i,1,m;j,1,n)(2i+j) ; B_(m,n)^(T)=B_(n,m)
 T_(n)= @matrixof(i,1,n;j,1,n)(@cases(4, i=j=1; 3, i=j; 1, abs(i-j)=1; 0)) ; @det T_2=8
 P_(n)= @matrixof(i,1,n;j,1,n)(@cases(5, i=j; 1, abs(i-j)=2; 0)) ; @det P_(n)=5^(n)
+A= ⟦2,1;5,3⟧ ; B= ⟦1,4;0,2⟧ ; C= ⟦3,0;1,1⟧ ; D= ⟦2,2;1,0⟧ ; M= ⟦A,B;C,D⟧ ; @det M= @det D @det (A-BD^(-1)C)
+A= ⟦2,1;5,3⟧ ; B= ⟦1,4;0,2⟧ ; C= ⟦3,0;1,1⟧ ; D= ⟦2,2;1,0⟧ ; M= ⟦A,B;C,D⟧ ; @det M= @det D @det (A-CD^(-1)B)
+A= ⟦2,1;5,3⟧ ; B= ⟦1,4;0,2⟧ ; C= ⟦3,0;1,1⟧ ; D= ⟦2,2;1,0⟧ ; M= ⟦A,B;C,D⟧ ; @det M=42
+A= ⟦2,1;5,3⟧ ; B= ⟦1,4;0,2⟧ ; C= ⟦3,0;1,1⟧ ; D= ⟦2,2;1,0⟧ ; M= ⟦A,B;C,D⟧ ; @rank ⟦A,B;O,O⟧ =2
+A= ⟦2,1;5,3⟧ ; B= ⟦1,4;0,2⟧ ; C= ⟦3,0;1,1⟧ ; D= ⟦2,2;1,0⟧ ; M= ⟦A,B;C,D⟧ ; @rank ⟦A,B;O,O⟧ =4
+X= ⟦0,1;1,0⟧ ; ⟦X,O;O,X⟧ ^(2)=I
+X= ⟦0,1;-1,0⟧ ; ⟦X,O;O,X⟧ ^(2)=I
+A= ⟦1,2;0,3⟧ ; P= ⟦1,1;0,1⟧ ; D= ⟦1,0;0,3⟧ ; A=PDP^(-1)
+A= ⟦1,2;0,3⟧ ; P= ⟦1,1;0,1⟧ ; D= ⟦1,0;0,3⟧ ; A=P^(-1)DP
+A= ⟦4,2;2,5⟧ ; L= ⟦2,0;1,2⟧ ; A=LL^(T)
+A= ⟦4,2;2,5⟧ ; L= ⟦2,0;1,2⟧ ; A=L^(T)L
+@dim {scalars} (ℂ)M_(2,3)(ℂ)=6
+@dim {scalars} (ℝ) {polys} (ℂ,t,4)=10
+@dim {scalars} (ℝ) {polys} (ℂ,t,4)=5
+U= {scalars} (ℂ) @span((1,i,1),(i,-1,i),(0,1,0)) ; @dim {scalars} (ℂ)U=2
+U= {scalars} (ℝ) @span((1,i,1),(i,-1,i),(0,1,0)) ; @dim {scalars} (ℝ)U=2
+U= {scalars} (ℂ) @span((1,i,1),(i,-1,i),(0,1,0)) ; @dim {scalars} (ℝ)U=4
+U=((1)/(sqrt(5))) ⟦1,2i;2i,1⟧ ; U^(∗)U=I
+U=((1)/(sqrt(5))) ⟦1,2i;2i,1⟧ ; U^(T)U=I
+A= ⟦1,i;-i,1⟧ ; A^( 2)=2A
+A= ⟦1,i;-i,1⟧ ; A^( 2)=A
+K= ⦃A∣(A∈M_3(ℂ))∧(A^(∗)=A)⦄ ; @dim {scalars} (ℝ)K=9
+K= ⦃A∣(A∈M_3(ℂ))∧(A^(∗)=A)⦄ ; @dim {scalars} (ℝ)K=6
+U= @span((1,1,0),(0,1,1)) ; @spacemap(T;U;ℝ^(2);x,y,z;(x,z)) ; @rank T=2
+U= @span((1,1,0),(0,1,1)) ; @spacemap(T;U;ℝ^(2);x,y,z;(x-y+z,2x)) ; @rank T=2
+U= @span((1,1,0),(0,1,1)) ; @spacemap(T;U;ℝ;x,y,z;x-y+z) ; @rank T=0
+W= @span((1,2)) ; @spacemap(f;ℝ^(2)/W;ℝ;x,y;2x-y) ; @rank f=1
+W= @span((1,2)) ; @spacemap(f;ℝ^(2)/W;ℝ;x,y;2x-y) ; @dim @ker f=1
+{cal_B} =((1,1),(0,1)) ; b_2^(∗)(3,5)=2
+{cal_B} =((1,1),(0,1)) ; b_1^(∗)(3,5)=5
+A_(n)= @matrixof(i,1,2n;j,1,2n)(min (i,j)) ; @det A_(n)=1
+A_(n)= @matrixof(i,1,2n;j,1,2n)(min (i,j)) ; @det A_(n)=2n
+T_(n)= @matrixof(i,1,n;j,1,n)(@cases(1, i=j=1; 3, i=j; 1, abs(i-j)=1; 0)) ; @det T_3=5
+T_(n)= @matrixof(i,1,n;j,1,n)(@cases(1, i=j=1; 3, i=j; 1, abs(i-j)=1; 0)) ; @det T_3=8
+B_(m,n)= @matrixof(i,1,m;j,1,n)(i-j) ; @rank B_(m,n)<=2
+B_(m,n)= @matrixof(i,1,m;j,1,n)(i-j) ; @rank B_(m,n)<=1
+J_(n)= @matrixof(i,1,n;j,1,n)(1) ; (J_(n)+I_(n))^(m)=I_(n)+(((n+1)^(m)-1)/(n))J_(n)
+J_(n)= @matrixof(i,1,n;j,1,n)(1) ; (J_(n)+I_(n))^(m)=I_(n)+(((n+1)^(m))/(n))J_(n)
+P_(n)= @matrixof(i,1,n;j,1,n)(@cases(2, i=j; 5, i=j+2; 0)) ; @det P_(n)=2^(n)
+P_(n)= @matrixof(i,1,n;j,1,n)(@cases(2, i=j; 1, 1<= abs(i-j)<=2; 0)) ; @det P_(n)=n+1
+P_(n)= @matrixof(i,1,n;j,1,n)(@cases(2, i=j; 1, 1<= abs(i-j)<=2; 0)) ; @det P_4=4
+@forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) (v*v=0⇒v=0)
+@forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) (v_1^(2)+v_2^(2)=0⇒v=0)
+@forall(A∈M_2(ℝ)) (A^(T)A=O⇒A=O)
+@forall(A∈M_2(ℝ)) (A^(2)=A⇒A=O)
+@forall(A∈M_2(ℝ)) (A^(T)=-A⇒A^(2)=O)
+@spaceall(p;{polys} (ℝ,t,3);;p''=0⇒p(0)+p(2)=2p(1))
+@spaceall(p;{polys} (ℝ,t,3);;p(0)+p(2)=2p(1)⇒p''=0)
+@forall(A∈M_2) (ℂ), (A^(∗)=A⇒ @tr A=0)
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (u=2v⇒u*v=2(v*v))
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (u=2v⇒u*v=v*v)

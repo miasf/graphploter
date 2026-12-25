@@ -438,13 +438,13 @@ const pm = (rows: number, cols: number, env = 'pmatrix') =>
 export const MATRIX_ROWS: CalcKey[][] = [
   [
     key('(⋮⋮)', pm(2, 2), '2×2 の行列（大きさは、行列の中で出る帯・Enter・カンマで変える）'),
-    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', 'E_{12}', 'A\\mathbf{1}'] },
+    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列・その行列式のシューア補行列の等式と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', '\\det\\begin{pmatrix}A & B\\\\ C & D\\end{pmatrix}=\\det A\\det\\left(D-CA^{-1}B\\right)', 'E_{12}', 'A\\mathbf{1}'] },
     key('(⋮)₂', pm(2, 1), '2 成分の列ベクトル'),
     key('(⋮)₃', pm(3, 1), '3 成分の列ベクトル'),
     key('[⋮⋮]', pm(2, 2, 'bmatrix'), '2×2 の行列（角括弧）'),
     key('|⋮⋮|', pm(2, 2, 'vmatrix'), '2×2 の行列式（1 行にそれだけなら、列ベクトルが張る平行四辺形）'),
     key('|⋮⋮⋮|', pm(3, 3, 'vmatrix'), '3×3 の行列式（平行六面体）'),
-    { ...key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける。長押しで、行列の全部で成り立つかを調べる文 ∀A ∈ ℝ²ˣ²（…）・∃B ∈ ℝ²ˣ²（…）と、その例）', true), variants: ['\\forall A\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\exists B\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\forall A,B\\in\\mathbb{R}^{2\\times2}\\left(\\det\\left(AB\\right)=\\det A\\det B\\right)'] },
+    { ...key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける。長押しで、行列の全部で成り立つかを調べる文 ∀A ∈ ℝ²ˣ²（…）・∃B ∈ ℝ²ˣ²（…）と、その例・もう決めた A が PDP⁻¹ に等しいか）', true), variants: ['\\forall A\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\exists B\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\forall A,B\\in\\mathbb{R}^{2\\times2}\\left(\\det\\left(AB\\right)=\\det A\\det B\\right)', 'A=PDP^{-1}'] },
   ],
   [
     { ...key('det', '\\det #?', '行列式 det A（その行だけなら値が出る。長押しで、列を並べた det(a, b)・余因子行列 adj A・固有値の方程式 det(A − λI) = 0）'), variants: ['\\det\\left(#?,#?\\right)', '\\operatorname{adj}\\left(#?\\right)', '\\det\\left(A-\\lambda I\\right)=0'] },
