@@ -85,7 +85,7 @@ fn arithmetic_sample_error(error: &str) -> bool {
     // Σ の 2 つは、標本ごとに計算する ∞ までの和（文書 2 の X4）が、その点で発散する・項が実数にならない（Σ x^k/k の |x| ≥ 1）
     [
         "左極限と右極限が一致しません", "振動のため", "極限の収束を数値計算で確認できません", "積分が収束しない",
-        "Σ が収束しないようです", "Σ の項が実数の値になりません", "Σ の項が 0 に近づかない",
+        "Σ が収束しないようです", "Σ の項が実数の値になりません", "Σ の項が 0 に近づかない", "Σ の項が限りなく大きくなる",
         // ∞ までの積も同じ（文書 19 の EL11。∏ (1 + x/k²) の極限の標本）
         "Π が ∞ に発散します", "Π の項が 1 に近づかない", "Π が収束しないようです", "Π の項が実数の値になりません",
     ]
@@ -3072,6 +3072,7 @@ pub(crate) enum LimitLine {
 }
 
 pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<LimitLine, String> {
+    let _quiet = ends::Quiet::start();
     // 行列のべきの極限 lim Aⁿ は、値の行列（ふつうの式の道で描く。文書 33 の TI10）
     if Expander::new(&current(), params).matrix_tail(false, var, args.first(), body)?.is_some() {
         return Ok(LimitLine::Pointwise(Vec::new()));
@@ -6071,6 +6072,8 @@ impl<'a> Expander<'a> {
     ) -> Result<LimitForm, String> {
         use crate::{eval::Program, limit::{self, Graph}};
         mark_numeric();
+        // 標本の数を端に入れた Σ の「端が整数でないので」は、行の注にしない
+        let _quiet = ends::Quiet::start();
         let (target, side) = match args {
             [target] => (target, 0),
             [target, Expr::Num(1.0)] => (target, 1),
@@ -6081,7 +6084,8 @@ impl<'a> Expander<'a> {
         // 中身の変数は、同じ名前の定義・パラメータを隠す。入れ子の外側の変数とも区別する。
         // 近づく先に外側の極限の変数が入る（g(t) = lim_{u→t} sin u の g(x + a) を lim_{x→0} で調べる）ときも、別の名前にする
         // （同じ名前だと、点ごとの極限の中身が外側の変数を極限の変数と取り違え、lim_{x→0} sin(x) = 0 になっていた）
-        let mut local = "#limit".to_string();
+        // 番号でない文字の極限（x → 2）は別の名前: 端に x のある Σ・Π を、点ごとの和（[`ends`]）として調べる
+        let mut local = if op == "seqlim" || var == "n" || ends::counts(var, body) { "#limit" } else { "#near" }.to_string();
         while body.uses_var(&local) || target_expr.uses_var(&local) {
             local.push('#');
         }
@@ -12258,6 +12262,12 @@ impl<'a> Expander<'a> {
         let [lo, hi] = args else {
             return Err(format!("{sym} は、範囲を {sym}_{{{var}=1}}^{{10}} の形で書いてください"));
         };
+        // 端の x は外の x（$\sum_{x=1}^{x}x$ の添字とは別の文字）
+        if args.iter().any(|a| a.uses_var(var)) {
+            let own = format!("{var}′");
+            let body = body.substitute(&|n: &str| (n == var).then(|| Expr::Var(own.clone())));
+            return self.sum_or_prod(sum, &own, args, &body);
+        }
         let what = format!("{sym} の範囲");
         let range = crate::parser::Chain { exprs: vec![lo.clone(), Expr::Var(var.into()), hi.clone()], rels: vec![Rel::Le, Rel::Le], pos: vec![0; 3] };
         let shared = same_range(var, &crate::parser::Formula::Chain(range), body);
@@ -12271,7 +12281,25 @@ impl<'a> Expander<'a> {
         }
         // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
         if matches!(high, Expr::Num(v) if v == f64::INFINITY) {
-            let a = self.whole_ends(var, lo, None, &what)?.0;
+            // 中の Σ・Π の端に、この添字を使える（$\sum_{j=1}^{\infty}\sum_{k=1}^{j}$）
+            self.moving.push(var.to_string());
+            let out = self.endless_sum_or_prod(sum, var, lo, body);
+            self.moving.pop();
+            return out;
+        }
+        if let Ok(low) = &low {
+            if let Some(e) = self.ranged_ends(sum, var, low, &high, body)? {
+                return Ok(e);
+            }
+        }
+        let (a, b) = self.whole_ends(var, lo, Some(hi), &what)?;
+        self.finite_sum_or_prod(sum, var, (a, b), body)
+    }
+
+    /// 上の端が ∞ の Σ・Π（下の端は数）
+    fn endless_sum_or_prod(&mut self, sum: bool, var: &str, lo: &Expr, body: &Expr) -> Result<Expr, String> {
+        {
+            let a = self.whole_ends(var, lo, None, if sum { "Σ の範囲" } else { "Π の範囲" })?.0;
             // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）。⚙ の段があれば、書いたままの部分和
             if sum {
                 let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
@@ -12318,14 +12346,13 @@ impl<'a> Expander<'a> {
                 }
                 return self.truncated_sum(var, a, &g);
             }
-            return self.infinite_sum(var, a, body);
+            self.infinite_sum(var, a, body)
         }
-        if let Ok(low) = &low {
-            if let Some(e) = self.ranged_ends(sum, var, low, &high, body)? {
-                return Ok(e);
-            }
-        }
-        let (a, b) = self.whole_ends(var, lo, Some(hi), &what)?;
+    }
+
+    /// Σ・Π（番号は a から b まで）
+    fn finite_sum_or_prod(&mut self, sum: bool, var: &str, (a, b): (i64, i64), body: &Expr) -> Result<Expr, String> {
+        let sym = if sum { "Σ" } else { "Π" };
         if b < a {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
         }

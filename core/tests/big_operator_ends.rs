@@ -85,6 +85,8 @@ fn ends_with_coordinates() {
         ("y= @prod(k,x,3) (k+2)", "y= @prodset(k; x<=k<=3) (k+2)", [120.0, 120.0, 60.0, 60.0, 20.0, 5.0, 1.0]),
         // 両方の端: x ≤ k ≤ 2x。x = 2.7 は 3, 4, 5
         ("y= @sum(k,x,2x) k", "y= @sumset(k; x<=k<=2x) k", [0.0, 0.0, 1.0, 3.0, 9.0, 12.0, 30.0]),
+        // 添字と同じ名前の端は、外の x
+        ("y= @sum(x,1,x) x", "y= @sumset(k; 1<=k<=x) k", [0.0, 0.0, 0.0, 1.0, 3.0, 3.0, 10.0]),
         // 式の端 x² − 1
         ("y= @sum(k,0,x^2-1) 1", "y= @sumset(k; 0<=k<=x^2-1) 1", [2.0, 0.0, 0.0, 1.0, 4.0, 7.0, 16.0]),
         // 項にも x
@@ -169,6 +171,12 @@ fn ends_between_integers() {
         let r = exact(&[row]);
         assert_eq!(r.latex, want, "{row}: {:?}", r.outcome);
     }
+    // 数の端は、そう読んだことを言う。スライダーの端は、整数を通るたびに注が出たり消えたりしない
+    assert!(kind(&["@sum(k,1,2.5) k"]).unwrap().kind.contains("1 ≤ k ≤ 2.5 の整数 k"));
+    for n in [2.0, 2.5] {
+        let s = Sets::new().slider("n", n);
+        assert!(!s.read("@sum(k,1,n) k").unwrap().contains("整数"), "n = {n}");
+    }
     // スライダーが整数でない所
     for (n, want) in [(2.0, 3.0), (2.5, 3.0), (3.0, 6.0), (0.0, 0.0)] {
         assert_eq!(value_at("@sum(k,1,n) k", &[("n", n)]).unwrap(), want, "n = {n}");
@@ -234,6 +242,23 @@ fn tails_from_a_coordinate() {
     }
 }
 
+/// 入れ子の級数・重ならない 2 つの収束範囲
+#[test]
+fn nested_and_disjoint_series() {
+    // Σ_j j/3^j = 3/4、Σ_j Σ_{k≥j} 3^{−k} = Σ_k k/3^k = 3/4、Σ_{j≤3} Σ_{k≥j} 2^{−k} = 1 + 1/2 + 1/4
+    for (row, want) in [("@sum(j,1,∞) @sum(k,1,j) ((1)/(3^(j)))", 0.75), ("@sum(j,1,∞) @sum(k,j,∞) ((1)/(3^(k)))", 0.75), ("@sum(j,1,3) @sum(k,j,∞) ((1)/(2^(k)))", 1.75)] {
+        assert!((value(row) - want).abs() < 1e-9, "{row}: {}", value(row));
+    }
+    // Σ_{n∈ℤ} xⁿ は、どの x でも片側が発散する
+    match kind(&["y= @sum(n,-∞,∞) x^(n)"]) {
+        Err(e) => assert!(e.contains("発散"), "{e}"),
+        Ok(_) => assert!(values(&["y= @sum(n,-∞,∞) x^(n)"], &[-3.0, -1.0, -0.5, 0.5, 1.0, 2.0]).iter().all(|v| v.is_nan())),
+    }
+    // 終わりの無い番号と座標の上限は、違うことを言わずに断る
+    let e = kind(&["y= @sup(k∈ℤ∩[1,∞)) ((x)/(k))"]).err().unwrap();
+    assert!(e.contains("計算できません"), "{e}");
+}
+
 /// Π の恒等式を Σ と同じ所まで
 #[test]
 fn product_identities() {
@@ -256,6 +281,23 @@ fn product_identities() {
         ("@prod(k,1,n) k=n!+(n-1)(n-2)(n-3)", false),
         ("@sum(k,1,n) k=((n(n+1))/(2))", true),
         ("@sum(k,1,n) k=n^(2)", false),
+    ]);
+}
+
+/// 名前を付けた和・積の等式（$S(n)$ だけの左辺は、今までどおり定義の形）
+#[test]
+fn identities_of_named_sums() {
+    let s = Sets::new().def("S(n)= @sum(k,1,n) k").def("P(n)= @prod(k,1,n) k");
+    truths(&s, &[
+        ("S(n+1)-S(n)=n+1", true),
+        ("S(n+1)-S(n)=n", false),
+        ("P(n+1)=(n+1)P(n)", true),
+        ("P(n+1)=n P(n)", false),
+        ("P(n+1)-P(n)=n*n!", true),
+        ("P(n+2)=(n+1)(n+2)P(n)", true),
+        ("P(n+2)=(n+2)P(n)", false),
+        ("2S(m)=m(m+1)", true),
+        ("2S(m)=m^(2)", false),
     ]);
 }
 

@@ -30,7 +30,7 @@ fn vanishes(d: &Term, letters: &[String]) -> bool {
     if d.is_zero() || crate::exact::commands::expand(d).is_zero() {
         return true;
     }
-    letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
+    crate::exact::commands::expand(&crate::exact::finite_prod::common_gamma(d)).is_zero() || letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
 }
 
 /// 行にこの機能だけの書き方があるか。Δ・∇・Σ・[ ] は、ほかの機能（ラプラシアン・未定乗数・格子の漸化式・類）も使う。
@@ -76,7 +76,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
     let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
-    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) {
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) && !shifted_call(&chain.exprs[0]) {
         return Ok(Shaped::No);
     }
     // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）だけ
@@ -232,6 +232,11 @@ pub(crate) fn calls_sum(e: &Expr) -> bool {
         None
     });
     found.get()
+}
+
+/// Σ・Π で決めた関数を、番号の文字 1 つでないものに当てた $P(n+1)$（$P(n)$ の行と違って、定義の左辺でない）
+fn shifted_call(e: &Expr) -> bool {
+    matches!(e, Expr::Apply { args, .. } if !args.iter().all(|a| matches!(a, Expr::Var(_)))) && calls_sum(e)
 }
 
 /// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`

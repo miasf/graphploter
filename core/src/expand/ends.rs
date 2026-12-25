@@ -69,6 +69,26 @@ pub(crate) fn counts(var: &str, body: &Expr) -> bool {
     found.get()
 }
 
+/// 端が整数でないときの注の頭
+const BETWEEN: &str = "端が整数でないので、";
+
+/// 作ってから捨てるまでの間に付いた「端が整数でないので」の注を消す
+pub(super) struct Quiet(bool);
+
+impl Quiet {
+    pub(super) fn start() -> Quiet {
+        Quiet(super::noted(&|n| n.starts_with(BETWEEN)))
+    }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        if !self.0 {
+            super::forget_note(BETWEEN);
+        }
+    }
+}
+
 /// 端に座標の入る Σ・Π の注の終わり
 const STAIRS: &str = "階段になります";
 
@@ -198,7 +218,9 @@ impl Expander<'_> {
     /// 極限の変数（`#limit`）は、標本ごとに数を入れて足す今までの道（項の数に上限が無い）で
     fn moving_ends(&self, ends: &[&Expr]) -> bool {
         let free: Vec<String> = ends.iter().flat_map(|e| self.free_names(e, "")).collect();
-        !free.is_empty() && !free.iter().any(|n| is_argument(n) || n.starts_with("#limit")) && free.iter().all(|n| !definable(n) || n.starts_with('#') || self.moving.contains(n))
+        // 内部の名前は、動く実数と分かっているものだけ（乱数の標本の番号などは、端に使えない）
+        let own = |n: &str| ["#near", "#arg", "#int"].iter().any(|w| n.starts_with(w));
+        !free.is_empty() && free.iter().all(|n| self.moving.contains(n) || if n.starts_with('#') { own(n) } else { !definable(n) })
     }
 
     /// 座標が端に入る `Σ_{var=lo}^{hi}`（文書 36 の RG3・bg1）。端は展開した式。端が数だけなら None
@@ -215,7 +237,7 @@ impl Expander<'_> {
         let out = self.ranged_node(&shape, var, body)?;
         // 外側の添字が端なら、端はいつも整数
         if !whole && free.iter().any(|n| !n.starts_with('#') && !self.moving.contains(n)) {
-            add_note(&format!("{} は、範囲に入る整数 {var} の全部で計算。端が整数でない所も含むので、{STAIRS}", if sum { "Σ" } else { "Π" }));
+            add_note(&format!("{} は、範囲に入る整数 {} の全部で計算。端が整数でない所も含むので、{STAIRS}", if sum { "Σ" } else { "Π" }, var.trim_end_matches('′')));
         }
         Ok(Some(out))
     }
@@ -261,9 +283,13 @@ impl Expander<'_> {
         let b = hi.map(|h| self.number(h, what)).transpose()?;
         let (from, to) = (whole_end(a, true), b.map_or(f64::INFINITY, |b| whole_end(b, false)));
         let text = crate::equation::format_number;
-        if self.limit_sample_depth == 0 && !self.probing_limit && ((a - from).abs() > NEAR || b.is_some_and(|b| (b - to).abs() > NEAR)) {
+        let var = var.trim_end_matches('′');
+        // スライダーの端では書かない（動かす間に注が出たり消えたりすると、下の行の位置がずれる）
+        let mut names = Vec::new();
+        [Some(lo), hi].into_iter().flatten().for_each(|e| e.collect_vars(&mut names));
+        if names.is_empty() && self.limit_sample_depth == 0 && !self.probing_limit && ((a - from).abs() > NEAR || b.is_some_and(|b| (b - to).abs() > NEAR)) {
             let range = b.map_or_else(|| format!("{} ≤ {var}", text(a)), |b| format!("{} ≤ {var} ≤ {}", text(a), text(b)));
-            add_note(&format!("端が整数でないので、{range} の整数 {var} で計算"));
+            add_note(&format!("{BETWEEN}{range} の整数 {var} で計算"));
         }
         Ok((from as i64, to as i64))
     }

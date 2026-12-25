@@ -94,7 +94,7 @@ impl Expander<'_> {
         }
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
         if lo.infinity_sign().or(hi.infinity_sign()).is_some() {
-            return Ok(None);
+            return Err(format!("終わりの無い整数 {} の中から選ぶ最大・最小・上限・下限は、中身や端に座標があると計算できません（両方の端を決めれば計算できます）", k.trim_end_matches('′')));
         }
         let index = || Expr::Var(k.clone());
         let rel = |open: &bool| if *open { Op::Lt } else { Op::Le };

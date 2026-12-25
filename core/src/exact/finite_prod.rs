@@ -391,6 +391,52 @@ fn assemble(mut parts: Parts, syms: &[String], budget: &Budget) -> Result<Term, 
     Ok(mul(out))
 }
 
+/// 引数の差が小さい整数のガンマ関数（階乗）を、いちばん小さい引数のものにそろえる: $(n+1)!=(n+1)\,n!$。両方が決まる所では、いつも等しい
+pub(crate) fn common_gamma(t: &Term) -> Term {
+    const FAR: i64 = 20;
+    fn arguments(t: &Term, out: &mut Vec<(Term, Rat)>) {
+        match t {
+            Term::Fn(f, v) => {
+                if let (Func::Gamma, [a]) = (f, v.as_slice()) {
+                    out.push(split_const(a));
+                }
+                v.iter().for_each(|x| arguments(x, out));
+            }
+            Term::Add(v) | Term::Mul(v) => v.iter().for_each(|x| arguments(x, out)),
+            Term::Pow(b, e) => {
+                arguments(b, out);
+                arguments(e, out);
+            }
+            _ => {}
+        }
+    }
+    fn lower(t: &Term, all: &[(Term, Rat)]) -> Term {
+        let each = |v: &[Term]| v.iter().map(|x| lower(x, all)).collect::<Vec<_>>();
+        match t {
+            Term::Fn(Func::Gamma, a) if a.len() == 1 => {
+                let (s, c) = split_const(&a[0]);
+                let steps = |low: &Rat| num::as_int(&(c.clone() - low)).and_then(|m| i64::try_from(&m).ok());
+                let low = all.iter().filter(|(t, low)| *t == s && steps(low).is_some_and(|m| (0..=FAR).contains(&m))).map(|(_, low)| low).min();
+                match low.and_then(|low| steps(low).map(|m| (low, m))) {
+                    Some((low, m)) if !s.is_zero() && m > 0 => {
+                        let at = |j: i64| add(vec![s.clone(), Term::Num(low.clone() + ri(j))]);
+                        mul((0..m).map(at).chain([call(Func::Gamma, vec![at(0)])]).collect())
+                    }
+                    _ => t.clone(),
+                }
+            }
+            Term::Fn(f, v) => call(*f, each(v)),
+            Term::Add(v) => add(each(v)),
+            Term::Mul(v) => mul(each(v)),
+            Term::Pow(b, e) => pow(lower(b, all), lower(e, all)),
+            other => other.clone(),
+        }
+    }
+    let mut all = Vec::new();
+    arguments(t, &mut all);
+    if all.len() < 2 { t.clone() } else { lower(t, &all) }
+}
+
 /// 確かめのため、正の整数の引数のガンマ関数を階乗に
 fn gamma_values(t: &Term, budget: &Budget) -> Term {
     match t {
