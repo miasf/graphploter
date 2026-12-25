@@ -7354,6 +7354,8 @@
     const key = JSON.stringify(row.ranges)
     if (item.rangeRowSynced === key) return
     item.rangeRowSynced = key
+    // 写像の行の範囲を r・θ で書いたら、範囲の欄も極座標に
+    if (row.polar !== undefined && (item.conformal?.polar ?? false) !== row.polar) item.conformal = { ...item.conformal, polar: row.polar || undefined }
     for (const [name, r] of Object.entries(row.ranges)) item.ranges[name] = [...r]
   }
 
@@ -10093,7 +10095,7 @@
               // GPU を使わなかった理由（⚙ の描画の方法の欄と同じ。f32 で桁が足りない式を数える。文書 22 の RC3）
               gpuReason: it.gpuReason || null,
               // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
-              buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && offersLogic(it.latex, it.kind) ? 'ブール代数として読む' : undefined].filter(Boolean),
+              buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && offersLogic(it.latex, it.kind, it.error) ? 'ブール代数として読む' : undefined].filter(Boolean),
               // 「∫ 積分を描く」の図の行（一覧に出ない行。文書 21 の D11）
               integralView: (() => {
                 const v = integralItem(it)

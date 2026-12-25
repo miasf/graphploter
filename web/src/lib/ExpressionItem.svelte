@@ -786,7 +786,7 @@
   const rangeSliders = $derived(item.error ? (item.rangeSliders ?? null) : null)
   const sliderRangeText = $derived(rangeSliders ? rangeLabel(rangeSliders, rangeSliders.some((s) => s.step === 1)) : '')
   /** 論理式らしい行で、まだブール代数として読んでいない（RD12） */
-  const logicHint = $derived(!item.boolean && !item.param && offersLogic(item.latex, item.kind))
+  const logicHint = $derived(!item.boolean && !item.param && offersLogic(item.latex, item.kind, item.error))
   /** 底を書かない log（底 10）を使っている（説明に底を出す。Q6） */
   const logHint = $derived(!item.error && usesCommonLog(item.latex))
   /** 次元が足りなくてエラーになっているか、説明に次元を上げる案内があるなら（成分 4 つの集合。文書 26 の SN21）、必要な次元（その次元にするボタンを出す） */
