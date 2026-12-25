@@ -1354,7 +1354,7 @@ class Converter {
   /** 直前に出力したものが「値の終わり」か（| が開きか閉じかの判定に使う） */
   private afterValue(): boolean {
     const t = this.out.trimEnd()
-    return /[\w)!.]$/.test(t) || (this.bars > 0 ? /(?:[\]⦄ℝℤℕℚℂ∅ᶜ]|\{[A-Za-z]\w*\})$/.test(t) : bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
+    return /[\w)!.]$/.test(t) || (this.bars > 0 && t.endsWith("'")) || (this.bars > 0 ? /(?:[\]⦄ℝℤℕℚℂ∅ᶜ]|\{[A-Za-z]\w*\})$/.test(t) : bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
   }
 
   /**
@@ -3655,6 +3655,8 @@ class Converter {
             (several.length > 0 ? `(${several.join(',')})` : undefined) ??
             (solved ? (solved.names.length > 1 ? `(${solved.names.join(',')})` : solved.names[0]) : undefined) ??
             cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣⊆⊂⊊]/)?.[1] ??
+            // 平方の約数 \sum_{d^2\mid n}
+            (big ? undefined : cond.match(/^\s*([A-Za-z])\s*\^\(\d+\)\s*∣/)?.[1]) ??
             // 空でない部分集合を動く和 \sum_{\emptyset\ne J\subseteq S}（文書 21 の RD14。計算エンジンが部分集合を並べる）
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
@@ -7097,7 +7099,10 @@ function solvedIndices(cond: string): { names: string[]; cond: string } | null {
     // 添字の付いた文字・波括弧の名前・束縛のある式は、決めつけない
     if (/[_{}@#]/.test(s)) return null
     // gcd(m, n) = 1 の m・n は、範囲を決めない（どちらが外の文字かも、これだけでは分からない）
-    const plain = s.replace(/\babs(?=\s*\()/g, ' ').replace(/[A-Za-z]{2,}\s*\([^()]*\)/g, ' ')
+    let plain = s.replace(/\babs(?=\s*\()/g, ' ')
+    // 内側の括弧から（mod((k)-(1),4) の中の括弧は、印 ‹› にしてから名前ごと消す）
+    for (let k = 0; k < 16 && /\([^()]*\)/.test(plain); k++) plain = plain.replace(/[A-Za-z]{2,}\s*\([^()]*\)/g, ' ').replace(/\(([^()]*)\)/g, '‹$1›')
+    plain = plain.replace(/[A-Za-z]{2,}\s*‹[^]*$/, ' ')
     for (const m of plain.matchAll(/[A-Za-z]+/g)) {
       for (const c of m[0]) if (!out.includes(c)) out.push(c)
     }

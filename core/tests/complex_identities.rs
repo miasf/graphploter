@@ -225,6 +225,10 @@ fn sums_with_conditions_on_expressions() {
         (&[], "@sumset((a,b,c); a+b+c=4,a>=1,b>=1,c>=1) abc=6", "@sumset((a,b,c); a+b+c=4,a>=1,b>=1,c>=1) abc=3"),
         (&[], "@sumset((a,b); ab<=6,a>=1,b>=1) 1=14", "@sumset((a,b); ab<=6,a>=1,b>=1) 1=13"),
         (&[], "@sumset((a,b); 2a+3b=12,a>=0,b>=0) 1=3", "@sumset((a,b); 2a+3b=12,a>=0,b>=0) 1=4"),
+        (&[], "@sumset((a,b); abs(a)+abs(b)<=2) 1=13", "@sumset((a,b); abs(a)+abs(b)<=2) 1=12"),
+        (&[], "@sumset((a,b); a^(4)+b^(2)=17) 1=8", "@sumset((a,b); a^(4)+b^(2)=17) 1=4"),
+        // d² ∣ n を動く μ(d) の和は、n が平方の約数を持たないとき 1、持つとき 0
+        (&[], "@sumset(d; d^(2)∣30) mu(d)=1", "@sumset(d; d^(2)∣12) mu(d)=1"),
         (r, "r(25)=12", "r(25)=8"),
         (r, "@sum(n,0,25) r(n)=81", "@sum(n,0,25) r(n)=80"),
         (&["f(n)=@sumset(z; z∈ℤ @gauss(i) , abs(z)<=n) 1"], "f(2)=13", "f(2)=12"),

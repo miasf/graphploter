@@ -24,6 +24,12 @@ pub(super) fn is_tail(e: &Expr) -> bool {
     part(e).is_some()
 }
 
+/// 残る文字（座標か定義の引数）が実数なら、式にできるか
+pub(super) fn closable(e: &Expr, defs: &Defs, params: &Params) -> bool {
+    let named = e.substitute(&|v: &str| super::is_argument(v).then(|| Expr::Var("x".into())));
+    !super::has(&closed(&named, defs, params), &is_tail)
+}
+
 /// 節を、計算できたものだけ式に
 pub(super) fn closed(e: &Expr, defs: &Defs, params: &Params) -> Expr {
     let whole = |a: &Expr, b: &Expr| match (part(a)?, b) {

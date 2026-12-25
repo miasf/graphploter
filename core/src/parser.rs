@@ -5298,7 +5298,12 @@ fn positive_divisors(f: &Formula) -> Formula {
     }
     let positive = |f: &Formula| {
         let (first, d) = pair(f)?;
-        let one = Formula::Chain(Chain { exprs: vec![Expr::Num(1.0), d.clone()], rels: vec![Rel::Le], pos: vec![0, 0] });
+        // d² ∣ n は、d が 1 以上
+        let base = match d {
+            Expr::Bin(BinOp::Pow, v, k) if matches!((&**v, &**k), (Expr::Var(_), Expr::Num(k)) if *k >= 1.0 && k.fract() == 0.0) => v,
+            d => d,
+        };
+        let one = Formula::Chain(Chain { exprs: vec![Expr::Num(1.0), base.clone()], rels: vec![Rel::Le], pos: vec![0, 0] });
         Some(Formula::And(vec![first.clone(), one]))
     };
     let whole = positive(f).or_else(|| match f {

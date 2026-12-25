@@ -3160,7 +3160,6 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     }
     let defs = current();
     let mut x = Expander::new(&defs, params);
-    let told = NOTES.with(|n| n.borrow().iter().any(|n| n == tails::NOTE));
     let out = match x.val(e)? {
         Val::S(s) => s,
         Val::Fn { arity, body } => x.at_coordinates(e, arity, &body).ok_or_else(|| fn_as_value_error(e))?,
@@ -3172,8 +3171,8 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
         return Ok(out);
     }
     let out = tails::closed(&out, &defs, params);
-    if !told && !has(&out, &tails::is_tail) {
-        NOTES.with(|n| n.borrow_mut().retain(|n| n != tails::NOTE));
+    if has(&out, &tails::is_tail) {
+        add_note(tails::NOTE);
     }
     Ok(out)
 }
@@ -5273,7 +5272,15 @@ impl<'a> Expander<'a> {
                 let (mut l, mut h) = (vec![f64::NEG_INFINITY; n], vec![f64::INFINITY; n]);
                 for _ in 0..=n {
                     for (k, v) in vars.iter().enumerate() {
-                        for Lit { l: a, op, r: b } in c {
+                        for lit @ Lit { l: a, op, r: b } in c {
+                            // d² ∣ N なら d ≤ √|N|
+                            if let Some((whole, _, power)) = lattice::power_divisor(lit).filter(|(whole, name, _)| name == v && !vars.iter().any(|w| whole.uses_var(w))) {
+                                let e = self.scalar(whole)?;
+                                if let Some(x) = self.const_value(&e, what).ok().filter(|x| *x != 0.0) {
+                                    h[k] = h[k].min((x.abs().powf(1.0 / power) + 1e-6).floor());
+                                }
+                                continue;
+                            }
                             // isprime(v) = 1 なら v ≥ 2（素数の上の Σ・Π は、下の端を書かなくてよい。文書 19 の EL14）
                             if prime_literal(a, *op, b, v) {
                                 l[k] = l[k].max(2.0);
@@ -7224,7 +7231,10 @@ impl<'a> Expander<'a> {
             // 確かめられないときは、理由を言う今までの道へ
             return Ok((out[0].re.is_finite() && out[0].im.is_finite()).then(|| complex_constant(out[0])));
         }
-        add_note(tails::NOTE);
+        // 残る文字が定義の引数なら、座標が入ってから式になる（[`tails`]）。近似の注は、式にならないと分かったときだけ
+        if !tails::closable(&whole, self.defs, self.params) {
+            add_note(tails::NOTE);
+        }
         Ok(Some(whole))
     }
 
@@ -10672,6 +10682,17 @@ impl<'a> Expander<'a> {
                 at += 1;
             }
         }
+        // 0 の特異点が −3.9e−31 と出ないように、経路の大きさに比べて桁落ちの分しか無い成分は 0
+        let clean = |z: &mut C| {
+            for v in [&mut z.re, &mut z.im] {
+                if v.abs() <= 1e-13 * size {
+                    *v = 0.0;
+                }
+            }
+        };
+        let (mut marks, mut theorem) = (marks, theorem);
+        marks.iter_mut().for_each(|m| clean(&mut m.s.z));
+        theorem.iter_mut().for_each(|t| t.rows.iter_mut().for_each(|r| clean(&mut r.at)));
         Some(contour::Report { closed, path, partial, marks, value: v, theorem })
     }
 

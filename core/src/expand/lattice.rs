@@ -90,6 +90,74 @@ fn inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     Some(m.into_iter().map(|r| r[n..].to_vec()).collect())
 }
 
+/// $v^k\mid N$（`mod(N, v^k) = 0`）の (N, v, k)
+pub(super) fn power_divisor(l: &Lit) -> Option<(&Expr, &str, f64)> {
+    let (Expr::Call(Func::Mod, a), Op::Eq, Expr::Num(0.0)) = (&l.l, l.op, &l.r) else { return None };
+    let [whole, Expr::Bin(BinOp::Pow, v, k)] = a.as_slice() else { return None };
+    match (&**v, &**k) {
+        (Expr::Var(v), Expr::Num(k)) if *k >= 1.0 && k.fract() == 0.0 && !whole.uses_var(v) => Some((whole, v, *k)),
+        _ => None,
+    }
+}
+
+/// 添字 1 つずつの、0 から離れるほど増える項の和 $\lvert a\rvert+\lvert b\rvert\le2$・$a^4+b^2=n$ の、添字ごとの範囲
+fn separate(x: &mut Expander, vars: &[String], g: &Expr, r: &Expr) -> Option<Vec<(f64, f64)>> {
+    const MOST: f64 = 1e9;
+    fn terms<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+        match e {
+            Expr::Bin(BinOp::Add, a, b) => [a, b].into_iter().for_each(|e| terms(e, out)),
+            e => out.push(e),
+        }
+    }
+    // |v|・v² か、その自然数のべき・0 より大きい数の倍
+    fn grows(e: &Expr, v: &str) -> bool {
+        match e {
+            Expr::Call(Func::Abs, a) => matches!(a.as_slice(), [Expr::Var(n)] if n == v),
+            Expr::Bin(BinOp::Pow, a, k) => matches!(**k, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0 && (grows(a, v) || k % 2.0 == 0.0 && matches!(&**a, Expr::Var(n) if n == v))),
+            Expr::Bin(BinOp::Mul, c, a) => matches!(**c, Expr::Num(c) if c > 0.0) && grows(a, v),
+            _ => false,
+        }
+    }
+    if vars.iter().any(|v| r.uses_var(v)) {
+        return None;
+    }
+    let r = x.scalar(r).ok()?;
+    let r = x.const_value(&r, "Σ・Π の条件").ok()?;
+    let mut parts = Vec::new();
+    terms(g, &mut parts);
+    let mut out = vec![None; vars.len()];
+    for p in parts {
+        let k = vars.iter().position(|v| p.uses_var(v))?;
+        if !grows(p, &vars[k]) || out[k].is_some() {
+            return None;
+        }
+        let e = x.scalar(p).ok()?;
+        let f = crate::eval::Program::compile_with(&e, &[&vars[k]], x.params).ok()?;
+        let holds = |t: f64| {
+            let mut o = [C::new(0.0, 0.0)];
+            f.eval_batch(&[&[t]], &mut o);
+            o[0].re <= r + 1e-9 * (1.0 + r.abs())
+        };
+        if !holds(0.0) {
+            return Some(vec![(0.0, -1.0); vars.len()]);
+        }
+        let mut top = 1.0;
+        while holds(top) {
+            top *= 2.0;
+            if top > MOST {
+                return None;
+            }
+        }
+        let mut low = 0.0;
+        while top - low > 1.0 {
+            let m = ((top + low) / 2.0f64).floor();
+            if holds(m) { low = m } else { top = m }
+        }
+        out[k] = Some((-low, low));
+    }
+    out.into_iter().collect()
+}
+
 /// 条件の 1 かたまりから決まる、添字ごとの範囲
 pub(super) fn ranges(x: &mut Expander, vars: &[String], clause: &[Lit]) -> Option<Vec<(f64, f64)>> {
     clause.iter().find_map(|lit| {
@@ -98,7 +166,7 @@ pub(super) fn ranges(x: &mut Expander, vars: &[String], clause: &[Lit]) -> Optio
             Op::Eq => vec![(&lit.l, &lit.r), (&lit.r, &lit.l)],
             Op::Ne => Vec::new(),
         };
-        sides.into_iter().find_map(|(g, r)| within(x, vars, g, r))
+        sides.into_iter().find_map(|(g, r)| within(x, vars, g, r).or_else(|| separate(x, vars, g, r)))
     })
 }
 
@@ -279,6 +347,14 @@ pub(super) fn moving(x: &mut Expander, vars: &[String], lits: &[Lit]) -> (Vec<Ve
         }
     }
     for l in lits {
+        if let Some((n, v, k)) = power_divisor(l) {
+            if let Some(i) = vars.iter().position(|w| w == v).filter(|_| !vars.iter().any(|v| n.uses_var(v))) {
+                let size = Expr::Call(Func::Abs, vec![n.clone()]);
+                out[i].push(Lit { l: Expr::Var(v.into()), op: Op::Le, r: bin(BinOp::Add, bin(BinOp::Pow, size, num(1.0 / k)), num(1e-6)) });
+                whole.push(n.clone());
+            }
+            continue;
+        }
         let sides = match l.op {
             Op::Le | Op::Lt => vec![(&l.l, &l.r)],
             Op::Eq => vec![(&l.l, &l.r), (&l.r, &l.l)],

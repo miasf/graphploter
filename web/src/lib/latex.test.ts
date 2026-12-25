@@ -2451,6 +2451,8 @@ for (const [src, want] of [
   [String.raw`\{a+b\sqrt{-2}\mid a,b\in\mathbb{Z},|a+b\sqrt{-2}|\le2\}`, '⦃a+bsqrt(2)i∣a,b∈ℤ,abs(a+bsqrt(2)i)<=2⦄'],
 ]) check(`格子の点の集合 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 
+check("導関数の絶対値", latexToText("|z'|=1").replace(/ /g, ''), "abs(z')=1")
+check("導関数の絶対値の積", latexToText("|f'(x)||g'|").replace(/ /g, ''), "abs(f'(x))abs(g')")
 // Σ・Π の下の、式の値の条件（前は「添字を書いてください」の誤り）。反対の辺の n は外の文字
 for (const [src, want] of [
   [String.raw`\sum_{a^2+b^2=n}1`, '@sumset((a,b);a^(2)+b^(2)=n)1'],
@@ -2465,6 +2467,9 @@ for (const [src, want] of [
   [String.raw`\sum_{z^4=1}z`, '@sumset(z;z^(4)=1)z'],
   [String.raw`\sum_{\gcd(m,n)=1,\,1\le m\le n}m`, '@sumset(m;gcd(m,n)=1,1<=m<=n)m'],
   [String.raw`\sum_{a+b=5,\,1\le a<b}ab`, '@sumset((a,b);a+b=5,1<=a<b)ab'],
+  [String.raw`\sum_{d^2\mid n}\mu(d)`, '@sumset(d;d^(2)∣n)mu(d)'],
+  [String.raw`\sum_{|a|+|b|\le2}1`, '@sumset((a,b);abs(a)+abs(b)<=2)1'],
+  [String.raw`\sum_{k\equiv1\pmod4,\,1\le k\le20}k`, '@sumset(k;mod((k)-(1),4)=0,1<=k<=20)k'],
   // 今までの読み
   [String.raw`\sum_{1\le m\le n,\gcd(m,n)=1}m`, '@sumset(m;1<=m<=n,gcd(m,n)=1)m'],
   [String.raw`\sum_{1\le i<j\le4}ij`, '@sumset(i;1<=i<j<=4)ij'],
