@@ -24,6 +24,7 @@ pub(crate) mod laws;
 pub(crate) mod maps;
 pub(crate) mod relations;
 pub(crate) mod short;
+pub(crate) mod solved;
 pub(crate) mod spaces;
 
 use laws::Found;
@@ -119,8 +120,8 @@ pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
     let quiet = Row { draw: row.draw && row.settings.text("draw") != Some("none"), ..*row };
     let row = if s.shape == Shape::Algebra { row } else { &quiet };
     let shown = crate::generic::shown(k);
-    let name = pretty_name(shown);
-    let made = match s.shape {
+    let name = if k == crate::algebra::NAMELESS { nameless_text(s) } else { pretty_name(shown) };
+    let mut made = match s.shape {
         Shape::Algebra => {
             if s.ops.len() != 2 || !s.ops.contains_key(&Role::Or) {
                 return Ok(None);
@@ -143,8 +144,16 @@ pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
         Shape::Action => maps::action(row, k, s, &name)?,
         Shape::Linear => crate::space::custom::scene(s, &name, row.params)?,
     };
-    mark_def_line(shown, None);
+    if k != crate::algebra::NAMELESS {
+        mark_def_line(shown, None);
+    }
     crate::algebra::note_algebra(k);
+    // 自分で決めた演算の内部の記号（文書 43）を、書いた形に
+    let written = |t: &mut String| *t = crate::operations::shown(t);
+    written(&mut made.kind);
+    made.notes.iter_mut().for_each(written);
+    made.labels.iter_mut().for_each(|l| written(&mut l.text));
+    made.actions.iter_mut().for_each(|a| written(&mut a.label));
     Ok(Some(made))
 }
 
@@ -159,17 +168,37 @@ fn holds(found: &[Found], names: &[&str]) -> bool {
     names.iter().all(|n| found.iter().any(|f| f.name == *n && f.out.holds()))
 }
 
+/// 名前の無い行の、見せる名前 (ℝ, ⋆)
+fn nameless_text(s: &Source) -> String {
+    let set = s.carrier.as_ref().map_or(String::new(), |c| solved::set_shown(&c.text));
+    let sign = |r: Role| s.ops.get(&r).map(|_| crate::operations::shown(&if r == Role::And { crate::algebra::eval::single_sign(s) } else { '·' }.to_string()));
+    format!("({})", [Some(set), sign(Role::And), sign(Role::Or)].into_iter().flatten().collect::<Vec<_>>().join(", "))
+}
+
+/// 成り立つ法則で決まる名前（群になるときだけ。まだ決まらない法則があれば「構造」）
+fn group_name(found: &[Found]) -> &'static str {
+    match (holds(found, &["閉じている", "結合", "単位元", "逆元"]), holds(found, &["交換"])) {
+        (true, true) => "可換群",
+        (true, false) => "群",
+        _ => "構造",
+    }
+}
+
+fn ring_name(found: &[Found]) -> &'static str {
+    match (holds(found, laws::RING), holds(found, &["積の交換"]), holds(found, &["0 以外の逆元"])) {
+        (true, true, true) => "体",
+        (true, true, false) => "可換環",
+        (true, false, _) => "環",
+        _ => "構造",
+    }
+}
+
 /// 演算 1 つの構造（有限）
 fn single(row: &Row, k: &str, s: &Source, name: &str, o: Opened) -> Result<Scene, String> {
     let sign = crate::algebra::eval::single_sign(s);
     let given = given(k, "単位元", &s.zero, &o, row.params)?;
     let found = laws::operation(&o, 0, sign, "", given);
-    let group = holds(&found, &["閉じている", "結合", "単位元", "逆元"]);
-    let what = match (group, holds(&found, &["交換"])) {
-        (true, true) => "可換群",
-        (true, false) => "群",
-        _ => "構造",
-    };
+    let what = group_name(&found);
     let mut out = Scene::new(format!("{what} {name}（元 {} 個）", o.n));
     tell(&mut out, &found);
     if row.draw {
@@ -198,13 +227,7 @@ fn ring(row: &Row, k: &str, s: &Source, name: &str, o: Opened) -> Result<Scene, 
     let zero = given(k, "0", &s.zero, &o, row.params)?;
     let one = given(k, "1", &s.one, &o, row.params)?;
     let found = laws::ring(&o, signs, zero, one);
-    let ring = holds(&found, laws::RING);
-    let what = match (ring, holds(&found, &["積の交換"]), holds(&found, &["0 以外の逆元"])) {
-        (true, true, true) => "体",
-        (true, true, false) => "可換環",
-        (true, false, _) => "環",
-        _ => "構造",
-    };
+    let what = ring_name(&found);
     let mut out = Scene::new(format!("{what} {name}（元 {} 個、演算 2 つ）", o.n));
     tell(&mut out, &found);
     if row.draw {
@@ -215,9 +238,11 @@ fn ring(row: &Row, k: &str, s: &Source, name: &str, o: Opened) -> Result<Scene, 
 
 /// 台が無限の、演算の構造
 fn endless(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene, String> {
-    let mut out = Scene::new(format!("構造 {name}（元は無限個）"));
-    let found = laws::endless(k, s, row.params);
+    let (found, notes) = laws::endless(k, s, row.params);
+    let what = if s.shape == Shape::Two { ring_name(&found) } else { group_name(&found) };
+    let mut out = Scene::new(format!("{what} {name}（元は無限個）"));
     tell(&mut out, &found);
+    notes.iter().for_each(|n| out.note(n));
     if found.iter().all(|f| f.out.holds()) {
         out.note("どの法則も、式の計算で全部の元について決まりました");
     }

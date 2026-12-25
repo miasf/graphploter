@@ -105,6 +105,7 @@
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { axiomNames } from './lib/axiomRows'
+  import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
   import { exteriorContext, exteriorNames } from './lib/exteriorRows'
@@ -3407,6 +3408,35 @@
   }
 
   /**
+   * 値の名前を、上の行がもう決めている行 I = 1/6（上に I = ∫…。文書 42 の ST10）: 2 つ目の定義でなく、等式として判定する。
+   * 両方とも数だけの行（a = 3 と a = 4）は、スライダーの書き間違いなので、前と同じ誤りのまま。行の id → 名前
+   */
+  const repeatedParams = $derived.by(() => {
+    const out = new Map<number, string>()
+    const seen = new Map<string, boolean>()
+    for (const it of items) {
+      if (isAux(it)) continue
+      // 数だけの式 I = 1/6 は、まだ計算していないとスライダーの行と分からない。上の行が決めた名前なら、左辺の名前で見る
+      const name = it.param?.name ?? pendingParamName(it) ?? leftName(engineTextOf(it.latex, it.view), seen)
+      if (name === undefined) continue
+      const plain = isPlainNumberRow(it.latex)
+      const above = seen.get(name)
+      if (above === undefined) seen.set(name, plain)
+      else if (!(above && plain)) out.set(it.id, name)
+    }
+    return out
+  })
+  let hadRepeated = new Map<number, string>()
+  $effect(() => {
+    const now = repeatedParams
+    untrack(() => {
+      // 上の行が消えた・名前が変わった: 読み方が変わる行だけを計算し直す
+      for (const it of items) if (now.get(it.id) !== hadRepeated.get(it.id)) schedule(it, 0)
+      hadRepeated = now
+    })
+  })
+
+  /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
    * 数列の行（a_1 = 1 と a_{n+1} = 2a_n）は同じ名前で何行も書くので入れない。パラメータは別に誤りにしている
@@ -4482,6 +4512,7 @@
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
+      if (repeatedParams.has(item.id)) source = asEquality(source)
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(

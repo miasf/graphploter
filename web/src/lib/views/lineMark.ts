@@ -43,7 +43,7 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || LIMIT.test(bare) || POWER.test(set) || /^(?:[^=()]*=)?\(\( /.test(set) || set.replace(/\s+/g, '') !== bare
 }
 
 /** 向きを入れる微分 D_{\mathbf v} f・D_{(1,2)} f の行か（文書 41 の D5） */

@@ -65,6 +65,29 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
+      label: '1 つの数を除くだけで、群になる — x ⋆ y = x + y + xy の「打ち消す相手」を式で出す。−1 にだけ相手がいない。曲線は x ⋆ y = 0、つまり打ち消し合う 2 つの数。x = −1 の所だけ、曲線が通らない',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-6, 4, -6, 4] },
+      items: [
+        { latex: String.raw`x\star y=x+y+xy` },
+        { latex: String.raw`\left(\mathbb{R},\star\right)` },
+        { latex: String.raw`\left(\mathbb{R}\setminus\left\{-1\right\},\star\right)` },
+        { latex: String.raw`x\star y=0`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '光の速さを超えない足し算 — 速さどうしを、光の速さを 1 とする決まりで足す。0.9 と 0.9 を足しても 1 に届かない。−1 と 1 の間の数は、この足し算で群になる。v を動かすと、曲線の両端は (−1, −1) と (1, 1) から離れない',
+      flat: true,
+      view: { dims: 3, half: 1.5, xy: [-1.5, 1.5, -1.5, 1.5] },
+      items: [
+        knob('v', 0.5, -0.95, 0.95, 0.05),
+        { latex: String.raw`x\oplus y=\frac{x+y}{1+xy}` },
+        { latex: String.raw`M=\left(\left(-1,1\right),\oplus\right)` },
+        { latex: String.raw`y=x\oplus v\left\{-1<x<1\right\}`, options: { color: BLUE } },
+        { latex: String.raw`0.9\oplus0.9` },
+      ],
+    },
+    {
       label: '拡大してからずらす、を 1 つのかけ算に — (a, b) は「a 倍して b ずらす」。2 つを続けた動きも同じ形になるので、組どうしの ⋆ が決まる。順番を変えると着く所が違うのに、3 つ続けたときのかっこは要らない',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 10, -1, 11] },

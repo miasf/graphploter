@@ -6,7 +6,8 @@ const SIGN = String.raw`([⋆⊞⊠⋄⊖⊗⊓⊔•⊛⊕⊙△∘⊘]|\{[A-Za
 const INDEXED = String.raw`([-+*×/])_\((\w+)\)`
 const TYPED = new RegExp(String.raw`^@op\((?:${SIGN}|${INDEXED});`)
 const INFIX = new RegExp(String.raw`^(${OPERAND})\s*(?:${SIGN}|${INDEXED})\s*(${OPERAND})\s*=(.*)$`, 's')
-const PREFIX = new RegExp(String.raw`^${SIGN}\s*\(([a-z]),\s*([a-z])\)\s*=(.*)$`, 's')
+/** ⋆(x,y)=…。{Cov}(X,Y)=… は、ふつうの関数の定義 */
+const PREFIX = new RegExp(String.raw`^(?!\{)${SIGN}\s*\(([a-z]),\s*([a-z])\)\s*=(.*)$`, 's')
 /** 宣言が無くても意味のある記号。∀ の行は宣言でなく文、大文字の行は集合・行列の等式 */
 const MEANING = new Set(['⊗', '•', '⊛', '⊕', '⊙', '△', '∘'])
 

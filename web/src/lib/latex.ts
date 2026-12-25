@@ -10050,8 +10050,14 @@ function setRowParts(text: string): { head: string; body: string } | null {
  * 計算エンジン（set_power.rs）が直積 A×A と読む。行列・数の 2 乗なら、印が無いのと同じ
  */
 function markPowers(text: string): string {
-  return text.replace(/(^|[=≠]|abs\(|#\()(\s*(?:[A-Z](?:_?\d+)?|\{cal_[A-Z]\}))\^\(([2-9])\)(?=\s*(?:$|[=≠)]))/g, '$1$2^( $3)')
+  return markInterval(text).replace(/(^|[=≠]|abs\(|#\()(\s*(?:[A-Z](?:_?\d+)?|\{cal_[A-Z]\}))\^\(([2-9])\)(?=\s*(?:$|[=≠)]))/g, '$1$2^( $3)')
 }
+
+/** 台が開区間の構造の行 M=((-1,1),⋆)（2 つ目が演算の記号だけ） */
+const OPEN_CARRIER = /^((?:[^=()]{1,20}=)?\()\(([^(),;∞]+,[^(),;∞]+)\)(?=,[-+*×⋆⊞⊠⋄⊖⊗⊓⊔•⊛⊕⊙△∘⊘](?:_\(\w+\))?[,)])/
+
+/** 開区間の台に空白の印を付ける。印の無い (0,1) を、計算エンジンは波括弧 {0,1} と読む（保存した行の字がそうなっている） */
+const markInterval = (text: string) => text.replace(OPEN_CARRIER, '$1( $2)')
 
 /** 区間・有限集合の冪 [0,1]^(2)・⦃0,1⦄^(3) */
 const POWERED = /^([[(⦃].*[\])⦄])\s*\^\(([1-9])\)$/s

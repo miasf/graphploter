@@ -255,7 +255,8 @@ fn left_side(text: &str) -> Option<(Key, String, Option<String>)> {
     let t = text.trim();
     let cs: Vec<char> = t.chars().collect();
     // ⋆(x,y)=…
-    if let Some((key, end)) = sign_at(&cs, 0) {
+    // {Cov}(X,Y)=… は、ふつうの関数の定義
+    if let Some((key, end)) = sign_at(&cs, 0).filter(|(k, _)| k.first() != '{') {
         let rest: String = cs[end..].iter().collect();
         let [a, b] = &operand(&rest)?[..] else { return None };
         return Some((key, a.clone(), Some(b.clone())));
