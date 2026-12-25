@@ -161,6 +161,22 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx`, options: { color: BLUE } },
       ],
     },
+    // 文書 41 の CG9（波の掛かった広義積分）
+    {
+      label: '【広義積分】山がずっと続くと、合計は無限大 — |sin x| の山を、先へ行くほど e⁻ᵃˣ 倍に低くする。a が少しでもあれば合計は決まり、0 にしたとたんに +∞（a を ▶）',
+      flat: true,
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 8, xy: [-1.5, 21, -0.6, 3.6] },
+      items: [
+        { latex: 'a=0.2', param: 'a', options: slider(0, 1, 0.05) },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x\ge0,0\le y\le e^{-ax}\left|\sin x\right|\right\}`, options: { color: BLUE } },
+        { latex: String.raw`y=\int_0^xe^{-at}\left|\sin t\right|\,dt\left\{x\ge0\right\}`, options: { color: ORANGE } },
+        // a = 0 では極限のパネルが開くので、値の行は最後（ほかの行が動かないように）
+        { latex: String.raw`\int_0^{\infty}e^{-ax}\left|\sin x\right|\,dx=\infty`, options: { color: RED } },
+        { latex: String.raw`\int_0^{\infty}e^{-ax}\left|\sin x\right|\,dx`, options: { color: BLUE } },
+      ],
+    },
     // 文書 41 の CG4（とびとびの積分・分数階の微分）
     {
       label: '【とびとびの積分】点を詰めると、階段の面積がふつうの積分に近づく — 間が 1/m の点だけで足すと m = 1 で 7、詰めるほど本当の面積 16/3 へ下がっていく（m を ▶）',

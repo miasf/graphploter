@@ -54,4 +54,20 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
       { latex: R`J\left(L\left(p\right)\right)\left(x\right)=p\left(x\right)-p\left(0\right)`, options: { color: GREEN } },
     ],
   },
+  // 2 変数の関数の汎関数（文書 41 の CG9）
+  {
+    label: '張った膜は、いちばんむだの無い形で落ち着く — ふくらみ s を付けると、傾きの 2 乗を集めた J が増える。J がいちばん小さい s = 0 でだけ、δJ/δu が 0 になる（s を ▶）',
+    openFolder: true,
+    play: 's',
+    view: { dims: 3, half: 1.3, xy: [-0.3, 1.3, -0.3, 1.3] },
+    items: [
+      knob('s', 0.8, -1, 1, 0.1),
+      { latex: R`u\left(x,y\right)=x^2-y^2+s\sin\left(\pi x\right)\sin\left(\pi y\right)`, options: { visible: false } },
+      { latex: R`z=u\left(x,y\right)\left\{0\le x\le1,0\le y\le1\right\}`, options: { color: BLUE } },
+      { latex: R`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { visible: false } },
+      { latex: R`J\left(u\right)`, options: { color: BLUE } },
+      { latex: R`\frac{\delta J}{\delta u}=0`, options: { color: RED } },
+      { latex: R`\frac{\delta J}{\delta u}=-2\Delta u`, options: { color: GRAY } },
+    ],
+  },
 ]

@@ -239,11 +239,13 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動・道に沿った積分）',
+    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動（2 つなら相関も）・道に沿った積分とその分布）',
     variants: [
       { label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布）' },
       { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
       { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
+      { label: '(W,B)∼Brown(ρ)', insert: '\\left(W_t,B_t\\right)\\sim\\operatorname{Brown}\\left(0.5\\right)', ja: '2 つのブラウン運動: 相関 ρ（dW dB = ρ dt）。ρ を書かない W_t,B_t∼Brown なら独立' },
+      { label: '∫₀^∞∼N', insert: '\\int_{0}^{\\infty}e^{-t}\\,dW_t\\sim N\\left(0,\\frac{1}{2}\\right)', ja: '道に沿った積分の分布: 平均と分散（∫f² dt）が合う正規分布か' },
       { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
       { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
       { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
@@ -440,7 +442,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻・足し算の成り立たない集合関数',
+    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻・平面の密度と直積 μ×ν・足し算の成り立たない集合関数',
     variants: [
       { label: 'λ(A)', insert: '\\lambda\\left(#?\\right)', ja: '長さ・面積・体積（ルベーグ測度）' },
       { label: '#(A)', insert: '\\#\\left(#?\\right)', ja: '元の個数' },
@@ -454,6 +456,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'ν⁺(A)', insert: '\\nu^+\\left(#?\\right)', ja: '符号つき測度の、正の部分だけの大きさ' },
       { label: 'ν⁻(A)', insert: '\\nu^-\\left(#?\\right)', ja: '符号つき測度の、負の部分だけの大きさ' },
       { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
+      { label: 'μ(A)=∬x+y', insert: '\\mu\\left(A\\right)=\\int_A\\left(x+y\\right)\\,dA', ja: '場所ごとの濃さ x+y で量る、平面の測度の行（点の重みは +3δ_{(1,1)}(A)）' },
+      { label: '(μ×ν)(A)', insert: '\\left(\\mu\\times\\nu\\right)\\left(#?\\right)', ja: '直積測度: 横を μ、縦を ν で量る（A は [0,1]×[0,2] のような平面の集合。μ・ν は、ほかの行で決めた測度）' },
       { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
       { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
     ],
@@ -490,13 +494,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・密度 dν/dμ・≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合・ショケ積分 (C)∫・上限と最小の積分 (S)∫）',
+    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで μ(dx)・くり返しの積分 ∫∫f dμ dν・密度 dν/dμ・≪・̸≪・⊥・L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合・ショケ積分 (C)∫・上限と最小の積分 (S)∫）',
     variants: [
       { label: '∫f μ(dx)', insert: '\\int_{#?}#?\\,\\mu\\left(dx\\right)', ja: '測度での積分の、積む文字を後ろに書く形' },
       { label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層 {f ≥ t} の大きさ ν を、高さの順に足す（ν は、足し算の成り立たない集合関数でよい）' },
       { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、いちばん大きい値' },
       { label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（ν ≪ μ のとき。ν・μ は、ほかの行で決めた測度）' },
       { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
+      { label: 'ν̸≪μ', insert: '\\nu\\not\\ll\\mu', ja: '絶対連続でない: μ で 0 なのに、ν で 0 でない集合があるか' },
+      { label: '∫∫f dμdν', insert: '\\int_{#?}\\int_{#?}#?\\,d\\mu\\left(x\\right)\\,d\\nu\\left(y\\right)', ja: 'くり返しの積分: 内側を μ、外側を ν で、書いた順に積む（順番を替えた式と = で結ぶと、替えてよいかを調べる）' },
       { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
       { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
       { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
