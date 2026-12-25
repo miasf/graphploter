@@ -404,12 +404,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Aᶜ', '#@^{c}', '補集合'),
         // 終わりの無い番号と、集合の漸化式（文書 26 の SN17）は長押し
         {
-          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]）'),
-          variants: ['\\bigcup_{n=1}^{\\infty}#?', 'D_n=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'C_0=\\left[0,1\\right]', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
+          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・添字の集合を動く ⋃_{i∈I}・集合の集まりの和 ⋃𝒜・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]）'),
+          variants: ['\\bigcup_{n=1}^{\\infty}#?', '\\bigcup_{i\\in I}#?', '\\bigcup\\mathcal{A}', 'D_n=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'C_0=\\left[0,1\\right]', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
         },
         {
-          ...key('⋂', '\\bigcap_{k=1}^{#?}#?', '添字で並べた共通部分 ⋂_{k=1}^{n}（長押しで、終わりの無い ⋂_{n=1}^{∞}・集合の上極限 limsup Aₙ と下極限 liminf Aₙ の、定義どおりの形 ⋂⋃・⋃⋂）'),
-          variants: ['\\bigcap_{n=1}^{\\infty}#?', '\\bigcap_{n=1}^{\\infty}\\bigcup_{k=n}^{\\infty}A_k', '\\bigcup_{n=1}^{\\infty}\\bigcap_{k=n}^{\\infty}A_k'],
+          ...key('⋂', '\\bigcap_{k=1}^{#?}#?', '添字で並べた共通部分 ⋂_{k=1}^{n}（長押しで、終わりの無い ⋂_{n=1}^{∞}・集合の上極限 limsup Aₙ と下極限 liminf Aₙ の、定義どおりの形 ⋂⋃・⋃⋂・短い形・添字の集合を動く ⋂_{i∈I}・互いに素な族の文）'),
+          variants: ['\\bigcap_{n=1}^{\\infty}#?', '\\bigcap_{n=1}^{\\infty}\\bigcup_{k=n}^{\\infty}A_k', '\\bigcup_{n=1}^{\\infty}\\bigcap_{k=n}^{\\infty}A_k', '\\bigcap_{i\\in I}#?', '\\limsup A_n', '\\liminf A_n', 'i\\ne j\\Rightarrow A_i\\cap A_j=\\varnothing'],
         },
       ],
       [
@@ -421,7 +421,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         // 集合の包含と指示関数（文書 21 の RD14）
         {
           ...key('⊆', '\\subseteq', '部分集合（等しくてもよい。A ⊆ B の行は真偽を確かめる。長押しで ⊂（⊆ と同じ）・⊊ 真部分集合・⊈ 部分集合でない・⊇ 含む・冪集合 𝒫(A)・その個数・条件に合う部分集合 {X ⊆ A | …}）'),
-          variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq', '\\mathcal{P}\\left(#?\\right)', '\\left|\\mathcal{P}\\left(#?\\right)\\right|', '\\left\\{X\\subseteq#?\\mid#?\\right\\}'],
+          variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq', '\\mathcal{P}\\left(#?\\right)', '\\left|\\mathcal{P}\\left(#?\\right)\\right|', '\\left\\{X\\subseteq#?\\mid#?\\right\\}', '\\left\\{f\\mid f\\colon #?\\to #?\\right\\}'],
         },
         // 指示関数の値（文書 23 の ST1）: 引数つき 𝟙_A(x)。添字は集合の名前・区間 [0, 1)・集合の式。長押しで条件の添字 𝟙_{x>0}（引数なし）
         {
@@ -429,7 +429,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\mathbb{1}_{#?}'],
         },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
-        { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax・台 supp f・像の等式 f([0, 2]) = [0, 4]）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{supp}#?', 'f\\left(\\left[#?,#?\\right]\\right)=\\left[#?,#?\\right]'] },
+        { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax・台 supp f・像の等式 f([0, 2]) = [0, 4]・決まりを別の行に書く宣言 f: X → Y・制限 f|_A）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{supp}#?', 'f\\left(\\left[#?,#?\\right]\\right)=\\left[#?,#?\\right]', 'f\\colon #?\\to #?', 'f|_{#?}'] },
         { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
       ],
     ],

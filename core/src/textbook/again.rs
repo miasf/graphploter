@@ -1,7 +1,7 @@
 //! もう決めた集合の名前を左に書いた行 `A=ℕ`（$A=\{1,2,3,\dots\}$ の下の行）は、2 つ目の定義でなく、等しいかを聞く文（文書 34 の NS7）。
 //!
 //! 画面は、同じ名前の 2 つ目の行を、ほかの行の定義に入れない（`App.svelte` の `currentDefinitions`）。だから、ほかの行に同じ名前の
-//! 定義があるのは、2 つ目の行を読むときだけ。右辺が数の集合か、終わりの無い列挙・作られる集合のときだけ直す（条件で書いた集合の行は、
+//! 定義があるのは、2 つ目の行を読むときだけ。右辺が数の集合か、写像の像・逆像 $A=f^{-1}(f(A))$ か、終わりの無い列挙・作られる集合のときだけ直す（条件で書いた集合の行は、
 //! 同じ名前がほかにあっても、今までどおりその行の集合を描く）
 
 use super::{Read, Sheet};
@@ -25,8 +25,19 @@ fn set(right: &str) -> bool {
     right.contains(['⦃', '∅']) || numbers(right) || right.starts_with("([") || right.starts_with("@cap") || right.starts_with("@cup")
 }
 
+/// 決めた写像の像・逆像 `f(…)`・`f^(-1)(…)` だけの右辺で、集合を渡しているものか
+fn image(right: &str, sheet: &Sheet) -> bool {
+    let Some(open) = right.find(['(', '[']) else { return false };
+    let name = right[..open].trim_end_matches('^').trim();
+    let inverse = right[open..].starts_with("(-1)") && right[..open].ends_with('^');
+    let from = if inverse { open + "(-1)".len() } else { open };
+    let given = right[from..].strip_prefix(['(', '[']).and_then(|r| r.strip_suffix([')', ']']));
+    let map = sheet.others.iter().any(|l| l.strip_prefix("@arrow").unwrap_or(l).trim().strip_prefix(name).is_some_and(|r| r.starts_with('(') || r.starts_with('=') && l.starts_with("@arrow")));
+    map && !name.is_empty() && crate::views::set_of_sets::matching(&right[from..]) == Some(right.len() - from - 1) && given.is_some_and(|g| inverse || g.contains(['⦃', '[', '∪', '∩', '∖']) || name_of(g).is_some_and(|n| n.starts_with(|c: char| c.is_uppercase())))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    let Some((name, right)) = definition(line).filter(|d| numbers(d.1) || super::rewritten(line)) else { return Ok(None) };
+    let Some((name, right)) = definition(line).filter(|d| numbers(d.1) || image(d.1, sheet) || super::rewritten(line)) else { return Ok(None) };
     let first = sheet.others.iter().find_map(|l| definition(l).filter(|d| d.0 == name).map(|d| (l, d.1)));
     let Some((_, before)) = first.filter(|(l, right)| *l != line && set(right)) else { return Ok(None) };
     // 点の並び {1, 2} の定義は、式の中ではベクトルなので、そのまま

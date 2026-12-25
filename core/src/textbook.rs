@@ -19,6 +19,8 @@
 //! | [`quantities`] | 直径・集合どうしの距離・振れ幅・関数の内積（文書 36 の RG4） |
 //! | [`residue_sets`] | 剰余の集合 $G=\mathbb Z/n\mathbb Z$ を動く文・部分集合・個数（文書 42 の ST4） |
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
+//! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
+//! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -38,6 +40,7 @@ pub(crate) mod cosets;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
+pub(crate) mod index_sets;
 mod layers;
 mod least;
 mod lengths;
@@ -48,6 +51,7 @@ mod quantities;
 mod quotients;
 mod residue_sets;
 pub(crate) use residue_sets::NOTE as CLASSES;
+mod restrictions;
 mod sequences;
 pub(crate) mod terms;
 pub(crate) mod waves;
@@ -72,7 +76,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
+const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 

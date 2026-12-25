@@ -80,13 +80,17 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
         }
         Set::List(_) => {
             let items = set.items().unwrap_or_default();
-            if !items.is_empty() {
+            // 数だけの集合は、数直線の点
+            let line: Option<Vec<P3>> = items.iter().map(|i| if let Item::Point(p) = i { (p.len() == 1).then(|| row.place(&[p[0].v, 0.0, 0.0])) } else { None }).collect();
+            if let Some(v) = line.filter(|v| !v.is_empty()) {
+                s.point(Layer::new(Role::Main, &v));
+            } else if !items.is_empty() {
                 let place = Place::new(row, &mut s);
                 family(&place, &mut s, items);
                 if items.iter().any(|i| matches!(i, Item::Set(_))) {
                     explain(&mut s);
                 }
-                if items.iter().any(|i| matches!(i, Item::Point(_))) {
+                if items.iter().any(|i| matches!(i, Item::Point(_))) && items.iter().any(|i| !matches!(i, Item::Point(_))) {
                     s.note("○ は、集合でない要素（数・点）です");
                 }
             }
@@ -138,7 +142,9 @@ fn kind(set: &Set, partial: bool) -> String {
             let shown: Vec<String> = items.iter().take(SHOWN).map(Item::text).collect();
             let more = if items.len() > SHOWN { ", …" } else { "" };
             let far = if partial { "以上（調べている途中）" } else { "" };
-            format!("集合の集合（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
+            // ⋃𝒜 など、演算の答えが数・点だけの集合
+            let what = if items.iter().all(|i| matches!(i, Item::Point(_))) { "有限集合" } else { "集合の集合" };
+            format!("{what}（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
         }
         Set::Chosen(c) => format!("集合の集合（{} の部分集合を、条件で選んだもの）", c.base.text()),
         Set::Region(_) => format!("集合 {}", set.text()),

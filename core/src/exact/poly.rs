@@ -50,6 +50,11 @@ impl Poly {
         self.0.len() as i64 - 1
     }
 
+    /// k 次の係数
+    pub fn coefficient(&self, k: usize) -> Rat {
+        self.0.get(k).cloned().unwrap_or(Rat::ZERO)
+    }
+
     /// 最高次の係数
     pub fn lc(&self) -> Rat {
         self.0.last().cloned().unwrap_or(Rat::ZERO)

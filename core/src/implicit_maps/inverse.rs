@@ -31,6 +31,13 @@ fn set(arg: &str) -> bool {
     a.contains(['⦃', '[', '∪', '∩', '∅', '∖']) || capital(a) || Scan::new(a).is_some_and(|s| s.names().iter().any(|n| capital(n)))
 }
 
+/// 丸括弧の 2 つの数 `(1,4)` か: 値が数の関数の逆像なら、開区間（文書 42 の ST3）
+fn pair(arg: &str) -> bool {
+    let a = arg.trim();
+    let whole = crate::views::set_of_sets::matching(a).is_some_and(|e| e + 1 == a.len()) && a.starts_with('(');
+    whole && crate::views::split_args(&a[1..a.len() - 1]).is_some_and(|v| v.len() == 2)
+}
+
 /// `y=f^(-1)(x)` の形（片側がそれだけで、もう片側が座標の文字）か、`f^(-1)(x)=(x-1)/2` の形（引数が文字の、左辺の全体）か
 fn curve(s: &Scan, k: usize, end: usize) -> bool {
     let n = s.len_tokens();
@@ -40,7 +47,7 @@ fn curve(s: &Scan, k: usize, end: usize) -> bool {
 }
 
 /// 行の中の逆関数を名前に替えた文と、使った関数の名前
-fn renamed(line: &str, known: &dyn Fn(&str) -> bool) -> Option<(String, Vec<String>)> {
+fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bool) -> Option<(String, Vec<String>)> {
     let s = Scan::new(line)?;
     let (mut out, mut from, mut used) = (String::new(), 0, Vec::new());
     for k in 0..s.len_tokens() {
@@ -52,7 +59,7 @@ fn renamed(line: &str, known: &dyn Fn(&str) -> bool) -> Option<(String, Vec<Stri
             Some(Tok::LParen) => {
                 let end = s.close(next)?;
                 let args = s.arguments(next, end);
-                if args.len() != 1 || set(&args[0]) || curve(&s, k, end) {
+                if args.len() != 1 || set(&args[0]) || pair(&args[0]) && !points(f) || curve(&s, k, end) {
                     continue;
                 }
                 (s.start(k), s.start(next))
@@ -91,13 +98,15 @@ pub(super) fn written(src: &str, rows: &[String]) -> Option<(String, Vec<String>
             let body = l.split_once('=')?.1;
             let names = Scan::new(body)?.names();
             let t = ["t", "s", "u", "v", "w"].into_iter().find(|t| t != x && !names.iter().any(|n| n == t))?;
-            Some(own(t, x, &format!("({})={t}", renamed(body, &|n| n != f).map_or(body.to_string(), |r| r.0))))
+            Some(own(t, x, &format!("({})={t}", renamed(body, &|n| n != f, &|_| true).map_or(body.to_string(), |r| r.0))))
         })
     };
     let known = |f: &str| rule(f).is_some();
+    // 値が点の関数（平面の曲線）か
+    let points = |f: &str| lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == f) && l.split_once('=').is_some_and(|(_, r)| pair(r)));
     let mut used: Vec<String> = Vec::new();
     let mut change = |l: &str| -> String {
-        match if maybe(l) { renamed(l, &known) } else { None } {
+        match if maybe(l) { renamed(l, &known, &points) } else { None } {
             Some((t, names)) => {
                 used.extend(names);
                 t

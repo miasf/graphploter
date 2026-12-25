@@ -1183,7 +1183,7 @@ function convertRow(latex: string): string {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
     let own: string | null = null
     try {
-      own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null
+      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex)) : null
     } catch {
       // 初めの誤りの文の方が、何が読めないかを言っている
     }
@@ -3490,7 +3490,9 @@ class Converter {
       case 'liminf': {
         // 上極限・下極限 \limsup_{n\to\infty} a_n → @limsup(n,∞) a_n（\lim と同じ下付き。\overline{\lim}・\varlimsup も。文書 21 の RD14・D22）
         const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
-        const { variable, target, side } = limitApproach(sub, sup)
+        // 下を省いた \limsup A_n は、中身の初めの添字の文字で n → ∞（文書 42 の ST2）
+        const index = sub === null && sup === null ? firstIndex(this.toks.slice(k)) : null
+        const { variable, target, side } = index !== null ? { variable: index, target: '∞', side: 0 } : limitApproach(sub, sup)
         if (!LIMIT_VARIABLE.test(variable)) throw new LatexError(`${name === 'limsup' ? '上極限' : '下極限'}の下には、n → ∞・x → a の形で 1 つの変数を書いてください`)
         this.i = k
         this.out += ` @${name}(${variable},${target}${side ? ',' + side : ''}) `
@@ -4238,6 +4240,13 @@ class Converter {
     }
     if (sep < 0 || close < 0) return false
     const head = this.toks.slice(this.i, sep)
+    // 写像の集まり {f \mid f:X\to Y, 条件}（文書 42 の ST3）
+    const maps = mapCollection(head, this.toks.slice(sep + 1, close), this.toks[sep] === ':' || this.toks[sep] === '\\colon')
+    if (maps !== null) {
+      this.out += ` ⦃${maps.name}∣(${maps.name}:${maps.from}→${maps.to})${maps.rest.length > 0 ? `∧(${new Converter(maps.rest).run().trim()})` : ''}⦄`
+      this.i = close + (end === '\\right' ? 2 : 1)
+      return true
+    }
     // {δ>0 | P(δ)} の左の不等式も、条件の一部にする（文書 33 の TS2）
     const ranged = comparedElement(head, this.toks.slice(sep + 1, close))
     // 教科書の {x ∈ A | P(x)} は、所属を条件の一部にする。
@@ -7018,6 +7027,18 @@ const SUBSET_COMMANDS = new Set([
   '\\subset', '\\subseteq', '\\subseteqq', '\\subsetneq', '\\subsetneqq', '\\varsubsetneq', '\\varsubsetneqq', '\\supset', '\\supseteq',
   '\\supseteqq', '\\supsetneq', '\\supsetneqq', '\\varsupsetneq', '\\nsubset', '\\nsubseteq', '\\nsupset', '\\nsupseteq',
 ])
+/** 名前 1 つの添字 `A_n`・`a_{n}` の、1 文字の添字（初めのもの。無ければ null） */
+function firstIndex(toks: Token[]): string | null {
+  const t = toks.filter((t) => !SPACES.has(t))
+  for (let k = 1; k < t.length; k++) {
+    if (['=', '\\in', '\\subset', '\\subseteq', '<', '>', '\\le', '\\ge'].includes(t[k])) return null
+    if (t[k] !== '_' || !/^(?:[A-Za-z]|\\[A-Za-z]+|\})$/.test(t[k - 1])) continue
+    const own = t[k + 1] === '{' && t[k + 3] === '}' ? t[k + 2] : t[k + 1]
+    return own !== undefined && /^[a-z]$/.test(own) ? own : null
+  }
+  return null
+}
+
 /** \not の後の関係 → 否定の命令 */
 const NEGATED: Record<string, string> = {
   '\\subset': '\\nsubset', '\\subseteq': '\\nsubseteq', '\\supset': '\\nsupset', '\\supseteq': '\\nsupseteq', '\\in': '\\notin', '=': '\\ne',
@@ -10864,6 +10885,7 @@ function arrowRow(latex: string): string | null {
   // 名前だけの宣言 h: K → L は、K・L が代数の行なら準同型かを調べる行（文書 32 の BA6。違えば、計算エンジンが同じ誤りを言う）
   const plain = (part: Token[]) => /^[A-Z](?:_(?:\w|\{\w+\}))?$/.test(part.join(''))
   if (mapsAt === undefined && plain(toks.slice(2, arrowAt)) && plain(toks.slice(arrowAt + 1))) return `${name}:${convertPiece(toks.slice(2, arrowAt))}→${convertPiece(toks.slice(arrowAt + 1))}`
+  // 空間の間の写像でもなければ、集合の間の宣言（setDeclaration。文書 42 の ST3）
   if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)
@@ -10886,6 +10908,50 @@ function arrowRow(latex: string): string | null {
   const point = [...vars, ...fresh].join(',')
   const cond = values.map((v, k) => `${fresh[k]}=${joinToks(v)}`).join('\\land ')
   return `@arrow ${convertLatex(`${name}=\\left\\{\\left(${point}\\right)\\in ${side(domain)}\\times ${side(codomain)}\\mid ${cond}\\right\\}`)}`
+}
+
+/**
+ * 集合の間の写像の宣言だけの行 $f\colon[0,1]\to\mathbb R$（文書 42 の ST3）→ `f:[0,1]→ℝ`。決まりは別の行の $f(x)=\dots$ で、計算エンジンが値の入る所・
+ * 単射・全射を調べる。同じ行に $f(x)=式$ を続けた形は、矢印の写像 $x\mapsto 式$ と同じ。ほかの形は null
+ */
+function setDeclaration(latex: string): string | null {
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  if (!/^[A-Za-z]$/.test(toks[0] ?? '') || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+  const sides = splitTop(toks.slice(2), (t) => MAP_ARROWS.has(t))
+  if (sides.length !== 2 || sides.some((s) => s.includes('\\mapsto') || s.includes('\\longmapsto'))) return null
+  const [to, ...rest] = splitTop(sides[1], (t) => t === ',')
+  if (rest.length === 0) return `${toks[0]}:${memberSet(sides[0])}→${memberSet(to)}`
+  const rule = sides[1].slice(to.length + 1).filter((t) => t !== '\\left' && t !== '\\right')
+  const [own, open, letter, close, equal, ...body] = rule
+  if (own !== toks[0] || open !== '(' || !/^[A-Za-z]$/.test(letter ?? '') || close !== ')' || equal !== '=' || body.length === 0) return null
+  return arrowRow(`${joinToks([...toks.slice(0, 2), ...sides[0], '\\to', ...to])},${letter}\\mapsto ${joinToks(sides[1].slice(splitTop(sides[1], (t) => t === '=')[0].length + 1))}`)
+}
+
+/** 集合の位置の部品の、計算エンジンの文（`\{1,2\}` を、組でなく集合に） */
+function memberSet(part: Token[]): string {
+  if (part.length === 0) throw new LatexError(ARROW_FORM)
+  return convertLatex(`x\\in ${joinToks(part)}`).replace(/^\s*x\s*∈\s*/, '').trim()
+}
+
+/**
+ * 写像の集まり $\{f\mid f:X\to Y\}$・$\{f:X\to Y\mid 条件\}$ の、写像の名前・両側（計算エンジンの文）・残りの条件。ほかの集合なら null。
+ * `head` は区切りの左、`cond` は右、`colon` は区切りがコロンか（`f` の後ろのコロンで切れた形）
+ */
+function mapCollection(head: Token[], cond: Token[], colon: boolean): { name: string; from: string; to: string; rest: Token[] } | null {
+  const own = head.filter((t) => !SPACES.has(t))
+  if (own.length !== 1 || !/^[A-Za-z]$/.test(own[0])) return null
+  let toks = cond.filter((t) => !SPACES.has(t))
+  if (!colon) {
+    if (toks[0] !== own[0] || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+    toks = toks.slice(2)
+  }
+  const sides = splitTop(toks, (t) => MAP_ARROWS.has(t))
+  if (sides.length < 2) return null
+  // 終域は、初めの区切り（,・∧・縦線）まで
+  const after = toks.slice(sides[0].length + 1)
+  const first = splitTop(after, (t) => t === ',' || t === '\\land' || t === '\\wedge' || t === '\\mid' || t === '∣' || t === '|' || t === ';')[0]
+  if (sides[0].length === 0 || first.length === 0) return null
+  return { name: own[0], from: memberSet(sides[0]), to: memberSet(first), rest: after.slice(first.length + 1) }
 }
 
 /** 演算の宣言の頭に書ける記号（文書 43）。`+`・`\\cdot` などは、添字の付いたものだけ */

@@ -50,6 +50,51 @@ interface Call {
   args: string
 }
 
+/** 写像の宣言 `f:X→Y`・`f_1:[0,1]→ℝ` */
+const MAP = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*:(?!⇔)[^=⇔↦]*→[^=⇔↦]*$/
+
+/** 値を並べた行 `f(1)=0,f(2)=1`（引数は文字 1 つでないもの）の名前。ちがえば null */
+function valueList(text: string): string | null {
+  const parts: string[] = []
+  let depth = 0
+  let from = 0
+  for (let k = 0; k <= text.length; k++) {
+    const c = text[k]
+    if (c !== undefined && '([⟦⦃'.includes(c)) depth++
+    else if (c !== undefined && ')]⟧⦄'.includes(c)) depth--
+    if (c === undefined || (c === ',' && depth === 0)) {
+      parts.push(text.slice(from, k).trim())
+      from = k + 1
+    }
+  }
+  const names = parts.map((p) => /^(?:([A-Za-z])_?(\d*)|\{(\w+)\})\((?![A-Za-z]\))[^=]*\)=[^=]+$/.exec(p)).map((m) => (m ? (m[3] ?? m[1] + m[2]) : null))
+  return names.every((n) => n !== null && n === names[0]) ? names[0] : null
+}
+
+/** 写像の宣言の行 `f:X→Y`（文書 42 の ST3）が決める名前。ちがえば null */
+export function declaredMap(text: string | null): string | null {
+  const m = text === null ? null : MAP.exec(text)
+  return m ? (m[3] ?? m[1] + m[2]) : null
+}
+
+/**
+ * 宣言した写像の名前 → 決まりの行 `f(x)=…`・`f(1)=2` の文をつないだもの。宣言より後に決まりを書いても、
+ * 宣言の行を計算し直せるように（決まりの無いうちに計算した宣言の行は、f を使ったとは答えない）
+ */
+export function mapRules(sources: readonly (string | null)[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const s of sources) {
+    const name = declaredMap(s)
+    if (name !== null) out[name] = ''
+  }
+  for (const s of sources) {
+    const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*\([^=]*\)\s*=/.exec(s ?? '')
+    const name = m && (m[3] ?? m[1] + m[2])
+    if (name && name in out) out[name] += `${s}\n`
+  }
+  return out
+}
+
 /** 文の中の呼び出しと、その引数の文 */
 function calls(text: string): Call[] {
   return [...text.matchAll(CALL)].flatMap((m) => {
@@ -73,15 +118,25 @@ const UNIT = /^(?:e_?\d+|\{vec_e\}_?\d+)$/
  */
 export function axiomNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
   // 早い帰り道: 等式の無い一覧
+  const declaredMaps = new Set<string>()
   const rows = sources.map((s) => {
     if (s === null) return null
     const declared = /^@mapdecl\((?:([A-Za-z])_?(\d*)|\{(\w+)\});/.exec(s.trim())
     if (declared) return { name: declared[3] ?? declared[1] + declared[2] }
+    // 集合の間の写像の宣言 f:X→Y（文書 42 の ST3）は、f を使うほかの行（逆像・合成）も読む
+    const map = MAP.exec(s)
+    if (map) {
+      const name = map[3] ?? map[1] + map[2]
+      declaredMaps.add(name)
+      return { name }
+    }
     if (!s.includes('=') || !s.includes('(')) return null
+    // 値を並べた行 f(1)=0,f(2)=1（写像の表。宣言があるときだけ使う）
+    const table = valueList(s)
     const parts = sides(withoutForall(s))
-    if (parts === null) return null
+    if (parts === null) return table === null ? null : { left: [], right: [], head: '', table }
     const [left, right] = parts.map(calls)
-    return left.length + right.length === 0 ? null : { left, right, head: parts[0].trim() }
+    return left.length + right.length === 0 ? null : { left, right, head: parts[0].trim(), table }
   })
   /** 式で決めた行 `D(u,v)=u_1v_2-…`（引数が違う文字で、右辺に自分がいない）の名前 */
   const formulas = new Set<string>()
@@ -108,6 +163,7 @@ export function axiomNames(sources: readonly (string | null)[], taken: ReadonlyS
   return rows.map((r) => {
     if (r === null) return null
     if (r.name !== undefined) return r.name
+    if (r.table && declaredMaps.has(r.table) && !formulas.has(r.table)) return r.table
     return r.left.find((c) => open(c.name))?.name ?? null
   })
 }

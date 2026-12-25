@@ -15,6 +15,7 @@ import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
+import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
@@ -24,7 +25,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -768,16 +769,12 @@ export const PLACEMENT: readonly Placement[] = [
     from: [
       { old: '関係と写像', labels: [
         '「写像か」の色分け（縦線テスト。k: ℝ → [0, 1], x ↦ x² は |x| > 1 で値が無く灰色の帯、円は |x| < 1 で y が 2 つあって赤の帯）',
-        '有限集合の矢印図（E = {1, 2, 3, 4} から G = {0, 1, 2} への m(a) = ⌊a/2⌋。右の 1 に 2 本来るので赤。全射だが単射でない）',
         '矢印の書き方の写像 f: ℝ → [0, ∞), x ↦ x² と f(x)（y = f(x − 1) のように関数として使える）',
         '違う入り口から、同じ出口に出ないか（単射の定義） — c の大きさが 1 以下になると、折れ線が水平か山形になって偽',
         'どの高さにも、必ず届くか（全射の定義） — 赤の指数関数は、0 より下に届かない',
         '行き先の集合を、はみ出さず残さず埋めるか（A から B の上への写像の定義） — B の上の端 c が 4 のときだけ、x² が −1 から 2 でちょうど埋める',
-        '像と逆像（h(x) = x²。像 h[X] は [0, 4]、逆像 h⁻¹[Y] は [−2, −1] ∪ [1, 2]。数直線の集合）',
-        '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
         '逆関数の枝（sin x を増減の区間に分けて塗り、折り返した破線が各枝の逆関数。[−π/2, π/2] の枝が arcsin x）',
         '式で解けない写像 {(x, y) | x = y³ + y}（どの x にも y がちょうど 1 つ。f(x) は y を数で解く。f(2) = 1）',
-        '6 で割った余りを k 倍する — 左の x と右の kx を結ぶと、k = 1, 5 なら 1 対 1 で全部に届き、ほかの k では重なって届かない数が残る（k を ▶）',
         '像の重なり（極座標の θ ∈ [0, b]。b が 2π を超えると 2 重に覆い、濃く塗る。b = 4π で全部 2 重）',
         '布を折りたたむ写像 — 平面を布のように折って重ねると、しわの内側（本体の放物線の右）だけが裏返る。小さな円は楕円につぶれ、折り目の上で線になる。c を ▶ で動かすと、円板が折り目を越えて裏返っていく',
         '円板の関係 R と逆関係 R⁻¹（(x, y) ∈ R ⇔ (y, x) ∈ R⁻¹。R は (1, 0) を中心とする円板で、R⁻¹ は (0, 1) を中心とする円板）',
@@ -791,6 +788,19 @@ export const PLACEMENT: readonly Placement[] = [
         '関係を ⇔ で定義 x R y ⇔ x² + y² ≤ 1（関係のグラフは円板）',
       ] },
       { old: '関係と写像', rest: true },
+    ],
+  },
+  {
+    field: '論理と集合', title: '写像の行き先と数え上げ',
+    // 宣言した写像が全部に届くか・1 対 1 か、続けて写す・引き戻す、写像の全部を並べる（文書 42 の ST3）
+    from: [
+      { old: '関係と写像', labels: [
+        '有限集合の矢印図（E = {1, 2, 3, 4} から G = {0, 1, 2} への m(a) = ⌊a/2⌋。右の 1 に 2 本来るので赤。全射だが単射でない）',
+        '6 で割った余りを k 倍する — 左の x と右の kx を結ぶと、k = 1, 5 なら 1 対 1 で全部に届き、ほかの k では重なって届かない数が残る（k を ▶）',
+        '像と逆像（h(x) = x²。像 h[X] は [0, 4]、逆像 h⁻¹[Y] は [−2, −1] ∪ [1, 2]。数直線の集合）',
+        '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
+      ] },
+      { old: '関係と写像', file: 'mappings' },
     ],
   },
   {

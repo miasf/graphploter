@@ -104,7 +104,7 @@
     RelationView,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { axiomNames } from './lib/axiomRows'
+  import { axiomNames, declaredMap, mapRules } from './lib/axiomRows'
   import { operationAxiomNames } from './lib/operationAxioms'
   import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
   import { setTableNames } from './lib/setTables'
@@ -3386,6 +3386,22 @@
     const tables = setTableNames(texts, taken)
     const operations = operationAxiomNames(texts, taken)
     return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k]; return name === null ? [] : [[rows[k].id, name]] }))
+  })
+
+  /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
+  const mapText = $derived(JSON.stringify(mapRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view)))))
+  let hadMaps = '{}'
+  $effect(() => {
+    const now = mapText
+    if (now === hadMaps) return
+    const [before, after] = [hadMaps, now].map((t) => JSON.parse(t) as Record<string, string>)
+    hadMaps = now
+    const names = Object.keys(after).filter((n) => before[n] !== after[n])
+    if (names.length === 0) return
+    untrack(() => {
+      items.filter((it) => !isAux(it) && names.includes(declaredMap(engineTextOf(it.latex, it.view)) ?? '')).forEach((it) => schedule(it, 0))
+      defsChanged(names)
+    })
   })
 
   /** 双対の基底 e^i を使う一覧の、双対の元の名前（文書 40 の EX7）。値の決まる行 α=2e^1−e^3 も見る（行の順によらない） */

@@ -380,6 +380,59 @@ pub(crate) fn number_items(text: &str) -> Option<Vec<String>> {
     set.items()?.iter().map(one).collect()
 }
 
+/// 区間の並びか、並べられる要素に決まる集合の文（決まらなければ None）
+pub(crate) fn described(text: &str) -> Option<String> {
+    let set = read::set(text).ok()?;
+    let Set::Region(r) = &set else { return matches!(&set, Set::List(_)).then(|| set.text()) };
+    let ends = || {
+        let end = |e: &(f64, Expr, bool)| if e.0.is_finite() { super::setmath::number(&e.1).map(|n| Some((n, e.2))) } else { Some(None) };
+        let spans = super::line_ends(&r.set, &crate::expand::sliders())?;
+        let segs = spans.iter().map(|(a, b)| Some(Seg { lo: end(a)?, hi: end(b)? })).collect::<Option<Vec<_>>>()?;
+        Some(value::segments_text(&segs))
+    };
+    r.text.clone().or_else(ends)
+}
+
+/// 集合の文の値（写像の両側。`views/mappings.rs`）
+pub(crate) fn set_of(text: &str) -> Result<Set, String> {
+    read::set(text)
+}
+
+/// 元の文の値（数・点・文字・集合）
+pub(crate) fn member_of(text: &str) -> Result<Item, String> {
+    crate::views::note_sliders(text, &crate::expand::sliders());
+    read::item(text)
+}
+
+/// 数か点の式の値
+pub(crate) fn item_at(e: &Expr) -> Result<Item, String> {
+    read::point(e, "").map_err(|_| "値が決まりません".to_string())
+}
+
+pub(crate) fn whole_item(k: i32) -> Item {
+    Item::Point(vec![Num::whole(k)])
+}
+
+pub(crate) fn real_item(v: f64) -> Item {
+    Item::Point(vec![Num::of(v)])
+}
+
+/// 読んだ集合の式の値
+pub(crate) fn set_value(s: &SetE) -> Result<Set, String> {
+    plain(s)
+}
+
+/// a にあって b に無い数（決まらないか、無ければ None）
+pub(crate) fn missing(a: &SetE, b: &SetE) -> Option<Num> {
+    order::includes(a, b)?.err()
+}
+
+/// 関数 `name` の値が、集合の全部の数で決まるか（決められなければ None）
+pub(crate) fn defined_on(name: &str, on: &SetE) -> Option<bool> {
+    let own = super::setmath::domain(&format!("({})", super::written(name))).ok()?;
+    crate::claim::includes(on, &own, &crate::expand::sliders())
+}
+
 /// 要素が全部、数の有限集合の集合の集合なら、要素の文 `⦃1,2⦄`・`∅` の並び（代数の台に使う）
 pub(crate) fn member_texts(text: &str) -> Result<Vec<String>, String> {
     let set = read::set(text)?;
@@ -608,7 +661,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
 /// 式の文の中の、集合の集合の個数 `abs({cal_P}(A))`・`{count}(F)`・`{count} {cal_P}(A)` を、命令 `@setcount(…)` に替えた文（無ければ None）。
 /// 解析器の字句の頭で呼ぶので、値の計算・定義・主張のどこに書いても同じ値になる
 pub(crate) fn counted(text: &str) -> Option<String> {
-    if !(text.contains("abs(") || text.contains("{count}") || text.contains("@rank")) || !maybe(text) {
+    if !(text.contains("abs(") || text.contains("{count}") || text.contains("@rank")) || !maybe(text) && !super::mappings::functions::maybe(text) {
         return None;
     }
     let mut out = String::new();
@@ -622,7 +675,7 @@ pub(crate) fn counted(text: &str) -> Option<String> {
         } else {
             power_head(after).map(|p| p.1).or_else(|| super::set_algebra::family_rest(after)).map(|r| (after[..after.len() - r.len()].trim(), r))
         };
-        match found.filter(|(inner, _)| is_family(inner)) {
+        match found.filter(|(inner, _)| is_family(inner) || super::mappings::functions::is(inner)) {
             Some((inner, r)) => {
                 hit = true;
                 // フォン・ノイマンの自然数の段の個数 |v_n| は n
@@ -646,6 +699,10 @@ pub(super) fn count(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [Expr::Var(name)] = args else { return Err("集合の個数の書き方が読めません".into()) };
     let text = super::setmath::shown_text(name).ok_or("集合の個数の書き方が読めません")?;
     TEXT.with(|t| *t.borrow_mut() = text.clone());
+    // 写像の集まり Y^X の個数（文書 42 の ST3）
+    if let Some(n) = super::mappings::functions::count(&text) {
+        return n.map(|n| Val::S(Expr::Num(n)));
+    }
     let set = crate::timing::whole(|| read::set(&text))?;
     match set.count() {
         Some(n) => Ok(Val::S(Expr::Num(n))),

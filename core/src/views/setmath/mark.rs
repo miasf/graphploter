@@ -20,6 +20,11 @@ pub(super) struct Names<'a> {
     pub marked: bool,
     /// 点の並びの凸包 {hull}(P) も包む（同じ行に、ほかの集合の計算があるとき。包んだ集合と並べて使えるように）
     pub hulls: bool,
+    /// 宣言 $f:X\to Y$ のある写像の、定義域 X の文（ℝ の全体・宣言の無い写像は None）
+    pub domain: &'a dyn Fn(&str) -> Option<String>,
+    /// 数の並び・点を渡した呼び出し `f([0,2])`・`f((0,1))` の文が、要素ごとの計算か、計算できないか（像と読んでよい）。
+    /// 並びの合計を返す関数・点を受ける関数の値になるときは偽
+    pub whole: &'a dyn Fn(&str) -> bool,
 }
 
 /// 式の置かれている所

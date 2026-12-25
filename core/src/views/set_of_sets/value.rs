@@ -131,6 +131,28 @@ impl Item {
         }
     }
 
+    /// 数・点の式（文字・集合は None）
+    pub fn number_expr(&self) -> Option<Expr> {
+        self.expr()
+    }
+
+    /// 計算エンジンの文（分数の数・点・文字・それを並べた集合だけ）
+    pub fn written(&self) -> Option<String> {
+        let number = |n: &Num| {
+            let q = n.q.as_ref()?;
+            Some(if q.0.denominator() == &1u8.into() { format!("({})", q.0.numerator()) } else { format!("(({})/({}))", q.0.numerator(), q.0.denominator()) })
+        };
+        match self {
+            Item::Point(p) if p.len() == 1 => number(&p[0]),
+            Item::Point(p) => Some(format!("({})", p.iter().map(number).collect::<Option<Vec<_>>>()?.join(","))),
+            Item::Tag(n) => Some(super::super::written(n)),
+            Item::Set(s) => match s.items()? {
+                [] => Some("∅".into()),
+                v => Some(format!("⦃{}⦄", v.iter().map(Item::written).collect::<Option<Vec<_>>>()?.join(","))),
+            },
+        }
+    }
+
     fn expr(&self) -> Option<Expr> {
         match self {
             Item::Point(p) if p.len() == 1 => Some(p[0].expr()),
@@ -301,6 +323,11 @@ impl Set {
             Set::Region(r) => Some(r.set.clone()),
             Set::Power(_) | Set::Numerals(_) | Set::Chosen(_) => None,
         }
+    }
+
+    /// 数・点の集合の式（写像の両側の包含を調べる）
+    pub fn region(&self) -> Option<SetE> {
+        self.set_expr()
     }
 
     /// 冪集合の要素を全部並べる

@@ -1,5 +1,5 @@
 // 性質だけで決めた写像の行の見分け（axiomRows.ts）と、写像の宣言の変換・サンプル・キーのテスト（文書 35 の DT3）。実行: npm test
-import { axiomNames } from './axiomRows.ts'
+import { axiomNames, mapRules } from './axiomRows.ts'
 import { CALC_PAGES } from './calcKeys.ts'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/axioms.ts'
@@ -33,7 +33,10 @@ check('写像の宣言', text(raw`D\colon\mathbb{R}^2\times\mathbb{R}^2\to\mathb
 check('写像の宣言（コロン・3 次元・点の値）', text(raw`T:\mathbb{R}^{3}\to\mathbb{R}^2`), '@mapdecl(T;3;2)')
 check('写像の宣言（べきの直積・行列）', [text(raw`D:(\mathbb{R}^2)^3\to\mathbb{R}`), text(raw`f:\mathbb{R}^{2\times2}\to\mathbb{R}`)], ['@mapdecl(D;2,2,2;1)', '@mapdecl(f;2x2;1)'])
 check('宣言の名前も', names([raw`D\colon\mathbb{R}^2\times\mathbb{R}^2\to\mathbb{R}`]), ['D'])
-check('ほかの集合の宣言は、今までどおりの誤り', text(raw`f\colon\mathbb{Z}\to\mathbb{Z}`).startsWith('誤り: 写像の宣言の後に'), true)
+check('ほかの集合の宣言は、値の入る所などを調べる行（文書 42 の ST3）', text(raw`f\colon\mathbb{Z}\to\mathbb{Z}`), 'f:ℤ→ℤ')
+check('集合の間の写像の宣言と、値を並べた行（文書 42 の ST3）', names([raw`f\colon X\to Y`, raw`f\left(1\right)=0,\ f\left(2\right)=1`, raw`f\left(3\right)=1`]), ['f', 'f', 'f'])
+check('式のある写像の値の行は、定義でない', names([raw`f\colon X\to Y`, 'f(x)=x-1', 'f(3)=1']), ['f', null, null])
+check('宣言の無い値の行は、今までどおり', names(['f(3)=1', 'f(1)=0,f(2)=1']), [null, null])
 check('x ↦ 式 の続く写像は、今までどおり', text(raw`f:\mathbb{R}\to\mathbb{R},\ x\mapsto x^2`).startsWith('@arrow'), true)
 
 // サンプル: 全部の行が変換でき、1 つの写像の性質の行がそろっている。スライダーの名前に座標の文字を使わない
@@ -52,4 +55,10 @@ const key = CALC_PAGES.flatMap((p) => p.rows.flat()).find((k) => k.label === 'D(
 if (!key) throw new Error('性質の行のキーが無い')
 const typed = [key.insert, ...(key.variants ?? [])].map((k) => k.replaceAll('#?', '1'))
 check('キーの行', names(typed.filter((t) => t.includes('=') && t.startsWith('D'))).every((n) => n === 'D'), true)
+// 宣言した写像の決まり（文書 42 の ST3）: 行の順によらず、書き足す・消すと変わる
+const decl = 'f:⦃1,2⦄→⦃4,5⦄'
+check('決まりがまだ無い', mapRules([decl, null]), { f: '' })
+check('後に書いた決まり', mapRules([decl, 'f(x)=x+3', 'g(x)=x']), { f: 'f(x)=x+3\n' })
+check('値の表', mapRules(['f(1)=4,f(2)=5', decl]), { f: 'f(1)=4,f(2)=5\n' })
+check('宣言の無い関数', mapRules(['f(x)=x+3', 'y=f(x)']), {})
 console.log('axiomRows: ok')

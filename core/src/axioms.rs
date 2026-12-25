@@ -126,6 +126,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let mut out: Vec<String> = Vec::new();
     let put = |k: usize, line: &str, row: bool| -> Result<Option<String>, String> {
         if let Some((name, takes, gives)) = &declared[k] {
+            // 式の行がある f:ℝ→ℝ は、値の入る所・単射・全射を調べる行（views/mappings.rs。文書 42 の ST3）
+            if matches!((takes.as_slice(), gives), ([Shape::Num], Shape::Num)) && sheet.is_defined(name) && !answers.iter().any(|a| a.name == *name) {
+                return Ok(None);
+            }
             return Ok(row.then(|| remember(line, declaration(&sheet, &answers, name, takes, *gives))));
         }
         let depend = |a: &Answer| {

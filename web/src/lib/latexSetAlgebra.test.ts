@@ -42,7 +42,7 @@ check(raw`\{a\}=\{b\}`, '@fracpart(a)=@fracpart(b)')
 
 // 代数の写像の宣言（式の無い h: K → L）と、同型・自由な代数
 check(raw`h\colon K\to L`, 'h:K→L')
-check(raw`h\colon A\to[0,1]`, '誤り: 写像の宣言の後に「, x ↦ 式」を続けて書いてください（h: A → B, x ↦ x^2）')
+check(raw`h\colon A\to[0,1]`, 'h:A→[0,1]')
 check(raw`K\cong\mathcal{P}\left(\operatorname{atoms}\left(K\right)\right)`, 'K≅{cal_P}({atoms}(K))')
 check(raw`K\cong L`, 'K≅L')
 check(raw`F=\operatorname{free}\left(x,y\right)`, 'F={free}(x,y)')
