@@ -156,7 +156,7 @@ fn differentiated(e: &Expr) -> bool {
     found.get()
 }
 
-fn value(e: &Expr, params: &Params) -> Option<(C, bool)> {
+pub(crate) fn value(e: &Expr, params: &Params) -> Option<(C, bool)> {
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;
@@ -199,7 +199,11 @@ fn uses_i(e: &Expr, depth: usize) -> bool {
 }
 
 /// 両辺を指数関数の式に直した差が 0 か
-fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+pub(super) fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+    // $(e^z)^w=e^{zw}$・$\sqrt{e^{it}}=e^{it/2}$ は、式の計算では同じになっても、枝の選び方で違う
+    if ![a, b].iter().all(|e| one_valued(e, free)) {
+        return false;
+    }
     let defs = crate::expand::current_defs();
     let ints = whole(free);
     let props = |n: &String| {
@@ -223,6 +227,46 @@ fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
         gap.is_zero() || crate::exact::commands::expand(&assume::refine(&gap, &asm)).is_zero()
     })
     .0
+}
+
+/// 複素数の値の式の、整数でないべき・平方根・対数・偏角が無いか（枝の選び方で値が変わるものが無いか）
+fn one_valued(e: &Expr, free: &[String]) -> bool {
+    use crate::parser::BinOp;
+    fn whole_power(p: &Expr) -> bool {
+        match p {
+            Expr::Num(v) => v.fract() == 0.0,
+            Expr::Var(v) => NUMBERS.contains(&v.as_str()),
+            Expr::Neg(a) => whole_power(a),
+            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => whole_power(a) && whole_power(b),
+            _ => false,
+        }
+    }
+    /// 見た目で 0 以上の実数と分かるか
+    fn size(e: &Expr) -> bool {
+        match e {
+            Expr::Num(v) => *v >= 0.0,
+            Expr::Const(c) => *c != Constant::I,
+            Expr::Var(v) => SIZES.contains(&v.as_str()),
+            Expr::Call(Func::Abs, _) => true,
+            Expr::Bin(BinOp::Add | BinOp::Mul | BinOp::Div, a, b) => size(a) && size(b),
+            Expr::Bin(BinOp::Pow, a, p) => size(a) && !uses_i(p, 0) || matches!(&**p, Expr::Num(v) if v.rem_euclid(2.0) == 0.0) && !uses_i(a, 0),
+            _ => false,
+        }
+    }
+    if !uses_i(e, 0) && !free.iter().any(|n| e.uses_var(n)) {
+        return true;
+    }
+    let bad = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        let hit = match x {
+            Expr::Bin(BinOp::Pow, b, p) => !whole_power(p) && !size(b),
+            Expr::Call(Func::Sqrt | Func::Ln | Func::Log10 | Func::Arg | Func::Asin | Func::Acos | Func::Atan, a) => !a.iter().all(size),
+            _ => false,
+        };
+        bad.set(bad.get() || hit);
+        None
+    });
+    !bad.get()
 }
 
 /// 三角関数・双曲線関数を指数関数に、共役・実部・虚部・絶対値を $u\bar u$ の式に

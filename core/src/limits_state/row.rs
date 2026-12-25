@@ -104,6 +104,10 @@ fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Res
     if !HEADS.iter().any(|h| source.contains(h)) {
         return old;
     }
+    // 複素数の変数の極限は、もう決まっている（左右からの極限では無い）
+    if matches!(&old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+        return old;
+    }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return old };
     let [chain] = chains.as_slice() else { return old };
     if !chain.exprs.iter().any(eval::endless) {

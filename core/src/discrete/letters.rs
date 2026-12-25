@@ -49,7 +49,7 @@ fn own_sign(s: &str) -> bool {
 
 /// Δ・∇・Σ・[ ] だけの行は、ほかの機能がどれも受けなかった後で見る（`views::SHAPES` の終わり）
 pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
-    if let Some(shaped) = super::any_sequence::row(row) {
+    if let Some(shaped) = super::any_sequence::row(row).or_else(|| super::complex_points::row(row)) {
         return Ok(shaped);
     }
     if own_sign(row.source) { Ok(Shaped::No) } else { tried(row, false) }

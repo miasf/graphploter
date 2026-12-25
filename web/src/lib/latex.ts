@@ -3467,12 +3467,25 @@ class Converter {
           this.out += ' @taylor '
           return
         }
+        // Res(f, a)・Res(f(z); z = a) も同じ（文字は f の中の z・w・s）
+        if (s === 'Res' || s === 'res') {
+          const paren = bracketSpan(this.toks, this.skipSpaces(this.i), ['(', '['])
+          const parts = paren === null ? [] : splitTop(paren.inner, (t) => t === ',' || t === ';')
+          if (paren !== null && parts.length === 2 && parts.every((p) => p.length > 0)) {
+            const eq = splitTop(parts[1], (t) => t === '=')
+            const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : (['z', 'w', 's'].find((c) => parts[0].includes(c)) ?? 'z')
+            this.i = paren.next
+            this.out += ` (@res(${v},${new Converter(eq[eq.length - 1]).run().trim()}) (${new Converter(parts[0]).run().trim()})) `
+            return
+          }
+        }
         // 留数 Res_{z=a} f → @res(z,a) f（文書 6 の Z3。中身は直後の項）
         if ((s === 'Res' || s === 'res') && this.peek() === '_') {
           this.i++
           const eq = splitTop(this.rawTokens(), (t) => t === '=')
-          const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : ''
-          const a = eq.length === 2 ? new Converter(eq[1]).run().trim() : ''
+          // 点だけの Res_{i} f・Res_∞ f の文字は z
+          const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : 'z'
+          const a = eq.length <= 2 ? new Converter(eq[eq.length - 1]).run().trim() : ''
           if (!/^[A-Za-z]$/.test(v) || a === '') throw new LatexError('留数は Res_{z=a} f の形で、下に z = a を書いてください')
           this.out += ` @res(${v},${a}) `
           return
@@ -8884,7 +8897,9 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     }
     sub = tokenize(def)
   }
-  const rt = regionTokens(sub, span.vars, multi)
+  // 曲線を横切る F · n ds の曲線は、F · dr と同じ平面の曲線
+  const across = span.vector && span.vars.length === 1 && span.vars[0] === 'n'
+  const rt = regionTokens(sub, across ? ['r'] : span.vars, multi)
   const { parts } = splitSetOps(rt)
   const unionNote = parts.length > 1 ? '（∪・∩・∖ でつないだ範囲）' : ''
   const part = parts[0]
@@ -8938,6 +8953,13 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   }
   if (k === 1 && n === 1) return { kind: '定積分', region, formula: `区間の上の ∫ f ${dText}${ring}` }
   if (k === 1) {
+    if (across) {
+      return {
+        kind: 'ベクトル場の流束（曲線を横切る量）',
+        region,
+        formula: `∮_C F · n ds = ∮_C P dy − Q dx（F = (P, Q) の法線成分 F · n を弧長で積分したもの。閉じた曲線の n は外向きで、∬_D div F dA と等しい）${ring}`,
+      }
+    }
     if (span.vector) {
       return {
         kind: 'ベクトル場の線積分',

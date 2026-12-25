@@ -59,7 +59,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         match crate::equation::eval_constant_with(line, sheet.params) {
             Ok(v) if v.0.is_finite() => return Ok(None),
             Ok(_) => {}
+            Err(e) if e.contains(crate::expand::NOT_HOLOMORPHIC) => return Err(e),
             Err(e) => why = Some(e).filter(|e| e.contains("導関数は存在しません")),
+        }
+        // 値が複素数の f′(π)（f(z) = e^{iz}）も、今までの道
+        let value_of = |e: &crate::parser::Expr| crate::discrete::complex_letters::value(e, sheet.params);
+        if crate::parser::parse_with(line, &crate::expand::names()).is_ok_and(|e| value_of(&e).is_some_and(|(v, _)| v.im != 0.0)) {
+            return Ok(None);
         }
         let at = |t: &str| Scan::new(&f).map(|s| replaced(&s, t));
         let (Some(here), Some(fx)) = (at(&format!("({a})")), at("x")) else { return Ok(None) };

@@ -1954,7 +1954,7 @@ setRegions({})
     [raw`\operatorname{Ind}_{\{e^{2it}\mid 0\le t\le 2\pi\}}(0)`, '@ind(e^(2it),0<=t<=2 pi; 0)'],
   ]
   for (const [latex, want] of forms) check(`Z3 ${latex}`, latexToText(latex), want)
-  for (const bad of [raw`\operatorname{Res}_{0}\frac{1}{z}`, raw`\operatorname{ind}_{|z|=1}0`]) {
+  for (const bad of [raw`\operatorname{Res}_{2=z}\frac{1}{z}`, raw`\operatorname{ind}_{|z|=1}0`]) {
     let threw = false
     try {
       latexToText(bad)
@@ -2429,6 +2429,21 @@ for (const [src, kind, region] of [
   const got = integralKinds(src)[0]
   check(`経路の説明 ${src}`, [got?.kind, got?.region], [kind, region])
 }
+
+// 曲線を横切る F · n ds の説明（前は「範囲が点・積分は 0」か、接線の F · dr の説明だった）
+for (const curve of [String.raw`x^2+y^2=4`, String.raw`\{(x,y)\mid x^2+y^2=4\}`]) {
+  check(`流束の説明 ${curve}`, integralKinds(String.raw`\oint_{${curve}}(x,y)\cdot\vec n\,ds`)[0]?.kind, 'ベクトル場の流束（曲線を横切る量）')
+  check(`線積分の説明 ${curve}`, integralKinds(String.raw`\oint_{${curve}}(x,y)\cdot d\vec r`)[0]?.kind, 'ベクトル場の線積分')
+}
+
+// 留数の別の書き方
+for (const [src, want] of [
+  [String.raw`\operatorname{Res}_{z=i}\frac1z`, '@res(z,i)((1)/(z))'],
+  [String.raw`\operatorname{Res}_{i}\frac1z`, '@res(z,i)((1)/(z))'],
+  [String.raw`\operatorname{Res}\left(\frac1z,i\right)`, '(@res(z,i)(((1)/(z))))'],
+  [String.raw`\operatorname{Res}(\frac1w;w=i)`, '(@res(w,i)(((1)/(w))))'],
+  [String.raw`\operatorname{Res}_{z=\infty}\frac1z`, '@res(z,∞)((1)/(z))'],
+]) check(`留数 ${src}`, latexToText(src).replace(/ /g, ''), want)
 
 // 母関数の係数 [x^n]f(x)（前はガウス記号と読み、[x^3](1+x)^5=10 が陰関数、[q^4](…)^2=4 が「偽」になった）
 for (const [src, want] of [

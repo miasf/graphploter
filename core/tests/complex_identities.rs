@@ -377,3 +377,82 @@ fn regions_written_with_real_and_imaginary_parts() {
     assert!((value(r, "@intset((x,y),(x,y)∈R; {d_A})(abs(z)^(2))")[0] - 2.0 / 3.0).abs() < 1e-9);
     assert!((value(&[], "@intset((x,y),abs(z)<=1; {d_x},{d_y})(abs(z)^(2))")[0] - std::f64::consts::FRAC_PI_2).abs() < 1e-8);
 }
+
+#[test]
+fn limits_of_a_complex_variable() {
+    for (row, want) in [
+        ("@lim(z,i) ((z^(2)+1)/(z-i))", [0.0, 2.0]),
+        ("@lim(z,1+i) z^(2)", [0.0, 2.0]),
+        ("@lim(z,i pi) ((e^(z)+1)/(z-i pi))", [-1.0, 0.0]),
+        ("@lim(z,0) ((conj(z)^(2))/(z))", [0.0, 0.0]),
+    ] {
+        let v = value(&[], row);
+        assert!((v[0] - want[0]).abs() < 1e-8 && (v[1] - want[1]).abs() < 1e-8, "{row}: {v:?}");
+    }
+    assert_eq!(kind(&[], "@lim(z,i) ((z-i)/(z^(2)+1))=1/(2i)"), "成り立つ（真）");
+    assert!(kind(&[], "@lim(z,i) ((z-i)/(z^(2)+1))=1/(3i)").starts_with("成り立たない（偽）"));
+    // 向きで違う・どの向きからも大きくなる
+    for row in ["@lim(z,0) ((conj(z))/(z))", "@lim(w,0) ((conj(w))/(w))", "@lim(z,0) ((conj(z))/(z))=1", "@lim(z,0) ((Re z)/(z))", "@lim(h,0) ((conj(1+h)-1)/(h))"] {
+        assert!(kind(&[], row).starts_with("誤り: 極限は存在しません"), "{row}: {}", kind(&[], row));
+    }
+    assert!(kind(&[], "@lim(z,i) (1/(z-i))").contains("どの向きからでも +∞"));
+    // 実数の変数・複素数の印の無い z は、今までどおり
+    assert_eq!(value(&[], "@lim(t,0) ((Im e^(it))/(t))"), [1.0, 0.0]);
+    assert_eq!(value(&[], "@lim(z,2) ((z^(2)-4)/(z-2))"), [4.0, 0.0]);
+}
+
+#[test]
+fn derivatives_need_every_direction() {
+    let conj = &["f(z)=conj(z)"][..];
+    for row in ["f'(z)", "f'(1)", "f'(2)", "f'(1+i)", "f'(1)=1"] {
+        assert!(kind(conj, row).contains("複素数の関数として微分できません"), "{row}: {}", kind(conj, row));
+    }
+    let size = &["f(z)=abs(z)^(2)"][..];
+    assert!(kind(size, "f'(1+i)").contains("複素数の関数として微分できません"));
+    assert_eq!(value(size, "f'(0)"), [0.0, 0.0]);
+    // 微分できる関数・実数の関数
+    for (def, row, want) in [
+        ("f(z)=z^(2)", "f'(1+i)", [2.0, 2.0]),
+        ("f(z)=(Re z+i Im z)^(2)", "f'(1+i)", [2.0, 2.0]),
+        ("f(z)=1/z", "f'(i)", [1.0, 0.0]),
+        ("f(z)=e^(iz)", "f'(pi)", [0.0, -1.0]),
+        ("f(x)=abs(x)", "f'(2)", [1.0, 0.0]),
+        ("f(x)=x^(2)", "f'(3)", [6.0, 0.0]),
+    ] {
+        let v = value(&[def], row);
+        assert!((v[0] - want[0]).abs() < 1e-9 && (v[1] - want[1]).abs() < 1e-9, "{def} {row}: {v:?}");
+    }
+    assert_eq!(kind(&["f(z)=e^(iz)"], "f'(0)=i"), "成り立つ（真）");
+    assert!(kind(&["f(z)=e^(iz)"], "f'(0)=1").starts_with("成り立たない（偽）"));
+}
+
+#[test]
+fn identities_and_bounds_in_complex_letters() {
+    for (yes, no) in [
+        ("abs(zw)=abs(z)abs(w)", "abs(z+w)=abs(z)+abs(w)"),
+        ("conj(zw)=conj(z)conj(w)", "conj(zw)=conj(z)w"),
+        ("Re(zw)=Re z Re w-Im z Im w", "Re(zw)=Re z Re w"),
+        ("e^(z+w)=e^(z)e^(w)", "(e^(z))^(w)=e^(zw)"),
+        ("sqrt(abs(w)^(2))=abs(w)", "sqrt(w^(2))=w"),
+        ("abs(z+w)≤abs(z)+abs(w)", "abs(z+w)≥abs(z)+abs(w)"),
+        ("abs(abs(z)-abs(w))≤abs(z-w)", "abs(z+w)<abs(z)+abs(w)"),
+        ("abs(z_1z_2)=abs(z_1)abs(z_2)", "sqrt(zw)=sqrt(z)sqrt(w)"),
+        ("(e^(it))^(3)=e^(3it)", "(e^(it))^(1/2)=e^(it/2)"),
+        ("abs(Re w)≤abs(w)", "arg(zw)=arg z+arg w"),
+    ] {
+        assert!(kind(&[], yes).starts_with("成り立つ（真）"), "{yes}: {}", kind(&[], yes));
+        assert!(kind(&[], no).contains("（偽）"), "{no}: {}", kind(&[], no));
+    }
+    // 空間の座標で読める行は、今までどおり図
+    for row in ["conj(z)=z", "abs(e^(iz))=1", "abs(x+y)≤abs(x)+abs(y)"] {
+        assert!(!kind(&[], row).contains("成り立"), "{row}: {}", kind(&[], row));
+    }
+}
+
+#[test]
+fn residue_at_infinity() {
+    for (row, want) in [("@res(z,∞) (1/z)", -1.0), ("@res(z,∞) ((z^(3))/(z^(2)+1))", 1.0), ("@res(z,∞) (1/z^(2))", 0.0)] {
+        let v = value(&[], row);
+        assert!((v[0] - want).abs() < 1e-8 && v[1].abs() < 1e-8, "{row}: {v:?}");
+    }
+}

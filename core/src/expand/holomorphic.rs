@@ -1,0 +1,176 @@
+//! 複素数の変数の極限と微分（文書 44）: $\lim_{z\to0}\frac{\bar z}z$ は近づく向きで値が違うので存在せず、$f(z)=\bar z$ は微分できない。
+//! 実数の変数の規則（$\bar z=z$）のまま計算すると、どちらも 1 になってしまう。
+//!
+//! 複素数の変数と読むのは、文字が $z$・$w$・$\zeta$ で中身に共役・実部・虚部・偏角があるときと、近づく先（微分の点）が実数でないとき。
+//! 絶対値だけなら、実数の値を出して「複素数なら」を添える。
+
+use super::*;
+use crate::eval::Program;
+use crate::functions::Func;
+use crate::parser::Constant;
+use num_complex::Complex64 as C;
+
+/// 複素数の変数の、ふつうの文字
+fn usual(v: &str) -> bool {
+    matches!(v, "z" | "w" | "zeta")
+}
+
+/// 変数 `v` の共役・実部・虚部・偏角があるか（`size` なら絶対値も）
+fn plain(e: &Expr, v: &str, size: bool) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        if let Expr::Call(f, a) = x {
+            let hit = matches!(f, Func::Conj | Func::Re | Func::Im | Func::Arg) || size && *f == Func::Abs;
+            found.set(found.get() || hit && a.iter().any(|a| a.uses_var(v)));
+        }
+        None
+    });
+    found.get()
+}
+
+fn point(re: Expr, im: Expr) -> Expr {
+    Expr::Bin(BinOp::Add, Box::new(re), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(Constant::I)), Box::new(im))))
+}
+
+fn text(v: C) -> String {
+    let near = |v: f64| if v.abs() < 1e-6 { 0.0 } else { (v * 1e6).round() / 1e6 };
+    crate::discrete::complex_letters::complex_text(C::new(near(v.re), near(v.im)))
+}
+
+/// 微分できない理由の文の中の言葉
+pub(crate) const NOT_HOLOMORPHIC: &str = "複素数の関数として微分できません";
+
+/// 複素数の変数の極限が ∞ のときの文の中の言葉
+pub(crate) const EVERY_WAY: &str = "どの向きからでも";
+
+/// 点のまわりの円の上の値から、極限を決める。円の上の平均は、正則な関数ではちょうど中心の値になる
+fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C, String> {
+    const TURN: usize = 16;
+    let circle = |k: i32| {
+        let r = 2f64.powi(-k);
+        let points: Vec<C> = (0..TURN).map(|j| at + C::from_polar(r, std::f64::consts::TAU * j as f64 / TURN as f64)).collect();
+        let (u, v): (Vec<f64>, Vec<f64>) = points.iter().map(|p| (p.re, p.im)).unzip();
+        let mut out = vec![C::default(); TURN];
+        f.eval_batch(&[&u, &v], &mut out);
+        out
+    };
+    let rings: Vec<Vec<C>> = (3..=22).map(circle).collect();
+    let whole = |v: &Vec<C>| v.iter().all(|c| c.re.is_finite() && c.im.is_finite());
+    if rings.iter().filter(|v| whole(v)).count() < 15 {
+        return Err("極限を数値計算で判定できません（点の近くに、値の無い所があります）".into());
+    }
+    let rings: Vec<Vec<C>> = rings.into_iter().filter(whole).collect();
+    let mean = |v: &Vec<C>| v.iter().sum::<C>() / TURN as f64;
+    let spread = |v: &Vec<C>| v.iter().map(|c| (c - mean(v)).norm()).fold(0.0, f64::max);
+    let last = &rings[rings.len() - 1];
+    let least = |v: &Vec<C>| v.iter().map(|c| c.norm()).fold(f64::INFINITY, f64::min);
+    // どの向きからも大きくなる
+    if rings.windows(2).all(|p| least(&p[1]) > 1.05 * least(&p[0])) && least(last) > 1e2 {
+        return Err(format!("極限は有限の値になりません（絶対値が、{EVERY_WAY} +∞ に発散します。拡張した複素平面では ∞）"));
+    }
+    let size = mean(last).norm().max(1.0);
+    let half = &rings[rings.len() / 2];
+    if spread(last) <= 1e-5 * size && (spread(last) <= 0.1 * spread(half) || spread(last) <= 1e-9 * size) {
+        // 続く 2 つの円の平均がいちばん近い所の値
+        let best = rings.windows(2).min_by(|p, q| (mean(&p[1]) - mean(&p[0])).norm().total_cmp(&(mean(&q[1]) - mean(&q[0])).norm())).map(|p| (mean(&p[1]), (mean(&p[1]) - mean(&p[0])).norm()));
+        let (v, gap) = best.unwrap_or((mean(last), f64::INFINITY));
+        if (mean(last) - v).norm() > 1e-4 * size {
+            return Err("極限を数値計算で判定できません".into());
+        }
+        let near = |x: f64| {
+            let round = (x * 1e9).round() / 1e9;
+            if (x - round).abs() <= gap.max(1e-14 * size) * 4.0 { round } else { x }
+        };
+        return Ok(C::new(near(v.re), near(v.im)));
+    }
+    // 向きごとの値が落ち着いているのに、向きで違う
+    let before = &rings[rings.len() - 4];
+    if last.iter().zip(before).all(|(a, b)| (a - b).norm() <= 1e-3 * size) {
+        let (a, b) = (0..TURN).flat_map(|a| (0..a).map(move |b| (b, a))).max_by(|p, q| (last[p.0] - last[p.1]).norm().total_cmp(&(last[q.0] - last[q.1]).norm())).unwrap_or((0, 4));
+        let way = |j: usize| match j {
+            0 => "実軸の右".to_string(),
+            4 => "虚軸の上".to_string(),
+            8 => "実軸の左".to_string(),
+            12 => "虚軸の下".to_string(),
+            j => format!("偏角 {}° の向き", crate::critical::num_text(22.5 * j as f64)),
+        };
+        // 実軸と虚軸で違えば、それで言う
+        let (a, b) = if (last[0] - last[4]).norm() > 0.1 * (last[a] - last[b]).norm() { (0, 4) } else { (a, b) };
+        return Err(format!("極限は存在しません（{z} を{}から近づけると {}、{}からは {}）", way(a), text(last[a]), way(b), text(last[b])));
+    }
+    Err("極限は存在しません（近づく向きや距離で値が揺れて、どの値にも近づきません）".into())
+}
+
+impl Expander<'_> {
+    /// 複素数の変数の極限 $\lim_{z\to a}f(z)$ の値。実数の変数の極限なら None
+    pub(super) fn complex_limit(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+        let [target] = args else { return None };
+        if op != "lim" {
+            return None;
+        }
+        let at = isolated(|| self.scalar(target)).ok().and_then(|t| self.constant_value(&t))?;
+        if !at.re.is_finite() || !at.im.is_finite() {
+            return None;
+        }
+        let mut local = "#complex".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let opened = isolated(|| self.limit_body(&body.substitute(&|n| (n == var).then(|| Expr::Var(local.clone()))))).ok()?;
+        let whole = at.im != 0.0 || (usual(var) || var == "h") && plain(&opened, &local, false);
+        if !whole && !(usual(var) && plain(&opened, &local, true)) || !self.free_names(&opened, &local).is_empty() {
+            return None;
+        }
+        let f = opened.substitute(&|n| (n == local).then(|| point(Expr::Var("#u".into()), Expr::Var("#v".into()))));
+        let f = Program::compile_with(&f, &["#u", "#v"], self.params).ok()?;
+        f.used_params().iter().for_each(|p| note_param(p));
+        let value = toward(&f, at, screen_name(var));
+        if whole {
+            return Some(value.map(complex_constant));
+        }
+        // 絶対値だけの式は、実数の極限のまま
+        if let Err(e) = value {
+            if e.starts_with("極限は存在しません") {
+                add_note(&format!("{0} を実数と読みました。{0} が複素数なら、{e}", screen_name(var)));
+            }
+        }
+        None
+    }
+
+    /// 導関数 $f'(a)$ の $f$（仮引数 `letter`、本体 `body` の引数は `v`）が、複素数の関数として微分できるか確かめる
+    pub(super) fn differentiable(&mut self, name: &str, letter: &str, body: &Expr, v: &str, at: &Expr) -> Result<(), String> {
+        let given = isolated(|| self.scalar(at)).ok().and_then(|a| self.constant_value(&a));
+        let off = given.is_some_and(|a| a.im != 0.0);
+        let sure = off && plain(body, v, true) || usual(letter) && plain(body, v, false);
+        if !sure && !(usual(letter) && plain(body, v, true)) {
+            return Ok(());
+        }
+        let f = body.substitute(&|n| (n == v).then(|| point(Expr::Var("#u".into()), Expr::Var("#v".into()))));
+        let Ok(f) = isolated(|| self.scalar(&f)) else { return Ok(()) };
+        let Ok(f) = Program::compile_with(&f, &["#u", "#v"], self.params) else { return Ok(()) };
+        const H: f64 = 1e-5;
+        // 実軸の向きと虚軸の向きの傾き
+        let slopes = |a: C| {
+            let (u, w) = ([a.re + H, a.re - H, a.re, a.re], [a.im, a.im, a.im + H, a.im - H]);
+            let mut out = [C::default(); 4];
+            f.eval_batch(&[&u, &w], &mut out);
+            ((out[0] - out[1]) / (2.0 * H), (out[2] - out[3]) / C::new(0.0, 2.0 * H))
+        };
+        let points = match given {
+            Some(a) => vec![a],
+            None => vec![C::new(0.7, 0.4), C::new(-0.9, 1.3), C::new(1.6, -0.8)],
+        };
+        let bad = points.into_iter().find_map(|a| {
+            let (p, q) = slopes(a);
+            ((p - q).norm() > 1e-4 * p.norm().max(q.norm()).max(1.0)).then_some((a, p, q))
+        });
+        let Some((a, p, q)) = bad else { return Ok(()) };
+        let z = screen_name(letter);
+        let why = format!("{z} = {} で、実軸の向きの傾きは {}、虚軸の向きの傾きは {}", text(a), text(p), text(q));
+        if !sure {
+            add_note(&format!("{z} を実数として微分しました（複素数の関数としては微分できません: {why}）"));
+            return Ok(());
+        }
+        Err(format!("{name} は、{}{NOT_HOLOMORPHIC}（{why}）。z と z̄ で分けた微分は ∂/∂z・∂/∂z̄ で書けます", if given.is_some() { "この点で" } else { "" }))
+    }
+}

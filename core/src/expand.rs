@@ -36,6 +36,8 @@ use std::rc::Rc;
 pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
+mod holomorphic;
+pub(crate) use holomorphic::{EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
 mod tails;
 pub(crate) mod ends;
@@ -3208,6 +3210,10 @@ pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params
     if Expander::new(&current(), params).matrix_limit(op, var, args, body)?.is_some() {
         return Ok(LimitLine::Pointwise(Vec::new()));
     }
+    // 複素数の変数の極限は、値の行（文書 44）
+    if let Some(v) = Expander::new(&current(), params).complex_limit(op, var, args, body) {
+        return v.map(|_| LimitLine::Pointwise(Vec::new()));
+    }
     Ok(match Expander::new(&current(), params).limit_form(op, var, args, body, true)? {
         LimitForm::Report(graph, report) => LimitLine::Panel(graph.expect("極限だけの行にはグラフがある"), report),
         LimitForm::Pointwise(_, names) => LimitLine::Pointwise(names),
@@ -3949,6 +3955,13 @@ impl<'a> Expander<'a> {
                         let body = if *primes > 0 {
                             if arity != 1 {
                                 return Err(format!("{name} は引数が {arity} 個なので、' ではなく ∂ で微分してください"));
+                            }
+                            let letter = match self.defs.get(name) {
+                                Some(Def::Function { args, .. }) => args.first().cloned(),
+                                _ => None,
+                            };
+                            if let (Some(letter), [a]) = (letter, args.as_slice()) {
+                                self.differentiable(&screen_name(name), &letter, &body, &arg_name(0), a)?;
                             }
                             let d = crate::diff::diff_n_marked(&body, &arg_name(0), *primes as usize)?;
                             // 数の点での値 f′(a): 場合分けの境目・折れ目の上なら定義どおりに（#345）
@@ -5816,6 +5829,9 @@ impl<'a> Expander<'a> {
     }
 
     fn limit_value(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        if let Some(v) = self.complex_limit(op, var, args, body) {
+            return v;
+        }
         Ok(match self.limit_form(op, var, args, body, false)? {
             // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
             LimitForm::Report(_, report) => match report.value() {
@@ -10846,6 +10862,19 @@ impl<'a> Expander<'a> {
     fn residue_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         let [at] = args else { return Err("留数は Res_{z=a} f（@res(z, a) f）の形で書いてください".into()) };
         let at = self.scalar(at)?;
+        // Res_{z=∞} f = −Res_{w=0} f(1/w)/w²
+        if at.infinity_sign().is_some() {
+            let one = |p: f64| Expr::Bin(BinOp::Div, Box::new(Expr::Num(p)), Box::new(Expr::Var(var.into())));
+            let f = match self.val(body)? {
+                Val::S(s) => s,
+                Val::Fn { arity: 1, body } => apply_body(&body, &[Expr::Var(var.into())]),
+                Val::Fn { .. } => return Err(fn_as_value_error(body)),
+            };
+            let turned = f.substitute(&|v: &str| (v == var).then(|| one(1.0)));
+            let square = Expr::Bin(BinOp::Pow, Box::new(Expr::Var(var.into())), Box::new(Expr::Num(2.0)));
+            let body = Expr::Bin(BinOp::Div, Box::new(Expr::Neg(Box::new(turned))), Box::new(square));
+            return self.residue_value(var, &[Expr::Num(0.0)], &body);
+        }
         let Some(a) = self.constant_value(&at) else {
             return Err("留数の点 a は、数かパラメータの式にしてください（Res_{z=a} f の a）".into());
         };
