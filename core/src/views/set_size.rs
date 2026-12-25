@@ -79,7 +79,7 @@ fn text_of(items: &[Vec<Num>]) -> String {
         return "空集合".into();
     }
     let list: Vec<String> = items.iter().take(SHOWN).map(|p| point_text(p)).collect();
-    format!("有限集合（{} 個: {}{}）", crate::timing::count_text(items.len() as f64), list.join(", "), if items.len() > SHOWN { ", …" } else { "" })
+    format!("有限集合（{} 個: {}{}）", crate::timing::count_text(items.len() as f64), crate::generic::atoms::shown(&list.join(", ")), if items.len() > SHOWN { ", …" } else { "" })
 }
 
 /// 整数の要素の並びの、有限集合の文（[`crate::set_image::whole_elements`]）

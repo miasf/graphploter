@@ -236,9 +236,24 @@ struct Lawful {
     partial: Option<bool>,
 }
 
+/// 同値関係か（示せたときだけ真、反例があるときだけ偽）
+pub(super) fn equivalence(r: &Relation, row: &Row) -> Option<bool> {
+    lawful(r, row).whole
+}
+
 fn lawful(r: &Relation, row: &Row) -> Lawful {
     let r = &fixed(r, row);
     let r = &Relation { cond: as_multiples(&r.cond), ..r.clone() };
+    // 条件の形だけで言えるもの（$x-y\in\mathbb Q$ など。文書 42 の ST7）。左右の台が同じときだけ
+    if let ([x], [y], true) = (r.left.vars.as_slice(), r.right.vars.as_slice(), r.left.set == r.right.set) {
+        match crate::relation::forms::of(&r.cond, x, y) {
+            Some(f) if f.holds => {
+                let whole = f.total.then_some(true);
+                return Lawful { whole, partial: Some(true) };
+            }
+            _ => {}
+        }
+    }
     let proofs = prove::prove(r, row.params);
     let finite = crate::relation::finite::judge(r, row.params, 200.0).filter(|v| v.carrier == 2);
     let known = |k: usize| {

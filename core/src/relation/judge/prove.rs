@@ -233,7 +233,7 @@ fn integer_member(lit: &crate::logic::Lit) -> Option<&Expr> {
 
 /// 式が実数の全体で（左右の変数のどんな実数の値でも）定義される形か。
 /// 四則（割るのは 0 でない定数だけ）・0 以上の整数乗・正の定数の累乗・全体で定義される関数（sin・cos・exp・|·|・⌊·⌋ など）だけ
-fn total(e: &Expr, vars: &[String], params: &Params) -> bool {
+pub(crate) fn total(e: &Expr, vars: &[String], params: &Params) -> bool {
     let constant = |e: &Expr| !vars.iter().any(|v| e.uses_var(v));
     match e {
         Expr::Num(v) => v.is_finite(),

@@ -18,9 +18,29 @@
   const plain = $derived(/^[SD][¹²]（/.test(kind))
   /** 割る側が詰まった商（基本の領域も貼った形も無い） */
   const dense = $derived(/割る側が詰まっている商|数直線に詰まっている/.test(kind))
+  /** 有限集合を関係で割った商 X/∼（core/src/views/quotient/groups.rs の lay・pick） */
+  const finite = $derived(/^商 .*個の類）/.test(kind))
+  const picked = $derived(item.view?.pick !== undefined)
   const rational = $derived(/有理数の点/.test(kind) && !point)
 </script>
 
+{#if finite}
+<div class="quotient">
+  <label class="line">
+    <span class="name">図</span>
+    <select value={String(view.lay ?? '')} aria-label="有限集合の商の図" onchange={(e) => onView({ lay: e.currentTarget.value || undefined })}>
+      <option value="">自動（文字の元は囲み、数は元の場所）</option>
+      <option value="group">類ごとに囲む</option>
+      <option value="line">元の場所のまま（数直線・平面）</option>
+    </select>
+  </label>
+  <div class="line">
+    <span class="name">押した点</span>
+    <button type="button" disabled={!picked} onclick={() => onView({ pick: undefined })}>線を戻す</button>
+  </div>
+  <p class="hint">点を押すと、その元と関係のある元だけに線が出ます。</p>
+</div>
+{:else}
 <div class="quotient">
   <label class="line">
     <span class="name">見方</span>
@@ -74,6 +94,7 @@
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
   .quotient {

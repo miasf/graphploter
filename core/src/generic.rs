@@ -337,7 +337,10 @@ fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に
 fn textbook(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(read) = crate::textbook::open(src, rows, params)? else { return declared(src, rows, params) };
-    Ok(Some(declared(&read, rows, params)?.unwrap_or(read)))
+    let before = rows.to_vec();
+    let out = declared(&read, rows, params)?.unwrap_or(read);
+    crate::textbook::follow(&before, rows);
+    Ok(Some(out))
 }
 
 /// [`open`] の、代数の行と一般の定義の所

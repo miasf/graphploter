@@ -27,6 +27,16 @@ fn relations(sheet: &Sheet) -> Vec<Relation> {
             }
         }
     }
+    // 組を並べた関係 R は、商 X/R の行があるときだけ（下付きで書けば、いつも読む）
+    for l in &sheet.lines {
+        for (k, _) in l.match_indices(crate::views::quotient::FINITE) {
+            let Some((_, rel)) = matching(&l[k + crate::views::quotient::FINITE.len() - 1..]).and_then(|e| super::memberships::sides(&l[k..k + crate::views::quotient::FINITE.len() + e], sheet)) else { continue };
+            if let Some(p) = super::pair_classes::pairs(&rel, sheet).filter(|_| !out.iter().any(|r| r.sign == rel)) {
+                let parts = p.first().map_or(1, |p| tuple(&p.0).unwrap_or(1));
+                out.push(Relation { sign: rel, parts });
+            }
+        }
+    }
     out
 }
 
@@ -41,15 +51,15 @@ pub(super) fn approx(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
 }
 
 /// 行の中の角括弧 1 つ（始まりと終わりの位置・中身・もう類か）
-struct Bracket {
-    from: usize,
-    to: usize,
-    inner: String,
-    class: bool,
+pub(super) struct Bracket {
+    pub from: usize,
+    pub to: usize,
+    pub inner: String,
+    pub class: bool,
 }
 
 /// 要素が 1 つの角括弧の全部（入れ子の中は見ない）
-fn brackets(line: &str) -> Vec<Bracket> {
+pub(super) fn brackets(line: &str) -> Vec<Bracket> {
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(k) = line[at..].find(['[', '@']).map(|k| k + at) {
@@ -110,7 +120,14 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let (l, r) = (before(b), after(b));
         let set = |c: Option<char>| c.is_some_and(|c| "∪∩∖△⊆⊂⊇⊃".contains(c));
         let alone = r.is_none() && (l.is_none() || l == Some('=') && definition);
-        hit[k] |= l.is_some_and(|c| "∈∉".contains(c)) || (set(l) || set(r) || alone) && point(b);
+        // 数だけの行 [2] は、数の関係がただ 1 つなら、その類（座標を使う [x] のグラフは床関数のまま）
+        let number = r.is_none() && l.is_none() && known.len() == 1 && known[0].parts == 1 && constant(&b.inner, sheet);
+        // 組を並べた関係の類は有限集合なので、数の角括弧も、集合の演算・並べた集合との等式の中なら類
+        let listed = known.len() == 1 && known[0].sign.starts_with(char::is_alphabetic) && {
+            let (a, z) = (line[..b.from].trim_end(), line[b.to..].trim_start());
+            set(l) || set(r) || ["=⦃", "= ⦃", "≠⦃", "≠ ⦃"].iter().any(|t| z.starts_with(t)) || ["⦄=", "⦄ =", "⦄≠", "⦄ ≠"].iter().any(|t| a.ends_with(t))
+        };
+        hit[k] |= number || listed || l.is_some_and(|c| "∈∉".contains(c)) || (set(l) || set(r) || alone) && point(b);
     }
     // 数の床関数の行: 座標を使うもの
     let bound = |n: &str| ["forall", "exists", "unique"].iter().any(|q| line.contains(&format!("@{q}({n}")));
@@ -144,6 +161,17 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     out.push_str(&line[from..]);
     notes.push(format!("[ ] は、関係 {} の同値類と読みました", crate::relation::sign_text(sign)));
     Ok(Some(out))
+}
+
+/// 数とスライダーだけの式か
+fn constant(inner: &str, sheet: &Sheet) -> bool {
+    crate::parser::tokenize(inner).is_ok_and(|toks| {
+        toks.iter().all(|t| match &t.tok {
+            crate::parser::Tok::Var(v) => sheet.params.contains_key(v),
+            crate::parser::Tok::Comma => false,
+            _ => true,
+        })
+    })
 }
 
 /// 等式の外側に来てよい字

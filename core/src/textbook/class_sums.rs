@@ -148,7 +148,7 @@ fn starts(line: &str) -> Vec<usize> {
 }
 
 /// 関係の条件から、差 $x-y$ の所を抜いた形（`mod(δ,4)=0` など）。$x$ か $y$ が残れば None
-fn of_difference(x: &str, y: &str, body: &str) -> Option<String> {
+pub(super) fn of_difference(x: &str, y: &str, body: &str) -> Option<String> {
     let mut t: String = body.split_whitespace().collect();
     for v in [x, y] {
         t = bare_name(&t, v);
@@ -186,10 +186,24 @@ fn bare_name(t: &str, v: &str) -> String {
 }
 
 /// `mod(0,n)=0`・`n∣0`・`0∈nℤ` の法 $n$
-fn modulus(form: &str) -> Option<&str> {
+pub(super) fn modulus(form: &str) -> Option<&str> {
     let of = |a: &str, b: &str| form.strip_prefix(a.to_string().as_str()).and_then(|t| t.strip_suffix(b)).filter(|t| !t.is_empty()).map(|_| (a.len(), form.len() - b.len()));
     let (a, b) = of("mod(0,", ")=0").or_else(|| of("", "∣0")).or_else(|| of("0∈", "ℤ"))?;
     Some(&form[a..b])
+}
+
+/// [`of_difference`] の形 `0∈Lℤ`（$x-y\in L\mathbb Z$）の周期 L の文（$\mathbb Z$ なら 1）。$1+3\mathbb Z$・$2\mathbb Z\cup3\mathbb Z$ は群の倍数でないので None
+pub(super) fn period(form: &str) -> Option<String> {
+    let l = form.strip_prefix("0∈")?.strip_suffix('ℤ')?.trim();
+    if l.is_empty() {
+        return Some("1".into());
+    }
+    let mut depth = 0i32;
+    let plain = l.chars().all(|c| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        depth >= 0 && !"∪∩∖×ℤℝℚℕ∈,".contains(c) && (depth > 0 || !"+-".contains(c))
+    });
+    plain.then(|| l.to_string())
 }
 
 /// 整数と分かる式か: 整数だけの式・整数のスライダー・行の中で整数の範囲を動かす文字
