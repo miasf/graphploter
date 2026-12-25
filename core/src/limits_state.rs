@@ -18,7 +18,7 @@ pub(crate) mod ends;
 pub(crate) mod eval;
 pub(crate) mod parts;
 pub(crate) mod row;
-mod say;
+pub(crate) mod say;
 mod waves;
 
 use crate::exact::assume::Assumptions;

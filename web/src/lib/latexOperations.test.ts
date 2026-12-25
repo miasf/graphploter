@@ -48,6 +48,10 @@ row(R`x\star x=3`, 'x⋆x=3', null)
 row(R`x\oplus y=1`, 'x⊕y=1', null)
 row(R`A\triangle B=B\setminus A`, 'A△B=B∖A', null)
 row(R`\forall x,y\in\mathbb{R}\ x\oplus y=x+y-2xy`, '@forall(x) @forall(y) x⊕y=x+y-2xy', null)
+// 台が開区間なら、波括弧の並びと区別する印の空白（計算エンジンは、印の無い (0,1) を {0,1} と読む）
+check('開区間の台', read(R`M=\left(\left(-1,1\right),\star\right)`), 'M=(( -1,1),⋆)')
+check('並べた台', read(R`M=\left(\left\{-1,1\right\},\star\right)`), 'M=(⦃-1,1⦄,⋆)')
+check('点の組は変えない', read(R`M=\left(\left(0,1\right),\left(2,3\right)\right)`), 'M=((0,1),(2,3))')
 check('書き方の案内', read(R`\star:\mathbb{R}\times\mathbb{R}\to\mathbb{R},\ x`).includes('演算の宣言は'), true)
 
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)

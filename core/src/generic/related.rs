@@ -103,6 +103,11 @@ impl World<'_> {
             if p.len() != q.len() {
                 return Err(format!("{} の左は {} 成分、右は {} 成分です（同じ成分の数の点を比べてください）", self.related.iter().find(|r| r.key == key).map_or("", |r| &r.shown), p.len(), q.len()));
             }
+            // 組を返す関数の値 M((1,3),(2,5)) は、今までの道が成分に開く
+            let calls = |t: &str| Scan::new(t).is_some_and(|s| (1..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::LParen) && matches!(s.tok(k - 1), Some(Tok::Var(_)))));
+            if width == 2 && (calls(&left) || calls(&right)) {
+                continue;
+            }
             let new = match width {
                 // 行の全部が関係 1 つなら、括弧を付けない（条件が等式のとき、括弧の中の等号になるため）
                 1 if self.templates.contains_key(&key) && a == 0 && b + 1 >= s.len_tokens() => format!("{{{key}}}({},{})", left.trim(), right.trim()),

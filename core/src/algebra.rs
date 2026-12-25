@@ -240,7 +240,20 @@ const INDEXED: [&str; 12] = ["∧_(", "∨_(", "¬_(", "⇒_(", "⇐_(", "⇔_("
 
 /// 代数の書き方があるかもしれない行か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆', '⊞', '⊠']) || line.contains(crate::operations::is_own) || crate::operations::declared(line).is_some() || line.contains("{free}") || line.contains("@optable") || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+    line.starts_with("@arrow") && line.contains("ℤ/") || line.contains(['⊨', '⊭', '⊓', '⊔', '⋆', '⊞', '⊠']) || line.contains(crate::operations::is_own) || crate::operations::declared(line).is_some() || line.contains("{free}") || line.contains("@optable") || nameless(line) || INDEXED.iter().any(|s| line.contains(s)) || tupled(line) || line.contains('⊗') && line.contains('=')
+}
+
+/// 名前の無い構造の行 `(ℝ,⋆)` の、隠れた名前
+pub(crate) const NAMELESS: &str = "nameless";
+
+/// `(集合,演算の記号)`・`(集合,記号,記号)` の形か
+fn nameless(line: &str) -> bool {
+    let parts = read::parens(line.trim()).and_then(crate::views::split_args);
+    let sign = |t: &str| {
+        let mut cs = t.trim().chars();
+        cs.next().is_some_and(|c| matches!(c, '+' | '*' | '×' | '⊓' | '⊔' | '≤' | '⊆' | '∣' | '∩' | '∪' | '∧' | '∨') || crate::operations::is_star(c) || crate::operations::is_own(c)) && cs.next().is_none()
+    };
+    parts.is_some_and(|p| (2..=3).contains(&p.len()) && p[1..].iter().all(|a| sign(&a.text)))
 }
 
 /// `K=(集合, …)` の形か
@@ -494,7 +507,7 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
     }
     if let Some(c) = s.carrier.as_ref().filter(|c| !c.named) {
         let text = match c.form {
-            Form::Infinite if plane(&c.text).is_some() => c.text.clone(),
+            Form::Infinite if plane(&c.text).is_some() || c.text.contains('×') => c.text.clone(),
             Form::Infinite => format!("⦃q∣q∈({})⦄", c.text),
             // 名前だけの行 G が、数の並びでなく集合の点になるように
             Form::Listed(_) if s.shape != Shape::Algebra => format!("⦃q∣q∈{}⦄", c.text),
@@ -507,6 +520,8 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
         out.extend(crate::structure::definitions(k, s, stars)?);
         return Ok(out);
     }
+    // 元が組の台 ℝ²・(ℝ∖{0})×ℝ の、成分の数（文書 43 の OP4）
+    let size = s.carrier.as_ref().filter(|c| c.form == Form::Infinite).and_then(|c| crate::structure::solved::factors(&c.text)).map_or(1, |f| f.len());
     for (role, op) in &s.ops {
         if let OpDef::Best(..) = op {
             out.push(unknown(*role));
@@ -515,13 +530,13 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
         let (params, body) = match op {
             OpDef::Rule(params, body) => (params.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(","), body.clone()),
             op => {
-                let args = if *role == Role::Not { "x" } else { "x,y" };
+                let args = if *role == Role::Not { "x" } else { ["x,y", "x,y,z,w", "x,y,z,u,v,w"][size - 1] };
                 let body = match op {
                     OpDef::Sign('¬') => "¬x".to_string(),
                     OpDef::Sign('×') => "x*y".to_string(),
                     OpDef::Sign(c @ ('∧' | '∨' | '⊕' | '⇒' | '+' | '-' | '*')) => format!("x{c}y"),
                     OpDef::Sign(c) if crate::operations::is_star(*c) || matches!(c, '⊓' | '⊔') => match stars.get(c) {
-                        Some(f) => format!("{f}(x,y)"),
+                        Some(f) => format!("{f}({args})"),
                         None => return Err(format!("{k} の演算 {c} が決まっていません（x {c} y = … の行を書いてください）")),
                     },
                     OpDef::Sign(c) => return Err(format!("{k} の台は数の集合なので、集合の演算 {c} は使えません")),
@@ -599,6 +614,16 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let listed = lines.len();
+    // 名前の無い行 (ℝ,⋆)。2 つ目が演算の記号だけなので、点ではない（文書 43 の OP4）
+    if rows.iter().any(|r| nameless(r)) {
+        let table = Lines::read(&lines, params);
+        for r in rows.iter_mut().filter(|r| nameless(r)) {
+            let named = format!("{NAMELESS}={}", r.trim());
+            if table.algebra(&named).is_some() {
+                *r = named;
+            }
+        }
+    }
     lines.extend(rows.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty() && !src.lines().any(|l| l.trim() == *r)));
     let mut world = World::read(&lines, params);
     let table = Lines::read(&lines, params);

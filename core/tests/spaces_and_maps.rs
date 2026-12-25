@@ -107,8 +107,9 @@ fn spaces_with_their_own_operations() {
         let got = read(&[&ops[..], &[row]].concat());
         assert!(got.contains(truth), "{row}: {got}");
     }
-    // 組の行が無ければ、⊕ は今までの論理の記号のまま
-    assert!(!read(&["x⊕y=xy", "2⊕3=6"]).contains("（真）"));
+    // 組の行が無くても、決めた演算（文書 43）。決めていなければ、論理の記号のまま
+    assert!(read(&["x⊕y=xy", "2⊕3=6"]).contains("（真）") && read(&["x⊕y=xy", "2⊕3=5"]).contains("（偽）"));
+    assert!(read(&["1⊕1=0"]).contains("（真）"));
 }
 
 #[test]

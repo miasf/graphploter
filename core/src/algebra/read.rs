@@ -381,6 +381,10 @@ impl<'a> Lines<'a> {
         if depth > 8 {
             return None;
         }
+        // 開区間 (-1,1) の印の空白 `( -1,1)`（画面の latex.ts の markPowers。印の無い (0,1) は、保存した行の {0,1} と同じ字）
+        if text.trim().starts_with("( ") && matches!(parens(text.trim()).and_then(split_args), Some(v) if v.len() == 2) {
+            return Some(Carrier { text: format!("({}", text.trim()[2..].trim_start()), named: false, form: Form::Infinite });
+        }
         // (0,∞) は、書き並べた 2 つの元ではない
         if braces(&t).and_then(split_args).is_some_and(|v| v.len() == 2 && v[1].text.trim() == "∞") {
             return Some(Carrier { text: text.trim().to_string(), named: false, form: Form::Infinite });
@@ -415,6 +419,19 @@ impl<'a> Lines<'a> {
         if let Some(n) = residues(&t) {
             let items: Vec<String> = (0..self.modulus(n).ok()?).map(|k| k.to_string()).collect();
             return Some(Carrier { text: format!("⦃{}⦄", items.join(",")), named: false, form: Form::Listed(items) });
+        }
+        // ℝ∖{-1}: 左が無限なら無限（文書 43 の OP4）
+        if let Some([left, right]) = split_outside(&t, '∖').and_then(|v| <[_; 2]>::try_from(v.into_iter().map(|a| a.text).collect::<Vec<_>>()).ok()) {
+            if !right.trim().is_empty() && !t.contains('×') {
+                return own(match self.carrier_at(&left, depth + 1)?.form {
+                    Form::Infinite => Form::Infinite,
+                    _ => Form::Set { tuples: false },
+                });
+            }
+        }
+        // (ℝ∖{0})×ℝ: どれかの成分が無限なら無限
+        if t.contains('×') && split_outside(&t, '×').is_some_and(|v| v.len() > 1 && v.iter().any(|f| self.carrier_at(&f.text, depth + 1).is_some_and(|c| c.form == Form::Infinite))) {
+            return own(Form::Infinite);
         }
         // {0,1}^2・C×C
         if t.starts_with(['⦃', '(']) && t.contains("^(") || t.contains('×') {

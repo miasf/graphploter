@@ -1,5 +1,6 @@
 //! 法則 1 つずつの検査。名前・答え・反例の組（図で光らせる升）を返す
 
+use super::solved::{self, Body, Unit};
 use super::text;
 use crate::algebra::eval::{judged, Opened, NO_VALUE};
 use crate::algebra::{hidden, Role, Shape, Source};
@@ -38,6 +39,8 @@ pub(crate) struct Found {
     pub out: Outcome,
     /// 分かったもの（単位元の値など）
     pub value: Option<String>,
+    /// それの、計算エンジンの文（単位元の値・逆元の式）
+    pub exact: Option<String>,
     /// 何番目の演算の表の話か
     pub table: usize,
     /// 反例の升（行・列）
@@ -46,7 +49,7 @@ pub(crate) struct Found {
 
 impl Found {
     pub fn new(name: impl Into<String>, out: Outcome) -> Found {
-        Found { name: name.into(), out, value: None, table: 0, marks: Vec::new() }
+        Found { name: name.into(), out, value: None, exact: None, table: 0, marks: Vec::new() }
     }
 
     /// 式の下の 1 行
@@ -56,6 +59,8 @@ impl Found {
         match &self.out {
             Outcome::Holds(k) => format!("○ {}{value}（{} 組の全部で確かめた）", self.name, n(k)),
             Outcome::Proved => format!("○ {}{value}（式の計算で確かめた）", self.name),
+            // 反例でなく、理由の文
+            Outcome::Fails(at) if at.starts_with(['ど', '左', '右', '解']) || at.contains("には無い") => format!("× {}（{at}）", self.name),
             Outcome::Fails(at) => format!("× {}（反例 {at}）", self.name),
             Outcome::Sought(k) => format!("？ {}（反例を探した: {} 組では見つからない。全部の元で成り立つとは言えない）", self.name, n(k)),
             Outcome::Open(why) => format!("？ {}（{why}）", self.name),
@@ -263,53 +268,137 @@ pub(crate) fn asked(text: &str, params: &Params) -> Outcome {
     }
 }
 
-/// 台が無限の演算の構造の法則（隠れた関数で書いた定義の文を、文書 31 の判定に渡す）
-pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> Vec<Found> {
+/// 台が無限の演算の構造の法則（隠れた関数で書いた定義の文を、文書 31 の判定に渡す）と、分かったことの知らせ
+pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<String>) {
     let world = crate::algebra::world();
-    let Ok(set) = world.set_name(k) else { return Vec::new() };
+    let Ok(set) = world.set_name(k) else { return (Vec::new(), Vec::new()) };
+    let written = s.carrier.as_ref().map_or(set.clone(), |c| c.text.clone());
+    let sign = crate::algebra::eval::single_sign(s);
+    let sign = crate::operations::shown(&sign.to_string());
+    let body = |tail: &str| Body::read(k, tail, &written, params);
+    // 成分が 2 つ以上の台は、成分ごとの式で
+    if s.shape != Shape::Two {
+        if let Some(b) = body(Role::And.tail()).filter(|b| b.size() > 1) {
+            return (several(&b, &sign, params), Vec::new());
+        }
+    }
     let all = |v: &str| v.chars().map(|c| format!("@forall({c}∈{set}) ")).collect::<String>();
     let one = |t: usize, prefix: &str, unit_name: String, inverse_name: String, skip: Option<&str>| {
-        let f = |a: &str, b: &str| format!("{}({a},{b})", hidden(k, if t == 0 { Role::And.tail() } else { Role::Or.tail() }));
+        let tail = if t == 0 { Role::And.tail() } else { Role::Or.tail() };
+        let f = |a: &str, b: &str| format!("{}({a},{b})", hidden(k, tail));
+        let read = body(tail);
         // 台の全部が数直線か整数の全部なら、閉じているかは式の計算で
         let shut = asked(&format!("{}{}∈{set}", all("ab"), f("a", "b")), params);
         let given = if t == 0 { &s.zero } else { &s.one };
-        let candidates: Vec<String> = given.iter().cloned().chain(if given.is_some() { vec![] } else { vec!["0".into(), "1".into(), "-1".into()] }).collect();
-        let unit = candidates.iter().find(|e| asked(&format!("{}({}=a∧{}=a)", all("a"), f(e, "a"), f("a", e)), params).holds()).cloned();
-        let unit_text = match &unit {
-            Some(e) => match crate::algebra::settled_truth(&format!("({e})∈{set}"), params) {
-                Some(false) => Outcome::Fails(format!("{e} が台に入りません")),
+        let solved = if given.is_none() { read.as_ref().map_or(Unit::Unknown, |b| b.unit(params)) } else { Unit::Unknown };
+        let mut candidates: Vec<(String, String)> = given.iter().map(|g| (g.clone(), g.clone())).collect();
+        match &solved {
+            Unit::Found(u) => candidates.push((solved::engine(u), solved::told(u))),
+            Unit::Unknown if given.is_none() => candidates.extend(["0", "1", "-1"].map(|v| (v.to_string(), v.replace('-', "−")))),
+            _ => {}
+        }
+        let neutral = |e: &str| asked(&format!("{}({}=a∧{}=a)", all("a"), f(e, "a"), f("a", e)), params);
+        let unit = candidates.iter().find(|e| neutral(&e.0).holds()).cloned();
+        let unit_text = match (&unit, &solved) {
+            (Some((e, name)), _) => match crate::algebra::settled_truth(&format!("({e})∈{set}"), params) {
+                Some(false) => Outcome::Fails(format!("{name} が台に入りません")),
                 _ => Outcome::Proved,
             },
-            None if given.is_some() => asked(&format!("{}({}=a∧{}=a)", all("a"), f(&candidates[0], "a"), f("a", &candidates[0])), params),
-            None => match asked(&format!("@exists(u∈{set}) {}({}=a∧{}=a)", all("a"), f("u", "a"), f("a", "u")), params) {
+            (_, Unit::None(why)) => Outcome::Fails(why.replace('⋆', &sign)),
+            _ if given.is_some() => neutral(&candidates[0].0),
+            _ => match asked(&format!("@exists(u∈{set}) {}({}=a∧{}=a)", all("a"), f("u", "a"), f("a", "u")), params) {
                 Outcome::Fails(_) => Outcome::Fails("どの元も単位元にならない".into()),
                 o => o,
             },
         };
-        let mut unit_found = Found { value: unit.clone().filter(|_| unit_text.holds()), ..Found::new(unit_name, unit_text) };
+        let mut unit_found = Found { value: unit.clone().map(|u| u.1).filter(|_| unit_text.holds()), exact: unit.clone().map(|u| u.0).filter(|_| unit_text.holds()), ..Found::new(unit_name, unit_text) };
         unit_found.table = t;
+        let mut formula = None;
+        let mut gone = Vec::new();
         let inverse = match unit.filter(|_| unit_found.out.holds()) {
-            Some(e) => {
-                let skip = skip.map_or(String::new(), |z| format!("a≠{z}⇒"));
-                asked(&format!("{}({skip}@exists(b∈{set}) ({}={e}∧{}={e}))", all("a"), f("a", "b"), f("b", "a")), params)
+            Some((e, _)) => {
+                let found = match (&read, &solved) {
+                    (Some(b), Unit::Found(u)) => solved::inverse_outcome(b, u, skip, params),
+                    _ => None,
+                };
+                match found.filter(|(o, _, _)| o.holds() || o.fails()) {
+                    Some((o, name, without)) => {
+                        formula = name;
+                        gone = without;
+                        o
+                    }
+                    None => {
+                        let skip = skip.map_or(String::new(), |z| format!("a≠{z}⇒"));
+                        asked(&format!("{}({skip}@exists(b∈{set}) ({}={e}∧{}={e}))", all("a"), f("a", "b"), f("b", "a")), params)
+                    }
+                }
             }
             None => Outcome::Open("単位元が無いので、逆元も決まらない".into()),
         };
-        vec![
+        let surely = |many: usize| read.as_ref().is_some_and(|b| b.identity(many));
+        let found = vec![
             Found::new(format!("{}閉じている", prefix.replace('の', "が")), shut),
-            Found::new(format!("{prefix}結合"), asked(&format!("{}{}={}", all("abc"), f(&f("a", "b"), "c"), f("a", &f("b", "c"))), params)),
+            Found::new(format!("{prefix}結合"), if surely(3) { Outcome::Proved } else { asked(&format!("{}{}={}", all("abc"), f(&f("a", "b"), "c"), f("a", &f("b", "c"))), params) }),
             unit_found,
-            Found::new(inverse_name, inverse),
-            Found::new(format!("{prefix}交換"), asked(&format!("{}{}={}", all("ab"), f("a", "b"), f("b", "a")), params)),
-        ]
+            Found { value: formula.as_ref().map(|f: &[String; 2]| f[0].clone()), exact: formula.map(|f| f[1].clone()), ..Found::new(inverse_name, inverse) },
+            Found::new(format!("{prefix}交換"), if surely(2) { Outcome::Proved } else { asked(&format!("{}{}={}", all("ab"), f("a", "b"), f("b", "a")), params) }),
+        ];
+        // 逆元の無い元を除くと群になるか
+        let mut notes = Vec::new();
+        if !gone.is_empty() && found[..3].iter().all(|f| f.out.holds()) {
+            let list = gone.iter().map(|t| solved::engine(std::slice::from_ref(t))).collect::<Vec<_>>().join(",");
+            let small = format!("({written}∖⦃{list}⦄)");
+            if asked(&format!("@forall(a∈{small}) @forall(b∈{small}) {}∈{small}", f("a", "b")), params).holds() {
+                let shown = gone.iter().map(|t| solved::told(std::slice::from_ref(t))).collect::<Vec<_>>().join(", ");
+                notes.push(format!("台から {shown} を除いた {} ∖ {{{shown}}} なら、この演算で{}になります", solved::set_shown(&written), if found[4].out.holds() { "可換群" } else { "群" }));
+            }
+        }
+        if let (Some(b), Unit::Found(u)) = (&read, &solved) {
+            if found[1].out.holds() && found[2].out.holds() {
+                notes.extend(solved::matching(b, u, params).map(|t| t.replace('⋆', &sign)));
+            }
+        }
+        (found, notes)
     };
     if s.shape != Shape::Two {
         return one(0, "", "単位元".into(), "逆元".into(), None);
     }
-    let mut out = one(0, "和の", "和の単位元".into(), "和の逆元".into(), None);
-    let zero = out[2].value.clone();
-    out.extend(one(1, "積の", "積の単位元".into(), "0 以外の逆元".into(), Some(zero.as_deref().unwrap_or("0"))));
+    let (mut out, _) = one(0, "和の", "和の単位元".into(), "和の逆元".into(), None);
+    let zero = out[2].exact.clone();
+    out.extend(one(1, "積の", "積の単位元".into(), "0 以外の逆元".into(), Some(zero.as_deref().unwrap_or("0"))).0);
     let (p, m) = (hidden(k, "and"), hidden(k, "or"));
     out.insert(8, Found::new("分配", asked(&format!("{}{m}(a,{p}(b,c))={p}({m}(a,b),{m}(a,c))", all("abc")), params)));
-    out
+    (out, Vec::new())
+}
+
+/// 成分が 2 つ以上の元の演算の法則
+fn several(b: &Body, sign: &str, params: &Params) -> Vec<Found> {
+    let [x, y, z] = [0, 1, 2].map(|s| b.letters(s));
+    let law = |many: usize, text: Option<String>| text.map_or(Outcome::Open("式の計算ができません".into()), |t| asked(&format!("{}({t})", b.all(many)), params));
+    let both = |l: Option<Vec<_>>, r: Option<Vec<_>>| l.zip(r).map(|(l, r)| b.same(&l, &r));
+    let shut = law(2, b.at(&x, &y).map(|v| b.inside(&v)));
+    let left = b.at(&x, &y).and_then(|v| b.at(&v, &z));
+    let right = b.at(&y, &z).and_then(|v| b.at(&x, &v));
+    let associative = law(3, both(left, right));
+    let commutative = law(2, both(b.at(&x, &y), b.at(&y, &x)));
+    let (unit, value, inverse) = match b.unit(params) {
+        Unit::Found(u) => {
+            let holds = law(1, both(b.at(&u, &x), Some(x.clone())).zip(both(b.at(&x, &u), Some(x.clone()))).map(|(l, r)| format!("{l}∧{r}")));
+            let inverse = if holds.holds() { solved::inverse_outcome(b, &u, None, params).map(|r| (r.0, r.1)) } else { None };
+            (holds, Some([solved::told(&u), solved::engine(&u)]), inverse.unwrap_or((Outcome::Open("この方法では決められません".into()), None)))
+        }
+        Unit::None(why) => (Outcome::Fails(why.replace('⋆', sign)), None, (Outcome::Open("単位元が無いので、逆元も決まらない".into()), None)),
+        Unit::Unknown => (Outcome::Open("この方法では決められません".into()), None, (Outcome::Open("単位元が決まらないので、逆元も決まらない".into()), None)),
+    };
+    let with = |f: Found, v: Option<[String; 2]>| {
+        let [value, exact] = v.filter(|_| f.out.holds()).map_or([None, None], |v| v.map(Some));
+        Found { value, exact, ..f }
+    };
+    vec![
+        Found::new("閉じている", shut),
+        Found::new("結合", associative),
+        with(Found::new("単位元", unit), value),
+        with(Found::new("逆元", inverse.0), inverse.1),
+        Found::new("交換", commutative),
+    ]
 }

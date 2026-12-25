@@ -134,12 +134,17 @@ fn definition(k: &str, short: Short, arg: &str, params: &Params) -> Result<Strin
     let none = || format!("{k} には単位元がありません（e_{k}・ord_{k}・inv_{k} は決まりません）");
     let Some(o) = open_table(k, params)? else { return Err(format!("{k} の演算の表を作っている途中です")) };
     if o.n == 0 {
-        // 無限の台は、単位元だけ
-        let e = laws::endless(k, &s, params).into_iter().find(|f| f.name == "単位元").and_then(|f| f.value);
-        return match (short, e) {
+        // 無限の台は、単位元と、式で出た逆元（文書 43 の OP4）
+        let (found, _) = laws::endless(k, &s, params);
+        let exact = |name: &str| found.iter().find(|f| f.name == name).and_then(|f| f.exact.clone());
+        return match (short, exact("単位元")) {
             (Short::Unit, Some(e)) => Ok(format!("{}(x)=({e})", hidden(k, "unit"))),
-            (Short::Unit, None) => Err(none()),
-            _ => Err(format!("ord_{k}・inv_{k}・⟨a⟩_{k} は、元が有限個の構造で使えます")),
+            (Short::Unit | Short::Inverse, None) => Err(none()),
+            (Short::Inverse, _) => match exact("逆元").filter(|t| !t.starts_with('(') || !t.contains(',')) {
+                Some(t) => Ok(format!("{}(a)={t}", hidden(k, "inv"))),
+                None => Err(format!("{k} の逆元の式が決まりません（逆元の無い元があるか、この方法では解けません）")),
+            },
+            _ => Err(format!("ord_{k}・⟨a⟩_{k} は、元が有限個の構造で使えます")),
         };
     }
     let e = laws::unit(&o, 0).ok_or_else(none)?;
