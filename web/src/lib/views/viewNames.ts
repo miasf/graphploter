@@ -1307,6 +1307,8 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 番号の座標の宣言 x∈ℝ^(n)・(x_1,…,x_n)∈ℝ^(n)（core/src/numbered.rs）
+  if (/^(?:x|\(x_1,[^()=]*\))∈ℝ\^\(?\w+\)?$/.test(text.replace(/\s+/g, ''))) return 'x'
   // 空間と写像（文書 37 の LN5。core/src/space.rs）
   const space = spaceDefinition(text)
   if (space) return space

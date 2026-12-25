@@ -166,7 +166,7 @@ impl Space {
     }
 
     /// 回転後の座標 q_a を、点 p の1次式で表したもの（次元より先の成分 p は 0）
-    fn view_row(&self, a: usize, m: &Option<Vec<Vec<f64>>>) -> crate::mesh::ViewRow {
+    pub(crate) fn view_row(&self, a: usize, m: &Option<Vec<Vec<f64>>>) -> crate::mesh::ViewRow {
         let n = self.dims;
         let rn = rot_dims(n);
         let c: Vec<f64> = (0..rn).map(|j| self.center.get(j).copied().unwrap_or(0.0)).collect();
@@ -1115,14 +1115,11 @@ fn real_by_construction_in(e: &Expr, params: &Params, space: &Space) -> bool {
 fn check_dims(e: &Expr, space: &Space) -> Result<(), String> {
     let mut vars = Vec::new();
     e.collect_vars(&mut vars);
-    for v in vars {
-        if let Some(k) = coord_index(&v) {
-            if k >= space.dims {
-                return Err(format!("{v} を使うには、次元を {} 以上にしてください", k + 1));
-            }
-        }
+    // いちばん後ろの座標で言う（w と w₂ を使う行で、次元を上げるボタンを 2 回押させない）
+    match vars.iter().filter_map(|v| coord_index(v)).max() {
+        Some(k) if k >= space.dims => Err(format!("{} を使うには、次元を {} 以上にしてください", coord_name(k), k + 1)),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// 論理・集合の記号が、`@intset(…)`（積分する領域）・`@sumset(…)`・`@prodset(…)`（Σ・Π の添字の集合）・軌跡の範囲の引数の外にあるか
@@ -1271,7 +1268,8 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     // もう決めた行列の名前が左の A = LU は、2 つ目の定義でなく等式（文書 37 の LN9。新しく打った行だけ）
     let again = crate::views::matrix_rows::restated(source, params);
     let read = again.as_deref().unwrap_or(source);
-    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(read, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).inspect(|_| {
+    let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
+    crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);

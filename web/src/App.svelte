@@ -3569,8 +3569,8 @@
     updateSpaceRangeErrors()
     for (const it of items) {
       if (it === except) continue
-      // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）
-      const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex))
+      // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）。x ∈ ℝ^n の行が出入りすると、|x| = 1 の x の読みが変わる（core/src/numbered.rs）
+      const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex)) || (names.includes('x') && /(?<![A-Za-z\\])x(?![A-Za-z])/.test(it.latex))
       if (uses || it.error || running.has(it.id)) schedule(it, 0)
       // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
       if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
@@ -9050,6 +9050,8 @@
   }
 
   /** この式の断面の値（式だけの値があればそれ、無ければ次元の設定の値） */
+  /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
+  const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   function sliceFor(item: PlotItem): number[] {
     return space.slice.map((v, k) => item.slice?.[coordName(k)] ?? v)
   }
@@ -12418,6 +12420,7 @@
             onHidden={(patch) => setHidden(item, patch)}
             onComplexCoords={(on) => setComplexCoords(item, on)}
             globalSlice={space.slice}
+            {rangedCoords}
             sliceMin={space.sliceMin}
             sliceMax={space.sliceMax}
             onSlice={(name, v) => setItemSlice(item, name, v)}

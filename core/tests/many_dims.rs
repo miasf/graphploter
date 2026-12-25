@@ -1,0 +1,473 @@
+//! 4 次元以上の教科書の書き方（番号の座標・座標平面の回転・単位ベクトル・頂点の集合）と、影・断面の区別。
+//!
+//! 図は画面と同じ入口（`plot`）で作り、箱の端・体積・点の数を、手計算の値と比べる。
+//! 立方体 [-1,1]⁴ を xw で α 回すと、影の x の半幅は cos α + sin α、w = 0 の断面の半幅は 1/cos α（α ≤ 45°）。
+//! 0° と 45° では 2 つの値が同じになるので、20° と 35° で見る
+
+use graph_core::equation::{rot_dims, Space};
+use graph_core::eval::Params;
+use graph_core::{definitions, mesh, plot, view_settings};
+use num_complex::Complex64;
+
+const OUTLINE: u32 = 1 << 15;
+const SECTION: u32 = 1 << 16;
+/// 4 次元の xw の組の番号
+const XW: usize = 2;
+
+#[derive(Clone)]
+struct Page {
+    rows: Vec<String>,
+    params: Vec<(&'static str, f64)>,
+    dims: usize,
+    slice: Vec<f64>,
+    /// xw の角度（度）
+    turn: f64,
+    flags: u32,
+    t: [f64; 2],
+    settings: &'static str,
+    flat: bool,
+}
+
+/// 図を測ったもの
+#[derive(Debug)]
+struct Seen {
+    kind: String,
+    lo: [f64; 3],
+    hi: [f64; 3],
+    volume: f64,
+    triangles: usize,
+    /// 描いた点・線の頂点と、分野ごとの絵のデータの数
+    drawn: usize,
+    positions: Vec<f32>,
+}
+
+fn page(rows: &[&str]) -> Page {
+    Page { rows: rows.iter().map(|r| r.to_string()).collect(), params: vec![], dims: 4, slice: vec![], turn: 0.0, flags: 0, t: [-1.0, 1.0], settings: "", flat: false }
+}
+
+impl Page {
+    fn dims(mut self, n: usize) -> Page {
+        self.dims = n;
+        self
+    }
+    fn w(mut self, c: f64) -> Page {
+        self.slice = vec![0.0, 0.0, 0.0, c];
+        self
+    }
+    fn turn(mut self, deg: f64) -> Page {
+        self.turn = deg;
+        self
+    }
+    fn flags(mut self, f: u32) -> Page {
+        self.flags = f;
+        self
+    }
+    fn set(mut self, s: &'static str) -> Page {
+        self.settings = s;
+        self
+    }
+    /// 新しく打った行（集合の読み方がこちら）
+    fn typed(self) -> Page {
+        self.set("line=true")
+    }
+    fn param(mut self, n: &'static str, v: f64) -> Page {
+        self.params.push((n, v));
+        self
+    }
+    fn space(&self) -> Space {
+        let mut s = Space::basic(self.dims, [0, 1, 2], self.slices());
+        s.rotation[XW] = self.turn.to_radians();
+        s
+    }
+    fn slices(&self) -> Vec<f64> {
+        let mut s = self.slice.clone();
+        s.resize(self.dims, 0.0);
+        s
+    }
+
+    /// 最後の行の種類の文か、誤りの文
+    fn kind(&self) -> Result<String, String> {
+        let params: Params = self.params.iter().map(|(n, v)| (n.to_string(), Complex64::new(*v, 0.0))).collect();
+        let mut own = [self.rows[self.rows.len() - 1].clone()];
+        let _defs = graph_core::generic::install(&self.rows.join("\n"), &mut own, &params)?;
+        graph_core::views::look(&own[0], &params, &self.space(), [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], self.flat, self.settings).map(|l| l.kind)
+    }
+
+    /// 最後の行の図
+    fn draw(&self) -> Seen {
+        let src = &self.rows[self.rows.len() - 1];
+        if let Err(e) = self.kind() {
+            panic!("{src}: {e}");
+        }
+        mesh::set_fixed_timing(true);
+        definitions(&self.rows.join("\n"));
+        view_settings(self.settings);
+        let n = self.dims;
+        let m = rot_dims(n);
+        let mut rotation = vec![0.0; m * (m - 1) / 2];
+        rotation[XW] = self.turn.to_radians();
+        let names: Vec<&str> = self.params.iter().map(|p| p.0).collect();
+        let values: Vec<f64> = self.params.iter().flat_map(|p| [p.1, 0.0]).collect();
+        let ranges: Vec<f64> = (0..7).flat_map(|_| self.t).collect();
+        let view = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
+        let mut r = plot(
+            src, &view, 100, 60, "t,u,v,t1,t2,t3,t4", &ranges, &names.join(","), &values, "", n as u32, &[0, 1, 2], &self.slices(), &vec![f64::NAN; 2 * n], "", &[], 16, &rotation,
+            &vec![0.0; m], 0.0, 0, false, self.flat, 1, false, self.flags,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        let (pos, idx) = (r.positions(), r.indices());
+        let extra = r.take_extra();
+        let scene = r.take_scene_data();
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        let mut drawn = scene.len() / 3;
+        let mut eat = |p: &[f32]| {
+            if p.iter().all(|c| c.is_finite()) {
+                for a in 0..3 {
+                    lo[a] = lo[a].min(f64::from(p[a]));
+                    hi[a] = hi[a].max(f64::from(p[a]));
+                }
+                true
+            } else {
+                false
+            }
+        };
+        if idx.is_empty() {
+            drawn += pos.chunks_exact(3).filter(|p| eat(p)).count();
+        }
+        drawn += extra.chunks_exact(3).filter(|p| eat(p)).count();
+        scene.chunks_exact(3).for_each(|p| {
+            eat(p);
+        });
+        let mut volume = 0.0;
+        for f in idx.chunks_exact(3) {
+            let p = |i: usize| -> [f64; 3] { std::array::from_fn(|k| f64::from(pos[3 * f[i] as usize + k])) };
+            let (a, b, c) = (p(0), p(1), p(2));
+            (0..3).for_each(|i| {
+                eat(&pos[3 * f[i] as usize..3 * f[i] as usize + 3]);
+            });
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+        }
+        Seen { kind: r.kind(), lo, hi, volume, triangles: idx.len() / 3, drawn, positions: pos }
+    }
+}
+
+fn near(what: &str, got: f64, want: f64, tol: f64) {
+    assert!((got - want).abs() <= tol, "{what}: {got}（答えは {want}）");
+}
+
+/// 同じ図か（箱の端と体積）
+fn same(what: &str, a: &Seen, b: &Seen) {
+    for k in 0..3 {
+        near(what, a.lo[k], b.lo[k], 2e-3);
+        near(what, a.hi[k], b.hi[k], 2e-3);
+    }
+    near(what, a.volume, b.volume, 1e-2);
+}
+
+// ---------------------------------------------------------------------------
+// 1. 番号の座標
+// ---------------------------------------------------------------------------
+
+#[test]
+fn numbered_coordinates_are_the_coordinates_in_order() {
+    // (番号の書き方, 座標の書き方)
+    let pairs = [
+        (&["@sum(j,1,4) x_(j)^(2)=1"][..], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["@sum(k,1,4) x_(k)^(2)<=2"], "x^(2)+y^(2)+z^(2)+w^(2)<=2"),
+        (&["x_1^(2)+x_2^(2)+…+x_4^(2)=1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["x_1^(2)+…+x_4^(2)=1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["x_1x_2+x_2x_3+…+x_3x_4=1"], "x y+y z+z w=1"),
+        (&["x_1+x_2+x_3+x_4=1"], "x+y+z+w=1"),
+        (&["x_1-2x_3>=x_4"], "x-2z>=w"),
+        (&["@sum(j,1,3) (x_(j)-x_(j+1))^(2)=1"], "(x-y)^(2)+(y-z)^(2)+(z-w)^(2)=1"),
+        (&["@max(j∈ℤ∩[1,4]) abs(x_(j))<=1"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        (&["@max(j; j=1,…,4) abs(x_(j))<=1"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        (&["max (abs(x_1),…,abs(x_4))<=1"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        (&["@min(i∈ℤ∩[1,3]) x_(i)>=0"], "min (x,y,z)>=0"),
+        (&["x∈ℝ^(4)", "abs(x)^(2)=1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["x∈ℝ^(4)", "@norm(x) =1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["(x_1,…,x_4)∈ℝ^(4)", "@dot(x,x) =1"], "x^(2)+y^(2)+z^(2)+w^(2)=1"),
+        (&["x∈ℝ^(4)", "@choicemax(j) abs(x_(j))<=1"], "max (abs(x),abs(y),abs(z),abs(w))<=1"),
+        (&["x∈ℝ^(4)", "@lpnorm(x,1) <=1"], "abs(x)+abs(y)+abs(z)+abs(w)<=1"),
+        (&["x∈ℝ^(4)", "@sumset(j; ⊤) x_(j)=1"], "x+y+z+w=1"),
+        (&["abs(x)<=1,x_1>=0,x∈ℝ^(4)"], "x^(2)+y^(2)+z^(2)+w^(2)<=1,x>=0"),
+        (&["f(x_1,x_2)=x_1^(2)+x_2^(2)", "f(x_1,x_2)=1"], "x^(2)+y^(2)=1"),
+    ];
+    for (rows, plain) in pairs {
+        let (a, b) = (page(rows).w(0.25).draw(), page(&[plain]).w(0.25).draw());
+        assert!(a.triangles > 0, "{rows:?}: 図が無い（{}）", a.kind);
+        same(rows[rows.len() - 1], &a, &b);
+        assert!(a.kind.contains("x₁ = x, x₂ = y"), "{rows:?}: 割り当ての説明が無い（{}）", a.kind);
+    }
+}
+
+#[test]
+fn five_and_six_dimensions_use_the_later_coordinates() {
+    // w = 0.6, w₂ = 0: 半径 0.8
+    let mut p = page(&["@sum(j,1,5) x_(j)^(2)=1"]).dims(5);
+    p.slice = vec![0.0, 0.0, 0.0, 0.6, 0.0];
+    near("5 次元の球", p.draw().hi[0], 0.8, 2e-3);
+    p.slice = vec![0.0, 0.0, 0.0, 0.0, 0.6];
+    near("w₂ の側", p.draw().hi[0], 0.8, 2e-3);
+    let mut p = page(&["n=6", "@sum(j,1,n) x_(j)^(2)=1"]).dims(6).param("n", 6.0);
+    p.slice = vec![0.0, 0.0, 0.0, 0.48, 0.0, 0.36];
+    near("6 次元の球", p.draw().hi[0], 0.8, 2e-3);
+}
+
+#[test]
+fn other_meanings_of_x_are_kept() {
+    // x が数列・ベクトル・スライダーの名前なら、番号の座標とは読まない
+    assert!(page(&["x_(n)=n", "x_1+x_2"]).kind().is_ok_and(|k| !k.contains("座標を番号")));
+    for rows in [&["x=(1,2,3)", "x_1+x_2=1"][..], &["x_1=3", "x_1+x_2=1"], &["x_1+y=1"], &["x_0+x_1=1"]] {
+        assert!(page(rows).kind().is_err(), "{rows:?}");
+    }
+    let e = page(&["x_1+x_2=1"]).param("x1", 2.0).kind().unwrap_err();
+    assert!(e.contains("x2"), "{e}");
+    // 宣言があっても、x がふつうの座標の行は変わらない
+    for plain in ["y=x^(2)", "x=1", "y=abs(x)"] {
+        same(plain, &page(&["x∈ℝ^(4)", plain]).draw(), &page(&[plain]).draw());
+    }
+    // 宣言が無ければ、|x| = 1 は今までどおり平面 x = ±1
+    near("|x| = 1", page(&["abs(x)=1"]).draw().hi[1], 3.0, 0.1);
+}
+
+#[test]
+fn what_is_missing_is_said() {
+    let err = |rows: &[&str]| page(rows).kind().unwrap_err();
+    assert!(err(&["@choicemax(j) abs(x_(j))=1"]).contains("範囲"));
+    assert!(err(&["abs(x)<=1,x_1>=0"]).contains("x ∈ ℝ^4"));
+    assert!(err(&["(x_1,x_2,x_3,x_4)∈ℝ^(5)"]).contains("合いません"));
+    assert!(err(&["x∈ℝ^(12)"]).contains("10 まで"));
+    // 次元が足りないときは、1 回で足りる次元を言う（画面のボタンがこの文を読む）
+    let e = page(&["@sum(j,1,5) x_(j)^(2)=1"]).dims(3).kind().unwrap_err();
+    assert!(e.contains("次元を 5 以上にしてください"), "{e}");
+    let e = page(&["x^(2)+w^(2)+w_2^(2)=1"]).dims(3).kind().unwrap_err();
+    assert!(e.contains("次元を 5 以上にしてください"), "{e}");
+    let k = page(&["x∈ℝ^(5)"]).dims(3).kind().unwrap();
+    assert!(k.contains("次元を 5 以上にしてください"), "{k}");
+    assert!(!page(&["x∈ℝ^(4)"]).kind().unwrap().contains("次元を"));
+}
+
+// ---------------------------------------------------------------------------
+// 3. 影と断面
+// ---------------------------------------------------------------------------
+
+/// 立方体の 4 つの書き方（断面になるもの）
+const CUBES: [&[&str]; 4] = [
+    &["max (abs(x),abs(y),abs(z),abs(w))<=1"],
+    &["⦃(x,y,z,w)∣(abs(x)<=1)∧(abs(y)<=1)∧(abs(z)<=1)∧(abs(w)<=1)⦄"],
+    &["[-1,1]×[-1,1]×[-1,1]×[-1,1]"],
+    &["x∈ℝ^(4)", "@choicemax(j) abs(x_(j))=1"],
+];
+
+#[test]
+fn a_turned_cube_has_different_shadow_and_section() {
+    for deg in [20.0f64, 35.0] {
+        let a = deg.to_radians();
+        let (shadow, section) = (a.cos() + a.sin(), 1.0 / a.cos());
+        assert!(shadow - section > 0.1, "見分けられる角度で試す");
+        let cube = page(&["(t_1,t_2,t_3,t_4)"]).turn(deg);
+        // 影: 標本の面でも、外側の境界でも
+        for flags in [0, OUTLINE] {
+            let s = cube.clone().flags(flags).draw();
+            near("影の x", s.hi[0], shadow, 1e-3);
+            near("影の y", s.hi[1], 1.0, 1e-3);
+        }
+        near("影の体積", cube.clone().flags(OUTLINE).draw().volume, 8.0 * shadow, 0.02);
+        // 断面: 媒介変数・不等式・集合・直積・番号の書き方で同じ
+        let cut = cube.clone().flags(SECTION).draw();
+        near("断面の x（媒介変数）", cut.hi[0], section, 1e-3);
+        near("断面の体積（媒介変数）", cut.volume, 8.0 * section, 0.02);
+        for rows in CUBES {
+            let s = page(rows).typed().turn(deg).draw();
+            near(rows[rows.len() - 1], s.hi[0], section, 2e-3);
+            near(rows[rows.len() - 1], s.volume.abs(), 8.0 * section, 0.05);
+        }
+    }
+}
+
+#[test]
+fn a_ball_shrinks_to_a_point_and_vanishes() {
+    let forms = ["x^(2)+y^(2)+z^(2)+w^(2)=1", "x^(2)+y^(2)+z^(2)+w^(2)<=1", "@sum(j,1,4) x_(j)^(2)=1", "⦃(x,y,z,w)∣x^(2)+y^(2)+z^(2)+w^(2)<=1⦄"];
+    for f in forms {
+        for c in [0.0f64, 0.6, -0.8] {
+            let r = (1.0 - c * c).sqrt();
+            let s = page(&[f]).w(c).draw();
+            near(f, s.hi[0], r, 3e-3);
+            near(f, s.volume.abs(), 4.0 / 3.0 * std::f64::consts::PI * r.powi(3), 0.02);
+        }
+        for c in [1.0, -1.0] {
+            let s = page(&[f]).w(c).draw();
+            assert!(s.triangles == 0 && s.drawn > 0, "{f} w = {c}: 点が描かれていない {s:?}");
+            assert!((0..3).all(|k| s.lo[k].abs() < 1e-6 && s.hi[k].abs() < 1e-6), "{f}: 点の位置 {s:?}");
+            assert!(s.kind.contains("1 点 (0, 0, 0)"), "{f}: {}", s.kind);
+        }
+        let s = page(&[f]).w(1.25).draw();
+        assert!(s.triangles == 0 && s.drawn == 0 && s.kind.contains("空です"), "{f}: {}", s.kind);
+    }
+    // 端を含まない球の w = 1 の断面に、点は無い
+    let s = page(&["x^(2)+y^(2)+z^(2)+w^(2)<1"]).w(1.0).draw();
+    assert!(s.drawn == 0 && !s.kind.contains("1 点"), "{}", s.kind);
+    // 空と、描けない（誤り）は別の文
+    assert!(page(&["x^(2)+y^(2)+z^(2)+w^(2)=1"]).dims(3).kind().unwrap_err().contains("次元を"));
+    // 中身のある断面には何も足さない
+    assert!(!page(&["x^(2)+y^(2)+z^(2)+w^(2)<=1"]).w(0.5).draw().kind.contains("断面"));
+}
+
+#[test]
+fn the_shadow_of_the_sphere_is_a_full_ball() {
+    // 球面の点（3 つの角）の影は半径 1 の球の中を埋める。w = 0.6 の断面は、半径 0.8 の球面
+    let rows = ["(cos t_1,sin t_1 cos t_2,sin t_1 sin t_2 cos t_3,sin t_1 sin t_2 sin t_3)"];
+    let mut p = page(&rows);
+    p.t = [0.0, std::f64::consts::TAU];
+    let s = p.draw();
+    near("影の半径", s.hi[0], 1.0, 1e-3);
+    let inner = s.positions.chunks_exact(3).filter(|p| p.iter().map(|c| c * c).sum::<f32>() < 0.25).count();
+    assert!(inner > 0, "影の中身の点が無い");
+    let cut = page(&["x^(2)+y^(2)+z^(2)+w^(2)=1"]).w(0.6).draw();
+    assert!(cut.positions.chunks_exact(3).all(|p| (p.iter().map(|c| c * c).sum::<f32>().sqrt() - 0.8).abs() < 1e-2), "断面は球面だけ");
+}
+
+// ---------------------------------------------------------------------------
+// 4. 座標平面の回転
+// ---------------------------------------------------------------------------
+
+#[test]
+fn coordinate_rotations_are_matrices() {
+    // 真の等式と、偽の等式を同じ数
+    let truths = [
+        "R_(xy)(1)R_(yz)(1)≠R_(yz)(1)R_(xy)(1)",
+        "R_(xy)(1)R_(zw)(2)=R_(zw)(2)R_(xy)(1)",
+        "R_(xw)(1)R_(xw)(2)=R_(xw)(3)",
+        "R_(wx)(1)=R_(xw)(-1)",
+        "R_(14)(1)=R_(xw)(1)",
+        "R_(x_1x_4)(1)=R_(1,4)(1)",
+        "R_(12)(((pi)/(2)))=⟦0,-1;1,0⟧",
+        "R_(xw)(1)e_1=(cos(1),0,0,sin(1))",
+        "R_(xw)(1)e_4=(-sin(1),0,0,cos(1))",
+        "@det(R_(yw)(2)) =1",
+    ];
+    let lies = [
+        "R_(xy)(1)R_(yz)(1)=R_(yz)(1)R_(xy)(1)",
+        "R_(xy)(1)R_(zw)(2)≠R_(zw)(2)R_(xy)(1)",
+        "R_(xw)(1)R_(xw)(2)=R_(xw)(2)",
+        "R_(wx)(1)=R_(xw)(1)",
+        "R_(14)(1)=R_(zw)(1)",
+        "R_(x_1x_4)(1)=R_(1,4)(-1)",
+        "R_(12)(((pi)/(2)))=⟦0,1;-1,0⟧",
+        "R_(xw)(1)e_1=(cos(1),0,0,-sin(1))",
+        "R_(xw)(1)e_4=(sin(1),0,0,cos(1))",
+        "@det(R_(yw)(2)) =-1",
+    ];
+    for t in truths {
+        let k = page(&[t]).kind().unwrap_or_else(|e| panic!("{t}: {e}"));
+        assert!(k.contains("（真）"), "{t}: {k}");
+    }
+    for t in lies {
+        let k = page(&[t]).kind().unwrap_or_else(|e| panic!("{t}: {e}"));
+        assert!(k.contains("（偽）"), "{t}: {k}");
+    }
+}
+
+#[test]
+fn rotations_agree_with_the_display_and_with_definitions() {
+    // 点の曲線を式で回したものと、表示の設定で回したもの
+    let curve = "( cos t, sin t, cos 2t, sin 2t)";
+    let mut turned = page(&[&format!("R_(xw)(20^(°)){curve}")]);
+    let mut shown = page(&[curve]).turn(20.0);
+    turned.t = [0.0, 6.0];
+    shown.t = [0.0, 6.0];
+    let (a, b) = (turned.draw(), shown.draw());
+    assert_eq!(a.positions.len(), b.positions.len());
+    assert!(a.positions.iter().zip(&b.positions).all(|(p, q)| (p - q).abs() < 1e-5 || !p.is_finite()));
+    // 定義の行と、教科書の定義のまま書いた行列
+    let rows = ["M=R_(xw)(1)", "M(1,2,3,4)=(cos(1)-4sin(1),2,3,sin(1)+4cos(1))"];
+    assert!(page(&rows).kind().unwrap().contains("（真）"));
+    let rows = ["M=R_(xy)(1)", "M(1,0,0,0)"];
+    near("小さい平面の回転も、掛ける相手の大きさに", page(&rows).draw().hi[0], 1f64.cos(), 1e-6);
+    // 自分で決めた R は、そちら
+    assert!(page(&["R_(n)=n^(2)", "R_(3)"]).draw().hi[2] > 2.9);
+    assert!(page(&["R=2", "R_(xw)(1)"]).kind().is_err());
+    assert!(page(&["R_(xx)(1)"]).kind().unwrap_err().contains("平面になりません"));
+}
+
+// ---------------------------------------------------------------------------
+// 5. 4 つ以上の成分の点
+// ---------------------------------------------------------------------------
+
+#[test]
+fn curves_with_four_components_show_the_rest_as_color() {
+    let rows = ["p(t)=( cos t, sin t, cos 2t, 2 sin 2t)"];
+    let mut p = page(&rows);
+    p.t = [0.0, std::f64::consts::TAU];
+    let plain = p.draw();
+    assert!(plain.drawn > 100 && !plain.kind.contains("色は"), "{}", plain.kind);
+    let colored = p.clone().set("hiddenColor=true").draw();
+    assert!(colored.kind.contains("色は w の値: 紫 −2 〜 黄 2"), "{}", colored.kind);
+    same("色を付けても形は同じ", &plain, &colored);
+    // 回した後の w の値: xw を 90° 回すと、w は元の x（−1〜1）
+    let turned = p.clone().turn(90.0).set("hiddenColor=true").draw();
+    assert!(turned.kind.contains("紫 −1 〜 黄 1"), "{}", turned.kind);
+    // 3 次元の表示では付けない
+    assert!(!page(&["( cos t, sin t, t)"]).dims(3).set("hiddenColor=true").draw().kind.contains("色は"));
+}
+
+// ---------------------------------------------------------------------------
+// 6. 単位ベクトルと頂点の集合
+// ---------------------------------------------------------------------------
+
+#[test]
+fn unit_vectors_and_vertices_are_points() {
+    // (集合, 点の数)
+    let sets = [
+        ("⦃±e_(i)∣1<=i<=4⦄", 8),
+        ("⦃±e_(k)∣k∈⦃1,2,4⦄⦄", 6),
+        ("⦃e_(i)-e_(j)∣(1<=i<=4)∧(1<=j<=4)∧(i≠j)⦄", 12),
+        ("⦃±e_(i)±e_(j)∣1<=i<j<=4⦄", 24),
+        ("⦃±e_1,…,±e_4⦄", 8),
+        ("⦃e_1,…,e_4⦄", 4),
+        ("⦃(±1,±1,±1,±1)⦄", 16),
+        ("⦃(±1,0,0,∓1)⦄", 2),
+        ("⦃-1,1⦄×⦃-1,1⦄×⦃-1,1⦄×⦃-1,1⦄", 16),
+        ("⦃(1,0,0,0),(0,1,0,0)⦄∪⦃(0,0,0,1),(1,0,0,0)⦄", 3),
+        ("⦃0,1⦄×⦃0,1⦄×⦃0,1⦄×⦃0,1⦄∖⦃(0,0,0,0)⦄", 15),
+    ];
+    for (s, n) in sets {
+        let d = page(&[s]).typed().draw();
+        assert!(d.kind.contains(&format!("{n} 個")) && d.drawn == n, "{s}: {} / 描いた点 {}", d.kind, d.drawn);
+        // 名前を付けても同じ
+        let named = page(&[&format!("A={s}"), "A"]).typed().draw();
+        assert!(named.drawn == n, "A={s}: {}", named.kind);
+    }
+    // スライダーは点に残る
+    let p = page(&["⦃a e_(i)∣1<=i<=4⦄"]).typed();
+    near("a = 2", p.clone().param("a", 2.0).draw().hi[0], 2.0, 1e-6);
+    near("a = 0.5", p.param("a", 0.5).draw().hi[0], 0.5, 1e-6);
+}
+
+#[test]
+fn membership_of_vertex_sets() {
+    let a = "A= ⦃±e_(i)∣1<=i<=4⦄";
+    for (p, yes) in [("(0,0,-1,0)", true), ("e_2", true), ("(0,1,-1,0)", false), ("(0,0,0,2)", false)] {
+        let k = page(&[a, &format!("{p}∈A")]).typed().kind().unwrap();
+        assert!(k.contains(if yes { "（真）" } else { "（偽）" }), "{p}: {k}");
+    }
+}
+
+#[test]
+fn too_many_points_are_refused_with_the_count() {
+    let three = ["⦃0,1,2⦄"; 8].join("×");
+    let e = page(&[&three]).typed().dims(8).kind().unwrap_err();
+    assert!(e.contains("6561 個") && e.contains("4096"), "{e}");
+    assert!(page(&["⦃±e_(i)∣i>=1⦄"]).typed().kind().unwrap_err().contains("範囲"));
+    // 次元が足りなければ、点の数と、要る次元を言う
+    let k = page(&["⦃±e_(i)∣1<=i<=4⦄"]).typed().dims(3).kind().unwrap();
+    assert!(k.contains("8 個の点") && k.contains("次元を 4 にしてください"), "{k}");
+}
+
+#[test]
+fn units_of_other_features_are_kept() {
+    // 外積の e₁∧e₂ と、スライダーの e₁
+    assert!(page(&["e_1∧e_2"]).kind().unwrap().contains("外積"));
+    assert!(page(&["e_1+1"]).param("e1", 2.0).kind().is_ok_and(|k| !k.contains("単位ベクトル")));
+}

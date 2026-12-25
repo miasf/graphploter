@@ -4226,7 +4226,7 @@ class Converter {
       this.i = after
       return true
     }
-    this.out += `${open}${expandEllipsis(items, isDots).join(',')}${shut}`
+    this.out += `${open}${(numberedItems(items, isDots) ?? expandEllipsis(items, isDots)).join(',')}${shut}`
     this.i = after
     return true
   }
@@ -11941,6 +11941,17 @@ const ELLIPSIS = new Set(['\\ldots', '\\cdots', '\\dots', '\\dotsc', '\\dotsb', 
 
 /** 波括弧の並びの要素の数の上限（文書 13 の FN0） */
 const MAX_LISTED = 4096
+
+/**
+ * 番号の付いた文字の並び `e_1,\dots,e_4`・`|x_1|,\dots,|x_5|` は、`…` のまま計算エンジンへ渡す（番号の間の項は core/src/numbered.rs が書く）。
+ * ほかの並びは null
+ */
+function numberedItems(items: Token[][], isDots: (item: Token[]) => boolean): string[] | null {
+  const at = items.findIndex(isDots)
+  if (items.filter(isDots).length !== 1 || at < 1 || at !== items.length - 2 || items.some((it) => it.length === 0)) return null
+  const texts = items.map((it) => (isDots(it) ? '…' : new Converter(it).run().trim()))
+  return texts.every((t) => t === '…' || /[A-Za-z}]_\d/.test(t)) ? texts : null
+}
 
 /**
  * 波括弧の並びの `…` を等差に広げた要素（計算エンジンの文字。文書 13 の FN0）。`…` は 1 つだけ、前に数が 1 つ以上・後ろに数が 1 つ。

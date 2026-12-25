@@ -21,6 +21,7 @@ pub mod apparent;
 pub mod aspect;
 mod arith;
 mod axioms;
+mod basis;
 pub mod basin;
 pub(crate) mod belongs;
 pub mod bound;
@@ -72,6 +73,7 @@ pub mod relation;
 pub mod diagram;
 pub mod mesh;
 pub mod nest;
+mod numbered;
 pub mod origin;
 pub mod ode;
 pub mod bvp;
@@ -134,6 +136,7 @@ pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;
 mod sampled;
+mod section_point;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 pub(crate) mod space;
 mod sweep;
@@ -3639,6 +3642,8 @@ fn plot_body(
             expand::add_note("曲率の色分けは、この式では使えません");
         }
     }
+    // 影の色分け: 4 成分以上の点の曲線・曲面・立体を、表示していない座標（1 つ目）の値の色で塗る（⚙「隠れた成分の値で色を付ける」）
+    let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && views::settings().on("hiddenColor", false) && color_by_hidden(&plot, &mut built, &space);
     // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
     // リーマン面の位相は R3 で出す（今は測らない）
     let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 || riemann_drawn {
@@ -3970,6 +3975,17 @@ fn plot_body(
     let mut holes_target = std::mem::take(&mut built.holes_target);
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
+    // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
+    let mut section_note = String::new();
+    if coord.is_none() && inner.indices.is_empty() && inner.positions.len() <= 9 {
+        if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat) {
+            section_note = note;
+            if let Some(p) = point.filter(|_| inner.positions.is_empty() && extra.is_empty()) {
+                let p = p.map(|c| c as f32);
+                extra.extend([p, p, [f32::NAN; 3]].concat());
+            }
+        }
+    }
     // 関係の判定（文書 13 の RL7）: 関係の定義の行なら、頼みに従って判定し、反例の印（2D 表示の、座標系を使わない行）を足す
     let shown_diagram = drawn.as_ref().and_then(|d| d.diagram.as_ref()).filter(|_| coord.is_none());
     let mut relation: relation::judge::screen::Shown = match &relation_key {
@@ -4145,12 +4161,12 @@ fn plot_body(
         // 軌跡の今の点・作図の線も、射影した後の点なので同じ
         // 2 次形式の主軸（LX10）も、作り直した結果にだけ付くので同じ
         // 分野ごとの見方の絵（文書 25）も、作り直した結果にだけ付くので同じ
-        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || has_quadratic || curvature_on || geodesic_on || multi.is_some() || scene_out.is_some() {
+        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || has_quadratic || curvature_on || hidden_colored || geodesic_on || multi.is_some() || scene_out.is_some() {
             None
         } else {
             built.shape
         },
-        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on || has_quadratic || scene_out.is_some() { None } else { built.local },
+        local: if coord.is_some() || uncached_exclusion || curvature_on || hidden_colored || geodesic_on || has_quadratic || scene_out.is_some() { None } else { built.local },
         transform: None,
         field: (!built.fields.is_empty() && coord.is_none()).then_some((built.fields, dom)),
         explicit_used,
@@ -4163,6 +4179,9 @@ fn plot_body(
             }
             for n in expand::notes() {
                 k.push_str(&format!("（{n}）"));
+            }
+            if !section_note.is_empty() {
+                k.push_str(&format!("（{section_note}）"));
             }
             // 2 次形式（LX10）: 2D 表示の 3×3 は切り口、3D 表示の 2×2 は z の向きに伸びた柱
             match &quadratic {
@@ -8845,6 +8864,30 @@ fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom:
         P::Weierstrass(_) => true,
         _ => false,
     }
+}
+
+/// 点の座標で決まる図形（影）の頂点に、表示していない座標（1 つ目）の回した後の値を付ける。付けられたら true
+fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space) -> bool {
+    use equation::Plot as P;
+    if !matches!(plot, P::Curve { .. } | P::Surface { .. } | P::Volume { .. } | P::Sheets { .. }) || space.dims < 4 {
+        return false;
+    }
+    let Some(h) = (0..space.dims).find(|k| !space.axes.contains(k)) else { return false };
+    let Some(shape) = b.shape.as_mut().filter(|s| s.dims == space.dims) else { return false };
+    let (c, row) = space.view_row(h, &space.rotation_matrix());
+    let values: Vec<f64> = shape.points.chunks_exact(shape.dims).map(|p| c + row.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>()).collect();
+    let (lo, hi) = values.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+    if lo > hi {
+        return false;
+    }
+    shape.complex = values.iter().flat_map(|v| [if v.is_finite() { *v as f32 } else { 0.0 }, 0.0, 0.0]).collect();
+    // いつも同じ値なら、色の範囲に幅を持たせる
+    let (lo, hi) = if hi - lo < 1e-9 * (1.0 + hi.abs()) { (lo - 1.0, hi + 1.0) } else { (lo, hi) };
+    b.value_range = Some((lo, hi));
+    let name = numbered::shown(h);
+    let end = |v: f64| equation::format_number((v * 1000.0).round() / 1000.0);
+    expand::add_note(&format!("色は {name} の値: 紫 {} 〜 黄 {}", end(lo), end(hi)));
+    true
 }
 
 /// 頂点（媒介変数の曲面・回した陽関数は、射影する前の点）に曲率を付けて、色の範囲を [−q, q]（[`curvature::color_range`]）にする。
