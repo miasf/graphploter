@@ -138,7 +138,9 @@ fn kind(set: &Set, partial: bool) -> String {
             let shown: Vec<String> = items.iter().take(SHOWN).map(Item::text).collect();
             let more = if items.len() > SHOWN { ", …" } else { "" };
             let far = if partial { "以上（調べている途中）" } else { "" };
-            format!("集合の集合（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
+            // 元が数・点だけなら、集合の集合ではない（⋃ の答えなど）
+            let name = if items.iter().any(|i| matches!(i, Item::Set(_))) { "集合の集合" } else { "有限集合" };
+            format!("{name}（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
         }
         Set::Chosen(c) => format!("集合の集合（{} の部分集合を、条件で選んだもの）", c.base.text()),
         Set::Region(_) => format!("集合 {}", set.text()),

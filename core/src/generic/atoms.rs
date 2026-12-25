@@ -100,11 +100,12 @@ fn collects(scan: &Scan, open: usize) -> bool {
 /// 括弧の始まり `k` の前の名前が、集合を集合として受けるか
 fn taker(scan: &Scan, k: usize) -> bool {
     match k.checked_sub(1).and_then(|j| scan.tok(j)) {
-        Some(Tok::Func(f)) => *f == crate::functions::Func::Abs,
+        // conj(A) は、空間の行 (X,T) があれば閉包（文書 42 の ST6）
+        Some(Tok::Func(f)) => matches!(f, crate::functions::Func::Abs | crate::functions::Func::Conj),
         Some(Tok::Op(o)) => matches!(o.as_str(), "forall" | "exists" | "unique" | "cupof" | "capof" | "bigcup" | "bigcap" | "arrow"),
         // A_({i,j}) の番号の集合
         Some(Tok::Sub) => false,
-        Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()),
+        Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n == "Top" || n.starts_with("top") || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()),
         _ => true,
     }
 }
@@ -316,7 +317,8 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
         // 集合: 数の並びとして受ける所・ずらし
         if let Some((_, a)) = sets.iter().find(|x| x.0 == *v) {
             let sum = |t: Option<&Tok>| matches!(t, Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_)));
-            let passed = left == Some(&Tok::LParen) && matches!(right, Some(Tok::RParen | Tok::Comma)) && !taker(s, k - 1);
+            let closure = k > 1 && s.tok(k - 2) == Some(&Tok::Func(crate::functions::Func::Conj)) && !scans.iter().any(|(l, _)| crate::views::finite_topology::pair(l).is_some());
+            let passed = left == Some(&Tok::LParen) && matches!(right, Some(Tok::RParen | Tok::Comma)) && (closure || !taker(s, k - 1));
             let told = matches!(left, Some(Tok::Op(o)) if matches!(o.as_str(), "maxof" | "minof" | "supof" | "infof" | "sum" | "mean"));
             if sum(left) || sum(right) || passed || told {
                 return Some(refuse(a));
@@ -390,6 +392,7 @@ pub(crate) fn explain(s: &mut Scene) {
 /// 描いた絵の文を文字に戻し、点に名前を付ける
 pub(crate) fn dress(s: &mut Scene) {
     if !any() {
+        s.notes.retain(|n| !line_only(n));
         return;
     }
     let back = |t: &mut String| *t = shown(t);
@@ -409,7 +412,7 @@ pub(crate) fn dress(s: &mut Scene) {
 
 /// 数直線の集合としての開閉・長さの注か（文字の元には無い）
 pub(crate) fn line_only(note: &str) -> bool {
-    any() && note.starts_with("ℝ の")
+    note.starts_with("ℝ の") && !note.starts_with("ℝ の中で読みました") && (any() || crate::views::finite_topology::answered())
 }
 
 /// 行の種類の文・注を文字に戻す。目印を計算した値が出ていれば、その誤り

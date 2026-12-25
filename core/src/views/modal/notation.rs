@@ -1,4 +1,4 @@
-//! 様相・上に閉じた集合・有限の位相・区間の名前の読み。行を読む前（代数の行を読むより前）に、**教科書の定義の文そのもの**へ書き直すので、
+//! 様相・上に閉じた集合・区間の名前の読み（有限の位相の中の閉包などは `finite_topology`）。行を読む前（代数の行を読むより前）に、**教科書の定義の文そのもの**へ書き直すので、
 //! 定義を書いた行と同じ道を通り、同じ答え・同じ絵になる。
 //!
 //! | 書き方 | 書き直した文 |
@@ -6,8 +6,6 @@
 //! | `◇_(R)P` | `⦃x∣(x∈W)∧(@exists(y∈W) (x,y)∈R∧y∈P)⦄` |
 //! | `□_(R)P` | `⦃x∣(x∈W)∧(@forall(y∈W) (x,y)∈R⇒y∈P)⦄` |
 //! | `{Up}(W,R)`・`{Up}(R)` | `⦃U∣(U∈{cal_P} (W))∧(@forall(x∈U) @forall(y∈W) (x,y)∈R⇒y∈U)⦄` |
-//! | `@relint(T) (A)`（T が集合の集合） | `(@cupof ⦃V∣(V∈T)∧(V⊆A)⦄)` |
-//! | `@relcl(T) (A)`（同じ） | `((@cupof T)∖(@cupof ⦃V∣(V∈T)∧(V∩(A)=∅)⦄))` |
 //! | `U∪V`（`U=(-1,0)` の行がある） | `(-1,0)∪V` |
 //!
 //! - 点の全体 W: R の定義が `(x,y)∈A×A` なら A、`W=…` の行があれば W、どちらも無ければ R に書いてある点の全部
@@ -127,18 +125,6 @@ impl<'a> Rows<'a> {
         self.value(name).is_some_and(|v| {
             let v = bare(v);
             v == "∅" || v.starts_with(['⦃', DIAMOND, BOX, 'ℝ', 'ℤ', 'ℕ', 'ℚ']) || split(v, |c| "∪∩∖△".contains(c)).len() > 1
-        })
-    }
-
-    /// 集合の集合と読める名前か（有限の位相 T）
-    pub fn is_family(&self, name: &str) -> bool {
-        self.value(name).is_some_and(|v| {
-            let v = bare(v);
-            v.starts_with(UP)
-                || braced(v).is_some_and(|inner| match inner.split_once('∣') {
-                    Some((head, cond)) => head.contains('⊆') || cond.contains("{cal_P}"),
-                    None => split_args(inner).is_some_and(|a| a.iter().any(|a| a.text.trim() == "∅" || a.text.trim().starts_with('⦃'))),
-                })
         })
     }
 
@@ -316,35 +302,6 @@ pub(super) fn upward(line: &str, rows: &Rows) -> Option<String> {
     let made = format!("⦃{u}∣({u}∈{{cal_P}} ({w}))∧(@forall({x}∈{u}) @forall({y}∈{w}) {}⇒{y}∈{u})⦄", rows.related(&r, x, y));
     let out = format!("{}{made}{}", &line[..k], &rest[end + 1..]);
     Some(upward(&out, rows).unwrap_or(out))
-}
-
-/// 有限の位相 T の内部・閉包・境界・外部 `@relint(T) (A)` を、開集合の和の式に
-pub(super) fn finite_topology(line: &str, rows: &Rows) -> Option<String> {
-    let (k, op) = ["@relint(", "@relcl(", "@relbd(", "@relext("].iter().filter_map(|o| Some((line.rfind(o)?, *o))).max()?;
-    let after = &line[k + op.len() - 1..];
-    let close = matching(after)?;
-    let t = after[1..close].trim();
-    if !rows.is_family(t) {
-        return None;
-    }
-    let rest = &after[close + 1..];
-    let n = operand(rest)?;
-    let a = bare(rest[..n].trim());
-    let v = &rows.free(line, "VUSGHBCDE", 1)[0];
-    let inside = format!("(@cupof ⦃{v}∣({v}∈{t})∧({v}⊆{a})⦄)");
-    let outside = format!("(@cupof ⦃{v}∣({v}∈{t})∧({v}∩({a})=∅)⦄)");
-    let closure = format!("((@cupof {t})∖{outside})");
-    let made = match op {
-        "@relint(" => inside,
-        "@relcl(" => closure,
-        "@relbd(" => format!("({closure}∖{inside})"),
-        _ => outside,
-    };
-    let (head, tail) = (line[..k].trim_end(), &rest[n..]);
-    // 行の全体・定義の右辺なら、いちばん外の括弧は要らない
-    let whole = tail.trim().is_empty() && (head.is_empty() || head.ends_with('=') && plain_name(&head[..head.len() - 1]).is_some());
-    let out = format!("{head}{}{tail}", if whole { made[1..made.len() - 1].to_string() } else { made });
-    Some(finite_topology(&out, rows).unwrap_or(out))
 }
 
 /// 点とも区間とも読める行 `U=(-1,0)` の名前と右辺

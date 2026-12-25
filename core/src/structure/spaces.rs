@@ -248,6 +248,31 @@ pub(crate) fn family(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene
     let tell = |c: u64| if c == 0 { "∅".to_string() } else { format!("{{{}}}", (0..names.len()).filter(|a| c >> a & 1 == 1).map(|a| names[a].clone()).collect::<Vec<_>>().join(", ")) };
     let has = |c: u64| codes.contains(&c);
     let n = codes.len() as u64;
+    let (found, missing) = open_sets(&codes, whole, &tell);
+    let mut out = Scene::new(format!("構造 {name}（集合の族。点 {} 個・集合 {n} 個）", names.len()));
+    super::tell(&mut out, &found);
+    if found.iter().all(|f| f.out.holds()) {
+        out.note("3 つともそろう（集合が有限個なので、いくつ合わせても入る。開集合の族＝位相になる）");
+        if codes.iter().all(|c| has(whole & !c)) {
+            out.note("補集合もいつも入る");
+        }
+    }
+    let space = crate::views::finite_topology::Space { points: Vec::new(), names: names.clone(), sets: codes.clone() }.sorted();
+    let family = s.from.last().filter(|_| crate::views::set_of_sets::name_of(&t.text).is_some());
+    if crate::views::finite_topology::attach(row, &mut out, &space, family.map(String::as_str), missing.as_ref().map(|m| m.0)) {
+        return Ok(out);
+    }
+    if row.draw {
+        draw::family(&mut out, Graph::circle(&(0..names.len()).collect::<Vec<_>>(), &names), &codes, missing, &tell);
+    }
+    Ok(out)
+}
+
+/// 位相の 3 つの条件と、壊れた所（足りない集合と、その元になった 2 つ）
+pub(crate) fn open_sets(codes: &[u64], whole: u64, tell: &dyn Fn(u64) -> String) -> (Vec<Found>, Option<(u64, Vec<u64>)>) {
+    let set: std::collections::HashSet<u64> = codes.iter().copied().collect();
+    let has = |c: u64| set.contains(&c);
+    let n = codes.len() as u64;
     let pair = |op: &dyn Fn(u64, u64) -> u64| codes.iter().enumerate().flat_map(|(j, a)| codes[j..].iter().map(move |b| (*a, *b))).find(|(a, b)| !has(op(*a, *b)));
     let (union, meet) = (pair(&|a, b| a | b), pair(&|a, b| a & b));
     let ends = match (has(0), has(whole)) {
@@ -259,30 +284,17 @@ pub(crate) fn family(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene
         None => Outcome::Holds(n * (n + 1) / 2),
         Some((a, b)) => Outcome::Fails(format!("{} {sign} {} = {} が入っていない", tell(a), tell(b), tell(op(a, b)))),
     };
+    let missing = match (&ends, union, meet) {
+        (Outcome::Fails(_), _, _) if has(0) => Some((whole, Vec::new())),
+        (Outcome::Fails(_), _, _) => Some((0, Vec::new())),
+        (_, Some((a, b)), _) => Some((a | b, vec![a, b])),
+        (_, _, Some((a, b))) => Some((a & b, vec![a, b])),
+        _ => None,
+    };
     let found = vec![
         Found::new("∅ と全体が入る", ends),
         Found::new("2 つの和集合が入る", shut(union, '∪', &|a, b| a | b)),
         Found::new("2 つの共通部分が入る", shut(meet, '∩', &|a, b| a & b)),
     ];
-    let mut out = Scene::new(format!("構造 {name}（集合の族。点 {} 個・集合 {n} 個）", names.len()));
-    super::tell(&mut out, &found);
-    if found.iter().all(|f| f.out.holds()) {
-        out.note("3 つともそろう（集合が有限個なので、いくつ合わせても入る。開集合の族＝位相になる）");
-        if codes.iter().all(|c| has(whole & !c)) {
-            out.note("補集合もいつも入る");
-        }
-    }
-    if row.draw {
-        // 壊れた所: 足りない集合と、その元になった 2 つ
-        let missing = match (&found[0].out, union, meet) {
-            (Outcome::Fails(_), _, _) if has(0) => Some((whole, Vec::new())),
-            (Outcome::Fails(_), _, _) => Some((0, Vec::new())),
-            (_, Some((a, b)), _) => Some((a | b, vec![a, b])),
-            (_, _, Some((a, b))) => Some((a & b, vec![a, b])),
-            _ => None,
-        };
-        draw::family(&mut out, Graph::circle(&(0..names.len()).collect::<Vec<_>>(), &names), &codes, missing, &tell);
-    }
-    Ok(out)
+    (found, missing)
 }
-

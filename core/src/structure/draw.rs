@@ -150,7 +150,7 @@ impl Graph {
 }
 
 /// 折れ線を破線に
-fn dashed(points: &[P], step: f64) -> Vec<P3> {
+pub(crate) fn dashed(points: &[P], step: f64) -> Vec<P3> {
     let mut out = Vec::new();
     let mut walked = 0.0;
     for w in points.windows(2) {
@@ -499,7 +499,7 @@ pub(crate) fn points_with_distances(row: &Row, s: &mut Scene, points: &[Vec<Rat>
 }
 
 /// 点の集まりを囲む、角の丸い線（点は凸の位置にある）
-fn outline(points: &[P], r: f64) -> Vec<P> {
+pub(crate) fn outline(points: &[P], r: f64) -> Vec<P> {
     let n = points.len();
     let arc = |c: P, from: f64, to: f64| -> Vec<P> { (0..=16).map(|k| from + (to - from) * f64::from(k) / 16.0).map(|t| [c[0] + r * t.cos(), c[1] + r * t.sin()]).collect() };
     if n == 1 {

@@ -10864,6 +10864,10 @@ function arrowRow(latex: string): string | null {
   // 名前だけの宣言 h: K → L は、K・L が代数の行なら準同型かを調べる行（文書 32 の BA6。違えば、計算エンジンが同じ誤りを言う）
   const plain = (part: Token[]) => /^[A-Z](?:_(?:\w|\{\w+\}))?$/.test(part.join(''))
   if (mapsAt === undefined && plain(toks.slice(2, arrowAt)) && plain(toks.slice(arrowAt + 1))) return `${name}:${convertPiece(toks.slice(2, arrowAt))}→${convertPiece(toks.slice(arrowAt + 1))}`
+  // 位相の付いた空間の間の写像 f:(X,S)\to(Y,T)・f:(X,S)\to Q（文書 42 の ST6。連続かを調べる行）
+  const spaceOf = (part: Token[]) => plain(part) || (/^(?:\\left)?\(.*,.*(?:\\right)?\)$/s.test(part.filter((x) => x !== ' ').join('')) && !part.includes('\\mapsto'))
+  const [from, to] = [toks.slice(2, arrowAt), toks.slice(arrowAt + 1)]
+  if (mapsAt === undefined && spaceOf(from) && spaceOf(to)) return `${name}:${convertPiece(from).trim()}→${convertPiece(to).trim()}`
   if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)

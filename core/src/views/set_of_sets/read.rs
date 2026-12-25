@@ -145,6 +145,8 @@ fn mentions(text: &str, scope: &[String]) -> bool {
 
 /// 文の中の名前（字句に分ける。分けられなければ全部の文字）
 pub(super) fn words(text: &str) -> impl Iterator<Item = String> {
+    // ⋃・⋂ の命令は、字句に分けられない
+    let text = &text.replace("@cupof", " ").replace("@capof", " ");
     let toks: Vec<String> = match crate::parser::tokenize(text) {
         Ok(t) => t.into_iter().filter_map(|t| if let crate::parser::Tok::Var(v) = t.tok { Some(v) } else { None }).collect(),
         Err(_) => text.chars().filter(|c| c.is_alphabetic()).map(String::from).collect(),
@@ -168,7 +170,7 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
     }
     // 文字も集合の集合も無い、ふつうの集合
     let calls = t.contains('(') && super::sentence::calls(t);
-    if !free && !is_family(t) && !calls && !super::labelled(t) {
+    if !free && !is_family(t) && !calls && !super::labelled(t) && !super::over_families(t) {
         return ordinary(t).and_then(super::digits::lift_all).map(Node::Const);
     }
     if let Some(s) = super::numerals::all(t) {
@@ -180,12 +182,23 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
     if let Some(s) = super::super::set_algebra::family_value(t).filter(|_| super::from_algebra(t)) {
         return s.map(Node::Const);
     }
+    if let Some(x) = crate::views::finite_topology::tops_of(t) {
+        return crate::views::finite_topology::tops(x).map(Node::Const);
+    }
     // 演算（∪・∖・△ は左から、∩ はそれより強い）
     for signs in [&['∪', '∖', '△'][..], &['∩'][..]] {
         if let Some((k, c)) = outside(t, |c| signs.contains(&c)).last() {
             let (a, b) = (node(&t[..*k], scope, depth + 1)?, node(&t[k + c.len_utf8()..], scope, depth + 1)?);
             return fold(Node::Op(*c, Box::new(a), Box::new(b)), free);
         }
+    }
+    let factors = split(t, |c| c == '×');
+    if factors.len() > 1 && (free || super::product(t)) {
+        let mut out = node(factors[0], scope, depth + 1)?;
+        for f in &factors[1..] {
+            out = Node::Op('×', Box::new(out), Box::new(node(f, scope, depth + 1)?));
+        }
+        return fold(out, free);
     }
     if let Some(inner) = power(t) {
         return fold(Node::Power(Box::new(node(inner, scope, depth + 1)?)), free);
@@ -324,6 +337,11 @@ fn point(e: &Expr, text: &str) -> Result<Item, String> {
     parts.iter().map(value).collect::<Result<_, _>>().map(Item::Point)
 }
 
+/// 数・点の式の値（引数を集合とは読まない）
+pub(crate) fn point_of(text: &str) -> Result<Item, String> {
+    point(&crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?, text)
+}
+
 /// 要素の位置の文
 pub(super) fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
     let t = bare(text);
@@ -338,7 +356,7 @@ pub(super) fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, S
         Ok(SetE::Numbers(_)) => true,
         _ => false,
     };
-    if is_family(t) || super::sentence::call(t).is_some() || super::numerals::stage(t).is_some() || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
+    if is_family(t) || super::sentence::call(t).is_some() || super::numerals::stage(t).is_some() || super::big(t).is_some() || super::product(t) || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
         return Ok(match node(t, scope, depth)? {
             Node::Const(s) => Elem::Const(Item::Set(s)),
             n => Elem::Set(Box::new(n)),

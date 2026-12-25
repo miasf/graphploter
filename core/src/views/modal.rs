@@ -36,7 +36,7 @@ thread_local! {
 
 /// 書き直すものがあるかもしれない一覧か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.contains(['◇', '□']) || ["@dalembert", "{Up}", "@relint(", "@relcl(", "@relbd(", "@relext(", "@span"].iter().any(|t| line.contains(t))
+    line.contains(['◇', '□']) || ["@dalembert", "{Up}", "@span"].iter().any(|t| line.contains(t))
 }
 
 /// 式の一覧 `src` とこれから読む行 `rows` の中の、様相・区間の名前などの書き方を、定義の文に書き直す（無ければ None）。
@@ -67,7 +67,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             if text.contains("@fracpart") && !text.contains("@span") {
                 text = notation::single_sets(&text);
             }
-            for f in [notation::modal, notation::upward, notation::finite_topology] {
+            for f in [notation::modal, notation::upward] {
                 text = f(&text, &table).unwrap_or(text);
             }
         }

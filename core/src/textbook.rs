@@ -171,6 +171,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     for old in before.iter().zip(rows.iter()).filter(|(old, new)| old != new).map(|p| p.0) {
         now.as_mut().into_iter().for_each(|l| l.retain(|x| x != old));
     }
+    // 有限の位相の行 (X,T)・f:(X,S)→(Y,T)（文書 42 の ST6）
+    crate::views::finite_topology::remember(&Sheet::new(params, now.as_deref().unwrap_or_default(), rows).lines);
     Ok(now.map(|l| l.join("\n")).filter(|t| t != src))
 }
 
@@ -200,7 +202,7 @@ fn step_rows(step: Step, sheet: &Sheet, rows: &mut [String]) -> Result<(), Strin
 }
 
 /// `new` に書き直した行の注（前の段の注も引き継ぐ）
-fn remember(old: &str, new: &str, mut notes: Vec<String>) {
+pub(crate) fn remember(old: &str, new: &str, mut notes: Vec<String>) {
     USED.with(|u| {
         let mut u = u.borrow_mut();
         let before: Vec<String> = u.iter().filter(|x| x.0 == old.trim()).flat_map(|x| x.1.clone()).collect();
