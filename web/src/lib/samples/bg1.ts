@@ -18,7 +18,6 @@ export const BG1_SUMS: SampleGroup['samples'] = [
       row(R`y=\frac{x\left(x+1\right)}{2}\left\{x\ge0\right\}`, { color: GRAY, lineWidth: 2 }),
       row(R`\left(X,S\left(X\right)\right)`, { color: RED, lineWidth: 7 }),
       row(R`\left(X,\frac{X\left(X+1\right)}{2}\right)`, { color: GRAY, lineWidth: 7 }),
-      row(R`S\left(X\right)`, { color: RED }),
     ],
   },
   {
@@ -26,10 +25,10 @@ export const BG1_SUMS: SampleGroup['samples'] = [
     flat: true,
     openFolder: true,
     play: 'a',
-    view: { dims: 3, half: 4, xy: [-5, 5, -0.6, 2.4] },
+    view: { dims: 3, half: 3, xy: [-3.3, 3.3, -0.7, 1.8] },
     items: [
       knob('a', 2.5, 0.4, 6, 0.05),
-      row(R`y=e^{-ax^2}`, { color: GRAY, lineWidth: 9 }),
+      row(R`y=e^{-ax^2}`, { color: GRAY, lineWidth: 6 }),
       row(R`y=\sum_{n=-\infty}^{\infty}e^{-a\left(x-2n\right)^2}`, { color: BLUE, lineWidth: 3.5 }),
       row(R`y=\frac{1}{2}\sqrt{\frac{\pi}{a}}`, { color: GREEN, lineWidth: 1.5 }),
     ],

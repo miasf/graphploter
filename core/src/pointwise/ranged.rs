@@ -25,6 +25,8 @@ pub const OP: &str = "#sumrange";
 
 /// 1 点で並べる添字の数の上限・表の長さの上限（超える点は描かずに、そう書く）
 const REACH: i64 = 1 << 26;
+/// 表を引けない和（項にも座標が入る）で、1 つの式が足す項の数の合計の上限（1 秒ほど）。超えたら残りの点は描かずに、そう書く
+const WORK: u64 = 14_000_000;
 /// 全部の整数の部分和を並べて覚える長さ（ここから先は、聞かれた所の和だけを覚える）
 const DENSE: i64 = 1 << 22;
 /// 節の 1 つ目の数: 積は 0、和は 1、最大・最小は次の数
@@ -322,6 +324,8 @@ pub(crate) struct RangedSum {
     table: Option<Arc<Mutex<Prefix>>>,
     /// 上の端が ∞
     endless: Option<Endless>,
+    /// 点ごとに足した項の数（[`WORK`]）
+    spent: std::sync::atomic::AtomicU64,
 }
 
 /// 上の端が ∞ の Σ・Π
@@ -381,6 +385,7 @@ impl RangedSum {
             term: compile(term, true)?,
             table: None,
             endless: None,
+            spent: Default::default(),
         };
         let fixed = |p: &Program| (0..coords).all(|k| !p.uses_var_index(k));
         let start = out.lo.as_ref().filter(|p| fixed(p)).and_then(|p| integer(p, &vec![0.0; coords]));
@@ -498,6 +503,11 @@ impl RangedSum {
             // 1 点ごとに足し直すので、表を引くときより短く
             if hi.saturating_sub(lo) > DENSE {
                 crate::expand::add_note(&format!("項が {} 個を超える所は描いていません", crate::primes::grouped(DENSE as u64)));
+                return Point::Unknown;
+            }
+            let count = (hi - lo + 1).max(0) as u64;
+            if self.spent.fetch_add(count, std::sync::atomic::Ordering::Relaxed) + count > WORK {
+                crate::expand::add_note("計算が大きすぎるので、途中までの点だけを描いています（範囲を狭くするか、端を小さくしてください）");
                 return Point::Unknown;
             }
             self.indices(lo, hi, &mut |ks| {
