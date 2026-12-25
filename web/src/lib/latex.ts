@@ -10042,7 +10042,7 @@ function spacedCondition(row: string): string {
     // 合同式 a\equiv b\pmod n は、それだけで 1 つの等式
     const congruent = CONGRUENCE.test(part)
     if (part.trim() === '' || JOINING.test(congruent ? part.replace('\\equiv', '=') : part)) return null
-    if (congruent) return { equal: true }
+    if (congruent) return { equal: true, congruent }
     try {
       const all = tokenize(part)
       let depth = 0
@@ -10056,13 +10056,15 @@ function spacedCondition(row: string): string {
       const edge = (t: Token | undefined) => t === undefined || t === ',' || isRelationTok(t) || t === '\\in' || t === '\\notin' || t === '+' || t === '\\cdot' || t === '\\times'
       // 括弧だけの条件 (x≥0) は、今までの道
       if (depth !== 0 || rels.length === 0 || edge(ends[0]) || edge(ends[ends.length - 1])) return null
-      return { equal: rels.includes('=') }
+      return { equal: rels.includes('='), congruent }
     } catch {
       return null
     }
   }
   const read = parts.map(relation)
   if (read.some((r) => r === null)) return latex
+  // 合同式のある行は、全部が成り立つかの文（カンマの並びは、連立方程式と読む）
+  if (read.some((r) => r!.congruent)) return parts.join('\\land ')
   // 後ろの等式はカンマの並び、不等号・∈ は 1 つの丸括弧にまとめる
   const listed = parts.filter((_, k) => k === 0 || read[k]!.equal)
   const conds = parts.filter((_, k) => k > 0 && !read[k]!.equal)

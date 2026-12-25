@@ -19,10 +19,11 @@ function check(latex: string, want: string) {
 }
 
 // 合同式と、もう 1 つの式
-check(String.raw`a\equiv b\pmod n\quad c=d`, String.raw`a\equiv b\pmod n,\ c=d`)
-check(String.raw`8\equiv2\pmod{3}\qquad7=7`, String.raw`8\equiv2\pmod{3},\ 7=7`)
-check(String.raw`7=7\quad8\equiv2\pmod 3`, String.raw`7=7,\ 8\equiv2\pmod 3`)
-check(String.raw`a\equiv b\pmod n\quad c\equiv d\pmod n`, String.raw`a\equiv b\pmod n,\ c\equiv d\pmod n`)
+check(String.raw`a\equiv b\pmod n\quad c=d`, String.raw`a\equiv b\pmod n\land c=d`)
+check(String.raw`8\equiv2\pmod{3}\qquad7=7`, String.raw`8\equiv2\pmod{3}\land7=7`)
+check(String.raw`7=7\quad8\equiv2\pmod 3`, String.raw`7=7\land8\equiv2\pmod 3`)
+check(String.raw`a\equiv b\pmod n\quad c\equiv d\pmod n`, String.raw`a\equiv b\pmod n\land c\equiv d\pmod n`)
+check(String.raw`n\equiv2\pmod3\quad n>3`, String.raw`n\equiv2\pmod3\land n>3`)
 // ≡ と法の間の空きは、区切りでない
 check(String.raw`a\equiv b\quad\pmod n`, String.raw`a\equiv b\pmod n`)
 
