@@ -125,7 +125,8 @@ function alongPath(path: Complex[], cum: number[], f: number): { p: Complex; d: 
 
 /**
  * 描く形を作る。p は進み具合（0〜1。1 なら途中の値の点は終点）、span は表示範囲のいちばん長い辺（矢じり・印の大きさを決める）。
- * 矢じりは経路の長さの 1/8・3/8・5/8・7/8 の所（閉じていない経路は 1/4・1/2・3/4）
+ * 矢じりは経路の長さの 1/8・3/8・5/8・7/8 の所（閉じていない経路は 1/4・1/2・3/4）。画面で小さい輪は、輪が隠れないように
+ * 矢じりと印を輪に合わせて小さくし、矢じりは 2 つ（1/4・3/4）
  */
 export function contourDrawing(data: ContourData, p: number, span: number): ContourDrawing {
   const out: ContourDrawing = { path: [], done: [], arrows: [], trail: [], marks: [], labels: [] }
@@ -136,14 +137,21 @@ export function contourDrawing(data: ContourData, p: number, span: number): Cont
     else if (loops[loops.length - 1].length > 0) loops.push([])
   }
   const size = 0.025 * span
+  // 小さい輪の長さに合わせた大きさ（見える下限つき）
+  const fit = (length: number, part: number) => Math.min(size, Math.max(0.01 * span, part * length))
+  let shortest = Infinity
   for (const [k, path] of loops.entries()) {
     if (k > 0 && path.length > 0) out.path.push(NaN, NaN, NaN)
     for (const z of path) out.path.push(z[0], z[1], 0)
     if (path.length < 2) continue
     const cum = [0]
     for (let j = 1; j < path.length; j++) cum.push(cum[j - 1] + Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1]))
-    if (cum[cum.length - 1] > 0) {
-      const at = data.closed ? [1 / 8, 3 / 8, 5 / 8, 7 / 8] : [1 / 4, 1 / 2, 3 / 4]
+    const length = cum[cum.length - 1]
+    if (length > 0) {
+      shortest = Math.min(shortest, length)
+      const head = fit(length, 0.06)
+      const small = length < 0.15 * span
+      const at = small ? [1 / 4, 3 / 4] : data.closed ? [1 / 8, 3 / 8, 5 / 8, 7 / 8] : [1 / 4, 1 / 2, 3 / 4]
       for (const f of at) {
         const { p: c, d } = alongPath(path, cum, f)
         const len = Math.hypot(d[0], d[1])
@@ -154,7 +162,7 @@ export function contourDrawing(data: ContourData, p: number, span: number): Cont
           const cs = Math.cos((5 * Math.PI) / 6)
           const sn = sgn * Math.sin((5 * Math.PI) / 6)
           const w: Complex = [u[0] * cs - u[1] * sn, u[0] * sn + u[1] * cs]
-          out.arrows.push(c[0], c[1], 0, c[0] + w[0] * size, c[1] + w[1] * size, 0, NaN, NaN, NaN)
+          out.arrows.push(c[0], c[1], 0, c[0] + w[0] * head, c[1] + w[1] * head, 0, NaN, NaN, NaN)
         }
       }
     }
@@ -163,7 +171,7 @@ export function contourDrawing(data: ContourData, p: number, span: number): Cont
   for (const m of data.marks) {
     const [x, y] = m.at
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue
-    const h = 0.6 * size
+    const h = 0.6 * fit(shortest, 0.06)
     out.marks.push(x - h, y - h, 0, x + h, y + h, 0, NaN, NaN, NaN, x - h, y + h, 0, x + h, y - h, 0, NaN, NaN, NaN)
     const kind = m.order > 0 ? '' : '（極でない特異点）'
     const res = m.residue ? `Res = ${complexText(m.residue, 4)}` : ''

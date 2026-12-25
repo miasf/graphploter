@@ -8344,6 +8344,11 @@ function plainText(ts: Token[]): string {
       const s = plainText(a)
       out += t + (a.length > 1 ? `(${s})` : s)
       k = k1 - 1
+    } else if ((t === '\\operatorname' || t === '\\mathrm') && ts[k + 1] === '{') {
+      // \operatorname{Re} z は「Re z」
+      const [a, k1] = group(k + 1)
+      out += `${a.join('')} `
+      k = k1 - 1
     } else if (t in SYMBOLS) out += SYMBOLS[t]
     else if (t in GREEK) out += GREEK[t]
     else if (t in PARAM_SYMBOL) out += PARAM_SYMBOL[t]

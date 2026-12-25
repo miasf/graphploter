@@ -48,6 +48,10 @@ check(draw.done.length === draw.trail.length && draw.done[0] === draw.path[0] &&
 const tip = [draw.arrows[0], draw.arrows[1]]
 const back = [draw.arrows[3] - tip[0], draw.arrows[4] - tip[1]]
 check(back[0] * -tip[1] + back[1] * tip[0] < 0, '矢じりの向き')
+// 画面で小さい輪（表示範囲 80 の中の半径 1）は、矢じり 2 つで、輪の半径より小さい
+const far = contourDrawing(d!, 1, 80)
+check(far.arrows.filter((v) => Number.isNaN(v)).length === 3 * 4, '小さい輪の矢じりは 2 つ')
+check(Math.hypot(far.arrows[3] - far.arrows[0], far.arrows[4] - far.arrows[1]) < 0.9 && far.marks[3] - far.marks[0] < 1.2, '小さい輪の矢じりと印は、輪より小さい')
 // 途中の値が無い（終点が積分の値と合わない）なら、点も軌跡も無い
 const none = contourData([1, n, 0, 0, 0, 2 * Math.PI, 0, NaN, NaN, ...path])!
 check(contourAt(none, 0.5) === undefined && partialText(none, 0.5) === undefined && contourDrawing(none, 0.5, 8).value === undefined, '途中の値なし')
