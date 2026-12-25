@@ -140,6 +140,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             }
             continue;
         };
+        // 矢印の行 f: ℤ/6ℤ → ℤ/6ℤ, x ↦ 2x の核と像だけの行は、今までの道
+        if let Line::Row(E::Word("ker" | "im", _, args)) = &line {
+            if others.iter().any(|(t, l)| t.starts_with("@arrow") && matches!((l, args.as_slice()), (Some(Line::Map(m, ..)), [E::Name(n)]) if m == n)) {
+                continue;
+            }
+        }
         let w = World::new(params, &lines(Some(&line)));
         if w.groups.is_empty() && !syntactic && !maybe(&t) && !others.iter().any(|x| maybe(x.0)) {
             continue;

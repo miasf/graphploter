@@ -137,6 +137,8 @@ pub(crate) struct World<'a> {
     busy: RefCell<Vec<String>>,
     actions: RefCell<BTreeMap<String, Result<Rc<Action>, String>>>,
     work: Cell<usize>,
+    /// 一覧の群・作用を調べている途中か（その中でまた一覧を調べて、止まらなくなるのを防ぐ）
+    looking: Cell<bool>,
 }
 
 pub(crate) fn num(k: i64) -> V {
@@ -285,6 +287,7 @@ impl<'a> World<'a> {
             busy: RefCell::default(),
             actions: RefCell::default(),
             work: Cell::new(0),
+            looking: Cell::new(false),
         };
         for l in lines {
             match l {
@@ -397,8 +400,25 @@ impl<'a> World<'a> {
         })
     }
 
+    /// 一覧を調べる間、もう一度は入らない
+    fn once<T>(&self, look: impl FnOnce() -> T) -> Option<T> {
+        if self.looking.replace(true) {
+            return None;
+        }
+        let out = look();
+        self.looking.set(false);
+        Some(out)
+    }
+
     /// 式の一覧に群 D_n・Q_8 があれば、その元の名前 r, s・i, j, k
     fn letter(&self, n: &str) -> Option<V> {
+        if !matches!(n, "r" | "s" | "i" | "j" | "k") {
+            return None;
+        }
+        self.once(|| self.generator(n)).flatten()
+    }
+
+    fn generator(&self, n: &str) -> Option<V> {
         let has = |f: &dyn Fn(&Kind) -> bool| {
             let mut found: Vec<Rc<Group>> = self.groups.iter().filter_map(|e| self.eval(e, &Vec::new()).ok()).filter_map(|v| if let V::Set(u, _) = v { Some(u) } else { None }).filter(|u| f(&u.kind)).collect();
             found.dedup();
@@ -497,10 +517,7 @@ impl<'a> World<'a> {
         for v in &items {
             let u = match v {
                 V::El(u, _) => u.clone(),
-                V::Perm(p) => {
-                    self.group_word();
-                    Group::symmetric(p.len().max(1))?
-                }
+                V::Perm(p) => Group::symmetric(p.len().max(1))?,
                 _ => continue,
             };
             home = Some(match home {
@@ -529,6 +546,10 @@ impl<'a> World<'a> {
 
     /// 式の一覧の群が 1 つだけなら、それ
     pub fn only(&self) -> Option<Rc<Group>> {
+        self.once(|| self.single()).flatten()
+    }
+
+    fn single(&self) -> Option<Rc<Group>> {
         let mut found: Vec<Rc<Group>> = Vec::new();
         for e in &self.groups {
             if let Ok(V::Set(u, _)) = self.eval(e, &Vec::new()) {
@@ -939,6 +960,16 @@ impl<'a> World<'a> {
 
     /// 作用。`g`・`x` は、書いてある群・集合（無ければ、宣言が 1 つのとき）
     pub fn action(&self, g: Option<&V>, x: Option<&V>) -> R<Rc<Action>> {
+        if self.busy.borrow().iter().any(|b| b == "↷") {
+            return Err("作用の決め方が、自分自身を使っています（右辺は g·x でなく、g(x)・gxg^{-1}・x + g のように書いてください）".into());
+        }
+        self.busy.borrow_mut().push("↷".into());
+        let out = self.find_action(g, x);
+        self.busy.borrow_mut().retain(|b| b != "↷");
+        out
+    }
+
+    fn find_action(&self, g: Option<&V>, x: Option<&V>) -> R<Rc<Action>> {
         let mut hit = None;
         for (k, (a, b)) in self.acts.iter().enumerate() {
             let fits = |want: Option<&V>, e: &E| -> bool { want.is_none_or(|w| self.eval(e, &Vec::new()).is_ok_and(|v| self.same(&v, w).unwrap_or(false))) };
@@ -1120,10 +1151,20 @@ impl<'a> World<'a> {
                 let v = items.iter().map(|e| self.eval(e, env)).collect::<R<Vec<_>>>()?;
                 self.span(&v)?
             }
-            E::List(items) => self.listed(items.iter().map(|e| self.eval(e, env)).collect::<R<Vec<_>>>()?)?,
+            E::List(items) => {
+                let v = items.iter().map(|e| self.eval(e, env)).collect::<R<Vec<_>>>()?;
+                if v.iter().any(|v| matches!(v, V::Perm(_))) {
+                    self.group_word();
+                }
+                self.listed(v)?
+            }
             E::Such(head, conds) => {
                 let mut out = Vec::new();
                 self.such(head, conds, env, &mut out)?;
+                // 条件で選んだだけの {σ∈S_4 ∣ …} は、今までの道が読む
+                if !matches!(**head, E::Name(_) | E::Rel(..)) && out.iter().any(|v| matches!(v, V::Perm(_))) {
+                    self.group_word();
+                }
                 // 条件を満たす元が無くても、どの群の部分集合かは決まる
                 if out.is_empty() {
                     if let Some(V::Set(u, _)) = conds.iter().find_map(|c| if let E::Rel('∈', _, s) = c { self.eval(s, env).ok() } else { None }) {
@@ -1373,7 +1414,9 @@ impl<'a> World<'a> {
         if let E::Name(n) = a {
             let mut cs = n.chars();
             if let (Some(c @ ('S' | 'A' | 'D')), None) = (cs.next(), cs.next()) {
-                if !self.defs.contains_key(n) && !self.params.contains_key(n) {
+                // D_q f(x) は微分、A_k は行列の成分や点の番号のことが多いので、文字の番号は n だけ
+                let usual = c == 'S' || *b == E::Name("n".into());
+                if usual && !self.defs.contains_key(n) && !self.params.contains_key(n) {
                     let k = self.integer(b, env, "番号")?;
                     if let Some(v) = self.builtin(c, k)? {
                         return Ok(v);
@@ -1749,7 +1792,8 @@ pub(crate) fn named(e: &E) -> Option<(char, i64)> {
     };
     let c = n.chars().next()?;
     let d = n[c.len_utf8()..].parse::<i64>().ok()?;
-    matches!((c, d), ('S' | 'A' | 'D', 1..) | ('Q', 8) | ('V', 4)).then_some((c, d))
+    // A_1・A_2・D_1 は点や集合の番号（どれも、元が 2 個までの群）
+    matches!((c, d), ('S', 1..) | ('A', 3..) | ('D', 2..) | ('Q', 8) | ('V', 4)).then_some((c, d))
 }
 
 /// 式に出てくる、書き方の決まった群

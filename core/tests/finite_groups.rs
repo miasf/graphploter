@@ -275,6 +275,12 @@ fn actions() {
     // 作用にならない決め方
     refuses(&sheet(&["G=ℤ/6ℤ", "X=ℤ/6ℤ", "g*x=x+g^(2)"]), "G↷X", "作用になっていません");
     refuses(&sheet(&["G=S_3", "g*x=gx^(-1)"]), "G↷G", "作用になっていません");
+    // 自分自身を使う決め方・添字の中の群の元で、止まらなくならない
+    refuses(&sheet(&["G=S_3", "X=(⦃1,2,3⦄)", "g*x=1+gx"]), "G↷X", "置換の演算は合成");
+    assert!(sheet(&["f(x)=abs(x)"]).read("D_(sym)f(0)").is_ok());
+    for row in ["S_(s)", "D_(r)", "ℤ/sℤ", "@gen(@gauss(2))"] {
+        assert!(sheet(&["G=S_(s)"]).read(row).is_err(), "{row}");
+    }
     refuses(&sheet(&["G=S_4", "X=(⦃1,2,3⦄)"]), "G↷X", "X に入りません");
 }
 
@@ -316,6 +322,9 @@ fn other_rows_stay() {
     for (def, row) in [
         ("D_(n)=⦃(x,y)∣x^(2)+y^(2)<=n⦄", "D_2"),
         ("D_1=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "D_1"),
+        ("A=⟦0,dx;dy,0⟧", "A_13"),
+        ("f(x)=x^(3)", "D_(q)f(1)"),
+        ("G=⦃sigma∣(sigma∈S_4)∧(sign ( sigma )=1)⦄", "G⊆H"),
         ("A_(n)=⦃x∣0<x<n⦄", "A_4"),
         ("S_(n)=n^(2)", "S_3"),
     ] {
@@ -323,6 +332,11 @@ fn other_rows_stay() {
         assert!(!got.contains("群") && !got.contains("置換"), "{def} の後の {row}: {got}");
     }
     says(&Sets::new(), "D_2", &["群 {e, r, s, rs}"]);
+    // 条件で選んだ部分集合も、群の言葉を使えば群の中
+    let s = sheet(&["H=⦃sigma∣(sigma∈S_4)∧(sigma(1)=1)⦄"]);
+    says(&s, "H", &["S_4 の置換 6 個"]);
+    truths(&s, &[("H<=S_4", true), ("H⊴S_4", false), ("H≅S_3", true)]);
+    number(&s, "[S_4:H]", 4.0);
     number(&Sets::new().slider("A4", 3.0), "A_4+1", 4.0);
 }
 

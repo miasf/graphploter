@@ -602,6 +602,12 @@ fn letter(e: &E) -> Option<String> {
 /// 番号つきの名前 `D_(n)=⦃…⦄`・`A_1=(1,2)`・`S_n(x)=…` を決めている行なら、その字（どの群かは決めない）
 pub(crate) fn taken(line: &str) -> Option<Line> {
     let t = line.trim().trim_start_matches("@arrow").trim_start();
+    // A=…（行列。A_13 はその成分）・q(A):⇔…（引数の文字。A_1 はその成分）
+    let head = t.split(['=', '⇔']).next().unwrap_or("").trim_end_matches(':').trim();
+    let given = head.strip_suffix(')').and_then(|h| h.rsplit_once('(')).map_or(head, |x| x.1);
+    if let Some(c) = given.split(',').find_map(|p| match p.trim() { "A" => Some('A'), "D" => Some('D'), "Q" => Some('Q'), "V" => Some('V'), _ => None }) {
+        return Some(Line::Taken(c));
+    }
     let c = t.chars().next().filter(|c| "SADQV".contains(*c))?;
     let rest = t[1..].strip_prefix('_')?;
     let after = match rest.strip_prefix('(') {
