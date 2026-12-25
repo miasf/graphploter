@@ -2,6 +2,7 @@
 // 実行: npm test -- groupText
 import { latexToSetText, latexToText } from './latex.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
+import { groupGhosts } from './kindReserve.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -51,6 +52,12 @@ for (const [latex, name, saved, typed] of [
   check(`入力 ${latex}`, bare(latexToSetText(latex)), typed ?? saved)
   if (!latex.includes('mapsto2x')) check(`名前 ${latex}`, viewDefinitionName(latexToSetText(latex)), name)
 }
+
+// 説明の高さを取る写し: スライダーを使う行だけ。元の数が違っても同じ文
+const ghost = (t: string, sliders: string[]) => groupGhosts(t, sliders)?.join()
+check('写し（スライダーなし）', ghost('剰余類 {1, 5}（元 2 個） · 3 ms', []), undefined)
+check('写し（元の数）', ghost('剰余類 {1, 5}（元 2 個） · 3 ms', ['a']), ghost('剰余類 {1, 3, 5, 7}（元 4 個） · 3 ms', ['a']))
+check('写し（真偽）', ghost('成り立つ（真） · 3 ms', ['a']), ghost('成り立たない（偽）。反例: g = (1 2) · 3 ms', ['a']))
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('groupText: すべて成功')

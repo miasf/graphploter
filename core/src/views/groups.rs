@@ -110,14 +110,14 @@ fn clock(row: &Row, out: &mut Scene, u: &Rc<Group>, g: &Part, h: &Part, mark: Op
     out.line(Layer::new(Role::Faint, &ring));
     let all = u.cosets(g, h, true);
     for (k, c) in all.iter().enumerate() {
-        let name = set_name(u, c[0]);
+        // 凡例には出さない（スライダーで剰余類の数が変わると、下の行が動くため。どの色かは札で分かる）
         if c.len() > 1 {
             let mut path: Vec<P3> = c.iter().map(|x| row.place(&at(*x))).collect();
             path.push(path[0]);
             out.line(Layer::new(Role::Aux, &path).tone(tone(k)));
         }
         let dots: Vec<P3> = c.iter().map(|x| row.place(&at(*x))).collect();
-        out.point(Layer::new(Role::Main, &dots).tone(tone(k)).named(&name));
+        out.point(Layer::new(Role::Main, &dots).tone(tone(k)));
     }
     if n <= LABELS {
         for x in g {
@@ -179,9 +179,7 @@ fn grid(row: &Row, out: &mut Scene, u: &Rc<Group>, g: &Part, h: &Part, left: boo
                 }
             }
         }
-        let c = if left { &lefts[k] } else { &rights[k] };
-        let name = if left { set_name(u, c[0]) } else if c[0] == u.unit { "H".into() } else { format!("H {}", u.labels[c[0]]) };
-        out.fill(Layer::new(Role::Aux, &fills).tone(tone(k)).named(&name));
+        out.fill(Layer::new(Role::Aux, &fills).tone(tone(k)));
     }
     let mut net: Vec<P3> = Vec::new();
     for k in 0..=n {
@@ -310,7 +308,7 @@ fn boxes(row: &Row, out: &mut Scene, rows: &[(String, Vec<String>)]) {
                 label(row, out, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], t, Role::Main);
             }
         }
-        out.fill(Layer::new(Role::Aux, &fills).tone(tone(k)).named(name));
+        out.fill(Layer::new(Role::Aux, &fills).tone(tone(k)));
         if rows.len() <= 24 {
             label(row, out, [0.75, y - 0.5 * tall], name, Role::Aux);
         }
@@ -324,9 +322,14 @@ fn lattice(row: &Row, out: &mut Scene, nodes: &[(String, usize, bool)], edges: &
     orders.dedup();
     let level = |n: usize| orders.iter().position(|o| *o == n).unwrap_or(0);
     let rows: Vec<Vec<usize>> = orders.iter().map(|o| (0..nodes.len()).filter(|k| nodes[*k].1 == *o).collect()).collect();
-    let step = if orders.len() > 1 { 8.4 / (orders.len() - 1) as f64 } else { 0.0 };
+    // 段に並ぶ札の長さに合わせて、横と段の間を広げる（S_4 の 30 個など）
+    let long = |r: &[usize]| r.iter().map(|k| nodes[*k].0.chars().count()).max().unwrap_or(1) as f64 * 0.18;
+    let wide = rows.iter().map(|r| r.len() as f64 * long(r) / 2.0).fold(10.0, f64::max).min(40.0);
+    let layers = |r: &[usize]| ((long(r) * r.len() as f64 / wide).ceil() as usize).clamp(1, 4);
+    let deep = rows.iter().map(|r| layers(r)).max().unwrap_or(1);
+    let step = if orders.len() > 1 { (8.4 / (orders.len() - 1) as f64).max(0.8 + 0.45 * deep as f64) } else { 0.0 };
     // 段の中の順は、下の段のつながる相手の平均の位置で並べる（線の交わりを減らす）
-    let mut x = vec![5.0; nodes.len()];
+    let mut x = vec![wide / 2.0; nodes.len()];
     let mut places = rows.clone();
     for _ in 0..6 {
         for r in &mut places {
@@ -335,7 +338,7 @@ fn lattice(row: &Row, out: &mut Scene, nodes: &[(String, usize, bool)], edges: &
                 near.iter().sum::<f64>() / near.len().max(1) as f64
             };
             r.sort_by(|a, b| mean(*a).total_cmp(&mean(*b)).then(a.cmp(b)));
-            let w = 10.0 / r.len() as f64;
+            let w = wide / r.len() as f64;
             let own: Vec<(usize, f64)> = r.iter().enumerate().map(|(j, k)| (*k, (j as f64 + 0.5) * w)).collect();
             own.into_iter().for_each(|(k, v)| x[k] = v);
         }
@@ -354,9 +357,7 @@ fn lattice(row: &Row, out: &mut Scene, nodes: &[(String, usize, bool)], edges: &
     if nodes.len() <= LABELS {
         for (r, places) in places.iter().enumerate() {
             // 札が隣とぶつかる段は、上下にずらす
-            let room = 10.0 / places.len() as f64;
-            let widest = places.iter().map(|k| nodes[*k].0.chars().count()).max().unwrap_or(1) as f64 * 0.17;
-            let layers = (widest / room).ceil().clamp(1.0, 4.0) as usize;
+            let layers = layers(places);
             for (j, k) in places.iter().enumerate() {
                 let [px, py] = at(*k);
                 let up = if r + 1 == rows.len() { 0.4 } else { -0.4 };
@@ -401,8 +402,7 @@ fn arrows(row: &Row, out: &mut Scene, f: &Rc<Map>) {
                 label(row, out, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], &g.labels[*x], Role::Main);
             }
         }
-        let name = if hom { set_name(g, p[0]).replace('H', &format!("ker {}", f.name)) } else { format!("{} に行く元", k.labels[*v]) };
-        out.fill(Layer::new(Role::Aux, &fills).tone(tone(j)).named(&name));
+        out.fill(Layer::new(Role::Aux, &fills).tone(tone(j)));
         let middle = y - rows * tall / 2.0;
         let edge = 0.3 + (p.len().min(per)) as f64 * side;
         out.arrows.push(Arrow { role: Role::Main, tone: tone(j), from: row.place(&[edge + 0.1, middle]), to: row.place(&[right - 0.35, middle]), tag: String::new() });
