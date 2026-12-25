@@ -22,10 +22,12 @@ pub(crate) mod clauses;
 pub(crate) mod draw;
 pub(crate) mod laws;
 pub(crate) mod maps;
+pub(crate) mod powers;
 pub(crate) mod relations;
 pub(crate) mod short;
 pub(crate) mod solved;
 pub(crate) mod spaces;
+pub(crate) mod transfer;
 
 use laws::Found;
 

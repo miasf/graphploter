@@ -1,0 +1,204 @@
+//! 自分で決めた演算の、くり返しの冪・組の台の名前・式から移る法則・反例（文書 43 の OP5・OP6）。答えは手で計算したもの
+#[path = "common/sets.rs"]
+mod sets;
+
+use graph_core::equation::Plot;
+use graph_core::scene::Scene;
+use sets::Sets;
+
+/// `定義 ; 定義 ; 見る行`。`n=5` の形はスライダー、`:draw=graph` は ⚙
+fn rows(text: &str) -> (Sets, String) {
+    let mut parts: Vec<&str> = text.split(" ; ").collect();
+    let row = parts.pop().unwrap().to_string();
+    let mut c = Sets::new().set("line=true");
+    for p in parts {
+        c = match p.strip_prefix(':') {
+            Some(set) => c.set(set),
+            None => match p.split_once('=').and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
+                Some((n, v)) if n.chars().all(char::is_alphanumeric) => c.slider(n, v),
+                _ => c.def(p),
+            },
+        };
+    }
+    (c.def(&row), row)
+}
+
+#[track_caller]
+fn kind(text: &str) -> String {
+    let (c, row) = rows(text);
+    c.read(&row).unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+#[track_caller]
+fn yes(text: &str) {
+    let k = kind(text);
+    assert!(k.contains("（真）"), "{text} は真のはず: {k}");
+}
+
+#[track_caller]
+fn no(text: &str) {
+    let k = kind(text);
+    assert!(k.contains("（偽）"), "{text} は偽のはず: {k}");
+}
+
+#[track_caller]
+fn error(text: &str, shown: &str) {
+    let (c, row) = rows(text);
+    let e = c.error(&row);
+    assert!(e.contains(shown), "{text}: {e}");
+}
+
+/// 行の絵と注（行の上に重ねたものも）
+#[track_caller]
+fn scenes(text: &str) -> Vec<Scene> {
+    let (c, row) = rows(text);
+    let own = match c.plot(&row) {
+        Ok(Plot::Scene(s)) => Some(*s),
+        Ok(_) => None,
+        Err(e) => panic!("{text}: {e}"),
+    };
+    own.into_iter().chain(c.over(&row)).collect()
+}
+
+fn notes(text: &str) -> Vec<String> {
+    scenes(text).into_iter().flat_map(|s| s.notes).collect()
+}
+
+#[track_caller]
+fn note(text: &str, part: &str) {
+    let n = notes(text);
+    assert!(n.iter().any(|n| n.contains(part)), "{text}: 「{part}」が無い: {n:#?}");
+}
+
+/// `good` の法則が ○、`bad` の法則が ×
+#[track_caller]
+fn laws(text: &str, head: &str, good: &[&str], bad: &[&str]) {
+    let k = kind(text);
+    let n = notes(text);
+    assert!(k.starts_with(head), "{text}: {k}");
+    for (mark, list) in [("○", good), ("×", bad)] {
+        for g in list {
+            assert!(n.iter().any(|n| n.starts_with(&format!("{mark} {g}"))), "{text}: {mark} {g} のはず: {n:#?}");
+        }
+    }
+}
+
+const NEAR: &str = "x⋆y=x+y+xy";
+
+/// $a^{\star n}$ は、左から順に掛けた値
+#[test]
+fn powers_repeat_the_operation() {
+    yes(&format!("{NEAR} ; 2^(⋆3)=26"));
+    no(&format!("{NEAR} ; 2^(⋆3)=8"));
+    yes("x⋆y=((x+y)/(2)) ; 3^(⋆2)=3");
+    no("x⋆y=((x+y)/(2)) ; 3^(⋆2)=9");
+    // 定義のとおりの行と同じ
+    yes(&format!("{NEAR} ; 2^(⋆4)=((2⋆2)⋆2)⋆2"));
+    yes(&format!("{NEAR} ; 2^(⋆1)=2"));
+    // x − 2y: (1⋆1)⋆1 = −1 − 2 = −3、1⋆(1⋆1) = 1 + 2 = 3
+    yes("x⋆y=x-2y ; 1^(⋆3)=-3");
+    no("x⋆y=x-2y ; 1^(⋆3)=3");
+    note("x⋆y=x-2y ; 1^(⋆3)=-3", "結合でないので、左から");
+    // どの記号でも
+    yes("x⊕y=x+y+1 ; 3^(⊕2)=7");
+    yes("x {op} y=x+2y ; 3^({op}2)=9");
+    yes("x⋆y=mod(x y,7) ; 3^(⋆6)=1");
+    // 値の式の中・文字の底
+    yes(&format!("{NEAR} ; 2^(⋆2)+1=9"));
+    yes(&format!("{NEAR} ; @forall(a) a^(⋆2)=a^(2)+2a"));
+    no(&format!("{NEAR} ; @forall(a) a^(⋆2)=a^(2)"));
+}
+
+/// $n=0$ は単位元、負の $n$ は逆元があるときだけ
+#[test]
+fn powers_with_zero_and_negative_exponents() {
+    yes(&format!("{NEAR} ; 2^(⋆0)=0"));
+    no(&format!("{NEAR} ; 2^(⋆0)=1"));
+    yes(&format!("{NEAR} ; 2^(⋆(-1))=-2/3"));
+    yes(&format!("{NEAR} ; 2^(⋆-1)=-2/3"));
+    yes(&format!("{NEAR} ; 2^(⋆(-2))⋆2^(⋆2)=0"));
+    error(&format!("{NEAR} ; (-1)^(⋆(-1))=3"), "逆元");
+    error("x⋆y=x-2y ; 3^(⋆0)=0", "単位元");
+    error("x⋆y=x-2y ; 3^(⋆(-1))=0", "単位元");
+    error(&format!("{NEAR} ; 2^(⋆(1/2))=3"), "整数");
+}
+
+/// 台を付けた演算・有限の台・スライダーの $n$
+#[test]
+fn powers_on_a_carrier() {
+    let g = "G=⦃0,1,2,3⦄ ; x⋆_(G)y=mod(x+y,4)";
+    yes(&format!("{g} ; 3^(⋆_(G)2)=2"));
+    yes(&format!("{g} ; 3^(⋆2)=2"));
+    yes(&format!("{g} ; 3^(⋆_(G)(-1))=1"));
+    no(&format!("{g} ; 3^(⋆_(G)(-1))=3"));
+    yes(&format!("{g} ; 3^(⋆_(G)0)=0"));
+    let two = "x⋆_(G)y=x+y ; x⋆_(H)y=x y";
+    yes(&format!("{two} ; 3^(⋆_(G)2)+3^(⋆_(H)2)=15"));
+    error(&format!("{two} ; 3^(⋆2)=6"), "G・H");
+    // 組の行の台で
+    yes("x⋆y=mod(x y,5) ; M=(⦃1,2,3,4⦄,⋆) ; 2^(⋆(-1))=3");
+    yes(&format!("n=3 ; {NEAR} ; 2^(⋆n)=26"));
+    yes(&format!("k=-1 ; {NEAR} ; 2^(⋆k)=-2/3"));
+    let (c, row) = rows(&format!("n=3 ; {NEAR} ; 2^(⋆n)=26"));
+    assert!(c.used_sliders(&row).unwrap().contains(&"n".to_string()), "n を使ったと数える");
+    assert!(c.used(&row).unwrap().contains(&"⋆".to_string()), "⋆ の行を使ったと数える: {:?}", c.used(&row));
+}
+
+/// 点・集合・行列の冪
+#[test]
+fn powers_of_other_things() {
+    let p = "(a,b)⋆(c,d)=(ac,ad+b)";
+    yes(&format!("{p} ; (2,1)^(⋆2)=(4,3)"));
+    no(&format!("{p} ; (2,1)^(⋆2)=(4,1)"));
+    yes(&format!("{p} ; (2,1)^(⋆(-1))=(1/2,-1/2)"));
+    yes(&format!("{p} ; u=(2,1) ; u^(⋆3)=(8,7)"));
+    let s = "A⋆B=(A∪B)∖(A∩B)";
+    yes(&format!("{s} ; ⦃1,2⦄^(⋆3)=⦃1,2⦄"));
+    no(&format!("{s} ; ⦃1,2⦄^(⋆2)=⦃1,2⦄"));
+    let m = "A⋆B=AB+BA ; P=⟦1,1;0,1⟧";
+    yes(&format!("{m} ; P^(⋆2)=⟦2,4;0,2⟧"));
+}
+
+/// 決まりの行の無い記号
+#[test]
+fn undeclared_signs_are_named() {
+    error("2⋄3", "⋄ の決まりの行 x ⋄ y = … がありません");
+    error("2⊘3=1", "⊘ の決まりの行 x ⊘ y = … がありません");
+    error("2^(⋆3)", "⋆ の決まりの行 x ⋆ y = … がありません");
+    yes("x⋄y=x+2y ; 2⋄3=8");
+}
+
+/// 組の台の名前 $S=\mathbb R\times\mathbb R$
+#[test]
+fn a_named_set_of_pairs_is_a_carrier() {
+    let affine = "(a,b)⋆(c,d)=(ac,ad+b)";
+    for s in ["ℝ×ℝ", "ℝ^(2)"] {
+        laws(&format!("{affine} ; S={s} ; M=(S,⋆)"), "構造 M（元は無限個", &["閉じている", "結合", "単位元 (1, 0)"], &["逆元", "交換"]);
+    }
+    laws(&format!("{affine} ; T=(ℝ∖⦃0⦄)×ℝ ; M=(T,⋆)"), "群 M（元は無限個", &["結合", "逆元"], &["交換"]);
+    laws("(a,b)⋆(c,d)=(a+c,b-d) ; S=ℝ×ℝ ; M=(S,⋆)", "構造 M", &["閉じている"], &["結合"]);
+}
+
+/// $x^y$ の反例
+#[test]
+fn counterexamples_with_small_integers() {
+    laws("x⋆y=x^(y) ; M=((0,∞),⋆)", "構造 M", &["閉じている"], &["結合", "交換"]);
+    laws("x⋆y=x^(2y) ; M=((0,∞),⋆)", "構造 M", &[], &["結合", "交換"]);
+    laws("x⋆y=x*exp(y) ; M=(ℝ,⋆)", "構造 M", &[], &["結合", "交換"]);
+    // 見つからないだけなら、偽と言わない。x^{ln y} = e^{ln x ln y} は、ln で掛け算に移る（1 には逆元が無い）
+    laws("x⋆y=x^(ln(y)) ; M=((0,∞),⋆)", "構造 M", &["結合", "交換", "単位元 e"], &[]);
+}
+
+/// $\varphi^{-1}(\varphi(x)+\varphi(y))$ の形なら、足し算の法則が移る
+#[test]
+fn laws_carried_over_by_an_injective_map() {
+    laws("x⋆y= surd(x^(3)+y^(3),3) ; M=(ℝ,⋆)", "可換群 M", &["結合", "交換", "単位元 0", "逆元"], &[]);
+    note("x⋆y= surd(x^(3)+y^(3),3) ; M=(ℝ,⋆)", "φ(x ⋆ y) = φ(x) + φ(y)");
+    laws("x⋆y= surd(x^(5)+y^(5),5) ; M=(ℝ,⋆)", "可換群 M", &["結合", "単位元 0", "逆元 a⁻¹ = "], &[]);
+    laws("x⋆y= surd(x^(3)+y^(3)+1,3) ; M=(ℝ,⋆)", "可換群 M", &["結合", "単位元 −1"], &[]);
+    laws("x⋆y= sqrt(x^(2)+y^(2)) ; M=([0,∞),⋆)", "構造 M", &["結合", "交換", "単位元 0"], &["逆元"]);
+    // φ が 1 対 1 でない台・φ がそろっていない式では、移らない: √(x²+y²) は ℝ で単位元が無い
+    laws("x⋆y= sqrt(x^(2)+y^(2)) ; M=(ℝ,⋆)", "構造 M", &["交換"], &["単位元"]);
+    laws("x⋆y= surd(x^(3)+2y^(3),3) ; M=(ℝ,⋆)", "構造 M", &[], &["結合", "交換"]);
+    laws("x⋆y= surd(x^(3)-y^(3),3) ; M=(ℝ,⋆)", "構造 M", &[], &["結合", "交換"]);
+}

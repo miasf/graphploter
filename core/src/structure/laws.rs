@@ -135,6 +135,12 @@ pub(crate) fn is_group(o: &Opened, t: usize) -> bool {
     all.clone().all(|a| inverse(o, t, e, a).is_some()) && o.n <= 256 && all.clone().all(|a| all.clone().all(|b| all.clone().all(|c| at(o, t, a, b).and_then(|x| at(o, t, x, c)) == at(o, t, b, c).and_then(|x| at(o, t, a, x)))))
 }
 
+/// 表 `t` が結合か（全部の組。小さい表だけに使う）
+pub(crate) fn associates(o: &Opened, t: usize) -> bool {
+    let all = 0..o.n as u32;
+    all.clone().all(|a| all.clone().all(|b| all.clone().all(|c| at(o, t, a, b).and_then(|x| at(o, t, x, c)) == at(o, t, b, c).and_then(|x| at(o, t, a, x)))))
+}
+
 fn closed(o: &Opened, t: usize, sign: char, prefix: &str) -> Found {
     let n = o.n as u32;
     let first = |want: &dyn Fn(u32) -> bool| (0..n * n).find(|k| want(o.tables[t][*k as usize])).map(|k| [k / n, k % n]);
@@ -289,8 +295,23 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
         let read = body(tail);
         // 台の全部が数直線か整数の全部なら、閉じているかは式の計算で
         let shut = asked(&format!("{}{}∈{set}", all("ab"), f("a", "b")), params);
+        let map = read.as_ref().and_then(|b| super::transfer::carried(b, params));
+        // x^{ln y} は e^{ln x ln y} の形なら、値の範囲が分かる
+        let shut = match map.as_ref().and_then(|c| c.written.as_ref()).filter(|_| !shut.holds() && !shut.fails()) {
+            Some(t) => asked(&format!("@forall(a∈{set}) @forall(p∈{set}) ({})∈{set}", solved::engine(std::slice::from_ref(t))), params),
+            None => shut,
+        };
+        // φ で足し算・掛け算から移る演算（閉じているときだけ。途中の値が台に残る）
+        let moved = shut.holds() && map.is_some();
+        let surely = |many: usize| moved || read.as_ref().is_some_and(|b| b.identity(many));
         let given = if t == 0 { &s.zero } else { &s.one };
-        let solved = if given.is_none() { read.as_ref().map_or(Unit::Unknown, |b| b.unit(params)) } else { Unit::Unknown };
+        // φ が 1 対 1 で、0（か 1）に移る元が台にあれば、それが単位元
+        let carried_unit = map.as_ref().filter(|_| moved && given.is_none()).and_then(|c| c.unit()).filter(|u| read.as_ref().is_some_and(|b| b.has(std::slice::from_ref(u), params)));
+        let solved = match (&carried_unit, &read) {
+            (Some(u), _) => Unit::Found(vec![u.clone()]),
+            (None, Some(b)) if given.is_none() => b.unit(params),
+            _ => Unit::Unknown,
+        };
         let mut candidates: Vec<(String, String)> = given.iter().map(|g| (g.clone(), g.clone())).collect();
         match &solved {
             Unit::Found(u) => candidates.push((solved::engine(u), solved::told(u))),
@@ -298,7 +319,7 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
             _ => {}
         }
         let neutral = |e: &str| asked(&format!("{}({}=a∧{}=a)", all("a"), f(e, "a"), f("a", e)), params);
-        let unit = candidates.iter().find(|e| neutral(&e.0).holds()).cloned();
+        let unit = candidates.iter().find(|e| carried_unit.is_some() || neutral(&e.0).holds()).cloned();
         let unit_text = match (&unit, &solved) {
             (Some((e, name)), _) => match crate::algebra::settled_truth(&format!("({e})∈{set}"), params) {
                 Some(false) => Outcome::Fails(format!("{name} が台に入りません")),
@@ -321,7 +342,13 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
                     (Some(b), Unit::Found(u)) => solved::inverse_outcome(b, u, skip, params),
                     _ => None,
                 };
-                match found.filter(|(o, _, _)| o.holds() || o.fails()) {
+                // −φ(a) に移る元が、いつも台にあれば、それが逆元
+                let found = found.filter(|(o, _, _)| o.holds() || o.fails()).or_else(|| {
+                    let g = map.as_ref().filter(|_| moved && skip.is_none())?.inverse()?;
+                    let text = solved::engine(std::slice::from_ref(&g));
+                    asked(&format!("{}({text})∈{set}", all("a")), params).holds().then(|| (Outcome::Proved, Some([format!("a⁻¹ = {}", solved::told(std::slice::from_ref(&g))), text]), Vec::new()))
+                });
+                match found {
                     Some((o, name, without)) => {
                         formula = name;
                         gone = without;
@@ -333,15 +360,16 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
                     }
                 }
             }
+            None if !unit_found.out.fails() => Outcome::Open("単位元が決まらないので、逆元も決まらない".into()),
             None => Outcome::Open("単位元が無いので、逆元も決まらない".into()),
         };
-        let surely = |many: usize| read.as_ref().is_some_and(|b| b.identity(many));
+        let odd = |many: usize| read.as_ref().filter(|b| super::transfer::unusual(b)).and_then(|b| super::transfer::counterexample(b, many, &sign, params)).map(Outcome::Fails);
         let found = vec![
             Found::new(format!("{}閉じている", prefix.replace('の', "が")), shut),
-            Found::new(format!("{prefix}結合"), if surely(3) { Outcome::Proved } else { asked(&format!("{}{}={}", all("abc"), f(&f("a", "b"), "c"), f("a", &f("b", "c"))), params) }),
+            Found::new(format!("{prefix}結合"), if surely(3) { Outcome::Proved } else if let Some(o) = odd(3) { o } else { asked(&format!("{}{}={}", all("abc"), f(&f("a", "b"), "c"), f("a", &f("b", "c"))), params) }),
             unit_found,
             Found { value: formula.as_ref().map(|f: &[String; 2]| f[0].clone()), exact: formula.map(|f| f[1].clone()), ..Found::new(inverse_name, inverse) },
-            Found::new(format!("{prefix}交換"), if surely(2) { Outcome::Proved } else { asked(&format!("{}{}={}", all("ab"), f("a", "b"), f("b", "a")), params) }),
+            Found::new(format!("{prefix}交換"), if surely(2) { Outcome::Proved } else if let Some(o) = odd(2) { o } else { asked(&format!("{}{}={}", all("ab"), f("a", "b"), f("b", "a")), params) }),
         ];
         // 逆元の無い元を除くと群になるか
         let mut notes = Vec::new();
@@ -353,10 +381,12 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
                 notes.push(format!("台から {shown} を除いた {} ∖ {{{shown}}} なら、この演算で{}になります", solved::set_shown(&written), if found[4].out.holds() { "可換群" } else { "群" }));
             }
         }
-        if let (Some(b), Unit::Found(u)) = (&read, &solved) {
-            if found[1].out.holds() && found[2].out.holds() {
-                notes.extend(solved::matching(b, u, params).map(|t| t.replace('⋆', &sign)));
-            }
+        if let Some(b) = read.as_ref().filter(|_| found[1].out.holds()) {
+            let map = match &solved {
+                Unit::Found(u) if found[2].out.holds() => solved::matching(b, u, params),
+                _ => super::transfer::carried(b, params),
+            };
+            notes.extend(map.map(|c| c.note().replace('⋆', &sign)));
         }
         (found, notes)
     };

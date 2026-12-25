@@ -1263,6 +1263,12 @@ impl Walk<'_> {
             Ast::Name(n, _) if self.env.iter().any(|e| e.0 == *n) => Ok(self.env.iter().rev().find(|e| e.0 == *n).map_or(0, |e| e.1)),
             Ast::Const(_, one) => self.constant(*one),
             Ast::Short(_, short, args) => {
+                if let (super::Short::Power, [x, n]) = (short, args.as_slice()) {
+                    let x = self.value(x)?;
+                    let n = number(&raw(n), self.params).as_ref().and_then(crate::structure::powers::whole).ok_or("くり返しの冪の回数は、整数にしてください")?;
+                    let f = self.f;
+                    return crate::structure::powers::power(f.n, &|x, y| f.meet(x, y), f.zero, x, n).ok_or_else(|| format!("{} の元 {} の {n} 回の冪は、単位元か逆元が無いので決まりません", self.a.name, self.a.text(x)));
+                }
                 let e = self.f.zero.ok_or_else(|| format!("{} には単位元がありません", self.a.name))?;
                 match (short, args.as_slice()) {
                     (super::Short::Unit, _) => Ok(e),
