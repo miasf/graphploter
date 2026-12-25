@@ -121,19 +121,21 @@ impl Seq {
     pub(crate) fn single_step(&self) -> Option<(&str, i64, &Expr)> {
         match self.rules.as_slice() {
             [r] if r.index.step == 1 => Some((&r.index.var, r.index.shift, &r.body)),
+            // 番号が 1 つずつの規則は全部の項を決めるので、後の行（同じ数列をもう一度書いた行）は使われない
+            [r, ..] if r.index.step == 1 && !r.has_cases => Some((&r.index.var, r.index.shift, &r.body)),
             _ => None,
         }
     }
 
     /// [`Seq::single_step`] のうち、場合分けの無い漸化式
     pub(crate) fn plain_step(&self) -> Option<(&str, i64, &Expr)> {
-        self.rules.iter().all(|r| !r.has_cases).then(|| self.single_step())?
+        self.rules.first().is_some_and(|r| !r.has_cases).then(|| self.single_step())?
     }
 
     /// 番号の式 1 つで決まる数列 `a_(n) = 右辺`（自分自身も場合分けも使わない）なら（番号の文字, 右辺）
     pub(crate) fn explicit(&self) -> Option<(&str, &Expr)> {
         match self.rules.as_slice() {
-            [r] if r.index.step == 1 && r.index.shift == 0 && !r.recursive && !r.has_cases => Some((&r.index.var, &r.body)),
+            [r, ..] if r.index.step == 1 && r.index.shift == 0 && !r.recursive && !r.has_cases => Some((&r.index.var, &r.body)),
             _ => None,
         }
     }

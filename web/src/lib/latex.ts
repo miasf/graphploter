@@ -8575,7 +8575,8 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const ds = span.vars.map((v) => PARAM_SYMBOL[v] ?? v)
   const dText = ds.map((v) => `d${v}`).join(' ')
   const ring = closed ? `（${sym === '\\oint' ? '∮' : '∯'} は、閉じた${sym === '\\oint' ? '曲線' : '曲面'}の上の積分であることを表す記号。計算は ${sym === '\\oint' ? '∫' : '∬'} と同じ）` : ''
-  const complex = classifyComplex(head, span, regions, multi)
+  // 向きを逆にした −C も、同じ経路の説明（向きの注は呼ぶ側が足す）
+  const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
     return { kind: '不定積分', region: '範囲なし', formula: `∫ f ${dText}（f の原始関数。積分定数を省く）` }
