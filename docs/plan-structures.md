@@ -109,3 +109,7 @@
 **足りない口**: 定義域だけを宣言した $f:X\to Y$（ST3）は、まだ見ていない。定義域は、写像の行 $f:(X,S)\to(Y,T)$ → 逆像が入るかを聞いた族 $f^{-1}(U)\in S$ の台 → 1 つだけの空間の行、の順に決める
 
 **手元で見る式**: $X=\{1,2,3\}$・$T=\{\varnothing,\{1\},\{1,2\},X\}$・$A=\{2\}$ の下に $(X,T)$・$\overline A$・$\operatorname{cl}_T(A)$・$\forall M\subseteq X\ \operatorname{cl}_T(M)=M$・$\operatorname{Top}(X)$
+
+**測った数**: core は 5073 + 598 個（nextest、fasttest）のうち 5668 個が通った。落ちた 3 個（`form_regions` の `a_hole_is_left_the_other_way`、`residue_sets` の `subsets_and_sizes`・`units`）と、
+web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の版でも同じ所で落ちる。サンプルの 1978 行は、`row_digest` で変更の前後に違いが無い（同じ版を 2 回流しても揺れる 33 行を除く）。
+始めに開いて 1 行 5〜50 ms（クラウドの 4 個の CPU）。4 個の点の `Top(X)` は候補 16384 個を調べる
