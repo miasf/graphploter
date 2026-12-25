@@ -489,6 +489,11 @@ fn told(x: &mut Expander, m: &Measure, name: &str) -> Option<String> {
 // 行と命令
 // ---------------------------------------------------------------------------
 
+/// 否定の行 `¬(@ll(…))`（$\nu\not\ll\mu$）なら、中の文
+fn denied(text: &str) -> Option<&str> {
+    text.trim().strip_prefix('¬').map(|t| t.trim()).and_then(|t| t.strip_prefix('(')?.strip_suffix(')'))
+}
+
 /// 行 `@ll((nu),(mu))`・`nu ⟂ mu` の左右の文と、≪ か
 fn sides(text: &str) -> Option<([String; 2], bool)> {
     if let Some(inner) = text.trim().strip_prefix("@ll(").and_then(|t| t.strip_suffix(')')) {
@@ -502,6 +507,7 @@ fn sides(text: &str) -> Option<([String; 2], bool)> {
 
 /// 測度どうしの関係の行か（`landau.rs` の $f\ll g$ と見分ける）
 pub(crate) fn relates(text: &str, params: &Params) -> bool {
+    let text = denied(text).unwrap_or(text).trim();
     if !text.contains('⟂') && !text.starts_with("@ll(") {
         return false;
     }
@@ -525,7 +531,8 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
     if !relates(row.source, row.params) {
         return None;
     }
-    let (both, less) = sides(row.source)?;
+    let no = denied(row.source).is_some();
+    let (both, less) = sides(denied(row.source).unwrap_or(row.source))?;
     let go = || -> Result<Shaped, String> {
         let defs = crate::expand::current_defs();
         let mut x = Expander::new(&defs, row.params);
@@ -538,13 +545,14 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
         }
         let pair = [names[0].as_str(), names[1].as_str()];
         let v = if less { dominated(&mut x, &nu, &mu, pair)? } else { singular(&mut x, &nu, &mu, pair)? };
+        let answer = if v.holds != no { "成り立つ（真）" } else { "成り立たない（偽）" };
         let what = match (less, v.holds) {
-            (true, true) => "成り立つ（真）。絶対連続",
-            (true, false) => "成り立たない（偽）。絶対連続でない",
-            (false, true) => "成り立つ（真）。互いに特異",
-            (false, false) => "成り立たない（偽）。互いに特異でない",
+            (true, true) => "絶対連続",
+            (true, false) => "絶対連続でない",
+            (false, true) => "互いに特異",
+            (false, false) => "互いに特異でない",
         };
-        let mut s = Scene::new(format!("{what}: {}", v.why));
+        let mut s = Scene::new(format!("{answer}。{what}: {}", v.why));
         for (m, name) in [(&nu, &names[0]), (&mu, &names[1])] {
             if let Some(t) = told(&mut x, m, name) {
                 s.note(t);

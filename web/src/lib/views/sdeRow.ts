@@ -5,8 +5,8 @@ export function isIntegralRow(latex: string): boolean {
   return /\\int/.test(latex) && /(?:d|\\mathrm\{d\})\s*[A-Z](?:_|\b)/.test(latex)
 }
 
-/** 方程式の行 `dX_t = …`（`\mathrm{d}X_t` も）か、ブラウン運動の宣言の行 `W_t ∼ Brown` か（種と刻みを持つ行） */
+/** 方程式の行 `dX_t = …`（`\mathrm{d}X_t` も）か、ブラウン運動の宣言の行 `W_t ∼ Brown`・`(W_t, B_t) ∼ Brown(ρ)` か（種と刻みを持つ行） */
 export function isEquationRow(latex: string): boolean {
-  if (/\\sim\s*(?:\\(?:operatorname|mathrm)\{(?:Brown|Brownian|Wiener|BM)\}|Brown)\s*$/.test(latex)) return true
+  if (/\\sim\s*(?:\\(?:operatorname|mathrm)\{(?:Brown|Brownian|Wiener|BM)\}|Brown)\s*(?:(?:\\left)?\(.+\))?\s*$/.test(latex)) return true
   return /^\s*(?:d|\\mathrm\{d\}|\\,)\s*(?:[A-Za-z]|\\[a-z]+)_(?:t|\{t\})\s*=/.test(latex)
 }

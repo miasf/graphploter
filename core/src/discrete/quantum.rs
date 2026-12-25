@@ -1,5 +1,6 @@
 //! $q$ 解析: $q$ 微分 $D_qf(x)=\frac{f(qx)-f(x)}{(q-1)x}$・$q$ 数 $[n]_q=\frac{1-q^n}{1-q}$・$q$ 階乗・$q$ 二項係数・ジャクソン積分
-//! $\int_0^af\,d_qx=(1-q)a\sum_{k\ge0}q^kf(aq^k)$。
+//! $\int_0^af\,d_qx=(1-q)a\sum_{k\ge0}q^kf(aq^k)$・$\int_0^\infty f\,d_qx=(1-q)\sum_{k\in\mathbb Z}q^kf(q^k)$
+//! （[`endless`]。収束は $\Sigma$ の節の判定のまま）。
 //!
 //! - 多項式は、項ごとに $D_qx^k=[k]_qx^{k-1}$・$\int_0^ax^k\,d_qx=\frac{a^{k+1}}{[k+1]_q}$ とし、$[k]_q=1+q+\dots+q^{k-1}$ を和のまま書く。
 //!   0 で割らないので、$q=1$・$x=0$ でも、文字の $q$ のままでも計算でき、$q\to1$ の極限もそのまま読める
@@ -129,14 +130,17 @@ fn derivative(x: &mut Expander, var: &str, q: &Expr, body: &Expr, exact: bool) -
 
 fn integral(x: &mut Expander, var: &str, q: &Expr, a: &Expr, b: &Expr, body: &Expr, exact: bool) -> Result<Expr, String> {
     let v = value(x, q);
-    if a.infinity_sign().is_some() || b.infinity_sign().is_some() {
-        return Err("∞ までの q 積分は、まだ計算できません（端は有限の数にしてください）".into());
-    }
     if v == Some(1.0) {
         return Ok(Expr::Binder { op: "int".into(), var: var.into(), args: vec![a.clone(), b.clone()], body: Box::new(body.clone()) });
     }
     if let Some(v) = v.filter(|v| *v <= 0.0 || *v > 1.0) {
         return Err(format!("q 積分の和 (1−q)a Σ q^k f(a q^k) は、0 < q < 1 のときだけ収束します（今は q = {}）", shown(v)));
+    }
+    if a.infinity_sign().is_some() || b.infinity_sign().is_some() {
+        if v.is_none() {
+            return Err("q が文字のままの、∞ までの q 積分は計算できません（q のスライダーを足してください）".into());
+        }
+        return endless(x, (var, q, a, b), body, exact);
     }
     let own = "#q";
     let f = x.scalar(&put(body, var, &Expr::Var(own.into())))?;
@@ -198,6 +202,47 @@ fn integral(x: &mut Expander, var: &str, q: &Expr, a: &Expr, b: &Expr, body: &Ex
     crate::expand::add_note(&format!("q 積分は、定義の和を {terms} 項まで足した近似（残りは {} より小さい）", if rest < 1e-15 { "10⁻¹⁵".into() } else { shown(rest / (1.0 - v)) }));
     let up = side(&b);
     Ok(if matches!(a, Expr::Num(z) if z == 0.0) { up } else { add(up, neg(side(&a))) })
+}
+
+/// 端が ∞ の q 積分（0 < q < 1）。0 から ∞ は $q^k$（k は全部の整数）の格子、正の数 $a$ から ∞ は $aq^{-k}$（$k\ge1$）の格子で足す
+fn endless(x: &mut Expander, (var, q, a, b): (&str, &Expr, &Expr, &Expr), body: &Expr, exact: bool) -> Result<Expr, String> {
+    let zero = || Expr::Num(0.0);
+    let inf = || Expr::Num(f64::INFINITY);
+    let turned = put(body, var, &Expr::Neg(Box::new(Expr::Var(var.into()))));
+    let less = |e: &Expr| matches!(e.infinity_sign(), Some(-1));
+    let more = |e: &Expr| matches!(e.infinity_sign(), Some(1));
+    // 左が −∞: x を −x に
+    if less(a) {
+        if more(b) {
+            let (up, down) = (endless(x, (var, q, &zero(), &inf()), body, exact)?, endless(x, (var, q, &zero(), &inf()), &turned, exact)?);
+            return Ok(bin(BinOp::Add, up, down));
+        }
+        return endless(x, (var, q, &Expr::Neg(Box::new(b.clone())), &inf()), &turned, exact);
+    }
+    if !more(b) {
+        return Err("q 積分の端の順が逆です（小さいほうを下に書いてください）".into());
+    }
+    let from = x.number(a, "q 積分の下の端")?;
+    let q = x.scalar(q)?;
+    let k = || Expr::Var("k′".into());
+    let lead = bin(BinOp::Sub, one(), q.clone());
+    // Σ (1−q) t f(t)、t = 始まり × 格子の点
+    let term = |t: Expr| bin(BinOp::Mul, bin(BinOp::Mul, lead.clone(), t.clone()), put(body, var, &t));
+    let far = |x: &mut Expander, start: Option<&Expr>| {
+        let t = bin(BinOp::Pow, q.clone(), Expr::Neg(Box::new(k())));
+        super::endless_sum(x, "k′", 1, term(start.map_or(t.clone(), |s| bin(BinOp::Mul, s.clone(), t))), exact)
+    };
+    if from > 0.0 {
+        crate::expand::add_note("∞ までの q 積分は、下の端 a に q をくり返し割った点 a/q, a/q², … で足します");
+        return Ok(far(x, Some(a)));
+    }
+    let near = super::endless_sum(x, "k′", 0, term(bin(BinOp::Pow, q.clone(), k())), exact);
+    let whole = bin(BinOp::Add, near, far(x, None));
+    if from == 0.0 {
+        return Ok(whole);
+    }
+    let start = integral(x, var, &q, &zero(), a, body, exact)?;
+    Ok(bin(BinOp::Sub, whole, start))
 }
 
 #[cfg(test)]

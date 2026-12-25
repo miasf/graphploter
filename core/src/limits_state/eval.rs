@@ -266,6 +266,10 @@ impl<'a> Reader<'a> {
     fn over_set(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<State, Stop> {
         let refuse = || nf("この集合の上の積分の状態は、まだ決められません");
         let [set, m] = args else { return Err(refuse()) };
+        // くり返しの積分は、書いた順のままの ∫ と点の値の和に（文書 41 の CG9）
+        if let Some(e) = crate::views::measure::lowered(var, args, body, self.c.context().1) {
+            return self.state(&e);
+        }
         if !matches!(m, Expr::Var(m) if m == "dx") {
             return Err(refuse());
         }

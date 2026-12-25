@@ -43,7 +43,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9} と、細かく分けた倍率を掛け続ける積の積分 ∏(1 + f(s) ds)'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?', '\\prod_{#?}^{#?}\\left(1+#?\\,ds\\right)'] },
-        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋 の上の ∫ f Δt、q 積分 ∫ f d_q x、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
+        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の全部 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
         key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁）'),
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
@@ -60,8 +60,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),
         key('fₓ', '#@_{x}', '偏微分の添字 f_x = ∂f/∂x（定義した関数の名前の後ろに。f_{yx} は y、x の順に微分。添字は x, y, z）'),
         {
-          ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D det(A)[H]'),
-          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D\\left(A^{-1}\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
+          ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D_H f(X)・D(X ↦ X²)・D det(A)[H]'),
+          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D_{H}f\\left(X\\right)', 'D\\left(X\\mapsto #?\\right)', 'D\\left(A^{-1}\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
         },
       ],
       [
@@ -236,7 +236,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         {
-          ...key('δJ/δu', '\\frac{\\delta J}{\\delta u}', '汎関数 J(u) = ∫ L dx の微分 δJ/δu（J(u) = … の行と一緒に。長押しで、向き h の微分 DJ(u)[h]）'),
+          ...key('δJ/δu', '\\frac{\\delta J}{\\delta u}', '汎関数の微分 δJ/δu（J(u) = ∫ L dx の行と一緒に。2 変数の u なら J(u) = ∬ L dA。長押しで、向き h の微分 DJ(u)[h]）'),
           variants: ['DJ\\left(u\\right)\\left[h\\right]'],
         },
         key('⟨Dδ,φ⟩', '\\left\\langle D\\delta,\\varphi\\right\\rangle', '超関数の微分を、試す関数 φ に当てた値'),

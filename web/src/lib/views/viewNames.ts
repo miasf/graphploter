@@ -268,11 +268,13 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動・道に沿った積分）',
+    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動（2 つなら相関も）・道に沿った積分とその分布）',
     variants: [
       { label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布）' },
       { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
       { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
+      { label: '(W,B)∼Brown(ρ)', insert: '\\left(W_t,B_t\\right)\\sim\\operatorname{Brown}\\left(0.5\\right)', ja: '2 つのブラウン運動: 相関 ρ（dW dB = ρ dt）。ρ を書かない W_t,B_t∼Brown なら独立' },
+      { label: '∫₀^∞∼N', insert: '\\int_{0}^{\\infty}e^{-t}\\,dW_t\\sim N\\left(0,\\frac{1}{2}\\right)', ja: '道に沿った積分の分布: 平均と分散（∫f² dt）が合う正規分布か' },
       { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
       { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
       { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
@@ -528,17 +530,19 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで、μ(dx) と書く形・L^p ノルム・関数の内積）',
+    group: '測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで、くり返しの積分 ∫∫f dμ dν・μ(dx) と書く形・L^p ノルム・関数の内積）',
     variants: [
       { label: '∫f μ(dx)', insert: '\\int_{#?}#?\\,\\mu\\left(dx\\right)', ja: '測度での積分の、積む文字を後ろに書く形' },
+      { label: '∫∫f dμdν', insert: '\\int_{#?}\\int_{#?}#?\\,d\\mu\\left(x\\right)\\,d\\nu\\left(y\\right)', ja: 'くり返しの積分: 内側を μ、外側を ν で、書いた順に積む（順番を替えた式と = で結ぶと、替えてよいかを調べる）' },
       { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
       { label: '⟨f,g⟩_{L²}', insert: '\\left\\langle #?,#?\\right\\rangle_{L^2\\left(\\left[#?,#?\\right]\\right)}', ja: '関数の内積: 区間の上の f(x)g(x) の積分（空欄は 2 つの関数と区間の両端）' },
     ],
   },
   {
-    group: '測度', feature: 'measure', label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（長押しで、絶対連続 ≪・特異 ⊥・ルベーグ分解）',
+    group: '測度', feature: 'measure', label: 'dν/dμ', insert: '\\frac{d\\nu}{d\\mu}\\left(x\\right)', ja: '密度: μ で測り直して ν になる倍率（長押しで、絶対連続 ≪・その否定・特異 ⊥・ルベーグ分解）',
     variants: [
       { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
+      { label: 'ν̸≪μ', insert: '\\nu\\not\\ll\\mu', ja: '絶対連続でない: μ で 0 なのに、ν で 0 でない集合があるか' },
       { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
       { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
     ],
@@ -560,12 +564,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度。長押しで、密度・写した測度・制限',
+    group: '測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度。長押しで、密度・写した測度・制限・平面の測度と直積',
     variants: [
       { label: 'dμ=…dx', insert: 'd\\mu=#?\\,dx', ja: '密度で決めた測度' },
       { label: 'f_*μ', insert: 'f_{*}\\mu', ja: 'f で写した測度: 集合の逆像の測度' },
       { label: 'μ|_A', insert: '\\mu|_{A}', ja: '集合 A の中だけで測る測度' },
       { label: 'μ×ν', insert: '\\mu\\times\\nu', ja: '2 つの測度の積' },
+      { label: 'μ(A)=∬x+y', insert: '\\mu\\left(A\\right)=\\int_A\\left(x+y\\right)\\,dA', ja: '場所ごとの濃さ x+y で量る、平面の測度の行（点の重みは +3δ_{(1,1)}(A)）' },
+      { label: '(μ×ν)(A)', insert: '\\left(\\mu\\times\\nu\\right)\\left(#?\\right)', ja: '直積測度: 横を μ、縦を ν で量る（A は [0,1]×[0,2] のような平面の集合。μ・ν は、ほかの行で決めた測度）' },
     ],
   },
   { group: '測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
@@ -1208,6 +1214,9 @@ export function viewDefinitionName(source: string): string | null {
     const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
     return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }
+  // 相関のある 2 つ (W_t, B_t) ∼ Brown(ρ)（文書 41 の CG9。core/src/views/stochastic.rs の correlated）
+  const correlated = right !== undefined && more.length === 0 && /^\{?(?:Brown|Brownian|Wiener|BM)\}?\s*\(.+\)$/s.test(right.trim()) && /^\(\s*([A-Za-z]|\{\w+\})(?:_\(t\))?\s*,\s*(?:[A-Za-z]|\{\w+\})(?:_\(t\))?\s*\)$/.exec(left.trim())
+  if (correlated) return plainName(correlated[1])
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
   const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
   if (flow) return plainName(flow[1])

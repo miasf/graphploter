@@ -473,7 +473,11 @@ pub(super) fn judge(left: &Expr, right: &Expr, params: &Params) -> Verdict {
     if last != Verdict::Unknown {
         return last;
     }
-    by_slopes(left, right, params)
+    match by_slopes(left, right, params) {
+        // 方程式の過程・2 つ以上のブラウン運動（文書 41 の CG9）
+        Verdict::Unknown => super::paths::judge(left, right, params),
+        v => v,
+    }
 }
 
 impl Model<'_> {
@@ -646,14 +650,29 @@ fn reached(factors: &[&Expr], centred: bool, params: &Params) -> Reached {
 fn isometry(factors: &[&Expr], centred: bool, params: &Params) -> Reached {
     // 道の値 W_τ は ∫_0^τ 1 dW
     let mut atoms: Vec<(Expr, Rc<Integral>, Expr)> = Vec::new();
+    let mut flats: Vec<(Expr, Flat)> = Vec::new();
     for n in factors.iter().flat_map(|e| nodes(e)) {
         if atoms.iter().any(|a| a.0 == n) {
             continue;
         }
-        let Some((what, at, _)) = meaning_of(&n) else { return Reached::No };
+        let Some((what, at, name)) = meaning_of(&n) else { return Reached::No };
+        if flats.iter().any(|f| f.0 == n) {
+            continue;
+        }
         let of = match what {
             Meaning::Wiener(w) => Rc::new(Integral { kind: Kind::Ito, by: w, body: Expr::Num(1.0), from: Expr::Num(0.0), inner: Vec::new() }),
             Meaning::Integral(i) if i.kind == Kind::Ito && i.inner.is_empty() && super::super::sde::is_noise(&i.by) && noises_of(&i.body).iter().all(|w| super::super::sde::is_noise(w)) => i,
+            // 係数が定数の過程 B = ρW + √(1 − ρ²)Z は、ブラウン運動の値の和
+            Meaning::Process => {
+                let Some(parts) = flat_process(&name, at, params) else { return Reached::No };
+                for a in &parts.1 {
+                    if !atoms.iter().any(|b| b.0 == a.0) {
+                        atoms.push(a.clone());
+                    }
+                }
+                flats.push((n, parts));
+                continue;
+            }
             _ => return Reached::No,
         };
         let at = at.clone();
@@ -673,7 +692,13 @@ fn isometry(factors: &[&Expr], centred: bool, params: &Params) -> Reached {
     }
     let hole = |k: usize| format!("sdepart{k}");
     let opaque = RefCell::default();
-    let node = |n: &Expr| atoms.iter().position(|a| a.0 == *n).map(|k| Ok(Sum::letter(&hole(k))));
+    let node = |n: &Expr| {
+        if let Some((_, (start, parts))) = flats.iter().find(|f| f.0 == *n) {
+            let base = Reading { params, now: true, nonnegative: &time_like, node: &|_| None, opaque: &opaque }.read(start);
+            return Some(base.map(|s| parts.iter().filter_map(|a| atoms.iter().position(|b| b.0 == a.0)).fold(s, |s, k| s.plus(&Sum::letter(&hole(k))))));
+        }
+        atoms.iter().position(|a| a.0 == *n).map(|k| Ok(Sum::letter(&hole(k))))
+    };
     let read = Reading { params, now: true, nonnegative: &time_like, node: &node, opaque: &opaque };
     let Ok(v) = factors.iter().map(|e| read.read(e)).collect::<Got<Vec<_>>>() else { return Reached::No };
     let letters: Vec<String> = (0..atoms.len()).map(hole).collect();
@@ -713,6 +738,40 @@ fn isometry(factors: &[&Expr], centred: bool, params: &Params) -> Reached {
         }
     }
     Reached::Found(Found { value, form: closed.then_some(total) })
+}
+
+/// 中身の 2 乗の平均 $E[f(W_t,t)^2]$（`t` の式）。端が ∞ の積分の分散 $\int_a^\infty E[f^2]\,dt$ から
+pub(super) fn second_moment(i: &Integral, params: &Params) -> Option<Expr> {
+    if !i.inner.is_empty() || !super::super::sde::is_noise(&i.by) || i.kind != Kind::Ito {
+        return None;
+    }
+    let m = Model { params, now: false, times: vec![Sum::zero()], noise: i.by.clone(), atoms: RefCell::default(), opaque: RefCell::default() };
+    let f = m.body(i, &i.body).ok()?;
+    let g = f.power(2).gauss(OMEGA, &Sum::zero(), &Sum::letter(TAU)).ok()?;
+    Some(m.expr(&g).substitute(&|v| (v == TAU).then(|| Expr::Var("t".into()))))
+}
+
+/// 係数が定数の過程の、初めの値と、ブラウン運動ごとの $\int_0^\tau b_m\,dW^{(m)}$
+type Flat = (Expr, Vec<Atom>);
+
+fn flat_process(name: &str, at: &Expr, params: &Params) -> Option<Flat> {
+    let law = super::super::sde::law(vec![name.to_string()], params).ok()?;
+    let k = law.states.iter().position(|s| s == name)?;
+    if law.from != 0 || law.drift[k] != Expr::Num(0.0) || random::constant(&law.starts[k], params).is_none() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for (w, b) in law.noises.iter().zip(&law.spread[k]) {
+        random::constant(b, params)?;
+        if *b == Expr::Num(0.0) {
+            continue;
+        }
+        let of = Rc::new(Integral { kind: Kind::Ito, by: w.clone(), body: b.clone(), from: Expr::Num(0.0), inner: Vec::new() });
+        // 同じ過程・時刻・ブラウン運動なら、同じ量
+        let key = Expr::Op { op: "flat".into(), args: vec![Expr::Var(name.into()), Expr::Var(w.clone()), at.clone()] };
+        parts.push((key, of, at.clone()));
+    }
+    Some((law.starts[k].clone(), parts))
 }
 
 fn noises_of(body: &Expr) -> Vec<String> {

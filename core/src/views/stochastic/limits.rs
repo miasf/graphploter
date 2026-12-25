@@ -287,6 +287,23 @@ pub(super) fn time_integral(f: &Expr, v: &str, from: &Expr, to: &Expr, params: &
     plain.then(|| out.expr(&|n| Expr::Var(n.into())))
 }
 
+/// 文字を含む式の定積分を、文字のどの値でも正しい式に（文字が分母に来るものは None: $\int_0^1\cos xt\,dt=\frac{\sin x}x$ の $x=0$）。
+/// 測度の、中身にほかの文字が残る積分から（文書 41 の CG9）
+pub(in crate::views) fn closed_integral(f: &Expr, v: &str, from: &Expr, to: &Expr, params: &Params) -> Option<Expr> {
+    let opaque = Default::default();
+    // 定義の引数の名前 `#0` は、素数の文字（√2 の `#2`）と分ける
+    const APART: &str = "·own";
+    let own = |e: &Expr| e.substitute(&|n| n.strip_prefix('#').map(|k| Expr::Var(format!("{APART}{k}"))));
+    let read = |e: &Expr| Reading { params, now: false, nonnegative: &|_| false, node: &|_| None, opaque: &opaque }.read(&own(e)).ok();
+    let (f, a, b) = (read(f)?, read(from)?, read(to)?);
+    if !f.whole_powers(v) || f.in_exponent(v) {
+        return None;
+    }
+    let out = f.integral(v, &a, &b).ok()?;
+    let fine = opaque.borrow().is_empty() && out.letters().iter().all(|n| out.whole_powers(n));
+    fine.then(|| out.expr(&|n| Expr::Var(n.strip_prefix(APART).map_or_else(|| n.to_string(), |k| format!("#{k}")))))
+}
+
 /// 番号 `i + k` の k
 fn shift(e: &Expr, i: &str, params: &Params) -> Option<i64> {
     let s = Reading { params, now: false, nonnegative: &|_| false, node: &|_| None, opaque: &Default::default() }.read(e).ok()?;

@@ -1249,6 +1249,18 @@ impl<'a> Converter<'a> {
                 return self.directional_at(&d[0], &d[1], &pairs, op == "ddir");
             }
         }
+
+        // 折れ目のある関数の分数階の微積分は、点を入れてから場合を選ぶ（文書 41 の CG9）
+        if let [Expr::Binder { op, var, args: d, body }, Expr::Var(name), at] = args {
+            if crate::discrete::keeps_variable(op) {
+                let d: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(d.iter().cloned()).chain([(**body).clone()]).collect();
+                if let Some(Ok(form)) = crate::discrete::exact_form(self.defs, self.params, op, &d) {
+                    if has_cases(&form) {
+                        return self.term(&crate::discrete::put(&form, name, at));
+                    }
+                }
+            }
+        }
         // 入れる値は複素数のこともあるので、文字には性質を付けない（EX8）
         let saved: Vec<(String, Option<Props>)> = pairs.iter().map(|(n, _)| (n.clone(), self.assume.set(n, Props::NONE))).collect();
         self.frames.push(Frame { vars: pairs.iter().map(|(n, _)| (n.clone(), Term::Sym(n.clone()))).collect(), barrier: false });
@@ -2022,6 +2034,16 @@ fn matrix_function(op: BinOp, written: &Expr, x: &Term, y: &Term) -> Result<Opti
         return Ok(Some((apply(&MatFn::Sqrt, &inverse(&m)?, &budget)?, m.rows)));
     }
     Ok(None)
+}
+
+/// 場合分けの節があるか
+fn has_cases(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|n| {
+        found.set(found.get() || matches!(n, Expr::Op { op, .. } if op == "cases"));
+        None
+    });
+    found.get()
 }
 
 /// 式が微分（`@diff`・`f′`）を含むか

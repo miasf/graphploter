@@ -23,6 +23,7 @@ use std::cell::RefCell;
 
 pub(crate) mod delta;
 pub(crate) mod fractional;
+mod kinks;
 pub(crate) mod letters;
 pub(crate) mod quantum;
 pub(crate) mod scale;
@@ -274,6 +275,32 @@ pub(crate) fn value(x: &mut Expander, e: &Expr) -> Option<f64> {
         return None;
     }
     x.number(e, "値").ok()
+}
+
+/// 並べて足す項の上限
+const LISTED: i64 = 2_000;
+
+/// $\sum_{k\ge n}$ の節。点が $q^k$ と速く遠くへ行く和は、項がとうに 0 になった先で点のほうが桁あふれするので（$2^ke^{-2^k}$）、数値の道では、
+/// 項が $10^{-18}$ 倍より小さくなって、そのまま同じ比より速く減り続けるのを見てから、そこまでを並べる。減らなければ、Σ の節のまま
+fn endless_sum(x: &mut Expander, k: &str, n: i64, body: Expr, exact: bool) -> Expr {
+    let whole = |body: Expr| Expr::Binder { op: "sum".into(), var: k.into(), args: vec![num(n as f64), Expr::Num(f64::INFINITY)], body: Box::new(body) };
+    if exact {
+        return whole(body);
+    }
+    let Ok(open) = x.scalar(&body) else { return whole(body) };
+    let (mut most, mut small, mut last) = (0.0f64, 0usize, f64::INFINITY);
+    for j in n..n + LISTED {
+        let Some(v) = value(x, &put(&open, k, &num(j as f64))).map(f64::abs).filter(|v| v.is_finite()) else { return whole(body) };
+        // 減り方が遅いもの（1/k² のような）は、残りを切り捨てない
+        let falls = v == 0.0 || v < last * 0.99;
+        small = if falls && v <= 1e-18 * most { small + 1 } else { 0 };
+        (most, last) = (most.max(v), v);
+        if small >= 40 {
+            crate::expand::mark_numeric();
+            return sum((n..=j - 38).map(|j| put(&open, k, &num(j as f64))));
+        }
+    }
+    whole(body)
 }
 
 /// 小数で見せる数（誤差の見積もりなど）
