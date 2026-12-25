@@ -1,0 +1,76 @@
+// ほかの行 y=x^3 の y の導関数 dy/dx・y'(2)・∂z/∂x（読む側は core/src/generic/dependent.rs）。
+//
+// 曲線の行には名前が付かないので、導関数を書いた行にだけ、いちばん近い上の曲線の行（無ければ下）を渡す。
+// 渡すのは y=g(x)・x=g(y)・z=g(x,y)・x^2+y^2=1。動く点 x=cos t・y=sin t は 2 行とも
+
+const LONE = String.raw`(?<![A-Za-z_{@])`
+/** 導関数 `@diff(x) y`・`y'` */
+const DERIVATIVE = new RegExp(String.raw`@diff\([xyt](?:,\d+)?\)\s*(?:[xyz](?![\w{(^'])|\(\s*[xyz]\s*\))|${LONE}[xyzt]*[xy]'+`)
+const RELATION = /[=<>≠≤≥]/
+
+/** 関数の名前など、x・y・z・t の字を含む 1 つの語 */
+const WORDS = new Set(['exp', 'max', 'xor', 'fix', 'zeta', 'sqrt', 'cbrt', 'root'])
+/** letters のどれかの文字が、独りか積 xy の中にあるか */
+function has(s: string, letters: string): boolean {
+  for (const m of s.matchAll(/([_{@]?)([A-Za-z]+)(\s*\()?/g)) {
+    // 2 字までは文字の積、3 字以上で括弧の前（sin(・tan(）は関数の名前
+    const word = m[1] !== '' || WORDS.has(m[2]) || (m[2].length > 2 && m[3] !== undefined && !/^[xyzt]+$/.test(m[2]))
+    if (!word && [...m[2]].some((c) => letters.includes(c))) return true
+  }
+  return false
+}
+
+/** 曲線の行の両辺（計算エンジンの式の文）。ほかの関係・集合・導関数・コンマのある行は null */
+function sides(source: string | null): [string, string] | null {
+  if (source === null || source.includes('\n') || /[<>≠≤≥∈⦃[;,'∼⇔⇒∧∨¬∣]|@diff|@boolean/.test(source)) return null
+  const parts = source.split('=').map((s) => s.trim())
+  return parts.length === 2 && parts[0] !== '' && parts[1] !== '' ? [parts[0], parts[1]] : null
+}
+
+/** 動く点の行 x=cos t の文字 */
+function moving(source: string | null): 'x' | 'y' | null {
+  const s = sides(source)
+  return s !== null && (s[0] === 'x' || s[0] === 'y') && has(s[1], 't') && !has(s[1], 'xyz') ? s[0] : null
+}
+
+/** 導関数を求められる曲線・曲面の行か */
+export function isCurveRow(source: string | null): boolean {
+  const s = sides(source)
+  if (s === null) return false
+  if (s[0] === 'x' || s[0] === 'y') return !has(s[1], s[0]) && !has(s[1], 'z')
+  if (s[0] === 'z') return !has(s[1], 'z')
+  // 関数の定義 f(x, y) = … の行ではない
+  if (/^(?:[A-Za-z]\w*|\{\w+\})\s*\([^()]*\)$/.test(s[0])) return false
+  return has(source!, 'x') && has(source!, 'y') && !has(source!, 'z')
+}
+
+/** 値を入れた導関数だけの行か（y'(2)=12・@at(@diff(x) y,x,2)=12 は文。y'=3x^2 は微分方程式） */
+const evaluated = (source: string) => !new RegExp(String.raw`${LONE}[xy]'+(?!\s*\(\s*[^xyt()\s])`).test(source.replace(/@(?:at|restrict)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, ''))
+  && !DERIVATIVE.test(source.replace(/@(?:at|restrict)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '').replace(/[xy]'+\s*\([^()]*\)/g, ''))
+
+/** ほかの行の y の導関数を書いた行か（微分方程式の行は除く） */
+export function readsCurve(source: string | null): boolean {
+  return source !== null && DERIVATIVE.test(source) && (!RELATION.test(source) || evaluated(source))
+}
+
+/** 微分方程式の行か */
+export const equationOfMotion = (source: string | null) => source !== null && source.includes('=') && DERIVATIVE.test(source) && !evaluated(source)
+
+/** 行 `at` の導関数の y を決める行の番号（rows は計算エンジンの式の文。使わない行は null） */
+export function curveRowsFor(rows: (string | null)[], at: number): number[] {
+  const own = rows[at] ?? null
+  if (!readsCurve(own)) return []
+  // 微分方程式があれば、y(0)=1・y'(0)=1 はその条件
+  if (RELATION.test(own!) && rows.some(equationOfMotion)) return []
+  // ∂z/∂x は曲面の行、dy/dx は曲線の行
+  const surface = /@diff\([xy](?:,\d+)?\)\s*\(?\s*z(?![\w{(])/.test(own!)
+  const fits = (k: number) => k !== at && isCurveRow(rows[k]) && (sides(rows[k])![0] === 'z') === surface
+  const all = rows.map((_, k) => k).filter(fits)
+  const near = all.filter((k) => k < at).at(-1) ?? all[0]
+  if (near === undefined) return []
+  const letter = moving(rows[near])
+  if (letter === null) return [near]
+  const others = all.filter((k) => moving(rows[k]) !== null && moving(rows[k]) !== letter)
+  const pair = others.filter((k) => k < at).at(-1) ?? others[0]
+  return pair === undefined ? [near] : [near, pair]
+}

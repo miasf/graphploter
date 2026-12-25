@@ -4316,6 +4316,19 @@ impl<'a> Expander<'a> {
                 let mut names = Vec::new();
                 let mut values = Vec::new();
                 for pair in args[1..].chunks(2) {
+                    // (x, y) = (3, 4)・(x, y) = P: 成分ごとに
+                    if let Expr::Tuple(vars) = &pair[0] {
+                        let Expr::Tuple(point) = self.scalar(&pair[1])? else { return Err("点での値の (x, y) = の右には、点 (a, b) を書いてください".into()) };
+                        if vars.len() != point.len() {
+                            return Err(format!("点での値の、= の左（{} 個）と右（{} 個）の成分の数が違います", vars.len(), point.len()));
+                        }
+                        for (v, p) in vars.iter().zip(point) {
+                            let Expr::Var(n) = v else { return Err("点での値の、= の左には変数の名前を書いてください".into()) };
+                            names.push(n.clone());
+                            values.push(p);
+                        }
+                        continue;
+                    }
                     let Expr::Var(n) = &pair[0] else { return Err("点での値の、= の左には変数の名前を書いてください".into()) };
                     names.push(n.clone());
                     values.push(self.scalar(&pair[1])?);

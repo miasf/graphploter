@@ -1,0 +1,44 @@
+// ほかの行の y の導関数に、どの行を渡すか（views/curveRows.ts）
+import { latexToText } from './latex.ts'
+import { curveRowsFor, isCurveRow, readsCurve } from './views/curveRows.ts'
+
+const R = String.raw
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) === JSON.stringify(want)) return
+  failures++
+  console.log(`NG  ${name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+}
+
+for (const latex of [R`y=x^3`, R`y=xe^x`, R`y=\tan x`, R`x=y^2`, R`z=x^2y`, R`x^2+y^2=25`, R`y=\sin t`, R`xy=1`]) check(latex, isCurveRow(latexToText(latex)), true)
+for (const latex of [R`f\left(x\right)=x^3`, R`f\left(x,y\right)=xy`, R`y'=3x^2`, R`y<x`, R`a=2`, R`x^2+y^2+z^2=1`, R`\frac{dy}{dx}=y`, R`x^2+y^2`, R`P=(1,2)`]) check(latex, isCurveRow(latexToText(latex)), false)
+for (const latex of [
+  R`\frac{dy}{dx}`,
+  R`\left.\frac{dy}{dx}\right|_{x=2}`,
+  R`\left.\frac{dy}{dx}\right|_{x=2}=12`,
+  R`\left.\frac{dy}{dx}\right|_{(x,y)=(3,4)}=-\frac34`,
+  R`\left.\frac{dy}{dx}\right|_{(3,4)}`,
+  R`y'`,
+  R`y''`,
+  R`y'\left(2\right)`,
+  R`y'(2)=12`,
+  R`\frac{d^2y}{dx^2}`,
+  R`\frac{\partial z}{\partial x}`,
+  R`\frac{\partial^2z}{\partial x\partial y}`,
+])
+  check(latex, readsCurve(latexToText(latex)), true)
+for (const latex of [R`y'=3x^2`, R`\frac{dy}{dx}=3x^2`, R`y'+y=0`, R`y''\left(x\right)=-y`, R`f'\left(2\right)`, R`\frac{df}{dx}`, R`y=f'\left(x\right)`, R`y=x^3`, R`\frac{d}{dx}\left(x^2y\right)`])
+  check(latex, readsCurve(latexToText(latex)), false)
+
+const pick = (rows: string[], at: number) => curveRowsFor(rows.map((l) => latexToText(l)), at)
+const D = R`\frac{dy}{dx}`
+check('いちばん近い上', pick([R`y=x^2`, R`y=x^3`, D, R`y=x^4`], 2), [1])
+check('上に無ければ下', pick([D, R`y=x^4`, R`y=x`], 0), [1])
+check('動く点', pick([R`x=\cos t`, R`y=\sin t`, D], 2), [1, 0])
+check('曲面', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 2), [0])
+check('曲線', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 3), [1])
+check('微分方程式の条件', pick([R`y'=y`, R`y=x^3`, R`y'(0)=1`], 2), [])
+check('曲線が無い', pick([R`f(x)=x^2`, D], 1), [])
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('curveRows: すべて成功')

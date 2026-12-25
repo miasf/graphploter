@@ -26,7 +26,7 @@ pub(super) fn takes_pair(name: &str, j: usize) -> bool {
 pub(crate) const EDGE: &str = "eǀ";
 
 /// 行の頭 `名前(文字, …)=` を、字句に分けずに見る: 名前・引数・右辺の始まり（バイト）
-fn head(line: &str) -> Option<(&str, Vec<&str>, usize)> {
+pub(super) fn head(line: &str) -> Option<(&str, Vec<&str>, usize)> {
     let at = line.find('=')?;
     let left = line[..at].trim().strip_suffix(')')?;
     let (name, args) = left.split_once('(')?;

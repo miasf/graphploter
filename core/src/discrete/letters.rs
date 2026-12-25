@@ -299,7 +299,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
     let letters = [var.clone()];
     let term = head.is_term();
     if proved(lhs, rhs, &letters, &letters, params) {
-        return Some(if term { format!("前の行の {shown_name} と、どの番号でも同じ（真）") } else { format!("前の行の {shown_name} で、どの番号でも成り立つ（真）") });
+        return Some(if term { format!("ほかの行の {shown_name} と、どの番号でも同じ（真）") } else { format!("前の行の {shown_name} で、どの番号でも成り立つ（真）") });
     }
     if !term {
         let mut good = 0;
@@ -324,7 +324,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         }
         good += 1;
     }
-    (good > 0).then(|| format!("前の行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
+    (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
 }
 
 /// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文

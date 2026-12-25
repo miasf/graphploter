@@ -18,6 +18,7 @@ use crate::parser::{Rel, Tok};
 
 pub(crate) mod atoms;
 mod body;
+mod dependent;
 mod edges;
 mod forms;
 mod kinds;
@@ -415,6 +416,8 @@ fn instantiated(src: &str, rows: &mut [String], params: &Params) -> Result<Optio
 }
 
 fn paired(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // y=x^3 の行の y の導関数 dy/dx・y'(2)
+    dependent::rewrite(src, rows, params)?;
     let Some(src) = edges::rewrite(src, rows, params) else { return pointed(src, rows, params) };
     Ok(Some(pointed(&src, rows, params)?.unwrap_or(src)))
 }
