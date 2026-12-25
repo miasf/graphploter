@@ -445,6 +445,30 @@ fn exact_bound(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<N
     Some(Num::new(found, v, q))
 }
 
+/// 上限（下限）の、成分ごとの正確な値（文書 33）。平面・空間の集合では、成分ごとの影 $\{s_k\mid s\in S\}$ の上限を [`exact_bound`] で決める。
+/// 1 つでも決められなければ None
+fn exact_bounds(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<Vec<Num>> {
+    if e.dim == 1 {
+        return exact_bound(s, order, e, params).map(|n| vec![n]);
+    }
+    if !matches!(order, Order::Natural { .. }) || !e.bounded() || e.finite {
+        return None;
+    }
+    let claims = Claims { set: s, dim: e.dim, params, until: f64::INFINITY };
+    let names = claims.names("′");
+    (0..e.dim)
+        .map(|k| {
+            let Expr::Var(own) = &names[k] else { return None };
+            let inside = Formula::In(tuple(names.clone()), s.clone());
+            let others = names.iter().filter_map(|n| if let Expr::Var(v) = n { Some(v) } else { None }).filter(|v| *v != own);
+            let cond = others.fold(inside, |body, v| Formula::Quant { exists: true, var: v.clone(), range: None, body: Box::new(body) });
+            let shade = SetE::Builder { point: names[k].clone(), cond: Box::new(cond) };
+            let one = Extent { dim: 1, bound: vec![*e.bound.get(k)?], attained: Tri::Edge, extremal: Extremal::Unknown, ..e.clone() };
+            exact_bound(&shade, order, &one, params)
+        })
+        .collect()
+}
+
 /// 値 v に合う簡単な数（整数・分数・$\sqrt{q}$・$\frac{a\pm\sqrt b}{c}$）。合っているかは、使う側が確かめる
 fn simple_forms(v: f64) -> Vec<Expr> {
     // 探して詰めた値（向きを分けたもの）は 10⁻⁸ ほどずれるので、広めに拾う
@@ -497,7 +521,7 @@ pub(crate) fn exact_value(op: &str, args: &[Expr], params: &Params) -> Option<Ex
     if matches!(op, "maxof" | "minof") {
         e.greatest()?;
     }
-    exact_bound(s, &order, &e, params).map(|n| n.expr())
+    exact_bounds(s, &order, &e, params).map(|v| tuple(v.iter().map(|n| n.expr()).collect()))
 }
 
 /// 式の集合 {f(v) ∣ 条件} の上限を、条件の上で探す（[`super::optimum`]）。実数の ≤ だけ
@@ -1472,7 +1496,9 @@ pub fn line_extent(line: &Line, params: &Params) -> Result<(Extent, String), Str
     // 小数で終わらない値が正確に分かれば、「= √2 ≈ 1.414214」（文書 33 の TI13）
     let plain = equals(&e.bound);
     if e.bounded() && plain.starts_with('≈') {
-        if let Some(exact) = exact_bound(s, &order, &e, params).and_then(|n| crate::views::set_size::exact_text(&n)) {
+        let words = |v: Vec<Num>| v.iter().map(crate::views::set_size::exact_text).collect::<Option<Vec<_>>>();
+        if let Some(exact) = exact_bounds(s, &order, &e, params).and_then(words) {
+            let exact = if exact.len() == 1 { exact[0].clone() } else { format!("({})", exact.join(", ")) };
             text = text.replace(&plain, &format!("= {exact} {plain}"));
         }
     }

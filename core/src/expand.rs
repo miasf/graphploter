@@ -11006,6 +11006,20 @@ impl<'a> Expander<'a> {
             }
             let reduced = if n == 3 { self.reduced_region(vars, pairs, &f, &budget) } else { None };
             let rv = reduced.or_else(|| crate::region::integrate(progs.clone(), n, &known, &crate::region::program_integrand(&f), &budget));
+            // 平面の 2 次までの条件なら、境目の交わる所で帯に分けた求積とも比べる（文書 33。三日月形の先を切り落とした値を出していた）
+            let fine = if n == 2 && pairs.len() <= 6 { self.banded(vars, pairs, &f) } else { None };
+            let rv = match (rv, fine) {
+                (Some(v), Some(w)) if (v - w).abs() > 1e-9 * (1.0 + w.abs()) && (v - w).abs() <= 1e-2 * (1.0 + w.abs()) => {
+                    budget.rough.set(false);
+                    Some(w)
+                }
+                // 標本で探す道が、とがった先で計算の回数を使い切った
+                (None, Some(w)) => {
+                    budget.rough.set(false);
+                    Some(w)
+                }
+                (v, _) => v,
+            };
             if let Some(v) = rv {
                 if budget.rough.get() {
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
@@ -11036,6 +11050,23 @@ impl<'a> Expander<'a> {
         })();
         self.int_depth -= n;
         result.map(Some)
+    }
+
+    /// 平面の領域の積分の値を、境目の交わる所で帯に分けて（[`crate::exact::cells::measured`]）
+    fn banded(&self, vars: &[String], pairs: &[(Expr, bool, Expr)], f: &crate::eval::Program) -> Option<f64> {
+        use crate::exact::term::{sub, Term};
+        let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
+        let own: Vec<(String, Term)> = vars.iter().map(|v| (v.clone(), Term::Sym(v.clone()))).collect();
+        crate::exact::with_work_limit(200_000, || {
+            let atoms = pairs.iter().map(|(l, _, r)| Some(sub(c.term_with(own.clone(), r).ok()?, c.term_with(own.clone(), l).ok()?))).collect::<Option<Vec<_>>>()?;
+            let value = |x: f64, y: f64| {
+                let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                f.eval_batch(&[&[x], &[y]], &mut out);
+                crate::eval::as_real(out[0])
+            };
+            crate::exact::cells::measured(&atoms, [vars[0].as_str(), vars[1].as_str()], &value)
+        })
+        .0
     }
 
     /// 式の値（数）。`what` はエラーの文に入れる名前（「Σ の範囲」など）。座標・媒介変数を含めばエラー

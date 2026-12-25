@@ -842,7 +842,7 @@ fn plan_assumptions(plan: &[Step], asm: &Assumptions) -> Assumptions {
 }
 
 /// 手順どおりに、内側から積分する
-fn run_plan(f: &Term, plan: &[Step], asm: &Assumptions) -> Result<Term, Stop> {
+pub(super) fn run_plan(f: &Term, plan: &[Step], asm: &Assumptions) -> Result<Term, Stop> {
     let asm = plan_assumptions(plan, asm);
     let mut g = assume::refine(f, &asm);
     for i in (0..plan.len()).rev() {
@@ -1034,6 +1034,7 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     let mut rev = false;
     let mut diffs: Vec<String> = Vec::new();
     let mut chains: Vec<Expr> = Vec::new();
+    let mut joined = false;
     for a in &args[1..args.len() - 1] {
         match a {
             Expr::Op { op, .. } if op.starts_with("mode:") => {
@@ -1050,8 +1051,11 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
             }
             // 名前を付けた領域 (x, y) ∈ D は、その条件で
             Expr::Cond(f) => {
-                let rels = conditions(f, 0).ok_or_else(|| nf("この領域の条件はまだ厳密に扱えません"))?;
-                chains.extend(rels);
+                match conditions(f, 0) {
+                    Some(rels) => chains.extend(rels),
+                    // ∪・∨ のある条件は、[`divided`] で
+                    None => joined = true,
+                }
             }
             other => chains.push(other.clone()),
         }
@@ -1063,13 +1067,16 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     }
     let xyz: Vec<String> = XYZ.iter().map(|s| s.to_string()).collect();
     let names = plain_names(point);
+    if joined && (vec_mode || names.as_ref().is_none_or(|n| n.len() != 2)) {
+        return Err(nf("この領域の条件はまだ厳密に扱えません"));
+    }
     if vec_mode || names.is_none() {
         let body = apply_fields(body, &xyz);
         return parametric(c, point, &chains, vec_mode, &diffs, None, &xyz, &body, rev);
     }
     let names = names.unwrap_or_default();
     let body = apply_fields(body, &names);
-    let has_eq = chains.iter().any(|ch| matches!(ch, Expr::Op { op, .. } if op.starts_with("rel:") && op.contains('=')));
+    let has_eq = !joined && chains.iter().any(|ch| matches!(ch, Expr::Op { op, .. } if op.starts_with("rel:") && op.contains('=')));
     if has_eq {
         return parametric(c, point, &chains, false, &diffs, Some(names.clone()), &names, &body, rev);
     }
@@ -1084,7 +1091,7 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     }
     let bind: Vec<(String, Term)> = names.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect();
     let saved: Vec<(String, Option<Props>)> = names.iter().map(|n| (n.clone(), c.assume.set(n, Props::REAL))).collect();
-    let r = (|| {
+    let r = if joined { Err(nf("")) } else { (|| {
         let conds = read_conds(c, &bind, &chains)?;
         let f = c.term_with(bind.clone(), &body)?;
         if matches!(f, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
@@ -1110,11 +1117,129 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
             parts.push(try_plans(&unabs(&f, &signs), &ps, &c.assume)?);
         }
         Ok(add(parts))
-    })();
+    })() };
+    // 1 つの累次積分で書けない平面の領域は、境目の曲線で帯に分けて（文書 33）
+    let r = match r {
+        Err(Stop::NotFound(first)) if names.len() == 2 => divided(c, &bind, &args[1..args.len() - 1], &body).map_err(|e| match e {
+            Stop::NotFound(_) if !first.is_empty() => nf(first),
+            e => e,
+        }),
+        r => r,
+    };
     for (n, old) in saved.into_iter().rev() {
         c.assume.restore(&n, old);
     }
     r
+}
+
+/// ∪・∩・∖ でつないだ平面の領域の積分（[`super::cells`]）。座標の絶対値は、中身の符号で分けて足す
+fn divided(c: &mut Converter, bind: &[(String, Term)], conds: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    use super::cells::Tree;
+    let mut atoms = Vec::new();
+    let mut parts = Vec::new();
+    for a in conds {
+        match a {
+            Expr::Op { op, .. } if op.starts_with("mode:") => {}
+            Expr::Op { op, args } if op.starts_with("rel:") => parts.push(signs(c, bind, args, &op["rel:".len()..], &mut atoms)?),
+            Expr::Cond(f) => parts.push(tree(c, bind, f, &mut atoms, 0)?),
+            _ => return Err(nf("この領域の条件はまだ厳密に扱えません")),
+        }
+    }
+    let whole = Tree::And(parts);
+    let f = c.term_with(bind.to_vec(), body)?;
+    if matches!(f, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
+        return Err(nf("ベクトル場を積分するなら F · dr・F · dS の形で書いてください"));
+    }
+    let names = [bind[0].0.as_str(), bind[1].0.as_str()];
+    let own = [bind[0].0.clone(), bind[1].0.clone()];
+    let gs = abs_args(&atoms.iter().map(|g| Ineq { lo: Term::zero(), hi: g.clone() }).collect::<Vec<_>>(), &own);
+    if gs.len() > 3 {
+        return Err(nf("条件の絶対値が多すぎます（3 つまで）"));
+    }
+    let budget = super::Budget::new(super::DEFAULT_WORK / 5);
+    let mut sums = Vec::new();
+    for bits in 0..(1u32 << gs.len()) {
+        let sides: Vec<(Term, Term)> = gs.iter().enumerate().map(|(k, g)| (g.clone(), if bits & (1 << k) == 0 { g.clone() } else { neg(g.clone()) })).collect();
+        let mut one: Vec<Term> = atoms.iter().map(|g| unabs(g, &sides)).collect();
+        let mut all = vec![whole.clone()];
+        for (_, s) in &sides {
+            all.push(Tree::Atom(one.len()));
+            one.push(s.clone());
+        }
+        sums.push(super::cells::integrate(&unabs(&f, &sides), names, &Tree::And(all), &one, &c.assume, &budget)?);
+    }
+    Ok(add(sums))
+}
+
+/// 関係の連鎖 $e_0\le e_1\le\dots$ を、符号の条件の木に（等式の線の面積は 0 なので「成り立たない」、≠ は「成り立つ」）
+fn signs(c: &mut Converter, bind: &[(String, Term)], sides: &[Expr], rels: &str, atoms: &mut Vec<Term>) -> Result<super::cells::Tree, Stop> {
+    use super::cells::Tree;
+    let mut out = Vec::new();
+    for (w, r) in sides.windows(2).zip(rels.chars()) {
+        let (lo, hi) = match r {
+            '=' => {
+                out.push(Tree::Is(false));
+                continue;
+            }
+            '≠' => continue,
+            '<' | '≤' => (&w[0], &w[1]),
+            '>' | '≥' => (&w[1], &w[0]),
+            _ => return Err(nf("領域の条件の関係が分かりません")),
+        };
+        match (lo.infinity_sign(), hi.infinity_sign()) {
+            (None, None) => {}
+            (Some(-1), _) | (_, Some(1)) => continue,
+            _ => return Err(nf("∞ の条件の向きが違います")),
+        }
+        let g = sub(c.term_with(bind.to_vec(), hi)?, c.term_with(bind.to_vec(), lo)?);
+        let k = atoms.iter().position(|a| *a == g).unwrap_or_else(|| {
+            atoms.push(g);
+            atoms.len() - 1
+        });
+        out.push(Tree::Atom(k));
+    }
+    Ok(Tree::And(out))
+}
+
+/// 条件の式を、符号の条件の木に
+fn tree(c: &mut Converter, bind: &[(String, Term)], f: &Formula, atoms: &mut Vec<Term>, depth: usize) -> Result<super::cells::Tree, Stop> {
+    use super::cells::Tree;
+    if depth > 24 {
+        return Err(nf("領域の条件が深すぎます"));
+    }
+    let mut of = |f: &Formula| tree(c, bind, f, atoms, depth + 1);
+    let not = |t: Tree| Tree::Not(Box::new(t));
+    Ok(match f {
+        Formula::True => Tree::Is(true),
+        Formula::False => Tree::Is(false),
+        Formula::Ne(..) => Tree::Is(true),
+        Formula::And(v) => Tree::And(v.iter().map(of).collect::<Result<_, _>>()?),
+        Formula::Or(v) => Tree::Or(v.iter().map(of).collect::<Result<_, _>>()?),
+        Formula::Not(a) => not(of(a)?),
+        Formula::Implies(a, b) => Tree::Or(vec![not(of(a)?), of(b)?]),
+        Formula::Xor(a, b) => {
+            let (a, b) = (of(a)?, of(b)?);
+            Tree::Or(vec![Tree::And(vec![a.clone(), not(b.clone())]), Tree::And(vec![not(a), b])])
+        }
+        Formula::Chain(ch) => {
+            let rels: String = ch.rels.iter().map(|r| match r {
+                Rel::Eq => '=',
+                Rel::Lt => '<',
+                Rel::Le => '≤',
+                Rel::Gt => '>',
+                Rel::Ge => '≥',
+            }).collect();
+            signs(c, bind, &ch.exprs, &rels, atoms)?
+        }
+        Formula::In(p, s) => {
+            let g = crate::logic::member(p, s, &crate::expand::set_def).map_err(nf)?;
+            if g == *f {
+                return Err(nf("この領域の条件はまだ厳密に扱えません"));
+            }
+            of(&g)?
+        }
+        _ => return Err(nf("この領域の条件はまだ厳密に扱えません")),
+    })
 }
 
 /// 「かつ」と大小だけでできた条件を、関係の連鎖の並びに。集合 (x, y) ∈ D・D ∩ E・[0, 1] × [0, 2] は、定義の条件を開く。ほかの形（∪ など）は None

@@ -8254,6 +8254,8 @@ fn eval_constant_items_inner(source: &str, params: &Params) -> Result<Vec<C>, St
         Expr::Tuple(items) | Expr::List(items, ..) | Expr::Matrix { items, .. } => items,
         e => vec![e],
     };
+    // 点の並びは、成分の並びに
+    let items: Vec<Expr> = items.into_iter().flat_map(|e| if let Expr::Tuple(v) = e { v } else { vec![e] }).collect();
     let mut out = Vec::with_capacity(items.len());
     for it in &items {
         let prog = Program::compile_with(it, &[], params).map_err(|err| items_error(err, &items, params))?;

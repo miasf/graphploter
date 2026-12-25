@@ -871,6 +871,8 @@ impl<'a> Converter<'a> {
                 }
             }
             // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
+            // 等式の曲線の交点（点の並び。文書 33）
+            Expr::Op { op, args } if op == "meet" && args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("rel:"))) => super::figures::meet(self, args)?,
             Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
             // 集合の上の Σ・Π（文書 19 の EL14）
@@ -1013,6 +1015,10 @@ impl<'a> Converter<'a> {
             return Ok(None);
         }
         let whole = self.var(name)?;
+        // 点の並び P の k 番目の点 P_k
+        if let Term::List(v) = &whole {
+            return Ok(v.get(k - 1).cloned());
+        }
         Ok(super::matrix::EMat::of_term(&whole).filter(|m| m.rows == 1 || m.cols == 1).and_then(|m| m.a.get(k - 1).cloned()))
     }
 
@@ -1333,7 +1339,12 @@ impl<'a> Converter<'a> {
         for a in args {
             shaped.push(match self.term(a)? {
                 Term::Tuple(v) => Expr::Tuple(v.into_iter().map(&mut put).collect()),
-                Term::List(_) | Term::Matrix(..) => return Err(Stop::NotFound("点の並びの図形の命令は、まだ厳密に計算できません".into())),
+                // 点の並び（円との交点 2 つなど）は、点ごとに
+                Term::List(v) if v.iter().all(|p| matches!(p, Term::Tuple(_))) => {
+                    let one = |p: Term| if let Term::Tuple(v) = p { Expr::Tuple(v.into_iter().map(&mut put).collect()) } else { put(p) };
+                    Expr::list(v.into_iter().map(one).collect())
+                }
+                Term::List(_) | Term::Matrix(..) => return Err(Stop::NotFound("図形の命令には、点か点の並びを書いてください".into())),
                 t => put(t),
             });
         }

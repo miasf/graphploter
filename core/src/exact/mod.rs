@@ -16,6 +16,7 @@ pub mod bool_notation;
 pub mod bool_props;
 pub mod boolean;
 pub mod canonical;
+pub mod cells;
 pub mod check;
 pub mod circle;
 pub mod commands;
@@ -26,6 +27,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod figures;
 pub mod finite_prod;
 pub mod finite_sum;
 pub mod fractions;
@@ -476,6 +478,8 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     // 組・リスト（成分が全部数）は成分ごとに照らし合わせる
     let items: Option<Vec<Term>> = match &t {
         Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) if v.iter().all(Term::is_number) => Some(v.clone()),
+        // 計算した点の並び（円との交点 2 つなど）。書いた並びそのものは、値を繰り返さない
+        Term::List(v) if !source.trim_start().starts_with('[') => figures::flat(v),
         _ => None,
     };
     // 不定積分: 微分して中身に戻ることを、いくつかの点の値で確かめる（計画の 2.4 の 5）

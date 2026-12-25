@@ -389,6 +389,17 @@ pub fn call(op: &str, args: &[Expr]) -> Result<Expr, String> {
     if op == "meet" {
         return meet_with(args, None);
     }
+    // 点の並び 1 つだけを渡したとき、点の数がちょうどなら、その点を引数にする（3 点の並び P の重心 centroid(P)）
+    if let [Expr::List(items, ..)] = args {
+        let want = match op {
+            "mid" | "dist" => 2,
+            "centroid" | "circumcenter" | "incenter" | "orthocenter" | "angle" => 3,
+            _ => 0,
+        };
+        if is_points(&args[0]) && items.len() == want {
+            return call(op, items);
+        }
+    }
     {
         if let Some(k) = args.iter().position(is_points) {
             let Expr::List(items, ..) = &args[k] else { unreachable!() };
