@@ -433,7 +433,7 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 - ブロック行列: 中の $I$・$O$ の大きさを周りのブロックから（`core/src/expand/units.rs`）。$\det M=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$ など。大きさの合わない列・無い逆行列を言う。$\det A(3)$ は $(\det A)\cdot3$（`parser.rs`）
 - もう決めた名前が左の $A=LU$・$A=PDP^{-1}$・$A_{12}=2$ を等式と読む（`core/src/views/matrix_rows.rs`・`matrix_language.rs`）。**新しく打った行だけ**: 画面が行に印を付ける（`web/src/lib/views/lineMark.ts`）。印の無い保存した行は、2 つ目の定義のまま
 - 複素の空間: $\mathbb C^n$・$M_n(\mathbb C)$・$\mathbb C[t]_{\le n}$ を「$i$ 倍で閉じた実数の部分空間」として計算し、どの体の上の次元かをいつも書く。エルミート行列の全体のように $i$ 倍で閉じない集合の $\dim_{\mathbb C}$ は断る。複素の行列の等式 $QR=A$・$U^*U=I$・$A^*=A$
-- 始域が部分空間の写像の階数・核・表現行列・$\det$・$\operatorname{tr}$、商から出る写像（`core/src/space/maps.rs`。分母の空間の元で値が 0 になるかを先に見て、食い違えば 2 点と値を言う）、双対基底の 1 本 $b_1^*$ を関数として（`space/duals.rs`）
+- 始域が部分空間の写像の階数・核・表現行列・$\det$・$\operatorname{tr}$、商から出る写像（`core/src/space/maps.rs`。分母の空間の元で値が 0 になるかを先に見て、食い違えば 2 点と値を言う。始域が $\mathbb R^2/W$ なら、$W$ に平行な層 1 枚が 1 点に写る図も）、双対基底の 1 本 $b_1^*$ を関数として（`space/duals.rs`）
 - $\forall v\in V\,(P\Rightarrow Q)$（`space/claims.rs`）: 否定を「等式の並びと $\ne$ の並び」に開いて、1 次の等式・正定値の 2 次形式・0 の多項式かで決める。残れば小さい整数で反例を探し、見つからなくても「真」とは言わない。$\mathbb F_p$ は全部調べる
 - 行列族: $n+1$ 次・$2n$ 次、長方形 $B_{m,n}$（`core/src/family/rect.rs`）、文字のべき $K_n^m$（$m$ の帰納法）、端の行・列だけ違う行列と、幅 2 以上の帯行列（`core/fieldnum/src/matrix_family/edge.rs`）。
   帯の $\det$ は、途中の様子の数を $r$ とすると $r$ 次以下の係数の一定な漸化式を満たすので、続けて $r$ 個で成り立つ短い漸化式は、いつも成り立つ
@@ -451,3 +451,15 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 - $\forall v\in V$ の中の $<$・$\in$（等式と $\ne$ だけ）
 - 番号の入った帯（対角が $i$ で幅が 2 など）・縁の付いた三重対角の $\det$ は、推測か「見つかりません」。長方形の族で、場合分けの入った成分の等式
 - $N_n^m=([j=i+m])$ のような、右辺が別の行列族の文字のべき
+
+**確かめ**
+
+- 答えの表 `core/tests/data/linear_rest.tsv` 403 行（手計算。真 210・偽 193。終わりの 51 行は、2 人目が数・名前・大きさを変えて後から足した例で、直しなしに全部合った）。`core/tests/linear_rest.rs` 10 個・`web/src/lib/latexLinearRest.test.ts`・芯 `core/fieldnum` 276 個
+- core の全体（nextest・fasttest）: 5371 個通過・落ちた 0・飛ばした 127。1 度目は `set_complex_statements` の 6 個が落ちた: 数の全体 $\mathbb C$ だけを動く $\forall$ まで空間を動く文と読み、前は読めた $|z|$・$\exists w$・$w\in A$ の文を断っていた。$\mathbb C$ だけなら前からの判定に戻して、全体を流し直した
+- `web`: `npm run check` は誤り 0、`npm test` は 235 ファイルのうち 234 が通過。落ちる `sampleMarks` は、WF5 のサンプル 2 個が「動く」の一覧 `framed.ts` に無いためで、始めの版でも同じ（直していない）
+- サンプル 4161 行の種類の文と図の数（`row_digest`）: 始めの版と違うのは、足したサンプルの 11 行だけ。ハッシュだけの違いは 169 行（LN7 の記録では、同じ版の 2 回でも 165 行）
+- Chrome（クラウド。1400 と 390 の幅）: サンプル 6 個で console の誤り 0・横のはみ出し 0・スライダーを端から端まで動かしても行のずれ 0 px。長押しの候補の窓（幅 320・390・844・1280）に、足したキーのはみ出しは無い。
+  打った $A=PDP^{-1}$ の行は、開き直しても等式のまま
+- 流していないもの: `npm run test:gpu`・時間のテスト（`scripts/timing.mjs`）・サンプル全部の画面での一巡
+
+**手元で見る式**: サンプル「線 1 本に、数を 1 つずつ配る」（「空間と写像」）・「九九の表は、1 行分の中身しか無い」（「並び方の決まった行列」）。$\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\dim_{\mathbb R}\{A\in M_2(\mathbb C)\mid A^*=A\}$
