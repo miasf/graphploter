@@ -326,14 +326,15 @@ impl Book<'_> {
             }
         }
         // 端が近い分数の片は、値も数値だけ
-        let quick = if cell.rough { None } else { self.value(&text, &[CUT.to_string()]).filter(|t| cut || number(t).is_some()) };
+        let turn = self.full_turn(&c, cell);
+        let quick = if cell.rough || turn.is_some() { None } else { self.value(&text, &[CUT.to_string()]).filter(|t| cut || number(t).is_some()) };
         // 原始関数から出した値を、箱の上の数値の積分と照らし合わせる。合わなければ、照らし合わせつきの厳密値の道
         let near = if cut || cell.args.is_empty() { None } else { self.numerical(&c, cell, 1) };
         let agrees = |t: &Term| match (&near, number(t)) {
             (Some(Size::Near(v, e)), Some(w)) => (v.re - w).abs() <= 100.0 * e + 1e-9 * (1.0 + v.norm()),
             _ => cut || cell.args.is_empty(),
         };
-        let quick = quick.filter(agrees).or_else(|| self.separated(&c, cell));
+        let quick = turn.or(quick).filter(agrees).or_else(|| self.separated(&c, cell));
         let found = quick.or_else(|| match crate::exact::evaluate(&text, self.params).outcome {
             Outcome::Found(t) if !cut && !cell.rough => Some(tidy(&t)).filter(|t| number(t).is_some()),
             _ => None,
@@ -364,6 +365,40 @@ impl Book<'_> {
             None => near.ok_or("この中身の積分は、式のままでも数値でも計算できません")?,
         };
         Ok(scaled(&size, &cell.weight))
+    }
+
+    /// 角 θ の 1 周 $\int_0^{2\pi}\frac{\alpha\,d\theta}{A\cos^2\theta+2B\cos\theta\sin\theta+D\sin^2\theta}=\frac{2\pi\alpha}{\pm\sqrt{AD-B^2}}$
+    /// （斜めの楕円の縁の上の、原点のまわりの角。原始関数の arctan は途中で飛ぶので、値の公式から）。分母が 0 にならないときだけ
+    fn full_turn(&self, c: &str, cell: &Cell) -> Option<Term> {
+        let [a] = &cell.args[..] else { return None };
+        let whole = tidy(&term::sub(a.hi.clone(), a.lo.clone())) == tidy(&term::mul(vec![Term::int(2), Term::Atom(term::Atom::Pi)]));
+        if !whole || cell.rough {
+            return None;
+        }
+        let t = self.value(c, std::slice::from_ref(&a.name))?;
+        let mut over: Option<Term> = None;
+        let mut tops = Vec::new();
+        for part in if let Term::Add(v) = &t { v.clone() } else { vec![t.clone()] } {
+            let mut own = Vec::new();
+            factors(&part, &mut own);
+            let (low, top): (Vec<Term>, Vec<Term>) = own.into_iter().partition(|f| matches!(f, Term::Pow(b, e) if uses(b, &a.name) && **e == Term::int(-1)));
+            let low = term::mul(low.into_iter().map(|f| term::pow(f, Term::int(-1))).collect());
+            if over.get_or_insert(low.clone()) != &low {
+                return None;
+            }
+            tops.push(term::mul(top));
+        }
+        let ([p, q, r], [k, l, m]) = (round_form(&over?, &a.name)?, round_form(&term::add(tops), &a.name)?);
+        // 分子は定数 α（= α cos² + α sin²）だけ
+        if !tidy(&l).is_zero() || !tidy(&term::sub(k.clone(), m)).is_zero() {
+            return None;
+        }
+        let det = tidy(&term::sub(term::mul(vec![p.clone(), r]), term::mul(vec![Term::rat(1, 4), q.clone(), q])));
+        if number(&det)? <= 0.0 {
+            return None;
+        }
+        let sign = if number(&p)? > 0.0 { 2 } else { -2 };
+        Some(tidy(&term::mul(vec![Term::int(sign), Term::Atom(term::Atom::Pi), k, term::pow(det, Term::rat(-1, 2))]))).filter(|t| number(t).is_some())
     }
 
     /// 文字ごとの式の積に分かれ、端も数（か ∞）の積分は、1 重の積分の積（$\int_{\mathbb R^4}e^{-|x|^2}$）
@@ -1409,6 +1444,36 @@ fn watch(t: &Term, out: &mut Vec<Guard>) -> bool {
         }
         _ => false,
     }
+}
+
+/// θ の式を $a\cos^2\theta+b\cos\theta\sin\theta+d\sin^2\theta$ と見た係数（定数 e は $e\cos^2\theta+e\sin^2\theta$）。その形でなければ None
+fn round_form(t: &Term, theta: &str) -> Option<[Term; 3]> {
+    fn marked(t: &Term, theta: &str) -> Term {
+        let all = |v: &[Term]| v.iter().map(|t| marked(t, theta)).collect::<Vec<_>>();
+        match t {
+            Term::Fn(f @ (Func::Sin | Func::Cos), v) if v[..] == [Term::Sym(theta.into())] => Term::Sym(if *f == Func::Cos { "#cos" } else { "#sin" }.into()),
+            Term::Add(v) => term::add(all(v)),
+            Term::Mul(v) => term::mul(all(v)),
+            Term::Pow(b, e) => term::pow(marked(b, theta), (**e).clone()),
+            _ => t.clone(),
+        }
+    }
+    let t = marked(t, theta);
+    let mut out = [Term::zero(), Term::zero(), Term::zero()];
+    let mut plus = |k: usize, c: &Term| out[k] = term::add(vec![out[k].clone(), c.clone()]);
+    for (i, row) in crate::exact::solve::poly_in(&t, "#cos")?.iter().enumerate() {
+        for (j, c) in crate::exact::solve::poly_in(row, "#sin")?.iter().map(tidy).enumerate().filter(|c| !c.1.is_zero()) {
+            number(&c)?;
+            match (i, j) {
+                (0, 0) => [0, 2].into_iter().for_each(|k| plus(k, &c)),
+                (2, 0) => plus(0, &c),
+                (1, 1) => plus(1, &c),
+                (0, 2) => plus(2, &c),
+                _ => return None,
+            }
+        }
+    }
+    Some(out)
 }
 
 /// 割り算・根号・指数の中の、sin・cos の多項式を標準形にした式（短くなるときだけ）

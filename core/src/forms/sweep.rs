@@ -832,8 +832,10 @@ impl Plan<'_> {
         let y = &self.vars[1];
         let spans = |s: Option<&Slab>| -> Option<Vec<(End, End)>> {
             let at = |b: Branch| -> Option<End> {
-                let near = self.curves[b.curve].height(b, e.near)?;
-                Some(End { at: put(&self.path(b)?, &[(self.vars[0].clone(), e.at.clone())]), near, rough: e.rough })
+                let at = tidy(&put(&self.path(b)?, &[(self.vars[0].clone(), e.at.clone())]));
+                // 曲線が縦に向く端では √(ほぼ 0) になり、小数のままでは上の枝と下の枝がそろわない（円の端 x = 2.3 に長さ 0 の縁が残る）。式の値から
+                let near = if e.rough { None } else { number(&at) }.or_else(|| self.curves[b.curve].height(b, e.near))?;
+                Some(End { at, near, rough: e.rough })
             };
             s.map_or(Some(Vec::new()), |s| s.bands.iter().map(|(lo, hi)| Some((at(*lo)?, at(*hi)?))).collect())
         };
@@ -841,7 +843,8 @@ impl Plan<'_> {
         let right = spans(self.slabs.get(k))?;
         let mut marks: Vec<End> = left.iter().chain(&right).flat_map(|s| [s.0.clone(), s.1.clone()]).collect();
         marks.sort_by(|a, b| a.near.total_cmp(&b.near));
-        marks.dedup_by(|a, b| (a.near - b.near).abs() < 1e-8 * (1.0 + b.near.abs()));
+        let same = if e.rough { 1e-7 } else { 1e-8 };
+        marks.dedup_by(|a, b| (a.near - b.near).abs() < same * (1.0 + b.near.abs()));
         let mut arcs = Vec::new();
         for w in marks.windows(2) {
             let mid = (w[0].near + w[1].near) / 2.0;

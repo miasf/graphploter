@@ -126,6 +126,49 @@ fn a_hole_in_a_slanted_ellipse() {
     assert!(k.starts_with(TRUE) && notes.contains("定理が使えます"), "{k}\n{notes}");
 }
 
+/// 斜めの楕円を 1 周した角は、どの a でも式の値 2π。式の値なので、右下の欄にも出る
+#[test]
+fn a_turn_around_the_origin_is_exact() {
+    let turn = "((x dy-y dx)/(x^(2)+y^(2)))";
+    let d = "D=⦃(x,y)∣x^(2)+a x y+y^(2)<=1⦄";
+    let k = |rows: &[&str], a: f64| sheet(rows, &[("a", a)]).kind(rows.len() - 1);
+    for a in [-1.7, -0.7, 0.1, 1.2, 1.9] {
+        let k = k(&[d, &over("∂(D)", turn)], a);
+        assert!(k.contains("→ 2π（合計 2π）"), "{a}: {k}");
+    }
+    // 向きを逆に・別の楕円・別の分母 x² + xy + y²（行列式 3/4 で 2π/√(3/4) = 4√3π/3）・分子が 3 倍
+    for (cond, body, want) in [
+        ("2x^(2)-2x y+5y^(2)<=9", "((y dx-x dy)/(x^(2)+y^(2)))", "−2π"),
+        ("x^(2)+x y+3y^(2)<=1", "((x dy-y dx)/(x^(2)+x y+y^(2)))", "4√3π/3"),
+        ("x^(2)+x y+3y^(2)<=1", "3((x dy-y dx)/(x^(2)+y^(2)))", "6π"),
+    ] {
+        let k = k(&[&format!("D=⦃(x,y)∣{cond}⦄"), &over("∂(D)", body)], 0.0);
+        assert!(k.contains(&format!("→ {want}（合計 {want}）")), "{cond} {body}: {k}");
+    }
+    // 1 周の角が 2π でない形式は、2π と言わない: x²/(x²+y²)² (x dy − y dx) は π
+    let k = k(&[&"D=⦃(x,y)∣x^(2)+x y+3y^(2)<=1⦄", &over("∂(D)", "((x^(2)(x dy-y dx))/((x^(2)+y^(2))^(2)))")], 0.0);
+    assert!(!k.contains("→ 2π"), "{k}");
+}
+
+/// 円の端が小数の所（x = 2.3 など）に、長さ 0 の縁を作らない
+#[test]
+fn no_edge_of_length_zero() {
+    let c = "C=⦃(x,y)∣(x-c)^(2)+y^(2)<=1⦄";
+    for v in [0.1, 0.3, 0.7, 1.1, 1.3, 1.7, 1.9, 2.1, 2.3, 2.9] {
+        for set in ["D∪C", "D∩C", "D∖C"] {
+            if v > 2.0 && set == "D∩C" {
+                continue;
+            }
+            let (k, notes) = told(&[D, c, W, &stokes(set, "")], &[("c", v)]);
+            assert!(k.starts_with(TRUE), "{v} {set}: {k}");
+            assert!(!notes.contains("、x = ") && !notes.contains(": x = "), "{v} {set}: {notes}");
+        }
+    }
+    // 長さのある縦の縁は、残る
+    let (_, notes) = told(&["A=[0,2]×[0,2]", "B=[1.3,3]×[1,3]", W, &stokes("A∪B", "")], &[]);
+    assert!(notes.contains("x = 0 → 0") && notes.contains("x = 3 → 6"), "{notes}");
+}
+
 // ---- 同次式の範囲 ----
 
 #[test]
@@ -167,7 +210,7 @@ fn overlaps_are_counted_once() {
         is(&[D, E, W, &over(&format!("∂({set})"), "{omega}")], want);
         let (k, notes) = told(&[D, E, W, &stokes(set, "")], &[]);
         assert!(k.starts_with(TRUE), "{set}: {k}\n{notes}");
-        assert!(notes.contains("定理が使えます"), "{set}: {notes}");
+        assert!(notes.contains("定理が使えます") || notes.contains("縁を足した範囲でストークスの定理を使います"), "{set}: {notes}");
         for by in ["2 ", "-", "1.00000000001"] {
             let (k, _) = told(&[D, E, W, &stokes(set, by)], &[]);
             assert!(!k.starts_with(TRUE), "{by}{set}: {k}");
