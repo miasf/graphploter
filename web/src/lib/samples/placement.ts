@@ -19,13 +19,14 @@ import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
+import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -801,6 +802,7 @@ export const PLACEMENT: readonly Placement[] = [
         '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
       ] },
       { old: '関係と写像', file: 'mappings' },
+      { old: '関係と写像', file: 'shorthand' },
     ],
   },
   {
@@ -1316,6 +1318,7 @@ export const PLACEMENT: readonly Placement[] = [
     field: '線型代数', title: '空間と写像',
     // 張る空間、核と像、外積
     from: [
+      { old: 'ベクトル・行列', file: 'shorthand' },
       { old: 'ベクトル・行列', labels: [
         '片方が、もう片方の何倍かになっていないか（1 次独立の定義） — c が 1/2 になると、青の 2 本が同じ線に乗って偽',
         '張る空間 span{u, v} — a で平面が傾き、a = 0（つまみの左端）で v が u に重なって直線に潰れる',
@@ -2035,6 +2038,7 @@ export const PLACEMENT: readonly Placement[] = [
     field: '複素解析と特殊関数', title: '等角写像',
     // 角を保つ写像、反転、メビウス変換
     from: [
+      { old: '等角写像', file: 'shorthand' },
       { old: '等角写像', labels: [
         'z² — 方眼を 2 乗で移す（原点で角が 2 倍。移行 s を ▶ で動かす）',
         'eᶻ — 帯が円環になる（極の格子の log z と並べる）',
