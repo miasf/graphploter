@@ -53,7 +53,8 @@
   const inner = $derived(cardW - 18)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
   const barH = coarse ? 44 : 28
-  const room = $derived(height - 16 - 2 * (barH + 6) - 44)
+  /** 図に使える高さ（上の「視点・再描画・設定」のボタン 52 px と、札のボタン・目盛り・凡例の分を除く） */
+  const room = $derived(height - 16 - 52 - 2 * (barH + 6) - 50)
   const side = $derived(Math.max(90, Math.min((inner - 8) / 2, room, 270)))
   const chartH = $derived(Math.max(80, Math.min(190, room)))
 

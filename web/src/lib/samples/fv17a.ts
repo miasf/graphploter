@@ -67,6 +67,43 @@ export const FV17A_COMPLEX: Sample[] = [
       { latex: String.raw`\left\{\left(z,w\right)\mid w^2=z^3-z+c\right\}`, options: { riemannSurface: true } },
     ],
   },
+  {
+    label: '円の像 — z + a/z は、半径 √a の円を線分につぶし、ほかの円を楕円に写す（下の札で半径を ▶、円の中心もつかめる）',
+    flat: true,
+    openFolder: true,
+    view: { dims: 3, half: 3 },
+    items: [
+      { latex: 'a=1', param: 'a', options: slider(0, 2) },
+      {
+        latex: String.raw`z+\frac{a}{z}`,
+        options: {
+          complexZ: true,
+          complexMode: 'arg',
+          lift: 0,
+          complexRow: { view: 'map', height: 'abs', map: { shape: 'circle', center: [0, 0], r: 1.5, p: [-1, 0], q: [1, 1], s: 1 }, section: { line: 'imag', p: [-2, -1], q: [2, 1] } },
+        },
+      },
+    ],
+  },
+  {
+    label: '零点は谷、極は山 — |f| を圧縮した高さで見る。a を 0 へ近づけると虚軸の山 2 つが原点で出会い、負にすると実軸へ分かれる',
+    openFolder: true,
+    view: { dims: 3, half: 3 },
+    items: [
+      { latex: 'a=1.5', param: 'a', options: slider(-0.8, 2) },
+      {
+        latex: String.raw`f\left(z\right)=\frac{z^2-1}{z^2+a}`,
+        options: {
+          complexZ: true,
+          complexMode: 'abs',
+          complexRow: {
+            view: 'height', height: 'abs', compress: true, probe: [1, 1],
+            map: { shape: 'grid', center: [0, 0], r: 1, p: [-1, 0], q: [1, 1], s: 1 }, section: { line: 'real', p: [-2, -1], q: [2, 1] },
+          },
+        },
+      },
+    ],
+  },
 ]
 
 export const FV17A_FOURIER: Sample[] = [

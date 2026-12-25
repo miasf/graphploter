@@ -42,12 +42,24 @@ async function type(page, latex) {
 /** 式の一覧の行・入力欄・帯の、画面の上の位置 */
 const places = (page) =>
   page.evaluate(() => [...document.querySelectorAll('aside li.item, aside li.item math-field, .complex-strip')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)] }))
+/** 押す前の計算（細かく描き直す・厳密値）が全部終わり、位置が 1.5 秒変わらなくなるまで待つ */
+async function steady(page) {
+  let last = ''
+  for (let same = 0, k = 0; same < 5 && k < 60; k++) {
+    const now = JSON.stringify(await places(page))
+    same = now === last ? same + 1 : 0
+    last = now
+    await page.waitForTimeout(300)
+  }
+}
 const buttons = (page, n = 0) =>
   page.evaluate((n) => [...document.querySelectorAll('.complex-strip')[n].querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)] }), n)
 const strip = (page, text, n = 0) =>
   page.evaluate(([text, n]) => [...document.querySelectorAll('.complex-strip')[n].querySelectorAll('button')].find((b) => b.textContent.trim() === text).click(), [text, n])
 const card = (page, text) => page.evaluate((text) => [...document.querySelectorAll('.complex-card button')].find((b) => b.textContent.trim() === text).click(), text)
 const readout = (page, n = 0) => page.evaluate((n) => document.querySelectorAll('.complex-strip .read')[n].textContent, n)
+/** 初めの 1 回だけ、画面のスレッドの計算エンジンの準備を待つ（値の所が … の間） */
+const valueReady = (page) => page.waitForFunction(() => ![...document.querySelectorAll('.complex-strip .read')].some((r) => /…$/.test(r.textContent)), null, { timeout: 30000 })
 /** 座標 (x, y)（高さ z）の、画面の上の位置 */
 const screen = (page, x, y, z = 0) =>
   page.evaluate(([x, y, z]) => {
@@ -76,9 +88,9 @@ const mode = async (page, want) => {
   await settle(page)
 }
 
+const ROWS = Object.fromEntries([['式', 'z^2+1'], ['定義', 'g\\left(w\\right)=\\frac{1}{w}'], ['和', '\\sum_{n=1}^{5}\\frac{z^n}{n}'], ['定数', 'f\\left(z\\right)=3+i']])
 const cases = {
-  async 位置(browser) {
-    for (const [name, latex] of [['式', 'z^2+1'], ['定義', 'g\\left(w\\right)=\\frac{1}{w}'], ['和', '\\sum_{n=1}^{5}\\frac{z^n}{n}'], ['定数', 'f\\left(z\\right)=3+i']])
+  ...Object.fromEntries(Object.entries(ROWS).map(([name, latex]) => [`位置（${name}）`, async (browser) => {
       for (const flat of [true, false]) {
         const page = await open(browser)
         await mode(page, flat ? '2D' : '3D')
@@ -86,6 +98,7 @@ const cases = {
         await type(page, 'x^2+y^2+z^2=1')
         await type(page, 'y=x')
         await settle(page, 1500)
+        await steady(page)
         const [at, before] = [await places(page), await shapes(page)]
         const label = `${name}・${flat ? '2D' : '3D'}`
         await strip(page, 'ℂ')
@@ -102,11 +115,32 @@ const cases = {
         const others = Object.keys(before).slice(1)
         check(`${label}: ほかの行の図は同じ`, others.map((k) => during[k]), others.map((k) => before[k]))
         await strip(page, 'ℂ')
-        await settle(page, 1200)
+        await steady(page)
         check(`${label}: もう 1 回で位置も図も元に戻る`, [await places(page), await shapes(page)], [at, before])
         check(`${label}: console の誤り`, page.errors, [])
         await page.context().close()
       }
+  }])),
+  async サンプル(browser) {
+    for (const [name, want] of [['円の像 —', ['ℂ', '写像', '円']], ['零点は谷、', ['ℂ', '高さ', '|f|']]]) {
+      const page = await open(browser)
+      await page.locator('.samples input[type="search"]').fill(name)
+      await page.waitForTimeout(500)
+      await page.locator('.samples button.chip', { hasText: name }).first().evaluate((b) => b.click())
+      await page.waitForSelector('.complex-card', { timeout: 20000 })
+      await settle(page, 2000)
+      check(`${name}: ℂ を押した後の状態で始まる`, await page.evaluate(() => [...document.querySelectorAll('.complex-strip [aria-pressed=true], .complex-card [aria-pressed=true]')].map((b) => b.textContent)), want)
+      await shot(page, `sample-${want[1]}`)
+      const at = await places(page)
+      // スライダー a を端まで動かしても、行の位置は同じ
+      for (const end of ['min', 'max']) {
+        await page.evaluate((end) => { const r = document.querySelector('aside li.item input[type=range]'); r.value = r[end]; r.dispatchEvent(new Event('input', { bubbles: true })) }, end)
+        await settle(page)
+        check(`${name}: a を動かしても位置は同じ`, await places(page), at)
+      }
+      check(`${name}: 誤り`, [await page.locator('aside li.item .error').count(), page.errors], [0, []])
+      await page.context().close()
+    }
   },
   async 点(browser) {
     const page = await open(browser)
@@ -118,8 +152,7 @@ const cases = {
     const at = await places(page)
     let [x, y] = await screen(page, 1, 2)
     await page.mouse.click(x, y)
-    // 初めの 1 回だけ、画面のスレッドの計算エンジンの準備を待つ
-    await page.waitForFunction(() => !/…$/.test(document.querySelector('.complex-strip .read').textContent), null, { timeout: 15000 })
+    await valueReady(page)
     // (1 + 2i)² + 1 = −2 + 4i
     check('点を押すと値', await readout(page), 'z = 1+2i → f(z) = −2+4i')
     await page.mouse.move(x, y)
@@ -177,10 +210,29 @@ const cases = {
     const n = (await page.locator('.complex-strip').count()) - 1
     await strip(page, 'ℂ', n)
     await settle(page)
+    await page.waitForTimeout(1500)
+    const move = async (from, to) => {
+      const [a, b] = [await screen(page, ...from), await screen(page, ...to)]
+      await page.mouse.move(...a)
+      await page.mouse.down()
+      await page.mouse.move(...b, { steps: 5 })
+      await page.waitForTimeout(80)
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+    }
     const [x, y] = await screen(page, 2, 0)
     await page.mouse.click(x, y)
-    await page.waitForTimeout(300)
-    console.log('    ', await readout(page, n))
+    await valueReady(page)
+    await page.waitForTimeout(500)
+    // 2² + (1 + i)
+    check('スライダーを使う式の値', await readout(page, n), 'z = 2 → f(z) = 5+i')
+    await move([2, 0], [1, 1])
+    await move([1, 1], [3, 3])
+    // (3 + 3i)² = 18i
+    check('重なった所では、後から置いたひし形が動く', await readout(page, n), 'z = 3+3i → f(z) = 1+19i')
+    await move([1, 1], [3, 3])
+    await move([3, 3], [4, 0])
+    check('c を後から重ねたら c が動く（点は残り、値だけ変わる）', await readout(page, n), 'z = 3+3i → f(z) = 4+18i')
     await shot(page, 'overlap')
     check('console の誤り', page.errors, [])
     await page.context().close()
@@ -251,8 +303,8 @@ const cases = {
       await strip(page, v)
       await settle(page)
       check(`390: ${v} の位置`, await places(page), at)
-      const box = await page.evaluate(() => { const [c, v] = ['.complex-card', 'main.viewer'].map((s) => document.querySelector(s).getBoundingClientRect()); return [c.left >= v.left, c.right <= v.right, c.top >= v.top, c.bottom <= v.bottom] })
-      check(`390: ${v} の札は図の中`, box, [true, true, true, true])
+      const box = await page.evaluate(() => { const [c, v] = ['.complex-card', 'main.viewer'].map((s) => document.querySelector(s).getBoundingClientRect()); const bar = document.querySelector('button.mode-toggle').getBoundingClientRect(); return [c.left >= v.left, c.right <= v.right, c.top >= bar.bottom, c.bottom <= v.bottom] })
+      check(`390: ${v} の札は図の中（上のボタンに重ならない）`, box, [true, true, true, true])
       await shot(page, file)
     }
     await strip(page, '写像')
