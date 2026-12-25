@@ -102,6 +102,17 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
                 Some(t) => format!("{e}。{t}"),
                 None => e,
             }),
+            (old, false) if open(&old) || matches!(&old, Err(e) if e.contains("ここでは使えません")) => match (conditioned(chain, letter, params), old) {
+                (Some((kind, true)), _) => {
+                    crate::value::remember(Vec::new());
+                    crate::expand::clear_notes();
+                    crate::expand::set_kind(kind);
+                    crate::expand::note_params(&used);
+                    Ok(Plot::Multi(Vec::new()))
+                }
+                (Some((why, false)), Err(e)) => Err(format!("{e}。{why}")),
+                (_, old) => old,
+            },
             (old, _) => old,
         };
     }
@@ -149,6 +160,72 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     out
 }
 
+/// 範囲の下の端が 0 以上か
+fn r_positive(lo: &Option<(crate::exact::term::Term, bool)>) -> bool {
+    lo.as_ref().is_some_and(|(t, _)| t.is_zero() || crate::exact::values::real_sign(t) == Some(1))
+}
+
+/// 決めていない文字 `letter` の入った等式 $\int_0^\infty e^{-st}\cos t\,dt=\frac s{s^2+1}$ が、どの範囲で成り立つか。答えの文と、決まったか
+/// （決まらなければ、分かった所までの文を添える）。片側が積分・級数・極限 1 つで、もう片側が文字の式のときだけ
+fn conditioned(chain: &crate::parser::Chain, letter: &str, params: &Params) -> Option<(String, bool)> {
+    use crate::exact::{diff::subst_checked, term::{pow, sub, Term}, zero_test};
+    let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
+    let limit = |e: &Expr| matches!(e, Expr::Binder { .. }) && eval::endless(e);
+    let (whole, other, swapped) = match (limit(l), limit(r)) {
+        (true, false) if !eval::endless(r) => (l, r, false),
+        (false, true) if !eval::endless(l) => (r, l, true),
+        _ => return None,
+    };
+    let list = of_letter(whole, letter, params)?;
+    let defs = crate::expand::current_defs();
+    let mut c = crate::exact::convert::Converter::new(&defs, params);
+    let g = c.with_letters(&[letter.to_string()], &[], other).ok()?;
+    let shown = |s: &str, v: [String; 2]| {
+        let [a, b] = if swapped { let [a, b] = v; [b, a] } else { v };
+        format!("反例: {letter} = {s}（左 {a}、右 {b}）")
+    };
+    let known: Vec<&cases::Range> = list.iter().filter(|r| matches!(r.state, Some(State::Value(_)))).collect();
+    let mut same = !known.is_empty();
+    for range in &known {
+        let Some(State::Value(f)) = &range.state else { continue };
+        let d = sub(f.clone(), g.clone());
+        // 文字が正の範囲なら、s = r²（r > 0）と置いて根号を開いてからも
+        let opened = || {
+            let r = "#r";
+            let positive = r_positive(&range.lo);
+            let asm = crate::exact::assume::Assumptions::new().with(r, crate::exact::assume::Props::POSITIVE);
+            let u = subst_checked(&d, letter, &pow(Term::Sym(r.into()), Term::int(2))).ok().filter(|_| positive)?;
+            let u = crate::exact::commands::expand(&crate::exact::assume::refine(&u, &asm));
+            (u.is_zero() || zero_test::is_zero(&u, r) == zero_test::Verdict::Zero).then_some(())
+        };
+        if d.is_zero() || zero_test::is_zero(&d, letter) == zero_test::Verdict::Zero || opened().is_some() {
+            continue;
+        }
+        same = false;
+        // 範囲の中の数を入れて、両辺がはっきり違えば偽
+        let ends = [&range.lo, &range.hi].map(|e| e.as_ref().map(|x| &x.0));
+        for v in cases::between(ends[0], ends[1]).ok()? {
+            let (Ok(a), Ok(b)) = (subst_checked(f, letter, &v), subst_checked(&g, letter, &v)) else { continue };
+            if a.is_number() && b.is_number() && super::apart(&sub(a.clone(), b.clone())).is_some() {
+                let place: &Term = &v;
+                return Some((format!("成り立たない（偽）。{}", shown(&super::number(place), [super::number(&a), super::number(&b)])), true));
+            }
+        }
+    }
+    if !same {
+        return Some((told(whole, letter, params)?, false));
+    }
+    let place: Vec<String> = known.iter().map(|r| r.condition(letter)).collect();
+    let rest: Vec<String> = list
+        .iter()
+        .filter(|r| matches!(r.state, Some(State::Infinite(_) | State::Oscillates | State::Cancels)))
+        .map(|r| format!("{} では、積分・和・極限が{}", r.condition(letter), r.state.as_ref().map_or_else(String::new, |s| match s { State::Infinite(true) => " +∞".into(), State::Infinite(false) => " −∞".into(), _ => "決まらない".to_string() })))
+        .collect();
+    let place = place.iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join("、");
+    let head = if place.is_empty() { format!("成り立つ（真）。どの実数 {letter} でも") } else { format!("{place} のとき成り立つ（真）") };
+    Some((std::iter::once(head).chain((!rest.is_empty()).then(|| rest.join("、"))).collect::<Vec<_>>().join("。"), true))
+}
+
 /// 積分・級数・極限を比べる、座標の無い行か（真偽は種類の文が言うので、厳密値の欄で「存在しません」と言わない）
 pub(crate) fn compares(source: &str, params: &Params) -> bool {
     if !HEADS.iter().any(|h| source.contains(h)) {
@@ -185,7 +262,7 @@ fn told(e: &Expr, letter: &str, params: &Params) -> Option<String> {
     if let Some(t) = CASES.with(|c| c.borrow().iter().find(|(k, _)| *k == key).map(|(_, t)| t.clone())) {
         return t;
     }
-    let found = of_letter(e, letter, params).filter(|l| l.len() > 1 || matches!(l.as_slice(), [r] if matches!(r.state, Some(State::Infinite(_) | State::Oscillates)))).map(|l| cases::text(&l, letter));
+    let found = of_letter(e, letter, params).filter(|l| l.len() > 1 || matches!(l.as_slice(), [r] if r.lo.is_some() || matches!(r.state, Some(State::Infinite(_) | State::Oscillates)))).map(|l| cases::text(&l, letter));
     CASES.with(|c| {
         let mut c = c.borrow_mut();
         if c.len() >= KEPT {
@@ -204,7 +281,7 @@ pub(crate) fn of_letter(e: &Expr, letter: &str, params: &Params) -> Option<Vec<c
     let defs = crate::expand::current_defs();
     crate::exact::with_work_limit(CASES_WORK, || {
         let mut r = eval::Reader::new(&defs, params);
-        let l = cases::of_binder(&mut r, e, letter).ok()?;
+        let l = cases::of_binder(&mut r, e, letter).ok().or_else(|| cases::transform(&mut r, e, letter))?;
         (!crate::exact::exhausted()).then_some(l)
     })
     .0
