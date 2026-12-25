@@ -201,7 +201,14 @@ impl Reader<'_> {
                 _ => false,
             }
         }
-        let hard: Vec<&Lit> = clause.iter().filter(|l| !(plain(&l.l, var, self.params) && plain(&l.r, var, self.params))).collect();
+        let (easy, hard): (Vec<&Lit>, Vec<&Lit>) = clause.iter().partition(|l| plain(&l.l, var, self.params) && plain(&l.r, var, self.params));
+        // 多項式の条件（n = 6・0 ≤ x ≤ 1）だけで有界に決まれば、遠くではどれも成り立たない。ほかの条件（約数の和など、重いこともある）は見なくてよい
+        if !easy.is_empty() && !hard.is_empty() {
+            let near = line_set::solve_all(&[easy.into_iter().cloned().collect()], var, self.params, None);
+            if near.complete && near.spans.iter().all(|s| s.lo > -line_set::image::FAR && s.hi < line_set::image::FAR) {
+                return true;
+            }
+        }
         hard.iter().all(|l| {
             [1.0, -1.0].iter().all(|sign| {
                 let ten = Expr::Bin(BinOp::Pow, Box::new(Expr::Num(10.0)), Box::new(Expr::Var(var.into())));

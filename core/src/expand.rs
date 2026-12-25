@@ -1747,6 +1747,7 @@ pub(crate) fn sequence_terms(head: &SequenceHead, from: i64, to: i64, params: &P
     let mut out = Vec::new();
     let mut first_missing = None;
     let mut has_calculated_term = false;
+    let mut undefined = Vec::new();
     for k in indices.into_iter().take(MAX_TERMS) {
         let initial = params.contains_key(&format!("{}{k}", head.name));
         let rule = seq.rules.iter().find(|r| r.index.parameter(k).is_some());
@@ -1766,8 +1767,15 @@ pub(crate) fn sequence_terms(head: &SequenceHead, from: i64, to: i64, params: &P
             Err(e) => return Err(e),
         };
         let Some(value) = x.numeric_value(&e) else { return Ok(None) };
+        if value.re.is_nan() && !initial && x.term_body(&(head.name.clone(), k), &(head.name.clone(), k)).is_ok_and(|b| matches!(b, Expr::Num(v) if v.is_nan())) {
+            undefined.push(k);
+        }
         out.push((k, value));
         has_calculated_term |= !initial;
+    }
+    if !undefined.is_empty() {
+        let var = head.index.var.trim_matches(['{', '}']);
+        add_note(&format!("{var} = {} の項は、0 で割る式になって決まらないので描いていません", index_list(&undefined)));
     }
     if let Some(error) = first_missing {
         if !has_calculated_term {
@@ -2737,9 +2745,58 @@ fn vector_derivative(op: &str, v: &Expr, coords: &[String]) -> Result<Expr, Stri
     })
 }
 
+/// 式の中に、数だけでできた 0 の分母があるか（場合分け・Σ など、使わないかもしれない所の中は見ない）
+fn divides_by_zero(e: &Expr) -> bool {
+    fn number(e: &Expr) -> Option<f64> {
+        Some(match e {
+            Expr::Num(v) => *v,
+            Expr::Neg(a) => -number(a)?,
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (number(a)?, number(b)?);
+                match op {
+                    BinOp::Add => a + b,
+                    BinOp::Sub => a - b,
+                    BinOp::Mul => a * b,
+                    BinOp::Div => a / b,
+                    BinOp::Pow => a.powf(b),
+                }
+            }
+            _ => return None,
+        })
+    }
+    match e {
+        Expr::Bin(BinOp::Div, a, b) => number(b) == Some(0.0) || divides_by_zero(a) || divides_by_zero(b),
+        Expr::Bin(_, a, b) => divides_by_zero(a) || divides_by_zero(b),
+        Expr::Neg(a) => divides_by_zero(a),
+        Expr::Call(f, args) if *f != Func::Piece => args.iter().any(divides_by_zero),
+        _ => false,
+    }
+}
+
+/// 添字の値の並びの文（`0`・`0, 3`。多ければ初めの 3 つと個数）
+fn index_list(ks: &[i64]) -> String {
+    let shown: Vec<String> = ks.iter().take(3).map(i64::to_string).collect();
+    if ks.len() > 3 { format!("{} など {} 個", shown.join(", "), ks.len()) } else { shown.join(", ") }
+}
+
 /// ∇・∇·・∇×・Δ の演算子か
 fn is_vector_operator(e: &Expr) -> bool {
     matches!(e, Expr::Op { op, args } if args.len() == 1 && matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap"))
+}
+
+/// 積 `whole` が、名前だけで書いた場 × 点ごとの値を持つ場の式（座標を使う・∇ や Δ の値。値は `arg`）か。
+/// 関数の値になる式の後ろの組 $\operatorname{mle}(f)(x,y)$・$(f\circ g)(x,y)$ は、引数の当てはめ
+fn field_value(whole: &Expr, arg: &Expr) -> bool {
+    fn by_name(e: &Expr) -> bool {
+        match e {
+            Expr::Var(_) | Expr::Num(_) => true,
+            Expr::Neg(a) => by_name(a),
+            Expr::Bin(_, a, b) => by_name(a) && by_name(b),
+            _ => false,
+        }
+    }
+    let Expr::Bin(BinOp::Mul, l, r) = whole else { return false };
+    by_name(l) && (is_vector_operator(r) || !matches!(arg, Expr::Tuple(_)) && ["x", "y", "z"].iter().any(|v| arg.uses_var(v)))
 }
 
 fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
@@ -3510,6 +3567,8 @@ impl<'a> Expander<'a> {
                             return Err(format!("{name} の右辺の関数に、引数を (x, y) のように書いてください（左辺の引数の順と、座標の順が違うため）"));
                         }
                     }
+                    // h(x, y, z) = f + 2g・m(x, y) = fg: 名前だけで書いた場の、同じ点での値（座標の順に並んだ引数だけ）
+                    Val::Fn { arity, body } if (2..=3).contains(&arity) && args.iter().map(String::as_str).eq(["x", "y", "z"][..arity].iter().copied()) => Val::Fn { arity, body },
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
@@ -4565,7 +4624,9 @@ impl<'a> Expander<'a> {
                 return Err(missing(i64::from(root.0 == *name && root.1 > 0 && rule.index.step.unsigned_abs() == 1)));
             }
         }
-        Ok(rule.body.substitute(&|v| (v == rule.index.var).then_some(Expr::Num(n as f64))))
+        let body = rule.body.substitute(&|v| (v == rule.index.var).then_some(Expr::Num(n as f64)));
+        // 0 で割る番号の項は決まらない。∞ として計算を続けると、$(1+\frac1m)^m$ の m = 0 が ∞⁰ = 1、$e^{-1/m}$ が 0 と、値があるように見える
+        Ok(if divides_by_zero(&body) { Expr::Num(f64::NAN) } else { body })
     }
 
     /// 成分が全部実数の組・行列なら、成分を数にしたもの
@@ -6651,6 +6712,9 @@ impl<'a> Expander<'a> {
             if let Some(v) = self.pointwise_integral(var, &lo, &hi, body)? {
                 return Ok(v);
             }
+            if let Some(v) = self.mended_integral(var, &lo, &hi, body)? {
+                return Ok(v);
+            }
             if let Some(v) = self.jump_split_integral(var, &lo, &hi, body)? {
                 return Ok(v);
             }
@@ -6959,6 +7023,44 @@ impl<'a> Expander<'a> {
         let local = fresh_local(&[lo, hi, &g], "#int");
         let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
         add_note("折れ目・跳びのある積分は、点ごとに折れ目を探して分けた近似です。折れ目の数や誤差を確かめられない点は、値を出さずに描きません");
+        Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
+    }
+
+    /// 端の片方が数で、もう片方が 1 つの座標の式の積分のうち、中身に取り除ける穴があるもの（[`crate::pointwise::mend`]）と、数の端で中身が
+    /// 積分できる大きさで値を失うもの（$\ln t$ の 0）を、点ごとに積む節にする。決まった点の和では、端の重なる x（値は 0）と、
+    /// 和の点が穴に乗る x が白丸になった。中身がほかの座標を使う・積分できない極が範囲にあるなら None（今までの道）
+    fn mended_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        if self.contour_piece.is_some() || self.probing_limit || self.limit_sample_depth > 0 || lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+            return Ok(None);
+        }
+        let Ok(g) = self.scalar(body) else { return Ok(None) };
+        let mut used = Vec::new();
+        [lo, hi].iter().for_each(|e| e.collect_vars(&mut used));
+        used.retain(|v| !self.params.contains_key(v.as_str()));
+        used.sort();
+        used.dedup();
+        let Ok(f) = crate::eval::Program::compile_with(&g, &[var], self.params) else { return Ok(None) };
+        if used.len() != 1 || used[0].strip_prefix('#').is_some_and(|k| !k.chars().all(|c| c.is_ascii_digit())) || !crate::eval::real_expression(&g, self.params) {
+            return Ok(None);
+        }
+        let ends: Vec<f64> = [lo, hi].iter().filter_map(|e| self.constant_value(e)).filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re).collect();
+        let mended = crate::pointwise::mend::mend(&g, var, &ends, self.params);
+        let lost = |x: &f64| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            f.eval_batch(&[&[*x]], &mut out);
+            !crate::eval::as_real(out[0]).is_finite()
+        };
+        if mended.is_none() && !ends.iter().any(lost) {
+            return Ok(None);
+        }
+        self.end_checks(var, lo, hi, body)?;
+        if !self.interior_poles(var, lo, hi, body).is_empty() {
+            return Ok(None);
+        }
+        let g = mended.unwrap_or(g);
+        let local = fresh_local(&[lo, hi, &g], "#int");
+        let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
+        add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
         Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
     }
 
@@ -10396,6 +10498,9 @@ impl<'a> Expander<'a> {
         if vars.len() > 3 {
             return Err("領域の積分は 3 重までにしてください".into());
         }
+        if let Some(e) = self.complex_region(&vars, args)? {
+            return Ok(e);
+        }
         // 条件を「左 関係 右」の組に分ける（関係は '<' か '≤'。'>'・'≥' は左右を入れ替える）
         let pairs = self.condition_pairs(&vars, &args[1..args.len() - 1])?;
         // 順番（外側から内側）ごとに、範囲に使える組を内側の変数から順に割り当てる
@@ -10505,6 +10610,30 @@ impl<'a> Expander<'a> {
         let mut bounds = bounds;
         self.narrow_outer(&order, &mut bounds);
         self.nested_integral(&order, &bounds, f)
+    }
+
+    /// 中身の値が複素数の、領域の上の積分 $\int_D(u+iv)\,dA=\int_Du\,dA+i\int_Dv\,dA$。適応型の積分は実数の中身だけなので、分けないと
+    /// 計算の回数を使い切ってから、置いた点の和（近似。1〜3 秒）になった。中身が i を使わない・ほかの座標を使うなら None
+    fn complex_region(&mut self, vars: &[String], args: &[Expr]) -> Result<Option<Expr>, String> {
+        let Some((body, ranges)) = args.split_last() else { return Ok(None) };
+        self.int_depth += vars.len();
+        let scalar = self.scalar(body).ok();
+        self.int_depth -= vars.len();
+        let Some(g) = scalar else { return Ok(None) };
+        let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let split = matches!(g, Expr::Call(Func::Re | Func::Im, _));
+        if split || !crate::parser::uses_i(&g) || crate::eval::Program::compile_with(&g, &names, self.params).is_err() {
+            return Ok(None);
+        }
+        let mut part = |f: Func| {
+            let args: Vec<Expr> = ranges.iter().cloned().chain([Expr::Call(f, vec![g.clone()])]).collect();
+            self.region_integral(&args)
+        };
+        let (re, im) = (part(Func::Re)?, part(Func::Im)?);
+        Ok(Some(match im {
+            Expr::Num(v) if v == 0.0 => re,
+            im => crate::diff::add(re, crate::diff::mul(im, Expr::Const(crate::parser::Constant::I))),
+        }))
     }
 
     /// 限りなく広がるかもしれない領域の積分。`nested` は、外側の端を ±∞ にした累次積分。
@@ -12212,6 +12341,11 @@ impl<'a> Expander<'a> {
                 Some(v) => Val::S(v),
                 None => Val::S(mk(a, b)),
             },
+            // 名前だけで書いた場 f に、場の式を掛ける（$f\,\Delta g$・$f\,\nabla g$。引数 1 個の関数なら、今までどおり f x の当てはめ）
+            (Val::Fn { arity: arity @ 2..=3, body }, Val::S(arg)) if op == BinOp::Mul && field_value(whole, &arg) => {
+                let f = apply_body(&body, &["x", "y", "z"][..arity].iter().map(|v| Expr::Var((*v).into())).collect::<Vec<_>>());
+                return self.bin(op, Val::S(f), Val::S(arg), whole);
+            }
             (Val::Fn { arity, body }, Val::S(arg)) if op == BinOp::Mul => {
                 Val::S(self.apply("この関数", arity, &body, vec![arg])?)
             }

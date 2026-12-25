@@ -12,6 +12,22 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 const hidden = { visible: false }
 
 export const SAMPLES: ViewSamples = {
+  数学の記法: [
+    {
+      label: '穴のあいた波でも、広さは 0 から測れる — sin t / t は t = 0 で 0 ÷ 0。それでも 0 から x までの広さ（赤）は、とぎれずに 0 から始まる。a を ▶ で右へ動かすと、波を越えるたびに増えて減って、π/2 に落ち着く',
+      flat: true,
+      play: 'a',
+      view: { dims: 3, half: 8, xy: [-7, 13, -2.6, 2.8] },
+      items: [
+        { latex: 'a=3', param: 'a', options: slider(0, 12, 0.1) },
+        { latex: R`y=\frac{\sin x}{x}`, options: { color: BLUE } },
+        { latex: R`\int_0^a\frac{\sin t}{t}\,dt`, options: { color: BLUE } },
+        { latex: R`S\left(x\right)=\int_0^x\frac{\sin t}{t}\,dt`, options: { color: RED } },
+        { latex: R`\left(a,S\left(a\right)\right)`, options: { color: BLACK } },
+        { latex: R`y=\frac{\pi}{2}`, options: { color: GREEN, opacity: 0.5 } },
+      ],
+    },
+  ],
   積分定理: [
     {
       label: '外の輪から、内の輪を 2 回引く — 向きのついた輪どうしを足し引きした K に沿って回る。▶ で内の輪の広さ b を増やすと、b = 2 で合計がちょうど 0 になる',

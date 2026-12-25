@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
-  import { isValueText } from './lib/valueRow'
+  import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -3657,8 +3657,6 @@
     return out
   }
 
-  /** 2D で塗らない定数の面 `z = 1` の種類の文。数の値だけの行（測度・定積分など）では「数の値」と書く */
-  const CONSTANT_KIND = /^\S+ = 定数（2D では塗らない）/
   /** まだ計算の終わっていないパラメータの行を待っている式（誤りを出さずに待っている。番号） */
   const awaitingParam = new Set<number>()
   /** 古い誤りの返事を、出さずに頼み直した回数（続けて何回か。lib/staleReply.ts。番号 → 回数） */
@@ -5247,7 +5245,6 @@
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
     // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない（分野ごとの見方の絵だけの行も）
-    const valueOnly = !!res.value && CONSTANT_KIND.test(res.kind) && !/^\s*\w+\s*=/.test(source)
     const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source) || res.mesh.scene?.over === false
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
@@ -5273,7 +5270,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [valueOnly ? res.kind.replace(CONSTANT_KIND, '数の値') : res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [shownKind(res.kind, source, !!res.value), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)

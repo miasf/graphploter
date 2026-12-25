@@ -10016,11 +10016,95 @@ export function latexToSetText(latex: string): string {
 /** 広い空きの前後にあれば、つなぐ言葉のある文（条件を足した行でない） */
 const JOINING = /\\(?:forall|exists|nexists|iff|implies|impliedby|Rightarrow|Leftarrow|Leftrightarrow|Longrightarrow|Longleftrightarrow|to|land|lor|wedge|vee|lnot|neg|mid|text|mathrm|operatorname|begin|because|therefore|coloneqq|equiv|sim|simeq|approx|cong)(?![A-Za-z])|:/
 
+/** 合同式 1 つだけの文（≡ が 1 つで、`\pmod` で終わる） */
+const CONGRUENCE = /^(?:(?!\\equiv(?![A-Za-z])|\\p?mod(?![A-Za-z]))[^=<>])*\\equiv(?![A-Za-z])(?:(?!\\equiv(?![A-Za-z])|\\pmod(?![A-Za-z]))[^=<>])*\\pmod\s*(?:\{[^{}]*\}|[^\s{}\\])(?:\s|\\right\)|\))*$/
+
+/**
+ * 集合の波括弧の中の、空きだけで離した条件・元を、カンマの並びに: `\{x\mid x>0\quad x<3\}` → `\{x\mid x>0,x<3\}`・`\{1\quad2\}` → `\{1,2\}`。
+ * 前は空きを読み飛ばして `0x<3`（掛け算）とつないでいた。狭い空き `\ `・`\,` は積（`2\,x`）にも使うので、つなぐと不等号の向きが
+ * 食い違う（`x>0\ x<3`）ときだけ
+ */
+function spacedInSets(latex: string): string {
+  if (!/\\(?:\{|lbrace(?![A-Za-z]))/.test(latex) || !/\\(?:q?quad(?![A-Za-z])|[ ,;:])/.test(latex)) return latex
+  const inner = /(\\(?:\{|lbrace(?![A-Za-z])))((?:(?!\\(?:[{}]|[lr]brace(?![A-Za-z])))[\s\S])*)(\\left|\\right)?(\\(?:\}|rbrace(?![A-Za-z])))/g
+  // 内側の集合から。書き換えた波括弧は、外側を見る間だけ別の字にする
+  const kept: string[] = []
+  let out = latex
+  for (let before = ''; before !== out; ) {
+    before = out
+    out = out.replace(inner, (_, open: string, body: string, size: string | undefined, close: string) => {
+      kept.push(open + commaForSpaces(body) + (size ?? '') + close)
+      return `\uE000${kept.length - 1}\uE001`
+    })
+  }
+  for (let before = ''; before !== out; ) {
+    before = out
+    out = out.replace(/\uE000(\d+)\uE001/g, (_, k: string) => kept[Number(k)])
+  }
+  return out
+}
+
+function commaForSpaces(body: string): string {
+  const bar = /\\(?:mid|vert|colon)(?![A-Za-z])|(?<!\\(?:left|right|big[lrm]?|Big[lrm]?)\s*)[|:∣]/.exec(body)
+  const head = bar ? body.slice(0, bar.index + bar[0].length) : ''
+  const rest = body.slice(head.length)
+  const gap = /(?:\s|\\[,;: ])*\\q?quad(?![A-Za-z])(?:\s|\\[,;: ]|\\q?quad(?![A-Za-z]))*|\s*\\[,;: ](?:\s|\\[,;: ])*/g
+  /** 括弧の外の関係の字（無ければ空）。1 つの文にならないものは null */
+  const signs = (part: string): string[] | null => {
+    if (part.trim() === '' || JOINING.test(CONGRUENCE.test(part) ? part.replace('\\equiv', '=') : part)) return null
+    try {
+      const all = tokenize(part)
+      let depth = 0
+      for (const t of all) {
+        depth += t === '{' || t === '(' || t === '[' || t === '\\{' ? 1 : t === '}' || t === ')' || t === ']' || t === '\\}' ? -1 : 0
+        if (depth < 0) return null
+      }
+      const items = all.filter((t) => !isSpaceTok(t))
+      const isSign = (t: Token) => isRelationTok(t) || t === '\\in' || t === '\\notin' || t === '\\equiv'
+      const edge = (t: Token) => isSign(t) || /^(?:[,;+\-*/|∣]|\\(?:cdot|times|cup|cap|setminus|pm|mp|pmod|mid|div))$/.test(t)
+      if (depth !== 0 || edge(items[0]) || edge(items[items.length - 1])) return null
+      return topTokens(all).filter(isSign)
+    } catch {
+      return null
+    }
+  }
+  const up = (t: string) => /^(?:<|\\(?:lt|le|leq|leqq|leqslant))$/.test(t)
+  const down = (t: string) => /^(?:>|\\(?:gt|ge|geq|geqq|geqslant))$/.test(t)
+  let out = ''
+  let from = 0
+  const gaps = [...rest.matchAll(gap)]
+  for (const [k, g] of gaps.entries()) {
+    // 前の区切り（カンマか、直した空き）から、次の広い空きかカンマまで
+    const left = rest.slice(from, g.index)
+    const after = rest.slice(g.index + g[0].length)
+    const next = gaps.slice(k + 1).find((h) => /quad/.test(h[0]))
+    const right = after.slice(0, next ? next.index - g.index - g[0].length : undefined)
+    const [a, b] = [signs(lastPart(left)), signs(firstPart(right))]
+    let split = false
+    if (a && b) {
+      const wide = /quad/.test(g[0])
+      if (bar) split = a.length > 0 && b.length > 0 && (wide || (a.some(down) && b.some(up)) || (a.some(up) && b.some(down)))
+      else split = wide && a.length === 0 && b.length === 0
+    }
+    if (split) {
+      out += left + ','
+      from = g.index + g[0].length
+    }
+  }
+  return head + out + rest.slice(from)
+}
+
+/** 括弧の外の最後の（最初の）カンマで分けた、終わりの（始めの）かたまり */
+const commaParts = (s: string) => splitOutside(s, (t) => t === ',') ?? [s]
+const lastPart = (s: string) => commaParts(s).slice(-1)[0]
+const firstPart = (s: string) => commaParts(s)[0]
+
 /**
  * 広い空き `\quad` だけで離した 2 つの関係 `x^2+y^2=1\quad x>0`・`x=1\quad y=2`・`f(x)=x^2\quad x\ge0` を、条件の丸括弧か、並びのカンマに。
  * 前は空きを読み飛ばして `1x>0`（掛け算）とつなぎ、だまって別の図を描いた。`\text{for }x>0` の英語・日本語のつなぎも同じ
  */
-function spacedCondition(latex: string): string {
+function spacedCondition(row: string): string {
+  const latex = spacedInSets(row)
   const gaps = [...latex.matchAll(/(?:\s|\\[,;: ])*(?:\\q?quad(?![A-Za-z])(?:\s|\\[,;: ]|\\q?quad(?![A-Za-z]))*)(?:\\text\s*\{\s*(?:for|if|when|where|with|ただし)\s*\}\s*)?|\s*\\text\s*\{\s*(?:for|if|when|where|with|ただし)\s*\}\s*/g)]
   if (gaps.length === 0) return latex
   const parts: string[] = []
@@ -10033,7 +10117,10 @@ function spacedCondition(latex: string): string {
   // 丸括弧の条件 (x>0) も、括弧を外して並べる
   for (const [k, p] of parts.entries()) if (k > 0) parts[k] = p.replace(/^\s*(?:\\left)?\(([^()]*)\)\s*$/, (_, inner: string) => inner.replace(/\\right$/, ''))
   const relation = (part: string) => {
-    if (part.trim() === '' || JOINING.test(part)) return null
+    // 合同式 a\equiv b\pmod n は、それだけで 1 つの等式
+    const congruent = CONGRUENCE.test(part)
+    if (part.trim() === '' || JOINING.test(congruent ? part.replace('\\equiv', '=') : part)) return null
+    if (congruent) return { equal: true, congruent }
     try {
       const all = tokenize(part)
       let depth = 0
@@ -10047,13 +10134,15 @@ function spacedCondition(latex: string): string {
       const edge = (t: Token | undefined) => t === undefined || t === ',' || isRelationTok(t) || t === '\\in' || t === '\\notin' || t === '+' || t === '\\cdot' || t === '\\times'
       // 括弧だけの条件 (x≥0) は、今までの道
       if (depth !== 0 || rels.length === 0 || edge(ends[0]) || edge(ends[ends.length - 1])) return null
-      return { equal: rels.includes('=') }
+      return { equal: rels.includes('='), congruent }
     } catch {
       return null
     }
   }
   const read = parts.map(relation)
   if (read.some((r) => r === null)) return latex
+  // 合同式のある行は、全部が成り立つかの文（カンマの並びは、連立方程式と読む）
+  if (read.some((r) => r!.congruent)) return parts.join('\\land ')
   // 後ろの等式はカンマの並び、不等号・∈ は 1 つの丸括弧にまとめる
   const listed = parts.filter((_, k) => k === 0 || read[k]!.equal)
   const conds = parts.filter((_, k) => k > 0 && !read[k]!.equal)

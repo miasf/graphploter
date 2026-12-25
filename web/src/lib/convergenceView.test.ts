@@ -34,7 +34,18 @@ for (const [latex, kind, want] of [
   ['x^2+y^2=1', '陰関数の曲線', false],
   ['z=x+y', 'z = f(x, y)', false],
   [R`S=\left\{1,2\right\}`, 'S の定義（2 個の点）', false],
+  // 真か偽かの文・標本で描いた値や道・無い極限（近づく先の値が無い）
+  [R`\int_1^{\infty}\frac1{x^2}\,dx=1`, '成り立つ（真）', false],
+  [R`\int_0^1x\,dx=1`, '成り立たない（偽）（左 1/2、右 1）', false],
+  [R`\int_0^T2W_t\,dW_t`, '伊藤積分の値 −1.235（標本 1 本目）', false],
+  [R`\int_0^tW_s\,dW_s`, '時刻 t までの積分の道（t = 0〜8.6）', false],
+  [R`y=\frac{X}{2}x`, 'y = f(x)（標本 100 個の曲線）', false],
+  [R`\lim_{x\to0}\frac1x`, '極限なし（左右で違う）', false],
+  [R`\lambda\left(\left\{\frac1k\mid k\in\mathbb{N}\right\}\right)`, NUMBER, false],
+  [R`\ln\frac{\delta}{2}`, NUMBER, true],
 ] as const) check(latex, isApproximation(row(latex, kind)), want)
+check('乱数の曲線（種類の文が関数と同じ）', isApproximation({ ...row(R`y=\frac{X}{2}x`, 'y = f(x)'), scene: { feature: 'random' } } as unknown as Parameters<typeof isApproximation>[0]), false)
+check('同じ形で乱数の無い曲線', isApproximation(row(R`y=\frac{a}{2}x`, 'y = f(x)')), true)
 check('入れた後は、いつも出す', isApproximation(row('y=x^2', 'y = f(x)', { err: true })), true)
 check('決まりを選べる行', [R`\int_0^1x^2dx`, R`I=\int_0^1x^2dx`, 'a_n=n'].map((latex) => hasRules({ latex, kind: '' })), [true, true, false])
 

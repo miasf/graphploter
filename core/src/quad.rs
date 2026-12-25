@@ -50,11 +50,16 @@ pub struct Budget {
     /// 有限の端の近くで激しく振動する有界な中身を、区間に分けても置き換え（∞ までの積分）でも求められなかった
     /// （$\int_0^{10^4} \sin x^2\,dx$。振動の回数が多すぎる。値は意味の無い数になる。#260）
     pub unresolved: Cell<bool>,
+    /// これより小さい誤差は、丸めの程度とみなす（入れ子の積分の外側。内側の値が打ち消し合って 0 の端数だけになると、相対誤差は
+    /// いつまでも目標に届かない。`region.rs` が、内側の中身の大きさから決める。ふだんは 0）
+    pub floor: Cell<f64>,
+    /// 直前に終えた有限の区間の積分の、小区間ごとの値の絶対値の和（$\int\lvert f\rvert$ の見積もり）
+    pub size: Cell<f64>,
 }
 
 impl Budget {
     pub fn new(evals: u64) -> Budget {
-        Budget { left: Cell::new(evals), rough: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false), unresolved: Cell::new(false) }
+        Budget { left: Cell::new(evals), rough: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false), unresolved: Cell::new(false), floor: Cell::new(0.0), size: Cell::new(0.0) }
     }
 
     /// n 回分を使う。足りなければ false
@@ -212,7 +217,8 @@ fn finite(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budge
             (total, err, size) = sums(&panels);
         }
         // 丸めの誤差だけが残っていれば、それ以上分けても良くならない（1 区間の見積もりの下限は 50ε∫|f|）
-        if err <= tol.rel * total.abs() || err <= (200.0 * f64::EPSILON * size).max(f64::MIN_POSITIVE) {
+        budget.size.set(size);
+        if err <= tol.rel * total.abs() || err <= (200.0 * f64::EPSILON * size).max(f64::MIN_POSITIVE).max(budget.floor.get()) {
             return sums(&panels).0;
         }
         // 誤差のいちばん大きい区間を 2 つに分ける

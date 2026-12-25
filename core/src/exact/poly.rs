@@ -258,10 +258,22 @@ pub fn rational_roots(p: &Poly, budget: &Budget) -> Result<Vec<Rat>, TimeUp> {
     let an = num::as_int(&g.lc()).unwrap();
     let ps = divisors(&a0, budget)?;
     let qs = divisors(&an, budget)?;
-    for pp in &ps {
-        for qq in &qs {
+    // 候補 ±p/q は係数の桁が多いと何百万個にもなり（$c=-1.0999999999999999$ の $g(g(x))=x$ で 70 秒かかった）、分数のまま代入すると重い。
+    // 先に倍精度で代入し、項の大きさの和の 10⁻⁹ 倍より大きければ根でない（丸めの誤差はこれよりずっと小さい）。0 に近い候補だけを分数で確かめる
+    let float = |v: &Int| Rat::from(v.clone()).to_f64().value();
+    let coef: Vec<f64> = g.0.iter().map(|c| c.to_f64().value()).collect();
+    let far = |r: f64| {
+        let (value, size) = coef.iter().rev().fold((0.0, 0.0), |(v, s): (f64, f64), c| (v * r + c, s * r.abs() + c.abs()));
+        size.is_finite() && value.abs() > 1e-9 * size
+    };
+    let (pf, qf): (Vec<f64>, Vec<f64>) = (ps.iter().map(float).collect(), qs.iter().map(float).collect());
+    for (pp, pf) in ps.iter().zip(&pf) {
+        for (qq, qf) in qs.iter().zip(&qf) {
             budget.charge(1)?;
             for s in [1i64, -1] {
+                if far(s as f64 * (pf / qf)) {
+                    continue;
+                }
                 let r = Rat::from_parts_signed(pp.clone() * Int::from(s), qq.clone());
                 if !roots.contains(&r) && g.eval(&r).is_zero() {
                     roots.push(r);

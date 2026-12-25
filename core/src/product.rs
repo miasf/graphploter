@@ -661,12 +661,51 @@ pub(crate) struct PointProduct {
     params: Params,
     /// 座標を記号のまま求めた項の極限が 1 か（[`PointProduct::limit_is_one`]。初めて要るときに 1 回だけ）
     symbolic: std::sync::OnceLock<Option<bool>>,
+    /// 項が $(1 + c\,r^k)^n$ の形（$1 - x^k$・$\frac{1}{1 - ax^k}$）なら、n と $h = c\,r^k$ の命令列（[`PointProduct::geometric`]）
+    geometric: Option<(f64, Program)>,
+}
+
+/// 項が $(1 + h)^n$ で、$h = c\,r^k$（c・r は添字 `k` によらない）なら、n と h の式
+fn geometric_term(e: &Expr, k: &str) -> Option<(f64, Expr)> {
+    use crate::parser::BinOp::{Add, Div, Mul, Pow, Sub};
+    fn linear(e: &Expr, k: &str) -> bool {
+        match e {
+            Expr::Var(v) => v == k,
+            Expr::Bin(Add | Sub, a, b) => (linear(a, k) && !b.uses_var(k)) || (!a.uses_var(k) && linear(b, k)),
+            Expr::Bin(Mul, a, b) => (linear(a, k) && !b.uses_var(k)) || (!a.uses_var(k) && linear(b, k)),
+            _ => false,
+        }
+    }
+    fn power(e: &Expr, k: &str) -> bool {
+        match e {
+            Expr::Neg(a) => power(a, k),
+            Expr::Bin(Mul, a, b) => (power(a, k) && !b.uses_var(k)) || (!a.uses_var(k) && power(b, k)),
+            Expr::Bin(Div, a, b) => power(a, k) && !b.uses_var(k),
+            Expr::Bin(Pow, r, n) => !r.uses_var(k) && linear(n, k),
+            _ => false,
+        }
+    }
+    let one = |e: &Expr| matches!(e, Expr::Num(v) if *v == 1.0);
+    match e {
+        Expr::Bin(Div, a, b) if one(a) => geometric_term(b, k).map(|(n, h)| (-n, h)),
+        Expr::Bin(Pow, a, n) => match **n {
+            Expr::Num(m) if m != 0.0 && m.fract() == 0.0 => geometric_term(a, k).map(|(n, h)| (n * m, h)),
+            _ => None,
+        },
+        Expr::Bin(Sub, a, h) if one(a) && power(h, k) => Some((1.0, Expr::Neg(h.clone()))),
+        Expr::Bin(Add, a, h) if one(a) && power(h, k) => Some((1.0, (**h).clone())),
+        Expr::Bin(Add, h, a) if one(a) && power(h, k) => Some((1.0, (**h).clone())),
+        _ => None,
+    }
 }
 
 impl PointProduct {
     /// `value`・`log` は [座標…, 添字] の命令列、`term` は項の式
     pub(crate) fn new(a: i64, value: Program, log: Log, term: Expr, index: &str, coords: &[&str], params: &Params) -> PointProduct {
+        let names: Vec<&str> = coords.iter().copied().chain([index]).collect();
+        let geometric = geometric_term(&term, index).and_then(|(n, h)| Some((n, Program::compile_with(&h, &names, params).ok()?)));
         PointProduct {
+            geometric,
             a,
             value,
             log,
@@ -681,9 +720,61 @@ impl PointProduct {
     /// 座標の値 `at` の点の積。初めの項に値にならない項があっても、遠くの項が全部 1 から離れていれば（[`far_from_one`]。[`product_to_infinity`] の 1）、
     /// 項が 1 に近づかない点になる（$\prod(1 + x^k)$ の $\lvert x\rvert > 1$ は $x^k$ があふれて ∞ になるが、本当の理由は項が ∞ に向かうこと）
     pub(crate) fn outcome(&self, at: &[f64]) -> ProdOutcome {
+        if let Some(o) = self.geometric(at) {
+            return o;
+        }
         let term = Term { value: &self.value, log: self.log.clone(), at };
         let mut limit_is_one = || self.limit_is_one(&term);
         product_to_infinity(&term, self.a, &self.index, &mut limit_is_one)
+    }
+
+    /// $\prod(1 + h_k)^n$、$h_k = c\,r^k$、$\lvert r\rvert < 1$ の点の値: $\lvert h\rvert > 0.1$ の項はそのまま、残りは
+    /// $\sum_{j\ge0}\ln(1 + hr^j) = \sum_{m\ge1}\frac{(-1)^{m+1}h^m}{m(1 - r^m)}$ で足す。$r \to \pm1$ では何万項も要り、
+    /// $\frac{1}{(x;x)_\infty}$ の曲線が 1 本 68 秒かかった（極のそばに点が集まる）。値があふれる・0 に丸まると決まった所で止める。
+    /// 0 の項・収束しない点・1 から離れた項が多すぎる点は None（[`product_to_infinity`] の道で、理由も決める）
+    fn geometric(&self, at: &[f64]) -> Option<ProdOutcome> {
+        const CHUNK: i64 = 128;
+        const MOST: i64 = 1 << 17;
+        let (n, h) = self.geometric.as_ref()?;
+        let value = |value: f64| Some(ProdOutcome::Value { value: C64::new(value, 0.0), note: None });
+        let mut ratio = f64::NAN;
+        let (mut sum, mut negatives) = (crate::accurate::Sum::default(), 0usize);
+        for from in (self.a..self.a + MOST).step_by(CHUNK as usize) {
+            let hs = complex_at(h, at, &(0..CHUNK).map(|j| (from + j) as f64).collect::<Vec<_>>());
+            if from == self.a {
+                ratio = hs[1].re / hs[0].re;
+            }
+            if hs.iter().any(|h| h.im != 0.0 || !h.re.is_finite()) || !(ratio.abs() < 1.0) || ratio == 0.0 {
+                return None;
+            }
+            for h in hs.iter().map(|h| h.re) {
+                if h.abs() <= 0.1 {
+                    let (mut hm, mut rm) = (1.0, 1.0);
+                    for m in 1..=18 {
+                        (hm, rm) = (-hm * h, rm * ratio);
+                        sum.add(-hm / (f64::from(m) * (1.0 - rm)));
+                    }
+                    let v = (n * sum.value()).exp();
+                    if !v.is_finite() {
+                        return Some(ProdOutcome::TooLarge);
+                    }
+                    return value(if negatives % 2 == 1 && n % 2.0 != 0.0 { -v } else { v });
+                }
+                if h == -1.0 {
+                    return None;
+                }
+                negatives += usize::from(h < -1.0);
+                sum.add(ln_one_plus(h));
+            }
+            // 残りの項は |h| < 1。r > 0 なら対数の符号はずっと h と同じ。r < 0 なら、負の h から 2 つずつの和はどれも負なので、
+            // 残りの和は ln 2 より小さい
+            let last = hs[hs.len() - 1].re;
+            let (so_far, falls) = (sum.value(), ratio < 0.0 || last < 0.0);
+            if last.abs() < 1.0 && so_far.abs() > 800.0 && (so_far < 0.0) == falls {
+                return if n * so_far > 0.0 { Some(ProdOutcome::TooLarge) } else { value(0.0) };
+            }
+        }
+        None
     }
 
     /// 遠くの 6 点の添字
