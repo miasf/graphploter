@@ -78,13 +78,14 @@ pub(crate) fn attach(row: &Row, s: &mut Scene, space: &Space, name: Option<&str>
         }
         return false;
     }
-    properties(s, space);
     let steps = row.settings.text("draw").map_or(!space.points.is_empty(), |d| d == "steps");
     if space.names.len() > MOST {
+        properties(s, space);
         return false;
     }
     s.actions.push(if steps { action("囲みの図にする", Act::Set("draw".into(), "sets".into())) } else { action("最小の開近傍の段の図にする", Act::Set("draw".into(), "steps".into())) });
     if !steps {
+        properties(s, space);
         return false;
     }
     let base = value_of("A").ok().and_then(|a| space.code(&a).ok());
@@ -93,12 +94,13 @@ pub(crate) fn attach(row: &Row, s: &mut Scene, space: &Space, name: Option<&str>
     }
     let flips = row.settings.text("topflip").unwrap_or("").split_whitespace().filter_map(|t| t.parse::<usize>().ok()).filter(|k| *k < space.names.len()).fold(0u64, |c, k| c ^ 1 << k);
     let a = base.unwrap_or(0) ^ flips;
-    if row.draw {
-        steps_figure(s, space, a);
-    }
     let of = |op: Op| space.tell(space.apply(op, a));
     s.note(format!("A = {}（図の点を押すと、出し入れ）", space.tell(a)));
     s.note(format!("閉包 {}・内部 {}・境界 {}・外部 {}・導集合 {}", of(Op::Closure), of(Op::Interior), of(Op::Boundary), of(Op::Exterior), of(Op::Derived)));
+    if row.draw {
+        steps_figure(s, space, a);
+    }
+    properties(s, space);
     if let Some(t) = name.filter(|n| !n.is_empty()) {
         s.actions.push(action("この A の閉包の行を足す", Act::AddRows(vec![format!(r"\operatorname{{cl}}_{{{}}}\left({}\right)", super::latex_of(t), space.latex(a))])));
     }
@@ -141,8 +143,8 @@ fn properties(s: &mut Scene, space: &Space) {
     s.note(format!("○ コンパクト（開集合が {} 個しか無いので、どの開被覆も有限個）", space.sets.len()));
 }
 
-/// 段の図の点の場所と、同じ最小の開近傍を持つ点の組
-fn levels(space: &Space) -> (Vec<P>, Vec<Vec<usize>>) {
+/// 段の図の点の場所と、同じ最小の開近傍を持つ点の組と、名前を点からずらす向き
+fn levels(space: &Space) -> (Vec<P>, Vec<Vec<usize>>, Vec<P>) {
     let near = space.near();
     let n = near.len();
     let mut groups: Vec<Vec<usize>> = Vec::new();
@@ -160,6 +162,8 @@ fn levels(space: &Space) -> (Vec<P>, Vec<Vec<usize>>) {
         level[b] = order[..i].iter().filter(|a| below(**a, b)).map(|a| level[*a] + 1).max().unwrap_or(0);
     }
     let top = level.iter().max().copied().unwrap_or(0);
+    // 名前は、線の来ない側に: いちばん下の段は下、いちばん上の段は上、間の段は右
+    let mut names = vec![[0.0; 2]; n];
     let mut at = vec![[0.0; 2]; n];
     for l in 0..=top {
         let line: Vec<usize> = (0..groups.len()).filter(|g| level[*g] == l).collect();
@@ -168,12 +172,13 @@ fn levels(space: &Space) -> (Vec<P>, Vec<Vec<usize>>) {
         for g in line {
             for k in &groups[g] {
                 at[*k] = [x + 0.7, (l as f64 - top as f64 / 2.0) * 1.5];
+                names[*k] = if l == 0 { [0.0, -0.36] } else if l == top { [0.0, 0.36] } else { [0.56, 0.0] };
                 x += 1.4;
             }
             x += 0.3;
         }
     }
-    (at, groups)
+    (at, groups, names)
 }
 
 /// 線の両端を、点から少し離す
@@ -189,7 +194,7 @@ fn ring(p: P, r: f64) -> Vec<P> {
 
 fn steps_figure(s: &mut Scene, space: &Space, a: u64) {
     let near = space.near();
-    let (at, groups) = levels(space);
+    let (at, groups, names) = levels(space);
     let less = |i: usize, j: usize| i != j && near[groups[i][0]] & !near[groups[j][0]] == 0;
     let middle = |g: &[usize]| -> P { [g.iter().map(|k| at[*k][0]).sum::<f64>() / g.len() as f64, at[g[0]][1]] };
     // 間に別の組の無い上下だけを結ぶ
@@ -219,7 +224,7 @@ fn steps_figure(s: &mut Scene, space: &Space, a: u64) {
     let spots: Vec<P3> = at.iter().map(|p| p3(*p)).collect();
     let mut open = Layer::new(Role::Open, &spots);
     open.pieces = (0..at.len() as u32).collect();
-    open.tags = (0..at.len()).map(|k| format!("{} の最小の開近傍 {}", space.names[k], space.tell(near[k]))).collect();
+    // 札は付けない（押した印の ● が、A から外した点に重なるので）
     open.pick = "topflip~".into();
     s.point(open);
     let members: Vec<P3> = space.members(a).map(|k| p3(at[k])).collect();
@@ -228,7 +233,7 @@ fn steps_figure(s: &mut Scene, space: &Space, a: u64) {
     }
     s.labels.extend((0..at.len()).map(|k| {
         let word = if inside >> k & 1 == 1 { "内部" } else if edge >> k & 1 == 1 { "境界" } else { "外部" };
-        Label { at: p3([at[k][0] + 0.36, at[k][1] - 0.36]), text: format!("{}（{word}）", space.names[k]), role: Role::Main }
+        Label { at: p3([at[k][0] + names[k][0], at[k][1] + names[k][1]]), text: format!("{}（{word}）", space.names[k]), role: Role::Main }
     }));
     s.note("図: 下の点ほど、最小の開近傍が小さい（線をたどって下にある点を全部集めると、その点の最小の開近傍）。● は A の点、○ は A でない点、実線の輪は内部、破線の輪は境界");
     if same {
@@ -244,13 +249,13 @@ pub(super) fn map(s: &mut Scene, spaces: [&Space; 2], at: &[usize], lit: Option<
     for (k, to) in at.iter().enumerate() {
         let [p, q] = between(spot(0, k), spot(1, *to), 0.16);
         let role = if lit.is_some_and(|l| l.0 >> k & 1 == 1) { Role::Result } else { Role::Main };
-        s.arrows.push(Arrow { role, tone: 0, from: p3(p), to: p3(q), tag: format!("{} ↦ {}", spaces[0].names[k], spaces[1].names[*to]) });
+        s.arrows.push(Arrow { role, tone: 0, from: p3(p), to: p3(q), tag: String::new() });
     }
     for side in 0..2 {
         let n = spaces[side].names.len();
         let spots: Vec<P3> = (0..n).map(|k| p3(spot(side, k))).collect();
         s.point(Layer::new(Role::Main, &spots));
-        let out = if side == 0 { -0.45 } else { 0.45 };
+        let out = if side == 0 { -0.36 } else { 0.36 };
         s.labels.extend((0..n).map(|k| Label { at: p3([spot(side, k)[0] + out, spot(side, k)[1]]), text: spaces[side].names[k].clone(), role: Role::Main }));
         s.labels.push(Label { at: p3([spot(side, 0)[0], spot(side, 0)[1] + 0.8]), text: names[side].into(), role: Role::Aux });
     }
@@ -297,7 +302,7 @@ pub(super) fn gallery(s: &mut Scene, kinds: &[Vec<Space>]) {
                 s.line(Layer::new(Role::Main, &outline(&members, r).into_iter().map(p3).collect::<Vec<_>>()).tone((c.count_ones() % 8) as u8));
             }
         }
-        s.labels.push(Label { at: p3([-(wide / 2.0) * step - 0.3, y]), text: format!("{} 個", kind.len()), role: Role::Aux });
+        s.labels.push(Label { at: p3([-(wide / 2.0) * step - 0.7, y]), text: format!("{} 個", kind.len()), role: Role::Aux });
     }
     let mut dots = Layer::new(Role::Main, &spots);
     dots.pieces = pieces;
@@ -307,7 +312,7 @@ pub(super) fn gallery(s: &mut Scene, kinds: &[Vec<Space>]) {
     s.labels.extend((0..n).filter(|_| wide > 1.0 || n == 1).map(|k| {
         let c = corner(k);
         let l = c[0].hypot(c[1]).max(0.4);
-        let far = if n == 1 { [0.0, 0.4] } else { [c[0] * (l + 0.3) / l, c[1] * (l + 0.3) / l] };
+        let far = if n == 1 { [0.0, 0.4] } else { [c[0] * (l + 0.42) / l, c[1] * (l + 0.42) / l - 0.12] };
         Label { at: p3([-(wide - 1.0) / 2.0 * step + far[0], (tall - 1.0) / 2.0 * step + far[1]]), text: kinds[0][0].names[k].clone(), role: Role::Main }
     }));
     s.note("図: 囲みの 1 つが開集合 1 つ（∅ と全体は、どれにも入るので省略）。横に並んだものどうしは、点を付け替えると重なる（左の数は、その個数）。点を押すと、開集合を全部並べます");

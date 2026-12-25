@@ -36,6 +36,7 @@
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
+  import { putMember } from './lib/views/putMember'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -1494,6 +1495,16 @@
       for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
       // 選んだ元の名前をスライダーにした: この行は、その範囲の条件になる（文書 28）
       if (item.scene?.feature === 'choice') schedule(item, 0)
+      return
+    }
+    // 開集合の族の行に、足りない集合を足す（文書 42 の ST6）
+    if ('member' in a) {
+      const [name, member] = a.member
+      const row = name === '' ? item : items.find((it) => it !== item && !isAux(it) && defNameOf(it) === name)
+      const next = row && putMember(row.latex, member)
+      if (!row || !next) return
+      setLatex(row, next)
+      schedule(row, 0)
       return
     }
     // 分割の点を足す・消す（文書 28）。行の形が合わなければ何もしない

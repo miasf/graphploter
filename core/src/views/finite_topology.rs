@@ -300,6 +300,11 @@ pub(crate) fn pair(line: &str) -> Option<Pair> {
     tuple(r).map(|(first, second)| Pair { name: Some(name), first, second })
 }
 
+/// 空間か、空間の間の写像の行の形か
+pub(crate) fn is_row(line: &str) -> bool {
+    pair(line).is_some() || arrow(line).is_some()
+}
+
 /// 写像の行 `f:(X,S)→(Y,T)`・`f:S→R`: 名前と、両側の文
 fn arrow(line: &str) -> Option<(String, String, String)> {
     let (name, rest) = line.trim().split_once(':')?;
@@ -382,6 +387,9 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     if text.contains("{Top}") {
         return count::row(row, text).map(|s| s.map_or(Shaped::No, Shaped::Scene));
     }
+    if text.starts_with("⦃q∣q∈⦃") && super::set_of_sets::braced(text).is_some() && text != before(text) {
+        return letters(text).map(|s| s.map_or(Shaped::No, Shaped::Scene));
+    }
     if text.contains('⇔') {
         return order(text).map(|s| s.map_or(Shaped::No, Shaped::Scene));
     }
@@ -400,6 +408,20 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     // ほかの行は、書いたままの形で覚えている
     crate::expand::mark_def_line(&pair(&before(text)).unwrap_or(p).key(), Some(scene.kind.clone()));
     Ok(Shaped::Scene(scene))
+}
+
+/// 答えの有限集合が文字の元だけなら、名前の付いた点の図（数直線の集合の図は、点の名前を持たない）
+fn letters(text: &str) -> Result<Option<crate::scene::Scene>, String> {
+    use crate::scene::{Label, Layer, Role, Scene};
+    let set = value_of(text)?;
+    let items = set.items().unwrap_or_default();
+    let at: Option<Vec<[f64; 3]>> = items.iter().map(|i| if let Item::Point(p) = i { Some([p[0].v, 0.0, 0.0]).filter(|_| p.len() == 1 && i.text().starts_with(char::is_alphabetic)) } else { None }).collect();
+    let Some(at) = at.filter(|v| !v.is_empty()) else { return Ok(None) };
+    let names: Vec<String> = items.iter().map(Item::text).collect();
+    let mut s = Scene::new(format!("有限集合（{} 個: {}）", names.len(), names.join(", ")));
+    s.point(Layer::new(Role::Main, &at));
+    s.labels = at.into_iter().zip(names).map(|(at, text)| Label { at, text, role: Role::Main }).collect();
+    Ok(Some(s))
 }
 
 /// 開集合で決めた順序の行 `x≤y⇔x∈cl{y}`・`x≼y⇔∀U∈T (x∈U⇒y∈U)`: 空間の行が 1 つなら、その台で成り立つ組を並べる

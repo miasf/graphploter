@@ -215,6 +215,12 @@ fn letters_work_the_same() {
     says(&s, "conj(A)", &["2 個: b, c", "(X, T) の中で読みました"]);
     truths(&s, &[("c∈ conj(A)", true), ("a∈ conj(A)", false), ("@forall(x∈X) x∈ @relcl(T) (⦃x⦄)", true), ("@forall(x∈X) @relcl(T) (⦃x⦄)=⦃x⦄", false)]);
     notes(&s, "(X,T)", &["b の {a, b}", "b ≤ a", "閉包 {b, c}"]);
+    // 図の点に名前が付き、名前を付けた行の文にも目印の数が出ない
+    let p = scene(&s, "conj(A)");
+    assert_eq!(p.labels.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+    for row in ["B=conj(A)", "@relcl(T) (A)", "⦃x∣(x∈X)∧(@forall(U∈T) (x∈U⇒U∩A≠∅))⦄"] {
+        assert!(!s.mesh(row).kind().contains("8192"), "{row}: {}", s.mesh(row).kind());
+    }
     // 空間の行が無ければ、文字の元の閉包は決まらない
     assert!(new().def("X=(⦃a,b,c⦄)").def("A=(⦃b⦄)").read("conj(A)").is_err());
     assert!(s.def("O=(⦃∅,X⦄)").def("(X,O)").read("conj(A)").is_err());
@@ -352,6 +358,11 @@ fn preimages_in_a_finite_set() {
     truths(&s, &[("3∈h^(-1)(⦃1⦄)", true), ("1∈h^(-1)(⦃1⦄)", false)]);
     // 空間の行も族も無い一覧では、今までの道（数の逆像）
     says(&new().def("f(x)=x^2"), "f^(-1)([1,4])", &["像集合"]);
+    // 写像の行が決めた定義域・保存した行の波括弧
+    let m = new().def("X=(⦃1,2,3⦄)").def("Y=(⦃5,6⦄)").def("S=(⦃∅,⦃1⦄,X⦄)").def("U=(⦃∅,⦃5⦄,Y⦄)").def("g=(⦃(1,5),(2,6),(3,6)⦄)").def("f(x)=x+4").def("g:(X,S)→(Y,U)");
+    says(&m, "g^(-1)(⦃6⦄)", &["2 個: 2, 3"]);
+    truths(&m, &[("g:(X,S)→(Y,U)", true), ("@forall(V∈U) g^(-1)(V)∈S", true), ("@forall(V∈U) g^(-1)(V)=∅", false)]);
+    says(&m.def("(X,S)"), "f^(-1)( @fracpart(5) )", &["1 個: 1"]);
     // 行き先の無い・2 つある点
     refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(2,2)⦄)"), "h^(-1)(A)", &["3 の行き先がありません"]);
     refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(1,3),(2,2),(3,1)⦄)"), "h^(-1)(A)", &["行き先が 2 個"]);
@@ -387,7 +398,7 @@ fn tapping_a_point_moves_it_in_and_out() {
     let s = chain();
     let p = scene(&s, "(X,T)");
     let dots = p.points.iter().find(|l| l.pick == "topflip~").expect("押せる点が無い");
-    assert_eq!((dots.pieces.len(), dots.tags.len()), (3, 3));
+    assert_eq!(dots.pieces.len(), 3);
     let spots = dots.points.clone();
     notes(&s, "(X,T)", &["A = {2}", "閉包 {2, 3}・内部 ∅・境界 {2, 3}・外部 {1}・導集合 {3}"]);
     // 1 を足し、2 を外す

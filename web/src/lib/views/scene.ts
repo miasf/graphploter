@@ -171,6 +171,8 @@ export type SceneAction = { label: string } & (
   | { zoom: [number, number, number, number] }
   /** 式の文（LaTeX）を写す */
   | { copy: string }
+  /** 名前（空ならこの行）の行の、最後の波括弧の並びに元を書き足す（開集合の族に足りない集合。views/putMember.ts） */
+  | { member: [string, string] }
 )
 
 /** 小窓の色の図 1 枚（文書 30 の DF9。機能の欄が描く）: w × h 個の値（下の行から）。座標は小窓だけのもの */

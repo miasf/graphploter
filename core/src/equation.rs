@@ -1254,6 +1254,9 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::generic::atoms::dress(s);
         crate::generic::atoms::explain(s);
     }
+    if let Plot::ComplexPlane { label, .. } = &mut plot {
+        *label = crate::generic::atoms::text(std::mem::take(label));
+    }
     Ok(plot)
 }
 

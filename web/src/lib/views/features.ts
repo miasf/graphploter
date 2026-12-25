@@ -36,6 +36,8 @@ export const VIEW_FEATURES = [
   'set_of_sets',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
+  // 有限の位相（文書 42 の ST6）
+  'finite_topology',
   // 外積の図（文書 40 の EA5）
   'exterior',
   // 置換と行列式の項（文書 35 の DT1）
