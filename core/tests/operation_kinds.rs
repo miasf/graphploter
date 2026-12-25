@@ -301,25 +301,28 @@ fn small_groups_are_named() {
 
 const SEMI: &str = "(a⋆b)⋆c=a⋆(b⋆c)";
 
-/// 公理だけの演算: 公理の行と、小さい表の個数
+/// 公理だけの演算: 公理の行と、小さい表の個数（初めの公理の行に出る）
 #[test]
 fn axioms_alone_declare_an_operation() {
     assert!(kind(SEMI).starts_with("公理 1: 演算 ⋆（結合）"));
     note(SEMI, "元 1 個なら 1 通り、元 2 個なら 5 通り、元 3 個なら 24 通り、元 4 個なら 188 通り");
     // 群: 名前と記号を変えても
-    for g in [
-        format!("{SEMI} ; a⋆e=a ; a⋆a^(-1)=e"),
-        "(p⋄q)⋄r=p⋄(q⋄r) ; p⋄e=p ; p⋄p^(-1)=e".to_string(),
-        "(x⋆y)⋆z=x⋆(y⋆z) ; x⋆e=x ; x⋆x^(-1)=e".to_string(),
-        "@forall(a) @forall(b) c (a⋆b)⋆c=a⋆(b⋆c) ; a⋆e=a ; a⋆a^(-1)=e".to_string(),
-        "(a {op} b) {op} c=a {op} (b {op} c) ; a {op} e=a ; a {op} a^(-1)=e".to_string(),
+    for (first, rest) in [
+        (SEMI, "a⋆e=a ; a⋆a^(-1)=e"),
+        ("(p⋄q)⋄r=p⋄(q⋄r)", "p⋄e=p ; p⋄p^(-1)=e"),
+        ("(x⋆y)⋆z=x⋆(y⋆z)", "x⋆e=x ; x⋆x^(-1)=e"),
+        ("@forall(a) @forall(b) c (a⋆b)⋆c=a⋆(b⋆c)", "a⋆e=a ; a⋆a^(-1)=e"),
+        ("(a {op} b) {op} c=a {op} (b {op} c)", "a {op} e=a ; a {op} a^(-1)=e"),
     ] {
-        assert!(kind(&g).starts_with("公理 3: 演算"), "{g}: {}", kind(&g));
+        let last = kind(&format!("{first} ; {rest}"));
+        assert!(last.starts_with("公理 3: 演算"), "{first}: {last}");
+        let g = format!("{first} ; {rest} ; {first}");
+        note(&g, "公理 3 つを");
         note(&g, "元 1 個なら 1 通り、元 2 個なら 1 通り、元 3 個なら 1 通り、元 4 個なら 2 通り");
     }
     // 式の無い宣言の行があっても同じ
     let group = format!("@op(⋆;G×G;G) ; {SEMI} ; a⋆e=a ; a⋆a^(-1)=e");
-    note(&group, "元 4 個なら 2 通り");
+    note(&format!("{group} ; {SEMI}"), "元 4 個なら 2 通り");
     yes(&format!("{group} ; e⋆a=a"));
     assert!(kind(&format!("{SEMI} ; a⋆e=a ; @op(⋆;G×G;G)")).starts_with("演算 ⋆ の宣言（公理の行 2 つ"));
     // 図: 表が並ぶ
@@ -354,7 +357,7 @@ fn a_row_can_be_made_an_axiom() {
     let ring = format!("{SEMI} ; @law(axiom)a⋆b=b⋆a");
     assert!(kind(&ring).starts_with("公理 2: 演算 ⋆（交換）"), "{}", kind(&ring));
     // 交換できる半群は 1, 3, 12, 58
-    note(&ring, "元 2 個なら 3 通り、元 3 個なら 12 通り、元 4 個なら 58 通り");
+    note(&format!("{ring} ; {SEMI}"), "元 2 個なら 3 通り、元 3 個なら 12 通り、元 4 個なら 58 通り");
     yes(&format!("{ring} ; (a⋆b)⋆c=(c⋆b)⋆a"));
     // 結合を公理から外して聞く
     no("a⋆e=a ; @law(ask)(a⋆b)⋆c=a⋆(b⋆c)");

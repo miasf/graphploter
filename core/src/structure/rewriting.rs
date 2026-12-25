@@ -12,7 +12,7 @@ use super::models::{Equation, Tree};
 /// 処理する等式の数・重なりの大きさ・書きかえの回数の上限
 const MOST_RULES: usize = 160;
 const MOST_SIZE: usize = 26;
-const MOST_STEPS: usize = 3_000_000;
+const MOST_STEPS: usize = 1_000_000;
 
 type Put = BTreeMap<usize, Tree>;
 

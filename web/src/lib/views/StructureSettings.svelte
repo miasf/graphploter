@@ -16,7 +16,7 @@
     distance: [['', '点と距離（平面の点のとき）'], ['table', '距離の表']],
     family: [['', '点と囲み']],
     action: [['', '矢印の図']],
-    axioms: [['', '公理を満たす小さい表（最後の公理の行だけ）']],
+    axioms: [['', '公理を満たす小さい表（初めの公理の行だけ）']],
     claim: [['', '反例の表（反例があるとき）']],
   }
   const pictures = $derived<[string, string][]>(kind ? [...PICTURES[kind], ['none', '描かない（法則の答えだけ）']] : [])

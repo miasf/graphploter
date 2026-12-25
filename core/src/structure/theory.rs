@@ -4,7 +4,7 @@
 //! - **公理か、聞いている文か**: 初めの行と、新しい定数・$^{-1}$ が初めて出る行は公理。ほかは、公理から出るかを聞いている文。
 //!   ⚙ と、聞いている文の下のボタンで替えられる（画面が、行の頭に `@law(axiom)`・`@law(ask)` を付けて送る）
 //! - 式の無い宣言 $\star:A\times A\to A$ の行があってもよい
-//! - 最後の公理の行に、公理を満たす小さい表の個数と図（[`models`]）
+//! - 初めの公理の行に、公理を満たす小さい表の個数と図（[`models`]）
 //! - 聞いた文には、公理を満たして成り立たない表があれば、それを付けて「偽」。等式の書きかえ（[`rewriting`]）で示せたときだけ「真」。
 //!   どちらでもなければ、何個までの表では成り立つかだけを言う
 
@@ -384,15 +384,14 @@ fn declaration(t: &Theory) -> Scene {
     s
 }
 
-/// 公理の行。最後の公理なら、小さい表の個数と図
+/// 公理の行。初めの公理なら、小さい表の個数と図（公理を足しても、出る行が変わらない）
 fn axiom(row: &Row, t: &Theory, at: usize) -> Scene {
     let law = &t.laws[at];
     let names: Vec<&str> = law.equations.iter().filter_map(|e| t.called(e)).collect();
     let number = t.laws[..=at].iter().filter(|l| l.axiom).count();
     let name = if names.len() == law.equations.len() { format!("（{}）", names.join("・")) } else { String::new() };
     let mut s = Scene::new(format!("公理 {number}: 演算 {}{name}", t.sign));
-    let last = t.laws.iter().rposition(|l| l.axiom) == Some(at);
-    if !last {
+    if number > 1 {
         return s;
     }
     let axioms = t.axioms();
@@ -407,7 +406,7 @@ fn axiom(row: &Row, t: &Theory, at: usize) -> Scene {
         }
     }
     let told: Vec<String> = found.iter().map(|(n, m, done)| if *done == Search::Done { format!("元 {n} 個なら {} 通り", m.len()) } else { format!("元 {n} 個は多すぎて数え切れない（{} 通りより多い）", m.len()) }).collect();
-    s.note(format!("公理 {number} つを全部満たす表の数（元の名前だけが違う表は、1 つに数える）: {}", told.join("、")));
+    s.note(format!("公理 {} つを全部満たす表の数（元の名前だけが違う表は、1 つに数える）: {}", t.laws.iter().filter(|l| l.axiom).count(), told.join("、")));
     if row.draw && row.settings.text("draw") != Some("none") {
         let shown: Vec<&(usize, Vec<Model>, Search)> = found.iter().filter(|f| one.map_or(f.0 > 1, |n| n == f.0)).collect();
         gallery(&mut s, t, &shown, if one.is_some() { 24 } else { 6 });
@@ -466,6 +465,14 @@ fn asked(row: &Row, t: &Theory, at: usize) -> Scene {
     let law = &t.laws[at];
     let axioms = t.axioms();
     let count = t.laws.iter().filter(|l| l.axiom).count();
+    // 小さい反例は、書きかえを試す前に（すぐ見つかる）
+    for n in 1..=3 {
+        for e in &law.equations {
+            if let (Some((m, v)), _) = models::against(n, t.consts.len(), &axioms, e, WORK / 20) {
+                return refuted(row, t, law, e, &m, &v);
+            }
+        }
+    }
     // 書きかえで示せるか（どの等式も）
     let proofs: Option<Vec<Vec<Equation>>> = law.equations.iter().map(|e| rewriting::proved(t.consts.len(), &axioms, e)).collect();
     if let Some(p) = proofs {

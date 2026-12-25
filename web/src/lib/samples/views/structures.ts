@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '同じ記号の「かけ算」を、2 つの世界で別々に決める — G では 4 で割った余りの足し算、H では 5 で割った余りのかけ算。3 ⋆ 3 は、G では 2、H では 4。表の色の並び方は違うのに、どちらも同じ形の群',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-2, 8, -7, 1.5] },
+      view: { dims: 3, half: 5, xy: [-1.8, 9.8, -7, 1.5] },
       items: [
         { latex: String.raw`G=\left\{0,1,2,3\right\}`, options: { visible: false } },
         { latex: String.raw`H=\left\{1,2,3,4\right\}`, options: { visible: false } },
@@ -116,9 +116,9 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       view: { dims: 3, half: 4.2, xy: [-1.6, 7, -6.8, 1.4] },
       items: [
-        { latex: String.raw`\left(a\star b\right)\star c=a\star\left(b\star c\right)` },
+        { latex: String.raw`\left(a\star b\right)\star c=a\star\left(b\star c\right)`, options: { view: { draw: 'none' } } },
         { latex: String.raw`a\star e=a` },
-        { latex: String.raw`a\star a^{-1}=e`, options: { view: { draw: 'none' } } },
+        { latex: String.raw`a\star a^{-1}=e` },
         { latex: String.raw`e\star a=a` },
         { latex: String.raw`a\star b=b\star a`, options: { color: BLUE } },
       ],

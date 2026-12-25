@@ -267,7 +267,7 @@ fn moved(row: &Row, s: &mut Scene, o: &Opened, t: usize, sign: char, names: &[St
     let mut g = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
     let r = g.at.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
     let far = 0.42 * g.gap.max(0.75);
-    let center = [n as f64 + r + 2.0 * far + 0.6, -(n as f64) / 2.0];
+    let center = [n as f64 + r + far + 0.35, -(n as f64) / 2.0];
     g.at.iter_mut().for_each(|p| *p = [p[0] + center[0], p[1] + center[1]]);
     let to = |b: usize| o.tables[t][a * n + b] as usize;
     for b in 0..n {

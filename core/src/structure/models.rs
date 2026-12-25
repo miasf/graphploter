@@ -220,11 +220,15 @@ impl Finder<'_> {
         if self.work == 0 {
             return Some(Search::Cut);
         }
+        // 公理が無くても、升を決めるたびに数える
+        self.work = self.work.saturating_sub(1);
         let mut trail = Vec::new();
         let mut out = None;
         if self.propagate(&mut trail) {
             match self.next(top) {
                 None => {
+                    // 同じ形かを調べる仕事（名前の付け替えの全部）も数える
+                    self.work = self.work.saturating_sub((self.n as u64).pow(4));
                     let (c, o) = (self.consts, self.op_at());
                     let m = Model { n: self.n, op: self.cells[o..].to_vec(), consts: self.cells[..c].to_vec(), inv: self.cells[c..o].to_vec() };
                     if !found(&m) {
