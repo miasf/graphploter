@@ -881,6 +881,8 @@ export interface PlotItem extends PlotStyle {
   folder?: number
   /** 最後に描けたときのグラフの種類（例: "z = f(x, y)", "陰関数"） */
   kind?: string
+  /** [`kind`] を計算したときの断面の値（座標の番号順。4 次元以上の「断面 w = 1 — 1 点だけ」の文に使う。保存しない） */
+  kindSlice?: number[]
   limit?: LimitResult
   /** 多変数の極限だけの行の結果（文書 2 の X0。保存しない） */
   multiLimit?: MultiLimitResult

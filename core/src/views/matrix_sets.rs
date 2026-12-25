@@ -626,6 +626,10 @@ fn definition(line: &str) -> Option<(String, &str)> {
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
+    let named_only = !text.contains(['⦃', '⟦', '×', '=']);
+    if let Some(open) = named_only.then(|| wide_names(text)).flatten() {
+        return tall(row, text, None, &open);
+    }
     if !maybe(text) {
         return Ok(Shaped::No);
     }
@@ -709,13 +713,107 @@ fn claimed(row: &Row, text: &str, relations: &[(usize, char)]) -> Result<Shaped,
     Ok(Shaped::Rewrite(format!("{}{c}{}", part(0), part(1))))
 }
 
+/// 有限個の点の集合の、数え上げの上限（直積は因子の積。重なりは数えない）。有限と決まらない集合は None
+fn finite_count(set: &SetE, depth: usize) -> Option<f64> {
+    let go = |s: &SetE| finite_count(s, depth + 1);
+    match set {
+        _ if depth > 32 => None,
+        SetE::Finite(v) => Some(v.len() as f64),
+        SetE::Named(n) => go(&crate::expand::set_def(n)?),
+        SetE::Product(v) => v.iter().map(go).product(),
+        SetE::Union(a, b) | SetE::SymDiff(a, b) => Some(go(a)? + go(b)?),
+        SetE::Inter(a, b) => Some(go(a)?.min(go(b)?)),
+        SetE::Diff(a, b) => go(b).and(go(a)),
+        SetE::Builder { point, cond } => match &**cond {
+            Formula::In(p, s) if p == point => go(s),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 有限個の点の集合の点（重なりは 1 つに）。値の決まらない成分があれば None
+fn finite_points(set: &SetE, depth: usize) -> Option<Vec<Vec<f64>>> {
+    let go = |s: &SetE| finite_points(s, depth + 1);
+    let mut out = match set {
+        _ if depth > 32 => return None,
+        SetE::Finite(_) => super::setmath::points(set)?.into_iter().map(|p| p.iter().map(|v| v.v).collect()).collect(),
+        SetE::Named(n) => go(&crate::expand::set_def(n)?)?,
+        SetE::Product(v) => {
+            let mut all: Vec<Vec<f64>> = vec![Vec::new()];
+            for part in v {
+                let part = go(part)?;
+                all = all.iter().flat_map(|a| part.iter().map(move |b| [a.as_slice(), b].concat())).collect();
+            }
+            all
+        }
+        SetE::Union(a, b) => [go(a)?, go(b)?].concat(),
+        SetE::SymDiff(a, b) => {
+            let (a, b) = (go(a)?, go(b)?);
+            a.iter().filter(|p| !b.contains(p)).chain(b.iter().filter(|p| !a.contains(p))).cloned().collect()
+        }
+        SetE::Inter(a, b) => {
+            let b = go(b)?;
+            go(a)?.into_iter().filter(|p| b.contains(p)).collect()
+        }
+        SetE::Diff(a, b) => {
+            let b = go(b)?;
+            go(a)?.into_iter().filter(|p| !b.contains(p)).collect()
+        }
+        SetE::Builder { point, cond } => match &**cond {
+            Formula::In(p, s) if p == point => go(s)?,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|p: &Vec<f64>| seen.insert(p.iter().map(|v| (v + 0.0).to_bits()).collect::<Vec<_>>()));
+    Some(out)
+}
+
+/// 集合の名前と演算だけの行 `A`・`A∪B` で、成分が 4 個以上の点の集合なら、名前を定義の右辺に開いた文
+fn wide_names(text: &str) -> Option<String> {
+    let t = bare(text);
+    let parts = split(t, |c| OPERATIONS.contains(&c));
+    if !parts.iter().all(|p| name_of(bare(p)).is_some()) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    // 直積の定義 A=(⦃…⦄×…) は「数直線の集合」の機能が引き受けるので、定義の表でなく行の文から
+    fn open(name: &str, lines: &[&str], depth: usize) -> Option<String> {
+        let right = lines.iter().find_map(|l| l.split_once('=').filter(|(n, _)| name_of(n).is_some_and(|n| n == name)).map(|p| p.1.trim()))?;
+        let inner = bare(right);
+        Some(format!("({})", if depth < 8 { name_of(inner).and_then(|n| open(&n, lines, depth + 1)).unwrap_or_else(|| right.into()) } else { right.into() }))
+    }
+    let mut out = String::new();
+    let mut from = 0;
+    for p in &parts {
+        let at = p.as_ptr() as usize - t.as_ptr() as usize;
+        out.push_str(&t[from..at]);
+        out.push_str(&open(&name_of(bare(p))?, &lines, 0)?);
+        from = at + p.len();
+    }
+    out.push_str(&t[from..]);
+    let set = crate::parser::parse_set(&out, &crate::expand::names()).map(super::point_letters::open).ok()?;
+    let wide = crate::logic::arity(&set, &crate::expand::set_def).is_ok_and(|k| k >= 4);
+    if wide {
+        parts.iter().filter_map(|p| name_of(bare(p))).for_each(|n| crate::expand::note_used(&n));
+    }
+    wide.then_some(out)
+}
+
 /// 成分が 4 個以上の点の集合を、その次元の表示で描く: 点の並びは影、条件の集合は、座標の組がその集合に入るという条件（切り口）、像はそのまま
 fn raised(row: &Row, set: &SetE, text: &str) -> Result<Shaped, String> {
     let k = crate::logic::arity(set, &crate::expand::set_def)?;
-    if let SetE::Finite(items) = set {
-        let points = items.iter().map(|e| super::setmath::points(&SetE::Finite(vec![e.clone()])).and_then(|mut v| v.pop())).collect::<Option<Vec<_>>>().ok_or("要素の値が決まりません")?;
+    let count = finite_count(set, 0);
+    if let Some(n) = count.filter(|n| *n > crate::basis::MAX_POINTS as f64) {
+        return Err(crate::basis::too_many(n));
+    }
+    if matches!(set, SetE::Finite(_)) || count.is_some() {
+        let points = finite_points(set, 0).ok_or("要素の値が決まりません")?;
         let mut s = Scene::new(format!("有限集合（{} 個。{k} 次元の点の影）", points.len()));
-        let at: Vec<_> = points.iter().map(|p| row.place(&p.iter().map(|v| v.v).collect::<Vec<_>>())).collect();
+        let at: Vec<_> = points.iter().map(|p| row.place(p)).collect();
         s.point(Layer::new(Role::Main, &at));
         return Ok(Shaped::Scene(s));
     }
@@ -763,9 +861,10 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     if name.is_some() {
         return Ok(Shaped::No);
     }
-    let count = match &set {
-        SetE::Finite(v) => format!("{} 個の点。", v.len()),
-        _ => String::new(),
+    let count = match finite_count(&set, 0) {
+        Some(n) if n > crate::basis::MAX_POINTS as f64 => return Err(crate::basis::too_many(n)),
+        Some(_) => finite_points(&set, 0).map_or_else(String::new, |v| format!("{} 個の点。", v.len())),
+        None => String::new(),
     };
     let mut s = Scene::new(format!("成分が {k} 個の点の集合（{count}次元を {k} にしてください。切り口か影を描けます）"));
     s.note("点 ∈ 集合 の真偽は、このままでも調べられます");

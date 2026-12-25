@@ -17,7 +17,7 @@ use crate::eval::Params;
 use crate::parser::{Rel, Tok};
 
 pub(crate) mod atoms;
-mod body;
+pub(crate) mod body;
 pub(crate) mod dependent;
 mod edges;
 mod forms;
@@ -562,9 +562,17 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
+    let sets = crate::numbered::open(src, rows, params);
+    let src = sets.as_deref().unwrap_or(src);
+    let turned = crate::basis::open(src, rows, params, false)?;
+    let src = turned.as_ref().map_or(src, |t| &t.0);
     let opened = open(src, rows, params)?;
     let src = opened.as_deref().unwrap_or(src);
+    let based = crate::basis::open(src, rows, params, true)?;
+    let src = based.as_ref().map_or(src, |t| &t.0);
     let out = crate::expand::install(crate::expand::Defs::parse(src, params));
+    turned.iter().chain(&based).flat_map(|t| &t.1).for_each(|n| crate::expand::add_note(n));
     // 有限の位相の中の閉包・逆像など（文書 42 の ST6）は、定義の表ができてから値にする
     let (settled, out) = crate::views::finite_topology::settle(src, rows, params, out).map_err(|e| atoms::shown(&e))?;
     let src = settled.as_deref().unwrap_or(src);

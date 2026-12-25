@@ -2251,6 +2251,13 @@ impl Drop for Installed {
     }
 }
 
+/// 今の定義に、値の定義 `name` を 1 つ足す（戻り値を捨てるまで）。使った定義などの記録は、そのまま（番号の座標。`numbered.rs`）
+pub(crate) fn with_value(name: &str, value: Expr) -> Installed {
+    let mut defs = (*current()).clone();
+    defs.map.insert(name.to_string(), Def::Value(value));
+    Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
+}
+
 /// 定義を入れる（戻り値を捨てるまで）。使った定義の名前と、定義の行の印も空にする
 pub fn install(defs: Defs) -> Installed {
     USED.with(|u| u.borrow_mut().clear());

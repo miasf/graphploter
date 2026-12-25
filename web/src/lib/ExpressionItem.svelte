@@ -47,6 +47,7 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
+  import { hiddenViewText } from './hiddenView'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
@@ -168,6 +169,8 @@
     onComplexCoords: (on: boolean) => void
     /** 次元の設定の断面の値（座標の番号順）と、スライダーの範囲 */
     globalSlice: number[]
+    /** 次元の設定で「範囲」にしている（範囲で重ねる）座標の番号 */
+    rangedCoords: number[]
     sliceMin: number
     sliceMax: number
     /** この式だけの断面の値を決める（null なら全体の値に戻す） */
@@ -519,6 +522,7 @@
     onHidden,
     onComplexCoords,
     globalSlice,
+    rangedCoords,
     sliceMin,
     sliceMax,
     onSlice,
@@ -1177,6 +1181,24 @@
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
   const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.valuePaint) : undefined)
+  /** 影の色に使う、表示していない 1 つ目の座標の名前 */
+  const hiddenName = $derived(prettyName(coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
+  /** 4 次元以上で、今見えている図が断面か影か（式の下に書く。値はスライダーの今の値から） */
+  const hiddenView = $derived(
+    item.error || item.param || !item.visible
+      ? null
+      : hiddenViewText({
+          dims,
+          axes: viewAxes,
+          slice: globalSlice.map((v, k) => item.slice?.[coordName(k)] ?? v),
+          ranged: rangedCoords,
+          kind: item.kind,
+          drawnAt: item.kindSlice,
+          parameters: item.params.length,
+          cut: drawMode === 'section',
+          many: hiddenCoords.length > 0 && !['slice', 'field', 'fog'].includes(hidden.mode),
+        }),
+  )
   const HIDDEN_MODES: { mode: HiddenStyle['mode']; label: string }[] = [
     { mode: 'slice', label: '断面（スライダーの値 1 つ）' },
     { mode: 'layers', label: '等値面を何枚も' },
@@ -2992,6 +3014,10 @@
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
         {/if}
       </p>
+      {#if hiddenView}
+        <!-- 断面か影か（4 次元以上の表示だけ）。いつも 1 行で、値の桁が変わっても折り返さない（下の行が動かない） -->
+        <p class="info hidden-view">{hiddenView}</p>
+      {/if}
       {#if readingParts.length > 0}
         <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md）。
              明示の形に書き直すボタンは、式の欄より下のこの欄の中（押しても式の欄・⚙ は動かない） -->
@@ -3484,6 +3510,15 @@
           {/if}
           <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
                （前は辺だけにすると「辺だけ描く」のチェックが面の側にしか無く、消えて戻せなかった） -->
+          <!-- 影の色分け（4 次元以上の表示の、点の座標で決まる図形）: 線・面のどちらの側でも同じ位置に出す。押しても出入りする項目は無い -->
+          {#snippet hiddenColorRow()}
+            {#if dims >= 4 && !flatView && item.params.length > 0}
+              <label class="check">
+                <input type="checkbox" checked={item.view?.hiddenColor === true} onchange={(e) => onView({ hiddenColor: e.currentTarget.checked || undefined })} />
+                隠れた成分の値で色を付ける（影でつぶれた {hiddenName} の値を色で見る）
+              </label>
+            {/if}
+          {/snippet}
           {#snippet drawModeRow()}
             {#if item.params.length >= 3}
               <div class="sliders">
@@ -3531,6 +3566,7 @@
           {/if}
           {#if isCurve}
           {@render lineWidthRow()}
+          {@render hiddenColorRow()}
           {@render drawModeRow()}
           {#if onLocusTrail && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
@@ -3706,6 +3742,7 @@
             </div>
           {/if}
 
+          {@render hiddenColorRow()}
           {@render drawModeRow()}
           {#if isSheets && drawMode === 'sheets'}
             <div class="sliders">
@@ -5425,6 +5462,12 @@
     min-height: 40px;
   }
   .error,
+  .hidden-view {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
   .info {
     margin: 4px 0 0;
     font-size: 12px;

@@ -1,0 +1,133 @@
+//! 4 次元以上の図形の断面に何も描けなかったとき、**空**なのか、**1 点に縮んだ**のか、**見つからなかった**だけなのかを分ける。
+//!
+//! 格子で作るメッシュは、球 $x^2+y^2+z^2+w^2\le1$ の $w=1$ の断面（原点 1 点）を落とす。前は、何も言わずに何も描かなかった。
+//!
+//! 表示範囲の箱を 2 つずつに分けながら、区間の計算で「ここには無い」と分かった箱を捨てる（分枝限定）。
+//! - 全部の箱を捨てられたら、空（表示範囲の中では、証明になっている）
+//! - 残った箱がどこまでも小さい 1 か所に集まり、その点で式が成り立てば、点
+//! - ほかは「見つかりません」。空とは言わない
+
+use crate::equation::{Plot, Space};
+use crate::eval::Program;
+use crate::interval::{Interval, Range};
+use crate::mesh::Domain;
+
+/// 見る箱の数の上限（1 回の頼みで数ミリ秒に収まる数）
+const BOXES: usize = 20_000;
+/// 同じ大きさに分ける段の数の上限
+const ROUNDS: usize = 32;
+
+type Cell = [Interval; 3];
+
+/// 断面の様子
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Found {
+    /// 表示範囲の中に無い（区間の計算で確かめた）
+    Empty,
+    /// 1 点だけ
+    Point([f64; 3]),
+    /// 決められない
+    Unknown,
+}
+
+/// 等式 F = 0 と不等式 G ≤ 0（真偽の組の 2 つ目が真なら G < 0）を全部満たす所を、箱 `cell` の中で探す
+pub(crate) fn search(eqs: &[&Program], cuts: &[(&Program, bool)], cell: Cell) -> Found {
+    let out = |c: &Cell| {
+        eqs.iter().any(|p| !p.eval_interval(c).may_contain_zero())
+            || cuts.iter().any(|(p, strict)| match p.eval_interval(c) {
+                Range::Known(i) => i.lo > 0.0 || *strict && i.lo >= 0.0,
+                Range::Unknown => false,
+            })
+    };
+    let size: [f64; 3] = std::array::from_fn(|a| cell[a].hi - cell[a].lo);
+    let (mut lo, mut hi) = (cell.map(|i| i.lo), cell.map(|i| i.hi));
+    let mut live = vec![cell];
+    let mut seen = 0;
+    for _ in 0..ROUNDS {
+        let mut next = Vec::new();
+        for c in &live {
+            let mid = c.map(|i| 0.5 * (i.lo + i.hi));
+            for k in 0..8usize {
+                let part: Cell = std::array::from_fn(|a| if k >> a & 1 == 0 { Interval::new(c[a].lo, mid[a]) } else { Interval::new(mid[a], c[a].hi) });
+                seen += 1;
+                if !out(&part) {
+                    next.push(part);
+                }
+            }
+            if seen > BOXES {
+                return Found::Unknown;
+            }
+        }
+        if next.is_empty() {
+            return Found::Empty;
+        }
+        live = next;
+        // 1 か所に集まったら、そこで止める（それより小さい箱では、区間の丸めの幅が値より大きくなる）
+        lo = std::array::from_fn(|a| live.iter().map(|c| c[a].lo).fold(f64::INFINITY, f64::min));
+        hi = std::array::from_fn(|a| live.iter().map(|c| c[a].hi).fold(f64::NEG_INFINITY, f64::max));
+        if (0..3).all(|a| hi[a] - lo[a] <= 3e-6 * size[a]) {
+            break;
+        }
+    }
+    if (0..3).any(|a| hi[a] - lo[a] > 3e-6 * size[a]) {
+        return Found::Unknown;
+    }
+    // 表示範囲に比べて 0 と見分けられない座標は 0 に
+    let at: [f64; 3] = std::array::from_fn(|a| Some(0.5 * (lo[a] + hi[a])).filter(|m| m.abs() > 3e-6 * size[a]).unwrap_or(0.0));
+    let value = |p: &Program| {
+        let mut v = [num_complex::Complex64::new(0.0, 0.0)];
+        let at = at.map(|c| [c]);
+        p.eval_batch(&[&at[0], &at[1], &at[2]], &mut v);
+        crate::eval::as_real(v[0])
+    };
+    let holds = eqs.iter().all(|p| value(p).abs() <= 1e-8) && cuts.iter().all(|(p, strict)| if *strict { value(p) < -1e-9 } else { value(p) <= 1e-8 });
+    if holds { Found::Point(at) } else { Found::Unknown }
+}
+
+/// 断面の図が空だったときの、説明に足す文と、描く点。4 次元以上の 3D 表示の、座標の関係の行だけ
+pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
+    if space.dims < 4 || flat || !space.param_ranges.is_empty() || space.ranges.iter().any(Option::is_some) {
+        return None;
+    }
+    let (eqs, cuts): (Vec<&Program>, Vec<(&Program, bool)>) = match plot {
+        Plot::Implicit { prog, .. } => (vec![prog], Vec::new()),
+        Plot::System { eqs, cuts, strict, .. } => (eqs.iter().collect(), cuts.iter().zip(strict.iter().copied().chain(std::iter::repeat(false))).collect()),
+        _ => return None,
+    };
+    if eqs.iter().chain(cuts.iter().map(|c| &c.0)).any(|p| p.vars().len() != 3) {
+        return None;
+    }
+    let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
+    Some(match search(&eqs, &cuts, cell) {
+        Found::Empty => ("この断面は、表示範囲の中では空です".into(), None),
+        Found::Point(p) => (format!("この断面は 1 点 ({}) だけ", p.map(|v| crate::equation::format_number((v * 1e4).round() / 1e4)).join(", ")), Some(p)),
+        Found::Unknown => ("この断面の点は見つかりません。空とは言い切れません".into(), None),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eval::Params;
+
+    fn at(text: &str, strict: bool, equal: bool) -> Found {
+        let p = crate::equation::compile_vars(text, &["x", "y", "z"], &Params::new()).unwrap();
+        let cell = [Interval::new(-3.0, 3.0), Interval::new(-2.5, 3.5), Interval::new(-3.0, 3.0)];
+        if equal { search(&[&p], &[], cell) } else { search(&[], &[(&p, strict)], cell) }
+    }
+
+    #[test]
+    fn empty_point_and_unknown_are_told_apart() {
+        assert_eq!(at("x^2+y^2+z^2+1.25", false, true), Found::Empty);
+        assert_eq!(at("x^2+y^2+z^2+0.0001", false, false), Found::Empty);
+        assert_eq!(at("x^2+y^2+z^2", false, false), Found::Point([0.0; 3]));
+        assert_eq!(at("x^2+y^2+z^2", false, true), Found::Point([0.0; 3]));
+        let Found::Point(p) = at("(x-1)^2+(y+0.5)^2+4(z-0.3)^2", false, false) else { panic!("点が見つからない") };
+        assert!((p[0] - 1.0).abs() < 1e-5 && (p[1] + 0.5).abs() < 1e-5 && (p[2] - 0.3).abs() < 1e-5, "{p:?}");
+        // 開いた球の端の断面に、点は無い
+        assert!(!matches!(at("x^2+y^2+z^2", true, false), Found::Point(_)));
+        // 球面・点 2 つは、1 点と言わない
+        assert_eq!(at("x^2+y^2+z^2-1", false, true), Found::Unknown);
+        assert_eq!(at("((x-1)^2+y^2+z^2)((x+1)^2+y^2+z^2)", false, true), Found::Unknown);
+    }
+}

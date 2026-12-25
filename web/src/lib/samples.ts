@@ -3689,6 +3689,27 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.5, play: XW },
       },
       {
+        label: '4 次元の立方体を xw で 20° 回した影（上）と断面 w = 0（下）— 同じ立方体でも幅が違う: 影の x の半幅は cos 20° + sin 20° ≈ 1.28、断面は 1/cos 20° ≈ 1.06。▶ で回すと、0° と 45° でだけ同じ幅になる',
+        // z をずらして上下に並べる（xw の回転で z は動かないので、並びは崩れない）
+        items: [
+          {
+            latex: '\\left(t_1,t_2,t_3+1.4,t_4\\right)',
+            options: { ...cube(4, '#2d70b3', 0.6).options, apparent: 'outline' },
+          },
+          { latex: String.raw`\max(|x|,|y|,|z+1.4|,|w|)=1`, options: { color: '#fa7e19', opacity: 0.85 } },
+        ],
+        view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.6 },
+      },
+      {
+        label: '5 次元の球と多面体を番号の座標で — |x₁|ᵖ + … + |x₅|ᵖ = 1 の切り口。p = 1 で正軸体、p = 2 で球、p が大きいと立方体に近づく（p の ▶ と、w・w₂ のスライダーで動かす）',
+        items: [
+          { latex: String.raw`x\in\mathbb{R}^5` },
+          { latex: 'p=2', param: 'p', options: { slider: { min: 1, max: 8, complex: false, stack: false, step: 0.05, stepExpr: '0.05' } } },
+          { latex: String.raw`\sum_{j=1}^{5}|x_j|^p=1`, options: { color: '#388c46', opacity: 0.85 } },
+        ],
+        view: { dims: 5, half: 1.4 },
+      },
+      {
         label: 'デュオシリンダーの影（w の向きに写すと円柱）',
         // 外側の境界で描くと、回転なしの影は円柱（r ≤ 1・|z| ≤ 1）の表面だけ。内側の面は無い
         items: [

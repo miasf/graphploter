@@ -4323,7 +4323,7 @@ class Converter {
       this.i = after
       return true
     }
-    this.out += `${open}${expandEllipsis(items, isDots).join(',')}${shut}`
+    this.out += `${open}${(numberedItems(items, isDots) ?? expandEllipsis(items, isDots)).join(',')}${shut}`
     this.i = after
     return true
   }
@@ -10333,7 +10333,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -10342,6 +10342,14 @@ export function latexToSetText(latex: string): string {
   } finally {
     bracesAreSets = false
   }
+}
+
+/**
+ * 頂点の集合 `\{\pm1\}^4` を `\{-1,1\}^4` に。波括弧の中が 1 つだけだと、式の括弧（小数部分・まとめ）と読まれて (±1)⁴ = 1 になっていた。
+ * 冪の付いたものだけ（`\{\pm1\}` は、そのままで 2 個の集合）
+ */
+function signedPower(latex: string): string {
+  return latex.replace(/(\\left\s*)?\\\{\s*\\pm\s*(\d+(?:\.\d+)?|[a-z])\s*(\\right\s*)?\\\}(?=\s*\^)/g, (_, l, v, r) => `${l ?? ''}\\{-${v},${v}${r ?? ''}\\}`)
 }
 
 /** 広い空きの前後にあれば、つなぐ言葉のある文（条件を足した行でない） */
@@ -12160,6 +12168,17 @@ const ELLIPSIS = new Set(['\\ldots', '\\cdots', '\\dots', '\\dotsc', '\\dotsb', 
 
 /** 波括弧の並びの要素の数の上限（文書 13 の FN0） */
 const MAX_LISTED = 4096
+
+/**
+ * 番号の付いた文字の並び `e_1,\dots,e_4`・`|x_1|,\dots,|x_5|` は、`…` のまま計算エンジンへ渡す（番号の間の項は core/src/numbered.rs が書く）。
+ * ほかの並びは null
+ */
+function numberedItems(items: Token[][], isDots: (item: Token[]) => boolean): string[] | null {
+  const at = items.findIndex(isDots)
+  if (items.filter(isDots).length !== 1 || at < 1 || at !== items.length - 2 || items.some((it) => it.length === 0)) return null
+  const texts = items.map((it) => (isDots(it) ? '…' : new Converter(it).run().trim()))
+  return texts.every((t) => t === '…' || /[A-Za-z}]_\d/.test(t)) ? texts : null
+}
 
 /**
  * 波括弧の並びの `…` を等差に広げた要素（計算エンジンの文字。文書 13 の FN0）。`…` は 1 つだけ、前に数が 1 つ以上・後ろに数が 1 つ。

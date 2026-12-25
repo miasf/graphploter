@@ -1,0 +1,91 @@
+// 4 次元以上の表示で、今見えている図が「断面」か「影」かを、式の下に書く文。
+// 断面 = 表示していない座標を値で止めた切り口、影 = 表示していない座標の向きにつぶした形（射影）。同じ図形でも形が違うので、必ずどちらかを言う。
+// 値はスライダーの今の値から作る（計算し直さずに動かす速い道でも、文が遅れない）。
+
+/** 文を決めるのに要る、行と次元の設定 */
+export interface HiddenViewInput {
+  dims: number
+  /** 画面の横・奥・縦に表示する座標の番号 */
+  axes: readonly number[]
+  /** 座標の番号順の、断面の値（この式だけの値があれば、それを入れたもの） */
+  slice: readonly number[]
+  /** 「範囲で重ねる」座標の番号 */
+  ranged: readonly number[]
+  /** 行の種類の文（計算エンジンの答え） */
+  kind: string | undefined
+  /** 媒介変数（t・u, v・t₁, …）の数 */
+  parameters: number
+  /** 媒介変数の図形を、断面で描いているか（⚙ の「断面」） */
+  cut: boolean
+  /** 等値面を何枚も・塗り分けなど、断面 1 枚でない見せ方か */
+  many: boolean
+  /** 種類の文を計算したときの断面の値。今の値と違う（動かしている間の速い道）なら、断面の様子を書かない */
+  drawnAt?: readonly number[]
+}
+
+/** 座標 = 値の関係から描く図（切り口になる）の種類の文 */
+const RELATION = /^(?:陰関数|不等式の領域|連立方程式|[xyzw][₀-₉\d]* = f\(|複素数の陰関数|範囲で重ねた)/
+/** 点の座標から描く図（影になる）の種類の文 */
+const PLACED = /^(?:媒介変数表示|点(?:$|（)|点の列|有限集合|像集合)|（(?:曲線|曲面|立体|点) |次元の点の影/
+
+/** 座標の番号 → 名前（w₂ は添字） */
+function name(k: number): string {
+  if (k < 4) return 'xyzw'[k]
+  return `w${[...String(k - 2)].map((c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]).join('')}`
+}
+
+/** 断面の値の書き方（小数 3 桁まで。負号は −） */
+function value(v: number): string {
+  const s = String(+v.toFixed(3))
+  return (s === '-0' ? '0' : s).replace('-', '−')
+}
+
+/** 計算エンジンが種類の文に付ける、描けなかった断面の様子（core/src/section_point.rs）→ 1 行に収まる短い文 */
+const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/（この断面は、表示範囲の中では空です）/, () => '空（表示範囲の中）'],
+  [/（この断面は 1 点 (\([^()]*\)) だけ）/, (m) => `1 点 ${m[1]} だけ`],
+  [/（この断面の点は見つかりません。空とは言い切れません）/, () => '点が見つからない（空とは限らない）'],
+]
+
+/** 影の色分け（⚙「隠れた成分の値で色を付ける」。core/src/lib.rs の color_by_hidden）の注 */
+const COLORS = /（色は (\S+) の値: (紫 \S+ 〜 黄 [^）]+)）/
+
+/**
+ * 種類の文から、断面の様子・影の色の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
+ * 説明が 2 行に伸び、下の行が動く。docs/ui-layout.md）
+ */
+export function withoutSectionNote(kind: string): string {
+  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind).replace(COLORS, '')
+}
+
+/** 種類の文の、断面の様子の短い文（無ければ空） */
+function sectionNote(kind: string): string {
+  for (const [r, say] of NOTES) {
+    const m = r.exec(kind)
+    if (m) return say(m)
+  }
+  return ''
+}
+
+/** 式の下に書く文。4 次元より低い表示・図の無い行では null */
+export function hiddenViewText(v: HiddenViewInput): string | null {
+  if (v.dims < 4 || !v.kind) return null
+  const hidden = Array.from({ length: v.dims }, (_, k) => k).filter((k) => !v.axes.includes(k))
+  // 名前を付けた図 `A の定義（不等式の領域…` は、中の種類で
+  const kind = v.kind.replace(/^\S+ の定義（(?=.)/, '')
+  const placed = v.parameters > 0 || PLACED.test(kind) || PLACED.test(v.kind)
+  if (placed && !v.cut) {
+    const color = COLORS.exec(v.kind)
+    // 色の範囲も同じ行に（色を付けたとき・外したときに、下の行が動かない）
+    return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
+  }
+  if (!placed && !RELATION.test(kind)) return null
+  if (v.many) return `断面を重ねた図（${hidden.map(name).join('・')} を動かした切り口）`
+  const fixed = hidden.filter((k) => !v.ranged.includes(k))
+  const moved = hidden.filter((k) => v.ranged.includes(k))
+  const at = fixed.map((k) => `${name(k)} = ${value(v.slice[k] ?? 0)}`).join(', ')
+  if (moved.length > 0) return `${moved.map(name).join('・')} の範囲で重ねた影${at ? `（${at} の断面）` : ''}`
+  const fresh = !v.drawnAt || fixed.every((k) => Math.abs((v.drawnAt![k] ?? 0) - (v.slice[k] ?? 0)) < 1e-12)
+  const note = fresh ? sectionNote(v.kind) : ''
+  return `断面 ${at}${note ? ` — ${note}` : ''}`
+}

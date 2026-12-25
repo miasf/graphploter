@@ -287,6 +287,10 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\iint_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\cdot d\\mathbf{S}', 'ベクトル場の面積分 ∬_S F · dS（法線成分の積分。向きに依る）', '∬ F·dS'),
       ...list(String.raw`\partial`).map(named),
       ...['det', 'dim', 'ker', 'deg', 'gcd', 'hom', 'Pr', 'arg'].map((f) => tpl(`\\${f}#?`, `\\${f}`, f)),
+      // 番号の座標・座標平面の回転・単位ベクトル（core/src/numbered.rs・basis.rs）
+      tpl('x\\in\\mathbb{R}^{#?}', '座標を番号で書く宣言（x₁ = x, x₂ = y, x₃ = z, x₄ = w, …。|x| や max_j |x_j| が使えます）', 'x∈ℝⁿ'),
+      tpl('R_{#?}\\left(#?\\right)', '座標平面の回転行列 R_{xw}(θ)（x′ = x cos θ − w sin θ, w′ = x sin θ + w cos θ）', 'R_{xw}'),
+      tpl('e_{#?}', '標準の単位ベクトル e_i（{±e_i | 1 ≤ i ≤ 4} は正軸体の頂点）', 'eᵢ'),
       // 張る空間（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）
       tpl('\\operatorname{span}\\left\\{#?\\right\\}', '張る空間 span{v₁, v₂}（ベクトルをカンマで並べる。原点を通る直線・平面）', 'span'),
       tpl('\\bmod', '余り \\bmod', 'mod'),

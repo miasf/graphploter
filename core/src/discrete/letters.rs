@@ -199,6 +199,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     if calculus {
+        // 決めていない関数 f(x) は、文字 f と x の積でない（「f の定義を追加」の案内へ）
+        let called = |n: &String| matches!(n.as_str(), "f" | "g" | "h" | "F" | "G" | "H") && s.replace(' ', "").contains(&format!("{n}("));
+        if letters.iter().any(called) {
+            return Ok(Shaped::No);
+        }
         let both = |n: &String| chain.exprs.iter().all(|e| e.uses_var(n));
         // 未知の関数の微分 dy/dx は、微分方程式
         let unknown = |e: &Expr| {

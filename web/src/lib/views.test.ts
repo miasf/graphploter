@@ -108,6 +108,12 @@ const names: [string, string | null][] = [
   [String.raw`a=[2]`, null],
   [String.raw`I=(4)`, null],
   [String.raw`2\cdot3=0\text{ in }R`, null],
+  // 番号の座標の宣言（core/src/numbered.rs）
+  [String.raw`x\in\mathbb{R}^5`, 'x'],
+  [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
+  [String.raw`x\in\mathbb{R}^3`, 'x'],
+  [String.raw`x\in\mathbb{R}`, null],
+  [String.raw`(1,2)\in\mathbb R^2`, null],
 ]
 for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
 // PA=LU は分解の行（文書 37 の LN3）
@@ -125,7 +131,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
   }
 })
 // K=𝔽₃[t]/(f)・a=[t]・R=ℤ/nℤ は環の行（文書 42 の ST8）
-check('サンプルの行', taken.filter((it) => !/^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_/.test(it.latex)).map((it) => it.latex), [])
+// x ∈ ℝ^5 は番号の座標の宣言（出入りすると、x を使う行を計算し直す。core/src/numbered.rs）
+check('サンプルの行', taken.filter((it) => !/^x\\in\\mathbb\{R\}\^|^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })
