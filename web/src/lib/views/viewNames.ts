@@ -1228,12 +1228,10 @@ export function viewDefinitionName(source: string): string | null {
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
   const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
   if (flow) return plainName(flow[1])
-  // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…・x⋆y=… は D∧・D¬・⋆、組の行 K=(…)・演算表の行は K
+  // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…は D∧・D¬、組の行 K=(…)・演算表の行は K
   const operands = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'
-  const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒⊓⊔⋆⊗⊞⊠])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)
-  // 左に相手の無い ⋆α=… は、微分形式の星（文書 39 の WF4）
-  const hodge = text.startsWith('⋆')
-  if (operation && !hodge && (operation[2] !== undefined || '⊓⊔⋆⊗⊞⊠'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
+  const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)
+  if (operation && operation[2] !== undefined) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）
