@@ -142,7 +142,7 @@ pub(super) fn solids(board: &Board, b: &Block, out: &mut Scene) {
         let up = if c.value < 0.0 { [0.0, -0.9 * s, 0.0] } else { [0.0, 0.9 * s, 0.0] };
         let base = if c.value < 0.0 { corner(0.1, 0.9, 0.0) } else { corner(0.1, 0.1, 0.0) };
         board.turn(out, role_of(c.value), base, [0.9 * s, 0.0, 0.0], up);
-        out.labels.push(board.label(Role::Main, at(0.0, -0.5 - 0.5 * foot), format!("{} {}", signed(c), name_of(key))));
+        out.labels.push(board.label(Role::Main, at(-0.5, -0.5 - 0.6 * foot), format!("{} {}", signed(c), name_of(key))));
     }
     board.sided(out, &faces, ["影の体積（正の向き）", "影の体積（負の向き）"], None);
     out.line(board.line(Role::Aux, &rims));
@@ -162,7 +162,7 @@ pub(super) fn solids(board: &Board, b: &Block, out: &mut Scene) {
         }
         None => ("影の表だけ".into(), "ベクトル 3 本の外積に戻せるかは、今の値では決められません".into()),
     };
-    out.labels.push(board.label(Role::Result, [left + 0.5 * across * side, top + 0.1 * side, 0.0], short));
+    out.labels.push(board.label(Role::Result, [left, top + 0.1 * side, 0.0], short));
     out.note(long);
     out.note(format!("カードは、座標 3 つずつへの影。立方体の体積が係数の大きさで、係数の 2 乗の和 = 体積²（{volume} の 2 乗）"));
 }

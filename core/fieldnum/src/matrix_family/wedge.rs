@@ -16,7 +16,7 @@ use super::det::{index, separate, uniform};
 use super::field::{Lin, Table, F};
 use super::matrix::{self, Shape};
 use super::pieces::{resolve, split, Pieces, Region};
-use super::{entries_mod, int_mod, inv_mod, mul_mod, num, var, Env, CHECKED, I, J, K, P, S, T};
+use super::{entries_mod, int_mod, inv_mod, mul_mod, num, pow_mod, var, Env, CHECKED, I, J, K, P, S, T};
 
 /// 次数の文字 $k$ と、$\binom nk$ の文字
 pub const W: &str = "#w";
@@ -312,7 +312,27 @@ pub fn general(tab: &Table, t: &T) -> Option<General> {
         }
         General { c: back(&c)?, e, rule: Rule::Lemma(s) }
     };
-    Some(found)
+    // 小さい大きさの、全部の次数の値と照らし合わせる
+    let fits = (1..=2).all(|seed| {
+        (1..=CHECKED).all(|n| {
+            let env = Env { seed, ..Env::new(&[(S, n)]) };
+            let Some(own) = direct_mod(t, &env) else { return false };
+            (0..=n).all(|k| found.residue(tab, &env, n, k) == own.get(k as usize).copied())
+        })
+    });
+    fits.then_some(found)
+}
+
+impl General {
+    /// 大きさ n・次数 k の値の余り
+    fn residue(&self, tab: &Table, env: &Env, n: i64, k: i64) -> Option<u64> {
+        let m = env.modulus;
+        let c = residue(tab, &self.c, env)?;
+        (0i64..).zip(&self.e).take_while(|(j, _)| *j <= k).try_fold(0, |s, (j, e)| {
+            let own = mul_mod(binomial_mod(n - j, k - j, m), pow_mod(c, (k - j) as u128, m), m);
+            Some((s + mul_mod(residue(tab, e, env)?, own, m)) % m)
+        })
+    }
 }
 
 /// 次数が文字の答えを 1 つの式に（$\binom nk$ は [`B`]、$k$ は [`W`]。$0\le k\le n$）。次数は $k+b$。$c=0$ なら None

@@ -40,7 +40,12 @@ const SPACE = /^\s*[ℝℚℂ]\s*\^\s*\(?\s*(?:[4-9]|\d{2,}|[a-z])\s*\)?\s*$/
 
 /** 空間の名前の行を読むために一緒に渡す、外積の行（計算エンジンは、ほかに外積の行があるかで読みを決める）。無ければ null */
 export function exteriorContext(sources: readonly (string | null)[]): string | null {
-  return sources.find((s) => s !== null && (/\{Lambda\}|@wedgepow/.test(s) || (s.includes('∧') && !/[<>≤≥]/.test(s) && new RegExp(`@forall|${UNIT}`).test(s)))) ?? null
+  const direct = sources.find((s) => s !== null && (/\{Lambda\}|@wedgepow/.test(s) || (s.includes('∧') && !/[<>≤≥]/.test(s) && new RegExp(`@forall|${UNIT}`).test(s))))
+  if (direct) return direct
+  // `u=3e_1+e_2` のように基本のベクトルで決めた名前どうしの u∧v（u の行だけでは e_1 が読めない）
+  const vectors = new Set(sources.flatMap((s) => { const r = s === null || s.includes('∧') ? null : sides(s); return r && new RegExp(`^${NAME}$`).test(r[0]) && new RegExp(UNIT).test(r[1]) ? [plain(r[0])] : [] }))
+  if (vectors.size === 0) return null
+  return sources.find((s) => s !== null && s.includes('∧') && !/[<>≤≥⦃@]/.test(s) && [...s.matchAll(new RegExp(NAME, 'g'))].some((m) => vectors.has(plain(m[0])))) ?? null
 }
 
 /** 双対の基底の行 $e^i(e_j)=\delta_{ij}$（太字・内積の書き方も） */

@@ -86,10 +86,10 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'a=1', param: 'a', options: slider(-3, 3, 0.5) },
         { latex: 'b=2', param: 'b', options: slider(-3, 3, 0.5) },
-        { latex: R`u=\left(1,0,0,a\right)`, options: hidden },
-        { latex: R`v=\left(0,1,b,0\right)`, options: hidden },
-        { latex: R`p=\left(0,0,1,1\right)`, options: hidden },
-        { latex: R`u\wedge v\wedge p`, options: { color: BLUE } },
+        { latex: R`p=\left(1,0,0,a\right)`, options: hidden },
+        { latex: R`q=\left(0,1,b,0\right)`, options: hidden },
+        { latex: R`c=\left(0,0,1,1\right)`, options: hidden },
+        { latex: R`p\wedge q\wedge c`, options: { color: BLUE } },
       ],
     },
     {
@@ -98,7 +98,7 @@ export const SAMPLES: ViewSamples = {
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-1, 9, -0.6, 6.4] },
       items: [
-        { latex: 's=1', param: 's', options: slider(-3, 3, 0.5) },
+        { latex: 's=1', param: 's', options: slider(0, 4, 0.5) },
         { latex: R`A=\begin{pmatrix}1 & 2 & 3\\ s & 1 & 2\end{pmatrix}`, options: hidden },
         { latex: R`B=\begin{pmatrix}1 & 0\\ 2 & 1\\ 0 & 3\end{pmatrix}`, options: hidden },
         { latex: R`\Lambda^2A`, options: { color: BLUE } },
@@ -110,11 +110,9 @@ export const SAMPLES: ViewSamples = {
       label: 'どの大きさでも、同じ式で書ける — 対角だけが 2 で、ほかは全部 1 の表。大きさ n も、選ぶ行と列の数 k も文字のまま、小さな行列式の和が答えになる。係数を 1 つ変えた赤い行は、合わない大きさまで言い当てる',
       flat: true,
       openFolder: true,
-      view: { dims: 3, half: 5, xy: [-0.8, 9.6, -8.8, 0.8] },
+      view: { dims: 3, half: 6, xy: [-1.5, 12, -1, 11] },
       items: [
-        { latex: 'm=6', param: 'm', options: slider(2, 8, 1) },
-        { latex: R`K_n=\left(\begin{cases}2 & i=j\\ 1 & i\ne j\end{cases}\right)_{i,j=1}^{n}`, options: hidden },
-        { latex: R`K_m`, options: { color: BLUE } },
+        { latex: R`K_n=\left(\begin{cases}2 & i=j\\ 1 & i\ne j\end{cases}\right)_{i,j=1}^{n}`, options: { color: BLUE } },
         { latex: R`\operatorname{tr}\Lambda^kK_n` },
         { latex: R`\operatorname{tr}\Lambda^kK_n=\left(k+1\right)\binom nk`, options: { color: GREEN } },
         { latex: R`\operatorname{tr}\Lambda^kK_n=\left(k+2\right)\binom nk`, options: { color: RED } },

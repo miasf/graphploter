@@ -3403,8 +3403,9 @@
     const now = wedgeContext !== null
     if (now === hadWedge) return
     hadWedge = now
-    // 外積の行ができた・無くなった: 空間の名前の行と、それを使う行を計算し直す
+    // 外積の行ができた・無くなった: 空間の名前の行と、それを使う行、e_1 で書いたベクトルの行を計算し直す
     untrack(() => {
+      items.filter((it) => !isAux(it) && /^[^=]*=[^=]*e\}?_/.test(it.latex)).forEach((it) => schedule(it, 0))
       const spaces = items.filter((it) => !isAux(it) && /^\s*[A-Z]\s*=\s*\\mathbb/.test(it.latex))
       spaces.forEach((it) => schedule(it, 0))
       if (spaces.length > 0) defsChanged(spaces.map((it) => it.latex.trim()[0]))
