@@ -3659,7 +3659,9 @@ class Converter {
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
-            cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1]
+            cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1] ??
+            // 偶数・奇数が先の \sum_{k\text{ even},\,k\ge0}
+            cond.match(/^\s*mod\s*\(\s*([A-Za-z]\w*)\s*,2\)=[01]\s*,/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
           this.out += ` @${op}(${v}; ${cond}) `
           this.outerIndex = big ? v : undefined
@@ -12026,15 +12028,19 @@ function coordinateEquations(body: Token[]): Token[] | null {
   return ['\\left', '(', ...items.flatMap((v, k) => (k > 0 ? [',', ...v] : v)), '\\right', ')']
 }
 
+/** 範囲も中に並べた連立 `\begin{cases}x=\cos t\\y=\sin t\\0\le t\le\pi\end{cases}` を、カンマで並べた行に。ほかはそのまま */
+function listedSystem(latex: string): string {
+  const system = /^\s*\\begin\{(cases|aligned)\}((?:(?!\\begin)[^])*)\\end\{\1\}\s*$/.exec(latex)
+  const lines = system?.[2].replace(/&/g, '').split('\\\\').map((l) => l.trim()).filter((l) => l !== '') ?? []
+  return lines.length > 1 && /<|\\l(?:e|t|eq)(?![A-Za-z])|\\in(?![A-Za-z])/.test(lines[lines.length - 1]) ? lines.join(',') : latex
+}
+
 /**
  * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
  * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
  */
 export function paramRangeRow(latex: string): ParamRangeRow | null {
-  // 範囲も中に並べた \begin{cases}x=\cos t\\y=\sin t\\0\le t\le\pi\end{cases}
-  const system = /^\s*\\begin\{(cases|aligned)\}((?:(?!\\begin)[^])*)\\end\{\1\}\s*$/.exec(latex)
-  const lines = system?.[2].replace(/&/g, '').split('\\\\').map((l) => l.trim()).filter((l) => l !== '') ?? []
-  if (lines.length > 1 && /<|\\l(?:e|t|eq)(?![A-Za-z])|\\in(?![A-Za-z])/.test(lines[lines.length - 1])) return paramRangeRow(lines.join(','))
+  latex = listedSystem(latex)
   latex = bracedCurveRange(latex) ?? latex
   if (!/\)|'|\\d?dot/.test(latex)) return null
   let toks: Token[]
@@ -12087,6 +12093,7 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
 export function withParamRanges(latex: string, ranges: Record<string, [string, string]>): string | null {
   const row = paramRangeRow(latex)
   if (!row) return null
+  latex = listedSystem(latex)
   // 範囲を波括弧で書いた行は、丸括弧の形に直して書く（#381）
   latex = bracedCurveRange(latex) ?? latex
   // 行の最後の括弧（同じ深さ）を、文字の位置で探す

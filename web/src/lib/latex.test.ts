@@ -36,6 +36,7 @@ const cases: [string, string][] = [
   [String.raw`\sum_{\substack{i,j=1\\i\ne j}}^{3}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=3,i≠j) ij'],
   [String.raw`\sum_{d|12}d`, '@sumset(d; d∣12) d'],
   [String.raw`\sum_{\substack{d|12\\d>1}}d`, '@sumset(d; d∣12,d>1) d'],
+  [String.raw`\sum_{k\text{ even},\,k\ge0}\frac1{2^k}`, '@sumset(k; mod (k,2)=0, k>=0) ((1)/(2^(k)))'],
   [String.raw`\sum_{|k|\le2}k^2`, '@sumset(k; -(2)<=k<=2) k^(2)'],
   [String.raw`\sum_{1\le i<j\le4}ij`, '@sumset(i; 1<=i<j<=4) ij'],
   [String.raw`\sum_{\left|k\right|\le2}k^2`, '@sumset(k; -(2)<=k<=2) k^(2)'],

@@ -18,6 +18,10 @@ const row = (latex: string) => {
 // ---- 読み取り ----
 check('曲線', row(raw`(\cos t,\sin t)\ (0\le t\le\pi)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
 check('\\left( \\right) の括弧', row(raw`\left(\cos t,\sin t\right)\ \left(0\le t\le\pi\right)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+const system = raw`\begin{cases}x=\cos t\\y=\sin t\\0\le t\le\pi\end{cases}`
+check('範囲も中に並べた連立', row(system), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('連立の範囲を欄で変える', row(withParamRanges(system, { t: ['0', '1'] }) ?? '')?.ranges, { t: ['0', '1'] })
+check('x の範囲のある連立は、曲線の範囲でない', row(raw`\begin{cases}y=x^2\\0\le x\le1\end{cases}`), null)
 check('曲面（並べた名前の略・付け替え）', row(raw`(s,t,st)\ (0\le s,t\le1)`), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['0', '1'] }, written: { u: 's', v: 't' } })
 check('曲面（名前ごと）', row(raw`(u,v,uv)\ (0\le u\le1,\ 0<v<2\pi)`), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['0', '2\\pi'] }, written: { u: 'u', v: 'v' } })
 check('ギリシャの名前と ∈', row(raw`(\cos\theta,\sin\theta)\ (\theta\in[0,\pi])`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: '\\theta' } })
