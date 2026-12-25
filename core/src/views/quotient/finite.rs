@@ -2,7 +2,7 @@
 //!
 //! - A の要素を全部並べ、全部の組で $R$ を式のまま調べる（小数の近さでは決めない）。反射律・対称律・推移律のどれかが壊れていれば、
 //!   壊れた組を示して断る。決められない組があれば、そう答える
-//! - 図: 数直線の要素は軸の上の点、平面の要素はその場所の点。類ごとに色を変え、同じ類の要素を弧（平面では線）でつなぐ
+//! - 図は `quotient/groups.rs`
 //! - 集合の集合の文としては、類を書き並べた `⦃⦃1,4⦄,⦃2,5⦄⦄` と同じ（[`family`]）
 
 use super::super::relation_points;
@@ -10,17 +10,13 @@ use super::super::set_of_sets::{matching, name_of, split};
 use super::super::setmath::Num;
 use super::super::table::number_text;
 use super::super::{Row, Shaped};
-use super::COLORS;
 use crate::parser::{Expr, Formula, SetE};
-use crate::scene::{Label, Layer, Role, Scene, BREAK, P3};
+use crate::scene::Scene;
 
 /// 商の文の頭
 pub(crate) const FINITE: &str = "{quotient}(";
-/// 文に並べる類の数・図に字を書く要素の数
+/// 文に並べる類の数
 const SHOWN: usize = 12;
-const LETTERED: usize = 60;
-/// 弧を分ける数
-const ARC: usize = 24;
 
 type Point = Vec<Num>;
 
@@ -129,24 +125,56 @@ fn classes(set: &str, rel: &str) -> Result<Classes, String> {
     Ok(Classes { points, class, count })
 }
 
+/// 有限の台なら、関係がその上の同値関係か（並べられない台は None）
+pub(super) fn verified(set: &str, rel: &str) -> Option<Result<(), String>> {
+    let carrier = parse(set).ok()?;
+    relation_points(&carrier, &crate::expand::sliders())?;
+    Some(classes(set, rel).map(|_| ()))
+}
+
+/// 類に分けた有限集合
+#[derive(Debug, Clone)]
+pub(super) struct Parted {
+    /// 元の、計算エンジンの文・見せる文・座標と、類の番号
+    pub points: Vec<String>,
+    pub shown: Vec<String>,
+    pub at: Vec<Vec<f64>>,
+    pub class: Vec<usize>,
+}
+
+/// 有限の台を類に分ける（並べられない台は None、同値関係でなければ誤り）
+pub(super) fn parted(set: &str, rel: &str) -> Option<Result<Parted, String>> {
+    let carrier = parse(set).ok()?;
+    relation_points(&carrier, &crate::expand::sliders())?;
+    Some(classes(set, rel).and_then(sorted))
+}
+
+fn sorted(c: Classes) -> Result<Parted, String> {
+    let points = c.points.iter().map(written).collect::<Result<_, _>>()?;
+    let shown = |p: &Point| -> String { if let [n] = p.as_slice() { crate::generic::atoms::name_of(n.v).unwrap_or_else(|| text(p)) } else { crate::generic::atoms::shown(&text(p)) } };
+    Ok(Parted { points, shown: c.points.iter().map(shown).collect(), at: c.points.iter().map(|p| p.iter().map(|n| n.v).collect()).collect(), class: c.class })
+}
+
+/// 元の、計算エンジンの文
+fn written(p: &Point) -> Result<String, String> {
+    let number = |n: &Num| match &n.q {
+        Some(q) => Ok(format!("({})", q.0)),
+        None => crate::views::measure::expr_text(&n.expr()).ok_or_else(|| "類の要素を、式の文に直せません".to_string()),
+    };
+    let v: Vec<String> = p.iter().map(number).collect::<Result<_, _>>()?;
+    Ok(if let [one] = v.as_slice() { one.clone() } else { format!("({})", v.join(",")) })
+}
+
 /// 類を書き並べた、集合の集合の文 `⦃⦃1,4⦄,⦃2,5⦄,⦃3,6⦄⦄`
 pub(crate) fn family(text: &str) -> Option<Result<String, String>> {
     let (set, rel, rest) = parts(text)?;
     if !rest.trim().is_empty() {
         return None;
     }
-    let number = |n: &Num| match &n.q {
-        Some(q) => Ok(format!("({})", q.0)),
-        None => crate::views::measure::expr_text(&n.expr()).ok_or_else(|| "類の要素を、式の文に直せません".to_string()),
-    };
-    let one = |p: &Point| -> Result<String, String> {
-        let v: Vec<String> = p.iter().map(number).collect::<Result<_, _>>()?;
-        Ok(if let [one] = v.as_slice() { one.clone() } else { format!("({})", v.join(",")) })
-    };
     let made = || -> Result<String, String> {
         let c = classes(set, rel)?;
         let list: Vec<String> = (0..c.count)
-            .map(|k| Ok(format!("⦃{}⦄", c.points.iter().zip(&c.class).filter(|p| *p.1 == k).map(|p| one(p.0)).collect::<Result<Vec<_>, String>>()?.join(","))))
+            .map(|k| Ok(format!("⦃{}⦄", c.points.iter().zip(&c.class).filter(|p| *p.1 == k).map(|p| written(p.0)).collect::<Result<Vec<_>, String>>()?.join(","))))
             .collect::<Result<_, String>>()?;
         Ok(format!("⦃{}⦄", list.join(",")))
     };
@@ -179,52 +207,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         scene.note(list.join("・"));
     }
     if row.draw {
-        draw(row, &c, &mut scene);
+        super::groups::draw(row, &sorted(c)?, &sign(rel), &mut scene);
     }
     Ok(Shaped::Scene(scene))
-}
-
-fn draw(row: &Row, c: &Classes, scene: &mut Scene) {
-    let at = |p: &Point| -> Vec<f64> { p.iter().map(|n| n.v).collect() };
-    let place = |p: &[f64]| row.place(p);
-    let line = c.points.first().is_none_or(|p| p.len() == 1);
-    let width = (row.view[1] - row.view[0]).abs();
-    for k in 0..c.count {
-        // 1 番目の類は行の色、次からは違う色
-        let tone = (k as i128 % COLORS) as u8;
-        let own: Vec<Vec<f64>> = c.points.iter().zip(&c.class).filter(|p| *p.1 == k).map(|p| at(p.0)).collect();
-        let mut join: Vec<P3> = Vec::new();
-        for w in own.windows(2) {
-            if line {
-                // 数直線の上の弧。類ごとに上下を替えて、重なりを減らす
-                let (a, b) = (w[0][0], w[1][0]);
-                let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-                let high = side * (0.5 * (b - a).abs()).min(0.2 * width);
-                join.extend((0..=ARC).map(|j| {
-                    let t = std::f64::consts::PI * j as f64 / ARC as f64;
-                    place(&[0.5 * (a + b) - 0.5 * (b - a) * t.cos(), high * t.sin()])
-                }));
-            } else {
-                join.extend([place(&w[0]), place(&w[1])]);
-            }
-            join.push(BREAK);
-        }
-        if !join.is_empty() {
-            scene.line(Layer::new(Role::Aux, &join).tone(tone));
-        }
-        let dots: Vec<P3> = own.iter().map(|p| place(p)).collect();
-        scene.point(Layer::new(Role::Main, &dots).tone(tone).named(&format!("類 {}", k + 1)));
-    }
-    if c.points.len() <= LETTERED {
-        for (p, k) in c.points.iter().zip(&c.class) {
-            // 弧の無い側に字を置く
-            let mut q = at(p);
-            if line {
-                q.push(if k % 2 == 0 { -0.03 * width } else { 0.03 * width });
-            } else if q.len() > 1 {
-                q[1] += 0.03 * width;
-            }
-            scene.labels.push(Label { at: place(&q), text: text(p), role: Role::Main });
-        }
-    }
 }

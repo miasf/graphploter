@@ -19,6 +19,8 @@ pub mod finite;
 pub use finite::enumerate;
 /// 有限の関係の閉包 R⁺・R*
 pub(crate) mod closure;
+/// 条件の形だけから言える同値関係（文書 42 の ST7）
+pub(crate) mod forms;
 /// 同値類 [a]_R と類ごとの塗り分け（文書 13 の QT0）
 pub mod class;
 /// 順序: 上界と上限・極大元と最大元（文書 13 の PO0）

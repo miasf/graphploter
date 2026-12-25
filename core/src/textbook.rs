@@ -16,6 +16,11 @@
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`cosets`] | 有限集合を関係で割った商 `D/R`・`D/(∼)` と、代数をイデアルで割った商 `K/I` の類の全部 |
 //! | [`quotients`] | 有限集合の商 $A/R$・$A/{\sim}$（文書 36 の RG4） |
+//! | [`memberships`] | 商の元としての類 $[2]\in X/{\sim}$（文書 42 の ST7） |
+//! | [`pair_classes`] | 2 つ組を並べた関係の類 $[a]_R$（文書 42 の ST7） |
+//! | [`point_classes`] | 1 つの文字で決めた関係の、点の類 $[(1,0,0)]=[(-1,0,0)]$（文書 42 の ST7） |
+//! | [`gluings`] | 別の行で決めたはり合わせの商 $X/{\sim}$（文書 42 の ST7） |
+//! | [`partitions`]・[`descents`] | 分割から決まる関係と、商の写像 $q(x)=[x]$・商の上の写像 $\bar f([x])=f(x)$（文書 42 の ST7） |
 //! | [`quantities`] | 直径・集合どうしの距離・振れ幅・関数の内積（文書 36 の RG4） |
 //! | [`residue_sets`] | 剰余の集合 $G=\mathbb Z/n\mathbb Z$ を動く文・部分集合・個数（文書 42 の ST4） |
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
@@ -35,15 +40,21 @@ mod again;
 mod class_sums;
 mod classes;
 pub(crate) mod cosets;
+pub(crate) mod descents;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
+mod gluings;
 mod layers;
 mod least;
 mod lengths;
 mod listed;
+mod memberships;
+mod pair_classes;
+mod partitions;
 mod patterns;
 pub(crate) mod permutations;
+mod point_classes;
 mod quantities;
 mod quotients;
 mod residue_sets;
@@ -72,9 +83,9 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
+const STEPS: &[Step] = &[gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
 /// これから読む行だけに掛ける段
-const ROW_STEPS: &[Step] = &[again::read];
+const ROW_STEPS: &[Step] = &[again::read, descents::used];
 
 thread_local! {
     /// 書き直した行の文と、その注
@@ -83,6 +94,22 @@ thread_local! {
     static USED: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
     /// 数列の行の、書き直した文と役目
     static ROLES: RefCell<Vec<(String, Role)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 注の頭に付ける印: ほかの段が行をさらに書き直しても、引き継ぐ注（画面には出さない）
+const OWN: char = '\u{2060}';
+
+/// 書き直した行 `from` を、後の段が `to` に替えたとき、印のある注と、使った名前・商の上の写像を引き継ぐ
+pub(crate) fn follow(from: &[String], to: &[String]) {
+    for (a, b) in from.iter().zip(to).filter(|(a, b)| a.trim() != b.trim()) {
+        let notes: Vec<String> = NOTES.with(|n| n.borrow().iter().filter(|x| x.0 == a.trim()).flat_map(|x| x.1.clone()).filter(|t| t.starts_with(OWN)).collect());
+        if notes.is_empty() {
+            continue;
+        }
+        NOTES.with(|n| n.borrow_mut().push((b.trim().into(), notes)));
+        carry(a, b);
+        descents::follow(a, b);
+    }
 }
 
 /// 書き直して文から消えた定義の名前（その定義が変わったら、行を計算し直すため）
@@ -120,6 +147,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     permutations::forget();
     entries::forget();
     cosets::forget();
+    descents::forget();
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）
     let listed: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
@@ -247,7 +275,7 @@ pub(crate) fn explain(source: &str) {
     });
     NOTES.with(|n| {
         for (_, notes) in n.borrow().iter().filter(|x| x.0 == source.trim()) {
-            notes.iter().for_each(|t| crate::expand::add_note(t));
+            notes.iter().for_each(|t| crate::expand::add_note(t.trim_start_matches(OWN)));
         }
     });
 }

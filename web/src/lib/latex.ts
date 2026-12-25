@@ -10785,6 +10785,9 @@ function quotientRow(latex: string): string | null {
   if (sides.length > 2) return null
   const classes = sides.map(quotientClass)
   if (!classes.includes(null)) return classes.join('=')
+  // 2 つの類が違う `[a]_{…}\ne[b]_{…}`（文書 42 の ST7）
+  const apart = splitTop(toks, (t) => t === '\\ne' || t === '\\neq').map(quotientClass)
+  if (apart.length === 2 && !apart.includes(null)) return apart.join('≠')
   if (sides.length === 1 && toks[0] === 'd') return quotientDistance(toks)
   const space = (side: Token[]) => (glued ? gluedText(side) : null) ?? quotientText(side)
   if (sides.length === 1) return space(toks)

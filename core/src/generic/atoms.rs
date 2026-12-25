@@ -34,6 +34,8 @@ struct Atom {
 
 thread_local! {
     static ATOMS: RefCell<Vec<Atom>> = const { RefCell::new(Vec::new()) };
+    /// 座標の文字で決めた写像 q(x)=… の行と、名前
+    static CALLED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
     /// 目印を計算した値を文にしたか
     static STRANGE: Cell<bool> = const { Cell::new(false) };
     /// これから読む行の文に並べてある文字（行の注と、数にするボタンに使う）
@@ -151,6 +153,10 @@ fn heads(line: &str, scan: &Scan) -> Vec<String> {
     }
     let Some(eq) = scan.find_outside(|t| *t == Tok::Rel(Rel::Eq) || *t == Tok::Sym('⇔')) else { return Vec::new() };
     if matches!(scan.tok(0), Some(Tok::Var(_))) && scan.tok(1) == Some(&Tok::LParen) && scan.close(1).is_some_and(|e| e < eq) {
+        // 別の行で決めた写像の値の文 q(a)=q(b) は、定義でない
+        if CALLED.with(|c| c.borrow().iter().any(|(l, n)| l != line && matches!(scan.tok(0), Some(Tok::Var(v)) if v == n))) {
+            return Vec::new();
+        }
         return names(2, eq);
     }
     // 番号つきの名前 C_(n)=…・A_(m,n)=…
@@ -343,6 +349,11 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let read = rows.to_vec();
     let scans: Vec<(&str, Scan)> = src.lines().chain(read.iter().map(String::as_str)).filter_map(|l| Some((l, Scan::new(l)?))).collect();
+    let called = |(l, s): &(&str, Scan)| match (s.tok(0), s.tok(1), s.tok(2), s.tok(3), s.tok(4)) {
+        (Some(Tok::Var(f)), Some(Tok::LParen), Some(Tok::Var(x)), Some(Tok::RParen), Some(Tok::Rel(Rel::Eq))) if crate::equation::coord_index(x).is_some() => Some((l.to_string(), f.clone())),
+        _ => None,
+    };
+    CALLED.with(|c| *c.borrow_mut() = scans.iter().filter_map(called).collect());
     let names = letters(&scans, params);
     if names.is_empty() {
         return Ok(None);

@@ -15,6 +15,8 @@
 //! - 割る側が詰まった商（ℝ/ℚ。NQ5）は `quotient/dense.rs`
 //! - 関係 $\sim$ の類どうしの等しさ $[(1,3)]=[(2,4)]$（文書 34 の NS6）は `quotient/classes.rs`、数列どうしの関係は `quotient/sequences.rs`
 //! - 有限集合の商 $A/R$（文書 36 の RG4）は `quotient/finite.rs`
+//! - 商の元としての類 $[a]\in X/{\sim}$（文書 42 の ST7）は `quotient/members.rs`
+//! - 商の写像・商の上の写像 $\bar f([x])=f(x)$（文書 42 の ST7）は `quotient/descents.rs`
 //! - 多項式の剰余環 $\mathbb R[X]/(X^2+1)$（文書 34 の NS7）は `quotient/ring.rs`
 
 use std::f64::consts::{PI, TAU};
@@ -36,7 +38,10 @@ pub(super) mod dense;
 mod far;
 pub(super) mod finite;
 mod glued;
+mod groups;
 mod identify;
+pub(super) mod descents;
+pub(super) mod members;
 mod moves;
 mod ring;
 mod sequences;
@@ -44,7 +49,16 @@ mod shapes;
 mod trace;
 
 pub use moves::answer;
+pub(crate) use descents::PROJECTION;
 pub(crate) use finite::FINITE;
+
+/// はり合わせの宣言の行 `{gluing}(X/((0,t)∼(1,1-t)))` の頭（`textbook/gluings.rs` が作る）
+pub(crate) const GLUING: &str = "{gluing}(";
+
+/// 画面に書く文
+pub(crate) fn shown(text: &str) -> String {
+    crate::generic::atoms::shown(&pretty(text))
+}
 
 /// 貼る動きのコマの数（スライダーで計算し直しても同じ数。変えると、進み具合が戻る）
 const FRAMES: usize = 49;
@@ -186,7 +200,7 @@ fn line(text: &str) -> Option<Line> {
         if rest.is_empty() {
             return Some(Line::Class(vec![(a, space)]));
         }
-        let (b, other, rest) = class_head(rest.strip_prefix('=')?.trim())?;
+        let (b, other, rest) = class_head(rest.strip_prefix(['=', '≠', '∼'])?.trim())?;
         return rest.is_empty().then(|| Line::Class(vec![(a, space), (b, other)]));
     }
     quotient(text).map(Line::Space)
@@ -258,6 +272,10 @@ fn read_row(row: &Row) -> Option<Line> {
         None
     };
     read.or_else(|| {
+        // 名前つきの商の類の比べ [a]_M = [b]_M・[a]_M ≠ [b]_M
+        if let Some(((a, x), (b, y))) = named_pair(text) {
+            return Some(Line::Class(vec![(a.into(), by_name(row, x)?), (b.into(), by_name(row, y)?)]));
+        }
         let class = text.strip_prefix("@class(").and_then(|t| t.strip_suffix(')')).and_then(|t| t.rsplit_once(','));
         let name = class.map_or(text, |(_, name)| name);
         if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) {
@@ -269,6 +287,40 @@ fn read_row(row: &Row) -> Option<Line> {
             None => Line::Space(space),
         })
     })
+}
+
+/// `@class(a,M)=@class(b,M)` の、点と名前
+fn named_pair(text: &str) -> Option<((&str, &str), (&str, &str))> {
+    let one = |t: &str| -> Option<usize> { super::set_of_sets::matching(t.strip_prefix("@class").filter(|r| r.starts_with('('))?).map(|e| e + "@class".len()) };
+    let end = one(text)?;
+    let rest = text[end + 1..].trim_start().strip_prefix(['=', '≠'])?.trim_start();
+    let last = one(rest).filter(|e| e + 1 == rest.len())?;
+    let (a, x) = text["@class(".len()..end].rsplit_once(',')?;
+    let (b, y) = rest["@class(".len()..last].rsplit_once(',')?;
+    let name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'));
+    (name(x.trim()) && name(y.trim())).then_some(((a.trim(), x.trim()), (b.trim(), y.trim())))
+}
+
+/// 2 つの類の間の記号（`=`・`≠`・`∼`）
+fn between(text: &str) -> char {
+    let after = |end: usize| text[end..].trim_start().chars().next().filter(|c| "≠∼".contains(*c));
+    let found = match class_head(text) {
+        Some((_, _, rest)) => after(text.len() - rest.len()),
+        None => text.strip_prefix("@class").and_then(super::set_of_sets::matching).and_then(|e| after("@class".len() + e + 1)),
+    };
+    found.unwrap_or('=')
+}
+
+/// ≠・∼ で書いた比べの答えに、真偽を付ける
+fn judged(row: &Row, mut s: Shaped) -> Shaped {
+    let sign = between(row.source);
+    if let (Shaped::Scene(s), true) = (&mut s, sign != '=') {
+        if s.kind.contains("同じ類（") || s.kind.contains("違う類（") {
+            let truth = s.kind.contains("同じ類（") == (sign == '∼');
+            s.kind = format!("{}: {}", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }, s.kind);
+        }
+    }
+    s
 }
 
 /// 商の行・類の行・その名前の行・距離の行
@@ -285,9 +337,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     };
     // 割る側が詰まった商（ℝ/ℚ）
     if let Some(scene) = dense::row(row, &read) {
-        return scene.map(Shaped::Scene);
+        return scene.map(Shaped::Scene).map(|s| judged(row, s));
     }
-    match read {
+    let scene = match read {
         Line::Far(list) => far::far_row(row, &list),
         Line::Space(Quotient::Group(w)) => space_row(row, &w),
         Line::Space(Quotient::Sewn(w)) => glued::space_row(row, &(*w)?),
@@ -301,8 +353,54 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
                 _ => Err("違う商の類どうしは比べられません。下付きを同じ商にしてください".into()),
             }
         }
+    };
+    scene.map(Shaped::Scene).map(|s| judged(row, s))
+}
+
+/// 文の中の、同一視で割った商の類どうしの比べ `[p]_(X)∼[q]_(X)` を、真偽の決まった式に（行の全部が比べ 1 つなら None）
+fn compared(row: &Row) -> Result<Option<String>, String> {
+    let text = row.source;
+    let (mut out, mut from) = (String::new(), 0);
+    for (k, _) in text.match_indices('[') {
+        if k < from {
+            continue;
+        }
+        let one = || {
+            let (p, x, rest) = class_head(&text[k..])?;
+            let sign = rest.chars().next().filter(|c| "=≠∼".contains(*c))?;
+            let (q, y, rest) = class_head(rest[sign.len_utf8()..].trim_start())?;
+            Some((p, x, sign, q, y, text.len() - rest.len()))
+        };
+        let Some((p, x, sign, q, y, end)) = one() else { continue };
+        if k == 0 && end >= text.len() {
+            return Ok(None);
+        }
+        let (Quotient::Sewn(x), Quotient::Sewn(y)) = (x, y) else { continue };
+        let (x, y) = ((*x)?, (*y)?);
+        if x != y {
+            return Err("違う商の類どうしは比べられません。下付きを同じ商にしてください".into());
+        }
+        let identify::Found::Glue(mut g) = identify::Glue::new(row, &x)? else { continue };
+        let (a, b) = (g.point(row, &p)?, g.point(row, &q)?);
+        out.push_str(&text[from..k]);
+        out.push_str(if g.same(&a, &b) == (sign != '≠') { "(0=0)" } else { "(0=1)" });
+        from = end;
     }
-    .map(Shaped::Scene)
+    out.push_str(&text[from..]);
+    Ok((from > 0).then_some(out))
+}
+
+/// はり合わせの宣言の行
+fn gluing(row: &Row) -> Option<Result<Shaped, String>> {
+    let body = row.source.strip_prefix(GLUING)?.strip_suffix(')')?;
+    let read = || {
+        let sewn = identify::read(body).ok_or("はり合わせの行を読めません")??;
+        identify::Glue::new(row, &sewn)?;
+        let identify::Right::Items(items) = &sewn.right else { return Err("はり合わせの行を読めません".to_string()) };
+        let list = items.iter().map(|[a, b]| format!("{} と {}", pretty(a), pretty(b))).collect::<Vec<_>>().join("、");
+        Ok(Shaped::Scene(Scene::new(format!("はり合わせ: {} の点 {list} を同じ点にします（{}/∼ の ∼）", pretty(&sewn.set), pretty(&sewn.set)))))
+    };
+    Some(read())
 }
 
 // ---------------------------------------------------------------------------
