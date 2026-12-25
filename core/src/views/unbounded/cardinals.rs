@@ -375,10 +375,29 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let paths: Vec<Path> = sides.iter().filter_map(|s| counted(s)).filter_map(path_of).collect();
     if rels.is_empty() {
         let c = values.into_iter().next().ok_or("濃度の式を読めません")??;
+        // 数直線・平面の集合の |A| は、前から、長さ・面積（可算無限なら ∞）の値。値は変えず、可算なら番号の図を重ねる
+        let plain = !named && text.contains("abs(") && !["^(ℕ)", "{cal_P}", "{scr_P}", "{frak_P}", "{wp}", "@", "∣", "{count}", "{card}"].iter().any(|w| text.contains(w));
+        let measured = !named && text.contains("abs(") && text.contains('∣') && c != Card::Beth(0);
+        // #(A) の値は、数える測度（∞ も）のまま
+        let counting = !named && text.split("{count}").nth(1).is_some_and(|r| r.trim_start().starts_with('('));
+        if measured || counting || plain && c != Card::Beth(0) {
+            return Ok(Shaped::No);
+        }
+        if plain {
+            let mut s = Scene::new(String::new());
+            s.note(format!("濃度は {}", c.text()));
+            finish(row, &mut s, &paths);
+            return Ok(Shaped::Over(s));
+        }
         let mut s = Scene::new(format!("濃度 {} = {}", shown(&sides[0]), c.text()));
         s.note(READ);
         finish(row, &mut s, &paths);
         return Ok(Shaped::Scene(s));
+    }
+    // 無限集合と、ふつうの数の比べ |[0,1]| = 1 は、長さのつもりかもしれない。前からある道が、λ(A) と書くように言う
+    let number = |s: &String| s.trim().chars().all(|c| c.is_ascii_digit() || c == '.');
+    if !named && sides.iter().any(number) && values.iter().any(|v| v.as_ref().is_ok_and(|c| c.infinite())) {
+        return Ok(Shaped::No);
     }
     let mut cards = Vec::new();
     for v in &values {

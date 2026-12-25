@@ -366,6 +366,27 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     ],
   },
   {
+    // 無限の側（文書 42 の ST9）
+    title: '無限と p 進',
+    rows: [
+      [
+        { ...key('|x|ₚ', '\\left|#?\\right|_{#?}', 'p 進の絶対値 |x|_p（p で割れる回数が多いほど小さい。|12|_2 = 1/4。p は素数か、素数のスライダー。長押しで、p で割れる回数 v_p(x)）'), variants: ['v_{#?}\\left(#?\\right)'] },
+        key('in ℚₚ', '#@\\ \\text{in}\\ \\mathbb{Q}_{#?}', '行の後ろに付けて、等式と級数の和を p 進の距離で読む（Σ 2ⁿ = −1 in ℚ_2）'),
+        key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数）'),
+      ],
+      [
+        { ...key('∏₁^∞ X', '\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '可算個の直積（数列の全部の集まり。長押しで、番号の列 (aₙ)ₙ・箱の位相 𝒯_box と積の位相 𝒯_prod で開いているか）'), variants: ['\\left(#?\\right)_{n\\in\\mathbb{N}}\\in\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{box}}', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{prod}}'] },
+        { ...key('⋂₁^∞', '\\bigcap_{n=1}^{\\infty}#?', '終わりの無い共通部分（長押しで合併 ⋃）'), variants: ['\\bigcup_{n=1}^{\\infty}#?'] },
+      ],
+      [
+        { ...key('ℵ₀', '\\aleph_0', '可算無限の濃度 ℵ₀ = |ℕ|（長押しで ℵ₁・実数の濃度 𝔠）'), variants: ['\\aleph_1', '\\mathfrak{c}'] },
+        key('|A|', '\\left|#?\\right|', '集合の濃度（|ℕ| = |ℚ|・|ℕ| < |ℝ|。有限集合なら個数）'),
+        { ...key('∃f 全単射', '\\exists f\\colon#?\\to#?\\ \\text{全単射}', '全単射があるか（濃度が等しいことの定義。長押しで、単射・全射）'), variants: ['\\exists f\\colon#?\\to#?\\ \\text{単射}', '\\exists f\\colon#?\\to#?\\ \\text{全射}'] },
+        { ...key('ω', '\\omega', 'いちばん小さい無限の順序数 ω（1 + ω = ω、ω + 1 ≠ ω。整数と ω だけの和・積・べき・比較の行で。ほかの行では、ふつうの文字。長押しで上限 sup）'), variants: ['\\sup_{n\\in\\mathbb{N}}\\omega\\cdot#?'] },
+      ],
+    ],
+  },
+  {
     title: '集合',
     rows: [
       [

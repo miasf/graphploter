@@ -1216,6 +1216,9 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
+  const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
+  if (endless) return plainName(endless[1]) + (endless[2] ?? '')
   // 空間と写像（文書 37 の LN5。core/src/space.rs）
   const space = spaceDefinition(text)
   if (space) return space

@@ -337,7 +337,7 @@ fn picture(row: &Row, s: &mut Scene, p: &Product) {
     s.line(Layer::new(Role::Faint, &[put(left - 2.0, 0.0), put(left + 2.0, 0.0), BREAK, put(left, -2.0), put(left, 2.0)]));
     let fill = s.fill(Layer::new(Role::Main, &shadow(i, j)));
     // 右: 座標ごとの棒
-    let (from, step) = (-0.6, 6.0 / bars as f64);
+    let (from, step) = (0.5, 5.4 / bars as f64);
     let place = |k: usize| from + step * k as f64;
     let (mut free, mut bound, mut rails, mut dots): (Vec<P3>, Vec<P3>, Vec<P3>, Vec<P3>) = Default::default();
     for (k, f) in factors.iter().enumerate() {
@@ -367,7 +367,7 @@ fn picture(row: &Row, s: &mut Scene, p: &Product) {
     if !dots.is_empty() {
         s.point(Layer::new(Role::Closed, &dots).tone(1));
     }
-    s.labels.push(Label { at: put(left - 2.0, 2.0 + 10.0 * px), text: format!("座標 {i} と {j} の影"), role: Role::Main });
+    s.labels.push(Label { at: put(left - 2.0, 2.0 + 10.0 * px), text: format!("横が座標 {i} の影"), role: Role::Main });
     s.labels.push(Label { at: put(from, 2.0 + 10.0 * px), text: "座標ごとの因数".into(), role: Role::Main });
     s.labels.push(Label { at: put(place(bars), 0.0), text: "…".into(), role: Role::Aux });
     // ▶: 縦の座標を 1 つずつ先へ

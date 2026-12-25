@@ -21,7 +21,7 @@ fn truths(s: &Sets, rows: &[(&str, bool)]) {
 fn whole(s: &Sets, row: &str) -> String {
     match s.plot(row) {
         Ok(Plot::Scene(p)) => format!("{} ／ {}", s.read(row).unwrap_or_default(), p.notes.join(" ／ ")),
-        Ok(_) => s.read(row).unwrap_or_default(),
+        Ok(_) => format!("{} ／ {}", s.read(row).unwrap_or_default(), s.over(row).map_or(String::new(), |o| o.notes.join(" ／ "))),
         Err(e) => format!("誤り: {e}"),
     }
 }
@@ -125,6 +125,10 @@ fn countable_and_uncountable() {
     ]);
     says(&s, "abs(ℚ)", &["ℵ₀", "約分", "25 番まで"]);
     says(&s, "abs(⦃0,1⦄^(ℕ))", &["𝔠"]);
+    // 値だけの行の |A| は、前からの長さ・個数のまま（可算なら ∞ と、番号の図）
+    assert_eq!(s.mesh("abs([0,2]∖[1,3])").values()[5], 1.0);
+    assert_eq!(s.mesh("abs(ℚ)").values()[5], f64::INFINITY);
+    assert!(s.error("abs([0,2])=2").contains("λ(A)"));
 }
 
 /// ℵ・𝔠 の計算。連続体仮説は決まらない

@@ -72,6 +72,7 @@ import SdeSettings from './SdeSettings.svelte'
 import FormsSettings from './FormsSettings.svelte'
 import SupportSettings from './SupportSettings.svelte'
 import ApproachSettings from './ApproachSettings.svelte'
+import UnboundedSettings from './UnboundedSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -111,6 +112,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },
   { feature: 'random', settings: RandomSettings },
+  { feature: 'unbounded', settings: UnboundedSettings },
   { feature: 'sde', settings: SdeSettings },
   { feature: 'support', settings: SupportSettings },
   { feature: 'data', settings: DataSettings },

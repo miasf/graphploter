@@ -31,7 +31,7 @@ fn replaced(text: &str, name: &str, to: &str) -> Option<String> {
     let mut hit = false;
     for (k, _) in text.match_indices(name) {
         let end = k + name.len();
-        if k < from || text[..k].ends_with(part) || text[end..].starts_with(part) || text[end..].starts_with('(') {
+        if k < from || text[..k].ends_with(part) || text[end..].starts_with(part) || text[end..].starts_with('(') || text[..k].trim_end().ends_with("{table} (") {
             continue;
         }
         out.push_str(&text[from..k]);

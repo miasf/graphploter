@@ -38,6 +38,8 @@ export const VIEW_FEATURES = [
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
   // 写像の宣言・合成・写像の集まり・添字の付いた族の文（文書 42 の ST3・ST2）
   'mappings', 'pairwise',
+  // 段の共通部分・p 進・直積・濃度・順序数・逆極限（文書 42 の ST9）
+  'unbounded',
   // 外積の図（文書 40 の EA5）
   'exterior',
   // 置換と行列式の項（文書 35 の DT1）

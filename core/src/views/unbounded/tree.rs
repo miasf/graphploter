@@ -103,7 +103,7 @@ impl Tree {
         let step = TALL / f64::from(depth);
         for l in 1..=depth {
             let text = format!("mod {}", p.pow(l));
-            s.labels.push(Label { at: put([-WIDE / 2.0 - (text.len() as f64 * 8.0 + 14.0) * px, TALL / 2.0 - step * f64::from(l)]), text, role: Role::Aux });
+            s.labels.push(Label { at: put([-WIDE / 2.0 - (text.len() as f64 * 8.0 + 30.0) * px, TALL / 2.0 - step * f64::from(l)]), text, role: Role::Aux });
         }
         let gap = WIDE / self.leaves() as f64;
         let digits = (self.leaves() - 1).to_string().len() as f64;

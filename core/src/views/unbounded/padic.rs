@@ -140,7 +140,7 @@ fn told(s: &mut Scene, tree: &Tree, a: u64, b: u64) {
     s.note(if a == b {
         format!("2 点は、描いた {} 段の全部で同じ枝", tree.depth)
     } else {
-        format!("2 点は {k} 段目まで同じ枝なので、距離は {}", powered(&Int::from(tree.p), Some(i64::from(k))))
+        format!("2 点は {k} 段目まで同じ枝なので、差の {} 進の絶対値は {}", tree.p, powered(&Int::from(tree.p), Some(i64::from(k))))
     });
 }
 
