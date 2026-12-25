@@ -2619,7 +2619,17 @@ class Converter {
       const q = p.filter((t) => !SPACES.has(t))
       return q.length === 1 && (/^[A-Za-z]$/.test(q[0]) || greekEngineName(q[0]) !== null)
     })
-    if (!names) this.i = paren.next
+    if (!names && this.setOnRight(k + 1)) this.i = paren.next
+  }
+
+  /**
+   * `=` の後ろ（k から）が集合か: 波括弧・集合の記号か、大文字の名前 `U_1(0)=(-1,1)` の区間。値の等式 `P_2(1)=1`・`f_3(2)=8` は集合でないので、
+   * 引数を読み飛ばさない（前は黙って `f_3=8` になっていた）
+   */
+  private setOnRight(k: number): boolean {
+    const right = this.toks.slice(k)
+    if (right.some((t) => ['\\{', '\\lbrace', '\\cup', '\\cap', '\\setminus', '\\oplus'].includes(t))) return true
+    return /^(?:[A-Z]|\{\w*_[A-Z]\})/.test(this.out.trim()) && lineSetText(right, false) !== null
   }
 
   private token(t: Token) {

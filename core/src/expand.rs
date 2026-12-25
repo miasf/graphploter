@@ -1347,6 +1347,30 @@ pub fn first_term(name: &str, params: &Params) -> Option<i64> {
     params.keys().filter_map(|param| initial_index(name, param)).min()
 }
 
+/// 数列の項の行 `a_5 = 32` で、その項がほかの行の式だけで決まるなら、合っているかを注に書く。値は今までどおり、書いた行のほうを使う
+/// （$a_n=2^n$ の $a_0$ だけを決め直す書き方）。初項（式だけでは決まらない項・$a_{n+s}=\dots$ の s 番目までの項）には何も書かない
+pub(crate) fn note_fixed_term(param: &str, written: &Expr, value: num_complex::Complex64, params: &Params) {
+    let defs = current();
+    let Some((name, k)) = defs.seqs.keys().find_map(|n| Some((n.clone(), initial_index(n, param)?))) else { return };
+    let rule = defs.seqs[&name].rules.iter().find(|r| r.index.parameter(k).is_some());
+    if rule.is_none_or(|r| r.index.shift > 0 && k <= r.index.shift) {
+        return;
+    }
+    let mut others = params.clone();
+    others.remove(param);
+    let mut x = Expander::new(&defs, &others);
+    let Some((fixed, v)) = x.term_value(&name, k).ok().and_then(|e| x.numeric_value(&e).map(|v| (e, v))).filter(|(_, v)| v.re.is_finite() && v.im.is_finite()) else { return };
+    let shown = format!("{}_{k}", screen_name(&name));
+    let text = |c: num_complex::Complex64| crate::claim::value_text(c, 6);
+    if (v - value).norm() > 1e-9 * (1.0 + v.norm().max(value.norm())) {
+        add_note(&format!("式で決まる {shown} は {} なので、成り立たない（偽）。この一覧では {shown} だけを {} に決め直して使います", text(v), text(value)));
+        return;
+    }
+    let term = explicit_term(&name, &Expr::Num(k as f64)).unwrap_or(fixed);
+    let same = crate::claim::sign_of_difference(&term, written, &others) == Some(std::cmp::Ordering::Equal);
+    add_note(&if same { format!("式で決まる {shown} と同じ: 成り立つ（真）") } else { format!("式で決まる {shown} と数値では同じです（等しいかは確かめていません）") });
+}
+
 pub(crate) fn sequence_start(head: &SequenceHead, params: &Params) -> i64 {
     let defs = current();
     if let Some(seq) = defs.seq(&head.name) {

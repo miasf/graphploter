@@ -271,8 +271,9 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             bare.push(i);
             continue;
         }
-        // 定義の行（左辺が 1 つの名前・数列の項・定義した関数の頭）は主張ではない
-        if is_definition(&chain.exprs[0]) {
+        // 定義の行（左辺が 1 つの名前・数列の項・定義した関数の頭）は主張ではない。= でない a_5 < 33・a ≤ 3 は、決まった値の主張
+        let defines = !matches!((chain.rels[0], chars.get(rel_position(&chars, chain.pos[0], chain.pos[1]))), (crate::parser::Rel::Lt | crate::parser::Rel::Le | crate::parser::Rel::Gt | crate::parser::Rel::Ge, _) | (_, Some('≠')));
+        if defines && is_definition(&chain.exprs[0]) {
             return not_claim();
         }
         for (k, rel) in chain.rels.iter().enumerate() {
@@ -594,7 +595,7 @@ fn pair_text(a: C, b: C) -> (String, String) {
 }
 
 /// 値の文（実数は有効数字 `sig` 桁で切って、切ったら「…」。複素数は「1 + 2i」）
-fn value_text(z: C, sig: usize) -> String {
+pub(crate) fn value_text(z: C, sig: usize) -> String {
     let real = crate::eval::as_real(z);
     if let Some(name) = crate::generic::atoms::name_of(real) {
         return name;

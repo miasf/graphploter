@@ -7755,6 +7755,7 @@ fn param(name: &str, rhs: &Expr, params: &Params) -> Result<Plot, String> {
     if !(out[0].re.is_finite() && out[0].im.is_finite()) {
         return Err(format!("{name} の値が計算できません"));
     }
+    crate::expand::note_fixed_term(name, rhs, out[0], params);
     Ok(Plot::Param { name: name.to_string(), value: out[0], uses: prog.used_params().to_vec() })
 }
 

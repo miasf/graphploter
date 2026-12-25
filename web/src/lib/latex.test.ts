@@ -2277,7 +2277,7 @@ setRegions({})
     [String.raw`y=\mathbf{1}_A`, 'y= {one_A}'],
     [String.raw`y=\mathbf 1_{x>0}(x)`, 'y= {one_x0} (x)'],
     // RD3 の飾りの付いた名前は今のまま
-    [String.raw`\overline{B}_2(\bm 0)=1`, '{bar_B2} =1'],
+    [String.raw`\overline{B}_2(\bm 0)=\{1,2,3\}`, '{bar_B2} =⦃1,2,3⦄'],
   ]
   for (const [src, want] of indicatorCases) check(`ST1 ${src}`, latexToText(src), want)
 }
@@ -2373,6 +2373,16 @@ for (const src of [String.raw`\int_{[0]}dx`, String.raw`\int_{[a]}z\,dz`, String
   }
   check(`途中の区間 ${src}`, message.includes('積分する領域は'), true)
 }
+
+// 番号の付いた名前の、値の等式の引数を落とさない（前は f_3(2)=8 が黙って f_3=8 になった）。右辺が集合の定義 B_1(0)=\{…\} は、今までどおり名前だけ
+for (const [src, want] of [
+  ['f_3(2)=8', 'f_3(2)=8'],
+  ['P_2(-1)=1', 'P_2(-1)=1'],
+  [String.raw`\varphi_1(0)=1`, '{phi}_1(0)=1'],
+  ['f_1(2)=(1,2)', 'f_1(2)=(1,2)'],
+  [String.raw`B_1(0)=\{1,2,3\}`, 'B_1=(⦃1,2,3⦄)'],
+  ['U_1(0)=(-1,1)', 'U_1=(-1,1)'],
+]) check(`番号の付いた名前 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')
