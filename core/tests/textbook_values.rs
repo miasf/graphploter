@@ -168,8 +168,10 @@ fn a_statement_follows_its_slider() {
 #[test]
 fn a_sum_that_does_not_telescope_stays_open() {
     let s = sheet(&[], &[]);
-    // 調和数の残る和・分母が 0 になる番号のある和は、閉じた形で言い切らない
-    assert_eq!(s.answer("@forall(n∈ℕ) (@sum(k,1,n) 1/k^2)<2"), "?");
+    // 閉じた形の無い和は、比べる和ではさめるものだけ言い切る（文書 33 の「残りの組 3」）。項の符号が決まらない和は言い切らない
+    s.truths(&["@forall(n∈ℕ) (@sum(k,1,n) 1/k^2)<2"], &["@forall(n∈ℕ) (@sum(k,1,n) 1/k^2)<8/5"]);
+    assert_eq!(s.answer("@forall(n∈ℕ) (@sum(k,1,n) sin(k)/k^2)<2"), "?");
+    // 分母が 0 になる番号のある和
     assert_ne!(s.answer("@forall(n∈ℕ) (@sum(k,1,n) 1/((k-3) (k-4)))<100"), "真");
     assert_ne!(s.answer("@forall(n∈ℕ) (@sum(k,1,n) (k-3)/((k-3) k (k+1)))<1"), "真");
 }

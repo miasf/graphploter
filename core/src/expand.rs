@@ -2240,6 +2240,23 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     set_def_written(name).map(|s| crate::views::complex_sets::lift_set(&s).unwrap_or(s))
 }
 
+/// 条件が、集合を ∩・∖ でつないだものへの所属か（名前は定義をたどる）
+fn overlaps(f: &crate::parser::Formula, depth: usize) -> bool {
+    use crate::parser::{Formula, SetE};
+    fn joined(s: &SetE, depth: usize) -> bool {
+        match s {
+            SetE::Inter(..) | SetE::Diff(..) => true,
+            SetE::Named(n) if depth < 8 => set_def(n).is_some_and(|s| joined(&s, depth + 1)),
+            _ => false,
+        }
+    }
+    match f {
+        Formula::In(_, s) => joined(s, depth),
+        Formula::And(v) => v.iter().any(|g| overlaps(g, depth)),
+        _ => false,
+    }
+}
+
 /// 書いたままの [`set_def`]
 pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
@@ -10455,8 +10472,12 @@ impl<'a> Expander<'a> {
                 return self.open_region(&vars, &pairs, body, nested, far);
             }
             // 累次積分の形に書けない領域（x² + y² ≤ 1）: 領域の境目を数値で探して、点を置く
-            if let Some(e) = self.general_region(&vars, &pairs, body)? {
-                return Ok(e);
+            match self.general_region(&vars, &pairs, body) {
+                Ok(Some(e)) => return Ok(e),
+                Ok(None) => {}
+                // 重ならない集合の A ∩ B の上は 0。条件で書いた 1 つの集合が空のときは、書き間違いかもしれないので誤りのまま
+                Err(_) if args[1..args.len() - 1].iter().any(|a| matches!(a, Expr::Cond(f) if overlaps(f, 0))) && self.is_empty_region(&vars, &pairs) => return Ok(Expr::Num(0.0)),
+                Err(e) => return Err(e),
             }
             return Err(format!(
                 "積分する領域は、それぞれの変数の範囲を書いてください（例: 0 ≤ {0} ≤ 1, 0 ≤ {1} ≤ {0}）",
@@ -11020,7 +11041,7 @@ impl<'a> Expander<'a> {
                     Some(w)
                 }
                 // 標本で探す道が、とがった先で計算の回数を使い切った
-                (None, Some(w)) => {
+                (None, Some(w)) if w != 0.0 => {
                     budget.rough.set(false);
                     Some(w)
                 }
@@ -11075,6 +11096,13 @@ impl<'a> Expander<'a> {
         }
         note_params(&reached_in(call, self.params));
         Some(Expr::Num(re))
+    }
+
+    /// 平面の領域が空か（面積がちょうど 0）。2 次までの境目だけ
+    fn is_empty_region(&self, vars: &[String], pairs: &[(Expr, bool, Expr)]) -> bool {
+        let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
+        let one = crate::eval::Program::compile_with(&Expr::Num(1.0), &names, self.params);
+        vars.len() == 2 && one.is_ok_and(|one| self.banded(vars, pairs, &one) == Some(0.0))
     }
 
     /// 平面の領域の積分の値を、境目の交わる所で帯に分けて（[`crate::exact::cells::measured`]）
