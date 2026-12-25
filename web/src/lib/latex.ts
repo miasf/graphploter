@@ -229,6 +229,9 @@ const SYMBOLS: Record<string, string> = {
   // 集合の包含（文書 21 の RD14・D20。⊂ は ⊆ と同じで等しくてもよい。行の全体の主張は計算エンジンの claim::sets が確かめる）
   subset: '⊂',
   subseteq: '⊆',
+  // イデアル I ⊴ R（文書 42 の ST8）
+  trianglelefteq: '⊴',
+  unlhd: '⊴',
   subseteqq: '⊆',
   subsetneq: '⊊',
   subsetneqq: '⊊',
@@ -1242,7 +1245,7 @@ function usesAlgebra(latex: string): boolean {
 }
 
 /** 集合の包含・所属の記号（新しい行の頭の \{0\}\subseteq A） */
-const SET_CLAIM = new Set(['\\subseteq', '\\subset', '\\subsetneq', '\\supseteq', '\\supset', '\\supsetneq', '\\nsubseteq', '\\not', '\\in', '\\notin'])
+const SET_CLAIM = new Set(['\\trianglelefteq', '\\subseteq', '\\subset', '\\subsetneq', '\\supseteq', '\\supset', '\\supsetneq', '\\nsubseteq', '\\not', '\\in', '\\notin'])
 
 /** 1 要素の集合 \{2\} の右に来てよいもの（行の終わりか、集合の演算・直積） */
 const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' || t === '\\times' || WEAK_SET_OPS.has(t)
@@ -10482,7 +10485,9 @@ function convertLatex(latex: string): string {
   const denied = /^((?:(?!\\not(?![A-Za-z]))[^=<>])+)\\not\s*(?:\\mathrel\s*)?(?:\{\s*)?\\(ll|perp)(?![A-Za-z])(?:\s*\})?((?:(?!\\not(?![A-Za-z]))[^=<>])+)$/.exec(latex)
   if (denied !== null) return `¬(${convertLatex(`${denied[1]}\\${denied[2]} ${denied[3]}`).trim()})`
   // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
-  latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
+  latex = latex.replace(/(\\mathbb\s*\{?\s*(?:[RQZC]\s*\}?|F\s*\}?\s*_\s*(?:\{[^{}]*\}|\w))\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
+  // 体のノルム \operatorname{N}_{K/\mathbb Q} は N_{K/\mathbb Q} と同じ（文書 42 の ST8）
+  latex = latex.replace(/\\(?:operatorname|mathrm)\s*\{\s*N(?:m)?\s*\}\s*_/g, 'N_')
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）

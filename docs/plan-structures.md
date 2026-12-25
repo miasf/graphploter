@@ -12,11 +12,11 @@
 | ST1 文字の元 $\{a,b,c\}$ と、1 つだけの波括弧の読み | 文字の元はできた（2026-12-25、`core/src/generic/atoms.rs`・`tests/letter_elements.rs`）。残り: 座標の字 $\{x,y,z\}$、写像の表 $f(a)=1,\ f(b)=2$、$\{x\}$ の読みの 1 本化（D2） | |
 | ST2 添字の付いた集合の族 | 済み（2026-12-25。5 章） | ST1 |
 | ST3 写像の宣言・写像の集まり・像と逆像 | 済み（2026-12-25。5 章） | ST1 |
-| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
+| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、$G/H$、写像 $f:G\to G$（$a^{-1}$ と $\mathbb F_5$ は ST8 でできた） | |
 | ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
 | ST6 有限の位相 | 済み（2026-12-25、`core/src/views/finite_topology.rs`・`tests/finite_topology.rs`。記録は 5 章）。残り: 写像の表 $f(a)=1$（ST1）と宣言だけの写像 $f:X\to Y$（ST3）を受ける口 | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | まだ | ST4 |
-| ST8 環・体・加群 | まだ | ST4 |
+| ST8 環・体・加群 | 済み（2026-12-25。`core/src/rings.rs`・`tests/rings_*.rs`。足りない口は 5 章） | ST4 |
 | ST9 無限の側（入れ子の共通部分・直積・$p$ 進の絶対値・順序数） | まだ | ST2 |
 | ST10 計算で決めた名前の値の文 $I=\frac16$ と、上の表のほかの断る形 | $I=\frac16$ はできた（2026-12-25）。決めてある集合の名前の 2 行目 $U=\{1,5\}$（今は二重の定義の扱い。$\{1,5\}=U$ なら真偽を答える）と、ほかは、まだ | |
 
@@ -139,3 +139,32 @@
 **測った数**: core は 5073 + 598 個（nextest、fasttest）のうち 5668 個が通った。落ちた 3 個（`form_regions` の `a_hole_is_left_the_other_way`、`residue_sets` の `subsets_and_sizes`・`units`）と、
 web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の版でも同じ所で落ちる。サンプルの 1978 行は、`row_digest` で変更の前後に違いが無い（同じ版を 2 回流しても揺れる 33 行を除く）。
 始めに開いて 1 行 5〜50 ms（クラウドの 4 個の CPU）。4 個の点の `Top(X)` は候補 16384 個を調べる
+### ST8 環・体・加群（2026-12-25）
+
+**作ったもの**
+
+- 入口は `core/src/rings.rs` の `open`（`generic::open` のいちばん初め）。環の言葉のある行を計算し、$\mathbb Z/n\mathbb Z$・$\mathbb F_p$ の中の集合は代表元を並べた集合の文に、ほかは目印の行 `@ring(番号)` に直す。
+  図は `core/src/views/rings.rs`（と `rings/plane.rs`）
+- 計算は `rings/ring.rs`（環の計算・イデアル。式を知らない）・`rings/eval.rs`（文を定義どおりに全部の組で）・`rings/numbers.rs`（分数の係数の $\mathbb Q[t]/(f)$ と $\mathbb Q(\sqrt d)$）・`rings/grid.rs`（$\mathbb Z^2/A\mathbb Z^2$）・`rings/roots.rs`（$V_K(f)$）
+- 剰余の集合だけの行（ST4）は `textbook/residue_sets.rs` のまま。新しい道が読むのは、新しい書き方のある行と、それで決めた名前を使う行だけ
+- 言葉の述語: 整域・体・イデアル・素イデアル・極大イデアル・既約・単元・零因子・べき零元・べき等元・自由加群
+- $\exists n\in\mathbb N$ は、$n$ が指数の中だけに出るときに読む。$a^n$ は $\lvert R\rvert$ より前に繰り返しに入るので、$\lvert R\rvert+64$ までで全部
+
+**決めたこと**
+
+- 丸括弧 $(4)$ がイデアルになるのは、`… in R` の行・相手が環かイデアルのとき・$R/(4)$ の中だけ。`3\cdot4=0 in R` のようにイデアルが 1 つも出ない行は、類の等式
+- $M/4M$・$R/aR$ の割る側は、大文字の名前までの 1 つの積
+- $V_K(f)$ の $V$ を利用者が決めていれば、その定義が先
+- 全部の組を調べる上限は、節 2000 万個・元の組 2²¹ 個・イデアルと指数は元 4096 個の環まで。超えたら「計算が大きすぎます」と断る
+
+**足りない口**
+
+- 角括弧の無い $\mathbb Z/4\times\mathbb Z/6$ のような、法の違う環の直積・多変数の多項式環・$\mathbb F_p[t]/(f)$ の中の組 $K^2$ の図・環の準同型 $f:R\to S$ の核と像
+- $\mathbb Z^n/A\mathbb Z^n$ は $n=2$ だけ。$\mathbb Q(\sqrt d)$ の中の $\forall$（文字の係数）は、今までの式の道のまま
+- 個数を数にした行は、式の道の数と同じ見た目（どの集合を数えたかは注に出る）
+
+**測った数**（クラウド、fasttest）: $\mathbb F_{1009}$ の曲線の点の数（組 100 万個）1 秒、$\mathbb F_7[t]/(t^2+1)$ の 2 文字の $\forall$ 20 ms。サンプルの全部の行とテストの式 12,744 行の種類・個数は、前と同じ
+（違ったのは、時間で区切る 1 行だけ）
+
+**手元で見る式**: `R=\mathbb Z/12\mathbb Z` と `\{I\mid I\trianglelefteq R\}`・`R/(6)`、`\mathbb F_3[t]/(t^2+1)`（▶）、`\mathbb Z^2/\begin{pmatrix}3&1\\1&2\end{pmatrix}\mathbb Z^2`（点 v をつかむ）、`V_{\mathbb F_{29}}(x^2+1)`（▶）、
+`3+\sqrt2\text{ in }\mathbb Q(\sqrt2)`

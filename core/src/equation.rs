@@ -1275,6 +1275,7 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
+        crate::rings::explain(source, params);
         crate::views::operators::explain(params);
         crate::exterior::explain(source);
         crate::views::exterior::lay(source, params, space);
