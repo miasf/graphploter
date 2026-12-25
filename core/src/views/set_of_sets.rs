@@ -512,6 +512,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let relations = outside(text, |c| RELATIONS.contains(&c));
     if relations.is_empty() {
         if (is_family(text) || tagged(text)) && outside(text, |c| "<>≤≥∧∨¬⇒⇔,;∣".contains(c)).is_empty() {
+            // ⋃𝒜 が数・点の集合なら、数直線・平面の集合の行（文書 42 の ST2）
+            if big(bare(text)).is_some() {
+                let set = read::set(text)?;
+                let same = |n: usize| set.items().filter(|v| !v.is_empty() && v.iter().all(|i| matches!(i, Item::Point(p) if p.len() == n)));
+                if let Some((v, q)) = same(1).map(|v| (v, "q")).or_else(|| same(2).map(|v| (v, "(p,q)"))) {
+                    if let Some(list) = v.iter().map(Item::written).collect::<Option<Vec<_>>>() {
+                        crate::expand::add_note(&set.text());
+                        return Ok(Shaped::Rewrite(format!("⦃{q}∣{q}∈⦃{}⦄⦄", list.join(","))));
+                    }
+                }
+            }
             return draw::scene(row, &read::set(text)?).map(Shaped::Scene);
         }
         return Ok(counted(text).map_or(Shaped::No, Shaped::Rewrite));
