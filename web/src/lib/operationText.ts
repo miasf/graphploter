@@ -29,6 +29,8 @@ export function operationDefinition(source: string): string | null {
   if (!m) return null
   const [sign, of] = [m[2] ?? m[4], m[3] ?? m[5]]
   const names = [...letters(m[1]), ...letters(m[6])]
+  // e・i は数の定数。a⋆e=a は公理の行（operationAxioms.ts）
+  if (names.some((n) => n === 'e' || n === 'i')) return null
   if (new Set(names).size !== names.length || /[<>≤≥≠]=?|(?<![<>])=/.test(m[7].replace(/\([^()]*\)/g, ''))) return null
   if (!names.some((n) => m[7].includes(n)) || m[7].includes(of === undefined ? sign : `${sign}_(${of})`)) return null
   if (of === undefined && MEANING.has(sign) && (claim || /[A-Z]/.test(m[1] + m[6]) || /[∧∨¬∩∪∖]/.test(m[7]))) return null

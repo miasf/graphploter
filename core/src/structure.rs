@@ -22,13 +22,16 @@ pub(crate) mod clauses;
 pub(crate) mod draw;
 pub(crate) mod laws;
 pub(crate) mod maps;
+pub(crate) mod models;
 pub(crate) mod named;
 pub(crate) mod portrait;
 pub(crate) mod powers;
 pub(crate) mod relations;
+pub(crate) mod rewriting;
 pub(crate) mod short;
 pub(crate) mod solved;
 pub(crate) mod spaces;
+pub(crate) mod theory;
 pub(crate) mod transfer;
 
 use laws::Found;

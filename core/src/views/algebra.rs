@@ -15,6 +15,10 @@ use crate::scene::{Act, Action, Label, Role, Scene};
 
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
+    // 公理だけで決めた演算の行（文書 43 の OP6）
+    if let Some(s) = crate::structure::theory::row(row) {
+        return Ok(Shaped::Scene(s));
+    }
     let Some(q) = crate::algebra::query(row.source) else {
         return match with_readings(row)? {
             Shaped::No => Ok(crate::structure::clauses::note(row)),

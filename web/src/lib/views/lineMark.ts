@@ -3,6 +3,7 @@
 // 印がある行だけを数直線の上の集合として描く（core/src/views/numbers.rs）。積 ℝ²・ℤ×ℝ などは前は描けなかったので、印は要らない。
 // 波括弧の並び・区間・集合の演算の行も同じ（core/src/views/lines.rs）。印のある行は、計算エンジンに送る文も集合の読みになる（rowText）
 import { isSetRowText, latexToSetText, latexToText, numberPair } from '../latex.ts'
+import { isOperationLaw } from '../operationAxioms.ts'
 import { patchView, type ViewSettings } from './settings.ts'
 import { pairName, usedAsSet } from './setUse.ts'
 
@@ -87,7 +88,9 @@ export function rowText(latex: string, view: ViewSettings | undefined): string {
     if (row) return row.head === '' ? `⦃x∣x∈${row.pair}⦄` : `${row.head}⦃x∣x∈(${row.pair})⦄`
   }
   const text = view?.line === true ? latexToSetText(latex) : latexToText(latex)
-  return unitDirection(view) ? text : text.replaceAll('@ddir(', '@dirv(')
+  // 公理だけの演算の行を、公理にするか、公理から出るかを聞くか（文書 43 の OP6）
+  const law = (view?.law === 'axiom' || view?.law === 'ask') && isOperationLaw(text) ? `@law(${view.law})` : ''
+  return law + (unitDirection(view) ? text : text.replaceAll('@ddir(', '@dirv('))
 }
 
 /** 数 2 つの組の行を開区間と読むか: 「区間」を選んだ行（interval）と、使われ方で決まった行（used。文書 33 の TI1） */

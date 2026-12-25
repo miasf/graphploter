@@ -291,3 +291,71 @@ fn small_groups_are_named() {
         assert!(!notes(t).iter().any(|n| n.contains("同じ形")), "{t}");
     }
 }
+
+const SEMI: &str = "(a⋆b)⋆c=a⋆(b⋆c)";
+
+/// 公理だけの演算: 公理の行と、小さい表の個数
+#[test]
+fn axioms_alone_declare_an_operation() {
+    assert!(kind(SEMI).starts_with("公理 1: 演算 ⋆（結合）"));
+    note(SEMI, "元 1 個なら 1 通り、元 2 個なら 5 通り、元 3 個なら 24 通り、元 4 個なら 188 通り");
+    // 群: 名前と記号を変えても
+    for g in [
+        format!("{SEMI} ; a⋆e=a ; a⋆a^(-1)=e"),
+        "(p⋄q)⋄r=p⋄(q⋄r) ; p⋄e=p ; p⋄p^(-1)=e".to_string(),
+        "(x⋆y)⋆z=x⋆(y⋆z) ; x⋆e=x ; x⋆x^(-1)=e".to_string(),
+        "@forall(a) @forall(b) c (a⋆b)⋆c=a⋆(b⋆c) ; a⋆e=a ; a⋆a^(-1)=e".to_string(),
+        "(a {op} b) {op} c=a {op} (b {op} c) ; a {op} e=a ; a {op} a^(-1)=e".to_string(),
+    ] {
+        assert!(kind(&g).starts_with("公理 3: 演算"), "{g}: {}", kind(&g));
+        note(&g, "元 1 個なら 1 通り、元 2 個なら 1 通り、元 3 個なら 1 通り、元 4 個なら 2 通り");
+    }
+    // 図: 表が並ぶ
+    assert!(scenes(SEMI)[0].cells.is_some());
+    let (c, row) = rows(&format!("{SEMI} ; a⋆e=a"));
+    assert!(c.used(&row).unwrap().contains(&"⋆".to_string()));
+}
+
+/// 聞いた文: 書きかえで示せたら真、反例の表があれば偽、どちらでもなければ言わない
+#[test]
+fn statements_are_asked_of_the_axioms() {
+    let group = format!("{SEMI} ; a⋆e=a ; a⋆a^(-1)=e");
+    for good in ["e⋆a=a", "a^(-1)⋆a=e", "(a^(-1))^(-1)=a", "(a⋆b)^(-1)=b^(-1)⋆a^(-1)", "(a⋆b)⋆(c⋆d)=a⋆((b⋆c)⋆d)", "a^(⋆3)=a⋆(a⋆a)"] {
+        yes(&format!("{group} ; {good}"));
+    }
+    for bad in ["a⋆b=b⋆a", "a⋆a=a", "a⋆a=e", "a^(-1)=a", "(a⋆b)^(-1)=a^(-1)⋆b^(-1)"] {
+        no(&format!("{group} ; {bad}"));
+        note(&format!("{group} ; {bad}"), "成り立たない表");
+    }
+    // 群の交換の反例は、いちばん小さくて元 6 個
+    note(&format!("{group} ; a⋆b=b⋆a"), "（元 6 個）");
+    // 右の単位元だけでは、左の単位元にならない
+    no(&format!("{SEMI} ; a⋆e=a ; e⋆a=a"));
+    no(&format!("{SEMI} ; a⋆b=b⋆a"));
+    // 反例の升を囲む
+    assert!(!scenes(&format!("{SEMI} ; a⋆b=b⋆a"))[0].lines.is_empty());
+}
+
+/// 公理か聞いた文かは、行の頭の印で替えられる
+#[test]
+fn a_row_can_be_made_an_axiom() {
+    let ring = format!("{SEMI} ; @law(axiom)a⋆b=b⋆a");
+    assert!(kind(&ring).starts_with("公理 2: 演算 ⋆（交換）"), "{}", kind(&ring));
+    // 交換できる半群は 1, 3, 12, 58
+    note(&ring, "元 2 個なら 3 通り、元 3 個なら 12 通り、元 4 個なら 58 通り");
+    yes(&format!("{ring} ; (a⋆b)⋆c=(c⋆b)⋆a"));
+    // 結合を公理から外して聞く
+    no("a⋆e=a ; @law(ask)(a⋆b)⋆c=a⋆(b⋆c)");
+    // 印の付いた行が、公理の行でなくなっても読める
+    assert!(!kind("@law(axiom)y=x^(2)").contains("公理"));
+}
+
+/// 決まりの行のある演算・ほかの意味の記号では、今までどおり
+#[test]
+fn declared_operations_are_not_axioms() {
+    yes(&format!("{NEAR} ; @forall(a) @forall(b) a⋆b=b⋆a"));
+    yes(&format!("a=2 ; b=3 ; {NEAR} ; a⋆b=b⋆a"));
+    assert!(!kind("x⋆y=1").contains("公理"));
+    assert!(!kind("x⋆y=y⋆x").contains("公理"));
+    assert!(!kind(&format!("{NEAR} ; x⋆y=0")).contains("公理"));
+}

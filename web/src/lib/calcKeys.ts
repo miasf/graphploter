@@ -494,6 +494,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         { ...key('x⋆y=', 'x\\star y=#?', '演算を自分で決める。下の行で 2 ⋆ 3 のように使う（長押しで、台を書いた宣言・台の名前を付けた ⋆_G と +_G（記号が同じでも別の演算になる）・組どうしの演算・法則を調べる組の行 (A, ⋆)・くり返しの冪 a^{⋆n}・ほかの記号 ⋄ と ⊖）'), variants: ['\\star:#?\\times#?\\to#?,\\ \\left(x,y\\right)\\mapsto#?', '#?\\star_{G}#?', '#?+_{G}#?', '\\left(a,b\\right)\\star\\left(c,d\\right)=\\left(#?,#?\\right)', 'M=\\left(#?,\\star\\right)', '#?^{\\star#?}', '\\diamond', '\\ominus'] },
+        { ...key('公理', '\\left(a\\star b\\right)\\star c=a\\star\\left(b\\star c\\right)', '式を書かずに、公理だけで演算を決める。初めの行と、新しい e・⁻¹ が出る行が公理になり、ほかの行 e ⋆ a = a などは「公理から出るか」を答える（長押しで、単位元・逆元・交換・べき等）'), variants: ['a\\star e=a', 'a\\star a^{-1}=e', 'a\\star b=b\\star a', 'a\\star a=a'] },
         key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
         key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),

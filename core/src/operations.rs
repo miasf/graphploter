@@ -15,6 +15,7 @@
 //! | $a^\ast=\dots$ | `a^(∗)=…` |
 //!
 //! くり返しの冪 $a^{\star n}$（`a^(⋆n)`）は、先に組の行の冪に直す（[`powered`]）。
+//! 宣言が無く、$(a\star b)\star c=a\star(b\star c)$ のような等式の行だけがある記号は、公理だけの演算（[`crate::structure::theory`]）。
 //!
 //! `algebra` が前から読む記号（⋆ ⊗ ⊓ ⊔ ⊞ ⊠）の、添字の無い演算は、記号のまま渡す。ほかは、宣言ごとに**内部の記号**（私用領域の 1 文字）を割り当て、
 //! 宣言と使う所の両方をそれに替える。だから、同じ $\star$ でも $\star_G$ と $\star_H$ は別の演算になり、1 つの式の中で混ぜられる。
@@ -720,8 +721,84 @@ fn home(key: &Key, n: &str, rule: Option<&Found>, lines: &[&str], made: &mut Vec
     Ok(k)
 }
 
-/// 式の一覧 `src` と、これから読む行 `rows` の、演算の宣言をそろえる（冪 `a^(⋆n)` を開いてから）
+/// 公理だけで決められる記号（宣言が無くても、ほかに意味のある記号と、代数の行の記号は入れない）
+const ABSTRACT: [char; 5] = ['⋆', '⋄', '⊞', '⊠', '⊘'];
+
+/// 式の一覧と、これから読む行の、演算の宣言をそろえる。公理だけの演算（文書 43 の OP6）の行は、先に抜き出す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    crate::structure::theory::clear();
+    let marked = |l: &str| l.contains("@law(");
+    let any = |l: &str| l.contains('=') && (l.contains(ABSTRACT) || l.contains('}')) || marked(l);
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(any) {
+        return opened(src, rows, params);
+    }
+    let read = rows.to_vec();
+    let own: Vec<&str> = read.iter().map(|r| r.trim()).filter(|r| !src.lines().any(|l| l.trim() == *r)).collect();
+    let lines: Vec<&str> = src.lines().map(str::trim).chain(own).filter(|l| !l.is_empty()).collect();
+    let theories = theories(&lines, params);
+    let mut touched = false;
+    let mut kept: Vec<String> = Vec::new();
+    for l in src.lines() {
+        if theories.iter().any(|t| t.index(l).is_some()) {
+            touched = true;
+        } else {
+            touched |= marked(l);
+            kept.push(crate::structure::theory::unmarked(l).1.to_string());
+        }
+    }
+    for (r, l) in rows.iter_mut().zip(&read) {
+        if let Some((t, k)) = theories.iter().find_map(|t| t.index(l).map(|k| (t, k))) {
+            *r = crate::structure::theory::remember(t, k);
+            touched = true;
+        } else if marked(l) {
+            *r = crate::structure::theory::unmarked(l).1.to_string();
+        }
+    }
+    if !touched {
+        return opened(src, rows, params);
+    }
+    let src = kept.join("\n");
+    // 印になった行は、そのまま
+    let at: Vec<usize> = (0..rows.len()).filter(|k| !rows[*k].starts_with("@operationlaw(")).collect();
+    let mut rest: Vec<String> = at.iter().map(|k| rows[*k].clone()).collect();
+    let out = opened(&src, &mut rest, params)?;
+    for (k, r) in at.into_iter().zip(rest) {
+        rows[k] = r;
+    }
+    Ok(Some(out.unwrap_or(src)))
+}
+
+/// 決まりの行が無く、公理の行だけのある演算の全部
+fn theories(lines: &[&str], params: &Params) -> Vec<std::rc::Rc<crate::structure::theory::Theory>> {
+    let mut keys: Vec<Key> = Vec::new();
+    for l in lines.iter().filter(|l| l.contains('=')) {
+        let cs: Vec<char> = l.chars().collect();
+        for k in 0..cs.len() {
+            if let Some((key, _)) = sign_at(&cs, k).filter(|s| ABSTRACT.contains(&s.0.first()) || s.0.first() == '{') {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+    }
+    if keys.is_empty() {
+        return Vec::new();
+    }
+    let found = collected(lines, params);
+    let free = |n: &str| !params.contains_key(n) && !taken(lines, n);
+    keys.iter()
+        .filter(|key| !found.iter().any(|f| f.key == **key || f.key.sign == key.sign && key.of.is_none()))
+        // 組の行 M=(A,⋆) の演算は、組の行が決める
+        .filter(|key| !lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim().starts_with('(') && r.replace(' ', "").contains(&format!(",{}", key.text())))))
+        .filter_map(|key| {
+            let at = |cs: &[char], k: usize| sign_at(cs, k).filter(|s| s.0 == *key).map(|s| s.1);
+            crate::structure::theory::collect(lines, (key.shown(), key.page()), &at, &free).map(std::rc::Rc::new)
+        })
+        .collect()
+}
+
+/// 演算の宣言をそろえる（冪 `a^(⋆n)` を開いてから）
+fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let marked = |l: &str| l.contains("^(") && exponent(&l.chars().collect::<Vec<_>>(), 0).is_some();
     let read = rows.to_vec();
     let lines: Vec<&str> = src.lines().chain(read.iter().map(String::as_str)).collect();
