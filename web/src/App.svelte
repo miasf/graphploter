@@ -106,7 +106,7 @@
   import { validRange } from './lib/valueColor'
   import { axiomNames, declaredMap, mapRules } from './lib/axiomRows'
   import { operationAxiomNames } from './lib/operationAxioms'
-  import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
+  import { asEquality, headName, isPlainNumberRow, leftName, restatedDefinition } from './lib/repeatedValue'
   import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
@@ -3510,8 +3510,14 @@
     items.forEach((it, k) => {
       if (isAux(it) || it.param || axiomRows.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
-      if (src === null || sequenceDefinitionName(src)) return
-      const name = it.def ?? sourceDefinitionName(src)
+      if (src === null || /=\s*$/.test(src)) {
+        // 書き直している途中の行も、名前の場所は取っておく
+        const head = it.view?.line === true ? headName(it.latex) : null
+        if (head !== null && !seen.has(head)) seen.set(head, k)
+        return
+      }
+      if (sequenceDefinitionName(src)) return
+      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id)
       if (!name) return
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
       const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
@@ -3520,6 +3526,23 @@
       else out[it.id] = { name, row: first }
     })
     return out
+  })
+
+  let hadShadowed = new Map<number, string>()
+  $effect(() => {
+    const now = new Map(Object.entries(shadowedDefs).map(([id, d]) => [Number(id), d.name]))
+    untrack(() => {
+      // 上の行が消えた・行を入れ替えた: 定義と、値についての文が入れかわる行だけを計算し直す
+      const moved = items.filter((it) => now.get(it.id) !== hadShadowed.get(it.id))
+      hadShadowed = now
+      const names = new Set<string>()
+      for (const it of moved) {
+        schedule(it, 0)
+        const name = now.get(it.id) ?? defNameOf(it)
+        if (name) names.add(name)
+      }
+      if (names.size > 0) defsChanged([...names])
+    })
   })
 
   /**
@@ -4578,6 +4601,9 @@
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
       if (repeatedParams.has(item.id)) source = asEquality(source)
+      // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）も、上の行の U と等しいかを答える
+      const shadowed = shadowedDefs[item.id]
+      if (shadowed && !valueTables.has(item.id)) source = restatedDefinition(source, shadowed.name, item.view?.line === true) ?? source
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(

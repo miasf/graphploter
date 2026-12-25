@@ -1,4 +1,4 @@
-import { asEquality, isPlainNumberRow, leftName } from './repeatedValue.ts'
+import { asEquality, headName, isPlainNumberRow, leftName, restatedDefinition } from './repeatedValue.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -21,6 +21,22 @@ check('上の行が決めた名前', leftName('I=1/6', known), 'I')
 check('決めていない名前', leftName('J=1/6', known), undefined)
 check('式の左辺', leftName('2I=1/3', known), undefined)
 check('大小の行', leftName('I<=1', known), undefined)
+
+// 集合・行列の名前の 2 行目（答えの真偽は計算エンジンが出す）
+check('並べた集合', restatedDefinition('U=(⦃1,5⦄)', 'U', true), '⦃1,5⦄=U')
+check('保存した行の並べた集合', restatedDefinition('U=⦃1,5⦄', 'U', false), '⦃1,5⦄=U')
+check('空集合', restatedDefinition('U=∅', 'U', true), '∅=U')
+check('行列', restatedDefinition('A= ⟦1,2;3,4⟧', 'A', false), '⟦1,2;3,4⟧=A')
+check('新しい行の条件の集合', restatedDefinition('A= ⦃x∣x>0⦄', 'A', true), '⦃x∣x>0⦄=A')
+check('保存した条件の集合は図のまま', restatedDefinition('A= ⦃x∣x>0⦄', 'A', false), null)
+check('自分を使う右辺', restatedDefinition('A=A∪⦃1⦄', 'A', true), null)
+check('ほかの名前', restatedDefinition('A=B∪⦃1⦄', 'A', true), 'B∪⦃1⦄=A')
+check('関数は変えない', restatedDefinition('f(x)=x+1', 'f', true), null)
+check('数は repeatedParams の受け持ち', restatedDefinition('I=1/6', 'I', true), null)
+check('違う名前', restatedDefinition('V=⦃1⦄', 'U', true), null)
+check('条件の付いた行', restatedDefinition('A=⦃1⦄, x>0', 'A', true), null)
+check('途中の行の名前', headName('U=\\{1,'), 'U')
+check('y= は名前でない', headName('y='), null)
 
 if (failed > 0) throw new Error(`${failed} 件失敗`)
 console.log('repeatedValue: 全部通った')
