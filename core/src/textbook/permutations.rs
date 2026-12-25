@@ -130,6 +130,11 @@ fn cycle(s: &Scan, at: usize) -> Option<(Vec<usize>, usize)> {
     Some((out, end))
 }
 
+/// 巡回の書き方のある行か。空白で区切った違う番号の並びは、数の積・桁の区切りには書かない
+fn cyclic(s: &Scan) -> bool {
+    (0..s.len_tokens()).any(|k| cycle(s, k).is_some())
+}
+
 /// 場合分けで決めた関数 `sigma(k)=@cases(2,k=1;1,k=2;3,k=3)` の、名前と置換
 fn by_cases(s: &Scan) -> Option<(String, Vec<usize>)> {
     let (Tok::Var(name), Tok::LParen, k, Tok::RParen, Tok::Rel(Rel::Eq), Tok::Op(o), Tok::LParen) = (s.tok(0)?, s.tok(1)?, letter(s.tok(2))?, s.tok(3)?, s.tok(4)?, s.tok(5)?, s.tok(6)?) else {
@@ -182,7 +187,8 @@ fn head(s: &Scan) -> Option<(String, bool)> {
 
 /// 置換の書き方があるかもしれない文か（字の並びだけ）
 fn maybe(line: &str) -> bool {
-    ["S_", "frak_S", "sign", "∘"].iter().any(|w| line.contains(w)) || LETTERS.iter().any(|l| line.trim_start().trim_start_matches('{').starts_with(l))
+    let ring = |l: &str| l.split('(').skip(1).any(|t| t.split(')').next().is_some_and(|t| t.trim().contains(' ') && t.chars().all(|c| c.is_ascii_digit() || c == ' ')));
+    ["S_", "frak_S", "sign", "∘"].iter().any(|w| line.contains(w)) || ring(line) || LETTERS.iter().any(|l| line.trim_start().trim_start_matches('{').starts_with(l))
 }
 
 impl Names {
@@ -222,7 +228,9 @@ impl Names {
                 let line = Line { s, names: &out, sheet, scopes: Vec::new(), n: 0, used: RefCell::default(), literal: true };
                 let Some((Perm::Known(p), end)) = line.product(2) else { continue };
                 let written = two_rows(s, 2).is_some() || cycle(s, 2).is_some();
-                let named = LETTERS.iter().any(|l| name.trim_end_matches(|c: char| c.is_ascii_digit()) == *l);
+                // 巡回の書き方は、どの名前でも（座標は除く）。2 行の書き方は、ふつうの行列と同じ形なので名前と使い方で
+                let ring = cycle(s, 2).is_some() && !["x", "y", "z"].contains(&name.as_str());
+                let named = ring || LETTERS.iter().any(|l| name.trim_end_matches(|c: char| c.is_ascii_digit()) == *l);
                 if end == s.len_tokens() && (!written || named || used(&name)) {
                     out.constants.insert(name, Named { images: p, function: false, line: text.to_string() });
                 }
@@ -244,7 +252,7 @@ impl Names {
                 break;
             }
         }
-        out.idle = out.constants.is_empty() && !scans.iter().any(|s| (0..s.len_tokens()).any(|k| out.group(s, k, sheet).is_some() || s.tok(k) == Some(&Tok::Func(Func::Sign))));
+        out.idle = out.constants.is_empty() && !scans.iter().any(|s| cyclic(s) || (0..s.len_tokens()).any(|k| out.group(s, k, sheet).is_some() || s.tok(k) == Some(&Tok::Func(Func::Sign))));
         out
     }
 
@@ -361,11 +369,16 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         return Ok(None);
     }
-    let mut l = Line { s: &s, names, sheet, scopes: Vec::new(), n: 0, used: RefCell::default(), literal: false };
-    if !l.measure()? {
+    let end = s.len_tokens();
+    let ring = cyclic(&s);
+    let mut l = Line { s: &s, names, sheet, scopes: Vec::new(), n: 0, used: RefCell::default(), literal: ring };
+    let found = l.measure()?;
+    if !found && !ring {
         return Ok(None);
     }
-    let end = s.len_tokens();
+    if ring {
+        l.n = (0..end).filter_map(|k| cycle(&s, k)).map(|c| c.0.len()).fold(l.n, usize::max);
+    }
     // 置換の集合どうしの包含 H⊆S_3 は、元の全部を調べる文に
     if let Some(at) = s.find_outside(|t| matches!(t, Tok::Sym('⊆' | '⊇'))) {
         let whole = |k: usize, stop: usize| names.member(&s, k, sheet).is_some_and(|m| m.1 == stop);
@@ -402,6 +415,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             }
         }
     }
+    if !found {
+        return Ok(None);
+    }
+    l.literal = false;
     let mut out = l.emit(0, end)?;
     if let Some(n) = set {
         if !out.contains('⦃') || out.contains("⦄∪") || out.contains("⦄∩") || out.contains("⦄∖") {

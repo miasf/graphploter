@@ -87,6 +87,21 @@ fn an_index_keeps_operations_apart() {
     yes("a+_(K)b=a+b+1 ; a*_(K)b=2a b ; 2+_(K)3*_(K)4=27");
 }
 
+/// 宣言の文字が x, y で、y=x⊕v のグラフの行があっても、宣言のまま（⊕ を 0・1 の計算と読まない）
+#[test]
+fn a_graph_row_does_not_take_the_letters() {
+    for s in ["⊕", "⋆", "⊗"] {
+        // グラフの行は、定義の行として渡らない
+        let own = Sets::new().def(&format!("x{s}y=(x+y)/(1+xy)"));
+        for row in [format!("y=x{s}0.5"), format!("y=x{s}0.5, -1<x<1")] {
+            let k = own.read(&row).unwrap_or_else(|e| panic!("{row}: {e}"));
+            assert!(k.starts_with("y = f(x"), "{row}: {k}");
+        }
+    }
+    // 宣言が無ければ、⊕ は前のまま
+    assert!(Sets::new().read("y=x⊕0.5").unwrap().contains("0・1 の値"));
+}
+
 /// 2 つの演算の分配（max と +）。⊕ は和の強さ
 #[test]
 fn a_tropical_pair_distributes_one_way() {

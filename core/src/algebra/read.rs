@@ -838,7 +838,7 @@ impl<'a> Lines<'a> {
         let names: Vec<&String> = args.iter().flatten().collect();
         let repeated = names.iter().enumerate().any(|(j, n)| names[..j].contains(n));
         let right: String = chars[toks[eq + 1].pos..].iter().collect();
-        if repeated || right.trim().is_empty() || names.iter().any(|n| self.defines(n)) {
+        if repeated || right.trim().is_empty() || names.iter().any(|n| !crate::operations::coordinate(n) && self.defines(n)) {
             return None;
         }
         match (&of, c) {

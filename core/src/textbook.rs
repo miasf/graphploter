@@ -31,6 +31,7 @@ use std::cell::RefCell;
 use crate::eval::Params;
 
 mod again;
+mod class_sums;
 mod classes;
 pub(crate) mod cosets;
 mod endless;
@@ -68,7 +69,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
+const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 

@@ -145,6 +145,10 @@ check('番号を全部調べた行', shown(row('z_n', '不等式の領域')).inc
 check('描いた機能', shown(row('u_t=u_{xx}', '時間発展', 'evolve')), ['evolve'])
 check('誤りの行は命令の名前で', shown(row(String.raw`\operatorname{act}(S,f)`)), ['act'])
 
+// 台が開区間の構造の行 M=((-1,1),⋆) のサンプルには、集合の印が要る（印が無いと、保存した行と同じ {-1,1} の 2 個の元と読む）
+const openCarrier = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => /=\\left\(\\left\([^()]*,[^()]*\\right\),\\(?:oplus|star|otimes|odot|cdot)/.test(it.latex))
+check('開区間の台のサンプル', [openCarrier.length > 0, openCarrier.filter((it) => it.options?.view?.line !== true).map((it) => it.latex)], [true, []])
+
 // 7. サンプルを足す欄の題名の書き間違い
 check('欄の題名', strayTitles(OLD_SAMPLE_GROUPS), [])
 

@@ -627,6 +627,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: '[(a,b)]', insert: '\\left[\\left(#?,#?\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}', ja: 'トーラスの点 [(a, b)]' },
       { label: '[a]=[b]', insert: '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}=\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}', ja: '2 つの点が同じ類かを答える（下付きは同じ商）' },
+      { label: 'x∼y⇔x≡y', insert: 'x\\sim y\\iff x\\equiv y\\pmod{#?}', ja: '関係 ∼ を決める行: n で割った余りが同じ（下付きの無い [2]+[3]=[1] の行と一緒に）' },
+      { label: '[a]+[b]=[c]', insert: '\\left[#?\\right]+\\left[#?\\right]=\\left[#?\\right]', ja: '類の足し算（積 [a][b]・べき [a]^2 も。関係 ∼ の行が要る）' },
     ],
   },
   { group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商）' },
@@ -1068,6 +1070,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'σ=(1 2 3;2 1 3)', insert: '\\sigma=\\begin{pmatrix}1&2&3\\\\2&1&3\\end{pmatrix}', ja: '2 行の書き方（上の番号を下の番号へ移す）' },
       { label: 'σ∘τ', insert: '\\sigma\\circ\\tau', ja: '積: 先に τ、次に σ（σ と τ の行が要る）' },
+      { label: '(1 2)(2 3)', insert: '\\left(1\\ 2\\right)\\left(2\\ 3\\right)', ja: '名前を付けない巡回の積（右から順に動かす。番号の間は空白）' },
       { label: 'σ⁻¹', insert: '\\sigma^{-1}', ja: '逆の置換' },
       { label: 'sgn(σ)', insert: '\\operatorname{sgn}\\left(\\sigma\\right)', ja: '符号: 転倒の数が偶数なら 1、奇数なら −1' },
     ],

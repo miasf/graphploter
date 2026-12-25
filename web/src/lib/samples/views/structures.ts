@@ -16,6 +16,18 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
+      label: '余りが同じ数を 1 つの仲間 [a] にして、仲間のまま計算する — n = 4 では、2 乗した仲間は [0] か [1] しか出てこない。n を動かすと、仲間は斜めの線の束になって、成り立つ文も変わる',
+      flat: true,
+      view: { dims: 3, half: 8, xy: [-8, 8, -8, 8] },
+      items: [
+        knob('n', 4, 2, 12, 1),
+        { latex: String.raw`x\sim y\iff x\equiv y\pmod n`, options: { color: BLUE } },
+        { latex: String.raw`\left[3\right]+\left[2\right]=\left[1\right]` },
+        { latex: String.raw`\forall a\in\mathbb{Z},\ \left[a\right]^2=\left[0\right]\lor\left[a\right]^2=\left[1\right]` },
+        { latex: String.raw`\exists a\in\mathbb{Z},\ \left[3\right]\left[a\right]=\left[1\right]` },
+      ],
+    },
+    {
       label: '掛け算では 0 が困る — 余りの掛け算の表。0 には何を掛けても 1 にならないので、囲んだ行が光る。n を動かして、n が素数のときだけ「0 以外なら割り算できる」（体になる）のを見る',
       flat: true,
       view: { dims: 3, half: 5, xy: [-2, 10, -10, 1.5] },
@@ -82,7 +94,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         knob('v', 0.5, -0.95, 0.95, 0.05),
         { latex: String.raw`x\oplus y=\frac{x+y}{1+xy}` },
-        { latex: String.raw`M=\left(\left(-1,1\right),\oplus\right)` },
+        { latex: String.raw`M=\left(\left(-1,1\right),\oplus\right)`, options: { view: { line: true } } },
         { latex: String.raw`y=x\oplus v\left\{-1<x<1\right\}`, options: { color: BLUE } },
         { latex: String.raw`0.9\oplus0.9` },
       ],

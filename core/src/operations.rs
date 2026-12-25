@@ -376,6 +376,11 @@ fn declaration(line: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Opt
     Some(Found { plain: !claim && !ranged && left.trim().chars().next().is_some_and(|c| c.is_alphanumeric() || c == '('), key, left: a, right: b, body: Some(body.to_string()), claim })
 }
 
+/// 座標の文字か。グラフの行 `y=x⊕v` は、名前 y を決めた行でない
+pub(crate) fn coordinate(n: &str) -> bool {
+    matches!(n, "x" | "y" | "z")
+}
+
 /// 台の名前 `k` が、組の行 `k=(台,演算,…)` か（その添字の演算は `algebra` が読む）
 fn structured(k: &str, lines: &[&str]) -> bool {
     lines.iter().any(|l| l.split_once('=').is_some_and(|(n, r)| n.trim() == k && r.trim().starts_with('(') && r.contains(',')))
@@ -599,8 +604,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         SHOWN.with(|s| s.borrow_mut().clear());
         return Ok(None);
     }
-    // ほかの行で決めた名前は、宣言の文字でない（A=…・B=… の後の A△B=C は、値の等式）
-    let taken = |n: &str| lines.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == n));
+    // ほかの行で決めた名前は、宣言の文字でない（A=…・B=… の後の A△B=C は、値の等式）。y=x⊕v の y は座標で、名前を決めた行でない
+    let taken = |n: &str| !coordinate(n) && lines.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == n));
     let mut found: Vec<Found> = Vec::new();
     // ベクトル空間の行 V=(台,⊕,⊙) があれば、⊕・⊙ は `space` が読む
     let vectors = lines.iter().any(|l| l.contains(",⊕,") && l.contains(",⊙)"));
