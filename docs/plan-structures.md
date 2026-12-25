@@ -12,11 +12,11 @@
 | ST1 文字の元 $\{a,b,c\}$ と、1 つだけの波括弧の読み | 文字の元はできた（2026-12-25、`core/src/generic/atoms.rs`・`tests/letter_elements.rs`）。残り: 座標の字 $\{x,y,z\}$、写像の表 $f(a)=1,\ f(b)=2$、$\{x\}$ の読みの 1 本化（D2） | |
 | ST2 添字の付いた集合の族 | まだ | ST1 |
 | ST3 写像の宣言・写像の集まり・像と逆像 | まだ | ST1 |
-| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
+| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 直積 $\mathbb Z/2\times\mathbb Z/3$、$G/H$、写像 $f:G\to G$（$a^{-1}$ と $\mathbb F_5$ は ST8 でできた） | |
 | ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
 | ST6 有限の位相 | まだ | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | まだ | ST4 |
-| ST8 環・体・加群 | まだ | ST4 |
+| ST8 環・体・加群 | 済み（2026-12-25。`core/src/rings.rs`・`tests/rings_*.rs`。足りない口は 5 章） | ST4 |
 | ST9 無限の側（入れ子の共通部分・直積・$p$ 進の絶対値・順序数） | まだ | ST2 |
 | ST10 計算で決めた名前の値の文 $I=\frac16$ と、上の表のほかの断る形 | $I=\frac16$ はできた（2026-12-25）。ほかは、まだ | |
 
@@ -87,3 +87,26 @@
 
 ## 5. 記録
 
+### ST8 環・体・加群（2026-12-25）
+
+**作ったもの**
+
+- 入口は `core/src/rings.rs` の `open`（`generic::open` のいちばん初め）。環の言葉のある行を計算し、$\mathbb Z/n\mathbb Z$・$\mathbb F_p$ の中の集合は代表元を並べた集合の文に、ほかは目印の行 `@ring(番号)` に直す。
+  図は `core/src/views/rings.rs`（と `rings/plane.rs`）
+- 計算は `rings/ring.rs`（環の計算・イデアル。式を知らない）・`rings/eval.rs`（文を定義どおりに全部の組で）・`rings/numbers.rs`（分数の係数の $\mathbb Q[t]/(f)$ と $\mathbb Q(\sqrt d)$）・`rings/grid.rs`（$\mathbb Z^2/A\mathbb Z^2$）・`rings/roots.rs`（$V_K(f)$）
+- 剰余の集合だけの行（ST4）は `textbook/residue_sets.rs` のまま。新しい道が読むのは、新しい書き方のある行と、それで決めた名前を使う行だけ
+- 言葉の述語: 整域・体・イデアル・素イデアル・極大イデアル・既約・単元・零因子・べき零元・べき等元・自由加群
+- $\exists n\in\mathbb N$ は、$n$ が指数の中だけに出るときに読む。$a^n$ は $\lvert R\rvert$ より前に繰り返しに入るので、$\lvert R\rvert+64$ までで全部
+
+**決めたこと**
+
+- 丸括弧 $(4)$ がイデアルになるのは、`… in R` の行・相手が環かイデアルのとき・$R/(4)$ の中だけ。`3\cdot4=0 in R` のようにイデアルが 1 つも出ない行は、類の等式
+- $M/4M$・$R/aR$ の割る側は、大文字の名前までの 1 つの積
+- $V_K(f)$ の $V$ を利用者が決めていれば、その定義が先
+- 全部の組を調べる上限は、節 2000 万個・元の組 2²¹ 個・イデアルと指数は元 4096 個の環まで。超えたら「計算が大きすぎます」と断る
+
+**足りない口**
+
+- 角括弧の無い $\mathbb Z/4\times\mathbb Z/6$ のような、法の違う環の直積・多変数の多項式環・$\mathbb F_p[t]/(f)$ の中の組 $K^2$ の図・環の準同型 $f:R\to S$ の核と像
+- $\mathbb Z^n/A\mathbb Z^n$ は $n=2$ だけ。$\mathbb Q(\sqrt d)$ の中の $\forall$（文字の係数）は、今までの式の道のまま
+- 個数を数にした行は、式の道の数と同じ見た目（どの集合を数えたかは注に出る）

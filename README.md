@@ -4041,6 +4041,16 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **類の計算** `[2]+[3]=[1]`・`[3]^2=[1]`・`3[3]-[1]=[0]`・`\exists a\in\mathbb Z,\ [3][a]=[1]`（文書 42。`textbook/class_sums.rs`）: 数の関係の行があれば、代表元で計算して同じ類かを答える。
     代表元を取りかえても同じ類になると示せるときだけ（足し算・引き算は条件が差 $x-y$ だけで決まる関係、掛け算・べきは $x\equiv y\pmod n$ と整数）。示せなければ、理由を言って断る。
     整数の文字は、$n$ 通りの余りの全部を調べて真偽を決める
+  - **環・体・加群**（文書 42 の ST8。`core/src/rings.rs`・図は `views/rings.rs`）: 有限の環の文と集合を、定義どおりに全部の組で調べて答える。
+    - $\mathbb F_p$（$p$ はスライダーでもよい。素数でなければ断る）: `\{x\in\mathbb F_5\mid x^2=4\}`・`\{(x,y)\in\mathbb F_p^2\mid y^2=x^3+ax+b\}` と、その個数・$\forall$・$\exists$・`\mathbb F_7^\times`。
+      $a^{-1}$・$\frac ab$ は単元のときだけ計算し、単元でない元が出たら、その元を示して断る（$\mathbb Z/n\mathbb Z$ でも）
+    - イデアル: `I=(4)\text{ in }R`・`(4,6)\text{ in }R`・$I+J$・$IJ$・$I\cap J$・$\sqrt I$・`I\trianglelefteq R`・$R/I$（足し算と掛け算の表）・`\{I\mid I\trianglelefteq R\}`・`\operatorname{Spec}(R)`・`\operatorname{Max}(R)`（包含の図）。
+      `R\text{ は整域}`・`は体`・`I\text{ は }R\text{ の素イデアル}`・`極大イデアル` は、反例つきで答える。`I=(4)` だけの行は、今までどおり数
+    - $\mathbb F_p[t]/(f)$: `K=\mathbb F_2[t]/(t^2+t+1)`・`a=[t]` の後の `a^2=a+1`・`a^{-1}`・`a^7`。$f$ の因数・体かどうか・生成元の累乗で 1 周する円の図（▶）。`t^2+1\text{ は }\mathbb F_3[t]\text{ で既約}`。
+      $\mathbb Q[t]/(f)$・$\mathbb R[t]/(f)$ も、`a=[t]` と名前を付ければ分数のまま計算する
+    - 加群: `M[4]`（4 倍で 0 になる元）・`4M`・`M\text{ は自由加群}`・`\mathbb Z^2/A\mathbb Z^2`（基本の領域の図。点 v をつかめる）と個数 `|\mathbb Z^2/A\mathbb Z^2|=|\det A|`
+    - $\mathbb Q(\sqrt d)$: `\frac1{3+\sqrt2}\text{ in }K`・`N_{K/\mathbb Q}(3+\sqrt2)`・`\operatorname{Tr}_{K/\mathbb Q}(\dots)`・`\overline{3+\sqrt2}\text{ in }K` を分数のまま。$d$ が平方数なら断る
+    - 体を変えた根の集合 `V_{\mathbb F_5}(x^2+1)`・`V_{\mathbb Q}(\dots)`・`V_{\mathbb R}(\dots)`・`V_{\mathbb C}(\dots)`: 4 つの世界を並べた図（▶ で $p$ を変える）
   - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。
     `=`・`\ne`・`(5,7)\in[(1,3)]`・`[(1,3)]\cap[(2,5)]=\emptyset`・`\forall a,b\in\mathbb N,\ [(a,b)]=[(a+1,b+1)]`・`C=[(1,3)]` に書ける。数の関係 `a\sim b\iff a-b\in\mathbb Z` なら `[0.5]=[1.5]` も（座標を使う `[x]=[y]` は床関数のまま）。
     関係が 2 つ以上当てはまれば下付きで書く。同値関係と示せない関係は、$\{r\mid p\sim r\}$ を集合として比べる。関係の記号は $\sim$ のほかに $\approx$・$\cong$・$\simeq$ も

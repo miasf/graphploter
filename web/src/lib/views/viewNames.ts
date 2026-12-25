@@ -1095,6 +1095,49 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'D(M)=', insert: 'D\\left(M\\right)=M_{11}M_{22}-M_{12}M_{21}', ja: '行列を引数に取る関数（D(A) のように使う）' },
     ],
   },
+  // 環・体・加群（文書 42 の ST8）
+  {
+    group: '環と体', feature: 'rings', label: '𝔽ₚ', insert: '\\mathbb{F}_{#?}', ja: '素数 p で割った余りの体（{x∈𝔽₅ ∣ x²=4} のように、集合や ∀・∃ の範囲に。長押しで、2 つの組・単元・多項式の剰余・既約か・根の集合）',
+    variants: [
+      { label: '𝔽ₚ²', insert: '\\mathbb{F}_{#?}^{2}', ja: '2 つの組の全部（曲線の点の集合の範囲に）' },
+      { label: '𝔽ₚˣ', insert: '\\mathbb{F}_{#?}^{\\times}', ja: '掛けて 1 になる相手のある元（0 でない元の全部）' },
+      { label: '𝔽ₚ[t]/(f)', insert: '\\mathbb{F}_{#?}\\left[t\\right]/\\left(#?\\right)', ja: '多項式を f で割った余りの環（f が既約なら体。K = … と名前を付けられる）' },
+      { label: '[t]', insert: '\\left[t\\right]', ja: 't の類（a = [t] と置くと、a² や a⁻¹ が計算できる。K = 𝔽₂[t]/(t²+t+1) などの行が要る）' },
+      { label: '既約', insert: '#?\\text{ は }\\mathbb{F}_{#?}\\left[t\\right]\\text{ で既約}', ja: 't の多項式が、次数の低い多項式の積に分けられないか（分けられれば因数も出る）' },
+      { label: 'V_K(f)', insert: 'V_{#?}\\left(#?\\right)', ja: '体 K の中の、f = 0 の解の全部（K は ℚ・ℝ・ℂ・𝔽₅ など。体を変えると解が変わる）' },
+      { label: 'は体', insert: '#?\\text{ は体}', ja: '0 でない元の全部に逆元があるか（「は整域」も。無ければ、その元を示す）' },
+    ],
+  },
+  {
+    group: '環と体', feature: 'rings', label: '(a) in R', insert: '\\left(#?\\right)\\text{ in }R', ja: '環 R のイデアル (a)（R = ℤ/12ℤ などの行が要る。(a, b) も。長押しで、イデアルか・全部のイデアル・素と極大・根基・割った環）',
+    variants: [
+      { label: 'I⊴R', insert: 'I\\trianglelefteq R', ja: '部分集合 I が R のイデアルか（和と、R の元を掛けることで外へ出ないか）' },
+      { label: '{I∣I⊴R}', insert: '\\left\\{I\\mid I\\trianglelefteq R\\right\\}', ja: 'イデアルの全部と、包含の図' },
+      { label: 'Spec R', insert: '\\operatorname{Spec}\\left(R\\right)', ja: '素イデアルの全部' },
+      { label: 'Max R', insert: '\\operatorname{Max}\\left(R\\right)', ja: '極大イデアルの全部' },
+      { label: 'は素イデアル', insert: 'I\\text{ は }R\\text{ の素イデアル}', ja: '積が入るなら、どちらかが入っているか（「極大イデアル」も）' },
+      { label: '√I', insert: '\\sqrt{I}', ja: '根基: 何乗かすると I に入る元の全部（I はイデアルの行）' },
+      { label: 'R/I', insert: 'R/I', ja: 'イデアルで割った環（足し算と掛け算の表の図）' },
+    ],
+  },
+  {
+    group: '環と体', feature: 'rings', label: 'M[n]', insert: 'M\\left[#?\\right]', ja: 'n 倍すると 0 になる元の全部（M = ℤ/12ℤ などの行が要る。長押しで、n 倍の全部・行列の像で割った群）',
+    variants: [
+      { label: 'nM', insert: '#?M', ja: 'n 倍の全部 {nm ∣ m∈M}' },
+      { label: '自由か', insert: 'M\\text{ は自由加群}', ja: '基底を持つか（持たないときは、ねじれている元を示す）' },
+      { label: 'ℤ²/Aℤ²', insert: '\\mathbb{Z}^{2}/A\\mathbb{Z}^{2}', ja: '整数の行列 A の像で割った群と、基本の領域の図（A の行が要る）' },
+      { label: '|ℤ²/Aℤ²|', insert: '\\left|\\mathbb{Z}^{2}/A\\mathbb{Z}^{2}\\right|', ja: '類の個数（|det A| と同じ。det A = 0 なら無限個）' },
+    ],
+  },
+  {
+    group: '環と体', feature: 'rings', label: 'ℚ(√d)', insert: '\\mathbb{Q}\\left(\\sqrt{#?}\\right)', ja: 'a + b√d（a, b は分数）の全部。元の計算は、式の後ろに in K を付ける（長押しで、in K・ノルム・トレース・共役）',
+    variants: [
+      { label: 'in K', insert: '#@\\text{ in }K', ja: '体 K の中で計算し、a + b√d の形で答える（K = ℚ(√2) などの行が要る）' },
+      { label: 'N', insert: 'N_{K/\\mathbb{Q}}\\left(#?\\right)', ja: 'ノルム: 元と共役の積' },
+      { label: 'Tr', insert: '\\operatorname{Tr}_{K/\\mathbb{Q}}\\left(#?\\right)', ja: 'トレース: 元と共役の和' },
+      { label: '共役', insert: '\\overline{#?}\\text{ in }K', ja: '√d の符号を変えた元' },
+    ],
+  },
 ]
 
 /**
@@ -1130,6 +1173,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'canonical',
   'set_of_sets',
   'permutation',
+  'rings',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',
   'cube',
@@ -1158,6 +1202,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
+  { title: '環・体・加群', groups: ['環と体'], tab: 'calc' },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束'] },
@@ -1364,6 +1409,9 @@ export function viewDefinitionName(source: string): string | null {
   if (runs) return runs[1]
   const sequences = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈]*\^\(ℕ\)$/.exec(text)
   if (sequences) return plainName(sequences[1]) + (sequences[2] ?? '')
+  // 環・体・加群（文書 42 の ST8。core/src/rings.rs）: … in K の行・角括弧の類 a=[t]・商の環 Q=R/(4)・𝔽₂[t]/(f)
+  const within = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:[^=]* in \S.*|@gauss\([^()]*[A-Za-z][^()]*\)|[A-Z]\/\([^()]*\)|\{vec_F\}_[^=]*@gauss\([A-Za-z]\)\s*\/.*)$/.exec(text)
+  if (within && !/^[xyzw]$/.test(within[1])) return plainName(within[1]) + (within[2] ?? '')
   // 多項式の剰余環 R = ℝ[X]/(X²+1)（core/src/views/quotient/ring.rs）
   const ring = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℚℤℂ]\s*@gauss\([A-Za-z]\)\s*\)*\s*\//.exec(text)
   if (ring) return plainName(ring[1]) + (ring[2] ?? '')
