@@ -1178,6 +1178,10 @@ function isAlgebraText(text: string): boolean {
 const DISTRIBUTION =
   /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
 
+const CHAIN_TERM = String.raw`(?:\d+\s*\*?\s*)?(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_\d+)?(?!\w)`
+/** 名前の整数倍の和と差だけの式（2 項以上） */
+const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_TERM})+\s*$`)
+
 /**
  * 計算エンジンの文から、機能が引き受ける行（core/src/views/mod.rs の CLAIMS）の代表の名前。今までの定義の形（f(x) = …・a_n = …・S = {…}）は
  * App.svelte の sourceDefinitionName が先に見る。
@@ -1230,6 +1234,9 @@ export function viewDefinitionName(source: string): string | null {
   // 微分形式 ω=x dy-y dx・σ=x dy∧dz・η=dω（文書 36 の RG2。core/src/forms.rs の definition）
   const form = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣@]+)$/.exec(text)
   if (form && !/^[xyzwd]$/.test(form[1]) && /(?:^|[^A-Za-z])d\s*(?:[xyzwrstuvqp](?![A-Za-z(])|\{\w+\}|(?:theta|phi|sigma|tau|mu|nu|psi)\b)/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
+  // 鎖 K=γ_1-2γ_2・M=C_1+C_2（文書 39 の WF3）: 右辺が、名前の整数倍の和と差だけ。隠したまま開いても、∫_K の行へ渡す
+  const cycle = /^([A-Z])(?:_(\d+))?\s*=\s*([^=]+)$/.exec(text)
+  if (cycle && CHAIN.test(cycle[3])) return cycle[1] + (cycle[2] ?? '')
   // 計量の行 ds²=…（core/src/forms/metric.rs の LINE）と、演算で決めた形式・ベクトル場 β=𝓛_X α・V=(df)^♯・Z=[X,Y]（文書 39 の WF4）
   if (/^ds\^\(2\)\s*=[^=]+$/.test(text)) return 'ds²'
   const made = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣]+)$/.exec(text)
