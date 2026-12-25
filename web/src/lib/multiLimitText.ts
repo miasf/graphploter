@@ -192,6 +192,15 @@ export function multiLimitSummary(r: MultiLimitResult, proof: MultiLimitProof | 
   }
 }
 
+/**
+ * 自分で置いた経路（⚙。issue 127）で違う値が見つかったのに、決まった経路では「近づいて見える」「判定できない」なら、
+ * 結論を「存在しません」にする（食い違う 2 つの結論を並べない）。証明つきの結論は変えない
+ */
+export function withOwnPaths(s: Summary, differ: boolean): Summary {
+  if (!differ || s.headline.includes('存在')) return s
+  return { headline: '極限は存在しません', reason: '自分で置いた経路で、値が 1 つにそろいません（決まった経路だけでは見つかりませんでした）', notes: s.notes.slice(1), exists: false }
+}
+
 /** 数値の判定だけの文（2.3 の言葉） */
 function numericSummary(r: MultiLimitResult): Summary {
   const counted = r.paths.filter((p) => p.state.kind !== 'undefined')

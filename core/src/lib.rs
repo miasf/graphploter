@@ -8219,7 +8219,8 @@ fn multi_limit_built(m: &multilimit::MultiLimit, ctx: &Ctx) -> Built {
     };
     b.kind = "多変数の極限".into();
     let space = ctx.space;
-    if space.rotation_matrix().is_none() && !space.complex_coords && space.coord_names.is_none() {
+    // 自分の経路（⚙。issue 127）を置いた行では、決まった経路の線と丸を描かない（重なって見分けられないため）
+    if !m.own_paths && space.rotation_matrix().is_none() && !space.complex_coords && space.coord_names.is_none() {
         let (lo, hi) = (ctx.dom.lo, ctx.dom.hi);
         let radius = 0.45 * (hi[0] - lo[0]).min(hi[1] - lo[1]);
         b.multi_paths = m.path_lines(radius, lo, hi, ctx.flat);

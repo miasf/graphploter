@@ -688,6 +688,8 @@ pub struct MultiLimit {
     pub body: Program,
     /// 3D 表示の 2 変数の極限で、元の関数の曲面（極限の変数を横・奥の座標にした陽関数）。それ以外は None
     pub surface: Option<Box<crate::equation::Plot>>,
+    /// 自分の経路を重ねて描くか（`views/approach.rs`。決まった経路の線・丸は描かない）
+    pub own_paths: bool,
 }
 
 impl MultiLimit {

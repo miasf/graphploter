@@ -3,7 +3,7 @@
   // 値は item.view に入れる。鍵と既定は core/src/views/disc.rs と同じ。入り切りのスイッチはいちばん上で、項目はその下に出る（docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
-  import { DISC_ON, DISC_TERMS, onPlane, PLACES } from './disc'
+  import { DISC_ON, DISC_TERMS, DRAWS, onPlane, PLACES } from './disc'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
@@ -45,6 +45,15 @@
     <span class="name">見る所</span>
     <select value={String(item.view?.psplane ?? '')} onchange={(e) => onView({ psplane: e.currentTarget.value || undefined })}>
       {#each PLACES as [key, name] (key)}
+        <option value={key}>{name}</option>
+      {/each}
+    </select>
+  </label>
+  <!-- 複素平面の見方では薄くするだけ -->
+  <label class="row" class:off={plane}>
+    <span class="name">描く曲線</span>
+    <select value={String(item.view?.psdraw ?? '')} disabled={plane} onchange={(e) => onView({ psdraw: e.currentTarget.value || undefined })}>
+      {#each DRAWS as [key, name] (key)}
         <option value={key}>{name}</option>
       {/each}
     </select>

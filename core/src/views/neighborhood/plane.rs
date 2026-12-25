@@ -239,6 +239,29 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
             s.note(format!("{head} のとき、どんな δ でも外れます{example}（点からの距離 {} まで調べました）", crate::sci2(seen)));
         }
     }
+    // 自分で選んだ δ の円板（issue 127）: 使えるか、外れるなら外れる点
+    if let Some(r) = row.settings.text("nbdel").and_then(|t| t.trim().parse::<f64>().ok()).filter(|r| *r > 0.0 && r.is_finite()) {
+        let mut ring: Vec<P3> = Vec::new();
+        for z in &base {
+            ring.extend((0..=128).map(|k| disc.xy(r, TAU * f64::from(k) / 128.0)).map(|[x, y]| row.place(&[x, y, *z])));
+            ring.push(BREAK);
+        }
+        s.line(Layer::new(Role::Main, &ring).named("選んだ δ の円板"));
+        // 円板の中（縁は含まない）で外れる、いちばん近い所
+        let out = bad.iter().copied().filter(|(q, _)| *q < r).min_by(|p, q| p.0.total_cmp(&q.0)).or_else(|| circles.bad(r * (1.0 - 1e-6)).map(|t| (r * (1.0 - 1e-6), t)));
+        let text = number_text(r);
+        let edge = matches!(answer, Radius::Upto { r: most, .. } if r <= most * (1.0 + 1e-9));
+        let says = match out.filter(|_| !edge) {
+            Some((q, t)) => {
+                mark(&mut s, &[(q, t)], Role::Warn, "選んだ δ で外れる点");
+                let [x, y] = disc.xy(q, t);
+                format!("選んだ δ = {text} は大きすぎます: ({}, {}) は円板の中なのに、値が {}", number_text(x), number_text(y), number_text(disc.f.direct(&[x, y])))
+            }
+            None if touching => format!("選んだ δ = {text}: 外れる点は見つかりません（帯の端にちょうど届くように見える点があり、決められません）"),
+            None => format!("選んだ δ = {text} は使えます（{}）", how(!row.coarse && circles.covered(r * (1.0 - 1e-6)))),
+        };
+        s.note(says);
+    }
     if l.is_finite() {
         s.point(Layer::new(if exists { Role::Closed } else { Role::Open }, &[row.place(&[at[0], at[1], if row.flat { 0.0 } else { l }])]));
     }

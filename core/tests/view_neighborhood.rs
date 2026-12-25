@@ -325,3 +325,36 @@ fn unsupported_rows_say_why() {
     let s = scene(&["@lim(x,0) (x,x^(2))"], 0.5);
     assert!(told(&s).contains("ε と δ:"), "{}", told(&s));
 }
+
+/// 自分で選んだ δ の円板（issue 127）: 使えるか、円板の中で外れる点があるか
+#[test]
+fn own_radius_of_the_disc() {
+    let bowl = "@mlim((x,y),(0,0)) (x^(2)+y^(2))";
+    // (行, ε, δ, 使えるか)
+    for (row, eps, delta, good) in [
+        // δ = √ε はちょうど使える
+        (bowl, 0.25, 0.5, true),
+        (bowl, 0.09, 0.3, true),
+        (bowl, 0.25, 0.2, true),
+        (bowl, 0.25, 0.6, false),
+        (bowl, 0.09, 0.31, false),
+        ("@mlim((u,v),(1,2)) ((u-1)^(2)+(v-2)^(2))", 0.25, 0.5, true),
+        ("@mlim((u,v),(1,2)) ((u-1)^(2)+(v-2)^(2))", 0.25, 0.7, false),
+        // 平面 2x + y は、距離の √5 倍まで
+        ("@mlim((x,y),(0,0)) (2x+y)", 1.0, 0.44, true),
+        ("@mlim((x,y),(0,0)) (2x+y)", 1.0, 0.46, false),
+        // 極限が無ければ、どんな δ でも
+        ("@mlim((x,y),(0,0)) ((x y)/(x^(2)+y^(2)))", 0.3, 0.01, false),
+    ] {
+        let s = with(&[row], eps, &[("nbdel", &delta.to_string())]);
+        let all = told(&s);
+        assert_eq!(all.contains("は使えます"), good, "{row} ε = {eps}: {all}");
+        assert_eq!(all.contains("大きすぎます"), !good, "{row} ε = {eps}: {all}");
+        assert!(s.lines.iter().any(|l| l.name == "選んだ δ の円板"));
+        assert_eq!(s.points.iter().any(|l| l.name == "選んだ δ で外れる点"), !good, "{row}");
+    }
+    // 選ばなければ、今までの絵のまま。0 以下は数えない
+    for set in [vec![], vec![("nbdel", "0")], vec![("nbdel", "-1")]] {
+        assert!(!told(&with(&[bowl], 0.25, &set)).contains("選んだ δ"));
+    }
+}

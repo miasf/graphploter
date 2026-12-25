@@ -9551,7 +9551,8 @@ function singleView(
   extras.push({ role: 'point', latex: pt(x0, F0tex), label: '点 (x₀, F(x₀))' })
   return {
     ...view,
-    note: `F(x₀) = 下の端から x₀ までの、曲線と軸の間の符号付きの面積（${COLORS}）${turned}`,
+    // 向きが逆のことは、値の行の下に言う（x₀ を動かしている間に、この文の行の数を変えない）
+    note: `F(x₀) = 下の端から x₀ までの、曲線と軸の間の符号付きの面積（${COLORS}）`,
     accum: {
       ...info,
       slope,

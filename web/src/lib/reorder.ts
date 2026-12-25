@@ -118,3 +118,32 @@ export function stepFolder<T extends Movable>(list: readonly T[], fid: number, d
   const [gs, ge] = folderSpan(rest, n.folder)!
   return placeBlock(rest, block, dir < 0 ? gs : ge)
 }
+
+/** 押したまま指が震えただけのときは動かさない幅（px） */
+export const DRAG_SLOP = 6
+
+/** 並べ替える前の並びの覚え（式の番号と、入っていたフォルダ） */
+export type Order = readonly { id: number; folder?: number }[]
+
+export const orderOf = (list: readonly (Movable & { id: number })[]): Order => list.map((it) => ({ id: it.id, folder: it.folder }))
+
+/** 並びとフォルダが同じか（途中で動かして元へ戻したドラッグは、覚えない） */
+export const sameOrder = (a: Order, b: Order): boolean => a.length === b.length && a.every((x, k) => x.id === b[k].id && x.folder === b[k].folder)
+
+/**
+ * 並べ替えを取り消した並び（「移動を戻す」）。覚えた後で消えた式は飛ばし、足した式は、今その前にある式の後ろに置く。
+ * `exists` は今あるフォルダか（消えたフォルダへは戻さない）。式の folder を書き換える
+ */
+export function restoreOrder<T extends Movable & { id: number }>(list: readonly T[], before: Order, exists: (fid: number) => boolean): T[] {
+  const out: T[] = []
+  for (const b of before) {
+    const it = list.find((x) => x.id === b.id)
+    if (!it) continue
+    it.folder = b.folder !== undefined && exists(b.folder) ? b.folder : undefined
+    out.push(it)
+  }
+  list.forEach((it, k) => {
+    if (!out.includes(it)) out.splice(k === 0 ? 0 : out.indexOf(list[k - 1]) + 1, 0, it)
+  })
+  return out
+}

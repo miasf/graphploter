@@ -18,6 +18,7 @@ import { canSlice } from '../tripleSlices.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
+import { isManyLimit } from './approachPaths.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -45,6 +46,8 @@ export const VIEW_FEATURES = [
   'forms',
   // 劣微分を支える直線・平面（文書 41 の CG7）
   'support',
+  // 多変数の極限の、自分の経路（issue 127）
+  'approach',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -199,6 +202,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 支える直線・平面（文書 41 の CG7）: 劣微分だけの行。1 変数の集合の図は lines の行のままなので、行の形で決める
     case 'support':
       return !item.error && /（劣微分/.test(item.kind ?? '') && /^\s*\\partial\s*(?!_|\^)[^=<>∈]*\)\s*$/.test(item.latex) && !/\\in(?![a-z])/.test(item.latex)
+    // 多変数の極限の、自分の経路（issue 127）: ⚙ に経路を書く前から、誤りのときも
+    case 'approach':
+      return isManyLimit(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

@@ -10,11 +10,12 @@
 //! - 条件「〜が収束」は [`condition`] が、行を読むときに $\lvert z-a\rvert<R$ などの条件に直す。だから集合の行・上限・∈ は、今までの道のまま
 //!
 //! ⚙ の鍵（画面は `DiscSettings.svelte`）: `pscircle`・`psplane`（`complex`・`real`。無ければ、文字が z・w・ζ か、式に i があれば複素平面）・
-//! `psn`（項の数）・`psx`・`psy`（調べる点）・`psarc`（調べる点を周の上に置く）・`psdeg`（その角。度）
+//! `psdraw`（数直線で描く曲線。`sum` 和だけ・`partial` 部分和だけ・無ければ両方）・`psn`（項の数）・`psx`・`psy`（調べる点）・`psarc`（調べる点を周の上に置く）・`psdeg`（その角。度）
 //!
 //! テストは `core/tests/view_disc.rs`
 
 pub(crate) mod condition;
+mod ends;
 pub(crate) mod read;
 
 use num_complex::Complex64 as C;
@@ -29,6 +30,8 @@ use crate::scene::{Act, Action, Cells, Follow, Frames, InputPoint, Layer, MiniSe
 use crate::timing::{self, Resumed};
 use read::{Series, TOTAL};
 
+/// 数直線の見方の、部分和の曲線の名前（画面の disc.ts も見る）
+const SUMS: &str = "部分和 S_N";
 /// 項の数の既定
 const TERMS: f64 = 8.0;
 /// ▶ のコマの、項の数の終わり（⚙ の項の数がこれより大きければ、そこまで）
@@ -142,7 +145,21 @@ fn picture(row: &Row) -> Result<Picture, String> {
     let terms = row.settings.number("psn", TERMS).round().max(1.0) as usize;
     let mut scene = if complex { plane(row, &mut x, &r, terms) } else { line(row, &mut x, &r, terms) };
     scene.notes.retain(|n| !n.is_empty());
-    let alone = complex || !r.drawn;
+    // 数直線の見方で、行の和の曲線（収束する範囲だけ）と、部分和の曲線（どこでも）のどちらを描くか
+    let mut alone = complex || !r.drawn;
+    match row.settings.text("psdraw").filter(|_| !alone) {
+        // 和だけ: 部分和の曲線と ▶ を外す
+        Some("sum") => {
+            scene.lines.retain(|l| l.name != SUMS);
+            scene.frames = None;
+        }
+        // 部分和だけ: 行の図を描かない。残る曲線を行の色に
+        Some("partial") => {
+            alone = true;
+            scene.lines.iter_mut().filter(|l| l.name == SUMS).for_each(|l| (l.role, l.tone) = (Role::Main, 0));
+        }
+        _ => {}
+    }
     if !alone {
         scene.kind.clear();
     }
@@ -637,9 +654,9 @@ fn line(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
             s.line(Layer::new(Role::Result, &path).named("収束する区間"));
         }
         if let Some(r) = finite {
-            let ends = [(0.5, a - r), (0.0, a + r)].map(|(turn, x)| (c.judge(turn), x));
+            let dots_at = [(0.5, a - r), (0.0, a + r)].map(|(turn, x)| (c.judge(turn), x));
             for (want, role, name) in [(Verdict::Converges, Role::Closed, "端で収束"), (Verdict::Diverges, Role::Open, "端で発散"), (Verdict::Unknown, Role::Warn, "端は確かめられない")] {
-                let dots: Vec<P3> = ends.iter().filter(|e| e.0 .0 == want).map(|e| at(e.1, 0.0)).collect();
+                let dots: Vec<P3> = dots_at.iter().filter(|e| e.0 .0 == want).map(|e| at(e.1, 0.0)).collect();
                 if !dots.is_empty() {
                     s.point(Layer::new(role, &dots).named(name));
                 }
@@ -648,8 +665,9 @@ fn line(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
             let seen = if c.proven { "" } else { "（半径は、係数の並びから数値で見たもので、証明はしていません）" };
             let (near, far) = if c.inside() { ("<", ">") } else { (">", "<") };
             s.note(format!("収束半径 {}: {gap} {near} {} で収束、{gap} {far} {} で発散{seen}", number(r), number(r), number(r)));
-            let told = ends.map(|((v, why), x)| format!("{letter} = {} では{}（{why}）", number(x), verdict(v)));
-            s.note(format!("端: {}", told.join("、")));
+            for (turn, at) in [(0.5, a - r), (0.0, a + r)] {
+                s.note(format!("端 {}", ends::told(x, series, c, turn, at)));
+            }
         } else {
             if r == 0.0 && c.inside() {
                 s.point(Layer::new(Role::Closed, &[at(a, 0.0)]).named("収束する点"));
@@ -671,7 +689,7 @@ fn line(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
     let cut = |z: &C| if z.re.is_nan() { f64::NAN } else { z.re.clamp(v[2] - 2.0 * tall, v[3] + 2.0 * tall) };
     let ys: Vec<Vec<f64>> = partial_sums(row, &units, &ws, &stages, "line").into_iter().map(|w| outer.values(&zs, w).iter().map(cut).collect()).collect();
     let curve = |k: usize| -> Vec<P3> { zs.iter().zip(&ys[k]).map(|(z, y)| if y.is_nan() { BREAK } else { at(z.re, *y) }).collect() };
-    let l = s.line(Layer::new(Role::Aux, &curve(now)).tone(1).named("部分和 S_N"));
+    let l = s.line(Layer::new(Role::Aux, &curve(now)).tone(1).named(SUMS));
     s.frames = Some(Frames {
         name: "N".into(),
         times: stages.iter().map(|n| *n as f64).collect(),

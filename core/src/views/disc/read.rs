@@ -323,6 +323,12 @@ impl Series {
         self.terms_at(x, self.center() + 1.0, &ks).into_iter().zip(ks).filter(|(v, _)| v.norm().is_finite() && v.norm() > 1e-290).map(|(v, k)| (k, v.norm().ln())).collect()
     }
 
+    /// 変数を数 `v` にした、∞ までの和の式
+    pub fn at(&self, v: f64) -> Expr {
+        let body = self.body.substitute(&|n| (n == self.letter).then(|| Expr::Num(v)));
+        Expr::Binder { op: "sum".into(), var: self.var.clone(), args: vec![Expr::Num(self.from as f64), Expr::Num(f64::INFINITY)], body: Box::new(body) }
+    }
+
     /// はじめの `count` 項の（指数, 係数 × `scale`^指数）。$S_N=\sum u_kw^{e_k}$、$w=(z-a)/\text{scale}$
     pub fn units(&self, x: &mut Expander, count: usize, scale: f64) -> Vec<(i64, C)> {
         let ks: Vec<f64> = (self.from..self.from + count as i64).map(|k| k as f64).collect();
