@@ -377,11 +377,9 @@ impl Expander<'_> {
             _ => {
                 let closed = (span.lo.is_finite() && span.hi.is_finite()).then(|| self.closed_extremum(max, var, &Expr::Num(span.lo), &Expr::Num(span.hi), h)).flatten();
                 let better = |a: f64, b: f64| if (a > b) == max { a } else { b };
-                let value = match (closed, found) {
-                    (Some(a), Some((b, _))) => better(a, b),
-                    (a, b) => a.or(b.map(|b| b.0))?,
-                };
-                let value = climbed(h, var, &span, self.params, max).map_or(value, |v| better(v, value));
+                // 像の計算は時間で打ち切る（混んでいる機械では、何も見つからないまま終わる）。標本で値が取れていれば、「実数になる点が無い」とは言わない
+                let found = found.map(|f| f.0);
+                let value = [closed, found, climbed(h, var, &span, self.params, max)].into_iter().flatten().reduce(better)?;
                 Some(Bound { value, taken: None })
             }
         }
@@ -538,6 +536,18 @@ mod tests {
         let f = crate::parser::parse_formula(&format!("{src}=0"), &[]).unwrap();
         let Formula::Chain(c) = f else { panic!("{src}") };
         c.exprs[0].clone()
+    }
+
+    /// 像の計算が時間切れで何も見つけないとき（混んでいる機械）に頼る標本が、1 つで値を出すか。
+    /// 頼らずに「値が実数になる点がありません」としていた（x¹⁰⁰ e^(−x) の上限で 180 回のうち 34 回）
+    #[test]
+    fn samples_alone_give_a_value() {
+        let of = |s: &str, lo: f64, hi: f64, max: bool| climbed(&expr(s), "t", &Span::new(lo, hi, true, true), &Params::new(), max);
+        let near = |got: Option<f64>, want: f64| assert!(got.is_some_and(|v| (v - want).abs() <= 1e-9 * want.abs()), "{got:?} と {want}");
+        near(of("t^100 e^(-t)", 0.0, f64::INFINITY, true), 3.720075976020836e156);
+        near(of("t e^t", f64::NEG_INFINITY, f64::INFINITY, false), -(-1f64).exp());
+        // 実数の値がどこにも無ければ、何も言わない
+        assert_eq!(of("sqrt(-1-t^2)", f64::NEG_INFINITY, f64::INFINITY, true), None);
     }
 
     #[test]
