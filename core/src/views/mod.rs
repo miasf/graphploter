@@ -77,6 +77,7 @@ pub mod family;
 pub mod frame;
 pub(crate) mod general;
 pub mod grid;
+pub(crate) mod groups;
 pub(crate) mod grips;
 pub mod image_pane;
 pub(crate) mod limits;
@@ -247,6 +248,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_family", crate::family::row),
     // 空間と写像の行 `@space(番号)`（文書 37 の LN5。`space::open` が作る。無ければすぐ帰る）
     ("spaces", subspaces::spaces::row),
+    // 有限の群の行 `@group(番号)`（文書 42 の ST5。`groups::open` が作る。無ければすぐ帰る）
+    ("groups", groups::row),
     // 数列・多項式の作用素の行 `@operator(番号)`（文書 37 の LN7。`operators::open` が作る。無ければすぐ帰る）
     ("operators", operators::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
