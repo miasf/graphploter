@@ -468,3 +468,9 @@ Chrome（ソフトウェアの描画）で、サンプルのスライダーと �
   （点の行だけ高さが 4 px 変わることがあるので、いちばん後ろに置いた。値が分数になると高さが変わる行・a = 0 で極限のパネルが開く行も、サンプルの最後に置いた）
 - 手元で見る式: `\mu\left(A\right)=\int_A\left(x+y\right)\,dA` と `\mu\left(\left[0,1\right]\times\left[0,2\right]\right)`（3）・`\int_0^{\infty}e^{-t}\,dW_t\sim N\left(0,\frac12\right)`・
   `D\left(X\mapsto X^2\right)`・`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA` と `\frac{\delta J}{\delta u}=-2\Delta u`・`\int_0^{\infty}\left|\sin x\right|\,dx=\infty`
+
+**確かめた結果**（クラウド）: core の全体（nextest。結合テストと単体テストを分けて）5380 個が全部通過・飛ばした 127 個。`npm run check` 誤り 0、`npm test` 234 ファイル全部通過（GitHub Actions でも core・web とも成功）。
+`row_digest` で、始める前の版とサンプル 4127 行・テストの式 7664 行を比べ、違った 169 行は、前の版どうしで流しても違う行とちょうど同じだった。
+流していないもの: `npm run test:gpu`・時間のテスト・全部のサンプルの一巡（motion-check）。
+
+始める前から落ちていた `sampleMarks.test.ts`（文書 39 の WF5 のサンプル 2 個が `samples/framed.ts` に無かった）は、自分のサンプルの分を作り直したときに一緒に直った
