@@ -81,6 +81,7 @@ import { SAMPLES as FORM_PICTURES } from './formPictures.ts'
 import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as MATRIX_FORMS } from './matrixForms.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
+import { SAMPLES as PROCESSES } from './processes.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
 import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
 import { SAMPLES as MATRIX_INTEGRAL } from './matrixIntegral.ts'
@@ -114,6 +115,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   MATRIX_FORMS,
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
+  PROCESSES,
   // 条件で決める写像（文書 36 の RG5）
   CONDITION_MAPS,
   // 行列の式の書き方（文書 37 の LN1）
