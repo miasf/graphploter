@@ -8215,6 +8215,10 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   if (name !== null) {
     const def = (regions[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) {
+      // 集合の関数の定義 μ(A) = ∫_A … の A は、渡す集合（文書 41 の CG9）
+      if (new RegExp(`^(?:\\\\?[A-Za-z]+)(?:_\\w|_\\{\\w+\\})?(?:\\\\left)?\\(${name}(?:\\\\right)?\\)=`).test(joinToks(toks).replace(/\s+/g, ''))) {
+        return { kind: '渡した集合の上の積分', region: `${regionLabel(name)} は、この行の関数に渡す集合（μ([0, 1]) のように使う）`, formula: '中身を、渡した集合の上で積む' }
+      }
       return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
     sub = tokenize(def)

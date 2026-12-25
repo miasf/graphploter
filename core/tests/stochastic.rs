@@ -362,8 +362,10 @@ fn two_brownian_motions() {
         ("W_(t),B_(t)∼{Brown};;@ito(t,W,0,1)(B_(t))+@ito(t,B,0,1)(W_(t))=W_1B_1", "W_(t),B_(t)∼{Brown};;@ito(t,W,0,1)(B_(t))=@ito(t,B,0,1)(W_(t))"),
     ]);
     let short = "$r=0.5;;(W_(t),B_(t))∼{Brown}(r);;";
+    // `\\mathrm{Brown}` と打った行
+    let plain = "$r=0.5;;(W_(t),B_(t))∼ Brown (r);;";
     let long = "$r=0.5;;W_(t),Z_(t)∼{Brown};;dB_(t)=r dW_(t)+sqrt(1-r^(2)) dZ_(t),B_0=0;;";
-    for d in [short, long] {
+    for d in [short, plain, long] {
         for (a, b) in [
             ("@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)-r T", "@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)"),
             ("d(W_(t)B_(t))=W_(t) dB_(t)+B_(t) dW_(t)+r dt", "d(W_(t)B_(t))=W_(t) dB_(t)+B_(t) dW_(t)"),

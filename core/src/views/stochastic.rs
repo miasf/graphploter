@@ -86,7 +86,8 @@ pub(super) fn is_differential(l: &str) -> bool {
 fn correlated(line: &str) -> Option<([String; 2], String)> {
     let (left, right) = line.split_once('∼')?;
     let right = right.trim();
-    let word = ["{Brown}", "{Brownian}", "{Wiener}", "{BM}"].iter().find_map(|w| right.strip_prefix(w))?.trim();
+    // `\mathrm{Brown}` は括弧の無い `Brown` で届く
+    let word = ["{Brown}", "{Brownian}", "{Wiener}", "{BM}", "Brownian", "Brown", "Wiener", "BM"].iter().find_map(|w| right.strip_prefix(w))?.trim();
     let rho = word.strip_prefix('(')?.strip_suffix(')')?.trim();
     let left = left.trim();
     let left = left.strip_prefix('(').and_then(|l| l.strip_suffix(')')).filter(|l| l.contains(',')).unwrap_or(left);

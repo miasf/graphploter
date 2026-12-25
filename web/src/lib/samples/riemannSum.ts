@@ -167,7 +167,7 @@ export const GROUP: SampleGroup = {
       flat: true,
       openFolder: true,
       play: 'a',
-      view: { dims: 3, half: 8, xy: [-1.5, 21, -0.6, 3.6] },
+      view: { dims: 3, half: 8, xy: [-0.8, 13.2, -1, 7.4] },
       items: [
         { latex: 'a=0.2', param: 'a', options: slider(0, 1, 0.05) },
         { latex: String.raw`\left\{\left(x,y\right)\mid x\ge0,0\le y\le e^{-ax}\left|\sin x\right|\right\}`, options: { color: BLUE } },

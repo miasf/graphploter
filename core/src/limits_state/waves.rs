@@ -138,7 +138,6 @@ fn upward(f: &Term, x: &str, a: &Term, asm: &Assumptions) -> Result<State, Stop>
     if has(&g, x) {
         let rate = tidy(&div(diff(&g, x)?, g.clone()));
         if !has(&rate, x) && rate.is_number() && apart(&rate) == Some(false) {
-
             let end = Point::Finite(add(vec![a.clone(), period.clone()]));
             let ratio = call(Func::Exp, vec![mul(vec![rate, period])]);
             return Ok(match super::parts::improper(f, x, &start, &end, asm) {

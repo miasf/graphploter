@@ -237,9 +237,9 @@ export const SAMPLES: ViewSamples = {
         { latex: 'm=2', param: 'm', options: slider(0, 5, 0.5) },
         { latex: String.raw`\mu\left(A\right)=\int_A\left(x+y\right)\,dA+m\delta_{\left(1,1\right)}\left(A\right)`, options: { visible: false } },
         { latex: String.raw`\left\{\left(x,y\right)\mid0\le x\le a,\ 0\le y\le a\right\}`, options: { color: BLUE } },
-        { latex: String.raw`\left(1,1\right)`, options: { color: RED } },
         { latex: String.raw`\mu\left(\left[0,a\right]\times\left[0,a\right]\right)`, options: { color: RED, view: { graph: false } } },
         { latex: String.raw`a^3`, options: { color: BLUE, view: { graph: false } } },
+        { latex: String.raw`\left(1,1\right)`, options: { color: RED } },
       ],
     },
     // ---- 足し算でない積分（文書 41 の CG8） ----

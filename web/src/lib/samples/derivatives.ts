@@ -63,7 +63,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     items: [
       knob('s', 0.8, -1, 1, 0.1),
       { latex: R`u\left(x,y\right)=x^2-y^2+s\sin\left(\pi x\right)\sin\left(\pi y\right)`, options: { visible: false } },
-      { latex: R`z=u\left(x,y\right)\left\{0\le x\le1,0\le y\le1\right\}`, options: { color: BLUE } },
+      { latex: R`z=u\left(x,y\right)\left\{0\le x\le1,0\le y\le1\right\}`, options: { color: BLUE, heightColor: 'signed' } },
       { latex: R`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { visible: false } },
       { latex: R`\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { color: BLUE } },
       { latex: R`\frac{\delta J}{\delta u}=0`, options: { color: RED } },

@@ -1158,6 +1158,9 @@ export function viewDefinitionName(source: string): string | null {
     const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
     return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }
+  // 相関のある 2 つ (W_t, B_t) ∼ Brown(ρ)（文書 41 の CG9。core/src/views/stochastic.rs の correlated）
+  const correlated = right !== undefined && more.length === 0 && /^\{?(?:Brown|Brownian|Wiener|BM)\}?\s*\(.+\)$/s.test(right.trim()) && /^\(\s*([A-Za-z]|\{\w+\})(?:_\(t\))?\s*,\s*(?:[A-Za-z]|\{\w+\})(?:_\(t\))?\s*\)$/.exec(left.trim())
+  if (correlated) return plainName(correlated[1])
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
   const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
   if (flow) return plainName(flow[1])

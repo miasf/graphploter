@@ -440,6 +440,11 @@ Chrome（ソフトウェアの描画）で、サンプルのスライダーと �
 - 厳密値の分母の、係数の後ろの和に括弧が落ちて $\frac1{21-e^{-2\pi}}$ と読める式 → $\frac1{2(1-e^{-2\pi})}$
 - $\int_{2\mathbb Z\cap[0,4]}t\,\Delta t$ の ℤ を、論理の記号と読んで条件の行にしていた
 
+**画面で確かめて見つけた不具合**（直してテストを足した）
+
+- 相関のある宣言 $(W_t,B_t)\sim\operatorname{Brown}(\rho)$ を、画面が定義の行と数えず、使う行が「W が定義されていません」になった（`viewDefinitionName`。core のテストでは出ない）。`\mathrm{Brown}` と打った形はエンジンも読まなかった
+- $\mu(A)=\int_A\dots$ の行の説明が「A の範囲（下の欄）がまだ空です」になっていた → 「渡した集合の上の積分」
+
 **計画との違い**
 
 - 2 件ずつ近い時刻にまとめてコミットしてある（指示は 1 件ごと）
@@ -456,3 +461,10 @@ Chrome（ソフトウェアの描画）で、サンプルのスライダーと �
 - 上がったり下がったりする $f$ の、端が文字のショケ積分。端が文字の $(S)\int$
 - 折れ目の場所が 2 次までの方程式で決まらない関数（$\lvert\sin x\rvert$）の分数階、$q$ が 0.98 より大きい多項式でない $q$ 積分
 
+**確かめ方**
+
+- core は `cargo nextest run --cargo-profile fasttest -E 'binary(iterated_measure) | binary(stochastic) | binary(derivative_kinds) | binary(discrete_calculus) | binary(nonadditive) | binary(limits_state)'`（真と偽の対。短い書き方と、定義どおりに書いた行の対）、web は `npm test -- measureIncrement stochasticText`
+- Chrome（ソフトウェアの描画。幅 1400 と 390）でサンプル 4 個のスライダーを端から端まで動かし（2 つのふらつきの例は幅 1400 だけ）、誤り 0・ほかの行の位置が変わらないことを測った。打ち込んだ 21 行も値と真偽が出る
+  （点の行だけ高さが 4 px 変わることがあるので、いちばん後ろに置いた。広義積分の例は a = 0 で極限のパネルが開くので、その行を最後に置いた）
+- 手元で見る式: `\mu\left(A\right)=\int_A\left(x+y\right)\,dA` と `\mu\left(\left[0,1\right]\times\left[0,2\right]\right)`（3）・`\int_0^{\infty}e^{-t}\,dW_t\sim N\left(0,\frac12\right)`・
+  `D\left(X\mapsto X^2\right)`・`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA` と `\frac{\delta J}{\delta u}=-2\Delta u`・`\int_0^{\infty}\left|\sin x\right|\,dx=\infty`
