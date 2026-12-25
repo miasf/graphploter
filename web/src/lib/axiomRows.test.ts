@@ -1,5 +1,5 @@
 // 性質だけで決めた写像の行の見分け（axiomRows.ts）と、写像の宣言の変換・サンプル・キーのテスト（文書 35 の DT3）。実行: npm test
-import { axiomNames } from './axiomRows.ts'
+import { axiomNames, mapRules } from './axiomRows.ts'
 import { CALC_PAGES } from './calcKeys.ts'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/axioms.ts'
@@ -55,4 +55,10 @@ const key = CALC_PAGES.flatMap((p) => p.rows.flat()).find((k) => k.label === 'D(
 if (!key) throw new Error('性質の行のキーが無い')
 const typed = [key.insert, ...(key.variants ?? [])].map((k) => k.replaceAll('#?', '1'))
 check('キーの行', names(typed.filter((t) => t.includes('=') && t.startsWith('D'))).every((n) => n === 'D'), true)
+// 宣言した写像の決まり（文書 42 の ST3）: 行の順によらず、書き足す・消すと変わる
+const decl = 'f:⦃1,2⦄→⦃4,5⦄'
+check('決まりがまだ無い', mapRules([decl, null]), { f: '' })
+check('後に書いた決まり', mapRules([decl, 'f(x)=x+3', 'g(x)=x']), { f: 'f(x)=x+3\n' })
+check('値の表', mapRules(['f(1)=4,f(2)=5', decl]), { f: 'f(1)=4,f(2)=5\n' })
+check('宣言の無い関数', mapRules(['f(x)=x+3', 'y=f(x)']), {})
 console.log('axiomRows: ok')

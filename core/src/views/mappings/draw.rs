@@ -208,11 +208,9 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
     if !glow.is_empty() {
         s.line(Layer::new(Role::Result, &glow));
     }
-    if let Some(k) = picked {
-        s.note(format!("押した点: {}", tags[k]));
-    } else {
-        s.note("点を押すと、左の元は行き先、右の元は逆像が光ります。▶ は元を 1 つずつ写します");
-    }
+    // 押す前も後も同じ行数（押したときに、下の行が動かないように）
+    s.note("点を押すと、左の元は行き先、右の元は逆像が光ります。▶ は元を 1 つずつ写します");
+    s.note(format!("押した点: {}", picked.map_or("まだありません", |k| tags[k].as_str())));
     // 名前は、左の列は左、右の列は右、間の列は上
     let tallest = (0..b.columns).map(|c| b.nodes.iter().filter(|x| x.column == c).count()).max().unwrap_or(1);
     if tallest <= NAMED {
@@ -344,19 +342,21 @@ pub(super) fn graph(row: &Row, s: &mut Scene, d: &Declared, from: &Set, to: &Set
         s.line(Layer::new(Role::Aux, &drops));
         s.point(Layer::new(Role::Result, &hits.iter().flat_map(|h| [*h, [h[0], 0.0, 0.0]]).collect::<Vec<_>>()).named("逆像"));
     }
-    let hx = x0 + 0.9 * (x1 - x0);
+    // `row.view` は見えている範囲より広い（まわりの分も計算する）ので、つかむ点は真ん中寄りに置く
+    let hx = x0 + 0.72 * (x1 - x0);
     s.handles.push(InputPoint { at: [hx, c, 0.0], write: [Write::None, Write::Setting("mapc".into()), Write::None], within: None });
     let t = |v: f64| crate::sig3(v).replace('-', "−");
     let name = crate::expand::pretty_name(&d.name);
     let place = if to.has(&crate::views::set_of_sets::real_item(c)) == Some(false) { format!("（{} は行き先 {} の外）", t(c), to.text()) } else { String::new() };
     let found = match hits.len() {
-        0 => "見えている範囲には無い".into(),
+        0 => "∅（見えている範囲）".into(),
         n if n <= 6 => {
             // きりのよい値（0.5 刻み）でなければ、近い値
             let near = |v: f64| if (2.0 * v - (2.0 * v).round()).abs() < 1e-7 { t((2.0 * v).round() / 2.0) } else { format!("≈ {}", t(v)) };
             format!("{{{}}}", hits.iter().map(|h| near(h[0])).collect::<Vec<_>>().join(", "))
         }
-        n => format!("見えている範囲に {n} 個"),
+        n => format!("{{…}}（見えている範囲に {n} 個）"),
     };
-    s.note(format!("高さ c = {} の線をつかんで動かすと、逆像 {name}⁻¹({{c}}) が変わる: {found}{place}", t(c)));
+    s.note(format!("横の線の点をつかんで上下に動かすと、高さ c と逆像 {name}⁻¹({{c}}) が変わる"));
+    s.note(format!("c = {}: {name}⁻¹({{c}}) = {found}{place}", t(c)));
 }

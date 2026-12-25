@@ -71,6 +71,30 @@ function valueList(text: string): string | null {
   return names.every((n) => n !== null && n === names[0]) ? names[0] : null
 }
 
+/** 写像の宣言の行 `f:X→Y`（文書 42 の ST3）が決める名前。ちがえば null */
+export function declaredMap(text: string | null): string | null {
+  const m = text === null ? null : MAP.exec(text)
+  return m ? (m[3] ?? m[1] + m[2]) : null
+}
+
+/**
+ * 宣言した写像の名前 → 決まりの行 `f(x)=…`・`f(1)=2` の文をつないだもの。宣言より後に決まりを書いても、
+ * 宣言の行を計算し直せるように（決まりの無いうちに計算した宣言の行は、f を使ったとは答えない）
+ */
+export function mapRules(sources: readonly (string | null)[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const s of sources) {
+    const name = declaredMap(s)
+    if (name !== null) out[name] = ''
+  }
+  for (const s of sources) {
+    const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*\([^=]*\)\s*=/.exec(s ?? '')
+    const name = m && (m[3] ?? m[1] + m[2])
+    if (name && name in out) out[name] += `${s}\n`
+  }
+  return out
+}
+
 /** 文の中の呼び出しと、その引数の文 */
 function calls(text: string): Call[] {
   return [...text.matchAll(CALL)].flatMap((m) => {

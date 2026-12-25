@@ -392,3 +392,34 @@ fn too_many_maps_are_refused() {
     let k = whole("A=(⦃1,2,3,4,5,6,7,8,9,10⦄) ; ⦃f∣(f:A→A)⦄");
     assert!(k.contains("10¹⁰ = 10000000000 個"), "{k}");
 }
+
+/// 点を押す・高さを動かす前と後で、注の行数は同じ（下の行が動かない）。高さをつかむ点は、見えている範囲の中
+#[test]
+fn picking_keeps_the_number_of_notes() {
+    let scene = |defs: &[&str], row: &str, setting: &str| {
+        let mut c = Sets::new().set("line=true").set(setting).def(row);
+        for d in defs {
+            c = c.def(d);
+        }
+        match c.plot(row) {
+            Ok(graph_core::equation::Plot::Scene(s)) => s,
+            _ => panic!("{row}"),
+        }
+    };
+    let f = ["f(x)=x^(2)"];
+    for (row, picked, want) in [
+        ("f:⦃-1,0,1⦄→⦃0,1,4⦄", "mapat=4", "押した点: f⁻¹({1}) = {−1, 1}"),
+        ("f:⦃-1,0,1⦄→⦃0,1,4⦄", "mapat=0", "押した点: −1 → 1"),
+        ("f:[-2,2]→[0,4]", "mapc=1", "f⁻¹({c}) = {−1, 1}"),
+        ("f:[-2,2]→[0,4]", "mapc=-1", "f⁻¹({c}) = ∅"),
+        ("⦃0,1⦄^(⦃1,2⦄)", "mapat=1", "押した写像: 1 → 0、2 → 1"),
+    ] {
+        let (before, after) = (scene(&f, row, "x=1"), scene(&f, row, picked));
+        assert!(after.notes.iter().any(|n| n.contains(want)), "{row} {picked}: {:?}", after.notes);
+        assert_eq!(before.notes.len(), after.notes.len(), "{row}: {:?} → {:?}", before.notes, after.notes);
+    }
+    // 見えている幅は、計算する幅の 2/3
+    let s = scene(&f, "f:[-2,2]→[0,4]", "x=1");
+    assert_eq!(s.handles.len(), 1);
+    assert!(s.handles[0].at[0].abs() < 5.0 * 2.0 / 3.0, "{:?}", s.handles[0].at);
+}

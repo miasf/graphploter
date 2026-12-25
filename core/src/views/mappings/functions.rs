@@ -571,9 +571,8 @@ fn picture(row: &Row, s: &mut Scene, m: &Maps, found: &[Vec<usize>]) -> Result<(
             frames.extend(corners.into_iter().chain([BREAK]));
         }
     }
-    if let Some(j) = picked {
-        s.note(format!("押した写像: {}", if tags[j].is_empty() { "空写像" } else { &tags[j] }));
-    }
+    // 押す前も後も同じ行数（押したときに、下の行が動かないように）
+    s.note(format!("押した写像: {}", picked.map_or("まだありません（矢印を押すと、行き先が出ます）", |j| if tags[j].is_empty() { "空写像" } else { tags[j].as_str() })));
     s.line(Layer::new(Role::Faint, &frames));
     if !lines.is_empty() {
         let mut l = Layer::new(Role::Main, &lines);
