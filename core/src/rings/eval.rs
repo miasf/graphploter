@@ -1266,7 +1266,7 @@ impl<'a> Cx<'a> {
             if word == "整域" {
                 return Ok(match r.zero_divisors() {
                     Some((a, b)) => { self.because(format!("{}·{} = 0 なのに、{}0 ではありません", name(a), name(b), either(&name(a), &name(b)))); false }
-                    None => { self.because("0 でない元どうしの積は、どれも 0 になりません（全部の組で確かめました）"); true }
+                    None => { self.because("0 でない元どうしの積は、どれも 0 でない"); true }
                 });
             }
             return Ok(match r.non_unit() {

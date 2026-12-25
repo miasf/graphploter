@@ -314,8 +314,8 @@ impl<'a> Sheet<'a> {
             let kind = if det == 0 { format!("{title}（類は無限個。≅ {}）", g.shape()) } else { format!("{title}（{} 個の類。≅ {}）", g.points()?.len(), g.shape()) };
             let mut notes = vec![format!("det {} = {}{}", g.name, signed(det), if det == 0 { "（列が 1 直線に並ぶので、どこまで行っても違う類がある）" } else { "。類の個数は、その絶対値" })];
             notes.push(match g.factors().into_iter().filter(|d| *d > 1).max() {
-                Some(d) => format!("自由加群でない: 0 でないのに {d} 倍で 0 になる類がある"),
-                None => "自由加群: 0 でない類は、何倍しても 0 にならない".into(),
+                Some(d) => format!("ねじれ: {d} 倍で 0 になる類がある（自由加群でない）"),
+                None => "ねじれは無い（自由加群）".into(),
             });
             let kind = name.map_or(kind.clone(), |n| format!("{} = {kind}", crate::expand::screen_name(n)));
             return Ok(Some(Answer::Shown(Shown { kind, notes, defines: name.map(String::from), uses: Vec::new(), picture: Some(Picture::Grid(g)) })));

@@ -110,3 +110,9 @@
 - 角括弧の無い $\mathbb Z/4\times\mathbb Z/6$ のような、法の違う環の直積・多変数の多項式環・$\mathbb F_p[t]/(f)$ の中の組 $K^2$ の図・環の準同型 $f:R\to S$ の核と像
 - $\mathbb Z^n/A\mathbb Z^n$ は $n=2$ だけ。$\mathbb Q(\sqrt d)$ の中の $\forall$（文字の係数）は、今までの式の道のまま
 - 個数を数にした行は、式の道の数と同じ見た目（どの集合を数えたかは注に出る）
+
+**測った数**（クラウド、fasttest）: $\mathbb F_{1009}$ の曲線の点の数（組 100 万個）1 秒、$\mathbb F_7[t]/(t^2+1)$ の 2 文字の $\forall$ 20 ms。サンプルの全部の行とテストの式 12,744 行の種類・個数は、前と同じ
+（違ったのは、時間で区切る 1 行だけ）
+
+**手元で見る式**: `R=\mathbb Z/12\mathbb Z` と `\{I\mid I\trianglelefteq R\}`・`R/(6)`、`\mathbb F_3[t]/(t^2+1)`（▶）、`\mathbb Z^2/\begin{pmatrix}3&1\\1&2\end{pmatrix}\mathbb Z^2`（点 v をつかむ）、`V_{\mathbb F_{29}}(x^2+1)`（▶）、
+`3+\sqrt2\text{ in }\mathbb Q(\sqrt2)`

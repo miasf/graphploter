@@ -11,7 +11,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       view: { dims: 3, half: 9, xy: [-13, 13, -9, 9] },
       items: [
-        { latex: R`K=\mathbb{F}_{3}\left[t\right]/\left(t^2+1\right)`, options: { color: BLUE, pointSize: 14 } },
+        { latex: R`K=\mathbb{F}_{3}\left[t\right]/\left(t^2+1\right)`, options: { color: BLUE } },
         { latex: R`a=\left[t\right]`, options: { visible: false } },
         { latex: R`a^2=-1`, options: { color: GRAY } },
         { latex: R`\forall x\in K\ \left(x\ne0\Rightarrow\exists y\in K\ xy=1\right)`, options: { color: GRAY } },
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         knob('n', 12, 2, 36, 1),
         { latex: R`R=\mathbb{Z}/n\mathbb{Z}`, options: { visible: false } },
-        { latex: R`\left\{I\mid I\trianglelefteq R\right\}`, options: { color: PURPLE, pointSize: 16 } },
+        { latex: R`\left\{I\mid I\trianglelefteq R\right\}`, options: { color: PURPLE } },
         { latex: R`R\text{ は整域}`, options: { color: GRAY } },
       ],
     },
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
         knob('a', 3, 1, 6, 1),
         knob('b', 1, 0, 4, 1),
         { latex: R`A=\begin{pmatrix}a&b\\1&2\end{pmatrix}`, options: { visible: false } },
-        { latex: R`\mathbb{Z}^{2}/A\mathbb{Z}^{2}`, options: { color: BLUE, pointSize: 9 } },
+        { latex: R`\mathbb{Z}^{2}/A\mathbb{Z}^{2}`, options: { color: BLUE } },
       ],
     },
   ],
@@ -48,7 +48,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         knob('a', 2, 0, 12, 1),
         knob('b', 3, 0, 12, 1),
-        { latex: R`C=\left\{\left(x,y\right)\in\mathbb{F}_{13}^{2}\mid y^2=x^3+ax+b\right\}`, options: { color: RED, pointSize: 14 } },
+        { latex: R`C=\left\{\left(x,y\right)\in\mathbb{F}_{13}^{2}\mid y^2=x^3+ax+b\right\}`, options: { color: RED } },
         { latex: R`\left|C\right|`, options: { visible: false } },
         { latex: R`\forall\left(x,y\right)\in C,\ \left(x,-y\right)\in C`, options: { color: GRAY } },
       ],
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 10, xy: [-14, 14, -10, 10] },
       items: [
         knob('c', 1, -6, 6, 1),
-        { latex: R`V_{\mathbb{F}_{29}}\left(x^2+c\right)`, options: { color: ORANGE, pointSize: 12 } },
+        { latex: R`V_{\mathbb{F}_{29}}\left(x^2+c\right)`, options: { color: ORANGE } },
       ],
     },
     {
@@ -70,7 +70,7 @@ export const SAMPLES: ViewSamples = {
         knob('a', 3, -5, 5, 1),
         knob('b', 1, -4, 4, 1),
         { latex: R`K=\mathbb{Q}\left(\sqrt{2}\right)`, options: { visible: false } },
-        { latex: R`a+b\sqrt{2}\text{ in }K`, options: { color: GREEN, pointSize: 14 } },
+        { latex: R`a+b\sqrt{2}\text{ in }K`, options: { color: GREEN } },
         { latex: R`N_{K/\mathbb{Q}}\left(a+b\sqrt{2}\right)`, options: { visible: false } },
       ],
     },
