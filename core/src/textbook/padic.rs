@@ -211,7 +211,7 @@ fn named(line: &str, sheet: &Sheet) -> Option<String> {
             || sheet.lines.iter().any(|l| {
                 let end = l.find(['=', '⇔', '∼', '<', '>', '≤', '≥', '≠']).unwrap_or(l.len());
                 let head = l[..end].trim();
-                let bare = || head.strip_prefix(name.trim_end_matches('_')).filter(|r| !r.starts_with(char::is_alphanumeric));
+                let bare = || head.strip_prefix(name.trim_end_matches('_')).or_else(|| head.strip_prefix(letter)).filter(|r| !r.starts_with(char::is_alphanumeric));
                 let own = head.strip_prefix(name).or_else(bare).filter(|_| l[end..].starts_with(['=', '⇔', '∼']) && !standard(l));
                 // 引数が文字だけの v_n(x)=… は決めた行。`v_2(12)=2`・`v_p(xy)=v_p(x)+v_p(y)` は、値の文
                 own.is_some_and(|_| head_of(head).is_none_or(|(_, x)| x.split(',').all(|a| a.trim().chars().count() == 1 && a.trim().chars().all(char::is_alphabetic))))
@@ -227,7 +227,9 @@ fn named(line: &str, sheet: &Sheet) -> Option<String> {
             }
             let Some((p, rest)) = index(&out[from..]).map(|(p, r)| (p.to_string(), r.to_string())) else { continue };
             let rest = rest.trim_start();
-            if !rest.starts_with('(') {
+            // ν_ac([0,2]) は測度の部分。素数の添字は、数か 1 文字
+            let word = p.chars().count() > 1 && p.chars().all(char::is_alphabetic);
+            if word || !rest.starts_with('(') {
                 continue;
             }
             let Some(end) = matching(rest) else { continue };

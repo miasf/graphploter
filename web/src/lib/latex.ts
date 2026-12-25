@@ -10375,7 +10375,7 @@ function setEqualityRow(text: string): string {
     return call !== null && (/[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
   }
   // ⋃・⋂ の辺も集合（文書 42 の D2・ST9）
-  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@(?:big(?:cup|cap)|prod(?:sets?)?)\(/.test(outsideText(s)) || image(s)
+  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@(?:big(?:cup|cap)|prodsets?)\(/.test(outsideText(s)) || image(s)
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
   const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])
