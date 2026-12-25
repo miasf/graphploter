@@ -3,7 +3,7 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
-  import { isDecorated, plainLatex } from './latexDecor'
+  import { bracedModulus, isDecorated, plainLatex } from './latexDecor'
   import { fieldMenu } from './fieldMenu'
   import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste'
   import { pointsFromTable } from './pointInput'
@@ -576,7 +576,7 @@
       lastEmitted = value
       // 裸の ⌊ ⌋（\lfloor … \rfloor）は \left … \right の形にして入れる。
       // そのままだと MathLive が1組の括弧として扱わず、⌊x⌋ の後ろで / を打つと z= まで分子に入る
-      el.value = fenceBareDelimiters(formatBracedArraySystem(plainLatex(value)))
+      el.value = fenceBareDelimiters(formatBracedArraySystem(bracedModulus(plainLatex(value))))
       // 前に付いてしまった色・枠は、外した形で保存し直す
       if (isDecorated(value)) queueMicrotask(emit)
     }

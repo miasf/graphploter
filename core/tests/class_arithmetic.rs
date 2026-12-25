@@ -36,6 +36,22 @@ fn powers_and_products() {
     truths(&Sets::new().def("a∼b⇔a-b∈ℤ"), &[("@gauss(1/2) + @gauss(1/2) = @gauss(0)", true), ("@gauss(1/2) + @gauss(1/3) = @gauss(0)", false)]);
 }
 
+/// 法がスライダーでも、今の値で決まる
+#[test]
+fn the_modulus_may_be_a_slider() {
+    let s = |n: f64| Sets::new().def("x∼y⇔mod((x)-(y),n)=0").slider("n", n);
+    truths(&s(4.0), &[
+        ("@gauss(5) = @gauss(1)", true),
+        ("@gauss(5) = @gauss(2)", false),
+        ("@gauss(3) + @gauss(2) = @gauss(1)", true),
+        ("@forall(a∈ℤ) @gauss(a) ^(2)= @gauss(0) ∨ @gauss(a) ^(2)= @gauss(1)", true),
+        ("@exists(a∈ℤ) @gauss(3) @gauss(a) = @gauss(1)", true),
+    ]);
+    truths(&s(5.0), &[("@gauss(5) = @gauss(1)", false), ("@gauss(3) + @gauss(2) = @gauss(1)", false), ("@forall(a∈ℤ) @gauss(a) ^(2)= @gauss(0) ∨ @gauss(a) ^(2)= @gauss(1)", false)]);
+    truths(&s(6.0), &[("@exists(a∈ℤ) @gauss(3) @gauss(a) = @gauss(1)", false)]);
+    assert!(s(4.0).used_sliders("@gauss(5) = @gauss(1)").unwrap().contains(&"n".to_string()));
+}
+
 /// 短い書き方と、定義のままの x ∼ y は同じ答え
 #[test]
 fn same_as_the_relation() {

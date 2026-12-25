@@ -2064,7 +2064,7 @@ pub fn set_kind(label: String) {
 }
 
 pub fn kind_label() -> Option<String> {
-    KIND.with(|x| x.borrow().clone())
+    KIND.with(|x| x.borrow().clone()).map(crate::generic::atoms::text)
 }
 
 /// 式を展開して、行列・ベクトルなら (行の数, 列の数, 成分の式)。そうでなければ None（計画 M7 の、行列を描く行の判定）
@@ -2466,7 +2466,7 @@ pub(crate) fn clear_notes() {
 
 /// 式の説明に足す注意
 pub fn notes() -> Vec<String> {
-    NOTES.with(|n| n.borrow().clone())
+    NOTES.with(|n| n.borrow().clone()).into_iter().map(crate::generic::atoms::text).filter(|n| !crate::generic::atoms::line_only(n)).collect()
 }
 
 /// 媒介変数の範囲を決める（{(cos t, sin t) | 0 ≤ t ≤ π} の条件から。画面の範囲の欄より優先する）
@@ -2597,7 +2597,7 @@ pub fn def_line_label() -> Option<String> {
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
             let name = if written { pretty_name(&name) } else { name };
             match drawn {
-                Some(l) => format!("{name} の定義（{l}）"),
+                Some(l) => format!("{name} の定義（{}）", crate::generic::atoms::text(l.clone())),
                 None => format!("{name} の定義"),
             }
         })

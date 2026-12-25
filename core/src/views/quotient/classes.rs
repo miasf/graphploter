@@ -220,6 +220,13 @@ fn as_multiples(f: &Formula) -> Formula {
     }
 }
 
+/// 条件の中の整数のスライダー（$x\equiv y\pmod n$ の n）を、今の値にした関係
+fn fixed(r: &Relation, row: &Row) -> Relation {
+    let own = |n: &str| r.left.vars.iter().chain(&r.right.vars).any(|v| v == n);
+    let value = |n: &str| row.params.get(n).filter(|v| !own(n) && v.im == 0.0 && v.re.fract() == 0.0).map(|v| Expr::Num(v.re));
+    Relation { cond: crate::logic::substitute(&r.cond, &value), ..r.clone() }
+}
+
 /// 法則が成り立つか（示せたときだけ真、反例があるときだけ偽）
 #[derive(Clone, Copy)]
 struct Lawful {
@@ -230,6 +237,7 @@ struct Lawful {
 }
 
 fn lawful(r: &Relation, row: &Row) -> Lawful {
+    let r = &fixed(r, row);
     let r = &Relation { cond: as_multiples(&r.cond), ..r.clone() };
     let proofs = prove::prove(r, row.params);
     let finite = crate::relation::finite::judge(r, row.params, 200.0).filter(|v| v.carrier == 2);
@@ -265,6 +273,7 @@ fn lawful(r: &Relation, row: &Row) -> Lawful {
 
 /// 同じ類か
 fn same(row: &Row, r: &Relation, e: &Equal) -> Result<Option<bool>, String> {
+    let r = &fixed(r, row);
     let read = |t: &str| -> Result<Vec<Expr>, String> {
         let v = row.exprs(t)?;
         if v.len() != r.left.vars.len() {

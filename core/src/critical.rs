@@ -100,6 +100,9 @@ fn minors(h: &[f64], k: usize) -> Vec<f64> {
 
 /// 説明に出す数（整数はそのまま、ほかは有効 6 桁。負号は −）
 pub fn num_text(v: f64) -> String {
+    if let Some(name) = crate::generic::atoms::name_of(v) {
+        return name;
+    }
     let v = if v.abs() < 1e-12 { 0.0 } else { v };
     if (v - v.round()).abs() < 1e-9 * v.abs().max(1.0) && v.abs() < 1e15 {
         format!("{}", v.round() as i64).replace('-', "−")

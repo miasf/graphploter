@@ -1135,7 +1135,10 @@ pub(crate) fn enter(view: [f64; 6], flat: bool, coarse: bool, draw: bool, settin
 
 /// 今までの道で描いた図の上に重ねる絵（[`Shaped::Over`]。無ければ `None`）
 pub(crate) fn take_overlay() -> Option<Scene> {
-    CONTEXT.with(|c| c.borrow_mut().as_mut().and_then(|c| c.over.take()))
+    CONTEXT.with(|c| c.borrow_mut().as_mut().and_then(|c| c.over.take())).map(|mut s| {
+        crate::generic::atoms::dress(&mut s);
+        s
+    })
 }
 
 /// 今の行に重ねる絵が、値の図（高さが値の平面・数直線の点）の代わりをするか（[`Scene::value_only`]）

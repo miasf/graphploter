@@ -44,7 +44,7 @@ fn closes(t: &Tok) -> bool {
 }
 
 /// 1 つ目の引数の変数を束縛する命令
-fn binds(op: &str) -> bool {
+pub(super) fn binds(op: &str) -> bool {
     matches!(crate::parser::op_kind(op), Some(OpKind::Binder)) || matches!(op, "exists" | "forall" | "unique" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge")
 }
 

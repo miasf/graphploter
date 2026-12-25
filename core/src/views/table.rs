@@ -134,6 +134,9 @@ impl Paint {
 
 /// 升に書く数（整数はそのまま、ほかは有効数字 4 桁）
 pub fn number_text(v: f64) -> String {
+    if let Some(name) = crate::generic::atoms::name_of(v) {
+        return name;
+    }
     let text = if v.is_nan() {
         String::new()
     } else if v.is_infinite() {

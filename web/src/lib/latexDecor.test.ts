@@ -1,5 +1,5 @@
 // 色・枠などの飾りを取り除く（latexDecor.ts）と、入力欄のメニューの式（fieldMenu.ts）のテスト。実行: npm test
-import { isDecorated, plainLatex } from './latexDecor.ts'
+import { isDecorated, plainLatex, bracedModulus } from './latexDecor.ts'
 import { latexToText } from './latex.ts'
 import { INSERTS, MATRICES } from './fieldMenu.ts'
 
@@ -39,6 +39,16 @@ for (const [dressed, bare] of [
   [R`y=\bbox[red]{\frac{\color{blue}x}{2}}`, R`y=\frac{x}{2}`],
   [R`\int_0^{\textcolor{red}{1}}x\,dx`, R`\int_0^1x\,dx`],
 ]) check(dressed, latexToText(dressed), latexToText(bare))
+
+// 波括弧の無い法: MathLive は \pmod n を \pmodn と書き出す
+for (const [written, braced] of [
+  [R`a\equiv b\pmod n`, R`a\equiv b\pmod{n}`],
+  [R`a\equiv b\pmodn`, R`a\equiv b\pmod{n}`],
+  [R`x\equiv 2\pmod 7`, R`x\equiv 2\pmod{7}`],
+  [R`x\equiv 2\pmod{12}`, R`x\equiv 2\pmod{12}`],
+  [R`x\equiv 2\pmod 12`, R`x\equiv 2\pmod 12`],
+]) check(written, bracedModulus(written), braced)
+check('つながった法も読める', latexToText(R`a\equiv b\pmodn`), latexToText(R`a\equiv b\pmod{n}`))
 
 // メニューの「入れる」の式は、空欄を埋めれば全部読める
 for (const { ja, latex, fill } of [...INSERTS, ...MATRICES]) {

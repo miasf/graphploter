@@ -34,6 +34,14 @@ function argument(s: string, k: number): [string, number] | null {
   return null
 }
 
+/**
+ * 合同式の法を波括弧に入れる: `\pmod n` → `\pmod{n}`。MathLive は、波括弧の無い 1 文字の法を `\pmodn` とつなげて書き出すので、
+ * つながったもの（前に保存した行・貼り付けた行）もほどく
+ */
+export function bracedModulus(latex: string): string {
+  return latex.includes('\\pmod') ? latex.replace(/\\pmod(?:\s*([a-zA-Z])(?![a-zA-Z])|\s*(\d)(?!\d))/g, (_, a, d) => `\\pmod{${a ?? d}}`) : latex
+}
+
 /** 飾りを取り除いた LaTeX。飾りが無ければ、同じ文字列をそのまま返す */
 export function plainLatex(latex: string): string {
   if (!isDecorated(latex)) return latex

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::eval::Params;
 use crate::parser::{Rel, Tok};
 
+pub(crate) mod atoms;
 mod body;
 mod edges;
 mod forms;
@@ -203,6 +204,16 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
+    let opened = match atoms::open(src, rows, params)? {
+        Some(read) => open_operations(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
+        None => open_operations(src, rows, params),
+    };
+    opened.map_err(|e| atoms::shown(&e))
+}
+
+/// [`open`] の、文字の元を目印にした後
+fn open_operations(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 自分で決めた演算の宣言をそろえ、記号と添字の組ごとに分ける（文書 43）
     let opened = match crate::operations::open(src, rows, params)? {
         Some(read) => {

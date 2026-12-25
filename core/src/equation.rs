@@ -1247,6 +1247,18 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let mut plot = compile_named(source, params, space).map_err(|e| crate::generic::atoms::shown(&e))?;
+    // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
+    crate::generic::atoms::checked()?;
+    if let Plot::Scene(s) = &mut plot {
+        crate::generic::atoms::dress(s);
+        crate::generic::atoms::explain(s);
+    }
+    Ok(plot)
+}
+
+/// [`compile_with`] の、文字の元の名前を戻す前
+fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let _sliders = crate::bound::family::sliders(params);
     let _row = crate::relation::order::row_scope(source);
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
