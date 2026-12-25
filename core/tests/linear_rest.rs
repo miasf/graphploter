@@ -144,6 +144,18 @@ fn implications_over_spaces() {
     says(&["U=⦃p∣(p∈{polys}(ℝ,t,3))∧(p(0)=0)⦄", "@spaceall(p;U;;p(1)=0∧p(2)=0⇒p=0)"], &["（偽）", "t³"]);
 }
 
+/// 数の全体 ℂ だけを動く文は、今までの判定のまま（絶対値・∃・不等式・集合の ∈ も読む）。ℂ² からは、空間を動く文
+#[test]
+fn statements_over_the_numbers_keep_their_reading() {
+    says(&["@forall(z∈ℂ)@exists(w∈ℂ)z+w=0"], &["（真）"]);
+    says(&["@forall(z∈ℂ)@exists(w∈ℂ)zw=1"], &["（偽）"]);
+    says(&["@forall(z∈ℂ)abs(z)>=0"], &["（真）"]);
+    says(&["@forall(z∈ℂ)abs(z)>0"], &["（偽）"]);
+    says(&["@forall(z∈ℂ)@forall(w∈ℂ)(zw=0⇒z=0∨w=0)"], &["（真）"]);
+    says(&["@forall(z∈ℂ^(2))(z_1=0∧z_2=0⇒z=0)"], &["（真）"]);
+    says(&["@forall(z∈ℂ^(2))(z_1=0⇒z=0)"], &["（偽）"]);
+}
+
 /// 行の厳密値の欄（LaTeX）
 fn exact(rows: &[&str]) -> String {
     let params = graph_core::eval::Params::new();

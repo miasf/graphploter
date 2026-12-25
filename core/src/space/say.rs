@@ -856,7 +856,8 @@ impl World<'_> {
         Ok(out)
     }
 
-    /// 今までの判定（実数の座標を動く文）が読めない $\forall$: 範囲が複素の空間・多項式や行列の空間の名前・$\mathbb F_p^n$ のもの。範囲と本文に分ける
+    /// 今までの判定（実数の座標を動く文）が読めない $\forall$: 範囲が複素の空間・多項式や行列の空間の名前・$\mathbb F_p^n$ のもの。範囲と本文に分ける。
+    /// 数の全体 $\mathbb C$ だけを動く文は、今までの判定（$|z|$・$\exists w$・$w\in A$ も読む）に任せる
     fn moving(&self, t: &str) -> Option<Vec<String>> {
         let mut rest = t.trim().to_string();
         let mut out = Vec::new();
@@ -879,7 +880,7 @@ impl World<'_> {
                 }
             }
             let s = self.space(&range).ok().flatten().filter(Space::plain)?;
-            odd |= s.kind.is_complex() || s.field.0.is_some() || matches!(s.kind, Kind::Poly(..));
+            odd |= s.kind.is_complex() && s.kind.shape().dim() > 1 || s.field.0.is_some() || matches!(s.kind, Kind::Poly(..));
             out.extend([tidy(names), range]);
         }
         (odd && !out.is_empty()).then(|| {
