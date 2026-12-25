@@ -49,7 +49,8 @@ fn the_modulus_may_be_a_slider() {
     ]);
     truths(&s(5.0), &[("@gauss(5) = @gauss(1)", false), ("@gauss(3) + @gauss(2) = @gauss(1)", false), ("@forall(a∈ℤ) @gauss(a) ^(2)= @gauss(0) ∨ @gauss(a) ^(2)= @gauss(1)", false)]);
     truths(&s(6.0), &[("@exists(a∈ℤ) @gauss(3) @gauss(a) = @gauss(1)", false)]);
-    assert!(s(4.0).used_sliders("@gauss(5) = @gauss(1)").unwrap().contains(&"n".to_string()));
+    // 関係 ∼ を使ったので、その中のスライダーが変われば計算し直す
+    assert!(s(4.0).used("@gauss(5) = @gauss(1)").unwrap().contains(&"∼".to_string()));
 }
 
 /// 短い書き方と、定義のままの x ∼ y は同じ答え

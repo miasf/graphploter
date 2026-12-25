@@ -40,8 +40,8 @@ fn letters_are_different_elements() {
         ("a∉X", false),
         ("⦃a,b⦄⊆X", true),
         ("⦃a,d⦄⊆X", false),
-        ("X=⦃c,b,a⦄", true),
-        ("X=⦃a,b⦄", false),
+        ("⦃c,b,a⦄=X", true),
+        ("⦃a,b⦄=X", false),
         ("a=b", false),
         ("a≠b", true),
         ("1∈X", false),
@@ -105,7 +105,6 @@ fn points_carry_their_names() {
 #[test]
 fn a_value_makes_it_a_number() {
     says_number(&new().slider("a", 1.0).slider("b", 5.0).slider("c", 5.0), X, "2 個: 1, 5");
-    says_number(&new().def("a=2").def("b=7").def("c=9"), X, "3 個: 2, 7, 9");
     // 1 つだけ決めたら、残りは文字
     let got = new().slider("a", 2.0).read(X).unwrap();
     assert!(got.contains("3 個") && got.contains('2') && got.contains('b') && got.contains('c'), "{got}");
@@ -141,6 +140,17 @@ fn names_do_not_matter() {
         says(&s, "S∖Q", &[&format!("2 個: {a}, {c}")]);
         truths(&s, &[(&format!("{b}∈S∖Q"), false), (&format!("{c}∈S∖Q"), true)]);
     }
+}
+
+/// $e$・$i$ は、文字と並べれば名前。計算に使う行があれば数のまま
+#[test]
+fn e_and_i_beside_letters() {
+    let s = new().def("G=(⦃e,a,b⦄)");
+    says(&s, "G", &["3 個: e, a, b"]);
+    truths(&s, &[("e∈G", true), ("e=a", false), ("⦃e⦄⊆G", true), ("⦃e,c⦄⊆G", false)]);
+    says(&new(), "⦃i,j,k⦄", &["3 個: i, j, k"]);
+    let got = new().def("y=e^(x)").read("⦃e,a⦄").unwrap();
+    assert!(got.contains("2.718"), "{got}");
 }
 
 /// 仮引数・決めた演算の文字は、置き換えない

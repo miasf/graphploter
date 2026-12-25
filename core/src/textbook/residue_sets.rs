@@ -1,0 +1,387 @@
+//! 剰余の集合 $G=\mathbb Z/n\mathbb Z$ を、集合の式・∀∃・部分集合の台に（文書 42 の ST4・D3）。
+//!
+//! 類は代表元 $0,\dots,n-1$ で持ち、$G$ を動く文字の入った等号は $G$ の中の等号 `mod((左)-(右),n)=0` に、所属は `mod(式,n)∈集合` に直す。
+//! ∀・∃・部分集合・個数・図は、整数の有限集合の道がそのまま答える。
+//!
+//! - 類になるのは、$G$（と、$G$ から選んだ集合・角括弧で並べた $\{[0],[2]\}$）を動く文字と、角括弧 $[k]$ だけ。**束縛も角括弧も無い
+//!   $2\cdot3=0$ は、ふつうの整数の文のまま**（書き方を変えずに意味を変えない）
+//! - 類の計算は、和・差・積・整数のべきだけ。大小・割り算・文字の指数は、代表元の選び方で変わるので断る
+//! - 2 つの法の類が混ざった式は断る
+
+use super::{Read, Sheet};
+use crate::generic::uses;
+use crate::views::set_of_sets::{bare, braced, matching, outside, split};
+
+/// 論理のつなぎ
+const LOGIC: [char; 4] = ['∧', '∨', '⇒', '⇔'];
+/// 等号・所属・包含・大小
+const RELATIONS: [char; 15] = ['=', '≠', '∈', '∉', '⊆', '⊂', '⊊', '⊈', '⊄', '⊇', '⊃', '<', '>', '≤', '≥'];
+/// 集合の演算
+const SETS: [char; 4] = ['∪', '∩', '∖', '△'];
+
+/// 類を集めた集合: 法と、代表元の集合の文
+#[derive(Clone)]
+struct Classes {
+    n: String,
+    text: String,
+}
+
+/// `ℤ/6ℤ`・`ℤ/(n)ℤ` の法の文
+fn quotient(text: &str) -> Option<&str> {
+    let t = text.trim().strip_prefix("ℤ/")?.strip_suffix('ℤ')?.trim();
+    let t = if t.starts_with('(') && matching(t) == Some(t.len() - 1) { &t[1..t.len() - 1] } else { t };
+    let name = t.len() == 1 && t.starts_with(|c: char| c.is_ascii_lowercase());
+    (name || !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())).then_some(t)
+}
+
+/// 法が、1 以上の整数に決まっているか
+fn settled(n: &str, sheet: &Sheet) -> Option<u64> {
+    let v = n.parse::<f64>().ok().or_else(|| sheet.params.get(n).filter(|v| v.im == 0.0).map(|v| v.re))?;
+    (v.fract() == 0.0 && (1.0..=1e4).contains(&v)).then_some(v as u64)
+}
+
+/// 代表元の全部
+fn whole(n: &str) -> String {
+    match n.parse::<u64>() {
+        Ok(k) if k <= 64 => format!("⦃{}⦄", (0..k).map(|v| v.to_string()).collect::<Vec<_>>().join(",")),
+        Ok(k) => format!("(ℤ∩[0,{}])", k - 1),
+        Err(_) => format!("(ℤ∩[0,{n}-1])"),
+    }
+}
+
+struct World<'a> {
+    sheet: &'a Sheet<'a>,
+    /// 類の集合の名前（書いてある行の順）
+    names: Vec<(String, Classes)>,
+    /// 角括弧の法（$\mathbb Z/n\mathbb Z$ の行が 1 つだけのとき）
+    ring: Option<String>,
+    used: Vec<String>,
+}
+
+/// 類を動く文字
+type Env = Vec<(String, String)>;
+
+/// 定義の行 `名前=右辺`
+fn definition(line: &str) -> Option<(&str, &str)> {
+    let (a, b) = line.split_once('=')?;
+    let a = a.trim();
+    let one = a.chars().next().is_some_and(char::is_alphabetic) && a.chars().skip(1).all(|c| c.is_ascii_digit() || c == '_');
+    (one && !b.trim().is_empty()).then(|| (a, b.trim()))
+}
+
+impl<'a> World<'a> {
+    fn read(sheet: &'a Sheet<'a>) -> Option<World<'a>> {
+        let mut w = World { sheet, names: Vec::new(), ring: None, used: Vec::new() };
+        let mut rings: Vec<String> = Vec::new();
+        for l in &sheet.lines {
+            let of = definition(l).map_or(l.as_str(), |d| d.1);
+            if let Some(n) = quotient(of).filter(|n| settled(n, sheet).is_some()) {
+                if !rings.iter().any(|r| r == n) {
+                    rings.push(n.into());
+                }
+            }
+        }
+        // 数の関係 x∼y⇔… があれば、角括弧はその関係の類（`class_sums`）
+        if let ([n], false) = (rings.as_slice(), sheet.lines.iter().any(|l| crate::parser::relation_head(l).is_some())) {
+            w.ring = Some(n.clone());
+        }
+        // 名前は、ほかの名前を使ってよいので、増えなくなるまで
+        for _ in 0..8 {
+            let before = w.names.len();
+            for l in &sheet.lines {
+                let Some((name, right)) = definition(l) else { continue };
+                if w.names.iter().any(|x| x.0 == name) || sheet.params.contains_key(name) {
+                    continue;
+                }
+                let found = match quotient(right) {
+                    Some(n) => settled(n, sheet).map(|_| Classes { n: n.into(), text: whole(n) }),
+                    None => w.set(right, &Vec::new()).ok().flatten().map(|c| Classes { n: c.n, text: name.into() }),
+                };
+                if let Some(c) = found {
+                    w.names.push((name.into(), c));
+                }
+            }
+            if w.names.len() == before {
+                break;
+            }
+        }
+        w.used.clear();
+        (!w.names.is_empty() || !rings.is_empty() || sheet.lines.iter().any(|l| l.contains("ℤ/"))).then_some(w)
+    }
+
+    /// 類の集合なら、その法と代表元の集合。ふつうの集合なら None
+    fn set(&mut self, text: &str, env: &Env) -> Result<Option<Classes>, String> {
+        let t = bare(text);
+        if let Some(n) = quotient(t) {
+            if settled(n, self.sheet).is_none() {
+                return Ok(None);
+            }
+            return Ok(Some(Classes { n: n.into(), text: whole(n) }));
+        }
+        if let Some((name, c)) = self.names.iter().find(|x| x.0 == t).cloned() {
+            self.used.push(name);
+            return Ok(Some(c));
+        }
+        // 単元の全部 G^×: 掛けて 1 になる相手のある類
+        if let Some(base) = t.strip_suffix("^(×)") {
+            return Ok(self.set(base, env)?.map(|c| Classes { text: format!("⦃u∣(u∈{0})∧(@exists(v∈{0}) mod(u*v-1,{1})=0)⦄", c.text, c.n), n: c.n }));
+        }
+        let ops = outside(t, |c| SETS.contains(&c));
+        if !ops.is_empty() {
+            let parts: Vec<Option<Classes>> = split(t, |c| SETS.contains(&c)).iter().map(|p| self.set(p, env)).collect::<Result<_, _>>()?;
+            let Some(n) = parts.iter().flatten().next().map(|c| c.n.clone()) else { return Ok(None) };
+            let mut out = String::new();
+            for (k, p) in split(t, |c| SETS.contains(&c)).iter().enumerate() {
+                if k > 0 {
+                    out.push(ops[k - 1].1);
+                }
+                match &parts[k] {
+                    Some(c) if c.n == n => out.push_str(&c.text),
+                    Some(c) => return Err(two(&n, &c.n)),
+                    // G∖{0} の {0} は、類 [0]
+                    None => out.push_str(&self.listed(p, &n)?),
+                }
+            }
+            return Ok(Some(Classes { n, text: format!("({out})") }));
+        }
+        let Some(inner) = braced(t) else { return Ok(None) };
+        let sides = split(inner, |c| c == '∣');
+        match sides.as_slice() {
+            [list] if list.contains("@gauss(") => {
+                let Some(n) = self.ring.clone() else { return Ok(None) };
+                Ok(Some(Classes { text: self.listed(t, &n)?, n }))
+            }
+            [head, cond] => {
+                // 条件の中の a∈G で、動く文字の法を決める
+                let mut inside = env.clone();
+                for p in pieces(cond) {
+                    if let [(k, '∈')] = outside(p, |c| RELATIONS.contains(&c)).as_slice() {
+                        let v = p[..*k].trim();
+                        if v.chars().count() == 1 {
+                            if let Some(c) = self.set(&p[k + '∈'.len_utf8()..], env)? {
+                                inside.push((v.into(), c.n));
+                            }
+                        }
+                    }
+                }
+                if inside.len() == env.len() {
+                    return Ok(None);
+                }
+                let n = inside[env.len()].1.clone();
+                let head = if inside.iter().any(|v| v.0 == *head) { head.to_string() } else { format!("mod({},{n})", self.value(head, &n, &inside)?) };
+                Ok(Some(Classes { text: format!("⦃{head}∣{}⦄", self.statement(cond, &inside)?), n }))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// 並べた集合 `⦃[0],2⦄` の元を、代表元に
+    fn listed(&mut self, text: &str, n: &str) -> Result<String, String> {
+        let Some(inner) = braced(bare(text)).filter(|i| !i.contains('∣')) else { return Ok(text.trim().into()) };
+        let parts = split(inner, |c| c == ',');
+        let items = parts.iter().map(|e| {
+            let v = self.value(e, n, &Vec::new())?;
+            Ok(match (v.trim_matches(|c| c == '(' || c == ')').parse::<i64>(), n.parse::<i64>()) {
+                (Ok(v), Ok(n)) => v.rem_euclid(n).to_string(),
+                _ => format!("mod({v},{n})"),
+            })
+        });
+        Ok(format!("⦃{}⦄", items.collect::<Result<Vec<_>, String>>()?.join(",")))
+    }
+
+    /// 式が類なら、その法
+    fn modulus(&self, text: &str, env: &Env) -> Result<Option<String>, String> {
+        let mut found: Option<String> = None;
+        let own = env.iter().filter(|v| uses(text, &v.0)).map(|v| v.1.clone());
+        for n in own.chain(self.ring.clone().filter(|_| text.contains("@gauss("))) {
+            match &found {
+                Some(f) if *f != n => return Err(two(f, &n)),
+                _ => found = Some(n),
+            }
+        }
+        Ok(found)
+    }
+
+    /// 類の式の、代表元での計算。和・差・積・整数のべきのほかは断る
+    fn value(&self, text: &str, n: &str, env: &Env) -> Result<String, String> {
+        let t = text.trim().replace("@gauss(", "(");
+        let bad = |what: &str| Err(format!("ℤ/{n}ℤ の類の計算に{what}は使えません（代表元の選び方で値が変わります。使えるのは、和・差・積と、整数のべきです）"));
+        if t.contains('/') {
+            return bad("割り算");
+        }
+        if t.contains('@') || t.contains('{') || t.contains("mod") {
+            return bad("この関数");
+        }
+        for e in t.split('^').skip(1) {
+            let e = e.trim_start();
+            let end = matching(e).filter(|_| e.starts_with('('));
+            let power = end.map_or("", |k| e[1..k].trim());
+            if power.starts_with('-') {
+                return Err(format!("ℤ/{n}ℤ の逆元 a⁻¹ は、まだ読めません。∃b∈ℤ/{n}ℤ, ab=1 の形で書いてください"));
+            }
+            if power.is_empty() || env.iter().any(|v| uses(power, &v.0)) {
+                return bad("類の指数");
+            }
+        }
+        if t.split(|c: char| !(c.is_ascii_digit() || c == '.')).any(|w| w.contains('.')) {
+            return bad("小数");
+        }
+        Ok(format!("({t})"))
+    }
+
+    /// 文を、代表元の文に
+    fn statement(&mut self, text: &str, env: &Env) -> Result<String, String> {
+        let t = text.trim();
+        // ∀(a∈G) の後ろの全部が、届く所
+        for q in ["@forall(", "@exists(", "@unique("] {
+            let Some(rest) = t.strip_prefix(q) else { continue };
+            let open = q.len() - 1;
+            let end = matching(&t[open..]).ok_or("括弧が閉じていません")? + open;
+            let head = &rest[..end - q.len()];
+            let after = &t[end + 1..];
+            let Some((v, over)) = head.split_once('∈') else { return Ok(format!("{}{}", &t[..end + 1], prefixed(&self.statement(after, env)?))) };
+            let mut inside: Env = env.iter().filter(|x| x.0 != v.trim()).cloned().collect();
+            let over = match self.set(over, env)? {
+                Some(c) => {
+                    inside.extend(split(v, |c| c == ',').iter().map(|v| (v.to_string(), c.n.clone())));
+                    c.text
+                }
+                None => over.to_string(),
+            };
+            return Ok(format!("{q}{v}∈{over}){}", prefixed(&self.statement(after, &inside)?)));
+        }
+        if let Some(rest) = t.strip_prefix('¬') {
+            if outside(rest, |c| LOGIC.contains(&c)).is_empty() {
+                return Ok(format!("¬({})", self.statement(rest, env)?));
+            }
+        }
+        if let Some((k, c)) = outside(t, |c| LOGIC.contains(&c)).first() {
+            return Ok(format!("{}{c}{}", self.statement(&t[..*k], env)?, self.statement(&t[k + c.len_utf8()..], env)?));
+        }
+        if t.starts_with('(') && matching(t) == Some(t.len() - 1) && t.contains(|c| RELATIONS.contains(&c) || LOGIC.contains(&c)) {
+            return Ok(format!("({})", self.statement(&t[1..t.len() - 1], env)?));
+        }
+        self.atom(t, env)
+    }
+
+    /// 関係 1 つ（つながった等式も）
+    fn atom(&mut self, t: &str, env: &Env) -> Result<String, String> {
+        let at = outside(t, |c| RELATIONS.contains(&c));
+        if at.is_empty() {
+            return self.sized(t, env);
+        }
+        let sides = split(t, |c| RELATIONS.contains(&c));
+        let mut out = Vec::new();
+        for (k, (_, c)) in at.iter().enumerate() {
+            let (a, b) = (sides[k], sides[k + 1]);
+            let one = match c {
+                '∈' | '∉' => {
+                    let to = self.set(b, env)?;
+                    let from = self.modulus(a, env)?;
+                    match (from, to) {
+                        (Some(n), Some(s)) if n != s.n => return Err(two(&n, &s.n)),
+                        (Some(n), s) => {
+                            let to = match s {
+                                Some(s) => s.text,
+                                None => self.listed(b, &n)?,
+                            };
+                            let lone = env.iter().any(|v| v.0 == a);
+                            if lone { format!("{a}{c}{to}") } else { format!("mod({},{n}){c}{to}", self.value(a, &n, env)?) }
+                        }
+                        // 整数 7 ∈ ℤ/6ℤ は、7 の類
+                        (None, Some(s)) if a.trim_start_matches('-').bytes().all(|b| b.is_ascii_digit()) => format!("mod({a},{}){c}{}", s.n, s.text),
+                        (None, Some(s)) => format!("{a}{c}{}", s.text),
+                        (None, None) => format!("{a}{c}{b}"),
+                    }
+                }
+                '=' | '≠' if self.modulus(&format!("{a} {b}"), env)?.is_some() => {
+                    let n = self.modulus(&format!("{a} {b}"), env)?.unwrap_or_default();
+                    format!("mod({}-{},{n}){c}0", self.value(a, &n, env)?, self.value(b, &n, env)?)
+                }
+                '<' | '>' | '≤' | '≥' if self.modulus(&format!("{a} {b}"), env)?.is_some() => {
+                    let n = self.modulus(&format!("{a} {b}"), env)?.unwrap_or_default();
+                    return Err(format!("ℤ/{n}ℤ の類に大小はありません（代表元の選び方で変わります）"));
+                }
+                '<' | '>' | '≤' | '≥' => format!("{}{c}{}", self.sized(a, env)?, self.sized(b, env)?),
+                _ => match (self.set(a, env)?, self.set(b, env)?) {
+                    (Some(p), Some(q)) if p.n != q.n => return Err(two(&p.n, &q.n)),
+                    (Some(p), Some(q)) => format!("{}{c}{}", p.text, q.text),
+                    (Some(p), None) => format!("{}{c}{}", p.text, self.listed(b, &p.n)?),
+                    (None, Some(q)) => format!("{}{c}{}", self.listed(a, &q.n)?, q.text),
+                    (None, None) => format!("{}{c}{}", self.sized(a, env)?, self.sized(b, env)?),
+                },
+            };
+            out.push(one);
+        }
+        Ok(if out.len() == 1 { out.remove(0) } else { format!("({})", out.join("∧")) })
+    }
+
+    /// 式の中の個数 `abs(G)`・`{count}(U)` を、代表元の集合の個数に
+    fn sized(&mut self, t: &str, env: &Env) -> Result<String, String> {
+        let mut out = String::new();
+        let mut rest = t;
+        while let Some((at, h)) = ["abs(", "{count}("].iter().filter_map(|h| Some((rest.find(h)?, *h))).min() {
+            let open = at + h.len() - 1;
+            let Some(end) = matching(&rest[open..]).map(|e| e + open) else { break };
+            match self.set(&rest[open + 1..end], env)? {
+                Some(c) => out.push_str(&format!("{}abs({})", &rest[..at], c.text)),
+                None => out.push_str(&rest[..end + 1]),
+            }
+            rest = &rest[end + 1..];
+        }
+        Ok(out + rest)
+    }
+}
+
+/// 量化の後ろの文（続けて書いた文と 1 字あける）
+fn prefixed(t: &str) -> String {
+    format!(" {}", t.trim_start())
+}
+
+/// 条件の「かつ」の 1 つ 1 つ（外側の括弧を外す）
+fn pieces(cond: &str) -> Vec<&str> {
+    split(bare(cond), |c| c == '∧').into_iter().map(bare).collect()
+}
+
+fn two(a: &str, b: &str) -> String {
+    format!("ℤ/{a}ℤ の類と ℤ/{b}ℤ の類は、1 つの式の中で計算できません")
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !sheet.lines.iter().any(|l| l.contains("ℤ/")) || line.starts_with("@arrow") || line.contains("⇔") && crate::parser::relation_head(line).is_some() {
+        return Ok(None);
+    }
+    let (name, body) = match definition(line) {
+        Some((n, b)) => (Some(n), b),
+        None => (None, line.trim()),
+    };
+    // ℤ/6ℤ だけの行は、円周の図
+    if quotient(body).is_some() {
+        return Ok(None);
+    }
+    let Some(mut w) = World::read(sheet) else { return Ok(None) };
+    // もう決めた名前の 2 行目 U=⦃1,5⦄ は、等式
+    let again = name.is_some_and(|n| sheet.lines.iter().any(|l| l != line && definition(l).is_some_and(|d| d.0 == n)));
+    let env = Vec::new();
+    let new = if again {
+        w.statement(line, &env)?
+    } else if outside(body, |c| RELATIONS.contains(&c) || LOGIC.contains(&c)).is_empty() && !body.starts_with("@forall") && !body.starts_with("@exists") && !body.starts_with("@unique") {
+        match w.set(body, &env)? {
+            Some(c) => c.text,
+            None => w.sized(body, &env)?,
+        }
+    } else {
+        w.statement(body, &env)?
+    };
+    let plain = |t: &str| t.split_whitespace().collect::<String>();
+    if plain(&new) == plain(if again { line } else { body }) {
+        return Ok(None);
+    }
+    let out = match name.filter(|_| !again) {
+        Some(n) => format!("{n}=({})", bare(&new)),
+        None => new,
+    };
+    super::depends(&out, std::mem::take(&mut w.used));
+    notes.push("類は 0 から n−1 までの代表元で書き、等号は類が同じこと（差が n の倍数）と読みました".into());
+    Ok(Some(out))
+}

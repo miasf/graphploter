@@ -62,6 +62,18 @@ fn value(text: &str, want: f64) {
     }
 }
 
+/// 偽で、種類の文か注に `shown`（反例）がある
+#[track_caller]
+fn no_with(text: &str, shown: &str) {
+    let (c, row) = rows(text, true);
+    let k = kind(text);
+    let notes = match c.plot(&row) {
+        Ok(graph_core::equation::Plot::Scene(s)) => s.notes.join("。"),
+        _ => c.over(&row).map(|s| s.notes.join("。")).unwrap_or_default(),
+    };
+    assert!(k.contains("（偽）") && (k.contains(shown) || notes.contains(shown)), "{text} は偽（{shown}）のはず: {k}（{notes}）");
+}
+
 /// 種類の文に `shown` がある
 #[track_caller]
 fn says(text: &str, shown: &str) {
@@ -245,15 +257,15 @@ fn letters_are_elements() {
     let ab = all("AB", "⦃a,b,c⦄");
     yes(&format!("{ab}A∪B=B∪A"));
     yes(&format!("h(S)=S∩⦃a,b⦄ ; {ab}h(A∪B)=h(A)∪h(B)"));
-    no(&format!("{ab}A∩B=A"), "A = {a}、B = ∅");
+    no_with(&format!("{ab}A∩B=A"), "A = {a}、B = ∅");
     // 並びに無い、決めていない文字は、黙って札にしない
     let (c, row) = rows("⦃X⊆⦃1,2,3⦄∣n∈X⦄", true);
     assert!(c.error(&row).contains("'n'"), "{}", c.error(&row));
-    // 部分集合を取る集合に並べていない文字は、今までどおり誤り（スライダーの付け忘れ）
-    for text in ["⦃⦃a⦄,⦃7⦄⦄", "F=(⦃⦃b⦄,∅⦄)", "⦃⦃a⦄,⦃a,b⦄⦄", "{cal_P} (⦃a,B⦄)"] {
-        let (c, row) = rows(text, true);
-        c.error(&row);
-    }
+    // 部分集合を取らない所に並べた文字も、値を決めていない元（文書 42 の D1）。大文字は集合の名前のまま
+    says("⦃⦃a⦄,⦃7⦄⦄", "（2 個: {7}, {a}）");
+    says("⦃⦃a⦄,⦃a,b⦄⦄", "（2 個: {a}, {a, b}）");
+    let (c, row) = rows("{cal_P} (⦃a,B⦄)", true);
+    c.error(&row);
     // ほかの行の 𝒫({a,b,c}) に並べた文字は、札
     says("P= {cal_P} (⦃a,b,c⦄) ; F=(⦃⦃b⦄,∅⦄)", "（2 個: ∅, {b}）");
     says(&format!("{ABC} ; I=(⦃∅,⦃b⦄⦄)"), "（2 個: ∅, {b}）");

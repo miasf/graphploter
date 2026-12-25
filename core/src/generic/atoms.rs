@@ -38,8 +38,6 @@ thread_local! {
     static STRANGE: Cell<bool> = const { Cell::new(false) };
     /// これから読む行の文に並べてある文字（行の注と、数にするボタンに使う）
     static TOLD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-    /// 円周率でない定数 e を、文字の仲間として並べたか
-    static BASE: Cell<bool> = const { Cell::new(false) };
 }
 
 fn any() -> bool {
@@ -48,9 +46,6 @@ fn any() -> bool {
 
 /// 目印の値なら、文字の名前
 pub(crate) fn name_of(v: f64) -> Option<String> {
-    if BASE.with(Cell::get) && v == std::f64::consts::E {
-        return Some("e".into());
-    }
     let hit = ATOMS.with(|a| a.borrow().iter().find(|a| a.value == v).map(|a| crate::expand::screen_name(&a.name)));
     if hit.is_none() && any() && strange(v) {
         STRANGE.with(|s| s.set(true));
@@ -90,6 +85,9 @@ fn letter(name: &str) -> bool {
 /// 波括弧 `open` の前の字句から、元を並べた集合を受ける所か（`span{a,b}`・`max{a,b}` の波括弧は、数やベクトルの並び）
 fn collects(scan: &Scan, open: usize) -> bool {
     let mut k = open;
+    if k > 0 && scan.tok(k - 1) == Some(&Tok::Sub) {
+        return false;
+    }
     while k > 0 && matches!(scan.tok(k - 1), Some(Tok::LParen | Tok::Comma)) {
         if scan.tok(k - 1) == Some(&Tok::Comma) {
             return true;
@@ -104,6 +102,8 @@ fn taker(scan: &Scan, k: usize) -> bool {
     match k.checked_sub(1).and_then(|j| scan.tok(j)) {
         Some(Tok::Func(f)) => *f == crate::functions::Func::Abs,
         Some(Tok::Op(o)) => matches!(o.as_str(), "forall" | "exists" | "unique" | "cupof" | "capof" | "bigcup" | "bigcap" | "arrow"),
+        // A_({i,j}) の番号の集合
+        Some(Tok::Sub) => false,
         Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()),
         _ => true,
     }
@@ -153,6 +153,14 @@ fn heads(line: &str, scan: &Scan) -> Vec<String> {
     if matches!(scan.tok(0), Some(Tok::Var(_))) && scan.tok(1) == Some(&Tok::LParen) && scan.close(1).is_some_and(|e| e < eq) {
         return names(2, eq);
     }
+    // 番号つきの名前 C_(n)=…・A_(m,n)=…
+    if matches!(scan.tok(0), Some(Tok::Var(_))) && scan.tok(1) == Some(&Tok::Sub) {
+        return names(2, eq);
+    }
+    // 数の決め方 n+1=⦃n⦄
+    if (0..eq).any(|k| matches!(scan.tok(k), Some(Tok::Plus))) && !line[..line.find('=').unwrap_or(0)].contains('⦃') {
+        return names(0, eq);
+    }
     // 決めた演算 a⋆b=…・(a,b)⋆(c,d)=…
     let own = (0..eq).any(|k| matches!(scan.tok(k), Some(Tok::Sym(c)) if crate::operations::is_star(*c)) || matches!(scan.tok(k), Some(Tok::Ast)));
     if own && line.split_once('=').is_some_and(|(l, _)| !l.contains('⦃')) {
@@ -163,7 +171,12 @@ fn heads(line: &str, scan: &Scan) -> Vec<String> {
 
 /// 式の一覧のどこかで、値・種類を決めてある名前か
 fn settled(name: &str, scans: &[(&str, Scan)]) -> bool {
+    let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
     scans.iter().any(|(_, s)| {
+        // 段・数列 v_(n+1)=… の v_0
+        if base != name && matches!(s.tok(0), Some(Tok::Var(v)) if v == base) && s.tok(1).is_some_and(|t| matches!(t, Tok::Sub | Tok::Rel(Rel::Eq) | Tok::LParen)) {
+            return true;
+        }
         if !matches!(s.tok(0), Some(Tok::Var(v)) if v == name) {
             return false;
         }
@@ -182,17 +195,35 @@ fn reckons(t: Option<&Tok>) -> bool {
     matches!(t, Some(Tok::Plus | Tok::Minus | Tok::Slash | Tok::Star | Tok::Caret | Tok::Mod | Tok::Bang | Tok::PlusMinus | Tok::MinusPlus))
 }
 
-/// 目印を付ける文字（書いてある順）と、$e$ を文字の仲間として並べたか
-fn letters(scans: &[(&str, Scan)], params: &Params) -> (Vec<String>, bool) {
+/// 字句が名前なら、その字（$e$・$i$ も、文字と並べれば名前）
+fn name_at(s: &Scan, k: usize) -> Option<&str> {
+    match s.tok(k)? {
+        Tok::Var(v) => Some(v),
+        Tok::Const(Constant::E) => Some("e"),
+        Tok::Const(Constant::I) => Some("i"),
+        _ => None,
+    }
+}
+
+/// 定数の $e$・$i$ が、どの行でも元の位置（並び・∈ などの隣）にだけあるか。$e^x$・$2i$ のように計算に使っていれば数
+fn only_listed(name: &str, scans: &[(&str, Scan)]) -> bool {
+    let edge = |t: Option<&Tok>| matches!(t, None | Some(Tok::Comma | Tok::LParen | Tok::RParen | Tok::Rel(Rel::Eq) | Tok::Sym(_)));
+    scans.iter().all(|(_, s)| (0..s.len_tokens()).filter(|&k| name_at(s, k) == Some(name)).all(|k| edge(k.checked_sub(1).and_then(|j| s.tok(j))) && edge(s.tok(k + 1)) && !matches!((k.checked_sub(2).and_then(|j| s.tok(j)), s.tok(k - 1)), (Some(Tok::Func(_)), Some(Tok::LParen)))))
+}
+
+/// 目印を付ける文字（書いてある順）
+fn letters(scans: &[(&str, Scan)], params: &Params) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut base = false;
     let mut counted: Vec<String> = Vec::new();
     for (line, s) in scans.iter().filter(|(l, _)| l.contains('⦃')) {
         let head = heads(line, s);
         for k in 0..s.len_tokens() {
             let name = match s.tok(k) {
                 Some(Tok::Var(v)) if letter(v) && !head.contains(v) => v.clone(),
-                Some(Tok::Const(Constant::E)) => "e".into(),
+                Some(Tok::Const(_)) => match name_at(s, k) {
+                    Some(n) => n.to_string(),
+                    None => continue,
+                },
                 _ => continue,
             };
             if within(s, k).is_none() || is_bound(s, k, &name) {
@@ -200,8 +231,6 @@ fn letters(scans: &[(&str, Scan)], params: &Params) -> (Vec<String>, bool) {
             }
             if !listed(s, k) {
                 counted.push(name);
-            } else if s.tok(k) == Some(&Tok::Const(Constant::E)) {
-                base = true;
             } else if !out.contains(&name) {
                 out.push(name);
             }
@@ -209,13 +238,16 @@ fn letters(scans: &[(&str, Scan)], params: &Params) -> (Vec<String>, bool) {
     }
     // {a, a+1} の a は数
     out.retain(|n| !counted.contains(n) && !params.contains_key(n) && !settled(n, scans));
+    // e・i は、ほかの文字と並べたときだけ
+    let constant = |n: &str| matches!(n, "e" | "i");
+    let alone = out.iter().all(|n| constant(n));
+    out.retain(|n| !constant(n) || !alone && only_listed(n, scans));
     // 媒介変数の名前だけの波括弧 {t}・{(t,t²)} は、今までの読み
     if out.iter().all(|n| crate::equation::is_param_var(n)) && out.len() < 2 {
         out.clear();
     }
     out.truncate(MOST);
-    base &= !out.is_empty() && !counted.iter().any(|n| n == "e");
-    (out, base)
+    out
 }
 
 /// 波括弧に書いた数の、いちばん大きいもの（目印を、書いてある数の右に置く）
@@ -232,14 +264,14 @@ fn replaced(line: &str, s: &Scan) -> String {
         let mut out = String::new();
         let mut from = 0;
         for k in 0..s.len_tokens() {
-            let Some(Tok::Var(v)) = s.tok(k) else { continue };
-            let Some(a) = atoms.iter().find(|a| a.name == *v && !head.contains(v)) else { continue };
+            let Some(v) = name_at(s, k) else { continue };
+            let Some(a) = atoms.iter().find(|a| a.name == v && !head.iter().any(|h| h == v)) else { continue };
             if is_bound(s, k, v) {
                 continue;
             }
             out.push_str(&s.chars(from, s.start(k)));
             out.push_str(&a.written);
-            from = s.start(k) + if s.chars(s.start(k), s.len()).starts_with(v.as_str()) { v.chars().count() } else { s.end(k) - s.start(k) };
+            from = s.start(k) + if s.chars(s.start(k), s.len()).starts_with(v) { v.chars().count() } else { s.end(k) - s.start(k) };
         }
         out.push_str(&s.chars(from, s.len()));
         out
@@ -298,19 +330,20 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
 pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     ATOMS.with(|a| a.borrow_mut().clear());
     STRANGE.with(|s| s.set(false));
-    BASE.with(|b| b.set(false));
     TOLD.with(|t| t.borrow_mut().clear());
     // 波括弧に 1 文字の元を並べた行が無ければ、字の並びだけ見て帰る
     let quick = |l: &str| {
         let c: Vec<char> = l.chars().collect();
         c.contains(&'⦃') && c.windows(3).any(|w| matches!(w[0], '⦃' | ',' | '(' | ' ') && w[1].is_ascii_lowercase() && matches!(w[2], '⦄' | ',' | ')' | ' ' | '_'))
     };
-    if !src.lines().chain(rows.iter().map(String::as_str)).any(quick) {
+    // 束・ブール代数の行と演算表は、文字の元を自分で持つ（文書 32）
+    let tables = |l: &str| ["@optable(", "¬_(", "∨_(", "∧_("].iter().any(|w| l.contains(w)) || l.contains(['⊨', '⊭', '↦']) && !l.starts_with("@arrow") || l.contains("=(") && l.contains(",∩,") || l.contains(",∪,");
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(quick) || src.lines().chain(rows.iter().map(String::as_str)).any(tables) {
         return Ok(None);
     }
     let read = rows.to_vec();
     let scans: Vec<(&str, Scan)> = src.lines().chain(read.iter().map(String::as_str)).filter_map(|l| Some((l, Scan::new(l)?))).collect();
-    let (names, base) = letters(&scans, params);
+    let names = letters(&scans, params);
     if names.is_empty() {
         return Ok(None);
     }
@@ -320,7 +353,6 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         Atom { name, value, written: format!("{value}"), fraction: format!("{}/8192", value * FINE) }
     });
     ATOMS.with(|a| *a.borrow_mut() = atoms.collect());
-    BASE.with(|b| b.set(base));
     for r in rows.iter_mut() {
         let Some(s) = Scan::new(r) else { continue };
         if let Some(e) = misused(r, &s, &scans) {

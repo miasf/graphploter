@@ -362,6 +362,9 @@ pub(crate) fn plain(v: f64) -> String {
 
 /// 説明の文に出す数（6 桁）
 pub(crate) fn short(v: f64) -> String {
+    if let Some(name) = crate::generic::atoms::name_of(v) {
+        return name;
+    }
     if v == 0.0 || !v.is_finite() {
         return plain(v);
     }

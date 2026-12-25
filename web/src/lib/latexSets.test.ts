@@ -280,6 +280,7 @@ check(
   [[1, 'used'], [4, undefined]].map(([a, b]) => [a, b]),
 )
 check('使われ方で決まった行の文', rowText(raw`A=(0,1)`, { read: 'used' }), 'A=⦃x∣x∈((0,1))⦄')
+check('剰余の集合を動く ∀・∃', [raw`\forall a\in\mathbb{Z}/6\mathbb{Z},\ 6a=0`, raw`\exists a\in\left(\mathbb Z/n\mathbb Z\right),\ a^2=3`, raw`\forall a\in\mathbb{Z},\ a=a`].map((l) => rowText(l, { line: true }).trim()), ['@forall(a∈ℤ/6ℤ) 6a=0', '@exists(a∈(ℤ/nℤ)) a^(2)=3', '@forall(a∈ℤ) a=a'])
 check('下付きの無い ⋃・⋂', [raw`\bigcup v_3`, raw`W=\bigcap\{I\mid\varnothing\in I\}`].map((l) => rowText(l, { line: true }).replace(/\s+/g, ' ').trim()), ['@cupof v_3', 'W= @capof ⦃I∣∅∈I⦄'])
 check('点の行に印は付かない', withLineMark(undefined, '', '(0,1)'), undefined)
 

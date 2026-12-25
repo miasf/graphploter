@@ -198,6 +198,9 @@ fn close(a: f64, b: f64) -> bool {
 
 /// 文に入れる数（有効数字 5 桁。±∞ はそのまま）
 pub(crate) fn number_text(v: f64) -> String {
+    if let Some(name) = crate::generic::atoms::name_of(v) {
+        return name;
+    }
     if v.is_infinite() {
         return if v > 0.0 { "+∞".into() } else { "−∞".into() };
     }

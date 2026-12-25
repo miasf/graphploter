@@ -596,6 +596,9 @@ fn pair_text(a: C, b: C) -> (String, String) {
 /// 値の文（実数は有効数字 `sig` 桁で切って、切ったら「…」。複素数は「1 + 2i」）
 fn value_text(z: C, sig: usize) -> String {
     let real = crate::eval::as_real(z);
+    if let Some(name) = crate::generic::atoms::name_of(real) {
+        return name;
+    }
     if real.is_finite() || (z.re.is_infinite() && z.im == 0.0) {
         return real_text(if real.is_finite() { real } else { z.re }, sig);
     }

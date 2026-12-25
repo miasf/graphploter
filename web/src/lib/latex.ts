@@ -6538,6 +6538,22 @@ function subsetsAsMembers(toks: Token[], at: number): Token[] {
   return [...toks.slice(0, k), '\\in', '\\mathcal', 'P', '(', ...toks.slice(k + 1, range.end), ')', ...toks.slice(range.end)]
 }
 
+/** toks[k] から始まる剰余の集合 `\\mathbb Z/6\\mathbb Z`・`\\mathbb Z/n\\mathbb Z` の次の位置（文書 42 の ST4）。ほかの形は null */
+function residueClasses(toks: Token[], k: number): number | null {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '')) j++
+    return j
+  }
+  const integers = (j: number) => (toks[j] !== '\\mathbb' ? null : toks[j + 1] === 'Z' ? j + 2 : toks[j + 1] === '{' && toks[j + 2] === 'Z' && toks[j + 3] === '}' ? j + 4 : null)
+  const first = integers(k)
+  if (first === null || toks[skip(first)] !== '/') return null
+  let at = skip(skip(first) + 1)
+  const from = at
+  while (/^\d$/.test(toks[at] ?? '')) at++
+  if (at === from && /^[a-z]$/.test(toks[at] ?? '')) at++
+  return at === from ? null : integers(skip(at))
+}
+
 /**
  * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置と、項をつなぐ記号の位置。
  * 項（括弧 1 組・波括弧 1 組・数の集合・名前と上下の添字）を演算の記号でつないだ所まで。区間 1 つ・ℝ（組の変数 `pair` でないとき）・読めない形は null
@@ -6563,8 +6579,14 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     const t = toks[at] ?? ''
     const span = bracketSpan(toks, at)
     const braces = braceSpan(toks, at)
-    if (span) at = span.next
-    else if (braces) {
+    const classes = residueClasses(toks, at)
+    if (classes !== null) {
+      special = true
+      at = classes
+    } else if (span) {
+      if (residueClasses(span.inner, 0) === span.inner.length) special = true
+      at = span.next
+    } else if (braces) {
       special = true
       at = braces.next
     } else if (t === '\\mathbb' || t === '\\overline') {

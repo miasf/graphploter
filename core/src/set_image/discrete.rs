@@ -55,7 +55,8 @@ pub(super) fn find(items: &[Expr], cond: &Formula, plane: bool, params: &Params,
             return Ok(Found::No);
         }
         let Some(all) = plan.search(items, params, start)? else { return Ok(Found::No) };
-        return Ok(Found::Plot(Box::new(points(&all, items.len(), plane, space))));
+        let plot = points(&all, items, plane, space);
+        return Ok(Found::Plot(Box::new(plot)));
     }
     // 有限の側の組（要素は計算しない）
     let Some(all) = plan.search(&[], params, start)? else { return Ok(Found::No) };
@@ -109,9 +110,13 @@ pub(super) fn listed(items: &[Expr], name: &str, values: Vec<Expr>, rest: &[Form
 }
 
 /// 数え上げた点の図。同じ点は 1 つにする
-fn points(all: &Search, arity: usize, plane: bool, space: &Space) -> Plot {
+fn points(all: &Search, items: &[Expr], plane: bool, space: &Space) -> Plot {
+    let arity = items.len();
     let on = if plane { "複素平面・" } else if arity == 1 { "数直線・" } else { "" };
     let label = format!("像集合（{on}入力 {} 組 → 点 {} 個）", count_text(all.inputs as f64), count_text(all.found.len() as f64));
+    // 台 1 つから選んだ集合 {a ∈ G ∣ …} は、どの元が残ったかを並べる（「有限集合（2 個: 0, 3）」）
+    let chosen = !plane && matches!(items, [Expr::Var(_)]) && all.found.iter().all(|p| p.at.iter().all(|v| v.fract() == 0.0 || crate::generic::atoms::name_of(*v).is_some()));
+    let label = if chosen { crate::views::set_size::listed(&all.found.iter().map(|p| p.at.clone()).collect::<Vec<_>>()).unwrap_or(label) } else { label };
     all.note();
     dots(all.found.iter().map(|p| p.at.as_slice()), label, space)
 }
