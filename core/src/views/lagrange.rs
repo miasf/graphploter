@@ -220,7 +220,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     for (at, exact) in points {
         let a: Vec<f64> = df_p.iter().map(|q| eval(q, &at)).collect();
         let bs: Vec<Vec<f64>> = dg_p.iter().map(|g| g.iter().map(|q| eval(q, &at)).collect()).collect();
-        match multipliers(&a, &bs) {
+        let lambda = multipliers(&a, &bs);
+        if let (false, Some(l)) = (all, &lambda) {
+            if !balanced(&df_p, &at, &a, &bs, l) {
+                continue;
+            }
+        }
+        match lambda {
             Some(lambda) => {
                 let mut shown: Vec<String> = lambda.iter().map(|v| number(*v)).collect();
                 if let ([g], Some(t)) = (dgs.as_slice(), &exact) {
@@ -298,6 +304,22 @@ fn multipliers(a: &[f64], bs: &[Vec<f64>]) -> Option<Vec<f64>> {
         }
         _ => None,
     }
+}
+
+/// ニュートン法で見つけた点で、本当に $\nabla f=\sum\lambda_i\nabla g_i$ か。$f=e^{xy}$ の遠くのように $\nabla f$ がとても小さいだけの所でも、
+/// 差は 0 に見える。残りを $\nabla f$ の大きさと比べ、$\nabla f=0$ の点は、近くの点より桁違いに小さいことで見分ける
+fn balanced(df: &[Program], at: &[f64], a: &[f64], bs: &[Vec<f64>], lambda: &[f64]) -> bool {
+    let size = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let rest: Vec<f64> = (0..a.len()).map(|k| a[k] + bs.iter().zip(lambda).map(|(b, l)| l * b[k]).sum::<f64>()).collect();
+    if size(&rest) <= 1e-6 * size(a) {
+        return true;
+    }
+    let near = (0..at.len()).flat_map(|k| [-1.0, 1.0].map(|way| (k, way))).map(|(k, way)| {
+        let mut q = at.to_vec();
+        q[k] += way * 1e-3 * (1.0 + q[k].abs());
+        size(&df.iter().map(|p| eval(p, &q)).collect::<Vec<_>>())
+    });
+    size(a) <= 1e-6 * near.filter(|v| v.is_finite()).fold(0.0, f64::max)
 }
 
 /// 表示範囲の格子の点から始めるニュートン法（最小二乗の歩み）で、eqs = 0 の点を探す
