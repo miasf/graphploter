@@ -1409,8 +1409,8 @@ export function viewDefinitionName(source: string): string | null {
   if (runs) return runs[1]
   const sequences = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈]*\^\(ℕ\)$/.exec(text)
   if (sequences) return plainName(sequences[1]) + (sequences[2] ?? '')
-  // 環・体・加群（文書 42 の ST8。core/src/rings.rs）: … in K の行・角括弧の類 a=[t]・商の環 Q=R/(4)・𝔽₂[t]/(f)
-  const within = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:[^=]* in \S.*|@gauss\([^()]*[A-Za-z][^()]*\)|[A-Z]\/\([^()]*\)|\{vec_F\}_[^=]*@gauss\([A-Za-z]\)\s*\/.*)$/.exec(text)
+  // 環・体・加群（文書 42 の ST8。core/src/rings.rs）: … in K の行・角括弧の類 a=[t]・商の環 Q=R/(4)・単元 U=R^×・T=M[4]・ℚ(√d)・𝔽₂[t]/(f)
+  const within = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:[^=]* in \S.*|@gauss\([^()]*[A-Za-z][^()]*\)|[A-Z]\/\([^()]*\)|[A-Z]\s*\^\(×\)|[A-Z]\[\s*\w+\s*\]|ℚ\(\s*sqrt\([^()]*\)\s*\)|\{vec_F\}_[^=]*@gauss\([A-Za-z]\)\s*\/.*)$/.exec(text)
   if (within && !/^[xyzw]$/.test(within[1])) return plainName(within[1]) + (within[2] ?? '')
   // 多項式の剰余環 R = ℝ[X]/(X²+1)（core/src/views/quotient/ring.rs）
   const ring = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℚℤℂ]\s*@gauss\([A-Za-z]\)\s*\)*\s*\//.exec(text)

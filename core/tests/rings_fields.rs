@@ -100,6 +100,12 @@ fn older_readings_stay() {
     refuses(&page(&["R=ℤ/6ℤ"]), &[("@forall(a∈R) a^(-1)<3", "")]);
 }
 
+/// 同じ字のベクトル F⃗ を決めていれば、添字は成分
+#[test]
+fn a_vector_named_f() {
+    values(&page(&["{vec_F}=(4,5,6)"]), &[("2{vec_F}_3", 12.0)]);
+}
+
 /// 多すぎる計算は、途中の答えを出さずに断る
 #[test]
 fn too_much_is_refused() {

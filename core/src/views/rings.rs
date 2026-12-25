@@ -15,7 +15,8 @@ use std::rc::Rc;
 use super::{Row, Shaped};
 use crate::rings::ring::{maximal_failure, prime_failure, raised, Ideal, Ring};
 use crate::rings::Picture;
-use crate::scene::{Arrow, Frames, Label, Layer, Part, Role, Scene, Target, Track, BREAK, P3};
+use crate::raster::{Raster, RasterKind};
+use crate::scene::{Arrow, Cells, Frames, Label, Layer, Part, Role, Scene, Target, Track, BREAK, P3};
 
 /// 円に並べる元の数・札を付ける元の数・表の行の数の上限
 const ROUND: u64 = 400;
@@ -84,6 +85,15 @@ fn cycle(row: &Row, r: &Rc<Ring>, picked: Option<u64>, out: &mut Scene) {
     let at = |k: usize| on(row, R, k as f64 / n as f64);
     out.line(Layer::new(Role::Faint, &circle(row, R)));
     let pts: Vec<P3> = (0..round.len()).map(at).collect();
+    // 元 1 つの行は、その元だけに字を付ける（環の行・ほかの元の行と並べても、字が重ならないように）
+    if let Some(a) = picked {
+        let k = round.iter().position(|x| *x == a);
+        out.point(Layer::new(Role::Faint, &pts).named("0 でない元"));
+        out.point(Layer::new(Role::Result, &[k.map_or_else(|| row.place(&[0.0, 0.0]), at)]).named(&r.shown(a)));
+        out.labels.push(Label { at: k.map_or_else(|| row.place(&[0.0, 0.9]), |k| on(row, R + 1.3, k as f64 / n as f64)), text: r.shown(a), role: Role::Main });
+        out.note(format!("円は、g = {} の累乗の順（右回り）", r.shown(g)));
+        return;
+    }
     out.point(Layer::new(Role::Main, &pts).tone(0).named("0 でない元"));
     out.point(Layer::new(Role::Faint, &[row.place(&[0.0, 0.0])]));
     if round.len() <= LETTERED {
@@ -100,11 +110,6 @@ fn cycle(row: &Row, r: &Rc<Ring>, picked: Option<u64>, out: &mut Scene) {
     }
     out.labels.push(Label { at: row.place(&[0.0, 0.9]), text: "0".into(), role: Role::Aux });
     out.note(format!("円の矢印は、g = {} を 1 回掛けること。{n} 回で 1 に戻ります", r.shown(g)));
-    if let Some(a) = picked {
-        let p = round.iter().position(|x| *x == a).map_or_else(|| row.place(&[0.0, 0.0]), at);
-        out.point(Layer::new(Role::Result, &[p]).named(&r.shown(a)));
-        return;
-    }
     if n < 2 {
         return;
     }
@@ -131,9 +136,18 @@ fn tables(row: &Row, r: &Rc<Ring>, out: &mut Scene) {
     // 横に 2 つ。狭い画面では縦に
     let (wide, tall) = (row.view[1] - row.view[0], row.view[3] - row.view[2]);
     let beside = wide >= tall;
-    let side = 7.6;
-    let s = side / (n + 1) as f64;
-    let corner = |k: usize| if beside { [-8.6 + 9.4 * k as f64, side / 2.0] } else { [-side / 2.0, 8.6 - 9.4 * k as f64] };
+    // 2 つの表と、間の 1 列で 1 枚のマス目（字はマスの真ん中に、マスに収まる大きさで出る）
+    let m = n as usize + 1;
+    let s = 17.0 / (2 * m + 1) as f64;
+    let side = s * m as f64;
+    let corner = |k: usize| if beside { [-8.5 + (m + 1) as f64 * s * k as f64, side / 2.0] } else { [-side / 2.0, 8.5 - (m + 1) as f64 * s * k as f64] };
+    let (w, h) = if beside { (2 * m + 1, m) } else { (m, 2 * m + 1) };
+    let mut texts = vec![String::new(); w * h];
+    // k 番目の表の、上から i 行・左から j 列のマス（マス目は下の行から）
+    let mut write = |k: usize, i: u64, j: u64, t: String| {
+        let (x, y) = if beside { (k * (m + 1) + j as usize, i as usize) } else { (j as usize, k * (m + 1) + i as usize) };
+        texts[(h - 1 - y) * w + x] = t;
+    };
     let written = n <= FILLED;
     let unit = (0..n).map(|a| r.is_unit(a)).collect::<Vec<bool>>();
     let mut zero = Vec::new();
@@ -142,13 +156,11 @@ fn tables(row: &Row, r: &Rc<Ring>, out: &mut Scene) {
     for (k, sign) in ["+", "·"].iter().enumerate() {
         let [x0, y0] = corner(k);
         let cell = |i: u64, j: u64| (x0 + j as f64 * s, y0 - (i + 1) as f64 * s);
-        let mid = |i: u64, j: u64| { let (x, y) = cell(i, j); row.place(&[x + s / 2.0, y + s / 2.0]) };
-        out.labels.push(Label { at: mid(0, 0), text: (*sign).into(), role: Role::Aux });
+        write(k, 0, 0, (*sign).into());
         for a in 0..n {
             if written {
-                for at in [mid(a + 1, 0), mid(0, a + 1)] {
-                    out.labels.push(Label { at, text: r.shown(a), role: Role::Aux });
-                }
+                write(k, a + 1, 0, r.shown(a));
+                write(k, 0, a + 1, r.shown(a));
             }
             for b in 0..n {
                 let v = if k == 0 { r.add(a, b) } else { r.mul(a, b) };
@@ -156,7 +168,7 @@ fn tables(row: &Row, r: &Rc<Ring>, out: &mut Scene) {
                 let to = if k == 1 && v == 0 && a != 0 && b != 0 { &mut zero } else if k == 1 && v == r.one() && unit[a as usize] { &mut one } else { &mut other };
                 to.extend(square(row, x, y, s));
                 if written {
-                    out.labels.push(Label { at: mid(a + 1, b + 1), text: r.shown(v), role: Role::Main });
+                    write(k, a + 1, b + 1, r.shown(v));
                 }
             }
         }
@@ -164,7 +176,12 @@ fn tables(row: &Row, r: &Rc<Ring>, out: &mut Scene) {
         let p = |x: f64, y: f64| row.place(&[x, y]);
         out.line(Layer::new(Role::Aux, &[p(x0, y0 - s), p(x0 + side, y0 - s), BREAK, p(x0 + s, y0), p(x0 + s, y0 - side)]));
     }
+    let rect = if beside { [-8.5, 8.5, -side / 2.0, side / 2.0] } else { [-side / 2.0, side / 2.0, -8.5, 8.5] };
+    out.cells = Some(Cells { raster: Raster::new(RasterKind::Value, rect, w, h, 1), numbers: false, texts, index: None });
     out.fill(Layer::new(Role::Faint, &other));
+    if written && (0..n).any(|a| r.shown(a).chars().count() > 7) {
+        out.note("字の入らないマスは空けています（拡大すると出ます）");
+    }
     if !zero.is_empty() {
         out.fill(Layer::new(Role::Main, &zero).tone(1).named("0 でない元どうしの積が 0"));
         out.note("掛け算の表の色の付いたマスは、0 でない元どうしの積が 0（零因子）");
@@ -278,7 +295,9 @@ fn lattice(row: &Row, r: &Rc<Ring>, picked: &[Rc<Vec<u64>>], out: &mut Scene) {
     if all.len() <= LETTERED {
         for (k, i) in all.iter().enumerate() {
             let mut p = at[k];
-            let shift = row.place(&[0.0, 0.75]);
+            // 上へ出る線に重ならないように、真横に（左の列は左）
+            let left = at[k][0] < row.place(&[0.0, 0.0])[0] - 1e-9;
+            let shift = row.place(&[if left { -0.9 - 0.22 * name(i).chars().count() as f64 } else { 0.3 }, -0.35]);
             let zero = row.place(&[0.0, 0.0]);
             (0..3).for_each(|c| p[c] += shift[c] - zero[c]);
             out.labels.push(Label { at: p, text: name(i), role: if has(i) { Role::Main } else { Role::Aux } });
@@ -286,9 +305,9 @@ fn lattice(row: &Row, r: &Rc<Ring>, picked: &[Rc<Vec<u64>>], out: &mut Scene) {
     }
     // ▶: 選んだイデアルと、それを含むもの
     let frame = |k: usize| -> Vec<P3> { (0..all.len()).map(|j| if j == k || below(&all[k], &all[j]) { at[j] } else { at[k] }).collect() };
-    let first = all.len() - 1;
-    let ring = out.point(Layer::new(Role::Result, &frame(first)).named("選んだイデアルを含むもの"));
-    let order: Vec<usize> = (0..all.len()).rev().collect();
+    // 小さいものから。終わりは (1) だけが光り、素イデアルの色が見える
+    let ring = out.point(Layer::new(Role::Result, &frame(0)).named("選んだイデアルを含むもの"));
+    let order: Vec<usize> = (0..all.len()).collect();
     out.frames = Some(Frames {
         name: "I".into(),
         times: (1..=all.len()).map(|k| k as f64).collect(),

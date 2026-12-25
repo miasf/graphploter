@@ -27,7 +27,7 @@ pub(crate) mod roots;
 mod syntax;
 
 use crate::views::set_of_sets::matching;
-use eval::{definition, ideal_text, listed, placed, Page, Stop, Subset, Val};
+use eval::{definition, ideal_text, listed, placed, Page, Stop, Val};
 use grid::Grid;
 use numbers::{Out, Reader};
 use roots::Roots;
@@ -270,10 +270,9 @@ impl<'a> Sheet<'a> {
                 shown(format!("有限集合（{} 個: {}）", s.members.len(), listed(&s, 24)), notes, picture)
             }
             Val::Family(r, v) => {
-                let list: Vec<String> = v.iter().take(12).map(|m| ideal_text(&Subset { ring: r.clone(), arity: 1, members: m.clone() })).collect();
-                let more = if v.len() > 12 { "、…" } else { "" };
-                let notes = vec![format!("{} の中の集合の集まり。線は、下の集合が上の集合に含まれること", r.name())];
-                shown(format!("イデアル {} 個（{}{more}）", v.len(), list.join("、")), notes, Some(Picture::Lattice(r, v)))
+                // 名前は図の札に出る。並べると、スライダーで行の高さが変わる
+                let notes = vec!["線は、下の集合が上の集合に含まれること".into()];
+                shown(format!("{} のイデアル {} 個", r.name(), v.len()), notes, Some(Picture::Lattice(r, v)))
             }
             Val::Polys(..) => shown(format!("{}（多項式の環。元は無限個）", eval::shown(&v)), Vec::new(), None),
             _ => Ok(None),
@@ -312,11 +311,12 @@ impl<'a> Sheet<'a> {
         let det = g.det();
         let title = format!("ℤ²/{0}ℤ²", g.name);
         if from == 0 && to == text.len() {
-            let kind = if det == 0 { format!("{title}（類は無限個。{} と同じ形の群）", g.shape()) } else { format!("{title}（{} 個の類。{} と同じ形の群）", g.points()?.len(), g.shape()) };
+            let kind = if det == 0 { format!("{title}（類は無限個。≅ {}）", g.shape()) } else { format!("{title}（{} 個の類。≅ {}）", g.points()?.len(), g.shape()) };
             let mut notes = vec![format!("det {} = {}{}", g.name, signed(det), if det == 0 { "（列が 1 直線に並ぶので、どこまで行っても違う類がある）" } else { "。類の個数は、その絶対値" })];
-            if g.factors().iter().any(|d| *d > 1) {
-                notes.push(format!("{} 倍すると 0 になる 0 でない類がある（ねじれ）ので、自由加群ではありません", g.factors().into_iter().filter(|d| *d > 1).max().unwrap_or(1)));
-            }
+            notes.push(match g.factors().into_iter().filter(|d| *d > 1).max() {
+                Some(d) => format!("自由加群でない: 0 でないのに {d} 倍で 0 になる類がある"),
+                None => "自由加群: 0 でない類は、何倍しても 0 にならない".into(),
+            });
             let kind = name.map_or(kind.clone(), |n| format!("{} = {kind}", crate::expand::screen_name(n)));
             return Ok(Some(Answer::Shown(Shown { kind, notes, defines: name.map(String::from), uses: Vec::new(), picture: Some(Picture::Grid(g)) })));
         }
@@ -359,9 +359,9 @@ impl<'a> Sheet<'a> {
             _ => return Ok(None),
         };
         let (kind, p) = match field.trim() {
-            "ℚ" => ('ℚ', 5),
-            "ℝ" => ('ℝ', 5),
-            "ℂ" => ('ℂ', 5),
+            "ℚ" => ('ℚ', 13),
+            "ℝ" => ('ℝ', 13),
+            "ℂ" => ('ℂ', 13),
             t => match &self.page.place(t)?.kind {
                 Kind::Mod(p) if ring::is_prime(*p) => ('F', *p),
                 _ => return Ok(None),
@@ -557,6 +557,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     READ.with(|s| s.borrow_mut().clear());
     let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/");
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
+        return Ok(None);
+    }
+    // ベクトル F⃗=(1,2,3)・ベクトル場 F⃗(x,y)=… があれば、{vec_F}_3 はその成分
+    let vector = |l: &str| l.trim_start().strip_prefix("{vec_F}").is_some_and(|r| r.trim_start().starts_with(['=', '(']) && r.contains('='));
+    if params.contains_key("vec_F") || src.lines().chain(rows.iter().map(String::as_str)).any(vector) {
         return Ok(None);
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();

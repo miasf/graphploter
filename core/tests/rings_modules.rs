@@ -29,7 +29,7 @@ fn torsion_and_multiples() {
 fn the_plane_lattice_modulo_a_matrix() {
     for (a, n, shape) in [("⟦2,1;0,3⟧", 6, "ℤ/6ℤ"), ("⟦2,0;0,2⟧", 4, "ℤ/2ℤ ⊕ ℤ/2ℤ"), ("⟦1,2;3,4⟧", 2, "ℤ/2ℤ"), ("⟦-3,1;1,2⟧", 7, "ℤ/7ℤ")] {
         let s = page(&[&format!("A={a}")]);
-        says(&s, &[("ℤ^(2)/Aℤ^(2)", &format!("{n} 個の類。{shape} と同じ形"))]);
+        says(&s, &[("ℤ^(2)/Aℤ^(2)", &format!("{n} 個の類。≅ {shape}"))]);
         values(&s, &[("abs(ℤ×ℤ/A(ℤ×ℤ))", f64::from(n))]);
         truths(&s, &[("abs(ℤ×ℤ/A(ℤ×ℤ))= abs( @det A)", true), ("abs(ℤ×ℤ/A(ℤ×ℤ))=5", false)]);
         // 領域の中の点と、v と同じ類の点で、類の数だけの代表元

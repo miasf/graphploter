@@ -103,7 +103,7 @@ pub(super) fn grid(row: &Row, g: &Grid, out: &mut Scene) {
 /// 4 つの枠（ℚ・ℝ・ℂ・𝔽ₚ）に、同じ式の根を並べる
 pub(super) fn roots(row: &Row, r: &Roots, out: &mut Scene) {
     const HALF: f64 = 3.6;
-    let middle = [[-4.5, 4.4], [4.5, 4.4], [-4.5, -4.8], [4.5, -4.8]];
+    let middle = [[-4.5, 4.4], [4.5, 4.4], [-4.5, -5.6], [4.5, -5.6]];
     let at = |k: usize, x: f64, y: f64| row.place(&[middle[k][0] + x, middle[k][1] + y]);
     let far = r.complex.iter().map(|z| z[0].abs().max(z[1].abs())).fold(0.0, f64::max);
     let scale = if far > 0.0 { 2.6 / far } else { 1.0 };
@@ -130,11 +130,9 @@ pub(super) fn roots(row: &Row, r: &Roots, out: &mut Scene) {
     if r.p > 400 {
         return;
     }
-    let mut primes = Roots::primes();
-    if !primes.contains(&r.p) {
-        primes = vec![r.p];
-    }
-    let now = primes.iter().position(|p| *p == r.p).unwrap_or(0);
+    // 書いた p までの素数（多ければ、終わりの 12 個）。▶ の終わりが、書いた p の図になる
+    let primes = Roots::primes(r.p);
+    let now = primes.len() - 1;
     let (mut dots, mut hits) = (Vec::new(), Vec::new());
     let (mut dot_spans, mut hit_spans, mut texts) = (Vec::new(), Vec::new(), Vec::new());
     for p in &primes {
@@ -148,7 +146,7 @@ pub(super) fn roots(row: &Row, r: &Roots, out: &mut Scene) {
     }
     let many = primes.len() > 1;
     let mut tracks = Vec::new();
-    let k = out.point(Layer::new(Role::Faint, &dots));
+    let k = out.point(Layer::new(Role::Aux, &dots));
     tracks.push(Track { target: Target::Points(k), part: Part::Shown, data: dot_spans });
     if !hits.is_empty() {
         let k = out.point(Layer::new(Role::Main, &hits).tone(1).named("根"));

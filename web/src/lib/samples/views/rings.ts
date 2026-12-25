@@ -54,12 +54,12 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '同じ方程式でも、数の世界を変えると解の数が変わる — x² + c = 0 の解を、分数・実数・複素数・p で割った余りの 4 つの世界に並べた図（▶ で素数 p を変える）。c を −4 にすると、どの世界にも解がある',
+      label: '同じ方程式でも、数の世界を変えると解の数が変わる — x² + c = 0 の解を、分数・実数・複素数・p で割った余りの 4 つの世界に並べた図（▶ で素数 p を 29 まで変える）。c を −4 にすると、どの世界にも解がある',
       flat: true,
       view: { dims: 3, half: 10, xy: [-14, 14, -10, 10] },
       items: [
         knob('c', 1, -6, 6, 1),
-        { latex: R`V_{\mathbb{F}_{5}}\left(x^2+c\right)`, options: { color: ORANGE, pointSize: 12 } },
+        { latex: R`V_{\mathbb{F}_{29}}\left(x^2+c\right)`, options: { color: ORANGE, pointSize: 12 } },
       ],
     },
     {

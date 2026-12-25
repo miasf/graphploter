@@ -187,9 +187,11 @@ impl Roots {
         }
     }
 
-    /// ▶ で動かす素数
-    pub fn primes() -> Vec<u64> {
-        (2..32).filter(|p| is_prime(*p)).collect()
+    /// ▶ で動かす素数: `p` までの、終わりの 12 個
+    pub fn primes(p: u64) -> Vec<u64> {
+        let mut v: Vec<u64> = (2..=p).rev().filter(|q| is_prime(*q)).take(12).collect();
+        v.reverse();
+        v
     }
 }
 

@@ -105,7 +105,7 @@ fn quotient_rings() {
     truths(&s, &[("@forall(a∈Q) 4a=0", true), ("@forall(a∈Q) 2a=0", false)]);
     let t = scene(&ring(12), "R/(4)");
     // 足し算と掛け算の表: 4×4 が 2 つと見出し、行は 4 コマ
-    assert_eq!(t.labels.len(), 2 * (16 + 8 + 1));
+    assert_eq!(t.cells.map(|c| c.texts.iter().filter(|t| !t.is_empty()).count()), Some(2 * (16 + 8 + 1)));
     assert_eq!(t.frames.map(|f| f.times.len()), Some(4));
 }
 
