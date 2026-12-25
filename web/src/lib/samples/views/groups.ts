@@ -7,7 +7,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   '対称性と群': [
     {
-      label: '12 個の時刻を、部分群で色分けする — H は d の倍数の集まり。a を足してずらした a + H は、いつも同じ大きさで、重なるなら全部重なる。▶ で a を回し、d を変えると色の数 [G:H] が変わる（剰余類）',
+      label: '12 個の時刻を、部分群で色分けする — H は d の倍数の集まり。a を足してずらした a + H は、いつも同じ大きさで、重なるなら全部重なる。a の ▶ で回し、d を変えると色の数 [G:H] が変わる（剰余類）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-3, 13, -0.5, 10.5] },
       items: [
@@ -53,7 +53,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 6, xy: [-2, 12, -0.3, 10.3] },
       items: [
         { latex: String.raw`G=D_4`, options: hidden },
-        { latex: String.raw`X=\left\{0,1\right\}^4`, options: hidden },
+        { latex: String.raw`X=\left\{0,1\right\}^4`, options: { ...hidden, view: { line: true } } },
         { latex: String.raw`G\curvearrowright X` },
         { latex: String.raw`\left|X/G\right|`, options: hidden },
         { latex: String.raw`\left|X/G\right|=\frac{1}{\left|G\right|}\sum_{g\in G}\left|X^g\right|`, options: hidden },

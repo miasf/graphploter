@@ -34,8 +34,8 @@ use table::{Group, Kind, Part};
 /// 行の図
 #[derive(Debug, Clone)]
 pub(crate) enum Picture {
-    /// 剰余類の色分け: 群の元 G を H で分ける。`left`: 色は左の剰余類か。`mark`: 今の g
-    Cosets { u: Rc<Group>, g: Part, h: Part, left: bool, mark: Option<usize> },
+    /// 剰余類の色分け: 群の元 G を H で分ける。`left`: 色は左の剰余類か。`mark`: 今の g。`still`: g をスライダーが動かすので、▶ を付けない
+    Cosets { u: Rc<Group>, g: Part, h: Part, left: bool, mark: Option<usize>, still: bool },
     /// 演算表を剰余類の順に並べて、色分けしたもの
     Table { u: Rc<Group>, cosets: Vec<Part>, normal: bool },
     /// 元の組分け（共役類・中心など）: 名前と、番号
@@ -101,6 +101,12 @@ fn worded(line: &str) -> bool {
     ["⊴", "⋬", "⊲", "↷", "@gen(", "@groupmap("].iter().any(|w| line.contains(w))
 }
 
+/// 群の行だけが使う宣言の行か（`web/src/lib/groupText.ts` が、定義としてほかの行へ渡すもの）
+fn declares(line: &str) -> bool {
+    let signed = ["⊆", "<=", "⊴", "↷", "→", "*", "@groupmap(", "@op(sign"].iter().any(|w| line.contains(w));
+    signed && (worded(line) || line.starts_with("@op(sign") || matches!(read::line(line), Some(Line::Map(_, _, _, None) | Line::Rule(..)) | Some(Line::Row(E::Rel('≤' | '⊆', ..)))))
+}
+
 /// 群が出てくるかもしれない行か（字の並びだけ）
 fn maybe(line: &str) -> bool {
     let ring = |l: &str| l.split('(').skip(1).any(|t| t.split(')').next().is_some_and(|t| t.trim().contains(' ') && t.chars().all(|c| c.is_ascii_digit() || c == ' ')));
@@ -113,7 +119,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|t| *t.borrow_mut() = Shown::default());
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
-        return Ok(None);
+        // 画面が群の行のために渡した宣言 H⊆G・g·x=… は、群が無ければ誰の定義でもない
+        let kept: Vec<&str> = src.lines().filter(|l| !declares(l)).collect();
+        return Ok((kept.len() < src.lines().count()).then(|| kept.join("\n")));
     }
     let first: Vec<(&str, Option<Line>)> = src.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| (l, read::line(l))).collect();
     let known: Vec<Line> = first.iter().filter_map(|x| x.1.clone()).collect();
@@ -210,7 +218,7 @@ fn passed(params: &Params, all: &[Line], line: &Line, text: &str) -> Option<Stri
             }
         }
         // 宣言だけの行・作用の決め方は、ほかの機能の定義ではない（画面が、群の行のために渡している）
-        Line::Map(_, _, _, None) if !text.starts_with("@op(") => None,
+        Line::Map(_, _, _, None) if !text.starts_with("@op(") || text.starts_with("@op(sign") => None,
         Line::Map(..) => (!text.starts_with("@groupmap(")).then(|| text.into()),
         Line::Acts(..) => None,
         Line::Rule(..) => None,
@@ -239,6 +247,14 @@ fn answer(w: &World, line: &Line, source: &str) -> Result<Read, String> {
         Line::Def(name, None, e) => {
             // 写像・番号つきの群の名前 f = …・もう決めた名前は、ほかの道
             let v = w.eval(e, &Vec::new())?;
+            // 作用する集合 X={0,1}^4: 組が長くて図にできなくても、名前として使える
+            if let V::List(items) = &v {
+                let long = items.iter().any(|x| matches!(x, V::Tuple(t) if t.len() > 3));
+                if long && w.acts.iter().any(|(_, x)| *x == E::Name(name.clone())) {
+                    w.uses("↷");
+                    return Ok(Read::Shown(Box::new(Shown { kind: format!("{} = {}（組 {} 個）", crate::expand::screen_name(name), clipped(&text(&v)), items.len()), defines: Some(name.clone()), ..Shown::default() })));
+                }
+            }
             if !w.strong.get() {
                 return Ok(Read::Other);
             }
@@ -252,6 +268,10 @@ fn answer(w: &World, line: &Line, source: &str) -> Result<Read, String> {
             let mut s = value(w, e, &v)?;
             s.kind = format!("{} = {}", crate::expand::screen_name(name), s.kind);
             s.defines = Some(name.clone());
+            // 図はどれも同じ場所に描くので、名前を決める行は答えだけ（使う行の図と重ならないように）
+            if s.picture.take().is_some() {
+                s.notes.push(format!("図は、{0} だけの行や、{0} を使う行（剰余類・Sub・作用）に出ます", crate::expand::screen_name(name)));
+            }
             Ok(Read::Shown(Box::new(s)))
         }
         Line::Def(_, Some(_), _) | Line::Taken(_) => Ok(Read::Other),
@@ -387,12 +407,12 @@ fn value(w: &World, e: &E, v: &V) -> Result<Shown, String> {
                 if !u.additive() {
                     s.notes.push(if l == r { format!("g = {x} では gH = Hg") } else { format!("g = {x} では gH = {}、Hg = {} で違います", set_text(u, &l), set_text(u, &r)) });
                 }
-                s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left, mark: Some(mark) });
+                s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left, mark: Some(mark), still: steered(w) });
                 return Ok(s);
             }
             let rest: Part = g.iter().copied().filter(|k| p.binary_search(k).is_err()).collect();
             if u.is_subgroup(p) && p.len() < g.len() {
-                s.picture = Some(Picture::Cosets { u: u.clone(), g, h: p.clone(), left: true, mark: Some(u.unit) });
+                s.picture = Some(Picture::Cosets { u: u.clone(), g, h: p.clone(), left: true, mark: Some(u.unit), still: false });
                 let gens = u.generators(p);
                 if !gens.is_empty() {
                     s.notes.push(format!("生成元の例: ⟨{}⟩", gens.iter().map(|k| u.labels[*k].clone()).collect::<Vec<_>>().join(", ")));
@@ -442,7 +462,7 @@ fn value(w: &World, e: &E, v: &V) -> Result<Shown, String> {
                     if !u.additive() {
                         s.notes.push(if same { "左の剰余類と右の剰余類は同じです（H は正規）".into() } else { format!("{}の剰余類への分け方です。左と右で分け方が違います（H は正規でない）", if left { "左" } else { "右" }) });
                     }
-                    s.picture = Some(if left { Picture::Table { u: (*u).clone(), cosets: u.cosets(&g, &h, true), normal: same } } else { Picture::Cosets { u: (*u).clone(), g, h, left, mark: None } });
+                    s.picture = Some(if left { Picture::Table { u: (*u).clone(), cosets: u.cosets(&g, &h, true), normal: same } } else { Picture::Cosets { u: (*u).clone(), g, h, left, mark: None, still: false } });
                 } else {
                     s.kind = format!("{} 個の集合: {}", parts.len(), several(u, &parts));
                     let mut seen: Part = parts.iter().flatten().copied().collect();
@@ -492,7 +512,7 @@ fn value(w: &World, e: &E, v: &V) -> Result<Shown, String> {
         V::El(u, k) => {
             s.kind = format!("{} の元 {}（位数 {}）", u.name, u.labels[*k], u.order(*k));
             let own = u.span(&[*k]);
-            s.picture = Some(Picture::Cosets { u: u.clone(), g: u.whole(), h: own, left: true, mark: Some(u.unit) });
+            s.picture = Some(Picture::Cosets { u: u.clone(), g: u.whole(), h: own, left: true, mark: Some(u.unit), still: false });
             s.notes.push(format!("図の色は、⟨{}⟩ の剰余類です", u.labels[*k]));
         }
         V::Perm(p) => s.kind = format!("置換 {}", table::cycles(p)),
@@ -503,6 +523,11 @@ fn value(w: &World, e: &E, v: &V) -> Result<Shown, String> {
         s.kind = format!("固定群 {}（元 {} 個）", set_text(u, p), p.len());
     }
     Ok(s)
+}
+
+/// 行が使った名前に、スライダーがあるか
+fn steered(w: &World) -> bool {
+    w.used.borrow().iter().any(|n| w.params.contains_key(n))
 }
 
 /// 長い並びは途中まで
@@ -638,7 +663,7 @@ fn statement(w: &World, e: &E) -> Result<Read, String> {
     if let E::Rel(c, a, b) = e {
         relation(w, *c, a, b, &mut s)?;
     } else if let Some((u, g, h)) = ranged(w, e) {
-        s.picture = Some(Picture::Cosets { u, g, h, left: true, mark: None });
+        s.picture = Some(Picture::Cosets { u, g, h, left: true, mark: None, still: false });
     }
     if let E::Rel('≤' | '<' | '⊴', a, _) = e {
         if let E::Name(n) = &**a {
@@ -700,7 +725,7 @@ fn relation(w: &World, c: char, a: &E, b: &E, s: &mut Shown) -> Result<(), Strin
             }
             if sub && u.is_subgroup(&g) {
                 s.notes.push(format!("|G| = [G:H]·|H|: {} = {} · {}", g.len(), g.len() / h.len(), h.len()));
-                s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left: true, mark: None });
+                s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left: true, mark: None, still: false });
             } else {
                 let rest = g.iter().copied().filter(|k| !on[*k]).collect();
                 s.picture = Some(Picture::Parts { u: u.clone(), parts: vec![(crate::groups::short(a), h), ("ほか".into(), rest)] });
@@ -745,7 +770,7 @@ fn relation(w: &World, c: char, a: &E, b: &E, s: &mut Shown) -> Result<(), Strin
                 let form = coset_form(w, a, u).or_else(|| coset_form(w, b, u));
                 if let Some((h, left, mark)) = form {
                     let g = home(w, u, &h);
-                    s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left, mark: Some(mark) });
+                    s.picture = Some(Picture::Cosets { u: u.clone(), g, h, left, mark: Some(mark), still: steered(w) });
                 } else if let (Some(p), Some(q)) = (part(&x, u), part(&y, u)) {
                     let both: Part = p.iter().copied().filter(|k| q.contains(k)).collect();
                     let only = |p: &Part, q: &Part| p.iter().copied().filter(|k| !q.contains(k)).collect::<Part>();

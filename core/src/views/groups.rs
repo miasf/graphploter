@@ -37,7 +37,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     s.notes.iter().for_each(|n| out.note(n.clone()));
     if row.draw {
         match &s.picture {
-            Some(Picture::Cosets { u, g, h, left, mark }) => cosets(row, &mut out, u, g, h, *left, *mark),
+            Some(Picture::Cosets { u, g, h, left, mark, still }) => {
+                cosets(row, &mut out, u, g, h, *left, *mark);
+                if *still {
+                    out.frames = None;
+                }
+            }
             Some(Picture::Table { u, cosets, normal }) => table(row, &mut out, u, cosets, *normal),
             Some(Picture::Parts { u, parts }) => {
                 let rows = parts.iter().map(|(n, p)| (n.clone(), p.iter().map(|k| u.labels[*k].clone()).collect())).collect::<Vec<_>>();
@@ -202,7 +207,7 @@ fn grid(row: &Row, out: &mut Scene, u: &Rc<Group>, g: &Part, h: &Part, left: boo
             let up = if n > 6 && k % 2 == 1 { 0.75 } else { 0.35 };
             label(row, out, [X + (k as f64 + 0.5) * wide, TOP + up], &set_name(u, l[0]), Role::Aux);
             let name = if r[0] == u.unit { "H".into() } else { format!("H {}", u.labels[r[0]]) };
-            label(row, out, [X / 2.0, TOP - (k as f64 + 0.5) * tall], &name, Role::Aux);
+            label(row, out, [X / 2.0 - 0.1, TOP - (k as f64 + 0.5) * tall], &name, Role::Aux);
         }
     }
     let normal = u.abnormal(h, g).is_none();
@@ -354,7 +359,7 @@ fn lattice(row: &Row, out: &mut Scene, nodes: &[(String, usize, bool)], edges: &
             let layers = (widest / room).ceil().clamp(1.0, 4.0) as usize;
             for (j, k) in places.iter().enumerate() {
                 let [px, py] = at(*k);
-                let up = if r + 1 == rows.len() { 0.35 } else { -0.35 };
+                let up = if r + 1 == rows.len() { 0.4 } else { -0.4 };
                 label(row, out, [px, py + up * (1 + j % layers) as f64], &nodes[*k].0, Role::Main);
             }
         }
@@ -385,7 +390,6 @@ fn arrows(row: &Row, out: &mut Scene, f: &Rc<Map>) {
     let rest: Part = f.to.1.iter().copied().filter(|y| image.binary_search(y).is_err()).collect();
     let mut y = 9.0;
     let right = 9.0;
-    let mut bottom = 9.0;
     for (j, (p, v)) in fibers.iter().zip(&image).enumerate() {
         let rows = p.len().div_ceil(per) as f64;
         let mut fills = Vec::new();
@@ -405,7 +409,6 @@ fn arrows(row: &Row, out: &mut Scene, f: &Rc<Map>) {
         out.point(Layer::new(Role::Main, &[row.place(&[right, middle])]).tone(tone(j)));
         label(row, out, [right + 0.6, middle], &k.labels[*v], Role::Main);
         y -= (rows + 0.3) * tall;
-        bottom = middle;
     }
     // 届かない元
     if !rest.is_empty() && rest.len() <= 24 {
@@ -413,12 +416,11 @@ fn arrows(row: &Row, out: &mut Scene, f: &Rc<Map>) {
         let dots: Vec<P3> = (0..rest.len()).map(|m| row.place(&[right + 1.6 + 0.9 * (m / 12) as f64, 9.0 - gap * ((m % 12) as f64 + 0.5)])).collect();
         out.point(Layer::new(Role::Open, &dots).named("像に入らない元"));
         for (m, y) in rest.iter().enumerate() {
-            label(row, out, [right + 2.05 + 0.9 * (m / 12) as f64, 9.0 - gap * ((m % 12) as f64 + 0.5)], &k.labels[*y], Role::Aux);
+            label(row, out, [right + 2.0 + 0.9 * (m / 12) as f64, 9.0 - gap * ((m % 12) as f64 + 0.5)], &k.labels[*y], Role::Aux);
         }
     }
-    let _ = bottom;
-    label(row, out, [1.8, 9.5], &g.name, Role::Aux);
-    label(row, out, [right, 9.5], &k.name, Role::Aux);
+    label(row, out, [0.3 + per as f64 * side / 2.0, 9.45], &g.name, Role::Aux);
+    label(row, out, [right, 9.45], &k.name, Role::Aux);
     out.note(if hom { "左は核の剰余類ごとの箱、右はその行き先です。箱 1 つが、像の元 1 つに移ります" } else { "左は、行き先が同じ元の箱です" });
 }
 

@@ -270,6 +270,8 @@ fn actions() {
     // ℤ/6 が ℤ/6 に足し算で
     let s = sheet(&["G=ℤ/6ℤ", "X=ℤ/6ℤ", "G↷X", "g*x=x+2g"]);
     number(&s, "abs(X/G)", 2.0);
+    // 組の集合だけの行も、作用する集合なら名前として読む
+    says(&sheet(&["G=D_4", "G↷X"]), "X=(⦃0,1⦄×⦃0,1⦄×⦃0,1⦄×⦃0,1⦄)", &["組 16 個"]);
     // 作用にならない決め方
     refuses(&sheet(&["G=ℤ/6ℤ", "X=ℤ/6ℤ", "g*x=x+g^(2)"]), "G↷X", "作用になっていません");
     refuses(&sheet(&["G=S_3", "g*x=gx^(-1)"]), "G↷G", "作用になっていません");
@@ -300,6 +302,12 @@ fn other_rows_stay() {
         says(&s, row, &[word]);
     }
     number(&Sets::new(), "abs(S_4)", 24.0);
+    // 群の無い一覧では、画面が渡した宣言の行は、無いのと同じ
+    let plain = sheet(&["A=(⦃1,2⦄)", "B=(⦃1,2,3⦄)"]);
+    let declared = sheet(&["A=(⦃1,2⦄)", "A⊆B", "B=(⦃1,2,3⦄)", "A<=B", "g*x=x+g"]);
+    for row in ["A∪B", "A⊆B", "B⊆A", "abs(B)", "x^(2)+y^(2)=1"] {
+        assert_eq!(declared.read(row), plain.read(row), "{row}");
+    }
     says(&Sets::new(), "S_3", &["S_3 の置換 6 個"]);
     // 剰余の集合の直積だけの行は、トーラスの上の点の図のまま
     says(&Sets::new(), "ℤ/4ℤ×ℤ/5ℤ", &["20 個の類", "トーラス"]);
