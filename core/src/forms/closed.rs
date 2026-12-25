@@ -673,7 +673,7 @@ impl Book<'_> {
         }
         // (外向き, 媒介変数) の向き。角を 1 つ増やすごとに、外向きの文字の置き換えで決まる: 4 次元では逆
         let weight = if k == 4 { Term::int(-1) } else { Term::one() };
-        Some(Cell { args, comps, weight, label: String::new(), face_of: None })
+        Some(Cell { args, comps, weight, label: String::new(), face_of: None, rough: false, bent: false, marks: Vec::new() })
     }
 
     /// 実部と虚部の答えを、1 つに

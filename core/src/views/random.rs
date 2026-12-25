@@ -35,8 +35,13 @@ use crate::timing;
 
 mod closed;
 mod expect;
+mod inequality;
+mod limits;
 pub(super) mod laws;
+pub(super) mod increments;
 mod moments;
+mod pairs;
+mod truncated;
 mod words;
 use expect::How;
 use laws::HOW;
@@ -74,10 +79,14 @@ pub(super) enum Table {
     Sorted(Vec<f64>),
     /// 点ごとの平均（$\mathbb{E}[\cos(xX)]$ の曲線）
     Average(Average),
+    /// 2 つの乱数の量の分布（文書 36 の RG9）
+    Curve(pairs::Curve),
     /// 漸化式の道すじ
     Walks(Walks),
     /// 確率微分方程式の道（文書 36 の RG1）
     Paths(super::sde::Paths),
+    /// ポアソン過程の到着の時刻（文書 36 の RG9）
+    Arrivals(super::arrivals::Arrivals),
     /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
     Levels(super::bands::Pointwise),
 }
@@ -190,6 +199,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             // 書いた数（0.3 など）の丸めで、ちょうどの値を取りこぼさない
             Some(Table::Values(_, s)) => share_below(s, v[2] + snap(v[2]) * if v[3] != 0.0 { -1.0 } else { 1.0 }, v[3] != 0.0),
             Some(Table::Density(d, _)) => d.cdf(v[2]),
+            Some(Table::Curve(c)) => c.cdf(v[2]),
             _ => f64::NAN,
         },
         AVERAGE => match table(v[1] as u64).as_deref() {
@@ -201,6 +211,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
         super::bands::POINT => super::bands::level_at(v[1] as u64, &v[2..]),
         laws::SHARE_OF => laws::share_at(&v[1..]),
         super::sde::PATH => super::sde::path_at(&v[1..]),
+        super::arrivals::JUMP => super::arrivals::count_at(&v[1..]),
         super::spread::LEVEL | super::spread::SLOPE => super::spread::level_at(&v[1..], kind == super::spread::SLOPE),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
@@ -530,7 +541,7 @@ fn held(c: &Claim) -> Option<&Held> {
 
 /// 名前（`X`・`X1`）を決めた乱数の行
 fn random_claim(claims: &super::Claims, name: &str) -> bool {
-    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some() || super::sde::is_process(c));
+    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some() || super::sde::is_process(c) || super::arrivals::is_counting(c));
     of(name) || crate::expand::split_subscript(name).is_some_and(|(h, _)| of(h))
 }
 
@@ -667,8 +678,16 @@ pub(super) fn named_in(e: &Expr) -> bool {
     vars.iter().any(|v| random_claim(&defs.views, v))
 }
 
+/// `name` を決めた行の絵を描く間だけ `f` を行う（種は、行そのものの ⚙ から）
+pub(super) fn owned_by<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let before = OWN.with(|o| o.borrow_mut().replace(name.into()));
+    let out = f();
+    OWN.with(|o| *o.borrow_mut() = before);
+    out
+}
+
 /// 種（0 以上の整数にする）
-fn seed_of(name: &str) -> f64 {
+pub(super) fn seed_of(name: &str) -> f64 {
     let settings = super::settings();
     let own = OWN.with(|o| o.borrow().as_deref() == Some(name));
     let seed = if own { settings.number("seed", 1.0) } else { settings.of(name).number("seed", 1.0) };
@@ -983,19 +1002,23 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if !parts.iter().any(random) {
         return Err("P(…) の中に乱数がありません（X ∼ N(0, 1) のような行を足して、その文字を使ってください）".into());
     }
-    if parts.len() == 2 {
-        parts[0] = mul(parts[0].clone(), parts[1].clone());
+    // 過程の決まった時刻の値は、独立な増えの和にしてから求める（文書 36 の RG9）
+    let mut own = increments::split(&parts, x.params);
+    let first = own.as_ref().unwrap_or(&parts)[0].clone();
+    for p in std::iter::once(&mut parts).chain(own.as_mut()).filter(|p| p.len() == 2) {
+        p[0] = mul(p[0].clone(), p[1].clone());
     }
+    let own = own.unwrap_or_else(|| parts.clone());
     let exact = match what {
         Statistic::Ratio => {
-            let whole = events_of(&parts[1]);
-            let both = events_of(&inner(x, &events)?[0]).zip(whole.clone()).map(|(mut a, b)| {
+            let whole = events_of(&own[1]);
+            let both = events_of(&first).zip(whole.clone()).map(|(mut a, b)| {
                 a.extend(b);
                 a
             });
             both.zip(whole).and_then(|(a, b)| Some(div(exact_prob(&a, x.params)?, exact_prob(&b, x.params)?)))
         }
-        _ => events_of(&parts[0]).and_then(|m| exact_prob(&m, x.params)),
+        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params)),
     };
     // 乱数の部分と座標の部分が足し算で分かれる条件 1 つ（P(Y > x)）は、標本を並べ替えて一度に引く
     let ranked = if what == Statistic::Mean && exact.is_none() { rank_curve(&parts[0], x.params)? } else { None };
@@ -1007,8 +1030,12 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
     // 離散の乱数だけの条件（サイコロ 2 つの和など）は、値の組の和
     let fixed = parts.iter().all(|p| free_vars(p, x.params).is_empty());
-    if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&parts, x.params)) {
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Sum)));
+    }
+    // 続いた値の乱数 2 つの条件は、2 重積分（文書 36 の RG9）
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::double(&own, x.params)) {
+        return summarize(x, parts, what, Some((num(v?), How::Integral)));
     }
     summarize(x, parts, what, exact.map(|e| (e, How::Sum)))
 }
@@ -1072,6 +1099,33 @@ fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
 /// [`constant`] と同じで、値が有限でなければ `NaN` を返す
 fn constant_or_nan(e: &Expr, params: &Params) -> Option<f64> {
     (free_vars(e, params).is_empty() && !random(e)).then(|| constant(e, params).unwrap_or(f64::NAN))
+}
+
+/// 極限の中身が、項の数が番号 `var` と増える乱数の和の、確率・平均・分散か
+pub(crate) fn growing_sum(var: &str, body: &Expr) -> bool {
+    let found = Cell::new(false);
+    let _ = body.rewrite(&|e| {
+        if let Expr::Op { op, args } = e {
+            if matches!(op.as_str(), "prob" | "mean" | "var") {
+                args.iter().for_each(|a| {
+                    let _ = a.rewrite(&|x| {
+                        let claims = &current_defs().views;
+                        found.set(found.get() || matches!(x, Expr::Binder { op, args, body, .. } if op == "sum" && args.get(1).is_some_and(|n| n.uses_var(var)) && {
+                            let hit = Cell::new(false);
+                            let _ = body.rewrite(&|y| {
+                                hit.set(hit.get() || matches!(y, Expr::Index { name, .. } if random_claim(claims, name)));
+                                None
+                            });
+                            hit.get()
+                        }));
+                        None
+                    });
+                });
+            }
+        }
+        None
+    });
+    found.get()
 }
 
 /// 中身を「標本の全部」で展開する（中の P・E は数にする）
@@ -1334,6 +1388,14 @@ fn rank_curve(event: &Expr, params: &Params) -> Result<Option<Expr>, String> {
     if columns[0].iter().any(|v| v.is_nan()) {
         return Ok(None);
     }
+    // 続いた値の乱数 2 つの量（和・積・最大）は、2 重積分の累積の表
+    let mut sorted: Vec<f64> = columns[0].iter().step_by(4).copied().filter(|v| v.is_finite()).collect();
+    sorted.sort_by(f64::total_cmp);
+    if let Some(node) = pairs::law(&total, &sorted, params) {
+        crate::expand::add_note("標本でなく、密度の積分から求めた曲線です（点の間はなめらかにつないでいます）");
+        let edge = Expr::Neg(Box::new(l.rest));
+        return Ok(Some(sub(num(1.0), cdf(&node, edge, !*strict).ok_or("内部エラー: 分布の表")?)));
+    }
     let id = table_of(&timing::digest(&[&"sorted", &done, &print_of(&[&total], params)]), || {
         let mut s = columns[0].clone();
         s.sort_by(f64::total_cmp);
@@ -1595,6 +1657,7 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
     }
     match &*table(a as u64)? {
         Table::Density(d, _) => Some((d.mean, d.var)),
+        Table::Curve(c) if c.mean.is_finite() => Some((c.mean, c.var)),
         Table::Values(v, _) => {
             let v = std::slice::from_ref(v);
             Some((statistic(Statistic::Mean, v), statistic(Statistic::Var, v)))
@@ -2975,7 +3038,12 @@ fn distribution(row: &Row, what: &str, e: &Expr, notes: &[String], law: bool) ->
     };
     let (atoms, whole) = atoms(&sorted, even.is_some());
     let times = steps(raw.len(), 24, 20);
-    let node = if law { Some(&parts[0]) } else { None };
+    // 続いた値の乱数 2 つの量なら、2 重積分の密度の線（文書 36 の RG9）
+    let made = if law || !atoms.is_empty() || row.coarse { None } else { pairs::law(&parts[0], &sorted, row.params) };
+    if let Some((m, v)) = made.as_ref().and_then(moments).and_then(|(m, v)| Some((constant(&m, row.params)?, constant(&v, row.params)?))) {
+        s.note(format!("密度の線は、標本でなく 2 重積分から（平均 {}、分散 {}）", short(m), short(v)));
+    }
+    let node = if law { Some(&parts[0]) } else { made.as_ref() };
     let asked = super::spread::asked(row.settings).filter(|a| *a != super::spread::Show::Bars);
     let item = |name: String| super::spread::Item { name, values: raw.clone(), drawn: true, node: node.cloned() };
     match show {
@@ -3236,6 +3304,7 @@ pub(super) fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(V
             let h = 1e-3 * (hi - lo) / 2.0;
             (t.cdf(x + h) - t.cdf(x - h)) / (2.0 * h)
         }
+        (None, Some(Table::Curve(c))) => c.pdf(x),
         _ => f64::NAN,
     };
     const POINTS: usize = 600;

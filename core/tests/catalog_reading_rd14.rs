@@ -198,7 +198,8 @@ fn limsup_liminf() {
     assert!(e.contains("a_n の定義がありません"), "{e}");
 }
 
-/// 漸近等価 f ∼ g（x → a）（D23）: lim f/g = 1 か。π(x) は π·x と読む（306 はこの読みでは偽）
+/// 漸近等価 f ∼ g（x → a）（D23）: lim f/g = 1 か。x → ∞ の主張の π(x) は素数の個数（文書 36 の RG9。前は π·x と読んで偽と答えていた）、
+/// 引数が x そのものでない π(x + 1) は π·(x + 1)
 #[test]
 fn asymptotic_equivalence() {
     let k = is_true("@asymp(x,∞,(((x^(2)+1)/(x))),(x))", "");
@@ -206,7 +207,9 @@ fn asymptotic_equivalence() {
     is_true("@asymp(x,0,(sin x),(x))", "");
     let k = is_false("@asymp(x,∞,(x^(2)),(x))", "");
     assert!(k.contains("+∞"), "{k}");
-    let k = is_false("@asymp(x,∞,(pi (x)),(((x)/(ln x))))", "");
+    let k = is_true("@asymp(x,∞,(pi (x)),(((x)/(ln x))))", "");
+    assert!(k.contains("素数定理"), "{k}");
+    let k = is_true("@asymp(x,∞,(pi (x+1)),(pi x))", "");
     assert!(k.contains("π·x"), "{k}");
 }
 

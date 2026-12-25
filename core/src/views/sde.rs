@@ -230,7 +230,9 @@ fn held(c: &Claim) -> Option<&Raw> {
 /// ブラウン運動の宣言の行 `W∼{Brown}`・`W_(t)∼{Wiener}`・`W,B∼{Brown}` の名前（ほかの行なら `None`）
 pub(super) fn wieners(line: &str) -> Option<Vec<String>> {
     let (left, right) = line.split_once('∼')?;
-    if !matches!(right.trim().trim_matches(['{', '}']), "Brown" | "Brownian" | "Wiener" | "BM") {
+    // 相関のある 2 つの宣言を直した行（文書 36 の RG9）
+    let pair = super::stochastic::correlated::canonical(line).is_some();
+    if !pair && !matches!(right.trim().trim_matches(['{', '}']), "Brown" | "Brownian" | "Wiener" | "BM") {
         return None;
     }
     let names: Vec<String> = split_args(left)?.iter().map(|a| super::unwritten(a.text.trim().trim_end_matches("_(t)"))).collect();
@@ -1060,7 +1062,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         OWN.with(|o| *o.borrow_mut() = None);
         return out.map(Shaped::Scene);
     }
-    if !row.source.contains("_(t)") || !defs.views.iter().any(is_process) {
+    if !row.source.contains("_(t)") || !defs.views.iter().any(|c| is_process(c) || super::arrivals::is_counting(c)) {
         // 名前がスライダーと同じ方程式の行
         if row.source.starts_with('d') && read(row.source, &|_| false).is_some_and(|r| row.params.contains_key(&r.name)) {
             return Err("過程の名前と同じ名前のスライダーがあります。スライダーの行を消すか、別の文字にしてください".into());
@@ -1072,11 +1074,47 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 宣言の行 `W∼{Brown}`
 fn wiener_scene(row: &Row, own: &Claim) -> Result<Scene, String> {
+    if let Some(pair) = super::stochastic::correlated::canonical(&own.line) {
+        return pair_scene(row, &pair);
+    }
     let at = |n: &String| Expr::Index { name: n.clone(), index: Box::new(Expr::Var("t".into())) };
     let parts = own.names.iter().take(3).map(|n| random::all(|| crate::expand::expand(&at(n), row.params))).collect::<Result<Vec<_>, _>>()?;
     let names = own.names.iter().map(|n| format!("{}_t", crate::expand::screen_name(n))).collect::<Vec<_>>().join("・");
     let mut s = drawn(row, &parts, 0, &format!("ブラウン運動 {names} の道"), false)?;
     s.note("0 から始まり、増え W_t − W_s は平均 0・分散 t − s の正規分布（重ならない時間の増えは独立）");
+    let seed = row.settings.number("seed", 1.0).abs().floor();
+    s.actions.push(Action { label: "引き直す".into(), what: Act::Set("seed".into(), format!("{}", seed + 1.0)) });
+    Ok(s)
+}
+
+/// 相関のある 2 つのブラウン運動の行: 平面の道 $(W_t,B_t)$
+fn pair_scene(row: &Row, pair: &super::stochastic::correlated::Pair) -> Result<Scene, String> {
+    let e = crate::expand::expand(&crate::parser::parse_with(&pair.rho, &crate::expand::names()).map_err(|e| e.to_string())?, row.params)?;
+    let rho = random::constant(&e, row.params).ok_or_else(|| crate::eval::param_error_in(&e, &[], row.params).unwrap_or_else(|| "相関 ρ は、時刻によらない 1 つの数にしてください".into()))?;
+    if !(-1.0..=1.0).contains(&rho) {
+        return Err(format!("相関 ρ は −1 以上 1 以下にしてください（今は {}）", short(rho)));
+    }
+    let [a, b] = &pair.names;
+    let at = |n: &str| Expr::Index { name: n.into(), index: Box::new(Expr::Var("t".into())) };
+    let whole = |n: &String| current_defs().views.get(n).is_some_and(is_wiener);
+    // 2 つ目以降は、独立なブラウン運動の和（一覧の行と同じ直し方）
+    let first = random::all(|| crate::expand::expand(&at(a), row.params));
+    let parts = match (whole(a), first) {
+        (true, Ok(w)) => {
+            let other = random::all(|| crate::expand::expand(&at(&format!("{b}perp")), row.params));
+            match other {
+                Ok(z) => vec![w.clone(), add(mul(e.clone(), w), mul(Expr::Call(Func::Sqrt, vec![add(num(1.0), neg(mul(e.clone(), e.clone())))]), z))],
+                Err(_) => return Err("この相関は、ほかの相関の行と合わせて決まります".into()),
+            }
+        }
+        _ => {
+            let mut s = Scene::new(format!("ブラウン運動 {a}_t・{b}_t の相関 {}", short(rho)));
+            s.note("ほかの相関の行と合わせて、3 つ以上のブラウン運動を決めました");
+            return Ok(s);
+        }
+    };
+    let mut s = drawn(row, &parts, 0, &format!("相関 {} のブラウン運動 ({a}_t, {b}_t) の平面の道", short(rho)), false)?;
+    s.note(format!("同じ時刻の増えの相関が {0}: d{a}_t d{b}_t = {0} dt、Cov({a}_s, {b}_t) = {0}·min(s, t)。1 つずつは標準ブラウン運動", short(rho)));
     let seed = row.settings.number("seed", 1.0).abs().floor();
     s.actions.push(Action { label: "引き直す".into(), what: Act::Set("seed".into(), format!("{}", seed + 1.0)) });
     Ok(s)
@@ -1111,16 +1149,40 @@ fn equation_scene(row: &Row, own: &Claim, name: &str) -> Result<Scene, String> {
     Ok(scene)
 }
 
+/// 過程から作った過程の行 $M_t=N_t-2t$ の、左辺と右辺の文
+fn rule(l: &str) -> Option<(String, String)> {
+    let (left, right) = l.split_once('=')?;
+    let name = left.trim().strip_suffix("_(t)")?;
+    let plain = name.starts_with(|c: char| c.is_ascii_uppercase()) && name[1..].bytes().all(|b| b.is_ascii_digit());
+    (plain && right.contains("_(t)") && !right.contains(['=', '<', '>', '≤', '≥', '∈', '∼'])).then(|| (format!("{name}_(t)"), right.trim().to_string()))
+}
+
+/// 式の中の、作った過程 $M_t$ を、その右辺の式に
+pub(super) fn made(source: &str, lines: &[&str]) -> String {
+    let mut out = source.to_string();
+    let rules: Vec<(String, String)> = lines.iter().filter_map(|l| rule(l)).collect();
+    // 作った過程から作った過程も。自分自身を使う定義で終わらなくならないように、行の数まで
+    for _ in 0..rules.len() {
+        let Some((name, right)) = rules.iter().find(|r| out.contains(&r.0) && !r.1.contains(&r.0)) else { break };
+        out = out.replace(name, &format!("({right})"));
+        if out.len() > 10_000 {
+            return source.to_string();
+        }
+    }
+    out
+}
+
 /// 過程だけの式の行 $X_t^2$・$(X_t,Y_t)$・$W_t$（ほかの座標や関係のある行なら `None`）
 fn process(row: &Row) -> Result<Option<Scene>, String> {
     let defs = current_defs();
-    let Ok(chains) = crate::parser::parse_system_with(row.source, &crate::expand::names()) else { return Ok(None) };
+    let source = made(&rule(row.source).map_or(row.source.to_string(), |r| r.1), &defs.views.lines());
+    let Ok(chains) = crate::parser::parse_system_with(&source, &crate::expand::names()) else { return Ok(None) };
     let [chain] = chains.as_slice() else { return Ok(None) };
     let ([], [e]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return Ok(None) };
     let mut names = Vec::new();
     random::walk(e, &mut |n| {
         if let Expr::Index { name, index } = n {
-            if **index == Expr::Var("t".into()) && defs.views.get(name).is_some_and(is_process) {
+            if **index == Expr::Var("t".into()) && defs.views.get(name).is_some_and(|c| is_process(c) || super::arrivals::is_counting(c)) {
                 names.push(name.clone());
             }
         }
@@ -1142,6 +1204,10 @@ fn process(row: &Row) -> Result<Option<Scene>, String> {
     }
     let (mut from, mut still) = (i64::MIN, true);
     for n in &names {
+        if defs.views.get(n).is_some_and(super::arrivals::is_counting) {
+            (from, still) = (from.max(0), false);
+            continue;
+        }
         let (_, _, start, s) = paths(n, row.params)?;
         from = from.max(start);
         still &= s.still(row.params);

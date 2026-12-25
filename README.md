@@ -1728,6 +1728,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 媒介変数 `\oint_{\{e^{it}\mid 0\le t\le 2\pi\}}`（点が複素数の式 1 つの集合）
     - 線分 `\int_{0}^{1+i}`・`\int_{[0,1+i]}`（端が複素数）、折れ線 `\int_{0\to1\to1+i}`・`\int_{[0,1,1+i]}`
     - 名前 `\oint_{\gamma}`: 別の行の定義 `\gamma(t)=2e^{it}` を $0 \le t \le 2\pi$ で使う（範囲を変えるなら、式の下の「γ =」の欄に `\{\gamma(t)\mid 0\le t\le 1\}`）
+    - 積分の文字は $z$ でなくてもよい（$\oint_{|w|=1}\frac{dw}{w}$・$\oint_{|\zeta|=2}\frac{e^\zeta}{\zeta-1}d\zeta$・折れ線）。中身に別の $z$ があるもの（コーシーの積分公式の $\frac{f(w)}{w-z}$）はまだ読めない
     - 弧長 `|dz|`（`\oint_{|z|=1}\left|dz\right|` は円周 $2\pi$）。分子に `dz` を書いた `\frac{dz}{z}` も読める
 
     $\bar z$・$\operatorname{Re} z$・$|z|$ もそのまま経路の点に置き換わる（$\oint_{|z|=1}\bar z\,dz = 2\pi i$）。式の下の分類は「複素積分」と経路（「円 |z| = 1（反時計回り）」）。
@@ -3183,6 +3184,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 漸近等価: 行の後ろに `(x\to a)` を付けた `\frac{x^2+1}{x}\sim x\quad(x\to\infty)` は $\lim_{x\to a} f/g = 1$ の主張（説明に「f/g → 1.000」、偽なら極限）。
     付いていない `x\sim y` は今までどおり関係（変数が $n$ だけの `n!\sim\sqrt{2\pi n}(\frac ne)^n` は、関係 $\sim$ を決めていなければ $n\to\infty$ と読む）。
     $\pi(x)$ は $\pi \cdot x$ と読み、説明にそう書く（素数の個数は $\pi_{\mathbb P}(x)$）
+  - **数論の和と関数の漸近**（文書 36 の RG9。`core/src/views/landau/theorems.rs`）: $\pi(x)\sim\frac x{\ln x}$・$\sum_{n\le x}\varphi(n)=\frac3{\pi^2}x^2+O(x\ln x)$・$\varphi(n)=O(n)$ は、数の近さでなく、
+    証明された定理の主な項と誤差から判定し、使った定理を書く。定理の誤差より細かい主張（$\pi(x)=\operatorname{li}(x)+O(\sqrt x\ln x)$ など）は「決められません」
+  - **整数の文字の等式** $\gcd(n,12)=n$ は、成り立つ整数を全部答える。$\forall n\in\mathbb N,\ \gcd(n,n+1)=1$ のような文は、互除法と余りの周期で証明する
   - **$O$・$o$・$\Theta$・$\ll$**（文書 36 の RG3。`core/src/views/landau.rs`）: `\sin x=x-\frac{x^3}6+O(x^5)\ (x\to0)`・`\ln x=o(x^{0.1})\ (x\to\infty)`・`f(x)=\Theta(x^2)\ (x\to\infty)`。
     比 $\frac{f-h}g$ の極限を厳密の道で決め、真・偽と極限の値を出す。極限が無い比は、$\sin$・$\cos$ などの幅で囲めれば $O$ は真（$x\sin x=O(x)$）、振れ幅がいくらでも大きくなれば偽（$x^2\sin x=O(x)$）。
     決まらなければ「決められません」（標本の値だけで真とは言わない）。右辺の記号は 1 つだけで、$\in O(g)$・$\mathcal O$・前の因子 $x\,O(x)$ もよい。$\ll$ は $O$ と同じ意味
@@ -4455,6 +4459,11 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - **座標や番号のある行**（$y = \sum_{k=1}^{20} \frac{X_k}{k}\sin(kx)$・$a_n = \frac1n\sum_{k=1}^{n} X_k$・$y = X_{\operatorname{round}(x)}$）は、標本 1 本の値で今までどおり描く。⚙「何本目の標本か」「重ねる本数」
 - **確率・平均・分散**: $P(X \le 1)$・$P(U^2 + V^2 \le 1)$・条件つき $P(X \le 1 \mid Y > 0)$・$\mathbb{E}[X]$（$E[X]$ も）・$\mathbb{V}[X]$。独立な乱数の 1 次の条件・1 次式なら正確な値、ほかは標本からの値に ±（標準誤差の 2 倍）を添える。
   $x$ を入れれば曲線（$y = P(Y > x)$・$y = \mathbb{E}[\cos(xX)]$）
+- **続いた値の乱数 2 つの量**（`core/src/views/random/pairs.rs`）: $P(X + Y < 1)$・$P(XY < \frac14)$・$E[\max(X, Y)]$・$E[Z^2 \mid Z^2 + W^2 < 1]$ は、標本でなく 2 重積分から（行に「密度の積分から」と書く）。
+  $X + Y$・$XY$・$\max(X, Y)$ の分布の行には、同じ計算で求めた密度の線が付く。乱数が 3 つ以上・求めた値が標本と合わないときは標本から
+- **端が座標の条件** $y = E[Z \mid Z > x]$・$y = \operatorname{Var}(X \mid X < x)$ は、切り取った積率の式の曲線
+- **不等式の行** $P(X \ge 3) \le \frac{E[X]}{3}$・$P(\lvert X - E[X]\rvert \ge 2) \le \frac{\operatorname{Var}(X)}{4}$・$e^{E[X]} \le E[e^X]$: 両辺の値を棒で並べて真か偽を言う。片方でも標本からの値なら、真とは言わない
+- **大数の法則と中心極限定理**: $\frac1n\sum_{k=1}^n X_k \xrightarrow{P} \frac12$・$\xrightarrow{d} N(0, 1)$・$\lim_{n\to\infty} P(\dots)$。真偽は「分布の極限では」（平均と分散から定理で）、絵の道は「標本では」と分けて書く
 - **分散・標準偏差・共分散・相関**: $\operatorname{Var}(X)$・$V(X)$・$\sigma(X)$・$\operatorname{Cov}(X, Y)$・$\rho(X, Y)$（$\operatorname{Corr}$ も）、平均は $E(X)$ とも書ける。$V$・$\sigma$・$\rho$・$E$ を自分で決めていれば、そちらが勝つ。
   1 次式は分布の式から、離散の量は値の組の和、続いた値の乱数 1 つの量は密度の積分で求め、どれもできないときだけ標本から（± つき）。$\frac{35}{12}$ のような分数や $\sqrt{\frac2\pi}$ の形で出せるときは、行の右下に出る。
   両辺が値の行 $\operatorname{Var}(X) = E[X^2] - E[X]^2$ は、両辺の値を並べて同じかを言う（標本の値が入るときは決めない）
@@ -4504,6 +4513,16 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - **∞ までの積分と分布**: $\int_0^\infty e^{-t}\,dW_t$ の行は「正規分布 $N(0,\frac12)$」と答え、密度の曲線を描く。$\int_0^\infty e^{-t}\,dW_t\sim N(0,\frac12)$ は、平均と分散を式で比べる。
   $\int_0^1W_t\,dW_t\sim N(0,\frac12)$ は偽（分散は合うが、4 次のモーメントが違う）。2 乗が積分できない $\int_0^\infty1\,dW_t$ は断る
 - 1 本の道の値は刻み $\frac1{128}$ の計算（宣言の行の ⚙ で細かくできる）。時刻どうしの積の入った中身（$\int_0^t (t - s)\,dW_s$）・$\sum\lvert\Delta W\rvert$ のようななめらかでない和は断る
+- **相関のあるブラウン運動**: 行 $dW_t\,dB_t = 0.5\,dt$ か $(W, B) \sim \operatorname{Brown}(0.5)$。$B_t = \rho W_t + \sqrt{1 - \rho^2}\,B^\perp_t$ として、道・確率微分方程式・$[W, B]_t$・$\operatorname{Cov}(W_1, B_3) = \rho$ を同じ決まりで出す（3 つ以上は行を並べる）。
+  $W, B \sim \operatorname{Brown}$ と 1 行で並べたときは独立と決まるので、$dW_t\,dB_t = 0.5\,dt$ は偽の等式
+
+#### ポアソン過程
+
+行 $N \sim \operatorname{PP}(\lambda)$（$\operatorname{PoissonProcess}$・$N_t \sim \operatorname{Poisson}(\lambda t)$ も）で、1 ずつ跳ぶ階段の道を描く（`core/src/views/arrivals.rs`）。跳びの間は独立な $\operatorname{Exp}(\lambda)$。
+
+- $\lambda$ を動かしても引き直さず、同じ道の跳びが詰まる・広がる。$N_t - 2t$・$(N_t, W_t)$ の行も描ける
+- $E[N_3]$・$P(N_1 = 0)$・$\operatorname{Cov}(N_1, N_3) = \lambda$・$E[N_1 \mid N_3 = 4] = \frac43$ は、重ならない時間の増えが独立なことからの正確な値。$y = \operatorname{Cov}(N_x, N_1)$ は曲線
+- 率が時刻で変わるもの（$\operatorname{Poisson}(t^2)$）・跳びの大きさが 1 でないもの・$\int f\,dN$ は、まだ無い
 
 #### 分布の見せ方と分位
 
@@ -5441,6 +5460,8 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - 整数の値（割り切り・$\in\mathbb N$・$\in\mathbb Z$ のある条件。$d\mid a\land d\mid b\land\forall e\in\mathbb N(e\mid a\land e\mid b\Rightarrow e\le d)$ は最大公約数）は、渡した値ごとに、条件から出る範囲の整数を全部調べる
 - 集合・点・行列も渡せる。$\forall x\in A(x\le m)\land\forall u(\forall x\in A(x\le u)\Rightarrow m\le u)$ は上限、$AB=I\land BA=I$ は逆行列。渡した値ごとに条件を解き、ちょうど 1 つのときだけ値にする
   （点・行列の成分は分数に決まるものだけ。座標の動く点は渡せない）
+- **逆関数と微分**: $g^{-1}(3)$・$g(g^{-1}(x))$・$(f^{-1})'(2)$ は、条件 $f(y) = x$ で決まる写像として読む（ふつうの定義の関数でも）。$g'(10)$ は陰関数の微分。値が無い・2 つある所では、選ばずに断る。
+  $\forall x\,\forall y\,(x < y \Rightarrow g(x) < g(y))$ は、導関数の符号から決める
 
 #### 性質だけで決める写像
 
@@ -5609,7 +5630,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - **偏微分の文**（`core/src/views/partials.rs`）: $u(x,t)=\dots$ を決めた後の $u_t=u_{xx}$・$u_{tt}=c^2u_{xx}$・$\Delta u=0$・$u_x=v_y,\ u_y=-v_x$ は、恒等式なら真、違えば偽と、外れる点。
   スライダーの今の値でだけ成り立つときは、そう書く。引数が座標だけの $f_x=f_y$・$\Delta f=0$ は、成り立つ点の図のまま、「恒等式としては偽」と外れる点を添える（$f_x=0$ だけなら図だけ）。$u$ を決めていなければ「$u$ の式を決めてください」
   （時間の式 $u_t=\dots$ は、今までどおり時間発展の行）
-- **端 2 つの条件の行**: $-u''=1,\ u(0)=0,\ u(1)=0$。未知関数の名前は $y$ でなくてよい（スライダー・決めた名前・座標を除く）。$(pu')'$・$-((1+x)u')'$ の形も、積の微分に開いて解く。
+- **端 2 つの条件の行**: $-u''=1,\ u(0)=0,\ u(1)=0$。未知関数の名前は $y$ でなくてよい（スライダー・決めた名前・座標を除く）。$(pu')'$・$-((1+x)u')'$ の形も、積の微分に開いて解く。$(pu')'=f$ のように $u$ の項が無ければ、$v=u'$ の 1 階線形に下げて厳密な解も出す（$((1+x)u')'=1$ → $x-\frac{\ln(1+x)}{\ln2}$）。条件の点の間で $p=0$ になる所があれば、特殊解は言わない。
   解が 1 つ・無数・無いのどれかは、$y$ の行と同じに書く
 - 正しさは `core/tests/vector_calculus.rs`・`web/src/lib/latexVectorCalculus.test.ts`
 

@@ -523,3 +523,18 @@ fn coordinates_given_by_a_parameter_are_a_curve() {
     // 座標を使う連立は、今までどおり
     assert!(kind(&["(x,y)=(1,x^(2))"]).starts_with("連立方程式"));
 }
+
+/// ∇f がとても小さいだけの遠い所を、未定乗数の点と言わない（e^(xy) と x³ + y³ = 16 の本当の点は (2, 2) だけ: y³ = x³）。∇f = 0 の点は数える
+#[test]
+fn tiny_gradients_are_not_critical() {
+    let kind = |rows: &[&str]| {
+        let mut own = [rows[rows.len() - 1].to_string()];
+        let _d = graph_core::generic::install(&rows.join("\n"), &mut own, &graph_core::eval::Params::new()).unwrap();
+        graph_core::views::look(&own[0], &graph_core::eval::Params::new(), &graph_core::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").unwrap().kind
+    };
+    let k = kind(&["f(x,y)=e^(xy)", "g(x,y)=x^(3)+y^(3)-16", "@grad f= {lambda} @grad g, g=0"]);
+    assert!(k.contains("1 点見つけました") && k.contains("(2, 2)"), "{k}");
+    // f = cos(x − 1) + y²: ∇f = (−sin(x − 1), 2y) は条件 y = 0 の上の (1, 0) で 0
+    let k = kind(&["f(x,y)=cos(x-1)+y^(2)", "g(x,y)=y", "@grad f= {lambda} @grad g, g=0"]);
+    assert!(k.contains("(1, 0) で λ = 0"), "{k}");
+}

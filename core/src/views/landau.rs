@@ -8,7 +8,7 @@
 //! 1. 厳密の道の極限（[`exact_limit`]）。両側で決まらなければ片側ずつ
 //! 2. 極限の無い比は、有界な因子（$\sin$・$\cos$ など）の値の範囲と、残りの極限から囲む（[`Judge::spread`]）。囲めれば $O$ は真
 //! 3. 有界でない・0 に近づかないことは、振動する因子が 1 つだけで、残りの極限が ∞ か 0 でない数のときだけ言う（[`Judge::swing`]）。
-//!    番号 $n$ の列では、$\sin n\pi$ のように振動が消えることがあるので言わない
+//!    番号 $n$ の列では、中身が $\frac pqn+r$ のとき（[`spreads_out`]）だけ。$\sin n\pi$ のように振動が消えることがあるため
 //!
 //! どれでも決まらなければ「決められません」。$O(g)$ の前の係数・因子は中に入れる（$x\,O(x)=O(x^2)$）。
 //! 名前 $O$・$o$・$\Theta$ を自分で決めた行・スライダーがあれば、そちら（この機能は何もしない）。
@@ -22,6 +22,8 @@ use crate::limit::number_text;
 use crate::parser::{BinOp, Expr};
 use crate::scene::{InputPoint, Label, Layer, Role, Scene, Write, BREAK, P3};
 use crate::views::{Claim, Known, Row, Shaped};
+
+pub(crate) mod theorems;
 
 /// 向きの印
 const TOWARD: &str = "@toward(";
@@ -104,9 +106,9 @@ fn mentions(text: &str) -> bool {
     })
 }
 
-/// 論理や集合の記号のある行は、この機能の行でない
+/// 論理や集合の記号のある行は、この機能の行でない（和の範囲 `@sumset(p; p<=x)` の括弧の中は別）
 fn plain(text: &str) -> bool {
-    !text.contains(|c| "⇔⇒∧∨¬∀∃∈⦃∣≠<>≤≥;,".contains(c)) && !text.contains("@forall") && !text.contains("@exists")
+    outside(text, &|c| "⇔⇒∧∨¬∀∃∈⦃∣≠<>≤≥;,".contains(c)).is_empty() && !text.contains(['⦃', '⇔', '⇒']) && !text.contains("@forall") && !text.contains("@exists")
 }
 
 /// 向きの無い `f=O(g)` の形の行か（記号の名前を、ほかの行もスライダーも決めていないとき）
@@ -194,6 +196,51 @@ fn split_right(right: &Expr) -> Option<(Sign, Option<Expr>, Expr)> {
     Some((sign, h, product(fs)))
 }
 
+/// 漸近の主張の中の $\pi(x)$（$x\to\infty$ の x そのもの）を、素数の個数の関数に（文書 36 の RG9）。ほかの行の $\pi(x)$ は、今までどおり
+/// $\pi\cdot x$（文書 21 の D23）。向き `toward` が無ければ、∼ の行の 1 文字の引数
+pub(crate) fn counting_text(text: &str, var: Option<&str>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(k) = rest.find("pi") {
+        let before = rest[..k].chars().next_back();
+        let (head, tail) = (&rest[..k], &rest[k + 2..]);
+        let after = tail.trim_start();
+        let name = after.strip_prefix('(').and_then(|t| t.split_once(')')).map(|(v, _)| v.trim());
+        let hit = !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '{')
+            && name.is_some_and(|v| var.map_or(v.chars().count() == 1 && v.starts_with(char::is_alphabetic), |w| w == v));
+        out.push_str(head);
+        out.push_str(if hit { " primepi" } else { "pi" });
+        rest = tail;
+    }
+    out.push_str(rest);
+    if out.contains(" primepi") && !text.contains("primepi") {
+        crate::ellipsis::record_note(r"\pi(x)\ \text{を素数の個数の関数 }\pi_{\mathbb P}(x)\text{ と読みました（}x\to\infty\text{ の主張なので）}".into());
+    }
+    out
+}
+
+fn counting(text: &str, toward: Option<&Toward>) -> String {
+    match toward {
+        Some(t) if t.target.infinity_sign() != Some(1) => text.to_string(),
+        t => counting_text(text, t.map(|t| t.var.as_str())),
+    }
+}
+
+/// 左辺が、素数の個数か、範囲に変数 `v` の入る和か
+fn counts(left: &str, v: &str) -> bool {
+    (left.contains("primepi") || left.contains("@sumset(") || counting_text(left, Some(v)).contains("primepi")) && left.contains(v)
+}
+
+/// $f\sim g$ の主張を、証明された定理から（`claim/limits.rs` の `@asymp` の行が、数値の極限の前に聞く）。
+/// 数論の関数が無ければ `None`。真偽と文、決められなければ文だけ
+pub(crate) fn equivalent(var: &str, target: &Expr, f: &Expr, g: &Expr, params: &Params) -> Option<Result<(bool, String), String>> {
+    let toward = Toward { var: var.into(), target: target.clone(), side: 0, implied: false };
+    Some(match theorems::judge(Sign::Same, &crate::diff::div(f.clone(), g.clone()), &toward, params)? {
+        Some(t) => Ok((t.answer.0, format!("{}。{}", t.answer.1.text().replacen("比", "f/g", 1), t.why))),
+        None => Err("比の極限が、知られた定理の主な項からは決まりません".into()),
+    })
+}
+
 /// 行を読む。この機能の行でなければ None
 fn read(row: &Row) -> Result<Option<Claimed>, String> {
     let text = row.source;
@@ -211,16 +258,18 @@ fn read(row: &Row) -> Result<Option<Claimed>, String> {
             }
             let cuts = outside(text, &|c| c == '∼' || c == '=');
             let [(i, '∼')] = cuts.as_slice() else { return Ok(None) };
-            let (Ok(f), Ok(g)) = (parse(&text[..*i]), parse(&text[i + '∼'.len_utf8()..])) else { return Ok(None) };
+            let (Ok(f), Ok(g)) = (parse(&counting(&text[..*i], None)), parse(&counting(&text[i + '∼'.len_utf8()..], None))) else { return Ok(None) };
             // 番号の列のときだけ引き受ける。ほかは、関係の定義が無いという今までの誤り
             return Ok(match free(&[&f, &g], row) {
                 Ok(vars) if vars == ["n"] => Some(Claimed { sign: Sign::Same, f, h: None, g, toward: endless() }),
+                // 素数の個数・範囲に x の入る和は、大きい x の話
+                Ok(vars) if vars.len() == 1 && counts(&text[..*i], &vars[0]) => Some(Claimed { sign: Sign::Same, f, h: None, g, toward: Toward { var: vars[0].clone(), ..endless() } }),
                 _ => None,
             });
         }
     };
     let (sign, f, h, g) = if let Some(rest) = body.strip_prefix(LESS) {
-        let inner = rest.trim_end().strip_suffix(')').ok_or("内部エラー: ≪ の形")?;
+        let inner = &counting(rest.trim_end().strip_suffix(')').ok_or("内部エラー: ≪ の形")?, toward.as_ref());
         let cuts = outside(inner, &|c| c == ',');
         let [(i, _)] = cuts.as_slice() else { return Err("≪ の左右に式を 1 つずつ書いてください".into()) };
         (Sign::Less, parse(&inner[..*i])?, None, parse(&inner[i + 1..])?)
@@ -228,6 +277,7 @@ fn read(row: &Row) -> Result<Option<Claimed>, String> {
         if let Some(n) = NAMES.iter().find(|n| own(n)) {
             return Err(format!("{n} はほかの行で決めた名前なので、漸近の記号と読めません（その行の名前を変えてください）"));
         }
+        let body = &counting(body, toward.as_ref());
         let cuts = outside(body, &|c| c == '=');
         let [(i, _)] = cuts.as_slice() else { return Err(SHAPE.into()) };
         let (f, right) = (parse(&body[..*i])?, parse(&body[i + 1..])?);
@@ -298,8 +348,26 @@ fn undefined_function(f: &Expr, row: &Row) -> Result<(), String> {
     Ok(())
 }
 
+/// 上の端に番号 $n$ の入る和 $\sum_{k=1}^{n}$ のある式に、書いてある変数。ほかの式は `None`
+fn written(es: &[&Expr], row: &Row) -> Option<Vec<String>> {
+    let summed = std::cell::Cell::new(false);
+    for e in es {
+        let _ = e.rewrite(&|x| {
+            summed.set(summed.get() || matches!(x, Expr::Binder { op, args, .. } if op == "sum" && args.get(1).is_some_and(|b| b.uses_var("n"))));
+            None
+        });
+    }
+    let mut out = Vec::new();
+    es.iter().for_each(|e| e.collect_vars(&mut out));
+    out.retain(|n| !row.params.contains_key(n) && es.iter().any(|e| e.uses_var(n)));
+    (summed.get() && out == ["n"]).then_some(out)
+}
+
 /// 展開した式に残る変数（スライダーでない名前）
 fn free(es: &[&Expr], row: &Row) -> Result<Vec<String>, String> {
+    if let Some(vars) = written(es, row) {
+        return Ok(vars);
+    }
     let mut out = Vec::new();
     for e in es {
         crate::expand::expand(e, row.params)?.collect_vars(&mut out);
@@ -424,9 +492,6 @@ impl Judge<'_> {
     /// 和の形の比の、振動する項の残りの大きさ: 項のうち 1 つだけが、1 種類の $\sin u$・$\cos u$（$u\to\pm\infty$）に、極限のある残り R を掛けたもので、
     /// ほかの項には極限があるとき、$\lvert R\rvert$ の極限（∞ も）。そのとき比は $c\pm R$ の近くを限りなく行き来する
     fn swing(&self, parts: &[Expr], side: i8) -> Option<f64> {
-        if self.sequence {
-            return None;
-        }
         let mut found = None;
         for t in parts {
             if matches!(self.limit(t, side), Limit::Value(_)) {
@@ -438,6 +503,9 @@ impl Judge<'_> {
             let (waves, rest): (Vec<_>, Vec<_>) = fs.into_iter().partition(|(f, under)| !under && wave(f));
             let (first, _) = waves.first()?;
             let Expr::Call(_, arg) = first else { return None };
+            if self.sequence && !spreads_out(&arg[0]) {
+                return None;
+            }
             if found.is_some() || waves.iter().any(|(f, _)| f != first) || !smooth(&arg[0]) || !matches!(self.limit(&arg[0], side), Limit::Infinite(_)) {
                 return None;
             }
@@ -521,6 +589,59 @@ impl Judge<'_> {
     }
 }
 
+/// 番号の式の $\sin(k\pi n)$・$\tan(k\pi n)$（k は整数）は 0、$\cos(2k\pi n)$ は 1
+fn half_turns(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Call(f @ (Func::Sin | Func::Tan | Func::Cos), a) = x else { return None };
+        let mut fs = Vec::new();
+        factors(a.first()?, false, &mut fs);
+        let (mut turns, mut index, mut k) = (0, 0, 1.0);
+        for (f, under) in fs {
+            match f {
+                Expr::Const(crate::parser::Constant::Pi) if !under => turns += 1,
+                Expr::Var(v) if v == "n" && !under => index += 1,
+                Expr::Num(v) if v.fract() == 0.0 && !under => k *= v,
+                _ => return None,
+            }
+        }
+        if turns != 1 || index == 0 || !(k.abs() < 1e15) {
+            return None;
+        }
+        match f {
+            Func::Cos if k % 2.0 == 0.0 => Some(Expr::Num(1.0)),
+            Func::Cos => None,
+            _ => Some(Expr::Num(0.0)),
+        }
+    })
+}
+
+/// 角 $an+b$（a, b は数で、a は 0 でない）か。a は 2 進の小数なので有理数で、π の有理数倍でないから、番号 n を動かすと
+/// 角（$2\pi$ で割った余り）はどの向きの近くにも限りなく戻る（ワイルの一様分布）
+fn spreads_out(arg: &Expr) -> bool {
+    let mut parts = Vec::new();
+    terms(arg, false, &mut parts);
+    let mut slope = 0.0;
+    for (t, minus) in &parts {
+        let mut fs = Vec::new();
+        factors(t, false, &mut fs);
+        let (mut index, mut k) = (0, 1.0);
+        for (f, under) in fs {
+            match f {
+                Expr::Num(v) if v != 0.0 => k = if under { k / v } else { k * v },
+                Expr::Var(v) if v == "n" && !under => index += 1,
+                _ => return false,
+            }
+        }
+        if index > 1 {
+            return false;
+        }
+        if index == 1 {
+            slope += if *minus { -k } else { k };
+        }
+    }
+    slope != 0.0
+}
+
 /// 続いている式か（跳ぶ関数・場合分けの無い式）。中身が連続なら、±∞ へ行く間にどんな位相も通る
 fn smooth(e: &Expr) -> bool {
     let ok = std::cell::Cell::new(true);
@@ -573,6 +694,10 @@ enum Ratio {
     Swings,
     /// 何度も 0 に戻る
     Returns,
+    /// 有界（幅は分からない）
+    Bounded,
+    /// 主な項の比はこの値に近づき、誤差の項の比は有界
+    Near(f64),
 }
 
 impl Ratio {
@@ -592,6 +717,8 @@ impl Ratio {
             Ratio::Between(lo, hi) => format!("比は {} 以上 {} 以下に収まる（端は、いくらでも小さい幅を足して）", number_text(tidy(*lo)), number_text(tidy(*hi))),
             Ratio::Unbounded => "比の振れ幅がいくらでも大きくなる".into(),
             Ratio::Swings => "比が振動して、極限がない".into(),
+            Ratio::Bounded => "比は有界".into(),
+            Ratio::Near(v) => format!("主な項の比 → {}、誤差の項の比は有界", crate::claim::landau_value(*v)),
             Ratio::Returns => "比が何度も 0 に戻るので、下から押さえられない".into(),
         }
     }
@@ -604,14 +731,25 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if super::measure::relates(text, row.params) {
         return Ok(Shaped::No);
     }
+    if text.starts_with("@lim(") && text.contains("pi (") {
+        if let Some((v, _)) = text["@lim(".len()..].split_once(',').filter(|(_, rest)| rest.trim_start().starts_with('∞')) {
+            if text.contains(&format!("pi ({})", v.trim())) && !text.contains("primepi (") {
+                crate::ellipsis::record_note(r"\pi(x)\ \text{を}\ \pi\cdot x\ \text{と読みました。素数の個数の関数は }\pi_{\mathbb P}(x)\text{ と書きます}".into());
+            }
+        }
+    }
     if !(text.starts_with(TOWARD) || text.starts_with(LESS) || text.contains('∼') || mentions(text)) {
         return Ok(Shaped::No);
     }
     let Some(c) = read(row)? else { return Ok(Shaped::No) };
     let sequence = c.toward.var == "n" && c.toward.target.infinity_sign() == Some(1);
     let fix = |e: &Expr| -> Result<Expr, String> {
-        let e = crate::expand::expand(e, row.params)?;
-        Ok(if sequence { crate::claim::at_integers(&e) } else { e })
+        // 上の端が番号の和 Σ_{k=1}^{n} は展開できないので、書いたまま極限の道へ
+        let e = match crate::expand::expand(e, row.params) {
+            Err(_) if written(&[e], row).is_some() => e.clone(),
+            e => e?,
+        };
+        Ok(if sequence { crate::claim::at_integers(&half_turns(&e)) } else { e })
     };
     let (f, g) = (fix(&c.f)?, fix(&c.g)?);
     let h = c.h.as_ref().map(&fix).transpose()?;
@@ -629,7 +767,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let judge = Judge { toward: &c.toward, params: row.params, sequence };
     // 項ごとに割った比で決まらなければ、割る前の 1 つの分数で（打ち消し合う項）
     let one = [crate::diff::div(difference.clone(), g.clone())];
-    let found = judge.answer(c.sign, &one).or_else(|| judge.answer(c.sign, &parts));
+    let mut found = judge.answer(c.sign, &one).or_else(|| judge.answer(c.sign, &parts));
+    // 数論の和・関数は、証明された定理の主な項から
+    let mut theorem = None;
+    if found.is_none() {
+        if let Some(Some(t)) = theorems::judge(c.sign, &one[0], &c.toward, row.params) {
+            found = Some((t.answer.0, vec![(c.toward.side, t.answer.1)]));
+            theorem = Some(t.why);
+        }
+    }
     let mut kind = match &found {
         None => "真か偽か、決められません: 比の極限も、有界かどうかも分かりません".to_string(),
         Some((t, ratios)) => {
@@ -647,8 +793,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             format!("{}: {}", if *t { "成り立つ（真）" } else { "成り立たない（偽）" }, why.join("、"))
         }
     };
+    if let Some(why) = theorem {
+        kind.push_str(&format!("。{why}"));
+    }
     if c.toward.implied {
-        kind.push_str("（n → ∞ と読みました）");
+        kind.push_str(&format!("（{} → ∞ と読みました）", c.toward.var));
     }
     if c.sign == Sign::Less {
         kind.push_str("（≪ は O と同じ意味に読みました）");

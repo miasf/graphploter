@@ -16,7 +16,9 @@ mod integral;
 pub(crate) mod literal;
 pub(crate) mod many;
 pub(crate) mod matrices;
+pub(crate) mod periodic;
 pub(crate) mod regions;
+mod monotone;
 mod simplify;
 
 pub(crate) use build::{put_set, POWER_SET};
@@ -278,7 +280,20 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
-    remembered(f, params).map(|s| (s.answer, s.used))
+    // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
+    if let Some(t) = monotone::decide(f, params) {
+        let mut used = Vec::new();
+        f.collect_vars(&mut used);
+        used.retain(|v| params.contains_key(v));
+        return Some((Answer::Known(t, Vec::new()), used));
+    }
+    let found = remembered(f, params)?;
+    // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
+    let answer = match found.answer {
+        Answer::Open { .. } => periodic::decide(f, params).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+        known => known,
+    };
+    Some((answer, found.used))
 }
 
 /// 証拠の値（文書 33 の TS2）

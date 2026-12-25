@@ -34,6 +34,7 @@ use crate::functions::Func;
 use crate::parser::Expr;
 use crate::scene::{Act, Action, Scene};
 
+pub(super) mod correlated;
 mod differentials;
 mod form;
 mod limits;
@@ -82,50 +83,16 @@ pub(super) fn is_differential(l: &str) -> bool {
     l.trim_start().starts_with("d(") && l.contains("_(t)") && l.contains('=')
 }
 
-/// 相関 ρ のブラウン運動の組の宣言 `(W_(t),B_(t))∼{Brown}(rho)` の、2 つの名前と ρ の文
-fn correlated(line: &str) -> Option<([String; 2], String)> {
-    let (left, right) = line.split_once('∼')?;
-    let right = right.trim();
-    // `\mathrm{Brown}` は括弧の無い `Brown` で届く
-    let word = ["{Brown}", "{Brownian}", "{Wiener}", "{BM}", "Brownian", "Brown", "Wiener", "BM"].iter().find_map(|w| right.strip_prefix(w))?.trim();
-    let rho = word.strip_prefix('(')?.strip_suffix(')')?.trim();
-    let left = left.trim();
-    let left = left.strip_prefix('(').and_then(|l| l.strip_suffix(')')).filter(|l| l.contains(',')).unwrap_or(left);
-    let names = split_args(left)?.iter().map(|a| super::unwritten(a.text.trim().trim_end_matches("_(t)"))).collect::<Vec<_>>();
-    let fine = |n: &String| n.chars().count() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase());
-    let [a, b] = <[String; 2]>::try_from(names).ok()?;
-    (a != b && fine(&a) && fine(&b) && !rho.is_empty()).then(|| ([a, b], rho.to_string()))
-}
-
-/// 相関のある組の宣言を、教科書の作り方 $dB=\rho\,dW+\sqrt{1-\rho^2}\,dZ$（$Z$ は $W$ と独立）の 2 行に
-fn spelled_out(line: &str, all: &[String]) -> Option<[String; 2]> {
-    let ([a, b], rho) = correlated(line)?;
-    let used = |n: &str| all.iter().any(|l| crate::generic::uses(l, n) || l.contains(&format!("d{n}_(")));
-    let z = ["Z", "U", "V", "Q"].into_iter().find(|n| *n != a && *n != b && !used(n)).unwrap_or("Z");
-    Some([format!("{a}_(t),{z}_(t)∼{{Brown}}"), format!("d{b}_(t)=({rho}) d{a}_(t)+sqrt(1-({rho})^(2)) d{z}_(t),{b}_0=0")])
-}
-
 /// 式の一覧の行 `src` と、これから読む行 `rows` の書き方をそろえる。過程が 1 つも無ければ `None`
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    if src.lines().chain(rows.iter().map(String::as_str)).any(|l| correlated(l).is_some()) {
-        let all: Vec<String> = src.lines().map(String::from).chain(rows.iter().cloned()).collect();
-        // 読む行が一覧に無ければ（書いている途中）、その宣言も足す
-        let mut lines: Vec<String> = Vec::new();
-        for l in &all[..all.len() - rows.len()] {
-            match spelled_out(l, &all) {
-                Some(two) => lines.extend(two),
-                None => lines.push(l.clone()),
-            }
-        }
-        for r in rows.iter_mut() {
-            let (Some(([a, b], _)), Some(two)) = (correlated(r), spelled_out(r, &all)) else { continue };
-            two.into_iter().for_each(|l| if !lines.contains(&l) { lines.push(l) });
-            // 宣言の行の絵は、2 つの道
-            *r = format!("({a}_(t),{b}_(t))");
-        }
-        let made = lines.join("\n");
-        return open(&made, rows, params).or(Some(made));
+    // 相関のあるブラウン運動は、独立なものの式に直してから（文書 36 の RG9）
+    if let Some(src) = correlated::open(src, rows, params) {
+        return Some(opened_paths(&src, rows, params).unwrap_or(src));
     }
+    opened_paths(src, rows, params)
+}
+
+fn opened_paths(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     let own: Vec<String> = rows.to_vec();
     let lines: Vec<&str> = src.lines().chain(own.iter().map(String::as_str)).map(str::trim).filter(|l| !l.is_empty()).collect();
     if !lines.iter().any(|l| maybe(l)) {
@@ -504,6 +471,7 @@ fn on_path(e: &Expr, k: u64, params: &Params) -> Option<f64> {
 fn parsed(row: &Row, text: &str, notes: &mut Vec<String>) -> Result<Expr, String> {
     let defs = current_defs();
     let text = random::spoken(text, row.source, row.params).unwrap_or_else(|| text.to_string());
+    let text = sde::made(&text, &defs.views.lines());
     let e = crate::parser::parse_with(&text, &crate::expand::names()).map_err(|e| e.to_string())?;
     drop(defs);
     limits::opened(&e, row.params, notes)
@@ -532,7 +500,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if mine && text.contains('∼') {
         return Ok(normal::row(row)?.map_or(Shaped::No, Shaped::Scene));
     }
-    if text.contains(['∼', '⇔', '<', '>', '≤', '≥', '∈']) || !defs.views.iter().any(sde::is_process) || defs.views.iter().any(|c| c.line.trim() == text && sde::is_process(c)) {
+    if text.contains(['∼', '⇔', '<', '>', '≤', '≥', '∈']) || !defs.views.iter().any(|c| sde::is_process(c) || super::arrivals::is_counting(c)) || defs.views.iter().any(|c| c.line.trim() == text && sde::is_process(c)) {
         return Ok(Shaped::No);
     }
     if let Some(s) = differentials::row(row)? {
@@ -628,7 +596,7 @@ fn resolved(e: &Expr, params: &Params) -> Option<Expr> {
         let Expr::Op { op, args } = n else { return None };
         let centred = match (op.as_str(), args.len()) {
             ("mean", 1) => false,
-            ("var", 1) | ("cov", 2) => true,
+            ("var", 1) | ("cov" | "corr", 2) => true,
             _ => return None,
         };
         let open: Option<Vec<Expr>> = args.iter().map(|a| opened(a, params).ok()).collect();
@@ -636,7 +604,16 @@ fn resolved(e: &Expr, params: &Params) -> Option<Expr> {
             failed.set(true);
             return None;
         };
-        if open.iter().all(|e| form::nodes(e).is_empty()) {
+        let jumps = open.iter().any(super::arrivals::has_jumps);
+        if !jumps && open.iter().all(|e| form::nodes(e).is_empty()) {
+            return None;
+        }
+        // ポアソン過程・相関・2 つ以上のブラウン運動の 1 次式は、重ならない時間の増えの分散から（文書 36 の RG9）
+        if let Some(e) = random::increments::symbolic(op, &open, params) {
+            return Some(e);
+        }
+        if jumps || op == "corr" {
+            failed.set(true);
             return None;
         }
         let mut refs: Vec<&Expr> = open.iter().collect();
@@ -673,7 +650,7 @@ fn equality(row: &Row, sides: [&str; 2], mine: bool, mut notes: Vec<String>) -> 
             Err(_) => return Ok(Shaped::No),
         };
         random::walk(&e, &mut |n| {
-            averaged |= matches!(n, Expr::Op { op, .. } if matches!(op.as_str(), "mean" | "var" | "cov"));
+            averaged |= matches!(n, Expr::Op { op, .. } if matches!(op.as_str(), "mean" | "var" | "cov" | "corr"));
             averaged
         });
         // 記号で求められない平均は、値を並べる今までの行（`random::equality`）へ

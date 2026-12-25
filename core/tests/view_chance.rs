@@ -292,11 +292,9 @@ fn conditions_that_never_happen() {
     near(exact(&rows, "E[C∣0<C<1]"), 2.0 * 2f64.ln() / std::f64::consts::PI, "E[C∣0<C<1]");
     let e = with(&rows, "y=E[C∣C>1]").error(3);
     assert!(e.contains("有限になりません"), "{e}");
-    // 2 つの連続の乱数の曲がった条件は、標本から（± つき）。E[Z² ∣ Z² + W² < 1] = 1 − e^(−1/2)·(1/2)/(1 − e^(−1/2))… を数値で
-    let s = with(&rows, "E[Z^(2)∣Z^(2)+W^(2)<1]").scene(3);
+    // 2 つの連続の乱数の曲がった条件は、2 重積分から（標本の ± は付かない）。
     // R² は平均 2 の指数分布で、Z² の平均は R² の半分: ½·E[R² ∣ R² < 1] = 1 − ½/(e^(1/2) − 1)
-    let want = 1.0 - 0.5 / (0.5f64.exp() - 1.0);
-    assert!(s.kind.contains("標本") && (number_after(&s.kind, "値 ") - want).abs() < 2.5 * number_after(&s.kind, "±"), "{}: {want}", s.kind);
+    near(exact(&rows, "E[Z^(2)∣Z^(2)+W^(2)<1]"), 1.0 - 0.5 / (0.5f64.exp() - 1.0), "円の中の E[Z²]");
     // x の入った条件は曲線
     let v = with(&rows, "y=E[Z∣Z>x]").set("n", 40_000).graph(3, &[0.0, -50.0]);
     assert!((v[0] - 0.797885).abs() < 0.03 && v[1].abs() < 0.03, "{v:?}");
@@ -387,13 +385,12 @@ fn variances_and_covariances() {
 #[test]
 fn covariances_that_need_samples_or_do_not_exist() {
     let rows = ["X,Y∼N(0,1)", "C∼ {Cauchy} (0,1)", "D∼(1,2)", "L=[1,2,3,4]", "M=[2,4,6,9]", "N=[1,2]"];
-    // Cov(max(X, Y), X) = 1/2（標本から）
-    let s = with(&rows, "{Cov} ( max (X,Y),X)").scene(6);
-    assert!(s.kind.contains("標本") && (number_after(&s.kind, "値 ") - 0.5).abs() < 2.5 * number_after(&s.kind, "±"), "{}", s.kind);
-    // Corr(max(X, Y), X) = (1/2)/√(1 − 1/π)
-    let s = with(&rows, "{Corr} ( max (X,Y),X)").scene(6);
-    let want = 0.5 / (1.0 - 1.0 / std::f64::consts::PI).sqrt();
-    assert!((number_after(&s.kind, "値 ") - want).abs() < 2.5 * number_after(&s.kind, "±") && number_after(&s.kind, "±") < 0.02, "{}", s.kind);
+    // Cov(max(X, Y), X) = 1/2、Corr = (1/2)/√(1 − 1/π)。乱数 2 つなら 2 重積分から
+    near(exact(&rows, "{Cov} ( max (X,Y),X)"), 0.5, "Cov(max(X, Y), X)");
+    near(exact(&rows, "{Corr} ( max (X,Y),X)"), 0.5 / (1.0 - 1.0 / std::f64::consts::PI).sqrt(), "Corr(max(X, Y), X)");
+    // 3 つでは標本から: Cov(max(X, Y, Z), X) は X が最大になる確率 1/3（スタインの等式）
+    let s = with(&["X,Y,Z∼N(0,1)"], "{Cov} ( max ( max (X,Y),Z),X)").scene(1);
+    assert!(s.kind.contains("標本") && (number_after(&s.kind, "値 ") - 1.0 / 3.0).abs() < 2.5 * number_after(&s.kind, "±"), "{}", s.kind);
     // 無いもの・決まらないもの・数え違い
     for (line, part) in [("{Cov} (C,X)", "決まりません"), ("{Corr} (C,C)", "決まりません"), ("{Corr} (X,5)", "標準偏差が 0"), ("{Corr} (X,X-X)", "標準偏差が 0"), ("{Cov} (L,N)", "個数")] {
         let e = with(&rows, line).error(6);
@@ -449,7 +446,12 @@ fn equalities_of_values() {
     for line in ["{Var} (X)=E[X^(2)]", "{Var} (X-Y)= {Var} (X)- {Var} (Y)", "E[X^(2)]=E[X]^(2)", "{Var} (X)=5"] {
         assert!(note(line).1.contains("違う値"), "{line}: {:?}", note(line));
     }
-    assert!(note("E[ max (X,Y)]=E[ min (X,Y)]").1.contains("決められません"));
+    // 最大と最小の平均は違い、和は E[X] + E[Y] = 1（2 重積分から）
+    assert!(note("E[ max (X,Y)]=E[ min (X,Y)]").1.contains("違う値"));
+    assert!(note("E[ max (X,Y)]+E[ min (X,Y)]=1").1.contains("同じ値"));
+    // 3 つの乱数の量は標本から。決めない
+    let s = with(&["X,Y,Z∼N(0,1)"], "E[ max ( max (X,Y),Z)]=E[ max ( max (Z,Y),X)]").scene(1);
+    assert!(s.notes.join(" ").contains("決められません"), "{:?}", s.notes);
 }
 
 // ---------------------------------------------------------------------------

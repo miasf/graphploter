@@ -67,7 +67,8 @@ pub(crate) fn limit_claim_row(source: &str, params: &Params) -> Option<Result<Pl
 fn judge_parts(parts: &[String], params: &Params) -> Result<Plot, String> {
     let mut results = Vec::new();
     for p in parts {
-        let chains = parse_system_with(p.trim(), &crate::expand::names()).map_err(|e| e.message)?;
+        let counted = counting(p.trim());
+        let chains = parse_system_with(&counted, &crate::expand::names()).map_err(|e| e.message)?;
         let [chain] = chains.as_slice() else { return Err(ONE_ROW.into()) };
         let ([Expr::Op { op, args }], true) = (chain.exprs.as_slice(), chain.rels.is_empty()) else { return Err(ONE_ROW.into()) };
         // 抽象の f_n・a_n（定義の無い添字の付いた名前）は確かめず、定義が無いと言う（907）
@@ -79,9 +80,9 @@ fn judge_parts(parts: &[String], params: &Params) -> Result<Plot, String> {
         };
         results.push(r);
     }
-    // π(x)（素数の個数の関数の書き方）は π·x と読む（D23）
+    // ∞ へ近づく変数そのものでない π(x) は、π·x と読む（D23）
     let pi = parts.iter().any(|p| {
-        let squeezed: String = p.chars().filter(|c| !c.is_whitespace()).collect();
+        let squeezed: String = counting(p).chars().filter(|c| !c.is_whitespace()).collect();
         squeezed.contains("π(") || squeezed.contains(",pi(") || squeezed.contains("(pi(")
     });
     if pi {
@@ -105,6 +106,12 @@ fn judge_parts(parts: &[String], params: &Params) -> Result<Plot, String> {
     };
     crate::expand::set_kind(kind);
     Ok(Plot::Multi(Vec::new()))
+}
+
+/// $x\to\infty$ の漸近等価の中の $\pi(x)$ を、素数の個数に
+fn counting(text: &str) -> String {
+    let var = text.trim().strip_prefix("@asymp(").and_then(|t| t.split_once(',')).filter(|(_, rest)| rest.trim_start().starts_with('∞')).map(|(v, _)| v.trim());
+    var.map_or_else(|| text.to_string(), |v| crate::views::landau::counting_text(text, Some(v)))
 }
 
 const ONE_ROW: &str = "∼（x → a）・⇉・→ の主張は、1 行にそれだけを書いてください（⇔ で 2 つを結ぶのはよい）";
@@ -152,6 +159,12 @@ fn asymptotic(args: &[Expr], params: &Params) -> Result<(Seen, String), String> 
     };
     let mut largs = vec![target.clone()];
     largs.extend(side.cloned());
+    // 数論の和・関数は、数値の比でなく、証明された定理から（文書 36 の RG9）
+    match crate::views::landau::equivalent(var, target, f, g, params) {
+        Some(Ok((t, why))) => return Ok((t.into(), why)),
+        Some(Err(why)) => return Ok((Seen::Unknown, why)),
+        None => {}
+    }
     let ratio = Expr::Bin(crate::parser::BinOp::Div, Box::new(f.clone()), Box::new(g.clone()));
     let lim = Expr::Binder { op: "lim".into(), var: var.clone(), args: largs, body: Box::new(ratio) };
     match crate::expand::expand(&lim, params).and_then(|e| value(&e, params)) {

@@ -275,16 +275,22 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動（2 つなら相関も）・道に沿った積分とその分布）',
+    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ポアソン過程）',
     variants: [
-      { label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布）' },
+      { label: 'N∼PP(λ)', insert: 'N\\sim\\operatorname{PP}\\left(2\\right)', ja: 'ポアソン過程: 1 ずつ跳ぶ階段（率 2。間の長さは指数分布）。ほかの行で N_t・N_3' },
+      { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
+      { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
+    ],
+  },
+  {
+    group: '乱数', feature: 'random', label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布。長押しで、相関のある 2 つ・伊藤積分・ストラトノビッチ積分・2 次変分）',
+    variants: [
+      { label: 'dWₜdBₜ=ρdt', insert: 'dW_t\\,dB_t=0.5\\,dt', ja: '相関のある 2 つのブラウン運動 W_t・B_t（同じ時刻の増えの相関が 0.5。−1〜1 の数かスライダーに）' },
       { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
       { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
       { label: '(W,B)∼Brown(ρ)', insert: '\\left(W_t,B_t\\right)\\sim\\operatorname{Brown}\\left(0.5\\right)', ja: '2 つのブラウン運動: 相関 ρ（dW dB = ρ dt）。ρ を書かない W_t,B_t∼Brown なら独立' },
       { label: '∫₀^∞∼N', insert: '\\int_{0}^{\\infty}e^{-t}\\,dW_t\\sim N\\left(0,\\frac{1}{2}\\right)', ja: '道に沿った積分の分布: 平均と分散（∫f² dt）が合う正規分布か' },
       { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
-      { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
-      { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
     ],
   },
   {
@@ -1230,9 +1236,14 @@ export function viewDefinitionName(source: string): string | null {
     const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
     return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }
-  // 相関のある 2 つ (W_t, B_t) ∼ Brown(ρ)（文書 41 の CG9。core/src/views/stochastic.rs の correlated）
+  // 相関のある 2 つ (W_t, B_t) ∼ Brown(ρ)（文書 41 の CG9。core/src/views/stochastic/correlated.rs）
   const correlated = right !== undefined && more.length === 0 && /^\{?(?:Brown|Brownian|Wiener|BM)\}?\s*\(.+\)$/s.test(right.trim()) && /^\(\s*([A-Za-z]|\{\w+\})(?:_\(t\))?\s*,\s*(?:[A-Za-z]|\{\w+\})(?:_\(t\))?\s*\)$/.exec(left.trim())
   if (correlated) return plainName(correlated[1])
+  // ポアソン過程 N ∼ PP(λ)（core/src/views/arrivals.rs）
+  if (right !== undefined && more.length === 0 && /^\{(?:PP|PoissonProcess)\}\s*\(.*\)$/.test(right.trim())) {
+    const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
+    return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
+  }
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
   const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
   if (flow) return plainName(flow[1])

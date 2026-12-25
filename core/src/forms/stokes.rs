@@ -376,7 +376,8 @@ impl Book<'_> {
     pub(super) fn period(&self, form: &Form, target: &[Coord], cell: &Cell) -> Option<(Option<Term>, f64)> {
         match self.size(form, target, cell).ok()? {
             Size::Exact(t) => number(&t).map(|v| (Some(t), v)),
-            Size::Near(v, _) => Some((None, v)),
+            Size::Near(v, _) if v.im == 0.0 => Some((None, v.re)),
+            _ => None,
         }
     }
 
@@ -387,8 +388,9 @@ impl Book<'_> {
             return Some(0.0);
         }
         match self.numerical(&c, cell, 1)? {
-            Size::Near(v, _) => Some(v * number(&cell.weight)?),
+            Size::Near(v, _) if v.im == 0.0 => Some(v.re * number(&cell.weight)?),
             Size::Exact(t) => number(&t),
+            _ => None,
         }
     }
 

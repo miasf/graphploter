@@ -33,6 +33,11 @@ const texts: [string, string][] = [
   [raw`X\sim U(0,1)`, 'X∼U(0,1)'],
   [raw`X\sim t_5`, 'X∼t_5'],
   [raw`dX_t=-X_t\,dt+0.5\,dW_t`, 'dX_(t)=-X_(t) dt+0.5 dW_(t)'],
+  // ポアソン過程・相関のあるブラウン運動（文書 36 の RG9）
+  [raw`N\sim\operatorname{PP}\left(2\right)`, 'N∼ {PP} (2)'],
+  [raw`N_t\sim\operatorname{Poisson}\left(2t\right)`, 'N_(t)∼ {Poisson} (2t)'],
+  [raw`dW_t\,dB_t=\rho\,dt`, 'dW_(t) dB_(t)= rho dt'],
+  [raw`\left(W,B\right)\sim\operatorname{Brown}\left(0.5\right)`, '(W,B)∼ {Brown} (0.5)'],
 ]
 for (const [latex, want] of texts) check(latex, latexToText(latex).trim(), want.trim())
 
@@ -48,6 +53,8 @@ const names: [string, string | null][] = [
   [raw`X\sim U\{1,2,3\}`, 'X'],
   [raw`dX_t=-X_t\,dt+0.5\,dW_t`, 'X'],
   [raw`\mathrm{d}S_t=\mu S_t\,\mathrm{d}t`, 'S'],
+  [raw`N\sim\operatorname{PP}\left(2\right)`, 'N'],
+  [raw`N_t\sim\operatorname{Poisson}\left(2t\right)`, 'N'],
   // 関係・漸近は名前なし
   [raw`x\sim y`, null],
   [raw`f\sim g`, null],
@@ -57,13 +64,15 @@ for (const [latex, want] of names) check(`${latex} の名前`, viewDefinitionNam
 // ⚙ を出す行
 const row = (latex: string, feature?: string) => ({ latex, kind: '', error: feature ? undefined : '誤り', scene: feature ? { feature } : undefined }) as never
 check('方程式の行', [raw`dX_t=dt`, raw`\mathrm{d}X_t=dt`, raw`dX_{t}=dt`, raw`d\theta_t=dW_t`].map(isEquationRow), [true, true, true, true])
+check('過程の宣言の行', [raw`N\sim\operatorname{PP}\left(2\right)`, raw`N_t\sim\operatorname{Poisson}(2t)`, raw`dW_t\,dB_t=0.5\,dt`, raw`(W,B)\sim\operatorname{Brown}(0.5)`, raw`W_t\sim\operatorname{Brown}`].map(isEquationRow), [true, true, true, true, true])
+check('番号ごとの乱数・微分の積', [raw`N_k\sim\operatorname{Poisson}(2)`, raw`N\sim\operatorname{Poisson}(2)`, raw`d(W_tB_t)=dt`].map(isEquationRow), [false, false, false])
 check('ほかの行', [raw`X_t=2`, raw`d\mu=e^{-x}dx`, raw`dx=y\,dt`, raw`(X_t,Y_t)`].map(isEquationRow), [false, false, false, false])
 check('誤りの方程式の行にも ⚙', hasFeature(row(raw`dX_t=X_t`), 'sde'), true)
 check('平面の道の行', [hasFeature(row(raw`(X_t,Y_t)`, 'sde'), 'sde'), hasFeature(row(raw`(X_t,Y_t)`, 'random'), 'sde')], [true, false])
 
 // キー: 足した書き方が、長押しのどれかから入る。押して入る式は、どれも読める
 const inserts = VIEW_KEYS.filter((k) => k.group === '乱数').flatMap((k) => [k.insert, ...(k.variants ?? []).map((v) => v.insert)])
-for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t']) {
+for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t', 'dB_t', 'PP']) {
   check(`${part} のキー`, inserts.some((i) => i.includes(part)), true)
 }
 for (const insert of inserts) {

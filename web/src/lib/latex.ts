@@ -3736,6 +3736,14 @@ class Converter {
           subToks = o.sub
           if (o.rev) rev = ',{rev}'
         }
+        // 複素積分の文字 ζ ∮_{|ζ|=1} dζ/ζ（文書 36 の RG9）は、積分の中だけの名前なので w に替えて読む
+        if (subToks !== null && hi === null && multi === 1 && !pv) {
+          const own = zetaIntegral(subToks, this.toks.slice(this.i))
+          if (own !== null) {
+            subToks = own.sub
+            this.toks = [...this.toks.slice(0, this.i), ...own.rest]
+          }
+        }
         // 微分形式の積分 ∮_{∂D} ω・∫_D dω・∬_S x dy∧dz（文書 36 の RG2）: 中身の全部を渡し、計算エンジンが係数の積分に開く
         if (subToks !== null && hi === null && !pv) {
           const end = formIntegrandEnd(this.toks, this.i)
@@ -3776,13 +3784,13 @@ class Converter {
         }
         const path = subToks !== null && hi === null && multi === 1 && !vector ? complexPathOf(subToks) : null
         if (path !== null && 'points' in path) {
-          if (vars.length !== 1 || vars[0] !== 'z') throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z）`)
+          if (vars.length !== 1 || !/^[zwuv]$/.test(vars[0])) throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z・w・ζ など）`)
           const pts = path.points.map((p) => new Converter(p).run().trim())
           if (pts.some((p) => p === '')) throw new LatexError('折れ線の経路の点を書いてください（例: 0 → 1 → 1 + i）')
           this.out += ` @intset([${pts.join(',')}]; ${marks(vars)})(${body}) `
           return
         }
-        if (path !== null && vars.length === 1 && vars[0] === 'z') {
+        if (path !== null && vars.length === 1 && (vars[0] === 'z' || (vars[0] === 'w' && /^(?:\\[a-z]+|[a-z])$/.test(subToks!.join(''))))) {
           // 範囲の欄が空の名前 ∮_γ … dz: 計算エンジンが定義 γ(t) = … を引く（範囲は 0 ≤ t ≤ 2π）
           this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)})(${body}) `
           return
@@ -5358,6 +5366,22 @@ function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } |
     if (def === '' || def.includes('\\placeholder')) return { name }
   }
   return null
+}
+
+/**
+ * 円 |ζ − a| = r・名前の経路 γ・折れ線の上の、ζ の積分なら、下の欄と残りの字句の ζ を w にしたもの（w が使ってあれば u・v）。
+ * d の後に ζ が無い・下の欄が経路でなければ null。替えるのは、この積分の後ろの全部（同じ行の後ろの ζ も、ふつう積分の文字）
+ */
+function zetaIntegral(sub: Token[], rest: Token[]): { sub: Token[]; rest: Token[] } | null {
+  const zeta = (t: Token | undefined) => t === '\\zeta'
+  const next = (k: number) => rest.slice(k + 1).find((t) => !SPACES.has(t))
+  if (!rest.some((t, k) => t === 'd' && zeta(next(k)))) return null
+  const circle = sub.some(zeta) && equalityCondition(sub)
+  if (!circle && complexPathOf(sub) === null) return null
+  const name = ['w', 'u', 'v'].find((n) => !sub.includes(n) && !rest.includes(n))
+  if (name === undefined) return null
+  const swap = (ts: Token[]) => ts.map((t) => (zeta(t) ? name : t))
+  return { sub: swap(sub), rest: swap(rest) }
 }
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */
@@ -7146,7 +7170,7 @@ function topLevel(toks: Token[]): boolean[] {
  */
 function limitClaimRow(latex: string): string | null {
   if (!/\\(?:sim|rightrightarrows|to)(?![A-Za-z])/.test(latex) || /\\(?:colon|mapsto)(?![A-Za-z])|:/.test(latex)) return null
-  const toks = tokenize(latex)
+  const toks = arithmeticSymbols(tokenize(latex))
   const top = topLevel(toks)
   const parts: Token[][] = [[]]
   toks.forEach((t, k) => {
@@ -7235,6 +7259,26 @@ function limitClaimOf(part: Token[]): string | null {
   return `@tends((${l}),(${r})${range})`
 }
 
+/** 収束の種類の文字 → 計算エンジンの名前 */
+const CONVERGENCES: Record<string, string> = { P: 'P', p: 'P', Pr: 'P', d: 'd', D: 'd', L: 'd', law: 'd', 'a.s.': 'as', 'a.s': 'as', as: 'as', 'a.e.': 'as' }
+
+/**
+ * 乱数の収束の行（文書 36 の RG9）: `L_n\xrightarrow{P}c`・`\xrightarrow{d}N(0,1)`・`\overset{\mathrm{a.s.}}{\longrightarrow}`
+ * → `@converges(P,(L_n),(c))`。後ろの `(n\to\infty)` は書いても書かなくてもよい。矢印の上の文字が違えば null
+ */
+function convergenceRow(latex: string): string | null {
+  if (!/\\(?:xrightarrow|overset|stackrel)(?![A-Za-z])/.test(latex)) return null
+  const row = latex.replace(/(?:\\[,;:! ]|\\quad|\\qquad|\s|,)*(?:\\left)?\(\s*n\s*\\(?:to|rightarrow)\s*\\infty\s*(?:\\right)?\)\s*$/, '')
+  const over = String.raw`\{((?:[^{}]|\{[^{}]*\})*)\}`
+  const arrow = String.raw`(?:\\(?:long)?rightarrow|\\to|\\longrightarrow)(?![A-Za-z])`
+  const m = new RegExp(String.raw`^(.+?)(?:\\xrightarrow(?:\[[^\]]*\])?\s*${over}|\\(?:overset|stackrel)\s*${over}\s*(?:\{\s*${arrow}\s*\}|${arrow}))(.+)$`, 's').exec(row)
+  if (!m) return null
+  const mode = CONVERGENCES[(m[2] ?? m[3]).replace(/\\(?:mathrm|text|textrm|mathbb|mathcal|operatorname|rm)(?![A-Za-z])|[{}\s]|\\[,;:! ]/g, '')]
+  if (mode === undefined) return null
+  const text = (part: string) => new Converter(tokenize(part)).run()
+  return `@converges(${mode},(${text(m[1])}),(${text(m[4])}))`
+}
+
 /** 漸近の記号の字体 `\mathcal O`・`\mathrm{O}` */
 const LANDAU_FONTS = new Set(['\\mathcal', '\\mathrm', '\\mathscr', '\\mathit'])
 
@@ -7247,8 +7291,10 @@ const LANDAU_FONTS = new Set(['\\mathcal', '\\mathrm', '\\mathscr', '\\mathit'])
  * 向きの無い `f=O(g)` は、ふつうに直した文のまま（計算エンジンが、n だけなら n → ∞ と読み、ほかは案内を出す）。当てはまらない行は null
  */
 function landauRow(latex: string): string | null {
-  if (!/\\ll(?![A-Za-z])|\\to(?![A-Za-z])|\\rightarrow|→|\\in(?![A-Za-z])|\\mathcal|\\mathrm|\\mathscr/.test(latex) || /\\(?:colon|mapsto|lim|forall|exists|int|sum)(?![A-Za-z])|:/.test(latex)) return null
-  let body = tokenize(latex)
+  if (!/\\ll(?![A-Za-z])|\\to(?![A-Za-z])|\\rightarrow|→|\\in(?![A-Za-z])|\\mathcal|\\mathrm|\\mathscr/.test(latex) || /\\(?:colon|mapsto|lim|forall|exists)(?![A-Za-z])|:/.test(latex)) return null
+  // Σ・∫ のある行は、漸近の記号か ∼・≪ のあるものだけ（文書 36 の RG9。Σ の下の端の矢印などは、今までの読みのまま）
+  if (/\\(?:int|sum)(?![A-Za-z])/.test(latex) && !/(?<![A-Za-z\\])[Oo]\s*\}?\s*(?:\\left\s*)?\(|\\(?:Theta|sim|ll)(?![A-Za-z])/.test(latex)) return null
+  let body = arithmeticSymbols(tokenize(latex))
   const trim = () => {
     const blank = (t: Token | undefined) => t !== undefined && (SPACES.has(t) || t === '~')
     while (blank(body[0])) body.shift()
@@ -10287,7 +10333,7 @@ function convertLatex(latex: string): string {
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
-  const limitClaim = limitClaimRow(latex) ?? landauRow(latex)
+  const limitClaim = convergenceRow(latex) ?? limitClaimRow(latex) ?? landauRow(latex)
   if (limitClaim !== null) return limitClaim
   // 商の行 \mathbb{R}^2/\mathbb{Z}^2・類の行 [a]_{\mathbb{R}/\mathbb{Z}}（文書 27 の NQ2）
   const quotient = quotientRow(latex)

@@ -18,6 +18,8 @@ use crate::generic::Scan;
 use crate::parser::{Formula, Rel, Tok};
 
 mod given;
+mod inverse;
+pub(crate) use inverse::MARK as INVERSE;
 mod points;
 mod real;
 mod say;
@@ -230,10 +232,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     SHOWN.with(|s| s.borrow_mut().clear());
     DEPENDS.with(|d| d.borrow_mut().clear());
-    if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
+    let all = || src.lines().chain(rows.iter().map(String::as_str));
+    // 式の中の逆関数 f⁻¹(3)・g(g⁻¹(x)) も、条件 f(y) = x で決まる写像（文書 36 の RG9）
+    let inverted = all().any(inverse::maybe);
+    if !inverted && !all().any(maybe) {
         return Ok(None);
     }
     let _busy = Busy::enter();
+    if inverted {
+        if let Some((new, made)) = inverse::written(src, rows) {
+            rows.clone_from_slice(&made);
+            return crate::expand::isolated(|| opened(&new, rows, params)).map(|out| Some(out.unwrap_or(new)));
+        }
+        if !all().any(maybe) {
+            return Ok(None);
+        }
+    }
     crate::expand::isolated(|| opened(src, rows, params))
 }
 
@@ -306,6 +320,10 @@ fn defines(line: &str, name: &str) -> bool {
     let (head, signed) = line.split_once(":⇔").map_or((line, false), |(h, _)| (h, true));
     let Some(s) = Scan::new(head).filter(|s| s.tok(0) == Some(&Tok::Var(name.into()))) else { return false };
     let end = if s.tok(1) == Some(&Tok::LParen) { s.close(1).map_or(1, |e| e + 1) } else { 1 };
+    // g(g⁻¹(x)) = x のように、括弧の中が文字だけでなければ、定義でなく等式
+    if end > 1 && letters(&s, 1, end - 1).is_none() {
+        return false;
+    }
     s.tok(end) == Some(&Tok::Rel(Rel::Eq)) || signed && end == s.len_tokens()
 }
 
@@ -423,6 +441,10 @@ fn used(line: &str, answers: &[Rc<Answer>], sheet: &[String], params: &Params) -
         if let Some((_, _, args)) = calls.iter().find(|c| c.2.len() != a.map.args.len()) {
             return Err(format!("{} の引数は {} 個です（{} 個あります）", pretty_name(&a.map.name), a.map.args.len(), args.len()));
         }
+        // 式の無い写像の微分は、値の候補を見せる道・値ごとに解く道では求められない
+        if let (true, Some(_)) = (a.definition.is_none(), calls.iter().find(|c| s.after_primes(c.0) != c.0 + 1)) {
+            return Err(if a.why.is_empty() { format!("{} の微分は求められません（点・行列・集合を渡す写像です）", pretty_name(&a.map.name)) } else { a.why.clone() });
+        }
         let kind = a.by_value.or_else(|| calls.iter().any(|c| given::shaped(&c.2, sheet, params)).then_some(given::Kind::Space));
         if let Some(kind) = kind {
             // 渡した値ごとに条件を解いて、値の文に
@@ -477,11 +499,13 @@ fn used(line: &str, answers: &[Rc<Answer>], sheet: &[String], params: &Params) -
 fn calls(s: &Scan, map: &Map) -> Vec<(usize, usize, Vec<String>)> {
     let mut out: Vec<(usize, usize, Vec<String>)> = Vec::new();
     for k in s.uses(&map.name) {
-        if out.last().is_some_and(|o| k < o.1) || s.tok(k + 1) != Some(&Tok::LParen) {
+        // 微分 g'(x) も、値のある x でだけ
+        let open = s.after_primes(k);
+        if out.last().is_some_and(|o| k < o.1) || s.tok(open) != Some(&Tok::LParen) {
             continue;
         }
-        let Some(end) = s.close(k + 1) else { continue };
-        out.push((k, end, s.arguments(k + 1, end)));
+        let Some(end) = s.close(open) else { continue };
+        out.push((k, end, s.arguments(open, end)));
     }
     out
 }

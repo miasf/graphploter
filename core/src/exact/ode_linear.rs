@@ -12,6 +12,9 @@
 //!   $e^{\lambda t}\left(\mathbf v_i + t\mathbf v_{i-1} + \cdots\right)$、複素数の固有値は実部と虚部。右辺は未定係数法（$(\lambda I - A)$ が正則なら逆行列、
 //!   正則でない（共鳴）なら多項式の係数の連立 1 次方程式。[`resonant_poly`]）
 //!
+//! - **$y$ の項の無い 2 階** $c_2(x)y''+c_1(x)y'=f(x)$（$(p\,u')'=f$ も。文書 36 の RG9）: $v=y'$ の 1 階線形を解いて、もう 1 度積分する
+//!   （[`solve_reduced`]）
+//!
 //! 初期値（同じ点の $y(x_0), y'(x_0), \ldots$）は、基底を $x - x_0$ にずらして（定数係数の解の空間はずらしても同じ）、
 //! 根号の体（[`QRad`]）の上の連立 1 次方程式で定数を決める。点が違う条件（境界値問題）は、式の行列式（クラメルの公式）で。
 //! 照らし合わせ: 一般解を方程式に入れて記号で 0（[`super::zero_test`]。$C_k$ は文字のまま）、示せなければ値で。
@@ -837,6 +840,8 @@ struct Scalar {
     /// 特性多項式（モニック）と、正規化した右辺（定数係数: $f/c_n$、オイラー型: $x^nf/c_n$）
     p: Poly,
     g: Term,
+    /// 係数が定数でもオイラー型でもないが、$y$ の項が無い 2 階（1 階に下げる）
+    reduced: bool,
 }
 
 struct System {
@@ -924,15 +929,17 @@ impl Parsed {
                         p = Some(q);
                     }
                 }
-                let Some(p) = p else {
+                // y の項が無い 2 階は、v = y′ の 1 階線形に
+                let reduced = p.is_none() && *n == 2 && coeffs[0].is_zero();
+                let Some(p) = p.or_else(|| reduced.then(Poly::zero)) else {
                     return Err(nf("係数が定数でもオイラー型でもない 2 階以上の線形の式は、まだ解けません"));
                 };
-                if p.deg() != *n as i64 {
+                if !reduced && p.deg() != *n as i64 {
                     return Err(nf("特性方程式の次数が合いません"));
                 }
                 let f = if euler { abs_logs(&f, x) } else { f };
                 let g = if euler { div(mul(vec![f.clone(), pow(xs, Term::int(*n as i64))]), lead) } else { div(f.clone(), lead) };
-                Problem::Scalar(Scalar { x: x.clone(), y: y.clone(), n: *n, coeffs, f, euler, p: p.monic(), g })
+                Problem::Scalar(Scalar { x: x.clone(), y: y.clone(), n: *n, coeffs, f, euler, p: if reduced { p } else { p.monic() }, g, reduced })
             }
             Kind::System { lines } => {
                 let st: Vec<(String, usize)> = lines.iter().flat_map(|(c, k, _)| (0..*k).map(move |j| (c.clone(), j))).collect();
@@ -1759,7 +1766,180 @@ fn ivp_sets(conds: &[Cond], nstates: usize) -> Option<(Term, Vec<Vec<Term>>)> {
     Some((x0, sets))
 }
 
-fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget) -> Result<Answer, Stop> {
+/// 条件（境界値問題も、同じ点の初期値も）から、解 $\sum_kd_k\varphi_k+y_p$ の定数 $d_k$ を、式の行列でクラメルの公式から。返すのは定数と、
+/// 条件の点で値の無い基底を除いたか。決まらなければ、その理由
+#[allow(clippy::type_complexity)]
+fn fit(x: &str, basis: &[Term], yp: &Term, conds: &[Cond]) -> Result<Result<(Vec<Term>, bool), String>, Stop> {
+    let n = basis.len();
+    if conds.len() != n || conds.iter().any(|c| c.values.len() != 1) {
+        return Ok(Err(format!("条件が {n} 個そろっていないので、一般解だけ出します")));
+    }
+    // 条件の行列（行 = 条件、列 = 基底。条件の点で定義されない所は None）と右辺
+    let mut grid: Vec<Vec<Option<Term>>> = Vec::new();
+    let mut rhs: Vec<Term> = Vec::new();
+    for c in conds {
+        let mut row = Vec::new();
+        for b in basis {
+            let mut d = b.clone();
+            for _ in 0..c.state {
+                d = super::diff::diff(&d, x)?;
+            }
+            row.push(super::diff::subst_checked(&d, x, &c.at).ok());
+        }
+        grid.push(row);
+        let mut d = yp.clone();
+        for _ in 0..c.state {
+            d = super::diff::diff(&d, x)?;
+        }
+        let Ok(pv) = super::diff::subst_checked(&d, x, &c.at) else {
+            // 一般解は出す（初期値問題の側と同じ。#313）
+            return Ok(Err("条件の点で特殊解が定義されないので、一般解だけ出します".into()));
+        };
+        rhs.push(sub(c.values[0].clone(), pv));
+    }
+    // 条件の点で定義されない基底（オイラー型の 1/x の x = 0 など）は、係数を 0 にする（解がその点で定義されて条件を満たすには、
+    // その基底を含められない。#313）。残りの基底の数だけ条件を選んで決め、残りの条件は成り立つかを確かめる
+    let keep: Vec<usize> = (0..n).filter(|&k| grid.iter().all(|row| row[k].is_some())).collect();
+    let dropped = keep.len() < n;
+    let k = keep.len();
+    let sub_mat = |rows: &[usize]| {
+        let mut a = Vec::new();
+        for &i in rows {
+            for &c in &keep {
+                a.push(grid[i][c].clone().expect("定義される列"));
+            }
+        }
+        super::matrix::EMat { rows: k, cols: k, a }
+    };
+    // 行列式が 0 でない k 行（小さい番号の組から）
+    let mut chosen: Option<(Vec<usize>, Term)> = None;
+    if k > 0 {
+        let mut rows: Vec<usize> = (0..k).collect();
+        loop {
+            let det = super::matrix::det(&sub_mat(&rows))?;
+            if ball::is_zero(&det, &mut Vec::new()) == Some(false) {
+                chosen = Some((rows, det));
+                break;
+            }
+            // 次の組
+            let Some(i) = (0..k).rev().find(|&i| rows[i] < n - k + i) else { break };
+            rows[i] += 1;
+            for j in i + 1..k {
+                rows[j] = rows[j - 1] + 1;
+            }
+        }
+    }
+    let Some((rows, det)) = chosen else {
+        return Ok(Err(if dropped { "条件の点で定義される解では、境界の条件で定数が 1 つに決まりません" } else { "境界の条件で定数が 1 つに決まりません" }.into()));
+    };
+    let m = sub_mat(&rows);
+    let mut kept = Vec::new();
+    for j in 0..k {
+        let mut mj = m.clone();
+        for (r, &i) in rows.iter().enumerate() {
+            mj.a[r * k + j] = rhs[i].clone();
+        }
+        kept.push(div(super::matrix::det(&mj)?, det.clone()));
+    }
+    let mut ds = vec![Term::zero(); n];
+    for (&c, d) in keep.iter().zip(kept) {
+        ds[c] = d;
+    }
+    // 選ばなかった条件も成り立つか
+    for i in (0..n).filter(|i| !rows.contains(i)) {
+        let lhs = keep.iter().fold(Term::zero(), |acc, &c| add(vec![acc, mul(vec![grid[i][c].clone().expect("定義される列"), ds[c].clone()])]));
+        match ball::is_zero(&sub(lhs, rhs[i].clone()), &mut Vec::new()) {
+            Some(true) => {}
+            Some(false) => {
+                return Ok(Err("条件の点で定義される解では、境界の条件を全部は満たせません".into()));
+            }
+            None => {
+                return Ok(Err("境界の条件で定数が 1 つに決まりません".into()));
+            }
+        }
+    }
+    Ok(Ok((ds, dropped)))
+}
+
+/// 条件の点 `a`〜`b`（順は問わない）の間のどこでも、最も高い階の係数が 0 にならず、係数と右辺に値があるか。0 になる所をまたぐと、左右の解は
+/// つながらないので、条件から定数を決められない
+fn unbroken(s: &Scalar, conds: &[Cond], params: &crate::eval::Params) -> bool {
+    let at: Option<Vec<f64>> = conds.iter().map(|c| super::ode::real_value(&c.at)).collect();
+    let Some(at) = at else { return false };
+    let ends = |pick: fn(f64, f64) -> f64, start: f64| at.iter().copied().fold(start, pick);
+    let (lo, hi) = (ends(f64::min, f64::INFINITY), ends(f64::max, f64::NEG_INFINITY));
+    let name = |v: f64| conds.iter().find(|c| super::ode::real_value(&c.at) == Some(v)).map(|c| latex::to_engine(&c.at));
+    let (Some(lo_text), Some(hi_text)) = (name(lo), name(hi)) else { return false };
+    if lo == hi {
+        return true;
+    }
+    let lead = latex::to_engine(&s.coeffs[s.n]);
+    ['>', '<'].iter().any(|sign| {
+        let text = format!("@forall({}∈[{lo_text},{hi_text}]) ({lead}){sign}0", s.x);
+        crate::parser::parse_formula(&text, &crate::expand::names()).ok().and_then(|f| crate::judge::decide(&f, params)).is_some_and(|(a, _)| matches!(a, crate::judge::Answer::Known(true, _)))
+    })
+}
+
+/// $c_2y''+c_1y'=f$: $v=y'$ の一般解 $v=v_0+C_1\frac1\mu$ を積分して $y=\int v_0\,dx+C_1\int\frac{dx}\mu+C_2$
+fn solve_reduced(s: &Scalar, conds: &[Cond], params: &crate::eval::Params) -> Result<Answer, Stop> {
+    let lead = &s.coeffs[2];
+    let ratio = |t: &Term| div(t.clone(), lead.clone());
+    let none = || nf("1 階に下げた式の積分が、知っている関数で表せません");
+    let v = super::ode::linear_solution(&neg(ratio(&s.coeffs[1])), &ratio(&s.f), &s.x)?.ok_or_else(none)?;
+    // C₁ の係数と、残り
+    let slope = super::diff::diff(&v, super::ode::C1)?;
+    let rest = super::diff::subst(&v, super::ode::C1, &Term::zero());
+    let whole = |t: &Term| -> Result<Term, Stop> {
+        if t.is_zero() {
+            return Ok(Term::zero());
+        }
+        super::integrate::antiderivative(t, &s.x)?.ok_or_else(none)
+    };
+    let (basis, yp) = (vec![whole(&slope)?, Term::one()], whole(&rest)?);
+    // 特殊解の中の、基底に入る項（定数と、C₁ の付く式の数の倍）は落とす
+    let yp = add(terms_of(&super::commands::expand(&yp)).into_iter().filter(|t| has(t, &s.x) && !(!matches!(basis[0], Term::Add(_)) && split_coeff(t).1 == split_coeff(&super::commands::expand(&basis[0])).1)).collect());
+    let phi = |c: &[Term]| add(basis.iter().zip(c).map(|(b, c)| mul(vec![c.clone(), b.clone()])).chain([yp.clone()]).collect());
+    let general = phi(&[constant(1), constant(2)]);
+    let mut rules = vec!["常微分方程式: y の項が無いので、v = y′ の 1 階線形に下げてから積分した"];
+    match residual_zero(&scalar_residual(s, &general)?, &s.x, 2, &[general.clone()]) {
+        Checked::Symbolic => rules.push("常微分方程式: 一般解を方程式に入れて記号で 0 を確かめた"),
+        Checked::ByValue => rules.push("常微分方程式: 一般解を方程式に入れて値で 0 を確かめた"),
+        Checked::Failed => return Err(nf("一般解を方程式に入れても 0 になりません")),
+    }
+    let bare = |t: Term| Combo { coefs: Vec::new(), extra: t };
+    let mut ans = Answer {
+        shown: vec![(0, s.y.clone())],
+        var: s.x.clone(),
+        units: Vec::new(),
+        general: vec![bare(general)],
+        consts: 2,
+        particular: None,
+        curves: Vec::new(),
+        euler: false,
+        rules,
+        no_particular: None,
+    };
+    if conds.is_empty() {
+        return Ok(ans);
+    }
+    if !unbroken(s, conds, params) {
+        ans.no_particular = Some("最も高い階の係数が、条件の点の間で 0 にならないことを示せないので、一般解だけ出します".into());
+        return Ok(ans);
+    }
+    match fit(&s.x, &basis, &yp, conds)? {
+        Ok((c, _)) => {
+            ans.particular = Some((vec![bare(phi(&c))], Ind::new(false, &s.x, None)));
+            ans.rules.push("常微分方程式: 境界の条件で定数を決めた（クラメルの公式）");
+        }
+        Err(why) => ans.no_particular = Some(why),
+    }
+    Ok(ans)
+}
+
+fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget, params: &crate::eval::Params) -> Result<Answer, Stop> {
+    if s.reduced {
+        return solve_reduced(s, conds, params);
+    }
     let mut rules: Vec<&'static str> = vec![if s.euler { "常微分方程式: オイラー型（x = e^u で定数係数に）" } else { "常微分方程式: 定数係数の線形（特性方程式）" }];
     let Some(mut units) = char_units(&s.p, false, budget)? else {
         return Err(nf("特性方程式の根を根号で表せません"));
@@ -1882,99 +2062,18 @@ fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget) -> Result<Answer, S
         }
         return Ok(ans);
     }
-    // 点の違う条件（境界値問題）: 式の行列でクラメルの公式
-    if conds.len() != n || conds.iter().any(|c| c.values.len() != 1) {
-        ans.no_particular = Some(format!("条件が {n} 個そろっていないので、一般解だけ出します"));
+    // 点の違う条件（境界値問題）
+    if s.euler && !unbroken(s, conds, params) {
+        ans.no_particular = Some("x = 0 をまたぐ条件なので、一般解だけ出します（左右の解はつながりません）".into());
         return Ok(ans);
     }
-    // 条件の行列（行 = 条件、列 = 基底。条件の点で定義されない所は None）と右辺
-    let mut grid: Vec<Vec<Option<Term>>> = Vec::new();
-    let mut rhs: Vec<Term> = Vec::new();
-    for c in conds {
-        let mut row = Vec::new();
-        for b in &basis {
-            let mut d = b.clone();
-            for _ in 0..c.state {
-                d = super::diff::diff(&d, &s.x)?;
-            }
-            row.push(super::diff::subst_checked(&d, &s.x, &c.at).ok());
-        }
-        grid.push(row);
-        let mut d = yp.clone();
-        for _ in 0..c.state {
-            d = super::diff::diff(&d, &s.x)?;
-        }
-        let Ok(pv) = super::diff::subst_checked(&d, &s.x, &c.at) else {
-            // 一般解は出す（初期値問題の側と同じ。#313）
-            ans.no_particular = Some("条件の点で特殊解が定義されないので、一般解だけ出します".into());
+    let (ds, dropped) = match fit(&s.x, &basis, &yp, conds)? {
+        Ok(found) => found,
+        Err(why) => {
+            ans.no_particular = Some(why);
             return Ok(ans);
-        };
-        rhs.push(sub(c.values[0].clone(), pv));
-    }
-    // 条件の点で定義されない基底（オイラー型の 1/x の x = 0 など）は、係数を 0 にする（解がその点で定義されて条件を満たすには、
-    // その基底を含められない。#313）。残りの基底の数だけ条件を選んで決め、残りの条件は成り立つかを確かめる
-    let keep: Vec<usize> = (0..n).filter(|&k| grid.iter().all(|row| row[k].is_some())).collect();
-    let dropped = keep.len() < n;
-    let k = keep.len();
-    let sub_mat = |rows: &[usize]| {
-        let mut a = Vec::new();
-        for &i in rows {
-            for &c in &keep {
-                a.push(grid[i][c].clone().expect("定義される列"));
-            }
         }
-        super::matrix::EMat { rows: k, cols: k, a }
     };
-    // 行列式が 0 でない k 行（小さい番号の組から）
-    let mut chosen: Option<(Vec<usize>, Term)> = None;
-    if k > 0 {
-        let mut rows: Vec<usize> = (0..k).collect();
-        loop {
-            let det = super::matrix::det(&sub_mat(&rows))?;
-            if ball::is_zero(&det, &mut Vec::new()) == Some(false) {
-                chosen = Some((rows, det));
-                break;
-            }
-            // 次の組
-            let Some(i) = (0..k).rev().find(|&i| rows[i] < n - k + i) else { break };
-            rows[i] += 1;
-            for j in i + 1..k {
-                rows[j] = rows[j - 1] + 1;
-            }
-        }
-    }
-    let Some((rows, det)) = chosen else {
-        ans.no_particular = Some(if dropped { "条件の点で定義される解では、境界の条件で定数が 1 つに決まりません" } else { "境界の条件で定数が 1 つに決まりません" }.into());
-        return Ok(ans);
-    };
-    let m = sub_mat(&rows);
-    let mut kept = Vec::new();
-    for j in 0..k {
-        let mut mj = m.clone();
-        for (r, &i) in rows.iter().enumerate() {
-            mj.a[r * k + j] = rhs[i].clone();
-        }
-        kept.push(div(super::matrix::det(&mj)?, det.clone()));
-    }
-    let mut ds = vec![Term::zero(); n];
-    for (&c, d) in keep.iter().zip(kept) {
-        ds[c] = d;
-    }
-    // 選ばなかった条件も成り立つか
-    for i in (0..n).filter(|i| !rows.contains(i)) {
-        let lhs = keep.iter().fold(Term::zero(), |acc, &c| add(vec![acc, mul(vec![grid[i][c].clone().expect("定義される列"), ds[c].clone()])]));
-        match ball::is_zero(&sub(lhs, rhs[i].clone()), &mut Vec::new()) {
-            Some(true) => {}
-            Some(false) => {
-                ans.no_particular = Some("条件の点で定義される解では、境界の条件を全部は満たせません".into());
-                return Ok(ans);
-            }
-            None => {
-                ans.no_particular = Some("境界の条件で定数が 1 つに決まりません".into());
-                return Ok(ans);
-            }
-        }
-    }
     let combo = Combo { coefs: split_coefs(&units, &ds), extra: yp };
     ans.particular = Some((vec![combo], ind));
     ans.rules.push("常微分方程式: 境界の条件で定数を決めた（クラメルの公式）");
@@ -2165,7 +2264,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
         let read = parsed.read(params)?;
         let budget = Budget::new(work);
         let mut ans = match &read.problem {
-            Problem::Scalar(s) => solve_scalar(s, &read.conds, &budget)?,
+            Problem::Scalar(s) => solve_scalar(s, &read.conds, &budget, params)?,
             Problem::System(s) => solve_system(s, &read.conds, &budget)?,
         };
         // 特殊解を今の数値解と照らし合わせる（描き替えの解曲線も 1 本ずつ）

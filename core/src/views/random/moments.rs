@@ -74,9 +74,14 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
     if cond.is_none() {
         use crate::views::stochastic::{known, What};
         if let Some(r) = known(if what == Statistic::Var { What::Var } else { What::Mean }, &[e], params) {
-            return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+            if r.is_ok() || increments::split(&[e.clone()], params).is_none() {
+                return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+            }
         }
     }
+    // 過程の決まった時刻の値は、独立な増えの和に（文書 36 の RG9）
+    let own = increments::split(&std::iter::once(e).chain(cond).cloned().collect::<Vec<_>>(), params);
+    let (e, cond) = own.as_ref().map_or((e, cond), |o| (&o[0], o.get(1)));
     let mut t = Terms::new(cond, params);
     let chance = if cond.is_some() {
         match t.chance() {
@@ -103,6 +108,14 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
     })
 }
 
+/// 条件の無い量の平均（`square` なら分散）の、和か積分での値
+pub(super) fn fixed(e: &Expr, square: bool, params: &Params) -> Option<f64> {
+    match reached(e, None, if square { Statistic::Var } else { Statistic::Mean }, params).ok()? {
+        Reached::Value(v, _) => Some(v),
+        _ => None,
+    }
+}
+
 /// 離散の乱数だけの条件の確率 $P(A)$・$P(A\mid B)$（`parts` は $\mathbf 1_{A\cap B}$ と $\mathbf 1_B$）。連続の乱数があれば `None`
 pub(super) fn share(parts: &[Expr], params: &Params) -> Option<Result<f64, String>> {
     let all: Vec<Expr> = parts.iter().map(nodes).collect::<Option<Vec<_>>>()?.concat();
@@ -116,6 +129,28 @@ pub(super) fn share(parts: &[Expr], params: &Params) -> Option<Result<f64, Strin
         return Some(Err(NEVER.into()));
     }
     Some(Ok(t.total(&parts[0]).ok()? / whole))
+}
+
+/// 続いた値の乱数の入った条件の確率 $P(A)$・$P(A\mid B)$ を、積分で（`parts` は [`share`] と同じ）
+pub(super) fn double(parts: &[Expr], params: &Params) -> Option<Result<f64, String>> {
+    let mut t = Terms::new(None, params);
+    let whole = match parts.get(1) {
+        Some(b) => t.total(b).ok()?,
+        None => 1.0,
+    };
+    if whole <= 0.0 {
+        return Some(Err(NEVER.into()));
+    }
+    let v = t.total(&parts[0]).ok()? / whole;
+    // 境目を見落としていないかを、標本とも比べる
+    let what = if parts.len() == 2 { Statistic::Ratio } else { Statistic::Mean };
+    if let Ok((cols, _)) = columns(parts, params, 4_000) {
+        let enough = parts.len() == 1 || cols[1].iter().sum::<f64>() >= 20.0;
+        if enough && (statistic(what, &cols) - v).abs() > 10.0 * spread(what, &cols).max(1.0 / 4_000.0) {
+            return None;
+        }
+    }
+    Some(Ok(v.clamp(0.0, 1.0)))
 }
 
 fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -> Result<Expr, String> {
@@ -141,6 +176,14 @@ fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -
         return Err(if missing { format!("この乱数の{name}はありません（裾が重く、大きさ × 密度の積分が収束しません）") } else { format!("この乱数の{name}は有限になりません（裾が重すぎます）") });
     }
     let mut exact = exact.map(|e| (e, How::Sum));
+    // 時刻に座標の入った過程の値の 1 次式（文書 36 の RG9）
+    if exact.is_none() && cond.is_none() && !free_vars(&e, x.params).is_empty() {
+        exact = if spread { increments::covariance(&e, &e, x.params) } else { increments::mean(&e, x.params) }.map(|e| (e, How::Sum));
+    }
+    // 端に座標の入った条件（E[Z ∣ Z > x]）は、切り取った積率の式（文書 36 の RG9）
+    if let Some(c) = cond.filter(|c| exact.is_none() && !free_vars(c, x.params).is_empty()) {
+        exact = truncated::conditional(&e, c, spread, x.params).map(|e| (e, How::Sum));
+    }
     // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
     let mut endless = Endless::No;
     let fixed = free_vars(&e, x.params).is_empty() && cond.is_none_or(|c| free_vars(c, x.params).is_empty());
@@ -266,6 +309,9 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
         if !parts.iter().any(random) {
             return Ok(Val::S(num(0.0)));
         }
+    } else {
+        // 時刻に座標の入った過程の値の 1 次式（文書 36 の RG9）
+        exact = increments::symbolic(if what == Statistic::Cov { "cov" } else { "corr" }, &parts, x.params).map(|e| (e, How::Sum));
     }
     summarize(x, parts, what, exact)
 }
@@ -273,8 +319,12 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
 /// 2 つの量の共分散を、分布の式か、和・積分で
 fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
     if let Some(r) = crate::views::stochastic::known(crate::views::stochastic::What::Cov, &[a, b], params) {
-        return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+        if r.is_ok() || increments::split(&[a.clone(), b.clone()], params).is_none() {
+            return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+        }
     }
+    let own = increments::split(&[a.clone(), b.clone()], params);
+    let (a, b) = own.as_ref().map_or((a, b), |o| (&o[0], &o[1]));
     if let (Some((_, p)), Some((_, q))) = (parts_of(a, params), parts_of(b, params)) {
         // 共通の乱数の分だけ。共通の乱数が無くても、平均の無い量があれば決まらない
         let known = |l: &[(Expr, f64)]| l.iter().all(|t| moments(&t.0).is_some_and(|(m, _)| matches!(m, Expr::Num(v) if v.is_finite())));
@@ -664,7 +714,20 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
         crate::expand::set_kind(format!("{name}({}) の定義（{} に乱数を渡して使います）", args.join(", "), args.join("・")));
         return Ok(Shaped::Scene(Scene::new("定義".to_string())));
     }
-    if defs.views.is_empty() || !row.source.contains('=') || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+    if defs.views.is_empty() || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+        return Ok(Shaped::No);
+    }
+    // 和の極限（大数の法則・中心極限定理）と、値の不等式（文書 36 の RG9）
+    if let Some(s) = limits::row(row)? {
+        return Ok(Shaped::Scene(s));
+    }
+    if row.source.contains(['<', '>', '≤', '≥']) {
+        let taken = |n: &str| words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());
+        if let Some(s) = inequality::row(row, &taken)? {
+            return Ok(Shaped::Scene(s));
+        }
+    }
+    if !row.source.contains('=') {
         return Ok(Shaped::No);
     }
     let taken = |n: &str| words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());

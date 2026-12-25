@@ -10,6 +10,7 @@
 //!    - 連続が 1 つ（と離散いくつか）なら、離散の値ごとに、密度を掛けた積分（[`crate::quad`]）
 //!    - 正規分布だけで、因子が 1 次式 1 つ、条件が同じ 1 次式 $S$ だけについてなら、因子を $S$ への 1 次式に替えて 1 つの積分に
 //!      （$E[X\mid X+Y>1]$）
+//!    - 連続が 2 つ（と離散いくつか）なら、離散の値ごとに 2 重積分（[`super::pairs`]。$P(X+Y\le1)$・$E[Z^2\mid Z^2+W^2<1]$）
 //!    - ほかは求めない（標本の平均に任せる）
 //!
 //! 和も積分も、収束を確かめられないときは答えを返さない。大きさが無限と分かるときは [`Failure::Endless`]
@@ -312,8 +313,16 @@ impl<'a> Terms<'a> {
         let (smooth, whole): (Vec<usize>, Vec<usize>) = (0..names.len()).partition(|&k| sources[k].continuous());
         match smooth.as_slice() {
             [] => self.sum(&sources, &parts.iter().map(open).collect::<Vec<_>>()),
-            &[x] => {
+            &[_] | &[_, _] => {
+                if smooth.len() == 2 && whole.is_empty() {
+                    if let Some((node, parts)) = projected(parts, self.params) {
+                        return self.group(&[node], &parts);
+                    }
+                }
                 self.how = How::Integral;
+                // 2 つなら、連続の節はそのまま残す
+                let plain = smooth.len() == 2;
+                let open = |e: &Expr| e.rewrite(&|n: &Expr| names.iter().position(|m| m == n).filter(|k| !plain || !smooth.contains(k)).map(|k| Expr::Var(name(k))));
                 let parts: Vec<Expr> = parts.iter().map(open).collect();
                 let size: usize = whole.iter().map(|&k| sources[k].atoms(9.0).len().max(1)).fold(1, usize::saturating_mul);
                 if size > OUTER {
@@ -328,7 +337,10 @@ impl<'a> Terms<'a> {
                         .iter()
                         .map(|p| p.substitute(&|v: &str| whole.iter().position(|&k| name(k) == v).map(|j| num(lists[j][at[j]].0))))
                         .collect();
-                    total += chance * integral(&sources[x], &fixed, &name(x), self.params)?;
+                    total += chance * match smooth.as_slice() {
+                        &[x, y] => super::pairs::Pair::new([&names[x], &names[y]], &fixed, self.params).and_then(|p| p.checked()).ok_or(Failure::Unknown)?,
+                        s => integral(&sources[s[0]], &fixed, &name(s[0]), self.params)?,
+                    };
                     // 次の組
                     let Some(j) = (0..at.len()).find(|&j| at[j] + 1 < lists[j].len()) else { return Ok(total) };
                     at[j] += 1;

@@ -1846,7 +1846,9 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     if !matches!(op.as_str(), "lim" | "seqlim") {
         return Ok(None);
     }
-    match crate::expand::limit_line(op, var, args, body, params)? {
+    // 数論の関数は、証明された定理の主な項に（遠くの点での個数の数え上げを何度もしない。文書 36 の RG9）
+    let main = crate::views::landau::theorems::main_part(var, args, body, params);
+    match crate::expand::limit_line(op, var, args, main.as_ref().unwrap_or(body), params)? {
         crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
         crate::expand::LimitLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::LimitLine::Pointwise(names) => {
