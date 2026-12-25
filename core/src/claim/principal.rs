@@ -105,7 +105,7 @@ fn read(source: &str, params: &Params) -> Option<Said> {
     let both = |f| has_call(left, f) && has_call(right, f);
     // $\operatorname{Arg}$ は、両辺にあるか、i と一緒に使ったとき（$\lvert z\rvert e^{i\operatorname{Arg}z}=z$）
     let turned = |e: &Expr| has_call(e, Func::Arg) && crate::parser::uses_i(e);
-    (source.contains("Log") || both(Func::Arg) || turned(left) || turned(right)).then(|| Said { left: left.clone(), right: right.clone(), letters, except })
+    (crate::textbook::principal::uses_log(source) || both(Func::Arg) || turned(left) || turned(right)).then(|| Said { left: left.clone(), right: right.clone(), letters, except })
 }
 
 /// 誤差の範囲つきの値の差が 0 を含まないとき、両辺の値
@@ -303,7 +303,7 @@ fn proved(c: &mut Converter, s: &Said) -> bool {
 
 /// 主値の入った複素数の等式の行。当てはまらない行は None
 pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    if !source.contains("Log") && !source.contains("{Arg}") {
+    if !source.contains("{Arg}") && !crate::textbook::principal::uses_log(source) {
         return None;
     }
     let s = read(source, params)?;

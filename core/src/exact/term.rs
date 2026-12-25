@@ -836,6 +836,13 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             if im.is_zero() {
                 return None;
             }
+            // |bi| = |b|（√(4π²) にしない）
+            if re.is_zero() {
+                let size = call(Func::Abs, vec![im.clone()]);
+                if !matches!(size, Term::Fn(Func::Abs, _)) {
+                    return Some(size);
+                }
+            }
             Some(pow(add(vec![mul(vec![re.clone(), re]), mul(vec![im.clone(), im])]), Term::rat(1, 2)))
         }
         Func::Gamma => {

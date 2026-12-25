@@ -3104,6 +3104,35 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: '\\oint_{\\left|z\\right|=1}\\sqrt{z}\\,dz', options: { color: '#c74440' } }],
       },
       {
+        label: 'z̄ の積分は道の途中で決まる — 半径 R・角 T までの弧の上で ∫ z̄ dz = R²T i（R と T のスライダー。▶ で弧をたどる。等式の行が真偽を言う）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        integral: 3,
+        items: [
+          { latex: 'R=2', param: 'R', options: { slider: { min: 0.5, max: 3, complex: false, stack: false } } },
+          { latex: 'T=3', param: 'T', options: { slider: { min: 0.5, max: 6, complex: false, stack: false } } },
+          // 定義の行は実数の部分を描くので隠す（経路は積分の図が描く）
+          { latex: '\\Gamma_R\\left(t\\right)=Re^{it},\\ 0\\le t\\le T', options: { color: '#2d70b3', visible: false } },
+          { latex: '\\int_{\\Gamma_R}\\bar z\\,dz', options: { color: '#c74440' } },
+          { latex: '\\int_{\\Gamma_R}\\bar z\\,dz=R^2Ti', options: { color: '#388c46' } },
+          { latex: '\\int_{\\Gamma_R}\\bar z\\,dz=R^2T', options: { color: '#000000' } },
+        ],
+      },
+      {
+        label: '主値の対数の跳び — e^{ia} を回すと、2Log z（青）は虚軸をまっすぐ上るが、Log(z²)（赤）は a = π/2 を越えた所で 2πi だけ下へ跳ぶ（a を ▶）',
+        flat: true,
+        view: { dims: 3, half: 7 },
+        items: [
+          { latex: 'a=1', param: 'a', options: { slider: { min: 0, max: 3.1, complex: false, stack: false } } },
+          { latex: 'e^{it}', options: { color: '#000000', lineWidth: 1.5, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+          { latex: 'e^{ia}', options: { color: '#000000', lineWidth: 4 } },
+          { latex: '2\\operatorname{Log}\\left(e^{ia}\\right)', options: { color: '#2d70b3', lineWidth: 6 } },
+          { latex: '\\operatorname{Log}\\left(\\left(e^{ia}\\right)^2\\right)', options: { color: '#c74440', lineWidth: 4 } },
+          { latex: '\\operatorname{Log}\\left(z^2\\right)=2\\operatorname{Log}z', options: { color: '#6042a6' } },
+          { latex: 'e^{\\operatorname{Log}z}=z', options: { color: '#6042a6' } },
+        ],
+      },
+      {
         label: '複素平面の Γ(1 + it)（縦は |Γ|）',
         items: [
           {

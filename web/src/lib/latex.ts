@@ -5425,6 +5425,9 @@ function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } |
     const def = (REGIONS[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) return { name }
   }
+  // ギリシャ文字の添字の付いた経路 C_\varepsilon・\gamma_{\delta}（半径の文字）
+  const at = sub[2] === '{' && sub.length === 5 && sub[4] === '}' ? 3 : sub.length === 3 ? 2 : -1
+  if (at > 0 && sub[1] === '_' && regionNameOf([sub[0]]) !== null && greekEngineName(sub[at]) !== null) return { name: joinToks(sub) }
   return null
 }
 
@@ -11031,8 +11034,12 @@ function arrowRow(latex: string): string | null {
 function pathDeclaration(latex: string): string | null {
   const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
   const greek = /^\\(?:gamma|Gamma|sigma|alpha|beta|eta|phi|varphi|psi|zeta|xi|rho|tau)$/.test(toks[0] ?? '')
-  if (!(greek || /^[A-Za-z]$/.test(toks[0] ?? '')) || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
-  const sides = splitTop(toks.slice(2), (t) => MAP_ARROWS.has(t))
+  // 名前の添字 \gamma_1・C_{12}・\Gamma_R も
+  const close = toks[1] === '_' && toks[2] === '{' ? toks.indexOf('}', 3) + 1 : 0
+  const size = toks[1] !== '_' ? 1 : close || 3
+  const name = toks.slice(0, size)
+  if (!(greek || /^[A-Za-z]$/.test(toks[0] ?? '')) || (toks[size] !== ':' && toks[size] !== '\\colon')) return null
+  const sides = splitTop(toks.slice(size + 1), (t) => MAP_ARROWS.has(t))
   if (sides.length !== 2) return null
   const from = sides[0].filter((t) => t !== '\\left' && t !== '\\right')
   if (from[0] !== '[' || from[from.length - 1] !== ']') return null
@@ -11050,12 +11057,14 @@ function pathDeclaration(latex: string): string | null {
   } else {
     const plain = splitTop(rule, (t) => t === '=')
     const left = plain[0].filter((t) => t !== '\\left' && t !== '\\right')
-    if (plain.length !== 2 || left.length !== 4 || left[0] !== toks[0] || left[1] !== '(' || left[3] !== ')') return null
-    letter = left[2]
+    // 頭の名前（\gamma_1 と \gamma_{1} は同じ）と、括弧の中の文字
+    const bare = (ts: Token[]) => ts.filter((t) => t !== '{' && t !== '}').join(' ')
+    if (plain.length !== 2 || left.length < 4 || bare(left.slice(0, -3)) !== bare(name) || left[left.length - 3] !== '(' || left[left.length - 1] !== ')') return null
+    letter = left[left.length - 2]
     body = plain[1]
   }
   if (!/^(?:[A-Za-z]|\\[a-z]+)$/.test(letter ?? '') || body.length === 0) return null
-  return convertLatex(`${toks[0]}\\left(${letter}\\right)=${joinToks(body)},\\ ${joinToks(ends[0])}\\le ${letter}\\le ${joinToks(ends[1])}`)
+  return convertLatex(`${joinToks(name)}\\left(${letter}\\right)=${joinToks(body)},\\ ${joinToks(ends[0])}\\le ${letter}\\le ${joinToks(ends[1])}`)
 }
 
 /**
@@ -12340,11 +12349,14 @@ function figureRowLatex(toks: Token[]): string | null {
   const head = toks[0]
   if (head === undefined || FIGURE_RESERVED.has(head)) return null
   if (!/^[A-Za-z]$/.test(head) && !(head.startsWith('\\') && isNameCommand(head.slice(1)))) return null
-  const sub = digitSubscript(toks, 1)
+  // 数字の添字 C_1 と、文字の添字 C_R・\Gamma_{R}
+  const at = toks[1] === '_' && toks[2] === '{' ? 3 : 2
+  const letter = toks[1] === '_' && (/^[A-Za-z]$/.test(toks[at] ?? '') || greekEngineName(toks[at] ?? '') !== null) && (at === 2 || toks[4] === '}')
+  const sub = letter ? { digits: toks[at], next: at === 3 ? 5 : 3 } : digitSubscript(toks, 1)
   if (!sub || (toks[sub.next] !== ':' && toks[sub.next] !== '\\colon')) return null
-  // 命令の名前の添字 \ell_1 は、計算エンジンがまだ名前として読めない
-  if (head.startsWith('\\') && sub.digits) return null
   const body = toks.slice(sub.next + 1)
+  // 命令の名前の数字の添字 \ell_1 の図形は、まだ読まない。複素平面の経路 \gamma_1: |z| = 1 だけ
+  if (head.startsWith('\\') && /^\d/.test(sub.digits) && (!body.includes('z') || body.includes('x') || body.includes('y'))) return null
   const top = topTokens(body)
   if (top.some((t) => FIGURE_STOPS.has(t)) || !top.some(isRelationTok) || !body.some((t) => COORD_LETTERS.has(t))) return null
   const name = sub.digits ? `${head}_{${sub.digits}}` : head

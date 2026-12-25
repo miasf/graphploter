@@ -217,6 +217,12 @@ for (const [label, variant, args, want] of [
   }
   if (got.replace(/\s+/g, '') !== want.replace(/\s+/g, '')) fail(`${label}: ${got} ≠ ${want}`)
 }
+// 複素数の主値の入れ口（長押し）
+for (const [label, want] of [['arg', '{Arg}(x)'], ['logₐ', '{Log}(x)']] as const) {
+  const keys = FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()) as AnyKey[]
+  const own = keys.filter((k) => typeof k !== 'string' && k.label === label).flatMap(inserts)
+  if (!own.some((i) => latexToText(i.replace('#0', 'x').replace('#?', '2')).replace(/\s+/g, '') === want)) fail(`${label} の長押しに ${want} が無い`)
+}
 // 商・数の集合のキーと長押しの候補は、全部が上の表にある（足したら表にも足す）
 {
   const source = readFileSync(new URL('./keyboardCoverage.test.ts', import.meta.url), 'utf8')

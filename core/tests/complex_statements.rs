@@ -17,7 +17,7 @@ fn said(rows: &[&str]) -> String {
         match r.strip_prefix('$').and_then(|r| r.split_once('=')) {
             Some((n, v)) => {
                 let v = graph_core::equation::eval_constant_complex(v, &params).unwrap();
-                params.insert(n.into(), v);
+                params.insert(n.trim_matches(['{', '}']).into(), v);
             }
             None => plain.push(r),
         }
@@ -113,6 +113,8 @@ fn identities_of_the_principal_logarithm() {
     // 反例を言う
     let s = said(&["{Log} (z^(2))=2 {Log} z"]);
     assert!(s.contains("反例: z = −1") && s.contains("6.283…i"), "{s}");
+    // 関数の中の Log も
+    decided(&["f(z)= {Log} z"], &["e^(f(z))=z"], &["f(z^(2))=2f(z)"]);
     // 方程式・写像・グラフの行は、文と読まない
     for row in ["{Log} z=1+i", "y= Re ( {Log} x)"] {
         assert!(!said(&[row]).contains("成り立"), "{row}");
@@ -178,6 +180,7 @@ fn circles_segments_and_polygons() {
             "@intset((z),abs(z)=2; {absd_z})(abs(z)) =8 pi",
             "@intset((z),abs(z)=1; {d_z})(((conj(z))/(z-2))) =- pi i",
             "conj(@intset((z),abs(z)=1; {d_z})(conj(z))) =-2 pi i",
+            "abs(@intset((z),abs(z)=1; {d_z})(conj(z)))=2 pi",
             "@int(z,0,1+i)(conj(z)) =1",
             "@intset([0,1,1+i]; {d_z})(conj(z)) =1+i",
             "@int(z,0,1+i)(abs(z)) =((sqrt(2))/(2))(1+i)",
@@ -191,6 +194,7 @@ fn circles_segments_and_polygons() {
             "@intset((z),abs(z)=2; {absd_z})(abs(z)) =4 pi",
             "@intset((z),abs(z)=1; {d_z})(((conj(z))/(z-2))) =0",
             "conj(@intset((z),abs(z)=1; {d_z})(conj(z))) =2 pi i",
+            "abs(@intset((z),abs(z)=1; {d_z})(conj(z)))=4 pi",
             "@int(z,0,1+i)(conj(z)) =1+i",
             "@intset([0,1,1+i]; {d_z})(conj(z)) =1",
             "@int(z,0,1+i)(abs(z)) =((sqrt(2))/(2))",
@@ -239,6 +243,10 @@ fn numbered_paths() {
             &["@intset({Gamma_R}; {d_z})(((1)/(z))) =2 pi i", "@intset({Gamma_R}; {d_z})(conj(z)) = pi R i"],
         );
     }
+    // 文字の添字 C_R・C_ε（画面の文は C_(R)(t)=…。範囲が無ければ、1 周して戻るときだけ）
+    decided(&["$R=2", "C_(R)(t)= @cases(R e^(it),0<=t<= pi)"], &["@intset({C_R}; {d_z})(conj(z)) =4 pi i"], &["@intset({C_R}; {d_z})(conj(z)) =8 pi i"]);
+    decided(&["${varepsilon}=0.5", "C_({varepsilon})(t)= {varepsilon} e^(it)"], &["@intset({C_varepsilon}; {d_z})(((1)/(z))) =2 pi i"], &["@intset({C_varepsilon}; {d_z})(((1)/(z))) = pi i"]);
+    decided(&["$R=2", "{C_R} = ⦃(x,y,z)∣abs(z)=R⦄"], &["@intset({C_R}; {d_z})(conj(z)) =8 pi i"], &["@intset({C_R}; {d_z})(conj(z)) =4 pi i"]);
     let s = said(&["{gamma}_2(t)=e^(it)", "@intset({gamma}_2; {d_z})(1/z)"]);
     assert!(s.contains("経路 γ_2"), "{s}");
 }

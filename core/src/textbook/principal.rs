@@ -14,6 +14,8 @@ const NAMES: &[(&str, &str)] = &[("Log", "Log"), ("Arg", "arg")];
 thread_local! {
     /// 式の一覧で自分で決めた大文字の名前
     static OWN: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// 右辺に $\operatorname{Log}$ のある関数の名前（$f(z)=\operatorname{Log}z$）
+    static USERS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 行が、名前 `name` を左辺で決めているか（`{Log}(x)=…`・`{Log}=…`）。引数がスライダーの `{Log}(a)=…`、右辺に引数が無い `{Arg}(z)=pi/4`、
@@ -37,6 +39,17 @@ fn defines(line: &str, name: &str, params: &Params) -> bool {
 pub(super) fn remember<'a>(lines: impl Iterator<Item = &'a str> + Clone, params: &Params) {
     let own = NAMES.iter().map(|n| n.0).filter(|n| lines.clone().any(|l| l.contains(n) && defines(l, n, params))).collect();
     OWN.with(|o| *o.borrow_mut() = own);
+    let user = |l: &str| {
+        let (left, right) = l.split_once('=')?;
+        let name = left.split_once('(')?.0.trim();
+        (right.contains("Log") && !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'))).then(|| name.to_string())
+    };
+    USERS.with(|u| *u.borrow_mut() = lines.filter_map(user).collect());
+}
+
+/// 行が主値の対数を使っているか（書いてあるか、使っている関数の中にあるか）
+pub(crate) fn uses_log(line: &str) -> bool {
+    line.contains("Log") || USERS.with(|u| u.borrow().iter().any(|n| line.contains(&format!("{n}("))))
 }
 
 /// 波括弧の名前 `{Log}` を関数として読むときの、関数の名前。自分で決めた名前・ほかの名前は None

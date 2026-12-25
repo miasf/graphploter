@@ -43,12 +43,26 @@ fn components(point: &str) -> Option<Vec<&str>> {
     (parts.len() > 1).then_some(parts)
 }
 
-/// `名前(t)` の形の左辺なら、名前と文字
+/// `名前(t)` の形の左辺なら、名前と文字。文字の添字の付いた名前 $C_R(t)$（文では `C_(R)(t)`）は、積分の下の `{C_R}` と同じ名前に
 fn head(left: &str) -> Option<(String, String)> {
     let left = left.trim();
-    let open = left.find('(')?;
-    (matching(&left[open..]) == Some(left.len() - open - 1)).then_some(())?;
-    Some((name_of(&left[..open])?, name_of(&left[open + 1..left.len() - 1])?))
+    let open = left.match_indices('(').map(|(k, _)| k).find(|k| matching(&left[*k..]) == Some(left.len() - k - 1))?;
+    let name = left[..open].trim();
+    let name = match name.strip_suffix(')').and_then(|n| n.split_once("_(")) {
+        Some((base, sub)) => name_of(&format!("{{{}_{}}}", base.trim().trim_matches(['{', '}']), sub.trim().trim_matches(['{', '}'])))?,
+        None => name_of(name)?,
+    };
+    Some((name, name_of(&left[open + 1..left.len() - 1])?))
+}
+
+/// 範囲を書いていない、文字の添字の付いた経路 $C_\varepsilon(t)=\varepsilon e^{it}$ が、$0\le t\le2\pi$ で 1 周して戻るか（数の添字の名前は `complex_path` が見る）
+fn turns(point: &str, t: &str, sheet: &Sheet) -> bool {
+    let at = |v: f64| {
+        let mut params = sheet.params.clone();
+        params.insert(t.into(), num_complex::Complex64::new(v, 0.0));
+        crate::expand::isolated(|| crate::equation::eval_constant_complex(point, &params)).ok()
+    };
+    matches!((at(0.0), at(std::f64::consts::TAU), at(1.0)), (Some(a), Some(b), Some(c)) if (a - b).norm() <= 1e-9 * (1.0 + a.norm()) && (a - c).norm() > 1e-9)
 }
 
 /// 名前 `name` の経路の、点の式・範囲・範囲を別の行から取ったか
@@ -63,7 +77,9 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
             if let Some((point, range)) = ranged(right) {
                 return (range_letter(&range).as_deref() == Some(t.as_str())).then_some((point, range, false));
             }
-            let range = sheet.lines.iter().find(|r| range_letter(r).as_deref() == Some(t.as_str()))?;
+            let Some(range) = sheet.lines.iter().find(|r| range_letter(r).as_deref() == Some(t.as_str())) else {
+                return (left.contains("_(") && turns(right, &t, sheet)).then(|| (right.trim().to_string(), format!("0<={t}<=2 pi"), false));
+            };
             return Some((right.trim().to_string(), range.trim().to_string(), true));
         }
         let Some(inner) = same(left).then(|| braced(bare(right))).flatten() else { continue };
