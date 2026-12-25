@@ -1619,7 +1619,15 @@ impl<'a> Converter<'a> {
             num::as_int(&q).and_then(|v| i64::try_from(&v).ok()).filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64))
         };
         let cond = &crate::logic::substitute(cond, &given);
-        let (names, set) = crate::expand::index_set(sum, vars, cond, self.params).map_err(Stop::NotFound)?;
+        let (names, set) = match crate::expand::index_set(sum, vars, cond, self.params) {
+            Ok(found) => found,
+            // 端が文字の $\sum_{1\le k<n}$・$\sum_{k\le n}$ は、端を書いた形で（端の文字が整数と分からなければ、その道が断る。bg1）
+            Err(why) => {
+                let Expr::Var(v) = vars else { return Err(Stop::NotFound(why)) };
+                let ends = crate::expand::ends::letter_ends(cond, v).filter(|_| v != "p").ok_or(Stop::NotFound(why))?;
+                return finite_sum_or_prod(self, v, &ends, body, sum);
+            }
+        };
         match set {
             IndexSet::Values(values) => {
                 if values.len() > MAX_FINITE_TERMS as usize {
@@ -1642,6 +1650,7 @@ impl<'a> Converter<'a> {
                 Ok(if sum { add(parts) } else { mul(parts) })
             }
             IndexSet::Arithmetic { from, step } => self.term(&crate::expand::arithmetic_binder(sum, &names[0], from, step, body)),
+            IndexSet::Below { to } => self.term(&crate::expand::below_binder(sum, &names[0], to, body)),
             IndexSet::Primes { from } => {
                 let var = names[0].as_str();
                 let t = self.under(var, assume::index_props(&Int::from(2)), |c| c.symbol_body(var, body))?;
@@ -1649,6 +1658,39 @@ impl<'a> Converter<'a> {
                 super::infinite_prod::euler_product(&t, var, from, sum)
             }
         }
+    }
+
+    /// 端の式 `t` の文字に整数を入れれば、いつも整数になるか。整数と分からない文字は、番号らしい名前（座標でない）で、
+    /// スライダーなら今の値が整数のときだけ、番号とみなす
+    pub(crate) fn whole_letters(&self, t: &Term) -> bool {
+        if t.is_number() || assume::is_integer(t, &self.assume) {
+            return true;
+        }
+        let mut names = Vec::new();
+        super::solve::collect_syms(t, &mut names);
+        let index = |n: &String| {
+            self.assume.get(n).has(Props::INTEGER)
+                || !n.starts_with('#') && !matches!(n.as_str(), "x" | "y" | "z" | "t" | "u" | "v") && crate::equation::coord_index(n).is_none() && self.params.get(n).is_none_or(|v| v.im == 0.0 && v.re.fract() == 0.0)
+        };
+        if !names.iter().all(index) {
+            return false;
+        }
+        // 整数でない値になる所が見つかれば（$\sum_{k=1}^{n/2}$）、閉じた形は使えない
+        (1..=12).all(|k| {
+            let v = names.iter().enumerate().fold(t.clone(), |t, (i, n)| super::diff::subst(&t, n, &Term::int(k + i as i64)));
+            v.as_rat().is_none_or(|q| num::as_int(q).is_some())
+        })
+    }
+
+    /// Σ・Π の数の端: 下の端（`up`）以上の最初の整数・上の端以下の最後の整数。整数に近すぎて決まらない値は、値にしない
+    fn whole_end(&mut self, e: &Expr, up: bool) -> Result<Int, Stop> {
+        let t = self.term(e)?;
+        if let Some(q) = t.as_rat() {
+            return Ok(if up { q.ceil() } else { q.floor() });
+        }
+        let end = if up { "Σ・Π の下端" } else { "Σ・Π の上端" };
+        let v = super::circle::real(&t).filter(|v| v.abs() < 1e12 && (v - v.round()).abs() > 1e-6);
+        v.map(|v| Int::from(if up { v.ceil() } else { v.floor() } as i64)).ok_or_else(|| Stop::NotFound(format!("{end}が整数の数になりません")))
     }
 
     /// 整数になる式（Σ の範囲など）
@@ -1671,13 +1713,17 @@ const MAX_FINITE_TERMS: i64 = 10_000;
 
 fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sum: bool) -> Result<Term, Stop> {
     let [lo, hi] = args else { return Err(Stop::NotFound("Σ・Π の範囲の書き方はまだ厳密に計算できません".into())) };
+    // 下の端が −∞ なら、上の端が ∞ の和・積に（両側なら、両方が値を持つときだけ。bg1）
+    if let Some(e) = crate::expand::ends::from_minus_infinity(if sum { "sum" } else { "prod" }, var, args, body) {
+        return c.term(&e);
+    }
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
         // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
         // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）
         if let Some(e) = super::taylor::opened(c, var, args, body).filter(|_| sum) {
             return c.term(&e.map_err(Stop::NotFound)?);
         }
-        let a = c.integer(lo, "Σ・Π の下端")?;
+        let a = c.whole_end(lo, true)?;
         let range = [super::multiple::Step::Range(var.to_string(), super::limit::Point::Finite(Term::Num(Rat::from(a.clone()))), super::limit::Point::PlusInf)];
         let t = c.under(var, assume::index_props(&a), |c| super::multiple::with_outer(&range, || c.symbol_body(var, body)))?;
         c.analytic = true;
@@ -1686,6 +1732,10 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     // 端が文字の和・積（数列の極限の中の Σ_{k=1}^{n}・Π_{k=1}^{n} など）は閉じた形（文書 8 の DM1・文書 19 の EL12）
     let (lo_t, hi_t) = (c.term(lo)?, c.term(hi)?);
     if !lo_t.is_number() || !hi_t.is_number() {
+        // 閉じた形は、端が整数のときの式。整数でない所も動く文字（座標・微分や極限の変数・整数でないスライダー）では、階段の値と違う（bg1）
+        if ![&lo_t, &hi_t].into_iter().all(|t| c.whole_letters(t)) {
+            return Err(Stop::NotFound("端が整数とは限らない Σ・Π は、端が整数のときの閉じた形に直せません".into()));
+        }
         // 差分の和 Σ (F(k+1) − F(k)) は、F(上端+1) − F(下端)（文書 41 の CG4）
         if let (true, Expr::Bin(BinOp::Sub, next, here)) = (sum, body) {
             let one = || Expr::Num(1.0);
@@ -1707,8 +1757,8 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
             super::finite_prod::closed_form(&t, var, &lo_t, &hi_t, &budget)?.ok_or_else(|| Stop::NotFound("Π の閉じた形は見つかりません".into()))
         };
     }
-    let a = c.integer(lo, "Σ・Π の下端")?;
-    let b = c.integer(hi, "Σ・Π の上端")?;
+    let a = c.whole_end(lo, true)?;
+    let b = c.whole_end(hi, false)?;
     let count = &b - &a + Int::ONE;
     if count > Int::from(MAX_FINITE_TERMS) {
         return Err(Stop::NotFound("項が多すぎます（閉じた形はまだ計算できません）".into()));
@@ -1951,7 +2001,7 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
         }
     }
     // n → ∞ は数列の極限（今の道と同じく、`@seqlim` か変数の名前が n）。添字は自然数、ほかは近づく先のそばの実数（EX8）
-    let sequence = sequence || (var == "n" && matches!(point, Point::PlusInf));
+    let sequence = sequence || ((var == "n" || crate::expand::ends::counts(var, body)) && matches!(point, Point::PlusInf));
     let props = if sequence {
         Props::NATURAL
     } else {
@@ -1962,7 +2012,8 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
         }
     };
     // 上端が変数の和（調和数）は漸近展開の分かる関数に（LM2）
-    let body = &super::gruntz::asymptotic_sums(body, var);
+    // （座標 x の和は階段で、なめらかな関数に直せない。bg1）
+    let body = &if matches!(var, "x" | "y" | "z" | "t") { body.clone() } else { super::gruntz::asymptotic_sums(body, var) };
     // 中の積分の答えは、動く変数に近づく先のそばの数を入れて確かめる
     let near = super::multiple::near(var, &point, side);
     let t = c.under(var, props, |c| super::multiple::with_outer(&near, || c.symbol_body(var, body)))?;

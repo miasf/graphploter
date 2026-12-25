@@ -1093,10 +1093,45 @@ pub fn closed_form_traced(term: &Term, k: &str, lo: &Term, hi: &Term, budget: &B
     if syms.is_empty() {
         return Err(nf("和の端が文字ではありません"));
     }
+    let others = |t: &Term| {
+        let mut v = Vec::new();
+        super::solve::collect_syms(t, &mut v);
+        v.retain(|v| v != k && !syms.contains(v));
+        v
+    };
+    // ほかの文字が係数だけに入る $\sum_{k=1}^{n}(ak+b)$ は、項ごとに係数を外に出して
+    let left = others(term);
+    if !left.is_empty() {
+        let open = super::commands::expand(term);
+        let pieces = if let Term::Add(v) = open { v } else { vec![open] };
+        let split = |p: &Term| -> (Vec<Term>, Vec<Term>) {
+            let factors = if let Term::Mul(v) = p { v.clone() } else { vec![p.clone()] };
+            factors.into_iter().partition(|f| !others(f).is_empty())
+        };
+        let mentions = |t: &Term| {
+            let mut v = Vec::new();
+            super::solve::collect_syms(t, &mut v);
+            v.iter().any(|v| v == k)
+        };
+        let pieces: Vec<_> = pieces.iter().map(split).collect();
+        if !pieces.iter().any(|(outer, _)| outer.iter().any(mentions)) {
+            let mut value = Vec::with_capacity(pieces.len());
+            let mut rules = Vec::new();
+            for (outer, inner) in pieces {
+                match closed_form_traced(&mul(inner), k, lo, hi, budget)? {
+                    Ok(c) => {
+                        value.push(mul(vec![mul(outer), c.value]));
+                        rules.extend(c.rules);
+                    }
+                    Err(why) => return Ok(Err(why)),
+                }
+            }
+            rules.dedup();
+            return Ok(Ok(Closed { value: add(value), rules }));
+        }
+    }
     // 項の文字は、添字と端の文字だけ
-    let mut tv = Vec::new();
-    super::solve::collect_syms(term, &mut tv);
-    if let Some(v) = tv.iter().find(|v| *v != k && !syms.contains(v)) {
+    if let Some(v) = left.first() {
         return Err(nf(format!("項に端の文字でない文字 {v} があります（まだ扱いません）")));
     }
     let mut rules = Vec::new();
@@ -1180,6 +1215,10 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         let binds: Vec<(String, Term)> = syms.iter().map(|s| (s.clone(), Term::Sym(s.clone()))).collect();
         let lo_t = c.term_with(binds.clone(), lo)?;
         let hi_t = c.term_with(binds.clone(), hi)?;
+        // 端が整数にならない $\sum_{k=1}^{n/2}$・整数でないスライダーでは、閉じた形は階段の値と違う（bg1）
+        if !c.whole_letters(&lo_t) || !c.whole_letters(&hi_t) {
+            return Err(nf("端が整数とは限らないので、閉じた形は使えません"));
+        }
         for s in &syms {
             c.assume.set(s, Props::INTEGER);
         }

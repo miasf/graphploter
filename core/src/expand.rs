@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 pub(crate) mod cycles;
+pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
 mod given;
@@ -2878,7 +2879,7 @@ pub(crate) fn arg_name(k: usize) -> String {
 }
 
 /// 仮引数の名前 `#k`（[`arg_name`]）か
-fn is_argument(name: &str) -> bool {
+pub(crate) fn is_argument(name: &str) -> bool {
     name.strip_prefix('#').is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
 }
 
@@ -3000,6 +3001,8 @@ pub(crate) struct Expander<'a> {
     jump_split: bool,
     /// 相手が 2 成分のベクトルの間だけ true: 2 変数の $\nabla f$ を 2 成分にする（[`Expander::bin_flat`]。文書 25 の FV4）
     flat_gradient: bool,
+    /// 点ごとに範囲の変わる Σ・Π の添字（中の Σ・Π の端に使える。[`ends`]）
+    moving: Vec<String>,
 }
 
 /// 積分している経路の片（文書 6 の Z2）
@@ -3164,6 +3167,8 @@ pub(crate) enum IndexSet {
     Arithmetic { from: i64, step: i64 },
     /// from 以上の素数全体（D23）
     Primes { from: i64 },
+    /// 下の端の無い整数の全体（$n\in\mathbb Z$）か、`to` 以下の整数（$n\in\mathbb Z,\ n\le b$）
+    Below { to: Option<i64> },
 }
 
 /// 集合の上の Σ・Π（`@sumset(n; 条件)`）の添字の名前と集合（厳密値の道から使う。p の慣習の読み方の文も残す）
@@ -3306,6 +3311,11 @@ fn index_condition(sym: &str, names: &[String], cond: &crate::parser::Formula) -
 }
 
 /// k = from + step·j（j = 0, 1, 2, …）の Σ・Π の ∞（step が 1 なら k = from, from + 1, … のまま。明示の Σ・Π と同じ道で同じ値）
+pub(crate) fn below_binder(sum: bool, var: &str, to: Option<i64>, body: &Expr) -> Expr {
+    let args = vec![Expr::Num(f64::NEG_INFINITY), Expr::Num(to.map_or(f64::INFINITY, |b| b as f64))];
+    Expr::Binder { op: if sum { "sum" } else { "prod" }.into(), var: var.to_string(), args, body: Box::new(body.clone()) }
+}
+
 pub(crate) fn arithmetic_binder(sum: bool, var: &str, from: i64, step: i64, body: &Expr) -> Expr {
     let op = if sum { "sum" } else { "prod" }.to_string();
     let (lo, body) = if step == 1 {
@@ -3447,7 +3457,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, jump_split: false, flat_gradient: false,
+            contour_piece: None, jump_split: false, flat_gradient: false, moving: Vec::new(),
         }
     }
 
@@ -3775,6 +3785,11 @@ impl<'a> Expander<'a> {
                             return Ok(v);
                         }
                         return Err(e);
+                    }
+                    // 端に引数の入る Σ・Π の微分（階段。bg1）
+                    Err(e) if *primes > 0 && args.len() == 1 && e.contains("'#") => {
+                        self.stack.truncate(depth);
+                        return self.derivative_through(name, *primes as usize, &args[0])?.ok_or(e);
                     }
                     // 引数を数と見ると読めない定義 F(P, A, B) = A + … (P − A)·(B − A) …: 点を渡したら、点を入れてから計算する（文書 33 の TS5）
                     Err(e) if *primes == 0 && ready.as_ref().is_some_and(|v| v.iter().any(|a| matches!(a, Expr::Tuple(_) | Expr::Matrix { .. }))) => {
@@ -5290,6 +5305,7 @@ impl<'a> Expander<'a> {
         match self.unbounded_set(&names, &cond)? {
             IndexSet::Arithmetic { from, step } => return self.scalar(&arithmetic_binder(sum, &names[0], from, step, body)),
             IndexSet::Primes { from } => return self.prime_total(sum, &names[0], from, body).map(Expr::Num),
+            IndexSet::Below { to } => return self.scalar(&below_binder(sum, &names[0], to, body)),
             IndexSet::Values(_) => {}
         }
         // 範囲に座標が入る（文書 36 の RG3）
@@ -5373,30 +5389,7 @@ impl<'a> Expander<'a> {
         }
         let prime = |l: &crate::logic::Lit| prime_literal(&l.l, l.op, &l.r, v);
         let Some(shape) = crate::pointwise::ranged::read(sum, lits, v, &prime) else { return Ok(None) };
-        let term = self.scalar(body)?;
-        if matches!(term, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
-            return Err(format!("範囲に座標や文字の入る {sym} は、項が 1 つの数のときだけ計算できます"));
-        }
-        Ok(Some(crate::pointwise::ranged::node(&shape, v, &term)))
-    }
-
-    /// 端が $\lfloor x\rfloor$ のように整数の値になる式で、座標が入る `Σ_{var=lo}^{hi}`（文書 36 の RG3）。ほかは None
-    fn ranged_ends(&mut self, sum: bool, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
-        use crate::logic::{Lit, Op};
-        let (Ok(l), Ok(h)) = (self.scalar(lo), self.scalar(hi)) else { return Ok(None) };
-        let free: Vec<String> = [&l, &h].iter().flat_map(|e| self.free_names(e, "")).collect();
-        let whole = crate::pointwise::ranged::whole_valued;
-        if free.is_empty() || free.iter().any(|n| is_argument(n)) || !whole(&l) || !whole(&h) {
-            return Ok(None);
-        }
-        let index = || Expr::Var(var.to_string());
-        let lits = vec![Lit { l, op: Op::Le, r: index() }, Lit { l: index(), op: Op::Le, r: h }];
-        let Some(shape) = crate::pointwise::ranged::read(sum, lits, var, &|_| false) else { return Ok(None) };
-        let term = self.scalar(body)?;
-        if matches!(term, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
-            return Ok(None);
-        }
-        Ok(Some(crate::pointwise::ranged::node(&shape, var, &term)))
+        self.ranged_node(&shape, v, body).map(Some)
     }
 
     /// 添字の集合の形（文書 19 の EL14・D23）。上の端の書かれていない 1 つの添字で、条件が「下の端」と「mod(k, q) = r」（1 つまで）だけなら
@@ -5409,7 +5402,18 @@ impl<'a> Expander<'a> {
         let [c] = clauses.as_slice() else { return finite };
         let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
         let (mut lo, mut prime, mut modulus) = (f64::NEG_INFINITY, false, None::<(i64, i64)>);
+        // 下の端が無いことを書いてある（$n\in\mathbb Z$・$-\infty<n$）なら、上の端も受ける
+        let (mut hi, mut endless) = (f64::INFINITY, false);
         for Lit { l, op, r } in c {
+            if crate::pointwise::ranged::integer_literal(l, *op, r, v) {
+                endless = true;
+                continue;
+            }
+            // いつも成り立つ −∞ < n・n < ∞
+            if (l.infinity_sign() == Some(-1) && is_v(r) || is_v(l) && r.infinity_sign() == Some(1)) && matches!(op, Op::Lt | Op::Le) {
+                endless |= is_v(r);
+                continue;
+            }
             if prime_literal(l, *op, r, v) {
                 prime = true;
                 continue;
@@ -5423,7 +5427,12 @@ impl<'a> Expander<'a> {
                     continue;
                 }
             }
-            // 下の端 a ≤ k・a < k だけ（上の端・k = a・k ≠ a があれば、今の道）
+            if is_v(l) && !r.uses_var(v) && matches!(op, Op::Lt | Op::Le) {
+                let Some(x) = self.scalar(r).ok().and_then(|e| self.const_value(&e, "Σ・Π の条件").ok()) else { return finite };
+                hi = hi.min(if *op == Op::Lt { x.ceil() - 1.0 } else { x.floor() });
+                continue;
+            }
+            // 下の端 a ≤ k・a < k だけ（k = a・k ≠ a があれば、今の道）
             let other = if is_v(r) && !is_v(l) { l } else { return finite };
             if other.uses_var(v) {
                 return finite;
@@ -5435,6 +5444,12 @@ impl<'a> Expander<'a> {
                 Op::Le => lo = lo.max(x.ceil()),
                 _ => return finite,
             }
+        }
+        if hi < f64::INFINITY && (lo.is_finite() || !endless || prime || modulus.is_some()) {
+            return finite;
+        }
+        if endless && !lo.is_finite() && !prime && modulus.is_none() {
+            return Ok(IndexSet::Below { to: (hi < f64::INFINITY).then_some(hi as i64) });
         }
         if prime {
             return if modulus.is_some() { finite } else { Ok(IndexSet::Primes { from: lo.max(2.0) as i64 }) };
@@ -6112,8 +6127,9 @@ impl<'a> Expander<'a> {
             return Err("自然数の添字の極限は n → ∞ の形で書いてください".into());
         }
 
+        // Σ・Π の端に使う番号の文字（$\lim_{N\to\infty}\sum_{k=1}^{N}$）も、n と同じく自然数（bg1）
+        let sequence = point == f64::INFINITY && (op == "seqlim" || var == "n" || ends::counts(var, body));
         let body = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
-        let sequence = point == f64::INFINITY && (op == "seqlim" || var == "n");
         let start = match &body {
             Expr::Index { name, index } if matches!(&**index, Expr::Var(v) if v == &local)
                 && self.defs.seq(name).is_some_and(|seq| seq.rules.iter().any(|r| r.recursive)) =>
@@ -6291,6 +6307,14 @@ impl<'a> Expander<'a> {
         // 振動の幅が縮んでいく（ゆっくり収束しうる）列を「振動」と言わない（X3。Σ (−1)^k / ln(k + 1)）
         Some(result.map(|(curve, mut report)| {
             crate::convergence::settle_partial_sums(&mut report, &mut sums, start);
+            // 部分和の外挿（10 桁ほど）と同じ値を、級数の加速がもっと細かく出せば、そちらを
+            if let (false, crate::limit::Behavior::Value(v)) = (product, report.right) {
+                if let Ok(w) = sum_to_infinity(&prog, lo) {
+                    if (v - w).abs() <= 1e-8 * w.abs() {
+                        report.right = crate::limit::Behavior::Value(w);
+                    }
+                }
+            }
             (curve, report)
         }))
     }
@@ -6408,7 +6432,7 @@ impl<'a> Expander<'a> {
                     let index = ["n", "m", "N"].into_iter().find(|n| *n != var && !body.uses_var(n)).unwrap_or("n");
                     crate::primes::series_panel(&terms, toward, index, var)
                 }
-                IndexSet::Values(_) => None,
+                IndexSet::Values(_) | IndexSet::Below { .. } => None,
             };
         }
         let Expr::Binder { op, var, args, body } = e else { return None };
@@ -12238,9 +12262,16 @@ impl<'a> Expander<'a> {
         let range = crate::parser::Chain { exprs: vec![lo.clone(), Expr::Var(var.into()), hi.clone()], rels: vec![Rel::Le, Rel::Le], pos: vec![0; 3] };
         let shared = same_range(var, &crate::parser::Formula::Chain(range), body);
         let body = shared.as_ref().unwrap_or(body);
+        let (low, high) = (self.scalar(lo), self.scalar(hi)?);
+        // 下の端が −∞ か、上の端が ∞ で下の端が座標（bg1。[`ends`]）
+        if let Ok(low) = &low {
+            if let Some(e) = self.endless_ends(sum, var, low, &high, body)? {
+                return Ok(e);
+            }
+        }
         // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
-        if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
-            let a = self.integer(lo, &what)?;
+        if matches!(high, Expr::Num(v) if v == f64::INFINITY) {
+            let a = self.whole_ends(var, lo, None, &what)?.0;
             // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）。⚙ の段があれば、書いたままの部分和
             if sum {
                 let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
@@ -12289,10 +12320,12 @@ impl<'a> Expander<'a> {
             }
             return self.infinite_sum(var, a, body);
         }
-        if let Some(e) = self.ranged_ends(sum, var, lo, hi, body)? {
-            return Ok(e);
+        if let Ok(low) = &low {
+            if let Some(e) = self.ranged_ends(sum, var, low, &high, body)? {
+                return Ok(e);
+            }
         }
-        let (a, b) = (self.integer(lo, &what)?, self.integer(hi, &what)?);
+        let (a, b) = self.whole_ends(var, lo, Some(hi), &what)?;
         if b < a {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
         }
@@ -12670,6 +12703,8 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
         let mut small = 0;
         // 最後の 0 でない項の添字（a からの数）
         let mut nonzero: Option<i64> = None;
+        // 1 つ前の項
+        let mut previous = 0.0f64;
         // 1. の最後の項（quick のときだけ。実数にならなければ止めない）
         let last = if quick { eval(&[(a + 131_071) as f64])[0] } else { f64::NAN };
         while k - a < 131_072 {
@@ -12684,8 +12719,13 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
                     if nonzero.is_none() && k - a + j as i64 >= 256 {
                         return Ok(0.0);
                     }
+                    // 大きくなり続けて f64 であふれた（$\sum2^n$）
+                    if t.is_infinite() && previous.abs() > 1e290 {
+                        return Err("Σ の項が限りなく大きくなるので発散します".into());
+                    }
                     return Err("Σ の項が実数の値になりません".into());
                 }
+                previous = t;
                 // ちょうど 0 の項は「小さい」に数えない（数えると、0 の項が 8 つ続いた所で足すのをやめる。floor(k/9)/2^k。#324）。
                 // 続きの数も 0 に戻さない（(1 + (−1)^k)/2^k の奇数の項）
                 if t == 0.0 {

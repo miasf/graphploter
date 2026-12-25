@@ -490,8 +490,21 @@ pub fn closed_form_traced(term: &Term, k: &str, lo: &Term, hi: &Term, budget: &B
     if syms.is_empty() {
         return Err(nf("積の端が文字ではありません"));
     }
-    let mut tv = Vec::new();
-    super::solve::collect_syms(term, &mut tv);
+    // 添字を含まない因子の、端の文字でない文字 a（$\prod_{k=1}^{n}ak$）は、$a^{n-a+1}$ を外に出してから
+    let letters = |t: &Term| {
+        let mut v = Vec::new();
+        super::solve::collect_syms(t, &mut v);
+        v
+    };
+    let (outer, inner): (Vec<Term>, Vec<Term>) = factors_of(term).into_iter().partition(|f| letters(f).iter().any(|v| !syms.contains(v)) && !has(f, k));
+    if !outer.is_empty() {
+        let power = pow(mul(outer), add(vec![hi.clone(), neg(lo.clone()), Term::one()]));
+        if inner.is_empty() {
+            return Ok(Ok(Closed { value: power, rules: vec!["同じ数を項の数だけ掛ける"] }));
+        }
+        return Ok(closed_form_traced(&mul(inner), k, lo, hi, budget)?.map(|c| Closed { value: mul(vec![power, c.value]), rules: c.rules }));
+    }
+    let tv = letters(term);
     if let Some(v) = tv.iter().find(|v| *v != k && !syms.contains(v)) {
         return Err(nf(format!("項に端の文字でない文字 {v} があります（まだ扱いません）")));
     }

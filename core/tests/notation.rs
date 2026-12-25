@@ -191,12 +191,12 @@ fn sums_and_products() {
 
 #[test]
 fn sum_range_errors() {
-    let e = error_of("z = @sum(n,1,x) n", "");
-    assert!(e.contains("Σ の範囲に x は使えません"), "{e}");
+    // 端の座標・整数でない数は、1 ≤ n ≤ 端 の整数 n の和（bg1。前は誤り。値は `big_operator_ends.rs`）。決めていない文字は、その名前の誤り
+    assert_eq!(error_of("z = @sum(n,1,x) n", ""), "");
+    assert!(error_of("z = @sum(n,1,q) n", "").contains("'q'"));
     let mut ps = std::collections::BTreeMap::new();
     ps.insert("N".to_string(), num_complex::Complex64::new(2.5, 0.0));
-    let e = graph_core::equation::compile_with("z = @sum(n,1,N) n", &ps, &graph_core::equation::Space::standard()).err().unwrap_or_default();
-    assert!(e.contains("整数"), "{e}");
+    assert!(graph_core::equation::compile_with("z = @sum(n,1,N) n", &ps, &graph_core::equation::Space::standard()).is_ok());
     // 座標の入る項が 2,000 個を超えても誤りにしない（点ごとに足す命令。BF17・決めたこと 2）
     assert_eq!(error_of("z = @sum(n,1,5000) n x", ""), "");
 }

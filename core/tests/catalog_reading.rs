@@ -725,9 +725,9 @@ fn rd4_sum_bound_argument() {
     let (k, _) = rd4_kind(g, g);
     assert!(k.is_ok(), "{k:?}");
     assert_eq!(rd4_value("g(10)", g), 55.0);
-    // 座標を Σ の端にした呼び出しは今どおりの誤り（内部の名前を見せない）
-    let e = error_of("y=g(x)", g);
-    assert!(e.contains("Σ の範囲に x は使えません"), "{e}");
+    // 座標を Σ の端にした呼び出しは、階段のグラフ（bg1。前は誤り）
+    let (k, _) = rd4_kind("y=g(x)", g);
+    assert!(k.is_ok(), "{k:?}");
 }
 
 /// #934 の主張の行 nCr(n, r) = C_n^r, nPr(n, r) = A_n^r = (n)_r, …（等式 6 本）: n, r を決めていなければ名前の誤り

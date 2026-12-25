@@ -74,12 +74,49 @@ impl Expander<'_> {
         Ok(Some(Expr::Call(Func::Piece, cases)))
     }
 
+    /// 整数の範囲を動く $\max_{1\le k\le x}f(k)$・$\min_{k=1}^{5}kx$（bg1）: 端か中身に座標があれば、点ごとに並べて選ぶ。範囲に整数が無い所は値が無い。
+    /// 有限個なので、上限・下限と最大・最小は同じ。端が無限のものなどは None
+    fn counted_extent(&mut self, op: &str, body: &Expr, cond: &Formula) -> Result<Option<Expr>, String> {
+        use crate::logic::{Lit, Op};
+        let Formula::In(Expr::Var(k), SetE::Inter(a, b)) = cond else { return Ok(None) };
+        let ((SetE::Numbers('ℤ'), SetE::Interval { lo, hi, lo_open, hi_open }) | (SetE::Interval { lo, hi, lo_open, hi_open }, SetE::Numbers('ℤ'))) = (&**a, &**b) else { return Ok(None) };
+        if !k.ends_with('′') || lo.uses_var(k) || hi.uses_var(k) {
+            return Ok(None);
+        }
+        let mut free = Vec::new();
+        [body, lo, hi].iter().for_each(|e| e.collect_vars(&mut free));
+        // 数だけのもの・行列やベクトルを決めた名前は、今までの正確な道で
+        if !free.iter().any(|v| v != k && (v.starts_with('#') || crate::equation::coord_index(v).is_some())) {
+            return Ok(None);
+        }
+        if let Some(v) = free.iter().find(|v| crate::expand::is_argument(v)) {
+            return Err(format!("最大・最小の中の '{v}' は、引数に数を入れてから決まります"));
+        }
+        let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
+        if lo.infinity_sign().or(hi.infinity_sign()).is_some() {
+            return Ok(None);
+        }
+        let index = || Expr::Var(k.clone());
+        let rel = |open: &bool| if *open { Op::Lt } else { Op::Le };
+        let lits = vec![Lit { l: lo, op: rel(lo_open), r: index() }, Lit { l: index(), op: rel(hi_open), r: hi }];
+        let Some(mut shape) = crate::pointwise::ranged::read(true, lits, k, &|_| false) else { return Ok(None) };
+        shape.pick = Some(matches!(op, "supof" | "maxof"));
+        let term = self.scalar(body)?;
+        if matches!(term, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
+            return Ok(None);
+        }
+        Ok(Some(crate::pointwise::ranged::node(&shape, k, &term, None)))
+    }
+
     /// `@maxof(S)` などの S の条件に、スライダーでない文字（座標・関数の引数）があれば、点ごとの値の式。無ければ None
     pub(crate) fn pointwise_extent(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
         let [Expr::Cond(f)] = args else { return Ok(None) };
         let Formula::Set(SetE::Builder { point, cond }) = &**f else { return Ok(None) };
         if let Some(v) = self.first_index(op, point, cond)? {
             return Ok(Some(v));
+        }
+        if let Some(e) = self.counted_extent(op, point, cond)? {
+            return Ok(Some(e));
         }
         let mut free = Vec::new();
         f.collect_vars(&mut free);
