@@ -464,7 +464,7 @@ Chrome（ソフトウェアの描画）で、サンプルのスライダーと �
 **確かめ方**
 
 - core は `cargo nextest run --cargo-profile fasttest -E 'binary(iterated_measure) | binary(stochastic) | binary(derivative_kinds) | binary(discrete_calculus) | binary(nonadditive) | binary(limits_state)'`（真と偽の対。短い書き方と、定義どおりに書いた行の対）、web は `npm test -- measureIncrement stochasticText`
-- Chrome（ソフトウェアの描画。幅 1400 と 390）でサンプル 4 個のスライダーを端から端まで動かし（2 つのふらつきの例は幅 1400 だけ）、誤り 0・ほかの行の位置が変わらないことを測った。打ち込んだ 21 行も値と真偽が出る
-  （点の行だけ高さが 4 px 変わることがあるので、いちばん後ろに置いた。広義積分の例は a = 0 で極限のパネルが開くので、その行を最後に置いた）
+- Chrome（ソフトウェアの描画。幅 1400 と 390）でサンプル 4 個のスライダーを端から端まで動かし、誤り 0・ほかの行の位置が変わらないことを測った。打ち込んだ 21 行も値と真偽が出る
+  （点の行だけ高さが 4 px 変わることがあるので、いちばん後ろに置いた。値が分数になると高さが変わる行・a = 0 で極限のパネルが開く行も、サンプルの最後に置いた）
 - 手元で見る式: `\mu\left(A\right)=\int_A\left(x+y\right)\,dA` と `\mu\left(\left[0,1\right]\times\left[0,2\right]\right)`（3）・`\int_0^{\infty}e^{-t}\,dW_t\sim N\left(0,\frac12\right)`・
   `D\left(X\mapsto X^2\right)`・`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA` と `\frac{\delta J}{\delta u}=-2\Delta u`・`\int_0^{\infty}\left|\sin x\right|\,dx=\infty`

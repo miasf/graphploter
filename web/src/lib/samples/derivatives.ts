@@ -65,9 +65,10 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
       { latex: R`u\left(x,y\right)=x^2-y^2+s\sin\left(\pi x\right)\sin\left(\pi y\right)`, options: { visible: false } },
       { latex: R`z=u\left(x,y\right)\left\{0\le x\le1,0\le y\le1\right\}`, options: { color: BLUE, heightColor: 'signed' } },
       { latex: R`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { visible: false } },
-      { latex: R`\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { color: BLUE } },
       { latex: R`\frac{\delta J}{\delta u}=0`, options: { color: RED } },
       { latex: R`\frac{\delta J}{\delta u}=-2\Delta u`, options: { color: GRAY } },
+      // 値が分数になると高さが変わるので、最後（ほかの行が動かないように）
+      { latex: R`\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA`, options: { color: BLUE } },
     ],
   },
 ]
