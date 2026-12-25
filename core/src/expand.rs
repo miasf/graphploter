@@ -2784,10 +2784,19 @@ fn is_vector_operator(e: &Expr) -> bool {
     matches!(e, Expr::Op { op, args } if args.len() == 1 && matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap"))
 }
 
-/// 積 `whole` の右側（値は `arg`）が、点ごとの値を持つ場の式か（座標を使う・∇ や Δ の値）
+/// 積 `whole` が、名前だけで書いた場 × 点ごとの値を持つ場の式（座標を使う・∇ や Δ の値。値は `arg`）か。
+/// 関数の値になる式の後ろの組 $\operatorname{mle}(f)(x,y)$・$(f\circ g)(x,y)$ は、引数の当てはめ
 fn field_value(whole: &Expr, arg: &Expr) -> bool {
-    let right = matches!(whole, Expr::Bin(BinOp::Mul, _, r) if is_vector_operator(r));
-    right || ["x", "y", "z"].iter().any(|v| arg.uses_var(v))
+    fn by_name(e: &Expr) -> bool {
+        match e {
+            Expr::Var(_) | Expr::Num(_) => true,
+            Expr::Neg(a) => by_name(a),
+            Expr::Bin(_, a, b) => by_name(a) && by_name(b),
+            _ => false,
+        }
+    }
+    let Expr::Bin(BinOp::Mul, l, r) = whole else { return false };
+    by_name(l) && (is_vector_operator(r) || !matches!(arg, Expr::Tuple(_)) && ["x", "y", "z"].iter().any(|v| arg.uses_var(v)))
 }
 
 fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {

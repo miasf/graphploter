@@ -143,6 +143,10 @@ fn fields_may_be_multiplied_by_name() {
     assert_eq!(at("h(x,y,z)=f-2g", "h(1,2,3)"), -27.0);
     // 平面の場
     assert_eq!(value("m(2,3)", "p(x,y)=x y\nq(x,y)=x^(2)+y^(2)\nm(x,y)=p @lap q", &[]).re, 24.0);
+    // 関数の値になる式の後ろの組は、引数の当てはめ: (f + 2f)(2, 3) = 3f(2, 3)、(φ∘p)(2, 3) = φ(p(2, 3))
+    assert_eq!(value("(p+2p)(2,3)", "p(x,y)=x-y", &[]).re, -3.0);
+    assert_eq!(value("m(2,3)", "p(x,y)=x-y\nm(x,y)=(p+2p)(y,x)", &[]).re, 3.0);
+    assert_eq!(value("m(2,3)", "h(t)=t^(2)+1\np(x,y)=x-2y\nm(x,y)=(h∘p)(x,y)", &[]).re, 17.0);
     // 引数の順が座標と違うときは、取り違えずに断る
     assert!(kind("m(2,3)", "p(x,y)=x-y\nm(y,x)=2p", &[]).is_err());
 }
