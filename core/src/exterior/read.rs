@@ -267,7 +267,9 @@ pub(super) struct Reader<'a> {
     /// 決めていない I・E を、単位行列と読む行か
     pub identity: Cell<bool>,
     /// 並べて書いた積 $e_1e_2$ を、テンソルの積と読む（関係式を読む間）
-    free: Cell<bool>,
+    pub free: Cell<bool>,
+    /// クリフォード代数の行（[`super::clifford`]）を読むときの決めごと。外積の行では None
+    pub cliff: Option<super::clifford::Setting>,
     depth: Cell<usize>,
 }
 
@@ -287,6 +289,7 @@ impl<'a> Reader<'a> {
             said: RefCell::default(),
             identity: Cell::new(false),
             free: Cell::new(false),
+            cliff: None,
             depth: Cell::new(0),
         }
     }
@@ -559,6 +562,7 @@ impl<'a> Reader<'a> {
             (Value::Space(v), Value::Ideal(i)) => self.quotient(v, i),
             (_, Value::Num(c)) => {
                 let by = match self.s.rational(c) {
+                    _ if self.cliff.is_some() => self.reciprocal(c)?,
                     Some(q) if q.is_zero() => return say("0 では割れません"),
                     Some(q) => self.s.number(&(Rat::ONE / q)).ok_or(Halt::Big)?,
                     None if self.field.p().is_some() => return say("𝔽_p の上では、文字で割る式はまだ使えません"),
@@ -579,9 +583,11 @@ impl<'a> Reader<'a> {
             }
             (Value::Num(c), _) => b.scaled(&self.s, c),
             (_, Value::Num(c)) => a.scaled(&self.s, c),
+            // クリフォードの積
+            (Value::Elem(p), Value::Elem(q)) if self.cliff.is_some() && !dotted && !self.free.get() => self.clifford(p, q),
             // 平面の 2 本の外積 u∧v は、式の中では e₁∧e₂ の係数の数（文書 40 の D5）
-            (Value::Elem(e), _) if !self.free.get() && self.plane_number(e).is_some() => b.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
-            (_, Value::Elem(e)) if !self.free.get() && self.plane_number(e).is_some() && matches!(a, Value::Elem(_)) => a.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
+            (Value::Elem(e), _) if !self.free.get() && self.cliff.is_none() && self.plane_number(e).is_some() => b.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
+            (_, Value::Elem(e)) if !self.free.get() && self.cliff.is_none() && self.plane_number(e).is_some() && matches!(a, Value::Elem(_)) => a.scaled(&self.s, &self.plane_number(e).unwrap_or_default()),
             (Value::Map(m), Value::Elem(v)) => {
                 if m.grade != Grade::K(1) {
                     self.sure.set(true);
@@ -626,11 +632,14 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn dot(&self, u: &Elem, v: &Elem) -> Got<Value> {
+    pub fn dot(&self, u: &Elem, v: &Elem) -> Got<Value> {
         if !u.is_degree(1) || !v.is_degree(1) {
             return Err(Halt::Not);
         }
         u.join(v)?;
+        if let Some(c) = &self.cliff {
+            c.dotted.set(true);
+        }
         let mut out = self.s.ring.zero();
         for (k, a) in &u.x.terms {
             if let Some(b) = v.x.terms.get(k) {
@@ -689,6 +698,11 @@ impl<'a> Reader<'a> {
 
     /// `v` の右肩に、字句 a..b を付けた値
     fn raised(&self, v: Value, t: &Scan, (a, b): (usize, usize), env: &Env, from: usize) -> Got<Value> {
+        if let Value::Elem(e) = &v {
+            if let Some(x) = self.clifford_power(e, t, (a, b), env)? {
+                return Ok(x);
+            }
+        }
         let written = matches!((t.tok(a), b - a), (Some(Tok::Var(n)), 1) if n == "T" || n == "⊤") || is_sym(t.tok(a), '⊤') && b - a == 1;
         if written {
             return match v {
@@ -823,6 +837,11 @@ impl<'a> Reader<'a> {
 
     /// 字句 a..b を、式のままの数の塊に。関数の引数の文字（$\gamma(t)=(\cos t,\sin t)$ の t）は渡した数に替え、ほかの動く文字があれば読めない
     fn whole_text(&self, t: &Scan, a: usize, b: usize, env: &Env) -> Got<Value> {
+        if self.cliff.is_some() {
+            if let Some(text) = super::clifford::filled(self, t, a, b, env) {
+                return Ok(Value::Num(self.s.letter(Letter::Text(text))));
+            }
+        }
         let mut given: Vec<(usize, String)> = Vec::new();
         for k in a..b {
             if let Some(Tok::Var(v)) = t.tok(k) {
@@ -865,6 +884,9 @@ impl<'a> Reader<'a> {
     fn atom(&self, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         if *at >= end {
             return Err(Halt::Not);
+        }
+        if let Some(v) = self.clifford_atom(t, at, end, env)? {
+            return Ok(v);
         }
         // \bar f(ξ)
         if let Some((f, next)) = barred(t, *at).filter(|(_, n)| t.tok(*n) == Some(&Tok::LParen)) {
@@ -1094,7 +1116,13 @@ impl<'a> Reader<'a> {
             "id" => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
             // 単位行列 tI−A。I_3 は大きさの決まったもの
             "I" | "E" if self.identity.get() => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
-            _ => Ok(Value::Num(self.s.letter(Letter::Named(v.into())))),
+            _ => {
+                // 虚数単位の i（`exterior::normal` が名前にする）
+                if let Some(c) = self.cliff.as_ref().filter(|_| v == "i") {
+                    c.imaginary.set(true);
+                }
+                Ok(Value::Num(self.s.letter(Letter::Named(v.into()))))
+            }
         }
     }
 
@@ -1130,6 +1158,9 @@ impl<'a> Reader<'a> {
                 return say("基本のベクトル e_i の番号は 1 からです");
             }
             if let Some(n) = self.dim.filter(|n| k > *n) {
+                if self.cliff.is_some() {
+                    return self.outside(k - 1);
+                }
                 return say(format!("e{} は、{n} 次元の空間にありません", super::say::below(k)));
             }
             let mut x = Ext::zero();
@@ -1455,7 +1486,7 @@ impl<'a> Reader<'a> {
     // ---- 商 ----
 
     /// 両側イデアル `{ideal}(v⊗v∣v∈V)`・`{ideal}(e_(i)^(2),e_(i)e_(j)+e_(j)e_(i))`
-    fn ideal(&self, t: &Scan, open: usize, close: usize, env: &Env) -> Got<Value> {
+    pub fn ideal(&self, t: &Scan, open: usize, close: usize, env: &Env) -> Got<Value> {
         self.sure.set(true);
         let mut inner = env.clone();
         let mut dim = None;
@@ -1516,6 +1547,11 @@ impl<'a> Reader<'a> {
         Elem::vector(&self.s, &items)
     }
 
+    /// クリフォードの行で、番号でない元に付けた名前（$i=e_2e_3$ を決めた一覧の $e_i$ の i）か
+    fn index_only(&self, v: &str) -> bool {
+        self.cliff.is_some() && matches!(self.sheet.defs.get(v), Some(Def::Value(b)) if Scan::new(b).is_some_and(|s| s.names().iter().any(|n| n == "vec_e" || unit(n).is_some())))
+    }
+
     /// 決めていない番号の文字 $e_i,e_j$ に、番号を入れた環境の全部。
     ///
     /// 式は番号の大小だけで決まるので、書いてある番号の最大 + 文字の数までを調べれば、全部の番号について言える
@@ -1529,7 +1565,7 @@ impl<'a> Reader<'a> {
             if let (true, Some(Tok::Sub), Some(close)) = (basis, t.tok(k + 1), t.close(k + 2)) {
                 for j in k + 3..close {
                     match t.tok(j) {
-                        Some(Tok::Var(v)) if !letters.contains(v) && !bound.contains(v) && !env.contains_key(v) && !self.sheet.params.contains_key(v) && !self.sheet.defs.contains_key(v) => letters.push(v.clone()),
+                        Some(Tok::Var(v)) if !letters.contains(v) && !bound.contains(v) && !env.contains_key(v) && !self.sheet.params.contains_key(v) && (!self.sheet.defs.contains_key(v) || self.index_only(v)) => letters.push(v.clone()),
                         Some(Tok::Num(n)) => top = top.max(*n as usize + 1),
                         _ => {}
                     }
@@ -1539,7 +1575,9 @@ impl<'a> Reader<'a> {
                 top = top.max(unit(v).unwrap_or(0));
             }
         }
-        let most = dim.unwrap_or(usize::MAX).min(top + letters.len()).max(usize::from(dim != Some(0)));
+        // クリフォードの積は、番号ごとに計量の値が違うので、全部の番号
+        let enough = if self.cliff.is_some() { usize::MAX } else { top + letters.len() };
+        let most = dim.unwrap_or(top + letters.len()).min(enough).max(usize::from(dim != Some(0)));
         let mut out = vec![(Vec::new(), env.clone())];
         for l in &letters {
             if out.len() * most > MANY {
@@ -1688,7 +1726,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 決めた写像を呼び出した値
-    fn call(&self, name: &str, d: &Def, given: Vec<Value>) -> Got<Value> {
+    pub fn call(&self, name: &str, d: &Def, given: Vec<Value>) -> Got<Value> {
         match d {
             Def::Function(letters, body) => {
                 // 引数が 1 つの写像に T(2,3) と渡したら、点 (2,3)。逆に T(x,y) に点 1 つを渡したら、成分ごとに
@@ -1709,7 +1747,7 @@ impl<'a> Reader<'a> {
                     return say(format!("{} の引数の数が違います", crate::expand::pretty_name(name)));
                 }
                 // ベクトルの写像に、2 次以上の元は渡せない
-                if given.iter().any(|v| matches!(v, Value::Elem(e) if !e.is_degree(1))) {
+                if self.cliff.is_none() && given.iter().any(|v| matches!(v, Value::Elem(e) if !e.is_degree(1))) {
                     self.sure.set(true);
                     let n = crate::expand::pretty_name(name);
                     return say(format!("{n} はベクトルに使います。外積の元には、Λ²{n} のように次数を付けるか、{n} の誘導する写像 {n}̄ を使ってください"));

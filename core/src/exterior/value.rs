@@ -96,6 +96,8 @@ pub(super) enum Kind {
     Free,
     /// 外積代数でない商 $T(V)/I$（[`super::read::Reader`] の持つ商）
     Divided,
+    /// クリフォード代数 $\operatorname{Cl}(V,g)$ と、計量（次元だけを聞いたときは None）
+    Clifford(Option<Matrix<C>>),
 }
 
 /// 係数の体
@@ -164,8 +166,8 @@ impl Space {
             }
             Kind::Graded(lo, hi) if self.n <= 2000 => (lo..=hi.min(self.n)).fold(Int::ZERO, |s, k| s + super::scalar::binomial(self.n as u64, k as u64)),
             Kind::Graded(..) => return Err(Halt::Big),
-            Kind::Whole if self.n > 50_000 => return Err(Halt::Big),
-            Kind::Whole => power(2, self.n),
+            Kind::Whole | Kind::Clifford(_) if self.n > 50_000 => return Err(Halt::Big),
+            Kind::Whole | Kind::Clifford(_) => power(2, self.n),
             Kind::Tensors(r) if r > 20_000 => return Err(Halt::Big),
             Kind::Tensors(r) => power(self.n as u64, r),
             Kind::Free if self.n == 0 => Int::ONE,

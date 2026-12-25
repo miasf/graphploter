@@ -87,6 +87,19 @@ export const SAMPLES: ViewSamples = {
         { latex: 'I', options: { color: '#2d70b3' } },
       ],
     },
+    // 相関のある 2 つのブラウン運動（文書 41 の CG9）
+    {
+      label: '2 つのふらつきは、どれくらい似ている？ — 横が W、縦が B の道。似ている度合い c を 1 にすると斜めの線に、−1 にすると逆向きの線につぶれる。かけた値の平均は c × 時刻（c を動かす）',
+      flat: true,
+      view: { dims: 3, half: 3.4 },
+      items: [
+        slider('c', 0.8, -1, 1, 0.1),
+        { latex: String.raw`\left(W_t,B_t\right)\sim\operatorname{Brown}\left(c\right)`, options: hidden },
+        { latex: String.raw`\left(W_t,B_t\right)`, options: { color: '#2d70b3', view: { until: 4, copies: 3 } } },
+        { latex: String.raw`E\left[W_2B_2\right]`, options: { color: '#c74440' } },
+        { latex: String.raw`\int_0^TB_t\,dW_t+\int_0^TW_t\,dB_t=W_TB_T-cT`, options: { color: '#6042a6' } },
+      ],
+    },
   ],
   '金融・生物・音・暗号': [
     {

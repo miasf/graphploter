@@ -54,6 +54,23 @@ for (const [latex, want] of [
 ] as [string, string][]) {
   check(latex, text(latex), want)
 }
+// くり返しの積分（文書 41 の CG9）: 内側の d から順に
+for (const [latex, want] of [
+  [raw`\int_{[0,1]}\int_{[0,2]}f(x,y)\,d\mu(x)\,d\nu(y)`, '@lebint([0,1]; nu; y)(@lebint([0,2]; mu; x)(f(x,y)))'],
+  [raw`\int_0^1\int_0^2xy\,\mu(dx)\,\nu(dy)`, '@lebint([0,1]; nu; y)(@lebint([0,2]; mu; x)(xy))'],
+  [raw`\int_0^1\int_0^2xy\,\mu\left(\mathrm{d}x\right)\,dy`, '@int(y,0,1)(@lebint([0,2]; mu; x)(xy))'],
+  [raw`\int_0^1\int_0^2xy\,dx\,\mu(dy)`, '@lebint([0,1]; mu; y)(@int(x,0,2)(xy))'],
+  [raw`\int_{[0,1]}\left(\int_{[0,2]}xy\,d\lambda(x)\right)\,d\lambda(y)`, '@lebint([0,1]; {lambda}; y)(( @lebint([0,2]; {lambda}; x)(xy) ))'],
+  // ふつうの 2 重の積分は変えない
+  [raw`\int_0^1\int_0^2xy\,dx\,dy`, '@int(y,0,1)(@int(x,0,2)(xy))'],
+  [raw`\int_0^1\int_0^2xy\,dx\,dF(y)`, '@stieltjes(y,0,1)(@int(x,0,2)(xy),F(y))'],
+  // 関係の否定
+  [raw`\nu\not\ll\mu`, '¬(@ll((nu),(mu)))'],
+  [raw`\nu\not\perp\mu`, '¬(nu ⟂ mu)'],
+  [raw`x\not\in A`, 'x∉A'],
+] as [string, string][]) {
+  check(latex, text(latex), want)
+}
 // 小文字との積は、測度と読まない（形式 x dx の積分）
 check('x(dx)', text(raw`\int_0^2x(dx)`), '@int({auto},0,2)(x(dx))')
 check('中身の中の密度', text(raw`\int_{[0,2]}\frac{d\nu}{d\mu}\,d\mu`), '@lebint([0,2]; mu)(@rnd(nu,mu))')

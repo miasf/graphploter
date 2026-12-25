@@ -97,10 +97,15 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
     if infinite {
         return job.from_minus_infinity(&f);
     }
-    let out = match op {
+    // 折れ目のある関数は、式が 1 つで書ける区間に分ける（定義の和はそのまま）
+    let parts = if op == "glfd" { None } else { super::kinks::parts(job.x, &f, var, &job.a.clone(), a_value) };
+    let parts = parts.filter(|p| p.len() > 1 || p.first().is_some_and(|p| p.f != f));
+    let kinked = parts.is_some();
+    let out = match (op, parts) {
+        ("glfd", _) => job.by_definition(&f)?,
+        (_, Some(p)) => job.by_parts(p, op == "capd")?,
         _ if job.v < 0.0 => job.operate(&f)?,
-        "glfd" => job.by_definition(&f)?,
-        "capd" => {
+        ("capd", _) => {
             // カプート: 先に n 回微分してから、残りの階数 n − α だけ積分する
             let n = job.v.ceil();
             let g = diff_n(&f, var, n as usize)?;
@@ -122,7 +127,7 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
         });
     }
     // x < a では決めていない（整数回のくり返しの積分だけは、x < a でも同じ式）
-    if exact || whole(v) {
+    if exact || whole(v) && !kinked {
         return Ok(out);
     }
     let from = sub(Expr::Var(var.clone()), job.a.clone());
@@ -317,6 +322,44 @@ impl Job<'_, '_, '_> {
             }
             out.push(self.quadrature(&hard)?);
         }
+        Ok(sum(out))
+    }
+
+    /// 折れ目で分けた式の ν 階: $f=f_0+\sum_k[x\ge c_k](f_k-f_{k-1})$ の 1 つずつを、自分の始まりの点から
+    fn by_parts(&mut self, mut parts: Vec<super::kinks::Part>, caputo: bool) -> Result<Expr, String> {
+        let name = self.var;
+        if caputo && self.v > 0.0 {
+            // f, f′, …, f^(n−1) がつながっていないと、f^(n) を積分しても元の変わり方が入らない
+            let n = self.v.ceil();
+            for k in 0..n as usize {
+                for w in parts.windows(2) {
+                    let gap = put(&sub(diff_n(&w[1].f, name, k)?, diff_n(&w[0].f, name, k)?), name, &w[1].from);
+                    if !value(self.x, &gap).is_some_and(|g| g.abs() < 1e-9) {
+                        let what = if k == 0 { "f".to_string() } else { format!("f の {k} 階の導関数") };
+                        return Err(format!(
+                            "カプートの微分は、f の {n} 階の導関数を積分します。{what} が {} でとぶので、決まりません（リーマン–リウヴィルの D^α なら計算できます）",
+                            shown(w[1].at)
+                        ));
+                    }
+                }
+            }
+            for p in &mut parts {
+                p.f = diff_n(&p.f, name, n as usize)?;
+            }
+            self.order = sub(self.order.clone(), num(n));
+            self.v -= n;
+        }
+        let first = (self.a.clone(), self.a_value);
+        let mut out = Vec::new();
+        for (k, p) in parts.iter().enumerate() {
+            (self.a, self.a_value) = (p.from.clone(), p.at);
+            let f = if k == 0 { p.f.clone() } else { sub(p.f.clone(), parts[k - 1].f.clone()) };
+            let e = self.operate(&f)?;
+            if !is_zero(&e) {
+                out.push(if k == 0 { e } else { super::kinks::after(name, &p.from, e, self.exact) });
+            }
+        }
+        (self.a, self.a_value) = first;
         Ok(sum(out))
     }
 

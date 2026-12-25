@@ -4865,12 +4865,36 @@ function kernelAt(toks: Token[], p: number): { of: Token[]; v: string; next: num
   return { of: group ? group.inner : toks.slice(p, after), v: inner[0], next: span.next }
 }
 
-/** 積分の中身 `start` から、同じ深さで最初に出てくる d が 1 文字の変数でなければ、その読み方。ふつうの dx・入れ子の積分があれば null */
+/**
+ * 積分の中身 `start` から、同じ深さで最初に出てくる d が 1 文字の変数でなければ、その読み方。ふつうの dx なら null。
+ * くり返しの積分 `\int_B\int_Af\,d\mu(x)\,d\nu(y)`（文書 41 の CG9）では、内側の ∫ の d を 1 つずつ飛ばす
+ */
 function measureDifferentialAfter(toks: Token[], start: number): MeasureDifferential | null {
   let depth = 0
+  let pending = 0
   for (let p = start; p < toks.length; p++) {
     const t = toks[p]
-    if (INTEGRALS.has(t)) return null
+    if (INTEGRALS.has(t)) {
+      if (depth > 0) continue
+      if (t !== '\\int') return null
+      pending++
+      continue
+    }
+    if (pending > 0 && depth === 0) {
+      // 内側の積分の d（測度でも、ふつうの dx でも）
+      const own = measureDifferentialAfter(toks, p)
+      if (own && own.at === p) {
+        pending--
+        p = own.next - 1
+        continue
+      }
+      const d = differentialAt(toks, p)
+      if (d && !d.vector) {
+        pending--
+        p += d.len
+        continue
+      }
+    }
     const kernel = depth === 0 ? kernelAt(toks, p) : null
     if (kernel) return { kind: 'measure', at: p, ...kernel }
     if (depth === 0 && ['|', '\\vert', '\\lvert', '\\left'].includes(t)) {
@@ -4937,6 +4961,7 @@ function measureDifferentialAfter(toks: Token[], start: number): MeasureDifferen
   return null
 }
 
+
 /** 式の中の動く文字（座標・媒介変数の文字 1 つだけなら、それ） */
 function movingLetter(toks: Token[]): string | null {
   const letters = [...new Set(toks.filter((t, k) => /^[r-z]$/.test(t) && toks[k + 1] !== '_'))]
@@ -4980,6 +5005,15 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
     else if (t2 === '\\iint' || t2 === '\\oiint') pending += 2
     else if (t2 === '\\iiint') pending += 3
     const d = differentialAt(toks, p)
+    // 内側の積分の dμ(x)・μ(dx)（文書 41 の CG9）
+    if (!d && pending > 0 && !INTEGRALS.has(t2)) {
+      const own = measureDifferentialAfter(toks, p)
+      if (own && own.at === p) {
+        pending--
+        p = own.next - 1
+        continue
+      }
+    }
     if (!d) continue
     if (pending > 0) {
       pending--
@@ -8181,6 +8215,10 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   if (name !== null) {
     const def = (regions[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) {
+      // 集合の関数の定義 μ(A) = ∫_A … の A は、渡す集合（文書 41 の CG9）
+      if (new RegExp(`^(?:\\\\?[A-Za-z]+)(?:_\\w|_\\{\\w+\\})?(?:\\\\left)?\\(${name}(?:\\\\right)?\\)=`).test(joinToks(toks).replace(/\s+/g, ''))) {
+        return { kind: '渡した集合の上の積分', region: `${regionLabel(name)} は、この行の関数に渡す集合（μ([0, 1]) のように使う）`, formula: '中身を、渡した集合の上で積む' }
+      }
       return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
     sub = tokenize(def)
@@ -10206,6 +10244,9 @@ function convertLatex(latex: string): string {
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior
+  // 測度の関係の否定 \nu\not\ll\mu・\nu\not\perp\mu（文書 41 の CG9）
+  const denied = /^((?:(?!\\not(?![A-Za-z]))[^=<>])+)\\not\s*(?:\\mathrel\s*)?(?:\{\s*)?\\(ll|perp)(?![A-Za-z])(?:\s*\})?((?:(?!\\not(?![A-Za-z]))[^=<>])+)$/.exec(latex)
+  if (denied !== null) return `¬(${convertLatex(`${denied[1]}\\${denied[2]} ${denied[3]}`).trim()})`
   // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
   latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
   const primes = boundPrimes(latex)

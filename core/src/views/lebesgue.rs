@@ -6,6 +6,7 @@
 //! - `lebesgue/cloud.rs`: 平面・空間の領域で、限りなく大きくなる所と遠くを標本で調べる
 //! - `lebesgue/steps.rs`: 分布関数を、密度と跳びに分ける
 //! - `lebesgue/almost.rs`: `f=g a.e.` の行と、不連続点の集合
+//! - `lebesgue/iterated.rs`: 中身にほかの文字が残る積分と、くり返しの積分（文書 41 の CG9）
 //! - `lebesgue/norms.rs`: $L^p$ ノルム・ess sup・ess inf
 //! - `lebesgue/draw.rs`: 集合の上だけを塗る絵
 //! - `lebesgue/slices.rs`: 値域を刻む和と、その絵（RL7）
@@ -46,6 +47,8 @@ pub(in crate::views) mod converge;
 pub(super) mod draw;
 #[path = "lebesgue/integral.rs"]
 mod integral;
+#[path = "lebesgue/iterated.rs"]
+pub(in crate::views) mod iterated;
 #[path = "lebesgue/layers.rs"]
 pub(super) mod layers;
 #[path = "lebesgue/norms.rs"]
@@ -632,6 +635,15 @@ pub(super) fn lebint(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if let Some(v) = running(x, args) {
         return v.map(Val::S);
     }
+    if let Some(e) = iterated::value(x, args) {
+        // 数値の積分なので、等式は誤差を見込んで比べる
+        crate::expand::mark_numeric();
+        // 内側の積分の「変数の端の積分は近似です」は、外側の値の説明ではない
+        let (out, notes) = crate::expand::isolated(|| (e.and_then(|e| x.scalar(&e)), crate::expand::notes()));
+        let inner = args.last().is_some_and(iterated::nested);
+        notes.iter().filter(|n| !(inner && n.starts_with("変数の端の積分は近似"))).for_each(|n| crate::expand::add_note(n));
+        return out.map(Val::S);
+    }
     let m = lebint_mass(x, args)?;
     told(x, m)
 }
@@ -723,6 +735,14 @@ pub(super) fn painted(x: &mut Expander, e: &Expr) -> Option<(Ask, &'static str)>
     }
 }
 
+/// 端が動かない、中身にほかの文字が残る積分・くり返しの積分の式（厳密値の道から）
+pub(super) fn spread_out(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
+    if crate::expand::isolated(|| running(x, args)).is_some() {
+        return None;
+    }
+    iterated::value(x, args)
+}
+
 /// 端に座標を使う $\int_{[0,x]}f\,d\mu$: 密度は ∫、点の重みは越えた所から足す。ほかの形は `None`
 fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
     let [Expr::Var(v), set, m, f] = args else { return None };
@@ -731,7 +751,8 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
         return None;
     }
     let (a, b) = (x.scalar(lo).ok()?, x.scalar(hi).ok()?);
-    let moves = |e: &Expr| COORDS.iter().any(|n| e.uses_var(n));
+    // 座標のほか、定義の引数（F(x) = ∫_{[0,x]} の x）・くり返しの積分の外側の文字でも
+    let moves = |e: &Expr| COORDS.iter().any(|n| e.uses_var(n)) || iterated::loose(e, x.params).iter().any(|n| n.starts_with('#') || n.starts_with("leb"));
     if !moves(&a) && !moves(&b) {
         return None;
     }
@@ -745,16 +766,18 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
             (None, false) => super::measure_value(x, m).ok(),
             _ => None,
         };
-        if let Some(e) = whole.and_then(|m| moved_ends(x, &m, &if v == "x" { f.clone() } else { exprs::put(f, v, &var("x")) }, [&a, &b], [*lo_open, *hi_open])) {
-            return Ok(e);
+        // 中身に外から来た座標があれば、よけてから（∫_{[0,x]} (x − t) dλ(t)）
+        let c = iterated::Parked::of(x, f, v).map_or_else(|_| if v == "x" { f.clone() } else { exprs::put(f, v, &var("x")) }, |p| p.0);
+        if let Some(e) = whole.and_then(|m| moved_ends(x, &m, &c, [&a, &b], [*lo_open, *hi_open])) {
+            return Ok(iterated::Parked::back(&e));
         }
         let measure = if let Some(m) = named {
             m
         } else if dx { Measure::lebesgue() } else { super::measure_value(x, m)? };
         // 増分の測度は、数直線の全部の上で密度と点の重みに分けておく
         let measure = super::jordan::lowered(x, &measure)?;
-        let letter = "lebvar";
-        let q = Ask::of(x, f, v, &SetE::Numbers('ℝ'), measure)?;
+        let q = iterated::parked_ask(x, f, v, measure)?;
+        let letter = &iterated::letter(&q.f);
         let e = q.almost(x)?;
         let mut terms = Vec::new();
         for p in &q.measure.parts {
@@ -781,17 +804,19 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
                     if !(Meter { x }).inside(at, &on)? {
                         continue;
                     }
-                    let v = (Meter { x }).value_at(&q.f, at)?;
+                    // よけた名前の残る値は、式のまま
+                    let here = exprs::put(&q.f, "x", &at[0]);
+                    let v = if iterated::loose(&here, x.params).is_empty() { (Meter { x }).value_at(&q.f, at)?.expr } else { x.scalar(&here)? };
                     let bits = f64::from(u8::from(*lo_open)) + 2.0 * f64::from(u8::from(*hi_open));
                     let inside = [exprs::sub(at[0].clone(), a.clone()), exprs::sub(b.clone(), at[0].clone())];
                     let [l, r] = inside;
-                    Expr::Call(Func::Piece, vec![num(2.0), num(bits), l, r, v.expr, num(0.0), num(0.0), num(0.0)])
+                    Expr::Call(Func::Piece, vec![num(2.0), num(bits), l, r, v, num(0.0), num(0.0), num(0.0)])
                 }
                 _ => return Err("端の動く測度の積分は、密度と点の重みの測度で描けます".into()),
             };
             terms.push(exprs::mul(p.scale.clone(), inner));
         }
-        x.scalar(&exprs::total(terms))
+        x.scalar(&iterated::Parked::back(&exprs::total(terms)))
     };
     Some(own(x))
 }

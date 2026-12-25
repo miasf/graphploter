@@ -124,6 +124,77 @@ fn read_ask(x: &mut Expander, way: Way, m: &Expr, bare: bool, v: &str, set: &Exp
     Ok(Asked { way, by, on: q.on, f: q.f, bare })
 }
 
+/// 積む文字（端が文字の式の中だけ）
+const PLACE: &str = "caps";
+
+/// 上の端が文字のショケ積分 $(C)\int_{[c,a]}f\,d\nu$。ν が長さだけの式 $G(\lambda(A))$ で、f が上がるだけなら、層 $\{f\ge t\}$ は $[s,a]$ なので
+/// $f(c)G(a-c)+\int_c^aG(a-s)f'(s)\,ds$、下がるだけなら $f(a)G(a-c)+\int_c^aG(s-c)(-f'(s))\,ds$（高さ $t=f(s)$ の置き換え）。
+/// 端が数・スライダーなら None（今までの層の計算）
+pub(in crate::views::measure) fn lettered(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
+    let [Expr::Var(v), set, _, f] = args else { return None };
+    let SetE::Interval { lo, hi, .. } = sets::resolved(&lebesgue::named(set_of(set)?), x.params) else { return None };
+    if exprs::value(&hi, x.params).is_some() || hi.infinity_sign().is_some() {
+        return None;
+    }
+    let (way, m, _, moved) = meant(x, args)?;
+    let v = if moved { "x" } else { v };
+    let start = exprs::value(&lo, x.params)?;
+    let by = match &m {
+        Expr::Var(n) if is_capacity(x, &m) => of_name(x, n),
+        _ => return None,
+    };
+    let refuse = |why: &str| Some(Err(format!("上の端が文字の{}は、{why}（端をスライダーにすれば計算できます）", title(way))));
+    if way == Way::Sugeno {
+        return refuse("まだ式にできません");
+    }
+    let by = match by {
+        Ok(b) => b,
+        Err(e) => return Some(Err(e)),
+    };
+    let Rule::Formula { g, .. } = by.rule.clone() else { return refuse("表で決めた集合関数では計算できません") };
+    if by.whole.is_some() {
+        return refuse("全体の集合 X を決めた集合関数では計算できません");
+    }
+    match by.check(x, None) {
+        Ok(Check::Broken(why)) => return Some(Err(format!("{} は増えるだけの集合関数ではないので、{}を決められません。{why}", by.name, title(way)))),
+        Ok(Check::Proven) => {}
+        Ok(Check::Unsure) => crate::expand::add_note(&format!("{} が増えるだけの集合関数かは、確かめきれていません", by.name)),
+        Err(e) => return Some(Err(e)),
+    }
+    // 長さ L の区間の大きさ
+    let length = "caplength";
+    let mut g = g;
+    for (k, m) in by.leaves(x, &SetE::Numbers('ℝ')).into_iter().enumerate() {
+        let flat = m.parts.iter().map(|p| match (&p.kind, &p.on) {
+            (Kind::Density(c), None) if exprs::value(c, x.params).is_some() => Some(mul(p.scale.clone(), mul(c.clone(), var(length)))),
+            _ => None,
+        });
+        let Some(sizes) = flat.collect::<Option<Vec<Expr>>>() else { return refuse("長さの式で決めた集合関数だけ計算できます") };
+        g = exprs::put(&g, &letter(k), &total(sizes));
+    }
+    let f = match x.scalar(&put_everywhere(f, v, &var(PLACE))) {
+        Ok(f) => f,
+        Err(e) => return Some(Err(e)),
+    };
+    let Ok(d) = crate::diff::diff(&f, PLACE) else { return refuse("微分できる f だけ計算できます") };
+    // f′ の符号は、c から先の全部で
+    let moved = exprs::put(&d, PLACE, &crate::diff::add(lo.clone(), var(length)));
+    let signed = |e: &Expr, x: &Expander| super::lowest(e, &[(length.to_string(), f64::INFINITY)], x).is_some_and(|l| l >= 0.0);
+    let (up, down) = (signed(&moved, x), signed(&crate::diff::neg(moved.clone()), x));
+    if !up && !down {
+        return refuse("下の端から先で、f が上がるだけか下がるだけのときに計算できます");
+    }
+    let size = |l: Expr| exprs::put(&g, length, &l);
+    let (s, whole) = (var(PLACE), size(sub(hi.clone(), lo.clone())));
+    let (base, inner) = if up {
+        (exprs::put(&f, PLACE, &lo), mul(size(sub(hi.clone(), s)), d))
+    } else {
+        (exprs::put(&f, PLACE, &hi), mul(size(sub(s, lo.clone())), crate::diff::neg(d)))
+    };
+    crate::expand::add_note(&format!("上の端の文字は、{} 以上とします", short(start)));
+    Some(Ok(crate::diff::add(mul(base, whole), Expr::Binder { op: "int".into(), var: PLACE.into(), args: vec![lo.clone(), hi.clone()], body: Box::new(inner) })))
+}
+
 /// 引数の測度の式が、包んだものか、集合関数の名前か（ほかの読み方をさせないため）
 pub(in crate::views::measure) fn pointed(x: &mut Expander, args: &[Expr]) -> bool {
     meant(x, args).is_some()

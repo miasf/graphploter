@@ -36,8 +36,11 @@ fn sliders_are_counted_and_written_back() {
     let Plot::Scene(s) = l.plot else { panic!() };
     assert_eq!(s.handles[0].write, [Write::Param("a".into()), Write::Number(0), Write::None]);
     assert_eq!(s.frames.unwrap().times.len(), 4);
-    // 決めていない名前は、今までと同じ誤り（画面がスライダーを足すボタンを出す）
-    assert!(Sheet::new(&["@viewprobe((a, 2))"]).error(0).contains("数とスライダーだけ"), "{}", Sheet::new(&["@viewprobe((a, 2))"]).error(0));
+    // 決めていない名前は、その名前の誤り（画面がスライダーを足すボタンを出す）。スライダーにできない座標なら、書き方の誤り
+    for (row, want) in [("@viewprobe((a, 2))", "変数 'a' はここでは使えません"), ("@viewprobe((x, 2))", "数とスライダーだけ")] {
+        let e = Sheet::new(&[row]).error(0);
+        assert!(e.contains(want), "{row}: {e}");
+    }
 }
 
 #[test]

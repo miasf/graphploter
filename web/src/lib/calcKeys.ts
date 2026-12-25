@@ -43,13 +43,9 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9} と、細かく分けた倍率を掛け続ける積の積分 ∏(1 + f(s) ds)'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?', '\\prod_{#?}^{#?}\\left(1+#?\\,ds\\right)'] },
-        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A、とびとびの点 𝕋 の上の ∫ f Δt、q 積分 ∫ f d_q x、面積の行き先 lim∫ と、主値 PV・有限部分 f.p.'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
+        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の全部 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
-        // 分数階・q 微分・時間尺度の微分（文書 41 の CG4）と、微分の種類（CG2）は長押しに
-        {
-          ...key('d/dx', '\\frac{d}{dx}#?', '微分（長押しで、分数階の微分 D^{1/2}・カプートの ᶜD^{1/2}・始まりの点 a を書く形・分数階の積分 I^{1/2}・q 微分 D_q・時間尺度の微分 f^Δ・右と左からの微分係数 D₊f(a)・D₋f(a)、上のディニ微分 D⁺f(a)、導関数の片側の極限 f′(a+0)、劣微分 ∂f(a)（下から支える直線の傾きの全部。∂f(a, b) なら支える平面）・クラークの劣微分 ∂_C f(a)（f は定義した関数）'),
-          variants: ['D^{1/2}#?', '{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?', 'I^{1/2}#?', 'D_{q}#?', 'f^{\\Delta}\\left(#?\\right)', 'D_{+}f\\left(#?\\right)', 'D_{-}f\\left(#?\\right)', 'D^{+}f\\left(#?\\right)', "f'\\left(#?+0\\right)", '\\partial f\\left(#?\\right)', '\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'],
-        },
+        key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁）'),
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
         { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
         { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
@@ -60,22 +56,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           ...key('lim', LIMIT_TEMPLATE, '極限（片側極限は近づく先に上付きの + または −。長押しで右から近づく x ↘ a・左から近づく x ↗ a の形と、片側の値 f(a+0)・f(a−0)（f は定義した関数）'),
           variants: ['\\lim_{#?\\searrow#?}#?', '\\lim_{#?\\nearrow#?}#?', 'f\\left(#?+0\\right)', 'f\\left(#?-0\\right)'],
         },
-        // 番号 n の差分・ずらし・下降階乗・q 数（文書 41 の CG4）は長押しに
-        {
-          ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ・下降階乗・q 数 [n]_q）'),
-          variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}', '#@^{\\underline{#?}}', '\\left[#?\\right]_{q}', '\\left[#?\\right]_{q}!'],
-        },
-        { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
-        {
-          ...key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)。長押しで、汎関数 J(u) = ∫ L dx の微分 DJ(u)[h]・δJ/δu と、超関数の微分 ⟨Dδ, φ⟩・H′ = δ'),
-          variants: ['DJ\\left(u\\right)\\left[h\\right]', '\\frac{\\delta J}{\\delta u}', '\\left\\langle D\\delta,\\varphi\\right\\rangle', "H'=\\delta"],
-        },
         key('∬_D', '\\iint_{D}#?\\,dA', '平面の領域 D の上の 2 重積分（D の範囲は式の下の欄に書く。線積分・面積分は「積分」のページ）'),
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),
         key('fₓ', '#@_{x}', '偏微分の添字 f_x = ∂f/∂x（定義した関数の名前の後ろに。f_{yx} は y、x の順に微分。添字は x, y, z）'),
         {
-          ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D det(A)[H]'),
-          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D\\left(A^{-1}\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
+          ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D_H f(X)・D(X ↦ X²)・D det(A)[H]'),
+          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D_{H}f\\left(X\\right)', 'D\\left(X\\mapsto #?\\right)', 'D\\left(A^{-1}\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
         },
       ],
       [
@@ -132,7 +118,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\oint_{C}#?\\cdot d\\mathbf{r}'],
         },
         key('∮_C F·dr', '\\oint_{C}#?\\cdot d\\mathbf{r}', '閉じた曲線の上のベクトル場の線積分 ∮_C F · dr（計算は ∫ と同じ。平面ならグリーンの定理で ∬_D (Q_x − P_y) dA と等しい）'),
-        { ...key('∫dx+dy', '\\int_{C}#?\\,dx+#?\\,dy', '座標についての線積分 ∫_C P dx + Q dy = ∫_a^b (P x′(t) + Q y′(t)) dt（(P, Q) · dr と同じ。向きに依る）。長押しで、範囲に等式をじかに書く形・分母でまとめた形・微分形式 ω = P dx + Q dy と、その積分 ∮_{∂D} ω・∫_D dω・∧・⊗、点 p でベクトル v を入れた値 ω_p(v)（図は、矢印が横切る線の本数）、2 本を入れた値 (dx∧dy)(u, v)（図は平行四辺形）、写像 F での引き戻し F^*ω、ベクトル場 X を入れる ι_X と X⌟ω、X の流れに沿った変化 𝓛_X ω・[X, Y]、計量の行 g = dx² + dy²、星 ⋆ω、内積 ⟨α, β⟩、体積 vol、X^♭・ω^♯、余微分 δω、ラプラス Δ_H ω、ストークスの定理 ∫_{∂M} ω = ∫_M dω、4 次元の箱の縁、範囲の和と逆向き C₁ − C₂、鎖の行 K = γ₁ − 2γ₂、縁の縁 ∂(∂M) = 0、複素の形式 dz ∧ dz̄・∂f・∂̄f・∂f/∂z̄、行列を係数に持つ形式 A = (…) と dA + A∧A、g⁻¹Ag + g⁻¹dg、閉形式・完全形式の判定と ∃η (ω = dη)、穴の数 dim H¹_dR(M)'), variants: ['\\oint_{x^2+y^2=1}#?\\,dx+#?\\,dy', '\\oint_{C}\\frac{#?\\,dx+#?\\,dy}{#?}', '\\omega=#?\\,dx+#?\\,dy', 'd\\omega', '\\oint_{\\partial D}\\omega', '\\int_{D}d\\omega', '#?\\,dx\\wedge dy', '#?\\otimes#?', '\\omega_{#?}\\left(#?\\right)', 'F^{\\ast}\\left(#?\\right)', '\\iota_{X}\\left(#?\\right)', 'X\\lrcorner\\omega', '\\mathcal{L}_{X}\\omega', '\\left[X,Y\\right]', 'g=dx^2+dy^2', '\\star\\omega', '\\left\\langle\\alpha,\\beta\\right\\rangle', '\\operatorname{vol}', 'X^{\\flat}', '\\omega^{\\sharp}', '\\delta\\omega', '\\Delta_{H}\\omega', '#?\\,dz\\wedge d\\bar{z}', '\\partial #?', '\\bar{\\partial}#?', '\\frac{\\partial #?}{\\partial\\bar{z}}', '\\int_{\\partial M}\\omega=\\int_{M}d\\omega', '\\int_{\\partial\\left[0,1\\right]^{4}}#?', '\\int_{C_1-C_2}#?', '\\partial\\left(\\partial M\\right)=0', 'A=\\begin{pmatrix}0&#?\\,dx\\\\#?\\,dy&0\\end{pmatrix}', 'dA+A\\wedge A', 'g^{-1}Ag+g^{-1}\\,dg', '\\left(dx\\wedge dy\\right)\\left(\\left(2,0\\right),\\left(1,1\\right)\\right)', 'K=\\gamma_1-2\\gamma_2', '\\omega\\text{ は閉形式}', '\\omega\\text{ は完全形式}', '\\exists\\eta\\ \\left(\\omega=d\\eta\\right)', '\\dim H^1_{\\mathrm{dR}}\\left(\\mathbb{R}^2\\setminus\\left\\{\\left(0,0\\right)\\right\\}\\right)'] },
+        { ...key('∫dx+dy', '\\int_{C}#?\\,dx+#?\\,dy', '座標についての線積分 ∫_C P dx + Q dy = ∫_a^b (P x′(t) + Q y′(t)) dt（(P, Q) · dr と同じ。向きに依る）。長押しで、範囲に等式をじかに書く形・分母でまとめた形。形式 ω や dω・∧ は「微分形式」の頁'), variants: ['\\oint_{x^2+y^2=1}#?\\,dx+#?\\,dy', '\\oint_{C}\\frac{#?\\,dx+#?\\,dy}{#?}'] },
       ],
       [
         key('∬_D f dA', '\\iint_{D}#?\\,dA', '2 重積分 ∬_D f dA（平面の領域 D の上の積分。D を媒介変数で書くと変数変換 |det J| du dv になる）'),
@@ -228,6 +214,75 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     ],
   },
   {
+    // 微分の仲間（文書 41 の CG2・CG4・RD15 の差分）。1 段目は分数階・q・片側・劣微分、2 段目は番号や幅で引く差分、3 段目は汎関数と超関数
+    title: '微分の種類',
+    rows: [
+      [
+        { ...key('D½', 'D^{1/2}#?', '分数階の微分 D^{1/2}（1/2 回の微分。長押しで、カプートの ᶜD^{1/2}・始まりの点 a と階数 α を書く形）'), variants: ['{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?'] },
+        key('I½', 'I^{1/2}#?', '分数階の積分 I^{1/2}（2 回続けると、ふつうの積分）'),
+        key('D_q', 'D_{q}#?', 'q 微分 (f(qx) − f(x))/((q − 1)x)'),
+        key('fᐃ', 'f^{\\Delta}\\left(#?\\right)', '時間尺度の微分 f^Δ（とびとびの点の集合 𝕋 の上の微分）'),
+        { ...key('D₊f', 'D_{+}f\\left(#?\\right)', '右からの微分係数 D₊f(a)（長押しで、上極限で決める D⁺f(a)）'), variants: ['D^{+}f\\left(#?\\right)'] },
+        key('D₋f', 'D_{-}f\\left(#?\\right)', '左からの微分係数 D₋f(a)'),
+        key("f′(a+0)", "f'\\left(#?+0\\right)", '導関数の右からの極限 f′(a+0)（右からの微分係数とは別）'),
+        { ...key('∂f(a)', '\\partial f\\left(#?\\right)', '劣微分 ∂f(a)（下から支える直線の傾きの全部。長押しで、2 変数・クラークの ∂_C f(a)）'), variants: ['\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'] },
+      ],
+      [
+        { ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ）'), variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}'] },
+        { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
+        key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
+        key('n^k̲', '#@^{\\underline{#?}}', '下降階乗 n(n−1)⋯（差分で、べきの代わりになる。(n)_r とも書ける）'),
+        { ...key('[n]_q', '\\left[#?\\right]_{q}', 'q 数 [n]_q = 1 + q + ⋯ + q^{n−1}（長押しで、q 階乗 [n]_q!）'), variants: ['\\left[#?\\right]_{q}!'] },
+      ],
+      [
+        {
+          ...key('δJ/δu', '\\frac{\\delta J}{\\delta u}', '汎関数の微分 δJ/δu（J(u) = ∫ L dx の行と一緒に。2 変数の u なら J(u) = ∬ L dA。長押しで、向き h の微分 DJ(u)[h]）'),
+          variants: ['DJ\\left(u\\right)\\left[h\\right]'],
+        },
+        key('⟨Dδ,φ⟩', '\\left\\langle D\\delta,\\varphi\\right\\rangle', '超関数の微分を、試す関数 φ に当てた値'),
+        key('H′=δ', "H'=\\delta", '階段関数の微分は、デルタ（超関数の等式）'),
+      ],
+    ],
+  },
+  {
+    // 微分形式（文書 39）。1 段目は形式を作って値を取る、2 段目は長さの測り方が要るもの、3 段目は積分と範囲、4 段目は判定と複素の形式
+    title: '微分形式',
+    rows: [
+      [
+        { ...key('ω=', '\\omega=#?\\,dx+#?\\,dy', '微分形式 ω = P dx + Q dy（長押しで、2 次の形式 ω = f dx∧dy）'), variants: ['\\omega=#?\\,dx\\wedge dy'] },
+        key('dω', 'd\\omega', '外微分 dω（(Q_x − P_y) dx∧dy）'),
+        key('dx∧dy', '#?\\,dx\\wedge dy', '向きのある面積の形式 dx∧dy（入れ替えると符号が変わる）'),
+        key('⊗', '#?\\otimes#?', 'テンソル積 α ⊗ β'),
+        { ...key('ω_p(v)', '\\omega_{#?}\\left(#?\\right)', '点 p で、ベクトル v を入れた値（図は、矢印が横切る線の本数。長押しで、2 本を入れた値 (dx∧dy)(u, v)。図は平行四辺形）'), variants: ['\\left(dx\\wedge dy\\right)\\left(#?,#?\\right)'] },
+        key('F*ω', 'F^{\\ast}\\left(#?\\right)', '写像 F での引き戻し F^*ω'),
+        { ...key('ι_X', '\\iota_{X}\\left(#?\\right)', '1 つ目にベクトル場 X を入れる ι_X ω（長押しで、X⌟ω の書き方）'), variants: ['X\\lrcorner\\omega'] },
+        { ...key('𝓛_X', '\\mathcal{L}_{X}\\omega', 'X の流れに沿った変化 𝓛_X ω（長押しで、2 つの場のずれ [X, Y]）'), variants: ['\\left[X,Y\\right]'] },
+      ],
+      [
+        key('g=', 'g=dx^2+dy^2', '長さの測り方（計量）の行 g = dx² + dy²（⋆・♭・♯・δ・Δ_H は、これで決まる）'),
+        key('⋆ω', '\\star\\omega', '星 ⋆ω（直角な向きの形式）'),
+        key('⟨α,β⟩', '\\left\\langle\\alpha,\\beta\\right\\rangle', '形式どうしの内積'),
+        key('vol', '\\operatorname{vol}', '計量で決まる体積の形式'),
+        key('X♭', 'X^{\\flat}', 'ベクトル場を 1 次の形式に X^♭'),
+        key('ω♯', '\\omega^{\\sharp}', '1 次の形式をベクトル場に ω^♯'),
+        key('δω', '\\delta\\omega', '余微分 δω（発散の仲間）'),
+        key('Δ_H', '\\Delta_{H}\\omega', 'ホッジのラプラス Δ_H ω = dδω + δdω'),
+      ],
+      [
+        { ...key('∮_∂D ω', '\\oint_{\\partial D}\\omega', '縁の上の積分 ∮_{∂D} ω（長押しで、4 次元の箱の縁 ∂[0,1]⁴ の上）'), variants: ['\\int_{\\partial\\left[0,1\\right]^{4}}#?'] },
+        key('∫_D dω', '\\int_{D}d\\omega', '中の積分 ∫_D dω（ストークスの定理で、縁の積分と等しい）'),
+        key('∫_{C₁−C₂}', '\\int_{C_1-C_2}#?', '範囲の足し引き C₁ − C₂ の上の積分（引いた曲線は逆向き。K = C₁ − 2C₂ と名前を付けてもよい）'),
+      ],
+      [
+        key('閉形式', '#?\\text{ は閉形式}', 'dω = 0 かを調べる文'),
+        key('完全形式', '#?\\text{ は完全形式}', 'ω = dη となる η があるかを調べる文（あれば η の式も出る）'),
+        key('H¹', '\\dim H^1_{\\mathrm{dR}}\\left(#?\\right)', 'ド・ラームのコホモロジーの次元 = 穴の数（範囲を入れる）'),
+        { ...key('∂f', '\\partial #?', '複素の形式 ∂f = (∂f/∂z) dz（長押しで、∂f/∂z̄・dz∧dz̄）'), variants: ['\\frac{\\partial #?}{\\partial\\bar{z}}', '#?\\,dz\\wedge d\\bar{z}'] },
+        key('∂̄f', '\\bar{\\partial}#?', '複素の形式 ∂̄f = (∂f/∂z̄) dz̄（0 なら正則）'),
+      ],
+    ],
+  },
+  {
     title: '方程式',
     rows: [
       [
@@ -236,38 +291,50 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('ẍ', '\\ddot{#0}', '2 階の時間の導関数 ẍ'),
         key('dx/dt', '\\frac{dx}{dt}', '導関数 dx/dt'),
         { ...key("y″", "y''", '2 階の導関数（y″ + y = 0 は 1 本の常微分方程式。長押しで、範囲と始めの値を書いた 1 階の方程式 y′ = …, y(0) = …, 0 ≤ x ≤ …）'), variants: ["y'=#?,\\ y\\left(0\\right)=#?,\\ 0\\le x\\le#?"] },
-        key('mod', '\\bmod', 'a mod b（余り）'),
+        // 評価 F|_a^b・[F]_a^b（文書 21 の RD7）は長押しに
+        {
+          ...key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する。長押しで評価 F|_a^b・[F]_a^b = F(b) − F(a)）'),
+          variants: ['\\left.#?\\right|_{#?}^{#?}', '\\left[#?\\right]_{#?}^{#?}'],
+        },
       ],
       [
         { ...key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\exists a\\in\\left(#?,#?\\right),', '\\exists k\\in\\left\\{#?,#?\\right\\},', '\\exists n\\in\\mathbb{Z},'] },
         { ...key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\forall a\\in\\left(#?,#?\\right),', '\\forall k\\in\\left\\{#?,#?\\right\\},', '\\forall n\\in\\mathbb{Z},'] },
         { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは場合分けの式。式で決まらなければ 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
         { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?'] },
+      ],
+    ],
+  },
+  {
+    title: '数論',
+    rows: [
+      [
+        key('mod', '\\bmod', 'a mod b（余り）'),
         key('≡', '\\equiv', '合同 a ≡ b（\\pmod{n} を後ろに付ける）'),
         key('(mod n)', '\\pmod{#?}', '合同の法'),
         key('gcd', '\\gcd\\left(#?,#?\\right)', '最大公約数'),
-        key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
+        key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
+        key('d∣n', '\\mid', '割り切る d ∣ n'),
+      ],
+      // 数論の関数（文書 36 の RG3）。長押しは、どんな式でも使える長い名前
+      [
+        { ...key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数。長押しで、教科書の書き方 φ(n)）'), variants: ['\\varphi\\left(#?\\right)'] },
+        { ...key('μ(n)', '\\operatorname{moebius}\\left(#?\\right)', 'メビウスの関数 μ(n)（長押しで、教科書の書き方 μ(n)）'), variants: ['\\mu\\left(#?\\right)'] },
+        { ...key('Λ(n)', '\\operatorname{mangoldt}\\left(#?\\right)', 'マンゴルトの関数 Λ(n)（p のべきなら log p。長押しで、教科書の書き方 Λ(n)）'), variants: ['\\Lambda\\left(#?\\right)'] },
+        { ...key('σₖ(n)', '\\sigma_{#?}\\left(#?\\right)', '約数の k 乗の和 σ_k(n)（長押しで、divisorSigma(k, n)）'), variants: ['\\operatorname{divisorSigma}\\left(#?,#?\\right)'] },
       ],
       [
-        // 評価 F|_a^b・[F]_a^b（文書 21 の RD7）は長押しに
-        {
-          ...key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する。長押しで評価 F|_a^b・[F]_a^b = F(b) − F(a)）'),
-          variants: ['\\left.#?\\right|_{#?}^{#?}', '\\left[#?\\right]_{#?}^{#?}'],
-        },
-        // 数論の関数（文書 36 の RG3）は、φ(n) と 素数? の長押しに
-        {
-          ...key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数。長押しで、教科書の書き方 φ(n)・メビウスの μ(n)・Λ(n)・約数の k 乗の和 σ_k(n)・約数の個数 d(n)・素因数の個数 ω(n)・Ω(n) と、どんな式でも使える長い名前）'),
-          variants: [
-            '\\varphi\\left(#?\\right)', '\\mu\\left(#?\\right)', '\\Lambda\\left(#?\\right)', '\\sigma_{#?}\\left(#?\\right)', 'd\\left(#?\\right)', '\\omega\\left(#?\\right)', '\\Omega\\left(#?\\right)',
-            '\\operatorname{moebius}\\left(#?\\right)', '\\operatorname{mangoldt}\\left(#?\\right)', '\\operatorname{divisorSigma}\\left(#?,#?\\right)', '\\operatorname{primeomega}\\left(#?\\right)', '\\operatorname{primebigomega}\\left(#?\\right)',
-          ],
-        },
-        key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
-        key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
+        key('d(n)', 'd\\left(#?\\right)', '約数の個数 d(n)'),
+        { ...key('ω(n)', '\\operatorname{primeomega}\\left(#?\\right)', '違う素因数の個数 ω(n)（長押しで、教科書の書き方 ω(n)）'), variants: ['\\omega\\left(#?\\right)'] },
+        { ...key('Ω(n)', '\\operatorname{primebigomega}\\left(#?\\right)', '重ねて数えた素因数の個数 Ω(n)（長押しで、教科書の書き方 Ω(n)）'), variants: ['\\Omega\\left(#?\\right)'] },
         {
           ...key('素数?', '\\operatorname{isprime}\\left(#?\\right)', '素数判定（素数なら 1、そうでなければ 0。長押しで、x 以下の素数の個数・ルジャンドルの記号・ヤコビの記号）'),
           variants: ['\\pi_{\\mathbb{P}}\\left(#?\\right)', '\\left(\\frac{#?}{#?}\\right)_{\\mathrm{L}}', '\\left(\\frac{#?}{#?}\\right)_{\\mathrm{J}}'],
         },
+      ],
+      [
+        key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
+        key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
         key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
       ],
     ],
@@ -302,7 +369,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     title: '集合',
     rows: [
       [
-        { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・複素数の集合 {z ∈ ℂ | …}・行列の集合・成分 4 つの集合）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{z\\in\\mathbb{C}\\mid#?\\right\\}', '\\left\\{\\begin{pmatrix}a&b\\\\0&a\\end{pmatrix}\\mid a,b\\in\\mathbb{R}\\right\\}', '\\left\\{\\left(x,y,z,w\\right)\\mid#?\\right\\}'] },
+        { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・複素数の集合 {z ∈ ℂ | …}）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{z\\in\\mathbb{C}\\mid#?\\right\\}'] },
         { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・∃ で書いた像 {x | ∃t ∈ 範囲, x = 式}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{x\\mid\\exists t\\in\\left[#?,#?\\right],\\ x=#?\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
@@ -368,7 +435,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     ],
   },
   {
-    title: '極限・論理',
+    title: '極限・上限',
     rows: [
       [
         key('limₙ', '\\lim_{n\\to\\infty,n\\in\\mathbb{N}}#0', '数列の極限'),
@@ -394,7 +461,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
-        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・定義どおりの「上界の中の最小」min{b | ∀s ∈ S, s ≤ b}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min・番号で並べた値の上限 sup{… | n ∈ ℕ}）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\sup\\left\\{#?\\mid n\\in\\mathbb{N}\\right\\}', '\\min\\left\\{b\\mid\\forall s\\in#?,\\ s\\le b\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
+        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min・番号で並べた値の上限 sup{… | n ∈ ℕ}）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\sup\\left\\{#?\\mid n\\in\\mathbb{N}\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
         { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ・条件を下に書く inf{‖v‖=1} ‖Av‖・min{x²+y²=1}）'), variants: ['\\inf_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\min_{x^2+y^2=1}#0', '\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
@@ -405,16 +472,17 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         },
       ],
       [
-        key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
-        key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
-        key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
-        key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),
         // 順序の上界・下界・極大元・極小元（文書 13 の PO0。上限・下限は 2 段目の sup・inf）
         key('ub', '\\operatorname{ub}\\left(#?\\right)', '上界の集合 ub(S)（順序は定義した ≼。無ければ実数は ≤、平面は成分ごとの ≤）'),
         key('lb', '\\operatorname{lb}\\left(#?\\right)', '下界の集合 lb(S)（引数が数の式なら log₂）'),
         key('maximal', '\\operatorname{maximal}\\left(#?\\right)', '極大元 maximal(S)（平面はパレート前線の線）'),
         key('minimal', '\\operatorname{minimal}\\left(#?\\right)', '極小元 minimal(S)'),
       ],
+    ],
+  },
+  {
+    title: '論理・定義',
+    rows: [
       // 文を調べる（文書 31）: 座標を使わない ∀・∃ の行は、真か偽かと、例・反例を答える
       [
         { ...key('∀ε>0', '\\forall\\varepsilon>0\\,', '範囲を不等式で書く「任意の」。座標を使わない文は、真か偽かと反例を答える（長押しで n ≥ N・M > 0・x ∈ ℝ・どの n でも和が c より小さい）'), variants: ['\\forall n\\ge N\\,', '\\forall M>0\\,', '\\forall x\\in\\mathbb{R}\\,', '\\forall n\\in\\mathbb{N},\\ \\sum_{k=1}^{n}#?<#?'] },
@@ -422,7 +490,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∃!', '\\exists!x\\in\\mathbb{R}\\,', 'ただ 1 つ存在する'),
         { ...key('ε–δ', '\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\mathbb{R}\\left(0<\\left|x-#?\\right|<\\delta\\Rightarrow\\left|#?\\right|<\\varepsilon\\right)', '関数の極限の定義。真か偽かを調べる（近づく先と、f(x) − 極限を入れる。ε や δ に数を入れたスライダーも使える。⚙「証拠・反例」で図に。長押しで一様連続・x → ∞・右からの極限）'), variants: ['\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\left[#?,#?\\right]\\,\\forall y\\in\\left[#?,#?\\right]\\left(\\left|x-y\\right|<\\delta\\Rightarrow\\left|f\\left(x\\right)-f\\left(y\\right)\\right|<\\varepsilon\\right)', '\\forall\\varepsilon>0\\,\\exists M>0\\,\\forall x>M\\left(\\left|#?\\right|<\\varepsilon\\right)', '\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\mathbb{R}\\left(0<x-#?<\\delta\\Rightarrow\\left|#?\\right|<\\varepsilon\\right)'] },
         { ...key('ε–N', '\\forall\\varepsilon>0\\,\\exists N\\in\\mathbb{N}\\,\\forall n\\ge N\\left(\\left|#?\\right|<\\varepsilon\\right)', '数列の極限の定義。真か偽かを調べる（aₙ − 極限を入れる。長押しで、漸化式の項 zₙ がずっと 2 以下・有界な c の集合）'), variants: ['\\left\\{c\\in\\mathbb{C}\\mid\\forall n\\in\\mathbb{N},\\ \\left|z_n\\right|\\le2\\right\\}', '\\left\\{c\\in\\mathbb{C}\\mid\\exists M\\in\\mathbb{R}\\ \\forall n\\in\\mathbb{N},\\ \\left|z_n\\right|\\le M\\right\\}'] },
-        { ...key(':⇔', '\\operatorname{P}\\left(#?\\right):\\Leftrightarrow #?', '文に名前を付ける定義。P(x) :⇔ x > 3 と書いた行の下で、P(5)・P(1) ∧ ¬P(4)・∀x∈A P(x) のように使う（長押しで、値を条件で決める写像 y = g(x) :⇔ …・連続・単射・開集合・数列の極限・凸関数・素数の定義。ほかはサンプルを「の定義」で検索）'), variants: ['y=g\\left(x\\right):\\Leftrightarrow #?', 'y=g\\left(x\\right):\\Leftrightarrow y\\ge0\\land y^2=x', 'g\\left(x\\right):=\\exists!y\\in\\mathbb{R},\\ #?', 'd=g\\left(a,b\\right):\\Leftrightarrow d\\mid a\\land d\\mid b\\land\\forall e\\in\\mathbb{N}\\left(e\\mid a\\land e\\mid b\\Rightarrow e\\le d\\right)', 'm=s\\left(A\\right):\\Leftrightarrow\\forall x\\in A\\left(x\\le m\\right)\\land\\forall u\\left(\\forall x\\in A\\left(x\\le u\\right)\\Rightarrow m\\le u\\right)', '\\operatorname{Cont}\\left(f,a\\right):\\Leftrightarrow\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\mathbb{R}\\left(\\left|x-a\\right|<\\delta\\Rightarrow\\left|f\\left(x\\right)-f\\left(a\\right)\\right|<\\varepsilon\\right)', '\\operatorname{Inj}\\left(f\\right):\\Leftrightarrow\\forall x\\in\\mathbb{R}\\,\\forall y\\in\\mathbb{R}\\left(f\\left(x\\right)=f\\left(y\\right)\\Rightarrow x=y\\right)', '\\operatorname{Open}\\left(A\\right):\\Leftrightarrow\\forall a\\in A\\,\\exists r>0\\,\\forall x\\in\\mathbb{R}\\left(\\left|x-a\\right|<r\\Rightarrow x\\in A\\right)', '\\operatorname{Conv}\\left(a,L\\right):\\Leftrightarrow\\forall\\varepsilon>0\\,\\exists N\\in\\mathbb{N}\\,\\forall n\\ge N\\left(\\left|a_n-L\\right|<\\varepsilon\\right)', '\\operatorname{Cvx}\\left(f\\right):\\Leftrightarrow\\forall x\\in\\mathbb{R}\\,\\forall y\\in\\mathbb{R}\\,\\forall t\\in\\left[0,1\\right]\\left(f\\left(\\left(1-t\\right)x+ty\\right)\\le\\left(1-t\\right)f\\left(x\\right)+tf\\left(y\\right)\\right)', '\\operatorname{Prime}\\left(n\\right):\\Leftrightarrow n>1\\land\\nexists d\\in\\mathbb{N}\\left(1<d\\land d<n\\land d\\mid n\\right)'] },
+        { ...key(':⇔', '\\operatorname{P}\\left(#?\\right):\\Leftrightarrow #?', '文に名前を付ける定義。P(x) :⇔ x > 3 と書いた行の下で、P(5)・P(1) ∧ ¬P(4)・∀x∈A P(x) のように使う（長押しで、値を条件で決める写像 y = g(x) :⇔ …・g(x) := ∃!y …。連続・単射・開集合・素数などの定義の全文は、サンプルを「の定義」で検索）'), variants: ['y=g\\left(x\\right):\\Leftrightarrow #?', 'g\\left(x\\right):=\\exists!y\\in\\mathbb{R},\\ #?'] },
+      ],
+      [
+        key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
+        key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
+        key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
+        key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),
       ],
     ],
   },
@@ -497,26 +571,8 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
     // 外積代数（文書 40 の EA1〜EA3・EA5）
     {
-      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。2 本なら、つかめる平行四辺形の図が出る。長押しで、数で書いた 2 本（先をつかめる）・3 本の体積・基本のベクトルの外積 e₁ ∧ e₂・4 つの升に分ける (ae₁ + be₂) ∧ (ce₁ + de₂)・近い 2 点の差を間隔 h で割る (γ(c + h) − γ(c)) ∧ v・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²）'),
-      variants: [
-        '\\left(3,1\\right)\\wedge\\left(1,2\\right)',
-        '\\left(2,0,1\\right)\\wedge\\left(0,2,1\\right)\\wedge\\left(1,0,2\\right)',
-        'e_1\\wedge e_2',
-        '\\left(ae_1+be_2\\right)\\wedge\\left(ce_1+de_2\\right)',
-        '\\left(\\gamma\\left(c+h\\right)-\\gamma\\left(c\\right)\\right)\\wedge v',
-        '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)',
-        '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)',
-        'T\\left(e_1\\right)\\wedge T\\left(e_2\\right)=D\\left(T\\right)e_1\\wedge e_2',
-        '\\bigwedge_{i=1}^{#?}v_i',
-        '\\overline{f}\\left(u\\wedge v\\right)=f\\left(u,v\\right)',
-        'I=\\left\\langle v\\otimes v\\mid v\\in V\\right\\rangle',
-        'V=\\mathbb{F}_{2}^{#?}',
-        '\\exists u,v\\in\\mathbb{R}^{#?},\\ \\xi=u\\wedge v',
-        '\\operatorname{rank}\\Lambda^{2}A',
-        '\\forall u,v\\in\\mathbb{R}^{#?},\\ A^{\\left[2\\right]}\\left(u\\wedge v\\right)=Au\\wedge v+u\\wedge Av',
-        '\\operatorname{Pf}\\left(#?\\right)',
-        'e^i\\left(e_j\\right)=\\delta_{ij}',
-      ],
+      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。2 本なら、つかめる平行四辺形の図が出る。長押しで、基本のベクトルの外積 e₁ ∧ e₂・番号で並べた外積 ⋀。k 次の空間・パフィアン・幾何積は「外積代数」の頁）'),
+      variants: ['e_1\\wedge e_2', '\\bigwedge_{i=1}^{#?}v_i'],
     },
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),
     // 縦に並べた \begin{Vmatrix}（文書 21 の RD5）は長押しに
@@ -545,6 +601,29 @@ export const MATRIX_ROWS: CalcKey[][] = [
   ],
 ]
 
+
+/** 「行列」のタブの「外積代数」の頁（文書 40 の EA1〜EA6）。1・2 段目は外積、3 段目は幾何積（クリフォード代数）。定理や例の全文はサンプルの欄「外積代数」 */
+export const EXTERIOR_KEYS: CalcKey[][] = [
+  [
+    key('∧', '\\wedge', '外積（ベクトルどうし。文どうしなら「かつ」）'),
+    key('e₁∧e₂', 'e_1\\wedge e_2', '基本のベクトルの外積（大きさ 1 の、向きのある面）'),
+    key('⋀vᵢ', '\\bigwedge_{i=1}^{#?}v_i', '番号で並べた外積 v₁ ∧ v₂ ∧ ⋯（v_i の行が要る）'),
+    key('Λ²T', '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)', '写像 T を面に働かせる (Λ²T)(u ∧ v) = Tu ∧ Tv'),
+    { ...key('dim Λᵏ', '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)', 'k 本の外積の空間の次元 = 二項係数（長押しで、2 次の小行列式の表の階数 rank Λ²A）'), variants: ['\\operatorname{rank}\\Lambda^{2}A'] },
+  ],
+  [
+    key('Pf', '\\operatorname{Pf}\\left(#?\\right)', 'パフィアン Pf(A)（折り返すと符号が変わる行列。2 乗が行列式）'),
+    key('eⁱ(eⱼ)', 'e^i\\left(e_j\\right)=\\delta_{ij}', '成分を取り出す 1 次式 eⁱ の決まり'),
+    key('⟨v⊗v⟩', 'I=\\left\\langle v\\otimes v\\mid v\\in V\\right\\rangle', '同じものの積 v ⊗ v を 0 とみなす、外積代数の作り方'),
+    key('𝔽₂ⁿ', 'V=\\mathbb{F}_{2}^{#?}', '0 と 1 だけの体の上の空間 V = 𝔽₂ⁿ'),
+  ],
+  [
+    key('v²=g(v,v)', 'v^2=g\\left(v,v\\right)', '幾何積の決まり: 同じベクトルの 2 乗は、長さの 2 乗（この行があると、uv は幾何積）'),
+    { ...key('Cl(V,g)', '\\operatorname{Cl}\\left(V,g\\right)=T\\left(V\\right)/\\left\\langle v\\otimes v-g\\left(v,v\\right)\\right\\rangle', 'クリフォード代数 Cl(V, g)（長押しで、決まりを式で書く形: e₁² = 1, e₂² = 1, e₁e₂ = −e₂e₁・四元数 i² = j² = k² = ijk = −1・γ_μγ_ν + γ_νγ_μ = 2g_μν）'), variants: ['e_1^2=1,\\ e_2^2=1,\\ e_1e_2=-e_2e_1', 'i^2=j^2=k^2=ijk=-1', '\\gamma_\\mu\\gamma_\\nu+\\gamma_\\nu\\gamma_\\mu=2g_{\\mu\\nu}'] },
+    key('−nvn⁻¹', '-nvn^{-1}', '単位ベクトル n に直角な鏡での折り返し'),
+    key('RvR̃', 'Rv\\tilde{R}', '回転 R で v を回す（R は 2 枚の鏡の積）'),
+  ],
+]
 
 // 名前で呼ぶ関数には引数の数だけ欄を用意し、選んだ式を第 1 引数にする。
 function call(name: string, args: string, ja: string, label = name): CalcKey {
@@ -801,7 +880,7 @@ type ViewCap = Omit<CalcKey, 'variants'> & { variants?: CalcKey[] }
  * 分野ごとの見方（文書 25）の頁。キーの表は views/viewNames.ts の VIEW_KEYS で、ready の機能のキーだけを、1 段の幅 9 まで詰めて並べる
  * （キーの無い頁は出さない）
  */
-export function viewPages(ready: readonly ViewFeature[], tab?: 'matrix'): { title: string; rows: ViewCap[][] }[] {
+export function viewPages(ready: readonly ViewFeature[], tab?: 'matrix' | 'calc'): { title: string; rows: ViewCap[][] }[] {
   return VIEW_KEY_PAGES.filter((p) => p.tab === tab).map(({ title, groups }) => {
     const rows: ViewCap[][] = []
     let room = 0
@@ -819,6 +898,9 @@ export function viewPages(ready: readonly ViewFeature[], tab?: 'matrix'): { titl
     return { title, rows }
   }).filter((p) => p.rows.length > 0)
 }
+
+/** 「∑∫∈」のタブの、分野の頁（分割と和・測度） */
+export const CALC_VIEW_PAGES = viewPages(READY_FEATURES, 'calc')
 
 /** 「行列」のタブの、分野の頁 */
 export const MATRIX_VIEW_PAGES = viewPages(READY_FEATURES, 'matrix')

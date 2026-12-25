@@ -658,11 +658,14 @@ pub(super) struct Law {
     pub drift: Vec<Expr>,
     pub noises: Vec<String>,
     pub spread: Vec<Vec<Expr>>,
+    /// 初めの時刻と、過程ごとの初めの値
+    pub from: i64,
+    pub starts: Vec<Expr>,
 }
 
 pub(super) fn law(names: Vec<String>, params: &Params) -> Result<Law, String> {
     let s = system_of(names, params)?;
-    Ok(Law { states: s.states, drift: s.drift, noises: s.noises.into_iter().map(|n| n.0).collect(), spread: s.spread })
+    Ok(Law { states: s.states, drift: s.drift, noises: s.noises.into_iter().map(|n| n.0).collect(), spread: s.spread, from: s.from, starts: s.starts })
 }
 
 /// 式の節が道の表の値なら、量の意味と時刻の式

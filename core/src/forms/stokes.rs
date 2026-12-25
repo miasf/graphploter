@@ -132,12 +132,17 @@ fn settled(s: &Size) -> Result<Size, String> {
 
 fn shown(s: &Size) -> String {
     match s {
-        Size::Exact(t) => plainly(t).unwrap_or_else(|| match number(t) {
+        Size::Exact(t) => plainly(t).filter(|w| !long_decimal(w)).unwrap_or_else(|| match number(t) {
             Some(v) => format!("{}…", crate::critical::num_text(v)),
             None => "…".into(),
         }),
         Size::Near(v, _) => format!("約 {}", crate::critical::num_text(*v)),
     }
+}
+
+/// 小数の桁が長すぎるか（▶ で動くスライダーの値から出る −3.5286400000000028π など）。式のままより、丸めた値のほうが読める
+fn long_decimal(text: &str) -> bool {
+    text.split('.').skip(1).any(|t| t.bytes().take_while(u8::is_ascii_digit).count() > 6)
 }
 
 /// ガウスの積分の点と重み（区間 [0, 1]）

@@ -131,3 +131,20 @@ fn expanded_squares_are_drawn_like_their_roots() {
         assert!(want > 1.0 && (got - want).abs() < 1e-3 * want, "{a}: {got} と {want}");
     }
 }
+
+/// 計算機が重くて、値の範囲を調べる時間が足りないとき: 見つからなかっただけなのに「実数になる点が無い」と言わない
+#[test]
+fn a_supremum_without_time_is_not_called_empty() {
+    // 時間のあるとき。本当に実数の値が無いものだけ「ありません」
+    let none = "値が実数になる点がありません";
+    assert!(eval_constant("@sup(x∈(0,1)) sqrt(-1-x^2)").unwrap_err().contains(none));
+    graph_core::mesh::set_fixed_timing(false);
+    graph_core::line_set::set_budget_ms(Some(-1.0));
+    near("@sup(x∈(0,∞)) x^100 e^(-x)", 3.720075976020836e156, 1e-9);
+    near("@sup(x∈(0,∞)) x^3 e^(-2x)", 27.0 / 8.0 * (-3f64).exp(), 1e-9);
+    near("@inf(x∈ℝ) (x^2-4x+1)", -3.0, 1e-9);
+    near("@sup(x∈[0,2]) x(2-x)", 1.0, 1e-9);
+    let e = eval_constant("@sup(x∈(0,∞)) sqrt(-1-x^2)").unwrap_err();
+    assert!(e.contains(none), "区間の計算だけで「無い」と示せるので、時間が無くても断言してよい: {e}");
+    graph_core::line_set::set_budget_ms(None);
+}
