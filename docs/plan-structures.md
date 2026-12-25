@@ -12,13 +12,13 @@
 | ST1 文字の元 $\{a,b,c\}$ と、1 つだけの波括弧の読み | 文字の元はできた（2026-12-25、`core/src/generic/atoms.rs`・`tests/letter_elements.rs`）。残り: 座標の字 $\{x,y,z\}$、写像の表 $f(a)=1,\ f(b)=2$、$\{x\}$ の読みの 1 本化（D2） | |
 | ST2 添字の付いた集合の族 | まだ | ST1 |
 | ST3 写像の宣言・写像の集まり・像と逆像 | まだ | ST1 |
-| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
+| ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
 | ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
 | ST6 有限の位相 | まだ | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | まだ | ST4 |
 | ST8 環・体・加群 | まだ | ST4 |
 | ST9 無限の側（入れ子の共通部分・直積・$p$ 進の絶対値・順序数） | まだ | ST2 |
-| ST10 計算で決めた名前の値の文 $I=\frac16$ と、上の表のほかの断る形 | $I=\frac16$ はできた（2026-12-25）。ほかは、まだ | |
+| ST10 計算で決めた名前の値の文 $I=\frac16$ と、上の表のほかの断る形 | $I=\frac16$ はできた（2026-12-25）。決めてある集合の名前の 2 行目 $U=\{1,5\}$（今は二重の定義の扱い。$\{1,5\}=U$ なら真偽を答える）と、ほかは、まだ | |
 
 ## 1. 今の版で試した結果（ST0）
 

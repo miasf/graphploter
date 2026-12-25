@@ -363,12 +363,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let Some(mut w) = World::read(sheet) else { return Ok(None) };
-    // もう決めた名前の 2 行目 U=⦃1,5⦄ は、等式
-    let again = name.is_some_and(|n| sheet.lines.iter().any(|l| l != line && definition(l).is_some_and(|d| d.0 == n)));
     let env = Vec::new();
-    let new = if again {
-        w.statement(line, &env)?
-    } else if outside(body, |c| RELATIONS.contains(&c) || LOGIC.contains(&c)).is_empty() && !body.starts_with("@forall") && !body.starts_with("@exists") && !body.starts_with("@unique") {
+    let new = if outside(body, |c| RELATIONS.contains(&c) || LOGIC.contains(&c)).is_empty() && !body.starts_with("@forall") && !body.starts_with("@exists") && !body.starts_with("@unique") {
         match w.set(body, &env)? {
             Some(c) => c.text,
             None => w.sized(body, &env)?,
@@ -377,12 +373,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         w.statement(body, &env)?
     };
     let plain = |t: &str| t.split_whitespace().collect::<String>();
-    if !again && plain(&new) == plain(body) {
+    if plain(&new) == plain(body) {
         return Ok(None);
     }
     let out = match name {
-        // 名前を右に回して、定義でなく等式と読ませる
-        Some(n) if again => new.split_once('=').filter(|(l, _)| l.trim() == n).map_or(new.clone(), |(_, r)| format!("{}={n}", r.trim())),
         Some(n) => format!("{n}=({})", bare(&new)),
         None => new,
     };

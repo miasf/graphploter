@@ -56,7 +56,7 @@ fn subsets_and_sizes() {
     let u = s.def("U= ⦃a∣(a∈G)∧(@exists(b∈G) ab=1)⦄");
     says(&u, "U", "2 個: 1, 5");
     assert_eq!(u.mesh("abs(U)").values()[5], 2.0);
-    truths(&u, &[("U⊆G", true), ("G⊆U", false), ("@forall(a∈U) @forall(b∈U) ab∈U", true), ("@forall(a∈U) @forall(b∈U) a+b∈U", false), ("U=⦃1,5⦄", true), ("U=⦃1,7⦄", false), ("U=⦃1,11⦄", true)]);
+    truths(&u, &[("U⊆G", true), ("G⊆U", false), ("@forall(a∈U) @forall(b∈U) ab∈U", true), ("@forall(a∈U) @forall(b∈U) a+b∈U", false), ("⦃1,5⦄=U", true), ("⦃1,7⦄=U", false), ("U≠⦃1,5⦄", false), ("⦃1,11⦄=U", true)]);
 }
 
 #[test]

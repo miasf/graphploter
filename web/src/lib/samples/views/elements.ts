@@ -21,23 +21,23 @@ export const SAMPLES: ViewSamples = {
     {
       label: '掛けて 1 に戻せる余りと、掛けると 0 になる余り — n で割った余りの、0 のほかの全部が、緑（相手を掛けて 1）か赤（0 でない相手を掛けて 0）のどちらか片方に入る。n を動かして素数にすると、赤が消えて、下の文が真になる',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-1, 13, -4.6, 4.6] },
+      view: { dims: 3, half: 3.4, xy: [-0.8, 12.6, -3.4, 3.4] },
       items: [
         knob('n', 12, 2, 13, 1),
         { latex: R`G=\mathbb{Z}/n\mathbb{Z}`, options: { visible: false } },
-        { latex: R`\left\{a\in G\mid\exists b\in G\ ab=1\right\}`, options: { color: GREEN, pointSize: 14 } },
-        { latex: R`\left\{a\in G\mid a\ne0\land\exists b\in G\ \left(b\ne0\land ab=0\right)\right\}`, options: { color: RED, pointSize: 14 } },
+        { latex: R`\left\{a\in G\mid\exists b\in G\ ab=1\right\}`, options: { color: GREEN, lineWidth: 5 } },
+        { latex: R`\left\{a\in G\mid a\ne0\land\exists b\in G\ \left(b\ne0\land ab=0\right)\right\}`, options: { color: RED, lineWidth: 5 } },
         { latex: R`\forall a\in G\ \left(a\ne0\Rightarrow\exists b\in G\ ab=1\right)`, options: { color: GRAY } },
       ],
     },
     {
       label: '足しても外へ出ない集まりは、等しい間隔で並ぶ — 12 で割った余りのうち、k の倍数だけを集めた H。H の 2 つを足した余りは、また H に入る。同じ 3 個でも {0, 1, 5} だと 1 + 1 = 2 が外へ出る',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-1, 13, -4.6, 4.6] },
+      view: { dims: 3, half: 3.4, xy: [-0.8, 12.6, -3.4, 3.4] },
       items: [
         knob('k', 4, 1, 12, 1),
         { latex: R`G=\mathbb{Z}/12\mathbb{Z}`, options: { visible: false } },
-        { latex: R`H=\left\{ka\mid a\in G\right\}`, options: { color: BLUE, pointSize: 14 } },
+        { latex: R`H=\left\{ka\mid a\in G\right\}`, options: { color: BLUE, lineWidth: 5 } },
         { latex: R`\forall a\in H\ \forall b\in H\ a+b\in H`, options: { color: GRAY } },
         { latex: R`K=\left\{\left[0\right],\left[1\right],\left[5\right]\right\}`, options: { visible: false } },
         { latex: R`\forall a\in K\ \forall b\in K\ a+b\in K`, options: { color: GRAY } },
