@@ -10,7 +10,7 @@ use fieldnum::exterior::tensor::Flaw;
 
 use super::read::{Env, Multilinear, Reader};
 use super::say::{below, space, Sign, Style};
-use super::value::{say, Elem, Field, Got, Grade, Halt, How, Kind, Map, Ten, Value};
+use super::value::{say, Elem, Field, Got, Grade, Halt, How, Kind, Map, Space, Ten, Value};
 use super::scalar::C;
 use super::{Part, Shown};
 use crate::exact::canonical::real_roots;
@@ -70,6 +70,9 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
         Ok(Claim::Gaps(t.rows.iter().enumerate().flat_map(|(i, row)| row.iter().enumerate().map(move |(j, c)| (format!("行列の {} 行 {} 列", i + 1, j + 1), c.clone()))).collect()))
     };
     match (a, b) {
+        (Value::Space(Space { kind: Kind::Clifford(Some(a)), n, field, .. }), Value::Space(Space { kind: Kind::Clifford(Some(b)), n: m, field: k, .. })) if n == m && field == k => {
+            Ok(Claim::Gaps(a.rows.iter().flatten().zip(b.rows.iter().flatten()).map(|(x, y)| ("計量の成分".into(), r.s.ring.sub(x, y))).collect()))
+        }
         (Value::Space(p), Value::Space(q)) => {
             // 次数の並び。Λ¹V は V と、V^{⊗1} も V と同じ
             let degrees = |s: &super::value::Space| -> Option<Vec<usize>> {
@@ -133,13 +136,13 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
         _ => {
             let (Some(p), Some(q)) = (a.element(&r.s), b.element(&r.s)) else { return Err(Halt::Not) };
             p.join(&q)?;
-            let sign = if p.side(&q)? { Sign::Dual } else { Sign::Wedge };
-            let x = p.x.sub(&r.s.ring, &q.x);
+            let dual = p.side(&q)?;
+            let (x, sign) = r.terms(&Elem { dim: p.dim.or(q.dim), x: p.x.sub(&r.s.ring, &q.x), dual });
             // 次数が違い、どちらも 0 でないと分かっているとき
             if let (Some(Some(m)), Some(Some(n))) = (p.x.degree(), q.x.degree()) {
                 let sure = |e: &Elem| e.x.terms.values().any(|c| matches!(r.s.rational(c), Some(q) if !q.is_zero()));
                 if m != n && (sure(&p) || sure(&q)) {
-                    return Ok(Claim::Fixed(false, format!("左は {}（{}）、右は {}（{}）", Style::Plain.elem(&r.s, &p), shape(&p), Style::Plain.elem(&r.s, &q), shape(&q))));
+                    return Ok(Claim::Fixed(false, format!("左は {}（{}）、右は {}（{}）", r.plain(&p), shape(&p), r.plain(&q), shape(&q))));
                 }
             }
             Ok(Claim::Gaps(x.terms.iter().map(|(k, c)| (if k.is_empty() { "数の部分".into() } else { format!("{} の係数", Style::Plain.basis(k, sign)) }, c.clone())).collect()))
@@ -168,6 +171,11 @@ fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
     // ℚ の空間に、文字や √2 の係数があると、ここでは決まらない
     let rational = |e: &Elem| v.field != Field::Q || e.x.terms.values().all(|c| r.s.rational(c).is_some());
     match (x, &v.kind) {
+        (Value::Num(_), Kind::Clifford(_)) => Ok(Claim::Fixed(true, format!("数は {name} の元です"))),
+        (Value::Elem(e), Kind::Clifford(_)) if !e.dual => Ok(match small(e.dim, e.top()) {
+            Some(why) => Claim::Fixed(false, why),
+            None => Claim::Fixed(true, format!("{} は {name} の元です", r.plain(e))),
+        }),
         _ if zero => Ok(Claim::Fixed(true, format!("0 は {name} の元です"))),
         (Value::Elem(e), Kind::Base | Kind::Power(_) | Kind::Whole | Kind::Graded(..)) if e.dual && !v.dual && !e.x.terms.keys().all(Vec::is_empty) => Ok(Claim::Fixed(false, format!("双対の側の元なので、{name} の元ではありません"))),
         (Value::Num(_) | Value::Elem(_) | Value::Ten(_), _) if v.dual && !matches!(x, Value::Elem(e) if e.dual) => Ok(Claim::Fixed(false, format!("ベクトルの側の元なので、双対の側の {name} の元ではありません"))),
@@ -413,7 +421,7 @@ fn correction(r: &Reader) -> String {
     let Some((a, b)) = sides.as_ref() else { return String::new() };
     let (Some(a), Some(b)) = (a.element(&r.s), b.element(&r.s)) else { return String::new() };
     let fixed = |e: &Elem| e.x.terms.values().all(|c| !c.letters().iter().any(|v| r.s.moves(*v)) && !r.s.opaque(c));
-    let (p, q) = (Style::Plain.elem(&r.s, &a), Style::Plain.elem(&r.s, &b));
+    let (p, q) = (r.plain(&a), r.plain(&b));
     if !fixed(&a) || !fixed(&b) || p.chars().count() + q.chars().count() > 90 {
         return String::new();
     }
@@ -447,6 +455,11 @@ pub(super) fn multiplier(r: &Reader, name: &str, letter: &str, line: &str, m: &M
 
 /// 真偽の行の答え。`scope` は「どの u, v でも」「どの番号 i, j でも」
 pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
+    // クリフォードの行の 1/x は、全体に x を掛けて消してから比べる
+    let claims: Vec<Claim> = claims.into_iter().map(|c| match c {
+        Claim::Gaps(g) if r.cliff.is_some() => Claim::Gaps(g.into_iter().map(|(at, c)| (at, r.s.cleared(&c))).collect()),
+        c => c,
+    }).collect();
     let mut gaps: Vec<Gap> = Vec::new();
     let mut why = Vec::new();
     for c in claims {
@@ -612,6 +625,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                     let sizes: Vec<String> = d.map(|d| (0..=4).map_while(|k| d.by.dimension(&s.ring.base, k, 300)).map(|n| n.to_string()).collect()).unwrap_or_default();
                     format!("テンソル代数の商 {name}（外積代数ではない。次数 0, 1, 2, … の次元は {}, …）", sizes.join(", "))
                 }
+                (Kind::Clifford(_), Some(n)) => format!("クリフォード代数 {name}（{n} 次元）"),
                 (_, Some(n)) => format!("空間 {name}（{n} 次元）"),
                 _ => format!("空間 {name}"),
             };

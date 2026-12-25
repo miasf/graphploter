@@ -497,7 +497,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
     // 外積代数（文書 40 の EA1〜EA3・EA5）
     {
-      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。2 本なら、つかめる平行四辺形の図が出る。長押しで、数で書いた 2 本（先をつかめる）・3 本の体積・基本のベクトルの外積 e₁ ∧ e₂・4 つの升に分ける (ae₁ + be₂) ∧ (ce₁ + de₂)・近い 2 点の差を間隔 h で割る (γ(c + h) − γ(c)) ∧ v・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²）'),
+      ...key('a∧b', '\\wedge', '外積 a ∧ b（ベクトルどうし。文どうしなら「かつ」。2 本なら、つかめる平行四辺形の図が出る。長押しで、数で書いた 2 本（先をつかめる）・3 本の体積・基本のベクトルの外積 e₁ ∧ e₂・4 つの升に分ける (ae₁ + be₂) ∧ (ce₁ + de₂)・近い 2 点の差を間隔 h で割る (γ(c + h) − γ(c)) ∧ v・写像が外積に働く (Λ²T)(…)・次元 dim Λ^k V・倍率として決める行列式 T(e₁) ∧ T(e₂) = D(T) e₁ ∧ e₂・番号で重ねた外積・交代な f から決まる f̄(u ∧ v)・v ⊗ v で割る商・0 と 1 だけの体の空間・1 枚の平面に戻せるか・小行列式の行列の階数・1 本ずつ動かした和 A^[2]・パフィアン Pf・双対の基底 e¹, e²・クリフォード代数の決まり v² = g(v, v) と e₁² = 1, e₂² = 1, e₁e₂ = −e₂e₁・商 Cl(V, g)・鏡で写す −nvn⁻¹・回す RvR̃・四元数 i² = j² = k² = ijk = −1・時空の γ の決まり）'),
       variants: [
         '\\left(3,1\\right)\\wedge\\left(1,2\\right)',
         '\\left(2,0,1\\right)\\wedge\\left(0,2,1\\right)\\wedge\\left(1,0,2\\right)',
@@ -516,6 +516,14 @@ export const MATRIX_ROWS: CalcKey[][] = [
         '\\forall u,v\\in\\mathbb{R}^{#?},\\ A^{\\left[2\\right]}\\left(u\\wedge v\\right)=Au\\wedge v+u\\wedge Av',
         '\\operatorname{Pf}\\left(#?\\right)',
         'e^i\\left(e_j\\right)=\\delta_{ij}',
+        // クリフォード代数の積（EA6）
+        'v^2=g\\left(v,v\\right)',
+        'e_1^2=1,\\ e_2^2=1,\\ e_1e_2=-e_2e_1',
+        '\\operatorname{Cl}\\left(V,g\\right)=T\\left(V\\right)/\\left\\langle v\\otimes v-g\\left(v,v\\right)\\right\\rangle',
+        '-nvn^{-1}',
+        'Rv\\tilde{R}',
+        'i^2=j^2=k^2=ijk=-1',
+        '\\gamma_\\mu\\gamma_\\nu+\\gamma_\\nu\\gamma_\\mu=2g_{\\mu\\nu}',
       ],
     },
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),

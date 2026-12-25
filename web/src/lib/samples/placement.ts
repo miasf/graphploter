@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
@@ -22,7 +23,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -1247,6 +1248,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: 'ベクトル・行列', labels: [
         '0 になるはずの面積が、割ると残る — 青い曲線の上の近い 2 点と、横向きの矢印で作った平行四辺形。間隔 h を 0 へ近づけるとつぶれるのに、h で割ったほうは、薄い線の形に落ち着く',
       ] },
+      { old: 'ベクトル・行列', file: 'clifford' },
     ],
   },
   {

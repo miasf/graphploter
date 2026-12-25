@@ -106,6 +106,7 @@
   import { validRange } from './lib/valueColor'
   import { axiomNames } from './lib/axiomRows'
   import { setTableNames } from './lib/setTables'
+  import { cliffordNames, cliffordRules } from './lib/cliffordRows'
   import { exteriorContext, exteriorNames } from './lib/exteriorRows'
   import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
@@ -3375,8 +3376,9 @@
     const taken = new Set([...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])
     const texts = rows.map((it) => engineTextOf(it.latex, it.view))
     const wedges = exteriorNames(texts, taken)
+    const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
     const tables = setTableNames(texts, taken)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? wedges[k] ?? tables[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 外積の行（あれば最初の 1 行）。4 次元以上の空間の名前 V=ℝ^4 を、集合でなく空間として読ませる（文書 40） */
@@ -3392,6 +3394,16 @@
       spaces.forEach((it) => schedule(it, 0))
       if (spaces.length > 0) defsChanged(spaces.map((it) => it.latex.trim()[0]))
     })
+  })
+
+  /** クリフォード代数の決まりの行（文書 40 の EA6）。変わったら、並べて書いた積 uv の読みが変わるので、行を全部計算し直す */
+  const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view))))
+  let hadClifford: string | null = null
+  $effect(() => {
+    const now = cliffordContext
+    if (now === hadClifford) return
+    hadClifford = now
+    untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))
   })
 
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */

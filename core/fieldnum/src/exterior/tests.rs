@@ -342,3 +342,122 @@ fn relations_pick_out_the_products() {
         }
     }
 }
+
+// ---- クリフォード代数の積 ----
+
+use super::clifford::{conjugate, reversed, Form};
+
+fn mixed(d: &mut Dice, n: usize) -> Ext<i64> {
+    (0..=n).fold(Ext::zero(), |x, k| x.add(&Z, &d.element(n, k)))
+}
+
+fn metric(d: &mut Dice, n: usize) -> Form<i64> {
+    let m = d.matrix(n, n);
+    Form { rows: (0..n).map(|i| (0..n).map(|j| m.rows[i.min(j)][i.max(j)]).collect()).collect() }
+}
+
+fn diagonal(q: &[i64]) -> Form<i64> {
+    Form { rows: (0..q.len()).map(|i| (0..q.len()).map(|j| if i == j { q[i] } else { 0 }).collect()).collect() }
+}
+
+/// 直交した基底の積を、決まり e_i²=q_i・e_je_i=−e_ie_j だけで、隣どうしの入れ替えで並べ直す（∧ も縮約も使わない道）
+fn by_swaps(q: &[i64], word: &[usize]) -> (Vec<usize>, i64) {
+    let (mut w, mut c) = (word.to_vec(), 1);
+    while let Some(k) = (1..w.len()).find(|k| w[k - 1] >= w[*k]) {
+        if w[k - 1] == w[k] {
+            c *= q[w[k]];
+            w.drain(k - 1..=k);
+        } else {
+            w.swap(k - 1, k);
+            c = -c;
+        }
+    }
+    (w, c)
+}
+
+#[test]
+fn clifford_products_of_the_basis_follow_the_rules() {
+    for q in [[1, 1, 1, 1], [-1, -1, -1, -1], [1, -1, -1, -1], [2, 0, -3, 1], [0, 0, 0, 0]] {
+        let g = diagonal(&q);
+        for a in 0..16usize {
+            for b in 0..16usize {
+                let key = |m: usize| (0..4).filter(|i| m >> i & 1 == 1).collect::<Vec<_>>();
+                let (w, c) = by_swaps(&q, &[key(a), key(b)].concat());
+                let mut want = Ext::zero();
+                want.put(&Z, w, c);
+                assert_eq!(g.product(&Z, &Ext::term(&Z, key(a), 1), &Ext::term(&Z, key(b), 1)).unwrap(), want, "{q:?} {a} {b}");
+            }
+        }
+    }
+}
+
+#[test]
+fn clifford_square_of_a_vector_is_the_metric() {
+    let mut d = Dice(7);
+    for n in 1..=5 {
+        for _ in 0..10 {
+            let g = metric(&mut d, n);
+            let (u, v) = (d.matrix(1, n).rows.remove(0), d.matrix(1, n).rows.remove(0));
+            let by = |u: &[i64], v: &[i64]| (0..n).map(|i| (0..n).map(|j| u[i] * g.rows[i][j] * v[j]).sum::<i64>()).sum::<i64>();
+            let (x, y) = (Ext::vector(&Z, &u), Ext::vector(&Z, &v));
+            assert_eq!(g.product(&Z, &x, &x).unwrap(), Ext::scalar(&Z, by(&u, &u)));
+            // uv = g(u,v) + u∧v
+            assert_eq!(g.product(&Z, &x, &y).unwrap(), Ext::scalar(&Z, by(&u, &v)).add(&Z, &x.wedge(&Z, &y).unwrap()));
+            let both = g.product(&Z, &x, &y).unwrap().add(&Z, &g.product(&Z, &y, &x).unwrap());
+            assert_eq!(both, Ext::scalar(&Z, 2 * by(&u, &v)));
+        }
+    }
+}
+
+#[test]
+fn clifford_product_is_associative_and_reversal_turns_it_around() {
+    let mut d = Dice(11);
+    for n in 1..=4 {
+        for _ in 0..6 {
+            let g = metric(&mut d, n);
+            let (a, b, c) = (mixed(&mut d, n), mixed(&mut d, n), mixed(&mut d, n));
+            let p = |x: &Ext<i64>, y: &Ext<i64>| g.product(&Z, x, y).unwrap();
+            assert_eq!(p(&p(&a, &b), &c), p(&a, &p(&b, &c)));
+            assert_eq!(reversed(&Z, &p(&a, &b)), p(&reversed(&Z, &b), &reversed(&Z, &a)));
+            assert_eq!(conjugate(&Z, &p(&a, &b)), p(&conjugate(&Z, &b), &conjugate(&Z, &a)));
+            assert_eq!(g.from_products(&Z, &g.to_products(&Z, &a).unwrap()).unwrap(), a);
+            // 左から掛ける行列の積は、積の行列
+            let table = |x: &Ext<i64>| Matrix::new(g.table(&Z, x, 100).unwrap().1, 1 << n);
+            let (s, t) = (table(&a), table(&b));
+            let both: Vec<Vec<i64>> = s.rows.iter().map(|r| (0..t.cols).map(|j| r.iter().zip(&t.rows).map(|(x, y)| x * y[j]).sum()).collect()).collect();
+            assert_eq!(table(&p(&a, &b)).rows, both);
+        }
+    }
+}
+
+/// 斜めの基底の計量は、直交した基底の計量を行列 P で移したもの。積も P の誘導する写像で移り合う
+#[test]
+fn clifford_product_does_not_depend_on_the_basis() {
+    let mut d = Dice(23);
+    for q in [vec![1, 1], vec![1, -1, 2], vec![1, -1, -1, -1]] {
+        let n = q.len();
+        for _ in 0..6 {
+            let p = d.matrix(n, n);
+            let g = Form { rows: (0..n).map(|i| (0..n).map(|j| (0..n).map(|k| p.rows[k][i] * q[k] * p.rows[k][j]).sum()).collect()).collect() };
+            let (a, b) = (mixed(&mut d, n), mixed(&mut d, n));
+            let to = |x: &Ext<i64>| induced(&Z, &p, x).unwrap();
+            assert_eq!(to(&g.product(&Z, &a, &b).unwrap()), diagonal(&q).product(&Z, &to(&a), &to(&b)).unwrap());
+        }
+    }
+}
+
+#[test]
+fn clifford_product_with_no_metric_is_the_wedge() {
+    let mut d = Dice(31);
+    for n in 0..=5 {
+        let g = diagonal(&vec![0; n]);
+        for _ in 0..5 {
+            let (a, b) = (mixed(&mut d, n), mixed(&mut d, n));
+            assert_eq!(g.product(&Z, &a, &b), a.wedge(&Z, &b));
+        }
+    }
+    // 𝔽_2 でも（割り算が無い）
+    let g = Form { rows: vec![vec![1, 0], vec![0, 0]] };
+    let x = Ext::vector(&Fp(2), &[1, 1]);
+    assert_eq!(g.product(&Fp(2), &x, &x).unwrap(), Ext::scalar(&Fp(2), 1));
+}
