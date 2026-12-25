@@ -94,6 +94,11 @@ pub(crate) fn measure_value(x: &mut Expander, e: &Expr) -> Result<Measure, Strin
     read::of_expr(x, e)
 }
 
+/// 式の、計算エンジンの文（書けなければ `None`）
+pub(crate) fn engine_text(e: &Expr) -> Option<String> {
+    exprs::engine(e)
+}
+
 /// 数の式の値
 pub(crate) fn number(e: &Expr, params: &Params) -> Option<f64> {
     exprs::value(e, params)
@@ -404,6 +409,14 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Res
     if op == "rnd" {
         return compare::exact_form(&mut x, args);
     }
+    if op == "lebint" {
+        if let Some(e) = lebesgue::spread_out(&mut x, args) {
+            return Some(e);
+        }
+        if let Some(e) = capacity::lettered(&mut x, args) {
+            return Some(e);
+        }
+    }
     if !own {
         return lebesgue::exact_form(&mut x, op, args).map(ready);
     }
@@ -505,7 +518,24 @@ pub(crate) fn pointmass(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
 
 /// $\int_A f\,d\mu$（計算は `lebesgue.rs`）
 pub(crate) fn lebint(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    // 端が文字の、足し算でない積分
+    if let Some(e) = capacity::lettered(x, args) {
+        return e.and_then(|e| x.scalar(&e)).map(Val::S);
+    }
     lebesgue::lebint(x, args)
+}
+
+/// くり返しの積分 `@lebint(…)(@lebint(…)…)` の、今までの積分と点の値の和の式（`limits_state/eval.rs` から）
+pub(crate) fn lowered(v: &str, args: &[Expr], body: &Expr, params: &Params) -> Option<Expr> {
+    if let Some(e) = lebesgue::iterated::lowered(v, args, body, params) {
+        return Some(e);
+    }
+    // 直積測度などの、値の式がちょうど決まる積分（発散・数値だけのものは、今までの答えのまま）
+    let [set, m] = args else { return None };
+    if matches!(m, Expr::Var(m) if m == "dx") {
+        return None;
+    }
+    exact_form("lebint", &[Expr::Var(v.into()), set.clone(), m.clone(), body.clone()], params)?.ok()
 }
 
 /// 測度 μ を決めた図の、平面の集合・名前の集合の上の $\int_A f\,d\mu$。`args` は `@intset` の引数（[変数の組, 条件…, 印 `mode:…`…, 中身]。
@@ -1056,6 +1086,11 @@ fn lebesgue_row(row: &Row) -> Option<Shaped> {
     if let Some(scene) = capacity::over(row, &mut x, &e) {
         return Some(Shaped::Over(scene));
     }
+    // くり返しの積分は値だけ（数直線の上の塗りにならない）
+    if matches!(&e, Expr::Binder { op, body, .. } if op == "lebint" && lebesgue::iterated::nested(body)) {
+        crate::expand::set_kind("くり返しの積分の値（書いた順のまま）".into());
+        return None;
+    }
     let (q, kind) = lebesgue::painted(&mut x, &e)?;
     crate::expand::set_kind(kind.into());
     if lebesgue::slices::on(row) {
@@ -1119,7 +1154,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(Shaped::No);
     }
-    if let Some(r) = compare::row(row) {
+    if let Some(r) = lebesgue::iterated::row(row).or_else(|| compare::row(row)) {
         return r;
     }
     // 密度だけの行 dν/dμ は、そのグラフ

@@ -9,6 +9,7 @@ use crate::eval::Params;
 use crate::functions::Func;
 use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Constant, Expr};
+pub use signs::set_budget_ms;
 use signs::{Cut, Sign, Solver};
 
 /// 区間 1 つ（`lo == hi` で両端が閉じていれば点）。端は ±∞ でもよい（そのときは開いた端とする）

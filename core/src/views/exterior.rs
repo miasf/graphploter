@@ -15,9 +15,9 @@ use crate::exact::term::Term;
 use crate::exact::vanish::{self, Zero};
 use crate::exact::{Outcome, Report};
 use crate::exterior::picture::{self, Arm, Block, Picture};
-use crate::exterior::Shown;
+use crate::exterior::{Arrows, Shown};
 use crate::limit::number_text;
-use crate::scene::{Act, Action, InputPoint, Knob, Scene};
+use crate::scene::{Act, Action, Arrow, InputPoint, Knob, Label, Role, Scene};
 
 mod board;
 mod cards;
@@ -103,7 +103,25 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(t) = s.picture.as_ref() {
         draw(row, t, &mut out);
     }
+    if let Some(a) = s.arrows.as_ref().filter(|_| row.draw) {
+        arrow(row, a, s.name.as_deref(), !s.uses.iter().all(|n| !row.params.contains_key(n)), &mut out);
+    }
     Ok(Shaped::Scene(out))
+}
+
+/// 原点からの矢印。名前があれば名前の字を、無ければ先の成分の札を付ける。今の成分は式の下にも（いつも 1 行）
+fn arrow(row: &Row, a: &Arrows, name: Option<&str>, moves: bool, out: &mut Scene) {
+    let Some(v) = a.items.iter().map(|t| crate::equation::eval_constant_with(t, row.params).ok().map(|x| x.0)).collect::<Option<Vec<f64>>>() else { return };
+    let part = |j: usize| v.get(j).copied().unwrap_or(0.0);
+    let tip = row.place(&[part(0), part(1), part(2)]);
+    out.arrows.push(Arrow { from: row.place(&[0.0; 3]), to: tip, role: Role::Main, tone: 0, tag: name.map(crate::expand::screen_name).unwrap_or_default() });
+    let text = format!("({})", v.iter().map(|x| number_text((x * 1e3).round() / 1e3)).collect::<Vec<_>>().join(", "));
+    if moves {
+        out.note(format!("今の値では {text}"));
+    }
+    if name.is_none() {
+        out.labels.push(Label { at: tip, text, role: Role::Main });
+    }
 }
 
 /// 右下の式
@@ -114,7 +132,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let mut rep = Report::new(Outcome::Found(Term::Sym(latex.clone())));
     rep.input_latex = latex.clone();
     rep.latex = latex;
-    rep.rules = vec!["外積代数: v∧v = 0 と、入れ替えの符号"];
+    rep.rules = vec![if s.clifford { "クリフォード代数: v² = g(v,v) と、uv + vu = 2g(u,v)" } else { "外積代数: v∧v = 0 と、入れ替えの符号" }];
     Some(rep)
 }
 

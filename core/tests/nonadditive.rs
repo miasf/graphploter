@@ -410,3 +410,24 @@ fn the_picture_puts_the_layers_side_by_side() {
     let s = Sheet::new(&["nu (A)= {lambda} (A)^(2)", "(S) @lebint([0,1]; nu)(x)"]).over(1);
     assert!(s.lines.iter().any(|l| l.name == "入る正方形"));
 }
+
+/// 上の端が文字のショケ積分（文書 41 の CG9）: F(a) = (C)∫_[0,a] f dν。答えは、端をスライダーにした今までの層の計算と同じ
+#[test]
+fn an_end_that_is_a_letter() {
+    let nu = "nu (A)= {lambda} (A)^(2)";
+    // ∫_0^a (a−t)² dt = a³/3
+    is(&[nu, "F(a)=(C) @lebint([0,a]; nu)(x)", "F(3)"], 9.0, "9");
+    let both = |nu: &str, f: &str, from: &str, a: f64| {
+        let whole = value(&[nu, &format!("(C) @lebint([{from},a]; nu)({f})")], &[("a", a)]).0.unwrap();
+        near(&[nu, &format!("F(b)=(C) @lebint([{from},b]; nu)({f})"), &format!("F({a})")], whole);
+    };
+    // 上がるだけ・下がるだけ・負の値・0 でない下の端・ほかの集合関数
+    both(nu, "x^(2)", "0", 2.0);
+    both(nu, "e^(-x)", "0", 1.5);
+    both(nu, "x-1", "0", 3.0);
+    both(nu, "x", "1", 2.5);
+    both("nu (A)= sqrt( {lambda} (A))", "x", "0", 2.0);
+    // 上がったり下がったりする f・上限と最小の積分は、理由を言って断る
+    refused(&[nu, "F(a)=(C) @lebint([0,a]; nu)((x-1)^(2))", "F(3)"], "上がるだけか下がるだけ");
+    refused(&[nu, "F(a)=(S) @lebint([0,a]; nu)(x)", "F(3)"], "まだ式にできません");
+}

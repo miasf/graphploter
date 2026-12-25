@@ -273,7 +273,7 @@ fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
     }
     type Open = fn(&str, &mut [String], &Params) -> Result<Option<String>, String>;
-    let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong);
+    let wedge = src.lines().chain(rows.iter().map(String::as_str)).any(crate::exterior::strong) || crate::exterior::clifford_page(src, rows, params);
     let order: [Open; 2] = if wedge { [crate::exterior::open, crate::space::open] } else { [crate::space::open, crate::exterior::open] };
     let before = rows.to_vec();
     let first = match order[0](src, rows, params) {

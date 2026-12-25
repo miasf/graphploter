@@ -673,6 +673,18 @@ impl Parser<'_> {
                 let node = self.primary()?;
                 Ok(Some(op("nodewidth", vec![node])))
             }
+            // δ_{(1,1)}(A)（文書 41 の CG9）
+            "pointmass" => {
+                let Some(end) = self.close_of(i).filter(|e| self.at(*e + 1) == Some(&Tok::LParen) && self.set_like(*e + 1)) else { return Ok(None) };
+                self.next();
+                let at = self.expr()?;
+                if self.i != end {
+                    self.i = i;
+                    return Ok(None);
+                }
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                Ok(Some(op("measure", vec![op("pointmass", vec![at]), self.set_in_parens()?])))
+            }
             // δ_a(A): A が集合の名前なら、点 a の重み（ほかは、今までどおり差分）
             "cdiff" => {
                 let Some(end) = self.close_of(i) else { return Ok(None) };

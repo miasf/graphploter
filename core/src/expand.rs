@@ -5499,11 +5499,24 @@ impl<'a> Expander<'a> {
             // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
             LimitForm::Report(_, report) => match report.value() {
                 Ok(v) => Expr::Num(v),
-                Err(why) => Expr::Num(crate::views::disc::read::tail_value(self, var, args, body).ok_or(why)?),
+                Err(why) => {
+                    let found = crate::views::disc::read::tail_value(self, var, args, body);
+                    // 桁落ちで決まらない (e^{A+tH} − e^A)/t の成分は、高い精度の値から（文書 41 の CG9）
+                    Expr::Num(found.or_else(|| self.exponential_quotient(var, args, body)).ok_or(why)?)
+                }
             },
             LimitForm::Pointwise(node, _) => node,
             LimitForm::Vector(v) => vector_value(&v)?,
         })
+    }
+
+    /// 2 次の行列の指数関数の成分の入った、$t\to0$ の差の商の極限（倍精度では、分子の丸めの残りが $1/t$ 倍になって決まらない）
+    fn exponential_quotient(&mut self, var: &str, args: &[Expr], body: &Expr) -> Option<f64> {
+        let [target] = args else { return None };
+        let point = crate::views::measure::number(&self.scalar(target).ok()?, self.params)?;
+        let local = "#limit";
+        let e = self.limit_body(&body.substitute(&|n| (n == var).then(|| Expr::Var(local.into())))).ok()?;
+        crate::views::matrix_functions::quotient_limit(&e, local, point, self.params)
     }
 
     /// 多変数の極限の値の式: 近づいて見えるならその値（そうでなければ理由の誤り）、座標を使う極限は点ごとの極限の節

@@ -1135,6 +1135,11 @@ fn logic_outside(source: &str, cases: bool) -> bool {
     let chars: Vec<char> = source.chars().collect();
     let mut i = 0;
     while i < chars.len() {
+        // 引用符の中（`@tsint(t,"2ℤ∩[0,4]")(t)` の集合）は、その命令が読む文
+        if chars[i] == '"' {
+            i += 1 + chars[i + 1..].iter().position(|c| *c == '"').map_or(0, |n| n + 1);
+            continue;
+        }
         if chars[i] == '@' {
             let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
             // ∃・∀ は論理式の記号（条件の途中・入れ子も。行の先頭で RL0 の道が受けないものもここへ来る。文書 13 の RL3）

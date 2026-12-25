@@ -6,6 +6,9 @@
 //!
 //! 部分積分の端の項 $[L_{u'}h]_a^b$ は落とさない。$h$ が端で 0 でなければ $DJ(u)[h]\ne\int\frac{\delta J}{\delta u}h\,dx$ で、等式は「偽」になる。
 //!
+//! 範囲の違う積分の和（$\int_0^1u^2dx+\int_0^2u'^2dx$）では、$\frac{\delta J}{\delta u}$ は区間ごとに違う式になる（[`piecewise`]。文書 41 の CG9）。
+//! 2 変数の $u(x,y)$ の $\iint$ は [`plane`]。
+//!
 //! 積分の中の $u$・$u'$ は、積分の文字の関数 $u(x)$・$u'(x)$ と読む。$u$・$h$ を式で決めていれば値、決めていなければ文字のまま
 
 use std::collections::BTreeSet;
@@ -18,7 +21,11 @@ use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
 use crate::textbook::{Read, Sheet};
 
+mod plane;
+
 const STEP: &str = "#eps";
+/// 汎関数微分の、向きの関数の名前（$h$ の代わり）
+const HIDDEN: &str = "#dir";
 
 /// 汎関数か: 1 つの引数を、積分の中で関数として（裸の u・u'・u(x)）使う定義
 fn functional(sheet: &Sheet, name: &str) -> Option<(String, String)> {
@@ -128,7 +135,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut k = 0;
     while k < s.len_tokens() {
         match found(&s, k).filter(|f| !(own_d && f.along.is_some() && s.tok(f.from) == Some(&Tok::Var("D".into())))) {
-            Some(f) if functional(sheet, &f.name).is_some() => {
+            Some(f) if plane::functional(sheet, &f.name).is_some() || functional(sheet, &f.name).is_some() => {
                 k = f.to + 1;
                 spots.push(f);
             }
@@ -141,6 +148,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     if spots.is_empty() {
         return Ok(None);
+    }
+    match spots.iter().filter(|f| plane::functional(sheet, &f.name).is_some()).count() {
+        0 => {}
+        n if n == spots.len() => return plane::read(line, &s, &spots, sheet, notes),
+        _ => return Err("1 変数の汎関数と 2 変数の汎関数を、1 つの行には混ぜられません".into()),
     }
     // 引数・向きの名前と、行に出てくるほかの名前で、式の決まっていないもの
     let mut opaque = BTreeSet::new();
@@ -171,6 +183,27 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     super::with_definitions(sheet, || {
         let calc = Calc::new(sheet.params, opaque.clone());
+        for f in spots.iter().filter(|f| f.along.is_none()) {
+            let calc = calc.also(HIDDEN);
+            let Some(all) = calc.integrals(&variation(f, HIDDEN, sheet, &calc)?, HIDDEN) else { continue };
+            // 端の項を、落とさずに書く
+            let mut ends = Vec::new();
+            for g in &all {
+                ends.push(calc.boundary(g, HIDDEN)?);
+            }
+            let ends = calc.neat(&add(ends));
+            if !ends.is_zero() {
+                let text = calc.latex(&ends).replace(&super::show::name_latex(HIDDEN), "h");
+                let inner = if super::calc::components(&calc.neat(&crate::exact::commands::expand(&ends))).is_some() { "（u の値はベクトルなので、h との積は内積）" } else { "" };
+                notes.push(format!("端の項（DJ(u)[h] の、積分のほかに残る分）: {}{inner}", super::show::words(&text).unwrap_or_else(|| "あり".into())));
+            }
+            if all.len() > 1 {
+                if spots.len() > 1 {
+                    return Err("範囲の違う積分の和の δJ/δu は、1 つの行に 1 つだけ書いてください".into());
+                }
+                return piecewise(&s, f, &all, &calc, &functions, sheet);
+            }
+        }
         let mut slots: Vec<Slot> = Vec::new();
         for f in &spots {
             let v = value(f, sheet, &calc)?;
@@ -198,6 +231,14 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             sides.push(calc.settle(&t)?);
         }
         let marked = sides.iter().any(|t| calc.marked(t));
+        // 値がベクトルの δJ/δu は、成分の式を見せる（(…, …) だけの行は、ベクトル場の図と読まれるため）
+        if let ([t], [f], false) = (sides.as_slice(), spots.as_slice(), marked) {
+            if let Some(v) = super::calc::components(&crate::exact::commands::expand(t)).filter(|_| f.along.is_none() && f.point.is_none()) {
+                let latex = calc.latex(&Term::Tuple(v.iter().map(|c| calc.neat(c)).collect()));
+                let kind = format!("式のまま計算すると: {}", super::show::words(&latex).unwrap_or_else(|| "右下の式".into()));
+                return Ok(Some(answer(Answer { kind, latex })));
+            }
+        }
         if let ([t], false) = (sides.as_slice(), marked) {
             // u・h が決まっていれば、値（汎関数微分なら x の式）
             return Ok(Some(calc.engine(t).unwrap_or_default()));
@@ -222,20 +263,132 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     })
 }
 
-/// 微分の値（積分は、部分積分する前のまま）
-fn value(f: &Found, sheet: &Sheet, calc: &Calc) -> Result<Term, String> {
+/// 範囲の違う積分の和の $\frac{\delta J}{\delta u}$ の行: 端で区切った区間ごとに、その区間を含む積分の分だけを足した式
+fn piecewise(s: &Scan, f: &Found, all: &[(Term, String, Term, Term)], calc: &Calc, functions: &BTreeSet<String>, sheet: &Sheet) -> Read {
+    let size = |t: &Term| crate::exact::ball::eval(t, 80).ok().filter(|v| v.is_real()).map(|v| v.to_f64().0);
+    let mut cuts: Vec<(f64, Term)> = Vec::new();
+    for t in all.iter().flat_map(|g| [&g.2, &g.3]) {
+        let v = size(t).filter(|_| t.is_number()).ok_or("範囲の違う積分の和の δJ/δu は、端を数で書いてください（区間に分けるため）")?;
+        if !cuts.iter().any(|c| (c.0 - v).abs() < 1e-12) {
+            cuts.push((v, t.clone()));
+        }
+    }
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if all.iter().any(|g| size(&g.2) > size(&g.3)) {
+        return Err("範囲の違う積分の和の δJ/δu では、積分の下の端を上の端より小さく書いてください".into());
+    }
+    let x = Term::Sym("x".into());
+    let mut parts: Vec<Term> = Vec::new();
+    for w in cuts.windows(2) {
+        let mid = 0.5 * (w[0].0 + w[1].0);
+        let mut sum = Vec::new();
+        for g in all.iter().filter(|g| size(&g.2).is_some_and(|a| a < mid) && size(&g.3).is_some_and(|b| mid < b)) {
+            sum.push(calc.put(&euler(calc, &g.0, &g.1, HIDDEN)?, &g.1, &x)?);
+        }
+        parts.push(calc.neat(&add(sum)));
+    }
+    let shown = |t: &Term| super::show::words(&calc.latex(t)).unwrap_or_else(|| "…".into());
+    let place = |k: usize| format!("{} < x < {}", shown(&cuts[k].1), shown(&cuts[k + 1].1));
+    // 点の値
+    let mut only = None;
+    if let Some(p) = &f.point {
+        let at = formula::read(p, calc)?;
+        let v = size(&at).filter(|_| at.is_number()).ok_or("範囲の違う積分の和の δJ/δu(…) の点は、数で書いてください")?;
+        if let Some(c) = cuts.iter().find(|c| (c.0 - v).abs() < 1e-12) {
+            return Err(format!("x = {} は積分の端なので、δJ/δu の値は決まりません（左右で式が違い、端の項があります）", shown(&c.1)));
+        }
+        let k = cuts.windows(2).position(|w| w[0].0 < v && v < w[1].0).ok_or("この点は、どの積分の範囲にも入りません")?;
+        parts = vec![calc.put(&parts[k], "x", &at)?];
+        only = Some(k);
+    }
+    let text = format!("{} {{slot0}} {}", s.chars(0, s.start(f.from)), s.chars(s.end(f.to), s.len()));
+    let mut names = crate::expand::names();
+    names.extend(functions.iter().cloned());
+    if text.trim() == "{slot0}" {
+        if parts.iter().any(|t| calc.marked(t)) {
+            if only.is_some() {
+                let latex = calc.latex(&parts[0]);
+                return Ok(Some(answer(Answer { kind: format!("式のまま計算すると: {}", shown(&parts[0])), latex })));
+            }
+            let rows: Vec<String> = parts.iter().enumerate().map(|(k, t)| format!("{}&{}<x<{}", calc.latex(t), calc.latex(&cuts[k].1), calc.latex(&cuts[k + 1].1))).collect();
+            let kind = format!("区間ごとに、式のまま計算すると: {}", parts.iter().enumerate().map(|(k, t)| format!("{} で {}", place(k), shown(t))).collect::<Vec<_>>().join("、"));
+            return Ok(Some(answer(Answer { kind, latex: format!("\\begin{{cases}}{}\\end{{cases}}", rows.join("\\\\")) })));
+        }
+        let engine = |t: &Term| calc.engine(t).unwrap_or_default();
+        if only.is_some() {
+            return Ok(Some(engine(&parts[0])));
+        }
+        let rows: Vec<String> = parts.iter().enumerate().map(|(k, t)| format!("{},{}<x<{}", engine(t), engine(&cuts[k].1), engine(&cuts[k + 1].1))).collect();
+        return Ok(Some(format!("@cases({})", rows.join(";"))));
+    }
+    // 等式: 区間ごとに比べる
+    let mut open = false;
+    let mut first = String::new();
+    for (k, v) in parts.iter().enumerate() {
+        let mut sides = Vec::new();
+        for t in text.split('=') {
+            let mut e = crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?;
+            for f in functions {
+                e = dressed(&e, f, Some("x"), &plain(f));
+            }
+            sides.push(calc.settle(&crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || calc.term(&e, &[("slot0".into(), v.clone())])).0?)?);
+        }
+        if sides.len() < 2 {
+            return Err("範囲の違う積分の和の δJ/δu は、それだけの行か、等式の行で書いてください".into());
+        }
+        let said = match only {
+            Some(_) => String::new(),
+            None => format!("（{} で）", place(k)),
+        };
+        for p in sides.windows(2) {
+            match crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || calc.decide(&crate::exact::term::sub(p[0].clone(), p[1].clone()))).0 {
+                super::calc::Verdict::True => {}
+                super::calc::Verdict::False(why) => return Ok(Some(answer(Answer { kind: format!("成り立たない（偽）{said}。{why}"), latex: String::new() }))),
+                super::calc::Verdict::Unknown => open = true,
+            }
+        }
+        first.push_str(&format!("{}{} で {}", if k == 0 { "" } else { "、" }, if only.is_some() { "この点".into() } else { place(k) }, shown(v)));
+    }
+    let _ = sheet;
+    let kind = if open { "真か偽か、この方法では決められません".into() } else { format!("成り立つ（真）。どの区間でも等しい（左辺は {first}）") };
+    Ok(Some(answer(Answer { kind, latex: String::new() })))
+}
+
+/// $\sum_k(-1)^k\frac{d^k}{dx^k}c_k$（$c_k$ は $h^{(k)}$ の係数）
+fn euler(calc: &Calc, inside: &Term, var: &str, hidden: &str) -> Result<Term, String> {
+    let mut out = Vec::new();
+    for (k, mark) in calc.slots(inside, hidden) {
+        let c = calc.partial(inside, &mark)?;
+        let d = calc.diff_n(&c, var, k)?;
+        out.push(if k % 2 == 0 { d } else { neg(d) });
+    }
+    Ok(mul(vec![add(out)]))
+}
+
+/// $J(u+\varepsilon h)$ を積分の中で $\varepsilon$ について微分した式（積分は、部分積分する前のまま）
+fn variation(f: &Found, h: &str, sheet: &Sheet, calc: &Calc) -> Result<Term, String> {
     let (u, right) = functional(sheet, &f.name).ok_or("汎関数の形")?;
-    let hidden = "#dir".to_string();
-    let h = f.along.clone().unwrap_or_else(|| hidden.clone());
     let mut names = crate::expand::names();
     names.push(u.clone());
     let body = crate::parser::parse_with(&right, &names).map_err(|e| e.to_string())?;
     // u の所に u + εh
     let moved = |k: u8, x: Expr| {
         let one = |n: &str| Expr::Apply { name: n.into(), primes: k, args: vec![x.clone()] };
-        Expr::Bin(BinOp::Add, Box::new(one(&f.at)), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(STEP.into())), Box::new(one(&h)))))
+        Expr::Bin(BinOp::Add, Box::new(one(&f.at)), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(STEP.into())), Box::new(one(h)))))
     };
     let body = dressed(&body, &u, None, &moved);
+    crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
+        calc.hold(true);
+        let r = calc.term(&body, &[]).and_then(|t| calc.diff(&t, STEP)).and_then(|t| calc.put(&t, STEP, &Term::zero()));
+        calc.hold(false);
+        r
+    }).0
+}
+
+/// 微分の値（積分は、部分積分する前のまま）
+fn value(f: &Found, sheet: &Sheet, calc: &Calc) -> Result<Term, String> {
+    let hidden = HIDDEN.to_string();
+    let h = f.along.clone().unwrap_or_else(|| hidden.clone());
     let mut calc_h;
     let calc = if f.along.is_none() {
         // 向きの関数は、いつも文字のまま
@@ -244,27 +397,16 @@ fn value(f: &Found, sheet: &Sheet, calc: &Calc) -> Result<Term, String> {
     } else {
         calc
     };
-    let work = |g: &dyn Fn() -> Result<Term, String>| crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, g).0;
-    let first = work(&|| {
-        calc.hold(true);
-        let r = calc.term(&body, &[]).and_then(|t| calc.diff(&t, STEP)).and_then(|t| calc.put(&t, STEP, &Term::zero()));
-        calc.hold(false);
-        r
-    })?;
+    let first = variation(f, &h, sheet, calc)?;
     if f.along.is_some() {
         return Ok(first);
     }
     // δJ/δu = Σ (−1)^k d^k/dx^k (h^{(k)} の係数)
-    let (inside, var) = calc.single_integral(&first, &hidden).ok_or("汎関数微分は、1 つの積分で書いた J で計算できます（和は 1 つの積分にまとめてください）")?;
-    let mut out = Vec::new();
-    for (k, mark) in calc.slots(&inside, &hidden) {
-        let c = calc.partial(&inside, &mark)?;
-        let d = calc.diff_n(&c, &var, k)?;
-        out.push(if k % 2 == 0 { d } else { neg(d) });
-    }
+    let (inside, var) = calc.single_integral(&first, &hidden).ok_or("汎関数微分は、h が積分の中だけにある J で計算できます")?;
+    let out = euler(calc, &inside, &var, &hidden)?;
     let x = match &f.point {
         Some(p) => formula::read(p, calc)?,
         None => Term::Sym("x".into()),
     };
-    calc.put(&mul(vec![add(out)]), &var, &x)
+    calc.put(&out, &var, &x)
 }

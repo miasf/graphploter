@@ -13,6 +13,7 @@
 use crate::canonical::{Field, Ring};
 use std::collections::BTreeMap;
 
+pub mod clifford;
 pub mod letters;
 pub mod tensor;
 

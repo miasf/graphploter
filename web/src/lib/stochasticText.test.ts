@@ -50,13 +50,17 @@ const names: [string, string | null][] = [
   [raw`W\sim\operatorname{Brown}`, 'W'],
   [raw`B_t\sim\mathrm{Brown}`, 'B'],
   [raw`W_t,B_t\sim\operatorname{Brown}`, 'W'],
+  [raw`\left(W_t,B_t\right)\sim\operatorname{Brown}\left(c\right)`, 'W'],
+  [raw`\left(U_t,V_t\right)\sim\operatorname{Wiener}\left(-\frac12\right)`, 'U'],
+  [raw`\left(W,B\right)\sim\mathrm{Brown}\left(0.5\right)`, 'W'],
+  [raw`\left(W_t,B_t\right)\sim\operatorname{Brown}`, null],
   [raw`X\sim N(0,1)`, 'X'],
   [raw`x\sim y`, null],
 ]
 for (const [latex, want] of names) check(`${latex} の名前`, viewDefinitionName(latexToText(latex).trim()), want)
 
 // ⚙: 宣言の行に種と刻み、積分の行に何本目の道か
-check('宣言の行', [raw`W_t\sim\operatorname{Brown}`, raw`W_t,B_t\sim\mathrm{Brown}`, raw`X\sim N(0,1)`].map(isEquationRow), [true, true, false])
+check('宣言の行', [raw`W_t\sim\operatorname{Brown}`, raw`W_t,B_t\sim\mathrm{Brown}`, raw`\left(W_t,B_t\right)\sim\operatorname{Brown}\left(c\right)`, raw`X\sim N(0,1)`].map(isEquationRow), [true, true, true, false])
 check('積分の行', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^12W\circ dW`, raw`\int_0^1x\,dx`, raw`dX_t=dW_t`].map(isIntegralRow), [true, true, false, false])
 
 // 面積の図・「定積分」の説明を出さない
@@ -64,8 +68,8 @@ check('面積の図', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^tt\,dW_t+\int_0^tW_s\,
 
 // キーの入れる式
 const inserted = VIEW_KEYS.flatMap((k) => (k.variants ?? []).map((v) => v.insert)).filter((i) => /Brown|dW_t|W\\right\]_T/.test(i) && !i.startsWith('d'))
-check('キーの数', inserted.length, 4)
-check('キーの文', inserted.map((i) => text(i.replaceAll('#?', 't'))), ['W_(t)∼ {Brown}', '@ito(t,W,0,t)(t)', '@strat(t,W,0,t)(t)', '@class(W,T)'])
+check('キーの数', inserted.length, 6)
+check('キーの文', inserted.map((i) => text(i.replaceAll('#?', 't'))), ['W_(t)∼ {Brown}', '@ito(t,W,0,t)(t)', '@strat(t,W,0,t)(t)', '(W_(t),B_(t))∼ {Brown} (0.5)', '@ito(t,W,0,∞)(e^(-t)) ∼N(0,((1)/(2)))', '@class(W,T)'])
 
 if (failed) throw new Error(`${failed} 件失敗`)
 console.log('stochasticText: すべて成功')

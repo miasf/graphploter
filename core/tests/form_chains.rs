@@ -467,3 +467,19 @@ fn numbers_that_are_only_close_are_not_equal() {
     let (k, _) = told(&[w, &stokes("[0,1]×[0,1]", "2 ")]);
     assert!(k.starts_with(FALSE), "{k}");
 }
+
+/// ▶ で動くスライダーの半端な値でも、寄与の文に小数の桁を並べない（−3.5286400000000028π と出ていた）。きれいな値は式のまま
+#[test]
+fn contributions_of_a_moving_slider_are_rounded() {
+    let rows = ["{omega}=x dy", "{gamma}_1(t)=(2cos t,2sin t)", "{gamma}_2(t)=(sqrt(b)cos t,sqrt(b)sin t)", "K={gamma}_1-2{gamma}_2", "@intset((x,y),(x,y)∈K;{form})({omega})"];
+    let kind = |b: f64| {
+        let scene = sheet(&rows, &[("b", b)]).over(rows.len() - 1);
+        let labels: Vec<&str> = scene.labels.iter().map(|l| l.text.as_str()).collect();
+        format!("{}\n{}", labels.join("\n"), scene.notes.join("\n"))
+    };
+    let whole = kind(1.0);
+    assert!(whole.contains("4π") && whole.contains("−2π") && whole.contains("合計 +2π"), "{whole}");
+    let part = kind(1.7643200000000014);
+    assert!(part.contains("4π") && part.contains("−11.08") && part.contains("合計 +1.48"), "{part}");
+    assert!(!part.split('.').skip(1).any(|t| t.bytes().take_while(u8::is_ascii_digit).count() > 10), "{part}");
+}

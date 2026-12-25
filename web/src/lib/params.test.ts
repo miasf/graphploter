@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
+import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -107,6 +107,16 @@ check('名前なし', addButtons([]), [])
   check('組でない行は出さない', read('y = xu', err('x', 'u, v')), null)
   check('ほかの誤りは出さない', read('(u, x)', '変数 x はまだ使えません'), null)
 }
+
+// 隠した行の、関数の定義の名前（計算エンジンの名前と同じ形）。{gamma}_1 が抜けていて、隠した曲線 γ₁ を使う鎖が誤りになっていた
+for (const [latex, name] of [
+  [String.raw`f\left(x\right)=x^2`, 'f'],
+  [String.raw`f_1\left(x,y\right)=\left(x,2y\right)`, 'f1'],
+  [String.raw`\gamma\left(t\right)=\left(\cos t,\sin t\right)`, 'gamma'],
+  [String.raw`\gamma_1\left(t\right)=\left(\cos t,\sin t\right)`, 'gamma1'],
+  [String.raw`y=x^2`, null],
+  [String.raw`\gamma_1\left(2\right)=1`, null],
+] as const) check(`定義の名前 ${latex}`, functionDefinitionName(latexToText(latex)), name)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('params.ts: すべて成功')

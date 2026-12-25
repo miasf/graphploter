@@ -20,6 +20,7 @@
 //! | [`grades`] | 途中の次数（EA3）: 行列の値としての $\Lambda^kA$・$A^{[k]}$・$\operatorname{Pf}$・$\exists u,v,\ \xi=u\wedge v$・階数と小行列式 |
 //! | [`picture`] | 図の中身（EA5）: 因子・係数・小行列式と、つかんだ値の書き戻し先 |
 //! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
+//! | [`clifford`] | クリフォード代数の積（EA6）: $v^2=g(v,v)$ の決まりの行がある一覧だけ |
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -32,6 +33,7 @@ use crate::generic::Scan;
 use crate::parser::{Constant, Rel, Tok};
 
 mod answer;
+mod clifford;
 mod general;
 mod grades;
 pub(crate) mod picture;
@@ -54,6 +56,12 @@ pub(crate) struct Part {
     pub coef: String,
 }
 
+/// 原点からの矢印（成分は計算エンジンの文。クリフォードの積で計算したベクトル）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Arrows {
+    pub items: Vec<String>,
+}
+
 /// 外積の行の答え
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shown {
@@ -74,6 +82,9 @@ pub(crate) struct Shown {
     /// 式のままの塊のある等式の、0 になるはずの係数（名前と、計算エンジンの文）
     pub judge: Vec<(String, String)>,
     pub picture: Option<Picture>,
+    pub arrows: Option<Arrows>,
+    /// クリフォード代数の行か
+    pub clifford: bool,
     /// ほかの行に渡す定義の文（行列の値になる `B={Lambda}^(2)A` の `B=⟦…⟧`）
     pub given: Option<String>,
 }
@@ -146,6 +157,11 @@ enum Fate {
 /// 外積代数だけの記号のある文か（次元・双対・空間の名前だけの行は、文書 37 の空間の行でもある）
 pub(crate) fn strong(line: &str) -> bool {
     line.contains(['∧', '⊗']) || ["{Lambda}", "@wedgepow", "{ideal}", "{freealgebra}", "@gauss("].iter().any(|w| line.contains(w))
+}
+
+/// クリフォード代数の決まりの行がある一覧か（空間の行より先に、ここで読む）
+pub(crate) fn clifford_page(src: &str, rows: &[String], params: &Params) -> bool {
+    clifford::page(&src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect::<Vec<_>>(), params)
 }
 
 /// 外積の行かもしれない文か（字の並びだけの、早い見分け）
@@ -300,7 +316,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     NOTES.with(|s| s.borrow_mut().clear());
     VALUES.with(|s| s.borrow_mut().clear());
     DRAWN.with(|s| s.borrow_mut().clear());
-    if !src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_")) {
+    let wedges = src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_"));
+    if !wedges && !src.lines().chain(rows.iter().map(String::as_str)).any(|l| clifford::hint(l.trim())) {
         return Ok(None);
     }
     let mut lines: Vec<String> = Vec::new();
@@ -309,7 +326,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             lines.push(l.to_string());
         }
     }
-    let fates = known(&lines, params);
+    let fates = known(&lines, params, wedges);
     if fates.iter().all(|f| matches!(f, Fate::Keep)) {
         return Ok(None);
     }
@@ -346,13 +363,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 }
 
 /// 行の全部の行き先（同じ一覧・同じスライダーの値なら、前の答え）
-fn known(lines: &[String], params: &Params) -> Vec<Fate> {
+fn known(lines: &[String], params: &Params, wedges: bool) -> Vec<Fate> {
     let names: Vec<_> = params.iter().map(|(n, v)| (n, v.re.to_bits(), v.im.to_bits())).collect::<BTreeSet<_>>().into_iter().collect();
     let key = crate::timing::digest(&[&lines, &names]);
     if let Some(f) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
         return f;
     }
-    let f = fates(lines, params);
+    // クリフォード代数の決まりの行があれば、その積を使う行を先に。残りの行は、外積の行か今までの行
+    let own = clifford::fates(lines, params).unwrap_or_default();
+    let mut f = if wedges { fates(lines, params) } else { vec![Fate::Keep; lines.len()] };
+    f.iter_mut().zip(own).for_each(|(f, o)| if let Some(o) = o { *f = if let Fate::Mine(s) = o { Fate::Mine(Box::new(Shown { clifford: true, ..*s })) } else { o } });
     KNOWN.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= 16 {

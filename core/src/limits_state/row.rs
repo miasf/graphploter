@@ -29,9 +29,17 @@ fn free(e: &Expr) -> Vec<String> {
     e.collect_vars(&mut all);
     let bound = RefCell::new(vec!["dx".to_string()]);
     e.rewrite(&|x| {
-        if let Expr::Binder { op, var, .. } = x {
+        if let Expr::Binder { op, var, args, .. } = x {
             if op != "diff" {
                 bound.borrow_mut().push(var.clone());
+            }
+            // 測度の名前 μ・λ は、値を決める文字ではない
+            if let ("lebint", [_, m]) = (op.as_str(), args.as_slice()) {
+                m.collect_vars(&mut bound.borrow_mut());
+                // 平面の集合の上では、座標の全部が積む文字
+                if crate::views::measure::set_of(&args[0]).is_some_and(|s| crate::logic::arity(s, &crate::expand::set_def).is_ok_and(|k| k > 1)) {
+                    bound.borrow_mut().extend(["x", "y", "z"].map(String::from));
+                }
             }
         }
         if let Expr::Op { op, args } = x {
