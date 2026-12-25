@@ -301,6 +301,19 @@ fn ranges_can_be_moved_and_mapped() {
     }
 }
 
+/// 片に直せない範囲の縁は、集合からなぞって積分する。その誤差（10⁻⁸ ほど）より細かい差で「偽」と言わない
+#[test]
+fn traced_edges_do_not_refute() {
+    for set in ["⦃(x,y)∣y<=sin(x),y>=0,1<=x,x<=pi⦄", "⦃(x,y)∣0<=y<=sin(x),1<=x<=pi⦄", "⦃(x,y)∣y^(2)<=x^(2)(1-x),x>=0⦄"] {
+        let d = format!("D={set}");
+        let k = |by: &str| told(&[&d, W, &stokes("D", by)], &[]).0;
+        assert!(!k("").starts_with(FALSE), "{set}: {}", k(""));
+        for by in ["2 ", "-", "1.001"] {
+            assert!(k(by).starts_with(FALSE), "{by}{set}: {}", k(by));
+        }
+    }
+}
+
 // ---- 値の無い積分 ----
 
 #[test]
