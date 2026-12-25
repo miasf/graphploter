@@ -8,6 +8,7 @@
 //!   ほかは方程式の解。もう片側 $b\star a=e$ と、$b$ が台に入ることも確かめる
 
 use super::laws::{asked, Outcome};
+use super::transfer::Carried;
 use crate::algebra::{hidden, plane, settled_truth};
 use crate::eval::Params;
 use crate::exact::convert::Converter;
@@ -85,12 +86,23 @@ pub(super) struct Body {
 }
 
 /// 0 と決まるか
-fn vanishes(t: &Term, d: usize) -> bool {
+pub(super) fn vanishes(t: &Term, d: usize) -> bool {
     t.is_zero() || crate::exact::commands::expand(t).is_zero() || LETTERS.iter().flat_map(|l| &l[..d]).any(|v| zero_test::is_zero(t, v) == Verdict::Zero)
 }
 
-fn minus(a: &Term, b: &Term) -> Term {
+pub(super) fn minus(a: &Term, b: &Term) -> Term {
     add(vec![a.clone(), neg(b.clone())])
+}
+
+/// e・√2 のような数が、区間（か ℝ）に入るか: 値をはさむ 2 つの小数が、どちらも入る（決まらなければ false）
+fn between(t: &Term, set: &str, params: &Params) -> bool {
+    if t.as_rat().is_some() || !(set == "ℝ" || set.starts_with(['(', '[']) && !set.contains(['∖', '×'])) {
+        return false;
+    }
+    let Ok(b) = crate::exact::ball::value(t, 64) else { return false };
+    let (v, im) = b.to_f64();
+    let gap = 1e-9 * (1.0 + v.abs());
+    v.is_finite() && v.abs() < 1e9 && im == 0.0 && [v - gap, v + gap].iter().all(|v| settled_truth(&format!("({v:.12})∈{set}"), params) == Some(true))
 }
 
 /// 組か数の文
@@ -160,6 +172,19 @@ impl Body {
         sides.is_some_and(|(l, r)| l.iter().zip(&r).all(|(l, r)| l == r || crate::exact::commands::expand(&minus(&unlogged(l), &unlogged(r))).is_zero()))
     }
 
+    /// 式の成分（文字は [`LETTERS`] の 1 つ目と 2 つ目）
+    pub(super) fn formula(&self) -> &[Term] {
+        &self.f
+    }
+
+    /// `u` が両側の単位元と確かめられるか
+    pub(super) fn neutral(&self, u: &[Term], params: &Params) -> bool {
+        let a = self.letters(0);
+        [self.at(u, &a), self.at(&a, u)].into_iter().all(|v| {
+            v.is_some_and(|v| v.iter().zip(&a).all(|(x, y)| vanishes(&minus(x, y), self.size())) || asked(&format!("{}({})", self.all(1), self.same(&v, &a)), params).holds())
+        })
+    }
+
     pub(super) fn size(&self) -> usize {
         self.sets.len()
     }
@@ -200,8 +225,8 @@ impl Body {
         a.iter().zip(b).map(|(a, b)| format!("({}={})", to_engine(a), to_engine(b))).collect::<Vec<_>>().join("∧")
     }
 
-    fn has(&self, v: &[Term], params: &Params) -> bool {
-        v.iter().zip(&self.sets).all(|(t, s)| settled_truth(&format!("({})∈{s}", to_engine(t)), params) == Some(true))
+    pub(super) fn has(&self, v: &[Term], params: &Params) -> bool {
+        v.iter().zip(&self.sets).all(|(t, s)| settled_truth(&format!("({})∈{s}", to_engine(t)), params) == Some(true) || between(t, s, params))
     }
 
     /// 台の元をいくつか
@@ -338,11 +363,35 @@ impl Body {
     }
 }
 
+/// 元 `x` の逆元（`numeric`: 数の元。逆元の無い元なら、その理由）
+pub(super) fn inverse_at(b: &Body, e: &[Term], x: &[Term], numeric: bool, params: &Params) -> Result<Vec<Term>, String> {
+    let g = b.inverse(e, params).ok_or("逆元の式が決まりません（この方法では解けません）")?;
+    if !numeric {
+        return Ok(g.formula);
+    }
+    let none = || format!("{} には逆元がありません", told(x));
+    if g.without.iter().any(|t| x == std::slice::from_ref(t)) {
+        return Err(none());
+    }
+    let put = |t: &Term| b.letters(0).iter().zip(x).try_fold(t.clone(), |t, (n, v)| if let Term::Sym(n) = n { subst_checked(&t, n, v).ok() } else { None });
+    let v: Vec<Term> = g.formula.iter().map(put).collect::<Option<_>>().ok_or_else(none)?;
+    let there = |l: &[Term], r: &[Term]| b.at(l, r).is_some_and(|v| v.iter().zip(e).all(|(x, y)| vanishes(&minus(x, y), b.size())));
+    if v.iter().any(|t| denominators(t).iter().any(Term::is_zero)) || !b.has(&v, params) || !there(x, &v) || !there(&v, x) {
+        return Err(none());
+    }
+    Ok(v)
+}
+
 /// 知っている演算との対応（文書 43 の OP5）: $\varphi(x\star y)=\varphi(x)+\varphi(y)$ か $\varphi(x)\varphi(y)$ となる $\varphi$ の文。
 ///
 /// 単位元 $e$ のまわりで微分できる演算なら $\varphi'(x)=1/f_y(x,e)$ になる（$\varphi(f(x,y))=\varphi(x)+\varphi(y)$ を $y=e$ で微分した式）。
 /// これを積分し、対数の和なら積の形にまとめる。どちらも、式の計算で等式を確かめたものだけを返す
-pub(super) fn matching(b: &Body, e: &[Term], params: &Params) -> Option<String> {
+pub(super) fn matching(b: &Body, e: &[Term], params: &Params) -> Option<Carried> {
+    slope_matching(b, e, params).or_else(|| super::transfer::carried(b, params))
+}
+
+/// [`matching`] の、単位元のまわりの傾きから作る φ
+fn slope_matching(b: &Body, e: &[Term], params: &Params) -> Option<Carried> {
     let ([f], [e], [set]) = (&b.f[..], e, &b.sets[..]) else { return None };
     let (x, y) = (LETTERS[0][0], LETTERS[1][0]);
     let slope = |t: &Term, v: &str| work(|| crate::exact::diff::diff(t, v)).ok();
@@ -354,7 +403,6 @@ pub(super) fn matching(b: &Body, e: &[Term], params: &Params) -> Option<String> 
     let phi = work(|| crate::exact::integrate::antiderivative(&rate, x)).ok()??;
     let at = |t: &Term, v: &Term| subst_checked(t, x, v).ok();
     let same = |g: &Term| g == &Term::Sym(x.into());
-    let text = |g: &Term| at(g, &Term::Sym("x".into())).map(|t| say::term(&t)).unwrap_or_default();
     // 分母が台の中で 0 にならないか
     let whole = if matches!(set.as_str(), "ℤ" | "ℚ" | "ℕ") { "ℝ" } else { set };
     let safe = |g: &Term| denominators(g).iter().all(|d| asked(&format!("@forall({x}∈{whole}) ({})≠0", to_engine(d)), params).holds());
@@ -362,14 +410,14 @@ pub(super) fn matching(b: &Body, e: &[Term], params: &Params) -> Option<String> 
         let g = tidy(&mul(vec![g.clone(), pow(at(&g, e)?, Term::int(-1))]));
         let product = minus(&at(&g, f)?, &mul(vec![g.clone(), at(&g, &Term::Sym(y.into()))?]));
         if !same(&g) && safe(&g) && vanishes(&product, 1) | vanishes_in(&product, y) {
-            return Some(format!("φ(x) = {} とおくと φ(x ⋆ y) = φ(x)·φ(y)。φ で写せば、ふつうのかけ算", text(&g)));
+            return Some(Carried::plain(g, true));
         }
     }
     let phi = tidy(&minus(&phi, &at(&phi, e)?));
     // φ(f) を x で微分したものが φ′(x) なら、差は x によらず、x = e で 0
     let gap = minus(&mul(vec![at(&rate, f)?, slope(f, x)?]), &rate);
     let connected = !set.contains('∖');
-    (connected && !same(&phi) && safe(&rate) && (vanishes(&gap, 1) || vanishes_in(&gap, y))).then(|| format!("φ(x) = {} とおくと φ(x ⋆ y) = φ(x) + φ(y)。φ で写せば、ふつうの足し算", text(&phi)))
+    (connected && !same(&phi) && safe(&rate) && (vanishes(&gap, 1) || vanishes_in(&gap, y))).then_some(Carried::plain(phi, false))
 }
 
 fn vanishes_in(t: &Term, v: &str) -> bool {
@@ -415,12 +463,12 @@ pub(super) fn set_shown(set: &str) -> String {
 }
 
 /// 仕事の量を限って計算する
-fn work<T>(f: impl FnOnce() -> T) -> T {
+pub(super) fn work<T>(f: impl FnOnce() -> T) -> T {
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, f).0
 }
 
 /// 分母の式
-fn denominators(t: &Term) -> Vec<Term> {
+pub(super) fn denominators(t: &Term) -> Vec<Term> {
     match t {
         Term::Pow(b, e) if e.as_rat().is_some_and(|q| crate::exact::num::sign(q) < 0) => vec![(**b).clone()],
         Term::Add(v) | Term::Mul(v) => v.iter().flat_map(denominators).collect(),

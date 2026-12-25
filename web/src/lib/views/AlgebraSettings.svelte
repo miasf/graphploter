@@ -22,7 +22,7 @@
   /** 群・距離・関係などの構造の行（文書 31 の LF6） */
   const structure = $derived(structureKind(item.kind ?? '') !== null)
   /** 絵の無い行（妥当・演算の定義）には、項目が無い */
-  const reads = $derived(!/^(?:成り立|調べ|値は|演算|代数|束|半順序|含意|剰余類)/.test(item.kind ?? ''))
+  const reads = $derived(!/^(?:公理|大きさ|成り立|調べ|値は|演算|代数|束|半順序|含意|剰余類)/.test(item.kind ?? ''))
 </script>
 
 {#if structure}

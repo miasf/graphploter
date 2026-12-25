@@ -592,6 +592,7 @@ impl<'a> Reader<'a> {
             "e" => Short::Unit,
             "inv" => Short::Inverse,
             "ord" => Short::Order,
+            "pow" => Short::Power,
             "gen" => Short::Span,
             "d" => Short::Distance,
             "B" => Short::Ball(false),
@@ -745,7 +746,7 @@ impl<'a> Reader<'a> {
                     }
                     let end = if *self.tok(next) == Tok::LParen { self.close[next] } else { next };
                     let args: Vec<Ast> = if end > next + 1 { self.items(next + 1, end, k)?.into_iter().map(|i| i.0).collect() } else { Vec::new() };
-                    let want = if matches!(short, Short::Distance | Short::Ball(_)) { 2 } else { 1 };
+                    let want = if matches!(short, Short::Distance | Short::Ball(_) | Short::Power) { 2 } else { 1 };
                     if args.len() != want {
                         return Err(crate::structure::short::usage(short, &n));
                     }

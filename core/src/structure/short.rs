@@ -5,6 +5,7 @@
 //! | $e_G$・$\operatorname{inv}_G(a)$・$\operatorname{ord}_G(a)$ | 表から作る定数・場合分けの関数 |
 //! | $\langle a\rangle_G$ | 元を並べた集合（a の値が変われば作り直す） |
 //! | $a\star_GH$・$H\star_Ga$ | $\{a\star h\mid h\in H\}$ |
+//! | $a^{\star n}$（`{pow}_(M)(a,n)`） | 値か式の定義（[`super::powers`]） |
 //! | $d_X(p,q)$・$B_X(c,r)$・$\bar B_X(c,r)$ | 距離の関数・$\{p\in X\mid d(p,c)<r\}$ |
 
 use super::{dims, inner, laws, letters};
@@ -20,6 +21,7 @@ pub(crate) fn usage(short: Short, k: &str) -> String {
         Short::Order => format!("ord_{k}(a) の形で、元を 1 つ書いてください"),
         Short::Span => format!("⟨a⟩_{k} の形で、元を 1 つ書いてください"),
         Short::Coset(_) => format!("a ⋆_{k} H の形で、元と集合を書いてください"),
+        Short::Power => "a^(⋆ n) の形で、元と回数を書いてください".to_string(),
         Short::Distance => format!("d_{k}(p, q) の形で、点を 2 つ書いてください"),
         Short::Ball(_) => format!("B_{k}(c, r) の形で、中心と半径を書いてください"),
     }
@@ -58,6 +60,12 @@ pub(crate) fn render(world: &World, k: &str, short: Short, args: &[String]) -> R
             ask(short, "");
             format!("{}({})", hidden(k, "ord"), args[0])
         }
+        Short::Power => {
+            let base = components(&args[0], d)?;
+            let asked = super::powers::request(&args[1], &base);
+            ask(short, &asked);
+            format!("{}({})", super::powers::name(k, &asked), base.join(","))
+        }
         Short::Span => {
             ask(short, &args[0]);
             span_name(k, &args[0])
@@ -88,9 +96,9 @@ fn span_name(k: &str, arg: &str) -> String {
     hidden(k, &format!("span{}", crate::timing::digest(&[&arg])))
 }
 
-/// 値を表から場合分けの関数にする
-fn cases(o: &Opened, f: &dyn Fn(u32) -> Option<String>) -> String {
-    let v: Vec<String> = (0..o.n as u32).filter_map(|a| Some(format!("{},x=({})", f(a)?, o.a.text(a)))).collect();
+/// 値を表から、文字 `x` の場合分けの関数にする
+pub(crate) fn cases(o: &Opened, f: &dyn Fn(u32) -> Option<String>, x: &str) -> String {
+    let v: Vec<String> = (0..o.n as u32).filter_map(|a| Some(format!("{},{x}=({})", f(a)?, o.a.text(a)))).collect();
     if v.is_empty() { "@cases(0,1=0)".into() } else { format!("@cases({})", v.join(";")) }
 }
 
@@ -122,7 +130,16 @@ type Asked = std::collections::BTreeSet<(String, Short, String)>;
 pub(crate) fn definitions(src: &str, asked: &Asked, others: &Asked, params: &Params) -> Result<Vec<String>, String> {
     crate::expand::isolated(|| {
         let _defs = crate::expand::install(crate::expand::Defs::parse(src, params));
-        let mut out: Vec<String> = asked.iter().map(|(k, short, arg)| definition(k, *short, arg, params)).collect::<Result<_, _>>()?;
+        let own = |(k, short, arg): &(String, Short, String)| {
+            if *short != Short::Power {
+                return definition(k, *short, arg, params);
+            }
+            let s = crate::algebra::world().source(k)?;
+            let (line, note) = super::powers::definition(k, &s, arg, params)?;
+            note.into_iter().for_each(|n| crate::algebra::tell(k, n));
+            Ok(line)
+        };
+        let mut out: Vec<String> = asked.iter().map(own).collect::<Result<_, String>>()?;
         out.extend(others.difference(asked).filter_map(|(k, short, arg)| definition(k, *short, arg, params).ok()));
         Ok(out)
     })
@@ -131,6 +148,9 @@ pub(crate) fn definitions(src: &str, asked: &Asked, others: &Asked, params: &Par
 fn definition(k: &str, short: Short, arg: &str, params: &Params) -> Result<String, String> {
     let world = crate::algebra::world();
     let s = world.source(k)?;
+    if short == Short::Power {
+        return super::powers::definition(k, &s, arg, params).map(|d| d.0);
+    }
     let none = || format!("{k} には単位元がありません（e_{k}・ord_{k}・inv_{k} は決まりません）");
     let Some(o) = open_table(k, params)? else { return Err(format!("{k} の演算の表を作っている途中です")) };
     if o.n == 0 {
@@ -150,8 +170,8 @@ fn definition(k: &str, short: Short, arg: &str, params: &Params) -> Result<Strin
     let e = laws::unit(&o, 0).ok_or_else(none)?;
     Ok(match short {
         Short::Unit => format!("{}(x)=({})", hidden(k, "unit"), o.a.text(e)),
-        Short::Inverse => format!("{}(x)={}", hidden(k, "inv"), cases(&o, &|a| laws::inverse(&o, 0, e, a).map(|b| o.a.text(b)))),
-        Short::Order => format!("{}(x)={}", hidden(k, "ord"), cases(&o, &|a| order(&o, 0, e, a).map(|n| n.to_string()))),
+        Short::Inverse => format!("{}(x)={}", hidden(k, "inv"), cases(&o, &|a| laws::inverse(&o, 0, e, a).map(|b| o.a.text(b)), "x")),
+        Short::Order => format!("{}(x)={}", hidden(k, "ord"), cases(&o, &|a| order(&o, 0, e, a).map(|n| n.to_string()), "x")),
         _ => {
             let v = number(arg, params).ok_or_else(|| format!("⟨{arg}⟩_{k} の {arg} は、数かスライダーで決まる元にしてください"))?;
             let a = o.a.index(&crate::algebra::Elem::Num(v)).filter(|a| (*a as usize) < o.n).ok_or_else(|| format!("{arg} は、{k} の台の元ではありません"))?;

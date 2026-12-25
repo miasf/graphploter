@@ -831,13 +831,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '構造', feature: 'algebra', label: 'a⋆ᴳb', insert: '#?\\star_{G}#?', ja: '構造 G の演算の値。片側が集合 H なら剰余類 a⋆H（長押しで和・積・単位元・逆元・位数・部分群・剰余類の全体）',
+    group: '構造', feature: 'algebra', label: 'a⋆ᴳb', insert: '#?\\star_{G}#?', ja: '構造 G の演算の値。片側が集合 H なら剰余類 a⋆H（長押しで和・積・単位元・逆元・位数・冪・部分群・剰余類の全体）',
     variants: [
       { label: 'a+ᴿb', insert: '#?+_{R}#?', ja: '環 R の和' },
       { label: 'a·ᴿb', insert: '#?\\cdot_{R}#?', ja: '環 R の積' },
       { label: 'eᴳ', insert: 'e_{G}', ja: 'G の単位元' },
       { label: 'invᴳ(a)', insert: '\\operatorname{inv}_{G}\\left(#?\\right)', ja: 'a の逆元' },
       { label: 'ordᴳ(a)', insert: '\\operatorname{ord}_{G}\\left(#?\\right)', ja: 'a の位数: 何回演算すると単位元に戻るか' },
+      { label: 'a^⋆ⁿ', insert: '#?^{\\star#?}', ja: 'くり返しの冪 a ⋆ a ⋆ …（左から順に。0 回は単位元、負の回数は逆元。台を付けるなら a^{⋆_G n}）' },
       { label: '⟨a⟩ᴳ', insert: '\\left\\langle #?\\right\\rangle_{G}', ja: 'a の作る部分群' },
       { label: 'G/H', insert: 'G/\\left\\{0,3\\right\\}', ja: '剰余類の全体（正規部分群かも調べる）' },
     ],

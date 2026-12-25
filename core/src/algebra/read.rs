@@ -664,8 +664,22 @@ impl<'a> Lines<'a> {
         let first = parts.first()?;
         // 1 つ目が集合で、2 つ目が演算
         let named = is_word(first);
-        let carrier = self.carrier_at(first, depth)?;
+        let mut carrier = self.carrier_at(first, depth)?;
         let second = self.op(parts.get(1)?);
+        // 組の台の名前 S=ℝ×ℝ は、成分の数が分かるように、書いた集合のまま（文書 43 の OP5）
+        if named && carrier.form == Form::Infinite && matches!(second, Some(OpDef::Sign(_))) {
+            let mut name = unwritten(first);
+            for _ in 0..8 {
+                let Some(right) = self.values.get(&name) else { break };
+                if !is_word(right) || matches!(right.as_str(), "ℝ" | "ℤ" | "ℚ" | "ℕ") {
+                    if crate::structure::solved::factors(right).is_some_and(|f| f.len() > 1) {
+                        carrier = self.carrier_at(right, depth + 1)?;
+                    }
+                    break;
+                }
+                name = unwritten(right);
+            }
+        }
         let shaped = parts.len() >= 5 && is_word(&parts[1]) && !self.numeric(&parts[1]);
         if second.is_none() && !shaped || named && carrier.form == Form::Infinite && second.is_none() {
             return None;

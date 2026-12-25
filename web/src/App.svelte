@@ -105,6 +105,7 @@
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { axiomNames } from './lib/axiomRows'
+  import { operationAxiomNames } from './lib/operationAxioms'
   import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
@@ -3383,7 +3384,8 @@
     const wedges = exteriorNames(texts, taken, covectors)
     const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
     const tables = setTableNames(texts, taken)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    const operations = operationAxiomNames(texts, taken)
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 双対の基底 e^i を使う一覧の、双対の元の名前（文書 40 の EX7）。値の決まる行 α=2e^1−e^3 も見る（行の順によらない） */

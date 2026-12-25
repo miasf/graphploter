@@ -68,6 +68,8 @@ pub(crate) enum Short {
     Inverse,
     /// 位数 $\operatorname{ord}_G(a)$
     Order,
+    /// くり返しの冪 $a^{\star n}$（文書 43）
+    Power,
     /// 1 つの元の作る部分群 $\langle a\rangle_G$
     Span,
     /// 剰余類 $a\star_GH$（真なら $H\star_Ga$）
@@ -933,7 +935,15 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         origins.push((f.trim_matches(['{', '}']).to_string(), vec![crate::operations::page(*c)]));
     }
     origins.extend(touched.into_iter().map(|(n, used)| (n, used.iter().flat_map(&from).collect())));
-    let row: Vec<String> = own.iter().flat_map(|k| if world.sources.contains_key(k) { from(k) } else { vec![k.clone()] }).collect();
+    let mut row: Vec<String> = own.iter().flat_map(|k| if world.sources.contains_key(k) { from(k) } else { vec![k.clone()] }).collect();
+    // 決めた記号の演算の構造なら、その記号の行も
+    for s in own.iter().filter_map(|k| world.sources.get(k)?.as_ref().ok()) {
+        for c in s.sign.into_iter().chain(s.ops.values().filter_map(|o| if let OpDef::Sign(c) = o { Some(*c) } else { None })) {
+            if world.stars.contains_key(&c) {
+                row.push(crate::operations::page(c));
+            }
+        }
+    }
     crate::generic::also(origins, row);
     crate::views::modal::origins();
     MEMORY.with(|m| {
@@ -1193,6 +1203,17 @@ pub(crate) fn readings() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     notes.into_iter().for_each(|n| if !out.contains(&n) { out.push(n) });
     out
+}
+
+/// 行の読み方の注を足す
+pub(crate) fn tell(k: &str, note: String) {
+    MEMORY.with(|m| m.borrow_mut().readings.push((k.to_string(), note)));
+}
+
+/// 式を値に置き換えた文 `text` の、スライダーを使ったと数える
+pub(crate) fn use_sliders(text: &str, params: &Params) {
+    let found = crate::parser::tokenize(text).unwrap_or_default().into_iter().filter_map(|t| if let Tok::Var(v) = t.tok { Some(v) } else { None }).filter(|v| params.contains_key(v));
+    MEMORY.with(|m| m.borrow_mut().sliders.extend(found));
 }
 
 /// 順序だけの代数の、順序の見せ方
