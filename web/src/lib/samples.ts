@@ -1590,7 +1590,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 3 },
         items: [
           { latex: String.raw`E=\left\{1,2,3,4\right\}`, options: { color: '#aaaaaa' } },
-          { latex: String.raw`G=\left\{0,1,2\right\}`, options: { color: '#aaaaaa', visible: false } },
+          { latex: String.raw`G=\left\{0,1,2\right\}`, options: { color: '#aaaaaa', visible: false, view: { line: true } } },
           { latex: String.raw`m\colon E\to G,\ a\mapsto\left\lfloor a/2\right\rfloor`, options: { color: '#2d70b3', relation: { view: 'arrows' } } },
         ],
       },

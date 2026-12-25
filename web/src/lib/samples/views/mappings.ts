@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'k=1', param: 'k', options: slider(0, 1, 1) },
         { latex: R`X=\left\{1,2,3,4\right\}`, options: { visible: false } },
         { latex: R`Y=\left\{1,2,3,4,5\right\}`, options: { visible: false } },
-        { latex: R`Z=\left\{0,1\right\}`, options: { visible: false } },
+        { latex: R`Z=\left\{0,1\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`f\left(x\right)=x+k`, options: { visible: false } },
         { latex: R`g\left(y\right)=y\bmod2`, options: { visible: false } },
         { latex: R`f\colon X\to Y`, options: { visible: false } },
@@ -102,7 +102,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 3.5, xy: [-0.5, 6.5, -0.6, 4] },
       items: [
         { latex: 'h=1', param: 'h', options: slider(0.5, 2.5, 0.25) },
-        { latex: R`I=\left\{1,2,3\right\}`, options: { visible: false } },
+        { latex: R`I=\left\{1,2,3\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`A_i=\left[i,i+h\right)`, options: { visible: false } },
         { latex: R`\left\{\left(x,3\right)\mid x\in A_1\right\}`, options: { color: BLUE, lineWidth: 5 } },
         { latex: R`\left\{\left(x,2\right)\mid x\in A_2\right\}`, options: { color: GREEN, lineWidth: 5 } },

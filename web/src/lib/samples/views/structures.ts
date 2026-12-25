@@ -214,7 +214,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2.4, xy: [-2.8, 2.8, -1.8, 2.3] },
       items: [
         knob('k', 0, 0, 2, 1),
-        { latex: String.raw`X=\left\{1,2,3\right\}`, options: { visible: false } },
+        { latex: String.raw`X=\left\{1,2,3\right\}`, options: { visible: false, view: { line: true } } },
         { latex: String.raw`D=\mathcal{P}\left(X\right)`, options: { visible: false } },
         { latex: String.raw`T=\left\{\varnothing,\left\{1\right\},\left\{1,2\right\},X\right\}`, options: { visible: false } },
         { latex: String.raw`f\left(x\right)=\operatorname{mod}\left(x+k-1,3\right)+1`, options: { visible: false } },
@@ -228,7 +228,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       view: { dims: 3, half: 9.6, xy: [-8, 6.5, -9.4, 9.4] },
       items: [
-        { latex: String.raw`X=\left\{1,2,3\right\}`, options: { visible: false } },
+        { latex: String.raw`X=\left\{1,2,3\right\}`, options: { visible: false, view: { line: true } } },
         { latex: String.raw`\operatorname{Top}\left(X\right)`, options: { color: BLUE } },
         { latex: String.raw`\left\{\varnothing,\left\{1\right\},\left\{1,2\right\},X\right\}\in\operatorname{Top}\left(X\right)` },
         { latex: String.raw`\left\{\varnothing,\left\{1\right\},\left\{2\right\},X\right\}\in\operatorname{Top}\left(X\right)` },

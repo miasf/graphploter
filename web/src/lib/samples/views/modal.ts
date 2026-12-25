@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
         knob('k', 1, 0, 4, 1),
         { latex: R`W=\left\{0,1,2,3,4\right\}`, options: { visible: false } },
         { latex: R`R=\left\{\left(x,y\right)\in W\times W\mid\left|x-y\right|\le k\right\}`, options: { visible: false } },
-        { latex: R`P=\left\{0,1\right\}`, options: { visible: false } },
+        { latex: R`P=\left\{0,1\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`\Box_{R}P`, options: { color: PURPLE, view: { modal: 'arrows', modalshow: 'trans' } } },
         { latex: R`\forall P\subseteq W\left(\Box_{R}P\subseteq\Box_{R}\Box_{R}P\right)` },
       ],
