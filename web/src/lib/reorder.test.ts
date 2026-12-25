@@ -1,5 +1,5 @@
 // reorder.ts のテスト（#271）。実行: npm test
-import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './reorder.ts'
+import { dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow } from './reorder.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -97,6 +97,31 @@ check('一番下のフォルダは下へ動かない', show(stepFolder(make('a 1
   const list = make('a 1:c 1:d b')
   const up = stepFolder(list, 1, 1)!
   check('フォルダの往復', show(stepFolder(up, 1, -1)), 'a 1:c 1:d b')
+}
+
+// 「移動を戻す」: 番号で覚えた並びへ戻す
+{
+  const row = (id: number, folder?: number) => ({ id, folder })
+  const text = (l: readonly { id: number; folder?: number }[]) => l.map((r) => (r.folder ? `${r.folder}:${r.id}` : `${r.id}`)).join(' ')
+  const list = [row(1), row(2, 7), row(3, 7), row(4)]
+  const before = orderOf(list)
+  const moved = stepFolder(list, 7, 1)!
+  check('動かした', text(moved), '1 4 7:2 7:3')
+  check('並びが変わった', sameOrder(before, orderOf(moved)), false)
+  check('戻す', text(restoreOrder(moved, before, () => true)), '1 7:2 7:3 4')
+  // フォルダから出した式は、フォルダへ戻る
+  const out = stepItem([row(1), row(2, 7), row(3, 7), row(4)], row(9), 1, () => false)
+  check('無い式は動かない', out, null)
+  const l2 = [row(1), row(2, 7), row(3, 7), row(4)]
+  const b2 = orderOf(l2)
+  const m2 = stepItem(l2, l2[2], 1, () => false)!
+  check('フォルダから出た', text(m2), '1 7:2 3 4')
+  check('フォルダだけの違いも、違う並び', sameOrder(b2, orderOf(m2)), false)
+  check('フォルダへ戻る', text(restoreOrder(m2, b2, () => true)), '1 7:2 7:3 4')
+  check('消えたフォルダへは戻さない', text(restoreOrder(m2, b2, () => false)), '1 2 3 4')
+  // 覚えた後で消した式は飛ばし、足した式は隣に残す
+  check('消した式・足した式', text(restoreOrder([row(8), row(4), row(9), row(1)], b2, () => true)), '8 1 4 9')
+  check('同じ並び', sameOrder(b2, b2), true)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

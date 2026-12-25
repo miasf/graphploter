@@ -148,7 +148,7 @@
   import NoteItem from './lib/NoteItem.svelte'
   import { fitsNow, sampleBox, type Box, type Screen } from './lib/sampleRange'
   import { sampleNotes } from './lib/samples/notes'
-  import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
+  import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
 
@@ -1954,7 +1954,7 @@
   }
 
   function restore(s: SavedState) {
-    removedRows = []
+    removedRows = []; movedRows = []; removals = 0
     for (const it of items) releaseItemCaches(it.id)
     // 選びと注目する点は、開くグラフの行のものではない（2D・3D も変わるかもしれない）
     clearPick()
@@ -5401,6 +5401,11 @@
     grab: number
     y: number
     scroll: number
+    /** 押した高さと、もう動かし始めたか（DRAG_SLOP より動くまでは何もしない） */
+    from: number
+    moving: boolean
+    /** 始める前の並び（取り消し・「移動を戻す」） */
+    before: Order
   } | null = null
 
   /** 動かすものの今の上端・下端（画面の座標）。見つからなければ null */
@@ -5506,30 +5511,72 @@
       block = main.slice(span[0], span[1])
       rest = [...main.slice(0, span[0]), ...main.slice(span[1])]
     }
-    reorder = { pointer: e.pointerId, ...d, block, rest, origFolder: d.item?.folder, grab: 0, y: e.clientY, scroll: 0 }
+    reorder = { pointer: e.pointerId, ...d, block, rest, origFolder: d.item?.folder, grab: 0, y: e.clientY, scroll: 0, from: e.clientY, moving: false, before: orderOf(main) }
     const now = dragRect()
     reorder.grab = now ? e.clientY - now.top : 0
-    reorder.scroll = requestAnimationFrame(autoScroll)
-    dragId = d.item?.id ?? null
-    dragFolderId = d.folder ?? null
     // 指・マウスの動きは window で受ける: 並べ直しで行の要素が動くと、つまみのポインターのキャプチャが外れる
     // （指では、その後の動きがつまみに届かず、1 行動いたところで止まっていた）
     window.addEventListener('pointermove', onReorderMove)
     window.addEventListener('pointerup', onReorderEnd)
-    window.addEventListener('pointercancel', onReorderEnd)
+    window.addEventListener('pointercancel', onReorderCancel)
+    window.addEventListener('keydown', onReorderKey, true)
   }
 
   function onReorderMove(e: PointerEvent) {
-    if (reorder && e.pointerId === reorder.pointer) dragTo(e.clientY)
+    if (!reorder || e.pointerId !== reorder.pointer) return
+    if (!reorder.moving) {
+      if (Math.abs(e.clientY - reorder.from) < DRAG_SLOP) return // 押しただけ・指の震え
+      reorder.moving = true
+      dragId = reorder.item?.id ?? null
+      dragFolderId = reorder.folder ?? null
+      reorder.scroll = requestAnimationFrame(autoScroll)
+    }
+    dragTo(e.clientY)
   }
 
   function onReorderEnd(e: PointerEvent) {
     if (reorder && e.pointerId === reorder.pointer) endDrag()
   }
 
+  /** ドラッグの取り消し（Esc・指の動きを画面のスクロールなどに取られたとき）: 始める前の並びに戻す */
+  function onReorderCancel(e?: PointerEvent) {
+    if (!reorder || (e && e.pointerId !== reorder.pointer)) return
+    putOrder(reorder.before)
+    endDrag()
+  }
+
+  function onReorderKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !reorder) return
+    e.preventDefault()
+    e.stopPropagation()
+    onReorderCancel()
+  }
+
+  /** 覚えた並びに戻す */
+  function putOrder(before: Order) {
+    const list = restoreOrder(items.filter((it) => !isAux(it)), before, (fid) => folders.some((f) => f.id === fid))
+    items = [...list, ...items.filter(isAux)]
+    noteLayoutShift()
+  }
+
+  /** 並べ替える前の並び（新しい順に最後。10 回分）。`removals` は、そのときの「削除を戻す」の残り（新しいほうから戻すため） */
+  let movedRows = $state.raw<{ before: Order; removals: number }[]>([])
+  function noteMove(before: Order) {
+    if (!sameOrder(before, orderOf(items.filter((it) => !isAux(it))))) movedRows = [...movedRows.slice(-9), { before, removals }]
+  }
+
+  /** 移動を戻す（スクロールはそのまま。グラフは変わらない） */
+  function undoMove() {
+    const last = movedRows.at(-1)
+    if (!last) return
+    movedRows = movedRows.slice(0, -1)
+    putOrder(last.before)
+  }
+
   function endDrag() {
     if (reorder) {
       cancelAnimationFrame(reorder.scroll)
+      noteMove(reorder.before)
       noteLayoutShift() // 落とした行が収まる（タップの守り）
     }
     reorder = null
@@ -5537,7 +5584,8 @@
     dragFolderId = null
     window.removeEventListener('pointermove', onReorderMove)
     window.removeEventListener('pointerup', onReorderEnd)
-    window.removeEventListener('pointercancel', onReorderEnd)
+    window.removeEventListener('pointercancel', onReorderCancel)
+    window.removeEventListener('keydown', onReorderKey, true)
   }
 
   /** つまみを押したとき（動き・離したときは window で受ける。startDrag） */
@@ -5555,6 +5603,7 @@
    */
   async function stepRow(target: { item: PlotItem } | { folder: Folder }, dir: -1 | 1) {
     const main = items.filter((it) => !isAux(it))
+    const order = orderOf(main)
     const list = 'item' in target ? stepItem(main, target.item, dir, (fid) => !!folders.find((f) => f.id === fid)?.collapsed) : stepFolder(main, target.folder.id, dir)
     if (!list) return
     const sel = 'item' in target ? `li[data-item-id="${target.item.id}"]` : `li[data-folder-id="${target.folder.id}"]`
@@ -5562,6 +5611,7 @@
     // 行の要素を動かすと焦点が外れるので、焦点のあった所（つまみ・▤ の上へ下へ）に戻す（Alt+↑↓ を続けて押せるように）
     const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement : null
     items = [...list, ...items.filter(isAux)]
+    noteMove(order)
     await tick()
     const after = listEl.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
     if (before !== undefined && after !== undefined) panelBodyEl.scrollTop += after - before
@@ -5673,10 +5723,15 @@
     }
   }
   let removedRows = $state.raw<ReturnType<typeof deletedRow>[]>([])
+  /** 今までに × で消した回数（「移動を戻す」と「削除を戻す」の、どちらが後かを見る） */
+  let removals = $state(0)
+  /** 次に戻すのは移動か（最後の移動の後に消していない・消した分はもう戻した） */
+  const moveIsLast = $derived(movedRows.length > 0 && (movedRows[movedRows.length - 1].removals === removals || removedRows.length === 0))
 
   function deleteRow(item: PlotItem) {
     if (!items.includes(item)) return
     removedRows = [...removedRows.slice(-9), deletedRow(item)]
+    removals++
     if (pickedId === item.id) clearPick()
     playingParams = playingParams.filter(id => id !== item.id)
     removeItem(item)
@@ -5686,6 +5741,7 @@
     const last = removedRows.at(-1)
     if (!last) return
     removedRows = removedRows.slice(0, -1)
+    removals--
     const { saved, id, mapCoord } = last
     const { inlineRegionsShown, integralAutoHidden, mapCoordRow: _row, ...settings } = saved
     // id を保つと、写像を参照していたほかの式も元の行を参照できる。
@@ -12062,7 +12118,10 @@
       onkeydown={sheetKey}
     >
       <span class="grip"></span>
-      {#if removedRows.length}
+      {#if moveIsLast}
+        <button class="graphs-btn undo-delete" onpointerdown={(e) => e.stopPropagation()} onclick={undoMove}
+          title="直前の並べ替えを戻す（残り {movedRows.length} 件）" aria-label="並べ替えを戻す">↶ 移動を戻す</button>
+      {:else if removedRows.length}
         <button class="graphs-btn undo-delete" onpointerdown={(e) => e.stopPropagation()} onclick={undoDelete}
           title="直前に削除した式を戻す（残り {removedRows.length} 件）" aria-label="削除した式を戻す">↶ 削除を戻す</button>
       {:else}
