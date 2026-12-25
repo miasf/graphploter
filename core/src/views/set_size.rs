@@ -8,6 +8,8 @@
 //!
 //! どれでも決まらなければ何も言わない（「像集合（近似）」のまま）
 
+mod solutions;
+
 use super::setmath::Num;
 use crate::equation::{Plot, Space};
 use crate::eval::Params;
@@ -45,7 +47,7 @@ pub(crate) fn name(source: &str, plot: Plot, params: &Params, space: &Space) -> 
         return plot;
     }
     let Some(set) = read(source, params) else { return plot };
-    let Some((text, items)) = crate::expand::trial(|| words(&set, params)) else { return plot };
+    let Some((text, items)) = crate::expand::trial(|| words(&set, params).or_else(|| solutions::words(&set, params))) else { return plot };
     match crate::expand::def_line() {
         Some(name) => crate::expand::mark_def_line(&name, Some(text.clone())),
         None => crate::expand::set_kind(text.clone()),
@@ -134,7 +136,12 @@ pub(crate) fn elements(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
             let v = crate::set_image::whole_elements(set, params)?;
             v.iter().map(|p| p.iter().map(|x| super::setmath::number(&Expr::Num(*x))).collect()).collect()
         })
-        .or_else(|| if (2..=3).contains(&dims) { shadows(set, params) } else { None })
+        .or_else(|| match dims {
+            // 方程式 1 本の解の全部（文書 33）
+            1 => solutions::words(set, params).filter(|w| !w.1.is_empty() || w.0 == "空集合").map(|w| w.1),
+            2 | 3 => shadows(set, params),
+            _ => None,
+        })
 }
 
 /// 点の条件 $\{(x,y)\mid x^2+y^2=1,\ y=x\}$ の要素: 成分ごとの影がどれも有限集合なら、組の全部を調べる
