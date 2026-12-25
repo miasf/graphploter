@@ -70,7 +70,7 @@ g(a)=@int(x,0,a) x^2			g の定義（y = g(x)）（変数の端の積分は近�
 @int(x,0,2)(1/(2+tan(x)^2))	0.4831013462139638	2-\frac{\sqrt{2}\pi}{2}-\frac{\sqrt{2}\arctan\left(\frac{\sqrt{2}\tan 2}{2}\right)}{2}	z = f(x, y)
 @int(x,-5,5)(ln(x^2))	12.188758248682008	20\ln 5-20	z = f(x, y)
 @int(x,0,π)(1/(1-cos x))			広義積分（積分の端の極限）
-@int(x,0,2)(ln(abs(x^2-2)))	-0.12080467831923476	\sqrt{2}\ln\left|2+\sqrt{2}\right|-\frac{\sqrt{2}\ln 2}{2}-\sqrt{2}\ln\left|2-\sqrt{2}\right|+\sqrt{2}\ln\left|-\sqrt{2}\right|+2\ln 2-4	z = f(x, y)
+@int(x,0,2)(ln(abs(x^2-2)))	-0.12080467831923476	\sqrt{2}\ln\left|2+\sqrt{2}\right|-\sqrt{2}\ln\left|2-\sqrt{2}\right|+2\ln 2-4	z = f(x, y)
 @int(x,1,1+10^(-20))(1)	0.0	\frac{1}{100000000000000000000}	z = f(x, y)
 @int(x,0,1)(@int(y,0,1-x)(x y))	0.041666666666666664	\frac{1}{24}	z = f(x, y)
 @intset((x,y),x^(2)+y^(2)<=1; {d_A})(2)	6.283185307179585	2\pi	z = f(x, y)

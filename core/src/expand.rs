@@ -2248,6 +2248,23 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     set_def_written(name).map(|s| crate::views::complex_sets::lift_set(&s).unwrap_or(s))
 }
 
+/// 条件が、集合を ∩・∖ でつないだものへの所属か（名前は定義をたどる）
+fn overlaps(f: &crate::parser::Formula, depth: usize) -> bool {
+    use crate::parser::{Formula, SetE};
+    fn joined(s: &SetE, depth: usize) -> bool {
+        match s {
+            SetE::Inter(..) | SetE::Diff(..) => true,
+            SetE::Named(n) if depth < 8 => set_def(n).is_some_and(|s| joined(&s, depth + 1)),
+            _ => false,
+        }
+    }
+    match f {
+        Formula::In(_, s) => joined(s, depth),
+        Formula::And(v) => v.iter().any(|g| overlaps(g, depth)),
+        _ => false,
+    }
+}
+
 /// 書いたままの [`set_def`]
 pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
@@ -2474,7 +2491,10 @@ pub(crate) fn clear_notes() {
 
 /// 式の説明に足す注意
 pub fn notes() -> Vec<String> {
-    NOTES.with(|n| n.borrow().clone()).into_iter().map(crate::generic::atoms::text).filter(|n| !crate::generic::atoms::line_only(n)).collect()
+    let all = NOTES.with(|n| n.borrow().clone());
+    // 剰余の集合は、数直線の集合としての開閉・長さを言わない
+    let classes = all.iter().any(|n| n == crate::textbook::CLASSES);
+    all.into_iter().map(crate::generic::atoms::text).filter(|n| !crate::generic::atoms::line_only(n) && !(classes && n.starts_with("ℝ の"))).collect()
 }
 
 /// 媒介変数の範囲を決める（{(cos t, sin t) | 0 ≤ t ≤ π} の条件から。画面の範囲の欄より優先する）
@@ -3962,7 +3982,12 @@ impl<'a> Expander<'a> {
                 let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err("内部エラー: 導関数の形".into()) };
                 let k = self.integer(order, "微分の回数")?;
                 let Some(primes) = u8::try_from(k).ok() else { return Err(format!("微分の回数は 0 から 255 までにしてください（今は {k}）")) };
-                self.val(&Expr::Apply { name: name.clone(), primes, args: at.clone() })?
+                let call = Expr::Apply { name: name.clone(), primes, args: at.clone() };
+                // 数の点での値は、厳密値の道の数に（12 階の導関数の式のまま足すと、式が大きく、桁落ちした値で線がぎざぎざになる）
+                match if primes >= 2 && !crate::diff::exact_only() { self.derivative_value(&call) } else { None } {
+                    Some(v) => Val::S(v),
+                    None => self.val(&call)?,
+                }
             }
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => Val::S(self.set_sum(op == "sumset", args)?),
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
@@ -4314,6 +4339,7 @@ impl<'a> Expander<'a> {
             }
             // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う
+            Expr::Op { op, args } if op == "lk" => Val::S(Expr::Num(crate::tube::link_value(args, self.params)? as f64)),
             Expr::Op { op, args } if geometry::is_name(op) || (op == "angle" && args.len() == 3) => {
                 if let Some(Val::Fn { arity, body }) = self.def_value(op)? {
                     let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
@@ -10577,8 +10603,12 @@ impl<'a> Expander<'a> {
                 return self.open_region(&vars, &pairs, body, nested, far);
             }
             // 累次積分の形に書けない領域（x² + y² ≤ 1）: 領域の境目を数値で探して、点を置く
-            if let Some(e) = self.general_region(&vars, &pairs, body)? {
-                return Ok(e);
+            match self.general_region(&vars, &pairs, body) {
+                Ok(Some(e)) => return Ok(e),
+                Ok(None) => {}
+                // 重ならない集合の A ∩ B の上は 0。条件で書いた 1 つの集合が空のときは、書き間違いかもしれないので誤りのまま
+                Err(_) if args[1..args.len() - 1].iter().any(|a| matches!(a, Expr::Cond(f) if overlaps(f, 0))) && self.is_empty_region(&vars, &pairs) => return Ok(Expr::Num(0.0)),
+                Err(e) => return Err(e),
             }
             return Err(format!(
                 "積分する領域は、それぞれの変数の範囲を書いてください（例: 0 ≤ {0} ≤ 1, 0 ≤ {1} ≤ {0}）",
@@ -11158,6 +11188,20 @@ impl<'a> Expander<'a> {
             }
             let reduced = if n == 3 { self.reduced_region(vars, pairs, &f, &budget) } else { None };
             let rv = reduced.or_else(|| crate::region::integrate(progs.clone(), n, &known, &crate::region::program_integrand(&f), &budget));
+            // 平面の 2 次までの条件なら、境目の交わる所で帯に分けた求積とも比べる（文書 33。三日月形の先を切り落とした値を出していた）
+            let fine = if n == 2 && pairs.len() <= 6 { self.banded(vars, pairs, &f) } else { None };
+            let rv = match (rv, fine) {
+                (Some(v), Some(w)) if (v - w).abs() > 1e-9 * (1.0 + w.abs()) && (v - w).abs() <= 1e-2 * (1.0 + w.abs()) => {
+                    budget.rough.set(false);
+                    Some(w)
+                }
+                // 標本で探す道が、とがった先で計算の回数を使い切った
+                (None, Some(w)) if w != 0.0 => {
+                    budget.rough.set(false);
+                    Some(w)
+                }
+                (v, _) => v,
+            };
             if let Some(v) = rv {
                 if budget.rough.get() {
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
@@ -11188,6 +11232,56 @@ impl<'a> Expander<'a> {
         })();
         self.int_depth -= n;
         result.map(Some)
+    }
+
+    /// 数の点での高階の導関数の値。数に決まらなければ None
+    fn derivative_value(&self, call: &Expr) -> Option<Expr> {
+        let Expr::Apply { args, .. } = call else { return None };
+        if !args.iter().all(|a| self.constant_value(a).is_some()) {
+            return None;
+        }
+        let t = crate::exact::with_work_limit(300_000, || {
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(call).ok()?;
+            (!crate::exact::exhausted() && t.is_number()).then_some(t)
+        })
+        .0?;
+        let (re, im) = crate::exact::ball::value(&t, 96).ok()?.to_f64();
+        if im != 0.0 || !re.is_finite() {
+            return None;
+        }
+        note_params(&reached_in(call, self.params));
+        Some(Expr::Num(re))
+    }
+
+    /// 平面の領域が空か（面積がちょうど 0）。2 次までの境目だけ
+    fn is_empty_region(&self, vars: &[String], pairs: &[(Expr, bool, Expr)]) -> bool {
+        let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
+        let one = crate::eval::Program::compile_with(&Expr::Num(1.0), &names, self.params);
+        vars.len() == 2 && one.is_ok_and(|one| self.banded(vars, pairs, &one) == Some(0.0))
+    }
+
+    /// 平面の領域の積分の値を、境目の交わる所で帯に分けて（[`crate::exact::cells::measured`]）
+    fn banded(&self, vars: &[String], pairs: &[(Expr, bool, Expr)], f: &crate::eval::Program) -> Option<f64> {
+        use crate::exact::term::{sub, Term};
+        let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
+        let own: Vec<(String, Term)> = vars.iter().map(|v| (v.clone(), Term::Sym(v.clone()))).collect();
+        crate::exact::with_work_limit(200_000, || {
+            // 値の無い所を外にする max(−∞, g)（[`crate::diff::nan_outside`]）は、中身だけに（境目が多項式の領域しか読まないので、値の無い所は無い）
+            let bare = |e: &Expr| {
+                e.rewrite(&|x| match x {
+                    Expr::Call(crate::functions::Func::Max, a) if a.len() == 2 && matches!(a[0], Expr::Num(v) if v == f64::NEG_INFINITY) => Some(a[1].clone()),
+                    _ => None,
+                })
+            };
+            let atoms = pairs.iter().map(|(l, _, r)| Some(sub(c.term_with(own.clone(), &bare(r)).ok()?, c.term_with(own.clone(), &bare(l)).ok()?))).collect::<Option<Vec<_>>>()?;
+            let value = |x: f64, y: f64| {
+                let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                f.eval_batch(&[&[x], &[y]], &mut out);
+                crate::eval::as_real(out[0])
+            };
+            crate::exact::cells::measured(&atoms, [vars[0].as_str(), vars[1].as_str()], &value)
+        })
+        .0
     }
 
     /// 式の値（数）。`what` はエラーの文に入れる名前（「Σ の範囲」など）。座標・媒介変数を含めばエラー
@@ -12147,6 +12241,24 @@ impl<'a> Expander<'a> {
         // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
             let a = self.integer(lo, &what)?;
+            // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）。⚙ の段があれば、書いたままの部分和
+            if sum {
+                let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
+                if let Some(e) = crate::exact::taylor::opened(&mut c, var, &[lo.clone(), Expr::Num(f64::INFINITY)], body) {
+                    let e = e?;
+                    mark_series_stage();
+                    if let Some(m) = crate::nest::stage() {
+                        return self.partial_series(true, var, (lo, a), m, body);
+                    }
+                    let split = matches!(&e, Expr::Bin(..));
+                    let before = notes().iter().filter(|n| n.contains(RANGE_NOTE)).count();
+                    let v = self.scalar(&e)?;
+                    if split && notes().iter().filter(|n| n.contains(RANGE_NOTE)).count() > before + 1 {
+                        add_note("和を 2 つ以上に分けて足しています。描くのは、どれも収束する所だけ");
+                    }
+                    return Ok(v);
+                }
+            }
             // 番号の式で決まる数列の項 Σ a_n xⁿ は、右辺の式で（漸化式の数列は、項を並べて足す。文書 33 の TS4）
             let opened = crate::views::disc::read::open_terms(body, var);
             let body = opened.as_ref().unwrap_or(body);
@@ -12512,6 +12624,9 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
 ///    部分和の外挿（[`zero_period`]）
 ///
 /// どれも合わなければ、発散するか収束が遅すぎるとして誤りにする
+/// べき級数の収束する範囲の注の頭
+const RANGE_NOTE: &str = "Σ の収束する範囲は";
+
 fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
     use num_complex::Complex64 as C;
     let eval = |xs: &[f64]| -> Vec<f64> {

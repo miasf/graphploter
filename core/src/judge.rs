@@ -19,6 +19,7 @@ pub(crate) mod matrices;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 mod monotone;
+mod sandwich;
 mod simplify;
 
 pub(crate) use build::{put_set, POWER_SET};
@@ -443,6 +444,16 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     f.collect_vars(&mut free);
     free.into_iter().filter(|v| params.contains_key(v)).for_each(|v| if !used.contains(&v) { used.push(v) });
     let sums = if first.truth.is_none() { closed::sums(f, params) } else { None };
+    // たたみ込めない和は、比べる和ではさむ。閉じた形になる和は、下の道で
+    if first.truth.is_none() && sums.is_none() {
+        if let Some(s) = sandwich::decide(f, params) {
+            // 帰納法で決まる文は、その説明で
+            crate::expand::add_note(&s.note);
+            let given: Vec<(String, Given)> = s.at.map(|m| (s.var, Given::Exact(Expr::Num(m as f64)))).into_iter().collect();
+            let shown = given.iter().map(|(n, v)| (n.clone(), told(v))).collect();
+            return Some(Settled { answer: Answer::Known(s.truth, shown), used, given, notes: Vec::new(), defs: Vec::new(), sliders: Vec::new() });
+        }
+    }
     let mut search = Search { params, left: TRY_TOTAL, tried: 0, holds: 0 };
     let truth = first
         .truth

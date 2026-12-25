@@ -269,7 +269,7 @@ fn image_and_kernel_of_other_things_are_left_alone() {
     for (rows, want) in [
         (&["f(x)=x^2-2x", "Im f"][..], "[−1, ∞)"),
         (&["f(x)=3sin(2x)", "Im f"], "[−3, 3]"),
-        (&["@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=2x)⦄", "@ker f"], "点 2 個"),
+        (&["@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=2x)⦄", "@ker f"], "2 個: 0, 3"),
         (&["T(x,y)=(x+y,x-y)", "Im T"], "2 次元"),
     ] {
         let t = read(rows);

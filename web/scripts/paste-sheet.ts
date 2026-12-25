@@ -108,6 +108,7 @@ function request(rows: Row[], item: Row, sheet: Sheet, given: ReturnType<typeof 
   const asBoolean = !!item.boolean || isBooleanNotation(initial)
   const rangeRow = asBoolean ? null : paramRangeRow(initial)
   if (rangeRow) for (const [n, r] of Object.entries(rangeRow.ranges)) item.ranges[n] = [...r] as [string, string]
+  if (rangeRow?.polar !== undefined) item.conformal = { ...item.conformal, polar: rangeRow.polar || undefined }
   const z = item.complexZ && !asBoolean && !rangeRow ? complexZLatex(initial) : null
   let source = asBoolean || rangeRow || z ? latexToText(asBoolean ? booleanLatex(initial) : rangeRow ? rangeRow.body : z!) : rowText(initial, item.view)
   if (asBoolean) source = `@boolean(${source})`

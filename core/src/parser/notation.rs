@@ -637,8 +637,8 @@ impl Parser<'_> {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
             // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
-            let wrapped = self.at(i + 1) == Some(&Tok::LParen) && self.set_like(i + 1) && self.joined(i + 1);
-            if self.set_like(i) && (wrapped || !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (Some(Tok::LBracket | Tok::LParen), Some(a), Some(b)) if a + 1 == b)) && (!matches!(self.at(i + 1), Some(Tok::Var(_))) || self.sets_combined(i)) {
+            let wrapped = self.at(i + 1) == Some(&Tok::LParen) && self.close_of(i + 1).map(|e| e + 1) == self.close_of(i) && self.set_like(i + 1) && self.joined(i + 1);
+            if wrapped || self.set_like(i) && (!matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (Some(Tok::LBracket | Tok::LParen), Some(a), Some(b)) if a + 1 == b)) && (!matches!(self.at(i + 1), Some(Tok::Var(_))) || self.sets_combined(i)) {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
             if self.set_by_name(i) {

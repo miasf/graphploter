@@ -829,6 +829,9 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             if is_positive_number(&x) {
                 return Some(x);
             }
+            if is_positive_number(&neg(x.clone())) {
+                return Some(neg(x));
+            }
             let (re, im) = re_im(&x)?;
             if im.is_zero() {
                 return None;

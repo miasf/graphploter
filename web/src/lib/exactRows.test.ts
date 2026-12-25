@@ -22,6 +22,8 @@ for (const latex of [
   raw`B=\operatorname{pinv}(A)`,
   raw`S=\iint_D1\,dA`,
   raw`n=\frac{v}{\lvert v\rvert}`,
+  raw`P=\operatorname{meet}(x^2+y^2=4,y=x)`,
+  raw`Q=\operatorname{meet}\left(\left(x-1\right)^2+y^2=4,x+2y=1\right)`,
 ])
   check(latex, true)
 for (const latex of [

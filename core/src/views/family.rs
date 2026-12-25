@@ -49,8 +49,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::Scene(scene));
     }
     // 終わりの無い番号は、分岐図だけ（ほかは今までの道）
-    if family.indices.iter().any(|i| i.endless) {
+    // 行列の累乗 {Aⁿv ∣ n ∈ ℕ} のように、番号の式として開けない点は、番号を 1 つずつ入れて初めの分を並べる（文書 33）
+    let endless = family.indices.iter().any(|i| i.endless);
+    if endless && !(family.indices.len() == 1 && family.params.is_empty() && row.expanded(&line.point).is_err()) {
         return usual();
+    }
+    if endless {
+        let i = &family.indices[0];
+        crate::expand::add_note(&format!("{} は限りなく続くので、初めの {} 個を描いています", i.name, i.values.len()));
     }
     let Some(member) = Member::new(&line.point, &family, row)? else { return Ok(Shaped::No) };
     if is_sequence(&line, &family, &member, row) {
@@ -590,7 +596,7 @@ impl Member {
         if let (Ok(progs), true) = (&whole, f.params.len() < 2) {
             return Ok(Some(Member::All(ProgramSet::new(progs))));
         }
-        let m = Member::Each(point);
+        let m = Member::Each(settled(&point, row));
         // 番号に数を入れても読めなければ、その誤り（どの番号でかも書く）
         match m.programs(f, 0, row) {
             Ok(Some(_)) => Ok(Some(m)),
@@ -612,6 +618,28 @@ impl Member {
             Some(items) => items.iter().map(|e| row.compile(e, &refs)).collect::<Result<Vec<_>, _>>().map(Some),
         }
     }
+}
+
+/// 名前で書いた行列・点を、今の数の成分に開いた式。$A^{200}$ を、$\cos q$ のような式のまま掛けると、式が番号とともに大きくなる
+fn settled(point: &Expr, row: &Row) -> Expr {
+    let number = |e: &Expr| -> Option<Expr> {
+        let p = row.compile(e, &[]).ok()?;
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        (out[0].im == 0.0 && out[0].re.is_finite()).then_some(Expr::Num(out[0].re))
+    };
+    let all = |v: &[Expr]| v.iter().map(number).collect::<Option<Vec<_>>>();
+    point.rewrite(&|e| {
+        let Expr::Var(name) = e else { return None };
+        if !matches!(crate::expand::current_defs().get(name), Some(Def::Value(_))) {
+            return None;
+        }
+        match crate::expand::expand(e, row.params).ok()? {
+            Expr::Matrix { rows, cols, items } => Some(Expr::Matrix { rows, cols, items: all(&items)? }),
+            Expr::Tuple(items) => Some(Expr::Tuple(all(&items)?)),
+            _ => None,
+        }
+    })
 }
 
 impl Family {

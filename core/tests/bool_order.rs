@@ -275,7 +275,8 @@ fn chains() {
     assert!(kind(&format!("{r} ; ¬_(K)a")).starts_with("値は 0"));
     assert!(kind(&format!("{r} ; ¬_(K)¬_(K)a")).starts_with("値は 1"));
     assert!(kind(&format!("{r} ; a∨_(K)¬_(K)a")).starts_with("値は a"));
-    error("R=⦃(0,0),(a,a),(1,1),(0,a),(a,1)⦄ ; K=(⦃0,a,1⦄,R)", "推移律: 0 R a、a R 1 なのに 0 R 1");
+    // 順序にならない関係は、壊れた法則を反例つきで言う構造の行に
+    noted(&scene("R=⦃(0,0),(a,a),(1,1),(0,a),(a,1)⦄ ; K=(⦃0,a,1⦄,R)", &[]), "推移律: 0 R a、a R 1 なのに 0 R 1");
 }
 
 /// 分配しない束・モジュラーでない束（部分集合の族と ⊆）

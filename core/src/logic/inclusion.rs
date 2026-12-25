@@ -6,7 +6,7 @@
 use super::lattice::{subset, Outcome};
 use crate::equation::Plot;
 use crate::eval::Params;
-use crate::parser::{parse_set, Formula, SetE, SUBSET_CHARS};
+use crate::parser::{parse_set, Expr, Formula, SetE, SUBSET_CHARS};
 
 /// 関係の記号
 fn is_relation(c: char) -> bool {
@@ -41,6 +41,24 @@ fn open(s: &SetE) -> SetE {
         s = d;
     }
     s
+}
+
+/// 条件に ∀・∃ のある集合 {a ∈ G ∣ ∃b ∈ G, ab = 1} の、要素が有理数の有限個に決まれば、並べた集合（条件を「または」に開くと、すぐに多すぎる）
+fn listed(s: &SetE) -> Option<SetE> {
+    fn bound(f: &Formula) -> bool {
+        match f {
+            Formula::Quant { .. } => true,
+            Formula::And(v) | Formula::Or(v) => v.iter().any(bound),
+            Formula::Not(g) => bound(g),
+            _ => false,
+        }
+    }
+    if !matches!(s, SetE::Builder { point: Expr::Var(_), cond } if bound(cond)) {
+        return None;
+    }
+    let whole = |n: &crate::views::setmath::Num| (n.q.is_some() && n.v.fract() == 0.0 && n.v.abs() < 9e15).then_some(Expr::Num(n.v));
+    let items = crate::views::set_of_sets::elements(s)?.iter().map(|p| if let [n] = p.as_slice() { whole(n) } else { None }).collect::<Option<Vec<_>>>()?;
+    Some(if items.is_empty() { SetE::Empty } else { SetE::Finite(items) })
 }
 
 /// 1 つの関係の答え: 真偽と、偽のときの説明
@@ -123,7 +141,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         if crate::claim::undefined_name(text.trim(), Some(&s), params).is_some() || !matches!(crate::logic::arity(&s, &crate::expand::set_def), Ok(0 | 1)) {
             return None;
         }
-        sets.push(open(&s));
+        let s = open(&s);
+        sets.push(listed(&s).unwrap_or(s));
     }
     if sets.iter().any(|s| crate::expand::broken_use(s).is_some()) {
         return None;

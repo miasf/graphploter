@@ -347,6 +347,9 @@ fn two(a: &str, b: &str) -> String {
     format!("ℤ/{a}ℤ の類と ℤ/{b}ℤ の類は、1 つの式の中で計算できません")
 }
 
+/// 剰余の集合として読んだ行の注
+pub(crate) const NOTE: &str = "類は代表元 0〜n−1 で書き、等号は n を法として読みました";
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !sheet.lines.iter().any(|l| l.contains("ℤ/")) || line.starts_with("@arrow") || line.contains("⇔") && crate::parser::relation_head(line).is_some() {
         return Ok(None);
@@ -374,14 +377,16 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         w.statement(body, &env)?
     };
     let plain = |t: &str| t.split_whitespace().collect::<String>();
-    if plain(&new) == plain(if again { line } else { body }) {
+    if !again && plain(&new) == plain(body) {
         return Ok(None);
     }
-    let out = match name.filter(|_| !again) {
+    let out = match name {
+        // 名前を右に回して、定義でなく等式と読ませる
+        Some(n) if again => new.split_once('=').filter(|(l, _)| l.trim() == n).map_or(new.clone(), |(_, r)| format!("{}={n}", r.trim())),
         Some(n) => format!("{n}=({})", bare(&new)),
         None => new,
     };
     super::depends(&out, std::mem::take(&mut w.used));
-    notes.push("類は 0 から n−1 までの代表元で書き、等号は類が同じこと（差が n の倍数）と読みました".into());
+    notes.push(NOTE.into());
     Ok(Some(out))
 }

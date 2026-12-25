@@ -6962,7 +6962,7 @@ fn knot_built(k: &tube::Knot, ctx: &Ctx) -> Result<Built, String> {
         tube::KnotKind::Link => {
             let mut curves = Vec::with_capacity(2);
             for progs in &k.sets {
-                let p = tube::first3(&tube::sample(progs, range, LINK_POINTS)?, progs.len());
+                let p = tube::first3(&tube::sample(progs, range, tube::LINK_POINTS)?, progs.len());
                 if !tube::is_closed(&p) {
                     return Err("絡み数は閉じた曲線どうしで数えます（t の範囲の始めと終わりで、曲線が同じ点に戻るようにしてください）".into());
                 }
@@ -6976,9 +6976,6 @@ fn knot_built(k: &tube::Knot, ctx: &Ctx) -> Result<Built, String> {
         }
     }
 }
-
-/// 絡み数を数える折れ線の点の数（曲線ごと）
-const LINK_POINTS: usize = 1000;
 
 /// 軌跡の方程式（文書 6 の L4）と除く所（L5）。`only_memo` なら（動かしている間）覚えている答えだけ。
 /// 数値の確かめには、元の式（三角関数のまま）で計算した曲線の 48 点を使う

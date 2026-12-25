@@ -958,6 +958,21 @@ impl Builder {
                             whole.push(v[0].clone());
                         }
                     }
+                    // gcd(d, N) = d・lcm(d, N) = N も、d が N の約数であること
+                    if let ([a, b], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) {
+                        let own = |e: &Expr| matches!(e, Expr::Var(d) if d == var);
+                        for (call, side) in [(a, b), (b, a)] {
+                            let Expr::Call(f @ (Func::Gcd | Func::Lcm), v) = call else { continue };
+                            let Some(n) = (match v.as_slice() {
+                                [p, q] if own(p) && !q.uses_var(var) => Some(q),
+                                [p, q] if own(q) && !p.uses_var(var) => Some(p),
+                                _ => None,
+                            }) else { continue };
+                            if if *f == Func::Gcd { own(side) } else { side == n } {
+                                whole.push(n.clone());
+                            }
+                        }
+                    }
                 }
                 Formula::Quant { exists: true, var: k, range: Some(s), body } if k != var && matches!(self.kind_of(s), Ok(Kind::Int)) => {
                     let Formula::Chain(c) = &**body else { continue };

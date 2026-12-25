@@ -5617,6 +5617,18 @@ function splitSetOps(toks: Token[]): { parts: Token[][]; ops: Token[] } {
   return { parts, ops }
 }
 
+/** 集合の演算の記号で分けた並び（記号も 1 つの要素として残す） */
+function splitTopKeeping(toks: Token[]): Token[][] {
+  const { parts, ops } = splitSetOps(toks)
+  return parts.flatMap((p, k) => (k === 0 ? [p] : [[ops[k - 1]], p]))
+}
+
+/** 範囲の欄に中身のある名前は、その中身（括弧で囲む）。無ければ名前のまま */
+function openedName(name: Token[], vars: string[], multi: number): Token[] {
+  const def = (REGIONS[regionNameOf(name) ?? ''] ?? '').trim()
+  return def === '' || def.includes('\\placeholder') ? name : ['\\left', '(', ...regionTokens(tokenize(def), vars, multi), '\\right', ')']
+}
+
 /**
  * 積分記号の下が「∂ 集合」（\partial D・\partial\{…\}・\partial(A\setminus B)。文書 11 の D7）なら、∂ の後の字句
  * （外側の括弧は外す）。そうでなければ null
@@ -5800,6 +5812,12 @@ function regionsOf(sub: Token[], vars: string[], multi: number, components = 0):
   const { parts, ops } = splitSetOps(toks)
   if (parts.length === 1) return [regionOf(toks, vars)]
   const points = parts.map(setPoint)
+  // 名前や直積を混ぜた面の範囲 \iint_{A\cup B} は、点の条件「(x, y) ∈ A ∪ B」（文書 33）
+  const area = multi >= 2 || (vars.length === 1 && vars[0] === 'A') || (vars.length >= 2 && vars.every((v) => COORD_LETTERS.has(v)))
+  if (area && points.some((p) => p === null)) {
+    const split = splitTopKeeping(toks).map((p) => (regionNameOf(p) === null ? p : openedName(p, vars, multi)))
+    return [regionOf(namedSetTokens(split.flat(), vars, multi), vars)]
+  }
   if (points.some((p) => p === null)) throw new LatexError('∪・∩・∖ でつなぐ積分の範囲は、どれも {(x, y) | 条件} の形の集合で書いてください')
   const comps = points.map((p) => splitTop(stripParens(p!), (t) => t === ','))
   const isPlain = comps.every((cs) => cs.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0])))
@@ -11336,6 +11354,8 @@ export interface ParamRangeRow {
   strict: Record<string, [boolean, boolean]>
   /** 欄の名前 → 行に書いた名前（LaTeX。\theta・s） */
   written: Record<string, string>
+  /** 写像の行 z ↦ f(z) だけ: 範囲が極座標（r・θ）か */
+  polar?: boolean
 }
 
 /**
@@ -11465,7 +11485,10 @@ function commandLetters(ts: Token[]): boolean[] {
 /** 名前 n が積分の変数（∫ … dn）か */
 const integrated = (ts: Token[], n: Token) => ts.some((t) => SINGLE_INTEGRALS.has(t)) && ts.some((t, k) => t === 'd' && ts.slice(k + 1).find((u) => !SPACES.has(u)) === n)
 
-/** 写像の行の範囲 `z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`（文書 33 の TI12）→ 行の範囲の欄 re・im */
+/**
+ * 写像の行の範囲 `z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`（文書 33 の TI12）→ 行の範囲の欄 re・im。
+ * 極座標 `(0\le r\le1,\ 0\le\theta\le\frac\pi2)`・`(1\le\left|z\right|\le2,\ 0\le\arg z\le\pi)` は、欄 r・theta（書かない角は 1 周）
+ */
 function mapRange(toks: Token[]): ParamRangeRow | null {
   if (!toks.includes('\\mapsto')) return null
   const tail = trailingCondition(toks)
@@ -11475,14 +11498,32 @@ function mapRange(toks: Token[]): ParamRangeRow | null {
     const rels = topTokens(part).filter(isRelationTok)
     const sides = splitTop(part, isRelationTok).map((e) => joinToks(e.filter((t) => !SPACES.has(t))).trim())
     const name = /^\\(?:operatorname\s*\{(Re|Im)\}|(Re|Im|real|imag))\s*(?:\\left)?\(?\s*z\s*(?:\\right)?\)?$/.exec(sides[1] ?? '')
-    if (sides.length !== 3 || !name || !rels.every((r) => LESS.has(r))) return null
-    const k = /^(?:Re|real)$/.test(name[1] ?? name[2]) ? 're' : 'im'
+    if (sides.length !== 3 || !rels.every((r) => LESS.has(r))) return null
+    const k = name ? (/^(?:Re|real)$/.test(name[1] ?? name[2]) ? 're' : 'im') : polarName(sides[1])
+    if (k === null) return null
     if (k in row.ranges) return null
     row.ranges[k] = [sides[0], sides[2]]
     row.strict[k] = rels.map((r) => r === '<' || r === '\\lt') as [boolean, boolean]
     row.written[k] = sides[1]
   }
-  return Object.keys(row.ranges).length > 0 ? row : null
+  const names = Object.keys(row.ranges)
+  if (names.length === 0) return null
+  row.polar = names.some((k) => k === 'r' || k === 'theta')
+  // 直交座標と極座標を混ぜた範囲は読まない
+  if (row.polar && names.some((k) => k === 're' || k === 'im')) return null
+  if (row.polar && !('theta' in row.ranges)) {
+    row.ranges.theta = ['-\\pi', '\\pi']
+    row.strict.theta = [false, false]
+    row.written.theta = '\\theta'
+  }
+  return row
+}
+
+/** 極座標の名前: r・|z| は欄 r、θ・arg z・Arg z は欄 theta。ほかは null */
+function polarName(s: string): 'r' | 'theta' | null {
+  const t = s.replace(/\\(?:left|right|,|;|!)/g, '').replace(/\s/g, '')
+  if (/^(?:r|\|z\||\\vertz\\vert|\\lvertz\\rvert)$/.test(t)) return 'r'
+  return /^(?:\\theta|\\arg\(?z\)?|\\operatorname\{[Aa]rg\}\(?z\)?)$/.test(t) ? 'theta' : null
 }
 
 /**
@@ -12423,8 +12464,19 @@ export function isBooleanNotation(latex: string): boolean {
 }
 
 /** 「ブール代数として読む」の案内を出す行か: 論理式らしい行。集合の和 A+B（文書 26 の SN18）と読めた行（種類の文で分かる）には出さない */
-export function offersLogic(latex: string, kind: string | undefined): boolean {
+export function offersLogic(latex: string, kind: string | undefined, error?: string): boolean {
+  // 1・0 のある等式 A+1=1・A\overline A=0 は、数の式としては読めなかった（A を決めていない）ときだけ
+  if (error !== undefined && /変数 '[A-Z]'/.test(error) && logicWithConstants(latex)) return true
   return looksLikeLogic(latex) && !/^(?:不等式の領域|像集合|数直線の集合|有限集合|空集合)/.test(kind ?? '')
+}
+
+/** 1・0 の入ったブール代数の式・等式らしい行: 大文字の変数・1・0 と、積・和・上線・⊕ だけ。1 か 0 か等号があり、和か上線か ⊕ か 0 との積がある */
+export function logicWithConstants(latex: string): boolean {
+  const s = latex.replace(/\\(?:left|right|,|;|!|:|quad)/g, '').replace(/\\cdot/g, '').replace(/[\s{}()]/g, '')
+  const bare = s.replace(/\\(?:overline|bar)/g, '~').replace(/\\oplus/g, '^').replace(/\\lnot|\\neg/g, '~')
+  if (!/^[A-Z01~^+'=]+$/.test(bare) || !/[A-Z]/.test(bare)) return false
+  const sides = bare.split('=')
+  return sides.length <= 2 && sides.every((t) => t !== '') && /[01=]/.test(bare) && (/[~^+']/.test(bare) || /0/.test(bare)) && !/[01]{2}/.test(bare)
 }
 
 /**

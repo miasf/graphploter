@@ -169,6 +169,18 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
             return None;
         }
     }
+    // 折れ目のある関数の導関数は、区間ごとの式と、微分できない点の注で（文書 33）
+    let bent = bent(&body, &defs, params);
+    // x/|x| のように 1 つの式で書ける導関数は、その式のまま。max・min は、区間ごとに
+    if let Some((k, x)) = bent.as_ref().filter(|(k, _)| !k.single) {
+        let st = Style { decimal: false, input: false };
+        let cases = k.cases.clone().unwrap_or_else(|| to_latex(&k.pieces[0], &st));
+        let head_latex = head.as_ref().map(|h| format!("{h}=")).unwrap_or_default();
+        let mut rep = Report { notes: k.notes.clone(), latex: cases.clone(), input_latex: format!("{head_latex}{cases}"), ..Report::new(Outcome::Found(Term::List(k.pieces.clone()))) };
+        rep.engine = format!("{x} の区間ごとの式");
+        rep.rules.push("折れ目で分け、区間ごとに微分して、今の道の値と比べた");
+        return Some(rep);
+    }
     let (r, used) = super::with_work_limit(work, || -> Result<(Term, bool, bool, Assumptions), Stop> {
         let mut c = super::convert::Converter::new(&defs, params);
         c.keep_params = true;
@@ -214,6 +226,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         rep.outcome = Outcome::Rejected(format!("代入した式が元の式と同じ値になりません（{why}）"));
         return Some(rep);
     }
+    rep.notes = bent.map(|(k, _)| k.notes).unwrap_or_default();
     let st = Style { decimal, input: false };
     let sti = Style { decimal, input: true };
     let head_latex = head.as_ref().map(|h| format!("{h}=")).unwrap_or_default();
@@ -224,6 +237,36 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     rep.rules.push(if simplify { "正規化で簡単になった形を、いくつかの点で今の道と比べた" } else { "定義した関数に引数を代入し、いくつかの点で今の道と比べた" });
     rep.outcome = Outcome::Found(t);
     Some(rep)
+}
+
+/// 式の全体が 1 回の微分 $\frac d{dx}f$・$f'(x)$ で、`f` に折れ目があれば、その導関数と、変数の名前
+fn bent(body: &Expr, defs: &crate::expand::Defs, params: &Params) -> Option<(super::kinks::Kinked, String)> {
+    let (x, f) = match body {
+        Expr::Binder { op, var, args, body } if op == "diff" && args.is_empty() => (var.clone(), (**body).clone()),
+        Expr::Apply { name, primes: 1, args } => match args.as_slice() {
+            [Expr::Var(x)] => (x.clone(), Expr::Apply { name: name.clone(), primes: 0, args: args.clone() }),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if !moves(&x) {
+        return None;
+    }
+    let budget = super::Budget::new(300_000);
+    super::with_work_limit(300_000, || {
+        let t = super::convert::Converter::new(defs, params).term_with(vec![(x.clone(), Term::Sym(x.clone()))], &f).ok()?;
+        let k = super::kinks::derivative(&t, &x, &budget)?;
+        // 今の道の導関数の値と比べる
+        let expanded = crate::expand::expand(body, params).ok()?;
+        let prog = crate::eval::Program::compile_with(&expanded, &[x.as_str()], params).ok()?;
+        let value = |v: f64| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            prog.eval_batch(&[&[v]], &mut out);
+            (out[0].re.is_finite() && out[0].im == 0.0).then_some(out[0].re)
+        };
+        super::kinks::agrees(&t, &x, &k, &value).then_some((k, x.clone()))
+    })
+    .0
 }
 
 #[cfg(test)]

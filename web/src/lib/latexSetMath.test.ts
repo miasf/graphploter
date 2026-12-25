@@ -55,5 +55,11 @@ check('印', ['\\left[0,1\\right]+\\left[2,3\\right]', 'C=\\left[0,1\\right]+\\l
 // 集合の和と読めた行には、「ブール代数として読む」の案内を出さない
 check('案内', [offersLogic('A+B', '不等式の領域（2D）'), offersLogic('AB+BC', 'z = f(x, y)')], [false, true])
 
+// 1・0 のあるブール代数の等式は、A が決まっていない（数の式として読めない）ときだけ案内する
+const lost = "変数 'A' はここでは使えません"
+const hints = (latexes: string[], error?: string) => latexes.map((l) => offersLogic(l, undefined, error))
+check('1 と 0 のある等式の案内', hints(['A+1=1', 'A\\cdot0=0', 'A+\\overline{A}=1', 'A\\overline{A}=0', 'A\\oplus1=\\overline{A}', 'A+AB=A'], lost), [true, true, true, true, true, true])
+check('数の式には案内しない', [...hints(['A+1=1', 'A\\overline{A}=0']), ...hints(['A+10=12', 'A=1', '2A+1=0', 'Ax+1=0', 'A^2=1'], lost)], [false, false, false, false, false, false, false])
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexSetMath: すべて成功')

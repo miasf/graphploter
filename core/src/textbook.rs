@@ -47,6 +47,7 @@ pub(crate) mod permutations;
 mod quantities;
 mod quotients;
 mod residue_sets;
+pub(crate) use residue_sets::NOTE as CLASSES;
 mod sequences;
 pub(crate) mod terms;
 pub(crate) mod waves;

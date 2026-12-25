@@ -961,7 +961,7 @@ fn merged(mut points: Vec<Vec<Num>>) -> Option<Vec<Vec<Num>>> {
 }
 
 /// 数・点の有限集合の要素の全部（小さい順。文書 33 の TI13）。有限個に決まらなければ None
-pub(super) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
+pub(crate) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
     merged(plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect::<Option<_>>()?)
 }
 

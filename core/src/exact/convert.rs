@@ -535,6 +535,24 @@ impl<'a> Converter<'a> {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;
             return crate::views::elimination::values::exact(op, args, &value).map_err(Stop::NotFound);
         }
+        // データの分位（並べた値の間を 1 次式でつなぐ。文書 33）
+        if let ("quantile", [data, p]) = (op, args) {
+            let (Term::List(v), p) = (self.term(data)?, self.term(p)?) else { return Err(Stop::NotFound("分位の正確な値は、数のデータだけで出します".into())) };
+            let unclear = || Stop::NotFound("データの大小か、割合 p が正確に決まりません".into());
+            let mut keyed = v.iter().map(|t| super::ball::value(t, 64).ok().map(|b| (b.to_f64().0, t.clone())).filter(|_| t.is_number())).collect::<Option<Vec<_>>>().ok_or_else(unclear)?;
+            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if keyed.windows(2).any(|w| w[1].0 - w[0].0 <= 1e-12 * w[0].0.abs().max(1.0) && w[0].1 != w[1].1) {
+                return Err(unclear());
+            }
+            let p = p.as_rat().filter(|p| num::sign(p) >= 0 && **p <= Rat::ONE).cloned().ok_or_else(unclear)?;
+            let last = keyed.len().checked_sub(1).ok_or_else(unclear)?;
+            let at = p * Rat::from(Int::from(last));
+            let k = usize::try_from(at.floor()).map_err(|_| unclear())?.min(last);
+            let part = Term::Num(at - Rat::from(Int::from(k)));
+            let low = keyed[k].1.clone();
+            let high = keyed[(k + 1).min(last)].1.clone();
+            return Ok(super::commands::expand(&add(vec![low.clone(), mul(vec![part, sub(high, low)])])));
+        }
         if op == "beside" {
             return self.beside(args);
         }
@@ -886,6 +904,10 @@ impl<'a> Converter<'a> {
                 }
             }
             // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
+            // 絡み数は整数（文書 33）
+            Expr::Op { op, args } if op == "lk" => Term::int(crate::tube::link_value(args, self.params).map_err(Stop::NotFound)?),
+            // 等式の曲線の交点（点の並び。文書 33）
+            Expr::Op { op, args } if op == "meet" && args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("rel:"))) => super::figures::meet(self, args)?,
             Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
             // 集合の上の Σ・Π（文書 19 の EL14）
@@ -1028,6 +1050,10 @@ impl<'a> Converter<'a> {
             return Ok(None);
         }
         let whole = self.var(name)?;
+        // 点の並び P の k 番目の点 P_k
+        if let Term::List(v) = &whole {
+            return Ok(v.get(k - 1).cloned());
+        }
         Ok(super::matrix::EMat::of_term(&whole).filter(|m| m.rows == 1 || m.cols == 1).and_then(|m| m.a.get(k - 1).cloned()))
     }
 
@@ -1348,7 +1374,12 @@ impl<'a> Converter<'a> {
         for a in args {
             shaped.push(match self.term(a)? {
                 Term::Tuple(v) => Expr::Tuple(v.into_iter().map(&mut put).collect()),
-                Term::List(_) | Term::Matrix(..) => return Err(Stop::NotFound("点の並びの図形の命令は、まだ厳密に計算できません".into())),
+                // 点の並び（円との交点 2 つなど）は、点ごとに
+                Term::List(v) if v.iter().all(|p| matches!(p, Term::Tuple(_))) => {
+                    let one = |p: Term| if let Term::Tuple(v) = p { Expr::Tuple(v.into_iter().map(&mut put).collect()) } else { put(p) };
+                    Expr::list(v.into_iter().map(one).collect())
+                }
+                Term::List(_) | Term::Matrix(..) => return Err(Stop::NotFound("図形の命令には、点か点の並びを書いてください".into())),
                 t => put(t),
             });
         }
@@ -1642,6 +1673,10 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     let [lo, hi] = args else { return Err(Stop::NotFound("Σ・Π の範囲の書き方はまだ厳密に計算できません".into())) };
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
         // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
+        // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）
+        if let Some(e) = super::taylor::opened(c, var, args, body).filter(|_| sum) {
+            return c.term(&e.map_err(Stop::NotFound)?);
+        }
         let a = c.integer(lo, "Σ・Π の下端")?;
         let range = [super::multiple::Step::Range(var.to_string(), super::limit::Point::Finite(Term::Num(Rat::from(a.clone()))), super::limit::Point::PlusInf)];
         let t = c.under(var, assume::index_props(&a), |c| super::multiple::with_outer(&range, || c.symbol_body(var, body)))?;
@@ -1908,6 +1943,13 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
         Expr::Neg(e) if matches!(&**e, Expr::Num(v) if v.is_infinite()) => Point::MinusInf,
         other => Point::Finite(c.term(other)?),
     };
+    // 番号が端と中身の両方に入った和・積は、区分求積で（文書 33）
+    if matches!(point, Point::PlusInf) {
+        if let Some(r) = super::riemann::limit_of(c, var, body) {
+            c.analytic = true;
+            return r;
+        }
+    }
     // n → ∞ は数列の極限（今の道と同じく、`@seqlim` か変数の名前が n）。添字は自然数、ほかは近づく先のそばの実数（EX8）
     let sequence = sequence || (var == "n" && matches!(point, Point::PlusInf));
     let props = if sequence {

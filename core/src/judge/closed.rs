@@ -190,7 +190,7 @@ pub(super) fn values(f: &Formula, params: &Params) -> (Formula, Vec<String>) {
 }
 
 /// 整数の範囲の、分かっている下の端（ℤ は None を返さず、下の端の無い `None`）。整数の範囲でなければ外側が None
-fn whole_from(s: Option<&SetE>) -> Option<Option<i64>> {
+pub(super) fn whole_from(s: Option<&SetE>) -> Option<Option<i64>> {
     match s? {
         SetE::Numbers('ℕ') => Some(Some(1)),
         SetE::Numbers('ℤ') => Some(None),
@@ -292,7 +292,7 @@ fn closed_sum(k: &str, lo: &Expr, hi: &Expr, body: &Expr, whole: &[(String, Opti
 }
 
 /// k = `from` から先の全部の整数で、割る式が 0 にならないか。書いた式の分母を 1 つずつ見る（約分で消える分母も）
-fn defined_from(e: &Expr, k: &str, from: i64, c: &mut Converter) -> bool {
+pub(super) fn defined_from(e: &Expr, k: &str, from: i64, c: &mut Converter) -> bool {
     let mut all = |v: &[&Expr]| v.iter().all(|x| defined_from(x, k, from, c));
     match e {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,

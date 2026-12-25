@@ -22,7 +22,8 @@ function wrapped(text: string): boolean {
 
 /** 計算エンジンの文が、値を計算する定義の行 `H= @orthocenter (P,Q,R)`・`B=A^(-1)`・`S= @intset(…)(1)` か */
 export function computedDefinition(source: string): boolean {
-  const m = /^\s*(?:[A-Za-z]_?\d*|\{\w+\})\s*=([^=]+)$/s.exec(source)
+  // 交点 P=@meet(x^2+y^2=4, y=x) の中の等式は、曲線
+  const m = /^\s*(?:[A-Za-z]_?\d*|\{\w+\})\s*=([^=]+)$/s.exec(source.replace(/@meet\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '@meet(0)'))
   if (!m) return false
   const right = m[1].trim()
   // 成分を書き並べた点・行列は、書いたものが値

@@ -115,6 +115,25 @@ fn shift(p: &Poly, s: &Rat) -> Poly {
     acc
 }
 
+/// $p(x+s)$（比べる和ではさむ判定 [`crate::judge`] が使う）
+pub(crate) fn shifted(p: &Poly, s: &Rat) -> Poly {
+    shift(p, s)
+}
+
+/// 超幾何項の、隣の項との比 $\frac{t(k+1)}{t(k)}$ の (分子, 分母)。超幾何項でなければ None
+pub(crate) fn step_ratio(t: &Term, k: &str) -> Option<(Poly, Poly)> {
+    let t = canon(t, k).ok()?;
+    let (kern, rest) = classify(&t, k).ok()?;
+    let (kn, kd) = kern.ratio()?;
+    let (rn, rd) = poly::to_rational(&rest, k)?;
+    let (rn, rd) = reduce(&rn, &rd);
+    let (n, d) = (kn.mul(&shift(&rn, &Rat::ONE)).mul(&rd), kd.mul(&shift(&rd, &Rat::ONE)).mul(&rn));
+    if n.is_zero() || d.is_zero() {
+        return None;
+    }
+    Some(reduce(&n, &d))
+}
+
 fn binom(n: usize, k: usize) -> Rat {
     if k > n {
         return Rat::ZERO;

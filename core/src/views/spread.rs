@@ -366,7 +366,19 @@ pub(crate) fn quantile(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         return Err("quantile の 2 つ目には、割合を 1 つだけ書いてください".into());
     }
     let of = source(x, e, "分位 quantile")?;
-    level(x, &of, p, "分位 quantile").map(Val::S)
+    let fixed = constant(&p, x.params);
+    let out = level(x, &of, p, "分位 quantile")?;
+    // データの分位は、本によって決め方が違う（文書 33）。教科書の下側の定義の値と違えば、両方を言う
+    if let (Source::Data(v), Some(p), Expr::Num(got)) = (&of, fixed, &out) {
+        let mut s = v.clone();
+        s.sort_by(f64::total_cmp);
+        let n = s.len();
+        let k = ((p * n as f64 - 1e-9).ceil().max(1.0) as usize).min(n);
+        if n > 0 && (s[k - 1] - got).abs() > 1e-12 * got.abs().max(1.0) {
+            crate::expand::add_note(&format!("並べたデータの間を 1 次式でつなぐ決め方の値。「それ以下の割合が p に届く、いちばん小さいデータ」の決め方なら {}", short(s[k - 1])));
+        }
+    }
+    Ok(Val::S(out))
 }
 
 /// `median(X)`: 中央値

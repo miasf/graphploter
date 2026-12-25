@@ -245,7 +245,9 @@ fn a_hole_is_left_the_other_way() {
     // 離れた 2 つ
     let far = "F=⦃(x,y)∣(x-3)^(2)+y^(2)<=1⦄";
     balances(&[D, far, W], "D∪F", "2π");
-    assert!(sheet(&[D, far, W, &stokes("D∩F", "")], &[]).error(3).contains("空"));
+    // 重ならなければ、どちらの側も 0（A ∩ B が空のときの積分は 0。文書 33）
+    let (k, notes) = told(&[D, far, W, &stokes("D∩F", "")], &[]);
+    assert!(k.starts_with(TRUE) && notes.contains("（値は 0）"), "{k}\n{notes}");
 }
 
 #[test]

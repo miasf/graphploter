@@ -880,9 +880,13 @@ export const PAIRS: readonly DefinitionPair[] = [
     ],
   },
   {
-    name: 'quantile', call: R`\operatorname{quantile}(L,p)`, definition: R`\min\{t\mid F(t)\ge p\}`, what: '分位', by: '値', state: 'まだ',
-    why: '分位の決め方が違う: 命令は、並べたデータの間を 1 次式でつなぐ（[1,2,4,7] の 1/2 は 3）。教科書の下側の定義は、データの中の値（2）を取る。データが 1/2 のちょうど真ん中に来るときなど、同じになることもある',
-    examples: [{ rows: DATA, short: R`\operatorname{quantile}\left(L,\frac{1}{2}\right)`, long: R`\min\left\{t\in\mathbb{R}\mid\operatorname{ecdf}\left(L,t\right)\ge\frac{1}{2}\right\}`, want: [3] }],
+    name: 'quantile', call: R`\operatorname{quantile}(L,p)`, definition: R`L_k+(h-k)(L_{k+1}-L_k),\ h=1+(n-1)p,\ k=\lfloor h\rfloor`, what: '分位（L は小さい順）', by: '値', state: '通る',
+    when: '並べたデータの間を 1 次式でつなぐ決め方',
+    why: R`教科書によって決め方が違う。$\min\{t\mid F(t)\ge p\}$（下側の分位）は、データの中の値を取る（[1,2,4,7] の 1/2 は、命令が 3、下側の分位が 2）。違うときは、行の説明に両方を出す`,
+    examples: [
+      { rows: DATA, short: R`\operatorname{quantile}\left(L,\frac{1}{2}\right)`, long: R`L_2+\left(1+3\cdot\frac{1}{2}-2\right)\left(L_3-L_2\right)`, want: [3], wrong: R`\min\left\{t\in\mathbb{R}\mid\operatorname{ecdf}\left(L,t\right)\ge\frac{1}{2}\right\}` },
+      { rows: DATA, short: R`2\operatorname{quantile}\left(L,\frac{3}{4}\right)`, long: R`2\left(L_3+\left(1+3\cdot\frac{3}{4}-3\right)\left(L_4-L_3\right)\right)`, want: [9.5], wrong: '2L_3' },
+    ],
   },
   {
     name: 'iqr', call: R`\operatorname{iqr}(L)`, definition: R`\operatorname{quantile}(L,\frac34)-\operatorname{quantile}(L,\frac14)`, what: '四分位範囲', by: '値', state: '通る', why: '分位の決め方は quantile のもの',
@@ -908,9 +912,12 @@ export const PAIRS: readonly DefinitionPair[] = [
     ],
   },
   {
-    name: 'absorb', call: R`\operatorname{absorb}(P)`, definition: R`\lim_{n\to\infty}(0,1,0)P^n`, what: '吸い込まれる確率', by: '文', state: 'まだ',
-    why: '命令の答えは図と注の文だけで、式の値として取り出せない。手で比べると合う（初めの状態 2 から 1/2・1/2）',
-    examples: [{ rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0&1\end{pmatrix}`, short: R`\operatorname{absorb}\left(P\right)`, long: R`\lim_{n\to\infty}\left(0,1,0\right)P^{n}`, want: ['(1/2, 1/2)'] }],
+    name: 'absorb', call: R`\operatorname{absorb}(P)`, definition: R`\lim_{n\to\infty}(0,1,0)P^n`, what: '吸い込まれる確率', by: '値', state: '通る',
+    when: '値は行列で、i 行 j 列が「i から始めて、j 番目の出られないかたまりに入る確率」。定義の行は、初めの状態を 1 つ決めた 1 行分',
+    examples: [
+      { rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0&1\end{pmatrix};;B=\operatorname{absorb}\left(P\right)`, short: 'B_{2,1}', long: R`v=\lim_{n\to\infty}\left(0,1,0\right)P^{n};;v_1`, want: [0.5], wrong: R`v=\lim_{n\to\infty}\left(1,0,0\right)P^{n};;v_1` },
+      { rows: R`P=\begin{pmatrix}1&0&0&0\\0.6&0&0.4&0\\0&0.6&0&0.4\\0&0&0&1\end{pmatrix};;B=\operatorname{absorb}\left(P\right)`, short: 'B_{2,2}', long: R`v=\lim_{n\to\infty}\left(0,1,0,0\right)P^{n};;v_4`, want: [4 / 19], wrong: R`v=\lim_{n\to\infty}\left(0,0,1,0\right)P^{n};;v_4` },
+    ],
   },
   {
     name: 'absorbtime', call: R`\operatorname{absorbtime}(P)`, definition: R`(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}`, what: '吸い込まれるまでの平均の歩数', when: 'Q は、出入りのある状態だけの行と列', by: '値', state: '通る',
@@ -1183,7 +1190,17 @@ export const PAIRS: readonly DefinitionPair[] = [
   },
   { name: 'weierstrass', call: R`\operatorname{weierstrass}(f,g)`, definition: R`\operatorname{Re}\int_0^z\left(\tfrac12f(1-g^2),\tfrac i2f(1+g^2),fg\right)d\zeta`, what: '極小曲面', by: '図', state: 'まだ', why: '上の端が動く複素の積分の曲面は、値を出さずに描かない', examples: [] },
   { name: 'tube', call: R`\operatorname{tube}(\gamma,r)`, definition: R`\{p\mid\exists t,\ \lVert p-\gamma(t)\rVert=r\}`, what: '管', by: '図', state: 'まだ', why: '「∃t の中の等式が t について解けません」と出る', examples: [] },
-  { name: 'lk', call: R`\operatorname{lk}(\alpha,\beta)`, definition: R`\frac1{4\pi}\iint\frac{(\alpha-\beta)\cdot(\alpha'\times\beta')}{\lVert\alpha-\beta\rVert^3}\,ds\,dt`, what: '絡み数', by: '文', state: 'まだ', why: '命令の答えは文だけ。定義の積分は −1.0000 と出て、輪 2 つの絡み数 ±1 と合う', examples: [] },
+  {
+    name: 'lk', call: R`\operatorname{lk}(\alpha,\beta)`, definition: R`\frac1{4\pi}\iint\frac{(\alpha-\beta)\cdot(\alpha'\times\beta')}{\lVert\alpha-\beta\rVert^3}\,ds\,dt`, what: '絡み数', by: '値', state: '通る',
+    when: '式の中では、t が 0 から 2π まで動く閉じた曲線どうし（1 行にそれだけを書けば、範囲の欄で変えられる）',
+    examples: [
+      {
+        rows: R`\alpha\left(t\right)=\left(\cos t,\sin t,0\right);;\beta\left(t\right)=\left(1+\cos t,0,\sin t\right)`, short: R`2\operatorname{lk}\left(\alpha,\beta\right)`,
+        long: R`\frac{2}{4\pi}\int_0^{2\pi}\int_0^{2\pi}\frac{\left(\alpha\left(s\right)-\beta\left(t\right)\right)\cdot\left(\alpha'\left(s\right)\times\beta'\left(t\right)\right)}{\left\lVert\alpha\left(s\right)-\beta\left(t\right)\right\rVert^3}\,ds\,dt`,
+        want: [-2], wrong: '0', near: 1e-4,
+      },
+    ],
+  },
 ]
 
 /** 例の、短い側の行（前の行も入れる。最後が見る行） */

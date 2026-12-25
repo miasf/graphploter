@@ -106,7 +106,12 @@ fn points_of_the_plane_are_counted() {
 
 #[test]
 fn sets_not_known_to_be_finite_stay_as_they_were() {
-    for row in ["⦃x∣sin(x)=0⦄", "⦃((1)/(n))∣n∈ℕ⦄", "⦃x∣x^2<=4⦄", "⦃n^2∣n∈ℕ⦄", "⦃(cos(t),sin(t))∣0<=t<=2pi⦄"] {
+    for s in [typed(), saved()] {
+        // 解の式が分かる（文書 33 の「残りの組 3」）
+        let k = s.read("⦃x∣sin(x)=0⦄").unwrap();
+        assert!(k.starts_with("限りなく続く集合（x = πn"), "{k}");
+    }
+    for row in ["⦃((1)/(n))∣n∈ℕ⦄", "⦃x∣x^2<=4⦄", "⦃n^2∣n∈ℕ⦄", "⦃(cos(t),sin(t))∣0<=t<=2pi⦄"] {
         for s in [typed(), saved()] {
             let k = s.read(row).unwrap();
             assert!(k.contains("像集合") && !k.contains("有限集合") && !k.contains("空集合"), "{row}: {k}");
