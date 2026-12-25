@@ -378,6 +378,12 @@ struct World<'a> {
 /// 表示用に、計算エンジンの文から飾りを外す
 pub(crate) fn plain(text: &str) -> String {
     let mut out = text.replace("[-∞,∞]×[-∞,∞]×[-∞,∞]", "ℝ³").replace("[-∞,∞]×[-∞,∞]", "ℝ²").replace("[-∞,∞]", "ℝ").replace('∣', " | ").replace('⦃', "{").replace('⦄', "}").replace("^(T)", "ᵀ");
+    // 係数の体を書いた {scalars}(ℂ)@span(…)・@dim{scalars}(ℂ)U
+    for k in ["ℂ", "ℝ"] {
+        let mark = format!("{{scalars}}({k})");
+        out = out.replace(&format!("{{scalars}} ({k})"), &mark).replace(&format!("{mark} @span"), &format!("{mark}@span"));
+        out = out.replace(&format!("{mark}@span"), &format!("span_{k}")).replace(&format!("@dim {mark}"), &format!("dim_{k} ")).replace(&format!("@dim{mark}"), &format!("dim_{k} "));
+    }
     // 1 つの元の集合 @fracpart(b)
     while let Some((head, rest)) = out.split_once("@fracpart").map(|(a, b)| (a.to_string(), b.trim_start().to_string())) {
         let cs: Vec<char> = rest.chars().collect();
