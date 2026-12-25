@@ -273,7 +273,9 @@ pub(crate) fn open_sets(codes: &[u64], whole: u64, tell: &dyn Fn(u64) -> String)
     let set: std::collections::HashSet<u64> = codes.iter().copied().collect();
     let has = |c: u64| set.contains(&c);
     let n = codes.len() as u64;
-    let pair = |op: &dyn Fn(u64, u64) -> u64| codes.iter().enumerate().flat_map(|(j, a)| codes[j..].iter().map(move |b| (*a, *b))).find(|(a, b)| !has(op(*a, *b)));
+    // 作られる位相と同じ数なら、もう閉じている（組を 1 つずつ見なくてよい）
+    let closed = has(0) && has(whole) && crate::views::finite_topology::generated(codes, whole).is_some_and(|all| all.len() == set.len());
+    let pair = |op: &dyn Fn(u64, u64) -> u64| codes.iter().enumerate().flat_map(|(j, a)| codes[j..].iter().map(move |b| (*a, *b))).take(if closed { 0 } else { usize::MAX }).find(|(a, b)| !has(op(*a, *b)));
     let (union, meet) = (pair(&|a, b| a | b), pair(&|a, b| a & b));
     let ends = match (has(0), has(whole)) {
         (true, true) => Outcome::Holds(2),

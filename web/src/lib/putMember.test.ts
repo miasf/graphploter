@@ -18,8 +18,5 @@ check(String.raw`T=\mathcal{P}\left(X\right)`, 'X', null)
 // 中の集合が条件でも、並びなら足せる
 check(String.raw`T=\left\{\left\{x\in X\mid x>1\right\}\right\}`, 'X', String.raw`T=\left\{\left\{x\in X\mid x>1\right\},X\right\}`)
 
-if (failures.length > 0) {
-  console.error(failures.join('\n'))
-  process.exit(1)
-}
+if (failures.length > 0) throw new Error(failures.join(' / '))
 console.log('putMember: ok')

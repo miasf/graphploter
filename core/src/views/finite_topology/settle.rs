@@ -375,7 +375,9 @@ impl Page {
             let Some(end) = matching(&rest[open..]) else { return Ok(None) };
             let after = open + end + 1;
             let Some(len) = operand(&rest[after..]) else { return Ok(None) };
-            let new = self.apply(op, Some(&rest[open + 1..open + end]), &rest[after..after + len], bound, told)?;
+            // 添字に、作った位相 top_X(B) を直に書いた形
+            let index = self.rewrite(&rest[open + 1..open + end], bound, told)?;
+            let new = self.apply(op, Some(&index), &rest[after..after + len], bound, told)?;
             return Ok(new.map(|t| (after + len, t)));
         }
         if let Some((index, after)) = rest.strip_prefix("{der_").and_then(|r| r.split_once('}')).map(|(i, r)| (i, rest.len() - r.len())) {

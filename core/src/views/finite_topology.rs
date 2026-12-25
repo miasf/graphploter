@@ -176,23 +176,19 @@ impl Space {
     }
 }
 
-/// `base` を含むいちばん小さい位相: 有限個の共通部分を取ってから、和集合を取る。[`OPENS`] 個を超えれば None
-fn generated(base: &[u64], whole: u64) -> Option<Vec<u64>> {
-    let close = |start: Vec<u64>, op: fn(u64, u64) -> u64| -> Option<Vec<u64>> {
-        let first: std::collections::BTreeSet<u64> = start.into_iter().collect();
-        let mut seen = first.clone();
-        // 1 つずつ足していけば、どの有限個の組の答えも出る
-        for b in first {
-            let now: Vec<u64> = seen.iter().map(|a| op(*a, b)).collect();
-            seen.extend(now);
-            if seen.len() > OPENS {
-                return None;
-            }
+/// `base` を含むいちばん小さい位相: 点ごとに、その点の入る集合を全部重ねたもの（最小の開近傍）を作り、その和集合を全部並べる。
+/// 有限個の点なら、開集合はどれも最小の開近傍の和。[`OPENS`] 個を超えれば None
+pub(crate) fn generated(base: &[u64], whole: u64) -> Option<Vec<u64>> {
+    let mut seen = std::collections::BTreeSet::from([0u64]);
+    for k in (0..64).filter(|k| whole >> k & 1 == 1) {
+        let near = base.iter().filter(|b| *b >> k & 1 == 1).fold(whole, |a, b| a & b);
+        let now: Vec<u64> = seen.iter().map(|a| a | near).collect();
+        seen.extend(now);
+        if seen.len() > OPENS {
+            return None;
         }
-        Some(seen.into_iter().collect())
-    };
-    let meets = close(base.iter().copied().chain([whole]).collect(), |a, b| a & b)?;
-    let mut all = close(meets.into_iter().chain([0]).collect(), |a, b| a | b)?;
+    }
+    let mut all: Vec<u64> = seen.into_iter().collect();
     all.sort_unstable_by_key(|c| (c.count_ones(), *c));
     Some(all)
 }

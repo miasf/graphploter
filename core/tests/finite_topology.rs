@@ -263,6 +263,16 @@ fn neighborhoods_and_the_order() {
     assert!(p.notes.join("").contains("1 ≤ 2、1 ≤ 3、2 ≤ 3"), "{:?}", p.notes);
 }
 
+/// 開集合が多い空間と、多すぎて断る空間
+#[test]
+fn large_spaces() {
+    let s = new().def("X=(⦃1,2,3,4,5,6,7,8,9,10⦄)").def("D={cal_P} (X)");
+    says(&s, "(X,D)", &["位相空間", "点 10 個・開集合 1024 個"]);
+    says(&s, "@relcl(D) (⦃3,4⦄)", &["2 個: 3, 4"]);
+    says(&s, "@relcl( {top_X} (⦃⦃1⦄⦄) ) (⦃1⦄)", &["10 個"]);
+    refuses(&new().def("X=⦃k∣(k∈ℤ)∧(1<=k<=13)⦄"), "(X,{cal_P} (X))", &["計算が大きすぎます"]);
+}
+
 /// 性質と、定義のまま書いた行
 #[test]
 fn separation_and_connectedness() {
