@@ -66,6 +66,8 @@
   import PaletteStrip from './PaletteStrip.svelte'
   import { tilingLook } from './tilingMaterial'
   import { complexEvalSource, hasNonReal } from './complexEval'
+  import ComplexStrip from './ComplexStrip.svelte'
+  import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
   import { hintLines } from './convergenceText'
@@ -174,6 +176,13 @@
     onComplexEval?: (on: boolean) => void
     /** z を複素数 x + iy として読むか（文書 6 の Z6） */
     onComplexZ?: (on: boolean) => void
+    /** 行の「ℂ」（complexRow.ts） */
+    onComplexRow?: (on: boolean) => void
+    onComplexView?: (view: ComplexView) => void
+    /** 一覧に z ∈ ℂ の行がある */
+    complexHint?: boolean
+    /** 複素数の行で押した点の値 */
+    complexReadout?: string
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: FieldOptions) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
@@ -513,6 +522,10 @@
     onBoolean,
     onComplexEval,
     onComplexZ,
+    onComplexRow,
+    onComplexView,
+    complexHint = false,
+    complexReadout = '',
     onField,
     odeFields,
     onOdeInit,
@@ -1053,6 +1066,8 @@
   const complexZApplies = $derived(!item.param && !item.boolean && !isBooleanNotation(item.latex) && complexZLatex(item.latex) !== null)
   /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
   //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
+  /** 式の下に ℂ を出す行（complexRow.ts）。押したままの行は、f(z) の形でなくなっても戻せるように出しておく */
+  const complexStrip = $derived(!draft && !item.param && !item.boolean && (!!item.complexZ || (!isBooleanNotation(item.latex) && complexSourceOf(item.latex) !== null)))
   const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && hasNonReal(item.value))
   /** 描画の方法の説明: 選んだ方法で描けない理由・自動で選んだもの（計画 12 章の G7） */
   const renderNote = $derived.by(() => {
@@ -1253,14 +1268,14 @@
   // ⚙ を開いている間は、式の下の説明（計算の結果の文・誤り）の高さを縮めない。⚙ の項目を変えると文がすぐ短くなり
   // （FTLE を外すと 3 行）、下の ⚙ の欄が上へずれて、続けて押した指が別の項目に当たった。計算の後で伸びるときも、
   // 前の高さまでは場所が残っているので、ずれない。⚙ を閉じたとき・式を書き換えたときに戻す
-  // 「点｜区間」を選べる行も同じ（式を書き換えるまで縮めない）
+  // 「点｜区間」を選べる行・複素数の行（ℂ を出す行）も同じ（式を書き換えるまで縮めない）
   let statusEl = $state<HTMLElement>()
   let statusMin = $state(0)
   $effect(() => {
     const el = statusEl
     void item.latex
     statusMin = 0
-    if (!el || !(item.showSettings || pairRow)) return
+    if (!el || !(item.showSettings || pairRow || complexStrip)) return
     const ro = new ResizeObserver(() => {
       const h = el.getBoundingClientRect().height
       if (h > statusMin) statusMin = h
@@ -1891,6 +1906,9 @@
       {#if parts && !item.vertical && !spaceRow}
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
+    {/if}
+    {#if complexStrip && onComplexRow && onComplexView}
+      <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
     {#if !item.error && item.limit}
       {@const result = item.limit}
@@ -2912,7 +2930,7 @@
       <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
-    <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
+    <div class="status" class:two-lines={complexStrip} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {#each missingButtons as b (b.label)}
@@ -5389,6 +5407,10 @@
     overflow-x: auto;
     padding: 4px 0;
     font-size: 19px;
+  }
+  /* ℂ を出す行: 押す前の誤りの文（2 行）と、押した後の説明（1 行）で高さを変えない */
+  .status.two-lines {
+    min-height: 40px;
   }
   .error,
   .info {

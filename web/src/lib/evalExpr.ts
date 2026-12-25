@@ -357,6 +357,31 @@ export function imagePoints(v: Pick<PickView, 'source' | 'defs' | 'params'>, poi
 }
 
 /**
+ * 複素数の行（complexRow.ts の map の文 `f(z)=…`・`z↦f(z)`）の、点ごとの値。値の無い点（極など）は null。
+ * 計算の準備待ちなら null（準備ができたら onReady を呼ぶ）
+ */
+export function planeValues(
+  v: Pick<PickView, 'source' | 'defs' | 'params'>,
+  points: readonly (readonly [number, number])[],
+  onReady: () => void,
+): { ok: ([number, number] | null)[] } | { error: string } | null {
+  if (!ready(onReady)) return null
+  if (points.length === 0) return { ok: [] }
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
+    const answer = view_ask('imagepane', `points;${points.map((p) => p.join(',')).join(',')}`, v.source, Object.keys(v.params).join(','), values)
+    try {
+      return { ok: (JSON.parse(answer.head()) as { ok: (number[] | null)[] }).ok.map((p) => p && [p[0], p[1]]) }
+    } finally {
+      answer.free()
+    }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/**
  * 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]（names は表示中の 3 つの座標の計算エンジンの名前。
  * 設定の軸の順）。書いた文字は LaTeX（\sqrt{3} など）でも、そのままの文字（sqrt(3)）でもよい。
  * 結果: 係数 / 誤りの説明 / WASM の準備待ち（null）
