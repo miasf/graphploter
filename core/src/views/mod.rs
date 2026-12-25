@@ -1003,7 +1003,7 @@ impl Claims {
 fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
     // m_A(B) = O は、最小多項式に行列を入れた等式（文書 37 の LN4）
     // d(W_t³) = 3W_t² dW_t + … は、関数 d の定義でなく、微分の等式（文書 41 の CG5）
-    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) {
+    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) || unbounded::owns(line, known.params, known.lines) {
         return None;
     }
     CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))

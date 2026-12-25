@@ -28,6 +28,12 @@ export function unboundedRow(latex: string, convert: (latex: string) => string):
     if (!row) return null
     return `${sequence(row[1], convert)}${row[2] === 'in' ? '∈' : '∉'} ${text}`
   }
+  // 全部の座標が同じ写像 f(x)=(x,x,\\dots)
+  const same = /^\s*([a-zA-Z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=\s*(?:\\left)?\((.*),\s*\\(?:dots|ldots|cdots)\s*(?:\\right)?\)\s*$/s.exec(latex)
+  if (same) {
+    const items = same[3].split(',').map((t) => t.trim())
+    if (items.length > 1 && items.every((t) => t === same[2])) return `${same[1]}(${same[2]})= @seqof(n) (${same[2]})`
+  }
   if (/^\s*\\exists/.test(latex)) {
     const m = new RegExp(R`^\s*\\exists\s*([a-zA-Z]|\\[a-z]+)\s*(?::|\\colon(?![A-Za-z]))(.*?)\\(to|rightarrow|longrightarrow|hookrightarrow|rightarrowtail|twoheadrightarrow|xrightarrow)(?![A-Za-z])(.*)$`, 's').exec(latex)
     if (!m) return null

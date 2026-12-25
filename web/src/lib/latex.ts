@@ -2726,6 +2726,22 @@ class Converter {
         this.out = `${this.out.slice(0, -' @grad '.length)} @bdiff(${sub.trim()}) `
         return
       }
+      // 番号で並べた列 (\frac1n)_{n\in\mathbb N}（文書 42 の ST9）→ @seqof(n) (…)
+      const listed = /^([a-z])∈ℕ$/.exec(sub.replace(/\s+/g, ''))
+      if (listed && /\)\s*$/.test(this.out)) {
+        const text = this.out.trimEnd()
+        let from = text.length - 1
+        for (let depth = 0; from >= 0; from--) {
+          depth += ')]⦄⟧}'.includes(text[from]) ? 1 : '([⦃⟦{'.includes(text[from]) ? -1 : 0
+          if (depth === 0) break
+        }
+        if (from >= 0) {
+          // 番号の入った一般項は、丸括弧で囲った数列 (a_n) と同じ
+          const used = new RegExp(`(?<![A-Za-z{\\\\])${listed[1]}(?![A-Za-z])`).test(text.slice(from))
+          this.out = used ? text : `${text.slice(0, from)} @seqof(${listed[1]}) ${text.slice(from)}`
+          return
+        }
+      }
       // p 進の整数・数 \mathbb Z_p・\mathbb Q_p（文書 42 の ST9）
       const adic = /\s*([ℤℚ])\s*$/.exec(this.out)
       if (adic && /^(?:\d+|[a-z])$/.test(sub.trim())) {
@@ -10356,10 +10372,10 @@ function setEqualityRow(text: string): string {
   // 集合の像 f(\{-1,1\})・f(A\cap B) の辺も集合
   const image = (s: string) => {
     const call = /^(?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?\s*\((.*)\)$/s.exec(s)
-    return call !== null && /[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1]))
+    return call !== null && (/[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
   }
   // ⋃・⋂ の辺も集合（文書 42 の D2・ST9）
-  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@big(?:cup|cap)\(/.test(outsideText(s)) || image(s)
+  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@(?:big(?:cup|cap)|prod(?:sets?)?)\(/.test(outsideText(s)) || image(s)
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
   const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])

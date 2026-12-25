@@ -89,6 +89,8 @@ pub mod solve;
 mod region;
 pub mod implicit;
 mod implicit_maps;
+mod cardinals;
+mod ordinals;
 mod padic;
 pub mod parser;
 pub mod ellipsis;

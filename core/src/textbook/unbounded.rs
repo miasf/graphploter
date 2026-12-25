@@ -44,7 +44,36 @@ fn replaced(text: &str, name: &str, to: &str) -> Option<String> {
     hit.then_some(out)
 }
 
-pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+/// 並べた集合のある順序数の行 $\omega=\{0,1,2,\dots\}$・$\sup\{\omega,\omega^2,\dots\}$ を、終わりの無い列挙の段より先に取り分ける
+pub(super) fn ordinals(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    if !line.contains("{omega}") || !line.contains('⦃') {
+        return Ok(None);
+    }
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    Ok(crate::views::unbounded::ordinals::ours(line, sheet.params, &lines).then(|| crate::views::unbounded::ordinals::wrapped(line)))
+}
+
+/// 全部の座標が同じ写像 $f(x)=(x,x,\dots)$ の逆像 $f^{-1}(\prod_nX_n)$ を、$\bigcap_nX_n$ に
+fn preimage(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let k = line.find("^(-1)(")?;
+    let name = line[..k].trim();
+    let open = k + "^(-1)".len();
+    let end = open + matching(&line[open..])?;
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let ((n, from), body) = crate::views::unbounded::products::head(&line[open + 1..end], &lines)?;
+    crate::views::unbounded::products::diagonal(name, &lines)?;
+    notes.push(format!("{name}⁻¹(∏Xₙ) は、どの Xₙ にも入る x の全部 ⋂Xₙ"));
+    let out = format!("@bigcap({n}; {from}<={n}<=∞) {body}{}", line[end + 1..].trim());
+    super::depends(&out, vec![name.to_string()]);
+    Some(out)
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if line.contains("^(-1)(") && line.contains("@prod") {
+        if let Some(t) = preimage(line, sheet, notes) {
+            return Ok(Some(t));
+        }
+    }
     if !sheet.lines.iter().any(|l| l.contains("=@big") || l.contains("= @big")) {
         return Ok(None);
     }
