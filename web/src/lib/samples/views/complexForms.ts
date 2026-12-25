@@ -32,6 +32,7 @@ export const SAMPLES: ViewSamples = {
       label: '2 つの輪がくっつくと、値が跳ぶ — 1 と −1 への距離の積が c の曲線に沿った積分。c が 1 をこえると、間にあった点 a が中に入る（c を ▶）',
       flat: true,
       play: 'c',
+      integral: 1,
       view: { dims: 3, half: 3, xy: [-2.6, 2.6, -1.8, 1.8] },
       items: [
         { latex: 'c=0.7', param: 'c', options: slider(0.3, 2, 0.05) },

@@ -637,6 +637,17 @@ pub fn seam_terms(f: &Expr, var: &str, c: &Contour, params: &Params, arc: bool) 
     Some(sum)
 }
 
+/// 経路の上の積分の、丸めの誤差の目安: |f| の最大 × 経路の長さ × 10⁻¹⁵。これより小さい実部・虚部は、打ち消し合いの残り
+pub fn rounding_floor(f: &Expr, var: &str, c: &Contour, params: &Params) -> Option<f64> {
+    let traced = Traced::new(c, params)?;
+    let field = Field::new(f, var, params)?;
+    let top = traced.pieces.iter().map(|p| {
+        let zs: Vec<C> = p.points.iter().map(|(_, z)| *z).collect();
+        field.many(&zs).iter().map(|v| v.norm()).fold(0.0, f64::max)
+    });
+    Some(1e-15 * top.fold(0.0, f64::max) * traced.length).filter(|v| v.is_finite())
+}
+
 // ---- 回転数（文書 6 の Z3）----
 
 /// 回転数 $\operatorname{ind}_\gamma(a) = \frac{1}{2\pi i}\oint_\gamma \frac{dz}{z - a}$（経路が点 `a` のまわりを反時計回りに回る回数）。

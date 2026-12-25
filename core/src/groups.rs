@@ -125,8 +125,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|t| *t.borrow_mut() = Shown::default());
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
-        // 画面が群の行のために渡した宣言 H⊆G・g·x=… は、群が無ければ誰の定義でもない
-        let kept: Vec<&str> = src.lines().filter(|l| !declares(l)).collect();
+        // 画面が群の行のために渡した宣言 H⊆G・g·x=… は、群が無ければ誰の定義でもない。写像の宣言 f:X→Y は、写像の行（views/mappings.rs）も使う
+        let kept: Vec<&str> = src.lines().filter(|l| !declares(l) || !worded(l) && matches!(read::line(l), Some(Line::Map(_, _, _, None)))).collect();
         return Ok((kept.len() < src.lines().count()).then(|| kept.join("\n")));
     }
     let first: Vec<(&str, Option<Line>)> = src.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| (l, read::line(l))).collect();

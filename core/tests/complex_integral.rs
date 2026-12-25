@@ -912,3 +912,14 @@ fn plane_curves() {
     near(&len("r=2"), "", C::new(4.0 * PI, 0.0));
     assert!(message(&len("r=theta")).contains("1 周"));
 }
+
+/// 極が外にある閉じた経路では、打ち消し合いの残り（10⁻¹⁶）を値として見せずに 0。中にあれば 2πi のまま
+#[test]
+fn cancelled_parts_are_zero() {
+    for (path, inside) in [("abs(z^2-1)=1/2", "z-1"), ("abs(z)=1", "z-1/2"), ("abs(z-1)+abs(z+1)=4", "z")] {
+        let out = cval(&format!("@intset((z),{path}; {{d_z}})(1/(z-5))"), "").unwrap();
+        assert!(out.re == 0.0 && out.im == 0.0, "{path}: {out}");
+        let within = cval(&format!("@intset((z),{path}; {{d_z}})(1/({inside}))"), "").unwrap();
+        assert!((within - 2.0 * PI * i()).norm() < 1e-9 && within.re == 0.0, "{path}: {within}");
+    }
+}

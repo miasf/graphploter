@@ -178,7 +178,7 @@ z = @intset((s, t), 0 ≤ s ≤ x, 0 ≤ t ≤ y)(1)			z = f(x, y)
 @intset((r cos(t), r sin(t)), 0 ≤ r ≤ 1, 0 ≤ t ≤ 2pi)(1)	3.141592653589793	\pi	z = f(x, y)
 @intset((x,y,z),x=y=z,0<=x<=1; {d_s})(x+y+z)	2.598076211353316	\frac{3\sqrt{3}}{2}	z = f(x, y)
 @intset((x,y),x^2+y^2=1; {d_s})(x^2)	3.1415926535897847	\pi	z = f(x, y)
-@intset((x,y),1=x^2+y^2; {vec},{d_r})((-y,x))	-6.2831853071795365	-2\pi	z = f(x, y)
+@intset((x,y),1=x^2+y^2; {vec},{d_r})((-y,x))	-6.2831853071795365	-2\pi	z = f(x, y)（この書き方では時計回りです（左辺 < 右辺 の側を左に見る向き）。左辺と右辺を入れ替えると反時計回りになります）
 @int(a,0,1)(@intset((x,y),x^2+y^2=1; {d_s})(a x^2))	1.5707963267949756	\frac{\pi}{2}	z = f(x, y)
 @intset((x,y),x^2+y^2<=1; {d_x},{d_y})(1)	3.1415926535897927	\pi	z = f(x, y)
 @intset((r cos(theta), r sin(theta)),0<=r<=1,0<=theta<=2pi; {d_A})(1)	3.141592653589793	\pi	z = f(x, y)

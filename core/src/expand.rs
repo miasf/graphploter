@@ -10287,6 +10287,15 @@ impl<'a> Expander<'a> {
             }
             if let Some(v) = self.constant_value(&total) {
                 check_rounding(v, near, "経路", "z", length)?;
+                // 打ち消し合って残った丸めの誤差（10⁻¹⁶ ほど）を、値として見せない
+                let floor = crate::contour::rounding_floor(&g, zvar, c, self.params).unwrap_or(0.0);
+                let clean = |x: f64| if x.abs() <= floor { 0.0 } else { x };
+                let (raw, v) = (v, num_complex::Complex64::new(clean(v.re), clean(v.im)));
+                if v != raw {
+                    // 虚部が 0 になっても、複素数の値の行のまま（スライダーで極が外へ出たときに、絵の種類が変わらない）
+                    let im = Expr::Bin(BinOp::Mul, Box::new(Expr::Num(v.im)), Box::new(Expr::Const(crate::parser::Constant::I)));
+                    total = Expr::Bin(BinOp::Add, Box::new(Expr::Num(v.re)), Box::new(im));
+                }
                 // 図と留数定理の表の記録（文書 6 の Z4）。行の中で最初の複素積分だけ
                 if CONTOUR.with(|r| r.borrow().is_none()) {
                     if let Some(report) = self.contour_report(c, &g, zvar, arc, v, near, cont.as_ref()) {
