@@ -12,6 +12,7 @@ import { productTokens } from './productIntegral.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
+import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -229,9 +230,6 @@ const SYMBOLS: Record<string, string> = {
   // 集合の包含（文書 21 の RD14・D20。⊂ は ⊆ と同じで等しくてもよい。行の全体の主張は計算エンジンの claim::sets が確かめる）
   subset: '⊂',
   subseteq: '⊆',
-  // イデアル I ⊴ R（文書 42 の ST8）
-  trianglelefteq: '⊴',
-  unlhd: '⊴',
   subseteqq: '⊆',
   subsetneq: '⊊',
   subsetneqq: '⊊',
@@ -247,6 +245,15 @@ const SYMBOLS: Record<string, string> = {
   nsubseteq: '⊈',
   nsupset: '⊅',
   nsupseteq: '⊉',
+  // 正規部分群・イデアル I ⊴ R と、群の作用（文書 42 の ST5・ST8。core/src/groups.rs・rings.rs）
+  trianglelefteq: '⊴',
+  unlhd: '⊴',
+  triangleleft: '⊴',
+  vartriangleleft: '⊴',
+  lhd: '⊴',
+  ntrianglelefteq: '⋬',
+  ntriangleleft: '⋬',
+  curvearrowright: '↷',
   // 行列のクロネッカー積 A ⊗ B（文書 21 の RD14・D21。数どうしは計算エンジンが誤りにする）
   otimes: '⊗',
   // 微分（\frac{d}{dx} などの部品。単独では計算エンジンが読めない）とプライム
@@ -475,9 +482,11 @@ function fractionDifferentials(toks: Token[]): Token[] {
         const den = toks.slice(numEnd + 2, denEnd)
         let q = num.length
         while (q > 0 && SPACES.has(num[q - 1])) q--
-        const at = [q - 2, q - 5].find((p) => {
+        const at = [q - 2, q - 3, q - 5].find((p) => {
           if (p < 0) return false
           if (num[p] === 'd' && num[p + 1] === '\\zeta' && p + 2 === q) return true
+          // dz̄（後ろは conjugateDifferential が読む）
+          if (num[p] === 'd' && ['\\bar', '\\overline'].includes(num[p + 1]) && ['z', '{z}'].includes(num.slice(p + 2, q).join(''))) return !num.includes('\\wedge')
           const d = differentialAt(num, p)
           return d !== null && !d.vector && p + d.len + 1 === q
         })
@@ -4359,7 +4368,11 @@ class Converter {
       this.out += /^[A-Za-z]$/.test(k) ? ` {gen_${k}}(${items[0]}) ` : ` {gen}_(${k})(${items[0]}) `
       return
     }
-    if (items.length === 1) throw new LatexError('⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')
+    // 1 つの ⟨a⟩ は、生成する部分群（文書 42 の ST5。群の行が無ければ、計算エンジンが読み方を言う）
+    if (items.length === 1) {
+      this.out += ` @gen(${items[0]}) `
+      return
+    }
     // 関数の内積 ⟨f, g⟩_{L^2([0,1])}（文書 36 の RG4）→ {inneron}(f,g,[0,1])・{innerin}(f,g)・{innerin}(f,g,測度)。積分にするのは計算エンジン（textbook/quantities.rs）
     if (items.length === 2 && this.peek() === '_') {
       const from = this.i++
@@ -8345,7 +8358,7 @@ function classifyComplex(head: { sub: Token[] | null; sup: Token[] | null }, spa
       path = `${named.points.length === 2 ? '線分' : '折れ線'} ${named.points.map(plainText).join(' → ')}`
     } else if (named !== null) {
       const label = regionLabel(named.name)
-      path = `定義した経路 ${label}（${label}(t) = … の行。0 ≤ t ≤ 2π。範囲を変えるなら下の欄に {${label}(t) | 0 ≤ t ≤ 1} の形で）`
+      path = `定義した経路 ${label}（${label}(t) = … の行。範囲は、その行の後ろか別の行の 0 ≤ t ≤ 1。無ければ 0 ≤ t ≤ 2π）`
     } else {
       const name = regionNameOf(sub)
       if (name !== null) sub = tokenize((regions[name] ?? '').trim())
@@ -10583,6 +10596,11 @@ function convertLatex(latex: string): string {
   // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
   const operation = operationRow(latex)
   if (operation !== null) return operation
+  // 有限の群の間の写像の宣言（文書 42 の ST5）
+  const grouped = groupMapRow(latex, (t) => convertPiece(rawTokenize(t)))
+  if (grouped !== null) return grouped
+  const path = pathDeclaration(latex)
+  if (path !== null) return path
   const arrow = arrowRow(latex)
   if (arrow !== null) return arrow
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
@@ -10999,6 +11017,40 @@ function arrowRow(latex: string): string | null {
   const point = [...vars, ...fresh].join(',')
   const cond = values.map((v, k) => `${fresh[k]}=${joinToks(v)}`).join('\\land ')
   return `@arrow ${convertLatex(`${name}=\\left\\{\\left(${point}\\right)\\in ${side(domain)}\\times ${side(codomain)}\\mid ${cond}\\right\\}`)}`
+}
+
+/**
+ * 経路の宣言 $\gamma\colon[0,1]\to\mathbb C,\ \gamma(t)=(1+i)t$・$\gamma\colon[0,1]\to\mathbb C,\ t\mapsto(1+i)t$ → 範囲つきの関数の定義
+ * `{gamma}(t)= @cases((1+i)t,0<=t<=1)`。閉区間からの複素数の値の写像と、ギリシャ文字の名前の平面・空間の曲線だけ（ほかの形は null）
+ */
+function pathDeclaration(latex: string): string | null {
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  const greek = /^\\(?:gamma|Gamma|sigma|alpha|beta|eta|phi|varphi|psi|zeta|xi|rho|tau)$/.test(toks[0] ?? '')
+  if (!(greek || /^[A-Za-z]$/.test(toks[0] ?? '')) || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+  const sides = splitTop(toks.slice(2), (t) => MAP_ARROWS.has(t))
+  if (sides.length !== 2) return null
+  const from = sides[0].filter((t) => t !== '\\left' && t !== '\\right')
+  if (from[0] !== '[' || from[from.length - 1] !== ']') return null
+  const ends = splitTop(from.slice(1, -1), (t) => t === ',')
+  const [to] = splitTop(sides[1], (t) => t === ',')
+  const space = to.join('').replace(/\\mathbb\{?([RC])\}?/g, '$1')
+  if (ends.length !== 2 || !(space === 'C' || (greek && /^R\^\{?[23]\}?$/.test(space)))) return null
+  const rule = sides[1].slice(to.length + 1)
+  const maps = splitTop(rule, (t) => t === '\\mapsto' || t === '\\longmapsto')
+  let letter: Token | undefined
+  let body: Token[]
+  if (maps.length === 2 && maps[0].length === 1) {
+    letter = maps[0][0]
+    body = maps[1]
+  } else {
+    const plain = splitTop(rule, (t) => t === '=')
+    const left = plain[0].filter((t) => t !== '\\left' && t !== '\\right')
+    if (plain.length !== 2 || left.length !== 4 || left[0] !== toks[0] || left[1] !== '(' || left[3] !== ')') return null
+    letter = left[2]
+    body = plain[1]
+  }
+  if (!/^(?:[A-Za-z]|\\[a-z]+)$/.test(letter ?? '') || body.length === 0) return null
+  return convertLatex(`${toks[0]}\\left(${letter}\\right)=${joinToks(body)},\\ ${joinToks(ends[0])}\\le ${letter}\\le ${joinToks(ends[1])}`)
 }
 
 /**

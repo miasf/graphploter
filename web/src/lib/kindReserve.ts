@@ -51,6 +51,19 @@ export function kindGhosts(info: string | undefined, seen: boolean): string[] | 
   return LONGEST_KIND_TEXTS.map((k) => `${body} · ${k}${ms ? padCounts(ms[2]) : ''}`)
 }
 
+/**
+ * スライダーを使う群の行（文書 42 の ST5。core/src/groups.rs）の、説明の高さを取る写し。元の並び「剰余類 {1, 5, 9}（元 3 個）」・
+ * 「左 {…}、右 {…}」はスライダーで長さが変わるので、元を 24 個並べた長さにする。元の並びの無い文は undefined
+ */
+export function groupGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
+  if (!info || sliders.length === 0) return undefined
+  const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
+  const at = info.indexOf('{')
+  const truth = TRUTH_RE.test(info)
+  if (at < 0 && !truth) return undefined
+  return [`${truth ? '成り立たない（偽）。左 ' : info.slice(0, at)}{${Array(24).fill('00').join(', ')}}（元 00 個）${ms}`]
+}
+
 /** 真偽の行の説明（core/src/judge.rs の `report`） */
 const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か偽か、この方法では決められません|調べた \d+ 個の値では成り立つ)/
 

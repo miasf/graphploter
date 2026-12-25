@@ -204,14 +204,30 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // H ≤ G・G ↷ X の行があれば、同じ G = ℤ/nℤ でも群として使っている。G/H・|X/G| は、群の読みが先
+    if src.lines().chain(rows.iter().map(String::as_str)).any(crate::groups::as_group) {
+        let read = crate::groups::open(src, rows, params)?;
+        let src = read.as_deref().unwrap_or(src);
+        let ringed = crate::rings::open(src, rows, params)?;
+        let src = ringed.as_deref().unwrap_or(src);
+        return Ok(open_letters(src, rows, params)?.or_else(|| (read.is_some() || ringed.is_some()).then(|| src.to_string())));
+    }
     // 環・体・加群の行（文書 42 の ST8）
     if let Some(read) = crate::rings::open(src, rows, params)? {
+        return Ok(Some(open_groups(&read, rows, params)?.unwrap_or(read)));
+    }
+    open_groups(src, rows, params)
+}
+
+/// [`open`] の、環の行を開いた後: 有限の群（文書 42 の ST5）。部分群・剰余類・準同型・作用の行を、答えの番号に
+fn open_groups(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    if let Some(read) = crate::groups::open(src, rows, params)? {
         return Ok(Some(open_letters(&read, rows, params)?.unwrap_or(read)));
     }
     open_letters(src, rows, params)
 }
 
-/// [`open`] の、環の行を開いた後
+/// [`open`] の、群の行を開いた後
 fn open_letters(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
     let opened = match atoms::open(src, rows, params)? {

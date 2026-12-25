@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, pointComponents, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
+import { latexToSetText, type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, pointComponents, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 import { OLD_SAMPLE_GROUPS } from './samples.ts'
 
@@ -2354,6 +2354,14 @@ setRegions({})
   ]
   for (const [src, want] of viewCases) check(`FV0 ${src}`, latexToText(src).trim(), want)
 }
+
+// 経路の宣言は、範囲つきの関数の定義に（core/src/textbook/paths.rs）
+for (const [src, want] of [
+  [String.raw`\gamma\colon[0,1]\to\mathbb{C},\ \gamma(t)=(1+i)t`, '{gamma} (t)= @cases((1+i)t,0<=t<=1)'],
+  [String.raw`\gamma:\left[0,\pi\right]\to\mathbb{C},\ t\mapsto e^{it}`, '{gamma} (t)= @cases(e^(it),0<=t<= pi)'],
+  [String.raw`\oint_{|z|=1}\frac{d\bar{z}}{z}`, 'conj(@intset((z),abs(z)=1; {d_z})(conj(((1)/(z)))))'],
+  [String.raw`\oint_{|\zeta|=1}\frac{d\zeta}{\zeta}`, '@intset((w),abs(w)=1; {d_w})(((1)/(w)))'],
+]) check(`経路 ${src}`, latexToSetText(src).trim(), want)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

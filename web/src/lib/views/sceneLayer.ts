@@ -786,11 +786,13 @@ class SceneView {
     const color = (role: SceneRole): Rgb => (role === 'result' || role === 'warn' ? roleColor(role, 0, row, bg) : ink)
     // 表・格子の見出しの番号は、画面で重なるときに間引く
     const thin = this.cells ? evenRuns(this.scene.labels) : []
+    // 群の図（文書 42 の ST5）の札は、箱・升の真ん中に置く
+    const middle = this.scene.feature === 'groups'
     this.text.set(
       [
         ...(this.cells?.texts() ?? []),
         ...this.scene.labels.map((l, k): TextRun => ({
-          text: l.text, at: [l.at[0] - o[0], l.at[1] - o[1], l.at[2] - o[2]], dx: 8, dy: 11, align: -1, color: color(l.role), halo: true,
+          text: l.text, at: [l.at[0] - o[0], l.at[1] - o[1], l.at[2] - o[2]], ...(middle ? { dx: 0, dy: 0, align: 0 as const } : { dx: 8, dy: 11, align: -1 as const }), color: color(l.role), halo: true,
           px: l.role === 'aux' || l.role === 'faint' ? 11 : 13, thin: thin[k],
         })),
         ...(this.arrows?.tags(this.s, env) ?? []),

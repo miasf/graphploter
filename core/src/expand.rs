@@ -9600,6 +9600,10 @@ impl<'a> Expander<'a> {
         if orientation(rev, vec_mode, measure) == Some(true) {
             coefs.iter_mut().flatten().for_each(|c| *c = -*c);
         }
+        // 1 = x² + y² のように囲む側が右辺 < 左辺 の側なら、書き方の決まりで時計回りになる。黙って符号が変わらないように言う
+        if !rev && k == 1 && (vec_mode || matches!(measure, Measure::Coord(_))) && crate::implicit::encloses_positive(&manifold) {
+            add_note(CLOCKWISE_NOTE);
+        }
         // 被積分関数が変数とパラメータだけの式なら、点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点)
         if let Some(progs) = probes {
             let (mut total, mut size) = (0.0, 0.0);
@@ -10003,6 +10007,15 @@ impl<'a> Expander<'a> {
                 match self.val(vars_e) {
                     Ok(Val::Fn { arity: 1, body }) => {
                         let gamma = apply_body(&body, &[Expr::Var(contour::PATH_VAR.into())]);
+                        // 範囲の無い経路は、1 周して戻るとき（γ(t) = 2e^{it}）だけ 0 ≤ t ≤ 2π と読む。戻らないものを黙って 2π まで進めない
+                        let at = |t: Expr| self.constant_value(&apply_body(&body, &[t]));
+                        let turn = crate::diff::mul(Expr::Num(2.0), Expr::Const(crate::parser::Constant::Pi));
+                        if let (Some(a), Some(b)) = (at(Expr::Num(0.0)), at(turn)) {
+                            if (a - b).norm() > 1e-9 * (1.0 + a.norm() + b.norm()) {
+                                return Err(format!("経路 {shown} の範囲が決まっていません。{shown}(t) = … の後ろに「, 0 ≤ t ≤ 1」のように続けるか、「0 ≤ t ≤ 1」の行を足してください"));
+                            }
+                            add_note(&format!("経路 {shown} の範囲は、書いていないので 0 ≤ t ≤ 2π"));
+                        }
                         let c = contour::Contour {
                             pieces: vec![contour::piece(gamma, Expr::Num(0.0), crate::diff::mul(Expr::Num(2.0), Expr::Const(crate::parser::Constant::Pi)))?],
                             shape: Shape::Named(name.clone()),
@@ -13385,6 +13398,9 @@ enum Measure {
     /// 曲面の上の dx dy: 法線 r_u × r_v の i 番目の成分（false なら向きが逆）
     Form(usize, bool),
 }
+
+/// 等式の左辺と右辺の書き方で、囲む側を右に見て回るときの説明
+const CLOCKWISE_NOTE: &str = "この書き方では時計回りです（左辺 < 右辺 の側を左に見る向き）。左辺と右辺を入れ替えると反時計回りになります";
 
 /// 範囲の向きを逆にする印 `; {rev}`（文書 11 の BD6）の扱い。印が無ければ None。向きのある積分（F · dr・F · dS・曲線の上の dx・
 /// 曲面の上の dx dy）なら Some(true)（値を −1 倍する）。向きの無い積分（ds・dS・dA・dV・媒介変数の d）なら、値はそのままで

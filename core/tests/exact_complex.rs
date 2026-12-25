@@ -116,7 +116,7 @@ fn real_quartic_denest() {
 fn traced_contours() {
     // 円でない閉じた経路: 楕円・レムニスケート・角のある輪・鎖の 1 つ
     assert_eq!(found("@intset((z),abs(z-1)+abs(z+1)=4; {d_z})(1/z)"), r"2\pi i");
-    assert_eq!(found("@intset((z),abs(z-1)+abs(z+1)=4; {d_z})(e^z/(z-1))"), r"2e\pi i");
+    assert_eq!(found("@intset((z),abs(z-1)+abs(z+1)=4; {d_z})(e^z/(z-1))"), r"2\pi ei");
     assert_eq!(found("@intset((z),abs(z^2-1)=2; {d_z})(1/(z-2))"), "0");
     assert_eq!(found("@intset((z),abs(z^2-1)=1/2; {d_z})(1/(z^2-1))"), "0");
     assert_eq!(found("@intset((z),abs(z^2-1)=1/2; {d_z})(2z/(z^2-1))"), r"4\pi i");

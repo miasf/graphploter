@@ -920,11 +920,23 @@ pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
 pub fn curve_nodes(m: &Manifold, probe: Probe) -> Result<Vec<Node>, String> {
     if m.p == 2 && m.eqs.len() == 1 {
         let level = crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() };
-        if let Ok(paths) = crate::level_curve::trace(&level) {
+        if let Ok(paths) = crate::level_curve::trace_raw(&level) {
             return Ok(path_nodes(&paths, probe));
         }
     }
     nodes_for(m, Some(probe).filter(|_| m.p == m.eqs.len() + 1))
+}
+
+/// 平面の曲線が囲む側が F > 0 の側か（1 = x² + y² のように、遠くがどこも F < 0。[`curve_nodes`] の向きは時計回りになる）
+pub fn encloses_positive(m: &Manifold) -> bool {
+    if m.p != 2 || m.eqs.len() != 1 {
+        return false;
+    }
+    let ring: Vec<(f64, f64)> = (0..256).map(|k| (1e5 * (0.0245 * (k as f64 + 0.31)).cos(), 1e5 * (0.0245 * (k as f64 + 0.31)).sin())).collect();
+    let (x, y): (Vec<f64>, Vec<f64>) = ring.into_iter().unzip();
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); x.len()];
+    m.eqs[0].eval_batch(&[&x, &y], &mut out);
+    out.iter().all(|v| crate::eval::as_real(*v) < 0.0)
 }
 
 fn nodes_for(m: &Manifold, probe: Option<Probe>) -> Result<Vec<Node>, String> {

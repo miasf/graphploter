@@ -13,7 +13,7 @@
 | ST2 添字の付いた集合の族 | 済み（2026-12-25。5 章） | ST1 |
 | ST3 写像の宣言・写像の集まり・像と逆像 | 済み（2026-12-25。5 章） | ST1 |
 | ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、$G/H$、写像 $f:G\to G$（$a^{-1}$ と $\mathbb F_5$ は ST8 でできた） | |
-| ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
+| ST5 部分群・剰余類・置換・軌道 | できた（2026-12-25、`core/src/groups.rs`・`views/groups.rs`・`tests/finite_groups.rs`。5 章の ST5）。残り: 自分で決めた演算の群 $G=(A,\star)$ との行き来、無限の群、生成元と関係式 $\langle r,s\mid\dots\rangle$ | ST4 |
 | ST6 有限の位相 | 済み（2026-12-25、`core/src/views/finite_topology.rs`・`tests/finite_topology.rs`。記録は 5 章）。残り: 写像の表 $f(a)=1$（ST1）と宣言だけの写像 $f:X\to Y$（ST3）を受ける口 | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | 済み（2026-12-25。記録は 5 章）。残り: 写像の矢印の書き方 $q:X\to X/{\sim},\ x\mapsto[x]$、$S^1$・$D^2$ などの平面の台の点の表示 | ST4 |
 | ST8 環・体・加群 | 済み（2026-12-25。`core/src/rings.rs`・`tests/rings_*.rs`。足りない口は 5 章） | ST4 |
@@ -139,6 +139,7 @@
 **測った数**: core は 5073 + 598 個（nextest、fasttest）のうち 5668 個が通った。落ちた 3 個（`form_regions` の `a_hole_is_left_the_other_way`、`residue_sets` の `subsets_and_sizes`・`units`）と、
 web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の版でも同じ所で落ちる。サンプルの 1978 行は、`row_digest` で変更の前後に違いが無い（同じ版を 2 回流しても揺れる 33 行を除く）。
 始めに開いて 1 行 5〜50 ms（クラウドの 4 個の CPU）。4 個の点の `Top(X)` は候補 16384 個を調べる
+
 ### ST8 環・体・加群（2026-12-25）
 
 **作ったもの**
@@ -168,6 +169,7 @@ web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の
 
 **手元で見る式**: `R=\mathbb Z/12\mathbb Z` と `\{I\mid I\trianglelefteq R\}`・`R/(6)`、`\mathbb F_3[t]/(t^2+1)`（▶）、`\mathbb Z^2/\begin{pmatrix}3&1\\1&2\end{pmatrix}\mathbb Z^2`（点 v をつかむ）、`V_{\mathbb F_{29}}(x^2+1)`（▶）、
 `3+\sqrt2\text{ in }\mathbb Q(\sqrt2)`
+
 ### ST7（2026-12-25。`core/tests/quotient_classes.rs`）
 
 作ったもの:
@@ -191,3 +193,39 @@ web の 246 ファイルのうち落ちた `views.test.ts` は、始める前の
 
 足りない口: $q:X\to X/{\sim},\ x\mapsto[x]$（矢印の書き方は、変数が 1 文字か組だけ）、類の和を値にした $g([x])=[x]+[1]$（$[x+1]$ と書けば読む）、$[0,2]/{\sim}$ のように周期より長い区間、
 $\exists k>0\ x=ky$ と範囲だけを書いた ∃（前から、$k$ の範囲と式がつながって読まれる。$\exists k\,(k>0\land x=ky)$ と書く）。
+
+### ST5 部分群・剰余類・置換・軌道（2026-12-25）
+
+**作ったもの**
+
+- 群 $\mathbb Z/n\mathbb Z$・$(\mathbb Z/n\mathbb Z)^\times$・$S_n$・$A_n$・$D_n$・$Q_8$・$V_4$ と直積を、元の番号と演算表で持つ（`groups/table.rs`）。
+  文は、定義のとおりに全部の元で調べる（`groups/eval.rs`）。短い書き方（$Z(G)$・$gH$・$[G,G]$ など）は表の計算、定義の行は文の評価で、別の道。対のテストで同じ答えになることを見る
+- 群の言葉（$\le$・$\trianglelefteq$・$\langle a\rangle$・$G/H$・$[G:H]$・$\operatorname{ord}$・$\operatorname{Sub}$・$\ker$・$\operatorname{im}$・$\cong$・$\curvearrowright$ など）を使った行だけを受け持ち、
+  `@group(番号)` に替えて `views/groups.rs` が描く。$|H|$・$[G:H]$ は数の文に替えて今までの道へ。ほかの行は今までの道のまま
+- **直した誤り**: 宣言した写像 $f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z$ の $\ker f$ は $\{0,3\}$（前は $\mathbb R$ の中の $\{0\}$）
+- 写像の宣言の行は、準同型か（反例つき）・代表元の選び方によらないか・核と像・同型かを言う。代表元については、値が繰り返す長さの 1 回り
+  （法・位数・整数のべきの周期の最小公倍数）を全部調べるので、「決まる」は途中までの調べではない
+- 図: 剰余類の色分け（$\mathbb Z/n\mathbb Z$ は時計の円、ほかは横が $gH$・縦が $Hg$ の升目）、剰余類の順の演算表、包含の束、核の箱から像への矢印、軌道で色分けした多角形と塗り分けの一覧
+
+**決めたこと**
+
+- $H=\{0,4,8\}$ は整数の集合のまま。$H\le G$・$H\trianglelefteq G$・$H\subseteq G$ の行が一覧にあれば $G$ の中で計算し、そう読んだと行に書く。この行は名前 `H≤` の定義として、ほかの行へ渡す
+- 2 つの元の $\langle a,b\rangle$ は、置換・群の元か、$H=\langle a,b\rangle$・$\langle a,b\rangle\le G$ のように相手が群のとき、生成する部分群。それだけの行 $\langle4,6\rangle$ は今までどおり内積で、書き方を添える
+- $\mathbb Z/n\mathbb Z$ の並べた積 $gh$ は類の積（環の積）なので、剰余類は $g+H$ と書く。$a^{-1}$ は断る（逆元は $-a$）
+- 表を作るのは元 2000 個まで、部分群の全部は元 360 個まで。越えたら数を言って断る（$S_6$ は 720 個）。前からある $S_7$ の一覧・$\lvert S_n\rvert$ は変わらない
+- $D_n$ の $r$・$s$、$Q_8$ の $i,j,k$ は、その群が一覧に 1 つだけあり、ほかの行がその字を決めていないときだけ
+
+- $A_n$ は $n\ge3$、$D_n$ は $n\ge2$、文字の番号は $n$ だけを群と読む（$A_1$・$A_{13}$ は点や行列の成分、$D_qf$ は微分）。$A$・$D$ か、その番号つきの名前を決めた行があれば、群と読まない
+- 図はどれも同じ場所に描くので、名前を決める行（$H=\langle4\rangle$）は答えだけ。図は使う行に出す
+
+**確かめ**: core 5068 個 + ライブラリ 601 個が全部通過。前からあるサンプルの行の図と文は変わらない（`row_digest`。時間で変わる行を除く）。
+Chrome で 4 つのサンプルのスライダーを動かし、スライダーと図の位置は動かない（正規の部分群のサンプルだけ、下の 1 行の高さが 2 画素変わる）
+
+**足りない口・残り**
+
+- 自分で決めた演算の群 $G=(A,\star)$（文書 31・43）の行は、今までの $\langle a\rangle_G$・$\operatorname{ord}_G$ のまま。2 つの道をつなぐのは、まだ
+- 図の束の節・表の行を押して剰余類の色分けに移る操作（4 章）は、まだ。▶ とスライダーで動かす
+- $\mathbb Z\to\mathbb Z/n\mathbb Z$ のような無限の群からの写像、生成元と関係式、自己同型群 $\operatorname{Aut}(G)$ は読めない
+
+**手元で見る式**: $G=\mathbb Z/12\mathbb Z$・$H=\langle4\rangle$・$a+H$／$G=S_3$・$H=\{e,(1\ 2)\}$・$H\trianglelefteq G$／$\operatorname{Sub}(D_4)$／
+$G=D_4$・$X=\{0,1\}^4$・$G\curvearrowright X$・$\lvert X/G\rvert$

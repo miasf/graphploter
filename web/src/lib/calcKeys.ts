@@ -336,6 +336,16 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
         key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
         key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
+        // 有限の群（文書 42 の ST5）
+        {
+          ...key('⟨a⟩', '\\left\\langle#?\\right\\rangle', '群の元 a が生成する部分群（G = ℤ/12ℤ の行の下か、置換 ⟨(1 2), (1 2 3)⟩。長押しで、2 つの元・位数 ord(a)・部分群の全部 Sub(G)・群 A_n・D_n・Q_8）'),
+          variants: ['\\left\\langle#?,#?\\right\\rangle', '\\operatorname{ord}\\left(#?\\right)', '\\operatorname{Sub}\\left(#?\\right)', 'A_{#?}', 'D_{#?}', 'Q_8'],
+        },
+        { ...key('H⊴G', '\\trianglelefteq', '正規部分群 H ⊴ G（どの g でも gHg⁻¹ = H か。長押しで、部分群 H ≤ G・正規でない・共役 gHg⁻¹・同型 ≅）'), variants: ['\\le', '\\ntrianglelefteq', '#?H#?^{-1}', '\\cong'] },
+        { ...key('G/H', 'G/H', '剰余類 gH の全部 G/H（長押しで、個数 [G:H]・1 つの剰余類 a + H・{gH | g ∈ G}・右の {Hg | g ∈ G}）'), variants: ['\\left[G:H\\right]', '#?+H', '\\left\\{gH\\mid g\\in G\\right\\}', '\\left\\{Hg\\mid g\\in G\\right\\}'] },
+        { ...key('ker f', '\\ker f', '準同型 f の核（長押しで、像 im f・有限の群の間の写像の宣言 f: ℤ/nℤ → ℤ/mℤ。決め方 f(x) = … は別の行に）'), variants: ['\\operatorname{im}f', 'f\\colon\\mathbb{Z}/#?\\mathbb{Z}\\to\\mathbb{Z}/#?\\mathbb{Z}'] },
+        { ...key('Z(G)', 'Z\\left(G\\right)', '群 G の中心（どの元とも交換する元。長押しで、中心化群 C_G(a)・正規化群 N_G(H)・交換子の群 [G, G]・共役類 Cl(a)）'), variants: ['C_G\\left(#?\\right)', 'N_G\\left(#?\\right)', '\\left[G,G\\right]', '\\operatorname{Cl}\\left(#?\\right)'] },
+        { ...key('G↷X', '\\curvearrowright', '群 G が集合 X に作用する宣言 G ↷ X（決め方 g·x = … は別の行に。長押しで、軌道 G·x・固定群 G_x・動かない点 X^g・軌道の全部 X/G）'), variants: ['G\\cdot#?', '\\operatorname{Stab}\\left(#?\\right)', 'X^{#?}', 'X/G'] },
       ],
     ],
   },

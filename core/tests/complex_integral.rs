@@ -898,7 +898,10 @@ fn plane_curves() {
     near(&area("abs(x)+abs(y)=1"), "", C::new(2.0, 0.0));
     near(&len("abs(x)+abs(y)=1"), "", C::new(4.0 * 2f64.sqrt(), 0.0));
     near(&area("max(abs(x),abs(y))=1"), "", C::new(4.0, 0.0));
-    near(&area("4=x^2+y^2"), "", C::new(4.0 * PI, 0.0));
+    // 実の線積分の向きは「左辺 < 右辺 の側を左に」（厳密値・矢印と同じ決まり）。時計回りになる書き方は、そう言う
+    near(&area("4=x^2+y^2"), "", C::new(-4.0 * PI, 0.0));
+    assert!(note_of(&area("4=x^2+y^2")).contains("時計回り"));
+    assert!(!note_of(&area("x^2+y^2=4")).contains("時計回り"));
     near(&area("x^2+y^2=4"), "", C::new(4.0 * PI, 0.0));
     near(&area("(x^2+y^2)^2=x^2-y^2"), "", C::new(1.0, 0.0));
     // 極座標の等式: カージオイドの長さ 8・面積 3π/2

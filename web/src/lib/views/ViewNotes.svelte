@@ -53,7 +53,7 @@
 
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : (scene?.feature === 'subspaces' && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {

@@ -50,15 +50,8 @@ check(raw`\langle a,b\rangle`, clean(latexToText(raw`\langle a,b\rangle`)))
 check(raw`e^x`, 'e^(x)')
 check(raw`P=(1,2)`, 'P=(1,2)')
 check(raw`P=(A,B)`, 'P=(A,B)')
-for (const bad of [raw`\langle a\rangle`]) {
-  let thrown = false
-  try {
-    latexToText(bad)
-  } catch {
-    thrown = true
-  }
-  same(`${bad} は誤り`, thrown, true)
-}
+// 1 つだけの ⟨a⟩ は、生成する部分群（文書 42 の ST5。群の行が無ければ、計算エンジンが読み方を言う）
+check(raw`\langle a\rangle`, '@gen(a)')
 // 行の名前（この行を直したら、使う行を計算し直す）
 for (const [latex, name] of [[raw`G=(\mathbb Z/6\mathbb Z,+)`, 'G'], [raw`X=(\mathbb R^2,d)`, 'X'], [raw`P=(\{1,2\},\sim)`, 'P'], [raw`T=(\{1\},O)`, 'T']]) {
   same(`${latex} の名前`, viewDefinitionName(latexToText(latex)), name)
