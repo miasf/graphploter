@@ -1926,6 +1926,8 @@ fn has_vector_or_matrix(e: &Expr) -> bool {
         Expr::Bin(_, a, b) => has_vector_or_matrix(a) || has_vector_or_matrix(b),
         // 交点 `Q = @meet(x^2 + y^2 = 1, y = t)` は点（引数に組が無くても。文書 6 の L7）
         Expr::Op { op, .. } if op == "meet" => true,
+        // 対角行列 `A = {diag}(1, −1)` は、中に行列の括弧が無くても行列
+        Expr::Op { op, .. } if op == "diag" => true,
         Expr::Call(_, args) | Expr::Op { args, .. } => args.iter().any(has_vector_or_matrix),
         _ => false,
     }

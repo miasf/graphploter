@@ -383,5 +383,5 @@ fn picture(row: &Row, s: &mut Scene, p: &Product) {
             texts: each.iter().map(|f| format!("座標 {i} と {} の影", f.0)).collect(),
         });
     }
-    s.note(format!("図は、座標 {i} と {j} の影と、初めの {bars} 個の座標の棒だけです。残りの座標は、この先に限りなくあります"));
+    s.note(format!("図は、座標 {i} ともう 1 つの座標の影と、初めの {bars} 個の座標の棒だけです。残りの座標は、この先に限りなくあります"));
 }

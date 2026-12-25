@@ -357,3 +357,19 @@ fn functions_defined_by_a_derivative() {
     ];
     truths(&rows.iter().map(|(a, b)| (a.as_str(), *b)).collect::<Vec<_>>());
 }
+
+/// 対角行列 `A = {diag}(1, −1)` は、行列の括弧が無くても行列の定義（前は A を使う行がどれも「A はここでは使えません」だった）
+#[test]
+fn diagonal_matrices_are_definitions() {
+    for (def, row, want) in [
+        ("A={diag}(1,-1)", "A^(2)=I", true),
+        ("A={diag}(1,-1)", "A=I", false),
+        ("A={diag}(1,-1)", "A^(T)=A", true),
+        ("A=2{diag}(1,-1)", "A^(2)=4I", true),
+        ("A={diag}(1,-1)", "A⟦1;2⟧=⟦1;-2⟧", true),
+        ("A={diag}(1,-1)", "A⟦1;2⟧=⟦1;2⟧", false),
+    ] {
+        let kind = sets::Sets::new().set("line=true").def(def).read(row).unwrap_or_else(|e| panic!("{def} の下の {row}: {e}"));
+        assert!(kind.contains(if want { "（真）" } else { "（偽）" }), "{def} の下の {row}: {kind}");
+    }
+}

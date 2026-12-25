@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'k=1', param: 'k', options: slider(1, 3, 1) },
         { latex: R`X=\left\{a,b,c\right\}`, options: { visible: false } },
-        { latex: R`Y=\left\{1,2,3\right\}`, options: { visible: false } },
+        { latex: R`Y=\left\{1,2,3\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`f\left(a\right)=k`, options: { visible: false } },
         { latex: R`f\left(b\right)=2`, options: { visible: false } },
         { latex: R`f\left(c\right)=3`, options: { visible: false } },
