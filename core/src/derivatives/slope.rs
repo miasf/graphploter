@@ -17,7 +17,8 @@ fn point(line: &str) -> Option<(String, String, String)> {
     }
     let s = Scan::new(line)?;
     match s.tok(0)? {
-        Tok::Var(f) if s.tok(1) == Some(&Tok::Prime) && s.tok(2) == Some(&Tok::LParen) => {
+        // 座標の名前（x'(1)）は、x(…) が座標との積になるので読まない（`x(t)=…` の行の関数は `generic::edges` が読む）
+        Tok::Var(f) if s.tok(1) == Some(&Tok::Prime) && s.tok(2) == Some(&Tok::LParen) && crate::equation::coord_index(f).is_none() => {
             let end = s.close(2).filter(|e| e + 1 == s.len_tokens())?;
             let args = s.arguments(2, end);
             let [a] = args.as_slice() else { return None };

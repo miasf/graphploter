@@ -42,6 +42,16 @@ fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
     (matches!(name, "x" | "y" | "z") && args.len() == 1 && free(args[0])).then_some(name)
 }
 
+/// 括弧の無い導関数 `x'`・`y''` のある行（微分方程式）か
+fn equation_of_motion(line: &str) -> bool {
+    let chars: Vec<char> = line.chars().collect();
+    (0..chars.len()).any(|k| {
+        let alone = matches!(chars[k], 'x' | 'y' | 'z') && !(k > 0 && (chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{' | '@')));
+        let after = (k + 1..chars.len()).find(|j| chars[*j] != '\'').unwrap_or(chars.len());
+        alone && after > k + 1 && chars[after..].iter().find(|c| **c != ' ') != Some(&'(')
+    })
+}
+
 fn is_edge_row(line: &str) -> bool {
     head(line).is_some_and(|(n, args, _)| n == "e" && args.len() == 2 && args[0] != args[1] && !args.contains(&"e"))
 }
@@ -61,8 +71,10 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option
             names.push(('i', n));
         }
     }
+    // 微分方程式の行 `x'=y` があれば、`x(0)=1` は初期値の条件なので、定義の呼び出しにしない
+    let flow = all().any(equation_of_motion);
     for n in all().filter_map(|l| signal(l, params)).filter_map(|n| n.chars().next()) {
-        let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || head(l).is_some() && signal(l, params).is_none()) && calls(l, &[(n, 1)]) != l;
+        let used = |l: &str| (l.contains(['∧', '∨', '⊕', '¬']) || !flow || head(l).is_some()) && signal(l, params).is_none() && calls(l, &[(n, 1)]) != l;
         if !names.contains(&(n, 1)) && all().any(used) {
             names.push((n, 1));
         }
@@ -125,7 +137,8 @@ fn calls(line: &str, names: &[(char, usize)]) -> String {
     for (k, c) in chars.iter().enumerate() {
         let count = names.iter().find(|n| n.0 == *c).map(|n| n.1);
         let alone = count.is_some() && !(k > 0 && (chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{' | '@')));
-        let open = (k + 1..chars.len()).find(|j| chars[*j] != ' ').filter(|j| chars[*j] == '(');
+        // 導関数 x'(t) も、同じ名前の呼び出し
+        let open = (k + 1..chars.len()).find(|j| !matches!(chars[*j], ' ' | '\'')).filter(|j| chars[*j] == '(');
         let fits = |open: usize| {
             let end = crate::views::matching(&chars, open)?;
             let inner: String = chars[open + 1..end].iter().collect();

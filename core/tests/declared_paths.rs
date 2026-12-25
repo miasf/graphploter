@@ -117,3 +117,27 @@ fn exact_values_along_paths() {
         assert_eq!(exact(defs, row), want, "{defs} の下の {row}");
     }
 }
+
+/// 座標の名前で決めた曲線 x(t)・z(t) も、積分・微分係数・値の中で使える（前は微分方程式か、座標との積に読んでいた）
+#[test]
+fn curves_named_by_coordinates() {
+    let near = |rows: &str, want: [f64; 2]| {
+        let mut parts: Vec<&str> = rows.split(" ; ").collect();
+        let row = parts.pop().unwrap();
+        let ctx = parts.iter().fold(sets::Sets::new().set("line=true"), |c, d| c.def(d));
+        ctx.read(row).unwrap_or_else(|e| panic!("{rows}: {e}"));
+        let v = ctx.mesh(row).values();
+        assert!((v[5] - want[0]).abs() < 1e-9 && (v[6] - want[1]).abs() < 1e-9, "{rows}: {:?}", &v[5..7]);
+    };
+    let tau = std::f64::consts::TAU;
+    let circle = "x(t)=cos(t) ; y(t)=sin(t)";
+    near(&format!("{circle} ; @int(t,0,2 pi)(sqrt(x'(t)^(2)+y'(t)^(2)))"), [tau, 0.0]);
+    near(&format!("{circle} ; @int(t,0,2 pi)(x(t)y'(t))"), [tau / 2.0, 0.0]);
+    near(&format!("{circle} ; x(0)"), [1.0, 0.0]);
+    near(&format!("{circle} ; x'(pi/2)"), [-1.0, 0.0]);
+    near("z(t)=e^(i t) ; @int(t,0,pi)((z'(t))/(z(t)))", [0.0, tau / 2.0]);
+    // 行が無ければ、x'(3) は値にならない（前は 6 と答えていた）。微分方程式の初期値は、今までどおり
+    let empty = sets::Sets::new().set("line=true");
+    assert!(empty.read("x'(3)").is_err());
+    assert!(sets::Sets::new().set("line=true").def("x(t)=cos(t)").def("x'=y").read("x'=y").is_ok());
+}

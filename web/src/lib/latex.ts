@@ -10534,6 +10534,11 @@ function functionNotation(text: string): string {
   const head = /^\s*([xyz])\s*\(\s*([xyz](?:\s*,\s*[xyz])?)\s*\)\s*=(?!=)(.*)$/s.exec(text)
   const bare = (e: string, n: string) => e.replace(/\{\w+\}|@?[A-Za-z]{2,}(?=\s*\()|[A-Za-z]_\(?\w+/g, ' ').includes(n)
   if (head && !head[2].includes(head[1]) && !/[<>≤≥≠⦃]/.test(head[3]) && !(splitOutside(head[3], (c) => c === ',' || c === '=')?.[1]) && !bare(head[3], head[1])) return `${head[1]}=${head[3].trim()}`
+  // 曲線の成分の並び x(t)=cos t, y(t)=sin t は、x=cos t, y=sin t と同じ
+  const curve = splitOutside(text, (c) => c === ',')?.map((p) => /^\s*([xyz])\s*\(\s*t\s*\)\s*=([^=<>≤≥≠]+)$/.exec(p))
+  if (curve && curve.length > 1 && curve.every((m) => m !== null && !/[xyz]'*\s*\(\s*t\s*\)/.test(m[2]))) return curve.map((m) => `${m![1]}=${m![2].trim()}`).join(', ')
+  // 等式でない式と、t の積分の中の x'(t) は、微分方程式ではない（x(t)=… の行の関数。書いたまま渡す）
+  if (/@int\(t,/.test(text) || !splitOutside(text, (c) => c === '=')?.[1]) return text
   // 時刻の微分方程式の x(t)・y'(t)
   if (/[xyz]'+\s*\(\s*t\s*\)|@diff\(t\)\s*[xyz]\b/.test(text)) return text.replace(/(?<![A-Za-z_{@])([xyz])('*)\s*\(\s*t\s*\)/g, '$1$2')
   // 微分方程式の中の y(x)・y'(x)（独立変数は x）

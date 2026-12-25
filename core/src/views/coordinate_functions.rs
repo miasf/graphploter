@@ -6,8 +6,13 @@ use crate::parser::{BinOp, Expr, Tok};
 
 const NAMES: [&str; 3] = ["x", "y", "z"];
 
-/// 行 `x(r,theta)=…` の、名前・引数・右辺の文。引数は 2 つ以上で、全部違う、座標でない名前（`x(t)=…` は微分方程式の書き方なので読まない）
+/// 行 `x(r,theta)=…` の、名前・引数・右辺の文。引数は 2 つ以上で、全部違う、座標でない名前（`x(t)` の呼び出しは `generic::edges` が読む）
 fn head(line: &str) -> Option<(String, Vec<String>, &str)> {
+    parts(line).filter(|h| h.1.len() >= 2)
+}
+
+/// 引数が 1 つの行 `x(t)=…` も含めた、名前・引数・右辺の文
+fn parts(line: &str) -> Option<(String, Vec<String>, &str)> {
     let (left, right) = line.split_once('=')?;
     let toks = crate::parser::tokenize(left).ok()?;
     let mut it = toks.into_iter().map(|t| t.tok).filter(|t| *t != Tok::Eof);
@@ -28,7 +33,7 @@ fn head(line: &str) -> Option<(String, Vec<String>, &str)> {
         }
     }
     let alone = it.next().is_none() && !right.contains(['=', '<', '>', '≠', '⇔']) && !right.trim().is_empty();
-    (alone && args.len() >= 2).then_some((name, args, right))
+    alone.then_some((name, args, right))
 }
 
 /// 名前の関数の、引数と右辺の式
@@ -84,8 +89,11 @@ pub(crate) fn opened(e: &Expr) -> Option<Expr> {
 }
 
 /// 行 `x(r,theta)=…` の説明。ほかの行は None
-pub(crate) fn row(source: &str) -> Option<Result<(), String>> {
-    let (name, args, right) = head(source)?;
+pub(crate) fn row(source: &str, params: &crate::eval::Params) -> Option<Result<(), String>> {
+    let (name, args, right) = parts(source)?;
+    if args.len() == 1 && (params.contains_key(&args[0]) || matches!(args[0].as_str(), "e" | "i")) {
+        return None;
+    }
     let e = match crate::parser::parse_with(right, &crate::expand::names()) {
         Ok(e) => e,
         Err(e) => return Some(Err(e.to_string())),
@@ -94,6 +102,10 @@ pub(crate) fn row(source: &str) -> Option<Result<(), String>> {
         return None;
     }
     let shown: Vec<String> = args.iter().map(|a| crate::expand::screen_name(a)).collect();
+    if let [t] = shown.as_slice() {
+        crate::expand::set_kind(format!("{name} を {t} で決めた関数（{name}({t})・{name}′({t}) の形で使います。曲線は、成分を並べた (x({t}), y({t})) の行で描けます）"));
+        return Some(Ok(()));
+    }
     crate::expand::set_kind(format!("{name} を {} で決めた式（∂{name}/∂{} と {name}(…) で使います）", shown.join("・"), shown[0]));
     Some(Ok(()))
 }
