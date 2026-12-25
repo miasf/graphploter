@@ -3,8 +3,9 @@
 import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
-import { CALC_PAGES, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
-import { FUNCTION_SHORTCUTS } from './autoNames'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
+import { FUNCTION_SHORTCUTS } from './autoNames'
+import { placeTip, shortTip } from './keyTip.ts'
 
 // フォントは public/mathlive-fonts に置いてある（npm run fonts でコピーされる）
 // 相対パスだとスクリプトの場所が基準になってしまうので、ページの URL を基準にした絶対 URL にする
@@ -81,7 +82,7 @@ function argumentKeys(names = 'xyzt'): KeyboardRow {
     })),
     { latex: '0', tooltip: '0（長押しで小数点・π・∞）', variants: ['.', '\\pi', '\\infty'] },
     { latex: '1', tooltip: '1（長押しで 2〜9）', variants: [...'23456789'] },
-    { latex: '+', tooltip: '足し算（長押しで引き算・掛け算・分数・等号）', variants: ['-', '\\cdot', '\\frac{#@}{#?}', '='] },
+    { latex: '+', tooltip: '足し算（長押しで引き算・掛け算・分数・等号・ウェッジ積と「かつ」∧・または ∨）', variants: ['-', '\\cdot', '\\frac{#@}{#?}', '=', '\\wedge', '\\lor'] },
     { latex: ',', tooltip: 'カンマ（長押しで括弧）', variants: ['(', ')', '[', ']'] },
   ]
 }
@@ -93,6 +94,17 @@ const editKeys = (): Partial<VirtualKeyboardKeycap>[] =>
 const nextSlot: Partial<VirtualKeyboardKeycap> = {
   label: '⇥', class: 'action next-slot', command: 'moveToNextPlaceholder', tooltip: '次の空欄へ',
 }
+
+// 演算のキー。論理の記号は、同じ働きの演算の長押しに置く: かつ ∧ は積（ベクトルや形式どうしなら外積）、または ∨ と排他的論理和 ⊕ は和、
+// でない ¬ はマイナス、ならば ⇒ と同値 ⇔ は等号の仲間（2026-12-25 に利用者の希望）
+const TIMES_KEY = {
+  latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで、外積・集合の直積 ×・ウェッジ積と「かつ」∧・テンソル積 ⊗・畳み込み ∗）',
+  variants: ['\\times', '\\wedge', '\\otimes', { latex: '\\ast', label: '∗' }],
+}
+const PLUS_KEY = { latex: '+', tooltip: '足し算（長押しで、±・または ∨・排他的論理和と直和 ⊕）', variants: ['\\pm', '\\lor', '\\oplus'] }
+const MINUS_KEY = { latex: '-', tooltip: '引き算・マイナス（長押しで、でない ¬・差集合 ∖）', variants: ['\\neg', '\\setminus'] }
+const RELATIONS = ['<', '>', '\\le', '\\ge', '\\ne', '\\in', '\\Rightarrow', '\\Leftrightarrow']
+const RELATIONS_JA = '< > ≤ ≥ ≠ ∈ と、ならば ⇒・同値 ⇔'
 
 // ページ名から目次を開く。ページ送り・編集キーは目次でも同じ位置に置く。
 function pagedLayout(prefix: string, label: string, pages: { title: string; rows: KeyboardRow[]; arguments?: KeyboardRow }[]): KeyboardLayout {
@@ -132,7 +144,7 @@ const SPECIAL_LAYOUT = pagedLayout('special', '特殊', SPECIAL_PAGES.map(({ tit
   for (let r = 0; r < keys.length; r += 5) rows.push(keys.slice(r, r + 5))
   return { title, rows }
 }))
-const CALC_LAYOUT = pagedLayout('calc', '∑∫∈', CALC_PAGES)
+const CALC_LAYOUT = pagedLayout('calc', '∑∫∈', [...CALC_PAGES, ...CALC_VIEW_PAGES])
 const MATRIX_TITLES = ['雛形', '演算', 'ベクトル', '作図']
 const matrixPages = MATRIX_ROWS.map((keys, k) => {
   const split = Math.ceil(keys.length / 2)
@@ -143,6 +155,7 @@ const matrixPages = MATRIX_ROWS.map((keys, k) => {
 })
 const MATRIX_LAYOUT = pagedLayout('matrix', '行列', [
   ...matrixPages, { title: '線形代数', rows: LINEAR_KEYS, arguments: argumentKeys('ABuv') },
+  { title: '外積代数', rows: EXTERIOR_KEYS, arguments: argumentKeys('ABuv') },
   ...MATRIX_VIEW_PAGES.map((p) => ({ ...p, arguments: argumentKeys('ABuv') })),
 ])
 
@@ -192,9 +205,9 @@ const ABC_LAYOUT = (() => {
         rows[2].unshift({ label: k === 0 ? 'ABC' : 'abc', class: 'action small', command: ['switchKeyboardLayer', id(1 - k)] })
         rows[3] = [
           { latex: '(', variants: ['[', '\\{'] }, { latex: ')', variants: [']', '\\}'] },
-          { latex: ',' }, { latex: '=', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
+          { latex: ',' }, { latex: '=', variants: RELATIONS },
           { latex: '0', variants: ['.', '\\pi', '\\infty'] }, { latex: '1', variants: [...'23456789'] },
-          { latex: '+', variants: ['\\pm', '\\cdot', '\\frac{#@}{#?}'] }, { latex: '-' },
+          { latex: '+', variants: ['\\pm', '\\cdot', '\\frac{#@}{#?}', '\\wedge', '\\lor', '\\oplus'] }, MINUS_KEY,
         ]
       }
     } else {
@@ -363,25 +376,22 @@ function setupKeyTips() {
 
   /**
    * キーの上に名前を出す（画面からはみ出さないように左右を寄せる）。長押しで別の候補（MathLive の候補の欄）が出ているときは、
-   * 候補と重ならないように、候補の欄の上に出す（上に場所が無ければ、候補の欄の横）
+   * 候補に重ならない所にだけ出す: 全部の文が置けなければ短い文で、それも置けなければ出さない（keyTip.ts）
    */
   function show(key: HTMLElement, name: string) {
-    bubble.textContent = name
     bubble.hidden = false
-    const panel = variantPanel()
-    const r = (panel ?? key).getBoundingClientRect()
-    const w = bubble.offsetWidth
-    const h = bubble.offsetHeight
-    let left = Math.min(Math.max(r.left + r.width / 2 - w / 2, 4), window.innerWidth - w - 4)
-    let top = r.top - h - 6
-    if (top < 4 && panel) {
-      // 上に場所が無い: 候補の欄の右か左（広いほう）に、縦は欄の真ん中
-      const right = window.innerWidth - r.right
-      left = right >= r.left ? Math.min(r.right + 6, window.innerWidth - w - 4) : Math.max(r.left - w - 6, 4)
-      top = r.top + r.height / 2 - h / 2
+    const panel = variantPanel()?.getBoundingClientRect() ?? null
+    const view = { width: window.innerWidth, height: window.innerHeight }
+    for (const text of panel ? [name, shortTip(name)] : [name]) {
+      bubble.textContent = text
+      bubble.style.left = bubble.style.top = '0'
+      const at = placeTip(bubble.offsetWidth, bubble.offsetHeight, key.getBoundingClientRect(), panel, view)
+      if (!at) continue
+      bubble.style.left = `${at.left}px`
+      bubble.style.top = `${at.top}px`
+      return
     }
-    bubble.style.left = `${left}px`
-    bubble.style.top = `${Math.max(top, 4)}px`
+    bubble.hidden = true
   }
   const hide = () => {
     bubble.hidden = true
@@ -519,7 +529,7 @@ function variablesLayout(dims: number) {
           ] },
         { latex: ')', tooltip: '右かっこ（長押しで } ]）', variants: [{ latex: '\\}', label: '}' }, { latex: ']', label: ']' }] },
         { latex: ',', tooltip: 'カンマ（成分の区切り）' },
-        { latex: '=', tooltip: '等号。長押しで < > ≤ ≥ ≠ ∈', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
+        { latex: '=', tooltip: '等号。長押しで ' + RELATIONS_JA, variants: RELATIONS },
         { latex: '#@_{#?}', label: 'x₂', tooltip: '添字（文字の後ろに数字を打っても添字になる）' },
         { latex: '\\left[#0\\right]', label: '[ ]', tooltip: 'リスト（[−1, 1] など）' },
         { label: 'x²', latex: '#@^{2}', variants: ['#@^{#?}', '#@^{3}'] },
@@ -529,9 +539,9 @@ function variablesLayout(dims: number) {
         { latex: '1', variants: [...'23456789'] }, { latex: '2' },
         { latex: 'a', tooltip: 'パラメータ a（長押しで b・c・r・n）', variants: ['b', 'c', 'r', 'n'] }],
       [
-        { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
-        { latex: '-', tooltip: '引き算・マイナス' },
-        { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積・集合の直積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
+        PLUS_KEY,
+        MINUS_KEY,
+        TIMES_KEY,
         { label: '[return]', width: 1 }, ...editKeys(),
       ],
   ]
@@ -782,14 +792,14 @@ function numericLayout() {
       '4',
       '5',
       '6',
-      { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積・集合の直積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
+      TIMES_KEY,
     ],
     [
       { latex: '#@^{2}', label: 'x²', tooltip: '2乗（長押しで 3 乗・逆数・添字）', variants: [{ label: 'x³', insert: '#@^{3}' }, { label: 'x⁻¹', insert: '#@^{-1}' }, { label: 'x₂', insert: '#@_{#?}' }] },
       { latex: '#@^{#?}', label: 'xⁿ', tooltip: 'べき乗（長押しで階乗 !）', variants: ['!'] },
       { latex: '\\sqrt{#0}', label: '√', tooltip: '平方根（長押しで立方根 ∛・n 乗根。奇数乗根は負の数でも実数の根）', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
       { latex: '\\left|#0\\right|', label: '|x|', tooltip: '絶対値' },
-      { latex: '=', tooltip: '等号（陰関数・パラメータの定義）。長押しで < > ≤ ≥ ≠ ∈', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
+      { latex: '=', tooltip: '等号（陰関数・パラメータの定義）。長押しで ' + RELATIONS_JA, variants: RELATIONS },
       {
         latex: 'f',
         tooltip: '関数の名前 f（f(x) = … で定義する。長押しで f(x)・h・ベクトル場の名前 F（矢印・太字・黒板太字。どれも同じ名前で、f とは別））',
@@ -806,7 +816,7 @@ function numericLayout() {
       '1',
       '2',
       '3',
-      { latex: '-', tooltip: '引き算・マイナス' },
+      MINUS_KEY,
     ],
   ]
   const base = { label: '123', tooltip: '数字と記号' }
@@ -818,7 +828,7 @@ function numericLayout() {
   const [coordinates, punctuation, powers] = numberRows
   const zeroRow: KeyboardRow = [
     '0', { latex: '.', tooltip: '小数点' },
-    { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
+    PLUS_KEY,
     { label: '[return]', width: 1 },
   ]
   if (!compactNumeric.matches) {
@@ -890,8 +900,16 @@ const mathLabels = new Map(Object.entries({
   'Tₙ': 'T_n', 'eⁱᶿ': 'e^{i\\theta}', 'logₐ': '\\log_a', 'ℒ⁻¹': '\\mathcal{L}^{-1}',
   'd/dx': 'd/dx', 'dx/dt': 'dx/dt', 'd²/dx²': 'd^2/dx^2', 'dⁿ/dxⁿ': 'd^n/dx^n',
   'J_F': 'J_F', '∂(x,y)/∂(u,v)': '\\tfrac{\\partial(x,y)}{\\partial(u,v)}', '∂/∂x': '\\partial/\\partial x', '∇²': '\\nabla^2', '∇²f': '\\nabla^2 f',
+  'D½': 'D^{1/2}', 'I½': 'I^{1/2}', 'D_q': 'D_q', 'fᐃ': 'f^\\Delta', 'D₊f': 'D_+f', 'D₋f': 'D_-f', 'f′(a+0)': "f'(a{+}0)", '∂f(a)': '\\partial f(a)',
+  'n^k̲': 'n^{\\underline{k}}', '[n]_q': '[n]_q', 'δJ/δu': '\\delta J/\\delta u', '⟨Dδ,φ⟩': '\\langle D\\delta,\\varphi\\rangle', 'H′=δ': "H'=\\delta",
+  'μ(n)': '\\mu(n)', 'Λ(n)': '\\Lambda(n)', 'σₖ(n)': '\\sigma_k(n)', 'd(n)': 'd(n)', 'ω(n)': '\\omega(n)', 'Ω(n)': '\\Omega(n)', 'd∣n': 'd\\mid n',
+  'ω=': '\\omega=', 'dω': 'd\\omega', 'dx∧dy': 'dx{\\wedge}dy', 'ω_p(v)': '\\omega_p(v)', 'F*ω': 'F^{\\ast}\\omega', 'ι_X': '\\iota_X', '𝓛_X': '\\mathcal{L}_X',
+  'g=': 'g=', '⋆ω': '\\star\\omega', '⟨α,β⟩': '\\langle\\alpha,\\beta\\rangle', 'X♭': 'X^\\flat', 'ω♯': '\\omega^\\sharp', 'δω': '\\delta\\omega', 'Δ_H': '\\Delta_H',
+  '∮_∂D ω': '\\oint_{\\partial D}\\omega', '∫_D dω': '\\int_D d\\omega', '∫_{C₁−C₂}': '\\int_{C_1-C_2}', 'H¹': 'H^1', '∂f': '\\partial f', '∂̄f': '\\bar\\partial f',
+  'e₁∧e₂': 'e_1{\\wedge}e_2', '⋀vᵢ': '\\bigwedge v_i', 'Λ²T': '\\Lambda^2T', 'dim Λᵏ': '\\dim\\Lambda^k', 'eⁱ(eⱼ)': 'e^i(e_j)', '⟨v⊗v⟩': '\\langle v{\\otimes}v\\rangle', '𝔽₂ⁿ': '\\mathbb{F}_2^n',
+  'v²=g(v,v)': 'v^2=g(v,v)', '−nvn⁻¹': '-nvn^{-1}', 'RvR̃': 'Rv\\tilde R', 'Cl(V,g)': '\\operatorname{Cl}(V,g)', 'a∧b': 'a\\wedge b',
   'Δₓ': '\\Delta_x', 'δₓ': '\\delta_x', '∇ₓ': '\\nabla_x', 'f|ₓ': 'f|_x',
-  'fₓ': 'f_x', 'D₁f': 'D_1f', '(n)ᵣ': '(n)_r',
+  '𝟙_A': '\\mathbb{1}_A', 'fₓ': 'f_x', 'D₁f': 'D_1f', '(n)ᵣ': '(n)_r',
   'limₓᵧ': '\\lim_{xy}', 'limₙ': '\\lim_n', 'a⁻¹ mod m': 'a^{-1}\\bmod m',
   'f(x)=': 'f(x)=', 'f(z)=': 'f(z)=', 'f∘g': 'f\\circ g', 'f=': 'f=',
   'x ↦ Ax': 'x\\mapsto Ax', 'z ↦': 'z\\mapsto', 'a·b': 'a\\cdot b', 'a×b': 'a\\times b', 'A×B': 'A\\times B',

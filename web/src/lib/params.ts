@@ -158,6 +158,16 @@ export function systemNames(source: string): string[] {
   return names.length > 1 ? [...new Set(names)] : []
 }
 
+/**
+ * 計算エンジン用の式の、関数の定義 `f(x, y) = …`・`f_1(x, y) = …`・`{gamma}_1(t) = …` の名前（計算エンジンでは添字の _ と波括弧が消える:
+ * f_1 → f1、{gamma}_1 → gamma1）。隠した行は計算しないので、この形だけで定義と分かる必要がある（IFS の写像を隠したサンプル（文書 3 の I2）と、
+ * 隠した曲線 γ₁ を使う鎖 K = γ₁ − 2γ₂ で見つけた）
+ */
+export function functionDefinitionName(source: string): string | null {
+  const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
+  return m ? (m[1] ?? m[2]) + m[3] : null
+}
+
 export function sequenceDefinitionName(source: string): string | null {
   const relation = /[=<>]/.exec(source)
   if (relation?.[0] !== '=') return null

@@ -17,6 +17,7 @@
 | CG6 値がベクトル・行列の積分、積の積分 | 済み（2026-12-25。残りは記録の「残したもの」） | 文書 39 の WF2b |
 | CG7 図 | 済み（2026-12-25。残りは記録の「残したもの」） | CG1〜CG4 |
 | CG8 足し算でない積分 | 済み（2026-12-25。残りは記録の「残したもの」） | CG1 |
+| CG9 CG1〜CG8 の「残したもの」の続き | 済み（2026-12-25。残りは記録の「残したもの」） | CG1〜CG6・CG8 |
 
 ## 1. 目標
 
@@ -462,3 +463,64 @@ Chrome（ソフトウェアの描画）で 3 個のサンプルを幅 1300 と 3
 `f\left(x,y\right)=\left|x\right|+\left|y\right|` と `\partial f\left(0,0\right)`（3D と 2D）・`\lim_{n\to\infty}\int_0^1n^2xe^{-nx}\,dx`・`\mathbb{T}=\left\{0,1,3\right\}` と `\int_0^3t\,\Delta t`
 
 **手がかり**: ほかの機能の図に足す絵は、`SHAPES` で `Shaped::Over` を返すと、後ろの機能（`lines` など）が描かなくなる。`decorate` の形（`support.rs`・`convexity.rs`）で、描いた後に足す
+
+### CG9 「残したもの」の続き（2026-12-25）
+
+**作ったもの**（2 人の担当で引き継いだ。計算とテストは前の担当、画面の書き方での確かめ・キー・サンプル・README は後の担当）
+
+| 何 | 決め方 | ファイル |
+|---|---|---|
+| 平面の測度・くり返しの積分 $\int_B\int_Af\,d\mu(x)\,d\nu(y)$・$\mu(dx)$ | 内側の積分を、外側の文字の**式**にする（密度は積分、点の重みは代入、番号の列は和）。書いた順のまま。入れ替えの等式は両辺を別々に計算し、$\iint\lvert f\rvert$ が有限かを直積測度の側で確かめる | `views/lebesgue/iterated.rs` |
+| $\nu\not\ll\mu$・$\nu\not\perp\mu$ | 関係の行の否定に読む | `latex.ts`・`views/measure/compare.rs` |
+| 2 変数の $u$ の汎関数 | 中身を $\varepsilon$ で微分し、部分積分で $h$ の微分を外す。端の項は残ると言い、落とした等式は偽 | `derivatives/functional/plane.rs` |
+| 範囲の違う積分の和・値がベクトルの $u$ | 積分の端で区間に分け、区間ごとの式に。成分ごとに | `derivatives/functional.rs` |
+| $e^X$ の微分・$D_Hf(X)$・$D(X\mapsto X^2)$ | $\int_0^1e^{sX}He^{(1-s)X}\,ds$。書き方の違う 4 つを同じ計算へ | `derivatives/matrix.rs` |
+| 方程式の過程の等式・2 つのブラウン運動（相関も） | 差を伊藤の公式で開き、初めの値と $dW$・$dt$ の係数を集める | `views/stochastic/paths.rs` |
+| ∞ までの確率積分・$\sim N(m,v)$ | 平均と分散を式で。正規分布でないことは 4 次のモーメントで | `views/stochastic/normal.rs` |
+| 折れ目のある関数の分数階 | $f=f_0+\sum_k[x\ge c_k](f_k-f_{k-1})$ と分ける | `discrete/kinks.rs` |
+| ∞ までの $q$ 積分・$q^{\mathbb Z}$ の全体・上の端が文字のショケ積分 | 定義の和（$k\ge0$ と $k<0$）・高さの置き換え | `discrete/quantum.rs`・`scale.rs`・`measure/capacity/integral.rs` |
+| $\int_0^\infty\lvert\sin x\rvert\,dx=\infty$ | 0 以上の波を、周期ごとに波の無い積分と比べる。指数で減るものは値も | `limits_state/waves.rs` |
+
+ほかに、キーの長押し 10 個（「分割と測度」の μ(A)・∫f dμ、「乱数」の Xₖ∼、「微積」の ∫ₐᵇ・δₓ・D₁f）・サンプル 4 個と説明の文・README の節
+
+**直した誤答**
+
+- $\int_{[0,1]}xt\,d\lambda(t)$ が $\frac13$（外の $x$ を積む文字と取り違えていた）→ $\frac x2$
+- $f(x)=\lvert x-1\rvert$ の 3/2 階のカプートの微分が 0、とびのある関数の 1/2 階が 0.468 → とぶ所を言って断る
+- 厳密値の分母の、係数の後ろの和に括弧が落ちて $\frac1{21-e^{-2\pi}}$ と読める式 → $\frac1{2(1-e^{-2\pi})}$
+- $\int_{2\mathbb Z\cap[0,4]}t\,\Delta t$ の ℤ を、論理の記号と読んで条件の行にしていた
+
+**画面で確かめて見つけた不具合**（直してテストを足した）
+
+- 相関のある宣言 $(W_t,B_t)\sim\operatorname{Brown}(\rho)$ を、画面が定義の行と数えず、使う行が「W が定義されていません」になった（`viewDefinitionName`。core のテストでは出ない）。`\mathrm{Brown}` と打った形はエンジンも読まなかった
+- $\mu(A)=\int_A\dots$ の行の説明が「A の範囲（下の欄）がまだ空です」になっていた → 「渡した集合の上の積分」
+
+**計画との違い**
+
+- 2 件ずつ近い時刻にまとめてコミットしてある（指示は 1 件ごと）
+- $X_T$ と $W_T$ が関係している等式は、係数が式として 0 でないことだけでは偽と言わない（打ち消すことがある）。偽と言う 3 つの場合は `paths.rs` の頭に書いた
+
+**残したもの**
+
+- 自己相似な測度（カントール関数の増分）で、中身に別の文字が残る積分・くり返しの積分
+- 平面の測度どうしの密度・$\ll$・$\perp$ の比べ方（数直線の測度だけ）
+- $J(u)=\int(u^2+u'^2)\,dx$ のように引数を書かない汎関数の、決めた $u$ での値 $J(u)$: 前から断る（$u(x)$ と書いた $J$・積分をそのまま書いた行なら値が出る）
+- 2 変数の汎関数の等式で、範囲が長方形でも円板でもなく、中身も同じにならないもの・範囲の違う 2 重積分の和（$DJ(u)[h]$ は出る。$\frac{\delta J}{\delta u}$ は断る）。3 変数の $u(x,y,z)$
+- $e^X$ のほかの行列の関数（$\ln X$・$\sqrt X$）の微分
+- 時刻どうしの積の入った中身 $\int_0^t(t-s)\,dW_s$ の道の値、ジャンプのある過程
+- 上がったり下がったりする $f$ の、端が文字のショケ積分。端が文字の $(S)\int$
+- 折れ目の場所が 2 次までの方程式で決まらない関数（$\lvert\sin x\rvert$）の分数階、$q$ が 0.98 より大きい多項式でない $q$ 積分
+
+**確かめ方**
+
+- core は `cargo nextest run --cargo-profile fasttest -E 'binary(iterated_measure) | binary(stochastic) | binary(derivative_kinds) | binary(discrete_calculus) | binary(nonadditive) | binary(limits_state)'`（真と偽の対。短い書き方と、定義どおりに書いた行の対）、web は `npm test -- measureIncrement stochasticText`
+- Chrome（ソフトウェアの描画。幅 1400 と 390）でサンプル 4 個のスライダーを端から端まで動かし、誤り 0・ほかの行の位置が変わらないことを測った。打ち込んだ 21 行も値と真偽が出る
+  （点の行だけ高さが 4 px 変わることがあるので、いちばん後ろに置いた。値が分数になると高さが変わる行・a = 0 で極限のパネルが開く行も、サンプルの最後に置いた）
+- 手元で見る式: `\mu\left(A\right)=\int_A\left(x+y\right)\,dA` と `\mu\left(\left[0,1\right]\times\left[0,2\right]\right)`（3）・`\int_0^{\infty}e^{-t}\,dW_t\sim N\left(0,\frac12\right)`・
+  `D\left(X\mapsto X^2\right)`・`J\left(u\right)=\iint_{\left[0,1\right]\times\left[0,1\right]}\left|\nabla u\right|^2\,dA` と `\frac{\delta J}{\delta u}=-2\Delta u`・`\int_0^{\infty}\left|\sin x\right|\,dx=\infty`
+
+**確かめた結果**（クラウド）: core の全体（nextest。結合テストと単体テストを分けて）5380 個が全部通過・飛ばした 127 個。`npm run check` 誤り 0、`npm test` 234 ファイル全部通過（GitHub Actions でも core・web とも成功）。
+`row_digest` で、始める前の版とサンプル 4127 行・テストの式 7664 行を比べ、違った 169 行は、前の版どうしで流しても違う行とちょうど同じだった。
+流していないもの: `npm run test:gpu`・時間のテスト・全部のサンプルの一巡（motion-check）。
+
+始める前から落ちていた `sampleMarks.test.ts`（文書 39 の WF5 のサンプル 2 個が `samples/framed.ts` に無かった）は、自分のサンプルの分を作り直したときに一緒に直った

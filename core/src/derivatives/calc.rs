@@ -128,11 +128,17 @@ impl<'a> Calc<'a> {
     /// 向きの関数 `h` の入った積分 × 係数（係数は、$\int u$ のような h の無い積分でもよい）の和で、範囲が全部同じなら、まとめた積分の中と
     /// 動く文字。h が積分の外にあれば None
     pub fn single_integral(&self, t: &Term, h: &str) -> Option<(Term, String)> {
+        let mut all = self.integrals(t, h)?;
+        (all.len() == 1).then(|| all.remove(0)).map(|(v, w, ..)| (v, w))
+    }
+
+    /// [`Calc::single_integral`] の、範囲ごとに分けたもの（中身・動く文字・下の端・上の端）
+    pub fn integrals(&self, t: &Term, h: &str) -> Option<Vec<(Term, String, Term, Term)>> {
         let items = match commands::expand(t) {
             Term::Add(v) => v,
             t => vec![t],
         };
-        let mut found: Option<(Vec<Term>, String, Term, Term)> = None;
+        let mut found: Vec<(Vec<Term>, String, Term, Term)> = Vec::new();
         for item in items {
             // 中に向きの関数のある積分が、ちょうど 1 つ（残りは係数）
             let marks: Vec<(String, Kind)> = self.marks_in(&item).filter(|(s, _)| self.mentions(&Term::Sym(s.clone()), h)).collect();
@@ -142,13 +148,61 @@ impl<'a> Calc<'a> {
                 return None;
             }
             let body = mul(vec![c, body.clone()]);
-            match &mut found {
-                None => found = Some((vec![body], var.clone(), lo.clone(), hi.clone())),
-                Some((v, w, a, b)) if *w == *var && a == lo && b == hi => v.push(body),
-                _ => return None,
+            match found.iter_mut().find(|(_, w, a, b)| w == var && a == lo && b == hi) {
+                Some(g) => g.0.push(body),
+                None => found.push((vec![body], var.clone(), lo.clone(), hi.clone())),
             }
         }
-        found.map(|(v, w, _, _)| (add(v), w))
+        Some(found.into_iter().map(|(v, w, a, b)| (add(v), w, a, b)).collect())
+    }
+
+    /// $\int_a^b\sum_kc_kh^{(k)}\,dx$ を部分積分したときの、端の項 $\Bigl[\sum_k\sum_{j<k}(-1)^jc_k^{(j)}h^{(k-1-j)}\Bigr]_a^b$
+    pub fn boundary(&self, (inside, var, lo, hi): &(Term, String, Term, Term), h: &str) -> R<Term> {
+        let mut out = Vec::new();
+        for (k, mark) in self.slots(inside, h) {
+            let c = self.partial(inside, &mark)?;
+            for j in 0..k {
+                let at = self.fun(h, vec![(k - 1 - j) as u8], vec![Term::Sym(var.clone())]);
+                let t = mul(vec![self.diff_n(&c, var, j)?, at]);
+                let t = if j % 2 == 0 { t } else { neg(t) };
+                out.push(self.put(&t, var, hi)?);
+                out.push(neg(self.put(&t, var, lo)?));
+            }
+        }
+        Ok(self.neat(&add(out)))
+    }
+
+    /// 決まっていない関数 `name` の微分の印の、引数ごとの階数と名前
+    pub fn orders(&self, t: &Term, name: &str) -> Vec<(Vec<u8>, String)> {
+        self.marks_in(t).filter_map(|(s, k)| match k {
+            Kind::Fun { name: n, order, .. } if n == name => Some((order, s)),
+            _ => None,
+        }).collect()
+    }
+
+    /// 印の関数に簡単な式を入れて、式が 0 でない定数になる例の文
+    pub fn constant_example(&self, t: &Term) -> Option<String> {
+        for kind in 0..2 {
+            let pick = |name: &str, n: usize| simple_function(name, n, kind);
+            let now = self.tidy(&self.concrete(t, &pick).ok()?);
+            if now.is_number() && crate::exact::ball::eval(&now, 80).is_ok_and(|v| v.is_real() && v.to_f64().0.abs() > 1e-9) {
+                return Some(format!("{} のとき、中身の差がどこでも {}", self.example(t, &pick), super::show::term_text(&now)?));
+            }
+        }
+        None
+    }
+
+    /// 印の関数に入れた式の文（$u(x)=x+1$、…）
+    fn example(&self, t: &Term, pick: &dyn Fn(&str, usize) -> Term) -> String {
+        let shown: Vec<String> = self.names_used(t).into_iter().filter_map(|(name, n)| {
+            let letters: Vec<&str> = if n == 1 { vec!["x"] } else { ["x", "y", "z", "w"].into_iter().take(n).collect() };
+            let mut f = pick(&name, n);
+            for (i, l) in letters.iter().enumerate() {
+                f = plain::subst(&f, &format!("#{i}"), &Term::Sym((*l).into()));
+            }
+            Some(format!("{}({}) = {}", crate::expand::screen_name(&name), letters.join(", "), super::show::term_text(&f)?))
+        }).collect();
+        shown.join("、")
     }
 
     /// 印のまま持っていた積分を計算し、範囲の同じ積分は 1 つにまとめる（部分積分で同じ形になるように）
@@ -669,6 +723,18 @@ impl<'a> Calc<'a> {
 
     /// 式が恒等的に 0 か。0 でないときは、外れる例の文
     pub fn decide(&self, t: &Term) -> Verdict {
+        // ベクトルは成分ごとに
+        if let Some(v) = components(&self.tidy(t)) {
+            let mut open = false;
+            for c in &v {
+                match self.decide(c) {
+                    Verdict::True => {}
+                    Verdict::Unknown => open = true,
+                    no => return no,
+                }
+            }
+            return if open { Verdict::Unknown } else { Verdict::True };
+        }
         if self.zero(t) {
             return Verdict::True;
         }
@@ -681,29 +747,10 @@ impl<'a> Calc<'a> {
         }
         // 決まっていない関数に、簡単な式を入れてみる
         for kind in 0..4i64 {
-            let pick = |name: &str, n: usize| -> Term {
-                let seed = name.bytes().map(i64::from).sum::<i64>() % 3;
-                let x = |i: usize| Term::Sym(format!("#{i}"));
-                let sum = add((0..n).map(|i| mul(vec![Term::int(i as i64 + 1), x(i)])).collect());
-                let k = Term::int(1 + kind.min(1) * seed);
-                match kind {
-                    0 => add(vec![sum, Term::one()]),
-                    1 => add(vec![mul(vec![sum.clone(), sum.clone()]), sum, k]),
-                    2 => add(vec![pow(sum, Term::int(3)), Term::int(2)]),
-                    _ => pow(Term::Atom(crate::exact::term::Atom::E), sum),
-                }
-            };
+            let pick = |name: &str, n: usize| simple_function(name, n, kind);
             let Ok(now) = self.concrete(t, &pick) else { continue };
             if let Zero::Never(p, d) = vanish::decide(&now, &Assumptions::new(), &[], self.params) {
-                let shown: Vec<String> = self.names_used(t).into_iter().filter_map(|(name, n)| {
-                    let letters: Vec<&str> = if n == 1 { vec!["x"] } else { ["x", "y", "z", "w"].into_iter().take(n).collect() };
-                    let mut f = pick(&name, n);
-                    for (i, l) in letters.iter().enumerate() {
-                        f = plain::subst(&f, &format!("#{i}"), &Term::Sym((*l).into()));
-                    }
-                    Some(format!("{}({}) = {}", crate::expand::screen_name(&name), letters.join(", "), super::show::term_text(&f)?))
-                }).collect();
-                return Verdict::False(format!("{} のとき、{}左 − 右 = {}", shown.join("、"), at_text(&p), crate::critical::num_text(d)));
+                return Verdict::False(format!("{} のとき、{}左 − 右 = {}", self.example(t, &pick), at_text(&p), crate::critical::num_text(d)));
             }
         }
         Verdict::Unknown
@@ -782,6 +829,39 @@ impl<'a> Calc<'a> {
 
     pub fn partial(&self, t: &Term, mark: &str) -> R<Term> {
         plain::diff(t, mark).map_err(stop)
+    }
+}
+
+/// 値がベクトルの式（ベクトルの定数倍と和）の成分。ベクトルが無ければ None
+pub(super) fn components(t: &Term) -> Option<Vec<Term>> {
+    match t {
+        Term::Tuple(v) => Some(v.clone()),
+        Term::Add(v) => {
+            let all = v.iter().map(components).collect::<Option<Vec<_>>>()?;
+            let n = all.first()?.len();
+            all.iter().all(|c| c.len() == n).then(|| (0..n).map(|k| add(all.iter().map(|c| c[k].clone()).collect())).collect())
+        }
+        Term::Mul(v) => {
+            let at: Vec<usize> = (0..v.len()).filter(|k| components(&v[*k]).is_some()).collect();
+            let [k] = at[..] else { return None };
+            let rest: Vec<Term> = v.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, f)| f.clone()).collect();
+            Some(components(&v[k])?.into_iter().map(|c| mul(rest.iter().cloned().chain([c]).collect())).collect())
+        }
+        _ => None,
+    }
+}
+
+/// 反例を探すときに入れる、引数 `#0, #1, …` の簡単な式
+fn simple_function(name: &str, n: usize, kind: i64) -> Term {
+    let seed = name.bytes().map(i64::from).sum::<i64>() % 3;
+    let x = |i: usize| Term::Sym(format!("#{i}"));
+    let sum = add((0..n).map(|i| mul(vec![Term::int(i as i64 + 1), x(i)])).collect());
+    let k = Term::int(1 + kind.min(1) * seed);
+    match kind {
+        0 => add(vec![sum, Term::one()]),
+        1 => add(vec![mul(vec![sum.clone(), sum.clone()]), sum, k]),
+        2 => add(vec![pow(sum, Term::int(3)), Term::int(2)]),
+        _ => pow(Term::Atom(crate::exact::term::Atom::E), sum),
     }
 }
 

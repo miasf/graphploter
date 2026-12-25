@@ -31,7 +31,7 @@ mod integral;
 
 pub(super) use compare::told;
 pub(super) use draw::{definition, over};
-pub(super) use integral::{by_levels, listed as points, mass, pointed};
+pub(super) use integral::{by_levels, lettered, listed as points, mass, pointed};
 
 /// 行の種類の名前
 pub(super) const LABEL: &str = "集合関数";

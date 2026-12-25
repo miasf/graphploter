@@ -80,6 +80,8 @@ pub(super) enum Letter {
     Choose(Box<(C, C)>),
     /// $2^N$（指数が文字のもの）
     Two(Box<C>),
+    /// $1/x$（$x$ と掛けて 1 になる文字。$x\ne0$ のとき。[`Scalars::cleared`]）
+    Inverse(Box<C>),
 }
 
 /// 1 行を読む間の、係数の環と文字の表
@@ -119,7 +121,11 @@ impl Scalars {
 
     /// ∀ で動く文字か
     pub fn moves(&self, v: u32) -> bool {
-        matches!(self.name(v), Letter::Moving(_))
+        match self.name(v) {
+            Letter::Moving(_) => true,
+            Letter::Inverse(x) => x.letters().into_iter().any(|v| self.moves(v)),
+            _ => false,
+        }
     }
 
     /// 式に出てくる文字の名前（式のままの塊・動く文字は除く）
@@ -128,14 +134,18 @@ impl Scalars {
         all.into_iter().flat_map(|v| match self.name(v) {
             Letter::Named(n) => vec![n],
             Letter::Choose(x) => self.named(&[&x.0, &x.1]),
-            Letter::Two(x) => self.named(&[&x]),
+            Letter::Two(x) | Letter::Inverse(x) => self.named(&[&x]),
             _ => Vec::new(),
         }).collect::<BTreeSet<_>>().into_iter().collect()
     }
 
     /// 式のままの塊（$\sin t$）があるか
     pub fn opaque(&self, c: &C) -> bool {
-        c.letters().into_iter().any(|v| matches!(self.name(v), Letter::Text(_)))
+        c.letters().into_iter().any(|v| matches!(self.name(v), Letter::Text(_) | Letter::Inverse(_)))
+    }
+
+    pub fn opaque_any(&self, items: &[&C]) -> bool {
+        items.iter().any(|c| self.opaque(c))
     }
 
     /// 数なら、その数
@@ -147,6 +157,16 @@ impl Scalars {
     pub fn at_sliders(&self, c: &C, params: &Params) -> Option<C> {
         let mut out = c.clone();
         for v in c.letters() {
+            if let Letter::Inverse(x) = self.name(v) {
+                let x = self.at_sliders(&x, params)?;
+                let by = match self.rational(&x) {
+                    Some(q) if q.is_zero() => return None,
+                    Some(q) => self.number(&(Rat::ONE / q))?,
+                    None => self.letter(Letter::Inverse(Box::new(x))),
+                };
+                out = self.ring.replace(&out, v, &by);
+                continue;
+            }
             let Letter::Named(n) = self.name(v) else { continue };
             let Some(x) = params.get(&n) else { continue };
             let q = num::rat_of_literal(x.re).filter(|_| x.im == 0.0)?;
@@ -159,6 +179,29 @@ impl Scalars {
     pub fn whole(&self, c: &C, params: &Params) -> Option<i64> {
         let q = self.rational(&self.at_sliders(c, params)?)?;
         num::as_int(&q).and_then(|n| i64::try_from(n).ok())
+    }
+
+    /// $1/x$ の文字を、式の全体に $x$ のべきを掛けて消した式（$x\ne0$ のとき、0 かどうかは変わらない）
+    pub fn cleared(&self, c: &C) -> C {
+        let mut out = c.clone();
+        // 1/x の x の中の文字は、いつも番号が小さい
+        while let Some((v, x)) = out.letters().into_iter().rev().find_map(|v| if let Letter::Inverse(x) = self.name(v) { Some((v, *x)) } else { None }) {
+            let parts = out.split(|w| w == v);
+            let power = |m: &Vec<(u32, u32)>| m.first().map_or(0, |y| y.1);
+            let top = parts.keys().map(power).max().unwrap_or(0);
+            out = parts.iter().fold(self.ring.zero(), |sum, (m, rest)| {
+                let whole = (power(m)..top).fold(rest.clone(), |p, _| self.ring.mul(&p, &x));
+                self.ring.add(&sum, &whole)
+            });
+            // x が 1 文字なら、掛けて増えた分を割り戻す
+            if let ([(m, _)], true) = (x.terms.iter().collect::<Vec<_>>().as_slice(), !out.terms.is_empty()) {
+                for (l, _) in m.iter() {
+                    let low = out.terms.keys().map(|m| m.iter().find(|y| y.0 == *l).map_or(0, |y| y.1)).min().unwrap_or(0);
+                    out = C { terms: out.terms.into_iter().map(|(m, q)| (m.into_iter().map(|(w, k)| if w == *l { (w, k - low) } else { (w, k) }).filter(|y| y.1 > 0).collect(), q)).collect() };
+                }
+            }
+        }
+        out
     }
 
     pub fn stopped(&self) -> bool {

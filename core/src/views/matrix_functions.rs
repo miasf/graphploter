@@ -254,6 +254,42 @@ fn letters(x: &mut Expander, m: &Mat) -> Result<Mat, String> {
     Ok(Mat { rows: 2, cols: 2, items: vec![on(gap.clone()), off(b), off(c), on(neg(gap))] })
 }
 
+/// 式 `e`（[`letters`] の $\cosh\sqrt w$ の場合分けが入ったものだけ）の、`v` → `at` の極限。桁落ちの無い $at\pm2^{-3},\dots,at\pm2^{-9}$ の値だけを使い、
+/// 左右の平均（刻みの偶関数）をリチャードソンの外挿で。左右が離れたまま・外挿がそろわなければ `None`
+pub(crate) fn quotient_limit(e: &Expr, v: &str, at: f64, params: &Params) -> Option<f64> {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|n| {
+        found.set(found.get() || matches!(n, Expr::Call(Func::Cosh, _)));
+        None
+    });
+    if !found.get() {
+        return None;
+    }
+    let steps: Vec<f64> = (3..10).map(|j| 2f64.powi(-j)).collect();
+    let at_points = |sign: f64| super::measure::numbers(e, v, &steps.iter().map(|h| at + sign * h).collect::<Vec<_>>(), params);
+    let (right, left) = (at_points(1.0)?, at_points(-1.0)?);
+    if right.iter().chain(&left).any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut row: Vec<f64> = Vec::new();
+    let mut best = Vec::new();
+    for (p, m) in right.iter().zip(&left) {
+        let mut now = vec![0.5 * (p + m)];
+        for (k, old) in row.iter().enumerate() {
+            let by = 4f64.powi(k as i32 + 1);
+            now.push((by * now[k] - old) / (by - 1.0));
+        }
+        best.push(*now.last()?);
+        row = now;
+    }
+    let (a, b) = (best[best.len() - 1], best[best.len() - 2]);
+    let size = 1.0 + right.iter().chain(&left).fold(0.0f64, |m, v| m.max(v.abs()));
+    // 左右の差は、刻みと一緒に半分ずつになる
+    let closing = right.iter().zip(&left).map(|(p, m)| (p - m).abs()).collect::<Vec<_>>().windows(2).all(|w| w[1] <= 0.75 * w[0] || w[1] <= 1e-11 * size);
+    let v = if a.abs() < 1e-11 * size { 0.0 } else { a };
+    (closing && (a - b).abs() <= 1e-10 * size).then_some(v)
+}
+
 fn value(x: &mut Expander, f: matfun::MatFn, m: &Mat) -> Result<Expr, String> {
     if m.rows != m.cols {
         return Err(format!("行列の関数は、正方行列で使います（{}です）", m.describe()));

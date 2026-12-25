@@ -203,6 +203,15 @@ fn real_number(t: &Term, style: &Style) -> String {
             let (nf, df) = split_rest(&rest);
             let (num, kind) = atom(&nf, style);
             let den = if df.is_one() { String::new() } else { atom(&df, style).0 };
+            // 係数の後ろの和は括弧に、数字で始まる因子は「·」で分ける: \frac{1}{2\left(1-e^{-2\pi}\right)}（前は 21-e^{-2\pi} と読めた。文書 41 の CG9）
+            let after = |s: String, t: &Term, bare: bool| match t {
+                _ if bare => s,
+                Term::Add(_) if !s.starts_with("\\left(") => format!("\\left({s}\\right)"),
+                _ if s.starts_with(|c: char| c.is_ascii_digit()) => format!("\\cdot {s}"),
+                _ => s,
+            };
+            let num = after(num, &nf, nf.is_one() || c == Rat::ONE || c.numerator().clone().abs() == Int::ONE && (*c.denominator() != Nat::ONE || !df.is_one()));
+            let den = after(den, &df, *c.denominator() == Nat::ONE);
             Item { c, num, den, kind }
         })
         .collect();

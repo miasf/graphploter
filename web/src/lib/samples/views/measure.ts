@@ -250,6 +250,23 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\int_0^1g\left(x\right)\,dx`, options: { color: GREEN, view: { graph: false } } },
       ],
     },
+    // ---- 平面の密度と点の重み（文書 41 の CG9） ----
+    {
+      label: '【いろいろな測度・平面】四角を広げると、角の 1 点で重さが跳ねる — 右上ほど濃い板の (1, 1) に、おもり m を 1 つ。1 辺 a の四角がおもりに届いたとたん、a³ だった重さに m が加わる（a を ▶）',
+      flat: true,
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 1.4, xy: [-0.5, 2.5, -0.35, 2.3] },
+      items: [
+        { latex: 'a=0.6', param: 'a', options: slider(0.2, 2, 0.1) },
+        { latex: 'm=2', param: 'm', options: slider(0, 5, 0.5) },
+        { latex: String.raw`\mu\left(A\right)=\int_A\left(x+y\right)\,dA+m\delta_{\left(1,1\right)}\left(A\right)`, options: { visible: false } },
+        { latex: String.raw`\left\{\left(x,y\right)\mid0\le x\le a,\ 0\le y\le a\right\}`, options: { color: BLUE } },
+        { latex: String.raw`\mu\left(\left[0,a\right]\times\left[0,a\right]\right)`, options: { color: RED, view: { graph: false } } },
+        { latex: String.raw`a^3`, options: { color: BLUE, view: { graph: false } } },
+        { latex: String.raw`\left(1,1\right)`, options: { color: RED } },
+      ],
+    },
     // ---- 足し算でない積分（文書 41 の CG8） ----
     {
       label: '【いろいろな測度・足し算でない積分】幅の数え方を曲げると、同じ山の量が変わる — 山を横に切り、層の幅 λ を λᵖ に替えて帯に並べ直す。p = 1 なら普通の面積、p を下げると細いてっぺんの層まで長くなる（p を動かす。▶ で上から切る）',

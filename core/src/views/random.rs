@@ -1114,6 +1114,11 @@ fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<
     let n = count(COUNTED);
     let (columns, done) = columns(&parts, params, n)?;
     if columns.iter().flatten().any(|v| !v.is_finite()) {
+        // ∞ までの確率積分のように、標本では値が出なくても、分布の式で決まる量
+        if let Some((v, how)) = fixed {
+            crate::expand::add_note(title(how));
+            return Ok(Val::S(num(v)));
+        }
         return Err("平均を取る量に、値の無い標本があります（ln や √ の中が負になる・0 で割るなど）。場合分けで外してください".into());
     }
     if what.conditional() && columns[1].iter().all(|v| *v == 0.0) && fixed.is_none() {

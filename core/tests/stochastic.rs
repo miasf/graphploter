@@ -329,3 +329,76 @@ fn declared_and_solved_processes() {
     // ∫X∘dX = (X_1² − 1)/2
     assert!((x("y=@strat(t,X,0,1)(X_(t))") - 0.5 * (end * end - 1.0)).abs() < 1e-3);
 }
+
+// ---------------------------------------------------------------- 方程式の過程・2 つのブラウン運動・分布（文書 41 の CG9）
+
+/// 方程式で決めた過程の等式。偽は、係数か初めの値を 1 つ変えたもの
+#[test]
+fn equalities_with_a_process_given_by_an_equation() {
+    let growing = "$X0=1;;dX_(t)=X_(t) dW_(t);;";
+    let pulled = "$X0=1;;dX_(t)=-X_(t) dt+2dW_(t);;";
+    let both: Vec<(String, String)> = [
+        (growing, "@ito(t,W,0,T)(X_(t))=X_(T)-1", "@ito(t,W,0,T)(X_(t))=X_(T)"),
+        (growing, "@ito(t,W,0,1)(X_(t))=X_1-1", "@ito(t,W,0,1)(X_(t))=2X_1-2"),
+        // 解の式: 右辺が同じ方程式を満たすか
+        (growing, "X_(T)=e^(W_(T)-T/2)", "X_(T)=e^(W_(T))"),
+        (growing, "X_(t)=e^(W_(t)-t/2)", "X_(t)=2e^(W_(t)-t/2)"),
+        (pulled, "X_(T)=1-@int(t,0,T)(X_(t))+2W_(T)", "X_(T)=1+2W_(T)"),
+        // 伊藤: d(X²) = 2X dX + 4dt
+        (pulled, "@ito(t,X,0,T)(X_(t))=(X_(T)^(2)-1-4T)/2", "@ito(t,X,0,T)(X_(t))=(X_(T)^(2)-1)/2"),
+        ("$X0=2;;$m=0.3;;$s=0.5;;dX_(t)=m X_(t) dt+s X_(t) dW_(t);;", "X_(T)=X_0 e^((m-s^(2)/2)T+s W_(T))", "X_(T)=X_0 e^(m T+s W_(T))"),
+    ]
+    .iter()
+    .map(|(d, a, b)| (format!("{d}{a}"), format!("{d}{b}")))
+    .collect();
+    pairs(&both.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>());
+}
+
+/// 独立な 2 つと、相関のある 2 つ。短い宣言 `Brown(r)` と、$B=\rho W+\sqrt{1-\rho^2}Z$ を自分で書いた行が同じ答え
+#[test]
+fn two_brownian_motions() {
+    pairs(&[
+        ("W_(t),B_(t)∼{Brown};;@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)", "W_(t),B_(t)∼{Brown};;@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)-T"),
+        ("W_(t),B_(t)∼{Brown};;@ito(t,W,0,1)(B_(t))+@ito(t,B,0,1)(W_(t))=W_1B_1", "W_(t),B_(t)∼{Brown};;@ito(t,W,0,1)(B_(t))=@ito(t,B,0,1)(W_(t))"),
+    ]);
+    let short = "$r=0.5;;(W_(t),B_(t))∼{Brown}(r);;";
+    // `\\mathrm{Brown}` と打った行
+    let plain = "$r=0.5;;(W_(t),B_(t))∼ Brown (r);;";
+    let long = "$r=0.5;;W_(t),Z_(t)∼{Brown};;dB_(t)=r dW_(t)+sqrt(1-r^(2)) dZ_(t),B_0=0;;";
+    for d in [short, plain, long] {
+        for (a, b) in [
+            ("@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)-r T", "@ito(t,W,0,T)(B_(t))+@ito(t,B,0,T)(W_(t))=W_(T)B_(T)"),
+            ("d(W_(t)B_(t))=W_(t) dB_(t)+B_(t) dW_(t)+r dt", "d(W_(t)B_(t))=W_(t) dB_(t)+B_(t) dW_(t)"),
+            ("dW_(t) dB_(t)=r dt", "dW_(t) dB_(t)=0"),
+            ("dB_(t) dB_(t)=dt", "dB_(t) dB_(t)=r dt"),
+        ] {
+            pairs(&[(&format!("{d}{a}"), &format!("{d}{b}"))]);
+        }
+        assert_eq!(number(&format!("{d}E[W_2 B_2]").replace("$r=0.5", "$r=0.25")), 0.5);
+        assert_eq!(number(&format!("{d}V[B_3]")), 3.0);
+    }
+}
+
+/// 確率積分の分布。平均・分散・正規分布でないことのどれかが違えば偽
+#[test]
+fn the_law_of_an_integral() {
+    pairs(&[
+        ("@ito(t,W,0,∞)(e^(-t))∼N(0,1/2)", "@ito(t,W,0,∞)(e^(-t))∼N(0,1)"),
+        ("@ito(t,W,0,∞)(e^(-t))∼N(0,((1)/(2)))", "@ito(t,W,0,∞)(e^(-t))∼N(1,((1)/(2)))"),
+        ("@ito(t,W,0,T)(t)∼N(0,T^(3)/3)", "@ito(t,W,0,T)(t)∼N(0,T^(2)/2)"),
+        ("2@ito(t,W,0,1)(t)+1∼N(1,4/3)", "2@ito(t,W,0,1)(t)+1∼N(1,2/3)"),
+        ("$a=2;;@ito(t,W,0,∞)(e^(-a t))∼N(0,1/(2a))", "$a=2;;@ito(t,W,0,∞)(e^(-a t))∼N(0,1/a)"),
+        // ∫₀¹W dW: 分散は 1/2 でも、正規分布でない（E = 15/4 ≠ 3/4）
+        ("V[@ito(t,W,0,1)(W_(t))]=1/2", "@ito(t,W,0,1)(W_(t))∼N(0,1/2)"),
+        ("V[@ito(t,W,0,∞)(e^(-t))]=1/2", "V[@ito(t,W,0,∞)(e^(-t))]=1"),
+    ]);
+    assert!(kind("@ito(t,W,0,∞)(e^(-t))").starts_with("正規分布 N(0, 1/2)"));
+    assert!(kind("@ito(t,W,0,∞)(e^(-t)W_(t))").contains("分散 1/4"));
+    // 2 乗が積分できない
+    for row in ["@ito(t,W,0,∞)(1)", "@ito(t,W,0,∞)(W_(t))"] {
+        assert!(error(row).contains("∞"), "{}", error(row));
+    }
+    // 絵は、密度の曲線
+    let (s, k) = sheet("@ito(t,W,0,∞)(e^(-t))");
+    assert!(!s.scene(k).lines.is_empty());
+}

@@ -5,7 +5,7 @@
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-import { CALC_PAGES, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
 import { VIEW_FEATURES } from './views/features.ts'
 import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
@@ -43,9 +43,9 @@ function convert(insert: string): string | null {
 }
 
 const allKeys: AnyKey[] = [
-  ...CALC_PAGES.flatMap((p) => p.rows.flat()),
+  ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...CALC_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()),
-  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
+  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...SPECIAL_PAGES.flatMap((p) => p.keys),
   ...SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))),
 ]
@@ -85,14 +85,22 @@ for (const k of [...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()), ...SPECIAL
 // 3. 置き方
 for (const page of SPECIAL_PAGES) if (page.keys.length > 15) fail(`特殊の ${page.title}: ${page.keys.length} 個（5 個 × 3 段まで）`)
 if (SPECIAL_PAGES.length > 8) fail(`特殊のページが ${SPECIAL_PAGES.length} 個（目次が 4 段を超えて、キーボードの高さが変わる）`)
-if (CALC_PAGES.length > 8) fail(`∑∫∈ のページが ${CALC_PAGES.length} 個（目次が 4 段を超えて、キーボードの高さが変わる）`)
+if (CALC_PAGES.length + viewPages(VIEW_FEATURES, 'calc').length > 16) fail('∑∫∈ のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 長押しの候補は 8 個まで（2026-12-25。1 つのキーに 39 個まで増えて、スマホでは画面の上にはみ出し、探せなくなっていた）。
+// 足りなければ、仲間のキーを同じ頁に足すか、頁を分ける。完成した例（定理や定義の全文）は、候補ではなくサンプルに置く
+const MOST = 8
+for (const k of allKeys) {
+  if (typeof k !== 'string' && Array.isArray(k.variants) && k.variants.length > MOST) fail(`${k.label ?? k.latex} の長押しの候補が ${k.variants.length} 個（${MOST} 個まで。仲間のキーに分けるか、例はサンプルへ）`)
+}
+for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
 for (const page of CALC_PAGES) {
   page.rows.forEach((row, i) => { if (row.length > 9) fail(`∑∫∈ の ${page.title} の ${i + 1} 段目: ${row.length} 個`) })
 }
 
 // 分野ごとの見方（文書 25）の頁: 全部の機能が入ったときに、キーが 1 つも漏れず、1 頁 3 段・1 段の幅 9・「f(x)」の目次 4 段（16 頁）に収まる
 const matrixViews = viewPages(VIEW_FEATURES, 'matrix')
-const viewAll = [...viewPages(VIEW_FEATURES), ...matrixViews]
+const calcViews = viewPages(VIEW_FEATURES, 'calc')
+const viewAll = [...viewPages(VIEW_FEATURES), ...matrixViews, ...calcViews]
 const viewLabels = viewAll.flatMap((p) => p.rows.flat()).map((k) => k.label)
 for (const k of VIEW_KEYS) if (!viewLabels.includes(k.label)) fail(`分野の頁に ${k.label} のキーが無い（viewNames.ts の VIEW_KEY_PAGES にまとまり「${k.group}」を足す）`)
 for (const page of viewAll) {
@@ -101,13 +109,13 @@ for (const page of viewAll) {
 }
 // 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
 const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
-if (otherPages.length + viewAll.length - matrixViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
-// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数の 5 頁 ＋ 分野の頁
-if (5 + matrixViews.length > 8) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+if (otherPages.length + viewAll.length - matrixViews.length - calcViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数の 6 頁 ＋ 分野の頁
+if (6 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
 for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} がキーボードに出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方
-const keysWithLabel: AnyKey[] = [...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()), ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat())]
+const keysWithLabel: AnyKey[] = [...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()), ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...CALC_VIEW_PAGES.flatMap((p) => p.rows.flat()), ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat())]
 /** ラベルのキーの入れる式（variant が 0 以上なら、その長押しの候補） */
 function insertOf(label: string, variant = -1): string | undefined {
   const k = keysWithLabel.find((k): k is Exclude<AnyKey, string> => typeof k !== 'string' && k.label === label)
@@ -184,10 +192,9 @@ for (const [label, variant, args, want] of [
   ['t∈ℚ', -1, ['t', 't^2'], '⦃(t,t^(2))∣t∈ℚ⦄'],
   ['t∈ℚ', 0, ['t', 't^2'], '⦃(t,t^(2))∣t∉ℚ⦄'],
   // 鎖と境界（文書 39 の WF3）
-  ['∫dx+dy', 26, [], '@intset((x,y),(x,y)∈∂(M);{form})({omega})=@intset((x,y),(x,y)∈M;{form})(d{omega})'],
-  ['∫dx+dy', 27, ['\\omega'], '@intset((x,y),(x,y)∈∂([0,1]^(4));{form})({omega})'],
-  ['∫dx+dy', 28, ['\\omega'], '@intset((x,y),(x,y)∈C_1-C_2;{form})({omega})'],
-  ['∫dx+dy', 29, [], '∂(∂M)=0'],
+  ['∮_∂D ω', -1, [], '@intset((x,y),(x,y)∈∂(⦃(x,y)∣x^(2)+y^(2)<1⦄);{form})({omega})'],
+  ['∮_∂D ω', 0, ['\\omega'], '@intset((x,y),(x,y)∈∂([0,1]^(4));{form})({omega})'],
+  ['∫_{C₁−C₂}', -1, ['\\omega'], '@intset((x,y),(x,y)∈C_1-C_2;{form})({omega})'],
 ] as const) {
   const insert = insertOf(label, variant)
   if (!insert) {

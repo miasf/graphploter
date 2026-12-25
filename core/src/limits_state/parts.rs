@@ -54,6 +54,18 @@ fn edge(piece: Result<&Piece, &Stop>, f: &Term, x: &str, at: &(Point, bool), sid
 
 /// 広義積分 $\int_a^bf\,dx$（$a<b$、端は実数か ±∞）の状態
 pub(crate) fn improper(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Result<State, Stop> {
+    match by_pieces(f, x, a, b, asm) {
+        // 折れ目が限りなくある |sin x| などは、周期ごとにまとめて
+        Err(e @ Stop::NotFound(_)) => match super::waves::improper(f, x, a, b, asm) {
+            Ok(s) => Ok(s),
+            Err(Stop::TimeUp) => Err(Stop::TimeUp),
+            Err(_) => Err(e),
+        },
+        s => s,
+    }
+}
+
+fn by_pieces(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Result<State, Stop> {
     let cuts = definite::cuts(f, x, a, b)?;
     let mut total = State::Value(Term::zero());
     for w in cuts.points.windows(2) {
