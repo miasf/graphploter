@@ -52,7 +52,8 @@ row(R`[1,2]`, '[1,2]')
 row(R`[x^2]_0^1`, read(R`\left[x^2\right]_0^1`))
 row(R`[a]_R`, '@class(a,R)')
 row(R`T:\mathbb R^3\to\mathbb R^2`, '@mapdecl(T;3;2)')
-check('読めない宣言の案内', /↦/.test(read(R`f:A\cup B\to\mathbb R`)), true)
+// 空間でない集合の間の宣言は、値の入る所を調べる行（文書 42 の ST3）
+row(R`f:A\cup B\to\mathbb R`, 'f:A∪B→ℝ')
 
 // 縦のベクトルの引数の矢印・1 文字のベクトルの写像
 row(R`T:\mathbb R^2\to\mathbb R,\ \begin{pmatrix}x\\y\end{pmatrix}\mapsto 2x-y`, '@spacemap(T;ℝ^(2);ℝ;x,y;2x-y)')

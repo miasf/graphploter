@@ -1183,7 +1183,7 @@ function convertRow(latex: string): string {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
     let own: string | null = null
     try {
-      own = e instanceof LatexError ? spaceRow(latex, convertLatex) : null
+      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex)) : null
     } catch {
       // 初めの誤りの文の方が、何が読めないかを言っている
     }
@@ -10756,8 +10756,8 @@ function arrowRow(latex: string): string | null {
   // 名前だけの宣言 h: K → L は、K・L が代数の行なら準同型かを調べる行（文書 32 の BA6。違えば、計算エンジンが同じ誤りを言う）
   const plain = (part: Token[]) => /^[A-Z](?:_(?:\w|\{\w+\}))?$/.test(part.join(''))
   if (mapsAt === undefined && plain(toks.slice(2, arrowAt)) && plain(toks.slice(arrowAt + 1))) return `${name}:${convertPiece(toks.slice(2, arrowAt))}→${convertPiece(toks.slice(arrowAt + 1))}`
-  // 集合の式の間の宣言 f:[0,1]→ℝ（文書 42 の ST3）。決まりは別の行の f(x)=… で、計算エンジンが値の入る所・単射・全射を調べる
-  if (mapsAt === undefined) return `${name}:${memberSet(toks.slice(2, arrowAt))}→${memberSet(toks.slice(arrowAt + 1))}`
+  // 空間の間の写像でもなければ、集合の間の宣言（setDeclaration。文書 42 の ST3）
+  if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)
   const domain = toks.slice(2, arrowAt)
@@ -10779,6 +10779,23 @@ function arrowRow(latex: string): string | null {
   const point = [...vars, ...fresh].join(',')
   const cond = values.map((v, k) => `${fresh[k]}=${joinToks(v)}`).join('\\land ')
   return `@arrow ${convertLatex(`${name}=\\left\\{\\left(${point}\\right)\\in ${side(domain)}\\times ${side(codomain)}\\mid ${cond}\\right\\}`)}`
+}
+
+/**
+ * 集合の間の写像の宣言だけの行 $f\colon[0,1]\to\mathbb R$（文書 42 の ST3）→ `f:[0,1]→ℝ`。決まりは別の行の $f(x)=\dots$ で、計算エンジンが値の入る所・
+ * 単射・全射を調べる。同じ行に $f(x)=式$ を続けた形は、矢印の写像 $x\mapsto 式$ と同じ。ほかの形は null
+ */
+function setDeclaration(latex: string): string | null {
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  if (!/^[A-Za-z]$/.test(toks[0] ?? '') || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+  const sides = splitTop(toks.slice(2), (t) => MAP_ARROWS.has(t))
+  if (sides.length !== 2 || sides.some((s) => s.includes('\\mapsto') || s.includes('\\longmapsto'))) return null
+  const [to, ...rest] = splitTop(sides[1], (t) => t === ',')
+  if (rest.length === 0) return `${toks[0]}:${memberSet(sides[0])}→${memberSet(to)}`
+  const rule = sides[1].slice(to.length + 1).filter((t) => t !== '\\left' && t !== '\\right')
+  const [own, open, letter, close, equal, ...body] = rule
+  if (own !== toks[0] || open !== '(' || !/^[A-Za-z]$/.test(letter ?? '') || close !== ')' || equal !== '=' || body.length === 0) return null
+  return arrowRow(`${joinToks([...toks.slice(0, 2), ...sides[0], '\\to', ...to])},${letter}\\mapsto ${joinToks(sides[1].slice(splitTop(sides[1], (t) => t === '=')[0].length + 1))}`)
 }
 
 /** 集合の位置の部品の、計算エンジンの文（`\{1,2\}` を、組でなく集合に） */

@@ -23,6 +23,10 @@ check(R`f:\left[0,1\right]\to\mathbb{R}`, 'f:[0,1]→ℝ')
 check(R`g\colon\left\{1,2\right\}\rightarrow\left(0,\infty\right)`, 'g:⦃1,2⦄→(0,∞)')
 check(R`f:\mathbb{R}\to\left[0,\infty\right)`, 'f:ℝ→[0,∞)')
 check(R`f:X\to Y\cup\left\{5\right\}`, 'f:X→Y∪⦃5⦄')
+// 同じ行に決まりを続けた形は、矢印の写像と同じ
+check(R`f:\left[0,1\right]\to\mathbb{R},\ f\left(x\right)=x^2`, '@arrow f=⦃(x,y)∣((x,y)∈[0,1]×ℝ)∧(y=x^(2))⦄', '@arrow f= ⦃(x,y)∣((x,y)∈[0,1]×ℝ)∧(y=x^(2))⦄')
+// 空間の間の写像は、今までの読み
+check(R`T\colon\mathbb R^3\to\mathbb R^2,\ T(x,y,z)=(x+y,y-z)`, '@spacemap(T;ℝ^(3);ℝ^(2);x,y,z;(x+y,y-z))')
 // 前からある読み: ℝ のべきの宣言・x ↦ 式 の続く写像
 check(R`f:\mathbb{R}\to\mathbb{R}`, '@mapdecl(f;1;1)')
 
