@@ -10414,6 +10414,9 @@ impl<'a> Expander<'a> {
         if vars.len() > 3 {
             return Err("領域の積分は 3 重までにしてください".into());
         }
+        if let Some(e) = self.complex_region(&vars, args)? {
+            return Ok(e);
+        }
         // 条件を「左 関係 右」の組に分ける（関係は '<' か '≤'。'>'・'≥' は左右を入れ替える）
         let pairs = self.condition_pairs(&vars, &args[1..args.len() - 1])?;
         // 順番（外側から内側）ごとに、範囲に使える組を内側の変数から順に割り当てる
@@ -10523,6 +10526,30 @@ impl<'a> Expander<'a> {
         let mut bounds = bounds;
         self.narrow_outer(&order, &mut bounds);
         self.nested_integral(&order, &bounds, f)
+    }
+
+    /// 中身の値が複素数の、領域の上の積分 $\int_D(u+iv)\,dA=\int_Du\,dA+i\int_Dv\,dA$。適応型の積分は実数の中身だけなので、分けないと
+    /// 計算の回数を使い切ってから、置いた点の和（近似。1〜3 秒）になった。中身が i を使わない・ほかの座標を使うなら None
+    fn complex_region(&mut self, vars: &[String], args: &[Expr]) -> Result<Option<Expr>, String> {
+        let Some((body, ranges)) = args.split_last() else { return Ok(None) };
+        self.int_depth += vars.len();
+        let scalar = self.scalar(body).ok();
+        self.int_depth -= vars.len();
+        let Some(g) = scalar else { return Ok(None) };
+        let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let split = matches!(g, Expr::Call(Func::Re | Func::Im, _));
+        if split || !crate::parser::uses_i(&g) || crate::eval::Program::compile_with(&g, &names, self.params).is_err() {
+            return Ok(None);
+        }
+        let mut part = |f: Func| {
+            let args: Vec<Expr> = ranges.iter().cloned().chain([Expr::Call(f, vec![g.clone()])]).collect();
+            self.region_integral(&args)
+        };
+        let (re, im) = (part(Func::Re)?, part(Func::Im)?);
+        Ok(Some(match im {
+            Expr::Num(v) if v == 0.0 => re,
+            im => crate::diff::add(re, crate::diff::mul(im, Expr::Const(crate::parser::Constant::I))),
+        }))
     }
 
     /// 限りなく広がるかもしれない領域の積分。`nested` は、外側の端を ±∞ にした累次積分。

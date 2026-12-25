@@ -55,6 +55,8 @@ struct Region {
     rel_scale: f64,
     /// 箱を探す格子の分割数（ふつうは [`GRID`]。断面の積分の c の範囲を探すときは粗く）
     grid: usize,
+    /// 直前に終えた [`Region::integrate_level`] の、中身の絶対値の積分の見積もり
+    size: std::cell::Cell<f64>,
 }
 
 /// 条件の式の変数ごとの値の出どころ（断面の積分 A(c)。文書 10 の SL6）: 箱の座標の番号か、固定した数。
@@ -533,7 +535,7 @@ pub struct Extent {
 /// 空の領域・広げた箱のどれにも格子の点が入らない（箱の外にしか無い）なら Ok(None)
 pub fn extent(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)], inputs: Vec<Input>) -> Result<Option<Extent>, String> {
     assert!((1..=3).contains(&n) && known.len() == n);
-    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: 2, inputs, bisections: 20, rel_scale: 1.0, grid: GRID[n - 1].min(24) };
+    let mut region = Region { size: std::cell::Cell::new(0.0), progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: 2, inputs, bisections: 20, rel_scale: 1.0, grid: GRID[n - 1].min(24) };
     let ext = match find_box(&mut region, known) {
         Err(e) if e == NOT_FOUND => return Ok(None),
         r => r?,
@@ -549,7 +551,7 @@ pub fn extent(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)
 /// 領域が見つからない・有界でないときは Err
 pub fn quadrature(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)]) -> Result<Vec<([f64; 3], f64)>, String> {
     assert!((1..=3).contains(&n) && known.len() == n);
-    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: ZOOMS, inputs: Vec::new(), bisections: BISECTIONS, rel_scale: 1.0, grid: GRID[n - 1] };
+    let mut region = Region { size: std::cell::Cell::new(0.0), progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: ZOOMS, inputs: Vec::new(), bisections: BISECTIONS, rel_scale: 1.0, grid: GRID[n - 1] };
     let Some(ext) = find_box(&mut region, known)? else { return Ok(Vec::new()) };
     region.shrink(ext, known);
     // 2・3. 切り口ごとに点を置く
@@ -593,6 +595,8 @@ impl Region {
         // 外側ほど目標を厳しくする（内側の積分の誤差は、外側の値の誤差として足される）。区間の数の上限は 3 重で控えめに
         let tol = quad::Tol { rel: self.rel_scale * [[1e-10, 0.0, 0.0], [1e-9, 1e-11, 0.0], [1e-8, 1e-9, 1e-10]][n - 1][d], panels: [[400, 0, 0], [300, 150, 0], [40, 30, 30]][n - 1][d], ends: true };
         let mut total = 0.0;
+        // ここから内側の、中身の絶対値の積分の見積もり
+        let mut whole = 0.0;
         let secs = self.sections(p, d, hint);
         for sec in secs {
             if sec.b <= sec.a {
@@ -618,23 +622,37 @@ impl Region {
                         *o = if fv == 0.0 { 0.0 } else { fv * outer * self.maps[d].jac(s) };
                     }
                 };
-                quad::integrate(&mut g, sec.a, sec.b, tol, budget)
+                let v = quad::integrate(&mut g, sec.a, sec.b, tol, budget);
+                whole += budget.size.get();
+                v
             } else {
+                let mut top = 0.0f64;
                 let mut g = |ts: &[f64], out: &mut [f64]| {
                     for (o, &t) in out.iter_mut().zip(ts) {
                         let mut q = base;
                         q[d] = t;
                         let h = near(t);
+                        // 内側の積分は、自分の値に合わせた目標のまま
+                        budget.floor.set(0.0);
                         *o = self.integrate_level(&mut q, d + 1, Some(&h), f, budget);
+                        top = top.max(self.size.get());
+                        budget.floor.set(ROUNDING * top * (sec.b - sec.a));
                     }
                 };
-                quad::integrate(&mut g, sec.a, sec.b, tol, budget)
+                let v = quad::integrate(&mut g, sec.a, sec.b, tol, budget);
+                budget.floor.set(0.0);
+                whole += top * (sec.b - sec.a);
+                v
             };
             total += v;
         }
+        self.size.set(whole);
         total
     }
 }
+
+/// 外側の積分は、誤差が中身の絶対値の積分のこの割合より小さければ終える（値そのものが打ち消し合って 0 に近いとき）
+const ROUNDING: f64 = 1e-10;
 
 /// 積分の中身: 積分の変数の値の列（変数ごと）から、点ごとの値を出す
 pub type Integrand<'a> = dyn Fn(&[&[f64]], &mut [f64]) + 'a;
@@ -667,7 +685,7 @@ pub fn integrate(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f6
 pub fn integrate_in(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)], inputs: Vec<Input>, rel_scale: f64, grid: usize, f: &Integrand, budget: &quad::Budget) -> Result<Option<(f64, bool)>, ()> {
     assert!((1..=3).contains(&n) && known.len() == n);
     let grid = if grid == 0 { GRID[n - 1] } else { grid };
-    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: 52, zooms: 7, bisections: BISECTIONS, rel_scale, inputs, grid };
+    let mut region = Region { size: std::cell::Cell::new(0.0), progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: 52, zooms: 7, bisections: BISECTIONS, rel_scale, inputs, grid };
     let mut boxed = Vec::with_capacity(n);
     for (i, &(lo, hi)) in known.iter().enumerate() {
         let (m, a, b) = match (lo, hi) {
