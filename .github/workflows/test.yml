@@ -40,6 +40,21 @@ jobs:
           workspaces: core
           shared-key: rust-test
 
+      - name: 予備のメモリ（スワップ）を足す
+        # 計算エンジンの組み立ては 1 つで 10 GB 近く使う（2026-12-25 に測った）。実行機は 16 GB
+        run: |
+          sudo fallocate -l 12G /swap-build || sudo dd if=/dev/zero of=/swap-build bs=1M count=12288
+          sudo chmod 600 /swap-build
+          sudo mkswap /swap-build
+          sudo swapon /swap-build
+          free -h
+
+      - name: 計算エンジンの本体を先に組み立てる
+        # 本体（10 GB）と本体のテスト版（9 GB）を同時に組み立てると 16 GB を超え、
+        # 実行機が途中で止まる（終了コード 143・通信切れ。2026-12-25）。先に本体だけを作る
+        run: cargo build --profile fasttest --lib
+        working-directory: core
+
       - name: Rust のテスト
         # 手元と同じ fasttest・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
         run: cargo nextest run --cargo-profile fasttest --no-fail-fast
