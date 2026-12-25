@@ -4446,6 +4446,8 @@ class Converter {
     // 後ろが集合の演算 {1} ∪ A・{0} ∩ B なら、1 要素の集合（数との ∪ は無い）
     const next = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
     const joined = next !== undefined && ['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '∪', '∩', '∖', '△'].includes(next)
+    // ⋃・⋂ の中身 \bigcup_n\{n\} も集合（文書 42 の D2）
+    const gathered = bracesAreSets && /@big(?:cup|cap)\([^()]*\)\s*$/.test(this.out)
     // 関数・名前のすぐ後の波括弧は引数の括弧（\sin^{2}\left\lbrace x\right\rbrace・f^{p+1}\{x\}）
     if (/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) return false
     const saved = this.out
@@ -4453,7 +4455,7 @@ class Converter {
     this.seq(end)
     this.i = close + (end === '\\right' ? 2 : 1)
     const x = this.out.trim()
-    this.out = joined ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
+    this.out = joined || gathered ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
     return true
   }
 
@@ -10318,7 +10320,8 @@ function setEqualityRow(text: string): string {
     const call = /^(?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?\s*\((.*)\)$/s.exec(s)
     return call !== null && /[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1]))
   }
-  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s)) || image(s)
+  // ⋃・⋂ の辺も集合（文書 42 の D2・ST9）
+  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@big(?:cup|cap)\(/.test(outsideText(s)) || image(s)
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
   const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])

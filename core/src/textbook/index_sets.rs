@@ -18,14 +18,14 @@ use std::collections::BTreeMap;
 const MOST: usize = 256;
 
 /// ⋃・⋂ 1 つ（文の中の位置）
-struct Big<'a> {
-    from: usize,
-    to: usize,
+pub(super) struct Big<'a> {
+    pub from: usize,
+    pub to: usize,
     /// ⋃ か
-    union: bool,
-    letter: &'a str,
-    range: &'a str,
-    body: &'a str,
+    pub union: bool,
+    pub letter: &'a str,
+    pub range: &'a str,
+    pub body: &'a str,
 }
 
 /// 動く範囲
@@ -83,7 +83,7 @@ fn condition(body: &str) -> bool {
 }
 
 /// 文の中の初めの ⋃・⋂（外側のもの）
-fn first(text: &str, after: usize) -> Option<Big<'_>> {
+pub(super) fn first(text: &str, after: usize) -> Option<Big<'_>> {
     let from = after + [text[after..].find("@bigcup("), text[after..].find("@bigcap(")].into_iter().flatten().min()?;
     let union = text[from..].starts_with("@bigcup(");
     let open = from + "@bigcup".len();
@@ -500,7 +500,12 @@ impl Ratio {
         self.top.0.is_empty()
     }
 
-    fn put(&self, v: &str, k: i64) -> Ratio {
+    /// 文字 v を文字 w に
+    pub(crate) fn renamed(&self, v: &str, w: &str) -> Ratio {
+        Ratio { top: self.top.put(v, &Many::letter(w)), under: self.under.put(v, &Many::letter(w)) }
+    }
+
+    pub(crate) fn put(&self, v: &str, k: i64) -> Ratio {
         Ratio { top: self.top.put(v, &Many::whole(k)), under: self.under.put(v, &Many::whole(k)) }
     }
 
@@ -514,7 +519,7 @@ impl Ratio {
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         format!("(({})/({}))", self.top.text(), self.under.text())
     }
 }
