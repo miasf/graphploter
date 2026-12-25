@@ -63,6 +63,7 @@ pub mod series;
 pub mod simplify;
 pub mod solve;
 pub mod spans;
+pub mod taylor;
 pub mod term;
 pub mod values;
 pub mod vanish;

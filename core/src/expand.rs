@@ -12026,6 +12026,24 @@ impl<'a> Expander<'a> {
         // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
             let a = self.integer(lo, &what)?;
+            // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）。⚙ の段があれば、書いたままの部分和
+            if sum {
+                let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
+                if let Some(e) = crate::exact::taylor::opened(&mut c, var, &[lo.clone(), Expr::Num(f64::INFINITY)], body) {
+                    let e = e?;
+                    mark_series_stage();
+                    if let Some(m) = crate::nest::stage() {
+                        return self.partial_series(true, var, (lo, a), m, body);
+                    }
+                    let split = matches!(&e, Expr::Bin(..));
+                    let before = notes().iter().filter(|n| n.contains(RANGE_NOTE)).count();
+                    let v = self.scalar(&e)?;
+                    if split && notes().iter().filter(|n| n.contains(RANGE_NOTE)).count() > before + 1 {
+                        add_note("和を 2 つ以上に分けて足しています。描くのは、どれも収束する所だけ");
+                    }
+                    return Ok(v);
+                }
+            }
             // 番号の式で決まる数列の項 Σ a_n xⁿ は、右辺の式で（漸化式の数列は、項を並べて足す。文書 33 の TS4）
             let opened = crate::views::disc::read::open_terms(body, var);
             let body = opened.as_ref().unwrap_or(body);
@@ -12386,6 +12404,9 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
 ///    部分和の外挿（[`zero_period`]）
 ///
 /// どれも合わなければ、発散するか収束が遅すぎるとして誤りにする
+/// べき級数の収束する範囲の注の頭
+const RANGE_NOTE: &str = "Σ の収束する範囲は";
+
 fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
     use num_complex::Complex64 as C;
     let eval = |xs: &[f64]| -> Vec<f64> {

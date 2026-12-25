@@ -1638,6 +1638,10 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     let [lo, hi] = args else { return Err(Stop::NotFound("Σ・Π の範囲の書き方はまだ厳密に計算できません".into())) };
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
         // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
+        // 回数が和の文字の導関数 f⁽ᵏ⁾(a) は、k の式に直した和で（文書 33）
+        if let Some(e) = super::taylor::opened(c, var, args, body).filter(|_| sum) {
+            return c.term(&e.map_err(Stop::NotFound)?);
+        }
         let a = c.integer(lo, "Σ・Π の下端")?;
         let range = [super::multiple::Step::Range(var.to_string(), super::limit::Point::Finite(Term::Num(Rat::from(a.clone()))), super::limit::Point::PlusInf)];
         let t = c.under(var, assume::index_props(&a), |c| super::multiple::with_outer(&range, || c.symbol_body(var, body)))?;
