@@ -161,7 +161,6 @@ fn units_and_products() {
     number(&s, "[U:@gen(2)]", 2.0);
     truths(&s, &[("U≅ℤ/2ℤ×ℤ/4ℤ", true), ("U≅ℤ/8ℤ", false)]);
     let s = sheet(&["G=ℤ/2ℤ×ℤ/3ℤ"]);
-    says(&s, "G", &["元 6 個"]);
     truths(&s, &[("G≅ℤ/6ℤ", true), ("G≅S_3", false), ("@gen((1,1))=G", true), ("@gen((0,1))=G", false), ("@forall(a∈G) @forall(b∈G) a+b=b+a", true)]);
     number(&s, "{ord} ((1,1))", 6.0);
     truths(&Sets::new(), &[("ℤ/2ℤ×ℤ/2ℤ≅ℤ/4ℤ", false), ("(ℤ/8ℤ)^(×)≅ℤ/2ℤ×ℤ/2ℤ", true), ("(ℤ/5ℤ)^(×)≅ℤ/4ℤ", true)]);
@@ -302,7 +301,20 @@ fn other_rows_stay() {
     }
     number(&Sets::new(), "abs(S_4)", 24.0);
     says(&Sets::new(), "S_3", &["S_3 の置換 6 個"]);
-    // A_4・D_4 という名前を自分で決めていれば、それ
+    // 剰余の集合の直積だけの行は、トーラスの上の点の図のまま
+    says(&Sets::new(), "ℤ/4ℤ×ℤ/5ℤ", &["20 個の類", "トーラス"]);
+    says(&Sets::new(), "G=ℤ/4ℤ×ℤ/5ℤ", &["20 個の類"]);
+    // A_4・D_4 という名前を自分で決めていれば、それ（番号つきの集合・点・数列）
+    for (def, row) in [
+        ("D_(n)=⦃(x,y)∣x^(2)+y^(2)<=n⦄", "D_2"),
+        ("D_1=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "D_1"),
+        ("A_(n)=⦃x∣0<x<n⦄", "A_4"),
+        ("S_(n)=n^(2)", "S_3"),
+    ] {
+        let got = sheet(&[def]).read(row).unwrap_or_else(|e| e);
+        assert!(!got.contains("群") && !got.contains("置換"), "{def} の後の {row}: {got}");
+    }
+    says(&Sets::new(), "D_2", &["群 {e, r, s, rs}"]);
     number(&Sets::new().slider("A4", 3.0), "A_4+1", 4.0);
 }
 

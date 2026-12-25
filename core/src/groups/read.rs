@@ -65,6 +65,8 @@ pub(crate) enum Line {
     /// 作用の決め方 $g\cdot x=\dots$
     Rule(String, E, E),
     Row(E),
+    /// 番号つきの名前 `D_n=…`・`A_1=…` を、ほかの意味で決めている行の字
+    Taken(char),
 }
 
 /// 立体の名前と、演算子の名前
@@ -595,6 +597,21 @@ pub(crate) fn expression(text: &str) -> Option<E> {
 
 fn letter(e: &E) -> Option<String> {
     if let E::Name(n) = e { Some(n.clone()) } else { None }
+}
+
+/// 番号つきの名前 `D_(n)=⦃…⦄`・`A_1=(1,2)`・`S_n(x)=…` を決めている行なら、その字（どの群かは決めない）
+pub(crate) fn taken(line: &str) -> Option<Line> {
+    let t = line.trim().trim_start_matches("@arrow").trim_start();
+    let c = t.chars().next().filter(|c| "SADQV".contains(*c))?;
+    let rest = t[1..].strip_prefix('_')?;
+    let after = match rest.strip_prefix('(') {
+        Some(r) => &r[r.find(')')? + 1..],
+        None => rest.trim_start_matches(|c: char| c.is_ascii_digit()),
+    };
+    // 引数の付いた S_n(x)=… も
+    let after = after.trim_start();
+    let after = if after.starts_with('(') { after[after.find(')')? + 1..].trim_start() } else { after };
+    after.starts_with(['=', ':', '∼']).then_some(Line::Taken(c))
 }
 
 /// 定義の形でも、左辺がもう決まっている群のもの（中心 $Z(G)=\dots$・$A_4=\ker\operatorname{sgn}$）なら、等しいかを聞く文に

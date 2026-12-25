@@ -118,7 +118,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let first: Vec<(&str, Option<Line>)> = src.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| (l, read::line(l))).collect();
     let known: Vec<Line> = first.iter().filter_map(|x| x.1.clone()).collect();
     let others: Vec<(&str, Option<Line>)> = first.into_iter().map(|(t, l)| (t, l.map(|l| read::settled(l, &known)))).collect();
-    let lines = |own: Option<&Line>| -> Vec<Line> { others.iter().filter_map(|x| x.1.clone()).chain(own.cloned()).collect() };
+    // 文に直した行 A_4 = [S_4,S_4] は、名前を決めない
+    let taken: Vec<Line> = others.iter().filter(|x| !matches!(&x.1, Some(Line::Row(E::Rel('=', a, _))) if matches!(**a, E::Name(_)))).filter_map(|x| read::taken(x.0)).collect();
+    let lines = |own: Option<&Line>| -> Vec<Line> { others.iter().filter_map(|x| x.1.clone()).chain(own.cloned()).chain(taken.iter().cloned()).collect() };
     let mut mine: Vec<String> = Vec::new();
     for r in rows.iter_mut() {
         let t = r.trim().to_string();
@@ -193,6 +195,7 @@ fn unread(line: &str) -> String {
 fn passed(params: &Params, all: &[Line], line: &Line, text: &str) -> Option<String> {
     match line {
         Line::Def(_, Some(_), _) => Some(text.into()),
+        Line::Def(_, None, e) if torus(e) => Some(text.into()),
         Line::Def(name, None, e) => {
             let w = World::new(params, all);
             let v = w.eval(e, &Vec::new());
@@ -213,7 +216,7 @@ fn passed(params: &Params, all: &[Line], line: &Line, text: &str) -> Option<Stri
         Line::Rule(..) => None,
         // H ≤ G・H ⊆ G の行は、名前を決める行ではない
         Line::Row(E::Rel('≤' | '<' | '⊴' | '⊆' | '⊊', a, _)) if matches!(**a, E::Name(_)) || worded(text) => None,
-        Line::Row(_) => Some(text.into()),
+        Line::Row(_) | Line::Taken(_) => Some(text.into()),
     }
 }
 
@@ -232,6 +235,7 @@ fn screen(e: &E) -> Option<String> {
 /// 行の答え
 fn answer(w: &World, line: &Line, source: &str) -> Result<Read, String> {
     match line {
+        Line::Def(_, None, e) | Line::Row(e) if torus(e) => Ok(Read::Other),
         Line::Def(name, None, e) => {
             // 写像・番号つきの群の名前 f = …・もう決めた名前は、ほかの道
             let v = w.eval(e, &Vec::new())?;
@@ -250,7 +254,7 @@ fn answer(w: &World, line: &Line, source: &str) -> Result<Read, String> {
             s.defines = Some(name.clone());
             Ok(Read::Shown(Box::new(s)))
         }
-        Line::Def(_, Some(_), _) => Ok(Read::Other),
+        Line::Def(_, Some(_), _) | Line::Taken(_) => Ok(Read::Other),
         Line::Map(name, a, b, rule) => {
             // 前からある矢印の行は、今までの図のまま
             if source.starts_with("@arrow") || source.starts_with("@op(") && name != "sgn" {
@@ -313,6 +317,15 @@ fn answer(w: &World, line: &Line, source: &str) -> Result<Read, String> {
                 v => Read::Shown(Box::new(value(w, e, &v)?)),
             })
         }
+    }
+}
+
+/// 剰余の集合の直積だけの式 ℤ/4ℤ×ℤ/5ℤ（今までの、トーラスの上の点の図のまま）
+fn torus(e: &E) -> bool {
+    match e {
+        E::Residues(_) => true,
+        E::Bin('×', a, b) => torus(a) && torus(b),
+        _ => false,
     }
 }
 

@@ -125,6 +125,8 @@ pub(crate) struct World<'a> {
     pub rules: Vec<Rule>,
     /// 名前の付いた群と、名前の無い書き方で出てくる群
     pub groups: Vec<E>,
+    /// 番号つきの名前を、ほかの行が決めている字
+    heads: Vec<char>,
     /// 群の言葉を使ったか（使わない行は、ほかの機能の行）
     pub strong: Cell<bool>,
     /// どの行も決めていない名前があったか
@@ -274,6 +276,7 @@ impl<'a> World<'a> {
             acts: Vec::new(),
             rules: Vec::new(),
             groups: Vec::new(),
+            heads: lines.iter().filter_map(|l| if let Line::Taken(c) = l { Some(*c) } else { None }).collect(),
             strong: Cell::new(false),
             missing: Cell::new(false),
             used: RefCell::default(),
@@ -298,7 +301,7 @@ impl<'a> World<'a> {
                         w.inside.entry(n.clone()).or_insert_with(|| (**b).clone());
                     }
                 }
-                Line::Row(_) => {}
+                Line::Row(_) | Line::Taken(_) => {}
             }
         }
         for l in lines {
@@ -321,7 +324,7 @@ impl<'a> World<'a> {
 
     /// `A_2=…`・`A_n=…` のように、番号つきの名前をほかの行が決めているか
     fn taken(&self, c: char) -> bool {
-        self.defs.keys().chain(self.params.keys()).any(|n| n.strip_prefix(c).is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()) && (!d.is_empty() || c != 'S')))
+        self.heads.contains(&c) || self.defs.keys().chain(self.params.keys()).any(|n| n.strip_prefix(c).is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()) && (!d.is_empty() || c != 'S')))
     }
 
     pub fn note(&self, t: impl Into<String>) {

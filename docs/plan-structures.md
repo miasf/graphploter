@@ -13,7 +13,7 @@
 | ST2 添字の付いた集合の族 | まだ | ST1 |
 | ST3 写像の宣言・写像の集まり・像と逆像 | まだ | ST1 |
 | ST4 剰余の集合を台に | $G=\mathbb Z/n\mathbb Z$ の ∀∃・部分集合・個数・単元 $G^\times$ はできた（2026-12-25、`core/src/textbook/residue_sets.rs`・`tests/residue_sets.rs`）。残り: 部分集合を時計の円の上に並べる図（今は数直線の点）、直積 $\mathbb Z/2\times\mathbb Z/3$、逆元 $a^{-1}$、$G/H$、写像 $f:G\to G$、$\mathbb F_5$ | |
-| ST5 部分群・剰余類・置換・軌道 | まだ | ST4 |
+| ST5 部分群・剰余類・置換・軌道 | できた（2026-12-25、`core/src/groups.rs`・`views/groups.rs`・`tests/finite_groups.rs`。5 章の ST5）。残り: 自分で決めた演算の群 $G=(A,\star)$ との行き来、無限の群、生成元と関係式 $\langle r,s\mid\dots\rangle$ | ST4 |
 | ST6 有限の位相 | まだ | ST1・ST3 |
 | ST7 同値関係と商（点・はり合わせ・類の計算） | まだ | ST4 |
 | ST8 環・体・加群 | まだ | ST4 |
@@ -87,3 +87,32 @@
 
 ## 5. 記録
 
+### ST5 部分群・剰余類・置換・軌道（2026-12-25）
+
+**作ったもの**
+
+- 群 $\mathbb Z/n\mathbb Z$・$(\mathbb Z/n\mathbb Z)^\times$・$S_n$・$A_n$・$D_n$・$Q_8$・$V_4$ と直積を、元の番号と演算表で持つ（`groups/table.rs`）。
+  文は、定義のとおりに全部の元で調べる（`groups/eval.rs`）。短い書き方（$Z(G)$・$gH$・$[G,G]$ など）は表の計算、定義の行は文の評価で、別の道。対のテストで同じ答えになることを見る
+- 群の言葉（$\le$・$\trianglelefteq$・$\langle a\rangle$・$G/H$・$[G:H]$・$\operatorname{ord}$・$\operatorname{Sub}$・$\ker$・$\operatorname{im}$・$\cong$・$\curvearrowright$ など）を使った行だけを受け持ち、
+  `@group(番号)` に替えて `views/groups.rs` が描く。$|H|$・$[G:H]$ は数の文に替えて今までの道へ。ほかの行は今までの道のまま
+- **直した誤り**: 宣言した写像 $f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z$ の $\ker f$ は $\{0,3\}$（前は $\mathbb R$ の中の $\{0\}$）
+- 写像の宣言の行は、準同型か（反例つき）・代表元の選び方によらないか・核と像・同型かを言う。代表元については、値が繰り返す長さの 1 回り
+  （法・位数・整数のべきの周期の最小公倍数）を全部調べるので、「決まる」は途中までの調べではない
+- 図: 剰余類の色分け（$\mathbb Z/n\mathbb Z$ は時計の円、ほかは横が $gH$・縦が $Hg$ の升目）、剰余類の順の演算表、包含の束、核の箱から像への矢印、軌道で色分けした多角形と塗り分けの一覧
+
+**決めたこと**
+
+- $H=\{0,4,8\}$ は整数の集合のまま。$H\le G$・$H\trianglelefteq G$・$H\subseteq G$ の行が一覧にあれば $G$ の中で計算し、そう読んだと行に書く。この行は名前 `H≤` の定義として、ほかの行へ渡す
+- 2 つの元の $\langle a,b\rangle$ は、置換・群の元か、$H=\langle a,b\rangle$・$\langle a,b\rangle\le G$ のように相手が群のとき、生成する部分群。それだけの行 $\langle4,6\rangle$ は今までどおり内積で、書き方を添える
+- $\mathbb Z/n\mathbb Z$ の並べた積 $gh$ は類の積（環の積）なので、剰余類は $g+H$ と書く。$a^{-1}$ は断る（逆元は $-a$）
+- 表を作るのは元 2000 個まで、部分群の全部は元 360 個まで。越えたら数を言って断る（$S_6$ は 720 個）。前からある $S_7$ の一覧・$\lvert S_n\rvert$ は変わらない
+- $D_n$ の $r$・$s$、$Q_8$ の $i,j,k$ は、その群が一覧に 1 つだけあり、ほかの行がその字を決めていないときだけ
+
+**足りない口・残り**
+
+- 自分で決めた演算の群 $G=(A,\star)$（文書 31・43）の行は、今までの $\langle a\rangle_G$・$\operatorname{ord}_G$ のまま。2 つの道をつなぐのは、まだ
+- 図の束の節・表の行を押して剰余類の色分けに移る操作（4 章）は、まだ。▶ とスライダーで動かす
+- $\mathbb Z\to\mathbb Z/n\mathbb Z$ のような無限の群からの写像、生成元と関係式、自己同型群 $\operatorname{Aut}(G)$ は読めない
+
+**手元で見る式**: $G=\mathbb Z/12\mathbb Z$・$H=\langle4\rangle$・$a+H$／$G=S_3$・$H=\{e,(1\ 2)\}$・$H\trianglelefteq G$／$\operatorname{Sub}(D_4)$／
+$G=D_4$・$X=\{0,1\}^4$・$G\curvearrowright X$・$\lvert X/G\rvert$
