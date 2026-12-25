@@ -1473,6 +1473,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     反例（$n$ と項の値）で答える（`core/src/discrete/any_sequence.rs`）。数列が片側だけの行は、数列を決める条件かもしれないので答えない
   - 文字の入った極限の等式 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$・$\lim_{n\to\infty}(1+\frac an)^n=e^a$ も、積分・微分の等式と同じに真偽を答える。
     範囲を限れば成り立つ $\sum_{n=0}^\infty ar^n=\frac a{1-r}$・$\lim_{n\to\infty}a^n=0$ は「−1 < r < 1 のとき」と範囲を、$\lim_{n\to\infty}\sqrt[n]a=1$ は例外 $a=0$ を言う
+  - 直交性 $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の $m,n$（$j,k,l$ も）は整数の名前。$\int_0^{2\pi}\cos mx\cos nx\,dx=0$ は例外 $m=\pm n$ を言う。
+    媒介変数だけの $|\vec r'(t)|=1$ は、どの $t$ でも成り立つと示せるとき真（`core/src/discrete/letters.rs`）
   - 約数の和 `\sum_{d|12}d` の縦線 1 本は `\mid`（割り切る）。`\sum_{|k|\le3}` の 2 本は絶対値
   - `\prod_{k}a_k\prod_{k}b_k` の 2 つ目の ∏・∑ は、1 つ目の中身に入れない。入れ子は `\prod_k\left(a_k\prod_jb_j\right)` か、1 つ目の番号を使う `\prod_ia_i\prod_jb_{ij}`
   - `\max_{k=1}^{x}`・`\min_{1\le k\le x}` も、同じく整数の $k$ を点ごとに並べる（範囲に整数が無い所は値が無い）

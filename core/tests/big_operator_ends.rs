@@ -97,6 +97,10 @@ fn statements_about_sequences_and_dots() {
         // 範囲を限れば成り立つ
         ("@lim(n,∞) a^n=0", "−1 < a < 1 のとき成り立つ（真）。a = 1 では成り立たない"),
         ("@lim(n,∞) a^n=2", "成り立たない（偽）"),
+        // m・n・k は整数の名前
+        ("@int(x,0,2pi)(sin(m x)cos(n x))=0", "成り立つ（真）。両辺が決まるどの 整数 m、n"),
+        ("@int(x,0,2pi)(cos(m x)cos(n x))=0", "例外: m = n（どちらも 2 なら、左辺 3.141593・右辺 0）、m = −n"),
+        ("@int(x,0,2pi)(cos(n x))=0", "例外: n = 0"),
         ("@sum(n,0,∞) r^n=1/(1-r)", "−1 < r < 1 のとき成り立つ（真）"),
         ("@sum(n,0,∞) a r^n=a/(1-r)", "−1 < r < 1 のとき成り立つ（真）"),
         ("@sum(n,1,∞) a r^(n-1)=a/(1-r)", "−1 < r < 1 のとき成り立つ（真）"),
@@ -106,6 +110,10 @@ fn statements_about_sequences_and_dots() {
         let got = said(&[row]);
         assert!(got.contains(want), "{row}: {got}");
     }
+    // 媒介変数 t だけの等式は、どの t でも成り立つと示せるときだけ
+    assert!(said(&["{vec_r}(t)=(cos t,sin t)", "abs({vec_r}'(t))=1"]).contains("（真）"));
+    assert!(said(&["f(x)=x^2", "f(t+1)-f(t)=2t+1"]).contains("（真）"));
+    assert!(Sets::new().set("line=true").def("f(x)=x^2").read("f(t+1)-f(t)=2t").is_err());
     // 片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま。保存した古い行の ∫2x dx = x³ は、x の方程式
     let new = Sets::new().set("line=true");
     assert!(new.read("@int(x,0,a)(x^2)=9").unwrap_err().contains("変数 'a'"));

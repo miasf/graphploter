@@ -12031,6 +12031,10 @@ function coordinateEquations(body: Token[]): Token[] | null {
  * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
  */
 export function paramRangeRow(latex: string): ParamRangeRow | null {
+  // 範囲も中に並べた \begin{cases}x=\cos t\\y=\sin t\\0\le t\le\pi\end{cases}
+  const system = /^\s*\\begin\{(cases|aligned)\}((?:(?!\\begin)[^])*)\\end\{\1\}\s*$/.exec(latex)
+  const lines = system?.[2].replace(/&/g, '').split('\\\\').map((l) => l.trim()).filter((l) => l !== '') ?? []
+  if (lines.length > 1 && /<|\\l(?:e|t|eq)(?![A-Za-z])|\\in(?![A-Za-z])/.test(lines[lines.length - 1])) return paramRangeRow(lines.join(','))
   latex = bracedCurveRange(latex) ?? latex
   if (!/\)|'|\\d?dot/.test(latex)) return null
   let toks: Token[]

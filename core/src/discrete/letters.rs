@@ -156,7 +156,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     // 記号の無い行は、Σ・Π で決めた関数を呼ぶもの（$S(n+1)-S(n)=n+1$）と、決めてある数列の項の等式（$S_{n+1}-S_n=n+1$）だけ
     if named && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
-        return Ok(Shaped::No);
+        return Ok(if row.settings.on("line", false) { along_parameter(&chain.exprs, row.params) } else { Shaped::No });
     }
     // 決めていない文字
     let mut names = Vec::new();
@@ -192,6 +192,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let letters = if alone { free.clone() } else { letters };
+    // 名前から整数と読んだ文字
+    let mut numbers: Vec<String> = Vec::new();
     let short = |n: &String| n.chars().count() == 1 || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "nu" | "lambda");
     if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
         return Ok(Shaped::No);
@@ -210,16 +212,26 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         if chain.exprs.iter().any(unknown) {
             return Ok(Shaped::No);
         }
-        if let Some(kind) = exception(&chain.exprs, &letters, &free, row.params) {
+        if let Some(kind) = exception(&chain.exprs, &letters, &free, &[], row.params) {
+            return Ok(Shaped::Scene(Scene::new(kind)));
+        }
+        // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
+        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")).cloned().collect();
+        let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
+        if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
+            numbers.clear();
+        } else if let Some(kind) = exception(&chain.exprs, &letters, &free, &numbers, row.params) {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // 片側だけの文字: どの値でも成り立つと示せる $\lim_{n\to\infty}\frac{a^n}{n!}=0$ だけ
-        if !letters.iter().all(both) && !(row.settings.on("line", false) && chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], row.params))) {
+        if !letters.iter().all(both) && !(row.settings.on("line", false) && all(&numbers)) {
             return Ok(Shaped::No);
         }
     }
     let mut ends = Vec::new();
     let mut whole = integers(&chain.exprs, &letters, &mut ends);
+    numbers.retain(|n| !whole.contains(n));
+    whole.append(&mut numbers);
     if scale && free.iter().any(|n| n == "t") {
         whole.push("t".into());
     }
@@ -338,24 +350,49 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
 }
 
+/// 媒介変数 t だけの等式 $|\vec r'(t)|=1$ が、どの t でも成り立つと示せるとき（示せない行は、今までの案内のまま）
+fn along_parameter(sides: &[Expr], params: &Params) -> Shaped {
+    let mut names = Vec::new();
+    sides.iter().for_each(|e| e.collect_vars(&mut names));
+    names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+    let free = ["t".to_string()];
+    if names.is_empty() || names.iter().any(|n| n != "t") || !sides.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], params)) {
+        return Shaped::No;
+    }
+    Shaped::Scene(Scene::new("成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ）"))
+}
+
 /// 文字のまま計算した式は両辺で同じでも、文字が 0・1・−1 のときだけ違う等式（$\lim_{n\to\infty}\sqrt[n]a=1$ の a = 0）の答え
-fn exception(sides: &[Expr], letters: &[String], free: &[String], params: &Params) -> Option<String> {
+fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[String], params: &Params) -> Option<String> {
     let [a, b] = sides else { return None };
-    if !proved(a, b, free, &[], params) {
+    if whole.is_empty() && !proved(a, b, free, whole, params) {
         return None;
     }
     let mut found = Vec::new();
-    for n in letters {
-        for v in [0.0, 1.0, -1.0] {
-            let mut p = params.clone();
-            p.extend(assignment(free, &[], 0).into_iter().map(|(m, x)| (m.clone(), num_complex::Complex64::new(if m == *n { v } else { x }, 0.0))));
-            let (Some(l), Some(r)) = (number(a, &p), number(b, &p)) else { continue };
-            if (l.0 - r.0).abs() > 1e-3 * l.0.abs().max(r.0.abs()).max(1.0) {
-                found.push(format!("{} = {}（左辺 {}・右辺 {}）", crate::expand::screen_name(n), shown(v), shown(l.0), shown(r.0)));
-            }
+    // 試す文字の値。ほかの整数の文字は、互いに違う 3, 5, 7, …
+    let mut test = |set: &[(&String, f64)], title: String| {
+        let at = |n: &String, v: f64| set.iter().find(|s| s.0 == n).map(|s| s.1).or_else(|| whole.iter().position(|w| w == n).map(|k| 3.0 + 2.0 * k as f64)).unwrap_or(v);
+        let mut p = params.clone();
+        p.extend(assignment(free, whole, 0).into_iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(at(&n, v), 0.0))));
+        let (Some(l), Some(r)) = (number(a, &p), number(b, &p)) else { return };
+        if (l.0 - r.0).abs() > 1e-3 * l.0.abs().max(r.0.abs()).max(1.0) {
+            found.push(format!("{title}左辺 {}・右辺 {}）", shown(l.0), shown(r.0)));
+        }
+    };
+    let name = |n: &str| crate::expand::screen_name(n).to_string();
+    // m = ±n のときだけ違う式（割り算の m − n が消えている）
+    for (k, n) in whole.iter().enumerate() {
+        for m in &whole[..k] {
+            test(&[(m, 2.0), (n, 2.0)], format!("{} = {}（どちらも 2 なら、", name(m), name(n)));
+            test(&[(m, 2.0), (n, -2.0)], format!("{} = −{}（2 と −2 なら、", name(m), name(n)));
         }
     }
-    (!found.is_empty()).then(|| format!("いつでも成り立つ式ではありません（偽）。例外: {}。それ以外は、文字のまま計算した両辺の式が同じ", found.join("、")))
+    for n in letters {
+        for v in [0.0, 1.0, -1.0] {
+            test(&[(n, v)], format!("{} = {}（", name(n), shown(v)));
+        }
+    }
+    (!found.is_empty()).then(|| format!("いつでも成り立つ式ではありません（偽）。例外: {}。例外でない値では、文字のまま計算した両辺の式が同じ（0・±1 と、文字どうしが ± で等しい所を調べた）", found.join("、")))
 }
 
 /// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文
@@ -470,7 +507,13 @@ pub(super) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], para
             c.with_letters(free, whole, e).ok().filter(|t| !t.has_division_by_zero())
         };
         let (Some(p), Some(q)) = (side(a), side(b)) else { return false };
-        p == q || vanishes(&crate::exact::term::add(vec![p, neg(q)]), free)
+        let gap = crate::exact::term::add(vec![p.clone(), neg(q.clone())]);
+        if p == q || vanishes(&gap, free) {
+            return true;
+        }
+        // 整数の文字の $\sin2\pi n=0$・$\cos2\pi n=1$
+        let ints = whole.iter().fold(crate::exact::assume::Assumptions::new(), |a, n| a.with(n, crate::exact::assume::Props::INTEGER));
+        !whole.is_empty() && vanishes(&crate::exact::assume::refine(&crate::exact::commands::expand(&gap), &ints), free)
     })
     .0
 }
