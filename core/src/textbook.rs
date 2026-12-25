@@ -22,6 +22,7 @@
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
 //! | [`partial_bounds`] | $\forall N$ の中の $\bigcap_{n=1}^{N}U_n$ を、端の番号の区間に（文書 42 の ST9） |
+//! | [`padic`] | $p$ 進の $\lvert x\rvert_p$・$v_p(x)$ を、分数の値と割り切れる条件に（文書 42 の ST9） |
 //! | [`unbounded`] | 段の共通部分に付けた名前 $C=\bigcap_nC_n$ を開く（文書 42 の ST9） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
@@ -47,6 +48,7 @@ mod layers;
 mod least;
 mod lengths;
 mod listed;
+pub(crate) mod padic;
 mod partial_bounds;
 mod patterns;
 pub(crate) mod permutations;
@@ -80,7 +82,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read];
+const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, class_sums::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 

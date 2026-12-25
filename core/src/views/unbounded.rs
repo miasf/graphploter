@@ -6,10 +6,12 @@
 use super::{Row, Shaped};
 use crate::scene::Scene;
 
+pub(crate) mod padic;
 pub(crate) mod stages;
+mod tree;
 
 /// 上から順に試す
-const READERS: &[super::ViewFn] = &[stages::row];
+const READERS: &[super::ViewFn] = &[stages::row, padic::row];
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     for f in READERS {

@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
@@ -1175,6 +1176,8 @@ function nestsSets(latex: string): boolean {
 
 /** 集合の集合の行の印を付けて変換する */
 function convertRow(latex: string): string {
+  const own = unboundedRow(latex, convertRow)
+  if (own !== null) return own
   const before = setsOfSets
   setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
@@ -2600,6 +2603,11 @@ class Converter {
     let k = paren.next
     while (SPACES.has(this.toks[k] ?? '')) k++
     if (this.toks[k] !== '=') return
+    // 素数で割れる回数 v_2(12) = 2 は、引数を読み飛ばさない（文書 42 の ST9。v_2(0) は速度の初めの値のことがあるので、右が ∞ のときだけ）
+    if (/^(?:v_\d+|\{(?:nu|ord)\}_\d+)$/.test(this.out.trim()) && paren.inner.some((t) => /[1-9]/.test(t)) && paren.inner.every((t) => /^[\d.{}+\-/^]$/.test(t) || SPACES.has(t) || ['\\frac', '\\cdot', '\\times', '!'].includes(t))) return
+    if (/^(?:v_\d+|\{(?:nu|ord)\}_\d+)$/.test(this.out.trim()) && this.toks.slice(k + 1).find((t) => !SPACES.has(t)) === '\\infty') return
+    // 付値の決まり v_3(xy) = v_3(x) + v_3(y)
+    if (/^(?:v_\d+|\{(?:nu|ord)\}_\d+)$/.test(this.out.trim()) && /(?:v|\\nu|ord\})_/.test(this.toks.slice(k + 1).filter((t) => !SPACES.has(t)).join(''))) return
     // 測度の値の等式 \mu_F([0,3]) = 4・\nu_1((0,1]) = 2 の集合は、読み飛ばさない（文書 41 の CG1）
     if (/^\{(?:mu|nu|lambda|delta|P)(?:_\w+)?\}/.test(this.out.trim()) && lineSetText(paren.inner, false) !== null) return
     const names = splitTop(paren.inner, (t) => t === ',').every((p) => {
@@ -2607,6 +2615,28 @@ class Converter {
       return q.length === 1 && (/^[A-Za-z]$/.test(q[0]) || greekEngineName(q[0]) !== null)
     })
     if (!names) this.i = paren.next
+  }
+
+  /** 閉じた絶対値の下付き `|x|_p` → ` @padicabs(p,x) `（p 進の絶対値。文書 42 の ST9。前は誤り）。p が素数かは計算エンジンが見る */
+  private padicBar() {
+    if (this.peek() !== '_') return
+    const save = this.i
+    this.i++
+    const sub = this.rawTokens().filter((t) => !SPACES.has(t))
+    // 対になる abs( の位置
+    let depth = 0
+    let from = this.out.length - 1
+    for (; from >= 0; from--) {
+      depth += ')]⦄⟧}'.includes(this.out[from]) ? 1 : '([⦃⟦{'.includes(this.out[from]) ? -1 : 0
+      if (depth === 0) break
+    }
+    const head = ' abs('.length - 1
+    if (sub.length === 0 || sub.includes('=') || sub.includes(',') || this.out.slice(from - head, from + 1) !== ' abs(') {
+      this.i = save
+      return
+    }
+    const p = sub.length === 1 && sub[0] === '\\infty' ? '∞' : new Converter(sub).run().trim()
+    this.out = `${this.out.slice(0, from - head)} @padicabs(${p},${this.out.slice(from + 1, -1).trim()}) `
   }
 
   private token(t: Token) {
@@ -2696,6 +2726,12 @@ class Converter {
         this.out = `${this.out.slice(0, -' @grad '.length)} @bdiff(${sub.trim()}) `
         return
       }
+      // p 進の整数・数 \mathbb Z_p・\mathbb Q_p（文書 42 の ST9）
+      const adic = /\s*([ℤℚ])\s*$/.exec(this.out)
+      if (adic && /^(?:\d+|[a-z])$/.test(sub.trim())) {
+        this.out = `${this.out.slice(0, adic.index)} @adic(${adic[1]},${sub.trim()}) `
+        return
+      }
       // 計量の名前つきの X^{\flat_h}・\omega^{\sharp_h}（文書 39）
       if (!/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
@@ -2722,6 +2758,7 @@ class Converter {
       if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue())) {
         this.out += ')'
         this.bars--
+        this.padicBar()
       } else {
         this.out += ' abs('
         this.bars++
@@ -3105,6 +3142,7 @@ class Converter {
         this.i += 2 // \right と閉じ括弧
         // 半開区間 (0, 1]・[0, 1) は、閉じ括弧の形を残す（∈ の右で区間になる）
         this.out += close === ']' || close === '\\rbrack' ? ']' : OPENERS[d] === '[' && close !== ')' ? ']' : ')'
+        if (OPENERS[d] === ' abs(') this.padicBar()
         return
       }
       case '{':
@@ -12004,6 +12042,11 @@ function productsOfSets(toks: Token[]): Token[] {
     const from = Number(lower.slice(2).join(''))
     const to = Number(solid(sup).join(''))
     const n = to - from + 1
+    // 可算個の直積 \prod_{n=1}^{\infty}[0,1]（文書 42 の ST9）→ @prodsets(n;1)
+    if (lower[1] === '=' && Number.isInteger(from) && solid(sup).join('') === '\\infty') {
+      toks = [...toks.slice(0, p), `${RAW} @prodsets(${lower[0]};${from}) `, ...toks.slice(at)]
+      continue
+    }
     if (lower[1] !== '=' || !Number.isInteger(n) || n < 1 || n > 3) {
       throw new LatexError('集合の直積 \\prod は、番号の範囲を数で、3 つまでにして書いてください（例: \\prod_{i=1}^{2}[0,1]）')
     }

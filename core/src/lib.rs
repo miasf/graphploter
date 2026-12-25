@@ -89,6 +89,7 @@ pub mod solve;
 mod region;
 pub mod implicit;
 mod implicit_maps;
+mod padic;
 pub mod parser;
 pub mod ellipsis;
 pub mod proxy;

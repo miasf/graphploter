@@ -474,6 +474,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
+    // p 進の絶対値と付値（文書 42 の ST9）
+    ("padicabs", unbounded::padic::norm),
+    ("valuation", unbounded::padic::count),
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
