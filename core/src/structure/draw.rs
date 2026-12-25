@@ -206,6 +206,16 @@ fn marked(s: &mut Scene, marks: &[[u32; 2]]) {
     s.line(Layer::new(Role::Warn, &line));
 }
 
+/// 元の番号だけの小さい表（公理の反例。`structure::theory`）
+pub(super) fn small_table(s: &mut Scene, names: &[String], sign: &str, cells: &[u8], marks: &[[u32; 2]]) {
+    let values: Vec<f64> = cells.iter().map(|v| f64::from(*v)).collect();
+    let texts: Vec<String> = cells.iter().map(|v| names[*v as usize].clone()).collect();
+    let paint = Paint::new(values.iter().copied(), Color::Class);
+    let legend = if let Paint::Class(seen) = &paint { seen.iter().map(|v| names[*v as usize].clone()).collect() } else { Vec::new() };
+    grid(s, names, sign, &values, &texts, &paint, legend);
+    marked(s, marks);
+}
+
 /// 演算の表か、ケイリーの図
 pub(crate) fn operations(row: &Row, s: &mut Scene, o: &Opened, signs: &[char], found: &[Found]) {
     let broken = found.iter().find(|f| f.out.fails() && !f.name.ends_with("交換")).or_else(|| found.iter().find(|f| f.out.fails()));
@@ -236,6 +246,41 @@ pub(crate) fn operations(row: &Row, s: &mut Scene, o: &Opened, signs: &[char], f
         marked(s, &f.marks);
         s.note(format!("囲んだ升は「{}」の反例", f.name));
     }
+    moved(row, s, o, t, signs[t], &names);
+}
+
+/// 押した升の書き込み先（⚙ の鍵。升の座標）
+const TAPPED: [&str; 2] = ["opx", "opy"];
+
+/// 表の押した行の元 a を左から掛けたときの、元の動き b → a ⋆ b（表の右に。押す前は、押せることだけを書く）
+fn moved(row: &Row, s: &mut Scene, o: &Opened, t: usize, sign: char, names: &[String]) {
+    let n = o.n;
+    if n > 40 {
+        return;
+    }
+    s.cell_style.pick = Some(TAPPED.map(String::from));
+    let y = row.settings.text(TAPPED[1]).and_then(|t| t.trim().parse::<f64>().ok());
+    let Some(a) = y.map(|y| (-y).floor()).filter(|a| *a >= 0.0 && *a < n as f64).map(|a| a as usize) else {
+        s.note(format!("表の升を押すと、その行の元 a を掛けたときの、元の動き b → a {sign} b を、表の右に矢印で出します"));
+        return;
+    };
+    let mut g = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
+    let r = g.at.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+    let far = 0.42 * g.gap.max(0.75);
+    let center = [n as f64 + r + 2.0 * far + 0.6, -(n as f64) / 2.0];
+    g.at.iter_mut().for_each(|p| *p = [p[0] + center[0], p[1] + center[1]]);
+    let to = |b: usize| o.tables[t][a * n + b] as usize;
+    for b in 0..n {
+        if to(b) < n {
+            g.arrow(s, b, to(b), 1, false, to(b) != b && to(to(b)) == b);
+        }
+    }
+    g.nodes(s);
+    let (top, wide) = (-(a as f64), n as f64);
+    s.line(Layer::new(Role::Result, &[[0.0, top, 0.0], [wide, top, 0.0], [wide, top - 1.0, 0.0], [0.0, top - 1.0, 0.0], [0.0, top, 0.0]]));
+    let once = (0..n).all(|c| (0..n).filter(|b| to(*b) == c).count() == 1);
+    let how = if once { "どの元にも、矢印がちょうど 1 本ずつ入ります（並べ替え）" } else { "矢印の集まる元と、1 本も入らない元があります（並べ替えではない）" };
+    s.note(format!("右は、押した行の元 a = {} を掛けたときの動き b → {} {sign} b。{how}", names[a], names[a]));
 }
 
 /// 距離の表

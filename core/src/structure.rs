@@ -6,7 +6,7 @@
 //!   「反例を探した（n 組）」とだけ言う。演算が台の外に出る組・値の決まらない組は「閉じていない」と言い、法則の反例にはしない
 //! - 短い書き方（$e_G$・$\operatorname{ord}_G(a)$・$a\star_GH$・$B_X(c,r)$）は [`short`]。隠れたふつうの定義に直すので、定義の行で
 //!   書いたものと同じ道で計算する
-//! - 図は [`draw`]。⚙ の値: `draw`（`table`・`plus`・`times`・`graph`・`order`・`none`）・`gens`（生成元。「1, 3」）
+//! - 図は [`draw`]（有限の台）と [`portrait`]（数直線の上の演算）。⚙ の値: `draw`（`table`・`plus`・`times`・`graph`・`order`・`line`・`none`）・`gens`（生成元。「1, 3」）
 //! - 「群である」などの名前は、文の中では使えない。$\operatorname{Gr}(G):\Leftrightarrow\dots$ の定義の行を書く（定義の棚）
 
 use std::collections::BTreeMap;
@@ -22,6 +22,7 @@ pub(crate) mod clauses;
 pub(crate) mod draw;
 pub(crate) mod laws;
 pub(crate) mod maps;
+pub(crate) mod portrait;
 pub(crate) mod powers;
 pub(crate) mod relations;
 pub(crate) mod short;
@@ -247,6 +248,9 @@ fn endless(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene, String> 
     notes.iter().for_each(|n| out.note(n));
     if found.iter().all(|f| f.out.holds()) {
         out.note("どの法則も、式の計算で全部の元について決まりました");
+    }
+    if row.draw && s.shape == Shape::One {
+        portrait::draw(row, &mut out, k, s, &found);
     }
     Ok(out)
 }

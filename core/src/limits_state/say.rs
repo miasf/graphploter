@@ -75,6 +75,8 @@ fn write(t: &Term) -> (String, u8) {
                 Func::Zeta => "ζ",
                 Func::Gamma => "Γ",
                 Func::Abs => return (format!("|{}|", a.first().map_or_else(String::new, term)), ATOM),
+                Func::Surd if a.len() == 2 && a[1].as_rat().is_some() => return (format!("{}乗根({})", term(&a[1]), term(&a[0])), ATOM),
+                Func::Cbrt if a.len() == 1 => return (format!("3乗根({})", term(&a[0])), ATOM),
                 Func::Ln | Func::Sin | Func::Cos | Func::Tan | Func::Atan => {
                     let name = match f {
                         Func::Ln => "ln",

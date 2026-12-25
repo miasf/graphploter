@@ -80,6 +80,16 @@ pub(super) fn carried(b: &Body, params: &Params) -> Option<Carried> {
     low.then_some(Carried { phi, product, written, back: Some((outer, shift)) })
 }
 
+/// 奇数乗根の中の n 乗を外す: $\sqrt[3]{-a^3}=-a$
+fn rooted(t: &Term) -> Term {
+    let Term::Fn(Func::Surd, v) = t else { return t.clone() };
+    let (c, rest) = crate::exact::term::split_coeff(&v[0]);
+    match &rest {
+        Term::Pow(b, n) if **n == v[1] && (c == Rat::ONE || c == -Rat::ONE) => mul(vec![Term::Num(c), (**b).clone()]),
+        _ => t.clone(),
+    }
+}
+
 impl Carried {
     /// 傾きから作った φ（外側の関数は分からない）
     pub(super) fn plain(phi: Term, product: bool) -> Carried {
@@ -89,7 +99,7 @@ impl Carried {
     /// $\varphi^{-1}(w)$（`w` は、$c$ を足す前の φ の値）
     fn back(&self, w: impl FnOnce(&Term) -> Term) -> Option<Term> {
         let (outer, shift) = self.back.as_ref()?;
-        subst_checked(outer, "a", &w(shift)).ok().map(|t| expand(&t))
+        subst_checked(outer, "a", &w(shift)).ok().map(|t| rooted(&expand(&t)))
     }
 
     /// 足し算の 0・掛け算の 1 に移る元。台にあれば、φ が 1 対 1 なので単位元

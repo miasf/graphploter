@@ -941,7 +941,7 @@ fn levels(grid: &[f64]) -> Vec<f64> {
 }
 
 /// 格子の値の等高線（線分の端を 2 つずつ）
-pub(super) fn contour(xs: &[f64], ys: &[f64], grid: &[f64], level: f64) -> Vec<[f64; 2]> {
+pub(crate) fn contour(xs: &[f64], ys: &[f64], grid: &[f64], level: f64) -> Vec<[f64; 2]> {
     let w = xs.len();
     let mut out = Vec::new();
     for j in 0..ys.len() - 1 {

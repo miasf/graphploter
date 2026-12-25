@@ -9,12 +9,15 @@
   const kind = $derived(structureKind(item.kind ?? ''))
   /** 図の種類（値, 名前） */
   const PICTURES: Record<StructureKind, [string, string][]> = {
-    operation: [['', '演算の表'], ['graph', '矢印の図（▶ で道をたどる）']],
+    operation: [['', '演算の表（升を押すと、元の動き）'], ['graph', '矢印の図（▶ で道をたどる）']],
+    endless: [['', '等高線（3D は曲面）'], ['line', '足し算に見える数直線（φ）']],
     ring: [['', '壊れた法則の表（なければ和）'], ['plus', '和の表'], ['times', '積の表'], ['graph', '和の矢印の図']],
     relation: [['', '自動（順序なら段の図）'], ['graph', '矢印の図'], ['table', '表']],
     distance: [['', '点と距離（平面の点のとき）'], ['table', '距離の表']],
     family: [['', '点と囲み']],
     action: [['', '矢印の図']],
+    axioms: [['', '公理を満たす小さい表（最後の公理の行だけ）']],
+    counterexample: [['', '反例の表']],
   }
   const pictures = $derived<[string, string][]>(kind ? [...PICTURES[kind], ['none', '描かない（法則の答えだけ）']] : [])
   /** 生成元の欄 */
@@ -28,6 +31,17 @@
       {#each pictures as [value, name] (value)}
         <option {value}>{name}</option>
       {/each}
+    </select>
+  </label>
+{/if}
+{#if kind === 'axioms'}
+  <label class="row">
+    <span class="name">台の大きさ</span>
+    <select value={String(item.view?.size ?? '')} aria-label="並べる表の、台の大きさ" onchange={(e) => onView({ size: e.currentTarget.value || undefined })}>
+      <option value="">元 2 個〜4 個（6 つずつ）</option>
+      <option value="2">元 2 個</option>
+      <option value="3">元 3 個</option>
+      <option value="4">元 4 個</option>
     </select>
   </label>
 {/if}
@@ -45,6 +59,9 @@
   <p class="hint">
     {kind === 'action' ? '矢印 x → g・x を描く元 g。' : '矢印 a → a⋆g を描く元 g（図が「矢印の図」のとき）。'}「,」で並べると、元ごとに色が変わります。スライダーの名前も書けます。
   </p>
+{/if}
+{#if kind === 'endless'}
+  <p class="hint">数直線の図は、演算を足し算か掛け算に移す φ が見つかったときの図です。上の 2 つの点は、つかんで動かせます。</p>
 {/if}
 
 <style>

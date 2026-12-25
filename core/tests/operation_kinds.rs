@@ -194,11 +194,83 @@ fn counterexamples_with_small_integers() {
 fn laws_carried_over_by_an_injective_map() {
     laws("x⋆y= surd(x^(3)+y^(3),3) ; M=(ℝ,⋆)", "可換群 M", &["結合", "交換", "単位元 0", "逆元"], &[]);
     note("x⋆y= surd(x^(3)+y^(3),3) ; M=(ℝ,⋆)", "φ(x ⋆ y) = φ(x) + φ(y)");
-    laws("x⋆y= surd(x^(5)+y^(5),5) ; M=(ℝ,⋆)", "可換群 M", &["結合", "単位元 0", "逆元 a⁻¹ = "], &[]);
+    laws("x⋆y= surd(x^(5)+y^(5),5) ; M=(ℝ,⋆)", "可換群 M", &["結合", "単位元 0", "逆元 a⁻¹ = −a（"], &[]);
     laws("x⋆y= surd(x^(3)+y^(3)+1,3) ; M=(ℝ,⋆)", "可換群 M", &["結合", "単位元 −1"], &[]);
     laws("x⋆y= sqrt(x^(2)+y^(2)) ; M=([0,∞),⋆)", "構造 M", &["結合", "交換", "単位元 0"], &["逆元"]);
     // φ が 1 対 1 でない台・φ がそろっていない式では、移らない: √(x²+y²) は ℝ で単位元が無い
     laws("x⋆y= sqrt(x^(2)+y^(2)) ; M=(ℝ,⋆)", "構造 M", &["交換"], &["単位元"]);
     laws("x⋆y= surd(x^(3)+2y^(3),3) ; M=(ℝ,⋆)", "構造 M", &[], &["結合", "交換"]);
     laws("x⋆y= surd(x^(3)-y^(3),3) ; M=(ℝ,⋆)", "構造 M", &[], &["結合", "交換"]);
+}
+
+/// 絵の線の層の名前
+fn lines(text: &str) -> Vec<String> {
+    scenes(text).into_iter().flat_map(|s| s.lines).map(|l| l.name).filter(|n| !n.is_empty()).collect()
+}
+
+/// 層の点（切れ目を除く）
+fn layer(text: &str, name: &str) -> Vec<[f64; 3]> {
+    let l = scenes(text).into_iter().flat_map(|s| s.lines).find(|l| l.name.contains(name)).unwrap_or_else(|| panic!("{text}: {name} が無い"));
+    l.points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).filter(|p| p[0].is_finite()).collect()
+}
+
+/// 図: 等高線・折り返しの線・単位元の線・打ち消し合う曲線
+#[test]
+fn the_picture_shows_the_mirror_the_unit_and_inverses() {
+    let m = format!("{NEAR} ; M=(ℝ,⋆)");
+    let names = lines(&m);
+    for n in ["y = x", "単位元 0 の線", "打ち消し合う"] {
+        assert!(names.iter().any(|l| l.contains(n)), "{n}: {names:?}");
+    }
+    // x ⋆ y = 0 の曲線の点は、(1 + x)(1 + y) = 1
+    let curve = layer(&m, "打ち消し合う");
+    assert!(curve.len() > 50);
+    assert!(curve.iter().all(|p| ((1.0 + p[0]) * (1.0 + p[1]) - 1.0).abs() < 0.1), "{curve:?}");
+    // 台が (−1, 1) なら、線も箱 (−1, 1)² の中
+    let v = "x⋆y=(x+y)/(1+xy) ; M=(( -1,1),⋆)";
+    assert!(layer(v, "打ち消し合う").iter().all(|p| p[0].abs() <= 1.0 && p[1].abs() <= 1.0 && (p[0] + p[1]).abs() < 0.05));
+    assert!(layer(v, "単位元").iter().all(|p| p[0].abs() <= 1.0 && p[1].abs() <= 1.0));
+    // 単位元の無い演算に、単位元の線は無い
+    assert!(!lines("x⋆y=x-2y ; M=(ℝ,⋆)").iter().any(|l| l.contains("単位元") || l.contains("打ち消し合う")));
+    // 描かない
+    assert!(scenes(&format!("{NEAR} ; :draw=none ; M=(ℝ,⋆)")).iter().all(|s| s.lines.is_empty()));
+}
+
+/// 図の反例の点: 交換の反例は、y = x で折り返した 2 点
+#[test]
+fn counterexamples_are_points_of_the_picture() {
+    let marks = |t: &str| scenes(t).into_iter().flat_map(|s| s.points).find(|l| l.role == graph_core::scene::Role::Warn).map(|l| l.points);
+    let p = marks("x⋆y=x-2y ; M=(ℝ,⋆)").unwrap();
+    assert!(p.len() == 6 && p[0] == p[4] && p[1] == p[3] && p[0] != p[1], "{p:?}");
+    // (x + y)/2 は交換できて、結合でない
+    note("x⋆y=(x+y)/2 ; M=(ℝ,⋆)", "「結合」の反例");
+    assert!(marks("x⋆y=(x+y)/2 ; M=(ℝ,⋆)").is_some());
+    assert!(marks(&format!("{NEAR} ; M=(ℝ,⋆)")).is_none());
+}
+
+/// φ の図: 上の 2 点を ⚙ の値で動かす。下では足し算
+#[test]
+fn rulers_turn_the_operation_into_addition() {
+    let cube = "x⋆y= surd(x^(3)+y^(3),3) ; :draw=line";
+    note(&format!("{cube} ; M=(ℝ,⋆)"), "= 9 = 1 + 8 = ");
+    note(&format!("{cube} ; :opa=2 ; :opb=-1 ; M=(ℝ,⋆)"), "= 7 = 8 + (−1) = ");
+    let s = scenes(&format!("{cube} ; M=(ℝ,⋆)"));
+    assert_eq!(s[0].handles.len(), 2);
+    // (−1, 1) の速さの足し算: φ(0.5) = 3、φ(−0.5) = 1/3
+    note("x⋆y=(x+y)/(1+xy) ; :draw=line ; :opa=0.5 ; :opb=-0.5 ; M=(( -1,1),⋆)", "= 1 = 3 · 0.33 = ");
+    // φ の無い演算は、ふつうの図
+    note("x⋆y=x-2y ; :draw=line ; M=(ℝ,⋆)", "φ が見つからない");
+}
+
+/// 有限の台: 押した行の元を掛けたときの、元の動き
+#[test]
+fn a_tapped_row_shows_how_elements_move() {
+    let g = "x⋆y=mod(x+y,4)";
+    let row = "G=(⦃0,1,2,3⦄,⋆)";
+    assert!(scenes(&format!("{g} ; {row}"))[0].arrows.is_empty());
+    // 上から 2 行目（元 1）: 4 本の矢印
+    let s = &scenes(&format!("{g} ; :opy=-1.5 ; {row}"))[0];
+    assert_eq!(s.arrows.len(), 4);
+    assert!(s.notes.iter().any(|n| n.contains("a = 1") && n.contains("並べ替え）")), "{:?}", s.notes);
+    note(&format!("x⋆y=mod(x y,4) ; :opy=-2.5 ; {row}"), "並べ替えではない");
 }
