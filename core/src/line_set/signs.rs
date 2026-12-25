@@ -19,6 +19,20 @@ use std::collections::VecDeque;
 const EPS: f64 = f64::EPSILON;
 /// 1 行の計算の時間の目安（ミリ秒。過ぎたら、調べた所までで区切る）
 const BUDGET_MS: f64 = 100.0;
+
+thread_local! {
+    /// 今のスレッドの、1 つの集合に使う時間（ms）
+    static BUDGET: Cell<f64> = const { Cell::new(BUDGET_MS) };
+}
+
+/// 1 つの集合に使う時間を替える（None で元に戻す）。計算機が重くて時間が足りないときの答えを、テストで確かめるため
+pub fn set_budget_ms(ms: Option<f64>) {
+    BUDGET.with(|b| b.set(ms.unwrap_or(BUDGET_MS)));
+}
+
+fn budget_ms() -> f64 {
+    BUDGET.with(Cell::get)
+}
 /// テスト（`mesh::set_fixed_timing`）で、時間の代わりに区切る小区間の数
 const FIXED_CELLS: usize = 20_000;
 /// 微分する回数の上限（これより高い次数で接する零点は、値の計算で決める）
@@ -205,13 +219,13 @@ pub(crate) struct Solver<'a> {
 
 impl<'a> Solver<'a> {
     pub fn new(var: &'a str, params: &'a Params, size: f64) -> Solver<'a> {
-        Solver { var, params, size, near: f64::INFINITY, cells: Cell::new(0), limit: Cell::new((crate::timing::now_ms() + BUDGET_MS, FIXED_CELLS)), sampled: Cell::new(false) }
+        Solver { var, params, size, near: f64::INFINITY, cells: Cell::new(0), limit: Cell::new((crate::timing::now_ms() + budget_ms(), FIXED_CELLS)), sampled: Cell::new(false) }
     }
 
     /// 1 行の中で何度も解くときの、短い時間の道具（決まらない所は、呼ぶ側が標本で補う。文書 26 の SN11）
     pub fn brief(var: &'a str, params: &'a Params, size: f64) -> Solver<'a> {
         let s = Solver::new(var, params, size);
-        s.limit.set((crate::timing::now_ms() + 0.2 * BUDGET_MS, FIXED_CELLS / 5));
+        s.limit.set((crate::timing::now_ms() + 0.2 * budget_ms(), FIXED_CELLS / 5));
         s
     }
 

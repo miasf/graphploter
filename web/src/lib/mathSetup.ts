@@ -4,7 +4,8 @@ import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
 import { CALC_PAGES, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
-import { FUNCTION_SHORTCUTS } from './autoNames'
+import { FUNCTION_SHORTCUTS } from './autoNames'
+import { placeTip, shortTip } from './keyTip.ts'
 
 // フォントは public/mathlive-fonts に置いてある（npm run fonts でコピーされる）
 // 相対パスだとスクリプトの場所が基準になってしまうので、ページの URL を基準にした絶対 URL にする
@@ -363,25 +364,22 @@ function setupKeyTips() {
 
   /**
    * キーの上に名前を出す（画面からはみ出さないように左右を寄せる）。長押しで別の候補（MathLive の候補の欄）が出ているときは、
-   * 候補と重ならないように、候補の欄の上に出す（上に場所が無ければ、候補の欄の横）
+   * 候補に重ならない所にだけ出す: 全部の文が置けなければ短い文で、それも置けなければ出さない（keyTip.ts）
    */
   function show(key: HTMLElement, name: string) {
-    bubble.textContent = name
     bubble.hidden = false
-    const panel = variantPanel()
-    const r = (panel ?? key).getBoundingClientRect()
-    const w = bubble.offsetWidth
-    const h = bubble.offsetHeight
-    let left = Math.min(Math.max(r.left + r.width / 2 - w / 2, 4), window.innerWidth - w - 4)
-    let top = r.top - h - 6
-    if (top < 4 && panel) {
-      // 上に場所が無い: 候補の欄の右か左（広いほう）に、縦は欄の真ん中
-      const right = window.innerWidth - r.right
-      left = right >= r.left ? Math.min(r.right + 6, window.innerWidth - w - 4) : Math.max(r.left - w - 6, 4)
-      top = r.top + r.height / 2 - h / 2
+    const panel = variantPanel()?.getBoundingClientRect() ?? null
+    const view = { width: window.innerWidth, height: window.innerHeight }
+    for (const text of panel ? [name, shortTip(name)] : [name]) {
+      bubble.textContent = text
+      bubble.style.left = bubble.style.top = '0'
+      const at = placeTip(bubble.offsetWidth, bubble.offsetHeight, key.getBoundingClientRect(), panel, view)
+      if (!at) continue
+      bubble.style.left = `${at.left}px`
+      bubble.style.top = `${at.top}px`
+      return
     }
-    bubble.style.left = `${left}px`
-    bubble.style.top = `${Math.max(top, 4)}px`
+    bubble.hidden = true
   }
   const hide = () => {
     bubble.hidden = true

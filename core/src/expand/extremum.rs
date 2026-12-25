@@ -284,9 +284,7 @@ impl Expander<'_> {
         let (with, rest) = split(&g, var);
         if Program::compile_with(&with, &[var], params).is_ok() {
             note_params(&with, var, params);
-            let Some(found) = self.decide(&with, var, &span, max) else {
-                return Err(format!("{} の範囲に、値が実数になる点がありません", shown(var)));
-            };
+            let found = self.decide(&with, var, &span, max)?;
             let alone = rest.is_none();
             if !bound && found.taken == Some(false) {
                 return Err(none_text(max, (alone || found.value.is_infinite()).then_some(found.value)));
@@ -351,7 +349,7 @@ impl Expander<'_> {
     }
 
     /// t だけの式 `h` の、範囲の上の下限（`max` なら上限）と、取られるか。値のある点が無ければ None
-    fn decide(&mut self, h: &Expr, var: &str, span: &Span, max: bool) -> Option<Bound> {
+    fn decide(&mut self, h: &Expr, var: &str, span: &Span, max: bool) -> Result<Bound, String> {
         let mut span = *span;
         // 周期関数は、無限の側から 1 周期を切り出せば、値は全部出てくる
         if span.lo.is_infinite() || span.hi.is_infinite() {
@@ -372,17 +370,18 @@ impl Expander<'_> {
         let found = if max { image.spans.last() } else { image.spans.first() }.map(end);
         match found {
             // 限りが無いことは、調べ残した所によらない
-            Some((v, _)) if v.is_infinite() => Some(Bound { value: v, taken: Some(false) }),
-            Some((v, open)) if image.complete => Some(Bound { value: v, taken: Some(!open) }),
+            Some((v, _)) if v.is_infinite() => Ok(Bound { value: v, taken: Some(false) }),
+            Some((v, open)) if image.complete => Ok(Bound { value: v, taken: Some(!open) }),
+            None if image.complete => Err(format!("{} の範囲に、値が実数になる点がありません", shown(var))),
             _ => {
                 let closed = (span.lo.is_finite() && span.hi.is_finite()).then(|| self.closed_extremum(max, var, &Expr::Num(span.lo), &Expr::Num(span.hi), h)).flatten();
                 let better = |a: f64, b: f64| if (a > b) == max { a } else { b };
-                let value = match (closed, found) {
-                    (Some(a), Some((b, _))) => better(a, b),
-                    (a, b) => a.or(b.map(|b| b.0))?,
-                };
-                let value = climbed(h, var, &span, self.params, max).map_or(value, |v| better(v, value));
-                Some(Bound { value, taken: None })
+                // 像の計算は時間で区切るので、重いときは 1 つも見つからないまま終わる。それを「無い」と言わず、登って見つけた値を使う
+                let all = [closed, found.map(|b| b.0), climbed(h, var, &span, self.params, max)];
+                match all.into_iter().flatten().reduce(better) {
+                    Some(value) => Ok(Bound { value, taken: None }),
+                    None => Err(format!("{} の範囲を調べ切れませんでした（値が大きすぎるか、実数になる所がほとんどありません）", shown(var))),
+                }
             }
         }
     }
