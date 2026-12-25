@@ -102,6 +102,7 @@ pub(crate) mod operators;
 pub(crate) mod onesided;
 pub mod partition;
 pub mod permutation;
+pub(crate) mod rings;
 pub(crate) mod plane_transform;
 pub mod probe;
 pub mod quotient;
@@ -247,6 +248,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_family", crate::family::row),
     // 空間と写像の行 `@space(番号)`（文書 37 の LN5。`space::open` が作る。無ければすぐ帰る）
     ("spaces", subspaces::spaces::row),
+    // 環・イデアル・剰余の元の行 `@ring(番号)`（文書 42 の ST8。`rings::open` が作る。無ければすぐ帰る）
+    ("rings", rings::row),
     // 数列・多項式の作用素の行 `@operator(番号)`（文書 37 の LN7。`operators::open` が作る。無ければすぐ帰る）
     ("operators", operators::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
