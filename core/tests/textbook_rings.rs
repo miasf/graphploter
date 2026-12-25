@@ -101,13 +101,16 @@ fn errors_say_what_to_do() {
     for (text, row, word) in [
         ("ℤ @gauss(X) /(2X^(2)-1)", "@gauss(X) = @gauss(1)", "係数が 1 か −1"),
         ("ℝ @gauss(X) /(3)", "@gauss(X) = @gauss(1)", "1 次以上"),
-        ("ℝ @gauss(X) /(X^(2)+1)", "@gauss(X) ^(-1)= @gauss(-X)", "0 以上の整数"),
+        ("ℝ @gauss(X) /(X^(2)+1)", "@gauss(X) ^(((1)/(2)))= @gauss(X)", "0 以上の整数"),
+        // 逆元は読める（文書 42 の ST8）が、単元のときだけ
+        ("ℝ @gauss(X) /(X^(2)-1)", "@gauss(X-1) ^(-1)= @gauss(X)", "単元ではありません"),
         ("ℝ @gauss(X) /(X^(2)+1)", "@gauss(sin(X)) = @gauss(X)", "X の多項式で"),
         ("ℝ @gauss(X) /(X^(2)+1)", "@gauss(X) < @gauss(1)", "大小の関係はありません"),
     ] {
         let e = ring(text).error(row);
         assert!(e.contains(word), "{row}: {e}");
     }
+    truths(&ring("ℝ @gauss(X) /(X^(2)+1)"), &[("@gauss(X) ^(-1)= @gauss(-X)", true), ("@gauss(X) ^(-1)= @gauss(X)", false)]);
 }
 
 /// 類の行に、角括弧をガウス記号と読んだという説明を出さない。剰余環と関係の無い行では、今までどおり出す
