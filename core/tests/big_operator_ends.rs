@@ -66,6 +66,26 @@ fn statements_about_sequences_and_dots() {
         let got = said(&rows);
         assert!(got.contains(want), "{rows:?}: {got}");
     }
+    // 端・中身に文字のある積分と微分、不定積分の等式（右辺を微分して比べる）
+    for (row, want) in [
+        ("@int(x,a,b)(x)=(b^2-a^2)/2", "成り立つ（真）"),
+        ("@int(x,a,b)(x)=(b^2-a^2)/3", "成り立たない（偽）"),
+        ("@int(x,0,a)(cos x)=sin a", "成り立つ（真）"),
+        ("@diff(x) x^n=n x^(n-1)", "成り立つ（真）"),
+        ("@diff(x) sin(a x)=cos(a x)", "成り立たない（偽）"),
+        ("@int(x)(1/x)=ln abs(x)+C", "成り立つ（真）"),
+        ("@int(x)(2x)=x^2", "積分定数を除いて等しい"),
+        ("@int(x)(2x)=x^3", "成り立たない（偽）"),
+        ("@int(x)(sin x)=cos x+C", "成り立たない（偽）"),
+    ] {
+        let got = said(&[row]);
+        assert!(got.contains(want), "{row}: {got}");
+    }
+    // 片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま。保存した古い行の ∫2x dx = x³ は、x の方程式
+    let new = Sets::new().set("line=true");
+    assert!(new.read("@int(x,0,a)(x^2)=9").unwrap_err().contains("変数 'a'"));
+    assert!(new.read("@diff(x) y=a y").is_err());
+    assert_eq!(Sets::new().read("@int(x)(2x)=x^3").unwrap(), "陰関数");
     // 漸化式で決めた数列と、一般項の式
     let sets = Sets::new().set("line=true").slider("a1", 1.0).def("a_(n+1)=2a_(n)+1");
     assert!(sets.read("a_(n)=2^n-1").unwrap().contains("同じ"), "{:?}", sets.read("a_(n)=2^n-1"));

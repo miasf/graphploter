@@ -42,6 +42,17 @@ fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
     (matches!(name, "x" | "y" | "z") && args.len() == 1 && free(args[0])).then_some(name)
 }
 
+/// 定義の行の後ろの、引数の範囲 `, 0<=t<=pi` を除いた文
+fn without_range(line: &str) -> Option<&str> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut depth = 0;
+    let at = line.char_indices().zip(&chars).find_map(|((k, _), c)| {
+        depth += i32::from(matches!(c, '(' | '[' | '⟦' | '⦃')) - i32::from(matches!(c, ')' | ']' | '⟧' | '⦄'));
+        (*c == ',' && depth == 0).then_some(k)
+    })?;
+    line[at..].contains('<').then(|| line[..at].trim_end())
+}
+
 /// 括弧の無い導関数 `x'`・`y''` のある行（微分方程式）か
 fn equation_of_motion(line: &str) -> bool {
     let chars: Vec<char> = line.chars().collect();
@@ -92,7 +103,8 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option
     }
     let pairs: Vec<String> = if passes { all().filter_map(head).filter(|(_, args, _)| args.len() == 2).map(|(n, ..)| crate::views::unwritten(n)).collect() } else { Vec::new() };
     let put = |l: &str| {
-        let mut out = l.to_string();
+        // 範囲つきの x(t)=cos t, 0<=t<=pi は、関数の定義としては式だけ
+        let mut out = signal(l, params).and_then(|_| without_range(l)).unwrap_or(l).to_string();
         if !pairs.is_empty() && bare(l) {
             out = components(&out, &pairs).unwrap_or(out);
         }

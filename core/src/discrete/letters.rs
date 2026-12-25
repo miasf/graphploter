@@ -12,7 +12,7 @@ use super::shown;
 use crate::eval::{Params, Program};
 use crate::exact::term::{neg, Term};
 use crate::exact::zero_test::{self, Verdict};
-use crate::parser::{Expr, Rel};
+use crate::parser::{BinOp, Expr, Rel};
 use crate::scene::Scene;
 use crate::views::{Row, Shaped};
 
@@ -22,6 +22,8 @@ const SIGNS: [&str; 17] = [
 ];
 /// Σ・Π の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）。条件で書いた $\sum_{1\le k\le n}$・… で書いた $1+2+\cdots+n$ も
 const ALSO: [&str; 7] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea", "…"];
+/// 積分と微分の行 $\int_a^bx\,dx=\frac{b^2-a^2}2$・$\frac d{dx}x^n=nx^{n-1}$ は、決めていない文字が両辺にあるときだけ（片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま）
+const CALCULUS: [&str; 2] = ["@int(", "@diff("];
 
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
@@ -60,7 +62,64 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
             return Ok(Shaped::Rewrite(format!("@qnum({rest}")));
         }
     }
+    if let Some(kind) = antiderivative(row) {
+        return Ok(Shaped::Scene(Scene::new(kind)));
+    }
     if own_sign(s) { equation(row, true) } else { Ok(Shaped::No) }
+}
+
+/// 不定積分の等式 $\int f\,dx=F+C$: 右辺を微分して、中身と比べる。左辺が範囲の無い積分 1 つの行だけ。
+/// 保存した古い行の、文字の無い $\int2x\,dx=x^3$ は、今までどおり x の方程式
+fn antiderivative(row: &Row) -> Option<String> {
+    let s = row.source.trim_start();
+    if !s.starts_with("@int(") || !s.contains('=') || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(s, &crate::expand::names()).ok()?;
+    let ([chain], true) = (chains.as_slice(), chains.len() == 1) else { return None };
+    let ([Expr::Binder { op, var, args, body }, right], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
+    if op != "int" || !args.is_empty() || row.params.contains_key(var) {
+        return None;
+    }
+    let slope = Expr::Binder { op: "diff".into(), var: var.clone(), args: Vec::new(), body: Box::new(right.clone()) };
+    let unknown = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.retain(|n| n != var && !row.params.contains_key(n) && !crate::expand::is_defined(n));
+        names.sort();
+        names.dedup();
+        names
+    };
+    let (inside, outside) = (unknown(body), unknown(right));
+    let coordinate = |n: &String| crate::equation::coord_index(n).is_some();
+    if inside.iter().chain(&outside).any(|n| n.chars().count() > 1 && !n.is_ascii()) || (inside.is_empty() && outside.is_empty() && !row.settings.on("line", false)) {
+        return None;
+    }
+    let constants: Vec<&String> = outside.iter().filter(|n| !inside.contains(n) && !coordinate(n)).collect();
+    let mut free: Vec<String> = inside.iter().chain(&outside).cloned().chain([var.clone()]).collect();
+    free.sort();
+    free.dedup();
+    let name = crate::expand::screen_name(var);
+    let about = match constants.as_slice() {
+        [] => "積分定数を除いて等しい".to_string(),
+        list => format!("積分定数 {} は、どの定数でもよい", list.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・")),
+    };
+    crate::views::note_sliders(row.source, row.params);
+    if proved(body, &slope, &free, &[], row.params) {
+        return Some(format!("成り立つ（真）。右辺を {name} で微分すると、積分の中身と同じ（{about}）"));
+    }
+    let mut good = 0;
+    for k in 0..12 {
+        let mut params = row.params.clone();
+        params.extend(assignment(&free, &[], k).into_iter().map(|(n, v)| (n, num_complex::Complex64::new(v, 0.0))));
+        let (Some(p), Some(q)) = (number(body, &params), number(&slope, &params)) else { continue };
+        if (p.0 - q.0).abs() > if p.1 || q.1 { 1e-4 } else { 1e-8 } * p.0.abs().max(q.0.abs()).max(1.0) {
+            let at = free.iter().filter(|n| !constants.contains(n)).map(|n| format!("{} = {}", crate::expand::screen_name(n), shown(params[n].re))).collect::<Vec<_>>().join("、");
+            return Some(format!("成り立たない（偽）。右辺を {name} で微分しても、積分の中身になりません（{at} のとき、中身 {}・右辺の微分 {}）", shown(p.0), shown(q.0)));
+        }
+        good += 1;
+    }
+    (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が積分の中身と同じ（全部で同じかは決められません）"))
 }
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
@@ -70,7 +129,13 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if !bare.contains('=') || bare.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
         return Ok(Shaped::No);
     }
-    let named = !own && !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w));
+    let signed = own || SIGNS.iter().chain(&ALSO).any(|w| s.contains(w));
+    let calculus = !signed && CALCULUS.iter().any(|w| s.contains(w));
+    // 広義積分 ∫_0^∞ e^(-st) dt = 1/s は、成り立つ範囲を言う道（`limits_state::row`）へ
+    if calculus && s.contains('∞') {
+        return Ok(Shaped::No);
+    }
+    let named = !signed && !calculus;
     if named && !s.contains('(') {
         return Ok(Shaped::No);
     }
@@ -127,6 +192,21 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
         return Ok(Shaped::No);
     }
+    if calculus {
+        let both = |n: &String| chain.exprs.iter().all(|e| e.uses_var(n));
+        // 未知の関数の微分 dy/dx は、微分方程式
+        let unknown = |e: &Expr| {
+            let found = std::cell::Cell::new(false);
+            let _ = e.rewrite(&|x| {
+                found.set(found.get() || matches!(x, Expr::Prime { .. }) || matches!(x, Expr::Binder { op, var, body, .. } if op == "diff" && matches!(&**body, Expr::Var(n) if n != var)));
+                None
+            });
+            found.get()
+        };
+        if !letters.iter().all(both) || chain.exprs.iter().any(unknown) {
+            return Ok(Shaped::No);
+        }
+    }
     let mut ends = Vec::new();
     let mut whole = integers(&chain.exprs, &letters, &mut ends);
     if scale && free.iter().any(|n| n == "t") {
@@ -140,7 +220,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let mut tried = 0;
     let mut kind = String::new();
     for pair in chain.exprs.windows(2) {
-        if proved(&pair[0], &pair[1], &free, &whole, row.params) {
+        if proved(&pair[0], &pair[1], &free, &whole, row.params) || calculus && proved_by_primitives(&pair[0], &pair[1], &free, &whole, row.params) {
             continue;
         }
         undecided = true;
@@ -362,6 +442,49 @@ fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params
         p == q || vanishes(&crate::exact::term::add(vec![p, neg(q)]), free)
     })
     .0
+}
+
+/// 端が文字の定積分を、原始関数の差 $F(b)-F(a)$ に直して比べる。中身が実数全体で連続と、式の形で分かるものだけ（$\int_a^b\frac{dx}x$ は、0 をまたぐと言えないので直さない）
+fn proved_by_primitives(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+    let hit = std::cell::Cell::new(false);
+    let open = |e: &Expr| {
+        e.rewrite(&|x| {
+            let Expr::Binder { op, var, args, body } = x else { return None };
+            let [lo, hi] = args.as_slice() else { return None };
+            if op != "int" || !continuous(body, var) || lo.uses_var(var) || hi.uses_var(var) {
+                return None;
+            }
+            hit.set(true);
+            let primitive = Expr::Binder { op: "int".into(), var: var.clone(), args: Vec::new(), body: body.clone() };
+            let at = |p: &Expr| Expr::Op { op: "at".into(), args: vec![primitive.clone(), Expr::Var(var.clone()), p.clone()] };
+            Some(Expr::Bin(BinOp::Sub, Box::new(at(hi)), Box::new(at(lo))))
+        })
+    };
+    let (p, q) = (open(a), open(b));
+    hit.get() && proved(&p, &q, free, whole, params)
+}
+
+/// 変数 `var` の実数全体で連続と、式の形で分かるか: 多項式・$e^u$・$\sin u$・$\cos u$・$\arctan u$ などの和・差・積と合成、`var` の無い分母
+fn continuous(e: &Expr, var: &str) -> bool {
+    use crate::functions::Func;
+    let ok = |e: &Expr| continuous(e, var);
+    if !e.uses_var(var) {
+        return true;
+    }
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => ok(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => ok(a) && ok(b),
+        Expr::Bin(BinOp::Div, a, b) => ok(a) && !b.uses_var(var),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (a, Expr::Num(n)) => *n >= 0.0 && n.fract() == 0.0 && ok(a),
+            (Expr::Const(crate::parser::Constant::E), b) => ok(b),
+            (Expr::Num(n), b) => *n > 0.0 && ok(b),
+            _ => false,
+        },
+        Expr::Call(Func::Sin | Func::Cos | Func::Exp | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh, args) => args.iter().all(ok),
+        _ => false,
+    }
 }
 
 /// k 番目に試す値
