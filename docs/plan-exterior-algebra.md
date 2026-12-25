@@ -300,4 +300,10 @@ Chrome（SwiftShader）でサンプル 3 個を開き、スライダーの前後
 **試す式**: $K_n=(i-j)_{i,j=1}^n$ と $\operatorname{tr}\Lambda^2K_n=\frac{n^2(n^2-1)}{12}$（真）・$V=\mathbb R^n$ と $\forall\alpha\in\Lambda^3V,\ \forall\beta\in\Lambda^qV,\ \alpha\wedge\beta=(-1)^q\beta\wedge\alpha$（真）・
 $\xi=2e_1\wedge e_2+e_1\wedge e_3$ と $\exists u,v,\ \xi=u\wedge v\land|u|=1\land|v|=2$（偽。$|\xi|^2=5>4$）
 
-@@CHECK@@
+**テスト**: `core/tests/exterior_open.rs` 25 個、`core/tests/exterior_pictures.rs` に 3 個（全部で 24 個。係数 1 のつまみの名前 `basis:名前:番号` に合わせて期待値も変えた）、fieldnum の行列の族に 3 個、
+`web/src/lib/exteriorRows.test.ts`・`exteriorPictures.test.ts` に足した分
+
+**確かめ**: core の全体 5488 個（`--test '*'` 4901 個と `--lib` 587 個）が全部通った（飛ばした 128 個は時間のテストなど）。fieldnum 282 個。`npm run check` は誤り 0。`npm test` は 240 ファイルが全部通った。
+ほかの行 12,062 行の答えを始める前の版と比べ、説明の文か数が違ったのは 7 行（6 行は足した図、1 行は時間で区切る行。比べたのは `{hat_i}` の読みを直す前の版で 1 回だけ）。
+サンプル 4 個を Chrome（ソフトウェアの描画）の幅 1400 と 390 で開き、スライダーを端から端まで動かして、行の位置のずれと console の誤りは無かった。
+流していないもの: 本物の GPU（`npm run test:gpu`）・時間のテスト（`scripts/timing.mjs`）・全部のサンプルの一巡・指でつまみをつかむ動き
