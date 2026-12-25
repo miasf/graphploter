@@ -492,7 +492,7 @@ function fractionDifferentials(toks: Token[]): Token[] {
           if (num[p] === 'd' && ['\\bar', '\\overline'].includes(num[p + 1]) && ['z', '{z}'].includes(num.slice(p + 2, q).join(''))) return !num.includes('\\wedge')
           const d = differentialAt(num, p)
           return d !== null && !d.vector && p + d.len + 1 === q
-        })
+        }) ?? [q - 4, q - 6].find((p) => p >= 0 && p + (arcDifferentialAt(num, p)?.len ?? 0) === q) // \frac{|dz|}{|z-1|^2}
         const form = formOver(num, den, t)
         if (form !== null) {
           out.push(...form)

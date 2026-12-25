@@ -443,7 +443,10 @@ fn zeros(b: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, out: &mu
 pub fn real_integral(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Option<Term>, Stop> {
     let budget = Budget::new(super::DEFAULT_WORK);
     match (a, b) {
-        (Point::MinusInf, Point::PlusInf) => fourier(f, x, &budget),
+        (Point::MinusInf, Point::PlusInf) => match fourier(f, x, &budget)? {
+            None if term::has_i(f) => line(f, x, &budget).map(|v| v.filter(Term::is_number)),
+            v => Ok(v),
+        },
         (Point::Finite(p), Point::PlusInf) if p.is_zero() && even(f, x) => Ok(fourier(f, x, &budget)?.map(|v| mul(vec![Term::rat(1, 2), v]))),
         (Point::Finite(p), Point::Finite(q)) if rational_trig(f, x) => {
             let len = add(vec![q.clone(), neg(p.clone())]);
@@ -544,6 +547,131 @@ fn fourier(f: &Term, x: &str, budget: &Budget) -> Result<Option<Term>, Stop> {
         return Ok(None);
     }
     Ok(Some(add(total)))
+}
+
+/// 係数に $i$ のある有理関数を $\frac{A+iB}D$ に（A・B・D は有理数の係数の多項式）。なれなければ None
+fn gaussian(t: &Term, x: &str) -> Option<(Poly, Poly, Poly)> {
+    let one = || Poly::constant(Rat::ONE);
+    let times = |(a, b, d): &(Poly, Poly, Poly), (p, q, e): &(Poly, Poly, Poly)| {
+        let minus = Poly::constant(-Rat::ONE);
+        (a.mul(p).add(&b.mul(q).mul(&minus)), a.mul(q).add(&b.mul(p)), d.mul(e))
+    };
+    Some(match t {
+        Term::Atom(Atom::I) => (Poly::zero(), one(), one()),
+        Term::Add(v) => {
+            let mut sum = (Poly::zero(), Poly::zero(), one());
+            for t in v {
+                let (a, b, d) = gaussian(t, x)?;
+                sum = (sum.0.mul(&d).add(&a.mul(&sum.2)), sum.1.mul(&d).add(&b.mul(&sum.2)), sum.2.mul(&d));
+            }
+            sum
+        }
+        Term::Mul(v) => {
+            let mut all = (one(), Poly::zero(), one());
+            for t in v {
+                all = times(&all, &gaussian(t, x)?);
+            }
+            all
+        }
+        Term::Pow(b, e) => {
+            let k = e.as_rat().and_then(num::as_int).and_then(|k| i64::try_from(&k).ok()).filter(|k| k.abs() <= 24)?;
+            let (a, b, d) = gaussian(b, x)?;
+            let base = if k >= 0 {
+                (a, b, d)
+            } else {
+                // 1/((A+iB)/D) = D(A−iB)/(A²+B²)
+                let size = a.mul(&a).add(&b.mul(&b));
+                if size.is_zero() {
+                    return None;
+                }
+                (d.mul(&a), d.mul(&b).mul(&Poly::constant(-Rat::ONE)), size)
+            };
+            (0..k.unsigned_abs()).fold((one(), Poly::zero(), one()), |all, _| times(&all, &base))
+        }
+        t => {
+            let (p, q) = poly::to_rational(t, x)?;
+            (p, Poly::zero(), q)
+        }
+    })
+}
+
+/// $\int_{-\infty}^\infty f$（f は「係数に $i$ のある有理関数 × $e^{icx+d}$」の和。$c$ は実数）。
+/// ラプラス逆変換の縦の直線 $\int_{a-i\infty}^{a+i\infty}F(s)e^{ts}ds$ もこの形。$c\ge0$ なら上、$c<0$ なら下の半平面の留数。
+/// $c$ に実数の文字があれば、2 つを $\operatorname{sgn}c$ で切り替えた式
+pub(crate) fn line(f: &Term, x: &str, budget: &Budget) -> Result<Option<Term>, Stop> {
+    let f = super::commands::expand(&super::fourier::opened(f, &|t| has(t, x)));
+    let items: Vec<Term> = match &f {
+        Term::Add(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let mut total = Vec::new();
+    for item in &items {
+        let factors: Vec<Term> = match item {
+            Term::Mul(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let (mut speed, mut rest) = (Vec::new(), Vec::new());
+        for g in factors {
+            match &g {
+                Term::Pow(base, e) if **base == Term::Atom(Atom::E) && has(e, x) => {
+                    let Some(k) = super::solve::poly_in(e, x).filter(|k| k.len() == 2) else { return Ok(None) };
+                    speed.push(mul(vec![Term::int(-1), i(), k[1].clone()]));
+                }
+                // 数の因子（√2・π・e²）は、極にも次数にも関わらない
+                g if !has(g, x) && g.is_number() => {}
+                _ => rest.push(g),
+            }
+        }
+        let c = add(speed);
+        if term::has_i(&c) {
+            return Ok(None);
+        }
+        let lettered = !c.is_number();
+        let side = if c.is_zero() { 0 } else if lettered { 1 } else { super::values::real_sign(&c).unwrap_or(0) };
+        if side == 0 && !c.is_zero() {
+            return Ok(None);
+        }
+        let Some((a, b, d)) = gaussian(&mul(rest), x) else { return Ok(None) };
+        if d.deg() - a.deg().max(b.deg()) < if side == 0 { 2 } else { 1 } {
+            return Ok(None);
+        }
+        let Some(poles) = complex::poly_roots(&d, budget)? else { return Ok(None) };
+        let up = if side < 0 { -1 } else { 1 };
+        for pole in poles {
+            let Some((_, im)) = term::re_im(&pole) else { return Ok(None) };
+            let height = if im.is_zero() { 0 } else { super::values::real_sign(&im).unwrap_or(0) };
+            if height == 0 {
+                // 実軸の上: 正則（分母を実数にしたときの見かけの極）なら数えない
+                let lead = series::leading(item, x, &Map::Finite(pole.clone(), 1));
+                if !matches!(&lead, Ok((e, _)) if num::sign(e) >= 0) {
+                    return Ok(None);
+                }
+            } else if height == up || lettered {
+                let Some(r) = residue(item, x, &pole, budget)? else { return Ok(None) };
+                // 文字の向きなら、(1 ± sgn c)/2 倍
+                let weight = if lettered { mul(vec![Term::rat(1, 2), add(vec![Term::int(1), mul(vec![Term::int(i64::from(height)), call(Func::Sign, vec![c.clone()])])])]) } else { Term::int(1) };
+                total.push(mul(vec![Term::int(i64::from(height)), two_pi_i(), weight, r]));
+            }
+        }
+    }
+    // e^{2i} の残る和は cos 2 + i sin 2 で（$\frac{e^{2i}-e^{-2i}}{2i}$ は $\sin2$）
+    Ok(Some(super::commands::expand(&unturned(&super::commands::expand(&add(total))))))
+}
+
+/// 数 $e^{a+ib}$ を $e^a(\cos b+i\sin b)$ に
+fn unturned(t: &Term) -> Term {
+    match t {
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => match term::re_im(e) {
+            Some((p, q)) if !q.is_zero() => {
+                let wave = add(vec![call(Func::Cos, vec![q.clone()]), mul(vec![i(), call(Func::Sin, vec![q])])]);
+                mul(vec![pow(Term::Atom(Atom::E), p), wave])
+            }
+            _ => t.clone(),
+        },
+        Term::Add(v) => add(v.iter().map(unturned).collect()),
+        Term::Mul(v) => mul(v.iter().map(unturned).collect()),
+        t => t.clone(),
+    }
 }
 
 fn has_fn(t: &Term, f: Func) -> bool {

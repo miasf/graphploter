@@ -332,7 +332,8 @@ fn unfinished_work_is_told_and_continued() {
             .unwrap_or_else(|_| panic!("描けない"))
     };
     let before = graph_core::timing::work_slice();
-    graph_core::timing::set_work_slice(5.0);
+    // 速い機械でも一度に終わらない短さ（5 ミリ秒では、CI で描き終えることがあった）
+    graph_core::timing::set_work_slice(0.2);
     let mut last = draw();
     let told = last.unfinished();
     let mut rounds = 1;

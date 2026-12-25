@@ -3892,6 +3892,12 @@ impl<'a> Expander<'a> {
                         given::Given::Unread => {}
                     }
                 }
+                // 端が両方 ∞ の複素数の積分で決めた f(1): 引数を数にしてから、留数で
+                if *primes == 0 && self.whole_line_inside(name) && args.iter().all(|a| self.numeric_value(a).is_some()) {
+                    if let Some(v) = self.apply_by_substitution(name, args)? {
+                        return Ok(v);
+                    }
+                }
                 // 写像として定義した集合 `f = ⦃(x, y) ∣ y = …⦄`・`f: A → B, x ↦ …` の f(…)（文書 13 の RL2）
                 let as_map = if matches!(self.defs.get(name), Some(Def::Set(_))) { Some(self.set_function(name)?) } else { None };
                 let f = match as_map {
@@ -7933,9 +7939,18 @@ impl<'a> Expander<'a> {
 
     /// [`Self::closed_integral`]。`pv` ならコーシーの主値（区間の中の特異点の両側を、等しい距離でまとめて積分する）
     fn closed_integral_pv(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Result<Option<num_complex::Complex64>, String> {
+        // e^{ix}/(1+x²)・cos x/(1+x²)・縦の直線の上の積分は、数値では遅いので、留数で
+        if !pv {
+            if let Some(v) = self.by_residues(var, lo, hi, body, true) {
+                return Ok(Some(v));
+            }
+        }
         // 端に ∞ がある積分で誤差が目標に届かないのは、ほとんど発散しているとき（∫₀^∞ 1 dt など）
         let found = self.closed_integral_value(var, lo, hi, body, pv);
         let unsure = matches!(&found, Some(Ok((_, true, true)))) || matches!(&found, Some(Err(e)) if e.starts_with(SLOW_WAVES));
+        if let Some(v) = if unsure && !pv { self.by_residues(var, lo, hi, body, false) } else { None } {
+            return Ok(Some(v));
+        }
         if let Some(v) = if unsure && !pv { self.waves_apart(var, lo, hi, body) } else { None } {
             return Ok(Some(v));
         }
@@ -7945,6 +7960,51 @@ impl<'a> Expander<'a> {
             Some(Ok((v, _, _))) => Ok(Some(v)),
             None => Ok(None),
         }
+    }
+
+    /// 関数 `name` の本体に、$i$ のある $\int_{-\infty}^\infty$ があるか（ラプラス逆変換 $f(t)=\frac1{2\pi i}\int_{c-i\infty}^{c+i\infty}F(s)e^{st}ds$ など）
+    fn whole_line_inside(&self, name: &str) -> bool {
+        let Some(Def::Function { body, .. }) = self.defs.get(name) else { return false };
+        let found = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            if let Expr::Binder { op, args, body, .. } = e {
+                let whole = op == "int" && args.first().and_then(Expr::infinity_sign) == Some(-1) && args.get(1).and_then(Expr::infinity_sign) == Some(1);
+                found.set(found.get() || whole && crate::oscillation::has_i(body));
+            }
+            None
+        });
+        found.get()
+    }
+
+    /// $\int_{-\infty}^\infty$ 有理関数 × 振動 を、留数の厳密値から（[`crate::exact::residue::real_integral`]）。`turned` なら、$i$ か三角関数のある中身だけ
+    fn by_residues(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, turned: bool) -> Option<num_complex::Complex64> {
+        use crate::exact::limit::Point;
+        if lo.infinity_sign() != Some(-1) || hi.infinity_sign() != Some(1) || self.limit_sample_depth > 0 {
+            return None;
+        }
+        let mut local = "#wave".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let (depth, integral_depth) = (self.stack.len(), self.int_depth);
+        self.int_depth += 1;
+        let expanded = self.scalar(&body.substitute(&|v| (v == var).then(|| Expr::Var(local.clone()))));
+        self.stack.truncate(depth);
+        self.int_depth = integral_depth;
+        let f = expanded.ok()?;
+        if turned && !crate::oscillation::has_i(&f) && !crate::oscillation::waves(&f, &local) || !self.free_names(&f, &local).is_empty() {
+            return None;
+        }
+        let v = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 4, || {
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).integrand(&local, &f).ok()?;
+            crate::exact::residue::real_integral(&t, &local, &Point::MinusInf, &Point::PlusInf).ok()?
+        })
+        .0?;
+        let (re, im) = crate::exact::ball::value(&v, 64).ok()?.to_f64();
+        let mut used = Vec::new();
+        f.collect_vars(&mut used);
+        used.iter().filter(|n| self.params.contains_key(*n)).for_each(|n| note_param(n));
+        Some(num_complex::Complex64::new(re, im)).filter(|v| v.is_finite())
     }
 
     /// 三角関数の積を和に直して、項ごとに積分する（[`crate::oscillation`]）。どの項も収束を確かめられたときだけ
@@ -7960,9 +8020,9 @@ impl<'a> Expander<'a> {
         self.stack.truncate(depth);
         self.int_depth = integral_depth;
         let mut sum = num_complex::Complex64::default();
-        for t in crate::oscillation::terms(&expanded.ok()?, &local)? {
+        for (turned, t) in crate::oscillation::terms(&expanded.ok()?, &local)? {
             match self.closed_integral_value(&local, lo, hi, &t, false) {
-                Some(Ok((v, false, _))) if v.is_finite() => sum += v,
+                Some(Ok((v, false, _))) if v.is_finite() => sum += if turned { num_complex::Complex64::i() * v } else { v },
                 _ => return None,
             }
         }

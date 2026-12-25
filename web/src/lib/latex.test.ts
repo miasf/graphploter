@@ -2436,6 +2436,9 @@ for (const curve of [String.raw`x^2+y^2=4`, String.raw`\{(x,y)\mid x^2+y^2=4\}`]
   check(`線積分の説明 ${curve}`, integralKinds(String.raw`\oint_{${curve}}(x,y)\cdot d\vec r`)[0]?.kind, 'ベクトル場の線積分')
 }
 
+// 弧長の分子 |dz|（前は微分形式と読んで誤り）
+check('弧長の分数', latexToText(String.raw`\oint_{|z|=2}\frac{|dz|}{|z-1|^2}`).replace(/ /g, ''), '@intset((z),abs(z)=2;{absd_z})(((1)/(abs(z-1)^(2))))')
+
 // 留数の別の書き方
 for (const [src, want] of [
   [String.raw`\operatorname{Res}_{z=i}\frac1z`, '@res(z,i)((1)/(z))'],

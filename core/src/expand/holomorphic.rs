@@ -102,8 +102,70 @@ fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C, String> {
 }
 
 impl Expander<'_> {
-    /// 複素数の変数の極限 $\lim_{z\to a}f(z)$ の値。実数の変数の極限なら None
+    /// 実数の変数の、値が複素数の極限 $\lim_{t\to0}\frac{e^{it}-1}t=i$・$\lim_{n\to\infty}(1+\frac in)^n=e^i$。実部と虚部の極限から
+    fn turned_limit(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+        use crate::functions::Func;
+        if !matches!(op, "lim" | "seqlim") || matches!(body, Expr::Call(Func::Re | Func::Im | Func::Abs | Func::Arg, _)) {
+            return None;
+        }
+        let far = args.first()?.infinity_sign();
+        let at = match far {
+            Some(_) => 0.0,
+            None => isolated(|| self.scalar(&args[0])).ok().and_then(|t| self.constant_value(&t)).filter(|a| a.im == 0.0 && a.re.is_finite())?.re,
+        };
+        let mut local = "#turned".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        // 中身に積分があれば、式にできないので、虚部の極限が 0 でないかを見る
+        let opened = isolated(|| self.limit_body(&body.substitute(&|n| (n == var).then(|| Expr::Var(local.clone()))))).ok();
+        if !crate::oscillation::bare_i(opened.as_ref().unwrap_or(body)) || opened.as_ref().is_some_and(|f| !self.free_names(f, &local).is_empty()) {
+            return None;
+        }
+        if let Some(opened) = &opened {
+            let f = Program::compile_with(opened, &[&local], self.params).ok()?;
+            let points: Vec<f64> = match far {
+                Some(s) => [7.0, 40.0, 300.0].iter().map(|v| v * f64::from(s)).collect(),
+                None => [0.1, 0.01, 1e-3, -0.1, -0.01, -1e-3].iter().map(|h| at + h).collect(),
+            };
+            let mut out = vec![C::default(); points.len()];
+            f.eval_batch(&[&points], &mut out);
+            if !out.iter().any(|v| v.is_finite() && v.im.abs() > 1e-9 * v.norm()) {
+                return None;
+            }
+        }
+        // 中の積分は、実部と虚部の積分に分けておく（標本ごとの積分は実数だけ）
+        let split = if opened.is_none() { crate::oscillation::parted(body) } else { None };
+        let mut part = |take: Func| {
+            let inside = match (&split, take) {
+                (Some((re, _)), Func::Re) => re.clone(),
+                (Some((_, im)), _) => im.clone(),
+                _ => Expr::Call(take, vec![body.clone()]),
+            };
+            let v = self.limit_value(op, var, args, &inside)?;
+            let v = v.infinity_sign().map(|s| f64::from(s) * f64::INFINITY).or_else(|| self.constant_value(&v).map(|v| v.re)).unwrap_or(f64::NAN);
+            if v.is_finite() {
+                Ok(v)
+            } else {
+                let name = if take == Func::Re { "実部" } else { "虚部" };
+                Err(format!("極限は有限の値になりません（{name}が{}）", if v.is_nan() { "どの値にも近づきません" } else if v > 0.0 { " +∞ に発散します" } else { " −∞ に発散します" }))
+            }
+        };
+        let value = part(Func::Im).and_then(|im| Ok(C::new(part(Func::Re)?, im)));
+        match value {
+            // i^n の「周期 4: 1, −0, −1, −0」は実部だけの列なので、出さない
+            Err(e) if e.contains("振動") => Some(Err("振動のため、極限値を求められません（実部か虚部が揺れ続けます）".into())),
+            Ok(v) if opened.is_none() && v.im == 0.0 => None,
+            v => Some(v.map(complex_constant)),
+        }
+    }
+
+    /// 複素数の変数の極限 $\lim_{z\to a}f(z)$ と、値が複素数の極限の値。値が実数の、実数の変数の極限なら None
     pub(super) fn complex_limit(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+        self.complex_variable_limit(op, var, args, body).or_else(|| self.turned_limit(op, var, args, body))
+    }
+
+    fn complex_variable_limit(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
         let [target] = args else { return None };
         if op != "lim" {
             return None;

@@ -456,3 +456,51 @@ fn residue_at_infinity() {
         assert!((v[0] - want).abs() < 1e-8 && v[1].abs() < 1e-8, "{row}: {v:?}");
     }
 }
+
+#[test]
+fn oscillating_integrals_over_the_line() {
+    // 前は「収束しないようです」・「s = 0 の近くで発散します」だった
+    for (yes, no) in [
+        ("@int(x,-∞,∞)(e^(ix)/(1+x^(2)))=pi/e", "@int(x,-∞,∞)(e^(ix)/(1+x^(2)))=pi"),
+        ("@int(x,-∞,∞)(e^(ix)/(x-i))=2 pi i/e", "@int(x,-∞,∞)(e^(ix)/(x+i))=2 pi i/e"),
+        ("@int(s,1-i∞,1+i∞)(e^(s)/s^(2))=2 pi i", "@int(s,1-i∞,1+i∞)(e^(-s)/s^(2))=2 pi i"),
+        ("(1/(2 pi i)) @int(s,1-i∞,1+i∞)(e^(2s)/(s^(2)+1))=sin 2", "(1/(2 pi i)) @int(s,1-i∞,1+i∞)(e^(2s)/(s^(2)+1))=cos 2"),
+        ("@int(s,-i∞,i∞)(1/(s^(2)-1))=-pi i", "@int(s,-i∞,i∞)(1/(s^(2)-1))=pi i"),
+    ] {
+        assert_eq!(kind(&[], yes), "成り立つ（真）", "{yes}");
+        assert!(kind(&[], no).starts_with("成り立たない（偽）"), "{no}: {}", kind(&[], no));
+    }
+    // 収束しないものは、値を出さない
+    for row in ["@int(x,0,∞)(e^(ix))", "@int(x,-∞,∞)(1/(x+i))", "@int(x,-∞,∞)(e^(ix)/x)"] {
+        assert!(kind(&[], row).starts_with("誤り: "), "{row}: {}", kind(&[], row));
+    }
+    let v = value(&[], "@int(x,0,∞)(e^(ix^(2)))");
+    let want = (std::f64::consts::PI / 8.0).sqrt();
+    assert!((v[0] - want).abs() < 1e-9 && (v[1] - want).abs() < 1e-9, "フレネル積分: {v:?}");
+}
+
+#[test]
+fn inverse_laplace_transform_as_a_function() {
+    let defs = &["F(s)=1/(s^(2)+4)", "f(t)=(1/(2 pi i)) @int(s,1-i∞,1+i∞)(F(s)e^(st))"][..];
+    assert_eq!(kind(defs, "f(1)=sin(2)/2"), "成り立つ（真）");
+    assert!(kind(defs, "f(1)=sin(2)").starts_with("成り立たない（偽）"));
+    // グラフは、x > 0 で sin(2x)/2、x < 0 で 0（点ごとに積むと、描くのに何分もかかった）
+    assert!(kind(defs, "y=f(x)").starts_with("y = f(x"));
+    assert!(value(defs, "f(-1)")[0].abs() < 1e-12);
+}
+
+#[test]
+fn limits_with_complex_values() {
+    for (yes, no) in [
+        ("@lim(t,0) ((e^(it)-1)/t)=i", "@lim(t,0) ((e^(it)-1)/t)=2i"),
+        ("@lim(n,∞) (1+i/n)^(n)=e^(i)", "@lim(n,∞) (1+i/n)^(n)=e"),
+        ("@lim(n,∞) (1+(i pi)/n)^(n)=-1", "@lim(n,∞) (1+(i pi)/n)^(n)=1"),
+    ] {
+        assert_eq!(kind(&[], yes), "成り立つ（真）", "{yes}");
+        assert!(kind(&[], no).starts_with("成り立たない（偽）"), "{no}: {}", kind(&[], no));
+    }
+    let v = value(&[], "@lim(r,0) @intset((z),abs(z)=r; {d_z})(e^(z)/z)");
+    assert!(v[0].abs() < 1e-8 && (v[1] - std::f64::consts::TAU).abs() < 1e-8, "{v:?}");
+    assert!(kind(&[], "@lim(t,∞) e^(it)").contains("振動"));
+    assert!(kind(&[], "@lim(t,∞) (1+it)").contains("虚部が +∞"));
+}

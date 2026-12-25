@@ -67,7 +67,12 @@ fn value(var: &str, ends: &[Expr], f: &Expr, defs: &Defs, params: &Params) -> Op
     let inside: Vec<String> = names.iter().cloned().chain([var.to_string()]).collect();
     let t = c.with_letters(&inside, &[], f).ok()?;
     let real = inside.iter().fold(Assumptions::new(), |a, n| a.with(n, Props::REAL));
-    let found = fourier::closed(&t, var, &a, &b, &real)?;
+    let Some(found) = fourier::closed(&t, var, &a, &b, &real) else {
+        // 有理関数 × 振動（ラプラス逆変換の縦の直線など）は、留数で
+        let budget = crate::exact::Budget::new(crate::exact::DEFAULT_WORK / 4);
+        let whole = matches!((&a, &b), (Point::MinusInf, Point::PlusInf));
+        return crate::judge::closed::expr(&whole.then(|| crate::exact::residue::line(&t, var, &budget).ok().flatten()).flatten()?);
+    };
     if !found.positive.is_empty() || !found.nonzero.is_empty() {
         return None;
     }

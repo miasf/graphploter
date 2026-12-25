@@ -3558,8 +3558,44 @@ pub(crate) fn principal_root(e: &Expr) -> Option<Expr> {
             Some(Expr::Bin(BinOp::Pow, Box::new(x), Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(n)))))
         }
         Expr::Cond(c) => Some(Expr::Cond(Box::new(c.rewrite_exprs(&principal_root)))),
+        Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 => upright(var, &args[0], &args[1], body),
         _ => None,
     }
+}
+
+/// 縦の直線の上の積分 $\int_{c-i\infty}^{c+i\infty}f(s)\,ds=\int_{-\infty}^{\infty}i\,f(c+is)\,ds$（ラプラス逆変換・メリン逆変換）。
+/// 端の片方が $c$ なら半直線。実部の違う端（まっすぐな直線にならない）は None
+fn upright(var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
+    /// $c\pm i\infty$ の (c, ±1)
+    fn end(e: &Expr) -> Option<(Expr, i32)> {
+        let i = Expr::Const(Constant::I);
+        let down = Expr::Neg(Box::new(i.clone()));
+        match e {
+            Expr::Bin(BinOp::Mul, a, b) if **a == down => Some((Expr::Num(0.0), -b.infinity_sign()?)),
+            Expr::Neg(a) => end(a).map(|(c, s)| (if c == Expr::Num(0.0) { c } else { Expr::Neg(Box::new(c)) }, -s)),
+            Expr::Bin(BinOp::Mul, a, b) if **a == i => Some((Expr::Num(0.0), b.infinity_sign()?)),
+            Expr::Bin(BinOp::Mul, a, b) if **b == i => Some((Expr::Num(0.0), a.infinity_sign()?)),
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                let (c, s) = end(b)?;
+                (c == Expr::Num(0.0) && a.infinity_sign().is_none()).then(|| ((**a).clone(), if *op == BinOp::Add { s } else { -s }))
+            }
+            _ => None,
+        }
+    }
+    let far = |s: i32| if s > 0 { Expr::Num(f64::INFINITY) } else { Expr::Neg(Box::new(Expr::Num(f64::INFINITY))) };
+    let (c, ends) = match (end(lo), end(hi)) {
+        (Some((c, s)), Some((d, t))) if c == d && s != t => (c, [far(s), far(t)]),
+        (Some((c, s)), None) if c == *hi => (c, [far(s), Expr::Num(0.0)]),
+        (None, Some((c, s))) if c == *lo => (c, [Expr::Num(0.0), far(s)]),
+        _ => return None,
+    };
+    if c.uses_var(var) {
+        return None;
+    }
+    let turned = Expr::Bin(BinOp::Mul, Box::new(Expr::Const(Constant::I)), Box::new(Expr::Var(var.into())));
+    let at = if c == Expr::Num(0.0) { turned } else { Expr::Bin(BinOp::Add, Box::new(c), Box::new(turned)) };
+    let f = body.rewrite(&principal_root).substitute(&|v| (v == var).then(|| at.clone()));
+    Some(Expr::Binder { op: "int".into(), var: var.into(), args: ends.to_vec(), body: Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(Constant::I)), Box::new(f))) })
 }
 
 /// 行に導関数の書き方（プライム `y'`・`y′`、`@diff`、括弧 2 重の階数 `y^((4))`（#330））があるか。常微分方程式の行を探す前の早い振り分け
