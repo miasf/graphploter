@@ -272,7 +272,7 @@ fn opened(line: &str, sheet: &Sheet, by_formula: &Option<(Vec<String>, Vec<Strin
             (Some(_), _) => continue,
             (None, Some(r)) => {
                 let Some(d) = divisor(&set, r, sheet) else {
-                    return Err(format!("∼ の定義の行から、{} をどう貼り合わせるかを読み取れません。読めるのは x = ±y の形（ℝ・S^n・[−a, a]）と、x − y ∈ ℤ の形（ℝ・ℝ^2・長さが周期の区間）です。ほかは、⇔ の行の代わりに (0, t) ∼ (1, 1 − t) のような、はり合わせの行で書いてください", crate::views::quotient::shown(&o.set)));
+                    return Err(format!("∼ の定義の行から、{} をどう貼り合わせるかを読み取れません。読めるのは x = ±y の形（ℝ・S^n・[−a, a]）と、x − y ∈ ℤ の形（ℝ・ℝ^2・長さが周期の区間）です。ほかは、⇔ の行の代わりに (0, t) ∼ (1, 1 − t) のような、はり合わせの行で書いてください。類を一覧にするなら、割る前の集合を有限集合にしてください", crate::views::quotient::shown(&o.set)));
                 };
                 notes.push(format!("∼ の定義の行から、{}/{} と同じ商と読みました", crate::views::quotient::shown(&set), crate::views::quotient::shown(&d)));
                 used.push("∼".into());
@@ -281,7 +281,7 @@ fn opened(line: &str, sheet: &Sheet, by_formula: &Option<(Vec<String>, Vec<Strin
             (None, None) if given.is_empty() => {
                 let slid = sheet.lines.iter().filter_map(|l| pairs(l)).flatten().any(|t| !letters(t, sheet).1.is_empty());
                 let why = if slid { "（スライダーの文字だけの行は、今の値の 2 点が同じ類かの問いと読みます。宣言は、スライダーでない文字で書いてください）" } else { "" };
-                return Err(format!("{}/∼ の同一視 ∼ を決める行がありません。(0, t) ∼ (1, 1 − t) や x ∼ −x のように、動かす文字を使ったはり合わせの行か、x ∼ y ⇔ … の行を足してください{why}", crate::views::quotient::shown(&o.set)));
+                return Err(format!("{}/∼ の同一視 ∼ を決める行がありません。(0, t) ∼ (1, 1 − t) や x ∼ −x のように、同じ点にする 2 つを、動かす文字を使って ∼ の左右に書いた行か、x ∼ y ⇔ … の行を足してください{why}", crate::views::quotient::shown(&o.set)));
             }
             (None, None) => format!("({})", given.join(",")),
         };

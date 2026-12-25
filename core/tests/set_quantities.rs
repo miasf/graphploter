@@ -417,8 +417,9 @@ fn relations_that_are_not_equivalences() {
 fn classes_without_subscripts() {
     let d = format!("{SIX};;x∼y:⇔3∣x-y;;A/∼");
     says(&[(&d, "[2]", "同値類 [2]"), (&d, "[2]_(∼)", "")]);
-    // 商の行が無ければ、[2] は今までどおり
-    assert!(!read(&format!("{SIX};;x∼y:⇔3∣x-y"), "[2]").unwrap().contains("同値類"));
+    // 商の行が無くても、関係がただ 1 つなら、その類（文書 42 の ST7）。関係も商も無ければ、今までどおり
+    assert!(read(&format!("{SIX};;x∼y:⇔3∣x-y"), "[2]").unwrap().contains("同値類 [2]"));
+    assert!(!read(SIX, "[2]").unwrap().contains("同値類"));
 }
 
 // ---------------------------------------------------------------------------
