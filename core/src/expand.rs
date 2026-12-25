@@ -3900,7 +3900,12 @@ impl<'a> Expander<'a> {
                 let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err("内部エラー: 導関数の形".into()) };
                 let k = self.integer(order, "微分の回数")?;
                 let Some(primes) = u8::try_from(k).ok() else { return Err(format!("微分の回数は 0 から 255 までにしてください（今は {k}）")) };
-                self.val(&Expr::Apply { name: name.clone(), primes, args: at.clone() })?
+                let call = Expr::Apply { name: name.clone(), primes, args: at.clone() };
+                // 数の点での値は、厳密値の道の数に（12 階の導関数の式のまま足すと、式が大きく、桁落ちした値で線がぎざぎざになる）
+                match if primes >= 2 && !crate::diff::exact_only() { self.derivative_value(&call) } else { None } {
+                    Some(v) => Val::S(v),
+                    None => self.val(&call)?,
+                }
             }
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => Val::S(self.set_sum(op == "sumset", args)?),
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
@@ -11053,13 +11058,39 @@ impl<'a> Expander<'a> {
         result.map(Some)
     }
 
+    /// 数の点での高階の導関数の値。数に決まらなければ None
+    fn derivative_value(&self, call: &Expr) -> Option<Expr> {
+        let Expr::Apply { args, .. } = call else { return None };
+        if !args.iter().all(|a| self.constant_value(a).is_some()) {
+            return None;
+        }
+        let t = crate::exact::with_work_limit(300_000, || {
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(call).ok()?;
+            (!crate::exact::exhausted() && t.is_number()).then_some(t)
+        })
+        .0?;
+        let (re, im) = crate::exact::ball::value(&t, 96).ok()?.to_f64();
+        if im != 0.0 || !re.is_finite() {
+            return None;
+        }
+        note_params(&reached_in(call, self.params));
+        Some(Expr::Num(re))
+    }
+
     /// 平面の領域の積分の値を、境目の交わる所で帯に分けて（[`crate::exact::cells::measured`]）
     fn banded(&self, vars: &[String], pairs: &[(Expr, bool, Expr)], f: &crate::eval::Program) -> Option<f64> {
         use crate::exact::term::{sub, Term};
         let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
         let own: Vec<(String, Term)> = vars.iter().map(|v| (v.clone(), Term::Sym(v.clone()))).collect();
         crate::exact::with_work_limit(200_000, || {
-            let atoms = pairs.iter().map(|(l, _, r)| Some(sub(c.term_with(own.clone(), r).ok()?, c.term_with(own.clone(), l).ok()?))).collect::<Option<Vec<_>>>()?;
+            // 値の無い所を外にする max(−∞, g)（[`crate::diff::nan_outside`]）は、中身だけに（境目が多項式の領域しか読まないので、値の無い所は無い）
+            let bare = |e: &Expr| {
+                e.rewrite(&|x| match x {
+                    Expr::Call(crate::functions::Func::Max, a) if a.len() == 2 && matches!(a[0], Expr::Num(v) if v == f64::NEG_INFINITY) => Some(a[1].clone()),
+                    _ => None,
+                })
+            };
+            let atoms = pairs.iter().map(|(l, _, r)| Some(sub(c.term_with(own.clone(), &bare(r)).ok()?, c.term_with(own.clone(), &bare(l)).ok()?))).collect::<Option<Vec<_>>>()?;
             let value = |x: f64, y: f64| {
                 let mut out = [num_complex::Complex64::new(0.0, 0.0)];
                 f.eval_batch(&[&[x], &[y]], &mut out);
