@@ -406,6 +406,24 @@ pub fn is_real(t: &Term, a: &Assumptions) -> bool {
     info(t, a).is_some()
 }
 
+/// 共役 $\bar t$。実数と分かっている文字・$i$・$e$ の肩と、四則・整数乗・三角関数だけでできた式なら、$i$ を $-i$ に替えた式
+/// （$\overline{(1+i)t}=(1-i)t$・$\overline{e^{it}}=e^{-it}$。$t$ が実数か分からなければ None）
+pub fn conjugate(t: &Term, a: &Assumptions) -> Option<Term> {
+    if is_real(t, a) {
+        return Some(t.clone());
+    }
+    let all = |v: &[Term]| v.iter().map(|x| conjugate(x, a)).collect::<Option<Vec<_>>>();
+    match t {
+        Term::Atom(Atom::I) => Some(neg(Term::Atom(Atom::I))),
+        Term::Add(v) => all(v).map(add),
+        Term::Mul(v) => all(v).map(mul),
+        Term::Pow(b, n) if n.as_rat().is_some_and(|r| num::as_int(r).is_some()) => Some(pow(conjugate(b, a)?, (**n).clone())),
+        Term::Pow(b, z) if **b == Term::Atom(Atom::E) => Some(pow((**b).clone(), conjugate(z, a)?)),
+        Term::Fn(f @ (Func::Sin | Func::Cos | Func::Sinh | Func::Cosh), z) => Some(call(*f, all(z)?)),
+        _ => None,
+    }
+}
+
 /// 整数と分かるか
 pub fn is_integer(t: &Term, a: &Assumptions) -> bool {
     match t {

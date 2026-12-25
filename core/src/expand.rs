@@ -10662,12 +10662,13 @@ impl<'a> Expander<'a> {
         };
         if let Some((zv, is_arc)) = complex_mark {
             if zv == crate::contour::COMPLEX_VAR {
+                let turned = |c: crate::contour::Contour| if rev { c.reversed() } else { c };
                 // 名前の曲線 C: |z| = 1・C = {z ∈ ℂ | |z − 1| + |z + 1| = 4}: 定義の条件を、その場に書いたのと同じに
                 if let Some(c) = self.named_level(vars_e, &chains)? {
-                    return self.contour_integral(&c, body, &zv, is_arc);
+                    return self.contour_integral(&turned(c), body, &zv, is_arc);
                 }
                 if let Some(c) = self.complex_path(vars_e, &chains)? {
-                    return self.contour_integral(&c, body, &zv, is_arc);
+                    return self.contour_integral(&turned(c), body, &zv, is_arc);
                 }
                 // 平面の曲線 x² + y² = 1 の上の f(z) dz: z = x + iy。z の出てこない等式 1 つだけの範囲は、空間では曲面なので、
                 // dz の積分としてはほかの読みが無い
@@ -10676,7 +10677,7 @@ impl<'a> Expander<'a> {
                 if coords && eqs == 1 && !chains.iter().any(|c| c.uses_var(&zv)) {
                     if let Some(c) = self.level_path(&chains)? {
                         add_note("z = x + iy と読みました");
-                        return self.contour_integral(&c, body, &zv, is_arc);
+                        return self.contour_integral(&turned(c), body, &zv, is_arc);
                     }
                 }
             }

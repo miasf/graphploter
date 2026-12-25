@@ -78,3 +78,42 @@ fn a_path_of_classes_is_lifted() {
     // 値としての [2.5] は、今までどおり切り捨て
     near(&["g(t)= @gauss(2.5t)"], "g(1)", [2.0, 0.0]);
 }
+
+/// 向きを逆にした経路 −C（印 `{rev}`）: dz の積分は符号が変わり、|dz| は変わらない（前は dz でも印を黙って落としていた）。
+/// 多価関数は、逆にした経路の出発点から続ける（同じ経路を逆向きに書いた式と同じ値）
+#[test]
+fn reversed_paths() {
+    let half = &["C(t)=e^(it)", "0<=t<= pi"][..];
+    let pi = std::f64::consts::PI;
+    near(half, "@intset(C; {d_z})(1/z)", [0.0, pi]);
+    near(half, "@intset(C; {d_z},{rev})(1/z)", [0.0, -pi]);
+    near(half, "@intset(C; {absd_z},{rev})(1)", [pi, 0.0]);
+    near(&["C= ⦃z∣(z∈ℂ)∧(abs(z)=2)⦄"], "@intset(C; {d_z},{rev})(1/(z-1))", [0.0, -2.0 * pi]);
+    near(&["C(t)=(1+i)t", "0<=t<=1"], "@intset(C; {d_z},{rev})(conj(z))", [-1.0, 0.0]);
+    let turned = [-0.19526214587563473, 0.47140452079103107];
+    near(&[], "@intset(e^(it),0<=t<=(3 pi)/2; {d_z},{rev})(sqrt(z))", turned);
+    near(&[], "@intset(e^(i((3 pi)/2-t)),0<=t<=(3 pi)/2; {d_z})(sqrt(z))", turned);
+}
+
+/// 式で書いた経路の上の複素積分の厳密値。特異点のある枝の選び方など、別の計算と合わないものは答えを出さない
+#[test]
+fn exact_values_along_paths() {
+    let exact = |defs: &str, row: &str| graph_core::exact_eval(row, defs, "", &[], "", 0.0).latex();
+    let half = "C(t)=e^(it)\n0<=t<= pi";
+    let line = "C(t)=(1+i)t\n0<=t<=1";
+    for (defs, row, want) in [
+        (half, "@intset(C; {d_z})(1/z)", r"\pi i"),
+        (half, "@intset(C; {d_z},{rev})(1/z)", r"-\pi i"),
+        (half, "@intset(C; {d_z})(z^2)", r"-\frac{2}{3}"),
+        (half, "@intset(C; {d_z})(conj(z))", r"\pi i"),
+        (line, "@intset(C; {d_z})(conj(z))", "1"),
+        (line, "@intset(C; {d_z})(e^z)", "e^{1+i}-1"),
+        ("", "@intset(t+it^2,0<=t<=1; {d_z})(Re z)", r"\frac{1}{2}+\frac{2}{3}i"),
+        ("", "@intset(e^(it),0<=t<=2pi; {d_z})(1/(z+2))", "0"),
+        // 対数の枝をまたぐ・極の上を通る
+        ("", "@intset(1+it,-1<=t<=1; {d_z})(1/z)", ""),
+        ("", "@intset(t,-1<=t<=1; {d_z})(1/z)", ""),
+    ] {
+        assert_eq!(exact(defs, row), want, "{defs} の下の {row}");
+    }
+}

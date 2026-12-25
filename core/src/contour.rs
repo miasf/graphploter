@@ -116,6 +116,20 @@ pub struct Contour {
     pub shape: Shape,
 }
 
+impl Contour {
+    /// 向きを逆にした経路 $-C$: 片を逆の順に、$\gamma(a+b-t)$ で
+    pub fn reversed(mut self) -> Contour {
+        self.pieces.reverse();
+        for p in &mut self.pieces {
+            let back = add(add(p.a.clone(), p.b.clone()), mul(n(-1.0), var()));
+            let turn = |e: &Expr| e.substitute(&|v: &str| (v == p.var).then(|| back.clone()));
+            let (gamma, slope) = (turn(&p.gamma), mul(n(-1.0), turn(&p.dgamma)));
+            (p.gamma, p.dgamma) = (gamma, slope);
+        }
+        self
+    }
+}
+
 /// 経路の名前の表示（`gamma` → γ。文言に出すため）
 pub fn name_label(name: &str) -> String {
     const GREEK: &[(&str, &str)] = &[

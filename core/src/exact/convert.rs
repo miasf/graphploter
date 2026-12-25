@@ -737,6 +737,17 @@ impl<'a> Converter<'a> {
                 if let (crate::functions::Func::Conj, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term)) {
                     return Ok(conjugated(&m).into_term());
                 }
+                // 積分の中の、実数の文字 t の式の共役・実部・虚部（経路 z(t) の上の ∫ z̄ dz）
+                if let (crate::functions::Func::Conj | crate::functions::Func::Re | crate::functions::Func::Im, [z]) = (*f, args.as_slice()) {
+                    if let Some(w) = Some(z).filter(|z| !z.is_number()).and_then(|z| super::assume::conjugate(z, &self.assume)) {
+                        let half = Term::rat(1, 2);
+                        return Ok(match f {
+                            crate::functions::Func::Conj => w,
+                            crate::functions::Func::Re => mul(vec![half, add(vec![z.clone(), w])]),
+                            _ => mul(vec![half, neg(Term::Atom(Atom::I)), add(vec![z.clone(), neg(w)])]),
+                        });
+                    }
+                }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }

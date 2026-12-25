@@ -3891,12 +3891,12 @@ class Converter {
           if (vars.length !== 1 || !/^[zwuv]$/.test(vars[0])) throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z・w・ζ など）`)
           const pts = path.points.map((p) => new Converter(p).run().trim())
           if (pts.some((p) => p === '')) throw new LatexError('折れ線の経路の点を書いてください（例: 0 → 1 → 1 + i）')
-          this.out += ` @intset([${pts.join(',')}]; ${marks(vars)})(${body}) `
+          this.out += ` @intset([${pts.join(',')}]; ${marks(vars)}${rev})(${body}) `
           return
         }
         if (path !== null && vars.length === 1 && (vars[0] === 'z' || (vars[0] === 'w' && /^(?:\\[a-z]+|[a-z])$/.test(subToks!.join(''))))) {
           // 範囲の欄が空の名前 ∮_γ … dz: 計算エンジンが定義 γ(t) = … を引く（範囲は 0 ≤ t ≤ 2π）
-          this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)})(${body}) `
+          this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)}${rev})(${body}) `
           return
         }
         if (vector) {
