@@ -3721,6 +3721,14 @@ class Converter {
           subToks = o.sub
           if (o.rev) rev = ',{rev}'
         }
+        // 複素積分の文字 ζ ∮_{|ζ|=1} dζ/ζ（文書 36 の RG9）は、積分の中だけの名前なので w に替えて読む
+        if (subToks !== null && hi === null && multi === 1 && !pv) {
+          const own = zetaIntegral(subToks, this.toks.slice(this.i))
+          if (own !== null) {
+            subToks = own.sub
+            this.toks = [...this.toks.slice(0, this.i), ...own.rest]
+          }
+        }
         // 微分形式の積分 ∮_{∂D} ω・∫_D dω・∬_S x dy∧dz（文書 36 の RG2）: 中身の全部を渡し、計算エンジンが係数の積分に開く
         if (subToks !== null && hi === null && !pv) {
           const end = formIntegrandEnd(this.toks, this.i)
@@ -3761,13 +3769,13 @@ class Converter {
         }
         const path = subToks !== null && hi === null && multi === 1 && !vector ? complexPathOf(subToks) : null
         if (path !== null && 'points' in path) {
-          if (vars.length !== 1 || vars[0] !== 'z') throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z）`)
+          if (vars.length !== 1 || !/^[zwuv]$/.test(vars[0])) throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z・w・ζ など）`)
           const pts = path.points.map((p) => new Converter(p).run().trim())
           if (pts.some((p) => p === '')) throw new LatexError('折れ線の経路の点を書いてください（例: 0 → 1 → 1 + i）')
           this.out += ` @intset([${pts.join(',')}]; ${marks(vars)})(${body}) `
           return
         }
-        if (path !== null && vars.length === 1 && vars[0] === 'z') {
+        if (path !== null && vars.length === 1 && (vars[0] === 'z' || (vars[0] === 'w' && /^(?:\\[a-z]+|[a-z])$/.test(subToks!.join(''))))) {
           // 範囲の欄が空の名前 ∮_γ … dz: 計算エンジンが定義 γ(t) = … を引く（範囲は 0 ≤ t ≤ 2π）
           this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)})(${body}) `
           return
@@ -5293,6 +5301,22 @@ function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } |
     if (def === '' || def.includes('\\placeholder')) return { name }
   }
   return null
+}
+
+/**
+ * 円 |ζ − a| = r・名前の経路 γ・折れ線の上の、ζ の積分なら、下の欄と残りの字句の ζ を w にしたもの（w が使ってあれば u・v）。
+ * d の後に ζ が無い・下の欄が経路でなければ null。替えるのは、この積分の後ろの全部（同じ行の後ろの ζ も、ふつう積分の文字）
+ */
+function zetaIntegral(sub: Token[], rest: Token[]): { sub: Token[]; rest: Token[] } | null {
+  const zeta = (t: Token | undefined) => t === '\\zeta'
+  const next = (k: number) => rest.slice(k + 1).find((t) => !SPACES.has(t))
+  if (!rest.some((t, k) => t === 'd' && zeta(next(k)))) return null
+  const circle = sub.some(zeta) && equalityCondition(sub)
+  if (!circle && complexPathOf(sub) === null) return null
+  const name = ['w', 'u', 'v'].find((n) => !sub.includes(n) && !rest.includes(n))
+  if (name === undefined) return null
+  const swap = (ts: Token[]) => ts.map((t) => (zeta(t) ? name : t))
+  return { sub: swap(sub), rest: swap(rest) }
 }
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */

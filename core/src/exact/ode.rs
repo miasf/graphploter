@@ -731,7 +731,7 @@ fn method_separable(p: &Problem, budget: &Budget) -> Result<Option<(Vec<Sol>, Ve
 // ---------------------------------------------------------------- 1 階線形・ベルヌーイ形
 
 /// $y' = a(x)y + b(x)$ の一般解 $y = \frac{1}{\mu}\left(\int\mu b\,dx + C_1\right)$（$\mu = e^{-\int a\,dx}$）
-fn linear_solution(a: &Term, b: &Term, x: &str) -> Result<Option<Term>, Stop> {
+pub(super) fn linear_solution(a: &Term, b: &Term, x: &str) -> Result<Option<Term>, Stop> {
     let Some(pa) = integrate(&neg(a.clone()), x)? else { return Ok(None) };
     let mu = exp_of(&pa);
     let inv = pow(mu.clone(), Term::int(-1));

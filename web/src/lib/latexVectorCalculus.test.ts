@@ -26,6 +26,11 @@ for (const [latex, want] of [
   [R`\iint_{x^2+y^2\le1}x^2\,dA`, '@intset((x,y),x^(2)+y^(2)<=1;{d_A})(x^(2))'],
   [R`\iiint_{x^2+y^2+z^2\le1}1\,dV`, `@intset((x,y,z),${BALL}<=1;{d_V})(1)`],
   [R`\oint_{\left|z\right|=1}\frac{1}{z}\,dz`, '@intset((z),abs(z)=1;{d_z})(((1)/(z)))'],
+  // z でない文字の複素積分（文書 36 の RG9）。文字は計算エンジンがそろえる。ζ は w に（w があれば u）
+  [R`\oint_{\left|w\right|=1}\frac{dw}{w}`, '@intset((w),abs(w)=1;{d_w})(((1)/(w)))'],
+  [R`\oint_{\left|\zeta\right|=2}\frac{e^{\zeta}}{\zeta-1}d\zeta`, '@intset((w),abs(w)=2;{d_w})(((e^(w))/(w-1)))'],
+  [R`\oint_{\left|\zeta-w\right|=1}\zeta\,d\zeta`, '@intset((u),abs(u-w)=1;{d_u})(u)'],
+  [R`\int_{0\to1\to1+i}w\,dw`, '@intset([0,1,1+i];{d_w})(w)'],
   [R`\int_{0\le x\le1}x\,dx`, '@intset((x),0<=x<=1;{d_x})(x)'],
   [R`\iint_{0\le u\le1,0\le v\le u}uv\,du\,dv`, '@intset((u,v),0<=u<=1,0<=v<=u;{d_u},{d_v})(uv)'],
 ]) {

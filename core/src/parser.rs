@@ -2487,6 +2487,7 @@ impl Parser<'_> {
         }
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         args.push(self.term()?);
+        crate::contour::lettered(&mut args);
         Ok(Expr::Op { op: "intset".into(), args })
     }
 
