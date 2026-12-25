@@ -380,7 +380,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         let measured = !named && text.contains("abs(") && text.contains('∣') && c != Card::Beth(0);
         // #(A) の値は、数える測度（∞ も）のまま
         let counting = !named && text.split("{count}").nth(1).is_some_and(|r| r.trim_start().starts_with('('));
-        if measured || counting || plain && c != Card::Beth(0) {
+        // 番号の図が無い集合（ℚ ∩ [0,1]）に空の図を重ねると、前からの図が消える
+        if measured || counting || plain && (c != Card::Beth(0) || paths.is_empty()) {
             return Ok(Shaped::No);
         }
         if plain {

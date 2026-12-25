@@ -128,6 +128,10 @@ fn countable_and_uncountable() {
     // 値だけの行の |A| は、前からの長さ・個数のまま（可算なら ∞ と、番号の図）
     assert_eq!(s.mesh("abs([0,2]∖[1,3])").values()[5], 1.0);
     assert_eq!(s.mesh("abs(ℚ)").values()[5], f64::INFINITY);
+    // 番号の図が無い集合は、前からの図のまま（空の図で消さない）
+    let mut m = s.mesh("abs(ℚ∩[0,1])");
+    assert_eq!(m.values()[5], f64::INFINITY);
+    assert!(m.take_extra().len() + m.take_marks().len() + m.take_scene_data().len() > 0);
     assert!(s.error("abs([0,2])=2").contains("λ(A)"));
 }
 
