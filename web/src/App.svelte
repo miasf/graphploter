@@ -107,6 +107,7 @@
   import { axiomNames, declaredMap, mapRules } from './lib/axiomRows'
   import { operationAxiomNames } from './lib/operationAxioms'
   import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
+  import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
@@ -3476,6 +3477,27 @@
     })
   })
 
+  /** 写像の値を 1 つずつ書いた行 f(a) = 1・f(b) = 2（文書 42 の ST1）: 行の id → 写像の名前 */
+  const valueTables = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it))
+    const found = valueTableRows(rows.map((it) => ({ source: engineTextOf(it.latex, it.view), param: it.param?.name })))
+    return new Map([...found].map(([k, name]) => [rows[k].id, name]))
+  })
+  let hadTables = new Map<number, string>()
+  $effect(() => {
+    const now = valueTables
+    untrack(() => {
+      // 元の集合の行が出入りして、表の行と仮引数の行が入れかわった
+      const moved = new Set<string>()
+      for (const it of items) if (now.get(it.id) !== hadTables.get(it.id)) [now.get(it.id), hadTables.get(it.id)].forEach((n) => n && moved.add(n))
+      hadTables = now
+      if (moved.size === 0) return
+      const names = [...moved].map((n) => n.replace(/^\{|\}$/g, ''))
+      for (const it of items) if (now.has(it.id) || (it.def && names.includes(it.def))) schedule(it, 0)
+      defsChanged(names)
+    })
+  })
+
   /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
@@ -3483,6 +3505,7 @@
    */
   const shadowedDefs = $derived.by(() => {
     const out: Record<number, { name: string; row: number }> = {}
+    const tables = valueTables
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
       if (isAux(it) || it.param || axiomRows.has(it.id)) return
@@ -3490,7 +3513,8 @@
       if (src === null || sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src)
       if (!name) return
-      const key = definitionKey(name, src)
+      // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
+      const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
       const first = seen.get(key)
       if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }
@@ -3517,7 +3541,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return axiomRows.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
+      return axiomRows.get(it.id) ?? valueTables.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
@@ -3530,7 +3554,8 @@
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
-      if ((it === except && !axiomRows.has(it.id)) || !defNameOf(it)) continue
+      // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id))) || !defNameOf(it)) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       try {

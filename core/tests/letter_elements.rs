@@ -161,3 +161,37 @@ fn bound_letters_stay() {
     assert_eq!(s.mesh("2⋆3").values()[5], 6.0);
     truths(&s, &[("a∈X", true), ("a∈⦃b,c⦄", false)]);
 }
+
+/// 座標の字だけの集合に名前を付けた一覧では、$x,y,z$ も元（文書 42 の ST1 の残り）
+#[test]
+fn coordinate_letters_as_elements() {
+    let s = new().def("X=(⦃x,y,z⦄)");
+    says(&s, "X", &["3 個: x, y, z"]);
+    truths(&s, &[("x∈X", true), ("x∉X", false), ("⦃x,z⦄⊆X", true), ("⦃x,w⦄⊆X", false), ("x=y", false), ("x≠y", true), ("⦃z,y,x⦄=X", true), ("⦃x,y⦄=X", false)]);
+    assert_eq!(s.mesh("abs(X)").values()[5], 3.0);
+    says(&s, "{cal_P} (X)", &["2³ = 8 個", "{x, y, z}"]);
+    // ほかの文字と混ぜる・関係・写像の表
+    let s = new().def("S=(⦃a,x⦄)").def("R=(⦃(a,a),(x,x),(a,x)⦄)");
+    truths(&s, &[("(a,x)∈R", true), ("(x,a)∈R", false), ("@forall(p∈S) (p,p)∈R", true), ("@forall(p∈S) @forall(q∈S) (p,q)∈R", false)]);
+    let s = new().def("X=(⦃x,y⦄)").def("f(x)=1").def("f(y)=2");
+    truths(&s, &[("f(x)=f(y)", false), ("f(x)<f(y)", true)]);
+}
+
+/// 座標として使っている一覧の答えは、文字を並べた集合の行も含めて、変わらない
+#[test]
+fn coordinates_stay_coordinates() {
+    let x = "X=(⦃x,y⦄)";
+    // 座標を使う行が一覧にあれば、X の行も今までどおり（値を決めていない元と読まない）
+    for other in ["y=x^(2)", "⦃x∣x>0⦄", "x∈([0,1])", "x=3", "f(x)=x+1", "A=⦃(x,y)∣x<y⦄", "z=sin(x)", "x∈ℝ", "2x+y=1", "x^(2)+y^(2)=4"] {
+        let k = new().def(other).read(x);
+        assert!(!format!("{k:?}").contains("2 個: x, y"), "{other}: {k:?}");
+        // その行の答えは、X の行があっても同じ
+        let (alone, beside) = (new().read(other), new().def(x).read(other));
+        assert_eq!(alone, beside, "{other}");
+    }
+    // 名前を付けた文字の集合が無い
+    let k = new().read("x∈⦃1,2⦄").unwrap();
+    assert!(!k.contains("（真）") && !k.contains("（偽）"), "{k}");
+    // 数と混ぜた集合の x は、座標の式
+    assert!(!format!("{:?}", new().read("X=(⦃x,1⦄)")).contains("2 個: x, 1"));
+}

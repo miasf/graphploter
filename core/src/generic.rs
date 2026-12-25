@@ -204,15 +204,32 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 矢印で並べた写像 f:X→Y, a↦1, b↦2 を、宣言と値の行に
+    if let Some(read) = crate::textbook::value_tables::split(src, rows) {
+        return Ok(Some(open_letters(&read, rows, params)?.unwrap_or(read)));
+    }
+    open_letters(src, rows, params)
+}
+
+/// [`open`] の、矢印の並びを分けた後
+fn open_letters(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
     let opened = match atoms::open(src, rows, params)? {
-        Some(read) => open_operations(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
-        None => open_operations(src, rows, params),
+        Some(read) => open_tables(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
+        None => open_tables(src, rows, params),
     };
     opened.map_err(|e| atoms::shown(&e))
 }
 
-/// [`open`] の、文字の元を目印にした後
+/// [`open`] の、文字の元を目印にした後: 写像の値の行 f(a)=1・f(b)=2 を表に
+fn open_tables(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    match crate::textbook::value_tables::open(src, rows)? {
+        Some(read) => Ok(Some(open_operations(&read, rows, params)?.unwrap_or(read))),
+        None => open_operations(src, rows, params),
+    }
+}
+
+/// [`open`] の、値の表を読んだ後
 fn open_operations(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 自分で決めた演算の宣言をそろえ、記号と添字の組ごとに分ける（文書 43）
     let opened = match crate::operations::open(src, rows, params)? {

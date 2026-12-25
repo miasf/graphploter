@@ -21,6 +21,7 @@
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
+//! | [`value_tables`] | 写像の値の行 $f(a)=1$・$f(b)=2$ を 1 つの表に（文書 42 の ST1。[`crate::generic::open`] が文字の元のすぐ後に呼ぶ） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -54,6 +55,7 @@ pub(crate) use residue_sets::NOTE as CLASSES;
 mod restrictions;
 mod sequences;
 pub(crate) mod terms;
+pub(crate) mod value_tables;
 pub(crate) mod waves;
 
 pub(crate) use sequences::Role;
