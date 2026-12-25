@@ -1456,6 +1456,35 @@ impl Parser<'_> {
     fn pos(&self) -> usize {
         self.toks[self.i].pos
     }
+    /// $\prod_ka_k\prod_kb_k$ の、2 つ目の Π・Σ からは 1 つ目の中身でない（$\prod_k\bigl(a_k\prod_kb_k\bigr)$ とは値が違う）。
+    /// 字句 `from` から読んだ中身 `body` を、1 つ目の中身と残りに。括弧で囲んだ中身・番号 `index` を使う $\prod_ia_i\prod_jb_{ij}$・
+    /// 中身がすぐ次の Π の $\prod_i\prod_j$ は、今までどおり入れ子（None）
+    fn next_product(&self, body: &Expr, from: usize, index: &[String]) -> Option<(Expr, Expr)> {
+        fn leads(e: &Expr) -> bool {
+            match e {
+                Expr::Binder { op, .. } => op == "sum" || op == "prod",
+                Expr::Op { op, .. } => op == "sumset" || op == "prodset",
+                Expr::Bin(BinOp::Mul, a, _) => leads(a),
+                _ => false,
+            }
+        }
+        let Expr::Bin(BinOp::Mul, own, rest) = body else { return None };
+        if !leads(rest) || index.iter().any(|v| rest.uses_var(v)) {
+            return None;
+        }
+        // 2 つ目の記号が、括弧の中にあれば分けない
+        let mut depth = 0;
+        let open = self.toks[from..self.i].iter().enumerate().any(|(k, t)| {
+            match &t.tok {
+                Tok::LParen => depth += 1,
+                Tok::RParen => depth -= 1,
+                Tok::Op(n) if k > 0 && depth == 0 => return matches!(n.as_str(), "sum" | "prod" | "sumset" | "prodset"),
+                _ => {}
+            }
+            false
+        });
+        open.then(|| ((**own).clone(), (**rest).clone()))
+    }
     fn next(&mut self) -> Token {
         let t = self.toks[self.i].clone();
         if self.i < self.toks.len() - 1 {
@@ -2787,7 +2816,18 @@ impl Parser<'_> {
             }
             // 集合の上の総和・総積 `@sumset(n; 条件) 項`（添字は変数か変数の組）
             let (vars, cond, imaginary) = self.index_set(&name)?;
+            let from = self.i;
             let body = self.term()?;
+            let mut index = Vec::new();
+            vars.collect_vars(&mut index);
+            if let Some((own, rest)) = (name == "prodset").then(|| self.next_product(&body, from, &index)).flatten() {
+                let own = if imaginary { own.rewrite(&imaginary_to_index) } else { own };
+                let head = match (&vars, closed_range(&cond, index.first().map_or("", String::as_str))) {
+                    (Expr::Var(v), Some(ends)) => Expr::Binder { op: "prod".into(), var: v.clone(), args: ends.to_vec(), body: Box::new(own) },
+                    _ => Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), own] },
+                };
+                return Ok(Expr::Bin(BinOp::Mul, Box::new(head), Box::new(rest)));
+            }
             let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
             // a ≤ k ≤ b だけの条件は、上と下に端を書いた @sum(k, a, b) と同じ節（bg1）
             if let Expr::Var(v) = &vars {
@@ -2885,7 +2925,12 @@ impl Parser<'_> {
                 if name == "diff" {
                     self.open_function_name();
                 }
+                let from = self.i;
                 let body = self.term()?;
+                let (body, after) = match (name == "prod").then(|| self.next_product(&body, from, std::slice::from_ref(&var))).flatten() {
+                    Some((own, rest)) => (own, Some(rest)),
+                    None => (body, None),
+                };
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
                 let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
                 // Σ の番号の式の Δf(n) は、ラプラシアンでなく差分 f(n+1) − f(n)
@@ -2897,6 +2942,9 @@ impl Parser<'_> {
                     }
                 }
                 let node = Expr::Binder { op: name, var, args, body: Box::new(body) };
+                if let Some(rest) = after {
+                    return Ok(Expr::Bin(BinOp::Mul, Box::new(node), Box::new(rest)));
+                }
                 Ok(self.derivative(node))
             }
             Some(OpKind::Prefix) => {

@@ -23,7 +23,8 @@ const SIGNS: [&str; 17] = [
 /// Σ・Π の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）。条件で書いた $\sum_{1\le k\le n}$・… で書いた $1+2+\cdots+n$ も
 const ALSO: [&str; 7] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})", "Ea", "…"];
 /// 積分と微分の行 $\int_a^bx\,dx=\frac{b^2-a^2}2$・$\frac d{dx}x^n=nx^{n-1}$ は、決めていない文字が両辺にあるときだけ（片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま）
-const CALCULUS: [&str; 2] = ["@int(", "@diff("];
+/// 極限 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$ も
+const CALCULUS: [&str; 3] = ["@int(", "@diff(", "@lim("];
 
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
@@ -48,6 +49,9 @@ fn own_sign(s: &str) -> bool {
 
 /// Δ・∇・Σ・[ ] だけの行は、ほかの機能がどれも受けなかった後で見る（`views::SHAPES` の終わり）
 pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
+    if let Some(shaped) = super::any_sequence::row(row) {
+        return Ok(shaped);
+    }
     if own_sign(row.source) { Ok(Shaped::No) } else { equation(row, false) }
 }
 
@@ -132,7 +136,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let signed = own || SIGNS.iter().chain(&ALSO).any(|w| s.contains(w));
     let calculus = !signed && CALCULUS.iter().any(|w| s.contains(w));
     // 広義積分 ∫_0^∞ e^(-st) dt = 1/s は、成り立つ範囲を言う道（`limits_state::row`）へ
-    if calculus && s.contains('∞') {
+    if calculus && s.contains('∞') && !(s.contains("@lim(") && !s.contains("@int(")) {
         return Ok(Shaped::No);
     }
     let named = !signed && !calculus;
@@ -430,7 +434,7 @@ fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -
 }
 
 /// 両辺の式の差が、式の計算だけで 0 になるか
-fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+pub(super) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
     let defs = crate::expand::current_defs();
     let work = crate::exact::DEFAULT_WORK / 5;
     crate::exact::with_work_limit(work, || {
@@ -510,7 +514,7 @@ fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)>
 }
 
 /// 値と、数値の手続きを通ったか
-fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
+pub(super) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;

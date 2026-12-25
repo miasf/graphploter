@@ -83,6 +83,18 @@ fn statements_about_sequences_and_dots() {
         let got = said(&[row]);
         assert!(got.contains(want), "{row}: {got}");
     }
+    // 文字の入った極限
+    for (row, want) in [
+        ("@lim(n,∞) (1+a/n)^n=e^a", "成り立つ（真）"),
+        ("@lim(n,∞) (1+a/n)^n=e^(2a)", "成り立たない（偽）"),
+        ("@lim(x,a) ((x^2-a^2)/(x-a))=2a", "成り立つ（真）"),
+        ("@lim(x,a) ((x^2-a^2)/(x-a))=a", "成り立たない（偽）"),
+        ("@lim(x,0) (sin(a x)/sin(b x))=a/b", "成り立つ（真）"),
+        ("@lim(x,0) (((1+x)^a-1)/x)=a", "成り立つ（真）"),
+    ] {
+        let got = said(&[row]);
+        assert!(got.contains(want), "{row}: {got}");
+    }
     // 片側だけの文字は、値を決める文字かもしれないので、スライダーの案内のまま。保存した古い行の ∫2x dx = x³ は、x の方程式
     let new = Sets::new().set("line=true");
     assert!(new.read("@int(x,0,a)(x^2)=9").unwrap_err().contains("変数 'a'"));
@@ -92,6 +104,52 @@ fn statements_about_sequences_and_dots() {
     let sets = Sets::new().set("line=true").slider("a1", 1.0).def("a_(n+1)=2a_(n)+1");
     assert!(sets.read("a_(n)=2^n-1").unwrap().contains("同じ"), "{:?}", sets.read("a_(n)=2^n-1"));
     assert!(sets.read("a_(n)=2^n").unwrap().contains("違う数列"));
+}
+
+/// どの数列でも成り立つ等式か。真は 1 段ずつの証明、偽は反例つき、決まらないものは決めつけない
+#[test]
+fn identities_of_any_sequence() {
+    let s = Sets::new().set("line=true");
+    for (row, want) in [
+        ("@sum(k,1,n) a_(k)=a_1+a_2+…+a_(n)", "（真）。どの数列 a と 1 以上"),
+        ("@sum(k,1,n) (a_(k)+b_(k))=@sum(k,1,n) a_(k)+@sum(k,1,n) b_(k)", "（真）。どの数列 a、b と"),
+        ("@sum(k,1,n) c a_(k)=c @sum(k,1,n) a_(k)", "（真）。どの数列 a、どの c と"),
+        ("@sum(k,1,n) (a_(k+1)-a_(k))=a_(n+1)-a_1", "（真）"),
+        ("@sum(k,1,n) (a_(k+1)-a_(k))=a_(n)-a_1", "反例: n = 1"),
+        ("@sum(k,0,n-1) a_(k+1)=@sum(k,1,n) a_(k)", "（真）"),
+        ("@sum(k,1,n) a_(k)-@sum(k,1,n-1) a_(k)=a_(n)", "（真）。どの数列 a と 2 以上"),
+        ("@sum(k,1,n) a_(k)b_(k)=@sum(k,1,n) a_(k) @sum(k,1,n) b_(k)", "反例: n = 2"),
+        ("@sum(k,1,n) a_(k)^2=(@sum(k,1,n) a_(k))^2", "（偽）"),
+        ("@prod(k,1,n) a_(k)b_(k)=@prod(k,1,n) a_(k) @prod(k,1,n) b_(k)", "調べた 12 組"),
+        ("@prod(k,1,n) a_(k)b_(k)=@prod(k,1,n) a_(k)+@prod(k,1,n) b_(k)", "（偽）"),
+        ("@sum(k,1,m) a_(k)+@sum(k,m+1,n) a_(k)=@sum(k,1,n) a_(k)", "調べた 12 組"),
+    ] {
+        let got = s.read(row).unwrap_or_else(|e| e);
+        assert!(got.contains(want), "{row}: {got}（{want} のはず）");
+    }
+    // 片側だけの数列は、数列を決める条件かもしれない
+    assert!(s.read("@sum(k,1,n) a_(k)=n^2").is_err());
+    // もう決めた数列は、その数列として
+    assert!(Sets::new().set("line=true").def("a_(n)=1/2^n").read("@sum(k,1,n) a_(k)=1-a_(n)").unwrap().contains("（真）"));
+}
+
+/// $\prod a_k\prod b_k$ の 2 つ目の Π は、1 つ目の中身でない（前は $\prod_k(a_k\prod b)$ と読んで 162）
+#[test]
+fn products_side_by_side() {
+    for (src, want) in [
+        ("@prod(k,1,2) k @prod(k,1,2) 3", 18.0),
+        ("@prod(k,1,2) k*@prod(j,1,2) 3", 18.0),
+        ("@prod(k,1,2) 2 @prod(j,1,2) 3 @prod(i,1,2) 5", 900.0),
+        ("@prod(k,1,2) k @sum(j,1,2) j", 6.0),
+        ("@prodset(k; k∈⦃1,2⦄) k @prod(j,1,2) 3", 18.0),
+        // 1 つ目の番号を使う・括弧で囲んだ・すぐ次の Π は入れ子
+        ("@prod(k,1,3) k @prod(j,1,k) j", 72.0),
+        ("@prod(k,1,2) (k @prod(j,1,2) 3)", 162.0),
+        ("@prod(k,1,2) @prod(j,1,2) 3", 81.0),
+        ("@sum(k,1,2) k @sum(k,1,2) 3", 18.0),
+    ] {
+        assert!((value(src) - want).abs() < 1e-9, "{src}: {}（正解 {want}）", value(src));
+    }
 }
 
 fn value_at(src: &str, params: &[(&str, f64)]) -> Result<f64, String> {
