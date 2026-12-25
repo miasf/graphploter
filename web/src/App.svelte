@@ -3498,6 +3498,8 @@
     })
   })
 
+  /** 行の id → 最後に決めていた名前（打ち直している途中の行を見分けるだけ。画面の状態ではない） */
+  const definedHeads = new Map<number, string>()
   /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
@@ -3511,14 +3513,15 @@
       if (isAux(it) || it.param || axiomRows.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
       if (src === null || /=\s*$/.test(src)) {
-        // 書き直している途中の行も、名前の場所は取っておく
-        const head = it.view?.line === true ? headName(it.latex) : null
-        if (head !== null && !seen.has(head)) seen.set(head, k)
+        // 書き直している途中の行も、名前の場所は取っておく（直前まで同じ名前を決めていた行だけ。前から読めない行は数えない）
+        const head = headName(it.latex)
+        if (head !== null && definedHeads.get(it.id) === head && !seen.has(head)) seen.set(head, k)
         return
       }
       if (sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id)
       if (!name) return
+      definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
       const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
       const first = seen.get(key)
