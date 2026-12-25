@@ -474,6 +474,10 @@ fn ordinary_sums_are_not_taken() {
     assert_eq!(p.exact("@det A"), "-2");
     let q = page("").exact("@sumset(k;1<=k<=4)k^(2)");
     assert_eq!(q, "30");
+    // 行 i と列 1 を除いた行列 A_{\hat i\hat 1} の余因子展開（i は組ではない）。値は 13
+    let p = page("A=⟦2,1,0;0,3,1;1,0,2⟧");
+    p.holds("@sumset(i;⊤)(-1)^(i+1)A_(i,1)@det(A_({hat_i} , {hat_1}))=@det(A)");
+    p.fails("@sumset(i;⊤)(-1)^(i+1)A_(i,1)@det(A_({hat_i} , {hat_1}))=2@det(A)");
 }
 
 // ---- 4. 文字の行列の逆行列・固有値 ----

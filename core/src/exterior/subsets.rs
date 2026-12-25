@@ -42,10 +42,16 @@ impl Reader<'_> {
         }
     }
 
+    /// `A_S` の形の名前の、行列 A の名前。決めた名前か、大文字 1 つだけ（`{hat_i}` は番号 i を除く印で、行列 hat の組 i ではない）
+    fn headed<'n>(&self, v: &'n str, set: &str, env: &Env) -> Option<&'n str> {
+        let head = v.strip_suffix(set)?.strip_suffix('_')?;
+        let capital = head.len() == 1 && head.starts_with(|c: char| c.is_ascii_uppercase());
+        (capital || self.sheet.defs.contains_key(head) || env.contains_key(head)).then_some(head)
+    }
+
     /// `A_S`（S は動かしている組）なら、その小行列
     pub(super) fn picked(&self, v: &str, env: &Env) -> Got<Option<Value>> {
-        let Some((head, set)) = v.rsplit_once('_') else { return Ok(None) };
-        let Some(key) = self.sets.borrow().iter().rev().find(|x| x.0 == set).map(|x| x.1.clone()) else { return Ok(None) };
+        let Some((head, key)) = self.sets.borrow().iter().rev().find_map(|x| Some((self.headed(v, &x.0, env)?, x.1.clone()))) else { return Ok(None) };
         let Some(m) = self.table_of(head, env) else { return say(format!("{} が決まっていません。行列を A=… の行で決めてください", screen_name(head))) };
         self.taken(head, &m, &key).map(Some)
     }
@@ -113,7 +119,7 @@ impl Reader<'_> {
         for k in body..end {
             let Some(Tok::Var(v)) = t.tok(k) else { continue };
             let head = match set {
-                Some(s) => v.strip_suffix(s).and_then(|h| h.strip_suffix('_')).map(str::to_string),
+                Some(s) => self.headed(v, s, env).map(str::to_string),
                 None => (t.tok(k + 1) == Some(&Tok::Sub)).then(|| if self.sheet.defs.contains_key(v) || env.contains_key(v) { v.clone() } else { v.to_uppercase() }),
             };
             if let Some(m) = head.and_then(|h| self.table_of(&h, env)) {
@@ -143,8 +149,7 @@ impl Reader<'_> {
         let body = close + 1;
         let mut to = body;
         self.skip(t, &mut to, end);
-        let suffix = format!("_{s}");
-        if !(body..to).any(|k| matches!(t.tok(k), Some(Tok::Var(v)) if v.ends_with(&suffix) && v.len() > suffix.len())) {
+        if !(body..to).any(|k| matches!(t.tok(k), Some(Tok::Var(v)) if self.headed(v, &s, env).is_some())) {
             return self.chained(t, at, close, end, env);
         }
         self.sure.set(true);
