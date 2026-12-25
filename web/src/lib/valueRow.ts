@@ -5,6 +5,18 @@
 // 値だけの行は、非表示でも計算する。ここは計算エンジンに送る前の文だけで見分ける（図を描く行を「値」と言うと、非表示の重い図を計算して
 // しまうので、分からないものは「値でない」とする。「値でない」と言った行は、今までどおり表示したときに計算する）
 
+/** 2D で塗らない定数の面 `z = 1` の種類の文 */
+export const CONSTANT_KIND = /^\S+ = 定数（2D では塗らない）/
+
+/**
+ * 式の下に出す種類の文。数の値だけの行（測度・定積分・行列式 |Q| など）は「数の値」と書く。3D では、値の高さの平面を描くので、そう添える
+ * （前は座標の無い `|Q|` も「z = f(x, y)」と出た）。`z=2` のように左辺のある行はそのまま。`valued` は、値が数 1 つに決まったか
+ */
+export function shownKind(kind: string, source: string, valued: boolean): string {
+  if (!valued || /^\s*\w+\s*=/.test(source)) return kind
+  return kind.replace(CONSTANT_KIND, '数の値').replace(/^z = f\(x, y\)/, '数の値（高さがこの値の平面）')
+}
+
 /** 値を作る演算子（これ以外の @… は、図・見方の行とみなす） */
 const VALUE_OPS = new Set(['sum', 'prod', 'int', 'pvint', 'fpint', 'lim', 'seqlim', 'mlim', 'intset', 'sumset', 'prodset', 'max', 'min', 'sup', 'inf', 'at', 'logbase', 'mixed', 'norm', 'ind', 'res', 'diff', 'lebint', 'lowint', 'upint', 'det', 'jacobianof', 'indicator', 'cases'])
 /** 変数が集合の中の点になる積分（∫_A f dλ など）。座標は全部、積分の中のもの */

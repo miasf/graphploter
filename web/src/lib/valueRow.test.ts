@@ -1,6 +1,6 @@
 // 非表示でも計算する「値だけの行」の見分け（valueRow.ts）
 import { latexToSetText } from './latex.ts'
-import { isValueText } from './valueRow.ts'
+import { isValueText, shownKind } from './valueRow.ts'
 
 let failures = 0
 const R = String.raw
@@ -9,6 +9,21 @@ const check = (latex: string, want: boolean, sliders: string[] = []) => {
   if (isValueText(text, new Set(sliders)) === want) return
   failures++
   console.log(`NG  ${latex}（${text}）は ${want ? '値' : '値でない'} はず`)
+}
+// 種類の文
+for (const [kind, source, valued, want] of [
+  ['z = 定数（2D では塗らない）', 'abs(Q)', true, '数の値'],
+  ['z = f(x, y)', 'abs(Q)', true, '数の値（高さがこの値の平面）'],
+  ['z = f(x, y)（回したもの）', '2+3', true, '数の値（高さがこの値の平面）（回したもの）'],
+  ['z = f(x, y)', 'z=2', true, 'z = f(x, y)'],
+  ['z = 定数（2D では塗らない）', 'z=2', true, 'z = 定数（2D では塗らない）'],
+  ['z = f(x, y)', 'abs(Q)x', false, 'z = f(x, y)'],
+  ['z = f(x, y)', 'f', false, 'z = f(x, y)'],
+  ['tr = 5（高さがこの値の平面）', '@tr Q', true, 'tr = 5（高さがこの値の平面）'],
+] as const) {
+  if (shownKind(kind, source, valued) === want) continue
+  failures++
+  console.log(`NG  ${kind}（${source}）は ${want} のはず（出た: ${shownKind(kind, source, valued)}）`)
 }
 // 値だけの行
 for (const l of [
