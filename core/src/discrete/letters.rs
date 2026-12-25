@@ -498,7 +498,7 @@ fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -
 }
 
 /// 両辺の式の差が、式の計算だけで 0 になるか
-pub(super) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
     let defs = crate::expand::current_defs();
     let work = crate::exact::DEFAULT_WORK / 5;
     crate::exact::with_work_limit(work, || {
@@ -584,7 +584,7 @@ fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)>
 }
 
 /// 値と、数値の手続きを通ったか
-pub(super) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
+pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;

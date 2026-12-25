@@ -36,14 +36,14 @@ pub(super) fn head(line: &str) -> Option<(&str, Vec<&str>, usize)> {
 }
 
 /// 波形の入力の行 `x(t)=…` の名前（t は座標でもスライダーでもない文字）
-fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
+pub(super) fn signal<'a>(line: &'a str, params: &Params) -> Option<&'a str> {
     let (name, args, _) = head(line)?;
     let free = |a: &str| crate::equation::coord_index(a).is_none() && !params.contains_key(a) && a != "e" && a != "i";
     (matches!(name, "x" | "y" | "z") && args.len() == 1 && free(args[0])).then_some(name)
 }
 
 /// 定義の行の後ろの、引数の範囲 `, 0<=t<=pi` を除いた文
-fn without_range(line: &str) -> Option<&str> {
+pub(super) fn without_range(line: &str) -> Option<&str> {
     let chars: Vec<char> = line.chars().collect();
     let mut depth = 0;
     let at = line.char_indices().zip(&chars).find_map(|((k, _), c)| {

@@ -6681,6 +6681,10 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     if hidden {
         expand::add_note(&format!("書いた {var} の範囲は、見えている所にありません"));
     }
+    // ほかの行の y=e^(2x)・x(t)=cos t が、この方程式の解か
+    if let Some(note) = generic::dependent::solution_note(ctx.params) {
+        expand::add_note(&note);
+    }
     let slope_field = o.one.is_some() && o.rhs.len() == 1 && !ctx.logs.any();
     if o.one.is_some() && o.rhs.len() == 1 && ctx.logs.any() {
         expand::add_note(&format!("傾きの場は、{}", log_axes::REFUSED));

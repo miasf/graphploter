@@ -74,6 +74,36 @@ fn statements_and_equations() {
     assert!(!got.as_ref().is_ok_and(|k| k.contains("（真）")), "{got:?}");
 }
 
+/// 微分方程式の行に、ほかの行の関数がその解かを添える（絵と読みは変えない）
+#[test]
+fn solutions_written_in_other_rows() {
+    let kind = |rows: &[&str], line: &str| {
+        let m = sheet(rows).mesh(line);
+        assert!(m.kind().contains("微分方程式"), "{line}: {}", m.kind());
+        m.kind().to_string()
+    };
+    let solves = "この方程式の解です";
+    for (rows, line, want) in [
+        (vec!["y=e^(2x)"], "y'=2y", solves),
+        (vec!["y=e^(2x)"], "y''-4y=0", solves),
+        (vec!["y=e^(2x)"], "y'=2y,y(0)=1", "この方程式の条件も満たす解です"),
+        (vec!["y=e^(2x)"], "y'=2y,y(0)=3", "条件 y(0)=3 は満たしません（値は 1）"),
+        (vec!["y=1/(1+x^2)"], "y'=-2x y^2", solves),
+        (vec!["x(t)=cos t"], "x''=-x", solves),
+        (vec!["x(t)=cos t"], "x''=x", "この方程式の解ではありません（t = 0.7 のとき"),
+        (vec!["x(t)=cos t", "y(t)=-sin t"], "x'=y,y'=-x", "x(t)・y(t) は、この方程式の解です"),
+        (vec!["x(t)=cos t", "y(t)=sin t"], "x'=y,y'=-x", "解ではありません"),
+    ] {
+        let got = kind(&rows, line);
+        assert!(got.contains(want), "{rows:?} / {line}: {got}");
+    }
+    // 方程式と関係の無い曲線かもしれないので、違うことは言わない。片方しか無い連立・決めていない文字でも言わない
+    for (rows, line) in [(vec!["y=x^2"], "y'=2y"), (vec!["x(t)=cos t"], "x'=y,y'=-x"), (vec!["x^2+y^2=1"], "y'=2y")] {
+        let got = kind(&rows, line);
+        assert!(!got.contains("ほかの行の"), "{rows:?} / {line}: {got}");
+    }
+}
+
 #[test]
 fn points_as_tuples() {
     let f = &["f(x,y)=x^2y"][..];

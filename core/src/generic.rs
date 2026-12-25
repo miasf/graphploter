@@ -18,7 +18,7 @@ use crate::parser::{Rel, Tok};
 
 pub(crate) mod atoms;
 mod body;
-mod dependent;
+pub(crate) mod dependent;
 mod edges;
 mod forms;
 mod kinds;

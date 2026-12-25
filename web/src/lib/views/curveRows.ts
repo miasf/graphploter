@@ -59,6 +59,12 @@ export const equationOfMotion = (source: string | null) => source !== null && so
 /** 行 `at` の導関数の y を決める行の番号（rows は計算エンジンの式の文。使わない行は null） */
 export function curveRowsFor(rows: (string | null)[], at: number): number[] {
   const own = rows[at] ?? null
+  // y'=2y の行には、解かもしれない y=g(x) の行だけ（計算エンジンが「この方程式の解です」と言う）
+  if (equationOfMotion(own)) {
+    const explicit = rows.map((_, k) => k).filter((k) => k !== at && isCurveRow(rows[k]) && sides(rows[k])![0] === 'y' && moving(rows[k]) === null)
+    const near = explicit.filter((k) => k < at).at(-1) ?? explicit[0]
+    return near === undefined || !/(?<![A-Za-z_{@])y'|@diff\(x(?:,\d+)?\)\s*y(?![\w{(^'])/.test(own!) ? [] : [near]
+  }
   if (!readsCurve(own)) return []
   // 微分方程式があれば、y(0)=1・y'(0)=1 はその条件
   if (RELATION.test(own!) && rows.some(equationOfMotion)) return []

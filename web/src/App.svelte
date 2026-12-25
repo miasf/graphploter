@@ -3641,7 +3641,7 @@
       }
     }
     // dy/dx・y'(2) の行には、y を決める曲線の行 y=x^3 も（views/curveRows.ts）
-    if (!isAux(except) && !except.param && readsCurve(engineTextOf(except.latex, except.view))) {
+    if (!isAux(except) && !except.param && (readsCurve(engineTextOf(except.latex, except.view)) || equationOfMotion(engineTextOf(except.latex, except.view)))) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
       for (const k of curveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
@@ -3773,7 +3773,7 @@
     if (now === null) lastCompanion.delete(item.id)
     else lastCompanion.set(item.id, now)
     const curves = curve || isCurveRow(before) || equationOfMotion(before)
-    const reads = (it: PlotItem) => (curves && readsCurve(engineTextOf(it.latex, it.view))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
+    const reads = (it: PlotItem) => (curves && (readsCurve(engineTextOf(it.latex, it.view)) || equationOfMotion(engineTextOf(it.latex, it.view)))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
     for (const it of items) if (it !== item && !isAux(it) && reads(it)) schedule(it, 0)
   }
 

@@ -9,6 +9,7 @@
 
 use crate::eval::Params;
 use crate::parser::Tok;
+use std::cell::RefCell;
 
 /// 導関数を求める y の決め方
 enum Curve {
@@ -270,8 +271,12 @@ fn at_points(row: &str, src: &str, curve: Option<&Curve>) -> Option<String> {
 /// これから読む行の導関数を書き直す
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result<(), String> {
     let marked = |r: &String| r.contains('\'') || r.contains("@diff(");
+    CANDIDATE.with(|c| *c.borrow_mut() = None);
     if !rows.iter().any(marked) {
         return Ok(());
+    }
+    if let [row] = &*rows {
+        CANDIDATE.with(|c| *c.borrow_mut() = candidate(src, row, params));
     }
     let curve = curve(src, params);
     for r in rows.iter_mut() {
@@ -297,4 +302,147 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         }
     }
     Ok(())
+}
+
+/// 微分方程式の行に、ほかの行の関数を代入した等式
+#[derive(Clone, PartialEq)]
+struct Candidate {
+    /// 代入した関数の名前（`y`・`x(t)`）
+    name: String,
+    /// 独立変数
+    by: char,
+    /// 方程式ごとの両辺
+    equations: Vec<(String, String)>,
+    /// 条件 $y(0)=1$ ごとの、書いた文と両辺
+    conditions: Vec<(String, String, String)>,
+    /// 違うときも言うか（$x(t)=\dots$ の行の関数だけ。曲線 $y=x^2$ は、方程式と関係の無い絵かもしれない）
+    strict: bool,
+}
+
+thread_local! {
+    static CANDIDATE: RefCell<Option<Candidate>> = const { RefCell::new(None) };
+    /// 最後の答え（代入した式とスライダーの値 → 文）。拡大・移動で計算し直さない
+    static ANSWER: RefCell<Option<(Candidate, String, Option<String>)>> = const { RefCell::new(None) };
+}
+
+/// 微分方程式の行 `row` の未知関数が、全部ほかの行 $x(t)=\cos t$・$y=e^{2x}$ で決まっていれば、代入した等式
+fn candidate(src: &str, row: &str, params: &Params) -> Option<Candidate> {
+    if !equation_of_motion(row) || row.contains(['⦃', '∈', '⇔', '⇒', '[', ';']) {
+        return None;
+    }
+    let chars: Vec<char> = row.chars().collect();
+    let mut unknown: Vec<char> = Vec::new();
+    for s in (0..chars.len()).filter_map(|k| slot(&chars, k)) {
+        if !unknown.contains(&s.of) {
+            unknown.push(s.of);
+        }
+    }
+    let lines: Vec<&str> = src.lines().map(str::trim).collect();
+    let moving = |c: char| {
+        lines.iter().find_map(|l| {
+            let name = super::edges::signal(l, params)?;
+            let l = super::edges::without_range(l).unwrap_or(l);
+            let (_, args, from) = super::edges::head(l)?;
+            (name.starts_with(c) && args == ["t"]).then(|| l[from..].trim().to_string())
+        })
+    };
+    let paths: Vec<(char, String)> = unknown.iter().filter_map(|c| moving(*c).map(|b| (*c, b))).collect();
+    let (by, bodies, strict) = if paths.len() == unknown.len() {
+        ('t', paths, true)
+    } else {
+        let g = lines.iter().rev().find_map(|l| sides(l).filter(|(l, r)| *l == "y" && !has(r, 'y') && !has(r, 'z')))?.1;
+        (unknown == ['y']).then(|| ('x', vec![('y', g.to_string())], false))?
+    };
+    let put = |text: &str| -> Option<String> {
+        let chars: Vec<char> = text.chars().collect();
+        let (mut out, mut k) = (String::new(), 0);
+        while k < chars.len() {
+            if let Some(s) = slot(&chars, k) {
+                let body = &bodies.iter().find(|b| b.0 == s.of)?.1;
+                if s.by.is_some_and(|b| b != by) {
+                    return None;
+                }
+                out.push_str(&format!("(@diff({by},{}) ({body}))", s.order));
+                // y'(x+1) は、方程式の中では積
+                k = if s.by.is_none() { k + 1 + s.order } else { s.end };
+                continue;
+            }
+            match bodies.iter().find(|b| b.0 == chars[k] && letter(&chars, k)) {
+                Some((_, body)) => out.push_str(&format!("({body})")),
+                None => out.push(chars[k]),
+            }
+            k += 1;
+        }
+        Some(out)
+    };
+    let (mut equations, mut conditions) = (Vec::new(), Vec::new());
+    for part in crate::views::split_args(row)? {
+        let text = part.text.trim();
+        // 独立変数の範囲 0 ≤ x ≤ 3
+        if text.contains(['<', '>', '≤', '≥']) {
+            continue;
+        }
+        let (l, r) = text.split_once('=').filter(|(_, r)| !r.contains('='))?;
+        let start = l.trim().strip_suffix(')').and_then(|l| l.split_once('(')).and_then(|(f, a)| {
+            let order = f.trim().chars().skip(1).filter(|c| *c == '\'').count();
+            (f.trim().chars().count() == 1 + order).then_some((f.trim().chars().next()?, order, a))
+        });
+        match start.and_then(|(c, order, a)| Some((&bodies.iter().find(|b| b.0 == c)?.1, order, a))) {
+            Some((body, order, a)) if !a.contains(by) => {
+                let f = if order == 0 { format!("({body})") } else { format!("(@diff({by},{order}) ({body}))") };
+                conditions.push((text.to_string(), format!("@at({f},{by},{a})"), r.to_string()));
+            }
+            _ => equations.push((put(l)?, put(r)?)),
+        }
+    }
+    let name = bodies.iter().map(|b| if by == 't' { format!("{}(t)", b.0) } else { b.0.to_string() }).collect::<Vec<_>>().join("・");
+    (!equations.is_empty()).then_some(Candidate { name, by, equations, conditions, strict })
+}
+
+/// ほかの行の関数が、いま読んだ微分方程式の解かを言う文。代入して両辺が式の計算で同じになったときだけ「解です」
+pub(crate) fn solution_note(params: &Params) -> Option<String> {
+    let c = CANDIDATE.with(|c| c.borrow().clone())?;
+    let mut key: Vec<String> = params.iter().map(|(n, v)| format!("{n}={v}")).collect();
+    key.sort();
+    let key = key.join(",");
+    if let Some(out) = ANSWER.with(|a| a.borrow().as_ref().filter(|a| a.0 == c && a.1 == key).map(|a| a.2.clone())) {
+        return out;
+    }
+    let out = judged(&c, params);
+    ANSWER.with(|a| *a.borrow_mut() = Some((c, key, out.clone())));
+    out
+}
+
+fn judged(c: &Candidate, params: &Params) -> Option<String> {
+    use crate::discrete::{letters::{number, proved}, shown};
+    let read = |s: &str| crate::parser::parse_with(s, &crate::expand::names()).ok();
+    let by = c.by.to_string();
+    let at = |v: f64| {
+        let mut p = params.clone();
+        p.insert(by.clone(), num_complex::Complex64::new(v, 0.0));
+        p
+    };
+    let differs = |a: &(f64, bool), b: &(f64, bool)| (a.0 - b.0).abs() > if a.1 || b.1 { 1e-4 } else { 1e-8 } * a.0.abs().max(b.0.abs()).max(1.0);
+    let mut sure = true;
+    for (l, r) in &c.equations {
+        let (l, r) = (read(l)?, read(r)?);
+        for v in [0.7, 1.3, 0.2, 2.1, -0.6] {
+            let (Some(a), Some(b)) = (number(&l, &at(v)), number(&r, &at(v))) else { continue };
+            if differs(&a, &b) {
+                return c.strict.then(|| format!("ほかの行の {} は、この方程式の解ではありません（{by} = {} のとき、左辺 {}・右辺 {}）", c.name, shown(v), shown(a.0), shown(b.0)));
+            }
+        }
+        sure &= proved(&l, &r, std::slice::from_ref(&by), &[], params);
+    }
+    if !sure {
+        return None;
+    }
+    for (text, l, r) in &c.conditions {
+        let (a, b) = (number(&read(l)?, params)?, number(&read(r)?, params)?);
+        if differs(&a, &b) {
+            return Some(format!("ほかの行の {} は、この方程式を満たしますが、条件 {text} は満たしません（値は {}）", c.name, shown(a.0)));
+        }
+    }
+    let with = if c.conditions.is_empty() { "" } else { "条件も満たす" };
+    Some(format!("ほかの行の {} は、この方程式の{with}解です（代入すると、両辺がどの {by} でも同じ）", c.name))
 }

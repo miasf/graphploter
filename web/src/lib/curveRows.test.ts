@@ -38,6 +38,7 @@ check('動く点', pick([R`x=\cos t`, R`y=\sin t`, D], 2), [1, 0])
 check('曲面', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 2), [0])
 check('曲線', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 3), [1])
 check('微分方程式の条件', pick([R`y'=y`, R`y=x^3`, R`y'(0)=1`], 2), [])
+check('微分方程式には y=g(x) だけ', pick([R`y=e^{2x}`, R`x^2+y^2=1`, R`y'=2y`], 2), [0])
 check('曲線が無い', pick([R`f(x)=x^2`, D], 1), [])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
