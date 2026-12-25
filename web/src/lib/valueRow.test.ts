@@ -37,6 +37,15 @@ for (const l of [
   R`\frac{\pi^2}{6}`,
   R`\lambda\left(\left\{x\in\left[0,1\right]\mid f\left(x\right)>0\right\}\right)`,
   R`\forall x\in\mathbb R\left(x^2+1>0\right)`,
+  // 数から始まる等式・大小・所属の真偽（左が名前だと、定義かもしれない）
+  R`3\star3^{\star\left(-1\right)}=0`,
+  R`2+3=5`,
+  R`\frac14\in C`,
+  R`\int_0^1x\,dx<1`,
+  R`\sum_{n=1}^{3}n=6`,
+  // 条件で選んだ集合の個数
+  R`\#\left\{f\mid f\colon X\to Y,\ \forall y\in Y,\ \exists x\in X,\ f\left(x\right)=y\right\}`,
+  R`\left|\left\{x\in X\mid\exists y\in Y,\ x=y^2\right\}\right|`,
 ]) check(l, true)
 check(R`\sqrt{t^2+1}`, true, ['t'])
 // 図を描く行は、非表示の間は計算しない
@@ -52,6 +61,15 @@ for (const l of [
   R`f\left(x\right)=x^2`,
   R`\exists a\in\left[0,1\right],y=ax`,
   R`\sqrt{t^2+1}`,
+  R`2x=3`,
+  R`1<x`,
+  R`\left(1,x\right)\in A`,
+  R`a=3`,
+  R`I=\frac16`,
+  R`f\left(1\right)=2`,
+  R`\left(a\star b\right)\star c=a\star\left(b\star c\right)`,
+  R`x\star y=x+y+xy`,
+  R`\left\{f\mid f\colon X\to Y,\ \forall y\in Y,\ \exists x\in X,\ f\left(x\right)=y\right\}`,
 ]) check(l, false)
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)
 console.log('valueRow.test.ts: ok')

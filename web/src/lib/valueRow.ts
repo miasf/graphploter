@@ -25,6 +25,10 @@ const OVER_SETS = /@(intset|lebint)\(/
 const COORDINATES = new Set(['x', 'y', 'z', 'w', 'r', 't', 'u', 'v', 'theta', 'phi', 'rho', 'θ', 'φ', 'ρ'])
 /** 図・表を作る名前（`\operatorname{table}(…)` など） */
 const PICTURES = /\{(frame|table|cells|voronoi|delaunay|hull|spectrum|mapping|descent|act)\}/
+/** 集合の個数・長さ（中の条件の文字は、その集合の中だけのもの） */
+const SIZES = /(?:\{count\}|#|abs)\s*\(\s*⦃/
+/** 真偽を答える関係（数から始まる行だけ。`a=3`・`f(1)=2` のように左が名前の行は、定義かもしれない） */
+const COMPARISONS = '=<>≤≥≠∈∉'
 const RELATIONS = '=<>≤≥≠≈∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉∪∩∖△ᶜ∁∂∧∨¬⇒⇐⇔⊕⊙⊼⊽∼∣,;'
 
 /** 名前の並び（`{alpha}`・英字の続き・1 文字）。関数の名前・演算子の名前は除く */
@@ -50,6 +54,7 @@ export function isValueText(text: string, sliders: ReadonlySet<string> = new Set
     t = t.replace(/@(forall|exists|unique)/g, '')
   }
   if (t === '' || t.startsWith('⦃') || t.includes('"') || PICTURES.test(t)) return false
+  if (SIZES.test(t)) t = t.replace(/⦃[^⦃⦄]*⦄/g, ' ')
   for (const m of t.matchAll(/@([A-Za-z]+)(?:\(\(?([^()]*))?/g)) {
     if (!VALUE_OPS.has(m[1])) return false
     // 微分の変数は、束ねられずに残る
@@ -63,10 +68,14 @@ export function isValueText(text: string, sliders: ReadonlySet<string> = new Set
   }
   if (!statement) {
     let depth = 0
-    for (const c of t) {
+    for (const [k, c] of [...t].entries()) {
       if ('([{⦃⟦⟨'.includes(c)) depth++
       else if (')]}⦄⟧⟩'.includes(c)) depth--
-      else if (depth === 0 && RELATIONS.includes(c)) return false
+      else if (depth === 0 && RELATIONS.includes(c)) {
+        const left = [...t].slice(0, k).join('')
+        if (!COMPARISONS.includes(c) || !(left.startsWith('@') || (/\d/.test(left) && !/[A-Za-z]/.test(left)))) return false
+        break
+      }
     }
     // 点・ベクトル・リスト（コンマの入った、全体をくくる括弧）は図になる
     if (/^[([].*[)\]]$/s.test(t) && splitsInside(t)) return false
