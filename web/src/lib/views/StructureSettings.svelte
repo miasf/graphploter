@@ -17,7 +17,7 @@
     family: [['', '点と囲み']],
     action: [['', '矢印の図']],
     axioms: [['', '公理を満たす小さい表（最後の公理の行だけ）']],
-    counterexample: [['', '反例の表']],
+    claim: [['', '反例の表（反例があるとき）']],
   }
   const pictures = $derived<[string, string][]>(kind ? [...PICTURES[kind], ['none', '描かない（法則の答えだけ）']] : [])
   /** 生成元の欄 */
@@ -31,6 +31,16 @@
       {#each pictures as [value, name] (value)}
         <option {value}>{name}</option>
       {/each}
+    </select>
+  </label>
+{/if}
+{#if kind === 'axioms' || kind === 'claim'}
+  <label class="row">
+    <span class="name">この行</span>
+    <select value={String(item.view?.law ?? '')} aria-label="この行を公理にするか、公理から出るかを聞くか" onchange={(e) => onView({ law: e.currentTarget.value || undefined })}>
+      <option value="">自動（初めの行と、新しい e・⁻¹ の行が公理）</option>
+      <option value="axiom">公理にする</option>
+      <option value="ask">公理から出るかを聞く</option>
     </select>
   </label>
 {/if}

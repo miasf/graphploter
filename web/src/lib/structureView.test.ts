@@ -73,7 +73,7 @@ same('A=(0,1) の選択', readsAsPair('A=(0,1)'), true)
 // ⚙
 for (const [kind, want] of [
   ['可換群 G（元 6 個）', 'operation'], ['構造 G（元は無限個）', 'endless'], ['可換群 (ℝ, ⋆)（元は無限個）', 'endless'], ['体 F（元は無限個）', 'operation'], ['体 F（元 5 個、演算 2 つ）', 'ring'], ['構造 R（元 3 個、演算 2 つ）', 'ring'],
-  ['公理 2: 演算 ⋆（右からの単位元）', 'axioms'], ['公理からは出ません（偽）', 'counterexample'], ['公理から出る（真）', null], ['構造 X（距離。点 3 個）', 'distance'], ['構造 P（関係。元 3 個）', 'relation'], ['構造 T（集合の族。点 3 個・集合 4 個）', 'family'],
+  ['公理 2: 演算 ⋆（右からの単位元）', 'axioms'], ['公理からは出ません（偽）', 'claim'], ['公理から出る（真）', 'claim'], ['大きさ 4 までの表では成り立つ（公理から出るとは言えない）', 'claim'], ['構造 X（距離。点 3 個）', 'distance'], ['構造 P（関係。元 3 個）', 'relation'], ['構造 T（集合の族。点 3 個・集合 4 個）', 'family'],
   ['構造 A（作用。元 8 個が、4 個の点を動かす）', 'action'], ['代数 K（元 3 個、指定値 {1}）', null], ['ブール代数 B（元 2 個、指定値 {1}）', null], ['成り立つ（真）', null],
 ] as const) {
   same(kind, structureKind(kind), want)

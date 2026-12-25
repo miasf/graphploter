@@ -2,7 +2,8 @@
 //!
 //! - 演算の決まりの行（$x\star y=\dots$）が無く、両側が $\star$・文字・定数 $e$・後ろの $^{-1}$ だけの等式の行を集める
 //! - **公理か、聞いている文か**: 初めの行と、新しい定数・$^{-1}$ が初めて出る行は公理。ほかは、公理から出るかを聞いている文。
-//!   ⚙ と式の下のボタンで替えられる（画面が、行の頭に `@law(axiom)`・`@law(ask)` を付けて送る）
+//!   ⚙ と、聞いている文の下のボタンで替えられる（画面が、行の頭に `@law(axiom)`・`@law(ask)` を付けて送る）
+//! - 式の無い宣言 $\star:A\times A\to A$ の行があってもよい
 //! - 最後の公理の行に、公理を満たす小さい表の個数と図（[`models`]）
 //! - 聞いた文には、公理を満たして成り立たない表があれば、それを付けて「偽」。等式の書きかえ（[`rewriting`]）で示せたときだけ「真」。
 //!   どちらでもなければ、何個までの表では成り立つかだけを言う
@@ -286,6 +287,11 @@ pub(crate) fn collect(lines: &[&str], (sign, page): (String, String), at: &dyn F
 }
 
 impl Theory {
+    /// 画面が行の名前に使う字
+    pub(crate) fn page(&self) -> &str {
+        &self.page
+    }
+
     /// 行の番号（この集まりの行なら）
     pub(crate) fn index(&self, line: &str) -> Option<usize> {
         let (_, text) = unmarked(line);
@@ -360,13 +366,22 @@ pub(crate) fn row(row: &Row) -> Option<Scene> {
     let k: usize = row.source.trim().strip_prefix(ROW)?.strip_suffix(')')?.parse().ok()?;
     let (t, at) = SHOWN.with(|s| s.borrow().get(k).cloned())?;
     crate::expand::note_used(&t.page);
-    let mut s = if t.laws[at].axiom { axiom(row, &t, at) } else { asked(row, &t, at) };
-    let (label, to) = if t.laws[at].axiom { ("公理でなく、公理から出るかを聞く", "ask") } else { ("この行も公理にする", "axiom") };
-    if t.laws.len() > 1 {
-        s.actions.push(Action { label: label.into(), what: Act::Set("law".into(), to.into()) });
+    let mut s = if at == DECLARATION { declaration(&t) } else if t.laws[at].axiom { axiom(row, &t, at) } else { asked(row, &t, at) };
+    // 公理から外すのは ⚙ で
+    if t.laws.get(at).is_some_and(|l| !l.axiom) {
+        s.actions.push(Action { label: "この行も公理にする".into(), what: Act::Set("law".into(), "axiom".into()) });
     }
     crate::expand::set_kind(s.kind.clone());
     Some(s)
+}
+
+/// 式の無い宣言 $\star:A\times A\to A$ の行の番号
+pub(crate) const DECLARATION: usize = usize::MAX;
+
+fn declaration(t: &Theory) -> Scene {
+    let mut s = Scene::new(format!("演算 {} の宣言（公理の行 {} つで決めます）", t.sign, t.laws.iter().filter(|l| l.axiom).count()));
+    s.note("値は決まらないので、公理を満たす小さい表（台の代わりに、元 1〜6 個の集合）で調べます");
+    s
 }
 
 /// 公理の行。最後の公理なら、小さい表の個数と図
@@ -412,7 +427,7 @@ fn gallery(s: &mut Scene, t: &Theory, found: &[&(usize, Vec<Model>, Search)], mo
     let mut tables: Vec<(usize, usize, &Model)> = Vec::new();
     let mut cut = false;
     for (n, list, _) in found.iter().copied().filter(|f| !f.1.is_empty()) {
-        s.labels.push(Label { at: [-0.8, -(at as f64) - *n as f64 / 2.0, 0.0], text: format!("元 {n} 個"), role: Role::Aux });
+        s.labels.push(Label { at: [-1.1, -(at as f64) - *n as f64 / 2.0, 0.0], text: format!("元 {n} 個"), role: Role::Aux });
         cut |= list.len() > most;
         for (k, m) in list.iter().take(most).enumerate() {
             tables.push((at + k / ACROSS * (n + 1), k % ACROSS * (n + 1), m));
@@ -456,15 +471,20 @@ fn asked(row: &Row, t: &Theory, at: usize) -> Scene {
     if let Some(p) = proofs {
         let mut s = Scene::new("公理から出る（真）");
         let own = ["a", "b", "c", "d", "f", "g"].map(String::from);
+        // 聞いた等式そのものは、途中の等式に数えない
+        let alike = |a: &Equation, b: &Equation| {
+            let (l, r) = (t.equation(a, &own), format!("{} = {}", t.text(&a.right, &own), t.text(&a.left, &own)));
+            [l, r].contains(&t.equation(b, &own))
+        };
         let mut steps: Vec<String> = Vec::new();
-        for e in p.concat() {
+        for e in p.concat().into_iter().filter(|e| !law.equations.iter().any(|g| alike(e, g))) {
             let text = t.equation(&e, &own);
             if !steps.contains(&text) && e.left.size() + e.right.size() <= 14 {
                 steps.push(text);
             }
         }
         steps.truncate(5);
-        s.note(if steps.is_empty() { format!("公理 {count} つの等式の書きかえで、左右が同じ式になります") } else { format!("公理 {count} つの等式の書きかえで示しました。途中で使う、公理から出る等式: {}", steps.join("、")) });
+        s.note(if steps.is_empty() { format!("公理 {count} つの等式を組み合わせた書きかえで、左右が同じ式になります") } else { format!("公理 {count} つの等式の書きかえで示しました。途中で使う、公理から出る等式: {}", steps.join("、")) });
         return s;
     }
     // 公理を満たして、成り立たない表

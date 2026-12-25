@@ -22,6 +22,7 @@ check('名前の演算', names([R`(a\operatorname{op}b)\operatorname{op}c=a\oper
 check('座標の文字でも、結合の式なら', names([R`(x\star y)\star z=x\star(y\star z)`, R`x\star y=y\star x`]), ['⋆', '⋆'])
 check('冪', names([UNIT, R`a^{\star3}=a`]), ['⋆', '⋆'])
 check('2 つの等式を 1 行に', names([R`a\star e=a,\ e\star a=a`]), ['⋆'])
+check('式の無い宣言と', names([R`\star:G\times G\to G`, ASSOC, R`\star_G:G\times G\to G`]), [null, '⋆', null])
 // 公理の行でないもの
 check('決まりの行があれば、ただの文', names([R`x\star y=x+y`, ASSOC]), [null, null])
 check('スライダーの文字', names([R`a\star b=b\star a`], ['a', 'b']), [null])

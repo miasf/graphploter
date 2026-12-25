@@ -371,7 +371,8 @@ fn rulers(row: &Row, s: &mut Scene, members: &Members, c: &Carried, sign: &str, 
         if v.is_finite() && y.is_finite() {
             s.point(Layer::new(roles[k], &[at(y, LOW)]).tone(tone));
             s.arrows.push(Arrow { role: roles[k], tone, from: at(*x, TOP - 0.1), to: at(y, LOW + 0.1), tag: String::new() });
-            label(s, y, LOW - height, format!("φ({}) = {}", names[k], shown(v)), roles[k]);
+            // 右の端の字が、狭い画面で切れないように
+            label(s, y.min(center + 0.55 * half), LOW - height - 0.25, format!("φ({}) = {}", names[k], shown(v)), roles[k]);
         }
     }
     // 下: 0（か 1）から φ(a)、その先に φ(b) をつぎ足す
@@ -388,8 +389,8 @@ fn rulers(row: &Row, s: &mut Scene, members: &Members, c: &Carried, sign: &str, 
         s.note("つかんだ点が台の外にあるので、値がありません");
     } else {
         let mark = if c.product { "·" } else { "+" };
-        let small = |v: f64| if v < 0.0 { format!("({})", shown(v)) } else { shown(v) };
-        s.note(format!("φ({}) = {} = {} {mark} {} = φ({}) {mark} φ({})。上の 2 つの点は、つかんで動かせます", names[2], shown(pc), small(pa), small(pb), shown(a), shown(b)));
+        // 値は図の字に。動かしている間に、行の高さが変わらないように
+        s.note(format!("下の目盛りでは φ({}) = φ(a) {mark} φ(b)。上の 2 つの点 a, b は、つかんで動かせます", names[2]));
     }
     Some(())
 }

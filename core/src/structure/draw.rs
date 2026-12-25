@@ -261,7 +261,7 @@ fn moved(row: &Row, s: &mut Scene, o: &Opened, t: usize, sign: char, names: &[St
     s.cell_style.pick = Some(TAPPED.map(String::from));
     let y = row.settings.text(TAPPED[1]).and_then(|t| t.trim().parse::<f64>().ok());
     let Some(a) = y.map(|y| (-y).floor()).filter(|a| *a >= 0.0 && *a < n as f64).map(|a| a as usize) else {
-        s.note(format!("表の升を押すと、その行の元 a を掛けたときの、元の動き b → a {sign} b を、表の右に矢印で出します"));
+        s.note(format!("表の升を押すと、その行の元 a の動き b → a {sign} b を、表の右に矢印で出します"));
         return;
     };
     let mut g = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
@@ -279,8 +279,9 @@ fn moved(row: &Row, s: &mut Scene, o: &Opened, t: usize, sign: char, names: &[St
     let (top, wide) = (-(a as f64), n as f64);
     s.line(Layer::new(Role::Result, &[[0.0, top, 0.0], [wide, top, 0.0], [wide, top - 1.0, 0.0], [0.0, top - 1.0, 0.0], [0.0, top, 0.0]]));
     let once = (0..n).all(|c| (0..n).filter(|b| to(*b) == c).count() == 1);
-    let how = if once { "どの元にも、矢印がちょうど 1 本ずつ入ります（並べ替え）" } else { "矢印の集まる元と、1 本も入らない元があります（並べ替えではない）" };
-    s.note(format!("右は、押した行の元 a = {} を掛けたときの動き b → {} {sign} b。{how}", names[a], names[a]));
+    // 押す前の注と同じくらいの長さに（押したときに、下の行が動かないように）
+    let how = if once { "どの元にも 1 本ずつ入る（並べ替え）" } else { "入らない元がある（並べ替えではない）" };
+    s.note(format!("右は a = {} の動き b → {} {sign} b。矢印は{how}", names[a], names[a]));
 }
 
 /// 距離の表

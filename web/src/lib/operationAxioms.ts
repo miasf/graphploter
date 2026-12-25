@@ -103,7 +103,8 @@ export const isOperationLaw = (source: string) => read(source) !== null
 export function operationAxiomNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
   const laws = sources.map((s) => (s === null ? null : read(s)))
   if (!laws.some((l) => l?.strong)) return sources.map(() => null)
-  const declared = new Set(sources.flatMap((s) => (s === null ? [] : [operationDefinition(s)])))
+  // 式の無い宣言 @op(⋆;A×A;A) は、公理の行と一緒に使える
+  const declared = new Set(sources.flatMap((s) => (s === null || /^@op\([^)]*(?:\(\w+\)[^)]*)?\)\s*$/.test(s.trim()) ? [] : [operationDefinition(s)])))
   const carriers = sources.filter((s): s is string => s !== null && /=\s*\(.*,/.test(s)).map((s) => s.replace(/ /g, ''))
   const free = (l: Law) => [...l.letters].every((n) => !taken.has(n.replace(/[_()]/g, '')) && !taken.has(n))
   const theories = new Map<string, boolean>()

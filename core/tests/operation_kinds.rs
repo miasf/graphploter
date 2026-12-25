@@ -252,12 +252,19 @@ fn counterexamples_are_points_of_the_picture() {
 #[test]
 fn rulers_turn_the_operation_into_addition() {
     let cube = "x⋆y= surd(x^(3)+y^(3),3) ; :draw=line";
-    note(&format!("{cube} ; M=(ℝ,⋆)"), "= 9 = 1 + 8 = ");
-    note(&format!("{cube} ; :opa=2 ; :opb=-1 ; M=(ℝ,⋆)"), "= 7 = 8 + (−1) = ");
+    let labels = |t: &str, want: [&str; 3]| {
+        let all: Vec<String> = scenes(t).into_iter().flat_map(|s| s.labels).map(|l| l.text).collect();
+        for w in want {
+            assert!(all.iter().any(|l| l == w), "{t}: 「{w}」が無い: {all:?}");
+        }
+    };
+    note(&format!("{cube} ; M=(ℝ,⋆)"), "φ(a ⋆ b) = φ(a) + φ(b)");
+    labels(&format!("{cube} ; M=(ℝ,⋆)"), ["φ(a) = 1", "φ(b) = 8", "φ(a ⋆ b) = 9"]);
+    labels(&format!("{cube} ; :opa=2 ; :opb=-1 ; M=(ℝ,⋆)"), ["φ(a) = 8", "φ(b) = −1", "φ(a ⋆ b) = 7"]);
     let s = scenes(&format!("{cube} ; M=(ℝ,⋆)"));
     assert_eq!(s[0].handles.len(), 2);
     // (−1, 1) の速さの足し算: φ(0.5) = 3、φ(−0.5) = 1/3
-    note("x⋆y=(x+y)/(1+xy) ; :draw=line ; :opa=0.5 ; :opb=-0.5 ; M=(( -1,1),⋆)", "= 1 = 3 · 0.33 = ");
+    labels("x⋆y=(x+y)/(1+xy) ; :draw=line ; :opa=0.5 ; :opb=-0.5 ; M=(( -1,1),⋆)", ["φ(a) = 3", "φ(b) = 0.33", "φ(a ⋆ b) = 1"]);
     // φ の無い演算は、ふつうの図
     note("x⋆y=x-2y ; :draw=line ; M=(ℝ,⋆)", "φ が見つからない");
 }
@@ -310,6 +317,11 @@ fn axioms_alone_declare_an_operation() {
         assert!(kind(&g).starts_with("公理 3: 演算"), "{g}: {}", kind(&g));
         note(&g, "元 1 個なら 1 通り、元 2 個なら 1 通り、元 3 個なら 1 通り、元 4 個なら 2 通り");
     }
+    // 式の無い宣言の行があっても同じ
+    let group = format!("@op(⋆;G×G;G) ; {SEMI} ; a⋆e=a ; a⋆a^(-1)=e");
+    note(&group, "元 4 個なら 2 通り");
+    yes(&format!("{group} ; e⋆a=a"));
+    assert!(kind(&format!("{SEMI} ; a⋆e=a ; @op(⋆;G×G;G)")).starts_with("演算 ⋆ の宣言（公理の行 2 つ"));
     // 図: 表が並ぶ
     assert!(scenes(SEMI)[0].cells.is_some());
     let (c, row) = rows(&format!("{SEMI} ; a⋆e=a"));
@@ -373,6 +385,8 @@ fn operations_on_functions_give_functions() {
     yes(&format!("{c} ; @forall(x) @int(t,0,x)(u(t)v(x-t))=@int(t,0,x)(v(t)u(x-t))"));
     // 名前を付けて使う: u ⋆ v = x⁴/12
     yes(&format!("{c} ; h=u⋆v ; @forall(x) h(x)=x^(4)/12"));
+    // 名前を付けた行そのものは、曲線 y = h(x)
+    assert!(kind(&format!("{c} ; h=u⋆v")).starts_with("h の定義（y = h(x)）"), "{}", kind(&format!("{c} ; h=u⋆v")));
     no(&format!("{c} ; h=u⋆v ; @forall(x) h(x)=x^(4)/10"));
     yes(&format!("{c} ; w(x)=x^(4)/12 ; u⋆v=w"));
     no(&format!("{c} ; w(x)=x^(4)/10 ; w=u⋆v"));

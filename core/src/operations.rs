@@ -776,8 +776,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let theories = theories(&lines, params);
     let mut touched = false;
     let mut kept: Vec<String> = Vec::new();
+    // 式の無い宣言 @op(⋆;A×A;A) も、公理の行と一緒に抜き出す
+    let bare = |l: &str| declaration(l, params, &|_| false).filter(|d| d.body.is_none()).and_then(|d| theories.iter().find(|t| t.page() == d.key.page()));
     for l in src.lines() {
-        if theories.iter().any(|t| t.index(l).is_some()) {
+        if theories.iter().any(|t| t.index(l).is_some()) || bare(l).is_some() {
             touched = true;
         } else {
             touched |= marked(l);
@@ -787,6 +789,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     for (r, l) in rows.iter_mut().zip(&read) {
         if let Some((t, k)) = theories.iter().find_map(|t| t.index(l).map(|k| (t, k))) {
             *r = crate::structure::theory::remember(t, k);
+            touched = true;
+        } else if let Some(t) = bare(l) {
+            *r = crate::structure::theory::remember(t, crate::structure::theory::DECLARATION);
             touched = true;
         } else if marked(l) {
             *r = crate::structure::theory::unmarked(l).1.to_string();
@@ -825,7 +830,7 @@ fn theories(lines: &[&str], params: &Params) -> Vec<std::rc::Rc<crate::structure
     let found = collected(lines, params);
     let free = |n: &str| !params.contains_key(n) && !taken(lines, n);
     keys.iter()
-        .filter(|key| !found.iter().any(|f| f.key == **key || f.key.sign == key.sign && key.of.is_none()))
+        .filter(|key| !found.iter().filter(|f| f.body.is_some()).any(|f| f.key == **key || f.key.sign == key.sign && key.of.is_none()))
         // 組の行 M=(A,⋆) の演算は、組の行が決める
         .filter(|key| !lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim().starts_with('(') && r.replace(' ', "").contains(&format!(",{}", key.text())))))
         .filter_map(|key| {
@@ -1037,8 +1042,10 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
             }
             Some(Err(_)) => {}
             None => {
+                // これから読む行そのもの（h=u⋆v）は、名前だけの定義の行のまま（図 y = h(x) を描く道）
+                let define = !read.iter().any(|r| r.trim() == l.trim());
                 let l = uses(&bare(l).unwrap_or_else(|_| l.to_string()));
-                out.push(if whole.is_empty() { l } else { lifted(&l, &whole, &function, true).unwrap_or(l) });
+                out.push(if whole.is_empty() { l } else { lifted(&l, &whole, &function, define).unwrap_or(l) });
             }
         }
     }
