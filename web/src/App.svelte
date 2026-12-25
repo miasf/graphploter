@@ -14,7 +14,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -141,6 +141,11 @@
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
+  import ComplexCard from './lib/ComplexCard.svelte'
+  import {
+    chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
+    sectionPoint, switchComplex, viewOf, type ComplexRow, type Point,
+  } from './lib/complexRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
@@ -237,6 +242,7 @@
   let viewer = $state.raw<Viewer | null>(null)
   /** 図の所（main.viewer）の高さ（CSS px。小窓が右下に積めないときは左下に置く。文書 18 の PP1） */
   let viewerH = $state(0)
+  let viewerW = $state(0)
 
   // ---- パラメータの平面の小窓（文書 18 の PP1。lib/paramPane.ts）: 2 つ目の Viewer と、行の振り分け ----
   /** 画面ごとの持ち物。本体の分は今の変数（viewer・flatCompute・viewRect・viewMoving）のままにし、小窓の分だけこの形で持つ */
@@ -309,6 +315,7 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    viewer.onComplexPress = pressComplex
     viewer.onZoomPoint = (point) => {
       if (pointAdder) return addPointAt(pointAdder, point)
       const item = zoomPicker
@@ -461,7 +468,8 @@
    */
   function scheduleExact(item: PlotItem, source: string, isDefinition: boolean) {
     clearTimeout(exactTimers.get(item.id))
-    if (!exactValues || isDefinition) {
+    // 複素数の図の行（complexRow.ts）は、f(x + iy) の式の形を出さない（値は押した点で出す）
+    if (!exactValues || isDefinition || (item.complexZ && item.complexRow)) {
       item.exact = undefined
       item.exactKey = undefined
       return
@@ -1197,6 +1205,8 @@
     // ジュリア集合の小窓の固定した点 c（文書 3 の F4。ドラッグで動かす）
     const jc = juliaItem?.id === item.id ? item.fractal?.juliaC : undefined
     if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
+    // 複素数の行の、押した点と断面の線の両端（complexRow.ts）
+    if (complexPicture?.id === item.id) list.push(...complexPicture.handles)
     viewer.setHandles(item.id, list)
     notePaneHandles(item.id, list)
   }
@@ -1212,6 +1222,7 @@
     if (item && held.kind === 'class') return moveClass(item, held, p, ray)
     const h = viewer?.handlesOf(id)[k]
     if (!item || !h) return
+    if (h.kind === 'probe') return dragComplex(item, h.role, p, span)
     if (h.kind === 'julia') {
       // 押した点の札は、前に押した点のもの（c とずれるので消す）
       viewer?.showPick(null)
@@ -1831,6 +1842,7 @@
       complexCoords: it.complexCoords || undefined,
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
+      complexRow: it.complexRow,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -2110,6 +2122,7 @@
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
+      complexRow: savedComplexRow(si.complexRow),
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -3536,7 +3549,9 @@
   }
 
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
-  function currentDefinitions(except: PlotItem): string {
+  function currentDefinitions(except: PlotItem, own = true): string {
+    // 複素数の図で描く定義の行 f(z) = … は z = f(x + iy) を頼むので、自分の定義も要る
+    const self = own && except.complexZ && complexSourceOf(except.latex)?.name !== undefined
     const ranged = readsRanges(except.latex)
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
@@ -3547,7 +3562,7 @@
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
-      if ((it === except && !axiomRows.has(it.id)) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
+      if ((it === except && !axiomRows.has(it.id) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       try {
@@ -4587,17 +4602,20 @@
     // 範囲を行の範囲の欄に入れて描く（集合として読んだ像集合の点で描かない）
     const asBoolean = !!item.boolean || isBooleanNotation(initialLatex)
     const rangeRow = asBoolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
+    // 複素数の行（行の「ℂ」・⚙「z を複素数として読む」）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
+    const complexSrc = item.complexZ && !asBoolean && !rangeRow ? complexSourceOf(initialLatex) : null
+    const squeezed = !!complexSrc && !flat && squeezedHeight(item)
     if (rangeRow) syncRangeRow(item, rangeRow)
     try {
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
-      // ⚙「z を複素数として読む」（文書 6 の Z6）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
-      const zLatex = item.complexZ && !asBoolean && !rangeRow ? complexZLatex(initialLatex) : null
+      const zLatex = complexSrc?.plot ?? null
       source = asBoolean || rangeRow || zLatex ? latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? '')) : rowText(initialLatex, item.view)
       if (asBoolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
+      if (squeezed) source = compressedText(source)
       if (repeatedParams.has(item.id)) source = asEquality(source)
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
@@ -4654,7 +4672,7 @@
       { ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
       currentStacks(),
       flat ? null : cutRequest(),
-      item.complexMode ?? 'off',
+      complexIdle(item) ? (item.complexRow?.plain?.complexMode ?? 'off') : (item.complexMode ?? 'off'),
       flat,
       item.walls ?? false,
       item.layers ?? 1,
@@ -4903,14 +4921,13 @@
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
       item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
-      // 式だけを貼った複素関数 1/(1+z²)（文書 33 の TI12）: 座標の z と自動では見分けない（文書 6 の Z6）ので、選ぶ所を言う
-      if (item.error.startsWith('z を含む式は') && complexZLatex(item.latex) !== null) item.error += '。複素関数 f(z) なら、⚙ の「z を複素数 x + iy として読む」を選んでください'
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
       if (pendingParamName(item) !== undefined) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
-      noteDefinition(item, functionDefinitionName(source) ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
+      if (complexSrc?.name) noteDefinition(item, complexSrc.name, complexSrc.map)
+      else noteDefinition(item, functionDefinitionName(source) ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
       dropPartner(item)
       return
     }
@@ -4963,7 +4980,13 @@
         item.ode = { init: [...(item.ode?.init ?? [])], t0: String(res.odeT0) }
       }
     }
-    noteDefinition(item, res.defName, source)
+    // 定義の行 f(z) = … を複素数の図で描いても、ほかの行から見れば f の定義のまま
+    if (complexSrc?.name) noteDefinition(item, complexSrc.name, complexSrc.map)
+    else noteDefinition(item, res.defName, source)
+    if (squeezed) {
+      restoreMagnitudes(res.mesh.complexValues)
+      if (res.mesh.lod?.complexValues) restoreMagnitudes(res.mesh.lod.complexValues)
+    }
     budget.record(item.id, res.ms, used, res.cost, res.reprojected)
     if (res.reprojected) {
       reusable.add(item.id)
@@ -6896,13 +6919,13 @@
       const src = items.find((x) => x.id === it.integralOf)
       return src && integralItem(src)?.auxLift ? src.integralLift : undefined
     }
-    return kind === 'z = f(x, y)' ? it.lift : undefined
+    return kind === 'z = f(x, y)' ? rowLift(it) : undefined
   }
 
   /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
   function tallFor(item: PlotItem, flat: boolean): PlotRequest['integralView'] | null {
     // 被積分関数の曲面の行（IV6）も、図と一緒に持ち上げるので広く作る
-    const tall = !flat && ((item.integralOf === undefined && item.lift !== undefined) || item.auxSurfaceRow)
+    const tall = !flat && ((item.integralOf === undefined && rowLift(item) !== undefined) || item.auxSurfaceRow)
     // 面積分の曲面を平らに広げる（IV8）: 一度でも動かした図の行は、頂点ごとの入力側の位置 (u, v) も返してもらう
     const keepSource = flattenOf(item) !== undefined
     return tall || keepSource ? { ...(tall ? { tall: LIFT_TALL } : {}), ...(keepSource ? { keepSource: true } : {}) } : null
@@ -9018,14 +9041,13 @@
    * 外したら入れる前の色分けに戻す
    */
   function setComplexZ(item: PlotItem, on: boolean) {
-    if (on && !item.complexZ) {
+    // 行の「ℂ」を使ったことのある行は、そちらの覚えた見た目で切り替える
+    if (item.complexRow || !on) return setComplexRow(item, on)
+    if (!item.complexZ) {
       item.complexZFrom = item.complexMode ?? 'off'
       if (item.complexZFrom === 'off') item.complexMode = 'abs'
-    } else if (!on && item.complexZ) {
-      item.complexMode = item.complexZFrom ?? 'off'
-      item.complexZFrom = undefined
     }
-    item.complexZ = on || undefined
+    item.complexZ = true
     schedule(item, 0)
   }
 
@@ -9124,6 +9146,8 @@
   }
 
   function setComplexMode(item: PlotItem, mode: ComplexMode) {
+    // ℂ を押した行の ⚙ の「高さ」は、式の下の［高さ］と同じ
+    if (item.complexZ && item.complexRow && mode !== 'off' && mode !== 'param') return setComplexView(item, { view: 'height', height: mode })
     item.complexMode = mode
     schedule(item, 0)
   }
@@ -11423,6 +11447,168 @@
     // 座標面で切っている間は傾けない（D20）
     return flat && flatSlice && isTilted(currentTilt()) && !surfaceSys()
   }
+
+  // ---- 複素数の行（行の「ℂ」。lib/complexRow.ts）----
+  //
+  // 図は今までの複素数の色分け（complexZ・complexMode・lift）。ここは入口と、押した点・断面の線の印、札（ComplexCard）への橋渡しだけ
+
+  /** 最後に触った複素数の行 */
+  let complexTouched = $state<number | null>(null)
+  /** 計算エンジン（画面のスレッド）の準備ができた回数（できたら値を計算し直す） */
+  let complexReady = $state(0)
+
+  /** ℂ を押したまま、f(z) の形でなくなった行（書き換えの途中など）: 押す前の見た目で描く */
+  function complexIdle(item: PlotItem): boolean {
+    return !!item.complexZ && !!item.complexRow && complexSourceOf(item.latex) === null
+  }
+  const rowLift = (item: PlotItem) => (complexIdle(item) ? item.complexRow?.plain?.lift : item.lift)
+  /** 高さ |f| を圧縮している行か */
+  const squeezedHeight = (item: PlotItem) => !!item.complexRow?.compress && item.complexRow.view === 'height' && item.complexMode === 'abs'
+
+  /** 札・点・線を出す行: 見えている複素数の行のうち、最後に触ったもの */
+  const complexItem = $derived.by(() => {
+    const on = items.filter((it) => it.visible && it.complexZ && it.complexRow && complexSourceOf(it.latex))
+    return on.find((it) => it.id === complexTouched) ?? on[0] ?? null
+  })
+  /** 横が Re z・縦が Im z の画面か（軸を入れ替えた・回した・別の平面で切った画面では、点を置かない） */
+  const complexPlain = $derived(
+    flat ? pointsAddable && !tiltActive() : space.axes.every((a, k) => a === k) && !!complexItem && rotationOf(complexItem).rotation.every((a: number) => a === 0),
+  )
+  /** 見えている範囲 [x0, x1, y0, y1] */
+  const complexRect = $derived.by((): [number, number, number, number] => {
+    const r = flat ? shownRect : null
+    return r ? [r.x0, r.x1, r.y0, r.y1] : [domain.xmin, domain.xmax, domain.ymin, domain.ymax]
+  })
+  const complexHalf = () => Math.min(complexRect[1] - complexRect[0], complexRect[3] - complexRect[2]) / 2
+
+  /** 複素数の行の、点ごとの値（準備待ち・計算できない行は null） */
+  function complexValuesOf(item: PlotItem, points: Point[]): (Point | null)[] | null {
+    void complexReady
+    const src = complexSourceOf(item.latex)
+    const got = src && planeValues({ source: src.map, defs: currentDefinitions(item, false), params: currentParams() }, points, () => complexReady++)
+    return got && 'ok' in got ? got.ok : null
+  }
+
+  /** 行ごとの、押した点の値（スライダーを動かしても、計算するのはこの 1 点だけ） */
+  const complexReads = $derived.by(() => {
+    const out: Record<number, { value: Point | null | undefined; text: string }> = {}
+    for (const it of items) {
+      const src = it.complexZ && it.complexRow?.probe ? complexSourceOf(it.latex) : null
+      if (!src) continue
+      const at = it.complexRow!.probe!
+      const got = complexValuesOf(it, [at])
+      const value = got ? got[0] : undefined
+      out[it.id] = { value, text: readoutText(src, at, value) }
+    }
+    return out
+  })
+
+  /** 複素数の行の点 z を置く高さ（3D。平らな色の図は基準の高さ、高さの図は曲面の上） */
+  function complexHeight(item: PlotItem, value: Point | null | undefined): number {
+    if (flat) return 0
+    const base = liftBase(domain.zmin, domain.zmax)
+    if (item.complexRow?.view !== 'height') return base
+    if (!value) return base
+    const abs = Math.hypot(value[0], value[1])
+    const h = { re: value[0], im: value[1], arg: Math.atan2(value[1], value[0]), abs: squeezedHeight(item) ? compress(abs) : abs }[item.complexRow.height]
+    return Math.min(domain.zmax, Math.max(domain.zmin, h))
+  }
+
+  /** 図の上の印: 取っ手と、写像の円・線分・断面の線 */
+  const complexPicture = $derived.by(() => {
+    const it = complexItem
+    const c = it?.complexRow
+    if (!it || !c || !complexPlain) return null
+    const base = complexHeight(it, null)
+    const at = (p: Point, z = base): Vec3 => [p[0], p[1], z]
+    const handles: Extract<Handle, { kind: 'probe' }>[] = []
+    let line: Vec3[] = []
+    if (c.view === 'section') {
+      line = [0, 1].map((s) => at(sectionPoint(c.section, complexRect, s)))
+      if (c.section.line === 'free') handles.push({ kind: 'probe', role: 'p', at: at(c.section.p) }, { kind: 'probe', role: 'q', at: at(c.section.q) })
+    } else if (c.view === 'map' && c.map.shape === 'segment') line = [at(c.map.p), at(c.map.q)]
+    else if (c.view === 'map' && c.map.shape === 'circle')
+      line = Array.from({ length: 97 }, (_, k) => at([c.map.center[0] + c.map.r * Math.cos((k * Math.PI) / 48), c.map.center[1] + c.map.r * Math.sin((k * Math.PI) / 48)]))
+    if (c.probe) handles.push({ kind: 'probe', role: 'probe', at: at(c.probe, complexHeight(it, complexReads[it.id]?.value)) })
+    return { id: it.id, handles, line }
+  })
+  let complexShown: number | null = null
+  $effect(() => {
+    const now = complexPicture
+    if (!loaded || !viewer) return
+    untrack(() => {
+      viewer!.setComplexMarks(now && { line: now.line, points: now.handles.map((h) => ({ at: h.at, big: h.role === 'probe' })) })
+      for (const id of new Set([complexShown, now?.id ?? null])) {
+        const it = items.find((x) => x.id === id)
+        if (it) refreshHandles(it)
+      }
+      complexShown = now?.id ?? null
+    })
+  })
+  /** 圧縮した高さの縦の目盛りは、元の値で書く（ほかの図が同じ縦の軸を使っていれば、ふつうの数のまま） */
+  $effect(() => {
+    const it = complexItem
+    const alone = !!it && !flat && squeezedHeight(it) && !items.some((o) => o !== it && o.visible && !o.param && o.note === undefined && o.latex.trim() !== '' && !o.def)
+    if (loaded) viewer?.setZTickText(alone ? expandedTick : null)
+  })
+
+  /** 複素数の行を触った（札・点を出す行にする） */
+  function touchComplex(item: PlotItem) {
+    complexTouched = item.id
+  }
+
+  /** 行の「ℂ」 */
+  function setComplexRow(item: PlotItem, on: boolean) {
+    // 点の値をすぐ出せるように、計算エンジンを画面のスレッドにも読み込んでおく
+    if (on) warmWasm()
+    switchComplex(item, on, complexHalf())
+    touchComplex(item)
+    clearPick()
+    viewerFor(item.id)?.setStyle(item.id, item)
+    schedule(item, 0)
+  }
+
+  /** 見方（色・高さ・写像・断面）・高さの種類・圧縮 */
+  function setComplexView(item: PlotItem, patch: Parameters<typeof chooseView>[1]) {
+    const before = JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)])
+    chooseView(item, patch, complexHalf())
+    touchComplex(item)
+    // 写像 ⇔ 断面 ⇔ 色は同じ図なので、計算し直さない
+    if (JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)]) !== before) schedule(item, 0)
+  }
+
+  function setComplexProbe(item: PlotItem, p: Point) {
+    const c = item.complexRow
+    if (!c || (c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
+    c.probe = p
+  }
+
+  /** 図を押した: 複素数の行の所なら、そこに点を置く（ほかの行の曲線・面なら今までどおり） */
+  function pressComplex(r: PickResult | null, x: number, y: number): boolean {
+    const hit = r && items.find((it) => it.id === r.id)
+    if (hit && hit !== complexItem && hit.complexZ && hit.complexRow) touchComplex(hit)
+    const it = complexItem
+    if (!it?.complexRow || !viewer || !complexPlain || (r && r.id !== it.id)) return false
+    if (!flat && it.complexRow.view === 'height' && !r) return false
+    const p = r && !flat ? r.point : viewer.levelPoint(x, y, complexHeight(it, null))
+    if (!p) return false
+    if (!flat && (p[0] < domain.xmin || p[0] > domain.xmax || p[1] < domain.ymin || p[1] > domain.ymax)) return false
+    const span = viewer.viewSpan()
+    setComplexProbe(it, [roundTo(p[0], span), roundTo(p[1], span)])
+    clearPick()
+    // 重なったスライダーの点より、今置いた点を先につかむ
+    void tick().then(() => viewer?.touchHandle(it.id, (h) => h.kind === 'probe' && h.role === 'probe'))
+    return true
+  }
+
+  /** ひし形の点をつかんで動かした */
+  function dragComplex(item: PlotItem, role: 'probe' | 'p' | 'q', p: Vec3, span: number) {
+    const c = item.complexRow
+    if (!c) return
+    const at: Point = [roundTo(p[0], span), roundTo(p[1], span)]
+    if (role === 'probe') setComplexProbe(item, at)
+    else c.section[role] = at
+  }
   /** 巡回させた設定の箱 */
   const tiltBox = (): Domain => flatRequest().domain
 
@@ -12439,6 +12625,10 @@
             onBoolean={(on) => setBoolean(item, on)}
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
+            onComplexRow={(on) => setComplexRow(item, on)}
+            onComplexView={(view) => setComplexView(item, { view })}
+            complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}
+            complexReadout={complexReads[item.id]?.text ?? ''}
             onField={(patch) => setField(item, patch)}
             odeFields={odeFields(item)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
@@ -12659,7 +12849,7 @@
 
   <!-- 指で式を編集している間のグラフのタップでは、入力欄からフォーカスを外さない（キーボードを閉じない。文書 24 の D2） -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <main class="viewer" class:choosing-zoom={!!zoomPicker || !!pointAdder} bind:clientHeight={viewerH} onmousedown={keepFieldFocus}>
+  <main class="viewer" class:choosing-zoom={!!zoomPicker || !!pointAdder} bind:clientHeight={viewerH} bind:clientWidth={viewerW} onmousedown={keepFieldFocus}>
     <!-- キャンバスの入れ物（Viewer の container）。main.viewer は見えている所（枠・札の置き場）で、スマホではこの入れ物だけが
          シート・⚙・キーボードの下まで伸びて全画面になる（文書 24 の ML1・D1 の重ねる方式。シートが動いてもキャンバスの大きさは変わらない） -->
     <div class="viewer-stage" bind:this={stageEl}></div>
@@ -12713,6 +12903,29 @@
           <button class="deep-copy" title="中心の座標を全部の桁で写す（再生の中心や、ほかの道具に貼る）" onclick={copyDeepCenter}>{deepCopied ? '写しました' : '中心を写す'}</button>
         </div>
       </div>
+    {/if}
+    <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
+    {#if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
+      {@const cItem = complexItem}
+      {@const cSource = complexSourceOf(cItem.latex)}
+      {#if cSource}
+        <ComplexCard
+          index={items.indexOf(cItem) + 1}
+          row={cItem.complexRow!}
+          source={cSource}
+          rect={complexRect}
+          {flat}
+          width={viewerW}
+          height={viewerH}
+          values={(points) => complexValuesOf(cItem, points)}
+          onHeight={(height) => setComplexView(cItem, { height })}
+          onCompress={(on) => setComplexView(cItem, { compress: on })}
+          onProbe={(p) => setComplexProbe(cItem, p)}
+          onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
+          onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
+          on3d={() => setFlat(false)}
+        />
+      {/if}
     {/if}
     {#if juliaItem}
       {@const jItem = juliaItem}

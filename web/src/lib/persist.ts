@@ -40,6 +40,8 @@ export interface SavedItem {
   complexEval?: boolean
   /** z を複素数 x + iy として読むか（文書 6 の Z6。古い保存データには無い。無ければ読まない） */
   complexZ?: boolean
+  /** 行の「ℂ」の見方・押した点・元の見た目（complexRow.ts。古い保存データには無い） */
+  complexRow?: import('./complexRow').ComplexRow
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean

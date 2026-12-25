@@ -21,6 +21,8 @@ export type Handle =
   | { kind: 'julia'; at: Vec3 }
   /** 複素数のスライダーそのものの点（行が `c` だけ）。動かすと c = 横 + 奥 i（文書 3 の Y3 で見つけた。前はつかめなかった） */
   | { kind: 'complex'; param: string; at: Vec3 }
+  /** 複素数の行（complexRow.ts）の、押した点 z と、断面の線の両端。輪の代わりにひし形（Viewer の setComplexMarks）で描く */
+  | { kind: 'probe'; role: 'probe' | 'p' | 'q'; at: Vec3 }
   /** 分野ごとの見方の点（文書 25 の FV0b）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーへ書き戻す（App の moveSceneHandle） */
   | { kind: 'text'; at: Vec3; write: readonly SceneWrite[]; within?: readonly [number | null, number | null] | null }
   /**
@@ -214,6 +216,7 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
     case 'complex':
     case 'text':
     case 'class':
+    case 'probe':
       return null
   }
 }

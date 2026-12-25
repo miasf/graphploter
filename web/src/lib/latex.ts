@@ -8778,6 +8778,11 @@ function bareLetters(ts: Token[]): Set<string> {
   return new Set(ts.filter((t, k) => !inSub[k] && /^[A-Za-z]$/.test(t)))
 }
 
+/** 式の中の、添字でも添字付きの名前でもない 1 文字の名前（complexRow.ts） */
+export function bareLettersOf(latex: string): Set<string> {
+  return bareLetters(tokenize(latex))
+}
+
 /** 1 文字の名前 from を to に付け替える（添字の一部・添字の付いた名前は変えない） */
 function renameLetter(ts: Token[], from: string, to: string): Token[] {
   if (!BARE_COORDINATES.has(to)) ts = wrapBareArguments(ts, (t) => t === from)

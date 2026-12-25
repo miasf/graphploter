@@ -644,6 +644,8 @@ export interface PlotItem extends PlotStyle {
   complexZ?: boolean
   /** ⚙「z を複素数として読む」を入れる前の複素数の色分け（外したときに戻す。保存しない。無ければ「しない」に戻す） */
   complexZFrom?: ComplexMode
+  /** 行の「ℂ」（complexRow.ts）: 見方（色・高さ・写像・断面）・押した点・元の見た目。⚙ だけで複素数として読んだ古い行には無い。保存する */
+  complexRow?: import('./complexRow').ComplexRow
   /** この式だけの断面の値（座標の名前 → 値）。無い座標は次元の設定の断面の値を使う */
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */

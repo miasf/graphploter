@@ -192,6 +192,12 @@ interface StencilCap {
 }
 
 /** 押した所にあった式の点。poi は注目する点の種類（番号と名前は poiText.ts の POI_KIND_NAMES。文書 15 の 2.6） */
+/** 複素数の行の印（setComplexMarks）: 線と、ひし形の点（big は押した点） */
+export interface ComplexMarks {
+  line: Vec3[]
+  points: { at: Vec3; big: boolean }[]
+}
+
 export interface PickResult {
   id: number
   point: [number, number, number]
@@ -1074,6 +1080,74 @@ export class Viewer {
   /** 取っ手をつかんだ・離したとき */
   onDragState: ((dragging: boolean) => void) | null = null
 
+  /** 最後に触った取っ手 */
+  private handleTouched: { id: number; k: number } | null = null
+  /** 複素数の行（complexRow.ts）の図の点を押した。使ったら true（ふつうの「押した点の札」を出さない） */
+  onComplexPress: ((r: PickResult | null, clientX: number, clientY: number) => boolean) | null = null
+  /** 3D の縦の目盛りの文（複素数の行の高さを圧縮したとき、元の値を書く）。null ならふつうの数 */
+  private zTickText: ((v: number) => string) | null = null
+  setZTickText(text: ((v: number) => string) | null) {
+    if (this.zTickText === text) return
+    this.zTickText = text
+    if (!this.flat && this.domain) this.buildFrame(this.domain)
+    this.dirty = true
+  }
+
+  /** 次につかむとき、重なった取っ手の中でこれを先にする（今置いた点） */
+  touchHandle(id: number, want: (h: Handle) => boolean) {
+    const k = this.handleSets.get(id)?.list.findIndex(want) ?? -1
+    if (k >= 0) this.handleTouched = { id, k }
+  }
+
+  /** 画面の点の下の、高さ z の水平な面の上の点（2D は平面の点）。無ければ null */
+  levelPoint(clientX: number, clientY: number, z: number): Vec3 | null {
+    return this.dragPoint(clientX, clientY, this.flat ? null : new THREE.Plane(new THREE.Vector3(0, 0, 1), -z))
+  }
+
+  /** 複素数の行の印: ひし形の点と、断面・円の線。点に付いていく SVG を図の上に重ねる（押す操作は通す） */
+  private complexSvg: SVGSVGElement | null = null
+  private complexMarks: ComplexMarks | null = null
+  setComplexMarks(m: ComplexMarks | null) {
+    this.complexMarks = m
+    if (!m) {
+      this.complexSvg?.remove()
+      this.complexSvg = null
+      return
+    }
+    if (!this.complexSvg) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('class', 'complex-marks')
+      svg.setAttribute('aria-hidden', 'true')
+      Object.assign(svg.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '1', overflow: 'hidden' })
+      this.container.appendChild(svg)
+      this.complexSvg = svg
+    }
+    this.placeComplexMarks()
+  }
+
+  private placeComplexMarks() {
+    const [m, svg] = [this.complexMarks, this.complexSvg]
+    if (!m || !svg) return
+    const at = (p: Vec3) => this.toScreen(this.toWorld(new THREE.Vector3(...this.put(p), this.flat ? 0 : p[2])))
+    let path = ''
+    let pen = 'M'
+    for (const p of m.line) {
+      const q = at(p)
+      if (q) path += `${pen}${q.x.toFixed(1)} ${q.y.toFixed(1)}`
+      pen = q ? 'L' : 'M'
+    }
+    const diamonds = m.points
+      .map(({ at: p, big }) => {
+        const q = at(p)
+        if (!q) return ''
+        const r = big ? 9 : 7
+        return `<path d="M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z" fill="${big ? '#fff' : '#222'}" stroke="${big ? '#222' : '#fff'}" stroke-width="2.5"/>`
+      })
+      .join('')
+    const html = (path && `<path d="${path}" fill="none" stroke="#fff" stroke-width="5" stroke-opacity="0.8"/><path d="${path}" fill="none" stroke="#222" stroke-width="2"/>`) + diamonds
+    if (svg.innerHTML !== html) svg.innerHTML = html
+  }
+
   /** 取っ手を動かしている間か */
   get draggingHandle(): boolean {
     return this.handleDrag !== null
@@ -1094,7 +1168,7 @@ export class Viewer {
       return
     }
     // 対数の軸に無い点（x = 0 の初期値など。文書 25 の FV23b）は置かない
-    const shown = list.filter((h) => draggable(h) && this.put(h.at).every(Number.isFinite))
+    const shown = list.filter((h) => draggable(h) && h.kind !== 'probe' && this.put(h.at).every(Number.isFinite))
     let dots: THREE.Points | null = null
     if (shown.length > 0) {
       const color = new THREE.Color(this.styles.get(id)?.color ?? '#2b6cb0').getHex()
@@ -1130,17 +1204,24 @@ export class Viewer {
     const sx = clientX - rect.left
     const sy = clientY - rect.top
     let best: { id: number; k: number; d: number } | null = null
+    /** 後から触った取っ手（複素数の行の点と、スライダーの点が重なったとき、こちらを先につかむ） */
+    let last: { id: number; k: number; d: number } | null = null
+    let probe = false
     for (const [id, set] of this.handleSets) {
-      if (!set.dots?.visible) continue
+      if (!(set.dots ? set.dots.visible : set.list.some((h) => h.kind === 'probe') && this.styles.get(id)?.visible !== false)) continue
       for (let k = 0; k < set.list.length; k++) {
         const h = set.list[k]
         if (!draggable(h)) continue
         const q = this.toScreen(this.toWorld(new THREE.Vector3(...this.put(h.at), this.flat ? 0 : h.at[2])))
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
-        if (d <= px && (!best || d < best.d)) best = { id, k, d }
+        if (d > px) continue
+        probe ||= h.kind === 'probe'
+        if (this.handleTouched?.id === id && this.handleTouched.k === k) last = { id, k, d }
+        if (!best || d < best.d) best = { id, k, d }
       }
     }
+    if (probe && last) best = last
     return best && { id: best.id, k: best.k }
   }
 
@@ -1196,7 +1277,7 @@ export class Viewer {
       el.style.cursor = ''
       this.onDragState?.(false)
       // 動かさずに離したときは、押したことにする（取っ手の点の値の札。setupPick には pointerdown が届いていないため）
-      if (e && !g.moved && e.pointerType !== 'touch') {
+      if (e && !g.moved && e.pointerType !== 'touch' && g.held.kind !== 'probe') {
         const r = this.pickAtScreen(e.clientX, e.clientY)
         this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY] })
       }
@@ -1219,7 +1300,8 @@ export class Viewer {
         el.setPointerCapture(e.pointerId)
         this.stopInertia()
         const h = this.handleSets.get(hit.id)!.list[hit.k]
-        const plane = this.flat ? null : ((upright(h) && this.standingPlane(new THREE.Vector3(...h.at))) || this.grabPlane(new THREE.Vector3(...h.at)))
+        this.handleTouched = hit
+        const plane = this.flat ? null : h.kind === 'probe' ? new THREE.Plane(new THREE.Vector3(0, 0, 1), -h.at[2]) : ((upright(h) && this.standingPlane(new THREE.Vector3(...h.at))) || this.grabPlane(new THREE.Vector3(...h.at)))
         this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY, held: h }
         el.style.cursor = 'grabbing'
         this.onDragState?.(true)
@@ -1583,6 +1665,7 @@ export class Viewer {
         if (point && this.onZoomPoint(point)) return
       }
       const r = this.pickAtScreen(e.clientX, e.clientY)
+      if (this.onComplexPress?.(r, e.clientX, e.clientY)) return
       // 2D で平面を押した（文書 18 の PP2。点の追従 ⇄ 固定）: 何にも当たらなかったときも平面の点を知らせる。押した点の札（onPick）より先
       const q = this.flat && this.onFlatPress ? this.flatPoint(e.clientX, e.clientY) : null
       // 当たったかは曲線・点・注目する点だけ（平面を覆う脱出時間の図・2D の面はどこを押しても当たるので、何も無い所と同じ。#279）
@@ -1936,6 +2019,7 @@ export class Viewer {
 
   /** 札を、押した点の右上に置く（視点が動いたら付いていく）。乗った札も同じ */
   private placePickLabel() {
+    this.placeComplexMarks()
     this.placeContourLabels()
     // pickAt・hoverAt は図形の座標（印は root の中）。札は世界の座標で置く
     if (this.pickLabel && this.pickAt) this.placeLabel(this.pickLabel, this.toWorld(this.pickAt.clone()))
@@ -5079,7 +5163,7 @@ export class Viewer {
       return
     }
     for (const { value, edge } of zTicks.labels) {
-      this.frame.add(label(axisTickText(value, zTicks.step), edge ? 'edge' : 'tick', new THREE.Vector3(d.xmin - padX, d.ymin - padY, value), -1))
+      this.frame.add(label(this.zTickText?.(value) ?? axisTickText(value, zTicks.step), edge ? 'edge' : 'tick', new THREE.Vector3(d.xmin - padX, d.ymin - padY, value), -1))
     }
   }
 

@@ -18,7 +18,7 @@ export type Entry = UserSample | { label: string; reason: string; raw: unknown }
 const portable = new Set<keyof UserSample['items'][number]>([
   'latex', 'note', 'paramName', 'mapCoordRow', 'color', 'visible', 'opacity', 'backColor', 'grid', 'lineWidth',
   'ranges', 'vertical', 'slider', 'complexMode', 'hidden', 'paintRange', 'sliceGraph',
-  'complexCoords', 'complexEval', 'complexZ', 'slice', 'walls', 'boolean', 'field', 'ode',
+  'complexCoords', 'complexEval', 'complexZ', 'complexRow', 'slice', 'walls', 'boolean', 'field', 'ode',
   'layers', 'edges', 'apparent', 'curvature', 'topology', 'dimension', 'knotDiagram',
   'riemannSurface', 'riemannSheets', 'directionalLesson', 'setPaint', 'setProbe',
   'setComponents', 'setTerms', 'surfaceModel', 'weierstrassPolar', 'epicyclesByK', 'view', 'viewDef',
