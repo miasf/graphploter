@@ -817,6 +817,59 @@ impl Solver<'_> {
     }
 }
 
+/// たどった道の上の、適応型の求積の点（7–15 点。被積分関数に接線の成分を掛けた値の、2 つの和の差で分ける）
+fn path_nodes(paths: &[crate::level_curve::Path], probe: Probe) -> Vec<Node> {
+    use crate::quad::{WG, WGK, XGK};
+    let mut rule: Vec<(f64, f64, f64)> = vec![(0.0, WGK[7], WG[3])];
+    for j in 0..7 {
+        let wg = if j % 2 == 1 { WG[j / 2] } else { 0.0 };
+        rule.extend([(-XGK[j], WGK[j], wg), (XGK[j], WGK[j], wg)]);
+    }
+    let mut out = Vec::new();
+    let mut work: Vec<(&crate::level_curve::Seg, f64, f64, u32)> = paths.iter().flat_map(|p| &p.segs).map(|s| (s, -1.0, 1.0, 0)).collect();
+    while !work.is_empty() {
+        let nodes: Vec<(Node, f64, f64)> = work
+            .iter()
+            .flat_map(|&(s, l, r, _)| {
+                let h = 0.5 * (r - l);
+                rule.iter().map(move |&(x, wk, wg)| {
+                    let t = 0.5 * (l + r) + h * x;
+                    let (z, d) = (s.at(t), s.slope(t));
+                    let v = d.norm().max(1e-300);
+                    (Node { u: [z.re, z.im, 0.0], w: v * h * wk, frame: [[d.re / v, d.im / v, 0.0], [0.0; 3]] }, v * h, wg)
+                })
+            })
+            .collect();
+        let pts: Vec<[f64; 3]> = nodes.iter().map(|n| n.0.u).collect();
+        let values = probe(&pts);
+        let mut next = Vec::new();
+        for (at, &(s, l, r, depth)) in work.iter().enumerate() {
+            let range = 15 * at..15 * (at + 1);
+            let rough = values.iter().any(|f| {
+                (0..3).any(|axis| {
+                    let (mut k, mut g, mut size) = (0.0, 0.0, 0.0);
+                    for i in range.clone() {
+                        let (n, v, wg) = &nodes[i];
+                        let c = f[i] * if axis == 2 { 1.0 } else { n.frame[0][axis] };
+                        k += c * n.w;
+                        g += c * v * wg;
+                        size += (c * n.w).abs();
+                    }
+                    size.is_finite() && (k - g).abs() > PROBE_TOL * size.max(1e-3 * nodes[range.start].1)
+                })
+            });
+            if rough && depth < 2 * PROBE_DEPTH {
+                let m = 0.5 * (l + r);
+                next.extend([(s, l, m, depth + 1), (s, m, r, depth + 1)]);
+            } else {
+                out.extend(nodes[range].iter().map(|n| n.0));
+            }
+        }
+        work = next;
+    }
+    out
+}
+
 /// 射影の組（曲線は動かす座標 1 つ、曲面は 2 つ）
 fn charts_of(p: usize, q: usize) -> Vec<Chart> {
     if p - q == 1 {
@@ -851,11 +904,26 @@ pub fn sample(m: &Manifold, n: usize) -> Vec<Node> {
 
 /// 集合の上の積分の点と重み。集合が空・限りなく続く・次元が合わないなら、その説明
 pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
+    if m.p == 2 && m.eqs.len() == 1 {
+        let level = crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() };
+        if let Ok(paths) = crate::level_curve::trace_raw(&level) {
+            return Ok(path_nodes(&paths, &|_| Vec::new()));
+        }
+    }
     nodes_for(m, None)
 }
 
 /// 曲線の上の積分の点と重みを、被積分関数 `probe` の細かさにも合わせて（曲面では [`nodes`] と同じ）
+///
+/// 平面の曲線は、まず [`crate::level_curve`] でたどる（角・交点・輪の 1 つずつが正しく扱える）。たどれないもの（限りなく続く・途中で切れる）は、
+/// 射影に分ける今までの道（誤りの説明もそちら）
 pub fn curve_nodes(m: &Manifold, probe: Probe) -> Result<Vec<Node>, String> {
+    if m.p == 2 && m.eqs.len() == 1 {
+        let level = crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() };
+        if let Ok(paths) = crate::level_curve::trace(&level) {
+            return Ok(path_nodes(&paths, probe));
+        }
+    }
     nodes_for(m, Some(probe).filter(|_| m.p == m.eqs.len() + 1))
 }
 

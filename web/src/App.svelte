@@ -3721,7 +3721,9 @@
     updateSpaceRangeErrors()
     for (const it of items) {
       if (it === except || skip.includes(it)) continue
-      const uses = it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
+      // はり合わせの行 (0,a) ∼ (1,a) は、a がスライダーかどうかで、宣言か問いかが変わる（宣言と読んだときは、a を使った印が付かない）
+      const glued = it.latex.includes('\\sim') && isCompanionRow(engineTextOf(it.latex)) && names.some((n) => new RegExp(`(?<![A-Za-z\\\\])${n}(?![A-Za-z])`).test(engineTextOf(it.latex) ?? ''))
+      const uses = glued || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
       // 定理の相手側（BD7）は、行の値が出直すまで薄くする
       // 積分の図を出して隠した行は計算し直さない（値も出直さない）ので、相手側の計算をここで予定する
       if (uses && partners[it.id]) {

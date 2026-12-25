@@ -792,3 +792,120 @@ fn small_residue_pole_in_theorem() {
         assert!((n.s.z - 1.0).norm() < 1e-9 && n.on_path && n.s.kind == contour::SingularKind::Pole(1), "{src}: {n:?}");
     }
 }
+
+// ---- 等式で書いた曲線の経路（core/src/level_curve.rs）----
+
+fn note_of(src: &str) -> String {
+    report(src, "").2.join("／")
+}
+
+fn message(src: &str) -> String {
+    cval(src, "").err().unwrap_or_else(|| panic!("{src} は誤りになるはず"))
+}
+
+/// 円でない等式の経路。中の極・外の極の両方で確かめる
+#[test]
+fn level_curve_paths() {
+    let two_pi_i = C::new(0.0, 2.0 * PI);
+    let zero = C::new(0.0, 0.0);
+    let d = |cond: &str, f: &str| format!("@intset((z),{cond}; {{d_z}})({f})");
+    for (cond, inside, outside) in [
+        ("abs(z)^2=4", "0", "3"),
+        ("z*conj(z)=4", "i", "3i"),
+        ("4=Re(z)^2+Im(z)^2", "1", "3"),
+        // 楕円 x²/4 + y²/3 = 1
+        ("abs(z-1)+abs(z+1)=4", "1.9", "1.8i"),
+        // アポロニウスの円（中心 −5/3、半径 4/3。左右を入れ替えても反時計回り）
+        ("abs(z-1)=2*abs(z+1)", "-1", "0"),
+        ("2*abs(z+1)=abs(z-1)", "-1", "0"),
+        ("abs(z^2-1)=2", "0", "2"),
+        // 角のある輪
+        ("abs(Re(z))+abs(Im(z))=1", "0.49+0.49i", "0.51+0.51i"),
+        ("max(abs(Re(z)),abs(Im(z)))=1", "0.9+0.9i", "1.1"),
+        // 輪の鎖から 1 つを切り出す（z = ±π/2 でつながっている）
+        ("abs(sin(z))=1,abs(Re(z))<=pi/2", "1", "2"),
+        ("abs(sin(z))=1,abs(Re(z)-pi)<=pi/2", "pi", "1"),
+    ] {
+        near(&d(cond, &format!("1/(z-({inside}))")), "", two_pi_i);
+        near(&d(cond, &format!("1/(z-({outside}))")), "", zero);
+        near(&d(cond, "z^2"), "", zero);
+    }
+    // 2 つの輪: それぞれ反時計回り
+    near(&d("abs(z^2-1)=1/2", "1/(z-1)"), "", two_pi_i);
+    near(&d("abs(z^2-1)=1/2", "1/(z^2-1)"), "", zero);
+    near(&d("abs(z^2-1)=1/2", "2z/(z^2-1)"), "", 2.0 * two_pi_i);
+    // 交点（z = 0）でつながった 8 の字
+    near(&d("abs(z^2-1)=1", "1/(z+1)"), "", two_pi_i);
+    near(&d("abs(z^2-1)=1", "2z/(z^2-1)"), "", 2.0 * two_pi_i);
+    // 輪の間の輪環: 外は反時計回り、内は時計回り
+    near(&d("abs(abs(z)-2)=1", "1/z"), "", zero);
+    near(&d("abs(abs(z)-2)=1", "1/(z-2)"), "", two_pi_i);
+    // 正則でない中身: ∮ z̄ dz = 2i · 面積
+    near(&d("abs(z-1)+abs(z+1)=4", "conj(z)"), "", C::new(0.0, 2.0 * PI * 2.0 * 3f64.sqrt()));
+    near(&d("abs(Re(z))+abs(Im(z))=1", "conj(z)"), "", C::new(0.0, 4.0));
+}
+
+#[test]
+fn level_curve_arcs() {
+    let d = |cond: &str, f: &str| format!("@intset((z),{cond}; {{d_z}})({f})");
+    near(&d("abs(z)=1,Im(z)>=0", "1/z"), "", C::new(0.0, PI));
+    near(&d("abs(z)=1,Re(z)>=0", "1"), "", C::new(0.0, 2.0));
+    near(&d("Re(z)=0,abs(z)<=1", "conj(z)*z"), "", C::new(0.0, 2.0 / 3.0));
+    // 端のある弧は、どちら向きかを書く
+    assert!(note_of(&d("abs(z)=1,Im(z)>=0", "1/z")).contains("1 → −1"));
+    assert!(note_of(&d("abs(z^2-1)=1/2", "1/z")).contains("2 個の輪"));
+    // 長さ
+    near("@intset((z),abs(z)=1,Im(z)>=0; {absd_z})(1)", "", C::new(PI, 0.0));
+    // 何も囲まない直線は、左から右・下から上（左右を入れ替えても同じ）
+    near(&d("Im(z)=0,abs(Re(z))<=1", "z^2"), "", C::new(2.0 / 3.0, 0.0));
+    near(&d("0=Im(z),abs(Re(z))<=1", "z^2"), "", C::new(2.0 / 3.0, 0.0));
+    near(&d("0=Re(z),abs(z)<=1", "1"), "", C::new(0.0, 2.0));
+    near("@intset((z),abs(z^2-1)=1; {absd_z})(1)", "", C::new(7.416_298_709_205_487, 0.0));
+}
+
+#[test]
+fn level_curves_that_are_not_one_path() {
+    let d = |cond: &str| format!("@intset((z),{cond}; {{d_z}})(1/(z-1))");
+    assert!(message(&d("abs(sin(z))=1")).contains("輪が限りなく"));
+    assert!(message(&d("abs(sin(z))=1/2")).contains("輪が限りなく"));
+    assert!(message(&d("abs(e^z)=1")).contains("限りなく遠く"));
+    assert!(message(&d("Re(z)=Im(z)")).contains("限りなく遠く"));
+    assert!(message(&d("z^2=1")).contains("見つかりません"));
+    // 点や 0 とは言わない
+    for c in ["abs(sin(z))=1", "abs(e^z)=1", "z^2=1"] {
+        assert!(!message(&d(c)).contains("積分は 0"), "{c}");
+    }
+    // 経路の上の極
+    assert!(message("@intset((z),abs(z-1)+abs(z+1)=4; {d_z})(1/(z-2))").contains("経路の上に特異点"));
+}
+
+/// 文字・座標・別の書き方でも同じ値
+#[test]
+fn level_curves_in_other_words() {
+    let two_pi_i = C::new(0.0, 2.0 * PI);
+    near("@intset((w),abs(w-1)+abs(w+1)=4; {d_w})(1/w)", "", two_pi_i);
+    near("@intset((w),abs(w)=1,Im(w)>=0; {d_w})(1/w)", "", C::new(0.0, PI));
+    near("@intset((x,y,z),x^2+y^2=1; {d_z})(1/z)", "", two_pi_i);
+    near("@intset((x,y,z),x^2+y^2=1,y>=0; {d_z})(1/z)", "", C::new(0.0, PI));
+    near("@intset((z),abs(z)=1,y>=0; {d_z})(1/z)", "", C::new(0.0, PI));
+}
+
+/// 平面の線積分も同じ芯: 角・交点・尖った所・左右の入れ替え
+#[test]
+fn plane_curves() {
+    let area = |cond: &str| format!("@intset((x,y),{cond}; {{d_y}})(x)");
+    let len = |cond: &str| format!("@intset((x,y),{cond}; {{d_s}})(1)");
+    near(&area("abs(x)+abs(y)=1"), "", C::new(2.0, 0.0));
+    near(&len("abs(x)+abs(y)=1"), "", C::new(4.0 * 2f64.sqrt(), 0.0));
+    near(&area("max(abs(x),abs(y))=1"), "", C::new(4.0, 0.0));
+    near(&area("4=x^2+y^2"), "", C::new(4.0 * PI, 0.0));
+    near(&area("x^2+y^2=4"), "", C::new(4.0 * PI, 0.0));
+    near(&area("(x^2+y^2)^2=x^2-y^2"), "", C::new(1.0, 0.0));
+    // 極座標の等式: カージオイドの長さ 8・面積 3π/2
+    // 長さは尖点で速さが 0 になるので、ほかの行より当てはめと積分の誤差が残る（7.999999998）
+    let length = value(&len("r=1+cos(theta)"), "");
+    assert!((length - 8.0).norm() < 1e-8, "カージオイドの長さ {length}");
+    near(&area("r=1+cos(theta)"), "", C::new(1.5 * PI, 0.0));
+    near(&len("r=2"), "", C::new(4.0 * PI, 0.0));
+    assert!(message(&len("r=theta")).contains("1 周"));
+}

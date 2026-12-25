@@ -48,7 +48,7 @@ pub const PATH_VAR: &str = "#t";
 pub const COMPLEX_VAR: &str = "z";
 
 /// z でない文字の複素積分 $\oint_{\lvert w\rvert=1}\frac{dw}w$（文書 36 の RG9）の、積分の文字を z にそろえる。積分の文字は中だけの名前なので、
-/// 円の条件 $\lvert w-a\rvert=r$・折れ線・名前の経路のときに限り、中身や条件に別の z があればそのままにする。`args` は `@intset` の引数
+/// 円や等式の曲線の条件（$\lvert w-a\rvert=r$・$\lvert w-1\rvert+\lvert w+1\rvert=4$）・折れ線・名前の経路のときに限り、中身や条件に別の z があればそのままにする。`args` は `@intset` の引数
 pub(crate) fn lettered(args: &mut [Expr]) {
     let marks: Vec<usize> = (1..args.len().saturating_sub(1)).filter(|k| matches!(&args[*k], Expr::Op { op, .. } if op.starts_with("mode:"))).collect();
     let [mark] = marks.as_slice() else { return };
@@ -58,12 +58,18 @@ pub(crate) fn lettered(args: &mut [Expr]) {
     if v.is_empty() || matches!(v.as_str(), "x" | "y" | "z" | "s" | "S" | "A" | "V" | "r" | "t") || args.iter().any(|a| a.uses_var(COMPLEX_VAR)) {
         return;
     }
-    let circle = |a: &Expr| {
-        let Expr::Op { op, args } = a else { return false };
-        op == "rel:=" && args.len() == 2 && args.iter().any(|s| matches!(s, Expr::Call(crate::functions::Func::Abs, a) if a[0].uses_var(&v)))
-    };
+    // 複素数の文字として使っている等式（|w − a| = r・|w − 1| + |w + 1| = 4・Re w = 0）
+    fn complex_use(e: &Expr, v: &str) -> bool {
+        match e {
+            Expr::Call(f, a) => (matches!(f, Func::Abs | Func::Re | Func::Im | Func::Conj | Func::Arg) && a.iter().any(|a| a.uses_var(v))) || a.iter().any(|a| complex_use(a, v)),
+            Expr::Bin(_, a, b) => complex_use(a, v) || complex_use(b, v),
+            Expr::Neg(a) => complex_use(a, v),
+            _ => false,
+        }
+    }
+    let curve = |a: &Expr| matches!(a, Expr::Op { op, args } if op == "rel:=" && args.len() == 2 && args.iter().any(|s| complex_use(s, &v)));
     let path = match &args[0] {
-        Expr::Var(p) if *p == v => args.len() == 4 && circle(&args[1]),
+        Expr::Var(p) if *p == v => args[1..args.len() - 1].iter().any(curve),
         Expr::Var(_) | Expr::List(..) => args.len() == 3,
         _ => false,
     };
@@ -100,6 +106,8 @@ pub enum Shape {
     Polyline(usize),
     /// 名前で定義した経路
     Named(String),
+    /// 等式で書いた曲線（[`crate::level_curve`]。輪・弧の数）
+    Level(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +179,44 @@ pub fn polyline(points: &[Expr]) -> Result<Contour, String> {
 pub fn param(gamma: &Expr, t: &str, a: Expr, b: Expr, shape: Shape) -> Result<Contour, String> {
     let g = gamma.substitute(&|v: &str| (v == t).then(var));
     Ok(Contour { pieces: vec![piece(g, a, b)?], shape })
+}
+
+/// 等式で書いた曲線をたどった道（[`crate::level_curve::trace`]）の、多項式の片の列
+pub fn level(paths: &[crate::level_curve::Path]) -> Contour {
+    let poly = |coef: &[C]| -> Expr {
+        let num = |c: &C| if c.im == 0.0 { n(c.re) } else { add(n(c.re), mul(n(c.im), i())) };
+        let mut it = coef.iter().rev();
+        let first = it.next().map_or_else(|| n(0.0), num);
+        it.fold(first, |s, c| add(mul(s, var()), num(c)))
+    };
+    let pieces = paths
+        .iter()
+        .flat_map(|p| &p.segs)
+        .map(|s| {
+            let slope: Vec<C> = s.coef.iter().enumerate().skip(1).map(|(k, c)| c * k as f64).collect();
+            Piece { gamma: poly(&s.coef), dgamma: poly(&slope), var: PATH_VAR.into(), a: n(-1.0), b: n(1.0) }
+        })
+        .collect();
+    Contour { pieces, shape: Shape::Level(paths.len()) }
+}
+
+/// 片の端の列（始め, 終わり）が、閉じた輪いくつかになっているか（`tol` より近い端は同じ点）。
+/// 輪が 2 つ以上の経路（$\lvert z^2-1\rvert=\frac12$）では、次の片が続かない所で新しい輪が始まる
+pub fn all_closed(ends: &[(C, C)], tol: f64) -> bool {
+    let Some(&(mut start, _)) = ends.first() else { return false };
+    for (k, (_, to)) in ends.iter().enumerate() {
+        let next = ends.get(k + 1).map(|e| e.0);
+        if next.is_some_and(|n| (n - to).norm() <= tol) {
+            continue;
+        }
+        if (to - start).norm() > tol {
+            return false;
+        }
+        if let Some(n) = next {
+            start = n;
+        }
+    }
+    true
 }
 
 /// 片ごとの中身 $f(\gamma(t))\,\gamma'(t)$（`arc` なら $f(\gamma(t))\,\lvert\gamma'(t)\rvert$）。`body` は展開した後の式で、
@@ -270,7 +316,9 @@ impl Traced {
             let (a, b) = (end(&p.a)?, end(&p.b)?);
             let gamma = Program::compile_with(&p.gamma, &[p.var.as_str()], params).ok()?;
             let dgamma = Program::compile_with(&p.dgamma, &[p.var.as_str()], params).ok()?;
-            let ts: Vec<f64> = (0..=TRACE_STEPS).map(|k| a + (b - a) * k as f64 / TRACE_STEPS as f64).collect();
+            // 等式の曲線の片は短い（曲がりの小さい弧ごと）ので、点は少なくてよい
+            let steps = if matches!(c.shape, Shape::Level(_)) { 48 } else { TRACE_STEPS };
+            let ts: Vec<f64> = (0..=steps).map(|k| a + (b - a) * k as f64 / steps as f64).collect();
             let mut zs = vec![C::new(0.0, 0.0); ts.len()];
             gamma.eval_batch(&[&ts], &mut zs);
             if !zs.iter().all(|z| c_finite(*z)) {
@@ -652,9 +700,10 @@ pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Par
         first_pts.push((ts, zs, ss));
     }
     let all: Vec<C> = first_pts.iter().flat_map(|(_, z, _)| z.iter().copied()).collect();
-    let (Some(&start), Some(&end)) = (all.first(), all.last()) else { return Err("内部エラー: 経路の片が無い".into()) };
+    let Some(&start) = all.first() else { return Err("内部エラー: 経路の片が無い".into()) };
     let scale = all.iter().fold(0.0f64, |m, z| m.max((z - start).norm())).max(1e-300);
-    if (end - start).norm() > 1e-9 * scale {
+    let ends: Vec<(C, C)> = first_pts.iter().map(|(_, z, _)| (z[0], z[z.len() - 1])).collect();
+    if !all_closed(&ends, 1e-9 * scale) {
         return Err("回転数は閉じた経路で決まります（経路の始めと終わりが違います）".into());
     }
     let on_path = 1e-10 * scale;

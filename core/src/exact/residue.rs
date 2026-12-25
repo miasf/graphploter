@@ -172,9 +172,59 @@ pub(crate) fn res_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Ex
     residue(&f, var, &at, &Budget::new(super::DEFAULT_WORK))?.ok_or_else(|| nf("留数が求められません（極でない特異点か、展開できない形です）"))
 }
 
-/// 円の経路の複素積分 `@intset((z), abs(p z + q) = r; {d_z}) f` = $2\pi i\sum\operatorname{Res}$（経路の中の極）
+/// 等式で書いた閉じた経路（楕円・$\lvert z^2-1\rvert=2$ など）の $\oint f\,dz=2\pi i\sum\operatorname{ind}(a)\operatorname{Res}_{z=a}f$。
+/// 極と留数は厳密に求め、回転数だけは数でたどった経路から読む（整数なので、極が経路から十分離れていれば丸めで変わらない。近ければ答えない）
+fn traced_contour(c: &mut Converter, conds: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    let path = c.traced_path(conds).ok_or_else(|| nf("この経路の複素積分はまだ厳密に計算できません（閉じた経路だけ）"))?;
+    let traced = crate::contour::Traced::new(&path, c.params).ok_or_else(|| nf("経路を数にできません"))?;
+    let ends: Vec<_> = traced.pieces.iter().map(|p| (p.points[0].1, p.points[p.points.len() - 1].1)).collect();
+    if !crate::contour::all_closed(&ends, 1e-9 * traced.length) {
+        return Err(nf("端のある経路は、留数では計算できません"));
+    }
+    // 経路を囲む円（極を探す範囲。0 を中心に）
+    let far = traced.pieces.iter().flat_map(|p| &p.points).fold(0.0f64, |m, p| m.max(p.1.norm()));
+    if !(far < 1e6) {
+        return Err(nf("経路が大きすぎます"));
+    }
+    let z = crate::contour::COMPLEX_VAR;
+    let f = c.integrand(z, body)?;
+    c.analytic = true;
+    let budget = Budget::new(super::DEFAULT_WORK);
+    if !meromorphic(&f, z) {
+        return Err(nf("中身が正則な関数の組み合わせではありません"));
+    }
+    let Some(cands) = pole_candidates(&f, z, &Term::zero(), &Term::int(far.ceil() as i64 + 1), &budget)? else { return Err(nf("中身の極が求められません")) };
+    let mut sum = Vec::new();
+    for p in cands {
+        let (re, im) = ball::value(&p, 64).map(|b| b.to_f64()).map_err(|_| nf("中身の極を数にできません"))?;
+        let at = num_complex::Complex64::new(re, im);
+        if !(traced.closest(at).2 > 1e-6 * traced.length) {
+            return Err(nf("極が経路に近すぎて、中か外かを決められません"));
+        }
+        let turns = crate::contour::winding(&path, at, c.params).map_err(|_| nf("回転数が決まりません"))?;
+        if turns != 0 {
+            let r = residue(&f, z, &p, &budget)?.ok_or_else(|| nf("経路の中の特異点の留数が求められません"))?;
+            sum.push(mul(vec![Term::int(turns), r]));
+        }
+    }
+    Ok(mul(vec![two_pi_i(), add(sum)]))
+}
+
+/// 円の経路の複素積分 `@intset((z), abs(p z + q) = r; {d_z}) f` = $2\pi i\sum\operatorname{Res}$（経路の中の極）。円でない等式の経路は [`traced_contour`]
 pub(crate) fn contour_handler(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
-    let unsupported = || nf("この経路の複素積分はまだ厳密に計算できません（円 |z − a| = r だけ）");
+    match circle_contour(c, args) {
+        Err(Stop::NotFound(m)) if m == NOT_CIRCLE => {
+            let conds: Vec<Expr> = args[1..args.len() - 1].iter().filter(|a| !matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).cloned().collect();
+            traced_contour(c, &conds, &args[args.len() - 1])
+        }
+        r => r,
+    }
+}
+
+const NOT_CIRCLE: &str = "円の経路ではありません";
+
+fn circle_contour(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
+    let unsupported = || nf(NOT_CIRCLE);
     let [Expr::Var(zv), Expr::Op { op: rel, args: sides }, Expr::Op { op: mode, args: m }, body] = args else { return Err(unsupported()) };
     if zv != crate::contour::COMPLEX_VAR || rel != "rel:=" || sides.len() != 2 || mode != "mode:d_z" || !m.is_empty() {
         return Err(unsupported());

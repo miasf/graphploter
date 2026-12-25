@@ -29,6 +29,18 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
+      label: '2 つの輪がくっつくと、値が跳ぶ — 1 と −1 への距離の積が c の曲線に沿った積分。c が 1 をこえると、間にあった点 a が中に入る（c を ▶）',
+      flat: true,
+      play: 'c',
+      view: { dims: 3, half: 3, xy: [-2.6, 2.6, -1.8, 1.8] },
+      items: [
+        { latex: 'c=0.7', param: 'c', options: slider(0.3, 2, 0.05) },
+        { latex: 'a=0', param: 'a', options: slider(-2, 2, 0.1) },
+        { latex: R`\oint_{\left|z^2-1\right|=c}\frac{1}{z-a}\,dz`, options: { color: RED } },
+        { latex: R`\left(a,0\right)`, options: { color: BLACK } },
+      ],
+    },
+    {
       label: 'まん中の高さは、まわりの平均と同じか — 鞍の上に輪をのせる。c を 1 にすると、輪の高さの平均（赤）がまん中の点（黒）にぴったり重なる（▶ で c が動く）',
       play: 'c',
       view: { dims: 3, half: 3 },

@@ -9951,13 +9951,14 @@ impl<'a> Expander<'a> {
 
     /// 複素積分の経路の読み取り（文書 6 の Z1）。`@intset(点, 条件…; {d_z})` の点と条件が、次のどれかなら経路にする:
     /// - 点が `z` で、条件が等式 `abs(c z + d) = r` 1 つ → 円（反時計回り）
+    /// - 点が `z` で、条件が z の等式 1 つ（と不等式）→ 等式の曲線（[`Self::level_path`]）
     /// - 点が `z` で、条件が `a ≤ z ≤ b`（端のどちらかの値が実数でない）→ 線分
     /// - 点が点の並び `[z₀, z₁, …]`（条件なし）→ 折れ線
     /// - 点が名前（条件なし）で、1 変数の関数の定義 `γ(t) = …` → その経路（$0 \le t \le 2\pi$）
     /// - 点が組でない式（`e^(it)`）で、条件が媒介変数の範囲 → 媒介変数の経路
     ///
     /// どれにも当たらなければ None（今までの道）
-    fn complex_path(&mut self, vars_e: &Expr, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
+    pub(crate) fn complex_path(&mut self, vars_e: &Expr, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
         use crate::contour::{self, Shape};
         let zv = contour::COMPLEX_VAR;
         match vars_e {
@@ -9969,7 +9970,7 @@ impl<'a> Expander<'a> {
                 Ok(Some(contour::polyline(&pts)?))
             }
             Expr::Var(v) if v == zv => {
-                let [Expr::Op { op, args }] = chains else { return Ok(None) };
+                let [Expr::Op { op, args }] = chains else { return self.level_path(chains) };
                 if op == "rel:=" && args.len() == 2 {
                     let (l, r) = (self.scalar(&args[0])?, self.scalar(&args[1])?);
                     for (side, radius) in [(&l, &r), (&r, &l)] {
@@ -9983,7 +9984,7 @@ impl<'a> Expander<'a> {
                         }
                         return Ok(Some(c));
                     }
-                    return Ok(None);
+                    return self.level_path(chains);
                 }
                 // a ≤ z ≤ b（端が複素数）: 線分。端が実数なら今までの区間の積分と同じなので、そのまま
                 let rels: Vec<char> = op.trim_start_matches("rel:").chars().collect();
@@ -10052,6 +10053,148 @@ impl<'a> Expander<'a> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// 等式で決めた集合の名前（z の集合か、z の等式だけの (x, y, z) の集合）の経路。ほかの名前（媒介変数の曲線・平面の点の集合）は None
+    fn named_level(&mut self, vars_e: &Expr, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
+        use crate::parser::{Formula, SetE};
+        let zv = crate::contour::COMPLEX_VAR;
+        let name = match (vars_e, chains) {
+            (Expr::Var(name), []) => name.clone(),
+            (_, [Expr::Cond(f)]) => match &**f {
+                Formula::In(p, SetE::Named(name)) if p == vars_e => name.clone(),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        let Some(SetE::Builder { point, cond }) = set_def(&name) else { return Ok(None) };
+        let own = matches!(&point, Expr::Var(v) if v == zv) || matches!(&point, Expr::Tuple(v) if matches!(v.last(), Some(Expr::Var(w)) if w == zv));
+        if !own {
+            return Ok(None);
+        }
+        let mut conds = Vec::new();
+        formula_conditions((*cond).clone(), &mut conds);
+        // z ∈ ℂ は点の種類を言っているだけ
+        conds.retain(|c| !matches!(c, Expr::Cond(f) if matches!(&**f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if v == zv)));
+        if !conds.iter().all(|c| matches!(c, Expr::Op { op, .. } if op.starts_with("rel:"))) || conds.iter().any(|c| c.uses_var("x") || c.uses_var("y")) {
+            return Ok(None);
+        }
+        self.complex_path(&Expr::Var(zv.into()), &conds)
+    }
+
+    /// 平面の範囲の条件が極座標の等式 r = 1 + cos θ（x・y を使わず、r・θ に行やスライダーの値が無い）なら、
+    /// r = √(x² + y²)・θ = 2 arctan(y/(r + x)) に直す。θ は −π から π の 1 周なので、θ を 1 周進めて変わる等式（r = θ のうずまき）は断る
+    fn polar_curve(&self, vars_e: &Expr, chains: Vec<Expr>) -> Result<Vec<Expr>, String> {
+        let plane = matches!(vars_e, Expr::Tuple(v) if v.len() == 2 && matches!((&v[0], &v[1]), (Expr::Var(a), Expr::Var(b)) if a == "x" && b == "y"));
+        let free = |v: &str| !self.params.contains_key(v) && !is_defined(v);
+        let polar = |c: &Expr| matches!(c, Expr::Op { op, args } if op == "rel:=" && args.len() == 2) && c.uses_var("r") && !c.uses_var("x") && !c.uses_var("y");
+        if !plane || !free("r") || !free("theta") || !chains.iter().any(polar) {
+            return Ok(chains);
+        }
+        let turned = |c: &Expr, theta: f64, radius: f64| -> Option<f64> {
+            let Expr::Op { args, .. } = c else { return None };
+            let at = |e: &Expr| {
+                let e = e.substitute(&|v: &str| match v {
+                    "r" => Some(Expr::Num(radius)),
+                    "theta" => Some(Expr::Num(theta)),
+                    _ => None,
+                });
+                crate::eval::Program::compile_with(&e, &[], self.params).ok().map(|p| {
+                    let mut o = [num_complex::Complex64::new(0.0, 0.0)];
+                    p.eval_batch(&[], &mut o);
+                    o[0].re
+                })
+            };
+            Some(at(&args[0])? - at(&args[1])?)
+        };
+        for c in chains.iter().filter(|c| polar(c)) {
+            for k in 0..5 {
+                let t = -2.7 + 1.13 * k as f64;
+                if let (Some(a), Some(b)) = (turned(c, t, 0.83), turned(c, t + 2.0 * std::f64::consts::PI, 0.83)) {
+                    if (a - b).abs() > 1e-9 * (1.0 + a.abs()) {
+                        return Err("θ を 1 周進めると r が変わる曲線（うずまきなど）は、{(r(t) cos t, r(t) sin t) | 0 ≤ t ≤ 2π} の形で、回る範囲を付けて書いてください".into());
+                    }
+                }
+            }
+        }
+        let (x, y) = (Expr::Var("x".into()), Expr::Var("y".into()));
+        let sq = |e: &Expr| Expr::Bin(BinOp::Pow, Box::new(e.clone()), Box::new(Expr::Num(2.0)));
+        let r = Expr::Call(crate::functions::Func::Sqrt, vec![crate::diff::add(sq(&x), sq(&y))]);
+        // θ = 2 arctan(y / (r + x))（−π < θ < π。記号のまま微分できる形）
+        let half = crate::diff::div(y.clone(), crate::diff::add(r.clone(), x.clone()));
+        let theta = crate::diff::mul(Expr::Num(2.0), Expr::Call(crate::functions::Func::Atan, vec![half]));
+        Ok(chains
+            .iter()
+            .map(|c| {
+                c.substitute(&|v: &str| match v {
+                    "r" => Some(r.clone()),
+                    "theta" => Some(theta.clone()),
+                    _ => None,
+                })
+            })
+            .collect())
+    }
+
+    /// 等式で書いた複素平面の曲線（$\lvert z-1\rvert+\lvert z+1\rvert=4$・$\lvert z^2-1\rvert=2$・$\operatorname{Re}z=0,\ \lvert z\rvert\le1$）。
+    /// 条件は z の等式 1 つと、残りは不等式。$z=x+iy$ の平面で [`crate::level_curve`] がたどる。z の等式が 1 つでなければ None
+    fn level_path(&mut self, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
+        use crate::diff::{add, mul, sub};
+        use crate::eval::Program;
+        use crate::level_curve::{self, Level, Why};
+        let zv = crate::contour::COMPLEX_VAR;
+        let is_eq = |c: &&Expr| matches!(c, Expr::Op { op, args } if op == "rel:=" && args.len() == 2 && [zv, "x", "y"].iter().any(|v| c.uses_var(v)));
+        let (eqs, rest): (Vec<&Expr>, Vec<&Expr>) = chains.iter().partition(is_eq);
+        let [Expr::Op { args, .. }] = eqs.as_slice() else { return Ok(None) };
+        let f = sub(self.scalar(&args[0])?, self.scalar(&args[1])?);
+        let rest: Vec<Expr> = rest.into_iter().cloned().collect();
+        let pairs = self.condition_pairs(&[zv.to_string(), "x".into(), "y".into()], &rest)?;
+        const NAMES: [&str; 2] = ["#x", "#y"];
+        let z = add(Expr::Var(NAMES[0].into()), mul(Expr::Const(crate::parser::Constant::I), Expr::Var(NAMES[1].into())));
+        let mut compile = |e: &Expr| -> Result<Program, String> {
+            // 条件の x・y は z の実部・虚部（|z| = 1, y ≥ 0・x² + y² = 1）
+            let e = e.substitute(&|v: &str| match v {
+                "x" => Some(Expr::Var(NAMES[0].into())),
+                "y" => Some(Expr::Var(NAMES[1].into())),
+                _ => (v == zv).then(|| z.clone()),
+            });
+            let prog = Program::compile_with(&e, &NAMES, self.params)
+                .map_err(|e| crate::eval::param_error(e, || "等式で書いた経路の条件は、z とパラメータだけの式にしてください".to_string()))?;
+            record_used_params(prog.used_params());
+            Ok(prog)
+        };
+        let level = Level { f: compile(&f)?, ineqs: pairs.iter().map(|(l, _, r)| compile(&sub(r.clone(), l.clone()))).collect::<Result<_, _>>()? };
+        const CUT: &str = "不等式を足して、1 つの輪か端のある弧にしてください（例: |sin z| = 1, |Re z| ≤ π/2）";
+        let paths = level_curve::trace(&level).map_err(|why| match why {
+            Why::Empty => "経路の等式を満たす曲線が見つかりません（両辺の差が符号を変える所をたどります。z² = 1 のような等式は点の集まりです）".to_string(),
+            Why::Unbounded => format!("経路の曲線が、限りなく遠くまで続いています。{CUT}"),
+            Why::Endless => format!("経路の曲線は、輪が限りなくつながっています（どの輪を回るか決まりません）。{CUT}"),
+            Why::Many => "経路の輪が多すぎます（200 個まで）。不等式で範囲を狭めてください".to_string(),
+            Why::Broken => "経路の曲線が途中で切れています（値の無い所の縁に着きました）。不等式で範囲を狭めてください".to_string(),
+        })?;
+        // 何も囲まない曲線（直線など）の弧は、左から右（同じなら下から上）へ
+        let backward = |p: &level_curve::Path| {
+            let d = p.to - p.from;
+            if d.re.abs() > 1e-9 * d.norm() { d.re < 0.0 } else { d.im < 0.0 }
+        };
+        let paths: Vec<_> = if level_curve::encloses(&level) {
+            paths
+        } else {
+            paths.into_iter().map(|p| if !p.closed && backward(&p) { p.reversed() } else { p }).collect()
+        };
+        let (loops, arcs): (Vec<_>, Vec<_>) = paths.iter().partition(|p| p.closed);
+        let holes = loops.iter().filter(|p| p.area < 0.0).count();
+        if loops.len() > 1 {
+            add_note(&if holes > 0 {
+                format!("経路は {} 個の輪: 囲まれた範囲を左に見る向き（外の輪は反時計回り、内の輪は時計回り）に回って、足します", loops.len())
+            } else {
+                format!("経路は {} 個の輪: それぞれを反時計回りに 1 周して、足します", loops.len())
+            });
+        }
+        if !arcs.is_empty() {
+            let ends: Vec<String> = arcs.iter().take(3).map(|p| format!("{} → {}", rough_complex(p.from), rough_complex(p.to))).collect();
+            add_note(&format!("経路は端のある弧: {}{}", ends.join("、"), if arcs.len() > 3 { " など" } else { "" }));
+        }
+        Ok(Some(crate::contour::level(&paths)))
     }
 
     /// 複素積分 $\sum_k \int_{a_k}^{b_k} f(\gamma_k(t))\,\gamma_k'(t)\,dt$（文書 6 の Z1）。`zvar` は被積分関数の中の積分の変数
@@ -10183,10 +10326,11 @@ impl<'a> Expander<'a> {
         use num_complex::Complex64 as C;
         let traced = contour::Traced::new(c, self.params)?;
         let path: Vec<C> = traced.pieces.iter().flat_map(|p| p.points.iter().map(|(_, z)| *z)).collect();
-        let (&start, &end) = (path.first()?, path.last()?);
+        let &start = path.first()?;
         // 閉じているか（回転数 `contour::winding` と同じ決め方: 始点からいちばん遠い点までの距離の 10⁻⁹ 倍）
         let size = path.iter().fold(0.0f64, |m, z| m.max((z - start).norm())).max(1e-300);
-        let closed = (end - start).norm() <= 1e-9 * size;
+        let ends: Vec<(C, C)> = traced.pieces.iter().map(|p| (p.points[0].1, p.points[p.points.len() - 1].1)).collect();
+        let closed = contour::all_closed(&ends, 1e-9 * size);
         let scale = traced.length;
         // 特異点: 経路の近くのものと、閉じた経路なら中のもの
         let mut found: Vec<Singularity> = near.iter().map(|n| n.s).collect();
@@ -10244,6 +10388,16 @@ impl<'a> Expander<'a> {
             None
         };
         let partial = self.contour_partials(c, g, zvar, arc, &traced, near, v, cont);
+        // 輪や弧の切れ目には、数でない点をはさむ（図で、離れた輪どうしを線でつながない）
+        let mut path = path;
+        let mut at = 0;
+        for (k, p) in traced.pieces.iter().enumerate() {
+            at += p.points.len();
+            if ends.get(k + 1).is_some_and(|n| (n.0 - ends[k].1).norm() > 1e-9 * size) {
+                path.insert(at, C::new(f64::NAN, f64::NAN));
+                at += 1;
+            }
+        }
         Some(contour::Report { closed, path, partial, marks, value: v, theorem })
     }
 
@@ -10283,6 +10437,10 @@ impl<'a> Expander<'a> {
                 },
             };
             let p = &traced.pieces[k];
+            // 次の輪・弧の始め: 値はそのままで、点だけ移る
+            if k > 0 && out.last().is_some_and(|l| (l.0 - p.points[0].1).norm() > 1e-9 * total_len) {
+                out.push((p.points[0].1, acc));
+            }
             let len: f64 = p.points.windows(2).map(|w| (w[1].1 - w[0].1).norm()).sum();
             let n = ((STEPS * len / total_len).round() as usize).max(1);
             let cuts: Vec<f64> = near.iter().filter(|s| s.piece == k).map(|s| s.t).collect();
@@ -10446,6 +10604,7 @@ impl<'a> Expander<'a> {
             return v;
         }
         let chains: Vec<Expr> = args[1..args.len() - 1].iter().filter(|a| !matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).cloned().collect();
+        let chains = self.polar_curve(vars_e, chains)?;
         // 複素積分 ∫_C f(z) dz（文書 6 の Z1）: d の文字が z だけで、経路が複素数の経路の書き方のどれかに当たるときだけ。
         // 当たらなければ今までの道（∭ … dz・P dz の z は 3 次元の座標のまま）
         let complex_mark = match (&arc, diffs.as_slice()) {
@@ -10455,8 +10614,22 @@ impl<'a> Expander<'a> {
         };
         if let Some((zv, is_arc)) = complex_mark {
             if zv == crate::contour::COMPLEX_VAR {
+                // 名前の曲線 C: |z| = 1・C = {z ∈ ℂ | |z − 1| + |z + 1| = 4}: 定義の条件を、その場に書いたのと同じに
+                if let Some(c) = self.named_level(vars_e, &chains)? {
+                    return self.contour_integral(&c, body, &zv, is_arc);
+                }
                 if let Some(c) = self.complex_path(vars_e, &chains)? {
                     return self.contour_integral(&c, body, &zv, is_arc);
+                }
+                // 平面の曲線 x² + y² = 1 の上の f(z) dz: z = x + iy。z の出てこない等式 1 つだけの範囲は、空間では曲面なので、
+                // dz の積分としてはほかの読みが無い
+                let coords = matches!(vars_e, Expr::Tuple(v) if v.len() >= 2 && ["x", "y"].iter().zip(v).all(|(n, e)| matches!(e, Expr::Var(w) if w == n)));
+                let eqs = chains.iter().filter(|c| matches!(c, Expr::Op { op, .. } if op == "rel:=")).count();
+                if coords && eqs == 1 && !chains.iter().any(|c| c.uses_var(&zv)) {
+                    if let Some(c) = self.level_path(&chains)? {
+                        add_note("z = x + iy と読みました");
+                        return self.contour_integral(&c, body, &zv, is_arc);
+                    }
                 }
             }
         }
@@ -12973,6 +13146,12 @@ fn complex_text(z: num_complex::Complex64) -> String {
 /// 経路のすぐ近くの特異点のための、丸めの誤差の目安（[`crate::contour::NearSingularity::rounding`]）を確かめて、説明を 1 つ書く（文書 6 の Z2）。
 /// 値の大きさ（1 より小さければ 1）の 10⁻⁴ 倍より大きければ、値は意味が無いので誤り。10⁻⁸ 倍（極が経路に近い所の目標）より大きければ、
 /// 説明に誤差を書く（値を黙って返さない）。そうでなく、経路の長さの 1/100 より近い特異点があれば、そこで区間を分けたと書く
+/// 説明に書く、丸めた複素数（4 桁）
+fn rough_complex(z: num_complex::Complex64) -> String {
+    let r = |v: f64| (v * 1e4).round() / 1e4 + 0.0;
+    complex_text(num_complex::Complex64::new(r(z.re), r(z.im)))
+}
+
 fn check_rounding(v: num_complex::Complex64, near: &[crate::contour::NearSingularity], place: &str, var: &str, length: f64) -> Result<(), String> {
     let Some(n) = near.iter().filter(|n| !n.on_path).max_by(|a, b| a.rounding.total_cmp(&b.rounding)) else { return Ok(()) };
     let scale = v.norm().max(1.0);

@@ -477,6 +477,7 @@ function fractionDifferentials(toks: Token[]): Token[] {
         while (q > 0 && SPACES.has(num[q - 1])) q--
         const at = [q - 2, q - 5].find((p) => {
           if (p < 0) return false
+          if (num[p] === 'd' && num[p + 1] === '\\zeta' && p + 2 === q) return true
           const d = differentialAt(num, p)
           return d !== null && !d.vector && p + d.len + 1 === q
         })
@@ -3749,6 +3750,17 @@ class Converter {
             this.toks = [...this.toks.slice(0, this.i), ...own.rest]
           }
         }
+        // ∮ f dz̄ = 共役(∮ f̄ dz)（どの経路でも）
+        if (subToks !== null && hi === null && multi === 1 && !pv) {
+          const bar = conjugateDifferential(this.toks, this.i)
+          if (bar !== null) {
+            const f = this.toks.slice(this.i, bar.end)
+            const body = f.some((t) => !SPACES.has(t)) ? ['\\overline', '{', ...f, '}'] : ['1']
+            this.i = bar.next
+            this.out += ` conj(${new Converter(['\\int', '_', '{', ...subToks, '}', ...body, 'd', 'z']).run()}) `
+            return
+          }
+        }
         // 微分形式の積分 ∮_{∂D} ω・∫_D dω・∬_S x dy∧dz（文書 36 の RG2）: 中身の全部を渡し、計算エンジンが係数の積分に開く
         if (subToks !== null && hi === null && !pv) {
           const end = formIntegrandEnd(this.toks, this.i)
@@ -3788,6 +3800,20 @@ class Converter {
           return
         }
         const path = subToks !== null && hi === null && multi === 1 && !vector ? complexPathOf(subToks) : null
+        // 座標の点を結んだ折れ線 ∫_{(0,0) → (1,1)} x dy: 線分ごとの媒介変数の曲線の和
+        const corners = path !== null && 'points' in path && !arc && vars.length === 1 && !/^[zwuv]$/.test(vars[0]) ? tuplePoints(path.points) : null
+        if (corners !== null) {
+          const legs = corners.slice(1).map((q, k) => `(${q.map((c, j) => `(${corners[k][j]})+t*((${c})-(${corners[k][j]}))`).join(',')}),0<=t<=1`)
+          const over = (b: string, vs: string[]) => legs.map((r) => `@intset(${r}; ${marks(vs)}${rev})(${b})`).join(' + ')
+          let sum = over(body, vars)
+          if (COORD_LETTERS.has(vars[0])) {
+            const more = formTerms(this.toks, this.i, vars[0])
+            for (const t of more.terms) sum += ` ${t.sign} (${over(new Converter(this.toks.slice(t.from, t.end)).run(), [t.v])})`
+            this.i = more.next
+          }
+          this.out += ` (${sum}) `
+          return
+        }
         if (path !== null && 'points' in path) {
           if (vars.length !== 1 || !/^[zwuv]$/.test(vars[0])) throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z・w・ζ など）`)
           const pts = path.points.map((p) => new Converter(p).run().trim())
@@ -5245,7 +5271,11 @@ function regionOf(toks: Token[], vars: string[]): string {
       if (t === '{' || t === '\\left') depth++
       else if (t === '}' || t === '\\right') depth--
       if (depth === 0 && (t === '\\mid' || t === '|' || t === ':' || t === '\\vert')) {
-        const point = new Converter(inner.slice(0, k)).run()
+        // {z ∈ ℂ | …} の ∈ ℂ は、点の種類を言っているだけ
+        const head = inner.slice(0, k)
+        const belongs = head.findIndex((h) => h === '\\in')
+        const plane = belongs > 0 && /^\\mathbb\{?C\}?$/.test(joinToks(head.slice(belongs + 1)).replace(/\s/g, ''))
+        const point = new Converter(plane ? head.slice(0, belongs) : head).run()
         const condToks = inner.slice(k + 1)
         const cond = condToks.length === 0 ? '' : new Converter(expandListedRanges(condToks)).run()
         if (point === '' || cond === '') break
@@ -5378,6 +5408,46 @@ function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } |
     if (def === '' || def.includes('\\placeholder')) return { name }
   }
   return null
+}
+
+/** 積分の中身が `… d\\overline{z}`・`… d\\bar z` で終わるなら、中身の終わりと、その後ろの位置 */
+function conjugateDifferential(toks: Token[], start: number): { end: number; next: number } | null {
+  let depth = 0
+  for (let k = start; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '\\left' || t === '\\right') {
+      depth += t === '\\left' ? 1 : -1
+      k++
+      continue
+    }
+    if (depth === 0 && (RELATIONS.has(t) || INTEGRALS.has(t) || [',', ';', '=', '+', '-', '\\wedge'].includes(t) && k > start)) return null
+    if (['{', '(', '['].includes(t)) depth++
+    else if (['}', ')', ']'].includes(t)) depth--
+    if (depth !== 0 || t !== 'd' || !['\\overline', '\\bar'].includes(toks[k + 1])) continue
+    const next = toks[k + 2] === 'z' ? k + 3 : toks[k + 2] === '{' && toks[k + 3] === 'z' && toks[k + 4] === '}' ? k + 5 : -1
+    // dz̄ ∧ dz は面の要素（微分形式の道）
+    const after = toks.slice(next).find((t) => !SPACES.has(t))
+    return next > 0 && after !== '\\wedge' && after !== '\\land' && after !== 'd' ? { end: k, next } : null
+  }
+  return null
+}
+
+/** 折れ線の点が全部、同じ数の座標の組 (a, b)・(a, b, c) なら、点ごとの座標の式。そうでなければ null */
+function tuplePoints(points: Token[][]): string[][] | null {
+  const out = points.map((p) => {
+    const inner = stripParens(p)
+    return inner.length === p.length ? [] : splitTop(inner, (t) => t === ',').map((c) => new Converter(c).run().trim())
+  })
+  const n = out[0]?.length ?? 0
+  return (n === 2 || n === 3) && out.every((p) => p.length === n && p.every((c) => c !== '')) ? out : null
+}
+
+/** 等式の辺が |z − a|（中身が z の 1 次式）か: 等式は円 */
+function circleSide(side: Token[]): boolean {
+  const s = side.filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  if (s.length < 3 || !['|', '\\vert', '\\lvert'].includes(s[0]) || !['|', '\\vert', '\\rvert'].includes(s[s.length - 1])) return false
+  const inner = s.slice(1, -1)
+  return inner.filter((t) => t === 'z').length === 1 && inner.every((t) => /^[A-Za-z0-9.+\-{}()]$/.test(t) || t === '\\frac' || t === '\\cdot')
 }
 
 /**
@@ -5677,6 +5747,13 @@ function boundaryRegion(sub: Token[], multi: number, components = 0): string | n
     const toks = regionTokens(tokenize(def), [], multi)
     return parts.length === 1 ? toks : ['(', ...toks, ')']
   })
+  // 点が文字 z だけの集合 {z | |z² − 1| < 2} は、複素平面の集合（数直線の集合の縁は点なので、その上の積分は無い）
+  for (const [k, p] of resolved.entries()) {
+    const point = setPoint(stripParens(p))
+    if (point === null || point.filter((t) => !SPACES.has(t)).join('') !== 'z') continue
+    const at = p.indexOf('z')
+    resolved[k] = [...p.slice(0, at + 1), '\\in', '\\mathbb', '{', 'C', '}', ...p.slice(at + 1)]
+  }
   const joined: Token[] = resolved.flatMap((p, k) => (k === 0 ? p : [ops[k - 1], ...p]))
   // 点: どの部分も同じ変数の組の集合なら、その組
   const points = resolved.map((p) => setPoint(stripParens(p)))
@@ -8274,9 +8351,11 @@ function classifyComplex(head: { sub: Token[] | null; sup: Token[] | null }, spa
       if (name !== null) sub = tokenize((regions[name] ?? '').trim())
       const point = setPoint(stripParens(sub))
       const eq = splitTop(sub, (t) => t === '=')
-      const bars = new Set(['|', '\\vert', '\\lvert', '\\left'])
-      if (point === null && eq.length === 2 && eq.some((s) => bars.has(s.find((t) => !SPACES.has(t)) ?? '') && bareLetters(s).has('z'))) {
+      const letters = bareLetters(plainLetters(sub))
+      if (point === null && eq.length === 2 && splitTop(sub, (t) => t === ',').length === 1 && eq.some((s, k) => circleSide(s) && !bareLetters(eq[1 - k]).has('z'))) {
         path = `円 ${plainText(sub)}（反時計回り）`
+      } else if (point === null && eq.length === 2 && (letters.has('z') || letters.has('x') || letters.has('y'))) {
+        path = `曲線 ${plainText(sub)}（囲む側を左に見る向き。輪が 1 つなら反時計回り）`
       } else if (point === null && hasI(sub)) {
         const span2 = bracketSpan(sub, 0, ['[', '\\lbrack'])
         const items = span2 !== null && span2.next === sub.length ? splitTop(span2.inner, (t) => t === ',') : []

@@ -89,6 +89,7 @@ mod limits_state;
 pub mod solve;
 mod region;
 pub mod implicit;
+pub mod level_curve;
 mod implicit_maps;
 pub mod parser;
 pub mod ellipsis;

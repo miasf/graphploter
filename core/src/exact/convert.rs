@@ -868,7 +868,8 @@ impl<'a> Converter<'a> {
                 super::matrix::EMat { rows, cols, a }.into_term()
             }
             Expr::Op { op, args } if op == "intset" => {
-                if matches!(args.get(2), Some(Expr::Op { op: mode, .. }) if mode == "mode:d_z") {
+                let marks: Vec<&str> = args.iter().filter_map(|a| if let Expr::Op { op, .. } = a { op.strip_prefix("mode:") } else { None }).collect();
+                if marks == ["d_z"] && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR) {
                     super::residue::contour_handler(self, args)?
                 } else if let Some(form) = crate::views::measure::exact_form(op, args, self.params) {
                     // 測度 μ での積分・数直線の集合の上の積分（文書 28 の RL5）
@@ -1580,6 +1581,12 @@ impl<'a> Converter<'a> {
     /// 不定積分の中身（`var` は性質なしの文字のまま）。有理関数の積分の根の和の答え（`rational_int::report`）が使う
     pub fn integrand(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
         self.under(var, Props::NONE, |c| c.symbol_body(var, body))
+    }
+
+    /// 等式で書いた複素平面の経路（円でないもの。数でたどった片の列）
+    pub(crate) fn traced_path(&self, conds: &[Expr]) -> Option<crate::contour::Contour> {
+        let z = Expr::Var(crate::contour::COMPLEX_VAR.into());
+        crate::expand::isolated(|| crate::expand::Expander::new(self.defs, self.params).complex_path(&z, conds)).ok().flatten()
     }
 
     /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える

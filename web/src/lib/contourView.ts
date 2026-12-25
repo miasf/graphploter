@@ -129,10 +129,17 @@ function alongPath(path: Complex[], cum: number[], f: number): { p: Complex; d: 
  */
 export function contourDrawing(data: ContourData, p: number, span: number): ContourDrawing {
   const out: ContourDrawing = { path: [], done: [], arrows: [], trail: [], marks: [], labels: [] }
-  const path = data.path.filter((z) => Number.isFinite(z[0]) && Number.isFinite(z[1]))
-  for (const z of path) out.path.push(z[0], z[1], 0)
+  // 輪・弧ごと（切れ目は NaN の点）
+  const loops: Complex[][] = [[]]
+  for (const z of data.path) {
+    if (Number.isFinite(z[0]) && Number.isFinite(z[1])) loops[loops.length - 1].push(z)
+    else if (loops[loops.length - 1].length > 0) loops.push([])
+  }
   const size = 0.025 * span
-  if (path.length >= 2) {
+  for (const [k, path] of loops.entries()) {
+    if (k > 0 && path.length > 0) out.path.push(NaN, NaN, NaN)
+    for (const z of path) out.path.push(z[0], z[1], 0)
+    if (path.length < 2) continue
     const cum = [0]
     for (let j = 1; j < path.length; j++) cum.push(cum[j - 1] + Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1]))
     if (cum[cum.length - 1] > 0) {
@@ -170,6 +177,9 @@ export function contourDrawing(data: ContourData, p: number, span: number): Cont
     out.value = [now.value[0], now.value[1], 0]
     for (let j = 0; j <= now.upto; j++) {
       out.trail.push(data.partial[j].value[0], data.partial[j].value[1], 0)
+      // 次の輪へ移る所（値は同じで、点だけ飛ぶ）では線を切る
+      const [a, b] = [data.partial[j - 1], data.partial[j]]
+      if (loops.length > 1 && a && a.value[0] === b.value[0] && a.value[1] === b.value[1] && Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) > 1e-9 * span) out.done.push(NaN, NaN, NaN)
       out.done.push(data.partial[j].at[0], data.partial[j].at[1], 0)
     }
     out.trail.push(now.value[0], now.value[1], 0)
