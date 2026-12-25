@@ -83,6 +83,23 @@ fn borders(c: &Cuts, free: usize, (lo, hi): (f64, f64)) -> Vec<f64> {
     out
 }
 
+/// 線の端に重なる 1 点を捨てる（定義域の端の値。線の端がもうその点を描いている）
+fn drop_covered(positions: &mut Vec<f32>, near: f64) {
+    let points: Vec<&[f32]> = positions.chunks_exact(3).collect();
+    let runs: Vec<&[&[f32]]> = points.split(|p| p.iter().any(|v| v.is_nan())).filter(|r| !r.is_empty()).collect();
+    let single = |r: &[&[f32]]| r.iter().all(|p| *p == r[0]);
+    let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| f64::from(x - y).abs() <= near);
+    let ends: Vec<&[f32]> = runs.iter().filter(|r| !single(r)).flat_map(|r| [r[0], r[r.len() - 1]]).collect();
+    let mut out: Vec<f32> = Vec::new();
+    for run in runs.iter().filter(|r| !single(r) || !ends.iter().any(|e| same(e, r[0]))) {
+        if !out.is_empty() {
+            out.extend([f32::NAN; 3]);
+        }
+        out.extend(run.iter().flat_map(|p| p.iter().copied()));
+    }
+    *positions = out;
+}
+
 /// 切った後に残った、長さが `min` より短い続きを捨てる（長さ 0 の点はそのまま）
 pub(crate) fn drop_short(positions: &mut Vec<f32>, min: f64) {
     let mut out: Vec<f32> = Vec::new();
@@ -112,8 +129,9 @@ pub(crate) fn trace(
             continue;
         }
         let d = BESIDE * (hi - lo);
-        let v = curve_samples(prog, &[x - d, x + d]);
-        let side = |y: f64| y.is_finite().then_some(y);
+        let v = curve_samples(prog, &[x - d, x + d, x]);
+        // つながっている側は、境目そのものの値（√x の x = 0 のように、すぐ隣の値が目に見えて離れることがある）
+        let side = |y: f64| y.is_finite().then(|| if (y - v[2]).abs() <= 1e-3 * (dom.hi[axis] - dom.lo[axis]) { v[2] } else { y });
         all.push(Break { x, sides: [side(v[0]), side(v[1])], value: None, ends: Some([true; 2]), dot: false });
     }
     all.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -148,5 +166,6 @@ pub(crate) fn trace(
         let mut value = system::values_on_curve(eq, g, c.strict(i), dom, res);
         system::clip_segments(&mut cut, &mut value, 12);
     }
+    drop_covered(&mut cut, 1e-6 * (hi - lo));
     Mesh { positions: cut, ..Default::default() }
 }

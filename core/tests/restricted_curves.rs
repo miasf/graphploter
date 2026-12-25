@@ -114,3 +114,12 @@ fn no_vertex_is_lost() {
         assert!(runs.iter().flatten().all(|p| p[0].hypot(p[1]) < 1e-3), "{row}: {runs:?}");
     }
 }
+
+/// 定義域の端が条件の境目と重なっても、端に余分な点を重ねない（√x は x < 0 で値が無い）
+#[test]
+fn no_point_on_top_of_an_end() {
+    for row in ["y=sqrt(x), 0<=x<=2", "y=sqrt(x), x<=2", "y=sqrt(x)+x, 0<=x<=0.7"] {
+        let runs = draw("", row, [-3.0, 3.0], [-3.0, 3.0]);
+        assert_eq!(runs.len(), 1, "{row}: {runs:?}");
+    }
+}
