@@ -607,14 +607,14 @@ export const MATRIX_ROWS: CalcKey[][] = [
 export const EXTERIOR_KEYS: CalcKey[][] = [
   [
     key('∧', '\\wedge', '外積（ベクトルどうし。文どうしなら「かつ」）'),
-    key('e₁∧e₂', 'e_1\\wedge e_2', '基本のベクトルの外積（大きさ 1 の、向きのある面）'),
-    key('⋀vᵢ', '\\bigwedge_{i=1}^{#?}v_i', '番号で並べた外積 v₁ ∧ v₂ ∧ ⋯（v_i の行が要る）'),
+    { ...key('e₁∧e₂', 'e_1\\wedge e_2', '基本のベクトルの外積（大きさ 1 の、向きのある面）。長押しで、2 本の外積 1 つに戻せるか・直角な 2 本に戻せるか・2 つの外積の和に書けるか'), variants: ['\\exists u,v,\\ #?=u\\wedge v', '\\exists u,v,\\ #?=u\\wedge v\\land u\\cdot v=0', '\\exists u,v,w,z,\\ #?=u\\wedge v+w\\wedge z'] },
+    { ...key('⋀vᵢ', '\\bigwedge_{i=1}^{#?}v_i', '番号で並べた外積 v₁ ∧ v₂ ∧ ⋯（v_i の行が要る）。長押しで、列を 2 本ずつ選んだ小さな行列式の積の和 det A_S det B_S'), variants: ['\\sum_{S}\\det A_S\\det B_S', '\\sum_{1\\le i<j\\le n}\\det A_{ij}\\det B_{ij}'] },
     key('Λ²T', '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)', '写像 T を面に働かせる (Λ²T)(u ∧ v) = Tu ∧ Tv'),
-    { ...key('dim Λᵏ', '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)', 'k 本の外積の空間の次元 = 二項係数（長押しで、2 次の小行列式の表の階数 rank Λ²A）'), variants: ['\\operatorname{rank}\\Lambda^{2}A'] },
+    { ...key('dim Λᵏ', '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)', 'k 本の外積の空間の次元 = 二項係数（長押しで、2 次の小行列式の表の階数 rank Λ²A・大きさ n の行列 K_n の、k 次の小さな行列式の和 tr ΛᵏK_n・次数が文字の元 α ∈ ΛᵖV）'), variants: ['\\operatorname{rank}\\Lambda^{2}A', '\\operatorname{tr}\\Lambda^{k}K_n', '\\forall\\alpha\\in\\Lambda^{p}V,\\ '] },
   ],
   [
-    key('Pf', '\\operatorname{Pf}\\left(#?\\right)', 'パフィアン Pf(A)（折り返すと符号が変わる行列。2 乗が行列式）'),
-    key('eⁱ(eⱼ)', 'e^i\\left(e_j\\right)=\\delta_{ij}', '成分を取り出す 1 次式 eⁱ の決まり'),
+    { ...key('Pf', '\\operatorname{Pf}\\left(#?\\right)', 'パフィアン Pf(A)（折り返すと符号が変わる行列。2 乗が行列式）。長押しで、大きさが文字のままの Pf(K₂ₙ)'), variants: ['\\operatorname{Pf}\\left(K_{2n}\\right)'] },
+    { ...key('eⁱ(eⱼ)', 'e^i\\left(e_j\\right)=\\delta_{ij}', '成分を取り出す 1 次式 eⁱ の決まり。長押しで、双対の空間の元 ∈ V*（α = 2e¹ − e³ ∈ V* の形）'), variants: ['\\in V^{*}'] },
     key('⟨v⊗v⟩', 'I=\\left\\langle v\\otimes v\\mid v\\in V\\right\\rangle', '同じものの積 v ⊗ v を 0 とみなす、外積代数の作り方'),
     key('𝔽₂ⁿ', 'V=\\mathbb{F}_{2}^{#?}', '0 と 1 だけの体の上の空間 V = 𝔽₂ⁿ'),
   ],

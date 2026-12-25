@@ -270,6 +270,8 @@ pub(super) struct Reader<'a> {
     pub free: Cell<bool>,
     /// クリフォード代数の行（[`super::clifford`]）を読むときの決めごと。外積の行では None
     pub cliff: Option<super::clifford::Setting>,
+    /// 和の中で動かしている番号の組 S（$A_S$ の読み。[`super::subsets`]）
+    pub sets: RefCell<Vec<(String, Vec<usize>)>>,
     depth: Cell<usize>,
 }
 
@@ -290,6 +292,7 @@ impl<'a> Reader<'a> {
             identity: Cell::new(false),
             free: Cell::new(false),
             cliff: None,
+            sets: RefCell::default(),
             depth: Cell::new(0),
         }
     }
@@ -566,6 +569,8 @@ impl<'a> Reader<'a> {
                     Some(q) if q.is_zero() => return say("0 では割れません"),
                     Some(q) => self.s.number(&(Rat::ONE / q)).ok_or(Halt::Big)?,
                     None if self.field.p().is_some() => return say("𝔽_p の上では、文字で割る式はまだ使えません"),
+                    // 行列式で割る式と、逆行列のある行では、割る式を掛けて消してから比べる
+                    None if !self.s.opaque(c) && (below.contains("@det") || !self.s.divisors().is_empty()) => self.s.letter(Letter::Inverse(Box::new(c.clone()))),
                     None => self.s.letter(Letter::Text(format!("(1/({below}))"))),
                 };
                 a.scaled(&self.s, &by)
@@ -824,7 +829,7 @@ impl<'a> Reader<'a> {
         let n = x.cols;
         let base = &self.s.ring.base;
         let cells: Option<Vec<Rat>> = x.rows.iter().flat_map(|r| r.iter().map(|c| self.s.rational(c)).chain((0..n).map(|_| None::<Rat>).map(|_| Some(Rat::ZERO)))).collect();
-        let Some(mut cells) = cells else { return say("文字の入った行列の逆行列は、ここではまだ使えません") };
+        let Some(mut cells) = cells else { return self.letters_inverse(m) };
         (0..n).for_each(|i| cells[i * 2 * n + n + i] = Rat::ONE);
         let (r, pivots) = fieldnum::canonical::rref(base, &fieldnum::canonical::Mat { rows: n, cols: 2 * n, a: cells });
         if pivots.iter().filter(|p| **p < n).count() < n {
@@ -1079,6 +1084,11 @@ impl<'a> Reader<'a> {
 
     /// 名前 1 つの値
     pub fn name(&self, v: &str, env: &Env) -> Got<Value> {
+        if !self.sets.borrow().is_empty() {
+            if let Some(x) = self.picked(v, env)? {
+                return Ok(x);
+            }
+        }
         if let Some(x) = env.get(v) {
             // 番号の文字を係数に使えば、体の元
             return Ok(match x {
@@ -1298,6 +1308,10 @@ impl<'a> Reader<'a> {
                 }
             }
             "det" => {
+                // 番号の組の小行列 det A_{ij}
+                if let Some(Value::Map(m)) = self.minor(t, at, end, env)? {
+                    return self.det(&self.cells(&Value::Map(m))?);
+                }
                 // det T(…) の括弧は、行列の括弧か、列ベクトルの並び
                 if t.tok(*at) == Some(&Tok::LParen) {
                     let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
@@ -1328,7 +1342,10 @@ impl<'a> Reader<'a> {
             "tr" | "rank" => self.measure(op, t, at, end, env),
             "eig" | "inv" | "diagonalize" | "jordan" | "ker" => self.beyond(op, t, at, end, env),
             "cdiff" => self.kronecker(t, at, end, env),
-            "sumset" => self.pairs(t, at, end, env),
+            "sumset" => match self.over_sets(t, at, end, env)? {
+                Some(v) => Ok(v),
+                None => self.pairs(t, at, end, env),
+            },
             "bigcap" | "sum" => self.repeated(op == "bigcap", t, at, end, env),
             "bigoplus" => self.graded(t, at, end, env),
             "gauss" => {

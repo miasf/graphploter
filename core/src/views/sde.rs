@@ -1160,7 +1160,12 @@ fn rule(l: &str) -> Option<(String, String)> {
 /// 式の中の、作った過程 $M_t$ を、その右辺の式に
 pub(super) fn made(source: &str, lines: &[&str]) -> String {
     let mut out = source.to_string();
-    let rules: Vec<(String, String)> = lines.iter().filter_map(|l| rule(l)).collect();
+    // 微分の方程式 dX_t=…・宣言 W_t∼… で決まっている名前の X_t=… は、作った過程でなく、等しいかを聞く文
+    let decided = |name: &str| lines.iter().any(|l| {
+        let t: String = l.split_whitespace().collect();
+        t.starts_with(&format!("d{name}=")) || t.contains('∼') && t.split('∼').next().is_some_and(|h| h.contains(name.trim_end_matches("_(t)")))
+    });
+    let rules: Vec<(String, String)> = lines.iter().filter_map(|l| rule(l)).filter(|r| !decided(&r.0)).collect();
     // 作った過程から作った過程も。自分自身を使う定義で終わらなくならないように、行の数まで
     for _ in 0..rules.len() {
         let Some((name, right)) = rules.iter().find(|r| out.contains(&r.0) && !r.1.contains(&r.0)) else { break };

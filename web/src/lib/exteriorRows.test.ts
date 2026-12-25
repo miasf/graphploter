@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 // 外積代数の行（文書 40）: LaTeX → 計算エンジンの文と、ほかの行から使う行の名前
 import { latexToSetText, latexToText } from './latex.ts'
-import { exteriorNames } from './exteriorRows.ts'
+import { dualNames, exteriorContext, exteriorNames, usesDual } from './exteriorRows.ts'
 import { SAMPLES } from './samples/views/exterior.ts'
 
 const R = String.raw
@@ -55,6 +55,33 @@ check('元と空間', names([R`\xi=2e_1\wedge e_3-e_2\wedge e_5`, R`V=\mathbb F_
 check('行列になる値', names([R`\eta=e_1\wedge e_2`, R`B=\Lambda^2A`, R`C=A^{[2]}`, R`\operatorname{rank}B=3`], ['A']), ['eta', 'B', 'C', null])
 check('双対の基底', names([R`e^i(e_j)=\delta_{ij}`, R`\alpha=2e^1-e^3`, R`y=e^2x`]), ['e', 'alpha', null])
 check('双対の基底の行が無い一覧', names([R`e_1\wedge e_2=0`, R`\alpha=2e^1-e^3`]), [null, null])
+// 基本のベクトルで決めた名前どうしの外積も、u の行を外積の一覧として読ませる
+const context = (rows: string[]) => exteriorContext(rows.map((r) => latexToText(r)))
+check('e で書いた u の外積', context([R`u=3e_1+e_2`, R`v=(1,2)`, R`u\wedge v`]), 'u∧v')
+check('名前の付いた外積', context([R`u=3e_1+e_2`, R`v=e_1`, R`W=u\wedge v`]), 'W=u∧v')
+check('外積の無い一覧', context([R`u=3e_1+e_2`, R`v=(1,2)`]), null)
+check('数のベクトルだけ', context([R`u=(3,1)`, R`v=(1,2)`, R`u\wedge v`]), null)
+check('論理の一覧', context([R`a=e_1`, R`p\wedge q`, R`x>0\wedge y>0`]), null)
+
+// 行の順によらない: 双対の基底の決まり・V^*・α(e_1)・α∧β のどれかがあれば、α=2e^1-e^3 は双対の元（数の 2e−e³ のスライダーでない）
+const duals = (rows: string[]) => dualNames(rows.map((r) => latexToText(r)))
+const ALPHA = R`\alpha=2e^1-e^3`
+for (const [name, rows, want] of [
+  ['決まりが先', [R`e^i(e_j)=\delta_{ij}`, ALPHA], ['alpha']],
+  ['決まりが後', [ALPHA, R`V=\mathbb R^3`, R`e^i(e_j)=\delta^i_j`], ['alpha']],
+  ['太字', [ALPHA, R`\mathbf e^i(\mathbf e_j)=\delta_{ij}`], ['alpha']],
+  ['内積の書き方', [ALPHA, R`\left\langle e^i,e_j\right\rangle=\delta_{ij}`], ['alpha']],
+  ['双対の空間の元', [ALPHA, R`\alpha\in V^*`], ['alpha']],
+  ['1 行で', [R`\omega=2e^1-e^3\in V^*`], ['omega']],
+  ['基底に使う', [ALPHA, R`\alpha(e_1)`], ['alpha']],
+  ['2 つの外積', [ALPHA, R`\beta=e^2`, R`\alpha\wedge\beta`], ['alpha', 'beta']],
+  ['証拠が無い', [ALPHA, R`y=\alpha x`], null],
+  ['ふつうの外積', [R`a=e^2`, R`e_1\wedge e_2`, R`\xi=e_1\wedge e_3`], null],
+  ['e の無い一覧', [R`p\wedge q`, R`u=(1,2)`], null],
+  ['片方だけ', [R`a=e^2`, R`p=1`, R`a\wedge p`], null],
+] as const) check(`双対の元（${name}）`, duals([...rows]), want)
+check('双対の元の行の名前', names([ALPHA, R`\alpha(e_1)`]), ['alpha', null])
+check('決まりを渡す行', [ALPHA, R`\alpha(e_1)`, R`y=e^2x`, R`y=x`].map((r) => usesDual(latexToText(r), ['alpha'])), [true, true, false, false])
 check('論理の値の関数', names([R`f(x)=x\wedge x`, R`h(t)=x(t)\wedge b(t)`]), [null, null])
 check('4 次元の空間', names([R`V=\mathbb R^4`, R`e_1\wedge e_2\in\Lambda^2V`]), ['V', null])
 check('次元が文字の空間', names([R`V=\mathbb R^n`, R`\dim\Lambda^kV=\binom nk`]), ['V', null])

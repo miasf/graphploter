@@ -104,3 +104,65 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
     out.note(long);
     out.note("面 1 枚の図は描かず、影の表だけを出す。カードの正方形の面積が、係数の大きさ");
 }
+
+/// 3 次の元の、座標 3 つずつの値の札: 体積が係数の大きさの立方体（斜めから見た形）を、カードに 1 つずつ。向きは、色・札の ±・回る矢印で
+pub(super) fn solids(board: &Board, b: &Block, out: &mut Scene) {
+    let count = b.coefs.len();
+    let columns = if count <= 6 { count.div_ceil(2) } else { (1.5 * count as f64).sqrt().ceil() as usize }.max(1);
+    let rows = count.div_ceil(columns);
+    let v = board.row.view;
+    let [wide, high] = board.size();
+    let (gap, foot) = (0.14, 0.34);
+    let across = columns as f64 * (1.0 + gap) - gap;
+    let side = (0.86 * wide / across).min(0.76 * high / (rows as f64 * (1.0 + foot)));
+    let round = |x: f64| (x * 1e3).round() / 1e3;
+    let side = board.kept(out, "extw", round(side)).abs().max(1e-6);
+    let left = board.kept(out, "extx", round(0.5 * (v[0] + v[1]) - 0.5 * across * side));
+    let top = board.kept(out, "exty", round(0.5 * (v[2] + v[3]) + 0.5 * rows as f64 * (1.0 + foot) * side));
+    // いちばん大きい立方体が、カードに収まる縮尺
+    let most = b.coefs.iter().map(|c| c.1.value.abs().cbrt()).fold(0.0, f64::max);
+    let scale = 0.58 * side / board.kept(out, "exts", round_up(1.1 * most)).abs().max(1e-9);
+    // 奥行きの向き（横・縦）
+    let deep = [0.42, 0.3];
+    let (mut frames, mut faces, mut rims) = (Vec::new(), Vec::new(), Vec::new());
+    for (k, (key, c)) in b.coefs.iter().enumerate() {
+        let o = [left + ((k % columns) as f64 * (1.0 + gap) + 0.5) * side, top - ((k / columns) as f64 * (1.0 + foot) + 0.5) * side, 0.0];
+        let at = |x: f64, y: f64| add(o, [x * side, y * side, 0.0]);
+        frames.push(vec![at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5), at(-0.5, -0.5)]);
+        let s = scale * c.value.abs().cbrt();
+        // 立方体の点（横・縦・奥行きが 0 か 1）を、真ん中がカードの真ん中に来るように
+        let corner = |x: f64, y: f64, z: f64| add(o, [s * (x + deep[0] * z - 0.5 * (1.0 + deep[0])), s * (y + deep[1] * z - 0.5 * (1.0 + deep[1])), 0.0]);
+        let front = [corner(0.0, 0.0, 0.0), corner(1.0, 0.0, 0.0), corner(1.0, 1.0, 0.0), corner(0.0, 1.0, 0.0)];
+        let roof = [corner(0.0, 1.0, 0.0), corner(1.0, 1.0, 0.0), corner(1.0, 1.0, 1.0), corner(0.0, 1.0, 1.0)];
+        let wall = [corner(1.0, 0.0, 0.0), corner(1.0, 0.0, 1.0), corner(1.0, 1.0, 1.0), corner(1.0, 1.0, 0.0)];
+        for f in [front, roof, wall] {
+            rims.push(vec![f[0], f[1], f[2], f[3], f[0]]);
+            faces.push((f, c.value));
+        }
+        let up = if c.value < 0.0 { [0.0, -0.9 * s, 0.0] } else { [0.0, 0.9 * s, 0.0] };
+        let base = if c.value < 0.0 { corner(0.1, 0.9, 0.0) } else { corner(0.1, 0.1, 0.0) };
+        board.turn(out, role_of(c.value), base, [0.9 * s, 0.0, 0.0], up);
+        out.labels.push(board.label(Role::Main, at(-0.5, -0.5 - 0.6 * foot), format!("{} {}", signed(c), name_of(key))));
+    }
+    board.sided(out, &faces, ["影の体積（正の向き）", "影の体積（負の向き）"], None);
+    out.line(board.line(Role::Aux, &rims));
+    out.line(board.line(Role::Faint, &frames));
+    if b.axes.len() < b.n {
+        out.note(format!("{} 次元のうち、出てくる座標だけのカード。ほかの座標 3 つへの影は 0", b.n));
+    }
+    let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
+    let volume = area_text(board, b);
+    let (short, long) = match &b.mixed {
+        Some((relation, value)) => ("ベクトル 3 本の外積には戻せない".to_string(), format!("ベクトル 3 本の外積には戻せない: {relation} = {value}（戻せる元では 0）")),
+        None if zero => ("0（つぶれている）".into(), "係数が全部 0。3 本が 1 次従属なら、張る平行六面体がつぶれる".into()),
+        None if b.arms.len() == 3 => {
+            let shown = |k: usize| format!("{} = ({})", b.arms[k].name, b.arms[k].parts.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join(", "));
+            let from = if b.written { "3 本の張る平行六面体" } else { "ベクトル 3 本の外積に戻せる" };
+            (format!("体積 {volume}"), format!("{from}: {}、{}、{}", shown(0), shown(1), shown(2)))
+        }
+        None => ("影の表だけ".into(), "ベクトル 3 本の外積に戻せるかは、今の値では決められません".into()),
+    };
+    out.labels.push(board.label(Role::Result, [left, top + 0.1 * side, 0.0], short));
+    out.note(long);
+    out.note(format!("カードは、座標 3 つずつへの影。立方体の体積が係数の大きさで、係数の 2 乗の和 = 体積²（{volume} の 2 乗）"));
+}

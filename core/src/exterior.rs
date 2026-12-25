@@ -16,8 +16,12 @@
 //! | [`value`] | 値の型（元・テンソル・類・写像・空間）と、型と次元をそろえる演算 |
 //! | [`read`] | 式の一覧の定義と、式の読み |
 //! | [`general`] | 次元・次数が文字のままの空間と、$\binom nk$・$2^n$ の等式 |
+//! | [`graded`] | 次数が文字のままの等式 $\alpha\wedge\beta=(-1)^{pq}\beta\wedge\alpha$ |
 //! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
 //! | [`grades`] | 途中の次数（EA3）: 行列の値としての $\Lambda^kA$・$A^{[k]}$・$\operatorname{Pf}$・$\exists u,v,\ \xi=u\wedge v$・階数と小行列式 |
+//! | [`exists`] | 条件つきの ∃ と、いくつかの外積の和 $\xi=u\wedge v+w\wedge z$ |
+//! | [`subsets`] | 番号の組を動かす和 $\sum_S\det A_S\det B_S$ |
+//! | [`symbolic`] | 決めていない文字のある行列の、逆行列と固有値 |
 //! | [`picture`] | 図の中身（EA5）: 因子・係数・小行列式と、つかんだ値の書き戻し先 |
 //! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
 //! | [`clifford`] | クリフォード代数の積（EA6）: $v^2=g(v,v)$ の決まりの行がある一覧だけ |
@@ -34,12 +38,16 @@ use crate::parser::{Constant, Rel, Tok};
 
 mod answer;
 mod clifford;
+mod exists;
 mod general;
+mod graded;
 mod grades;
 pub(crate) mod picture;
 mod read;
 mod say;
 mod scalar;
+mod subsets;
+mod symbolic;
 mod value;
 
 use answer::Only;
@@ -182,6 +190,8 @@ fn maybe(line: &str) -> bool {
         || line.contains("(ℤ/")
         || line.split_once('=').is_some_and(|(l, r)| l.trim().chars().count() == 1 && r.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) && r.contains(['^', '×']))
         || line.contains("@bigcap(")
+        || subsets::hint(line)
+        || grades::pairing(line).starts_with("e^(") && (line.contains("({vec_e}_") || line.contains("@dot("))
         || line.contains(['≅'])
         || line.contains("^(∗)") || line.contains("^(**)")
         || line.contains("(e_") && line.contains(")=")
@@ -190,7 +200,8 @@ fn maybe(line: &str) -> bool {
 
 /// 読みやすくした文: $e_i$ は太字の $\mathbf e_i$ と同じ名前に、番号の $i$ は虚数単位でなく文字に
 fn normal(line: &str) -> String {
-    let line = apart(line.trim()).replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
+    let upright = (line.contains('⟂') && line.contains("@exists")).then(|| exists::upright_signs(line));
+    let line = apart(upright.as_deref().unwrap_or(line).trim()).replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
     // 太字の名前の数字の添字 {vec_e}_2 は {vec_e}_(2)（行の終わりにあると、字句の位置が文の外になる）
     let line = if line.contains("}_") { bracketed(&line) } else { line };
     if !line.contains('i') {
@@ -316,7 +327,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     NOTES.with(|s| s.borrow_mut().clear());
     VALUES.with(|s| s.borrow_mut().clear());
     DRAWN.with(|s| s.borrow_mut().clear());
-    let wedges = src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_"));
+    let wedges = src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_")) || src.contains('⟦') && rows.iter().any(|r| symbolic::hint(r));
     if !wedges && !src.lines().chain(rows.iter().map(String::as_str)).any(|l| clifford::hint(l.trim())) {
         return Ok(None);
     }
@@ -385,8 +396,8 @@ fn known(lines: &[String], params: &Params, wedges: bool) -> Vec<Fate> {
 
 /// 読みやすくした行の全部（[`normal`] と、双対の基底の書き直し）
 fn prepared(lines: &[String]) -> Vec<String> {
-    let given = grades::dual_context(lines);
-    lines.iter().map(|l| { let l = normal(l); grades::rewritten(&l, given).unwrap_or(l) }).collect()
+    let dual = grades::dual_context(lines);
+    lines.iter().map(|l| { let l = normal(&grades::pairing(l)); let l = dual.untailed(&l).unwrap_or(l); grades::rewritten(&l, dual.given(&l)).unwrap_or(l) }).collect()
 }
 
 fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
@@ -400,6 +411,7 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
     // そのうち、行か列が 1 つのもの（B^T B が成分 1 つの行列になり、今までの道ではトレース・階数を取れない）
     let mut thin: BTreeSet<String> = BTreeSet::new();
     let mut done = vec![false; lines.len()];
+    let tables = lines.iter().any(|l| l.contains('⟦'));
     loop {
         let mut grew = false;
         for (k, line) in sheet.lines.iter().enumerate() {
@@ -413,7 +425,18 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             let mine = mine || lines[k].contains(['⇔', '⇒']) && names.iter().any(|n| matrices.contains(n)) || ["@tr", "@rank"].iter().any(|o| lines[k].contains(o)) && names.iter().any(|n| thin.contains(n) && scan.as_ref().is_some_and(|s| s.uses(n).count() > 1));
             let dual = names.iter().any(|n| n == read::DUAL) || wedges && lines[k].contains("^(@gauss(");
             let basis = given || dual || (wedges || mapped) && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
-            if done[k] || !(mine || basis || maybe(&lines[k])) {
+            if done[k] {
+                continue;
+            }
+            if !(mine || basis || maybe(&lines[k])) {
+                // 外積の印の無い逆行列・固有値の行は、決めていない文字のある行列のときだけ
+                if tables && symbolic::hint(line) {
+                    let r = Reader::new(&sheet, Field::R, None);
+                    if let Some(s) = symbolic::alone(&r, line) {
+                        out[k] = Fate::Mine(Box::new(Shown { uses: used(&r, line, &s.uses), ..s }));
+                    }
+                    done[k] = true;
+                }
                 continue;
             }
             if named_space(&lines[k]) && !lines.iter().enumerate().any(|(j, l)| j != k && maybe(l) && !named_space(l)) {
@@ -575,6 +598,12 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     if line.contains('∧') && lines.iter().any(|l| l.contains('d')) && crate::forms::owns(line, &lines, r.sheet.params) {
         return mixed(r, &t);
     }
+    if let Some(s) = symbolic::row(r, &t)? {
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));
+    }
+    if let Some(s) = graded::statement(r, &t)? {
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));
+    }
     if let Some(s) = grades::statement(r, &t)? {
         return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &s.uses), ..s })));
     }
@@ -592,6 +621,19 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     let vectors = numeric(r.sheet, line, r.field);
     if let Some((name, def)) = own {
         return defined(r, line, original, &name, &def, vectors);
+    }
+    // 並べた元の所属 {e¹, e², e³}⊂V*
+    if let (Some(Tok::Sym('⦃')), Some(close)) = (t.tok(0), t.close(0)) {
+        if matches!(t.tok(close + 1), Some(Tok::Sym('⊂' | '⊆'))) && line.trim_end().ends_with("^(∗)") {
+            let mut claims = Vec::new();
+            for x in t.arguments(0, close) {
+                let own = Scan::new(&format!("{x}∈{}", t.from(close + 2))).ok_or(Halt::Not)?;
+                claims.extend(answer::claim(r, &own, 0, own.len_tokens(), &Env::new(), &mut Vec::new())?);
+            }
+            r.sure.set(true);
+            let shown = answer::verdict(r, claims, "");
+            return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &shown.uses), ..shown })));
+        }
     }
     // 性質の文: ∀・=・≠・∈・≅
     let relation = t.outside(|x| matches!(x, Tok::Rel(_) | Tok::Sym('≠' | '∈' | '∉' | '≅'))) || t.tok(0) == Some(&Tok::Op("forall".into()));
@@ -745,7 +787,8 @@ fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
     r.scaled.set(own.is_empty() && line.rsplit('=').next().and_then(Scan::new).is_some_and(|s| written(&s)));
     let mut out = answer::verdict(r, claims, &scope.join("・"));
     out.notes.extend(r.said.take());
-    if out.kind == "成り立つ（真）" && line.contains("@tr") && !line.contains("@rank") {
+    out.notes.extend(symbolic::needed(r));
+    if out.kind == "成り立つ（真）" && (line.contains("@tr") || subsets::hint(line)) && !line.contains("@rank") {
         out.kind.push_str(&grades::both_sides(r).unwrap_or_default());
     }
     if r.field.p().is_some() {
@@ -958,7 +1001,9 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
         let what = if e.dim == Some(3) { "3 成分は (e₂∧e₃, e₃∧e₁, e₁∧e₂) の係数の順（u×v と同じ）" } else { "式の中では、e₁∧e₂ の係数の数" };
         let mut notes = vec![format!("外積 {}。{what}", Style::Plain.elem(&r.s, e))];
         notes.extend(shown.notes);
-        return Ok(match picture::of(r, line, &t, start, t.len_tokens()) {
+        // 因子を書いていない和 u∧v+v∧a の、前からの値の絵は変えない
+        let drawn = picture::of(r, line, &t, start, t.len_tokens()).filter(|p| !matches!(p, Picture::Block(b) if !b.written));
+        return Ok(match drawn {
             Some(p) => Fate::Drawn(original.to_string(), notes, uses, Box::new(p)),
             None => Fate::Pass(original.to_string(), notes, uses),
         });

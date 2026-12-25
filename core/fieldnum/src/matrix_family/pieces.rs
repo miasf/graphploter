@@ -245,9 +245,15 @@ pub fn resolve(tab: &Table, t: &T, r: Region) -> Option<F> {
             if compare(tab, &below, Cmp::Lt, r) == Some(true) || compare(tab, &b, Cmp::Lt, r) == Some(true) {
                 return Some(tab.int(0));
             }
-            let small = [&b, &below].into_iter().find_map(|x| tab.number(x).filter(|(k, d)| *d == 1 && (0..=6).contains(k)));
-            let other = compare(tab, &tab.neg(&b), Cmp::Le, r)? && compare(tab, &tab.neg(&below), Cmp::Le, r)?;
-            let k = small.filter(|_| other)?.0;
+            let small = |x: &F| tab.number(x).filter(|(k, d)| *d == 1 && (0..=6).contains(k)).map(|x| x.0);
+            // 下の番号が数なら、a(a−1)…(a−k+1)/k! は 0 ≦ a < k でも 0 になるので、そのまま使える
+            let k = match small(&b) {
+                Some(k) => k,
+                None => {
+                    let other = compare(tab, &tab.neg(&b), Cmp::Le, r)? && compare(tab, &tab.neg(&below), Cmp::Le, r)?;
+                    small(&below).filter(|_| other)?
+                }
+            };
             (0..k).try_fold(tab.int(1), |s, t| tab.div(&tab.mul(&s, &tab.sub(&a, &tab.int(t))?)?, &tab.int(t + 1)))
         }
         T::Fact(a) => {

@@ -130,6 +130,7 @@ fn settled(tab: &Table, t: &T, d: Det) -> Option<Det> {
         let prods = h.prods.iter().map(|p| Some(match p {
             Prod::Single { from, f } => Prod::Single { from: *from, f: back(f)? },
             Prod::Pairs(f) => Prod::Pairs(back(f)?),
+            Prod::Doubled(f) => Prod::Doubled(back(f)?),
             Prod::Grid(f) => Prod::Grid(back(f)?),
             Prod::Divisors(f) => Prod::Divisors(back(f)?),
         })).collect::<Option<_>>()?;

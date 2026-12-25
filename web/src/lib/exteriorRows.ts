@@ -11,7 +11,7 @@
  * | `V=ℝ^(4)`・`V=ℝ^(n)`（外積の行があるとき） | V |
  * | `B={Lambda}^(2)A`・`C=A^(@gauss(2))`（外積の行がある一覧で） | B・C（ほかの行には行列として渡る） |
  * | `e^(i)(e_(j))=@cdiff(ij)` | e（ほかの行の e^1 を、双対の基底と読む） |
- * | `{alpha}=2e^(1)-e^(3)`（双対の基底の行 `e^(i)(e_(j))=…` がある一覧で） | alpha |
+ * | `{alpha}=2e^(1)-e^(3)`（双対の基底を使う一覧で。[`dualNames`]） | alpha |
  * | `{xi}=2e_1∧e_3`・`V={vec_F}_2^(3)`・`I={ideal}(…)`・`E=T(V)/I` | 左辺 |
  */
 const NAME = String.raw`(?:[A-Za-z](?:_?\d+)?|\{\w+\}(?:_\d+)?)`
@@ -40,12 +40,60 @@ const SPACE = /^\s*[ℝℚℂ]\s*\^\s*\(?\s*(?:[4-9]|\d{2,}|[a-z])\s*\)?\s*$/
 
 /** 空間の名前の行を読むために一緒に渡す、外積の行（計算エンジンは、ほかに外積の行があるかで読みを決める）。無ければ null */
 export function exteriorContext(sources: readonly (string | null)[]): string | null {
-  return sources.find((s) => s !== null && (/\{Lambda\}|@wedgepow/.test(s) || (s.includes('∧') && !/[<>≤≥]/.test(s) && new RegExp(`@forall|${UNIT}`).test(s)))) ?? null
+  const direct = sources.find((s) => s !== null && (/\{Lambda\}|@wedgepow/.test(s) || (s.includes('∧') && !/[<>≤≥]/.test(s) && new RegExp(`@forall|${UNIT}`).test(s))))
+  if (direct) return direct
+  // `u=3e_1+e_2` のように基本のベクトルで決めた名前どうしの u∧v（u の行だけでは e_1 が読めない）
+  const vectors = new Set(sources.flatMap((s) => { const r = s === null || s.includes('∧') ? null : sides(s); return r && new RegExp(`^${NAME}$`).test(r[0]) && new RegExp(UNIT).test(r[1]) ? [plain(r[0])] : [] }))
+  if (vectors.size === 0) return null
+  return sources.find((s) => s !== null && s.includes('∧') && !/[<>≤≥⦃@]/.test(s) && [...s.matchAll(new RegExp(NAME, 'g'))].some((m) => vectors.has(plain(m[0])))) ?? null
+}
+
+/** 双対の基底の行 $e^i(e_j)=\delta_{ij}$（太字・内積の書き方も） */
+export const DUAL_RULE = 'e^(i)(e_(j))=@cdiff(ij)'
+const paired = (s: string) => /^(?:e|\{vec_e\})\^\(\w+\)\((?:e|\{vec_e\})_/.test(s) || /^@dot\((?:e|\{vec_e\})\^\(\w+\),(?:e|\{vec_e\})_/.test(s)
+
+/** $\alpha=2e^1-e^3$ の形（数の倍の $e^k$ の和と外積だけ）の行の、名前。ふつうは自然対数の底の式なので、[`dualNames`] の証拠があるときだけ双対の元 */
+function covector(s: string): string | null {
+  const m = new RegExp(`^(${NAME})=(.+?)(?:∈.*\\^\\(∗\\))?$`).exec(s)
+  if (!m || /^[xyz]$/.test(m[1])) return null
+  const rest = m[2].replace(/e\^\([1-9]\d*\)/g, 'E')
+  return /E/.test(rest) && /^[\d.E+\-*∧()/]+$/.test(rest) ? plain(m[1]) : null
+}
+
+/**
+ * 双対の基底 $e^i$ を使う一覧か。使うなら、双対の元を決める行の名前（`2e^1-e^3` が数の $2e-e^3$ でなくなる行）。使わなければ null。
+ * 行の順によらない（$\alpha=2e^1-e^3$ を先に書き、$\delta_{ij}$ の行を後から足しても同じ）。計算エンジンの `grades::dual_context` と同じ見分け:
+ *
+ * - `e^i(e_j)=δ_ij` の行がある
+ * - `e^1∈V^*`・`α∈V^*`・`α=2e^1-e^3∈V^*` の行がある
+ * - `α=2e^1-e^3` の α を、`α(e_1)`・`α∧β`（β も同じ形）と使う行がある
+ */
+export function dualNames(sources: readonly (string | null)[]): string[] | null {
+  const rows = sources.map((s) => (s ?? '').replace(/\s+/g, ''))
+  if (!rows.some((s) => /e\}?\^\(/.test(s))) return null
+  const own = rows.flatMap((s) => covector(s) ?? [])
+  const has = (n: string) => own.includes(plain(n))
+  const evidence = (s: string) => {
+    if (paired(s)) return true
+    if (/e\^\([1-9]\d*\).*[∈⊂⊆].*\^\(∗\)$/.test(s)) return true
+    const member = new RegExp(`^(${NAME})∈.*\\^\\(∗\\)$`).exec(s)
+    if (member && has(member[1])) return true
+    return [...s.matchAll(new RegExp(`(${NAME})\\((?:e|\\{vec_e\\})_`, 'g'))].some((m) => has(m[1])) || [...s.matchAll(new RegExp(`(?=(${NAME})∧(${NAME}))`, 'g'))].some((m) => has(m[1]) && has(m[2]))
+  }
+  return rows.some(evidence) ? own : null
+}
+
+/** 行に、双対の基底の決まりを一緒に渡すか（双対の元か、基本のベクトルを使う行） */
+export function usesDual(source: string | null, names: readonly string[]): boolean {
+  if (source === null) return false
+  const s = source.replace(/\s+/g, '')
+  if (covector(s) !== null || /e\^\([1-9]\d*\).*(?:∧|∗)|∧.*e\^\(/.test(s)) return true
+  return [...s.matchAll(new RegExp(NAME, 'g'))].some((m) => names.includes(plain(m[0])))
 }
 
 /** `taken` は、スライダーか、値の行（行列・ベクトル）が決めた名前。ちがう行は null */
-export function exteriorNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
-  if (!sources.some((s) => s !== null && /[∧⊗]|\{Lambda\}|\(\s*e_|\{vec_e\}|\{vec_F\}_|\{ideal\}|e_\(/.test(s))) return sources.map(() => null)
+export function exteriorNames(sources: readonly (string | null)[], taken: ReadonlySet<string>, covectors: readonly string[] | null = dualNames(sources)): (string | null)[] {
+  if (covectors === null && !sources.some((s) => s !== null && /[∧⊗]|\{Lambda\}|\(\s*e_|\{vec_e\}|\{vec_F\}_|\{ideal\}|e_\(/.test(s))) return sources.map(() => null)
   const rows = sources.map((s) => (s === null ? null : sides(s)))
   /** 1 つの文字の関数 `D(a)=…` の、名前 → 文字 */
   const functions = new Map<string, string>()
@@ -55,13 +103,10 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
   }
   const multipliers = new Set<string>()
   const context = exteriorContext(sources) !== null
-  /** 双対の基底の行 e^i(e_j)=δ_ij があるか */
-  const paired = (s: string | null) => s !== null && /^\s*e\s*\^\s*\(\s*\w+\s*\)\s*\(\s*e_/.test(s)
-  const dual = sources.some(paired)
   return rows.map((r, k) => {
     if (r === null) return null
     // 双対の基底の行は、ほかの行の e^1 の読みを決める
-    if (paired(sources[k])) return 'e'
+    if (paired((sources[k] ?? '').replace(/\s+/g, ''))) return 'e'
     // 共役の書き方で届く \bar f の、関数の名前の字は見ない
     const text = (sources[k] ?? '').replace(/conj\s*\(/g, '(')
     // 倍率を決める行
@@ -93,7 +138,7 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     // 外積の元・空間・イデアル
     const value = new RegExp(`^(${NAME})$`).exec(r[0])
     if (value && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e_\d|\{vec_e\}|\{vec_F\}_|\{ideal\}|\{freealgebra\}|T\([A-Z]\)\/|\{Lambda\}\s*\^|[A-Z]\s*\^\s*\(\s*@gauss\(/.test(r[1])) return plain(value[1])
-    if (value && dual && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e\s*\^\s*\(\s*[1-9]\d*\s*\)/.test(r[1])) return plain(value[1])
+    if (value && covectors !== null && !/^(?:x|y|z)$/.test(value[1]) && (covectors.includes(plain(value[1])) || /(?:^|[^A-Za-z{_])e\s*\^\s*\(\s*[1-9]\d*\s*\)/.test(r[1]))) return plain(value[1])
     return null
   })
 }

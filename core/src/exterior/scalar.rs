@@ -115,6 +115,11 @@ impl Scalars {
         self.ring.letter(k as u32)
     }
 
+    /// 使った文字の全部
+    pub fn all(&self) -> Vec<Letter> {
+        self.letters.borrow().clone()
+    }
+
     pub fn name(&self, v: u32) -> Letter {
         self.letters.borrow()[v as usize].clone()
     }

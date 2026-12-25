@@ -7,6 +7,7 @@
 //! | `@det K_(n)`・`@rank K_(n)`・`@tr K_(n)`・`K_(n)^(2)`・`K_(n)^(-1)` | n が文字のままの答え（使った規則を書く） |
 //! | `@det K_(n)=(-1)^(n-1)n`・`K_(n)M_(n)=I_(n)`（`@forall(n∈ℕ)` を付けても） | 真か偽か。偽なら、違う n と値 |
 //! | `K_5`・`@det K_200`・n がスライダーの `K_(n)` | 数の行列（20 次まで）か、正確な値に書き直して、今までの道へ |
+//! | `{Pf}(K_(2n))`・`@tr{Lambda}^(k)K_(n)` | 外積代数の行（文書 40）。[`wedge`] が、外積代数の道より先に読む |
 //!
 //! - 入口は [`open`]（`textbook::open` の頭）。自分で答える行は `@family(番号)` に替え、[`row`] が文と絵、[`report`] が LaTeX の答えを出す
 //! - 「どの n でも」と言うのは、証明のある規則で出たときだけ。小さい n の値から見つけた式は「推測」と書く
@@ -30,6 +31,7 @@ mod picture;
 mod read;
 mod rect;
 mod say;
+pub(crate) mod wedge;
 
 use read::Family;
 
@@ -76,7 +78,8 @@ type Lines = Option<(Vec<String>, Vec<String>)>;
 
 /// 式の一覧の行 `src` と、これから読む行 `rows` の行列族を読む。返すのは書き直した定義の行（変わらなければ None）
 pub(crate) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Result<Lines, String> {
-    SHOWN.with(|s| s.borrow_mut().clear());
+    // 外積の行（[`wedge::open`]）がもう答えたものは残す
+    SHOWN.with(|s| s.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
     if !lines.iter().map(String::as_str).chain(rows.iter().map(String::as_str)).any(|l| l.contains(NAME)) {
         return Ok(None);
     }

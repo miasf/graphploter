@@ -175,6 +175,12 @@ impl Reader<'_> {
     /// 固有値・逆行列など、ここでは計算しない命令。渡せない理由を言う
     pub fn beyond(&self, op: &str, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         let v = self.operand(t, at, end, env)?;
+        // 文字の行列の逆行列は、式のまま
+        if let (Value::Map(x), "inv") = (&v, op) {
+            if x.table(&self.s)?.is_some_and(|m| !unknown(self, &m).is_empty()) {
+                return self.letters_inverse(x).map(Value::Map);
+            }
+        }
         if !matches!(&v, Value::Map(m) if m.grade != Grade::K(1)) {
             return Err(Halt::Not);
         }
@@ -406,7 +412,13 @@ impl Reader<'_> {
         self.skip_wedges(&j, t, at, end);
         let low = if first == 1 { self.whole_at(t, parts[0], env, "番号の範囲")? + strict(0) } else { 1 };
         let high = match parts.get(first + 2) {
-            Some(p) => self.whole_at(t, *p, env, "番号の範囲")? - strict(first + 1),
+            Some(p) => {
+                let top = match self.upper(t, *p, body, *at, env) {
+                    Some(n) => n,
+                    None => self.whole_at(t, *p, env, "番号の範囲")?,
+                };
+                top - strict(first + 1)
+            }
             None => {
                 let size = (body..*at).find_map(|k| match t.tok(k) {
                     Some(Tok::Var(v)) if t.tok(k + 1) == Some(&Tok::Sub) => [v.clone(), v.to_uppercase()].iter().find(|n| matches!(self.sheet.defs.get(*n), Some(Def::Value(_)))).and_then(|n| self.name(n, &Env::new()).ok()).and_then(|x| if let Value::Map(m) = x { m.matrix().map(|m| m.cols) } else { None }),
@@ -561,9 +573,24 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
         (a, b) = unwrapped(t, a + 1, b);
     }
     let mut found: Vec<(String, Value)> = Vec::new();
+    // 範囲を書いていない ∃u は、等式のもう片側の元の空間のベクトル
+    let mut assumed = None;
     while t.tok(a) == Some(&Tok::Op("exists".into())) {
         let close = t.close(a + 1).filter(|e| *e < b).ok_or(Halt::Not)?;
-        let (Some(Tok::Var(v)), Some(Tok::Sym('∈'))) = (t.tok(a + 2).cloned(), t.tok(a + 3)) else { return Err(Halt::Not) };
+        let Some(Tok::Var(v)) = t.tok(a + 2).cloned() else { return Err(Halt::Not) };
+        if close == a + 3 {
+            let n = around_dimension(r, t, a, b, &env).ok_or(Halt::Not)?;
+            assumed = Some(n);
+            let x = Value::Elem(r.moving(&format!("·{v}"), n));
+            env.insert(v.clone(), x.clone());
+            found.push((v, x));
+            a = close + 1;
+            a += usize::from(t.tok(a) == Some(&Tok::Comma));
+            continue;
+        }
+        if t.tok(a + 3) != Some(&Tok::Sym('∈')) {
+            return Err(Halt::Not);
+        }
         let Value::Space(s) = r.range(t, a + 4, close, &env)? else { return Err(Halt::Not) };
         if matches!(s.kind, Kind::Whole | Kind::Graded(..) | Kind::Tensors(_) | Kind::Free | Kind::Divided) {
             return Err(Halt::Not);
@@ -580,7 +607,11 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
     if found.is_empty() {
         return Err(Halt::Not);
     }
-    (a, b) = unwrapped(t, a, b);
+    // 外積の等式 1 つと、条件
+    let mut parts = super::exists::pieces(r, t, a, b, &env)?;
+    let main = parts.iter().position(|(a, b)| parts_wedge(t, *a, *b)).unwrap_or(0);
+    (a, b) = unwrapped(t, parts[main].0, parts[main].1);
+    parts.remove(main);
     let eq = marks(t, a, b, |x| matches!(x, Tok::Rel(_) | Tok::Sym('≠' | '∈' | '∉' | '⇒' | '⇔' | '∨' | '¬')));
     let [eq] = eq[..] else { return Err(Halt::Not) };
     if t.tok(eq) != Some(&Tok::Rel(Rel::Eq)) {
@@ -606,7 +637,29 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
         rows.insert(key.clone(), c.split(|v| ids.contains(&v)));
     }
     let linear = rows.values().flat_map(|m| m.keys()).all(|m| m.iter().map(|x| x.1).sum::<u32>() <= 1);
-    let asked = if linear { solved(r, &found, &ids, rows, dual)? } else { split(r, &found, rows, name.as_deref())? };
+    let mut conditions = Vec::new();
+    for p in parts {
+        conditions.extend(super::exists::condition(r, t, unwrapped(t, p.0, p.1), &found, &env)?);
+    }
+    let asked = if linear {
+        // 1 次の条件は、連立方程式の行に
+        for (k, c) in conditions.iter().enumerate() {
+            let super::exists::Condition::Along(i, w, c) = c else { return say("この等式に足せる条件は、u·w=c（w は決めたベクトル）・u_3=0 のような 1 次の式です") };
+            let Value::Elem(x) = &found[*i].1 else { return Err(Halt::Not) };
+            let own = x.components(&r.s, w.len()).iter().zip(w).fold(r.s.ring.neg(c), |s, (x, w)| r.s.ring.add(&s, &r.s.ring.mul(x, w)));
+            rows.insert(vec![usize::MAX, k], own.split(|v| ids.contains(&v)));
+        }
+        solved(r, &found, &ids, rows, dual)?
+    } else {
+        let (fixed, moving) = sides(r, rows);
+        match super::exists::several(r, &found, &fixed, &moving, &conditions, name.as_deref())? {
+            Some(x) => x,
+            None => {
+                let (asked, target) = split(r, &found, &fixed, &moving, name.as_deref())?;
+                if conditions.is_empty() { asked } else { super::exists::conditioned(r, &found, asked, &target, &conditions)? }
+            }
+        }
+    };
     let gaps = answer::spread(r, asked.gaps.clone());
     let scope = every.iter().map(|n| format!("どの {n} でも")).collect::<Vec<_>>().join("・");
     let uses = |g: &[Gap]| r.s.named(&g.iter().map(|x| &x.1).collect::<Vec<_>>());
@@ -628,6 +681,7 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
         let mut out = answer::verdict(r, vec![Claim::Gaps(asked.gaps)], &scope);
         // スライダーを動かしても行の高さが変わらないように、例は文字のまま（今の値の例は出さない）
         out.notes.push(asked.letters.unwrap_or(asked.about));
+        out.notes.extend(assumed.map(vectors_of));
         return Ok(Some(out));
     }
     let truth = matches!(answer, Found::Yes(_)) != denied;
@@ -644,7 +698,52 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
     if matches!(asked.now, Some(true)) {
         out.notes.push("この例は、スライダーの今の値でのもの".into());
     }
+    out.notes.extend(asked.notes);
+    out.notes.extend(assumed.map(vectors_of));
     Ok(Some(out))
+}
+
+fn vectors_of(n: usize) -> String {
+    format!("∃ の文字は、{n} 次元のベクトルとして読みました")
+}
+
+/// 字句 a..b に、外積の ∧（か、名前 1 つでない元）があるか
+fn parts_wedge(t: &Scan, a: usize, b: usize) -> bool {
+    (a..b).any(|k| t.tok(k) == Some(&Tok::Sym('∧')))
+}
+
+/// ∃ の後ろの等式の、動く文字の無い側の元の空間の次元
+fn around_dimension(r: &Reader, t: &Scan, a: usize, b: usize, env: &Env) -> Option<usize> {
+    let mut from = a;
+    while t.tok(from) == Some(&Tok::Op("exists".into())) {
+        from = t.close(from + 1)? + 1;
+        from += usize::from(t.tok(from) == Some(&Tok::Comma));
+    }
+    let (from, b) = unwrapped(t, from, b);
+    let edges: Vec<usize> = (from..b).filter(|k| matches!(t.tok(*k), Some(Tok::Rel(Rel::Eq) | Tok::Comma | Tok::Sym('∧')))).chain([b]).collect();
+    let mut start = vec![from];
+    start.extend(edges.iter().map(|k| k + 1));
+    let element = |a: usize, b: usize| if let Ok(Value::Elem(e)) = r.range(t, a, b, env) { e.dim.or_else(|| e.top().map(|k| k + 1)) } else { None };
+    // 左の側（始めから初めの = まで）と、= の後ろ
+    let sides = start.iter().filter(|s| **s == from || t.tok(**s - 1) == Some(&Tok::Rel(Rel::Eq)));
+    let found = sides.flat_map(|s| edges.iter().filter(move |e| *e > s).filter_map(|e| element(*s, *e)).max()).max();
+    r.dim.or(found)
+}
+
+/// 動く文字の無い項と、ある項に
+fn sides(r: &Reader, rows: Rows) -> (Ext<C>, Ext<C>) {
+    let ring = &r.s.ring;
+    let (mut fixed, mut moving) = (Ext::zero(), Ext::zero());
+    for (key, parts) in rows {
+        for (m, c) in parts {
+            if m.is_empty() {
+                fixed.put(ring, key.clone(), c);
+            } else {
+                moving.put(ring, key.clone(), ring.mul(&c, &C { terms: BTreeMap::from([(m, Rat::ONE)]) }));
+            }
+        }
+    }
+    (fixed, moving)
 }
 
 fn letters_of(x: &Value) -> Vec<u32> {
@@ -656,28 +755,30 @@ fn letters_of(x: &Value) -> Vec<u32> {
 }
 
 /// ∃ の文を、0 になるはずの係数に直したもの
-struct Asked {
-    gaps: Vec<Gap>,
+pub(super) struct Asked {
+    pub gaps: Vec<Gap>,
     /// 見つけた元（`u = (1, 0, 0)`）
-    example: Vec<String>,
+    pub example: Vec<String>,
     /// 係数が文字のときの、条件が成り立つときの例（`u = (1, 0, 0, −q)`）
-    letters: Option<String>,
+    pub letters: Option<String>,
     /// 見つけた元が、スライダーの今の値でのものか
-    now: Option<bool>,
+    pub now: Option<bool>,
     /// 無い理由
-    reason: Option<String>,
+    pub reason: Option<String>,
     /// 何を調べたか
-    about: String,
+    pub about: String,
     /// 例を書けないときの、成り立つ理由
-    fine: String,
+    pub fine: String,
+    /// 行の下の説明
+    pub notes: Vec<String>,
 }
 
 type Rows = BTreeMap<Vec<usize>, BTreeMap<fieldnum::exterior::letters::Mono, C>>;
 
 /// $\xi=\lambda\,u_1\wedge\cdots\wedge u_k$ の形: 関係式が全部 0 か
-fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) -> Got<Asked> {
+fn split(r: &Reader, found: &[(String, Value)], fixed: &Ext<C>, moving: &Ext<C>, name: Option<&str>) -> Got<(Asked, Ext<C>)> {
     let ring = &r.s.ring;
-    let shape = || Halt::Say("∃ の文は、外積 1 つに分ける形 ξ=u∧v か、動く文字について 1 次の等式で調べられます".into());
+    let shape = || Halt::Say("∃ の文は、外積 1 つに分ける形 ξ=u∧v・2 本ずつの外積の和 ξ=u∧v+w∧z・動く文字について 1 次の等式で調べられます".into());
     let unknown: Vec<&Elem> = found.iter().map(|(_, x)| match x {
         Value::Elem(e) if e.is_degree(1) => Ok(e),
         _ => Err(shape()),
@@ -685,17 +786,6 @@ fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) 
     let k = unknown.len();
     let n = unknown[0].dim.ok_or_else(shape)?;
     let whole = unknown.iter().try_fold(Ext::scalar(ring, ring.one()), |w, e| w.wedge(ring, &e.x)).ok_or(Halt::Big)?;
-    let mut fixed = Ext::zero();
-    let mut moving = Ext::zero();
-    for (key, parts) in rows {
-        for (m, c) in parts {
-            if m.is_empty() {
-                fixed.put(ring, key.clone(), c);
-            } else {
-                moving.put(ring, key.clone(), ring.mul(&c, &C { terms: BTreeMap::from([(m, Rat::ONE)]) }));
-            }
-        }
-    }
     // 動く所が、u_1∧…∧u_k の λ 倍か
     let by = whole.terms.iter().next().and_then(|(key, w)| {
         let (m, one) = w.terms.iter().next()?;
@@ -757,11 +847,11 @@ fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) 
         let text: Vec<String> = core::around(ring, &xi, i, n).into_iter().enumerate().zip(found).map(|(w, (n, _))| format!("{} = ({})", screen_name(n), one(w))).collect();
         format!("成り立つときの例: {}", text.join("、"))
     }).filter(|t| t.chars().count() <= 160);
-    Ok(Asked { gaps, example, letters, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式が全部 0 のときだけ"), fine: format!("係数の関係式が全部 0 になるので、{k} 本の外積に分けられます") })
+    Ok((Asked { gaps, example, letters, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式が全部 0 のときだけ"), fine: format!("係数の関係式が全部 0 になるので、{k} 本の外積に分けられます"), notes: Vec::new() }, xi))
 }
 
 /// 係数を、スライダーの今の値の数に（決めていない文字があれば None）
-fn number_terms(r: &Reader, x: &Ext<C>) -> Option<BTreeMap<Vec<usize>, Rat>> {
+pub(super) fn number_terms(r: &Reader, x: &Ext<C>) -> Option<BTreeMap<Vec<usize>, Rat>> {
     let all: Option<BTreeMap<_, _>> = x.terms.iter().map(|(i, c)| Some((i.clone(), r.s.rational(&r.s.at_sliders(c, r.sheet.params)?)?))).collect();
     all.map(|m| m.into_iter().filter(|x| !x.1.is_zero()).collect())
 }
@@ -862,7 +952,7 @@ fn solved(r: &Reader, found: &[(String, Value)], ids: &BTreeSet<u32>, rows: Rows
             now = None;
         }
     }
-    Ok(Asked { gaps, example, letters: None, now, reason: Some("動く文字の 1 次の連立方程式に、解がありません".into()), about: "動く文字の 1 次の連立方程式に解があるか".into(), fine: "動く文字の 1 次の連立方程式に解があります".into() })
+    Ok(Asked { gaps, example, letters: None, now, reason: Some("動く文字の 1 次の連立方程式に、解がありません".into()), about: "動く文字の 1 次の連立方程式に解があるか".into(), fine: "動く文字の 1 次の連立方程式に解があります".into(), notes: Vec::new() })
 }
 
 // ---- 階数と小行列式 ----
@@ -1155,12 +1245,76 @@ pub(super) fn both_sides(r: &Reader) -> Option<String> {
     (a.chars().count() + b.chars().count() < 60).then(|| format!(": 左辺は {a}、右辺は {b}"))
 }
 
-/// 双対の基底の行か（[`rewritten`]）を決める、一覧の印: `e^(i)(e_(j))=δ` の行
-pub(super) fn dual_context(lines: &[String]) -> bool {
-    lines.iter().any(|l| {
-        let l: String = l.chars().filter(|c| !c.is_whitespace()).collect();
-        l.starts_with("e^(") && l.contains(")=") && (l.contains(")(e_") || l.contains(")({vec_e}_"))
-    })
+/// 双対の基底 $e^i$ を使う一覧か（行の順によらない。web の `exteriorRows.ts` の `dualNames` と同じ見分け）
+pub(super) struct Dual {
+    /// $e^i(e_j)=\delta_{ij}$ の行がある
+    rule: bool,
+    /// 使い方から分かる双対の元の名前（$\alpha(e_1)$・$\alpha\wedge\beta$・$\alpha\in V^*$ のある、$\alpha=2e^1-e^3$ の α）
+    names: Option<BTreeSet<String>>,
+}
+
+impl Dual {
+    /// この行の $e^i$ を、全部双対の基底と読むか
+    pub fn given(&self, line: &str) -> bool {
+        self.rule || self.names.is_some() && (covector(line).is_some() || line.contains("^(∗)"))
+    }
+
+    /// $\alpha=2e^1-e^3\in V^*$ の、決める所だけの文（双対の元と読むので、所属は書いたとおり）
+    pub fn untailed(&self, line: &str) -> Option<String> {
+        covector(line).filter(|_| self.given(line))?;
+        let s = Scan::new(line)?;
+        s.find_outside(|t| *t == Tok::Sym('∈')).map(|k| s.chars(0, s.start(k)))
+    }
+}
+
+/// 太字・内積の書き方の決まりの行 `{vec_e}^(i)({vec_e}_(j))=…`・`@dot(e^(i),e_(j))=…` を、`e^(i)(e_(j))=…` に
+pub(super) fn pairing(line: &str) -> String {
+    let l: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(rest) = l.strip_prefix("{vec_e}^(").filter(|r| r.contains(")({vec_e}_")) {
+        return format!("e^({rest}");
+    }
+    if let Some((a, b)) = l.strip_prefix("@dot(").and_then(|r| r.split_once(")=")).and_then(|(x, b)| Some((x.split_once(',')?, b))).filter(|((x, y), _)| x.contains("e^(") && y.contains("e_(") || x.contains("e}^(") && y.contains("e}_(")) {
+        return format!("{}({})={b}", a.0.replace("{vec_e}^", "e^"), a.1);
+    }
+    line.to_string()
+}
+
+/// $\alpha=2e^1-e^3$ の形（数の倍の $e^k$ の和と外積だけ。後ろに $\in V^*$ があってもよい）なら、その名前
+fn covector(line: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) else { return None };
+    let end = s.find_outside(|t| *t == Tok::Sym('∈')).unwrap_or(s.len_tokens());
+    let (mut k, mut found) = (2, false);
+    while k < end {
+        match s.tok(k)? {
+            Tok::Const(crate::parser::Constant::E) if s.tok(k + 1) == Some(&Tok::Caret) && s.close(k + 2) == Some(k + 4) && matches!(s.tok(k + 3), Some(Tok::Num(x)) if x.fract() == 0.0 && *x >= 1.0) => {
+                found = true;
+                k += 5;
+            }
+            Tok::Num(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::LParen | Tok::RParen | Tok::Sym('∧') => k += 1,
+            _ => return None,
+        }
+    }
+    (found && !matches!(name.as_str(), "x" | "y" | "z")).then(|| name.clone())
+}
+
+pub(super) fn dual_context(lines: &[String]) -> Dual {
+    let rows: Vec<String> = lines.iter().map(|l| pairing(l).chars().filter(|c| !c.is_whitespace()).collect()).collect();
+    if !rows.iter().any(|l| l.contains("e^(")) {
+        return Dual { rule: false, names: None };
+    }
+    let rule = rows.iter().any(|l| l.starts_with("e^(") && l.contains(")=") && (l.contains(")(e_") || l.contains(")({vec_e}_")));
+    let own: BTreeSet<String> = rows.iter().filter_map(|l| covector(l)).collect();
+    let evidence = |l: &String| {
+        let Some(s) = Scan::new(l) else { return false };
+        let name = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if own.contains(v));
+        let basis = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if v == "vec_e" || v == "e" || super::read::unit(v).is_some()) || s.tok(k) == Some(&Tok::Const(crate::parser::Constant::E)) && s.tok(k + 1) == Some(&Tok::Sub);
+        let member = s.find_outside(|t| matches!(t, Tok::Sym('∈' | '⊂' | '⊆'))).filter(|_| l.ends_with("^(∗)"));
+        member.is_some_and(|m| l.split(['∈', '⊂', '⊆']).next().is_some_and(|a| a.contains("e^(")) || m == 1 && name(0))
+            || (0..s.len_tokens()).any(|k| name(k) && (s.tok(k + 1) == Some(&Tok::LParen) && basis(k + 2) || s.tok(k + 1) == Some(&Tok::Sym('∧')) && name(k + 2)))
+    };
+    let names = rows.iter().any(evidence).then_some(own);
+    Dual { rule, names }
 }
 
 /// 双対の基底 $e^i$ を、名前 `{co_e}_(i)` に書き直した文。自然対数の底のべき $e^2$ と分ける:

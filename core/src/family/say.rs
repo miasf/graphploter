@@ -20,13 +20,17 @@ pub(super) enum Value {
 
 /// 式を読む
 pub(super) struct Reader<'a> {
-    book: &'a Book<'a>,
+    pub book: &'a Book<'a>,
     /// 大きさの文字
-    n: &'a str,
+    pub n: &'a str,
     /// この行の行列の本当の大きさ $an+b$（[`S`] がこの大きさ）
     pub scale: (i64, i64),
     /// 文字のままのべき $K_n^m$ の m
     power: Option<String>,
+    /// 外積の次数の文字（文字のままのとき）
+    degree: Option<String>,
+    /// 途中で使った、外積の規則の文
+    pub rules: RefCell<Vec<String>>,
     pub tab: Table,
     /// 途中で使った行列式の答え（規則・別扱い）
     dets: RefCell<Vec<(Det, T)>>,
@@ -68,19 +72,31 @@ fn as_term(tab: &Table, h: &H) -> Option<T> {
     Some(T::Mul(l))
 }
 
-/// 大きさを d ずらした式
-fn moved(tab: &Table, h: &H, d: i64) -> Option<H> {
+/// 大きさを $cn+d$ にした式
+pub(super) fn moved(tab: &Table, h: &H, c: i64, d: i64) -> Option<H> {
     let t = as_term(tab, h)?;
-    closed::read(tab, &t.put(S, &T::Add(vec![var(S), num(d as i128)])))
+    closed::read(tab, &t.put(S, &T::Add(vec![T::Mul(vec![num(c as i128), var(S)]), num(d as i128)])))
 }
 
 impl<'a> Reader<'a> {
     pub fn new(book: &'a Book<'a>, n: &'a str, exprs: &[&Expr]) -> Reader<'a> {
         let (scale, power) = (scale_in(book, n, exprs), power_in(book, n, exprs));
-        Reader { book, n, scale, power, tab: book.table(), dets: RefCell::default(), guess: std::cell::Cell::new(false), fixed: Vec::new(), shapes: RefCell::default(), valid: std::cell::Cell::new(1) }
+        Reader { book, n, scale, power, degree: None, rules: RefCell::default(), tab: book.table(), dets: RefCell::default(), guess: std::cell::Cell::new(false), fixed: Vec::new(), shapes: RefCell::default(), valid: std::cell::Cell::new(1) }
     }
 
-    fn needs(&self, from: i64) {
+    /// 次数の文字を決めた読み方
+    pub fn with_degree(self, k: &str) -> Reader<'a> {
+        Reader { degree: Some(k.into()), ..self }
+    }
+
+    pub fn rule(&self, text: String) {
+        let mut all = self.rules.borrow_mut();
+        if !all.contains(&text) {
+            all.push(text);
+        }
+    }
+
+    pub fn needs(&self, from: i64) {
         self.valid.set(self.valid.get().max(from));
     }
 
@@ -107,7 +123,7 @@ impl<'a> Reader<'a> {
 
     /// 大きさの文字と、べきの文字の付け替え
     fn letters(&self, v: &str) -> Option<T> {
-        if v == self.n { Some(back(S, self.scale)) } else if self.power.as_deref() == Some(v) { Some(var(M)) } else { None }
+        if v == self.n { Some(back(S, self.scale)) } else if self.power.as_deref() == Some(v) { Some(var(M)) } else if self.degree.as_deref() == Some(v) { Some(var(core::wedge::W)) } else { None }
     }
 
     /// 答えの文字の LaTeX
@@ -184,6 +200,9 @@ impl<'a> Reader<'a> {
     /// 行列の名前（`K_(n)`・$I_n$・$O$・$I$）
     pub fn named(&self, e: &Expr) -> Option<T> {
         let free = |v: &str| !self.book.params.contains_key(v) && self.book.family(v).is_none();
+        if matches!(e, Expr::Index { name, .. } if super::wedge::mark(name).is_some()) {
+            return None;
+        }
         match e {
             Expr::Index { name, index } if self.size_at(name, index) == Some(self.scale) => match self.book.family(name).filter(|f| f.sizes.len() == 1) {
                 Some(f) => Some(self.filled(&f.entry)),
@@ -211,6 +230,11 @@ impl<'a> Reader<'a> {
         }
         let tab = &self.tab;
         let lost = || NO_FORM.to_string();
+        if let Expr::Index { name, index } = e {
+            if let Some(v) = self.wedge(name, index) {
+                return v;
+            }
+        }
         match e {
             Expr::Index { name, .. } => Err(format!("{0} の大きさが、この行のほかの行列の大きさ {1} と違います（det の中なら {0}_{{{2}+1}} のようにずらせます）", pretty_name(self.book.family(name).map_or(name.as_str(), |f| &f.name)), size_text(self.n, self.scale), self.n)),
             Expr::Neg(a) => self.product(Value::Form(H::of(tab.int(-1))), self.value(a)?),
@@ -302,12 +326,15 @@ impl<'a> Reader<'a> {
                 ("det", [a]) => {
                     // det K_{n+1}: 大きさをずらす
                     if let Expr::Index { name, index } = a {
-                        let at = self.size_at(name, index).filter(|l| l.0 == self.scale.0 && l.1 != self.scale.1);
-                        if let (Some(l), Some(f)) = (at, self.book.family(name).filter(|f| f.sizes.len() == 1)) {
-                            let d = l.1 - self.scale.1;
+                        // この行の大きさ an+b に対して、cn+e 次（c は a の倍数）
+                        let (a, b) = self.scale;
+                        let at = self.size_at(name, index).filter(|l| *l != self.scale && l.0 % a == 0 && super::wedge::mark(name).is_none());
+                        if let (Some((c, e)), Some(f)) = (at, self.book.family(name).filter(|f| f.sizes.len() == 1)) {
+                            let by = c / a;
+                            let shift = e - b * by;
                             let h = self.form(&self.det(&self.filled(&f.entry))?)?;
-                            self.needs(self.valid.get() - d);
-                            return moved(tab, &h, d).map(Value::Form).ok_or_else(lost);
+                            self.needs((self.valid.get() - shift + by - 1).div_euclid(by));
+                            return moved(tab, &h, by, shift).map(Value::Form).ok_or_else(lost);
                         }
                     }
                     // det(K^m) = (det K)^m
@@ -364,7 +391,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn det(&self, m: &T) -> Result<Value, String> {
+    pub fn det(&self, m: &T) -> Result<Value, String> {
         let d = det::det(&self.tab, m).ok_or(NO_FORM)?;
         if !d.rule.proved() {
             self.guess.set(true);
@@ -410,7 +437,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn number(r: Rat) -> String {
+pub(super) fn number(r: Rat) -> String {
     let t = if r.d == 1 { r.n.to_string() } else { format!("{}/{}", r.n, r.d) };
     t.replace('-', "−")
 }
@@ -440,7 +467,7 @@ fn rule_text(r: &Rule) -> String {
 }
 
 /// 文字の LaTeX
-fn letter(v: &str, n: &str) -> String {
+pub(super) fn letter(v: &str, n: &str) -> String {
     if v == S {
         return n.into();
     }
@@ -488,9 +515,11 @@ fn linear(book: &Book, n: &str, e: &Expr) -> Option<(i64, i64)> {
 /// 行の行列の大きさ: n 次のものがあれば n、無ければ、初めに出てきた行列の大きさ
 fn scale_in(book: &Book, n: &str, exprs: &[&Expr]) -> (i64, i64) {
     let found = RefCell::new(Vec::new());
+    let marked = std::cell::Cell::new(false);
     for e in exprs {
         e.rewrite(&|x| {
             if let Expr::Index { name, index } = x {
+                marked.set(marked.get() || super::wedge::mark(name).is_some());
                 if let (Some(f), Some((p, q))) = (book.family(name).filter(|f| f.sizes.len() == 1), linear(book, n, index)) {
                     found.borrow_mut().push((f.scale[0].0 * p, f.scale[0].0 * q + f.scale[0].1));
                 }
@@ -499,7 +528,8 @@ fn scale_in(book: &Book, n: &str, exprs: &[&Expr]) -> (i64, i64) {
         });
     }
     let found = found.into_inner();
-    if found.contains(&(1, 0)) { (1, 0) } else { found.first().copied().unwrap_or((1, 0)) }
+    // 外積の印（Pf・tr Λ^k）のある行は、n をそのまま文字に
+    if marked.get() || found.contains(&(1, 0)) { (1, 0) } else { found.first().copied().unwrap_or((1, 0)) }
 }
 
 /// べきの文字 m: 行列の入った底の肩の、決めていない 1 文字
@@ -543,6 +573,9 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
     let (rest, a) = assumed(&body);
     body = rest;
     let n = size_letter(book, &body, false)?;
+    if book.leftover(&body) {
+        return Some(Err("n が文字のままの Λ^k K_n は、トレース tr Λ^k K_n だけ計算できます。行列として並べるには、n を数かスライダーにしてください".into()));
+    }
     if let Some((v, k)) = a {
         if v != n {
             return None;
@@ -558,6 +591,17 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
         return None;
     }
     let read = |t: &str| book.parse(t);
+    // 外積の次数 k も文字のままの行
+    let parts: Vec<Expr> = match mark {
+        None => vec![read(&body)?],
+        Some(k) => vec![read(&s.chars(0, s.start(k)))?, read(&s.chars(s.end(k), s.len()))?],
+    };
+    let reader = Reader::new(book, &n, &parts.iter().collect::<Vec<_>>());
+    if let Some(k) = parts.iter().find_map(|e| reader.degree_letter(e)) {
+        let reader = reader.with_degree(&k);
+        let other = parts.get(1).map(|e| (e, mark.is_some_and(|k| s.tok(k) == Some(&Tok::Rel(Rel::Eq)))));
+        return Some(super::wedge::answer(&reader, &k, &parts[0], other, least).map(|s| Shown { uses: own, ..s }));
+    }
     let mut out = match mark {
         None => {
             let e = read(&body)?;
@@ -596,6 +640,7 @@ pub(super) fn answer(book: &Book, line: &str) -> Option<Result<Shown, String>> {
 /// 途中で使った行列式の、規則と別扱い
 fn explained(r: &Reader, s: &mut Shown, least: i64) {
     let name = |v: &str| r.shown(v);
+    s.notes.extend(r.rules.borrow().iter().map(|t| format!("規則: {t}")));
     for (d, m) in r.dets.borrow().iter() {
         s.notes.push(format!("{}: {}", if d.rule.proved() { "規則" } else { "推測" }, rule_text(&d.rule).replace("n = 1", &format!("{} = 1", r.n))));
         // 式が成り立つ大きさより小さい所は、値をじかに
@@ -709,6 +754,9 @@ fn single(r: &Reader, e: &Expr, least: i64) -> Result<Shown, String> {
                 matches!((r.direct(&Residue(at.clone()), e), h.residue(tab, &at)), (Some(Cell::S(x)), y) if y != Some(x))
             }).collect();
             if let Some(last) = wrong.last() {
+                if tab.is_zero(&h.f) {
+                    s.kind = format!("{n} ≧ {} で、いつも 0", last + 1);
+                }
                 let early: Vec<String> = wrong.iter().filter_map(|k| Some(format!("${n}={k}$ のときは ${}$", number(r.exact(e, *k)?).replace('−', "-")))).collect();
                 s.reasons.push(format!(r"この式は ${n}\ge {}$ のとき。{}", last + 1, early.join("、")));
             }
