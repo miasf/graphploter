@@ -62,6 +62,25 @@ pub(crate) fn jacobian(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     Ok(Val::S(apply_body(&matrix, &at)))
 }
 
+/// ヘッセ行列 $H_f(a,b)$（文書 42 の ST10）: 2 階の偏微分を並べた行列。引数は [`jacobian`] と同じ
+pub(crate) fn hessian(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    let Some(Expr::Var(f)) = args.first() else { return Err("ヘッセ行列 H_f の f には、関数の名前を書いてください".into()) };
+    let Some(Val::Fn { arity, body }) = x.def_value(f)? else { return Err(format!("ヘッセ行列 H_{f} の {f} は、関数として決めてください（例: {f}(x,y) = x²y + y³）")) };
+    let parts = components(body);
+    let [value] = parts.as_slice() else { return Err(format!("{f} の値がベクトルなので、ヘッセ行列はありません（ヤコビ行列 J_{f} なら計算できます）")) };
+    let vars: Vec<String> = (0..arity).map(arg_name).collect();
+    let slopes = vars.iter().map(|v| diff_n_marked(value, v, 1)).collect::<Result<Vec<_>, _>>()?;
+    let matrix = table(&slopes, &vars)?;
+    let at = match &args[1..] {
+        [] => x.names_of(f).iter().map(|n| x.scalar(&Expr::Var(n.clone()))).collect::<Result<Vec<_>, _>>()?,
+        given => point(x, given)?,
+    };
+    if at.len() != arity {
+        return Err(format!("{f} の引数は {arity} 個なので、H_{f} の点も {arity} 個の成分で書いてください"));
+    }
+    Ok(Val::S(apply_body(&matrix, &at)))
+}
+
 /// 分子の成分の式。関数の名前には、変数をそのまま渡す
 pub(crate) fn numerator(top: &Expr, vars: &[Expr], known: &dyn Fn(&str) -> Option<usize>) -> Result<Expr, String> {
     let one = |e: &Expr| match e {

@@ -442,7 +442,7 @@ impl World<'_> {
         let Some(sides) = split_outside(rest, '=') else { return Ok(None) };
         let target = match sides.as_slice() {
             [_] => None,
-            [_, r] if kernel && r.text.replace(' ', "") == "@fracpart(0)" => Some(()),
+            [_, r] if kernel && crate::textbook::braces::zero(&r.text) => Some(()),
             _ => return Err("核の等式は ker T = {0} だけ読めます".into()),
         };
         let kinds = self.operators(&sides[0].text);

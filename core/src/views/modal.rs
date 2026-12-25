@@ -65,7 +65,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         if maybe(&text) {
             if text.contains("@fracpart") && !text.contains("@span") {
-                text = notation::single_sets(&text);
+                text = crate::textbook::braces::beside_sets(&text, true).unwrap_or(text);
             }
             for f in [notation::modal, notation::upward] {
                 text = f(&text, &table).unwrap_or(text);

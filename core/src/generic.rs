@@ -204,6 +204,15 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 矢印で並べた写像 f:X→Y, a↦1, b↦2 を、宣言と値の行に
+    if let Some(read) = crate::textbook::value_tables::split(src, rows) {
+        return Ok(Some(open_structures(&read, rows, params)?.unwrap_or(read)));
+    }
+    open_structures(src, rows, params)
+}
+
+/// [`open`] の、矢印の並びを分けた後: 群・環の行
+fn open_structures(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // H ≤ G・G ↷ X の行があれば、同じ G = ℤ/nℤ でも群として使っている。G/H・|X/G| は、群の読みが先
     if src.lines().chain(rows.iter().map(String::as_str)).any(crate::groups::as_group) {
         let read = crate::groups::open(src, rows, params)?;
@@ -231,13 +240,29 @@ fn open_groups(src: &str, rows: &mut [String], params: &Params) -> Result<Option
 fn open_letters(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
     let opened = match atoms::open(src, rows, params)? {
-        Some(read) => open_operations(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
-        None => open_operations(src, rows, params),
+        Some(read) => open_tables(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
+        None => open_tables(src, rows, params),
     };
     opened.map_err(|e| atoms::shown(&e))
 }
 
-/// [`open`] の、文字の元を目印にした後
+/// [`open`] の、文字の元を目印にした後: 写像の値の行 f(a)=1・f(b)=2 を表に
+fn open_tables(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    match crate::textbook::value_tables::open(src, rows)? {
+        Some(read) => Ok(Some(open_shorthand(&read, rows, params)?.unwrap_or(read))),
+        None => open_shorthand(src, rows, params),
+    }
+}
+
+/// [`open`] の、値の表を読んだ後: 教科書の短い書き方 T\sin・Log・w(u,v)=−w(v,u) を、定義のままの書き方に
+fn open_shorthand(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    match crate::textbook::shorthand::open(src, rows, params)? {
+        Some(read) => Ok(Some(open_operations(&read, rows, params)?.unwrap_or(read))),
+        None => open_operations(src, rows, params),
+    }
+}
+
+/// [`open`] の、値の表を読んだ後
 fn open_operations(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 自分で決めた演算の宣言をそろえ、記号と添字の組ごとに分ける（文書 43）
     let opened = match crate::operations::open(src, rows, params)? {
@@ -480,7 +505,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     }
     let mut row = Vec::new();
     for r in rows.iter_mut() {
-        *r = world.line(r.trim(), &mut row)?;
+        let new = world.line(r.trim(), &mut row)?;
+        crate::textbook::follow_row(r.trim(), &new);
+        *r = new;
     }
     if world.squared {
         rows.iter().for_each(|r| crate::textbook::tell(r, "渡した関数の累乗 g² は、値の累乗 g(x)² と読みました"));
@@ -602,10 +629,14 @@ impl<'a> World<'a> {
         for l in lines.iter().filter(|l| candidate(l)) {
             let Some(scan) = Scan::new(l) else { continue };
             let Some((name, ps, first, from)) = head(&scan) else { continue };
-            if !crate::expand::definable(&name) || params.contains_key(&name) || templates.contains_key(&name) {
+            if params.contains_key(&name) || templates.contains_key(&name) {
                 continue;
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            // 座標・媒介変数と同じ字の w(u,v)=u_1v_2-u_2v_1 も、点の成分を使う行なら（数の関数 w(x)=x² は今までの道）
+            if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some())) {
+                continue;
+            }
             // 測度で決めた集合関数 ν(A) = λ(A)²・P_X(A)²・A⊆[0,1]（文書 41 の CG8）は、文に入れずに、測った大きさから計算する
             if (l.contains("{lambda}") || l.contains("P_(") || l.contains('⊆')) && crate::views::measure::set_function_line(l, lines, params) {
                 continue;

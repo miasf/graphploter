@@ -73,13 +73,15 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('f∘g', '\\circ', '関数の合成'),
         // 関数・点・集合・関係を取る定義（文書 29）は、長押しの候補に
         {
-          ...key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義（長押しで、関数を取る T(f, x)・関数を返す D(f)(x)・点の条件で決まる集合 B(d, c, r)・名前の無い関数 x ↦ 式・空けた引数 d(·, c)）'),
+          ...key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義（長押しで、関数を取る T(f, x)・関数を返す D(f)(x)・点の条件で決まる集合 B(d, c, r)・名前の無い関数 x ↦ 式・空けた引数 d(·, c)・関数を写す作用素 Tf(x)（下の行で T sin と使う）・元の行き先を並べた写像 a ↦ 1, b ↦ 2）'),
           variants: [
             'T\\left(f,x\\right)=#?',
             'D\\left(f\\right)\\left(x\\right)=#?',
             'B\\left(d,c,r\\right)=\\left\\{p\\mid d\\left(p,c\\right)<r\\right\\}',
             'x\\mapsto #?',
             'd\\left(\\cdot,#?\\right)',
+            'Tf\\left(x\\right)=#?',
+            'f\\colon a\\mapsto #?,\\ b\\mapsto #?',
           ],
         },
         // 性質だけで決めた写像（文書 35 の DT3）: 続けて押すと、線型・入れ替え・値の 3 行になる
@@ -184,8 +186,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∠(u,v)', '\\angle\\left(#?,#?\\right)', '2 つのベクトルのなす角'),
         // ヤコビ行列と変数変換の倍率（文書 30 の DF14）
         {
-          ...key('J_F', 'J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（F(u,v) = (…) と決めた関数の、偏微分を並べた行列。長押しで行列式 det J_F と、行列の形の ∂F/∂(u,v)）'),
-          variants: ['\\left|\\det J_{#?}\\left(#?,#?\\right)\\right|', '\\frac{\\partial #?}{\\partial\\left(u,v\\right)}'],
+          ...key('J_F', 'J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（F(u,v) = (…) と決めた関数の、偏微分を並べた行列。長押しで行列式 det J_F・行列の形の ∂F/∂(u,v)・2 階の偏微分を並べたヘッセ行列 H_f）'),
+          variants: ['H_{#?}\\left(#?,#?\\right)', '\\left|\\det J_{#?}\\left(#?,#?\\right)\\right|', '\\frac{\\partial #?}{\\partial\\left(u,v\\right)}'],
         },
         key('∂(x,y)/∂(u,v)', '\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(u,v\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換で面積が何倍になるか。上には u, v の式か、X(u,v) = … と決めた関数の名前を書く）'),
       ],
@@ -196,7 +198,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∇²f', '\\nabla^{2}#?', 'ラプラシアン'),
         key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 \\vec{F}(x, y, z) = (P, Q, R)（ベクトルの名前 F は、ふつうの f・F とは別の名前）'),
         key('∭∇·F', '\\iiint_{V}\\nabla\\cdot #?\\,dV', '発散の体積分 ∭_V ∇ · F dV（V は式の下の欄に書く。ガウスの発散定理で、V の境界の面の外向きの面積分 ∯ F · dS と等しい）'),
-        key('⊥', '\\perp', '直交 u ⊥ v（u · v = 0）'),
+        { ...key('⊥', '\\perp', '直交 u ⊥ v（u · v = 0。A・B が部分空間の名前なら、どの元どうしも直交するか。長押しで直交補空間 A^⊥）'), variants: ['#@^{\\perp}'] },
         key('∥', '\\parallel', '平行 u ∥ v（u × v = 0）'),
       ],
       [
@@ -942,7 +944,7 @@ export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
       }],
   ] },
   { title: '複素数', rows: [
-    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), fn('arg', '偏角', { operator: true })],
+    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), { ...fn('arg', '偏角', { operator: true }), variants: [{ latex: '\\operatorname{Log}\\left(#0\\right)', label: 'Log', tooltip: '対数の主値 Log z（虚部が −π より大きく π 以下。負の実数が切れ目）' }] }],
     [{ latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数' }, { latex: '\\imaginaryI', label: 'i' }, { latex: '\\pi' }, 'e', { label: '|z|', latex: '\\left|#0\\right|' }],
     [{ label: 'z ↦', insert: 'z\\mapsto #0' }, { label: 'eⁱᶿ', insert: 'e^{i#0}' }, { label: 'logₐ', insert: '\\log_{#?}\\left(#0\\right)' }],
   ] },

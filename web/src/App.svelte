@@ -108,7 +108,8 @@
   import { validRange } from './lib/valueColor'
   import { axiomNames, declaredMap, mapRules } from './lib/axiomRows'
   import { operationAxiomNames } from './lib/operationAxioms'
-  import { asEquality, isPlainNumberRow, leftName } from './lib/repeatedValue'
+  import { asEquality, headName, isPlainNumberRow, leftName, restatedDefinition } from './lib/repeatedValue'
+  import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules } from './lib/cliffordRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
@@ -3501,6 +3502,29 @@
     })
   })
 
+  /** 写像の値を 1 つずつ書いた行 f(a) = 1・f(b) = 2（文書 42 の ST1）: 行の id → 写像の名前 */
+  const valueTables = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it))
+    const found = valueTableRows(rows.map((it) => ({ source: engineTextOf(it.latex, it.view), param: it.param?.name })))
+    return new Map([...found].map(([k, name]) => [rows[k].id, name]))
+  })
+  let hadTables = new Map<number, string>()
+  $effect(() => {
+    const now = valueTables
+    untrack(() => {
+      // 元の集合の行が出入りして、表の行と仮引数の行が入れかわった
+      const moved = new Set<string>()
+      for (const it of items) if (now.get(it.id) !== hadTables.get(it.id)) [now.get(it.id), hadTables.get(it.id)].forEach((n) => n && moved.add(n))
+      hadTables = now
+      if (moved.size === 0) return
+      const names = [...moved].map((n) => n.replace(/^\{|\}$/g, ''))
+      for (const it of items) if (now.has(it.id) || (it.def && names.includes(it.def))) schedule(it, 0)
+      defsChanged(names)
+    })
+  })
+
+  /** 行の id → 最後に決めていた名前（打ち直している途中の行を見分けるだけ。画面の状態ではない） */
+  const definedHeads = new Map<number, string>()
   /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
@@ -3508,19 +3532,45 @@
    */
   const shadowedDefs = $derived.by(() => {
     const out: Record<number, { name: string; row: number }> = {}
+    const tables = valueTables
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
       if (isAux(it) || it.param || axiomRows.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
-      if (src === null || sequenceDefinitionName(src)) return
-      const name = it.def ?? sourceDefinitionName(src)
+      if (src === null || /=\s*$/.test(src)) {
+        // 書き直している途中の行も、名前の場所は取っておく（直前まで同じ名前を決めていた行だけ。前から読めない行は数えない）
+        const head = headName(it.latex)
+        if (head !== null && definedHeads.get(it.id) === head && !seen.has(head)) seen.set(head, k)
+        return
+      }
+      if (sequenceDefinitionName(src)) return
+      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id)
       if (!name) return
-      const key = definitionKey(name, src)
+      definedHeads.set(it.id, name)
+      // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
+      const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
       const first = seen.get(key)
       if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }
     })
     return out
+  })
+
+  let hadShadowed = new Map<number, string>()
+  $effect(() => {
+    const now = new Map(Object.entries(shadowedDefs).map(([id, d]) => [Number(id), d.name]))
+    untrack(() => {
+      // 上の行が消えた・行を入れ替えた: 定義と、値についての文が入れかわる行だけを計算し直す
+      const moved = items.filter((it) => now.get(it.id) !== hadShadowed.get(it.id))
+      hadShadowed = now
+      const names = new Set<string>()
+      for (const it of moved) {
+        schedule(it, 0)
+        const name = now.get(it.id) ?? defNameOf(it)
+        if (name) names.add(name)
+      }
+      if (names.size > 0) defsChanged([...names])
+    })
   })
 
   /**
@@ -3542,7 +3592,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return axiomRows.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
+      return axiomRows.get(it.id) ?? valueTables.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
@@ -3562,7 +3612,8 @@
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
-      if ((it === except && !axiomRows.has(it.id) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
+      // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       try {
@@ -4616,7 +4667,11 @@
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
       if (squeezed) source = compressedText(source)
-      if (repeatedParams.has(item.id)) source = asEquality(source)
+      // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）は、上の行の U と等しいかを答える
+      const shadowed = shadowedDefs[item.id]
+      const restated = shadowed && !valueTables.has(item.id) ? restatedDefinition(source, shadowed.name, item.view?.line === true) : null
+      if (restated !== null) source = restated
+      else if (repeatedParams.has(item.id)) source = asEquality(source)
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(

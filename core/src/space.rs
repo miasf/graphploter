@@ -34,6 +34,7 @@ mod maps;
 mod read;
 mod rewrite;
 mod say;
+mod upright;
 
 pub(crate) use say::{Flat, Picture, Shown};
 
@@ -459,7 +460,7 @@ fn worded(line: &str) -> bool {
 
 /// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）
 fn hinted(line: &str) -> bool {
-    ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || line.starts_with("@forall(") && line.contains('ℂ') || line.contains("@rank") && line.contains('i') || line.contains("∈ℂ^(") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
+    line.contains('⟂') || ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || line.starts_with("@forall(") && line.contains('ℂ') || line.contains("@rank") && line.contains('i') || line.contains("∈ℂ^(") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
 }
 
 /// 標準の基底での行列 `[T]`・`[S∘T]`（大文字で始まり、コンマの無い角括弧）

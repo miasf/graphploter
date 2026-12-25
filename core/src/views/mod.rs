@@ -561,6 +561,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     (decompose::values::FUNCTIONS, decompose::values::on_functions),
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
+    ("hessian", jacobian::hessian),
     ("jacobianof", jacobian::jacobianof),
     // 小行列 A_{\hat i\hat j}（文書 35 の DT1）
     ("minor", permutation::minor),
@@ -1574,7 +1575,7 @@ pub fn look(source: &str, params: &Params, space: &Space, view: [f64; 6], flat: 
     let _entered = enter(view, flat, false, true, settings);
     let plot = crate::equation::compile_with(source, params, space)?;
     let plot = set_size::name(source, plot, params, space);
-    let mut kind = crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| plot.kind_label());
+    let mut kind = crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| crate::generic::atoms::text(plot.kind_label()));
     for n in crate::expand::notes() {
         kind.push_str(&format!("（{n}）"));
     }

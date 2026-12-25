@@ -609,7 +609,7 @@ fn image_claim(text: &str, source: &str) -> Result<Option<Scene>, String> {
         return Ok(None);
     }
     // 1 要素の波括弧は、小数部分と同じ字で届く
-    let sides: Vec<String> = sides.iter().map(|s| s.strip_prefix("@fracpart").filter(|t| matching(t) == Some(t.len() - 1)).map_or(s.to_string(), |t| format!("⦃{}⦄", &t[1..t.len() - 1]))).collect();
+    let sides: Vec<String> = sides.iter().map(|s| crate::textbook::braces::as_set(s).unwrap_or_else(|| s.to_string())).collect();
     if !sides.iter().flat_map(|s| split(s, |c| OPERATIONS.contains(&c))).any(made) {
         return Ok(None);
     }

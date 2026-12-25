@@ -11,7 +11,7 @@
 | CN1 等式で書いた経路 $\lvert z^2-1\rvert=c$・$\lvert z-1\rvert+\lvert z+1\rvert=4$ | できた（2026-12-25、`core/src/level_curve.rs`） | |
 | CN2 別の行で範囲を決めた経路 $C(t)=(1+i)t,\ 0\le t\le1$ | できた（2026-12-25、`core/src/textbook/paths.rs`） | |
 | CN3 複素数の文（主値 $\operatorname{Log}$・$\operatorname{Arg}$、積分の値の等式、番号付きの経路） | 作業中 | CN2 |
-| CN4 複素数の行（行の ℂ、色・高さ・写像・断面、点の読み取り） | 作業中 | |
+| CN4 複素数の行（行の ℂ、色・高さ・写像・断面、点の読み取り） | できた（2026-12-25、`web/src/lib/complexRow.ts`・`ComplexCard.svelte`） | |
 | CN5 番号で書いた座標 $x_1,\dots,x_n$、座標平面の回転 $R_{xw}(\theta)$、影と断面の区別 | 作業中 | |
 | CN6 変数の属する所の宣言 $(z,w)\in\mathbb C^2$・$(x,y,z,w)\in\mathbb R^4$・$(z,t)\in\mathbb C\times\mathbb R$ を、行のまとまりごとに | まだ | CN4・CN5 |
 | CN7 枝を続けて追う（1 周で符号が変わる $\sqrt z$、分岐点を通る経路を断る） | まだ | CN4 |

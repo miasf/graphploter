@@ -48,6 +48,7 @@
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
   import { fibreText, multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
@@ -1916,7 +1917,9 @@
       {@const target = limitNumber(result.target)}
       {@const finite = Number.isFinite(result.target)}
       {@const conv = result.convergence}
-      {#snippet limitSide(behavior: LimitBehavior, side: number)}
+      {#snippet limitSide(numeric: LimitBehavior, side: number)}
+        {@const shown = conv ? { behavior: numeric, exact: false, clash: false } : limitSideShown(numeric, item.exact)}
+        {@const behavior = shown.behavior}
         <dt>
           {conv ? (conv.product ? '無限積' : conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
           {#if nestMarkup}
@@ -1941,6 +1944,11 @@
             振動{#if result.cycle}（{cycleText(result.cycle)}）{/if}
           {:else}
             数値では判定できません
+          {/if}
+          {#if shown.exact}
+            <span class="limit-why">式の計算で求めた値です</span>
+          {:else if shown.clash}
+            <span class="limit-why">数値の計算の答えが、式の計算で求めた値と違います。どちらかが誤っています</span>
           {/if}
         </dd>
       {/snippet}

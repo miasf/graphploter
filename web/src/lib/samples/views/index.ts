@@ -104,6 +104,7 @@ import { SAMPLES as OPERATORS } from './operators.ts'
 import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 import { SAMPLES as LINEAR_REST } from './linearRest.ts'
 import { SAMPLES as MAPPINGS } from './mappings.ts'
+import { SAMPLES as SHORTHAND } from './shorthand.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -113,6 +114,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   VALUE_LOGIC, ALGEBRA, STRUCTURES, GROUPS, ELEMENTS, NOT_LINEAR, RINGS, QUOTIENT_REST, CUBE, WALSH, ORDER, SET_ALGEBRA, FUZZY, TRANSITIONS, WAVEFORM, MODAL, EDGE_BITS, BOOL_FINISH,
   // 写像の宣言・写像の集まり・添字の付いた族（文書 42 の ST3・ST2）
   MAPPINGS,
+  // 文字の元の写像・Log・直交する部分空間（文書 42 の ST1・ST10）
+  SHORTHAND,
   // 定義の棚（文書 31 の LF8）
   DEFINITIONS,
   // 行列式の定理（文書 35 の DT2）

@@ -4157,7 +4157,7 @@ fn plot_body(
         kind: {
             let mut k = expand::kind_label()
                 .or_else(expand::def_line_label)
-                .unwrap_or_else(|| equation::rename_kind(&built.kind, &space));
+                .unwrap_or_else(|| generic::atoms::text(equation::rename_kind(&built.kind, &space)));
             if expand::approximate() {
                 k.push_str("（積分は近似）");
             }

@@ -358,8 +358,8 @@ fn counted(body: &Scan, s: &str) -> bool {
 
 fn set(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     // 集合しか受けない所の `h(\{1\})`: 1 要素の波括弧は、小数部分と同じ字で届く
-    if let Some(inner) = arg.trim().strip_prefix("@fracpart(").and_then(|t| t.strip_suffix(')')) {
-        return set(world, &format!("⦃{inner}⦄"), locals);
+    if let Some(one) = crate::textbook::braces::as_set(arg) {
+        return set(world, &one, locals);
     }
     let Some(scan) = Scan::new(arg) else { return Ok(None) };
     Ok(match interval(&scan) {

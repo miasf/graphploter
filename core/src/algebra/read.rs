@@ -249,8 +249,8 @@ pub(super) fn parens(t: &str) -> Option<&str> {
 /// `(0,1/2,1)` を `⦃…⦄` に
 pub(crate) fn set_text(t: &str) -> String {
     let t = t.trim();
-    if let Some(inner) = t.strip_prefix("@fracpart").map(str::trim).and_then(parens) {
-        return format!("⦃{inner}⦄");
+    if let Some(one) = crate::textbook::braces::as_set(t) {
+        return one;
     }
     match parens(t) {
         Some(inner) => match split_args(inner) {

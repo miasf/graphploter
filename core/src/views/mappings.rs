@@ -101,6 +101,10 @@ fn listed_values<'l>(line: &'l str, name: &str) -> Option<Vec<(&'l str, &'l str)
             let [(k, '=')] = marks[..] else { return None };
             let left = part[..k].trim();
             let open = left.find('(')?;
+            // f(a)=f(b) は、値についての文（画面は、宣言した f の行として渡す）
+            if crate::generic::uses(&part[k + 1..], name) {
+                return None;
+            }
             (name_of(&left[..open])? == name && matching(&left[open..]) == Some(left.len() - open - 1)).then(|| (left[open + 1..left.len() - 1].trim(), part[k + 1..].trim()))
         })
         .collect()
@@ -305,7 +309,7 @@ impl Judged {
 }
 
 /// 集合の文を、図・説明に出す形に
-pub(super) fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     let t = bare(text);
     name_of(t).map_or_else(|| set_of_sets::quoted(t).replace('-', "−").replace(',', ", "), |n| pretty_name(&n))
 }
@@ -322,7 +326,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
     }
     let Some(d) = declaration(source) else {
-        return Ok(values_row(source).map_or(Shaped::No, Shaped::Scene));
+        return Ok(values_row(row).map_or(Shaped::No, Shaped::Scene));
     };
     let all = lines();
     let found = rule(&d.name, &all)?;
@@ -407,8 +411,39 @@ fn collection(row: &Row) -> Result<Option<Scene>, String> {
     }))
 }
 
+/// 値の表の行 `f(a)=1`（文書 42 の ST1）: 表の全部を言う。宣言の行が無ければ、矢印の図も
+fn table_row(row: &Row, t: &crate::textbook::value_tables::Shown) -> Option<Scene> {
+    let label = pretty_name(&t.name);
+    let definition = |text: String| crate::expand::mark_def_line(&t.name, Some(text));
+    if let Some((k, a, b)) = crate::textbook::value_tables::clash(&t.pairs) {
+        let text = |v: &str| set_of_sets::member_of(v).map_or_else(|_| v.to_string(), |i| i.text());
+        return Some(Scene::new(format!("写像ではありません: {label}({}) に 2 つの値 {} と {} が書いてあります", text(&k), text(&a), text(&b))));
+    }
+    let table: Vec<(Item, Item)> = t.pairs.iter().filter_map(|(k, v)| Some((set_of_sets::member_of(k).ok()?, set_of_sets::member_of(v).ok()?))).collect();
+    if table.len() < t.pairs.len() {
+        definition(format!("値の表。{} 個の元", t.pairs.len()));
+        return Some(Scene::new(format!("{label} の値の表")));
+    }
+    let mut keys: Vec<Item> = Vec::new();
+    table.iter().for_each(|(k, _)| if !keys.iter().any(|x| x.same(k) == Some(true)) { keys.push(k.clone()) });
+    let to = Set::of(table.iter().map(|p| p.1.clone()).collect());
+    let f = Finite::of(&t.name, &Rule::Table(table), &keys, to);
+    let list: Vec<String> = f.xs.iter().zip(&f.values).filter_map(|(x, v)| Some(format!("{} ↦ {}", x.text(), v.as_ref().ok()?.text()))).collect();
+    let shown = if list.len() > 12 { format!("{}, …", list[..12].join(", ")) } else { list.join(", ") };
+    definition(format!("値の表。{} 個の元: {shown}", f.xs.len()));
+    let mut s = Scene::new(format!("{label} の値の表"));
+    if row.draw && t.draws {
+        draw::arrows(row, &mut s, &label, &f);
+    }
+    Some(s)
+}
+
 /// 値を並べた行 `f(1)=0,f(2)=1`（f は、式の決まりの無い、宣言した写像）
-fn values_row(source: &str) -> Option<Scene> {
+fn values_row(row: &Row) -> Option<Scene> {
+    let source = row.source;
+    if let Some(t) = crate::textbook::value_tables::shown(source) {
+        return table_row(row, &t);
+    }
     let open = source.find('(').filter(|_| source.contains('='))?;
     let name = name_of(&source[..open])?;
     let table = listed_values(source, &name)?;

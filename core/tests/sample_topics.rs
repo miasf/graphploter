@@ -143,17 +143,22 @@ fn st3_rotated_simplex() {
     assert!((lo - flat.0).abs() > 0.05 || (hi - flat.1).abs() > 0.05, "回しても同じ箱 [{lo}, {hi}]（回さないとき [{}, {}]）", flat.0, flat.1);
 }
 
-/// 座標を使わない関係（a > 0, b > 0）と、表示していない座標だけの連立（w ≥ 0, w ≤ 1）は今までどおりの誤り
-/// （左辺が名前 1 つなら「パラメータの定義は…」、ほかは「表示中の座標…」）
+/// 表示していない座標だけの連立（w ≥ 0, w ≤ 1）などは今までどおりの誤り。値の決まったスライダーだけの不等式（a > 0, b > 0）は、
+/// 左辺が名前 1 つでも、今の値での真偽（前は「パラメータの定義は、1 行に 1 つだけ」という別の誤りだった）
 #[test]
 fn st3_errors_kept() {
     let space = graph_core::equation::Space::basic(4, [0, 1, 2], vec![0.0; 4]);
     let params = [("a".to_string(), num_complex::Complex64::new(1.0, 0.0)), ("b".to_string(), num_complex::Complex64::new(2.0, 0.0))]
         .into_iter()
         .collect();
-    for (src, want) in [("a>0,b>0", "パラメータの定義"), ("a+b>0,b>0", "表示中の座標"), ("w>=0,w<=1", "表示中の座標"), ("x>=0,2a=2", "表示中の座標"), ("x>=0,a=1", "パラメータの定義")] {
+    for (src, want) in [("w>=0,w<=1", "表示中の座標"), ("x>=0,2a=2", "表示中の座標"), ("x>=0,a=1", "パラメータの定義")] {
         let e = graph_core::equation::compile_with(src, &params, &space).err().unwrap_or_default();
         assert!(e.contains(want), "{src}: {e}");
+    }
+    for (src, want) in [("a>0,b>0", "（真）"), ("a>0,b>2", "（偽）"), ("a+b>0,b>0", "（真）"), ("a+b>4,b>0", "（偽）"), ("a<b", "（真）")] {
+        let _ = graph_core::generic::install("", &mut [src.to_string()], &params);
+        let kind = graph_core::views::look(src, &params, &space, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], true, "").map(|l| l.kind).unwrap_or_default();
+        assert!(kind.contains(want), "{src}: {kind}");
     }
     // 座標の不等式と並ぶ、スライダーだけの不等式は、全体に掛かる条件（文書 33 の TI10）
     assert!(graph_core::equation::compile_with("x>=0,2a>0", &params, &space).is_ok());

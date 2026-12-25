@@ -349,7 +349,7 @@ impl World<'_> {
             return self.dual_side(rest);
         }
         if t.starts_with("@fracpart") || t.starts_with('⦃') && !t.contains('∣') {
-            let inner = t.strip_prefix("@fracpart").and_then(unwrapped).or_else(|| t.strip_prefix('⦃')?.strip_suffix('⦄').map(String::from));
+            let inner = crate::textbook::braces::as_set(t).unwrap_or_else(|| t.to_string()).strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄')).map(String::from);
             let Some(inner) = inner else { return Ok(None) };
             return self.point(&inner).map(Some);
         }
@@ -618,6 +618,45 @@ impl World<'_> {
     }
 
     /// $\{(x,y,z)\in V\mid 1\ 次の等式\}$。等式でない・1 次でない条件なら None
+    /// 文字を動かして書いた集合 $\{(0,0,t)\mid t\in\mathbb R\}$・$\{(s,t,s-t)\mid s,t\in\mathbb R\}$: 成分がどれも 1 次式なら、文字ごとの係数の並びが張る空間
+    fn swept(&self, head: &str, cond: &str) -> Read<Space> {
+        let Some(parts) = head.strip_prefix('(').and_then(|h| h.strip_suffix(')')).and_then(split_args).filter(|p| p.len() > 1) else { return Ok(None) };
+        let Some(conds) = maps::conditions(cond) else { return Ok(None) };
+        let mut letters: Vec<String> = Vec::new();
+        for c in &conds {
+            // s,t∈ℝ の s
+            let Some((l, range)) = c.split_once('∈').or_else(|| named_text(c).map(|_| (c.as_str(), "ℝ"))).filter(|_| conds.last().is_some_and(|c| c.contains('∈'))) else { return Ok(None) };
+            if !matches!(range.trim(), "ℝ" | "[-∞,∞]" | "(-∞,∞)") {
+                return Ok(None);
+            }
+            let Some(names) = split_args(l).and_then(|v| v.iter().map(|a| named_text(&a.text)).collect::<Option<Vec<_>>>()) else { return Ok(None) };
+            letters.extend(names);
+        }
+        if letters.is_empty() || letters.iter().any(|l| self.known(l)) {
+            return Ok(None);
+        }
+        let mut r = Reader::new(self);
+        r.free = false;
+        let env: Env = letters.iter().enumerate().map(|(k, l)| (l.clone(), Letter { value: Value::num(Poly::var(COORD + k as u32)), arg: None })).collect();
+        let n = parts.len();
+        let mut rows = vec![vec![Rat::ZERO; n]; letters.len()];
+        let mut base = vec![Rat::ZERO; n];
+        for (i, p) in parts.iter().enumerate() {
+            let Ok(v) = r.text(&p.text, &env) else { return Ok(None) };
+            let [p] = v.items.as_slice() else { return Ok(None) };
+            for (m, x) in &p.0 {
+                match m.as_slice() {
+                    [] => base[i] = *x,
+                    [(v, 1)] if *v >= COORD && ((*v - COORD) as usize) < letters.len() => rows[(*v - COORD) as usize][i] = *x,
+                    _ => return Ok(None),
+                }
+            }
+        }
+        let field = Field(None);
+        let space = Space { field, kind: Kind::Tuple(n), span: big(Span::of(&field, &rows, n))?, shift: None, over: None, complex: false };
+        moved(space, base.iter().any(|x| !x.is_zero()).then_some(base)).map(Some)
+    }
+
     fn set_builder(&self, t: &str) -> Read<Space> {
         let Some(inner) = t.strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄')) else { return Ok(None) };
         let Some(sides) = split_outside(inner, '∣') else { return Ok(None) };
@@ -627,7 +666,9 @@ impl World<'_> {
             Some(h) => split_args(h).and_then(|v| v.iter().map(|a| named_text(&a.text)).collect()),
             None => named_text(&head).map(|n| vec![n]),
         };
-        let (Some(letters), Some(conds)) = (letters, maps::conditions(&cond.text)) else { return Ok(None) };
+        // {(t,t,t) | t∈ℝ} は、同じ文字を成分に何度も書いた、文字を動かす集合
+        let once = letters.filter(|l| l.iter().enumerate().all(|(k, a)| !l[..k].contains(a)));
+        let (Some(letters), Some(conds)) = (once, maps::conditions(&cond.text)) else { return self.swept(&head, &cond.text) };
         let mut ambient: Option<Space> = None;
         let mut equations: Vec<(String, String)> = Vec::new();
         for c in &conds {

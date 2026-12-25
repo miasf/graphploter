@@ -570,7 +570,7 @@ impl<'a> Converter<'a> {
         if crate::views::walsh::FUNCTIONS.contains(&op) {
             return self.walsh_form(op, args, None);
         }
-        if matches!(op, "jacobian" | "jacobianof") {
+        if matches!(op, "jacobian" | "jacobianof" | "hessian") {
             return self.jacobian(op, args);
         }
         // 出力の情報の量（文書 32 の BA11）は、対数の式の値
@@ -1501,7 +1501,13 @@ impl<'a> Converter<'a> {
         }
         let names: Vec<String> = (0..n).map(|k| format!("#j{k}")).collect();
         let call = Expr::Apply { name: f.clone(), primes: 0, args: names.iter().map(|n| Expr::Var(n.clone())).collect() };
-        let v = self.symbols(&names, |c| c.term(&call))?;
+        let mut v = self.symbols(&names, |c| c.term(&call))?;
+        if op == "hessian" {
+            if matches!(v, Term::Tuple(_)) {
+                return Err(Stop::NotFound(format!("{f} の値がベクトルなので、ヘッセ行列はありません")));
+            }
+            v = Term::Tuple(names.iter().map(|x| super::diff::diff(&v, x)).collect::<Result<Vec<_>, _>>()?);
+        }
         let mut t = table(&v, &names)?;
         for (x, v) in names.iter().zip(&at) {
             t = super::diff::subst_checked(&t, x, v).map_err(|()| Stop::NotFound("0 で割っています".into()))?;
@@ -2139,6 +2145,8 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
     };
     // スライダーの文字で微分する行 $\frac{d}{dt}\int_t^{2t}$（文書 41 の CG3）: 導関数を作ってから、今の値を入れる
     let now = if c.keep_params || c.lookup(var).is_some() { None } else { c.params.get(var).filter(|v| v.im == 0.0).and_then(|v| num::rat_of_literal(v.re)).map(Term::Num) };
+    // 定義 g(x)=(d/dx)f(x) の中では、x にもう渡した値がある。文字のまま微分してから、その値を入れる（jacobianof と同じ）
+    let given = c.lookup(var).filter(|v| *v != Term::Sym(var.to_string()));
     let around = now.as_ref().map(|v| super::multiple::near(var, &super::limit::Point::Finite(v.clone()), 0)).unwrap_or_default();
     // 微分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため。EX8）
     let read = |c: &mut Converter| c.under(var, Props::NONE, |c| super::multiple::with_outer(&around, || c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))));
@@ -2167,7 +2175,7 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
         };
     }
     c.analytic = true;
-    if let Some(v) = now.filter(|_| super::integrate::has(&d, var)) {
+    if let Some(v) = now.or(given).filter(|_| super::integrate::has(&d, var)) {
         return super::diff::subst_checked(&d, var, &v).map_err(|()| Stop::NotFound("0 で割っています".into()));
     }
     Ok(d)

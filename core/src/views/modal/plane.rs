@@ -137,7 +137,7 @@ impl World<'_, '_> {
             return self.lattice(k).map(|_| if zero { Node::Origin } else { Node::Plane });
         }
         match squeezed.as_str() {
-            "⦃0⦄" | "⦃(0,0)⦄" | "@fracpart(0)" | "@fracpart((0,0))" => return Some(Node::Origin),
+            t if crate::textbook::braces::zero(t) => return Some(Node::Origin),
             "ℝ^(2)" | "ℝ^2" | "ℝ×ℝ" => return Some(Node::Plane),
             _ => {}
         }

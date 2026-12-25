@@ -10624,6 +10624,8 @@ function convertLatex(latex: string): string {
   if (grouped !== null) return grouped
   const path = pathDeclaration(latex)
   if (path !== null) return path
+  const maplets = mapletsRow(latex)
+  if (maplets !== null) return maplets
   const arrow = arrowRow(latex)
   if (arrow !== null) return arrow
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
@@ -10977,6 +10979,27 @@ function mapDeclaration(name: string, domain: Token[], codomain: Token[]): strin
   }
   if (from === null || to === null || to.length !== 1 || [...from, ...to].some((n) => /^0/.test(n)) || from.length > 6) return null
   return `@mapdecl(${name};${from.join(',')};${to[0]})`
+}
+
+/**
+ * 元の行き先を矢印で並べた写像 `f:X\to Y,\ a\mapsto1,\ b\mapsto2`・`f\colon a\mapsto1,b\mapsto2`（矢印 2 つ以上）→ 宣言と値の行 `f:X→Y,f(a)=1,f(b)=2`
+ * （文書 42 の ST1。計算エンジンの textbook/value_tables.rs が 1 つの表に）。1 つだけの `x\mapsto 式` は関数のまま（null）
+ */
+function mapletsRow(latex: string): string | null {
+  if ((latex.match(/\\(?:long)?mapsto(?![A-Za-z])/g)?.length ?? 0) < 2) return null
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  if (!/^[A-Za-z]$/.test(toks[0] ?? '') || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+  const maps = (t: Token) => t === '\\mapsto' || t === '\\longmapsto'
+  const list = splitTop(toks.slice(2), (t) => t === ',')
+  const head = list.findIndex((p) => p.some(maps))
+  const pairs = list.slice(head).map((p) => splitTop(p, maps))
+  if (pairs.length < 2 || pairs.some((p) => p.length !== 2 || p[1].length === 0 || !/^(?:[a-z](?:_(?:\w|\{\w+\}))?|-?\d+)$/.test(p[0].join('')))) return null
+  const values = pairs.map(([a, b]) => `${toks[0]}(${convertLatex(joinToks(a)).trim()})=${convertLatex(joinToks(b)).trim()}`)
+  const declared = list.slice(0, head)
+  if (declared.length === 0) return values.join(',')
+  const between = declared.reduce<Token[]>((out, p, k) => [...out, ...(k > 0 ? [','] : []), ...p], [])
+  const declaration = joinToks([...toks.slice(0, 2), ...between])
+  return [(setDeclaration(declaration) ?? convertLatex(declaration)).trim(), ...values].join(',')
 }
 
 /**
