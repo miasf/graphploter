@@ -1,6 +1,5 @@
 // 分野ごとの見方のつなぎ（文書 25 の FV0a。web/src/lib/views/）のテスト。実行: npm test -- views
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
-import { groupDefinition } from './groupText.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { FUNCTION_SHORTCUTS } from './autoNames.ts'
@@ -10,6 +9,7 @@ import { strayTitles } from './samples/views/index.ts'
 import { hasFeature, VIEW_FEATURES } from './views/features.ts'
 import { frameCount, frameOf, isBlank, part, readScene } from './views/scene.ts'
 import { keepView, patchView, savedViewSettings, takesFigures, viewRequest } from './views/settings.ts'
+import { groupDefinition } from './groupText.ts'
 import { VIEW_KEYS, VIEW_NAMES, viewDefinitionName } from './views/viewNames.ts'
 
 let failures = 0
