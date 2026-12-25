@@ -121,7 +121,8 @@ check('集合の区切り 3 つ', new Set([String.raw`\{x\mid x>0\}`, String.raw
 check('\\{x+1 ; 2\\}', latexToText(String.raw`\{x+1 ; 2\}`).includes('∣'), false)
 
 // 誤り
-check('⟨X⟩', message(String.raw`\langle X\rangle`), '⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')
+// 1 つの ⟨X⟩ は、生成する部分群（文書 42 の ST5）。群の行が無ければ、計算エンジンが読み方を言う
+check('⟨X⟩', latexToText(String.raw`\langle X\rangle`).trim(), '@gen(X)')
 check('点の後の数字', message(String.raw`0.\dot{1}4\dot{2}8`), '循環小数の点は、くり返す桁の最初と最後の数字に付けてください（0.\\dot{1}4\\dot{2}）')
 check('点の間の数字だけ', message(String.raw`0.\dot{1}42`), '循環小数の点は、くり返す桁の最初と最後の数字に付けてください（0.\\dot{1}4\\dot{2}）')
 check('\\dot{x} の外の文字', message(String.raw`\dot{2}`), '\\dot{ } の中には、文字を 1 つ書いてください')

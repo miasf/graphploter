@@ -12,6 +12,7 @@ import { productTokens } from './productIntegral.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
+import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -244,6 +245,15 @@ const SYMBOLS: Record<string, string> = {
   nsubseteq: '⊈',
   nsupset: '⊅',
   nsupseteq: '⊉',
+  // 正規部分群と、群の作用（文書 42 の ST5。core/src/groups.rs）
+  trianglelefteq: '⊴',
+  unlhd: '⊴',
+  triangleleft: '⊴',
+  vartriangleleft: '⊴',
+  lhd: '⊴',
+  ntrianglelefteq: '⋬',
+  ntriangleleft: '⋬',
+  curvearrowright: '↷',
   // 行列のクロネッカー積 A ⊗ B（文書 21 の RD14・D21。数どうしは計算エンジンが誤りにする）
   otimes: '⊗',
   // 微分（\frac{d}{dx} などの部品。単独では計算エンジンが読めない）とプライム
@@ -4321,7 +4331,11 @@ class Converter {
       this.out += /^[A-Za-z]$/.test(k) ? ` {gen_${k}}(${items[0]}) ` : ` {gen}_(${k})(${items[0]}) `
       return
     }
-    if (items.length === 1) throw new LatexError('⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')
+    // 1 つの ⟨a⟩ は、生成する部分群（文書 42 の ST5。群の行が無ければ、計算エンジンが読み方を言う）
+    if (items.length === 1) {
+      this.out += ` @gen(${items[0]}) `
+      return
+    }
     // 関数の内積 ⟨f, g⟩_{L^2([0,1])}（文書 36 の RG4）→ {inneron}(f,g,[0,1])・{innerin}(f,g)・{innerin}(f,g,測度)。積分にするのは計算エンジン（textbook/quantities.rs）
     if (items.length === 2 && this.peek() === '_') {
       const from = this.i++
@@ -10478,6 +10492,9 @@ function convertLatex(latex: string): string {
   // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
   const operation = operationRow(latex)
   if (operation !== null) return operation
+  // 有限の群の間の写像の宣言（文書 42 の ST5）
+  const grouped = groupMapRow(latex, (t) => convertPiece(rawTokenize(t)))
+  if (grouped !== null) return grouped
   const arrow = arrowRow(latex)
   if (arrow !== null) return arrow
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
