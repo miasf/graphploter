@@ -2784,6 +2784,12 @@ fn is_vector_operator(e: &Expr) -> bool {
     matches!(e, Expr::Op { op, args } if args.len() == 1 && matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap"))
 }
 
+/// 積 `whole` の右側（値は `arg`）が、点ごとの値を持つ場の式か（座標を使う・∇ や Δ の値）
+fn field_value(whole: &Expr, arg: &Expr) -> bool {
+    let right = matches!(whole, Expr::Bin(BinOp::Mul, _, r) if is_vector_operator(r));
+    right || ["x", "y", "z"].iter().any(|v| arg.uses_var(v))
+}
+
 fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|x| {
@@ -3549,6 +3555,8 @@ impl<'a> Expander<'a> {
                             return Err(format!("{name} の右辺の関数に、引数を (x, y) のように書いてください（左辺の引数の順と、座標の順が違うため）"));
                         }
                     }
+                    // h(x, y, z) = f + 2g・m(x, y) = fg: 名前だけで書いた場の、同じ点での値（座標の順に並んだ引数だけ）
+                    Val::Fn { arity, body } if (2..=3).contains(&arity) && args.iter().map(String::as_str).eq(["x", "y", "z"][..arity].iter().copied()) => Val::Fn { arity, body },
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
@@ -12301,6 +12309,11 @@ impl<'a> Expander<'a> {
                 Some(v) => Val::S(v),
                 None => Val::S(mk(a, b)),
             },
+            // 名前だけで書いた場 f に、場の式を掛ける（$f\,\Delta g$・$f\,\nabla g$。引数 1 個の関数なら、今までどおり f x の当てはめ）
+            (Val::Fn { arity: arity @ 2..=3, body }, Val::S(arg)) if op == BinOp::Mul && field_value(whole, &arg) => {
+                let f = apply_body(&body, &["x", "y", "z"][..arity].iter().map(|v| Expr::Var((*v).into())).collect::<Vec<_>>());
+                return self.bin(op, Val::S(f), Val::S(arg), whole);
+            }
             (Val::Fn { arity, body }, Val::S(arg)) if op == BinOp::Mul => {
                 Val::S(self.apply("この関数", arity, &body, vec![arg])?)
             }
