@@ -28,8 +28,8 @@ set(String.raw`\|x\|_2`, '@lpnorm(x,2)')
 set('v_2(12)=2', 'v_2(12)=2')
 set(String.raw`v_3(xy)=v_3(x)+v_3(y)`, 'v_3(xy)=v_3(x)+v_3(y)')
 set(String.raw`v_2(0)=\infty`, 'v_2(0)=∞')
-// 速度の初めの値 v_2(0)=5 は、今までどおり
-set('v_2(0)=5', 'v_2=5')
+// 引数を黙って落とさない: v_2(t) の行があればその値、無ければ割れる回数として、計算エンジンが判定する
+set('v_2(0)=5', 'v_2(0)=5')
 set(String.raw`v_1(t)=\cos t`, 'v_1(t)= cos t')
 set(String.raw`\sum_{n=0}^{\infty}2^n=-1\ \text{in}\ \mathbb Q_2`, '@padicin(2) @sum(n,0,∞) 2^(n)=-1')
 set(String.raw`\sum_{n=0}^{\infty}2^n=-1\quad(\mathbb Q_{2})`, '@padicin(2) @sum(n,0,∞) 2^(n)=-1')

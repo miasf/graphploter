@@ -37,7 +37,8 @@
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
-  import { isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
+  import { sequenceRules, termOf } from './lib/sequenceTerms'
+  import { definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -3430,6 +3431,21 @@
     })
   })
 
+  /** 漸化式・一般項の行と、その数列の項のスライダー（a_1 = 1・a_5 = 31）の値。変わったら、項の行の「式で決まる値と合うか」の文を求め直す */
+  const termText = $derived.by(() => {
+    const rules = sequenceRules(items.map((it) => (isAux(it) || it.param ? null : engineTextOf(it.latex, it.view))))
+    const terms = items.flatMap((it) => (it.param && termOf(it.param.name) in rules ? [[it.param.name, it.param.re, it.param.im] as const] : []))
+    return JSON.stringify([rules, terms])
+  })
+  let hadTerms = '[{},[]]'
+  $effect(() => {
+    const now = termText
+    if (now === hadTerms) return
+    const names = new Set([hadTerms, now].flatMap((t) => Object.keys((JSON.parse(t) as [Record<string, string>])[0])))
+    hadTerms = now
+    untrack(() => items.filter((it) => it.param && names.has(termOf(it.param.name))).forEach((it) => schedule(it, 0)))
+  })
+
   /** 双対の基底 e^i を使う一覧の、双対の元の名前（文書 40 の EX7）。値の決まる行 α=2e^1−e^3 も見る（行の順によらない） */
   const covectorText = $derived(JSON.stringify(dualNames(items.filter((it) => !isAux(it)).map((it) => engineTextOf(it.latex, it.view)))))
   const covectors = $derived(JSON.parse(covectorText) as string[] | null)
@@ -5070,6 +5086,8 @@
       for (const it of items.slice(k + 1)) if (it.param?.name === name) schedule(it, 0)
       const prev = item.param
       item.param = res.param
+      // 数列の項の行 a_5 = 31 が、ほかの行の式で決まる値と合うか（計算エンジンの注）
+      item.paramNote = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]
       if (!given && initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex
       if (res.param.im !== 0) item.slider.complex = true
       // 値がスライダーの範囲の外なら、範囲を広げる（範囲の中なら、そのまま）
@@ -6423,6 +6441,8 @@
   function releaseSheetRow(item: PlotItem) {
     if (heldSheet?.id === item.id) heldSheet = null
   }
+  /** C(t) = … の行で決めた名前（変数 1 つ） */
+  const pathNames = $derived(definedPaths(items.map((it) => (isAux(it) || it.param ? null : engineTextOf(it.latex, it.view)))))
   const sheetSets = $derived(
     Object.fromEntries([
       ...sheetDefs.filter((d) => d.id !== heldSheet?.id).map((d) => [d.name, d.set]),
@@ -12583,6 +12603,7 @@
             onInput={(s) => inputItem(item, s)}
             {regions}
             {sheetSets}
+            {pathNames}
             onRegion={setRegion}
             {regionViews}
             onRegionShow={toggleRegion}

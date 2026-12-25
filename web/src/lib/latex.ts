@@ -2616,7 +2616,7 @@ class Converter {
     let k = paren.next
     while (SPACES.has(this.toks[k] ?? '')) k++
     if (this.toks[k] !== '=') return
-    // 素数で割れる回数 v_2(12) = 2 は、引数を読み飛ばさない（文書 42 の ST9。v_2(0) は速度の初めの値のことがあるので、右が ∞ のときだけ）
+    // 素数で割れる回数 v_2(12) = 2 は、引数を読み飛ばさない（文書 42 の ST9）
     if (/^(?:v_\d+|\{(?:nu|ord)\}_\d+)$/.test(this.out.trim()) && paren.inner.some((t) => /[1-9]/.test(t)) && paren.inner.every((t) => /^[\d.{}+\-/^]$/.test(t) || SPACES.has(t) || ['\\frac', '\\cdot', '\\times', '!'].includes(t))) return
     if (/^(?:v_\d+|\{(?:nu|ord)\}_\d+)$/.test(this.out.trim()) && this.toks.slice(k + 1).find((t) => !SPACES.has(t)) === '\\infty') return
     // 付値の決まり v_3(xy) = v_3(x) + v_3(y)

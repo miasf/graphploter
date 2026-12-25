@@ -98,6 +98,8 @@
     regions: Record<string, string>
     /** シートの行で定義した集合（範囲の名前 → 集合の LaTeX）。欄が空のこの名前は、欄を隠す（AB4） */
     sheetSets?: Record<string, string>
+    /** 別の行で C(t) = … と決めた経路の名前（範囲の欄が空なら、欄を出さない） */
+    pathNames?: Set<string>
     /** 範囲の欄が書き換えられたとき */
     onRegion: (name: string, latex: string) => void
     /** グラフに描いている範囲 → 色と、描けないときの説明 */
@@ -481,6 +483,7 @@
     onInput,
     regions,
     sheetSets = {},
+    pathNames = new Set(),
     onRegion,
     regionViews,
     onRegionShow,
@@ -888,8 +891,8 @@
   const parts = $derived(item.boolean || isBooleanNotation(item.latex) || item.scene?.feature === 'finite_topology' ? null : pointComponents(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   // シートの行で定義した名前（C: x^2+y^2=1）で、欄が空のものは欄を出さない（計算エンジンがシートの定義を引く。2026-12-09 の AB4）。
-  // 欄に書いてあれば、欄が優先なので出す
-  const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name).filter((n) => !(n in sheetSets && regionFieldEmpty(regions[n]))))
+  // 欄に書いてあれば、欄が優先なので出す。別の行の C(t) = … も同じ（空の欄の雛形 0 ≤ t ≤ 2π は、決めた範囲と食い違って見える）
+  const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name).filter((n) => !((n in sheetSets || (pathNames.has(n) && !reversedRegions.includes(n))) && regionFieldEmpty(regions[n]))))
   /** 積分記号の下に直接書いた範囲を描くための名前（App の inlineKey と同じ形） */
   const inlineNames = $derived(inlineRegions(item.latex).map((_, k) => `#${item.id}:${k}`))
   /** 式の中の積分の分類（何の積分か。範囲の書き方・次元と被積分関数の形から決める。範囲の欄が変われば変わる） */
@@ -3002,6 +3005,7 @@
         </p>
       {/if}
     {/if}
+    {#if item.param && item.paramNote && !item.error}<p class="info">{item.paramNote}</p>{/if}
     {#if !item.error && moreDims && moreDims <= MAX_DIMS}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}

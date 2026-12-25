@@ -527,6 +527,8 @@ export interface PlotItem extends PlotStyle {
   paramSpan: ParamSpan
   /** この行がパラメータの定義（a = 1 など）なら、その名前と値 */
   param?: { name: string } & ParamValue
+  /** 数列の項の行 a_5 = 31 の、ほかの行の式で決まる値と合うかの文（スライダーの下に出す） */
+  paramNote?: string
   slider: SliderStyle
   /** スライダーの範囲の式の誤りの説明（無ければ undefined） */
   sliderError?: string
