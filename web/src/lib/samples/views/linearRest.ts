@@ -61,27 +61,25 @@ export const SAMPLES: ViewSamples = {
     {
       label: '線 1 本に、数を 1 つずつ配る — 斜めの線の上なら、どの点から計算しても x − y は同じ。だから「点の関数」が、そのまま「線の関数」になる。▶ で点を線に沿って動かすと、右の値は止まったまま',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+      view: { dims: 3, half: 5, xy: [-8, 8, -5, 5] },
       items: [
         { latex: R`W=\operatorname{span}\left\{\left(1,1\right)\right\}`, options: hidden },
         { latex: R`f:\mathbb{R}^{2}/W\to\mathbb{R},\ \left[\left(x,y\right)\right]\mapsto x-y`, options: { color: BLUE } },
         { latex: R`\dim\ker f=0` },
-        { latex: R`\left(3,1\right)+W=\left(4,2\right)+W` },
-        { latex: R`\left(3,1\right)+W=\left(4,1\right)+W` },
+        { latex: R`\dim\ker f=1` },
       ],
     },
     {
       label: '端のマス 1 つで、行列式の育ち方が決まる — 2 と −1 の表の、左上だけを a に替えた。a = 1 なら、どれだけ大きくしても行列式はずっと 1。a を動かすと、大きさに合わせてまっすぐ増えたり減ったりする',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 9, -3, 7] },
-      play: 'a',
       items: [
-        { latex: 'a=1', param: 'a', options: slider(0.5, 1.5, 0.05) },
+        { latex: 'a=1.5', param: 'a', options: slider(0.5, 1.5, 0.05) },
         { latex: R`T_n=\left(\begin{cases}a&i=j=1\\2&i=j\\-1&\left|i-j\right|=1\\0\end{cases}\right)_{i,j=1}^{n}`, options: hidden },
         { latex: R`y=1+\left(a-1\right)x`, options: { color: GRAY } },
         { latex: R`\left[\left(1,\det T_1\right),\left(2,\det T_2\right),\left(3,\det T_3\right),\left(4,\det T_4\right),\left(5,\det T_5\right),\left(6,\det T_6\right)\right]`, options: { color: RED } },
-        { latex: R`S_n=\left(\begin{cases}c&i=j=1\\2&i=j\\-1&\left|i-j\right|=1\\0\end{cases}\right)_{i,j=1}^{n}`, options: hidden },
-        { latex: R`\det S_n=1+n\left(c-1\right)` },
+        { latex: R`\det T_n=1+n\left(a-1\right)` },
+        { latex: R`\det T_n=1` },
       ],
     },
     {
