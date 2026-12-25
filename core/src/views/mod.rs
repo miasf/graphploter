@@ -548,6 +548,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     (decompose::values::FUNCTIONS, decompose::values::on_functions),
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
+    ("hessian", jacobian::hessian),
     ("jacobianof", jacobian::jacobianof),
     // 小行列 A_{\hat i\hat j}（文書 35 の DT1）
     ("minor", permutation::minor),

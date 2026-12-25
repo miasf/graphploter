@@ -570,7 +570,7 @@ impl<'a> Converter<'a> {
         if crate::views::walsh::FUNCTIONS.contains(&op) {
             return self.walsh_form(op, args, None);
         }
-        if matches!(op, "jacobian" | "jacobianof") {
+        if matches!(op, "jacobian" | "jacobianof" | "hessian") {
             return self.jacobian(op, args);
         }
         // 出力の情報の量（文書 32 の BA11）は、対数の式の値
@@ -1500,7 +1500,13 @@ impl<'a> Converter<'a> {
         }
         let names: Vec<String> = (0..n).map(|k| format!("#j{k}")).collect();
         let call = Expr::Apply { name: f.clone(), primes: 0, args: names.iter().map(|n| Expr::Var(n.clone())).collect() };
-        let v = self.symbols(&names, |c| c.term(&call))?;
+        let mut v = self.symbols(&names, |c| c.term(&call))?;
+        if op == "hessian" {
+            if matches!(v, Term::Tuple(_)) {
+                return Err(Stop::NotFound(format!("{f} の値がベクトルなので、ヘッセ行列はありません")));
+            }
+            v = Term::Tuple(names.iter().map(|x| super::diff::diff(&v, x)).collect::<Result<Vec<_>, _>>()?);
+        }
         let mut t = table(&v, &names)?;
         for (x, v) in names.iter().zip(&at) {
             t = super::diff::subst_checked(&t, x, v).map_err(|()| Stop::NotFound("0 で割っています".into()))?;

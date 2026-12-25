@@ -515,7 +515,7 @@ impl Reader<'_> {
             self.complex = complex;
             return Ok(direct(blocks?));
         }
-        if matches!(text, "⦃0⦄" | "0" | "@fracpart(0)") {
+        if text == "0" || crate::textbook::braces::zero(text) {
             return Ok(Block { size: if self.complex { 2 } else { 1 }, list: Vec::new() });
         }
         if let Some(c) = ['ℝ', 'ℚ', 'ℂ', 'ℕ'].into_iter().find(|c| text.contains(*c)) {

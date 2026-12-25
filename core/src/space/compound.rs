@@ -63,8 +63,7 @@ const JOINS: &[char] = &['⇔', '⇒', '∧', '∨', '¬', '⊻'];
 
 /// $\{0\}$ か
 fn null(t: &str) -> bool {
-    let t: String = t.chars().filter(|c| *c != ' ').collect();
-    matches!(t.as_str(), "@fracpart(0)" | "@fracpart({vec_0})" | "⦃0⦄" | "⦃{vec_0}⦄" | "@fracpart((0,0))" | "@fracpart((0,0,0))" | "@fracpart(O)")
+    crate::textbook::braces::zero(t)
 }
 
 /// 数の空間 $\mathbb R^m$ の m

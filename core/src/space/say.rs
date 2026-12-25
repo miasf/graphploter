@@ -160,7 +160,7 @@ fn floats(v: &[Rat]) -> Vec<f64> {
     v.iter().map(|x| x.value()).collect()
 }
 
-fn flat(s: &Space, label: &str, answer: bool) -> Option<Flat> {
+pub(super) fn flat(s: &Space, label: &str, answer: bool) -> Option<Flat> {
     let Kind::Tuple(dims @ 1..=3) = s.kind else { return None };
     (s.field.0.is_none() && s.over.is_none()).then(|| Flat {
         dims,
@@ -193,7 +193,7 @@ impl World<'_> {
         words(t).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey() && [&d.from, &d.to].iter().any(|s| self.strict(s))))
     }
 
-    fn uses(&self, line: &str) -> Vec<String> {
+    pub(super) fn uses(&self, line: &str) -> Vec<String> {
         self.reach(line).into_iter().collect()
     }
 
@@ -216,6 +216,11 @@ impl World<'_> {
         }
         if let Some(rest) = t.strip_prefix("{relations}") {
             return self.chain(line, rest).map(Some);
+        }
+        if t.contains('⟂') {
+            if let Some(out) = self.upright(line, &t)? {
+                return Ok(Some(out));
+            }
         }
         if self.planar(&t) {
             return Ok(None);

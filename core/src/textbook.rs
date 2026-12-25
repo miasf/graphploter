@@ -22,6 +22,8 @@
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
 //! | [`value_tables`] | 写像の値の行 $f(a)=1$・$f(b)=2$ を 1 つの表に（文書 42 の ST1。[`crate::generic::open`] が文字の元のすぐ後に呼ぶ） |
+//! | [`braces`] | 1 つだけの波括弧 $\{x\}$ が集合か小数部分か（文書 42 の D2。読み分けはここだけ） |
+//! | [`shorthand`]・[`laws`] | 作用素 $T\sin$・主値 $\operatorname{Log}$・$\{v\mid Bv=0\}$・$w(u,v)=-w(v,u)$・$f\circ g=g\circ f$（文書 42 の ST10。[`crate::generic::open`] が先に呼ぶ） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -35,6 +37,7 @@ use std::cell::RefCell;
 use crate::eval::Params;
 
 mod again;
+pub(crate) mod braces;
 mod class_sums;
 mod classes;
 pub(crate) mod cosets;
@@ -56,6 +59,8 @@ mod restrictions;
 mod sequences;
 pub(crate) mod terms;
 pub(crate) mod value_tables;
+mod laws;
+pub(crate) mod shorthand;
 pub(crate) mod waves;
 
 pub(crate) use sequences::Role;
@@ -126,6 +131,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     permutations::forget();
     entries::forget();
     cosets::forget();
+    // 先に開いた短い書き方の注と、文から消えた名前
+    for (r, t) in rows.iter().zip(shorthand::take()) {
+        if !t.notes.is_empty() {
+            NOTES.with(|n| n.borrow_mut().push((r.trim().into(), t.notes)));
+        }
+        if !t.names.is_empty() {
+            depends(r, t.names);
+        }
+    }
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）
     let listed: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
@@ -223,6 +237,13 @@ fn remember(old: &str, new: &str, mut notes: Vec<String>) {
             n.push((new.into(), notes));
         }
     });
+}
+
+/// 行の文が、後の段で `new` に変わった（注と使った名前を引き継ぐ）
+pub(crate) fn follow(old: &str, new: &str) {
+    if old != new.trim() {
+        remember(old, new.trim(), Vec::new());
+    }
 }
 
 /// ほかの段（[`crate::generic`]）が読んだ規則を、その行の注に足す

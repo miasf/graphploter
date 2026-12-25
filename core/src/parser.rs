@@ -2056,6 +2056,12 @@ impl Parser<'_> {
                     return self.jacobian(f.clone());
                 }
             }
+            // ヘッセ行列 H_f(a, b)・H_f（H を決めた行があれば、その定義。文書 42 の ST10）
+            if let ("H", false, Expr::Var(f)) = (name.as_str(), self.names.iter().any(|n| n == "H"), &index) {
+                if self.names.contains(f) {
+                    return self.derivative_matrix("hessian", f.clone());
+                }
+            }
             // 添字の付いた特殊関数 J_(nu)(x)・C_(n)^(r)（RD2。組の添字は行列の成分のまま）
             if !matches!(index, Expr::Tuple(_)) {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
@@ -2102,6 +2108,9 @@ impl Parser<'_> {
         if let Some(f) = name.strip_prefix("J_").filter(|f| self.names.iter().any(|n| n == f)) {
             return self.jacobian(f.to_string());
         }
+        if let Some(f) = name.strip_prefix("H_").filter(|f| !self.names.iter().any(|n| *n == name) && self.names.iter().any(|n| n == f)) {
+            return self.derivative_matrix("hessian", f.to_string());
+        }
         // 数論の関数 φ(n)・μ(n)・d(n)・σ_2(n)（文書 36 の RG3）
         if let Some(call) = self.arithmetic_call(&name, None) {
             return Ok(call);
@@ -2122,12 +2131,17 @@ impl Parser<'_> {
 
     /// ヤコビ行列 $J_F$ の後: 点の括弧があれば読む
     fn jacobian(&mut self, f: String) -> Result<Expr, ParseError> {
+        self.derivative_matrix("jacobian", f)
+    }
+
+    /// `J_F`・`H_f` の命令
+    fn derivative_matrix(&mut self, op: &str, f: String) -> Result<Expr, ParseError> {
         let mut args = vec![Expr::Var(f)];
         if *self.peek() == Tok::LParen {
             self.next();
             args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
         }
-        Ok(Expr::Op { op: "jacobian".into(), args })
+        Ok(Expr::Op { op: op.into(), args })
     }
 
     /// 行列の値になる名前 $\sigma_{\min}(M)$・$\sigma_{\max}(M)$・$\rho(M)$（文書 30 の DF4）。括弧が無ければ直後の 1 つに掛かる（`det A` と同じ）。
