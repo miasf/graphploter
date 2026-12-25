@@ -227,15 +227,15 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 平面の密度と点の重み（文書 41 の CG9） ----
     {
-      label: '【いろいろな測度・平面】四角を広げると、角の 1 点で重さが跳ねる — 右上ほど濃い板の (1, 1) に、おもり w を 1 つ。1 辺 a の四角がおもりに届いたとたん、a³ だった重さに w が加わる（a を ▶）',
+      label: '【いろいろな測度・平面】四角を広げると、角の 1 点で重さが跳ねる — 右上ほど濃い板の (1, 1) に、おもり m を 1 つ。1 辺 a の四角がおもりに届いたとたん、a³ だった重さに m が加わる（a を ▶）',
       flat: true,
       openFolder: true,
       play: 'a',
       view: { dims: 3, half: 1.4, xy: [-0.5, 2.5, -0.35, 2.3] },
       items: [
         { latex: 'a=0.6', param: 'a', options: slider(0.2, 2, 0.1) },
-        { latex: 'w=2', param: 'w', options: slider(0, 5, 0.5) },
-        { latex: String.raw`\mu\left(A\right)=\int_A\left(x+y\right)\,dA+w\delta_{\left(1,1\right)}\left(A\right)`, options: { visible: false } },
+        { latex: 'm=2', param: 'm', options: slider(0, 5, 0.5) },
+        { latex: String.raw`\mu\left(A\right)=\int_A\left(x+y\right)\,dA+m\delta_{\left(1,1\right)}\left(A\right)`, options: { visible: false } },
         { latex: String.raw`\left\{\left(x,y\right)\mid0\le x\le a,\ 0\le y\le a\right\}`, options: { color: BLUE } },
         { latex: String.raw`\left(1,1\right)`, options: { color: RED } },
         { latex: String.raw`\mu\left(\left[0,a\right]\times\left[0,a\right]\right)`, options: { color: RED, view: { graph: false } } },
