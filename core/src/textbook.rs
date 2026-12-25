@@ -275,7 +275,7 @@ pub(crate) fn explain(source: &str) {
     });
     NOTES.with(|n| {
         for (_, notes) in n.borrow().iter().filter(|x| x.0 == source.trim()) {
-            notes.iter().for_each(|t| crate::expand::add_note(t.trim_start_matches(OWN)));
+            notes.iter().map(|t| t.trim_start_matches(OWN)).filter(|t| !t.is_empty()).for_each(crate::expand::add_note);
         }
     });
 }

@@ -148,8 +148,9 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(d) = descents::of(row.source) else { return Ok(Shaped::No) };
     let Some(t) = table(row, &d) else {
         if judged(row, &d) == Some(true) {
-            return Ok(Shaped::Scene(Scene::new(format!("成り立つ（真）: {} は代表元の選び方によらないので、商の上の写像として決まります", d.left))));
+            return Ok(Shaped::Scene(Scene::new(format!("成り立つ（真）: {} の値は、代表元の選び方で変わりません", d.left))));
         }
+        crate::expand::add_note(&format!("{} の値が代表元の選び方で変わらないか、つまり x {} y なら値が同じかを調べました", d.left, sign_text(&d.rel)));
         // 反例は、差で書いた文から（組の数が少なく、早い）
         return Ok(d.shifted.clone().map_or(Shaped::No, |t| {
             crate::expand::add_note("もう 1 つの代表元を、もとの代表元 + 周期の整数倍と書いて調べました");
@@ -158,12 +159,12 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     };
     let t = t?;
     let mut s = Scene::new(match t.split() {
-        None => format!("成り立つ（真）: {} は代表元の選び方によらないので、商の上の写像として決まります", d.left),
-        Some(p) => format!("成り立たない（偽）: {} は代表元の選び方で値が変わるので、写像になりません。{}", d.left, pair_text(&t, &d, p)),
+        None => format!("成り立つ（真）: {} の値は、代表元の選び方で変わりません", d.left),
+        Some(p) => format!("成り立たない（偽）: {}", pair_text(&t, &d, p)),
     });
     if row.draw && t.parted.points.len() <= DRAWN {
         draw(row, &t.parted, Some((&t.value, &t.texts)), &mut s);
-        s.note("上の段が元、真ん中が類、下の段が値。1 つの類から線が 1 本だけ出れば、代表元の選び方によりません");
+        s.note("上の段が元、真ん中が類、下の段が値。どの類からも値へ線が 1 本だけなら、代表元の選び方によらない写像です");
     }
     Ok(Shaped::Scene(s))
 }

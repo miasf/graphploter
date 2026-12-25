@@ -256,8 +256,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(Some(new));
         }
         if let Some(d) = descent(line, sheet)? {
-            let sign = crate::relation::sign_text(&d.rel);
-            notes.push(format!("{}{} が代表元の選び方によらないか（x {sign} y なら値が同じか）を調べました", super::OWN, d.left));
+            // 印だけの注（画面には出ない）: 後の段が文を書き直しても、写像を引き継ぐ
+            notes.push(super::OWN.to_string());
             let text = d.sentence.clone();
             super::depends(&text, vec![d.rel.clone()]);
             ROWS.with(|r| r.borrow_mut().push((text.clone(), d)));

@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       label: 'はり合わせの決まりを 1 行ずつ書く — 左の辺の点 (0, t) と右の辺の点 (1, 1 − t) を同じ点にすると、メビウスの帯。下の 2 行は、高さ a の左の点が、高さ 1 − a と高さ a の右の点と同じ点かの問い。a を動かすと、a = 1/2 のときだけ両方とも真（▶ で貼る）',
       view: { dims: 3, half: 3 },
       items: [
-        { latex: R`X=\left[0,1\right]\times\left[0,1\right]`, options: { visible: false } },
+        { latex: R`X=\left[0,1\right]\times\left[0,1\right]`, options: { visible: false, relation: { judge: 'off' } } },
         { latex: R`\left(0,t\right)\sim\left(1,1-t\right)`, options: { visible: false } },
         { latex: R`M=X/{\sim}`, options: { color: BLUE, opacity: 80 } },
         knob('a', 0.25, 0, 1, 0.05),

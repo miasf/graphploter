@@ -281,7 +281,7 @@ fn opened(line: &str, sheet: &Sheet, by_formula: &Option<(Vec<String>, Vec<Strin
             (None, None) if given.is_empty() => {
                 let slid = sheet.lines.iter().filter_map(|l| pairs(l)).flatten().any(|t| !letters(t, sheet).1.is_empty());
                 let why = if slid { "（スライダーの文字だけの行は、今の値の 2 点が同じ類かの問いと読みます。宣言は、スライダーでない文字で書いてください）" } else { "" };
-                return Err(format!("{}/∼ の ∼ を決める行がありません。(0, t) ∼ (1, 1 − t) や x ∼ −x のように、動かす文字を使ったはり合わせの行か、x ∼ y ⇔ … の行を足してください{why}", crate::views::quotient::shown(&o.set)));
+                return Err(format!("{}/∼ の同一視 ∼ を決める行がありません。(0, t) ∼ (1, 1 − t) や x ∼ −x のように、動かす文字を使ったはり合わせの行か、x ∼ y ⇔ … の行を足してください{why}", crate::views::quotient::shown(&o.set)));
             }
             (None, None) => format!("({})", given.join(",")),
         };
@@ -362,7 +362,7 @@ fn questions(line: &str, sheet: &Sheet, given: &[String], all: &[(String, String
     if !sliders.is_empty() {
         sliders.sort();
         sliders.dedup();
-        notes.push(format!("{} はスライダーなので、はり合わせの宣言でなく、今の値の 2 点が同じ類かの問いと読みました", sliders.join("・")));
+        notes.push(format!("{} はスライダーなので、宣言でなく、今の値の 2 点についての問いです", sliders.join("・")));
     }
     let out = out.trim().to_string();
     super::depends(&out, names.clone());
