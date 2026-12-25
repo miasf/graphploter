@@ -121,7 +121,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         out.push_str(&format!("({point},{range}; {})", marks.join("; ")));
         rest = &rest[end + 1..];
         changed = true;
-        let shown = crate::expand::screen_name(name.as_deref().unwrap_or_default());
+        let shown = crate::contour::name_label(name.as_deref().unwrap_or_default());
         let pretty = range.replace("<=", " ≤ ").replace('<', " < ").replace("pi", "π");
         notes.push(format!("経路 {shown} の範囲は {}{}", pretty.split_whitespace().collect::<Vec<_>>().join(" "), if apart { "（別の行の範囲）" } else { "" }));
     }

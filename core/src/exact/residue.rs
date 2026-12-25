@@ -41,7 +41,7 @@ fn two_pi_i() -> Term {
 }
 
 /// 正則な関数の組み合わせか（留数を展開で読んでよい形。絶対値・偏角・分岐のある関数を含まない）
-fn meromorphic(t: &Term, z: &str) -> bool {
+pub(super) fn meromorphic(t: &Term, z: &str) -> bool {
     if !has(t, z) {
         return true;
     }
@@ -176,7 +176,18 @@ pub(crate) fn res_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Ex
 /// 極と留数は厳密に求め、回転数だけは数でたどった経路から読む（整数なので、極が経路から十分離れていれば丸めで変わらない。近ければ答えない）
 fn traced_contour(c: &mut Converter, conds: &[Expr], body: &Expr) -> Result<Term, Stop> {
     let path = c.traced_path(conds).ok_or_else(|| nf("この経路の複素積分はまだ厳密に計算できません（閉じた経路だけ）"))?;
-    let traced = crate::contour::Traced::new(&path, c.params).ok_or_else(|| nf("経路を数にできません"))?;
+    let f = c.integrand(crate::contour::COMPLEX_VAR, body)?;
+    traced(c, &path, &f)
+}
+
+/// $z$ の条件で書いた閉じた曲線の上の積分（円なら円として）
+pub(super) fn curve(c: &mut Converter, conds: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    traced_contour(c, conds, body)
+}
+
+/// 数でたどった閉じた経路 `path` の上の、有理型の f（文字 z の式）の積分
+pub(super) fn traced(c: &mut Converter, path: &crate::contour::Contour, f: &Term) -> Result<Term, Stop> {
+    let traced = crate::contour::Traced::new(path, c.params).ok_or_else(|| nf("経路を数にできません"))?;
     let ends: Vec<_> = traced.pieces.iter().map(|p| (p.points[0].1, p.points[p.points.len() - 1].1)).collect();
     if !crate::contour::all_closed(&ends, 1e-9 * traced.length) {
         return Err(nf("端のある経路は、留数では計算できません"));
@@ -187,13 +198,12 @@ fn traced_contour(c: &mut Converter, conds: &[Expr], body: &Expr) -> Result<Term
         return Err(nf("経路が大きすぎます"));
     }
     let z = crate::contour::COMPLEX_VAR;
-    let f = c.integrand(z, body)?;
     c.analytic = true;
     let budget = Budget::new(super::DEFAULT_WORK);
-    if !meromorphic(&f, z) {
+    if !meromorphic(f, z) {
         return Err(nf("中身が正則な関数の組み合わせではありません"));
     }
-    let Some(cands) = pole_candidates(&f, z, &Term::zero(), &Term::int(far.ceil() as i64 + 1), &budget)? else { return Err(nf("中身の極が求められません")) };
+    let Some(cands) = pole_candidates(f, z, &Term::zero(), &Term::int(far.ceil() as i64 + 1), &budget)? else { return Err(nf("中身の極が求められません")) };
     let mut sum = Vec::new();
     for p in cands {
         let (re, im) = ball::value(&p, 64).map(|b| b.to_f64()).map_err(|_| nf("中身の極を数にできません"))?;
@@ -201,9 +211,9 @@ fn traced_contour(c: &mut Converter, conds: &[Expr], body: &Expr) -> Result<Term
         if !(traced.closest(at).2 > 1e-6 * traced.length) {
             return Err(nf("極が経路に近すぎて、中か外かを決められません"));
         }
-        let turns = crate::contour::winding(&path, at, c.params).map_err(|_| nf("回転数が決まりません"))?;
+        let turns = crate::contour::winding(path, at, c.params).map_err(|_| nf("回転数が決まりません"))?;
         if turns != 0 {
-            let r = residue(&f, z, &p, &budget)?.ok_or_else(|| nf("経路の中の特異点の留数が求められません"))?;
+            let r = residue(f, z, &p, &budget)?.ok_or_else(|| nf("経路の中の特異点の留数が求められません"))?;
             sum.push(mul(vec![Term::int(turns), r]));
         }
     }
@@ -226,43 +236,55 @@ const NOT_CIRCLE: &str = "円の経路ではありません";
 fn circle_contour(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     let unsupported = || nf(NOT_CIRCLE);
     let [Expr::Var(zv), Expr::Op { op: rel, args: sides }, Expr::Op { op: mode, args: m }, body] = args else { return Err(unsupported()) };
-    if zv != crate::contour::COMPLEX_VAR || rel != "rel:=" || sides.len() != 2 || mode != "mode:d_z" || !m.is_empty() {
+    if zv != crate::contour::COMPLEX_VAR || rel != "rel:=" || mode != "mode:d_z" || !m.is_empty() {
         return Err(unsupported());
     }
-    let (inner, radius) = match (&sides[0], &sides[1]) {
+    let (center, rad) = circle(c, sides)?.ok_or_else(unsupported)?;
+    let f = c.integrand(zv, body)?;
+    c.analytic = true;
+    around(&f, zv, &center, &rad)
+}
+
+/// 等式の両辺 $\lvert pz+q\rvert=r$ の円の中心と半径。円でなければ None
+pub(super) fn circle(c: &mut Converter, sides: &[Expr]) -> Result<Option<(Term, Term)>, Stop> {
+    let [left, right] = sides else { return Ok(None) };
+    let (inner, radius) = match (left, right) {
         (Expr::Call(Func::Abs, a), r) | (r, Expr::Call(Func::Abs, a)) if a.len() == 1 => (&a[0], r),
-        _ => return Err(unsupported()),
+        _ => return Ok(None),
     };
-    let z = zv.as_str();
+    let z = crate::contour::COMPLEX_VAR;
     let lin = c.integrand(z, inner)?;
     let r = c.term(radius)?;
-    let Some(pq) = super::solve::poly_in(&lin, z).filter(|v| v.len() == 2 && v.iter().all(Term::is_number) && !v[1].is_zero()) else { return Err(unsupported()) };
+    let Some(pq) = super::solve::poly_in(&lin, z).filter(|v| v.len() == 2 && v.iter().all(Term::is_number) && !v[1].is_zero()) else { return Ok(None) };
     if super::values::real_sign(&r) != Some(1) || term::has_i(&r) {
         return Err(nf("円の半径が正の数になりません"));
     }
     // 中心 −q/p、半径 r/|p|
     let center = neg(mul(vec![pq[0].clone(), pow(pq[1].clone(), Term::int(-1))]));
     let rad = mul(vec![r, pow(call(Func::Abs, vec![pq[1].clone()]), Term::int(-1))]);
-    let f = c.integrand(z, body)?;
-    c.analytic = true;
+    Ok(Some((center, rad)))
+}
+
+/// 円 $\lvert z-c\rvert=r$（反時計回りに 1 周）の上の、有理型の f の積分
+pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Term, Stop> {
     let budget = Budget::new(super::DEFAULT_WORK);
-    if !meromorphic(&f, z) {
+    if !meromorphic(f, z) {
         return Err(nf("中身が正則な関数の組み合わせではありません"));
     }
-    let Some(cands) = pole_candidates(&f, z, &center, &rad, &budget)? else { return Err(nf("中身の極が求められません")) };
+    let Some(cands) = pole_candidates(f, z, center, rad, &budget)? else { return Err(nf("中身の極が求められません")) };
     let mut sum = Vec::new();
     for p in cands {
         let d = add(vec![p.clone(), neg(center.clone())]);
         let d2 = add(vec![mul(vec![call(Func::Re, vec![d.clone()]), call(Func::Re, vec![d.clone()])]), mul(vec![call(Func::Im, vec![d.clone()]), call(Func::Im, vec![d])]), neg(mul(vec![rad.clone(), rad.clone()]))]);
         match inside(&d2) {
             Some(true) => {
-                let r = residue(&f, z, &p, &budget)?.ok_or_else(|| nf("経路の中の特異点の留数が求められません"))?;
+                let r = residue(f, z, &p, &budget)?.ok_or_else(|| nf("経路の中の特異点の留数が求められません"))?;
                 sum.push(r);
             }
             Some(false) => {}
             None => {
                 // 経路の上: 極なら積分は発散する（文書 6 の 2.4）。正則なら数えない
-                let s = series::leading(&f, z, &Map::Finite(p.clone(), 1));
+                let s = series::leading(f, z, &Map::Finite(p.clone(), 1));
                 if !matches!(&s, Ok((e, _)) if num::sign(e) >= 0) {
                     return Err(nf("経路の上に特異点があります"));
                 }
@@ -672,6 +694,15 @@ impl G {
     fn deg(&self) -> i64 {
         self.0.deg().max(self.1.deg())
     }
+}
+
+/// ガウスの有理数の係数の有理式（文字 x は実数）の、実部と虚部
+pub(super) fn rational_parts(t: &Term, x: &str) -> Option<(Term, Term)> {
+    let (n, d) = gfrac(t, x)?;
+    let top = n.mul(&G(d.0.clone(), Poly::zero().sub(&d.1)));
+    let below = pow(poly::from_poly(&d.0.mul(&d.0).add(&d.1.mul(&d.1)), x), Term::int(-1));
+    let part = |p: &Poly| mul(vec![poly::from_poly(p, x), below.clone()]);
+    Some((part(&top.0), part(&top.1)))
 }
 
 /// 式を (分子, 分母) のガウスの有理数の係数の多項式に（係数に i 以外の無理数があれば None）

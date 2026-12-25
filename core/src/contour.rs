@@ -116,13 +116,13 @@ pub struct Contour {
     pub shape: Shape,
 }
 
-/// 経路の名前の表示（`gamma` → γ。文言に出すため）
+/// 経路の名前の表示（`gamma` → γ・`C1` → C_1。文言に出すため）
 pub fn name_label(name: &str) -> String {
-    const GREEK: &[(&str, &str)] = &[
-        ("gamma", "γ"), ("Gamma", "Γ"), ("alpha", "α"), ("beta", "β"), ("delta", "δ"), ("sigma", "σ"), ("omega", "ω"),
-        ("Omega", "Ω"), ("Delta", "Δ"), ("Sigma", "Σ"), ("Phi", "Φ"), ("Psi", "Ψ"), ("Lambda", "Λ"), ("Theta", "Θ"),
-    ];
-    GREEK.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_string()).unwrap_or_else(|| name.to_string())
+    const CAPITAL: &[(&str, &str)] = &[("Gamma", "Γ"), ("Omega", "Ω"), ("Delta", "Δ"), ("Sigma", "Σ"), ("Phi", "Φ"), ("Psi", "Ψ"), ("Lambda", "Λ"), ("Theta", "Θ")];
+    // gamma2 → γ_2・Gamma_R → Γ_R
+    let n = crate::expand::screen_name(name);
+    let (head, rest) = n.split_at(n.find('_').unwrap_or(n.len()));
+    CAPITAL.iter().find(|(k, _)| *k == head).map_or(n.clone(), |(_, v)| format!("{v}{rest}"))
 }
 
 fn n(v: f64) -> Expr {
