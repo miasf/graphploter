@@ -19,6 +19,7 @@
 //! | [`graded`] | 次数が文字のままの等式 $\alpha\wedge\beta=(-1)^{pq}\beta\wedge\alpha$ |
 //! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
 //! | [`grades`] | 途中の次数（EA3）: 行列の値としての $\Lambda^kA$・$A^{[k]}$・$\operatorname{Pf}$・$\exists u,v,\ \xi=u\wedge v$・階数と小行列式 |
+//! | [`exists`] | 条件つきの ∃ と、いくつかの外積の和 $\xi=u\wedge v+w\wedge z$ |
 //! | [`picture`] | 図の中身（EA5）: 因子・係数・小行列式と、つかんだ値の書き戻し先 |
 //! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
 //! | [`clifford`] | クリフォード代数の積（EA6）: $v^2=g(v,v)$ の決まりの行がある一覧だけ |
@@ -35,6 +36,7 @@ use crate::parser::{Constant, Rel, Tok};
 
 mod answer;
 mod clifford;
+mod exists;
 mod general;
 mod graded;
 mod grades;
@@ -192,7 +194,8 @@ fn maybe(line: &str) -> bool {
 
 /// 読みやすくした文: $e_i$ は太字の $\mathbf e_i$ と同じ名前に、番号の $i$ は虚数単位でなく文字に
 fn normal(line: &str) -> String {
-    let line = apart(line.trim()).replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
+    let upright = (line.contains('⟂') && line.contains("@exists")).then(|| exists::upright_signs(line));
+    let line = apart(upright.as_deref().unwrap_or(line).trim()).replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
     // 太字の名前の数字の添字 {vec_e}_2 は {vec_e}_(2)（行の終わりにあると、字句の位置が文の外になる）
     let line = if line.contains("}_") { bracketed(&line) } else { line };
     if !line.contains('i') {

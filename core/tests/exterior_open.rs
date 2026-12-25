@@ -237,3 +237,173 @@ fn a_small_space_kills_high_degrees() {
     // 決めていない名前は、数と思って掛けない
     page("V=ℝ^(n)").refused("@forall(a∈{Lambda}^(p)V)a∧g=(-1)^(p)g∧a", "g が決まっていません");
 }
+
+// ---- 2. 条件つきの ∃・いくつかの外積の和 ----
+
+/// `u = (1, −1/2, 0)` の並びを読む
+#[track_caller]
+fn vectors(text: &str, names: &[&str]) -> Vec<Vec<f64>> {
+    names
+        .iter()
+        .map(|n| {
+            let head = format!("{n} = (");
+            let at = text.find(&head).unwrap_or_else(|| panic!("「{text}」に {n} が無い")) + head.len();
+            let end = at + text[at..].find(')').unwrap();
+            text[at..end].replace('−', "-").split(", ").map(|x| x.split_once('/').map_or_else(|| x.parse::<f64>().unwrap(), |(a, b)| a.parse::<f64>().unwrap() / b.parse::<f64>().unwrap())).collect()
+        })
+        .collect()
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// a∧b の (i,j) の係数の和が `want`（書いた組のほかは 0）か
+#[track_caller]
+fn rebuilds(pairs: &[(&Vec<f64>, &Vec<f64>)], want: &[(usize, usize, f64)]) {
+    let n = pairs[0].0.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            let got: f64 = pairs.iter().map(|(a, b)| a[i] * b[j] - a[j] * b[i]).sum();
+            let own = want.iter().find(|w| (w.0, w.1) == (i + 1, j + 1)).map_or(0.0, |w| w.2);
+            assert!((got - own).abs() < 1e-12, "({}, {}) の係数が {got}（{own} のはず）", i + 1, j + 1);
+        }
+    }
+}
+
+#[test]
+fn an_orthogonal_pair() {
+    let p = page("{xi}=2e_1∧e_2+e_1∧e_3");
+    for row in ["@exists(u)@exists(v){xi}=u∧v∧u*v=0", "@exists(u∈ℝ^(3))@exists(v∈ℝ^(3)){xi}=u∧v,u*v=0", "@exists(u∈ℝ^(3))@exists(v∈ℝ^(3))({xi}=u∧v)∧(u*v=0)", "@exists(u∈ℝ^(3))@exists(v∈ℝ^(3))u*v=0∧u∧v={xi}", "@exists(a∈ℝ^(3))@exists(b∈ℝ^(3)){xi}=a∧b∧a⟂b"] {
+        p.holds(row);
+        let names = if row.contains("(a∈") { ["a", "b"] } else { ["u", "v"] };
+        let v = vectors(&p.look(row).kind, &names);
+        assert_eq!(dot(&v[0], &v[1]), 0.0);
+        rebuilds(&[(&v[0], &v[1])], &[(1, 2, 2.0), (1, 3, 1.0)]);
+    }
+    has(&p.all("@exists(u)@exists(v){xi}=u∧v∧u*v=0"), "3 次元のベクトル");
+    // 平面に戻せない元は、条件があっても偽
+    let p = page("V=ℝ^(4);;{xi}=e_1∧e_2+e_3∧e_4");
+    p.fails("@exists(u∈V)@exists(v∈V){xi}=u∧v∧u*v=0");
+    // 3 次元の 2 次の元は、どれも
+    page("V=ℝ^(3)").holds("@forall({xi}∈{Lambda}^(2)V)@exists(u∈V)@exists(v∈V){xi}=u∧v∧u*v=0");
+    page("V=ℝ^(4)").fails("@forall({xi}∈{Lambda}^(2)V)@exists(u∈V)@exists(v∈V){xi}=u∧v∧u*v=0");
+    // 文字の係数は、条件で
+    let k = page("V=ℝ^(4);;{xi}=e_1∧e_2+q*e_3∧e_4").look("@exists(u∈V)@exists(v∈V){xi}=u∧v∧u*v=0").kind;
+    has(&k, "q = 0 のときだけ成り立つ");
+}
+
+#[test]
+fn lengths_and_inner_products() {
+    // |ξ|² = 4 + 1 = 5
+    let p = page("{xi}=2e_1∧e_2+e_1∧e_3");
+    let pair = "@exists(u∈ℝ^(3))@exists(v∈ℝ^(3)){xi}=u∧v";
+    let found = |c: &str| {
+        let row = format!("{pair},{c}");
+        p.holds(&row);
+        vectors(&p.look(&row).kind, &["u", "v"])
+    };
+    let v = found("u*v=3");
+    assert!((dot(&v[0], &v[1]) - 3.0).abs() < 1e-12);
+    rebuilds(&[(&v[0], &v[1])], &[(1, 2, 2.0), (1, 3, 1.0)]);
+    let v = found("abs(u)=2");
+    assert!((dot(&v[0], &v[0]) - 4.0).abs() < 1e-12);
+    rebuilds(&[(&v[0], &v[1])], &[(1, 2, 2.0), (1, 3, 1.0)]);
+    // |u|²|v|² = 1·4 < 5 は無理、1·9 は取れる（内積 ±2）
+    p.fails(&format!("{pair},abs(u)=1,abs(v)=2"));
+    let v = found("abs(u)=1,abs(v)=3");
+    assert!((dot(&v[0], &v[0]) - 1.0).abs() < 1e-12 && (dot(&v[1], &v[1]) - 9.0).abs() < 1e-12);
+    p.holds(&format!("{pair},abs(u)=1,abs(v)=3,u*v=2"));
+    p.fails(&format!("{pair},abs(u)=1,abs(v)=3,u*v=1"));
+    p.fails(&format!("{pair},abs(u)=1,abs(v)=3,u*v=0"));
+    // |u| = |v|: ⁴√5 なので、組は書かずに理由だけ
+    p.holds(&format!("{pair}∧abs(u)=abs(v)"));
+    p.fails(&format!("{pair},abs(u)=abs(v),abs(u)=1"));
+    p.fails(&format!("{pair},abs(u)=0"));
+    // 向きの付いた正方形: |ξ| = 5
+    let q = page("{xi}=3e_1∧e_2+4e_1∧e_3");
+    q.fails(&format!("{pair},abs(u)=1,abs(v)=1"));
+    q.holds(&format!("{pair},abs(u)=1,abs(v)=5,u*v=0"));
+}
+
+#[test]
+fn conditions_with_a_given_vector() {
+    // ξ の平面は (1,0,0) と (0,2,1) の張る平面
+    let p = page("{xi}=2e_1∧e_2+e_1∧e_3;;w=(0,0,1)");
+    let pair = "@exists(u∈ℝ^(3))@exists(v∈ℝ^(3)){xi}=u∧v";
+    let row = format!("{pair},u*w=0");
+    p.holds(&row);
+    let v = vectors(&p.look(&row).kind, &["u", "v"]);
+    assert_eq!(v[0][2], 0.0);
+    rebuilds(&[(&v[0], &v[1])], &[(1, 2, 2.0), (1, 3, 1.0)]);
+    p.holds(&format!("{pair},u*w=5"));
+    // 2 本とも 3 つ目の成分が 0 なら、1 本の直線の上に乗ってつぶれる
+    p.fails(&format!("{pair},u*w=0,v*w=0"));
+    p.holds(&format!("{pair},u*w=0,u*v=0"));
+    // 1 本を決めてしまう: 平面に乗っていれば取れ、乗っていなければ取れない
+    p.holds(&format!("{pair},u=(1,2,1)"));
+    p.fails(&format!("{pair},u=(1,1,1)"));
+    // 成分の条件
+    p.holds(&format!("{pair},u_3=0"));
+}
+
+#[test]
+fn sums_of_two_planes() {
+    let p = page("V=ℝ^(4);;{xi}=e_1∧e_2+3e_3∧e_4");
+    let two = "@exists(u∈V)@exists(v∈V)@exists(w∈V)@exists(z∈V)";
+    p.holds(&format!("{two}{{xi}}=u∧v+w∧z"));
+    let all = p.all(&format!("{two}{{xi}}=u∧v+w∧z"));
+    let v = vectors(&all, &["u", "v", "w", "z"]);
+    rebuilds(&[(&v[0], &v[1]), (&v[2], &v[3])], &[(1, 2, 1.0), (3, 4, 3.0)]);
+    has(&all, "最小の数は 2");
+    // 引く形・倍の付いた形
+    let k = p.look(&format!("{two}{{xi}}=u∧v-2w∧z")).kind;
+    let v = vectors(&k, &["u", "v", "w", "z"]);
+    let w: Vec<f64> = v[2].iter().map(|x| -2.0 * x).collect();
+    rebuilds(&[(&v[0], &v[1]), (&w, &v[3])], &[(1, 2, 1.0), (3, 4, 3.0)]);
+    // 1 個で足りる元も、2 個で書ける。要る数は 1
+    let q = page("V=ℝ^(4);;{xi}=e_1∧e_2+e_1∧e_3");
+    has(&q.all(&format!("{two}{{xi}}=u∧v+w∧z")), "最小の数は 1");
+    // 4 次元の 2 次の元はどれも 2 個。6 次元では 3 個要るものがある
+    p.holds(&format!("@forall({{eta}}∈{{Lambda}}^(2)V){two}{{eta}}=u∧v+w∧z"));
+    page("V=ℝ^(6)").fails(&format!("@forall({{eta}}∈{{Lambda}}^(2)V){two}{{eta}}=u∧v+w∧z"));
+    let six = page("V=ℝ^(6);;{xi}=e_1∧e_2+e_3∧e_4+e_5∧e_6");
+    six.fails(&format!("{two}{{xi}}=u∧v+w∧z"));
+    has(&six.look(&format!("{two}{{xi}}=u∧v+w∧z")).kind, "3 個");
+    six.holds(&format!("{two}@exists(a∈V)@exists(b∈V){{xi}}=u∧v+w∧z+a∧b"));
+    // 文字の係数は、条件で（6 次のパフィアン = q）
+    let k = page("V=ℝ^(6);;{xi}=e_1∧e_2+e_3∧e_4+q*e_5∧e_6").look(&format!("{two}{{xi}}=u∧v+w∧z")).kind;
+    has(&k, "q = 0 のときだけ成り立つ");
+    // 2 次でない元
+    page("V=ℝ^(4);;{xi}=e_1∧e_2∧e_3").fails(&format!("{two}{{xi}}=u∧v+w∧z"));
+    // 直交も付けられる
+    p.holds(&format!("{two}{{xi}}=u∧v+w∧z∧u*v=0"));
+    six.fails(&format!("{two}{{xi}}=u∧v+w∧z,u*v=0"));
+}
+
+#[test]
+fn sums_over_a_finite_field() {
+    // 𝔽₂ でも、階数で決まる（ξ∧ξ = 2(…) = 0 では決めない）
+    let p = page("V={vec_F}_2^(4);;{xi}=e_1∧e_2+e_3∧e_4");
+    p.fails("@exists(u∈V)@exists(v∈V){xi}=u∧v");
+    p.holds("@exists(u∈V)@exists(v∈V)@exists(w∈V)@exists(z∈V){xi}=u∧v+w∧z");
+    p.refused("@exists(u∈V)@exists(v∈V){xi}=u∧v,u*v=0", "ℝ");
+}
+
+#[test]
+fn linear_equations_with_a_condition() {
+    // e₁∧u = e₁∧e₂ の解は u = e₂ + t e₁。e₁ に直交させると 1 つ
+    let p = page("V=ℝ^(3)");
+    p.holds("@exists(u∈V)e_1∧u=e_1∧e_2,u*(1,0,0)=0");
+    let v = vectors(&p.look("@exists(u∈V)e_1∧u=e_1∧e_2,u*(1,0,0)=4").kind, &["u"]);
+    assert_eq!(v[0], [4.0, 1.0, 0.0]);
+    p.fails("@exists(u∈V)e_1∧u=e_1∧e_2,u*(0,1,0)=0");
+}
+
+#[test]
+fn a_wedge_of_statements_is_still_logic() {
+    // 命題・条件の ∧ は、今までの読み
+    let p = page("");
+    assert!(p.look("@exists(x∈ℝ)x>0∧x^(2)=2").kind.contains('真'));
+    has(&p.look("x>0∧y>0").kind, "領域");
+}
