@@ -4374,6 +4374,20 @@ class Converter {
       }) ?? -1
     }
     if (sep < 0 || close < 0) return false
+    // 点に √−2 があれば複素数の集合: 中の √−2 を √2 i に（実数の式の √ は負の数で値なしなので、条件がいつも偽になり「0 個」と誤った）
+    const minusRoot = (ts: Token[], k: number) => ts[k] === '\\sqrt' && ts[k + 1] === '{' && ts[k + 2] === '-' && ts[ts.indexOf('}', k)] === '}' && /^\d+$/.test(ts.slice(k + 3, ts.indexOf('}', k)).join(''))
+    if (this.toks.slice(this.i, sep).some((_, k) => minusRoot(this.toks, this.i + k))) {
+      const out: Token[] = []
+      for (let k = this.i; k < close; k++) {
+        if (minusRoot(this.toks, k)) {
+          const last = this.toks.indexOf('}', k)
+          out.push('\\sqrt', '{', ...this.toks.slice(k + 3, last), '}', 'i')
+          k = last
+        } else out.push(this.toks[k])
+      }
+      this.toks = [...this.toks.slice(0, this.i), ...out, ...this.toks.slice(close)]
+      return this.setBuilder(end)
+    }
     const head = this.toks.slice(this.i, sep)
     // 写像の集まり {f \mid f:X\to Y, 条件}（文書 42 の ST3）
     const maps = mapCollection(head, this.toks.slice(sep + 1, close), this.toks[sep] === ':' || this.toks[sep] === '\\colon')
@@ -4393,6 +4407,13 @@ class Converter {
     if (point === '' || cond === '') throw new LatexError('集合は {(x, y) | 条件} の形で、点と条件を書いてください')
     if (domain.length > 2 || (domain.length === 2 && domain[1].length === 0)) {
       throw new LatexError('所属付きの集合は {x∈A | 条件} の形で書いてください')
+    }
+    // 複素平面の格子の点の集合 {z∈ℤ[i] | 条件} は、{a+bi | a,b∈ℤ, 条件} と同じ（文書 44）
+    const lattice = domain.length === 2 && ranged === null ? latticeElement(domain[0], domain[1], condToks) : null
+    if (lattice !== null) {
+      this.out += ` ⦃${new Converter(lattice.point).run().trim()}∣${lattice.letters.join(',')}∈ℤ, ${new Converter(lattice.cond).run().trim()}⦄`
+      this.i = close + (end === '\\right' ? 2 : 1)
+      return true
     }
     // 所属の右の波括弧の並びは、保存した行でも集合（(x,y)\in\{0,1\}^2 を、開いた区間の冪 (0,1)^(2) と読まない。文書 32 の BA1）
     const member = () => new Converter(['\\in', ...domain[1]]).run().replace(/^∈\s*/, '')
@@ -4532,6 +4553,12 @@ class Converter {
     if (before.length === 0 && rest.length === 0) return false
     if (rest[0] === '_') return false
     if (/(?:[A-Za-z}]|\^\(-1\))\s*$/.test(this.out) || /[∈∉]\s*$/.test(this.out)) return false
+    const taken = coefficientOf(inner, rest)
+    if (taken !== null) {
+      this.i = after
+      this.out += taken.map(({ v, n }) => ` @coef(${v},${new Converter(n).run().trim()}) `).join('')
+      return true
+    }
     // 大きさを合わせた \left[x+1\right]^2 の、括弧の外の + − のある中身は、括弧の重ね（今のまま）。[x+0.5] はガウス記号
     if (scalable) {
       let d = 0
@@ -5582,6 +5609,92 @@ function zetaIntegral(sub: Token[], rest: Token[]): { sub: Token[]; rest: Token[
   if (name === undefined) return null
   const swap = (ts: Token[]) => ts.map((t) => (zeta(t) ? name : t))
   return { sub: swap(sub), rest: swap(rest) }
+}
+
+/**
+ * 複素平面の格子 $\mathbb Z[i]$・$\mathbb Z[\omega]$・$\mathbb Z[\sqrt{-2}]$・$\mathbb Z+i\mathbb Z$ の元 `letter` を、整数 2 つの式 $a+b\theta$ にしたもの。
+ * 条件の中の元も置き換える（$z\bar z$ は $|z|^2$ に。有限個かどうかを決めやすい）。実数の $\mathbb Z[\sqrt2]$（数直線に詰まる）などは null
+ */
+function latticeElement(letter: Token[], ring: Token[], cond: Token[]): { point: Token[]; letters: Token[]; cond: Token[] } | null {
+  const own = letter.filter((t) => !isSpaceTok(t))
+  if (own.length !== 1 || !/^[a-zA-Z]$/.test(own[0]) || cond.length === 0) return null
+  const text = joinToks(ring.filter((t) => !isSpaceTok(t) && t !== '\\left' && t !== '\\right')).replace(/\s+/g, '').replace(/\\lbrack/g, '[').replace(/\\rbrack/g, ']')
+  const m = /^\\mathbb\{?Z\}?(?:\[(i|\\omega|\\sqrt\{-\d+\}|\\sqrt\{\d+\}i|i\\sqrt\{?\d+\}?)\]|\+(i|\\omega)\\mathbb\{?Z\}?)$/.exec(text)
+  if (m === null) return null
+  const used = new Set(cond)
+  const letters = ['a', 'b', 'm', 'n', 'p', 'q'].filter((v) => !used.has(v) && v !== own[0]).slice(0, 2)
+  if (letters.length < 2) return null
+  // √−2 は √2 i と書く（実数の式の √ は、負の数で値なし）
+  const theta = (m[1] ?? m[2]).replace(/^\\sqrt\{-(\d+)\}$/, '\\sqrt{$1}i')
+  const point = tokenize(`${letters[0]}+${letters[1]}${theta}`)
+  // |z|² = a² + k b²（k は i なら 1）。ω などは絶対値のまま
+  const k2 = theta === 'i' ? '' : /\d+/.exec(theta)?.[0] ?? null
+  const norm = k2 === null ? ['|', ...point, '|', '^', '2'] : tokenize(`(${letters[0]}^2+${k2}${letters[1]}^2)`)
+  const z = own[0]
+  const bar = (k: number): number => (!['\\bar', '\\overline'].includes(cond[k]) ? -1 : cond[k + 1] === z ? k + 2 : cond[k + 1] === '{' && cond[k + 2] === z && cond[k + 3] === '}' ? k + 4 : -1)
+  const out: Token[] = []
+  const isBar = (t: Token | undefined) => ['|', '\\vert', '\\lvert', '\\rvert'].includes(t ?? '')
+  for (let k = 0; k < cond.length; k++) {
+    const square = isBar(cond[k]) && cond[k + 1] === z && isBar(cond[k + 2]) && cond[k + 3] === '^' ? (cond[k + 4] === '2' ? k + 5 : cond.slice(k + 4, k + 7).join('') === '{2}' ? k + 7 : -1) : -1
+    if (square > 0) {
+      out.push(...norm)
+      k = square - 1
+    } else if (cond[k] === z && bar(k + 1) > 0) {
+      out.push(...norm)
+      k = bar(k + 1) - 1
+    } else if (cond[k] === z) out.push('(', ...point, ')')
+    else out.push(cond[k])
+  }
+  return { point, letters, cond: out }
+}
+
+/** `[x^n]` の後ろに来ると、係数を取り出す式と読む命令（括弧・分数・和・積・根号・関数） */
+const SERIES_HEADS = new Set(['(', '\\frac', '\\dfrac', '\\tfrac', '\\prod', '\\sum', '\\sqrt', '\\exp', '\\sin', '\\cos', '\\tan', '\\sinh', '\\cosh', '\\tanh', '\\ln', '\\log', '\\arctan', '\\arcsin'])
+
+/**
+ * 母関数の係数 `[x^n]f(x)`・`[x^2y^3](1+x+y)^5`（文書 44）の、文字と番号の並び。`inner` は角括弧の中、`rest` は後ろ。
+ * 中身が文字のべきの積で、すぐ後ろの式がその文字の全部を使うときだけ（`[x^2]` だけ・`[x^2]+1`・`[x^2]\cdot(1+x)`・`[x](1+x)` はガウス記号のまま。
+ * べきの無い `[q]` は、座標でも媒介変数でもない文字のときだけ）
+ */
+function coefficientOf(inner: Token[], rest: Token[]): { v: Token; n: Token[] }[] | null {
+  const parts: { v: Token; n: Token[] }[] = []
+  let powered = false
+  for (let k = 0; k < inner.length; ) {
+    const v = inner[k++]
+    if (!/^[a-z]$/.test(v) || v === 'e' || v === 'i' || parts.some((p) => p.v === v)) return null
+    let n: Token[] = ['1']
+    if (inner[k] === '^') {
+      powered = true
+      if (inner[k + 1] === '{') {
+        const close = inner.indexOf('}', k)
+        if (close < 0) return null
+        n = inner.slice(k + 2, close)
+        k = close + 1
+      } else {
+        n = inner.slice(k + 1, k + 2)
+        k += 2
+      }
+      if (n.length === 0 || n.some((t) => !/^(?:[0-9a-z+\-])$/.test(t) || t === v)) return null
+    }
+    parts.push({ v, n })
+  }
+  if (parts.length === 0 || (!powered && parts.some((p) => /^[xyzt]$/.test(p.v)))) return null
+  // すぐ後ろの項の終わり（関係・カンマ・括弧の外の + −）まで
+  let depth = 0
+  let end = 0
+  for (; end < rest.length; end++) {
+    const t = rest[end]
+    if (t === '\\left' || ['(', '[', '{', '\\{'].includes(t)) depth++
+    else if (t === '\\right' || [')', ']', '}', '\\}'].includes(t)) {
+      if (depth === 0) break
+      depth--
+    } else if (depth === 0 && (['+', '-', '−', ',', ';'].includes(t) || isRelationTok(t))) break
+  }
+  const term = rest.slice(0, end)
+  const head = term[0]
+  const series = SERIES_HEADS.has(head ?? '') || (head === '\\left' && term[1] === '(') || (head === 'e' && term[1] === '^') ||
+    ((/^[A-Za-z]$/.test(head ?? '') || greekEngineName(head ?? '') !== null) && (term[1] === '(' || (term[1] === '\\left' && term[2] === '(')) && !parts.some((p) => p.v === head))
+  return series && parts.every((p) => term.includes(p.v)) ? parts : null
 }
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */
@@ -8110,6 +8223,12 @@ function shapeOf(k: number, n: number): string {
  * regions は名前で書いた範囲（∬_D の D）の中身。書いている途中で読めない積分は飛ばす
  */
 export function integralKinds(latex: string, regions: Record<string, string> = REGIONS): IntegralKind[] {
+  // 積分の文字 ζ は、w に替えて調べ、説明を ζ に戻す（変換と同じ。[`zetaIntegral`]）
+  if (/d\s*\\zeta(?![A-Za-z])/.test(latex) && !/(?<![\\A-Za-z])w/.test(latex)) {
+    const plain = (s: string) => s.replace(/\\zeta(?![A-Za-z])/g, 'w ')
+    const back = (s: string) => s.replace(/(?<![A-Za-z])(d?)w(?![A-Za-z])/g, '$1ζ')
+    return integralKinds(plain(latex), Object.fromEntries(Object.entries(regions).map(([k, v]) => [k, plain(v)]))).map((k) => ({ ...k, region: back(k.region), formula: back(k.formula) }))
+  }
   if (!hasIntegral(latex)) return []
   let toks: Token[]
   try {
@@ -8514,6 +8633,18 @@ function plainText(ts: Token[]): string {
  * 端が複素数・折れ線・名前で定義した経路）のときだけ。そうでなければ null（今までの分類）
  */
 function classifyComplex(head: { sub: Token[] | null; sup: Token[] | null }, span: { vars: string[]; vector: boolean; arc?: boolean }, regions: Record<string, string>, multi: number): IntegralKind | null {
+  // 積分の文字が z でないとき（|w| = 1 の上の dw）: z と入れ替えた形で調べ、説明の文字を戻す
+  const own = span.vars[0]
+  if (span.vars.length === 1 && (own === 'w') && head.sub !== null && head.sup === null) {
+    const turn = (ts: Token[]) => ts.map((t) => (t === own ? 'z' : t === 'z' ? own : t))
+    const name = regionNameOf(head.sub)
+    const def = name === null ? head.sub : tokenize((regions[name] ?? '').trim())
+    if (name === null ? !def.includes(own) && !splitTop(def, (t) => t === ',' || PATH_ARROWS.has(t)).some((_, k) => k > 0) : def.length > 0 && !def.includes(own)) return null
+    const found = classifyComplex({ sub: name === null ? turn(def) : head.sub, sup: null }, { ...span, vars: ['z'] }, name === null ? regions : { ...regions, [name]: joinToks(turn(def)) }, multi)
+    if (found === null) return null
+    const back = (s: string) => s.replace(/[zw]/g, (c) => (c === 'z' ? 'w' : 'z'))
+    return { ...found, region: back(found.region), formula: found.formula.replace('f(z) dz', 'f(w) dw').replace('|dz|', '|dw|').replace('z は積分の変数', 'w は積分の変数') }
+  }
   if (multi !== 1 || span.vector || span.vars.length !== 1 || span.vars[0] !== 'z') return null
   const arc = span.arc === true
   const hasI = (ts: Token[]) => bareLetters(ts).has('i')
@@ -8766,7 +8897,8 @@ export function integralDisplay(
   valueKind: IntegralValueKind = 'f',
 ): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
-  const toks = tokenize(latex)
+  const zeta = /d\s*\\zeta(?![A-Za-z])/.test(latex) && !/(?<![\\A-Za-z])w/.test(latex)
+  const toks = tokenize(zeta ? latex.replace(/\\zeta(?![A-Za-z])/g, 'w ') : latex)
   // 描くのは which 番目の積分（#198。範囲の外なら最初の積分）
   const { at: i, index, count, label } = integralAt(toks, which)
   if (i < 0) return null
@@ -8779,7 +8911,13 @@ export function integralDisplay(
       // 複素積分（文書 6 の Z4）: 経路・特異点・途中までの値は、行の計算の結果（MeshResult::contour）から画面が描く。
       // 図の行そのものは、被積分関数の下敷き z = f(x + iy)（偏角の色。2D 表示）
       if (!flat) return { error: '複素積分の図（複素平面の経路・特異点・途中までの値）は 2D 表示で描きます' }
-      return { ...complexIntegralView(toks.slice(head.k, span.end), span.arc === true), target: { index, count, label } }
+      let inner = toks.slice(head.k, span.end)
+      const own = span.vars[0]
+      if (own !== 'z') {
+        if (inner.includes('z')) return { error: `積分の文字のほかに z が残っているので、図を描けません（z の値を数で書いてください）` }
+        inner = inner.map((t) => (t === own ? 'z' : t))
+      }
+      return { ...complexIntegralView(inner, span.arc === true), target: { index, count, label } }
     }
   } catch {
     // 書いている途中（下の道で誤りを出す）

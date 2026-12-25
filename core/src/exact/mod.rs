@@ -19,6 +19,7 @@ pub mod canonical;
 pub mod cells;
 pub mod check;
 pub mod circle;
+pub(crate) mod coefficient;
 pub mod commands;
 pub mod complex;
 pub mod consts;

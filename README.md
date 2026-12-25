@@ -1478,6 +1478,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - ∞・−∞: `\sum_{k=x}^{\infty}`・`\sum_{n=-\infty}^{\infty}`・`\sum_{n\in\mathbb{Z}}`（`\prod` も）。両側の和は $n\ge0$ と $n<0$ に分け、両方が収束するときだけ値を出す（$\sum_{n=-\infty}^{\infty}n$ は 0 でなく発散）
   - 決めていない文字の等式 `\prod_{k=1}^{n}k=n!`・`\sum_{k=1}^{n}(ak+b)=\ldots`・`S(n+1)-S(n)=n+1`: 両辺を別々に閉じた形にして、真か偽（反例つき）か、決められないかを答える。閉じた形は端が整数のときだけ使う
   - 決めていない文字の複素数の恒等式 $e^{it}=\cos t+i\sin t$・$|e^{it}|=1$・$(a+bi)(a-bi)=a^2+b^2$（`core/src/discrete/complex_letters.rs`）: 文字は実数、$r$・$R$・$\rho$ は正、$n$・$k$・$m$・$j$・$l$ は整数として調べ、読み方を行に書く
+  - **母関数の係数** $[x^n]f(x)$（`core/src/exact/coefficient.rs`）: `[x^3](1+x)^5`・`[q^{10}]\prod_{k=1}^{\infty}\frac{1}{1-q^k}`（分割数 42）・`[q^5]\left(\sum_{n=-\infty}^{\infty}q^{n^2}\right)^2`・
+    `[x^2y^3](1+x+y)^5`・`y=[t^3]\frac{1}{\sqrt{1-2xt+t^2}}`（ルジャンドル多項式のグラフ）。0 のまわりで厳密に展開し、∞ までの和・積は番号の入った指数が $n$ を越える所までで足りることを確かめる。
+    読むのは、べきの付いた文字の角括弧のすぐ後ろに、その文字を使う括弧・分数・和・積・関数が続くときだけ。$[x^2]$ だけ・$[x^2]+1$・$[x^2]\cdot(1+x)$・$[x](1+x)$ はガウス記号のまま
   - 下だけに書いた添字: `\sum_{1\le i,j\le3}`・`\sum_{\substack{1\le i\le3\\1\le j\le i}}`・`\sum_{|k|\le N}`・`\sum_{n\text{ odd}}`（1 以上の奇数）・`\sum_{n=1,3,5,\dots}`・`\sum_{k=1,2,\dots,n}`。
     等差でない並びと、始まりを書かない偶数は、決めつけずに書き方を聞く
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
@@ -4254,6 +4257,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   | `2\mathbb{Z}`・`3\mathbb{Z}+1`・`a\mathbb{Z}`・`2\mathbb{N}`・`a\mathbb{Z}_{>0}` | 数直線の上の等間隔の点（$a=0$ なら 1 点。画面より詰まれば線） |
   | `\frac12\mathbb{Z}+\frac13\mathbb{Z}` | 比が有理数なら 1 つの間隔にまとめる（$\frac16\mathbb Z$） |
   | `\mathbb{Z}+\sqrt2\mathbb{Z}`・`\mathbb{Z}[\sqrt2]` | 数直線に詰まった（稠密な）集合。後ろに閉包、手前に係数の小さい点。▶ で係数の上限が増える |
+  | `\{z\in\mathbb{Z}[i]\mid\lvert z\rvert\le2\}`・`\#\{z\in\mathbb{Z}[i]\mid z\bar z=5\}` | 格子の点のうち条件に合うもの（$\{a+bi\mid a,b\in\mathbb Z,\dots\}$ と同じ。$\mathbb Z[\sqrt{-2}]$・$\mathbb Z[\omega]$ も） |
   | `\mathbb{Z}+i\mathbb{Z}`・`\mathbb{Z}[i]`・`\mathbb{Z}+\tau\mathbb{Z}`・`(1,0)\mathbb{Z}+(\frac12,\frac{\sqrt3}2)\mathbb{Z}` | 平面の格子の点 |
 
   - `A=2\mathbb{Z}` と名前をつけて、`4\in A`・`A\cap3\mathbb{Z}`・`A+1` に使える。$\cap$・$\cup$・$\setminus$・$\triangle$・補集合は整数の計算で決める（$2\mathbb Z\cap3\mathbb Z$ は $6\mathbb Z$、$\mathbb Z\setminus2\mathbb Z$ は奇数）。数だけの所属も分数・根号のまま決めるので、`10^{20}+1\in2\mathbb{Z}` は偽

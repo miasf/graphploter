@@ -223,6 +223,30 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`\left(a,\frac{1}{11}\left|\sum_{n=0}^{10}e^{2\pi in^2a}\right|\right)`, options: { color: RED, lineWidth: 5, place: 'pane' } },
       ],
     },
+    // ---- 母関数の係数 [q^n]（文書 44）----
+    {
+      label: '母関数の係数で数える分割数 — n = 1 + 1 + ⋯ と足し算に分ける方法の数は、積 ∏ 1/(1 − qᵏ) を展開した qⁿ の係数（点）。灰色は大きい n での近似 e^{π√(2n/3)}/(4n√3)',
+      flat: true,
+      view: { dims: 3, half: 10, xy: [-1, 16, -20, 250] },
+      items: [
+        { latex: String.raw`\left\{\left(n,\left[q^n\right]\prod_{k=1}^{\infty}\frac{1}{1-q^k}\right)\mid n\in\left\{0,\dots,15\right\}\right\}`, options: { color: BLUE, lineWidth: 5 } },
+        { latex: String.raw`y=\frac{e^{\pi\sqrt{2x/3}}}{4x\sqrt{3}}\left\{x>0.5\right\}`, options: { color: GRAY } },
+        { latex: String.raw`\left[q^{10}\right]\prod_{k=1}^{\infty}\frac{1}{1-q^k}=42`, options: { color: BLACK } },
+      ],
+    },
+    {
+      label: '円 x² + y² = n の上の格子点の数は、(Σ q^{k²})² の qⁿ の係数 — ▶ で n を動かすと、点が 0 個・4 個・8 個・12 個と変わり、下の行の係数といつも同じ',
+      flat: true,
+      openFolder: true,
+      play: 'n',
+      view: { dims: 3, half: 7, xy: [-7, 7, -7, 7] },
+      items: [
+        knob('n', 25, 0, 40, 1),
+        { latex: String.raw`x^2+y^2=n`, options: { color: GRAY } },
+        { latex: String.raw`\left\{z\in\mathbb{Z}\left[i\right]\mid\left|z\right|^2=n\right\}`, options: { color: RED, lineWidth: 6 } },
+        { latex: String.raw`\left[q^n\right]\left(\sum_{k=-\infty}^{\infty}q^{k^2}\right)^2`, options: { color: BLUE } },
+      ],
+    },
     ...FV17B_NUMBER,
     ...RG3_NUMBER,
   ],

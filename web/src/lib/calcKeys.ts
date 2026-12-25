@@ -496,6 +496,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
         { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min・番号で並べた値の上限 sup{… | n ∈ ℕ}）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\sup\\left\\{#?\\mid n\\in\\mathbb{N}\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
         { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ・条件を下に書く inf{‖v‖=1} ‖Av‖・min{x²+y²=1}）'), variants: ['\\inf_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\min_{x^2+y^2=1}#0', '\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
+        // 母関数の係数（文書 44）
+        {
+          ...key('[xⁿ]', '\\left[x^{#?}\\right]\\left(#?\\right)', '母関数の係数 [xⁿ] f(x)（f を x で展開した xⁿ の係数。すぐ後ろに括弧・分数・Σ・Π を書く。長押しで 2 つの文字の係数・無限積の係数（分割数））'),
+          variants: ['\\left[x^{#?}y^{#?}\\right]\\left(#?\\right)', '\\left[q^{#?}\\right]\\prod_{k=1}^{\\infty}\\frac{1}{1-q^{k}}'],
+        },
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
         // 素数を動く積と和（文書 19 の EL14。オイラー積）

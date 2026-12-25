@@ -190,6 +190,7 @@ fn handler(op: &str) -> Option<Handler> {
         "limsup" => Some(|c, var, args, body| tail_limit(c, true, var, args, body)),
         "liminf" => Some(|c, var, args, body| tail_limit(c, false, var, args, body)),
         "res" => Some(super::residue::res_handler),
+        "coef" => Some(super::coefficient::handler),
         // 主値・有限部分（文書 41 の CG3）
         "pvint" => Some(|c, var, args, body| agreed_integral(c, "pvint", var, args, body)),
         crate::parser::FP_INT => Some(|c, var, args, body| agreed_integral(c, crate::parser::FP_INT, var, args, body)),

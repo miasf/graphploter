@@ -2419,5 +2419,37 @@ for (const [src, want] of [
 ]) check(`複素平面の曲線の名前 ${src}`, latexToSetText(namedFigureLatex(src) ?? src).replace(/ /g, ''), want)
 check('名前の曲線の dw', latexToText(String.raw`\oint_{C}\frac{dw}{w}`).replace(/ /g, ''), '@intset(C;{d_w})(((1)/(w)))')
 
+// 積分の文字が w・ζ の経路の説明（前は「範囲が点・大きさ 0 の範囲の上の積分は 0」と誤った説明だった）
+for (const [src, kind, region] of [
+  [String.raw`\oint_{|w|=1}\frac{dw}{w}`, '複素積分', '円 |w| = 1（反時計回り）'],
+  [String.raw`\oint_{|w-z|=1}\frac{e^w}{w-z}dw`, '複素積分', '円 |w − z| = 1（反時計回り）'],
+  [String.raw`\oint_{|\zeta|=2}\frac{d\zeta}{\zeta}`, '複素積分', '円 |ζ| = 2（反時計回り）'],
+  [String.raw`\oint_{|z|=1}\frac{dz}{z}`, '複素積分', '円 |z| = 1（反時計回り）'],
+]) {
+  const got = integralKinds(src)[0]
+  check(`経路の説明 ${src}`, [got?.kind, got?.region], [kind, region])
+}
+
+// 母関数の係数 [x^n]f(x)（前はガウス記号と読み、[x^3](1+x)^5=10 が陰関数、[q^4](…)^2=4 が「偽」になった）
+for (const [src, want] of [
+  ['[x^3](1+x)^5=10', '@coef(x,3)(1+x)^(5)=10'],
+  [String.raw`[q^{10}]\prod_{k=1}^{\infty}\frac{1}{1-q^k}`, '@coef(q,10)@prod(k,1,∞)((1)/(1-q^(k)))'],
+  ['[x^2y^3](1+x+y)^5', '@coef(x,2)@coef(y,3)(1+x+y)^(5)'],
+  ['[x^n]f(x)', '@coef(x,n)f(x)'],
+  ['y=[x^2]', 'y=@gauss(x^(2))'],
+  ['[x^2]+1', '@gauss(x^(2))+1'],
+  [String.raw`[x^2]\cdot(1+x)`, '@gauss(x^(2))*(1+x)'],
+  ['[x](1+x)', '@gauss(x)(1+x)'],
+  ['[x^2](1+y)', '@gauss(x^(2))(1+y)'],
+]) check(`係数 ${src}`, latexToText(src).replace(/ /g, ''), want)
+
+// 複素平面の格子の点の集合（√−2 は √2 i に。前は条件がいつも偽になり「0 個」と誤った）
+for (const [src, want] of [
+  [String.raw`\{z\in\mathbb{Z}[i]\mid|z|\le2\}`, '⦃a+bi∣a,b∈ℤ,abs((a+bi))<=2⦄'],
+  [String.raw`\{z\in\mathbb{Z}[i]\mid z\bar z=5\}`, '⦃a+bi∣a,b∈ℤ,(a^(2)+b^(2))=5⦄'],
+  [String.raw`\{z\in\mathbb{Z}[\sqrt{-2}]\mid|z|^2=3\}`, '⦃a+bsqrt(2)i∣a,b∈ℤ,(a^(2)+2b^(2))=3⦄'],
+  [String.raw`\{a+b\sqrt{-2}\mid a,b\in\mathbb{Z},|a+b\sqrt{-2}|\le2\}`, '⦃a+bsqrt(2)i∣a,b∈ℤ,abs(a+bsqrt(2)i)<=2⦄'],
+]) check(`格子の点の集合 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

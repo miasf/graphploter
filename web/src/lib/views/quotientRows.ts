@@ -33,10 +33,10 @@ export function pathOfRange(range: string | null, others: (string | null)[]): st
   return null
 }
 
-/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = …（積分の下の C が指す経路。括弧は外す） */
+/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = … と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す） */
 export function definedPaths(rows: (string | null)[]): Set<string> {
   return new Set(rows.flatMap((row) => {
-    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*\(\s*[^()=,]+?\s*\)\s*=/.exec(row ?? '')
+    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*(?:\(\s*[^()=,]+?\s*\)\s*=|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
     return head ? [head[1] ?? head[2]] : []
   }))
 }

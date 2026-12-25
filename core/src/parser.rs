@@ -551,6 +551,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "mlim" => OpKind::Binder,
         // 留数 `@res(z, a) f`（\operatorname{Res}_{z=a} f。文書 6 の Z3）
         "res" => OpKind::Binder,
+        // べき級数の係数 `@coef(x, n) f`（[x^n] f(x)。文書 44）
+        "coef" => OpKind::Binder,
         // 回転数 `@ind(経路; a)`（\operatorname{ind}_\gamma(a)。経路は @intset の範囲と同じ書き方。[`Parser::winding_number`] で読む。文書 6 の Z3）
         "ind" => OpKind::Func,
         // ∃・∀（条件の中で logic_atom が読む。行の先頭の形の一部は equation.rs の quantified が先に受ける。計画 M12・文書 13 の RL3）

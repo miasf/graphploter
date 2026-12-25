@@ -28,6 +28,8 @@ const LAST: usize = 1 << 14;
 const MAX_CUTS: usize = 4096;
 /// 1 つの点で中身を計算する小区間（15 点ずつ）の数の上限
 const MAX_PANELS: usize = 1 << 14;
+/// 複素平面の経路の積分での上限。経路から 10⁻⁸ ほど離れた極までは 100 個ほどで届き、それより近い極では丸めの誤差で増え続ける
+const PATH_PANELS: usize = 512;
 /// 誤差の見積もり（15 点と 7 点の和の差。15 点の和の誤差はこれよりずっと小さい）の目標と、丸めなどで目標に届かないときに許す上限。
 /// どちらも $\int |f|$ に対する割合
 const TARGET: f64 = 1e-9;
@@ -94,11 +96,14 @@ type Sum = (f64, f64);
 
 impl PointIntegral {
     pub(crate) fn points(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
+        // 使わない座標だけが違う点（y = f(x) の面の奥行きの方向）は、同じ値
+        let mut known: std::collections::HashMap<Vec<u64>, Point> = std::collections::HashMap::new();
         which
             .iter()
             .map(|&i| {
                 let at: Vec<f64> = coords.iter().map(|c| c[i]).collect();
-                self.value(&at).filter(|v| v.is_finite()).map_or(Point::Unknown, Point::Value)
+                let key: Vec<u64> = at.iter().map(|v| v.to_bits()).collect();
+                *known.entry(key).or_insert_with(|| self.value(&at).filter(|v| v.is_finite()).map_or(Point::Unknown, Point::Value))
             })
             .collect()
     }
@@ -127,7 +132,10 @@ impl PointIntegral {
         let peaks = self.peaks.iter().map(|(p, h)| (one(p), *h)).filter(|(c, _)| c.is_finite()).collect();
         let point = At { whole: self, at, peaks };
         let v = match (lo.is_finite(), hi.is_finite()) {
-            (true, true) => point.piece(Map::Same, lo, hi)?,
+            (true, true) => match point.turn(lo, hi).filter(|_| self.path) {
+                Some(v) => v,
+                None => point.piece(Map::Same, lo, hi)?,
+            },
             (true, false) => point.half_line(lo, 1.0)?,
             (false, true) => point.half_line(hi, -1.0)?,
             (false, false) => {
@@ -148,6 +156,44 @@ impl At<'_> {
         let mut out = vec![0.0; ts.len()];
         p.eval_batch_real(&inputs, &mut out);
         out
+    }
+
+    /// 滑らかに閉じた経路の 1 周: 周期関数なので、等間隔の点の和が指数的に速く収束する（適応型より点が少なくてすむ）。
+    /// 細かさ n・2n と、n と公約数の無い細かさの 3 通りで一致したときだけ。点は始めの点から取るので、経路の上の極の主値とは一致しない
+    /// （2 重の経路の `expand/double_contour.rs` と同じ）。閉じていない・一致しないなら None
+    fn turn(&self, lo: f64, hi: f64) -> Option<Sum> {
+        if !self.whole.path {
+            return None;
+        }
+        let ends = self.eval(&self.whole.body, &[lo, hi]);
+        if !((ends[0] - ends[1]).abs() <= 1e-9 * (1.0 + ends[0].abs())) {
+            return None;
+        }
+        let grid = |p: &Program, n: usize| -> Sum {
+            let h = (hi - lo) / n as f64;
+            let ts: Vec<f64> = (0..n).map(|k| lo + h * k as f64).collect();
+            let fs = self.eval(p, &ts);
+            (fs.iter().sum::<f64>() * h, fs.iter().map(|f| f.abs()).sum::<f64>() * h)
+        };
+        let mut whole = 0.0;
+        let mut last = grid(&self.whole.body, 32);
+        for (n, m) in [(64, 45), (128, 91), (256, 181), (512, 363)] {
+            let next = grid(&self.whole.body, n);
+            let gap = (next.0 - last.0).abs();
+            if !gap.is_finite() {
+                return None;
+            }
+            if gap > 1e-10 * next.1 && whole == 0.0 {
+                // 0 のはずの実部は、分ける前の大きさを物差しに
+                whole = self.whole.whole.as_ref().map_or(0.0, |p| grid(p, 64).1);
+            }
+            let size = next.1.max(whole);
+            if gap <= 1e-10 * size && (grid(&self.whole.body, m).0 - next.0).abs() <= 1e-10 * size {
+                return Some((next.0, size));
+            }
+            last = next;
+        }
+        None
     }
 
     /// 端 c から向き d の半直線の上の積分（向きは小さいほうから大きいほう）。幅を倍々にした区間を順に足し、
@@ -422,9 +468,10 @@ impl At<'_> {
         let mut done: Vec<Panel> = Vec::new();
         let mut whole = 0.0;
         let mut used = 0;
+        let mut errors: Vec<f64> = Vec::new();
         loop {
             used += todo.len();
-            if used > MAX_PANELS {
+            if used > if self.whole.path { PATH_PANELS } else { MAX_PANELS } {
                 return None;
             }
             let mut ts = Vec::with_capacity(15 * todo.len());
@@ -480,6 +527,11 @@ impl At<'_> {
                         return Some((finish(&done)?.0, whole));
                     }
                 }
+            }
+            // 経路の上の極では、極を含む小区間をいくら半分にしても誤差が減らない（1/t は拡大しても同じ形）。早めにやめる
+            errors.push(err);
+            if self.whole.path && errors.len() > 14 && err > 0.5 * errors[errors.len() - 5] {
+                return None;
             }
             // 誤差の大きい小区間を半分にする。これ以上分けられない（丸めの程度の幅）・差が丸めの程度の小区間はそのまま
             let share = 0.5 * TARGET * size / done.len() as f64;

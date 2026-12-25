@@ -18,6 +18,7 @@ check('項の名前', ['a5', 'a_5', 'a12', 'c_neg1', 'a', 'x'].map(termOf), ['a'
 check('負の番号の名前', [latexName('c_neg1'), prettyName('c_neg12'), latexName('c1')], ['c_{-1}', 'c₋₁₂', 'c_{1}'])
 const paths = (...latex: string[]) => [...definedPaths(latex.map((l) => latexToText(l)))]
 check('経路', paths('C\\left(t\\right)=e^{it}', '\\gamma\\left(s\\right)=s', 'S\\left(u,v\\right)=u', 'y=x'), ['C', 'gamma'])
+check('折れ線の経路', paths('C=[0,1,1+i]', 'D=[0,1]', 'A=\\{1,2,3\\}'), ['C'])
 // 向きを逆にした経路 −C の印は、名前の経路・折れ線でも落とさない
 check('−C', latexToText('\\int_{-C}\\frac{1}{z}dz').includes('{rev}'), true)
 check('C', latexToText('\\int_{C}\\frac{1}{z}dz').includes('{rev}'), false)

@@ -180,6 +180,18 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 3, xy: [-2, 6, -3, 3] },
       items: [{ latex: String.raw`y = \frac{1}{e^{x - 1} - 1}`, options: { color: '#388c46' } }],
     },
+    {
+      label: 'ルジャンドル多項式を母関数から — 1/√(1 − 2xt + t²) を t で展開した tⁿ の係数が Pₙ(x)。n を動かしても、いつも (1, 1) を通り、[−1, 1] では −1 と 1 の間に収まる',
+      flat: true,
+      openFolder: true,
+      play: 'n',
+      view: { dims: 3, half: 1.5, xy: [-1.6, 1.6, -1.6, 1.6] },
+      items: [
+        { latex: 'n=4', param: 'n', options: slider(0, 8, 1) },
+        { latex: String.raw`y=\left[t^n\right]\frac{1}{\sqrt{1-2xt+t^2}}`, options: { color: '#2d70b3', lineWidth: 3 } },
+        { latex: String.raw`\left(1,1\right)`, options: { color: '#c74440', lineWidth: 5 } },
+      ],
+    },
     ...FV17A_SPECIAL,
   ],
 }

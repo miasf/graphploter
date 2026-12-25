@@ -52,7 +52,7 @@ pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
     if let Some(shaped) = super::any_sequence::row(row) {
         return Ok(shaped);
     }
-    if own_sign(row.source) { Ok(Shaped::No) } else { equation(row, false) }
+    if own_sign(row.source) { Ok(Shaped::No) } else { tried(row, false) }
 }
 
 pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
@@ -69,7 +69,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(kind) = antiderivative(row) {
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
-    if own_sign(s) { equation(row, true) } else { Ok(Shaped::No) }
+    if own_sign(s) { tried(row, true) } else { Ok(Shaped::No) }
 }
 
 /// 不定積分の等式 $\int f\,dx=F+C$: 右辺を微分して、中身と比べる。左辺が範囲の無い積分 1 つの行だけ。
@@ -126,6 +126,13 @@ fn antiderivative(row: &Row) -> Option<String> {
         good += 1;
     }
     (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が積分の中身と同じ（全部で同じかは決められません）"))
+}
+
+/// [`equation`] を試す。文字に数を入れて比べた後は、その文字を「使ったスライダー」に残さない（`Q(a) = e^{aB}` の a）
+fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
+    let out = equation(row, own);
+    crate::expand::keep_params(row.params);
+    out
 }
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {

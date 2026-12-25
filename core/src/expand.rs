@@ -2760,6 +2760,11 @@ fn note_param(name: &str) {
     });
 }
 
+/// 「使った」の記録から、パラメータの表に無い名前（試しに数を入れた文字）を外す
+pub(crate) fn keep_params(params: &Params) {
+    USED_PARAMS.with(|u| u.borrow_mut().retain(|n| params.contains_key(n)));
+}
+
 /// パラメータを「使った」に数える（測地線の欄など、式の外で使ったもの。値が変わったら計算し直す）
 pub fn note_params(names: &[String]) {
     for n in names {
@@ -4179,6 +4184,14 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if op == crate::parser::FP_INT => Val::S(self.finite_part(var, args, body)?),
             // 留数・回転数（文書 6 の Z3）
             Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),
+            // 母関数の係数 [x^n] f(x)（文書 44）
+            Expr::Binder { op, var, args, body } if op == "coef" => {
+                let mut used = Vec::new();
+                e.collect_vars(&mut used);
+                used.iter().filter(|v| *v != var && self.params.contains_key(v.as_str())).for_each(|v| note_param(v));
+                let [n] = args.as_slice() else { return Err("係数は [x^n] f(x) の形で書いてください".into()) };
+                Val::S(crate::exact::coefficient::expression(self.defs, self.params, var, n, body)?)
+            }
             Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 // 番号で変わる分割の上の極限 lim_{n→∞} R(f,Δ,ζ)（文書 28 の RL6）
