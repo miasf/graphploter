@@ -80,3 +80,17 @@ fn solutions_match_counting() {
     // スライダーなら、その値
     assert!(!Sets::new().slider("n", 4.0).read("gcd (n,12)=n").unwrap_or_default().contains("成り立つ整数"));
 }
+
+/// 数列・関数の定義は、解く等式ではない
+#[test]
+fn definitions_are_not_equations() {
+    for row in ["a_(n)= gcd (n,12)", "f(n)= gcd (n,12)", "b_(k)= lcm (k,6)"] {
+        let got = Sets::new().def(row).read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(got.contains("定義") && !got.contains("成り立つ整数"), "{row}: {got}");
+    }
+    // gcd(8, 12) = 4
+    let mut own = ["a_(8)".to_string()];
+    let none = graph_core::eval::Params::new();
+    let _d = graph_core::generic::install("a_(n)= gcd (n,12)", &mut own, &none).unwrap();
+    assert_eq!(graph_core::equation::eval_constant_with(&own[0], &none).unwrap().0, 4.0);
+}

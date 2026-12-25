@@ -32,6 +32,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let Ok(Formula::Chain(chain)) = crate::parser::parse_formula(text, &crate::expand::names()) else { return Ok(Shaped::No) };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return Ok(Shaped::No) };
+    // 数列・関数の定義 a_n = gcd(n, 12)・f(n) = gcd(n, 12) と、番号のある項の入った式は、今までの道
+    let mut indexed = crate::parser::definition_head(text).is_some();
+    for e in [l, r] {
+        super::random::walk(e, &mut |e| {
+            indexed |= matches!(e, Expr::Index { .. } | Expr::Apply { .. });
+            indexed
+        });
+    }
+    if indexed {
+        return Ok(Shaped::No);
+    }
     let mut free = Vec::new();
     l.collect_vars(&mut free);
     r.collect_vars(&mut free);

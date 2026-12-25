@@ -46,11 +46,21 @@ fn gauss(n: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// 標準正規分布の上の裾 $Q(u)$ を、丸めの桁まで: u ≥ 1 は連分数 $\varphi(u)/(u+\frac1{u+\frac2{u+\cdots}})$（`terms` 段）、下は erfc。
+/// [`crate::special::erfc`] は u = 3.6 のあたりで相対 10⁻¹¹ ほどずれるので、そこには使わない
+fn exact_tail(u: f64, terms: u32) -> f64 {
+    if u >= 1.0 {
+        fieldnum::dist::normal_density(u) / (1..=terms).rev().fold(u, |s, k| u + f64::from(k) / s)
+    } else {
+        0.5 * crate::special::erfc(num_complex::Complex64::new(u / std::f64::consts::SQRT_2, 0.0)).re
+    }
+}
+
 /// 標準正規分布の上の裾 $Q(u)$（$0\le u\le38$）。$\frac18$ ごとの値の表から、テイラー展開（$Q'=-\varphi$、$\varphi$ の微分はエルミート多項式）で。
 /// 積分の中で何十万回も使うので、[`crate::special::erfc`] を毎回は呼ばない
 fn far(u: f64) -> f64 {
     thread_local! {
-        static TABLE: Vec<f64> = (0..=304).map(|k| 0.5 * crate::special::erfc(num_complex::Complex64::new(f64::from(k) / 8.0 / std::f64::consts::SQRT_2, 0.0)).re).collect();
+        static TABLE: Vec<f64> = (0..=304).map(|k| exact_tail(f64::from(k) / 8.0, 400)).collect();
     }
     let k = (u * 8.0).round().clamp(0.0, 304.0);
     let (at, h) = (k / 8.0, u - k / 8.0);
@@ -710,14 +720,16 @@ pub(super) fn law(e: &Expr, sorted: &[f64], params: &Params) -> Option<Expr> {
 mod tests {
     use super::*;
 
-    /// 表とテイラー展開の裾が、今までの erfc と同じ
+    /// 表とテイラー展開の裾が、点ごとの連分数（段を増やしたもの）・erfc と合う
     #[test]
     fn the_fast_tail_matches() {
         for k in 0..=3700 {
             let u = f64::from(k) * 0.01003;
-            let want = 0.5 * crate::special::erfc(num_complex::Complex64::new(u / std::f64::consts::SQRT_2, 0.0)).re;
-            assert!((far(u) - want).abs() <= 4e-12 * want, "{u}: {} ≠ {want}", far(u));
+            let want = exact_tail(u, 3000);
+            assert!((far(u) - want).abs() <= 1e-12 * want, "{u}: {} ≠ {want}", far(u));
         }
+        // 表の外の値: Q(1) = 0.15865525393145705…、Q(3) = 0.0013498980316300945…
+        assert!((far(1.0) / 0.158_655_253_931_457_05 - 1.0).abs() < 1e-14 && (far(3.0) / 0.001_349_898_031_630_094_5 - 1.0).abs() < 1e-14);
     }
 
     #[test]
