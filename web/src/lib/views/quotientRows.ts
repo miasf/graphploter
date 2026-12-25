@@ -4,6 +4,7 @@
 // - はり合わせの行 (0,t)∼(1,1-t)・x∼-x（X/∼ の ∼ を決める。スライダーだけの行は問いで、渡しても何も決めない）
 // - 商だけの行 X/∼・X/R（下付きの無い [1]=[2]・q(x)=[x] が、どの関係の類かを決める）
 // - 商の上の写像 f̄([x])=f(x)（ほかの行の f̄([2]) を決める）
+// - 経路の範囲だけの行 0≤t≤1（別の行の C(t)=(1+i)t の範囲。∫_C が使う。読む側は core/src/textbook/paths.rs。[`isRangeRow`]。積分の行にだけ渡す）
 
 /** はり合わせの行（X∼N(0,1) のような乱数の宣言は、左が大文字） */
 const GLUING = /^\s*[^\sA-Z⇔⇒∧∨¬@/=∈∣[<>≠~][^⇔⇒∧∨¬@=∈∣[<>≠~]*∼[^⇔⇒∧∨¬@=∈∣[<>≠~]*$/
@@ -11,6 +12,19 @@ const GLUING = /^\s*[^\sA-Z⇔⇒∧∨¬@/=∈∣[<>≠~][^⇔⇒∧∨¬@=∈�
 const QUOTIENT = /^[^=⇔⇒∧∨¬∈∣<>≠]*\/\s*(?:∼|\(\s*∼\s*\)|[A-Z])\s*$/
 /** 商の上の写像の行 */
 const DESCENT = /^\s*(?:[A-Za-z]|\{\w+\}|conj\(\s*[A-Za-z]\s*\))\s*\(\s*(?:@gauss|@class)\([^=]*\)\s*\)\s*=[^=]+$/
+
+/** 範囲だけの行 0<=t<=1（座標の文字は除く） */
+const RANGE = /^\s*[^\s<>=∈∣;][^<>=∈∣;]*<=?\s*(?:[a-wA-Z]|\{?(?:theta|phi|tau|sigma|alpha|beta|lambda|mu)\}?)\s*<=?[^<>=∈∣;]+$/
+
+/** 経路の媒介変数の範囲だけの行か（計算エンジンの式の文） */
+export function isRangeRow(source: string | null): boolean {
+  return source !== null && RANGE.test(source)
+}
+
+/** 経路の範囲の行を使いうる行か（LaTeX） */
+export function readsRanges(latex: string): boolean {
+  return /\\o?int(?![A-Za-z])|\\ind(?![A-Za-z])/.test(latex)
+}
 
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
 export function isCompanionRow(source: string | null): boolean {

@@ -1,0 +1,64 @@
+//! 別の行で決めた経路の上の積分（`core/src/textbook/paths.rs`）。教科書のどの書き方でも同じ値になり、範囲を黙って決めない
+
+#[path = "common/sets.rs"]
+mod sets;
+
+use sets::Sets;
+
+fn sheet(rows: &[&str]) -> Sets {
+    rows.iter().fold(Sets::new(), |s, r| s.def(r))
+}
+
+fn value(rows: &[&str], line: &str) -> [f64; 2] {
+    let v = sheet(rows).mesh(line).values();
+    [v[5] as f64, v[6] as f64]
+}
+
+fn near(rows: &[&str], line: &str, want: [f64; 2]) {
+    let v = value(rows, line);
+    assert!((v[0] - want[0]).hypot(v[1] - want[1]) < 1e-6, "{rows:?} / {line}: {v:?}（正解 {want:?}）");
+}
+
+/// C は 0 → 1 + i の線分。∫ z̄ dz = 1（正則でないので、範囲と道筋が要る）
+#[test]
+fn one_segment_in_every_spelling() {
+    for rows in [
+        &["C(t)= @cases((1+i)t,0<=t<=1)"][..],
+        &["C(t)=(1+i)t", "0<=t<=1"],
+        &["C= ⦃(x,y,z)∣z=(1+i)t,0<=t<=1⦄"],
+        &["C= ⦃(x,y,z)∣z(t)=(1+i)t,0<=t<=1⦄"],
+        &["C= ⦃(1+i)t∣0<=t<=1⦄"],
+        &["C(t)=(t,t)", "0<=t<=1"],
+        &["C(t)= (@cases(t,0<=t<=1),@cases(t,0<=t<=1))"],
+    ] {
+        near(rows, "@intset(C; {d_z})(conj(z))", [1.0, 0.0]);
+        // 折れ線 0 → 1 → 1 + i では 1 + i（道筋で変わる）
+        near(rows, "@intset(C; {d_z})(z)", [0.0, 1.0]);
+    }
+    near(&["{gamma} (t)= @cases(2e^(it),0<=t<=pi)"], "@intset({gamma}; {d_z})(1/z)", [0.0, std::f64::consts::PI]);
+}
+
+#[test]
+fn real_curves() {
+    let want = (5f64.powf(1.5) - 1.0) / 12.0;
+    near(&["C(t)=(t,t^2)", "0<=t<=1"], "@intset((x,y),(x,y)∈C; {d_s})(x)", [want, 0.0]);
+    near(&["C(t)= (@cases(t,0<=t<=1),@cases(t^2,0<=t<=1))"], "@intset((x,y),(x,y)∈C; {d_s})(x)", [want, 0.0]);
+    near(&["C= ⦃(x,y,z)∣{vec_r} (t)=(t,t^2),0<=t<=1⦄"], "@intset((x,y),(x,y)∈C; {d_s})(x)", [want, 0.0]);
+}
+
+/// 範囲が無ければ、1 周して戻る経路だけ 0 ≤ t ≤ 2π。戻らない経路・別の文字の範囲は断る
+#[test]
+fn a_missing_range_is_asked_for() {
+    near(&["C(t)=2e^(it)"], "@intset(C; {d_z})(1/z)", [0.0, 2.0 * std::f64::consts::PI]);
+    for rows in [&["C(t)=(1+i)t"][..], &["C(t)=(1+i)t", "0<=s<=1"]] {
+        let e = sheet(rows).read("@intset(C; {d_z})(conj(z))").unwrap_err();
+        assert!(e.contains("範囲が決まっていません"), "{e}");
+    }
+}
+
+/// 範囲だけの行は、ほかの関数を変えない
+#[test]
+fn a_range_row_changes_only_paths() {
+    near(&["f(t)=t^2", "0<=t<=1"], "@int(x,0,3)(f(x))", [9.0, 0.0]);
+    near(&["C(t)=(1+i)t", "0<=t<=1"], "C(2)", [2.0, 2.0]);
+}

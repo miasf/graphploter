@@ -1,0 +1,130 @@
+//! 別の行で決めた経路の上の積分 $\int_C\bar z\,dz$・$\int_Cx\,ds$（$C(t)=(1+i)t,\ 0\le t\le1$）。経路を決める行の点の式と範囲を、
+//! 積分の行の `@intset(C; …)`・`@intset((x,y),(x,y)∈C; …)` に入れて、範囲を書いた形 `@intset(点,範囲; …)` に直す。
+//!
+//! 経路の行の書き方（どれも同じ経路）:
+//!
+//! - $C(t)=(1+i)t,\ 0\le t\le1$・$\gamma\colon[0,1]\to\mathbb C,\ \gamma(t)=\dots$（範囲つきの関数 `C(t)=@cases(式,範囲)`）
+//! - $C(t)=(1+i)t$ と、別の行の範囲 $0\le t\le1$（画面が一緒に渡す。`web/src/lib/views/quotientRows.ts`）
+//! - $C\colon z=(1+i)t,\ 0\le t\le1$・$C\colon\mathbf r(t)=(t,t^2),\ 0\le t\le1$
+//! - $C=\{(1+i)t\mid0\le t\le1\}$
+//!
+//! 範囲がどこにも無い $\gamma(t)=e^{it}$ は、今までどおり $0\le t\le2\pi$（`expand.rs` の `complex_path`）
+
+use super::{Read, Sheet};
+use crate::views::set_of_sets::{bare, braced, matching, name_of, split};
+
+/// `a<=t<=b` の形の範囲なら、動く文字
+fn range_letter(text: &str) -> Option<String> {
+    let parts: Vec<&str> = text.split("<=").flat_map(|p| p.split('<')).map(str::trim).collect();
+    let [lo, t, hi] = parts.as_slice() else { return None };
+    let t = name_of(t)?;
+    let plain = |e: &str| !e.is_empty() && !e.contains(['>', '=', '∈', '∣', ';']) && crate::parser::parse(e).is_ok_and(|e| !e.uses_var(&t));
+    (!matches!(t.as_str(), "x" | "y" | "z") && plain(lo) && plain(hi)).then(|| t.clone())
+}
+
+/// 範囲つきの値 `@cases(式,範囲)` の式と範囲。組なら成分ごとに同じ範囲
+fn ranged(body: &str) -> Option<(String, String)> {
+    let t = bare(body);
+    if let Some(r) = t.strip_prefix("@cases").filter(|r| matching(r) == Some(r.len() - 1)) {
+        let inner = &r[1..r.len() - 1];
+        let [value, range] = split(inner, |c| c == ',')[..] else { return None };
+        return (!inner.contains(';') && range_letter(range).is_some()).then(|| (value.to_string(), range.to_string()));
+    }
+    let inner = t.strip_prefix('(').filter(|_| matching(t) == Some(t.len() - 1)).map(|r| &r[..r.len() - 1])?;
+    let parts: Vec<(String, String)> = split(inner, |c| c == ',').into_iter().map(ranged).collect::<Option<_>>()?;
+    let range = parts.first()?.1.clone();
+    parts.iter().all(|p| p.1 == range).then(|| (format!("({})", parts.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(",")), range))
+}
+
+/// 組 `(a, b)` の成分
+fn components(point: &str) -> Option<Vec<&str>> {
+    let t = bare(point);
+    let parts = split(t.strip_prefix('(').filter(|_| matching(t) == Some(t.len() - 1)).map(|r| &r[..r.len() - 1])?, |c| c == ',');
+    (parts.len() > 1).then_some(parts)
+}
+
+/// `名前(t)` の形の左辺なら、名前と文字
+fn head(left: &str) -> Option<(String, String)> {
+    let left = left.trim();
+    let open = left.find('(')?;
+    (matching(&left[open..]) == Some(left.len() - open - 1)).then_some(())?;
+    Some((name_of(&left[..open])?, name_of(&left[open + 1..left.len() - 1])?))
+}
+
+/// 名前 `name` の経路の、点の式・範囲・範囲を別の行から取ったか
+fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
+    let same = |l: &str| name_of(l).as_deref() == Some(name);
+    for l in &sheet.lines {
+        let Some((left, right)) = l.split_once('=') else { continue };
+        if left.ends_with(['<', '>']) {
+            continue;
+        }
+        if let Some((_, t)) = head(left).filter(|h| h.0 == name) {
+            if let Some((point, range)) = ranged(right) {
+                return (range_letter(&range).as_deref() == Some(t.as_str())).then_some((point, range, false));
+            }
+            let range = sheet.lines.iter().find(|r| range_letter(r).as_deref() == Some(t.as_str()))?;
+            return Some((right.trim().to_string(), range.trim().to_string(), true));
+        }
+        let Some(inner) = same(left).then(|| braced(bare(right))).flatten() else { continue };
+        let [point, conds] = split(inner, |c| c == '∣')[..] else { continue };
+        let conds = split(conds, |c| c == ',');
+        // {(1+i)t | 0 ≤ t ≤ 1}
+        if let [range] = conds.as_slice() {
+            let t = range_letter(range)?;
+            let moves = crate::parser::parse(point).is_ok_and(|e| e.uses_var(&t));
+            return (moves && components(point).is_none()).then(|| (point.to_string(), range.to_string(), false));
+        }
+        // C: z = (1+i)t, 0 ≤ t ≤ 1 ・ C: r(t) = (t, t²), 0 ≤ t ≤ 1
+        let [rule, range] = conds[..] else { continue };
+        let (Some(t), Some((own, body))) = (range_letter(range), rule.split_once('=')) else { continue };
+        let own = head(own).filter(|h| h.1 == t).map(|h| h.0).or_else(|| name_of(own))?;
+        if matches!(own.as_str(), "z" | "r" | "vec_r") {
+            return Some((body.trim().to_string(), range.to_string(), false));
+        }
+    }
+    None
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains("@intset(") {
+        return Ok(None);
+    }
+    let mut out = String::new();
+    let mut rest = line;
+    let mut changed = false;
+    while let Some(k) = rest.find("@intset(") {
+        let open = k + "@intset".len();
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let Some(end) = matching(rest) else { break };
+        let parts = split(&rest[1..end], |c| c == ';');
+        let [over, marks @ ..] = parts.as_slice() else { break };
+        let places = split(over, |c| c == ',');
+        let complex = marks.iter().any(|m| m.contains("d_z}"));
+        let name = match places.as_slice() {
+            [n] => name_of(n),
+            [p, cond] => cond.split_once('∈').filter(|(l, _)| l.trim() == *p && matches!(*p, "(x,y)" | "(x,y,z)")).and_then(|(_, n)| name_of(n)),
+            _ => None,
+        };
+        let Some((point, range, apart)) = name.as_ref().and_then(|n| declared(n, sheet)) else { continue };
+        let tuple = components(&point).is_some();
+        // 複素積分の経路を実の組 (cos t, sin t) で書いた行は、x + iy に
+        let point = match (complex && places.len() == 1 && tuple, tuple) {
+            (true, _) => {
+                let Some([x, y]) = components(&point).as_deref().and_then(|v| <[&str; 2]>::try_from(v).ok()) else { continue };
+                format!("({x})+i*({y})")
+            }
+            (false, false) if places.len() == 2 => continue,
+            _ => point,
+        };
+        out.push_str(&format!("({point},{range}; {})", marks.join("; ")));
+        rest = &rest[end + 1..];
+        changed = true;
+        let shown = crate::expand::screen_name(name.as_deref().unwrap_or_default());
+        let pretty = range.replace("<=", " ≤ ").replace('<', " < ").replace("pi", "π");
+        notes.push(format!("経路 {shown} の範囲は {}{}", pretty.split_whitespace().collect::<Vec<_>>().join(" "), if apart { "（別の行の範囲）" } else { "" }));
+    }
+    out.push_str(rest);
+    Ok(changed.then_some(out))
+}

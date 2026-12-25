@@ -1,6 +1,6 @@
 // ほかの行の読み方を決める行（はり合わせ・商・商の上の写像）の見分け（文書 42 の ST7）と、違う類 [a]≠[b] の変換
 import { latexToSetText, latexToText } from './latex.ts'
-import { isCompanionRow, readsCompanions } from './views/quotientRows.ts'
+import { isCompanionRow, isRangeRow, readsCompanions, readsRanges } from './views/quotientRows.ts'
 
 const R = String.raw
 let failures = 0
@@ -39,6 +39,11 @@ for (const convert of [latexToText, latexToSetText]) {
     check(latex, isCompanionRow(convert(latex)), false)
 }
 check('変換できない行', isCompanionRow(null), false)
+
+// 経路の範囲だけの行（別の行の C(t)=(1+i)t の範囲。積分の行にだけ渡す）
+for (const latex of [R`0\le t\le1`, R`0\leq t<2\pi`, R`-\frac{\pi}{2}\le\theta\le\frac{\pi}{2}`, R`a\le s\le b`]) check(latex, isRangeRow(latexToText(latex)), true)
+for (const latex of [R`0\le x\le1`, R`0\le t`, R`x^2+y^2\le1`, R`0\le t\le1\le s`, R`y=t`, R`C(t)=e^{it},\ 0\le t\le1`, R`t\in[0,1]`]) check(latex, isRangeRow(latexToText(latex)), false)
+for (const [latex, want] of [[R`\int_C\bar z\,dz`, true], [R`\oint_{\gamma}\frac1z\,dz`, true], [R`C(2)`, false], [R`\operatorname{index}`, false]] as const) check(latex, readsRanges(latex), want)
 
 for (const [latex, want] of [
   [R`X/{\sim}`, true],
