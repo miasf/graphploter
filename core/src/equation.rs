@@ -1461,6 +1461,23 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     crate::limits_state::row::settle(source, params, row())
 }
 
+/// 負の番号の係数の行 `c_{-1} = 2`（ローラン級数の係数）: $c_1=2$ と同じスライダーの行
+fn negative_term_line(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if !source.contains("_(-") {
+        return None;
+    }
+    let chains = parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let ([Rel::Eq], [left, right]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
+    let name = crate::expand::negative_term(left)?;
+    let mut used = Vec::new();
+    right.collect_vars(&mut used);
+    if used.iter().any(|v| coord_index(v).is_some()) {
+        return None;
+    }
+    Some(crate::expand::number_value(right, params).and_then(|v| v.ok_or_else(|| format!("{} の値は、数にしてください", crate::expand::screen_name(&name)))).and_then(|v| param(&name, &v, params)))
+}
+
 /// 座標を使う初項の行 `z_0 = x + iy`（文書 3 の F0・D2）: escape・項から使われる初項の定義で、行そのものは描かない
 fn coordinate_start_line(source: &str) -> Option<Plot> {
     let (lhs, _) = source.split_once('=')?;
@@ -1523,6 +1540,9 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
+    }
+    if let Some(p) = negative_term_line(source, params) {
+        return p;
     }
     crate::views::matrix_language::begin(source);
     // 数の行列の等式・正定値の順序

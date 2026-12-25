@@ -60,6 +60,9 @@ export function engineNameOf(cmd: string, arg?: string): string | null {
 /** 添字の付いた名前の添字の LaTeX と表示（数字・大文字 1 字・ギリシャ文字・infty。文書 21 の RD3） */
 function subscript(s: string): { latex: string; text: string } | null {
   if (/^\d+$/.test(s)) return { latex: s, text: s.replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]) }
+  // 負の番号 c_{-1}（計算エンジンの名前は c_neg1）
+  const minus = /^neg(\d+)$/.exec(s)
+  if (minus) return { latex: `-${minus[1]}`, text: `₋${minus[1].replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])}` }
   if (/^[A-Za-z]$/.test(s)) return { latex: s, text: `_${s}` }
   if (s === 'infty') return { latex: '\\infty', text: '_∞' }
   const g = s === 'delta' ? 'δ' : s === 'zeta' ? 'ζ' : (GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s])

@@ -2,7 +2,7 @@
 // 合うかどうかの文は計算エンジンが作る（core/src/expand.rs の note_fixed_term）。ここは、いつ計算し直すかだけ
 
 /** 項の名前 a5 の数列の名前 a（番号が無ければ空） */
-export const termOf = (param: string): string => /^(\{?[A-Za-z]\w*?\}?)_?\d+$/.exec(param)?.[1] ?? ''
+export const termOf = (param: string): string => /^(\{?[A-Za-z]\w*?\}?)(?:_neg|_)?\d+$/.exec(param)?.[1] ?? ''
 
 /** 数列の式の行（番号に文字の入った左辺）: 名前 → 行の文をつないだもの */
 export function sequenceRules(rows: (string | null)[]): Record<string, string> {

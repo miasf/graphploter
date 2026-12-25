@@ -935,10 +935,10 @@ impl<'a> Converter<'a> {
                 return self.term(&made.map_err(Stop::NotFound)?);
             }
             // 番号の付いた名前を 1 つずつ決めた並び M_1, M_2 の M_j（文書 37 の LN1）
-            Expr::Index { name, index } if self.defs.get(name).is_none() && ["0", "1", "2"].iter().any(|k| self.defs.get(&format!("{name}{k}")).is_some()) => {
+            Expr::Index { name, index } if self.defs.get(name).is_none() && (["0", "1", "2"].iter().any(|k| self.defs.get(&format!("{name}{k}")).is_some()) || crate::expand::has_numbered(name, self.params)) => {
                 let k = self.term(index)?.as_rat().and_then(num::as_int).ok_or_else(|| Stop::NotFound(format!("{name} の番号が整数に決まりません")))?;
-                let one = format!("{name}{k}");
-                if self.defs.get(&one).is_none() {
+                let one = i64::try_from(&k).map_or_else(|_| format!("{name}{k}"), |k| crate::expand::term_name(name, k));
+                if self.defs.get(&one).is_none() && !self.is_slider(&one) {
                     return Err(Stop::NotFound(format!("{name}_{k} を決めた行がありません")));
                 }
                 self.term(&Expr::Var(one))?

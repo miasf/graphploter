@@ -396,6 +396,10 @@ pub(crate) fn pretty_name(name: &str) -> String {
     let n = ["cal_", "scr_", "frak_", "bb_", "vec_", "bm_", "hat_", "bar_", "tilde_"].iter().fold(n.to_string(), |acc, p| acc.strip_prefix(p).map_or(acc.clone(), str::to_string));
     // 添字の ∞
     let n = n.strip_suffix("_infty").map_or(n.clone(), |h| format!("{h}_∞"));
+    // 負の番号 c_neg1 → c_{-1}
+    if let Some((h, k)) = n.split_once(super::NEGATIVE).filter(|(_, k)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())) {
+        return format!("{h}_{{-{k}}}");
+    }
     // 末尾の数字の添字 I1 → I_1
     let digits = n.len() - n.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     if digits > 0 && digits < n.len() && !n.contains('_') {

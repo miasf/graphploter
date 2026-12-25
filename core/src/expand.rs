@@ -1336,6 +1336,33 @@ pub(crate) fn condition_formula(c: &Expr) -> Result<crate::parser::Formula, Stri
 /// 論理式の条件を「かつ」のかたまりに分けた後の、場合の数の目安（`logic::MAX_CLAUSES` と同じ）
 const MAX_CASE_PIECES: usize = crate::logic::MAX_CLAUSES;
 
+/// 負の番号の付いた名前 $c_{-1}$ の、名前と番号の間（スライダーの名前 `c_neg1`。画面の `names.ts` と同じ）
+const NEGATIVE: &str = "_neg";
+
+/// 番号の付いた名前（$c_3$ は `c3`、$c_{-1}$ は `c_neg1`）
+pub(crate) fn term_name(name: &str, k: i64) -> String {
+    if k < 0 { format!("{name}{NEGATIVE}{}", k.unsigned_abs()) } else { format!("{name}{k}") }
+}
+
+/// 番号の付いたスライダー c_0・c_{-1} があるか
+pub(crate) fn has_numbered(name: &str, params: &Params) -> bool {
+    params.keys().any(|n| n.strip_prefix(name).is_some_and(|r| !r.is_empty() && r.trim_start_matches(NEGATIVE).bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// 左辺が負の番号の付いた名前 $c_{-1}$ なら、そのスライダーの名前
+pub(crate) fn negative_term(e: &Expr) -> Option<String> {
+    let Expr::Index { name, index } = e else { return None };
+    let k = match &**index {
+        Expr::Num(k) => *k,
+        Expr::Neg(a) => match **a {
+            Expr::Num(k) => -k,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    (k < 0.0 && k.fract() == 0.0 && k > -1e6 && definable(name)).then(|| term_name(name, k as i64))
+}
+
 fn initial_index(name: &str, param: &str) -> Option<i64> {
     let suffix = param.strip_prefix(name)?;
     let k: i64 = suffix.parse().ok()?;
@@ -4426,7 +4453,8 @@ impl<'a> Expander<'a> {
                     }
                 }
                 // 番号の付いた名前を 1 つずつ決めた並び M_1 = …, M_2 = … の M_j（文書 37 の LN1）
-                None if self.undefined_name(name) && self.numbered(name, index)?.is_some() => match self.numbered(name, index)? {
+                // 数の係数 c_{-1} = 2・c_0 = 1（スライダー）も。番号の無い c のスライダーが別にあってもよい
+                None if (self.undefined_name(name) || self.params.contains_key(name)) && self.numbered(name, index)?.is_some() => match self.numbered(name, index)? {
                     Some(one) => return self.val(&Expr::Var(one)),
                     None => return Err("内部エラー: 番号の付いた名前".into()),
                 },
@@ -4446,11 +4474,15 @@ impl<'a> Expander<'a> {
 
     /// 番号 `index` の付いた名前 `M2` を、行 `M_2=…` で決めてあれば、その名前。番号が決まらない・決めていない番号なら None
     fn numbered(&mut self, name: &str, index: &Expr) -> Result<Option<String>, String> {
-        if self.defs.get(&format!("{name}1")).is_none() && self.defs.get(&format!("{name}0")).is_none() && self.defs.get(&format!("{name}2")).is_none() {
+        if self.defs.get(&format!("{name}1")).is_none() && self.defs.get(&format!("{name}0")).is_none() && self.defs.get(&format!("{name}2")).is_none() && !has_numbered(name, self.params) {
             return Ok(None);
         }
         let k = self.integer(index, &format!("{name} の番号"))?;
-        let one = format!("{name}{k}");
+        let one = term_name(name, k);
+        if self.params.contains_key(&one) {
+            note_param(&one);
+            return Ok(Some(one));
+        }
         if self.defs.get(&one).is_none() {
             return Err(format!("{name}_{k} を決めた行がありません（{name}_{k} = … の行を足してください）"));
         }
@@ -4632,8 +4664,8 @@ impl<'a> Expander<'a> {
 
     fn term_value(&mut self, name: &str, k: i64) -> Result<Expr, String> {
         note_used(name);
-        let param = format!("{name}{k}");
-        if k >= 0 && self.params.contains_key(&param) {
+        let param = term_name(name, k);
+        if self.params.contains_key(&param) {
             note_param(&param);
             return Ok(Expr::Var(param));
         }
