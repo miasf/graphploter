@@ -242,6 +242,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動・道に沿った積分）',
     variants: [
       { label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布）' },
+      { label: 'dWₜdBₜ=ρdt', insert: 'dW_t\\,dB_t=0.5\\,dt', ja: '相関のある 2 つのブラウン運動 W_t・B_t（同じ時刻の増えの相関が 0.5。−1〜1 の数かスライダーに）' },
+      { label: 'N∼PP(λ)', insert: 'N\\sim\\operatorname{PP}\\left(2\\right)', ja: 'ポアソン過程: 1 ずつ跳ぶ階段（率 2。間の長さは指数分布）。ほかの行で N_t・N_3' },
       { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
       { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
       { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
@@ -1149,6 +1151,11 @@ export function viewDefinitionName(source: string): string | null {
   }
   // ブラウン運動の宣言 W_t ∼ Brown・W, B ∼ Brown（文書 41 の CG5。core/src/views/sde.rs の wieners）
   if (right !== undefined && more.length === 0 && /^\{?(?:Brown|Brownian|Wiener|BM)\}?$/.test(right.trim())) {
+    const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
+    return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
+  }
+  // ポアソン過程 N ∼ PP(λ)（core/src/views/arrivals.rs）
+  if (right !== undefined && more.length === 0 && /^\{(?:PP|PoissonProcess)\}\s*\(.*\)$/.test(right.trim())) {
     const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
     return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }

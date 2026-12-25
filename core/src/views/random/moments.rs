@@ -74,9 +74,14 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
     if cond.is_none() {
         use crate::views::stochastic::{known, What};
         if let Some(r) = known(if what == Statistic::Var { What::Var } else { What::Mean }, &[e], params) {
-            return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+            if r.is_ok() || increments::split(&[e.clone()], params).is_none() {
+                return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+            }
         }
     }
+    // 過程の決まった時刻の値は、独立な増えの和に（文書 36 の RG9）
+    let own = increments::split(&std::iter::once(e).chain(cond).cloned().collect::<Vec<_>>(), params);
+    let (e, cond) = own.as_ref().map_or((e, cond), |o| (&o[0], o.get(1)));
     let mut t = Terms::new(cond, params);
     let chance = if cond.is_some() {
         match t.chance() {
@@ -171,6 +176,10 @@ fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -
         return Err(if missing { format!("この乱数の{name}はありません（裾が重く、大きさ × 密度の積分が収束しません）") } else { format!("この乱数の{name}は有限になりません（裾が重すぎます）") });
     }
     let mut exact = exact.map(|e| (e, How::Sum));
+    // 時刻に座標の入った過程の値の 1 次式（文書 36 の RG9）
+    if exact.is_none() && cond.is_none() && !free_vars(&e, x.params).is_empty() {
+        exact = if spread { increments::covariance(&e, &e, x.params) } else { increments::mean(&e, x.params) }.map(|e| (e, How::Sum));
+    }
     // 端に座標の入った条件（E[Z ∣ Z > x]）は、切り取った積率の式（文書 36 の RG9）
     if let Some(c) = cond.filter(|c| exact.is_none() && !free_vars(c, x.params).is_empty()) {
         exact = truncated::conditional(&e, c, spread, x.params).map(|e| (e, How::Sum));
@@ -300,6 +309,9 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
         if !parts.iter().any(random) {
             return Ok(Val::S(num(0.0)));
         }
+    } else {
+        // 時刻に座標の入った過程の値の 1 次式（文書 36 の RG9）
+        exact = increments::symbolic(if what == Statistic::Cov { "cov" } else { "corr" }, &parts, x.params).map(|e| (e, How::Sum));
     }
     summarize(x, parts, what, exact)
 }
@@ -307,8 +319,12 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
 /// 2 つの量の共分散を、分布の式か、和・積分で
 fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
     if let Some(r) = crate::views::stochastic::known(crate::views::stochastic::What::Cov, &[a, b], params) {
-        return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+        if r.is_ok() || increments::split(&[a.clone(), b.clone()], params).is_none() {
+            return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+        }
     }
+    let own = increments::split(&[a.clone(), b.clone()], params);
+    let (a, b) = own.as_ref().map_or((a, b), |o| (&o[0], &o[1]));
     if let (Some((_, p)), Some((_, q))) = (parts_of(a, params), parts_of(b, params)) {
         // 共通の乱数の分だけ。共通の乱数が無くても、平均の無い量があれば決まらない
         let known = |l: &[(Expr, f64)]| l.iter().all(|t| moments(&t.0).is_some_and(|(m, _)| matches!(m, Expr::Num(v) if v.is_finite())));

@@ -104,6 +104,7 @@ pub mod random;
 pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
+pub mod arrivals;
 pub mod sde;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
@@ -314,6 +315,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("family", family::row),
     ("grid", grid::row),
     // 確率微分方程式と、その過程だけの式（文書 36 の RG1）
+    // ポアソン過程（文書 36 の RG9）。⚙ は確率微分方程式と同じ
+    ("sde", arrivals::row),
     ("sde", sde::row),
     ("evolve", evolve::row),
     ("states", states::row),
@@ -365,6 +368,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("quotient", quotient::claim),
     ("lines", lines::claim),
     // 乱数から作った量 Y = X_1² が見るので、乱数より先に
+    ("sde", arrivals::claim),
     ("sde", sde::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),

@@ -38,6 +38,7 @@ mod expect;
 mod inequality;
 mod limits;
 pub(super) mod laws;
+pub(super) mod increments;
 mod moments;
 mod pairs;
 mod truncated;
@@ -84,6 +85,8 @@ pub(super) enum Table {
     Walks(Walks),
     /// 確率微分方程式の道（文書 36 の RG1）
     Paths(super::sde::Paths),
+    /// ポアソン過程の到着の時刻（文書 36 の RG9）
+    Arrivals(super::arrivals::Arrivals),
     /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
     Levels(super::bands::Pointwise),
 }
@@ -208,6 +211,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
         super::bands::POINT => super::bands::level_at(v[1] as u64, &v[2..]),
         laws::SHARE_OF => laws::share_at(&v[1..]),
         super::sde::PATH => super::sde::path_at(&v[1..]),
+        super::arrivals::JUMP => super::arrivals::count_at(&v[1..]),
         super::spread::LEVEL | super::spread::SLOPE => super::spread::level_at(&v[1..], kind == super::spread::SLOPE),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
@@ -537,7 +541,7 @@ fn held(c: &Claim) -> Option<&Held> {
 
 /// 名前（`X`・`X1`）を決めた乱数の行
 fn random_claim(claims: &super::Claims, name: &str) -> bool {
-    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some() || super::sde::is_process(c));
+    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some() || super::sde::is_process(c) || super::arrivals::is_counting(c));
     of(name) || crate::expand::split_subscript(name).is_some_and(|(h, _)| of(h))
 }
 
@@ -674,8 +678,16 @@ pub(super) fn named_in(e: &Expr) -> bool {
     vars.iter().any(|v| random_claim(&defs.views, v))
 }
 
+/// `name` を決めた行の絵を描く間だけ `f` を行う（種は、行そのものの ⚙ から）
+pub(super) fn owned_by<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let before = OWN.with(|o| o.borrow_mut().replace(name.into()));
+    let out = f();
+    OWN.with(|o| *o.borrow_mut() = before);
+    out
+}
+
 /// 種（0 以上の整数にする）
-fn seed_of(name: &str) -> f64 {
+pub(super) fn seed_of(name: &str) -> f64 {
     let settings = super::settings();
     let own = OWN.with(|o| o.borrow().as_deref() == Some(name));
     let seed = if own { settings.number("seed", 1.0) } else { settings.of(name).number("seed", 1.0) };
@@ -990,19 +1002,23 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if !parts.iter().any(random) {
         return Err("P(…) の中に乱数がありません（X ∼ N(0, 1) のような行を足して、その文字を使ってください）".into());
     }
-    if parts.len() == 2 {
-        parts[0] = mul(parts[0].clone(), parts[1].clone());
+    // 過程の決まった時刻の値は、独立な増えの和にしてから求める（文書 36 の RG9）
+    let mut own = increments::split(&parts, x.params);
+    let first = own.as_ref().unwrap_or(&parts)[0].clone();
+    for p in std::iter::once(&mut parts).chain(own.as_mut()).filter(|p| p.len() == 2) {
+        p[0] = mul(p[0].clone(), p[1].clone());
     }
+    let own = own.unwrap_or_else(|| parts.clone());
     let exact = match what {
         Statistic::Ratio => {
-            let whole = events_of(&parts[1]);
-            let both = events_of(&inner(x, &events)?[0]).zip(whole.clone()).map(|(mut a, b)| {
+            let whole = events_of(&own[1]);
+            let both = events_of(&first).zip(whole.clone()).map(|(mut a, b)| {
                 a.extend(b);
                 a
             });
             both.zip(whole).and_then(|(a, b)| Some(div(exact_prob(&a, x.params)?, exact_prob(&b, x.params)?)))
         }
-        _ => events_of(&parts[0]).and_then(|m| exact_prob(&m, x.params)),
+        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params)),
     };
     // 乱数の部分と座標の部分が足し算で分かれる条件 1 つ（P(Y > x)）は、標本を並べ替えて一度に引く
     let ranked = if what == Statistic::Mean && exact.is_none() { rank_curve(&parts[0], x.params)? } else { None };
@@ -1014,11 +1030,11 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
     // 離散の乱数だけの条件（サイコロ 2 つの和など）は、値の組の和
     let fixed = parts.iter().all(|p| free_vars(p, x.params).is_empty());
-    if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&parts, x.params)) {
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
     // 続いた値の乱数 2 つの条件は、2 重積分（文書 36 の RG9）
-    if let (true, Some(v)) = (exact.is_none() && fixed, moments::double(&parts, x.params)) {
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::double(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Integral)));
     }
     summarize(x, parts, what, exact.map(|e| (e, How::Sum)))

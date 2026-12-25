@@ -59,6 +59,10 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
     if path.is_some() {
         return path;
     }
+    // 過程の決まった時刻の値は、独立な増えの和に（文書 36 の RG9）
+    if let Some(own) = increments::split(parts, params) {
+        return form(what, &own, params);
+    }
     let square = |e: &Expr| bin(BinOp::Pow, e.clone(), num(2.0));
     match (what, parts) {
         (Statistic::Mean, [g]) => mean(g, None, params),

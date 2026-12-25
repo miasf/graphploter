@@ -33,6 +33,7 @@ use crate::functions::Func;
 use crate::parser::Expr;
 use crate::scene::{Act, Action, Scene};
 
+pub(super) mod correlated;
 mod differentials;
 mod form;
 mod limits;
@@ -80,6 +81,14 @@ pub(super) fn is_differential(l: &str) -> bool {
 
 /// 式の一覧の行 `src` と、これから読む行 `rows` の書き方をそろえる。過程が 1 つも無ければ `None`
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    // 相関のあるブラウン運動は、独立なものの式に直してから（文書 36 の RG9）
+    if let Some(src) = correlated::open(src, rows, params) {
+        return Some(opened_paths(&src, rows, params).unwrap_or(src));
+    }
+    opened_paths(src, rows, params)
+}
+
+fn opened_paths(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     let own: Vec<String> = rows.to_vec();
     let lines: Vec<&str> = src.lines().chain(own.iter().map(String::as_str)).map(str::trim).filter(|l| !l.is_empty()).collect();
     if !lines.iter().any(|l| maybe(l)) {
@@ -458,6 +467,7 @@ fn on_path(e: &Expr, k: u64, params: &Params) -> Option<f64> {
 fn parsed(row: &Row, text: &str, notes: &mut Vec<String>) -> Result<Expr, String> {
     let defs = current_defs();
     let text = random::spoken(text, row.source, row.params).unwrap_or_else(|| text.to_string());
+    let text = sde::made(&text, &defs.views.lines());
     let e = crate::parser::parse_with(&text, &crate::expand::names()).map_err(|e| e.to_string())?;
     drop(defs);
     limits::opened(&e, row.params, notes)
@@ -483,7 +493,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     let defs = current_defs();
     let mine = written(text);
-    if text.contains(['∼', '⇔', '<', '>', '≤', '≥', '∈']) || !defs.views.iter().any(sde::is_process) || defs.views.iter().any(|c| c.line.trim() == text && sde::is_process(c)) {
+    if text.contains(['∼', '⇔', '<', '>', '≤', '≥', '∈']) || !defs.views.iter().any(|c| sde::is_process(c) || super::arrivals::is_counting(c)) || defs.views.iter().any(|c| c.line.trim() == text && sde::is_process(c)) {
         return Ok(Shaped::No);
     }
     if let Some(s) = differentials::row(row)? {
@@ -573,7 +583,7 @@ fn resolved(e: &Expr, params: &Params) -> Option<Expr> {
         let Expr::Op { op, args } = n else { return None };
         let centred = match (op.as_str(), args.len()) {
             ("mean", 1) => false,
-            ("var", 1) | ("cov", 2) => true,
+            ("var", 1) | ("cov" | "corr", 2) => true,
             _ => return None,
         };
         let open: Option<Vec<Expr>> = args.iter().map(|a| opened(a, params).ok()).collect();
@@ -581,7 +591,16 @@ fn resolved(e: &Expr, params: &Params) -> Option<Expr> {
             failed.set(true);
             return None;
         };
-        if open.iter().all(|e| form::nodes(e).is_empty()) {
+        let jumps = open.iter().any(super::arrivals::has_jumps);
+        if !jumps && open.iter().all(|e| form::nodes(e).is_empty()) {
+            return None;
+        }
+        // ポアソン過程・相関・2 つ以上のブラウン運動の 1 次式は、重ならない時間の増えの分散から（文書 36 の RG9）
+        if let Some(e) = random::increments::symbolic(op, &open, params) {
+            return Some(e);
+        }
+        if jumps || op == "corr" {
+            failed.set(true);
             return None;
         }
         let mut refs: Vec<&Expr> = open.iter().collect();
@@ -610,7 +629,7 @@ fn equality(row: &Row, sides: [&str; 2], mine: bool, mut notes: Vec<String>) -> 
             Err(_) => return Ok(Shaped::No),
         };
         random::walk(&e, &mut |n| {
-            averaged |= matches!(n, Expr::Op { op, .. } if matches!(op.as_str(), "mean" | "var" | "cov"));
+            averaged |= matches!(n, Expr::Op { op, .. } if matches!(op.as_str(), "mean" | "var" | "cov" | "corr"));
             averaged
         });
         // 記号で求められない平均は、値を並べる今までの行（`random::equality`）へ
