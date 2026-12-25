@@ -6,12 +6,17 @@ import type { SceneErrors, SceneErrorCurve } from './scene'
 /** この機能を使っている行か（⚙ を入れた後は、行の形によらず ⚙ を出す: 消せるように） */
 export const ERR_ON = 'err'
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param'> & { view?: PlotItem['view'] }
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param'> & { view?: PlotItem['view']; scene?: PlotItem['scene'] }
 
 /** 積分の近似の決まりを選べる行か（定積分・リーマン和） */
 export function hasRules(item: Pick<Row, 'latex' | 'kind'>): boolean {
   return /^\s*(?:[^=]*=)?\s*\\int(?![a-z])/.test(item.latex) || /^(?:リーマン和|上の和|下の和)/.test(item.kind ?? '')
 }
+
+/** 乱数の図を描く機能（⚙ の誤差の図は、近づく先の決まった値だけが相手） */
+const RANDOM_SCENES = new Set(['random', 'stochastic', 'sde'])
+/** 近づく先の無い行の種類の文: 真か偽かの文・標本で描いた値や曲線・確率積分の道・無い極限 */
+const NOT_APPROACHING = /^(?:成り立|真|偽|ほとんど|極限なし|決められません)|標本 [\d,]|標本で|積分の道（/
 
 /**
  * 「誤差の図」の ⚙ を出す行か: 数列・極限・無限和・定積分・リーマン和・歩み、番号か刻みの文字の入った値の式と、分数の形の 1 変数の関数
@@ -22,13 +27,15 @@ export function isApproximation(item: Row): boolean {
   if (item.view?.[ERR_ON] === true) return true
   if (item.error) return false
   const kind = item.kind ?? ''
+  // 文の行・乱数の行（曲線 y = Xx の分数・∫₀ᵗ W dW の ∫ を、近似の式と見ていた）
+  if (NOT_APPROACHING.test(kind) || RANDOM_SCENES.has(item.scene?.feature ?? '')) return false
   const latex = item.latex.replace(/\\left|\\right(?![a-z])/g, '')
   if (/（数列の点|^(?:リーマン和|上の和|下の和|極限)(?![^（]*集合)|^(?:反復|ニュートン法|勾配降下|慣性つき|座標ごと)の歩み/.test(kind)) return true
   // 定義の行は右辺
   const body = latex.replace(/^\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?(?:\([^()]*\))?\s*=/, '')
   if (/^積分の値/.test(kind) || /^\s*\\int(?![a-z])_/.test(body)) return /^\s*\\int(?![a-z])/.test(body)
-  // 番号・刻みの文字（\sin などの命令の字は数えない）
-  const letters = body.replace(/\\operatorname\{[A-Za-z]+\}|\\(?!delta|varepsilon|epsilon)[a-zA-Z]+/g, ' ')
+  // 番号・刻みの文字（\sin などの命令の字と、\mathbb{N} の N は数えない）
+  const letters = body.replace(/\\math(?:bb|cal|frak|scr)\s*(?:\{[^{}]*\}|[A-Za-z])/g, ' ').replace(/\\operatorname\{[A-Za-z]+\}|\\(?!delta|varepsilon|epsilon)[a-zA-Z]+/g, ' ')
   // 値だけの行。3D では「z = f(x, y)」（高さが値の平面）。A = 式 と名前を付けた行は、値がスライダーになるので出せない
   const value = /^z = 定数/.test(kind) || (/^z = f\(x, y\)/.test(kind) && !/[xyz=]/.test(letters.replace(/_\{[^{}]*\}/g, '')))
   if (value) return /[nNmMhd]|\\(?:delta|varepsilon|epsilon)/.test(letters) || /\\sum|\\prod/.test(body)

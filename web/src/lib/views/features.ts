@@ -84,7 +84,7 @@ function isDataRow(item: Row): boolean {
   if (item.scene?.feature === 'random') return false
   const kind = item.kind ?? ''
   // 数 2 つのスライダーの点 (A, B) は、並びの組ではない
-  return /数の並び（/.test(kind) || isSequenceRow(item) || (isDataLatex(item.latex) && !/^点(?!.*×)/.test(kind))
+  return /数の並び（/.test(kind) || isSequenceRow(item) || (isDataLatex(item.latex) && !/^点(?!.*×)|^極限/.test(kind))
 }
 
 /** 平面の集合の行か（支持線・極集合・分ける直線の ⚙ を出す。文書 30 の DF10）: 不等式の領域・点の並びの凸包と、もう ⚙ を入れた行 */
