@@ -164,6 +164,7 @@ pub(crate) mod terms;
 pub(crate) mod time_frequency;
 pub(crate) mod topology;
 pub mod transport;
+pub(crate) mod unbounded;
 // ブール代数とその拡張（文書 32 の BA0 が先に全部の行を足した。中身は各ステップの担当が書く）
 pub mod algebra;
 pub mod cube;
@@ -291,6 +292,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("finite_topology", finite_topology::shape),
     // 写像の宣言 f:X→Y と合成 g∘f（文書 42 の ST3）。代数の準同型の行は、もう `algebra::rewrite` が番号に替えている
     ("mappings", mappings::row),
+    // 無限の側: 段の共通部分・p 進・直積・濃度・順序数・逆極限（文書 42 の ST9）
+    ("unbounded", unbounded::row),
     // 添字の付いた集合の族の文 i≠j⇒A_i∩A_j=∅（文書 42 の ST2）
     ("pairwise", pairwise::row),
     // ブール代数とその拡張（文書 32）
@@ -484,6 +487,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
+    // p 進の絶対値と付値（文書 42 の ST9）
+    ("padicabs", unbounded::padic::norm),
+    ("valuation", unbounded::padic::count),
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
@@ -1011,7 +1017,7 @@ impl Claims {
 fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
     // m_A(B) = O は、最小多項式に行列を入れた等式（文書 37 の LN4）
     // d(W_t³) = 3W_t² dW_t + … は、関数 d の定義でなく、微分の等式（文書 41 の CG5）
-    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) {
+    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) || unbounded::owns(line, known.params, known.lines) {
         return None;
     }
     CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))

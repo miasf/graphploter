@@ -105,6 +105,7 @@ import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 import { SAMPLES as LINEAR_REST } from './linearRest.ts'
 import { SAMPLES as MAPPINGS } from './mappings.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
+import { SAMPLES as UNBOUNDED } from './unbounded.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -116,6 +117,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   MAPPINGS,
   // 文字の元の写像・Log・直交する部分空間（文書 42 の ST1・ST10）
   SHORTHAND,
+  // 無限の側（文書 42 の ST9）
+  UNBOUNDED,
   // 定義の棚（文書 31 の LF8）
   DEFINITIONS,
   // 行列式の定理（文書 35 の DT2）

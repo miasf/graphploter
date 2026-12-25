@@ -20,13 +20,14 @@ import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
+import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -882,6 +883,8 @@ export const PLACEMENT: readonly Placement[] = [
         '縁が残るのは、どちらから近づいたときか — 左の円板は大きいほうから、右の円板は小さいほうから、同じ大きさへ（s を 0 に近づける）。左の極限（赤）は縁まで入り、右の極限（緑）は縁が抜けて破線になる（s を ▶）',
         '上下にゆれ続ける端 — 区間 [0, 2 + sin n] の右の端（青が k 番目）は、1 と 3 の間を埋めつくすように動き、同じ所へは戻らない。何度でも届くのは 3 の手前まで（オレンジ。3 は入らない）、いつも入っているのは 1 まで（緑。1 は入る）。k を ▶',
       ] },
+      // 段で決めた集合の所属・p 進の木・積の位相と箱の位相・順序数（文書 42 の ST9）
+      { old: '集合の書き方', file: 'unbounded' },
     ],
   },
   // ---- 代数と数論 ----

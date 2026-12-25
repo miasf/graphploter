@@ -23,6 +23,7 @@ use crate::expand::Defs;
 use crate::parser::{Expr, Formula, SetE, Tok, Token};
 use crate::scene::{Act, Action, Scene};
 
+pub(crate) mod limit;
 mod picture;
 
 /// 1 つの段の、区間・多角形の数の限り。これより多い段は、記憶に入らないので計算しない（区間 1 つが 500 バイト、多角形はその数倍）
@@ -37,7 +38,7 @@ const PAUSED: &str = "計算の途中です";
 
 /// 段の行 `C_(n+s)=右辺`
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Recursion {
+pub(crate) struct Recursion {
     name: String,
     /// 番号の文字
     letter: String,
@@ -113,7 +114,7 @@ fn surely(text: &str) -> bool {
 }
 
 /// 行が集合の漸化式の段の行か。`lines` は式の一覧の行の全部（初めの段を見る）
-pub(super) fn of(line: &str, lines: &[&str]) -> Option<Recursion> {
+pub(crate) fn of(line: &str, lines: &[&str]) -> Option<Recursion> {
     let (left, right) = line.split_once('=')?;
     let right = right.trim();
     if !left.contains("_(") || !right.contains("_(") || super::lines::related(right) {
@@ -143,7 +144,7 @@ pub(super) fn of(line: &str, lines: &[&str]) -> Option<Recursion> {
 }
 
 impl Recursion {
-    pub(super) fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
@@ -734,6 +735,10 @@ pub(super) fn length(s: &SetE) -> Option<Num> {
     if !super::families::any_recursion() {
         return None;
     }
+    // 段の終わりの無い ⋂ は、段の写像から（文書 42 の ST9）
+    if let Some(n) = limit::size_of(s) {
+        return Some(n);
+    }
     let s = match s {
         SetE::Builder { point: Expr::Var(v), cond } => match &**cond {
             Formula::In(Expr::Var(w), s) if v == w => s,
@@ -746,6 +751,16 @@ pub(super) fn length(s: &SetE) -> Option<Num> {
         let l = m.levels.values().find(|l| matches!(l.pieces, Pieces::Line(_)) && l.set == *s)?;
         total(&l.pieces)
     })
+}
+
+/// 漸化式で決めた段が、式の一覧にあるか
+pub(super) fn in_use() -> bool {
+    super::families::any_recursion()
+}
+
+/// 終わりの無い ⋂・⋃ だけの行の図（`unbounded/stages.rs` から）
+pub(super) fn endless_row(row: &Row) -> Result<Shaped, String> {
+    picture::row(row)
 }
 
 /// 区間の長さの合計（有界で、端がどれも有理数のとき）

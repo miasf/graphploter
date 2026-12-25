@@ -329,6 +329,8 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     let (lettered, mut used) = letters::open(src, rows, params);
     // 部分集合の大きさを返す定義 d(A,B)=|A△B| を、部分集合を動く文の中へ（文書 32 の BA12）
     used.extend(crate::value_logic::heads::counting(src, rows));
+    // 付値 v_p(x)（文書 42 の ST9）。v_3(xy)=v_3(x)+v_3(y) を、性質で決める写像と読まないうちに
+    let lettered = crate::textbook::padic::names(lettered.as_deref().unwrap_or(src), rows, params).or(lettered);
     let from = lettered.as_deref().unwrap_or(src);
     // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
     let axioms = crate::axioms::open(from, rows, params)?;

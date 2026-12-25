@@ -40,6 +40,8 @@ export const VIEW_FEATURES = [
   'mappings', 'pairwise',
   // 有限の位相（文書 42 の ST6）
   'finite_topology',
+  // 段の共通部分・p 進・直積・濃度・順序数・逆極限（文書 42 の ST9）
+  'unbounded',
   // 外積の図（文書 40 の EA5）
   'exterior',
   // 置換と行列式の項（文書 35 の DT1）

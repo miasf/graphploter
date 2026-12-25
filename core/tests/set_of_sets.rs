@@ -137,7 +137,8 @@ fn infinite_members_and_bases() {
         ("{cal_P}(U)⊆{cal_P}(A)", false),
         ("∅∈{cal_P}(U)", true),
     ]);
-    assert!(error(&NEW, "abs({cal_P}(U))").contains("無限個"));
+    // 無限集合の冪集合の個数は、濃度（文書 42 の ST9。前は「無限個」の誤り）
+    assert!(kind(&NEW, "abs({cal_P}(U))").contains("2^𝔠"));
 }
 
 // ---------------------------------------------------------------------------

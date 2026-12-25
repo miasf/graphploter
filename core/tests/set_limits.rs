@@ -248,9 +248,9 @@ fn an_endless_intersection_of_stages() {
             assert!(kind.contains("まで調べた図"), "{kind}");
         }
         s.member("@bigcap(n; 1<=n<=∞) C_(n)", &[] as &[f64], &[0.5, 2.0]);
-        // どの段にも入る点は、段を並べるだけでは決まらない
+        // どの段にも入る点は、逆の写像をたどるとくり返しになる（文書 42 の ST9。前は「決められません」）
         let kind = s.read("1/4∈@bigcap(n; 1<=n<=∞) C_(n)").unwrap();
-        assert!(kind.contains("決められません") && kind.contains("までは入っています"), "{kind}");
+        assert!(kind.contains("（真）") && kind.contains("1/4 → 3/4 → 1/4"), "{kind}");
         s.member("@bigcup(n; 1<=n<=∞) C_(n)", &["1/3"], &[] as &[&str]);
         // 縮まない列の ⋃ は、決まらないと言う
         assert!(s.read("@bigcup(n; 1<=n<=∞) C_(n)").is_err());
