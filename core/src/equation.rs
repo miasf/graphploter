@@ -2395,7 +2395,13 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
     let n = m.rows;
     let mut parts: Vec<String> = Vec::new();
     let mut vectors: Vec<Vec<f64>> = Vec::new();
+    if n > crate::linalg::ROOTS && (0..n * n).any(|k| m.at(k / n, k % n).abs() >= 9_007_199_254_740_992.0) {
+        return Err(format!("成分の桁が多く、{n}×{n} の行列の固有値が小数の計算では決まりません"));
+    }
     let all = m.eigenvalues();
+    if all.is_empty() && n > crate::linalg::ROOTS {
+        return Err(format!("対称でない行列の固有値は、{0}×{0} まで求めます（{label} は {n}×{n}）", crate::linalg::ROOTS));
+    }
     // 近い固有値（1 と 1.00000001）が同じ文字にならないように、違う文字になるまで桁を増やす
     let digits = (6..=15).find(|d| {
         let texts: Vec<String> = all.iter().filter(|e| e.im == 0.0).map(|e| eigen_number(e.re, *d)).collect();
@@ -2411,6 +2417,11 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
                 let value = if ev.re == 0.0 { format!("±{im}") } else { format!("{} ± {im}", format_number(ev.re)) };
                 parts.push(format!("λ = {value}{mult}（実数でないので固有空間は描かない）"));
             }
+            continue;
+        }
+        // 大きい行列は、値と重複度だけ（固有空間の式が長すぎる）
+        if n > crate::linalg::ROOTS {
+            parts.push(format!("λ = {}{mult}", number(ev.re)));
             continue;
         }
         let shifted = m.shifted(ev.re);

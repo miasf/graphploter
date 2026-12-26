@@ -10,7 +10,7 @@ use crate::parser::{BinOp, Expr};
 /// 成分に文字のある行列の大きさの上限（6 × 6。行列式・逆行列の式が、大きさの指数で大きくなる）
 pub const MAX_SIZE: usize = 6;
 /// 成分が全部数の行列の大きさの上限
-pub const MAX_NUMBERS: usize = 20;
+pub const MAX_NUMBERS: usize = 64;
 
 /// 行列（成分は展開した後の式。行の順）
 #[derive(Debug, Clone)]

@@ -92,13 +92,27 @@ fn a_difference_of_any_number_of_points() {
 #[test]
 fn matrices_given_by_index_beyond_six() {
     let h = "s_(j)=2^(j)+3^(j) ; H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))";
-    for n in [3.0, 7.0, 12.0, 20.0] {
+    for n in [3.0, 7.0, 20.0, 60.0] {
         assert_eq!(exact(h, " @rank H", n), Ok(2.0), "n = {n}");
         assert_eq!(exact(h, " @det H", n), Ok(0.0), "n = {n}");
     }
     assert_eq!(exact(h, " @det H", 2.0), Ok(1.0));
     // 正則な例: min(i,j) の行列の行列式は 1
     assert_eq!(exact("M= @matrixof(i,1,n;j,1,n)(min(i,j))", " @det M", 12.0), Ok(1.0));
-    let said = with("s_(j)=2^(j)+3^(j)").slider("n", 21.0).error("H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))");
-    assert!(said.contains("20×20 まで"), "{said}");
+    // 20×20 の階数 2 の行列の固有値 0 は、丸めの誤差（成分は 10¹⁷）が値に見えない
+    let twenty = h.split(" ; ").fold(Sets::new(), |s, d| s.def(d)).slider("n", 20.0);
+    assert!(twenty.read("@eig(H)").unwrap().contains("λ = 0（18 重）"), "{:?}", twenty.read("@eig(H)"));
+    // 60×60 の成分（10⁵⁷ まで）は、小数では桁が足りない。値の欄も正確な道で決め、決まらない固有値は出さない
+    let sixty = twenty.slider("n", 60.0);
+    assert!(sixty.read(" @rank H").unwrap().contains("rank = 2"), "{:?}", sixty.read(" @rank H"));
+    assert!(sixty.read(" @det H").unwrap().contains("det = 0"), "{:?}", sixty.read(" @det H"));
+    assert!(sixty.error("@eig(H)").contains("桁が多く"));
+    // 大きい行列は、初めと終わりの成分だけを見せる
+    assert!(exact_eval("H", &h.replace(" ; ", "\n"), "n", &[60.0], "", 0.0).latex().contains("\\ddots"));
+    // 1 つの値に時間のかかる成分（積分）は 6×6 まで
+    let g = "G= @matrixof(i,1,n;j,1,n)(@int(t,0,1)(t^(i+j)))";
+    let gram = |n: f64| with(g).slider("n", n).read(g);
+    assert!(gram(3.0).is_ok() && gram(7.0).is_err_and(|e| e.contains("6×6")), "{:?} {:?}", gram(3.0), gram(7.0));
+    let said = with("s_(j)=2^(j)+3^(j)").slider("n", 65.0).error("H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))");
+    assert!(said.contains("64×64 まで"), "{said}");
 }

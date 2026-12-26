@@ -455,7 +455,12 @@ fn moving(ranges: &[&Range], sheet: &Sheet) -> Vec<String> {
     ranges.iter().flat_map(|r| [&r.0, &r.1]).filter_map(|t| Scan::new(t)).flat_map(|s| s.names()).filter(|n| sheet.params.contains_key(n)).collect()
 }
 
-/// 範囲の下端の値と、番号の個数（数の行列の大きさの上限まで）
+/// 1 つの値に時間のかかる命令（積分・極限・上限）があるか。成分がこれなら、大きさは [`MAX_SIZE`] まで
+fn heavy(body: &str) -> bool {
+    Scan::new(body).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o.contains("int") || o.contains("lim") || matches!(o.as_str(), "sup" | "inf" | "argmax" | "argmin"))))
+}
+
+/// 範囲の下端の値と、番号の個数（数の行列の大きさの上限 [`MAX_NUMBERS`] まで）
 fn count(r: &Range, sheet: &Sheet) -> Result<(i64, usize), String> {
     let (lo, hi) = (whole(&r.0, sheet)?, whole(&r.1, sheet)?);
     let n = usize::try_from(hi - lo + 1).unwrap_or(0);
@@ -656,6 +661,9 @@ impl Line<'_> {
         let ((a, m), (b, n)) = (count(rows, self.sheet)?, count(cols, self.sheet)?);
         // 番号の文字のまま a_{ik}・M_{ij} を読んでから、番号を入れる（入れた後の数の並びは、2 桁の番号と見分けられない）
         let body = self.emit(body, depth + 1)?;
+        if m.max(n) > MAX_SIZE && heavy(&body) {
+            return Err(format!("成分が積分・極限の行列は、計算が大きいので {MAX_SIZE}×{MAX_SIZE} までにしてください（{m}×{n} です。成分 1 つずつなら、いくつの番号でも計算できます）"));
+        }
         let mut out = Vec::with_capacity(m);
         for r in 0..m as i64 {
             let mut row = Vec::with_capacity(n);

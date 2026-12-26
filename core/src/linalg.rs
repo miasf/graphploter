@@ -160,6 +160,9 @@ pub struct Svd {
 /// 数値の階数で 0 とみなす特異値の比（最大の特異値に対して）
 pub const RANK_TOL: f64 = 1e-9;
 
+/// 対称・三角でない行列の固有値を求める大きさと、固有空間を書き並べる大きさの上限
+pub const ROOTS: usize = 20;
+
 /// 掃き出しの結果
 #[derive(Debug, Clone)]
 pub struct Reduced {
@@ -815,7 +818,7 @@ impl Matrix {
         c
     }
 
-    /// 固有値（正方行列だけ）。固有多項式の根をデュラン・ケルナー法で求め、近い根をまとめて重複度にする。
+    /// 固有値（正方行列だけ。対称・三角でない [`ROOTS`] 次より大きい行列は、空）。固有多項式の根をデュラン・ケルナー法で求め、近い根をまとめて重複度にする。
     /// 実数の固有値は小さい順、実数でないものは後ろ（実部の順）
     pub fn eigenvalues(&self) -> Vec<Eigenvalue> {
         use num_complex::Complex64 as C;
@@ -841,7 +844,16 @@ impl Matrix {
                     _ => out.push((vec![v], v)),
                 }
             }
-            return out.into_iter().map(|(g, _)| Eigenvalue { re: neat(g.iter().sum::<f64>() / g.len() as f64), im: 0.0, mult: g.len() }).collect();
+            // 丸めの幅の中の値は、0 と区別できない。階数の足りない分（正確に分かるとき）は、ちょうど 0
+            // （成分が 10¹⁷ の 20×20 で、0 の 18 重根が −2.857143 と出ていた）
+            let empty = std::cell::OnceCell::new();
+            let nullity = || *empty.get_or_init(|| self.reduce_exact().map_or(n, |r| n - r.pivots.len()));
+            let settled = |v: f64, mult: usize| if v != 0.0 && v.abs() <= tol && nullity() >= mult { 0.0 } else { neat(v) };
+            return out.into_iter().map(|(g, _)| Eigenvalue { re: settled(g.iter().sum::<f64>() / g.len() as f64, g.len()), im: 0.0, mult: g.len() }).collect();
+        }
+        // 固有多項式の係数から根を求める道は、大きい行列では丸めで決まらない
+        if n > ROOTS {
+            return Vec::new();
         }
         let c = self.char_poly();
         let eval = |z: C| c.iter().rev().fold(C::new(0.0, 0.0), |acc, &k| acc * z + k);

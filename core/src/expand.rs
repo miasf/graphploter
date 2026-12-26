@@ -4547,7 +4547,10 @@ impl<'a> Expander<'a> {
                 Val::S(geometry::call(op, &args)?)
             }
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "angle") => {
-                Val::S(self.matrix_op(op, args)?)
+                match self.long_matrix(op, args)? {
+                    Some(v) => Val::S(v),
+                    None => Val::S(self.matrix_op(op, args)?),
+                }
             }
             // det A (…): 括弧の中が数なら det(A)·(…)、行列なら det(A(…))（定義の途中で、まだどちらか分からなかった行。文書 37 の LN9）
             Expr::Op { op, args } if op == "detby" => {
@@ -4557,7 +4560,10 @@ impl<'a> Expander<'a> {
                 let matrix = Mat::of(&self.scalar(b)?).is_some();
                 return self.val(&if matrix { of(times(a.clone())) } else { times(of(a.clone())) });
             }
-            Expr::Op { op, args } if op == "dim" || op == "rank" => Val::S(Expr::Num(self.dimension(op, args)? as f64)),
+            Expr::Op { op, args } if op == "dim" || op == "rank" => match self.long_matrix(op, args)? {
+                Some(v) => Val::S(v),
+                None => Val::S(Expr::Num(self.dimension(op, args)? as f64)),
+            },
             Expr::Op { op, .. } if op == "eig" => {
                 return Err("@eig(A)（固有値・固有空間）は、1 行にそれだけを書いてください（決まった固有値 λ の固有空間は @ker(A − λI)）".into())
             }
@@ -12015,6 +12021,31 @@ impl<'a> Expander<'a> {
         }
         note_params(&reached_in(call, self.params));
         Some(Expr::Num(re))
+    }
+
+    /// 6×6 より大きく、小数では桁の足りない成分（2⁵³ 以上）のある行列の、行列式・階数の値。厳密値の道で決める
+    /// （成分が 3¹¹⁸ + 2¹¹⁸ まである階数 2 の行列が、小数では階数 1 に見えた）。ほかの行列は None
+    fn long_matrix(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
+        let ("det" | "rank", [of]) = (op, args) else { return Ok(None) };
+        let Ok(value) = self.scalar(of) else { return Ok(None) };
+        let Some(m) = linalg::Mat::of(&value) else { return Ok(None) };
+        let size = m.rows.max(m.cols);
+        if size <= linalg::MAX_SIZE || !m.items.iter().any(|e| matches!(e, Expr::Num(v) if v.abs() >= 9_007_199_254_740_992.0)) {
+            return Ok(None);
+        }
+        let call = &Expr::Op { op: op.into(), args: args.to_vec() };
+        let t = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(call).ok()?;
+            (!crate::exact::exhausted() && t.is_number()).then_some(t)
+        });
+        match t.0.and_then(|t| crate::exact::ball::value(&t, 96).ok()).map(|b| b.to_f64()) {
+            Some((re, im)) if im == 0.0 && re.is_finite() => {
+                note_params(&reached_in(call, self.params));
+                Ok(Some(Expr::Num(re)))
+            }
+            _ if size > 20 => Err(format!("成分の桁が多く、{}×{} の行列の値が小数の計算では決まりません", m.rows, m.cols)),
+            _ => Ok(None),
+        }
     }
 
     /// 平面の領域が空か（面積がちょうど 0）。2 次までの境目だけ

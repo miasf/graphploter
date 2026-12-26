@@ -634,7 +634,16 @@ fn generic(t: &Term, style: &Style) -> String {
         Term::Tuple(v) => format!("\\left({}\\right)", v.iter().map(|x| to_latex(x, style)).collect::<Vec<_>>().join(",")),
         Term::List(v) => format!("\\left[{}\\right]", v.iter().map(|x| to_latex(x, style)).collect::<Vec<_>>().join(",")),
         Term::Matrix(r, c, v) => {
-            let rows: Vec<String> = (0..*r).map(|i| (0..*c).map(|j| to_latex(&v[i * c + j], style)).collect::<Vec<_>>().join(" & ")).collect();
+            // 20×20 より大きい行列は、初めの 6 つと終わりの 1 つだけを見せる（計算は全部の成分で）
+            let shown = |n: usize| -> Vec<Option<usize>> { if (*r).max(*c) > 20 && n > 8 { (0..6).map(Some).chain([None, Some(n - 1)]).collect() } else { (0..n).map(Some).collect() } };
+            let cell = |i: &Option<usize>, j: &Option<usize>| match (i, j) {
+                (Some(i), Some(j)) => to_latex(&v[i * c + j], style),
+                (Some(_), None) => "\\cdots".into(),
+                (None, Some(_)) => "\\vdots".into(),
+                (None, None) => "\\ddots".into(),
+            };
+            let (down, across) = (shown(*r), shown(*c));
+            let rows: Vec<String> = down.iter().map(|i| across.iter().map(|j| cell(i, j)).collect::<Vec<_>>().join(" & ")).collect();
             format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", rows.join("\\\\"))
         }
     }
