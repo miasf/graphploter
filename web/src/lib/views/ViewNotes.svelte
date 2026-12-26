@@ -25,10 +25,13 @@
    * 押した行では、同じ場所・同じ幅のボタンを「元の範囲に戻す」にして残す（下の部品が動かないように。docs/ui-layout.md）
    */
   const zoom = $derived.by((): { action: SceneAction | null; back: boolean } | null => {
-    const found = scene?.actions.find((a) => 'zoom' in a) ?? null
+    const found = scene?.actions.find((a) => 'zoom' in a) ?? (item.near ? { label: '', zoom: item.near.at } : null)
     if (item.zoomed?.back) return { action: { label: '元の範囲に戻す', zoom: [0, 0, 0, 0] }, back: true }
-    return found || (scene && item.zoomed) ? { action: found, back: false } : null
+    return found || ((scene || item.zoomed?.note) && item.zoomed) ? { action: found, back: false } : null
   })
+
+  /** 小さすぎて見えない・表示範囲から遠い図形の文。寄った後も、下のボタンが動かないように同じ文を残す */
+  const nearText = $derived(item.param || item.error ? undefined : (item.near?.text ?? item.zoomed?.note))
 
   /** 注を、地の文と数式に分ける（読めない LaTeX は文字のまま） */
   function pieces(text: string): { text: string; markup: string }[] {
@@ -77,8 +80,12 @@
 
 <!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
 <div use:holdHeight={heldRow} class:condition={scene?.feature === 'condition_maps'} class:reserve={conditionRow && item.usedParams.length > 0}>
-{#if scene}
-  {#if !item.error}
+{#if nearText}
+  <!-- 自分で範囲を変えて見えるようになった後は、場所だけを残す -->
+  <p class="note" class:gone={!item.near && !item.zoomed?.back}>{nearText}</p>
+{/if}
+{#if scene || (zoom && !item.param && !item.error)}
+  {#if scene && !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
       {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : undefined}
@@ -103,7 +110,7 @@
     <p class="actions">
       {#if zoom}
         <button type="button" class="action zoom" disabled={!zoom.action} onmousedown={(e) => e.preventDefault()} onclick={() => zoom.action && onAction(zoom.action)}>
-          {zoom.back ? '元の範囲に戻す' : '図に合わせて拡大'}
+          {zoom.back ? '元の範囲に戻す' : item.near?.text.startsWith('図は') ? '図のある所へ移る' : '図に合わせて拡大'}
         </button>
       {/if}
       {#each actions as a, n (n)}
@@ -117,6 +124,9 @@
 
 <style>
   /* 見えない写しを同じ場所に重ね、長いほうの高さにする */
+  .note.gone {
+    visibility: hidden;
+  }
   .note.edge {
     position: relative;
     display: grid;

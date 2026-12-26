@@ -1628,7 +1628,8 @@
   /** 「図に合わせて拡大」: 表示範囲を図の大きさにする。もう一度押すと、押す前の範囲に戻す（文書 27 の NQ3） */
   function zoomToFigure(item: PlotItem, [x, y, z, h]: [number, number, number, number]) {
     const back = item.zoomed?.back
-    item.zoomed = back ? {} : { back: { ...domain } }
+    const kept = { info: item.info, note: item.near?.text ?? item.zoomed?.note }
+    item.zoomed = back ? kept : { back: { ...domain }, ...kept }
     domain = back ?? { xmin: x - h, xmax: x + h, ymin: y - h, ymax: y + h, zmin: z - h, zmax: z + h }
     domainError = ''
     dropDomainExprs()
@@ -5078,6 +5079,7 @@
       // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
       item.missing = res.missing
       item.scene = undefined
+      item.near = undefined
       item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
@@ -5231,6 +5233,7 @@
     const bound = item.fieldExprs?.viewFrame !== undefined ? item.fieldState?.viewFrame : undefined
     if (next?.frames && bound && 'value' in bound) item.viewFrame = (next.lead ?? 0) + nearestFrame(part(next, next.frames.times).subarray(next.lead ?? 0), bound.value)
     item.scene = next
+    if (!res.reprojected && !res.mesh.transformOnly) item.near = res.near
     if (frames > 0) target.setSceneFrame(item.id, item.viewFrame ?? null)
     if (next) item.view = keepView(item.view, next.keep)
     if (item.scene?.problem) item.error = item.scene.problem

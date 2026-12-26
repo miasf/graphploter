@@ -50,7 +50,7 @@ fn lines_and_points_are_drawn_as_curves() {
     assert!(lo < -2.9 && hi > 2.9, "{lo} {hi}");
     // 原点 1 つ
     let m = run("x^2 + y^2 + z^2 = 0", 3, 0.0);
-    assert_eq!(m.kind(), "陰関数（点だけの解）");
+    assert_eq!(m.kind(), "陰関数（点だけの解）（1 点 (0, 0, 0) だけ）");
     assert_eq!(ends(&m).len(), 2);
     // 面になる式は今までどおり
     let m = run("x^2 + y^2 = 1", 3, 0.0);

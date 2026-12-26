@@ -1361,6 +1361,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const kind = r.kind
     // 陽関数の値がどこでも定義されない理由（a = 0 の y = 1/a。#263）
     const undefinedNote = r.undefined_note
+    const nearText = r.near_text
+    const near = nearText ? { text: nearText, at: Array.from(r.near()) as [number, number, number, number] } : undefined
     const usedParams = [...new Set([...r.used_params.split(',').filter((s) => s !== ''), ...rangeUsed])]
     const pv = r.param_value
     const param = r.param_name ? { name: r.param_name, re: pv[0], im: pv[1] } : null
@@ -1370,7 +1372,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

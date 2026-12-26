@@ -125,6 +125,7 @@ pub mod value;
 pub(crate) mod value_logic;
 pub mod pointwise;
 pub mod polytope;
+mod near;
 pub mod product;
 pub mod primes;
 pub mod directional;
@@ -175,6 +176,8 @@ pub struct MeshResult {
     ellipsis_reading: String,
     /// 時間で区切って途中で返した仕事の知らせ（「k ≤ 3.2×10⁹ まで」。`docs/plan-bugfix.md` の 2.3）。空なら全部終わった
     unfinished: String,
+    /// 小さすぎて見えない・表示範囲から遠い図形の、文と寄る先 [x, y, z, 半分の幅]（[`near`]）
+    near: Option<Box<(String, [f64; 4])>>,
     params: Vec<String>,
     curve: bool,
     /// 射影する前の形が曲線か（2D の切り口では、曲面も射影した後で線になるので `curve` は true になる。
@@ -453,6 +456,7 @@ impl MeshResult {
         MeshResult {
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner: mesh::Mesh::default(),
             origin: origin::origin(),
             kind: String::new(),
@@ -1407,6 +1411,17 @@ impl MeshResult {
     pub fn unfinished(&self) -> String {
         self.unfinished.clone()
     }
+
+    /// 図形が小さすぎて見えない・表示範囲から遠いときの文（無ければ空）
+    #[wasm_bindgen(getter)]
+    pub fn near_text(&self) -> String {
+        self.near.as_ref().map_or_else(String::new, |n| n.0.clone())
+    }
+
+    /// 寄る先 [x, y, z, 半分の幅]（[`MeshResult::near_text`] が空なら空）
+    pub fn near(&self) -> Vec<f64> {
+        self.near.as_ref().map_or_else(Vec::new, |n| n.1.to_vec())
+    }
     /// 頂点に掛ける 1 次式（12 個。[`MeshResult`] の transform を参照）。無ければ空
     #[wasm_bindgen(getter)]
     pub fn transform(&self) -> Vec<f64> {
@@ -1652,6 +1667,7 @@ pub fn coord_grid(
         scene: None,
         locus: LocusMesh::default(),
         unfinished: String::new(),
+        near: None,
         inner,
         origin: [0.0; 3],
         kind: String::new(),
@@ -3990,7 +4006,15 @@ fn plot_body(
     let mut extra = built.extra;
     // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
     let mut section_note = String::new();
-    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && extra.is_empty() {
+    // 小さすぎて見えない・表示範囲から遠い図形: 場所と大きさを言い、寄るボタンに渡す。小さい図形の所には点を打つ
+    let near = Some(())
+        .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty())
+        .and_then(|_| near::look(&plot, inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(origin::abs3), dom));
+    if let Some(n) = near.as_ref().filter(|n| !n.far) {
+        let p = origin::p32(n.center);
+        extra.extend([p, p, [f32::NAN; 3]].concat());
+    }
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && extra.is_empty() && !built.kind.contains("恒等式") {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
@@ -4146,6 +4170,7 @@ fn plot_body(
     Ok(MeshResult {
         locus,
         unfinished: String::new(),
+        near: near.map(|n| { let side = (0..3).map(|c| dom.hi[c] - dom.lo[c]).fold(0.0, f64::max); Box::new((n.text(side), n.view())) }),
         inner,
         origin: origin::origin(),
         flat,
@@ -11390,6 +11415,7 @@ impl Shape {
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner,
             origin: origin::origin(),
             flat: self.flat,
@@ -11567,6 +11593,7 @@ impl CapSource {
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner,
             origin: self.origin,
             kind: String::new(),
