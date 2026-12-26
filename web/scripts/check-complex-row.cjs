@@ -128,6 +128,7 @@ const cases = {
       await page.waitForTimeout(500)
       await page.locator('.samples button.chip', { hasText: name }).first().evaluate((b) => b.click())
       await page.waitForSelector('.complex-card', { timeout: 20000 })
+      await page.waitForSelector('aside li.item input[type=range]', { timeout: 30000 })
       await settle(page, 2000)
       check(`${name}: ℂ を押した後の状態で始まる`, await page.evaluate(() => [...document.querySelectorAll('.complex-strip [aria-pressed=true], .complex-card [aria-pressed=true]')].map((b) => b.textContent)), want)
       await shot(page, `sample-${want[1]}`)

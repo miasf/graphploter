@@ -215,6 +215,7 @@ const cases = {
     const at = await places(page)
     // 枠 ±2 の (1, 0)。軸の近くなので実軸の上に合う
     await aim(page, 0.5, 0.01)
+    await page.waitForSelector('.preimage-card', { timeout: 30000 })
     let p = await pre(page)
     check('3 点', [/= (1|0\.99\d*|1\.0\d*) となる z: 3 点$/.test(p[0]), p[1], p[2].length], [true, '見えている範囲の全部（個数は確かめ済み）', 3])
     check('図の赤い点', [await page.locator('.complex-marks circle[fill="#d81b3c"]').count(), await page.locator('.planes circle.root').count()], [3, 3])
