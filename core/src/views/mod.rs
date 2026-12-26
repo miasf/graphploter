@@ -97,6 +97,7 @@ pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub(crate) mod mappings;
 pub mod measure;
+pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
 pub(crate) mod landau;
@@ -252,6 +253,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
+    // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
+    ("hulls", hulls::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
@@ -401,6 +404,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("index_rows", index_rows::claim),
+    ("hulls", hulls::claim),
     // 微分形式の定義（文書 36 の RG2）
     ("matrix_forms", matrix_forms::claim),
     ("forms", forms::claim),

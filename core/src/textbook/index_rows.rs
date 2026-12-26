@@ -118,7 +118,7 @@ pub(crate) fn cyclic(condition: &str) -> Option<(&str, &str)> {
 }
 
 /// 番号の文字 `from` を `to` に替える
-fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
+pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let mut out = String::new();
     let mut at = 0;
@@ -131,7 +131,7 @@ fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
 }
 
 /// 文の中の文字の字句に `v` があるか
-fn has_letter(text: &str, v: &str) -> bool {
+pub(super) fn has_letter(text: &str, v: &str) -> bool {
     Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| entries::letter(s.tok(k)).as_deref() == Some(v)))
 }
 

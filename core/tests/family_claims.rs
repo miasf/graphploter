@@ -58,3 +58,41 @@ fn a_first_value_written_as_a_formula_starts_the_recursion() {
     // 漸化式でない族の、範囲の外の点
     judged(&["q_0=(3,4)", "q_(j)=(j,0),1<=j<=n"], "abs(q_(0))=5", "abs(q_(0))=0");
 }
+
+/// 場合分けの値が、組で決めた名前の点の族。その平均は点の定義
+#[test]
+fn the_mean_of_a_family_of_named_points_defines_a_point() {
+    let d = ["v=(1,2,3)", "p_(i)= @cases(0*v, 1<=i<=n; v, i=n+1)", "q=((1)/(n+1)) @sum(i,1,n+1) p_(i)"];
+    assert!(say(&d, "@norm(q) ^(2)=14/25").contains("（真）"), "{}", say(&d, "@norm(q) ^(2)=14/25"));
+    assert!(say(&d, "@norm(q) ^(2)=14/24").contains("（偽）"));
+}
+
+/// 番号の付いた族の値の、有限集合の上の最大・最小（集合が族の 1 つでも）
+#[test]
+fn the_largest_value_of_a_family_over_a_finite_set_of_indices() {
+    let d = ["s_(j)= @indicator( @cases(1, j%%n=1; 0) ), (j∈ℤ)∧(0<=j<=10n-1)", "I_(k)=⦃j∣(j-(kn)∈ℤ)∧(kn<=j<=kn+n-1)⦄, k=[0,…,9]", "q_(j)=(j-3)^2/3, 0<=j<=9"];
+    for (row, yes) in [
+        ("@choicemax(j∈I_2) s_(j)=1", true),
+        ("@choicemax(j∈I_2) s_(j)=0", false),
+        ("@choicemin(j∈I_2) s_(j)=0", true),
+        ("@choicemax(j∈⦃1,2,7⦄) q_(j)=16/3", true),
+        ("@choicemax(j∈⦃1,2,7⦄) q_(j)=5", false),
+        ("@choicemin(j∈⦃1,2,7⦄) q_(j)=1/3", true),
+    ] {
+        let got = say(&d, row);
+        assert!(got.contains(if yes { "（真）" } else { "（偽）" }), "{row}: {got}");
+    }
+}
+
+/// 丸めの残り（sin π = 1.2 × 10⁻¹⁶）は 0 と書き、本当に小さい数は 0 と書かない
+#[test]
+fn a_rounding_remainder_is_written_as_zero() {
+    let list = |row: &str| match sets::Sets::new().slider("n", 6.0).plot(row) {
+        Ok(graph_core::equation::Plot::Scene(s)) => s.notes.join(" "),
+        _ => panic!("{row}"),
+    };
+    let round = list("p_(j)=(cos(2 pi j/n),sin(2 pi j/n)), 0<=j<=n");
+    assert!(round.contains("(−1, 0)") && !round.contains("10⁻"), "{round}");
+    let small = list("q_(j)=(j,j/10^(17)), 0<=j<=3");
+    assert!(small.contains("10⁻¹⁷"), "{small}");
+}

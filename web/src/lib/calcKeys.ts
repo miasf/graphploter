@@ -65,7 +65,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         },
       ],
       [
-        key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),
+        { ...key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）。長押しで、欠測 NA（値の無い所。使う計算は「決まらない」になる）'), variants: ['\\mathrm{NA}'] },
         key('±', '\\pm', 'プラスマイナス（両方の符号を描く）'),
         key('∞', '\\infty', '無限大（積分の端・区間の端）'),
         key('…', '\\ldots', 'くり返しの省略（[1, 2, …, 10]・1 + 2 + ⋯ + n・√(2 + √(2 + ⋯))・成分を並べた (1, 2, …, 16)）'),

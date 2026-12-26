@@ -2692,7 +2692,9 @@ class Converter {
     const raw = this.rawTokens()
     const sub = nameSubscript(raw)
     const text = sub ? sub.text : raw.length === 1 && /^[a-z]$/.test(raw[0]) ? raw[0] : raw.filter((t) => /^[A-Za-z0-9]$/.test(t)).join('')
-    this.out += text ? ` {one${sub?.kind === 'digits' ? '' : '_'}${text}} ` : ' {one} '
+    // 区間 1_{[0,2]} の名前は {one_i02}: 端の数だけをつなぐと、成分が全部 1 のベクトル 1_{12} の名前と同じになる
+    const interval = !sub && /\d/.test(text) && raw.some((t) => ['[', '(', '\\lbrack'].includes(t))
+    this.out += text ? ` {one${sub?.kind === 'digits' ? '' : '_'}${interval ? 'i' : ''}${text}} ` : ' {one} '
     this.skipDefinitionArgs()
   }
 
@@ -3440,6 +3442,11 @@ class Converter {
         // 指示関数 \mathbf{1}_A(x)（文書 21 の RD3）
         if (name === 'mathbf' && s === '1' && this.peek() === '_') {
           this.indicatorName()
+          return
+        }
+        // 欠測 \mathrm{NA}・\text{NA}（NA と続けて打った文字は N·A のまま。計算エンジンの missing.rs）
+        if (s === 'NA' && name !== 'mathbf' && name !== 'mathit') {
+          this.out += ' {NA} '
           return
         }
         // 角の単位 \mathrm{rad}・\text{rad} は 1（\frac{\pi}{2}\,\mathrm{rad} = π/2。文書 21 の RD5）

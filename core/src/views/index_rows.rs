@@ -19,7 +19,7 @@ use super::table::{self, Color, Paint, Place};
 use super::{Claim, Known, Row, Shaped, Use};
 use crate::expand::{Expander, Val};
 use crate::parser::{Expr, Formula, Rel, SetE};
-use crate::scene::{Layer, Role, Scene};
+use crate::scene::{Label, Layer, Role, Scene};
 
 use crate::textbook::index_rows::{self as rows, Row as Written};
 
@@ -30,7 +30,7 @@ const DEEP: usize = 8;
 const WAIT: &str = "族の番号を計算中";
 
 /// 範囲の外の番号の誤りにいつも入る言葉
-const OUTSIDE: &str = "は範囲の外です";
+pub(super) const OUTSIDE: &str = "は範囲の外です";
 
 /// 族 1 つの値の鍵: 名前と番号
 type Key = (String, Vec<i64>);
@@ -253,6 +253,20 @@ fn value(x: &mut Expander, claim: &Claim, u: &Use) -> Result<Option<Val>, String
         v => v,
     };
     Ok(Some(v))
+}
+
+/// 番号が数に決まる点の族の項 `p_(2)` を、組に開いたもの（集合の要素を並べるとき）。点の族でなければ None
+pub(crate) fn point(e: &Expr) -> Option<Expr> {
+    let Expr::Index { name, .. } = e else { return None };
+    if super::families::in_scope() {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    defs.views.get(name).and_then(held)?;
+    match Expander::new(&defs, &defs.sliders).val(e) {
+        Ok(Val::S(p @ Expr::Tuple(_))) => Some(p),
+        _ => None,
+    }
 }
 
 /// 族の値 1 つ
@@ -702,6 +716,18 @@ fn ends(x: &mut Expander, w: &Written, p: &Parsed) -> Result<Vec<(i64, Option<i6
     Ok(ends)
 }
 
+/// 番号 1 つの族 `name` の、番号の動く範囲（両端の決まったものだけ）
+pub(super) fn extent(x: &mut Expander, name: &str) -> Option<(i64, i64)> {
+    let g = group(x, name);
+    let mut out: Option<(i64, i64)> = None;
+    for f in g.iter().filter(|f| !f.written.conditions.is_empty()) {
+        let p = f.parsed().ok().filter(|p| p.cycles.is_empty())?;
+        let [(lo, Some(hi))] = ends(x, &f.written, &p).ok()?[..] else { return None };
+        out = Some(out.map_or((lo, hi), |o| (o.0.min(lo), o.1.max(hi))));
+    }
+    out
+}
+
 /// 範囲の番号を、初めから `most` 個まで（最後の番号から動かす）。2 つ目は、まだ続くか
 fn first_within(x: &mut Expander, w: &Written, p: &Parsed, ends: &[(i64, Option<i64>)], most: usize) -> Result<(Vec<Vec<i64>>, bool), String> {
     let mut out = Vec::new();
@@ -729,7 +755,15 @@ fn first_within(x: &mut Expander, w: &Written, p: &Parsed, ends: &[(i64, Option<
 /// 値の文（数・点・行列の成分）
 fn value_text(x: &mut Expander, v: &Val) -> Option<String> {
     let Val::S(e) = v else { return None };
-    let mut one = |e: &Expr| x.number(e, "値").ok().map(super::table::number_text);
+    let mut one = |e: &Expr| {
+        if crate::missing::is(e) {
+            return Some(crate::missing::NAME.into());
+        }
+        let v = x.number(e, "値").ok()?;
+        // sin π = 1.2 × 10⁻¹⁶ のような丸めの残りは、0 と確かめられたときだけ 0 と書く
+        let zero = v != 0.0 && v.abs() < 1e-13 && crate::claim::sign_of_difference(e, &Expr::Num(0.0), x.params) == Some(std::cmp::Ordering::Equal);
+        Some(super::table::number_text(if zero { 0.0 } else { v }))
+    };
     match e {
         Expr::Tuple(items) => Some(format!("({})", items.iter().map(&mut one).collect::<Option<Vec<_>>>()?.join(", "))),
         Expr::Matrix { rows, cols, items } => {
@@ -885,19 +919,35 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         const MOST: usize = 2000;
         let (list, more) = first_within(&mut x, w, &p, &limits, MOST)?;
         let mut points: Vec<[f64; 3]> = Vec::new();
+        let mut lacking = 0usize;
         for k in list {
             let Some(Val::S(Expr::Tuple(items) | Expr::Matrix { items, .. })) = value(&mut x, k)? else { continue };
-            let Some(v) = items.iter().map(|e| x.number(e, "値").ok()).collect::<Option<Vec<f64>>>().filter(|v| (2..=3).contains(&v.len()) && v.iter().all(|v| v.is_finite())) else {
+            let Some(v) = items.iter().map(|e| if crate::missing::is(e) { Some(f64::NAN) } else { x.number(e, "値").ok().filter(|v| v.is_finite()) }).collect::<Option<Vec<f64>>>().filter(|v| v.len() > 1) else {
                 points.clear();
                 break;
             };
-            points.push([v[0], v[1], v.get(2).copied().unwrap_or(0.0)]);
+            // 4 次元からの点は、次元の設定・回転・表示する座標に従って射影
+            if v.len() > r.space.dims.max(3) {
+                s.note(format!("点の成分が {0} 個あります。次元を {0} にすると、図（射影）を描きます", v.len()));
+                points.clear();
+                break;
+            }
+            // 図の座標に使う成分が欠測なら、その点は描かない（使わない成分の欠測は、かまわない）
+            let p = if r.space.dims > 3 { r.place(&v) } else { [v[0], v[1], v.get(2).copied().filter(|_| !r.flat).unwrap_or(0.0)] };
+            if p.iter().any(|v| v.is_nan()) {
+                lacking += 1;
+                continue;
+            }
+            points.push(p);
             if job.out_of_time() {
                 s.note(format!("時間の中で描けた {} 個まで", points.len()));
                 break;
             }
         }
         say_first(&mut s, &texts, first.len(), more);
+        if lacking > 0 {
+            s.note(format!("図の座標に使う成分が欠測（NA）の {lacking} 個は、描いていません"));
+        }
         if more && !points.is_empty() {
             s.note(format!("点は、初めの {} 個を描いています", points.len()));
         }
@@ -916,10 +966,15 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 h => (lo.max(seen[0]), h.unwrap_or(i64::MAX).min(seen[1].max(lo.saturating_add(20)))),
             };
             let mut points: Vec<[f64; 3]> = Vec::new();
+            let mut lacking = Vec::new();
             for k in a..=b {
                 let mut at = fixed.clone();
                 at[i] = k;
                 let Some(Val::S(e)) = value(&mut x, at)? else { continue };
+                if crate::missing::is(&e) {
+                    lacking.push(k);
+                    continue;
+                }
                 let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
                 if v.is_finite() {
                     points.push([k as f64, v, 0.0]);
@@ -930,6 +985,10 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 }
             }
             say_first(&mut s, &texts, first.len(), hi.is_none_or(|h| h.saturating_sub(lo) + 1 > first.len() as i64));
+            if !lacking.is_empty() {
+                let first: Vec<String> = lacking.iter().take(6).map(i64::to_string).collect();
+                s.note(format!("{} = {}{} の値は欠測（NA）なので、点を描いていません", crate::expand::pretty_name(&w.letters[i]), first.join(", "), if lacking.len() > 6 { format!(", …（{} 個）", lacking.len()) } else { String::new() }));
+            }
             s.point(Layer::new(Role::Main, &points).named(&shown(w, &w.letters)));
         }
         [i, j] => {
@@ -937,6 +996,8 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
             let (c0, c1, more) = shown_range(limits[j], 10, 100);
             let (rows, cols) = ((r1 - r0 + 1) as usize, (c1 - c0 + 1) as usize);
             let mut values = vec![f64::NAN; rows * cols];
+            // 欠測の升（範囲の外の空欄と区別する）
+            let mut lacking = vec![false; rows * cols];
             // 積分などの族は、同じ式の升を 1 回だけ計算し、持ち時間を過ぎたら次の頼みで続ける（行列の成分と同じ道）
             let at: Vec<Vec<i64>> = (0..rows * cols).map(|c| vec![r0 + (c / cols) as i64, c0 + (c % cols) as i64]).collect();
             let whole = w.letters.len() == 2 && at.len() > 1 && crate::expand::slow_items::slow(&p.body) && !uses(&p.body, &w.name) && at.iter().all(|k| fits(&mut x, w, &p, k) == Ok(true));
@@ -952,9 +1013,14 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                     let mut at = fixed.clone();
                     (at[i], at[j]) = (r0 + a as i64, c0 + b as i64);
                     let Some(Val::S(e)) = value(&mut x, at)? else { continue };
-                    let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
                     // 升は、下の行から並べる
-                    values[(rows - 1 - a) * cols + b] = v;
+                    let cell = (rows - 1 - a) * cols + b;
+                    if crate::missing::is(&e) {
+                        lacking[cell] = true;
+                        continue;
+                    }
+                    let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
+                    values[cell] = v;
                     if job.out_of_time() {
                         s.note(format!("時間の中で計算できた {} = {} の途中まで", w.letters[i], r0 + a as i64));
                         break 'all;
@@ -962,9 +1028,22 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 }
             }
             let paint = Paint::new(values.iter().copied(), Color::Auto);
-            s.cells = Some(table::board(&values, &Place::matrix([r0, c0], rows, cols), &paint, Vec::new(), true));
-            super::grid::heads(&mut s, rows, r0, |k| [c0 as f64 - 1.0, -(r0 as f64 + k)]);
-            super::grid::heads(&mut s, cols, c0, |k| [c0 as f64 + k, -(r0 as f64 - 1.0)]);
+            let texts = if lacking.contains(&true) {
+                s.note("NA は欠測（値が無い）、空欄は番号の範囲の外");
+                values.iter().zip(&lacking).map(|(v, na)| if *na { crate::missing::NAME.into() } else if v.is_nan() { String::new() } else { table::number_text(*v) }).collect()
+            } else {
+                Vec::new()
+            };
+            let (shift, many) = beside(&mut x, w);
+            let place = Place::matrix([r0, c0], rows, cols);
+            let left = c0 as f64 + shift;
+            s.cells = Some(table::board(&values, &Place { corner: [left, place.corner[1]], ..place }, &paint, texts, true));
+            super::grid::heads(&mut s, rows, r0, |k| [left - 1.0, -(r0 as f64 + k)]);
+            super::grid::heads(&mut s, cols, c0, |k| [left + k, -(r0 as f64 - 1.0)]);
+            if many {
+                // どの表かを、見出しの角に
+                s.labels.push(Label { at: [left - 1.0, 1.0 - r0 as f64, 0.0], text: crate::expand::pretty_name(&w.name), role: Role::Aux });
+            }
             s.note(format!("表の行は {}（上から下）、列は {}（左から右）", crate::expand::pretty_name(&w.letters[i]), crate::expand::pretty_name(&w.letters[j])));
             if cut || more {
                 s.note(format!("表は {} 行 {} 列までです（範囲の全部ではありません）", rows, cols));
@@ -973,6 +1052,53 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         _ => say_first(&mut s, &texts, first.len(), false),
     }
     Ok(Shaped::Scene(s))
+}
+
+/// 表になる族（番号 2 つ以上の数の族）の、列の番号の初めと終わり。表にしない族は None
+fn columns(x: &mut Expander, g: &Group) -> Option<(i64, i64)> {
+    let f = g.first()?;
+    let w = &f.written;
+    if w.set || !w.params.is_empty() || w.letters.len() - usize::from(w.staged) < 2 {
+        return None;
+    }
+    let p = f.parsed().ok()?;
+    let mut limits = ends(x, w, &p).ok()?;
+    if w.conditions.is_empty() {
+        for (own, new) in limits.iter_mut().zip(borrowed(x, w, &p)) {
+            *own = new.unwrap_or(*own);
+        }
+    }
+    let first = x_first(x, g, w, &p, &limits).ok()?;
+    if matches!(first.first(), None | Some((_, Val::Fn { .. } | Val::S(Expr::Tuple(_) | Expr::Matrix { .. })))) {
+        return None;
+    }
+    let (lo, hi, _) = shown_range(limits[usize::from(w.staged) + 1], 10, 100);
+    Some((lo, hi))
+}
+
+/// 表を右へずらす幅。式の一覧で前にある表が左から順に並び、隣と 1 列空ける（見出しの列も数える）。隠した行の場所も空けておくので、
+/// 表示を切り替えても、ほかの表は動かない。2 つ目は、表の族が 2 つ以上あるか
+fn beside(x: &mut Expander, w: &Written) -> (f64, bool) {
+    let mut names: Vec<String> = Vec::new();
+    for c in x.defs.views.iter() {
+        if let Some(f) = held(c).filter(|f| !names.contains(&f.written.name)) {
+            names.push(f.written.name.clone());
+        }
+    }
+    let (mut own, mut count) = (0i64, 0);
+    // 次の表の左の端（見出しの列）を置ける所
+    let mut free: Option<i64> = None;
+    for name in names {
+        let g = group(x, &name);
+        let Some((lo, hi)) = columns(x, &g) else { continue };
+        count += 1;
+        let shift = free.map_or(0, |at| at - (lo - 1));
+        free = Some(shift + hi + 2);
+        if name == w.name {
+            own = shift;
+        }
+    }
+    (own as f64, count > 1)
 }
 
 fn say_first(s: &mut Scene, texts: &[String], count: usize, more: bool) {

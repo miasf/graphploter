@@ -1295,6 +1295,9 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
     let _sliders = crate::bound::family::sliders(params);
     let _row = crate::relation::order::row_scope(source);
     let cuts = crate::timing::cuts();
+    if let Some(why) = crate::missing::row(source) {
+        return Err(why);
+    }
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
@@ -1314,7 +1317,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
         crate::views::exterior::lay(source, params, space);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);
-    }).map_err(|e| crate::views::hurried(source, e, cuts)).inspect_err(|err| note_row_names(source, err, params))
+    }).map_err(|e| crate::missing::explained(crate::views::hurried(source, e, cuts))).inspect_err(|err| note_row_names(source, err, params))
 }
 
 /// 行の誤りが決めていない名前の誤りなら、行の全体（Σ の中身・漸化式の右辺など）の決めていない名前も覚える（BF23）。
@@ -4780,13 +4783,15 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
 }
 
 /// 「表示中の座標 = 媒介変数の式」だけが 2 つか 3 つ並んだ行（$(x,y)=(\cos t,\sin t)$・$x=\cos t,\ y=\sin t$）を、媒介変数表示の組
-/// $(\cos t,\sin t)$ にする。媒介変数（t・u・v）がスライダーなら、その値の点の連立方程式のまま。書いていない座標は 0
+/// $(\cos t,\sin t)$ にする。媒介変数（t・u・v）がスライダーなら、その値の点の連立方程式のまま。書いていない座標は 0。
+/// 4 次元以上で全部の座標を書いた行（$(x,y,z,w)=(\cos t,\sin t,0,t)$）も同じ（組と同じく影で描く）
 fn parametric_equations(chains: &[crate::parser::Chain], params: &Params, space: &Space) -> Option<crate::parser::Chain> {
-    if !matches!(chains.len(), 2 | 3) || space.complex_coords {
+    let all = chains.len() > 3 && chains.len() == space.dims;
+    if !matches!(chains.len(), 2 | 3) && !all || space.complex_coords {
         return None;
     }
-    let shown = space.shown();
-    let mut items = vec![None; 3];
+    let shown: Vec<String> = if all { (0..space.dims).map(coord_name).collect() } else { space.shown().to_vec() };
+    let mut items = vec![None; shown.len()];
     let mut moving = false;
     for c in chains {
         let ([Expr::Var(name), r], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
@@ -4802,7 +4807,7 @@ fn parametric_equations(chains: &[crate::parser::Chain], params: &Params, space:
     if !moving {
         return None;
     }
-    if items[2].is_none() {
+    if !all && items[2].is_none() {
         items.pop();
     }
     let items = items.into_iter().map(|e| e.unwrap_or(Expr::Num(0.0))).collect();
@@ -6711,8 +6716,15 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     }
     rels = crate::step_equations::open(rels, params)?;
     // 連立一次方程式（等式が 2 本以上で、全部が座標の 1 次式）は、先に掃き出して独立な等式だけにする（計画 M7）
+    // 回転していれば、掃き出した式は回した後の座標の式なので、ここから先は回転の無い空間で組み立てる
+    let unturned;
+    let mut space = space;
     if shape.is_none() {
         if let Some(reduced) = reduce_linear(&rels, params, space)? {
+            if space.rotation_matrix().is_some() {
+                unturned = Space { rotation: vec![0.0; space.rotation.len()], ..space.clone() };
+                space = &unturned;
+            }
             let only_eq = reduced.len() == 1 && reduced[0].1 == Rel::Eq;
             if reduced.is_empty() {
                 crate::expand::add_note("どの点も解（0 = 0）");
@@ -6936,13 +6948,18 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
 
 /// 連立一次方程式の掃き出し。等式が 2 本以上あり、全部が全座標の 1 次式（係数は数とパラメータ）で、階数が等式の数より小さいとき、
 /// 行の簡約形の独立な等式に置き換えた関係の列を返す（不等式はそのまま後ろに付ける）。矛盾していればエラー。
-/// 1 次式でない・もう独立・回転している・リストや範囲で重ねる座標を使う、なら None（今までの道のまま）
+/// 1 次式でない・もう独立・リストや範囲で重ねる座標を使う、なら None（今までの道のまま）。
+/// 回転していれば、返す関係は全部、回した後の表示中の座標の式（5 次元の点 (x, y, z, w, w₂) = (1, 0, 0, 0, 0) は、回すと 5 本とも
+/// 表示中の座標を使う式になり、前は「等式が多すぎます」で消えていた）
 fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Result<Option<Vec<(Expr, Rel, Expr)>>, String> {
     let eqs: Vec<&(Expr, Rel, Expr)> = rels.iter().filter(|r| r.1 == Rel::Eq).collect();
-    if eqs.len() < 2 || space.rotation_matrix().is_some() || space.complex_coords {
+    let turned = space.rotation_matrix();
+    if eqs.len() < 2 || space.complex_coords || turned.is_some() && !space.ranged().is_empty() {
         return Ok(None);
     }
     let n = space.dims;
+    // 元の座標 P_k = A_k · q + b_k（q は表示中の座標。表示していない座標は断面の値）
+    let affine = space.gpu_affine();
     let coords: Vec<String> = (0..n).map(coord_name).collect();
     let ranged = space.ranged();
     let value = |e: &Expr| -> Option<f64> {
@@ -6955,6 +6972,8 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
     };
     // 行ごとに [表示中の 3 つの座標の係数, 右辺]
     let mut a = Vec::with_capacity(eqs.len() * 4);
+    // 断面にする前の、全部の座標の係数と右辺（断面だけが空なのか、どこにも解が無いのか）
+    let mut whole = Vec::with_capacity(eqs.len() * (n + 1));
     for (l, _, r) in &eqs {
         if first_list(l).is_some() || first_list(r).is_some() || ranged.iter().any(|(name, _, _)| l.uses_var(name) || r.uses_var(name)) {
             return Ok(None);
@@ -6975,14 +6994,17 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
         }
         let Some(c0) = value(&e.substitute(&|v: &str| coord_index(v).filter(|&k| k < n).map(|_| Expr::Num(0.0)))) else { return Ok(None) };
         // 表示していない座標は、断面の値を入れて定数の側へ移す
-        let hidden: f64 = (0..n).filter(|k| !space.axes.contains(k)).map(|k| coef[k] * space.slice[k]).sum();
-        a.extend(space.axes.iter().map(|&k| coef[k]));
-        a.push(-(c0 + hidden));
+        a.extend((0..3).map(|j| (0..n).map(|k| coef[k] * affine[4 * k + j]).sum::<f64>()));
+        a.push(-(c0 + (0..n).map(|k| coef[k] * affine[4 * k + 3]).sum::<f64>()));
+        whole.extend(coef);
+        whole.push(-c0);
     }
     let red = crate::linalg::Matrix::new(eqs.len(), 4, a).reduce(3);
     let rank = red.pivots.len();
     if (rank..eqs.len()).any(|i| red.rref.at(i, 3) != 0.0) {
-        return Err("解がありません（連立一次方程式が矛盾しています）".into());
+        let all = crate::linalg::Matrix::new(eqs.len(), n + 1, whole).reduce(n);
+        let nowhere = (all.pivots.len()..eqs.len()).any(|i| all.rref.at(i, n) != 0.0);
+        return Err(if nowhere { "解がありません（連立一次方程式が矛盾しています）" } else { "この断面には解がありません" }.into());
     }
     if rank == eqs.len() {
         return Ok(None);
@@ -6994,7 +7016,14 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
             (linear(0.0, terms), Rel::Eq, Expr::Num(red.rref.at(i, 3)))
         })
         .collect();
-    out.extend(rels.iter().filter(|r| r.1 != Rel::Eq).cloned());
+    // 残りの不等式も、回した後の表示中の座標の式に
+    let turn = |e: &Expr| match &turned {
+        Some(m) => rotate_coords(e, m, space).substitute(&|v: &str| {
+            coord_index(v).filter(|k| !space.axes.contains(k)).map(|k| Expr::Num(if k < n { space.slice.get(k).copied().unwrap_or(0.0) } else { 0.0 }))
+        }),
+        None => e.clone(),
+    };
+    out.extend(rels.iter().filter(|r| r.1 != Rel::Eq).map(|(l, rel, r)| (turn(l), *rel, turn(r))));
     Ok(Some(out))
 }
 

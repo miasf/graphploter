@@ -255,6 +255,9 @@ pub(crate) fn undefined_set(n: &str) -> String {
     if let Some(reason) = crate::views::data::plane::why_not(n) {
         return reason;
     }
+    if let Some(reason) = crate::views::hulls::not_a_set(n) {
+        return reason;
+    }
     format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")
 }
 
@@ -548,6 +551,8 @@ pub(crate) fn components(e: &Expr) -> Vec<Expr> {
 fn named_point(e: &Expr) -> Expr {
     match e {
         Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| e.clone()),
+        // 番号の付いた点の族の p_(2)
+        Expr::Index { .. } => crate::views::index_rows::point(e).unwrap_or_else(|| e.clone()),
         _ => e.clone(),
     }
 }

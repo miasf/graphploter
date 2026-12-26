@@ -335,3 +335,31 @@ fn rows_draw() {
     assert_eq!(s.points[0].points.len(), 18);
     assert!(s.cells.is_none());
 }
+
+/// 行 `n` 番目を見たときの、升目の左右の端
+fn board(rows: &[&str], n: usize) -> [f64; 2] {
+    let c = rows.iter().fold(Sets::new(), |c, r| c.def(r));
+    let Ok(graph_core::equation::Plot::Scene(s)) = c.plot(rows[n]) else { panic!("{} が図でない", rows[n]) };
+    let r = s.cells.as_ref().unwrap_or_else(|| panic!("{} に表が無い", rows[n])).raster.rect;
+    [r[0], r[1]]
+}
+
+/// 表になる族が 2 つ以上あれば、式の一覧の順に、重ならないように左から並べる
+#[test]
+fn tables_stand_side_by_side() {
+    let t = "T_(ijk)=i+j-k,1<=i<=3,1<=j<=4,1<=k<=3";
+    let u = "U_(ijk)=T_(kji),1<=i<=3,1<=j<=4,1<=k<=3";
+    let v = "V_(ij)=i*j,0<=i<=7,2<=j<=8";
+    let rows = [t, "a_(i)=i^2,1<=i<=5", u, "p_(ij)=(i,j),1<=i<=9,1<=j<=9", v];
+    let [a, b, c] = [board(&rows, 0), board(&rows, 2), board(&rows, 4)];
+    assert_eq!(a, [0.5, 4.5]);
+    // 見出しの 1 列と、あいだの 1 列
+    assert_eq!([b[0] - a[1], b[1] - b[0]], [2.0, 4.0]);
+    assert_eq!([c[0] - b[1], c[1] - c[0]], [2.0, 7.0]);
+    // 1 つだけなら、番号のとおりの所
+    assert_eq!(board(&[t], 0), [0.5, 4.5]);
+    assert_eq!(board(&[v], 0), [1.5, 8.5]);
+    // 後ろに足しても、前の表は動かない。数でない族・番号 1 つの族は場所を取らない
+    assert_eq!(board(&[t, u], 0), a);
+    assert_eq!(board(&[t, u], 1), b);
+}

@@ -73,6 +73,7 @@ pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
 pub mod diagram;
 pub mod mesh;
+mod missing;
 pub mod nest;
 mod declare;
 mod numbered;
@@ -9624,7 +9625,14 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     .collect();
                 b.inner = mesh::merge(parts, false);
                 b.kind = "陰関数（体積のある解）".into();
-                b.fields.clear();
+                // 中身がある図なので、不等式の領域と同じく、切り口と表示範囲の端にふたをする（回して範囲の端で斜めに切れると、中が見えていた）。
+                // 1 次式の枝のふたは多角形をちょうど。そうでない枝は格子で作るので、枝が多すぎるときは作らない
+                let flat = volumes.iter().all(|(cuts, ..)| cuts.iter().all(|c| mesh::affine_of(c).is_some()));
+                b.fields = if flat || volumes.len() <= 200 {
+                    volumes.iter().map(|(cuts, strict, _)| mesh::Field::region_strict(cuts, strict)).collect()
+                } else {
+                    Vec::new()
+                };
             }
             // 段差の飛ぶ面の上だけの解（floor(x) + floor(-x) = 0 の整数の平面。#175）。光線（GPU）では厚さ 0 の面は描けないので、メッシュで描く。
             // 体積のある解の式では、飛ぶ面はその境目なので足さない

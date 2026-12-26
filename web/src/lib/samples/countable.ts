@@ -179,6 +179,100 @@ const numbered: Sample[] = [
       { latex: F`\#\{(p,q)\in\{0,1\}^2\mid p+q+h=1\}`, options: { color: BLACK, ...quiet } },
     ],
   },
+  {
+    // n + 1 個の平均は v/(n + 1)
+    label: '10 個の重なりと、遠くの 1 個 — 原点に n 個の点が重なり、1 個だけ離れた (1, 2) にある（青）。n を増やすと、全部の平均（赤）は原点に吸い寄せられるが、離れた 1 個は動かない',
+    openFolder: true, play: 'n', flat: true,
+    view: { dims: 3, half: 2, xy: [-0.6, 2, -0.3, 2.3] },
+    items: [
+      knob('n', 1, 1, 20, 1),
+      { latex: F`v=(1,2)`, options: { ...hidden } },
+      { latex: F`p_i=\begin{cases}0\cdot v&1\le i\le n\\v&i=n+1\end{cases}`, options: { ...hidden } },
+      { latex: F`\{p_i\mid i\in\{1,\ldots,n+1\}\}`, options: dot(BLUE) },
+      { latex: F`\frac1{n+1}\sum_{i=1}^{n+1}p_i`, options: dot(RED) },
+    ],
+  },
+  {
+    // T(x) はいつも (1, 1)
+    label: 'みんなで動いても、差は動かない — 1 ずつ増える 3 つの数（青）に同じ数 a を足すと、3 つとも同じだけ上下する。隣どうしの差を並べた点 T（赤）は (1, 1) に止まったまま',
+    openFolder: true, play: 'a', flat: true,
+    view: { dims: 3, half: 5, xy: [-1, 5, -2, 7] },
+    items: [
+      knob('a', 0, -3, 3, 0.05),
+      { latex: F`x_i=i+a,\quad 1\le i\le3`, options: dot(BLUE) },
+      { latex: F`T(x)=(x_{i+1}-x_i)_{i=1}^{2}`, options: { ...hidden } },
+      { latex: F`T(x)`, options: dot(RED) },
+    ],
+  },
+  {
+    // t = 0 の 1 行目は 1111, 1112, …, 1117、t = 1 では 1111, 2111, …, 7111。t = 2 で t = 0 と同じ表
+    label: '番号を入れ替えると、増える向きが変わる — 4 つの番号を桁に並べた数（1112 は番号 1, 1, 1, 2）の、1 番目と 4 番目の番号だけを動かした表。t = 1 で 2 つを入れ替えると、横に 1 ずつだった表が縦に 1 ずつになり、もう 1 回（t = 2）で元どおり',
+    openFolder: true, play: 't', flat: true,
+    view: { dims: 3, half: 3, xy: [-0.8, 8.4, -8.2, 0.8] },
+    items: [
+      knob('t', 0, 0, 2, 1),
+      { latex: F`T_{ijkl}=1000i+100j+10k+l,\quad 1\le i,j,k,l\le7`, options: { ...hidden } },
+      { latex: F`M_{il}=\begin{cases}T_{l11i}&t=1\\T_{i11l}&t\ne1\end{cases},\quad 1\le i,l\le7`, options: { color: BLUE } },
+    ],
+  },
+  {
+    // どの k でも c_j = 1/8
+    label: '線は動くのに、平均は動かない — 8 行 8 列の表に、1 が斜めに 1 本。k を進めると線はずれていくが、どの列にも 1 がちょうど 1 つなので、列ごとの平均 c はいつも 1/8（赤は高さ 1 + c の点）',
+    openFolder: true, play: 'k', flat: true,
+    view: { dims: 3, half: 5, xy: [-1.5, 10.5, -9.2, 2] },
+    items: [
+      knob('k', 0, 0, 16, 1),
+      { latex: F`X_{ij}=[j=1+((k+i)\bmod8)],\quad 1\le i,j\le8`, options: { color: BLUE } },
+      { latex: F`c_j=\frac18\sum_{i=1}^8X_{ij},\quad 1\le j\le8`, options: { ...hidden } },
+      { latex: F`\{(j,1+c_j)\mid j\in\{1,\ldots,8\}\}`, options: dot(RED) },
+    ],
+  },
+  {
+    // 点は n の半分（奇数の番号だけ）
+    label: '半分だけ欠けた観測 — 奇数番だけ測れて、偶数番の値は無い（NA）。無い値は 0 とは別のもので、点は打たれない。n を増やしても、点は番号の半分だけ増える',
+    openFolder: true, play: 'n', flat: true,
+    view: { dims: 3, half: 5, xy: [-1, 31, -1.5, 8] },
+    aspect: 2,
+    items: [
+      knob('n', 10, 1, 30, 1),
+      { latex: F`a_i=\begin{cases}i\bmod7&i\text{ odd}\\\mathrm{NA}&i\text{ even}\end{cases},\quad 0\le i<n`, options: dot(BLUE) },
+    ],
+  },
+  {
+    // 辺は n 2ⁿ⁻¹ 本: 1, 4, 12, 32
+    label: '1 つずつ足して、全部そろえる道 — 点は {1, …, n} の部分集合 2ⁿ 個、矢印は元を 1 つ足すこと。いちばん下の空集合から上の全体まで、どの道も n 本。矢印は全部で n·2ⁿ⁻¹ 本',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 3, 1, 4, 1),
+      { latex: F`V=\mathcal P(\{1,\ldots,n\})`, options: { ...hidden } },
+      { latex: F`E=\{(A,B)\in V^2\mid A\subsetneq B,\ \#B=\#A+1\}`, options: { color: BLUE } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
+  {
+    // n = 4: 点 24・辺 36
+    label: '隣どうしの入れ替えだけで、全部の並べ方へ — 点は n 個のものの並べ方、辺は隣り合う 2 つの入れ替え。n = 3 は六角形、n = 4 は 24 個の点が 36 本の辺でつながる。id から順番が全部逆の並べ方までは、最短で n(n−1)/2 本',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 3, 2, 4, 1),
+      { latex: F`E=\{\{\sigma,\sigma\circ(i\ i+1)\}\mid\sigma\in S_n,\ 1\le i<n\}`, options: { color: PURPLE } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
+  {
+    // n = 4: 点 6・辺 12（正八面体のつながり方）
+    label: '2 人組を、1 人だけ入れ替える — 点は n 人から選んだ 2 人組、辺は 1 人だけ違う組。n = 4 なら 6 個の組が 12 本の辺でつながり、どの組からも 4 本ずつ出る（正八面体と同じつながり方）',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 4, 3, 5, 1),
+      { latex: F`V=\{A\subseteq\{1,\ldots,n\}\mid\#A=2\}`, options: { ...hidden } },
+      { latex: F`E=\{\{A,B\}\mid A,B\in V,\ \#(A\triangle B)=2\}`, options: { color: GREEN } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
 ]
 
 const measured: Sample[] = [
@@ -378,6 +472,29 @@ const measured: Sample[] = [
       { latex: F`D=\{x\in\mathbb R^3\mid\forall y\in[-1,1]^3,\ x^\top y\le1\}`, options: { color: BLUE, opacity: 0.45 } },
       { latex: F`p=(\frac s3,\frac s3,\frac s3)`, options: dot(RED, 10) },
       { latex: F`p\in D`, options: { color: RED } },
+    ],
+  },
+  {
+    // (3/2)ⁿ
+    label: '1 次元ふやすたびに、1.5 倍 — 0 から 1 の数を n 個使った積 (1 + x₁)(1 + x₂)…(1 + xₙ) を、全部の x で積分した値（赤）。変数が 1 つ増えるごとにちょうど 3/2 倍になり、(3/2)ᵏ の点（青）の上を進む',
+    openFolder: true, play: 'n', flat: true,
+    view: { dims: 3, half: 6, xy: [0, 7, -1, 12] },
+    items: [
+      knob('n', 1, 1, 6, 1),
+      { latex: F`f(x)=\prod_{i=1}^n(1+x_i)`, options: { ...hidden } },
+      { latex: F`\{(k,(\frac32)^k)\mid k\in\{1,\ldots,6\}\}`, options: dot(BLUE, 6) },
+      { latex: F`\left(n,\int_{[0,1]^n}f(x)\,dx\right)`, options: dot(RED, 11) },
+    ],
+  },
+  {
+    // 穴は 6 − m 個
+    label: '三角形を 1 枚貼るたびに、穴が 1 つ減る — 六角形の輪と、中心へ向かう 6 本の線で、穴は 6 個。m を進めて三角形を 1 枚ずつ貼ると穴は 6 − m 個になり、m = 6 で穴の無い円板の形',
+    openFolder: true, play: 'm', flat: true,
+    view: { dims: 3, half: 2, xy: [-1.4, 1.4, -1.2, 1.2] },
+    items: [
+      knob('m', 0, 0, 6, 1),
+      { latex: F`p_j=(\cos\frac{\pi j}3,\sin\frac{\pi j}3),\quad j=0,\ldots,6`, options: dot(BLACK, 6) },
+      { latex: F`\bigcup_{j=0}^{5}[p_j,p_{j+1}]\cup\bigcup_{j=0}^{5}[0,p_j]\cup\bigcup_{j=0}^{m-1}\operatorname{conv}\{0,p_j,p_{j+1}\}`, options: { color: ORANGE, lineWidth: 3 } },
     ],
   },
 ]
