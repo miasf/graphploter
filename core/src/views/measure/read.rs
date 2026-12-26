@@ -366,7 +366,7 @@ fn factors<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
 /// 指示関数の因子 $\mathbf 1_S(x)$ の条件
 fn indicator(e: &Expr) -> Option<Formula> {
     let Expr::Op { op, args } = e else { return None };
-    if op != "indicator" {
+    if op != "indicator" && op != "iverson" {
         return None;
     }
     let [Expr::Op { op: cases, args }] = args.as_slice() else { return None };

@@ -1151,7 +1151,7 @@ fn logic_outside(source: &str, cases: bool) -> bool {
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
             // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）。
             // 最小・最大の範囲 `@min(t∈(0,1)) f` も（文書 26 の SN13）。指示関数 1_ℚ(ζ_k) は数で、選んだ元の上限の下の集合 `@choicesup(c∈A)` も（文書 28）
-            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf" | "supof" | "infof" | "maxof" | "minof" | "indicator") || name.starts_with("choice") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
+            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf" | "supof" | "infof" | "maxof" | "minof" | "indicator" | "iverson") || name.starts_with("choice") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;

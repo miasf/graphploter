@@ -525,7 +525,8 @@ fn integral_values() {
     close("@int(s,0,1)(@int(t,0,s)(1))", 0.5, 1e-13);
     // 中身は直後の項。+1 は積分の外
     close("@int(t,0,1)(t) + 1", 1.5, 1e-14);
-    assert!(error_of("z = @int(a,0,1)(@int(b,0,1)(@int(c,0,1)(@int(d,0,1)(x))))", "").contains("3 重まで"));
+    // 4 重でも、変数の分かれる中身は 1 重の積分の積で求まる（mi1）。分かれない中身に座標が残れば、今までの誤り
+    assert!(error_of("z = @int(a,0,1)(@int(b,0,1)(@int(c,0,1)(@int(d,0,1)(e^(a b c d x)))))", "").contains("3 重まで"));
 }
 
 #[test]
@@ -699,9 +700,19 @@ fn region_integrals_with_outer_variables() {
     }
     assert!(n > 50);
     // 近似を使ったら説明に出す
-    // （領域が外の変数で変わるとき。変わらなければ、境目を数値で探すので近似ではない）
+    // （領域が外の変数で変わるとき。変わらなければ、境目を数値で探すので近似ではない）。範囲に直る条件なので、条件の外を 0 にする
+    // 粗い近似（誤差 10⁻²）ではなくなった（mi1）: x = 0 で π、|x| ≥ 1 で正方形の 4
     let m = run("z = @intset((s, t), -1 ≤ s ≤ 1, -1 ≤ t ≤ 1, s^2 + t^2 ≤ 1 + x^2)(1)", "", &[]).unwrap();
-    assert!(m.kind().contains("積分は近似"), "{}", m.kind());
+    assert!(m.kind().contains("分けた近似です"), "{}", m.kind());
+    let mut seen = 0;
+    for v in m.positions().chunks_exact(3).filter(|v| v[2].is_finite()) {
+        let r = (1.0 + f64::from(v[0]).powi(2)).sqrt();
+        // 1 ≤ r ≤ √2 の円と正方形の重なり
+        let want = if r * r >= 2.0 { 4.0 } else { 4.0 * (r * r - 1.0).sqrt() + r * r * (std::f64::consts::PI - 4.0 * (1.0 / r).acos()) };
+        assert!((f64::from(v[2]) - want).abs() < 1e-3, "{v:?}: {want}");
+        seen += 1;
+    }
+    assert!(seen > 50);
     let m = run("z = @intset((s, t), -1 ≤ s ≤ 1, -1 ≤ t ≤ 1, s^2 + t^2 ≤ 1)(1) + x", "", &[]).unwrap();
     assert!(!m.kind().contains("積分は近似"), "{}", m.kind());
 }

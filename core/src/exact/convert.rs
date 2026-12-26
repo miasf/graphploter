@@ -1976,6 +1976,14 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
             Ok(g)
         }
         [lo, hi] => {
+            // 条件の値 [φ]・1_S の因子は、積分の範囲に移す。端の数の 4 重以上の累次積分は、箱の上の積分（mi1）
+            if let Some(region) = crate::expand::as_region(var, lo, hi, body) {
+                c.analytic = true;
+                match super::multiple::region(c, &region) {
+                    Err(Stop::NotFound(_)) => {}
+                    r => return r,
+                }
+            }
             let bound = |c: &mut Converter, e: &Expr| -> Result<super::limit::Point, Stop> {
                 Ok(match e {
                     Expr::Num(v) if v.is_infinite() => if *v > 0.0 { super::limit::Point::PlusInf } else { super::limit::Point::MinusInf },

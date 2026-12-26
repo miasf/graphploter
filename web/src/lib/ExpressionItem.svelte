@@ -932,6 +932,8 @@
   const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(pictured ? integralTargets(item.latex, regions) : [])
+  /** 積分がどれも図にできない（4 次元以上の範囲）なら、ボタンの代わりに出す理由 */
+  const undrawn = $derived(kinds.length > 0 && kinds.every((k) => k.undrawn) ? kinds[0].undrawn : undefined)
   const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
   /** 積分の番号の名前（0 → ∫₁） */
   const integralName = (k: number) => `∫${[...String(k + 1)].map((d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]).join('')}`
@@ -2117,13 +2119,17 @@
     <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
     {#if pictured || integralView}
       <div class="integral">
-        <button
-          class="region-show"
-          class:on={!!integralView}
-          style:--region-color={integralView?.color}
-          aria-pressed={!!integralView}
-          title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
-          onclick={onIntegralShow}>∫ 積分を描く</button>
+        {#if undrawn && !integralView}
+          <span class="undrawn">{undrawn}</span>
+        {:else}
+          <button
+            class="region-show"
+            class:on={!!integralView}
+            style:--region-color={integralView?.color}
+            aria-pressed={!!integralView}
+            title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
+            onclick={onIntegralShow}>∫ 積分を描く</button>
+        {/if}
         <!-- 積分が 2 つ以上なら、図・途中の値・近似を当てる積分を選ぶ（1 つだけ。#198） -->
         {#if targets.length > 1 && onIntegralTarget}
           <span class="riemann-methods integral-targets" role="group" aria-label="描く積分">
@@ -2139,7 +2145,7 @@
           </span>
         {/if}
         <!-- 積分記号の下に直接書いた範囲も、名前で書いた範囲と同じように描ける -->
-        {#each inlineNames as name, k (name)}
+        {#each undrawn ? [] : inlineNames as name, k (name)}
           <button
             class="region-show"
             class:on={name in regionViews}
@@ -2153,7 +2159,7 @@
         {#if partner && onAddPartner}
           <button type="button" class="region-show" title="定理の相手側の積分を、この行のすぐ下に足す" onclick={onAddPartner}>相手側を行に追加</button>
         {/if}
-        {#if onRegionSum && regionSum(item.latex)}
+        {#if !undrawn && onRegionSum && regionSum(item.latex)}
           <button type="button" class="region-show" title="分割 Δ・代表点 ζ・リーマン和 R の行を、この行の下に足す（柱・短冊・接する小片で足す）" onclick={onRegionSum}>この和を行にする</button>
         {/if}
       </div>
@@ -6186,6 +6192,10 @@
     align-items: center;
     gap: 4px 8px;
     margin-top: 4px;
+  }
+  .undrawn {
+    font-size: 12px;
+    color: var(--muted);
   }
   .integral-readout {
     margin-top: 6px;

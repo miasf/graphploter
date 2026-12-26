@@ -136,7 +136,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∬ f dx dy', '\\iint_{S}#?\\,dx\\,dy', '座標についての面積分 ∬_S f dx dy = ∬ f (r_u × r_v)_z du dv（曲面を xy 平面に映した、符号付きの面積で積分する。向きに依る）'),
       ],
       [
-        key('∭_V f dV', '\\iiint_{V}#?\\,dV', '3 重積分（体積分）∭_V f dV（空間の領域 V の上の積分。f = 1 なら V の体積。V を媒介変数で書くと |det J| du dv dw）'),
+        {
+          ...key('∭_V f dV', '\\iiint_{V}#?\\,dV', '3 重積分（体積分）∭_V f dV（空間の領域 V の上の積分。f = 1 なら V の体積。V を媒介変数で書くと |det J| du dv dw。長押しで、4 重積分 ∫ f dx dy dz dw・番号の変数の 5 重積分 ∫ f dx₁⋯dx₅・w だけの積分 ∫_{x²+y²+w²≤4} f dw（x と y の関数になる））'),
+          variants: ['\\int_{x^2+y^2+z^2+w^2\\le4}#?\\,dx\\,dy\\,dz\\,dw', '\\int_{x_1^2+\\cdots+x_5^2\\le1}#?\\,dx_1\\cdots dx_5', '\\int_{x^2+y^2+w^2\\le4}#?\\,dw'],
+        },
         key('∭∇·F dV', '\\iiint_{V}\\nabla\\cdot #?\\,dV', '発散の体積分 ∭_V ∇ · F dV（ガウスの発散定理で、V の境界の面の外向きの面積分 ∯ F · dS と等しい）'),
         key('f=', 'f\\left(x,y,z\\right)=#?', 'スカラー場の定義 f(x, y, z) = …（積分の中で f と書ける）'),
         key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 F⃗(x, y, z) = (P, Q, R)（積分の中で F⃗ と書ける。ふつうの f・F とは別の名前）'),
@@ -458,8 +461,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         },
         // 指示関数の値（文書 23 の ST1）: 引数つき 𝟙_A(x)。添字は集合の名前・区間 [0, 1)・集合の式。長押しで条件の添字 𝟙_{x>0}（引数なし）
         {
-          ...key('𝟙_A', '\\mathbb{1}_{#?}\\left(#?\\right)', '指示関数 𝟙_A(x)（x が A に入れば 1、入らなければ 0。添字は集合の名前・区間 [0, 1)。長押しで条件の添字 𝟙_{x>0}）'),
-          variants: ['\\mathbb{1}_{#?}'],
+          ...key('𝟙_A', '\\mathbb{1}_{#?}\\left(#?\\right)', '指示関数 𝟙_A(x)（x が A に入れば 1、入らなければ 0。添字は集合の名前・区間 [0, 1)。長押しで条件の添字 𝟙_{x>0}・条件の値 [x ≤ a]（アイバーソンの括弧。成り立てば 1、成り立たなければ 0）・割り切るとき 1 の [3 ∣ k]）'),
+          variants: ['\\mathbb{1}_{#?}', '\\left[#?\\le#?\\right]', '\\left[#?\\mid#?\\right]'],
         },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
         { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax・台 supp f・像の等式 f([0, 2]) = [0, 4]・決まりを別の行に書く宣言 f: X → Y・制限 f|_A）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{supp}#?', 'f\\left(\\left[#?,#?\\right]\\right)=\\left[#?,#?\\right]', 'f\\colon #?\\to #?', 'f|_{#?}'] },
