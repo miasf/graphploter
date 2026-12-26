@@ -360,6 +360,7 @@ const parts = {
     await page.locator('.shadow-card canvas').first().focus()
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
+    await page.waitForFunction(() => !document.querySelector('.shadow-card .over').innerText.includes('計算中'), null, { timeout: 60000 })
     check('影の図で Enter: 真ん中の点', await over(page), '(0, 0, 0) の上: w = −1 1 （2 点）')
     await page.keyboard.press('Shift+ArrowRight')
     await page.waitForTimeout(400)
