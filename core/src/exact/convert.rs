@@ -357,6 +357,23 @@ impl<'a> Converter<'a> {
                 }
                 all
             }
+            // 数・点が集合に入るか（分数で正確に決まるときだけ）
+            Formula::In(p, s) => {
+                let items = match p {
+                    Expr::Tuple(v) => v.clone(),
+                    Expr::Var(n) => match crate::expand::defined_point(n) {
+                        Some(Expr::Tuple(v)) => v,
+                        _ => vec![p.clone()],
+                    },
+                    p => vec![p.clone()],
+                };
+                let mut point = Vec::new();
+                for i in &items {
+                    let Some(q) = self.term(i)?.as_rat().cloned() else { return Ok(None) };
+                    point.push(q);
+                }
+                crate::value_logic::finite::holds_point(s, &point, self.params)
+            }
             _ => None,
         })
     }
@@ -919,7 +936,8 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => match crate::views::subspaces::values::exact_extreme(op, args, self.params).filter(|_| !self.framed(args)) {
                 Some(form) => self.term(&form.map_err(Stop::NotFound)?)?,
                 None => {
-                    let e = crate::relation::order::exact_value(op, args, self.params).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
+                    // 番号ごとの項を並べれば決まるもの（$\max_{i}v_i$）は、並べた式で
+                    let e = crate::relation::order::exact_value(op, args, self.params).or_else(|| crate::value_logic::extent::listed(op, args, self.params)).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
                     // 照らし合わせの相手は、探して詰めた値
                     self.analytic = true;
                     self.term(&e)?

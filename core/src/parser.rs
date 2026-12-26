@@ -4791,7 +4791,7 @@ impl Parser<'_> {
     }
 
     /// 像 `f[A]`・`f(A)` と逆像 `f^(-1)[B]`・`f^(-1)(B)`（文書 13 の RL4）を集合の位置で読む。角括弧の中は集合の式、
-    /// 丸括弧の中は集合の名前 1 つだけ（D11。`f(2)`・`f(x)` は像にしない）。当てはまらなければ何も読まずに None
+    /// 丸括弧の中は集合の名前 1 つか、∖ などの付いた集合の式だけ（D11。`f(2)`・`f(x)` は像にしない）。当てはまらなければ何も読まずに None
     fn image_or_preimage(&mut self) -> Result<Option<SetE>, ParseError> {
         let Tok::Var(name) = self.peek().clone() else { return Ok(None) };
         let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
@@ -4808,6 +4808,7 @@ impl Parser<'_> {
             // 丸括弧は、中身が集合の名前 1 つ（座標・媒介変数でない名前）のときだけ
             Some(Tok::LParen) => match (at(open + 1), at(open + 2)) {
                 (Some(Tok::Var(a)), Some(Tok::RParen)) if crate::expand::definable(a) => Tok::RParen,
+                _ if inverse == 0 && self.image_at(self.i).is_some() => Tok::RParen,
                 _ => return Ok(None),
             },
             _ => return Ok(None),

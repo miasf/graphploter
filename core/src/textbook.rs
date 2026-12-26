@@ -30,6 +30,7 @@
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
+//! | [`domains`] | 定義域を後ろに書いた関数 $f(x)=\dots,\ x\in\{0,1\}^n$ を場合分けに。その点を動かす文の中の $f(x)$ |
 //! | [`paths`] | 別の行で範囲つきで決めた経路の上の積分 $\int_C$ |
 //! | [`value_tables`] | 写像の値の行 $f(a)=1$・$f(b)=2$ を 1 つの表に（文書 42 の ST1。[`crate::generic::open`] が文字の元のすぐ後に呼ぶ） |
 //! | [`braces`] | 1 つだけの波括弧 $\{x\}$ が集合か小数部分か（文書 42 の D2。読み分けはここだけ） |
@@ -58,6 +59,7 @@ mod complex_heads;
 mod coproducts;
 pub(crate) mod cosets;
 pub(crate) mod descents;
+mod domains;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
@@ -117,7 +119,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[index_rows::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read];
+const STEPS: &[Step] = &[index_rows::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read, domains::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 

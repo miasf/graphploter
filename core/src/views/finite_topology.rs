@@ -269,6 +269,33 @@ impl Pair {
         Space::new(&value_of(&self.first)?, &value_of(&self.second)?)
     }
 
+    /// 無向グラフ $G=(V,E)$ なら、頂点の名前と辺: 2 つ目が、1 つ目の元を 2 個ずつ組にした $\{a,b\}$ だけの族（∅ が無いので、位相にはならない）。
+    /// 頂点は集合でもよい
+    fn graph(&self) -> Option<(Vec<String>, Vec<(usize, usize)>)> {
+        if !holds_sets(&self.second) {
+            return None;
+        }
+        let (v, e) = (value_of(&self.first).ok()?.listed().ok()?, value_of(&self.second).ok()?.listed().ok()?);
+        let (v, e) = (v.items()?, e.items()?);
+        // 書いた形で引き、無ければ（1/2 と 0.5）全部と比べる
+        let names: Vec<String> = v.iter().map(Item::text).collect();
+        let mut by: std::collections::HashMap<&str, Vec<usize>> = Default::default();
+        names.iter().enumerate().for_each(|(k, n)| by.entry(n).or_default().push(k));
+        let same = |k: &usize, i: &Item| v[*k].same(i) == Some(true);
+        let at = |i: &Item| by.get(i.text().as_str()).and_then(|c| c.iter().copied().find(|k| same(k, i))).or_else(|| (0..v.len()).find(|k| same(k, i)));
+        let edges: Vec<(usize, usize)> = e
+            .iter()
+            .map(|i| match i {
+                Item::Set(u) => match u.items()? {
+                    [a, b] => Some((at(a)?, at(b)?)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        (!edges.is_empty()).then_some((names, edges))
+    }
+
     /// 1 つ目が集合・2 つ目が集合の族か
     fn is_space(&self) -> bool {
         holds_sets(&self.second) && !holds_sets(&self.first) && (super::set_of_sets::braced(bare(&self.first)).is_some() || value_of(&self.first).is_ok())
@@ -395,7 +422,15 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     if !(text.starts_with('(') || text.contains("=(")) || !text.ends_with(')') {
         return Ok(Shaped::No);
     }
-    let Some(p) = pair(text).filter(Pair::is_space) else { return Ok(Shaped::No) };
+    let Some(p) = pair(text) else { return Ok(Shaped::No) };
+    if let Some((names, edges)) = p.graph() {
+        let scene = crate::structure::spaces::graph(row, &p.shown(), &names, &edges);
+        crate::expand::mark_def_line(&pair(&before(text)).unwrap_or(p).key(), Some(scene.kind.clone()));
+        return Ok(Shaped::Scene(scene));
+    }
+    if !p.is_space() {
+        return Ok(Shaped::No);
+    }
     let space = p.space().map_err(|e| format!("{}: {e}", p.shown()))?;
     if space.points.is_empty() {
         return Err(format!("{} の台に元がありません", p.shown()));

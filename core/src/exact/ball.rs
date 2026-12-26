@@ -799,6 +799,24 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             let d = b.mag().mul(Mag::from_f64(((n.max(1)) as f64).ln() + 2.0)).scale(2.0);
             Ok(Ball::real(b.re.clone(), b.rad.add(d.mul(r).scale(2.0)), p))
         }
+        // 引数がどれも半径 r 以内で動くとき、max・min も r より多くは動かない
+        Func::Max | Func::Min if !args.is_empty() => {
+            let all = args.iter().map(|a| eval(a, p)).collect::<Result<Vec<_>, _>>()?;
+            if all.iter().any(|z| !z.is_real()) {
+                return Err(Undecided::Domain("複素数の大小".into()));
+            }
+            let mut best = all[0].re.clone();
+            let mut rad = all[0].rad;
+            for z in &all[1..] {
+                if (z.re > best) == (f == Func::Max) {
+                    best = z.re.clone();
+                }
+                if rad.lt(&z.rad) {
+                    rad = z.rad;
+                }
+            }
+            Ok(Ball::real(best, rad, p))
+        }
         _ => Err(Undecided::Domain(format!("関数 {f:?} の高い精度の値はまだ計算できません"))),
     }
 }

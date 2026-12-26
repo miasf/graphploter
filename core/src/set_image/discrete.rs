@@ -76,8 +76,17 @@ pub(super) fn find(items: &[Expr], cond: &Formula, plane: bool, params: &Params,
                 out.push((0..at.len()).filter(|&v| at[v].is_some()).map(fixed).chain(c).collect());
             }
         }
-        all.note();
-        return Ok(Found::Branches(out));
+        // ≠ は、描くときに < と > の枝に分かれる。上限を超えるなら、組ごとに描く下の道へ
+        let named = |e: &Expr| {
+            let mut names = Vec::new();
+            e.collect_vars(&mut names);
+            names.iter().any(|n| !params.contains_key(n))
+        };
+        let splits = |c: &Vec<Lit>| c.iter().filter(|l| l.op == Op::Ne && (named(&l.l) || named(&l.r))).count() as i32;
+        if items.len() == 1 || out.iter().map(|c| 2f64.powi(splits(c))).sum::<f64>() <= crate::logic::MAX_CLAUSES as f64 {
+            all.note();
+            return Ok(Found::Branches(out));
+        }
     }
     // 組が多い・入力が 4 つ以上: 組ごとに値を入れた像集合にする
     let mut plots = Vec::new();

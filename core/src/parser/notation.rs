@@ -165,6 +165,8 @@ impl Parser<'_> {
             Some(Tok::Var(n)) if self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) => {
                 return crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some();
             }
+            // 関数の像 p(A)・p(A∖B)
+            Some(Tok::Var(_)) if self.image_at(k + 1) == Some(end - 1) => return true,
             // 区間 1 つ（括弧がもう 1 組ある）
             Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
             Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "limset" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext") => return true,
@@ -217,6 +219,16 @@ impl Parser<'_> {
         })
     }
 
+    /// 位置 k から始まる、決めた関数による集合の像 `p(A)`・`p(A∖B)`・`p[A∖B]` の、閉じ括弧の位置。中身は、集合の名前 1 つか、∪・∩・∖・△・× の付いた集合の式
+    /// （`f(x)`・`f([1,2])` は、数・並びの値のまま）
+    pub(super) fn image_at(&self, k: usize) -> Option<usize> {
+        let Some(Tok::Var(f)) = self.at(k) else { return None };
+        let end = self.close_of(k + 1).filter(|_| matches!(self.at(k + 1), Some(Tok::LParen | Tok::LBracket)))?;
+        crate::expand::function_arity(f)?;
+        let named = end == k + 3 && matches!(self.at(k + 2), Some(Tok::Var(d)) if crate::expand::is_set_name(d));
+        (named || self.joined(k + 1) && (self.at(k + 1) == Some(&Tok::LBracket) || self.set_like(k + 1))).then_some(end)
+    }
+
     /// 位置 k の括弧の中が、名前の集合から作った集合 1 つか: 関係の閉包 R^(∗)・R^(+)、直積の冪 D^(2)、像 f(D)。
     /// 保存した行の波括弧の並びの名前 D は、ベクトルなので除く
     fn set_by_name(&self, k: usize) -> bool {
@@ -230,7 +242,7 @@ impl Parser<'_> {
                 _ => false,
             },
             (Some(Tok::LParen), Some(Tok::Var(d)), Some(Tok::RParen)) if end == k + 5 => crate::expand::function_arity(n).is_some() && set(d),
-            _ => false,
+            _ => self.joined(k + 2) && self.image_at(k + 1) == Some(end - 1),
         }
     }
 
@@ -402,6 +414,8 @@ impl Parser<'_> {
                     return Ok(Some(op("measure", vec![var(), self.set_in_parens()?])));
                 }
             }
+            // 括弧の無い個数 \#p(A)
+            Tok::Var(_) if name == "count" && self.image_at(i).is_some() => return Ok(Some(op("measure", vec![var(), set_value(self.image_of_set()?)]))),
             // 正の部分・負の部分 ν^+(A)・ν^-(A)（文書 36 の RG4）
             Tok::Caret if self.at(i + 1) == Some(&Tok::LParen) && matches!(self.at(i + 2), Some(Tok::Plus | Tok::Minus)) && self.at(i + 3) == Some(&Tok::RParen) && self.marked(name, MEASURE) => {
                 let part = if self.at(i + 2) == Some(&Tok::Plus) { "posmeasure" } else { "negmeasure" };
@@ -824,9 +838,10 @@ impl Parser<'_> {
     /// 像 `gamma([0,4 pi])`（[`Parser::image_like`] を確かめた後）
     fn image_of_set(&mut self) -> Result<SetE, ParseError> {
         let Tok::Var(f) = self.next().tok else { return err("像 f(A) の f は、決めた関数の名前にしてください", self.pos()) };
-        self.expect(Tok::LParen, "'('")?;
+        let square = *self.peek() == Tok::LBracket;
+        self.expect(if square { Tok::LBracket } else { Tok::LParen }, "'('")?;
         let of = self.set_expr()?;
-        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        self.expect(if square { Tok::RBracket } else { Tok::RParen }, if square { "閉じ括弧 ']'" } else { "閉じ括弧 ')'" })?;
         Ok(SetE::Image(f, Box::new(of)))
     }
 

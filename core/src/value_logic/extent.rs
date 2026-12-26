@@ -5,10 +5,44 @@
 //! - 閉区間なら、等分した点で条件に合ういちばん大きい所を見つけ、隣の点との間を二分法で詰める命令（`crate::sweep` の [`crate::sweep::LAST`]）
 //! - 条件は、不等式（有限集合なら等式・割り切るも）を「かつ」でつないだものだけ
 
-use crate::expand::Expander;
+use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::judge::bounds::{Bound, Nowhere};
 use crate::parser::{Expr, Formula, Rel, SetE};
+
+/// 1 つずつ並べて選ぶ番号の数の上限（式が大きくなりすぎないように）
+const MOST_LISTED: usize = 512;
+
+/// 有限個の番号だけを動く $\max_{1\le i\le n}x_i$ を、番号を入れた項を並べて選ぶ式 $\max(x_1,\max(x_2,\ldots))$ に。
+/// 番号の範囲が並べられない・番号のほかに条件があるときは None。有限個なので、上限・下限と最大・最小は同じ
+pub(crate) fn listed(op: &str, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
+    let [Expr::Cond(f)] = args else { return None };
+    let Formula::Set(SetE::Builder { point, cond }) = &**f else { return None };
+    let Formula::In(Expr::Var(k), base) = &**cond else { return None };
+    // 外の番号の付いた項だけ（$\max\{x\mid x\in S\}$ は、集合の最大の道）
+    if !k.ends_with('′') || *point == Expr::Var(k.clone()) {
+        return None;
+    }
+    let items = crate::relation::enumerate(&base, params).or_else(|| super::finite::listed(base, params))?;
+    if items.is_empty() || items.len() > MOST_LISTED || items.iter().any(|p| p.len() != 1) {
+        return None;
+    }
+    let pick = if matches!(op, "supof" | "maxof") { Func::Max } else { Func::Min };
+    let mut terms: Vec<Expr> = items.iter().map(|p| point.substitute(&|n: &str| (n == k).then(|| Expr::Num(p[0])))).collect();
+    // 2 つずつ組にして、入れ子を浅く
+    while terms.len() > 1 {
+        let mut next = Vec::with_capacity(terms.len().div_ceil(2));
+        let mut left = terms.into_iter();
+        while let Some(a) = left.next() {
+            next.push(match left.next() {
+                Some(b) => Expr::Call(pick, vec![a, b]),
+                None => a,
+            });
+        }
+        terms = next;
+    }
+    terms.pop()
+}
 
 /// 閉区間を等分する数
 const STEPS: f64 = 64.0;
@@ -106,6 +140,40 @@ impl Expander<'_> {
             return Ok(None);
         }
         Ok(Some(crate::pointwise::ranged::node(&shape, k, &term, None)))
+    }
+
+    /// 上限・下限・最大・最小の値 `@maxof(S)` など。点ごとの値の式か、集合から決まる数・点
+    pub(crate) fn extent(&mut self, op: &str, args: &[Expr]) -> Result<Val, String> {
+        // 番号ごとの項を並べたもの。項は数の式だけ
+        let spread = |x: &mut Self| {
+            let e = listed(op, args, x.params)?;
+            crate::expand::trial(|| x.scalar(&e).ok()).filter(|e| !matches!(e, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)))
+        };
+        // 項に媒介変数 t・u・v が残る: 集合の最大では、t も集合の中で動く文字と読んでしまう
+        let mut free = Vec::new();
+        args.iter().for_each(|a| a.collect_vars(&mut free));
+        let given = |v: &String| ["t", "u", "v"].contains(&v.trim_end_matches(|c: char| c.is_ascii_digit())) && !self.params.contains_key(v);
+        if free.iter().any(given) {
+            if let Some(e) = spread(self) {
+                return Ok(Val::S(e));
+            }
+        }
+        // 条件に座標が入っていれば、点ごとの値（文書 32 の BA1）
+        let found = match self.pointwise_extent(op, args) {
+            Ok(Some(v)) => return Ok(Val::S(v)),
+            // m(b) = max_{(x,y)∈D}(2x+by): 引数の残る 1 次式の、多面体の上の最大
+            Ok(None) => match crate::views::choice::linear::with_argument(self, op, args) {
+                Ok(Some(v)) => return Ok(Val::S(v)),
+                Ok(None) => crate::relation::order::value(op, args, self.params),
+                Err(e) => Err(e),
+            },
+            Err(e) => Err(e),
+        };
+        // 集合としては読めない項（ベクトルの成分 $v_i$ など）も、番号ごとなら決まる
+        match found {
+            Ok(v) => self.val(&v),
+            Err(e) => spread(self).map(Val::S).ok_or(e),
+        }
     }
 
     /// `@maxof(S)` などの S の条件に、スライダーでない文字（座標・関数の引数）があれば、点ごとの値の式。無ければ None
