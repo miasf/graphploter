@@ -614,6 +614,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let out = install_opened(plain.as_deref().unwrap_or(src), rows, params)?;
     crate::declare::rewrite(src, &given, rows, params)?;
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    crate::declare::joint::rewrite(rows, params)?;
     Ok(out)
 }
 
