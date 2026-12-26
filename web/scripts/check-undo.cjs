@@ -39,6 +39,11 @@ async function type(page, latex) {
     mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
   }, latex)
   await page.waitForTimeout(150)
+  // 計算機が混んでいると、最初の答えは 1 秒より後に出る。スライダーの行（答えの文が無い）は、つまみが出るまで
+  await page.waitForFunction((l) => {
+    const li = [...document.querySelectorAll('aside li.item')].find((e) => e.querySelector('math-field')?.value === l)
+    return !li || li.querySelector('.info, .error, .value, input[type=range]')
+  }, latex, { timeout: 30000 }).catch(() => {})
 }
 /** 今の保存する状態・行の文・図の頂点。落ち着く（計算が終わって 0.6 秒変わらない）まで待つ */
 async function look(page) {
@@ -57,7 +62,9 @@ async function look(page) {
         copy.querySelectorAll('.kind-ghost, .ms').forEach((g) => g.remove())
         return [...copy.querySelectorAll('.info, .error, .value')].map((e) => e.textContent.replace(/\s+/g, ' ').replace(/[\d.]+ ms/, '').trim()).join(' | ')
       })
-      const marks = [...window.__viewer.plots.values()].map((p) => {
+      const marks = [...window.__viewer.plots].map(([id, p]) => {
+        // 自動の切り替えで GPU が描いている面は、メッシュを隠している
+        if (window.__viewer.gpu3dShown(id)) return 'gpu'
         let [n, sum] = [0, 0]
         const seen = new Set()
         const visit = (o) => {
@@ -92,6 +99,8 @@ const gap = (a, b, path = '') => {
   if (JSON.stringify(a) === JSON.stringify(b)) return []
   // 図の頂点の和は、軸の目盛りや破線の分だけ揺れる
   if (path.startsWith('/marks/') && a && b) {
+    // メッシュと GPU のどちらで描くかは計算の時間で決まる。片方が GPU なら、もう片方に図があればよい
+    if (a === 'gpu' || b === 'gpu') return [a, b].some((x) => x.startsWith('0:')) ? [`${path}: ${a} → ${b}`] : []
     const [[n, s], [m, t]] = [a, b].map((x) => x.split(':').map(Number))
     if (n === m && Math.abs(s - t) <= 5e-3 * Math.abs(s)) return []
   }
