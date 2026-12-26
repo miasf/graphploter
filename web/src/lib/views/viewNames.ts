@@ -242,6 +242,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: 'X∼N', insert: 'X\\sim N\\left(0,1\\right)', ja: '正規分布の乱数 X ∼ N(平均, 分散)（長押しで独立な 2 つ・乱数で進む漸化式）',
     variants: [
       { label: 'X,Y∼N', insert: 'X,Y\\sim N\\left(0,1\\right)', ja: '独立な 2 つの乱数' },
+      { label: 'X,Z∼ⁱⁱᵈN', insert: 'X,Z\\overset{\\mathrm{iid}}{\\sim}N\\left(0,1\\right)', ja: '独立で同じ分布の乱数（iid の印は、無くても同じ意味）' },
       { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む道すじ（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
     ],
   },
@@ -249,6 +250,9 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: 'X∼U', insert: 'X\\sim U\\left(0,1\\right)', ja: '一様分布の乱数 X ∼ U(a, b)（長押しでサイコロ・自分で決めた密度）',
     variants: [
       { label: 'X∼{1,…,6}', insert: 'X\\sim\\left\\{1,2,3,4,5,6\\right\\}', ja: '書き並べた値のどれか（どれも等しい確率）' },
+      { label: 'X₁,…,Xₙ∼ⁱⁱᵈU', insert: 'X_1,\\ldots,X_n\\overset{\\mathrm{iid}}{\\sim}U\\left(0,1\\right)', ja: '独立で同じ分布の n 個の乱数（n = 3 のような行と一緒に。ほかの行で X_1・X_i）' },
+      { label: 'maxXᵢ', insert: 'M=\\max_{1\\le i\\le n}X_i', ja: 'n 個の乱数の最大（X_1,…,X_n ∼ … の行と一緒に。分布関数 P(M ≤ a) は正確な値）' },
+      { label: 'X⊥Y', insert: 'X\\perp Y', ja: '独立か（X⊥(Y,Z)・X⊥X+Y も。宣言した乱数の式だけ）' },
       { label: 'X∼f', insert: 'X\\sim f', ja: '自分で決めた密度 f(x) ≥ 0（f(x) = … の行を決めておく。合計は 1 に直す）' },
     ],
   },

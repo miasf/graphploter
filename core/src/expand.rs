@@ -4141,6 +4141,10 @@ impl<'a> Expander<'a> {
                 let e = self.sub_call(args)?;
                 return self.val(&e);
             }
+            // 乱数の並びの最大・最小 max_{1≤i≤n} X_i
+            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) && !self.defs.views.is_empty() && crate::views::random::over_numbers(args) => {
+                crate::views::random::extremum(self, op, args).unwrap_or_else(|| Err("乱数の最大・最小は、max_{1 ≤ i ≤ n} X_i のように番号の範囲を書いてください".into()))?
+            }
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());

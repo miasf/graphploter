@@ -33,8 +33,11 @@ use crate::parser::{BinOp, Constant, Expr, Rel, Tok};
 use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
 use crate::timing;
 
+mod apart;
+mod cells;
 mod closed;
 mod expect;
+mod family;
 mod inequality;
 mod limits;
 pub(super) mod laws;
@@ -46,6 +49,7 @@ mod words;
 use expect::How;
 use laws::HOW;
 pub(crate) use closed::{exact_form, exact_row};
+pub(crate) use family::{extremum, over_numbers};
 pub use moments::equality;
 pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
 pub(super) use laws::dist;
@@ -454,6 +458,8 @@ struct Declared {
     names: Vec<String>,
     /// 番号の文字（`X_(k)` は k。番号が無ければ空）
     index: Vec<String>,
+    /// 並び `X_1,…,X_(n)` で書いた宣言の、番号の範囲
+    run: Option<family::Run>,
     spec: Spec,
 }
 
@@ -492,7 +498,10 @@ fn left_names(left: &str) -> Option<(Vec<String>, Vec<String>)> {
 /// 乱数の宣言 `左 ∼ 分布` を読む（文字の並びだけを見る。密度の関数が本当にあるかは見ない）
 fn declared(line: &str) -> Option<Declared> {
     let (left, right) = sides(line)?;
-    let (names, index) = left_names(left)?;
+    let (names, index, run) = match family::run_of(left) {
+        Some((name, run)) => (vec![name], vec![family::INDEX.to_string()], Some(run)),
+        None => left_names(left).map(|(n, i)| (n, i, None))?,
+    };
     let inside = |open: char, close: char| Some(split_args(right.strip_prefix(open)?.strip_suffix(close)?)?.into_iter().map(|a| a.text).collect::<Vec<_>>());
     // U{1, 2, 3}（どれも等しい確率）は、有限集合だけを書いたのと同じ
     let many = right.strip_prefix('U').map(str::trim_start).and_then(|r| r.strip_prefix('(')?.strip_suffix(')')).and_then(split_args).filter(|v| v.len() > 2);
@@ -511,7 +520,7 @@ fn declared(line: &str) -> Option<Declared> {
         // 左は、小文字の座標（x ∼ y）を除く
         (sub.is_empty() && small && !coordinate(&f) && !names.contains(&f) && names.iter().all(|n| usable(n) && n.chars().next().is_some_and(|c| c.is_uppercase() || n.len() > 1))).then_some(Spec::Density(f))?
     };
-    Some(Declared { names, index, spec })
+    Some(Declared { names, index, run, spec })
 }
 
 /// 乱数の名前にできるか（座標・媒介変数・e・i は不可。角度の文字 θ・φ・ρ はよい）
@@ -787,6 +796,9 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
             }
         }
     }
+    if let (Some(run), Some(k)) = (&d.run, index.first().and_then(|i| constant(i, x.params))) {
+        run.check(x, name, k)?;
+    }
     let sample = sample_expr();
     let id = fieldnum::rng::name_id(name) as f64;
     // 番号 2 つは 1 つの整数に詰める（|j| < 2²⁵ なら重ならない）
@@ -1016,9 +1028,12 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
                 a.extend(b);
                 a
             });
-            both.zip(whole).and_then(|(a, b)| Some(div(exact_prob(&a, x.params)?, exact_prob(&b, x.params)?)))
+            both.zip(whole).and_then(|(a, b)| {
+                let p = |m: &[(Expr, bool)]| exact_prob(m, x.params).or_else(|| family::chance(m, x.params));
+                Some(div(p(&a)?, p(&b)?))
+            })
         }
-        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params)),
+        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params).or_else(|| family::chance(&m, x.params))),
     };
     // 乱数の部分と座標の部分が足し算で分かれる条件 1 つ（P(Y > x)）は、標本を並べ替えて一度に引く
     let ranked = if what == Statistic::Mean && exact.is_none() { rank_curve(&parts[0], x.params)? } else { None };
@@ -1031,6 +1046,10 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     // 離散の乱数だけの条件（サイコロ 2 つの和など）は、値の組の和
     let fixed = parts.iter().all(|p| free_vars(p, x.params).is_empty());
     if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&own, x.params)) {
+        return summarize(x, parts, what, Some((num(v?), How::Sum)));
+    }
+    // 離散の乱数で場合が分かれる条件と、⌊nX⌋ のような段の条件は、場合・区間ごとの確率の和
+    if let (true, Some(v)) = (exact.is_none() && fixed, cells::chance(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
     // 続いた値の乱数 2 つの条件は、2 重積分（文書 36 の RG9）
@@ -1524,7 +1543,8 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
             },
         });
     }
-    let mut out: Option<Expr> = None;
+    // 同じ分布・同じ範囲の因子が続けば、累乗に（X_1, …, X_n の最大の F(a)^n）
+    let mut factors: Vec<(Expr, usize)> = Vec::new();
     for r in ranges {
         let p = match (r.low, r.high) {
             // |X| ≥ q: 下の裾 ＋ 上の裾（中の確率を 1 から引くと、遠い裾で桁が落ちる）
@@ -1534,12 +1554,16 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
                 if r.outside { sub(num(1.0), p) } else { p }
             }
         };
-        out = Some(match out {
-            Some(q) => mul(q, p),
-            None => p,
-        });
+        match factors.last_mut() {
+            Some((q, n)) if *q == p => *n += 1,
+            _ => factors.push((p, 1)),
+        }
     }
-    out
+    factors.into_iter().map(|(p, n)| match n {
+        1 => p,
+        2 => mul(p.clone(), p),
+        n => bin(BinOp::Pow, p, num(n as f64)),
+    }).reduce(mul)
 }
 
 /// 乱数の節が下の端・上の端（値, 端を含まないか）の間にある確率の式。上の裾は累積を 1 から引かずに裾の式で（$P(X > 9)$ の
@@ -1800,7 +1824,7 @@ fn declaration_scene(row: &Row, d: &Declared) -> Result<Scene, String> {
     // 番号つきは 1 番（番号 2 つなら 1, 1）の分布を描く
     let index = match d.index.len() {
         0 => None,
-        1 => Some(num(1.0)),
+        1 => Some(num(d.run.as_ref().map_or(1.0, |r| r.first as f64))),
         n => Some(Expr::Tuple(vec![num(1.0); n])),
     };
     let e = reading(Which::All, || draw(&mut x, &d.names[0], d, &Use { name: &d.names[0], index: index.as_ref(), args: &[] }))?;
@@ -1838,7 +1862,9 @@ fn declaration_scene(row: &Row, d: &Declared) -> Result<Scene, String> {
         };
         notes.push(format!("平均{}、分散{}{}", or(m), or(v), if v.is_finite() { format!("（標準偏差 {}）", short(v.sqrt())) } else { String::new() }));
     }
-    if !d.index.is_empty() {
+    if let Some(run) = &d.run {
+        notes.push(format!("{0}_{1} から {0}_{2} は互いに独立で、どれも同じ分布。図は {0}_{1} の標本", d.names[0], run.first, run.last));
+    } else if !d.index.is_empty() {
         let given = matches!(&d.spec, Spec::Named(_, a) if a.iter().any(|a| crate::parser::tokenize(a).is_ok_and(|t| t.iter().any(|t| matches!(&t.tok, Tok::Var(v) if d.index.contains(v))))));
         notes.push(format!("番号ごとに独立{}", if given { "。図は番号 1 の分布" } else { "" }));
     }

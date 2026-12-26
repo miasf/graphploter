@@ -352,6 +352,15 @@ fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
     })
 }
 
+/// 標本でない共分散と、その大きさの目安（標準偏差の積）。求められなければ `None`
+pub(super) fn covariance(a: &Expr, b: &Expr, params: &Params) -> Option<(f64, f64)> {
+    let value = |p: &Expr, q: &Expr| match together(p, q, params) {
+        Ok(Reached::Value(v, _)) if v.is_finite() => Some(v),
+        _ => None,
+    };
+    Some((value(a, b)?, (value(a, a)? * value(b, b)?).sqrt()))
+}
+
 // ---------------------------------------------------------------------------
 // E[X ∣ Y]
 // ---------------------------------------------------------------------------
@@ -713,6 +722,10 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
         let name = crate::expand::pretty_name(&row.source[..row.source.find('(').unwrap_or(0)].trim().trim_matches(['{', '}']).to_string());
         crate::expand::set_kind(format!("{name}({}) の定義（{} に乱数を渡して使います）", args.join(", "), args.join("・")));
         return Ok(Shaped::Scene(Scene::new("定義".to_string())));
+    }
+    // 独立の行 B ⟂ (X, Z)（⟂ は式の字句に無いので、左右を別々に見る）
+    if row.source.contains('⟂') && !defs.views.is_empty() {
+        return apart::row(row);
     }
     if defs.views.is_empty() || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
         return Ok(Shaped::No);
