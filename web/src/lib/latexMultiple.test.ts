@@ -74,8 +74,5 @@ same('累次 4 重', kind(raw`\int_0^1\int_0^1\int_0^1\int_0^1x\,dxdydzdw`), `�
 same('3 重', kind(raw`\iiint_{x^2+y^2+z^2\le1}1\,dxdydz`), '3 重積分（体積分）')
 same('1 つだけ', kind(raw`\int_{x^2+y^2+w^2\le4}1\,dw`), '定積分')
 
-if (failures) {
-  console.log(`latexMultiple.test: ${failures} 件失敗`)
-  process.exit(1)
-}
-console.log('latexMultiple.test: OK')
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('latexMultiple: ok')

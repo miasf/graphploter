@@ -2156,7 +2156,7 @@
         {#if partner && onAddPartner}
           <button type="button" class="region-show" title="定理の相手側の積分を、この行のすぐ下に足す" onclick={onAddPartner}>相手側を行に追加</button>
         {/if}
-        {#if onRegionSum && regionSum(item.latex)}
+        {#if !undrawn && onRegionSum && regionSum(item.latex)}
           <button type="button" class="region-show" title="分割 Δ・代表点 ζ・リーマン和 R の行を、この行の下に足す（柱・短冊・接する小片で足す）" onclick={onRegionSum}>この和を行にする</button>
         {/if}
       </div>
