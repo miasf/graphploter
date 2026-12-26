@@ -670,7 +670,7 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
     };
     let mut notes = vec![format!("宣言 {}: {}。{size}", ambient.cited, ambient.assignment())];
     if !spans.is_empty() {
-        notes.push(format!("範囲の行 {} の中だけ", spans.iter().map(|(n, t)| t.replace(*n, &face(n)).replace("<=", " ≤ ").replace(">=", " ≥ ")).collect::<Vec<_>>().join("、")));
+        notes.push(format!("範囲の行 {} の中だけ", spans.iter().map(|(n, t)| t.replace(*n, &face(n)).replace("<=", " ≤ ").replace(">=", " ≥ ").replace(" pi", "π")).collect::<Vec<_>>().join("、")));
     }
     if out.guessed {
         notes.push("虚部がいつも 0 のことは、いくつかの点の値で確かめました".into());
