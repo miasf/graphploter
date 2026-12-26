@@ -251,6 +251,8 @@ pub(crate) fn parts(e: &Expr, real: &dyn Fn(&str) -> bool) -> (Expr, Expr) {
             _ => valued(e),
         },
         Expr::Call(Func::Exp, args) if args.len() == 1 => exp(go(&args[0])),
+        // 正の数の平方根 √3 は実数（ほかの式の √ は、値で分ける）
+        Expr::Call(Func::Sqrt, args) if args.len() == 1 && positive(&args[0]) => (e.clone(), ZERO),
         Expr::Call(Func::Conj, args) if args.len() == 1 => {
             let (a, b) = go(&args[0]);
             (a, neg(b))
