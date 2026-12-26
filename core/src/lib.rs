@@ -73,6 +73,7 @@ pub mod relation;
 pub mod diagram;
 pub mod mesh;
 pub mod nest;
+mod declare;
 mod numbered;
 pub mod origin;
 pub mod ode;
@@ -2118,6 +2119,8 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
     let r = match &installed {
         // x ∈ ℝ^n のある一覧の |x| = 1 は、球面の式。数の方程式として解かない（前は「x = ±1」と出た）
         Ok(_) if numbered::reads(&rows[0], &params) => return ExactResult { status: 0, reason: "x は座標のベクトルです".into(), ..Default::default() },
+        // 宣言 (z,w)∈ℂ² の行と、それで実の座標に書き直した行
+        Ok(_) if declare::reads(&rows[0]) => return ExactResult { status: 0, reason: "変数の宣言を使う行です".into(), ..Default::default() },
         Ok(_) => exact::evaluate_with(&rows[0], &params, limit),
         Err(e) => return ExactResult { status: 4, reason: e.clone(), ..Default::default() },
     };

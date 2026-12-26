@@ -22,7 +22,7 @@ pub(super) fn glue(out: &mut String, next: &str) {
 }
 
 /// 字句の名前を、文に書く形に（1 文字と、1 文字＋数字のほかは `{…}`）
-pub(super) fn written(name: &str) -> String {
+pub(crate) fn written(name: &str) -> String {
     let mut cs = name.chars();
     let one = cs.next().is_some_and(char::is_alphabetic);
     let rest = cs.as_str();

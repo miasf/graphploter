@@ -2181,6 +2181,10 @@ pub fn set_kind(label: String) {
     KIND.with(|x| *x.borrow_mut() = Some(label));
 }
 
+pub(crate) fn clear_kind() {
+    KIND.with(|x| *x.borrow_mut() = None);
+}
+
 pub fn kind_label() -> Option<String> {
     KIND.with(|x| x.borrow().clone()).map(crate::generic::atoms::text)
 }

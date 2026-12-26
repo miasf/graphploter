@@ -1259,6 +1259,24 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
 
 /// [`compile_with`] の、文字の元の名前を戻す前
 fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    if let Some(done) = crate::declare::row(source, space) {
+        return done;
+    }
+    // 宣言した複素数の、いつも成り立ちそうな不等式: 今までの判定が「真」と示せなければ、書き直した式の領域
+    if let Some(text) = crate::declare::asked(source) {
+        let judged = compile_undeclared(source, params, space);
+        let told = judged.as_ref().ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+        if told.is_some_and(|k| k.starts_with("成り立つ（真）")) {
+            return judged;
+        }
+        crate::expand::clear_kind();
+        return compile_named(&text, params, space);
+    }
+    compile_undeclared(source, params, space)
+}
+
+/// [`compile_named`] の、宣言のほか
+fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let _sliders = crate::bound::family::sliders(params);
     let _row = crate::relation::order::row_scope(source);
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
@@ -1269,7 +1287,7 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     let again = crate::views::matrix_rows::restated(source, params);
     let read = again.as_deref().unwrap_or(source);
     let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
-    crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).inspect(|_| {
+    crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);

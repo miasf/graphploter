@@ -26,7 +26,6 @@ struct Seen {
     lo: [f64; 3],
     hi: [f64; 3],
     volume: f64,
-    triangles: usize,
     /// 描いた点（面なら頂点、曲線・点の行ならその点）
     points: Vec<[f64; 3]>,
     used: String,
@@ -111,7 +110,7 @@ impl Page {
             let (a, b, c) = (at(f[0] as usize), at(f[1] as usize), at(f[2] as usize));
             (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
         });
-        Seen { kind: r.kind(), lo, hi, volume: volume.sum(), triangles: idx.len() / 3, points, used: r.used_params() }
+        Seen { kind: r.kind(), lo, hi, volume: volume.sum(), points, used: r.used_params() }
     }
 }
 
@@ -156,6 +155,8 @@ fn undeclared_w_equals_z_squared() {
     boxed("w = z²", &s, [-EDGE, -EDGE, -1.5], [EDGE, EDGE, 1.5], 2e-3);
     let s = page(&["w^(2)=z^(3)-z"]).draw();
     assert_eq!(s.kind, "陰関数");
+    // 3 次元の表示では、複素数 z・w の文として答える（図は無い）
+    assert!(page(&["w^(2)=z^(3)-z"]).dims(3).kind().unwrap().starts_with("いつでも成り立つ式ではありません（偽）。反例: w = "));
     boxed("w² = z³ − z（w = 0）", &s, [-EDGE, -EDGE, -1.0], [EDGE, EDGE, 1.0], 2e-3);
 }
 
@@ -200,4 +201,304 @@ fn undeclared_statements() {
     assert_eq!(a.kind(), Ok("成り立つ（真）（a = 1 のとき）".into()));
     // x ∈ ℝ⁵ は番号の座標の宣言（numbered.rs）
     assert!(page(&["x∈ℝ^(5)"]).dims(5).kind().unwrap().starts_with("座標のベクトル x ∈ ℝ^5"));
+}
+
+// ---- 段 1: 宣言が 1 つの一覧 ----
+
+const C2: &str = "(z,w)∈ℂ^(2)";
+const BALL: f64 = 4.0 * std::f64::consts::PI / 3.0;
+
+fn c(re: f64, im: f64) -> Complex64 {
+    Complex64::new(re, im)
+}
+
+fn fails(p: &Page, words: &[&str]) {
+    let e = p.kind().expect_err(&p.rows.join(" ; "));
+    for w in words {
+        assert!(e.contains(w), "{}: 「{e}」に「{w}」がない", p.rows.join(" ; "));
+    }
+}
+
+/// 図の点（Re z, Im z, Re w、断面の値 Im w）が、どれも式を満たすか
+fn satisfies(p: &Page, f: impl Fn(Complex64, Complex64) -> Complex64) {
+    let s = p.draw();
+    assert!(s.points.len() > 40, "{:?}: 点が {} 個", p.rows, s.points.len());
+    let hidden = p.slices().get(3).copied().unwrap_or(0.0);
+    for q in &s.points {
+        let v = f(c(q[0], q[1]), c(q[2], hidden));
+        assert!(v.norm() < 0.03, "{:?}: 点 {q:?} で {v}", p.rows);
+    }
+}
+
+#[test]
+fn declaration_rows_say_what_they_fix() {
+    let says = |row: &str, want: &str| assert_eq!(page(&[row]).kind().unwrap_or_else(|e| e), want, "{row}");
+    says(C2, "z, w は複素数。この一覧の行で使います");
+    says("(z,w)∈ℂ×ℂ", "z, w は複素数。この一覧の行で使います");
+    says("(z,w)∈(ℂ×ℂ)", "z, w は複素数。この一覧の行で使います");
+    says("z,w∈ℂ", "z, w は複素数。この一覧の行で使います");
+    says("z∈ℂ", "z は複素数。この一覧の行で使います");
+    says("(x,y,z,w)∈ℝ^(4)", "x, y, z, w は実数。この一覧の行で使います");
+    says(&format!("(x,y)∈{R2}"), "x, y は実数。この一覧の行で使います");
+    says("(z,t)∈ℂ×ℝ", "z は複素数、t は実数。この一覧の行で使います");
+    says("z∈ℂ, t∈ℝ", "z は複素数、t は実数。この一覧の行で使います");
+    says(&format!("(x,y,z)∈{R2}×ℂ"), "z は複素数、x, y は実数。この一覧の行で使います");
+    says("(z_1,z_2)∈ℂ^(2)", "z₁, z₂ は複素数。この一覧の行で使います");
+    says("( {zeta} , {eta} )∈ℂ^(2)", "ζ, η は複素数。この一覧の行で使います");
+    // 似ているが宣言でない・合わない行
+    says("(1,z)∈ℂ^(2)", "不等式の領域");
+    says("(z,w)∈ℂ^(3)", "(z, w) ∈ ℂ³ は、文字が 2 個、台の成分が 3 個で合いません");
+    says("(z,w,v)∈ℂ^(2)", "(z, w, v) ∈ ℂ² は、文字が 3 個、台の成分が 2 個で合いません");
+    assert!(page(&["(z,w)∈ℚ×ℚ"]).kind().unwrap_or_else(|e| e).find("宣言").is_none());
+    // スライダーの付いた累乗・決まった文字
+    assert_eq!(page(&["(z,w)∈ℂ^(n)"]).param("n", 2.0).kind(), Ok("z, w は複素数。この一覧の行で使います".into()));
+    assert!(page(&["(a,b)∈ℂ^(2)"]).param("a", 1.0).param("b", 2.0).kind().unwrap().starts_with("成り立つ（真）"));
+    assert!(!page(&["(a,z)∈ℂ^(2)"]).param("a", 1.0).kind().unwrap().contains("使います"));
+    assert!(!page(&["b=2+i", "(b,z)∈ℂ^(2)"]).kind().unwrap_or_else(|e| e).contains("使います"));
+}
+
+#[test]
+fn sphere_in_c2() {
+    let row = "abs(z)^(2)+ abs(w)^(2)=1";
+    let s = page(&[C2, row]).draw();
+    assert!(s.kind.starts_with("陰関数（宣言 (z, w) ∈ ℂ²: x = Re z, y = Im z, z = Re w, w = Im w。実の等式 1 つなので、ふつう 3 次元の図形"), "{}", s.kind);
+    boxed("Im w = 0", &s, [-1.0; 3], [1.0; 3], 2e-3);
+    near("体積", s.volume, BALL, 0.02);
+    let s = page(&[C2, row]).at(0.6).draw();
+    boxed("Im w = 0.6", &s, [-0.8; 3], [0.8; 3], 2e-3);
+    assert!(page(&[C2, row]).at(1.2).draw().kind.contains("空"), "|Im w| > 1 では空");
+    // 名前・台の書き方・行の順・数を変えて
+    for (d, r, size) in [
+        ("(z,w)∈ℂ×ℂ", "abs(z)^(2)+ abs(w)^(2)=4", 2.0),
+        ("(a,b)∈ℂ^(2)", "abs(a)^(2)+ abs(b)^(2)=2.25", 1.5),
+        ("(z_1,z_2)∈ℂ^(2)", "abs(z_1)^(2)+ abs(z_2)^(2)=1", 1.0),
+        ("( {zeta} , {eta} )∈ℂ^(2)", "abs( {zeta} )^(2)+ abs( {eta} )^(2)=1", 1.0),
+        ("z∈ℂ, w∈ℂ", "z* conj(z) +w* conj(w)=1", 1.0),
+        ("z,w∈ℂ", "abs(z)^(2)=1- abs(w)^(2)", 1.0),
+    ] {
+        let s = page(&[d, r]).draw();
+        assert!(s.kind.starts_with("陰関数（宣言"), "{r}: {}", s.kind);
+        boxed(r, &s, [-size; 3], [size; 3], 5e-3);
+        let s = page(&[r, d, r]).draw();
+        boxed(r, &s, [-size; 3], [size; 3], 5e-3);
+    }
+    // 影: 隠れた Im w を範囲で重ねる
+    let s = page(&[C2, row]).stacked(-1.0, 1.0).draw();
+    assert!(s.kind.starts_with("範囲で重ねた立体"), "{}", s.kind);
+    near("影の体積", s.volume, BALL, 0.05);
+}
+
+#[test]
+fn complex_curves_in_c2() {
+    for at in [0.0, 0.5] {
+        satisfies(&page(&[C2, "w^(2)=z^(3)-z"]).at(at), |z, w| w * w - z * z * z + z);
+        satisfies(&page(&[C2, "zw=1"]).at(at), |z, w| z * w - 1.0);
+        satisfies(&page(&[C2, "w=z^(2)"]).at(at), |z, w| w - z * z);
+        satisfies(&page(&[C2, "w=e^(z)"]).at(at), |z, w| w - z.exp());
+        satisfies(&page(&[C2, "w= sin(z)"]).at(at), |z, w| w - z.sin());
+        satisfies(&page(&[C2, "(z-1)(w+i)=2i"]).at(at), |z, w| (z - 1.0) * (w + c(0.0, 1.0)) - c(0.0, 2.0));
+        satisfies(&page(&[C2, " conj(z) w=1"]).at(at), |z, w| z.conj() * w - 1.0);
+        satisfies(&page(&[C2, "w=1/(z-1)"]).at(at), |z, w| w * (z - 1.0) - 1.0);
+    }
+    let k = page(&[C2, "w^(2)=z^(3)-z"]).kind().unwrap();
+    assert!(k.starts_with("連立方程式の曲線（宣言") && k.contains("実の等式 2 つなので、ふつう 2 次元"), "{k}");
+    // 文字の順を逆に宣言すると、軸も逆: x = Re w, y = Im w, z = Re z
+    let s = page(&["(w,z)∈ℂ^(2)", "w=z^(2)"]).draw();
+    assert!(s.kind.contains("x = Re w, y = Im w, z = Re z, w = Im z"), "{}", s.kind);
+    for p in &s.points {
+        near("w = z²（Im z = 0）", p[0], p[2] * p[2], 0.02);
+        near("w = z²（Im z = 0）", p[1], 0.0, 0.02);
+    }
+    // 組の等式は点
+    let s = page(&[C2, "(z,w)=(1+2i,-1)"]).draw();
+    assert!(s.kind.contains("ふつう点"), "{}", s.kind);
+    boxed("(1+2i, −1)", &s, [1.0, 2.0, -1.0], [1.0, 2.0, -1.0], 1e-6);
+    // 断面に乗らない点: 解が無いとは言わない。Im w を合わせれば見える
+    let p = page(&[C2, "z=2, w=i"]);
+    let s = p.draw();
+    assert!(s.points.is_empty() && s.kind.starts_with("連立方程式の点（この断面は、表示範囲の中では空です）"), "{}", s.kind);
+    boxed("(2, i)", &p.at(1.0).draw(), [2.0, 0.0, 0.0], [2.0, 0.0, 0.0], 1e-6);
+}
+
+#[test]
+fn real_coordinates_keep_the_old_reading() {
+    // ℝ⁴ の宣言は、宣言の無い一覧とまったく同じ図・同じ文
+    for row in ["x^(2)+y^(2)+z^(2)+w^(2)=1", "abs(z)^(2)+ abs(w)^(2)=1", "zw=1", "w=z^(2)", "w^(2)=z^(3)-z", "x^(2)+w<=1", "z∈⦃1,2⦄"] {
+        for d in ["(x,y,z,w)∈ℝ^(4)", "(w,z,y,x)∈ℝ^(4)", "x,y,z,w∈ℝ"] {
+            let (a, b) = (page(&[row]).at(0.5).draw(), page(&[d, row]).at(0.5).draw());
+            assert_eq!((a.kind, a.points), (b.kind, b.points), "{d}: {row}");
+        }
+    }
+}
+
+#[test]
+fn products_of_real_and_complex() {
+    // (z, t) ∈ ℂ × ℝ は 3 次元なので、断面でなく図の全体
+    for (d, r, size) in [
+        ("(z,t)∈ℂ×ℝ", "abs(z)^(2)+t^(2)=1", 1.0),
+        ("(z,t)∈ℂ×ℝ", "abs(z)^(2)+t^(2)=4", 2.0),
+        ("(t,z)∈ℝ×ℂ", "abs(z)^(2)+t^(2)=1", 1.0),
+        ("(w,s)∈ℂ×ℝ", "w conj(w) +s^(2)=1", 1.0),
+        ("z∈ℂ, t∈ℝ", "abs(z)^(2)+t^(2)=1", 1.0),
+    ] {
+        let s = page(&[d, r]).dims(3).draw();
+        assert!(s.kind.starts_with("陰関数（宣言") && s.kind.contains("ふつう 2 次元"), "{r}: {}", s.kind);
+        boxed(r, &s, [-size; 3], [size; 3], 5e-3);
+        near(r, s.volume, BALL * size.powi(3), 0.05 * size.powi(3));
+    }
+    // 楕円体は、軸の順が分かる: t の軸だけ半分
+    let s = page(&["(z,t)∈ℂ×ℝ", "abs(z)^(2)+4t^(2)=1"]).dims(3).draw();
+    boxed("t は 3 番目", &s, [-1.0, -1.0, -0.5], [1.0, 1.0, 0.5], 3e-3);
+    let s = page(&["(t,z)∈ℝ×ℂ", "abs(z)^(2)+4t^(2)=1"]).dims(3).draw();
+    boxed("t は 1 番目", &s, [-0.5, -1.0, -1.0], [0.5, 1.0, 1.0], 3e-3);
+    // らせん面でない: t = |z|² は放物面、z = e^{it} はらせん
+    let s = page(&["(z,t)∈ℂ×ℝ", "t= abs(z)^(2)"]).dims(3).draw();
+    assert!(s.points.iter().all(|p| (p[2] - p[0] * p[0] - p[1] * p[1]).abs() < 0.05), "放物面");
+    let s = page(&["(z,t)∈ℂ×ℝ", "z=e^(it)"]).dims(3).draw();
+    assert!(s.points.len() > 40 && s.points.iter().all(|p| (p[0] - p[2].cos()).abs() < 0.02 && (p[1] - p[2].sin()).abs() < 0.02), "らせん");
+    // ℝ² × ℂ
+    let s = page(&[&format!("(x,y,z)∈{R2}×ℂ"), "x^(2)+y^(2)+4 abs(z)^(2)=1"]).draw();
+    boxed("ℝ²×ℂ", &s, [-1.0, -1.0, -0.5], [1.0, 1.0, 0.5], 3e-3);
+}
+
+#[test]
+fn needs_enough_dimensions() {
+    fails(&page(&[C2, "zw=1"]).dims(3), &["(z, w) ∈ ℂ²", "4 つの実の座標", "次元を 4 以上にしてください"]);
+    fails(&page(&["(z_1,z_2,z_3)∈ℂ^(3)", "z_1+z_2=1"]), &["次元を 6 以上にしてください"]);
+    assert!(page(&["(z_1,z_2,z_3)∈ℂ^(3)", "abs(z_1)^(2)+ abs(z_2)^(2)+ abs(z_3)^(2)=1"]).dims(6).kind().unwrap().contains("ふつう 5 次元"));
+    fails(&page(&["(a,b,c,d,f,g)∈ℂ^(6)", "a=b"]), &["実の座標が 12 個"]);
+    // 大きい次元の表示では、余りの座標は使わない
+    let s = page(&[C2, "abs(z)^(2)+ abs(w)^(2)=1"]).dims(5).draw();
+    boxed("5 次元の表示", &s, [-1.0; 3], [1.0; 3], 2e-3);
+}
+
+#[test]
+fn one_complex_letter_lives_in_the_plane() {
+    let z = |r: &str| page(&["z∈ℂ", r]).dims(3);
+    // 空間では、柱でなく xy 平面の上の図
+    let s = z("abs(z)=1").draw();
+    boxed("|z| = 1", &s, [-1.0, -1.0, 0.0], [1.0, 1.0, 0.0], 5e-3);
+    boxed("|z| = 1（2D）", &z("abs(z)=1").flat().draw(), [-1.0, -1.0, 0.0], [1.0, 1.0, 0.0], 5e-3);
+    let s = z("abs(z-i)<=1").draw();
+    boxed("円板", &s, [-1.0, 0.0, 0.0], [1.0, 2.0, 0.0], 0.03);
+    for (r, lo, hi) in [("z^(2)=1", [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]), ("z^(2)=-4", [0.0, -2.0, 0.0], [0.0, 2.0, 0.0]), ("z^(4)=1", [-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]), ("z=1+i", [1.0, 1.0, 0.0], [1.0, 1.0, 0.0])] {
+        boxed(r, &z(r).draw(), lo, hi, 1e-6);
+        boxed(r, &z(r).flat().draw(), lo, hi, 1e-6);
+    }
+    let s = z(" Re z=1").draw();
+    boxed("Re z = 1", &s, [1.0, -EDGE, 0.0], [1.0, EDGE, 0.0], 5e-3);
+}
+
+#[test]
+fn inequalities_need_real_sides() {
+    let s = page(&[C2, "abs(z)^(2)+ abs(w)^(2)<=1"]).draw();
+    assert!(s.kind.starts_with("不等式の領域") && s.kind.contains("ふつう 4 次元"), "{}", s.kind);
+    near("球", s.volume, BALL, 0.02);
+    // かつ ∧ とカンマは同じ
+    let (a, b) = (page(&[C2, "abs(z)<1∧ abs(w)<2"]).draw(), page(&[C2, "abs(z)<1, abs(w)<2"]).draw());
+    assert_eq!((&a.kind, a.points.len()), (&b.kind, b.points.len()));
+    boxed("二重円板", &a, [-1.0, -1.0, -2.0], [1.0, 1.0, 2.0], 5e-3);
+    assert!(page(&[C2, "0< Re z<1"]).kind().unwrap().starts_with("不等式の領域"));
+    fails(&page(&[C2, "z<1"]), &["大小がありません", "(z, w) ∈ ℂ²"]);
+    fails(&page(&[C2, "zw>=0"]), &["大小がありません"]);
+    fails(&page(&[C2, "z+ conj(w) <1"]), &["大小がありません"]);
+    // 実数になることが式から分かる辺は、よい
+    assert!(page(&[C2, "z+ conj(z) <1"]).kind().unwrap().starts_with("不等式の領域"));
+    assert!(page(&["(z,t)∈ℂ×ℝ", "t<1"]).dims(3).kind().unwrap().starts_with("不等式の領域"));
+}
+
+#[test]
+fn identities_are_still_judged() {
+    let kind = |r: &str| page(&[C2, r]).kind().unwrap_or_else(|e| e);
+    for r in ["z* conj(z) = abs(z)^(2)", "e^(iz)= cos z+i sin z", " conj( conj(z) ) =z"] {
+        assert_eq!(kind(r), page(&["z∈ℂ", r]).kind().unwrap(), "{r}");
+        assert!(kind(r).starts_with("成り立つ（真）"), "{r}: {}", kind(r));
+    }
+    // 1 か所だけ変えた式は、恒等式でなく図になる
+    for r in ["z* conj(z) = abs(z)", "e^(iz)= cos z-i sin z", " conj(z) =z"] {
+        assert!(kind(r).contains("宣言 (z, w) ∈ ℂ²"), "{r}: {}", kind(r));
+    }
+    assert!(kind("z=z+1").starts_with("成り立たない（偽）"), "{}", kind("z=z+1"));
+}
+
+#[test]
+fn definitions_and_sliders_with_a_declaration() {
+    // 関数の定義の行はそのまま。その関数を使う等式は、宣言の読み
+    let f = "f(z)=z^(2)+1";
+    assert_eq!(page(&[C2, f]).kind(), page(&[f]).kind());
+    satisfies(&page(&[C2, f, "w=f(z)"]), |z, w| w - z * z - 1.0);
+    satisfies(&page(&[C2, f, "f(z)=w"]), |z, w| w - z * z - 1.0);
+    let s = page(&[C2, "abs(z)^(2)+ abs(w)^(2)=r^(2)"]).param("r", 1.5).draw();
+    boxed("スライダー r", &s, [-1.5; 3], [1.5; 3], 5e-3);
+    assert!(s.used.split(',').any(|p| p == "r"), "{}", s.used);
+    // 名前の決まっていない文字は、今までどおり足りないと言う
+    fails(&page(&[C2, "abs(z)^(2)+ abs(w)^(2)=k"]), &["変数 'k'"]);
+    // スライダーのある文字は宣言できないので、w の行は元の読み
+    let s = page(&["(a,w)∈ℂ^(2)", "x^(2)+y^(2)+z^(2)+w^(2)=1"]).param("a", 1.0).draw();
+    assert_eq!(s.kind, "陰関数");
+    // 宣言した文字の間の等式 η = ζ² は、η の定義でなく曲線
+    satisfies(&page(&["( {zeta} , {eta} )∈ℂ^(2)", "{eta} = {zeta} ^(2)"]), |z, w| w - z * z);
+    satisfies(&page(&["( {zeta} , {eta} )∈ℂ^(2)", "{eta} = {zeta} ^(2)", "{eta} {zeta} =1"]), |z, w| w * z - 1.0);
+}
+
+#[test]
+fn says_what_is_missing() {
+    fails(&page(&[C2, "x+ abs(z)=1"]), &["x は宣言 (z, w) ∈ ℂ² に入っていません"]);
+    fails(&page(&["z∈ℂ", "w=z^(2)"]), &["w は宣言 z ∈ ℂ に入っていません"]);
+    fails(&page(&[C2, "z∈⦃1,2⦄"]), &["この形の行は"]);
+    fails(&page(&[C2, "z≠0"]), &["この形の行は"]);
+    // 関わらない行は、そのまま
+    for r in ["y=x^(2)", "f(x)=x+1", "(1,2)∈ℂ^(2)", "i∈ℝ", "⦃z∣ abs(z)<1⦄", "x^(2)+y^(2)=1"] {
+        assert_eq!(page(&[C2, r]).kind(), page(&[r]).kind(), "{r}");
+    }
+}
+
+#[test]
+fn inequalities_that_always_hold_are_judged_first() {
+    let kind = |r: &str, n: usize| page(&[C2, r]).dims(n).kind().unwrap_or_else(|e| e);
+    // 三角不等式は、宣言の無い一覧と同じ「真」（3 次元の表示でも、図のための次元を求めない）
+    for r in ["abs(z+w)<=abs(z)+abs(w)", "abs(z)-abs(w)<=abs(z-w)"] {
+        assert!(page(&[r]).dims(3).kind().unwrap().starts_with("成り立つ（真）"), "{r}: 元の答え");
+        assert_eq!(kind(r, 3), page(&[r]).dims(3).kind().unwrap(), "{r}");
+    }
+    // 向き・定数を変えた、いつもは成り立たない式は、図（次元が要る）
+    for r in ["abs(z+w)>=abs(z)+abs(w)", "abs(z)<=100", "abs(z)^(2)+ abs(w)^(2)<=1000000"] {
+        assert!(kind(r, 3).contains("次元を 4 以上にしてください"), "{r}: {}", kind(r, 3));
+        assert!(kind(r, 4).contains("宣言 (z, w) ∈ ℂ²"), "{r}: {}", kind(r, 4));
+    }
+    // いつも成り立つが、判定の道が知らない式は「真」と言わず、領域を描く
+    assert!(kind("abs(z)^(2)+1>0", 4).contains("宣言 (z, w) ∈ ℂ²") || kind("abs(z)^(2)+1>0", 4).starts_with("成り立つ（真）"));
+}
+
+// ---- 段 2: 宣言が 2 つ以上の一覧 ----
+
+#[test]
+fn clashing_declarations_are_refused() {
+    let r4 = "(x,y,z,w)∈ℝ^(4)";
+    for own in ["zw=1", C2, r4] {
+        fails(&page(&[C2, r4, own]), &["食い違っています", "(z, w) ∈ ℂ²", "(x, y, z, w) ∈ ℝ⁴", "メモの行"]);
+    }
+    // 食い違う文字を使わない行は、関わらない
+    assert_eq!(page(&[C2, r4, "x^(2)+y^(2)=1"]).kind(), Ok("陰関数".into()));
+    // 種類は同じでも空間が違えば、|z| = 1 の図は決まらない。片方にしか無い文字を使えば決まる
+    let zt = "(z,t)∈ℂ×ℝ";
+    fails(&page(&[C2, zt, "abs(z)=1"]), &["どちらの空間に描くかが決まりません"]);
+    assert!(page(&[C2, zt, "abs(z)^(2)+t^(2)=1"]).kind().unwrap().contains("宣言 (z, t) ∈ ℂ × ℝ:"));
+    assert!(page(&[C2, zt, "zw=1"]).kind().unwrap().contains("宣言 (z, w) ∈ ℂ²:"));
+    // 同じ宣言を 2 回書いても、食い違わない
+    assert!(page(&[C2, "(z,w)∈ℂ×ℂ", "zw=1"]).kind().unwrap().contains("宣言 (z, w) ∈ ℂ²:"));
+    // 1 つずつの宣言は、行の使う文字だけを合わせる
+    assert!(page(&["z∈ℂ", "w∈ℂ", "abs(z)=1"]).dims(3).kind().unwrap().contains("宣言 z ∈ ℂ:"));
+    assert!(page(&["z∈ℂ", "w∈ℂ", "zw=1"]).kind().unwrap().contains("宣言 z ∈ ℂ、w ∈ ℂ: x = Re z, y = Im z, z = Re w, w = Im w"));
+}
+
+#[test]
+fn the_chosen_group_is_named() {
+    let k = page(&["@declared(楕円曲線)(z,w)∈ℂ^(2)", "zw=1"]).kind().unwrap();
+    assert!(k.contains("宣言 (z, w) ∈ ℂ²（「楕円曲線」のまとまり）: x = Re z"), "{k}");
+    assert_eq!(page(&["@declared(楕円曲線)(z,w)∈ℂ^(2)", C2]).kind(), Ok("z, w は複素数。このまとまりの行で使います".into()));
+    // 実数のまとまりは、元の図のまま、使った宣言を書く
+    let (a, b) = (page(&["zw=1"]).at(0.5).draw(), page(&["@declared(実数)(x,y,z,w)∈ℝ^(4)", "zw=1"]).at(0.5).draw());
+    assert_eq!(a.points, b.points);
+    assert!(b.kind.contains("「実数」のまとまり"), "{}", b.kind);
 }
