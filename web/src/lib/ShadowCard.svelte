@@ -325,7 +325,8 @@
       if (!s) return { cut: null, note: shadow ? '' : '計算中' }
       if (!s.hidden) return { cut: null, note: 'この図形の断面は出せません' }
       const got = { shape: null, ...cutShape(s, c / size) }
-      return { cut: got, note: got.segments.length + got.points.length === 0 ? '空' : '' }
+      // 図は点を並べて作った近似なので、ちょうど触れるだけの所を見落とす（平面 x + y + z = w が球に接する w = √3）。空とは言い切らない
+      return { cut: got, note: got.segments.length + got.points.length === 0 ? '見つからない' : '' }
     }
     const got = live ? (ask1(around(), c / size, slot) ?? latest.get(slot)) : (ask1(near, c / size, slot) ?? (moving ? latest.get(slot) : null))
     if (!got) return { cut: lastCut.get(slot) ?? null, note: lastCut.has(slot) ? '' : '計算中' }

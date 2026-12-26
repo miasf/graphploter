@@ -179,6 +179,34 @@ fn group(x: &mut Expander, name: &str) -> Group {
     g
 }
 
+/// 族の値 $T_{1,2,3}$・$s_9$ を左辺に置いた行が、値についての主張か（番号 1 つなら、範囲の中の番号だけ。範囲の外は初めの値を決める行）。
+/// 主張なら、族の値の式を返す
+pub(crate) fn settled_item(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
+    let (name, index) = match e {
+        Expr::Index { name, index } => (name.as_str(), (**index).clone()),
+        Expr::Var(v) => crate::expand::split_subscript(v).and_then(|(h, d)| Some((h, Expr::Num(d.parse().ok()?))))?,
+        _ => return None,
+    };
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, params);
+    let g = group(&mut x, name);
+    let w = &g.first()?.written;
+    let items = if let Expr::Tuple(v) = &index { v.clone() } else { vec![index.clone()] };
+    if items.len() != w.letters.len() || !w.params.is_empty() || w.set {
+        return None;
+    }
+    let item = Some(Expr::Index { name: name.into(), index: Box::new(index) });
+    if items.len() > 1 {
+        return item;
+    }
+    // 数で書いた値はスライダー
+    if matches!(e, Expr::Var(v) if params.contains_key(v)) {
+        return None;
+    }
+    let k = [x.integer(&items[0], "番号").ok()?];
+    (g.iter().any(|f| !f.written.conditions.is_empty() && f.parsed().is_ok_and(|p| fits(&mut x, &f.written, &p, &k).unwrap_or(false)))).then_some(item)?
+}
+
 /// 式が、族の値を使っているか（Σ の項を、番号を入れてから 1 つずつ計算する）
 pub(crate) fn used(x: &Expander, e: &Expr) -> bool {
     if !x.defs.views.iter().any(|c| held(c).is_some()) {
@@ -310,7 +338,16 @@ fn one(x: &mut Expander, g: &Group, key: Key) -> Result<Val, String> {
     let single = (!w.staged && key.1.iter().all(|k| (0..10).contains(k) || key.1.len() == 1 && *k >= 0)).then(|| format!("{}{}", w.name, key.1.iter().map(i64::to_string).collect::<String>()));
     let single = single.filter(|n| x.params.contains_key(n) || x.defs.get(n).is_some());
     let (f, p) = match (single, inside.as_slice()) {
-        (Some(n), []) => return x.val(&Expr::Var(n)),
+        // 名前のまま引くと、また族の番号として読む
+        (Some(n), []) => {
+            let own = match x.defs.get(&n) {
+                Some(crate::expand::Def::Value(e)) if !x.params.contains_key(&n) => e.clone(),
+                _ => Expr::Var(n),
+            };
+            return x.val(&own);
+        }
+        // 族の、範囲の中の番号の行 s_9=1 は、値についての主張（真か偽かは、その行に出る）
+        (Some(n), [one]) if !x.params.contains_key(&n) && !matches!(x.defs.get(&n), Some(crate::expand::Def::Value(Expr::Tuple(_)))) => one.clone(),
         (Some(_), [(f, _), ..]) => return Err(format!("{0} は範囲（{1}）の中の番号ですが、{0} = … の行も別にあります。どちらかを外してください", numbered(w, &key.1), f.written.shown())),
         (None, []) => return Err(outside(g, &key.1)),
         (None, [one]) => one.clone(),

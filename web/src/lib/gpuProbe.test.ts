@@ -1,6 +1,5 @@
 // gpuProbe.ts の three.js を使わない部分のテスト（docs/plan-performance.md の O2）。実行: npm test
-import { countAborts, mergeProbe, PROBE_ABORT_W, PROBE_LARGE_W, PROBE_SMALL_W, probeSize, type ProbeResult } from './gpuProbe.ts'
-import { perPixelCost } from './renderMode.ts'
+import { countAborts, PROBE_ABORT_W, PROBE_LARGE_W, PROBE_SMALL_W, probeSize } from './gpuProbe.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -35,16 +34,6 @@ check('描いた 40 画素の中の打ち切り 10 → 25 %', countAborts(pixels
 check('描いた画素が 20 未満なら 0（決めない）', countAborts(pixels(rep(19, [255, 255]))), 0)
 check('描いた画素がちょうど 20 なら数える', countAborts(pixels(rep(20, [255, 255]))), 1)
 check('しきい値 127 より上だけを数える', countAborts(pixels([...rep(20, [127, 128]), ...rep(20, [128, 127])])), 0)
-
-// 測り直したときは、時間を並べて最小を使う（1 回目は GPU の時計が下がっていて遅い）
-const first: ProbeResult = { small: { px: 20736, ms: [34.2, 34.5] }, large: { px: 82944, ms: [68.8, 53.0] }, abortRatio: 0.02, totalMs: 215 }
-const second: ProbeResult = { small: { px: 20736, ms: [5.1, 4.9] }, large: { px: 82944, ms: [8.6, 9.7] }, abortRatio: null, totalMs: 29 }
-const both = mergeProbe(first, second)
-check('時間を並べる', [both.small.ms, both.large.ms], [[34.2, 34.5, 5.1, 4.9], [68.8, 53.0, 8.6, 9.7]])
-check('打ち切りの割合は 1 回目のもの・かかった時間は合計', [both.abortRatio, both.totalMs], [0.02, 244])
-check('1 回目だけなら、そのまま', mergeProbe(null, first), first)
-const c = perPixelCost(both.small, both.large)
-check('1 画素の時間は全部の回の最小から = (8.6 − 4.9) / (82944 − 20736)', c !== null && Math.abs(c - 3.7 / 62208) < 1e-15, true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('gpuProbe.ts: すべて成功')

@@ -8723,7 +8723,8 @@
   function gpuFellBack(id: number, reason: string) {
     const it = items.find((x) => x.id === id)
     if (it && it.render !== 'gpu') {
-      it.gpuAvailable = false
+      // 理由が空なら、測り直して画素ごとに戻った
+      it.gpuAvailable = !reason
       it.gpuReason = reason
     }
   }
