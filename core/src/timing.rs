@@ -34,9 +34,54 @@ mod clock {
     }
 }
 
+thread_local! {
+    /// テストの時計: (今まで進めた時間, 1 回見るごとに進む時間)
+    static STEPS: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
+}
+
 /// 今の時刻（ミリ秒。差だけに意味がある）
 pub fn now_ms() -> f64 {
-    clock::now_ms()
+    match STEPS.with(Cell::get) {
+        None => clock::now_ms(),
+        Some((at, step)) => {
+            STEPS.with(|s| s.set(Some((at + step, step))));
+            at + step
+        }
+    }
+}
+
+/// テストの時計で動いているか（[`with_test_clock`]）
+pub(crate) fn on_test_clock() -> bool {
+    STEPS.with(Cell::get).is_some()
+}
+
+/// 時計を、見るたびに `step` ミリ秒進むものにして `f` を動かす（テスト用）。どの時間の守りも、機械の速さ・混み具合によらず同じ所で切れる。
+/// 間は `mesh::set_fixed_timing`（時間で変えない）を外す
+#[doc(hidden)]
+pub fn with_test_clock<T>(step: f64, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<(f64, f64)>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            STEPS.with(|s| s.set(self.0));
+        }
+    }
+    let _back = Back(STEPS.with(|s| s.replace(Some((clock::now_ms(), step)))));
+    f()
+}
+
+thread_local! {
+    /// 判定が時間の守りで切れた回数（スレッドごと。増えるだけ）
+    static CUTS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// 判定が時間の守りで切れたと覚える（切れたのに、別の道の誤りをそのまま答えにしないため。[`crate::views::hurried`]）
+pub(crate) fn note_cut() {
+    CUTS.with(|c| c.set(c.get() + 1));
+}
+
+/// 今までに時間の守りで切れた回数。前後で比べて使う
+pub(crate) fn cuts() -> u64 {
+    CUTS.with(Cell::get)
 }
 
 thread_local! {

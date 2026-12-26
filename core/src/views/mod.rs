@@ -1115,6 +1115,56 @@ pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, S
     }
 }
 
+/// 時間の守りで切れて別の道へ落ちた行の誤りが、束縛された文字の名前の誤り（変数 'j' は…使えません）なら、本当のわけに。
+/// `cuts` は、行を読み始める前の [`crate::timing::cuts`]。行のどこかで束縛なしに使う文字（決め忘れたパラメータ）なら、そのまま
+pub(crate) fn hurried(source: &str, err: String, cuts: u64) -> String {
+    let Some((name, _)) = err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')).filter(|(_, r)| r.contains("使えません")) else { return err };
+    let known = crate::expand::names();
+    let uses = |t: &str| crate::parser::tokenize(t).is_ok_and(|v| v.iter().any(|t| matches!(&t.tok, crate::parser::Tok::Var(v) if v == name)));
+    // その文字を使う行の全部で、束縛された文字か、左辺の引数・番号
+    let bound = |t: &str| {
+        let Ok(chains) = crate::parser::parse_system_with(t, &known) else {
+            // 集合の定義の行 B = {…}
+            let Some(Ok(f)) = t.split_once('=').map(|(_, set)| crate::parser::parse_formula(&format!("0∈{set}"), &known)) else { return false };
+            let mut free = Vec::new();
+            f.collect_vars(&mut free);
+            return !free.iter().any(|v| v == name);
+        };
+        chains.iter().all(|c| {
+            let (mut free, mut own) = (Vec::new(), Vec::new());
+            c.exprs.iter().for_each(|e| e.collect_vars(&mut free));
+            match c.exprs.as_slice() {
+                [Expr::Index { index, .. }, _, ..] => index.collect_vars(&mut own),
+                [Expr::Apply { args, .. }, _, ..] => args.iter().for_each(|a| a.collect_vars(&mut own)),
+                _ => {}
+            }
+            own.iter().any(|v| v == name) || !free.iter().any(|v| v == name)
+        })
+    };
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    // 内部の名前（k′・#1）は、行の文には出てこない
+    let hidden = name.contains(['′', '″', '#']);
+    let rows: Vec<&str> = std::iter::once(source).chain(lines).filter(|t| uses(t)).collect();
+    if hidden || !rows.is_empty() && rows.iter().all(|t| bound(t)) {
+        // 本当に決めていない名前が行にあれば、その名前を言う
+        let mut free = Vec::new();
+        if let Ok(chains) = crate::parser::parse_system_with(source, &known) {
+            chains.iter().flat_map(|c| &c.exprs).for_each(|e| e.collect_vars(&mut free));
+        }
+        let params = crate::expand::sliders();
+        let missing = |v: &&String| *v != name && v.chars().count() == 1 && crate::expand::definable(v) && crate::equation::coord_index(v).is_none() && !matches!(v.as_str(), "t" | "u" | "v" | "theta" | "phi") && !params.contains_key(*v) && !known.contains(*v);
+        if let Some(v) = free.iter().find(missing) {
+            return format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）");
+        }
+        if crate::timing::cuts() == cuts {
+            return err;
+        }
+        return "時間の中で決められませんでした（計算機が混んでいるときは、少し後でもう一度試してください）".into();
+    }
+    err
+}
+
 /// 式の中の命令の値（[`CALLS`]）
 pub(crate) fn call(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
     // 同じ名前のスライダーがあれば、今までどおり掛け算（`table (x + 1)`）

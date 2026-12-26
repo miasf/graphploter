@@ -49,6 +49,9 @@ impl Lister<'_> {
     fn step(&mut self) -> Option<()> {
         self.steps += 1;
         let late = if crate::mesh::fixed_timing() { self.steps > STEPS } else { self.steps % 64 == 0 && crate::timing::now_ms() > self.until };
+        if late {
+            crate::timing::note_cut();
+        }
         (!late).then_some(())
     }
 

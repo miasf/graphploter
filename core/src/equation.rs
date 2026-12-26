@@ -1294,6 +1294,7 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
 fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let _sliders = crate::bound::family::sliders(params);
     let _row = crate::relation::order::row_scope(source);
+    let cuts = crate::timing::cuts();
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
@@ -1313,7 +1314,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
         crate::views::exterior::lay(source, params, space);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);
-    }).inspect_err(|err| note_row_names(source, err, params))
+    }).map_err(|e| crate::views::hurried(source, e, cuts)).inspect_err(|err| note_row_names(source, err, params))
 }
 
 /// 行の誤りが決めていない名前の誤りなら、行の全体（Σ の中身・漸化式の右辺など）の決めていない名前も覚える（BF23）。
