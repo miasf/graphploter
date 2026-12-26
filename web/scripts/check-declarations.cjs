@@ -217,7 +217,8 @@ const TESTS = {
     has('球面', first[SPHERE][0], '断面 w = 0')
     hasNot('球面', first[SPHERE][0], '食い違', 'Re z')
     has('複素のグラフ', first[GRAPH][0], '宣言 (z, w) ∈ ℂ²', 'x = Re z')
-    has('らせん', first[HELIX][0], '宣言 (z, t) ∈ ℂ × ℝ')
+    has('らせん', first[HELIX][0], '宣言 (z, t) ∈ ℂ × ℝ', '範囲の行 0 ≤ t ≤ 2')
+    has('範囲の行', await says(page, SPAN), 't の範囲', '宣言した座標')
     check('どれも図がある', [SPHERE, GRAPH, HELIX].map((l) => first[l][1][0] > 0), [true, true, true])
     await shot(page, 'decl-three')
     const SMALL = 'x^2+y^2+z^2+w^2=1'

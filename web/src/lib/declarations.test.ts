@@ -64,6 +64,21 @@ check('名前の括弧は全角に', used(`#f(z) の図`, C2, '#b', R4, 'zw=1')[
 check('重ならない文字は、両方の宣言', used('#a', C2, '#b', '(u,v)∈ℂ^(2)', 'uv=1')[4], [C2, '(u,v)∈ℂ^(2)'])
 check('z₁ は z と別', used('#a', C2, '#b', '(z,t)∈ℂ×ℝ', '#c', 'z_1=1', 'z=1').slice(5), [[], ['@declared(b)(z,t)∈ℂ×ℝ']])
 
+// ---- 宣言した座標の範囲の行 ----
+const spanned = (...rows: (string | [string, string])[]) => {
+  const list: DeclarationRow[] = rows.map((t, id) => {
+    if (typeof t !== 'string') return { id, text: t[1], spans: [{ name: t[0], text: t[1] }] }
+    return t.startsWith('#') ? { id, text: null, note: t.slice(1) } : { id, text: t }
+  })
+  const { lines, spans } = resolveDeclarations(list)
+  return { within: rows.map((_, id) => (lines.get(id) ?? []).filter((l) => l.startsWith('@within'))), spans: [...spans] }
+}
+const SPAN: [string, string] = ['t', '0<=t<=2']
+check('t を使う行だけに渡す', spanned(CR, 'z=e^(it)', SPAN, 'abs(z)=1'), { within: [[], ['@within(t)0<=t<=2'], [], []], spans: [[2, ['t']]] })
+check('宣言が無ければ、範囲の行でない', spanned('z=e^(it)', SPAN), { within: [[], []], spans: [] })
+check('複素数の文字の範囲ではない', spanned('(z,t)∈ℂ^(2)', 'z=t', SPAN).spans, [])
+check('自分のまとまりの範囲だけ', spanned(CR, SPAN, 'z=t', '#b', ['t', '0<=t<=9'], 'z=t', '#c', 'z=t').within, [[], [], ['@within(t)0<=t<=2'], [], [], ['@within(t)0<=t<=9'], [], ['@within(t)0<=t<=2']])
+
 // ---- 消す・書きかえる・取り消す: 前と同じ並びなら、前と同じ印 ----
 const keys = (rows: string[], taken: string[] = []) => {
   const list: DeclarationRow[] = rows.map((t, id) => (t.startsWith('#') ? { id, text: null, note: t.slice(1) } : { id, text: t }))

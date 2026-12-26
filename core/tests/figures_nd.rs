@@ -205,3 +205,34 @@ fn a_point_in_a_product_is_the_product() {
     let k = page(3, &["x=(2,0)", "x∈⦃0,1⦄×⦃0,1⦄"]).kind();
     assert!(k.as_ref().map_or(true, |k| k.contains("偽") || !k.contains("個の点")), "{k:?}");
 }
+
+/// 境の面が無い断面: 全部入るのか、空なのか。「見つからない」とは言わない
+#[test]
+fn sections_without_a_boundary_say_whether_everything_is_inside() {
+    let whole = "この断面は、全部の点が入ります";
+    for (row, w, say) in [
+        // w だけの不等式は、断面の値で決まる
+        ("w^(2)<1", 0.0, whole),
+        ("w^(2)<1", 2.0, "この断面は空です"),
+        ("w^(2)<=0", 0.0, whole),
+        ("w^(2)<=0", 0.5, "この断面は空です"),
+        ("-w^(2)<0", 0.0, "この断面は空です"),
+        ("-w^(2)<0", 1.0, whole),
+        ("(1)/(w-0.01)<0", 0.0, whole),
+        ("(1)/(w-0.01)<0", 1.0, "この断面は空です"),
+        ("w>0, w<2", 1.0, whole),
+        ("w>0, w<2", 2.0, "この断面は空です"),
+        // 範囲の全部で成り立つ
+        ("x^(2)+y^(2)+z^(2)+w^(2)>0", 1.0, whole),
+        ("x^(2)+y^(2)+z^(2)+w^(2)<1000", 0.0, whole),
+        // 原点だけが外
+        ("x^(2)+y^(2)+z^(2)+w^(2)>0", 0.0, "調べた点が全部入ります"),
+    ] {
+        let s = page(4, &[row]).at(3, w).draw();
+        assert!(s.kind.contains(say), "{row}, w = {w}: {}", s.kind);
+        assert_eq!(s.triangles, 0, "{row}");
+    }
+    // 境の面があれば、今までどおり描く。空の断面は空
+    assert!(page(4, &["x^(2)+y^(2)+z^(2)+w^(2)>1"]).at(3, 0.0).draw().triangles > 100);
+    assert!(page(4, &["x^(2)+y^(2)+z^(2)+w^(2)<1"]).at(3, 2.0).draw().kind.contains("空です"));
+}

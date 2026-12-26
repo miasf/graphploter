@@ -3515,7 +3515,7 @@
   })
 
   /** 変数の属する所の宣言 (z,w)∈ℂ²（lib/declarations.ts）: 行の id → 使う宣言の行（定義の行と一緒に渡す） */
-  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared }))))
+  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared, spans: declaredSpans(it) }))))
   const declarations = $derived(declared.lines)
   $effect(() => {
     const { bound } = declared
@@ -4680,6 +4680,15 @@
       item.info = undefined
       const path = rangePathOf(item)
       rangePaths.set(item.id, path)
+      const spans = path === null ? declared.spans.get(item.id) : undefined
+      if (spans) {
+        item.error = undefined
+        item.rangeSliders = undefined
+        item.usedParams = []
+        const names = spans.map((n) => prettyName(n.replace(/[{}]/g, ''))).join(', ')
+        item.info = `${names} の範囲（宣言した座標。このまとまりの、${names} を使う式に掛けています）`
+        return
+      }
       const owner = path ?? rangeOwnerOf(item)
       if (owner !== null) {
         item.error = undefined
@@ -6141,6 +6150,25 @@
     const slider = { ...(range ? { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) } : { min: -10, max: 10, complex: false, stack: false }), added: true }
     items.splice(k, 0, newItem(line, { folder: item.folder, slider }))
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
+  }
+
+  /** 名前の範囲だけの行 0 \le t \le 2\pi の、名前ごとの条件（宣言した座標の範囲になる候補。lib/declarations.ts） */
+  function declaredSpans(item: PlotItem): { name: string; text: string }[] | undefined {
+    if (item.param || isAux(item) || !/[<>]|\\(?:le|ge|lt|gt|in)(?![A-Za-z])/.test(item.latex)) return undefined
+    const conds = parsedConditions(item.latex)
+    const ranges = conds ? conditionRanges(conds) : []
+    // 条件が、名前 1 つと両端だけの並び（端に別の範囲の名前が入る 0 ≤ s ≤ t は除く）
+    if (ranges.length === 0 || conds!.length !== ranges.length || ranges.some((r) => r.integer || (r.lo === undefined && r.hi === undefined))) return undefined
+    const out: { name: string; text: string }[] = []
+    for (const r of ranges) {
+      const name = latexName(r.name)
+      const latex = `${r.lo === undefined ? '' : `${r.lo}${r.loOpen ? '<' : '\\le '}`}${name}${r.hi === undefined ? '' : `${r.hiOpen ? '<' : '\\le '}${r.hi}`}`
+      const text = engineTextOf(latex, item.view)
+      const own = engineTextOf(name, item.view)
+      if (text === null || own === null) return undefined
+      out.push({ name: own, text })
+    }
+    return out
   }
 
   /** 条件の行で、名前のスライダーがまだ無ければ、範囲つきで足すスライダー（Q2）。スライダーの行の計算待ちなら 'wait' */

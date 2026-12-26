@@ -138,6 +138,27 @@ pub(crate) fn cuts(space: &Space) -> bool {
     space.dims >= 4 && space.param_ranges.is_empty() && space.ranges.iter().all(Option::is_none)
 }
 
+/// 境の面が無く、断面の全部が入るとき
+pub(crate) const WHOLE: &str = "この断面は、全部の点が入ります。塗っていません";
+
+/// 不等式だけの行が、箱の全部で成り立つか: 区間の計算で示せれば Some(true)、散らした点の全部で成り立てば Some(false)（$x^2+y^2+z^2>0$ は原点だけ外）
+fn filled(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<bool> {
+    if !eqs.is_empty() || cuts.is_empty() {
+        return None;
+    }
+    let inside = |c: &Cell| cuts.iter().all(|(p, strict)| matches!(p.eval_interval(c), Range::Known(i) if i.hi < 0.0 || !*strict && i.hi <= 0.0));
+    if inside(cell) {
+        return Some(true);
+    }
+    const N: usize = 9;
+    let at = |a: usize, k: usize| cell[a].lo + (cell[a].hi - cell[a].lo) * (k as f64 + [0.37, 0.61, 0.29][a]) / N as f64;
+    let all = (0..N * N * N).all(|k| {
+        let p = [at(0, k % N), at(1, k / N % N), at(2, k / (N * N))];
+        inside(&p.map(|v| Interval::new(v, v)))
+    });
+    all.then_some(false)
+}
+
 /// 図が空だったときの、説明に足す文と、描く点。3D 表示の、座標の関係の行だけ
 pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
     if flat {
@@ -153,6 +174,11 @@ pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Opt
         return None;
     }
     let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
+    match filled(&eqs, &cuts, &cell) {
+        Some(true) => return Some((if cut { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None)),
+        Some(false) => return Some((format!("{}、調べた点が全部入ります。境の面が見つからないので、塗っていません", if cut { "この断面は" } else { "表示範囲では" }), None)),
+        None => {}
+    }
     if !cut {
         let whole: Cell = [Interval::new(-FAR, FAR); 3];
         let holds_nowhere = eqs.iter().any(|p| !p.eval_interval(&whole).may_contain_zero())

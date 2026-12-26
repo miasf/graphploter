@@ -1272,6 +1272,12 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::expand::clear_kind();
         return compile_named(&text, params, space);
     }
+    // 実数と宣言した w が今の次元に無い: いつも成り立つ式でなければ、複素数の文字として判定せずに、足りない次元を言う
+    if let Some(small) = crate::declare::beyond(source, space) {
+        let judged = compile_undeclared(source, params, space);
+        let told = judged.as_ref().ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+        return if told.is_some_and(|k| k.starts_with("いつでも成り立つ式ではありません")) { Err(small) } else { judged };
+    }
     compile_undeclared(source, params, space)
 }
 
@@ -6731,7 +6737,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
             .map(|v| {
                 let one: Vec<crate::shadow::Relation> = rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect();
                 let Some(s) = crate::shadow::of(&one, params, space)? else { return Ok(None) };
-                let one = hidden_only_relations(s.rels, params, &s.space)?;
+                let one = hidden_only_relations(s.rels, params, &s.space, false)?;
                 Ok(Some(crate::shadow::settled(system_of(one, params, &s.space)?)))
             })
             .collect::<Result<Option<Vec<Plot>>, String>>()?;
@@ -6746,7 +6752,13 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         }
     }
     // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
-    let rels = hidden_only_relations(rels, params, space)?;
+    let rels = hidden_only_relations(rels, params, space, shape.is_none())?;
+    // どれも断面の値だけで決まった（4D の $w^2<1$）: この断面は、全部か空
+    if shape.is_none() && rels.iter().all(|(l, _, r)| matches!((l, r), (Expr::Num(_), Expr::Num(_)))) {
+        let empty = rels.iter().any(|r| matches!(r.0, Expr::Num(v) if v > 0.0));
+        crate::expand::set_kind(format!("不等式の領域（{}）", if empty { "この断面は空です" } else { crate::section_point::WHOLE }));
+        return Ok(Plot::Multi(Vec::new()));
+    }
     let sides: Vec<Expr> = rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect();
     // 媒介変数表示を不等式で切り取る: 不等式は、射影した後の表示中の座標の式
     if let Some(items) = shape {
@@ -6776,8 +6788,8 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
 /// 連立の関係のうち、表示中の座標を使わず表示していない座標（4D の $w$）を使うものを、断面の値で決めた定数の関係に置き換える（文書 23 の ST3）。
 /// 回転していれば、回した後に表示中の座標を使うかで決める（$x$–$w$ の回転なら $w \ge 0$ は表示中の座標の式なので、そのまま）。
 /// 成り立つ不等式は $-1 \le 0$（いつも中。不等式の本数は書いたまま）、成り立つ等式は外す、成り立たない関係は $1 \le 0$（どこも外。その断面は空）。
-/// 座標を 1 つも使わない関係（$a > 0, b > 0$）と、全部の関係が表示中の座標を使わない式は、今までどおりの誤り
-fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Result<Vec<(Expr, Rel, Expr)>, String> {
+/// 座標を 1 つも使わない関係（$a > 0, b > 0$）は、今までどおりの誤り。全部の関係が表示中の座標を使わない式も、`alone` でなければ誤り
+fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space, alone: bool) -> Result<Vec<(Expr, Rel, Expr)>, String> {
     let shown = space.shown();
     let shown_err = || format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", "));
     let uses_shown = |l: &Expr, r: &Expr| shown.iter().any(|v| l.uses_var(v) || r.uses_var(v));
@@ -6843,7 +6855,7 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
             (false, _) => out.push((Expr::Num(1.0), Rel::Le, Expr::Num(0.0))),
         }
     }
-    if !any_shown {
+    if !any_shown && !alone {
         return Err(shown_err());
     }
     Ok(out)

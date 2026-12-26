@@ -25,6 +25,8 @@ use std::cell::RefCell;
 const MARK: &str = "@declared(";
 /// 前に使っていた宣言が消えた行に、画面が付ける行の頭: `@undeclared(今あるほかのまとまり)消えた宣言`
 const LOST: &str = "@undeclared(";
+/// 宣言した実数の座標の範囲を書いた別の行: `@within(t)0≤t≤2π`。t を使う行に、条件として掛ける
+const WITHIN: &str = "@within(";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
@@ -61,6 +63,8 @@ enum What {
     Drawn { dims: usize, small: String, notes: Vec<String>, always: bool },
     /// 散らした点のどれでも成り立つ不等式（$\lvert z+w\rvert\le\lvert z\rvert+\lvert w\rvert$）。元の文のまま今までの判定に聞き、「真」でなければ、この書き直した文を描く
     Asked(String),
+    /// 実数と宣言した座標 w を使う行。元の読みのままだが、次元が足りないときは、w を複素数の文字と読まず、この誤りにする（要る座標の数・文）
+    Real(usize, String),
 }
 
 thread_local! {
@@ -292,7 +296,7 @@ pub(crate) fn strip(src: &str, params: &Params) -> Option<String> {
     let lines = lines_of(src);
     let known = collect(&lines, params);
     let drop = |l: &str| {
-        l.trim_start().starts_with(MARK) || l.trim_start().starts_with(LOST) || crate::generic::left_name(l).is_some_and(|h| coord_index(&h).is_none() && known.iter().any(|d| d.has(&h) && relates(l, &h, d)))
+        [MARK, LOST, WITHIN].iter().any(|m| l.trim_start().starts_with(m)) || crate::generic::left_name(l).is_some_and(|h| coord_index(&h).is_none() && known.iter().any(|d| d.has(&h) && relates(l, &h, d)))
     };
     lines.iter().any(|l| drop(l)).then(|| lines.iter().filter(|l| !drop(l)).copied().collect::<Vec<_>>().join("\n"))
 }
@@ -304,7 +308,8 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
     if !src.contains('∈') && !given.iter().any(|r| r.contains('∈')) {
         return Ok(());
     }
-    let listed = lines_of(src);
+    let (spans, listed): (Vec<&str>, Vec<&str>) = lines_of(src).into_iter().partition(|l| l.trim_start().starts_with(WITHIN));
+    let spans: Vec<(&str, &str)> = spans.iter().filter_map(|l| l.trim_start().strip_prefix(WITHIN)?.split_once(')')).collect();
     for (place, line) in listed.iter().filter_map(|l| l.trim_start().strip_prefix(LOST)?.split_once(')')) {
         for d in shape(line, None, params) {
             crate::expand::add_note(&format!("使っていた宣言 {} が無くなったので、元の読みに戻しました。「{place}」のまとまりの宣言は使っていません。使うなら、この行のまとまりにも宣言を書いてください", d.label));
@@ -325,7 +330,7 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
             Some(r) => r.map(|kind| Some((row.clone(), What::Declared(kind)))),
             None => {
                 let heads: Vec<String> = listed.iter().filter(|l| squeezed(l) != own).filter_map(|l| crate::generic::left_name(l)).collect();
-                drawn(row, &heads, &known, params)
+                drawn(row, &heads, &known, &spans, params)
             }
         };
         match done {
@@ -358,8 +363,16 @@ pub(crate) fn row(source: &str, space: &crate::equation::Space) -> Option<Result
             notes.iter().for_each(|n| crate::expand::add_note(n));
             None
         }
-        What::Asked(_) => None,
+        What::Asked(_) | What::Real(..) => None,
     }
+}
+
+/// 実数と宣言した座標 w が、今の次元に無いときの誤り。いつも成り立つ式かは、呼ぶ側が先に確かめる
+pub(crate) fn beyond(source: &str, space: &crate::equation::Space) -> Option<String> {
+    READING.with(|r| r.borrow().iter().find_map(|r| match &r.what {
+        What::Real(dims, small) if r.text == source && *dims > space.dims => Some(small.clone()),
+        _ => None,
+    }))
 }
 
 /// 先に今までの判定に聞く行なら、「真」でなかったときに描く文
@@ -383,7 +396,7 @@ pub(crate) fn sliced(source: &str, err: String, space: &crate::equation::Space) 
 
 /// 行 `source` が、宣言の行か、宣言で書き直した行か（厳密値の道は、数の方程式として解かない）
 pub(crate) fn reads(source: &str) -> bool {
-    READING.with(|r| r.borrow().iter().any(|r| r.text == source && !matches!(r.what, What::Asked(_))))
+    READING.with(|r| r.borrow().iter().any(|r| r.text == source && !matches!(r.what, What::Asked(_) | What::Real(..))))
 }
 
 /// 食い違う宣言の誤り（`letters` のどれかが、2 つの宣言で種類が違う）
@@ -534,12 +547,21 @@ fn defines(s: &Scan, heads: &[String], known: &[Declaration], params: &Params) -
 }
 
 /// 宣言した複素数を使う等式・不等式の行を、実の座標の式に。書き直さなくてよい行は None
-fn drawn(row: &str, heads: &[String], known: &[Declaration], params: &Params) -> Result<Option<(String, What)>, String> {
+/// （`spans` は、宣言した実数の座標の範囲を書いた別の行: 文字と条件）
+fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &str)], params: &Params) -> Result<Option<(String, What)>, String> {
     // 命題の定義の `:` などで字句に分けられない行は、今までの道へ
     let Some(s) = Scan::new(row).filter(|s| s.len_tokens() > 0) else { return Ok(None) };
     let used = letters(&s, known, params);
     let used: Vec<&str> = used.iter().map(String::as_str).collect();
     let touched = |d: &&Declaration| d.speaks() && used.iter().any(|n| d.has(n));
+    // 図も文も元の読みのままの行
+    let plain = || {
+        let far = used.iter().filter(|n| known.iter().flat_map(|d| &d.items).filter(|i| i.0 == **n).all(|i| i.1 == Field::Real)).filter_map(|n| coord_index(n)).max();
+        far.filter(|k| *k >= 3 && s.outside(|t| matches!(t, Tok::Rel(_)))).map(|k| (row.to_string(), What::Real(k + 1, format!("{} を使うには、次元を {} 以上にしてください", shown(k), k + 1))))
+    };
+    if !known.iter().any(|d| touched(&d)) && !defines(&s, heads, known, params) {
+        return Ok(plain());
+    }
     // 微分方程式・定義・写像の行は、宣言と関わらない
     if !known.iter().any(|d| touched(&d)) || defines(&s, heads, known, params) || (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Prime | Tok::Sym('↦')))) {
         return Ok(None);
@@ -554,7 +576,7 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], params: &Params) ->
         if ambient.cited.contains("のまとまり") {
             crate::expand::add_note(&format!("宣言 {}", ambient.cited));
         }
-        return Ok(None);
+        return Ok(plain());
     }
     let because = |why: &str| format!("{why}（宣言 {} の {}）", ambient.cited, ambient.items.iter().map(|i| face(&i.0)).collect::<Vec<_>>().join(", "));
     let refuse = |why: &str| Err(because(why));
@@ -577,6 +599,11 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], params: &Params) ->
     if chains.iter().any(|c| c.rels.is_empty()) {
         return refuse("行ごとに = か不等号を付けてください");
     }
+    let own = chains.len();
+    let spans: Vec<&(&str, &str)> = spans.iter().filter(|(n, _)| used.contains(n) && ambient.items.iter().any(|i| i.0 == *n && i.1 == Field::Real)).collect();
+    for (_, t) in &spans {
+        chains.extend(crate::parser::parse_system_with(t, &names).map_err(|e| e.to_string())?);
+    }
 
     let mut split = Splitter::default();
     split.complex = params.iter().filter(|(n, c)| c.im != 0.0 || crate::eval::is_complex_param(n)).map(|(n, _)| n.clone()).collect();
@@ -586,7 +613,11 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], params: &Params) ->
         split.letters.insert(n.clone(), (re, im));
     }
     let mut out = Out::default();
-    for chain in &chains {
+    for (at, chain) in chains.iter().enumerate() {
+        // どの点でも成り立つ等式は、別の行の範囲があっても、今までの道が答える
+        if at == own && out.parts.is_empty() {
+            return Ok(None);
+        }
         let mut sides: Vec<Vec<Pair>> = Vec::new();
         for e in &chain.exprs {
             let e = crate::expand::expand(e, params)?;
@@ -638,6 +669,9 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], params: &Params) ->
         _ => format!("実の等式 {m} つなので、ふつう点"),
     };
     let mut notes = vec![format!("宣言 {}: {}。{size}", ambient.cited, ambient.assignment())];
+    if !spans.is_empty() {
+        notes.push(format!("範囲の行 {} の中だけ", spans.iter().map(|(n, t)| t.replace(*n, &face(n)).replace("<=", " ≤ ").replace(">=", " ≥ ")).collect::<Vec<_>>().join("、")));
+    }
     if out.guessed {
         notes.push("虚部がいつも 0 のことは、いくつかの点の値で確かめました".into());
     }
