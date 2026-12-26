@@ -27,10 +27,18 @@ fn plain(t: &str) -> String {
 /// 正確な値（標本でなく）
 #[track_caller]
 fn exact(defs: &[&str], sliders: &[(&str, f64)], row: &str, value: f64) {
+    let got = settled(defs, sliders, row, value);
+    assert!(got.contains("正確"), "{defs:?} {row}: {got}");
+}
+
+/// 標本でない値（正確か、密度の積分から）
+#[track_caller]
+fn settled(defs: &[&str], sliders: &[(&str, f64)], row: &str, value: f64) -> String {
     let got = kind(&sheet(defs, sliders), row);
     let shown: f64 = got.strip_prefix("値 ").and_then(|t| t.split('（').next()).map(plain).and_then(|t| t.parse().ok()).unwrap_or_else(|| panic!("{row}: {got}"));
     assert!((shown - value).abs() <= 1e-5 * value.abs().max(1e-3), "{defs:?} {row}: {got} ≠ {value}");
-    assert!(got.contains("正確"), "{defs:?} {row}: {got}");
+    assert!(!got.contains('±') && (got.contains("正確") || got.contains("密度の積分から")), "{defs:?} {row}: {got}");
+    got
 }
 
 /// 定義の行と一緒に読んだ式の値
@@ -194,13 +202,13 @@ fn mixtures_and_steps() {
     // 独立な 2 つが同じ升に入る確率 1/n
     exact(&["X,Z∼U(0,1)"], &[("m", 4.0)], &p("floor(mX)= floor(mZ)"), 0.25);
     // 硬貨で選んだ一様分布: 1/2 · 1/4 + 1/2 · 1
-    exact(&["U∼U(0,1)", "V∼U(0,4)", "B∼ {Ber} (1/2)", "Y=BU+(1-B)V"], &[], &p("Y<=1"), 0.625);
+    settled(&["U∼U(0,1)", "V∼U(0,4)", "B∼ {Ber} (1/2)", "Y=BU+(1-B)V"], &[], &p("Y<=1"), 0.625);
     // 天井・四捨五入・違う幅: ⌊2X⌋ + ⌊2Z⌋ = 1 は 1/2、⌈3X⌉ = 1 は 1/3、⌊2X⌋ = ⌊4X⌋ は X < 1/4
-    exact(&["X,Z∼U(0,1)"], &[], &p("floor(2X)+ floor(2Z)=1"), 0.5);
-    exact(&["X∼U(0,1)"], &[], &p("ceil(3X)=1"), 1.0 / 3.0);
-    exact(&["X∼U(0,1)"], &[], &p("floor(2X)= floor(4X)"), 0.25);
+    settled(&["X,Z∼U(0,1)"], &[], &p("floor(2X)+ floor(2Z)=1"), 0.5);
+    settled(&["X∼U(0,1)"], &[], &p("ceil(3X)=1"), 1.0 / 3.0);
+    settled(&["X∼U(0,1)"], &[], &p("floor(2X)= floor(4X)"), 0.25);
     // 指数分布の整数部分は幾何分布: P(⌊T⌋ = 0) = 1 − 1/e
-    exact(&["T∼ {Exp} (1)"], &[], &p("floor(T)=0"), 1.0 - (-1.0f64).exp());
+    settled(&["T∼ {Exp} (1)"], &[], &p("floor(T)=0"), 1.0 - (-1.0f64).exp());
     // 数列 D_n も正確な値
     let row = format!("D_(n)= {same}");
     let got = kind(&sheet(&mix, &[]).def(&row), &row);

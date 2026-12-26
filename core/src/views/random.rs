@@ -1048,13 +1048,13 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
-    // 離散の乱数で場合が分かれる条件と、⌊nX⌋ のような段の条件は、場合・区間ごとの確率の和
-    if let (true, Some(v)) = (exact.is_none() && fixed, cells::chance(&own, x.params)) {
-        return summarize(x, parts, what, Some((num(v?), How::Sum)));
-    }
     // 続いた値の乱数 2 つの条件は、2 重積分（文書 36 の RG9）
     if let (true, Some(v)) = (exact.is_none() && fixed, moments::double(&own, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Integral)));
+    }
+    // 離散の乱数で場合が分かれる条件と、⌊nX⌋ のような段の条件は、場合・区間ごとの確率の和（積分で求まるものは、上の道のまま）
+    if let (true, Some(v)) = (exact.is_none() && fixed, cells::chance(&own, x.params)) {
+        return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
     summarize(x, parts, what, exact.map(|e| (e, How::Sum)))
 }
