@@ -40,6 +40,8 @@ export interface SavedItem {
   declared?: Record<string, string>
   /** 使った範囲の行 0 ≤ u ≤ 2（lib/spanRows.ts）: 名前 → 行の文 */
   spanned?: Record<string, string>
+  /** ほかの行と 1 つの曲線に合わせた座標の行（lib/jointRows.ts） */
+  joined?: boolean
   /** 複素数として評価するか（#135。古い保存データには無い） */
   complexEval?: boolean
   /** z を複素数 x + iy として読むか（文書 6 の Z6。古い保存データには無い。無ければ読まない） */

@@ -150,6 +150,46 @@ const rewrite = (page, from, to) =>
 const undo = (page) => page.evaluate(() => document.querySelector('.undo-delete').click())
 const shot = async (page, name) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))
 
+/** 式 latex の行（li）を探して f に渡す */
+const inRow = (page, latex, f) =>
+  page.evaluate(([latex, f]) => {
+    const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
+    const li = [...document.querySelectorAll('aside li.item')].find((l) => flat(window.rowLatex(l)) === flat(latex))
+    return new Function('li', `return (${f})(li)`)(li)
+  }, [latex, String(f)])
+/** 行の説明の欄の全部の文（誤り・案内・ボタンも） */
+async function rowText(page, latex) {
+  await says(page, latex)
+  return inRow(page, latex, (li) => {
+    const copy = li.querySelector('.status').cloneNode(true)
+    copy.querySelectorAll('.kind-ghost, .ms').forEach((g) => g.remove())
+    return copy.textContent.replace(/\s+/g, ' ').trim()
+  })
+}
+const eye = (page, latex) => inRow(page, latex, (li) => li.querySelector('button[aria-label="非表示にする"], button[aria-label="表示する"]').click())
+const shown = (page, latex) => inRow(page, latex, (li) => {
+  const p = window.__viewer.plots.get(Number(li.dataset.itemId))
+  return !!p && Object.values(p).some((o) => o?.isObject3D && o.visible && (o.children.length > 0 || o.geometry))
+})
+/** x = 0 をまたぐ線の数 */
+const crossing = (page, latex) => inRow(page, latex, (li) => {
+  const p = window.__viewer.plots.get(Number(li.dataset.itemId))
+  let n = 0
+  const visit = (o) => {
+    const g = o.geometry?.attributes
+    if (g?.instanceStart) for (let i = 0; i < g.instanceStart.count; i++) n += g.instanceStart.getX(i) * g.instanceEnd.getX(i) < 0 ? 1 : 0
+    o.children?.forEach(visit)
+  }
+  for (const o of Object.values(p)) if (o?.isObject3D) visit(o)
+  return n
+})
+/** 文字 text のボタンの、1 行目の式の欄からの高さ */
+const buttonTop = (page, text) => page.evaluate((t) => {
+  const b = [...document.querySelectorAll('aside li.item button')].find((e) => e.textContent.includes(t))
+  return b ? Math.round(b.getBoundingClientRect().top - document.querySelector('aside li.item math-field').getBoundingClientRect().top) : null
+}, text)
+const noTime = (s) => s.replace(/[\d.]+ ms/g, '')
+
 const C2 = String.raw`(z,w)\in\mathbb{C}^2`
 const R4 = String.raw`(x,y,z,w)\in\mathbb{R}^4`
 const CURVE = 'w^2=z^3-z'
@@ -386,6 +426,161 @@ const TESTS = {
     await page.reload()
     await ready(page)
     check('開き直しても同じ', (await says(page, P)).replace(/[\d.]+ ms/, ''), lost.replace(/[\d.]+ ms/, ''))
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  // 行に分けて書いた媒介変数の曲線・曲面（src/lib/jointRows.ts）
+  async 分けた曲線(browser) {
+    const page = await open(browser)
+    const [Z, W, ONE] = ['z=2e^{it}', 'w=z^2', String.raw`(2\cos t,2\sin t,4\cos2t,4\sin2t)`]
+    await type(page, OTHER)
+    await type(page, Z)
+    const alone = [await says(page, Z), await extent(page, Z)]
+    await type(page, W)
+    const said = await says(page, W)
+    has('宣言なしの説明', said, 'z（式 2）と合わせた 1 本の曲線', 'x = Re z, y = Im z, z = Re w, w = Im w', '次元を 4 にしてください')
+    has('合わせられた行', await says(page, Z), 'w（式 3）と合わせて 1 本の曲線', '図は 式 3 の行')
+    check('自分では描かない', (await picture(page, Z))[0], 0)
+    // 3 次元の表示では、前の 3 つの座標: |z| = 2、Re w は −4 〜 4
+    check('3 次元の影', await extent(page, W), [[-2, 2], [-2, 2], [-4, 4]])
+    const other = await picture(page, OTHER)
+    await shot(page, 'joint-3d')
+    await press(page, '次元を 4 にする')
+    const four = await says(page, W)
+    hasNot('4 次元の説明', four, '次元を 4 にしてください')
+    await type(page, ONE)
+    await says(page, ONE)
+    check('1 行の組と同じ図', [(await picture(page, W))[0] > 0, await picture(page, W)], [true, await picture(page, ONE)])
+    const drawn = await picture(page, W)
+    await type(page, C2)
+    has('宣言を足す', await says(page, C2), 'z, w は複素数')
+    check('宣言を足しても同じ図', [await says(page, W), await picture(page, W)], [four, drawn])
+    check('ほかの行の絵は同じ', (await picture(page, OTHER))[0] > 0 && other[0] > 0, true)
+    await shot(page, 'joint-4d')
+    // 範囲の行
+    const T = String.raw`0\le t\le\pi`
+    await type(page, T)
+    has('範囲の行の説明', await says(page, T), 't の範囲', '(z, w) の曲線')
+    has('曲線の説明', await says(page, W), '範囲の行 0 ≤ t ≤ π の中だけ')
+    check('上の半円だけ', (await picture(page, W))[1] !== drawn[1], true)
+    await remove(page, T)
+    check('範囲の行を消す', [await says(page, W), await picture(page, W)], [four, drawn])
+    // 書き換える・消す・戻す・非表示・開き直す
+    await rewrite(page, Z, 'z=3e^{it}')
+    await says(page, W)
+    check('z を書き換える', (await picture(page, W))[1] !== drawn[1], true)
+    await rewrite(page, 'z=3e^{it}', 'z=x+iy')
+    hasNot('媒介変数でなくなる', await says(page, W), '合わせた')
+    await rewrite(page, 'z=x+iy', Z)
+    check('z を戻す', [await says(page, W), await picture(page, W)], [four, drawn])
+    await remove(page, W)
+    has('w を消すと、足りないものを言う', await rowText(page, Z), 'w が決まっていない', 'w = … の行を足して')
+    await undo(page)
+    check('w を戻す', [await says(page, W), await picture(page, W)], [four, drawn])
+    await remove(page, Z)
+    hasNot('z を消すと、z の式の行', await says(page, W), '合わせた')
+    await undo(page)
+    check('z を戻す（消した後）', [await says(page, W), await picture(page, W)], [four, drawn])
+    for (const l of [Z, W]) {
+      await eye(page, l)
+      await page.waitForTimeout(500)
+      check(`${l} を非表示`, await shown(page, W), l === Z)
+      await eye(page, l)
+      check(`${l} を表示`, [await says(page, W), await picture(page, W), await shown(page, W)], [four, drawn, true])
+    }
+    await page.waitForTimeout(800)
+    await page.reload()
+    await ready(page)
+    check('開き直す', [await says(page, W), await picture(page, W)], [four, drawn])
+    // スライダー t があれば、今までどおり t の値での図
+    await type(page, 't=1')
+    hasNot('スライダーの t', await says(page, W), '合わせた')
+    hasNot('スライダーの t（z の行）', await rowText(page, Z), '合わせ')
+    await remove(page, 't=1')
+    check('t を消すと曲線', [await says(page, W), await picture(page, W)], [four, drawn])
+    console.log(`    単独の z: ${JSON.stringify(alone)}`)
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 分けた曲線の形(browser) {
+    const page = await open(browser)
+    const clear = async (...rows) => { for (const l of rows) await remove(page, l) }
+    // z = t + i/3、w = 1/z
+    const [A, B, T] = [String.raw`z=t+\frac{i}{3}`, String.raw`w=\frac{1}{z}`, String.raw`-2\le t\le2`]
+    for (const l of [A, B, T]) await type(page, l)
+    has('説明', await says(page, B), 'z（式 1）と合わせた 1 本の曲線', '範囲の行 −2 ≤ t ≤ 2 の中だけ')
+    check('x は t、y は 1/3', (await extent(page, B)).slice(0, 2), [[-2, 2], [0.33, 0.33]])
+    // Re w = t/(t² + 1/9) の端は ±3/2（t = ±1/3）
+    check('Re w', (await extent(page, B))[2], [-1.5, 1.5])
+    await shot(page, 'joint-inverse')
+    // z = t なら t = 0 で切れる
+    await rewrite(page, A, 'z=t')
+    has('極のある曲線', await says(page, B), '1 本の曲線')
+    check('x = 0 をまたぐ線は無い', await crossing(page, B), 0)
+    await shot(page, 'joint-pole')
+    await clear('z=t', B, T)
+    // 曲面
+    const [P, Q, R, S] = [String.raw`z=re^{i\theta}`, 'w=z^3', String.raw`0\le r\le1`, String.raw`0\le\theta\le2\pi`]
+    for (const l of [P, Q]) await type(page, l)
+    has('範囲が足りない', await rowText(page, Q), 'r, θ の範囲の行')
+    for (const l of [R, S]) await type(page, l)
+    has('曲面の説明', await says(page, Q), 'と合わせた 1 枚の曲面（r, θ を動かす）', '0 ≤ r ≤ 1、0 ≤ θ ≤ 2π の中だけ')
+    check('円板の上', await extent(page, Q), [[-1, 1], [-1, 1], [-1, 1]])
+    has('r の範囲の行', await says(page, R), 'r の範囲', '(z, w) の曲面')
+    await shot(page, 'joint-surface')
+    await clear(P, Q, R, S)
+    // 合わせられない
+    await type(page, C2)
+    for (const l of ['z=e^{it}', 'w=e^{is}']) await type(page, l)
+    has('名前が違う', await rowText(page, 'w=e^{is}'), '媒介変数の名前が違う', 'z は t', 'w は s')
+    await rewrite(page, 'w=e^{is}', 'z=e^{2it}')
+    has('z が 2 回', await rowText(page, 'z=e^{it}'), 'z を 2 つの行（式 2・式 3）が決めている')
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 実数の座標(browser) {
+    const page = await open(browser)
+    const [X, Y, Z] = [String.raw`x=\cos t`, String.raw`y=\sin t`, String.raw`z=\frac{t}{4}`]
+    for (const l of [X, Y]) await type(page, l)
+    const before = [await rowText(page, X), await rowText(page, Y)]
+    has('案内', before[1], '(x, y) の 1 本の曲線として描く')
+    hasNot('押すまで合わせない', before.join(' '), '合わせた')
+    const spot = await buttonTop(page, '1 本の曲線として描く')
+    await press(page, '1 本の曲線として描く')
+    has('押した後', await says(page, Y), 'x（式 1）と合わせた 1 本の曲線')
+    check('円', (await extent(page, Y)).slice(0, 2), [[-1, 1], [-1, 1]])
+    check('ボタンは動かない', await buttonTop(page, '別々の式に戻す'), spot)
+    await shot(page, 'joint-real')
+    await type(page, Z)
+    await press(page, '(x, y, z) の 1 本の曲線として描く')
+    has('らせん', await says(page, Z), 'x（式 1）、y（式 2）と合わせた 1 本の曲線')
+    check('らせんの高さ', (await extent(page, Z))[2], [0, 1.57])
+    await page.waitForTimeout(800)
+    await page.reload()
+    await ready(page)
+    has('開き直す', await says(page, Z), '1 本の曲線')
+    await remove(page, Z)
+    has('z を消すと円', await says(page, Y), 'x（式 1）と合わせた 1 本の曲線')
+    await press(page, '別々の式に戻す')
+    await page.waitForTimeout(1500)
+    check('元の読み', [await rowText(page, X), await rowText(page, Y)].map(noTime), before.map(noTime))
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 分けた曲線390(browser) {
+    const page = await open(browser, true)
+    const rows = [String.raw`x=\cos t`, String.raw`y=\sin t`, 'z=2e^{is}', 'w=z^2', String.raw`0\le s\le\pi`]
+    for (const l of rows) await type(page, l)
+    has('曲線', await says(page, 'w=z^2'), '合わせた 1 本の曲線')
+    const wide = () => page.evaluate(() => [...document.querySelectorAll('aside .status *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).map((e) => e.textContent.slice(0, 40)))
+    check('はみ出さない', await wide(), [])
+    const at = fromFirst(await tops(page))
+    const spot = await buttonTop(page, '1 本の曲線として描く')
+    await press(page, '1 本の曲線として描く')
+    await says(page, rows[1])
+    check('押しても、行とボタンの位置は同じ', [fromFirst(await tops(page)), await buttonTop(page, '別々の式に戻す')], [at, spot])
+    check('はみ出さない（押した後）', await wide(), [])
+    await shot(page, 'joint-390')
     check('console の誤り', page.errors, [])
     await page.context().close()
   },

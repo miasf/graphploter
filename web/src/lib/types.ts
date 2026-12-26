@@ -650,6 +650,8 @@ export interface PlotItem extends PlotStyle {
   declared?: Bound
   /** 使った範囲の行（lib/spanRows.ts） */
   spanned?: SpanBound
+  /** 実数の座標の行 x = cos t ; y = sin t を、案内のボタンで 1 つの曲線に合わせたか（lib/jointRows.ts） */
+  joined?: boolean
   /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
   complexEval?: boolean
   /**

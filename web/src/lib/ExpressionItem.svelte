@@ -180,6 +180,10 @@
     onWalls: (on: boolean) => void
     /** ブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
     onBoolean?: (on: boolean) => void
+    /** ほかの行と 1 つの図に合わせられない理由・合わせる案内（jointRows.ts） */
+    jointHint?: string
+    jointOffer?: { label: string; joined: boolean }
+    onJoint?: () => void
     /** 式の中の実数を複素数として評価するか（#135） */
     onComplexEval?: (on: boolean) => void
     /** z を複素数 x + iy として読むか（文書 6 の Z6） */
@@ -547,6 +551,9 @@
     onSlice,
     onWalls,
     onBoolean,
+    jointHint,
+    jointOffer,
+    onJoint,
     onComplexEval,
     onComplexZ,
     multiView,
@@ -1328,7 +1335,7 @@
     const el = statusEl
     void item.latex
     statusMin = 0
-    if (!el || !(item.showSettings || pairRow || complexStrip || multiSource)) return
+    if (!el || !(item.showSettings || pairRow || complexStrip || multiSource || jointOffer)) return
     const ro = new ResizeObserver(() => {
       const h = el.getBoundingClientRect().height
       if (h > statusMin) statusMin = h
@@ -3009,6 +3016,11 @@
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
+    {#if jointOffer && onJoint}
+      <!-- 実数の座標を分けて書いた行。押しても文の行数が変わらず、ボタンが動かないように、説明の欄の一番上に置く -->
+      <button type="button" class="add-slider" aria-pressed={jointOffer.joined} onmousedown={(e) => e.preventDefault()} onclick={() => onJoint()}>{jointOffer.label}</button>
+    {/if}
+    {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {#each missingButtons as b (b.label)}

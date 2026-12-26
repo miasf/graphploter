@@ -281,3 +281,12 @@ export function restoredBound(v: unknown): Bound | undefined {
   const all = Object.entries(v).filter((e): e is [string, string] => LETTER.test(e[0]) && typeof e[1] === 'string' && declaredLetters(e[1]).includes(e[0]))
   return all.length > 0 ? Object.fromEntries(all) : undefined
 }
+
+/** 宣言の行 text の中の、文字 name（括弧・_ を除いた書き方）と、一緒に宣言した組（組でない z, w ∈ ℂ は行の文字の全部） */
+export function declaredWith(text: string, name: string): { letters: { name: string; base: string }[]; tuple: boolean } | null {
+  const all = [...declaredAs(text)]
+  const own = all.find(([n]) => n.replace(/[{}_()]/g, '') === name)?.[1]
+  if (!own) return null
+  const together = all.filter(([, b]) => b.tuple === own.tuple)
+  return { letters: together.map(([n, b]) => ({ name: n, base: b.base })), tuple: own.tuple !== '' }
+}

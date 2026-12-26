@@ -18,6 +18,8 @@ export interface SpanSource {
   /** メモの行の文 */
   note?: string
   bound?: SpanBound
+  /** 行に分けて書いた組を描く行の、合わせた図（lib/jointRows.ts。latex は null で渡す） */
+  figure?: Figure
 }
 
 /** 前に使っていた範囲の行: 名前（LaTeX の文字）→ 行の文と、行の id（保存した覚えは文だけ） */
@@ -81,7 +83,8 @@ export function spansIn(latex: string): Span[] | null {
   return out.length > 0 ? out : null
 }
 
-interface Figure {
+/** 媒介変数で動く図 */
+export interface Figure {
   /** 名前（LaTeX の文字）→ 欄の名前 */
   fields: Map<string, string>
   /** 欄の名前に付け替えた本体（定義の行は呼び出し P(u,v)） */
@@ -236,6 +239,10 @@ export function resolveSpans(rows: readonly SpanSource[], taken: (name: string) 
   // 定義の行を先に（呼び出しの行 P(u,v) は、P が図の行と分かってから）
   for (const defs of [true, false])
     rows.forEach((row, k) => {
+      if (row.figure) {
+        if (!defs) figures.push({ k, id: row.id, group: at[k], fig: row.figure })
+        return
+      }
       if (row.latex === null || row.latex.trim() === '' || spanRows.some((r) => r.k === k)) return
       const head = HEAD.exec(row.latex)
       if ((head !== null) !== defs) return

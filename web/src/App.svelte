@@ -56,7 +56,8 @@
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
-  import { declarationKeys, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
+  import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
+  import { resolveJoints } from './lib/jointRows'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -1865,6 +1866,7 @@
       complexCoords: it.complexCoords || undefined,
       declared: savedBound(it.declared),
       spanned: savedSpanBound(it.spanned),
+      joined: it.joined || undefined,
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
       complexRow: it.complexRow,
@@ -2157,6 +2159,7 @@
       multiRow: savedMultiRow(si.multiRow),
       declared: restoredBound(si.declared),
       spanned: restoredSpanBound(si.spanned),
+      joined: si.joined === true ? true : undefined,
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -3536,11 +3539,43 @@
     untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
   })
 
+  const sliderNames = $derived(new Set(items.flatMap((it) => (isAux(it) ? [] : [it.param?.name ?? pendingParamName(it) ?? '']))))
+  /** 行に分けて書いた媒介変数の組 z = 2e^{it} ; w = z² を、1 つの曲線・曲面に合わせる（lib/jointRows.ts） */
+  const jointed = $derived.by(() => {
+    const sliders = sliderNames
+    const defined = new Set([...valueDefs.values(), ...items.flatMap((it) => it.def ?? [])])
+    return resolveJoints(
+      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || it.complexZ ? null : it.latex, note: it.note, joined: it.joined })),
+      (name) => sliders.has(name),
+      (name) => defined.has(name),
+      (id, name) => {
+        // 消えた宣言の覚えは使わない
+        const uses = Object.values(declared.bound.get(id) ?? {}).filter((b) => typeof b !== 'string' && declared.lines.get(id)?.some((l) => l.endsWith(b.text)))
+        for (const b of uses) {
+          const found = typeof b === 'string' ? null : declaredWith(b.text, name)
+          if (found && typeof b !== 'string') return { row: b.row, ...found }
+        }
+        return null
+      },
+    )
+  })
+  const jointText = $derived(JSON.stringify([...[...jointed.joints].map(([id, j]) => [id, j.source + j.told]), ...jointed.members]))
+  let hadJoints = '[]'
+  $effect(() => {
+    const now = jointText
+    if (now === hadJoints) return
+    const [before, after] = [hadJoints, now].map((t) => new Map(JSON.parse(t) as [number, string][]))
+    hadJoints = now
+    // 合わせる行が変わった（足した・消した・書きかえた・ボタンを押した）: 読みの変わった行だけを計算し直す
+    untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
+  })
+
   /** 媒介変数の範囲だけの行 0 ≤ u ≤ 2 を、別の行の曲線・曲面 P(u,v) = … に掛ける（lib/spanRows.ts） */
   const spanned = $derived.by(() => {
-    const sliders = new Set(items.flatMap((it) => (isAux(it) ? [] : [it.param?.name ?? pendingParamName(it) ?? ''])))
+    const sliders = sliderNames
+    const { joints, members } = jointed
     return resolveSpans(
-      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : it.latex, note: it.note, bound: it.spanned })),
+      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || shadowedDefs[it.id] || joints.has(it.id) || members.has(it.id) ? null : it.latex, note: it.note, bound: it.spanned, figure: joints.get(it.id)?.figure })),
       (name) => sliders.has(name),
       (id) => declared.spans.has(id) || items.some((it) => it.id === id && (coordOf(it) !== undefined || mapOf(it) !== undefined)),
     )
@@ -3703,6 +3738,8 @@
     // 端が別の媒介変数の範囲を掛けた定義の行（spanRows.ts）も、P(u, …) を頼むので同じ
     const self = own && ((except.complexZ && complexSourceOf(except.latex)?.name !== undefined) || multiShown(except) !== null || spanned.uses.get(except.id)?.def !== undefined)
     const ranged = readsRanges(except.latex)
+    const joints = new Map([...jointed.joints.values()].flatMap((j) => j.rows.map((id) => [id, j.owner] as const)))
+    const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
       return isCompanionRow(text) || (ranged && isRangeRow(text))
@@ -3720,6 +3757,8 @@
       if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
+      // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない
+      if (joints.has(it.id) && (joints.get(it.id) === joints.get(except.id) || declares)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
         out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))
@@ -4692,10 +4731,11 @@
       noteDefinition(item, null, '')
       return
     }
-    // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）: 図形にせず、どの図に掛けたかを言う
-    const spanRow = spanned.rows.get(item.id)
+    // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）と、ほかの行と 1 つの図に合わせた行（jointRows.ts）: 図形にせず、どの図のことかを言う
+    const member = jointed.members.get(item.id)
+    const spanRow = member !== undefined ? { info: member, error: undefined } : spanned.rows.get(item.id)
     // 経路の範囲の行は、積分が使うことも言う（下の missingRangeSliders の道）
-    if (spanRow && (spanRow.error || rangePathOf(item) === null)) {
+    if (spanRow && (member !== undefined || spanRow.error || rangePathOf(item) === null)) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
       target.removePlot(item.id)
       dropVolume(item.id)
@@ -4818,6 +4858,8 @@
     const rangeRow = asBoolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
     // 複素数の行（行の「ℂ」・⚙「z を複素数として読む」）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
     const complexSrc = item.complexZ && !asBoolean && !rangeRow ? complexSourceOf(initialLatex) : null
+    // 行に分けて書いた組（jointRows.ts）を描く行
+    const joint = jointed.joints.get(item.id)
     const squeezed = !!complexSrc && !flat && squeezedHeight(item)
     // 多変数関数の定義の行の見方（multiRow.ts）: f(x, y, z) = c などの行にして渡す
     const multiSrc = asBoolean || complexSrc ? null : multiShown(item)
@@ -4836,6 +4878,7 @@
       if (squeezed) source = compressedText(source)
       if (multiSrc) source = multiPlot(multiSrc, item.multiRow, (k) => multiLevels(item, multiSrc)[k]?.c ?? 1) ?? source
       else if (spanUse?.source !== undefined) source = spanUse.source
+      else if (joint) source = joint.source
       // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）は、上の行の U と等しいかを答える
       const shadowed = shadowedDefs[item.id]
       const restated = shadowed && !valueTables.has(item.id) ? restatedDefinition(source, shadowed.name, item.view?.line === true) : null
@@ -5045,6 +5088,9 @@
       if (req.space.dims < 4) req.space = resizeSpace(req.space as Space, 4)
       if (item.multiRow?.view === 'path') req.view = `${req.view ? `${req.view}\n` : ''}hiddenColor=true`
     }
+    // 行に分けて書いた組は、3 次元の表示のままでも、この行だけ要る次元の影として頼む
+    const lifted = joint !== undefined && req.space.dims < joint.dims
+    if (lifted) req.space = resizeSpace(req.space as Space, joint.dims)
     // 残りの引数を動かしても、色の基準は同じ
     item.paintShared = multiSrc ? multiPaint(item, multiSrc) : undefined
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
@@ -5599,7 +5645,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -7835,6 +7881,8 @@
     const multi = item.multiRow ? multiSourceOf(item.latex) : null
     if (multi?.args.length === 1) return { t: multi.args[0] }
     if (multi && item.multiRow?.view === 'surface' && !item.multiRow.norm) return { u: multi.args[0], v: multi.args[1] }
+    const joint = jointed.joints.get(item.id)
+    if (joint) return Object.fromEntries([...joint.figure.fields].filter(([n, k]) => n !== k).map(([n, k]) => [k, n.replace(/^\\/, '')]))
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -13294,6 +13342,12 @@
             onSlice={(name, v) => setItemSlice(item, name, v)}
             onWalls={(on) => setWalls(item, on)}
             onBoolean={(on) => setBoolean(item, on)}
+            jointHint={jointed.hints.get(item.id)}
+            jointOffer={jointed.offers.get(item.id)}
+            onJoint={() => {
+              const offer = jointed.offers.get(item.id)
+              if (offer) for (const it of items) if (offer.rows.includes(it.id)) it.joined = offer.joined ? undefined : true
+            }}
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
