@@ -179,6 +179,29 @@ fn group(x: &mut Expander, name: &str) -> Group {
     g
 }
 
+/// 名前 `name` の族の行（番号 1 つ・範囲つきの、値の族）
+fn ranged<'a>(defs: &'a crate::expand::Defs, name: &'a str) -> impl Iterator<Item = (&'a Rc<Family>, Rc<Parsed>)> + 'a {
+    let plain = |w: &Written| w.letters.len() == 1 && !w.staged && !w.set && w.params.is_empty() && !w.conditions.is_empty();
+    defs.views.iter().filter_map(held).filter(move |f| f.written.name == name && plain(&f.written)).filter_map(|f| Some((f, f.parsed().ok().filter(|p| p.cycles.is_empty())?)))
+}
+
+/// 番号 1 つ・範囲つきの族 `name` の右辺（族でなければ空）
+pub(crate) fn ranged_bodies(defs: &crate::expand::Defs, name: &str) -> Vec<Expr> {
+    ranged(defs, name).map(|f| f.1.body.clone()).collect()
+}
+
+/// 番号 1 つ・範囲つきの族 `name` の `k` 番目の値の式。範囲の外・2 つの行の範囲に入る番号は None
+pub(crate) fn body_at(defs: &crate::expand::Defs, name: &str, k: i64, params: &crate::eval::Params) -> Option<Expr> {
+    let mut x = Expander::new(defs, params);
+    let mut found = None;
+    for (f, p) in ranged(defs, name) {
+        if fits(&mut x, &f.written, &p, &[k]).ok()? && found.replace(filled(&f.written, &p.body, &[k])).is_some() {
+            return None;
+        }
+    }
+    found
+}
+
 /// 族の値 $T_{1,2,3}$・$s_9$ を左辺に置いた行が、値についての主張か（番号 1 つなら、範囲の中の番号だけ。範囲の外は初めの値を決める行）。
 /// 主張なら、族の値の式を返す
 pub(crate) fn settled_item(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
@@ -484,7 +507,7 @@ fn whole_matrix(x: &mut Expander, g: &Group) -> Option<Result<Val, String>> {
 }
 
 /// 数の入った条件が成り立つか
-fn holds(x: &mut Expander, f: &Formula) -> Result<bool, String> {
+pub(crate) fn holds(x: &mut Expander, f: &Formula) -> Result<bool, String> {
     Ok(match f {
         Formula::True => true,
         Formula::False => false,

@@ -113,6 +113,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     }
     let names = crate::expand::names();
     let (l, r) = (crate::parser::parse_with(left, &names).ok()?, crate::parser::parse_with(right, &names).ok()?);
+    // 番号の式で決まる点の項 `m_0 = m_17` は、値についての等式
+    let item = if claim == Claim::Equal { crate::expand::settled_term(&l, params) } else { None };
+    let l = item.clone().unwrap_or(l);
     // `A = …`・`F(x, y) = …` は定義の行、`(x', y') = …` は微分方程式。決めた漸化式の項 `M_3 = …`・決めた関数の値 `q(A) = O` は等式（文書 37 の LN1）
     let head = match &l {
         Expr::Var(n) => !term_of_sequence(n),
