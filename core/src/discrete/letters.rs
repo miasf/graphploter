@@ -227,6 +227,12 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
         return Ok(Shaped::No);
     }
+    // 次元が 3 のままの ∏(x² + y² + z² + w² − k) = 0: 文字が座標の名前だけで、数を入れると違う等式は、恒等式の「偽」でなく、
+    // 図形の式と読んで「次元を 4 にする」の案内へ（文字のまま展開すると、因数の数の指数で時間がかかる）
+    let figure = !own && free.iter().filter(|n| matches!(n.as_str(), "x" | "y" | "z")).count() >= 2 && letters.iter().all(|n| crate::equation::coord_index(n).is_some());
+    if figure && (0..2).any(|k| differs_at(&chain.exprs, &free, k, row.params)) {
+        return Ok(Shaped::No);
+    }
     if calculus {
         // 決めていない関数 f(x) は、文字 f と x の積でない（「f の定義を追加」の案内へ）
         let called = |n: &String| matches!(n.as_str(), "f" | "g" | "h" | "F" | "G" | "H") && s.replace(' ', "").contains(&format!("{n}("));
@@ -362,6 +368,13 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 文字に `k` 番目の数の組を入れると、隣り合う辺のどれかの値が違うか
+fn differs_at(sides: &[Expr], free: &[String], k: usize, params: &Params) -> bool {
+    let mut at = params.clone();
+    at.extend(assignment(free, &[], k).into_iter().map(|(n, v)| (n, num_complex::Complex64::new(v, 0.0))));
+    sides.windows(2).any(|p| value(&p[0], &at).zip(value(&p[1], &at)).is_some_and(|(p, q)| super::stray::differ(p, q)))
 }
 
 /// 前の行で決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$（前は $S_n=\sum_{k=1}^nk$）が、同じ数列か。はじめて決める行は None
