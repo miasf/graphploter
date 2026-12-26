@@ -233,6 +233,8 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
         return None;
     }
     let (l, r) = if matches!(rel, Rel::Gt | Rel::Ge) { (&sides[1], &sides[0]) } else { (&sides[0], &sides[1]) };
+    // $x$・$y$ と一緒に座標の $w$ のある行は、4 次元の図形。いつでも成り立つと示せなければ、真偽を言わずに図の道へ渡す（次元が足りないと案内される）
+    let figure = free.iter().any(|n| n == "x" || n == "y") && outside && free.iter().filter(|n| complex_letter(n)).all(|n| crate::equation::coord_index(n).is_some());
     let all = Letters { free, params: row.params };
     let (mut good, mut broken) = (0, None);
     for k in 0..24 {
@@ -253,7 +255,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     }
     let title = |n: &str| crate::expand::screen_name(n).to_string();
     let kind = if let Some((at, a, b)) = broken {
-        if !outside && !answers {
+        if !outside && !answers || figure {
             return None;
         }
         let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), complex_text(*v))).collect::<Vec<_>>().join("、");
@@ -267,7 +269,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
             Rel::Le | Rel::Ge => all.bounded(l, r),
             _ => false,
         };
-        if !sure && !outside {
+        if !sure && (!outside || figure) {
             return None;
         }
         let list = |v: Vec<&String>| v.into_iter().map(|n| title(n)).collect::<Vec<_>>().join("、");
