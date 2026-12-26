@@ -296,6 +296,8 @@ fn missing_things_are_said() {
     assert!(m.contains("時刻のずれた"), "{m}");
     let m = e(&["x_(i)'=-x_(i), i=[1,3,…],n"]);
     assert!(m.contains("1 つずつ増える"), "{m}");
+    let m = e(&["x_(i)'=-x_(i)", "x_(i)'=x_(i)", "x_(i)(0)=1, i=[1,…],n"]);
+    assert!(m.contains("式が 2 つ"), "{m}");
     let m = e(&["x_(i)'=-x_(i), 5<=i<=n"]);
     assert!(m.contains("番号が 1 つもありません"), "{m}");
 }
@@ -311,6 +313,33 @@ fn missing_values_in_other_rows_are_said() {
     // 発散した後の時刻の値は無い: x′ = x² は t = 1 で発散
     let rows = ["x_(i)'=x_(i)^(2), i=[1,…,2]", "x_(i)(0)=1", "x_1(2)"];
     assert!(Sheet::new(&rows).error(2).contains("止まります"), "{}", Sheet::new(&rows).error(2));
+}
+
+/// 単位ベクトルの 1 次の式
+#[test]
+fn starts_may_combine_unit_vectors() {
+    let at = |start: &str, k: usize| number_with(&["x_(i)'=-x_(i), i=[1,…,3]", start, &format!("x_{k}(0)")], 2, &[("a", 5.0)]);
+    for (start, want) in [("x(0)=2e_2", [0.0, 2.0, 0.0]), ("x(0)=e_1-ae_3", [1.0, 0.0, -5.0]), ("x(0)=-e_1+0.5e_2", [-1.0, 0.5, 0.0]), ("x(0)=0", [0.0; 3])] {
+        assert_eq!([1, 2, 3].map(|k| at(start, k)), want, "{start}");
+    }
+    let e = |start: &str| Sheet::new(&["x_(i)'=-x_(i), i=[1,…,3]", start]).error(0);
+    assert!(e("x(0)=e_4").contains("e₄ は、3 個"), "{}", e("x(0)=e_4"));
+    for start in ["x(0)=1", "x(0)=e_1^(2)", "x(0)=e_1e_2"] {
+        assert!(e(start).contains("のような 3 個の並びか"), "{start}: {}", e(start));
+    }
+}
+
+/// ほかの時刻の値の等式は、条件でなく、解の値を確かめる行
+#[test]
+fn a_value_at_another_time_is_a_claim() {
+    let rows = ["x_(i)'=-i x_(i), i=[1,…,4]", "x_(i)(0)=1", "x_2(1)=0.2", "x_2(1)=e^(-2)", "x_2(1)<0.2"];
+    let s = Sheet::new(&rows);
+    assert_eq!(curves(&s.scene(0), 0).len(), 4);
+    let (wrong, right, less) = (s.kind(2), s.kind(3), s.kind(4));
+    assert!(wrong.contains("偽") && !wrong.contains("真"), "{wrong}");
+    // 数値解なので、等しいとは言い切らない
+    assert!(right.contains("数値では決められません"), "{right}");
+    assert!(less.contains("真"), "{less}");
 }
 
 #[test]

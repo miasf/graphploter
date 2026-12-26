@@ -442,10 +442,27 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let mut letters: BTreeSet<String> = read.iter().flat_map(|l| &l.items).filter_map(|i| i.span.as_ref()).map(|s| s.letter.clone()).collect();
     letters.extend(read.iter().flat_map(|l| &l.items).filter(|i| matches!(i.kind, Kind::Equation { .. })).filter_map(|i| i.kind.letter()).filter(|l| !params.contains_key(*l)).map(String::from));
     let mut names: BTreeSet<String> = BTreeSet::new();
+    // 初めの時刻: 全部の番号を決める条件の時刻。無ければ、番号 1 つの条件の時刻（0 があれば 0）
+    let mut whole_times: BTreeSet<String> = BTreeSet::new();
+    let mut single_times: BTreeSet<String> = BTreeSet::new();
     for mut l in read {
         settle(&mut l, &letters, params);
         names.extend(families(&l));
+        for i in &l.items {
+            match &i.kind {
+                Kind::Start { index: Some(Index::At(_)), at, .. } => single_times.insert(at.clone()),
+                Kind::Start { at, .. } => whole_times.insert(at.clone()),
+                _ => false,
+            };
+        }
     }
+    let times = if !whole_times.is_empty() {
+        whole_times
+    } else if single_times.contains("0") {
+        ["0".to_string()].into()
+    } else {
+        single_times
+    };
     if names.is_empty() {
         return None;
     }
@@ -462,6 +479,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         // 式の行は、読めない部分があっても引き受けて、そう言う。条件の行は、全部が条件のときだけ
         let equation = line.items.iter().any(|i| matches!(i.kind, Kind::Equation { .. }) && ours(i));
         if line.items.is_empty() || !line.items.iter().all(ours) || (!equation && !line.odd.is_empty()) {
+            return None;
+        }
+        // ほかの時刻の値 x_2(1) = 0.1 は、条件でなく、解の値を確かめる行
+        if line.items.iter().all(|i| matches!(&i.kind, Kind::Start { index: Some(Index::At(_)), at, .. } if !times.contains(at))) {
             return None;
         }
         for i in &mut line.items {
@@ -593,6 +614,7 @@ fn value(x: &mut Expander, claim: &Claim, u: &Use) -> Result<Option<Val>, String
     let at = x.scalar(at)?;
     let sys = system(&[name.to_string()], x.params)?;
     let slot = sys.slot(name, order, k)?;
+    crate::expand::mark_numeric();
     crate::expand::add_note(&format!("{} は数値解です", claim.names.iter().filter(|n| !n.starts_with(PRIMED)).map(|n| pretty(n)).collect::<Vec<_>>().join("・")));
     if let Some(t) = constant(&at, x.params) {
         return Ok(Some(Val::S(Expr::Num(sys.value_at(slot, t)?))));
@@ -1184,10 +1206,41 @@ enum Vector {
     Listed(Vec<String>),
     /// $(1, 0, \dots, 0)$: 点の前まで・点の後ろ
     Dotted(Vec<String>, Vec<String>),
-    /// $e_k$
-    Unit(String),
+    /// $e_k$・$2e_1 - ae_3$（係数の文と番号の文）
+    Units(Vec<(String, String)>),
     Zero,
     No,
+}
+
+/// 単位ベクトルの 1 次の式 $2e_1 - ae_3$ の、項ごとの係数と番号（係数は $e_k$ の前だけ）
+fn units(t: &str) -> Option<Vec<(String, String)>> {
+    let c: Vec<char> = t.chars().collect();
+    let (mut depth, mut from) = (0i32, 0);
+    let mut terms: Vec<String> = Vec::new();
+    for (k, x) in c.iter().enumerate() {
+        depth += i32::from("([⟦{".contains(*x)) - i32::from(")]⟧}".contains(*x));
+        if depth == 0 && matches!(x, '+' | '-' | '−') && k > from {
+            terms.push(c[from..k].iter().collect());
+            from = k;
+        }
+    }
+    terms.push(c[from..].iter().collect());
+    terms
+        .iter()
+        .map(|term| {
+            let (at, len) = term.rfind("{vec_e}_").map(|k| (k, "{vec_e}_".len())).or_else(|| term.rfind("e_").map(|k| (k, 2)))?;
+            let sub = &term[at + len..];
+            let inner = sub.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(sub);
+            let index = !inner.is_empty() && (inner != sub || inner.bytes().all(|b| b.is_ascii_digit())) && !inner.contains(['(', ')']);
+            let coef = term[..at].trim_start_matches('+').trim_end_matches('*');
+            // 単位ベクトルが 2 つある項・ほかの名前の終わりの e（`{same}_1`）は読まない
+            (index && !coef.contains("e_") && !coef.ends_with(['{', '_', '/', '^'])).then(|| (match coef {
+                "" => "1".to_string(),
+                "-" | "−" => "-1".to_string(),
+                c => c.to_string(),
+            }, inner.to_string()))
+        })
+        .collect()
 }
 
 fn vector(text: &str) -> Vector {
@@ -1196,11 +1249,8 @@ fn vector(text: &str) -> Vector {
     if matches!(t, "0" | "{vec_0}") {
         return Vector::Zero;
     }
-    if let Some(sub) = t.strip_prefix("e_").or_else(|| t.strip_prefix("{vec_e}_")) {
-        let inner = sub.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(sub);
-        if !inner.is_empty() && (inner != sub || inner.bytes().all(|b| b.is_ascii_digit())) {
-            return Vector::Unit(inner.into());
-        }
+    if let Some(u) = units(t) {
+        return Vector::Units(u);
     }
     // 縦に書いた ⟦1;0;0⟧ も
     let column = t.strip_prefix('⟦').and_then(|s| s.strip_suffix('⟧')).map(|s| s.replace(';', ","));
@@ -1280,6 +1330,9 @@ fn build(roots: &[String], all: &[Member], params: &Params, key: &str) -> Result
     for n in &names {
         let own: Vec<&Item> = items.iter().filter(|i| i.kind.name() == n).copied().collect();
         let open = rules.iter().find(|r| r.name == *n && r.ks.is_none()).map(|r| r.letter.clone());
+        if rules.iter().filter(|r| r.name == *n && r.ks.is_none()).count() > 1 {
+            return Err(format!("{} の式が 2 つあります（1 つにするか、番号の範囲を分けて書いてください）", pretty(n)));
+        }
         let mut listed: Vec<i64> = rules.iter().filter(|r| r.name == *n).flat_map(|r| r.ks.clone().unwrap_or_default()).collect();
         match open {
             None => {
@@ -1370,12 +1423,14 @@ fn build(roots: &[String], all: &[Member], params: &Params, key: &str) -> Result
                 let list = |b: &Builder, v: &[String]| v.iter().map(|t| b.number(t, &what)).collect::<Result<Vec<_>, _>>();
                 let v = match vector(value) {
                     Vector::Zero => vec![0.0; n],
-                    Vector::Unit(k) => {
-                        let k = b.index(&k, "単位ベクトル e の番号")?;
-                        if k < 1 || k as usize > n {
-                            return Err(format!("e{} は、{n} 個の成分のベクトルにありません（1 から {n} まで）", subscript(k)));
+                    Vector::Units(us) => {
+                        let mut v = vec![0.0; n];
+                        for (c, k) in &us {
+                            let k = b.index(k, "単位ベクトル e の番号")?;
+                            let slot = usize::try_from(k - 1).ok().filter(|j| *j < n).ok_or_else(|| format!("e{} は、{n} 個の成分のベクトルにありません（1 から {n} まで）", subscript(k)))?;
+                            v[slot] += b.number(c, &what)?;
                         }
-                        (0..n).map(|j| f64::from(u8::from(j as i64 + 1 == k))).collect()
+                        v
                     }
                     Vector::Listed(v) => list(&b, &v)?,
                     Vector::Dotted(a, c) => {

@@ -19,6 +19,16 @@ export function numberedOdeNames(texts: readonly (string | null)[]): (string | n
     for (const m of t.matchAll(EQUATION)) families.add(plain(m[1] ?? m[2]))
   }
   if (families.size === 0) return texts.map(() => null)
+  // 初めの時刻: 全部の番号を決める条件の時刻。無ければ、番号 1 つの条件の時刻（0 があれば 0）。ほかの時刻の x_2(1) = 0.2 は、値を確かめる行
+  const whole = new Set<string>()
+  const single = new Set<string>()
+  for (const t of texts) {
+    const m = t === null ? null : HEAD.exec(t)
+    const at = m?.[4]?.replace(/\s+/g, '')
+    if (!m || at === undefined || at === 't' || !families.has(plain(m[1]))) continue
+    ;(m[2] === undefined || /^\([a-z]\)$/.test(m[2]) ? whole : single).add(at)
+  }
+  const times = whole.size > 0 ? whole : single.has('0') ? new Set(['0']) : single
   return texts.map((t) => {
     const m = t === null || /[<>⦃]/.test(t.split('=')[0]) ? null : HEAD.exec(t)
     if (!m || !families.has(plain(m[1]))) return null
@@ -27,6 +37,7 @@ export function numberedOdeNames(texts: readonly (string | null)[]): (string | n
     // x = …・x(t) = … は別の行。x_i(t) = … は、解の式の主張
     if (index === undefined && (arg === undefined || arg.trim() === 't')) return null
     if (primes === '' && timed && !t!.trimStart().startsWith('@diff') && /^\(\s*[a-z]\s*\)$/.test(index ?? '')) return null
+    if (!timed && index !== undefined && !/^\([a-z]\)$/.test(index) && !times.has(arg!.replace(/\s+/g, ''))) return null
     return plain(name)
   })
 }

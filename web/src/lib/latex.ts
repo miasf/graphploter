@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
@@ -12652,11 +12653,23 @@ function listedSystem(latex: string): string {
   return lines.length > 1 && /<|\\l(?:e|t|eq)(?![A-Za-z])|\\in(?![A-Za-z])/.test(lines[lines.length - 1]) ? lines.join(',') : latex
 }
 
+/** 番号の付いた連立の微分方程式の行か（views/numberedOde.ts） */
+function numberedOdeLine(latex: string): boolean {
+  if (!latex.includes('_') || !/'|\\prime|\\d?dot(?![A-Za-z])|\\frac/.test(latex)) return false
+  try {
+    return numberedOdeNames([latexToText(latex)])[0] !== null
+  } catch {
+    return false
+  }
+}
+
 /**
  * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
  * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
  */
 export function paramRangeRow(latex: string): ParamRangeRow | null {
+  // 番号の付いた連立 \dot x_i=…,\ 0\le t\le 6 は、時間の範囲も計算エンジンが読む（範囲の欄に移すと、ほかの行へ渡す文と食い違う）
+  if (numberedOdeLine(latex)) return null
   latex = listedSystem(latex)
   latex = bracedCurveRange(latex) ?? latex
   if (!/\)|'|\\d?dot/.test(latex)) return null
