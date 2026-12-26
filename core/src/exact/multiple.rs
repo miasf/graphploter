@@ -1044,7 +1044,7 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
                 } else if m == "rev" {
                     rev = !rev;
                 } else if let Some(d) = m.strip_prefix("d_") {
-                    diffs.push(d.to_string());
+                    diffs.push(crate::expand::numbered_name(d));
                 } else {
                     return Err(nf("この積分の書き方はまだ厳密に計算できません"));
                 }
@@ -1080,8 +1080,8 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     if has_eq {
         return parametric(c, point, &chains, false, &diffs, Some(names.clone()), &names, &body, rev);
     }
-    if names.len() > 3 {
-        return Err(nf("領域の積分は 3 重までです"));
+    if joined && names.len() > 3 {
+        return Err(nf("この領域の条件はまだ厳密に扱えません"));
     }
     if !diffs.is_empty() {
         match measure_of(names.len(), names.len(), &diffs, false, &names, &names)? {
@@ -1097,15 +1097,26 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
         if matches!(f, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
             return Err(nf("ベクトル場を積分するなら F · dr・F · dS の形で書いてください"));
         }
+        let needs: Vec<Term> = conds.ineqs.iter().map(|q| sub(q.hi.clone(), q.lo.clone())).collect();
+        let formula = |r: Result<Term, Stop>| match r {
+            Err(Stop::NotFound(e)) if names.len() > 1 => super::dirichlet::region(&f, &names, &needs).ok_or(Stop::NotFound(e)),
+            r => r,
+        };
+        // 4 重以上は、球・楕円体・単体・多面体の公式を先に（累次積分は、内側の答えの確かめが重い）
+        if names.len() > 3 {
+            if let Some(v) = super::dirichlet::region(&f, &names, &needs) {
+                return Ok(v);
+            }
+        }
         let gs = abs_args(&conds.ineqs, &names);
         if gs.is_empty() {
             let ps = plans(&names, &conds.ineqs);
-            return try_plans(&f, &ps, &c.assume);
+            return formula(try_plans(&f, &ps, &c.assume));
         }
         // 条件に座標の絶対値（|x| + |y| ≤ 1）があれば、中身の符号で領域を分けて足す（2026-12-11 に利用者が決めた。IG3 の続き）。
         // 分けた領域 s_k g_k ≥ 0 の上では |g_k| = s_k g_k で、条件も中身も絶対値の無い式になる（境目の重なりは面積 0）
         if gs.len() > 3 {
-            return Err(nf("条件の絶対値が多すぎます（3 つまで）"));
+            return formula(Err(nf("条件の絶対値が多すぎます（3 つまで）")));
         }
         let mut parts = Vec::with_capacity(1 << gs.len());
         for bits in 0..(1u32 << gs.len()) {

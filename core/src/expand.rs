@@ -39,6 +39,8 @@ mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod many;
+pub(crate) use many::as_region;
 mod surface_poles;
 mod wide_sums;
 /// 等式で書いた曲線の上の線積分の、値と発散
@@ -6979,6 +6981,12 @@ impl<'a> Expander<'a> {
             return self.indefinite(var, body);
         }
         let [lo, hi] = args else { return Err("積分の範囲を書いてください（∫_0^1 の形）".into()) };
+        if let Some(v) = self.indicated(var, args, body)? {
+            return Ok(v);
+        }
+        if let Some(v) = self.deep_integral(var, args, body)? {
+            return Ok(v);
+        }
         // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）
         if let Some(v) = self.known_integral(var, lo, hi, body) {
             return Ok(v);
@@ -11127,7 +11135,7 @@ impl<'a> Expander<'a> {
                 // 測度 μ を決めた図の ∫_A f dμ（文書 28 の 2.7）
                 return crate::views::measure::over_region(self, args);
             } else if let Some(d) = m.strip_prefix("d_") {
-                diffs.push(d.to_string());
+                diffs.push(numbered_name(d));
             } else if let Some(d) = m.strip_prefix("absd_") {
                 arc = Some(d.to_string());
             } else if let Some(d) = m.strip_prefix("inner_") {
@@ -11277,11 +11285,12 @@ impl<'a> Expander<'a> {
                 .collect::<Result<_, _>>()?,
             _ => return Err("積分する領域の点は、(x, y) のように変数の組で書いてください".into()),
         };
-        if vars.len() > 3 {
-            return Err("領域の積分は 3 重までにしてください".into());
-        }
         if let Some(e) = self.complex_region(&vars, args)? {
             return Ok(e);
+        }
+        if vars.len() > 3 {
+            let pairs = self.condition_pairs(&vars, &args[1..args.len() - 1])?;
+            return self.many_region(&vars, &pairs, body);
         }
         // 条件を「左 関係 右」の組に分ける（関係は '<' か '≤'。'>'・'≥' は左右を入れ替える）
         let pairs = self.condition_pairs(&vars, &args[1..args.len() - 1])?;
@@ -11341,6 +11350,10 @@ impl<'a> Expander<'a> {
             if best.as_ref().is_none_or(|b| rest.len() < b.2.len()) {
                 best = Some((order, bounds, rest));
             }
+        }
+        // 積分しない文字の残る条件（∫_{x²+y²+w²≤4} 1 dw・∫_{x²≤w≤x} w dw）は、残る文字の式に（mi1）。範囲が空になる所は 0
+        if let Some(e) = self.marginal(&vars, &pairs, body)? {
+            return Ok(e);
         }
         let Some((order, bounds, rest)) = best else {
             // 変数ごとの範囲が無くても、条件が 1 次式の範囲（−1 ≤ x + y ≤ 1, 0 ≤ x − y ≤ 1）なら、変数変換で累次積分にする
@@ -13658,6 +13671,14 @@ fn alternating_limit(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, first: f64) -> T
         TermLimit::NotZero
     } else {
         TermLimit::Unknown
+    }
+}
+
+/// 積分の d の文字。番号の付いた変数 dx_1 は、構文木の名前 x1 に
+pub(crate) fn numbered_name(d: &str) -> String {
+    match d.split_once('_') {
+        Some((head, k)) if head.len() == 1 && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) => format!("{head}{k}"),
+        _ => d.to_string(),
     }
 }
 

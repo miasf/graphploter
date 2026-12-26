@@ -525,7 +525,8 @@ fn integral_values() {
     close("@int(s,0,1)(@int(t,0,s)(1))", 0.5, 1e-13);
     // 中身は直後の項。+1 は積分の外
     close("@int(t,0,1)(t) + 1", 1.5, 1e-14);
-    assert!(error_of("z = @int(a,0,1)(@int(b,0,1)(@int(c,0,1)(@int(d,0,1)(x))))", "").contains("3 重まで"));
+    // 4 重でも、変数の分かれる中身は 1 重の積分の積で求まる（mi1）。分かれない中身に座標が残れば、今までの誤り
+    assert!(error_of("z = @int(a,0,1)(@int(b,0,1)(@int(c,0,1)(@int(d,0,1)(e^(a b c d x)))))", "").contains("3 重まで"));
 }
 
 #[test]

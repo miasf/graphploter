@@ -27,6 +27,7 @@ pub mod consts;
 pub mod convert;
 pub mod definite;
 pub mod diff;
+pub(crate) mod dirichlet;
 pub(crate) mod double_sum;
 pub mod eigen;
 pub mod expression;

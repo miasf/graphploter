@@ -146,6 +146,11 @@ pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, S
             reading(r"\mathbf{1}_S(x)\ \text{は}\ x\ \text{が}\ S\ \text{に入れば}\ 1\text{、入らなければ}\ 0".into());
             Ok(args.remove(0))
         }
+        // アイバーソンの括弧 [φ]（mi1）: 指示関数と同じ場合分け
+        ("iverson", 1) => {
+            reading(r"\left[\varphi\right]\ \text{は、条件}\ \varphi\ \text{が成り立てば}\ 1\text{、成り立たなければ}\ 0".into());
+            Ok(args.remove(0))
+        }
         _ => Err(format!("@{name} の引数の数が違います")),
     }
 }
@@ -1143,8 +1148,58 @@ fn written_text(chain: &Chain) -> String {
     parts.join(", ")
 }
 
+/// 番号の付いた変数だけが変わる有限の並び $x_1^2+\cdots+x_5^2$（x1, …, x5 は別々の変数で、数列ではない。mi1）: 項を全部書き並べる。
+/// 番号のほかの数が動く・番号が等差でないなら None（今までの道）
+fn numbered(chain: &Chain) -> Option<Built> {
+    /// 書き並べる項の数の上限（これより長い並びは、今までの道の誤りのまま）
+    const MOST: i64 = 64;
+    let end = chain.end.as_ref()?;
+    // 番号の付いた変数の番号（1 種類だけ）を抜いた形
+    let bare = |e: &Expr| -> Option<(i64, Expr)> {
+        let seen: RefCell<Vec<i64>> = RefCell::new(Vec::new());
+        let shape = e.rewrite(&|n| {
+            let Expr::Var(v) = n else { return None };
+            let (base, k) = split_digits(v)?;
+            if crate::expand::seq_def(base).is_some() {
+                return None;
+            }
+            seen.borrow_mut().push(k);
+            Some(Expr::Var(format!("{base}#")))
+        });
+        let seen = seen.into_inner();
+        let k = *seen.first()?;
+        seen.iter().all(|s| *s == k).then_some((k, shape))
+    };
+    let (first, shape) = bare(&chain.terms.first()?.expr)?;
+    let step = match chain.terms.get(1) {
+        Some(t) => bare(&t.expr)?.0 - first,
+        None => 1,
+    };
+    let sign = chain.terms[0].sign;
+    let same = |t: &Item, k: Option<i64>| t.sign == sign && bare(&t.expr).is_some_and(|(j, s)| s == shape && k.is_none_or(|k| j == k));
+    let (last, _) = bare(&end.expr)?;
+    let count = if step > 0 && (last - first) % step == 0 { (last - first) / step + 1 } else { return None };
+    if !(chain.terms.len() as i64 + 1..=MOST).contains(&count) || chain.dots_sign != sign && !chain.product || !same(end, None) || !chain.terms.iter().enumerate().all(|(i, t)| same(t, Some(first + i as i64 * step))) {
+        return None;
+    }
+    let term = |k: i64| {
+        let e = shape.rewrite(&|n| match n {
+            Expr::Var(v) => v.strip_suffix('#').map(|b| Expr::Var(format!("{b}{k}"))),
+            _ => None,
+        });
+        if sign < 0 { Expr::Neg(Box::new(e)) } else { e }
+    };
+    let op = if chain.product { BinOp::Mul } else { BinOp::Add };
+    let expr = (0..count).map(|i| term(first + i * step)).reduce(|a, b| Expr::Bin(op, Box::new(a), Box::new(b)))?;
+    let latex = format!("{}\\quad\\text{{（{count} 個の変数の{}）}}", show::tex(&expr), if chain.product { "積" } else { "和" });
+    Some(Built { expr, reading: Reading { shape: Shape::Terms { product: chain.product }, latex, rewritten: String::new() } })
+}
+
 /// 項の並びを読み取って Σ・Π に書き直す（2.3 の全部）
 fn infer(chain: &Chain) -> Result<Built, String> {
+    if let Some(built) = numbered(chain) {
+        return Ok(built);
+    }
     let m = chain.terms.len();
     let written = written_text(chain);
     let what = if chain.product { "積" } else { "和" };

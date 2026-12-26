@@ -568,7 +568,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 下降階乗 @falling(n, r) = n(n−1)⋯(n−r+1)（latex.ts が (n)_r から作る。文書 21 の RD4・D15）。読み方の行を出す
         "falling" => OpKind::Func,
         // 指示関数の値 @indicator(@cases(1, 条件; 0))（latex.ts が引数のある \mathbf{1}_S(x) から作る。文書 23 の ST1・D8）。中身のまま、読み方の行を出す
-        "indicator" => OpKind::Func,
+        "indicator" | "iverson" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
         "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
@@ -2824,7 +2824,7 @@ impl Parser<'_> {
             let ln_x = self.call(crate::functions::Func::Ln, pos)?;
             return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
         }
-        if matches!(name.as_str(), "gauss" | "fracpart" | "mixed" | "falling" | "indicator") {
+        if matches!(name.as_str(), "gauss" | "fracpart" | "mixed" | "falling" | "indicator" | "iverson") {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             // 中身が行列かもしれない (A^3)_{12} は、値を見てから成分か下降階乗に決める（文書 37 の LN1）
