@@ -481,8 +481,120 @@ fn shadows_that_are_empty_or_refused() {
     // 重ねる文字を使わない行は、そのまま
     same("w を使わない", &page(&["x^2+y^2+z^2<=1"]).over(3, -3.0, 3.0).draw(), &page(&["x^2+y^2+z^2<=1"]).draw());
     // 等式と不等式が同じ w で成り立つかは、最小・最大では決まらない
-    let e = page(&["x^2+y^2+z^2+w^2<=1,x=w"]).over(3, -3.0, 3.0).kind().unwrap_err();
+    let e = page(&["x^2+y^2+z^2+w^2<=1,x=w+w^3"]).over(3, -3.0, 3.0).kind().unwrap_err();
     assert!(e.contains("断面にしてください"), "{e}");
+}
+
+/// 等式の連立の影: 重ねる文字を、片方の式から解く・差し引いて消す・整数を 1 つずつ入れる
+#[test]
+fn shadows_of_systems_of_equations() {
+    let ball = 4.0 * std::f64::consts::PI / 3.0;
+    let wide = |rows: &[&str], lo: f64, hi: f64| page(rows).over(3, lo, hi).draw();
+    // w = x + y + z と解ける: 影は球面のまま（−3 ≦ x+y+z ≦ 3 に全部入る）。範囲が狭ければ、球面の一部
+    let s = wide(&["x+y+z=w,x^2+y^2+z^2=1"], -3.0, 3.0);
+    near("球面の端", s.hi[0], 1.0, 0.01);
+    near("球面の体積", s.volume.abs(), ball, 0.05);
+    let part = wide(&["x+y+z=w,x^2+y^2+z^2=1"], 0.0, 3.0);
+    assert!(part.positions.chunks_exact(3).all(|p| p[0] + p[1] + p[2] > -0.05) && part.hi[0] > 0.98, "半分だけ");
+    assert!(part.triangles > 100 && part.triangles < s.triangles * 3 / 4);
+    // 1 次式の傾きが 1 でなくても・両方の式に w があっても
+    let e = wide(&["x-y=2w+1,x^2+y^2+z^2+w^2=4"], -3.0, 3.0);
+    let same_set = page(&["x^2+y^2+z^2+((x-y-1)/2)^2=4"]).draw();
+    same("解いて入れた式", &e, &same_set);
+    // どちらも w の 1 次式でないが、差し引けば消える: x²+w² = 1, y²+w² = 1 は |x| = |y|
+    let d = wide(&["x^2+w^2=1,y^2+w^2=1"], -3.0, 3.0);
+    assert!(d.triangles > 50 && d.positions.chunks_exact(3).all(|p| (p[0].abs() - p[1].abs()).abs() < 0.02 && p[0].abs() < 1.02));
+    // 使う座標が違うだけの、同じ形の式を、同じ・比例すると言わない（xw = 1 と yw = 1 の影は、x = y でなく、消せないので断る）
+    let e = page(&["x*w=1,y*w=1"]).over(3, -3.0, 3.0).kind().unwrap_err();
+    assert!(e.contains("断面にしてください"), "{e}");
+    // 等式と不等式: w = x の点だけが残る
+    let v = wide(&["w=x,x^2+y^2+z^2+w^2<=1"], -3.0, 3.0);
+    near("楕円体の体積", v.volume, ball / 2f64.sqrt(), 0.02);
+    near("楕円体の端", v.hi[0], 0.5f64.sqrt(), 0.01);
+    // w の無い関係は、そのまま
+    let half = wide(&["w=x,x^2+y^2+z^2<=1,z>=0"], -3.0, 3.0);
+    near("半分の球", half.volume, ball / 2.0, 0.03);
+    near("半分の球の下", half.lo[2], 0.0, 0.01);
+    // 解が範囲に無い・矛盾する: 空。同じ式を 2 つ: 1 本と同じ
+    for (rows, lo, hi) in [("x+y+z=w,x^2+y^2+z^2=1", 2.0, 3.0), ("x+y=w,x+y=w+1", -3.0, 3.0), ("x^2+y^2+z^2=w^2,x^2+y^2+z^2=w^2+1", -3.0, 3.0)] {
+        assert_eq!(wide(&[rows], lo, hi).triangles, 0, "{rows}");
+    }
+    // 少しだけ違う式は、同じと言わない（傾きだけ比例する。x² + y² + z² = w と、右の定数だけ違う式）
+    assert_eq!(wide(&["x^2+y^2+z^2=w,2x^2+2y^2+2z^2=2w+0.001"], -1.0, 1.0).triangles, 0);
+    near("同じ式 2 本は、1 本の影（w の範囲から半径 1 の球）と同じ", wide(&["x^2+y^2+z^2=w,2x^2+2y^2+2z^2=2w"], -1.0, 1.0).volume, ball, 0.03);
+    // 消せない連立は、断る（空とは言わない）
+    for row in ["x=w^3+w,x^2+y^2+z^2+w^2<=1", "x= sin(w),y= cos(2w)", "x*w=1,y+w^2=2"] {
+        let e = page(&[row]).over(3, -3.0, 3.0).kind().unwrap_err();
+        assert!(e.contains("断面にしてください"), "{row}: {e}");
+    }
+}
+
+/// 整数の条件: 断面は整数の w でだけ、影は範囲の中に整数があるときだけ
+#[test]
+fn hidden_integers_in_sections_and_shadows() {
+    let ball = 4.0 * std::f64::consts::PI / 3.0;
+    let row = "x^2+y^2+z^2<=1,w∈ℤ";
+    for w in [-2.0, 0.0, 1.0, 5.0] {
+        near(&format!("w = {w}"), page(&[row]).w(w).draw().volume, ball, 0.05);
+    }
+    for w in [-0.5, 0.25, 0.999, 1.0001] {
+        let s = page(&[row]).w(w).draw();
+        assert!(s.triangles == 0 && s.drawn == 0 && s.kind.contains("空"), "w = {w}: {}", s.kind);
+    }
+    near("影", page(&[row]).over(3, -5.0, 5.0).draw().volume, ball, 0.05);
+    near("端の整数も入る", page(&[row]).over(3, 0.5, 1.0).draw().volume, ball, 0.05);
+    let none = page(&[row]).over(3, 0.2, 0.8).draw();
+    assert!(none.triangles == 0 && none.kind.contains("空"), "{}", none.kind);
+    // 大きさが w で変わる: 整数の w の中で一番大きい球（w = 1 で半径 √2。範囲は 1.9 まで）
+    let r = page(&["x^2+y^2+z^2<=1+w,w∈ℤ"]).over(3, -0.5, 1.9).draw();
+    near("一番大きい球", r.hi[0], 2f64.sqrt(), 0.01);
+    // 等式: 平面 x = 0, 1, 2 が 3 枚
+    let p = page(&["x=w,w∈ℤ"]).over(3, -0.5, 2.5).draw();
+    assert!(p.triangles > 0 && p.positions.chunks_exact(3).all(|p| (p[0] - p[0].round()).abs() < 0.02 && (-0.1..2.1).contains(&p[0])));
+    near("一番右の平面", p.hi[0], 2.0, 0.01);
+    // 整数の条件だけ: 全部の点の上に整数の w がある（範囲に整数が無ければ空）
+    let all = page(&["w∈ℤ"]).over(3, -5.0, 5.0).draw();
+    assert!(all.kind.contains("全部の点が入ります"), "{}", all.kind);
+    let none = page(&["w∈ℤ"]).over(3, 0.2, 0.8).draw();
+    assert!(none.kind.contains("空です"), "{}", none.kind);
+}
+
+/// 5 次元の、小数で書いた 2 つの隠れ軸: 0.6² + 0.8² = 1 の所で 1 点、少しでも外なら空
+#[test]
+fn decimal_sections_of_five_dimensions() {
+    let at = |row: &str, w2: f64| {
+        let mut p = page(&[row]).dims(5);
+        p.slice = vec![0.0, 0.0, 0.0, 0.6, w2];
+        p.draw().kind
+    };
+    let (closed, open, out) = ("x^2+y^2+z^2+w^2+w_2^2<=1", "x^2+y^2+z^2+w^2+w_2^2<1", "x^2+y^2+z^2+w^2+w_2^2>=1");
+    for w2 in [0.8, -0.8] {
+        assert!(at(closed, w2).contains("1 点 (0, 0, 0) だけ"), "{}", at(closed, w2));
+        assert!(at(open, w2).contains("空です"), "{}", at(open, w2));
+        assert!(at(out, w2).contains("全部の点が入ります"), "{}", at(out, w2));
+    }
+    for w2 in [0.81, -0.8000001, 1.0] {
+        assert!(at(closed, w2).contains("空"), "{w2}: {}", at(closed, w2));
+    }
+    for w2 in [-0.79, 0.0, 0.5, 0.7999999] {
+        assert!(!at(closed, w2).contains("空"), "{w2}: {}", at(closed, w2));
+    }
+}
+
+/// 断面が表示範囲（−3 〜 3）の外にあるときは、空と言わない
+#[test]
+fn sections_outside_the_view_are_not_called_empty() {
+    let away = "max(abs(x-w),abs(y),abs(z))<=1";
+    for (row, w) in [(away, 5.0), (away, -8.0), ("(x-w)^2+y^2+z^2=1", 6.0), ("x+y+z>=w", 20.0)] {
+        let s = page(&[row]).w(w).draw();
+        assert!(s.triangles == 0 && s.kind.contains("この断面は、表示範囲の外にあります"), "{row} w={w}: {}", s.kind);
+    }
+    // 中にあるときと、本当に空のとき
+    assert!(page(&[away]).w(3.5).draw().triangles > 0);
+    for (row, w) in [("x^2+y^2+z^2+w^2<=1", 2.0), ("(x-10)^2+y^2+z^2+w^2=1", 3.0), ("z*w=1", 0.0)] {
+        let k = page(&[row]).w(w).draw().kind;
+        assert!(k.contains("空") && !k.contains("外にあります"), "{row} w={w}: {k}");
+    }
 }
 
 #[test]

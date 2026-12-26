@@ -87,7 +87,7 @@ pub(crate) fn search(eqs: &[&Program], cuts: &[(&Program, bool)], cell: Cell) ->
 /// 集合が空と言うために調べる箱の半幅（表示範囲によらない、ほとんど全部の点）
 const FAR: f64 = 1e30;
 
-/// 表示範囲の外にある、式の成り立つ点（向きを散らして、範囲の 2 〜 100 倍まで）。見つからなければ None（無いとは言えない）
+/// 表示範囲の外にある、式の成り立つ点のうち、調べた中で一番近いもの（向きを散らして、範囲の 100 倍まで）。見つからなければ None（無いとは言えない）
 fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[f64; 3]> {
     const TURNS: usize = 400;
     const STEPS: usize = 60;
@@ -100,6 +100,7 @@ fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[
         crate::eval::as_real(v[0])
     };
     let inside = |at: [f64; 3]| cuts.iter().all(|(p, strict)| if *strict { value(p, at) < 0.0 } else { value(p, at) <= 0.0 });
+    let mut best: Option<(f64, [f64; 3])> = None;
     for k in 0..TURNS {
         // 球面の上に等しく散らした向き（黄金角のらせん）
         let z = 1.0 - (2.0 * k as f64 + 1.0) / TURNS as f64;
@@ -109,8 +110,14 @@ fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[
         let mut last: Option<(f64, f64)> = None;
         for j in 0..=STEPS {
             let t = 100f64.powf(j as f64 / STEPS as f64);
+            if best.is_some_and(|b| b.0 <= t) {
+                break;
+            }
             match eqs {
-                [] if inside(at(t)) => return Some(at(t)),
+                [] if inside(at(t)) => {
+                    best = Some((t, at(t)));
+                    break;
+                }
                 [f] => {
                     let v = value(f, at(t));
                     if let Some((s, u)) = last.filter(|(_, u)| u * v < 0.0) {
@@ -121,7 +128,8 @@ fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[
                             if (value(f, at(m)) < 0.0) == neg { a = m } else { b = m }
                         }
                         if value(f, at(a)).abs() <= 1e-6 * u.abs().max(v.abs()) && inside(at(a)) {
-                            return Some(at(a));
+                            best = Some((a, at(a)));
+                            break;
                         }
                     }
                     last = v.is_finite().then_some((t, v));
@@ -130,7 +138,7 @@ fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[
             }
         }
     }
-    None
+    best.map(|b| b.1)
 }
 
 /// 4 次元以上の断面か。範囲で重ねた影と 3 次元は、図形そのもの
@@ -261,7 +269,10 @@ pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Opt
         });
     }
     Some(match search(&eqs, &cuts, cell) {
-        Found::Empty => ("この断面は、表示範囲の中では空です".into(), None),
+        Found::Empty => match outside(&eqs, &cuts, &cell) {
+            Some(p) => (format!("この断面は、表示範囲の外にあります。({}) の近く", shown(p, 1e2)), None),
+            None => ("この断面は、表示範囲の中では空です".into(), None),
+        },
         Found::Point(p) => (format!("この断面は 1 点 ({}) だけ", shown(p, 1e4)), Some(p)),
         Found::Unknown => (UNSEEN.into(), None),
     })

@@ -71,6 +71,11 @@ pub(crate) fn figure(set: &SetE) -> bool {
     items.len() >= 4 && items.iter().enumerate().all(|(k, e)| matches!(e, Expr::Var(v) if *v == crate::equation::coord_name(k)))
 }
 
+/// 点の成分に式のある集合 {(i, i², k, −k) ∣ …}。関係の左右の文字に分けられないので、名前を付けても、関係でなく点の集まり
+pub(crate) fn spelled(set: &SetE) -> bool {
+    matches!(set, SetE::Builder { point: Expr::Tuple(items), .. } if items.len() >= 4 && items.iter().any(|e| !matches!(e, Expr::Var(_))))
+}
+
 /// 名前の定義から関係の形を作る。点が変数だけの 2 つ組・4 つ組の集合（中置で読む名前）、3 つ組の集合（値が 1 つの平面の写像
 /// `(x, y, w) ∣ w = x + y`・平面の曲線 `(t, y, w) ∣ …`。左右の分け方は [`crate::logic::split_point`]。文書 13 の RL4）、
 /// 逆関係・合成の定義（[`Declared::Derived`]）でなければ None

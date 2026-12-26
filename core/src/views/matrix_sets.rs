@@ -892,8 +892,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         }
         return Ok(shaped);
     }
-    // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま。点を座標の名前で書いた S = {(x, y, z, w) ∣ …} は、4 次元の図形
-    if name.is_some() && !crate::relation::figure(&set) {
+    // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま。点を座標の名前で書いた S = {(x, y, z, w) ∣ …} と、
+    // 成分に式のある P = {(i, i², k, −k) ∣ …} は、4 次元の図形
+    if name.is_some() && !crate::relation::figure(&set) && !crate::relation::spelled(&set) {
         return Ok(Shaped::No);
     }
     let count = match finite_count(&set, 0) {
