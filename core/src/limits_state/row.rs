@@ -78,6 +78,7 @@ fn open(old: &Result<Plot, String>) -> bool {
 
 /// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
+    let old = old.map_err(crate::rings::hint);
     if let Some(p) = beyond(source, params, &old) {
         return Ok(p);
     }

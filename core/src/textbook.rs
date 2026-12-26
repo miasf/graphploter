@@ -10,6 +10,7 @@
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
+//! | [`hypercomplex`] | 二重数 $\mathbb R[\varepsilon]/(\varepsilon^2)$・$\mathbb R[j]/(j^2-1)$・四元数 $\mathbb H$ の中の計算 |
 //! | [`coproducts`] | 非交和 $\coprod_{i=1}^3A_i$・$A\sqcup B$ |
 //! | [`complex_heads`] | 実部と虚部・極形式で決めた複素関数 $f(x+iy)=u+iv$・$f(re^{i\theta})$ |
 //! | [`permutations`] | 置換 $\sigma\in S_n$・$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を、辞書順の番号の式に（文書 35 の DT1） |
@@ -60,6 +61,7 @@ mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
 mod gluings;
+pub(crate) mod hypercomplex;
 pub(crate) mod index_sets;
 mod layers;
 mod least;
@@ -108,7 +110,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read];
+const STEPS: &[Step] = &[hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 

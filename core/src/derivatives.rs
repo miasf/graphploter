@@ -233,6 +233,9 @@ pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, Strin
     use crate::views::Shaped;
     if let Some(a) = answered(row.source) {
         crate::textbook::explain(row.source);
+        if let Some(n) = crate::textbook::hypercomplex::defines(row.source) {
+            crate::expand::mark_def_line(&n, None);
+        }
         return Ok(Shaped::Scene(crate::scene::Scene::new(a.kind)));
     }
     Ok(match operators::row(row.source, row.params) {

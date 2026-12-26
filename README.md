@@ -4199,6 +4199,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - 加群: `M[4]`（4 倍で 0 になる元）・`4M`・`M\text{ は自由加群}`・`\mathbb Z^2/A\mathbb Z^2`（基本の領域の図。点 v をつかめる）と個数 `|\mathbb Z^2/A\mathbb Z^2|=|\det A|`
     - 環の元を動く和と積 `\sum_{x\in\mathbb F_4}x`・`\prod_{x\in\mathbb F_9^\times}x`（`core/src/rings/folds.rs`。$\mathbb F_9^\times$ の積は $-1$）。素数でない $\mathbb F_q$ は、和・積の範囲の中でだけ読む
     - $\mathbb Q(\sqrt d)$: `\frac1{3+\sqrt2}\text{ in }K`・`N_{K/\mathbb Q}(3+\sqrt2)`・`\operatorname{Tr}_{K/\mathbb Q}(\dots)`・`\overline{3+\sqrt2}\text{ in }K` を分数のまま。$d$ が平方数なら断る
+    - 二重数・分解型複素数・四元数（`core/src/textbook/hypercomplex.rs`）: `D=\mathbb R[\varepsilon]/(\varepsilon^2)` の後の `(1+\varepsilon)^3=1+3\varepsilon\text{ in }D`、$\mathbb R[j]/(j^2-1)$、
+      `ij=k\text{ in }\mathbb H`・`q=1+2i+3j+4k\in\mathbb H`・`|q|`・`q^{-1}`。文字 $\varepsilon$・$j$・$k$ をこう読むのは環を書いた行だけで、ほかの行は変わらない
     - 体を変えた根の集合 `V_{\mathbb F_5}(x^2+1)`・`V_{\mathbb Q}(\dots)`・`V_{\mathbb R}(\dots)`・`V_{\mathbb C}(\dots)`: 4 つの世界を並べた図（▶ で $p$ を変える）
   - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。
     `=`・`\ne`・`(5,7)\in[(1,3)]`・`[(1,3)]\cap[(2,5)]=\emptyset`・`\forall a,b\in\mathbb N,\ [(a,b)]=[(a+1,b+1)]`・`C=[(1,3)]` に書ける。数の関係 `a\sim b\iff a-b\in\mathbb Z` なら `[0.5]=[1.5]` も（座標を使う `[x]=[y]` は床関数のまま）。

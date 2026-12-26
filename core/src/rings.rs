@@ -72,12 +72,46 @@ thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     /// 集合・数に書き直した行の文と、使った名前・注
     static READ: RefCell<Vec<(String, Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 環の行の文字（[`hint`]）
+    static LETTERS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 目印の行の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     let s = source.trim();
     s.starts_with(MARK).then(|| SHOWN.with(|v| v.borrow().iter().find(|x| x.0 == s).map(|x| x.1.clone())))?
+}
+
+/// 環 $\mathbb R[\varepsilon]/(\varepsilon^2)$・$\mathbb H$ の行の文字（文字の文と、環の書き方）
+fn written_letters<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for l in lines {
+        let (name, right) = definition(l).map_or((None, l), |(n, r)| (Some(n), r));
+        let (body, place) = placed(right);
+        let ring = place.unwrap_or(body).trim();
+        let letters: Vec<String> = if ring == "{vec_H}" || ring.ends_with("∈ {vec_H}") {
+            vec!["j".into(), "k".into()]
+        } else if ring.starts_with(['ℝ', 'ℚ']) && ring.contains('/') {
+            ring.split_once("@gauss(").and_then(|t| t.1.split_once(')')).map(|t| crate::views::unwritten(t.0.trim())).into_iter().collect()
+        } else {
+            Vec::new()
+        };
+        let place = if letters.len() == 2 { "ℍ".to_string() } else { name.filter(|_| place.is_none()).map_or("ℝ[…]/(…) の環".into(), |n| crate::expand::screen_name(&n)) };
+        out.extend(letters.into_iter().map(|v| (v, place.clone())));
+    }
+    out
+}
+
+/// 「変数 ε は使えません」の誤りに、ε を文字に持つ環の行があれば、書き方を添える
+pub(crate) fn hint(error: String) -> String {
+    if !error.contains("ここでは使えません") {
+        return error;
+    }
+    let found = LETTERS.with(|l| l.borrow().iter().find(|(v, _)| error.starts_with(&format!("変数 '{v}' は"))).cloned());
+    match found {
+        Some((v, place)) => format!("{error}。{} を {place} の元として計算するなら、行の終わりに in（\\text{{ in }}）と環を書いてください", crate::expand::screen_name(&v)),
+        None => error,
+    }
 }
 
 /// 使った名前を数える（スライダーか定義か）
@@ -409,7 +443,7 @@ impl<'a> Sheet<'a> {
                 return Ok(None);
             }
             let Some(k) = r.only() else { return Ok(None) };
-            let letter = k.name().split_once('[').and_then(|t| t.1.split_once(']')).map(|t| t.0.to_string()).unwrap_or_default();
+            let letter = k.root.as_ref().err().cloned().unwrap_or_default();
             // a=[2] だけなら、ガウス記号のまま
             if !named && !mentions(text, &letter) {
                 return Ok(None);
@@ -564,6 +598,7 @@ fn remember(line: &str, mut s: Shown, uses: Vec<String>) -> String {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     READ.with(|s| s.borrow_mut().clear());
+    LETTERS.with(|l| *l.borrow_mut() = written_letters(src.lines().map(str::trim)));
     let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/");
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
