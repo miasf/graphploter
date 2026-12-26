@@ -1,0 +1,41 @@
+// 図が空のときの、説明の大きさの欄の文。前はどれも「0 個の三角形」で、集合が空なのか・表示範囲の外にあるのか・まだ見つからないだけなのかが分からなかった。
+// 理由は計算エンジンが区間の計算で確かめて、種類の文の終わりに付ける（core/src/section_point.rs）。ここではその印を大きさの欄の文に替える
+import type { MeshData } from './types'
+
+/** 計算エンジンの印 → 大きさの欄の文 */
+const REASONS: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/（集合が空です。どの点でも成り立ちません）/, () => '空（成り立つ点が 1 つもありません）'],
+  [/（表示範囲の外にあります。(\([^()]*\)) の近く）/, (m) => `表示範囲の外にあります（${m[1]} の近く）`],
+  [/（表示範囲の中にはありません）/, () => '表示範囲の中にはありません'],
+  [/（1 点 (\([^()]*\)) だけ）/, (m) => `1 点 ${m[1]} だけ`],
+  [/（描ける所が見つかりません。空とは言い切れません）/, () => '描ける所が見つかりません（空とは限りません）'],
+]
+
+/** 4 次元以上の断面の印。式の下の「断面 w = 1」の行に続けて出るので、大きさの欄には書かない（hiddenView.ts） */
+const SECTION = /（この断面(?:は|の点は)[^）]*(?:\([^()]*\)[^）]*)?）/
+
+/** 種類の文から、図が空のわけを外す（大きさの欄に書くので） */
+export function withoutEmptyNote(kind: string): string {
+  return REASONS.reduce((k, [r]) => k.replace(r, ''), kind)
+}
+
+type Drawn = Pick<MeshData, 'positions' | 'indices'> & Partial<MeshData>
+
+/** 三角形のほかに、描いているものがあるか（線・点・画素ごとに描く式） */
+function drawsOther(m: Drawn): boolean {
+  const some = (a: { length: number } | undefined | null) => !!a && a.length > 0
+  return !!(m.gpu2d || m.gpu3d || m.raster || m.fractal || m.de || m.volume || m.scene) || some(m.positions) || some(m.outline) || some(m.extra)
+}
+
+/** 面の図の大きさ。三角形が無ければ、そのわけ */
+export function surfaceSizeText(kind: string, mesh: Drawn): string {
+  const n = mesh.indices.length / 3
+  if (n > 0) return `${n.toLocaleString()} 個の三角形`
+  for (const [r, say] of REASONS) {
+    const m = r.exec(kind)
+    if (m) return say(m)
+  }
+  if (SECTION.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
+  if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
+  return 'この表示範囲では、描ける所が見つかりません（空とは限りません）'
+}

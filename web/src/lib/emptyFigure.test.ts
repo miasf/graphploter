@@ -1,0 +1,41 @@
+// 図が空のときの文（emptyFigure.ts）。実行: npm test -- emptyFigure
+import { surfaceSizeText, withoutEmptyNote } from './emptyFigure.ts'
+import { withoutSectionNote } from './hiddenView.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+const nothing = { positions: new Float32Array(), indices: new Uint32Array() }
+const face = { positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]) }
+
+for (const [kind, want] of [
+  ['陰関数（集合が空です。どの点でも成り立ちません）', '空（成り立つ点が 1 つもありません）'],
+  ['不等式の領域（2 本）（表示範囲の外にあります。(10, 0, -1.5) の近く）', '表示範囲の外にあります（(10, 0, -1.5) の近く）'],
+  ['陰関数（表示範囲の中にはありません）', '表示範囲の中にはありません'],
+  ['不等式の領域（1 点 (0, 0, 0) だけ）', '1 点 (0, 0, 0) だけ'],
+  ['陰関数（描ける所が見つかりません。空とは言い切れません）', '描ける所が見つかりません（空とは限りません）'],
+] as const) {
+  check(kind, surfaceSizeText(kind, nothing), want)
+  // 種類の文には残さない（同じことを 2 度書かない）
+  check(`${kind} の種類`, withoutEmptyNote(kind), kind.startsWith('陰') ? '陰関数' : kind.startsWith('不等式の領域（2') ? '不等式の領域（2 本）' : '不等式の領域')
+}
+// 理由が分からないときは、空と言わない
+check('分からない', surfaceSizeText('z = f(x, y)', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
+check('空間の全体', surfaceSizeText('陰関数（恒等式: 定義される所の全体）', nothing), '空間の全体なので、塗りません')
+// 断面の様子は「断面 w = 1」の行に続けて出る
+for (const kind of ['陰関数（この断面は、表示範囲の中では空です）', '陰関数（この断面は 1 点 (0, 0, 0) だけ）', '陰関数（この断面の点は見つかりません。空とは言い切れません）']) {
+  check(kind, surfaceSizeText(kind, nothing), '')
+  check(`${kind} の種類`, withoutEmptyNote(withoutSectionNote(kind)), '陰関数')
+}
+// 線・画素ごとの式を描いていれば、三角形の数を書かない。面があれば今までどおり
+check('線だけ', surfaceSizeText('陰関数', { ...nothing, outline: new Float32Array(6) }), '')
+check('面', surfaceSizeText('陰関数', face), '1 個の三角形')
+check('面のある図の種類', withoutEmptyNote('不等式の領域（2 本）'), '不等式の領域（2 本）')
+
+if (failures > 0) process.exit(1)
+console.log('OK emptyFigure')
