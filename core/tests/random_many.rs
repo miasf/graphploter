@@ -217,3 +217,44 @@ fn mixtures_and_steps() {
     let got = kind(&sheet(&["X,Z∼U(0,1)", "V∼U(0,1)"], &[]), &p("floor(3X+Z)= floor(3V)"));
     assert!(got.contains('±') && got.contains("標本 10,000 個から") && !got.contains("正確"), "{got}");
 }
+
+/// 確率で決めた数列の、番号の値の主張 $D_{64}=1/3+1/96$ は、ふつうの数列と同じく真偽を言う。右辺の形・番号の桁・同じ番号の主張が
+/// ほかにあるか・その番号のスライダーがあるかによらない
+#[test]
+fn values_of_a_sequence_of_probabilities() {
+    let mix = ["X,Z∼U(0,1)", "B∼ {Bernoulli} (1/3)", "Y=BX+(1-B)Z"];
+    let same = format!("D_(n)= {}", p("floor(nX)= floor(nY)"));
+    let small = format!("D_(n)= {}", p("X<=1/n"));
+    let half = format!("C_(k)=2 {}+1", p("Z>1/k"));
+    let rows = |own: &[&str]| -> Vec<String> { mix.iter().chain(own).map(|s| s.to_string()).collect() };
+    for (def, claims) in [
+        (&same, &[("D_4=1/2", true), ("D_4=1/3", false), ("D_64=1/3+1/96", true), ("D_64=1/3+1/97", false), ("D_64=11/32", true)][..]),
+        (&small, &[("D_4=1/4", true), ("D_4=1/3", false), ("D_50=1/50", true), ("D_50=1/51", false), ("D_4=1/6+1/12", true), ("D_4=2D_8", true), ("D_4=D_5", false)]),
+        (&half, &[("C_5=2+3/5", true), ("C_5=2", false), ("C_10=14/5", true)]),
+    ] {
+        for (k, (row, sure)) in claims.iter().enumerate() {
+            let want = if *sure { "成り立つ（真）" } else { "成り立たない（偽）" };
+            // 1 行だけ・ほかの主張と並べて・先の主張がその番号のスライダーになっている一覧
+            let alone = sheet(&[], &[("n", 4.0)]);
+            let alone = rows(&[def]).iter().fold(alone, |s, d| s.def(d));
+            let beside = claims.iter().enumerate().filter(|(j, _)| *j != k).fold(alone.clone(), |s, (_, c)| s.def(c.0));
+            let name = row.split('=').next().unwrap().replace('_', "");
+            let slider = alone.clone().slider(&name, 0.3);
+            for s in [alone, beside, slider] {
+                let got = kind(&s, row);
+                assert!(got.contains(want), "{row}: {got}");
+            }
+        }
+    }
+}
+
+/// 標本ごとに違う量の条件・定義は、今までどおり
+#[test]
+fn conditions_on_samples_are_not_claims() {
+    let s = sheet(&["X_(k)∼U(0,1)", "S_(n)= @sum(k,1,n) X_(k)", "Y=X_1+1"], &[("n", 4.0)]);
+    for row in ["X_1<=1", "S_5<=1", "X_1=1/2+1/4", "Y<=2"] {
+        assert!(!s.read(row).is_ok_and(|k| k.contains("真") || k.contains("偽")), "{row}");
+    }
+    assert!(s.error("S_5<=1").contains("乱数の条件だけの行"));
+    assert!(kind(&s, "S_4=2+1/2").contains("定義（乱数）"));
+}
