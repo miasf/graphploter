@@ -26,13 +26,14 @@ fn kind(src: &str, defs: &[&str], params: &[(&'static str, f64)], dims: usize) -
 fn draw(src: &str, defs: &[&str], params: &[(&'static str, f64)], dims: usize, ranges: [[f64; 2]; 3]) -> Drawn {
     let kind = kind(src, defs, params, dims).unwrap_or_else(|e| panic!("{src}: {e}"));
     mesh::set_fixed_timing(true);
-    definitions(&defs.join("\n"));
-    view_settings("");
     let m = rot_dims(dims);
     let names: Vec<&str> = params.iter().map(|p| p.0).collect();
     let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
     // 座標を 3 つずつ、軸を替えて描く（点の並びは同じ）
     let look = |axes: [u32; 3]| -> Vec<[f64; 3]> {
+        // 定義は、頼むたびに渡す（画面と同じ）
+        definitions(&defs.join("\n"));
+        view_settings("");
         let r = plot(
             src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 100, 60, "t,u,v", ranges.as_flattened(), &names.join(","), &values, "", dims as u32, &axes, &vec![0.0; dims],
             &vec![f64::NAN; 2 * dims], "", &[], 16, &vec![0.0; m * (m - 1) / 2], &vec![0.0; m], 0.0, 0, false, false, 1, false, 0,
