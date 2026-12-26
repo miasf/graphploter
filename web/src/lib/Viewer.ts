@@ -198,6 +198,8 @@ export interface ComplexMarks {
   cross?: { points: Vec3[]; color: string }[]
   line: Vec3[]
   points: { at: Vec3; big: boolean; round?: boolean; label?: string; /** 名前の下の小さい文 */ sub?: string }[]
+  /** つかめない印: 逆像の解（赤い丸）・枝分かれの起きる点（×）・道の始め（小さい丸） */
+  dots?: { at: Vec3; kind: 'root' | 'branch' | 'start'; label?: string }[]
 }
 
 export interface PickResult {
@@ -1140,8 +1142,13 @@ export class Viewer {
     }
     const cross = (m.cross ?? [])
       .map(({ points, color }) => {
-        const q = points.map(at)
-        const d = q.every((v) => v) ? q.map((v, k) => `${k ? 'L' : 'M'}${v!.x.toFixed(1)} ${v!.y.toFixed(1)}`).join('') : ''
+        let d = ''
+        let next = 'M'
+        for (const p of points) {
+          const q = at(p)
+          if (q) d += `${next}${q.x.toFixed(1)} ${q.y.toFixed(1)}`
+          next = q ? 'L' : 'M'
+        }
         return d && `<path d="${d}" fill="none" stroke="#fff" stroke-width="4.5" stroke-opacity="0.8"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.4"/>`
       })
       .join('')
@@ -1155,7 +1162,19 @@ export class Viewer {
         return name + `<path d="M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z" fill="${big ? '#fff' : '#222'}" stroke="${big ? '#222' : '#fff'}" stroke-width="2.5"/>`
       })
       .join('')
-    const html = cross + (path && `<path d="${path}" fill="none" stroke="#fff" stroke-width="5" stroke-opacity="0.8"/><path d="${path}" fill="none" stroke="#222" stroke-width="2"/>`) + diamonds
+    const dots = (m.dots ?? [])
+      .map(({ at: p, kind, label }) => {
+        const q = at(p)
+        if (!q) return ''
+        const [x, y] = [q.x.toFixed(1), q.y.toFixed(1)]
+        const name = label ? `<text x="${q.x + 9}" y="${q.y + 17}" font-family="system-ui, sans-serif" font-size="12" fill="#a3182c" stroke="#fff" stroke-width="3.5" paint-order="stroke">${label.replace(/[<&]/g, '')}</text>` : ''
+        if (kind === 'root') return `<circle cx="${x}" cy="${y}" r="6" fill="#d81b3c" stroke="#fff" stroke-width="2"/>${name}`
+        if (kind === 'start') return `<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#7b2cbf" stroke-width="2.4"/>`
+        const cut = `M${q.x - 5} ${q.y - 5}l10 10M${q.x + 5} ${q.y - 5}l-10 10`
+        return `<path d="${cut}" stroke="#fff" stroke-width="5"/><path d="${cut}" stroke="#222" stroke-width="2"/>`
+      })
+      .join('')
+    const html = cross + (path && `<path d="${path}" fill="none" stroke="#fff" stroke-width="5" stroke-opacity="0.8"/><path d="${path}" fill="none" stroke="#222" stroke-width="2"/>`) + dots + diamonds
     if (svg.innerHTML !== html) svg.innerHTML = html
   }
 
