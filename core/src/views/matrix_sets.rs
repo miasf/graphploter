@@ -876,7 +876,10 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     if !(text.contains('⦃') || marked) || crate::set_image::value_color() {
         return Ok(Shaped::No);
     }
-    let Ok(set) = crate::parser::parse_set(text, &crate::expand::names()).map(super::point_letters::open) else { return Ok(Shaped::No) };
+    let Ok(raw) = crate::parser::parse_set(text, &crate::expand::names()) else { return Ok(Shaped::No) };
+    // 点を 1 つの文字で書いた {x ∈ ℝ^5 ∣ …} は、平面の点どうしの関係ではない
+    let single = matches!(&raw, SetE::Builder { point: Expr::Var(_), .. });
+    let set = super::point_letters::open(raw);
     let Ok(k) = crate::logic::arity(&set, &crate::expand::set_def) else { return Ok(Shaped::No) };
     if k < 4 {
         return Ok(Shaped::No);
@@ -893,7 +896,7 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         return Ok(shaped);
     }
     // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま。点を座標の名前で書いた S = {(x, y, z, w) ∣ …} は、4 次元の図形
-    if name.is_some() && !crate::relation::figure(&set) {
+    if name.is_some() && !(single && k > 4) && !crate::relation::figure(&set) {
         return Ok(Shaped::No);
     }
     let count = match finite_count(&set, 0) {
@@ -901,7 +904,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         Some(_) => finite_points(&set, 0).map_or_else(String::new, |v| format!("{} 個の点。", v.len())),
         None => String::new(),
     };
-    let mut s = Scene::new(format!("成分が {k} 個の点の集合（{count}次元を {k} にしてください。切り口か影を描けます）"));
+    let most = crate::numbered::MAX_DIMS;
+    let how = if k > most { format!("図にできるのは {most} 次元までです") } else { format!("次元を {k} にしてください。切り口か影を描けます") };
+    let mut s = Scene::new(format!("成分が {k} 個の点の集合（{count}{how}）"));
     s.note("点 ∈ 集合 の真偽は、このままでも調べられます");
     if let Some(n) = name {
         crate::expand::mark_def_line(&crate::expand::set_def_name(n), Some(s.kind.clone()));

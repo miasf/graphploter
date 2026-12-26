@@ -313,6 +313,7 @@ fn rewritten(line: &str) -> bool {
 
 /// 行を読んだ後に、その行の注を付ける
 pub(crate) fn explain(source: &str) {
+    crate::numbered::explain_sizes(source);
     USED.with(|u| {
         for (_, names) in u.borrow().iter().filter(|x| x.0 == source.trim()) {
             let (params, defs): (Vec<String>, Vec<String>) = names.iter().cloned().partition(|n| crate::expand::is_slider(n));

@@ -558,6 +558,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
     }
     let set = |l: &str| squeezed(l).contains("⦃x∣");
+    SIZES.with(|s| s.borrow_mut().clear());
     if changed {
         return Some(open(src, rows, params).unwrap_or_else(|| src.into()));
     }
@@ -666,21 +667,92 @@ fn every(cond: &str, n: usize, params: &Params) -> Option<String> {
     changed.then(|| out.join("∧"))
 }
 
+thread_local! {
+    /// 次元に使ったスライダー: 行の決めている名前（これから読む行なら None）と、スライダーの名前
+    static SIZES: std::cell::RefCell<Vec<(Option<String>, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 文から消えた次元のスライダー（$\mathbb R^n$ の n）を、使ったものに数える（動かしたら計算し直すため）
+pub(crate) fn explain_sizes(source: &str) {
+    let sizes = SIZES.with(|s| s.borrow().clone());
+    if sizes.is_empty() {
+        return;
+    }
+    let mut used = crate::expand::used();
+    used.extend(crate::generic::left_name(source));
+    let names: Vec<String> = sizes.into_iter().filter(|(n, _)| n.as_ref().is_none_or(|n| used.contains(n))).map(|s| s.1).collect();
+    crate::expand::note_params(&names);
+}
+
+/// 集合の冪の指数のスライダー `ℝ^(n)`・`[-1,1]^(n)` を、今の値にした文と、使ったスライダー
+fn sized(text: &str, params: &Params) -> (String, Vec<String>) {
+    let (mut out, mut names) = (String::new(), Vec::new());
+    let mut rest = text;
+    while let Some(k) = rest.find("^(") {
+        let (head, tail) = (&rest[..k], &rest[k + 2..]);
+        let set = head.trim_end().ends_with(['ℝ', ']', '⦄']);
+        let inner = tail.split(')').next().unwrap_or("");
+        let name = inner.trim();
+        let value = params.get(name).filter(|v| set && v.im == 0.0 && v.re.fract() == 0.0 && (1.0..=4096.0).contains(&v.re));
+        out.push_str(head);
+        match value {
+            Some(v) => {
+                out.push_str(&format!("^({})", v.re));
+                names.push(name.to_string());
+                rest = &tail[inner.len() + 1..];
+            }
+            None => {
+                out.push_str("^(");
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    (out, names)
+}
+
+/// 所属 `x∈ℝ^(5)`・`x∈[-1,1]^(3)`・`x∈[-1,1]×[-1,1]` の成分の数（実数の区間の直積だけ。とびとびの集合は、今までの道が開かずに読む）
+fn space_size(member: &str, params: &Params) -> Option<usize> {
+    let t = squeezed(member);
+    let right = t.strip_prefix("x∈")?;
+    let mut n = 0;
+    for f in crate::views::split_outside(right, '×')? {
+        let (base, k) = match f.text.rsplit_once("^(") {
+            Some((b, k)) => (b.to_string(), whole(k.strip_suffix(')')?, params)?),
+            None => (f.text.clone(), 1),
+        };
+        let interval = base.starts_with(['[', '(']) && base.ends_with([']', ')']) && base.contains(['[', ']']) && base.matches(',').count() == 1 && !base.contains(['×', '⦃', '∩', '∪']);
+        if base != "ℝ" && !interval {
+            return None;
+        }
+        n += k;
+    }
+    // 区間 1 つの x は、数直線の数
+    (n > 1 || t.contains('^')).then_some(n)
+}
+
 /// 1 行の [`open`]
 fn gathered(line: &str, given: Option<usize>, params: &Params) -> String {
     let Some(s) = Scan::new(line) else { return line.into() };
     let head = |k: usize| s.tok(k) == Some(&Tok::Sym('⦃')) && s.tok(k + 1) == Some(&Tok::Var("x".into())) && s.tok(k + 2) == Some(&Tok::Sym('∣'));
     let Some((open, close)) = (0..s.len_tokens()).filter(|&k| head(k)).find_map(|k| s.close(k).map(|c| (k, c))) else { return line.into() };
     let cond = s.chars(s.end(open + 2), s.start(close));
+    let (cond, names) = sized(&cond, params);
+    if !names.is_empty() {
+        let own = crate::generic::left_name(line);
+        SIZES.with(|s| s.borrow_mut().extend(names.into_iter().map(|n| (own.clone(), n))));
+    }
     let member = (open + 3..close).any(|k| s.tok(k) == Some(&Tok::Var("x".into())) && s.tok(k + 1) == Some(&Tok::Sym('∈')));
     // 条件の中の x∈ℝ^(n) が決める成分の数
     let own = crate::views::split_outside(&cond, '∧').and_then(|p| {
         p.iter().find_map(|p| {
             let t = p.text.trim();
             let bare = t.strip_prefix('(').and_then(|t| t.strip_suffix(')')).unwrap_or(t);
-            declaration(bare, params)?.ok()
+            space_size(bare, params)
         })
     });
+    // 1 次元の点は、数
+    let cond = if own == Some(1) { cond.replace("ℝ^(1)", "ℝ").replace("]^(1)", "]") } else { cond };
     let (n, cond) = match (own, given) {
         (Some(n), _) => (n, cond),
         (None, Some(n)) if !member => (n, format!("(x∈ℝ^({n}))∧({cond})")),
@@ -688,6 +760,7 @@ fn gathered(line: &str, given: Option<usize>, params: &Params) -> String {
     };
     let cond = every(&cond, n, params).unwrap_or(cond);
     let cond = opened(&cond, Some(n), params).unwrap_or(cond);
+    let cond = if own == Some(1) { cond.replace("x_(1)", "(x)") } else { cond };
     format!("{}⦃x∣{cond}⦄{}", s.until(open), gathered(&s.chars(s.end(close), s.len()), given, params))
 }
 
