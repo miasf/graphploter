@@ -8553,6 +8553,7 @@ pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
         return Err(NO_PARAMS.into());
     }
     let refs = [names[0].as_str(), names[1].as_str(), names[2].as_str()];
+    let straight = crate::solve::form::degree(&f, &refs, &refs, &params).is_some_and(|d| d <= 1);
     let prog = Program::compile_with(&f, &refs, &params).map_err(|e| if e.starts_with("変数 '") { NO_PARAMS.to_string() } else { NOT_LINEAR.to_string() })?;
     // 原点・単位の点 4 つと、確かめる 8 点
     let pts: [[f64; 3]; 12] = [
@@ -8573,7 +8574,7 @@ pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
     let mut out = vec![C::new(0.0, 0.0); pts.len()];
     prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
     let v: Vec<f64> = out.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
-    if v.iter().any(|x| !x.is_finite()) {
+    if !straight || v.iter().any(|x| !x.is_finite()) {
         return Err(NOT_LINEAR.into());
     }
     let f0 = v[0];

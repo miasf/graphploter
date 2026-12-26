@@ -11811,6 +11811,43 @@ impl<'a> Expander<'a> {
         Some((progs, known))
     }
 
+    /// 領域の条件が、切り口を探す標本の間隔より細かく波打つか（$x^2+y^2+z^2+\sin200\pi z\le1$）。三角関数・段のある関数の引数が、
+    /// 領域を囲む箱の上で動く幅（区間演算）で決める。このとき、見つけた切り口の外にも領域があるかもしれず、誤差の見積もりは当てにならない
+    fn edge_waves(&self, vars: &[String], pairs: &[(Expr, bool, Expr)], progs: &[crate::eval::Program], known: &[(Option<f64>, Option<f64>)]) -> bool {
+        let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
+        let args = RefCell::new(Vec::new());
+        for (l, _, r) in pairs {
+            for side in [l, r] {
+                side.rewrite(&|x| {
+                    // 半波 1 つの引数の幅
+                    let (u, half) = match x {
+                        Expr::Call(Func::Sin | Func::Cos | Func::Tan, a) if a.len() == 1 => (a[0].clone(), std::f64::consts::PI),
+                        Expr::Call(Func::Floor | Func::Ceil, a) if a.len() == 1 => (a[0].clone(), 1.0),
+                        Expr::Call(Func::Mod, a) if a.len() == 2 => (Expr::Bin(BinOp::Div, Box::new(a[0].clone()), Box::new(a[1].clone())), 1.0),
+                        _ => return None,
+                    };
+                    if vars.iter().any(|v| u.uses_var(v)) {
+                        args.borrow_mut().push((u, half));
+                    }
+                    None
+                });
+            }
+        }
+        let args = args.into_inner();
+        if args.is_empty() {
+            return false;
+        }
+        let Ok(Some(ext)) = crate::region::extent(progs.to_vec(), vars.len(), known, Vec::new()) else { return true };
+        let boxes: Vec<crate::interval::Interval> = (0..vars.len()).map(|i| crate::interval::Interval::new(ext.lo[i], ext.hi[i])).collect();
+        args.iter().any(|(u, half)| {
+            let Ok(p) = crate::eval::Program::compile_with(u, &names, self.params) else { return true };
+            match p.eval_interval(&boxes) {
+                crate::interval::Range::Known(i) => !((i.hi - i.lo) / half <= crate::region::waves_found(vars.len())),
+                _ => true,
+            }
+        })
+    }
+
     /// 値が定数になる領域の積分で、中身 g が積分の変数を含む max・min・⌊⌋・⌈⌉ を含むとき、それぞれが 1 つの式になる所
     /// （max(a, b) は a ≥ b と a < b、⌊u⌋ は k ≤ u < k + 1）に領域を分け、部分ごとの積分（[`Self::general_region`]）の和にする（#305）。
     /// 中身の中で値が跳ぶ・折れると、適応型の積分は計算の回数の上限に届き、粗い求積に戻って誤差の大きい値になる。
@@ -11974,9 +12011,15 @@ impl<'a> Expander<'a> {
             if let Some(v) = rv {
                 if budget.rough.get() {
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
+                } else if self.edge_waves(vars, pairs, &progs, &known) {
+                    add_note(EDGE_WAVES);
                 }
                 return Ok(Some(Expr::Num(v)));
             }
+        }
+        // 適応型の積分が計算の回数を使い切った領域も、ここへ来る
+        if self.edge_waves(vars, pairs, &progs, &known) {
+            add_note(EDGE_WAVES);
         }
         let points = crate::region::quadrature(progs, n, &known)?;
         self.int_depth += n;
@@ -14605,6 +14648,9 @@ fn gamma_ratio(p: f64, q: f64) -> Option<f64> {
     let lg = |v: f64| crate::special::log_gamma(num_complex::Complex64::new(v, 0.0)).re;
     Some((lg(p) - lg(q)).exp())
 }
+
+/// 切り口を探す標本の間隔より細かく波打つ領域の積分の知らせ（[`Expander::edge_waves`]）
+const EDGE_WAVES: &str = "領域の境目が細かく波打つので、標本で探した範囲の上の近似です（細い部分を見落としているかもしれません）";
 
 /// 式 e の、点 `at`（変数 `names`）での値と、まわりからの極限。変数とパラメータのほかに文字が残れば None
 /// var の多項式か（係数は var を含まない式でよい。累乗は 0 以上の整数の定数だけ）

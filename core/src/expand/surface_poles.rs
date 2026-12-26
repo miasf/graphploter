@@ -244,6 +244,10 @@ impl Surface<'_> {
             (q[i][j], q[j][i]) = (v, v);
         }
         let form = |u: P3| dot(u, [0, 1, 2].map(|i| dot(q[i], u))) + dot(c, u) + d;
+        let own = &self.m.eqs[0];
+        let names: Vec<&str> = own.vars().iter().map(String::as_str).collect();
+        // 2 次式かは式の形で（下の点は、丸めの確かめ）
+        crate::solve::form::expr_of(own).and_then(|e| crate::solve::form::degree(&e, &names, &names, &Default::default())).filter(|d| *d <= 2)?;
         for u in [[0.37, -1.21, 2.3], [-2.7, 0.83, 1.9], [3.1, 2.2, -0.47]] {
             if !((form(u) - f(u)).abs() <= 1e-10 * (1.0 + f(u).abs())) {
                 return None;

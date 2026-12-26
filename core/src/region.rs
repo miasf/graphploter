@@ -35,6 +35,11 @@ struct Section {
     wb: [f64; 3],
 }
 
+/// 1 本の線の上の標本で切り口を探すとき、見落としの無い波の数（半波の数。変数の数ごとの標本の数の半分）
+pub fn waves_found(n: usize) -> f64 {
+    SAMPLES[n.clamp(1, 3) - 1] as f64 / 2.0
+}
+
 struct Region {
     progs: Vec<Program>,
     n: usize,

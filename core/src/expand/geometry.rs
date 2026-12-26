@@ -232,10 +232,14 @@ fn equation_curve(f: &Expr) -> Result<Curve, String> {
             return Err("@meet の曲線は、x, y の 1 次式（直線）か 2 次式（円・放物線・楕円・双曲線）の等式にしてください".into());
         }
     }
-    let linear = s.iter().all(|r| r[1].abs() + r[2].abs() + r[3].abs() <= 1e-12 * (1.0 + r[4].abs() + r[5].abs()));
-    if linear {
+    // 点での値だけでは決めない（y = x + e^{−10⁶(x − 0.2)²} の細い山は、どの点でも 0）: 次数は式の形で
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let Some(degree) = crate::solve::form::degree(f, &["x", "y"], &names, &crate::eval::Params::new()).filter(|d| *d <= 2) else {
+        return Err("@meet の曲線は、x, y の 1 次式（直線）か 2 次式（円・放物線・楕円・双曲線）の等式にしてください".into());
+    };
+    if degree <= 1 {
         // x, y を書いても打ち消し合う式（同心円の差）は曲線でない
-        if s.iter().all(|r| r[4].abs() + r[5].abs() <= 1e-12 * (1.0 + r[6].abs())) {
+        if degree == 0 {
             return Err("@meet の等式が x, y を使っていません".into());
         }
         // 直線 d x + e y + f₀ = 0: 向き (e, −d)、原点からの垂線の足 −f₀ (d, e) / (d² + e²)

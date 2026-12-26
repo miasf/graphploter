@@ -461,6 +461,12 @@ pub(super) fn unit_function(x: &mut Expander, term: &Expr, var: &str, n: &str, s
         p.eval_batch_real(&[&[u * m - shift], &[m]], &mut out);
         out[0] * m
     };
+    // n によらないことは式の形で（下の n の値で 0 になる (n − 3)(n − 7)… は、点では見えない）
+    let place = bin(BinOp::Sub, bin(BinOp::Mul, Expr::Var("riemannu".into()), Expr::Var(n.into())), num(shift));
+    let scaled = bin(BinOp::Mul, e.substitute(&|v| (v == var).then(|| place.clone())), Expr::Var(n.into()));
+    if crate::solve::form::degree(&scaled, &[n], &["riemannu", n], &params) != Some(0) {
+        return None;
+    }
     let mut values = Vec::new();
     for u in [0.13, 0.37, 0.58, 0.71, 0.94] {
         let v = at(u, 7.0);

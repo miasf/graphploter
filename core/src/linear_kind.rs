@@ -211,11 +211,17 @@ fn eval_at(p: &Program, xs: &[f64], ys: &[f64], out: &mut [f64]) {
     p.eval_batch_real(&cols[..n], out);
 }
 
+/// 行列は点の値から読み、1 次式であることは式の形で確かめる（$1-\cos16\pi x$ は、[`linear_matrix`] のどの点でも値も傾きも 0）
 fn matrix_of(px: &Program, py: &Program) -> Option<[[f64; 2]; 2]> {
-    linear_matrix(&mut |xs, ys, u, v| {
+    let a = linear_matrix(&mut |xs, ys, u, v| {
         eval_at(px, xs, ys, u);
         eval_at(py, xs, ys, v);
-    })
+    })?;
+    let straight = |p: &Program| {
+        let names: Vec<&str> = p.vars().iter().map(String::as_str).collect();
+        crate::solve::form::expr_of(p).and_then(|e| crate::solve::form::degree(&e, &names, &names, &Default::default())).is_some_and(|d| d <= 1)
+    };
+    (straight(px) && straight(py)).then_some(a)
 }
 
 /// 常微分方程式の行の行列: 状態が 2 つで、連立の形（独立変数は t）で、右辺が時間を使わない 1 次式のとき。

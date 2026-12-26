@@ -224,6 +224,8 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
 /// 変数 [`V`] の多項式（6 次まで。係数は 2 進の短い小数）なら、低い次数からの係数。0〜9 での値の差分から読む
 pub(super) fn polynomial(g: &Expr, params: &Params) -> Option<Vec<f64>> {
     const DEGREE: usize = 6;
+    // 多項式かは式の形で決める（$\cos16\pi v$ は、下の点のどれでも 1）
+    crate::solve::form::degree(g, &[V], &[V], params).filter(|d| *d as usize <= DEGREE)?;
     let prog = Program::compile_with(g, &[V], params).ok()?;
     let xs: Vec<f64> = (0..10).map(f64::from).collect();
     let mut ys = vec![0.0; 10];
