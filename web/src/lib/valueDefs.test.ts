@@ -1,6 +1,6 @@
 // 引数の無い定義の行（行列・ベクトルなど）の見分け（#384）。実行: npm test
 import { latexToText } from './latex.ts'
-import { dependentParamNames, valueDefinitionNames } from './valueDefs.ts'
+import { dependentParamNames, letterValueName, valueDefinitionNames } from './valueDefs.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -43,6 +43,13 @@ check('スライダーを使う値', dependent(['q=a+1', 'c=2q', raw`k=\sqrt{1+a
 check('下の行を使う値', dependent(['c=2q', 'q=a+1'], ['a']), ['c', 'q'])
 check('添字・定数', dependent([raw`r_1=e^{a}+\pi`, raw`q=\pi a`], ['a']), ['r1', 'q'])
 check('スライダーでない行', dependent(['q=x+a', 'q=b+a', 'y=a', 'q=a+q', 'q=2', 'c=d', 'd=c', 'q>a'], ['a']), Array(8).fill(null))
+
+// 座標と同じ字の名前に付けた数
+const letter = (rows: string[], dims = 3) => rows.map((r) => letterValueName(latexToText(r), dims))
+check('数を付けた z・w', letter(['z=3+4i', raw`w=\frac12`, 'w=t^2', raw`w=\exp(2i)`]), ['z', 'w', 'w', 'w'])
+check('図の行', letter(['z=3', 'z=x+iy', 'w=z^2', 'w=(1,2)', 'z=x^2+y^2', 'w+1=2', 'y=2i']), Array(7).fill(null))
+check('w と一緒の z', ['z=t^2', 'z=x^2', 'z=x+iy', 'y=t'].map((r) => letterValueName(latexToText(r), 3, true)), ['z', null, null, null])
+check('4 次元の w', letter(['w=2', 'z=2i'], 4), [null, 'z'])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('valueDefs.ts: すべて成功')

@@ -19,6 +19,8 @@ check('= が 2 つの行はそのまま', asEquality('I=1/6=J'), 'I=1/6=J')
 
 const known = new Map([['I', false]])
 check('上の行が決めた名前', leftName('I=1/6', known), 'I')
+check('ギリシャ文字の名前', leftName('{Gamma} =i', new Map([['Gamma', false]])), 'Gamma')
+check('番号つきの名前', leftName('b_2=i', new Map([['b2', false]])), 'b2')
 check('決めていない名前', leftName('J=1/6', known), undefined)
 check('式の左辺', leftName('2I=1/3', known), undefined)
 check('大小の行', leftName('I<=1', known), undefined)

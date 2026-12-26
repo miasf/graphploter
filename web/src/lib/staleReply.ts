@@ -13,3 +13,15 @@ export function staleError(error: string, asked: { params: object; definitions: 
   if (missing && missing in now.params && !(missing in asked.params)) return true
   return asked.definitions !== now.definitions
 }
+
+/**
+ * 行の LaTeX が名前 `name`（計算エンジンの名前: z・b2・Gamma）を書いているか。座標と同じ字の名前（z・w）や、決めていない文字は、
+ * 決める行ができる前に計算すると「使った名前」に残らない（z は座標、b はどの値でもよい文字と読む）。決める行ができたら、
+ * 書いてある行を全部計算し直すために、文字だけで広めに見分ける（違う行を計算し直しても、答えは変わらない）
+ */
+export function writesName(latex: string, name: string): boolean {
+  const m = /^([A-Za-z])(\d*)$/.exec(name)
+  if (!m) return latex.includes(name.replace(/^(?:hat|vec|bar|tilde)_/, ''))
+  const letters = latex.replace(/\\[A-Za-z]+/g, ' ')
+  return m[2] === '' ? letters.includes(m[1]) : new RegExp(`${m[1]}_(?:\\{\\s*)?${m[2]}`).test(letters)
+}

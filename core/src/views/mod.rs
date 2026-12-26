@@ -263,6 +263,10 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("derivatives", crate::derivatives::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
     ("exterior", exterior::row),
+    // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）
+    ("laws", crate::generic::laws::row),
+    // 斉次座標で書いた射影空間の点（`generic::projective` が見つける。無ければすぐ帰る）
+    ("projective", crate::generic::projective::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）

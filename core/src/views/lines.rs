@@ -365,8 +365,18 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     }
     // 直積: 点の混ざる退化した形（線・点）はここで、区間だけの長方形・直方体は今までの領域の道で
     let mut factors = Vec::new();
-    if dims > 3 || builder || !matches!(set, SetE::Product(_)) {
+    if builder || !matches!(set, SetE::Product(_)) {
         return Ok(Shaped::No);
+    }
+    // 有限集合を 4 つ以上かけた {0,1}^5: 個数と、はじめの 3 つの成分の図
+    if dims > 3 {
+        let finite = |t: &Tree| !t.whole() && !t.solid() && t.pieces(None).0.iter().all(|p| matches!(p, Piece::Point(_)));
+        if !factor(row, &set, &mut factors, 0) || !factors.iter().all(finite) {
+            return Ok(Shaped::No);
+        }
+        let mut scene = line_scene(row, &factors, &set)?;
+        scene.note(format!("図は、{} 個の成分のうち、はじめの 3 つ", factors.len()));
+        return Ok(Shaped::Scene(finish(name, scene)));
     }
     if !factor(row, &set, &mut factors, 0) || factors.iter().all(Tree::solid) {
         let point = &"(x,y,z"[..2 * dims];
@@ -1210,10 +1220,19 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         let set = crate::parser::parse_set(inner, &[]).ok();
         // 区間で始まる集合・直積は、集合の定義の行の書き方 {点 | 点 ∈ …} にする
         let plain = crate::parser::parse_formula(right, &[]).is_ok_and(|f| crate::logic::as_set(&f).is_some());
-        let dims = if plain { None } else { set.as_ref().and_then(written_dims).filter(|k| (1..=3).contains(k)) };
+        let dims = if plain { None } else { set.as_ref().and_then(written_dims).filter(|k| (1..=9).contains(k)) };
         c.instead = Some(match dims {
             Some(1) => format!("{left}=⦃x∣x∈({inner})⦄"),
-            Some(k) => format!("{left}=⦃{0})∣{0})∈{inner}⦄", &"(x,y,z"[..2 * k]),
+            Some(k @ 2..=3) => format!("{left}=⦃{0})∣{0})∈{inner}⦄", &"(x,y,z"[..2 * k]),
+            Some(k) => {
+                // 右辺に出てこない 1 文字の名前で
+                let letters: Vec<String> = ('a'..='z').filter(|c| !matches!(c, 'e' | 'i') && !inner.contains(*c)).take(k).map(String::from).collect();
+                if letters.len() < k {
+                    return None;
+                }
+                let point = letters.join(",");
+                format!("{left}=⦃({point})∣({point})∈{inner}⦄")
+            }
             None => line.into(),
         });
         c.data = Some(Rc::new(match set {

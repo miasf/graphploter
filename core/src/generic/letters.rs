@@ -3,6 +3,9 @@
 //! - 複素数 `z=3+4i`: $z$ は座標でもあるので、前は $\lvert z\rvert$ が曲面の式と読まれた。複素数の値を付けた行があれば、
 //!   座標を使わないほかの行の $z$ に、その値の式を入れる。$z$ が座標の行（$z=x^2+y^2$・$x^2+y^2+z^2=4$）、$z$ を自分で束縛する行
 //!   （$f(z)=z^2$・$\{z\in\mathbb C\mid\dots\}$・$\forall z$・$\sum_z$）は変えない
+//! - $w$ は 3 次元までの図に描けないので、座標を使わない式を付けた $w=\tfrac12$・$w=1+t^5$ も値の名前。$w$ と一緒に使う行では $z=3t$ も
+//!   （$w^2-z^3=0$ を、$w,z$ がどの複素数でもという文と読んで、偽と答えていた）
+//! - 値を付けた名前をもう一度左辺に書いた行 $w=e^{-\pi/2}$ は、定義でなく、値についての等式
 //! - ベクトル $w=(3,4)$ の成分 $w_1$・$w_2$: 字句では 4 次元目からの座標の名前になるので、番号の添字 `w_(1)` に書き直す。
 //!   $w_1=7$ と決めた行があれば、その値
 
@@ -18,6 +21,24 @@ const COORDINATES: [&str; 4] = ["x", "y", "z", "w"];
 thread_local! {
     /// 書き直した定義の行（書き直した後の文と、見せる名前）
     static ROW: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// 図の空間の次元
+    static DIMS: std::cell::Cell<usize> = const { std::cell::Cell::new(3) };
+}
+
+/// 図の空間の次元（4 以上なら、$w=\tfrac12$ は座標 $w$ の図）
+pub(crate) fn set_dims(dims: usize) {
+    DIMS.with(|d| d.set(dims));
+}
+
+/// 座標を使わない、数の式か（組・行列・集合は、名前の付いた値として展開が読む）
+fn free_of_coordinates(text: &str) -> bool {
+    if text.contains(['⟦', '⦃', '[', ',', '"', '↦', '_', '∪', '∩', '×', '⊗', '∧']) {
+        return false;
+    }
+    let Ok(e) = crate::parser::parse_with(text, &[]) else { return false };
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    !vars.iter().any(|v| crate::equation::coord_index(v).is_some() || matches!(v.as_str(), "u" | "v" | "r" | "theta" | "phi"))
 }
 
 /// 行が、名前 `name` だけを左辺にした等式なら、右辺の文
@@ -107,15 +128,19 @@ fn with_value(line: &str, name: &str, value: &str, others: &[(String, String)]) 
     if scan.uses(name).next().is_none() || line.contains(['↦', '"']) || line.trim_start().starts_with("@arrow") {
         return None;
     }
-    // 左辺が座標 1 つの行はグラフ
-    if COORDINATES.iter().any(|c| right_of(line, c).is_some()) {
-        return None;
-    }
     // f(z)=… の z・Σ_z・{z ∣ …}・∀z
     let head = scan.tok(1) == Some(&Tok::LParen) && matches!(scan.tok(0), Some(Tok::Var(_))) && scan.close(1).is_some_and(|k| scan.tok(k + 1) == Some(&Tok::Rel(Rel::Eq)));
     let mut bound = scan.bound(&|_| false);
     if head {
         bound.extend(scan.arguments(1, scan.close(1)?));
+    }
+    // 3 次元までの図では、w は座標でない（z=x+w・x^2+y^2=w も）
+    if name == "w" && DIMS.with(|d| d.get()) < 4 && right_of(line, "w").is_none() {
+        return (!bound.contains(name)).then(|| put(&scan, name, value));
+    }
+    // 左辺が座標 1 つの行はグラフ
+    if COORDINATES.iter().any(|c| right_of(line, c).is_some()) {
+        return None;
     }
     // 値を付けていない座標があれば、z も座標
     if scan.names().iter().any(|v| crate::equation::coord_index(v).is_some() && v != name && !bound.contains(v.as_str()) && !others.iter().any(|o| o.0 == *v)) {
@@ -124,6 +149,11 @@ fn with_value(line: &str, name: &str, value: &str, others: &[(String, String)]) 
     if bound.contains(name) {
         return None;
     }
+    Some(put(&scan, name, value))
+}
+
+/// 名前 `z` の所を全部、値の式に
+pub(super) fn put(scan: &Scan, name: &str, value: &str) -> String {
     let places: Vec<usize> = scan.uses(name).collect();
     let mut out = String::new();
     let mut from = 0;
@@ -133,7 +163,18 @@ fn with_value(line: &str, name: &str, value: &str, others: &[(String, String)]) 
         from = scan.start(k) + name.chars().count();
     }
     out.push_str(&scan.chars(from, scan.len()));
-    Some(out)
+    out
+}
+
+/// もう一度 $z=\dots$ と書いた行を、値についての等式に。右辺に、値を付けていない座標があれば図の行（None）
+fn again(line: &str, values: &[(String, String)]) -> Option<(String, String)> {
+    let (name, value) = values.iter().find(|(n, _)| right_of(line, n).is_some())?;
+    let mut right = right_of(line, name).filter(|r| r.trim() != value.trim())?.to_string();
+    for (n, v) in values {
+        right = put(&Scan::new(&right)?, n, v);
+    }
+    let left = Scan::new(&right)?.names();
+    (!left.iter().any(|v| crate::equation::coord_index(v).is_some())).then(|| (name.clone(), format!("({value})=({right})")))
 }
 
 /// 書き直した定義の一覧（変わらなければ None）。`rows` はその場で書き直す。使った名前も返す
@@ -144,7 +185,8 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<S
     let all = || src.lines().chain(rows.iter().map(String::as_str));
     let numbers = all().any(|l| COORDINATES.iter().any(|c| right_of(l, c).is_some_and(|r| r.contains('i'))));
     let parts = all().any(|l| l.contains("w_")) && all().any(|l| right_of(l, "w").is_some());
-    if !numbers && !parts {
+    let fourth = DIMS.with(|d| d.get()) < 4 && all().any(|l| right_of(l, "w").is_some());
+    if !numbers && !parts && !fourth {
         return (None, used);
     }
     let mut lines: Vec<String> = src.lines().map(str::to_string).collect();
@@ -162,20 +204,58 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<S
             }
         }
     }
+    // w に付けた数の式と、w と一緒に使う z=3t
+    let mut beside: Vec<(String, String)> = Vec::new();
+    if fourth && !values.iter().any(|v| v.0 == "w") {
+        let texts: Vec<&str> = lines.iter().chain(&own).map(String::as_str).collect();
+        let named = crate::expand::Defs::parse(&texts.join("\n"), params);
+        // u=(1,2) を使う w=2u は、ベクトルの名前
+        if !matches!(named.get("w"), Some(crate::expand::Def::Value(_))) {
+            if let Some(v) = texts.iter().find_map(|l| right_of(l, "w").filter(|v| free_of_coordinates(v))) {
+                values.push(("w".into(), v.into()));
+            }
+        }
+    }
+    if values.iter().any(|v| v.0 == "w") {
+        for c in ["x", "y", "z"] {
+            let v = lines.iter().chain(&own).find_map(|l| right_of(l, c).filter(|v| free_of_coordinates(v)));
+            if let Some(v) = v.filter(|_| !values.iter().any(|x| x.0 == c)) {
+                beside.push((c.into(), v.into()));
+            }
+        }
+    }
+    if let [r] = &mut own[..] {
+        if let Some((n, new)) = again(r, &values) {
+            *r = new;
+            used.push(n);
+        }
+    }
     if let [r] = &own[..] {
-        if let Some((n, v)) = values.iter().find(|(n, v)| right_of(r, n) == Some(v.as_str())).cloned() {
+        // w と一緒の z=3t は、t の曲線の座標（z=2 は平面の図のまま）
+        let undecided = |v: &str| {
+            let mut vars = Vec::new();
+            crate::parser::parse_with(v, &[]).map(|e| e.collect_vars(&mut vars)).is_ok() && vars.iter().any(|n| crate::equation::is_param_var(n) && !params.contains_key(n))
+        };
+        let coordinate = beside.iter().filter(|(_, v)| undecided(v));
+        if let Some((n, v)) = values.iter().chain(coordinate).find(|(n, v)| right_of(r, n) == Some(v.as_str())).cloned() {
             row = Some((v.clone(), n));
             own[0] = v;
         }
     }
-    for (n, v) in &values {
-        for l in &mut lines {
-            if let Some(new) = with_value(l, n, v, &values) {
+    let whole: Vec<(String, String)> = values.iter().chain(&beside).cloned().collect();
+    let with_w = |l: &str| super::uses(l, "w");
+    for l in &mut lines {
+        let known = if with_w(l) { &whole } else { &values };
+        for (n, v) in known {
+            if let Some(new) = with_value(l, n, v, known) {
                 *l = new;
             }
         }
-        for r in &mut own {
-            if let Some(new) = with_value(r, n, v, &values) {
+    }
+    for r in &mut own {
+        let known = if with_w(r) { &whole } else { &values };
+        for (n, v) in known {
+            if let Some(new) = with_value(r, n, v, known) {
                 *r = new;
                 used.push(n.clone());
             }
@@ -212,6 +292,6 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<S
 pub(crate) fn mark(source: &str) {
     let name = ROW.with(|r| r.borrow().as_ref().filter(|(text, _)| text.trim() == source.trim()).map(|(_, n)| n.clone()));
     if let Some(n) = name {
-        crate::expand::mark_def_line(&n, (n.len() == 1).then(|| "複素平面の点".into()));
+        crate::expand::mark_def_line(&n, (n.len() == 1 && complex_number(source, &Params::new())).then(|| "複素平面の点".into()));
     }
 }

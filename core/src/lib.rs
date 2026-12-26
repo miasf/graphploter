@@ -3011,6 +3011,7 @@ fn plot_body(
 
     // 定義の行の式の族の座標の数は、表示の次元で決まるので、定義より先に入れる（文書 26 の SN10）
     equation::set_flat_view(flat);
+    generic::letters::set_dims(space.dims);
     // 交点の相手の行の文も、この行と一緒に書き換える
     let mut rows: Vec<String> = std::iter::once(source.to_string()).chain(parse_partners(&poi_partners).into_iter().map(|p| p.src)).collect();
     let _defs = take_definitions_for(&consts, &mut rows).map_err(|e| err(&e))?;
@@ -9449,6 +9450,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // （F がどこでも 0 で、光線は箱の全体を面と見る）。回す前の形も作らない（回す依頼でも、ここで何も作らずに返す）。
         // f64 で 0 に見えて高い精度では 0 でない式（桁落ち）は、ふつうは式を作るときにまとめてある（`equation.rs` の `combine_cancelled`）。
         // まとめられなかった式は 2D と同じく「形を描けません」（文書 21 の RD9）
+        P::Implicit { prog, from: None, sides: Some(s), .. } if never_equal(s, prog, ctx, 3).is_some() => {
+            b.kind = never_equal(s, prog, ctx, 3).unwrap_or_default();
+        }
         P::Implicit { prog, from: None, sides, .. } if identically_zero_3d(prog, dom) => {
             b.kind = if sides.as_deref().is_some_and(|s| cancelled_at(s, prog, ctx, grid_3d(dom))) { CANCELLED_KIND } else { IDENTITY_3D_KIND }.into();
             b.gpu3d_off = Some(String::new());
@@ -10181,6 +10185,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.inner = mesh::branch_regions_2d(prog, dom, res2 / 2).unwrap_or_default();
             b.extra = mesh::implicit_curve_2d(prog, dom, res2).positions;
         }
+        // 両辺の差が 0 でない定数の等式（|e^{ix}| = 2・x² + 1 = x²）: 空の図にせず、成り立たないと答える
+        P::Implicit { prog, from: None, sides: Some(s), .. } if never_equal(s, prog, ctx, 2).is_some() => {
+            b.kind = never_equal(s, prog, ctx, 2).unwrap_or_default();
+        }
         // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
         P::Implicit { prog, from: None, sides, .. } if identically_zero_2d(prog, dom) => {
             // f64 で 0 に見えても、高い精度では 0 でない（10²⁰ + y = 10²⁰ + x² の桁落ち。文書 21 の RD9）: 恒等式とせず、形は描かない
@@ -10657,6 +10665,27 @@ fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &C
         }
     }
     Some((region, extra))
+}
+
+/// 両辺の差が、定義される所のどこでも同じ 0 でない数と示せる等式なら、答えの文。数値で差が揃っている式だけを、式の計算で確かめる
+fn never_equal(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, dims: usize) -> Option<String> {
+    let (dom, n) = (ctx.dom, 5);
+    let at = |a: usize, k: usize| if a < dims { dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + [0.37, 0.61, 0.29][a]) / n as f64 } else { 0.0 };
+    let pts: Vec<[f64; 3]> = (0..n * n * if dims > 2 { n } else { 1 }).map(|k| [at(0, k % n), at(1, k / n % n), at(2, k / (n * n))]).collect();
+    let values: Vec<f64> = system::values_of(prog)(&pts).into_iter().filter(|v| v.is_finite()).collect();
+    // 有理数 1 つに揃っているか（式の計算の相手にできる数だけ）
+    let gap = (values.first()? * 720.0).round() / 720.0;
+    if gap == 0.0 || values.iter().any(|v| (v - gap).abs() > 1e-9 * (1.0 + gap.abs())) {
+        return None;
+    }
+    let shown = ctx.space.shown();
+    let difference = |sign: f64| {
+        let gap = parser::Expr::Bin(parser::BinOp::Div, Box::new(parser::Expr::Num((gap * sign * 720.0).round())), Box::new(parser::Expr::Num(720.0)));
+        discrete::letters::proved(&sides[0], &parser::Expr::Bin(parser::BinOp::Add, Box::new(sides[1].clone()), Box::new(gap)), &shown[..], &[], &ctx.space.with_hidden(ctx.params))
+    };
+    // 差の向き（F = 左 − 右 か 右 − 左）は、式を立てた所による
+    let sign = [1.0, -1.0].into_iter().find(|s| difference(*s))?;
+    Some(format!("成り立たない（偽）。どの点でも、左辺 − 右辺 = {}", critical::num_text(gap * sign)))
 }
 
 /// 桁落ちで f64 の値がどこでも 0 になる陰関数の種類（文書 21 の RD9）
