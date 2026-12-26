@@ -71,6 +71,18 @@ function namesUsed(text: string): Set<string> {
   return out
 }
 
+/**
+ * 座標と同じ字の名前に数を付けた行 `z=3+4i`・`w=1/2` の名前（core/src/generic/letters.rs と同じ）。同じ名前の 2 行目は、定義でなく等式なので、
+ * 計算の前に、どちらが初めの行かを決めておく。4 次元からは、`w=1/2` は座標 w の図。`beside` は、w に値を付けた行がほかにあるか（z=3t と w=1+t^5 は、組の値）
+ */
+export function letterValueName(source: string, dims: number, beside = false): string | null {
+  const m = /^\s*([zw])\s*=([^=<>≠≤≥≈∣∈∉⇔⇒,⟦⦃[]+)$/.exec(source)
+  if (!m || (m[1] === 'w' && dims >= 4)) return null
+  const names = namesUsed(m[2])
+  if ([...names].some((n) => /^(?:[xyzwuvr]|theta|phi)$/.test(n))) return null
+  return m[1] === 'w' || beside || names.has('i') ? m[1] : null
+}
+
 /** 積分・積の積分の頭 */
 const INTEGRAL = /@(?:int|prodint|pexp)\(/
 

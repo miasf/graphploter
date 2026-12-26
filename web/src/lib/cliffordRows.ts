@@ -7,9 +7,14 @@
  * |---|---|
  * | `e_1^(2)=1`・`e_1e_2=-e_2e_1`・`{gamma_mu}{gamma_nu}+{gamma_nu}{gamma_mu}=2g_(mu nu)` | 生成元の名前 e・gamma |
  * | `i^(2)=j^(2)=k^(2)=ijk=-1` | 初めの文字 |
+ * | `j^(2)=1`・`{varepsilon}^(2)=0` | その文字 |
  * | `v^(2)=g(v,v)`・`@forall(v∈V)v^(2)=-g(v,v)`・`@cl(V,g)=T(V)/{ideal}(v⊗v-g(v,v))` | Cl |
  * | `C=T(V)/{ideal}(v⊗v-g(v,v)∣v∈V)`・`g={diag}(1,-1)`・`R=…e_1e_2`・`w=Rv{tilde_R}` | 左辺 |
+ *
+ * 決まりの行が無くても、i・j・k を四元数の単位として使った一覧（`pjp^(-1)=k`・`ij=k`。[`unitsOnly`]）は、計算エンジンが四元数として読む。
  */
+import { ENGINE_NAMES } from './autoNames.ts'
+
 const GREEK = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|omega'
 /** 番号の付いた名前 1 つ: 1 番目が名前、2 番目が番号 */
 const UNIT = new RegExp(String.raw`(?:\{(${GREEK})_(${GREEK})\}|(?:\{(${GREEK}|vec_e)\}|(?<![A-Za-z{])(e))\s*(?:_\s*(\d+)|_\((\w+)\)))`, 'g')
@@ -56,9 +61,50 @@ function triple(text: string): string | null {
   return m && new Set(m.slice(1)).size === 3 ? m[1] : null
 }
 
+/** 生成元 1 つの決まり `j^(2)=1`・`{varepsilon}^(2)=0` の文字。`j≠±1` のように、数でないと書いてあるか、そう書く習わしの文字だけ */
+function single(text: string, sources: readonly (string | null)[]): string | null {
+  const m = /^(?:([A-Za-z])|\{(\w+)\})\^\(2\)=-?\d+(?:\.\d+)?$/.exec(text.replace(/\s+/g, ''))
+  const name = m && (m[1] ?? m[2])
+  if (!name || /^(?:[xyzwiet])$/.test(name)) return null
+  return /^(?:j|epsilon|varepsilon)$/.test(name) || sources.some((s) => s !== null && new RegExp(`^\\s*\\{?${name}\\}?\\s*≠`).test(s)) ? name : null
+}
+
+const WORDS = new RegExp(`(?<![A-Za-z])(?:${ENGINE_NAMES.filter((n) => n.length > 1).sort((a, b) => b.length - a.length).join('|')})(?=\\s*\\()`, 'g')
+
+/**
+ * 決まりの行を書かずに i・j・k を四元数の単位として使った一覧か（core/src/exterior/clifford/rules.rs の `units_only` と同じ見分け）。
+ * そのときは、行ごとの計算にも伝わるように [`UNITS_RULE`] を定義に添える。
+ */
+export function unitsOnly(sources: readonly (string | null)[], taken: ReadonlySet<string> = new Set()): boolean {
+  const rows = sources.filter((s): s is string => s !== null)
+  if (taken.has('j') || taken.has('k') || !rows.some((s) => s.includes('j') && s.includes('='))) return false
+  if (rows.some((s) => /[×·⟦∈…]|vec_/.test(s))) return false
+  let evidence = false
+  const seen = new Set<string>()
+  const pairs = new Set<string>()
+  for (const s of rows) {
+    const t = s.replace(/@\w+/g, '#').replace(/\{\w+\}/g, '#').replace(WORDS, '#').replace(/\s+/g, '')
+    if (!/[ijk]/.test(t)) continue
+    // 添字・Σ の番号・引数の j, k と、k=3・f(k)=…
+    if (/_[jk]|[ijk]_|_\([^()]*[jk]|#\([ijk],|[(,][jk],|,[jk]\)|^[ijk]=|^[A-Za-z#]\([jk]\)=/.test(t)) return false
+    const definition = /^(?:[A-Za-z]|#)=/.test(t)
+    for (const m of t.matchAll(/[ijk]/g)) seen.add(m[0])
+    for (const m of t.matchAll(/(?=([ijk])([ijk]))/g)) {
+      pairs.add(m[1] + m[2])
+      if (!definition && t.includes('=') && m[1] !== m[2]) evidence = true
+    }
+    if (!definition && (/([A-Za-z#])[ijk]\1\^\(-1\)/.test(t) || (t.includes(')(') && ['i', 'j', 'k'].every((u) => t.includes(u))))) evidence = true
+  }
+  return evidence && (seen.size === 3 || [...pairs].some((p) => p[0] !== p[1] && pairs.has(p[1] + p[0])))
+}
+
+/** [`unitsOnly`] の一覧の行に添える文 */
+export const UNITS_RULE = 'ij=k'
+
 /** 決まりの行をつないだ文（計算し直す目印）。無ければ null */
-export function cliffordRules(sources: readonly (string | null)[]): string | null {
-  const rules = sources.filter((s): s is string => s !== null && (relation(s) !== null || squared(s) || triple(s) !== null))
+export function cliffordRules(sources: readonly (string | null)[], taken?: ReadonlySet<string>): string | null {
+  const rules = sources.filter((s): s is string => s !== null && (relation(s) !== null || squared(s) || triple(s) !== null || single(s, sources) !== null))
+  if (rules.length === 0 && unitsOnly(sources, taken)) return UNITS_RULE
   return rules.length > 0 ? rules.join('\n') : null
 }
 
@@ -67,7 +113,11 @@ export function cliffordRules(sources: readonly (string | null)[]): string | nul
  * 同じ名前を 2 行で決めたら、名前を返すのは初めの行だけ（2 行目は等式。初めの行は自分も定義に入れて渡すので、計算エンジンに行の順が伝わる）
  */
 export function cliffordNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
-  if (cliffordRules(sources) === null) return sources.map(() => null)
+  const rules = cliffordRules(sources, taken)
+  if (rules === null) return sources.map(() => null)
+  // 文字が生成元の決まり: p=(3+i)/2 も、元に付けた名前
+  const letters = rules === UNITS_RULE || sources.some((s) => s !== null && triple(s) !== null) ? ['i', 'j', 'k'] : sources.flatMap((s) => (s === null ? [] : (single(s, sources) ?? [])))
+  const usesLetter = (text: string) => letters.some((l) => (l.length === 1 ? text.replace(/@\w+|\{\w+\}/g, ' ').replace(WORDS, ' ').includes(l) : text.includes(`{${l}}`)))
   const owned = new Set<string>()
   const left = (s: string): [string, string] | null => {
     const m = /^\s*(?:([A-Za-z])|\{(\w+)\})\s*=([^=]*)$/.exec(s)
@@ -79,7 +129,7 @@ export function cliffordNames(sources: readonly (string | null)[], taken: Readon
     for (const s of sources) {
       const d = s === null ? null : left(s)
       if (d === null || owned.has(d[0])) continue
-      const uses = units(d[1]).length > 0 || /\{tilde_|\{diag\}|\^\(-1\)|\{ideal\}/.test(d[1]) || [...owned].some((n) => (n.length === 1 ? new RegExp(`(?<![{_])${n}`).test(d[1].replace(/\{\w+\}|\b(?:sin|cos|exp|sqrt|abs|cosh|sinh|ln|log|tan)\b/g, ' ')) : d[1].includes(`{${n}}`)))
+      const uses = usesLetter(d[1]) || units(d[1]).length > 0 || /\{tilde_|\{diag\}|\^\(-1\)|\{ideal\}/.test(d[1]) || [...owned].some((n) => (n.length === 1 ? new RegExp(`(?<![{_])${n}`).test(d[1].replace(/\{\w+\}|\b(?:sin|cos|exp|sqrt|abs|cosh|sinh|ln|log|tan)\b/g, ' ')) : d[1].includes(`{${n}}`)))
       if (uses) {
         owned.add(d[0])
         grew = true
@@ -95,6 +145,6 @@ export function cliffordNames(sources: readonly (string | null)[], taken: Readon
       seen.add(d[0])
       return d[0]
     }
-    return relation(s) ?? triple(s) ?? (squared(s) ? 'Cl' : null)
+    return relation(s) ?? triple(s) ?? single(s, sources) ?? (squared(s) ? 'Cl' : null)
   })
 }

@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { bookOperators } from './bookOperators.ts'
 import { unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
@@ -10496,7 +10497,8 @@ function plainEquals(latex: string): string {
  * 文書 36 の RG4 の、行の全体の形で決まる書き方。2 つの文字の上限と、関数の内積の決まりの行 `\langle f,g\rangle=\int_a^b fg`・`…=\int_a^b f\overline{g}\,dx`（文書 36 の RG4）: 変数を省いた f・g を f(x)・g(x) に、
  * 省いた dx を足す。関数に引数が書いてある行・ほかの文字で積分する行は、そのまま
  */
-function textbookQuantity(latex: string): string {
+function textbookQuantity(written: string): string {
+  const latex = bookOperators(written)
   // 「A は可逆」「AB が正則」・A is invertible（文書 37 の LN8）
   const said = /^\s*([^=<>]+?)\s*\\text(?:rm)?\s*\{\s*(?:(?:は|が)\s*(?:可逆|正則)(?:行列)?|is\s+(?:invertible|nonsingular))\s*\}\s*$/s.exec(latex)
   if (said && !/\\(?:iff|Leftrightarrow|Rightarrow|implies|land|lor|wedge|vee|forall|exists|text|in)(?![A-Za-z])/.test(said[1])) return `\\operatorname{invertible}\\left(${said[1]}\\right)`

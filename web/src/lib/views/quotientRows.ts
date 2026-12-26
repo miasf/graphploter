@@ -23,14 +23,23 @@ export function isRangeRow(source: string | null): boolean {
 
 /** 範囲だけの行 `range` を使っている経路の名前（計算エンジンの式の文で、別の行に C(t)=… と、C の上の積分があるとき）。無ければ null */
 export function pathOfRange(range: string | null, others: (string | null)[]): string | null {
+  return ranged(range, others).find((p) => p.used)?.name ?? null
+}
+
+/** 範囲だけの行 `range` の文字が、別の行 C(t)=… の引数なら、その名前（まだどの積分も使っていないもの。引数なので、スライダーの条件ではない） */
+export function argumentOfRange(range: string | null, others: (string | null)[]): string | null {
+  return ranged(range, others)[0]?.name ?? null
+}
+
+function ranged(range: string | null, others: (string | null)[]): { name: string; used: boolean }[] {
   const letter = /<=?\s*([^<>=]+?)\s*<=?/.exec(range ?? '')?.[1]
-  if (!letter || !isRangeRow(range)) return null
-  for (const row of others) {
+  if (!letter || !isRangeRow(range)) return []
+  return others.flatMap((row) => {
     const head = /^\s*([A-Za-z](?:_\w+)?|\{\w+\}(?:_\w+)?)\s*\(\s*([^()=,]+?)\s*\)\s*=/.exec(row ?? '')
-    if (!head || head[2] !== letter) continue
-    if (others.some((o) => o !== null && (o.includes(`@intset(${head[1]};`) || (o.includes('@intset(') && o.includes(`∈${head[1]};`))))) return head[1]
-  }
-  return null
+    if (!head || head[2] !== letter) return []
+    const used = others.some((o) => o !== null && (o.includes(`@intset(${head[1]};`) || (o.includes('@intset(') && o.includes(`∈${head[1]};`))))
+    return [{ name: head[1], used }]
+  })
 }
 
 /** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = … と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す） */

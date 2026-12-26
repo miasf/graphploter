@@ -1310,6 +1310,9 @@ export function viewDefinitionName(source: string): string | null {
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
   const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
   if (endless) return plainName(endless[1]) + (endless[2] ?? '')
+  // 斉次座標の点 p=[1:3i:2]（core/src/generic/projective.rs）
+  const point = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\[[^[\]=,;]*:[^[\]=,;]*\]$/.exec(text)
+  if (point) return plainName(point[1]) + (point[2] ?? '')
   // 番号の座標の宣言 x∈ℝ^(n)・(x_1,…,x_n)∈ℝ^(n)（core/src/numbered.rs）
   if (/^(?:x|\(x_1,[^=∈]*\))∈(?:ℝ\^\(?\w+\)?|\[-∞,∞\](?:×\[-∞,∞\])+)$/.test(text.replace(/\s+/g, ''))) return 'x'
   // 空間と写像（文書 37 の LN5。core/src/space.rs）

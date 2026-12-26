@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 // クリフォード代数の行（文書 40 の EA6）: 行ごとの名前と、サンプルの行が計算エンジンで読めること
 import { latexToSetText, latexToText } from './latex.ts'
-import { cliffordNames, cliffordRules } from './cliffordRows.ts'
+import { cliffordNames, cliffordRules, unitsOnly } from './cliffordRows.ts'
 import { SAMPLES } from './samples/views/clifford.ts'
 
 const R = String.raw
@@ -38,6 +38,24 @@ check('商', names([R`\operatorname{Cl}(V,g)=T(V)/\langle v\otimes v-g(v,v)\rang
 check('名前のある商', names([R`C=T(V)/\langle v\otimes v-g(v,v)\mid v\in V\rangle`]), ['C'])
 check('四元数', names([R`i^2=j^2=k^2=ijk=-1`, R`ij=k`]), ['i', null])
 check('γ', names([R`\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}`, R`g=\operatorname{diag}(1,-1,-1,-1)`, R`\gamma_0^2=1`]), ['gamma', 'g', 'gamma'])
+check('四元数の元に付けた名前', names([R`i^2=j^2=k^2=ijk=-1`, R`p=(1-j)/2`, R`a=3`]), ['i', 'p', null])
+check('生成元 1 つ', names([R`j^2=1`, R`p=2+3j`, R`\varepsilon^2=0`]), ['j', 'p', 'varepsilon'])
+check('数でないと書いた文字', names([R`a^2=1`, R`a\ne\pm1`]), ['a', null])
+check('数の文字', names([R`a^2=1`, R`a+1=2`, R`x^2=1`]), [null, null, null])
+// 決まりを書かずに使った i, j, k
+for (const [rows, want] of [
+  [[R`ij=k`], true],
+  [[R`p=(1+j)/\sqrt2`, R`pkp^{-1}=i`], true],
+  [[R`ij=-ji`], true],
+  [[R`(1+i)(1+j)=1+i+j+k`], true],
+  [[R`i+j=k`], false],
+  [[R`ij=5`], false],
+  [[R`c_{ik}=a_{ij}b_{jk}`], false],
+  [[R`\sum_{k=1}^{3}\sum_{j=1}^{k}ij=k`], false],
+  [[R`i\times j=k`, R`ij=k`], false],
+  [[R`k=3`, R`ij=k`], false],
+] as const) check(rows.join(' / '), unitsOnly(rows.map((r) => latexToText(r))), want)
+check('スライダーの j', unitsOnly([latexToText('ij=k')], new Set(['j'])), false)
 // 決まりの行が無い一覧
 check('外積代数の商', names([R`\Lambda(V)=T(V)/\langle v\otimes v\mid v\in V\rangle`, R`I=\langle v\otimes v\mid v\in V\rangle`]), [null, null])
 check('ふつうの行', names([R`y=x^2`, R`x^2+y^2=1`, R`a_1=2`, R`i^2=-1`, R`uv=5`, R`f(x)=x^2`, R`x^2=f(x)+1`, R`R=e^2`, R`p\wedge q`]), Array(9).fill(null))

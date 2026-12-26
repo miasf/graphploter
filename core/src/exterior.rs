@@ -328,7 +328,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     VALUES.with(|s| s.borrow_mut().clear());
     DRAWN.with(|s| s.borrow_mut().clear());
     let wedges = src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim()) || l.contains("(e_")) || src.contains('⟦') && rows.iter().any(|r| symbolic::hint(r));
-    if !wedges && !src.lines().chain(rows.iter().map(String::as_str)).any(|l| clifford::hint(l.trim())) {
+    if !wedges && !src.lines().chain(rows.iter().map(String::as_str)).any(|l| clifford::hint(l.trim())) && !clifford::supposed(&mut src.lines().chain(rows.iter().map(String::as_str)).map(str::trim)) {
         return Ok(None);
     }
     let mut lines: Vec<String> = Vec::new();

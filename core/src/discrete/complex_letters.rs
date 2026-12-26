@@ -82,7 +82,8 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     if let Some((at, a, b)) = broken {
         let fixed = sides.len() == 2 && gaps.iter().all(|g| (g - gaps[0]).norm() <= 1e-9 * (1.0 + gaps[0].norm()));
-        if !(complex || angles || moving) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
+        // 差がどの値でも同じ 0 でない数なら、どの文字でも偽（$a^2+1=a^2$）
+        if !(complex || angles || moving || fixed && good >= 4) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
             return None;
         }
         crate::views::note_sliders(row.source, params);

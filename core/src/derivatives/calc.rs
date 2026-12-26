@@ -742,7 +742,11 @@ impl<'a> Calc<'a> {
             return match vanish::decide(t, &Assumptions::new(), &[], self.params) {
                 Zero::Always(_) => Verdict::True,
                 Zero::Never(p, d) => Verdict::False(format!("{}左 − 右 = {}", if p.is_empty() { "どの点でも、".into() } else { at_text(&p) }, crate::critical::num_text(d))),
-                Zero::Unknown => Verdict::Unknown,
+                // 差が純虚数（−2πi など）
+                Zero::Unknown => match vanish::decide(&crate::exact::commands::expand(&mul(vec![Term::Atom(crate::exact::term::Atom::I), t.clone()])), &Assumptions::new(), &[], self.params) {
+                    Zero::Never(p, d) => Verdict::False(format!("{}左 − 右 = {}i", if p.is_empty() { String::new() } else { at_text(&p) }, crate::critical::num_text(-d))),
+                    _ => Verdict::Unknown,
+                },
             };
         }
         // 決まっていない関数に、簡単な式を入れてみる

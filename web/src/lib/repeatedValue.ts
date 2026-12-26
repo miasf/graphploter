@@ -59,7 +59,10 @@ export function headName(latex: string): string | null {
 /** 左辺が known のどれかの名前 1 つだけの行 I=1/6 の、その名前 */
 export function leftName(source: string | null, known: ReadonlyMap<string, unknown>): string | undefined {
   const name = /^\s*([^\s=<>!()]+)\s*=/.exec(source ?? '')?.[1]
-  return name !== undefined && known.has(name) ? name : undefined
+  if (name === undefined || known.has(name)) return name
+  // ギリシャ文字・番号つきの名前は、計算エンジンの式では `{Gamma}`・`b_2`、スライダーの名前では Gamma・b2
+  const plain = name.replace(/^\{(\w+)\}$/, '$1').replace(/^([A-Za-z])_(\d+)$/, '$1$2')
+  return known.has(plain) ? plain : undefined
 }
 
 function topLevelComma(s: string): boolean {

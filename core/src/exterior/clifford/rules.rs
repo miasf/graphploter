@@ -65,6 +65,8 @@ pub(super) struct Recipe {
     pub notes: Vec<String>,
     /// 決まりが読めない理由
     problem: Option<String>,
+    /// 決まりの行が無いので、i, j, k を四元数の単位とした
+    pub supposed: bool,
 }
 
 impl Recipe {
@@ -120,11 +122,14 @@ impl Recipe {
 
     /// 四元数の決まりか（$i^2=j^2=k^2=ijk=-1$）
     pub fn quaternions(&self, r: &Reader) -> bool {
-        self.names.triple.is_some() && r.form().is_ok_and(|f| (0..2).all(|i| r.s.rational(&f.rows[i][i]) == Some(-Rat::ONE)))
+        self.names.triple.is_some() && self.n == 2 && r.form().is_ok_and(|f| (0..2).all(|i| r.s.rational(&f.rows[i][i]) == Some(-Rat::ONE)))
     }
 
     /// 生成元の並びの文
     pub fn generators(&self) -> String {
+        if let Some(t) = self.names.triple.filter(|_| self.n == 1) {
+            return t[0].0.into();
+        }
         if let Some(t) = self.names.triple {
             return format!("{}, {}（{} = {}{}{}）", t[0].0, t[1].0, t[2].0, if self.names.minus { "−" } else { "" }, t[0].0, t[1].0);
         }
@@ -585,6 +590,69 @@ fn triple(line: &str) -> Option<Triple> {
     Some(Triple { letters: letters.try_into().ok()?, minus, squares: [Style::Engine.rat(&a), Style::Engine.rat(&b)] })
 }
 
+/// 生成元 1 つの決まり $j^2=1$（分解型複素数）・$\varepsilon^2=0$（双対数）: 文字と、2 乗の値の文
+fn single(line: &str) -> Option<(String, String)> {
+    let s = Scan::new(line).filter(|s| s.tok(5) == Some(&Tok::Rel(Rel::Eq)) && square(s, 1))?;
+    let Some(Tok::Var(v)) = s.tok(0) else { return None };
+    let value = match (s.len_tokens(), s.tok(6)?) {
+        (7, Tok::Num(q)) => crate::exact::num::rat_of_literal(*q)?,
+        (8, Tok::Minus) => match s.tok(7)? {
+            Tok::Num(q) => -crate::exact::num::rat_of_literal(*q)?,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let letter = v.chars().count() == 1 || GREEK.contains(&v.as_str()) || v == "varepsilon";
+    (letter && !matches!(v.as_str(), "x" | "y" | "z" | "w" | "i" | "e" | "t")).then(|| (v.clone(), Style::Engine.rat(&value)))
+}
+
+/// $j^2=1$ の $j$ を、数でなく生成元と読むか。$j\ne\pm1$・$\varepsilon\ne0$ と書いてあるか、そう書く習わしの文字（数の $a^2=1$ と区別する）
+fn beyond_numbers(lines: &[String], letter: &str) -> bool {
+    matches!(letter, "j" | "epsilon" | "varepsilon")
+        || lines.iter().filter_map(|l| Scan::new(l)).any(|s| matches!(s.tok(0), Some(Tok::Var(v)) if v == letter) && matches!(s.tok(1), Some(Tok::Sym('≠'))))
+}
+
+/// 決まりの行を書かずに $i,j,k$ を四元数の単位として使った一覧か（$pjp^{-1}=k$・$ij=k$）。$j,k$ を数の文字と読むと、どれも偽になる。
+/// 添字・$\sum$ の番号・関数の引数の $j,k$ のある一覧と、外積・内積の印のある一覧（$i\times j=k$ はベクトル）は違う
+pub(super) fn units_only(lines: &[String]) -> bool {
+    const UNITS: [&str; 3] = ["i", "j", "k"];
+    if !lines.iter().any(|l| l.contains('j') && l.contains('=')) || lines.iter().any(|l| l.contains(['×', '·', '⟦', '∈', '…']) || l.contains("vec_")) {
+        return false;
+    }
+    let (mut seen, mut evidence) = (BTreeSet::new(), false);
+    let mut pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    for s in lines.iter().filter_map(|l| Scan::new(l)) {
+        let unit = |k: usize| if let Some(Tok::Var(v)) = s.tok(k) { UNITS.contains(&v.as_str()).then(|| v.clone()) } else { None };
+        let places: Vec<usize> = (0..s.len_tokens()).filter(|k| unit(*k).is_some()).collect();
+        if places.is_empty() {
+            continue;
+        }
+        let bound = s.bound(&|_| false);
+        let argument = |k: usize| s.around(k).iter().any(|o| *o > 0 && (s.tok(o - 1) == Some(&Tok::Sub) || s.arguments(*o, s.close(*o).unwrap_or(k)).len() > 1)) || k > 0 && s.tok(k - 1) == Some(&Tok::Sub);
+        if places.iter().any(|k| argument(*k) && unit(*k).as_deref() != Some("i")) || UNITS.iter().any(|u| bound.contains(*u)) {
+            return false;
+        }
+        // k = 3・f(k) = …・K_j は、数の文字
+        if places.iter().any(|k| *k == 0 && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) || s.tok(k + 1) == Some(&Tok::Sub)) {
+            return false;
+        }
+        let definition = matches!((s.tok(0), s.tok(1)), (Some(Tok::Var(_)), Some(Tok::Rel(Rel::Eq))));
+        seen.extend(places.iter().filter_map(|k| unit(*k)));
+        for k in &places {
+            if let (Some(a), Some(b)) = (unit(*k), unit(k + 1)) {
+                pairs.insert((a, b));
+            }
+            // q i q^{-1}
+            let conjugated = *k > 0 && matches!((s.tok(k - 1), s.tok(k + 1)), (Some(Tok::Var(a)), Some(Tok::Var(b))) if a == b && s.tok(k + 2) == Some(&Tok::Caret) && s.tok(k + 4) == Some(&Tok::Minus));
+            evidence |= !definition && conjugated;
+        }
+        evidence |= !definition && (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::RParen) && s.tok(k + 1) == Some(&Tok::LParen)) && UNITS.iter().all(|u| places.iter().any(|k| unit(*k).as_deref() == Some(u)));
+        evidence |= !definition && s.find_outside(|t| *t == Tok::Rel(Rel::Eq)).is_some() && places.windows(2).any(|w| w[1] == w[0] + 1 && unit(w[0]) != unit(w[1]));
+    }
+    let both = pairs.iter().any(|(a, b)| a != b && pairs.contains(&(b.clone(), a.clone())));
+    evidence && (seen.len() == 3 || both)
+}
+
 /// 商の行 `T(V)/{ideal}(関係∣v∈V)`
 #[derive(Debug)]
 struct Divided {
@@ -666,7 +734,7 @@ fn algebra(line: &str) -> Option<Vec<String>> {
 /// 決まりの行の形をしているか（一覧を見ない、字句だけの見分け）
 pub(super) fn shaped(line: &str) -> bool {
     let line = super::super::normal(line);
-    generator(&line).is_some() || squared(&line).is_some() || triple(&line).is_some()
+    generator(&line).is_some() || squared(&line).is_some() || triple(&line).is_some() || single(&line).is_some()
 }
 
 // ---- 一覧から決まりを見つける ----
@@ -822,6 +890,7 @@ fn found(lines: &[String], params: &Params) -> Option<Recipe> {
         moving: Vec::new(),
         notes: Vec::new(),
         problem: None,
+        supposed: false,
     };
     let top = |lines: &[String]| lines.iter().filter_map(|l| Scan::new(l)).flat_map(|s| s.names()).filter_map(|n| read::unit(&n)).max();
     let bounded = |mut r: Recipe| {
@@ -889,6 +958,23 @@ fn found(lines: &[String], params: &Params) -> Option<Recipe> {
         let l = &t.letters.clone().map(|l| screen_name(&l));
         let notes = vec![format!("{2}² と {0}{1}{2} の値から {2} = {3}{0}{1}、{1}{0} = −{0}{1} が出ます", l[0], l[1], l[2], if t.minus { "−" } else { "" })];
         return Some(Recipe { lines: lines.iter().map(|l| lettered(l, &t)).collect(), by: Kind::Rules, declared: BTreeSet::from([k]), specs, n: 2, names, base: t.letters[0].clone(), unnamed: Unnamed::Rules, notes, ..empty });
+    }
+    // j²=1・ε²=0
+    let alone = lines.iter().enumerate().find_map(|(k, l)| single(l).map(|s| (k, s))).filter(|(_, (l, _))| free(l) && beyond_numbers(lines, l));
+    if let Some((k, (letter, value))) = alone {
+        let shown = (fixed(&screen_name(&letter)), fixed(&crate::axioms::latex_name(&letter)));
+        let t = Triple { letters: [letter.clone(), String::new(), String::new()], minus: false, squares: Default::default() };
+        let names = Names { triple: Some([shown; 3]), ..Names::E };
+        let specs = vec![Spec { text: format!("{{vec_e}}_(1)^(2)-({value})"), moving: Vec::new() }];
+        return Some(Recipe { lines: lines.iter().map(|l| lettered(l, &t)).collect(), by: Kind::Rules, declared: BTreeSet::from([k]), specs, n: 1, names, base: letter, unnamed: Unnamed::Rules, ..empty });
+    }
+    // 決まりを書かずに使った i, j, k
+    if free("j") && free("k") && units_only(lines) {
+        let letters = ["i", "j", "k"].map(String::from);
+        let names = Names { triple: Some([("i", "i"), ("j", "j"), ("k", "k")]), minus: false, ..Names::E };
+        let specs = ["{vec_e}_(1)^(2)+1", "{vec_e}_(2)^(2)+1", "{vec_e}_(1){vec_e}_(2)+{vec_e}_(2){vec_e}_(1)"].map(|t| Spec { text: t.into(), moving: Vec::new() }).into();
+        let t = Triple { letters, minus: false, squares: Default::default() };
+        return Some(Recipe { lines: lines.iter().map(|l| lettered(l, &t)).collect(), by: Kind::Rules, specs, n: 2, names, base: "i".into(), unnamed: Unnamed::Rules, supposed: true, ..empty });
     }
     // Cl(V,g) と書いただけの行
     let args = lines.iter().find_map(|l| algebra(l))?;
@@ -964,6 +1050,7 @@ fn rules(lines: &[String], sheet: &Sheet) -> Option<Recipe> {
         space: None,
         moving: Vec::new(),
         notes,
+        supposed: false,
         problem: None,
     };
     // 番号ごとに順に足し、新しい値を決める行だけを決まりとする。後の行は、確かめる等式

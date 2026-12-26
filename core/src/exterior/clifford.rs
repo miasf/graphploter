@@ -51,14 +51,20 @@ pub(super) fn hint(line: &str) -> bool {
         || line.contains('=') && (line.contains("^(2)") || line.contains('_') || line.contains("vv") || line.contains('+') && line.contains(',')) && rules::shaped(line)
 }
 
+/// 決まりを書かずに i, j, k を四元数の単位として使った一覧か
+pub(super) fn supposed(lines: &mut dyn Iterator<Item = &str>) -> bool {
+    let lines: Vec<String> = lines.map(super::normal).collect();
+    rules::units_only(&lines)
+}
+
 /// 決まりの行がある一覧か
 pub(super) fn page(lines: &[&str], params: &Params) -> bool {
-    lines.iter().any(|l| hint(l)) && rules::find(&lines.iter().filter(|l| !l.is_empty()).map(|l| super::normal(l)).collect::<Vec<_>>(), params).is_some()
+    (lines.iter().any(|l| hint(l)) || supposed(&mut lines.iter().copied())) && rules::find(&lines.iter().filter(|l| !l.is_empty()).map(|l| super::normal(l)).collect::<Vec<_>>(), params).is_some()
 }
 
 /// 一覧の行の行き先。決まりの行が無ければ None。クリフォードの行でない所は、中が None
 pub(super) fn fates(lines: &[String], params: &Params) -> Option<Vec<Option<Fate>>> {
-    if !lines.iter().any(|l| hint(l)) {
+    if !lines.iter().any(|l| hint(l)) && !supposed(&mut lines.iter().map(String::as_str)) {
         return None;
     }
     let normal: Vec<String> = lines.iter().map(|l| super::normal(l)).collect();
@@ -129,6 +135,10 @@ fn fate(recipe: &Recipe, sheet: &Sheet, k: usize, original: &str) -> Option<Fate
         return Some(Fate::Fail(format!("この代数の計量は標準の内積ではないので、u·v が標準の内積か {g}(u,v) か決まりません。{g}(u,v) と書くか、成分で書いてください")));
     }
     Some(match out {
+        Ok(Fate::Mine(mut s)) if recipe.supposed => {
+            s.notes.insert(0, "i, j, k を四元数の単位と読みました（i² = j² = k² = ijk = −1）".into());
+            Fate::Mine(s)
+        }
         Ok(f) => f,
         Err(Halt::Not) => Fate::Fail("クリフォード代数の元を使ったこの書き方は、まだ読めません（積・+・−・∧・x⁻¹・x̃・g(u,v)・= が使えます）".into()),
         Err(e) => Fate::Fail(e.text()),
@@ -351,6 +361,9 @@ fn statement(recipe: &Recipe, r: &Reader, line: &str, t: &Scan) -> Got<Fate> {
         let _ = (r.range(t, 0, k, &env), r.range(t, k + 1, t.len_tokens(), &env));
         return Err(Halt::Not);
     }
+    if let Some(k) = t.find_outside(|x| *x == Tok::Sym('≠')) {
+        return if names.is_empty() { differs(recipe, r, line, t, k) } else { Err(Halt::Not) };
+    }
     let base = names.clone();
     let mut wrong = None;
     for text in &parts {
@@ -406,6 +419,41 @@ fn statement(recipe: &Recipe, r: &Reader, line: &str, t: &Scan) -> Got<Fate> {
     out.uses = used(recipe, r, line, &out.uses);
     // 計算できる値は、右下にも
     Ok(Fate::Mine(Box::new(out)))
+}
+
+/// 等しくないこと `j≠±1`（右辺の ± は、どちらとも等しくないこと）。文字の残る差は決めない
+fn differs(recipe: &Recipe, r: &Reader, line: &str, t: &Scan, k: usize) -> Got<Fate> {
+    let (left, right) = (t.chars(0, t.start(k)), t.from(k + 1));
+    let right = right.trim();
+    let others = match right.strip_prefix('±') {
+        Some(rest) => vec![rest.to_string(), format!("-{rest}")],
+        None => vec![right.to_string()],
+    };
+    let mut same = None;
+    for other in others {
+        let s = Scan::new(&format!("{left}={other}")).ok_or(Halt::Not)?;
+        let claims = answer::claim(r, &s, 0, s.len_tokens(), &Env::new(), &mut Vec::new())?;
+        let mut equal = true;
+        for c in claims {
+            match c {
+                Claim::Fixed(v, _) => equal &= v,
+                Claim::Gaps(g) => {
+                    for (_, gap) in g {
+                        let gap = r.s.cleared(&gap);
+                        if !r.s.named(&[&gap]).is_empty() {
+                            return Err(Halt::Not);
+                        }
+                        equal &= r.s.ring.is_zero(&gap);
+                    }
+                }
+            }
+        }
+        if equal {
+            same = Some(other);
+        }
+    }
+    let kind = same.map_or("成り立つ（真）".into(), |o| format!("成り立たない（偽）。{} = {} です", screen_name(left.trim()), o.trim()));
+    Ok(Fate::Mine(Box::new(Shown { kind, uses: used(recipe, r, line, &[]), ..Shown::default() })))
 }
 
 /// 決めていない座標の文字か
