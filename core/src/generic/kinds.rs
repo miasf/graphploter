@@ -475,8 +475,10 @@ fn beside_point(body: &Scan, k: usize) -> bool {
     let ends = |j: usize| here(j) && matches!(body.tok(j), Some(Tok::Rel(_) | Tok::Comma));
     let last = (k..body.len_tokens()).find(|&j| ends(j) || body.around(j).len() < level.len()).unwrap_or(body.len_tokens());
     let sum = matches!(body.tok(k + 1), Some(Tok::Plus | Tok::Minus)) || k > 0 && matches!(body.tok(k - 1), Some(Tok::Plus | Tok::Minus));
+    // 自分に掛かっている組 `a(1,1)` の a は、倍率のほう
+    let other = |j: usize| (k + 1..j).any(|i| here(i) && matches!(body.tok(i), Some(Tok::Plus | Tok::Minus)));
     sum && (k + 1..last).any(|j| {
-        here(j) && body.tok(j) == Some(&Tok::LParen)
+        here(j) && body.tok(j) == Some(&Tok::LParen) && other(j)
             && !matches!(body.tok(j - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Caret | Tok::Sub)) && !matches!(body.tok(j - 1), Some(Tok::Var(f)) if ["f", "g", "h"].contains(&f.to_lowercase().as_str()))
             && body.close(j).is_some_and(|e| body.arguments(j, e).len() > 1)
     })

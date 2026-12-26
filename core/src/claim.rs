@@ -1248,11 +1248,12 @@ pub(crate) fn explicit_rounding(axis: usize, f: &Expr, vars: &[&str], consts: &P
     let (n, dims) = cancel_grid_size();
     let ends: Vec<f64> = if axis < dims { vec![cancel_at(axis, 0), cancel_at(axis, n - 1)] } else { vec![0.0] };
     let (mut smax, mut fmax) = (0.0f64, 0.0f64);
-    // 値が表示範囲に入る点での丸め（遠くで値が大きい式 $\sum(-1)^k\binom{100}{k}x^k$ も、見えている所の桁が足りなければ描けない）
+    // 丸めの幅が表示範囲にかかる点での丸め（遠くで値が大きい式 $\sum(-1)^k\binom{100}{k}x^k$ も、見えている所の桁が足りなければ描けない）
     let (mut seen, height) = (0.0f64, ends[ends.len() - 1] - ends[0]);
     for (s, v) in s.iter().zip(&v) {
         if finite_c(s) && finite_c(v) {
-            if height > 0.0 && ends[0] <= v.re && v.re <= ends[1] {
+            let r = s.norm() * f64::EPSILON / 2.0;
+            if height > 0.0 && ends[0] <= v.re + r && v.re - r <= ends[1] {
                 seen = seen.max(s.norm());
             }
             smax = smax.max(s.norm());

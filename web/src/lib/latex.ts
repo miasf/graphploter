@@ -4122,7 +4122,7 @@ class Converter {
           // 場合分け: 行ごとに「値 & 条件」。条件が空・otherwise・それ以外 なら、それ以外の場合（最後に書く）
           const parts = rows.map((cells) => {
             const value = cells[0] ?? ''
-            const cond = parityConditions((cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim())
+            const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim()
             if (value === '') throw new LatexError('場合分けの値を書いてください')
             // 括弧でくくった (\text{otherwise}) も（文書 21 の RD3 の 308）
             const bare = cond.replace(/^\(\s*([^()]*?)\s*\)$/, '$1')
@@ -7224,19 +7224,6 @@ function classRelation(sub: Token[]): string | null {
 const PRIME_WORDS = new Set(['素数', 'は素数', 'prime', 'primes', 'isprime'])
 /** 同じ所の「奇数」「偶数」の言葉と、2 で割った余り */
 const PARITY_WORDS = new Map([['奇数', '1'], ['は奇数', '1'], ['odd', '1'], ['isodd', '1'], ['偶数', '0'], ['は偶数', '0'], ['even', '0'], ['iseven', '0']])
-
-/** 場合分けの条件の `i odd`・`i+j iseven`・`n が奇数` を、2 で割った余りの条件 `i%%2=1` に（カンマで並べた条件は 1 つずつ） */
-function parityConditions(cond: string): string {
-  if (!/(?:odd|even|奇数|偶数)/i.test(cond)) return cond
-  return (splitOutside(cond, (c) => c === ',') ?? [cond])
-    .map((part) => {
-      const m = /^\s*([^=<>≠∈]*[A-Za-z0-9)}])\s*(?::|が|は|\s)\s*(?:is\s*)?(odd|even|奇数|偶数)\s*$/i.exec(part)
-      if (!m) return part
-      const whole = /^(?:[A-Za-z]|\{[a-z]+\})$/.test(m[1].trim()) ? m[1].trim() : `(${m[1].trim()})`
-      return `${whole}%%2=${/odd|奇数/i.test(m[2]) ? 1 : 0}`
-    })
-    .join(',')
-}
 
 /**
  * Σ・Π・⋃・⋂ の下だけに書いた添字の条件を、計算エンジンの読む形にそろえる（上の端の無いとき）

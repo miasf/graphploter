@@ -22,10 +22,10 @@ check('一般解は今までどおり', text(raw`x=2k,\ k\in\mathbb Z`).startsWi
 check('段', text(raw`u_i^{(k+1)}=u_{(i-1)\bmod n}^{(k)}`), 'u_(i)^((k+1))=u_((i-1)%%n)^((k))')
 
 // ---- 場合分けの条件の奇数・偶数 ----
-check('odd と even', text(raw`a_i=\begin{cases}3i&i\text{ odd}\\0&i\text{ even}\end{cases}`), 'a_(i)=@cases(3i,i%%2=1;0,i%%2=0)')
-check('is odd', text(raw`a_i=\begin{cases}3i&\text{if }i\text{ is odd}\\0&\text{otherwise}\end{cases}`), 'a_(i)=@cases(3i,i%%2=1;0)')
-check('が偶数', text(raw`a_i=\begin{cases}3i&i+1\text{ が偶数}\\0&\text{それ以外}\end{cases}`), 'a_(i)=@cases(3i,(i+1)%%2=0;0)')
-check('並べた条件', text(raw`a_i=\begin{cases}3i&i\text{ odd},\ i>4\\0&\text{otherwise}\end{cases}`), 'a_(i)=@cases(3i,i%%2=1,i>4;0)')
+check('odd と even', text(raw`a_i=\begin{cases}3i&i\text{ odd}\\0&i\text{ even}\end{cases}`), 'a_(i)=@cases(3i,mod(i,2)=1;0,mod(i,2)=0)')
+check('is odd', text(raw`a_i=\begin{cases}3i&\text{if }i\text{ is odd}\\0&\text{otherwise}\end{cases}`), 'a_(i)=@cases(3i,mod(i,2)=1;0)')
+check('が偶数', text(raw`a_i=\begin{cases}3i&i+1\text{ が偶数}\\0&\text{それ以外}\end{cases}`), 'a_(i)=@cases(3i,mod(i+1,2)=0;0)')
+check('並べた条件', text(raw`a_i=\begin{cases}3i&i\text{ odd},\ i>4\\0&\text{otherwise}\end{cases}`), 'a_(i)=@cases(3i,mod(i,2)=1,i>4;0)')
 check('ふつうの条件', text(raw`f(x)=\begin{cases}x&x>0\\0&x\le0\end{cases}`), 'f(x)=@cases(x,x>0;0,x<=0)')
 
 // ---- 行の名前 ----
