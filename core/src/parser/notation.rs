@@ -650,6 +650,10 @@ impl Parser<'_> {
             if self.at(i + 1) == Some(&Tok::Var("hull".into())) && self.set_like(i) {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
+            // 点とも開区間とも読める列・関数の 1 つ |p_2|・|F(2)|（p_k=(k,k^2)）は、名前の組 A=(2,4) の |A| と同じに、点の大きさ
+            if self.at(i) == Some(&Tok::LParen) && crate::views::families::point_inside(&self.toks, i) {
+                return Ok(None);
+            }
             // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
             let wrapped = self.at(i + 1) == Some(&Tok::LParen) && self.close_of(i + 1).map(|e| e + 1) == self.close_of(i) && self.set_like(i + 1) && self.joined(i + 1);
             if wrapped || self.set_like(i) && (!matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (Some(Tok::LBracket | Tok::LParen), Some(a), Some(b)) if a + 1 == b)) && (!matches!(self.at(i + 1), Some(Tok::Var(_))) || self.sets_combined(i)) {

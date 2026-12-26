@@ -3,6 +3,7 @@
 //! 数列の番号は整数の値にしてから項を引くので、番号が動く集合は、今までの集合の道（変数のまま式を調べる）では読めない。集合を使う所で:
 //!
 //! - 番号の式で決まる数列 $b_n=1/n$ は、項を右辺の式に置き換え、番号に $k\in\mathbb Z$ を足す（あとは $\{f(k)\mid k\in\mathbb Z,\dots\}$ と同じ）
+//! - 番号の範囲つきの族 $p_k=(k,k^2),\ 1\le k\le n$ も、番号を並べて値の有限集合に。範囲の外の番号があれば、抜かさずにそう言う
 //! - 漸化式で決まる数列は、番号を並べて項の値の有限集合にする。番号に終わりが無ければ、はじめの [`TERMS`] 個まで（説明で知らせる）
 //!
 //! 行の集合は `equation.rs`、定義した集合は [`crate::expand::set_def`]、大きさ $|A|$・上限の集合は `measure.rs`・`set_of_sets.rs` から呼ぶ。
@@ -17,7 +18,7 @@ const TERMS: usize = 200;
 pub(crate) fn open(s: SetE) -> SetE {
     let s = crate::claim::unfold(super::point_letters::open(s));
     let defs = crate::expand::current_defs();
-    if !defs.has_sequences() {
+    if !defs.has_sequences() && defs.views.is_empty() {
         return s;
     }
     set(&defs, s)
@@ -27,7 +28,7 @@ pub(crate) fn open(s: SetE) -> SetE {
 pub(crate) fn open_formula(f: Formula) -> Formula {
     let f = crate::claim::unfold_formula(super::point_letters::open_formula(f));
     let defs = crate::expand::current_defs();
-    if !defs.has_sequences() {
+    if !defs.has_sequences() && defs.views.is_empty() {
         return f;
     }
     formula(&defs, f)
@@ -68,13 +69,18 @@ fn set(defs: &Defs, s: SetE) -> SetE {
     }
 }
 
+/// 番号の範囲つきの、値の族の名前か
+fn ranged(defs: &Defs, name: &str) -> bool {
+    !super::index_rows::ranged_bodies(defs, name).is_empty()
+}
+
 /// 番号が動く項 `名前_(式)` の、動く文字を集める
 fn letters(defs: &Defs, point: &Expr, cond: &Formula) -> Vec<String> {
     let params = crate::expand::sliders();
     let found = std::cell::RefCell::new(Vec::new());
     let see = |e: &Expr| {
         if let Expr::Index { name, index } = e {
-            if defs.seq(name).is_some() {
+            if defs.seq(name).is_some() || ranged(defs, name) {
                 let mut v = Vec::new();
                 index.collect_vars(&mut v);
                 let mut out = found.borrow_mut();
@@ -133,6 +139,12 @@ fn listed(defs: &Defs, point: &Expr, cond: &Formula, moving: &[String]) -> Optio
     if free.iter().any(|v| v != n && !params.contains_key(v) && defs.get(v).is_none()) {
         return None;
     }
+    // 番号の範囲つきの族は、範囲の外の番号に値が無い（要素を抜かした集合を答えない）
+    let limited = std::cell::Cell::new(false);
+    point.rewrite(&|e: &Expr| {
+        limited.set(limited.get() || matches!(e, Expr::Index { name, .. } if ranged(defs, name)));
+        None
+    });
     let mut x = Expander::new(defs, &params);
     let names = [n.clone()];
     let at = |k: f64| point.substitute(&|v| (v == n).then_some(Expr::Num(k)));
@@ -145,6 +157,7 @@ fn listed(defs: &Defs, point: &Expr, cond: &Formula, moving: &[String]) -> Optio
     let (ks, whole) = match x.enumerate(&names, cond) {
         Ok(v) => (v, true),
         // 番号に終わりが無い: 初項から [`TERMS`] 個まで。初項は、項の値がある最も小さい番号
+        Err(_) if limited.get() => return None,
         Err(_) => {
             let first = (-2..=20).map(f64::from).find(|k| value(*k).is_some())?;
             let chain = |k: f64, rel| Formula::Chain(Chain { exprs: vec![Expr::Var(n.clone()), Expr::Num(k)], rels: vec![rel], pos: vec![0, 0] });
@@ -154,7 +167,12 @@ fn listed(defs: &Defs, point: &Expr, cond: &Formula, moving: &[String]) -> Optio
     };
     let mut items: Vec<Expr> = Vec::new();
     for k in ks.iter().filter_map(|k| k.first()) {
-        let Some(v) = value(*k) else { continue };
+        let Some(v) = value(*k) else {
+            if limited.get() {
+                return crate::expand::expand(&at(*k), &params).err().map(|e| crate::expand::cycles::broken(&e));
+            }
+            continue;
+        };
         if !items.contains(&v) {
             items.push(v);
         }
