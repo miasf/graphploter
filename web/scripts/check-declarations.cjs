@@ -63,10 +63,13 @@ const clean = (page) => page.evaluate(() => [...document.querySelectorAll('aside
 }).filter((r) => r.latex !== ''))
 /** 行の説明が 1.2 秒変わらなくなるまで待って、式 latex の行の説明 */
 async function says(page, latex) {
+  const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
   let last = ''
-  for (let same = 0, k = 0; same < 4 && k < 50; k++) {
-    const now = JSON.stringify(await clean(page))
-    same = now === last ? same + 1 : 0
+  for (let same = 0, k = 0; same < 4 && k < 80; k++) {
+    const rows = await clean(page)
+    const now = JSON.stringify(rows)
+    // 混んでいるときは、まだ何も書いていない行を、落ち着いたと見ない
+    same = now === last && rows.find((r) => flat(r.latex) === flat(latex))?.text !== '' ? same + 1 : 0
     last = now
     await page.waitForTimeout(300)
   }
