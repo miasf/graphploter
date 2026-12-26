@@ -426,6 +426,12 @@ impl Table {
                 out.lines.insert(l.clone(), r);
             }
         }
+        for l in &sheet.lines {
+            if let Some(r) = out.first_value(l, sheet) {
+                out.rows.entry(r.name.clone()).or_default().push(r.clone());
+                out.lines.insert(l.clone(), r);
+            }
+        }
         out
     }
 
@@ -471,6 +477,39 @@ impl Table {
             }
         }
         sheet.params.contains_key("n").then(|| ("1".into(), "n".into()))
+    }
+
+    /// 範囲を付けた漸化式 `a_(j)=a_(j-1)+1,j>=1` の、式で書いた初めの値 `a_0=2n`・`a_0=(1,2)`: 番号 1 つだけの範囲の行 `a_(j)=2n,j=0` と同じ。
+    /// 数で書いた初めの値はスライダー
+    fn first_value(&self, line: &str, sheet: &Sheet) -> Option<Row> {
+        let s = Scan::new(line)?;
+        let Tok::Var(v) = s.tok(0)? else { return None };
+        if s.tok(1) != Some(&Tok::Rel(Rel::Eq)) || sheet.params.contains_key(v) {
+            return None;
+        }
+        let (name, digits) = crate::expand::split_subscript(v)?;
+        let rows = self.rows.get(name)?;
+        let own = format!("{}_(", crate::views::written(name));
+        let plain = |r: &Row| r.letters.len() == 1 && !r.staged && !r.set && r.params.is_empty() && !r.conditions.is_empty();
+        if !rows.iter().all(plain) || !rows.iter().any(|r| r.body.contains(&own)) {
+            return None;
+        }
+        // 範囲の中の番号の行 a_3=11 は、値についての主張
+        let k: u64 = digits.parse().ok()?;
+        if !rows.iter().filter_map(|r| r.conditions.iter().find_map(|c| least(c, &r.letters[0]))).min().is_some_and(|low| k < low) {
+            return None;
+        }
+        let body = s.from(2).trim().to_string();
+        let letter = ["j", "k", "m", "l", "p", "q", "r"].into_iter().find(|v| !has_letter(&body, v) && *v != name)?;
+        (!body.is_empty() && !body.contains(&own) && split(&body, |c| c == ',').len() == 1).then(|| Row {
+            name: name.into(),
+            letters: vec![letter.into()],
+            params: Vec::new(),
+            body,
+            conditions: vec![format!("{letter}={digits}")],
+            set: false,
+            staged: false,
+        })
     }
 
     /// 番号 `k` 番目の範囲の条件（番号の文字を `v` にした文）。ほかの番号と一緒の条件があれば誤り
@@ -531,8 +570,9 @@ impl Table {
         let mut out = String::new();
         let mut at = 0;
         let mut k = 0;
-        // 1 つだけの値を決める行 x_0=5 の左辺は、そのまま
-        if s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && matches!(s.tok(0), Some(Tok::Var(v)) if crate::expand::split_subscript(v).is_some_and(|(h, _)| self.rows.contains_key(h))) {
+        // 1 つだけの値を決める行 x_0=5 の左辺は、そのまま（番号が 2 つ以上の T_123=1・段のある族は、値についての主張）
+        let single = |h: &str| self.rows.get(h).and_then(|r| r.first()).is_some_and(|r| r.letters.len() == 1);
+        if s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && matches!(s.tok(0), Some(Tok::Var(v)) if crate::expand::split_subscript(v).is_some_and(|(h, _)| single(h))) {
             k = 1;
         }
         while k < s.len_tokens() {
@@ -603,6 +643,14 @@ impl Table {
         }
         Ok(out + &s.chars(at, s.len()))
     }
+}
+
+/// 範囲の条件 `1<=j<=n`・`j>=1`・`j=0` の、数で書いた下の端
+fn least(condition: &str, letter: &str) -> Option<u64> {
+    let text: String = condition.chars().filter(|c| !c.is_whitespace()).collect();
+    let after = |head: &str| text.strip_prefix(letter)?.strip_prefix(head)?.parse::<u64>().ok();
+    let before = |tail: &str| text.split_once(&format!("{tail}{letter}")).filter(|(_, rest)| rest.is_empty() || rest.starts_with('<')).and_then(|(low, _)| low.parse::<u64>().ok());
+    after(">=").or_else(|| after("=")).or_else(|| after(">").map(|v| v + 1)).or_else(|| before("<=")).or_else(|| before("<").map(|v| v + 1))
 }
 
 fn no_stage(row: &Row) -> String {
