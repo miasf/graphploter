@@ -668,3 +668,27 @@ fn units_of_other_features_are_kept() {
     assert!(page(&["e_1∧e_2"]).kind().unwrap().contains("外積"));
     assert!(page(&["e_1+1"]).param("e1", 2.0).kind().is_ok_and(|k| !k.contains("単位ベクトル")));
 }
+
+// ---------------------------------------------------------------------------
+// 因数の多い積
+// ---------------------------------------------------------------------------
+
+/// 番号の付いた積で書いた陰関数も、4 次元では w を座標と読んで、因数ごとの面で描く。
+/// 前は「どの w でも成り立つか」を調べる文と読んで、20 個の因数の積の展開が終わらなかった
+#[test]
+fn products_of_many_factors_are_drawn_factor_by_factor() {
+    let ball = |r2: f64| 4.0 / 3.0 * std::f64::consts::PI * r2.max(0.0).powf(1.5);
+    let row = "@prod(k,1,20) (x^2+y^2+z^2+w^2-k/4)=0";
+    for w in [0.0, 1.2] {
+        let s = page(&[row]).w(w).draw();
+        // 半径 √(k/4 − w²) の球面が重なる（頂点は格子の点なので、小さい球ほど体積は少し小さい）
+        let want: f64 = (1..=20).map(|k| ball(f64::from(k) / 4.0 - w * w)).sum();
+        assert!(s.kind.starts_with("陰関数"), "{}", s.kind);
+        near("積の断面", s.volume.abs(), want, 0.02 * want);
+    }
+    // 外側の球面の半径は √5
+    let s = page(&[row]).draw();
+    (0..3).for_each(|a| near("外側の球", s.hi[a], 5f64.sqrt(), 1e-2));
+    // 3 次元で w を決めていなければ、今までどおり w を文字と読む
+    assert!(page(&["@prod(k,1,2) (x^2+w^2-k)=0"]).dims(3).kind().map_or(true, |k| !k.starts_with("陰関数")));
+}
