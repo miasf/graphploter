@@ -37,9 +37,9 @@ fn letters_with_another_meaning_stay() {
     // 和の中だけで動く b は、引数の b ではない
     let (_, why) = exact("h(3)", &["a=@sum(b,1,3) b", "h(b)=a*b"], false);
     assert!(!why.contains("引数"), "{why}");
-    let note = |defs: &[&str], row: &str| defs.iter().chain([&row]).fold(Sets::new().slider("b", 1.5), |s, d| s.def(d)).read(row).unwrap();
+    let note = |defs: &[&str], row: &str| defs.iter().chain([&row]).fold(Sets::new().slider("b", 1.5).slider("k", 2.0).slider("a", 2.5), |s, d| s.def(d)).read(row).unwrap();
     assert!(note(&["a=b+1"], "h(b)=a*b").contains("a の中の b は、h の引数の b と読みました"));
-    for (defs, row) in [(["a=7"], "h(b)=a*b"), (["a=b+1"], "h(c)=a*c")] {
+    for (defs, row) in [(["a=k+1"], "h(b)=a*b"), (["a=b+1"], "h(c)=a*c")] {
         assert!(!note(&defs, row).contains("引数の"), "{defs:?} {row}");
     }
 }
