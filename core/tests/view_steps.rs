@@ -759,3 +759,12 @@ fn sequences_given_by_a_formula() {
         assert!(!matches!(s.read(rows.len() - 1).map(|l| l.plot), Ok(Plot::Scene(s)) if s.feature == "steps"), "{rows:?}");
     }
 }
+
+/// 番号の範囲 1 ≤ j ≤ n を書いた列の段は、その範囲だけ（8 段まで）。段の文字は、書いた番号
+#[test]
+fn stages_stay_in_the_written_range() {
+    let row = "r_(j)(t)= @cases((-1)^(floor(2^(j)t)),0<=t<1, 1<=j<=n)";
+    let kind = |n: f64| Sheet::new(&[row]).param("n", n).kind(0);
+    assert!(kind(4.0).contains("j = 1〜4"), "{}", kind(4.0));
+    assert!(kind(12.0).contains("j = 1〜8"), "{}", kind(12.0));
+}

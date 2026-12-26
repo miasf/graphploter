@@ -1342,6 +1342,62 @@ fn first(r: &StepRule) -> Option<i64> {
     }
 }
 
+/// 番号の範囲を調べる広さ（−これ〜これ。範囲がこれより広ければ、端まで続くと見る）
+const INDEX_REACH: i64 = 4096;
+
+/// 列 $r_j(t)=\ldots,\ 1\le j\le n$ の、番号だけの条件に合う番号の 1 つ目の並び（初めと終わり。終わりが決まらなければ None）。
+/// 番号だけの条件が無い場合が 1 つでもあれば、番号に範囲は無い
+fn index_range(r: &StepRule, params: &Params) -> Option<Result<(i64, Option<i64>), String>> {
+    let Ok(Expr::Op { op, args: cases }) = crate::parser::parse_with(&r.right, &crate::expand::names()) else { return None };
+    if op != "cases" {
+        return None;
+    }
+    // 場合ごとの、番号とスライダーだけの条件
+    let ours = |e: &Expr| (r.var == "i" && matches!(e, Expr::Const(Constant::I))) || matches!(e, Expr::Var(v) if *v == r.var);
+    let mut used = Vec::new();
+    let mut every = Vec::new();
+    for c in &cases {
+        let Expr::Op { args, .. } = c else { return None };
+        let mut own = Vec::new();
+        for a in args.iter().skip(1) {
+            let Expr::Op { op, args: exprs } = a else { continue };
+            let Some(signs) = op.strip_prefix("rel:") else { continue };
+            let index = Cell::new(false);
+            let exprs: Vec<Expr> = exprs.iter().map(|e| e.rewrite(&|x| ours(x).then(|| { index.set(true); Expr::Var("#0".into()) }))).collect();
+            let mut names = Vec::new();
+            exprs.iter().for_each(|e| e.collect_vars(&mut names));
+            if !index.get() || names.iter().any(|v| v != "#0" && !params.contains_key(v)) {
+                continue;
+            }
+            let progs = exprs.iter().map(|e| Program::compile_with(e, &["#0"], params)).collect::<Result<Vec<_>, _>>().ok()?;
+            used.extend(names.into_iter().filter(|v| v != "#0"));
+            own.push((progs, signs.chars().collect::<Vec<char>>()));
+        }
+        if own.is_empty() {
+            return None;
+        }
+        every.push(own);
+    }
+    let holds = |k: i64| {
+        every.iter().any(|own| own.iter().all(|(progs, signs)| {
+            let v = values(progs, &[k as f64]);
+            signs.iter().enumerate().all(|(j, c)| match c {
+                '<' => v[j] < v[j + 1],
+                '≤' => v[j] <= v[j + 1],
+                '>' => v[j] > v[j + 1],
+                '≥' => v[j] >= v[j + 1],
+                _ => v[j] == v[j + 1],
+            })
+        }))
+    };
+    crate::expand::note_params(&used);
+    // 1 から先を先に見る（$j\le n$ だけなら 1 から）
+    let from = if holds(1) { Some(if holds(0) && !holds(-1) { 0 } else { 1 }) } else { (2..=INDEX_REACH).find(|k| holds(*k)).or_else(|| (-INDEX_REACH..1).rev().find(|k| holds(*k))) };
+    let Some(from) = from else { return Some(Err(format!("条件に合う番号 {} がありません", r.var))) };
+    let to = (from..=from + INDEX_REACH).find(|k| !holds(k + 1));
+    Some(Ok((from, to)))
+}
+
 /// 初めの段が無いときの文
 fn no_start(r: &StepRule) -> String {
     format!("初めの段がありません。{}_0({}) = … の行を足してください", r.name, r.args.join(", "))
@@ -2055,19 +2111,25 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     };
     // 番号の文字がスライダーなら、その番号の曲線が今の段
     let slider = r.explicit.then(|| row.params.get(&r.var)).flatten().map(|v| v.re.round().clamp(-1e15, 1e15) as i64);
+    // 番号の範囲を式に書いた列（1 ≤ j ≤ n）は、その中の段だけ
+    let range = if r.explicit && slider.is_none() { index_range(&r, row.params).transpose()? } else { None };
+    let start = range.map_or(start, |(from, _)| from);
     let last = match slider {
         Some(n) => {
             crate::expand::note_params(std::slice::from_ref(&r.var));
             n
         }
-        None => start + row.settings.number("stages", SHOWN).max(1.0).floor().min(1e15) as i64 - i64::from(r.explicit),
+        None => start.saturating_add(row.settings.number("stages", SHOWN).max(1.0).floor().min(1e15) as i64 - i64::from(r.explicit)),
     };
+    let last = range.and_then(|(_, to)| to).map_or(last, |to| last.min(to));
     let start = start.min(last);
+    // 段の番号の文字（漸化式の列は、今までどおり n）
+    let letter = if r.explicit { r.var.as_str() } else { "n" };
     if r.args.len() > 1 {
         // 面は 1 つの段だけ（▶ は無い）
         build(row.params, &r, last)?;
         if r.args.len() == 2 {
-            crate::expand::add_note(&format!("段 n = {last}。⚙ で段を変えられます"));
+            crate::expand::add_note(&format!("段 {letter} = {last}。⚙ で段を変えられます"));
             return Ok(Shaped::Rewrite(format!("z={}_({last})(x,y)", super::written(&r.name))));
         }
         let mut s = Scene::new("関数の列");
@@ -2076,7 +2138,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     if !row.draw {
         build(row.params, &r, start + 1)?;
-        return Ok(Shaped::Scene(Scene::new(format!("関数の列（n = {start}〜{last}）"))));
+        return Ok(Shaped::Scene(Scene::new(format!("関数の列（{letter} = {start}〜{last}）"))));
     }
     stages_scene(row, &r, start, last).map(Shaped::Scene)
 }
@@ -2093,6 +2155,7 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     use timing::Resumed;
     let points = if row.coarse { 201 } else { 801 };
     let (lo, hi) = (row.view[0], row.view[1]);
+    let letter = if r.explicit { r.var.as_str() } else { "n" };
     let xs = crate::log_axes::spread(lo, hi, points - 1);
     let key = row.key("stages") + &timing::digest(&[&row.settings.text("stages"), &start, &build(row.params, r, start + 1)?.id]);
     let mut done = match timing::resume::<Stages>(&key) {
@@ -2123,11 +2186,11 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     let whole = done.ys.iter().take_while(|y| y.len() == points).count();
     let finished = whole as i64 == last - start + 1;
     if !finished {
-        timing::note_unfinished(&format!("段 n = {} まで", start + whole as i64 - 1));
+        timing::note_unfinished(&format!("段 {letter} = {} まで", start + whole as i64 - 1));
     }
     timing::save(&key, done.clone(), finished);
     let shown = start + whole as i64 - 1;
-    let mut s = Scene::new(format!("関数の列（n = {start}〜{}）", if finished { last } else { shown.max(start) }));
+    let mut s = Scene::new(format!("関数の列（{letter} = {start}〜{}）", if finished { last } else { shown.max(start) }));
     if whole == 0 {
         return Ok(s);
     }
@@ -2163,9 +2226,9 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     }
     if whole > 1 {
         let texts = (0..whole)
-            .map(|k| format!("n = {}{}", start + k as i64, if k == 0 { "（初めの段）".to_string() } else { format!("。前の段との差は {} まで", super::random::short(gaps[k - 1])) }))
+            .map(|k| format!("{letter} = {}{}", start + k as i64, if k == 0 { "（初めの段）".to_string() } else { format!("。前の段との差は {} まで", super::random::short(gaps[k - 1])) }))
             .collect();
-        s.frames = Some(Frames { name: "n".into(), times: (0..whole).map(|k| (start + k as i64) as f64).collect(), at, tracks, texts });
+        s.frames = Some(Frames { name: letter.into(), times: (0..whole).map(|k| (start + k as i64) as f64).collect(), at, tracks, texts });
         let spread = gaps.iter().all(|g| *g > 0.0) && gaps.iter().copied().fold(0.0, f64::max) > 1e3 * gaps.iter().copied().fold(f64::INFINITY, f64::min);
         s.graphs.push(MiniSeries {
             title: "前の段との差（画面の横の範囲でいちばん大きい所）".into(),
@@ -2177,7 +2240,7 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     }
     s.note(format!("ほかの行では {}_{shown}({}) のように、段の番号を付けて使えます", r.name, r.args[0]));
     if let Some(k) = gaps.iter().rposition(|g| *g > 1e-3 * height).map(|k| k + 1).filter(|k| *k < gaps.len()) {
-        s.note(format!("この画面では、n = {} から先の段はほとんど動きません（差は画面の高さの 1/1000 まで）", start + k as i64));
+        s.note(format!("この画面では、{letter} = {} から先の段はほとんど動きません（差は画面の高さの 1/1000 まで）", start + k as i64));
     }
     if done.ys[whole - 1].iter().all(|v| !v.is_finite()) {
         s.note("この段には、画面の横の範囲に実数の値がありません");
