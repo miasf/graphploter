@@ -71,6 +71,11 @@ fn absolute(m: Mass) -> Mass {
     if m.value < 0.0 { flipped(m) } else { m }
 }
 
+/// 開いた式（開けなければ None。注は残さない）
+fn quiet_expand(e: &Expr, params: &Params) -> Option<Expr> {
+    crate::expand::isolated(|| crate::expand::expand(e, params)).ok()
+}
+
 /// 数値で求めた大きさ
 fn rough(v: f64) -> Mass {
     Mass { expr: num(v), value: v, exact: false, notes: Vec::new() }
@@ -406,6 +411,16 @@ impl<'a> Meter<'_, 'a> {
     /// 開区間 1 つの上の $\int h\,dx$（$h = fg$）の両側
     #[allow(clippy::too_many_arguments)]
     fn over_span(&mut self, sets: &Sets, f: &Expr, g: &Expr, h: &Expr, span: Span, (lo, hi): (Expr, Expr), exact: bool) -> Result<Sides, String> {
+        // 段・折れ目で割った区間ごとの多項式なら、割って正確に足す
+        if exact {
+            let open = quiet_expand(h, self.x.params);
+            if let Some((p, m)) = open.and_then(|e| crate::piecewise::between(&e, "x", &lo, &hi, self.x.params)) {
+                if let (Some(a), Some(b), Some(c)) = (p.expr(), m.expr(), p.sub(m).and_then(|t| t.expr().map(|e| (e, t.value())))) {
+                    let mass = |expr: Expr, value: f64| Mass { expr, value, exact: true, notes: Vec::new() };
+                    return Ok(Sides { plus: mass(a, p.value()), minus: mass(b, m.value()), total: mass(c.0, c.1) });
+                }
+            }
+        }
         let here = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: true, hi_open: true };
         let line = |e: &Expr, r: Rel| sets.line(&cut(&here, e, r, &num(0.0), 1)).map(|c| fat(&c.irrational.spans).copied().collect::<Vec<Span>>());
         // 密度が正なら、符号は f だけで決まる（端の式を解きやすい）

@@ -57,6 +57,7 @@ pub mod linalg;
 pub(crate) mod parts;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
+pub(crate) mod slow_items;
 pub(crate) mod units;
 pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
@@ -4650,7 +4651,10 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Matrix { rows, cols, items } => {
-                let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                let items = match self.slow_items(items) {
+                    Some(v) => v?,
+                    None => items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
+                };
                 Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
             }
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
@@ -7017,6 +7021,26 @@ impl<'a> Expander<'a> {
         Ok(crate::diff::add(smooth, spike))
     }
 
+    /// 段・折れ目のある、区分ごとに多項式の関数の定積分（[`crate::piecewise`]）。ほかの形は None
+    pub(crate) fn pieced_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<crate::piecewise::Q> {
+        if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() || has_integral(body) || !hides_steps(body) {
+            return None;
+        }
+        let before = (approximate(), numeric_used());
+        let found = isolated(|| {
+            let (lo, hi, f) = (self.scalar(lo).ok()?, self.scalar(hi).ok()?, self.scalar(body).ok()?);
+            crate::piecewise::integral(&f, var, &lo, &hi, self.params).map(|v| (v, [lo, hi, f]))
+        });
+        debug_assert_eq!(before, (approximate(), numeric_used()));
+        let (v, exprs) = found?;
+        // 値になって消えたスライダーも、使ったものに数える
+        let mut names = Vec::new();
+        exprs.iter().for_each(|e| e.collect_vars(&mut names));
+        names.retain(|n| self.params.contains_key(n));
+        note_params(&names);
+        Some(v)
+    }
+
     /// 式の形だけで決まる定積分の値（[`crate::exact_zero`]）。0 のときと、丸めない展開（[`expand_exactly`]）で値が式に書けるとき
     fn known_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
         // 入れ子は、中の積分を数値にしてしまうので見ない。極限を探す点ごとの積分も、式の形では決まらない
@@ -7063,6 +7087,10 @@ impl<'a> Expander<'a> {
             return Ok(v);
         }
         if let Some(v) = self.deep_integral(var, args, body)? {
+            return Ok(v);
+        }
+        // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・|・|・場合分け）は、割って正確に足す
+        if let Some(v) = self.pieced_integral(var, lo, hi, body).and_then(crate::piecewise::Q::expr) {
             return Ok(v);
         }
         // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）
@@ -13961,6 +13989,18 @@ pub(crate) fn split_dirac(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
         }
         _ => return None,
     })
+}
+
+/// 段・折れ目のある式かもしれないか（⌊・⌋ などを書いているか、名前で呼ぶ関数・記法を使う）
+fn hides_steps(e: &Expr) -> bool {
+    match e {
+        Expr::Neg(a) => hides_steps(a),
+        Expr::Bin(_, a, b) => hides_steps(a) || hides_steps(b),
+        Expr::Call(_, args) => crate::piecewise::jumps(e) || args.iter().any(hides_steps),
+        Expr::Apply { .. } | Expr::Op { .. } => true,
+        Expr::Var(n) => crate::expand::current_defs().get(n).is_some(),
+        _ => false,
+    }
 }
 
 /// 式の中に積分（`@int`・`@intset`）があるか
