@@ -56,8 +56,5 @@ check('解の式の主張・関数の定義は別', names([raw`\dot x_i=-x_i`, r
 // 番号の文字の付いた式が無ければ、どの行も今までどおり
 check('番号つきの式が無い', names([raw`x_0=x_1`, raw`x_1'=x_2,\ x_2'=-x_1`, raw`x'=y,\ y'=-x`, raw`a_{n+1}=2a_n`]), [null, null, null, null])
 
-if (failures > 0) {
-  console.log(`${failures} 件の不一致`)
-  process.exit(1)
-}
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('番号つきの連立: すべて一致')

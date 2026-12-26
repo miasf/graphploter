@@ -959,7 +959,7 @@ impl Builder<'_> {
         };
         let mut places = Vec::new();
         for (r, j) in &slots {
-            places.push(self.place(&r.name, r.order + order, *j, &format!("{what} "))?);
+            places.push(self.place(&r.name, r.order + order, *j, &what)?);
         }
         self.open.pop();
         if matches!(&e, Expr::Var(v) if v == "#r0") {
@@ -1006,13 +1006,14 @@ impl Builder<'_> {
         let whole_piece = |b: &mut Self| -> Result<Piece, String> {
             let (e, refs) = read_expr(text, Some(letter), &Expr::Var(INDEX.into()), &b.names, b.params)?;
             let program = compile(&e, &piece_vars(refs.len()), b.params, what, &b.names)?;
-            let refs = b.columns(&refs, &index, letter, &format!("{what} "))?;
+            let refs = b.columns(&refs, &index, letter, what)?;
             Ok(Piece { out: out.to_vec(), index: index.clone(), refs, program, real: true })
         };
         let one = |b: &mut Self, j: usize| -> Result<Piece, String> {
             let (e, refs) = read_expr(text, Some(letter), &Expr::Num(index[j]), &b.names, b.params).map_err(|m| format!("{what}: {m}"))?;
             let program = compile(&e, &piece_vars(refs.len()), b.params, what, &b.names)?;
-            let refs = b.columns(&refs, &index[j..=j], letter, &format!("{what} "))?;
+            let whence = if letter == INDEX { what.to_string() } else { format!("{what}の {letter} = {} ", index[j]) };
+            let refs = b.columns(&refs, &index[j..=j], letter, &whence)?;
             Ok(Piece { out: vec![out[j]], index: vec![index[j]], refs, program, real: false })
         };
         // 1 つ目の番号で読めない式は、その誤りを言う

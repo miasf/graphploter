@@ -271,7 +271,7 @@ fn missing_things_are_said() {
     assert!(m.contains("番号 i の範囲が決まっていません"), "{m}");
     // 端の外の番号
     let m = e(&["x_(i)'=x_(i+1)-x_(i-1), i=[1,…],n", "x(0)=e_1"]);
-    assert!(m.contains("x₀ の値が決まっていません") || m.contains("x₅ の値が決まっていません"), "{m}");
+    assert!(m.contains("x₀ の値が決まっていません（x_i′ の式の i = 1 で使います"), "{m}");
     let m = e(&["x_(i)'=x_(i+1)-x_(i-1), i=[1,…],n", "x_0=0", "x(0)=e_1"]);
     assert!(m.contains("x₅ の値が決まっていません"), "{m}");
     // 初めの値が足りない・2 通り・番号の外
