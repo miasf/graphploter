@@ -1,6 +1,6 @@
 //! 4 次元以上の不等式の「範囲で重ねる」影 $\{p\mid\exists h\in[h_0,h_1]\ (p,h)\in X\}$（文書 44 の CN9・CN10 の残り）。
 //!
-//! $X=\{G_1\le0,\dots,G_m\le0\}$ の影は $\min_h\max_iG_i(p,h)\le0$ の立体。重ねる文字を 1 つずつ [`crate::sweep::minimum`] で消し、
+//! $X=\{G_1\le0,\dots,G_m\le0\}$ の影は $\min_h\max_iG_i(p,h)\le0$ の立体。重ねる文字を 1 つずつ [`crate::sweep::sharp_minimum`] で消し、
 //! 残った式を、範囲も回転も無い空間の不等式として今までの道で描く（回転は、消す前に式に入れてある）。
 //!
 //! - 重ねる文字を使わない不等式は $h$ を動かしても同じなので、そのまま残す
@@ -54,7 +54,7 @@ pub(crate) fn of(rels: &[Relation], params: &Params, space: &Space) -> Result<Op
         if !(lo.is_finite() && hi.is_finite() && lo <= hi) {
             return Err(format!("{} を重ねる範囲は、小さいほうから大きいほうへ、有限の数で書いてください", crate::expand::screen_name(n)));
         }
-        let m = crate::sweep::minimum(&g, n, (*lo, *hi), space.samples, &consts);
+        let m = crate::sweep::sharp_minimum(&g, n, (*lo, *hi), space.samples, &consts);
         g = m.expr;
         if !m.exact {
             rough.push(crate::expand::screen_name(n).to_string());

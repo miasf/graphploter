@@ -850,6 +850,10 @@ fn point_of<'a>(row: &Row, text: &'a str) -> Option<(&'a str, usize)> {
         return None;
     }
     let parsed = crate::parser::parse_set(set, &crate::expand::names()).ok()?;
+    // 書いた直積だけ。名前の集合 x∈C・条件で書いた曲線 P∈{(x,y) ∣ …}（円の上の点を選ぶ行）は、今までの道
+    if !matches!(parsed, SetE::Product(_)) {
+        return None;
+    }
     crate::logic::arity(&parsed, &crate::expand::set_def).ok().filter(|k| *k >= 2).map(|k| (set, k))
 }
 

@@ -25,13 +25,24 @@ pub(crate) struct Extremum {
 
 /// $\min_{a \in [a_0, a_1]} e$ の式（`range` は $a_0 \le a_1$ の有限の区間。`n` は近似のときの等分の数）
 pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
+    least(e, var, range, n, params, false)
+}
+
+/// [`minimum`] で近似になる式のうち、絶対値・max・min の折れ目があるもの（$\lvert x\rvert+\lvert a\rvert-1$）も正確に（[`piecewise`]）。
+/// 式は長くなるので、集合の中の ∃・∀（画素ごとに描く式になる）は、今までどおり [`minimum`]
+pub(crate) fn sharp_minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
+    let m = least(e, var, range, n, params, false);
+    if m.exact { m } else { least(e, var, range, n, params, true) }
+}
+
+fn least(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params, sharp: bool) -> Extremum {
     if !e.uses_var(var) {
         return Extremum { expr: e.clone(), exact: true };
     }
     // min は min どうしに分けられる（∃ の中身の「または」）
     if let Expr::Call(Func::Min, args) = e {
         if let [x, y] = args.as_slice() {
-            let (x, y) = (minimum(x, var, range, n, params), minimum(y, var, range, n, params));
+            let (x, y) = (least(x, var, range, n, params, sharp), least(y, var, range, n, params, sharp));
             return Extremum { expr: min2(x.expr, y.expr), exact: x.exact && y.exact };
         }
     }
@@ -42,7 +53,7 @@ pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: 
         let (with, free): (Vec<&Expr>, Vec<&Expr>) = leaves.into_iter().partition(|x| x.uses_var(var));
         if !free.is_empty() {
             let inner = with.into_iter().cloned().reduce(max2).unwrap_or(Expr::Num(f64::NEG_INFINITY));
-            let m = minimum(&inner, var, range, n, params);
+            let m = least(&inner, var, range, n, params, sharp);
             let outer = free.into_iter().cloned().reduce(max2).unwrap_or(Expr::Num(f64::NEG_INFINITY));
             return Extremum { expr: max2(outer, m.expr), exact: m.exact };
         }
@@ -50,15 +61,22 @@ pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: 
     if let Some(expr) = polynomial(e, var, range, params) {
         return Extremum { expr, exact: true };
     }
-    if let Some(expr) = piecewise(e, var, range, params) {
+    if let Some(expr) = if sharp { piecewise(e, var, range, params) } else { None } {
         return Extremum { expr, exact: true };
     }
     Extremum { expr: sampled(e, var, range, n, false), exact: false }
 }
 
 /// $\max_{a \in [a_0, a_1]} e = -\min_a (-e)$（[`minimum`]）
+#[cfg(test)]
 pub(crate) fn maximum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
     let m = minimum(&negate(e), var, range, n, params);
+    Extremum { expr: negate(&m.expr), exact: m.exact }
+}
+
+/// [`sharp_minimum`] の最大
+pub(crate) fn sharp_maximum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
+    let m = sharp_minimum(&negate(e), var, range, n, params);
     Extremum { expr: negate(&m.expr), exact: m.exact }
 }
 
@@ -248,16 +266,21 @@ fn piecewise(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Opti
     };
     let none = |x: &Expr| constant(x, params) == Some(0.0);
     let mut stops = vec![Expr::Num(lo), Expr::Num(hi)];
+    let mut seen: Vec<Expr> = Vec::new();
+    // 点の数はスライダーの値で変えない（画素ごとに描く式の形が変わると、動かすたびに組み立て直しになる）。
+    // 値の無い点（0 で割る・判別式が負）は、[`clamp`] と同じく大きい端に
     let mut stop = |t: Expr| {
-        let t = match constant(&t, params) {
-            Some(v) => Expr::Num(v.clamp(lo, hi)),
-            // 座標の入らない、値の無い点（0 で割る・判別式が負）は、点が無いということ
-            None if Program::compile_with(&t, &[], params).is_ok() => return,
-            None => clamp(t, lo, hi),
-        };
-        if !stops.contains(&t) {
-            stops.push(t);
+        if seen.contains(&t) {
+            return;
         }
+        let mut names = Vec::new();
+        t.collect_vars(&mut names);
+        stops.push(match constant(&t, params) {
+            Some(v) if names.is_empty() => Expr::Num(v.clamp(lo, hi)),
+            None if names.is_empty() => Expr::Num(hi),
+            _ => clamp(t.clone(), lo, hi),
+        });
+        seen.push(t);
     };
     for p in &ps {
         let (curv, slope, _) = parts(p)?;
@@ -663,8 +686,8 @@ mod tests {
         ] {
             let e = parse(src);
             for (lo, hi) in [(-0.7, 1.3), (-2.0, -0.45), (0.1, 3.0)] {
-                let low = minimum(&e, "a", (lo, hi), 4, &Params::new());
-                let high = maximum(&e, "a", (lo, hi), 4, &Params::new());
+                let low = sharp_minimum(&e, "a", (lo, hi), 4, &Params::new());
+                let high = sharp_maximum(&e, "a", (lo, hi), 4, &Params::new());
                 assert!(low.exact && high.exact, "{src}");
                 for p in [[0.3, -0.7, 0.2], [0.0, 0.0, 0.0], [-1.5, 0.4, 2.0], [0.0, 1.0, -1.0], [2.0, -3.0, 0.5]] {
                     let (mn, mx) = brute(|a| f(p[0], p[1], p[2], a), lo, hi);
@@ -675,7 +698,7 @@ mod tests {
             }
         }
         // 虚数の入る絶対値は ± に分けない
-        assert!(!minimum(&parse("abs(x+i*a)-1"), "a", (-1.0, 1.0), 4, &Params::new()).exact);
+        assert!(!sharp_minimum(&parse("abs(x+i*a)-1"), "a", (-1.0, 1.0), 4, &Params::new()).exact);
     }
 
     #[test]

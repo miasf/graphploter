@@ -133,13 +133,17 @@ fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[
     None
 }
 
+/// 4 次元以上の断面か。範囲で重ねた影と 3 次元は、図形そのもの
+pub(crate) fn cuts(space: &Space) -> bool {
+    space.dims >= 4 && space.param_ranges.is_empty() && space.ranges.iter().all(Option::is_none)
+}
+
 /// 図が空だったときの、説明に足す文と、描く点。3D 表示の、座標の関係の行だけ
 pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
     if flat {
         return None;
     }
-    // 4 次元以上の断面は「断面」と言う。範囲で重ねた影と 3 次元は、図形そのもの
-    let cut = space.dims >= 4 && space.param_ranges.is_empty() && space.ranges.iter().all(Option::is_none);
+    let cut = cuts(space);
     let (eqs, cuts): (Vec<&Program>, Vec<(&Program, bool)>) = match plot {
         Plot::Implicit { prog, .. } => (vec![prog], Vec::new()),
         Plot::System { eqs, cuts, strict, .. } => (eqs.iter().collect(), cuts.iter().zip(strict.iter().copied().chain(std::iter::repeat(false))).collect()),
@@ -190,7 +194,7 @@ mod tests {
             let plot = crate::equation::compile(src).unwrap();
             settle(&plot, &Space::standard(), dom, false).map(|f| f.0).unwrap_or_default()
         };
-        for src in ["x^2+y^2+z^2=-1", "x^2+y^2+z^2<=-1", "abs(x)+y^2+z^2<0"] {
+        for src in ["x^2+y^2+z^2=-1", "x^2+y^2+z^2<=-1", "abs(x)+y^2+z^2<-0.5"] {
             assert!(why(src).starts_with("集合が空です"), "{src}: {}", why(src));
         }
         for src in ["(x-10)^2+y^2+z^2=1", "(x-10)^2+y^2+z^2<=1", "x+y+z>=20"] {

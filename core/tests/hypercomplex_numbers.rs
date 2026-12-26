@@ -36,7 +36,7 @@ fn dual_numbers() {
         // 文字の係数
         (&format!("(a+b {e} )(c+d {e} )=ac+(ad+bc) {e}"), &format!("(a+b {e} )(c+d {e} )=ac+bd {e}")),
         (&format!("e^(a+b {e} )=e^(a)+be^(a) {e}"), &format!("e^(a+b {e} )=e^(a)+e^(b) {e}")),
-        (&format!("sin(a+b {e} )=sin a+b cos a {e}"), &format!("sin(a+b {e} )=sin a-b cos a {e}")),
+        (&format!("sin(a+b {e} )=sin a+b cos (a) {e}"), &format!("sin(a+b {e} )=sin a-b cos (a) {e}")),
     ]);
     // f(a + bε) = f(a) + f′(a) b ε
     for f in ["f(x)=x^(3)", "f(x)=sin(x^(2))", "f(x)=((1)/(1+x^(2)))"] {
@@ -128,5 +128,7 @@ fn letters_of_other_rows_do_not_change() {
     // 環を書き忘れた行には、書き方を案内する（値は出さない）
     let k = kind(&[&dual], "(1+ {varepsilon} )^(3)");
     assert!(k.starts_with("誤り") && k.contains("in（"), "{k}");
-    assert!(!kind(&[], "ij=k").contains("（真）"));
+    // 決まりの行が無い ij = k は、四元数の単位と読む（注は `named_values.rs`）
+    assert!(kind(&[], "ij=k").contains("（真）"));
+    assert!(!kind(&[], "ij=-k").contains("（真）"));
 }

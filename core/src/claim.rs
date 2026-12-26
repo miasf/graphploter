@@ -1188,6 +1188,11 @@ pub(crate) fn out_of_scale(l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -
     if most == 0.0 || (1e-9..1e25).contains(&most) || !most.is_normal() {
         return None;
     }
+    // 大きいほうは、どこでも大きいときだけ。遠くだけで大きい式（(x²+y²−1)^64・|z₈| = 2）に掛けると、曲線のある所の値が消える
+    let least = on_cancel_grid(&diff, vars, consts)?.iter().filter(|v| finite_c(v) && v.norm() > 0.0).map(|v| v.norm()).fold(f64::INFINITY, f64::min);
+    if most > 1.0 && least < 1e12 {
+        return None;
+    }
     // 小さいほうは、丸めの誤差がその大きさに残っただけ（sin²x + cos²x − 1）かもしれない。高い精度の値と合うときだけ
     if most < 1e-9 && !same_when_precise(l, r, &diff, vars, consts, most) {
         return None;

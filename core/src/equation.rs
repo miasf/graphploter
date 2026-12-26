@@ -5205,7 +5205,7 @@ fn quantified_region(regions: Vec<(Expr, bool)>, q: &Quantifier, ps: &Params, sp
     let n = space.samples;
     let strict = regions.iter().all(|r| r.1);
     let g = regions.into_iter().map(|r| r.0).reduce(|a, b| Expr::Call(crate::functions::Func::Min, vec![a, b])).unwrap_or(Expr::Num(0.0));
-    let g = if q.exists { crate::sweep::minimum(&g, var, (lo, hi), n, ps) } else { crate::sweep::maximum(&g, var, (lo, hi), n, ps) };
+    let g = if q.exists { crate::sweep::sharp_minimum(&g, var, (lo, hi), n, ps) } else { crate::sweep::sharp_maximum(&g, var, (lo, hi), n, ps) };
     if !g.exact {
         crate::expand::add_note(&format!("{sym} は {var} の範囲を {n} 等分した点と、その間の放物線での近似"));
     }

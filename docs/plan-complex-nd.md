@@ -20,7 +20,7 @@
 | CN6 変数の属する所の宣言 $(z,w)\in\mathbb C^2$・$(x,y,z,w)\in\mathbb R^4$・$(z,t)\in\mathbb C\times\mathbb R$ を、行のまとまりごとに | 済み（2026-12-26、`core/src/declare.rs`・`web/src/lib/declarations.ts`。中身と残りは 3 章の「作ったもの」） | CN4・CN5 |
 | CN7 枝を続けて追う（1 周で符号が変わる $\sqrt z$、分岐点を通る経路を断る） | できた（2026-12-26、`core/src/branch/carry.rs`・`web/src/lib/complexBranch.ts`・`BranchCard.svelte`。4a 章） | CN4 |
 | CN8 逆像（出力の点を押すと、そこへ行く入力の点の全部） | できた（2026-12-26、`core/src/views/complex_row/roots.rs`・`web/src/lib/PreimageCard.svelte`。4a 章） | CN4 |
-| CN9 隠れた座標の候補（影の 1 点を押すと、その上にある点の一覧）、斜めの切り口 | できた（2026-12-26、`web/src/lib/shadowSection.ts`・`ShadowCard.svelte`）。媒介変数 3 つ以上の図形の断面は枠だけ | CN5 |
+| CN9 隠れた座標の候補（影の 1 点を押すと、その上にある点の一覧）、斜めの切り口 | できた（2026-12-26、`web/src/lib/shadowSection.ts`・`ShadowCard.svelte`）。媒介変数 3 つの図形の断面の面は、本体の図でできた（`core/src/apparent/sheet.rs`）。札の中の小さな図は枠だけ | CN5 |
 | CN10 影と断面を左右に並べる、同じ間隔の断面の小図、2 つの座標平面の同時の回転 | できた（2026-12-26、CN9 と同じ札）。同時の回転は札の［回す］: 面 2 つと速さの比、▶ とつまみ（`web/src/lib/rotationPlay.ts`） | CN6・CN9 |
 | CN11 多変数関数の行: 型ごとの最初の図と、領域・グラフ・像・逆像の切り替え（4 章） | できた（2026-12-26、`web/src/lib/multiRow.ts`・`MultiStrip.svelte`）。1 点での値・ノルム・ヤコビ行列（数と式）と、曲線の成分ごとのグラフも（`multiPoint.ts`・`MultiCard.svelte`） | |
 | CN12 5 次元以上の見方: 隠れた座標を選んでつぶす影、影の点の上の組、2 つの座標を動かした断面の表、2 座標ずつの図 | できた（2026-12-26、CN9 と同じ札。`web/src/lib/hiddenSets.ts`・`PairPane.svelte`）。等式の影で 2 つ以上つぶすときは標本（段の数を図の下に書く）。媒介変数 3 つ以上の図形の断面の表と、等式の 2 座標ずつの図の上で点を選ぶことはまだ | CN9・CN10 |
@@ -70,7 +70,7 @@
 - **まとまり**（`web/src/lib/declarations.ts`）: メモの行から次のメモの前まで。行ごとに使う宣言の行を選び、定義の行と一緒に渡す。行は使った宣言を覚え（保存する）、消えたらほかのまとまりへ移さない
 - **計画と違うところ**: $z\in\mathbb C$ だけの宣言の図は、空間では柱にせず xy 平面の上に置く。$t\in\mathbb R$・$x\in\mathbb R$ だけの行の見え方は変えない（ほかの行の文字の種類には使う）。
   同じまとまりに $(z,w)\in\mathbb C^2$ と $(z,t)\in\mathbb C\times\mathbb R$ があるとき、z だけの行はどちらの空間の図か決まらないので誤りにする
-- **残り**: 複素の等式（2 次元の図形）の影は描けない（連立の「範囲で重ねる」が前から無い。断面だけ）。軸の名前は x, y, z, w のまま（Re z などは説明に書く）。
+- **残り**: 複素の等式（2 次元の図形）の影は描けない（等式の連立の「範囲で重ねる」が無い。断面だけ。不等式だけの連立の影は 2026-12-26 にできた。`core/src/shadow.rs`）。軸の名前は x, y, z, w のまま（Re z などは説明に書く）。
   $\in$・$\ne$・$\lor$・$\Rightarrow$ のある行、行の後ろに書いた宣言 $\lvert z\rvert=1,\ z\in\mathbb C$ は、宣言の読みにしていない
 
 ## 4. CN11 の作り（多変数関数）

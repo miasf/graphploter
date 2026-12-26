@@ -3987,9 +3987,10 @@ fn plot_body(
     let mut holes_target = std::mem::take(&mut built.holes_target);
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
-    // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
+    // 面も線も描けなかったとき: 空か、1 点か、見つからないだけか。3 次元の行は、何も描いていないときだけ（空間の全体の恒等式は、塗らないと書いてある）
+    let bare = inner.positions.is_empty() && extra.is_empty() && outline.0.is_empty() && !built.kind.contains("恒等式");
     let mut section_note = String::new();
-    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 {
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare) {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
@@ -10670,6 +10671,11 @@ fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &C
 
 /// 両辺の差が、定義される所のどこでも同じ 0 でない数と示せる等式なら、答えの文。数値で差が揃っている式だけを、式の計算で確かめる
 fn never_equal(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, dims: usize) -> Option<String> {
+    // 隠れた座標を使う式は、今の断面で成り立つ点が無いだけ（zw = 1 の w = 0 の断面）
+    let hidden = |k: usize| !ctx.space.axes.contains(&k);
+    if (0..ctx.space.dims).filter(|k| hidden(*k)).any(|k| sides.iter().any(|e| e.uses_var(&equation::coord_name(k)))) {
+        return None;
+    }
     let (dom, n) = (ctx.dom, 5);
     let at = |a: usize, k: usize| if a < dims { dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + [0.37, 0.61, 0.29][a]) / n as f64 } else { 0.0 };
     let pts: Vec<[f64; 3]> = (0..n * n * if dims > 2 { n } else { 1 }).map(|k| [at(0, k % n), at(1, k / n % n), at(2, k / (n * n))]).collect();
