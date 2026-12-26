@@ -4,7 +4,6 @@
 // 切る向き n を変えると、h は n の向きの座標 n·p になる（計算エンジンから見ると、回転が増えただけ）。
 // 点の座標で決まる図形（媒介変数）の断面は、影のメッシュの隠れた座標の値から切り出す。等式・不等式の断面は、計算エンジンに頼む
 
-import type { Op } from './fiber.ts'
 import { sampling } from './hiddenSets.ts'
 import { givensAngles, rotationMatrix } from './flatTilt.ts'
 import { coordName, prettyName } from './params.ts'
@@ -49,28 +48,6 @@ export function coordStates(v: {
     if (v.placed || v.ranged.includes(k)) return { name, state: 'shadow', text: '影' }
     return { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
   })
-}
-
-/** 等式・不等式の行を「左辺 − 右辺」と関係に分ける。1 本でなければ null */
-export function relationOf(source: string): { left: string; right: string; op: Op } | null {
-  let depth = 0
-  const cuts: number[] = []
-  for (let i = 0; i < source.length; i++) {
-    if ('([{⦃'.includes(source[i])) depth++
-    else if (')]}⦄'.includes(source[i])) depth--
-    else if (depth === 0) {
-      if (',;∧∨¬⇒⇐⇔∣≠∈'.includes(source[i])) return null
-      if ('=<>≤≥'.includes(source[i])) cuts.push(i)
-    }
-  }
-  if (cuts.length === 2 && cuts[1] === cuts[0] + 1 && source[cuts[1]] === '=' && '<>'.includes(source[cuts[0]])) cuts.pop()
-  if (cuts.length !== 1) return null
-  const at = cuts[0]
-  const op = source[at]
-  const right = source.slice(at + 1).replace(/^=/, '').trim()
-  const left = source.slice(0, at).trim()
-  const closed = source[at + 1] === '='
-  return left && right ? { left, right, op: op === '<' && closed ? '≤' : op === '>' && closed ? '≥' : (op as Op) } : null
 }
 
 const length = (n: Row) => Math.hypot(...n)
@@ -160,6 +137,11 @@ export function shapeOf(mesh: MeshData): Shape {
   const valued = mesh.valueRange !== null && mesh.complexValues.length === mesh.positions.length
   const hidden = valued ? Float32Array.from({ length: n }, (_, k) => mesh.complexValues[3 * k]) : null
   return { points, triangles: mesh.curve ? new Uint32Array() : mesh.indices, curve: mesh.curve, hidden, range: valued ? [mesh.valueRange![0], mesh.valueRange![1]] : null }
+}
+
+/** 図形にある頂点の番号。面なら、三角形の使う頂点だけ（連立の面は、切り落とした所の頂点も持っている） */
+export function cornersOf(s: Shape): Iterable<number> {
+  return s.triangles.length > 0 ? s.triangles : Array(s.points.length / 3).keys()
 }
 
 const at = (s: Shape, k: number): P3 => [s.points[3 * k], s.points[3 * k + 1], s.points[3 * k + 2]]

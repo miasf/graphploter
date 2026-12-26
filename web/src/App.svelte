@@ -159,7 +159,8 @@
   import ShadowCard from './lib/ShadowCard.svelte'
   import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
-  import { relationOf } from './lib/shadowSection'
+  import { conditionsOf, type Condition } from './lib/shadowConditions'
+  import { savedShadow, type ShadowState } from './lib/shadowState'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
@@ -1868,6 +1869,7 @@
       complexRow: it.complexRow,
       // 自動で決めた等値面の値も書く（表示範囲を変えてから保存しても、同じ面が開く）
       multiRow: it.multiRow && { ...it.multiRow, c: multiLevelCache.get(it.id)?.levels.map((l, k) => it.multiRow!.c[k] ?? l.c) ?? it.multiRow.c },
+      shadow: it.shadow,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -2118,6 +2120,7 @@
       const it = items[k]
       if (si.integralAutoHidden === true && it && !it.visible && sources.includes(it)) hiddenForIntegral.add(it.id)
     })
+    shadowId = items.find((it) => it.shadow?.open)?.id ?? null
     // 数の欄の式を計算し直す（パラメータの行がまだ計算されていなければ誤りのまま待ち、計算されたら paramsChanged から値になる）
     updateFieldExprs()
   }
@@ -2153,6 +2156,7 @@
       complexZ: si.complexZ === true ? true : undefined,
       complexRow: savedComplexRow(si.complexRow),
       multiRow: savedMultiRow(si.multiRow),
+      shadow: savedShadow(si.shadow),
       declared: restoredBound(si.declared),
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
@@ -5663,7 +5667,7 @@
   function duplicateItem(item: PlotItem) {
     // 積分の図は写さない（図のために隠した印・進み具合も要らない）
     const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, mapCoordRow: _row, inlineRegionsShown: _inline, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
-    const copy = newItem(saved.latex, { ...structuredClone(saved), mapCoord: mapOf(item)?.id })
+    const copy = newItem(saved.latex, { ...structuredClone(saved), shadow: savedShadow({ ...saved.shadow, open: undefined }), mapCoord: mapOf(item)?.id })
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
     // 数の欄の式（文書 20 の PF2）も写すので、写した行の結果を作る
@@ -6081,6 +6085,7 @@
     for (const j of inlineRegionsShown ?? []) showRegion(inlineKey(id, j))
     if (last.integral) showIntegral(restored)
     if (integralAutoHidden && last.integral) hiddenForIntegral.add(id)
+    if (restored.shadow?.open) openShadow(restored)
     if (restored.note === undefined) schedule(restored, 0)
     for (const it of items) if (it.mapCoord === id) schedule(it, 0)
     await tick()
@@ -11788,7 +11793,7 @@
       onOpen: () => {
         if (multiCardId === item.id) return closeMultiCard()
         multiCardId = item.id
-        shadowId = null
+        openShadow(null)
         markMulti(item, s)
       },
     }
@@ -11907,6 +11912,13 @@
   let shadowMoving = false
   /** 並べ見を開いている行 */
   let shadowId = $state<number | null>(null)
+  /** 札を開く行（null なら閉じる）。開いた札は、行と一緒に保存する */
+  function openShadow(item: PlotItem | null) {
+    for (const it of items) if (it.shadow?.open && it !== item) keepShadow(it, { ...it.shadow, open: undefined })
+    if (item) item.shadow = { ...item.shadow, open: true }
+    shadowId = item?.id ?? null
+  }
+  const keepShadow = (item: PlotItem, state: ShadowState) => (item.shadow = savedShadow(state))
   /** その行の描く依頼が新しくなった回数（poiBase は状態でないので） */
   let shadowRev = $state(0)
   const shadowView = $derived.by(() => {
@@ -11917,10 +11929,13 @@
     const base = poiBase.get(item.id)
     return as && base && base.space.dims === space.dims ? { item, base, placed: as === 'placed' } : null
   })
-  /** 等式・不等式の「左辺 − 右辺」の値（不等式は、成り立つ所が負）。1 本の関係でなければ null */
+  /** 等式・不等式の、条件ごとの「左辺 − 右辺」の値（不等式は、成り立つ所が負）。読めない条件が 1 つでもあれば null */
   function shadowRelation(item: PlotItem, base: PlotRequest) {
-    const r = relationOf(base.source)
-    if (!r) return null
+    const parts = conditionsOf(base.source)?.map((c) => shadowCondition(item, base, c))
+    if (!parts || !parts.every((c) => c !== null)) return null
+    return { ready: parts.every((c) => c.ready), parts }
+  }
+  function shadowCondition(item: PlotItem, base: PlotRequest, r: Condition) {
     const flip = r.op === '>' || r.op === '≥'
     // (z, w, v) ∈ ℂ³ の宣言を使う行: 式はその文字の関数にして、実部と虚部を渡す（宣言の文は、文字の意味が重なるので外す）
     const letters = complexLetters(currentDefinitions(item), base.space.dims)
@@ -11951,10 +11966,6 @@
       /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係 */
       op: r.op === '=' ? ('=' as const) : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
       ready: trial !== null,
-      value: (p: readonly number[]) => {
-        const got = evalValue(`${name}\\left(${p.map(num).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
-        return got && 'value' in got ? got.value : NaN
-      },
       // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
       plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {
         const q = [...'QHKJUVW'].find((c) => c !== name && c !== inner && !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
@@ -13237,7 +13248,7 @@
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
             shadowOpen={shadowId === item.id}
-            onShadow={() => { if (multiCardId !== null) closeMultiCard(); shadowId = shadowId === item.id ? null : item.id }}
+            onShadow={() => { if (multiCardId !== null) closeMultiCard(); openShadow(shadowId === item.id ? null : item) }}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
             complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}
@@ -13578,7 +13589,9 @@
             shadowMoving = on
             refine()
           }}
-          onClose={() => (shadowId = null)}
+          state={sItem.shadow}
+          onState={(s) => keepShadow(sItem, { ...s, open: true })}
+          onClose={() => openShadow(null)}
         />
       {/key}
     {:else if multiCard && !viewerError}

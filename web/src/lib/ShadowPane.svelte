@@ -26,6 +26,10 @@
     hollow?: boolean
     /** 下に出す文（計算中・空など） */
     note?: string
+    /** 図が題の値のものでないときの、左上の文 */
+    was?: string
+    /** 新しい図を計算している間の、前の図（薄く描く） */
+    stale?: boolean
     onTurn: (yaw: number, pitch: number) => void
     /** 影の点を押した。project は点 → この図の [横, 縦, 奥行き]、sight は視線の上の、その奥行きの点 */
     onPick?: (hits: Hit[], project: Project, sight: (depth: number) => P3) => void
@@ -34,7 +38,7 @@
     /** 断面の点を押した（断面に当たらなければ null） */
     onPickSection?: (point: P3 | null, project: Project) => void
   }
-  let { width, height, center, half, shadow, section, mark, hollow = false, filled = false, names, yaw, pitch, label, note = '', onTurn, onPick, onPickSection }: Props = $props()
+  let { width, height, center, half, shadow, section, mark, hollow = false, filled = false, names, yaw, pitch, label, note = '', was = '', stale = false, onTurn, onPick, onPickSection }: Props = $props()
   let canvas: HTMLCanvasElement
   const dpr = typeof devicePixelRatio === 'number' ? Math.min(2, devicePixelRatio) : 1
 
@@ -60,6 +64,14 @@
     return Array.from({ length: 33 }, (_, k) => (colormapColor(k / 32, 'viridis', tint, tint), `#${tint.getHexString()}`)).concat(String(hi - lo || 1), String(lo))
   }
 
+  // すぐ届く図では薄くしない（値を動かすたびに、ちらつくので）
+  let faded = $state(false)
+  $effect(() => {
+    if (!stale) return void (faded = false)
+    const timer = setTimeout(() => (faded = true), 150)
+    return () => clearTimeout(timer)
+  })
+
   $effect(() => {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -79,8 +91,8 @@
     ends.forEach((e, d) => line([center.map((c, k) => c - (k === d ? half * 1.25 : 0)) as unknown as P3, e], style.color, 1))
     ctx.globalAlpha = 1
     // 影の中の断面が見えるように、断面の上に影を薄く重ねる
-    if (section?.shape) paint(ctx, section.shape, 1, null, SECTION)
-    if (shadow) paint(ctx, shadow, section?.shape ? 0.45 : section ? 0.55 : 0.85, colors(shadow), '#5d7fa8')
+    if (section?.shape) paint(ctx, section.shape, faded ? 0.3 : 1, null, SECTION)
+    if (shadow) paint(ctx, shadow, faded ? 0.25 : section?.shape ? 0.45 : section ? 0.55 : 0.85, colors(shadow), '#5d7fa8')
     ctx.lineCap = 'round'
     for (const [a, b] of section?.segments ?? []) line([a, b], SECTION, 2.4)
     ctx.fillStyle = SECTION
@@ -108,6 +120,13 @@
       ctx.strokeText(names[d], Math.min(width - 8, Math.max(8, q[0])), Math.min(height - 4, Math.max(11, q[1] + 4)))
       ctx.fillText(names[d], Math.min(width - 8, Math.max(8, q[0])), Math.min(height - 4, Math.max(11, q[1] + 4)))
     })
+    if (was && (faded || !stale)) {
+      ctx.font = '12px system-ui'
+      ctx.textAlign = 'left'
+      ctx.strokeText(was, 6, 15, width - 12)
+      ctx.fillText(was, 6, 15, width - 12)
+      ctx.textAlign = 'center'
+    }
     if (note) {
       ctx.font = '12px system-ui'
       ctx.strokeText(note, width / 2, height - 8)
@@ -260,7 +279,7 @@
   style:height="{height}px"
   tabindex="0"
   aria-label="{label}（ドラッグか矢印キーで回す{picks ? '。Enter で真ん中の点、Shift ＋ 矢印で点を選ぶ' : ''}）"
-  {...{ 'aria-description': note || undefined }}
+  {...{ 'aria-description': note || undefined, 'data-was': was || undefined }}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}

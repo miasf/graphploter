@@ -189,7 +189,9 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     await page.reload()
     await page.waitForSelector('.shadow-open', { state: 'attached', timeout: 30000 })
     await calm(page)
-    await press(page, '.shadow-open', '', 3000)
+    // 開いていた札は、読み込み直しても開く
+    await page.waitForSelector('.shadow-card', { timeout: 30000 })
+    await page.waitForTimeout(3000)
     await press(page, '.shadow-card button', '回す')
     check('回す: 開き直しても、面・比・角が同じ', [await twins(page), await angles(page)], [['xw', 'yz', '-2'], [a, b]])
     await choose(page, '1 つ目の面', 'yz')
