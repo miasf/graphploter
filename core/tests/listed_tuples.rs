@@ -76,6 +76,23 @@ fn dots_in_a_tuple_continue_the_written_rule() {
     ]);
 }
 
+/// 要素を並べた集合。番号ごとに 1 行ずつ決めた点でも、族でも
+#[test]
+fn dots_in_a_set_list_its_elements() {
+    for defs in ["q_1=(0,0) ; q_2=(1,0) ; q_3=(1,1)", "m=3 ; q_(j)=(sign(j-1),sign(j-1)*(j-2)),1<=j<=m"] {
+        for row in ["⦃q_1,…,q_(3)⦄", "⦃q_1,q_2,…,q_(3)⦄"] {
+            let (c, row) = ctx(&format!("{defs} ; {row}"));
+            for (p, want) in [("(0,0)", "真"), ("(1,1)", "真"), ("(1,2)", "偽"), ("(0,1)", "偽")] {
+                let kind = c.read(&format!("{p}∈{row}"));
+                assert!(kind.as_ref().is_ok_and(|k| k.contains(want)), "{defs} ; {p}∈{row}: {kind:?}");
+            }
+            assert!(c.read(&row).is_ok(), "{defs} ; {row}");
+        }
+    }
+    values(&[("m=6 ; f(t)=t^2 ; {count} (⦃f(1),f(2),…,f(m)⦄)+0", 6.0)]);
+    refused(&[("⦃1,1,2,…,8⦄", "規則が 1 つに決まりません")]);
+}
+
 /// 規則が 1 つに決まらない・終わりの項に届かない並びは、わけを言う
 #[test]
 fn dots_without_one_rule_are_refused_with_the_reason() {

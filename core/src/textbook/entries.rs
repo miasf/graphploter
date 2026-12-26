@@ -199,7 +199,7 @@ fn indexed_head(s: &Scan) -> Option<(String, Vec<String>, usize)> {
 }
 
 /// 条件 `1<=i<=n` の、文字と両端
-fn condition(text: &str) -> Option<(String, Range)> {
+pub(super) fn condition(text: &str) -> Option<(String, Range)> {
     let s = Scan::new(text)?;
     let rels: Vec<usize> = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_)))).collect();
     let [a, b] = rels.as_slice() else { return None };

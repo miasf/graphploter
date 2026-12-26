@@ -5137,7 +5137,9 @@ impl<'a> Expander<'a> {
     fn cases(&mut self, cases: &[Expr]) -> Result<Expr, String> {
         use crate::functions::Func;
         let mut out = Vec::new();
-        let mut choose_branch = self.term_evaluation.is_some();
+        // 値が点（組）の場合分けも、条件が数で決まるなら、選ばれた場合だけを使う（成分ごとに読めるように）
+        let points = cases.iter().any(|c| matches!(c, Expr::Op { args, .. } if matches!(args.first(), Some(Expr::Tuple(_)))));
+        let mut choose_branch = self.term_evaluation.is_some() || points;
         for (k, case) in cases.iter().enumerate() {
             let Expr::Op { args, .. } = case else { return Err("内部エラー: 場合分けの形".into()) };
             // 論理式の条件（≠・∈・∨ など。#334）は選言標準形にし、「かつ」のかたまりごとに同じ値の場合を並べる（初めに合う場合を使う）

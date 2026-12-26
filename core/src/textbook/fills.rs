@@ -68,6 +68,22 @@ fn base(v: &str) -> &str {
     v.trim_end_matches(|c: char| c.is_ascii_digit())
 }
 
+/// 番号ごとに 1 行ずつ決めた名前 p_1=…, p_2=… の項 `p_(2)` を、その名前 `p_2` に
+fn single(item: &str, sheet: &Sheet) -> String {
+    let Some(s) = Scan::new(item) else { return item.into() };
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Var(v)), Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) else { continue };
+        if n.fract() == 0.0 && (0.0..1e6).contains(n) && defined(&format!("{v}{n}"), sheet) {
+            out += &s.chars(at, s.start(k));
+            out += &format!("{}_{n}", crate::views::written(v));
+            at = s.end(k + 4);
+        }
+    }
+    out + &s.chars(at, s.len())
+}
+
 /// 番号が 2 つの名前か（`a_(ij)=…`・行列 `A=⟦…⟧` の a・A）
 fn paired(name: &str, sheet: &Sheet) -> bool {
     let line = |l: &String| {
@@ -405,7 +421,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let items = split(inside, |c| c == ',');
         let Some(parts) = filled(&items, line, &bound, sheet, &mut used)? else { continue };
         notes.push(if set { format!("{{{}}} は、要素を {} 個並べたものと読みました", items.join(", "), parts.len()) } else { format!("({}) は、成分が {} 個の並びと読みました", items.join(", "), parts.len()) });
-        let text = parts.join(",");
+        let text = parts.iter().map(|p| single(p, sheet)).collect::<Vec<_>>().join(",");
         now.replace_range(start..end, &text);
         hit = true;
     }

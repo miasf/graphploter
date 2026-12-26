@@ -30,7 +30,7 @@ const DEEP: usize = 8;
 const WAIT: &str = "族の番号を計算中";
 
 /// 範囲の外の番号の誤りにいつも入る言葉
-const OUTSIDE: &str = "は範囲の外です";
+pub(super) const OUTSIDE: &str = "は範囲の外です";
 
 /// 族 1 つの値の鍵: 名前と番号
 type Key = (String, Vec<i64>);
@@ -253,6 +253,20 @@ fn value(x: &mut Expander, claim: &Claim, u: &Use) -> Result<Option<Val>, String
         v => v,
     };
     Ok(Some(v))
+}
+
+/// 番号が数に決まる点の族の項 `p_(2)` を、組に開いたもの（集合の要素を並べるとき）。点の族でなければ None
+pub(crate) fn point(e: &Expr) -> Option<Expr> {
+    let Expr::Index { name, .. } = e else { return None };
+    if super::families::in_scope() {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    defs.views.get(name).and_then(held)?;
+    match Expander::new(&defs, &defs.sliders).val(e) {
+        Ok(Val::S(p @ Expr::Tuple(_))) => Some(p),
+        _ => None,
+    }
 }
 
 /// 族の値 1 つ
@@ -665,6 +679,18 @@ fn ends(x: &mut Expander, w: &Written, p: &Parsed) -> Result<Vec<(i64, Option<i6
     Ok(ends)
 }
 
+/// 番号 1 つの族 `name` の、番号の動く範囲（両端の決まったものだけ）
+pub(super) fn extent(x: &mut Expander, name: &str) -> Option<(i64, i64)> {
+    let g = group(x, name);
+    let mut out: Option<(i64, i64)> = None;
+    for f in g.iter().filter(|f| !f.written.conditions.is_empty()) {
+        let p = f.parsed().ok().filter(|p| p.cycles.is_empty())?;
+        let [(lo, Some(hi))] = ends(x, &f.written, &p).ok()?[..] else { return None };
+        out = Some(out.map_or((lo, hi), |o| (o.0.min(lo), o.1.max(hi))));
+    }
+    out
+}
+
 /// 範囲の番号を、初めから `most` 個まで（最後の番号から動かす）。2 つ目は、まだ続くか
 fn first_within(x: &mut Expander, w: &Written, p: &Parsed, ends: &[(i64, Option<i64>)], most: usize) -> Result<(Vec<Vec<i64>>, bool), String> {
     let mut out = Vec::new();
@@ -850,11 +876,17 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         let mut points: Vec<[f64; 3]> = Vec::new();
         for k in list {
             let Some(Val::S(Expr::Tuple(items) | Expr::Matrix { items, .. })) = value(&mut x, k)? else { continue };
-            let Some(v) = items.iter().map(|e| x.number(e, "値").ok()).collect::<Option<Vec<f64>>>().filter(|v| (2..=3).contains(&v.len()) && v.iter().all(|v| v.is_finite())) else {
+            let Some(v) = items.iter().map(|e| x.number(e, "値").ok()).collect::<Option<Vec<f64>>>().filter(|v| v.len() > 1 && v.iter().all(|v| v.is_finite())) else {
                 points.clear();
                 break;
             };
-            points.push([v[0], v[1], v.get(2).copied().unwrap_or(0.0)]);
+            // 4 次元からの点は、次元の設定・回転・表示する座標に従って射影
+            if v.len() > r.space.dims.max(3) {
+                s.note(format!("点の成分が {0} 個あります。次元を {0} にすると、図（射影）を描きます", v.len()));
+                points.clear();
+                break;
+            }
+            points.push(if r.space.dims > 3 { r.place(&v) } else { [v[0], v[1], v.get(2).copied().unwrap_or(0.0)] });
             if job.out_of_time() {
                 s.note(format!("時間の中で描けた {} 個まで", points.len()));
                 break;
