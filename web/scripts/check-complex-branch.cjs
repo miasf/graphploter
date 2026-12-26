@@ -231,6 +231,8 @@ const cases = {
     await page.waitForFunction(() => !!window.__viewer)
     await page.waitForSelector('.preimage-card', { timeout: 30000 })
     check('開き直しても同じ', (await pre(page))[0], 'f(z) = 0.1 となる z: 3 点')
+    // 札が動いてから 0.35 秒までのクリックは、誤タップの守り（lib/tapGuard.ts）が捨てる
+    await page.waitForTimeout(600)
     await page.locator('.preimage-card button').click()
     await page.waitForTimeout(200)
     check('× で消える・位置は同じ', [await page.locator('.preimage-card').count(), await page.locator('.complex-marks circle[fill="#d81b3c"]').count(), JSON.stringify(await places(page)) === JSON.stringify(at)], [0, 0, true])
