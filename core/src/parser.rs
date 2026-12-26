@@ -5143,7 +5143,7 @@ impl Parser<'_> {
             }
             // 直積の冪 ℚ^(2)・[0, 1]^(3)（文書 26 の SN6）
             let times = |t: Option<&Tok>| match t {
-                Some(Tok::Num(n)) if *n >= 1.0 && *n <= 64.0 && n.fract() == 0.0 => Some(*n as usize),
+                Some(Tok::Num(n)) if *n >= 1.0 && *n <= 4096.0 && n.fract() == 0.0 => Some(*n as usize),
                 _ => None,
             };
             let power = match (at(0), at(1)) {

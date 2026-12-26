@@ -2784,6 +2784,23 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $2^n$ 個が画素より詰まるときは、要素の個数ごとの帯（長さが通り数）で描き、拡大すると 1 つずつ分かれる。区間などの無限の集合も要素にできる。集合でない要素（数・点）は ○
   - 真偽: `\{0\}\in\mathcal{P}(A)`・`\emptyset\in F`・`F\subseteq\mathcal{P}(A)`・`\mathcal{P}(A)\cap\mathcal{P}(B)=\mathcal{P}(A\cap B)`。偽なら、入らない要素も出る。
     `\mathcal{P}(\mathbb{R})` のような無限の集合の冪集合は、図にはできないが、`\mathbb{Z}\in\mathcal{P}(\mathbb{R})` などの真偽は出る
+  - **集合の組**: $V=\mathcal P(\{1,2,3\})$ の行があれば、`E=\{(A,B)\in V^2\mid A\subsetneq B,\ \#B=\#A+1\}`（12 個）・`\{(A,B)\mid A\in V,\ B\in V,\ A\subsetneq B\}`（19 個）・
+    3 つ組・数との組 `\{(A,x)\mid A\in V,\ x\in A\}` を書ける。図は、1 つの組を a から b への矢印にしたもの。`\{\{A,B\}\mid A,B\in V,\ A\subsetneq B\}` は向きの無い辺。
+    どの辺も隣り合う段を結べば段に、そうでなければ円の上に並べる（どの組にも出ない元は描かない）。`(\emptyset,\{1\})\in E`・`\#E` も答える
+  - **置換の対**: `E=\{\{\sigma,\sigma\circ(i\ i+1)\}\mid\sigma\in S_4,\ 1\le i<4\}`（36 本）・`\{(\sigma,\tau)\in S_3^2\mid\sigma\circ\tau=\tau\circ\sigma\}`（18 個）。$S_n$ の n はスライダーでもよく、
+    巡回の中の番号は式で書ける（`(i\ j)`・`(i,i+1)`）。番号の範囲は $1\le i<j\le3$ のような不等式だけでもよい。条件に $\sigma(1)$・$\operatorname{sgn}(\sigma)$ も使える。
+    $\{\mathrm{id},(1\ 2)\}\in E$ の真偽も出る（`core/src/views/set_of_sets/perms.rs`・`edges.rs`）
+  - まだ読めない: 組を動く文 $\forall(A,B)\in E$、$(A,B)\in E\Rightarrow\dots$
+  **$n$ 次元の点の集合**:
+  - `D=\{x\in\mathbb R^n\mid\sum_{i=1}^n\lvert x_i\rvert\le1\}`（n はスライダーでもよい。$[-1,1]^n$ の中からでも）は、n = 1 で数直線、2 で平面、3 で空間の領域。
+    4 以上は表示の次元を上げる案内が出て、$(1/4,1/4,1/4,1/4)\in D$ の真偽はそのまま答える
+  - $\forall y\in[-1,1]^2,\ x\cdot y\le1$ のような、箱を動く ∀・∃ の条件は、中身が $y$ の 1 次式（∀ なら下に凸な折れ線でも）なら箱の角だけの条件に直す（`core/src/logic/corners.rs`）。縁の点も正しく入る
+  - 多面体の上の 1 次式の最大・最小 `m(b)=\max_{x\in D}\,(2,b)\cdot x`・`\max_{(x,y)\in D}(2x+by)`: 頂点を分数のまま求めて決める（次元に上限は無い。`core/src/views/choice/linear.rs`）。
+    どこで最大になるか（1 点だけ・辺の全部・面の全部）を、b の範囲ごとに説明に書く。限りなく伸びる集合・空集合では「最大値は無い」。円板など多面体でない集合は、今までどおり標本で確かめる
+  - とびとびの成分の集合 `E=\{x\in\{0,1\}^n\mid\sum_{i=1}^nx_i\equiv0\pmod2\}`: 個数と、はじめの点。条件が成分の和 $\sum_if(i,x_i)$ で決まれば、点を並べずに数える
+    （n = 40 で $2^{39}$ 個。`core/src/views/product_sets.rs`）。$x_ix_{i+1}=0$ のような条件は 1 点ずつ調べ、多すぎれば「調べ終わりません」と言う
+  - とびとびと連続の混ざった直積 `S=\{(x,y)\in\{0,1\}^4\times[0,1]\mid\sum_{i=1}^4x_i+y=2\}`: 「有限集合（10 個: y = 0 で 6 個、y = 1 で 4 個）」と、ほかの y では空であること。
+    $((1,1,0,0),0)\in S$・$S=\varnothing$・`\#S` も答える。連続に動く成分は 1 つまで
   - **フォン・ノイマンの自然数**（文書 34 の NS5。`core/src/views/set_of_sets/numerals.rs`）: `v_0=\varnothing`・`v_{n+1}=v_n\cup\{v_n\}`（自作の `s(A)=A\cup\{A\}` を通した `v_{n+1}=s(v_n)` も）の 2 行で、`v_3`・`v_k` が集合の集合になる。
     `v_2\in v_3`・`\left|v_4\right|=4`・`\forall x\in v_4,x\subseteq v_4` と、終わりの無い `\forall m,n\in\mathbb{N}_0,(m<n\iff v_m\in v_n)` の真偽が出る。
     全部の集合は `\{v_n\mid n\in\mathbb{N}_0\}`・`\bigcup_{n=0}^{\infty}v_n`・`\bigcap\{I\mid\varnothing\in I\land\forall x\in I,s(x)\in I\}` のどれでもよい。累積階層 `V_{n+1}=\mathcal{P}(V_n)` も同じ書き方

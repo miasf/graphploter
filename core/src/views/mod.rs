@@ -119,6 +119,7 @@ pub mod samples;
 pub(crate) mod scale_steps;
 pub mod arrivals;
 pub mod sde;
+pub(crate) mod product_sets;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
 pub(crate) use set_of_sets::exact_points as relation_points;
@@ -338,6 +339,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 分解の行 (Q,R)=qr(A)・svd(A)・polar(A)（文書 37 の LN6）
     ("decompose", decompose::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
+    // とびとびの成分を持つ直積の部分集合 {x ∈ {0,1}^n ∣ …}・{(x, y) ∈ {0,1}^4×[0,1] ∣ …}
+    ("product_sets", product_sets::row),
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
     ("matrix_sets", matrix_sets::row),

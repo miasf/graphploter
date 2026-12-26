@@ -1608,12 +1608,13 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 座標の無い ∀・∃ の文は、真か偽かを答える（文書 31 の LF2）
     // 値としての ∧・∨ を使う有限の範囲の文は、全部の組で調べる（文書 32 の BA1。ほかの文は、今までの判定が決められないときだけ）
+    let open = || crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
     if let Some(p) = crate::value_logic::finite::statement(source, params, false) {
+
         return p;
     }
     if let Some(p) = judged(source, params) {
-        let open = crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
-        return if open { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
+        return if open() { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
     }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
