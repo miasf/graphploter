@@ -1,7 +1,7 @@
 //! 式を変数について解く（記号で）。
 //!
-//! - [`quadratic`]: g を変数 v の 2 次以下の式 a v² + b v + c と見たときの係数。係数は v = 0, ±1 を入れた式から作り、
-//!   いくつかの点で g と一致するかを数で確かめる（多項式に展開しなくても、x² + y² + z² − 1 や (x − z)² + y² − 4 を扱える）
+//! - [`quadratic`]: g を変数 v の 2 次以下の式 a v² + b v + c と見たときの係数。2 次以下か・係数が数かは式の形で確かめ
+//!   （[`form`]。(x − z)² + y² − 4 や √(z⁴) も）、係数は v = 0, ±1 を入れた式から作る
 //! - [`roots`]: g = 0 を v について解いた式の並び（2 次以下なら根の公式、v が 1 か所にしか出てこなければ孤立法）
 //!
 //! 不等式の領域の境目の面 G = 0 を、陰関数（格子）ではなく陽関数 v = f(…) として作るのに使う（`system.rs` の [`crate::system::region_faces`]）。
@@ -13,10 +13,13 @@ use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
 
+pub mod form;
+
 /// v の 2 次以下の式 a v² + b v + c の (a, b, c) と、a・b が定数ならその値
 pub type Quadratic = (Expr, Expr, Expr, Option<f64>, Option<f64>);
 
-/// g（変数 v と、`names` のほかの変数の式）を v の 2 次以下の式と見たときの係数。一致しなければ None
+/// g（変数 v と、`names` のほかの変数の式）を v の 2 次以下の式と見たときの係数。式の形で 2 次以下と分からなければ None。
+/// 点での値は、値の無い式（√ の中が負など）と丸めの大きい式を外すのと、数の係数を読むのにだけ使う
 pub fn quadratic(g: &Expr, v: &str, names: &[&str], params: &Params) -> Option<Quadratic> {
     let at = |t: f64| g.substitute(&|name: &str| (name == v).then_some(Expr::Num(t)));
     let (c, p1, m1) = (at(0.0), at(1.0), at(-1.0));
@@ -58,7 +61,12 @@ pub fn quadratic(g: &Expr, v: &str, names: &[&str], params: &Params) -> Option<Q
         let at0 = crate::eval::as_real(out[0]);
         Some(short(if (at0 - x0).abs() <= 1e-12 * (1.0 + x0.abs()) { at0 } else { x0 }))
     };
-    (checked >= 3).then(|| (a, b, c, same(&a_seen, &progs[1]), same(&b_seen, &progs[2])))
+    if checked < 3 {
+        return None;
+    }
+    let fixed = form::quadratic_shape(g, v, names, params)?.fixed;
+    let (p, q) = (same(&a_seen, &progs[1]).filter(|_| fixed[0]), same(&b_seen, &progs[2]).filter(|_| fixed[1]));
+    Some((a, b, c, p, q))
 }
 
 /// 10 桁までの小数と、丸めの誤差しか違わない値は、その小数（0.30000000000000004 → 0.3）

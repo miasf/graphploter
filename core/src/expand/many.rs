@@ -311,7 +311,7 @@ impl Expander<'_> {
         let mut out = Bounds { lows: Vec::new(), highs: Vec::new(), hole: None, rest: Vec::new() };
         // 式の形で読む（標本の点だけで 2 次式と決めると、sin(200πs) を 0 とみる）
         let number = |e: &Expr| self.constant_value(e).filter(|c| c.im == 0.0 && !names.iter().any(|n| e.uses_var(n))).map(|c| c.re);
-        let mut parts = coefficients(g, v).unwrap_or_default();
+        let mut parts = polynomial_coefficients(g, v).unwrap_or_default();
         while parts.len() > 1 && parts.last().and_then(number) == Some(0.0) {
             parts.pop();
         }
@@ -862,7 +862,7 @@ impl Expander<'_> {
 
     /// $\int_a^b g\,dv$（端は外の文字の式）。$v$ の多項式なら原始関数の差、ほかは今までの積分
     fn between(&mut self, v: &str, a: &Expr, b: &Expr, g: &Expr) -> Result<Expr, String> {
-        if let Some(c) = coefficients(g, v) {
+        if let Some(c) = polynomial_coefficients(g, v).filter(|c| c.len() <= 9) {
             if a.infinity_sign().is_some() || b.infinity_sign().is_some() {
                 if c.iter().all(|c| *c == Expr::Num(0.0)) {
                     return Ok(Expr::Num(0.0));
@@ -1082,45 +1082,4 @@ fn exponents(x: &Expr, exp: &dyn Fn(Expr) -> Expr, out: &mut Vec<Expr>) {
     let mut terms = Vec::new();
     add_terms(x, 1.0, &mut terms);
     out.extend(terms.into_iter().map(|(s, t)| exp(if s < 0.0 { Expr::Neg(Box::new(t)) } else { t })));
-}
-
-/// `g` が `v` の多項式（8 次まで）なら、係数（低い次数から）
-fn coefficients(g: &Expr, v: &str) -> Option<Vec<Expr>> {
-    const MOST: usize = 8;
-    if !g.uses_var(v) {
-        return Some(vec![g.clone()]);
-    }
-    let join = |a: Vec<Expr>, b: Vec<Expr>, op: fn(Expr, Expr) -> Expr| -> Vec<Expr> {
-        let at = |c: &Vec<Expr>, k: usize| c.get(k).cloned().unwrap_or(Expr::Num(0.0));
-        (0..a.len().max(b.len())).map(|k| op(at(&a, k), at(&b, k))).collect()
-    };
-    let times = |a: &[Expr], b: &[Expr]| -> Option<Vec<Expr>> {
-        if a.len() + b.len() > MOST + 2 {
-            return None;
-        }
-        let mut out = vec![Expr::Num(0.0); a.len() + b.len() - 1];
-        for (i, x) in a.iter().enumerate() {
-            for (j, y) in b.iter().enumerate() {
-                out[i + j] = add(out[i + j].clone(), mul(x.clone(), y.clone()));
-            }
-        }
-        Some(out)
-    };
-    match g {
-        Expr::Var(_) => Some(vec![Expr::Num(0.0), Expr::Num(1.0)]),
-        Expr::Neg(a) => Some(coefficients(a, v)?.iter().map(negated).collect()),
-        Expr::Bin(BinOp::Add, a, b) => Some(join(coefficients(a, v)?, coefficients(b, v)?, add)),
-        Expr::Bin(BinOp::Sub, a, b) => Some(join(coefficients(a, v)?, coefficients(b, v)?, sub)),
-        Expr::Bin(BinOp::Mul, a, b) => times(&coefficients(a, v)?, &coefficients(b, v)?),
-        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => Some(coefficients(a, v)?.into_iter().map(|c| div(c, (**b).clone())).collect()),
-        Expr::Bin(BinOp::Pow, a, n) => {
-            let Expr::Num(n) = **n else { return None };
-            if n.fract() != 0.0 || !(1.0..=MOST as f64).contains(&n) {
-                return None;
-            }
-            let base = coefficients(a, v)?;
-            (1..n as usize).try_fold(base.clone(), |p, _| times(&p, &base))
-        }
-        _ => None,
-    }
 }
