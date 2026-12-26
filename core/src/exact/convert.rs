@@ -738,6 +738,14 @@ impl<'a> Converter<'a> {
                 if let (crate::functions::Func::Conj, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term)) {
                     return Ok(conjugated(&m).into_term());
                 }
+                // 床・天井・四捨五入 ⌊v⌋ は成分ごと
+                if let (crate::functions::Func::Floor | crate::functions::Func::Ceil | crate::functions::Func::Round, [v]) = (*f, args.as_slice()) {
+                    if let Some(m) = super::matrix::EMat::of_term(v) {
+                        self.beyond_f64 |= m.a.iter().any(beyond_f64);
+                        self.on_step |= m.a.iter().any(lands_on_integer);
+                        return Ok(super::matrix::EMat { rows: m.rows, cols: m.cols, a: m.a.into_iter().map(|x| call(*f, vec![x])).collect() }.into_term());
+                    }
+                }
                 // 積分の中の、実数の文字 t の式の共役・実部・虚部（経路 z(t) の上の ∫ z̄ dz）
                 if let (crate::functions::Func::Conj | crate::functions::Func::Re | crate::functions::Func::Im, [z]) = (*f, args.as_slice()) {
                     if let Some(w) = Some(z).filter(|z| !z.is_number()).and_then(|z| super::assume::conjugate(z, &self.assume)) {
@@ -752,7 +760,7 @@ impl<'a> Converter<'a> {
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }
-                if jumps_on_integers(*f) && args.iter().any(|a| a.is_number() && super::ball::value(a, 64).is_ok_and(|b| { let v = b.to_f64().0; (v - v.round()).abs() <= 1e-12 * v.abs().max(1.0) })) {
+                if jumps_on_integers(*f) && args.iter().any(lands_on_integer) {
                     self.on_step = true;
                 }
                 // ベクトルの大きさ |(1,2)-(4,6)|（文書 29 の点の引数）
@@ -802,6 +810,11 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
+            // 次元が文字の箱の上の積分は、1 変数の積分の式に分けてから
+            Expr::Binder { op, var, args, body } if op == crate::expand::boxes::BOX => {
+                let e = crate::expand::boxes::separated(&mut crate::expand::Expander::new(self.defs, self.params), var, args, body, true).map_err(Stop::NotFound)?;
+                self.term(&e)?
+            }
             // 積の積分（文書 41 の CG6）
             Expr::Binder { op, var, args, body } if crate::views::product_integral::is_name(op) => crate::views::product_integral::closed::exact(self, op, var, args, body)?,
             // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから
@@ -828,6 +841,18 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if op == crate::parser::INDEXED && matches!(args.as_slice(), [Expr::Var(m), Expr::Var(a), _] if crate::views::matrix_functions::named(&format!("{m}_{a}")).is_some()) => {
                 let [_, Expr::Var(a), t] = args.as_slice() else { return Err(Stop::NotFound("内部エラー: 番号つきの呼び出しの形".into())) };
                 self.matrix_polynomial(true, a, t)?
+            }
+            // 番号つきの関数の値 f_3(2)（$f_k(x)=x+k$）: 描く道と同じ読みで式に開く。小数で計算した答えが混ざれば、厳密値とは言わない
+            Expr::Op { op, .. } if op == crate::parser::INDEXED => {
+                let unknown = || Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"));
+                let opened = match crate::views::claimed_value(&mut crate::expand::Expander::new(&self.defs, &self.params), e) {
+                    Ok(Some(crate::expand::Val::S(v))) if !rounded_numbers(&v) => v,
+                    _ => return Err(unknown()),
+                };
+                if opened == *e {
+                    return Err(unknown());
+                }
+                self.term(&opened)?
             }
             // 式で解けない写像の値（文書 13 の RL9・文書 36 の RG5）: 多項式の、範囲の中のただ 1 つの根が有理数のとき
             Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP || op == crate::relation::implicit::TEXT => self.only_root(var, args, body)?,
@@ -1164,7 +1189,19 @@ impl<'a> Converter<'a> {
             },
             _ => None,
         };
-        let Some((formal, body)) = opened else { return Err(Stop::NotFound(format!("{name} はまだ厳密に計算できません"))) };
+        let Some((formal, body)) = opened else {
+            // 行列と組の積 A(1,0)
+            if let (0, Some(Def::Value(_)), Ok(whole)) = (primes, self.defs.get(name), self.var(name)) {
+                let v = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+                let v = if let [Term::Tuple(v)] = v.as_slice() { v.clone() } else { v };
+                if super::matrix::EMat::of_term(&whole).is_some_and(|m| m.cols > 1 && m.cols == v.len()) {
+                    if let Some(t) = linear_bin(BinOp::Mul, &whole, &Term::Tuple(v))? {
+                        return Ok(t);
+                    }
+                }
+            }
+            return Err(Stop::NotFound(format!("{name} はまだ厳密に計算できません")));
+        };
         let written = body.clone();
         // 本体の tI − A・Aᵀ は、行列の節にしてから読む（文書 37 の LN4）
         let body = crate::views::matrix_rows::opened(&body, self.params).unwrap_or(body);
@@ -1872,7 +1909,18 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
                 return Ok(sub(up, low));
             }
         }
-        let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
+        let t = match c.under(var, Props::INTEGER, |c| c.symbol_body(var, body)) {
+            // 番号を文字のままでは引けない中身（ベクトルの成分 $\sum_{i=1}^nv_i$）は、端のスライダーの値を入れて、1 項ずつ
+            Err(Stop::NotFound(why)) => {
+                let filled = |e: &Expr| e.substitute(&|v: &str| (v != var).then(|| c.params.get(v)).flatten().filter(|p| p.im == 0.0 && p.re.is_finite()).map(|p| Expr::Num(p.re)));
+                let now = [filled(lo), filled(hi)];
+                if now == [lo.clone(), hi.clone()] {
+                    return Err(Stop::NotFound(why));
+                }
+                return finite_sum_or_prod(c, var, &now, &filled(body), sum);
+            }
+            t => t?,
+        };
         c.analytic = true;
         // $\sum_{k=-n}^{n}$ の奇関数は、k と −k が打ち消す
         if sum && add(vec![lo_t.clone(), hi_t.clone()]).is_zero() && super::commands::expand(&add(vec![t.clone(), super::diff::subst(&t, var, &super::term::neg(Term::Sym(var.into())))])).is_zero() {
@@ -2414,6 +2462,19 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
         return super::diff::subst_checked(&d, var, &v).map_err(|()| Stop::NotFound("0 で割っています".into()));
     }
     Ok(d)
+}
+
+/// 書いた数とは思えない、桁の多い小数があるか（数値で計算した答え）
+fn rounded_numbers(e: &Expr) -> bool {
+    matches!(e, Expr::Num(v) if (v * 1e6).fract() != 0.0) || crate::ellipsis::children(e).into_iter().any(rounded_numbers)
+}
+
+/// 値がちょうど整数に当たるか（床関数の引数。f64 では、どちら側か決まらない）
+fn lands_on_integer(t: &Term) -> bool {
+    t.is_number() && super::ball::value(t, 64).is_ok_and(|b| {
+        let v = b.to_f64().0;
+        (v - v.round()).abs() <= 1e-12 * v.abs().max(1.0)
+    })
 }
 
 /// 行列・ベクトルの四則（どちらかが行列か組のとき。両方スカラーなら None）

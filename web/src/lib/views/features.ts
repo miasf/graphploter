@@ -26,6 +26,8 @@ export const VIEW_FEATURES = [
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // 掃き出し・分解（文書 37 の LN3）
   'elimination',
+  // 点の集まりを広がりの向きから見る図（⚙ は subspaces の「見せ方」）
+  'principal',
   // 同値な条件の表（文書 37 の LN8）
   'conditions',
   // 内積・直交化・分解と誤差（文書 37 の LN6）
@@ -125,7 +127,7 @@ export function isPlaneValue(item: Row): boolean {
 }
 
 /** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */
-const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
+const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^(?!.*\\[lc]?dots)\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
 
 /** 時間と周波数の図・自己相関（文書 30 の DF8）の相手の種類: 1 変数の関数・媒介変数の曲線・番号ごとの値。使えない行なら null */
 export function signalKind(item: Row): 'function' | 'curve' | 'terms' | null {

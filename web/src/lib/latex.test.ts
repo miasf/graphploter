@@ -984,6 +984,11 @@ check(
   check('ベクトル場の線積分（∮）', kind('\\oint_{C}\\left(-y,x\\right)\\cdot d\\mathbf{r}'), ['ベクトル場の線積分'])
   check('座標についての線積分', kind('\\int_{C}-y\\,dx+x\\,dy'), ['座標についての線積分（P dx + Q dy の形）'])
   check('空間の曲線', integralKinds('\\int_{P}z\\,ds', regions)[0]?.region, '媒介変数表示の空間の曲線（媒介変数 t）')
+  // 同じ区間のくり返しも、区間の数だけの次元
+  check('[0,1]^4 の次元', integralKinds('\\iiiint_{[0,1]^4}xyzw\\,dx\\,dy\\,dz\\,dw').map((k) => [k.kind, k.region])[0], ['4 重積分（4 次元の体積）', '区間の直積（4 次元の範囲）'])
+  check('[0,1]^2×[0,2] の次元', integralKinds('\\iiint_{\\left[0,1\\right]^{2}\\times[0,2]}1\\,dx\\,dy\\,dz')[0]?.region, '区間の直積（空間の領域）')
+  check('[0,1]^2 の次元', integralKinds('\\iint_{[0,1]^2}xy\\,dx\\,dy')[0]?.region, '区間の直積（平面の領域）')
+  check('[0,1] の次元', integralKinds('\\int_{[0,1]}x\\,dx')[0]?.region, '区間')
   check('スカラー場の面積分（等式の曲面）', integralKinds('\\iint_{S}1\\,dS', regions)[0]?.region, '等式で書いた曲面（集合の書き方。媒介変数を使わない）')
   check('ベクトル場の面積分', kind('\\oiint_{T}\\left(x,y,z\\right)\\cdot d\\mathbf{S}'), ['ベクトル場の面積分'])
   check('極座標の 2 重積分', kind('\\iint_{D}1\\,dA'), ['2 重積分（平面の領域の上の積分）'])

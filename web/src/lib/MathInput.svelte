@@ -576,7 +576,11 @@
       lastEmitted = value
       // 裸の ⌊ ⌋（\lfloor … \rfloor）は \left … \right の形にして入れる。
       // そのままだと MathLive が1組の括弧として扱わず、⌊x⌋ の後ろで / を打つと z= まで分子に入る
-      el.value = fenceBareDelimiters(formatBracedArraySystem(bracedModulus(plainLatex(value))))
+      const next = fenceBareDelimiters(formatBracedArraySystem(bracedModulus(plainLatex(value))))
+      // 欄の「元に戻す」は、この欄で打った文字だけ（スライダーなど外から変わった値は、アプリの「元に戻す」で戻す）。
+      // 値が同じなら MathLive は入れ直さず、消した記録の初めの 1 つも作られないので、消さない
+      if (el.value !== next) el.resetUndo()
+      el.value = next
       // 前に付いてしまった色・枠は、外した形で保存し直す
       if (isDecorated(value)) queueMicrotask(emit)
     }

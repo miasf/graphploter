@@ -1,5 +1,5 @@
 // 影と断面を行き来する（shadowWalk.ts）のテスト。実行: npm test -- shadowWalk
-import type { Op } from './fiber.ts'
+import { solveFiber, type Op } from './fiber.ts'
 import { changeText, cutText, exactName, fiberAt, fiberParts, findChanges, levelSigns, meshSign, onSection, partsText, sameSign, spotAt, stations, valueText, walkOn, WHOLE, within, type Field, type Sign, type Spot } from './shadowWalk.ts'
 import type { P3, Shape } from './shadowSection.ts'
 
@@ -23,6 +23,13 @@ const at = (g: Field, p: P3, op: Op = '='): Spot => { const fiber = fiberAt(g, p
 // 値の書き方。合うときと、少し違うとき
 const names: [number, string][] = [[0, '0'], [-1, '−1'], [0.6, '3/5'], [-0.8, '−4/5'], [Math.sqrt(3) / 2, '√3/2'], [-Math.SQRT1_2, '−√2/2'], [Math.sqrt(3) / 3, '√3/3'], [2 * Math.SQRT2, '2√2'], [0.35, '0.35'], [1 / 3, '1/3']]
 check('ちょうどの数', names.map(([v]) => valueText(v)), names.map(([, t]) => t))
+// 近い 2 点: 同じ字にしない。ちょうどの小数ならその字
+{
+  const say = (g: (w: number) => number, lo = -2, hi = 2) => partsText(fiberParts({ fiber: solveFiber((ts) => ts.map(g), lo, hi, '='), rim: false } as never, '=', 'w', 1, lo, hi))
+  check('0.0002 だけ離れた 2 点', say((w) => (w - 0.375) ** 2 - 1e-8), 'w = 0.3749 0.3751（2 点）')
+  check('π の近くの 2 点', say((w) => (w - Math.PI) ** 2 - 1e-10, 2, 4), 'w = 約 3.14158 約 3.1416（2 点）')
+  check('離れた 2 点は 3 桁のまま', say((w) => w * w - Math.PI / 2), 'w = 約 −1.25 約 1.25（2 点）')
+}
 check('ずれていれば約', [1.000001, 1 + 1e-10, 0.6 + 1e-6, 0.8660254, 0.714142842854285, Math.PI].map((v) => valueText(v)), ['約 1', '約 1', '約 0.6', '約 0.866', '約 0.714', '約 3.14'])
 check('合わせた値', [exactName(0.6 + 1e-13)?.value === 0.6, exactName(Math.sqrt(3) / 2 - 1e-13)?.value === Math.sqrt(3) / 2], [true, true])
 check('切る値', [cutText(0.6), cutText(-1), cutText(Math.sqrt(3) / 2), cutText(0.123456)], ['0.6', '−1', '√3/2', '約 0.123'])

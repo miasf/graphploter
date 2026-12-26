@@ -91,11 +91,13 @@ pub(crate) mod matrix_claims;
 pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
 pub(crate) mod matrix_rows;
+pub(crate) mod principal;
 pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub(crate) mod mappings;
 pub mod measure;
+pub(crate) mod index_rows;
 mod integer_rows;
 pub(crate) mod landau;
 pub(crate) mod approach;
@@ -119,6 +121,7 @@ pub mod samples;
 pub(crate) mod scale_steps;
 pub mod arrivals;
 pub mod sde;
+pub(crate) mod product_sets;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
 pub(crate) use set_of_sets::exact_points as relation_points;
@@ -247,6 +250,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
+    ("index_rows", index_rows::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
@@ -333,11 +338,15 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("elimination", elimination::row),
     // 同値な条件の表（⚙ で選んだ行列）・成分が整数の行列（文書 37 の LN8）
     ("conditions", conditions::row),
+    // 点の集まりを、広がりの大きい向きから見る図（⚙ で選んだ行だけ）
+    ("principal", principal::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 分解の行 (Q,R)=qr(A)・svd(A)・polar(A)（文書 37 の LN6）
     ("decompose", decompose::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
+    // とびとびの成分を持つ直積の部分集合 {x ∈ {0,1}^n ∣ …}・{(x, y) ∈ {0,1}^4×[0,1] ∣ …}
+    ("product_sets", product_sets::row),
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
     ("matrix_sets", matrix_sets::row),
@@ -391,6 +400,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    ("index_rows", index_rows::claim),
     // 微分形式の定義（文書 36 の RG2）
     ("matrix_forms", matrix_forms::claim),
     ("forms", forms::claim),
@@ -446,6 +456,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("median", spread::median),
     ("ecdf", spread::ecdf),
     ("std", spread::std),
+    // 点の並びの共分散行列 cov(P) と、並び 2 つの共分散 cov(L, M)
+    ("cov", random::cov),
+    // 定義の行 C = Cov(P)（数の行では、先に random/words.rs が @cov に書き直す）
+    ("Cov", random::cov),
     ("iqr", spread::iqr),
     ("partition", partition::partition),
     ("mesh", partition::mesh),
@@ -495,6 +509,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
+    // 番号が式の単位ベクトル e_i と、全部 1 のベクトル（`textbook/index_rows.rs` が次元を決めて作る）
+    ("unitvec", index_rows::unit_vector),
+    ("onesvec", index_rows::ones_vector),
     // p 進の絶対値と付値（文書 42 の ST9）
     ("padicabs", unbounded::padic::norm),
     ("valuation", unbounded::padic::count),

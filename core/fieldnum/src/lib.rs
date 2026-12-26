@@ -34,6 +34,7 @@ pub mod pde2;
 pub mod plane;
 pub mod plane_transform;
 pub mod poset;
+pub mod principal;
 pub mod rng;
 pub mod spline;
 pub mod spread;

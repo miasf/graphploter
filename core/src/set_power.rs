@@ -53,6 +53,11 @@ fn rewritten(text: &str, is_set: &dyn Fn(&str) -> bool) -> Option<String> {
     Some(out)
 }
 
+/// 名前の冪を全部開いた文（定義の一覧の文と、書いたままの行の文を比べる）
+pub(crate) fn flat(text: &str) -> String {
+    rewritten(text, &|_| true).unwrap_or_else(|| text.into())
+}
+
 /// 行の文
 pub(crate) fn row(source: &str, params: &Params) -> Option<String> {
     rewritten(source, &|n| !params.contains_key(n) && crate::expand::is_set_name(n))

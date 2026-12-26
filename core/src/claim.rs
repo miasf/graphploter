@@ -1162,8 +1162,8 @@ pub(crate) fn cancels_in_f64(l: &Expr, r: &Expr, vars: &[&str], consts: &Params)
     let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
     let b = |e: Expr| Box::new(e);
     // 項の大きさの和（項が多すぎる式は、両辺の大きさで見積もる）
-    let size = if terms.len() <= 64 {
-        terms.iter().map(|(_, t)| abs(t)).reduce(|a, t| Expr::Bin(BinOp::Add, b(a), b(t))).unwrap_or(Expr::Num(0.0))
+    let size = if terms.len() <= MAX_SIZED {
+        size_of(&terms, &abs)
     } else {
         Expr::Bin(BinOp::Add, b(abs(l)), b(abs(r)))
     };
@@ -1242,18 +1242,20 @@ pub(crate) fn explicit_rounding(axis: usize, f: &Expr, vars: &[&str], consts: &P
         return 0.0;
     }
     let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
-    let size = if terms.len() <= 64 {
-        terms.iter().map(|(_, t)| abs(t)).reduce(|a, t| Expr::Bin(BinOp::Add, Box::new(a), Box::new(t))).unwrap_or(Expr::Num(0.0))
-    } else {
-        abs(f)
-    };
+    let size = if terms.len() <= MAX_SIZED { size_of(&terms, &abs) } else { abs(f) };
     let cols = cancel_grid(Some(axis), vars.len());
     let (Some(s), Some(v)) = (on_grid(&size, vars, consts, &cols), on_grid(f, vars, consts, &cols)) else { return 0.0 };
     let (n, dims) = cancel_grid_size();
     let ends: Vec<f64> = if axis < dims { vec![cancel_at(axis, 0), cancel_at(axis, n - 1)] } else { vec![0.0] };
     let (mut smax, mut fmax) = (0.0f64, 0.0f64);
+    // 丸めの幅が表示範囲にかかる点での丸め（遠くで値が大きい式 $\sum(-1)^k\binom{100}{k}x^k$ も、見えている所の桁が足りなければ描けない）
+    let (mut seen, height) = (0.0f64, ends[ends.len() - 1] - ends[0]);
     for (s, v) in s.iter().zip(&v) {
         if finite_c(s) && finite_c(v) {
+            let r = s.norm() * f64::EPSILON / 2.0;
+            if height > 0.0 && ends[0] <= v.re + r && v.re - r <= ends[1] {
+                seen = seen.max(s.norm());
+            }
             smax = smax.max(s.norm());
             for &y in &ends {
                 fmax = fmax.max((C::new(y, 0.0) - v).norm());
@@ -1263,7 +1265,23 @@ pub(crate) fn explicit_rounding(axis: usize, f: &Expr, vars: &[&str], consts: &P
     if smax == 0.0 {
         return 0.0;
     }
-    smax * f64::EPSILON / 2.0 / fmax
+    let near = if height > 0.0 { seen / height } else { 0.0 };
+    (smax / fmax).max(near) * f64::EPSILON / 2.0
+}
+
+/// 大きさの和を作る項の数の上限
+const MAX_SIZED: usize = 4096;
+
+/// 項の大きさの和 Σ|項|（二分木にして、深さを log にする）
+fn size_of(terms: &[(f64, &Expr)], abs: &dyn Fn(&Expr) -> Expr) -> Expr {
+    match terms {
+        [] => Expr::Num(0.0),
+        [(_, t)] => abs(t),
+        _ => {
+            let (a, b) = terms.split_at(terms.len() / 2);
+            Expr::Bin(BinOp::Add, Box::new(size_of(a, abs)), Box::new(size_of(b, abs)))
+        }
+    }
 }
 
 /// `e`（表示中の座標の式）が、`l − r` の値がある格子の点の全部で値を持つか（まとめた式が元の式の定義される所を落とさないか。文書 22 の RC4）
@@ -1331,6 +1349,16 @@ fn engine_writable(t: &crate::exact::term::Term) -> bool {
     }
 }
 
+/// 下の桁が丸まった 2⁵³ 以上の整数を、項の係数に持つか
+fn has_rounded_integer(e: &Expr) -> bool {
+    match e {
+        Expr::Num(v) => v.fract() == 0.0 && crate::value::rounded(*v),
+        Expr::Neg(a) => has_rounded_integer(a),
+        Expr::Bin(_, a, b) => has_rounded_integer(a) || has_rounded_integer(b),
+        _ => false,
+    }
+}
+
 /// [`combined_difference`]・[`combined_value`]。`zero_ok` が偽なら、差が 0 のとき None
 fn combine_exactly(l: &Expr, r: &Expr, params: &Params, zero_ok: bool) -> Option<Combined> {
     use crate::exact::term::{self, Term};
@@ -1338,6 +1366,10 @@ fn combine_exactly(l: &Expr, r: &Expr, params: &Params, zero_ok: bool) -> Option
     let mut parts = Vec::new();
     additive_terms(l, 1.0, &mut parts);
     additive_terms(r, -1.0, &mut parts);
+    // 丸まった大きな係数（畳んだ $\binom{70}{35}$）は、厳密の道で足しても正しい差にならない
+    if parts.iter().any(|(_, e)| has_rounded_integer(e)) {
+        return None;
+    }
     let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
         let mut c = crate::exact::convert::Converter::new(&defs, params);
         c.keep_params = true;

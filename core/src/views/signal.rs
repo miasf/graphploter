@@ -415,7 +415,8 @@ fn shifted(x: &Expander, f: &Expr, g: &Expr) -> Result<Option<Expr>, String> {
         let v = real(&p, &[0.0, 1.0, 2.0, -3.0]);
         let (d, c) = (v[0], v[1] - v[0]);
         let linear = v.iter().zip([0.0, 1.0, 2.0, -3.0]).all(|(v, t)| (v - (c * t + d)).abs() <= 1e-12 * (c.abs() + d.abs()));
-        if linear && c != 0.0 {
+        let straight = crate::solve::form::degree(&args[0], &[&var], &[&var], x.params).is_some_and(|d| d <= 1);
+        if linear && straight && c != 0.0 {
             let at = sub(Expr::Var(var.clone()), Expr::Num(-d / c));
             let moved = other.substitute(&|n: &str| (n == var).then(|| at.clone()));
             return Ok(Some(mul(Expr::Num(1.0 / c.abs()), moved)));

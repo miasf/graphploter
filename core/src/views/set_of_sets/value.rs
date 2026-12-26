@@ -14,6 +14,10 @@ pub(crate) enum Item {
     Point(Vec<Num>),
     /// 値を決めていない文字 $a$（部分集合の元の名前）。同じ字だけが同じ
     Tag(String),
+    /// 置換 $\sigma\in S_n$ の行き先の並び（終わりの動かない番号は書かない。$S_3$ の $(1\ 2)$ と $S_4$ の $(1\ 2)$ は同じ元）
+    Perm(Rc<Vec<usize>>),
+    /// 集合・置換の混ざった組 $(A,B)$（数・点だけの組は [`Item::Point`]）
+    Tuple(Rc<Vec<Item>>),
     Set(Set),
 }
 
@@ -91,21 +95,54 @@ fn points_cmp(a: &[Num], b: &[Num]) -> Ordering {
     a.len().cmp(&b.len()).then_with(|| a.iter().zip(b).map(|(x, y)| x.cmp(y)).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal))
 }
 
+/// 置換の、番号 `k`（0 から）の行き先
+fn image(p: &[usize], k: usize) -> usize {
+    p.get(k).copied().unwrap_or(k + 1)
+}
+
 impl Item {
+    /// 置換（行き先の並び）
+    pub fn perm(mut images: Vec<usize>) -> Item {
+        while images.last() == Some(&images.len()) {
+            images.pop();
+        }
+        Item::Perm(Rc::new(images))
+    }
+
+    /// 組。成分が全部数・点なら、今までどおり 1 つの点
+    pub fn tuple(parts: Vec<Item>) -> Item {
+        let points: Option<Vec<Vec<Num>>> = parts.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect();
+        match points {
+            Some(v) => Item::Point(v.concat()),
+            None => Item::Tuple(Rc::new(parts)),
+        }
+    }
+
     /// 並べる順（数・点 → 集合。集合は要素の少ない順）
     pub fn cmp(&self, o: &Item) -> Ordering {
         match (self, o) {
             (Item::Point(a), Item::Point(b)) => points_cmp(a, b),
             (Item::Tag(a), Item::Tag(b)) => a.cmp(b),
-            (Item::Point(_), _) | (Item::Tag(_), Item::Set(_)) => Ordering::Less,
-            (_, Item::Point(_)) | (Item::Set(_), Item::Tag(_)) => Ordering::Greater,
+            (Item::Perm(a), Item::Perm(b)) => (0..a.len().max(b.len())).map(|k| image(a, k).cmp(&image(b, k))).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal),
+            (Item::Tuple(a), Item::Tuple(b)) => a.len().cmp(&b.len()).then_with(|| a.iter().zip(b.iter()).map(|(x, y)| x.cmp(y)).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal)),
             (Item::Set(a), Item::Set(b)) => a.cmp(b),
+            _ => {
+                let rank = |i: &Item| match i {
+                    Item::Point(_) => 0,
+                    Item::Tag(_) => 1,
+                    Item::Perm(_) => 2,
+                    Item::Tuple(_) => 3,
+                    Item::Set(_) => 4,
+                };
+                rank(self).cmp(&rank(o))
+            }
         }
     }
 
     fn loose(&self) -> bool {
         match self {
-            Item::Point(_) | Item::Tag(_) => false,
+            Item::Point(_) | Item::Tag(_) | Item::Perm(_) => false,
+            Item::Tuple(v) => v.iter().any(Item::loose),
             Item::Set(Set::List(l)) => l.loose,
             Item::Set(_) => true,
         }
@@ -116,6 +153,8 @@ impl Item {
             Item::Point(p) if p.len() == 1 => num_text(&p[0]),
             Item::Point(p) => format!("({})", p.iter().map(num_text).collect::<Vec<_>>().join(", ")),
             Item::Tag(n) => crate::expand::screen_name(n),
+            Item::Perm(p) => crate::permutation::cycles(p),
+            Item::Tuple(v) => format!("({})", v.iter().map(Item::text).collect::<Vec<_>>().join(", ")),
             Item::Set(s) => s.text(),
         }
     }
@@ -127,6 +166,7 @@ impl Item {
         }
         match (self, o) {
             (Item::Set(a), Item::Set(b)) => a.same(b),
+            (Item::Tuple(a), Item::Tuple(b)) if a.len() == b.len() => all(a.iter().zip(b.iter()).map(|(x, y)| x.same(y))),
             _ => Some(false),
         }
     }
@@ -146,6 +186,8 @@ impl Item {
             Item::Point(p) if p.len() == 1 => number(&p[0]),
             Item::Point(p) => Some(format!("({})", p.iter().map(number).collect::<Option<Vec<_>>>()?.join(","))),
             Item::Tag(n) => Some(super::super::written(n)),
+            Item::Perm(_) => None,
+            Item::Tuple(v) => Some(format!("({})", v.iter().map(Item::written).collect::<Option<Vec<_>>>()?.join(","))),
             Item::Set(s) => match s.items()? {
                 [] => Some("∅".into()),
                 v => Some(format!("⦃{}⦄", v.iter().map(Item::written).collect::<Option<Vec<_>>>()?.join(","))),
@@ -157,7 +199,7 @@ impl Item {
         match self {
             Item::Point(p) if p.len() == 1 => Some(p[0].expr()),
             Item::Point(p) => Some(Expr::Tuple(p.iter().map(Num::expr).collect())),
-            Item::Tag(_) | Item::Set(_) => None,
+            Item::Tag(_) | Item::Perm(_) | Item::Tuple(_) | Item::Set(_) => None,
         }
     }
 }
@@ -381,12 +423,12 @@ impl Set {
                 super::chosen::Verdict::Unsure(_) => None,
             },
             Set::Power(b) => match i {
-                Item::Point(_) | Item::Tag(_) => Some(false),
                 Item::Set(s) => s.within(b),
+                _ => Some(false),
             },
             Set::Numerals(w) => match i {
                 Item::Set(s) => Some(s.numeral().is_some_and(|n| !w.contains(&(n as i64)))),
-                Item::Point(_) | Item::Tag(_) => Some(false),
+                _ => Some(false),
             },
         }
     }
@@ -455,12 +497,14 @@ impl Set {
             return Ok(Set::Power(Rc::new(a.combine('∩', b)?)));
         }
         if sign == '×' {
-            let points = |s: &Set| -> Result<Vec<Vec<Num>>, String> {
-                let wrong = || format!("{} は、数・点を並べた有限集合でないので、直積 × を計算できません", s.text());
-                s.items().ok_or_else(wrong)?.iter().map(|i| if let Item::Point(p) = i { Ok(p.clone()) } else { Err(wrong()) }).collect()
+            // 前の直積の組 (A, B) には、成分を足す
+            let parts = |i: &Item| if let Item::Tuple(v) = i { v.to_vec() } else { vec![i.clone()] };
+            let listed = |s: &Set| -> Result<Vec<Item>, String> {
+                let s = s.listed()?;
+                s.items().map(<[Item]>::to_vec).ok_or_else(|| format!("{} は、要素を並べた有限集合でないので、直積 × を計算できません", s.text()))
             };
-            let (a, b) = (points(self)?, points(o)?);
-            return Ok(Set::of(a.iter().flat_map(|x| b.iter().map(move |y| Item::Point(x.iter().chain(y).cloned().collect()))).collect()));
+            let (a, b) = (listed(self)?, listed(o)?);
+            return Ok(Set::of(a.iter().flat_map(|x| b.iter().map(move |y| Item::tuple([parts(x), vec![y.clone()]].concat()))).collect()));
         }
         if sign == '△' {
             return self.combine('∖', o)?.combine('∪', &o.combine('∖', self)?);

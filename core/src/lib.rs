@@ -149,7 +149,9 @@ mod shadow;
 pub(crate) mod space;
 mod sweep;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
+mod many_definitions;
 mod operations;
+mod own_letters;
 mod orbit;
 mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
@@ -1205,7 +1207,7 @@ impl MeshResult {
     pub fn multiplicity_available(&self) -> bool {
         self.multiplicity_available
     }
-    /// 同値類の行（文書 13 の QT0。無ければ空）: [状態（1 類・2 同値関係でない）, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n,
+    /// 同値類の行（文書 13 の QT0。無ければ空）: [状態（1 類・2 同値関係でない・3 反例なし（証明はできていない）・4 調べ切れていない）, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n,
     /// 区間の数 m, (下, 上) × m, 塗り分け（0 できない・1 値・2 周期）]。点・区間は実数の台だけで、範囲（画面 V の横）の中のもの
     pub fn class_info(&self) -> Vec<f64> {
         self.class_info.clone()

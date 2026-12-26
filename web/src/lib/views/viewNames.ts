@@ -38,6 +38,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'median', feature: 'random', args: ['X'], ja: '中央値（小さい順の真ん中の値）' },
   { name: 'ecdf', feature: 'random', args: ['X', 'x'], ja: '経験分布: 標本・データのうち x 以下の割合' },
   { name: 'std', feature: 'random', args: ['X'], ja: '標準偏差（分散の平方根。データは個数 n で割った分散）' },
+  { name: 'cov', feature: 'subspaces', args: ['P'], ja: '共分散行列（点の並び P か、1 行が 1 つの点の行列。点の個数 n で割る）' },
   { name: 'iqr', feature: 'random', args: ['X'], ja: '四分位範囲: 1/4 分位から 3/4 分位までの幅' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
@@ -242,6 +243,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: 'X∼N', insert: 'X\\sim N\\left(0,1\\right)', ja: '正規分布の乱数 X ∼ N(平均, 分散)（長押しで独立な 2 つ・乱数で進む漸化式）',
     variants: [
       { label: 'X,Y∼N', insert: 'X,Y\\sim N\\left(0,1\\right)', ja: '独立な 2 つの乱数' },
+      { label: 'X,Z∼ⁱⁱᵈN', insert: 'X,Z\\overset{\\mathrm{iid}}{\\sim}N\\left(0,1\\right)', ja: '独立で同じ分布の乱数（iid の印は、無くても同じ意味）' },
       { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む道すじ（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
     ],
   },
@@ -249,6 +251,9 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: 'X∼U', insert: 'X\\sim U\\left(0,1\\right)', ja: '一様分布の乱数 X ∼ U(a, b)（長押しでサイコロ・自分で決めた密度）',
     variants: [
       { label: 'X∼{1,…,6}', insert: 'X\\sim\\left\\{1,2,3,4,5,6\\right\\}', ja: '書き並べた値のどれか（どれも等しい確率）' },
+      { label: 'X₁,…,Xₙ∼ⁱⁱᵈU', insert: 'X_1,\\ldots,X_n\\overset{\\mathrm{iid}}{\\sim}U\\left(0,1\\right)', ja: '独立で同じ分布の n 個の乱数（n = 3 のような行と一緒に。ほかの行で X_1・X_i）' },
+      { label: 'maxXᵢ', insert: 'M=\\max_{1\\le i\\le n}X_i', ja: 'n 個の乱数の最大（X_1,…,X_n ∼ … の行と一緒に。分布関数 P(M ≤ a) は正確な値）' },
+      { label: 'X⊥Y', insert: 'X\\perp Y', ja: '独立か（X⊥(Y,Z)・X⊥X+Y も。宣言した乱数の式だけ）' },
       { label: 'X∼f', insert: 'X\\sim f', ja: '自分で決めた密度 f(x) ≥ 0（f(x) = … の行を決めておく。合計は 1 に直す）' },
     ],
   },
@@ -325,6 +330,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',
     variants: [
       { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
+      { label: 'cov', insert: '\\operatorname{cov}\\left(P\\right)', ja: '点の並び P の共分散行列（点の個数 n で割る）。4 成分以上の点の行は、⚙「見せ方」で広がりの向きから見られる' },
       { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],
@@ -1460,6 +1466,23 @@ export function viewDefinitionName(source: string): string | null {
   // 文字が 2 つの族 F_{a,b} = {…}
   const pair = /^([A-Za-z]|\{\w+\})_\(\s*[a-z](?:\s*,\s*[a-z])+\s*\)\s*=\s*[⦃[(]/.exec(text)
   if (pair) return plainName(pair[1])
+  // 番号の付いた族 T_{ijk}=…・x_i=…, 1≤i≤n・M_{ij}(a)=…（core/src/textbook/index_rows.rs）。偏微分の式 u_(xx)=… と、範囲の無い番号 1 つの数列は除く
+  const family = /^([A-Za-z]|\{\w+\})_\(((?:\s*(?:[A-Za-z]|\{\w+\})\s*,?)+)\)\s*(?:\(([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\)\s*)?=(?!=)(.+)$/s.exec(text)
+  if (family && family[1] !== 'd' && !/^\s*@matrixof\(/.test(family[4])) {
+    const letters = family[2].match(/\{\w+\}|[A-Za-z]/g) ?? []
+    // 右辺の後ろの条件（いちばん外のカンマより後ろ）に、番号の範囲があるか
+    let depth = 0
+    const cut = [...family[4]].findIndex((c) => {
+      depth += '([{⦃⟦'.includes(c) ? 1 : ')]}⦄⟧'.includes(c) ? -1 : 0
+      return depth === 0 && c === ','
+    })
+    const conditions = cut < 0 ? '' : [...family[4]].slice(cut + 1).join('')
+    const ranged = /[<>∈≠]|=\s*\[/.test(conditions) && letters.some((v) => new RegExp(`(?<![A-Za-z{])${v.replace(/[{}]/g, '\\$&')}(?![A-Za-z}])`).test(conditions))
+    if (new Set(letters).size === letters.length && (ranged || letters.length > 1 && !letters.some((v) => /^[xyzwtuv]$/.test(v)))) return plainName(family[1])
+  }
+  // 段の付いた族 u_i^{(0)}=…・u_i^{(k+1)}=…（同じ名前の行が 2 つで 1 つの族）
+  const staged = /^([A-Za-z]|\{\w+\})_\(\s*[A-Za-z]\s*\)\s*\^\s*\(\(\s*(?:\d+|[A-Za-z](?:\s*[+-]\s*\d+)?)\s*\)\)\s*=(?!=)/.exec(text)
+  if (staged) return plainName(staged[1])
   // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）と、極集合 B = polar(A)
   const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')

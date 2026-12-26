@@ -55,6 +55,12 @@ pub(crate) use finite::FINITE;
 /// はり合わせの宣言の行 `{gluing}(X/((0,t)∼(1,1-t)))` の頭（`textbook/gluings.rs` が作る）
 pub(crate) const GLUING: &str = "{gluing}(";
 
+/// 関係が同値関係か・対称律と推移律が成り立つか（示せたときだけ真、反例があるときだけ偽。[`classes::lawful`]）
+pub(crate) fn lawful(r: &crate::relation::Relation, params: &crate::eval::Params) -> (Option<bool>, Option<bool>) {
+    let l = classes::lawful(r, params);
+    (l.whole, l.partial)
+}
+
 /// 画面に書く文
 pub(crate) fn shown(text: &str) -> String {
     crate::generic::atoms::shown(&pretty(text))

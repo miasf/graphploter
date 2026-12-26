@@ -995,6 +995,11 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
         (2, false) => Some(format!("{} = {name}({}, {})", shown[2], shown[0], shown[1])),
         _ => None,
     };
+    // 組み込みの記号と同じ字の名前 {pi}・{Gamma} は、字のまま見せる
+    let drawn = match crate::own_letters::face(&name) {
+        Some(face) => drawn.map(|d| d.replace(&format!("{name}("), &format!("{face}(")).replace(&format!("{seen}("), &format!("{face}("))),
+        None => drawn,
+    };
     crate::expand::mark_def_line(&name, drawn);
     let call = |args: Vec<&str>| Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(|a| Expr::Var(a.into())).collect() };
     let one = |e: Expr| crate::parser::Chain { exprs: vec![e], rels: vec![], pos: vec![0] };
@@ -1244,7 +1249,10 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
-    let mut plot = compile_named(source, params, space).map_err(|e| crate::generic::atoms::shown(&e))?;
+    // 1 行に並べた定義 a=(1,2), b=(3,4)。画面が自分の行も定義に入れたときのほかは、今までの読みで読めない行だけ
+    let read = if crate::many_definitions::itself(source, params) { Err(String::new()) } else { compile_named(source, params, space) };
+    let read = read.or_else(|e| crate::many_definitions::plot(source, params, space, &compile_named).unwrap_or(Err(e)));
+    let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
     crate::generic::atoms::checked()?;
     if let Plot::Scene(s) = &mut plot {
@@ -1538,6 +1546,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         Err(e) if e.starts_with("ここに値が必要") && set_definition_with_items(source) => {
             Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
         }
+        Err(e) if e.starts_with("ここに値が必要") => Err(crate::numbered::unsettled(source, params).unwrap_or(e)),
         out => out,
     }
 }
@@ -1608,12 +1617,13 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 座標の無い ∀・∃ の文は、真か偽かを答える（文書 31 の LF2）
     // 値としての ∧・∨ を使う有限の範囲の文は、全部の組で調べる（文書 32 の BA1。ほかの文は、今までの判定が決められないときだけ）
+    let open = || crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
     if let Some(p) = crate::value_logic::finite::statement(source, params, false) {
+
         return p;
     }
     if let Some(p) = judged(source, params) {
-        let open = crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
-        return if open { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
+        return if open() { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
     }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
@@ -1837,6 +1847,19 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             e.collect_vars(&mut vars);
             let shown = space.shown();
             INTEGRAL_VALUE_ROW.with(|f| f.set(!vars.iter().any(|v| shown.contains(v) || coord_index(v).is_some_and(|k| k < space.dims))));
+        }
+        // 打ち消し合って f64 の桁が足りない定数（$g(x)=\sum_k(-1)^k\binom{70}{k}x^k$ の $g(1)$）は、分数で計算した値の行にする
+        if let Some(v) = crate::value::mended(&e, source, params) {
+            let mut used = Vec::new();
+            e.collect_vars(&mut used);
+            used.iter().filter(|n| params.contains_key(*n)).for_each(|n| crate::expand::note_params(&[n.clone()]));
+            crate::value::remember(vec![v.clone()]);
+            let mut chains = chains;
+            chains[0].exprs[0] = v;
+            return compile_chains(chains, params, space);
+        }
+        if crate::value::short_of_digits(&e, params) {
+            crate::expand::mark_numeric();
         }
         crate::value::remember(vec![e]);
     }
@@ -8594,6 +8617,7 @@ pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
         return Err(NO_PARAMS.into());
     }
     let refs = [names[0].as_str(), names[1].as_str(), names[2].as_str()];
+    let straight = crate::solve::form::degree(&f, &refs, &refs, &params).is_some_and(|d| d <= 1);
     let prog = Program::compile_with(&f, &refs, &params).map_err(|e| if e.starts_with("変数 '") { NO_PARAMS.to_string() } else { NOT_LINEAR.to_string() })?;
     // 原点・単位の点 4 つと、確かめる 8 点
     let pts: [[f64; 3]; 12] = [
@@ -8614,7 +8638,7 @@ pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
     let mut out = vec![C::new(0.0, 0.0); pts.len()];
     prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
     let v: Vec<f64> = out.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
-    if v.iter().any(|x| !x.is_finite()) {
+    if !straight || v.iter().any(|x| !x.is_finite()) {
         return Err(NOT_LINEAR.into());
     }
     let f0 = v[0];
@@ -8867,14 +8891,15 @@ mod tests {
 
     #[test]
     fn system_errors() {
-        for src in ["(x = y)", "x <", "x = y,", ", x = y", "a = 1, b = 2", "sin(x ≤ 1)"] {
+        for src in ["(x = y)", "x <", "x = y,", ", x = y", "sin(x ≤ 1)"] {
             assert!(kind(src).starts_with("error"), "{src}: {}", kind(src));
         }
         // 範囲を共有する略記: x, y = 1 は x = 1 かつ y = 1（parser::expand_shared_bounds）
         assert_eq!(kind("x, y = 1"), "連立方程式の曲線");
         assert_eq!(kind("(x = y)"), "error: =・≤ などは、括弧の外に書いてください（4文字目）");
         assert!(kind("x = y,").contains("`,` の前後に式を書いてください"));
-        assert!(kind("a = 1, b = 2").contains("パラメータの定義は、1 行に 1 つだけ"));
+        // 1 行に並べた定義（many_definitions.rs）
+        assert!(!kind("a = 1, b = 2").starts_with("error"));
         let four = Space::basic(4, [0, 1, 2], vec![0.0; 4]);
         let e = compile_with("x^2 = y = z = w = 1", &Params::new(), &four).err().unwrap();
         assert!(e.contains("等式が多すぎます"), "{e}");

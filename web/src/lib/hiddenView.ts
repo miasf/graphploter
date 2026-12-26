@@ -36,7 +36,8 @@ function name(k: number): string {
 
 /** 断面の値の書き方（小数 3 桁まで。負号は −） */
 function value(v: number): string {
-  const s = String(+v.toFixed(3))
+  // 4 桁の小数で書き切れるなら、そのまま（0.3749 を 0.375 と書かない）
+  const s = String(+v.toFixed(+v.toFixed(4) === v ? 4 : 3))
   return (s === '-0' ? '0' : s).replace('-', '−')
 }
 

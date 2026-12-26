@@ -17,6 +17,7 @@ import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
+import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
@@ -311,8 +312,23 @@ const OPENERS: Record<string, string> = {
 type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
+/** 直接打った（貼り付けた）ギリシャ文字 τ は、\tau と同じ文字。文の中（\text{…}）はそのまま */
+const TYPED_GREEK = new Map(Object.entries({
+  α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ϵ: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ϑ: 'vartheta', ι: 'iota', κ: 'kappa', λ: 'lambda',
+  ν: 'nu', μ: 'mu', ξ: 'xi', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', ϕ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega',
+}).map(([sign, name]) => [sign, `\\${name}`]))
+function greekCommands(toks: Token[]): Token[] {
+  if (!toks.some((t) => TYPED_GREEK.has(t))) return toks
+  let depth = 0
+  return toks.map((t, k) => {
+    if (depth > 0) depth += t === '{' ? 1 : t === '}' ? -1 : 0
+    else if (t === '{' && /^\\(?:text|textrm|textbf|textit|mbox|mathrm|operatorname)$/.test(toks[k - 1] ?? '')) depth = 1
+    return depth > 0 ? t : (TYPED_GREEK.get(t) ?? t)
+  })
+}
+
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(rawTokenize(bracedModulus(plainLatex(src))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -2762,6 +2778,8 @@ class Converter {
         this.out = `${this.out.slice(0, -1)} @submat(${part[1]},${place}) `
         return
       }
+      // 射影 \pi_1・\pi_X は、円周率でなく名前（前は誤り）
+      this.out = this.out.replace(/(^| )pi $/, ' {pi} ')
       // 添字の付いた名前 \omega_0・\varphi_1・k_B・\omega_\varepsilon（文書 21 の RD3）
       if (this.subscriptName()) return
       // 添字: w_{2} → w_2、t_1 → t_1（文字の後ろに数字だけを付けられる）
@@ -4034,6 +4052,13 @@ class Converter {
           return
         }
         if (subToks === null) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
+        // 1 つの文字の、箱の上の積分 ∫_{[0,1]^n} f(x) dx（x = (x_1, …, x_n)）
+        const box = multi === 1 && vars.length === 1 && !arc ? letterBox(subToks, vars[0], this.toks, this.i) : null
+        if (box !== null) {
+          this.i = box.next
+          this.out += ` @boxint(${box.name};${box.lo};${box.hi};${box.size})(${body}) `
+          return
+        }
         // 範囲が曲線・曲面の和（∪）なら、範囲ごとの積分の和
         let regions: string[]
         try {
@@ -4407,6 +4432,13 @@ class Converter {
     if (letters && Number.isFinite(Number(letters[0]))) {
       const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
       this.out += `⦃${j}∣(${j}∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
+      this.i = after
+      return true
+    }
+    // 始まりも文字の式の I_k=\{kn,\dots,kn+n-1\} は、始まりに 0, 1, …, n-1 を足した集合（kn が整数でなくても 1 ずつ）
+    if (letters && letters[1].startsWith(`${letters[0]}+`)) {
+      const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
+      this.out += `⦃${j}∣(${j}-(${letters[0]})∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
       this.i = after
       return true
     }
@@ -5455,6 +5487,48 @@ function boxText(sub: Token[]): string | null {
     return m !== null && splitOutside(m[1], (c) => c === ',')?.length === 2
   }
   return factors && factors.every(interval) ? factors.join('×') : null
+}
+
+/**
+ * 同じ区間の冪 `[0,1]^n`・`(0,1)^3`・`\mathbb R^n` を、1 つの文字 `dx`（か `dx_1\cdots dx_n`）で積む積分の、文字・端・次元。
+ * `next` は、`\cdots dx_n` まで読んだ位置（toks[at] は `dx_1` の後ろ）。ほかの範囲・`dA` は null
+ */
+function letterBox(sub: Token[], variable: string, toks: Token[], at: number): { name: string; lo: string; hi: string; size: string; next: number } | null {
+  const own = /^([a-z])(_1)?$/.exec(variable)
+  if (!own) return null
+  const flat = sub.filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  // 数の冪は、もう直積 [0,1]\times[0,1] に開いてある
+  const same = splitTop(flat, (t) => t === '\\times').map((f) => joinToks(f))
+  const copies = same.length > 1 && !own[2] && same.every((f) => f === same[0]) ? String(same.length) : null
+  let k = flat.length - 1
+  if (copies === null && flat[k] === '}') for (let depth = 0; k >= 0; k--) if ((depth += flat[k] === '}' ? 1 : flat[k] === '{' ? -1 : 0) === 0) break
+  if (copies === null && flat[k - 1] !== '^') return null
+  const size = copies ?? new Converter(flat.slice(k)).run().trim()
+  const base = copies !== null ? splitTop(flat, (t) => t === '\\times')[0] : flat.slice(0, k - 1)
+  if (size === '' || size === '1') return null
+  let ends: string[]
+  if (/^\\mathbb\{?R\}?$/.test(joinToks(base).replace(/\s/g, ''))) ends = ['-∞', '∞']
+  else {
+    if (!'[('.includes(base[0] ?? '?') || !'])'.includes(base.at(-1) ?? '?')) return null
+    const parts = splitTop(base.slice(1, -1), (t) => t === ',')
+    if (parts.length !== 2) return null
+    ends = parts.map((p) => new Converter(p).run().trim())
+  }
+  if (ends.includes('')) return null
+  // dx_1 \cdots dx_n: 終わりの番号が次元
+  let next = at
+  if (own[2]) {
+    let q = at
+    while (SPACES.has(toks[q] ?? '') || ELLIPSIS.has(toks[q] ?? '')) q++
+    const last = q > at ? differentialAt(toks, q) : null
+    // 番号が文字の dx_n・dx_{2n}（番号が数なら、d の文字の並びを読む所が全部の変数にしている）
+    const mark = last && !last.vector && last.v === own[1] ? q + last.len + 1 : -1
+    if (mark < 0 || toks[mark] !== '_') return null
+    const close = toks[mark + 1] === '{' ? closeBraceAt(toks, mark + 1) : mark + 1
+    if (new Converter(toks.slice(mark + 1, close + 1)).run().trim() !== size) return null
+    next = close + 1
+  }
+  return { name: own[1], lo: ends[0], hi: ends[1], size: /^\((.*)\)$/.exec(size)?.[1] ?? size, next }
 }
 
 /** 積分の中身に、同じ深さの d の文字が無ければ、最初の項の終わり（\oint_CA+1 は A まで）。後ろの項に d があれば（\int x+y\,dx）ふつうの積分なので null */
@@ -9089,6 +9163,7 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
 }
 
 /** 図にできない次元の積分の、図のボタンの代わりに出す理由 */
+const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
 
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
@@ -9169,7 +9244,17 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const point = setPoint(part)
   if (point === null) {
     // 区間の直積 [a, b] × [c, d]
-    n = splitTop(part, (t) => t === '\\times').length
+    const factors = splitTop(part, (t) => t === '\\times').map((f) => plainText(f))
+    const boxes = factors.length
+    const same = factors.every((f) => f === factors[0])
+    // 1 つの文字の dx で積む [0,1]^n（letterBox）は、x_1, …, x_n の重積分
+    if (parts.length === 1 && !span.vector && span.vars.length === 1 && /^[a-z](?:_1)?$/.test(span.vars[0]) && (boxes > 1 || topLevel(part).some((top, j) => top && part[j] === '^'))) {
+      const x = span.vars[0][0]
+      return { kind: '箱の上の重積分', region: same ? `箱 ${factors[0]}${boxes > 1 ? `^${boxes}` : ''}（${x} = (${x}_1, ${x}_2, …) の成分が、どれも同じ区間を動く）` : `箱 ${factors.join('×')}（${x} = (${x}_1, ${x}_2, …) の成分が、順にこの区間を動く）`, formula: '1 変数ずつの積・和に分かれる式は、分けて積む（分かれなければ重積分）', undrawn: UNDRAWN_BOX }
+    }
+    // 同じ区間のくり返し [0,1]^4 は 4 個
+    const times = (f: Token[]) => Number(/(?:\]|\\rbrack|\\mathbb\{?R\}?)\^\{?(\d+)\}?$/.exec(f.join('').replace(/\s+/g, ''))?.[1] ?? 1)
+    n = splitTop(part, (t) => t === '\\times').reduce((s, f) => s + times(f), 0)
     k = n
     how = 'box'
   } else {
@@ -9196,7 +9281,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const shape = shapeOf(k, n)
   const region =
     (how === 'box'
-      ? `区間の直積（${shape}）`
+      ? k === 1 ? shape : `区間の直積（${shape}）`
       : how === 'set'
         ? `集合 {(${params.join(', ')}) | 不等式} で書いた${shape}`
         : how === 'equation'
@@ -9322,6 +9407,7 @@ export function integralDisplay(
     const multi = foldsOf(toks[i])
     const head = limitsAt(toks, i)
     const span = integrandSpan(toks, head.k, multi)
+    if (head.sub !== null && head.sup === null && span.vars.length === 1 && !span.vector && letterBox(head.sub, span.vars[0], toks, span.next) !== null) return { error: UNDRAWN_BOX }
     if (classifyComplex(head, span, REGIONS, multi)) {
       // 複素積分（文書 6 の Z4）: 経路・特異点・途中までの値は、行の計算の結果（MeshResult::contour）から画面が描く。
       // 図の行そのものは、被積分関数の下敷き z = f(x + iy)（偏角の色。2D 表示）
@@ -11348,7 +11434,7 @@ function convertLatex(latex: string): string {
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
-  latex = namedFigureLatex(latex) ?? latex
+  latex = namedFigureLatex(latex) ?? pointRows(latex) ?? latex
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
@@ -12734,6 +12820,9 @@ function integerFamily(toks: Token[]): Token[] | null {
   }
   if (names.size === 0) return null
   const rest = items.filter((it) => !(it[1] === '\\in' && names.has(it[0])))
+  // 番号の付いた族の定義 x_i=(i,i^2),\ i\in\mathbb N（core/src/textbook/index_rows.rs）は、そのまま
+  const sub = rest[0]?.[1] === '_' ? rest[0].slice(2, rest[0].indexOf('=')) : []
+  if (/^[A-Za-z]$/.test(rest[0]?.[0] ?? '') && rest[0].includes('=') && sub.some((t) => names.has(t))) return null
   if (rest.length === 0 || !rest.some((it) => it.some((t) => names.has(t))) || !toks.some((t) => t === 'x' || t === 'y')) return null
   return ['\\left', '\\{', '\\left', '(', 'x', ',', 'y', '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
 }
@@ -13234,6 +13323,15 @@ export function isPointRow(latex: string): boolean {
   } catch {
     return false
   }
+}
+
+/** 名前の付いた点を並べた行 `\mathrm{A}(1,2),\ \mathrm{B}(3,4)` は、並べた定義 `A=(1,2),B=(3,4)`（前は誤り）。当てはまらなければ null */
+function pointRows(latex: string): string | null {
+  if (!latex.includes(',') || ![...UPRIGHT_FONTS].some((f) => latex.includes(f))) return null
+  const parts = splitTop(rawTokenize(latex).filter((t) => !SPACES.has(t)), (t) => t === ',')
+  if (parts.length < 2) return null
+  const points = parts.map((p) => pointRowLatex(p))
+  return points.every((p) => p !== null) ? points.join(',') : null
 }
 
 /** 裸の床・天井の括弧（\left / \right の付いていないもの）の開き → 閉じ */

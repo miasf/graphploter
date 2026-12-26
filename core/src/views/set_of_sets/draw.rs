@@ -67,6 +67,9 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
             return Ok(s);
         }
     }
+    if super::edges::scene(row, &mut s, set) {
+        return Ok(s);
+    }
     match set {
         Set::Power(base) if base.count().is_none() => {
             s.note(format!("もとの集合 {} は無限個の要素を持つので、点の図にできません（{{0}} ∈ 𝒫(…) や ⊆ の真偽は調べられます）", base.text()));
@@ -89,6 +92,9 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
                 family(&place, &mut s, items);
                 if items.iter().any(|i| matches!(i, Item::Set(_))) {
                     explain(&mut s);
+                }
+                if items.iter().any(|i| !matches!(i, Item::Set(_))) && items.iter().all(|i| !matches!(i, Item::Point(_) | Item::Tag(_))) {
+                    s.note("組・置換には包含が無いので、並べただけの図です");
                 }
                 if items.iter().any(|i| matches!(i, Item::Point(_))) && items.iter().any(|i| !matches!(i, Item::Point(_))) {
                     s.note("○ は、集合でない要素（数・点）です");
@@ -143,7 +149,7 @@ fn kind(set: &Set, partial: bool) -> String {
             let more = if items.len() > SHOWN { ", …" } else { "" };
             let far = if partial { "以上（調べている途中）" } else { "" };
             // ⋃𝒜 など、演算の答えが数・点だけの集合
-            let what = if items.iter().all(|i| matches!(i, Item::Point(_))) { "有限集合" } else { "集合の集合" };
+            let what = if items.iter().all(|i| matches!(i, Item::Point(_))) { "有限集合" } else if items.iter().all(|i| matches!(i, Item::Tuple(_))) { "組の集合" } else { "集合の集合" };
             format!("{what}（{} 個{far}: {}{more}）", items.len(), shown.join(", "))
         }
         Set::Chosen(c) => format!("集合の集合（{} の部分集合を、条件で選んだもの）", c.base.text()),

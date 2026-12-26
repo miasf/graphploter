@@ -95,6 +95,21 @@ impl Reader<'_> {
                 self.depth -= 1;
                 v?
             }
+            // 自分で決めた関数 g(1): 引数を先に計算し、中身では引数の名前だけが見える
+            Expr::Apply { name, primes: 0, args } => {
+                let defs = crate::expand::current_defs();
+                let Some(Def::Function { args: names, body }) = defs.get(name) else { return None };
+                if self.depth > 16 || names.len() != args.len() {
+                    return None;
+                }
+                let given = names.iter().cloned().zip(args.iter().map(|a| self.number(a)).collect::<Option<Vec<_>>>()?).collect();
+                let outer = std::mem::replace(&mut self.bound, given);
+                self.depth += 1;
+                let v = self.value(body);
+                self.depth -= 1;
+                self.bound = outer;
+                v?
+            }
             Expr::Neg(a) => scale(self.value(a)?, &Rat::from(Int::from(-1))),
             Expr::Bin(op, a, b) => self.bin(*op, a, b)?,
             Expr::Call(f, args) => Value::Number(self.call(*f, args)?),

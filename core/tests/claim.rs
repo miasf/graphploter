@@ -247,9 +247,10 @@ fn other_rows_are_unchanged() {
         let k = compiled(src, "", &[]).unwrap().1;
         assert!(!k.contains("成り立") && !k.contains("恒等式（"), "{src}: {k}");
     }
-    // パラメータの定義・2 つのパラメータの誤り
+    // パラメータの定義・1 行に並べた 2 つの定義（core/src/many_definitions.rs）
     assert!(matches!(compiled("a=2", "", &[]).unwrap().0, Plot::Param { .. }));
-    assert!(compiled("a=2, b=3", "", &[]).map(|_| ()).unwrap_err().contains("パラメータの定義は"));
+    let k = compiled("a=2, b=3", "", &[]).unwrap().1;
+    assert!(k.contains("a・b の定義"), "{k}");
     // 常微分方程式と初期条件
     let k = compiled("y' = y, y(0) = 1", "", &[]).unwrap().1;
     assert!(k.contains("常微分方程式"), "{k}");

@@ -1038,6 +1038,12 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         },
         _ => None,
     };
+    // 多面体の上の 1 次式の最大・最小（線形計画）
+    if let (Some(s), None) = (&written, &index) {
+        if let Some(v) = super::linear::extreme(x, s, std::slice::from_ref(&name), body, max, taken)? {
+            return Ok(Val::S(v));
+        }
+    }
     let defs = x.defs;
     let claim = defs.views.used(&name, x.params).filter(is_choice);
     // 外でも任意の計算をしている間は、中のほかの任意の元を黙って 1 つに決めない
@@ -1096,7 +1102,7 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
 
 /// 中身が座標も使う（$\sup_c\,(cx)$）: 動く元が区間 1 つなら、範囲つきの最大・最小の計算へ
 fn with_coordinates(x: &mut Expander, body: &Expr, name: &str, max: bool, taken: bool) -> Result<Val, String> {
-    let sorry = || format!("座標を使う式の{}は、{} が 1 つの区間から選んだ元のときだけ計算できます", if max { "上限" } else { "下限" }, shown_name(name));
+    let sorry = || format!("座標を使う式の{0}は、{1} が 1 つの区間から選んだ元のときだけ計算できます（{1} が平面・空間の点なら、1 次の不等式だけで書いた、縁の入る集合の上の、{1} の 1 次式だけ）", if max { "上限" } else { "下限" }, shown_name(name));
     let mode = Mode { forced: vec![name.into()], ..Default::default() };
     let l = leaves(x, body, mode)?.filter(|l| l.len() == 1).and_then(|mut l| l.pop()).ok_or_else(sorry)?;
     let [g] = l.mode.groups.as_slice() else { return Err(sorry()) };

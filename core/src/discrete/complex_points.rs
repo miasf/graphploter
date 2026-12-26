@@ -260,9 +260,9 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
         }
         let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), complex_text(*v))).collect::<Vec<_>>().join("、");
         let (a, b) = if matches!(rel, Rel::Gt | Rel::Ge) { (b, a) } else { (a, b) };
-        // 座標の名前だけの式 $w^2=1$ は、次元が足りれば図形の式でもある。宣言した文字・複素数だけの記号のある式は、図形とは読まない
+        // 座標の名前だけの式 $w^2=1$ は、次元が足りれば図形の式でもある。宣言した文字・複素数だけの記号のある式は、図形とは読まない（絶対値は実数の $w$ でも同じ字なので読む）
         let coords: Option<Vec<usize>> = all.free.iter().map(|n| crate::equation::coord_index(n).filter(|_| !crate::declare::names(n))).collect();
-        let far = coords.and_then(|k| k.into_iter().max()).filter(|k| *k >= row.space.dims.max(3) && !sides.iter().any(|e| signs(e, true)));
+        let far = coords.and_then(|k| k.into_iter().max()).filter(|k| *k >= row.space.dims.max(3) && !sides.iter().any(|e| signs(e, false)));
         let drawn = far.map_or_else(String::new, |k| format!("。{0} 次元の図形として見るには、次元を {0} にしてください", k + 1));
         format!("いつでも成り立つ式ではありません（偽）。反例: {when} のとき、左辺 {}・右辺 {}{drawn}", complex_text(a), complex_text(b))
     } else if good < 3 {

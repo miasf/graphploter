@@ -23,6 +23,8 @@ pub(crate) struct Kind {
 
 /// 点の種類の呼び名（点を元に書く集合が、表から引く）
 pub(super) const POINT: &str = "点";
+/// 番号の式で引く引数の種類の名前
+pub(super) const SEQUENCE: &str = "数列";
 
 /// 微分形式の種類の呼び名
 pub(super) const FORM: &str = "形式";
@@ -72,8 +74,8 @@ pub(super) const KINDS: &[Kind] = &[
     Kind { label: "写像", example: "F", used: forms::pulled, sure: never, strict: false, take: forms::map },
     Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
     Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
-    Kind { label: "数列", example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
-    Kind { label: "数列", example: "a", used: surely_indexed, sure: never, strict: false, take: coordinates },
+    Kind { label: SEQUENCE, example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
+    Kind { label: SEQUENCE, example: "a", used: surely_indexed, sure: never, strict: false, take: coordinates },
     Kind { label: "集合", example: "[0, 1]", used: set_place, sure: set_place, strict: true, take: set },
     Kind { label: POINT, example: "(1, 2)", used: pointed, sure: surely_pointed, strict: true, take: point },
     Kind { label: "集合", example: "[0, 1]", used: either, sure: never, strict: false, take: set },
@@ -431,6 +433,8 @@ fn sequence(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
 
 /// 番号の式で成分を引く所（`@sum(k,1,2) p_(k)q_(k)`）に渡した点: 名前はそのまま、組は隠れた定義に
 fn coordinates(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let opened = Scan::new(arg).and_then(|s| world.sized(&s, locals));
+    let arg = opened.as_deref().unwrap_or(arg);
     let Some(parts) = world.point(arg, locals)? else { return Ok(None) };
     let own = Taken::text(world, arg.trim().into(), locals);
     // 座標や、この場所だけの文字を使う点（∀p の p も）は、成分を引数にする
@@ -440,7 +444,7 @@ fn coordinates(world: &mut World, arg: &str, locals: &[String]) -> Result<Option
     if Scan::new(arg).is_some_and(|s| s.len_tokens() == 1) {
         return Ok(Some(Taken { indexed: true, ..own }));
     }
-    let text = world.hide_point(format!("{}{MARK}", own.key), arg.trim(), parts.len());
+    let text = world.hide_point(format!("{}{MARK}", own.key), &format!("({})", parts.join(",")), parts.len());
     Ok(Some(Taken { text, indexed: true, ..own }))
 }
 
@@ -455,7 +459,29 @@ fn pointed(body: &Scan, p: &str) -> bool {
             body.in_norm(k)
                 || matches!(body.tok(k + 1), Some(Tok::Sym('∈' | '∉')))
                 || matches!(body.tok(k + 1), Some(Tok::Plus | Tok::Minus)) && body.tok(k + 2) == Some(&Tok::LParen) && body.close(k + 2).is_some_and(|e| body.arguments(k + 2, e).len() > 1)
+                || beside_point(body, k)
         })
+}
+
+/// `p` が、書いた組の倍と足し引きされているか
+pub(super) fn beside(body: &Scan, p: &str) -> bool {
+    body.uses(p).any(|k| beside_point(body, k))
+}
+
+/// 同じ和の中のほかの項に、書いた組の倍がある: `x-a(1,1)` の x
+fn beside_point(body: &Scan, k: usize) -> bool {
+    let level = body.around(k);
+    let here = |j: usize| body.around(j) == level;
+    let ends = |j: usize| here(j) && matches!(body.tok(j), Some(Tok::Rel(_) | Tok::Comma));
+    let last = (k..body.len_tokens()).find(|&j| ends(j) || body.around(j).len() < level.len()).unwrap_or(body.len_tokens());
+    let sum = matches!(body.tok(k + 1), Some(Tok::Plus | Tok::Minus)) || k > 0 && matches!(body.tok(k - 1), Some(Tok::Plus | Tok::Minus));
+    // 自分に掛かっている組 `a(1,1)` の a は、倍率のほう
+    let other = |j: usize| (k + 1..j).any(|i| here(i) && matches!(body.tok(i), Some(Tok::Plus | Tok::Minus)));
+    sum && (k + 1..last).any(|j| {
+        here(j) && body.tok(j) == Some(&Tok::LParen) && other(j)
+            && !matches!(body.tok(j - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Caret | Tok::Sub)) && !matches!(body.tok(j - 1), Some(Tok::Var(f)) if ["f", "g", "h"].contains(&f.to_lowercase().as_str()))
+            && body.close(j).is_some_and(|e| body.arguments(j, e).len() > 1)
+    })
 }
 
 fn surely_pointed(body: &Scan, p: &str) -> bool {
