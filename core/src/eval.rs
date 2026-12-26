@@ -257,7 +257,7 @@ impl Builder {
                 (Some(a), Some(b)) => Some(binop(*o, a, b)),
                 _ => None,
             },
-            Op::Call1(f, a) => self.const_of(*a).map(|a| f.eval1(a)),
+            Op::Call1(f, a) => self.const_of(*a).map(|a| crate::functions::as_constant(|| f.eval1(a))),
             Op::Call2(f, a, b) => match (self.const_of(*a), self.const_of(*b)) {
                 (Some(a), Some(b)) => Some(f.eval2(a, b)),
                 _ => None,
@@ -1623,6 +1623,13 @@ impl Program {
     ///
     /// `inputs[k]` は k 番目の変数の値の列（すべて同じ長さ）。結果は `out` に書き込む。
     pub fn eval_batch(&self, inputs: &[&[f64]], out: &mut [C]) {
+        if inputs.is_empty() {
+            return crate::functions::as_constant(|| self.eval_all(inputs, out));
+        }
+        self.eval_all(inputs, out)
+    }
+
+    fn eval_all(&self, inputs: &[&[f64]], out: &mut [C]) {
         assert_eq!(inputs.len(), self.vars.len());
         let n = out.len();
         for inp in inputs {

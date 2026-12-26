@@ -973,7 +973,7 @@ export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
       }],
   ] },
   { title: '複素数', rows: [
-    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), { ...fn('arg', '偏角（−π < arg z ≤ π。長押しで大文字の主値 Arg）', { operator: true }), variants: [fn('Arg', '主値の偏角', { operator: true })] }],
+    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), { ...fn('arg', '偏角（−π < arg z ≤ π。長押しで大文字の主値 Arg・点 (x, y) の偏角 atan2(y, x)）', { operator: true }), variants: [fn('Arg', '主値の偏角', { operator: true }), fn('atan2', '点 (x, y) の偏角（−π より大きく π 以下。引数は y, x の順）', { operator: true, args: 2 })] }],
     [{ latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数' }, { latex: '\\imaginaryI', label: 'i' }, { latex: '\\pi' }, 'e', { label: '|z|', latex: '\\left|#0\\right|' }],
     [{ label: 'z ↦', insert: 'z\\mapsto #0' }, { label: 'eⁱᶿ', insert: 'e^{i#0}' }, { label: 'logₐ', insert: '\\log_{#?}\\left(#0\\right)', tooltip: '底 a の対数（長押しで、複素数の主値の対数 Log z = ln|z| + i Arg z）', variants: [fn('Log', '主値の対数 Log z = ln|z| + i Arg z（Log(−1) = πi）', { operator: true })] }],
   ] },

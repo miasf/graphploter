@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use crate::eval::Params;
 
 /// 大文字の名前と、同じ値の関数の名前（計算エンジンの字句）
-const NAMES: &[(&str, &str)] = &[("Log", "Log"), ("Arg", "arg")];
+const NAMES: &[(&str, &str)] = &[("Log", "Log"), ("Arg", "arg"), ("atan2", ""), ("arctan2", "")];
 
 thread_local! {
     /// 式の一覧で自分で決めた大文字の名前
@@ -56,4 +56,16 @@ pub(crate) fn uses_log(line: &str) -> bool {
 pub(crate) fn function(name: &str) -> Option<&'static str> {
     let (own, f) = NAMES.iter().find(|n| n.0 == name)?;
     (!OWN.with(|o| o.borrow().contains(own))).then_some(f)
+}
+
+/// $(x,y)$ の偏角 $\operatorname{atan2}(y,x)$（値域 $(-\pi,\pi]$。引数は y, x の順）を、偏角 $\arg(x+iy)$ に。自分で決めた名前・ほかの名前は None
+pub(crate) fn two_argument(name: &str, args: &[crate::parser::Expr]) -> Option<crate::parser::Expr> {
+    use crate::parser::{BinOp, Constant, Expr};
+    let [y, x] = args else { return None };
+    if !matches!(name, "atan2" | "arctan2") || function(name).is_none() {
+        return None;
+    }
+    crate::expand::add_note(&format!("{name}(y, x) は点 (x, y) の偏角（−π より大きく π 以下）。引数は y, x の順"));
+    let up = Expr::Bin(BinOp::Mul, Box::new(Expr::Const(Constant::I)), Box::new(y.clone()));
+    Some(Expr::Call(crate::functions::Func::Arg, vec![Expr::Bin(BinOp::Add, Box::new(x.clone()), Box::new(up))]))
 }

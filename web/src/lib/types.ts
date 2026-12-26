@@ -2,6 +2,7 @@
 
 import type { Cost } from './budget'
 import type { Bound } from './declarations'
+import type { SpanBound } from './spanRows'
 import type { RangeSlider } from './abbrevRows'
 import type { SceneData } from './views/scene'
 
@@ -647,6 +648,8 @@ export interface PlotItem extends PlotStyle {
   complexCoords?: boolean
   /** 使っている変数の宣言 (z,w)∈ℂ²（文字 → 宣言の行。消えたときに、ほかのまとまりの宣言へ黙って移さないため。lib/declarations.ts） */
   declared?: Bound
+  /** 使った範囲の行（lib/spanRows.ts） */
+  spanned?: SpanBound
   /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
   complexEval?: boolean
   /**

@@ -13363,6 +13363,61 @@ function rangeConditions(set: Token[]): ((name: string) => ParamCondition[]) | n
   }
 }
 
+/**
+ * 組の範囲を区間の直積で書いた行 `(s,\theta)\in[0,2]\times[0,\pi]`・`(u,v)\in[0,1]^2` の、名前ごとの条件（別の行の範囲。spanRows.ts）。
+ * 組でない行は paramConditions と同じ。名前の数と因子の数が合わない・区間でない因子があれば null
+ */
+export function spanConditions(latex: string): ParamCondition[] | null {
+  const plain = paramConditions(latex)
+  if (plain) return plain
+  let toks: Token[]
+  try {
+    toks = tokenize(latex).filter((t) => !SPACES.has(t))
+  } catch {
+    return null
+  }
+  const out: ParamCondition[] = []
+  for (const part of splitTop(toks, (t) => t === ',' || t === '\\land' || t === '\\wedge')) {
+    const at = part.indexOf('\\in')
+    const tuple = at > 0 ? bracketSpan(part, 0, ['(']) : null
+    if (!tuple || tuple.next !== at) return null
+    const names = splitTop(tuple.inner, (t) => t === ',')
+    const sets: Token[][] = []
+    for (const f of splitTop(part.slice(at + 1), (t) => t === '\\times')) {
+      // 累乗 [0,1]^2・[0,1]^{2}
+      const up = f.indexOf('^', f.length > 4 ? f.length - 4 : 0)
+      const n = up < 0 ? 1 : Number(f.slice(up + 1).filter((t) => t !== '{' && t !== '}').join(''))
+      if (!Number.isInteger(n) || n < 1 || n > 9) return null
+      for (let k = 0; k < n; k++) sets.push(up < 0 ? f : f.slice(0, up))
+    }
+    if (names.length < 2 || names.length !== sets.length || !names.every(isNameToks)) return null
+    for (const [k, n] of names.entries()) {
+      const range = rangeConditions(sets[k])
+      if (!range) return null
+      out.push(...range(joinToks(n)))
+    }
+  }
+  return out.length > 0 ? out : null
+}
+
+/** 式の字句（LaTeX の文字・命令 1 つずつ。命令の名前 `\operatorname{…}` の中の字は除く）。読めない式は空 */
+export function letterTokens(latex: string): string[] {
+  try {
+    const toks = tokenize(latex)
+    const named = commandLetters(toks)
+    return toks.filter((_, k) => !named[k])
+  } catch {
+    return []
+  }
+}
+
+/** 式の中の文字（1 字か `\theta` のような命令 1 つ）を、表 `names` のとおりに一度に付け替えた式 */
+export function renameLetters(latex: string, names: Record<string, string>): string {
+  const toks = tokenize(latex)
+  const named = commandLetters(toks)
+  return joinToks(toks.map((t, k) => (named[k] ? t : (names[t] ?? t)))).trim()
+}
+
 /** 条件が成り立つか（値は parts の順） */
 export function conditionHolds(rels: ParamCondition['rels'], values: number[]): boolean {
   return rels.every((r, k) => {

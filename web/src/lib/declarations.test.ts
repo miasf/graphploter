@@ -79,6 +79,11 @@ check('宣言が無ければ、範囲の行でない', spanned('z=e^(it)', SPAN)
 check('複素数の文字の範囲ではない', spanned('(z,t)∈ℂ^(2)', 'z=t', SPAN).spans, [])
 check('自分のまとまりの範囲だけ', spanned(CR, SPAN, 'z=t', '#b', ['t', '0<=t<=9'], 'z=t', '#c', 'z=t').within, [[], [], ['@within(t)0<=t<=2'], [], [], ['@within(t)0<=t<=9'], [], ['@within(t)0<=t<=2']])
 
+// ---- 整数の文字のある組 ----
+check('整数の組', ['(n,x)∈ℤ×ℝ', '(m,n)∈ℤ×ℤ', '(m,n)∈ℕ^(2)', '(q,x)∈ℚ×[-∞,∞]'].map(declaredLetters), [['n', 'x'], ['m', 'n'], ['m', 'n'], ['q', 'x']])
+check('宣言でない', ['n∈ℤ', '(x,y)∈ℤ×ℤ', 'x∈ℕ', '(1,n)∈ℤ×ℤ'].map(declaredLetters), [[], [], [], []])
+check('整数の文字の範囲の行', spanned('(n,x)∈ℤ×ℝ', 'x^(2)+n^(2)<=5', ['n', '0<=n<=1']), { within: [[], ['@within(n)0<=n<=1'], []], spans: [[2, ['n']]] })
+
 // ---- 消す・書きかえる・取り消す: 前と同じ並びなら、前と同じ印 ----
 const keys = (rows: string[], taken: string[] = []) => {
   const list: DeclarationRow[] = rows.map((t, id) => (t.startsWith('#') ? { id, text: null, note: t.slice(1) } : { id, text: t }))

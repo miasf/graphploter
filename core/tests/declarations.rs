@@ -536,3 +536,87 @@ fn the_chosen_group_is_named() {
     assert_eq!(a.points, b.points);
     assert!(b.kind.contains("「実数」のまとまり"), "{}", b.kind);
 }
+
+// ---- 整数・有理数の文字（(n, x) ∈ ℤ × ℝ）----
+
+/// 線・点の行の、n = 縦の値ごとの横の端
+fn rungs(s: &Seen) -> Vec<(i64, f64, f64)> {
+    let mut out: std::collections::BTreeMap<i64, (f64, f64)> = Default::default();
+    for p in &s.points {
+        assert!((p[1] - p[1].round()).abs() < 1e-4, "n = {} は整数でない", p[1]);
+        let e = out.entry(p[1].round() as i64).or_insert((p[0], p[0]));
+        *e = (e.0.min(p[0]), e.1.max(p[0]));
+    }
+    out.into_iter().map(|(n, (a, b))| (n, a, b)).collect()
+}
+
+#[test]
+fn whole_letters_draw_only_whole_values() {
+    let want: Vec<(i64, f64, f64)> = (-2..=2).map(|n: i64| (n, -((5 - n * n) as f64).sqrt(), ((5 - n * n) as f64).sqrt())).collect();
+    for d in ["(n,x)∈ℤ×ℝ", "(x,n)∈ℝ×ℤ", "(n,x)∈ℤ×[-∞,∞]"] {
+        for row in ["x^(2)+n^(2)<=5", "5>=n^(2)+x^(2)"] {
+            let s = page(&[d, row]).dims(3).flat().draw();
+            let got = rungs(&s);
+            assert_eq!(got.len(), 5, "{d}; {row}: {got:?}");
+            for (g, w) in got.iter().zip(&want) {
+                assert_eq!(g.0, w.0);
+                near("左の端", g.1, w.1, 1e-2);
+                near("右の端", g.2, w.2, 1e-2);
+            }
+            assert!(s.kind.contains("宣言 "), "{}", s.kind);
+        }
+    }
+    // 集合で書いたのと同じ図
+    let set = page(&["⦃(x,n)∣((x,n)∈ℝ×ℤ)∧(x^(2)+n^(2)<=5)⦄"]).dims(3).flat().draw();
+    assert_eq!(page(&["(n,x)∈ℤ×ℝ", "x^(2)+n^(2)<=5"]).dims(3).flat().draw().points, set.points);
+    // 名前・式を変えて。自然数は 1 から
+    let s = page(&["(k,x)∈ℕ×ℝ", "x^(2)+k^(2)<=5"]).dims(3).flat().draw();
+    assert_eq!(rungs(&s).iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2]);
+    // 範囲の行・並べた条件
+    let s = page(&["(n,x)∈ℤ×ℝ", "@within(n)0<=n<=1", "x^(2)+n^(2)<=5"]).dims(3).flat().draw();
+    assert_eq!(rungs(&s).iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1]);
+    let s = page(&["(n,x)∈ℤ×ℝ", "x^(2)+n^(2)<=5, n>=1"]).dims(3).flat().draw();
+    assert_eq!(rungs(&s).iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2]);
+}
+
+#[test]
+fn pairs_of_whole_numbers_are_points() {
+    for (d, count) in [("(m,n)∈ℤ×ℤ", 21), ("(m,n)∈ℤ^(2)", 21), ("(m,n)∈ℕ×ℕ", 3)] {
+        let set = d.split_once('∈').unwrap().1.replace("ℤ^(2)", "ℤ×ℤ");
+        let same = page(&[&format!("⦃(m,n)∣((m,n)∈{set})∧(m^(2)+n^(2)<=5)⦄")]).dims(3).flat().draw();
+        let s = page(&[d, "m^(2)+n^(2)<=5"]).dims(3).flat().draw();
+        assert_eq!(s.points, same.points, "{d}");
+        let mut at: Vec<(i64, i64)> = s.points.iter().map(|p| (p[0].round() as i64, p[1].round() as i64)).collect();
+        at.sort_unstable();
+        at.dedup();
+        assert_eq!(at.len(), count, "{d}: {at:?}");
+    }
+}
+
+#[test]
+fn whole_declarations_say_what_they_do() {
+    assert_eq!(page(&["(n,x)∈ℤ×ℝ"]).kind(), Ok("n は整数、x は実数。この一覧の行で使います".into()));
+    assert_eq!(page(&["(m,n)∈ℕ^(2)"]).kind(), Ok("m, n は自然数。この一覧の行で使います".into()));
+    // 有理数は、実数の図を黙って描かない
+    fails(&page(&["(q,x)∈ℚ×ℝ", "x^(2)+q^(2)<=5"]), &["q は有理数", "描いていません", "ℚ を ℝ"]);
+    fails(&page(&["(n,z)∈ℤ×ℂ", "abs(z)<=n"]), &["複素数と整数"]);
+    fails(&page(&["(n,x)∈ℤ×ℝ", "y<=nx"]), &["y は宣言", "入っていません"]);
+}
+
+#[test]
+fn rows_that_are_not_whole_declarations_stay() {
+    // 座標だけの組は格子点の図、決まった文字のある組は所属の文、1 文字は条件
+    let lattice = page(&["(x,y)∈ℤ×ℤ"]).dims(3).flat();
+    assert!(!lattice.kind().unwrap().contains("使います"), "{:?}", lattice.kind());
+    assert!(page(&["(1,2)∈ℤ×ℝ"]).kind().unwrap().contains("真"));
+    assert!(page(&["(1/2,2)∈ℤ×ℝ"]).kind().unwrap().contains("偽"));
+    assert!(page(&["(n,2)∈ℤ×ℝ"]).param("n", 3.0).kind().unwrap().contains("真"));
+    // 宣言の文字を使わない行・宣言に無い座標だけの式の図は同じ
+    for row in ["y=x^(2)", "x^(2)+y^(2)=4", "y^(2)=4"] {
+        let (a, b) = (page(&["(n,x)∈ℤ×ℝ", row]).dims(3).flat().draw(), page(&[row]).dims(3).flat().draw());
+        assert_eq!((a.kind, a.points), (b.kind, b.points), "{row}");
+    }
+    // 格子点の行があっても、ほかの行の円板はそのまま
+    let (a, b) = (page(&["(x,y)∈ℤ×ℤ", "x^(2)+y^(2)<=5"]).dims(3).flat().draw(), page(&["x^(2)+y^(2)<=5"]).dims(3).flat().draw());
+    assert_eq!((a.kind, a.points), (b.kind, b.points));
+}

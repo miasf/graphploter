@@ -25,7 +25,11 @@ enum Why {
     Both,
     /// ln 0
     Log,
+    /// 0 の偏角
+    Angle,
 }
+
+const NO_ANGLE: &str = "0 の偏角は決まりません";
 
 fn value(e: &Expr, at: Option<C>, params: &Params) -> Option<C> {
     let mut out = [C::default()];
@@ -47,7 +51,11 @@ fn cause(e: &Expr, at: Option<C>, params: &Params) -> Option<Why> {
             // 0^{-1} を掛けた形の 0/0 は、分けて数えない
             _ => None,
         }),
-        Expr::Call(f, args) => inside(&args.iter().collect::<Vec<_>>()).or_else(|| (*f == Func::Ln && args.first().is_some_and(zero)).then_some(Why::Log)),
+        Expr::Call(f, args) => inside(&args.iter().collect::<Vec<_>>()).or_else(|| match f {
+            Func::Ln if args.first().is_some_and(zero) => Some(Why::Log),
+            Func::Arg if args.first().is_some_and(zero) => Some(Why::Angle),
+            _ => None,
+        }),
         _ => None,
     }
 }
@@ -150,6 +158,7 @@ impl Called {
                 format!("{z} = {a} では 0/0 の形になるので、{f}({a}) という数はありません{more}")
             }
             Why::Log => format!("{z} = {a} では ln 0 が出てくるので、{f}({a}) という数はありません（ln は 0 で決まらない）"),
+            Why::Angle => format!("{z} = {a} では 0 の偏角が出てくるので、{f}({a}) という数はありません（{NO_ANGLE}）"),
         })
     }
 }
@@ -160,7 +169,7 @@ fn wanted(e: &Expr) -> bool {
 
 /// 行の結果 `old` に、値の無い理由を添える
 pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
-    let quick = source.contains('(') || source.contains('/');
+    let quick = source.contains(['(', '/']) || source.contains("arg") || source.contains("Arg");
     let settled = |old: &Result<Plot, String>| match old {
         Ok(Plot::Scene(_) | Plot::Limit { .. }) => true,
         Ok(_) => false,
@@ -187,6 +196,7 @@ pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) 
                     Why::Zero => "0 で割っているので、値がありません".to_string(),
                     Why::Both => "0/0 の形なので、値は決まりません".to_string(),
                     Why::Log => "ln 0 は決まりません".to_string(),
+                    Why::Angle => NO_ANGLE.to_string(),
                 }),
             };
             if let Some(w) = why {
@@ -195,6 +205,12 @@ pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) 
             old
         }
         ([l, r], [Rel::Eq]) => {
+            // 0 の偏角のある等式は、真とも偽とも言えない
+            let defs = crate::expand::current_defs();
+            let no_angle = |e: &Expr| crate::expand::isolated(|| Expander::new(&defs, params).scalar(e)).ok().and_then(|e| cause(&e, None, params)) == Some(Why::Angle);
+            if old.is_err() && (no_angle(l) || no_angle(r)) {
+                return Err(format!("{NO_ANGLE}（左右を比べられないので、等式の真偽も決まりません）"));
+            }
             let (Some(c), other) = (match (called(l, params), called(r, params)) {
                 (Some(c), None) => (Some(c), r),
                 (None, Some(c)) => (Some(c), l),

@@ -26,8 +26,8 @@ export type Bound = Record<string, string | { text: string; row: number }>
 const textOf = (b: Bound[string]) => (typeof b === 'string' ? b : b.text)
 
 const LETTER = /^(?:[A-Za-z]|\{[A-Za-z]+\})(?:_(?:\d+|\(\d+\)))?$/
-/** 台: ℝ・ℂ と、その積・累乗。ℝ^2 は [-∞,∞]×[-∞,∞] で届く */
-const BASE = /^[(]*(?:ℝ|ℂ|\[-∞,∞\])(?:\^(?:\w+|\(\w+\))|[()]|×[(]*(?:ℝ|ℂ|\[-∞,∞\]))*$/
+/** 台: ℝ・ℂ・ℤ・ℕ・ℚ と、その積・累乗。ℝ^2 は [-∞,∞]×[-∞,∞] で届く */
+const BASE = /^[(]*(?:[ℝℂℤℕℚ]|\[-∞,∞\])(?:\^(?:\w+|\(\w+\))|[()]|×[(]*(?:[ℝℂℤℕℚ]|\[-∞,∞\]))*$/
 
 /** 括弧の外の , で分ける */
 function parts(text: string): string[] {
@@ -60,6 +60,8 @@ export function declaredLetters(text: string | null): string[] {
     if (tuple && (at < 0 || open)) return []
     const own = tuple ? parts(tuple[1]) : [left]
     if (!own.every((n) => LETTER.test(n))) return []
+    // 1 文字の n ∈ ℤ・座標だけの組 (x, y) ∈ ℤ² は、宣言でなく、今までの条件・格子点の図（core/src/declare.rs）
+    if (at >= 0 && /[ℤℕℚ]/.test(part.slice(at + 1)) && (!tuple || own.every((n) => /^(?:[xyz]|w\d*)$/.test(n)))) return []
     names.push(...own)
     open = at < 0
   }
@@ -78,7 +80,7 @@ function factors(base: string): string[] | null {
         at++
         one = product()
         if (t[at++] !== ')') return null
-      } else one = 'ℝℂ'.includes(t[at] ?? ' ') ? [t[at++]] : null
+      } else one = 'ℝℂℤℕℚ'.includes(t[at] ?? ' ') ? [t[at++]] : null
       if (one === null) return null
       const power = /^\^(?:(\d+)|\((\d+)\))/.exec(t.slice(at))
       if (power) {
@@ -202,7 +204,7 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
   const place = (group: number) => names[group] || '一覧の始め'
   const line = (f: Found) => (f.letters.some((n) => spread.has(n)) ? `@declared(${place(f.group)})${f.row.text!}` : f.row.text!)
   const all = [...first.keys()]
-  /** 範囲の行: 行の id → 名前。全部の名前が、実数と宣言した文字のとき */
+  /** 範囲の行: 行の id → 名前。全部の名前が、実数（整数）と宣言した文字のとき */
   const ranges = new Map<number, string[]>()
   const spans: { name: string; text: string; group: number; of: number }[] = []
   /** 行の使う文字 → 宣言の行 */
@@ -246,7 +248,7 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
     }
     if (out.length > 0) lines.set(row.id, [...new Set(out)])
     if (Object.keys(now).length > 0) bounds.set(row.id, now)
-    if (row.spans && row.spans.length > 0 && row.spans.every((s) => declaredAs(uses.get(row.id)?.get(s.name)?.row.text ?? '').get(s.name)?.base === 'ℝ')) {
+    if (row.spans && row.spans.length > 0 && row.spans.every((s) => (declaredAs(uses.get(row.id)?.get(s.name)?.row.text ?? '').get(s.name)?.base ?? 'ℂ') !== 'ℂ')) {
       ranges.set(row.id, row.spans.map((s) => s.name))
       for (const s of row.spans) spans.push({ ...s, group, of: uses.get(row.id)!.get(s.name)!.row.id })
     }

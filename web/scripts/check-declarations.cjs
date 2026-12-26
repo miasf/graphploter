@@ -23,6 +23,13 @@ const hasNot = (name, text, ...words) => check(name, words.filter((w) => String(
 async function open(browser, mobile) {
   const page = await (await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2 })).newPage()
   page.errors = []
+  // 行の式。成分ごとの欄で書く組 (u,v,t,…) は、1 つの組に戻す
+  await page.addInitScript(() => {
+    window.rowLatex = (li) => {
+      const parts = [...li.querySelectorAll('.components math-field')].map((f) => f.value)
+      return parts.length > 1 ? `(${parts.join(',')})` : (li.querySelector('math-field')?.value ?? '')
+    }
+  })
   page.on('pageerror', (e) => page.errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().slice(0, 300)))
   await page.goto(base + '/')
@@ -59,7 +66,7 @@ async function memo(page, text) {
 const clean = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item')].map((li) => {
   const copy = li.cloneNode(true)
   copy.querySelectorAll('.kind-ghost, .ms').forEach((g) => g.remove())
-  return { latex: li.querySelector('math-field')?.value ?? '', text: [...copy.querySelectorAll('.info, .error, .add-slider')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' | ') }
+  return { latex: window.rowLatex(li), text: [...copy.querySelectorAll('.info, .error, .add-slider')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' | ') }
 }).filter((r) => r.latex !== ''))
 /** 行の説明が 1.2 秒変わらなくなるまで待って、式 latex の行の説明 */
 async function says(page, latex) {
@@ -79,7 +86,7 @@ async function says(page, latex) {
 const picture = (page, latex) =>
   page.evaluate((latex) => {
     const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
-    const li = [...document.querySelectorAll('aside li.item')].find((l) => flat(l.querySelector('math-field')?.value ?? '') === flat(latex))
+    const li = [...document.querySelectorAll('aside li.item')].find((l) => flat(window.rowLatex(l)) === flat(latex))
     const p = window.__viewer.plots.get(Number(li?.dataset.itemId))
     let n = 0
     let sum = 0
@@ -98,6 +105,29 @@ const picture = (page, latex) =>
     if (p) for (const k of Object.keys(p)) if (p[k]?.isObject3D) visit(p[k])
     return [n, Math.round(sum)]
   }, latex)
+/** 式 latex の行の図の、計算の座標での箱 [x の端, y の端, z の端]（0.01 で丸める） */
+const extent = (page, latex) =>
+  page.evaluate((latex) => {
+    const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
+    const li = [...document.querySelectorAll('aside li.item')].find((l) => flat(window.rowLatex(l)) === flat(latex))
+    const p = window.__viewer.plots.get(Number(li?.dataset.itemId))
+    const box = [0, 1, 2].map(() => [Infinity, -Infinity])
+    const seen = new Set()
+    const visit = (o) => {
+      if (!o || seen.has(o)) return
+      seen.add(o)
+      const g = o.geometry?.attributes
+      const list = g?.instanceStart ? [g.instanceStart, g.instanceEnd] : [g?.position]
+      if (o.isMesh || o.isLine || o.isPoints)
+        for (const a of list) for (let i = 0; a && i < a.count; i++) {
+          const v = [a.getX(i), a.getY(i), a.getZ(i)]
+          if (v.every(Number.isFinite)) v.forEach((c, k) => { box[k][0] = Math.min(box[k][0], c); box[k][1] = Math.max(box[k][1], c) })
+        }
+      o.children?.forEach(visit)
+    }
+    if (p) for (const k of Object.keys(p)) if (p[k]?.isObject3D) visit(p[k])
+    return box.map((b) => b.map((v) => Math.round(v * 100) / 100))
+  }, latex)
 const tops = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item math-field')].map((e) => Math.round(e.getBoundingClientRect().top)))
 /** 1 行目からの位置（一覧の終わりでは、文が短くなると一覧ごと下がるので） */
 const fromFirst = (t) => t.slice(0, 2).map((v) => v - t[0])
@@ -108,7 +138,7 @@ const press = async (page, text) => {
 const remove = (page, latex) =>
   page.evaluate((latex) => {
     const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
-    ;[...document.querySelectorAll('aside li.item')].find((l) => flat(l.querySelector('math-field')?.value ?? '') === flat(latex)).querySelector('button[aria-label="削除"]').click()
+    ;[...document.querySelectorAll('aside li.item')].find((l) => flat(window.rowLatex(l)) === flat(latex)).querySelector('button[aria-label="削除"]').click()
   }, latex)
 const rewrite = (page, from, to) =>
   page.evaluate(([from, to]) => {
@@ -238,6 +268,166 @@ const TESTS = {
     await page.reload()
     await ready(page)
     check('開き直しても同じ', await all(), first)
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  // 別の行に書いた媒介変数の範囲（src/lib/spanRows.ts）
+  async 範囲の行(browser) {
+    const page = await open(browser)
+    const [P, U, V] = ['P(u,v)=(u,v,uv)', String.raw`0\le u\le2`, String.raw`-1\le v\le1`]
+    await type(page, OTHER)
+    await type(page, P)
+    const plain = [await says(page, P), await extent(page, P)]
+    const other = await picture(page, OTHER)
+    hasNot('範囲の行の前', plain[0], '範囲の行')
+    for (const l of [U, V]) await type(page, l)
+    has('面の説明', await says(page, P), '範囲の行 0 ≤ u ≤ 2、−1 ≤ v ≤ 1 の中だけ')
+    const box = await extent(page, P)
+    check('u ∈ [0,2]、v ∈ [−1,1]', box, [[0, 2], [-1, 1], [-2, 2]])
+    has('範囲の行の説明', await says(page, U), 'u の範囲（P(u, v) に掛けています）')
+    await shot(page, 'span-surface')
+    await rewrite(page, U, String.raw`0\le u\le1`)
+    await says(page, P)
+    check('書き換える', await extent(page, P), [[0, 1], [-1, 1], [-1, 1]])
+    await rewrite(page, String.raw`0\le u\le1`, U)
+    await says(page, P)
+    check('戻す', await extent(page, P), box)
+    await remove(page, U)
+    has('u の範囲だけ消す', await says(page, P), '範囲の行 −1 ≤ v ≤ 1 の中だけ')
+    await undo(page)
+    await says(page, P)
+    check('削除を戻す', await extent(page, P), box)
+    await page.waitForTimeout(800)
+    await page.reload()
+    await ready(page)
+    await says(page, P)
+    check('開き直す', await extent(page, P), box)
+    await remove(page, P)
+    has('P を消すと、今までの条件の行', await says(page, U), 'u のスライダーがまだありません')
+    await undo(page)
+    has('P を戻す', await says(page, U), 'u の範囲（P(u, v) に掛けています）')
+    await says(page, P)
+    check('P を戻した図', await extent(page, P), box)
+    const R = 'R(u,v)=(u,v,3)'
+    await type(page, R)
+    has('両方', await says(page, U), 'P(u, v) と R(u, v) の両方に掛けています')
+    check('R の図', await extent(page, R), [[0, 2], [-1, 1], [3, 3]])
+    await remove(page, R)
+    for (const l of [U, V]) await remove(page, l)
+    check('範囲の行を消すと、元の図', [(await says(page, P)).replace(/[\d.]+ ms/, ''), await extent(page, P)], [plain[0].replace(/[\d.]+ ms/, ''), plain[1]])
+    check('ほかの行の絵は同じ', await picture(page, OTHER), other)
+    // スライダーの u があれば、条件の行
+    await type(page, 'u=1')
+    await type(page, U)
+    hasNot('スライダーの条件', await says(page, U), '掛けています', 'スライダーがまだ')
+    await says(page, P)
+    check('P は既定の範囲', await extent(page, P), plain[1])
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 範囲の書き方(browser) {
+    const page = await open(browser)
+    const [Q, BOX] = [String.raw`Q(s,\theta)=(s\cos\theta,s\sin\theta)`, String.raw`(s,\theta)\in[0,2]\times[0,\pi]`]
+    await type(page, BOX)
+    await type(page, Q)
+    has('直積', await says(page, BOX), 's, θ の範囲（Q(s, θ) に掛けています）')
+    has('半円板の説明', await says(page, Q), '範囲の行 0 ≤ s ≤ 2、0 ≤ θ ≤ π の中だけ')
+    check('半円板', (await extent(page, Q)).slice(0, 2), [[-2, 2], [0, 2]])
+    await shot(page, 'span-half-disc')
+    for (const l of [BOX, Q]) await remove(page, l)
+    const [P, SQUARE] = ['P(u,v)=(u,v,u+v)', String.raw`(u,v)\in[0,1]^2`]
+    for (const l of [P, SQUARE]) await type(page, l)
+    await says(page, P)
+    check('[0,1]²', await extent(page, P), [[0, 1], [0, 1], [0, 2]])
+    await remove(page, SQUARE)
+    // 三角形
+    const [U, V] = [String.raw`u\in[0,2]`, String.raw`0\le v\le u`]
+    for (const l of [U, V]) await type(page, l)
+    has('三角形の説明', await says(page, P), '0 ≤ u ≤ 2、0 ≤ v ≤ u の中だけ')
+    check('三角形', await extent(page, P), [[0, 2], [0, 2], [0, 4]])
+    await shot(page, 'span-triangle')
+    for (const l of [P, U, V]) await remove(page, l)
+    const [F, T] = ['(u,v,t,u-v+t)', String.raw`0\le u,v,t\le1`]
+    for (const l of [F, T]) await type(page, l)
+    has('4 成分', await says(page, T), 'u, v, t の範囲')
+    const said = await says(page, F)
+    console.log(`    ${F} → ${said}`)
+    const four = '次元を 4 にする'
+    if (await page.evaluate((t) => [...document.querySelectorAll('aside li.item button')].some((b) => b.textContent.includes(t)), four)) await press(page, four)
+    has('4 成分の説明', await says(page, F), '範囲の行 0 ≤ u ≤ 1、0 ≤ v ≤ 1、0 ≤ t ≤ 1 の中だけ')
+    // 同じ行の後ろに範囲を書いたときと同じ図（4 次元の遠近があるので、座標の箱そのものは比べない）
+    const INLINE = String.raw`(u,v,t,u-v+t)\ (0\le u,v,t\le1)`
+    await type(page, INLINE)
+    await says(page, INLINE)
+    check('4 成分の図', [(await picture(page, F))[0] > 0, await picture(page, F)], [true, await picture(page, INLINE)])
+    // 範囲の行でないもの
+    const [D, C] = [String.raw`0\le x\le1`, String.raw`0\le k\le1`]
+    for (const l of [D, C]) await type(page, l)
+    hasNot('x の範囲は領域', await says(page, D), '掛けています', 'スライダー')
+    has('使わない名前は、今までの案内', await says(page, C), 'k のスライダーがまだありません')
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 範囲のまとまり(browser) {
+    const page = await open(browser)
+    const [P, R, U, U2] = ['P(u,v)=(u,v,1)', 'R(u,v)=(u,v,2)', String.raw`0\le u\le1`, String.raw`2\le u\le3`]
+    await memo(page, '一枚目')
+    for (const l of [P, U]) await type(page, l)
+    await memo(page, '二枚目')
+    await type(page, R)
+    has('上のまとまりの範囲', await says(page, R), '「一枚目」のまとまり')
+    await type(page, U2)
+    await says(page, R)
+    check('自分のまとまりの範囲', [(await extent(page, P))[0], (await extent(page, R))[0]], [[0, 1], [2, 3]])
+    await remove(page, U)
+    const lost = await says(page, P)
+    has('消しても、ほかのまとまりへ移らない', lost, '元の範囲に戻しました')
+    await page.waitForTimeout(800)
+    await page.reload()
+    await ready(page)
+    check('開き直しても同じ', (await says(page, P)).replace(/[\d.]+ ms/, ''), lost.replace(/[\d.]+ ms/, ''))
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 整数の宣言(browser) {
+    const page = await open(browser)
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '2D')?.click())
+    const [D, ROW, SET] = [String.raw`(n,x)\in\mathbb{Z}\times\mathbb{R}`, String.raw`x^2+n^2\le5`, String.raw`\{(x,n)\in\mathbb{R}\times\mathbb{Z}\mid x^2+n^2\le5\}`]
+    for (const l of [D, ROW, SET]) await type(page, l)
+    has('宣言の行', await says(page, D), 'n は整数、x は実数')
+    has('使う行', await says(page, ROW), '宣言 (n, x) ∈ ℤ × ℝ')
+    check('集合と同じ図', await extent(page, ROW), await extent(page, SET))
+    check('高さは −2 〜 2', (await extent(page, ROW))[1], [-2, 2])
+    await shot(page, 'decl-whole')
+    const Q = String.raw`(n,x)\in\mathbb{Q}\times\mathbb{R}`
+    await rewrite(page, D, Q)
+    has('有理数は理由', await says(page, ROW), 'n は有理数', '描いていません')
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 偏角(browser) {
+    const page = await open(browser)
+    const say = async (l) => [await says(page, l), await page.evaluate((l) => {
+      const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
+      return [...document.querySelectorAll('aside li.item')].find((r) => flat(window.rowLatex(r)) === flat(l))?.textContent.replace(/\s+/g, ' ') ?? ''
+    }, l)].join(' ')
+    const zero = [String.raw`\arg0`, String.raw`\operatorname{Arg}0`, String.raw`\operatorname{atan2}(0,0)`]
+    const fine = [String.raw`\arg(-1)`, String.raw`\arg(1+i)`, String.raw`\operatorname{atan2}(0,-1)`, String.raw`\operatorname{arctan2}(1,1)`]
+    for (const l of [...zero, ...fine]) await type(page, l)
+    for (const l of zero) has(l, await say(l), '0 の偏角は決まりません')
+    for (const l of fine) hasNot(l, await say(l), '決まりません', '使えません', '定義されません')
+    has('引数の順', await say(fine[2]), '引数は y, x の順')
+    await shot(page, 'zero-angle')
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  async 範囲390(browser) {
+    const page = await open(browser, true)
+    const rows = ['P(u,v)=(u,v,uv)', 'R(u,v)=(u,v,3)', String.raw`(u,v)\in[0,1]\times[0,\frac{\pi}{2}]`, String.raw`\operatorname{atan2}(0,-1)`]
+    for (const l of rows) await type(page, l)
+    has('範囲の行', await says(page, rows[2]), 'P(u, v) と R(u, v) の両方に掛けています')
+    check('はみ出さない', await page.evaluate(() => [...document.querySelectorAll('aside .info, aside .error, aside .add-slider')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).map((e) => e.textContent.slice(0, 40))), [])
+    await shot(page, 'span-390')
     check('console の誤り', page.errors, [])
     await page.context().close()
   },
