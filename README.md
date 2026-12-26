@@ -2199,6 +2199,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 余因子展開: 小行列 $A_{\hat i\hat j}$、$M_{ij}$（M を決めた行が無く、行の中の行列が 1 つのとき、小行列式。$\det M_{ij}$ と書けば小行列）
     - 成分で決めた行列: $H_{ij}=\frac1{i+j-1},\ 1\le i,j\le n$・$V=(x_i^{j-1})_{1\le i,j\le n}$・$[\min(i,j)]_{i,j=1}^n$（6 × 6 まで。範囲を省くと、右辺の行列の大きさか、スライダー n）。
       $D_n=\det(\dots)_{1\le i,j\le n}$ は n = 6 までの数列
+    - **番号と範囲を付けた定義**（`core/src/textbook/index_rows.rs`・`core/src/views/index_rows.rs`。キーは「漸化式」の aₙ・aₙ₊₁ の長押し）: $x_i=i+a,\quad1\le i\le n$。右辺は数・点・集合のどれでも
+      - 範囲は $i=1,\ldots,n$・$i\in I$（決めた有限集合）・$i\in\{1,2,3\}$・$0\le j<n,\ j\in\mathbb Z$・$i\in\mathbb Z/n\mathbb Z$（番号は n を法として回る）。範囲の外の番号は「範囲の外です」と言い、0 や端の値で埋めない。値は使う番号だけを計算する
+      - 番号は 2 つ以上でも: $T_{ijk}=\dots,\ 1\le i,j,k\le n$・$(i,j,k,l)\in I^4$・範囲なし。使う側は $T_{ljki}$・$T_{i+1,j}$・$T_{123}$（1 桁の番号の並び）・$\sum_kT_{ijk}$（定義の範囲を全部足す）・$M_{ij}(a)=\sum_{k=1}^aT_{ijk}$
+      - 段と番号の漸化式は 2 行で: $u_i^{(0)}=\dots,\ i\in\mathbb Z/n\mathbb Z$ と $u_i^{(k+1)}=\frac{u_{i-1}^{(k)}+u_{i+1}^{(k)}}2$。$u_3^{(10)}$ のように使う（段を書かない $u_3$ は、段が無いと言う）
+      - $e_{1+(j\bmod n)}$ のように番号が式の単位ベクトルと $\mathbf1_n$ の次元は、$\det$ の列の数・$\mathbf1_n$・$\bmod n$・番号の範囲 $1\le i\le n$ から決める。決まらなければ、そう言う
+      - 図: 番号 1 つの数は点 $(i,x_i)$、2 つは表（行 i・列 j）、3 つからは残りの番号を止めた表（同じ名前のスライダーで動く）、点の族は点の集まり
     - **大きさが文字 $n$ の行列**（文書 37 の LN2。`core/src/family.rs`・`core/fieldnum/src/matrix_family.rs`。キーは「行列」のタブの (aᵢⱼ) の長押し）: $K_n=(\max(i,j))_{i,j=1}^n$ は、$n$ を決めなくても定義になる
       - 成分には $\max$・$\min$・絶対値・場合分け・$[i=j]$・$\delta_{ij}$・$\bmod$・$\gcd$・$\operatorname{lcm}$・$\binom{\cdot}{\cdot}$・$a^i$・数列 $x_i$・決まっていない文字。$T_n=K_n+2I_n$・$T_n=L_nU_n$ のように、ほかの行列族の式でも。終わりに `,\ n\ge2` と書けば、大きさの仮定
       - $n$ が文字のままの $\det K_n$・$\operatorname{rank}K_n$・$\operatorname{tr}K_n$・$K_n^2$・$K_n^{-1}$・$(K_n^2)_{2,3}$。証明のある規則だけで答え、使った規則を式の下に書く: 三角・$\sum_{r\le s}u_r(i)v_r(j)$（$n>s$ で 0）・行列式の補題・終わりの行から前の行の倍を引く・三重対角の漸化式・掃き出しの途中の式の帰納法・ヴァンデルモンド・コーシー・$\gcd$（スミス）・巡回・列の逆順。

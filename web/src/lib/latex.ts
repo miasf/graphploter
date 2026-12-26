@@ -4122,7 +4122,7 @@ class Converter {
           // 場合分け: 行ごとに「値 & 条件」。条件が空・otherwise・それ以外 なら、それ以外の場合（最後に書く）
           const parts = rows.map((cells) => {
             const value = cells[0] ?? ''
-            const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim()
+            const cond = parityConditions((cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim())
             if (value === '') throw new LatexError('場合分けの値を書いてください')
             // 括弧でくくった (\text{otherwise}) も（文書 21 の RD3 の 308）
             const bare = cond.replace(/^\(\s*([^()]*?)\s*\)$/, '$1')
@@ -4410,6 +4410,13 @@ class Converter {
     if (letters && Number.isFinite(Number(letters[0]))) {
       const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
       this.out += `⦃${j}∣(${j}∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
+      this.i = after
+      return true
+    }
+    // 始まりも文字の式の I_k=\{kn,\dots,kn+n-1\} は、始まりに 0, 1, …, n-1 を足した集合（kn が整数でなくても 1 ずつ）
+    if (letters && letters[1].startsWith(`${letters[0]}+`)) {
+      const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
+      this.out += `⦃${j}∣(${j}-(${letters[0]})∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
       this.i = after
       return true
     }
@@ -7217,6 +7224,19 @@ function classRelation(sub: Token[]): string | null {
 const PRIME_WORDS = new Set(['素数', 'は素数', 'prime', 'primes', 'isprime'])
 /** 同じ所の「奇数」「偶数」の言葉と、2 で割った余り */
 const PARITY_WORDS = new Map([['奇数', '1'], ['は奇数', '1'], ['odd', '1'], ['isodd', '1'], ['偶数', '0'], ['は偶数', '0'], ['even', '0'], ['iseven', '0']])
+
+/** 場合分けの条件の `i odd`・`i+j iseven`・`n が奇数` を、2 で割った余りの条件 `i%%2=1` に（カンマで並べた条件は 1 つずつ） */
+function parityConditions(cond: string): string {
+  if (!/(?:odd|even|奇数|偶数)/i.test(cond)) return cond
+  return (splitOutside(cond, (c) => c === ',') ?? [cond])
+    .map((part) => {
+      const m = /^\s*([^=<>≠∈]*[A-Za-z0-9)}])\s*(?::|が|は|\s)\s*(?:is\s*)?(odd|even|奇数|偶数)\s*$/i.exec(part)
+      if (!m) return part
+      const whole = /^(?:[A-Za-z]|\{[a-z]+\})$/.test(m[1].trim()) ? m[1].trim() : `(${m[1].trim()})`
+      return `${whole}%%2=${/odd|奇数/i.test(m[2]) ? 1 : 0}`
+    })
+    .join(',')
+}
 
 /**
  * Σ・Π・⋃・⋂ の下だけに書いた添字の条件を、計算エンジンの読む形にそろえる（上の端の無いとき）
@@ -12739,6 +12759,9 @@ function integerFamily(toks: Token[]): Token[] | null {
   }
   if (names.size === 0) return null
   const rest = items.filter((it) => !(it[1] === '\\in' && names.has(it[0])))
+  // 番号の付いた族の定義 x_i=(i,i^2),\ i\in\mathbb N（core/src/textbook/index_rows.rs）は、そのまま
+  const sub = rest[0]?.[1] === '_' ? rest[0].slice(2, rest[0].indexOf('=')) : []
+  if (/^[A-Za-z]$/.test(rest[0]?.[0] ?? '') && rest[0].includes('=') && sub.some((t) => names.has(t))) return null
   if (rest.length === 0 || !rest.some((it) => it.some((t) => names.has(t))) || !toks.some((t) => t === 'x' || t === 'y')) return null
   return ['\\left', '\\{', '\\left', '(', 'x', ',', 'y', '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
 }

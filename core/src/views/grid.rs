@@ -1422,7 +1422,7 @@ fn check(values: &[f64], s: &mut Scene) {
 }
 
 /// 番号の見出し（40 個を超えたら飛ばして書く）
-fn heads(s: &mut Scene, count: usize, first: i64, at: impl Fn(f64) -> [f64; 2]) {
+pub(super) fn heads(s: &mut Scene, count: usize, first: i64, at: impl Fn(f64) -> [f64; 2]) {
     let step = count.div_ceil(40).max(1);
     s.labels.extend((0..count).step_by(step).map(|k| {
         let [x, y] = at(k as f64);

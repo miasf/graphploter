@@ -67,7 +67,7 @@ pub(crate) struct Tables {
     idle: bool,
 }
 
-fn letter(t: Option<&Tok>) -> Option<String> {
+pub(super) fn letter(t: Option<&Tok>) -> Option<String> {
     match t? {
         Tok::Var(v) => Some(v.clone()),
         Tok::Const(Constant::I) => Some("i".into()),
@@ -154,6 +154,11 @@ fn indices(s: &Scan, a: usize, b: usize) -> Option<Vec<Index>> {
     Some(out)
 }
 
+/// [`indices`] の文だけ（帽子の付いた番号があれば None）
+pub(super) fn plain_indices(s: &Scan, a: usize, b: usize) -> Option<Vec<String>> {
+    indices(s, a, b)?.into_iter().map(|i| (!i.hat).then_some(i.text)).collect()
+}
+
 /// 字句 `k` の名前に、番号が 2 つ付いているか（`M_(1,2)`・`M_(i,sigma(i))`）
 pub(crate) fn paired(s: &Scan, k: usize) -> bool {
     let list = || indices(s, k + 3, s.close(k + 2)?);
@@ -233,6 +238,10 @@ fn rule(s: &Scan) -> Option<(String, Rule)> {
     let (name, letters, from) = indexed_head(s)?;
     let letters: [String; 2] = letters.try_into().ok()?;
     let right = s.from(from);
+    // 番号のまま読む族（`index_rows.rs`）
+    if right.starts_with(super::index_rows::NAME) {
+        return None;
+    }
     let parts = split(&right, |c| c == ',');
     let mut body = parts.first()?.to_string();
     let mut ranges = [None, None];
@@ -247,16 +256,24 @@ fn rule(s: &Scan) -> Option<(String, Rule)> {
             put(&v, r.clone())?;
         }
     }
-    // 集合の族 F_{a,b}={…}・区間・組・関係の合成 Q_{ij}=R∘S は、数の成分ではない
-    let b = Scan::new(&body)?;
-    let whole = |t: &Tok| b.tok(0) == Some(t) && b.close(0) == b.len_tokens().checked_sub(1);
-    let set = (0..b.len_tokens()).any(|k| b.around(k).is_empty() && matches!(b.tok(k), Some(Tok::Compose | Tok::Rel(_) | Tok::Sym('⦃' | '∪' | '∩' | '∖' | '△' | '∁' | '∂' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | '∈' | '∧' | '∨' | '⇒' | '⇔'))));
-    // max_k min(R_{ik}, S_{kj}) は、関係の合成（`views/fuzzy`）が読む
-    let chosen = (0..b.len_tokens()).any(|k| matches!(b.tok(k), Some(Tok::Op(o)) if o.starts_with("choice") || matches!(o.as_str(), "max" | "min" | "sup" | "inf")));
-    if set || chosen || whole(&Tok::LBracket) || whole(&Tok::LParen) && b.arguments(0, b.len_tokens() - 1).len() > 1 {
+    if !numeric(&body) || vector(&body) || crate::views::families::set_text(&body) {
         return None;
     }
     Some((name, Rule { letters, body, ranges }))
+}
+
+/// 番号で決めた数の式か。集合の族 F_{a,b}={…}・区間・関係の合成 Q_{ij}=R∘S は、数の成分ではない
+pub(super) fn numeric(body: &str) -> bool {
+    let Some(b) = Scan::new(body) else { return false };
+    let set = (0..b.len_tokens()).any(|k| b.around(k).is_empty() && matches!(b.tok(k), Some(Tok::Compose | Tok::Rel(_) | Tok::Sym('⦃' | '∪' | '∩' | '∖' | '△' | '∁' | '∂' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | '∈' | '∧' | '∨' | '⇒' | '⇔'))));
+    // max_k min(R_{ik}, S_{kj}) は、関係の合成（`views/fuzzy`）が読む
+    let chosen = (0..b.len_tokens()).any(|k| matches!(b.tok(k), Some(Tok::Op(o)) if o.starts_with("choice") || matches!(o.as_str(), "max" | "min" | "sup" | "inf")));
+    !set && !chosen && !(b.tok(0) == Some(&Tok::LBracket) && b.close(0) == b.len_tokens().checked_sub(1))
+}
+
+/// 組 `(a,b)` だけの式か
+fn vector(body: &str) -> bool {
+    Scan::new(body).is_some_and(|b| b.tok(0) == Some(&Tok::LParen) && b.close(0) == b.len_tokens().checked_sub(1) && b.arguments(0, b.len_tokens() - 1).len() > 1)
 }
 
 /// 書いた行列 `⟦…⟧`（`at` は ⟦）の大きさ
@@ -342,6 +359,13 @@ impl Tables {
         let named = !out.sizes.is_empty() || !out.rules.is_empty();
         out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains(NAME) || l.contains("hat_"));
         out
+    }
+
+    /// 行 `line` の番号 2 つの式が、1 から始まる大きさ 6 までの行列と決まるか
+    pub(super) fn sized(&self, line: &str, name: &str) -> bool {
+        let Some((_, r)) = Scan::new(line).and_then(|s| rule(&s)) else { return false };
+        let from_one = |r: &Option<Range>| r.as_ref().is_none_or(|r| r.0 == "1");
+        self.rules.contains_key(name) && r.ranges.iter().all(from_one) && self.sizes.get(name).is_some_and(|(r, c)| (1..=MAX_SIZE).contains(r) && (1..=MAX_SIZE).contains(c))
     }
 
     /// 番号 2 つの式 `name` の、`k` 番目の番号の範囲
