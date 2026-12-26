@@ -2537,6 +2537,9 @@ class Converter {
       }
       const set = new Converter(['k', '\\in', ...sub.slice(inAt + 1)]).run()
       const text = set.slice(set.indexOf('∈') + 1).trim()
+      // 直積に開けない箱 [-1,1]^n は、定義の行 D=[-1,1]^n と同じ点の集合の形で
+      const box = numbered ? null : wideBox(text)
+      if (box !== null) return `${new Converter(head).run().trim()}∈${box}`
       if (!numbered && (text === 'ℝ' || (/^[[(].*[\])]$/.test(text) && !/[∪∩∖⦃ℚℤℕ]/.test(text)))) return null
       return `${new Converter(head).run().trim()}∈${text}`
     }
@@ -11405,6 +11408,12 @@ function initialValueList(text: string): string {
   return parts.map((p, k) => (listed[k] ? `${listed[k][1]}(${(listed[k][2] ?? listed[k][3]).trim()})` : p)).join(',')
 }
 
+/** 指数が文字か 4 からの、区間の冪 `[-1,1]^(n)` を、点の集合の形 `⦃x∣x∈[-1,1]^(n)⦄` に。当てはまらなければ null */
+function wideBox(text: string): string | null {
+  const m = /^(\[.*[\])]|\(.*\])\s*\^\(([a-z]|[4-9]|\d{2,})\)$/s.exec(text)
+  return m && isIntervalText(m[1].trim()) ? `⦃x∣x∈${m[1].trim()}^(${m[2]})⦄` : null
+}
+
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
   // 点・番号ごとの区間 F(x)=[0,x]・A_n=[0,1/n]（大文字の名前で、端が引数を使うもの。文書 26 の SN16）は、集合の印の括弧を付ける: 値が並びの関数でなく、集合の族
@@ -11420,8 +11429,8 @@ function lineSetRow(text: string): string {
   // 定義は、保存した行の並びの足し算と見分けられるように、括弧を 2 重にする（views/setmath/mark.rs）
   if (row.head !== '' && isIntervalSum(row.body)) return `${row.head}((${row.body}))`
   // 指数が文字か 10 からの冪 D=[-1,1]^n は、直積に開けないので、点の集合の形で
-  const wide = row.head !== '' ? /^(\[.*[\])]|\(.*\])\s*\^\(([a-z]|\d{2,})\)$/s.exec(row.body) : null
-  if (wide && isIntervalText(wide[1].trim())) return `${row.head}⦃x∣x∈${wide[1].trim()}^(${wide[2]})⦄`
+  const wide = row.head !== '' && !/\^\(\d\)$/.test(row.body) ? wideBox(row.body) : null
+  if (wide !== null) return `${row.head}${wide}`
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
   if (!terms || !factors || factors.some((f) => f === '')) return text
