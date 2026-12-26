@@ -625,11 +625,22 @@ pub(super) fn split_member(cond: &str) -> Option<(String, String)> {
     (!b.text.contains(['<', '>', '≤', '≥', '=', '∧', '∨']) || b.text.starts_with('⦃')).then(|| (a.text.clone(), b.text.clone()))
 }
 
+/// いちばん外の丸括弧の中（中がカンマで並んでいてもよい）
+fn unwrapped(text: &str) -> &str {
+    let t = text.trim();
+    let chars: Vec<char> = t.chars().collect();
+    if chars.first() == Some(&'(') && matching(&chars, 0) == Some(chars.len() - 1) { unwrapped(&t[1..t.len() - 1]) } else { t }
+}
+
 /// 「かつ」で並べた条件
 pub(super) fn conjuncts(cond: &str) -> Vec<String> {
     match crate::views::split_outside(bare(cond), '∧') {
         Some(v) if v.len() > 1 => v.iter().flat_map(|c| conjuncts(&c.text)).collect(),
-        _ => vec![bare(cond).to_string()],
+        // カンマで並べた不等式 0 ≤ Re z ≤ 1, 0 ≤ Im z ≤ 2 も「かつ」（(z, w) ∈ ℂ² のような組は分けない）
+        _ => match crate::views::split_args(unwrapped(cond)) {
+            Some(v) if v.len() > 1 && v.iter().all(|c| equalities(bare(&c.text)).is_some()) => v.iter().flat_map(|c| conjuncts(&c.text)).collect(),
+            _ => vec![bare(cond).to_string()],
+        },
     }
 }
 
