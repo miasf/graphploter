@@ -54,6 +54,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
+  import { declarationKeys, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -1847,6 +1848,7 @@
       paintRange: validRange(it.paintRange),
       sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
+      declared: savedBound(it.declared),
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
       complexRow: it.complexRow,
@@ -2133,6 +2135,7 @@
       complexZ: si.complexZ === true ? true : undefined,
       complexRow: savedComplexRow(si.complexRow),
       multiRow: savedMultiRow(si.multiRow),
+      declared: restoredBound(si.declared),
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -3492,6 +3495,24 @@
     untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))
   })
 
+  /** 変数の属する所の宣言 (z,w)∈ℂ²（lib/declarations.ts）: 行の id → 使う宣言の行（定義の行と一緒に渡す） */
+  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared }))))
+  const declarations = $derived(declared.lines)
+  $effect(() => {
+    const { bound } = declared
+    untrack(() => items.forEach((it) => { if (!sameBound(it.declared, bound.get(it.id))) it.declared = bound.get(it.id) }))
+  })
+  const declarationText = $derived(JSON.stringify([...declarationKeys(declarations, [...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])]))
+  let hadDeclarations = '[]'
+  $effect(() => {
+    const now = declarationText
+    if (now === hadDeclarations) return
+    const [before, after] = [hadDeclarations, now].map((t) => new Map(JSON.parse(t) as [number, string][]))
+    hadDeclarations = now
+    // 宣言を足した・消した・書きかえた・まとまりを分けた: 使う宣言の変わった行だけを計算し直す（消せば元の読みに戻る）
+    untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
+  })
+
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
@@ -3634,6 +3655,8 @@
     }
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     // 双対の基底の決まりの行（まだ書いていなくても、書き方から分かるとき）
+    // 変数の宣言。複素数の図の行（ℂ）は、z = f(x + iy) にして頼むので、宣言の読みと重ねない
+    if (!except.complexZ) out.push(...(declarations.get(except.id) ?? []))
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
@@ -5445,7 +5468,7 @@
       ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
-      : res.kind.startsWith('座標のベクトル') || pointKind(res.kind) || countedKind(res.kind) || setKind(res.kind, isSetRow(item.latex))
+      : res.kind.startsWith('座標のベクトル') || /数。この(?:一覧|まとまり)の行で使います/.test(res.kind) || pointKind(res.kind) || countedKind(res.kind) || setKind(res.kind, isSetRow(item.latex))
       ? '' // 媒介変数を使わない組 (p, q)（文書 18 の区切りの決めごと 10）: 計算エンジンでは定数の曲線なので「401 個の点」は書かない。値は式の行の右下
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
