@@ -510,7 +510,8 @@
       setTimeout(async () => {
         item.exactKey = key
         const slow = setTimeout(() => {
-          if (item.exactKey === key && !item.exact) item.exact = { kind: 'computing' }
+          // 座標の関係の図の行（x² + y² + z² = 1 など）は、厳密値が無いことが多い。出してから消すと、下の行が動く
+          if (item.exactKey === key && !item.exact && shownAs(item.kind, item.params.length) === null) item.exact = { kind: 'computing' }
         }, 500)
         const state = await requestExact(item.id, { source, defs, names, values, written })
         clearTimeout(slow)

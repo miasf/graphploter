@@ -330,7 +330,9 @@ const parts = {
     check('回した球の中心: 値の差は 2、回転の中心からの差は (1, 1/2) の並べ替え', [near(values[1] - values[0], 2, 1e-9), d.map(Math.abs).sort(), d.every((v) => [0, 0.5, 1].includes(Math.abs(v)))], [true, [0, 0, 0.5, 1], true])
     await press(page, '.shadow-card .over .value', 1)
     await still(page)
-    check('その値の断面は、計算エンジンでも同じ 1 点', await text(page, '.shadow-open'), `断面 w = ${String(values[1]).replace('-', '−')} — 1 点 (${where.map((v) => String(v).replace('-', '−')).join(', ')}) だけ`)
+    // 回転の丸めで、行の文は「1 点 (…) だけ」か「とても小さい図形（(…) の近く）」になる。どちらも、押した点と同じ所
+    const row = await text(page, 'aside li.item')
+    check('その値の断面は、計算エンジンでも同じ点だけ', [/1 点 \(|とても小さい図形/.test(row), row.includes(`(${where.map((v) => String(v).replace('-', '−')).join(', ')})`), await marks(page)], [true, true, [true, true]])
     await page.waitForTimeout(1500)
     const before = await saved()
     const seen = [await over(page), await cutTitle(page)]
