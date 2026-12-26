@@ -6,6 +6,7 @@
 //! - 式から関数を下から作る（[`Maker`]）: ⌊・⌋・sign・|・|・max・場合分けは、中身の多項式の値が変わる所で区間を割る。和・積は、割り方を重ねる
 //! - 分数は i128。桁があふれる・区切りが有理数でない（$|x^2-2|$）・区間が [`MOST`] を超える・知らない関数があるときは None（今までの積分の道）
 //! - 部分の式ごとに作った関数を覚えるので、$\int r_ir_j$ を番号ごとに求めても、$r_i$ は 1 回しか作らない
+//! - ±1 の波 $(-1)^{\lfloor ct\rfloor}$ だけの積は、区間に割らずに決める（[`Maker::waves`]。$2^{32}$ 個の区間でも）
 //! - 端の 1 点の値は積分に関わらないので、区切りの上の値は見ない
 
 use std::cell::RefCell;
@@ -268,15 +269,15 @@ fn roots(p: &Poly, a: Q, b: Q) -> Option<Vec<Q>> {
         }
         _ => return None,
     }
-    let mut out = Vec::new();
+    // 左から並べる（0 と 2 次式の根で 3 つまで）
+    let mut out: Vec<Q> = Vec::new();
     for r in found {
         if r.cmp(a)? == Greater && r.cmp(b)? == Less && !out.contains(&r) {
-            out.push(r);
-        }
-    }
-    if let [r, s] = out[..] {
-        if r.cmp(s)? == Greater {
-            out.swap(0, 1);
+            let mut k = out.len();
+            while k > 0 && out[k - 1].cmp(r)? == Greater {
+                k -= 1;
+            }
+            out.insert(k, r);
         }
     }
     Some(out)
@@ -368,6 +369,13 @@ impl Maker<'_> {
         }
     }
 
+    /// 区間の全部で同じ数の式（1/2・2^(-3)）の値
+    fn fixed(&self, e: &Expr) -> Option<Q> {
+        let f = self.make(e)?;
+        let first = f.polys.first()?;
+        (first.len() < 2 && f.polys.iter().all(|p| p == first)).then(|| first.first().copied().unwrap_or(Q::ZERO))
+    }
+
     fn build(&self, e: &Expr) -> Option<Fun> {
         if let Some(c) = self.number(e) {
             return Some(self.constant(c));
@@ -437,13 +445,96 @@ impl Maker<'_> {
                 y.with(&kept, plus)
             }
             (Func::Mod, [x, m]) => {
-                let (x, m) = (self.make(x)?, self.number(m).filter(|m| m.n != 0)?);
+                let (x, m) = (self.make(x)?, self.fixed(m).filter(|m| m.n != 0)?);
                 let steps = floor(&x.map(|p| p.iter().map(|c| c.div(m)).collect())?)?;
                 x.with(&steps, |p, q| plus(p, &q.iter().map(|c| c.mul(m.neg())).collect::<Option<Vec<_>>>()?))
             }
             (Func::Piece, a) => self.cases(a),
             _ => None,
         }
+    }
+
+    /// 積 $a\,(-1)^{\lfloor c_1t\rfloor}(-1)^{\lfloor c_2t\rfloor}\cdots$（$c_k>0$）の、a と $c_k$ の並び
+    fn waves(&self, e: &Expr, a: &mut Q, list: &mut Vec<Q>) -> Option<()> {
+        match e {
+            Expr::Bin(BinOp::Mul, x, y) => {
+                self.waves(x, a, list)?;
+                self.waves(y, a, list)
+            }
+            Expr::Neg(x) => {
+                *a = a.neg();
+                self.waves(x, a, list)
+            }
+            Expr::Bin(BinOp::Pow, base, k) if self.number(base) == Some(Q::whole(-1)) => {
+                let Expr::Call(Func::Floor, x) = &**k else { return None };
+                let [x] = x.as_slice() else { return None };
+                if jumps(x) {
+                    return None;
+                }
+                match self.build(x)?.polys.as_slice() {
+                    [p] => match p[..] {
+                        [Q { n: 0, .. }, c] if c.n > 0 => list.push(c),
+                        _ => return None,
+                    },
+                    _ => return None,
+                }
+                Some(())
+            }
+            // 初めの場合が区間の全部で成り立つ場合分け
+            Expr::Call(Func::Piece, v) => {
+                let (Expr::Num(k), Expr::Num(_)) = (v.first()?, v.get(1)?) else { return None };
+                let value = 2 + *k as usize;
+                for m in v.get(2..value)? {
+                    // 端の 1 点を除いて正
+                    if jumps(m) || !self.make(m)?.polys.iter().all(|p| signs(p, self.ends.0, self.ends.1).is_some_and(|s| s.iter().all(|x| x.1 > 0))) {
+                        return None;
+                    }
+                }
+                self.waves(v.get(value)?, a, list)
+            }
+            e if !jumps(e) => {
+                *a = a.mul(self.fixed(e)?)?;
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    /// 波の積の積分の、正の部分と負の部分。同じ波 2 つの積は 1。いちばん細かい波の 1 周期（$2/c$）の中でほかの波が変わらず、
+    /// 両端が周期の倍数なら、周期ごとに打ち消し合って 0
+    fn flat_waves(&self, e: &Expr) -> Option<(Q, Q)> {
+        let (mut a, mut list) = (Q::ONE, Vec::new());
+        self.waves(e, &mut a, &mut list)?;
+        let mut left: Vec<Q> = Vec::new();
+        for c in list {
+            match left.iter().position(|o| *o == c) {
+                Some(k) => drop(left.swap_remove(k)),
+                None => left.push(c),
+            }
+        }
+        let whole = a.mul(self.ends.1.sub(self.ends.0)?)?;
+        let size = if whole.n < 0 { whole.neg() } else { whole };
+        if left.is_empty() {
+            return Some(if whole.n < 0 { (Q::ZERO, size) } else { (size, Q::ZERO) });
+        }
+        let mut fast = left[0];
+        for c in &left[1..] {
+            if c.cmp(fast)?.is_gt() {
+                fast = *c;
+            }
+        }
+        let half = fast.div(Q::whole(2))?;
+        let even = |v: Q| Some(half.mul(v)?.d == 1);
+        if !even(self.ends.0)? || !even(self.ends.1)? {
+            return None;
+        }
+        for c in left.iter().filter(|c| **c != fast) {
+            if half.div(*c)?.d != 1 {
+                return None;
+            }
+        }
+        let part = size.div(Q::whole(2))?;
+        Some((part, part))
     }
 
     /// 場合分け（引数の並びは [`crate::functions::piece_index`]）。値の無い区間があれば None
@@ -605,7 +696,13 @@ pub(crate) fn between(f: &Expr, var: &str, lo: &Expr, hi: &Expr, params: &Params
         [p] if p.len() < 2 => Some(p.first().copied().unwrap_or(Q::ZERO)),
         _ => None,
     };
-    sides(&settled(f, var, params), var, (end(lo)?, end(hi)?))
+    let (f, ends) = (settled(f, var, params), (end(lo)?, end(hi)?));
+    if ends.0.cmp(ends.1)?.is_lt() {
+        if let Some(v) = (Maker { var, ends }).flat_waves(&f) {
+            return Some(v);
+        }
+    }
+    sides(&f, var, ends)
 }
 
 /// 定積分の値（端の向きも見る）
@@ -633,6 +730,10 @@ mod tests {
         assert_eq!(value("round(x)", 0.0, 2.0), Some((2, 1)));
         assert_eq!(value("abs(x-1)", 0.0, 3.0), Some((5, 2)));
         assert_eq!(value("abs(x^2-1/4)", 0.0, 1.0), Some((1, 4)));
+        // 根が 3 つ（−1・0・1、−1・0・1/2、0・1・2）
+        assert_eq!(value("abs(x^3-x)", -2.0, 2.0), Some((5, 1)));
+        assert_eq!(value("abs(x^3+x^2/2-x/2)", -2.0, 1.0), Some((71, 32)));
+        assert_eq!(value("max(x^3-3x^2+2x,0)", -1.0, 3.0), Some((5, 2)));
         assert_eq!(value("max(x,1-x)", 0.0, 1.0), Some((3, 4)));
         assert_eq!(value("min(x,1-x)", 1.0, 0.0), Some((-1, 4)));
         assert_eq!(value("mod(x,1/2)", 0.0, 1.0), Some((1, 4)));
@@ -641,6 +742,23 @@ mod tests {
         for (i, j, want) in [(1, 1, (1, 1)), (1, 2, (0, 1)), (9, 10, (0, 1)), (12, 12, (1, 1)), (3, 12, (0, 1))] {
             assert_eq!(value(&format!("(-1)^(floor(2^({i})*x))*(-1)^(floor(2^({j})*x))"), 0.0, 1.0), Some(want), "{i} {j}");
         }
+    }
+
+    /// 割り切れないほど細かい波。1 周期ごとに打ち消し合うときだけ、割らずに決める
+    #[test]
+    fn waves_finer_than_the_pieces() {
+        let wave = |c: &str| format!("(-1)^(floor({c}*x))");
+        let two = |a: &str, b: &str| format!("{}*{}", wave(a), wave(b));
+        assert_eq!(value(&two("2^31", "2^32"), 0.0, 1.0), Some((0, 1)));
+        assert_eq!(value(&two("2^32", "2^32"), 0.0, 3.0), Some((3, 1)));
+        assert_eq!(value(&format!("-5*{}", two("2^40", "2^40")), 0.0, 1.0), Some((-5, 1)));
+        assert_eq!(value(&wave("2^32"), 0.0, 1.0), Some((0, 1)));
+        // 周期がそろわない波は、割って足す: ∫₀¹(−1)^{⌊2x⌋+⌊3x⌋} = 1/3 − 1/6 + 1/6 − 1/3 = 0、∫₀¹(−1)^{⌊3x⌋} = 1/3
+        assert_eq!(value(&two("2", "3"), 0.0, 1.0), Some((0, 1)));
+        assert_eq!(value(&wave("3"), 0.0, 1.0), Some((1, 3)));
+        assert_eq!(value(&two("3", "5"), 0.0, 1.0), Some((1, 15)));
+        // 細かくて割れない、そろわない波は決めない
+        assert_eq!(value(&two("2^31+1", "2^32"), 0.0, 1.0), None);
     }
 
     #[test]

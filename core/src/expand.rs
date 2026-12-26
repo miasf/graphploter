@@ -7021,8 +7021,8 @@ impl<'a> Expander<'a> {
         Ok(crate::diff::add(smooth, spike))
     }
 
-    /// 段・折れ目のある、区分ごとに多項式の関数の定積分（[`crate::piecewise`]）。ほかの形は None
-    pub(crate) fn pieced_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<crate::piecewise::Q> {
+    /// 段・折れ目のある、区分ごとに多項式の関数の定積分（[`crate::piecewise`]）と、開いた両端・中身。ほかの形は None
+    pub(crate) fn pieced_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<(crate::piecewise::Q, [Expr; 3])> {
         if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() || has_integral(body) || !hides_steps(body) {
             return None;
         }
@@ -7038,7 +7038,7 @@ impl<'a> Expander<'a> {
         exprs.iter().for_each(|e| e.collect_vars(&mut names));
         names.retain(|n| self.params.contains_key(n));
         note_params(&names);
-        Some(v)
+        Some((v, exprs))
     }
 
     /// 式の形だけで決まる定積分の値（[`crate::exact_zero`]）。0 のときと、丸めない展開（[`expand_exactly`]）で値が式に書けるとき
@@ -7090,7 +7090,7 @@ impl<'a> Expander<'a> {
             return Ok(v);
         }
         // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・|・|・場合分け）は、割って正確に足す
-        if let Some(v) = self.pieced_integral(var, lo, hi, body).and_then(crate::piecewise::Q::expr) {
+        if let Some(v) = self.pieced_integral(var, lo, hi, body).and_then(|v| v.0.expr()) {
             return Ok(v);
         }
         // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）

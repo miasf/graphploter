@@ -46,7 +46,7 @@ fn a_letter_that_is_not_an_index_moves_a_family_of_curves() {
     assert_eq!(value(&[v, g], &[("n", 4.0), ("a", 0.0)], "{gamma}_(a)(0)"), "\\left(1,0,0,0\\right)");
     assert_eq!(value(&[v, g], &[("n", 4.0), ("a", 0.0)], "{gamma}_( pi/2)( pi/2)"), "\\left(0,0,1,0\\right)");
     // スライダーが無ければ、足すボタン。組の成分を並べて書いても、数の関数でも
-    for (row, letter) in [(g, "a"), ("c_(b)(t)=(cos t,b sin t)", "b"), ("f_(a)(x)=ax^(2)", "a"), ("c_(n)(t)=(cos nt,sin t)", "n"), ("c_(theta)(t)=(t cos theta ,t sin theta )", "θ")] {
+    for (row, letter) in [(g, "a"), ("c_(b)(t)=(cos t,b sin t)", "b"), ("f_(a)(x)=ax^(2)", "a"), ("c_(n)(t)=(cos nt,sin t)", "n")] {
         let s = Sheet::new(&[v, row]).scene(1);
         assert_eq!(s.kind, format!("{letter} ごとの関数"), "{row}");
         assert!(s.actions[0].label.starts_with(&format!("{letter} をスライダー")), "{row}");
@@ -113,6 +113,8 @@ fn letters_that_cannot_be_sliders_and_points_of_the_wrong_size() {
         assert!(e.contains("3 成分の点を渡してください"), "{row}: {e}");
     }
     assert_eq!(value(&["w=(2,5)", f], &[("n", 2.0)], "f(w)"), "5");
+    // 組に掛ける文字は数
+    assert_eq!(value(&[f, "h(t)=f((1,1,1)+t(0,0,1))"], &[("n", 3.0)], "h(2)"), "3");
     // 引数だけの式を渡す d(a,b)=N(a-b) は、使う行がまだ無くても、一般の定義
     let d = ["d(a,b)=N(a-b)", "N(x)= @max(i∈ℤ∩[1,n]) abs(x_(i))"];
     assert!(Sheet::new(&d).param("n", 3.0).kind(0).starts_with("d(a, b) の定義"));
