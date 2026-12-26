@@ -84,7 +84,7 @@ pub fn only_numbers(items: &[Expr], params: &Params, other: impl FnOnce() -> Str
 /// [`crate::equation::compile_with`]。BF23）。`first` の新しい記録に足し、無ければ作る
 pub fn note_more_unknown(first: &str, more: Vec<String>, params: &Params) {
     let plain = |n: &String| n.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    let more: Vec<String> = more.into_iter().filter(|n| plain(n) && !params.contains_key(n)).collect();
+    let more: Vec<String> = more.into_iter().filter(|n| n != crate::missing::NAME && plain(n) && !params.contains_key(n)).collect();
     UNKNOWN.with(|u| {
         let mut u = u.borrow_mut();
         let at = u.iter().rposition(|names| names.first().map(String::as_str) == Some(first));
@@ -122,7 +122,7 @@ pub fn unknown_names(first: &str) -> Vec<String> {
 fn note_unknown(first: &str, expr: &Expr, vars: &[&str], params: &Params) {
     let mut names = vec![first.to_string()];
     for n in undefined_in(expr, vars, params) {
-        if !names.contains(&n) {
+        if !names.contains(&n) && n != crate::missing::NAME {
             names.push(n);
         }
     }
