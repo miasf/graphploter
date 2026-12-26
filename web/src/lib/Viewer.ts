@@ -37,7 +37,7 @@ import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOpt
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
 import { BLOB_FRAMES, FIBRE_GRAY, RASTER_COUNT, RASTER_STREAK, RASTER_VALUE, RIDGE_RED, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
-import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
+import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, rayBoxKey, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
@@ -6694,7 +6694,7 @@ export class Viewer {
       setRayAffine(ray, info.affine)
       ray.uParam.value = info.values.slice()
     }
-    const key = `,,,,,`
+    const key = rayBoxKey(d)
     if (old && old.glsl === glsl) {
       if (old.key !== key) {
         if (old.ready) this.root.remove(old.mesh)
