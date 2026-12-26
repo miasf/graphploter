@@ -69,6 +69,7 @@ const TYPES = [
   ['平面から空間', 'F\\left(x,y\\right)=\\left(x\\cos y,x\\sin y,y\\right)', '媒介変数表示の曲面', [['曲面', 'F の定義（ベクトル場）']]],
   ['空間から平面', 'F\\left(x,y,z\\right)=\\left(x^2+y^2,z\\right)', 'F の定義（ベクトル場）', [['交線', '連立方程式の曲線'], ['成分 1', '陰関数'], ['成分 1', 'F の定義（ベクトル場）']]],
   ['4 変数から空間', 'F\\left(x,y,z,w\\right)=\\left(xw,yw,zw\\right)', 'ベクトル場', [['成分 2', '陰関数']]],
+  ['4 成分の曲線', 'p\\left(s\\right)=\\left(\\cos s,\\sin s,\\cos2s,\\sin2s\\right)', '媒介変数表示の曲線', [['残りを色に', '媒介変数表示の曲線']]],
 ]
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
@@ -124,6 +125,12 @@ const TYPES = [
     const at = await places(page)
     await press(page, '霧')
     check('390: 霧の前後で位置は同じ', await places(page), at)
+    // 残りの引数を動かしても、色の基準は同じ
+    const scale = () => page.evaluate(() => document.querySelector('.multi-strip .color-scale').innerText)
+    await slide(page, 'w', -4)
+    const before = await scale()
+    await slide(page, 'w', 5)
+    check('390: 断面を替えても色の基準は同じ', await scale(), before)
     if (shots) await page.screenshot({ path: `${shots}/multi-m.png` })
     check('390: console の誤り', page.errors, [])
     await page.context().close()

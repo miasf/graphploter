@@ -47,7 +47,7 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { hiddenViewText } from './hiddenView'
+  import { hiddenColorOf, hiddenViewText } from './hiddenView'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
@@ -188,6 +188,8 @@
     multiView?: {
       levels: { c: number; lo: number; hi: number }[]
       range: readonly [number, number]
+      /** 表示の次元 */
+      dims: number
       onChoose: (choice: MultiChoice | null) => void
       onLevel: (part: number, v: number) => void
       onAt: (k: number, v: number) => void
@@ -1193,7 +1195,7 @@
   /** 2D で、断面の上の値の塗りを描いている（3 変数の関数・見せ方 2・3・5。枚数・伝達関数の設定は使わない） */
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
-  const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.valuePaint) : undefined)
+  const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.paintShared ?? item.valuePaint) : undefined)
   /** 影の色に使う、表示していない 1 つ目の座標の名前 */
   const hiddenName = $derived(prettyName(coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
   /** 4 次元以上で、今見えている図が断面か影か（式の下に書く。値はスライダーの今の値から） */
@@ -1947,8 +1949,9 @@
       {/if}
     {/if}
     {#if multiSource && multiView}
-      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
-        {#if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
+      {@const hiddenColor = hiddenColorOf(item.kind)}
+      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
+        {#if hiddenColor}{@render colorBar(hiddenColor.lo, hiddenColor.hi, 'viridis')}{:else if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
       </MultiStrip>
     {/if}
     {#if complexStrip && onComplexRow && onComplexView}
@@ -2718,6 +2721,12 @@
       </div>
     {/if}
     {#if paintRange && item.visible && !complexVolume && !multiSource}{@render paintBar(paintRange)}{/if}
+    {#snippet colorBar(lo: string, hi: string, map: 'viridis' | 'turbo')}
+      <div class="color-scale" aria-label="値の色: {lo} 〜 {hi}">
+        <div class="color-bar" style:background={valueGradient(map, item.color)}></div>
+        <div class="color-labels"><span>{lo}</span><span>{hi}</span></div>
+      </div>
+    {/snippet}
     {#snippet paintBar(r: readonly [number, number])}
       <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
       <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">

@@ -13,16 +13,18 @@
     ranged?: boolean
     /** 残りの引数のスライダーの範囲 */
     range: readonly [number, number]
+    /** 曲線の色にした、隠れた座標の名前（4 次元以上の表示のとき） */
+    hidden?: string
     onChoose: (choice: MultiChoice | null) => void
     onLevel: (part: number, v: number) => void
     onAt: (k: number, v: number) => void
     /** 値の色の帯（霧・3 断面のとき。値のスライダーと同じ場所に出す） */
     children?: Snippet
   }
-  let { source, row, levels, ranged = false, range, onChoose, onLevel, onAt, children }: Props = $props()
+  let { source, row, levels, ranged = false, range, hidden, onChoose, onLevel, onAt, children }: Props = $props()
 
   const choices = $derived(multiChoices(source))
-  const on = (c: MultiChoice) => !!row && row.view === c.view && (c.view !== 'level' || source.outs === 1 || row.part === c.part)
+  const on = (c: MultiChoice) => !!row && row.view === c.view && ((c.view !== 'level' && c.view !== 'path') || source.outs === 1 || row.part === c.part)
   /** 値のスライダーの行（場所は、その型で一番多い見方の分だけいつも取る） */
   const rows = $derived(source.args.length === 2 ? 0 : source.outs === 2 ? 2 : 1)
   const parts = $derived(!row ? [] : row.view === 'level' ? [source.outs === 1 ? 0 : row.part] : row.view === 'curve' ? [0, 1] : [])
@@ -46,10 +48,10 @@
       <button type="button" aria-pressed={on(c)} title={on(c) ? 'もう 1 回で外す' : c.title} onmousedown={(e) => e.preventDefault()} onclick={() => onChoose(on(c) ? null : c)}>{c.label}</button>
     {/each}
   </div>
-  <div class="read">{multiText(source, row)}</div>
+  <div class="read">{multiText(source, row, hidden)}</div>
   {#each { length: rows } as _, k (k)}
-    <div class="line" class:tall={source.outs === 1}>
-      {#if row && (row.view === 'fog' || row.view === 'slices')}
+    <div class="line" class:tall={source.outs === 1 || source.args.length === 1}>
+      {#if row && (row.view === 'fog' || row.view === 'slices' || row.view === 'path')}
         <div class="bar">{@render children?.()}</div>
       {:else if k < parts.length && levels[parts[k]]}
         {@const p = parts[k]}
@@ -57,8 +59,8 @@
       {/if}
     </div>
   {/each}
-  <!-- 曲面の範囲の欄 2 行の場所（欄が出るまで・曲面でないとき） -->
-  {#if source.args.length === 2 && !ranged}<div class="ranges"></div>{/if}
+  <!-- 曲線の範囲の欄 1 行・曲面の範囲の欄 2 行の場所（欄が出るまで・曲面でないとき） -->
+  {#if source.args.length < 3 && !ranged}<div class="ranges" class:one={source.args.length === 1}></div>{/if}
   {#each fixed as a, k (a)}
     <div class="line" class:off={!row || row.view === 'off'}>{@render slider(a, row?.at[k] ?? 1, range[0], range[1], (v) => onAt(k, v))}</div>
   {/each}
@@ -125,6 +127,9 @@
   }
   .ranges {
     height: 86px;
+  }
+  .ranges.one {
+    height: 43px;
   }
   .line.off {
     opacity: 0.5;

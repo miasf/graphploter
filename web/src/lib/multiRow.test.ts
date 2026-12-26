@@ -1,5 +1,5 @@
 // 多変数関数の定義の行の見方（multiRow.ts）のテスト。実行: npm test -- multiRow
-import { levelsFrom, multiChoices, multiPlot, multiSourceOf, newMultiRow, samplePoints, savedMultiRow } from './multiRow.ts'
+import { levelsFrom, multiChoices, multiPlot, multiSourceOf, multiText, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow } from './multiRow.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -41,6 +41,16 @@ check('成分', plot(pair, { view: 'level', part: 1, c: [null, 2] }), 'F(x,y,z)*
 check('曲面（打ったとき）', plot(R`F(x,y)=(x\cos y,x\sin y,y)`, {}), 'F(u,v)')
 check('4 変数の場', plot(R`F(x,y,z,w)=(xw,yw,zw)`, { at: [2] }), 'F(x,y,z,2)')
 check('4 変数・4 成分', multiChoices(multiSourceOf(R`V(x,y,z,w)=(-y,x,-w,z)`)!).map((c) => c.label), ['成分 1', '成分 2', '成分 3', '成分 4'])
+
+const curve = R`p\left(s\right)=\left(\cos s,\sin s,\cos2s,\sin2s\right)`
+check('4 成分の曲線', type(curve), ['p', 1, 4])
+check('3 成分の曲線・座標の関数は、今までどおり', [type(R`p(t)=(\cos t,\sin t,t)`), type(R`p(x)=(x,x,x,x)`)], [null, null])
+check('曲線は、色を外しても描く', [plot(curve, {}), plot(curve, { view: 'off' })], ['p(t)', 'p(t)'])
+check('5 成分の曲線の、5 つ目を色に', plot(R`q(s)=(s,2,3,4,s^2)`, { view: 'path', part: 4 }), '(t,2,3,t^(2))')
+check('曲線の文', multiText(multiSourceOf(curve)!, newMultiRow(multiSourceOf(curve)!)), '成分 1〜3 の曲線（影）、色 = 成分 4')
+check('色の範囲', paintFrom(Array.from({ length: 320 }, (_, k) => k)), [16, 300])
+check('色の範囲を決められない', paintFrom([1, 1, 1]), null)
+check('色の点は箱の中', paintPoints([[0, 1], [0, 1], [0, 1]]).every((p) => p.every((v) => v > 0 && v < 1)), true)
 
 check('見本の点は箱の中で、同じ点が無い', [new Set(samplePoints([[-5, 5], [-5, 5], [0, 1]]).map(String)).size, samplePoints([[-5, 5], [-5, 5], [0, 1]]).every((p) => p[2] > 0 && p[2] < 1)], [54, true])
 check('初めの値', levelsFrom([-9, 1, 4.4, NaN, 30]), { c: 4, lo: -9, hi: 30 })

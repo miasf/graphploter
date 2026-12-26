@@ -266,6 +266,8 @@ export interface PlotStyle {
    * 無ければ計算エンジンが設定の箱の全体の値の 1 %〜99 % で決めた範囲。計算し直さずに変わる。保存する
    */
   paintRange?: [number, number]
+  /** 残りの引数のスライダーを動かしても色の基準が変わらないように、画面で決めた範囲（multiRow.ts。保存しない。paintRange が先） */
+  paintShared?: [number, number]
   /**
    * 3 変数の関数の伝達関数の値の符号（文書 22 の RC9。計算エンジンの value_sign）: 色の範囲を決めた格子の 99 % 以上が正なら 1、負なら −1。
    * 無ければ（符号が混じる・伝達関数でない）省略。不透明度の形の既定を決める（`hiddenOf`）。保存しない

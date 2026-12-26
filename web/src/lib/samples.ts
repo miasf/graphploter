@@ -3672,6 +3672,37 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 6, half: 3, playSlice: 3, sliceRange: [-1, 1] },
         items: [{ latex: '(x + iw)^3 + (y + iw_2)^3 + (z + iw_3)^3 = 1', options: { color: '#6042a6', opacity: 0.85 } }],
       },
+      // ---- 多変数関数の定義の行の見方（文書 44 の CN11） ----
+      {
+        label: '4 変数の関数の、値が c の面 — w と c のつまみを動かすと、面が 2 枚に割れたり、1 枚につながったりする',
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: String.raw`f\left(x,y,z,w\right)=x^2+y^2-z^2+w`,
+            options: { color: '#2d70b3', opacity: 0.85, multiRow: { view: 'level', c: [2], at: [1], part: 0 } },
+          },
+        ],
+      },
+      {
+        label: '2 つの数を返す関数を、両方とも決める — 残る点は 1 本の線。成分 1 か成分 2 だけを決めると、線をふくむ面になる',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`F\left(x,y,z\right)=\left(x^2+y^2,x+y+z\right)`,
+            options: { color: '#c74440', lineWidth: 5, multiRow: { view: 'curve', c: [4, 0], at: [], part: 0 } },
+          },
+        ],
+      },
+      {
+        label: '交わって見える 8 の字 — 4 つ目の成分を色にすると、真ん中で重なる 2 点の色が違う。4 次元では触れていない',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`p\left(t\right)=\left(\frac{3\sin t}{2},\sin2t,\frac{\cos2t}{5},\cos t\right)`,
+            options: { lineWidth: 6, multiRow: { view: 'path', c: [], at: [], part: 3 } },
+          },
+        ],
+      },
     ],
   },
   {
