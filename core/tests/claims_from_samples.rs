@@ -142,6 +142,10 @@ fn riemann_sums_with_a_term_that_vanishes_at_the_tested_n() {
     assert!(!k.contains(r"\frac{1}{3}"), "{k}");
     let k = notes("@seqlim(n,∞)(@sum(k,1,n) (k/n)^2/n)");
     assert!(k.contains(r"\int_{0}^{1}x^{2}\,dx=\frac{1}{3}"), "{k}");
+    for (row, want) in [("n/(n^2+k^2)", r"\frac{1}{1+x^{2}}"), ("sqrt(n^2+k^2)/n^2", r"\sqrt"), ("sqrt(k)/(n sqrt(n))", r"\sqrt{x}"), ("(ln(k)-ln(n))/n", r"\ln")] {
+        let k = notes(&format!("@seqlim(n,∞)(@sum(k,1,n) {row})"));
+        assert!(k.contains(r"\int_{0}^{1}") && k.contains(want), "{row}: {k}");
+    }
     let k = notes("@seqlim(n,∞)(@sum(k,1,n) sin(k/n)/n)");
     assert!(k.contains(r"\int_{0}^{1}\sin"), "{k}");
 }

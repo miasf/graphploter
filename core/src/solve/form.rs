@@ -183,9 +183,28 @@ impl Reader<'_> {
         if let Some(q) = self.quotient(a, b) {
             return Some(q);
         }
-        let under = self.written(b);
+        // 分母の共通の因子は先に割る（n²/(n² + u²n²) は 1/(1 + u²)）
+        let (common, b) = self.shared(b, false)?;
+        let a = self.quotient(a, &common)?;
+        let under = self.written(&b);
         let inverse = self.atom(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(under)), None);
-        self.times(a, &inverse)
+        self.times(&a, &inverse)
+    }
+
+    /// どの項にもある因子 1 つの項と、残り。`even` なら、因子は正の数と偶数乗だけ（$\sqrt{\ }$・$\ln$ の外へ出せるもの）
+    fn shared(&self, p: &Poly, even: bool) -> Option<(Poly, Poly)> {
+        let (first, (k, _)) = p.0.first_key_value()?;
+        let mut key = Key::new();
+        for (i, _) in first {
+            let least = p.0.keys().map(|x| x.iter().find(|a| a.0 == *i).map_or(0, |a| a.1)).min()?;
+            let n = if even { least - least.rem_euclid(2) } else { least };
+            if n != 0 {
+                key.push((*i, n));
+            }
+        }
+        let common = Poly::term(key, if even { k.abs() } else { *k });
+        let rest = self.quotient(p, &common)?;
+        Some((common, rest))
     }
 
     /// 多項式を式に戻す（項の順が決まっているので、同じ多項式は同じ式になる）
@@ -291,10 +310,32 @@ impl Reader<'_> {
             }
             Expr::Call(Func::Sqrt, a) if a.len() == 1 => {
                 let p = self.read(&a[0])?;
-                self.opened(&p, true).or_else(|| {
-                    let own = Expr::Call(Func::Sqrt, vec![self.written(&p)]);
-                    Some(self.atom(own, Some(p)))
-                })
+                if let Some(out) = self.opened(&p, true) {
+                    return Some(out);
+                }
+                let (common, rest) = self.shared(&p, true)?;
+                let outer = self.opened(&common, true)?;
+                let own = Expr::Call(Func::Sqrt, vec![self.written(&rest)]);
+                let inner = self.atom(own, Some(rest));
+                self.times(&outer, &inner)
+            }
+            // ln(c²p) = 2 ln|c| + ln p
+            Expr::Call(Func::Ln, a) if a.len() == 1 => {
+                let p = self.read(&a[0])?;
+                let (common, rest) = self.shared(&p, true)?;
+                let (key, k) = common.single()?;
+                let mut out = Poly::number(k.ln());
+                for (i, n) in key.clone() {
+                    let size = Expr::Call(Func::Abs, vec![self.atoms[i].e.clone()]);
+                    let one = self.atom(Expr::Call(Func::Ln, vec![size]), None);
+                    out = out.add(&one, f64::from(n))?;
+                }
+                if rest != Poly::number(1.0) {
+                    let own = Expr::Call(Func::Ln, vec![self.written(&rest)]);
+                    let one = self.atom(own, None);
+                    out = out.add(&one, 1.0)?;
+                }
+                Some(out)
             }
             Expr::Call(Func::Abs, a) if a.len() == 1 => {
                 let p = self.read(&a[0])?;
@@ -482,6 +523,11 @@ mod tests {
             ("(x+y)^2-(x-y)^2-4 x y+3", Some(0)),
             ("sin(x n/n)-sin(x)+y", Some(1)),
             ("e^(2 x-x)-e^x", Some(0)),
+            ("x^2/(x^2+n^2 x^2)+y", Some(1)),
+            ("sqrt(x^4+n x^4)/x^2", Some(0)),
+            ("ln(3 n x^2)-ln(x^2)", Some(0)),
+            ("ln(x)-ln(x^2)", None),
+            ("sqrt(x^2+n)", None),
             ("x+sin(100 pi x)", None),
             ("x+max(y,0)", None),
             ("x/y", None),

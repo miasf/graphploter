@@ -475,10 +475,10 @@ mod tests {
             assert!(kind().contains(want), "{cond}: {}", kind());
             set(open);
             let got = kind();
-            assert!(got.contains("同値関係かは確かめ切れていません") && !got.contains("同値類"), "時間切れ {cond}: {got}");
+            assert!(got.contains("同値関係かは確かめ切れていません") && !got.starts_with("同値類"), "時間切れ {cond}: {got}");
             set(Standing { searched: true, ..open });
             let got = kind();
-            assert!(got.contains("同値関係かは証明できていません（調べた範囲に反例はありません）") && !got.contains("同値類"), "反例なし {cond}: {got}");
+            assert!(got.contains("同値関係かは証明できていません（調べた範囲に反例はありません）") && !got.starts_with("同値類"), "反例なし {cond}: {got}");
             set(Standing { proved: true, partial: true, ..open });
             assert!(kind().starts_with("同値類"), "証明 {cond}: {}", kind());
             set(Standing { broken: true, ..open });

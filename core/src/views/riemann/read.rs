@@ -462,9 +462,13 @@ pub(super) fn unit_function(x: &mut Expander, term: &Expr, var: &str, n: &str, s
         out[0] * m
     };
     // n によらないことは式の形で（下の n の値で 0 になる (n − 3)(n − 7)… は、点では見えない）
-    let place = bin(BinOp::Sub, bin(BinOp::Mul, Expr::Var("riemannu".into()), Expr::Var(n.into())), num(shift));
-    let scaled = bin(BinOp::Mul, e.substitute(&|v| (v == var).then(|| place.clone())), Expr::Var(n.into()));
-    if crate::solve::form::degree(&scaled, &[n], &["riemannu", n], &params) != Some(0) {
+    // n = w² と置くと、正の数であることが形で分かる（√n² = n）
+    let (u, w) = ("riemannu", "riemannw");
+    let count = bin(BinOp::Pow, Expr::Var(w.into()), num(2.0));
+    let place = bin(BinOp::Sub, bin(BinOp::Mul, Expr::Var(u.into()), count.clone()), num(shift));
+    let own = e.substitute(&|v| if v == var { Some(place.clone()) } else { (v == n).then(|| count.clone()) });
+    let scaled = bin(BinOp::Mul, own, count.clone());
+    if crate::solve::form::degree(&scaled, &[w], &[u, w], &params) != Some(0) {
         return None;
     }
     let mut values = Vec::new();
