@@ -176,8 +176,8 @@ thread_local! {
     static BRANCH: Cell<Option<usize>> = const { Cell::new(None) };
     /// 境目を詰めている間（[`nest_summary`]）だけ真: 入れ子の … の点を添字 $2^{20}$ まで調べる（曲線の点は [`NEST_CURVE_LAST`] まで）
     static DEEP: Cell<bool> = const { Cell::new(false) };
-    /// 詰めた境目（入れ子の式の鍵 → (左の種類, 右の種類, 境目, 境目の幅)）。新しい順に 8 個まで
-    static CUTS: RefCell<Vec<(String, Vec<(Kind, Kind, f64, f64)>)>> = const { RefCell::new(Vec::new()) };
+    /// 詰めた境目（入れ子の式の鍵 → 境目）。新しい順に 8 個まで
+    static CUTS: RefCell<Vec<(String, Vec<Cut>)>> = const { RefCell::new(Vec::new()) };
     /// 点ごとの極限の中で、さらに点ごとの極限を計算している深さ（中の命令の結果は数えない）
     static DEPTH: Cell<usize> = const { Cell::new(0) };
 }
@@ -849,13 +849,33 @@ fn slow_text(run: &[Point]) -> Option<String> {
     Some(format!("{value}収束（とても遅い。{step} 段で誤差およそ {}）", crate::sig3(error)))
 }
 
-/// 範囲の文の数（4 桁: 1 以上は小数 4 桁、1 未満は有効数字 4 桁。「0.06599」「1.4447」）。`width` は境目の幅（詰め切れなかった・
-/// 格子の中点のときは、その幅で決まる桁まで）
+/// 境目 `v` を、4 桁を言える幅 `width` まで詰めたか（[`BISECT_REL`]。両側から詰めた分も入れて 2 倍まで）
+fn pinned(v: f64, width: f64) -> bool {
+    v == 0.0 || width <= 2.5 * BISECT_REL * v.abs()
+}
+
+/// 範囲の文の数（4 桁: 1 以上は小数 4 桁、1 未満は有効数字 4 桁。「0.06599」「1.4447」）。`width` は境目の幅。
+/// 時間切れで詰め切れなかった・格子の中点のときは、その幅で決まる桁まで（本当の境目は `v` から `width` の半分まで離れうるので、
+/// 両端を丸めて同じになる桁。端が丸めの境目をまたぐなら、最後の桁の 1 つ違いまで）
 fn bound_text(v: f64, width: f64) -> String {
     let rule = if v.abs() >= 1.0 || v == 0.0 { 4 } else { 3 - v.abs().log10().floor() as i32 };
-    let digits = if width > 0.0 { rule.min(-width.log10().floor() as i32) } else { rule }.max(0) as usize;
-    let text = format!("{v:.digits$}");
-    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text };
+    let written = |v: f64, digits: i32| {
+        let digits = digits.max(0) as usize;
+        let text = format!("{v:.digits$}");
+        if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
+    };
+    let text = if width <= 0.0 || v == 0.0 {
+        written(v, rule)
+    } else if pinned(v, width) {
+        written(v, rule.min(-width.log10().floor() as i32))
+    } else {
+        let digits = rule.min(-width.log10().ceil() as i32);
+        let steady = |d: &i32| {
+            let (a, b) = (written(v - 0.5 * width, *d), written(v + 0.5 * width, *d));
+            (a == b && a.trim_start_matches('-') != "0").then_some(a)
+        };
+        [digits, digits - 1].iter().filter(|d| **d >= 0).find_map(steady).unwrap_or_else(|| written(v, digits))
+    };
     text.replace('-', "−")
 }
 
@@ -866,6 +886,17 @@ const BISECT_REL: f64 = 2e-5;
 const NARROW_MS: f64 = 1500.0;
 /// 境目を詰める 1 回で調べる点の数（区間を 8 等分。全部の境目の点をまとめて 1 回で計算する）
 const BISECT_POINTS: usize = 7;
+
+/// 詰めた境目
+#[derive(Clone, Debug)]
+struct Cut {
+    left: Kind,
+    right: Kind,
+    at: f64,
+    width: f64,
+    /// 時間切れで詰め終わっていない探し（次の 1 枚で、ここから続ける）
+    open: Vec<Search>,
+}
 
 /// 境目を詰める探し（`lo` の側が種類 `kind`、`hi` の側は `kind` でない。`lo > hi` でもよい）
 #[derive(Clone, Debug)]
@@ -889,8 +920,8 @@ impl Search {
 /// 境目のそばは収束が遅く重い（1 点で $2^{20}$ 段）ので、[`NARROW_MS`] を過ぎたら、そこまでの幅で止める（範囲の文はその桁まで）。
 /// 時間は 1 回の途中でも、変わり目ごとに見る（全部の探しを 1 回でまとめて判定すると、1 回が 1 秒を超えて、止まった後の最初の 1 枚が
 /// 2.5 秒かかった。BF10）。同じ変わり目（`group` が同じ。並びの中で続けて置く）を両側から詰める 2 つの探しの点は 1 回でまとめて判定する
-/// （遅い点の段を一緒に進める）
-fn narrow(searches: &mut [Search], group: &[usize], judge: &dyn Fn(&[f64]) -> Vec<Kind>, span: f64) {
+/// （遅い点の段を一緒に進める）。時間切れで止めたら真
+fn narrow(searches: &mut [Search], group: &[usize], judge: &dyn Fn(&[f64]) -> Vec<Kind>, span: f64) -> bool {
     let start = crate::timing::now_ms();
     let late = || !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > NARROW_MS;
     // 探しの区間の 7 点（点は小さい端から作る。同じ変わり目を両側から詰める 2 つの探しの区間が同じなら、点もビットまで同じで、
@@ -911,7 +942,7 @@ fn narrow(searches: &mut [Search], group: &[usize], judge: &dyn Fn(&[f64]) -> Ve
         let mut at = 0;
         while at < open.len() {
             if late() {
-                return;
+                return true;
             }
             let members: Vec<usize> = open[at..].iter().copied().take_while(|&k| group[k] == group[open[at]]).collect();
             at += members.len();
@@ -927,6 +958,7 @@ fn narrow(searches: &mut [Search], group: &[usize], judge: &dyn Fn(&[f64]) -> Ve
             }
         }
     }
+    false
 }
 /// 範囲の文に出す変わり目の数の上限（これより多い行は、範囲の文を出さずに描かない点の数だけ）
 const MAX_CUTS: usize = 8;
@@ -986,14 +1018,16 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
         let key = prog.pointwise_nest_key();
         let known = CUTS.with(|c| c.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone())).unwrap_or_default();
         let remembered = |i: usize| {
-            known.iter().find(|&&(a, b, cut, _)| a == kinds[i] && b == kinds[i + 1] && ts[i] < cut && cut < ts[i + 1]).map(|c| (c.2, c.3))
+            known.iter().find(|c| c.left == kinds[i] && c.right == kinds[i + 1] && ts[i] < c.at && c.at < ts[i + 1])
         };
         // 探し（変わり目の番号, 探し）
         let mut searches: Vec<(usize, Search)> = Vec::new();
+        let mut stopped = false;
         if fine {
             for (k, &i) in changes.iter().enumerate() {
                 let (a, b) = (kinds[i], kinds[i + 1]);
-                if remembered(i).is_some() {
+                if let Some(c) = remembered(i) {
+                    searches.extend(c.open.iter().map(|s| (k, s.clone())));
                     continue;
                 }
                 if a != Kind::Other {
@@ -1011,7 +1045,7 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
                 kinds
             };
             let group: Vec<usize> = searches.iter().map(|(c, _)| *c).collect();
-            narrow(&mut list, &group, &judge, span);
+            stopped = narrow(&mut list, &group, &judge, span);
             for ((_, s), r) in searches.iter_mut().zip(list) {
                 *s = r;
             }
@@ -1020,14 +1054,18 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
         for (k, &i) in changes.iter().enumerate() {
             let found: Vec<&Search> = searches.iter().filter(|(c, _)| *c == k).map(|(_, s)| s).collect();
             let (cut, width) = match (remembered(i), found.as_slice()) {
-                (Some(known), _) => known,
-                (None, [a, b]) => (0.5 * (a.lo + b.lo), (a.lo - b.lo).abs().max((a.hi - a.lo).abs()).max((b.hi - b.lo).abs())),
-                (None, [a]) => (a.lo, (a.hi - a.lo).abs()),
+                (Some(c), []) => (c.at, c.width),
+                (_, [a, b]) => (0.5 * (a.lo + b.lo), (a.lo - b.lo).abs().max((a.hi - a.lo).abs()).max((b.hi - b.lo).abs())),
+                // 境目は a.lo の片側だけにあるので、両側に取る幅では 2 倍
+                (_, [a]) => (a.lo, 2.0 * (a.hi - a.lo).abs()),
                 _ => (0.5 * (ts[i] + ts[i + 1]), (ts[i + 1] - ts[i]).abs()),
             };
             let cut = if cut.abs() <= span * 1e-7 { 0.0 } else { cut };
             if fine {
-                learned.push((kinds[i], kinds[i + 1], cut, width));
+                // 片方だけ詰め終わっていても、境目は両側から決めるので、2 つとも覚える
+                let unfinished = stopped && found.iter().any(|s| !s.done(span));
+                let open = if unfinished { found.iter().map(|s| (*s).clone()).collect() } else { Vec::new() };
+                learned.push(Cut { left: kinds[i], right: kinds[i + 1], at: cut, width, open });
             }
             cuts.push((i, cut, width));
         }
@@ -1036,9 +1074,8 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
                 let mut c = c.borrow_mut();
                 let mut all = known;
                 for l in learned {
-                    if !all.contains(&l) {
-                        all.push(l);
-                    }
+                    all.retain(|o| !(o.left == l.left && o.right == l.right && o.at == l.at || o.open.iter().any(|s| s.lo.min(s.hi) <= l.at && l.at <= s.lo.max(s.hi))));
+                    all.push(l);
                 }
                 c.retain(|(k, _)| *k != key);
                 c.insert(0, (key, all));
@@ -1049,17 +1086,18 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
     // 範囲の文（描く種類の続く所ごと）
     let mut parts: Vec<String> = Vec::new();
     if changes.len() <= MAX_CUTS && kinds.iter().any(|&k| k != Kind::Other) {
-        let mut from: Option<String> = None;
+        let mut from: Option<(String, bool)> = None;
         let mut start = 0;
         for (c, &(i, cut, width)) in cuts.iter().chain(std::iter::once(&(kinds.len() - 1, f64::NAN, 0.0))).enumerate() {
             let kind = kinds[start];
-            let to = (c < cuts.len()).then(|| bound_text(cut, width));
+            let to = (c < cuts.len()).then(|| (bound_text(cut, width), pinned(cut, width)));
             let le = if kind == Kind::Converges { "≤" } else { "<" };
             let range = match (&from, &to) {
-                (Some(a), Some(b)) if a == b => format!("{name} = {a}"),
-                (Some(a), Some(b)) => format!("{a} {le} {name} {le} {b}"),
-                (None, Some(b)) => format!("{name} {le} {b}"),
-                (Some(a), None) => format!("{name} {} {a}", if le == "≤" { "≥" } else { ">" }),
+                // 詰め切れていない両端が同じ文になっただけなら、= とは言わない
+                (Some((a, p)), Some((b, q))) if a == b => format!("{name} {} {a}", if *p && *q { "=" } else { "≈" }),
+                (Some((a, _)), Some((b, _))) => format!("{a} {le} {name} {le} {b}"),
+                (None, Some((b, _))) => format!("{name} {le} {b}"),
+                (Some((a, _)), None) => format!("{name} {} {a}", if le == "≤" { "≥" } else { ">" }),
                 (None, None) => String::new(),
             };
             let what = match kind {
@@ -1184,7 +1222,7 @@ fn reason_ranges(name: &str, ts: &[f64], flags: &[bool], probe: Option<&dyn Fn(f
         let cut = 0.5 * (a + b);
         (if cut.abs() <= span * 1e-7 { 0.0 } else { cut }, (a - b).abs())
     };
-    let text = |(v, w): (f64, f64)| bound_text(v, w);
+    let text = |(v, w): (f64, f64)| (bound_text(v, w), pinned(v, w));
     let mut parts = Vec::new();
     let mut i = 0;
     while i < ts.len() {
@@ -1199,10 +1237,10 @@ fn reason_ranges(name: &str, ts: &[f64], flags: &[bool], probe: Option<&dyn Fn(f
         let left = (start > 0).then(|| text(edge(ts[start], ts[start - 1])));
         let right = (i < ts.len()).then(|| text(edge(ts[i - 1], ts[i])));
         parts.push(match (left, right) {
-            (Some(l), Some(r)) if l == r => format!("{name} = {l}"),
-            (Some(l), Some(r)) => format!("{l} ≤ {name} ≤ {r}"),
-            (Some(l), None) => format!("{l} ≤ {name}"),
-            (None, Some(r)) => format!("{name} ≤ {r}"),
+            (Some((l, p)), Some((r, q))) if l == r => format!("{name} {} {l}", if p && q { "=" } else { "≈" }),
+            (Some((l, _)), Some((r, _))) => format!("{l} ≤ {name} ≤ {r}"),
+            (Some((l, _)), None) => format!("{l} ≤ {name}"),
+            (None, Some((r, _))) => format!("{name} ≤ {r}"),
             (None, None) => "表示範囲の全体".to_string(),
         });
     }
