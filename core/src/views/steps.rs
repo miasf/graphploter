@@ -2351,8 +2351,8 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
         s.line(Layer::new(Role::Faint, &curves[..per * at]).named("前の段"));
     }
     let main = s.line(Layer::new(Role::Main, &curves[per * at..]).named("今の段"));
-    // 隣の段との差（画面の横の範囲で、いちばん大きい所）
-    let gap = |k: usize| done.ys[k].iter().zip(&done.ys[k - 1]).map(|(a, b)| (a - b).abs()).filter(|d| d.is_finite()).fold(0.0, f64::max);
+    // 隣の段との差（画面の横の範囲で、いちばん大きい所）。両方に値のある点が 1 つも無ければ、比べられない（NaN）
+    let gap = |k: usize| done.ys[k].iter().zip(&done.ys[k - 1]).map(|(a, b)| (a - b).abs()).filter(|d| d.is_finite()).fold(f64::NAN, f64::max);
     let gaps: Vec<f64> = (1..whole).map(gap).collect();
     let mut tracks = vec![Track { target: Target::Lines(main), part: Part::All, data: curves.iter().flatten().copied().collect() }];
     if main > 0 {
@@ -2360,10 +2360,10 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     }
     if whole > 1 {
         let texts = (0..whole)
-            .map(|k| format!("{letter} = {}{}", start + k as i64, if k == 0 { "（初めの段）".to_string() } else { format!("。前の段との差は {} まで", super::random::short(gaps[k - 1])) }))
+            .map(|k| format!("{letter} = {}{}", start + k as i64, if k == 0 { "（初めの段）".to_string() } else { if gaps[k - 1].is_nan() { "。前の段とは比べられません（両方に値のある所がありません）".into() } else { format!("。前の段との差は {} まで", super::random::short(gaps[k - 1])) } }))
             .collect();
         s.frames = Some(Frames { name: letter.into(), times: (0..whole).map(|k| (start + k as i64) as f64).collect(), at, tracks, texts });
-        let spread = gaps.iter().all(|g| *g > 0.0) && gaps.iter().copied().fold(0.0, f64::max) > 1e3 * gaps.iter().copied().fold(f64::INFINITY, f64::min);
+        let spread = gaps.iter().all(|g| *g > 0.0 || g.is_nan()) && gaps.iter().copied().fold(0.0, f64::max) > 1e3 * gaps.iter().copied().fold(f64::INFINITY, f64::min);
         s.graphs.push(MiniSeries {
             title: "前の段との差（画面の横の範囲でいちばん大きい所）".into(),
             xs: (1..whole).map(|k| (start + k as i64) as f64).collect(),
@@ -2373,11 +2373,14 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
         });
     }
     s.note(format!("ほかの行では {}_{shown}({}) のように、段の番号を付けて使えます", r.name, r.args[0]));
-    if let Some(k) = gaps.iter().rposition(|g| *g > 1e-3 * height).map(|k| k + 1).filter(|k| *k < gaps.len()) {
+    // 値のある所が変わる段・比べられない段は、動いている側に数える
+    let moves = |k: usize| !(gaps[k] <= 1e-3 * height) || done.ys[k].iter().zip(&done.ys[k + 1]).any(|(a, b)| a.is_finite() != b.is_finite());
+    if let Some(k) = (0..gaps.len()).rev().find(|k| moves(*k)).map(|k| k + 1).filter(|k| *k < gaps.len()) {
         s.note(format!("この画面では、{letter} = {} から先の段はほとんど動きません（差は画面の高さの 1/1000 まで）", start + k as i64));
     }
     if done.ys[whole - 1].iter().all(|v| !v.is_finite()) {
-        s.note("この段には、画面の横の範囲に実数の値がありません");
+        // 途中の数が大きすぎただけ（n = 171 の n!·xⁿ/n!）のこともあるので、値が無いとは言わない
+        s.note("この段は、画面の横の範囲のどの点でも値を計算できませんでした（実数の値が無いか、途中の数が扱える大きさ 10³⁰⁸ を超えました）");
     }
     Ok(s)
 }

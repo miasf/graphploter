@@ -117,6 +117,18 @@ fn arrows(row: &Row, p: &[usize]) -> Scene {
     s
 }
 
+/// 番号の集合 `ℤ∩[1,n!]` か（$S_n$ の全部）
+pub(super) fn whole(set: &crate::parser::SetE, n: usize) -> bool {
+    use crate::parser::{Expr, Formula, SetE};
+    // {σ ∣ σ ∈ S_n} は、S_n そのもの
+    if let SetE::Builder { point, cond } = set {
+        return matches!((&**cond, point), (Formula::In(e, s), Expr::Var(_)) if e == point && whole(s, n));
+    }
+    let is = |e: &Expr, v: u64| matches!(e, Expr::Num(x) if *x == v as f64);
+    let run = |r: &SetE| matches!(r, SetE::Interval { lo, hi, lo_open: false, hi_open: false } if is(lo, 1) && is(hi, group::factorial(n)));
+    matches!(set, SetE::Inter(a, b) if matches!((&**a, &**b), (SetE::Numbers('ℤ'), r) | (r, SetE::Numbers('ℤ')) if run(r)))
+}
+
 /// 置換の集合の行
 fn listing(row: &Row, n: usize) -> Result<Shaped, String> {
     let (left, body) = match row.source.split_once('=') {
@@ -125,10 +137,18 @@ fn listing(row: &Row, n: usize) -> Result<Shaped, String> {
     };
     let Ok(formula) = crate::parser::parse_formula(body, &crate::expand::names()) else { return Ok(Shaped::No) };
     let crate::parser::Formula::Set(set) = formula else { return Ok(Shaped::No) };
-    let Some(ranks) = crate::value_logic::finite::whole_numbers(&set, row.params) else { return Ok(Shaped::No) };
-    let all: Vec<Vec<usize>> = ranks.iter().filter_map(|r| group::unrank(n, u64::try_from(*r).ok()?)).collect();
-    let even = all.iter().filter(|p| group::inversions(p) % 2 == 0).count();
-    let mut s = Scene::new(format!("S_{n} の置換 {} 個（偶置換 {even} 個・奇置換 {} 個）", all.len(), all.len() - even));
+    // S_n の全部なら、並べなくても数が分かる（10! = 3,628,800 個）。図に使う始めの分だけ作る
+    let (all, count, even): (Vec<Vec<usize>>, u64, u64) = if n > 7 && whole(&set, n) {
+        let total = group::factorial(n);
+        ((1..=SHOWN as u64 + 1).filter_map(|r| group::unrank(n, r)).collect(), total, total / 2)
+    } else {
+        let Some(ranks) = crate::value_logic::finite::whole_numbers(&set, row.params) else { return Ok(Shaped::No) };
+        let all: Vec<Vec<usize>> = ranks.iter().filter_map(|r| group::unrank(n, u64::try_from(*r).ok()?)).collect();
+        let even = all.iter().filter(|p| group::inversions(p) % 2 == 0).count() as u64;
+        let count = all.len() as u64;
+        (all, count, even)
+    };
+    let mut s = Scene::new(format!("S_{n} の置換 {count} 個（偶置換 {even} 個・奇置換 {} 個）", count - even));
     if let Some(name) = left {
         crate::expand::mark_def_line(&super::unwritten(name), Some(s.kind.clone()));
     }

@@ -1788,6 +1788,13 @@ pub fn plane_of(source: &str, names: &str) -> Result<Vec<f64>, JsError> {
     equation::plane_of(source, &[a.clone(), b.clone(), c.clone()]).map(|v| v.to_vec()).map_err(|e| JsError::new(&e))
 }
 
+/// 画面のスレッドで使う [`eval_range`]: 項の多い Σ などは、持ち時間で止めて誤りを返す（ページが止まらないように）
+#[wasm_bindgen]
+pub fn eval_range_now(source: &str, param_names: &str, param_values: &[f64]) -> Result<f64, JsError> {
+    let _slice = timing::begin_slice();
+    eval_range(source, param_names, param_values)
+}
+
 /// パラメータを使ってよい式の値（媒介変数の範囲 0 ≤ t ≤ b など）。
 /// 戻り値は [値]。使ったパラメータの名前は `last_used_params` で取り出す
 #[wasm_bindgen]
@@ -1828,6 +1835,7 @@ pub fn linear_keys_now(source: &str, param_names: &str, param_values: &[f64], st
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
         .collect();
+    let _slice = timing::begin_slice();
     let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
     linear_keys_of(&source, &consts, staged).map_err(|e| JsError::new(&e))
 }
@@ -1897,6 +1905,8 @@ fn with_pick_setting<R>(
     space.rotation = rotation.to_vec();
     space.center = center.to_vec();
     equation::set_flat_view(flat);
+    // 画面のスレッドで呼ぶので、項の多い Σ などは持ち時間で止める（ページが止まらないように）
+    let _slice = timing::begin_slice();
     let (_defs, source) = take_definitions_of(&consts, source).ok()?;
     let range = |name: &str| {
         if let Some(r) = expand::param_range(name) {

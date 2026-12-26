@@ -499,3 +499,15 @@ fn mixed_dimensions_in_space() {
     let three = s.shape(&format!("{disk}∪{pole}∪⦃(2,2,2)⦄"));
     assert!(three.points.iter().any(|p| *p == [2.0, 2.0, 2.0]), "{:?}", three.points);
 }
+
+/// 並べられない理由は、無限個と決まったときだけ「無限個」と言う
+#[test]
+fn unlisted_sets_are_called_infinite_only_when_they_are() {
+    let said = |row: &str| look(&[], &[], 2, "", 7.5, row).map(|l| l.kind).unwrap_or_else(|e| e);
+    for base in ["ℤ", "⦃x∣0<x<1⦄", "ℝ"] {
+        let got = said(&format!("⦃(A,1)∣A∈ {{cal_P}} ({base})⦄"));
+        assert!(got.contains("無限個"), "{base}: {got}");
+    }
+    let got = said(" ⦃(A,1)∣A∈ {cal_P} (⦃j∣(j∈ℤ)∧(1<=j<=10^(9))⦄)⦄");
+    assert!(!got.contains("無限個ある"), "{got}");
+}

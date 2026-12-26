@@ -214,3 +214,19 @@ fn drag_update_is_fast() {
     let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
     assert!(ms < 50.0, "1 回の更新 {ms:.1} ms");
 }
+
+/// 画面のスレッドで呼ぶ計算は、項の多い Σ でも持ち時間で止まる（1 048 576 項の Σ の点の行で、ページが止まっていた）
+#[test]
+fn long_sums_do_not_hold_the_page() {
+    let far = "(@sum(j,0,n-1) cos(2j)/n, @sum(j,0,n-1) sin(2j)/n)";
+    let defs = format!("M={far}");
+    let start = std::time::Instant::now();
+    for src in [far, defs.as_str()] {
+        handles(src, &defs, &[("n", 1e9, 1.0, 1e9)], true);
+        onto(src, &defs, &[("n", 1e9)], true, [0.1, 0.1, 0.0]);
+    }
+    let took = start.elapsed().as_secs_f64();
+    assert!(took < 20.0, "{took:.1} 秒かかった");
+    // 項の少ないものは今までどおり
+    assert!(!handles("(a, 1)", "", &[("a", 0.5, -3.0, 3.0)], true).is_empty());
+}

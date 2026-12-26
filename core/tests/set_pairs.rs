@@ -280,3 +280,49 @@ fn a_broken_cycle_is_refused() {
     // 動く範囲を書いていない番号
     assert!(Sets::new().read("E= ⦃⦃sigma , sigma ∘(j j+1)⦄∣sigma ∈S_3⦄").is_err());
 }
+
+/// 画面と同じ入り口（時間で区切る頼み）で 1 行を読む。返り値は種類の文と、途中の知らせ（図の説明つき）
+fn asked(rows: &[&str], k: usize, n: f64) -> (String, String, f64) {
+    graph_core::mesh::set_fixed_timing(false);
+    let others: Vec<&str> = rows.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, r)| *r).collect();
+    graph_core::definitions(&others.join("\n"));
+    let start = std::time::Instant::now();
+    let nan = [f64::NAN; 6];
+    let out = graph_core::plot(rows[k], &[-6.0, 6.0, -6.0, 6.0, -6.0, 6.0], 40, 24, "t", &[0.0, 5.0], "n", &[n, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &nan, "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0);
+    let m = out.unwrap_or_else(|_| panic!("{} が読めない（n = {n}）", rows[k]));
+    (m.kind(), format!("{} {}", m.unfinished(), m.scene_head()), start.elapsed().as_secs_f64())
+}
+
+/// 元の多い対称群の行も、時間で区切った途中の答えをすぐ返す（$S_{10}$ の 3 628 800 個を、行を読むだけで全部並べていた）
+#[test]
+fn large_groups_answer_at_once() {
+    let rows = ["V=S_(n)", "E= ⦃⦃sigma , sigma ∘(i i+1)⦄∣sigma ∈S_(n), 1<=i<n⦄", "W= ⦃⦃sigma , sigma ∘(i i+1)⦄∣sigma ∈V, 1<=i<n⦄"];
+    let size = |n: usize| kind(&Sets::new(), &format!("V=S_{n}"));
+    let (kind, _, took) = asked(&rows, 0, 10.0);
+    assert!(kind.contains("V の定義"), "{kind}");
+    assert!(took < 20.0, "{took:.1} 秒");
+    assert!(size(10).contains("S_10 の置換 3628800 個（偶置換 1814400 個・奇置換 1814400 個）"), "{}", size(10));
+    for k in [1, 2] {
+        let (kind, rest, took) = asked(&rows, k, 10.0);
+        assert!(kind.contains("調べている途中") && rest.contains("個のうち"), "{kind} / {rest}");
+        // 図の説明が、途中の点と辺の数を全部の数のように言わない
+        assert!(rest.contains("見つかった分だけの図"), "{rest}");
+        assert!(took < 20.0, "{took:.1} 秒");
+    }
+    let (_, rest, _) = asked(&rows, 1, 4.0);
+    assert!(!rest.contains("見つかった分だけの図") && rest.contains("点 24 個・辺 36 本"), "{rest}");
+    // 並べる道と同じ数・同じ図の始め
+    assert!(size(7).contains("S_7 の置換 5040 個（偶置換 2520 個・奇置換 2520 個）"), "{}", size(7));
+    assert!(size(8).contains("S_8 の置換 40320 個（偶置換 20160 個・奇置換 20160 個）"), "{}", size(8));
+}
+
+/// 冪集合どうしの組も、大きくなったら途中の答えを返し、終わらない大きさは理由を言って断る
+#[test]
+fn pairs_of_large_power_sets_answer_at_once() {
+    let rows = ["V= {cal_P} (⦃j∣(j∈ℤ)∧(1<=j<=n)⦄)", "E= ⦃(A,B)∣((A,B)∈V^(2))∧(A⊊B, {count} (B) = {count} (A) +1)⦄"];
+    let (kind, rest, took) = asked(&rows, 1, 14.0);
+    assert!(kind.contains("調べている途中") && rest.contains("個のうち"), "{kind} / {rest}");
+    assert!(took < 20.0, "{took:.1} 秒");
+    let why = Sets::new().def(rows[0]).slider("n", 24.0).read(rows[1]).expect_err("2²⁴ 個どうしの組");
+    assert!(why.contains("1 つずつは調べられません") && !why.contains("無限個"), "{why}");
+}

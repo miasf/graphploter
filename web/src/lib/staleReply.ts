@@ -11,7 +11,9 @@ export const MAX_HOLDS = 3
 export function staleError(error: string, asked: { params: object; definitions: string }, now: { params: object; definitions: string }): boolean {
   const missing = /変数 '(\w+)' はここでは使えません/.exec(error)?.[1]
   if (missing && missing in now.params && !(missing in asked.params)) return true
-  return asked.definitions !== now.definitions
+  // 名前の分からない誤りは、スライダーが出入りしていれば古い「n の値が決まっていません」「長さが決まりません」
+  const names = (p: object) => Object.keys(p).sort().join(' ')
+  return (!missing && names(asked.params) !== names(now.params)) || asked.definitions !== now.definitions
 }
 
 /**

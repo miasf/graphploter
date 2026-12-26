@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
@@ -48,7 +48,7 @@ function evaluate(latex: string, params: Record<string, ParamValue>, onReady: ()
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   if (defs !== '') definitions(defs)
   try {
-    const v = eval_range(text, names, values)
+    const v = eval_range_now(text, names, values)
     lastUsed = last_used_params().split(',').filter((n) => n !== '')
     return v
   } catch (e) {

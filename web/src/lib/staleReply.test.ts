@@ -17,6 +17,10 @@ check('渡したのに使えない（座標の名前など）', staleError(no, {
 const two = '前の 2 項を使う漸化式には、初項が 2 つ要ります（s_0 と s_1 を定義してください）'
 check('頼んだ後に定義ができた', staleError(two, { params: {}, definitions: 's_0=x+i*y' }, { params: {}, definitions: 's_0=x+i*y\ns_1=x' }), true)
 check('定義が同じ', staleError(two, { params: {}, definitions: 's_0=x' }, { params: {}, definitions: 's_0=x' }), false)
+const size = '対称群 S_n の n の値が決まっていません（スライダー n = 3 を足すか、S_3 のように数で書いてください）'
+check('名前を決まった形で言わない誤りも、スライダーができたら古い', staleError(size, { params: {}, definitions: '' }, { params: { n: c }, definitions: '' }), true)
+check('スライダーが消えた', staleError('n は 1 以上にしてください', { params: { n: c }, definitions: '' }, { params: {}, definitions: '' }), true)
+check('スライダーの値だけ変わった', staleError(size, { params: { n: c }, definitions: '' }, { params: { n: { re: 2 } }, definitions: '' }), false)
 // 決める行ができたら計算し直す行（座標と同じ字の名前・どの値でもよい文字）
 check('続けて書いた積の中の z', writesName('zw=6-2i', 'z'), true)
 check('命令の名前の中の z は数えない', writesName('\\zeta(s)+\\frac{1}{x}=2', 'z'), false)

@@ -99,6 +99,11 @@ pub(super) fn named(text: &str) -> Option<(usize, String)> {
     })
 }
 
+/// 名前を付けた集合の右辺が、$S_n$ の全部か（$V=S_n$。元を並べずに、1 つずつ動かせる）
+pub(super) fn whole(n: usize, right: &str) -> bool {
+    crate::parser::parse_set(right, &crate::expand::names()).is_ok_and(|s| crate::views::permutation::whole(&s, n))
+}
+
 /// 名前を付けた置換の集合の値
 pub(super) fn collected(n: usize, right: &str) -> Result<Set, String> {
     let wrong = || "置換の集合の元を並べられません".to_string();

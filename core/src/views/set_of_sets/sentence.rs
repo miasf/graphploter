@@ -126,7 +126,7 @@ pub(super) fn answer(text: &str) -> Result<Answer, String> {
     let c = condition(text, &[], 0)?;
     let Cond::Quant { all, bind, body } = &c else { return c.holds(&mut Vec::new()).map(|v| Answer::Known(v, Vec::new())) };
     let over = bind.over.value(&mut Vec::new())?.listed()?;
-    let items = over.items().ok_or("∀・∃ の文字が動く集合の要素が無限個あるので、調べられません")?;
+    let items = over.items().ok_or_else(|| format!("∀・∃ の文字が動く集合は、{}ので、調べられません", over.unlisted()))?;
     let key = crate::timing::digest(&[&"set sentence", &text, &crate::expand::sliders(), &crate::expand::current_defs()]);
     let (from, paused) = match crate::timing::resume::<u64>(&key) {
         crate::timing::Resumed::Continue(k) => (k.unwrap_or(0), false),
@@ -170,7 +170,7 @@ pub(super) fn set_side(text: &str) -> bool {
 /// 商 $D/R$ の関係が同値関係でない理由（同値関係なら None）。有限集合の全部の組で確かめる
 pub(super) fn not_equivalence(d: &crate::textbook::cosets::Divided) -> Result<Option<String>, String> {
     let set = node(&d.set, &[], 0)?.value(&mut Vec::new())?.listed()?;
-    let items = set.items().ok_or_else(|| format!("{} は無限個の集合なので、類を 1 つずつ並べられません", set.text()))?;
+    let items = set.items().ok_or_else(|| format!("{} は、{}ので、類を 1 つずつ並べられません", set.text(), set.unlisted()))?;
     let scope = d.vars.clone();
     let c = condition(&d.body, &scope, 0)?;
     let mut table = Vec::with_capacity(items.len());

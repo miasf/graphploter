@@ -689,6 +689,21 @@ fn other_ways_to_write_it() {
     close(&sheet.graph(2, &XS), &XS.map(|x| 8.0 * x), 1e-12);
 }
 
+/// 途中の数が大きすぎて値の出ない段（171! は 10³⁰⁸ を超える）を、「ほとんど動かない」「実数の値が無い」と言わない（$n!\cdot x^n/n!=x^n$ は値を持つ）
+#[test]
+fn stages_too_large_to_compute_are_not_called_still() {
+    let rows = ["f_0(x)=1", "f_(n+1)(x)= @int(t,0,x)(f_(n)(t))", "g_(n)(x)=n!f_(n)(x)"];
+    let s = Sheet::new(&rows).param("n", 180.0).scene(2);
+    let said = notes(&s);
+    assert!(!said.contains("ほとんど動きません") && !said.contains("実数の値がありません"), "{said}");
+    assert!(said.contains("10³⁰⁸"), "{said}");
+    let texts = &s.frames.as_ref().expect("段のコマ").texts;
+    assert!(texts.last().unwrap().contains("比べられません"), "{:?}", texts.last());
+    // 本当に動かなくなる列（cos のくり返し）では、今までどおり言う
+    let still = Sheet::new(&["c_0(x)=x", "c_(n+1)(x)= cos (c_(n)(x))"]).set("stages", 60).scene(1);
+    assert!(notes(&still).contains("ほとんど動きません"), "{}", notes(&still));
+}
+
 #[test]
 fn very_many_stages() {
     // cos を繰り返す: 0.7390851332151607（ドッティの数）へ。式を入れ子にすると深くなりすぎる段

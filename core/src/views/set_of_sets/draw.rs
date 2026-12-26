@@ -61,6 +61,9 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
     if !row.draw {
         return Ok(s);
     }
+    if partial && set.items().is_some_and(|v| !v.is_empty()) {
+        s.note("まだ調べている途中なので、見つかった分だけの図です");
+    }
     // ∈ の図（文書 31 の LF7。⚙ で選んだ行だけ）
     if let Some(v) = super::universe::view(row.settings) {
         if super::universe::scene(row, &mut s, set, v)? {

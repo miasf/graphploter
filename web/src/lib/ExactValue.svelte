@@ -11,6 +11,7 @@
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
+  import { shortened } from './longLatex'
   import { formatApprox, sameDigits } from './valueText'
   import LogicPanel from './LogicPanel.svelte'
   import MultiOutputPanel from './MultiOutputPanel.svelte'
@@ -23,7 +24,8 @@
   /** 近似値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁 */
   let level = $state(0)
   /** 厳密値の LaTeX を、MathLive の静的な表示（入力欄ではない）にする */
-  const markup = $derived(exact.kind === 'found' || exact.kind === 'guess' ? convertLatexToMarkup(exact.latex) : '')
+  const long = $derived(exact.kind === 'found' || exact.kind === 'guess' ? shortened(exact.latex) : null)
+  const markup = $derived(exact.kind === 'found' || exact.kind === 'guess' ? convertLatexToMarkup(long?.latex ?? exact.latex) : '')
   const digitsText = $derived.by(() => {
     if (exact.kind !== 'found' && exact.kind !== 'guess') return ''
     const [re, im] = exact.approx
@@ -97,7 +99,8 @@
 {:else if exact.kind === 'found' || exact.kind === 'guess'}
   <div class="exact" class:guess={exact.kind === 'guess'} aria-live="polite">
     {#if !(exact.kind === 'found' && exact.equation)}<span class="rel">=</span>{/if}
-    <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密値 ${exact.latex}`}>{@html markup}</span>
+    <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密値 ${long?.latex ?? exact.latex}`}>{@html markup}</span>
+    {#if long}<span class="parts">（{long.count.toLocaleString('ja-JP')} 成分）</span>{/if}
     {#if exact.kind === 'guess'}
       <span class="guess-mark" title="数値から推定した形です。証明ではありません">？（推定）</span>
     {/if}
@@ -197,6 +200,7 @@
   .guess .rel {
     opacity: 0.6;
   }
+  .parts,
   .guess-mark {
     color: var(--muted, #777);
     font-size: 0.8rem;

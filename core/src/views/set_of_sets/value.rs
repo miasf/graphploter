@@ -372,12 +372,28 @@ impl Set {
         self.set_expr()
     }
 
+    /// 要素を 1 つずつ並べられない理由（「…ので」の前に置く）。無限個だと決まったときだけ、そう言う
+    /// （{1, …, 10⁷} のように、有限でも多くて並べない集合がある）
+    pub(super) fn unlisted(&self) -> &'static str {
+        const ENDLESS: &str = "要素が無限個ある";
+        match self {
+            Set::Power(b) => b.unlisted(),
+            Set::Region(r) => match super::tails::infinite(&r.set) {
+                Some(true) => ENDLESS,
+                Some(false) => "有限集合だが、要素を全部は並べきれない",
+                None if matches!(r.set, SetE::Numbers(_)) || super::super::setmath::segments(&r.set).is_some_and(|v| v.iter().any(|s| s.as_point().is_none())) => ENDLESS,
+                None => "要素を全部は並べきれない（無限個か、有限でも多すぎる）",
+            },
+            _ => ENDLESS,
+        }
+    }
+
     /// 冪集合の要素を全部並べる
     pub fn listed(&self) -> Result<Set, String> {
         let Set::Power(base) = self else { return Ok(self.clone()) };
         let base = base.listed()?;
         let Some(items) = base.items() else {
-            return Err(format!("{} は無限個の集合なので、要素を 1 つずつ並べられません", self.text()));
+            return Err(format!("{} は、もとの集合の{}ので、部分集合を 1 つずつ並べられません", self.text(), base.unlisted()));
         };
         if items.len() > LISTED {
             return Err(format!("{} の要素は {} 個あり、1 つずつは並べられません", self.text(), power_text(items.len())));
@@ -545,7 +561,7 @@ impl Set {
         let undecided = || format!("{} と {} の要素が同じかどうかは、数値では決められません", self.text(), o.text());
         let keep = |s: &Set, by: &Set, want: bool| -> Result<Vec<Item>, String> {
             let s = s.listed()?;
-            let items = s.items().ok_or_else(|| format!("{} は無限個の要素を持つので、集合の集合と一緒には計算できません", s.text()))?;
+            let items = s.items().ok_or_else(|| format!("{} は、{}ので、集合の集合と一緒には計算できません", s.text(), s.unlisted()))?;
             let mut out = Vec::new();
             for i in items {
                 if by.has(i).ok_or_else(undecided)? == want {

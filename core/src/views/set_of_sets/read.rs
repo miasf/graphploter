@@ -237,6 +237,9 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
     }
     if let Some((n, right)) = super::perms::named(t) {
         crate::expand::note_used(&name_of(t).unwrap_or_default());
+        if super::perms::whole(n, &right) {
+            return Ok(Node::Symmetric(n));
+        }
         return super::perms::collected(n, &right).map(Node::Const);
     }
     let factors = factors(t);
@@ -971,7 +974,7 @@ impl Node {
                     return Ok(if *sign == '∪' { Set::Numerals(Rc::default()) } else { Set::of(super::numerals::first(least as usize, &[])) });
                 }
                 let all = all.listed()?;
-                let items = all.items().ok_or("⋃・⋂ の中の集合が無限個あるので、計算できません")?;
+                let items = all.items().ok_or_else(|| format!("⋃・⋂ の中の集まりは、{}ので、計算できません", all.unlisted()))?;
                 let mut out: Option<Set> = None;
                 for i in items {
                     let Item::Set(s) = i else { return Err(format!("{} は集合でないので、⋃・⋂ に入れられません", i.text())) };
@@ -1069,7 +1072,7 @@ fn filled_slots(vars: &[Slot], env: &mut Env) -> Result<(Vec<f64>, bool), String
                         1.0
                     }
                     Some(n) => n,
-                    None => return Err("無限個の要素を持つ集合の個数は、条件に使えません".into()),
+                    None => return Err(format!("{} は、{}ので、個数を条件に使えません", set.text(), set.unlisted())),
                 }
             }
         });
@@ -1247,7 +1250,7 @@ pub(super) fn moved(bind: &Bind, body: &Cond, env: &mut Env) -> Result<(Moved, O
         return range(&over, body, env).map(|(v, short)| (Moved::Picked(v), short));
     }
     let over = over.listed()?;
-    over.items().ok_or("∀・∃ の文字が動く集合の要素が無限個あるので、調べられません")?;
+    over.items().ok_or_else(|| format!("∀・∃ の文字が動く集合は、{}ので、調べられません", over.unlisted()))?;
     Ok((Moved::Whole(over), None))
 }
 
@@ -1311,14 +1314,14 @@ fn gather(binds: &[Bind], cond: &Rc<Vec<(String, Cond)>>, head: &Elem, env: &mut
     let (items, total) = match &base {
         _ if group.is_some() => (&[][..], crate::permutation::factorial(group.unwrap_or(1))),
         Some(b) => {
-            let items = b.items().ok_or_else(|| format!("{} は無限個の集合なので、条件に合うものを並べられません", over.text()))?;
+            let items = b.items().ok_or_else(|| format!("{} は、もとの集合の{}ので、条件に合うものを並べられません", over.text(), b.unlisted()))?;
             if items.len() > 60 {
                 return Err(format!("{} の要素は {} 個あり、1 つずつは調べられません", over.text(), super::value::power_text(items.len())));
             }
             (items, 1u64 << items.len())
         }
         None => {
-            let items = over.items().ok_or_else(|| format!("{} の要素は無限個なので、{} を 1 つずつ動かせません", over.text(), first.var))?;
+            let items = over.items().ok_or_else(|| format!("{} は、{}ので、{} を 1 つずつ動かせません", over.text(), over.unlisted(), first.var))?;
             (items, items.len() as u64)
         }
     };
@@ -1330,9 +1333,18 @@ fn gather(binds: &[Bind], cond: &Rc<Vec<(String, Cond)>>, head: &Elem, env: &mut
         Some(crate::timing::Resumed::Continue(Some(w))) => (w, false),
         _ => (Work::default(), false),
     };
+    // 内側の文字だけで 2²⁰ 個を超える冪集合を動かす組は、外側の 1 個分も時間の中に終わらない
+    if let (true, Some(b)) = (outer && total > 1, rest.first()) {
+        let inner = if matches!(b.over, Node::Symmetric(_)) { None } else { b.over.value(env).ok() };
+        if let Some(n) = inner.as_ref().and_then(Set::base_len).filter(|n| *n > 20) {
+            return Err(format!("{} は {} 個あるので、{} と {} の組を 1 つずつは調べられません", inner.map_or(String::new(), |s| s.text()), super::value::power_text(n), first.var, b.var));
+        }
+    }
     let job = crate::timing::job();
+    let from = work.next;
     while !paused && work.next < total {
-        if outer && work.next % 64 == 63 && job.out_of_time() {
+        // 内側の文字もあれば、1 個ずつが重いので毎回見る（1 回の頼みで 1 個は進める）
+        if outer && (work.next % 64 == 63 || !rest.is_empty() && work.next > from) && job.out_of_time() {
             break;
         }
         let item = match group {

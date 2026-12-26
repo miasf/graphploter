@@ -24,6 +24,9 @@ pub(crate) enum Stop {
 
 type Point = Vec<Rat>;
 
+/// 1 度に並べる整数の数の上限（これより多い範囲は、並べずに断る）
+const MOST: usize = 2_000_000;
+
 /// 文の計算（名前の値の表と、展開した式の控え）
 pub(crate) struct Truth<'a> {
     params: &'a Params,
@@ -299,8 +302,10 @@ impl<'a> Truth<'a> {
             return Ok(v.clone());
         }
         let mut out: Vec<Point> = Vec::new();
+        // 同じ要素は 1 度だけ（個数の 2 乗の時間をかけない）
+        let mut seen = std::collections::BTreeSet::new();
         let mut add = |p: Point| {
-            if !out.contains(&p) {
+            if seen.insert(p.clone()) {
                 out.push(p);
             }
         };
@@ -404,19 +409,30 @@ impl<'a> Truth<'a> {
             (SetE::Numbers(c @ ('ℤ' | 'ℕ')), i @ SetE::Interval { .. }) | (i @ SetE::Interval { .. }, SetE::Numbers(c @ ('ℤ' | 'ℕ'))) => (*c, i),
             _ => return Ok(None),
         };
-        let SetE::Interval { lo, hi, .. } = range else { return Ok(None) };
+        let SetE::Interval { lo, hi, lo_open, hi_open } = range else { return Ok(None) };
         if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
             return Err(Stop::Unknown);
         }
         let (lo, hi) = (self.single(lo)?, self.single(hi)?);
-        let mut k = lo.ceil();
+        const ONE: crate::exact::num::Int = crate::exact::num::Int::ONE;
+        // 端の開閉と ℕ の始まりは、始めと終わりの整数に入れておく（1 個ずつ区間と比べない）
+        let (mut first, mut last) = (lo.ceil(), hi.floor());
+        if *lo_open && Rat::from(first.clone()) == lo {
+            first += ONE;
+        }
+        if *hi_open && Rat::from(last.clone()) == hi {
+            last -= ONE;
+        }
+        if whole == 'ℕ' && first < ONE {
+            first = ONE;
+        }
         let mut out = Vec::new();
-        while Rat::from(k.clone()) <= hi {
-            let p = vec![Rat::from(k.clone())];
-            if self.member(range, &p)? && (whole == 'ℤ' || p[0] > Rat::ZERO) {
-                out.push(p);
+        while first <= last {
+            if out.len() >= MOST {
+                return Err(Stop::Unknown);
             }
-            k += crate::exact::num::Int::ONE;
+            out.push(vec![Rat::from(first.clone())]);
+            first += ONE;
         }
         Ok(Some(out))
     }

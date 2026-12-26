@@ -5687,7 +5687,7 @@
     // 表示していない座標の速い道（SL5 の 5）: 画面の層が合わせる断面の値を、この依頼の値にする（前の値で作った返事が後から届いても、今の値に直して描く）
     target.setGpuSlice(item.id, req.space.slice, -1)
     // 小窓の行の細かい絵が 2 秒を超えたら、式の下に「小窓の計算に N 秒かかっています」（文書 18 の PP2。届いたら結果の説明に戻る）
-    const paneDone = ctx ? paneWatch(item, token, !coarse) : null
+    const paneDone = ctx ? paneWatch(item, token, !coarse) : slowWatch(item, token)
     const res = await sendPlotRequest(req).finally(() => paneDone?.())
     flat = flatFor(ctx)
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
@@ -9089,6 +9089,31 @@
     for (const it of items) if (it.view?.[IMAGE_ON] === true) setView(it, { [IMAGE_ON]: undefined })
     if (paneHostItem) return setPaneOn(paneHostItem, false)
     for (const it of items) if (it.place === 'pane') it.place = undefined
+  }
+
+  /**
+   * 誤りの出ている行・まだ何も出ていない行の、返事の遅い計算（返り値で終える）。頼み直した計算が 0.7 秒を超えたら、前の誤りを消して
+   * 「計算中」と経った秒数を出す（直る前の「n の値が決まっていません」が、計算が終わるまで残っていた）
+   */
+  function slowWatch(item: PlotItem, token: number): () => void {
+    if (item.param || (!item.error && item.info)) return () => {}
+    const t0 = performance.now()
+    const show = () => {
+      if (latest.get(item.id) !== token || !items.includes(item)) return stop()
+      item.error = undefined
+      const s = Math.floor((performance.now() - t0) / 1000)
+      item.info = s < 2 ? '計算中' : `計算に ${s} 秒かかっています`
+    }
+    let tick: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(() => {
+      show()
+      tick = setInterval(show, 1000)
+    }, 700)
+    const stop = () => {
+      clearTimeout(first)
+      clearInterval(tick)
+    }
+    return stop
   }
 
   /** 小窓の行の、走っている依頼の数と、その最大（確かめる用。行ごとに 1 本以下のはず） */
