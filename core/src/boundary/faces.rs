@@ -114,6 +114,11 @@ impl FaceTyping {
         self.seen.get()
     }
 
+    /// 三角形を調べずに分かった種類を足す（平らな面だけの多面体。[`crate::polytope`]）
+    pub fn see(&self, bits: u8) {
+        self.seen.set(self.seen.get() | bits);
+    }
+
     fn record(&self, ts: &[Triple]) {
         let mut s = self.seen.get();
         for t in ts {

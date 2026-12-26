@@ -7487,6 +7487,23 @@ impl Field {
         clip: Option<(usize, f64, bool)>,
         refine: bool,
     ) -> Mesh {
+        // 1 次の不等式だけの領域のふたは、格子でなく多角形をちょうど作る
+        if self.region && self.map.is_none() && !refine {
+            let cuts: Vec<Program> = std::iter::once(&self.prog).chain(&self.also).cloned().collect();
+            if let Some(halves) = crate::polytope::half_spaces(&cuts, &self.strict) {
+                let mut poly = crate::polytope::section(&halves, dom, axis, pos);
+                if let Some((ca, cpos, below)) = clip {
+                    poly = clip_poly(&poly, ca, cpos, below);
+                }
+                // `section` の向きは +axis の側から見て左回り
+                if !keep_below {
+                    poly.reverse();
+                }
+                let mut normal = [0.0; 3];
+                normal[axis] = if keep_below { 1.0 } else { -1.0 };
+                return if poly.len() < 3 { Mesh::default() } else { crate::polytope::mesh_of(&[crate::polytope::Face { normal, points: poly, strict: false }]) };
+            }
+        }
         let n = n.max(2);
         let (ua, va) = others(axis);
         let (us, vs) = self.cap_grid(dom, axis, pos, n, refine);
