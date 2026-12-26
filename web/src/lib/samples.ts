@@ -3710,6 +3710,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 5, half: 1.4 },
       },
       {
+        label: '2 つの複素数の座標で見る曲線 w² = z³ − a z — 1 行目の (z, w) ∈ ℂ² で、z と w を複素数と決める。曲線は 4 つの実の座標の中の面で、見えているのは Im w を止めた切り口の線。球 |z|² + |w|² = R² と一緒に切っている（a・R の ▶ と、次元の設定の w = Im w のスライダーで動かす）',
+        items: [
+          { latex: String.raw`\left(z,w\right)\in\mathbb{C}^2` },
+          { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false, step: 0.02, stepExpr: '0.02' } } },
+          { latex: 'R=1.6', param: 'R', options: { slider: { min: 0.4, max: 2, complex: false, stack: false, step: 0.02, stepExpr: '0.02' } } },
+          { latex: 'w^2=z^3-az', options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`\left|z\right|^2+\left|w\right|^2=R^2`, options: { color: '#2d70b3', opacity: 0.3 } },
+        ],
+        view: { dims: 4, half: 2.2 },
+      },
+      {
         label: 'デュオシリンダーの影（w の向きに写すと円柱）',
         // 外側の境界で描くと、回転なしの影は円柱（r ≤ 1・|z| ≤ 1）の表面だけ。内側の面は無い
         items: [
