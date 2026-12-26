@@ -1,8 +1,10 @@
-// 行列の部分空間・最小二乗・直交化の ⚙（文書 30 の DF4）と掃き出し（文書 37 の LN3）・同値な条件の表（LN8）を、どの行に出すか。計算エンジンの側は core/src/views/subspaces.rs・elimination.rs・conditions.rs
+// 行列の部分空間・最小二乗・直交化の ⚙（文書 30 の DF4）と掃き出し（文書 37 の LN3）・同値な条件の表（LN8）・点の広がりの向きを、どの行に出すか。
+// 計算エンジンの側は core/src/views/subspaces.rs・elimination.rs・conditions.rs・principal.rs
+import { writtenMatrix } from './chainView.ts'
 import type { PlotItem } from './types'
 
 /** ⚙「行列の見せ方」の値（`item.view.linalg`。無ければ、ふつうの図） */
-export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'elim' | 'equiv'
+export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'elim' | 'equiv' | 'spread'
 
 /** 見せ方の鍵 */
 export const MATRIX_VIEW = 'linalg'
@@ -15,11 +17,44 @@ const MATRIX = /\\begin\{[pb]matrix\}/
 /** 成分が座標だけの縦の並び（方程式 A(x; y) = b の未知のベクトル） */
 const UNKNOWN = /\\begin\{[pb]matrix\} ?x ?\\\\ ?y(?: ?\\\\ ?z)? ?\\end\{[pb]matrix\} ?=/
 
+/** 「広がりの向きから」を出す、点の成分の数（3 つまでは、そのまま図に描ける） */
+const HIGH = 4
+
+/** 点の並び [(…),(…)]・点の集合 {(…),(…)} の、1 つ目の点の成分の数（並びでなければ 0） */
+function pointWidth(text: string): number {
+  const inner = new RegExp(String.raw`^${NAME}(?:\[|\\\{)\((.*)\)(?:\]|\\\})$`).exec(text)?.[1]
+  if (inner === undefined) return 0
+  let depth = 0
+  let count = 1
+  for (const c of inner) {
+    if ('([{'.includes(c)) depth++
+    else if (')]}'.includes(c) && --depth < 0) break
+    else if (c === ',' && depth === 0) count++
+  }
+  return count
+}
+
+/** 成分の多い点の集まりの行（点の並び・集合、1 行が 1 つの点の行列）か */
+function isHighData(item: Row, text: string): boolean {
+  if (item.scene?.feature === 'principal') return true
+  const columns = writtenMatrix(item.latex)?.[1] ?? Number(/^\d+×(\d+) の行列/.exec(item.kind ?? '')?.[1] ?? 0)
+  return Math.max(pointWidth(text), columns) >= HIGH
+}
+
 /** 行で選べる見せ方（無ければ空。⚙ の項目を出さない） */
 export function matrixViews(item: Row): MatrixView[] {
+  const views = ownViews(item)
+  if (item.param !== undefined || fixedElimination(item) || fixedConditions(item) || views.includes('spread')) return views
+  // 表・商など、ほかの機能の図になっている行には足さない
+  const other = item.scene && !['subspaces', 'elimination', 'conditions', 'principal', 'data', 'chain'].includes(item.scene.feature)
+  const kept = item.view?.[MATRIX_VIEW] === 'spread'
+  return kept || (!other && !item.error && isHighData(item, bare(item.latex))) ? [...views, 'spread'] : views
+}
+
+function ownViews(item: Row): MatrixView[] {
   const text = bare(item.latex)
   const swept = item.scene?.feature === 'elimination'
-  const chosen = item.scene?.feature === 'subspaces' || swept || (item.scene?.feature === 'conditions' && !fixedConditions(item))
+  const chosen = item.scene?.feature === 'subspaces' || swept || item.scene?.feature === 'principal' || (item.scene?.feature === 'conditions' && !fixedConditions(item))
   if (item.param !== undefined || fixedElimination(item) || fixedConditions(item)) return []
   if (UNKNOWN.test(text)) return ['fit', 'elim']
   if (isMatrixEquation(item) || isLinearSystem(item)) return ['elim']
@@ -34,7 +69,7 @@ export function matrixViews(item: Row): MatrixView[] {
   if (matrix || defined || shown) return ['four', 'qr', 'norm', 'elim', 'equiv']
   // 作用素ノルム・条件数の行（文書 33 の TS3）: 専用の名前でも、定義 sup_{‖v‖=1} ‖Av‖ でも、計算エンジンが見つけて空の絵を重ねる。
   // Ax = b と、ベクトルを渡す関数の定義 f(v) = Av は違う
-  return chosen && !/x *= *b|^[^（]+ の定義（(?:行列|ベクトル)を渡して使います）/.test(item.kind ?? '') ? ['norm'] : kept(item)
+  return chosen && item.scene?.feature !== 'principal' && !/x *= *b|^[^（]+ の定義（(?:行列|ベクトル)を渡して使います）/.test(item.kind ?? '') ? ['norm'] : kept(item)
 }
 
 /** 絵を入れたまま誤りになった行（スライダーで逆行列が無くなった ‖A‖‖A⁻¹‖ など）でも、切れるように出しておく */

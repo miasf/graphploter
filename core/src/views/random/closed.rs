@@ -31,11 +31,18 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
     let what = match op {
         "mean" => Statistic::Mean,
         "var" => Statistic::Var,
-        "cov" => Statistic::Cov,
+        "cov" | "Cov" => Statistic::Cov,
         "corr" => Statistic::Corr,
         "prob" => Statistic::Ratio,
         _ => return None,
     };
+    // 点の並びの共分散行列 cov(P)
+    if let (Statistic::Cov, [p]) = (what, args) {
+        if !named_in(p) {
+            let why = || "この点の共分散行列は、厳密値にできません（成分が整数か短い小数の点だけ）".to_string();
+            return Some(crate::views::principal::exact_cov(&mut Expander::new(defs, params), p).and_then(|m| m.ok_or_else(why)));
+        }
+    }
     let refs: Vec<&Expr> = args.iter().collect();
     let parts = match inner(&mut Expander::new(defs, params), &refs) {
         Ok(p) => p,

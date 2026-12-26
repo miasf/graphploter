@@ -38,6 +38,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'median', feature: 'random', args: ['X'], ja: '中央値（小さい順の真ん中の値）' },
   { name: 'ecdf', feature: 'random', args: ['X', 'x'], ja: '経験分布: 標本・データのうち x 以下の割合' },
   { name: 'std', feature: 'random', args: ['X'], ja: '標準偏差（分散の平方根。データは個数 n で割った分散）' },
+  { name: 'cov', feature: 'subspaces', args: ['P'], ja: '共分散行列（点の並び P か、1 行が 1 つの点の行列。点の個数 n で割る）' },
   { name: 'iqr', feature: 'random', args: ['X'], ja: '四分位範囲: 1/4 分位から 3/4 分位までの幅' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
@@ -325,6 +326,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',
     variants: [
       { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
+      { label: 'cov(P)', insert: '\\operatorname{cov}\\left(P\\right)', ja: '点の並び P の共分散行列（点の個数 n で割る）。4 成分以上の点の行は、⚙「見せ方」で広がりの向きから見られる' },
       { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],

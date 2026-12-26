@@ -91,6 +91,7 @@ pub(crate) mod matrix_claims;
 pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
 pub(crate) mod matrix_rows;
+pub(crate) mod principal;
 pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
@@ -333,6 +334,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("elimination", elimination::row),
     // 同値な条件の表（⚙ で選んだ行列）・成分が整数の行列（文書 37 の LN8）
     ("conditions", conditions::row),
+    // 点の集まりを、広がりの大きい向きから見る図（⚙ で選んだ行だけ）
+    ("principal", principal::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 分解の行 (Q,R)=qr(A)・svd(A)・polar(A)（文書 37 の LN6）
@@ -446,6 +449,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("median", spread::median),
     ("ecdf", spread::ecdf),
     ("std", spread::std),
+    // 点の並びの共分散行列 cov(P) と、並び 2 つの共分散 cov(L, M)
+    ("cov", random::cov),
+    // 定義の行 C = Cov(P)（数の行では、先に random/words.rs が @cov に書き直す）
+    ("Cov", random::cov),
     ("iqr", spread::iqr),
     ("partition", partition::partition),
     ("mesh", partition::mesh),
