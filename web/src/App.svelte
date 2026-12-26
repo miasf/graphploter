@@ -2344,6 +2344,7 @@
   const UNDO_GRAPH = 'graphploter:undoGraph'
   function startUndo() {
     undoLog = new History(flatNow())
+    undoAuto = anyPlaying()
     try {
       const v = JSON.parse(sessionStorage.getItem(UNDO_GRAPH) ?? 'null') as { graph: string; sample: string; dir: 'past' | 'future'; text?: string } | null
       sessionStorage.removeItem(UNDO_GRAPH)
@@ -2705,12 +2706,12 @@
     }, true)
   }
   window.addEventListener('keydown', (e) => {
-    if (undoKey(e)) return
+    if (undoKey(e) || ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
     const el = document.activeElement
     if (typesText(el)) {
       if (e.key === 'Enter') flushUndo()
       undoField = e.key === 'Enter' ? null : el
-    }
+    } else if (performance.now() - undoTouchedAt > UNDO_SETTLE) flushUndo() // 前の操作の結果で後から変わった分は、前の段に（続けて押したキーは 1 段）
     touchUndo()
   }, true)
   for (const ev of ['input', 'change', 'click', 'wheel', 'drop', 'paste'] as const) {
@@ -6513,9 +6514,12 @@
 
   /** 行の ×（「元に戻す」で戻る。undoStep） */
   function deleteRow(item: PlotItem) {
+    flushUndo()
     if (pickedId === item.id) clearPick()
     playingParams = playingParams.filter(id => id !== item.id)
     removeItem(item)
+    touchUndo()
+    commitUndo() // 待たずに「削除を戻す」を出す
   }
 
   function removeItem(item: PlotItem) {
@@ -14977,7 +14981,6 @@
   .graphs-btn.undo-delete, .graphs-btn.undo-redo {
     color: var(--ink);
     background: var(--hover);
-    min-height: 30px;
   }
   .graphs-btn.undo-delete {
     justify-content: center;

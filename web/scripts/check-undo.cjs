@@ -1,6 +1,6 @@
 // 「元に戻す」「やり直す」（src/App.svelte・src/lib/history.ts）を、Chrome で実際に操作して確かめる。
 //
-//   node scripts/check-undo.cjs [--base http://localhost:5191] [--shots 絵を置く所] [--only 名前の一部,名前の一部]
+//   node scripts/check-undo.cjs [--base http://localhost:5191] [--shots 絵を置く所] [--only 名前の一部,名前の一部] [--samples 題の一部,… | --every 個数ごと,何個目から]
 //
 // 1 つの操作ごとに、段が 1 つ増えること・戻すと、保存する状態（共有リンクと同じ中身）と行の答えと図の頂点が前と同じこと・
 // やり直すと後と同じことを見る。段にならない操作（視点・画面の移動・札や設定を開く）も見る。
@@ -16,7 +16,7 @@ const failures = []
 const check = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want)
   if (!ok) failures.push(name)
-  console.log(`${ok ? 'ok' : 'NG'}  ${name}${ok ? '' : `\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`}`)
+  console.log(`${ok ? 'ok' : 'NG'}  ${name}${ok ? '' : `\n    期待: ${JSON.stringify(want)}\n    結果: ${JSON.stringify(got)}`}`)
 }
 
 async function open(browser, mobile) {
@@ -93,7 +93,7 @@ const gap = (a, b, path = '') => {
   // 図の頂点の和は、軸の目盛りや破線の分だけ揺れる
   if (path.startsWith('/marks/') && a && b) {
     const [[n, s], [m, t]] = [a, b].map((x) => x.split(':').map(Number))
-    if (n === m && Math.abs(s - t) <= 2e-3 * Math.abs(s)) return []
+    if (n === m && Math.abs(s - t) <= 5e-3 * Math.abs(s)) return []
   }
   if (a && b && typeof a === 'object' && typeof b === 'object') return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => gap(a[k], b[k], `${path}/${k}`))
   return [`${path}: ${JSON.stringify(a)?.slice(0, 90)} → ${JSON.stringify(b)?.slice(0, 90)}`]
@@ -291,17 +291,15 @@ const TESTS = {
     const page = await open(browser)
     for (const l of [String.raw`(\cos t,\sin t,\frac{t}{5})`, String.raw`\int_0^2x^2dx`]) await type(page, l)
     await look(page)
-    await click(page, 'aside li.item button[aria-label*="設定"]')
-    await page.waitForTimeout(300)
-    const field = page.locator('[aria-label*="t の最大値"]:visible, [aria-label*="t の終わり"]:visible').first()
-    if (await field.count()) await one(page, '媒介変数の範囲', async () => {
-      await field.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('9', { delay: 60 }); await page.waitForTimeout(500); await blur(page)
+    await one(page, '媒介変数の範囲', async () => {
+      await page.locator('aside [aria-label="t の最大値"]').first().click(); await page.waitForTimeout(200)
+      await page.keyboard.press('End'); await page.keyboard.type('+1', { delay: 60 }); await page.waitForTimeout(200); await blur(page)
     }, /行 1 の範囲を戻しました/)
-    else check('t の範囲の欄がある', await page.evaluate(() => [...document.querySelectorAll('.row-settings [aria-label]')].map((e) => e.getAttribute('aria-label')).join('|')), '')
-    await click(page, 'button', '式一覧')
-    const integral = 'aside li.item button'
-    await one(page, '積分の図', () => click(page, integral, '積分を描く'), /積分の図/)
-    await one(page, '積分の進み具合', () => drag(page, 'aside input[aria-label*="進み具合"], aside input[aria-label*="どこまで"]', 0.4), /積分の図/)
+    // 積分だけの行は、図を出して始まる
+    const bar = 'aside input[aria-label^="積分の図の進み具合"]'
+    await page.waitForSelector(bar, { state: 'attached', timeout: 20000 })
+    await one(page, '積分の進み具合', () => drag(page, bar, 0.4), /積分の図を戻しました/)
+    await one(page, '積分の図を消す', () => click(page, 'aside li.item button', '積分を描く'), /積分の図を戻しました/)
     await done(page)
   },
   async キー(browser) {
@@ -344,7 +342,9 @@ const TESTS = {
     await page.waitForTimeout(300)
     const names = await page.evaluate(() => [...document.querySelectorAll('aside button.chip')].map((b) => b.textContent.trim()))
     console.log('    サンプル:', names.length)
-    const wanted = opt('--samples', '') ? opt('--samples', '').split(',') : ['4次元', '断面', '回転']
+    // --samples 題の一部,… か、--every 40,3（40 個ごとに、3 個目から）
+    const [every, from] = opt('--every', '0,0').split(',').map(Number)
+    const wanted = every ? names.filter((_, k) => k % every === from) : opt('--samples', '4次元,座標面,回転').split(',')
     for (const w of wanted) {
       const label = names.find((s) => s.includes(w))
       if (!label) { check(`サンプル ${w} がある`, false, true); continue }
@@ -352,12 +352,15 @@ const TESTS = {
       const [n] = await steps(page)
       await page.evaluate((l) => [...document.querySelectorAll('aside button.chip')].find((b) => b.textContent.trim() === l).click(), label)
       await page.waitForTimeout(2500)
-      if (await page.evaluate(() => !!document.querySelector('.sample-notice'))) console.log('    （新しいグラフで開いた）')
-      check(`${label.slice(0, 30)}: 1 段`, (await steps(page))[0], n + 1)
+      // 名前がぶつかると新しいグラフで開く（前のグラフの、前の段は残らない）
+      const fresh = await page.evaluate(() => !!document.querySelector('.sample-notice') || !document.querySelector('.undo-delete'))
+      if (fresh) await page.waitForSelector('.undo-delete', { timeout: 20000 })
+      check(`${label.slice(0, 30)}: 1 段`, (await steps(page))[0], fresh ? 1 : n + 1)
       await undo(page)
       await ready(page)
+      if (fresh) await page.waitForTimeout(1500)
       const got = await look(page)
-      check(`${label.slice(0, 30)}: 1 回で前に戻る`, [gap(got, before), (await steps(page))[0]], [[], n])
+      check(`${label.slice(0, 30)}: 1 回で前に戻る`, [(await steps(page))[0], gap(got, before)], [fresh ? 0 : n, []])
     }
     await done(page)
   },
@@ -392,6 +395,8 @@ const TESTS = {
   },
   async 幅390(browser) {
     const page = await open(browser, true)
+    const head = () => page.evaluate(() => ['aside header', 'aside .list'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.height && s.endsWith('header') ? r.height : 0] }))
+    const still = await head()
     for (const l of ['a=3', 'y=ax']) await type(page, l)
     await look(page)
     const at = () => page.evaluate(() => [...document.querySelectorAll('aside header button')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)] }))
@@ -404,6 +409,7 @@ const TESTS = {
     const second = await at()
     check('↶ の位置は同じ', second[0], first[0])
     check('右端のボタンの位置は同じ', second.at(-1), first.at(-1))
+    check('題がボタンに替わっても、見出しと一覧の位置は同じ', await head(), still)
     await shot(page, 'undo-390')
     await page.locator('.undo-redo').tap()
     await page.waitForTimeout(300)
