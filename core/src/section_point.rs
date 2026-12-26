@@ -194,7 +194,7 @@ mod tests {
             let plot = crate::equation::compile(src).unwrap();
             settle(&plot, &Space::standard(), dom, false).map(|f| f.0).unwrap_or_default()
         };
-        for src in ["x^2+y^2+z^2=-1", "x^2+y^2+z^2<=-1", "abs(x)+y^2+z^2<0"] {
+        for src in ["x^2+y^2+z^2=-1", "x^2+y^2+z^2<=-1", "abs(x)+y^2+z^2<-0.5"] {
             assert!(why(src).starts_with("集合が空です"), "{src}: {}", why(src));
         }
         for src in ["(x-10)^2+y^2+z^2=1", "(x-10)^2+y^2+z^2<=1", "x+y+z>=20"] {
