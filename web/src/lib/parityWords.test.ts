@@ -36,8 +36,5 @@ for (const [latex, want] of [
 // 直さない所: 何が奇数か決まらない・添字の言葉・ほかの言葉
 for (const latex of [raw`f(n)=\begin{cases}1&n=3\text{ odd}\\0&n<0\end{cases}`, raw`a_{\text{odd}}`, raw`f(n)=\begin{cases}1&n\text{ prime}\\0&n<0\end{cases}`, raw`\text{odd}`]) check(`直さない ${latex}`, text(latex).includes('mod('), false)
 
-if (failures > 0) {
-  console.log(`${failures} 件の NG`)
-  process.exit(1)
-}
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('parityWords: OK')

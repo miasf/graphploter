@@ -77,8 +77,5 @@ for (const [latex, names] of [
 ] as const) check(`並べた定義 ${latex}`, definedNames(latexToText(latex)), names)
 check('並べた点', text(raw`\mathrm{A}(1,2),\ \mathrm{B}(3,4)`), 'A=(1,2),B=(3,4)')
 
-if (failures > 0) {
-  console.log(`${failures} 件の NG`)
-  process.exit(1)
-}
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('ownLetters: OK')
