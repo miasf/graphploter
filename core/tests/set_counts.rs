@@ -124,7 +124,11 @@ fn sizes_stay_sizes() {
 #[test]
 fn unknown_counts_are_errors() {
     let s = sheet(&[]);
-    for row in ["abs(⦃(x,y)∣x^(2)+y^(2)=1, y=x⦄)", "abs(⦃(x,y)∣x^(3)+y=1, y^(3)=x⦄)"] {
+    // 交わりの点を全部、式のまま数えられるもの
+    for (row, n) in [("abs(⦃(x,y)∣x^(2)+y^(2)=1, y=x⦄)", 2.0), ("abs(⦃(x,y)∣x^(3)+y=1, y^(3)=x⦄)", 1.0), ("abs(⦃(x,y)∣x^(3)+y=1, y=e^(x)⦄)", 1.0), ("abs(⦃(x,y)∣x^(3)-x=y, y=0⦄)", 3.0)] {
+        assert_eq!(value(&s, row), n, "{row}");
+    }
+    for row in ["abs(⦃(x,y)∣x^(2)+y^(2)=1, y=sin(x)⦄)", "abs(⦃(x,y)∣y=2^(x), y=x^(2)⦄)", "abs(⦃(x,y)∣y=sin(x), y=0⦄)"] {
         assert!(s.error(row).contains("個数を決められません"), "{row}: {}", s.error(row));
     }
 }
