@@ -8858,6 +8858,23 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   return kind
 }
 
+/** 端が c − i∞ と c + i∞ の積分（ラプラス逆変換の経路）の、縦の直線の実部 c と、上へ向かうか。ほかの端なら null */
+function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up: boolean } | null {
+  const end = (toks: Token[]) => {
+    let s = joinToks(toks).replace(/\s|\\[,;:! ]|\\left|\\right/g, '')
+    while (/^\{.*\}$/.test(s)) s = s.slice(1, -1)
+    const m = /^(.*?)([+-]?)(?:i(?:\\cdot|\\times)?\\infty|\\infty(?:\\cdot)?i)$/s.exec(s)
+    if (!m || (m[1] !== '' && m[2] === '')) return null
+    try {
+      return { c: m[1] === '' ? '0' : plainText(tokenize(m[1])).trim(), up: m[2] !== '-' }
+    } catch {
+      return null
+    }
+  }
+  const [lo, hi] = [sub && end(sub), sup && end(sup)]
+  return lo && hi && lo.c === hi.c && lo.up !== hi.up ? { c: lo.c, up: hi.up } : null
+}
+
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
@@ -8869,6 +8886,16 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const dText = ds.map((v) => `d${v}`).join(' ')
   const ring = closed ? `（${sym === '\\oint' ? '∮' : '∯'} は、閉じた${sym === '\\oint' ? '曲線' : '曲面'}の上の積分であることを表す記号。計算は ${sym === '\\oint' ? '∫' : '∬'} と同じ）` : ''
   // 向きを逆にした −C も、同じ経路の説明（向きの注は呼ぶ側が足す）
+  const vertical = multi === 1 && !span.vector && !span.arc ? verticalLine(head.sub, head.sup) : null
+  if (vertical) {
+    const s = ds[0] ?? 's'
+    const [c, far] = [vertical.c.replaceAll('-', '−'), vertical.up ? ['−', '+'] : ['+', '−']]
+    return {
+      kind: '複素積分（縦の直線）',
+      region: `複素平面の縦の直線 Re ${s} = ${c}（${vertical.up ? '下から上へ' : '上から下へ'}、${c} ${far[0]} i∞ から ${c} ${far[1]} i∞ まで）`,
+      formula: `${s} = ${c} + iu と置いて ${vertical.up ? '' : '−'}i ∫_{−∞}^{∞} f(${c} + iu) du（実数の区間の上の積分ではない。直線を左右に動かしても、間に f の特異点が無く遠くで f が 0 に近づくなら同じ値）`,
+    }
+  }
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
@@ -10458,6 +10485,19 @@ export function latexToText(latex: string): string {
   }
 }
 
+/**
+ * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto` も）は、関数の定義 `f(z)=\frac1z`。
+ * f(0)=∞・f(∞)=0 は、計算エンジンが値の行で言う（core の limits_state/undefined.rs）
+ */
+function extendedPlaneMap(latex: string): string {
+  if (!/\\(?:wide)?hat/.test(latex)) return latex
+  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
+  const extended = String.raw`(?:\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane})`
+  const m = new RegExp(String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*${extended}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${extended}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)*(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
+  if (!m || (m[2] !== undefined && m[2] !== m[1])) return latex
+  return `${m[1]}(${m[3] ?? m[4]})=${m[5].trim()}`
+}
+
 /** 余りの環の上の和・積の行（[`residueSums`]） */
 function residueText(ring: { sides: string[]; modulus: number }): string {
   return `@residue(${ring.sides.map((s) => `(${latexToText(s).trim()})`).join(';')};${ring.modulus})`
@@ -10527,19 +10567,6 @@ function outermost(body: string): string {
   }
   const plain = body.replace(/\\(?:left|right)(?=[()])/g, '')
   const out = strip(plain)
-/**
- * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto` も）は、関数の定義 `f(z)=\frac1z`。
- * f(0)=∞・f(∞)=0 は、計算エンジンが値の行で言う（core の limits_state/undefined.rs）
- */
-function extendedPlaneMap(latex: string): string {
-  if (!/\\(?:wide)?hat/.test(latex)) return latex
-  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
-  const extended = String.raw`(?:\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane})`
-  const m = new RegExp(String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*${extended}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${extended}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)*(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
-  if (!m || (m[2] !== undefined && m[2] !== m[1])) return latex
-  return `${m[1]}(${m[3] ?? m[4]})=${m[5].trim()}`
-}
-
   return out.trim() === '' && plain.includes('(') ? strip(plain.trim().slice(1, -1)) : out
 }
 

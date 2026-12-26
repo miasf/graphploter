@@ -1405,6 +1405,29 @@ check('L システムの使えない文字', lsystemError, 'L システムの文
   check('IV0 累次積分の label', integralTargets(mixed)[0].label, '\\int _0^1\\int _0^xxy\\,dy\\,dx')
   check('IV0 1 つ目は立体', ok(integralDisplay(mixed))?.note.startsWith('領域の上の、高さが被積分関数の立体'), true)
   check('IV0 2 つ目は 1 変数の図', ok(integralDisplay(mixed, 1, 1, true, false, undefined, 1))?.note, '曲線と軸の間（面積が積分の値。橙は正の寄与、青は負の寄与）')
+  // 端が c ± i∞ の積分は、区間でなく縦の直線
+  const vertical = (l: string) => integralKinds(l)[0]
+  for (const l of [String.raw`\int_{2-i\infty}^{2+i\infty}\frac{e^s}{s^2}ds`, String.raw`\frac1{2\pi i}\int_{2-i\,\infty}^{2+i\,\infty}F(s)e^{st}\,ds`]) {
+    check(`縦の直線 ${l}`, [vertical(l).kind, vertical(l).region], ['複素積分（縦の直線）', '複素平面の縦の直線 Re s = 2（下から上へ、2 − i∞ から 2 + i∞ まで）'])
+  }
+  check('縦の直線: 文字の実部', vertical(String.raw`\int_{\sigma-i\infty}^{\sigma+i\infty}x^s\,ds`).region, '複素平面の縦の直線 Re s = σ（下から上へ、σ − i∞ から σ + i∞ まで）')
+  check('縦の直線: 虚軸', vertical(String.raw`\int_{-i\infty}^{i\infty}\frac{dw}{w^2-1}`).region, '複素平面の縦の直線 Re w = 0（下から上へ、0 − i∞ から 0 + i∞ まで）')
+  check('縦の直線: 下向き', vertical(String.raw`\int_{c+i\infty}^{c-i\infty}f(z)\,dz`).region, '複素平面の縦の直線 Re z = c（上から下へ、c + i∞ から c − i∞ まで）')
+  for (const l of [String.raw`\int_{-\infty}^{\infty}e^{-x^2}dx`, String.raw`\int_{a}^{b}x\,dx`, String.raw`\int_{0}^{i}x\,dx`, String.raw`\int_{1-i\infty}^{2+i\infty}e^s\,ds`]) {
+    check(`縦の直線でない ${l}`, vertical(l).kind, '定積分')
+  }
+  // 拡張した複素平面の間の写像の宣言
+  for (const l of [String.raw`f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`, String.raw`f\colon\hat{\mathbb{C}}\to\hat{\mathbb{C}},\ z\mapsto\frac1z`]) check(l, latexToText(l), latexToText(String.raw`f(z)=\frac1z`))
+  // 非交和
+  check('∐ 番号の範囲', latexToText(String.raw`\coprod_{i=1}^3A_i`).replace(/\s+/g, ''), '@coprod(i;1<=i<=3)A_(i)')
+  check('∐ 番号の集合', latexToSetText(String.raw`\bigsqcup_{i\in\{1,2\}}\{i,2i\}`).replace(/\s+/g, ''), '@coprod(i;i∈⦃1,2⦄)⦃i,2i⦄')
+  check('A⨿B', latexToText(String.raw`A\amalg B`).replace(/\s+/g, ''), 'A⨿B')
+  // d/dx と ∂/∂x: 掛かる式に y があるときだけ、d に空白の印
+  check('d/dx (y²)', latexToText(String.raw`\frac{d}{dx}(y^2)`), '@diff( x) (y^(2))')
+  check('∂/∂x (y²)', latexToText(String.raw`\frac{\partial}{\partial x}(y^2)`), '@diff(x) (y^(2))')
+  for (const l of [String.raw`\frac{d}{dx}(x^2)`, String.raw`\frac{d}{dx}(a^2)`, String.raw`\frac{d}{dx}y`, String.raw`\frac{dy}{dx}`, String.raw`\frac{d}{dx}\operatorname{sys}(x)`]) check(`印なし ${l}`, latexToText(l).includes('@diff(x)'), true)
+  // 弧長 |dw|
+  check('|dw|', latexToText(String.raw`\oint_{|w|=2}\frac{|dw|}{|w-1|^2}`).includes('{absd_w}'), true)
   // 数え方は integralKinds と同じ
   for (const l of [two, prod, mixed, '\\int_0^1 x\\left(\\int_0^x y\\,dy\\right)dx', '\\int_{C}1\\,ds+\\int_0^1x\\,dx']) {
     check(`IV0 数え方 ${l}`, integralTargets(l).length, integralKinds(l).length)
