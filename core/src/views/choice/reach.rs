@@ -735,7 +735,7 @@ fn leaves(x: &Expander, e: &Expr, mode: Mode) -> Result<Option<Vec<Leaf>>, Strin
     let mut todo = vec![mode];
     let mut out: Vec<Leaf> = Vec::new();
     while let Some(m) = todo.pop() {
-        let (found, mut m) = with_mode(Mode { asked: Vec::new(), ..m }, || Expander::new(x.defs, x.params).scalar(e));
+        let (found, mut m) = with_mode(Mode { asked: Vec::new(), ..m }, || x.beside().scalar(e));
         if let Some(s) = m.asked.first().cloned() {
             if out.len() + todo.len() + 2 > LEAVES {
                 return Ok(None);
@@ -1010,6 +1010,14 @@ fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(
 
 /// $\sup$・$\inf$・$\max$・$\min$: 引数は [名前か番号つきの名前, 集合（無ければ空の文）, 中身]
 fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Val, String> {
+    // 中身の ∞ までの和は、番号で変わるので打ち切らずに
+    if let [Expr::Var(n), _, body] = args {
+        if x.varies_endlessly(body, n) {
+            if let Ok(v) = x.with_whole_tails(|x| extreme(x, args, max, taken)) {
+                return Ok(v);
+            }
+        }
+    }
     let [of, set, body] = args else { return Err("内部エラー: 選んだ元の上限の形".into()) };
     // sup_ζ lim_{|Δ|→0} R: 選び方の全部での極限の上限（文書 28 の RL6）
     if let Some(v) = crate::netlimit::partitions::outer(x, of, set, body, max)? {

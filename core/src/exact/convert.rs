@@ -1635,7 +1635,8 @@ impl<'a> Converter<'a> {
         }
         let Some(length) = super::path_integral::mark(args) else { return Ok(None) };
         let curve = !length && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR);
-        let first = if curve { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };
+        let beside = args.last().is_some_and(|f| crate::contour::principal::beside_continued(f, crate::contour::COMPLEX_VAR, self.defs, self.params));
+        let first = if curve && !beside { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };
         match first {
             Ok(None) => super::path_integral::value(self, args),
             Err(Stop::NotFound(why)) => super::path_integral::value(self, args)?.ok_or(Stop::NotFound(why)).map(Some),
