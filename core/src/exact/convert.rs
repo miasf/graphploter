@@ -802,6 +802,11 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
+            // 次元が文字の箱の上の積分は、1 変数の積分の式に分けてから
+            Expr::Binder { op, var, args, body } if op == crate::expand::boxes::BOX => {
+                let e = crate::expand::boxes::separated(&mut crate::expand::Expander::new(self.defs, self.params), var, args, body, true).map_err(Stop::NotFound)?;
+                self.term(&e)?
+            }
             // 積の積分（文書 41 の CG6）
             Expr::Binder { op, var, args, body } if crate::views::product_integral::is_name(op) => crate::views::product_integral::closed::exact(self, op, var, args, body)?,
             // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから

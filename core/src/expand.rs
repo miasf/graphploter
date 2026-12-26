@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+pub(crate) mod boxes;
 pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
@@ -4145,6 +4146,7 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) && !self.defs.views.is_empty() && crate::views::random::over_numbers(args) => {
                 crate::views::random::extremum(self, op, args).unwrap_or_else(|| Err("乱数の最大・最小は、max_{1 ≤ i ≤ n} X_i のように番号の範囲を書いてください".into()))?
             }
+            Expr::Op { op, args } if op.starts_with("boxat:") => Val::S(boxes::part(self, op, args).unwrap_or_else(|| Err("内部エラー: 箱の積分の成分".into()))?),
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());
@@ -4234,6 +4236,11 @@ impl<'a> Expander<'a> {
                 Val::S(crate::diff::sub(at(hi)?, at(lo)?))
             }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
+            // 次元が文字の箱の上の積分 ∫_{[0,1]^n} f(x) dx
+            Expr::Binder { op, var, args, body } if op == boxes::BOX => {
+                let e = boxes::separated(self, var, args, body, false)?;
+                Val::S(self.scalar(&e)?)
+            }
             Expr::Binder { op, var, args, body } if op == crate::parser::FP_INT => Val::S(self.finite_part(var, args, body)?),
             // 留数・回転数（文書 6 の Z3）
             Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),

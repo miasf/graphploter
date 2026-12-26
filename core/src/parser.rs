@@ -546,7 +546,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // max・min・sup・inf: 添字つきの最大・最小 `@max(t, a, b) 項`（等分点での近似。計画 M12）
         // pvint: コーシーの主値の定積分 `@pvint(t, a, b) 項`（計画 stage2b。区間の中の特異点の両側を、等しい距離でまとめて積分する）
         // laplace・ilaplace: ラプラス変換 `@laplace(t) f`・逆変換 `@ilaplace(s) F`（答えは x の関数として描く。文書 8 の OD1）
-        "sum" | "prod" | "int" | "pvint" | "fpint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" | "laplace" | "ilaplace" => OpKind::Binder,
+        "sum" | "prod" | "int" | "pvint" | "fpint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" | "laplace" | "ilaplace" | crate::expand::boxes::BOX => OpKind::Binder,
         // 多変数の極限 `@mlim((x, y), (a, b)) 中身`（LaTeX の \lim_{(x,y)\to(a,b)}。文書 2 の X0。[`Parser::op`] で読む）
         "mlim" => OpKind::Binder,
         // 留数 `@res(z, a) f`（\operatorname{Res}_{z=a} f。文書 6 の Z3）
@@ -2631,6 +2631,30 @@ impl Parser<'_> {
         Ok(Expr::Op { op: "intset".into(), args })
     }
 
+    /// 箱の上の積分 `@boxint(x;a;b;n)(中身)`: 変数 1 つの束縛の節 [a, b, n]（n が文字なら、その名前も 4 つ目に）。中身の `x_1` は、成分 `x_(1)` に
+    fn box_integral(&mut self) -> Result<Expr, ParseError> {
+        self.expect(Tok::LParen, "@boxint の後の '('")?;
+        let pos = self.pos();
+        let Tok::Var(var) = self.next().tok else { return err("箱の上の積分の変数は、x のような 1 つの文字にしてください", pos) };
+        let mut args = Vec::new();
+        for _ in 0..3 {
+            self.expect(Tok::Semi, "@boxint(変数;下の端;上の端;次元) の ';'")?;
+            args.push(self.expr()?);
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        if let Some(Expr::Var(n)) = args.last() {
+            args.push(Expr::Text(n.clone()));
+        }
+        let body = self.term()?.rewrite(&|e| match e {
+            Expr::Var(v) => {
+                let k = v.strip_prefix(var.as_str())?.parse::<u32>().ok()?;
+                Some(Expr::Index { name: var.clone(), index: Box::new(Expr::Num(f64::from(k))) })
+            }
+            _ => None,
+        });
+        Ok(Expr::Binder { op: crate::expand::boxes::BOX.into(), var, args, body: Box::new(body) })
+    }
+
     /// 回転数 `@ind(経路; a)`（`@ind(` は読んだ後。文書 6 の Z3）。経路は `@intset` の範囲と同じ書き方（`(z), abs(z) = 1`・
     /// `[0, 1, i, 0]`・`{gamma}`・`e^(it), 0 ≤ t ≤ 2π`）。`Expr::Op { op: "ind", args: [点, 条件…, a] }`
     fn winding_number(&mut self) -> Result<Expr, ParseError> {
@@ -2774,6 +2798,10 @@ impl Parser<'_> {
         // 差分・q 解析・分数階・時間尺度（文書 41 の CG4。`parser/discrete.rs`）
         if let Some(e) = self.discrete_op(&name, pos)? {
             return Ok(e);
+        }
+        // 次元が文字の箱の上の積分 `@boxint(x;a;b;n)(中身)`（expand/boxes.rs）
+        if name == crate::expand::boxes::BOX {
+            return self.box_integral();
         }
         // 分割・測度の書き方（文書 28）
         if let Some(e) = self.notation_op(&name)? {

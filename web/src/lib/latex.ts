@@ -4034,6 +4034,13 @@ class Converter {
           return
         }
         if (subToks === null) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
+        // 1 つの文字の、箱の上の積分 ∫_{[0,1]^n} f(x) dx（x = (x_1, …, x_n)）
+        const box = multi === 1 && vars.length === 1 && !arc ? letterBox(subToks, vars[0], this.toks, this.i) : null
+        if (box !== null) {
+          this.i = box.next
+          this.out += ` @boxint(${box.name};${box.lo};${box.hi};${box.size})(${body}) `
+          return
+        }
         // 範囲が曲線・曲面の和（∪）なら、範囲ごとの積分の和
         let regions: string[]
         try {
@@ -5453,6 +5460,48 @@ function boxText(sub: Token[]): string | null {
     return m !== null && splitOutside(m[1], (c) => c === ',')?.length === 2
   }
   return factors && factors.every(interval) ? factors.join('×') : null
+}
+
+/**
+ * 同じ区間の冪 `[0,1]^n`・`(0,1)^3`・`\mathbb R^n` を、1 つの文字 `dx`（か `dx_1\cdots dx_n`）で積む積分の、文字・端・次元。
+ * `next` は、`\cdots dx_n` まで読んだ位置（toks[at] は `dx_1` の後ろ）。ほかの範囲・`dA` は null
+ */
+function letterBox(sub: Token[], variable: string, toks: Token[], at: number): { name: string; lo: string; hi: string; size: string; next: number } | null {
+  const own = /^([a-z])(_1)?$/.exec(variable)
+  if (!own) return null
+  const flat = sub.filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  // 数の冪は、もう直積 [0,1]\times[0,1] に開いてある
+  const same = splitTop(flat, (t) => t === '\\times').map((f) => joinToks(f))
+  const copies = same.length > 1 && !own[2] && same.every((f) => f === same[0]) ? String(same.length) : null
+  let k = flat.length - 1
+  if (copies === null && flat[k] === '}') for (let depth = 0; k >= 0; k--) if ((depth += flat[k] === '}' ? 1 : flat[k] === '{' ? -1 : 0) === 0) break
+  if (copies === null && flat[k - 1] !== '^') return null
+  const size = copies ?? new Converter(flat.slice(k)).run().trim()
+  const base = copies !== null ? splitTop(flat, (t) => t === '\\times')[0] : flat.slice(0, k - 1)
+  if (size === '' || size === '1') return null
+  let ends: string[]
+  if (/^\\mathbb\{?R\}?$/.test(joinToks(base).replace(/\s/g, ''))) ends = ['-∞', '∞']
+  else {
+    if (!'[('.includes(base[0] ?? '?') || !'])'.includes(base.at(-1) ?? '?')) return null
+    const parts = splitTop(base.slice(1, -1), (t) => t === ',')
+    if (parts.length !== 2) return null
+    ends = parts.map((p) => new Converter(p).run().trim())
+  }
+  if (ends.includes('')) return null
+  // dx_1 \cdots dx_n: 終わりの番号が次元
+  let next = at
+  if (own[2]) {
+    let q = at
+    while (SPACES.has(toks[q] ?? '') || ELLIPSIS.has(toks[q] ?? '')) q++
+    const last = q > at ? differentialAt(toks, q) : null
+    // 番号が文字の dx_n・dx_{2n}（番号が数なら、d の文字の並びを読む所が全部の変数にしている）
+    const mark = last && !last.vector && last.v === own[1] ? q + last.len + 1 : -1
+    if (mark < 0 || toks[mark] !== '_') return null
+    const close = toks[mark + 1] === '{' ? closeBraceAt(toks, mark + 1) : mark + 1
+    if (new Converter(toks.slice(mark + 1, close + 1)).run().trim() !== size) return null
+    next = close + 1
+  }
+  return { name: own[1], lo: ends[0], hi: ends[1], size: /^\((.*)\)$/.exec(size)?.[1] ?? size, next }
 }
 
 /** 積分の中身に、同じ深さの d の文字が無ければ、最初の項の終わり（\oint_CA+1 は A まで）。後ろの項に d があれば（\int x+y\,dx）ふつうの積分なので null */
