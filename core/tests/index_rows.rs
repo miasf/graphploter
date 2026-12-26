@@ -252,6 +252,19 @@ fn stages() {
     refused(&[(&a, "範囲の外"), (&b, "範囲の外"), (&c, "段")]);
 }
 
+/// 画面は、見る行そのものも定義の一覧に入れて渡す。自分の写しとぶつからない
+#[test]
+fn the_row_itself_is_among_the_definitions() {
+    const FIRST: &str = "v_(i)^((0))=i^(2), i=[0,…],n-1";
+    const NEXT: &str = "v_(i)^((s+1))=v_((i-1)%%n)^((s))";
+    let (a, b) = (format!("n=5 ; {FIRST} ; {NEXT} ; {NEXT}"), format!("n=5 ; {FIRST} ; {NEXT} ; {FIRST} ; {NEXT} ; v_(0)^((1))"));
+    says(&[(&a, "v_0^{(1)} = 16"), ("m=3 ; q_(i)=i,1<=i<=m ; q_(i)=i,1<=i<=m", "q_3 = 3"), ("m=3 ; q_(i)=i+h,1<=i<=m", "決まっていない文字 h")]);
+    values(&[(&b, &[16.0])]);
+    // 範囲の重なる、違う 2 行は誤り
+    refused(&[("q_(i)=i,1<=i<=4 ; q_(i)=2i,3<=i<=6 ; q_(3)", "2 つの行")]);
+    values(&[("q_(i)=i,1<=i<=4 ; q_(i)=2i,5<=i<=6 ; q_(6)", &[12.0]), ("q_(i)=i,1<=i<=4 ; q_(i)=2i,5<=i<=6 ; q_(4)", &[4.0])]);
+}
+
 /// 番号が式の標準の単位ベクトル。次元は det の列の数・1_n・法 n から決まる。決まらなければ足りないものを言う
 #[test]
 fn unit_vectors_by_number() {

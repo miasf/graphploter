@@ -138,8 +138,13 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     }
     let written = Written::parse(line)?;
     // 2 つ目からの行は、別の名前で引き受ける（値は [`group`] がまとめて見る）
-    let before = known.claims.iter().filter(|c| held(c).is_some_and(|f| f.written.name == written.name)).count();
-    let own = if before == 0 { written.name.clone() } else { format!("{}[{}]", written.name, before + 1) };
+    let before: Vec<_> = known.claims.iter().filter(|c| held(c).is_some_and(|f| f.written.name == written.name)).collect();
+    let own = match before.iter().find(|c| held(c).is_some_and(|f| f.written == written)) {
+        // 画面は、調べる行そのものも定義の一覧の終わりに足して渡す。同じ行は 1 つ
+        Some(same) => same.name().to_string(),
+        None if before.is_empty() => written.name.clone(),
+        None => format!("{}[{}]", written.name, before.len() + 1),
+    };
     let mut c = Claim::new(LABEL, line, &[&own]);
     c.value = Some(value);
     c.indexed = !written.params.is_empty();
@@ -161,9 +166,9 @@ fn group(x: &mut Expander, name: &str) -> Group {
     if let Some(g) = x.families.groups.get(name) {
         return g.clone();
     }
-    let mut out = Vec::new();
+    let mut out: Vec<Rc<Family>> = Vec::new();
     for c in x.defs.views.iter() {
-        if let Some(f) = held(c).filter(|f| f.written.name == name) {
+        if let Some(f) = held(c).filter(|f| f.written.name == name && out.iter().all(|o| o.written != f.written)) {
             crate::expand::note_used(c.name());
             super::note_sliders(&c.line, x.params);
             out.push(f.clone());
@@ -789,6 +794,18 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         }
     }
     let texts: Vec<String> = first.iter().map_while(|(k, v)| Some(format!("{} = {}", numbered(w, k), value_text(&mut x, v)?))).collect();
+    if let Some((k, Val::S(e))) = first.first().filter(|_| texts.is_empty()) {
+        // 決まっていない文字が残る値は、何が足りないかを言う
+        let mut open = Vec::new();
+        e.collect_vars(&mut open);
+        open.retain(|v| !r.params.contains_key(v));
+        if !open.is_empty() {
+            crate::expand::note_params(&open);
+            let names: Vec<String> = open.iter().map(|v| crate::expand::pretty_name(v)).collect();
+            s.note(format!("{} の値に、決まっていない文字 {} が残っています（スライダーか定義の行を足すと、値と図が出ます）", numbered(w, k), names.join(", ")));
+            return Ok(Shaped::Scene(s));
+        }
+    }
     if what == "点" {
         // 点の集まり（番号の順に、2000 個まで）
         const MOST: usize = 2000;
