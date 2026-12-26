@@ -285,6 +285,7 @@ impl Expander<'_> {
         if Program::compile_with(&with, &[var], params).is_ok() {
             note_params(&with, var, params);
             let found = self.decide(&with, var, &span, max)?;
+            super::mark_rounded();
             let alone = rest.is_none();
             if !bound && found.taken == Some(false) {
                 return Err(none_text(max, (alone || found.value.is_infinite()).then_some(found.value)));

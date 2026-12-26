@@ -8,6 +8,10 @@
 //! - 規則の値が無い点（0/0 など）は、その先の項が無いので、∀ は成り立たない・∃ はそれまでの値
 
 use crate::eval::{Params, Program, ProgramSet};
+use dashu::base::{BitTest, UnsignedAbs};
+use crate::exact::convert::Converter;
+use crate::exact::term::Term;
+use crate::exact::{algebraic, Stop};
 use crate::interval::{Dec, DecInterval, Interval};
 use crate::parser::Expr;
 use std::cell::Cell;
@@ -146,6 +150,99 @@ fn squash(g: f64) -> f64 {
     if g.is_infinite() { g.signum() } else { g / (1.0 + g.abs()) }
 }
 
+/// 節の頭: 種類・初項の番号・調べる番号と、引数の中の初項の始まる場所
+fn head(args: &[Expr]) -> Option<(Kind, i64, Range, usize)> {
+    let whole = |k: usize| if let Some(Expr::Num(v)) = args.get(k) { Some(*v as i64) } else { None };
+    let kind = *Kind::ALL.get(whole(0)? as usize)?;
+    let count = whole(3)? as usize;
+    let list = (4..4 + count).map(whole).collect::<Option<Vec<_>>>()?;
+    let range = match (whole(2)?, &list[..]) {
+        (1, [a, b]) => Range::Span(*a, *b),
+        _ => Range::List(list),
+    };
+    Some((kind, whole(1)?, range, 4 + count))
+}
+
+/// 状態の成分 `#s[k]` を、名前の文字 `#sk` に
+fn named(e: &Expr) -> Expr {
+    e.rewrite(&|x| match x {
+        Expr::Index { name, index } if name == "#s" => if let Expr::Num(k) = **index { Some(Expr::Var(format!("#s{k}"))) } else { None },
+        _ => None,
+    })
+}
+
+/// 終わりの無い番号で決まらなかった点に印を付け、逆の答えにするときは値を替える
+fn told(kind: Kind, range: &Range, d: f64) -> f64 {
+    let unsure = matches!(range, Range::Span(..)) && (kind == Kind::All && d <= 0.0 || kind == Kind::Any && d >= 0.0);
+    if unsure {
+        OPEN.set(true);
+    }
+    match (unsure && TURNED.get(), kind) {
+        (true, Kind::All) => 1.0,
+        (true, _) => -1.0,
+        _ => d,
+    }
+}
+
+/// 厳密の道で追う状態の数の、分子・分母の長さの上限（ビット。2 乗のある規則は、番号ごとに桁が倍になる）
+const LONG: usize = 128;
+/// 余裕の数値がこれより 0 に近い番号だけ、分数の値で決める
+const EDGE: f64 = 1e-9;
+
+/// 厳密値の道: 数だけの初項・規則なら、∀・∃ の値の符号（−1・0・1）を返す。境目から離れた番号は数値の値で、
+/// 境目の近くの番号は、番号を進めながら追った分数の値で（c = −2 の $z_n$ はずっと ±2 で、$\lvert z_n\rvert\le2$ の境目にちょうど乗る）
+pub(crate) fn exact(c: &mut Converter, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    let stop = |why: &str| Stop::NotFound(why.into());
+    let bad = || stop("漸化式の条件の形");
+    let o = Orbit::compile(args, body, &[], c.context().1).map_err(Stop::NotFound)?;
+    if !matches!(o.kind, Kind::All | Kind::Any) {
+        return Err(stop("初めて成り立つ番号は、まだ厳密に計算できません"));
+    }
+    let (Some((.., first)), Expr::Tuple(items)) = (head(args), body) else { return Err(bad()) };
+    let items: Vec<Expr> = items.iter().map(named).collect();
+    let (margin, rules) = items.split_first().ok_or_else(bad)?;
+    let short = |t: Term| match &t {
+        Term::Num(q) if q.numerator().clone().unsigned_abs().bit_len().max(q.denominator().clone().bit_len()) <= LONG => Some(t),
+        _ => None,
+    };
+    // 分数の状態（長くなりすぎたら None）と、数値の状態
+    let mut state: Option<Vec<Term>> = args[first..].iter().map(|e| c.term(&named(e)).ok().and_then(short)).collect();
+    let ns = rules.len();
+    let (mut regs, mut out, mut at) = ([Vec::new(), Vec::new()], vec![0.0; ns + 1], vec![0.0; ns + 1]);
+    at[ns] = o.from as f64;
+    o.begin.eval_point(&at, &mut regs[0], &mut out[1..]);
+    // 成り立つか成り立たないかが、その番号だけで決まる符号
+    let decisive = if o.kind == Kind::All { 1 } else { -1 };
+    let mut at_edge = false;
+    for n in o.from..=o.range.last() {
+        let size = Orbit::size(out[1..].iter().copied());
+        if size > OVER {
+            break;
+        }
+        at[..ns].copy_from_slice(&out[1..]);
+        at[ns] = n as f64;
+        o.step.eval_point(&at, &mut regs[1], &mut out);
+        let vars = || state.as_ref().map(|s| s.iter().cloned().enumerate().map(|(k, t)| (format!("#s{k}"), t)).chain([(INDEX.to_string(), Term::int(n))]).collect::<Vec<_>>());
+        if o.range.has(n) {
+            let sign = match out[0] {
+                g if g.is_nan() => return Err(stop("値の無い番号があります")),
+                g if g.abs() > EDGE => if g > 0.0 { 1 } else { -1 },
+                _ => {
+                    let g = c.term_with(vars().ok_or_else(|| stop("項が長くなりすぎます"))?, margin)?;
+                    algebraic::of_term(&g).ok_or_else(|| stop("条件の値が、根号の式になりません"))?.sign()
+                }
+            };
+            if sign == decisive {
+                return Ok(Term::int(i64::from(sign)));
+            }
+            at_edge |= sign == 0;
+        }
+        state = vars().and_then(|v| rules.iter().map(|r| c.term_with(v.clone(), r).ok().and_then(short)).collect());
+    }
+    let rest = if at_edge { 0.0 } else { -f64::from(decisive) };
+    Ok(Term::int(told(o.kind, &o.range, rest) as i64))
+}
+
 /// 命令 1 つ。式の変数は、使う座標・状態の成分・番号の順
 #[derive(Debug)]
 pub struct Orbit {
@@ -165,25 +262,12 @@ pub struct Orbit {
 impl Orbit {
     pub(crate) fn compile(args: &[Expr], body: &Expr, coords: &[&str], params: &Params) -> Result<Orbit, String> {
         let bad = || "内部エラー: 漸化式の条件の形".to_string();
-        let whole = |k: usize| if let Some(Expr::Num(v)) = args.get(k) { Ok(*v as i64) } else { Err(bad()) };
         let Expr::Tuple(items) = body else { return Err(bad()) };
-        let kind = *Kind::ALL.get(whole(0)? as usize).ok_or_else(bad)?;
-        let count = whole(3)? as usize;
-        let list = (4..4 + count).map(whole).collect::<Result<Vec<_>, _>>()?;
-        let range = match (whole(2)?, &list[..]) {
-            (1, [a, b]) => Range::Span(*a, *b),
-            _ => Range::List(list),
-        };
-        let starts = &args[4 + count..];
+        let (kind, from, range, first) = head(args).ok_or_else(bad)?;
+        let starts = &args[first..];
         let names: Vec<String> = (0..starts.len()).map(|k| format!("#s{k}")).collect();
         let vars: Vec<&str> = coords.iter().copied().chain(names.iter().map(String::as_str)).chain([INDEX]).collect();
-        let read = |e: &Expr| {
-            let e = e.rewrite(&|x| match x {
-                Expr::Index { name, index } if name == "#s" => if let Expr::Num(k) = **index { Some(Expr::Var(format!("#s{k}"))) } else { None },
-                _ => None,
-            });
-            Program::compile_with(&e, &vars, params)
-        };
+        let read = |e: &Expr| Program::compile_with(&named(e), &vars, params);
         let (margin, rules) = items.split_first().ok_or_else(bad)?;
         if rules.len() != starts.len() {
             return Err(bad());
@@ -193,7 +277,7 @@ impl Orbit {
         let margin = read(margin)?;
         let all: Vec<Program> = std::iter::once(&margin).chain(&rules).cloned().collect();
         let (begin, step) = (ProgramSet::new(&starts), ProgramSet::new(&all));
-        let out = Orbit { kind, from: whole(1)?, range, starts, rules, margin, begin, step, used: Vec::new() };
+        let out = Orbit { kind, from, range, starts, rules, margin, begin, step, used: Vec::new() };
         let mut used: Vec<String> = Vec::new();
         for p in out.programs() {
             for n in p.used_params() {
@@ -261,17 +345,9 @@ impl Orbit {
         }
     }
 
-    /// 調べ終わった値。終わりの無い番号で決まらなかった点に印を付ける
+    /// 調べ終わった値
     fn told(&self, d: f64) -> f64 {
-        let unsure = matches!(self.range, Range::Span(..)) && (self.kind == Kind::All && d <= 0.0 || self.kind == Kind::Any && d >= 0.0);
-        if unsure {
-            OPEN.set(true);
-        }
-        match (unsure && TURNED.get(), self.kind) {
-            (true, Kind::All) => 1.0,
-            (true, _) => -1.0,
-            _ => d,
-        }
+        told(self.kind, &self.range, d)
     }
 
     /// 1 点での値。`regs`・`out` は作業領域

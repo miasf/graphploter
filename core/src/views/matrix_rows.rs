@@ -201,7 +201,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
             Answer::Yes => format!("成り立つ（真）{when}{how}"),
             Answer::No(why) if negated => format!("成り立つ（真）{when}（{why}）{how}"),
             Answer::No(why) => format!("成り立たない（偽）{when}（{why}）{how}"),
-            Answer::Unsure => "数値では決められません（境目に近すぎます）".into(),
+            Answer::Unsure if matches!(claim, Claim::Above { .. }) => "数値では決められません（境目に近すぎます）".into(),
+            Answer::Unsure => format!("真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）{when}"),
         });
         Ok(())
     })
@@ -299,8 +300,7 @@ fn place(k: usize, cols: usize) -> String {
     if cols == 1 { format!("第 {} 成分", k + 1) } else { format!("({}, {}) 成分", k / cols + 1, k % cols + 1) }
 }
 
-/// 小数の計算の誤差とみなす大きさ・違うと言える大きさ
-const NEAR: f64 = 1e-13;
+/// 小数の計算で、違うと言える大きさ
 const FAR: f64 = 1e-9;
 
 fn short(v: f64) -> String {
@@ -308,17 +308,22 @@ fn short(v: f64) -> String {
     if v < 0.0 { format!("−{}", -v) } else { format!("{}", v + 0.0) }
 }
 
+/// 0 でない差の文。0 に丸まるほど小さければ、桁を付けて
+fn gap(v: f64) -> String {
+    if short(v) == "0" { crate::claim::gap_text(v) } else { short(v) }
+}
+
 fn equal(d: &Numbers, size: f64) -> Answer {
     let place = |k: usize| place(k, d.cols);
     if let Some(q) = &d.q {
         return match q.iter().position(|v| !v.is_zero()) {
             None => Answer::Yes,
-            Some(k) => Answer::No(format!("{}の差が {}", place(k), short(d.a[k]))),
+            Some(k) => Answer::No(format!("{}の差が {}", place(k), gap(d.a[k]))),
         };
     }
     match d.a.iter().position(|v| !(v.abs() <= FAR * size)) {
         Some(k) => Answer::No(format!("{}の差が {}", place(k), short(d.a[k]))),
-        None if d.a.iter().all(|v| v.abs() <= NEAR * size * d.a.len() as f64) => Answer::Yes,
+        // 差が小さいだけでは、等しいとは言えない
         None => Answer::Unsure,
     }
 }

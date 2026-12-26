@@ -251,6 +251,8 @@ pub struct Defs {
     repeated: Vec<String>,
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
+    /// f64 では桁が落ちる数の、書いてある桁の値（f64 のビット → 値。違う数が同じ f64 になれば None）。主張の行の厳密な比べに使う
+    pub(crate) digits: Rc<HashMap<u64, Option<crate::exact::num::Rat>>>,
     /// 定義を集めたときのスライダーの値（集合の所属で、要素の名前がスライダーかを見る。文書 26 の SN6）
     pub(crate) sliders: Params,
 }
@@ -968,7 +970,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, sliders: params.clone() };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
         out
@@ -2863,15 +2865,21 @@ pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
 }
 
-/// f の中で、数値の手続き（積分・極限・無限和）か近似を通ったか（外の印はそのまま残す）
+/// 値を f64 に丸めた印を立てる（数値で探した最大・最小）。表示は変えず、主張の判定が、その値を正確な数として比べない
+pub(crate) fn mark_rounded() {
+    ROUNDED.with(|r| r.set(true));
+}
+
+/// f の中で、数値の手続き（積分・極限・無限和）・近似・f64 に丸めた最大最小を通ったか（外の印はそのまま残す）
 pub(crate) fn numeric_in<T>(f: impl FnOnce() -> T) -> (T, bool) {
-    let saved = (approximate(), numeric_used());
+    let saved = (approximate(), numeric_used(), ROUNDED.with(|r| r.replace(false)));
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
     let out = f();
-    let numeric = approximate() || numeric_used();
+    let numeric = approximate() || numeric_used() || ROUNDED.with(|r| r.get());
     APPROX.with(|a| *a.borrow_mut() |= saved.0);
     NUMERIC.with(|n| n.set(n.get() || saved.1));
+    ROUNDED.with(|r| r.set(r.get() || saved.2));
     (out, numeric)
 }
 

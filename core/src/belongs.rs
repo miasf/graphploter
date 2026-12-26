@@ -1,7 +1,7 @@
 //! 点 1 つの所属 `p ∈ S` の真偽（文書 26 の SN6）。集合の条件を木のままたどり、数の比べは元の式から決める。
 //!
 //! - 数の比べ（[`Judge::compare`]）: 差を厳密値の道の式にして、有理数・平方根の和ならちょうど、ほかは高い精度の値で符号を決める。
-//!   値が 0 と見分けられず、記号でも 0 と示せないときだけ、数値で確かめた答えとして注記する
+//!   値が 0 と見分けられず、記号でも 0 と示せないときは「決められない」（差が小さいだけでは、等しいとも、どちらが大きいとも言わない）
 //! - ℚ（[`rational`]）: 小数の近さでなく式の形で決める（平方根の和・累乗根・π や e の多項式・有理数の対数・有理数の角の三角関数など）。
 //!   π + e のように知られていない・式から決められないものは「決められない」
 //! - ∃（像の内包 {f(t) ∣ t ∈ S}・合成・⋃）: 有限集合は要素ごと、等式を解いた値を代入（正確）、2 次以下などの消去（[`crate::logic::eliminate`]）、
@@ -75,7 +75,7 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
         Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| p.clone()),
         _ => p.clone(),
     };
-    let j = Judge { params, eliminate, numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let j = Judge { params, eliminate, numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
     // 値が組の関数の呼び出し F(1, 2) は、成分の組に
     let point = match (&point, crate::expand::expand(&point, params)) {
         (Expr::Tuple(_), _) => point,
@@ -108,14 +108,14 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
 
 /// 数とパラメータだけの式の、丸めていない有理数の値（分からなければ None）
 pub(crate) fn exact_rational(e: &Expr, params: &Params) -> Option<Rat> {
-    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
     let n = judge.number(e).ok().filter(|n| !n.rounded)?;
     n.term.as_ref().and_then(Term::as_rat).cloned()
 }
 
 /// 座標の無い文の真偽。決まらない・数値の近さでしか分からなければ None
 pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
-    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
     let answer = judge.formula(f, 0).ok()?;
     match answer {
         _ if judge.numeric.get() => None,
@@ -131,7 +131,7 @@ pub(crate) fn order(a: &Expr, b: &Expr, params: &Params) -> Option<i32> {
         (None, None) => {}
         (p, q) => return Some((p.unwrap_or(0) - q.unwrap_or(0)).signum()),
     }
-    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
     let (a, b) = (judge.number(a).ok()?, judge.number(b).ok()?);
     let sign = judge.compare(&a, &b)?;
     (!judge.numeric.get() && a.value?.im == 0.0 && b.value?.im == 0.0).then_some(sign)
@@ -150,6 +150,7 @@ struct Number {
 }
 
 const HUGE: &str = "途中の数が大きすぎて、計算できません";
+pub(crate) const CLOSE: &str = "左右の差は 10⁻⁹ より小さい。等しいかは確かめていません";
 
 /// 値が実数か（丸めだけの虚部は実数とみる）
 fn on_real_line(v: C) -> bool {
@@ -161,6 +162,8 @@ struct Judge<'a> {
     eliminate: Eliminate<'a>,
     /// 数値の近さで決めた所がある
     numeric: Cell<bool>,
+    /// 直前の比べ（[`Judge::compare`]）は、値が近すぎて決まらなかった
+    close: Cell<bool>,
     /// 束縛した変数の付け替えの番号
     names: Cell<usize>,
     /// 整数を順に調べる締め切り（時刻, 残りの個数）
@@ -257,7 +260,14 @@ impl Judge<'_> {
         }
         // 使ったスライダーを数える
         crate::expand::numbers(std::slice::from_ref(&open), self.params);
-        let term = exact(e, self.params);
+        // 書いたままで読めない記法（下限 inf・集合までの距離など）は、丸めずに展開した式で
+        let read = exact(e, self.params).or_else(|| match crate::expand::expand_exactly(e, self.params) {
+            (Ok(e), false) => exact(&e, self.params),
+            _ => None,
+        });
+        // 厳密に読めた式は、読んだ数に丸めた小数があるか（展開で畳んだ 0.1 + 0.2 は、元の式からは丸めていない）
+        let coarse = read.as_ref().map(|t| t.1);
+        let term = read.map(|t| t.0);
         let mut beyond = false;
         let value = Program::compile_with(&open, &[], self.params).ok().and_then(|p| {
             let mut out = [C::new(0.0, 0.0)];
@@ -275,7 +285,7 @@ impl Judge<'_> {
             Some(_) if term.is_none() && !self.has_value(&open) => None,
             v => v,
         };
-        let rounded = has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)) && convert::written_term(v, self.params).is_none());
+        let rounded = coarse.unwrap_or_else(|| has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)) && convert::written_term(v, self.params).is_none()));
         let huge = value.is_none() && beyond && e.infinity_sign().is_none() && self.has_value(&open);
         Ok(Number { term, value, rounded, huge })
     }
@@ -299,8 +309,15 @@ impl Judge<'_> {
         }
     }
 
-    /// 2 つの数の差の符号（同じなら 0）。複素数なら、同じときだけ Some(0)
+    /// 値が近すぎて、等しいかどうかも大小も決まらない比べだった
+    fn note_close(&self) {
+        self.close.set(true);
+        self.note_numeric();
+    }
+
+    /// 2 つの数の差の符号（同じなら 0）。複素数なら、同じときだけ Some(0)。`close` が立てば、0 は「近い」だけ
     fn compare(&self, a: &Number, b: &Number) -> Option<i32> {
+        self.close.set(false);
         let (x, y) = (a.value?, b.value?);
         let scale = 1.0 + x.norm().max(y.norm());
         let near = (x - y).norm() <= 1e-9 * scale;
@@ -308,7 +325,7 @@ impl Judge<'_> {
         let real = |z: C| crate::eval::as_real(z).is_finite();
         let approximate = || {
             if near {
-                self.note_numeric();
+                self.note_close();
                 Some(0)
             } else if real(x) && real(y) {
                 Some(sign(x.re - y.re))
@@ -317,6 +334,13 @@ impl Judge<'_> {
             }
         };
         if (a.rounded || b.rounded) && near {
+            // 丸めた小数でも、同じ数から同じ値になるもの（格子の点 a の a < a）は、差がちょうど 0
+            if let (Some(s), Some(t)) = (&a.term, &b.term) {
+                if crate::exact::term::sub(s.clone(), t.clone()).is_zero() {
+                    self.note_numeric();
+                    return Some(0);
+                }
+            }
             return approximate();
         }
         let (Some(s), Some(t)) = (&a.term, &b.term) else { return approximate() };
@@ -333,7 +357,7 @@ impl Judge<'_> {
             }
             Ok(_) => {
                 if zero_test::is_zero(&d, "x") != zero_test::Verdict::Zero {
-                    self.note_numeric();
+                    self.note_close();
                 }
                 Some(0)
             }
@@ -369,7 +393,11 @@ impl Judge<'_> {
         if a.value.is_none() || b.value.is_none() {
             return Ok(Answer::No);
         }
-        Ok(Answer::of(match (op, self.compare(&a, &b)) {
+        let sign = self.compare(&a, &b);
+        if self.close.get() {
+            return Ok(Answer::Unsure(CLOSE.into()));
+        }
+        Ok(Answer::of(match (op, sign) {
             (Op::Ne, s) => s != Some(0),
             (_, None) => false,
             (Op::Eq, Some(s)) => s == 0,
@@ -399,10 +427,7 @@ impl Judge<'_> {
                 return Answer::Unsure("大きな数の丸めた値からは、整数かどうかが分かりません".into());
             }
             let near = (v - C::new(k, 0.0)).norm() <= (1e-9 * (1.0 + v.norm())).min(1e-3);
-            if near {
-                self.note_numeric();
-            }
-            return Answer::of(near);
+            return if near { Answer::Unsure("整数にとても近い値ですが、ちょうど整数かは確かめていません".into()) } else { Answer::No };
         }
         let whole = Number { term: num::rat_of_literal(k).map(Term::Num), value: Some(C::new(k, 0.0)), rounded: false, huge: false };
         // 倍精度で整数を 1 つに決められない大きさ: 代数的数なら有理数かどうかから。ほか（π·10²⁰ など）は決めない
@@ -412,7 +437,8 @@ impl Judge<'_> {
                 None => Answer::Unsure("大きな数が整数かどうかは分かりません".into()),
             };
         }
-        Answer::of(self.compare(n, &whole) == Some(0))
+        let same = self.compare(n, &whole) == Some(0);
+        if self.close.get() { Answer::Unsure(CLOSE.into()) } else { Answer::of(same) }
     }
 
     fn numbers(&self, p: &Expr, c: char) -> Result<Answer, Stop> {
@@ -1112,7 +1138,7 @@ impl Judge<'_> {
         for e in exprs {
             slopes(e, v, &mut found)?;
         }
-        let terms: Vec<Term> = found.iter().map(|e| exact(e, self.params)).collect::<Option<_>>()?;
+        let terms: Vec<Term> = found.iter().map(|e| exact(e, self.params).map(|t| t.0)).collect::<Option<_>>()?;
         let first = terms.first().filter(|t| nonzero(t))?;
         let mut times = Int::ONE;
         for t in &terms {
@@ -1365,18 +1391,20 @@ fn negate(f: &Formula) -> Formula {
 
 // ---------------------------------------------------------------- 厳密な数
 
-/// 数の式を厳密値の道の式に（作れない・仕事が多すぎれば None）
-fn exact(e: &Expr, params: &Params) -> Option<Term> {
+/// 数の式を厳密値の道の式に（作れない・仕事が多すぎれば None）。2 つ目は、途中で丸めたかもしれない小数を読んだか
+fn exact(e: &Expr, params: &Params) -> Option<(Term, bool)> {
     let defs = crate::expand::current_defs();
     crate::exact::with_work_limit(WORK, || {
-        let t = convert::Converter::new(&defs, params).term(e).ok()?;
-        (!crate::exact::exhausted() && t.is_number()).then_some(t)
+        let mut c = convert::Converter::new(&defs, params);
+        c.as_written = true;
+        let t = c.term(e).ok()?;
+        (!crate::exact::exhausted() && t.is_number()).then_some((t, c.rounded))
     })
     .0
 }
 
 pub(crate) fn is_exact_zero(e: &Expr, params: &Params) -> bool {
-    exact(e, params).is_some_and(|t| t.is_zero())
+    exact(e, params).is_some_and(|t| t.0.is_zero())
 }
 
 /// 計算の途中で丸めた数（有効数字 16 桁以上の小数）か
@@ -1412,7 +1440,7 @@ pub fn rational(p: &Expr) -> Option<Result<bool, String>> {
     // 選んだ元 c・ζ_k は、選んだ値の式（分数・√2 の倍数）から決める
     let written = if crate::views::choice::mentioned(p) { open.clone() } else { p.clone() };
     let value = crate::expand::numbers(&[open], &sliders);
-    Some(if value.is_none() { Ok(false) } else { rational_term(exact(&written, &sliders).as_ref()).map_err(String::from) })
+    Some(if value.is_none() { Ok(false) } else { rational_term(exact(&written, &sliders).map(|t| t.0).as_ref()).map_err(String::from) })
 }
 
 const ROUNDED: &str = "丸めた小数なので、元の数が有理数かどうかは分かりません";

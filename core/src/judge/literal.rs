@@ -34,7 +34,7 @@ pub(super) fn exact(v: f64) -> Option<Rat> {
 }
 
 /// 分数を、f64 に収まる整数だけの式に
-pub(super) fn written(r: &Rat) -> Expr {
+pub(crate) fn written(r: &Rat) -> Expr {
     let d = Int::from(r.denominator().clone());
     let n = whole(r.numerator());
     if d == Int::ONE { n } else { Expr::Bin(BinOp::Div, Box::new(n), Box::new(whole(&d))) }
@@ -93,10 +93,16 @@ fn digits_of(source: &str) -> HashMap<u64, Option<Rat>> {
     out
 }
 
+/// 文にある数のうち、f64 の値からは正確に読めないものの、書いてある桁の値
+pub(crate) fn lost_digits(source: &str) -> HashMap<u64, Option<Rat>> {
+    let mut known = digits_of(source);
+    known.retain(|bits, r| r.is_none() || exact(f64::from_bits(*bits)) != *r);
+    known
+}
+
 /// 行の文字 `text` を読んだ式 `e` の、丸められた数を、書いてある桁に戻す。どの桁か分からなければ None
 pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
-    let mut known = digits_of(text);
-    known.retain(|bits, r| r.is_none() || exact(f64::from_bits(*bits)) != *r);
+    let known = lost_digits(text);
     if known.values().any(Option::is_none) {
         return None;
     }
@@ -105,9 +111,8 @@ pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
 
 /// 行 `source` を読んだ式 `f` の、丸められた数を、書いてある桁に戻す
 pub(super) fn restored(source: &str, f: &Formula) -> Formula {
-    let mut known = digits_of(source);
     // f64 のままで正確に読める数は、そのまま
-    known.retain(|bits, r| r.is_none() || exact(f64::from_bits(*bits)) != *r);
+    let known = lost_digits(source);
     if known.is_empty() {
         return f.clone();
     }

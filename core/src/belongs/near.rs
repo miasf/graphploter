@@ -255,6 +255,9 @@ impl Judge<'_> {
             _ => None,
         };
         let Some(sign) = sign else { return unsure("条件の式が、この点で値を持ちません") };
+        if self.close.get() {
+            return unsure(super::CLOSE);
+        }
         let diff = Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
         let open = expand(&diff, self.params)?;
         let vars: Vec<&str> = names.iter().map(String::as_str).collect();
