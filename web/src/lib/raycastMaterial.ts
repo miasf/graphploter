@@ -188,7 +188,9 @@ const RAY_MAIN = /* glsl */ `
     // 体積を持つ解（勾配が 0 の面。floor の和の立方体）では、輪郭のアンチエイリアスをしない（覆う割合を 1 にする）。立方体どうしは辺でだけ
     // 接するので、継ぎ目をかすめる画素の中の光線が、1/16 画素より薄い角のかけらを通り抜けて外れになり、継ぎ目に背景の色の点線が出た
     gRayCover = 1.0;
-    // 値が飛ぶ面: 当たった点の前後 0.1 画素で値がいちばん大きく変わる軸を面の向きにする（隣の画素との当たった点の差 dn は、輪郭・段差で
+    // 値が飛ぶ面: 当たった点の前後 0.1 画素で値がいちばん大きく変わる、式の座標の軸を面の向きにする（回していれば画面では斜め。
+    // 前は画面の軸で見ていたので、斜めの面の明るさが違い、89.99° のように軸からわずかに外れた面は、当たった点がちょうど境目にあって
+    // 丸めで両側に振れ、点々になった。見る所を 0.05 画素だけ奥へ入れる。隣の画素との当たった点の差 dn は、輪郭・段差で
     // 向きがでたらめになり、黒い点々になっていた。当たった点は 1/16 画素まで詰めてある。1 画素だと縁の近くでほかの軸の段差も拾い、縁に暗い点線が出た）。
     // あわせて、面の縁から 1.5 画素以内か（ほかの軸の向きに値が飛ぶ）を軸ごとに見る。縁は整数の座標にあるので、その軸の格子線がちょうど縁に乗り、
     // 縁の両側の画素に分かれて白い点線になっていた（立方体の縦の継ぎ目）。縁の近くでは、その軸の格子線を引かない。
@@ -199,13 +201,19 @@ const RAY_MAIN = /* glsl */ `
     vec3 jumpAcc = vec3(0.0);
     vec3 nanAcc = vec3(0.0);
     vec3 edgeAcc = vec3(0.0);
+    vec3 inner = hit + 0.5 * e * rd;
     for (int j = 0; j < 13; j++) {
       int m = max(j - 1, 0);
       int axis = (m - 6 * (m / 6)) / 2;
       float sgn = (m - 2 * (m / 2)) == 0 ? 1.0 : -1.0;
       vec3 mask = axis == 0 ? vec3(1.0, 0.0, 0.0) : axis == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
       float off = j == 0 ? 0.0 : j <= 6 ? e : e2;
-      float v = gRayV(hit + mask * (sgn * off));
+      vec3 dir = mask;
+      if (j > 0 && j <= 6) {
+        float len = length(uPA[axis]);
+        if (len > 1e-3) dir = uPA[axis] / len;
+      }
+      float v = gRayV(inner + dir * (sgn * off));
       if (j == 0) {
         h0 = v;
       } else if (j <= 6) {
@@ -219,8 +227,12 @@ const RAY_MAIN = /* glsl */ `
     vec3 jump = vec3(nanAcc.x > 0.0 ? 0.0 : abs(jumpAcc.x), nanAcc.y > 0.0 ? 0.0 : abs(jumpAcc.y), nanAcc.z > 0.0 ? 0.0 : abs(jumpAcc.z));
     float jm = max(jump.x, max(jump.y, jump.z));
     if (jm > 0.0) {
-      vec3 ax = jump.x == jm ? vec3(1.0, 0.0, 0.0) : jump.y == jm ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+      int k = jump.x == jm ? 0 : jump.y == jm ? 1 : 2;
+      vec3 ax = uPA[k];
+      float len = length(ax);
+      ax = len > 1e-3 ? ax / len : k == 0 ? vec3(1.0, 0.0, 0.0) : k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
       nw = dot(ax, rd) > 0.0 ? -ax : ax;
+      ax = abs(ax);
       gRayNearEdge = vec3(
         ax.x > 0.5 ? 0.0 : float(edgeAcc.x > 0.0),
         ax.y > 0.5 ? 0.0 : float(edgeAcc.y > 0.0),
