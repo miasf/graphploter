@@ -17,6 +17,7 @@ import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
+import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
@@ -312,7 +313,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(rawTokenize(bracedModulus(plainLatex(src)))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
