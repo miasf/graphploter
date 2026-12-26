@@ -21,7 +21,7 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
-# Rust のテスト（rust-test）と、WASM・画面の組み立てと画面のテスト（build）を別の機械で同時に流す。
+# Rust のテスト（rust-test）と、WASM の組み立て（wasm の 2 つ）→ 画面の組み立てとテスト（build）を別の機械で同時に流す。
 # 公開（deploy）は両方が通ってから。前は 1 つの機械で順に流し、組み立ての仕事が 13〜21 分だった
 # （2026-12-16 の 49747306673: Rust のテスト 7 分 27 秒・WASM 2 つ 5 分 35 秒・画面 23 秒）。
 # Rust の組み立て結果の置き場（rust-cache）は仕事ごとに分かれる（テストはネイティブの fasttest、build は wasm32 の release）
@@ -62,8 +62,19 @@ jobs:
         run: cargo test --profile fasttest --no-fail-fast
         working-directory: core
 
-  build:
+  # WASM の 2 つ（SIMD 版・SIMD 無し版。どちらも release）は、1 つずつ別の機械で組み立てる。
+  # 全体の最適化（LTO）は 1 つで 15 GB ほど使う。1 つの機械で並べると、予備のメモリ 16 GB まで使い切って実行機が止まる（2026-12-26 の 51898876964）
+  wasm:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - kind: simd
+            args: ''
+            dir: wasm-core
+          - kind: nosimd
+            args: '--nosimd --alone'
+            dir: wasm-core-nosimd
     steps:
       - uses: actions/checkout@v4
 
@@ -80,7 +91,43 @@ jobs:
       - name: Rust の組み立て結果を使い回す
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: |
+            core
+            core -> target/nosimd
+          key: ${{ matrix.kind }}
+
+      - name: Node.js を用意
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 予備のメモリを足す
+        # 使った量は次の段の記録（mem の行）に残す
+        run: |
+          sudo fallocate -l 12G /swap-extra && sudo chmod 600 /swap-extra && sudo mkswap /swap-extra && sudo swapon /swap-extra
+          free -m; df -h /
+
+      - name: 計算エンジンの組み立て
+        working-directory: web
+        run: |
+          (while sleep 60; do echo "mem $(free -m | awk '/Mem/{print "使用 " $3} /Swap/{print "swap " $3}' | tr '\n' ' ')"; done) &
+          trap "kill $!" EXIT
+          node scripts/wasm.mjs ${{ matrix.args }}
+          ls -l src/${{ matrix.dir }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.dir }}
+          path: web/src/${{ matrix.dir }}
+          # wasm-pack が置く .gitignore などの隠しファイルは要らない
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    needs: wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Node.js を用意
         uses: actions/setup-node@v4
@@ -89,22 +136,24 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: 予備のメモリを足す
-        # WASM の 2 つを同時に組み立てる間に、実行機との通信が切れることがある（2026-12-24 までに何回か）。メモリが足りなくなった疑いで、swap を足す。
-        # 使った量は次の段の記録（mem の行）に残す
-        run: |
-          sudo fallocate -l 12G /swap-extra && sudo chmod 600 /swap-extra && sudo mkswap /swap-extra && sudo swapon /swap-extra
-          free -m; df -h /
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-core
+          path: web/src/wasm-core
 
-      - name: ビルドとテスト
-        # npm run build は WASM の 2 つ（SIMD 版・SIMD 無し版。どちらも release）を同時に組み立てる（web/scripts/wasm.mjs の --both）。
-        # 全体の最適化（LTO・codegen-units = 1）の間は 1 つの CPU しか使わないので、並べると 2 つ分の時間が 1 つ分に近づく
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-core-nosimd
+          path: web/src/wasm-core-nosimd
+
+      - name: 画面の組み立てとテスト
+        # npm run build の中身から、WASM の組み立てを除いたもの
         working-directory: web
         run: |
-          (while sleep 60; do echo "mem $(free -m | awk '/Mem/{print "使用 " $3} /Swap/{print "swap " $3}' | tr '\n' ' ')"; done) &
-          trap "kill $!" EXIT
+          node scripts/wasm.mjs --compare
           npm ci
-          npm run build
+          npm run fonts
+          npx vite build
           npm test
           npm run check
 
