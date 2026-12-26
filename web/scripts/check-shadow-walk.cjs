@@ -55,7 +55,7 @@ async function open(browser, tex, { width = 1280, height = 900, touch = false, c
 /** 札の図と式の行の高さが 1.2 秒変わらなくなるまで待つ */
 async function still(page) {
   for (let same = 0, last = '', k = 0; same < 3 && k < 80; k++) {
-    const now = await page.evaluate(() => [...document.querySelectorAll('.shadow-card canvas')].map((c) => c.toDataURL().length).join() + document.querySelector('.shadow-card .over')?.innerText + [...document.querySelectorAll('aside li.item')].map((e) => e.offsetHeight).join())
+    const now = await page.evaluate(() => [...document.querySelectorAll('.shadow-card canvas')].map((c) => c.toDataURL().length + (c.getAttribute('aria-description') ?? '')).join() + document.querySelector('.shadow-card .over')?.innerText + [...document.querySelectorAll('aside li.item')].map((e) => e.offsetHeight).join())
     same = now === last && !now.includes('計算中') ? same + 1 : 0
     last = now
     await page.waitForTimeout(400)
@@ -170,6 +170,14 @@ const parts = {
       await slide(p, 2)
       check(`${tex}: w = 2`, await note(p), two)
       check(`${tex}: 位置と誤り`, [await places(p), p.errors], [at, []])
+      await p.context().close()
+    }
+    // 条件を連ねた行は、影の図を作れない。分からないものを「重なっていない」と言わない（x = 0 の上には w = 0 がある）
+    {
+      const p = await open(browser, '\\lvert w\\rvert\\le2,\\ x=w^2')
+      await hit(p, 0, 0.5, 0.5)
+      const says = await over(p)
+      check('影の図が無い行: 重ならないとは言わない', [says.includes('重なっていない'), says.length > 0, p.errors], [false, true, []])
       await p.context().close()
     }
     // x + w < 1 の影は x < 6。境目の内側の点の上は w < 1 − x

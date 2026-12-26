@@ -405,7 +405,9 @@
     if (hits.length === 0) {
       // 図が無くても、影が全体に広がっていることがある（w だけの式・中身が外へ続く不等式）ので、視線の上の 1 点で式に聞く
       if (!placed && relation && shadow) pickFormula(sight(0), null, () => pick(hits, project, sight))
-      if (placed || !relation || !shadow || !(picked?.some || picked?.note)) picked = { ...empty, point: null, key: pickKey, note: 'ここには重なっていない' }
+      // 影の図が無いときは、空と分かっているのでなければ「重なっていない」とは言わない
+      const note = !shadow ? '計算中' : shadow.shape || shadowBlank === 'empty' ? 'ここには重なっていない' : '影の図が無いので、重なるかどうかは分かりません'
+      if (placed || !relation || !shadow || !(picked?.some || picked?.note)) picked = { ...empty, point: null, key: pickKey, note }
       return
     }
     // 中身のある影は、視線が通る所の真ん中の点。面・線の影は、一番手前の点
@@ -886,7 +888,7 @@
   {:else}
     <div class="panes">
       <div>
-        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '影を計算できません' : '見つからない'} onTurn={turn} onPick={pick} />
+        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '影を計算できません' : !placed && relation && !relation.ready ? '計算中' : '見つからない'} onTurn={turn} onPick={pick} />
         <p class="title" class:two={high}>影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
       </div>
       <div>
