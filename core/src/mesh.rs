@@ -7304,8 +7304,8 @@ impl Field {
         let eps = size * 1e-4;
         let mut parts = Vec::new();
         for a in 0..3 {
-            parts.push(self.cap_clipped(dom, a, dom.lo[a] + eps, false, n, clip, false));
-            parts.push(self.cap_clipped(dom, a, dom.hi[a] - eps, true, n, clip, false));
+            parts.push(self.cap_clipped(dom, a, dom.lo[a] + eps, false, n, clip, false, true));
+            parts.push(self.cap_clipped(dom, a, dom.hi[a] - eps, true, n, clip, false, true));
         }
         merge(parts, false)
     }
@@ -7364,13 +7364,19 @@ impl Field {
     /// 平面「`axis` 番目の座標 = `pos`」での切り口（中身の部分）を、`n × n` マスの格子で三角形にする。
     /// 法線は、切り落とした側（`keep_below` なら座標が大きい側）を向く
     pub fn cap(&self, dom: Domain, axis: usize, pos: f64, keep_below: bool, n: usize) -> Mesh {
-        self.cap_clipped(dom, axis, pos, keep_below, n, None, false)
+        self.cap_clipped(dom, axis, pos, keep_below, n, None, false, false)
+    }
+
+    /// [`Field::cap`] を、そのまま見せるふたとして作る。1 次の不等式だけの領域なら多角形をちょうど（頂点は角だけ）。
+    /// 頂点を写す・値で色を塗るときは、格子の [`Field::cap`] を使う
+    pub fn cap_shown(&self, dom: Domain, axis: usize, pos: f64, keep_below: bool, n: usize) -> Mesh {
+        self.cap_clipped(dom, axis, pos, keep_below, n, None, false, true)
     }
 
     /// 2D 表示の不等式の領域の塗り（縦の座標 = 0 の切り口。[`Field::cap`] と同じ）。段差（`floor`・`mod` など）の飛ぶ所が
     /// 升の幅ほどに詰まった所だけ、格子の列・行を細かくする（[`Field::jump_grid`]。文書 11 の PT5）
     pub fn flat_region(&self, dom: Domain, n: usize) -> Mesh {
-        self.cap_clipped(dom, 2, 0.0, true, n, None, true)
+        self.cap_clipped(dom, 2, 0.0, true, n, None, true, false)
     }
 
     /// 格子の横・縦の座標（`n` 等分）。`refine` なら [`Field::jump_grid`] で細かくしたもの
@@ -7486,9 +7492,10 @@ impl Field {
         n: usize,
         clip: Option<(usize, f64, bool)>,
         refine: bool,
+        corners: bool,
     ) -> Mesh {
-        // 1 次の不等式だけの領域のふたは、格子でなく多角形をちょうど作る
-        if self.region && self.map.is_none() && !refine {
+        // `corners`: 1 次の不等式だけの領域のふたは、格子でなく多角形をちょうど作る
+        if corners && self.region && self.map.is_none() {
             let cuts: Vec<Program> = std::iter::once(&self.prog).chain(&self.also).cloned().collect();
             if let Some(halves) = crate::polytope::half_spaces(&cuts, &self.strict) {
                 let mut poly = crate::polytope::section(&halves, dom, axis, pos);

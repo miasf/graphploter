@@ -1635,7 +1635,9 @@ fn quantifiers() {
     assert_eq!(pa, circle.positions());
     // ∀a ∈ [−1, 1]: z ≥ a x は z ≥ |x|。a について 1 次なので、両端 a = ±1 の値の最大で正確（近似の注記なし）。頂点が z ≥ |x| − 少し の上
     let p = points("@forall(a,-1,1) z ≥ a x", "");
-    assert!(p.len() > 100 && p.iter().all(|v| v[2] >= v[0].abs() - 0.1));
+    // 1 次の不等式 2 本 z ≥ ±x の多面体なので、頂点は角だけ: 谷の線の両端と、箱の上の面
+    assert!(p.len() >= 6 && p.iter().all(|v| v[2] >= v[0].abs() - 1e-5));
+    assert!(p.iter().any(|v| v[0].abs() < 1e-5 && v[2].abs() < 1e-5) && p.iter().any(|v| v[2] > 2.9), "{p:?}");
     let m = run("@forall(a,-1,1) z ≥ a x", "", &[]).unwrap();
     assert!(!m.kind().contains("近似"), "{}", m.kind());
     // ⋃（M11 で入れた書き方）: 3 つの球
