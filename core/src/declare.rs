@@ -429,7 +429,7 @@ pub(crate) fn asked(source: &str) -> Option<String> {
 /// 空の図にして、そう書く（文は core/src/section_point.rs と同じ）
 pub(crate) fn sliced(source: &str, err: String, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
     let drawn = READING.with(|r| r.borrow().iter().any(|r| r.text == source && matches!(r.what, What::Drawn { .. })));
-    if !drawn || space.dims < 4 || !err.starts_with("解がありません") {
+    if !drawn || space.dims < 4 || !err.contains("解がありません") {
         return Err(err);
     }
     crate::expand::set_kind("連立方程式の点（この断面は、表示範囲の中では空です）".into());
