@@ -209,15 +209,15 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
     return w.reduceRight((s, v) => s * x + v, 0)
   }
 
-  /** 区間の端 e の値が丸めの大きさしかない: 端が根。重複度と、ほかの根が無い幅（区間の側だけ）を返す */
-  function endRoot(e: number, other: number): number | null {
+  /** 区間の端 e の値が丸めの大きさしかない: 端が根。重複度と、ほかの根が無い幅（区間の側だけ）を返す。端の回りがずっと 0 なら 'flat' */
+  function endRoot(e: number, other: number): number | 'flat' | null {
     let R = (other - e) / 4
     const n = 8
     for (let r = 0; r < 14; r++, R /= 16) {
       const ys = g(Array.from({ length: n + 1 }, (_, j) => e + (R * (1 + Math.cos((Math.PI * j) / n))) / 2))
       const top = Math.max(...ys.map(Math.abs))
       if (!Number.isFinite(top)) return null
-      if (top === 0) return e + R
+      if (top === 0) return 'flat'
       // x = 0 が e になる、0〜1 の係数
       const w = shifted(powers(chebyshev(ys, n)))
       // e そのものの丸めが、傾きで値に広がった分も（sin(4πt) の t = 2 の値は、0 でなく 10⁻¹⁵ ほど）
@@ -306,6 +306,8 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
         if (Math.abs(v) > 1e-9 * top || Math.abs(v) > 8 * (grain(e) + EPS * Math.abs(e) * slope)) continue
         const from = tiny ? null : endRoot(e, o)
         if (from === null) return void (tiny ? leaves.push(s) : unsure.push([a, b]))
+        // 平らな所の続き（max(0, |t| − 1/2) など）: 少しずつ削っても進まないので、平らでなくなる所まで半分にしていく
+        if (from === 'flat') return void split()
         next.push(e === a ? { a: from, b, depth: depth + 1 } : { a, b: from, depth: depth + 1 })
         return
       }

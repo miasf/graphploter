@@ -67,6 +67,28 @@ check('対数: 値の無い所', [say(solve((t) => Math.log(t), '=')), say(solve
 check('平方根: 値のある範囲の端', [say(solve((t) => Math.sqrt(1 - t * t) - 2, '<')), say(solve((t) => Math.sqrt(1 - t * t), '=')), say(solve((t) => Math.sqrt(1 - t * t), '>'))], ['[-1, 1]', '{-1, 1}', '(-1, 1)'])
 check('飛び', [say(solve((t) => Math.floor(t), '=')), say(solve((t) => Math.floor(t) - 0.5, '=')), say(solve((t) => Math.floor(t) - 0.5, '<'))], ['[0, 1)', '空', '|-2, 1)'])
 check('いつも 0', [say(solve(() => 0, '=')), say(solve(() => 0, '<')), say(solve(() => 0, '≥'))], ['|-2, 2|', '空', '|-2, 2|'])
+// 範囲の端ちょうどの根: 端の値は 0 でなく、t の丸めが傾きで広がった 10⁻¹⁵ ほど。範囲を少し広げても同じ数
+for (const k of [1, 2, 4]) {
+  const g = (t: number) => Math.sin(k * Math.PI * t)
+  check(`sin ${k}πt の根の数`, [2, 2.000001, 2.1].map((h) => solve(g, '=', -h, h).points.length), [4 * k + 1, 4 * k + 1, 4 * k + 1])
+  check(`sin ${k}πt の両端の根`, [0, -1].map((i) => num(solve(g, '=').points.at(i)!.t)), ['-2', '2'])
+  // 根が端のすぐ外にあるときは、端を根にしない
+  check(`sin ${k}π(t − 10⁻¹²) の根の数`, solve((t) => g(t - 1e-12), '=').points.length, 4 * k)
+}
+// 0 が続く所の端: 含むかまで決まる。端のすぐ隣を少しずつ削って手数を使い切らない
+for (const c of [1 / 2, 1 / 3]) {
+  const g = (t: number) => Math.max(0, Math.abs(t) - c)
+  const e = num(c)
+  for (const h of [2, 2.000001, 2.1, 2.125]) {
+    let used = 0
+    const f = solveFiber((ts) => ((used += ts.length), ts.map(g)), -h, h, '=')
+    check(`max(0, |t| − ${e}) = 0（幅 ${h}）`, [say(f), used < 20000], [`[-${e}, ${e}]`, true])
+  }
+  check(`max(0, |t| − ${e}) の不等式`, OPS.slice(1).map((op) => say(solve(g, op))), ['空', `[-${e}, ${e}]`, `|-2, -${e}) (${e}, 2|`, '|-2, 2|'])
+  // 台地が 0 から浮いていれば、根は無い
+  check(`max(0, |t| − ${e}) + 10⁻⁹ = 0`, say(solve((t) => g(t) + 1e-9, '=')), '空')
+}
+check('片側だけの台地', say(solve((t) => Math.max(0, t - 0.3), '=')), '|-2, 0.3]')
 check('決められない所は未確定', solve((t) => Math.sin(1 / t), '=').unsure.length > 0, true)
 // 無いときの言い分け
 check('どこにも無い・範囲に無い・見つからない', [solve((t) => t * t + 1, '=').none, solve((t) => t - 7, '=').none, solve((t) => Math.exp(t) + 0.1, '=').none, solve((t) => t, '=').none], ['nowhere', 'range', 'unseen', null])
