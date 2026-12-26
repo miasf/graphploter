@@ -381,6 +381,8 @@
     onRange: (name: string, side: 0 | 1, value: string) => void
     /** 範囲の欄の名前（t・u・v）→ 行に書いた媒介変数の名前（theta・s）。後ろの括弧の範囲 `(s,t,st)\ (0\le s,t\le1)` で付け替えた名前（AB3） */
     rangeLabels?: Record<string, string>
+    /** 範囲を別の行に書いた媒介変数（欄は出さず、説明に範囲を書く。lib/spanRows.ts） */
+    rangesElsewhere?: string[]
     /** θ・φ を使うので自動で使っている座標系の名前（極座標など。使っていなければ undefined） */
     autoCoordName?: string
     /** 自動の座標系の角度と、その範囲（LaTeX） */
@@ -646,6 +648,7 @@
     onLineWidth,
     onRange,
     rangeLabels,
+    rangesElsewhere = [],
     autoCoordName,
     autoAngles = [],
     onAngleRange,
@@ -1014,7 +1017,7 @@
     return `${prettyName(name)}${'′'.repeat(st.length - name.length)}(${at}) =`
   }
 
-  const paramNames = $derived(item.params.filter((n) => n in item.ranges))
+  const paramNames = $derived(item.params.filter((n) => n in item.ranges && !rangesElsewhere.includes(n)))
   /** 複素平面の点（1 + 2i、複素数のパラメータ c など）。曲線と同じく線の太さ（点の大きさ）を選べる */
   /** 常微分方程式の解曲線を厳密解で描いたなら、その式（厳密値の道の一覧の LaTeX の列。文書 8 の OD2） */
   const exactDrawn = $derived.by(() => {

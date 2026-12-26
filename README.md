@@ -468,6 +468,15 @@
     - 複素数の両辺の < ・宣言に無い座標・$z\in\{1,2\}$ のような行は、描かずに理由を書く。どの点でも成り立つ等式は、今までどおり「成り立つ（真）」
     - 同じ文字を 2 か所で宣言したら、メモの行で分けたまとまりごとに、近い宣言（自分のまとまり → 上 → 下）を使い、使った宣言とまとまりの名前を説明に書く。メモの行が無くても、違う台や違う組で宣言し直した行（$(x,y,z,w)\in\mathbb R^4$ の下の $(z,w)\in\mathbb C^2$）から下は、新しい宣言で読む
     - 宣言を消すと元の読みに戻る。別のまとまりに同じ文字の宣言があっても、黙ってそちらへ移さない（保存して開き直しても同じ）
+    - 整数・自然数の文字のある組 $(n,x)\in\mathbb Z\times\mathbb R$・$(m,n)\in\mathbb N^2$（ℕ は 1 から）: その文字を使う行を、集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ として描く
+      （$x^2+n^2\le5$ は線分 5 本。x・y・z は自分の軸、ほかの文字は空いた軸）。有理数 $\mathbb Q$ の文字を使う行は、絵では実数と見分けられないので、理由を書いて描かない。
+      座標だけの組 $(x,y)\in\mathbb Z^2$ は、今までどおり格子点の図で、ほかの行の読みを変えない
+  - **媒介変数の範囲を別の行に書く**（`web/src/lib/spanRows.ts`）: $P(u,v)=(u,v,uv)$ の行と、$0\le u\le2$・$-1\le v\le1$ の行。曲線・曲面の定義の引数と、組だけの行 $(u,v,t,u-v+t)$ の媒介変数に効く
+    - 書き方は $0\le u\le2$・$2\ge u>0$・$0\le u,v\le1$・$u\in[0,1]$・$(s,\theta)\in[0,2]\times[0,\pi]$・$(u,v)\in[0,1]^2$。端にスライダーを使ってよい
+    - 端が別の媒介変数の範囲 $0\le v\le u$・$0\le v\le u\le1$（三角形など）は、縁まで正しく描く。互いを端に使う $0\le u\le v$ と $0\le v\le u$ は、決まらないと書く
+    - どの図に掛けたかを範囲の行に、どの範囲を使ったかを図の行に書く。同じ名前を使う図が 2 つあれば両方に掛ける。同じ名前の範囲の行が 2 つ以上あれば、図のすぐ下の行（まとまりが範囲から始まっていれば、すぐ上の行）を使う。
+      メモの行で分けたまとまりの決まりと、消したときに黙って移らないことは、変数の宣言と同じ
+    - 同じ名前のスライダーがあれば今までどおり条件の行。$0\le x\le1$ は領域、$n\in\mathbb N$ は整数の条件のまま。範囲の行が無ければ、図は既定の範囲（行の範囲の欄）のまま
   - **座標平面の回転** $R_{xw}(\theta)$・$R_{14}(\theta)$（`core/src/basis.rs`）: 行列の値。向きは $x'=x\cos\theta-w\sin\theta$, $w'=x\sin\theta+w\cos\theta$（表示の設定の回転と同じ）。
     大きさは、つながった行に出る座標・組の成分の数で決まる。$R$ を自分で決めていれば、そちら
   - **単位ベクトルと頂点の集合**: $e_1+e_4$・$\sum_{i=1}^4 i\,e_i$・$\{\pm e_i\mid1\le i\le4\}$・$\{e_i-e_j\mid1\le i<j\le4\}$・$\{(\pm1,\pm1,\pm1,\pm1)\}$・$\{-1,1\}^4$ を点で描く（± は別々に選ぶ。∓ があればそろえる）。
@@ -658,7 +667,8 @@
   - 媒介変数の範囲にもパラメータを使える（0 ≤ t ≤ b の b を再生すると、曲線が伸びていく）
   - 「複素数」モードでは、複素平面の上で点をドラッグして複素数の値を決められる
 - 計算はすべて複素数で行う（例: `z = abs(gamma(x + iy))`）
-- **主値** `\operatorname{Log}`・`\operatorname{Arg}`（$-\pi<\operatorname{Arg}z\le\pi$）は `\ln`・`\arg` と同じ値で、`\operatorname{Log}` は引数が実数でも複素数の値（$\operatorname{Log}(-1)=\pi i$）。
+- **主値** `\operatorname{Log}`・`\operatorname{Arg}`（$-\pi<\operatorname{Arg}z\le\pi$）は `\ln`・`\arg` と同じ値で、0 の偏角 $\arg0$ は値が無い（「0 の偏角は決まりません」）。
+  `\operatorname{atan2}(y,x)`・`\operatorname{arctan2}(y,x)` は点 $(x,y)$ の偏角（値域 $(-\pi,\pi]$。引数は y, x の順。$\operatorname{atan2}(0,-1)=\pi$）。`\operatorname{Log}` は引数が実数でも複素数の値（$\operatorname{Log}(-1)=\pi i$）。
   式の一覧で自分で決めた $\operatorname{Log}(t)=\dots$ があれば、その定義。文字 $z,w$ の等式 $e^{\operatorname{Log}z}=z$・$\operatorname{Log}(z^2)=2\operatorname{Log}z$ は、
   決まった点での反例（$z=-1$ で左 $0$、右 $2\pi i$）か、$\operatorname{Log}u=\ln\lvert u\rvert+i\operatorname{Arg}u$ での証明で真偽を言う（`core/src/claim/principal.rs`）。
   片側に $i$ を書いた $\sqrt{-3}=\sqrt3\,i$ は、両側とも複素数として比べる
