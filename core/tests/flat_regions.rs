@@ -188,3 +188,46 @@ fn boxes_in_curved_coordinates_are_round() {
     // 範囲の端（r = 0・θ = 0・z = 0）の面も図形の面なので、囲んだ体積になる
     assert!((v.abs() - 2.0 * quarter).abs() < 0.02 && (hi[0] - 2.0).abs() < 1e-3 && (hi[1] - 2.0).abs() < 1e-3, "体積 {v}, {hi:?}");
 }
+
+/// 像集合の立体の面は、平らな領域でも曲がった領域でも、写像が向きを裏返しても（文字の並び・鏡・折れ返り）外向き
+#[test]
+fn faces_of_solid_images_look_outward() {
+    let ball = 4.0 * std::f64::consts::PI / 3.0;
+    let regions = [(CUBE, 8.0), ("x^2+y^2+z^2<=1", ball)];
+    let maps = ["(x,y,z)", "(x+z^2,y,z)", "(y,x,z)", "(-x,y,z)", "(x,z,y+x^2)", "(-x,-y,-z)"];
+    let mut cases: Vec<(String, f64)> = regions.iter().flat_map(|(r, v)| maps.map(|m| (format!("⦃{m}∣{r}⦄"), *v))).collect();
+    // 2 つのかたまり -1 ≤ x ≤ -1/2・1/2 ≤ x ≤ 1 が、違う向きで [1/4, 1] に重なる（体積 3/4 · 4 が 2 つ）
+    cases.push(("⦃(x^2,y,z)∣1/2<=abs(x)<=1,abs(y)<=1,abs(z)<=1⦄".into(), 6.0));
+    for (row, want) in &cases {
+        let m = with("", row, "", VIEW, 0);
+        let (pos, idx, normals) = (m.positions(), m.indices(), m.normals());
+        let (v, ..) = measure(&pos, &idx);
+        assert!((v - want).abs() < 0.02 * want, "{row}: 向き付きの体積 {v}（答えは {want}）");
+        // 陰影に使う頂点の法線も、面の表の向き
+        let at = |v: &[f32], i: u32| -> [f64; 3] { std::array::from_fn(|k| f64::from(v[3 * i as usize + k])) };
+        let back = idx
+            .chunks_exact(3)
+            .filter(|t| {
+                let [a, b, c] = [0, 1, 2].map(|k| at(&pos, t[k]));
+                let (u, w): ([f64; 3], [f64; 3]) = (std::array::from_fn(|k| b[k] - a[k]), std::array::from_fn(|k| c[k] - a[k]));
+                let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+                let mean = at(&normals, t[0]);
+                (0..3).map(|k| n[k] * mean[k]).sum::<f64>() < -1e-12
+            })
+            .count();
+        assert_eq!(back, 0, "{row}: 法線が裏向きの三角形");
+    }
+}
+
+/// 不等式 1 本の領域は、比べるほかの不等式が無いので、等式の面と同じくらいの計算で済む（断面を動かすときの速さ）
+#[test]
+fn one_inequality_costs_as_much_as_its_surface() {
+    let cost = |row: &str| {
+        let m = with("", row, "", VIEW, 0);
+        (m.indices().len() / 3, m.stats()[3])
+    };
+    let ((n, surface), (k, solid)) = (cost("x^2+2y^2+z^2=1"), cost("x^2+2y^2+z^2<=1"));
+    println!("計算した点: 等式 {surface}・不等式 {solid}（三角形 {n}・{k}）");
+    assert_eq!(n, k);
+    assert!(solid < 1.5 * surface, "等式 {surface}・不等式 {solid}");
+}

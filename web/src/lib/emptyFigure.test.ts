@@ -38,6 +38,10 @@ for (const kind of ['陰関数（この断面は、表示範囲の中では空�
   check(kind, surfaceSizeText(kind, nothing), '')
   check(`${kind} の種類`, withoutEmptyNote(withoutSectionNote(kind)), '陰関数')
 }
+// 媒介変数の図形の断面は、わけが種類の文にある（「空です」の後に「空とは限りません」と続けない）
+for (const why of ['w = 3.2 の断面は空です。この図形の w は −1〜3', 'w = 1 の断面は、表示範囲の外です。この図形の w は 0〜2']) {
+  check(why, surfaceSizeText(`媒介変数表示の立体 · w の断面（${why}）`, nothing), '')
+}
 // 線・画素ごとの式を描いていれば、三角形の数を書かない。面があれば今までどおり
 check('線だけ', surfaceSizeText('陰関数', { ...nothing, outline: new Float32Array(6) }), '')
 check('面', surfaceSizeText('陰関数', face), '1 個の三角形')

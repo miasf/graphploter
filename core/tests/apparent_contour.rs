@@ -772,8 +772,59 @@ fn three_parameter_figures_are_cut_into_surfaces() {
         let m = cut(&quarter, &[], c, 0);
         assert!(m.indices().is_empty() && m.kind().contains("断面は空です") && m.kind().contains("−1〜1"), "{}", m.kind());
     }
-    let m = cut(&quarter, &[], 1.0, 0);
-    assert!(m.indices().is_empty() && m.kind().contains("面になりません"), "{}", m.kind());
+    let mut m = cut(&quarter, &[], 1.0, 0);
+    assert!(m.indices().is_empty() && m.kind().contains("断面は 1 点 (0, 0, 0) だけ"), "{}", m.kind());
+    assert_eq!(m.take_extra().len(), 9);
+}
+
+/// 媒介変数 3 つの断面が、面・立体・線分・点・空のどれになっても、そのとおりに描いて言う。答えは手計算
+#[test]
+fn three_parameter_sections_of_every_kind() {
+    let cut = |src: &str, r: &[f64], deg: f64, c: f64| shadow(src, "u,v,t", r, 4, &[(XW, deg)], &[0.0, 0.0, 0.0, c], 0.0, SECTION);
+    let unit = [0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
+    // 平らな立体 w = u − v + 2t: 断面は平面 x − y + 2z = c と箱の交わり。面積は、xy への影の √6/2 倍
+    let slab = "(u,v,t,u-v+2t)";
+    for (c, shade) in [(0.0, 0.5), (0.5, 0.875), (1.0, 1.0), (2.5, 0.125)] {
+        check_sheet(&format!("w = {c}"), &cut(slab, &unit, 0.0, c), shade * 6.0f64.sqrt() / 2.0, 1e-4, |p| (p[0] - p[1] + 2.0 * p[2] - c).abs());
+    }
+    // 端に触れるだけの値は 1 点。すこしでも外なら空
+    for (c, p) in [(-1.0, [0.0, 1.0, 0.0]), (3.0, [1.0, 0.0, 1.0])] {
+        let mut m = cut(slab, &unit, 0.0, c);
+        assert!(m.indices().is_empty() && m.kind().contains("1 点") && m.kind().contains("−1〜3"), "{}", m.kind());
+        assert_eq!(m.take_extra()[..3], p, "w = {c}");
+    }
+    for c in [-1.001, 3.001, 5.0] {
+        let mut m = cut(slab, &unit, 0.0, c);
+        assert!(m.indices().is_empty() && m.take_extra().is_empty() && m.kind().contains("断面は空です"), "{}", m.kind());
+    }
+    // 辺で触れる（線分）・面で触れる（正方形）
+    let mut m = cut("(u,v,t,u+v)", &unit, 0.0, 2.0);
+    assert!(m.kind().contains("線分 (1, 1, 0)–(1, 1, 1) だけ"), "{}", m.kind());
+    assert_eq!(m.take_extra()[..6], [1.0, 1.0, 0.0, 1.0, 1.0, 1.0]);
+    for c in [0.0, 1.0] {
+        check_sheet("面で触れる", &cut("(u,v,t,t)", &unit, 0.0, c), 1.0, 1e-4, |p| (p[2] - c).abs());
+    }
+    // 全部が入る値では立体そのもの、一部が入る値では入る所。どちらも外向きの閉じた面
+    for (src, c, volume, area, say) in [("(u,v,t,1)", 1.0, 1.0, 6.0, "全部入る"), ("(v,u,t,1)", 1.0, 1.0, 6.0, "全部入る"), ("(u,v,t,max(t-0.33,0))", 0.0, 0.33, 2.0 + 4.0 * 0.33, "厚みのある所")] {
+        let m = cut(src, &unit, 0.0, c);
+        let s = stats(&m);
+        assert!(m.kind().contains(say) && m.solid(), "{src}: {}", m.kind());
+        assert_close(&format!("{src} の体積"), s.volume, volume, 1e-4);
+        assert_close(&format!("{src} の面積"), s.area, area, 1e-4);
+    }
+    // 曲がった立体 w = u² + v² + t²: 半径 √c の球面。√2 では箱の面に触れる所まで切れて 8π − 12π(2 − √2)。0 は中心の 1 点
+    let bowl = "(u,v,t,u^2+v^2+t^2)";
+    let cube = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
+    for (c, area) in [(0.5, 2.0 * PI), (1.0, 4.0 * PI), (2.0, 8.0 * PI - 12.0 * PI * (2.0 - 2.0f64.sqrt()))] {
+        check_sheet(&format!("球面 {c}"), &cut(bowl, &cube, 0.0, c), area, 0.005, |p| (dot(p, p).sqrt() - c.sqrt()).abs());
+    }
+    assert!(cut(bowl, &cube, 0.0, 0.0).kind().contains("1 点 (0, 0, 0) だけ"));
+    // 中心が標本の格子に乗らなくても見つける
+    let mut m = cut("(u,v,t,(u-0.123)^2+(v+0.456)^2+t^2)", &cube, 0.0, 0.0);
+    assert!(m.kind().contains("1 点 (0.123, −0.456, 0) だけ"), "{}", m.kind());
+    assert!((m.take_extra()[0] - 0.123).abs() < 1e-5);
+    // 両側で値が増える面（w = u² の 0）は、二重にならない
+    check_sheet("w = u²", &cut("(u,v,t,u^2)", &cube, 0.0, 0.0), 4.0, 1e-4, |p| p[0].abs());
 }
 
 /// AC6: ほかの折れ返る立体 $(t_1, t_2^2, t_3)$（像は $[-1, 1] \times [0, 1] \times [-1, 1]$。y = 0 が $t_2 = 0$ のたたみ）を、

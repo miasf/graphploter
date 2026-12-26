@@ -1324,6 +1324,10 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                 }
             }
         } else {
+            // 立体の像の面を外向きに
+            if !source.curve && !flat && !ctx.flat && image.arity >= 3 {
+                orient_image(&mut inner, &set, image.arity, dom, ctx);
+            }
             let mapped = project(&values, image.arity, ctx);
             let colors = color_set.as_ref().map(|c| evaluate_map(c, &inner.positions));
             if let Some(c) = &colors {
@@ -1601,6 +1605,45 @@ fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64
         }
     }
     out
+}
+
+/// 立体の像の面の三角形を、像の外側から見て反時計回りにする。元の立体の面は外向きなので、画面までの写像（文字の並びは式に出る順）の
+/// ヤコビ行列式が負の所だけ裏返す。三角形ごとに見るので、折れ返る写像（$(x,y,z^2)$）や、離れたかたまりごとに向きの違う写像でもよい
+fn orient_image(m: &mut Mesh, set: &ProgramSet, arity: usize, dom: mesh::Domain, ctx: &Ctx) {
+    let step: [f64; 3] = std::array::from_fn(|a| 1e-5 * (dom.hi[a] - dom.lo[a]).abs().max(1e-9));
+    let count = m.positions.len() / 3;
+    let cols: [Vec<f64>; 3] = std::array::from_fn(|c| m.positions.chunks_exact(3).map(|p| crate::origin::abs64(p[c], c)).collect());
+    let mut point = vec![0.0; ctx.space.dims];
+    // 画面の座標の、元の座標 a での差分
+    let mut slope = |a: usize| -> Vec<[f64; 3]> {
+        let mut side = |h: f64| -> Vec<[f64; 3]> {
+            let moved: Vec<f64> = cols[a].iter().map(|v| v + h).collect();
+            let inputs: [&[f64]; 3] = std::array::from_fn(|c| if c == a { moved.as_slice() } else { cols[c].as_slice() });
+            let mut out = Vec::with_capacity(count * arity);
+            set.eval_points(&inputs, count, &mut out);
+            out.chunks_exact(arity)
+                .map(|p| {
+                    point[..arity].copy_from_slice(p);
+                    ctx.view.apply(&point)
+                })
+                .collect()
+        };
+        let (up, down) = (side(step[a]), side(-step[a]));
+        up.iter().zip(&down).map(|(u, d)| std::array::from_fn(|k| (u[k] - d[k]) / (2.0 * step[a]))).collect()
+    };
+    let (x, y, z) = (slope(0), slope(1), slope(2));
+    let det: Vec<f64> = (0..count)
+        .map(|k| {
+            let (a, b, c) = (x[k], y[k], z[k]);
+            let d = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+            if d.is_finite() { d } else { 0.0 }
+        })
+        .collect();
+    for t in m.indices.chunks_exact_mut(3) {
+        if t.iter().map(|&k| det[k as usize]).sum::<f64>() < 0.0 {
+            t.swap(1, 2);
+        }
+    }
 }
 
 /// 平面領域の切り出しで複製された頂点をまとめる。像の法線はこの頂点を共有して計算する。
