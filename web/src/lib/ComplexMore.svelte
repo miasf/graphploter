@@ -470,9 +470,7 @@
 
 <style>
   .complex-more {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
+    position: relative;
     z-index: 3;
     display: flex;
     flex-direction: column;

@@ -381,6 +381,23 @@ export function planeValues(
   }
 }
 
+/** 複素数の行の、枝を続けた値・枝分かれの点・逆像（core/src/views/complex_row.rs）。準備待ち・計算できない行は null */
+export function complexRowAsk(v: Pick<PickView, 'source' | 'defs' | 'params'>, args: string, onReady: () => void): unknown {
+  if (!ready(onReady)) return null
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
+    const answer = view_ask('complexrow', args, v.source, Object.keys(v.params).join(','), values)
+    try {
+      return JSON.parse(answer.head())
+    } finally {
+      answer.free()
+    }
+  } catch {
+    return null
+  }
+}
+
 /**
  * 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]（names は表示中の 3 つの座標の計算エンジンの名前。
  * 設定の軸の順）。書いた文字は LaTeX（\sqrt{3} など）でも、そのままの文字（sqrt(3)）でもよい。
