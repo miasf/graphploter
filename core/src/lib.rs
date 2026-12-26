@@ -72,6 +72,7 @@ pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
 pub mod diagram;
 pub mod mesh;
+mod missing;
 pub mod nest;
 mod declare;
 mod numbered;

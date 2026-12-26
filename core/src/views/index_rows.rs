@@ -718,7 +718,7 @@ fn first_within(x: &mut Expander, w: &Written, p: &Parsed, ends: &[(i64, Option<
 /// 値の文（数・点・行列の成分）
 fn value_text(x: &mut Expander, v: &Val) -> Option<String> {
     let Val::S(e) = v else { return None };
-    let mut one = |e: &Expr| x.number(e, "値").ok().map(super::table::number_text);
+    let mut one = |e: &Expr| if crate::missing::is(e) { Some(crate::missing::NAME.into()) } else { x.number(e, "値").ok().map(super::table::number_text) };
     match e {
         Expr::Tuple(items) => Some(format!("({})", items.iter().map(&mut one).collect::<Option<Vec<_>>>()?.join(", "))),
         Expr::Matrix { rows, cols, items } => {
@@ -874,9 +874,10 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         const MOST: usize = 2000;
         let (list, more) = first_within(&mut x, w, &p, &limits, MOST)?;
         let mut points: Vec<[f64; 3]> = Vec::new();
+        let mut lacking = 0usize;
         for k in list {
             let Some(Val::S(Expr::Tuple(items) | Expr::Matrix { items, .. })) = value(&mut x, k)? else { continue };
-            let Some(v) = items.iter().map(|e| x.number(e, "値").ok()).collect::<Option<Vec<f64>>>().filter(|v| v.len() > 1 && v.iter().all(|v| v.is_finite())) else {
+            let Some(v) = items.iter().map(|e| if crate::missing::is(e) { Some(f64::NAN) } else { x.number(e, "値").ok().filter(|v| v.is_finite()) }).collect::<Option<Vec<f64>>>().filter(|v| v.len() > 1) else {
                 points.clear();
                 break;
             };
@@ -886,13 +887,22 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 points.clear();
                 break;
             }
-            points.push(if r.space.dims > 3 { r.place(&v) } else { [v[0], v[1], v.get(2).copied().unwrap_or(0.0)] });
+            // 図の座標に使う成分が欠測なら、その点は描かない（使わない成分の欠測は、かまわない）
+            let p = if r.space.dims > 3 { r.place(&v) } else { [v[0], v[1], v.get(2).copied().filter(|_| !r.flat).unwrap_or(0.0)] };
+            if p.iter().any(|v| v.is_nan()) {
+                lacking += 1;
+                continue;
+            }
+            points.push(p);
             if job.out_of_time() {
                 s.note(format!("時間の中で描けた {} 個まで", points.len()));
                 break;
             }
         }
         say_first(&mut s, &texts, first.len(), more);
+        if lacking > 0 {
+            s.note(format!("図の座標に使う成分が欠測（NA）の {lacking} 個は、描いていません"));
+        }
         if more && !points.is_empty() {
             s.note(format!("点は、初めの {} 個を描いています", points.len()));
         }
@@ -911,10 +921,15 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 h => (lo.max(seen[0]), h.unwrap_or(i64::MAX).min(seen[1].max(lo.saturating_add(20)))),
             };
             let mut points: Vec<[f64; 3]> = Vec::new();
+            let mut lacking = Vec::new();
             for k in a..=b {
                 let mut at = fixed.clone();
                 at[i] = k;
                 let Some(Val::S(e)) = value(&mut x, at)? else { continue };
+                if crate::missing::is(&e) {
+                    lacking.push(k);
+                    continue;
+                }
                 let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
                 if v.is_finite() {
                     points.push([k as f64, v, 0.0]);
@@ -925,6 +940,10 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 }
             }
             say_first(&mut s, &texts, first.len(), hi.is_none_or(|h| h.saturating_sub(lo) + 1 > first.len() as i64));
+            if !lacking.is_empty() {
+                let first: Vec<String> = lacking.iter().take(6).map(i64::to_string).collect();
+                s.note(format!("{} = {}{} の値は欠測（NA）なので、点を描いていません", crate::expand::pretty_name(&w.letters[i]), first.join(", "), if lacking.len() > 6 { format!(", …（{} 個）", lacking.len()) } else { String::new() }));
+            }
             s.point(Layer::new(Role::Main, &points).named(&shown(w, &w.letters)));
         }
         [i, j] => {
@@ -932,14 +951,21 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
             let (c0, c1, more) = shown_range(limits[j], 10, 100);
             let (rows, cols) = ((r1 - r0 + 1) as usize, (c1 - c0 + 1) as usize);
             let mut values = vec![f64::NAN; rows * cols];
+            // 欠測の升（範囲の外の空欄と区別する）
+            let mut lacking = vec![false; rows * cols];
             'all: for a in 0..rows {
                 for b in 0..cols {
                     let mut at = fixed.clone();
                     (at[i], at[j]) = (r0 + a as i64, c0 + b as i64);
                     let Some(Val::S(e)) = value(&mut x, at)? else { continue };
-                    let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
                     // 升は、下の行から並べる
-                    values[(rows - 1 - a) * cols + b] = v;
+                    let cell = (rows - 1 - a) * cols + b;
+                    if crate::missing::is(&e) {
+                        lacking[cell] = true;
+                        continue;
+                    }
+                    let Ok(v) = x.number(&e, "値") else { return Ok(Shaped::Scene(s)) };
+                    values[cell] = v;
                     if job.out_of_time() {
                         s.note(format!("時間の中で計算できた {} = {} の途中まで", w.letters[i], r0 + a as i64));
                         break 'all;
@@ -947,10 +973,16 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 }
             }
             let paint = Paint::new(values.iter().copied(), Color::Auto);
+            let texts = if lacking.contains(&true) {
+                s.note("NA は欠測（値が無い）、空欄は番号の範囲の外");
+                values.iter().zip(&lacking).map(|(v, na)| if *na { crate::missing::NAME.into() } else if v.is_nan() { String::new() } else { table::number_text(*v) }).collect()
+            } else {
+                Vec::new()
+            };
             let (shift, many) = beside(&mut x, w);
             let place = Place::matrix([r0, c0], rows, cols);
             let left = c0 as f64 + shift;
-            s.cells = Some(table::board(&values, &Place { corner: [left, place.corner[1]], ..place }, &paint, Vec::new(), true));
+            s.cells = Some(table::board(&values, &Place { corner: [left, place.corner[1]], ..place }, &paint, texts, true));
             super::grid::heads(&mut s, rows, r0, |k| [left - 1.0, -(r0 as f64 + k)]);
             super::grid::heads(&mut s, cols, c0, |k| [left + k, -(r0 as f64 - 1.0)]);
             if many {

@@ -3442,6 +3442,11 @@ class Converter {
           this.indicatorName()
           return
         }
+        // 欠測 \mathrm{NA}・\text{NA}（NA と続けて打った文字は N·A のまま。計算エンジンの missing.rs）
+        if (s === 'NA' && name !== 'mathbf' && name !== 'mathit') {
+          this.out += ' {NA} '
+          return
+        }
         // 角の単位 \mathrm{rad}・\text{rad} は 1（\frac{\pi}{2}\,\mathrm{rad} = π/2。文書 21 の RD5）
         if (s === 'rad' && name !== 'mathbf') {
           this.out += this.afterValue() ? ' ' : ' 1 '

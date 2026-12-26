@@ -3918,7 +3918,11 @@ impl<'a> Expander<'a> {
         if args.len() != arity {
             return Err(format!("{name} の引数は {arity} 個です（{} 個あります）", args.len()));
         }
-        let out = apply_each(body, &args).unwrap_or_else(|| apply_body(body, &args));
+        let mut out = apply_each(body, &args).unwrap_or_else(|| apply_body(body, &args));
+        // 欠測 NA のある場合分けは、引数の値で条件が決まるなら、選ばれた場合だけにする
+        if crate::missing::inside(&out) {
+            out = crate::missing::chosen(&out, &|m| self.numeric_value(m).map(|v| v.re));
+        }
         if out.node_count() > MAX_NODES {
             return Err("式が大きくなりすぎます（関数の入れ子を減らしてください）".into());
         }
@@ -5139,7 +5143,8 @@ impl<'a> Expander<'a> {
         let mut out = Vec::new();
         // 値が点（組）の場合分けも、条件が数で決まるなら、選ばれた場合だけを使う（成分ごとに読めるように）
         let points = cases.iter().any(|c| matches!(c, Expr::Op { args, .. } if matches!(args.first(), Some(Expr::Tuple(_)))));
-        let mut choose_branch = self.term_evaluation.is_some() || points;
+        // 欠測 NA のある場合分けも、条件が数で決まるなら、選ばれた場合だけを使う
+        let mut choose_branch = self.term_evaluation.is_some() || points || cases.iter().any(crate::missing::inside);
         for (k, case) in cases.iter().enumerate() {
             let Expr::Op { args, .. } = case else { return Err("内部エラー: 場合分けの形".into()) };
             // 論理式の条件（≠・∈・∨ など。#334）は選言標準形にし、「かつ」のかたまりごとに同じ値の場合を並べる（初めに合う場合を使う）
