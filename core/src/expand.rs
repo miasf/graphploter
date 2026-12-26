@@ -7211,6 +7211,24 @@ impl<'a> Expander<'a> {
         Some((v, exprs))
     }
 
+    /// 上と下の端が同じ積分 $\int_a^af(x)\,dx$ は、中身が a で有限と言えるときだけ 0（$\int_0^0\frac{dx}x$ は None）
+    pub(crate) fn empty_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
+        if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() || has_integral(body) {
+            return None;
+        }
+        let same = isolated(|| Some((self.scalar(lo).ok()?, self.scalar(hi).ok()?)).filter(|(a, b)| a == b).map(|p| p.0))?;
+        let at = isolated(|| self.scalar(body).ok())?.substitute(&|v: &str| (v == var).then(|| same.clone()));
+        if !crate::value::surely_finite(&at, self.params) {
+            return None;
+        }
+        // 0 になって消えたスライダーも、使ったものに数える
+        let mut names = Vec::new();
+        [&same, &at].iter().for_each(|e| e.collect_vars(&mut names));
+        names.retain(|n| self.params.contains_key(n));
+        note_params(&names);
+        Some(Expr::Num(0.0))
+    }
+
     /// 式の形だけで決まる定積分の値（[`crate::exact_zero`]）。0 のときと、丸めない展開（[`expand_exactly`]）で値が式に書けるとき
     fn known_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
         // 入れ子は、中の積分を数値にしてしまうので見ない。極限を探す点ごとの積分も、式の形では決まらない
@@ -7261,6 +7279,9 @@ impl<'a> Expander<'a> {
         }
         // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・|・|・場合分け）は、割って正確に足す
         if let Some(v) = self.pieced_integral(var, lo, hi, body).and_then(|v| v.0.expr()) {
+            return Ok(v);
+        }
+        if let Some(v) = self.empty_integral(var, lo, hi, body) {
             return Ok(v);
         }
         // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）

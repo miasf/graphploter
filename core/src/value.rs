@@ -183,6 +183,24 @@ fn spread(e: &Expr, params: &Params) -> Option<DecInterval> {
     (i.lo.is_finite() && i.hi.is_finite()).then_some(i)
 }
 
+/// 値の決まる式 `e` が、丸めの幅を見込んでも、定義されていて有限と言えるか。場合分けは、選ばれる場合だけを見る
+pub(crate) fn surely_finite(e: &Expr, params: &Params) -> bool {
+    let odd = std::cell::Cell::new(false);
+    let chosen = e.rewrite(&|x| {
+        let Expr::Call(Func::Piece, args) = x else { return None };
+        let margins: Vec<f64> = args.iter().map(|a| real_of(a, params).unwrap_or(f64::NAN)).collect();
+        match crate::functions::piece_index(args.len(), |k| margins[k]) {
+            // 境のすぐそばは、どちらの場合か分からない
+            Some(k) if margins[..k].iter().all(|m| !m.is_nan() && (*m == 0.0 || m.abs() > 1e-9)) => Some(args[k].clone()),
+            _ => {
+                odd.set(true);
+                None
+            }
+        }
+    });
+    !odd.get() && real_of(&chosen, params).is_some() && spread(&chosen, params).is_some_and(|i| i.dec > crate::interval::Dec::Trv)
+}
+
 /// f64 に丸まった数か（計算して畳んだ $\binom{70}{35}$・$0.9^{20}$ や $\frac13$）。書いた数 $10^{20}$・$0.9$ は桁が短いので、ちょうどとみなす
 pub(crate) fn rounded(v: f64) -> bool {
     if !v.is_finite() || (v.fract() == 0.0 && v.abs() < 9_007_199_254_740_992.0) {
