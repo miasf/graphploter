@@ -99,8 +99,8 @@ impl Poly {
     /// 式の多項式（`letter` の文字だけ）。多項式でなければ `None`
     pub fn read(e: &Expr, letter: &dyn Fn(&str) -> bool) -> Option<Poly> {
         match e {
-            // 2⁵³ より大きい数は、丸めた後の値かもしれない
-            Expr::Num(v) if v.abs() <= 9_007_199_254_740_992.0 => Some(Poly::default().with(Vec::new(), rat_of_literal(*v)?)),
+            // 2⁵³ 以上の数は、丸めた後の値かもしれない
+            Expr::Num(v) if v.abs() < 9_007_199_254_740_992.0 => Some(Poly::default().with(Vec::new(), rat_of_literal(*v)?)),
             Expr::Var(v) if letter(v) => Some(Poly::default().with(vec![(v.clone(), 1)], Rat::ONE)),
             Expr::Neg(a) => Poly::default().plus(&Poly::read(a, letter)?, &-Rat::ONE),
             Expr::Bin(op, a, b) => {
@@ -199,9 +199,10 @@ impl Poly {
     }
 }
 
-/// 正の整数を、積がその数になる式の並びに（2⁵³ までの約数をまとめたもの）。小さい素因数だけの数（階乗など）は、どの因子も小数で正確に書ける
+/// 正の整数を、積がその数になる式の並びに（2⁵³ 未満の約数をまとめたもの）。小さい素因数だけの数（階乗など）は、どの因子も小数で正確に書ける
 fn chunks(mut n: Nat) -> Option<Vec<Expr>> {
-    const FIT: u64 = 1 << 53;
+    // 2⁵³ からの整数は、厳密の道が「丸めた数かもしれない」と読む
+    const FIT: u64 = (1 << 53) - 1;
     let (mut out, mut now) = (Vec::new(), 1u64);
     let small = |n: &Nat| u64::try_from(n).ok().filter(|v| *v <= FIT);
     let mut p = 2u64;
@@ -249,6 +250,20 @@ pub(super) fn integral(body: &Expr, var: &str, ends: [&Expr; 2], letter: &dyn Fn
     let [lo, hi] = [Poly::read(ends[0], letter)?, Poly::read(ends[1], letter)?];
     let p = inner.integral(var, &lo, &hi)?;
     p.steady().then(|| p.expr())?
+}
+
+/// 分数の式。短い小数で正確に書ける数は、その小数（$0.9^4=0.6561$）
+pub(super) fn number(q: Rat) -> Option<Expr> {
+    use dashu::base::Approximation;
+    let v = match q.to_f64() {
+        Approximation::Exact(v) | Approximation::Inexact(v, _) => v,
+    };
+    // 分母が 2 の冪（1/16）は分数で
+    let halves = *q.denominator() == Nat::ONE << q.denominator().trailing_zeros()?;
+    if !halves && v.abs() > 1e-6 && rat_of_literal(v).is_some_and(|l| l == q) {
+        return Some(Expr::Num(v));
+    }
+    Poly::constant(q).expr()
 }
 
 /// 多項式か

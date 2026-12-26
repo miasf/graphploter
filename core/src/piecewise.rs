@@ -129,7 +129,11 @@ impl Q {
     }
 
     pub fn term(self) -> crate::exact::term::Term {
-        crate::exact::term::Term::Num(crate::exact::num::Rat::from_parts(self.n.into(), self.d.unsigned_abs().into()))
+        crate::exact::term::Term::Num(self.rational())
+    }
+
+    pub fn rational(self) -> crate::exact::num::Rat {
+        crate::exact::num::Rat::from_parts(self.n.into(), self.d.unsigned_abs().into())
     }
 
     /// 値の式。分子・分母が小数で正確に書けなければ None
