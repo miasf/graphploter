@@ -126,7 +126,7 @@ fn with(defs: &str, src: &str, map: &str, dom: [f64; 6], flags: u32) -> MeshResu
     definitions(defs);
     coord_system(map, "");
     let r = plot(
-        src, &dom, 100, 60, "t", &[-1.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 3], &[0.0; 3], 0.0, 0, false, false, 1, false, flags,
+        src, &dom, 100, 60, "t", &[-1.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags,
     );
     coord_system("", "");
     definitions("");
