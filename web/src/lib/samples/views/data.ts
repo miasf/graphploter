@@ -54,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       play: 's',
       view: { dims: 3, half: 6 },
       items: [
-        { latex: 's=0.4', param: 's', options: { slider: { min: 0, max: 2, step: 0.05, complex: false, stack: false } } },
+        { latex: 's=0.4', param: 's', options: { slider: { min: 0, max: 1.2, step: 0.05, complex: false, stack: false } } },
         { latex: String.raw`P=\left[${BOARD.join(',')}\right]`, options: { color: '#2d70b3', view: { linalg: 'spread' } } },
       ],
     },

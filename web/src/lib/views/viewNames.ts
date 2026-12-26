@@ -326,7 +326,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',
     variants: [
       { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
-      { label: 'cov(P)', insert: '\\operatorname{cov}\\left(P\\right)', ja: '点の並び P の共分散行列（点の個数 n で割る）。4 成分以上の点の行は、⚙「見せ方」で広がりの向きから見られる' },
+      { label: 'cov', insert: '\\operatorname{cov}\\left(P\\right)', ja: '点の並び P の共分散行列（点の個数 n で割る）。4 成分以上の点の行は、⚙「見せ方」で広がりの向きから見られる' },
       { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],
