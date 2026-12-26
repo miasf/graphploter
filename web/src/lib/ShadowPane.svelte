@@ -108,6 +108,11 @@
   function paint(ctx: CanvasRenderingContext2D, s: Shape, alpha: number, map: string[] | null, plain: string) {
     const n = s.points.length / 3
     const flat = Array.from({ length: n }, (_, k) => place([s.points[3 * k], s.points[3 * k + 1], s.points[3 * k + 2]]))
+    if (s.dots) {
+      ctx.fillStyle = plain
+      for (const q of flat) dot(ctx, q, 4)
+      return
+    }
     const [span, lo] = map ? [Number(map[33]), Number(map[34])] : [1, 0]
     const tone = (h: number) => map![Math.round(32 * Math.min(1, Math.max(0, (h - lo) / span)))]
     if (s.curve) {

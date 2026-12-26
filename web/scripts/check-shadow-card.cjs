@@ -22,7 +22,7 @@ async function open(browser, mobile) {
   page.errors = []
   page.on('pageerror', (e) => page.errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().slice(0, 300)))
-  await page.goto(base + '/')
+  await page.goto(base + '/', { timeout: 120000 })
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
   await page.waitForTimeout(800)
   return page
@@ -180,9 +180,10 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     if (shots) await page.screenshot({ path: `${shots}/shadow-turn.png` })
     check('回す: 再生の間も位置は同じ', [await inCard(page), (await places(page)).map((v) => v[0])], [card, at.map((v) => v[0])])
     await press(page, '.shadow-card .play', '', 1500)
+    // 図の下の角は 3 桁に丸めてある
     const [a, b] = await angles(page)
-    check('回す: 再生で進み、比のとおり', [!near(a, 30, 5), near(b + 60, -2 * (a - 30), 0.3)], [true, true])
-    if (!near(b + 60, -2 * (a - 30), 0.3)) console.log('   ', a, b)
+    check('回す: 再生で進み、比のとおり', [!near(a, 30, 5), near(b + 60, -2 * (a - 30), 1.6)], [true, true])
+    if (!near(b + 60, -2 * (a - 30), 1.6)) console.log('   ', a, b)
     await page.waitForTimeout(1500)
     check('回す: 止まっている', await angles(page), [a, b])
     await page.waitForTimeout(1500)

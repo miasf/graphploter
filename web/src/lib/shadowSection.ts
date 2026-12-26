@@ -4,6 +4,7 @@
 // 切る向き n を変えると、h は n の向きの座標 n·p になる（計算エンジンから見ると、回転が増えただけ）。
 // 点の座標で決まる図形（媒介変数）の断面は、影のメッシュの隠れた座標の値から切り出す。等式・不等式の断面は、計算エンジンに頼む
 
+import { sampling } from './hiddenSets.ts'
 import { givensAngles, rotationMatrix } from './flatTilt.ts'
 import { coordName, prettyName } from './params.ts'
 import { PLOT_NO_REFINE, type MeshData, type PlotRequest } from './types.ts'
@@ -35,12 +36,15 @@ export function coordStates(v: {
   placed: boolean
   /** 影の色にした座標の名前 */
   color?: string
+  /** 札の影でつぶしている座標（5 次元以上の等式・不等式。無ければ本体の図のまま） */
+  squashed?: readonly number[]
 }): CoordState[] {
   return Array.from({ length: v.dims }, (_, k): CoordState => {
     const name = prettyName(coordName(k))
     const at = v.axes.indexOf(k)
     if (at >= 0) return { name, state: 'axis', text: ['横', '奥', '縦'][at] }
     if (v.placed && v.color === name) return { name, state: 'color', text: '色' }
+    if (v.squashed && !v.placed) return v.squashed.includes(k) ? { name, state: 'shadow', text: 'つぶす' } : { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
     if (v.placed || v.ranged.includes(k)) return { name, state: 'shadow', text: '影' }
     return { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
   })
@@ -124,10 +128,16 @@ export interface Shape {
   /** 頂点ごとの、隠れた座標の値（影の色を頼んだ図形だけ） */
   hidden: Float32Array | null
   range: [number, number] | null
+  /** 線でつながない点（有限集合） */
+  dots?: true
+  /** 頂点ごとの全部の座標（dims 個ずつ。5 次元以上の、点の座標で決まる図形） */
+  full?: { at: Float32Array; dims: number }
 }
 
 /** 計算エンジンの返事のメッシュ → 小さな図の形。1 次式・基準点は掛けておく */
 export function shapeOf(mesh: MeshData): Shape {
+  const spots = mesh.positions.length === 0 ? mesh.scene?.points.find((p) => p.n > 0) : undefined
+  if (spots) return { points: Float32Array.from(mesh.scene!.data.slice(spots.at, spots.at + spots.n)), triangles: new Uint32Array(), curve: true, hidden: null, range: null, dots: true }
   const n = mesh.positions.length / 3
   const points = new Float32Array(mesh.positions)
   const [t, o] = [mesh.transform, mesh.origin]
@@ -184,6 +194,8 @@ export interface Hit {
   point: P3
   depth: number
   hidden: number | null
+  /** 全部の座標 */
+  full?: number[]
 }
 
 /** 画面の点 (u, v) を通る視線が図形と交わる所。手前から。project は点 → [横, 縦, 奥行き（大きいほど手前）] */
@@ -194,9 +206,13 @@ export function raysHit(s: Shape, project: (p: P3) => readonly [number, number, 
   const add = (ks: number[], ts: number[]) => {
     const sum = (f: (k: number) => number) => ks.reduce((r, k, i) => r + ts[i] * f(k), 0)
     const point = [0, 1, 2].map((d) => sum((k) => s.points[3 * k + d])) as unknown as P3
-    if (point.every(Number.isFinite)) out.push({ point, depth: sum((k) => flat[k][2]), hidden: s.hidden ? sum((k) => s.hidden![k]) : null })
+    if (point.every(Number.isFinite)) out.push({ point, depth: sum((k) => flat[k][2]), hidden: s.hidden ? sum((k) => s.hidden![k]) : null, ...(s.full ? { full: Array.from({ length: s.full.dims }, (_, d) => sum((k) => s.full!.at[k * s.full!.dims + d])) } : {}) })
   }
-  if (s.curve) {
+  if (s.dots) {
+    const d = flat.map((p) => Math.hypot(p[0] - u, p[1] - v))
+    const k = d.indexOf(Math.min(...d))
+    if (d[k] < near) flat.forEach((_, m) => { if (d[m] < d[k] + 1e-6) add([m], [1]) })
+  } else if (s.curve) {
     // 線: 押した所の近くを通る区間ごとに、一番近い点
     let best: { d: number; k: number; t: number } | null = null
     for (let k = 0; k <= n - 1; k++) {
@@ -295,24 +311,32 @@ export function evenCuts(lo: number, hi: number, n: number): number[] {
 export const SHADOW_ID_BASE = 2 ** 30 + 2 ** 29
 
 /** 小さな図 1 枚の依頼。cut が null なら影、数なら隠れた座標 h = cut の断面（等式・不等式の行） */
-export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number }): PlotRequest {
+export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number
+  /** 影でつぶす座標と、その範囲（無ければ h だけ） */
+  squash?: readonly { k: number; range: readonly [number, number] }[]
+  /** そのほかの止める値 [座標, 値] */
+  fixed?: readonly (readonly [number, number])[]
+  resolution?: number }): PlotRequest {
   const { field: _f, strip: _s, poiOnly: _p, sliceArea: _a, flatPos: _c, home: _h, flow: _w, log: _l, aspect: _t, ...rest } = base
   const slice = [...base.space.slice]
   const ranges = base.space.ranges.map(() => null) as ([string, string] | null)[]
   if (!v.placed && v.cut !== null) slice[v.h] = v.cut
-  if (!v.placed && v.cut === null) {
-    ranges[v.h] = [String(v.range[0]), String(v.range[1])]
-    slice[v.h] = 0
+  if (!v.placed) for (const [k, c] of v.fixed ?? []) slice[k] = c
+  const squash = v.placed || v.cut !== null ? [] : (v.squash ?? [{ k: v.h, range: v.range }])
+  for (const s of squash) {
+    ranges[s.k] = [String(s.range[0]), String(s.range[1])]
+    slice[s.k] = 0
   }
+  const quality = sampling(squash.length)
   // 不等式の影は、境目（等式）の影で描く（計算エンジンの「範囲で重ねる」は等式だけ）。中身のある領域なら、外側の形は同じ
   const r = !v.placed && v.cut === null ? relationOf(base.source) : null
   return {
     ...rest,
     ...(r && r.op !== '=' ? { source: `${r.left}=${r.right}` } : {}),
-    itemId: SHADOW_ID_BASE + 16 * (base.itemId % 2 ** 24) + v.slot,
+    itemId: SHADOW_ID_BASE + 128 * (base.itemId % 2 ** 21) + v.slot,
     resolution: 48,
-    implicitResolution: 28,
-    space: { ...base.space, axes: [...v.axes], slice, ranges, samples: 24, rotation: [...v.rotation], perspective: 0 },
+    implicitResolution: v.resolution ?? quality.resolution,
+    space: { ...base.space, axes: [...v.axes], slice, ranges, samples: quality.per, rotation: [...v.rotation], perspective: 0 },
     hidden: null,
     cut: null,
     flat: false,
