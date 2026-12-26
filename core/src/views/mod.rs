@@ -101,6 +101,7 @@ pub(crate) mod approach;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
+mod vector_values;
 pub(crate) mod operators;
 pub(crate) mod onesided;
 pub(crate) mod pairwise;
@@ -376,6 +377,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
     ("probe", probe::shape),
+    // 点の内積・長さの式だけの行 p(t)·v・‖p(t)‖ は、横が t のグラフ
+    ("vector_values", vector_values::row),
     // Δ・∇・Σ だけの、文字の入った等式（文書 41 の CG4）。ほかの機能の後で
     ("discrete_late", crate::discrete::letters::late),
 ];
