@@ -284,6 +284,8 @@ export interface Change {
   sharp: boolean
   /** point: 1 点になって消える、end: つぶれて消える、join: つながり方が変わる */
   kind: 'point' | 'end' | 'join'
+  /** 全部の点が入る断面と、空の断面が入れ替わる */
+  whole?: boolean
   /** t のすぐ下・すぐ上の、つながっている部分の数（空なら 0） */
   pieces: [number, number]
   /** 変わる所の点 */
@@ -291,6 +293,8 @@ export interface Change {
 }
 /** 断面の形の目印: つながっている部分の数と、穴の数で変わる数。空なら null */
 export type Sign = { pieces: number; euler: number } | null
+/** 全部の点が入る断面（w だけの不等式など） */
+export const WHOLE: Sign = { pieces: 1, euler: -1e9 }
 export const sameSign = (a: Sign, b: Sign) => a?.pieces === b?.pieces && a?.euler === b?.euler
 
 /** 頂点を場所でまとめる（同じ所に重なった頂点を 1 つに） */
@@ -552,7 +556,7 @@ export async function findChanges(v: {
       } else {
         const dot = best ? (await sign(t))?.dot : undefined
         const point = dot ?? best?.point
-        changes.push({ t, sharp: !!best, kind: dot || (gone && best?.lone && !v.open) ? 'point' : gone ? 'end' : 'join', pieces: [a.sign?.pieces ?? 0, b.sign?.pieces ?? 0], ...(point ? { at: point } : {}) })
+        changes.push({ t, sharp: !!best, kind: dot || (gone && best?.lone && !v.open) ? 'point' : gone ? 'end' : 'join', pieces: [a.sign?.pieces ?? 0, b.sign?.pieces ?? 0], ...(point ? { at: point } : {}), ...(gone && [a, b].some((s) => sameSign(s.sign, WHOLE)) ? { whole: true } : {}) })
       }
     }
     if (depth >= 2) return true
@@ -573,6 +577,7 @@ export async function findChanges(v: {
 
 /** 変わり目の文（t を増やす向き）。open: 端を含まない不等式（ちょうどその値の断面は空） */
 export function changeText(c: Change, open = false): string {
+  if (c.whole) return `${c.sharp ? 'ここ' : 'この辺り'}で、${c.pieces[0] > 0 ? '全部の点から空' : '空から全部の点'}に変わる`
   if (c.kind === 'point') return 'ここで 1 点になる'
   if (c.kind === 'end') return !c.sharp ? 'この辺りで消える' : open ? 'つぶれて、ここでは空になる' : 'ここでつぶれて消える'
   return `つながり方が変わる${c.pieces[0] !== c.pieces[1] ? `（${c.pieces[0]} 個 → ${c.pieces[1]} 個）` : ''}`

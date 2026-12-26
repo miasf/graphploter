@@ -27,8 +27,8 @@
     /** 下に出す文（計算中・空など） */
     note?: string
     onTurn: (yaw: number, pitch: number) => void
-    /** 影の点を押した。project は点 → この図の [横, 縦, 奥行き] */
-    onPick?: (hits: Hit[], project: Project) => void
+    /** 影の点を押した。project は点 → この図の [横, 縦, 奥行き]、sight は視線の上の、その奥行きの点 */
+    onPick?: (hits: Hit[], project: Project, sight: (depth: number) => P3) => void
     /** 断面が中身のある領域か（押した所は、中身の真ん中の点。面なら一番手前の点） */
     filled?: boolean
     /** 断面の点を押した（断面に当たらなければ null） */
@@ -202,8 +202,16 @@
   let spot: [number, number] | null = null
   function press(u: number, v: number) {
     spot = [u, v]
-    if (onPick && shadow) onPick(raysHit(shadow, place, u, v, 14), place)
+    if (onPick) onPick(shadow ? raysHit(shadow, place, u, v, 14) : [], place, (depth) => onSight(u, v, depth))
     else if (onPickSection && section) onPickSection(onCut(section, u, v), place)
+  }
+  /** 画面の (u, v) を通る視線の上の、奥行き depth の点（place の逆） */
+  function onSight(u: number, v: number, depth: number): P3 {
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+    const [x, y] = [(u - width / 2) / scale, (height / 2 - v) / scale]
+    // place の [v·sin + z·cos, z·sin − v·cos] を解く
+    const d = y * Math.sin(pitch) - depth * Math.cos(pitch)
+    return [center[0] + half * (c * x + s * d), center[1] + half * (c * d - s * x), center[2] + half * (y * Math.cos(pitch) + depth * Math.sin(pitch))]
   }
   /** 断面の、押した所の点。面なら一番手前、線と点なら一番近い所 */
   function onCut(s: NonNullable<typeof section>, u: number, v: number): P3 | null {
@@ -223,7 +231,7 @@
     }
     return best
   }
-  const picks = $derived(!!(onPick && shadow) || !!onPickSection)
+  const picks = $derived(!!onPick || !!onPickSection)
   function key(e: KeyboardEvent) {
     if (picks && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()

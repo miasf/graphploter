@@ -8,9 +8,9 @@
   import { cutPair, fullPoints, pairsOf, planesOf, roundCuts, sampling, setText, solveSet, tupleText, type Batch } from './hiddenSets'
   import { coordName, niceStep, pairs, prettyName, rotDims } from './params'
   import { partnerAngle, rateKey, twinPlanes, type Plane } from './rotationPlay'
-  import { coordStates, currentNormal, cutShape, evenCuts, normalText, raysHit, shadowRequest, shapeOf, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
+  import { BLANK_TEXT, blankOf, coordStates, currentNormal, cutShape, evenCuts, normalText, raysHit, shadowRequest, shapeOf, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
   import type { Op } from './fiber'
-  import { changeText, cutText, fiberAt, fiberParts, findChanges, levelSigns, meshSign, niceBelow, onSection, spotAt, stations, STOP_SECONDS, tidyPoint, valueText, walkOn, within, type Field, type Part, type Spot, type Walk } from './shadowWalk'
+  import { changeText, cutText, fiberAt, fiberParts, findChanges, levelSigns, meshSign, niceBelow, onSection, spotAt, stations, STOP_SECONDS, tidyPoint, valueText, walkOn, WHOLE, within, type Field, type Part, type Spot, type Walk } from './shadowWalk'
   import type { Domain, PlotRequest, PlotResponse } from './types'
 
   interface Props {
@@ -146,7 +146,7 @@
   }
 
   // ---- 小さな図の形。同じ依頼は 1 度だけ ----
-  type Got = { shape: Shape | null; error?: string; /** 表示範囲の中では空だと、計算エンジンが確かめた */ empty?: boolean }
+  type Got = { shape: Shape | null; error?: string; /** 図が無いわけ（計算エンジンが確かめたとき） */ blank?: ReturnType<typeof blankOf> }
   const cache = new Map<string, Got>()
   const busy = new Set<number>()
   /** 図の番号ごとの、最後に届いたもの */
@@ -180,14 +180,14 @@
       if (cache.size > 200) cache.clear()
       const mesh = res.ok ? res.mesh : null
       const made = mesh ? shapeOf(mesh) : null
-      let empty = res.ok && res.kind.includes('表示範囲の中では空')
-      const strict = made?.points.length === 0 && !empty ? /^[^<>=≤≥]*[<>](?=[^<>=≤≥]*$)/.exec(next.req.source) : null
+      let blank = res.ok ? blankOf(res.kind) : null
+      const strict = made?.points.length === 0 && !blank ? /^[^<>=≤≥]*[<>](?=[^<>=≤≥]*$)/.exec(next.req.source) : null
       if (strict) {
         // < で見つからないとき、≤ の断面が 1 点だけなら、< の断面は空（続いた式なら、負の点のまわりも負なので）
         const closed = await ask({ ...next.req, source: `${strict[0]}=${next.req.source.slice(strict[0].length)}` })
-        empty = closed.ok && closed.kind.includes('この断面は 1 点')
+        if (closed.ok && closed.kind.includes('この断面は 1 点')) blank = 'empty'
       }
-      const got = made ? { shape: made.points.length > 0 ? made : null, empty } : { shape: null, error: res.ok ? '' : res.error }
+      const got = made ? { shape: made.points.length > 0 ? made : null, blank } : { shape: null, error: res.ok ? '' : res.error }
       cache.set(next.key, got)
       latest.set(slot, got)
       arrived++
@@ -321,7 +321,7 @@
     if (!got) return { cut: lastCut.get(slot) ?? null, note: lastCut.has(slot) ? '' : '計算中' }
     const now = { shape: got.shape, segments: [], points: [] }
     lastCut.set(slot, now)
-    return { cut: now, note: got.error ? '断面を計算できません' : got.shape?.dots && got.shape.points.length === 3 ? '1 点' : got.shape ? '' : got.empty ? '空' : '見つからない' }
+    return { cut: now, note: got.error ? '断面を計算できません' : got.shape?.dots && got.shape.points.length === 3 ? '1 点' : got.shape ? '' : got.blank ? BLANK_TEXT[got.blank] : '見つからない' }
   }
   /** 媒介変数 3 つ以上の図形は、影のメッシュが 2 次元の面の集まりなので、断面は中身の枠になる */
   const solid = $derived(placed && !!shadow?.shape && !shadow.shape.curve && params > 2)
@@ -343,6 +343,8 @@
     /** 今の断面の値がこの中なら、点は断面の上（点の座標で決まる図形は、メッシュからのおよその値） */
     on: (now: number) => boolean
     note: string
+    /** 値か、決められない所があったか（等式・不等式） */
+    some?: boolean
     /** 隠れた座標が 2 つ以上のときの文 */
     head?: string
     tail?: string
@@ -385,16 +387,42 @@
     }
     return r.plane(at([0, 0, 0, 0]), at([1, 0, 0, 0]), at([0, 1, 0, 0]), [[0, 0]]) ? f : null
   }
-  function pick(hits: Hit[], project?: (p: P3) => readonly [number, number, number]) {
+  /** 影の図が無いわけ。見えている座標で値の変わらない式（w² = 1 など）なら、1 点の上に値があれば、調べた点は全部入る */
+  const shadowBlank = $derived.by(() => {
+    if (!shadow || shadow.shape || shadow.blank || placed || squash.length > 1 || !relation?.ready) return shadow?.blank ?? null
+    const f = fieldOn(squash[0])
+    if (!f) return null
+    const { center: c, half } = box
+    const rows = [[0, 0, 0], [0.9, -0.35, 0.62], [-0.71, 0.83, -0.27], [0.13, 0.48, -0.94]].map((p) => f([...p.map((v, d) => c[d] + half * v), 0], [0, 0, 0, 1], [0, 0, 0, 0], [-0.83, -0.4, 0, 0.21, 0.67].map((t) => [t * range[1], 0])))
+    if (!rows.every((r) => r.every((y, k) => y === rows[0][k]))) return null
+    const { points, spans, none } = fiberAt(f, c, relation.op, range[0], range[1])
+    return points.length + spans.length > 0 ? 'likely' : none === 'nowhere' ? 'empty' : null
+  })
+  function pick(hits: Hit[], project: (p: P3) => readonly [number, number, number], sight: (depth: number) => P3) {
     halt()
     asked = 'point'
     waiting = null
-    if (hits.length === 0) return (picked = { ...empty, point: null, key: pickKey, note: 'ここには重なっていない' })
+    if (hits.length === 0) {
+      // 図が無くても、影が全体に広がっていることがある（w だけの式・中身が外へ続く不等式）ので、視線の上の 1 点で式に聞く
+      if (!placed && relation && shadow) pickFormula(sight(0), null, () => pick(hits, project, sight))
+      if (placed || !relation || !shadow || !(picked?.some || picked?.note)) picked = { ...empty, point: null, key: pickKey, note: 'ここには重なっていない' }
+      return
+    }
     // 中身のある影は、視線が通る所の真ん中の点。面・線の影は、一番手前の点
-    const deep = !placed && hits.length > 1
-    const point = deep ? (hits[0].point.map((v, d) => (v + hits[1].point[d]) / 2) as unknown as P3) : hits[0].point
+    // 三角形の辺の上を通ると、同じ所が 2 度入る
+    const layers = hits.filter((t, k) => k === 0 || hits[k - 1].depth - t.depth > 1e-6)
+    const deep = !placed && layers.length > 1
+    const point = deep ? (layers[0].point.map((v, d) => (v + layers[1].point[d]) / 2) as unknown as P3) : hits[0].point
     if (placed) return pickPlaced(hits, point)
-    pickFormula(point, null, () => pick(hits, project))
+    const again = () => pick(hits, project, sight)
+    if (layers.length === 1 && relation && relation.op !== '=') {
+      // 外へ続く領域の境目を 1 度だけ通る視線: 中身は境目のどちらかの側
+      for (const side of [0.5, -0.5]) {
+        pickFormula(sight(layers[0].depth + side), null, again)
+        if (picked?.some || picked?.note) return
+      }
+    }
+    pickFormula(point, null, again)
   }
   /** 断面の点を押した: 影の中の同じ点に印を付け、その上の値の全部を出す */
   function pickSection(point: P3 | null, project: (p: P3) => readonly [number, number, number]) {
@@ -444,7 +472,7 @@
   function told(s: Spot, k: number, unit: number): Omit<Picked, 'key'> {
     const [lo, hi] = range
     const some = s.fiber.points[0]?.t ?? s.fiber.spans[0]?.from.t
-    return { ...empty, point: s.point, axis: k, parts: fiberParts(s, relation!.op, k === h ? left : nameOf(k), unit, lo, hi), on: (now) => within(s.fiber, now / unit, hi - lo), spot: some === undefined ? undefined : spotOf(s.point, [some]) }
+    return { ...empty, point: s.point, axis: k, some: s.fiber.none === null, parts: fiberParts(s, relation!.op, k === h ? left : nameOf(k), unit, lo, hi), on: (now) => within(s.fiber, now / unit, hi - lo), spot: some === undefined ? undefined : spotOf(s.point, [some]) }
   }
   /** 見えている点と、つぶした座標の値 → 全部の座標（回した後） */
   function spotOf(point: P3, v: readonly number[]) {
@@ -481,7 +509,7 @@
       if (set.kind === 'none') set.kind = 'point'
     }
     const text = setText(set, squash.map((k) => (k === h ? left : nameOf(k))))
-    picked = { ...empty, point, key: pickKey, head: text.head, tail: text.tail, example: set.example ?? undefined, spot: set.example ? spotOf(point, set.example) : undefined }
+    picked = { ...empty, point, key: pickKey, some: set.kind !== 'none', head: text.head, tail: text.tail, example: set.example ?? undefined, spot: set.example ? spotOf(point, set.example) : undefined }
   }
   /** 隠れた座標を 2 つ以上つぶした影の点: ほかの座標を今の値にしたときの、切る値の座標の値（組で決まるので、座標ごとの範囲を掛け合わせない） */
   const beside = $derived.by(() => {
@@ -692,7 +720,7 @@
       if (gone() || !res.ok) return null
       const made = shapeOf(res.mesh)
       const p = made.points
-      return { sign: meshSign(made, box.half), middle: p.length > 0 ? middle(p) : undefined, dot: made.dots && p.length === 3 ? ([p[0], p[1], p[2]] as const) : undefined }
+      return { sign: p.length === 0 && ['whole', 'likely'].includes(blankOf(res.kind) ?? '') ? WHOLE : meshSign(made, box.half), middle: p.length > 0 ? middle(p) : undefined, dot: made.dots && p.length === 3 ? ([p[0], p[1], p[2]] as const) : undefined }
     }
     const dense = placed ? null : sliding === h ? reach : reachOf(sliding, [sliding])
     const found = solid || (placed && !signs) ? null : await findChanges({ lo, hi, dense: dense ?? [lo, hi], sign: one, field: placed ? null : fieldOn(sliding), open: relation?.op === '<', center: [(near.xmin + near.xmax) / 2, (near.ymin + near.ymax) / 2, (near.zmin + near.zmax) / 2], half: (near.xmax - near.xmin) / 2, rest, onProgress: (done, all) => (scan = { done, all }) })
@@ -858,7 +886,7 @@
   {:else}
     <div class="panes">
       <div>
-        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.error ? '影を計算できません' : shadow.shape ? '' : '見つからない'} onTurn={turn} onPick={pick} />
+        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '影を計算できません' : '見つからない'} onTurn={turn} onPick={pick} />
         <p class="title" class:two={high}>影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
       </div>
       <div>

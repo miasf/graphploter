@@ -1,7 +1,7 @@
 // 影と断面の並べ見（shadowSection.ts）のテスト。実行: npm test -- shadowSection
 import { rotationMatrix } from './flatTilt.ts'
 import type { MeshData } from './types.ts'
-import { coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, raysHit, relationOf, turnTo, unturn, valuesOver, shapeOf, type Shape } from './shadowSection.ts'
+import { blankOf, coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, raysHit, relationOf, turnTo, unturn, valuesOver, shapeOf, type Shape } from './shadowSection.ts'
 
 let failures = 0
 const round = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : Array.isArray(v) ? v.map(round) : v)
@@ -19,6 +19,7 @@ check('影の一覧（1 つ目は色）', list({ ...base, placed: true, color: '
 check('範囲で重ねた座標は影', list({ ...base, placed: false, ranged: [3], axes: [0, 4, 2] }), ['x 横', 'y = 0', 'z 縦', 'w 影', 'w₂ 奥'])
 
 check('等式', relationOf('x^2+y^2=4'), { left: 'x^2+y^2', right: '4', op: '=' })
+check('図の無いわけ', ['不等式の領域（この断面は空です）', '不等式の領域（この断面は、表示範囲の中では空です）', '不等式の領域（この断面は、全部の点が入ります。塗っていません）', '不等式の領域（表示範囲では、調べた点が全部入ります。境の面が見つからないので、塗っていません）', '陰関数（この断面の点は見つかりません。空とは言い切れません）', '陰関数'].map(blankOf), ['empty', 'empty', 'whole', 'likely', null, null])
 check('不等式。端を含むかも残す', ['x+w<=1', 'x+w≤1', 'x+w<1', 'max(x,w)≥1', 'max(x,w)>=1', 'max(x,w)>1'].map((s) => relationOf(s)?.op), ['≤', '≤', '<', '≥', '≥', '>'])
 check('1 本でないものは読まない', [relationOf('0<x<1'), relationOf('x=1,y=2'), relationOf('(x,y,z,w)')], [null, null, null])
 
