@@ -141,6 +141,7 @@ pub mod preimage;
 pub mod multiradial;
 mod sampled;
 mod section_point;
+mod shadow;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 pub(crate) mod space;
 mod sweep;
@@ -2180,7 +2181,7 @@ const FLAG_THOROUGH: u32 = 2;
 const FLAG_EDGES: u32 = 4;
 /// [`plot`] の `flags` のビット 15: 媒介変数が 4 つの図形を、像の外側の境界だけで描く（文書 16 の AC1。辺だけ（ビット 2）が優先）
 const FLAG_OUTLINE: u32 = 1 << 15;
-/// [`plot`] の `flags` のビット 16: 次元 4・媒介変数 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く
+/// [`plot`] の `flags` のビット 16: 次元 4・媒介変数 3 つか 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く
 /// （文書 16 の AC4。ビット 15 と両方なら断面。次元が 4 でなければ外側の境界）
 const FLAG_SECTION: u32 = 1 << 16;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
@@ -9618,7 +9619,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = format!("{} · 辺 {} 本", b.kind, vars.len() << (vars.len() - 1));
             b.shape = Some(mesh::parametric_edges_nd(sets, &r, 400, ctx.size * 2e-4));
         }
-        // 媒介変数 3 つの立体の外側の境界（文書 16 の AC6。断面は作らないので、断面のビットでも外側の境界）
+        // 媒介変数 3 つの立体の外側の境界（文書 16 の AC6）と、次元 4 の断面（面）
         P::Volume { sets, vars } if ctx.outline || ctx.section => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Volume { sets, vars } => {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
@@ -9882,12 +9883,12 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
 
 /// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）・断面（AC4）と、3 つの立体の外側の境界（AC6）: 標本を作り、
 /// 説明に「· 外側の境界」「· w の断面」を足す。境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る。
-/// 断面は次元 4・媒介変数 4 つのときだけ（隠れた座標が 1 つ。2.2）。ほかは外側の境界で描く
+/// 断面は次元 4 のときだけ（隠れた座標が 1 つ。2.2。媒介変数 4 つなら立体、3 つなら面）。ほかは外側の境界で描く
 fn apparent_shape(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut String) -> mesh::NdShape {
     let ranges: Vec<(f64, f64)> = vars.iter().map(|v| (ctx.range)(v)).collect();
     let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution, vars.len()));
     let mode = match ctx.space.hidden_row() {
-        Some((h, row)) if ctx.section && vars.len() == 4 => {
+        Some((h, row)) if ctx.section => {
             apparent::Mode::Section { row, value: ctx.space.slice.get(h).copied().unwrap_or(0.0), name: equation::coord_name(h) }
         }
         _ => apparent::Mode::Outline,

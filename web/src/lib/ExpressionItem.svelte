@@ -1137,15 +1137,15 @@
   const sectionName = $derived(sectionCoord === null ? 'w' : prettyName(coordName(sectionCoord)))
   /**
    * 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけが勝つ。外側の境界は媒介変数が 3 つ（AC6）か 4 つのとき、断面は
-   * 媒介変数 4 つ・次元 4 のときだけ（式を変えて媒介変数の数が変わったら、選び方は残したまま、5 つ以上なら標本の面で描く。
-   * 断面を作れない図形（次元が 4 でない・媒介変数 3 つ）は、計算エンジンと同じく外側の境界）
+   * 次元 4 のときだけ（式を変えて媒介変数の数が変わったら、選び方は残したまま、5 つ以上なら標本の面で描く。
+   * 断面を作れない図形（次元が 4 でない）は、計算エンジンと同じく外側の境界）
    */
   const drawMode = $derived<DrawMode>(
     item.edges
       ? 'edges'
       : (item.params.length !== 3 && item.params.length !== 4) || !item.apparent
         ? 'sheets'
-        : item.apparent === 'section' && item.params.length === 4 && sectionCoord !== null
+        : item.apparent === 'section' && sectionCoord !== null
           ? 'section'
           : 'outline',
   )
@@ -1158,7 +1158,7 @@
         : drawMode === 'outline'
         ? '4 次元の図形を画面の 3 次元に写した影の、縁の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸く、止まると立ちます'
         : drawMode === 'section'
-          ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った立体を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
+          ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った${item.params.length === 3 ? '面' : '立体'}を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
           : isSheets
             ? '媒介変数を2つずつ動かした面を描きます（残りは固定）。像の中に写った面・重なった面も描きます'
             : '媒介変数の範囲の直方体の 6 つの面の像を描きます',
@@ -3567,7 +3567,7 @@
                   <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
                   <option value="edges">辺だけ</option>
                   {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
-                  {#if item.params.length === 4 && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
+                  {#if (item.params.length === 3 || item.params.length === 4) && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
                 </select>
               </div>
               <p class="hint draw-hint">{drawHint}</p>

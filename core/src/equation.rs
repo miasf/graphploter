@@ -223,7 +223,7 @@ impl Space {
     }
 
     /// 範囲で重ねる名前と範囲（表示していない座標とパラメータ）
-    fn ranged(&self) -> Vec<(String, f64, f64)> {
+    pub(crate) fn ranged(&self) -> Vec<(String, f64, f64)> {
         let mut out: Vec<(String, f64, f64)> = (0..self.dims)
             .filter(|k| !self.axes.contains(k))
             .filter_map(|k| self.ranges.get(k).copied().flatten().map(|(a, b)| (coord_name(k), a, b)))
@@ -6721,10 +6721,28 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
             rels.extend(sides.pop().map(|g| (g, if strict { Rel::Lt } else { Rel::Le }, Expr::Num(0.0))));
         }
     }
+    // 不等式を範囲で重ねる: 重ねる文字を min・max で消した影の式を、範囲も回転も無い空間で描く
+    if shape.is_none() && !space.complex_coords {
+        let sides: Vec<Expr> = rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect();
+        let listed = sides.iter().any(|e| first_list(e).is_some());
+        let rows = if listed { expand_lists(&sides)? } else { vec![sides] };
+        let shadows = rows
+            .into_iter()
+            .map(|v| {
+                let one: Vec<crate::shadow::Relation> = rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect();
+                let Some(s) = crate::shadow::of(&one, params, space)? else { return Ok(None) };
+                let one = hidden_only_relations(s.rels, params, &s.space)?;
+                Ok(Some(crate::shadow::settled(system_of(one, params, &s.space)?)))
+            })
+            .collect::<Result<Option<Vec<Plot>>, String>>()?;
+        if let Some(mut plots) = shadows {
+            return Ok(if listed { Plot::Multi(plots) } else { plots.remove(0) });
+        }
+    }
     let ranged = space.ranged();
     for (l, _, r) in &rels {
         if ranged.iter().any(|(n, _, _)| l.uses_var(n) || r.uses_var(n)) {
-            return Err("連立方程式・不等式では、範囲で重ねられません（断面にしてください）".into());
+            return Err("媒介変数表示を切り取る不等式・複素数の座標では、範囲で重ねられません（断面にしてください）".into());
         }
     }
     // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
@@ -7694,7 +7712,7 @@ fn linear(c0: f64, terms: Vec<(f64, Expr)>) -> Expr {
 
 /// 式の中の座標 p_k を、回転後の座標 q で表した p_k = c_k + Σ_j R[j][k] (q_j − c_j) に置き換える。
 /// 次元より先の座標（回転のときだけ使う w など）は、式には出てこない（その方向にはまっすぐ伸びた形とみなす）
-fn rotate_coords(e: &Expr, m: &[Vec<f64>], space: &Space) -> Expr {
+pub(crate) fn rotate_coords(e: &Expr, m: &[Vec<f64>], space: &Space) -> Expr {
     let n = space.dims;
     let rn = rot_dims(n);
     let c: Vec<f64> = (0..rn).map(|j| space.center.get(j).copied().unwrap_or(0.0)).collect();

@@ -688,7 +688,7 @@ impl<'a> World<'a> {
             if params.contains_key(&name) || templates.contains_key(&name) {
                 continue;
             }
-            let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            let Some(body) = Scan::new(&scan.from(from)).map(|b| b.with_letters(&ps)) else { continue };
             // 座標・媒介変数と同じ字の w(u,v)=u_1v_2-u_2v_1 も、点の成分を使う行なら（数の関数 w(x)=x² は今までの道）
             if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some())) {
                 continue;

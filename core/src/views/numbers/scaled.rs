@@ -258,6 +258,21 @@ fn solve(row: &Row, s: &Sum) -> Result<Solved, String> {
     Ok(Solved { gens, at, set, plane: size == 2 || complex, complex, rough })
 }
 
+/// 複素平面の格子 $\mathbb Z[i]$・$\mathbb Z+\omega\mathbb Z+c$ の基底 2 本とずれの、(実部, 虚部) の式の文。平面の格子でなければ None
+pub(crate) fn plane_lattice(text: &str, params: &crate::eval::Params) -> Option<[[String; 2]; 3]> {
+    let (space, settings) = (crate::equation::Space::standard(), Settings::default());
+    let row = blank(params, &space, &settings);
+    let s = parse(text).filter(|s| s.constant(params))?;
+    let v = solve(&row, &s).ok().filter(|v| v.complex && v.set == "ℤ")?;
+    let gens: Vec<Point> = v.gens.into_iter().filter(|g| !(vanishes(&g[0]) && vanishes(&g[1]))).collect();
+    if gens.is_empty() {
+        return None;
+    }
+    let Plane::Lattice(a, b) = dense::plane(&gens).ok()? else { return None };
+    let shown = |p: &Point| [0, 1].map(|k| if vanishes(&p[k]) { "0".to_string() } else { crate::exact::latex::to_engine(&p[k]) });
+    Some([shown(&a), shown(&b), shown(&v.at)])
+}
+
 /// 数直線の上の形
 fn on_line(v: &Solved) -> Line {
     let list: Vec<Term> = v.gens.iter().map(|g| g[0].clone()).collect();
