@@ -648,6 +648,8 @@ export interface PlotItem extends PlotStyle {
   complexZFrom?: ComplexMode
   /** 行の「ℂ」（complexRow.ts）: 見方（色・高さ・写像・断面）・押した点・元の見た目。⚙ だけで複素数として読んだ古い行には無い。保存する */
   complexRow?: import('./complexRow').ComplexRow
+  /** 多変数関数の定義の行の見方（multiRow.ts: 等値面・霧・曲面・交線・成分）。保存する */
+  multiRow?: import('./multiRow').MultiRow
   /** この式だけの断面の値（座標の名前 → 値）。無い座標は次元の設定の断面の値を使う */
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */

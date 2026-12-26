@@ -150,6 +150,7 @@
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
   } from './lib/complexRow'
+  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, samplePoints, savedMultiRow, type MultiChoice, type MultiSource } from './lib/multiRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
@@ -473,7 +474,7 @@
   function scheduleExact(item: PlotItem, source: string, isDefinition: boolean) {
     clearTimeout(exactTimers.get(item.id))
     // 複素数の図の行（complexRow.ts）は、f(x + iy) の式の形を出さない（値は押した点で出す）
-    if (!exactValues || isDefinition || (item.complexZ && item.complexRow)) {
+    if (!exactValues || isDefinition || (item.complexZ && item.complexRow) || multiShown(item)) {
       item.exact = undefined
       item.exactKey = undefined
       return
@@ -1847,6 +1848,8 @@
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
       complexRow: it.complexRow,
+      // 自動で決めた等値面の値も書く（表示範囲を変えてから保存しても、同じ面が開く）
+      multiRow: it.multiRow && { ...it.multiRow, c: multiLevelCache.get(it.id)?.levels.map((l, k) => it.multiRow!.c[k] ?? l.c) ?? it.multiRow.c },
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -2127,6 +2130,7 @@
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
       complexRow: savedComplexRow(si.complexRow),
+      multiRow: savedMultiRow(si.multiRow),
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -3619,7 +3623,8 @@
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
   function currentDefinitions(except: PlotItem, own = true): string {
     // 複素数の図で描く定義の行 f(z) = … は z = f(x + iy) を頼むので、自分の定義も要る
-    const self = own && except.complexZ && complexSourceOf(except.latex)?.name !== undefined
+    // 多変数関数の定義の行（multiRow.ts）も、f(x, y, z) = c などを頼むので同じ
+    const self = own && ((except.complexZ && complexSourceOf(except.latex)?.name !== undefined) || multiShown(except) !== null)
     const ranged = readsRanges(except.latex)
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
@@ -4682,6 +4687,8 @@
     // 複素数の行（行の「ℂ」・⚙「z を複素数として読む」）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
     const complexSrc = item.complexZ && !asBoolean && !rangeRow ? complexSourceOf(initialLatex) : null
     const squeezed = !!complexSrc && !flat && squeezedHeight(item)
+    // 多変数関数の定義の行の見方（multiRow.ts）: f(x, y, z) = c などの行にして渡す
+    const multiSrc = asBoolean || complexSrc ? null : multiShown(item)
     if (rangeRow) syncRangeRow(item, rangeRow)
     try {
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
@@ -4693,6 +4700,7 @@
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
       if (squeezed) source = compressedText(source)
+      if (multiSrc) source = multiPlot(multiSrc, item.multiRow, (k) => multiLevels(item, multiSrc)[k]?.c ?? 1) ?? source
       // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）は、上の行の U と等しいかを答える
       const shadowed = shadowedDefs[item.id]
       const restated = shadowed && !valueTables.has(item.id) ? restatedDefinition(source, shadowed.name, item.view?.line === true) : null
@@ -5008,6 +5016,7 @@
       if (pendingParamName(item) !== undefined) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
       if (complexSrc?.name) noteDefinition(item, complexSrc.name, complexSrc.map)
+      else if (multiSrc) noteDefinition(item, multiSrc.name, multiSrc.def)
       else noteDefinition(item, functionDefinitionName(source) ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
       dropPartner(item)
       return
@@ -5063,6 +5072,7 @@
     }
     // 定義の行 f(z) = … を複素数の図で描いても、ほかの行から見れば f の定義のまま
     if (complexSrc?.name) noteDefinition(item, complexSrc.name, complexSrc.map)
+    else if (multiSrc) noteDefinition(item, multiSrc.name, multiSrc.def)
     else noteDefinition(item, res.defName, source)
     if (squeezed) {
       restoreMagnitudes(res.mesh.complexValues)
@@ -6395,7 +6405,11 @@
       const opened = item.definition
       if (!(opened && 'after' in opened && engineTextOf(latex, item.view) === engineTextOf(opened.after, item.view))) item.definition = undefined
     }
+    const wasMulti = multiSourceOf(item.latex) !== null
     item.latex = latex
+    // 多変数関数の定義を打った: 図の無い型なら、初めの見方を付ける（前に保存した行・外した行はそのまま）
+    const multi = wasMulti ? null : multiSourceOf(latex)
+    if (multi && !item.multiRow && !item.param && !item.boolean) item.multiRow = newMultiRow(multi)
     if (!onlyIntegral(item)) integralAutoPending.delete(item.id)
     else if (!wasIntegral && !isAux(item) && !integralItem(item)) integralAutoPending.add(item.id)
     item.sequenceTable = undefined
@@ -7649,6 +7663,9 @@
 
   /** 範囲の欄に、行に書いた媒介変数の名前を出す（付け替えた名前だけ。AB3） */
   function rangeLabelsOf(item: PlotItem): Record<string, string> | undefined {
+    // 多変数関数の定義の行の［曲面］（multiRow.ts）
+    const multi = item.multiRow?.view === 'surface' ? multiSourceOf(item.latex) : null
+    if (multi) return { u: multi.args[0], v: multi.args[1] }
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -11557,6 +11574,69 @@
   //
   // 図は今までの複素数の色分け（complexZ・complexMode・lift）。ここは入口と、押した点・断面の線の印、札（ComplexCard）への橋渡しだけ
 
+  // ---- 多変数関数の定義の行の見方（文書 44 の CN11。lib/multiRow.ts・MultiStrip.svelte） ----
+
+  /** 見方を付けて描く定義の行なら、その読み方。同じ名前の定義が上にある行（方程式として読む）は null */
+  function multiShown(item: PlotItem): MultiSource | null {
+    if (!item.multiRow || item.multiRow.view === 'off' || item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
+    const s = multiSourceOf(item.latex)
+    return s && multiPlot(s, item.multiRow, () => 1) !== null ? s : null
+  }
+  const multiLevelCache = new Map<number, { key: string; levels: { c: number; lo: number; hi: number }[] }>()
+  let multiReady = $state(0)
+  /** 成分ごとの、等値面の初めの値とスライダーの範囲（箱の中の点の値から）。式を書き換えたときだけ決め直す（拡大・スライダーで値が跳ばない） */
+  function multiLevels(item: PlotItem, s: MultiSource): { c: number; lo: number; hi: number }[] {
+    void multiReady
+    if (s.args.length === 2) return []
+    const old = multiLevelCache.get(item.id)
+    if (old?.key === s.def) return old.levels
+    const at = s.args.slice(3).map((_, k) => item.multiRow?.at[k] ?? 1)
+    const [params, defs] = [currentParams(), `${currentDefinitions(item, false)}\n${s.def}`]
+    const box = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]] as const
+    const points = samplePoints(box)
+    const levels: { c: number; lo: number; hi: number }[] = []
+    for (let part = 0; part < s.outs; part++) {
+      const pick = s.outs === 1 ? '' : `\\cdot\\left(${Array.from({ length: s.outs }, (_, k) => (k === part ? 1 : 0)).join(',')}\\right)`
+      const values: number[] = []
+      for (const p of points) {
+        const got = evalValue(`${s.latexName}\\left(${[...p, ...at].join(',')}\\right)${pick}`, params, () => { multiReady++; schedule(item, 0) }, defs)
+        // 計算エンジンの準備待ち
+        if (got === null) return []
+        if ('value' in got) values.push(got.value)
+      }
+      levels.push(levelsFrom(values) ?? { c: 1, lo: -10, hi: 10 })
+    }
+    multiLevelCache.set(item.id, { key: s.def, levels })
+    return levels
+  }
+  function setMulti(item: PlotItem, choice: MultiChoice | null) {
+    const s = multiSourceOf(item.latex)
+    if (!s) return
+    const row = (item.multiRow ??= newMultiRow(s))
+    row.view = choice?.view ?? 'off'
+    if (choice) row.part = choice.part
+    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
+    item.view = row.view === 'slices' ? { ...rest, [TRIPLE_ON]: true } : rest
+    schedule(item, 0)
+  }
+  function multiViewOf(item: PlotItem) {
+    const s = item.param || item.boolean ? null : multiSourceOf(item.latex)
+    if (!s) return undefined
+    const change = (list: 'c' | 'at', k: number, v: number) => {
+      const row = (item.multiRow ??= newMultiRow(s))
+      while (row[list].length < k) (row[list] as (number | null)[]).push(list === 'c' ? null : 1)
+      row[list][k] = v
+      schedule(item, 0)
+    }
+    return {
+      levels: item.multiRow && item.multiRow.view !== 'off' ? multiLevels(item, s) : [],
+      range: [domain.zmin, domain.zmax] as const,
+      onChoose: (choice: MultiChoice | null) => setMulti(item, choice),
+      onLevel: (part: number, v: number) => change('c', part, v),
+      onAt: (k: number, v: number) => change('at', k, v),
+    }
+  }
+
   /** 最後に触った複素数の行 */
   let complexTouched = $state<number | null>(null)
   /** 計算エンジン（画面のスレッド）の準備ができた回数（できたら値を計算し直す） */
@@ -12750,6 +12830,7 @@
             onBoolean={(on) => setBoolean(item, on)}
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
+            multiView={multiViewOf(item)}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
             complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}

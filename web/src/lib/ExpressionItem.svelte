@@ -69,6 +69,8 @@
   import { tilingLook } from './tilingMaterial'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import ComplexStrip from './ComplexStrip.svelte'
+  import MultiStrip from './MultiStrip.svelte'
+  import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -182,6 +184,14 @@
     onComplexEval?: (on: boolean) => void
     /** z を複素数 x + iy として読むか（文書 6 の Z6） */
     onComplexZ?: (on: boolean) => void
+    /** 多変数関数の定義の行の見方（multiRow.ts） */
+    multiView?: {
+      levels: { c: number; lo: number; hi: number }[]
+      range: readonly [number, number]
+      onChoose: (choice: MultiChoice | null) => void
+      onLevel: (part: number, v: number) => void
+      onAt: (k: number, v: number) => void
+    }
     /** 行の「ℂ」（complexRow.ts） */
     onComplexRow?: (on: boolean) => void
     onComplexView?: (view: ComplexView) => void
@@ -530,6 +540,7 @@
     onBoolean,
     onComplexEval,
     onComplexZ,
+    multiView,
     onComplexRow,
     onComplexView,
     complexHint = false,
@@ -1074,6 +1085,8 @@
   const complexZApplies = $derived(!item.param && !item.boolean && !isBooleanNotation(item.latex) && complexZLatex(item.latex) !== null)
   /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
   //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
+  /** 多変数関数の定義の行（multiRow.ts）の読み方 */
+  const multiSource = $derived(draft || item.param || item.boolean ? null : multiSourceOf(item.latex))
   /** 式の下に ℂ を出す行（complexRow.ts）。押したままの行は、f(z) の形でなくなっても戻せるように出しておく */
   const complexStrip = $derived(!draft && !item.param && !item.boolean && (!!item.complexZ || (!isBooleanNotation(item.latex) && complexSourceOf(item.latex) !== null)))
   const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && hasNonReal(item.value))
@@ -1301,7 +1314,7 @@
     const el = statusEl
     void item.latex
     statusMin = 0
-    if (!el || !(item.showSettings || pairRow || complexStrip)) return
+    if (!el || !(item.showSettings || pairRow || complexStrip || multiSource)) return
     const ro = new ResizeObserver(() => {
       const h = el.getBoundingClientRect().height
       if (h > statusMin) statusMin = h
@@ -1932,6 +1945,11 @@
       {#if parts && !item.vertical && !spaceRow}
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
+    {/if}
+    {#if multiSource && multiView}
+      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} range={multiView.range} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
+        {#if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
+      </MultiStrip>
     {/if}
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
@@ -2699,8 +2717,8 @@
         {/each}
       </div>
     {/if}
-    {#if paintRange && item.visible && !complexVolume}
-      {@const r = paintRange}
+    {#if paintRange && item.visible && !complexVolume && !multiSource}{@render paintBar(paintRange)}{/if}
+    {#snippet paintBar(r: readonly [number, number])}
       <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
       <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
         <div class="color-bar" style:background={valueGradient(hidden.colormap, item.color)}></div>
@@ -2710,7 +2728,7 @@
           <span>{scaleLabel(r[1])}</span>
         </div>
       </div>
-    {/if}
+    {/snippet}
     <!-- 断面の積分のグラフ A(c)（文書 10 の SL6）: 横は断面の位置、縦は断面の上の積分。押すとその位置へ断面が動く -->
     {#if sliceGraph && onSlicePos}
       <SliceGraph {...sliceGraph} color={item.color} onPos={onSlicePos} />
@@ -2963,7 +2981,7 @@
       <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
-    <div class="status" class:two-lines={complexStrip} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
+    <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {#each missingButtons as b (b.label)}
@@ -5458,6 +5476,12 @@
     font-size: 19px;
   }
   /* ℂ を出す行: 押す前の誤りの文（2 行）と、押した後の説明（1 行）で高さを変えない */
+  /* 多変数関数の定義の行: 見方を替えても、計算の途中でも、説明は 1 行 */
+  .status.one-line .info {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .status.two-lines {
     min-height: 40px;
   }

@@ -42,6 +42,8 @@ export interface SavedItem {
   complexZ?: boolean
   /** 行の「ℂ」の見方・押した点・元の見た目（complexRow.ts。古い保存データには無い） */
   complexRow?: import('./complexRow').ComplexRow
+  /** 多変数関数の定義の行の見方（multiRow.ts。古い保存データには無い） */
+  multiRow?: import('./multiRow').MultiRow
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean
