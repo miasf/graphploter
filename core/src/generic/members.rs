@@ -33,6 +33,11 @@ fn head(s: &Scan) -> Option<(String, String, Vec<String>, usize)> {
     plain.then(|| (name, v.clone(), args, from))
 }
 
+/// 引数のどれかが、行列に決めた名前か。$m_A(B)=O$ は、最小多項式に行列 B を入れた等式で、関数の定義ではない
+fn takes_matrix(lines: &[&str], args: &[String]) -> bool {
+    args.iter().any(|a| lines.iter().any(|l| gives(l, a) && l.contains("=⟦")))
+}
+
 /// 右辺が点か（書いた組・`e_1` の和・点の式）
 fn pointed(world: Option<&mut World>, body: &Scan, args: &[String]) -> bool {
     let unit = |n: &String| n.strip_prefix('e').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
@@ -56,7 +61,7 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         let Some(body) = Scan::new(&s.from(from)) else { continue };
         // 自分を使う漸化式・同じ名前の別の定義・ほかの機能の行（連立の方程式など）は、今までの道
         let taken = !(crate::expand::definable(&name) || matches!(name.as_str(), "phi" | "theta" | "rho")) || params.contains_key(&name) || lines.iter().any(|l| left_name(l).is_some_and(|n| n == name));
-        if taken || body.uses(&name).next().is_some() || !crate::views::steps::explicit(r.trim()) {
+        if taken || takes_matrix(&lines, &args) || body.uses(&name).next().is_some() || !crate::views::steps::explicit(r.trim()) {
             continue;
         }
         let given = lines.iter().any(|l| gives(l, &v));
@@ -87,9 +92,9 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 pub(super) fn by_point(lines: &[&str], params: &Params) -> Vec<String> {
     let heads: Vec<(String, String, Scan)> = lines.iter().filter(|l| l.contains("_(") && l.contains(")(")).filter_map(|l| {
         let s = Scan::new(l)?;
-        let (name, v, _, from) = head(&s)?;
+        let (name, v, args, from) = head(&s)?;
         let body = Scan::new(&s.from(from))?;
-        (body.uses(&name).next().is_none() && !params.contains_key(&v)).then_some((name, v, body))
+        (body.uses(&name).next().is_none() && !params.contains_key(&v) && !takes_matrix(lines, &args)).then_some((name, v, body))
     }).collect();
     if heads.is_empty() {
         return Vec::new();

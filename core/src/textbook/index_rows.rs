@@ -308,6 +308,11 @@ fn raw(line: &str) -> Option<Row> {
     let right = s.from(k + 1);
     let parts = split(&right, |c| c == ',');
     let body = parts.first().filter(|b| !b.is_empty())?.to_string();
+    // 偏微分の式 `u_(t)=u_(xx),u(x,0)=t` の初めの値は、番号の範囲ではない
+    let own = |p: &&str| Scan::new(p).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if v == name) && s.tok(1) == Some(&Tok::LParen));
+    if parts[1..].iter().any(own) {
+        return None;
+    }
     let conditions = conditions(&parts[1..], &letters)?;
     let set = params.is_empty() && crate::views::families::set_text(&body);
     Some(Row { name: name.clone(), letters, params, body, conditions, set, staged: false })

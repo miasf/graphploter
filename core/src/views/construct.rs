@@ -587,9 +587,9 @@ fn holes(e: &Expr) -> Vec<usize> {
 /// 値が点の関数の、成分 1 つだけの隠れた関数（文書 29 の `points.rs`）なら、もとの名前と成分の番号
 fn part_of(name: &str) -> Option<(&str, usize)> {
     let inner = name.strip_suffix(crate::generic::MARK)?;
-    let j = inner.chars().last().and_then(|c| "abc".find(c))?;
-    let base = &inner[..inner.len() - 1];
-    base.ends_with(crate::generic::MARK).then_some((base, j + 1))
+    let base = inner.trim_end_matches(|c: char| c.is_ascii_digit());
+    let j = inner[base.len()..].parse().ok()?;
+    base.ends_with(crate::generic::MARK).then_some((base, j))
 }
 
 /// 成分ごとに開いた式の並びを、点の式 1 つに戻す（どの成分も同じ形で、番号だけが違うとき）
