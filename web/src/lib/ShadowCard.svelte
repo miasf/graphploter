@@ -919,7 +919,7 @@
   const cardW = $derived(mini ? Math.min(width - 16, 236) : Math.min(width - 16, 470))
   const inner = $derived(cardW - (mini ? 10 : 18))
   const titleH = $derived(high ? 34 : 18)
-  const room = $derived(height - 16 - 52 - 4 * (barH + 6) - 84 - titleH)
+  const room = $derived(height - 16 - 52 - 4 * (barH + 6) - 90 - titleH)
   const side = $derived(mini ? (inner - 6) / 2 : Math.max(130, Math.min((inner - 8) / 2, room)))
   /** 図の 1 画素の長さと、押した所を寄せるきりのよい刻み */
   const pixel = $derived((box.half * 1.62 * 2) / side)
@@ -940,6 +940,11 @@
     own = next
   }
 </script>
+
+<!-- ［影と断面］の「範囲」の行のぶん。見方を替えても、札の高さと位置が変わらないように -->
+{#snippet spare()}
+  <div class="bar" aria-hidden="true"></div>
+{/snippet}
 
 <svelte:window onpointerdowncapture={forget} onkeydowncapture={forget} />
 
@@ -1068,6 +1073,7 @@
         <option value={-1}>なし</option>
       </select>
     </div>
+    {@render spare()}
   {:else if !mini && view === 'table'}
     <div class="bar">
       <span class="lead">横と縦</span>
@@ -1078,9 +1084,11 @@
       {/each}
     </div>
     <div class="bar note">{unmatched ? '媒介変数 3 つ以上の図形の、断面の表はまだ出せません' : placed ? (shadow?.shape && shadow.shape.triangles.length === 0 ? '曲線と点の集合は、2 つの座標で切ると、ほとんど空です' : '面を 2 つの座標の値で切った点') : '図を押すと、その 2 つの値で本体も切ります'}</div>
+    {@render spare()}
   {:else if !mini && view === 'pairs'}
     <div class="bar note">{unmatched ? 'ほかの座標をつぶした影。この図形では、点は選べません' : placed ? '点を押すと、全部の図で同じ点が光ります' : 'ほかの座標をつぶした影。点は［影と断面］の影を押して選びます'}</div>
     <div class="bar note">{letters ? `左から ${letters.join('・')} の平面。` : ''}どの図も同じ縮尺{placed ? '' : `・標本 1 座標 ${sampling(dims - 3).per} 段`}</div>
+    {@render spare()}
   {:else if !mini}
     <div class="bar">
       {#if high && linked}
@@ -1097,7 +1105,7 @@
       </span>
       <EditableValue value={+sliderValue.toPrecision(6)} chars={6} label="断面の値" onChange={slideTo} />
     </div>
-    <div class="bar ends-bar" title={linked ? '断面の値のスライダーの両端。影の点の上の値も、この範囲で調べます' : undefined}>
+    <div class="bar" title={linked ? '断面の値のスライダーの両端。影の点の上の値も、この範囲で調べます' : undefined}>
       <span class="lead">範囲</span>
       <SliceEnds host={ends} shown={linked ? null : span} chars={cardW < 440 ? 6 : 9} />
     </div>
@@ -1154,10 +1162,6 @@
     height: var(--bar);
     margin-top: 6px;
     font-size: 13px;
-  }
-  /* スライダーの両端の数なので、スライダーのすぐ下に */
-  .bar.ends-bar {
-    margin-top: 0;
   }
   .bar.room {
     padding-right: 40px;
