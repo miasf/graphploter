@@ -11412,6 +11412,9 @@ function lineSetRow(text: string): string {
   if (!row) return text
   // 定義は、保存した行の並びの足し算と見分けられるように、括弧を 2 重にする（views/setmath/mark.rs）
   if (row.head !== '' && isIntervalSum(row.body)) return `${row.head}((${row.body}))`
+  // 指数が文字か 10 からの冪 D=[-1,1]^n は、直積に開けないので、点の集合の形で
+  const wide = row.head !== '' ? /^(\[.*[\])]|\(.*\])\s*\^\(([a-z]|\d{2,})\)$/s.exec(row.body) : null
+  if (wide && isIntervalText(wide[1].trim())) return `${row.head}⦃x∣x∈${wide[1].trim()}^(${wide[2]})⦄`
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
   if (!terms || !factors || factors.some((f) => f === '')) return text
