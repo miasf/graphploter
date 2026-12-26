@@ -87,7 +87,7 @@ const lit = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow
 const covers = (page) => page.evaluate(() => { const c = document.querySelector('.shadow-card').getBoundingClientRect(); return [...document.querySelectorAll('button')].filter((b) => !b.closest('.shadow-card, aside') && b.offsetParent).filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top }).map((b) => b.innerText || b.ariaLabel) })
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   {
     // 計算エンジンの影の大きさ（札と同じ依頼で）: 開発サーバーのモジュールを直接呼ぶ
     const page = await open(browser)

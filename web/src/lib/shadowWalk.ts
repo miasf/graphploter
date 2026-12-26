@@ -13,9 +13,9 @@ export type Field = (p: readonly number[], u: readonly number[], v: readonly num
 
 const NONE = [0, 0, 0, 0]
 const unit = (d: number, size = 1) => NONE.map((_, k) => (k === d ? size : 0))
-const with4 = (p: readonly number[], t: number) => [p[0], p[1], p[2], t]
+export const with4 = (p: readonly number[], t: number) => [p[0], p[1], p[2], t]
 /** 切る座標の向きの直線の上の値 */
-const along = (f: Field, p: readonly number[], ts: readonly number[]) => f(with4(p, 0), unit(3), NONE, ts.map((t) => [t, 0]))
+export const along = (f: Field, p: readonly number[], ts: readonly number[]) => f(with4(p, 0), unit(3), NONE, ts.map((t) => [t, 0]))
 
 // ---- 値の書き方 ----
 
@@ -75,7 +75,7 @@ const spread = (a: number, b: number, n: number) => Array.from({ length: n + 1 }
  * 点 p の上の t での、式の項の大きさ（計算の丸めは、その 2⁻⁵² 倍ほど）。
  * 式の中身は読めないので、原点から点までの間の値の大きさで見積もる（縁では、値は 0 でも途中の項は 0 でない）
  */
-function termsAt(f: Field, p: readonly number[], lo: number, hi: number): (t: number) => number {
+export function termsAt(f: Field, p: readonly number[], lo: number, hi: number): (t: number) => number {
   const n = 32
   const part = SPOTS
   const size = (ts: readonly number[]) => {
@@ -127,7 +127,7 @@ function turns(f: Field, p: readonly number[], lo: number, hi: number, n = 48): 
 }
 
 /** f の傾き [横, 奥, 縦, 切る座標] */
-function slope(f: Field, q: readonly number[], h: number): number[] {
+export function slope(f: Field, q: readonly number[], h: number): number[] {
   const at: [number, number][] = [[h, 0], [-h, 0], [0, h], [0, -h]]
   const [a, b] = [f(q, unit(0), unit(1), at), f(q, unit(2), unit(3), at)]
   return [a[0] - a[1], a[2] - a[3], b[0] - b[1], b[2] - b[3]].map((d) => d / (2 * h))
@@ -138,11 +138,13 @@ export interface Spot {
   /** 影の縁の上か（値の 2 つが 1 つに重なる所） */
   rim: boolean
   fiber: Fiber
+  /** 調べた範囲の外にも値がある（点を書くときに、範囲も書く） */
+  beyond?: boolean
 }
 /** 偶数の重なりの根（符号が変わらず、触れるだけ） */
 const touches = (s: Fiber) => s.points.some((r) => r.order % 2 === 0)
-const nicePoint = (q: readonly number[], step: number) => q.map((v) => +(Math.round(v / step) * step).toPrecision(12) || 0) as unknown as P3
-const apart = (p: readonly number[], q: readonly number[]) => Math.hypot(...p.map((v, d) => v - q[d]))
+export const nicePoint = (q: readonly number[], step: number) => q.map((v) => +(Math.round(v / step) * step).toPrecision(12) || 0) as unknown as P3
+export const apart = (p: readonly number[], q: readonly number[]) => Math.hypot(...p.map((v, d) => v - q[d]))
 
 /**
  * 押した所 p の上の値。押した所には画素の粗さがあるので、
@@ -233,7 +235,7 @@ export function within(s: Fiber, t: number, range: number): boolean {
 export type Part = string | { v: number; text: string }
 
 /** 解の全部の文。値は unit 倍して出す（斜めに切るときの、切る面の左辺の値） */
-export function fiberParts({ fiber: s, rim }: Spot, op: Op, name: string, unit: number, lo: number, hi: number): Part[] {
+export function fiberParts({ fiber: s, rim, beyond }: Spot, op: Op | 'ℤ', name: string, unit: number, lo: number, hi: number): Part[] {
   const spell = (t: number, err: number): Part => {
     const v = t * unit
     const known = exactName(v, Math.max(2 * err, 1e-15 * Math.abs(t)) * unit)
@@ -246,8 +248,10 @@ export function fiberParts({ fiber: s, rim }: Spot, op: Op, name: string, unit: 
   else if (s.none === 'range') out.push(`${scope} の中には無い`)
   else if (s.none) out.push('見つからなかった（無いとは限らない）')
   if (s.points.length > 0) {
-    out.push(`${name} =`, ...s.points.map((r) => spell(r.t, r.err)))
-    notes.push(`${s.points.length} 点${rim && s.points.length === 1 ? '・縁で重なる' : ''}`)
+    // 多ければ、両端だけ書く
+    const each = s.points.map((r) => spell(r.t, r.err))
+    out.push(`${name} =`, ...(each.length > 7 ? [...each.slice(0, 2), '…', ...each.slice(-2)] : each))
+    notes.push(`${s.points.length} 点${rim && s.points.length === 1 ? '・縁で重なる' : ''}${beyond ? `。${scope} で調べた` : ''}`)
   }
   for (const { from, to } of s.spans) {
     if (out.length > 0) out.push('、')

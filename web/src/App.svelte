@@ -12008,12 +12008,13 @@
     const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
     const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
     if (args.includes(undefined as unknown as string)) return null
-    const body = (flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+    const gap = r.op === 'ℤ' ? `(${r.left})` : flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`
+    const body = gap
       .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
       // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
       .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
     const def = letters
-      ? `${inner}(${letters.join(',')})=${flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
+      ? `${inner}(${letters.join(',')})=${gap}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
       : `${name}(${args.join(',')})=${body}`
     const params = currentParams()
     // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
@@ -12024,8 +12025,8 @@
     // 3e-8 のような指数の形は式として読めないので、小数で書く。桁は落とさない
     const num = (t: number) => (/e-/.test(String(t)) ? `(${t.toFixed(Math.min(36, 17 - Math.floor(Math.log10(Math.abs(t))))).replace(/\.?0+$/, '')})` : `(${t})`)
     return {
-      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係 */
-      op: r.op === '=' ? ('=' as const) : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
+      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係。ℤ は、左の式の値が整数 */
+      op: r.op === '=' || r.op === 'ℤ' ? r.op : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
       ready: trial !== null,
       // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
       plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {

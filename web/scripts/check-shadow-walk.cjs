@@ -1,6 +1,6 @@
 // 影と断面を行き来する（src/lib/shadowWalk.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。値は手計算と比べる。
 //
-//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|連立|保存|戻る|前の図|鍵盤|幅] [--shots 絵を置く所]
+//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|連立|整数|保存|戻る|前の図|鍵盤|幅] [--shots 絵を置く所]
 //
 //   関係: = ≤ < の球の、中心・縁・外の上の値と、w = 1・w = 2 の断面を、札の字まで。式を何倍しても、近い 2 つの値も
 //   広い: 影が全体に広がる式（w だけの式・外側・半分の空間）。図が無くても、押した所の答えは式から
@@ -8,7 +8,8 @@
 //   再生: 形の変わる値で止まる。空の所も通る
 //   つながり: つながり方が変わる式と、変わらない式
 //   斜め: 斜めの向きと、5 次元（組の値へ動く）
-//   連立: 不等式を連ねた行。どの条件にも合う値だけを答え、合わせられない行では答えない
+//   連立: 不等式を連ねた行・等式 2 本の行。どの条件にも合う値だけを答え、合わせられない行では答えない
+//   整数: 整数の条件の断面・影・点の上の値と、断面が表示範囲の外にあるとき、5 次元の小数の断面
 //   戻る: 選んだ点と「斜めに切る」の向きが、読み込み直し・行を消して戻すで戻る。前の版の保存データも開く
 //   前の図: 新しい断面が届くまでの前の図に、その図の値を書く。位置は動かない
 //   保存: 原点でない点を中心にした、順序の替えられない 2 つの回転。計算エンジンの断面と札の値が合い、読み込み直しても同じ。遅れて届いた古い断面を出さない
@@ -69,6 +70,7 @@ const over = (page) => text(page, '.shadow-card .over')
 const buttons = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card .over .value')].map((b) => b.innerText))
 const cutTitle = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card .title')][1].innerText)
 const note = (page) => page.evaluate(() => document.querySelectorAll('.shadow-card canvas')[1].getAttribute('aria-description') ?? '')
+const shadowText = (page) => page.evaluate(() => document.querySelectorAll('.shadow-card canvas')[0].getAttribute('aria-description') ?? '')
 const cutValue = (page) => page.evaluate(() => Number(document.querySelector('.shadow-card input[aria-label="断面の値"]').value))
 const press = (page, sel, k = 0) => page.evaluate(([s, k]) => document.querySelectorAll(s)[k].click(), [sel, k])
 /** 図 k（0 影・1 断面）の、幅・高さの割合の所を押す */
@@ -393,8 +395,57 @@ const parts = {
     // 等式が 2 本
     const r = await open(browser, `${sphere}=1, x+w=\\frac{1}{2}`)
     await hit(r, 1, 0.5, 0.5)
-    check('等式が 2 本: 答えない', [/調べられません|ここに断面は無い/.test(await over(r)), r.errors], [true, []])
+    check('等式が 2 本: 断面の円の中には無い', [await note(r), await over(r)], ['', 'ここに断面は無い'])
+    // 影の点の上: 等式の両方が成り立つ
+    await hit(r, 0, 0.5, 0.5)
+    const num = (v) => { const m = /^(?:約 )?(−?)([\d.]+)(?:\/(\d+))?$/.exec(v); return m ? (m[1] ? -1 : 1) * Number(m[2]) / Number(m[3] ?? 1) : NaN }
+    const both = async (page) => { const [x, y, z] = await point(page); return { x, r: x * x + y * y + z * z, w: (await buttons(page)).map(num), sum: x + y + z } }
+
+    const one = await both(r)
+    check('等式が 2 本: 影の点の上', [one.w.length, near(one.w[0], 0.5 - one.x, 0.01), near(one.r + one.w[0] ** 2, 1, 0.02), r.errors], [1, true, true, []])
     await r.context().close()
+    const s = await open(browser, 'x+y+z=w, x^2+y^2+z^2=1')
+    const place = await places(s)
+    await hit(s, 0, 0.5, 0.5)
+
+    const top = await both(s)
+    check('w が片方から決まる', [near(top.r, 1, 0.01), top.w.length, near(top.w[0], top.sum, 0.01)], [true, 1, true])
+    if (shots) await s.screenshot({ path: `${shots}/walk-two-equations.png` })
+    await press(s, '.shadow-card .over .value')
+    await still(s)
+    check('値を押すと、断面にも同じ点', [(await marks(s))[1], near(num((await cutTitle(s)).split('=')[1].trim()), top.w[0], 0.01), await places(s), s.errors], [true, true, place, []])
+    // 影の外
+    await hit(s, 0, 0.06, 0.94)
+    check('影の外', await over(s), 'ここには重なっていない')
+    await s.context().close()
+    // 消せない連立: 影は断る。重なっていないとは言わない
+    const t = await open(browser, 'x=\\sin w, y=\\cos(2w)')
+    await hit(t, 0, 0.5, 0.5)
+    check('消せない連立', [/重なっていない|空/.test(await over(t)), await shadowText(t)], [false, '影を計算できません'])
+    await t.context().close()
+  },
+  整数: async (browser) => {
+    const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=（)/g, '')
+    const list = 'w = −5 −4 … 4 5（11 点。−5 〜 5 で調べた）'
+    const p = await open(browser, 'x^2+y^2+z^2\\le1, w\\in\\mathbb{Z}')
+    const at = await places(p)
+    await hit(p, 0, 0.5, 0.5)
+    check('球と整数: 中心の上', [await tail(p), await note(p)], [list, ''])
+    for (const [w, want] of [[0.5, 'この範囲では空'], [2, ''], [2.25, 'この範囲では空'], [-5, '']]) {
+      await slide(p, w)
+      check(`球と整数: w = ${w}`, await note(p), want)
+    }
+    check('球と整数: 位置と誤り', [await places(p), p.errors], [at, []])
+    if (shots) await p.screenshot({ path: `${shots}/walk-integers.png` })
+    await p.context().close()
+    // 断面が表示範囲（x は −10 〜 10）の外にあるとき
+    const q = await open(browser, '\\max(|x-3w|,|y|,|z|)\\le1')
+    await slide(q, 4)
+    check('表示範囲の外', [await note(q), /断面 w = 4 — 表示範囲の外 図は表示範囲の外の \(12, 0, 0\) の近く/.test(await text(q, 'aside'))], ['表示範囲の外', true])
+    if (shots) await q.screenshot({ path: `${shots}/walk-outside.png` })
+    await slide(q, 3)
+    check('表示範囲の中', await note(q), '')
+    await q.context().close()
   },
   戻る: async (browser) => {
     const reload = async (page) => {
@@ -544,7 +595,7 @@ const parts = {
 }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   try {
     const names = only ? only.split('|') : Object.keys(parts)
     for (const name of names) {
