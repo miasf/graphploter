@@ -544,7 +544,7 @@ const parts = {
 }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   try {
     const names = only ? only.split('|') : Object.keys(parts)
     for (const name of names) {

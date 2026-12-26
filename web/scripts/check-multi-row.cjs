@@ -72,7 +72,7 @@ const TYPES = [
   ['4 成分の曲線', 'p\\left(s\\right)=\\left(\\cos s,\\sin s,\\cos2s,\\sin2s\\right)', '媒介変数表示の曲線', [['残りを色に', '媒介変数表示の曲線']]],
 ]
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   for (const [name, latex, first, steps] of TYPES) {
     const page = await open(browser)
     await type(page, latex)

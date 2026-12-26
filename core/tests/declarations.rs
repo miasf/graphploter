@@ -164,7 +164,7 @@ fn undeclared_w_equals_z_squared() {
 #[test]
 fn a_row_of_coordinates_only_tells_the_dimension() {
     let hint = "図形として見るには、次元を 4 にしてください";
-    for row in ["w^(2)=1", "w^(2)=z"] {
+    for row in ["w^(2)=1", "w^(2)=z", "abs(w-1/3)=0", "max(0,abs(w)-1)=0"] {
         let k = page(&[row]).dims(3).kind().unwrap();
         assert!(k.starts_with("いつでも成り立つ式ではありません（偽）。反例: ") && k.contains(hint), "{row}: {k}");
         let k = page(&[row]).kind().unwrap();

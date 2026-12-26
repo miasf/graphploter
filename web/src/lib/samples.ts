@@ -21,6 +21,7 @@ import { GROUP as DISCRETE } from './samples/discrete.ts'
 import { GROUP as GROUP_PROBABILITY } from './samples/probability.ts'
 import { GROUP as GROUP_NUMERICS } from './samples/numerics.ts'
 import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
+import { FOUR_CUT, HIDDEN_SOLUTIONS } from './samples/fourSections.ts'
 // 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
 import { GROUP as GROUP_SPECIAL } from './samples/special.ts'
 import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
@@ -173,6 +174,8 @@ export interface SampleView {
   playSlice?: number
   /** 断面のスライダーの範囲（無ければ既定の −5〜5）。▶ はこの範囲を 4 秒で動く */
   sliceRange?: [number, number]
+  /** 開いたときの、表示していない座標の値（座標の番号 → 値。無ければ 0） */
+  sliceAt?: Record<number, number>
 }
 
 // 回転の組の番号（5次元までの回転。params.ts の pairs と同じ並び）
@@ -4313,6 +4316,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   },
   // 文書 23 の ST12: 欄「結び目と絡み目」（samples/knots.ts。欄「位相幾何」の結び目・絡み目 7 個を移した）
   GROUP_KNOTS,
+  FOUR_CUT,
+  HIDDEN_SOLUTIONS,
   {
     field: '複素解析とフラクタル',
     title: '等角写像',

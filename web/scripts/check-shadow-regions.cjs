@@ -76,7 +76,7 @@ const box = (page) =>
 const shot = async (page, name) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   const open = async (size = { width: 1280, height: 860 }) => {
     const page = await (await browser.newContext({ viewport: size })).newPage()
     page.errors = []

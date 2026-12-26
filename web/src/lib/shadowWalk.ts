@@ -21,7 +21,7 @@ const along = (f: Field, p: readonly number[], ts: readonly number[]) => f(with4
 
 const SQUAREFREE = [1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23, 26, 29, 30]
 
-/** v が、誤差 eps の中でちょうどの数（整数・分母 12 までの分数・小数 2 桁まで・√ の入った分数）なら、その字と値。違えば null */
+/** v が、誤差 eps の中でちょうどの数（整数・分母 12 までの分数・小数 4 桁まで・√ の入った分数）なら、その字と値。違えば null */
 export function exactName(v: number, eps = 1e-12): { text: string; value: number } | null {
   const size = Math.abs(v)
   if (!(size < 1000)) return null
@@ -36,6 +36,12 @@ export function exactName(v: number, eps = 1e-12): { text: string; value: number
   const round = Math.round(size * 100) / 100
   const short = hit(String(round), round)
   if (short) return short
+  // 細かい小数（0.3749）は、誤差がずっと小さいときだけ
+  if (eps <= 1e-9) {
+    const fine = Math.round(size * 1e4) / 1e4
+    const got = hit(String(fine), fine)
+    if (got) return got
+  }
   if (size > 30) return null
   for (let q = 1; q <= 12; q++)
     for (const s of SQUAREFREE.slice(1)) {
@@ -53,8 +59,8 @@ export function niceBelow(v: number): number {
   return +((v >= 5 * m ? 5 : v >= 2 * m ? 2 : 1) * m).toPrecision(6)
 }
 
-const plain = (v: number) => {
-  const s = String(+v.toPrecision(3))
+const plain = (v: number, digits = 3) => {
+  const s = String(+v.toPrecision(digits))
   return (s === '-0' ? '0' : s).replace('-', '−')
 }
 /** ちょうどの数ならその字、違えば「約 0.714」 */
@@ -237,8 +243,13 @@ export function fiberParts({ fiber: s, rim }: Spot, op: Op, name: string, unit: 
   const spell = (t: number, err: number): Part => {
     const v = t * unit
     const known = exactName(v, Math.max(2 * err, 1e-15 * Math.abs(t)) * unit)
-    return { v: known?.value ?? v, text: known?.text ?? `約 ${plain(v)}` }
+    return { v: known?.value ?? v, text: known?.text ?? `約 ${plain(v, digits)}` }
   }
+  // 近い 2 つの値が同じ字にならない桁まで書く（0.37 の近くの、10⁻⁵ しか離れていない 2 点など）
+  const all = [...s.points.map((r) => r.t), ...s.spans.flatMap((v) => [v.from.t, v.to.t])].map((t) => t * unit)
+  const apart = new Set(all).size
+  let digits = 3
+  while (digits < 15 && new Set(all.map((v) => plain(v, digits))).size < apart) digits++
   const scope = `${plain(lo * unit)} 〜 ${plain(hi * unit)}`
   const out: Part[] = []
   const notes: string[] = []

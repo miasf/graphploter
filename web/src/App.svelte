@@ -10971,6 +10971,9 @@
       applyView(view, keep)
     }
     if (view || sample.slice) finishSampleSlice(sample.slice, keep === 'no')
+    // 影と断面の札を開いて見る例（options.shadow）
+    const carded = [...added.values()].find((it) => it.shadow?.open)
+    if (carded) openShadow(carded)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
     if (sample.integral !== undefined || sample.integralView) {
       const iv = sample.integralView
@@ -11156,7 +11159,7 @@
       ...space,
       dims,
       axes: [0, 1, 2],
-      slice: Array(dims).fill(0),
+      slice: Array.from({ length: dims }, (_, k) => view.sliceAt?.[k] ?? 0),
       ranges: Array(dims).fill(null),
       rotation,
       center: Array(rotDims(dims)).fill(0),

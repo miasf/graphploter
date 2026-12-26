@@ -172,7 +172,7 @@ async function race(page, values) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   const results = []
   try {
     for (const row of ROWS) {

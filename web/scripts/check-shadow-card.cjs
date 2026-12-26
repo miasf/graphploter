@@ -86,7 +86,7 @@ const twins = (page) => page.evaluate(() => [...document.querySelectorAll('.shad
 const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; return Math.abs(d) <= eps }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   {
     const page = await open(browser)
     await type(page, 'x^2+y^2+z^2+w^2=4')

@@ -74,7 +74,7 @@ const touch = async (page, k, x, y, dx = 0, dy = 0) => {
 }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   {
     const page = await open(browser)
     const at = await start(page, 'f(z)=\\frac{\\left(z-1\\right)^2\\left(z+2\\right)}{z^3+4z}')

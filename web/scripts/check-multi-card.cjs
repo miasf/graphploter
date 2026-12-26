@@ -62,7 +62,7 @@ const inCard = (page) => page.evaluate(() => [...document.querySelectorAll('.mul
 const label = (page) => page.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => e.children.length === 0 && /^[A-Za-z]\(.*\) = /.test(e.textContent) && !e.closest('.multi-card') && !e.hidden).map((e) => e.textContent)[0] ?? '')
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=40,40'] })
   {
     const page = await open(browser)
     await type(page, 'F\\left(x,y,z\\right)=\\left(xy,yz,x+2z\\right)')
