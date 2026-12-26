@@ -4808,6 +4808,15 @@ class Converter {
       } else if (depth === 0 && ['+', '-', '−', '\\pm', '\\mp', ',', '|', '\\vert', '\\mid', ';', ':', '\\colon', '\\in', '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq'].includes(t)) return false
     }
     const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
+    // 新しい行の \{(0,0,0)\} は、点 1 つの集合（点の小数部分は無い）。関数のすぐ後は引数の括弧
+    if (bracesAreSets && close >= 0 && onePoint(inner) && !/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) {
+      const saved = this.out
+      this.out = ''
+      this.seq(end)
+      this.i = close + (end === '\\right' ? 2 : 1)
+      this.out = `${saved}⦃${this.out.trim()}⦄`
+      return true
+    }
     if (close < 0 || inner.length === 0 || ['(', '\\left', '[', '\\lbrack', '\\{'].includes(inner[0])) return false
     if (/^\s*[A-Z]\s*=\s*$/.test(this.out)) return false
     // 後ろが集合の演算 {1} ∪ A・{0} ∩ B なら、1 要素の集合（数との ∪ は無い）
@@ -11328,6 +11337,21 @@ function openPowers(body: string, terms: string[]): string {
     rest = rest.slice(1)
   }
   return out
+}
+
+/** 字の並びが、丸括弧の組 1 つ (a,b)・\left(a,b\right) だけか */
+function onePoint(toks: string[]): boolean {
+  const t = toks.filter((t) => t !== '\\left' && t !== '\\right')
+  if (t[0] !== '(' || t[t.length - 1] !== ')') return false
+  let depth = 0
+  let comma = false
+  for (let k = 0; k < t.length; k++) {
+    if (['(', '[', '{', '\\{', '\\lbrack'].includes(t[k])) depth++
+    else if ([')', ']', '}', '\\}', '\\rbrack'].includes(t[k])) depth--
+    else if (t[k] === ',' && depth === 1) comma = true
+    if (depth === 0 && k + 1 < t.length) return false
+  }
+  return comma
 }
 
 /** 1 要素の波括弧だけの文（変換では小数部分 @fracpart(0)）の中身。ほかは undefined */

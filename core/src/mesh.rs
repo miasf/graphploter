@@ -8598,14 +8598,17 @@ impl Window {
 
     /// 線分と曲線の間に許すずれ。窓の中は対角線の 10⁻⁴（画面で 0.2 画素ほど）。窓から離れた所は、離れた分だけゆるくする
     /// （深く拡大したとき、映らない所まで同じ細かさにすると点の数の上限を使い切り、映る所が粗いまま残る）
-    fn allowed(&self, seen: &[[f64; 2]]) -> f64 {
+    /// 窓の中では、前からの許し `most` より粗くしない
+    fn allowed(&self, seen: &[[f64; 2]], most: f64) -> f64 {
         let (lo, hi) = ([self.lo[0], self.lo[1] * self.up], [self.hi[0], self.hi[1] * self.up]);
         let mut gap = [0.0f64; 2];
         for c in 0..2 {
             let (a, b) = seen.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[c]), b.max(p[c])));
             gap[c] = (a - hi[c]).max(lo[c] - b).max(0.0);
         }
-        1e-4 * (hi[0] - lo[0]).hypot(hi[1] - lo[1]) + 2e-3 * gap[0].hypot(gap[1])
+        let away = gap[0].hypot(gap[1]);
+        let near = (1e-4 * (hi[0] - lo[0]).hypot(hi[1] - lo[1])).min(most);
+        near + 2e-3 * away
     }
 }
 
@@ -8620,6 +8623,56 @@ pub fn with_window<T>(w: Option<Window>, f: impl FnOnce() -> T) -> T {
     let out = f();
     WINDOW.with(|c| c.replace(before));
     out
+}
+
+/// 値の有る所と無い所の境目（$\ln x$ の x = 0）へ、線の端が窓の外に出るか動かなくなるまで、半分ずつ近づける。
+/// 決まった回数だけでは、$y=\ln x$ を縦 [−30, 0] で見たとき、線が窓の下の端の手前で止まる
+fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &mut Vec<f64>, ps: &mut Vec<Vec<f64>>, todo: &mut Vec<bool>) {
+    const EDGES: usize = 64;
+    const HALVINGS: usize = 200;
+    let edges: Vec<usize> = (0..todo.len()).filter(|&k| todo[k] && finite(&ps[k]) != finite(&ps[k + 1])).collect();
+    if edges.len() > EDGES {
+        return;
+    }
+    let still = 1e-5 * (w.hi[0] - w.lo[0]).hypot((w.hi[1] - w.lo[1]) * w.up);
+    // 後ろの境目から入れるので、前の番号は変わらない
+    for &k in edges.iter().rev() {
+        let right = finite(&ps[k + 1]);
+        let (mut on, mut off) = if right { (ts[k + 1], ts[k]) } else { (ts[k], ts[k + 1]) };
+        let mut end = w.at(&ps[if right { k + 1 } else { k }]);
+        let mut more: Vec<(f64, Vec<f64>)> = Vec::new();
+        for _ in 0..HALVINGS {
+            let m = on + 0.5 * (off - on);
+            let outside = (0..2).any(|c| end[c] < w.lo[c] * [1.0, w.up][c] || end[c] > w.hi[c] * [1.0, w.up][c]);
+            if m == on || m == off || !finite(&end) || outside {
+                break;
+            }
+            let p = eval(&[m]);
+            if !finite(&p[..d]) {
+                off = m;
+                continue;
+            }
+            let next = w.at(&p[..d]);
+            let moved = (next[0] - end[0]).hypot(next[1] - end[1]);
+            (on, end) = (m, next);
+            more.push((m, p[..d].to_vec()));
+            if moved <= still {
+                break;
+            }
+        }
+        if more.is_empty() {
+            continue;
+        }
+        if right {
+            more.reverse();
+        }
+        let n = more.len();
+        let (t, p): (Vec<f64>, Vec<Vec<f64>>) = more.into_iter().unzip();
+        ts.splice(k + 1..k + 1, t);
+        ps.splice(k + 1..k + 1, p);
+        // 境目の区間（値の無い側）だけは分け直しの途中のまま。足した点の間は決まった線
+        todo.splice(k..k + 1, if right { [vec![true], vec![false; n]].concat() } else { [vec![false; n], vec![true]].concat() });
+    }
 }
 
 /// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
@@ -8642,7 +8695,7 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
             return true;
         }
         let seen: Vec<[f64; 2]> = [a, b, m, q].into_iter().filter(|p| finite(p)).collect();
-        off([&a, &b, &m, &q], w.allowed(&seen).min(tol * w.up.max(1.0)))
+        off([&a, &b, &m, &q], w.allowed(&seen, tol * w.up.max(1.0)))
     };
 
     let mut ts = curve_grid(t, n);
@@ -8705,14 +8758,31 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
         todo = ntodo;
     }
 
+    if let Some(w) = window.as_ref().filter(|_| passes == CURVE_PASSES) {
+        reach_the_edge(eval, d, w, &mut ts, &mut ps, &mut todo);
+    }
+
     // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る。
     // 階段（[`with_stairs`]）は、狭めきった区間なら低い段でも切る（狭めきれないほど段が混んだ所は、つないだまま）
     let (jump, stairs) = (tol * 200.0, STAIRS.with(std::cell::Cell::get));
     let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(&ps[k - 1], &ps[k]) > tol;
+    let far = |k: usize| k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && dist(&ps[k - 1], &ps[k]) > jump;
+    // ただし、間の 3 点へ順に進んでいる区間は、飛びではなく急な坂（y = 10¹²(x − 1)² の谷の腕）なので切らない
+    let long: Vec<usize> = (0..ps.len()).filter(|&k| far(k) && !stairs).collect();
+    let quarters: Vec<f64> =
+        long.iter().flat_map(|&k| [0.25, 0.5, 0.75].map(|s| ts[k - 1] + s * (ts[k] - ts[k - 1]))).collect();
+    let between = if quarters.is_empty() { Vec::new() } else { split(eval(&quarters)) };
+    let mut steep = vec![false; ps.len()];
+    for (&k, q) in long.iter().zip(between.chunks_exact(3)) {
+        let whole = dist(&ps[k - 1], &ps[k]);
+        let way = [&ps[k - 1], &q[0], &q[1], &q[2], &ps[k]];
+        let steps: Vec<f64> = way.windows(2).map(|w| dist(w[0], w[1])).collect();
+        steep[k] = q.iter().all(|p| finite(p)) && steps.iter().all(|s| *s <= 0.75 * whole) && steps.iter().sum::<f64>() <= 1.05 * whole;
+    }
     let mut points = Vec::with_capacity(ps.len() * d);
     let mut params = Vec::with_capacity(ps.len());
     for k in 0..ps.len() {
-        if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && (dist(&ps[k - 1], &ps[k]) > jump || narrow(k)) {
+        if far(k) && !steep[k] || k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && narrow(k) {
             points.extend(std::iter::repeat_n(f64::NAN, d));
             params.push(f64::NAN);
         }
