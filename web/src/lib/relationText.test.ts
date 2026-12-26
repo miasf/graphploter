@@ -102,6 +102,7 @@ check('判定できない', relationText(report({ grades: [U, U, U, U, U, U, U, 
 const part = relationText(report({ grades: [N, N, N, N, N, N, N, N, N, N], samples: 60, planned: 97 }))
 check('途中まで', part?.head, '[−5, 5] の 60 / 97 点で調べた（時間の上限で途中まで）')
 check('途中までの印', part?.partial, true)
+check('途中までのまとめ', relationText(report({ samples: 60, planned: 97, grades: [0, 0, 0, 0, 3, 2, 3, 2, 1, 2] }))?.relSummary, ['同値関係かは確かめ切れていません（調べた所までに反例はない）'])
 
 // 左右の範囲が違う
 check('左右の範囲', relationText(report({ grades: Array(10).fill(N), lo: 0, hi: 2, rlo: -5, rhi: 5, same: 0 }))?.head, 'x ∈ [0, 2] の 97 点・y ∈ [−5, 5] で調べた')

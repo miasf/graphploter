@@ -3,7 +3,9 @@
 //! - 行 `@class(a, ∼)`（latex.ts が `[a]_{\sim}`・`\left[a\right]_{R}` から作る）・定義の行 `C = @class(a, ∼)` は、
 //!   集合 $\{b \mid a \sim b\}$（平面なら $\{(u, v) \mid (a_1, a_2) \sim (u, v)\}$）を今の集合の道で描く（[`crate::logic::member`]）
 //! - 関係が同値関係か: RL5〜RL6 の判定（[`super::judge::judge`]）で、反射律・対称律・推移律のどれかに ✗（確かな反例）があれば
-//!   「同値関係でない」（説明に「R は同値関係でないので、[a] は類ではありません」）。判定は関係ごとに覚えておく（点 a を動かしても判定し直さない）
+//!   「同値関係でない」（説明に「R は同値関係でないので、[a] は類ではありません」）。「同値類」と言うのは、同値関係と証明できたときだけ
+//!   （[`crate::views::quotient::lawful`]）。反例が見つからないだけ・時間切れは [`Standing`] で分けて、そう書く。
+//!   判定は関係ごとに覚えておく（点 a を動かしても判定し直さない）
 //! - 実数の台の類の点（情報の行）: ファイバー $F(a)$（[`super::judge::fibre`]）の根と区間を、表示範囲の中で
 //! - 塗り分け（D14）: RL6 の核の形 $u$（成分 1 つ）のときだけ。実数の台は横軸の下の帯を $u(x)$ で、平面は平面全体を $u(x, y)$ で塗る。
 //!   ∈ℤ の形は周期の色（$u \bmod 1$ の角度 $2\pi u$ を (cos, sin) で渡す。色の両端がつながり、画素の補間で継ぎ目が出ない）
@@ -26,7 +28,8 @@ pub const MAX_DRAWN: usize = 4096;
 /// 同値類の行の結果（[`flatten`](ClassInfo::flatten) で画面に渡す）
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassInfo {
-    /// 1 同値類、2 同値関係でない（反射律・対称律・推移律のどれかに確かな反例がある）
+    /// 1 同値類（証明できた）、2 同値関係でない（反射律・対称律・推移律のどれかに確かな反例がある）、
+    /// 3 調べた範囲に反例は無いが証明できていない、4 調べ切れていない（時間切れ・決められない点だけ）
     pub status: u8,
     /// 関係の名前・記号（文に出す）
     pub rel: String,
@@ -86,7 +89,7 @@ thread_local! {
     /// この plot の画面 V（[`set_view`]。無ければ表示の箱）
     static VIEW: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
     /// 関係の判定の覚え（鍵: 関係・使うパラメータの値・範囲。値: 同値関係でないか・核の形）
-    static JUDGED: RefCell<Vec<(String, Broken, Option<Vec<(Expr, bool)>>)>> = const { RefCell::new(Vec::new()) };
+    static JUDGED: RefCell<Vec<(String, Standing, Option<Vec<(Expr, bool)>>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 同値類の行の頼み（`lib.rs` の `class_style`。次の plot だけに効く）
@@ -202,17 +205,23 @@ fn point_value(a: &Expr, params: &Params) -> Result<Vec<f64>, String> {
         .collect()
 }
 
-/// 同値関係の、確かな反例のある法則
-#[derive(Debug, Clone, Copy)]
-struct Broken {
-    /// 反射律だけ（$ad=bc\land b,d\ne0$ の $b=0$ の点）。自分と関係のある点の中では、同値類になる
-    reflexive: bool,
-    /// 対称律か推移律
-    other: bool,
+/// 同値関係の法則について分かったこと
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Standing {
+    /// 反射律に確かな反例がある（$ad=bc\land b,d\ne0$ の $b=0$ の点）。自分と関係のある点の中では、同値類になりうる
+    irreflexive: bool,
+    /// 対称律か推移律に確かな反例がある
+    broken: bool,
+    /// 3 つの法則を証明できた
+    proved: bool,
+    /// 対称律と推移律を証明できた（自分と関係のある点の [a] は同値類）
+    partial: bool,
+    /// 証明できていない法則を、予定の点の全部で調べ終えて、反例が無かった
+    searched: bool,
 }
 
-/// 関係が同値関係でないか（反射律・対称律・推移律のどれかに確かな反例）と、核の形（RL6）。関係・パラメータ・範囲ごとに覚える
-fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (Broken, Option<Vec<(Expr, bool)>>) {
+/// 関係が同値関係か（反例・証明・調べた範囲）と、核の形（RL6）。関係・パラメータ・範囲ごとに覚える
+fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (Standing, Option<Vec<(Expr, bool)>>) {
     // 鍵: 関係の形と、名前の定義（中の関係・集合）と、そこに出てくるパラメータの値（点 a だけを動かしても判定し直さない）
     let shape = format!("{r:?}|{:?}|{:?}", crate::expand::set_def(&r.name), crate::expand::names());
     let values: Vec<(&String, &C)> = params.iter().filter(|(n, _)| shape.contains(&format!("Var({n:?})"))).collect();
@@ -221,17 +230,34 @@ fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (Broken, Option<Vec<
         return hit;
     }
     let report = judge::judge(r, params, view);
-    let refuted = |k: usize| report.verdicts[k].grade == Grade::Refuted;
-    let broken = Broken { reflexive: refuted(judge::REFLEXIVE), other: refuted(judge::SYMMETRIC) || refuted(judge::TRANSITIVE) };
+    let is = |k: usize, g: Grade| report.verdicts[k].grade == g;
+    let both = |g: Grade| is(judge::SYMMETRIC, g) && is(judge::TRANSITIVE, g);
+    let mut at = Standing {
+        irreflexive: is(judge::REFLEXIVE, Grade::Refuted),
+        broken: is(judge::SYMMETRIC, Grade::Refuted) || is(judge::TRANSITIVE, Grade::Refuted),
+        proved: is(judge::REFLEXIVE, Grade::Proved) && both(Grade::Proved),
+        partial: both(Grade::Proved),
+        searched: false,
+    };
+    // 判定で決まらなければ、3 つの法則の文を式の計算で確かめる（時間切れの判定からは何も言えない）
+    if !at.broken && !at.partial || !at.irreflexive && !at.proved && !at.broken {
+        let (whole, partial) = crate::views::quotient::lawful(r, params);
+        at.broken |= partial == Some(false);
+        at.partial |= partial == Some(true);
+        at.proved |= whole == Some(true) && !at.irreflexive;
+        at.irreflexive |= whole == Some(false) && partial == Some(true);
+    }
+    let calm = |k: usize| is(k, Grade::NoCounterexample) || is(k, Grade::Proved);
+    at.searched = !report.partial() && (calm(judge::REFLEXIVE) || at.irreflexive) && (at.partial || calm(judge::SYMMETRIC) && calm(judge::TRANSITIVE));
     let kernel = judge::prove::prove(r, params).kernel;
     JUDGED.with(|j| {
         let mut j = j.borrow_mut();
         if j.len() >= MAX_JUDGED {
             j.remove(0);
         }
-        j.push((key, broken, kernel.clone()));
+        j.push((key, at, kernel.clone()));
     });
-    (broken, kernel)
+    (at, kernel)
 }
 
 /// 同値類 [a]_R を調べる。`draw` は描く範囲（実数の台の類の点を探す横の範囲）、`view` は画面 V [x0, x1, y0, y1]
@@ -247,7 +273,7 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
     if a.len() != r.left.vars.len() {
         return Err(format!("同値類 [a]_{rel} の a の成分の数（{}）が、関係 {rel} の点の成分の数（{}）と違います", a.len(), r.left.vars.len()));
     }
-    let (broken, kernel) = judged(&r, params, view);
+    let (known, kernel) = judged(&r, params, view);
     // a が自分自身と関係を持つか。台の点なのに持たなければ、反射律の反例は a そのもの。関係全体の判定は時間で打ち切るので、それを待たずに言える
     let (itself, alone) = match crate::expand::expand(&own, params) {
         Ok(e) => {
@@ -259,7 +285,14 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
         }
         Err(_) => (false, false),
     };
-    let not_equivalence = broken.other || alone || broken.reflexive && !itself;
+    let not_equivalence = known.broken || alone || known.irreflexive && !itself;
+    let status = match known {
+        _ if not_equivalence => 2,
+        Standing { proved: true, .. } => 1,
+        Standing { partial: true, .. } if itself => 1,
+        Standing { searched: true, .. } => 3,
+        _ => 4,
+    };
     let ok = |p: (f64, f64)| p.0.is_finite() && p.1.is_finite() && p.1 > p.0;
     let range = if ok((view[0], view[1])) { (view[0], view[1]) } else { (-5.0, 5.0) };
     let draw = if ok(draw) { (draw.0.min(range.0), draw.1.max(range.1)) } else { range };
@@ -280,7 +313,7 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
         Some(mut k) if k.len() == 1 && !not_equivalence => Some(k.remove(0)),
         _ => None,
     };
-    let info = ClassInfo { status: if not_equivalence { 2 } else { 1 }, rel: super::sign_text(rel), a, range, points, intervals, kernel, vars: r.left.vars.clone() };
+    let info = ClassInfo { status, rel: super::sign_text(rel), a, range, points, intervals, kernel, vars: r.left.vars.clone() };
     LAST.with(|l| *l.borrow_mut() = Some(info.clone()));
     Ok(info)
 }
@@ -326,6 +359,9 @@ pub fn kind_text(info: &ClassInfo) -> String {
     let a = if info.a.len() == 1 { fmt(info.a[0]) } else { format!("({})", info.a.iter().map(|v| fmt(*v)).collect::<Vec<_>>().join(", ")) };
     if info.status == 2 {
         format!("{r} は同値関係でないので、[a] は類ではありません（a = {a} と {r} の関係にある点の集合 {{b ∣ a {r} b}} を描きます）")
+    } else if info.status > 2 {
+        let why = if info.status == 3 { "証明できていません（調べた範囲に反例はありません）" } else { "確かめ切れていません" };
+        format!("{r} が同値関係かは{why}。a = {a} と {r} の関係にある点の集合 {{b ∣ a {r} b}} を描きます")
     } else if info.a.len() == 1 {
         format!("同値類 [{a}]（{r} の類。数直線の上の集合）")
     } else {
@@ -415,6 +451,42 @@ mod tests {
         assert_eq!(fmt(2.0), "2");
     }
 
+    /// 判定の覚えを、時間切れ（何も分からない）・調べた範囲で反例なしに書き換えると、類と言わずにそう書く。証明できていれば類のまま
+    #[test]
+    fn a_class_is_claimed_only_with_a_proof() {
+        let params = Params::new();
+        let space = crate::equation::Space::standard();
+        let open = Standing { irreflexive: false, broken: false, proved: false, partial: false, searched: false };
+        let rows = [
+            ("a+d=b+c", "[(1,0)]", "同値類 [(1, 0)]"),
+            ("a^(2)+b^(2)=c^(2)+d^(2)", "[(1,0)]", "同値類 [(1, 0)]"),
+            ("ad=bc, b≠0, d≠0", "[(1,2)]", "同値類 [(1, 2)]"),
+            ("ad=bc", "[(1,2)]", "類ではありません"),
+            ("a<=c", "[(1,2)]", "類ではありません"),
+        ];
+        for (cond, row, want) in rows {
+            let kind = || {
+                let mut rows = [row.to_string()];
+                let _defs = crate::generic::install(&format!("(a,b)≈(c,d)⇔{cond}"), &mut rows, &params).unwrap();
+                crate::views::look(&rows[0], &params, &space, [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").unwrap().kind
+            };
+            let set = |s: Standing| JUDGED.with(|j| j.borrow_mut().iter_mut().for_each(|e| e.1 = s));
+            JUDGED.with(|j| j.borrow_mut().clear());
+            assert!(kind().contains(want), "{cond}: {}", kind());
+            set(open);
+            let got = kind();
+            assert!(got.contains("同値関係かは確かめ切れていません") && !got.contains("同値類"), "時間切れ {cond}: {got}");
+            set(Standing { searched: true, ..open });
+            let got = kind();
+            assert!(got.contains("同値関係かは証明できていません（調べた範囲に反例はありません）") && !got.contains("同値類"), "反例なし {cond}: {got}");
+            set(Standing { proved: true, partial: true, ..open });
+            assert!(kind().starts_with("同値類"), "証明 {cond}: {}", kind());
+            set(Standing { broken: true, ..open });
+            assert!(kind().contains("類ではありません"), "反例 {cond}: {}", kind());
+        }
+        JUDGED.with(|j| j.borrow_mut().clear());
+    }
+
     /// 関係全体の判定が時間切れで反例を 1 つも見つけなくても、自分自身と関係の無い点 a の [a] を類と言わない
     #[test]
     fn a_point_unrelated_to_itself_has_no_class() {
@@ -429,7 +501,7 @@ mod tests {
             assert_eq!(kind().contains("類ではありません"), bad, "{cond}: {}", kind());
             JUDGED.with(|j| {
                 assert!(!j.borrow().is_empty());
-                j.borrow_mut().iter_mut().for_each(|e| e.1 = Broken { reflexive: false, other: false });
+                j.borrow_mut().iter_mut().for_each(|e| e.1 = Standing { irreflexive: false, broken: false, proved: false, partial: false, searched: false });
             });
             assert_eq!(kind().contains("類ではありません"), bad, "時間切れ {cond}: {}", kind());
         }

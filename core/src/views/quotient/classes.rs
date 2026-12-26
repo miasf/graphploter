@@ -12,6 +12,7 @@ use super::super::set_of_sets::{bare, matching, outside, split};
 use super::super::{Row, Shaped};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
+use crate::eval::Params;
 use crate::relation::class::{inside, related, relation_of, settled};
 use crate::relation::judge::{prove, Grade, REFLEXIVE, SYMMETRIC, TRANSITIVE};
 use crate::relation::{sign_text, Relation};
@@ -63,7 +64,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     }
     let all = equalities(row.source);
     // 同値類は、同じか交わらないかのどちらか: [p]∩[q]=∅ は [p]≠[q]
-    if let Some(e) = apart(row.source).filter(|e| relation_of(e.rel).is_ok_and(|r| lawful(&r, row).whole == Some(true))) {
+    if let Some(e) = apart(row.source).filter(|e| relation_of(e.rel).is_ok_and(|r| lawful(&r, row.params).whole == Some(true))) {
         return chain(row, &[e]).map(|kind| Shaped::Scene(Scene::new(kind)));
     }
     let sets = !outside(row.source, |c| "∪∩∖⊆⊂⊇⊃⊄⊈∅".contains(c)).is_empty();
@@ -80,7 +81,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             return Err("文の中の [a] = [b] = [c] は、[a] = [b] ∧ [b] = [c] のように分けて書いてください".into());
         }
         let r = relation_of(e.rel)?;
-        if lawful(&r, row).whole != Some(true) {
+        if lawful(&r, row.params).whole != Some(true) {
             return Err(format!("関係 {0} が同値関係だと確かめられないので、文の中の [ ] の等しさを {0} に直せません", sign_text(e.rel)));
         }
         out.push_str(&row.source[from..e.from]);
@@ -221,28 +222,28 @@ fn as_multiples(f: &Formula) -> Formula {
 }
 
 /// 条件の中の整数のスライダー（$x\equiv y\pmod n$ の n）を、今の値にした関係
-fn fixed(r: &Relation, row: &Row) -> Relation {
+fn fixed(r: &Relation, params: &Params) -> Relation {
     let own = |n: &str| r.left.vars.iter().chain(&r.right.vars).any(|v| v == n);
-    let value = |n: &str| row.params.get(n).filter(|v| !own(n) && v.im == 0.0 && v.re.fract() == 0.0).map(|v| Expr::Num(v.re));
+    let value = |n: &str| params.get(n).filter(|v| !own(n) && v.im == 0.0 && v.re.fract() == 0.0).map(|v| Expr::Num(v.re));
     Relation { cond: crate::logic::substitute(&r.cond, &value), ..r.clone() }
 }
 
 /// 法則が成り立つか（示せたときだけ真、反例があるときだけ偽）
 #[derive(Clone, Copy)]
-struct Lawful {
+pub(super) struct Lawful {
     /// 同値関係
-    whole: Option<bool>,
+    pub whole: Option<bool>,
     /// 対称律と推移律。このとき、自分と関係のある点（$b=0$ を除いた $ad=bc\land b,d\ne0$ など）の中では同値関係
-    partial: Option<bool>,
+    pub partial: Option<bool>,
 }
 
 /// 同値関係か（示せたときだけ真、反例があるときだけ偽）
-pub(super) fn equivalence(r: &Relation, row: &Row) -> Option<bool> {
-    lawful(r, row).whole
+pub(super) fn equivalence(r: &Relation, params: &Params) -> Option<bool> {
+    lawful(r, params).whole
 }
 
-fn lawful(r: &Relation, row: &Row) -> Lawful {
-    let r = &fixed(r, row);
+pub(super) fn lawful(r: &Relation, params: &Params) -> Lawful {
+    let r = &fixed(r, params);
     let r = &Relation { cond: as_multiples(&r.cond), ..r.clone() };
     // 条件の形だけで言えるもの（$x-y\in\mathbb Q$ など。文書 42 の ST7）。左右の台が同じときだけ
     if let ([x], [y], true) = (r.left.vars.as_slice(), r.right.vars.as_slice(), r.left.set == r.right.set) {
@@ -254,8 +255,8 @@ fn lawful(r: &Relation, row: &Row) -> Lawful {
             _ => {}
         }
     }
-    let proofs = prove::prove(r, row.params);
-    let finite = crate::relation::finite::judge(r, row.params, 200.0).filter(|v| v.carrier == 2);
+    let proofs = prove::prove(r, params);
+    let finite = crate::relation::finite::judge(r, params, 200.0).filter(|v| v.carrier == 2);
     let known = |k: usize| {
         if proofs.verdicts[k].as_ref().is_some_and(|v| v.grade == Grade::Proved) {
             return Some(true);
@@ -273,7 +274,7 @@ fn lawful(r: &Relation, row: &Row) -> Lawful {
     let rel = |x: &[String], y: &[String]| related(r, &e(x), &e(y));
     let all = |v: &[&Vec<String>], body: Formula| v.iter().rev().fold(body, |b, l| every(l, r.left.set.as_ref(), b));
     let implies = |x: Formula, y: Formula| Formula::Implies(Box::new(x), Box::new(y));
-    let law = |k: usize, f: &dyn Fn() -> Formula| known(k).or_else(|| crate::judge::truth(&f(), row.params));
+    let law = |k: usize, f: &dyn Fn() -> Formula| known(k).or_else(|| crate::judge::truth(&f(), params));
     let both = |x: Option<bool>, y: Option<bool>| match (x, y) {
         (Some(false), _) | (_, Some(false)) => Some(false),
         (Some(true), Some(true)) => Some(true),
@@ -288,7 +289,7 @@ fn lawful(r: &Relation, row: &Row) -> Lawful {
 
 /// 同じ類か
 fn same(row: &Row, r: &Relation, e: &Equal) -> Result<Option<bool>, String> {
-    let r = &fixed(r, row);
+    let r = &fixed(r, row.params);
     let read = |t: &str| -> Result<Vec<Expr>, String> {
         let v = row.exprs(t)?;
         if v.len() != r.left.vars.len() {
@@ -304,7 +305,7 @@ fn same(row: &Row, r: &Relation, e: &Equal) -> Result<Option<bool>, String> {
     };
     let (p, q) = (read(e.p)?, read(e.q)?);
     let go = |a: &[Expr], b: &[Expr]| settled(&related(r, a, b), row.params);
-    let lawful = lawful(r, row);
+    let lawful = lawful(r, row.params);
     if lawful.whole == Some(true) || lawful.partial == Some(true) && go(&p, &p) == Some(true) && go(&q, &q) == Some(true) {
         return Ok(go(&p, &q));
     }

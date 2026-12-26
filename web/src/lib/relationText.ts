@@ -9,7 +9,8 @@
  *
  * 言い方の決まり（2.3・D4）: ✓ は証明つきだけ（理由を括弧で）。✗ は反例の点を添える。標本で反例が無かった性質は「反例なし」、
  * 存在の主張で相手が無かったものは「見つからない」（✗ は付けない）。標本だけの性質に「成り立つ」は使わない。
- * まとめは、全部 ✓ なら「→ 同値関係」、✓ と「反例なし」だけなら「同値関係の反例は見つからなかった（証明ではない）」
+ * まとめは、全部 ✓ なら「→ 同値関係」、✓ と「反例なし」だけなら「同値関係の反例は見つからなかった（証明ではない）」、
+ * 時間の上限で途中までなら「同値関係かは確かめ切れていません（調べた所までに反例はない）」
  */
 
 import { branchNum } from './branchText.ts'
@@ -123,7 +124,8 @@ export function relationText(r: ArrayLike<number> | undefined): RelationText | n
       // 全順序の候補なら半順序は言わない（全順序に含まれる）
       if (name === '半順序' && out.some((s) => s.includes('全順序'))) continue
       if (gs.every((g) => g === GRADE.proved)) out.push(`→ ${name}`)
-      else if (gs.every((g) => g === GRADE.proved || g === GRADE.none)) out.push(`${name}の反例は見つからなかった（証明ではない）`)
+      else if (gs.every((g) => g === GRADE.proved || g === GRADE.none))
+        out.push(partial ? `${name}かは確かめ切れていません（調べた所までに反例はない）` : `${name}の反例は見つからなかった（証明ではない）`)
     }
     return out
   }

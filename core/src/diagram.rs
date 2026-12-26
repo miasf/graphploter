@@ -1208,7 +1208,7 @@ pub(crate) fn square_plot(elements: Vec<Vec<f64>>, cells: &[Tri], request: Reque
     let solid = d.edges.iter().filter(|e| e.style == SOLID).count();
     let mut kind = format!("有向グラフ（点 {n} 個・矢印 {solid} 本。うち輪 {loops} 本）");
     match added {
-        Some(0) => kind.push_str("。推移閉包で足す矢印は無い（推移的）"),
+        Some(0) => kind.push_str(if edges > 0 { "。推移閉包で足す矢印は無い" } else { "。推移閉包で足す矢印は無い（推移的）" }),
         Some(k) => kind.push_str(&format!("。推移閉包で足した {k} 本を破線で")),
         None => {}
     }
