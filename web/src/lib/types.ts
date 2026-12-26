@@ -1,6 +1,7 @@
 // アプリ全体で使うデータの形
 
 import type { Cost } from './budget'
+import type { Bound } from './declarations'
 import type { RangeSlider } from './abbrevRows'
 import type { SceneData } from './views/scene'
 
@@ -637,6 +638,8 @@ export interface PlotItem extends PlotStyle {
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
   complexCoords?: boolean
+  /** 使っている変数の宣言 (z,w)∈ℂ²（文字 → 宣言の行。消えたときに、ほかのまとまりの宣言へ黙って移さないため。lib/declarations.ts） */
+  declared?: Bound
   /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
   complexEval?: boolean
   /**

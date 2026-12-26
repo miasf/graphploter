@@ -36,6 +36,8 @@ export interface SavedItem {
   sliceGraph?: boolean
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
+  /** 使っていた変数の宣言（文字 → 宣言の行の文。lib/declarations.ts の Bound） */
+  declared?: Record<string, string>
   /** 複素数として評価するか（#135。古い保存データには無い） */
   complexEval?: boolean
   /** z を複素数 x + iy として読むか（文書 6 の Z6。古い保存データには無い。無ければ読まない） */
