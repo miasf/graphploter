@@ -88,6 +88,23 @@ fn what_does_not_split_is_a_multiple_integral() {
     assert!((v - (2.0f64.sqrt() + (1.0 + 2.0f64.sqrt()).ln()) / 3.0).abs() < 1e-8, "{v}");
 }
 
+/// 次元の高い、分かれない積分は乱数の点での近似で、そう書く。分かれる積分は、次元によらず正確
+#[test]
+fn high_dimensions() {
+    // Σ x_i² の平均 n/3 のまわりに集まる: E|x| は √(n/3) より少し小さい（E[S]=20/3、Var[S]=20·4/45 → √(20/3) − Var/(8 (20/3)^{3/2})）
+    let row = "@boxint(x;0;1;n)(sqrt(@sum(i,1,n) x_(i)^(2)))";
+    let mean = 20.0f64 / 3.0;
+    let v = value(row, &[("n", 20.0)]).unwrap();
+    assert!((v - (mean.sqrt() - 80.0 / 45.0 / (8.0 * mean.powf(1.5)))).abs() < 5e-3, "{v}");
+    let notes = Sets::new().slider("n", 20.0).read(&format!("(0,{row})")).unwrap();
+    assert!(notes.contains("近似") && notes.contains('±'), "{notes}");
+    // 厳密値とは言わない
+    graph_core::definitions("");
+    assert!(!matches!(graph_core::exact::evaluate(row, &params(&[("n", 20.0)])).outcome, Outcome::Found(_)));
+    near("@boxint(x;0;1;n)(@sum(i,1,n) x_(i)^(2))", &[("n", 100_000.0)], 100_000.0 / 3.0);
+    near("@boxint(x;0;1;n)(@prod(i,1,n) (2x_(i)))", &[("n", 100_000.0)], 1.0);
+}
+
 #[test]
 fn functions_and_sequences() {
     let s = Sets::new().def("f(x)= @prod(i,1,n) (1+x_(i))").def("I_(n)= @boxint(x;0;1;n)(f(x))");

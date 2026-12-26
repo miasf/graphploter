@@ -2019,6 +2019,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
         $|x|+|y|+|z| \le 1$ → $|z| \le 1 - |x| - |y|$
     - 切り口の端は、一番内側では条件の値で Illinois 法（はさみうち法の改良）で詰める。外側の標本で入らなかった点も、隣で見つけた点の周りを
       細かく探し直す（細いくさびの先を取りこぼさない）
+  - **次元が文字の箱の上の積分** $\int_{[0,1]^n} f(x)\,dx$（`core/src/expand/boxes.rs`）: $x = (x_1, \dots, x_n)$ で、中身は $x_i$ の $\sum$・$\prod$・$\lvert x\rvert$ と、それを使う自分の関数。$[a,b]^n$・$\mathbb{R}^n$・$dx_1 \cdots dx_n$ でもよい。
+    1 変数ずつの積・和・和のべきに分けて求めるので、$n = 100$ でも速い（$\int_{[0,1]^n}\prod_{i=1}^n(1+x_i)\,dx = (\frac32)^n$・$\int_{[0,1]^n}\sum x_i^2\,dx = \frac n3$）。分かれない式は、残った変数だけの重積分。
+    数列 $I_n = \int_{[0,1]^n} f(x)\,dx$ にすると、$f$ の右辺の $n$ も同じ番号
   - **4 重以上の重積分**（`core/src/expand/many.rs`・`core/src/exact/dirichlet.rs`）: $d$ の文字がいくつあっても、全部を積分の変数に読む
     （$\int_{x^2+y^2+z^2+w^2\le4}1\,dx\,dy\,dz\,dw = 8\pi^2$・`\iiiint`・番号の変数 $\int_{x_1^2+\cdots+x_5^2\le1}1\,dx_1\cdots dx_5 = \frac{8\pi^2}{15}$）。求め方は順に:
     - $\sum c_i\lvert x_i\rvert^{p_i} \le R$ の形（球・楕円体・単体・$\lvert x\rvert+\lvert y\rvert+\cdots \le 1$。象限・球殻・中心のずれた 2 次式も）は、ディリクレの積分の公式で厳密に。
@@ -4809,6 +4812,12 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   $t(\nu)$（$t_5$ も）・$\chi^2(\nu)$（$\chi^2_5$ も）・$F(d_1, d_2)$・コーシー $\operatorname{Cauchy}(x_0, \gamma)$（平均が無い、と言う）・対数正規 $\operatorname{LogNormal}(\mu, \sigma^2)$・ワイブル $\operatorname{Weibull}(k, \lambda)$、
   有限集合 $X \sim \{1, 2, 3, 4, 5, 6\}$（$U\{1, \dots, 6\}$ も。どれも等しい確率。点の集合もよい）、**自分の密度** $X \sim f$（$f(x) \ge 0$ の 1 変数の関数。合計を 1 に直し、割った数を出す）。母数にはスライダー・式・ほかの乱数も書ける（$X_k \sim N(k, 1)$・$X \sim N(M, 1)$）
 - **番号つき** $X_k \sim U(0, 1)$ は、$k$ ごとに独立。$X, Y \sim N(0, 1)$ は独立な 2 つ。同じ名前・同じ番号なら、どの行のどこに書いても同じ値（$X - X = 0$）
+- **独立な並び** $X_1, \dots, X_n \overset{\mathrm{iid}}{\sim} U(0, 1)$（`core/src/views/random/family.rs`）: 番号つきの $n$ 個（$n$ はスライダーでも）。ほかの行で $X_1$・$X_i$。並びの外の番号は誤り。
+  独立の印は $\stackrel{\mathrm{i.i.d.}}{\sim}$・$\sim$ の上付きや下付き・行の終わりの $\text{i.i.d.}$ でも、書かなくても同じ意味（宣言した乱数は、名前と番号が違えば独立）
+- **並びの最大・最小** $M = \max_{1 \le i \le n} X_i$（$\max(X_1, \dots, X_n)$ も）: $F(a) = P(M \le a)$ は標本でなく分布関数の積から（$U(0, 1)$ なら $a^n$、$\min$ は $1 - (1 - a)^n$）。番号で分布が違ってもよい。最大と最小の差などは標本から（± つき）
+- **独立の行** $B \perp (X, Z)$・$X \perp X + Z$（$\perp\!\!\!\perp$ も。`core/src/views/random/apart.rs`）: 別々に引いた乱数だけなら独立、同じ乱数を使う式どうしは、1 次式（正規分布なら共分散）・離散の値の組・共分散から決まる所だけ真偽を言う。
+  決まらなければ断り、標本からは言わない。条件つきの独立 $X \perp Y \mid Z$ はまだ
+- **場合の分かれる量と段の条件**（`core/src/views/random/cells.rs`）: $B \sim \operatorname{Ber}(\frac13)$、$Y = BX + (1 - B)Z$ の $P(\lfloor nX\rfloor = \lfloor nY\rfloor)$ は、$B$ の値ごとに分け、段の区間ごとの確率を足した正確な値（$\frac13 + \frac23 \cdot \frac1n$）
 - **量だけの行**（$X$・$M = \frac{1}{30}\sum_{k=1}^{30} X_k$・$Y = \ln X$）は分布の絵。▶ で標本の数を増やす。⚙ の見せ方は、密度（ヒストグラム）・累積 $P(Y \le y)$・上側 $P(Y > y)$・大きい順に並べた曲線。
   同じ値が何度も出る所は棒になり、累積の跳びの端に ○● が付く。もとが一様な乱数 1〜2 個だけの量は、ぶれないように等間隔の標本で計算する（⚙ で乱数に）。組 $(X, Y)$ は散布図、$(X, Y, Z)$ は点の雲
 - **座標や番号のある行**（$y = \sum_{k=1}^{20} \frac{X_k}{k}\sin(kx)$・$a_n = \frac1n\sum_{k=1}^{n} X_k$・$y = X_{\operatorname{round}(x)}$）は、標本 1 本の値で今までどおり描く。⚙「何本目の標本か」「重ねる本数」

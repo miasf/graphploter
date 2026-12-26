@@ -21,6 +21,9 @@ const PART: &str = "boxat:";
 /// 和を開く手数の目安（超えたら、残りは重積分のまま）
 const STEPS: usize = 20_000;
 
+/// 格子の点で積む次元（これより多い、分かれない積分は乱数の点で）
+const GRID_DIMS: usize = 6;
+
 const ENDLESS: &str = "限りなく広がる範囲で、中身に出てこない変数があるので、積分は有限になりません";
 
 /// 成分 $x_i$ の値（変数 `#x1` など）。`op` がこの節の名前でなければ `None`
@@ -41,12 +44,18 @@ pub(super) fn part(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<E
 
 /// 箱の上の積分を、1 変数の積分の式に（`exact` なら、途中を数にしない）
 pub(crate) fn separated(x: &mut Expander, var: &str, args: &[Expr], body: &Expr, exact: bool) -> Result<Expr, String> {
-    let [lo, hi, n, letter @ ..] = args else { return Err("内部エラー: 箱の積分の形".into()) };
+    let [lo, hi, n, written @ ..] = args else { return Err("内部エラー: 箱の積分の形".into()) };
     let n = x.integer(n, "積分する次元")?;
     if n < 0 {
         return Err(format!("積分する次元は 0 以上の整数にしてください（今は {n}）"));
     }
     let (lo, hi) = (x.scalar(lo)?, x.scalar(hi)?);
+    // 次元を書いた文字（数列 I_n の番号のときも、名前が残っている）
+    let size = written.first().and_then(|t| if let Expr::Text(t) = t { Some((t.as_str(), n as f64)) } else { None });
+    let body = opened(x.defs, body, var, size, 0);
+    if let Some(e) = alike(x, var, &body, n, &lo, &hi)? {
+        return Ok(e);
+    }
     let whole = || match n {
         1 => Expr::Var(format!("#{var}1")),
         n => Expr::Tuple((1..=n).map(|k| Expr::Var(format!("#{var}{k}"))).collect()),
@@ -57,19 +66,54 @@ pub(crate) fn separated(x: &mut Expander, var: &str, args: &[Expr], body: &Expr,
         Expr::Var(v) if v == var => Some(whole()),
         _ => None,
     };
-    // 次元を書いた文字（数列 I_n の番号のときも、名前が残っている）
-    let size = letter.first().and_then(|t| if let Expr::Text(t) = t { Some((t.as_str(), n as f64)) } else { None });
-    let e = x.scalar(&opened(x.defs, body, var, size, 0).rewrite(&put))?;
+    let e = x.scalar(&body.rewrite(&put))?;
     if matches!(e, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)) {
         return Err(format!("箱の上の積分の中身は、数にしてください（{var}_i や Σ・Π・|{var}| を使います）"));
     }
-    let free = |name: &str| ![&e, &lo, &hi].iter().any(|e| e.uses_var(name)) && !x.params.contains_key(name);
-    let v = ["v", "w", "s", "u", "q"].into_iter().find(|v| free(v)).unwrap_or("#v").to_string();
+    let v = letter(x, &[&e, &lo, &hi]);
     let endless = lo.infinity_sign().is_some() || hi.infinity_sign().is_some();
     let width = if endless { Expr::Num(f64::INFINITY) } else { sub(hi.clone(), lo.clone()) };
     let mut s = Splitter { x, prefix: format!("#{var}"), v, lo, hi, width, endless, exact, steps: STEPS };
     let (value, used) = s.go(&e)?;
     s.widened(value, n as usize - used.len())
+}
+
+/// 全部の番号に同じ式の並ぶ積 $\prod_{i=1}^ng(x_i)$・和 $\sum_{i=1}^ng(x_i)$ は、開かずに $\left(\int g\right)^n$・$n\int g\cdot(b-a)^{n-1}$（項の数によらない）。
+/// 番号が $g$ のほかの所にも出る・範囲が違うなら `None`（1 つずつ開く道へ）
+fn alike(x: &mut Expander, var: &str, body: &Expr, n: i64, lo: &Expr, hi: &Expr) -> Result<Option<Expr>, String> {
+    let Expr::Binder { op, var: i, args, body } = body else { return Ok(None) };
+    let ([from, to], true, true) = (args.as_slice(), matches!(op.as_str(), "sum" | "prod"), n > 0) else { return Ok(None) };
+    let infinite = lo.infinity_sign().or(hi.infinity_sign()).is_some();
+    if x.integer(from, "番号の範囲の初め")? != 1 || x.integer(to, "番号の範囲の終わり")? != n || (op == "sum" && infinite && n > 1) {
+        return Ok(None);
+    }
+    // 番号の文字 i は、虚数単位の i と読まれていることがある
+    let own = |e: &Expr| matches!(e, Expr::Var(v) if v == i) || (i == "i" && matches!(e, Expr::Const(crate::parser::Constant::I)));
+    let v = format!("#{var}");
+    let g = body.rewrite(&|e| match e {
+        Expr::Index { name, index } if name == var && own(index) => Some(Expr::Var(v.clone())),
+        _ => None,
+    });
+    let left = std::cell::Cell::new(false);
+    let _ = g.rewrite(&|e| {
+        left.set(left.get() || own(e) || matches!(e, Expr::Index { name, .. } | Expr::Var(name) if name == var));
+        None
+    });
+    if left.get() || crate::parser::uses_i(&g) {
+        return Ok(None);
+    }
+    let g = x.scalar(&g)?;
+    let name = letter(x, &[&g, lo, hi]);
+    let g = g.substitute(&|n| (n == v).then(|| Expr::Var(name.clone())));
+    let one = Expr::Binder { op: "int".into(), var: name, args: vec![lo.clone(), hi.clone()], body: Box::new(g) };
+    let n = n as usize;
+    Ok(Some(if op == "prod" { power(one, n) } else { mul(Expr::Num(n as f64), mul(one, power(sub(hi.clone(), lo.clone()), n - 1))) }))
+}
+
+/// 1 変数の積分の文字（式・スライダーに出てこないもの）
+fn letter(x: &Expander, used: &[&Expr]) -> String {
+    let free = |name: &str| !used.iter().any(|e| e.uses_var(name)) && !x.params.contains_key(name);
+    ["v", "w", "s", "u", "q"].into_iter().find(|v| free(v)).unwrap_or("#v").to_string()
 }
 
 /// 成分を使う自分の関数 $f(x)=\prod_i(1+x_i)$ に `var` をそのまま渡した所を、右辺に開く（`x` の成分は、箱の上の積分だけが知っている）。
@@ -260,11 +304,61 @@ impl Splitter<'_, '_> {
             return self.sum(&terms, used);
         }
         // 分けられない: 残った変数だけの重積分
+        if used.len() > GRID_DIMS && !self.endless && !self.exact {
+            if let Some(v) = self.scattered(used, &joined(own.iter().chain(&wide).cloned().collect()))? {
+                return Ok(v);
+            }
+        }
         let names: Vec<Expr> = used.iter().map(|k| Expr::Var(format!("{}{k}", self.prefix))).collect();
         let mut args = vec![Expr::Tuple(names.clone())];
         args.extend(names.into_iter().map(|v| Expr::Op { op: "rel:≤≤".into(), args: vec![self.lo.clone(), v, self.hi.clone()] }));
         args.push(joined(own.into_iter().chain(wide).collect()));
         Ok(Expr::Op { op: "intset".into(), args })
+    }
+
+    /// 変数の多い、分かれない積分: 箱の中の乱数の点での平均（点の数は次元によらない。誤差の目安は、値の散らばりから標準誤差の 3 倍）。
+    /// 座標などの文字が残る・端が数にならないなら `None`
+    fn scattered(&mut self, used: &Used, f: &Expr) -> Result<Option<Expr>, String> {
+        use crate::timing::{resume, save, Resumed};
+        const POINTS: usize = 1 << 20;
+        const BLOCK: usize = 1 << 13;
+        let names: Vec<String> = used.iter().map(|k| format!("{}{k}", self.prefix)).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let (Ok(prog), Some([lo, hi])) = (crate::eval::Program::compile_with(f, &refs, self.x.params), numbers(&[self.lo.clone(), self.hi.clone()], self.x.params).and_then(|v| <[f64; 2]>::try_from(v).ok())) else { return Ok(None) };
+        prog.used_params().iter().for_each(|p| note_param(p));
+        let key = crate::timing::digest(&[&"box integral", f, &lo.to_bits(), &hi.to_bits(), &prog.used_params().iter().map(|p| self.x.params.get(p).map(|c| c.re.to_bits())).collect::<Vec<_>>()]);
+        // (点の数, 値の和, 2 乗の和)。頼みの持ち時間を過ぎたら、続きは次の頼みで
+        let (mut state, paused) = match resume::<(usize, f64, f64)>(&key) {
+            Resumed::Done(s) => (s, false),
+            Resumed::Paused(s) => (s, true),
+            Resumed::Continue(s) => (s.unwrap_or((0, 0.0, 0.0)), false),
+        };
+        let time = crate::timing::job();
+        while state.0 < POINTS && !paused {
+            let cols: Vec<Vec<f64>> = (0..names.len()).map(|k| {
+                (state.0..state.0 + BLOCK).map(|s| lo + (hi - lo) * fieldnum::dist::Draws::new(1, k as u64 + 1, 0, s as u64).next()).collect()
+            }).collect();
+            let ins: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+            let mut out = vec![0.0; BLOCK];
+            prog.eval_batch_real(&ins, &mut out);
+            if out.iter().any(|v| !v.is_finite()) {
+                return Err("積分する範囲の中に、中身の値が決まらない所があります".into());
+            }
+            state = (state.0 + BLOCK, state.1 + out.iter().sum::<f64>(), state.2 + out.iter().map(|v| v * v).sum::<f64>());
+            save(&key, state, state.0 >= POINTS);
+            if time.out_of_time() {
+                break;
+            }
+        }
+        let count = state.0 as f64;
+        if state.0 < POINTS {
+            crate::timing::note_unfinished(&format!("乱数の点 {} 個まで", crate::timing::count_text(count)));
+        }
+        let mean = state.1 / count;
+        let volume = (hi - lo).powi(names.len() as i32);
+        let error = 3.0 * ((state.2 / count - mean * mean).max(0.0) / count).sqrt() * volume.abs();
+        add_note(&format!("1 変数ずつに分かれない {} 変数の積分なので、乱数の点 {} 個での近似。誤差の目安 ±{error:.1e}", names.len(), crate::timing::count_text(count)));
+        Ok(Some(Expr::Num(mean * volume)))
     }
 
     /// 変数 1 つだけの式の積分

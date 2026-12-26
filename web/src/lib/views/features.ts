@@ -125,7 +125,7 @@ export function isPlaneValue(item: Row): boolean {
 }
 
 /** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */
-const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
+const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^(?!.*\\[lc]?dots)\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
 
 /** 時間と周波数の図・自己相関（文書 30 の DF8）の相手の種類: 1 変数の関数・媒介変数の曲線・番号ごとの値。使えない行なら null */
 export function signalKind(item: Row): 'function' | 'curve' | 'terms' | null {
