@@ -32,6 +32,8 @@ pub(super) enum Node {
     Field(Box<Node>),
     /// ∀（`true`）・∃（`false`）・∃!
     Quant { sign: Sign, vars: Vec<String>, over: Box<Node>, body: Box<Node> },
+    /// $\sum_{x\in K}$・$\prod_{x\in K^\times}$（条件の並びと、中身）
+    Fold { sum: bool, vars: Vec<String>, conds: Vec<Node>, body: Box<Node> },
     Not(Box<Node>),
     Logic(char, Box<Node>, Box<Node>),
     Rel(Vec<Node>, Vec<char>),
@@ -57,7 +59,7 @@ enum Tok {
 /// 言葉の述語（長いものから）
 pub(super) const SAID: [&str; 11] = ["自由加群", "素イデアル", "極大イデアル", "イデアル", "べき零元", "べき等元", "零因子", "整域", "既約", "単元", "体"];
 const CALLS: [(&str, &str); 9] = [("sqrt(", "sqrt"), ("abs(", "abs"), ("conj(", "conj"), ("{Spec}", "Spec"), ("{Max}", "Max"), ("{ideals}", "ideals"), ("{ord}", "ord"), ("{norm}", "N"), ("{trace}", "Tr")];
-const MARKS: [(&str, &str); 5] = [("@gauss(", "gauss"), ("@fracpart(", "one"), ("@forall(", "forall"), ("@exists(", "exists"), ("@unique(", "unique")];
+const MARKS: [(&str, &str); 7] = [("@sumset(", "sumset"), ("@prodset(", "prodset"), ("@gauss(", "gauss"), ("@fracpart(", "one"), ("@forall(", "forall"), ("@exists(", "exists"), ("@unique(", "unique")];
 const RELATIONS: [char; 16] = ['=', '≠', '∈', '∉', '⊆', '⊂', '⊊', '⊈', '⊄', '⊇', '⊃', '<', '>', '≤', '≥', '⊴'];
 
 /// 字句と、文の中の位置
@@ -395,6 +397,26 @@ impl Reader<'_> {
                 }
                 _ => return None,
             },
+            Tok::Word(w @ ("sumset" | "prodset")) => {
+                if !self.eat('(') {
+                    return None;
+                }
+                let mut vars = Vec::new();
+                let pair = self.eat('(');
+                loop {
+                    let Some(Tok::Name(v)) = self.peek().cloned() else { return None };
+                    vars.push(v);
+                    self.at += 1;
+                    if !self.eat(',') {
+                        break;
+                    }
+                }
+                if pair && !self.eat(')') || !self.eat(';') {
+                    return None;
+                }
+                let conds = self.items(')')?;
+                Node::Fold { sum: w == "sumset", vars, conds, body: Box::new(self.product()?) }
+            }
             Tok::Word(w) if !matches!(w, "forall" | "exists" | "unique") => Node::Call(w, Box::new(if self.sym() == Some('(') { self.primary()? } else { self.factor()? })),
             Tok::Sym('(') => Node::Paren(self.items(')')?),
             Tok::Sym('[') => {
@@ -467,6 +489,10 @@ impl Node {
             }
             Node::Quant { over, body, .. } => {
                 over.names(out);
+                body.names(out);
+            }
+            Node::Fold { conds, body, .. } => {
+                conds.iter().for_each(|n| n.names(out));
                 body.names(out);
             }
             Node::Said(a, b, _) => {

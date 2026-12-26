@@ -4196,6 +4196,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - $\mathbb F_p[t]/(f)$: `K=\mathbb F_2[t]/(t^2+t+1)`・`a=[t]` の後の `a^2=a+1`・`a^{-1}`・`a^7`。$f$ の因数・体かどうか・生成元の累乗で 1 周する円の図（▶）。`t^2+1\text{ は }\mathbb F_3[t]\text{ で既約}`。
       $\mathbb Q[t]/(f)$・$\mathbb R[t]/(f)$ も、`a=[t]` と名前を付ければ分数のまま計算する
     - 加群: `M[4]`（4 倍で 0 になる元）・`4M`・`M\text{ は自由加群}`・`\mathbb Z^2/A\mathbb Z^2`（基本の領域の図。点 v をつかめる）と個数 `|\mathbb Z^2/A\mathbb Z^2|=|\det A|`
+    - 環の元を動く和と積 `\sum_{x\in\mathbb F_4}x`・`\prod_{x\in\mathbb F_9^\times}x`（`core/src/rings/folds.rs`。$\mathbb F_9^\times$ の積は $-1$）。素数でない $\mathbb F_q$ は、和・積の範囲の中でだけ読む
     - $\mathbb Q(\sqrt d)$: `\frac1{3+\sqrt2}\text{ in }K`・`N_{K/\mathbb Q}(3+\sqrt2)`・`\operatorname{Tr}_{K/\mathbb Q}(\dots)`・`\overline{3+\sqrt2}\text{ in }K` を分数のまま。$d$ が平方数なら断る
     - 体を変えた根の集合 `V_{\mathbb F_5}(x^2+1)`・`V_{\mathbb Q}(\dots)`・`V_{\mathbb R}(\dots)`・`V_{\mathbb C}(\dots)`: 4 つの世界を並べた図（▶ で $p$ を変える）
   - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。

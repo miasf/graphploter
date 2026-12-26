@@ -20,6 +20,7 @@ use std::rc::Rc;
 use crate::eval::Params;
 
 mod eval;
+mod folds;
 pub(crate) mod grid;
 pub(crate) mod numbers;
 pub(crate) mod ring;
@@ -132,6 +133,9 @@ fn mentions(text: &str, name: &str) -> bool {
 /// （今までの道は、束縛した e・i も定数と読む）
 fn special(text: &str, rings: &[String]) -> bool {
     let (body, place) = placed(text);
+    if (body.contains("@sumset(") || body.contains("@prodset(")) && body.contains('∈') && (body.contains("{vec_F}_") || rings.iter().any(|r| mentions(body, r))) {
+        return true;
+    }
     if place.is_some() || ["{vec_F}_", "⊴", "は", "{Spec}", "{Max}", ")∈", "∈ℕ)", "∣n∈ℕ", "(e∈", "(i∈"].iter().any(|w| body.contains(w)) {
         return true;
     }
@@ -236,6 +240,11 @@ impl<'a> Sheet<'a> {
                 shown(if b { "成り立つ（真）" } else { "成り立たない（偽）" }.into(), notes, None)
             }
             Val::Int(k) => written(k.to_string(), vec!["環の中で数えた数です".into()]),
+            // 和・積の行の、素体に入る値
+            Val::El(r, a) if name.is_none() && folds::told(&r, a).is_some() && text.contains("set(") => {
+                let notes = std::iter::once(format!("{} の中で、元を 1 つずつ入れて計算した値", r.name())).chain(folds::built(&r)).collect();
+                shown(format!("値 {}", folds::told(&r, a).unwrap_or_default()), notes, None)
+            }
             Val::El(r, a) => {
                 let mut notes = vec![format!("{} の元", r.name())];
                 if let Some(b) = r.inverse(a).filter(|_| r.order > 1) {
