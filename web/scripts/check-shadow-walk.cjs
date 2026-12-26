@@ -1,6 +1,6 @@
 // 影と断面を行き来する（src/lib/shadowWalk.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。値は手計算と比べる。
 //
-//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|連立|整数|保存|戻る|前の図|鍵盤|幅] [--shots 絵を置く所]
+//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|連立|整数|範囲|保存|戻る|前の図|鍵盤|幅] [--shots 絵を置く所]
 //
 //   関係: = ≤ < の球の、中心・縁・外の上の値と、w = 1・w = 2 の断面を、札の字まで。式を何倍しても、近い 2 つの値も
 //   広い: 影が全体に広がる式（w だけの式・外側・半分の空間）。図が無くても、押した所の答えは式から
@@ -10,6 +10,7 @@
 //   斜め: 斜めの向きと、5 次元（組の値へ動く）
 //   連立: 不等式を連ねた行・等式 2 本の行。どの条件にも合う値だけを答え、合わせられない行では答えない
 //   整数: 整数の条件の断面・影・点の上の値と、断面が表示範囲の外にあるとき、5 次元の小数の断面
+//   範囲: 断面の値の範囲（スライダーの両端）を書き換える。範囲と行を急いで替えても、前の範囲・ほかの行の値が残らない。範囲にできない組・保存・式で書いた端
 //   戻る: 選んだ点と「斜めに切る」の向きが、読み込み直し・行を消して戻すで戻る。前の版の保存データも開く
 //   前の図: 新しい断面が届くまでの前の図に、その図の値を書く。位置は動かない
 //   保存: 原点でない点を中心にした、順序の替えられない 2 つの回転。計算エンジンの断面と札の値が合い、読み込み直しても同じ。遅れて届いた古い断面を出さない
@@ -423,6 +424,150 @@ const parts = {
     await hit(t, 0, 0.5, 0.5)
     check('消せない連立', [/重なっていない|空/.test(await over(t)), await shadowText(t)], [false, '影を計算できません'])
     await t.context().close()
+  },
+  範囲: async (browser) => {
+    const ends = '.shadow-card .ends'
+    /** 端 k に書く（打ったときと同じ順の出来事）。done なら欄から出る */
+    const setEnd = (page, k, v, { done = true, at = ends } = {}) => page.evaluate(([at, k, v, done]) => {
+      const f = document.querySelectorAll(`${at} math-field`)[k]
+      f.focus()
+      f.value = v
+      f.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      if (done) f.blur()
+    }, [at, k, v, done])
+    const both = async (page, v) => { await setEnd(page, 0, `-${v}`); await setEnd(page, 1, v) }
+    const read = (page, at = ends) => page.evaluate((at) => [...document.querySelectorAll(`${at} math-field`)].map((f) => f.value), at)
+    const say = (page) => text(page, `${ends} .say`)
+    const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=（)/g, '')
+    // もう開いている行を押すと閉じるので、そのときは押さない
+    const pickRow = (page, k) => page.evaluate((k) => { if (document.querySelector('.shadow-card .which')?.innerText !== `式 ${k + 1}`) document.querySelectorAll('.shadow-open')[k].click() }, k)
+    const waves = (r) => `w = −2 −7/4 … 7/4 2（17 点。−${r} 〜 ${r} で調べた）`
+    const band = '−1/2 ≤ w ≤ 1/2（区間・端を含む）'
+    const p = await open(browser, '\\sin(4\\pi w)=0')
+    await p.evaluate(() => {
+      const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+      mf.value = '\\max(0,|w|-0.5)=0'
+      mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    })
+    await p.waitForFunction(() => document.querySelectorAll('.shadow-open').length === 2, null, { timeout: 30000 })
+    await still(p)
+    const at = await places(p)
+    await both(p, '2')
+    await still(p)
+    check('範囲 ±2: スライダーの両端', [await read(p), await p.evaluate(() => { const r = document.querySelector('.shadow-card input[aria-label="断面の値"]'); return [r.min, r.max] })], [['-2', '2'], ['-2', '2']])
+    await hit(p, 0, 0.5, 0.5)
+    check('行 1（±2）', await tail(p), waves('2'))
+    // 選んだまま範囲を変えると、調べ直す
+    await both(p, '2.000001')
+    await still(p)
+    check('行 1（±2.000001）', await tail(p), waves('2.000001'))
+    await both(p, '0.6')
+    await still(p)
+    check('行 1（±0.6）', await tail(p), 'w = −1/2 −1/4 0 1/4 1/2（5 点。−0.6 〜 0.6 で調べた）')
+    await both(p, '2')
+    await pickRow(p, 1)
+    await still(p)
+    await hit(p, 0, 0.5, 0.5)
+    check('行 2（±2）', await tail(p), band)
+    check('位置は動かない', await places(p), at)
+    // 急いで替える: 範囲 ±2 → ±2.000001 → ±2 と、行 a → b → a を、待たずに
+    for (const [a, b, want] of [[0, 1, waves('2')], [1, 0, band]]) {
+      for (const pause of [0, 30, 150]) {
+        await pickRow(p, a)
+        await both(p, '2.000001')
+        await p.waitForTimeout(pause)
+        await pickRow(p, b)
+        await p.waitForTimeout(pause)
+        await both(p, '2')
+        await pickRow(p, a)
+        const seen = []
+        for (let k = 0; k < 12; k++) { seen.push(await tail(p)); await p.waitForTimeout(100) }
+        await still(p)
+        check(`急いで替える ${a + 1} → ${b + 1} → ${a + 1}（間 ${pause} ms）`, [await tail(p), await read(p), await text(p, '.shadow-card .which'), seen.some((s) => s.includes('2.000001') || s === (a === 0 ? band : waves('2')))], [want, ['-2', '2'], `式 ${a + 1}`, false])
+      }
+    }
+    check('誤りの無いこと', p.errors, [])
+    // 範囲にできない組: 前の範囲のまま、その場で言う
+    await pickRow(p, 0)
+    await still(p)
+    for (const [v, why] of [['-3', '左右が逆です'], ['-2', '同じ値です'], ['+', '数値として読めません']]) {
+      await setEnd(p, 1, v, { done: false })
+      await p.waitForTimeout(150)
+      check(`右の端に ${v}`, [await say(p), await tail(p), await places(p)], [why, waves('2'), at])
+      if (shots) await p.locator('.shadow-card').screenshot({ path: `${shots}/walk-range-${v}.png` })
+      await p.evaluate(() => document.activeElement.blur())
+      await p.waitForTimeout(150)
+      check(`右の端に ${v} と書いて出る`, [await say(p), await read(p)], ['', ['-2', '2']])
+    }
+    // スライダー a の式で書く。a が負になれば、前の範囲のまま
+    await p.evaluate(() => {
+      const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+      mf.value = 'a=1'
+      mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    })
+    await still(p)
+    await both(p, 'a')
+    await still(p)
+    check('端を a で書く', [await read(p), await tail(p)], [['-a', 'a'], 'w = −1 −3/4 … 3/4 1（9 点。−1 〜 1 で調べた）'])
+    const setA = (v) => p.evaluate((v) => { const f = [...document.querySelectorAll('aside math-field')].find((f) => /^a=/.test(f.value)); f.value = `a=${v}`; f.dispatchEvent(new InputEvent('input', { bubbles: true })) }, v)
+    await setA('-1')
+    await still(p)
+    check('a が負', [await say(p), await tail(p)], ['左右が逆です', 'w = −1 −3/4 … 3/4 1（9 点。−1 〜 1 で調べた）'])
+    await setA('1.5')
+    await still(p)
+    check('a = 1.5', [await say(p), await tail(p)], ['', 'w = −3/2 −5/4 … 5/4 3/2（13 点。−1.5 〜 1.5 で調べた）'])
+    // 読み込み直しても同じ
+    await p.waitForTimeout(1500)
+    await p.reload()
+    await p.waitForSelector('.shadow-card', { timeout: 60000 })
+    await still(p)
+    check('読み込み直す', [await read(p), await tail(p)], [['-a', 'a'], 'w = −3/2 −5/4 … 5/4 3/2（13 点。−1.5 〜 1.5 で調べた）'])
+    await p.context().close()
+    // 次元の設定の欄: 打っても・わけが出ても、上の行の位置は動かない
+    const q = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
+    q.errors = []
+    q.on('pageerror', (e) => q.errors.push(e.message))
+    await q.goto(base)
+    await q.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
+    await q.waitForTimeout(800)
+    await q.getByRole('button', { name: '設定' }).first().click()
+    await q.locator('button.cat', { hasText: '次元' }).first().click()
+    await q.locator('[aria-label="次元を増やす"]').click()
+    await q.waitForTimeout(500)
+    const panel = '.space .ends'
+    const rows = () => q.evaluate(() => [...document.querySelectorAll('.space > *:not(.field-line):not(.hint), .space .coord > *')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join() }))
+    const state = () => q.evaluate(() => [document.querySelector('.space .say').innerText, ...['min', 'max'].map((k) => document.querySelector('.space input[type=range]')[k])])
+    const type = async (k, s) => {
+      await q.locator(`${panel} math-field`).nth(k).click()
+      await q.waitForTimeout(700)
+      await q.keyboard.press('Control+A')
+      await q.keyboard.type(s, { delay: 60 })
+      await q.waitForTimeout(1200)
+    }
+    const fixed = await rows()
+    for (const [k, s, want] of [[0, '9', ['左右が逆です', '-5', '5']], [1, 'b', ['b が未定義です', '-5', '5']], [1, '3', ['', '-5', '3']], [0, '-2', ['', '-2', '3']]]) {
+      await type(k, s)
+      // 初めの 1 回は、画面のスレッドの計算エンジンの準備を待つ
+      for (let n = 0; n < 20 && JSON.stringify(await state()) !== JSON.stringify(want); n++) await q.waitForTimeout(250)
+      check(`次元の設定: 端 ${k + 1} に ${s}`, [await state(), await rows()], [want, fixed])
+    }
+    if (shots) await q.screenshot({ path: `${shots}/walk-range-panel.png` })
+    await q.locator('.space .ends-row .mini').click()
+    await q.waitForTimeout(300)
+    check('次元の設定: 既定に戻す', [await state(), await read(q, panel)], [['', '-5', '5'], ['-5', '5']])
+    // サンプルを開くと、例の範囲か既定に（書いた式も外れる）
+    await type(1, '7+1')
+    check('式で書いた端', await state(), ['', '-5', '8'])
+    await type(1, '3')
+    for (const [name, want] of [['単位の 3 次元球面', ['', '-1.2', '1.2']], ['4次元の立方体の断面（w を動かす）', null]]) {
+      await q.locator('input[placeholder*="検索"]').fill(name)
+      await q.waitForTimeout(900)
+      await q.evaluate((name) => [...document.querySelectorAll('aside button')].find((b) => b.innerText.trim().startsWith(name))?.click(), name)
+      await q.waitForTimeout(2500)
+      check(`サンプル ${name}`, await state(), want ?? ['', '-5', '5'])
+    }
+    check('次元の設定: 誤りの無いこと', q.errors, [])
+    await q.context().close()
   },
   整数: async (browser) => {
     const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=（)/g, '')

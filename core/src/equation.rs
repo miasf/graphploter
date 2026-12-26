@@ -3855,10 +3855,7 @@ fn sample_values(p: &Program, n: usize) -> Vec<f64> {
 
 /// 整数の条件 $u \in \mathbb Z$ を書き直した $\sin(\pi u) = 0$ か
 fn is_integer_condition(l: &crate::logic::Lit) -> bool {
-    use crate::parser::Constant;
-    let Expr::Call(crate::functions::Func::Sin, args) = &l.l else { return false };
-    let pi = |e: &Expr| matches!(e, Expr::Const(Constant::Pi));
-    matches!(&l.r, Expr::Num(z) if *z == 0.0) && matches!(args.as_slice(), [Expr::Bin(BinOp::Mul, a, b)] if pi(a) || pi(b))
+    crate::shadow::whole(&l.l, &l.r).is_some()
 }
 
 /// 選言標準形の条件（[`crate::logic::clauses`]。左辺・右辺は展開する前でもよい）を描く（[`compile_formula`] の後半）
@@ -6755,12 +6752,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         let rows = if listed { expand_lists(&sides)? } else { vec![sides] };
         let shadows = rows
             .into_iter()
-            .map(|v| {
-                let one: Vec<crate::shadow::Relation> = rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect();
-                let Some(s) = crate::shadow::of(&one, params, space)? else { return Ok(None) };
-                let one = hidden_only_relations(s.rels, params, &s.space, false)?;
-                Ok(Some(crate::shadow::settled(system_of(one, params, &s.space)?)))
-            })
+            .map(|v| stacked(&rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect::<Vec<_>>(), params, space))
             .collect::<Result<Option<Vec<Plot>>, String>>()?;
         if let Some(mut plots) = shadows {
             return Ok(if listed { Plot::Multi(plots) } else { plots.remove(0) });
@@ -6807,6 +6799,38 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         return Ok(Plot::Multi(plots));
     }
     system_of(rels, params, space)
+}
+
+/// 重ねる文字を消した影（[`crate::shadow`]）。重ねる文字を使わない関係だけなら None
+fn stacked(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    let Some(s) = crate::shadow::of(rels, params, space)? else { return Ok(None) };
+    // 重ねない座標・スライダーは、数だけの関係に決まって図の式に残らないことがある
+    let mut used = Vec::new();
+    rels.iter().for_each(|(l, _, r)| [l, r].iter().for_each(|e| e.collect_vars(&mut used)));
+    let swept = space.ranged();
+    used.retain(|v| swept.iter().all(|(n, _, _)| n != v));
+    note_hidden(&used, params);
+    let mut plots = s
+        .parts
+        .into_iter()
+        .map(|part| match part.as_slice() {
+            // 重ねる範囲のどこかで、どの点でも成り立つ・どの点でも成り立たない
+            [] => Ok(Err(true)),
+            [(Expr::Num(_), _, Expr::Num(_))] => Ok(Err(false)),
+            _ => {
+                let one = hidden_only_relations(part, params, &s.space, false)?;
+                Ok(Ok(crate::shadow::settled(system_of(one, params, &s.space)?)))
+            }
+        })
+        .collect::<Result<Vec<Result<Plot, bool>>, String>>()?;
+    let whole = plots.iter().any(|p| matches!(p, Err(true)));
+    plots.retain(Result::is_ok);
+    if whole || plots.is_empty() {
+        crate::expand::set_kind(format!("範囲で重ねた図形（{}）", if whole { "表示範囲の全部の点が入ります。塗っていません" } else { "集合が空です。どの点でも成り立ちません" }));
+        return Ok(Some(Plot::Multi(Vec::new())));
+    }
+    let mut plots: Vec<Plot> = plots.into_iter().flatten().collect();
+    Ok(Some(if plots.len() == 1 { plots.remove(0) } else { Plot::Multi(plots) }))
 }
 
 /// 図形を作らずに断面の値だけで答えた式の、使った座標とスライダー（断面を動かしたら、画面が計算し直すように）
@@ -6869,6 +6893,10 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
             prog.eval_batch(&[], &mut v);
             Ok(crate::eval::as_real(v[0]))
         };
+        // 断面を動かしたら、この関係の真偽が変わるかもしれない（図の式には残らない）
+        let mut hidden = Vec::new();
+        [&l, &r, &a, &b].iter().for_each(|e| e.collect_vars(&mut hidden));
+        note_hidden(&hidden, params);
         let (va, vb) = (value(&a)?, value(&b)?);
         // 断面の値の丸め（スライダーの 0.1 など）で等号の側を落とさないように、少しだけ許す
         let tol = 1e-12 * (1.0 + va.abs() + vb.abs());
@@ -7411,6 +7439,14 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
     if !ranged.is_empty() {
         let mut vars: Vec<&str> = shown_refs.to_vec();
         vars.extend(ranged.iter().map(|(n, _, _)| n.as_str()));
+        // w ∈ ℤ だけの行: 等分した点では、整数を通らない
+        if crate::shadow::whole(&l, &r).is_some() {
+            let mut still = space.clone();
+            still.rotation.iter_mut().for_each(|a| *a = 0.0);
+            if let Ok(Some(plot)) = stacked(&[(l.clone(), Rel::Eq, r.clone())], params, &still) {
+                return Ok(plot);
+            }
+        }
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
         let bounds = match ranged.as_slice() {

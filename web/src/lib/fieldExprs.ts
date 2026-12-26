@@ -4,7 +4,7 @@
 //
 // 鍵の形（全体の欄。App の fieldExprs）:
 //   'domain.xmin' … 'domain.zmax' | 'resolution' | 'implicitResolution' | 'space.samples' | 'space.perspective' | 'perspective' | 'cut.pos'
-//   | `slice.${k}` | `rot.${i}${j}` | `center.${k}` | `group.${id}.rot.${i}${j}` | `group.${id}.center.${k}` | `coord.${id}.morph`
+//   | `slice.${k}` | 'sliceRange.0' | 'sliceRange.1' | `rot.${i}${j}` | `center.${k}` | `group.${id}.rot.${i}${j}` | `group.${id}.center.${k}` | `coord.${id}.morph`
 //   | `flat.pos.${平面}` | `flatCoord.${座標系の id}.pos.${固定する座標}`
 //   回転角は座標の組 (i, j) の番号 2 桁（'rot.01' は xy。次元を変えて回転角の並びが変わっても同じ組を指す。PF1）。
 //   2D 断面の位置は平面ごと（xy・yz・zx と座標面の r・θ… は位置を別々に持つので、欄の式も別々）
@@ -50,6 +50,9 @@ export const FIELD_RULES: { scope: Scope; pattern: RegExp; rule: FieldRule }[] =
   { scope: 'global', pattern: /^perspective$/, rule: { min: 0, max: 100, label: '遠近感' } },
   { scope: 'global', pattern: /^cut\.pos$/, rule: { label: '切り口の位置' } },
   { scope: 'global', pattern: /^slice\.\d+$/, rule: { label: '断面の値' } },
+  // 断面の値の範囲: 最小 < 最大は App の applySliceRange が 2 つまとめて確かめる
+  { scope: 'global', pattern: /^sliceRange\.0$/, rule: { label: '範囲の最小' } },
+  { scope: 'global', pattern: /^sliceRange\.1$/, rule: { label: '範囲の最大' } },
   { scope: 'global', pattern: /^(group\.\d+\.)?rot\.\d+$/, rule: { label: '回転角' } },
   { scope: 'global', pattern: /^(group\.\d+\.)?center\.\d+$/, rule: { label: '回転の中心' } },
   { scope: 'global', pattern: /^coord\.\d+\.morph$/, rule: { min: 0, max: 1, label: '移行 s' } },

@@ -3,9 +3,11 @@
   import EditableValue from './EditableValue.svelte'
   import FieldExprLine from './FieldExprLine.svelte'
   import MathInput from './MathInput.svelte'
+  import SliceEnds from './SliceEnds.svelte'
   import type { FieldHost } from './fieldExprs'
   import { addButtons, coordName, formatNumber, niceStep, prettyName, resizeSpace } from './params'
   import { missingOf } from './evalExpr'
+  import { SLICE_RANGE, type SliceEndsHost } from './sliceRange'
   import type { Space } from './types'
 
   interface Props {
@@ -29,8 +31,12 @@
      * 無ければ今までどおり数だけ
      */
     fields?: FieldHost
+    /** 断面の値の範囲（スライダーの両端。どの座標にも共通） */
+    ends: SliceEndsHost
+    /** 範囲を既定に戻す */
+    onResetEnds: () => void
   }
-  let { space, onLayout, onSlice, rangeErrors, onAddSlider, playing, onPlaySlice, onResetSlice, fields }: Props = $props()
+  let { space, onLayout, onSlice, rangeErrors, onAddSlider, playing, onPlaySlice, onResetSlice, fields, ends, onResetEnds }: Props = $props()
 
   const ROLES = ['横', '奥', '縦'] as const
   const step = $derived(niceStep(space.sliceMax - space.sliceMin, 200))
@@ -173,6 +179,19 @@
       {/if}
     </div>
   {/each}
+  {#if space.dims > 3}
+    <div class="ends-row" title="「固定」の座標のスライダーの両端。影の点の上の値も、この範囲で調べます">
+      <span class="label">固定の値の範囲</span>
+      <SliceEnds host={ends} chars={7} />
+      <button
+        class="mini"
+        disabled={ends.range[0] === SLICE_RANGE[0] && ends.range[1] === SLICE_RANGE[1] && [0, 1].every((k) => ends.fields.of(`sliceRange.${k}`).expr === undefined)}
+        onclick={onResetEnds}
+        aria-label="断面の値の範囲を既定に戻す"
+        title="既定の {SLICE_RANGE[0]} 〜 {SLICE_RANGE[1]} に戻す">⟲</button
+      >
+    </div>
+  {/if}
   <!--
     式で決めている断面の値と誤り（文書 20 の D4・D5）。座標の並びの下に置く（誤りの行は狭い幅で 2 行になり、ボタンを押して値の行に
     なると 1 行に縮むので、座標の行の間に置くと下の座標の行が動く）
@@ -181,6 +200,10 @@
     {#each Array.from({ length: space.dims }, (_, k) => k).filter((k) => roleOf(k) === FIXED && fields.of(`slice.${k}`).expr !== undefined) as k (k)}
       {@const f = fields.of(`slice.${k}`)}
       <FieldExprLine label="{prettyName(coordName(k))} の値" latex={f.expr ?? ''} state={f.state} onAddSlider={fields.onAddSlider} twoLines />
+    {/each}
+    {#each [0, 1].filter((k) => space.dims > 3 && ends.fields.of(`sliceRange.${k}`).expr !== undefined) as k (k)}
+      {@const f = ends.fields.of(`sliceRange.${k}`)}
+      <FieldExprLine label={k === 0 ? '範囲の最小' : '範囲の最大'} latex={f.expr ?? ''} state={f.state} onAddSlider={fields.onAddSlider} twoLines />
     {/each}
   {/if}
   {#if space.dims > 3}
@@ -230,6 +253,16 @@
     grid-template-columns: 2.2em auto 1fr auto auto;
     align-items: center;
     gap: 8px;
+  }
+  .ends-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 28px;
+  }
+  .ends-row .label {
+    flex: none;
   }
   .name {
     font: italic 16px 'Times New Roman', serif;

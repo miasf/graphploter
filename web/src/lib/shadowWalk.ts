@@ -252,7 +252,9 @@ export function fiberParts({ fiber: s, rim, beyond }: Spot, op: Op | 'ℤ', name
   const apart = new Set(all).size
   let digits = 3
   while (digits < 15 && new Set(all.map((v) => plain(v, digits))).size < apart) digits++
-  const scope = `${plain(lo * unit)} 〜 ${plain(hi * unit)}`
+  // 範囲の端は書いたとおりに（±2.000001 を ±2 と書かない）
+  const side = (t: number) => (unit === 1 ? String(+t.toPrecision(12)).replace('-', '−') : plain(t * unit))
+  const scope = `${side(lo)} 〜 ${side(hi)}`
   const out: Part[] = []
   const notes: string[] = []
   if (s.none === 'nowhere') out.push(`ここには重なっていない（空${rim && op !== '=' ? '。縁は含まない' : ''}）`)

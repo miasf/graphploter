@@ -33,6 +33,8 @@
     expr?: string
     onExpr?: (latex: string | null) => void
     exprState?: FieldState
+    /** 数として読めないわけ（読めたら空。NumberInput にそのまま渡す） */
+    onProblem?: (why: string) => void
     /**
      * 使えない間（チェックを外した・ほかの選び方のとき）。欄は同じ所・同じ大きさのまま薄くし、押しても入らない（inert。文書 20 の PF3:
      * もとの type=number の disabled の代わり）
@@ -55,6 +57,7 @@
     expr,
     onExpr,
     exprState,
+    onProblem,
     disabled = false,
   }: Props = $props()
 
@@ -69,7 +72,7 @@
 
 <span class="ev" class:off={disabled} title={disabled ? undefined : 'タップして値を入力'} inert={disabled}>
   {#if prefix}<span class="fix">{prefix}</span>{/if}
-  <span class="field" style:--chars={chars ?? String(format ? format(value) : Number(value.toPrecision(6))).length}><NumberInput plain {value} {label} {format} onChange={change} {expr} {onExpr} {exprState} /></span>
+  <span class="field" style:--chars={chars ?? String(format ? format(value) : Number(value.toPrecision(6))).length}><NumberInput plain {value} {label} {format} onChange={change} {expr} {onExpr} {exprState} {onProblem} /></span>
   {#if suffix}<span class="fix">{suffix}</span>{/if}
 </span>
 
