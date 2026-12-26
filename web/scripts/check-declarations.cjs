@@ -183,9 +183,13 @@ const TESTS = {
     await ready(page)
     check('開き直しても同じ', await says(page, 'zw=1'), lost)
     await rewrite(page, 'zw=1', 'zw=2')
-    // 同じまとまりに食い違う宣言
-    await rewrite(page, 'zw=x', C2)
-    has('食い違い', await says(page, R4), '食い違っています', 'メモの行')
+    // 同じまとまりで、違う台に宣言し直す: 上の行は前の宣言、下の行は新しい宣言
+    await type(page, C2)
+    await type(page, 'zw=3')
+    has('宣言し直した下の行', await says(page, 'zw=3'), '「実数の座標、2 つ目の宣言から下」のまとまり', '連立方程式の曲線')
+    check('上の行は前のまま', await says(page, 'zw=x'), real)
+    hasNot('食い違いと言わない', await says(page, R4), '食い違って')
+    await shot(page, 'decl-again')
     check('console の誤り', page.errors, [])
     await page.context().close()
   },

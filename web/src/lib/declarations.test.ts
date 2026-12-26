@@ -48,7 +48,17 @@ check('まとまりごと', used(...two), [[], [ec], [ec], [], [sphere], [sphere
 check('関わらない行には、選ぶ宣言を渡さない', used(...two, 't=1')[9], [])
 check('上のまとまりが先、無ければ下', used('zw=1', '#a', C2, '#b', R4, '#c', 'zw=1')[0], [`@declared(a)${C2}`])
 check('上のまとまりが先', used('zw=1', '#a', C2, '#b', R4, '#c', 'zw=1')[6], [`@declared(b)${R4}`])
-check('まとまりが同じなら、両方渡す（食い違いは計算エンジンが言う）', used(C2, R4, 'zw=1'), [[C2, R4], [C2, R4], [C2, R4]])
+// 同じ文字を違う台・違う組で宣言し直したら、そこから下は新しい宣言（メモの行が無くても）
+const CR = '(z,t)∈ℂ×ℝ'
+const [top, second, third] = [`@declared(一覧の始め)${R4}`, `@declared(2 つ目の宣言から下)${C2}`, `@declared(3 つ目の宣言から下)${CR}`]
+check('宣言し直した所から下', used(R4, 'x^(2)+w^(2)=1', C2, 'w=z^(2)', CR, 'z=e^(it)', '0≤t≤1'), [[top], [top], [second], [second], [third], [third], [third]])
+check('上の行は変わらない', used(R4, 'zw=1').length === 2 && used(R4, 'zw=1', C2)[1], [top])
+check('メモの中で宣言し直す', used('#曲線', C2, 'zw=1', CR, 'z=t')[4], [`@declared(曲線、2 つ目の宣言から下)${CR}`])
+check('同じ組は、積の書き方が違っても宣言し直しでない', used(C2, '(z,w)∈ℂ×ℂ', 'zw=1')[2], [C2, '(z,w)∈ℂ×ℂ'])
+check('1 文字の宣言と組は両立', used('z∈ℂ', C2, 'zw=1')[2], ['z∈ℂ', C2])
+check('台が違えば、1 文字でも宣言し直し', used('z∈ℝ', 'z=1', 'z∈ℂ', 'z=i').map((l) => l[0]), ['一覧の始め', '一覧の始め', '2 つ目の宣言から下', '2 つ目の宣言から下'].map((n, k) => `@declared(${n})z∈${k < 2 ? 'ℝ' : 'ℂ'}`))
+check('並べた文字の台', used('z,w∈ℂ', 'zw=1', '(z,w)∈ℝ^(2)', 'zw=2')[3], ['@declared(2 つ目の宣言から下)(z,w)∈ℝ^(2)'])
+check('個数が文字の台は、食い違いを計算エンジンが言う', used(C2, '(z,w)∈ℝ^(n)', 'zw=1')[2], [C2, '(z,w)∈ℝ^(n)'])
 check('メモの前と、名前の無いメモ', used(C2, 'zw=1', '#', R4, 'zw=1').map((l) => l[0]?.slice(0, 18)), ['@declared(一覧の始め)(z', '@declared(一覧の始め)(z', undefined, '@declared(1 つ目のメモ)(', '@declared(1 つ目のメモ)('].map((s) => s?.slice(0, 18)))
 check('名前の括弧は全角に', used(`#f(z) の図`, C2, '#b', R4, 'zw=1')[1], [`@declared(f（z） の図)${C2}`])
 check('重ならない文字は、両方の宣言', used('#a', C2, '#b', '(u,v)∈ℂ^(2)', 'uv=1')[4], [C2, '(u,v)∈ℂ^(2)'])
