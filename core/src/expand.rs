@@ -228,6 +228,8 @@ pub struct Defs {
     seqs: BTreeMap<String, Seq>,
     /// 座標を使う初項（(数列の名前, 添字) → 式。`z_0 = x + iy`。文書 3 の F0・D2）
     starts: BTreeMap<(String, i64), Expr>,
+    /// 番号の付いた名前 `m_0` に、点・行列の値を書いた行の名前（もう決まった項なら定義でなく主張。[`settle`]）
+    numbered: BTreeSet<String>,
     /// 中置で読む関係の名前（2 つ組・4 つ組の集合として定義された 1 文字の名前と記号。文書 13 の RL1）
     rels: Rc<Vec<String>>,
     /// ⇔ で定義した関係（名前 → 定義の行）。`x ∼ y ⇔ …` の行（文書 13 の RL1）
@@ -870,8 +872,15 @@ impl Defs {
             let body = free_preimage_arguments(&body, &args);
             map.insert(name, Def::Function { args, body });
         }
+        let mut numbered = BTreeSet::new();
         for (k, name) in values {
             let Ok(chains) = parse_system_with(lines[k], &names) else { continue };
+            // 番号の付いた名前 `m_0` に、点・行列の値を書いた行（[`settle`]）
+            let right = &chains[0].exprs[1];
+            let vector = || has_vector_or_matrix(right) || calls_point(right, &pointed) || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && right.uses_var(n)) || listed::Shapes::new(&value_bodies, &terms, params).made(right);
+            if split_subscript(&name).is_some() && vector() {
+                numbered.insert(name.clone());
+            }
             map.insert(name, Def::Value(chains[0].exprs[1].clone()));
         }
         // 区間の名前の大きさ `k={lambda}(A)`（`A=[0,2]`）は、A の要素ごとの積ではなく数（パラメータ）
@@ -959,7 +968,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, sliders: params.clone() };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
         out
@@ -1450,6 +1459,102 @@ pub(crate) fn note_fixed_term(param: &str, written: &Expr, value: num_complex::C
     let term = explicit_term(&name, &Expr::Num(k as f64)).unwrap_or(fixed);
     let same = crate::claim::sign_of_difference(&term, written, &others) == Some(std::cmp::Ordering::Equal);
     add_note(&if same { format!("式で決まる {shown} と同じ: 成り立つ（真）") } else { format!("式で決まる {shown} と数値では同じです（等しいかは確かめていません）") });
+}
+
+/// 数列・範囲つきの族 `name` の `k` 番目の項が、番号の式だけで決まって値があるか。
+/// 自分に戻る規則（x と y が互いを使うものも）の項は初めの値がありうるので、範囲の外・どの場合にも入らない番号・1/0 の項は値が無いので、違う
+fn settled_rule(defs: &Defs, name: &str, k: i64, params: &Params) -> bool {
+    use crate::views::index_rows;
+    /// 番号の式だけで決まるなら、使っている数列・族の名前を `open` に積みながらたどる
+    fn explicit(defs: &Defs, name: &str, open: &mut Vec<String>) -> bool {
+        if open.iter().any(|n| n == name) {
+            return false;
+        }
+        let bodies = match defs.seq(name).map(|s| s.rules.as_slice()) {
+            Some([r]) if !r.recursive && r.index.step == 1 && r.index.shift == 0 => vec![r.body.clone()],
+            Some(_) => return false,
+            None => index_rows::ranged_bodies(defs, name),
+        };
+        let used = std::cell::RefCell::new(BTreeSet::new());
+        for b in &bodies {
+            b.rewrite(&|e| {
+                let n = match e {
+                    Expr::Index { name, .. } => Some(name.as_str()),
+                    Expr::Var(v) => split_subscript(v).map(|s| s.0),
+                    _ => None,
+                };
+                used.borrow_mut().extend(n.map(String::from));
+                None
+            });
+        }
+        open.push(name.to_string());
+        let out = used.into_inner().iter().all(|n| explicit(defs, n, open));
+        open.pop();
+        out
+    }
+    fn number(e: &Expr, params: &Params) -> Option<num_complex::Complex64> {
+        let p = crate::eval::Program::compile_with(e, &[], params).ok()?;
+        let mut out = [num_complex::Complex64::default()];
+        p.eval_batch(&[], &mut out);
+        Some(out[0])
+    }
+    /// 項の式
+    fn at(defs: &Defs, name: &str, k: f64, params: &Params) -> Option<Expr> {
+        match defs.seq(name) {
+            Some(s) => s.rules.first().map(|r| r.body.substitute(&|v| (v == r.index.var).then_some(Expr::Num(k)))),
+            None => index_rows::body_at(defs, name, k as i64, params),
+        }
+    }
+    /// 数だけでできた部分に有限でない値（1/0・ln 0）が無く、場合分けはどれかの場合に入るか
+    fn finite(defs: &Defs, e: &Expr, params: &Params) -> bool {
+        if let Expr::Index { name, index } = e {
+            return match number(index, params).map(|v| v.re).filter(|k| k.fract() == 0.0) {
+                Some(k) if defs.seq(name).is_some() || !index_rows::ranged_bodies(defs, name).is_empty() => at(defs, name, k, params).is_some_and(|e| finite(defs, &e, params)),
+                _ => true,
+            };
+        }
+        if let Some(v) = number(e, params) {
+            return v.re.is_finite() && v.im.is_finite();
+        }
+        match e {
+            Expr::Neg(a) => finite(defs, a, params),
+            Expr::Bin(_, a, b) => finite(defs, a, params) && finite(defs, b, params),
+            Expr::Call(f, args) if *f != crate::functions::Func::Piece => args.iter().all(|a| finite(defs, a, params)),
+            Expr::Tuple(items) | Expr::Matrix { items, .. } => items.iter().all(|a| finite(defs, a, params)),
+            Expr::Op { op, args } if op == "cases" => {
+                let mut x = Expander::new(defs, params);
+                for case in args {
+                    let Expr::Op { args: case, .. } = case else { return false };
+                    let Some((value, conditions)) = case.split_first() else { return false };
+                    let mut fits = true;
+                    for c in conditions {
+                        match condition_formula(c).and_then(|f| index_rows::holds(&mut x, &f)) {
+                            Ok(v) => fits &= v,
+                            Err(_) => return false,
+                        }
+                    }
+                    if fits {
+                        return finite(defs, value, params);
+                    }
+                }
+                false
+            }
+            _ => true,
+        }
+    }
+    (defs.seq(name).is_some() || !index_rows::ranged_bodies(defs, name).is_empty())
+        && explicit(defs, name, &mut Vec::new())
+        && at(defs, name, k as f64, params).is_some_and(|e| finite(defs, &e, params))
+}
+
+/// 左辺の $m_0$ が、番号の式で決まる数列・族の項なら、その項の式。点・行列の行 $m_0=m_{17}$ は定義でなく、値についての主張
+/// （数の項は [`note_fixed_term`] か [`crate::claim`] が、書いた値と合うかを言う）
+pub(crate) fn settled_term(e: &Expr, params: &Params) -> Option<Expr> {
+    let Expr::Var(v) = e else { return None };
+    let (name, digits) = split_subscript(v).filter(|_| !params.contains_key(v))?;
+    let k: i64 = digits.parse().ok()?;
+    let defs = current();
+    (defs.get(v).is_none() && defs.coordinate_start(name, k).is_none() && settled_rule(&defs, name, k, params)).then(|| Expr::Index { name: name.into(), index: Box::new(Expr::Num(k as f64)) })
 }
 
 /// 行 `a_(n) = 式` が、前の行でもう決めた数列 a をもう一度書いた行か（どの番号も前の行の規則で決まる）。番号の文字と、左辺の番号のずれ
@@ -2339,7 +2444,7 @@ pub(crate) fn with_value(name: &str, value: Expr) -> Installed {
 }
 
 /// 定義を入れる（戻り値を捨てるまで）。使った定義の名前と、定義の行の印も空にする
-pub fn install(defs: Defs) -> Installed {
+pub fn install(mut defs: Defs) -> Installed {
     USED.with(|u| u.borrow_mut().clear());
     USED_PARAMS.with(|u| u.borrow_mut().clear());
     APPROX.with(|a| *a.borrow_mut() = false);
@@ -2362,7 +2467,45 @@ pub fn install(defs: Defs) -> Installed {
     ODE_SOLVED.with(|x| *x.borrow_mut() = (String::new(), f64::NAN));
     ORIENT.with(|o| *o.borrow_mut() = None);
     CONTOUR.with(|c| *c.borrow_mut() = None);
-    Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
+    let numbered = std::mem::take(&mut defs.numbered);
+    let out = Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))));
+    if !numbered.is_empty() {
+        settle(&numbered);
+    }
+    out
+}
+
+/// 点・行列の数列・族 $m_k=\frac1n\sum_jx_j$ の下の行 $m_0=m_{17}$ を、今の定義から外す。もう決まった項についての主張なので（[`settled_term`]）、
+/// 偽の行があっても、ほかの行の $m_0$ は式で決まる値のまま
+fn settle(names: &BTreeSet<String>) {
+    let defs = current();
+    let params = &defs.sliders;
+    let (used, used_params) = (USED.take(), USED_PARAMS.take());
+    let found: Vec<(&String, (String, i64))> = isolated(|| {
+        let start = |name: &str| split_subscript(name).and_then(|(n, k)| Some((n.to_string(), k.parse::<i64>().ok()?)));
+        // 座標を使う初項 `z_0 = (x, y)`。座標の名前 w に決めたベクトルは、座標でない
+        let moving = |e: &Expr| {
+            let mut names = Vec::new();
+            e.collect_vars(&mut names);
+            names.iter().any(|n| crate::equation::coord_index(n).is_some() && !defs.map.contains_key(n))
+        };
+        names
+            .iter()
+            .filter_map(|name| Some((name, start(name)?)))
+            .filter(|(name, at)| defs.map.contains_key(*name) && !defs.starts.get(at).is_some_and(&moving) && settled_rule(&defs, &at.0, at.1, params))
+            .collect()
+    });
+    USED.set(used);
+    USED_PARAMS.set(used_params);
+    if found.is_empty() {
+        return;
+    }
+    let mut kept = (*defs).clone();
+    for (name, at) in &found {
+        kept.map.remove(*name);
+        kept.starts.remove(at);
+    }
+    CURRENT.set(Rc::new(kept));
 }
 
 fn current() -> Rc<Defs> {

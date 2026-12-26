@@ -689,6 +689,8 @@ fn el4_tower_in_x() {
 /// D12: 周期 2 の点は値の小さい順の 2 本の点線の枝、+∞ に発散する点は描かない。説明に収束する範囲（境目は 4 桁）
 #[test]
 fn el4_branches_and_ranges() {
+    // 境目を 4 桁まで詰める所を、機械の混み具合によらず見る（時間切れの言い方は el4_a_stopped_search_shows_only_decided_digits）
+    graph_core::mesh::set_fixed_timing(true);
     let prog = curve_program("y=x^(x^(x^(…)))");
     // 横 [0, 2] の格子（0.005 刻み。0.05 と 1.5 を含む）
     let ts = grid(0.0, 2.0);
@@ -734,6 +736,36 @@ fn el4_branches_and_ranges() {
     );
     // 座標を使わない入れ子の行は段 m を出さない
     assert!(!run_2d("y=sqrt(2+ sqrt(2+…))", (-3.0, 3.0), 0).nest_stage_available());
+}
+
+/// 境目を詰める途中で時間切れになったら、決まった桁までを書き、次の 1 枚で続きから詰める
+#[test]
+fn el4_a_stopped_search_shows_only_decided_digits() {
+    let ts = grid(0.0, 2.0);
+    let ends = [0.06598803584531254, 1.444667861009766];
+    let mut coarse = 0;
+    for step in [400.0, 700.0] {
+        // 覚えた境目は、スレッドごと
+        let ts = ts.clone();
+        let notes = std::thread::spawn(move || {
+            graph_core::mesh::set_fixed_timing(false);
+            let prog = curve_program("y=x^(x^(x^(…)))");
+            (0..12).map(|_| graph_core::timing::with_test_clock(step, || graph_core::pointwise::nest_summary(&prog, &ts, "x", true).note)).collect::<Vec<_>>()
+        });
+        let notes = notes.join().unwrap();
+        for n in &notes {
+            let range = n.split(" · ").find(|p| p.contains("収束")).unwrap_or_else(|| panic!("{n}"));
+            for (text, end) in range.split(" ≤ x ≤ ").map(|t| t.split(' ').next().unwrap()).zip(ends) {
+                let digits = text.split_once('.').map_or(0, |d| d.1.len());
+                let v: f64 = text.parse().unwrap_or_else(|_| panic!("{text}: {n}"));
+                // 0 で終わる桁は書かないので、書いた桁より粗いことはない
+                assert!((v - end).abs() <= 10f64.powi(-(digits as i32)), "{text}（{end}）: {n}");
+            }
+            coarse += usize::from(!n.contains("0.06599 ≤ x ≤ 1.4447 で収束"));
+        }
+        assert!(notes.last().unwrap().contains("0.06599 ≤ x ≤ 1.4447 で収束"), "{notes:?}");
+    }
+    assert!(coarse > 0);
 }
 
 #[test]

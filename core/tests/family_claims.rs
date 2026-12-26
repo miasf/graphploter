@@ -32,10 +32,13 @@ fn a_value_of_a_family_is_judged() {
 
 #[test]
 fn values_outside_the_range_and_first_values_are_not_claims() {
-    // 範囲の外の番号は、初めの値を決める行。漸化式の範囲と重なる初めの値・点の値は、今までどおり知らせる
+    // 範囲の外の番号は、初めの値を決める行。漸化式の範囲と重なる点の初めの値は、今までどおり知らせる
     let s = sets::Sets::new().slider("n", 4.0).slider("a0", 5.0).def("a_(j)=a_(j-1)+1,1<=j<=n");
     assert!(s.read("a_(3)<9").unwrap().contains("（真）"));
-    let p = sets::Sets::new().slider("n", 4.0).def("p_(i)=(cos(i),sin(i)),0<=i<=n").def("p_0=(1,1)");
+    // 漸化式でない族の点は、もう決まっているので主張
+    assert!(say(&["p_(i)=(cos(i),sin(i)),0<=i<=n"], "p_0=(1,0)").contains("（真）"));
+    assert!(say(&["p_(i)=(cos(i),sin(i)),0<=i<=n"], "p_0=(1,1)").contains("（偽）"));
+    let p = sets::Sets::new().slider("n", 4.0).def("p_(i)=p_(i-1)+(1,1),0<=i<=n").def("p_0=(1,1)");
     assert!(p.error("p_(0)").contains("どちらかを外して"), "{}", p.error("p_(0)"));
 }
 
