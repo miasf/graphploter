@@ -142,6 +142,58 @@ fn a_searched_value_is_not_an_answer_when_time_ran_out() {
     }
 }
 
+/// 文の中の「少なくとも v 以上」「少なくとも v 以下」の v と、以上か
+fn stated(text: &str) -> Option<(f64, bool)> {
+    let rest = text.split("少なくとも ").nth(1)?;
+    let end = rest.find(" 以")?;
+    let v = rest[..end].replace('−', "-").parse().ok()?;
+    Some((v, rest[end..].starts_with(" 以上")))
+}
+
+/// 時間が切れても、集合の点だと確かめた値からの「少なくとも v 以上（以下）」は、いつも正しい。端の値より先を言わない
+#[test]
+fn what_is_known_when_time_ran_out_is_true() {
+    // 平面の集合。成分ごとの上（下）の端
+    let r = (8f64 / 3.0).sqrt();
+    for (set, up, edge) in [
+        ("⦃(x,y)∣x^2+y^2<=1⦄", true, [1.0, 1.0]),
+        ("⦃(x,y)∣x^2+x*y+y^2<2⦄", true, [r, r]),
+        ("⦃(x,y)∣(x-3)^2+4y^2<=1⦄", false, [2.0, -0.5]),
+    ] {
+        for step in STEPS {
+            let kind = with_test_clock(step, || Sets::new().def(&format!("S={set}")).read(if up { "@supof(S)" } else { "@infof(S)" })).unwrap();
+            let Some(rest) = kind.split("少なくとも (").nth(1) else {
+                // 最後まで行けば、端の値
+                assert!(step < 30.0 && !kind.contains("時間の中で"), "{set}（{step}）: {kind}");
+                continue;
+            };
+            assert!(kind.contains(if up { ") 以上" } else { ") 以下" }) && kind.contains("時間の中で決められませんでした"), "{kind}");
+            let v: Vec<f64> = rest.split(')').next().unwrap().split(", ").map(|v| v.replace('−', "-").parse().unwrap()).collect();
+            let sign = if up { 1.0 } else { -1.0 };
+            assert!(v.len() == 2 && v.iter().zip(edge).all(|(v, e)| sign * (e - v) >= 0.0 && (e - v).abs() < 0.05), "{set}（{step}）: {kind}");
+        }
+    }
+    // 途中まで計算した番号の中の最大。端の番号の値 90000 でも、初めの値でもない
+    let late = with_test_clock(1e6, || value("x_(k)=k*(900-k) ; @max(k∈ℤ∩[1,600]) x_(k)")).unwrap_err();
+    assert_eq!(stated(&late), Some((63.0 * 837.0, true)), "{late}");
+    let late = with_test_clock(1e6, || value("x_(k)=1/k ; @min(k∈ℤ∩[1,600]) x_(k)")).unwrap_err();
+    assert!(stated(&late).is_some_and(|(v, above)| !above && v >= 1.0 / 63.0 && v < 0.0159), "{late}");
+}
+
+/// 確かめた値は文だけ。描く値にも、真偽の判定にも使わない
+#[test]
+fn a_partial_answer_is_not_used_as_a_value() {
+    let s = "S=⦃(x,y)∣x^2+y^2<=1⦄";
+    for row in ["@supof(S)", "@supof(S)+(1,0)", "2@supof(S)"] {
+        let got = with_test_clock(1e6, || Sets::new().def(s).read(row).map(|_| Sets::new().def(s).mesh(row).positions().iter().filter(|v| v.is_finite()).count()));
+        assert!(got.as_ref().is_ok_and(|n| *n == 0) || got.as_ref().is_err_and(|e| e.contains("時間の中で")), "{row}: {got:?}");
+    }
+    for row in ["@supof(S)=(1,1)", "@supof(S)=(0,0)"] {
+        let got = with_test_clock(1e6, || Sets::new().def(s).read(row));
+        assert!(!got.as_ref().is_ok_and(|k| k.contains("真") || k.contains("偽") || k.contains("成り立")), "{row}: {got:?}");
+    }
+}
+
 /// 束縛された文字の名前を、決めていないパラメータの誤りにしない。本当に決めていない名前は、時間が切れてもその名前を言う
 #[test]
 fn a_bound_letter_is_not_reported_as_a_missing_parameter() {
