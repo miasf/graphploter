@@ -69,6 +69,17 @@ export const SAMPLES: ViewSamples = {
         },
       ],
     },
+    {
+      label: '刻みを大きくすると暴れるオイラー法 — 番号 i の成分は e^{−it} で 0 へ近づくのに、h i > 2 になった番号から、1 歩ごとに符号を変えて大きくなる（h を 0.5 の前後で動かす）',
+      flat: true,
+      view: { dims: 3, half: 3, xy: [-0.4, 6.4, -3, 3] },
+      items: [
+        { latex: 'n=4', param: 'n', options: slider(1, 8, 1) },
+        { latex: 'h=0.53', param: 'h', options: slider(0.05, 0.6, 0.01) },
+        { latex: String.raw`\dot x_i=-i\,x_i,\quad 0\le t\le6`, options: { color: '#2d70b3', view: { euler: true, h: 'h' } } },
+        { latex: String.raw`x_i(0)=1,\quad i=1,\ldots,n` },
+      ],
+    },
   ],
   常微分方程式: [
     {
@@ -82,6 +93,33 @@ export const SAMPLES: ViewSamples = {
           latex: String.raw`A'=-kA,B'=kA-mB,C'=mB,A(0)=1,B(0)=0,C(0)=0`,
           options: { color: '#fa7e19', view: { watch: 'A+B+C', watchLatex: 'A+B+C' } },
         },
+      ],
+    },
+    {
+      label: '端を止めたばねの列 — n 個のおもりが、両隣との差に引かれて動く。初めの形が sin なら、形を保ったまま、どれも同じ周期で揺れる（k を変えると、山の数と周期が変わる）',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-0.8, 20.8, -1.6, 1.6] },
+      aspect: 5,
+      items: [
+        { latex: 'n=6', param: 'n', options: slider(1, 20, 1) },
+        { latex: 'k=1', param: 'k', options: slider(1, 6, 1) },
+        { latex: 'x_0=x_{n+1}=0' },
+        { latex: String.raw`\ddot x_i=x_{i+1}-2x_i+x_{i-1},\quad 0\le t\le20`, options: { color: '#6042a6' } },
+        { latex: String.raw`x_i(0)=\sin\frac{k\pi i}{n+1}` },
+        { latex: String.raw`\dot x_i(0)=0` },
+      ],
+    },
+    {
+      label: '輪につないだ連立 — 隣どうしの差で動き、端の番号は反対側の端につながる。1 つ目だけ 1 で始めても、2 乗の和（赤の線）はずっと 1 のまま',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-0.4, 10.4, -1.1, 1.3] },
+      aspect: 3,
+      items: [
+        { latex: 'n=5', param: 'n', options: slider(2, 12, 1) },
+        { latex: String.raw`\dot x_i=x_{i+1}-x_{i-1},\quad i=1,\ldots,n,\quad 0\le t\le10`, options: { color: '#388c46' } },
+        { latex: String.raw`x_0=x_n,\ x_{n+1}=x_1` },
+        { latex: 'x(0)=e_1' },
+        { latex: String.raw`\sum_{i=1}^nx_i(t)^2`, options: { color: '#c74440' } },
       ],
     },
   ],

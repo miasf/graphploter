@@ -43,6 +43,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { numberedOdeNames } from './lib/views/numberedOde'
   import { surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
@@ -3450,7 +3451,9 @@
     const tables = setTableNames(texts, taken)
     const operations = operationAxiomNames(texts, taken)
     const laws = lawNames(texts)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    // 番号の付いた連立の微分方程式 \dot x_i = … と、その端・初めの条件の行
+    const odes = numberedOdeNames(texts)
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */

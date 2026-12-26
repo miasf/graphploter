@@ -596,6 +596,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'x″=−x', insert: "s''=-s,s\\left(0\\right)=1,s'\\left(0\\right)=0", ja: '2 階の式（ばねの動き。初めの値も同じ行に）' },
       { label: "N′=", insert: "N'=N\\left(1-\\frac{N}{10}\\right),N\\left(0\\right)=1", ja: '1 つの量の増え方' },
       { label: 'S′,I′,R′', insert: "S'=-2SI,I'=2SI-I,R'=I,S\\left(0\\right)=0.99,I\\left(0\\right)=0.01,R\\left(0\\right)=0,0\\le t\\le20", ja: '3 つの量の移り変わり（t の範囲も同じ行に）' },
+      { label: 'ẋᵢ=…', insert: '\\dot x_i=-i\\,x_i,\\ x_i\\left(0\\right)=1,\\ i=1,\\ldots,4', ja: '番号の付いた連立（番号の範囲も書く。端の条件 x_0=x_n などは、別の行に分けてもよい）' },
     ],
   },
   { group: '系', feature: 'family', label: '族', insert: '\\left\\{\\left(t,kt\\right)\\mid0\\le t\\le1,k\\in\\left\\{0,\\dots,12\\right\\}\\right\\}', ja: '番号 k で並べた曲線の族' },
