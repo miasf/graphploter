@@ -115,6 +115,7 @@ fn values_go_on_to_the_ordinary_calculation() {
         (&[a, "@lpnorm(a,1)"], &["ノルムは ∞", "ℓ¹ に入りません"]),
         (&[S, a, "b_(n)=S @falling(a,n)", "3b_4=1"], &["（真）"]),
         (&[S, a, "b_(n)=S @falling(a,n)", "4b_4=1"], &["（偽）"]),
+        (&[S, a, "b_(n)=S @falling(a,n)", "3b_4=1+1/2^(60)"], &["（偽）"]),
         (&["a_(n)=n", "@lpnorm(a,∞)"], &["ノルムは ∞"]),
         (&[a, "@lpnorm(a,1) <∞"], &["（偽）"]),
         (&[a, "@lpnorm(a,2) <∞"], &["（真）"]),

@@ -484,6 +484,23 @@ impl<'a> Converter<'a> {
         (lo <= hi && hi - lo < 200).then_some((lo, hi))
     }
 
+    /// 項が組・単位ベクトルの数列 $x_j=e_{1+(j\bmod n)}$ を使うか
+    fn vector_items(&self, body: &Expr) -> bool {
+        let found = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            if let Expr::Index { name, .. } = e {
+                if let Some((_, item)) = self.defs.seq(name).and_then(|s| s.explicit()) {
+                    item.rewrite(&|x| {
+                        found.set(found.get() || matches!(x, Expr::Tuple(_)) || matches!(x, Expr::Op { op, .. } if op == "unitvec" || op == "onesvec"));
+                        None
+                    });
+                }
+            }
+            None
+        });
+        found.get()
+    }
+
     /// 項が行列・ベクトルの和・積か（初めの項を計算して見る）
     fn folds(&mut self, var: &str, args: &[Expr], body: &Expr) -> bool {
         let Some((lo, _)) = self.whole_range(args) else { return false };
@@ -927,6 +944,17 @@ impl<'a> Converter<'a> {
                 let args: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain([(**body).clone()]).collect();
                 self.view_form(op, &args)?
             }
+            // 単位ベクトル e_i・全部の成分が 1 のベクトル
+            Expr::Op { op, args } if op == "unitvec" && args.len() == 2 || op == "onesvec" && args.len() == 1 => {
+                let whole = |t: Term| t.as_rat().and_then(num::as_int).and_then(|n| usize::try_from(&n).ok());
+                let at = args.iter().map(|a| self.term(a).map(whole)).collect::<Result<Option<Vec<_>>, _>>()?;
+                let one = |k: bool| Term::int(k.into());
+                Term::Tuple(match at.as_deref() {
+                    Some([i, n]) if (1..=*n).contains(i) && *n <= 1000 => (1..=*n).map(|k| one(k == *i)).collect(),
+                    Some([n]) if (1..=1000).contains(n) => vec![one(true); *n],
+                    _ => return Err(Stop::NotFound("ベクトルの番号か次元が決まりません".into())),
+                })
+            }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             // 数のベクトルの外積（u∧v も。文書 36 の RG2）: 平面は符号つきの面積、空間は 3 成分。数どうしは積
             Expr::Op { op, args } if op == "cross" && args.len() == 2 => {
@@ -967,7 +995,7 @@ impl<'a> Converter<'a> {
                 self.term(&e)?
             }
             // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
-            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && crate::views::matrix_language::may_be_matrix(body) && self.folds(var, args, body) => {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && (crate::views::matrix_language::may_be_matrix(body) || self.vector_items(body)) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
             }
             // 名前で呼んだ関数の中の δ（f(t) = δ(t² − 4)）は、開いて根ごとの重みに（文書 41 の CG1）
@@ -1194,6 +1222,10 @@ impl<'a> Converter<'a> {
             if let Some(t) = self.component(point, k)? {
                 return Ok(t);
             }
+            // 数列の項 m_17（字句では 1 つの名前 m17）
+            if self.defs.seq(point).is_some() && self.defs.get(name).is_none() {
+                return self.sequence(point, &Expr::Num(k as f64));
+            }
         }
         let is_param_var = matches!(name, "t" | "u" | "v") || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
         if crate::equation::coord_index(name).is_some() || is_param_var {
@@ -1285,6 +1317,10 @@ impl<'a> Converter<'a> {
             return self.inside(name, n, at, body);
         }
         let k = whole.ok_or_else(unknown)?;
+        // 自分自身を使わない場合分けの数列は、当てはまる場合の式
+        if let (Some((n, body)), false) = (seq.by_cases(), given(self, k)) {
+            return self.inside(name, n, at, body);
+        }
         // 分かっている項（スライダーの初項・もう求めた項）まで戻って、そこから順に
         let known = |s: &Self, j: i64| given(s, j) || s.terms.get(name).is_some_and(|t| t.contains_key(&j));
         let mut from = k;
