@@ -1947,7 +1947,7 @@
       {/if}
     {/if}
     {#if multiSource && multiView}
-      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} range={multiView.range} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
+      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
         {#if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
       </MultiStrip>
     {/if}
@@ -5477,6 +5477,10 @@
   }
   /* ℂ を出す行: 押す前の誤りの文（2 行）と、押した後の説明（1 行）で高さを変えない */
   /* 多変数関数の定義の行: 見方を替えても、計算の途中でも、説明は 1 行 */
+  .status.one-line {
+    display: flow-root;
+    min-height: 26px;
+  }
   .status.one-line .info {
     white-space: nowrap;
     overflow: hidden;

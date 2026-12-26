@@ -9,6 +9,8 @@
     row: MultiRow | undefined
     /** 成分ごとの、決めていない値の代わりとスライダーの範囲 */
     levels: { c: number; lo: number; hi: number }[]
+    /** (x, y) の範囲の欄が、もう下に出ているか */
+    ranged?: boolean
     /** 残りの引数のスライダーの範囲 */
     range: readonly [number, number]
     onChoose: (choice: MultiChoice | null) => void
@@ -17,7 +19,7 @@
     /** 値の色の帯（霧・3 断面のとき。値のスライダーと同じ場所に出す） */
     children?: Snippet
   }
-  let { source, row, levels, range, onChoose, onLevel, onAt, children }: Props = $props()
+  let { source, row, levels, ranged = false, range, onChoose, onLevel, onAt, children }: Props = $props()
 
   const choices = $derived(multiChoices(source))
   const on = (c: MultiChoice) => !!row && row.view === c.view && (c.view !== 'level' || source.outs === 1 || row.part === c.part)
@@ -55,8 +57,8 @@
       {/if}
     </div>
   {/each}
-  <!-- 曲面の範囲の欄 2 行の場所 -->
-  {#if source.args.length === 2 && row?.view === 'off'}<div class="ranges"></div>{/if}
+  <!-- 曲面の範囲の欄 2 行の場所（欄が出るまで・曲面でないとき） -->
+  {#if source.args.length === 2 && !ranged}<div class="ranges"></div>{/if}
   {#each fixed as a, k (a)}
     <div class="line" class:off={!row || row.view === 'off'}>{@render slider(a, row?.at[k] ?? 1, range[0], range[1], (v) => onAt(k, v))}</div>
   {/each}
