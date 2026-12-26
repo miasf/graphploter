@@ -277,7 +277,12 @@ impl Pair {
         }
         let (v, e) = (value_of(&self.first).ok()?.listed().ok()?, value_of(&self.second).ok()?.listed().ok()?);
         let (v, e) = (v.items()?, e.items()?);
-        let at = |i: &Item| v.iter().position(|p| p.same(i) == Some(true));
+        // 書いた形で引き、無ければ（1/2 と 0.5）全部と比べる
+        let names: Vec<String> = v.iter().map(Item::text).collect();
+        let mut by: std::collections::HashMap<&str, Vec<usize>> = Default::default();
+        names.iter().enumerate().for_each(|(k, n)| by.entry(n).or_default().push(k));
+        let same = |k: &usize, i: &Item| v[*k].same(i) == Some(true);
+        let at = |i: &Item| by.get(i.text().as_str()).and_then(|c| c.iter().copied().find(|k| same(k, i))).or_else(|| (0..v.len()).find(|k| same(k, i)));
         let edges: Vec<(usize, usize)> = e
             .iter()
             .map(|i| match i {
@@ -288,7 +293,7 @@ impl Pair {
                 _ => None,
             })
             .collect::<Option<_>>()?;
-        (!edges.is_empty()).then(|| (v.iter().map(Item::text).collect(), edges))
+        (!edges.is_empty()).then_some((names, edges))
     }
 
     /// 1 つ目が集合・2 つ目が集合の族か

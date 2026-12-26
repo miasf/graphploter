@@ -273,6 +273,10 @@ pub(crate) fn family(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene
     Ok(out)
 }
 
+/// 図に描く頂点と辺の数（数と、つながりは、いくつでも答える）
+const VERTICES: usize = 200;
+const EDGES: usize = 5000;
+
 /// 無向グラフ $G=(V,E)$、$E\subseteq\{\{a,b\}\mid a,b\in V\}$: 頂点を円に並べ、辺を線で結ぶ
 pub(crate) fn graph(row: &Row, name: &str, names: &[String], edges: &[(usize, usize)]) -> Scene {
     let n = names.len();
@@ -294,7 +298,9 @@ pub(crate) fn graph(row: &Row, name: &str, names: &[String], edges: &[(usize, us
     let (least, most) = (degrees.iter().min().copied().unwrap_or(0), degrees.iter().max().copied().unwrap_or(0));
     out.note(if least == most { format!("どの頂点からも、辺が {least} 本出る（正則）") } else { format!("1 つの頂点から出る辺は {least}〜{most} 本") });
     out.note(if part.len() == 1 { "どの 2 つの頂点も、辺をたどって行き来できる（連結）".to_string() } else { format!("辺をたどって行き来できる集まりは {} 個", part.len()) });
-    if row.draw {
+    if row.draw && (n > VERTICES || edges.len() > EDGES) {
+        out.note(format!("図は、頂点 {VERTICES} 個・辺 {EDGES} 本まで描きます"));
+    } else if row.draw {
         let g = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
         for &(a, b) in &edges {
             g.link(&mut out, a, b);
