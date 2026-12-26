@@ -753,6 +753,16 @@
     setMoving(false)
   }
   onDestroy(halt)
+  /** 「元に戻す」で、行と一緒に保存する状態が変わった */
+  export function load(state: ShadowState | undefined) {
+    halt()
+    if (state?.normal && view !== 'cut' && view !== 'many') view = 'cut'
+    own = state?.normal ?? null
+    ownCut = state?.cut ?? null
+    chosen = state?.squash ?? null
+    picked = null
+    wish = state?.pick
+  }
   // 式・向き・見せる座標が替わったら止める（隠れた座標の値は、動かしている本人なので見ない）
   const figure = $derived(JSON.stringify([base.source, base.definitions, base.params, turned.rotation, axes, own]))
   $effect(() => {
