@@ -3729,6 +3729,10 @@ fn plot_body(
                     apparent_note = std::mem::take(&mut m.note);
                     built.kind.push_str(&apparent_note);
                     apparent_closed = closed;
+                    // 断面が点・線だけ: 添えの線・点で描く
+                    if !flat {
+                        built.extra.append(&mut m.edge_lines);
+                    }
                     m
                 }
                 None => mesh::project(sh, &ctx.view, dom),
@@ -11300,6 +11304,8 @@ impl Shape {
         let mut shape = self.inner.borrow_mut();
         // 外側の境界で、説明に足す新しい文（三角形の数・像に厚みがない）
         let mut note = None;
+        // 断面が点・線だけのときの、添えの線・点
+        let mut touch = Vec::new();
         let (mut inner, field, solid) = match (shape.as_mut(), &self.local) {
             (Some(sh), _) if sh.apparent.is_some() => {
                 let a = sh.apparent.as_mut().expect("外側の境界");
@@ -11315,6 +11321,9 @@ impl Shape {
                 }
                 let (mut m, closed) = apparent::project_closed(a, &view, dom);
                 note = Some(std::mem::take(&mut m.note));
+                if !self.flat {
+                    touch = std::mem::take(&mut m.edge_lines);
+                }
                 (m, None, closed)
             }
             (Some(sh), _) => (mesh::project(sh, &view, dom), None, sh.solid),
@@ -11352,6 +11361,7 @@ impl Shape {
         record_stats(&mut inner, start, end, end);
         let mut result = self.result(inner, field, solid && !self.flat, None);
         result.knot_lines = knot_lines;
+        result.extra = touch;
         if let Some(note) = note {
             // 作ったときの文（三角形の数など）を、この回転で作った境界の文に置き換える（AC1 の検査の不具合 6）
             if !self.apparent_note.is_empty() {

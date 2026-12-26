@@ -138,6 +138,10 @@ pub struct Report {
     pub hidden: Option<(f64, f64)>,
     /// 表示範囲で切れていない（閉じた面）
     pub closed: bool,
+    /// 断面が面にならない（媒介変数 3 つ。触れるだけの点・線）
+    pub touch: Option<sheet::Touch>,
+    /// 断面に立体の所がある（媒介変数 3 つ）。true なら、図形が全部入る
+    pub solid: Option<bool>,
 }
 
 /// [`mesh::NdShape::apparent`] の中身: 標本・描き方・細かさと、像に厚みが無いときの標本の面の (中の面の分割, 細かさ)
@@ -231,6 +235,7 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
     // 断面は遠近法を使わない（D8: 超平面の中の図形）
     let flat_view = View { rows: view.rows.clone(), center: view.center, hidden: Vec::new(), dist: 0.0 };
     let mut report = Report { flat: true, closed: true, ..Default::default() };
+    let mut empty = 0;
     let mut meshes = Vec::new();
     let mut pts = PROJECTED4.with(|b| std::mem::take(&mut *b.borrow_mut()));
     // 動かしている間は間引いた標本（AC7）
@@ -243,14 +248,19 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
         }
         // 媒介変数 3 つの断面は面
         if src.k == 3 {
-            let m = sheet::section(src, progs, &pts, row, value, &flat_view, dom);
-            report.closed = false;
-            if m.indices.is_empty() {
+            let cut = sheet::section(src, progs, &pts, row, value, &flat_view, dom);
+            report.closed &= cut.closed;
+            if cut.solid {
+                report.solid = Some(cut.whole && report.solid != Some(false));
+            }
+            if cut.mesh.indices.is_empty() {
                 report.flat_sets.push(set);
+                empty += usize::from(cut.empty);
+                report.touch = report.touch.or(cut.touch);
             } else {
                 report.flat = false;
-                meshes.push(m);
             }
+            meshes.push(cut.mesh);
             continue;
         }
         // 平行多面体の切り口は 4 本の生成ベクトルが要る（媒介変数 4 つのときだけ）
@@ -285,7 +295,7 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
         }
     }
     PROJECTED4.with(|b| *b.borrow_mut() = pts);
-    report.empty = report.flat;
+    report.empty = report.flat && (src.k != 3 || empty == src.sets.len());
     let mesh = mesh::merge(meshes, false);
     report.triangles = mesh.indices.len() / 3;
     (mesh, report)
@@ -351,10 +361,24 @@ pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
         if report.flat {
             m.note = match report.hidden {
                 // 端は標本の格子から取った値なので、少しだけ外でも空とは言わない（w = 1 で 1 点に触れる球面）
-                Some((lo, hi)) if a.source.k == 3 && (value - value.clamp(lo, hi)).abs() <= 5e-3 * (hi - lo) => {
-                    format!("（{name} = {c} の断面は、表示範囲の中では面になりません（線か点だけ、または範囲の外）。この図形の {name} は {}〜{}）", number(lo), number(hi))
+                _ if report.touch.is_some() => {
+                    let place = |p: &[f64; 3]| format!("({}, {}, {})", number(p[0]), number(p[1]), number(p[2]));
+                    let what = match report.touch.as_ref().expect("触れる所") {
+                        _ if a.source.sets.len() > 1 => "点か線だけ".to_string(),
+                        sheet::Touch::Point(p) => format!(" 1 点 {} だけ", place(p)),
+                        sheet::Touch::Segment(p, q) => format!("線分 {}–{} だけ", place(p), place(q)),
+                        sheet::Touch::Lines => "線だけ".to_string(),
+                        sheet::Touch::Dots(n) => format!("点か線だけ（見つけた点は {n} 個）"),
+                    };
+                    match report.hidden {
+                        Some((lo, hi)) if lo < hi => format!("（{name} = {c} の断面は{what}。この図形の {name} は {}〜{}）", number(lo), number(hi)),
+                        _ => format!("（{name} = {c} の断面は{what}）"),
+                    }
                 }
-                Some((lo, hi)) if lo <= *value && *value <= hi => {
+                Some((lo, hi)) if a.source.k == 3 && !report.empty && (value - value.clamp(lo, hi)).abs() <= 5e-3 * (hi - lo) => {
+                    format!("（{name} = {c} の断面は、表示範囲の外です。この図形の {name} は {}〜{}）", number(lo), number(hi))
+                }
+                Some((lo, hi)) if a.source.k != 3 && lo <= *value && *value <= hi => {
                     format!("（{name} = {c} の断面に厚みがありません。この図形の {name} は {}〜{}）", number(lo), number(hi))
                 }
                 Some((lo, hi)) => format!("（{name} = {c} の断面は空です。この図形の {name} は {}〜{}）", number(lo), number(hi)),
@@ -362,7 +386,12 @@ pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
             };
             return (m, false);
         }
-        m.note = format!("（{name} = {c}・三角形 {} 個）", report.triangles);
+        let solid = match report.solid {
+            Some(true) => "・図形が全部入る",
+            Some(false) => "・厚みのある所を含む",
+            None => "",
+        };
+        m.note = format!("（{name} = {c}{solid}・三角形 {} 個）", report.triangles);
         return (m, report.closed && report.triangles > 0 && report.flat_sets.is_empty());
     }
     let (layers, resolution) = a.sheets;
