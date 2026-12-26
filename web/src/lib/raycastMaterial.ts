@@ -22,8 +22,8 @@
  * コンパイルの時間: 2D（gpu2dMaterial.ts）と同じく、区間演算を呼ぶ所は 1 か所、ループの回数は uniform（展開させない）
  */
 import * as THREE from 'three'
-import { RAY_GLSL } from './raycastGlsl'
-import { FRAGMENT_APPLY, FRAGMENT_HEADER, type GridUniforms } from './surfaceMaterial'
+import { RAY_GLSL } from './raycastGlsl.ts'
+import { FRAGMENT_APPLY, FRAGMENT_HEADER, type GridUniforms } from './surfaceMaterial.ts'
 
 export { RAY_GLSL }
 
@@ -315,6 +315,10 @@ export function createRaycastUniforms(): RaycastUniforms {
     uProbe: { value: 0 },
   }
 }
+
+/** 光線の箱の範囲の鍵。変わったら箱を作り直す（変えないと、前の表示範囲のまま描き、箱の外へはみ出す・途中で切れる） */
+export const rayBoxKey = (d: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number }): string =>
+  [d.xmin, d.xmax, d.ymin, d.ymax, d.zmin, d.zmax].join()
 
 /**
  * 表示範囲の箱（裏の面を描く）に材質を貼る。描くたびに、1 画素の大きさを今のカメラと描画の大きさから決める

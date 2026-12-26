@@ -213,10 +213,15 @@ fn roman_pinch_points() {
 
 /// 線の点（outline の実線）のうち、線 a → b から 0.3 マス以内の点で、a → b の何割を覆うか（0.05 ごとの区間のうち、点のある区間の割合）
 fn line_coverage(src: &str, a: [f64; 3], b: [f64; 3]) -> f64 {
+    line_coverage_turned(src, a, b, &[0.0; 10])
+}
+
+/// [`line_coverage`] の、式を回した版（a・b は回した後の点）
+fn line_coverage_turned(src: &str, a: [f64; 3], b: [f64; 3], rotation: &[f64]) -> f64 {
     let ires = 80;
     let r = 1.0;
     let h = 2.0 * r / ires as f64;
-    let mut m = plot(src, &[-r, r, -r, r, -r, r], 60, ires, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0).ok().unwrap();
+    let mut m = plot(src, &[-r, r, -r, r, -r, r], 60, ires, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, rotation, &[0.0; 5], 0.0, 0, false, false, 1, false, 0).ok().unwrap();
     let pts: Vec<[f64; 3]> = m.take_outline().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
     let d = [0, 1, 2].map(|c| b[c] - a[c]);
     let len2 = d.iter().map(|v| v * v).sum::<f64>();
@@ -251,4 +256,23 @@ fn whiskers_and_handles_are_lines() {
     assert_eq!(line_coverage("x^2 = y^2 z", [0.0, 0.0, 0.1], [0.0, 0.0, 1.0]), 0.0);
     // 尖った点（円錐の先）・なめらかな面には線を足さない
     assert_eq!(line_coverage("x^2 + y^2 = z^2", [0.0, 0.0, -1.0], [0.0, 0.0, 1.0]), 0.0);
+}
+
+/// 柄は、式を回しても（格子に斜めでも）端まで続く。二重線の側には、回しても線を足さない
+#[test]
+fn handles_stay_when_turned() {
+    for deg in [10.0f64, 30.0, 45.0, 60.0, 89.99, 90.0, 135.0] {
+        let t = deg.to_radians();
+        // xz の回転: (0, 0, z) は z (−sin t, 0, cos t) へ
+        let at = |z: f64| [-z * t.sin(), 0.0, z * t.cos()];
+        let turn = [0.0, t, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let handle = line_coverage_turned("x^2 = 2 y^2 z", at(-0.95), at(-0.03), &turn);
+        assert!(handle >= 0.95, "{deg}°: 柄 {handle}");
+        assert_eq!(line_coverage_turned("x^2 = 2 y^2 z", at(0.1), at(0.95), &turn), 0.0, "{deg}°: 二重線");
+        // 同じ線を二重に引かない（線の長さの合計は、柄の長さの 1.2 倍まで）
+        let mut m = plot("x^2 = 2 y^2 z", &[-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 60, 80, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &turn, &[0.0; 5], 0.0, 0, false, false, 1, false, 0).ok().unwrap();
+        let inside = 1.0 / t.sin().abs().max(t.cos().abs());
+        let line: f64 = m.take_outline().chunks_exact(9).filter(|s| s[..6].iter().all(|v| v.is_finite()) && s[1].abs() < 1e-3 && s[4].abs() < 1e-3).map(|s| (0..3).map(|c| (s[c] - s[c + 3]) as f64).map(|d| d * d).sum::<f64>().sqrt()).sum();
+        assert!(line <= 1.2 * inside, "{deg}°: 線の長さ {line}（柄は {inside}）");
+    }
 }

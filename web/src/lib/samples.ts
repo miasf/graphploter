@@ -23,6 +23,7 @@ import { GROUP as GROUP_NUMERICS } from './samples/numerics.ts'
 import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
 import { FOUR_CUT, HIDDEN_SOLUTIONS } from './samples/fourSections.ts'
 import { ANCHORS } from './samples/anchors.ts'
+import { MEASURED, NUMBERED } from './samples/countable.ts'
 // 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
 import { GROUP as GROUP_SPECIAL } from './samples/special.ts'
 import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
@@ -4320,6 +4321,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   FOUR_CUT,
   HIDDEN_SOLUTIONS,
   ANCHORS,
+  NUMBERED,
+  MEASURED,
   {
     field: '複素解析とフラクタル',
     title: '等角写像',

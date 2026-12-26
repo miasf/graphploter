@@ -16,7 +16,12 @@ function plainEquation(source: string): { name: string; rhs: string } | null {
   const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(source)
   if (!m) return null
   const name = m[3] ?? m[1] + m[2]
-  return NOT_DEFINABLE.test(name) ? null : { name, rhs: m[4] }
+  return NOT_DEFINABLE.test(name) && !letterVector(name, m[4]) ? null : { name, rhs: m[4] }
+}
+
+/** 媒介変数と同じ字のベクトル `u=(1,1,1)^(T)`・`v=⟦1;2⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
+function letterVector(name: string, rhs: string): boolean {
+  return /^[uvw]$/.test(name) && hasVectorOrMatrix(rhs) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
 }
 
 /** 式が行列 ⟦…⟧ か組 (1, 2) を含むか（関数の引数の括弧 f(1, 2) のカンマは組でない） */

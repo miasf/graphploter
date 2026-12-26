@@ -5,7 +5,7 @@ import { BLACK, BLUE, GRAY, GREEN, hidden, knob, ORANGE, PURPLE, RED } from './l
 
 const F = String.raw
 /** 値だけを式の横に出し、値の高さの線・面は見せない行 */
-const quiet = { opacity: 0 }
+const quiet = { opacity: 0, grid: { enabled: false, x: 1, y: 1, z: 0, u: 1, v: 1, w: 1, width: 1 } }
 
 const samples: Sample[] = [
   {

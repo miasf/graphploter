@@ -85,6 +85,8 @@ fn lists_of_points_as_the_arguments() {
 
 #[test]
 fn componentwise_bounds_are_exact() {
+    // 混んだ機械で判定の時間が切れると「決められない」になるので、時間では区切らない（切れたときの答えは `time_limits.rs`）
+    graph_core::mesh::set_fixed_timing(true);
     for (row, want) in [
         ("@supof(⦃(x,y)∣x^2<=2, y^2<=2⦄)", r"\left(\sqrt{2},\sqrt{2}\right)"),
         ("@supof(⦃(x,y)∣x^2+y^2<=3⦄)", r"\left(\sqrt{3},\sqrt{3}\right)"),
