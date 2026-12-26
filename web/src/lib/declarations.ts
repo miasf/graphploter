@@ -25,7 +25,7 @@ export interface DeclarationRow {
 export type Bound = Record<string, string | { text: string; row: number }>
 const textOf = (b: Bound[string]) => (typeof b === 'string' ? b : b.text)
 
-const LETTER = /^(?:[A-Za-z]|\{[A-Za-z]+\})(?:_(?:\d+|\(\d+\)))?$/
+const LETTER = /^(?:[A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{[A-Za-z]+\})(?:_(?:\d+|\(\d+\)))?$/
 /** 台: ℝ・ℂ・ℤ・ℕ・ℚ と、その積・累乗。ℝ^2 は [-∞,∞]×[-∞,∞] で届く */
 const BASE = /^[(]*(?:[ℝℂℤℕℚ]|\[-∞,∞\])(?:\^(?:\w+|\(\w+\))|[()]|×[(]*(?:[ℝℂℤℕℚ]|\[-∞,∞\]))*$/
 

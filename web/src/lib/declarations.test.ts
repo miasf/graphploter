@@ -22,6 +22,13 @@ check('ℝ²×ℂ', letters(r`(x,y,z)\in\mathbb{R}^2\times\mathbb{C}`), ['x', 'y
 check('番号', letters(r`(z_1,z_2)\in\mathbb{C}^2`), ['z_1', 'z_2'])
 check('ギリシャ文字', letters(r`(\zeta,\eta)\in\mathbb{C}^2`), ['{zeta}', '{eta}'])
 check('1 文字', letters(r`z\in\mathbb{C}`), ['z'])
+// 括弧の付かない名前の \tau・\theta と、記号を直接打った τ・ζ も
+check('\\tau', letters(r`\tau\in\mathbb{C}`), ['tau'])
+check('τ', letters(r`τ\in\mathbb{C}`), ['tau'])
+check('ζ と \\zeta', letters('ζ\\in\\mathbb{C}'), letters(r`\zeta\in\mathbb{C}`))
+check('組の τ', letters(r`(s,τ)\in\mathbb{C}\times\mathbb{R}`), ['s', 'tau'])
+check('τ の式', latexToText('τ^2+1'), latexToText(r`\tau^2+1`))
+check('文の中の τ はそのまま', latexToText(r`\text{τ の円}`), 'τの円')
 check('並べて', letters(r`z,w\in\mathbb{C}`), ['z', 'w'])
 check('2 つ', letters(r`z\in\mathbb{C},\ t\in\mathbb{R}`), ['z', 't'])
 for (const no of [

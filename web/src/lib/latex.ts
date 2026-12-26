@@ -312,8 +312,23 @@ const OPENERS: Record<string, string> = {
 type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
+/** 直接打った（貼り付けた）ギリシャ文字 τ は、\tau と同じ文字。文の中（\text{…}）はそのまま */
+const TYPED_GREEK = new Map(Object.entries({
+  α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ϵ: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ϑ: 'vartheta', ι: 'iota', κ: 'kappa', λ: 'lambda',
+  ν: 'nu', μ: 'mu', ξ: 'xi', π: 'pi', ρ: 'rho', σ: 'sigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', ϕ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega',
+}).map(([sign, name]) => [sign, `\\${name}`]))
+function greekCommands(toks: Token[]): Token[] {
+  if (!toks.some((t) => TYPED_GREEK.has(t))) return toks
+  let depth = 0
+  return toks.map((t, k) => {
+    if (depth > 0) depth += t === '{' ? 1 : t === '}' ? -1 : 0
+    else if (t === '{' && /^\\(?:text|textrm|textbf|textit|mbox|mathrm|operatorname)$/.test(toks[k - 1] ?? '')) depth = 1
+    return depth > 0 ? t : (TYPED_GREEK.get(t) ?? t)
+  })
+}
+
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(rawTokenize(bracedModulus(plainLatex(src)))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(rawTokenize(bracedModulus(plainLatex(src))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
