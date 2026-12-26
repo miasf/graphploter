@@ -107,7 +107,27 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
 
 /// 値が複素数で、絶対値が限りなく大きくなる極限の行（[`super::complex_ends`]）
 fn beyond(source: &str, params: &Params, old: &Result<Plot, String>) -> Option<Plot> {
-    if !source.contains("@lim(") || matches!(old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+    if matches!(old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+        return None;
+    }
+    let (kind, names) = complex_answer(source, params)?;
+    crate::value::remember(Vec::new());
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    let used: Vec<String> = names.into_iter().filter(|n| params.contains_key(n)).collect();
+    crate::expand::note_params(&used);
+    Some(Plot::Multi(Vec::new()))
+}
+
+/// 右下の厳密値の欄の文: 値が複素数で、絶対値が限りなく大きくなる極限だけの行（種類の文と同じ判定）
+pub(crate) fn complex_end(source: &str, params: &Params) -> Option<String> {
+    let (kind, _) = complex_answer(source, params)?;
+    kind.starts_with("値: ").then(|| "絶対値が限りなく大きくなり、複素数の ∞ に発散します".into())
+}
+
+/// [`beyond`] の文と、行の文字
+fn complex_answer(source: &str, params: &Params) -> Option<(String, Vec<String>)> {
+    if !source.contains("@lim(") {
         return None;
     }
     let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
@@ -116,13 +136,7 @@ fn beyond(source: &str, params: &Params, old: &Result<Plot, String>) -> Option<P
     if names.iter().any(|n| !params.contains_key(n) && !crate::expand::is_defined(n)) {
         return None;
     }
-    let kind = super::complex_ends::answer(chain, params)?;
-    crate::value::remember(Vec::new());
-    crate::expand::clear_notes();
-    crate::expand::set_kind(kind);
-    let used: Vec<String> = names.into_iter().filter(|n| params.contains_key(n)).collect();
-    crate::expand::note_params(&used);
-    Some(Plot::Multi(Vec::new()))
+    super::complex_ends::answer(chain, params).map(|kind| (kind, names))
 }
 
 fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
