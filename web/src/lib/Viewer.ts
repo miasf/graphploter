@@ -8022,7 +8022,11 @@ export class Viewer {
     const d = line.userData.values as { pts: Float32Array; v: Float32Array; range: [number, number]; logRange?: [number, number]; diverging?: boolean } | null
     const m = line.material as LineMaterial
     if (!d) {
-      m.vertexColors = false
+      // 値の色を外した: シェーダーを作り直さないと、無くなった色の属性を読んで黒くなる
+      if (m.vertexColors) {
+        m.vertexColors = false
+        m.needsUpdate = true
+      }
       return false
     }
     if (d.diverging) which = style.valueColor ? 'signed' : 'diverge'
@@ -9044,7 +9048,7 @@ export class Viewer {
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
     // 値の塗りの色の範囲（SL3。2.6）: ⚙ で手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲。断面の位置では変わらない
-    const paintRange = p.paint ? (validRange(style.paintRange) ?? p.paint) : null
+    const paintRange = p.paint ? (validRange(style.paintRange) ?? validRange(style.paintShared) ?? p.paint) : null
     if (paintRange) {
       p.grid.uValueRange.value.set(paintRange[0], paintRange[1])
       p.grid.uValueLog.value = 0

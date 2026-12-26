@@ -50,6 +50,13 @@ const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
 /** 影の色分け（⚙「隠れた成分の値で色を付ける」。core/src/lib.rs の color_by_hidden）の注 */
 const COLORS = /（色は (\S+) の値: (紫 \S+ 〜 黄 [^）]+)）/
 
+/** 種類の文 → 影の色（座標の名前と、両端の値）。色を付けていなければ null */
+export function hiddenColorOf(kind: string | undefined): { name: string; lo: string; hi: string } | null {
+  const m = COLORS.exec(kind ?? '')
+  const ends = m && /^紫 (\S+) 〜 黄 (.+)$/.exec(m[2])
+  return ends ? { name: m[1], lo: ends[1], hi: ends[2] } : null
+}
+
 /**
  * 種類の文から、断面の様子・影の色の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
  * 説明が 2 行に伸び、下の行が動く。docs/ui-layout.md）

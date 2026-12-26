@@ -150,7 +150,7 @@
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
   } from './lib/complexRow'
-  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, samplePoints, savedMultiRow, type MultiChoice, type MultiSource } from './lib/multiRow'
+  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow, type MultiChoice, type MultiSource } from './lib/multiRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
@@ -4222,9 +4222,9 @@
       case 'paintRange.1': {
         const side = key === 'paintRange.0' ? 0 : 1
         return {
-          get: () => (it.valuePaint ? (it.paintRange ?? it.valuePaint)[side] : undefined),
+          get: () => (it.valuePaint ? (it.paintRange ?? it.paintShared ?? it.valuePaint)[side] : undefined),
           set: (v) => {
-            const r = it.valuePaint ? (it.paintRange ?? it.valuePaint) : undefined
+            const r = it.valuePaint ? (it.paintRange ?? it.paintShared ?? it.valuePaint) : undefined
             if (!r) return
             // 両端を式で決めていれば、もう一方も式の今の値で組にする（a で両端が一緒に動くとき、途中の古い組で逆にしない。表示範囲と同じ）
             const other = states?.[`paintRange.${1 - side}`]
@@ -4905,6 +4905,13 @@
       const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
       req.classes = { paint: flat && !!item.classPaint, view: v ? [v.x0, v.x1, v.y0, v.y1] : [], px }
     }
+    // 4 成分以上の曲線の定義の行（multiRow.ts）: 3 次元の表示のままでも、この行だけ 4 次元の影として頼む。隠れた成分の色も付ける
+    if (multiSrc?.args.length === 1) {
+      if (req.space.dims < 4) req.space = resizeSpace(req.space as Space, 4)
+      if (item.multiRow?.view === 'path') req.view = `${req.view ? `${req.view}\n` : ''}hiddenColor=true`
+    }
+    // 残りの引数を動かしても、色の基準は同じ
+    item.paintShared = multiSrc ? multiPaint(item, multiSrc) : undefined
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -7664,8 +7671,9 @@
   /** 範囲の欄に、行に書いた媒介変数の名前を出す（付け替えた名前だけ。AB3） */
   function rangeLabelsOf(item: PlotItem): Record<string, string> | undefined {
     // 多変数関数の定義の行の［曲面］（multiRow.ts）
-    const multi = item.multiRow?.view === 'surface' ? multiSourceOf(item.latex) : null
-    if (multi) return { u: multi.args[0], v: multi.args[1] }
+    const multi = item.multiRow ? multiSourceOf(item.latex) : null
+    if (multi?.args.length === 1) return { t: multi.args[0] }
+    if (multi && item.multiRow?.view === 'surface') return { u: multi.args[0], v: multi.args[1] }
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -11578,7 +11586,7 @@
 
   /** 見方を付けて描く定義の行なら、その読み方。同じ名前の定義が上にある行（方程式として読む）は null */
   function multiShown(item: PlotItem): MultiSource | null {
-    if (!item.multiRow || item.multiRow.view === 'off' || item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
+    if (!item.multiRow || item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
     const s = multiSourceOf(item.latex)
     return s && multiPlot(s, item.multiRow, () => 1) !== null ? s : null
   }
@@ -11587,7 +11595,7 @@
   /** 成分ごとの、等値面の初めの値とスライダーの範囲（箱の中の点の値から）。式を書き換えたときだけ決め直す（拡大・スライダーで値が跳ばない） */
   function multiLevels(item: PlotItem, s: MultiSource): { c: number; lo: number; hi: number }[] {
     void multiReady
-    if (s.args.length === 2) return []
+    if (s.args.length < 3) return []
     const old = multiLevelCache.get(item.id)
     if (old?.key === s.def) return old.levels
     const at = s.args.slice(3).map((_, k) => item.multiRow?.at[k] ?? 1)
@@ -11608,6 +11616,28 @@
     }
     multiLevelCache.set(item.id, { key: s.def, levels })
     return levels
+  }
+  const multiPaintCache = new Map<number, { key: string; range: [number, number] | undefined }>()
+  /** 4 変数以上の関数の値の色の範囲（霧・3 断面）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
+  function multiPaint(item: PlotItem, s: MultiSource): [number, number] | undefined {
+    if (s.args.length < 4 || s.outs > 1 || (item.multiRow?.view !== 'fog' && item.multiRow?.view !== 'slices')) return undefined
+    const old = multiPaintCache.get(item.id)
+    if (old?.key === s.def) return old.range
+    const [params, defs] = [currentParams(), `${currentDefinitions(item, false)}\n${s.def}`]
+    const points = paintPoints([[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]])
+    const values: number[] = []
+    // 残りの引数は 3 通り（どれも同じ割合の所に。2 つ以上あっても点は増やさない）
+    for (const cut of [0, 0.5, 1]) {
+      const at = s.args.slice(3).map((_, k) => domain.zmin + (domain.zmax - domain.zmin) * (k % 2 ? 1 - cut : cut))
+      for (const p of points) {
+        const got = evalValue(`${s.latexName}\\left(${[...p, ...at].join(',')}\\right)`, params, () => schedule(item, 0), defs)
+        if (got === null) return undefined
+        if ('value' in got) values.push(got.value)
+      }
+    }
+    const range = paintFrom(values) ?? undefined
+    multiPaintCache.set(item.id, { key: s.def, range })
+    return range
   }
   function setMulti(item: PlotItem, choice: MultiChoice | null) {
     const s = multiSourceOf(item.latex)
@@ -11631,6 +11661,7 @@
     return {
       levels: item.multiRow && item.multiRow.view !== 'off' ? multiLevels(item, s) : [],
       range: [domain.zmin, domain.zmax] as const,
+      dims: space.dims,
       onChoose: (choice: MultiChoice | null) => setMulti(item, choice),
       onLevel: (part: number, v: number) => change('c', part, v),
       onAt: (k: number, v: number) => change('at', k, v),

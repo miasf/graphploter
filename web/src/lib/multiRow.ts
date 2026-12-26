@@ -1,14 +1,15 @@
 // 多変数関数の定義の行（f(x, y, z) = …、F(x, y, z, w) = (…, …) など）の見方。画面に依らない中身（文書 44 の CN11）。
 //
 // 定義の行だけでは図の決まらない型に、行の下の帯（MultiStrip.svelte）で見方を付ける。図は、今ある書き方の行に直して頼む:
+//   4 成分以上の曲線 p(t) と、隠れた成分の色、
 //   等値面 f(x, y, z) = c、霧 f(x, y, z)、曲面 F(u, v)、交線 F(x, y, z) = (a, b)、成分 F(x, y, z)·(0, 1) = c
 // 4 つ目からの引数は、値を決めて切った断面。値はどれも計算エンジンの答えで、ここでは計算しない。
 
 import { latexToText } from './latex.ts'
 import { functionDefinitionName } from './params.ts'
 
-/** off: 定義の行の今までの図。level: 値が c の点の全部。part は level の、成分 1 つ */
-export type MultiView = 'off' | 'level' | 'fog' | 'slices' | 'field' | 'surface' | 'curve'
+/** off: 定義の行の今までの図。level: 値が c の点の全部。part は level の、成分 1 つ。path: 4 成分以上の曲線（part は色にする成分） */
+export type MultiView = 'off' | 'level' | 'fog' | 'slices' | 'field' | 'surface' | 'curve' | 'path'
 
 export interface MultiRow {
   view: MultiView
@@ -58,7 +59,7 @@ function outsOf(body: string): number {
 
 const cache = new Map<string, MultiSource | null>()
 
-/** 帯を出す行なら、その読み方。引数が 3 つ以上か、座標 (x, y) から 3 つの成分への写像 */
+/** 帯を出す行なら、その読み方。引数が 3 つ以上か、座標 (x, y) から 3 つの成分への写像か、4 成分以上の曲線 */
 export function multiSourceOf(latex: string): MultiSource | null {
   const known = cache.get(latex)
   if (known !== undefined) return known
@@ -86,7 +87,8 @@ function read(latex: string): MultiSource | null {
   if (/[<>≤≥≠;|∧∨¬⇒⇐⇔∪∩∖∈∉⦃⦄↦[\]ℂ]/.test(m[2])) return null
   const outs = outsOf(m[2])
   const plane = args.length === 2 && args[0] === 'x' && args[1] === 'y' && outs === 3
-  if (!plane && (args.length < 3 || args.length > 9 || outs > 9)) return null
+  const path = args.length === 1 && outs > 3 && !/^[xyzw]\d*$/.test(args[0])
+  if (!plane && !path && (args.length < 3 || args.length > 9 || outs > 9)) return null
   return { name, latexName: head[1], args, outs, def }
 }
 
@@ -100,6 +102,8 @@ export interface MultiChoice {
 /** その型で選べる見方 */
 export function multiChoices(s: MultiSource): MultiChoice[] {
   const one = (view: MultiView, label: string, title: string, part = 0): MultiChoice => ({ view, part, label, title })
+  if (s.args.length === 1)
+    return Array.from({ length: s.outs - 3 }, (_, k) => one('path', s.outs === 4 ? '残りを色に' : `色 = 成分 ${k + 4}`, `${k + 4} つ目の成分の値で、曲線に色を付ける`, k + 3))
   if (s.args.length === 2) return [one('surface', '曲面', '(x, y) を動かしたときの値の点の全部（像）')]
   if (s.outs === 1)
     return [
@@ -117,13 +121,23 @@ export function multiChoices(s: MultiSource): MultiChoice[] {
 export function newMultiRow(s: MultiSource): MultiRow {
   const first = multiChoices(s)[0]
   const drawn = s.args.length === 3 && s.outs > 1
-  return { view: drawn ? 'off' : first.view, c: [], at: s.args.slice(3).map(() => 1), part: 0 }
+  return { view: drawn ? 'off' : first.view, c: [], at: s.args.slice(3).map(() => 1), part: first.part }
 }
 
 const text = (v: number) => (v < 0 ? `(${v})` : String(v))
 
 /** 計算エンジンに渡す行（見方が無ければ null = 定義の行のまま）。level は、決めていない値の代わり */
 export function multiPlot(s: MultiSource, r: MultiRow | undefined, level: (part: number) => number): string | null {
+  // 曲線は、色を外しても描く（4 つ目からの成分をつぶした影）
+  if (r && s.args.length === 1) {
+    if (s.outs === 4) return `${s.name}(t)`
+    const hidden = Math.min(Math.max(r.part, 3), s.outs - 1)
+    const body = s.def.slice(s.def.indexOf('=') + 1).trim()
+    const parts = topParts(body.slice(1, -1))!
+    // 行に書ける曲線の文字は t なので、仮引数を t に直す
+    const own = new RegExp(`(?<![A-Za-z0-9_])${s.args[0]}(?![A-Za-z0-9_])`, 'g')
+    return `(${[0, 1, 2, hidden].map((p) => parts[p].trim().replace(own, 't')).join(',')})`
+  }
   if (!r || r.view === 'off' || !multiChoices(s).some((c) => c.view === r.view)) return null
   if (r.view === 'surface') return `${s.name}(u,v)`
   const at = s.args.slice(3).map((_, k) => text(r.at[k] ?? 1))
@@ -146,6 +160,20 @@ export function samplePoints(box: readonly (readonly [number, number])[]): numbe
 
 const tidy = (v: number, digits = 2) => Number(v.toPrecision(digits))
 
+/** 残りの引数を動かしても変えない、値の色の範囲を決める点（箱の中の 27 点） */
+export function paintPoints(box: readonly (readonly [number, number])[]): number[][] {
+  const at = [-0.45, 0.05, 0.4]
+  return Array.from({ length: 27 }, (_, k) => [k % 3, Math.floor(k / 3) % 3, Math.floor(k / 9)].map((i, d) => (box[d][0] + box[d][1]) / 2 + (box[d][1] - box[d][0]) * at[i]))
+}
+
+/** 値の見本 → 色の範囲（両端の 5 % は端の色）。値が 1 つしか無ければ null（計算エンジンの範囲のまま） */
+export function paintFrom(values: readonly number[]): [number, number] | null {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b)
+  if (v.length < 10) return null
+  const [lo, hi] = [v[Math.floor(v.length * 0.05)], v[Math.ceil(v.length * 0.95) - 1]].map((x) => tidy(x))
+  return hi > lo ? [lo, hi] : null
+}
+
 /** 値の見本 → 等値面の初めの値（真ん中の値をきりよく）とスライダーの範囲 */
 export function levelsFrom(values: readonly number[]): { c: number; lo: number; hi: number } | null {
   const v = values.filter(Number.isFinite).sort((a, b) => a - b)
@@ -157,8 +185,13 @@ export function levelsFrom(values: readonly number[]): { c: number; lo: number; 
   return { c: c > lo && c < hi ? c : tidy(mid, 6), lo: tidy(lo), hi: tidy(hi) }
 }
 
-/** 今見ている物の 1 行の文 */
-export function multiText(s: MultiSource, r: MultiRow | undefined): string {
+/** 今見ている物の 1 行の文。hidden は、曲線の色にした座標の名前（4 次元以上の表示のとき） */
+export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: string): string {
+  if (s.args.length === 1) {
+    if (!r) return '見方を選ぶと図が出ます'
+    const shape = hidden ? '影の曲線' : '成分 1〜3 の曲線（影）'
+    return r.view === 'path' ? `${shape}、色 = ${hidden ?? `成分 ${Math.max(r.part, 3) + 1}`}` : shape
+  }
   if (!r || r.view === 'off') return s.outs > 1 && s.args.length <= 3 ? '今は矢印（ベクトル場）' : '見方を選ぶと図が出ます'
   const cut = s.args.length > 3 ? `（${s.args.slice(3).join(', ')} を決めた断面）` : ''
   const what = {
@@ -168,6 +201,7 @@ export function multiText(s: MultiSource, r: MultiRow | undefined): string {
     field: '点ごとの矢印',
     surface: '値の点の全部（像）',
     curve: '2 つの成分を決めた点の全部（逆像）',
+    path: '',
   }[r.view]
   return what.replace(/^f /, `${s.latexName.replace(/[\\{}]/g, '')} `) + cut
 }
@@ -176,7 +210,7 @@ export function multiText(s: MultiSource, r: MultiRow | undefined): string {
 export function savedMultiRow(v: unknown): MultiRow | undefined {
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
-  const views: MultiView[] = ['off', 'level', 'fog', 'slices', 'field', 'surface', 'curve']
+  const views: MultiView[] = ['off', 'level', 'fog', 'slices', 'field', 'surface', 'curve', 'path']
   if (!views.includes(o.view as MultiView)) return undefined
   const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e30
   const list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 9) : [])
