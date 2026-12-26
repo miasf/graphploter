@@ -475,7 +475,11 @@ fn numbers_are_not_shown_as_exact_values() {
         let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
         matches!(graph_core::exact::evaluate(&own[0], &params).outcome, graph_core::exact::Outcome::Found(_))
     };
-    let q = "Q=⦃(x,y)∣x^(4)+y^(4)<=1⦄";
+    // x⁴ + y⁴ ≤ 1 の面積は、公式で厳密に出るようになった（mi1）: Γ(1/4)²/(2√π)
+    let known = "@intset((x,y),(x,y)∈⦃(x,y)∣x^(4)+y^(4)<=1⦄; {d_x},{d_y})(1)";
+    assert!(exact(&[known]));
+    assert!((value(&[known], &[]).unwrap() - 3.708_149_354_602_744).abs() < 1e-9);
+    let q = "Q=⦃(x,y)∣x^(4)+y^(4)+x^(3)/2<=1⦄";
     for rows in [&[q, &over("Q", "dx∧dy")][..], &[q, &over("2Q", "dx∧dy")], &[q, &over("∂(Q)", "x dy")], &[&over("[0,1]^(4)", "e^(x_1 x_2 x_3 x_4) dx_1∧dx_2∧dx_3∧dx_4")]] {
         assert!(!exact(rows), "{rows:?}");
         assert!(value(rows, &[]).is_ok(), "{rows:?}");

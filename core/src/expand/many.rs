@@ -77,6 +77,26 @@ fn negated(e: &Expr) -> Expr {
     }
 }
 
+/// 条件（左 ≤ 右）の並びを $g\ge0$ の並びに。min でまとめた「かつ」（名前の集合 $(x,y)\in D$ の条件）は 1 つずつに、
+/// 値の無い所を外にする max(−∞, g)（[`crate::diff::nan_outside`]）は中身に
+fn needs_of(pairs: &[(Expr, bool, Expr)]) -> Vec<Need> {
+    fn put(g: Expr, out: &mut Vec<Need>) {
+        match g {
+            Expr::Call(Func::Min, v) => v.into_iter().for_each(|g| put(g, out)),
+            Expr::Call(Func::Max, mut v) if v.len() == 2 && v[0] == Expr::Num(f64::NEG_INFINITY) => put(v.remove(1), out),
+            g => out.push(Need { g, implied: false }),
+        }
+    }
+    let mut out = Vec::new();
+    for (l, _, r) in pairs {
+        if l.infinity_sign() == Some(-1) || r.infinity_sign() == Some(1) {
+            continue;
+        }
+        put(if *l == Expr::Num(0.0) { r.clone() } else { sub(r.clone(), l.clone()) }, &mut out);
+    }
+    out
+}
+
 /// 条件が全部成り立てば `value`、そうでなければ 0
 fn when(conds: Vec<Expr>, value: Expr) -> Expr {
     if conds.is_empty() {
@@ -289,8 +309,16 @@ impl Expander<'_> {
     /// 条件 $g\ge0$ を `v` の範囲に。直せなければ None
     fn solved(&self, g: &Expr, v: &str, names: &[&str]) -> Option<Bounds> {
         let mut out = Bounds { lows: Vec::new(), highs: Vec::new(), hole: None, rest: Vec::new() };
-        if let Some((_, b, c, Some(a), known)) = self.as_quadratic(g, v, names) {
-            let a = if a.abs() <= 1e-12 { 0.0 } else { a };
+        // 式の形で読む（標本の点だけで 2 次式と決めると、sin(200πs) を 0 とみる）
+        let number = |e: &Expr| self.constant_value(e).filter(|c| c.im == 0.0 && !names.iter().any(|n| e.uses_var(n))).map(|c| c.re);
+        let mut parts = coefficients(g, v).unwrap_or_default();
+        while parts.len() > 1 && parts.last().and_then(number) == Some(0.0) {
+            parts.pop();
+        }
+        if (1..=3).contains(&parts.len()) {
+            let mut at = |k: usize| if k < parts.len() { std::mem::replace(&mut parts[k], Expr::Num(0.0)) } else { Expr::Num(0.0) };
+            let (c, b, a) = (at(0), at(1), number(&at(2))?);
+            let known = number(&b);
             let b = known.map_or(b, Expr::Num);
             if a == 0.0 {
                 match known {
@@ -429,7 +457,7 @@ impl Expander<'_> {
 
     /// 4 変数以上の領域の上の積分。`pairs` は条件（左 ≤ 右）
     pub(super) fn many_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Expr, String> {
-        let needs: Vec<Need> = pairs.iter().filter(|(l, _, r)| l.infinity_sign() != Some(-1) && r.infinity_sign() != Some(1)).map(|(l, _, r)| Need { g: if *l == Expr::Num(0.0) { r.clone() } else { sub(r.clone(), l.clone()) }, implied: false }).collect();
+        let needs: Vec<Need> = needs_of(pairs);
         let depth = self.int_depth;
         self.int_depth += vars.len();
         let f = self.scalar(body);
@@ -491,6 +519,13 @@ impl Expander<'_> {
         }
     }
 
+    /// スライダーの値の並び（覚えた計算の鍵）
+    fn settings(&self) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = self.params.iter().map(|(k, v)| (k.clone(), format!("{v:?}"))).collect();
+        v.sort();
+        v
+    }
+
     fn grid(&self, levels: &[Level], f: &Expr) -> Result<Grid, String> {
         let names: Vec<String> = levels.iter().map(|l| l.0.clone()).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -520,12 +555,7 @@ impl Expander<'_> {
     /// 端の決まった累次積分（外側から）の値を、点の和で
     fn gridded(&mut self, levels: Vec<Level>, f: &Expr, open: bool) -> Result<Expr, String> {
         let grid = self.grid(&levels, f)?;
-        let used: Vec<_> = {
-            let mut v: Vec<(&String, String)> = self.params.iter().map(|(k, v)| (k, format!("{v:?}"))).collect();
-            v.sort();
-            v
-        };
-        let key = crate::timing::digest(&[&"many integral", &levels, f, &used]);
+        let key = crate::timing::digest(&[&"many integral", &levels, f, &self.settings()]);
         let (v, error) = grid.refine(&key).ok_or(UNDEFINED)?;
         if !v.is_finite() || open && error > 1e-4 * v.abs().max(1e-12) {
             return Err(ENDLESS.into());
@@ -542,6 +572,7 @@ impl Expander<'_> {
     fn scattered(&mut self, vars: &[String], needs: &[Need], f: &Expr) -> Result<Expr, String> {
         let n = vars.len();
         let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let key = crate::timing::digest(&[&"scattered integral", &needs.iter().map(|c| &c.g).collect::<Vec<_>>(), f, &self.settings()]);
         let conds = needs.iter().map(|c| Program::compile_with(&c.g, &names, self.params)).collect::<Result<Vec<_>, _>>()?;
         let f = Program::compile_with(f, &names, self.params)?;
         // 黄金比を n 次元にした数 φ（φ^{n+1} = φ + 1）の逆数のべきの刻み
@@ -609,10 +640,17 @@ impl Expander<'_> {
         }
         let volume: f64 = lo.iter().zip(&hi).map(|(a, b)| b - a).product();
         const GROUPS: usize = 16;
-        let mut sums = [0.0f64; GROUPS];
-        let mut count = 0usize;
+        /// 1 組あたりの点の数
+        const POINTS: usize = 1 << 18;
+        use crate::timing::{resume, save, Resumed};
+        // 頼みの持ち時間を過ぎたら、続きは次の頼みで（機械の速さで値が変わらないように、点の数は決まった数まで足す）
+        let (mut count, mut sums, paused) = match resume::<(usize, [f64; GROUPS])>(&key) {
+            Resumed::Done((c, s)) => (c, s, false),
+            Resumed::Paused((c, s)) => (c, s, true),
+            Resumed::Continue(s) => s.map_or((0, [0.0; GROUPS], false), |(c, s)| (c, s, false)),
+        };
         let time = crate::timing::job();
-        loop {
+        while count < POINTS && !paused {
             for (g, sum) in sums.iter_mut().enumerate() {
                 let cols = points(&lo, &hi, count, 1 << 14, (g as f64 + 0.5) / GROUPS as f64);
                 let ok = inside(&cols);
@@ -627,9 +665,13 @@ impl Expander<'_> {
                 }
             }
             count += 1 << 14;
-            if count >= 1 << 18 || time.out_of_time() {
+            save(&key, (count, sums), count >= POINTS);
+            if time.out_of_time() {
                 break;
             }
+        }
+        if count < POINTS {
+            crate::timing::note_unfinished(&format!("準モンテカルロ法の {} 点まで", crate::timing::count_text((count * GROUPS) as f64)));
         }
         let values = sums.map(|s| s * volume / count as f64);
         let mean = values.iter().sum::<f64>() / GROUPS as f64;
@@ -777,7 +819,7 @@ impl Expander<'_> {
 
     /// 一部の変数だけの積分（周辺化）。積分しない文字が無い・範囲に直せないときは None
     pub(super) fn marginal(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
-        let needs: Vec<Need> = pairs.iter().filter(|(l, _, r)| l.infinity_sign() != Some(-1) && r.infinity_sign() != Some(1)).map(|(l, _, r)| Need { g: if *l == Expr::Num(0.0) { r.clone() } else { sub(r.clone(), l.clone()) }, implied: false }).collect();
+        let needs: Vec<Need> = needs_of(pairs);
         let others = self.outside(&needs.iter().map(|n| &n.g).collect::<Vec<_>>(), vars);
         if others.is_empty() || self.unknown(&others).is_some() {
             return Ok(None);

@@ -173,6 +173,8 @@ fn integrating_out_some_of_the_variables() {
     function("@intset((w),x^2+w^2<=1; {d_w})(cos(w))", |x, _| 2.0 * root(1.0 - x * x).sin(), 1e-5);
     // 2 つを積分して、x と y を残す: 半径 √(4 − x² − y²) の円板
     function("@intset((z,w),x^(2)+y^(2)+z^(2)+w^(2)<=4; {d_z},{d_w})(1)", |x, y| PI * (4.0 - x * x - y * y).max(0.0), 1e-5);
+    // 標本の点でたまたま 0 になる条件を、1 次式と読まない: [sin(200πs) ≤ x] の長さは 1/2 + arcsin(x)/π
+    near("sin", at("@intset((s),0<=s<=1,sin(20π s)<=x; {d_s})(1)", "", &[], 0.3, 0.0).unwrap().0, 0.5 + 0.3f64.asin() / PI, 1e-3);
     // 空・開いた範囲
     function("@intset((w),w^2+x^2<=-1; {d_w})(1)", |_, _| 0.0, 0.0);
     fails("@intset((w),w>=x^2; {d_w})(1)", "収束しません");
@@ -192,6 +194,18 @@ fn a_marginal_is_a_function_in_other_rows() {
 }
 
 #[test]
+fn marginals_of_named_regions_and_inside_other_integrals() {
+    let d = "D=⦃(x,w)∣x^2+w^2<=4,w>=0⦄";
+    for x in [0.0, 1.0, -1.5, 2.5] {
+        let (v, _) = at("@intset((w),(x,w)∈D; {d_w})(1)", d, &[], x, 0.0).unwrap();
+        near(&format!("∫_D dw, x = {x}"), v, (4.0 - x * x).max(0.0).sqrt(), 1e-12);
+    }
+    // 外側の積分の変数で動く範囲: ∫₀¹ 2√s ds = 4/3
+    is("@int(s,0,1)(@intset((w),w^2<=s; {d_w})(1))", 4.0 / 3.0);
+    is(&format!("@int(s,-1,1)(@int(w,-1,1)({}))", when("w^2<=s")), 4.0 / 3.0);
+}
+
+#[test]
 fn a_marginal_row_is_a_graph() {
     let look = graph_core::views::look("@intset((w),x^(2)+y^(2)+w^(2)<=4; {d_w})(1)", &Params::new(), &Space::standard(), [-3.0, 3.0, -3.0, 3.0, -3.0, 5.0], false, "");
     assert_eq!(look.map(|l| l.kind), Ok("z = f(x, y)".into()));
@@ -207,6 +221,14 @@ fn conditions_as_values() {
     function(&format!("@int(w,-3,3)({})", when("x^(2)+y^(2)+w^(2)<=4")), |x, y| 2.0 * root(4.0 - x * x - y * y), 1e-12);
     function(&format!("@int(w,0,3)({}w)", when("x^(2)+y^(2)+w^(2)<=4")), |x, y| (4.0 - x * x - y * y).max(0.0) / 2.0, 1e-12);
     function(&format!("@int(w,3,-3)({})", when("x^(2)+w^(2)<=4")), |x, _| -2.0 * root(4.0 - x * x), 1e-12);
+    // 書いた範囲の行（integral_rows.tsv）の値
+    let unit = |v: f64| v.clamp(0.0, 1.0);
+    function("@int(s,0,1) @indicator(@cases(1,0<=s^2<=x;0))", |x, _| unit(root(x)), 1e-12);
+    function("@int(s,0,1) @indicator(@cases(1,0<=4s(1-s)<=x;0))", |x, _| if x >= 1.0 { 1.0 } else if x >= 0.0 { 1.0 - root(1.0 - x) } else { 0.0 }, 1e-12);
+    function("@int(s,0,1) @indicator(@cases(1,abs(s-1/2)<=x;0))", |x, _| unit(2.0 * x), 1e-12);
+    function("@int(t,-1,1)(@cases(1,t<x;0))", |x, _| (x + 1.0).clamp(0.0, 2.0), 1e-12);
+    function("@intset((t),t∈[0,x]; {d_t})(t^(2))", |x, _| x.max(0.0).powi(3) / 3.0, 1e-12);
+    function("@intset((t),t∈[x,x+1]; {d_t})(2t)", |x, _| 2.0 * x + 1.0, 1e-12);
     // 積分の端で切れる
     function(&format!("@int(w,-1,1)({})", when("x^(2)+w^(2)<=4")), |x, _| 2.0 * root(4.0 - x * x).min(1.0), 1e-12);
     function("@int(w,-∞,∞)(@indicator( @cases(1, x^(2)+w^(2)<=1; 0) ))", |x, _| 2.0 * root(1.0 - x * x), 1e-12);
