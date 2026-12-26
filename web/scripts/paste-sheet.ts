@@ -54,7 +54,7 @@ interface Sheet {
 }
 
 const DEF_HEAD = /^\s*([A-Za-z]_?\d*|\{\w+\})\s*\(\s*[A-Za-z]\w*(\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/
-const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
+const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext|coprod)\b|[A-Z⦄)]\s*[⊔⨿])/
 const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
 function sourceDefinitionName(source: string): string | null {
   const list = POINT_LIST_HEAD.exec(source)

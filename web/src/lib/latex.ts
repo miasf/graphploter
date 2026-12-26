@@ -140,6 +140,8 @@ const SYMBOLS: Record<string, string> = {
   nvDash: '⊭',
   sqcap: '⊓',
   sqcup: '⊔',
+  // 集合の非交和 A⨿B（計算エンジンの textbook/coproducts.rs）
+  amalg: '⨿',
   // 演算の行 x⊞y=… で決める記号（文書 32 の BA12）
   boxplus: '⊞',
   boxtimes: '⊠',
@@ -3746,6 +3748,18 @@ class Converter {
         for (const v of idx) this.out += ` @${name}(${v},${m[2].trim()},${hi.trim()}) `
         return
       }
+      case 'coprod':
+      case 'bigsqcup': {
+        // 非交和 \coprod_{i=1}^{3}A_i・\bigsqcup_{i\in I}A_i → @coprod(i; 条件) A_(i)。添字の読み方は \bigcup と同じ（文書 44）
+        const saved = this.out
+        this.out = ''
+        this.token('\\bigcup')
+        const text = this.out
+        this.out = saved
+        if (!text.includes('@bigcup(')) throw new LatexError('∐ の下と上に、i=1 と 3 のように添字の範囲を書いてください')
+        this.out += text.replaceAll('@bigcup(', '@coprod(')
+        return
+      }
       case 'bigoplus':
       case 'bigotimes': {
         // 添字で重ねた行列の直和・クロネッカー積 \bigoplus_{i=1}^{3} A_i → @bigoplus(i,1,3) A_i（文書 21 の RD14・D21）
@@ -7312,7 +7326,7 @@ function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[]
 }
 
 /** 下付きだけで範囲を決められる記号（上の枠を空のままにしてよい） */
-const UNDER_RANGE_OPERATORS = new Set(['\\sum', '\\prod', '\\coprod', '\\bigcup', '\\bigcap', '\\bigvee', '\\bigwedge', '\\bigoplus'])
+const UNDER_RANGE_OPERATORS = new Set(['\\sum', '\\prod', '\\coprod', '\\bigsqcup', '\\bigcup', '\\bigcap', '\\bigvee', '\\bigwedge', '\\bigoplus'])
 /** 範囲を表す記号（区間・波括弧の前半と、比べる記号・所属・集合の演算） */
 const UNDER_RANGE_TOKENS = new Set(['\\in', '<', '>', '\\lt', '\\gt', '\\le', '\\leq', '\\leqslant', '\\ge', '\\geq', '\\geqslant', '\\ne', '\\neq', '\\mid', '\\{', '\\lbrace', '\\mathbb',
   '\\cup', '\\cap', '\\setminus', '\\partial', '\\subset', '\\subseteq', '\\substack'])

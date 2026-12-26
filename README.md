@@ -2511,6 +2511,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - `\bigcap_m\bigcup_nA_{m,n}` は、有限の添字なら書き並べて計算する。内側に終わりが無いときは、区間の端が単調な分数式のときだけ
   - 添字の集合が空なら $\bigcup$ は $\varnothing$。$\bigcap$ は `X\cap\bigcap_{i\in I}A_i` のように外の集合があるときだけ
   - `X\setminus\bigcup_{i\in I}A_i=\bigcap_{i\in I}(X\setminus A_i)`・`f^{-1}(\bigcup A_i)=\bigcup f^{-1}(A_i)` は、どの族でも成り立つと答える。
+  - 非交和 `\coprod_{i=1}^3A_i`・`\bigsqcup_{i\in I}A_i`・`A\sqcup B`・`A\amalg B` は、番号を付けた組の集合（`core/src/textbook/coproducts.rs`）。元の数・所属・等しいかに答える。
     `f(\bigcap A_i)=\bigcap f(A_i)` のように族によるものは、書いてある族で計算し、「書いてある族についての答え」と書く
   - `\limsup A_n`・`\liminf A_n`・`\overline{\lim}A_n` は、下を省くと $n\to\infty$。`\bigcup\mathcal A` は集合の集まりの和
   **無限の側**（文書 42 の ST9。`core/src/views/unbounded/`。サンプルは「無限と集合の世界」。キーは「無限と p 進」の頁）:
