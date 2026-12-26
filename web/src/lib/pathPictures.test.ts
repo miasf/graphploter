@@ -1,5 +1,6 @@
 // ほかの行で範囲つきに決めた経路 C(t)=(…), a≤t≤b の上の線積分の図と、定義の後ろに書いた範囲（x∈[0,1]・(0≤t≤1)）の読み
 import { integralDisplay, latexToText, pathSetDefinition, setPathSets, setRegions, setSheetSets, sheetSetDefinition } from './latex.ts'
+import { definedPaths, pathOfRange } from './views/quotientRows.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -43,6 +44,24 @@ for (const body of terms) {
   check(`∫_C ${body} は幕`, typeof direct === 'object' && !!direct?.curtain, true)
   setPathSets({})
 }
+// ---- 名前を付けた曲面 S(u,v) も同じ ----
+const plane = raw`\{(u,v,3u)\mid0\leu\le1,0\lev\le1\}`
+check('曲面: 後ろの範囲', set(raw`S(u,v)=(u,v,3u),\ 0\le u\le1,\ 0\le v\le1`), plane)
+check('曲面: まとめた範囲', set(raw`S(u,v)=(u,v,3u)\quad(0\le u,v\le1)`), plane)
+check('曲面: 範囲だけの行', set(raw`S(u,v)=(u,v,3u)`, [raw`0\le v\le1`, raw`0\le u\le1`]), plane)
+check('曲面: 端がもう 1 つの文字', set(raw`S(u,v)=(u,v,3u)`, [raw`0\le u\le1`, raw`0\le v\le u`]), raw`\{(u,v,3u)\mid0\leu\le1,0\lev\leu\}`)
+check('曲面: 範囲が 1 つ足りない', set(raw`S(u,v)=(u,v,3u)`, [raw`0\le u\le1`]), undefined)
+const S = pathSetDefinition(raw`S(u,v)=(u,v,3u),\ 0\le u\le1,\ 0\le v\le1`)!
+for (const body of [raw`1\,dS`, raw`(0,0,1)\cdot d\mathbf S`]) {
+  const direct = view(raw`\iint_{\{(u,v,3u)\mid 0\le u\le1,0\le v\le1\}}${body}`)
+  setPathSets({ S: S.set })
+  check(`∬_S ${body}`, view(raw`\iint_S ${body}`), direct)
+  check(`∬_S ${body} は図になる`, typeof direct === 'object' && direct !== null, true)
+  setPathSets({})
+}
+const overS = [raw`S(u,v)=(u,v,3u)`, raw`\iint_S1\,dS`].map((l) => latexToText(l))
+check('曲面の名前', [...definedPaths([overS[0], latexToText(raw`f(u,v)=u+v`)])], ['S'])
+check('範囲の行の持ち主', ['0<=u<=1', '0<=u<=1,0<=v<=1', '0<=s<=1', '0<=u<=1,0<=s<=1'].map((r) => pathOfRange(r, overS)), ['S', 'S', null, null])
 // 範囲の欄に書いた名前は、欄のほう
 setPathSets({ C: C.set })
 setRegions({ C: raw`\left\{\left(t,0\right)\mid 0\le t\le2\right\}` })

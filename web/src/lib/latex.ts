@@ -9312,6 +9312,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
       if (new RegExp(`^(?:\\\\?[A-Za-z]+)(?:_\\w|_\\{\\w+\\})?(?:\\\\left)?\\(${name}(?:\\\\right)?\\)=`).test(joinToks(toks).replace(/\s+/g, ''))) {
         return { kind: '渡した集合の上の積分', region: `${regionLabel(name)} は、この行の関数に渡す集合（μ([0, 1]) のように使う）`, formula: '中身を、渡した集合の上で積む' }
       }
+      if (DEFINED_PATHS.has(name) && (multi >= 2 || ds.includes('S'))) return { kind: '面積分', region: `ほかの行の曲面 ${regionLabel(name)}`, formula: '曲面の面積の要素 |S_u × S_v| du dv を掛けて積む' }
       if (DEFINED_PATHS.has(name)) return { kind: '線積分', region: `ほかの行の経路 ${regionLabel(name)}`, formula: '経路の向きに沿って積む' }
       return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
@@ -13433,7 +13434,8 @@ export function sheetSetDefinition(latex: string): { name: string; set: string }
 
 /**
  * 行が範囲つきの経路の定義 `C(t)=(t,t^2),\ 0\le t\le1`（後ろの括弧・`t\in[0,1]` も）なら、範囲の名前と、点の集合の LaTeX。
- * 範囲が行に無ければ、範囲だけの行 `ranges`（`0\le t\le1`）のうち同じ文字のもの。どちらも無ければ null
+ * 範囲が行に無ければ、範囲だけの行 `ranges`（`0\le t\le1`）のうち同じ文字のもの。どちらも無ければ null。
+ * 曲面の定義 `S(u,v)=(u,v,uv),\ 0\le u\le1,\ 0\le v\le1` も同じ
  */
 export function pathSetDefinition(latex: string, ranges: string[] = []): { name: string; set: string } | null {
   if (!latex.includes('=') || !latex.includes(')')) return null
@@ -13444,26 +13446,24 @@ export function pathSetDefinition(latex: string, ranges: string[] = []): { name:
     const head = eq[0].filter((t) => t !== '\\left' && t !== '\\right')
     const open = head.indexOf('(')
     const name = open < 1 ? null : regionNameOf(head.slice(0, open))
-    if (name === null || head.length !== open + 3 || head[open + 2] !== ')') return null
-    const arg = head[open + 1]
+    const args = head.slice(open + 1, -1).filter((t) => t !== ',')
+    if (name === null || args.length > 2 || head.length !== open + 2 * args.length + 1 || head[head.length - 1] !== ')') return null
     const span = bracketSpan(eq[1], 0, ['('])
-    if (span === null || COORD_LETTERS.has(arg)) return null
+    if (span === null || (args.length === 1 && COORD_LETTERS.has(args[0]))) return null
     const parts = splitTop(span.inner, (t) => t === ',')
-    if (parts.length < 2 || parts.length > 3 || parts.some((p) => p.length === 0)) return null
+    if (parts.length <= args.length || parts.length > 3 || parts.some((p) => p.length === 0)) return null
     // 組の後ろ: 何も無いか、カンマ・空き・括弧で続けた範囲
     let rest = eq[1].slice(span.next)
     if (rest[0] === ',') rest = rest.slice(1)
     const inside = bracketSpan(rest, 0, ['('])
     if (inside !== null && inside.next === rest.length) rest = inside.inner
     const conds = rest.length > 0 ? [rest] : ranges.map((r) => tokenize(r).filter((t) => !SPACES.has(t)))
-    for (const cond of conds) {
-      const spans = namedSpans(cond, (t) => t === arg)
-      if (spans?.length !== 1) continue
-      const [{ lo, hi, strict }] = spans
-      const rel = (open: boolean) => (open ? '<' : '\\le')
-      return { name, set: `\\left\\{\\left(${joinToks(span.inner)}\\right)\\mid ${lo}${rel(strict[0])} ${arg} ${rel(strict[1])} ${hi}\\right\\}` }
-    }
-    return null
+    const spans = conds.flatMap((cond) => namedSpans(cond, (t) => args.includes(t)) ?? [])
+    const rel = (open: boolean) => (open ? '<' : '\\le')
+    const found = args.map((arg) => spans.find((s) => s.name === arg))
+    if (found.some((s) => s === undefined)) return null
+    const written = found.map((s) => `${s!.lo}${rel(s!.strict[0])} ${s!.name} ${rel(s!.strict[1])} ${s!.hi}`)
+    return { name, set: `\\left\\{\\left(${joinToks(span.inner)}\\right)\\mid ${written.join(',')}\\right\\}` }
   })
 }
 

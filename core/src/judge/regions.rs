@@ -23,7 +23,7 @@ const DEPTH: usize = 8;
 
 thread_local! {
     /// 前に直した条件（鍵は、定義を全部開いた木。スライダーを動かしても、同じ式なら計算し直さない）
-    static DONE: RefCell<HashMap<String, Option<Formula>>> = RefCell::default();
+    static DONE: RefCell<HashMap<String, Option<Cond>>> = RefCell::default();
 }
 
 /// `f` の中の量化を全部消した、同じ意味の論理式。1 つでも正確に消せなければ None。`coords` は表示中の座標の名前
@@ -118,11 +118,71 @@ fn condition(f: &Formula, scope: &Scope) -> Option<Formula> {
     Some(g)
 }
 
+/// 平面・空間の集合の点の個数（無限なら ∞。式の計算だけで決まらなければ None）。
+///
+/// 影 $t=x+cy+c'z$ の値の個数は、点の個数を超えない。違う 2 点が同じ影に重ならない $c$ なら、ちょうど点の個数になる。
+/// 影の条件 $\exists y\,\varphi(t-cy,y)$ から $y$ を消し、残った 1 文字の条件の解を数える
+pub(crate) fn points(s: &SetE, dim: usize, params: &Params) -> Option<f64> {
+    const LEAN: [(f64, f64); 5] = [(0.0, 1.0), (1.0, 1.0), (-1.0, 2.0), (3.0, 7.0), (-5.0, 3.0)];
+    if !(2..=3).contains(&dim) {
+        return None;
+    }
+    let lookup = crate::expand::set_def;
+    let t = "#pt0".to_string();
+    let minus = |a: Expr, b: Expr| Expr::Bin(BinOp::Sub, Box::new(a), Box::new(b));
+    // 影が t の、残りの成分が文字 `own` の点
+    let member = |(p, q): (f64, f64), own: &[String]| {
+        let c = Expr::Bin(BinOp::Div, Box::new(if p < 0.0 { Expr::Neg(Box::new(Expr::Num(-p))) } else { Expr::Num(p) }), Box::new(Expr::Num(q)));
+        let mut first = Expr::Var(t.clone());
+        let mut lean = c.clone();
+        for v in own.iter().filter(|_| p != 0.0) {
+            first = minus(first, Expr::Bin(BinOp::Mul, Box::new(lean.clone()), Box::new(Expr::Var(v.clone()))));
+            lean = Expr::Bin(BinOp::Mul, Box::new(lean), Box::new(c.clone()));
+        }
+        crate::logic::member(&Expr::Tuple(std::iter::once(first).chain(own.iter().map(|v| Expr::Var(v.clone()))).collect()), s, &lookup).ok()
+    };
+    let any = |f: Formula, own: &[String]| own.iter().rev().fold(f, |f, v| Formula::Quant { exists: true, var: v.clone(), range: None, body: Box::new(f) });
+    let letters = |tag: &str| (1..dim).map(|k| format!("#{tag}{k}")).collect::<Vec<_>>();
+    let (a, b) = (letters("a"), letters("b"));
+    let mut free = Vec::new();
+    let f = member(LEAN[0], &a)?;
+    f.collect_vars(&mut free);
+    let (sliders, rest): (Vec<String>, Vec<String>) = free.into_iter().partition(|v| params.contains_key(v));
+    if rest.iter().any(|v| *v != t && !a.contains(v)) {
+        return None;
+    }
+    let mut out = None;
+    for lean in LEAN {
+        let one = member(lean, &a)?;
+        let shadow = settle(&any(one.clone(), &a), params, std::slice::from_ref(&t), usize::MAX)?;
+        let Some(n) = algebra::within(WORK, || algebra::total(&shadow, 0)).ok()? else {
+            out = Some(f64::INFINITY);
+            break;
+        };
+        // 違う 2 点が同じ影に重なるか
+        let apart = Formula::Or(a.iter().zip(&b).map(|(u, v)| Formula::Ne(Expr::Var(u.clone()), Expr::Var(v.clone()))).collect());
+        let twins = any(any(any(Formula::And(vec![one, member(lean, &b)?, apart]), &b), &a), std::slice::from_ref(&t));
+        if n == 0 || super::holds(&twins, params)? == false {
+            out = Some(n as f64);
+            break;
+        }
+    }
+    // 今の値を使ったことを知らせる
+    let values: Vec<Expr> = sliders.iter().map(|s| Expr::Var(s.clone())).collect();
+    let _ = crate::expand::numbers(&values, params);
+    out
+}
+
 fn solved(f: &Formula, params: &Params, names: &[String]) -> Option<Formula> {
+    settle(f, params, names, ATOMS).map(|c| formula(&c, names))
+}
+
+/// 量化を消した、文字 `names`（番号は 0 から順）だけの同じ意味の条件。原子が `most` より多く残れば None
+fn settle(f: &Formula, params: &Params, names: &[String], most: usize) -> Option<Cond> {
     let mut b = Builder::with_free(params, names);
     let tree = algebra::within(WORK, || Ok(b.formula(f))).ok()?.ok()?;
     let constants = b.constants();
-    let key = format!("{names:?}{tree:?}{constants:?}");
+    let key = format!("{names:?}{most}{tree:?}{constants:?}");
     if let Some(hit) = DONE.with(|d| d.borrow().get(&key).cloned()) {
         return hit;
     }
@@ -148,7 +208,7 @@ fn solved(f: &Formula, params: &Params, names: &[String]) -> Option<Formula> {
         };
         // 長いまま残っても、短くまとまることがある（どの点でも偽、など）
         let low = if same && low.size() <= 8 * ATOMS { shorter(low, names.len(), &Cond::True) } else { low };
-        (same && low.size() <= ATOMS).then(|| formula(&low, names))
+        (same && low.size() <= most).then_some(low)
     };
     // 軽い不等式だけで決まることが多い
     let out = if constants.is_empty() && !valued(&tree) { decide(false) } else { decide(true).or_else(|| decide(false)) };

@@ -10,6 +10,8 @@
 //!
 //! 商 $\mathbb C/\Lambda$ の道 $\gamma(t)=[it]$（$[\ ]$ は類）の上の $\int_\gamma c\,dz$ は、持ち上げた道 $it$ で計算する。
 //!
+//! 曲面 $S(u,v)=(u,v,3u),\ 0\le u\le1,\ 0\le v\le1$ の上の $\iint_S1\,dS$ も同じ（[`surface`]）。
+//!
 //! 範囲がどこにも無い $\gamma(t)=e^{it}$ は、今までどおり $0\le t\le2\pi$（`expand.rs` の `complex_path`）
 
 use super::{Read, Sheet};
@@ -104,6 +106,63 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
     None
 }
 
+/// 範囲つきの組 `(@cases(u,0<=u<=1,0<=v<=1), …)` の、点と条件の並び
+fn bounded(body: &str) -> Option<(String, String)> {
+    let part = |c: &str| {
+        let r = bare(c).strip_prefix("@cases").filter(|r| matching(r) == Some(r.len() - 1))?;
+        let inner = &r[1..r.len() - 1];
+        let (value, conds) = split(inner, |c| c == ',').split_first().map(|(v, c)| (v.to_string(), c.join(",")))?;
+        (!inner.contains(';') && !conds.is_empty()).then_some((value, conds))
+    };
+    if let Some((point, conds)) = part(body) {
+        return components(&point).is_some().then_some((point, conds));
+    }
+    let parts: Vec<(String, String)> = components(body)?.into_iter().map(part).collect::<Option<_>>()?;
+    let conds = parts.first()?.1.clone();
+    parts.iter().all(|p| p.1 == conds).then(|| (format!("({})", parts.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(",")), conds))
+}
+
+/// 名前 `name` の曲面 $S(u,v)=(x,y,z)$ の、点の式・範囲・範囲を別の行から取ったか。範囲が足りなければ、決めずに断る
+fn surface(name: &str, sheet: &Sheet) -> Result<Option<(String, String, bool)>, String> {
+    for l in &sheet.lines {
+        let Some((left, right)) = l.split_once('=').filter(|(l, _)| !l.ends_with(['<', '>'])) else { continue };
+        // S(u,v) = (…) ・ S: r(u,v) = (…), 0 ≤ u ≤ 1, 0 ≤ v ≤ 1
+        let (head, body, own) = if name_of(left).as_deref() == Some(name) {
+            let Some(inner) = braced(bare(right)) else { continue };
+            let [_, conds] = split(inner, |c| c == '∣')[..] else { continue };
+            let conds = split(conds, |c| c == ',');
+            let Some((rule, more)) = conds.split_first() else { continue };
+            let Some((head, body)) = rule.split_once('=') else { continue };
+            (head.trim(), body.trim().to_string(), more.join(","))
+        } else {
+            (left.trim(), right.trim().to_string(), String::new())
+        };
+        let Some(open) = head.find('(').filter(|k| matching(&head[*k..]) == Some(head.len() - k - 1)) else { continue };
+        let called = name_of(&head[..open]);
+        if !(called.as_deref() == Some(name) || !own.is_empty() && matches!(called.as_deref(), Some("r" | "vec_r"))) {
+            continue;
+        }
+        let letters: Vec<String> = split(&head[open + 1..head.len() - 1], |c| c == ',').into_iter().filter_map(name_of).collect();
+        let [u, v] = letters.as_slice() else { continue };
+        if let Some((point, conds)) = bounded(&body) {
+            return Ok((components(&point).is_some_and(|c| c.len() == 3)).then_some((point, conds, false)));
+        }
+        if components(&body).is_none_or(|c| c.len() != 3) {
+            continue;
+        }
+        if !own.is_empty() {
+            return Ok(Some((body, own, false)));
+        }
+        let find = |t: &str| sheet.lines.iter().flat_map(|r| split(r, |c| c == ',')).find(|r| range_letter(r).as_deref() == Some(t));
+        let (Some(a), Some(b)) = (find(u), find(v)) else {
+            let shown = crate::contour::name_label(name);
+            return Err(format!("曲面 {shown} の範囲が決まっていません。{shown}({u}, {v}) = … の後ろに「, 0 ≤ {u} ≤ 1, 0 ≤ {v} ≤ 1」のように続けるか、範囲の行を足してください"));
+        };
+        return Ok(Some((body, format!("{},{}", a.trim(), b.trim()), true)));
+    }
+    Ok(None)
+}
+
 /// 商の道 `[点]`（式だけの行では切り捨ての `@gauss(点)` になる）の、持ち上げた点の式。道の全体が切り捨てだと階段で、積分の経路にならない
 fn lifted(point: &str) -> Option<&str> {
     let r = bare(point).strip_prefix("@gauss")?;
@@ -138,7 +197,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             [p, cond] => cond.split_once('∈').filter(|(l, _)| l.trim() == *p && matches!(*p, "(x,y)" | "(x,y,z)")).and_then(|(_, n)| name_of(n)),
             _ => None,
         };
-        let Some((point, range, apart)) = name.as_ref().and_then(|n| declared(n, sheet)) else { continue };
+        let over_surface = marks.iter().any(|m| m.contains("d_S}"));
+        let found = match &name {
+            Some(n) if over_surface => surface(n, sheet)?,
+            Some(n) => declared(n, sheet),
+            None => None,
+        };
+        let Some((point, range, apart)) = found else { continue };
         let shown = crate::contour::name_label(name.as_deref().unwrap_or_default());
         let point = match lifted(&point).filter(|_| complex) {
             Some(up) if constant_integrand(&rest[end + 1..]) => {
@@ -166,7 +231,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         rest = &rest[end + 1..];
         changed = true;
         let pretty = range.replace("<=", " ≤ ").replace('<', " < ").replace("pi", "π");
-        notes.push(format!("経路 {shown} の範囲は {}{}", pretty.split_whitespace().collect::<Vec<_>>().join(" "), if apart { "（別の行の範囲）" } else { "" }));
+        notes.push(format!("{} {shown} の範囲は {}{}", if over_surface { "曲面" } else { "経路" }, pretty.split_whitespace().collect::<Vec<_>>().join(" "), if apart { "（別の行の範囲）" } else { "" }));
     }
     out.push_str(rest);
     Ok(changed.then_some(out))

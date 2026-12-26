@@ -444,6 +444,14 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { None };
         // 丸めの幅が、等しいとみなす許しより広い側があるか（値そのものが丸めの残りかもしれない）
         let blurred = || [&link.l, &link.r].iter().any(|e| crate::value::rounding_width(e, params) > 1e-9 * (1.0 + a.norm().max(b.norm())));
+        // 打ち消し合って桁の足りない側があるか。√(x−a)+√(a−x) の x = a のように、分数のままなら決まるものは、それで決める
+        let starved = exact.is_none()
+            && link.rel != Rel::Approx
+            && a.re.is_finite()
+            && b.re.is_finite()
+            && [(&link.l, &link.l_text), (&link.r, &link.r_text)].iter().any(|(e, t)| crate::value::short_of_digits(e, params) && crate::value::mended(e, t, params).is_none())
+            && blurred();
+        let exact = exact.or_else(|| if starved { by_terms(link, &used, params, *a, *b) } else { None });
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             // f64 に収まらなかった値どうしは、同じ ∞ でも等しいとは言えない
@@ -466,7 +474,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、積分の誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
-            None if [(&link.l, &link.l_text), (&link.r, &link.r_text)].iter().any(|(e, t)| crate::value::short_of_digits(e, params) && crate::value::mended(e, t, params).is_none()) && blurred() => {
+            None if starved => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（打ち消し合いが大きく、計算の桁が足りません）{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
@@ -476,7 +484,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             Ok(true) => {}
             Ok(false) => {
                 let (ta, tb) = pair_text(*a, *b);
-                let gap = exact.and_then(|(_, gap)| gap).map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
+                let gap = exact.and_then(|(_, gap)| gap).filter(|d| d.is_finite() && *d != 0.0).map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
                 // 丸めた値を = で書いた行（π = 3.14159…）
                 let hint = if link.rel == Rel::Eq && link.has_decimals() && near(*a, *b) { "。丸めた値なら ≈ で" } else { "" };
@@ -640,6 +648,12 @@ fn holds(rel: Rel, a: C, b: C, approx: Option<f64>) -> Result<bool, usize> {
     }
 }
 
+/// 値の範囲だけで空と決まる集合か（平方の和 = 負の数など。決まらなければ偽）
+pub(crate) fn vacant(s: &crate::parser::SetE, params: &Params) -> bool {
+    let dim = crate::logic::arity(s, &crate::expand::set_def).unwrap_or(0);
+    (1..=10).contains(&dim) && points::Members::vacant(s, dim, params)
+}
+
 /// 「（n = 3 のとき）」（使ったパラメータの値。無ければ空）
 pub(crate) fn when_text(used: &[String], params: &Params) -> String {
     let parts: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{n} = {}", value_text(*v, 6)))).collect();
@@ -750,6 +764,16 @@ fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::O
     Some((s.cmp(&0), (s != 0).then(|| gap.to_f64().value())))
 }
 
+/// f64 の桁が足りない比べを、整数・分数のままか、誤差の範囲つきの計算で決める。小数の値があるときは、ごく小さい差は信じない
+fn by_terms(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    if link.numeric {
+        return None;
+    }
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let small = 1e-9 * (1.0 + a.norm().max(b.norm()));
+    compare_exactly(&link.l, &link.r, false, &given).filter(|(_, gap)| gap.is_none_or(|d| d.abs() > small)).map(|(order, _)| (order, None))
+}
+
 /// [`exact_order`] の計算
 fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     // 数値で求めた積分は、丸めの許しより大きくずれることがある（球殻の上の積分 28π が 6·10⁻⁷ ずれた。文書 39）
@@ -766,7 +790,7 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
         }
     }
     if !link.numeric {
-        return if used.is_empty() || written { compare_exactly(&link.l, &link.r, rounded, &given) } else { None };
+        return if used.is_empty() || written { compare_exactly(&link.l, &link.r, rounded, &given) } else { steady(link, &given) };
     }
     // 数値で求めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
     // 開いても数値の値が残る側は、書いた式のまま厳密の道に渡す
@@ -779,6 +803,21 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
     };
     let (l, r) = (open(l), open(r));
     compare_terms(&l, &r, rounded, link.only_written_decimals([&l, &r]), &given)
+}
+
+/// スライダーの値を使う比べの、値を少し（10⁻⁹ の割合）動かしても変わらない大小。$e^{-a}$（a = 1000）と 0・$1-e^{-a}$ と 1 のように、
+/// 差が f64 の桁に入らないだけで、スライダーの値の丸めのせいではないとき。値を丸めたせいの差（a = 0.333333333333 の 3a と 1）は、動かすと向きが変わる
+fn steady(link: &Link, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    let first = compare_exactly(&link.l, &link.r, false, given)?;
+    if given.len() > 4 || first.0 == std::cmp::Ordering::Equal {
+        return None;
+    }
+    let same = |name: &str, by: f64| {
+        let mut moved = given.clone();
+        moved.entry(name.to_string()).and_modify(|v| *v += by * (1.0 + v.norm()));
+        compare_exactly(&link.l, &link.r, false, &moved).is_some_and(|f| f.0 == first.0)
+    };
+    given.keys().all(|n| same(n, 1e-9) && same(n, -1e-9)).then_some(first)
 }
 
 /// 正確な値の分かる式で書いたスライダーか
@@ -901,6 +940,38 @@ fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(s
     compare_terms(l, r, plain, false, given)
 }
 
+/// $\tanh u=\pm\left(1-\frac{2}{e^{2\lvert u\rvert}+1}\right)$。±1 との差が、桁あふれせずに残る
+fn open_tanh(t: &crate::exact::term::Term) -> crate::exact::term::Term {
+    use crate::exact::term::{add, call, div, mul, pow, Term};
+    use crate::functions::Func;
+    let all = |v: &[Term]| v.iter().map(open_tanh).collect::<Vec<_>>();
+    match t {
+        Term::Add(v) => add(all(v)),
+        Term::Mul(v) => mul(all(v)),
+        Term::Pow(b, e) => pow(open_tanh(b), open_tanh(e)),
+        Term::Fn(Func::Tanh, v) if v.len() == 1 => {
+            let Some(at) = crate::exact::ode::real_value(&v[0]).filter(|x| x.abs() > 1.0) else { return t.clone() };
+            let s = if at > 0.0 { 1 } else { -1 };
+            let grown = call(Func::Exp, vec![mul(vec![Term::int(2 * s), v[0].clone()])]);
+            add(vec![Term::int(s), div(Term::int(-2 * s), add(vec![grown, Term::one()]))])
+        }
+        _ => t.clone(),
+    }
+}
+
+/// 書いた形だけで決まる符号: 0 でない数と、正の数のべき（どんなに小さくても正。$e^{-10^{20}}$）の積
+fn written_sign(t: &crate::exact::term::Term) -> Option<i32> {
+    use crate::exact::{ode, term::Term};
+    match t {
+        Term::Mul(v) => v.iter().try_fold(1, |s, u| Some(s * written_sign(u)?)),
+        Term::Pow(b, e) => (written_sign(b)? > 0 && ode::real_value(e).is_some()).then_some(1),
+        Term::Fn(crate::functions::Func::Exp, v) => ode::real_value(v.first()?).map(|_| 1),
+        // 和は、打ち消し合うかもしれないので見ない
+        Term::Num(_) | Term::Atom(_) => ode::real_value(t).filter(|v| *v != 0.0).map(|v| if v > 0.0 { 1 } else { -1 }),
+        _ => None,
+    }
+}
+
 /// [`compare_exactly`]。`written` なら、小数は利用者が書いた桁のとおり（展開の途中で丸めた数ではない）
 fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{ball, num, term};
@@ -924,11 +995,20 @@ fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params)
         if let Some(q) = diff.as_rat() {
             return Some(Some(of_rat(q)));
         }
-        let d = ball::value(&diff, 64).ok()?;
+        // 差が 0 と見分けられなければ、桁を増やす（1 − tanh 100 は 10⁻⁸⁷、1 − cos 10⁻²⁰ は 10⁻⁴⁰）
+        let diff = open_tanh(&diff);
+        if let Some(s) = written_sign(&diff) {
+            return Some(Some((s.cmp(&0), None)));
+        }
+        let d = [64, 512, 2048, 4060].iter().find_map(|&bits| ball::value(&diff, bits).ok().filter(|d| !d.contains_zero())).or_else(|| ball::value(&diff, 64).ok())?;
         let ((re, im), rad) = (d.to_f64(), d.rad.to_f64());
         if !re.is_finite() {
             // f64 に収まらない差（e¹⁰⁰⁰ − e¹⁰⁰¹）
             return (d.is_real() && !d.contains_zero()).then(|| Some((re.total_cmp(&0.0), Some(re))));
+        }
+        // 小さすぎて f64 では 0 になる差（e⁻¹⁰⁰⁰ − 0）
+        if re == 0.0 && d.is_real() && !d.contains_zero() {
+            return Some(Some((if d.re.sign() == dashu::base::Sign::Positive { Ordering::Greater } else { Ordering::Less }, Some(re))));
         }
         // 実数でない差（複素数の値の等式）: 誤差の範囲が 0 を含まなければ、等しくない
         if plain && !d.is_real() && im.abs() > rad && !d.contains_zero() {

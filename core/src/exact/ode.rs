@@ -22,6 +22,7 @@ use super::term::{add, call, div, mul, neg, pow, split_coeff, sub, Atom, Term};
 use super::zero_test::{self, Verdict};
 use super::{ball, latex, Budget, Outcome, Report, Stop};
 use crate::functions::Func;
+use crate::interval::Dec;
 use crate::parser::{BinOp, Expr, Rel};
 use dashu::base::Abs;
 
@@ -1424,6 +1425,79 @@ pub fn plot_spec(p: &Problem, a: &OdeAnswer) -> String {
 }
 
 /// 常微分方程式の行（1 階・1 本）なら、その答え。そうでなければ None（ほかの道に任せる）
+/// どこでも定義されて滑らかな式か（数・文字の和と積、自然数のべき、正の数のべき、$e^x$・$\sin$・$\cos$・$\sinh$・$\cosh$）
+pub(crate) fn entire(t: &Term) -> bool {
+    if t.is_number() {
+        return !t.has_division_by_zero();
+    }
+    match t {
+        Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(entire),
+        Term::Pow(b, e) => match e.as_rat() {
+            Some(e) => e.is_int() && *e >= Rat::ZERO && entire(b),
+            None => real_value(b).is_some_and(|v| v > 0.0) && entire(e),
+        },
+        Term::Fn(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, v) => v.iter().all(entire),
+        _ => false,
+    }
+}
+
+/// 初期値で決まる解 $y=\varphi(x)$ と、それを使ってよい範囲
+pub(crate) struct Solution {
+    pub x: String,
+    pub y: String,
+    pub phi: Term,
+    x0: Term,
+    f: Term,
+}
+
+/// 行の初期値で決まる、陽の形の解
+pub(crate) fn solution(source: &str, params: &crate::eval::Params, work: u64) -> Option<Solution> {
+    let parsed = parse(source)?;
+    let (r, _) = super::with_work_limit(work, || -> Result<Option<Solution>, Stop> {
+        let p = parsed.problem(params)?;
+        let Some((a, _)) = solve_problem(&p, source, params, &Budget::new(work))? else { return Ok(None) };
+        let (Some((Sol::Explicit(phi), _)), Some((x0, _))) = (a.particular, p.init) else { return Ok(None) };
+        Ok(Some(Solution { x: p.x, y: p.y, phi, x0, f: p.f }))
+    });
+    r.ok()?
+}
+
+impl Solution {
+    /// 初期値の点から `to`（None ならどの点でも）まで、この式がただ 1 つの解のまま続くと示せるか。
+    /// $f(x,y)$ と $\partial f/\partial y$ が、解の通る箱の全部で連続なら、解は 1 つしかない（ピカールの定理）
+    pub fn reaches(&self, to: Option<f64>) -> bool {
+        if entire(&self.phi) && entire(&self.f) {
+            return true;
+        }
+        let (Some(to), Some(from)) = (to, real_value(&self.x0)) else { return false };
+        let Ok(slope) = super::diff::diff(&self.f, &self.y) else { return false };
+        let program = |t: &Term, vars: &[&str]| crate::parser::parse(&latex::to_engine(t)).ok().and_then(|e| crate::eval::Program::compile(&e, vars).ok());
+        let (Some(phi), Some(f), Some(slope)) = (program(&self.phi, &[&self.x]), program(&self.f, &[&self.x, &self.y]), program(&slope, &[&self.x, &self.y])) else { return false };
+        let smooth = |lo: f64, hi: f64| {
+            let x = crate::interval::Interval::new(lo, hi);
+            let y = phi.eval_interval_dec(&[x]);
+            y.dec == Dec::Com && [&f, &slope].iter().all(|g| g.eval_interval_dec(&[x, crate::interval::Interval::new(y.lo, y.hi)]).dec == Dec::Com)
+        };
+        // 端の丸めの分だけ広げて、箱を半分にしていく
+        let slack = 1e-12 * (1.0 + from.abs().max(to.abs()));
+        let mut todo = vec![(from.min(to) - slack, from.max(to) + slack)];
+        let mut left = 4096;
+        while let Some((lo, hi)) = todo.pop() {
+            left -= 1;
+            if smooth(lo, hi) {
+                continue;
+            }
+            let mid = 0.5 * (lo + hi);
+            if left <= 0 || hi - lo < 4.0 * slack {
+                return false;
+            }
+            todo.extend([(lo, mid), (mid, hi)]);
+        }
+        true
+    }
+}
+
 pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<Report> {
     let parsed = parse(source)?;
     let (r, used) = super::with_work_limit(work, || -> Result<Option<(Problem, OdeAnswer, Vec<&'static str>)>, Stop> {

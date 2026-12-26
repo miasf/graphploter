@@ -145,3 +145,30 @@ fn curves_named_by_coordinates() {
     assert!(empty.read("x'(3)").is_err());
     assert!(sets::Sets::new().set("line=true").def("x(t)=cos(t)").def("x'=y").read("x'=y").is_ok());
 }
+
+/// 名前を付けた曲面の上の面積分。範囲を後ろに書いても、別の行に書いても、集合で書いても同じ値
+#[test]
+fn surfaces_named_by_a_row() {
+    let ten = 10f64.sqrt();
+    for rows in [
+        &["S(u,v)= (@cases(u,0<=u<=1, 0<=v<=1),@cases(v,0<=u<=1, 0<=v<=1),@cases(3u,0<=u<=1, 0<=v<=1))"][..],
+        &["S(u,v)=(u,v,3u)", "0<=u<=1", "0<=v<=1"],
+        &["S(u,v)=(u,v,3u)", "0<=u<=1, 0<=v<=1"],
+        &["S= ⦃(x,y,z)∣{vec_r} (u,v)=(u,v,3u),0<=u<=1,0<=v<=1⦄"],
+        &["S= ⦃(u,v,3u)∣0<=u<=1,0<=v<=1⦄"],
+    ] {
+        near(rows, "@intset((x,y),(x,y)∈S; {d_S})(1)", [ten, 0.0]);
+        // 上向きの法線 (−3, 0, 1)/√10 を通る流束。向きは u → v の順
+        let mut field = rows.to_vec();
+        field.push("{vec_F} (x,y,z)=(0,0,1)");
+        near(&field, "@intset((x,y),(x,y)∈S; {vec},{d_S})({vec_F})", [1.0, 0.0]);
+        near(&field, "@intset((x,y),(x,y)∈S; {d_S})(z)", [1.5 * ten, 0.0]);
+    }
+    // 端がもう 1 つの文字による範囲・x と y を引数にした曲面・動く定数
+    near(&["S(u,v)=(u,v,3u)", "0<=u<=1", "0<=v<=u"], "@intset((x,y),(x,y)∈S; {d_S})(1)", [ten / 2.0, 0.0]);
+    near(&["S(x,y)= (@cases(x,0<=x<=2, 0<=y<=1),@cases(y,0<=x<=2, 0<=y<=1),@cases(3x,0<=x<=2, 0<=y<=1))"], "@intset((x,y),(x,y)∈S; {d_S})(1)", [2.0 * ten, 0.0]);
+    let e = sheet(&["S(u,v)=(u,v,3u)", "0<=u<=1"]).read("@intset((x,y),(x,y)∈S; {d_S})(1)").unwrap_err();
+    assert!(e.contains("曲面 S の範囲が決まっていません"), "{e}");
+    let e = sheet(&["S(u,v)=u+v"]).read("@intset((x,y),(x,y)∈S; {d_S})(1)").unwrap_err();
+    assert!(!e.contains("曲面 S の範囲"), "{e}");
+}

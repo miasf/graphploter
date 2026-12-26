@@ -12,8 +12,9 @@
 //! 見つからないことは証明ではない
 
 use crate::eval::{Params, Program};
+use crate::functions::Func;
 use crate::logic::Op;
-use crate::parser::{Chain, Expr, Formula, Rel, SetE};
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
 use num_complex::Complex64 as C;
 
 /// 調べる原子の数・原子の組の数・組ごとのマスの数・谷の数・真ん中を取る角の数の上限（主張の行は打つたびに計算するので、短い時間で終える）
@@ -39,6 +40,53 @@ impl Atom {
         let missing = |v: f64, e: &Expr| !v.is_finite() && e.infinity_sign().is_none();
         !missing(l, &self.source.l) && !missing(r, &self.source.r) && holds(self.op, l, r)
     }
+}
+
+/// 文字がどんな実数でも、式の値が入る範囲 [下, 上]（丸めの分は外へ広げる。分からなければ全部の実数）
+fn reach(e: &Expr, params: &Params) -> [f64; 2] {
+    const ALL: [f64; 2] = [f64::NEG_INFINITY, f64::INFINITY];
+    let go = |e: &Expr| reach(e, params);
+    // 0 はちょうどのまま（平方の下の端）
+    let wide = |[a, b]: [f64; 2]| if a.is_nan() || b.is_nan() { ALL } else { [a - 1e-14 * a.abs().min(f64::MAX), b + 1e-14 * b.abs().min(f64::MAX)] };
+    let times = |a: f64, b: f64| if a == 0.0 || b == 0.0 { 0.0 } else { a * b };
+    let ends = |v: [f64; 4]| [v.iter().copied().fold(f64::INFINITY, f64::min), v.iter().copied().fold(f64::NEG_INFINITY, f64::max)];
+    let size = |[a, b]: [f64; 2]| [if a <= 0.0 && b >= 0.0 { 0.0 } else { a.abs().min(b.abs()) }, a.abs().max(b.abs())];
+    wide(match e {
+        Expr::Num(v) if v.is_finite() => [*v, *v],
+        Expr::Var(n) => match params.get(n) {
+            Some(v) if v.im == 0.0 && v.re.is_finite() && !n.starts_with('#') => [v.re, v.re],
+            _ => ALL,
+        },
+        Expr::Neg(a) => {
+            let [a, b] = go(a);
+            [-b, -a]
+        }
+        Expr::Bin(BinOp::Add, a, b) => {
+            let ([a, b], [c, d]) = (go(a), go(b));
+            [a + c, b + d]
+        }
+        Expr::Bin(BinOp::Sub, a, b) => {
+            let ([a, b], [c, d]) = (go(a), go(b));
+            [a - d, b - c]
+        }
+        Expr::Bin(BinOp::Mul, a, b) if a == b => size(go(a)).map(|v| v * v),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let ([a, b], [c, d]) = (go(a), go(b));
+            ends([times(a, c), times(a, d), times(b, c), times(b, d)])
+        }
+        Expr::Bin(BinOp::Pow, a, n) => match **n {
+            Expr::Num(n) if n > 0.0 && n <= 64.0 && n % 2.0 == 0.0 => size(go(a)).map(|v| v.powi(n as i32)),
+            _ => ALL,
+        },
+        Expr::Call(Func::Abs, v) if v.len() == 1 => size(go(&v[0])),
+        Expr::Call(Func::Sin | Func::Cos, v) if v.len() == 1 => [-1.0, 1.0],
+        Expr::Call(Func::Sqrt, v) if v.len() == 1 => [go(&v[0])[0].max(0.0).sqrt(), f64::INFINITY],
+        Expr::Call(Func::Exp, v) if v.len() == 1 => {
+            let [a, b] = go(&v[0]);
+            [a.exp(), b.exp()]
+        }
+        _ => ALL,
+    })
 }
 
 /// 点が集合に属するかの条件（原子と、「かつ」のかたまりの並び）
@@ -119,9 +167,31 @@ impl Members {
 
     /// 「左に入る点は、どれも右に入る」の真偽が、文の判定（`judge`）で決まるなら、それ
     pub(super) fn decided(&self, right: &Members, dim: usize, params: &Params) -> Option<bool> {
+        if self.impossible(params) {
+            return Some(true);
+        }
         let inside = Formula::Implies(Box::new(self.formula()), Box::new(right.formula()));
         let all = (0..dim).rev().fold(inside, |f, i| Formula::Quant { exists: false, var: format!("#pt{i}"), range: None, body: Box::new(f) });
         crate::judge::holds(&all, params)
+    }
+
+    /// 値の範囲だけで、どのかたまりにも入る点が無いと決まるか（$(x^2+y^2-1)^2=-0.1$ の左は、どこでも 0 以上）
+    fn impossible(&self, params: &Params) -> bool {
+        let never = |a: &Atom| {
+            let ([l, top], [r, end]) = (reach(&a.source.l, params), reach(&a.source.r, params));
+            match a.op {
+                Op::Lt => l >= end,
+                Op::Le => l > end,
+                Op::Eq => l > end || r > top,
+                Op::Ne => false,
+            }
+        };
+        self.clauses.iter().all(|c| c.iter().any(|&k| never(&self.atoms[k])))
+    }
+
+    /// 値の範囲だけで空と決まる集合か
+    pub(super) fn vacant(s: &SetE, dim: usize, params: &Params) -> bool {
+        Members::new(s, dim, params).is_ok_and(|m| m.impossible(params))
     }
 
     /// 書いたとおりの数の点 p（格子の点）が属するか。小数の比べで差が小さすぎる原子は、式のまま比べる

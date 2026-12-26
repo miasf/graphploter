@@ -1194,6 +1194,26 @@ pub(crate) fn rational_in(phi: &Cond, x: usize) -> R<bool> {
     })
 }
 
+/// 変数が x だけの条件を満たす数の、全部の個数。区間ごと入れば None（無限個）
+pub(crate) fn total(phi: &Cond, x: usize) -> R<Option<usize>> {
+    let all = squarefree_product(phi, x)?;
+    let cuts = rooted(|b| Ok(roots::isolate(&all, b)?))?;
+    charge((cuts.len() as u64 + 1) * phi.size() as u64 * 2)?;
+    let test = |v: &Rat| holds(phi, &|p: &MPoly| num::sign(&univariate(p, x).eval(v)));
+    // 根と根の間は、1 点が入れば区間ごと入る
+    for k in 0..=cuts.len() {
+        let (lo, hi) = (k.checked_sub(1).map(|j| cuts[j].hi.clone()), cuts.get(k).map(|c| c.lo.clone()));
+        let v = match (&lo, &hi) {
+            (Some(a), Some(b)) if a == b => a.clone(),
+            _ => simplest(lo.as_ref(), hi.as_ref()),
+        };
+        if test(&v) {
+            return Ok(None);
+        }
+    }
+    Ok(Some(cuts.iter().filter(|c| if c.is_exact() { test(&c.lo) } else { holds(phi, &|p| sign_at(p, x, c, &all)) }).count()))
+}
+
 /// 変数が x だけの条件を満たす数の個数（2 つ以上は 2）
 pub(crate) fn count(phi: &Cond, x: usize, int: bool) -> R<usize> {
     if int {

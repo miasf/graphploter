@@ -340,6 +340,11 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::BImp, &[], &[2]),
 ];
 
+/// 実数の点なのに、複素数の計算の 0·∞ で値が消えたら、実数の関数の値（cosh 1000 = ∞）
+fn real_if_lost(v: C, x: C, f: fn(f64) -> f64) -> C {
+    if v.is_nan() && x.im == 0.0 { C::new(f(x.re), 0.0) } else { v }
+}
+
 impl Func {
     /// すべての関数
     pub fn all() -> impl Iterator<Item = Func> {
@@ -402,9 +407,13 @@ impl Func {
             (Func::Asin, 1) => x[0].asin(),
             (Func::Acos, 1) => x[0].acos(),
             (Func::Atan, 1) => x[0].atan(),
-            (Func::Sinh, 1) => x[0].sinh(),
-            (Func::Cosh, 1) => x[0].cosh(),
-            (Func::Tanh, 1) => x[0].tanh(),
+            (Func::Sinh, 1) => real_if_lost(x[0].sinh(), x[0], f64::sinh),
+            (Func::Cosh, 1) => real_if_lost(x[0].cosh(), x[0], f64::cosh),
+            (Func::Tanh, 1) => {
+                let v = x[0].tanh();
+                // 実部が大きいと分子も分母も ∞ になる（tanh 1000）。値は ±1 と見分けられない
+                if v.is_nan() && x[0].im.is_finite() && x[0].re.abs() > 300.0 { C::new(x[0].re.signum(), 0.0) } else { v }
+            }
             // log(z + √(z² + 1)) は実部が負の大きい z で桁落ちする（asinh(−3×10⁷) で 10⁻³ ずれた）ので、奇関数として正の側で計算する（#376）
             (Func::Asinh, 1) => if x[0].re < 0.0 { -(-x[0]).asinh() } else { x[0].asinh() },
             (Func::Acosh, 1) => x[0].acosh(),

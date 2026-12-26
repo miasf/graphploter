@@ -2258,51 +2258,69 @@ fn plot_spec(ans: &Answer, st: &latex::Style, first: Option<&str>) -> String {
 }
 
 /// 2 階以上・連立の常微分方程式の行なら、その答え。そうでなければ None（ほかの道に任せる）
+/// 係数が定数の式・連立の、条件で 1 つに決まる解（未知関数の名前と式）と独立変数。右辺も解もどこでも滑らかなときだけ（だからどの点まで続けてもよい）
+pub(crate) fn solutions(source: &str, params: &crate::eval::Params, work: u64) -> Option<(String, Vec<(String, Term)>)> {
+    let parsed = parse(source)?;
+    let (r, _) = super::with_work_limit(work, || solved(&parsed, source, params, work));
+    let (ans, _, steady) = r.ok()?;
+    let (combos, ind) = ans.particular.as_ref().filter(|_| steady)?;
+    // 特殊解の並びは、連立なら状態ごと、1 本なら 1 つ
+    let list: Vec<(String, Term)> = ans.shown.iter().map(|(i, n)| Some((n.clone(), combo_term(&ans.units, combos.get(*i)?, ind)))).collect::<Option<_>>()?;
+    list.iter().all(|s| super::ode::entire(&s.1)).then_some((ans.var, list))
+}
+
+/// 読んだ行を解く。返すのは、答え・小数を使ったか・係数が定数で右辺がどこでも滑らかか
+fn solved(parsed: &Parsed, source: &str, params: &crate::eval::Params, work: u64) -> Result<(Answer, bool, bool), Stop> {
+    let read = parsed.read(params)?;
+    let steady = match &read.problem {
+        Problem::Scalar(s) => !s.euler && !s.reduced && super::ode::entire(&s.g) && s.coeffs[s.n].is_number(),
+        Problem::System(s) => s.b.iter().all(super::ode::entire),
+    };
+    let budget = Budget::new(work);
+    let mut ans = match &read.problem {
+        Problem::Scalar(s) => solve_scalar(s, &read.conds, &budget, params)?,
+        Problem::System(s) => solve_system(s, &read.conds, &budget)?,
+    };
+    // 特殊解を今の数値解と照らし合わせる（描き替えの解曲線も 1 本ずつ）
+    let comps: Vec<usize> = ans.shown.iter().map(|s| s.0).collect();
+    let mut kept = Vec::new();
+    let curves = std::mem::take(&mut ans.curves);
+    let mut first_ok = false;
+    for (k, (t0, init, phis)) in curves.into_iter().enumerate() {
+        let Some(initf) = init.iter().map(super::ode::real_value).collect::<Option<Vec<f64>>>() else { continue };
+        if matches_numeric(source, params, &ans.var, &t0, &initf, &comps, &phis) {
+            if k == 0 {
+                first_ok = true;
+            }
+            kept.push((t0, init, phis));
+        }
+        if super::exhausted() {
+            return Err(Stop::TimeUp);
+        }
+    }
+    if ans.particular.is_some() && !first_ok {
+        // 境界値問題の特殊解（描き替えの一覧が無い）は、条件を値で確かめた
+        let bvp = kept.is_empty() && ans.rules.contains(&"常微分方程式: 境界の条件で定数を決めた（クラメルの公式）");
+        if !bvp {
+            ans.particular = None;
+            ans.no_particular = Some("初期値の特殊解が今の数値解と合いません".into());
+        }
+    } else if ans.particular.is_some() {
+        ans.rules.push("常微分方程式: 初期値で定数を決め、今の数値解と 5 点で照らし合わせた");
+    }
+    if !kept.is_empty() && ans.particular.is_none() {
+        ans.rules.push("常微分方程式: 初期値のリストの値ごとに定数を決め、今の数値解と照らし合わせた（描き替えに使う）");
+    }
+    ans.curves = kept;
+    Ok((ans, read.decimal, steady))
+}
+
 pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<Report> {
     let parsed = parse(source)?;
-    let (r, used) = super::with_work_limit(work, || -> Result<(Answer, bool), Stop> {
-        let read = parsed.read(params)?;
-        let budget = Budget::new(work);
-        let mut ans = match &read.problem {
-            Problem::Scalar(s) => solve_scalar(s, &read.conds, &budget, params)?,
-            Problem::System(s) => solve_system(s, &read.conds, &budget)?,
-        };
-        // 特殊解を今の数値解と照らし合わせる（描き替えの解曲線も 1 本ずつ）
-        let comps: Vec<usize> = ans.shown.iter().map(|s| s.0).collect();
-        let mut kept = Vec::new();
-        let curves = std::mem::take(&mut ans.curves);
-        let mut first_ok = false;
-        for (k, (t0, init, phis)) in curves.into_iter().enumerate() {
-            let Some(initf) = init.iter().map(super::ode::real_value).collect::<Option<Vec<f64>>>() else { continue };
-            if matches_numeric(source, params, &ans.var, &t0, &initf, &comps, &phis) {
-                if k == 0 {
-                    first_ok = true;
-                }
-                kept.push((t0, init, phis));
-            }
-            if super::exhausted() {
-                return Err(Stop::TimeUp);
-            }
-        }
-        if ans.particular.is_some() && !first_ok {
-            // 境界値問題の特殊解（描き替えの一覧が無い）は、条件を値で確かめた
-            let bvp = kept.is_empty() && ans.rules.contains(&"常微分方程式: 境界の条件で定数を決めた（クラメルの公式）");
-            if !bvp {
-                ans.particular = None;
-                ans.no_particular = Some("初期値の特殊解が今の数値解と合いません".into());
-            }
-        } else if ans.particular.is_some() {
-            ans.rules.push("常微分方程式: 初期値で定数を決め、今の数値解と 5 点で照らし合わせた");
-        }
-        if !kept.is_empty() && ans.particular.is_none() {
-            ans.rules.push("常微分方程式: 初期値のリストの値ごとに定数を決め、今の数値解と照らし合わせた（描き替えに使う）");
-        }
-        ans.curves = kept;
-        Ok((ans, read.decimal))
-    });
+    let (r, used) = super::with_work_limit(work, || solved(&parsed, source, params, work));
     let mut rep = Report { work: used, equation: true, ..Report::new(Outcome::NotFound(String::new())) };
     match r {
-        Ok((ans, decimal)) => {
+        Ok((ans, decimal, _)) => {
             let st = latex::Style { decimal, input: false };
             let ind = Ind::new(ans.euler, &ans.var, None);
             let gen = solution_latex(&ans, &ans.general, &ind, &st);

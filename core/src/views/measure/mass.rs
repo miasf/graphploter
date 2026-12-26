@@ -670,6 +670,10 @@ impl<'a> Meter<'_, 'a> {
             v.dedup();
             return self.mass(num(v.len() as f64), true);
         }
+        // 平方の和 = 負の数など、値の範囲だけで空
+        if crate::claim::vacant(&s, self.x.params) {
+            return self.mass(num(0.0), true);
+        }
         // 要素を並べられる集合（式の像・ほかの集合との差・方程式の解）
         if let Some(n) = crate::views::set_of_sets::finite_count(&s) {
             return self.mass(num(n), true);
@@ -698,6 +702,10 @@ impl<'a> Meter<'_, 'a> {
                 return self.mass(num(n), true);
             }
             return Err(sets.unknown(&s));
+        }
+        // 交わりの点（2 つの円・球面と接平面）は、式のまま数える
+        if let Some(n) = crate::judge::regions::points(&s, dim, self.x.params) {
+            return if n.is_finite() { self.mass(num(n), true) } else { Ok(Mass::infinite()) };
         }
         // 面積・体積があれば ∞
         let names = COORDS.get(..dim).ok_or_else(|| sets.unknown(&s))?;

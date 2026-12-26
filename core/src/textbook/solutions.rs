@@ -1,0 +1,293 @@
+//! 微分方程式の行 $u'(t)=-au(t),\ u(0)=1$ があるとき、ほかの行の $u(2)$・$u'(0)$ を、初期条件で決まる解の式の値に直す。
+//!
+//! - 解の式は厳密値の道（[`crate::exact::ode`]・[`crate::exact::ode_linear`]）が出したもの。方程式に入れて確かめてあり、条件がそろって 1 つに決まるときだけ使う
+//! - 文字は自由（$u$・$\theta$・$x,y$）。解く前に、1 本なら $y$ と $x$、連立なら $x,y,z$ と $t$ に替える
+//! - $y'=y^2,\ y(0)=1$ のように途中で発散する解は、初期値の点からそこまで続くと示せる点の値だけを使う（[`crate::exact::ode::Solution::reaches`]）
+//! - 座標と同じ文字 $y(2)$ は、括弧の中が数のときだけ値と読む（$y(1-y)$ は積のまま）
+
+use std::cell::RefCell;
+
+use super::{Read, Sheet};
+use crate::equation::coord_index;
+use crate::exact::term::Term;
+use crate::parser::{tokenize, Tok, Token};
+
+/// 解くのに使う仕事の量
+const WORK: u64 = 1_000_000;
+
+/// 解いた行
+#[derive(Clone)]
+struct Solved {
+    /// 未知関数の名前と、解の式・解いた文字
+    list: Vec<(String, Term)>,
+    var: String,
+    /// どこまで続くかを調べる必要のある解
+    only: Option<std::rc::Rc<crate::exact::ode::Solution>>,
+}
+
+thread_local! {
+    /// 解いた文と、スライダーの値ごとの答え
+    static DONE: RefCell<Vec<(String, Option<Solved>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 微分方程式の行の、文字を替えた形
+struct Shape {
+    /// 替えた文
+    text: String,
+    /// 元の名前と、替えた名前
+    names: Vec<(String, String)>,
+    /// 元の独立変数
+    var: String,
+    /// 行が使うスライダー
+    params: Vec<String>,
+}
+
+fn chars(text: &str) -> Vec<char> {
+    text.chars().collect()
+}
+
+/// 番号 `k` の `(` と組の `)` の番号
+fn closing(toks: &[Token], k: usize) -> Option<usize> {
+    let mut depth = 0;
+    for (j, t) in toks.iter().enumerate().skip(k) {
+        match t.tok {
+            Tok::LParen => depth += 1,
+            Tok::RParen => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(j);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn letter(t: &Token) -> Option<&str> {
+    if let Tok::Var(v) = &t.tok { Some(v) } else { None }
+}
+
+/// 導関数の書いてある所: 名前・階数・名前の番号・使った字句の終わり（次の番号）。`u'`・`@diff(t) u`・`@diff(t,2) u`
+fn derivative(toks: &[Token], k: usize) -> Option<(String, usize, usize)> {
+    if let Some(v) = letter(&toks[k]) {
+        let order = toks[k + 1..].iter().take_while(|t| t.tok == Tok::Prime).count();
+        return (order > 0).then(|| (v.to_string(), order, k + 1 + order));
+    }
+    if !matches!(&toks[k].tok, Tok::Op(o) if o == "diff") || toks.get(k + 1)?.tok != Tok::LParen {
+        return None;
+    }
+    let end = closing(toks, k + 1)?;
+    let order = match &toks[k + 2..end] {
+        [t] if letter(t).is_some() => 1,
+        [t, c, n] if letter(t).is_some() && c.tok == Tok::Comma => match n.tok {
+            Tok::Num(n) if (1.0..=4.0).contains(&n) && n.fract() == 0.0 => n as usize,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((letter(toks.get(end + 1)?)?.to_string(), order, end + 2))
+}
+
+/// 行が微分方程式なら、文字を替えた形
+fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
+    if !line.contains('=') || !(line.contains(['\'', '′']) || line.contains("@diff(")) {
+        return None;
+    }
+    let toks = tokenize(line).ok()?;
+    let mut unknown: Vec<String> = Vec::new();
+    // 引数の無い導関数・1 つの文字を渡した導関数が、方程式の未知関数
+    let (mut var, mut inside) = (None::<String>, 0);
+    let mut bare = false;
+    for k in 0..toks.len() {
+        inside += i32::from(toks[k].tok == Tok::LParen) - i32::from(toks[k].tok == Tok::RParen);
+        let Some((name, _, next)) = derivative(&toks, k) else { continue };
+        let own = match toks.get(next).map(|t| &t.tok) {
+            Some(Tok::LParen) => match &toks[next + 1..closing(&toks, next)?] {
+                [t] => letter(t).filter(|v| !sheet.params.contains_key(*v)).map(String::from),
+                _ => None,
+            },
+            _ => {
+                bare = true;
+                None
+            }
+        };
+        if let Tok::Op(_) = toks[k].tok {
+            var = var.or(letter(&toks[k + 2]).map(String::from));
+        }
+        let evaluated = own.is_none() && toks.get(next).is_some_and(|t| t.tok == Tok::LParen);
+        var = var.or(own);
+        if !evaluated && !unknown.contains(&name) {
+            unknown.push(name);
+        }
+    }
+    if unknown.is_empty() || unknown.len() > 3 || inside != 0 || unknown.iter().any(|u| sheet.params.contains_key(u)) {
+        return None;
+    }
+    let single = unknown.len() == 1;
+    // 何も書かなければ、y は x の関数、ほかは t の関数
+    let var = var.unwrap_or_else(|| if single && unknown[0] == "y" { "x" } else { "t" }.into());
+    if unknown.contains(&var) || bare && !matches!(var.as_str(), "t" | "x") {
+        return None;
+    }
+    let mut names: Vec<(String, String)> = if single {
+        vec![(unknown[0].clone(), "y".into())]
+    } else if unknown.iter().all(|u| matches!(u.as_str(), "x" | "y" | "z")) {
+        unknown.iter().map(|u| (u.clone(), u.clone())).collect()
+    } else {
+        unknown.iter().cloned().zip(["x", "y", "z"].map(String::from)).collect()
+    };
+    names.push((var.clone(), if single { "x" } else { "t" }.into()));
+    let text = chars(line);
+    let (mut out, mut at, mut params) = (String::new(), 0, Vec::new());
+    let mut k = 0;
+    while k < toks.len() {
+        let (pos, step) = (toks[k].pos, derivative(&toks, k));
+        let (name, order, mut next) = match (&step, letter(&toks[k])) {
+            (Some(d), _) => d.clone(),
+            (None, Some(v)) => (v.to_string(), 0, k + 1),
+            _ => {
+                k += 1;
+                continue;
+            }
+        };
+        let Some((_, new)) = names.iter().find(|n| n.0 == name) else {
+            // 値の決まっていない文字があれば、解く形ではない
+            if !sheet.params.contains_key(&name) {
+                return None;
+            }
+            params.push(name);
+            k += 1;
+            continue;
+        };
+        // u(t) は u のこと
+        if name != var && toks.get(next).is_some_and(|t| t.tok == Tok::LParen) && toks.get(next + 1).and_then(letter) == Some(&var) && toks.get(next + 2).is_some_and(|t| t.tok == Tok::RParen) {
+            next += 3;
+        }
+        // 書いてある文が字句と同じときだけ（{ } で包んだ名前は替えない）
+        let size = name.chars().count();
+        if letter(&toks[k]).is_some() && text.get(pos..pos + size).map(|c| c.iter().collect::<String>()).as_deref() != Some(&name) {
+            return None;
+        }
+        out.extend(&text[at..pos]);
+        out.push_str(new);
+        out.push_str(&"'".repeat(order));
+        // 名前どうしがくっつかないように
+        out.push(' ');
+        at = toks.get(next).map_or(text.len(), |t| t.pos);
+        k = next;
+    }
+    out.extend(&text[at.min(text.len())..]);
+    names.pop();
+    Some(Shape { text: out.replace("' (", "'(").replace("y (", "y(").replace("x (", "x(").replace("z (", "z("), names, var, params })
+}
+
+/// 行の解（条件がそろっていて、式で書けるときだけ）
+fn solve(s: &Shape, sheet: &Sheet) -> Option<Solved> {
+    let key = format!("{}|{}", s.text, s.params.iter().map(|p| format!("{p}={:?}", sheet.params.get(p))).collect::<Vec<_>>().join(","));
+    if let Some(d) = DONE.with(|d| d.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+        return d;
+    }
+    let found = crate::expand::isolated(|| {
+        use crate::exact::{ode, ode_linear};
+        if let Some((var, list)) = ode_linear::solutions(&s.text, sheet.params, WORK) {
+            return Some(Solved { list, var, only: None });
+        }
+        let one = ode::solution(&s.text, sheet.params, WORK)?;
+        Some(Solved { list: vec![(one.y.clone(), one.phi.clone())], var: one.x.clone(), only: Some(std::rc::Rc::new(one)) })
+    });
+    DONE.with(|d| {
+        let mut d = d.borrow_mut();
+        if d.len() >= 32 {
+            d.remove(0);
+        }
+        d.push((key, found.clone()));
+    });
+    found
+}
+
+/// 式の中の文字 `var` を `(arg)` に
+fn put(phi: &Term, var: &str, arg: &str) -> Option<String> {
+    let text = crate::exact::latex::to_engine(phi);
+    let all = chars(&text);
+    let (mut out, mut at) = (String::from("("), 0);
+    for t in tokenize(&text).ok()?.iter().filter(|t| letter(t) == Some(var)) {
+        out.extend(&all[at..t.pos]);
+        out.push_str(&format!("({arg})"));
+        at = t.pos + var.chars().count();
+    }
+    out.extend(&all[at..]);
+    out.push(')');
+    Some(out)
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    // 速い見分け: 導関数の書いてある、ほかの行があるときだけ
+    if !line.contains('(') || line.starts_with('@') && !line.starts_with("@exists") && !line.starts_with("@forall") {
+        return Ok(None);
+    }
+    let mut now = line.to_string();
+    let mut used = Vec::new();
+    for l in sheet.lines.iter().filter(|l| l.as_str() != line && l.contains('=') && (l.contains(['\'', '′']) || l.contains("@diff("))) {
+        // 名前が行に無ければ、解かない
+        let Some(s) = shape(l, sheet) else { continue };
+        if shape(line, sheet).is_some() {
+            return Ok(None);
+        }
+        let defined = |n: &str| sheet.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n && h.1.iter().all(|a| a.parse::<f64>().is_err())));
+        let names: Vec<&(String, String)> = s.names.iter().filter(|n| !defined(&n.0)).collect();
+        while let Some(next) = one(&now, &names, &s, sheet)? {
+            now = next;
+            used.extend(s.params.iter().cloned());
+            let shown = names.iter().map(|n| n.0.as_str()).collect::<Vec<_>>().join(", ");
+            let note = format!("{shown} は、微分方程式の行の、条件で 1 つに決まる解です");
+            if !notes.contains(&note) {
+                notes.push(note);
+            }
+        }
+    }
+    if now == line {
+        return Ok(None);
+    }
+    super::depends(&now, used);
+    Ok(Some(now))
+}
+
+/// 文の中の、初めの `u(式)`・`u'(式)` を、値の式に
+fn one(text: &str, names: &[&(String, String)], s: &Shape, sheet: &Sheet) -> Read {
+    let Ok(toks) = tokenize(text) else { return Ok(None) };
+    let all = chars(text);
+    for k in 0..toks.len() {
+        let Some((_, new)) = letter(&toks[k]).and_then(|v| names.iter().find(|n| n.0 == v)) else { continue };
+        let name = letter(&toks[k]).unwrap_or_default();
+        let order = toks[k + 1..].iter().take_while(|t| t.tok == Tok::Prime).count();
+        let open = k + 1 + order;
+        if toks.get(open).map(|t| &t.tok) != Some(&Tok::LParen) {
+            continue;
+        }
+        let Some(end) = closing(&toks, open) else { return Ok(None) };
+        let inner = &toks[open + 1..end];
+        let free = |v: &str| !sheet.params.contains_key(v);
+        // 座標の文字は、括弧の中が数のときだけ
+        if inner.is_empty() || inner.iter().any(|t| t.tok == Tok::Comma) || coord_index(name).is_some() && inner.iter().filter_map(letter).any(free) || inner.iter().filter_map(letter).any(|v| v == name) {
+            continue;
+        }
+        let Some(found) = solve(s, sheet) else { return Ok(None) };
+        let Some(phi) = found.list.iter().find(|p| p.0 == *new).map(|p| p.1.clone()) else { return Ok(None) };
+        let arg: String = all[toks[open].pos + 1..toks[end].pos].iter().collect();
+        let value = crate::expand::isolated(|| crate::equation::eval_constant_complex(&arg, sheet.params)).ok().filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re);
+        if found.only.as_ref().is_some_and(|o| !o.reaches(value)) {
+            let at = arg.trim();
+            return Err(format!("{name}({at}) の値は決められません（{name} の解が、初期条件の点から {} = {at} まで、1 つに決まったまま続くことを示せません。途中で発散する解などです）", s.var));
+        }
+        let mut phi = phi;
+        for _ in 0..order {
+            let Ok(d) = crate::exact::diff::diff(&phi, &found.var) else { return Ok(None) };
+            phi = d;
+        }
+        let Some(value) = put(&phi, &found.var, &arg) else { return Ok(None) };
+        let after = toks.get(end).map_or(all.len(), |t| t.pos + 1);
+        return Ok(Some(all[..toks[k].pos].iter().collect::<String>() + &value + &all[after..].iter().collect::<String>()));
+    }
+    Ok(None)
+}

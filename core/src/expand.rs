@@ -12289,7 +12289,14 @@ impl<'a> Expander<'a> {
         if self.edge_waves(vars, pairs, &progs, &known) {
             add_note(EDGE_WAVES);
         }
-        let points = crate::region::quadrature(progs, n, &known)?;
+        let points = match crate::region::quadrature(progs, n, &known) {
+            // 入る点が無いと、式の計算で決まる領域（$a>1$ の $a^2\le x^2+y^2\le1$）の積分は 0
+            Err(e) if e == crate::region::NOT_FOUND && self.is_nowhere(vars, pairs) => {
+                add_note("積分する領域は空なので、値は 0");
+                return Ok(Some(Expr::Num(0.0)));
+            }
+            points => points?,
+        };
         self.int_depth += n;
         let result = (|| {
             let symbolic = self.scalar(body).ok();
@@ -12356,6 +12363,25 @@ impl<'a> Expander<'a> {
             _ if size > 20 => Err(format!("成分の桁が多く、{}×{} の行列の値が小数の計算では決まりません", m.rows, m.cols)),
             _ => Ok(None),
         }
+    }
+
+    /// 条件をみたす点が 1 つも無いと、式の計算で決まるか
+    fn is_nowhere(&self, vars: &[String], pairs: &[(Expr, bool, Expr)]) -> bool {
+        use crate::parser::{Chain, Formula, Rel};
+        use crate::functions::Func;
+        // 塗る所の式 max_k min_j g_j ≥ 0 は、「かつ・または」に戻す。値の無い所を外にする max(−∞, g) は、g だけに
+        fn above(l: &Expr, strict: bool, r: &Expr) -> Formula {
+            match (l, r) {
+                (Expr::Num(z), Expr::Call(f @ (Func::Min | Func::Max), v)) if *z == 0.0 => {
+                    let parts = v.iter().filter(|e| !matches!(e, Expr::Num(v) if *v == f64::NEG_INFINITY)).map(|e| above(l, strict, e)).collect();
+                    if *f == Func::Min { Formula::And(parts) } else { Formula::Or(parts) }
+                }
+                _ => Formula::Chain(Chain { exprs: vec![l.clone(), r.clone()], rels: vec![if strict { Rel::Lt } else { Rel::Le }], pos: vec![0, 0] }),
+            }
+        }
+        let all = Formula::And(pairs.iter().map(|(l, strict, r)| above(l, *strict, r)).collect());
+        let some = vars.iter().rev().fold(all, |f, v| Formula::Quant { exists: true, var: v.clone(), range: None, body: Box::new(f) });
+        crate::judge::holds(&some, self.params) == Some(false)
     }
 
     /// 平面の領域が空か（面積がちょうど 0）。2 次までの境目だけ

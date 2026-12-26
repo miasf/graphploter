@@ -18,7 +18,8 @@ const RANGE = /^\s*[^\s<>=∈∣;][^<>=∈∣;]*<=?\s*(?:[a-wA-Z]|\{?(?:theta|ph
 
 /** 経路の媒介変数の範囲だけの行か（計算エンジンの式の文） */
 export function isRangeRow(source: string | null): boolean {
-  return source !== null && RANGE.test(source)
+  // 曲面 S(u,v) の 2 つの範囲は、1 行に並べてもよい
+  return source !== null && source.split(/,(?![^()]*\))/).every((part) => RANGE.test(part))
 }
 
 /** 範囲だけの行 `range` を使っている経路の名前（計算エンジンの式の文で、別の行に C(t)=… と、C の上の積分があるとき）。無ければ null */
@@ -32,20 +33,21 @@ export function argumentOfRange(range: string | null, others: (string | null)[])
 }
 
 function ranged(range: string | null, others: (string | null)[]): { name: string; used: boolean }[] {
-  const letter = /<=?\s*([^<>=]+?)\s*<=?/.exec(range ?? '')?.[1]
-  if (!letter || !isRangeRow(range)) return []
+  if (!isRangeRow(range)) return []
+  const letters = (range ?? '').split(/,(?![^()]*\))/).map((part) => /<=?\s*([^<>=]+?)\s*<=?/.exec(part)?.[1])
   return others.flatMap((row) => {
-    const head = /^\s*([A-Za-z](?:_\w+)?|\{\w+\}(?:_\w+)?)\s*\(\s*([^()=,]+?)\s*\)\s*=/.exec(row ?? '')
-    if (!head || head[2] !== letter) return []
+    const head = /^\s*([A-Za-z](?:_\w+)?|\{\w+\}(?:_\w+)?)\s*\(\s*([^()=]+?)\s*\)\s*=/.exec(row ?? '')
+    const own = head?.[2].split(',').map((a) => a.trim()) ?? []
+    if (!head || own.length > 2 || !letters.every((l) => l !== undefined && own.includes(l))) return []
     const used = others.some((o) => o !== null && (o.includes(`@intset(${head[1]};`) || (o.includes('@intset(') && o.includes(`∈${head[1]};`))))
     return [{ name: head[1], used }]
   })
 }
 
-/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = … と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す） */
+/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = …、変数 2 つの組 S(u,v) = (…)（曲面）と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す） */
 export function definedPaths(rows: (string | null)[]): Set<string> {
   return new Set(rows.flatMap((row) => {
-    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*(?:\(\s*[^()=,]+?\s*\)\s*=|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
+    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*(?:\(\s*[^()=,]+?\s*\)\s*=|\(\s*[^()=,]+?\s*,\s*[^()=,]+?\s*\)\s*=\s*\(.*,|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
     return head ? [head[1] ?? head[2]] : []
   }))
 }

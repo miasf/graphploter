@@ -296,10 +296,42 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     let found = remembered(f, params)?;
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
-        Answer::Open { .. } => periodic::decide(f, params).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+        Answer::Open { .. } => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
         known => known,
     };
     Some((answer, found.used))
+}
+
+/// 値の範囲だけで空と決まる集合（$\{(x,y)\mid(x^2+y^2-1)^2=-0.1\}$）の上の量化: ∃ は偽、∀ は真
+fn nowhere(f: &Formula, params: &Params) -> Option<bool> {
+    match f {
+        Formula::Not(a) => nowhere(a, params).map(|t| !t),
+        Formula::Quant { exists, var, range: Some(s), body } => {
+            if crate::claim::vacant(s, params) {
+                return Some(!exists);
+            }
+            // 「S の元がある」だけの文は、成分が 0・±1 の点を入れてみる
+            let bare = matches!(&**body, Formula::In(Expr::Var(v), t) if v == var && *t == **s);
+            (*exists && bare && simple_point(s, params)).then_some(true)
+        }
+        _ => None,
+    }
+}
+
+/// 成分が 0・±1 の点のどれかが、正確な計算で集合に入るか
+fn simple_point(s: &SetE, params: &Params) -> bool {
+    let lookup = crate::expand::set_def;
+    let Ok(dim @ 1..=3) = crate::logic::arity(s, &lookup) else { return false };
+    let number = |k: usize| match k {
+        0 => Expr::Num(0.0),
+        1 => Expr::Num(1.0),
+        _ => Expr::Neg(Box::new(Expr::Num(1.0))),
+    };
+    (0..3usize.pow(dim as u32)).any(|n| {
+        let mut p: Vec<Expr> = (0..dim).map(|k| number(n / 3usize.pow(k as u32) % 3)).collect();
+        let at = if dim == 1 { p.remove(0) } else { Expr::Tuple(p) };
+        crate::logic::member(&at, s, &lookup).is_ok_and(|f| holds(&f, params) == Some(true))
+    })
 }
 
 /// 証拠の値（文書 33 の TS2）

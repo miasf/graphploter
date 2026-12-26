@@ -524,7 +524,7 @@ fn find_box(region: &mut Region, known: &[(Option<f64>, Option<f64>)]) -> Result
 }
 
 /// [`find_box`] の誤り: 広げた箱のどれにも格子の点が入らない
-const NOT_FOUND: &str = "積分する領域が見つかりません（空か、とても小さいか、原点からとても遠くにあります。変数の範囲を 0 ≤ x ≤ 1 のように書いてください）";
+pub(crate) const NOT_FOUND: &str = "積分する領域が見つかりません（空か、とても小さいか、原点からとても遠くにあります。変数の範囲を 0 ≤ x ≤ 1 のように書いてください）";
 
 /// 領域の広がり（[`extent`]）: 領域を囲む箱と、いちばん外側の座標（箱の座標 0）の切り口の区間
 pub struct Extent {
