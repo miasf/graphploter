@@ -1,4 +1,4 @@
-import { pairName, usedAsSet } from './views/setUse.ts'
+import { intervalFamilies, pairName, usedAsSet } from './views/setUse.ts'
 
 const raw = String.raw
 let failures = 0
@@ -48,6 +48,26 @@ for (const row of [
 check('両方に使えば点のまま', usedAsSet('A', [raw`x\in A`, raw`2A+B`]), false)
 check('添字つき', usedAsSet('B_1', [raw`x\in B_1`, raw`x\in B`]), true)
 check('別の添字', usedAsSet('B_1', [raw`x\in B_{2}`]), false)
+
+// 族 I_n=(n,n^2)・F(t)=(t,t^2): 集合としてだけ使う行があるとき
+const I = raw`I_n=\left(n,n^2\right)`
+for (const row of [
+  raw`x\in I_2`,
+  raw`\forall x\in I_{n+1}\left(x>0\right)`,
+  raw`I_2\cup I_3`,
+  raw`\bigcup_{n=1}^{3}I_n`,
+  raw`\bigcap_n I_n`,
+  raw`\int_{I_2}x\,dx`,
+  raw`\left|I_2\right|=\lambda\left(I_2\right)`,
+  raw`\sup I_2`,
+  raw`I_2^c`,
+])
+  check(row, intervalFamilies([I, raw`|I_2|`, row]), ['I_'])
+for (const row of [raw`|I_2|+1`, raw`I_2-I_1`, raw`I_2\in S`, raw`f(I_2)`, raw`\sum_{n=1}^{3}I_n`, raw`x\in J_2`]) check(row, intervalFamilies([I, row]), [])
+check('点の計算もあれば点', intervalFamilies([I, raw`x\in I_2`, raw`I_1+I_2`]), [])
+check('F(t)', intervalFamilies([raw`F(t)=(t,t^2)`, raw`G(t)=(t,t^2)`, raw`3\in F(2)`]), ['F()'])
+check('印の要らない行', intervalFamilies([raw`I_n=[n,n^2]`, raw`p_k=(k,k^2,1)`, raw`x\in I_2`, raw`x\in p_2`]), [])
+check('族が無い', intervalFamilies([raw`A=(0,1)`, raw`x\in A`]), [])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('ok')

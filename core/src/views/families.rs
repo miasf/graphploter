@@ -314,6 +314,91 @@ pub(crate) fn member_at(toks: &[Token], k: usize) -> Option<(String, Style, usiz
     Some((n.into(), style, end))
 }
 
+/// 点とも開区間とも読める族の 1 つ `p_2`・`p_(k)`・`F(2)`（$p_k=(k,k^2)$・$F(t)=(\cos t,\sin t)$）が括弧 `open` の中身の全部で、
+/// ほかで集合としてだけ使っているのでもなければ、点と読む（大きさ $|p_2|$ は長さでなくノルム）
+pub(crate) fn point_inside(toks: &[Token], open: usize) -> bool {
+    let Some((name, style, _)) = member_at(toks, open + 1).filter(|m| toks.get(m.2).is_some_and(|t| t.tok == Tok::RParen)) else { return false };
+    if !either(&name, style) || used_as_interval(&name, style, toks) {
+        return false;
+    }
+    if style == Style::Sub && name.starts_with(|c: char| c.is_ascii_uppercase()) || matches!(name.as_str(), "I" | "J") {
+        crate::expand::add_note(&format!("{name} は点とも開区間とも読めるので、点の大きさ（原点からの距離）です。区間の長さなら λ(…) と書いてください"));
+    }
+    true
+}
+
+/// 右辺が `(p,q)` だけの、点とも開区間とも読める族か（`[p,q]`・`(p,q]`・集合の式なら偽）
+fn either(name: &str, style: Style) -> bool {
+    let own = with_claims(|c| c.iter().filter_map(held).any(|f| f.style == style && f.name == name));
+    !own && find(name, style).is_some_and(|f| f.set.starts_with('(') && f.set.ends_with(')'))
+}
+
+/// 画面が知らせる、開区間として使っている族の印の行 `@interval(I_)`・`@interval(I())`（定義でない行 `x∈I_2` は、計算エンジンに届かないので）
+fn interval_mark(name: &str, style: Style) -> String {
+    format!("@interval({name}{})", if style == Style::Call { "()" } else { "_" })
+}
+
+/// 点とも開区間とも読める族を、この行 `toks` か定義の行が、集合としてだけ使っているか（点としての計算が 1 つでもあれば点。文書 33 の TI1 と同じ決まり）
+fn used_as_interval(name: &str, style: Style, toks: &[Token]) -> bool {
+    let mark = interval_mark(name, style);
+    let lines: Vec<String> = with_claims(|c| c.lines().iter().map(|l| l.to_string()).collect());
+    if lines.iter().any(|l| *l == mark) {
+        return true;
+    }
+    let mut uses = uses_of(name, style, toks);
+    for l in lines.iter().filter(|l| l.contains(name)) {
+        // 定義の行の左辺は使い方でない
+        let own = interval_line(l, name, style).is_some();
+        uses.extend(crate::parser::tokenize(l).ok().filter(|_| !own).map_or_else(Vec::new, |t| uses_of(name, style, &t)));
+    }
+    !uses.is_empty() && uses.iter().all(|set| *set)
+}
+
+/// 字句の中の、族の 1 つの使われ方: 集合なら真、点の計算なら偽（どちらとも言えない所は数えない）
+fn uses_of(name: &str, style: Style, toks: &[Token]) -> Vec<bool> {
+    let at = |j: Option<usize>| j.and_then(|j| toks.get(j)).map(|t| &t.tok);
+    let joins = |t: Option<&Tok>| matches!(t, Some(Tok::Sym(c)) if "∪∩∖△".contains(*c) || crate::parser::SUBSET_CHARS.contains(*c));
+    let sums = |t: Option<&Tok>| matches!(t, Some(Tok::Plus | Tok::Minus | Tok::Star));
+    // 括弧 `)` の前の命令の名前: ⋃_{n=1}^{3} の `@bigcup(…)`
+    let command = |k: usize| {
+        let mut depth = 0i32;
+        let open = (0..=k).rev().find(|&j| {
+            depth += i32::from(toks[j].tok == Tok::RParen) - i32::from(toks[j].tok == Tok::LParen);
+            depth == 0
+        });
+        at(open.and_then(|o| o.checked_sub(1)))
+    };
+    let mut out = Vec::new();
+    for k in 0..toks.len() {
+        if !matches!(&toks[k].tok, Tok::Var(v) if v.starts_with(name)) {
+            continue;
+        }
+        let Some(end) = member_at(toks, k).filter(|m| m.0 == name && m.1 == style).map(|m| m.2) else { continue };
+        let (mut i, mut j) = (k.checked_sub(1), end);
+        // 集合を測る命令 μ(I_2)・λ(I_2)・sup I_2
+        let measured = at(i) == Some(&Tok::LParen)
+            && match at(i.and_then(|i| i.checked_sub(1))) {
+                Some(Tok::Var(v)) => matches!(v.as_str(), "mu" | "lambda" | "length" | "diam" | "count") && crate::expand::function_arity(v).is_none(),
+                Some(Tok::Op(v)) => matches!(v.as_str(), "supof" | "infof"),
+                _ => false,
+            };
+        // 掛け算・群の括弧だけ外す（|I_2|+1 の + は、I_2 の計算でない）
+        let grouped = |i: Option<usize>| at(i) == Some(&Tok::LParen) && !matches!(at(i.and_then(|i| i.checked_sub(1))), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Sub | Tok::Caret));
+        while grouped(i) && at(Some(j)) == Some(&Tok::RParen) {
+            (i, j) = (i.and_then(|i| i.checked_sub(1)), j + 1);
+        }
+        let (before, after) = (at(i), at(Some(j)));
+        let member = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('∈' | '∉')));
+        let united = before == Some(&Tok::RParen) && matches!(i.and_then(command), Some(Tok::Op(v)) if matches!(v.as_str(), "bigcup" | "bigcap"));
+        if member(after) || sums(before) || sums(after) {
+            out.push(false);
+        } else if member(before) || joins(before) || joins(after) || after == Some(&Tok::Sym('ᶜ')) || measured || united {
+            out.push(true);
+        }
+    }
+    out
+}
+
 /// 字句の全部が、族の 1 つか（集合の計算 `A+F_2` の項。文書 26 の SN18）: 集合の定義なら真、集合の位置でだけ区間と読む
 /// 並び `F(x)=[p,q]`・`A_(n)=[p,q]` なら偽、族の 1 つでなければ None
 pub(super) fn whole(toks: &[Token]) -> Option<bool> {

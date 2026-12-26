@@ -41,6 +41,7 @@
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
+  import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -1489,6 +1490,16 @@
     untrack(() => {
       for (const it of items) if (changed.has(it.id)) setView(it, { read: changed.get(it.id) })
     })
+  })
+
+  /** 点とも開区間とも読める族 I_n=(n,n^2) のうち、ほかの行（x∈I_2 など。定義でないので計算エンジンに届かない）が集合として使っているもの。変わったら、使う行を計算し直す */
+  const usedFamilies = $derived(intervalFamilies(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)).join(' '))
+  let familiesSeen = ''
+  $effect(() => {
+    const [before, now] = [familiesSeen.split(' '), usedFamilies.split(' ')]
+    familiesSeen = usedFamilies
+    const changed = [...before.filter((f) => !now.includes(f)), ...now.filter((f) => !before.includes(f))].filter(Boolean)
+    if (changed.length > 0) untrack(() => defsChanged(changed.map((f) => f[0])))
   })
 
   /**
@@ -4198,6 +4209,7 @@
     // 変数の宣言。複素数の図の行（ℂ）は、z = f(x + iy) にして頼むので、宣言の読みと重ねない
     if (!except.complexZ) out.push(...(declarations.get(except.id) ?? []))
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
+    for (const f of usedFamilies.split(' ')) if (f !== '') out.push(`@interval(${f})`)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
