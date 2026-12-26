@@ -19,7 +19,7 @@ use super::table::{self, Color, Paint, Place};
 use super::{Claim, Known, Row, Shaped, Use};
 use crate::expand::{Expander, Val};
 use crate::parser::{Expr, Formula, Rel, SetE};
-use crate::scene::{Layer, Role, Scene};
+use crate::scene::{Label, Layer, Role, Scene};
 
 use crate::textbook::index_rows::{self as rows, Row as Written};
 
@@ -947,9 +947,16 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
                 }
             }
             let paint = Paint::new(values.iter().copied(), Color::Auto);
-            s.cells = Some(table::board(&values, &Place::matrix([r0, c0], rows, cols), &paint, Vec::new(), true));
-            super::grid::heads(&mut s, rows, r0, |k| [c0 as f64 - 1.0, -(r0 as f64 + k)]);
-            super::grid::heads(&mut s, cols, c0, |k| [c0 as f64 + k, -(r0 as f64 - 1.0)]);
+            let (shift, many) = beside(&mut x, w);
+            let place = Place::matrix([r0, c0], rows, cols);
+            let left = c0 as f64 + shift;
+            s.cells = Some(table::board(&values, &Place { corner: [left, place.corner[1]], ..place }, &paint, Vec::new(), true));
+            super::grid::heads(&mut s, rows, r0, |k| [left - 1.0, -(r0 as f64 + k)]);
+            super::grid::heads(&mut s, cols, c0, |k| [left + k, -(r0 as f64 - 1.0)]);
+            if many {
+                // どの表かを、見出しの角に
+                s.labels.push(Label { at: [left - 1.0, 1.0 - r0 as f64, 0.0], text: crate::expand::pretty_name(&w.name), role: Role::Aux });
+            }
             s.note(format!("表の行は {}（上から下）、列は {}（左から右）", crate::expand::pretty_name(&w.letters[i]), crate::expand::pretty_name(&w.letters[j])));
             if cut || more {
                 s.note(format!("表は {} 行 {} 列までです（範囲の全部ではありません）", rows, cols));
@@ -958,6 +965,53 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
         _ => say_first(&mut s, &texts, first.len(), false),
     }
     Ok(Shaped::Scene(s))
+}
+
+/// 表になる族（番号 2 つ以上の数の族）の、列の番号の初めと終わり。表にしない族は None
+fn columns(x: &mut Expander, g: &Group) -> Option<(i64, i64)> {
+    let f = g.first()?;
+    let w = &f.written;
+    if w.set || !w.params.is_empty() || w.letters.len() - usize::from(w.staged) < 2 {
+        return None;
+    }
+    let p = f.parsed().ok()?;
+    let mut limits = ends(x, w, &p).ok()?;
+    if w.conditions.is_empty() {
+        for (own, new) in limits.iter_mut().zip(borrowed(x, w, &p)) {
+            *own = new.unwrap_or(*own);
+        }
+    }
+    let first = x_first(x, g, w, &p, &limits).ok()?;
+    if matches!(first.first(), None | Some((_, Val::Fn { .. } | Val::S(Expr::Tuple(_) | Expr::Matrix { .. })))) {
+        return None;
+    }
+    let (lo, hi, _) = shown_range(limits[usize::from(w.staged) + 1], 10, 100);
+    Some((lo, hi))
+}
+
+/// 表を右へずらす幅。式の一覧で前にある表が左から順に並び、隣と 1 列空ける（見出しの列も数える）。隠した行の場所も空けておくので、
+/// 表示を切り替えても、ほかの表は動かない。2 つ目は、表の族が 2 つ以上あるか
+fn beside(x: &mut Expander, w: &Written) -> (f64, bool) {
+    let mut names: Vec<String> = Vec::new();
+    for c in x.defs.views.iter() {
+        if let Some(f) = held(c).filter(|f| !names.contains(&f.written.name)) {
+            names.push(f.written.name.clone());
+        }
+    }
+    let (mut own, mut count) = (0i64, 0);
+    // 次の表の左の端（見出しの列）を置ける所
+    let mut free: Option<i64> = None;
+    for name in names {
+        let g = group(x, &name);
+        let Some((lo, hi)) = columns(x, &g) else { continue };
+        count += 1;
+        let shift = free.map_or(0, |at| at - (lo - 1));
+        free = Some(shift + hi + 2);
+        if name == w.name {
+            own = shift;
+        }
+    }
+    (own as f64, count > 1)
 }
 
 fn say_first(s: &mut Scene, texts: &[String], count: usize, more: bool) {
