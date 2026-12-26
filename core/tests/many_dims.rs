@@ -296,7 +296,8 @@ fn what_is_missing_is_said() {
     assert!(err(&["abs(x)<=1,x_1>=0"]).contains("x ∈ ℝ^4"));
     assert!(err(&["(x_1,x_2,x_3,x_4)∈ℝ^(5)"]).contains("合いません"));
     assert!(err(&["x∈ℝ^(12)"]).contains("10 まで"));
-    assert!(err(&["@sum(j,1,12) x_(j)=1"]).contains("10 まで"));
+    // 次元の上限より大きい番号の和は、今の次元の分だけを座標にして、残りは 0 で切る（何をしたかを言う）
+    assert!(page(&["@sum(j,1,12) x_(j)=1"]).kind().unwrap().contains("残りの 8 個の座標は 0"));
     // 次元が足りないときは、1 回で足りる次元を言う（画面のボタンがこの文を読む）
     let e = page(&["@sum(j,1,5) x_(j)^(2)=1"]).dims(3).kind().unwrap_err();
     assert!(e.contains("次元を 5 以上にしてください"), "{e}");

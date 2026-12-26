@@ -64,6 +64,13 @@ pub struct Relation {
     pub declared: Declared,
 }
 
+/// 点を座標の名前の順 (x, y, z, w, …) で書いた、成分が 4 個以上の集合か。平面の点どうしの関係 (x, y, u, v) でなく、4 次元以上の図形として扱う
+/// （関係の性質の表を出さず、断面・影で描く。中置の x S y と点の所属は、今までどおり使える）
+pub(crate) fn figure(set: &SetE) -> bool {
+    let SetE::Builder { point: Expr::Tuple(items), .. } = set else { return false };
+    items.len() >= 4 && items.iter().enumerate().all(|(k, e)| matches!(e, Expr::Var(v) if *v == crate::equation::coord_name(k)))
+}
+
 /// 名前の定義から関係の形を作る。点が変数だけの 2 つ組・4 つ組の集合（中置で読む名前）、3 つ組の集合（値が 1 つの平面の写像
 /// `(x, y, w) ∣ w = x + y`・平面の曲線 `(t, y, w) ∣ …`。左右の分け方は [`crate::logic::split_point`]。文書 13 の RL4）、
 /// 逆関係・合成の定義（[`Declared::Derived`]）でなければ None

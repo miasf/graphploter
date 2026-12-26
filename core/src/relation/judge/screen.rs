@@ -81,7 +81,8 @@ pub fn show_on(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Param
     let Some(spec) = spec else { return out };
     let on = match spec.mode {
         2 => true,
-        1 => auto_judged(&r),
+        // S = {(x, y, z, w) ∣ …} は 4 次元の図形（性質の表は、⚙ で出せる）
+        1 => auto_judged(&r) && !name.and_then(crate::expand::set_def).is_some_and(|s| crate::relation::figure(&s)),
         _ => false,
     };
     if !on {

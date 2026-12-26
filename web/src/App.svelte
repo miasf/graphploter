@@ -5569,6 +5569,11 @@
         item.info += ' · 値が表示範囲の外なので、見えません'
         return
       }
+      // 不等式で切り取った面が空なのは、条件を満たす所が無いから（1 ≤ |w| の図の w = 0 の断面）
+      if (res.kind.includes('不等式で切り取り')) {
+        item.info += space.dims > 3 ? ' · 今の断面の値では、条件を満たす所が見つかりません' : ' · 条件を満たす所が、表示範囲に見つかりません'
+        return
+      }
       // 値がどこでも定義されない（a = 0 の y = 1/a）なら、複素数の案内でなくその理由（#263）
       if (res.undefinedNote) {
         item.info += ` · ${res.undefinedNote}`

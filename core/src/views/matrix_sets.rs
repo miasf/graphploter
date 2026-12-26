@@ -631,14 +631,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return tall(row, text, None, &open);
     }
     if !maybe(text) {
-        return Ok(Shaped::No);
+        return point_of(row, text).map_or(Ok(Shaped::No), |(set, k)| point_set(row, text, set, k));
     }
     let relations = outside(text, |c| RELATIONS.contains(&c) || "<>≤≥∧∨¬⇒⇔,;∣".contains(c));
     let twice = |name: &str, right: &str| crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL && c.line != text) && name_of(right).is_some();
     let right = match definition(text).filter(|(n, r)| !row.params.contains_key(n) && !twice(n, r)) {
         Some((_, right)) => right,
         None if relations.is_empty() => text,
-        None => return claimed(row, text, &relations),
+        None => match point_of(row, text) {
+            Some((set, k)) => return point_set(row, text, set, k),
+            None => return claimed(row, text, &relations),
+        },
     };
     if !is_matrices(right) {
         let name = if relations.is_empty() { None } else { definition(text).map(|d| d.0) };
@@ -833,6 +836,34 @@ fn raised(row: &Row, set: &SetE, text: &str) -> Result<Shaped, String> {
     Ok(Shaped::Rewrite(format!("({})∈({text})", names.join(","))))
 }
 
+/// 点の名前の行 $x\in\{0,1\}^5$ の集合。x は値の決まっていない 1 文字で、集合の元の成分が 2 個以上のとき（1 個なら、座標 x の条件の帯）
+fn point_of<'a>(row: &Row, text: &'a str) -> Option<(&'a str, usize)> {
+    let (left, set) = text.split_once('∈')?;
+    let name = left.trim();
+    // x ∈ ℝ^n・(z, w) ∈ ℂ^2 は宣言（`numbered.rs`・`declare.rs`）
+    if set.trim_start().starts_with(['ℝ', 'ℂ']) {
+        return None;
+    }
+    // 1 文字の名前（i・e・π は値の決まった字）
+    let letter = name.chars().count() == 1 && matches!(crate::generic::body::Scan::new(name)?.tok(0), Some(crate::parser::Tok::Var(_)));
+    if !letter || row.params.contains_key(name) || crate::expand::is_defined(name) || !outside(set, |c| RELATIONS.contains(&c)).is_empty() {
+        return None;
+    }
+    let parsed = crate::parser::parse_set(set, &crate::expand::names()).ok()?;
+    crate::logic::arity(&parsed, &crate::expand::set_def).ok().filter(|k| *k >= 2).map(|k| (set, k))
+}
+
+/// [`point_of`] の図: x の動く範囲の全体、つまりその集合
+fn point_set(row: &Row, text: &str, set: &str, k: usize) -> Result<Shaped, String> {
+    let shaped = if k < 4 { Shaped::No } else { tall(row, text, None, set)? };
+    if !matches!(shaped, Shaped::No) {
+        return Ok(shaped);
+    }
+    // 座標の組で書いた同じ集合 (x, y)∈[0,1]^2
+    let names: Vec<String> = (0..k).map(|i| COORDS.get(i).map_or_else(|| format!("w_{}", i - 2), |c| c.to_string())).collect();
+    Ok(Shaped::Rewrite(format!("({})∈({set})", names.join(","))))
+}
+
 /// 成分が 4 個以上の点の集合だけの行 {(x, y, z, w) ∣ …}・[0, 1]⁴ と、その定義の行（文書 26 の SN20）。次元が足りなければ、誤りでなく次元を上げる案内
 fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped, String> {
     let marked = super::lines::marked(row.settings);
@@ -857,8 +888,8 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         }
         return Ok(shaped);
     }
-    // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま
-    if name.is_some() {
+    // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま。点を座標の名前で書いた S = {(x, y, z, w) ∣ …} は、4 次元の図形
+    if name.is_some() && !crate::relation::figure(&set) {
         return Ok(Shaped::No);
     }
     let count = match finite_count(&set, 0) {
@@ -868,6 +899,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     };
     let mut s = Scene::new(format!("成分が {k} 個の点の集合（{count}次元を {k} にしてください。切り口か影を描けます）"));
     s.note("点 ∈ 集合 の真偽は、このままでも調べられます");
+    if let Some(n) = name {
+        crate::expand::mark_def_line(&crate::expand::set_def_name(n), Some(s.kind.clone()));
+    }
     Ok(Shaped::Scene(s))
 }
 

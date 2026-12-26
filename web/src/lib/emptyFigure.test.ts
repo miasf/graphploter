@@ -26,6 +26,11 @@ for (const [kind, want] of [
 }
 // 理由が分からないときは、空と言わない
 check('分からない', surfaceSizeText('z = f(x, y)', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
+// 初めから図の無い行には、何も足さない
+for (const kind of ['a の定義', '平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描くか、4 次元の図形として見るには次元を 4 にしてください）', 'A の定義（値が 2×2 の行列の関数）']) {
+  check(kind, surfaceSizeText(kind, nothing), '')
+}
+check('不等式', surfaceSizeText('不等式の領域（3 本）', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
 check('空間の全体', surfaceSizeText('陰関数（恒等式: 定義される所の全体）', nothing), '空間の全体なので、塗りません')
 // 断面の様子は「断面 w = 1」の行に続けて出る
 for (const kind of ['陰関数（この断面は、表示範囲の中では空です）', '陰関数（この断面は 1 点 (0, 0, 0) だけ）', '陰関数（この断面の点は見つかりません。空とは言い切れません）']) {
@@ -37,5 +42,5 @@ check('線だけ', surfaceSizeText('陰関数', { ...nothing, outline: new Float
 check('面', surfaceSizeText('陰関数', face), '1 個の三角形')
 check('面のある図の種類', withoutEmptyNote('不等式の領域（2 本）'), '不等式の領域（2 本）')
 
-if (failures > 0) process.exit(1)
+if (failures > 0) throw new Error(`${failures} 件`)
 console.log('OK emptyFigure')

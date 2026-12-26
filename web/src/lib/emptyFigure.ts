@@ -19,6 +19,10 @@ export function withoutEmptyNote(kind: string): string {
   return REASONS.reduce((k, [r]) => k.replace(r, ''), kind)
 }
 
+/** 点の集まりを面で描く種類（陰関数・不等式・関数の曲面・連立・立体・範囲で重ねた図）。図が無いことに、わけが要るのはこれだけ。
+ *  数列・ベクトルの定義や、描かない関係の行は、初めから図が無い */
+const FIGURE = /陰関数|不等式|領域|[a-zA-Zθφρw₂-₉]\s*=\s*[a-zA-Z]\(|曲面|曲線|連立|立体|集合の図|切り口|断面/
+
 type Drawn = Pick<MeshData, 'positions' | 'indices'> & Partial<MeshData>
 
 /** 三角形のほかに、描いているものがあるか（線・点・画素ごとに描く式） */
@@ -37,5 +41,6 @@ export function surfaceSizeText(kind: string, mesh: Drawn): string {
   }
   if (SECTION.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
+  if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''
   return 'この表示範囲では、描ける所が見つかりません（空とは限りません）'
 }

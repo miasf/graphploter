@@ -2823,7 +2823,7 @@ fn order_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
 }
 
 /// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
-const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
+const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描くか、4 次元の図形として見るには次元を 4 にしてください）";
 
 /// 4 つ組の集合の定義の行 `name = …` の説明: 平面から平面への写像（`(u, v) = 式` に解ける。`F(1, 2)` で点の値が決まる）なら
 /// 平面の写像、ほかは平面の点どうしの関係（文書 13 の RL4）
@@ -7398,6 +7398,14 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             return compile_pair_with(c, Expr::Num(0.0), params, space, false);
         }
     }
+    let (l, r) = match crate::claim::out_of_scale(&l, &r, &shown_refs, &consts) {
+        // 10⁻²⁰(x² + y² − 1) = 0: 両辺に同じ数を掛けても集合は同じ。値が小さすぎて「どこでも 0」に見えないように
+        Some(k) => {
+            let times = |e: Expr| Expr::Bin(BinOp::Mul, Box::new(Expr::Num(k)), Box::new(e));
+            (times(l), times(r))
+        }
+        None => (l, r),
+    };
     let sides = Some(Box::new([l.clone(), r.clone()]));
     let (l, r) = zero_set_reduced_pair(&l, &r);
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
@@ -7938,7 +7946,51 @@ fn curve_list(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Vec<
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。
 /// 成分は座標の順（x, y, z, w, …）で、すべての成分を計算する。表示する3つの座標への回転・射影は後で行う。
 fn parametric(items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, String> {
-    parametric_variants(items, None, params, space)
+    match real_parts(&items, params, space) {
+        Some(parts) => {
+            let n = parts.len();
+            let plot = parametric_variants(parts, None, params, space).map_err(|e| {
+                if n > space.dims { format!("複素数の成分は実部と虚部の 2 つの座標にするので、実の座標が {n} 個あります。次元を {n} にしてください") } else { e }
+            })?;
+            crate::expand::add_note(&format!("複素数の成分を、実部と虚部の座標で描きました（実の座標 {n} 個）"));
+            Ok(plot)
+        }
+        None => parametric_variants(items, None, params, space),
+    }
+}
+
+/// 媒介変数の組 $(e^{2it},e^{3it})$ の、虚数単位を使っていて値が実数でない成分を、実部と虚部の 2 つの座標に分けた組（ℂ² の曲線は ℝ⁴ の曲線）。
+/// そうした成分が無ければ None（今までの読みのまま。(t, i² t) のような、値が実数の成分も）。
+/// 分けないと、虚部がたまたま 0 の点だけが図になる。媒介変数の無い組（点・ベクトル）・リスト・座標を使う組は、ほかの道が読む
+fn real_parts(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Expr>> {
+    use crate::functions::Func;
+    if items.len() < 2 || !items.iter().any(uses_i) || items.iter().any(|e| first_list(e).is_some() || matches!(e, Expr::Tuple(_))) {
+        return None;
+    }
+    let mut vars = Vec::new();
+    items.iter().for_each(|e| e.collect_vars(&mut vars));
+    vars.sort();
+    vars.dedup();
+    let consts = space.with_hidden(params);
+    let free: Vec<&str> = vars.iter().filter(|v| is_param_var(v)).map(String::as_str).collect();
+    if free.is_empty() || !vars.iter().all(|v| is_param_var(v) || consts.contains_key(v)) {
+        return None;
+    }
+    // 実数でない値の出る成分か: 媒介変数に、ばらばらの値を入れて見る
+    let complex = |e: &Expr| -> bool {
+        if !uses_i(e) || real_by_construction(e, params, space) {
+            return false;
+        }
+        let Ok(p) = Program::compile_with(e, &free, &consts) else { return false };
+        let cols: Vec<Vec<f64>> = (0..free.len()).map(|j| (0..16).map(|k| -1.0 + 0.37 * (k * (j + 1)) as f64 + 0.113 * j as f64).collect()).collect();
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); 16];
+        p.eval_batch(&cols.iter().map(Vec::as_slice).collect::<Vec<_>>(), &mut out);
+        out.iter().any(|v| v.re.is_finite() && v.im.is_finite() && v.im.abs() > 1e-9 * (1.0 + v.re.abs()))
+    };
+    let split: Vec<bool> = items.iter().map(complex).collect();
+    split.contains(&true).then(|| {
+        items.iter().zip(&split).flat_map(|(e, &c)| if c { vec![Expr::Call(Func::Re, vec![e.clone()]), Expr::Call(Func::Im, vec![e.clone()])] } else { vec![e.clone()] }).collect()
+    })
 }
 
 /// [`parametric`] で、リストを展開した組（`variants`）を呼ぶ側が決める（複素平面の点のリスト。#273）。
