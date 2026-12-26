@@ -755,7 +755,15 @@ fn first_within(x: &mut Expander, w: &Written, p: &Parsed, ends: &[(i64, Option<
 /// 値の文（数・点・行列の成分）
 fn value_text(x: &mut Expander, v: &Val) -> Option<String> {
     let Val::S(e) = v else { return None };
-    let mut one = |e: &Expr| if crate::missing::is(e) { Some(crate::missing::NAME.into()) } else { x.number(e, "値").ok().map(super::table::number_text) };
+    let mut one = |e: &Expr| {
+        if crate::missing::is(e) {
+            return Some(crate::missing::NAME.into());
+        }
+        let v = x.number(e, "値").ok()?;
+        // sin π = 1.2 × 10⁻¹⁶ のような丸めの残りは、0 と確かめられたときだけ 0 と書く
+        let zero = v != 0.0 && v.abs() < 1e-13 && crate::claim::sign_of_difference(e, &Expr::Num(0.0), x.params) == Some(std::cmp::Ordering::Equal);
+        Some(super::table::number_text(if zero { 0.0 } else { v }))
+    };
     match e {
         Expr::Tuple(items) => Some(format!("({})", items.iter().map(&mut one).collect::<Option<Vec<_>>>()?.join(", "))),
         Expr::Matrix { rows, cols, items } => {

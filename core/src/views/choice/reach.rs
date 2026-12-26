@@ -1038,6 +1038,7 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         },
         _ => None,
     };
+    let single = if index.is_none() { written.clone() } else { None };
     // 多面体の上の 1 次式の最大・最小（線形計画）
     if let (Some(s), None) = (&written, &index) {
         if let Some(v) = super::linear::extreme(x, s, std::slice::from_ref(&name), body, max, taken)? {
@@ -1074,6 +1075,14 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         return Err(format!("上限・下限の中の任意の {} は、まだ一緒に計算できません", shown_name(d)));
     }
     let (word, side) = if max { ("最大値", "上限") } else { ("最小値", "下限") };
+    // 番号の付いた族の値など、動く文字のままでは計算できない中身も、有限個の集合なら 1 つずつ
+    if let (Err(e), Some(s)) = (&found, &single) {
+        if e != FREE {
+            if let Some(v) = over_list(x, s, &name, body, max) {
+                return Ok(Val::S(v));
+            }
+        }
+    }
     let r = match found {
         Err(e) if e == FREE => return with_coordinates(x, body, &name, max, taken),
         Err(e) => return Err(e),
@@ -1120,6 +1129,49 @@ fn with_coordinates(x: &mut Expander, body: &Expr, name: &str, max: bool, taken:
     let set = SetE::Interval { lo: p.lo.clone(), hi: p.hi.clone(), lo_open: p.span.lo_open, hi_open: p.span.hi_open };
     let args = if open { crate::expand::extremum::range_args(set).ok_or_else(sorry)? } else { vec![p.lo.clone(), p.hi.clone()] };
     x.val(&Expr::Binder { op: op.into(), var, args, body: Box::new(inner) })
+}
+
+/// 有限個の数の集合の上の最大・最小 $\max_{j\in I}s_j$: 1 つずつ値を求めて比べ、いちばん大きい（小さい）値の式を返す。
+/// 集合が有限個の数でない・値が数にならない所があれば None
+fn over_list(x: &mut Expander, set: &SetE, name: &str, body: &Expr, max: bool) -> Option<Expr> {
+    const MOST: usize = 4096;
+    let Place::Line { pieces, class, complete: true } = super::place::place(x, set).ok()? else { return None };
+    let mut at: Vec<Expr> = Vec::new();
+    for p in &pieces {
+        let (lo, hi) = (p.span.lo, p.span.hi);
+        if lo == hi {
+            // 1 点は「有理数だけ」などの条件を外したものなので、条件に合うと分かるときだけ（√2 などは書いた形のまま）
+            match class {
+                Class::All => at.push(p.lo.clone()),
+                Class::Whole if lo.fract() != 0.0 => {}
+                Class::Whole | Class::Rational if lo.fract() == 0.0 => at.push(p.lo.clone()),
+                _ => return None,
+            }
+            continue;
+        }
+        if class != Class::Whole || !(lo.is_finite() && hi.is_finite()) || hi - lo > MOST as f64 {
+            return None;
+        }
+        let first = if p.span.lo_open { lo.floor() + 1.0 } else { lo.ceil() };
+        let last = if p.span.hi_open { hi.ceil() - 1.0 } else { hi.floor() };
+        let mut k = first;
+        while k <= last {
+            at.push(Expr::Num(k));
+            k += 1.0;
+        }
+        if at.len() > MOST {
+            return None;
+        }
+    }
+    let mut best: Option<(f64, Expr)> = None;
+    for k in at {
+        let e = x.scalar(&body.substitute(&|v: &str| (v == name).then(|| k.clone()))).ok()?;
+        let v = crate::views::measure::number(&e, x.params).filter(|v| v.is_finite())?;
+        if best.as_ref().is_none_or(|b| if max { v > b.0 } else { v < b.0 }) {
+            best = Some((v, e));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// 自然数の番号を動かす $\sup_{n\in\mathbb N}a_n$（文書 33 の TI10）: 初めの項と、間を空けた項の値と、$n\to\infty$ の極限から。

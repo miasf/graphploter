@@ -2007,10 +2007,21 @@ fn calls_point(e: &Expr, names: &[String]) -> bool {
         Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => calls_point(a, names) != calls_point(b, names),
         // 値が点の数列・番号の付いた族の項（[`pointed_rows`] の名前 `p_`）と、その和
         Expr::Index { name, .. } => names.contains(&format!("{name}_")),
+        // 組で決めた名前 `v=(1,2,3)`（[`pointed_rows`] の名前 `v=`）
+        Expr::Var(v) if names.iter().any(|n| n.strip_suffix('=') == Some(v)) => true,
+        // 場合分けは、どれかの場合の値が点なら点
+        Expr::Op { op, args } if op == "cases" => args.iter().any(|case| matches!(case, Expr::Op { op, args } if op == "case" && args.iter().any(|a| matches!(a, Expr::Tuple(_)) || calls_point(a, names)))),
         Expr::Var(v) => v.ends_with(|c: char| c.is_ascii_digit()) && names.contains(&format!("{}_", v.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_'))),
         Expr::Binder { op, body, .. } if matches!(op.as_str(), "sum" | "sumset") => matches!(**body, Expr::Tuple(_)) || calls_point(body, names),
         _ => false,
     }
+}
+
+/// 右辺が組の行 `v=(1,2,3)` の名前を `v=` と書いたもの
+fn tuple_head(line: &str, names: &[String]) -> Option<String> {
+    let head = plain_head(line)?;
+    let chain = parse_system_with(line, names).ok()?.into_iter().next()?;
+    (chain.rels == [Rel::Eq] && matches!(chain.exprs[1], Expr::Tuple(_))).then(|| format!("{head}="))
 }
 
 /// 値が点（組）の数列・番号の付いた族の行 `p_(k)=(k,k^2)`・`p_(j)=@indexed(…)` の名前。関数の名前と分けて `p_` と書く
@@ -2028,7 +2039,8 @@ fn pointed_rows(lines: &[&str], views: &crate::views::Claims, names: &[String]) 
             Some((format!("{name}_"), body))
         })
         .collect();
-    let mut out: Vec<String> = Vec::new();
+    // 族の値に使った、組で決めた名前 `v=(1,2,3)`（族の中だけで見るので、族が無ければ集めない）
+    let mut out: Vec<String> = if rows.is_empty() { Vec::new() } else { lines.iter().filter_map(|l| tuple_head(l, names)).collect() };
     loop {
         let before = out.len();
         for (name, body) in &rows {

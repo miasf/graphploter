@@ -198,7 +198,8 @@ fn without_order_sets(text: &str) -> String {
             }
             // 積分の範囲の中の記号 `@intset((x,y),(x,y)∈∂(D); …)` も数えない（文書 36 の RG2。∫_D dω = ∮_{∂D} ω）
             // Σ・Π の番号の条件 `@sumset(z; z∈⦃1,i,-1,-i⦄)` も（文書 44）
-            '(' => ["@intset", "@sumset", "@prodset"].iter().any(|n| head.ends_with(n)) || crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
+            // 選んだ元の最大・最小の集合 `@choicemax(j∈I_2) s_(j)=1` も
+            '(' => ["@intset", "@sumset", "@prodset", "@choicemax", "@choicemin", "@choicesup", "@choiceinf"].iter().any(|n| head.ends_with(n)) || crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
             '⦃' => head.ends_with("max") || head.ends_with("min"),
             _ => false,
         };
