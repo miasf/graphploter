@@ -927,7 +927,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
             }
           },
         })
-        localDelay = (req.flags & PLOT_LOCAL) !== 0 ? 0 : LOCAL_IDLE_MS
+        // 2 段階の表示の粗い版なら、すぐ後に来る元の細かさの依頼を待たせない（粗い版の回す前の形は、その依頼で捨てる）
+        localDelay = !preview && (req.flags & PLOT_LOCAL) !== 0 ? 0 : LOCAL_IDLE_MS
       }
       const capSource = r.take_field()
       if (capSource) fields.set(itemId, { source: capSource, resolution: implicitResolution * 2 })
