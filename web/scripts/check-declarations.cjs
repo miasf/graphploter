@@ -84,7 +84,8 @@ const picture = (page, latex) =>
     const visit = (o) => {
       if (!o || seen.has(o)) return
       seen.add(o)
-      const a = o.geometry?.attributes?.position
+      // 太い線は、点が instanceStart にある（position は線 1 本の雛形）
+      const a = o.geometry?.attributes?.instanceStart ?? o.geometry?.attributes?.position
       if ((o.isMesh || o.isLine || o.isPoints) && a) {
         n += a.count
         for (let i = 0; i < a.array.length; i += 7) sum += Math.abs(a.array[i])
@@ -97,7 +98,10 @@ const picture = (page, latex) =>
 const tops = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item math-field')].map((e) => Math.round(e.getBoundingClientRect().top)))
 /** 1 行目からの位置（一覧の終わりでは、文が短くなると一覧ごと下がるので） */
 const fromFirst = (t) => t.slice(0, 2).map((v) => v - t[0])
-const press = (page, text) => page.evaluate((t) => [...document.querySelectorAll('aside li.item button')].find((b) => b.textContent.includes(t)).click(), text)
+const press = async (page, text) => {
+  await page.waitForFunction((t) => [...document.querySelectorAll('aside li.item button')].some((b) => b.textContent.includes(t)), text, { timeout: 30000 })
+  await page.evaluate((t) => [...document.querySelectorAll('aside li.item button')].find((b) => b.textContent.includes(t)).click(), text)
+}
 const remove = (page, latex) =>
   page.evaluate((latex) => {
     const flat = (s) => s.replace(/\\left|\\right|\s/g, '')
@@ -190,6 +194,46 @@ const TESTS = {
     check('上の行は前のまま', await says(page, 'zw=x'), real)
     hasNot('食い違いと言わない', await says(page, R4), '食い違って')
     await shot(page, 'decl-again')
+    check('console の誤り', page.errors, [])
+    await page.context().close()
+  },
+  // 実 4 軸・複素 2 変数・複素数と実数の 3 組を、メモの行なしで 1 枚に置く。1 組を変えても、ほかの 2 組は変わらない
+  async 同居(browser) {
+    const page = await open(browser)
+    const [SPHERE, GRAPH, HELIX, SPAN] = ['x^2+y^2+z^2+w^2=4', 'w=z^3', 'z=e^{2it}', String.raw`0\le t\le2\pi`]
+    const CR = String.raw`(z,t)\in\mathbb{C}\times\mathbb{R}`
+    await type(page, R4)
+    await type(page, SPHERE)
+    await press(page, '次元を 4 にする')
+    for (const l of [C2, GRAPH, CR, HELIX, SPAN]) await type(page, l)
+    const all = async () => {
+      await says(page, HELIX)
+      const out = {}
+      for (const l of [SPHERE, GRAPH, HELIX]) out[l] = [await says(page, l), await picture(page, l)]
+      return out
+    }
+    const first = await all()
+    for (const l of [SPHERE, GRAPH, HELIX]) console.log(`    ${l} → ${JSON.stringify(first[l])}`)
+    has('球面', first[SPHERE][0], '断面 w = 0')
+    hasNot('球面', first[SPHERE][0], '食い違', 'Re z')
+    has('複素のグラフ', first[GRAPH][0], '宣言 (z, w) ∈ ℂ²', 'x = Re z')
+    has('らせん', first[HELIX][0], '宣言 (z, t) ∈ ℂ × ℝ')
+    check('どれも図がある', [SPHERE, GRAPH, HELIX].map((l) => first[l][1][0] > 0), [true, true, true])
+    await shot(page, 'decl-three')
+    const SMALL = 'x^2+y^2+z^2+w^2=1'
+    await rewrite(page, SPHERE, SMALL)
+    await says(page, SMALL)
+    check('グラフは同じ', [await says(page, GRAPH), await picture(page, GRAPH)], first[GRAPH])
+    check('らせんは同じ', [await says(page, HELIX), await picture(page, HELIX)], first[HELIX])
+    await rewrite(page, SMALL, SPHERE)
+    await remove(page, C2)
+    await says(page, GRAPH)
+    await undo(page)
+    check('宣言を消して戻すと同じ', await all(), first)
+    await page.waitForTimeout(800)
+    await page.reload()
+    await ready(page)
+    check('開き直しても同じ', await all(), first)
     check('console の誤り', page.errors, [])
     await page.context().close()
   },
