@@ -43,6 +43,12 @@ function flat(t: RelationText | null): string {
   return [t.head, ...parts(t.map), ...t.mapSummary, ...(t.rel ? parts(t.rel) : []), ...t.relSummary].join(' · ')
 }
 
+// 1 点も調べられず、何も決まらなければ、表を出さない。1 つでも決まっていれば出す
+const nothing = [U, U, U, U, U, U, U, U, U, U]
+check('何も言えない表は出さない', relationText(report({ grades: nothing, planned: 0, samples: 0 })), null)
+check('調べた点があれば出す', relationText(report({ grades: nothing }))?.map.length, 4)
+check('証明できた性質があれば出す', relationText(report({ grades: [U, P, U, U, U, U, U, U, U, U], reasons: { 1: 5 }, planned: 0, samples: 0 }))?.map[1].grade, P)
+
 // x − y ∈ ℤ（✓ は核の形）: 同値関係の 3 つが ✓ なので「→ 同値関係」
 const kernel = report({
   grades: [N, X, X, N, P, X, P, X, P, X],

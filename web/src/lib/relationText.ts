@@ -87,6 +87,8 @@ export function relationText(r: ArrayLike<number> | undefined): RelationText | n
   const dims: [number, number] = plane ? [2, 2] : [dimL === 2 ? 2 : 1, dimR === 2 ? 2 : 1]
   const grade = (k: number) => a[5 + 8 * k]
   const reason = (k: number) => a[6 + 8 * k]
+  // 1 点も調べられず、どの性質も決まらなかった（条件に ∀y∈K などがあって点で計算できない領域）: 何も言えないので、表ごと出さない
+  if (planned === 0 && !finite && NAMES.every((_, k) => ![GRADE.proved, GRADE.refuted, GRADE.none, GRADE.notFound].some((g) => g === grade(k)))) return null
   const witness = (k: number) => a.slice(7 + 8 * k, 13 + 8 * k)
   const range = (x: number, y: number) => `[${num(x)}, ${num(y)}]`
   const partial = samples < planned
