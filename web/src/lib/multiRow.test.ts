@@ -1,5 +1,5 @@
 // 多変数関数の定義の行の見方（multiRow.ts）のテスト。実行: npm test -- multiRow
-import { levelsFrom, multiChoices, multiPlot, multiSourceOf, newMultiRow, samplePoints, savedMultiRow } from './multiRow.ts'
+import { levelsFrom, multiChoices, multiPlot, multiSourceOf, multiText, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow } from './multiRow.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -32,6 +32,13 @@ check('打ったときの等値面', plot(f3, {}), 'f(x,y,z)=7')
 check('等値面の値', plot(f3, { c: [-2] }), 'f(x,y,z)=-2')
 check('霧', plot(f3, { view: 'fog' }), 'f(x,y,z)')
 check('外す', plot(f3, { view: 'off' }), null)
+check('大きさの等値面', plot(R`F(x,y,z)=(x^2+y^2,z)`, { view: 'level', norm: true, c: [null, null, 2] }), 'abs(F(x,y,z))=2')
+check('大きさの霧（4 変数）', plot(R`F(x,y,z,w)=(xw,yw,zw)`, { view: 'fog', norm: true, at: [2] }), 'abs(F(x,y,z,2))')
+check('大きさの高さ（2 変数）', plot(R`F(x,y)=(x\cos y,x\sin y,y)`, { view: 'surface', norm: true }), 'z=abs(F(x,y))')
+check('1 つの値の関数に、大きさの図は無い', plot(f3, { view: 'level', norm: true, c: [3] }), 'f(x,y,z)=3')
+check('大きさの文', multiText(multiSourceOf(R`F(x,y,z)=(x^2+y^2,z)`)!, { view: 'level', norm: true, c: [], at: [], part: 0 }), '|F| = c の点の全部（逆像）')
+check('大きさの保存', savedMultiRow({ view: 'fog', norm: true, c: [], at: [], part: 0, probe: [1, 2, 'x'] }), { view: 'fog', c: [], at: [], part: 0, norm: true })
+check('点の保存', savedMultiRow({ view: 'fog', norm: 1, c: [], at: [], part: 0, probe: [1, 2, 3] }), { view: 'fog', c: [], at: [], part: 0, probe: [1, 2, 3] })
 check('その型に無い見方', plot(f3, { view: 'curve' }), null)
 check('4 つ目を決める', plot(R`f(x,y,z,w)=xw`, { at: [-0.5], c: [1] }), 'f(x,y,z,(-0.5))=1')
 const pair = R`F(x,y,z)=(x^2+y^2,z)`
@@ -41,6 +48,16 @@ check('成分', plot(pair, { view: 'level', part: 1, c: [null, 2] }), 'F(x,y,z)*
 check('曲面（打ったとき）', plot(R`F(x,y)=(x\cos y,x\sin y,y)`, {}), 'F(u,v)')
 check('4 変数の場', plot(R`F(x,y,z,w)=(xw,yw,zw)`, { at: [2] }), 'F(x,y,z,2)')
 check('4 変数・4 成分', multiChoices(multiSourceOf(R`V(x,y,z,w)=(-y,x,-w,z)`)!).map((c) => c.label), ['成分 1', '成分 2', '成分 3', '成分 4'])
+
+const curve = R`p\left(s\right)=\left(\cos s,\sin s,\cos2s,\sin2s\right)`
+check('4 成分の曲線', type(curve), ['p', 1, 4])
+check('3 成分の曲線・座標の関数は、今までどおり', [type(R`p(t)=(\cos t,\sin t,t)`), type(R`p(x)=(x,x,x,x)`)], [null, null])
+check('曲線は、色を外しても描く', [plot(curve, {}), plot(curve, { view: 'off' })], ['p(t)', 'p(t)'])
+check('5 成分の曲線の、5 つ目を色に', plot(R`q(s)=(s,2,3,4,s^2)`, { view: 'path', part: 4 }), '(@at(s,s,t),@at(2,s,t),@at(3,s,t),@at(s^(2),s,t))')
+check('曲線の文', multiText(multiSourceOf(curve)!, newMultiRow(multiSourceOf(curve)!)), '成分 1〜3 の曲線（影）、色 = 成分 4')
+check('色の範囲', paintFrom(Array.from({ length: 320 }, (_, k) => k)), [16, 300])
+check('色の範囲を決められない', paintFrom([1, 1, 1]), null)
+check('色の点は箱の中', paintPoints([[0, 1], [0, 1], [0, 1]]).every((p) => p.every((v) => v > 0 && v < 1)), true)
 
 check('見本の点は箱の中で、同じ点が無い', [new Set(samplePoints([[-5, 5], [-5, 5], [0, 1]]).map(String)).size, samplePoints([[-5, 5], [-5, 5], [0, 1]]).every((p) => p[2] > 0 && p[2] < 1)], [54, true])
 check('初めの値', levelsFrom([-9, 1, 4.4, NaN, 30]), { c: 4, lo: -9, hi: 30 })

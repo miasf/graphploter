@@ -10,6 +10,7 @@
 //! | [`matrix`] | 行列の写像の $Df(X)[H]$・$D\det(A)[H]$（積の順を保つ） |
 //! | [`direction`] | $D_vf(p)$・$Df(p)[v]$・$D^2f(p)[u,v]$ |
 //! | [`products`] | 演算子の和と積 $(\partial_t+c\,\partial_x)f$・計量つきの勾配 $\nabla_gf$ |
+//! | [`total`] | $y$ の入った式の $\frac d{dx}(y^2)$（$y$ が $x$ の関数か、関係しない文字か） |
 //! | [`wirtinger`] | $\partial_zf$・$\partial_{\bar z}f$ |
 //! | [`functional`] | 汎関数の $DJ(u)[h]$・$\frac{\delta J}{\delta u}$ |
 //! | [`distribution`] | 超関数の微分 $\langle Du,\varphi\rangle$・$H'=\delta$ |
@@ -36,15 +37,16 @@ mod matrix;
 pub(crate) mod operators;
 mod planes;
 mod products;
-mod show;
+pub(crate) mod show;
 mod sided;
 mod slope;
 pub(crate) mod subgradient;
+mod total;
 mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
+const STEPS: &[Step] = &[total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -137,7 +139,7 @@ fn remember(names: Vec<String>) {
 }
 
 /// 式の一覧の定義を入れて、式の値を計算する（この段は、定義の表ができる前に走る）
-fn with_definitions<T>(sheet: &Sheet, f: impl FnOnce() -> T) -> T {
+pub(crate) fn with_definitions<T>(sheet: &Sheet, f: impl FnOnce() -> T) -> T {
     crate::expand::isolated(|| {
         let _defs = crate::expand::install(crate::expand::Defs::parse(&sheet.lines.join("\n"), sheet.params));
         f()
@@ -210,7 +212,7 @@ thread_local! {
 }
 
 /// 答えを覚えて、行の文の代わりになる印を返す
-fn answer(a: Answer) -> String {
+pub(crate) fn answer(a: Answer) -> String {
     ANSWERS.with(|v| {
         let mut v = v.borrow_mut();
         let k = v.iter().position(|x| *x == a).unwrap_or_else(|| {
@@ -231,6 +233,9 @@ pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, Strin
     use crate::views::Shaped;
     if let Some(a) = answered(row.source) {
         crate::textbook::explain(row.source);
+        if let Some(n) = crate::textbook::hypercomplex::defines(row.source) {
+            crate::expand::mark_def_line(&n, None);
+        }
         return Ok(Shaped::Scene(crate::scene::Scene::new(a.kind)));
     }
     Ok(match operators::row(row.source, row.params) {

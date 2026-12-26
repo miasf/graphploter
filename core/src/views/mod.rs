@@ -80,6 +80,7 @@ pub(crate) mod general;
 pub mod grid;
 pub(crate) mod groups;
 pub(crate) mod grips;
+pub mod complex_row;
 pub mod image_pane;
 pub(crate) mod limits;
 pub(crate) mod limit_steps;
@@ -101,6 +102,7 @@ pub(crate) mod approach;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
+mod vector_values;
 pub(crate) mod operators;
 pub(crate) mod onesided;
 pub(crate) mod pairwise;
@@ -380,6 +382,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
     ("probe", probe::shape),
+    // 点の内積・長さの式だけの行 p(t)·v・‖p(t)‖ は、横が t のグラフ
+    ("vector_values", vector_values::row),
     // Δ・∇・Σ だけの、文字の入った等式（文書 41 の CG4）。ほかの機能の後で
     ("discrete_late", crate::discrete::letters::late),
 ];
@@ -613,7 +617,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increm
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("complexrow", complex_row::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;

@@ -817,55 +817,17 @@ impl Solver<'_> {
     }
 }
 
-/// たどった道の上の、適応型の求積の点（7–15 点。被積分関数に接線の成分を掛けた値の、2 つの和の差で分ける）
-fn path_nodes(paths: &[crate::level_curve::Path], probe: Probe) -> Vec<Node> {
-    use crate::quad::{WG, WGK, XGK};
-    let mut rule: Vec<(f64, f64, f64)> = vec![(0.0, WGK[7], WG[3])];
-    for j in 0..7 {
-        let wg = if j % 2 == 1 { WG[j / 2] } else { 0.0 };
-        rule.extend([(-XGK[j], WGK[j], wg), (XGK[j], WGK[j], wg)]);
-    }
+/// たどった道の区間ごとの、クロンロッドの 15 点
+fn path_nodes(paths: &[crate::level_curve::Path]) -> Vec<Node> {
+    use crate::quad::{WGK, XGK};
+    let rule: Vec<(f64, f64)> = std::iter::once((0.0, WGK[7])).chain((0..7).flat_map(|j| [(-XGK[j], WGK[j]), (XGK[j], WGK[j])])).collect();
     let mut out = Vec::new();
-    let mut work: Vec<(&crate::level_curve::Seg, f64, f64, u32)> = paths.iter().flat_map(|p| &p.segs).map(|s| (s, -1.0, 1.0, 0)).collect();
-    while !work.is_empty() {
-        let nodes: Vec<(Node, f64, f64)> = work
-            .iter()
-            .flat_map(|&(s, l, r, _)| {
-                let h = 0.5 * (r - l);
-                rule.iter().map(move |&(x, wk, wg)| {
-                    let t = 0.5 * (l + r) + h * x;
-                    let (z, d) = (s.at(t), s.slope(t));
-                    let v = d.norm().max(1e-300);
-                    (Node { u: [z.re, z.im, 0.0], w: v * h * wk, frame: [[d.re / v, d.im / v, 0.0], [0.0; 3]] }, v * h, wg)
-                })
-            })
-            .collect();
-        let pts: Vec<[f64; 3]> = nodes.iter().map(|n| n.0.u).collect();
-        let values = probe(&pts);
-        let mut next = Vec::new();
-        for (at, &(s, l, r, depth)) in work.iter().enumerate() {
-            let range = 15 * at..15 * (at + 1);
-            let rough = values.iter().any(|f| {
-                (0..3).any(|axis| {
-                    let (mut k, mut g, mut size) = (0.0, 0.0, 0.0);
-                    for i in range.clone() {
-                        let (n, v, wg) = &nodes[i];
-                        let c = f[i] * if axis == 2 { 1.0 } else { n.frame[0][axis] };
-                        k += c * n.w;
-                        g += c * v * wg;
-                        size += (c * n.w).abs();
-                    }
-                    size.is_finite() && (k - g).abs() > PROBE_TOL * size.max(1e-3 * nodes[range.start].1)
-                })
-            });
-            if rough && depth < 2 * PROBE_DEPTH {
-                let m = 0.5 * (l + r);
-                next.extend([(s, l, m, depth + 1), (s, m, r, depth + 1)]);
-            } else {
-                out.extend(nodes[range].iter().map(|n| n.0));
-            }
+    for s in paths.iter().flat_map(|p| &p.segs) {
+        for &(t, w) in &rule {
+            let (z, d) = (s.at(t), s.slope(t));
+            let v = d.norm().max(1e-300);
+            out.push(Node { u: [z.re, z.im, 0.0], w: v * w, frame: [[d.re / v, d.im / v, 0.0], [0.0; 3]] });
         }
-        work = next;
     }
     out
 }
@@ -902,29 +864,68 @@ pub fn sample(m: &Manifold, n: usize) -> Vec<Node> {
     pts.into_iter().zip(frames).filter_map(|(u, f)| f.map(|frame| Node { u, w: 0.0, frame })).collect()
 }
 
-/// 集合の上の積分の点と重み。集合が空・限りなく続く・次元が合わないなら、その説明
-pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
-    if m.p == 2 && m.eqs.len() == 1 {
-        let level = crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() };
-        if let Ok(paths) = crate::level_curve::trace_raw(&level) {
-            return Ok(path_nodes(&paths, &|_| Vec::new()));
-        }
+/// 平面の曲線を [`crate::level_curve`] でたどった道（角・交点・輪の 1 つずつが正しく扱える）。たどれないもの（限りなく続く・途中で切れる）は None
+pub fn traced(m: &Manifold) -> Option<Vec<crate::level_curve::Path>> {
+    if m.p != 2 || m.eqs.len() != 1 {
+        return None;
     }
-    nodes_for(m, None)
+    crate::level_curve::trace_raw(&crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() }).ok()
 }
 
-/// 曲線の上の積分の点と重みを、被積分関数 `probe` の細かさにも合わせて（曲面では [`nodes`] と同じ）
-///
-/// 平面の曲線は、まず [`crate::level_curve`] でたどる（角・交点・輪の 1 つずつが正しく扱える）。たどれないもの（限りなく続く・途中で切れる）は、
-/// 射影に分ける今までの道（誤りの説明もそちら）
-pub fn curve_nodes(m: &Manifold, probe: Probe) -> Result<Vec<Node>, String> {
-    if m.p == 2 && m.eqs.len() == 1 {
-        let level = crate::level_curve::Level { f: m.eqs[0].clone(), ineqs: m.ineqs.clone() };
-        if let Ok(paths) = crate::level_curve::trace_raw(&level) {
-            return Ok(path_nodes(&paths, probe));
-        }
+/// 集合の上の積分の点と重み。集合が空・限りなく続く・次元が合わないなら、その説明
+pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
+    match traced(m) {
+        Some(paths) => Ok(path_nodes(&paths)),
+        None => nodes_for(m, None),
     }
+}
+
+/// たどれない曲線の上の積分の点と重みを、被積分関数 `probe` の細かさにも合わせて（曲面では [`nodes`] と同じ）。
+/// 射影に分ける道（誤りの説明もそちら）
+pub fn curve_nodes(m: &Manifold, probe: Probe) -> Result<Vec<Node>, String> {
     nodes_for(m, Some(probe).filter(|_| m.p == m.eqs.len() + 1))
+}
+
+impl Manifold {
+    /// 曲線の上の点 `u`（単位接線 `t`）から、道のり `s` ほど動いた点と、そこの単位接線
+    pub fn along(&self, u: [f64; 3], t: [f64; 3], s: f64) -> ([f64; 3], [f64; 3]) {
+        let (p, q) = (self.p, self.eqs.len());
+        let mut x = [u[0] + s * t[0], u[1] + s * t[1], u[2] + s * t[2]];
+        let slopes = |x: [f64; 3]| -> Vec<[f64; 3]> {
+            self.grads.iter().map(|row| {
+                let mut g = [0.0; 3];
+                row.iter().take(p).enumerate().for_each(|(l, d)| g[l] = eval(d, &[x], p)[0]);
+                g
+            }).collect()
+        };
+        let dot = |a: &[f64; 3], b: &[f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for _ in 0..12 {
+            let f: Vec<f64> = self.eqs.iter().map(|e| eval(e, &[x], p)[0]).collect();
+            let g = slopes(x);
+            // 等式へ戻る、いちばん短い動き
+            let c = match q {
+                1 => vec![f[0] / dot(&g[0], &g[0])],
+                2 => {
+                    let (a, b, d) = (dot(&g[0], &g[0]), dot(&g[0], &g[1]), dot(&g[1], &g[1]));
+                    let det = a * d - b * b;
+                    vec![(d * f[0] - b * f[1]) / det, (a * f[1] - b * f[0]) / det]
+                }
+                _ => break,
+            };
+            let mut moved = 0.0f64;
+            for l in 0..p {
+                let step: f64 = g.iter().zip(&c).map(|(g, c)| g[l] * c).sum();
+                x[l] -= step;
+                moved = moved.max(step.abs());
+            }
+            if moved.is_nan() || moved <= 1e-16 * x.iter().fold(1.0f64, |m, v| m.max(v.abs())) {
+                break;
+            }
+        }
+        let g = slopes(x);
+        let way = if q == 1 { unit([-g[0][1], g[0][0], 0.0]) } else { unit(cross(g[0], g[1])) }.unwrap_or(t);
+        (x, if dot(&way, &t) < 0.0 { way.map(|v| -v) } else { way })
+    }
 }
 
 /// 平面の曲線が囲む側が F > 0 の側か（1 = x² + y² のように、遠くがどこも F < 0。[`curve_nodes`] の向きは時計回りになる）

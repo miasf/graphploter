@@ -142,6 +142,8 @@ fn route(c: &mut Converter, over: &Expr, conds: &[Expr]) -> Result<Option<Route>
 struct Pull<'a> {
     z: &'a str,
     leg: &'a Leg,
+    /// 原点のまわりを回る片なら、その偏角
+    turn: Option<&'a Turn>,
 }
 
 /// $\bar u$（文字は実数の $t$ だけ）
@@ -207,6 +209,62 @@ fn monomial(u: &Term) -> Option<(i64, Term)> {
     Some((k, mul(rest)))
 }
 
+/// 原点のまわりを回る経路 $Ae^{i\kappa t}$ の、偏角（$t$ の 1 次式）
+#[derive(Debug, Clone)]
+struct Turn {
+    /// 主値 $\operatorname{Arg}z\in(-\pi,\pi]$
+    principal: Term,
+    /// 始めの点の主値から、経路に沿って続けた値
+    followed: Term,
+}
+
+/// 1 片が原点のまわりを回る円弧なら、偏角の主値が跳ぶ所（負の実軸）で分けた片と、その偏角
+fn turning(leg: &Leg) -> Option<Vec<(Leg, Turn)>> {
+    let g = powers(&leg.gamma);
+    let (c, 0, rate) = moment(&g)? else { return None };
+    let speed = super::commands::expand(&mul(vec![neg(i()), rate]));
+    if c.is_zero() || super::term::has_i(&speed) {
+        return None;
+    }
+    let first = if super::values::real_sign(&c) == Some(1) { Term::zero() } else { call(Func::Arg, vec![c]) };
+    let angle = |v: &Term| super::commands::expand(&add(vec![first.clone(), mul(vec![speed.clone(), v.clone()])]));
+    let number = |u: &Term| ball::value(u, 64).ok().map(|v| v.to_f64()).filter(|v| v.1 == 0.0 && v.0.is_finite()).map(|v| v.0);
+    let odd = |k: i64| mul(vec![Term::int(2 * k + 1), Term::Atom(Atom::Pi)]);
+    let (from, to) = (number(&angle(&leg.a))?, number(&angle(&leg.b))?);
+    let turns = |x: f64| (x / std::f64::consts::PI - 1.0) / 2.0;
+    // 端がちょうど負の実軸の上か。近いだけで、ちょうどと確かめられなければやめる
+    let on = |x: f64, v: &Term| -> Option<Option<i64>> {
+        let k = turns(x).round();
+        if (turns(x) - k).abs() > 1e-9 {
+            return Some(None);
+        }
+        vanishes(&sub(angle(v), odd(k as i64))).then_some(Some(k as i64))
+    };
+    let (start, end) = (on(from, &leg.a)?, on(to, &leg.b)?);
+    let up = to > from;
+    let (low, high) = if up { (turns(from), turns(to)) } else { (turns(to), turns(from)) };
+    if from == to || high - low > 200.0 {
+        return None;
+    }
+    let mut ks: Vec<i64> = (low.floor() as i64..=high.ceil() as i64).filter(|k| (*k as f64) > low && (*k as f64) < high && Some(*k) != start && Some(*k) != end).collect();
+    if !up {
+        ks.reverse();
+    }
+    let mut marks = vec![leg.a.clone()];
+    marks.extend(ks.iter().map(|k| super::commands::expand(&div(sub(odd(*k), first.clone()), speed.clone()))));
+    marks.push(leg.b.clone());
+    let back = |k: i64| super::commands::expand(&add(vec![angle(&t()), neg(mul(vec![Term::int(2 * k), Term::Atom(Atom::Pi)]))]));
+    // 始めの点の主値は (−π, π]
+    let home = start.unwrap_or_else(|| turns(from).ceil() as i64);
+    let mut out = Vec::new();
+    for w in marks.windows(2) {
+        let middle = 0.5 * (number(&angle(&w[0]))? + number(&angle(&w[1]))?);
+        let piece = Leg { gamma: leg.gamma.clone(), a: w[0].clone(), b: w[1].clone() };
+        out.push((piece, Turn { principal: back(turns(middle).ceil() as i64), followed: back(home) }));
+    }
+    Some(out)
+}
+
 impl Pull<'_> {
     fn of(&self, u: &Term) -> Option<Term> {
         if !has(u, self.z) {
@@ -230,6 +288,10 @@ impl Pull<'_> {
                     Func::Re => mul(vec![Term::rat(1, 2), add(vec![p.clone(), conjugate(&p)?])]),
                     Func::Im => mul(vec![Term::rat(-1, 2), i(), sub(p.clone(), conjugate(&p)?)]),
                     Func::Abs => size(&p, self.leg)?,
+                    Func::Arg if a[0] == Term::Sym(self.z.into()) => self.turn.as_ref()?.principal.clone(),
+                    Func::Ln if a[0] == Term::Sym(self.z.into()) => add(vec![call(Func::Ln, vec![size(&p, self.leg)?]), mul(vec![i(), self.turn.as_ref()?.followed.clone()])]),
+                    // 正の数の対数 ln|z|
+                    Func::Ln if matches!(&a[0], Term::Fn(Func::Abs, _)) => call(Func::Ln, vec![p]),
                     Func::Exp => exp(p),
                     Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Sinh | Func::Cosh | Func::Tanh => call(*f, vec![p]),
                     _ => return None,
@@ -407,6 +469,70 @@ fn closed(c: &mut Converter, legs: &[Leg], f: &Term, over: &Expr, conds: &[Expr]
     residue::traced(c, &path, f).map(Some)
 }
 
+/// 円の上の弧長の積分 $\oint_{\lvert z-c\rvert=r}f\,\lvert dz\rvert$。円の上では $\lvert dz\rvert=\frac{r\,dz}{i(z-c)}$（反時計回り）なので、留数で。
+/// 長さは回る向きに依らないので、時計回りの経路は符号を戻す
+fn around_by_length(legs: &[Leg], f: &Term) -> Result<Option<Term>, Stop> {
+    let Some((center, rad, n)) = (if let [one] = legs { turns(one) } else { None }) else { return Ok(None) };
+    let Some(g) = on_circle(f, &center, &rad) else { return Ok(None) };
+    let turned = mul(vec![g, rad.clone(), pow(mul(vec![i(), sub(Term::Sym(COMPLEX_VAR.into()), center.clone())]), Term::int(-1))]);
+    let (top, bottom) = one_fraction(&turned);
+    let turned = mul(vec![top, pow(bottom, Term::int(-1))]);
+    if !residue::meromorphic(&turned, COMPLEX_VAR) {
+        return Ok(None);
+    }
+
+    residue::around(&turned, COMPLEX_VAR, &center, &rad).map(|v| Some(mul(vec![Term::int(n.abs()), v])))
+}
+
+/// $z$ の式を、分子と分母に（$\bigl(\frac4z-1\bigr)^{-1}=\frac z{4-z}$。分母の極を、因数ごとの多項式の根で求めるため、積は開かない）
+fn one_fraction(u: &Term) -> (Term, Term) {
+    if !has(u, COMPLEX_VAR) {
+        return (u.clone(), Term::one());
+    }
+    match u {
+        Term::Mul(v) => {
+            let (top, bottom): (Vec<Term>, Vec<Term>) = v.iter().map(one_fraction).unzip();
+            (mul(top), mul(bottom))
+        }
+        Term::Pow(b, e) => match e.as_rat().and_then(num::as_int) {
+            Some(k) => {
+                let (top, bottom) = one_fraction(b);
+                let size = Term::Num(Rat::from(if k < Int::ZERO { -k.clone() } else { k.clone() }));
+                let (top, bottom) = (pow(top, size.clone()), pow(bottom, size));
+                if k < Int::ZERO { (bottom, top) } else { (top, bottom) }
+            }
+            None => (u.clone(), Term::one()),
+        },
+        Term::Add(v) => {
+            let (top, bottom) = v
+                .iter()
+                .map(one_fraction)
+                .reduce(|(a, b), (c, d)| {
+                    if b == d {
+                        return (super::commands::expand(&add(vec![a, c])), b);
+                    }
+                    (super::commands::expand(&add(vec![mul(vec![a, d.clone()]), mul(vec![c, b.clone()])])), mul(vec![b, d]))
+                })
+                .unwrap_or_else(|| (Term::zero(), Term::one()));
+            (monic_line(&top).unwrap_or(top), bottom)
+        }
+        u => (u.clone(), Term::one()),
+    }
+}
+
+/// $z$ の 1 次式 $az+b$（$a$ は実数でない）を $a(z+\frac ba)$ に。割り算は、$a$ の共役を掛けて済ませる
+fn monic_line(u: &Term) -> Option<Term> {
+    let z = Term::Sym(COMPLEX_VAR.into());
+    let slope = super::commands::expand(&diff::diff(u, COMPLEX_VAR).ok()?);
+    if has(&slope, COMPLEX_VAR) || !super::term::has_i(&slope) {
+        return None;
+    }
+    let bar = conjugate(&slope)?;
+    let size = super::commands::expand(&mul(vec![slope.clone(), bar.clone()]));
+    let shift = super::commands::expand(&div(super::commands::expand(&mul(vec![diff::subst(u, COMPLEX_VAR, &Term::zero()), bar])), size));
+    Some(mul(vec![slope, add(vec![z, shift])]))
+}
+
 /// $z$ の整関数（多項式と $e^u$・$\sin u$・$\cos u$・$\sinh u$・$\cosh u$ の組み合わせ）か
 fn entire(u: &Term, z: &str) -> bool {
     if !has(u, z) {
@@ -494,10 +620,19 @@ pub(crate) fn segment(c: &mut Converter, var: &str, p: &Term, q: &Term, body: &E
 /// 片ごとの積分の和。`simple` なら、項ごとの原始関数で決まるときだけ
 fn over_legs(f: &Term, legs: &[Leg], length: bool, simple: bool) -> Result<Option<Term>, Stop> {
     let mut sum = Vec::new();
-    for leg in legs {
+    // 偏角・対数は、原点のまわりを回る 1 つの円弧の上だけ（続けた値は、始めの点から決まる）
+    let turned = |want: Func| residue::has_fn(f, want);
+    let pieces: Vec<(Leg, Option<Turn>)> = match legs {
+        [one] if turned(Func::Arg) || turned(Func::Ln) => match turning(one) {
+            Some(v) => v.into_iter().map(|(l, t)| (l, Some(t))).collect(),
+            None => vec![(one.clone(), None)],
+        },
+        _ => legs.iter().map(|l| (l.clone(), None)).collect(),
+    };
+    for (leg, turn) in &pieces {
         let slope = diff::diff(&leg.gamma, T)?;
         let slope = if length { size(&slope, leg) } else { Some(slope) };
-        let Some(g) = slope.zip(Pull { z: COMPLEX_VAR, leg }.of(f)).map(|(d, g)| mul(vec![g, d])) else { return Ok(None) };
+        let Some(g) = slope.zip(Pull { z: COMPLEX_VAR, leg, turn: turn.as_ref() }.of(f)).map(|(d, g)| mul(vec![g, d])) else { return Ok(None) };
         if g.has_division_by_zero() {
             return Err(nf("経路の上に特異点があります"));
         }
@@ -523,6 +658,8 @@ fn along(c: &mut Converter, over: &Expr, conds: &[Expr], length: bool, body: &Ex
         }
         None => return Ok(None),
     };
+    // 主値と書いた Log は、続ける ln と分ける
+    let body = &crate::contour::principal::opened_within(body, c.context().0);
     let f = c.integrand(COMPLEX_VAR, body)?;
     let known = diff::subst(&f, COMPLEX_VAR, &Term::int(2)).is_number();
     if !known || legs.iter().any(|l| !(l.a.is_number() && l.b.is_number())) {
@@ -538,6 +675,11 @@ fn along(c: &mut Converter, over: &Expr, conds: &[Expr], length: bool, body: &Ex
             return Ok(Some(v));
         }
         if let Some(v) = primitive(&f, &legs)? {
+            return Ok(Some(v));
+        }
+    }
+    if length {
+        if let Some(v) = around_by_length(&legs, &f)? {
             return Ok(Some(v));
         }
     }

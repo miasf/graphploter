@@ -47,7 +47,7 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { hiddenViewText } from './hiddenView'
+  import { hiddenColorOf, hiddenViewText } from './hiddenView'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
@@ -188,10 +188,17 @@
     multiView?: {
       levels: { c: number; lo: number; hi: number }[]
       range: readonly [number, number]
+      /** 表示の次元 */
+      dims: number
       onChoose: (choice: MultiChoice | null) => void
       onLevel: (part: number, v: number) => void
       onAt: (k: number, v: number) => void
+      open: boolean
+      onOpen: () => void
     }
+    /** 影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
+    shadowOpen?: boolean
+    onShadow?: () => void
     /** 行の「ℂ」（complexRow.ts） */
     onComplexRow?: (on: boolean) => void
     onComplexView?: (view: ComplexView) => void
@@ -541,6 +548,8 @@
     onComplexEval,
     onComplexZ,
     multiView,
+    shadowOpen = false,
+    onShadow,
     onComplexRow,
     onComplexView,
     complexHint = false,
@@ -1128,15 +1137,15 @@
   const sectionName = $derived(sectionCoord === null ? 'w' : prettyName(coordName(sectionCoord)))
   /**
    * 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけが勝つ。外側の境界は媒介変数が 3 つ（AC6）か 4 つのとき、断面は
-   * 媒介変数 4 つ・次元 4 のときだけ（式を変えて媒介変数の数が変わったら、選び方は残したまま、5 つ以上なら標本の面で描く。
-   * 断面を作れない図形（次元が 4 でない・媒介変数 3 つ）は、計算エンジンと同じく外側の境界）
+   * 次元 4 のときだけ（式を変えて媒介変数の数が変わったら、選び方は残したまま、5 つ以上なら標本の面で描く。
+   * 断面を作れない図形（次元が 4 でない）は、計算エンジンと同じく外側の境界）
    */
   const drawMode = $derived<DrawMode>(
     item.edges
       ? 'edges'
       : (item.params.length !== 3 && item.params.length !== 4) || !item.apparent
         ? 'sheets'
-        : item.apparent === 'section' && item.params.length === 4 && sectionCoord !== null
+        : item.apparent === 'section' && sectionCoord !== null
           ? 'section'
           : 'outline',
   )
@@ -1149,7 +1158,7 @@
         : drawMode === 'outline'
         ? '4 次元の図形を画面の 3 次元に写した影の、縁の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸く、止まると立ちます'
         : drawMode === 'section'
-          ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った立体を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
+          ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った${item.params.length === 3 ? '面' : '立体'}を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
           : isSheets
             ? '媒介変数を2つずつ動かした面を描きます（残りは固定）。像の中に写った面・重なった面も描きます'
             : '媒介変数の範囲の直方体の 6 つの面の像を描きます',
@@ -1193,7 +1202,7 @@
   /** 2D で、断面の上の値の塗りを描いている（3 変数の関数・見せ方 2・3・5。枚数・伝達関数の設定は使わない） */
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
-  const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.valuePaint) : undefined)
+  const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.paintShared ?? item.valuePaint) : undefined)
   /** 影の色に使う、表示していない 1 つ目の座標の名前 */
   const hiddenName = $derived(prettyName(coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
   /** 4 次元以上で、今見えている図が断面か影か（式の下に書く。値はスライダーの今の値から） */
@@ -1947,8 +1956,9 @@
       {/if}
     {/if}
     {#if multiSource && multiView}
-      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} range={multiView.range} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
-        {#if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
+      {@const hiddenColor = hiddenColorOf(item.kind)}
+      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt} open={multiView.open} onOpen={multiView.onOpen}>
+        {#if hiddenColor}{@render colorBar(hiddenColor.lo, hiddenColor.hi, 'viridis')}{:else if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
       </MultiStrip>
     {/if}
     {#if complexStrip && onComplexRow && onComplexView}
@@ -2718,6 +2728,12 @@
       </div>
     {/if}
     {#if paintRange && item.visible && !complexVolume && !multiSource}{@render paintBar(paintRange)}{/if}
+    {#snippet colorBar(lo: string, hi: string, map: 'viridis' | 'turbo')}
+      <div class="color-scale" aria-label="値の色: {lo} 〜 {hi}">
+        <div class="color-bar" style:background={valueGradient(map, item.color)}></div>
+        <div class="color-labels"><span>{lo}</span><span>{hi}</span></div>
+      </div>
+    {/snippet}
     {#snippet paintBar(r: readonly [number, number])}
       <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
       <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
@@ -3034,7 +3050,8 @@
       </p>
       {#if hiddenView}
         <!-- 断面か影か（4 次元以上の表示だけ）。いつも 1 行で、値の桁が変わっても折り返さない（下の行が動かない） -->
-        <p class="info hidden-view">{hiddenView}</p>
+        <!-- 押すと、座標の一覧と、影・断面の並べ見（ShadowCard）がグラフの上に開く。行の高さ・位置は変わらない -->
+        <button type="button" class="info shadow-open" aria-expanded={shadowOpen} title="座標の一覧と、影・断面を並べて見る" onclick={onShadow}><span class="hidden-view">{hiddenView}</span></button>
       {/if}
       {#if readingParts.length > 0}
         <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md）。
@@ -3550,7 +3567,7 @@
                   <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
                   <option value="edges">辺だけ</option>
                   {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
-                  {#if item.params.length === 4 && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
+                  {#if (item.params.length === 3 || item.params.length === 4) && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
                 </select>
               </div>
               <p class="hint draw-hint">{drawHint}</p>
@@ -5477,13 +5494,19 @@
   }
   /* ℂ を出す行: 押す前の誤りの文（2 行）と、押した後の説明（1 行）で高さを変えない */
   /* 多変数関数の定義の行: 見方を替えても、計算の途中でも、説明は 1 行 */
+  .status.one-line {
+    display: flow-root;
+    min-height: 26px;
+  }
   .status.one-line .info {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .status.two-lines {
-    min-height: 40px;
+    /* 説明の上の余白 4px も中に入れる（結果が届く前の空の間も、同じ高さ） */
+    display: flow-root;
+    min-height: 44px;
   }
   .error,
   .hidden-view {
@@ -5495,6 +5518,32 @@
   .info {
     margin: 4px 0 0;
     font-size: 12px;
+  }
+  /* 押せる行（影と断面の並べ見）。大きさはふつうの説明の行と同じで、押せる所だけ上下に広げる */
+  .shadow-open {
+    position: relative;
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    line-height: inherit;
+    text-align: left;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .shadow-open::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+  .shadow-open span {
+    display: block;
+  }
+  .shadow-open[aria-expanded='true'] {
+    color: var(--accent, #2d70b3);
   }
   .error {
     /* 種類の文（.info）と同じ余白。誤りが消えたときに、下の行が動かない */

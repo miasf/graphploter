@@ -417,8 +417,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 数値で求めた積分・極限・無限和は、差が丸めの許しの中でも、等しいとも、どちらが大きいとも言えない
-            // （小数を書いた行と、整数でないスライダーのある行は、丸めた値どうしの比べ）
-            None if link.numeric && whole && link.rel != Rel::Approx && near(*a, *b) && a.re.is_finite() && b.re.is_finite() && !link.has_decimals() => {
+            // （整数でないスライダーのある行は、丸めた値どうしの比べ）
+            None if link.numeric && whole && link.rel != Rel::Approx && near(*a, *b) && a.re.is_finite() && b.re.is_finite() => {
                 crate::expand::set_kind(if total == 1 {
                     format!("真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）{when}")
                 } else {
@@ -439,7 +439,9 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 let (ta, tb) = pair_text(*a, *b);
                 let gap = exact.and_then(|(_, gap)| gap).map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
-                let values = format!("（左 {ta}、右 {tb}{gap}{allowed}）");
+                // 丸めた値を = で書いた行（π = 3.14159…）
+                let hint = if link.rel == Rel::Eq && link.has_decimals() && near(*a, *b) { "。丸めた値なら ≈ で" } else { "" };
+                let values = format!("（左 {ta}、右 {tb}{gap}{allowed}{hint}）");
                 crate::expand::set_kind(if total == 1 {
                     format!("成り立たない（偽）{values}{when}")
                 } else {
@@ -482,7 +484,22 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
 impl Link {
     /// 小数を書いているか
     fn has_decimals(&self) -> bool {
-        [&self.l_text, &self.r_text].iter().any(|t| !decimal_places(t).is_empty())
+        [&self.l_text, &self.r_text].iter().any(|t| !decimals(t).is_empty())
+    }
+
+    /// `sides` の小数が全部、行に書いた小数か。展開で数になった積分などの値は、丸めが入っているので、桁のとおりの数とは読めない
+    fn only_written_decimals(&self, sides: [&Expr; 2]) -> bool {
+        let written: Vec<f64> = [&self.l_text, &self.r_text].iter().flat_map(|t| decimals(t)).map(|d| d.1).collect();
+        let found = std::cell::Cell::new(!written.is_empty());
+        for e in sides {
+            e.rewrite(&|x| {
+                if let Expr::Num(v) = x {
+                    found.set(found.get() && (v.fract() == 0.0 || written.contains(&v.abs())));
+                }
+                None
+            });
+        }
+        found.get()
     }
 
     /// 数値で求めた値（領域の上の積分は、展開が数にしている）が入っているか
@@ -502,12 +519,12 @@ impl Link {
         if self.rel != Rel::Approx {
             return None;
         }
-        [&self.l_text, &self.r_text].iter().flat_map(|t| decimal_places(t)).map(|d| 0.5 * 10f64.powi(-(d as i32))).reduce(f64::max)
+        [&self.l_text, &self.r_text].iter().flat_map(|t| decimals(t)).map(|d| 0.5 * 10f64.powi(-(d.0 as i32))).reduce(f64::max)
     }
 }
 
-/// 文字の中の小数 `3.14` の、小数点より下の桁の数（名前の一部の数字は数えない）
-fn decimal_places(text: &str) -> Vec<usize> {
+/// 文字の中の小数 `3.14` の、小数点より下の桁の数と値（名前の一部の数字は数えない）
+fn decimals(text: &str) -> Vec<(usize, f64)> {
     let cs: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -517,6 +534,7 @@ fn decimal_places(text: &str) -> Vec<usize> {
             i += 1;
             continue;
         }
+        let from = i;
         while i < cs.len() && cs[i].is_ascii_digit() {
             i += 1;
         }
@@ -526,7 +544,7 @@ fn decimal_places(text: &str) -> Vec<usize> {
             while i < cs.len() && cs[i].is_ascii_digit() {
                 i += 1;
             }
-            out.push(i - s);
+            out.push((i - s, cs[from..i].iter().collect::<String>().parse().unwrap_or(f64::NAN)));
         }
     }
     out
@@ -593,6 +611,16 @@ pub(crate) fn when_text(used: &[String], params: &Params) -> String {
     }
 }
 
+/// 近い 2 つの値 `a`・`b` の、違いの見える桁までの文。丸めた値を = で書いたとみられる近さなら ≈ の案内も
+pub(crate) fn close_pair(a: f64, b: f64) -> Option<String> {
+    let far = (a - b).abs() / (1.0 + a.abs().max(b.abs()));
+    if a == b || far.is_nan() || far > 1e-3 {
+        return None;
+    }
+    let (ta, tb) = pair_text(C::new(a, 0.0), C::new(b, 0.0));
+    Some(format!("左 {ta}、右 {tb}{}", if far <= 1e-9 { "。丸めた値なら ≈ で" } else { "" }))
+}
+
 /// 左右の値の文。有効数字 4 桁で切り（「0.3678…」）、左右が同じ文になれば桁を増やす
 fn pair_text(a: C, b: C) -> (String, String) {
     for sig in 4..=17 {
@@ -655,8 +683,8 @@ fn tiny_text(v: f64) -> String {
 /// - 値の差が丸めの許しの中にあるもの
 /// - f64 に収まらずに ±∞ になったもの（$10^{400}=10^{500}$）・余りや床関数のように、大きい数の丸めで値が大きく変わるもの（$3^{100}\bmod7$）
 ///
-/// 小数を書いた式（小数は丸めた値のことが多い）の = と ≠、≈、厳密の道に無い式、50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）。
-/// 小数があっても、大小（$0.9999999999<1$）は書いてあるとおりに比べる
+/// ≈、厳密の道に無い式、50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）。
+/// 小数は、書いてある桁で終わる数として比べる（$\pi=3.141592654$ は偽、$0.1+0.2=0.3$ は真。丸めた値だと言うなら ≈）
 ///
 /// 使ったスライダー `used` は、値が整数のときだけ、その値を入れて比べる
 fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
@@ -676,13 +704,10 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
     }
     let [l, r] = link.exact.as_ref()?;
     let rounded = matches!(link.rel, Rel::Eq | Rel::Ne);
-    if rounded && link.has_decimals() {
-        return None;
-    }
     let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
     let written = used.iter().any(|n| by_formula(n, params));
     if used.is_empty() || link.numeric || written {
-        if let Some(found) = compare_exactly(l, r, rounded, &given) {
+        if let Some(found) = compare_terms(l, r, rounded, link.only_written_decimals([l, r]), &given) {
             return Some(found);
         }
     }
@@ -698,7 +723,8 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
             _ => e,
         }
     };
-    compare_exactly(&open(l), &open(r), rounded, &given)
+    let (l, r) = (open(l), open(r));
+    compare_terms(&l, &r, rounded, link.only_written_decimals([&l, &r]), &given)
 }
 
 /// 正確な値の分かる式で書いたスライダーか
@@ -818,6 +844,11 @@ pub(crate) fn sign_of_difference(l: &Expr, r: &Expr, params: &Params) -> Option<
 
 /// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない。`given` は、値を入れるスライダー
 fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    compare_terms(l, r, plain, false, given)
+}
+
+/// [`compare_exactly`]。`written` なら、小数は利用者が書いた桁のとおり（展開の途中で丸めた数ではない）
+fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{ball, num, term};
     use std::cmp::Ordering;
     let of_rat = |q: &num::Rat| match num::sign(q) {
@@ -828,7 +859,7 @@ fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(s
     let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
         let mut c = crate::exact::convert::Converter::new(&defs, given);
         let (l, r) = (c.term(l).ok()?, c.term(r).ok()?);
-        if plain && c.decimal {
+        if plain && c.decimal && !written {
             return Some(None);
         }
         let diff = term::sub(l, r);

@@ -3,6 +3,7 @@
   // 値は計算エンジンに点を渡して聞く（values）。ここでは線のつなぎ方と絵だけを決める
   import { untrack } from 'svelte'
   import ComplexSurface from './ComplexSurface.svelte'
+  import { snapTarget, type Solution } from './complexBranch'
   import {
     arrowsAlong, complexText, fitHeight, fitWindow, niceUp, RANGES, roundTo, sectionOf, sectionPoint, sectionRange, sectionShare, traceCurve,
     type ComplexRow, type ComplexSource, type HeightKind, type MapShape, type Point, type SectionLine, type Traced, type Turn4, type Window,
@@ -24,12 +25,21 @@
     onHeight: (kind: HeightKind) => void
     onCompress: (on: boolean) => void
     onTurn4: (turn: Turn4 | undefined) => void
-    onProbe: (p: Point) => void
+    /** 点を動かす。jump は「動かした」のでなく「そこに置いた」（枝を続けて追う道が、そこから始まる） */
+    onProbe: (p: Point, jump?: boolean) => void
+    /** 動かした道と、道の点ごとの続けた値（枝の無い関数では空） */
+    trail: readonly Point[]
+    going: readonly (Point | null)[]
+    /** 逆像の解（右の平面で押した点 row.target へ行く点） */
+    solutions: readonly Solution[]
+    onTarget: (w: Point) => void
     onMap: (patch: Partial<ComplexRow['map']>) => void
     onSection: (patch: Partial<ComplexRow['section']>) => void
     on3d: () => void
+    /** 「ほかの見せ方」の札（ComplexMore.svelte）に替える */
+    onMore: () => void
   }
-  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, onProbe, onMap, onSection, on3d }: Props = $props()
+  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, onProbe, trail, going, solutions, onTarget, onMap, onSection, on3d, onMore }: Props = $props()
 
   const v = $derived(source.variable === 'zeta' ? 'ζ' : source.variable)
   const f = $derived(source.name ?? 'f')
@@ -210,8 +220,10 @@
     const span = 2 * left.half[0]
     return [roundTo(left.center[0] + left.half[0] * (2 * u - 1), span), roundTo(left.center[1] + left.half[1] * (1 - 2 * w), span)]
   }
+  let pressed = false
   function leftDown(e: PointerEvent) {
     if (e.button !== 0) return
+    pressed = true
     e.preventDefault()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     playing = false
@@ -228,10 +240,55 @@
   function leftMove(e: PointerEvent) {
     if (!grab) return
     const at = leftPoint(e)
-    if (grab === 'probe') onProbe(at)
+    const jump = pressed && offset(at) > 14
+    pressed = false
+    if (grab === 'probe') onProbe(at, jump)
     else if (grab === 'rim') onMap({ r: roundTo(Math.hypot(at[0] - row.map.center[0], at[1] - row.map.center[1]), 2 * left.half[0]) })
     else onMap({ [grab]: at })
   }
+
+  /** 点 p と今の点の、左の平面の画面の上での離れ */
+  const offset = (p: Point) => (row.probe ? (Math.hypot(p[0] - row.probe[0], p[1] - row.probe[1]) / left.half[0]) * (side / 2) : 0)
+
+  // 右の平面（像）: 押した点 w の逆像
+  let aiming = false
+  function rightMove(e: PointerEvent) {
+    if (!aiming || !right) return
+    const b = (e.currentTarget as Element).getBoundingClientRect()
+    const u = Math.min(1, Math.max(0, (e.clientX - b.left) / b.width))
+    const t = Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))
+    const span = 2 * right.half[0]
+    const w: Point = [roundTo(right.center[0] + right.half[0] * (2 * u - 1), span), roundTo(right.center[1] + right.half[1] * (1 - 2 * t), span)]
+    onTarget(snapTarget(w, (span / b.width) * (e.pointerType === 'touch' ? 9 : 5)))
+  }
+  function rightDown(e: PointerEvent) {
+    if (e.button !== 0 || !right) return
+    e.preventDefault()
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+    // 移行の途中の絵は f(z) の平面でないので、先に像まで進める
+    if (moved < 1) {
+      playing = false
+      onMap({ s: 1 })
+    }
+    aiming = true
+    rightMove(e)
+  }
+  function rightKey(e: KeyboardEvent) {
+    const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, Point>)[e.key]
+    if (!d || !right) return
+    e.preventDefault()
+    const span = 2 * right.half[0]
+    const step = span / (e.shiftKey ? 400 : 40)
+    const w = row.target ?? [0, 0]
+    onTarget([roundTo(w[0] + d[0] * step, span), roundTo(w[1] + d[1] * step, span)])
+  }
+  /** 続けた値の道（値の無い所で切る） */
+  const goingParts = $derived.by(() => {
+    const out: Point[][] = [[]]
+    for (const w of going) if (w) out[out.length - 1].push(w)
+      else if (out[out.length - 1].length) out.push([])
+    return out.filter((p) => p.length > 1)
+  })
 
   // ---- 断面 ----
   const chart = $derived.by(() => {
@@ -274,15 +331,20 @@
   })
   const cursorTo = $derived(cursor === null || !row.probe ? null : one(row.probe))
   let dragging = false
+  let landed = false
   function chartMove(e: PointerEvent) {
     if (!dragging) return
+    // 押した所へ飛んだときは、そこに点を置き直す（動かした道にしない）
+    const jump = landed
+    landed = false
     const b = (e.currentTarget as Element).getBoundingClientRect()
-    putCursor((e.clientX - b.left - PAD) / chartW)
+    const s = (e.clientX - b.left - PAD) / chartW
+    putCursor(s, jump && (cursor === null || Math.abs(s - cursor) * chartW > 14))
   }
-  function putCursor(s: number) {
+  function putCursor(s: number, jump = cursor === null) {
     const p = sectionPoint(sectionOf(row), rect, Math.min(1, Math.max(0, s)))
     const span = rect[1] - rect[0]
-    onProbe([roundTo(p[0], span), roundTo(p[1], span)])
+    onProbe([roundTo(p[0], span), roundTo(p[1], span)], jump)
   }
 
   // ---- スライダー（▶ が動かすもの） ----
@@ -339,6 +401,7 @@
         <button type="button" aria-pressed={row.section.line === l.line} onclick={() => onSection({ line: l.line })}>{l.label}</button>
       {/each}
     {/if}
+    {#if !mini}<button type="button" title="ほかの見せ方: 偏角と大きさの線・実部と虚部・リーマン球" onclick={onMore}>ほか</button>{/if}
   </div>
   {/if}
   {#if row.view === 'height'}
@@ -398,10 +461,13 @@
             {#each [row.map.p, row.map.q] as e, k (k)}<circle class="end" cx={px(left, e, side)[0]} cy={px(left, e, side)[1]} r="5" />{/each}
           {/if}
           {#if dot}<circle class="dot" cx={px(left, dot, side)[0]} cy={px(left, dot, side)[1]} r="5" />{/if}
+          {#if trail.length > 1}<path class="trail" d={path(trail, left, side)} />{/if}
+          {#each solutions as s, k (k)}<circle class="root" cx={px(left, [s[0], s[1]], side)[0]} cy={px(left, [s[0], s[1]], side)[1]} r="4.5" />{/each}
           {#if row.probe}<path class="probe" d={diamond(px(left, row.probe, side))} />{/if}
         </svg>
         {/if}
-        <svg width={side} height={side} role="img" aria-label="{f}({v}) の平面">
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+        <svg class="grab" width={side} height={side} role="img" aria-label="{f}({v}) の平面（押した値になる {v} の点を全部出す。矢印キーで動かす）" tabindex="0" onkeydown={rightKey} onpointerdown={rightDown} onpointermove={rightMove} onpointerup={() => (aiming = false)} onpointercancel={() => (aiming = false)}>
           {#if right && images}
             {@render axes(right)}
             {#each images as c, k (k)}
@@ -413,6 +479,11 @@
             {/each}
             {@render labels(right, moved < 1 ? '移行の途中' : `${f}(${v}) 平面`)}
             {#if dotTo}<circle class="dot" cx={px(right, dotTo, side)[0]} cy={px(right, dotTo, side)[1]} r="5" />{/if}
+            {#if moved >= 1}
+              {#each goingParts as p, k (k)}<path class="trail" d={path(p, right, side)} />{/each}
+              {#if going.length && going[going.length - 1]}{@const [x, y] = px(right, going[going.length - 1]!, side)}<circle class="going" cx={x} cy={y} r="5" />{/if}
+              {#if row.target}{@const [x, y] = px(right, row.target, side)}<path class="target" d="M{x - 8} {y}H{x + 8}M{x} {y - 8}V{y + 8}" />{/if}
+            {/if}
             {#if row.probe && probeTo}<path class="probe" d={diamond(px(right, place(row.probe, probeTo), side))} />{/if}
           {:else}
             <text class="tick" x={side / 2} y={side / 2} text-anchor="middle">計算できません</text>
@@ -422,7 +493,7 @@
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
       <svg class="grab chart" width={chartAll} height={chartH + 18} role="img" aria-label="断面のグラフ（矢印キーで点を動かす）" tabindex="0" onkeydown={chartKey}
-        onpointerdown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); playing = false; dragging = true; chartMove(e) }}
+        onpointerdown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); playing = false; dragging = true; landed = true; chartMove(e) }}
         onpointermove={chartMove} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}>
         {#if chart}
           <svg x={PAD} y="0" width={chartW} height={chartH}>
@@ -470,10 +541,8 @@
 
 <style>
   .complex-card {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
-    z-index: 3;
+    /* 置く所は App.svelte の .complex-dock（左下に、上へ積む） */
+    position: relative;
     box-sizing: border-box;
     padding: 0 8px 6px;
     border: 1px solid var(--border-strong);
@@ -636,6 +705,25 @@
     fill: #fa7e19;
     stroke: #fff;
     stroke-width: 1.5;
+  }
+  .trail {
+    fill: none;
+    stroke: #7b2cbf;
+    stroke-width: 2.2;
+  }
+  .going {
+    fill: #7b2cbf;
+    stroke: #fff;
+    stroke-width: 1.5;
+  }
+  .root {
+    fill: #d81b3c;
+    stroke: #fff;
+    stroke-width: 1.5;
+  }
+  .target {
+    stroke: #d81b3c;
+    stroke-width: 2.4;
   }
   .probe {
     fill: #fff;

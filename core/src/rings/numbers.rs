@@ -150,12 +150,15 @@ impl Field {
     pub fn name(&self) -> String {
         match &self.root {
             Ok(d) => format!("{}(√{})", self.base, signed(*d)),
-            Err(x) => format!("{}[{x}]/({})", self.base, poly_text(&self.f, x)),
+            Err(x) => {
+                let x = crate::expand::screen_name(x);
+                format!("{}[{x}]/({})", self.base, poly_text(&self.f, &x))
+            }
         }
     }
 
     pub fn shown(&self, a: &[Q]) -> String {
-        let Ok(d) = &self.root else { return format!("[{}]", poly_text(a, self.root.as_ref().err().map_or("t", String::as_str))) };
+        let Ok(d) = &self.root else { return format!("[{}]", poly_text(a, &self.root.as_ref().err().map_or("t".into(), |x| crate::expand::screen_name(x)))) };
         // a + b√d の順
         let (p, q) = (a.first().copied().unwrap_or(Q::ZERO), a.get(1).copied().unwrap_or(Q::ZERO));
         let part = poly_text(&[Q::ZERO, Q(q.0.abs(), q.1)], &format!("√{}", signed(*d)));
@@ -190,8 +193,8 @@ impl Field {
             g => {
                 let lead = over(g[g.len() - 1].inv())?;
                 let g = over(mul(g, &[lead]))?;
-                let x = self.root.as_ref().err().map_or("t", String::as_str);
-                Err(Stop::Say(format!("{} は {} の単元ではありません（割る多項式と共通の因数 {} を持つので、掛けて 1 になる元が無い）", self.shown(a), self.name(), poly_text(&g, x))))
+                let x = self.root.as_ref().err().map_or("t".into(), |x| crate::expand::screen_name(x));
+                Err(Stop::Say(format!("{} は {} の単元ではありません（割る多項式と共通の因数 {} を持つので、掛けて 1 になる元が無い）", self.shown(a), self.name(), poly_text(&g, &x))))
             }
         }
     }

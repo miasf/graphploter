@@ -183,6 +183,7 @@ const cases = {
     await page.waitForFunction(() => !!window.__viewer)
     await settle(page, 1800)
     check('開き直しても同じ見方と点', await page.evaluate(() => [...document.querySelectorAll('.complex-strip [aria-pressed=true], .complex-card [aria-pressed=true]')].map((b) => b.textContent)), ['ℂ', '断面', '虚軸'])
+    await valueReady(page)
     check('開き直しても同じ値', await readout(page), 'z = −2+2i → f(z) = 1−8i')
     // 削除を戻す
     await page.evaluate(() => document.querySelector('aside li.item button[aria-label*="削除"], aside li.item button[title*="削除"]').click())
@@ -190,6 +191,7 @@ const cases = {
     check('消した', await page.locator('.complex-strip').count(), 0)
     await page.evaluate(() => document.querySelector('.undo-delete').click())
     await settle(page)
+    await valueReady(page)
     check('削除を戻しても同じ', [await readout(page), await page.locator('.complex-card').count()], ['z = −2+2i → f(z) = 1−8i', 1])
     await strip(page, 'ℂ')
     await settle(page)
@@ -372,6 +374,7 @@ const cases = {
     await settle(page, 1500)
     await shot(page, 'm-hint')
     check('案内', await page.locator('.complex-strip .hint-text').textContent(), '← 複素平面で見る')
+    await steady(page)
     const at = await places(page)
     await strip(page, 'ℂ')
     await settle(page)

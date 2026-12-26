@@ -324,6 +324,8 @@ impl Ring {
         match &self.kind {
             Kind::Mod(n) if self.field => field_name(*n),
             Kind::Mod(n) => format!("ℤ/{n}ℤ"),
+            // 𝔽_q（q = pⁿ）と書いた体
+            Kind::Poly { .. } if self.field => field_name(self.order),
             Kind::Poly { p, f, letter } => format!("{}[{letter}]/({})", field_name(*p), poly_text(f, letter)),
             Kind::Quot { base, ideal, .. } => {
                 let b = base.name();

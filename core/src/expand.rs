@@ -37,9 +37,12 @@ pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
 mod holomorphic;
-pub(crate) use holomorphic::{EVERY_WAY, NOT_HOLOMORPHIC};
+pub(crate) use holomorphic::{toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod surface_poles;
 mod wide_sums;
+/// 等式で書いた曲線の上の線積分の、値と発散
+mod traced;
 mod tails;
 pub(crate) mod ends;
 pub(crate) mod extremum;
@@ -2181,6 +2184,10 @@ pub fn set_kind(label: String) {
     KIND.with(|x| *x.borrow_mut() = Some(label));
 }
 
+pub(crate) fn clear_kind() {
+    KIND.with(|x| *x.borrow_mut() = None);
+}
+
 pub fn kind_label() -> Option<String> {
     KIND.with(|x| x.borrow().clone()).map(crate::generic::atoms::text)
 }
@@ -3122,6 +3129,8 @@ pub(crate) struct Expander<'a> {
     path_letters: Vec<String>,
     /// 座標を含む積分を、動く跳びで分けた小区間を積分している間だけ true（小区間をもう一度分けない。文書 22 の RC7）
     jump_split: bool,
+    /// ∞ までの Σ を打ち切った式にせず、残りの文字に数が入ってから ∞ まで足す節にする（[`wide_sums`]）
+    whole_tails: bool,
     /// 相手が 2 成分のベクトルの間だけ true: 2 変数の $\nabla f$ を 2 成分にする（[`Expander::bin_flat`]。文書 25 の FV4）
     flat_gradient: bool,
     /// 点ごとに範囲の変わる Σ・Π の添字（中の Σ・Π の端に使える。[`ends`]）
@@ -3592,7 +3601,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, path_letters: Vec::new(), jump_split: false, flat_gradient: false, moving: Vec::new(),
+            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(),
         }
     }
 
@@ -3887,10 +3896,18 @@ impl<'a> Expander<'a> {
                 // 行列・ベクトルを渡した自作の関数（文書 33 の TS3）
                 let mut ready = None;
                 if *primes == 0 {
+                    if let Some(v) = self.applied_with_whole_tails(e, name, args)? {
+                        return Ok(v);
+                    }
                     match self.given_vectors(name, args)? {
                         given::Given::Value(value) => return Ok(value),
                         given::Given::Args(vals) => ready = Some(vals),
                         given::Given::Unread => {}
+                    }
+                }
+                if *primes > 0 {
+                    if let Some(v) = self.applied_with_whole_tails(e, name, args)? {
+                        return Ok(v);
                     }
                 }
                 // 端が両方 ∞ の複素数の積分で決めた f(1): 引数を数にしてから、留数で
@@ -5546,7 +5563,13 @@ impl<'a> Expander<'a> {
         if values.is_empty() {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
         }
-        let symbolic = self.scalar(body).ok();
+        let whole = !self.whole_tails && self.endless_within(body, &names);
+        if whole {
+            if let Some(v) = self.whole_tail_total(sum, &names, &values, body) {
+                return Ok(Expr::Num(v));
+            }
+        }
+        let symbolic = if whole { None } else { self.scalar(body).ok() };
         let mut terms = Vec::with_capacity(values.len());
         let mut nodes = 0;
         for vals in &values {
@@ -8073,10 +8096,16 @@ impl<'a> Expander<'a> {
             bounds.push((bound(l, i)?, bound(h, i)?));
         }
         self.int_depth += levels.len();
-        let g = self.scalar(inner);
+        let own: Vec<String> = levels.iter().map(|l| l.0.clone()).collect();
+        let whole = !self.whole_tails && self.endless_within(inner, &own);
+        let g = if whole { self.with_whole_tails(|x| x.scalar(inner)) } else { self.scalar(inner) };
         self.int_depth -= levels.len();
         let g = g.ok()?;
         let f = Program::compile_with(&g, &names, self.params).ok()?;
+        // 中の ∞ の和が、点ごとに決まらない（条件収束で遅い・発散）なら、打ち切った和を積分した値は出さない
+        if whole && !self.tails_settle(&f, &bounds) {
+            return Some(Err("積分の中の Σ の値を決められません（項がとても遅く小さくなるか、収束しない）".into()));
+        }
         // パラメータを使っていれば、スライダーが動いたら計算し直す
         USED_PARAMS.with(|u| {
             let mut u = u.borrow_mut();
@@ -8493,6 +8522,11 @@ impl<'a> Expander<'a> {
     fn extremum(&mut self, max: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         let [lo, hi] = args else { return Err("max・min は、max_{t ∈ [0, 1]} の形で範囲を書いてください".into()) };
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
+        if !self.whole_tails && self.endless_within(body, &[var.to_string()]) {
+            if let Some(v) = self.with_whole_tails(|x| x.scalar(body)).ok().and_then(|g| self.closed_extremum(max, var, &lo, &hi, &g)) {
+                return Ok(Expr::Num(v));
+            }
+        }
         let g = self.scalar(body)?;
         // 値が定数になるもの（範囲と中身が t とパラメータだけ）は、分枝限定法で保証つきの最大・最小にする
         if let Some(v) = self.closed_extremum(max, var, &lo, &hi, &g) {
@@ -8992,6 +9026,7 @@ impl<'a> Expander<'a> {
         // 等式の条件を解いて、点の式に入れる。残りの条件は媒介変数の範囲
         let (eqs, mut chains) = split_equalities(chains);
         if !eqs.is_empty() {
+            let written = (comps.clone(), params.clone(), chains.clone());
             let (solved, rest, unsolved) = self.eliminate(&params, &eqs)?;
             let back = |v: &str| solved.iter().find(|(w, _)| w == v).map(|(_, e)| e.clone());
             comps = comps.iter().map(|c| c.substitute(&back)).collect();
@@ -9000,6 +9035,15 @@ impl<'a> Expander<'a> {
             // 1 次式に解けない等式（x² + y² = 1・x² + y² + z² = 1）が残れば、点を数値で探す
             if !unsolved.is_empty() {
                 return self.implicit_integral(&comps, &chains, &unsolved, &params, vec_mode, diffs, coords, body, rev);
+            }
+            // z = x² + y² の上の 1/z: 解いた式の 2 重積分は、中の特異点を見落とすので、曲面の上で発散を見る
+            let plain = written.1.len() == 3 && written.0.iter().zip(&written.1).all(|(c, v)| matches!(c, Expr::Var(w) if w == v)) && written.1 == coords;
+            if let (true, [eq]) = (plain && dim == 3, eqs.as_slice()) {
+                if let Ok(measure) = self.measure_of(2, 3, diffs, vec_mode, &[], coords) {
+                    if let Some(e) = self.surface_diverges(eq, &written.2, &written.1, vec_mode, &measure, body) {
+                        return Err(e);
+                    }
+                }
             }
         }
         let k = params.len();
@@ -9818,6 +9862,7 @@ impl<'a> Expander<'a> {
             }
             jac.push(row);
         }
+        let points = comps.iter().map(|c| compile(c, "点")).collect::<Result<Vec<_>, _>>()?;
         let pairs = self.condition_pairs(params, chains)?;
         let free = |e: &Expr| !params.iter().any(|v| e.uses_var(v));
         let mut known: Vec<(Option<f64>, Option<f64>)> = vec![(None, None); 3];
@@ -9856,7 +9901,20 @@ impl<'a> Expander<'a> {
         };
         // 被積分関数が変数とパラメータだけの式なら、その細かさにも合わせて点を置く
         let probes: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &names, self.params).ok()).collect();
+        let traced_paths = if k == 1 && probes.is_some() { crate::implicit::traced(&manifold) } else { None };
+        // 曲線の上の、値が数になる積分: 発散する点（1/(1 − x) の (1, 0)）を確かめながら、1 次元の積分で
+        let weight = match measure {
+            _ if vec_mode => Some(traced::Weight::Dot),
+            Measure::Natural | Measure::Plain => Some(traced::Weight::Arc),
+            Measure::Coord(j) => Some(traced::Weight::Coord(j)),
+            Measure::Form(..) => None,
+        };
+        let line = match (&probes, weight) {
+            (Some(fields), Some(weight)) if k == 1 => Some(traced::Line { fields, jac: &jac, comps: &points, weight }),
+            _ => None,
+        };
         let nodes = match &probes {
+            Some(_) if line.is_some() && traced_paths.is_some() => Vec::new(),
             Some(progs) if k == 1 => {
                 let probe = |pts: &[[f64; 3]]| -> Vec<Vec<f64>> {
                     let cols: Vec<Vec<f64>> = (0..p).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
@@ -9872,7 +9930,30 @@ impl<'a> Expander<'a> {
             }
             _ => crate::implicit::nodes(&manifold)?,
         };
+        let mut found = None;
+        if let Some(line) = &line {
+            line.fields.iter().for_each(|f| record_used_params(f.used_params()));
+            match &traced_paths {
+                Some(paths) => found = Some(traced::total(paths, line)?),
+                None => traced::check(&manifold, &nodes, line)?,
+            }
+        }
         let pts: Vec<[f64; 3]> = nodes.iter().map(|n| n.u).collect();
+        // 曲面の上で被積分関数が限りなく大きくなる積分（表面の点が (x, y, z) そのもののとき）
+        if let (Some(progs), (3, 1, 3)) = (&probes, (p, q, dim)) {
+            let whole = comps.iter().zip(params).all(|(c, v)| matches!(c, Expr::Var(w) if w == v));
+            let weight = match measure {
+                _ if vec_mode => surface_poles::Weight::Flux,
+                Measure::Form(j, sign) => surface_poles::Weight::Part(j, if sign { 1.0 } else { -1.0 }),
+                _ => surface_poles::Weight::Area,
+            };
+            if whole {
+                if let Some(v) = self.surface_poles(&manifold, &fields, progs, params, weight, &pts)? {
+                    progs.iter().for_each(|p| record_used_params(p.used_params()));
+                    return Ok(Expr::Num(if orientation(rev, vec_mode, measure) == Some(true) { -v } else { v }));
+                }
+            }
+        }
         let at = |prog: &Program| -> Vec<f64> {
             let cols: Vec<Vec<f64>> = (0..p).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
@@ -9930,6 +10011,9 @@ impl<'a> Expander<'a> {
         // 1 = x² + y² のように囲む側が右辺 < 左辺 の側なら、書き方の決まりで時計回りになる。黙って符号が変わらないように言う
         if !rev && k == 1 && (vec_mode || matches!(measure, Measure::Coord(_))) && crate::implicit::encloses_positive(&manifold) {
             add_note(CLOCKWISE_NOTE);
+        }
+        if let Some(v) = found {
+            return Ok(Expr::Num(if v != 0.0 && orientation(rev, vec_mode, measure) == Some(true) { -v } else { v }));
         }
         // 被積分関数が変数とパラメータだけの式なら、点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点)
         if let Some(progs) = probes {
@@ -10574,6 +10658,15 @@ impl<'a> Expander<'a> {
         if matches!(g, Expr::Tuple(_) | Expr::List(..)) {
             return Err("複素積分の中身は、数の値の式（f(z)）にしてください".into());
         }
+        // 主値と書いた Log は続けない。続ける関数と和になっていれば、分けて積分する
+        let mix = crate::contour::principal::mix(&g, zvar, self.params);
+        if let crate::contour::principal::Mix::Parts(kept, rest) = &mix {
+            let kept = self.contour_integral_inner(c, kept, zvar, arc)?;
+            let rest = self.contour_integral_inner(c, rest, zvar, arc)?;
+            // 図と内訳は、分けた片方だけのものになるので出さない
+            CONTOUR.take();
+            return Ok(crate::diff::add(kept, rest));
+        }
         // 経路の近く・上の特異点（文書 6 の Z2）: 経路の上の極は誤り、近くの特異点はその点に一番近い t で区間を分ける
         let length = crate::contour::Traced::new(c, self.params).map_or(0.0, |t| t.length);
         let near = self.contour_singularities(c, &g, zvar)?;
@@ -10582,7 +10675,13 @@ impl<'a> Expander<'a> {
         }
         let close = near.as_ref().and_then(|v| v.iter().find(|n| n.dist < 1e-2 * length)).map(|n| near_text("z", n));
         // 多価関数を経路に沿って続ける（文書 6 の Z5）。枝の切れ目を通らない（続けた値が主値のまま）なら今までの道
-        let cont = self.continuation(c, &g, zvar)?;
+        let cont = match mix {
+            crate::contour::principal::Mix::Alone => None,
+            crate::contour::principal::Mix::Tangled if self.continuation(c, &g, zvar)?.is_some() => {
+                return Err("主値の Log と、経路に沿って続ける多価の関数（√・ln など）が 1 つの項に混ざっていて、経路が枝の切れ目を通ります。どちらの枝で掛けるか決まらないので、値を出しません（全部を主値にするか、続けるかにそろえてください）".into());
+            }
+            _ => self.continuation(c, &g, zvar)?,
+        };
         let mut total: Option<Expr> = None;
         for (k, (f, a, b)) in crate::contour::integrand(c, &g, zvar, arc).into_iter().enumerate() {
             let cuts = near.as_ref().map(|v| v.iter().filter(|n| n.piece == k).map(|n| n.t).collect());
@@ -10724,7 +10823,9 @@ impl<'a> Expander<'a> {
         }
         let pad = 0.5 * (hi.re - lo.re).max(hi.im - lo.im);
         let shown = |z: C| z.re >= lo.re - pad && z.re <= hi.re + pad && z.im >= lo.im - pad && z.im <= hi.im + pad;
-        let holomorphic = !arc && !contour::uses_nonholomorphic(g, zvar) && cont.is_none();
+        // 主値の Log の枝の切れ目が、経路の中を通るので、留数定理は使えない
+        let cut = !matches!(contour::principal::mix(g, zvar, self.params), contour::principal::Mix::Absent);
+        let holomorphic = !arc && !cut && !contour::uses_nonholomorphic(g, zvar) && cont.is_none();
         // 極（表の行の順: 実部、虚部の小さい順）
         let mut poles: Vec<C> = found.iter().filter(|s| matches!(s.kind, SingularKind::Pole(_))).map(|s| s.z).collect();
         poles.sort_by(|a, b| (a.re, a.im).partial_cmp(&(b.re, b.im)).unwrap_or(std::cmp::Ordering::Equal));
@@ -12718,6 +12819,9 @@ impl<'a> Expander<'a> {
             crate::eval::Program::compile_with(e, &names, self.params).ok()?.eval_batch(&[&[at]], &mut out);
             (out[0].re.is_finite() && out[0].im.abs() < 1e-12).then_some(out[0].re)
         };
+        if self.whole_tails && r.closed.is_none() {
+            return None;
+        }
         // 閉じた形は、部分和と合うときだけ使う（比が ½ 〜 0.8 の点で比べる）
         let size = ratio.clone().unwrap_or_else(|| base.clone());
         let closed = r.closed.as_ref().and_then(|t| engine(self, t)).filter(|c| {
@@ -12736,6 +12840,9 @@ impl<'a> Expander<'a> {
             let near = bin(BinOp::Sub, Expr::Num(edge), abs(size));
             let args = vec![Expr::Num(1.0), Expr::Num(0.0), near, balanced(part(few), BinOp::Add), Expr::Num(0.0), Expr::Num(0.0), c];
             return Some(guard(Expr::Call(Func::Piece, args)));
+        }
+        if self.whole_tails {
+            return None;
         }
         // どこでも収束する級数は、今までの道が表示範囲で項が小さくなるまで足す（説明の「範囲の外」の断りは要らない）
         if ratio.is_none() {
@@ -12978,6 +13085,9 @@ impl<'a> Expander<'a> {
                 if self.probing_limit && uses_internal_var(&g, Some(var)) && self.free_names(&g, var).iter().all(|n| n.starts_with('#')) {
                     return Err(LIMIT_INTEGRAL_SAMPLE.into());
                 }
+                if self.whole_tails {
+                    return self.whole_tail(var, a, body, &g);
+                }
                 // ⚙ の段 m（文書 19 の D28）: m 項の部分和
                 mark_series_stage();
                 if let Some(m) = crate::nest::stage() {
@@ -12994,6 +13104,18 @@ impl<'a> Expander<'a> {
         let sym = if sum { "Σ" } else { "Π" };
         if b < a {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
+        }
+        // 項の中の ∞ までの和は、番号に数を入れてから ∞ まで足す（番号が文字のままだと、打ち切った和の式になる）
+        let own = [var.to_string()];
+        let whole = !self.whole_tails && self.endless_within(body, &own);
+        if whole && (b - a) as u64 >= MAX_TERMS as u64 {
+            // 初めの項が発散するなら、その誤り
+            self.scalar(&body.substitute(&|v: &str| (v == var).then_some(Expr::Num(a as f64))))?;
+        } else if whole {
+            let values: Vec<Vec<f64>> = (a..=b).map(|k| vec![k as f64]).collect();
+            if let Some(v) = self.whole_tail_total(sum, &own, &values, body) {
+                return Ok(Expr::Num(v));
+            }
         }
         if (b - a) as u64 >= MAX_TERMS as u64 {
             // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
@@ -13013,7 +13135,7 @@ impl<'a> Expander<'a> {
         let mut nodes = 0;
         // 先に中身を記号のまま 1 回展開して、数を入れる（中の微分・差分は、その変数の式になってから数が入る）。
         // 展開できなければ（範囲が束縛する変数で決まる入れ子の Σ など）、項ごとに数を入れてから展開する
-        let symbolic = self.scalar(body).ok();
+        let symbolic = if whole { None } else { self.scalar(body).ok() };
         let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
         for k in a..=b {
             let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then_some(Expr::Num(k as f64)));
@@ -13064,7 +13186,7 @@ impl<'a> Expander<'a> {
             product: crate::accurate::Product,
         }
         const CHUNK: i64 = 1 << 16;
-        let g = self.scalar(body).ok()?;
+        let g = self.with_whole_tails(|x| x.scalar(body)).ok()?;
         let prog = crate::eval::Program::compile_with(&g, &[var], self.params).ok()?;
         prog.used_params().iter().for_each(|p| note_param(p));
         let values: Vec<String> = prog.used_params().iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();

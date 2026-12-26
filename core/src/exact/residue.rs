@@ -674,7 +674,7 @@ fn unturned(t: &Term) -> Term {
     }
 }
 
-fn has_fn(t: &Term, f: Func) -> bool {
+pub(super) fn has_fn(t: &Term, f: Func) -> bool {
     match t {
         Term::Fn(g, v) => *g == f || v.iter().any(|a| has_fn(a, f)),
         Term::Add(v) | Term::Mul(v) => v.iter().any(|a| has_fn(a, f)),

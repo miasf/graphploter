@@ -109,7 +109,143 @@ fn parted(e: &Expr, m: &str, n: &str) -> Option<(Expr, Expr)> {
     }
 }
 
+/// 定義の仮引数の名前（`#0`）が残っているか
+fn uses_argument(e: &Expr) -> bool {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    names.iter().any(|n| super::is_argument(n))
+}
+
 impl Expander<'_> {
+    /// `f` の間、∞ までの和を打ち切らない
+    pub(crate) fn with_whole_tails<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.whole_tails, true);
+        let out = f(self);
+        self.whole_tails = before;
+        out
+    }
+
+    /// 文字の残る $\sum_{k=a}^\infty g$ を、文字に数が入ってから ∞ まで足す節に。閉じた形のあるべき級数は、その式
+    pub(super) fn whole_tail(&mut self, var: &str, a: i64, body: &Expr, g: &Expr) -> Result<Expr, String> {
+        if let Some(e) = self.power_series(var, a, g) {
+            return Ok(e);
+        }
+        let start = Lit { l: Expr::Num(a as f64), op: Op::Le, r: Expr::Var(var.into()) };
+        let shape = crate::pointwise::ranged::read(true, vec![start], var, &|_| false).ok_or("内部エラー: ∞ までの和の形")?;
+        self.ranged_node(&shape, var, body)
+    }
+
+    /// 文字 `letters` で値の変わる、∞ までの和があるか。定義した関数・名前の中も見る
+    pub(super) fn endless_within(&self, e: &Expr, letters: &[String]) -> bool {
+        self.endless_from(e, letters, &mut Vec::new())
+    }
+
+    /// 同じ定義・スライダーの新しい計算（∞ までの和を打ち切らない指定も同じ）
+    pub(crate) fn beside(&self) -> Expander<'_> {
+        Expander { whole_tails: self.whole_tails, ..Expander::new(self.defs, self.params) }
+    }
+
+    /// 番号 `n` で変わる ∞ までの和が `e` にあり、まだ打ち切らない計算の中でない
+    pub(crate) fn varies_endlessly(&self, e: &Expr, n: &str) -> bool {
+        !self.whole_tails && self.endless_within(e, &[n.to_string()])
+    }
+
+    fn endless_from(&self, e: &Expr, letters: &[String], seen: &mut Vec<String>) -> bool {
+        let found = std::cell::Cell::new(false);
+        let calls = std::cell::RefCell::new(Vec::new());
+        e.rewrite(&|e| {
+            match e {
+                Expr::Binder { op, args, .. } if op == "sum" => {
+                    let endless = args.iter().any(|a| a.infinity_sign().is_some());
+                    found.set(found.get() || endless && letters.iter().any(|v| e.uses_var(v)));
+                }
+                Expr::Apply { name, args, .. } if args.iter().any(|a| letters.iter().any(|v| a.uses_var(v))) => calls.borrow_mut().push(name.clone()),
+                _ => {}
+            }
+            None
+        });
+        found.get() || calls.into_inner().iter().any(|n| self.endless_definition(n, seen))
+    }
+
+    /// 関数 `name` の値に、引数で変わる ∞ までの和があるか
+    fn endless_definition(&self, name: &str, seen: &mut Vec<String>) -> bool {
+        if seen.iter().any(|s| s == name) {
+            return false;
+        }
+        seen.push(name.to_string());
+        let Some(Def::Function { args, body }) = self.defs.get(name) else { return false };
+        self.endless_from(body, args, seen)
+    }
+
+    /// 番号の組 `values` の全部での、項 `body` の和（積）。項の中の ∞ までの和は、番号に数を入れて足す。
+    /// 項が数にならない（座標が残る・収束しない所がある）なら None
+    pub(super) fn whole_tail_total(&mut self, sum: bool, names: &[String], values: &[Vec<f64>], body: &Expr) -> Option<f64> {
+        let g = self.with_whole_tails(|x| x.scalar(body)).ok()?;
+        let letters: Vec<&str> = names.iter().map(String::as_str).collect();
+        let f = crate::eval::Program::compile_with(&g, &letters, self.params).ok()?;
+        let columns: Vec<Vec<f64>> = (0..names.len()).map(|k| values.iter().map(|v| v[k]).collect()).collect();
+        let inputs: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+        let mut out = vec![C::default(); values.len()];
+        f.eval_batch(&inputs, &mut out);
+        let terms: Vec<f64> = out.iter().map(|v| crate::eval::as_real(*v)).collect();
+        if terms.iter().any(|t| !t.is_finite()) {
+            return None;
+        }
+        f.used_params().iter().for_each(|p| note_param(p));
+        mark_numeric();
+        Some(if sum { crate::accurate::sum(&terms) } else { crate::accurate::product(&terms) })
+    }
+
+    /// 範囲 `bounds` の中の数か所で、中の ∞ までの和の値が決まるか
+    pub(super) fn tails_settle(&self, f: &crate::eval::Program, bounds: &[(Bound, Bound)]) -> bool {
+        [0.137, 0.434, 0.782].iter().all(|s| {
+            let mut at: Vec<f64> = Vec::new();
+            for (a, b) in bounds {
+                let (a, b) = (bound_at(a, &at), bound_at(b, &at));
+                at.push(match (a.is_finite(), b.is_finite()) {
+                    (true, true) => a + s * (b - a),
+                    (true, false) => a + b.signum() * s / (1.0 - s),
+                    (false, true) => b + a.signum() * s / (1.0 - s),
+                    _ => 2.0 * s - 1.0,
+                });
+            }
+            let inputs: Vec<&[f64]> = at.chunks(1).collect();
+            let mut out = [C::default()];
+            f.eval_batch(&inputs, &mut out);
+            out[0].re.is_finite() && out[0].im.is_finite()
+        })
+    }
+
+    /// 引数が数の $f(1)$・$f'(1)$ で、$f$ の中に引数で変わる ∞ までの和があるもの。収束しなければ誤り
+    pub(super) fn applied_with_whole_tails(&mut self, call: &Expr, name: &str, args: &[Expr]) -> Result<Option<Val>, String> {
+        if self.whole_tails || self.limit_sample_depth > 0 || self.probing_limit || !self.endless_definition(name, &mut Vec::new()) {
+            return Ok(None);
+        }
+        if args.is_empty() || !args.iter().all(|a| self.numeric_value(a).is_some()) {
+            return Ok(None);
+        }
+        let depth = self.stack.len();
+        let value = self.with_whole_tails(|x| x.scalar(call)).ok().and_then(|v| self.constant_value(&v));
+        self.stack.truncate(depth);
+        if let Some(v) = value.filter(|v| v.is_finite()) {
+            mark_numeric();
+            return Ok(Some(Val::S(complex_constant(v))));
+        }
+        // 値が無いわけは、引数を入れた和の誤りから
+        let found = self.apply_by_substitution(name, args);
+        self.stack.truncate(depth);
+        match found {
+            Err(e) if e.starts_with('Σ') => Err(e),
+            // 級数の微分 d/dx Σ は、引数を先に入れると変数が残る。値の無い所（極・収束しない所）と言う
+            Ok(Some(Val::S(v))) if uses_argument(&v) => {
+                let at = args.iter().filter_map(|a| self.numeric_value(a)).map(crate::discrete::complex_text).collect::<Vec<_>>().join(", ");
+                Err(format!("{}({at}) の値がありません（級数の項に値の決まらない番号があるか、級数が収束しません）", super::pretty_name(name)))
+            }
+            Ok(Some(v)) if !matches!(call, Expr::Apply { primes, .. } if *primes > 0) => Ok(Some(v)),
+            _ => Ok(None),
+        }
+    }
+
     /// 無限の和の中の無限の和 $\sum_{m=a}^\infty c(m)\sum_{n=b}^\infty h(m,n)$（端 $b$ は $m$ の式でもよい）。
     /// 積に分かれれば 2 つの和の積、そうでなければ、絶対収束するときだけ整数の組の上の和
     pub(super) fn nested_sum(&mut self, m: &str, a: i64, body: &Expr) -> Option<Result<Expr, String>> {
@@ -132,12 +268,36 @@ impl Expander<'_> {
                 return Some(first.and_then(|p| Ok(Expr::Bin(BinOp::Mul, Box::new(p), Box::new(second?)))));
             }
         }
+        // 中が等比級数の $\sum_{n\ge2}\sum_{k\ge2}\frac1{n^k}$ は、項の大きさが遅くしか減らないので、閉じた形の値で
+        if let Some(v) = self.closed_nested(m, a, body) {
+            return Some(v);
+        }
         use crate::parser::{Chain, Formula, SetE};
         let letter = |v: &str| Expr::Var(v.into());
         let from = |lo: Expr, v: &str| Formula::Chain(Chain { exprs: vec![lo, letter(v)], rels: vec![Rel::Le], pos: vec![0; 2] });
         let integer = |v: &str| Formula::In(letter(v), SetE::Numbers('ℤ'));
         let cond = Formula::And(vec![integer(m), integer(n), from(Expr::Num(a as f64), m), from(lo.clone(), n)]);
         self.lattice_sum(&[m.to_string(), n.clone()], &cond, &whole).filter(|r| !matches!(r, Err(e) if !e.starts_with('Σ')))
+    }
+
+    /// 厳密の道（[`crate::exact::double_sum`]）で決まる 2 重の級数の値か、発散
+    fn closed_nested(&mut self, m: &str, a: i64, body: &Expr) -> Option<Result<Expr, String>> {
+        let whole = Expr::Binder { op: "sum".into(), var: m.into(), args: vec![Expr::Num(a as f64), Expr::Num(f64::INFINITY)], body: Box::new(body.clone()) };
+        let found = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
+            crate::exact::convert::Converter::new(self.defs, self.params).double_series(&whole)
+        })
+        .0?;
+        match found {
+            Ok(t) => {
+                let (re, im) = crate::exact::ball::value(&t, 64).ok()?.to_f64();
+                let mut names = Vec::new();
+                body.collect_vars(&mut names);
+                names.iter().filter(|n| self.params.contains_key(*n)).for_each(|n| note_param(n));
+                (im == 0.0).then_some(Ok(Expr::Num(re)))
+            }
+            Err(crate::exact::Stop::NotExist(why)) => Some(Err(format!("Σ が発散します（{why}）"))),
+            Err(_) => None,
+        }
     }
 
     /// 整数の組 (m, n) を動く、上の端の無い和。条件が両方の番号を無限に動かすときだけ

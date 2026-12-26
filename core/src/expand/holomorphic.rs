@@ -44,7 +44,7 @@ pub(crate) const NOT_HOLOMORPHIC: &str = "複素数の関数として微分で�
 pub(crate) const EVERY_WAY: &str = "どの向きからでも";
 
 /// 点のまわりの円の上の値から、極限を決める。円の上の平均は、正則な関数ではちょうど中心の値になる
-fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C, String> {
+pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C, String> {
     const TURN: usize = 16;
     let circle = |k: i32| {
         let r = 2f64.powi(-k);

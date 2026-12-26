@@ -13,6 +13,7 @@ use crate::{Built, Ctx};
 use num_complex::Complex64;
 
 pub(crate) mod complex;
+mod combined;
 mod discrete;
 mod ends;
 mod fraction;
@@ -279,6 +280,19 @@ pub(crate) fn whole_elements(set: &crate::parser::SetE, params: &Params) -> Opti
         return None;
     }
     discrete::all_points(&items, cond, params)
+}
+
+/// 条件で書いた集合の、有限個と示せた要素の全部（複素数は (Re, Im)）。無限か、範囲が決まらない・時間で止めたなら None
+pub(crate) fn finite_elements(point: &Expr, cond: &Formula, params: &Params) -> Option<Vec<Vec<f64>>> {
+    let point = crate::expand::expand(point, params).ok()?;
+    let items = match point {
+        Expr::Tuple(items) => items,
+        e => vec![e],
+    };
+    match complex::real(&items, cond, params) {
+        Some(r) => discrete::listed_points(&r.items, &r.cond, params),
+        None => discrete::listed_points(&items, cond, params),
+    }
 }
 
 pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> Result<Plot, String> {

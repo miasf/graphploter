@@ -36,6 +36,8 @@ export interface SavedItem {
   sliceGraph?: boolean
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
+  /** 使っていた変数の宣言（文字 → 宣言の行の文。lib/declarations.ts の Bound） */
+  declared?: Record<string, string>
   /** 複素数として評価するか（#135。古い保存データには無い） */
   complexEval?: boolean
   /** z を複素数 x + iy として読むか（文書 6 の Z6。古い保存データには無い。無ければ読まない） */
@@ -58,6 +60,8 @@ export interface SavedItem {
   /** この式だけの回転角と中心（古い保存データには無い） */
   rotation?: number[]
   center?: number[]
+  /** この式だけの回転の、再生の速さの比（1 でない組だけ） */
+  rotRates?: Record<string, number>
   /** 媒介変数が4つ以上の図形の、面を描く所の分割数（古い保存データには無い） */
   layers?: number
   /** 媒介変数が3つ以上の図形を辺だけで描くか（古い保存データには無い。無ければ面） */
@@ -213,6 +217,8 @@ export interface SavedState {
   deep?: DeepSaved
   /** 回転のグループ（古い保存データには無い） */
   groups?: RotationGroup[]
+  /** 全体の回転の、再生の速さの比（1 でない組だけ） */
+  rotRates?: Record<string, number>
   /** 座標系（古い保存データには無い） */
   coordSystems?: CoordSystem[]
   /** 2D 表示を切り口で描くか（古い保存データには無い。無ければ投影） */

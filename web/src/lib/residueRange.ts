@@ -7,7 +7,7 @@ const RING = String.raw`\\mathbb\s*(?:\{\s*Z\s*\}|Z)\s*\/\s*(?:\{\s*)?(\d+)\s*(?
 const UNITS = String.raw`\s*\^\s*(?:\{\s*)?(?:\\times|\\ast|\*)(?:\s*\})?`
 const FIELD = String.raw`\\mathbb\s*(?:\{\s*F\s*\}|F)\s*_\s*(?:\{\s*(\d+)\s*\}|(\d))`
 const MEMBER = new RegExp(
-  String.raw`([a-z](?:\s*,\s*[a-z])*)\s*\\in\s*(?:${FIELD}(${UNITS})?|(?:\\left)?\(\s*${RING}\s*(?:\\right)?\)(${UNITS})|${RING})`,
+  String.raw`([a-z](?:\s*,\s*[a-z])*)\s*\\in\s*(?:${FIELD}(?!\d|\s*(?:\\left)?\[)(${UNITS})?|(?:\\left)?\(\s*${RING}\s*(?:\\right)?\)(${UNITS})|${RING})`,
   'g',
 )
 

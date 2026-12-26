@@ -10,6 +10,8 @@ use crate::parser::{OpKind, Tok, Token};
 pub(crate) struct Scan {
     chars: Vec<char>,
     toks: Vec<Token>,
+    /// 番号が付いていても、点の成分でなく 1 つの文字と読む名前（定義の仮の引数。[`Scan::with_letters`]）
+    own: Vec<String>,
 }
 
 /// 文をつなぐ（名前どうしがくっついて、別の名前に読めないように）
@@ -22,7 +24,7 @@ pub(super) fn glue(out: &mut String, next: &str) {
 }
 
 /// 字句の名前を、文に書く形に（1 文字と、1 文字＋数字のほかは `{…}`）
-pub(super) fn written(name: &str) -> String {
+pub(crate) fn written(name: &str) -> String {
     let mut cs = name.chars();
     let one = cs.next().is_some_and(char::is_alphabetic);
     let rest = cs.as_str();
@@ -106,7 +108,7 @@ impl Scan {
         }
         let chars: Vec<char> = text.chars().collect();
         // 位置が文と合わない読み替え（集合の集合の個数）は、書き換えない
-        toks.iter().all(|t| t.pos < chars.len()).then_some(Scan { chars, toks })
+        toks.iter().all(|t| t.pos < chars.len()).then_some(Scan { chars, toks, own: Vec::new() })
     }
 
     pub(crate) fn tok(&self, k: usize) -> Option<&Tok> {
@@ -267,6 +269,12 @@ impl Scan {
         (0..self.toks.len()).filter_map(|k| self.component_at(k).filter(|c| c.0 == p).map(|c| c.1 + 1)).max()
     }
 
+    /// 仮の引数 `names` の中の `w2` を、点 w の成分でなく 1 つの文字にする（$f(w_1,w_2)=w_1w_2$。$w_1$ は字句では座標の w と同じ）
+    pub(super) fn with_letters(mut self, names: &[String]) -> Scan {
+        self.own = names.iter().filter(|n| component(n).is_some()).cloned().collect();
+        self
+    }
+
     /// 1 文字の元で集める集合 `⦃p∣…⦄` の p か
     pub(crate) fn gathered(&self, v: &str) -> bool {
         (0..self.toks.len()).any(|k| self.toks[k].tok == Tok::Sym('⦃') && matches!(self.tok(k + 1), Some(Tok::Var(p)) if p == v) && self.tok(k + 2) == Some(&Tok::Sym('∣')))
@@ -287,6 +295,9 @@ impl Scan {
                 _ => return None,
             };
             return (self.tok(k + 4) == Some(&Tok::RParen)).then_some((v, j, k + 4));
+        }
+        if self.own.contains(v) {
+            return None;
         }
         component(v).map(|(p, j)| (p, j, k))
     }

@@ -53,7 +53,7 @@ fn wrapped(s: &str, tight: bool) -> String {
 }
 
 /// LaTeX の式を、地の文の形に（分数・根号・指数・積分・ギリシャ文字）。知らない命令があれば None
-pub(super) fn words(latex: &str) -> Option<String> {
+pub(crate) fn words(latex: &str) -> Option<String> {
     let mut out = String::new();
     let mut s = latex;
     while let Some(c) = s.chars().next() {

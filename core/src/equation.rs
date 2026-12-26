@@ -223,7 +223,7 @@ impl Space {
     }
 
     /// 範囲で重ねる名前と範囲（表示していない座標とパラメータ）
-    fn ranged(&self) -> Vec<(String, f64, f64)> {
+    pub(crate) fn ranged(&self) -> Vec<(String, f64, f64)> {
         let mut out: Vec<(String, f64, f64)> = (0..self.dims)
             .filter(|k| !self.axes.contains(k))
             .filter_map(|k| self.ranges.get(k).copied().flatten().map(|(a, b)| (coord_name(k), a, b)))
@@ -1259,6 +1259,24 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
 
 /// [`compile_with`] の、文字の元の名前を戻す前
 fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    if let Some(done) = crate::declare::row(source, space) {
+        return done;
+    }
+    // 宣言した複素数の、いつも成り立ちそうな不等式: 今までの判定が「真」と示せなければ、書き直した式の領域
+    if let Some(text) = crate::declare::asked(source) {
+        let judged = compile_undeclared(source, params, space);
+        let told = judged.as_ref().ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+        if told.is_some_and(|k| k.starts_with("成り立つ（真）")) {
+            return judged;
+        }
+        crate::expand::clear_kind();
+        return compile_named(&text, params, space);
+    }
+    compile_undeclared(source, params, space)
+}
+
+/// [`compile_named`] の、宣言のほか
+fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let _sliders = crate::bound::family::sliders(params);
     let _row = crate::relation::order::row_scope(source);
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
@@ -1269,7 +1287,7 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     let again = crate::views::matrix_rows::restated(source, params);
     let read = again.as_deref().unwrap_or(source);
     let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
-    crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).inspect(|_| {
+    crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
@@ -6703,10 +6721,28 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
             rels.extend(sides.pop().map(|g| (g, if strict { Rel::Lt } else { Rel::Le }, Expr::Num(0.0))));
         }
     }
+    // 不等式を範囲で重ねる: 重ねる文字を min・max で消した影の式を、範囲も回転も無い空間で描く
+    if shape.is_none() && !space.complex_coords {
+        let sides: Vec<Expr> = rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect();
+        let listed = sides.iter().any(|e| first_list(e).is_some());
+        let rows = if listed { expand_lists(&sides)? } else { vec![sides] };
+        let shadows = rows
+            .into_iter()
+            .map(|v| {
+                let one: Vec<crate::shadow::Relation> = rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect();
+                let Some(s) = crate::shadow::of(&one, params, space)? else { return Ok(None) };
+                let one = hidden_only_relations(s.rels, params, &s.space)?;
+                Ok(Some(crate::shadow::settled(system_of(one, params, &s.space)?)))
+            })
+            .collect::<Result<Option<Vec<Plot>>, String>>()?;
+        if let Some(mut plots) = shadows {
+            return Ok(if listed { Plot::Multi(plots) } else { plots.remove(0) });
+        }
+    }
     let ranged = space.ranged();
     for (l, _, r) in &rels {
         if ranged.iter().any(|(n, _, _)| l.uses_var(n) || r.uses_var(n)) {
-            return Err("連立方程式・不等式では、範囲で重ねられません（断面にしてください）".into());
+            return Err("媒介変数表示を切り取る不等式・複素数の座標では、範囲で重ねられません（断面にしてください）".into());
         }
     }
     // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
@@ -7676,7 +7712,7 @@ fn linear(c0: f64, terms: Vec<(f64, Expr)>) -> Expr {
 
 /// 式の中の座標 p_k を、回転後の座標 q で表した p_k = c_k + Σ_j R[j][k] (q_j − c_j) に置き換える。
 /// 次元より先の座標（回転のときだけ使う w など）は、式には出てこない（その方向にはまっすぐ伸びた形とみなす）
-fn rotate_coords(e: &Expr, m: &[Vec<f64>], space: &Space) -> Expr {
+pub(crate) fn rotate_coords(e: &Expr, m: &[Vec<f64>], space: &Space) -> Expr {
     let n = space.dims;
     let rn = rot_dims(n);
     let c: Vec<f64> = (0..rn).map(|j| space.center.get(j).copied().unwrap_or(0.0)).collect();

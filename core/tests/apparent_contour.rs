@@ -734,6 +734,48 @@ fn ac6_fold_coarse_section_and_flat() {
     assert_close("切り口の線の長さ", len, 8.0, 0.01);
 }
 
+/// 面の点 p が式の図形の上にあるか（`off`）・面積・端を、手計算の値と比べる
+fn check_sheet(what: &str, m: &MeshResult, area: f64, tol: f64, off: impl Fn([f64; 3]) -> f64) {
+    let kind = m.kind();
+    assert!(kind.contains("w の断面") && kind.contains("三角形"), "{what}: {kind}");
+    let s = stats(m);
+    assert_close(&format!("{what} の面積"), s.area, area, tol);
+    let far = max_off(m, &off);
+    assert!(far < 1e-4, "{what}: 頂点が {far} 離れている");
+    assert!(!m.solid(), "{what}: 面なのに立体の印");
+}
+
+/// 媒介変数 3 つの 4 次元の図形の断面は面: 3 次元球面 $S^3$ の切り口は半径 $\sqrt{1-c^2}$ の球面
+#[test]
+fn three_parameter_figures_are_cut_into_surfaces() {
+    const S3: &str = "(cos t_1 cos t_2,cos t_1 sin t_2,sin t_1 cos t_3,sin t_1 sin t_3)";
+    const N3: &str = "t1,t2,t3";
+    let quarter = [0.0, PI / 2.0, 0.0, 2.0 * PI, 0.0, 2.0 * PI];
+    let cut = |ranges: &[f64], rot: &[(usize, f64)], c: f64, f: u32| shadow(S3, N3, ranges, 4, rot, &[0.0, 0.0, 0.0, c], 0.0, SECTION | f);
+    let ball = |p: [f64; 3], r: f64| (dot(p, p).sqrt() - r).abs();
+    for (c, deg, f) in [(0.6, 0.0, 0), (0.6, 0.0, NO_REFINE), (-0.6, 25.0, 0), (0.3, 70.0, 0)] {
+        let r = (1.0f64 - c * c).sqrt();
+        check_sheet(&format!("球面 w = {c}・{deg}°"), &cut(&quarter, &[(XW, deg)], c, f), 4.0 * PI * r * r, 0.01, |p| ball(p, r));
+    }
+    // 断面が標本の格子の面に乗る w = 0 も、箱の縁だけで w = 0 になる範囲でも、欠けず・二重にならない（z ≥ 0 と z ≤ 0 の半球が t_3 = 0, π から）
+    check_sheet("w = 0", &cut(&[0.0, PI / 2.0, 0.0, 2.0 * PI, 0.0, PI], &[], 0.0, 0), 4.0 * PI, 0.01, |p| ball(p, 1.0));
+    check_sheet("w = 0（半分）", &cut(&[0.0, PI / 2.0, 0.0, 2.0 * PI, 0.0, PI / 2.0], &[], 0.0, 0), 2.0 * PI, 0.01, |p| ball(p, 1.0));
+
+    // 立体 (t₁, t₂, t₃) を w = t₁ + t₂ + t₃ の高さに置いた図形: 断面は平面 x + y + z = c を箱で切った六角形・三角形
+    let tilted = |c: f64| shadow("(t_1,t_2,t_3,t_1+t_2+t_3)", N3, &[-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 4, &[], &[0.0, 0.0, 0.0, c], 0.0, SECTION);
+    let plane = |c: f64| move |p: [f64; 3]| (p[0] + p[1] + p[2] - c).abs();
+    check_sheet("六角形", &tilted(0.0), 3.0 * 3.0f64.sqrt(), 0.005, plane(0.0));
+    check_sheet("三角形", &tilted(2.0), 3.0f64.sqrt() / 2.0, 0.005, plane(2.0));
+
+    // 範囲の外は空（w の範囲を言う）。面にならない所（1 点で触れる w = 1）を、面とは言わない
+    for c in [1.5, -1.2] {
+        let m = cut(&quarter, &[], c, 0);
+        assert!(m.indices().is_empty() && m.kind().contains("断面は空です") && m.kind().contains("−1〜1"), "{}", m.kind());
+    }
+    let m = cut(&quarter, &[], 1.0, 0);
+    assert!(m.indices().is_empty() && m.kind().contains("面になりません"), "{}", m.kind());
+}
+
 /// AC6: ほかの折れ返る立体 $(t_1, t_2^2, t_3)$（像は $[-1, 1] \times [0, 1] \times [-1, 1]$。y = 0 が $t_2 = 0$ のたたみ）を、
 /// xy 20°・yz 35° に回しても閉じた 1 枚で、面積 16・体積 4
 #[test]

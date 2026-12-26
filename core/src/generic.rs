@@ -595,6 +595,16 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
+    let given = rows.to_vec();
+    let plain = crate::declare::strip(src, params);
+    let out = install_opened(plain.as_deref().unwrap_or(src), rows, params)?;
+    crate::declare::rewrite(src, &given, rows, params)?;
+    Ok(out)
+}
+
+/// [`install`] の、宣言のほか
+fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     let sets = crate::numbered::open(src, rows, params);
     let src = sets.as_deref().unwrap_or(src);
@@ -619,7 +629,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 }
 
 /// 行の左辺の名前（`f(x)=…`・`h=…`・`A=…`）
-fn left_name(line: &str) -> Option<String> {
+pub(crate) fn left_name(line: &str) -> Option<String> {
     let scan = Scan::new(line.strip_prefix("@arrow").unwrap_or(line))?;
     let Tok::Var(v) = scan.tok(0)? else { return None };
     let end = if scan.tok(1) == Some(&Tok::LParen) { scan.close(1)? + 1 } else { 1 };
@@ -678,7 +688,7 @@ impl<'a> World<'a> {
             if params.contains_key(&name) || templates.contains_key(&name) {
                 continue;
             }
-            let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            let Some(body) = Scan::new(&scan.from(from)).map(|b| b.with_letters(&ps)) else { continue };
             // 座標・媒介変数と同じ字の w(u,v)=u_1v_2-u_2v_1 も、点の成分を使う行なら（数の関数 w(x)=x² は今までの道）
             if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some())) {
                 continue;

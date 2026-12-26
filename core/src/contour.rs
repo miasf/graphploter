@@ -914,3 +914,4 @@ pub fn uses_nonholomorphic(f: &Expr, var: &str) -> bool {
 
 /// 多価関数（√・log・有理数でない累乗など）を経路に沿って続けた値（Z5。入口は [`continued::along`]。`expand.rs` の `contour_integral` が使う）
 pub mod continued;
+pub mod principal;

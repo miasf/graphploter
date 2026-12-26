@@ -9,21 +9,28 @@
     row: MultiRow | undefined
     /** 成分ごとの、決めていない値の代わりとスライダーの範囲 */
     levels: { c: number; lo: number; hi: number }[]
+    /** (x, y) の範囲の欄が、もう下に出ているか */
+    ranged?: boolean
     /** 残りの引数のスライダーの範囲 */
     range: readonly [number, number]
+    /** 曲線の色にした、隠れた座標の名前（4 次元以上の表示のとき） */
+    hidden?: string
     onChoose: (choice: MultiChoice | null) => void
     onLevel: (part: number, v: number) => void
     onAt: (k: number, v: number) => void
+    /** 点の値・ヤコビ行列・成分のグラフの札（MultiCard.svelte）が開いているか・開け閉め */
+    open?: boolean
+    onOpen?: () => void
     /** 値の色の帯（霧・3 断面のとき。値のスライダーと同じ場所に出す） */
     children?: Snippet
   }
-  let { source, row, levels, range, onChoose, onLevel, onAt, children }: Props = $props()
+  let { source, row, levels, ranged = false, range, hidden, onChoose, onLevel, onAt, open = false, onOpen, children }: Props = $props()
 
   const choices = $derived(multiChoices(source))
-  const on = (c: MultiChoice) => !!row && row.view === c.view && (c.view !== 'level' || source.outs === 1 || row.part === c.part)
+  const on = (c: MultiChoice) => !!row && !row.norm && row.view === c.view && ((c.view !== 'level' && c.view !== 'path') || source.outs === 1 || row.part === c.part)
   /** 値のスライダーの行（場所は、その型で一番多い見方の分だけいつも取る） */
   const rows = $derived(source.args.length === 2 ? 0 : source.outs === 2 ? 2 : 1)
-  const parts = $derived(!row ? [] : row.view === 'level' ? [source.outs === 1 ? 0 : row.part] : row.view === 'curve' ? [0, 1] : [])
+  const parts = $derived(!row ? [] : row.norm ? (row.view === 'level' ? [source.outs] : []) : row.view === 'level' ? [source.outs === 1 ? 0 : row.part] : row.view === 'curve' ? [0, 1] : [])
   const fixed = $derived(source.args.slice(3))
   const num = (v: number) => (v === 0 || (Math.abs(v) >= 0.01 && Math.abs(v) < 1e4) ? String(Number(v.toPrecision(3))) : v.toExponential(1)).replace('-', '−')
   const step = (lo: number, hi: number) => 10 ** Math.floor(Math.log10((hi - lo) / 100))
@@ -44,19 +51,20 @@
       <button type="button" aria-pressed={on(c)} title={on(c) ? 'もう 1 回で外す' : c.title} onmousedown={(e) => e.preventDefault()} onclick={() => onChoose(on(c) ? null : c)}>{c.label}</button>
     {/each}
   </div>
-  <div class="read">{multiText(source, row)}</div>
+  <!-- 押すと、点の値などの札がグラフの上に開く。行の高さ・位置は変わらない -->
+  <button type="button" class="read" aria-expanded={open} title={source.args.length === 1 ? '成分ごとのグラフと、点の値' : '点の値とヤコビ行列'} onmousedown={(e) => e.preventDefault()} onclick={onOpen}><span>{multiText(source, row, hidden)}</span></button>
   {#each { length: rows } as _, k (k)}
-    <div class="line" class:tall={source.outs === 1}>
-      {#if row && (row.view === 'fog' || row.view === 'slices')}
+    <div class="line" class:tall={source.outs === 1 || source.args.length === 1}>
+      {#if row && (row.view === 'fog' || row.view === 'slices' || row.view === 'path')}
         <div class="bar">{@render children?.()}</div>
       {:else if k < parts.length && levels[parts[k]]}
         {@const p = parts[k]}
-        {@render slider(source.outs === 1 ? 'c' : `c${'₁₂₃₄₅₆₇₈₉'[p]}`, row!.c[p] ?? levels[p].c, levels[p].lo, levels[p].hi, (v) => onLevel(p, v))}
+        {@render slider(source.outs === 1 ? 'c' : row!.norm ? 'c' : `c${'₁₂₃₄₅₆₇₈₉'[p]}`, row!.c[p] ?? levels[p].c, levels[p].lo, levels[p].hi, (v) => onLevel(p, v))}
       {/if}
     </div>
   {/each}
-  <!-- 曲面の範囲の欄 2 行の場所 -->
-  {#if source.args.length === 2 && row?.view === 'off'}<div class="ranges"></div>{/if}
+  <!-- 曲線の範囲の欄 1 行・曲面の範囲の欄 2 行の場所（欄が出るまで・曲面でないとき） -->
+  {#if source.args.length < 3 && !ranged}<div class="ranges" class:one={source.args.length === 1}></div>{/if}
   {#each fixed as a, k (a)}
     <div class="line" class:off={!row || row.view === 'off'}>{@render slider(a, row?.at[k] ?? 1, range[0], range[1], (v) => onAt(k, v))}</div>
   {/each}
@@ -73,7 +81,7 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  button {
+  .buttons button {
     flex: 1 0 auto;
     max-width: 88px;
     height: 100%;
@@ -86,23 +94,45 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  button:hover {
+  .buttons button:hover {
     background: var(--hover);
   }
-  button[aria-pressed='true'] {
+  .buttons button[aria-pressed='true'] {
     border-color: var(--accent, #2d70b3);
     background: var(--accent, #2d70b3);
     color: #fff;
   }
   .read {
+    position: relative;
+    display: block;
+    max-width: 100%;
     height: 20px;
     margin-top: 2px;
-    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: none;
     font-size: 12px;
     line-height: 20px;
     color: var(--muted);
+    text-align: left;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  /* 押せる所だけ上下に広げる */
+  .read::after {
+    position: absolute;
+    inset: -4px 0 -8px;
+    content: '';
+  }
+  .read span {
+    display: block;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .read[aria-expanded='true'] {
+    color: var(--accent, #2d70b3);
   }
   .line {
     display: flex;
@@ -123,6 +153,9 @@
   }
   .ranges {
     height: 86px;
+  }
+  .ranges.one {
+    height: 43px;
   }
   .line.off {
     opacity: 0.5;

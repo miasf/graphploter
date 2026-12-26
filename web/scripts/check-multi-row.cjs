@@ -36,8 +36,17 @@ async function type(page, latex) {
   await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
   await page.waitForTimeout(1500)
 }
-const places = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item, .multi-strip')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)] }))
+const places = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item, .multi-strip .buttons')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)] }))
 const kinds = (page) => page.evaluate(() => [...document.querySelectorAll('aside li.item')].map((li) => (li.querySelector('.status .info, .status .error')?.textContent ?? '').trim().split(' · ')[0].replace(/（\d+³）/, '')).filter(Boolean))
+/** 普通の値の行の「厳密値を計算中…」が消えて落ち着くまで待つ（見方の操作とは別の動き） */
+const calm = async (page) => {
+  for (let same = 0, last = ''; same < 4; ) {
+    const now = await page.evaluate(() => document.querySelector('aside').innerText.includes('計算中')) ? '' : JSON.stringify(await places(page))
+    same = now && now === last ? same + 1 : 0
+    last = now
+    await page.waitForTimeout(500)
+  }
+}
 const press = async (page, label) => {
   await page.evaluate((t) => [...document.querySelectorAll('.multi-strip button')].find((b) => b.textContent.trim() === t).click(), label)
   await page.waitForTimeout(1200)
@@ -60,14 +69,18 @@ const TYPES = [
   ['平面から空間', 'F\\left(x,y\\right)=\\left(x\\cos y,x\\sin y,y\\right)', '媒介変数表示の曲面', [['曲面', 'F の定義（ベクトル場）']]],
   ['空間から平面', 'F\\left(x,y,z\\right)=\\left(x^2+y^2,z\\right)', 'F の定義（ベクトル場）', [['交線', '連立方程式の曲線'], ['成分 1', '陰関数'], ['成分 1', 'F の定義（ベクトル場）']]],
   ['4 変数から空間', 'F\\left(x,y,z,w\\right)=\\left(xw,yw,zw\\right)', 'ベクトル場', [['成分 2', '陰関数']]],
+  ['4 成分の曲線', 'p\\left(s\\right)=\\left(\\cos s,\\sin s,\\cos2s,\\sin2s\\right)', '媒介変数表示の曲線', [['残りを色に', '媒介変数表示の曲線']]],
 ]
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
   for (const [name, latex, first, steps] of TYPES) {
     const page = await open(browser)
     await type(page, latex)
+    // 位置は、計算が終わる前から同じ
+    const early = await places(page)
+    await page.waitForFunction(() => document.querySelector('aside li.item .status .info, aside li.item .status .error'), null, { timeout: 15000 }).catch(() => {})
     check(`${name}: 打った直後の図`, (await kinds(page))[0], first)
-    const at = await places(page)
+    const at = early
     for (const [label, kind] of steps) {
       await press(page, label)
       check(`${name}: ${label} → ${kind}`, (await kinds(page))[0], kind)
@@ -82,18 +95,21 @@ const TYPES = [
     const page = await open(browser)
     await type(page, 'f\\left(x,y,z,w\\right)=x^2+y^2+z^2-w^2')
     await type(page, 'f\\left(1,2,3,1\\right)')
-    const text = () => page.evaluate(() => document.querySelectorAll('aside li.item')[1].innerText)
-    check('ほかの行の f(1, 2, 3, 1) = 13', (await text()).includes('13'), true)
+    // 打った行（空の行を飛ばして、式で探す）の、画面に出ている値
+    const text = () => page.evaluate(() => [...document.querySelectorAll('aside li.item')].find((li) => li.querySelector('math-field')?.value.includes('1,2,3,1'))?.innerText ?? '行が無い')
+    check('ほかの行の f(1, 2, 3, 1) = 13', /(^|\D)13(\D|$)/.test(await text()) || (await text()), true)
+    await calm(page)
     const at = await places(page)
     await slide(page, 'c', 8)
     await slide(page, 'w', 2)
     check('値のスライダー', [await value(page, 'c'), await value(page, 'w')], ['8', '2'])
     check('スライダーの前後で位置は同じ', await places(page), at)
-    check('動かした後も定義のまま', (await text()).includes('13'), true)
+    check('動かした後も定義のまま', /(^|\D)13(\D|$)/.test(await text()) || (await text()), true)
     await page.waitForTimeout(1500)
     await page.reload()
     await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
-    await page.waitForTimeout(3500)
+    await page.waitForFunction(() => document.querySelector('aside li.item .status .info'), null, { timeout: 30000 })
+    await calm(page)
     check('開き直しても同じ', [(await kinds(page))[0], await value(page, 'c'), await value(page, 'w'), await places(page)], ['陰関数', '8', '2', at])
     check('保存: console の誤り', page.errors, [])
     await page.context().close()
@@ -103,12 +119,18 @@ const TYPES = [
     await type(page, 'f\\left(x,y,z,w\\right)=xw+yz')
     const sizes = await page.evaluate(() => {
       const s = document.querySelector('.multi-strip')
-      return { over: s.scrollWidth > s.clientWidth + 1, small: [...s.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().height < 43).length }
+      return { over: s.scrollWidth > s.clientWidth + 1, small: [...s.querySelectorAll('.buttons button')].filter((b) => b.getBoundingClientRect().height < 43).length }
     })
     check('390: はみ出さない・指の幅', sizes, { over: false, small: 0 })
     const at = await places(page)
     await press(page, '霧')
     check('390: 霧の前後で位置は同じ', await places(page), at)
+    // 残りの引数を動かしても、色の基準は同じ
+    const scale = () => page.evaluate(() => document.querySelector('.multi-strip .color-scale').innerText)
+    await slide(page, 'w', -4)
+    const before = await scale()
+    await slide(page, 'w', 5)
+    check('390: 断面を替えても色の基準は同じ', await scale(), before)
     if (shots) await page.screenshot({ path: `${shots}/multi-m.png` })
     check('390: console の誤り', page.errors, [])
     await page.context().close()

@@ -45,6 +45,9 @@ pub mod monodromy;
 pub mod follow;
 pub use follow::{continue_along, follow, follow_all, Followed, Stop, StopWhy};
 
+/// 複素数の行の、枝を続けた値（文書 44 の CN7）
+pub mod carry;
+
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
@@ -722,7 +725,7 @@ fn build(e: &Expr, sites: &[Site], rules: &[Vec<Rule>], assign: &[usize]) -> Exp
 
 /// n 乗根 `surd(x, n)`・`cbrt(x)` を主値の累乗 $x^{1/n}$ に直す（枝ごとに式の中の i の有無が変わっても、同じ値の集合になるように。
 /// i の無い式では `surd` が実数の根を返し、i のある式では主値を返すため）
-fn principal_roots(e: &Expr) -> Expr {
+pub(crate) fn principal_roots(e: &Expr) -> Expr {
     let pow = |x: Expr, n: Expr| {
         Expr::Bin(BinOp::Pow, Box::new(x), Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(n))))
     };

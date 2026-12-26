@@ -14,7 +14,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, planeValues, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -26,7 +26,7 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
-  import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
+  import { rotKey, affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
   import { PAINT_DEFAULTS, paintLook, specStops } from './lib/fractalColor'
   import { DE_STEPS_PERIOD } from './lib/deMaterial'
   import { frameCount, part, type SceneAction } from './lib/views/scene'
@@ -43,7 +43,8 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
-  import { withoutSectionNote } from './lib/hiddenView'
+  import { surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
+  import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
@@ -54,6 +55,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
+  import { declarationKeys, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -70,7 +72,7 @@
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
   import { computedDefinition } from './lib/exactRows'
-  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -122,7 +124,7 @@
   import { savedRelation, usesAsRelation } from './lib/relationText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
-  import { Viewer, type PickResult } from './lib/Viewer'
+  import { Viewer, type ComplexMarks, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
   import { anyLog, LINEAR, logDomain, positiveRange, sameLog, savedLog, toLog, type LogAxes } from './lib/logAxes'
@@ -147,11 +149,21 @@
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
   import ComplexCard from './lib/ComplexCard.svelte'
+  import ComplexMore from './lib/ComplexMore.svelte'
+  import { newMore } from './lib/complexMore'
+  import MultiCard from './lib/MultiCard.svelte'
+  import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
+  import BranchCard from './lib/BranchCard.svelte'
+  import PreimageCard from './lib/PreimageCard.svelte'
+  import { apart, branchLines, Follower, moveProbe, preimageText, readoutTail, restartTrail, trailPoints, type Followed, type Preimage } from './lib/complexBranch'
+  import ShadowCard from './lib/ShadowCard.svelte'
+  import { advance, rateKey, savedRates } from './lib/rotationPlay'
+  import { relationOf } from './lib/shadowSection'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
   } from './lib/complexRow'
-  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, samplePoints, savedMultiRow, type MultiChoice, type MultiSource } from './lib/multiRow'
+  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow, type MultiChoice, type MultiSource, type MultiView } from './lib/multiRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
@@ -917,6 +929,7 @@
    */
   function handlePick(r: PickResult | null) {
     if (r?.scene) return pickScene(r)
+    if (r && pickMulti(r)) return
     if (!pickOn()) {
       // 分野ごとの見方の札（下の pickScene）だけが出ている
       if (viewer?.pickShown) clearPick()
@@ -1846,6 +1859,7 @@
       paintRange: validRange(it.paintRange),
       sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
+      declared: savedBound(it.declared),
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
       complexRow: it.complexRow,
@@ -1909,6 +1923,7 @@
       rotGroup: it.rotGroup,
       rotation: it.rotGroup === undefined ? it.rotation : undefined,
       center: it.rotGroup === undefined ? it.center : undefined,
+      rotRates: it.rotGroup === undefined ? it.rotRates : undefined,
       folder: it.folder,
       coordSys: coordOf(it) ? it.coordSys : undefined,
       mapCoordRow: savedMapRow(items, it.mapCoord),
@@ -1947,6 +1962,7 @@
       title: graphTitle,
       items: listed().map(savedItem),
       groups,
+      rotRates,
       coordSystems: coordSystems.length > 0 ? coordSystems : undefined,
       folders,
       domain,
@@ -2064,6 +2080,7 @@
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
+      if (it.rotRates) it.rotRates = savedRates(it.rotRates)
     }
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
@@ -2075,7 +2092,8 @@
     restoredDeep = flat ? savedDeep(s.deep) : undefined
     flatSlice = s.flatSlice ?? false
     insetOpen = s.sliceInset !== false
-    groups = (s.groups ?? []).map((g) => ({ ...g, ...fitRotation(g.rotation, g.center, dims) }))
+    groups = (s.groups ?? []).map((g) => ({ ...g, rates: savedRates(g.rates), ...fitRotation(g.rotation, g.center, dims) }))
+    rotRates = savedRates(s.rotRates)
     folders = s.folders ?? []
     nextFolderId = Math.max(0, ...folders.map((f) => f.id)) + 1
     normalizeFolders()
@@ -2132,6 +2150,7 @@
       complexZ: si.complexZ === true ? true : undefined,
       complexRow: savedComplexRow(si.complexRow),
       multiRow: savedMultiRow(si.multiRow),
+      declared: restoredBound(si.declared),
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -3341,7 +3360,7 @@
   }
 
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`・`S = ∂A`・`S = @cl(A)`（右辺に集合の記号がある）。矢印の書き方の写像 `@arrow f = ⦃…⦄`（文書 13 の RL2）も */
-  const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
+  const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext|coprod)\b|[A-Z⦄)]\s*[⊔⨿])/
 
   /** 数の集合の記号だけの右辺 `A=ℝ`・`A=ℂ`・`A=ℤ×ℤ`（この名前を写した `B=A` も定義と分かるように。文書 34 の NS1） */
   const NUMBER_SET_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*=\s*[ℝℤℕℚℂ][ℝℤℕℚℂ×^()\d\s]*$/
@@ -3493,6 +3512,24 @@
     untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))
   })
 
+  /** 変数の属する所の宣言 (z,w)∈ℂ²（lib/declarations.ts）: 行の id → 使う宣言の行（定義の行と一緒に渡す） */
+  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared }))))
+  const declarations = $derived(declared.lines)
+  $effect(() => {
+    const { bound } = declared
+    untrack(() => items.forEach((it) => { if (!sameBound(it.declared, bound.get(it.id))) it.declared = bound.get(it.id) }))
+  })
+  const declarationText = $derived(JSON.stringify([...declarationKeys(declarations, [...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])]))
+  let hadDeclarations = '[]'
+  $effect(() => {
+    const now = declarationText
+    if (now === hadDeclarations) return
+    const [before, after] = [hadDeclarations, now].map((t) => new Map(JSON.parse(t) as [number, string][]))
+    hadDeclarations = now
+    // 宣言を足した・消した・書きかえた・まとまりを分けた: 使う宣言の変わった行だけを計算し直す（消せば元の読みに戻る）
+    untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
+  })
+
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
@@ -3639,6 +3676,8 @@
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
     if (cliffordContext === UNITS_RULE && !isAux(except) && !except.param) out.push(UNITS_RULE)
     // 双対の基底の決まりの行（まだ書いていなくても、書き方から分かるとき）
+    // 変数の宣言。複素数の図の行（ℂ）は、z = f(x + iy) にして頼むので、宣言の読みと重ねない
+    if (!except.complexZ) out.push(...(declarations.get(except.id) ?? []))
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
@@ -4245,9 +4284,9 @@
       case 'paintRange.1': {
         const side = key === 'paintRange.0' ? 0 : 1
         return {
-          get: () => (it.valuePaint ? (it.paintRange ?? it.valuePaint)[side] : undefined),
+          get: () => (it.valuePaint ? (it.paintRange ?? it.paintShared ?? it.valuePaint)[side] : undefined),
           set: (v) => {
-            const r = it.valuePaint ? (it.paintRange ?? it.valuePaint) : undefined
+            const r = it.valuePaint ? (it.paintRange ?? it.paintShared ?? it.valuePaint) : undefined
             if (!r) return
             // 両端を式で決めていれば、もう一方も式の今の値で組にする（a で両端が一緒に動くとき、途中の古い組で逆にしない。表示範囲と同じ）
             const other = states?.[`paintRange.${1 - side}`]
@@ -4930,6 +4969,13 @@
       const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
       req.classes = { paint: flat && !!item.classPaint, view: v ? [v.x0, v.x1, v.y0, v.y1] : [], px }
     }
+    // 4 成分以上の曲線の定義の行（multiRow.ts）: 3 次元の表示のままでも、この行だけ 4 次元の影として頼む。隠れた成分の色も付ける
+    if (multiSrc?.args.length === 1) {
+      if (req.space.dims < 4) req.space = resizeSpace(req.space as Space, 4)
+      if (item.multiRow?.view === 'path') req.view = `${req.view ? `${req.view}\n` : ''}hiddenColor=true`
+    }
+    // 残りの引数を動かしても、色の基準は同じ
+    item.paintShared = multiSrc ? multiPaint(item, multiSrc) : undefined
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -4965,6 +5011,7 @@
     if (item.nestStage !== undefined) req.nestStage = item.nestStage
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
+    if (item.id === shadowId) shadowRev++
     if (item.view?.[TRIPLE_ON] === true) sliceRev++
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
@@ -5460,7 +5507,7 @@
       ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
-      : res.kind.startsWith('座標のベクトル') || pointKind(res.kind) || countedKind(res.kind) || setKind(res.kind, isSetRow(item.latex))
+      : res.kind.startsWith('座標のベクトル') || /数。この(?:一覧|まとまり)の行で使います/.test(res.kind) || pointKind(res.kind) || countedKind(res.kind) || setKind(res.kind, isSetRow(item.latex))
       ? '' // 媒介変数を使わない組 (p, q)（文書 18 の区切りの決めごと 10）: 計算エンジンでは定数の曲線なので「401 個の点」は書かない。値は式の行の右下
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
@@ -5473,11 +5520,11 @@
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)
-      : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
+      : surfaceSizeText(res.kind, res.mesh)
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutSectionNote(shownKind(res.kind, source, !!res.value)), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -7689,8 +7736,9 @@
   /** 範囲の欄に、行に書いた媒介変数の名前を出す（付け替えた名前だけ。AB3） */
   function rangeLabelsOf(item: PlotItem): Record<string, string> | undefined {
     // 多変数関数の定義の行の［曲面］（multiRow.ts）
-    const multi = item.multiRow?.view === 'surface' ? multiSourceOf(item.latex) : null
-    if (multi) return { u: multi.args[0], v: multi.args[1] }
+    const multi = item.multiRow ? multiSourceOf(item.latex) : null
+    if (multi?.args.length === 1) return { t: multi.args[0] }
+    if (multi && item.multiRow?.view === 'surface' && !item.multiRow.norm) return { u: multi.args[0], v: multi.args[1] }
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -9419,6 +9467,8 @@
 
   let groups = $state<RotationGroup[]>([])
   let nextGroupId = 1
+  /** 全体の回転の、再生の速さの比（座標の組 '0.3' → 比。1 の組は書かない。グループは RotationGroup の rates、この式だけの回転は item.rotRates） */
+  let rotRates = $state<Record<string, number> | undefined>()
 
   /** 式が使う回転の番号（この式だけなら −id。入っていたグループが無くなっていれば全体） */
   function groupIdOf(item: PlotItem): number {
@@ -9441,6 +9491,19 @@
     }
     const g = groups.find((x) => x.id === gid)
     return g ? { rotation: g.rotation, center: g.center } : { rotation: space.rotation, center: space.center }
+  }
+
+  /** 回転 gid の、再生の速さの比 */
+  function ratesIn(gid: number): Record<string, number> {
+    return (gid < 0 ? items.find((x) => x.id === -gid)?.rotRates : gid === GLOBAL_GROUP ? rotRates : groups.find((x) => x.id === gid)?.rates) ?? {}
+  }
+  function setRates(gid: number, all: Record<string, number>) {
+    const rates = savedRates(Object.fromEntries(Object.entries(all).filter(([, r]) => r !== 1)))
+    const owner = gid < 0 ? items.find((x) => x.id === -gid) : undefined
+    const g = groups.find((x) => x.id === gid)
+    if (owner) owner.rotRates = rates
+    else if (g) g.rates = rates
+    else if (gid === GLOBAL_GROUP) rotRates = rates
   }
 
   /** 次元が変わったとき、グループと式ごとの回転を、同じ座標の組の角度を引き継いで作り直す */
@@ -9486,7 +9549,7 @@
     const used = new Set(groups.map((g) => g.name))
     let n = 1
     while (used.has(`グループ ${n}`)) n++
-    const g: RotationGroup = { id: nextGroupId++, name: `グループ ${n}`, rotation: [...rotation], center: [...center] }
+    const g: RotationGroup = { id: nextGroupId++, name: `グループ ${n}`, rotation: [...rotation], center: [...center], rates: savedRates({ ...ratesIn(from) }) }
     groups.push(g)
     return g.id
   }
@@ -9502,6 +9565,7 @@
       const { rotation, center } = rotationIn(from)
       item.rotation = [...rotation]
       item.center = [...center]
+      item.rotRates = savedRates({ ...ratesIn(from) })
       item.rotGroup = undefined
     } else {
       const to = gid === 'new' ? createGroup(from) : gid
@@ -10122,8 +10186,8 @@
       clearTrail(gid)
     }
   }
-  /** 再生の速さ（度 / 秒） */
-  const PLAY_SPEED = 30
+  /** 再生中の角の、丸める前の値（rotationPlay.ts） */
+  const rotPos = new Map<string, number>()
   let lastFrame = 0
 
   const anyRotPlaying = () => Object.values(playing).some((ks) => ks.length > 0)
@@ -10233,13 +10297,10 @@
       if (ks.length === 0) continue
       const gid = Number(key)
       const cur = rotationIn(gid)
-      const rotation = [...cur.rotation]
-      for (const k of ks) {
-        // −180〜180 の範囲で回り続ける（小数第1位まで）
-        const a = rotation[k] + PLAY_SPEED * dt
-        rotation[k] = Math.round((((a + 180) % 360) - 180) * 10) / 10
-      }
-      setRotation(gid, rotation, cur.center)
+      const rates = ratesIn(gid)
+      const planes = pairs(rotDims(space.dims))
+      // −180〜180 の範囲で回り続ける（小数第1位まで）
+      setRotation(gid, advance(rotPos, key, cur.rotation, ks, ks.map((k) => rates[rateKey(...planes[k])] ?? 1), dt), cur.center)
     }
     // 断面の値: 最小値から最大値まで 4 秒で動かし、最大値に来たら最小値に戻る
     for (const k of playingSlices) {
@@ -11603,7 +11664,7 @@
 
   /** 見方を付けて描く定義の行なら、その読み方。同じ名前の定義が上にある行（方程式として読む）は null */
   function multiShown(item: PlotItem): MultiSource | null {
-    if (!item.multiRow || item.multiRow.view === 'off' || item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
+    if (!item.multiRow || item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
     const s = multiSourceOf(item.latex)
     return s && multiPlot(s, item.multiRow, () => 1) !== null ? s : null
   }
@@ -11612,7 +11673,7 @@
   /** 成分ごとの、等値面の初めの値とスライダーの範囲（箱の中の点の値から）。式を書き換えたときだけ決め直す（拡大・スライダーで値が跳ばない） */
   function multiLevels(item: PlotItem, s: MultiSource): { c: number; lo: number; hi: number }[] {
     void multiReady
-    if (s.args.length === 2) return []
+    if (s.args.length < 3) return []
     const old = multiLevelCache.get(item.id)
     if (old?.key === s.def) return old.levels
     const at = s.args.slice(3).map((_, k) => item.multiRow?.at[k] ?? 1)
@@ -11620,11 +11681,14 @@
     const box = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]] as const
     const points = samplePoints(box)
     const levels: { c: number; lo: number; hi: number }[] = []
-    for (let part = 0; part < s.outs; part++) {
-      const pick = s.outs === 1 ? '' : `\\cdot\\left(${Array.from({ length: s.outs }, (_, k) => (k === part ? 1 : 0)).join(',')}\\right)`
+    // 組を値にする関数では、最後に大きさ |F|
+    for (let part = 0; part < s.outs + (s.outs > 1 ? 1 : 0); part++) {
+      const size = s.outs > 1 && part === s.outs
+      const pick = s.outs === 1 || size ? '' : `\\cdot\\left(${Array.from({ length: s.outs }, (_, k) => (k === part ? 1 : 0)).join(',')}\\right)`
       const values: number[] = []
       for (const p of points) {
-        const got = evalValue(`${s.latexName}\\left(${[...p, ...at].join(',')}\\right)${pick}`, params, () => { multiReady++; schedule(item, 0) }, defs)
+        const value = `${s.latexName}\\left(${[...p, ...at].join(',')}\\right)${pick}`
+        const got = evalValue(size ? `\\left|${value}\\right|` : value, params, () => { multiReady++; schedule(item, 0) }, defs)
         // 計算エンジンの準備待ち
         if (got === null) return []
         if ('value' in got) values.push(got.value)
@@ -11634,11 +11698,36 @@
     multiLevelCache.set(item.id, { key: s.def, levels })
     return levels
   }
+  const multiPaintCache = new Map<number, { key: string; range: [number, number] | undefined }>()
+  /** 4 変数以上の関数の値の色の範囲（霧・3 断面）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
+  function multiPaint(item: PlotItem, s: MultiSource): [number, number] | undefined {
+    const size = s.outs > 1 && !!item.multiRow?.norm
+    if (s.args.length < 4 || (s.outs > 1 && !size) || (item.multiRow?.view !== 'fog' && item.multiRow?.view !== 'slices')) return undefined
+    const old = multiPaintCache.get(item.id)
+    if (old?.key === s.def + size) return old.range
+    const [params, defs] = [currentParams(), `${currentDefinitions(item, false)}\n${s.def}`]
+    const points = paintPoints([[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]])
+    const values: number[] = []
+    // 残りの引数は 3 通り（どれも同じ割合の所に。2 つ以上あっても点は増やさない）
+    for (const cut of [0, 0.5, 1]) {
+      const at = s.args.slice(3).map((_, k) => domain.zmin + (domain.zmax - domain.zmin) * (k % 2 ? 1 - cut : cut))
+      for (const p of points) {
+        const value = `${s.latexName}\\left(${[...p, ...at].join(',')}\\right)`
+        const got = evalValue(size ? `\\left|${value}\\right|` : value, params, () => schedule(item, 0), defs)
+        if (got === null) return undefined
+        if ('value' in got) values.push(got.value)
+      }
+    }
+    const range = paintFrom(values) ?? undefined
+    multiPaintCache.set(item.id, { key: s.def + size, range })
+    return range
+  }
   function setMulti(item: PlotItem, choice: MultiChoice | null) {
     const s = multiSourceOf(item.latex)
     if (!s) return
     const row = (item.multiRow ??= newMultiRow(s))
     row.view = choice?.view ?? 'off'
+    row.norm = undefined
     if (choice) row.part = choice.part
     const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
     item.view = row.view === 'slices' ? { ...rest, [TRIPLE_ON]: true } : rest
@@ -11656,9 +11745,172 @@
     return {
       levels: item.multiRow && item.multiRow.view !== 'off' ? multiLevels(item, s) : [],
       range: [domain.zmin, domain.zmax] as const,
+      dims: space.dims,
       onChoose: (choice: MultiChoice | null) => setMulti(item, choice),
       onLevel: (part: number, v: number) => change('c', part, v),
       onAt: (k: number, v: number) => change('at', k, v),
+      open: multiCardId === item.id,
+      onOpen: () => {
+        if (multiCardId === item.id) return closeMultiCard()
+        multiCardId = item.id
+        shadowId = null
+        markMulti(item, s)
+      },
+    }
+  }
+
+  /** 点の値の札（MultiCard）を開いている行 */
+  let multiCardId = $state<number | null>(null)
+  const multiCard = $derived.by(() => {
+    const item = multiCardId === null ? undefined : items.find((it) => it.id === multiCardId)
+    const source = item && item.visible && !item.param && !item.boolean ? multiSourceOf(item.latex) : null
+    return item?.multiRow && source ? { item, source, row: item.multiRow } : null
+  })
+  function closeMultiCard() {
+    multiCardId = null
+    clearPick()
+  }
+  const multiDefs = (item: PlotItem, s: MultiSource) => `${currentDefinitions(item, false)}\n${s.def}`
+  /** 式の値を順に（値の無い所は NaN）。計算の準備待ちなら null */
+  function multiValues(item: PlotItem, s: MultiSource, asks: readonly string[], onReady = () => {}): number[] | null {
+    void multiReady
+    const [params, defs] = [currentParams(), multiDefs(item, s)]
+    const out: number[] = []
+    for (const ask of asks) {
+      const got = evalValue(ask, params, () => { multiReady++; onReady() }, defs)
+      if (got === null) return null
+      out.push('value' in got ? got.value : NaN)
+    }
+    return out
+  }
+  /** 曲線の t の範囲（ほかの型では使わない） */
+  function multiRange(item: PlotItem, s: MultiSource): [number, number] {
+    const r = s.args.length === 1 ? item.ranges.t : undefined
+    const b = r && evalBounds(r, currentParams(), () => multiReady++, currentDefinitions(item))
+    return b && 'min' in b ? [b.min, b.max] : [0, 2 * Math.PI]
+  }
+  /** 押した点（まだなら初めの点） */
+  function multiPoint(item: PlotItem, s: MultiSource): number[] {
+    const [p, n] = [item.multiRow?.probe, Math.min(3, s.args.length)]
+    if (p?.length === n) return [...p]
+    return firstPoint(s, [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]], multiRange(item, s))
+  }
+  const multiArgs = (item: PlotItem, s: MultiSource) => [...multiPoint(item, s), ...s.args.slice(3).map((_, k) => item.multiRow?.at[k] ?? 1)]
+  /** 押した点の印と、全部の成分の値の札を、図に出す。軸を入れ替えた・回した画面では、場所が違うので出さない */
+  function markMulti(item: PlotItem, s: MultiSource) {
+    const drawn = multiPlot(s, item.multiRow, () => 1) !== null || (s.args.length <= 3 && s.outs === 3)
+    const shown = !flat && item.visible && drawn && space.axes.every((a, k) => a === k) && rotationOf(item).rotation.every((a: number) => a === 0)
+    const args = shown ? multiArgs(item, s) : []
+    const got = shown ? multiValues(item, s, valueAsk(s, args), () => markMulti(item, s)) : null
+    if (!shown || !got) return
+    const at = s.args.length >= 3 || (s.args.length === 2 && item.multiRow?.view === 'off') ? [...args, 0] : item.multiRow?.norm ? [...args, Math.hypot(...got)] : got
+    const p: [number, number, number] = [at[0], at[1], at[2]]
+    if (!p.every(Number.isFinite)) return
+    // 札（MultiCard）を開いている間は、値は札に出ているので印だけ
+    viewer?.showPick(p, multiCardId === item.id ? '' : pointText(s, args, got), item.color, item.id, null)
+    pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)), redo: () => markMulti(item, s) }
+  }
+  function setMultiPoint(item: PlotItem, s: MultiSource, p: number[]) {
+    const row = (item.multiRow ??= newMultiRow(s))
+    row.probe = p
+    markMulti(item, s)
+  }
+  /** 多変数関数の定義の図を押した: 押した点での全部の成分の値を出す（「押したら値を出す」を切っていても） */
+  function pickMulti(r: PickResult): boolean {
+    const item = items.find((it) => it.id === r.id)
+    const s = item && !flat ? multiShown(item) : null
+    if (!item || !s || !viewer) return false
+    if (!space.axes.every((a, k) => a === k) || rotationOf(item).rotation.some((a: number) => a !== 0)) return false
+    const seq = ++pickSeq
+    const tidy = (v: number) => Number(v.toPrecision(8))
+    const run = () => {
+      if (seq !== pickSeq || !viewer) return
+      // 図の三角形・折れ線の上の点を、式の上の点に戻す
+      const view = pickView(item, run)
+      if (view === 'wait') return
+      const got = view && pickOnto(view, [...r.point], 3 * viewer.pixelSizeAt(r.point), run)
+      if (view && got === null) return
+      const on = got && got !== 'none' ? got : null
+      if (s.args.length >= 3 || item.multiRow?.norm) return setMultiPoint(item, s, (on?.point ?? r.point).slice(0, Math.min(3, s.args.length)).map(tidy))
+      const vars = (s.args.length === 1 ? ['t'] : ['u', 'v']).map((n) => on?.vars.find(([m]) => m === n)?.[1])
+      if (vars.every((v) => v !== undefined)) setMultiPoint(item, s, vars.map((v) => tidy(v!)))
+    }
+    run()
+    return true
+  }
+  function setMultiNorm(item: PlotItem, s: MultiSource, view: MultiView | null) {
+    const first = newMultiRow(s)
+    const row = (item.multiRow ??= first)
+    row.norm = view ? true : undefined
+    row.view = view ?? first.view
+    row.part = first.part
+    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
+    item.view = rest
+    schedule(item, 0)
+    markMulti(item, s)
+  }
+  /** 式の計算の答え（ヤコビ行列の成分の式。exactClient.ts）。行の厳密値と別の番号で頼む */
+  let multiJob = 0
+  function multiSymbolic(item: PlotItem, s: MultiSource, asks: readonly string[]): Promise<(string | null)[]> {
+    const params = currentParams()
+    const names = Object.keys(params)
+    const job = { defs: multiDefs(item, s), names, values: names.flatMap((n) => [params[n].re, params[n].im]), written: writtenSliders() }
+    return Promise.all(asks.map(async (source) => {
+      // 混んでいる計算機では、計算エンジンを読み込むだけで打ち切りの時間を過ぎることがある。もう 2 度まで頼む（空白は、覚えてある答えを使わないため）
+      for (let k = 0; k < 3; k++) {
+        const got = await requestExact(-1_000_000 - multiJob++, { source: source + ' '.repeat(k), ...job })
+        if (got?.kind === 'found') return got.latex
+        if (got?.kind !== 'notFound' || got.reason !== '時間切れ') return null
+      }
+      return null
+    }))
+  }
+
+  // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
+
+  /** 並べ見を開いている行 */
+  let shadowId = $state<number | null>(null)
+  /** その行の描く依頼が新しくなった回数（poiBase は状態でないので） */
+  let shadowRev = $state(0)
+  const shadowView = $derived.by(() => {
+    void shadowRev
+    const item = shadowId === null ? undefined : items.find((it) => it.id === shadowId)
+    if (!item || !item.visible || item.error || space.dims < 4) return null
+    const as = shownAs(item.kind, item.params.length)
+    const base = poiBase.get(item.id)
+    return as && base && base.space.dims === space.dims ? { item, base, placed: as === 'placed' } : null
+  })
+  /** 等式・不等式の「左辺 − 右辺」の値（不等式は、成り立つ所が負）。1 本の関係でなければ null */
+  function shadowRelation(item: PlotItem, base: PlotRequest) {
+    const r = relationOf(base.source)
+    if (!r) return null
+    const defs = currentDefinitions(item)
+    // ほかの行で使っていない名前の関数にして、点を代入する
+    const name = [...'QHKJUVW'].find((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+    if (!name) return null
+    // 5 つ目からの座標 w2, … は仮引数の名前にできないので、使っていない文字に替える
+    const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
+    const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
+    if (args.includes(undefined as unknown as string)) return null
+    const body = (r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+      .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
+      // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
+      .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
+    const def = `${name}(${args.join(',')})=${body}`
+    const params = currentParams()
+    // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
+    void complexReady
+    const trial = evalValue(`${name}\\left(${args.map((_, k) => 0.37 + 0.11 * k).join(',')}\\right)`, params, () => complexReady++, `${defs}\n${def}`)
+    // この道では読めない式（番号で動く和など）
+    if (trial && 'error' in trial && !trial.error.includes('有限')) return null
+    // 3e-8 のような指数の形は式として読めないので、小数で書く
+    return {
+      equation: r.op === '=',
+      ready: trial !== null,
+      value: (p: readonly number[]) => {
+        const got = evalValue(`${name}\\left(${p.map((v) => v.toFixed(12)).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
+        return got && 'value' in got ? got.value : NaN
+      },
     }
   }
 
@@ -11699,18 +11951,80 @@
     return got && 'ok' in got ? got.ok : null
   }
 
-  /** 行ごとの、押した点の値（スライダーを動かしても、計算するのはこの 1 点だけ） */
+  /** 枝を続けた値・枝分かれの点・逆像を、計算エンジンに頼む（lib/complexBranch.ts） */
+  function complexAsk(item: PlotItem): { key: string; ask: (args: string) => unknown } | null {
+    const src = complexSourceOf(item.latex)
+    if (!src) return null
+    const view = { source: src.map, defs: currentDefinitions(item, false), params: currentParams() }
+    return { key: JSON.stringify(view), ask: (args) => complexRowAsk(view, args, () => complexReady++) }
+  }
+  const complexFollowers = new Map<number, Follower>()
+  function complexFollow(item: PlotItem): Followed | null {
+    void complexReady
+    const to = complexAsk(item)
+    if (!to || !item.complexRow) return null
+    let f = complexFollowers.get(item.id)
+    if (!f) complexFollowers.set(item.id, (f = new Follower()))
+    return f.run(to.key, item.complexRow, to.ask)
+  }
+
+  /** 行ごとの、押した点の値（スライダーを動かしても、計算するのはこの 1 点だけ）と、枝を続けた値 */
   const complexReads = $derived.by(() => {
-    const out: Record<number, { value: Point | null | undefined; text: string }> = {}
+    const out: Record<number, { value: Point | null | undefined; text: string; follow: Followed | null }> = {}
     for (const it of items) {
       const src = it.complexZ && it.complexRow?.probe ? complexSourceOf(it.latex) : null
       if (!src) continue
       const at = it.complexRow!.probe!
       const got = complexValuesOf(it, [at])
       const value = got ? got[0] : undefined
-      out[it.id] = { value, text: readoutText(src, at, value) }
+      const follow = complexFollow(it)
+      out[it.id] = { value, text: readoutText(src, at, value) + readoutTail(follow), follow }
     }
     return out
+  })
+
+  /** 札を出す行の、枝を続けた様子（多価の関数が無い行は null） */
+  const complexGoing = $derived.by(() => {
+    const it = complexItem
+    const f = it && complexReads[it.id]?.follow
+    return f && (f.none !== undefined || f.spots.length > 0) ? f : null
+  })
+  let branchAsked: { key: string; rect: number[]; points: Point[] } | null = null
+  /** 枝分かれの起きる点（見えている範囲と、動かした道のある所） */
+  const complexBranchPoints = $derived.by((): Point[] => {
+    const it = complexItem
+    if (!it?.complexRow || !complexGoing?.spots.length) return []
+    const [r, path] = [complexRect, trailPoints(it.complexRow)]
+    const box = path.reduce((b, p) => [Math.min(b[0], p[0]), Math.max(b[1], p[0]), Math.min(b[2], p[1]), Math.max(b[3], p[1])], [...r])
+    const to = complexAsk(it)
+    if (!to) return []
+    // 見えている範囲を少し動かしただけなら、前に広めに聞いた答えを使う
+    const old = branchAsked
+    const inside = old && old.key === to.key && box[0] >= old.rect[0] && box[1] <= old.rect[1] && box[2] >= old.rect[2] && box[3] <= old.rect[3] && (old.rect[1] - old.rect[0]) < 8 * (box[1] - box[0])
+    if (!inside) {
+      const [w, h] = [box[1] - box[0], box[3] - box[2]]
+      // 切りのよくない縁にして、切りのよい所の点が縁に乗らないようにする
+      const rect = [box[0] - 0.4137 * w, box[1] + 0.4291 * w, box[2] - 0.4073 * h, box[3] + 0.4219 * h]
+      const got = to.ask(`branches;${rect.join(',')}`) as { points: Point[] } | null
+      if (!got) return []
+      branchAsked = { key: to.key, rect, points: got.points }
+    }
+    return branchAsked!.points.filter((p) => p[0] >= box[0] && p[0] <= box[1] && p[1] >= box[2] && p[1] <= box[3])
+  })
+  const complexLines = $derived.by(() => {
+    const it = complexItem
+    const src = it && complexSourceOf(it.latex)
+    return it?.complexRow && src && complexGoing ? branchLines(src, complexGoing, trailPoints(it.complexRow), complexBranchPoints) : null
+  })
+  /** ［写像］の右の平面で押した点 w の逆像 */
+  const complexPreimage = $derived.by((): (Preimage & { head: string; note: string }) | null => {
+    const it = complexItem
+    const w = it?.complexRow?.view === 'map' ? it.complexRow.target : undefined
+    if (!it || !w) return null
+    void complexReady
+    const [to, src] = [complexAsk(it), complexSourceOf(it.latex)]
+    const got = to && (to.ask(`preimage;${complexRect.join(',')};${w.join(',')}`) as Preimage | null)
+    return got && src ? { ...got, ...preimageText(src, w, got) } : null
   })
 
   /** 複素数の行の点 z を置く高さ（3D。平らな色の図は基準の高さ、高さの図は曲面の上） */
@@ -11747,7 +12061,15 @@
     const cross = c.view === 'map' && c.map.shape === 'grid' && c.probe
       ? [{ points: [at([r[0], c.probe[1]]), at([r[1], c.probe[1]])], color: '#e08a00' }, { points: [at([c.probe[0], r[2]]), at([c.probe[0], r[3]])], color: '#0a9396' }]
       : []
-    return { id: it.id, handles, params, line, cross }
+    // 動かした道（枝の無い関数では出さない）・枝分かれの起きる点・逆像の解
+    const dots: NonNullable<ComplexMarks['dots']> = complexBranchPoints.map((p) => ({ at: at(p), kind: 'branch' as const }))
+    const path = complexGoing?.spots.length ? trailPoints(c) : []
+    if (path.length > 1) {
+      cross.push({ points: path.map((p) => at(p)), color: '#7b2cbf' })
+      dots.push({ at: at(path[0]), kind: 'start' })
+    }
+    for (const s of complexPreimage?.roots ?? []) dots.push({ at: at([s[0], s[1]]), kind: 'root', ...(s[2] > 1 ? { label: `${s[2]} 重` } : {}) })
+    return { id: it.id, handles, params, line, cross, dots }
   })
   const complexLetter = $derived.by(() => {
     const letter = (complexItem && complexSourceOf(complexItem.latex)?.variable) ?? 'z'
@@ -11755,14 +12077,16 @@
   })
   const complexSize = $derived.by(() => {
     const src = complexItem && complexSourceOf(complexItem.latex)
-    return complexItem && src ? sizeText(src, complexReads[complexItem.id]?.value) : ''
+    const text = complexItem && src ? sizeText(src, complexReads[complexItem.id]?.value) : ''
+    // 続けた値が違うときは、どちらの値かを書く
+    return text && complexGoing?.spots.length && (complexGoing.stop || apart(complexGoing)) ? `${text}（主値）` : text
   })
   let complexShown: number | null = null
   $effect(() => {
     const now = complexPicture
     if (!loaded || !viewer) return
     untrack(() => {
-      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, points: [
+      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, dots: now.dots, points: [
         ...now.params.map((h) => ({ at: h.at, big: true, round: true, label: prettyName(h.param) })),
         ...now.handles.map((h) => ({ at: h.at, big: h.role === 'probe', ...(h.role === 'probe' ? { label: complexLetter, sub: complexSize } : {}) })),
       ] })
@@ -11800,16 +12124,21 @@
   function setComplexView(item: PlotItem, patch: Parameters<typeof chooseView>[1]) {
     const before = JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)])
     chooseView(item, patch, complexHalf())
+    // 見方を選んだら、「ほかの見せ方」の札は閉じる
+    if (patch.view && item.complexRow) item.complexRow.more = undefined
     touchComplex(item)
     // 写像 ⇔ 断面 ⇔ 色は同じ図なので、計算し直さない
     if (JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)]) !== before) schedule(item, 0)
   }
 
-  function setComplexProbe(item: PlotItem, p: Point) {
+  /** 点を動かす（jump: 動かしたのでなく、そこに置いた）。枝の無い関数では、道を覚えない */
+  function setComplexProbe(item: PlotItem, p: Point, how: { jump?: boolean; every?: boolean } = {}) {
     const c = item.complexRow
-    if (!c || (c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
-    c.probe = p
+    if (!c || (!how.jump && c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
+    const follow = c.probe && complexReads[item.id]?.follow
+    moveProbe(c, p, complexSpan(), follow && follow.spots.length === 0 ? { jump: true } : how)
   }
+  const complexSpan = () => Math.max(complexRect[1] - complexRect[0], complexRect[3] - complexRect[2])
 
   /** 図を押した: 複素数の行の所なら、そこに点を置く（ほかの行の曲線・面なら今までどおり） */
   function pressComplex(r: PickResult | null, x: number, y: number): boolean {
@@ -11822,7 +12151,7 @@
     if (!p) return false
     if (!flat && (p[0] < domain.xmin || p[0] > domain.xmax || p[1] < domain.ymin || p[1] > domain.ymax)) return false
     const span = viewer.viewSpan()
-    setComplexProbe(it, [roundTo(p[0], span), roundTo(p[1], span)])
+    setComplexProbe(it, [roundTo(p[0], span), roundTo(p[1], span)], { jump: true })
     clearPick()
     // 重なったスライダーの点より、今置いた点を先につかむ
     void tick().then(() => viewer?.touchHandle(it.id, (h) => h.kind === 'probe' && h.role === 'probe'))
@@ -12856,6 +13185,8 @@
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
+            shadowOpen={shadowId === item.id}
+            onShadow={() => { if (multiCardId !== null) closeMultiCard(); shadowId = shadowId === item.id ? null : item.id }}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
             complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}
@@ -13135,11 +13466,110 @@
         </div>
       </div>
     {/if}
+    <!-- 複素数の行の、枝を続けた値と逆像（complexBranch.ts）。下の札の上に積むので、出入りしても下の札は動かない -->
+    {#snippet complexNotes(it: PlotItem)}
+      {@const small = viewerW < 600 || viewerH < 640}
+      {@const w = viewerW < 600 ? Math.max(150, Math.min(190, viewerW * 0.42)) : Math.min(viewerW - 16, 360)}
+      {#if complexLines && it.complexRow?.probe && !(small && complexPreimage)}
+        {#key it.id}
+          <BranchCard
+            index={items.indexOf(it) + 1}
+            width={w}
+            {small}
+            lines={complexLines}
+            probe={it.complexRow.probe}
+            around={complexBranchPoints}
+            stopped={!!complexGoing?.stop}
+            moved={trailPoints(it.complexRow).length > 1}
+            none={complexGoing?.none !== undefined}
+            span={complexSpan()}
+            onMove={(p) => setComplexProbe(it, p, { every: true })}
+            onReset={() => restartTrail(it.complexRow!)}
+          />
+        {/key}
+      {/if}
+      {#if complexPreimage}
+        <PreimageCard width={w} {small} head={complexPreimage.head} note={complexPreimage.note} solutions={complexPreimage.roots} onClose={() => (it.complexRow!.target = undefined)} />
+      {/if}
+    {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
-    {#if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
+    {#if shadowView && !viewerError}
+      {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
+      {#key sItem.id}
+        <ShadowCard
+          index={items.indexOf(sItem) + 1}
+          base={sBase}
+          axes={space.axes}
+          slice={sliceFor(sItem)}
+          ranged={space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : []))}
+          range={[space.sliceMin, space.sliceMax]}
+          placed={sPlaced}
+          color={hiddenColorOf(sItem.kind)?.name}
+          params={sItem.params.length}
+          width={viewerW}
+          height={viewerH}
+          ask={requestSlicePane}
+          relation={sPlaced ? null : shadowRelation(sItem, sBase)}
+          onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
+          onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
+          rotation={rotationOf(sItem).rotation}
+          playing={playing[groupIdOf(sItem)] ?? []}
+          rates={ratesIn(groupIdOf(sItem))}
+          bound={pairs(rotDims(space.dims)).flatMap(([i, j], k) => (rotationFields(groupIdOf(sItem)).of(rotKey(i, j)).expr !== undefined ? [k] : []))}
+          onTurn={(r) => setRotation(groupIdOf(sItem), r, rotationOf(sItem).center)}
+          onPlay={(ks) => {
+            playing[groupIdOf(sItem)] = ks
+            animationChanged()
+          }}
+          onRates={(r) => setRates(groupIdOf(sItem), r)}
+          onClose={() => (shadowId = null)}
+        />
+      {/key}
+    {:else if multiCard && !viewerError}
+      {@const { item: mItem, source: mSource, row: mRow } = multiCard}
+      {#key mItem.id}
+        <MultiCard
+          index={items.indexOf(mItem) + 1}
+          source={mSource}
+          row={mRow}
+          point={multiPoint(mItem, mSource)}
+          range={multiRange(mItem, mSource)}
+          defs={multiDefs(mItem, mSource)}
+          width={viewerW}
+          height={viewerH}
+          values={(asks) => multiValues(mItem, mSource, asks)}
+          chart={(ask, ts) => {
+            void multiReady
+            const got = planeValues({ source: ask, defs: multiDefs(mItem, mSource), params: currentParams() }, ts.map((t) => [t, 0]), () => multiReady++)
+            return got && 'ok' in got ? got.ok.map((v) => v && v[0]) : null
+          }}
+          symbolic={(asks) => multiSymbolic(mItem, mSource, asks)}
+          onPoint={(p) => setMultiPoint(mItem, mSource, p)}
+          onAt={(k, v) => { multiViewOf(mItem)?.onAt(k, v); markMulti(mItem, mSource) }}
+          onNorm={(view) => setMultiNorm(mItem, mSource, view)}
+          onClose={closeMultiCard}
+        />
+      {/key}
+    {:else if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
       {@const cItem = complexItem}
       {@const cSource = complexSourceOf(cItem.latex)}
       {#if cSource}
+        <div class="complex-dock">
+        {@render complexNotes(cItem)}
+        {#if cItem.complexRow!.more}
+        <ComplexMore
+          index={items.indexOf(cItem) + 1}
+          more={cItem.complexRow!.more}
+          source={cSource}
+          rect={complexRect}
+          probe={cItem.complexRow!.probe}
+          width={viewerW}
+          height={viewerH}
+          values={(points) => complexValuesOf(cItem, points)}
+          onMore={(more) => (cItem.complexRow!.more = more)}
+          onProbe={(p) => setComplexProbe(cItem, p)}
+        />
+        {:else}
         <ComplexCard
           index={items.indexOf(cItem) + 1}
           row={cItem.complexRow!}
@@ -13152,12 +13582,21 @@
           onHeight={(height) => setComplexView(cItem, { height })}
           onCompress={(on) => setComplexView(cItem, { compress: on })}
           onTurn4={(turn) => (cItem.complexRow!.turn4 = turn)}
-          onProbe={(p) => setComplexProbe(cItem, p)}
+          onProbe={(p, jump) => setComplexProbe(cItem, p, { jump })}
+          trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
+          going={complexGoing?.values ?? []}
+          solutions={complexPreimage?.roots ?? []}
+          onTarget={(w) => (cItem.complexRow!.target = w)}
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
           on3d={() => setFlat(false)}
+          onMore={() => (cItem.complexRow!.more = newMore())}
         />
+        {/if}
+        </div>
       {/if}
+    {:else if complexItem?.complexRow && complexLines && !viewerError}
+      <div class="complex-dock">{@render complexNotes(complexItem)}</div>
     {/if}
     {#if juliaItem}
       {@const jItem = juliaItem}
@@ -13364,6 +13803,7 @@
               center={rot.center}
               onRotate={(r, c) => setRotation(rotTab, r, c)}
               playing={playing[rotTab] ?? []}
+              rates={ratesIn(rotTab)}
               onPlay={(k) => togglePlay(rotTab, k)}
               onStop={(ks) => stopPlay(rotTab, ks)}
               trailEnabled={trailGroups.includes(rotTab)}
@@ -14641,6 +15081,20 @@
     padding: 0 6px;
     font-size: 11px;
     line-height: 18px;
+  }
+  .complex-dock {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .complex-dock > :global(*) {
+    pointer-events: auto;
   }
   .julia-window {
     position: absolute;

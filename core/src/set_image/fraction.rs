@@ -126,7 +126,7 @@ impl Q {
 }
 
 /// 名前を番号にした式
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Node {
     Number(Q),
     /// 分数でない定数（π・e・√2 の値）
@@ -267,6 +267,11 @@ impl Node {
                 match op {
                     BinOp::Add => wide(x.0 + y.0, x.1 + y.1),
                     BinOp::Sub => wide(x.0 - y.1, x.1 - y.0),
+                    // u·u は 2 乗（$\lvert z\rvert$ を実部と虚部に開いた形。別の量の積とみると、負にもなる）
+                    BinOp::Mul if a == b => {
+                        let (p, q) = (mul((x.0, x.0), (x.0, x.0)), mul((x.1, x.1), (x.1, x.1)));
+                        (if x.0 <= 0.0 && x.1 >= 0.0 { 0.0 } else { p.0.min(q.0) }, p.1.max(q.1))
+                    }
                     BinOp::Mul => mul(x, y),
                     BinOp::Div if y.0 > 0.0 || y.1 < 0.0 => mul(x, wide(1.0 / y.1, 1.0 / y.0)),
                     BinOp::Div => ALL,

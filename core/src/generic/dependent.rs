@@ -22,7 +22,7 @@ enum Curve {
 }
 
 /// 字 k が独りの文字か（`xy'` のように x・y・z・t だけを並べた積の中も）
-fn letter(chars: &[char], k: usize) -> bool {
+pub(crate) fn letter(chars: &[char], k: usize) -> bool {
     let from = (0..k).rev().take_while(|j| chars[*j].is_alphabetic()).last().unwrap_or(k);
     let to = (k + 1..chars.len()).find(|j| !chars[*j].is_alphabetic()).unwrap_or(chars.len());
     let marked = from > 0 && matches!(chars[from - 1], '_' | '{' | '@') || matches!(chars.get(to), Some('_' | '}'));

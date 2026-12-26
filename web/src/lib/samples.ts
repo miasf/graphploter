@@ -3672,6 +3672,37 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 6, half: 3, playSlice: 3, sliceRange: [-1, 1] },
         items: [{ latex: '(x + iw)^3 + (y + iw_2)^3 + (z + iw_3)^3 = 1', options: { color: '#6042a6', opacity: 0.85 } }],
       },
+      // ---- 多変数関数の定義の行の見方（文書 44 の CN11） ----
+      {
+        label: '4 変数の関数の、値が c の面 — w と c のつまみを動かすと、面が 2 枚に割れたり、1 枚につながったりする',
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: String.raw`f\left(x,y,z,w\right)=x^2+y^2-z^2+w`,
+            options: { color: '#2d70b3', opacity: 0.85, multiRow: { view: 'level', c: [2], at: [1], part: 0 } },
+          },
+        ],
+      },
+      {
+        label: '2 つの数を返す関数を、両方とも決める — 残る点は 1 本の線。成分 1 か成分 2 だけを決めると、線をふくむ面になる',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`F\left(x,y,z\right)=\left(x^2+y^2,x+y+z\right)`,
+            options: { color: '#c74440', lineWidth: 5, multiRow: { view: 'curve', c: [4, 0], at: [], part: 0 } },
+          },
+        ],
+      },
+      {
+        label: '交わって見える 8 の字 — 4 つ目の成分を色にすると、真ん中で重なる 2 点の色が違う。4 次元では触れていない',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`p\left(t\right)=\left(\frac{3\sin t}{2},\sin2t,\frac{\cos2t}{5},\cos t\right)`,
+            options: { lineWidth: 6, multiRow: { view: 'path', c: [], at: [], part: 3 } },
+          },
+        ],
+      },
     ],
   },
   {
@@ -3708,6 +3739,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: String.raw`\sum_{j=1}^{5}|x_j|^p=1`, options: { color: '#388c46', opacity: 0.85 } },
         ],
         view: { dims: 5, half: 1.4 },
+      },
+      {
+        label: '2 つの複素数の座標で見る曲線 w² = z³ − a z — 1 行目の (z, w) ∈ ℂ² で、z と w を複素数と決める。曲線は 4 つの実の座標の中の面で、見えているのは Im w を止めた切り口の線。球 |z|² + |w|² = R² と一緒に切っている（a・R の ▶ と、次元の設定の w = Im w のスライダーで動かす）',
+        items: [
+          { latex: String.raw`\left(z,w\right)\in\mathbb{C}^2` },
+          { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false, step: 0.02, stepExpr: '0.02' } } },
+          { latex: 'R=1.6', param: 'R', options: { slider: { min: 0.4, max: 2, complex: false, stack: false, step: 0.02, stepExpr: '0.02' } } },
+          { latex: 'w^2=z^3-az', options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`\left|z\right|^2+\left|w\right|^2=R^2`, options: { color: '#2d70b3', opacity: 0.3 } },
+        ],
+        view: { dims: 4, half: 2.2 },
       },
       {
         label: 'デュオシリンダーの影（w の向きに写すと円柱）',

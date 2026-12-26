@@ -1,6 +1,7 @@
 // アプリ全体で使うデータの形
 
 import type { Cost } from './budget'
+import type { Bound } from './declarations'
 import type { RangeSlider } from './abbrevRows'
 import type { SceneData } from './views/scene'
 
@@ -266,6 +267,8 @@ export interface PlotStyle {
    * 無ければ計算エンジンが設定の箱の全体の値の 1 %〜99 % で決めた範囲。計算し直さずに変わる。保存する
    */
   paintRange?: [number, number]
+  /** 残りの引数のスライダーを動かしても色の基準が変わらないように、画面で決めた範囲（multiRow.ts。保存しない。paintRange が先） */
+  paintShared?: [number, number]
   /**
    * 3 変数の関数の伝達関数の値の符号（文書 22 の RC9。計算エンジンの value_sign）: 色の範囲を決めた格子の 99 % 以上が正なら 1、負なら −1。
    * 無ければ（符号が混じる・伝達関数でない）省略。不透明度の形の既定を決める（`hiddenOf`）。保存しない
@@ -407,6 +410,8 @@ export interface RotationGroup {
   rotation: number[]
   /** 回転の中心 */
   center: number[]
+  /** 再生の速さの比（座標の組 '0.3' → 比。1 の組は書かない。rotationPlay.ts） */
+  rates?: Record<string, number>
 }
 
 /** 自動で使う座標系の種類（極座標・円柱座標・球座標） */
@@ -637,6 +642,8 @@ export interface PlotItem extends PlotStyle {
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
   complexCoords?: boolean
+  /** 使っている変数の宣言 (z,w)∈ℂ²（文字 → 宣言の行。消えたときに、ほかのまとまりの宣言へ黙って移さないため。lib/declarations.ts） */
+  declared?: Bound
   /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
   complexEval?: boolean
   /**
@@ -677,6 +684,8 @@ export interface PlotItem extends PlotStyle {
   rotation?: number[]
   /** この式だけの回転の中心（rotGroup が無いとき使う。無ければ原点） */
   center?: number[]
+  /** この式だけの回転の、再生の速さの比（座標の組 '0.3' → 比。rotationPlay.ts） */
+  rotRates?: Record<string, number>
   /** 媒介変数が4つ以上の図形で、固定する媒介変数の範囲を何等分した所に面を描くか（無い・1 なら両端だけ） */
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */

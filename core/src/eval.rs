@@ -431,6 +431,11 @@ pub fn set_complex_params(names: &[String]) {
     COMPLEX_PARAMS.with(|c| *c.borrow_mut() = names.to_vec());
 }
 
+/// 複素数のスライダーにしたパラメータか
+pub(crate) fn is_complex_param(name: &str) -> bool {
+    COMPLEX_PARAMS.with(|c| c.borrow().iter().any(|n| n == name))
+}
+
 /// 式 `expr` が実数の式（D11）か: i を書かず、Re・Im・conj・arg を使わず（複素数として考えている式）、
 /// 使うパラメータの値がどれも実数で、複素数のスライダーでもない。約束を切っている間（[`with_real_strict`]）は偽
 pub fn real_expression(expr: &Expr, params: &Params) -> bool {

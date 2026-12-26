@@ -1183,6 +1183,18 @@ impl<'a> Converter<'a> {
             self.near.pop();
             self.depth -= 1;
             self.frames.pop();
+            // 文字のままでは閉じない級数の f′(a) は、項ごとの微分で
+            if matches!(b, Err(Stop::NotFound(_))) {
+                self.frames.push(Frame { vars: Vec::new(), barrier: true });
+                self.depth += 1;
+                let r = differentiated_series(self, f0, u32::from(primes), &body, &value);
+                self.depth -= 1;
+                self.frames.pop();
+                if let Some(r) = r {
+                    self.analytic = true;
+                    return r;
+                }
+            }
             let mut d = b?;
             for _ in 0..primes {
                 d = super::diff::diff(&d, var)?;
@@ -1635,7 +1647,8 @@ impl<'a> Converter<'a> {
         }
         let Some(length) = super::path_integral::mark(args) else { return Ok(None) };
         let curve = !length && matches!(args.first(), Some(Expr::Var(v)) if v == crate::contour::COMPLEX_VAR);
-        let first = if curve { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };
+        let beside = args.last().is_some_and(|f| crate::contour::principal::beside_continued(f, crate::contour::COMPLEX_VAR, self.defs, self.params));
+        let first = if curve && !beside { super::residue::contour_handler(self, args).map(Some) } else { Ok(None) };
         match first {
             Ok(None) => super::path_integral::value(self, args),
             Err(Stop::NotFound(why)) => super::path_integral::value(self, args)?.ok_or(Stop::NotFound(why)).map(Some),
@@ -1757,6 +1770,13 @@ impl<'a> Converter<'a> {
         v.map(|v| Int::from(if up { v.ceil() } else { v.floor() } as i64)).ok_or_else(|| Stop::NotFound(format!("{end}が整数の数になりません")))
     }
 
+    /// 2 重の級数 $\sum_{m\ge a}\sum_{n\ge b}t$ の節の値（[`super::double_sum`] で決まるときだけ）
+    pub(crate) fn double_series(&mut self, e: &Expr) -> Option<Result<Term, Stop>> {
+        let Expr::Binder { var, args, body, .. } = e else { return None };
+        let a = self.whole_end(args.first()?, true).ok()?;
+        nested_sum(self, var, &a, body)
+    }
+
     /// 整数になる式（Σ の範囲など）
     pub(crate) fn integer(&mut self, e: &Expr, what: &str) -> Result<Int, Stop> {
         let t = self.term(e)?;
@@ -1775,11 +1795,47 @@ fn finite_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resu
 
 const MAX_FINITE_TERMS: i64 = 10_000;
 
+/// 中身が（外の添字だけの式）× 無限の和の $\sum_{m\ge a}\sum_{n\ge b}t$（[`super::double_sum`]）。
+/// この道で決まらなければ None（中の和を先に閉じた形にする、今までの道へ）
+fn nested_sum(c: &mut Converter, m: &str, a: &Int, body: &Expr) -> Option<Result<Term, Stop>> {
+    let (front, inner) = match body {
+        Expr::Bin(BinOp::Mul, f, s) => (Some(&**f), &**s),
+        _ => (None, body),
+    };
+    let Expr::Binder { op, var: n, args, body: h } = inner else { return None };
+    let [lo, hi] = args.as_slice() else { return None };
+    if op != "sum" || n == m || hi.infinity_sign() != Some(1) || lo.infinity_sign().is_some() || lo.uses_var(m) || front.is_some_and(|f| f.uses_var(n)) {
+        return None;
+    }
+    let b = c.whole_end(lo, true).ok()?;
+    let (outer, own) = (assume::index_props(a), assume::index_props(&b));
+    let whole = front.map_or((**h).clone(), |f| Expr::Bin(BinOp::Mul, Box::new(f.clone()), h.clone()));
+    let found = c.under(m, outer, |c| {
+        c.under(n, own, |c| {
+            let t = c.with_bound(m, Term::Sym(m.to_string()), |c| c.symbol_body(n, &whole))?;
+            let index = |name, from| super::double_sum::Index { name, from };
+            super::double_sum::nested(&t, index(m, a), index(n, &b), &c.assume)
+        })
+    });
+    match found {
+        Err(Stop::NotFound(_)) => None,
+        r => Some(r),
+    }
+}
+
 fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sum: bool) -> Result<Term, Stop> {
     let [lo, hi] = args else { return Err(Stop::NotFound("Σ・Π の範囲の書き方はまだ厳密に計算できません".into())) };
     // 下の端が −∞ なら、上の端が ∞ の和・積に（両側なら、両方が値を持つときだけ。bg1）
     if let Some(e) = crate::expand::ends::from_minus_infinity(if sum { "sum" } else { "prod" }, var, args, body) {
-        return c.term(&e);
+        let halves = c.term(&e);
+        if !sum || hi.infinity_sign() != Some(1) || !matches!(halves, Err(Stop::NotFound(_))) {
+            return halves;
+        }
+        // 片側ずつでは閉じない全部の整数の上の和 $\sum\frac1{k^2+1}$・$\sum\frac1{(z-k)^2}$ は、留数で
+        let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
+        let Some(whole) = super::two_sided::closed(&t, var).filter(|w| !w.symmetric) else { return halves };
+        c.analytic = true;
+        return Ok(whole.value);
     }
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
         // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
@@ -1789,6 +1845,10 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         }
         let a = c.whole_end(lo, true)?;
         let range = [super::multiple::Step::Range(var.to_string(), super::limit::Point::Finite(Term::Num(Rat::from(a.clone()))), super::limit::Point::PlusInf)];
+        if let Some(v) = if sum { nested_sum(c, var, &a, body) } else { None } {
+            c.analytic = true;
+            return v;
+        }
         let t = c.under(var, assume::index_props(&a), |c| super::multiple::with_outer(&range, || c.symbol_body(var, body)))?;
         c.analytic = true;
         return if sum { super::infinite_sum::infinite_sum(&t, var, &a) } else { super::infinite_prod::infinite_prod(&t, var, &a) };
@@ -2247,6 +2307,50 @@ pub(super) fn uses_derivative(e: &Expr) -> bool {
 }
 
 /// 微分 `@diff(x) 項`・`@diff(x, k) 項`（文書 8 の DF0）
+/// $\frac{d^k}{dx^k}\sum_{m\ge a}t(m,x)$ の $x=v$ での値。中身が ∞ までの和（か、そういう定義の呼び出し）でなければ None。
+///
+/// 閉じた形の和が求まる項（有理式 × 等比、階乗）は、微分した級数が点の近くで一様に収束するので、項ごとに微分してよい。
+/// もとの級数が点で発散すれば、導関数も無い（$\sum\frac1{m+x}$ は、項ごとの微分だけなら収束する）
+fn differentiated_series(c: &mut Converter, var: &str, k: u32, body: &Expr, v: &Term) -> Option<Result<Term, Stop>> {
+    let mut body = body.clone();
+    for _ in 0..8 {
+        let Expr::Apply { name, primes: 0, args } = &body else { break };
+        let ([Expr::Var(x)], Some(crate::expand::Def::Function { args: own, body: inside })) = (args.as_slice(), c.defs.get(name)) else { return None };
+        let ([p], true) = (own.as_slice(), x == var) else { return None };
+        if inside.uses_var(var) && p != var {
+            return None;
+        }
+        body = inside.substitute(&|n: &str| (n == p).then(|| Expr::Var(var.to_string())));
+    }
+    let Expr::Binder { op, var: m, args, body: t } = &body else { return None };
+    let [lo, hi] = args.as_slice() else { return None };
+    if op != "sum" || m == var || hi.infinity_sign() != Some(1) || lo.infinity_sign().is_some() || lo.uses_var(var) {
+        return None;
+    }
+    let a = c.whole_end(lo, true).ok()?;
+    let props = assume::index_props(&a);
+    let found = c.under(var, Props::NONE, |c| c.under(m, props, |c| c.with_bound(var, Term::Sym(var.to_string()), |c| c.symbol_body(m, t))));
+    let term = match found {
+        Ok(t) => t,
+        Err(e) => return Some(Err(e)),
+    };
+    let sum = |t: &Term| match super::diff::subst_checked(t, var, v) {
+        Ok(t) => super::infinite_sum::infinite_sum(&t, m, &a),
+        Err(()) => Err(Stop::NotFound("0 で割っています".into())),
+    };
+    if let Err(Stop::NotExist(why)) = sum(&term) {
+        return Some(Err(Stop::NotExist(format!("微分する前の級数が収束しないので、導関数はありません（{why}）"))));
+    }
+    let mut d = term;
+    for _ in 0..k {
+        d = match super::diff::diff(&d, var) {
+            Ok(d) => d,
+            Err(e) => return Some(Err(e)),
+        };
+    }
+    Some(sum(&d))
+}
+
 fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     let k = match args {
         [] => 1,
@@ -2273,6 +2377,16 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
                 (Ok(d), None) => Ok(d),
                 (Err(Stop::NotFound(_)), _) => Err(Stop::NotFound(why)),
                 (Err(e), _) => Err(e),
+            };
+        }
+        // 文字のままでは閉じない級数 $\frac{d}{dx}\sum_m\frac{(-1)^m}{(m+x)^2}$ の点での値は、項ごとに微分して点を入れた級数の和
+        Err(Stop::NotFound(why)) => {
+            return match now.or(given).map(|v| differentiated_series(c, var, k, body, &v)) {
+                Some(Some(r)) => {
+                    c.analytic = true;
+                    r
+                }
+                _ => Err(Stop::NotFound(why)),
             };
         }
         r => r?,
