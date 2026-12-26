@@ -1350,6 +1350,43 @@ fn stage_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>,
     Ok(Some(Val::S(call(&stage, args))))
 }
 
+/// 引数が数の値 $F_4(1)$ の、右辺の積分が全部、区間ごとの多項式の定積分（$f_n(x)=nx^{n-1},\ 0\le x\le1$ のような場合分けの中身）なら、
+/// 分数のままの値の式。積分が無いか、値の無い所を含む積分が 1 つでもあれば `None`（今までの道）
+fn pieced_value(x: &mut Expander, r: &StepRule, n: &Expr, args: &[Expr]) -> Option<Expr> {
+    let plain = |e: &Expr| {
+        let mut seen = Vec::new();
+        e.collect_vars(&mut seen);
+        seen.is_empty()
+    };
+    if args.is_empty() || !args.iter().all(plain) || !r.right.contains("@int(") {
+        return None;
+    }
+    let params = x.params;
+    let e = parsed(params, &r.right, r.var == "i" || r.args.iter().any(|a| a == "i")).ok()?;
+    let e = e.substitute(&|v: &str| if v == r.var { Some(n.clone()) } else { r.args.iter().position(|a| a == v).map(|k| args[k].clone()) });
+    let (found, failed) = (Cell::new(false), Cell::new(false));
+    let x = RefCell::new(x);
+    let out = e.rewrite(&|e: &Expr| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let value = match (op.as_str(), args.as_slice()) {
+            ("int", [lo, hi]) => {
+                let mut x = x.borrow_mut();
+                x.scalar(body).ok().and_then(|f| x.pieced_integral(var, lo, hi, &f)).and_then(|(q, _)| whole::number(q.rational()))
+            }
+            _ => None,
+        };
+        match &value {
+            Some(_) => found.set(true),
+            None => failed.set(true),
+        }
+        value
+    });
+    if !found.get() || failed.get() {
+        return None;
+    }
+    x.into_inner().scalar(&out).ok()
+}
+
 /// 番号の式で決まる列の値: 番号と引数を右辺に入れる
 fn explicit_value(x: &mut Expander, r: &StepRule, index: &Expr, given: &[Expr]) -> Result<Val, String> {
     if !given.is_empty() && given.len() != r.args.len() {
@@ -1363,6 +1400,11 @@ fn explicit_value(x: &mut Expander, r: &StepRule, index: &Expr, given: &[Expr]) 
     let args = given.iter().map(|a| x.scalar(a)).collect::<Result<Vec<_>, _>>()?;
     MAKING.with(|m| m.borrow_mut().push(key));
     let params = x.params;
+    if let Some(v) = pieced_value(x, r, &n, &args) {
+        MAKING.with(|m| m.borrow_mut().pop());
+        crate::expand::note_used(&r.name);
+        return Ok(Val::S(v));
+    }
     let body = expand_text(x, params, &r.right, &|v| if v == r.var { Some(n.clone()) } else { r.args.iter().position(|a| a == v).map(arg) });
     MAKING.with(|m| m.borrow_mut().pop());
     let body = body?;
@@ -1584,20 +1626,22 @@ fn missing_before(r: &StepRule, j: i64, start: i64, e: String) -> String {
     e
 }
 
+/// 右辺の文を読んだ式（覚えておく。`index_i` なら、右辺の i は番号）
+fn parsed(params: &Params, text: &str, index_i: bool) -> Result<Expr, String> {
+    let key = if index_i { format!("i:{text}") } else { text.to_string() };
+    if let Some(e) = with_built(params, |b| b.parsed.get(&key).cloned()) {
+        return Ok(e);
+    }
+    let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let e = if index_i { e.rewrite(&crate::parser::imaginary_to_index) } else { e };
+    with_built(params, |b| b.parsed.insert(key, e.clone()));
+    Ok(e)
+}
+
 /// 右辺の文を読んで展開する（`put` は番号の文字と引数に入れる式）
 fn expand_text(x: &mut Expander, params: &Params, text: &str, put: &dyn Fn(&str) -> Option<Expr>) -> Result<Expr, String> {
     // 番号が i の列 ℓ_i(x) = Π_{j ≠ i} … の右辺の i は、虚数単位でなく番号（文書 33 の TI10）
-    let index_i = put("i").is_some();
-    let key = if index_i { format!("i:{text}") } else { text.to_string() };
-    let e = match with_built(params, |b| b.parsed.get(&key).cloned()) {
-        Some(e) => e,
-        None => {
-            let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
-            let e = if index_i { e.rewrite(&crate::parser::imaginary_to_index) } else { e };
-            with_built(params, |b| b.parsed.insert(key, e.clone()));
-            e
-        }
-    };
+    let e = parsed(params, text, put("i").is_some())?;
     let names: Vec<String> = (0..5).map(crate::expand::arg_name).collect();
     let e = sum_nodes(params, &e.substitute(put), &names[..1])?;
     x.scalar(&e)

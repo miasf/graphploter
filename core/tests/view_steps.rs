@@ -535,6 +535,15 @@ fn polynomial_stages_stay_exact() {
     truths(&["p_0(x)=1", "p_(n+1)(x)= @int(t,0,x)(t p_(n)(t))"], &[("p_3(1)=1/48", true), ("p_3(1)=1/47", false)]);
     // 番号の式で書いた積分
     truths(&["F_(n)(a)= @int(x,0,a)(nx^(n-1))"], &[("F_4(1)=1", true), ("F_4(1)=2", false), ("F_4(1/2)=1/16", true), ("F_20(1)=1", true)]);
+    // 範囲を付けた段を、その範囲の中で積分する
+    let ranged = ["f_(n)(x)= @cases(nx^(n-1),0<=x<=1)", "F_(n)(a)= @int(x,0,a)(f_(n)(x))"];
+    truths(&ranged, &[("F_4(1)=1", true), ("F_4(1)=2", false), ("F_4(1/2)=1/16", true), ("F_4(1/2)=1/17", false), ("F_4(0.9)=0.6561", true), ("F_4(0.9)=0.6562", false), ("F_64(1)=1", true), ("F_64(1/2)=1/2^(64)", true), ("F_64(1/2)=0", false)]);
+    truths(&["h_(k)(u)= @cases(u^(k),-1<=u<1;2,1<=u<=3)", "Q_(k)(s)=1+ @int(u,0,s)(h_(k)(u))"], &[("Q_2(1)=4/3", true), ("Q_2(3)=16/3", true), ("Q_2(-1)=2/3", true), ("Q_2(3)=5", false)]);
+    // 値の無い所を含む積分は、値にしない
+    for (row, defs) in [("F_4(2)=1", &ranged), ("F_4(2)=16", &ranged), ("F_4(-1)=1", &ranged)] {
+        let got = Sheet::new(&[&defs[..], &[row]].concat()).param("n", 3.0).read(2).map(|l| l.kind);
+        assert!(!got.as_ref().is_ok_and(|k| k.contains("（真）")), "{row}: {got:?}");
+    }
     // 多項式でない段は、今までどおり数の表で: sin, 1 − cos, x − sin
     let waves = ["q_0(x)=cos(x)", "q_(n+1)(x)= @int(t,0,x)(q_(n)(t))", "y=q_3(x)"];
     close(&Sheet::new(&waves).graph(2, &XS), &XS.map(|x| x - x.sin()), 1e-7);
