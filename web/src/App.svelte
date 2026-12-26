@@ -152,6 +152,7 @@
   import MultiCard from './lib/MultiCard.svelte'
   import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
   import ShadowCard from './lib/ShadowCard.svelte'
+  import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { relationOf } from './lib/shadowSection'
   import {
@@ -11855,10 +11856,12 @@
   function shadowRelation(item: PlotItem, base: PlotRequest) {
     const r = relationOf(base.source)
     if (!r) return null
-    const defs = currentDefinitions(item)
+    // (z, w, v) ∈ ℂ³ の宣言を使う行: 式はその文字の関数にして、実部と虚部を渡す（宣言の文は、文字の意味が重なるので外す）
+    const letters = complexLetters(currentDefinitions(item), base.space.dims)
+    const defs = letters ? currentDefinitions(item).split('\n').filter((l) => !complexLetters(l, base.space.dims)).join('\n') : currentDefinitions(item)
     // ほかの行で使っていない名前の関数にして、点を代入する
-    const name = [...'QHKJUVW'].find((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
-    if (!name) return null
+    const [name, inner] = [...'QHKJUVW'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+    if (!name || (letters && !inner)) return null
     // 5 つ目からの座標 w2, … は仮引数の名前にできないので、使っていない文字に替える
     const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
     const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
@@ -11867,7 +11870,9 @@
       .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
       // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
       .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
-    const def = `${name}(${args.join(',')})=${body}`
+    const def = letters
+      ? `${inner}(${letters.join(',')})=${r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
+      : `${name}(${args.join(',')})=${body}`
     const params = currentParams()
     // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
     void complexReady
@@ -11881,6 +11886,15 @@
       value: (p: readonly number[]) => {
         const got = evalValue(`${name}\\left(${p.map((v) => v.toFixed(12)).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
         return got && 'value' in got ? got.value : NaN
+      },
+      // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
+      plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {
+        const q = [...'QHKJUVW'].find((c) => c !== name && c !== inner && !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+        if (!q) return null
+        const num = (t: number) => `(${t.toFixed(12)})`
+        const source = `${q}(x,y)=(${name}(${p.map((c, k) => `${num(c)}+${num(u[k])}*x+${num(v[k])}*y`).join(',')}),0)`
+        const got = planeValues({ source, defs: `${defs}\n${def}`, params }, at, () => {})
+        return got && 'ok' in got ? got.ok.map((w) => w && w[0]) : null
       },
     }
   }
@@ -13380,6 +13394,7 @@
           height={viewerH}
           ask={requestSlicePane}
           relation={sPlaced ? null : shadowRelation(sItem, sBase)}
+          letters={complexLetters(currentDefinitions(sItem), space.dims)}
           onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
           onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
           rotation={rotationOf(sItem).rotation}

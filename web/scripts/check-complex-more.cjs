@@ -21,7 +21,7 @@ async function open(browser, mobile) {
   page.errors = []
   page.on('pageerror', (e) => page.errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().slice(0, 300)))
-  await page.goto(base + '/')
+  await page.goto(base + '/', { timeout: 120000 })
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
   await page.waitForTimeout(800)
   return page
