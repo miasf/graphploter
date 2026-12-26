@@ -1838,6 +1838,19 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             let shown = space.shown();
             INTEGRAL_VALUE_ROW.with(|f| f.set(!vars.iter().any(|v| shown.contains(v) || coord_index(v).is_some_and(|k| k < space.dims))));
         }
+        // 打ち消し合って f64 の桁が足りない定数（$g(x)=\sum_k(-1)^k\binom{70}{k}x^k$ の $g(1)$）は、分数で計算した値の行にする
+        if let Some(v) = crate::value::mended(&e, source, params) {
+            let mut used = Vec::new();
+            e.collect_vars(&mut used);
+            used.iter().filter(|n| params.contains_key(*n)).for_each(|n| crate::expand::note_params(&[n.clone()]));
+            crate::value::remember(vec![v.clone()]);
+            let mut chains = chains;
+            chains[0].exprs[0] = v;
+            return compile_chains(chains, params, space);
+        }
+        if crate::value::short_of_digits(&e, params) {
+            crate::expand::mark_numeric();
+        }
         crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)

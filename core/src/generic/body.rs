@@ -66,6 +66,26 @@ impl Scan {
         (set && (next == 1 || words(3, next - 1)) && words(next + 1, end)).then_some(name)
     }
 
+    /// 添字の引数と丸括弧の引数の両方を取る関数の定義の頭 `R_(a)(x)=…` なら、その名前・丸括弧の文字・右辺の始まりの字句
+    pub(super) fn indexed_function(&self) -> Option<(String, Vec<String>, usize)> {
+        let Tok::Var(name) = self.tok(0)? else { return None };
+        if self.tok(1) != Some(&Tok::Sub) || self.tok(2) != Some(&Tok::LParen) {
+            return None;
+        }
+        let next = self.close(2)? + 1;
+        if self.tok(next) != Some(&Tok::LParen) {
+            return None;
+        }
+        let end = self.close(next)?;
+        let words = |from: usize, to: usize| (from..to).map(|k| match self.tok(k) {
+            Some(Tok::Var(v)) => Some(v.clone()),
+            _ => None,
+        });
+        let index: Vec<String> = words(3, next - 1).step_by(2).collect::<Option<_>>()?;
+        let args: Vec<String> = words(next + 1, end).step_by(2).collect::<Option<_>>()?;
+        (!index.is_empty() && !args.is_empty() && self.tok(end + 1) == Some(&Tok::Rel(crate::parser::Rel::Eq))).then(|| (name.clone(), args, end + 2))
+    }
+
     /// `names` の呼び出し `B_(r)(a)`・`B_1(a)` の添字を、丸括弧の引数 `B(r)(a)`・`B(1)(a)` に書き直した文（無ければ None）
     pub(super) fn index_as_argument(&self, names: &[String]) -> Option<String> {
         let mut out = String::new();

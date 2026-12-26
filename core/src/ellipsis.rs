@@ -1656,7 +1656,7 @@ fn is_ellipsis(e: &Expr) -> bool {
 }
 
 /// 子の節（読み分けで道をたどる順）。条件（論理式）の中は見ない
-fn children(e: &Expr) -> Vec<&Expr> {
+pub(crate) fn children(e: &Expr) -> Vec<&Expr> {
     match e {
         Expr::Neg(a) => vec![a],
         Expr::Bin(_, a, b) => vec![a, b],

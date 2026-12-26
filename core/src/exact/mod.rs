@@ -340,6 +340,21 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     }
 }
 
+/// 小数の入った成分に計算の残るベクトル・行列 $(1+\cos 1.57,\ 2)$ の、成分ごとの近い値。計算が残っていなければ None
+fn rounded(t: &Term) -> Option<Term> {
+    let m = matrix::EMat::of_term(t)?;
+    if m.a.iter().all(|x| matches!(x, Term::Num(_))) {
+        return None;
+    }
+    let near = |x: &Term| {
+        let (re, im) = ball::value(x, 64).ok()?.to_f64();
+        let q = num::rat_of_literal(format!("{:.10}", re).parse::<f64>().ok()? + 0.0)?;
+        (im == 0.0 && re.abs() < 1e6).then_some(Term::Num(q))
+    };
+    let a = m.a.iter().map(near).collect::<Option<Vec<_>>>()?;
+    Some(matrix::EMat { rows: m.rows, cols: m.cols, a }.into_term())
+}
+
 fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     // y 以外の名前の未知関数 u と (pu')'（文書 36 の RG2）
     if let Some(o) = crate::ode::prepared(source, params) {
@@ -645,7 +660,11 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         }
     }
     if items.is_some() {
-        rep.latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: false });
+        let st = latex::Style { decimal: c.decimal, input: false };
+        rep.latex = latex::to_latex(&t, &st);
+        if let Some(near) = rounded(&t).filter(|_| c.decimal) {
+            rep.latex.push_str(&format!("\\approx {}", latex::to_latex(&near, &st)));
+        }
         rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
         rep.engine = latex::to_engine(&t);
         rep.outcome = Outcome::Found(t);

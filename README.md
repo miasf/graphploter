@@ -2080,6 +2080,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 大きさを書かない行列: 成分が全部 1 のベクトル `\mathbf 1`（$A\mathbf 1$・$\mathbf 1^{\mathsf T}A$ のように、大文字の名前の後ろか転置の付いたとき）と、行列単位 $E_{12}$（1 行 2 列だけが 1）。
       大きさは周りの行列から決める（$I-\frac{\mathbf 1\mathbf 1^{\mathsf T}}3$ も）。$E_{12}E_{21}=E_{11}$ のように $E_{ij}$ だけなら、番号の入る一番小さい大きさで。決まらない $\mathbf 1^{\mathsf T}\mathbf 1$ は、そう言う。
       零行列は $O_{2\times3}$ とも書ける
+    - 成分の数が文字 $n$ のベクトル（`core/src/textbook/fills.rs`・`core/src/generic/points.rs`）: $(1,\ldots,1)$・$(2,b,1,\ldots,1)\in\mathbb R^n$ は、… の前後の同じ成分をくり返す。
+      長さは行の終わりの $\in\mathbb R^m$ か、$n$ の値（スライダーでも $n=4$ の行でも）。等差の $(1,2,\ldots,16)$ は終わりの数まで。届かない $(1,3,\ldots,8)$ や、長さの決まらないものは、そう言う。
+      $\mathbf 1_n$ は $n$ 成分の全部 1 のベクトル。$\frac1{\sqrt n}(1,\ldots,1)^\top$ のように定義した縦ベクトルも使える。
+      $f(x)=\sum_{i=1}^nx_i^2$ のように番号で成分を引く関数には、4 成分以上の点・$f(1,\ldots,1,1+t)$・$f(e_1+t(e_1-e_2))$ を渡せる（$e_1$ の大きさは、同じ式のほかの点か $n$ に合わせる）
     - 成分ごとの積 $A\circ B$ とべき $A^{\circ2}$、列を積んだ $\operatorname{vec}(A)$、逆の転置 $A^{-\mathsf T}$、交換子 $[A,B]=AB-BA$（2 つとも同じ大きさの正方行列のときだけ）
     - 1 つずつ決めた $M_1,M_2,M_3$ の $\prod_{j=1}^3M_j$（左から掛ける）・$\sum_jM_j$、行列を返す関数 $R(t)=e^{tA}$・行列を受け取る関数 $q(X)=X^2-5X-2I$・行列の漸化式 $M_{k+1}=AM_k$
     - ブロック行列の続き（文書 37 の LN9）: $\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$・$\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}$。

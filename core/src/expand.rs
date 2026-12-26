@@ -4098,7 +4098,7 @@ impl<'a> Expander<'a> {
                 if let [Val::Fn { arity, body }] = vals.as_slice() {
                     return Ok(Val::Fn { arity: *arity, body: Expr::Call(*f, vec![body.clone()]) });
                 }
-                // ベクトルの大きさ |v| = √(v · v)、行列の |A| は行列式。Re・Im・conj は成分ごと。ほかの関数には渡せない
+                // ベクトルの大きさ |v| = √(v · v)、行列の |A| は行列式。Re・Im・conj と、床・天井・四捨五入 ⌊v⌋ は成分ごと。ほかの関数には渡せない
                 if let Some(m) = if let [Val::S(v)] = vals.as_slice() { Mat::of(v) } else { None } {
                     use crate::functions::Func;
                     // sin A・√A・ln A・exp(tA)（文書 37 の LN4）
@@ -4109,7 +4109,7 @@ impl<'a> Expander<'a> {
                         Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
                         Func::Abs => m.det()?,
                         Func::Exp if m.cols > 1 => crate::views::matrix_words::exponential(&m, self.params)?.into_expr(),
-                        Func::Re | Func::Im | Func::Conj => {
+                        Func::Re | Func::Im | Func::Conj | Func::Floor | Func::Ceil | Func::Round => {
                             Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(*f, vec![c.clone()])).collect() }.into_expr()
                         }
                         _ => return Err(format!("{} に{}は渡せません", f.names().first().copied().unwrap_or("この関数"), m.describe())),
