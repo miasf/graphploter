@@ -1538,6 +1538,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         Err(e) if e.starts_with("ここに値が必要") && set_definition_with_items(source) => {
             Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
         }
+        Err(e) if e.starts_with("ここに値が必要") => Err(crate::numbered::unsettled(source, params).unwrap_or(e)),
         out => out,
     }
 }

@@ -92,6 +92,13 @@ pub fn of(name: &str) -> Option<Relation> {
         3 => crate::logic::split_point(&items, &cond),
         _ => return None,
     };
+    // (x, y) ∈ {0,1}^4×[0,1] の x はベクトル: 数どうしの関係の表（単射・全射など）は作らない
+    let mut parts = Vec::new();
+    conjuncts(&cond, &mut parts);
+    let vector = |f: &Formula| matches!(f, Formula::In(Expr::Tuple(p), s @ SetE::Product(_)) if *p == items && crate::logic::arity(s, &set_def).is_ok_and(|n| n != p.len()));
+    if parts.iter().any(vector) {
+        return None;
+    }
     let declared = if relation_line(name).is_some() {
         Declared::Iff
     } else if crate::expand::arrow_defined(name) {

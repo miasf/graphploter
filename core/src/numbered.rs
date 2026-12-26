@@ -711,6 +711,29 @@ fn sized(text: &str, params: &Params) -> (String, Vec<String>) {
     (out, names)
 }
 
+/// 集合の冪 $\mathbb R^n$・$\{0,1\}^n$ の指数の文字が、1 以上の整数に決まっていなければ、その案内
+pub(crate) fn unsettled(text: &str, params: &Params) -> Option<String> {
+    text.match_indices("^(").find_map(|(k, _)| {
+        let base = text[..k].trim_end();
+        let set = ['ℝ', ']', '⦄'].into_iter().find(|c| base.ends_with(*c))?;
+        let name = text[k + 2..].split(')').next()?.trim();
+        let letter = name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !matches!(name, "c" | "T");
+        if !letter {
+            return None;
+        }
+        let shown = match set {
+            'ℝ' => format!("ℝ^{name}"),
+            ']' => format!("[a, b]^{name}"),
+            _ => format!("{{…}}^{name}"),
+        };
+        match params.get(name) {
+            None => Some(format!("{shown} の {name} の値が決まっていません（スライダー {name} = 3 を足すか、数で書いてください）")),
+            Some(v) if v.im != 0.0 || v.re.fract() != 0.0 || !(1.0..=4096.0).contains(&v.re) => Some(format!("{shown} の {name} は、1 以上の整数にしてください（今は {}）", crate::equation::format_number(v.re))),
+            Some(_) => None,
+        }
+    })
+}
+
 /// 所属 `x∈ℝ^(5)`・`x∈[-1,1]^(3)`・`x∈[-1,1]×[-1,1]` の成分の数（実数の区間の直積だけ。とびとびの集合は、今までの道が開かずに読む）
 fn space_size(member: &str, params: &Params) -> Option<usize> {
     let t = squeezed(member);

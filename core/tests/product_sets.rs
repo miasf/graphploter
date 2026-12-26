@@ -148,6 +148,18 @@ fn a_word_and_a_number_in_an_interval() {
 }
 
 #[test]
+fn a_vector_component_is_not_a_relation_of_numbers() {
+    // 単射・全射などの表を作らない（x は数でない）。数どうしの組なら、今までどおり作る
+    let (vector, plain) = (MIXED, "R= ⦃(x,y)∣((x,y)∈⦃0,1⦄×[0,1])∧(x+y=1)⦄");
+    for (row, name, want) in [(vector, "S", false), (plain, "R", true)] {
+        let params = graph_core::eval::Params::new();
+        let mut rows = [row.to_string()];
+        let _defs = graph_core::generic::install(row, &mut rows, &params).unwrap();
+        assert_eq!(graph_core::relation::of(name).is_some(), want, "{row}");
+    }
+}
+
+#[test]
 fn points_of_the_mixed_set() {
     let s = with(&[MIXED]);
     holds(&s, &[
@@ -204,6 +216,9 @@ fn other_regions_with_a_slider_dimension() {
     let g = Sets::new().slider("n", 1.0).shape("⦃x∣(x∈ℝ^(n))∧(@sum(i,1,n) abs(x_(i))<=1)⦄");
     assert!((g.solid - 2.0).abs() < 1e-3 || g.triangles > 0, "{g:?}");
     // 決まっていない n・整数でない n
-    assert!(Sets::new().read(BALL).is_err());
-    assert!(Sets::new().slider("n", 2.5).read(BALL).is_err());
+    assert!(Sets::new().error(BALL).contains("ℝ^n の n の値が決まっていません"));
+    for n in [2.5, 0.0, -1.0] {
+        assert!(Sets::new().slider("n", n).error(BALL).contains("1 以上の整数"), "{n}");
+    }
+    assert!(Sets::new().slider("n", 0.0).error("E= ⦃x∣(x∈⦃0,1⦄^(n))∧(@sum(i,1,n) x_(i)=1)⦄").contains("1 以上の整数"));
 }
