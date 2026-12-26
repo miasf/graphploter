@@ -14,6 +14,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
+  import { HEAVY_MS, consistentParams, outdated, settle, type Params } from './lib/settleParams'
   import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
@@ -2979,6 +2980,8 @@
     soonTimers.delete(id)
     paneHandles.delete(id)
     pendingPlot.delete(id)
+    sentParams.delete(id)
+    derivedCost.delete(id)
     latest.delete(id)
     again.delete(id)
     fineNext.delete(id)
@@ -4398,6 +4401,8 @@
    * エラーの式（未定義だった文字が定義されたかもしれない）と、計算中の式（古い値で計算している）も含める
    */
   function paramsChanged(names: string[], except?: PlotItem, skip: PlotItem[] = []) {
+    // 値の決まる行 b = 2a・c = b − a を、図を頼む前に同じ瞬間の組にそろえる（lib/settleParams.ts）
+    names = [...names, ...settleDerived(names, except)]
     // 数の欄の式（文書 20 の PF0）: 行を頼む前に欄の値を入れる（表示範囲の replotAll と a を使う行の schedule は同じ行の頼みにまとまる）
     updateFieldExprs(names)
     updateSliderBounds()
@@ -4427,6 +4432,65 @@
     for (const it of items) {
       if (it !== except && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
     }
+  }
+
+  /** 値の決まる行の名前 → その値を出したときの、使った値 */
+  const derivedBasis = new Map<string, Params>()
+  /** 計算エンジンの返事を待っている、値の決まる行の名前 */
+  const derivedLate = new Set<string>()
+  /** 値の決まる行の、画面の側での計算の時間（行の id → 式と、続けて重かった回数。2 回続いたら計算エンジンに任せる） */
+  const derivedCost = new Map<number, { latex: string; slow: number }>()
+  /** 行の id → 直前の依頼に渡した値の組 */
+  const sentParams = new Map<number, Params>()
+  /** 項や標本の数で重さの変わる書き方。値によって急に重くなるので、画面の側では計算しない */
+  const LONG_WORK = /\\(sum|prod|i*int|oint|lim|limsup|liminf|sup|inf|max|min|det|operatorname)\b/
+  const pickParams = (from: Params, names: readonly string[]): Params => Object.fromEntries(names.flatMap((n) => (from[n] ? [[n, from[n]]] : [])))
+
+  const lateBasis = (now: Params) => new Map([...derivedLate].flatMap((n): [string, Params][] => (n in now && derivedBasis.has(n) ? [[n, derivedBasis.get(n)!]] : [])))
+
+  /** names から値の決まる行のうち、軽い行をその場で計算し直す。返すのは値の変わった名前（重い行は返事を待つ） */
+  function settleDerived(names: string[], except?: PlotItem): string[] {
+    const rows = items.flatMap((it) =>
+      it !== except && it.param && !it.error && !isAux(it) && it.usedParams.length > 0 && !repeatedParams.has(it.id)
+        ? [{ id: it.id, name: it.param.name, uses: it.usedParams.filter((n) => n !== it.param!.name), it }]
+        : [],
+    )
+    if (rows.length === 0) return []
+    const { moved, waiting } = settle(rows, names, currentParams(), (row, all) => {
+      const it = row.it
+      const right = it.latex.split('=')
+      const known = derivedCost.get(it.id)
+      const usedDefs = it.usedDefs ?? []
+      if (right.length !== 2 || it.slider.complex || it.paramNote !== undefined || (known?.latex === it.latex && known.slow > 1)) return null
+      if (LONG_WORK.test(right[1]) || items.some((d) => d.def !== undefined && usedDefs.includes(d.def) && LONG_WORK.test(d.latex))) return null
+      // 上流に返事待ちの行があれば、その値を出したときの組で計算する（この行も、返事が追いつくまでは待っている扱い）
+      const params = consistentParams(all, row.uses, lateBasis(all))
+      if (params === null) return null
+      const t = performance.now()
+      const v = evalValue(right[1], params, () => {}, usedDefs.length > 0 ? currentDefinitions(it) : '')
+      const slow = performance.now() - t > HEAVY_MS
+      derivedCost.set(it.id, { latex: it.latex, slow: slow ? (known?.latex === it.latex ? known.slow : 0) + 1 : 0 })
+      if (v === null || 'error' in v) return null
+      derivedBasis.set(row.name, pickParams(params, row.uses))
+      if (params === all) derivedLate.delete(row.name)
+      else derivedLate.add(row.name)
+      return v.value
+    })
+    for (const { row, value } of moved) {
+      row.it.param!.re = value
+      row.it.param!.im = 0
+    }
+    for (const row of waiting) derivedLate.add(row.name)
+    return moved.map((m) => m.row.name)
+  }
+
+  /** 図の依頼に渡す値の組。返事を待っている行を使う図には、その行の値を出したときの元の値を渡す */
+  function requestParams(item: PlotItem): Params {
+    const now = currentParams()
+    // そろう組が無い間（重い行が 2 つ並んで、別々に進んでいる）は、直前のそろった組のまま。両方の返事が追いつけば今の値になる
+    const out = consistentParams(now, item.usedParams, lateBasis(now)) ?? sentParams.get(item.id) ?? now
+    sentParams.set(item.id, out)
+    return out
   }
 
   /**
@@ -5128,6 +5192,8 @@
     if (!item.param) return
     const name = item.param.name
     item.param = undefined
+    derivedLate.delete(name)
+    derivedBasis.delete(name)
     paramsChanged([name], item)
   }
 
@@ -5405,7 +5471,7 @@
       used.res,
       used.ires,
       ranges,
-      currentParams(),
+      requestParams(item),
       { ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
       currentStacks(),
       flat ? null : cutRequest(),
@@ -5768,6 +5834,14 @@
       // 下の行に同じ名前の定義があれば、そちらをエラーにするため計算し直す（先に計算が終わっていたかもしれない）
       for (const it of items.slice(k + 1)) if (it.param?.name === name) schedule(it, 0)
       const prev = item.param
+      // 頼んだ後に元の値が動いた: もうそろえてある行は、古い値に戻さない（新しい値の返事が後から来る）
+      const behind = outdated(req.params, currentParams(), res.usedParams)
+      const late = derivedLate.has(name)
+      if (prev?.name === name && behind && !late && derivedBasis.has(name)) {
+        res.param.re = prev.re
+        res.param.im = prev.im
+      } else derivedBasis.set(name, pickParams(req.params, res.usedParams))
+      if (!behind) derivedLate.delete(name)
       item.param = res.param
       // 数列の項の行 a_5 = 31 が、ほかの行の式で決まる値と合うか（計算エンジンの注）
       item.paramNote = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]
@@ -5782,7 +5856,8 @@
         item.slider.min = Math.min(item.slider.min, -r)
         item.slider.max = Math.max(item.slider.max, r)
       }
-      if (!prev || prev.name !== res.param.name || prev.re !== res.param.re || prev.im !== res.param.im) {
+      // 返事を待っていた行は、値が同じでも、使った元の値が進んだので知らせる
+      if (!prev || late || prev.name !== res.param.name || prev.re !== res.param.re || prev.im !== res.param.im) {
         paramsChanged(prev && prev.name !== res.param.name ? [prev.name, res.param.name] : [res.param.name], item)
       }
       // スライダーが増えた・名前が変わった: ほかの行の取っ手（文書 6 の N4）を求め直す（その行の描き直しが先に届いていることがある）
