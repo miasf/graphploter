@@ -392,6 +392,43 @@ fn one(x: &mut Expander, g: &Group, key: Key) -> Result<Val, String> {
     out
 }
 
+/// 番号を入れた右辺の式（厳密値の道が、そのまま計算する）。関数の族・段のある族・自分を使う漸化の族・1 つだけ別に決めた値は None
+pub(crate) fn written_at(x: &mut Expander, name: &str, index: &Expr) -> Option<Expr> {
+    let g = group(x, name);
+    let w = &g.first()?.written;
+    let items = if let Expr::Tuple(v) = index { v.as_slice() } else { std::slice::from_ref(index) };
+    if w.staged || !w.params.is_empty() || items.len() != w.letters.len() {
+        return None;
+    }
+    let k = items.iter().map(|e| x.integer(e, "番号").ok()).collect::<Option<Vec<_>>>()?;
+    let mut inside = Vec::new();
+    for f in g.iter() {
+        let p = f.parsed().ok().filter(|p| p.cycles.is_empty())?;
+        if fits(x, &f.written, &p, &k).ok()? {
+            inside.push(p);
+        }
+    }
+    let [p] = inside.as_slice() else { return None };
+    (!uses(&p.body, name)).then(|| filled(w, &p.body, &k))
+}
+
+/// 右辺の番号の文字に、数を入れた式
+fn filled(w: &Written, body: &Expr, k: &[i64]) -> Expr {
+    body.substitute(&|v: &str| w.letters.iter().position(|l| l == v).map(|j| Expr::Num(k[j] as f64)))
+}
+
+/// 式が、族 `name` の値を使っているか
+fn uses(e: &Expr, name: &str) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        if matches!(e, Expr::Index { name: n, .. } | Expr::Var(n) if n == name) {
+            found.set(true);
+        }
+        None
+    });
+    found.get()
+}
+
 /// 番号が、行の範囲の条件を全部満たすか
 fn fits(x: &mut Expander, w: &Written, p: &Parsed, k: &[i64]) -> Result<bool, String> {
     let put = |v: &str| w.letters.iter().position(|l| l == v).map(|j| Expr::Num(k[j] as f64));
@@ -953,7 +990,17 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
             let mut values = vec![f64::NAN; rows * cols];
             // 欠測の升（範囲の外の空欄と区別する）
             let mut lacking = vec![false; rows * cols];
-            'all: for a in 0..rows {
+            // 積分などの族は、同じ式の升を 1 回だけ計算し、持ち時間を過ぎたら次の頼みで続ける（行列の成分と同じ道）
+            let at: Vec<Vec<i64>> = (0..rows * cols).map(|c| vec![r0 + (c / cols) as i64, c0 + (c % cols) as i64]).collect();
+            let whole = w.letters.len() == 2 && at.len() > 1 && crate::expand::slow_items::slow(&p.body) && !uses(&p.body, &w.name) && at.iter().all(|k| fits(&mut x, w, &p, k) == Ok(true));
+            let done = if whole { x.val(&Expr::Matrix { rows, cols, items: at.iter().map(|k| filled(w, &p.body, k)).collect() }).ok() } else { None };
+            let done = if let Some(Val::S(Expr::Matrix { items, .. })) = done { items.iter().map(|e| x.number(e, "値").ok()).collect::<Option<Vec<f64>>>() } else { None };
+            if let Some(v) = &done {
+                for (c, v) in v.iter().enumerate() {
+                    values[(rows - 1 - c / cols) * cols + c % cols] = *v;
+                }
+            }
+            'all: for a in 0..if done.is_some() { 0 } else { rows } {
                 for b in 0..cols {
                     let mut at = fixed.clone();
                     (at[i], at[j]) = (r0 + a as i64, c0 + b as i64);

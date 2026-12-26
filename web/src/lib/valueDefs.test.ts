@@ -44,6 +44,11 @@ check('下の行を使う値', dependent(['c=2q', 'q=a+1'], ['a']), ['c', 'q'])
 check('添字・定数', dependent([raw`r_1=e^{a}+\pi`, raw`q=\pi a`], ['a']), ['r1', 'q'])
 check('スライダーでない行', dependent(['q=x+a', 'q=b+a', 'y=a', 'q=a+q', 'q=2', 'c=d', 'd=c', 'q>a'], ['a']), Array(8).fill(null))
 
+// 媒介変数と同じ字のベクトル（隠した行でも、下の行が使える）
+const vectors = (rows: string[]) => valueDefinitionNames(rows.map((r) => latexToText(r)), [])
+check('u・v・w のベクトル', vectors([raw`u=\frac1{\sqrt3}(1,1,1)^\top`, raw`H=I_3-2uu^\top`, 'v=(1,2)', 'w=(a,1)']), ['u', 'H', 'v', 'w'])
+check('曲線・図の行は定義でない', vectors([raw`u=(\cos t,\sin t)`, 'v=(x,1)', 'x=(1,2)', 'u=v+1']), Array(4).fill(null))
+
 // 座標と同じ字の名前に付けた数
 const letter = (rows: string[], dims = 3) => rows.map((r) => letterValueName(latexToText(r), dims))
 check('数を付けた z・w', letter(['z=3+4i', raw`w=\frac12`, 'w=t^2', raw`w=\exp(2i)`]), ['z', 'w', 'w', 'w'])

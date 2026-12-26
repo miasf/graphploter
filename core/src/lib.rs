@@ -41,6 +41,7 @@ pub mod equation;
 pub mod eval;
 pub mod exact;
 mod exact_zero;
+mod piecewise;
 pub mod expand;
 mod exterior;
 pub(crate) mod family;

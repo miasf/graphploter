@@ -3,7 +3,9 @@
 //!
 //! - どの辺も隣り合う段を結ぶように段に分けられる図（冪集合の被覆・隣どうしの互換で移る置換）は、段に並べる。分けられなければ円の上に並べる
 //!   （段を飛ばす辺は、間の点に重なって見えなくなる）
-//! - 数・点どうしの組は、平面・空間の点の集合なので、ここでは受けない
+//! - 数・点どうしの順序のある組は、平面・空間の点の集合なので、ここでは受けない。数・点の 2 つずつの組 $E=\{\{1,2\},\dots\}$ は、
+//!   頂点の集合が分かり（$G=(V,E)$ の行か、名前 V と E）、どの組もその元 2 つのときだけ辺にする（[`linked`]。辺の無い頂点も描く）。
+//!   ほかは包含の図のまま。⚙ の `draw=order` で、いつでも包含の図に戻せる
 
 use std::cmp::Ordering;
 
@@ -55,6 +57,32 @@ fn ends(row: &Row, items: &[Item]) -> Option<(Vec<(Item, Item)>, bool)> {
     (v.iter().any(|(a, b)| a.cmp(b) != Ordering::Equal) && unordered(row.source)).then_some((v, false))
 }
 
+/// 頂点の集合の名前・頂点の全部・辺: 行 $E=\{\{a,b\},\dots\}$ の組が、どれも頂点の集合 $V$ の元 2 つのとき
+fn linked(row: &Row, items: &[Item]) -> Option<(String, Set, Vec<(Item, Item)>)> {
+    let edges: Vec<(Item, Item)> = items
+        .iter()
+        .map(|i| match i {
+            Item::Set(s) => match s.items()? {
+                [a, b] => Some((a.clone(), b.clone())),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let name = super::definition(row.source).map(|d| d.0).or_else(|| super::name_of(row.source))?;
+    let first = crate::views::finite_topology::vertices_of(&name)?;
+    // V の行が後から変わっても、描き直す
+    if let Some(v) = super::name_of(&first).filter(|v| *v != name) {
+        crate::expand::note_used(&v);
+    }
+    let all = super::value_of(&first).ok()?.listed().ok()?;
+    let own = all.items()?;
+    let has = |i: &Item| own.binary_search_by(|x| x.cmp(i)).is_ok() || own.iter().any(|x| x.same(i) == Some(true));
+    edges.iter().all(|(a, b)| has(a) && has(b)).then_some(())?;
+    let shown = super::name_of(&first).map_or_else(|| super::quoted(&first), |n| crate::expand::screen_name(&n));
+    Some((shown, all, edges))
+}
+
 /// 段: どの辺も 1 段だけ上がる（向きのある辺は a から b へ）ように分けられれば、点ごとの段
 fn levels(n: usize, edges: &[(usize, usize)], directed: bool) -> Option<Vec<usize>> {
     let mut near: Vec<Vec<(usize, i64)>> = vec![Vec::new(); n];
@@ -98,8 +126,17 @@ fn levels(n: usize, edges: &[(usize, usize)], directed: bool) -> Option<Vec<usiz
 /// 集合が辺の集まりなら、図を描く
 pub(super) fn scene(row: &Row, s: &mut Scene, set: &Set) -> bool {
     let Some(items) = set.items().filter(|v| !v.is_empty()) else { return false };
-    let Some((ends, directed)) = ends(row, items) else { return false };
-    let all = Set::of(ends.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect());
+    if row.settings.text("draw") == Some("order") {
+        return false;
+    }
+    let (vertices, all, ends, directed) = match linked(row, items) {
+        Some((v, all, edges)) => (Some(v), all, edges, false),
+        None => {
+            let Some((ends, directed)) = ends(row, items) else { return false };
+            let all = Set::of(ends.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect());
+            (None, all, ends, directed)
+        }
+    };
     let nodes = all.items().unwrap_or_default();
     // 並べられない集合（区間など）の混ざるものは、順で引けないので 1 つずつ比べる
     let index = |i: &Item| nodes.binary_search_by(|x| x.cmp(i)).ok().or_else(|| nodes.iter().position(|x| x.same(i) == Some(true)));
@@ -172,7 +209,9 @@ pub(super) fn scene(row: &Row, s: &mut Scene, set: &Set) -> bool {
         }
     }
     s.point(Layer { pieces: (0..n as u32).collect(), tags, ..Layer::new(Role::Main, &at) });
-    if directed {
+    if let Some(v) = vertices {
+        s.note(format!("{v} の元を点、1 つの組 {{a, b}} を a と b を結ぶ辺にした図（頂点 {n} 個・辺 {} 本）。⚙ の「図」で、⊆ で結ぶ図にも変えられます", edges.len()));
+    } else if directed {
         s.note(format!("1 つの組 (a, b) を、a から b への矢印にした図（点 {n} 個・矢印 {} 本）。どの組にも出ない元は描いていません", edges.len()));
     } else {
         s.note(format!("1 つの組 {{a, b}} を、a と b を結ぶ辺にした図（点 {n} 個・辺 {} 本）。どの組にも出ない元は描いていません", edges.len()));

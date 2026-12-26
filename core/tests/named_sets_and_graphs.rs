@@ -109,10 +109,40 @@ fn matrices_given_by_index_beyond_six() {
     assert!(sixty.error("@eig(H)").contains("桁が多く"));
     // 大きい行列は、初めと終わりの成分だけを見せる
     assert!(exact_eval("H", &h.replace(" ; ", "\n"), "n", &[60.0], "", 0.0).latex().contains("\\ddots"));
-    // 1 つの値に時間のかかる成分（積分）は 6×6 まで
+    // 1 つの値に時間のかかる成分（積分）でも、大きさは同じ
     let g = "G= @matrixof(i,1,n;j,1,n)(@int(t,0,1)(t^(i+j)))";
-    let gram = |n: f64| with(g).slider("n", n).read(g);
-    assert!(gram(3.0).is_ok() && gram(7.0).is_err_and(|e| e.contains("6×6")), "{:?} {:?}", gram(3.0), gram(7.0));
+    let gram = |n: f64| with(g).slider("n", n).read("G");
+    assert!(gram(3.0).is_ok_and(|k| k.contains("列ベクトル")) && gram(12.0).is_ok_and(|k| k.contains("12×12")), "{:?} {:?}", gram(3.0), gram(12.0));
     let said = with("s_(j)=2^(j)+3^(j)").slider("n", 65.0).error("H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))");
     assert!(said.contains("64×64 まで"), "{said}");
+}
+
+/// 頂点の集合が分かる辺の集合の行は、それだけで辺の図（辺の無い頂点 4 も描く）
+#[test]
+fn a_set_of_edges_is_drawn_with_its_vertices() {
+    let edges = |defs: &str, row: &str| scene(defs, row).notes.iter().find(|n| n.contains("結ぶ辺にした図")).cloned();
+    let said = edges("V=⦃1,2,3,4⦄", "E=⦃⦃1,2⦄,⦃2,3⦄,⦃3,1⦄⦄").unwrap();
+    assert!(said.contains("頂点 4 個・辺 3 本") && said.starts_with("V の元を点"), "{said}");
+    assert!(edges("V=⦃1,2,3,4,5⦄", "E=⦃⦃a,b⦄∣a,b∈V, abs(a-b)=2⦄").is_some_and(|s| s.contains("頂点 5 個・辺 3 本")));
+    assert!(edges("V_1=⦃1,2⦄", "E_1=⦃⦃1,2⦄⦄").is_some_and(|s| s.contains("頂点 2 個・辺 1 本")));
+    // 名前が違っても、G=(P,L) の行があれば分かる
+    assert!(edges("P=⦃1,2,3⦄ ; G=(P,L)", "L=⦃⦃1,2⦄,⦃2,3⦄⦄").is_some_and(|s| s.contains("頂点 3 個・辺 2 本")));
+}
+
+/// 当てはまらない組の集合は、今までの図のまま
+#[test]
+fn other_sets_of_pairs_keep_their_pictures() {
+    let same = |defs: &str, row: &str| {
+        let s = scene(defs, row);
+        assert!(!s.notes.iter().any(|n| n.contains("結ぶ辺にした図")), "{defs} {row}: {:?}", s.notes);
+    };
+    same("V=⦃1,2,3⦄", "E=⦃⦃1,2,3⦄⦄");
+    same("V=⦃1,2,3⦄", "E=⦃⦃1⦄,⦃1,2⦄⦄");
+    same("V=⦃1,2,3⦄", "E=⦃⦃1,2⦄,⦃2,4⦄⦄");
+    same("V=⦃1,2,3⦄", "B=⦃⦃1,2⦄,⦃2,3⦄⦄");
+    same("X=⦃1,2,3⦄", "E=⦃⦃1,2⦄,⦃2,3⦄⦄");
+    // ⚙ で ⊆ の図に戻した行
+    let row = "E=⦃⦃1,2⦄,⦃2,3⦄⦄";
+    let Ok(Plot::Scene(s)) = with("V=⦃1,2,3⦄").set("draw=order").def(row).plot(row) else { panic!("絵でない") };
+    assert!(!s.notes.iter().any(|n| n.contains("結ぶ辺にした図")), "{:?}", s.notes);
 }

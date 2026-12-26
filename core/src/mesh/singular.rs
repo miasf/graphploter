@@ -512,7 +512,16 @@ pub(crate) fn trace_singular_lines(mesh: &mut Mesh, prog: &Program, h: f64, dom:
     }
     let inside = |p: &[f64; 3]| (0..3).all(|a| p[a] >= dom.lo[a] - 1e-9 && p[a] <= dom.hi[a] + 1e-9);
     let key = |p: &[f64; 3]| p.map(|v| (v / h).floor() as i64);
-    let mut visited: crate::adaptive::HashMap<[i64; 3], ()> = Default::default();
+    // 通った点（1 マスごと）。前は「同じマスに通った点があるか」で戻ったかを見ていたが、格子に斜めの線では、1 マス進んでも
+    // 同じマスに残ることがあり、回した式の線が途中で切れていた。距離で見る（`except` は今の点。線の上の隣どうしは約 1 マス離れている）
+    let mut visited: crate::adaptive::HashMap<[i64; 3], Vec<[f64; 3]>> = Default::default();
+    let passed = |visited: &crate::adaptive::HashMap<[i64; 3], Vec<[f64; 3]>>, q: &[f64; 3], within: f64, except: Option<&[f64; 3]>| {
+        let c = key(q);
+        (0..27).any(|n| {
+            let at = [c[0] + n % 3 - 1, c[1] + n / 3 % 3 - 1, c[2] + n / 9 - 1];
+            visited.get(&at).is_some_and(|v| v.iter().any(|p| Some(p) != except && norm([0, 1, 2].map(|a| p[a] - q[a])) <= within * h))
+        })
+    };
     // 線の向き（ヘッセ行列の 0 の固有値の固有ベクトル）と、ひげか（ほかの 2 つの固有値の符号がそろう）。
     // ピンチ点の近くでは 0 に近い固有値が 2 つになるので、小さい 2 つのうち、今までの向き `prev` に近いほうを線の向きにする
     let classify = |hm: &[[f64; 3]; 3], prev: Option<[f64; 3]>| -> Option<([f64; 3], bool)> {
@@ -544,12 +553,16 @@ pub(crate) fn trace_singular_lines(mesh: &mut Mesh, prog: &Program, h: f64, dom:
     let max_steps = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / h).sum::<f64>() as usize + 8;
     let mut lines: Vec<f32> = Vec::new();
     for seed in seeds {
-        if visited.contains_key(&key(seed)) {
+        // 通った点の間（約 1 マス）にある種も、もう通った線の上
+        if passed(&visited, seed, 0.6, None) {
             continue;
         }
         let Some(Some((p0, hm0))) = onto_singular(prog, &[*seed], h, 2.0 * h).into_iter().next() else { continue };
         let Some((dir0, _)) = classify(&hm0, None) else { continue };
-        visited.insert(key(&p0), ());
+        if passed(&visited, &p0, 0.6, None) {
+            continue;
+        }
+        visited.entry(key(&p0)).or_default().push(p0);
         for sign in [1.0, -1.0] {
             let (mut p, mut dir) = (p0, dir0.map(|c| c * sign));
             let mut prev_whisker: Option<[f64; 3]> = None;
@@ -562,11 +575,10 @@ pub(crate) fn trace_singular_lines(mesh: &mut Mesh, prog: &Program, h: f64, dom:
                 if norm(step) < 0.25 * h || (step[0] * dir[0] + step[1] * dir[1] + step[2] * dir[2]) <= 0.0 || !inside(&q) {
                     break;
                 }
-                let k = key(&q);
-                if visited.contains_key(&k) {
+                if passed(&visited, &q, 0.5, Some(&p)) {
                     break;
                 }
-                visited.insert(k, ());
+                visited.entry(key(&q)).or_default().push(q);
                 if whisker {
                     if let Some(a) = prev_whisker {
                         lines.extend(crate::origin::p32(a));

@@ -37,7 +37,7 @@ import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOpt
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
 import { BLOB_FRAMES, FIBRE_GRAY, RASTER_COUNT, RASTER_STREAK, RASTER_VALUE, RIDGE_RED, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
-import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
+import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, rayBoxKey, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
@@ -6695,7 +6695,7 @@ export class Viewer {
       setRayAffine(ray, info.affine)
       ray.uParam.value = info.values.slice()
     }
-    const key = `,,,,,`
+    const key = rayBoxKey(d)
     if (old && old.glsl === glsl) {
       if (old.key !== key) {
         if (old.ready) this.root.remove(old.mesh)
@@ -9180,12 +9180,15 @@ export class Viewer {
     if (p.volume && paintRange) p.volume.u.uRange.value.set(paintRange[0], paintRange[1])
     // 多変数の極限の曲面（X0）は、経路の線が見えるように薄く描く
     const opacity = Math.min(1, Math.max(0, style.opacity)) * (p.faint ? 0.45 : 1)
+    // 3D で、面の濃さ 0・格子線なしの行（値だけを出す行）は、箱で切った縁の枠も出さない
+    const bare = !this.flat && style.opacity <= 0 && !style.grid.enabled
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
     for (const l of p.outlines) {
       const material = l.material as LineMaterial
       material.color.copy(this.colorCurve(l, style, p.vivid ? fieldMap : undefined) ? new THREE.Color(1, 1, 1) : c)
       // 被積分関数の曲面（IV6。behind）の縁の線も、面と一緒に薄くする（④ で曲面を薄くしたとき、箱で切った縁だけが濃く残らないように）
-      if (l.userData.vectorShaft || style.behind) {
+      if (l.userData.vectorShaft || style.behind || bare || l.userData.bare) {
+        l.userData.bare = bare
         material.opacity = opacity
         material.depthWrite = opacity === 1
         if (material.transparent !== (opacity < 1)) {

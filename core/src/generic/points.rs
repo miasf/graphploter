@@ -32,6 +32,11 @@ impl World<'_> {
     /// 関数 `name` の `j` 番目の引数が、本体から $n$ 成分の点と分かるときの、零ベクトル $(0,\ldots,0)$（$f(0)$ の 0）。
     /// 番号が $1\le i\le n$ の束縛の文字・数の番号・書いた範囲 $x\in\{0,1\}^n$ だけから決める。ほかの使い方が 1 つでもあれば None
     pub(super) fn zero_point(&self, name: &str, j: usize) -> Option<String> {
+        self.point_size(name, j).map(|n| format!("({})", vec!["0"; n].join(",")))
+    }
+
+    /// [`World::zero_point`] の、成分の数
+    pub(super) fn point_size(&self, name: &str, j: usize) -> Option<usize> {
         const MOST: usize = 4096;
         let t = self.templates.get(name)?;
         let (body, p) = (&t.body, t.params.get(j)?);
@@ -84,7 +89,7 @@ impl World<'_> {
         }
         let size = size.max(body.components(p).unwrap_or(0));
         let n = stated.filter(|n| *n >= size).unwrap_or(size);
-        (2..=MOST).contains(&n).then(|| format!("({})", vec!["0"; n].join(",")))
+        (2..=MOST).contains(&n).then_some(n)
     }
 
     /// 点の式の、成分ごとの数の式。点でなければ None
