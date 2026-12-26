@@ -11349,7 +11349,7 @@ function convertLatex(latex: string): string {
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
-  latex = namedFigureLatex(latex) ?? latex
+  latex = namedFigureLatex(latex) ?? pointRows(latex) ?? latex
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
@@ -13235,6 +13235,15 @@ export function isPointRow(latex: string): boolean {
   } catch {
     return false
   }
+}
+
+/** 名前の付いた点を並べた行 `\mathrm{A}(1,2),\ \mathrm{B}(3,4)` は、並べた定義 `A=(1,2),B=(3,4)`（前は誤り）。当てはまらなければ null */
+function pointRows(latex: string): string | null {
+  if (!latex.includes(',') || ![...UPRIGHT_FONTS].some((f) => latex.includes(f))) return null
+  const parts = splitTop(rawTokenize(latex).filter((t) => !SPACES.has(t)), (t) => t === ',')
+  if (parts.length < 2) return null
+  const points = parts.map((p) => pointRowLatex(p))
+  return points.every((p) => p !== null) ? points.join(',') : null
 }
 
 /** 裸の床・天井の括弧（\left / \right の付いていないもの）の開き → 閉じ */

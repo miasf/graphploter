@@ -1249,7 +1249,10 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
-    let mut plot = compile_named(source, params, space).map_err(|e| crate::generic::atoms::shown(&e))?;
+    // 1 行に並べた定義 a=(1,2), b=(3,4)。画面が自分の行も定義に入れたときのほかは、今までの読みで読めない行だけ
+    let read = if crate::many_definitions::itself(source, params) { Err(String::new()) } else { compile_named(source, params, space) };
+    let read = read.or_else(|e| crate::many_definitions::plot(source, params, space, &compile_named).unwrap_or(Err(e)));
+    let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
     crate::generic::atoms::checked()?;
     if let Plot::Scene(s) = &mut plot {
@@ -8836,14 +8839,15 @@ mod tests {
 
     #[test]
     fn system_errors() {
-        for src in ["(x = y)", "x <", "x = y,", ", x = y", "a = 1, b = 2", "sin(x ≤ 1)"] {
+        for src in ["(x = y)", "x <", "x = y,", ", x = y", "sin(x ≤ 1)"] {
             assert!(kind(src).starts_with("error"), "{src}: {}", kind(src));
         }
         // 範囲を共有する略記: x, y = 1 は x = 1 かつ y = 1（parser::expand_shared_bounds）
         assert_eq!(kind("x, y = 1"), "連立方程式の曲線");
         assert_eq!(kind("(x = y)"), "error: =・≤ などは、括弧の外に書いてください（4文字目）");
         assert!(kind("x = y,").contains("`,` の前後に式を書いてください"));
-        assert!(kind("a = 1, b = 2").contains("パラメータの定義は、1 行に 1 つだけ"));
+        // 1 行に並べた定義（many_definitions.rs）
+        assert!(!kind("a = 1, b = 2").starts_with("error"));
         let four = Space::basic(4, [0, 1, 2], vec![0.0; 4]);
         let e = compile_with("x^2 = y = z = w = 1", &Params::new(), &four).err().unwrap();
         assert!(e.contains("等式が多すぎます"), "{e}");

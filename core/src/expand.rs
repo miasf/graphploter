@@ -683,6 +683,7 @@ impl Defs {
                     || units::written(&chain.exprs[1], &|n| params.contains_key(n) || names.iter().any(|d| d == n) || lines.iter().any(|l| plain_head(l) == Some(n)))
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
+                    || crate::many_definitions::names_value(name)
                     || uses_order_value(&chain.exprs[1])
                     // 値がベクトル・行列の積分と、積の積分（文書 41 の CG6）
                     || parts::integral_value(&chain.exprs[1], &|n| bodies.iter().find(|(f, _)| *f == n).map(|b| b.1.clone()).or_else(|| value_bodies.iter().find(|(v, _)| v == n).map(|b| b.1.clone())))

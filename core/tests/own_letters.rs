@@ -184,6 +184,47 @@ fn notation_around_the_letter() {
     assert_eq!(exact(&defs, " pi ^(-1)(2)"), r"\frac{2}{\pi}");
 }
 
+/// 1 行に並べた定義
+#[test]
+fn definitions_side_by_side() {
+    let row = "p=0.99, q=0.01";
+    let r = read(&[row], row);
+    assert_eq!(r.kind.as_deref(), Ok("p・q の定義"));
+    assert_eq!(r.def.as_deref(), Some("p"));
+    for (use_, want) in [("p+q", "1"), ("p q", "0.0099"), ("p^(2)-q", "0.9701")] {
+        assert_eq!(exact(&[row], use_), want, "{use_}");
+    }
+    assert!(read(&[row], "y=p x+q").used.iter().any(|n| n == "q"));
+    let row = "a=(1,2), b=(3,4)";
+    assert_eq!(kind(&[row], row), "a・b の定義");
+    assert_eq!(exact(&[row], "a+b"), r"\left(4,6\right)");
+    assert_eq!(exact(&[row], "2b-a"), r"\left(5,6\right)");
+    let row = "f(x)=x^(2), g(x)=x^(3)";
+    assert_eq!(kind(&[row], row), "f・g の定義");
+    assert_eq!(exact(&[row], "f(3)+g(2)"), "17");
+    let row = "a=1, f(x)=a x, b=2a";
+    assert_eq!(exact(&[row], "f(5)+b"), "7");
+    let row = "{pi}_1(x,y)=x, {pi}_2(x,y)=y";
+    assert_eq!(exact(&[row], "{pi}_1(5,6)-{pi}_2(5,6)"), "-1");
+    let row = "pi (x,y)=x, gamma (t)=t^(2)";
+    assert_eq!(exact(&[row], "pi (5,6)+ gamma (2)"), "9");
+}
+
+/// 並べた定義でない行は、今までどおり
+#[test]
+fn rows_side_by_side_that_are_not_definitions() {
+    assert_eq!(exact(&[], "x=1, y=2"), r"\left(x,y\right)=\left(1,2\right)");
+    for row in ["x=1, y=2", "x^(2)+y^(2)=4, y=x", "y=x^(2), 0<=x<=1"] {
+        assert!(!kind(&[], row).contains("定義"), "{row}");
+    }
+    for row in ["a=1, a=2", "a=1, b<2"] {
+        assert!(read(&[row], row).kind.is_err(), "{row}");
+    }
+    // どちらかの片が読めなければ、どの定義かを言う
+    let row = "a=1, b=foo(2,,3)";
+    assert!(read(&[row], row).kind.is_err());
+}
+
 /// 奇数・偶数（latex.ts が余りの等式にする）
 #[test]
 fn odd_and_even() {

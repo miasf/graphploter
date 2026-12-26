@@ -59,6 +59,7 @@
   import { declarationKeys, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
+  import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
   import { noteLayoutShift } from './lib/tapGuard'
@@ -3379,6 +3380,9 @@
   const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
 
   function sourceDefinitionName(source: string): string | null {
+    // 1 行に並べた定義 p=0.99, q=0.01 は、初めの名前（全部の名前は systemNames）
+    const listed = definedNames(source)
+    if (listed.length > 0) return listed[0]
     const list = POINT_LIST_HEAD.exec(source)
     if (list) return list[1] + list[2]
     const statement = statementName(source)
@@ -3417,7 +3421,7 @@
     const sources = rows.map((it) => engineTextOf(it.latex, it.view))
     const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
-    const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
+    const functions = [...heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')])), ...sources.flatMap((s) => (s === null ? [] : definedNames(s)))]
     const sliders = items.flatMap((it) => (it.param ? [it.param.name] : []))
     return new Map(valueDefinitionNames(plain, functions, sliders).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
@@ -5157,7 +5161,8 @@
       item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
-      item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
+      // 1 つずつの定義と読めた行（p = 0.99, q = 0.01）の誤りは、中身の誤り
+      item.error = (definedNames(source).length > 0 ? null : splitDefinitions(item.latex)?.message) ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）

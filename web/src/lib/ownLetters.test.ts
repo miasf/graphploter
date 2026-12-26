@@ -1,5 +1,6 @@
 // 組み込みの記号と同じ字の定義・1 行に並べた定義（画面の側。計算は core/tests/own_letters.rs）。実行: npm test
 import { latexToSetText, latexToText } from './latex.ts'
+import { definedNames } from './manyDefinitions.ts'
 import { nameLatex, nameText } from './names.ts'
 import { functionDefinitionName } from './params.ts'
 
@@ -47,6 +48,34 @@ for (const [latex, name] of [
   [raw`\zeta(s)=0`, null],
   [raw`\pi(x+1)=x`, null],
 ] as const) check(`定義の名前 ${latex}`, functionDefinitionName(latexToText(latex)), name)
+
+// ---- 1 行に並べた定義 ----
+for (const [latex, names] of [
+  [raw`p=0.99,\quad q=0.01`, ['p', 'q']],
+  [raw`a=(1,2),\ b=(3,4)`, ['a', 'b']],
+  [raw`\alpha=1,\ \beta=2`, ['alpha', 'beta']],
+  [raw`f(x)=x^2,\ g(x)=x^3`, ['f', 'g']],
+  [raw`\gamma=1,\ \sigma=2`, ['gamma', 'sigma']],
+  [raw`\pi(x,y)=x,\ \Gamma(t)=t^2`, ['pi', 'Gamma']],
+  [raw`u=(1,2),\ v=(3,4),\ w=(5,6)`, ['u', 'v', 'w']],
+  [raw`\pi_1(x,y)=x,\ \pi_2(x,y)=y`, ['pi1', 'pi2']],
+  [raw`r_1=1,\ r_2=2,\ r_3=3`, ['r1', 'r2', 'r3']],
+  [raw`\mathrm{A}(1,2),\ \mathrm{B}(3,4)`, ['A', 'B']],
+  // 並べた定義でない行
+  [raw`x=1,\ y=2`, []],
+  [raw`a=1`, []],
+  [raw`a=1,\ x=2`, []],
+  [raw`a=1,\ a=2`, []],
+  [raw`y'=x,\ y(0)=1`, []],
+  [raw`a_{n+1}=2a_n,\ a_1=1`, []],
+  [raw`f(x)=x^2,\ x>0`, []],
+  [raw`x=\cos t,\ y=\sin t`, []],
+  [raw`u=x+y,\ v=x-y`, []],
+  [raw`a=1,\ b<2`, []],
+  [raw`f(1)=2,\ f(2)=3`, []],
+  [raw`A=\{1,2\}`, []],
+] as const) check(`並べた定義 ${latex}`, definedNames(latexToText(latex)), names)
+check('並べた点', text(raw`\mathrm{A}(1,2),\ \mathrm{B}(3,4)`), 'A=(1,2),B=(3,4)')
 
 if (failures > 0) {
   console.log(`${failures} 件の NG`)
