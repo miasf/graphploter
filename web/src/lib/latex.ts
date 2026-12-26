@@ -2692,7 +2692,9 @@ class Converter {
     const raw = this.rawTokens()
     const sub = nameSubscript(raw)
     const text = sub ? sub.text : raw.length === 1 && /^[a-z]$/.test(raw[0]) ? raw[0] : raw.filter((t) => /^[A-Za-z0-9]$/.test(t)).join('')
-    this.out += text ? ` {one${sub?.kind === 'digits' ? '' : '_'}${text}} ` : ' {one} '
+    // 区間 1_{[0,2]} の名前は {one_i02}: 端の数だけをつなぐと、成分が全部 1 のベクトル 1_{12} の名前と同じになる
+    const interval = !sub && /\d/.test(text) && raw.some((t) => ['[', '(', '\\lbrack'].includes(t))
+    this.out += text ? ` {one${sub?.kind === 'digits' ? '' : '_'}${interval ? 'i' : ''}${text}} ` : ' {one} '
     this.skipDefinitionArgs()
   }
 
