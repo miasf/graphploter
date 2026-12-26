@@ -1285,12 +1285,15 @@ export class Viewer {
   private setupHandleDrag() {
     const el = this.renderer.domElement
     let touches = 0
-    let queued: { x: number; y: number } | null = null
+    let queued: { x: number; y: number }[] = []
     const send = () => {
+      const list = queued
+      queued = []
+      for (const at of list) move(at)
+    }
+    const move = (at: { x: number; y: number }) => {
       const g = this.handleDrag
-      const at = queued
-      queued = null
-      if (!g || !at) return
+      if (!g) return
       // 商の類の点は、動かすと写しの数が変わる（つかんだときの取っ手で続ける）
       const own = g.held.kind === 'class'
       const h = own ? g.held : this.handleSets.get(g.id)?.list[g.k]
@@ -1302,7 +1305,7 @@ export class Viewer {
     const finish = (e: PointerEvent | null) => {
       const g = this.handleDrag
       if (!g) return
-      if (queued) send()
+      send()
       this.handleDrag = null
       el.style.cursor = ''
       this.onDragState?.(false)
@@ -1355,9 +1358,15 @@ export class Viewer {
         e.stopImmediatePropagation()
         if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 2) return
         g.moved = true
-        // 1 コマに 1 回だけ知らせる（最後の位置）
-        if (!queued) requestAnimationFrame(send)
-        queued = { x: e.clientX, y: e.clientY }
+        // 1 コマに 1 回だけ知らせる（最後の位置）。複素数の行の点は、通った道で値が変わるので、途中の位置も全部
+        // （1 コマに何回も動いた分・ブラウザがまとめて渡した分。抜けると、速く描いた円が近道になる）
+        if (queued.length === 0) requestAnimationFrame(send)
+        const every = g.held.kind === 'probe'
+        if (!every) queued = []
+        const way = every ? (e.getCoalescedEvents?.() ?? []).map((c) => ({ x: c.clientX, y: c.clientY })) : []
+        const end = { x: e.clientX, y: e.clientY }
+        const last = way[way.length - 1]
+        queued.push(...way, ...(last && last.x === end.x && last.y === end.y ? [] : [end]))
       },
       { capture: true },
     )
