@@ -63,7 +63,7 @@ mod domains;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
-mod fills;
+pub(crate) mod fills;
 mod gluings;
 pub(crate) mod hypercomplex;
 pub(crate) mod index_rows;
