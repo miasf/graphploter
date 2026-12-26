@@ -1258,6 +1258,10 @@ fn drop_jump_outside(m: &mut Mesh, cuts: &[Program], i: usize, h: f64) {
 
 /// 面 G_i = 0 の三角形のうち、重心（を中身の側へ少しずらした点）がほかの G_j > 0 の側に 10⁻² マスより離れているものを消す
 fn drop_outside(m: &mut Mesh, g: &Program, cuts: &[Program], i: usize, h: f64) {
+    // 不等式が 1 本だけなら、比べる相手が無く、何も消えない（重心ごとの勾配の計算を省く）
+    if cuts.len() < 2 {
+        return;
+    }
     if let Some(l) = m.lod_mesh.as_deref_mut() {
         drop_outside(l, g, cuts, i, h);
     }

@@ -218,3 +218,16 @@ fn faces_of_solid_images_look_outward() {
         assert_eq!(back, 0, "{row}: 法線が裏向きの三角形");
     }
 }
+
+/// 不等式 1 本の領域は、比べるほかの不等式が無いので、等式の面と同じくらいの計算で済む（断面を動かすときの速さ）
+#[test]
+fn one_inequality_costs_as_much_as_its_surface() {
+    let cost = |row: &str| {
+        let m = with("", row, "", VIEW, 0);
+        (m.indices().len() / 3, m.stats()[3])
+    };
+    let ((n, surface), (k, solid)) = (cost("x^2+2y^2+z^2=1"), cost("x^2+2y^2+z^2<=1"));
+    println!("計算した点: 等式 {surface}・不等式 {solid}（三角形 {n}・{k}）");
+    assert_eq!(n, k);
+    assert!(solid < 1.5 * surface, "等式 {surface}・不等式 {solid}");
+}
