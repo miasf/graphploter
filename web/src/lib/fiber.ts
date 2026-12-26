@@ -90,7 +90,9 @@ function middle(v: readonly number[]): number {
 }
 
 /** t の回りの丸めの大きさの既定: 式の項の大きさを、0 から t までの値で見積もる */
-export const defaultGrain = (g: Line) => (t: number) => 4 * middle(g([0, 0.25 * t, 0.5 * t, 0.75 * t, t]))
+export const defaultGrain = (g: Line) => (t: number) => 4 * middle(g(SPOTS.map((c) => c * t)))
+/** 0〜1 の、大きさを見積もる所。きりのよい分数にすると、sin(4πt) のような式で全部が零点に当たり、大きさを 0 と見てしまう */
+export const SPOTS = [0, 0.2371, 0.4693, 0.7319, 0.9187]
 
 const holds = (op: Op, sign: number) => (op === '=' ? sign === 0 : op === '<' ? sign < 0 : op === '≤' ? sign <= 0 : op === '>' ? sign > 0 : sign >= 0)
 
@@ -138,11 +140,13 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
       const k = ys.findIndex((y) => Math.sign(y) !== s)
       ;[p, q] = k < 0 ? [ts[30], q] : [k === 0 ? p : ts[k - 1], ts[k]]
     }
+    // 0 の根は、何度区切っても幅が値より小さくならない
+    if (p < 0 && q > 0 && g([0])[0] === 0) p = q = 0
     const t = (p + q) / 2
     const d = Math.min((b - a) * 1e-3, Math.max(t - a, b - t))
     const [u, v] = g([Math.max(a, t - d), Math.min(b, t + d)])
     const slope = Math.abs(v - u) / (Math.min(b, t + d) - Math.max(a, t - d)) || Math.abs(yb - ya) / (b - a)
-    return { t, err: (2 * grain(t)) / slope + 4 * EPS * Math.abs(t), order: 1, clear: [a, b] }
+    return { t, err: (2 * grain(t)) / slope + 4 * EPS * Math.abs(t) + (q - p) / 2, order: 1, clear: [a, b] }
   }
 
   /** 凸（か凹）な区間 a〜b の、頂点の近くの根。c は区間の係数 */
@@ -207,7 +211,6 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
 
   /** 区間の端 e の値が丸めの大きさしかない: 端が根。重複度と、ほかの根が無い幅（区間の側だけ）を返す */
   function endRoot(e: number, other: number): number | null {
-    const own = grain(e)
     let R = (other - e) / 4
     const n = 8
     for (let r = 0; r < 14; r++, R /= 16) {
@@ -217,6 +220,8 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
       if (top === 0) return e + R
       // x = 0 が e になる、0〜1 の係数
       const w = shifted(powers(chebyshev(ys, n)))
+      // e そのものの丸めが、傾きで値に広がった分も（sin(4πt) の t = 2 の値は、0 でなく 10⁻¹⁵ ほど）
+      const own = grain(e) + (EPS * Math.abs(e) * top) / Math.abs(R)
       const noise = 8 * own + 1e5 * EPS * top
       const m = w.findIndex((v) => Math.abs(v) > noise)
       if (m <= 0) { if (m === 0) return null; continue }
@@ -294,15 +299,16 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
       if (level === 0 && rest(c, 11) <= err) polynomial = c
       if (top === 0 || away(c, err)) return
       const [yb, ya] = [y[0], y[N]]
+      const d = derivative(c)
       // 端が根
-      for (const [e, o, v] of [[a, b, ya], [b, a, yb]]) {
-        if (Math.abs(v) > 1e-9 * top || Math.abs(v) > 8 * grain(e)) continue
+      for (const [e, o, v, x] of [[a, b, ya, -1], [b, a, yb, 1]]) {
+        const slope = (2 * Math.abs(clenshaw(d, x))) / (b - a)
+        if (Math.abs(v) > 1e-9 * top || Math.abs(v) > 8 * (grain(e) + EPS * Math.abs(e) * slope)) continue
         const from = tiny ? null : endRoot(e, o)
         if (from === null) return void (tiny ? leaves.push(s) : unsure.push([a, b]))
         next.push(e === a ? { a: from, b, depth: depth + 1 } : { a, b: from, depth: depth + 1 })
         return
       }
-      const d = derivative(c)
       if (away(d, err * N * N)) {
         if (ya * yb < 0) roots.push(bracket(a, b, ya, yb))
         return

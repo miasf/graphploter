@@ -48,6 +48,8 @@ export interface SavedItem {
   complexRow?: import('./complexRow').ComplexRow
   /** 多変数関数の定義の行の見方（multiRow.ts。古い保存データには無い） */
   multiRow?: import('./multiRow').MultiRow
+  /** 影と断面の札の状態（shadowState.ts。古い保存データには無い） */
+  shadow?: import('./shadowState').ShadowState
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean

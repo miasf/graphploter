@@ -5,7 +5,7 @@
 //   - 断面の値の再生の進め方
 // 点は [横, 奥, 縦, 切る座標] の 4 つ。式の値は計算エンジンの答えで、平面の上の値を 1 度にまとめて聞く（1 回の頼みに 1〜2 ms かかり、点の数はほとんど効かない）
 
-import { solveFiber, type Fiber, type Op } from './fiber.ts'
+import { solveFiber, SPOTS, type Fiber, type Op } from './fiber.ts'
 import type { P3, Shape } from './shadowSection'
 
 /** 平面 p + s u + t v の上の「左辺 − 右辺」。値の無い点は NaN */
@@ -77,7 +77,7 @@ const spread = (a: number, b: number, n: number) => Array.from({ length: n + 1 }
  */
 function termsAt(f: Field, p: readonly number[], lo: number, hi: number): (t: number) => number {
   const n = 32
-  const part = [0, 0.25, 0.5, 0.75, 1]
+  const part = SPOTS
   const size = (ts: readonly number[]) => {
     const y = f(NONE, with4(p, 0), unit(3), ts.flatMap((t) => part.map((c): [number, number] => [c, c * t])))
     return ts.map((_, k) => 4 * median(y.slice(5 * k, 5 * k + 5)))

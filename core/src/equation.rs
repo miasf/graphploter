@@ -7090,6 +7090,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     };
     let subst = if eq_sides.len() == 2 { substituted_system(&eq_sides, &shown_refs, &consts) } else { None };
     LAST_SYSTEM.with(|s| *s.borrow_mut() = Some(last));
+    crate::section_exact::record(rels.clone(), params, space);
     Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local, scene: None, subst })
 }
 
@@ -7278,6 +7279,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
     let shown_refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
     let consts = space.with_hidden(params);
     let rot = space.rotation_matrix();
+    let written = (!space.flat_slice).then(|| vec![(l.clone(), Rel::Eq, r.clone())]);
     let mut slice_source = None;
 
     // 陽関数の右辺が f64 で桁落ちする式（y = 10²⁰ + x² − 10²⁰ が 0 の線になる。文書 22 の RC16・issue #367）は、
@@ -7464,6 +7466,9 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         vars.extend(names.iter().map(String::as_str));
         Program::compile_with(&unrotated, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
     };
+    if let Some(rels) = written {
+        crate::section_exact::record(rels, params, space);
+    }
     Ok(Plot::Implicit { prog, from, local, gpu, slice_source, sides })
 }
 
