@@ -350,6 +350,8 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     });
     let key = format!("{s:?}|{order:?}|{up}|{range:?}|{params:?}");
     LATE.set(false);
+    SEEN.with(|v| v.borrow_mut().clear());
+    REACHED.with(|v| *v.borrow_mut() = None);
     if let Some(hit) = MEMO.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, e)| e.clone())) {
         return Ok(hit);
     }
@@ -358,7 +360,7 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     // 番号の式 {a_k ∣ k∈ℤ∩[1,3]} は、番号を 1 つずつ入れた値。値にできない番号があれば、その誤りを覚えておく
     let (listed, stuck) = match listed {
         Some(pts) => (Some(pts), None),
-        None => match numbered(s, order, params) {
+        None => match numbered(s, order, params, up) {
             Some(Ok(pts)) => (Some(pts), None),
             Some(Err(why)) if LATE.get() => return Err(why),
             Some(Err(why)) => (None, Some(why)),
@@ -381,13 +383,17 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
             // 決まらなかったわけ: 値にできない番号・時間切れ。別の道で起きた誤りは、わけではない
             let reason = |why: String| match &stuck {
                 Some(e) => e.clone(),
-                None if LATE.get() => format!("{} の上の端・下の端は、時間の中で決められませんでした", set_name(s)),
+                None if LATE.get() => {
+                    reached(s, order, params, up);
+                    format!("{} の{}は、時間の中で決められませんでした{}", set_name(s), if up { "上の端" } else { "下の端" }, at_least("少なくとも "))
+                }
                 None if why.contains("′'") => format!("{} の上の端・下の端は決められません（{}）", set_name(s), "範囲の文字の値ごとに、数が決まりません"),
                 None => why,
             };
             match if sure { None } else { over_condition(s, order, params, up, false) } {
                 // 時間が切れた後に点を探した値は、判定の見当と同じときだけ。違えば、どちらも答えにしない
                 Some(Ok(e)) if LATE.get() => {
+                    SEEN.with(|v| v.borrow_mut().push(e.bound.clone()));
                     let near = |f: &Extent| f.bound.len() == e.bound.len() && !e.bound.is_empty() && f.bound.iter().zip(&e.bound).all(|(a, b)| (a - b).abs() <= 1e-6 * a.abs().max(1.0));
                     match found {
                         Ok(f) if near(&f) => e,
@@ -403,6 +409,9 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     };
     // 時間切れの答えは覚えない（次に調べるときは、最後まで行けるかもしれない）
     if LATE.get() {
+        if e.unsure {
+            reached(s, order, params, up);
+        }
         return Ok(e);
     }
     MEMO.with(|m| {
@@ -415,9 +424,67 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     Ok(e)
 }
 
+/// 時間が切れたとき、見つけた点（[`SEEN`]）のうち、集合の点だと所属の判定で確かめられたものの、いちばん上（下）の値を [`REACHED`] に。
+/// 探した値は端を少し越えることがあるので、内側へ少しずつ寄せて確かめる。確かめられなければ、何も言わない
+fn reached(s: &SetE, order: &Order, params: &Params, up: bool) {
+    /// 確かめるのに使う時間（ミリ秒）と、成分ごとに確かめる点の数
+    const TIME: f64 = 200.0;
+    const TRIED: usize = 3;
+    const INWARD: [f64; 5] = [0.0, 1e-9, 1e-6, 1e-4, 1e-2];
+    let Order::Natural { flip } = order else { return };
+    let upward = up != *flip;
+    let sign = if upward { 1.0 } else { -1.0 };
+    let mut seen = SEEN.with(|v| std::mem::take(&mut *v.borrow_mut()));
+    seen.retain(|p| !p.is_empty() && p.iter().all(|v| v.is_finite()));
+    let Some(dim) = seen.first().map(Vec::len) else { return };
+    seen.retain(|p| p.len() == dim);
+    let mean: Vec<f64> = (0..dim).map(|k| seen.iter().map(|p| p[k]).sum::<f64>() / seen.len() as f64).collect();
+    let until = crate::timing::now_ms() + TIME;
+    let mut best = Vec::with_capacity(dim);
+    for k in 0..dim {
+        seen.sort_by(|a, b| (sign * b[k]).total_cmp(&(sign * a[k])));
+        let tried = seen.iter().take(TRIED).flat_map(|p| INWARD.iter().map(move |d| (p, *d)));
+        let mut found = None;
+        for (n, (p, d)) in tried.enumerate() {
+            if n >= INWARD.len() && !crate::mesh::fixed_timing() && crate::timing::now_ms() > until {
+                break;
+            }
+            let at: Vec<f64> = if dim == 1 { vec![p[0] - sign * d * p[0].abs().max(1.0)] } else { p.iter().zip(&mean).map(|(v, m)| v + d * (m - v)).collect() };
+            let e = if dim == 1 { Expr::Num(at[0]) } else { Expr::Tuple(at.iter().map(|v| Expr::Num(*v)).collect()) };
+            if matches!(crate::claim::line::belongs(&e, s, params), Some((crate::belongs::Answer::Yes, false))) {
+                found = Some(at[k]);
+                break;
+            }
+        }
+        let Some(v) = found else { return };
+        best.push(v);
+    }
+    REACHED.with(|v| *v.borrow_mut() = Some((best, upward)));
+}
+
+/// 時間が切れても確かなことの文 `（少なくとも 1.41421 以上です）`。確かめた点が無ければ空。最大の値だとは言わない
+fn at_least(head: &str) -> String {
+    REACHED.with(|r| r.borrow().as_ref().map(|(v, upward)| bound_words(head, v, *upward)).unwrap_or_default())
+}
+
+/// 「v 以上」「v 以下」の文。書く数は、画面の文字にした後でも正しい向き（以上なら v を超えない、以下なら v を下回らない）に丸める
+fn bound_words(head: &str, v: &[f64], upward: bool) -> String {
+    let shown = |v: f64| {
+        let read = |t: &str| t.replace('−', "-").parse::<f64>().ok();
+        let good = |t: &String| read(t).is_some_and(|r| (r - v).abs() <= 1e-15 * v.abs() || (r < v) == upward);
+        if let Some(t) = Some(fmt(v)).filter(good) {
+            return Some(t);
+        }
+        (0..=9).rev().map(|d| 10f64.powi(d)).map(|unit| fmt((if upward { (v * unit).floor() } else { (v * unit).ceil() }) / unit)).find(good)
+    };
+    let Some(parts) = v.iter().map(|v| shown(*v)).collect::<Option<Vec<String>>>() else { return String::new() };
+    let text = if let [one] = parts.as_slice() { one.clone() } else { format!("({})", parts.join(", ")) };
+    format!("（{head}{text} {}{}）", if upward { "以上" } else { "以下" }, if v.len() > 1 { "。成分ごと" } else { "" })
+}
+
 /// 番号の式の集合 `⦃a_(k)∣k∈ℤ∩[1,3]⦄` の要素を、番号を 1 つずつ入れて（Σ と同じ数え方）。番号の範囲が、整数の範囲か並べた集合と
 /// **書いてある**ときだけ（`0<t<1` の t は実数）。要素を数にできなければ、その誤り。この形でない・数え切れないなら None
-fn numbered(s: &SetE, order: &Order, params: &Params) -> Option<Result<Vec<Vec<f64>>, String>> {
+fn numbered(s: &SetE, order: &Order, params: &Params, up: bool) -> Option<Result<Vec<Vec<f64>>, String>> {
     /// 組を全部くらべる順序（数の大小でないもの）で、並べて数える最大の数。数の大小なら、時間だけで区切る
     const MOST: usize = 4096;
     /// 番号ごとの値にかける時間（ミリ秒）
@@ -459,19 +526,29 @@ fn numbered(s: &SetE, order: &Order, params: &Params) -> Option<Result<Vec<Vec<f
         if values.len() > MOST && !(items.len() == 1 && matches!(order, Order::Natural { .. })) {
             return None;
         }
-        let late = |k: usize| {
+        // 計算した分の中のいちばん上（下）は、集合の点の値なので、最大（最小）はそれ以上（以下）
+        let late = |k: usize, out: &[Vec<f64>]| {
             LATE.set(true);
-            Some(Err(format!("{} の番号は {} 個より多く、時間の中で計算し切れませんでした（{k} 個まで計算しました）", set_name(s), if cut { values.len() } else { values.len() - 1 })))
+            let words = match order {
+                Order::Natural { flip } if items.len() == 1 => {
+                    let upward = up != *flip;
+                    let best = out.iter().map(|p| p[0]).reduce(|a, b| if (b > a) == upward { b } else { a });
+                    let told = best.map(|v| bound_words("少なくとも ", &[v], upward)).filter(|t| !t.is_empty());
+                    told.map(|t| format!("。{}は{}", if up { "最大" } else { "最小" }, t.trim_matches(['（', '）']))).unwrap_or_default()
+                }
+                _ => String::new(),
+            };
+            Some(Err(format!("{} の番号は {} 個より多く、時間の中で計算し切れませんでした（{k} 個まで計算しました{words}）", set_name(s), if cut { values.len() } else { values.len() - 1 })))
         };
         if cut {
-            return late(0);
+            return late(0, &[]);
         }
         let until = if crate::mesh::fixed_timing() { f64::INFINITY } else { crate::timing::now_ms() + TIME };
         let mut seen = std::collections::HashSet::new();
         let mut out: Vec<Vec<f64>> = Vec::with_capacity(values.len());
         for (done, at) in values.iter().enumerate() {
             if done % 64 == 63 && crate::timing::now_ms() >= until {
-                return late(done);
+                return late(done, &out);
             }
             let put = |v: &str| names.iter().position(|n| n == v).map(|k| Expr::Num(at[k]));
             match items.iter().map(|e| x.number(&e.substitute(&put), "番号ごとの値")).collect::<Result<Vec<f64>, _>>() {
@@ -670,6 +747,10 @@ fn over_condition(s: &SetE, order: &Order, params: &Params, up: bool, vectors: b
 thread_local! {
     /// 直前の [`analyze`] が、判定の時間（[`Claims::TIME`]）を使い切ったか。答えの言い方と、覚えるかを変える
     static LATE: Cell<bool> = const { Cell::new(false) };
+    /// 時間が切れたときに、集合の点の候補として見つけた点（[`reached`]）
+    static SEEN: RefCell<Vec<Vec<f64>>> = const { RefCell::new(Vec::new()) };
+    /// 時間が切れても確かなこと: 集合の点と確かめた点の、成分ごとの最大（`true` なら。`false` なら最小）
+    static REACHED: RefCell<Option<(Vec<f64>, bool)>> = const { RefCell::new(None) };
     /// 今の行の、波括弧の外の文（[`row_scope`]）
     static ROW: RefCell<Option<String>> = const { RefCell::new(None) };
 }
@@ -887,7 +968,22 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
     // 証明の途中で時間が切れたら、点を並べて探した値は見当だけ（証明が続けば、違う値になることがある）
     let cut = LATE.get();
     LATE.set(before || cut);
-    let guess = |e: Extent| if cut && !e.bound.is_empty() { Extent { unsure: true, attained: Tri::Edge, extremal: Extremal::Unknown, ..e } } else { e };
+    let guess = |e: Extent| if cut && !e.bound.is_empty() {
+        SEEN.with(|v| {
+            let mut v = v.borrow_mut();
+            match &e.extremal {
+                Extremal::Curves(c) => v.extend(c.iter().flatten().map(|p| p.to_vec())),
+                Extremal::Points(p) => v.extend(p.iter().cloned()),
+                _ => {}
+            }
+            if e.dim == 1 || v.is_empty() {
+                v.push(e.bound.clone());
+            }
+        });
+        Extent { unsure: true, attained: Tri::Edge, extremal: Extremal::Unknown, ..e }
+    } else {
+        e
+    };
     let mut best = match continuous_extent(s, order, params, up, range) {
         Ok(e) => e,
         // 点を並べられない、番号の集合は、調べた個数とその中の最大だけを言う
@@ -1389,7 +1485,7 @@ pub fn value(op: &str, args: &[Expr], params: &Params) -> Result<Expr, String> {
                 return Err(format!("{word} {name} は無い（{why}）"));
             }
             if e.unsure {
-                return Err(format!("{word} {name} は{}", undecided()));
+                return Err(format!("{word} {name} は{}", undecided("少なくとも ")));
             }
             if !e.bounded() {
                 return Err(format!("{word} {name} は無い（{name} は{}に有界でありません）", if up { "上" } else { "下" }));
@@ -1473,7 +1569,8 @@ fn max_words(e: &Extent, name: &str) -> (String, String) {
     let word = if e.up { "max" } else { "min" };
     let bword = if e.up { "sup" } else { "inf" };
     match e.greatest() {
-        _ if e.unsure => (format!("{word} {name} は決められません"), undecided().into()),
+        _ if e.unsure && LATE.get() => (format!("{word} {name} も決められません"), undecided("あれば、少なくとも ")),
+        _ if e.unsure => (format!("{word} {name} は決められません"), undecided("")),
         Some(v) => (format!("{word} {name} {}", equals(v)), String::new()),
         None if e.attained == Tri::Edge && LATE.get() => (
             format!("{word} {name} は、時間の中で判定できませんでした"),
@@ -1489,8 +1586,8 @@ fn max_words(e: &Extent, name: &str) -> (String, String) {
 }
 
 /// 上の端・下の端が決まらなかったわけ
-fn undecided() -> &'static str {
-    if LATE.get() { "、時間の中で決められませんでした" } else { "決められません（調べた範囲の端まで続きます）" }
+fn undecided(head: &str) -> String {
+    if LATE.get() { format!("、時間の中で決められませんでした{}", at_least(head)) } else { "決められません（調べた範囲の端まで続きます）".into() }
 }
 
 /// 情報の行の文（行の説明の後ろ）: 「sup S = (1, 1) · max S は無い · 極大元は曲線（無限個）· 最大元は無い」
@@ -1505,7 +1602,7 @@ pub fn summary(e: &Extent, name: &str) -> String {
         Some(why) => format!("{bword} {name} は無い（{why}）"),
         // 番号で並べた集合で、調べた個数を注に書いたもの
         None if e.unsure && e.note.is_some() && e.range.is_none() => format!("{bword} {name} は決められません"),
-        None if e.unsure && LATE.get() => format!("{bword} {name} は、時間の中で決められませんでした"),
+        None if e.unsure && LATE.get() => format!("{bword} {name} は、時間の中で決められませんでした{}", at_least("少なくとも ")),
         None if e.unsure => format!("{bword} {name} は決められません（調べた範囲の端まで続く）"),
         None if e.bounded() => format!("{bword} {name} {}", equals(&e.bound)),
         None => format!("{bword} {name} は無い（{}に有界でない）", if e.up { "上" } else { "下" }),
