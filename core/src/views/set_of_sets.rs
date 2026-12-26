@@ -987,7 +987,11 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     let (mut stack, mut near, mut seen) = (vec![natural.iter().map(|n| (if *n { 1.0 } else { -FAR }, FAR)).collect::<Vec<_>>()], Vec::new(), 0usize);
     while let Some(b) = stack.pop() {
         seen += 1;
-        if near.len() > MOST || (seen % 256 == 0 && crate::timing::now_ms() - start > TIME) {
+        let late = seen % 256 == 0 && crate::timing::now_ms() - start > TIME;
+        if late {
+            crate::timing::note_cut();
+        }
+        if near.len() > MOST || late {
             return Some(Whole::Unknown);
         }
         if !may(&b.iter().map(|(l, h)| Interval::new(*l, *h)).collect::<Vec<_>>()) {

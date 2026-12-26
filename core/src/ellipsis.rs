@@ -271,7 +271,7 @@ pub(crate) mod decimal;
 /// 連分数の記法 `[a₀; a₁, …]`（EL6）は、構文の段（`parser.rs`）で今の記法の式にする
 pub(crate) mod cfrac;
 
-const ARGUMENTS: &str = "引数の並びの … は使えません（f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) は、項を全部書いてください）";
+const ARGUMENTS: &str = "引数の並びの … は使えません（項の数か規則が決まらない並びです。f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) のように、項を全部書いてください）";
 const MATRIX: &str = "行列の中の … は使えません（成分を全部書いてください）";
 const UNREADABLE: &str = "… の前に、くり返す形を 2 回以上書いてください";
 const CROWDED: &str = "1 つの並びの中の … は 1 つにしてください";
@@ -1200,14 +1200,19 @@ fn infer(chain: &Chain) -> Result<Built, String> {
     if let Some(built) = numbered(chain) {
         return Ok(built);
     }
-    let m = chain.terms.len();
     let written = written_text(chain);
+    finish(chain, magnitude_rule(chain, &written)?, &written)
+}
+
+/// 書いた項の大きさの規則（1 つに決まらなければ、わけ）
+fn magnitude_rule(chain: &Chain, written: &str) -> Result<Rule, String> {
+    let m = chain.terms.len();
     let what = if chain.product { "積" } else { "和" };
     let exprs: Vec<Expr> = chain.terms.iter().map(|t| t.expr.clone()).collect();
     // 1. 大きさの規則
-    let rule = if m <= 2 && chain.end.is_some() {
+    if m <= 2 && chain.end.is_some() {
         // D4 の例外: 終わりがあって書いた項が 1・2 つなら、今のリストと同じ等差（1 つなら公差 1）
-        arithmetic_rule(&exprs, chain.end.as_ref().map(|e| &e.expr))?
+        arithmetic_rule(&exprs, chain.end.as_ref().map(|e| &e.expr))
     } else {
         if m < 3 {
             return Err(two_terms_message(chain, what));
@@ -1228,15 +1233,49 @@ fn infer(chain: &Chain) -> Result<Built, String> {
             let rules: Vec<Rule> = distinct.into_iter().map(|(_, r)| r).collect();
             // 候補ごとの明示の書き方（画面の候補のボタン。EL9）
             for r in rules.iter().take(3) {
-                if let Ok(built) = finish(chain, r.clone(), &written) {
+                if let Ok(built) = finish(chain, r.clone(), written) {
                     record_candidate(candidate_text(r, m), built.reading.rewritten);
                 }
             }
             return Err(ambiguous_message(&rules, chain, m));
         }
-        first
+        Ok(first)
+    }
+}
+
+/// 組・行列の行の並び `x_1, x_2, …, x_n` の成分の全部（書いた項と終わりの項も入る）。規則は、和・積の … と同じ読み。
+/// `family` は番号の付く名前か、`count` は終わりの番号の式の値
+pub(crate) fn listed_items(terms: &[Expr], end: &Expr, family: &dyn Fn(&str) -> bool, count: &mut dyn FnMut(&Expr) -> Option<i64>) -> Result<Vec<Expr>, String> {
+    let fix = |e: &Expr| {
+        let expr = e.rewrite(&|n| {
+            let Expr::Var(v) = n else { return None };
+            let (base, k) = split_digits(v)?;
+            family(base).then(|| Expr::Index { name: base.to_string(), index: Box::new(Expr::Num(k as f64)) })
+        });
+        Item { sign: 1, expr }
     };
-    finish(chain, rule, &written)
+    let mut terms: Vec<Item> = terms.iter().map(fix).collect();
+    let mut end = Some(fix(end));
+    normalize_indices(&mut terms, &mut end);
+    let chain = Chain { product: true, terms, dots_sign: 1, end, after: Vec::new() };
+    let written = written_text(&chain);
+    let rule = magnitude_rule(&chain, &written);
+    // Σ・Π への書き直しの候補は、組には使えない
+    CANDIDATES.with(|c| c.borrow_mut().clear());
+    let rule = rule?;
+    // 1, 1, 2, … のように、2 つの並びを交ぜた規則は、交ぜた並びごとに 2 項では決めない（1, 1, 2, 3, 5 とも読める）
+    let period = rule.families().map(Family::period).max().unwrap_or(1).max(1) as usize;
+    if period > 1 && chain.terms.len() <= 2 * period {
+        return Err(format!("規則が 1 つに決まりません（{written}）。項をもう少し書いてください"));
+    }
+    let last = &chain.end.as_ref().expect("今入れた").expr;
+    let at = end_expr(&end_index(&rule, last, &written)?, 0);
+    let n = count(&at).ok_or_else(|| format!("最後の項 {} の番号が、整数に決まりません（文字の値を、スライダーか式の行で決めてください）", show::plain(last)))?;
+    if n < chain.terms.len() as i64 - 1 {
+        return Err(format!("最後の項 {} は、書いた項より前の項です（並び {written}）", show::plain(last)));
+    }
+    let v = Expr::Var("k".into());
+    Ok((0..=n).map(|j| rule.magnitude(at_j(j), &v)).collect())
 }
 
 /// 大きさの規則が決まった後（符号・終わり・始まり・まとめ）から Σ・Π に書き直す

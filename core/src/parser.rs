@@ -661,7 +661,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         _ if name == crate::implicit_maps::whole::NAME => OpKind::Func,
         // 分割・測度の、変数を束縛する命令と、直後の項に掛かる命令（文書 28。表は views::BINDERS・PREFIXES）
         // 値としての ∧・∨・⊕・¬・⇒（文書 32 の BA1）
-        _ if crate::value_logic::function(name).is_some() || name == crate::permutation::NAME || name == crate::textbook::entries::NAME => OpKind::Func,
+        _ if crate::value_logic::function(name).is_some() || name == crate::permutation::NAME || name == crate::textbook::entries::NAME || name == crate::textbook::fills::NAME => OpKind::Func,
         _ if crate::views::BINDERS.contains(&name) => OpKind::Binder,
         _ if crate::views::PREFIXES.contains(&name) => OpKind::Prefix,
         // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）

@@ -243,6 +243,7 @@ impl<'a> Solver<'a> {
         let late = if crate::mesh::fixed_timing() { self.cells.get() > cells } else { crate::timing::now_ms() > time };
         if late {
             self.hurried.set(true);
+            crate::timing::note_cut();
         }
         late
     }

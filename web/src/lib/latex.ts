@@ -433,7 +433,7 @@ const DOT_SPELLINGS = new Set(['\\dotsm', '\\dotso', '\\dotsi', '\\ddots', '\\ma
  * - \dotsm・\dotso・\dotsi・\ddots・\mathellipsis・貼り付けた ⋯（U+22EF）・⋱（U+22F1）・…・点 3 つ `...` を \cdots に
  * - 積の \cdot のすぐ後の点（`\frac21\cdot\frac23\cdot\cdots`）は、\cdot の無い形（`\frac21\cdot\frac23\cdots`）と同じにする（\cdot を落とす。
  *   計算エンジンは並べた積として読む）
- * - \vdots（縦）・\ldotp・\cdotp（点 1 つ）は今までどおり「まだ使えません」
+ * - \vdots（縦）は、行列の欄 1 つに書いたときだけ（[`Converter.environment`]）。\ldotp・\cdotp（点 1 つ）は今までどおり「まだ使えません」
  * L システムの文字列（`\text{…}` を 1 つにした字句）の中は変えない
  */
 function normalizeEllipsis(toks: Token[]): Token[] {
@@ -2219,6 +2219,13 @@ class Converter {
     const ranges = limits.sub && entryRanges(limits.sub, limits.sup)
     if (ranges) {
       this.out += ` @matrixof(${ranges})(${entryText(inner)}) `
+      this.i = limits.k
+      return true
+    }
+    // 番号で並べた組 (x_{i+1}-x_i)_{i=1}^{n-1}・(x_i)_{1\le i\le n} → @tupleof(i,1,n-1)(…)。終わりの無い (a_n)_{n=1}^{\infty} は数列
+    const run = limits.sub && tupleRange(limits.sub, limits.sup)
+    if (run) {
+      this.out += ` @tupleof(${run})(${entryText(inner)}) `
       this.i = limits.k
       return true
     }
@@ -4298,7 +4305,9 @@ class Converter {
         if (rows.length > 1 && last.length === 1 && last[0].length === 0) rows.pop()
         const out = rows
           .map((cells) => {
-            if (!joinCells) return cells.map((c) => new Converter(c).run())
+            // 行列の欄 1 つの \vdots は、ほかの点と同じ（行を … で書いた印。計算エンジンが上と下の行から読む）
+            const dots = (c: Token[]) => (keepEmpty && c.filter((x) => !SPACES.has(x)).join('') === '\\vdots' ? ['\\cdots'] : c)
+            if (!joinCells) return cells.map((c) => new Converter(dots(c)).run())
             const line = cells.flatMap((cell, k) => {
               // aligned では x &= 1 & y &= 2 のように、1 行に複数の整列組を書ける。
               const next = cells[k + 1]?.find((token) => !SPACES.has(token))
@@ -8239,6 +8248,31 @@ function entryRanges(sub: Token[], sup: Token[] | null): string | null {
   const sides = range.split(',').map((p) => new RegExp(`^([^<>=]+)(<=|<)${letter}(<=|<)([^<>=]+)$`).exec(p))
   if (sides.length !== 2 || sides.some((s) => !s)) return null
   return done(sides.map((s) => [s![3], lower(s![1], s![2]), higher(s![5], s![4])]))
+}
+
+/**
+ * 番号で並べた組の、番号の範囲: `i=1`（と上の `n-1`）・`1\le i\le n`・`i=1,\ldots,n` → `i,1,n-1`（@tupleof の引数）。
+ * 当てはまらない・終わりの無いものは null。番号の文字は [`entryRanges`] と同じ
+ */
+function tupleRange(sub: Token[], sup: Token[] | null): string | null {
+  const text = (toks: Token[]) => {
+    try {
+      return new Converter(toks).run().replace(/\s+/g, '')
+    } catch {
+      return ''
+    }
+  }
+  const range = text(sub)
+  const upper = sup?.length ? text(sup) : ''
+  const done = (v: string, lo: string, hi: string) => (/^[a-hj-su-z]$|^i$/.test(v) && !/^[xyzwtuv]$/.test(v) && lo && hi && !/∞/.test(lo + hi) ? `${v},${lo},${hi}` : null)
+  const from = /^([a-z])=([^,=<>]+)$/.exec(range)
+  if (from) return upper ? done(from[1], from[2], upper) : null
+  if (upper) return null
+  // i=1,…,n・i=1,2,…,n（計算エンジンの文では i=[1,…,n]）
+  const listed = /^([a-z])=\[?([^,=<>[\]]+)(?:,([^,=<>[\]]+))?,…,([^,=<>[\]]+)\]?$/.exec(range)
+  if (listed) return listed[3] === undefined || Number(listed[3]) === Number(listed[2]) + 1 ? done(listed[1], listed[2], listed[4]) : null
+  const both = /^([^,<>=]+)(<=|<)([a-z])(<=|<)([^,<>=]+)$/.exec(range)
+  return both && done(both[3], both[2] === '<' ? `${both[1]}+1` : both[1], both[4] === '<' ? `${both[5]}-1` : both[5])
 }
 
 /** 評価 [F]_a^b・F|_{x=a}^{x=b} → ` @evaldiff(F,a,b[,x]) `（端は値か x=a の形） */
@@ -12883,14 +12917,16 @@ const ELLIPSIS = new Set(['\\ldots', '\\cdots', '\\dots', '\\dotsc', '\\dotsb', 
 const MAX_LISTED = 4096
 
 /**
- * 番号の付いた文字の並び `e_1,\dots,e_4`・`|x_1|,\dots,|x_5|` は、`…` のまま計算エンジンへ渡す（番号の間の項は core/src/numbered.rs が書く）。
+ * 番号の付いた文字の並び `e_1,\dots,e_4`・`|x_1|,\dots,|x_5|`・`p_1,\dots,p_n` は、`…` のまま計算エンジンへ渡す（番号の間の項は core/src/numbered.rs・
+ * core/src/textbook/fills.rs が書く）。
  * ほかの並びは null
  */
 function numberedItems(items: Token[][], isDots: (item: Token[]) => boolean): string[] | null {
   const at = items.findIndex(isDots)
   if (items.filter(isDots).length !== 1 || at < 1 || at !== items.length - 2 || items.some((it) => it.length === 0)) return null
   const texts = items.map((it) => (isDots(it) ? '…' : new Converter(it).run().trim()))
-  return texts.every((t) => t === '…' || /[A-Za-z}]_\d/.test(t)) ? texts : null
+  // 終わりの番号は文字の式 p_(n) でもよい（始めは番号の数）
+  return texts.every((t, k) => t === '…' || (k < at ? /[A-Za-z}]_\d/ : /[A-Za-z}]_[\d(]/).test(t)) ? texts : null
 }
 
 /**

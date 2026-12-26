@@ -529,7 +529,7 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
 }
 
 /// 番号の文字に値を入れた文。中の Σ が同じ文字を使い直していれば、その中はそのまま
-fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
+pub(super) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
     let s = Scan::new(text)?;
     let mut shadow: Vec<(String, usize, usize)> = Vec::new();
     for k in 0..s.len_tokens() {
@@ -566,7 +566,7 @@ fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
 }
 
 /// 整数だけで書いた成分 `min (2,3)`・`(2)^((3)-1)` の値。式のままの成分が並ぶと、行列式の展開が何十倍にも大きくなる
-fn integer(text: &str) -> Option<i64> {
+pub(super) fn integer(text: &str) -> Option<i64> {
     use crate::functions::Func::*;
     let s = Scan::new(text)?;
     let plain = |t: &Tok| match t {

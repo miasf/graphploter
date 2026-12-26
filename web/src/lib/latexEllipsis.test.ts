@@ -93,6 +93,29 @@ const cases: [string, string][] = [
 ]
 for (const [latex, want] of cases) check(latex, latexToText(latex), want)
 
+// ---- 番号で並べた組・行列の \vdots・番号の付いた要素の集合（計算エンジンの `core/tests/listed_tuples.rs`） ----
+const spaces = (t: string) => t.replace(/\s+/g, '')
+for (const [latex, want] of [
+  [String.raw`v=(1,2,\ldots,6)`, 'v=(1,2,…,6)'],
+  [String.raw`v=(3,6,\ldots,3m)`, 'v=(3,6,…,3m)'],
+  [String.raw`(s_{i+1}-s_i)_{i=1}^{m-1}`, '@tupleof(i,1,m-1)(s_(i+1)-s_(i))'],
+  [String.raw`\left(s_i^2\right)_{1\le i\le m}`, '@tupleof(i,1,m)(s_(i)^(2))'],
+  [String.raw`(2^k)_{0\le k<m}`, '@tupleof(k,0,m-1)(2^(k))'],
+  [String.raw`(k^2)_{k=1,\ldots,m}`, '@tupleof(k,1,m)(k^(2))'],
+  [String.raw`D(x)=(x_{i+1}-x_i)_{i=1}^{3}`, 'D(x)=@tupleof(i,1,3)(x_(i+1)-x_(i))'],
+  [String.raw`\begin{pmatrix}b_{11}&\cdots&b_{1n}\\\vdots&\ddots&\vdots\\b_{m1}&\cdots&b_{mn}\end{pmatrix}`, '⟦b_11,…,b_(1n);…,…,…;b_(m1),…,b_(mn)⟧'],
+  [String.raw`\operatorname{conv}\{p_1,p_2,\ldots,p_n\}`, '{conv}(p_1,p_2,…,p_(n))'],
+  [String.raw`P=\{q_1,\ldots,q_m\}`, 'P=⦃q_1,…,q_(m)⦄'],
+] as [string, string][]) {
+  check(latex, spaces(message(latex) ?? latexToText(latex)), want)
+}
+// 終わりの無い並びは数列、ふつうの積・添字の無い括弧は組にしない
+for (const latex of [String.raw`(a_n)_{n=1}^{\infty}`, String.raw`(a+b)^{3}`, String.raw`(k+1)`]) {
+  check(`組でない ${latex}`, (message(latex) ?? latexToText(latex)).includes('@tupleof'), false)
+}
+// 数の並びの集合は今までどおり、画面の側で並べる
+check('数の集合', latexToText(String.raw`A=\{2,4,\ldots,10\}`), 'A=⦃2,4,6,8,10⦄')
+
 // ---- 書き方の揺れ（D1）: 14 通りがどれも同じ文字列（EL1） ----
 for (const dots of [
   String.raw`\cdots`, String.raw`\ldots`, String.raw`\dots`, String.raw`\dotsc`, String.raw`\dotsb`, String.raw`\dotsm`, String.raw`\dotso`,

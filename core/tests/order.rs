@@ -19,6 +19,7 @@ const PIXEL: f64 = 10.0 / order::COLUMNS as f64;
 
 /// 画面と同じ入口（2D 表示、表示範囲 ±5）で描いた結果
 fn plot(src: &str, defs: &str) -> graph_core::MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
     graph_core::definitions(defs);
     graph_core::plot(src, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 150, 80, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
         .unwrap_or_else(|_| panic!("{src} が描けない"))
@@ -40,6 +41,8 @@ fn error_of(src: &str, defs: &str) -> String {
 
 /// 名前の集合の上の側（`up`）・下の側を、既定の順序で調べる
 fn extent(defs: &str, name: &str, up: bool) -> Extent {
+    // 混んだ機械で証明の時間が切れると「時間の中で決められない」になる（`time_limits.rs`）。ここは答えだけを見る
+    graph_core::mesh::set_fixed_timing(true);
     let _d = install(Defs::parse(defs, &Params::new()));
     order::analyze(&SetE::Named(name.into()), &Order::Natural { flip: false }, &Params::new(), up, Some(RANGE)).unwrap()
 }

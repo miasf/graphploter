@@ -2561,12 +2561,12 @@ pub fn set_fixed_timing(on: bool) {
 
 /// [`set_fixed_timing`] を立てているか（∞ までの和の打ち切りの上限も時間で決めるので、その所でも見る。文書 8 の LM5）
 pub(crate) fn fixed_timing() -> bool {
-    FIXED_TIMING.with(|f| f.get())
+    FIXED_TIMING.with(|f| f.get()) && !crate::timing::on_test_clock()
 }
 
 /// 測った時間（[`set_fixed_timing`] の間は 0）
 fn timed_ms(ms: f64) -> f64 {
-    if FIXED_TIMING.with(|f| f.get()) {
+    if fixed_timing() {
         0.0
     } else {
         ms
