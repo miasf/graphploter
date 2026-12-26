@@ -502,6 +502,9 @@ export interface PaneOptions {
   size?: 's' | 'm' | 'l'
 }
 
+/** 小さすぎて見えない・表示範囲から遠い図形（core/src/near.rs）: 式の下の文と、寄る先 [x, y, z, 半分の幅] */
+export type NearFigure = { text: string; at: [number, number, number, number] }
+
 /** 式の一覧の1行 */
 export interface PlotItem extends PlotStyle {
   id: number
@@ -712,7 +715,10 @@ export interface PlotItem extends PlotStyle {
   /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存しない。計算し直しても、コマの数が同じ間は残す） */
   viewFrame?: number
   /** 「図に合わせて拡大」のボタンを押した行（保存しない）。back は、戻す前の表示範囲（戻した後は無し）。押した後もボタンの場所を取っておく */
-  zoomed?: { back?: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number } }
+  /** info・note は、押したときの種類の文と、小さい・遠い図形の文（押した後も同じ高さを取っておく） */
+  zoomed?: { back?: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number }; info?: string; note?: string }
+  /** 最後の結果の図が、表示範囲に比べて小さすぎるか、外の遠くにある（core/src/near.rs。保存しない）: 文と、寄る先 [x, y, z, 半分の幅] */
+  near?: NearFigure
   /**
    * 「定義を開く」を押した行（文書 33 の TS7。保存しない）: 押す前の式・開いた式・足した行（id とその式）と注。
    * 開けなかったときは、理由の note だけ。式を書き換えたら忘れる
@@ -1981,6 +1987,8 @@ export type PlotResponse =
       unfinished?: string
       /** 陽関数の値がどこでも定義されないときの理由の文（a = 0 の y = 1/a。#263。「値が実数になりません」の代わりに出す） */
       undefinedNote?: string
+      /** 小さすぎて見えない・表示範囲から遠い図形の、文と寄る先 */
+      near?: NearFigure
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
       directional?: DirectionalReport
       /** 方向微分の学習表示の標本（PLOT_DIRECTIONAL を立てた 2 変数の点での方向微分だけ。文書 2 の W2） */

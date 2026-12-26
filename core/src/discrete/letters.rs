@@ -203,7 +203,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     names.dedup();
     let known = |n: &String| row.params.contains_key(n) || crate::expand::is_defined(n);
     let free: Vec<String> = names.into_iter().filter(|n| !known(n) && !n.contains('′')).collect();
-    let letters: Vec<String> = free.iter().filter(|n| !XYZT.contains(&n.as_str())).cloned().collect();
+    // 次元を 4 以上にしていれば w も座標: ∏(x² + y² + z² + w² − k/100) = 0 は、どの w でも成り立つかでなく、4 次元の図形の式
+    let coordinate = |n: &str| XYZT.contains(&n) || crate::equation::coord_index(n).is_some_and(|k| k < row.space.dims);
+    let letters: Vec<String> = free.iter().filter(|n| !coordinate(n)).cloned().collect();
     // 1 文字の名前だけ（関数の名前 u・v や、決め忘れた長い名前は、今までの誤りの案内へ）
     // f^Δ(t) = 2t + 1 の t（𝕋 の点の文字）も、決めていない文字に数える
     let scale = s.contains("({Delta})") || s.contains("^(@lap)");

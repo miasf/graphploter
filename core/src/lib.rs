@@ -124,6 +124,8 @@ pub mod multiplicity;
 pub mod value;
 pub(crate) mod value_logic;
 pub mod pointwise;
+pub mod polytope;
+mod near;
 pub mod product;
 pub mod primes;
 pub mod directional;
@@ -174,6 +176,8 @@ pub struct MeshResult {
     ellipsis_reading: String,
     /// 時間で区切って途中で返した仕事の知らせ（「k ≤ 3.2×10⁹ まで」。`docs/plan-bugfix.md` の 2.3）。空なら全部終わった
     unfinished: String,
+    /// 小さすぎて見えない・表示範囲から遠い図形の、文と寄る先 [x, y, z, 半分の幅]（[`near`]）
+    near: Option<Box<(String, [f64; 4])>>,
     params: Vec<String>,
     curve: bool,
     /// 射影する前の形が曲線か（2D の切り口では、曲面も射影した後で線になるので `curve` は true になる。
@@ -452,6 +456,7 @@ impl MeshResult {
         MeshResult {
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner: mesh::Mesh::default(),
             origin: origin::origin(),
             kind: String::new(),
@@ -1406,6 +1411,17 @@ impl MeshResult {
     pub fn unfinished(&self) -> String {
         self.unfinished.clone()
     }
+
+    /// 図形が小さすぎて見えない・表示範囲から遠いときの文（無ければ空）
+    #[wasm_bindgen(getter)]
+    pub fn near_text(&self) -> String {
+        self.near.as_ref().map_or_else(String::new, |n| n.0.clone())
+    }
+
+    /// 寄る先 [x, y, z, 半分の幅]（[`MeshResult::near_text`] が空なら空）
+    pub fn near(&self) -> Vec<f64> {
+        self.near.as_ref().map_or_else(Vec::new, |n| n.1.to_vec())
+    }
     /// 頂点に掛ける 1 次式（12 個。[`MeshResult`] の transform を参照）。無ければ空
     #[wasm_bindgen(getter)]
     pub fn transform(&self) -> Vec<f64> {
@@ -1651,6 +1667,7 @@ pub fn coord_grid(
         scene: None,
         locus: LocusMesh::default(),
         unfinished: String::new(),
+        near: None,
         inner,
         origin: [0.0; 3],
         kind: String::new(),
@@ -3987,10 +4004,18 @@ fn plot_body(
     let mut holes_target = std::mem::take(&mut built.holes_target);
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
+    // 小さすぎて見えない・表示範囲から遠い図形: 場所と大きさを言い、寄るボタンに渡す。小さい図形の所には点を打つ
+    let near = Some(())
+        .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty())
+        .and_then(|_| near::look(&plot, inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(origin::abs3), dom));
+    if let Some(n) = near.as_ref().filter(|n| !n.far) {
+        let p = origin::p32(n.center);
+        extra.extend([p, p, [f32::NAN; 3]].concat());
+    }
     // 面も線も描けなかったとき: 空か、1 点か、見つからないだけか。3 次元の行は、何も描いていないときだけ（空間の全体の恒等式は、塗らないと書いてある）
-    let bare = inner.positions.is_empty() && extra.is_empty() && outline.0.is_empty() && !built.kind.contains("恒等式");
+    let bare = inner.positions.is_empty() && extra.is_empty() && outline.0.is_empty();
     let mut section_note = String::new();
-    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare) {
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare) && extra.is_empty() && !built.kind.contains("恒等式") {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
@@ -4146,6 +4171,7 @@ fn plot_body(
     Ok(MeshResult {
         locus,
         unfinished: String::new(),
+        near: near.map(|n| { let side = (0..3).map(|c| dom.hi[c] - dom.lo[c]).fold(0.0, f64::max); Box::new((n.text(side), n.view())) }),
         inner,
         origin: origin::origin(),
         flat,
@@ -9489,12 +9515,21 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let typing = boundary::faces::face_types_on().then(|| boundary::FaceTyping::new(boundary::SetScene::from_cuts(&lr.cuts, strict), &ext));
             // 回す前の形は、基準点を引かずに作る（陰関数の上と同じ）
             let _zero = origin::Scope::enter([0.0; 3]);
-            let mut m = fit_to_shape(ext, ctx.implicit_resolution, |d| {
-                system::region_faces_typed(&lr.cuts, strict, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref())
-            });
+            let flat_faces = polytope::half_spaces(&lr.cuts, strict).map(|h| polytope::solve(&h, ext));
+            let mut m = match &flat_faces {
+                Some(polytope::Shape::Solid(faces)) => polytope::mesh_of(faces),
+                Some(polytope::Shape::Flat(face)) => polytope::mesh_of(std::slice::from_ref(face)),
+                Some(_) => mesh::Mesh::default(),
+                None => fit_to_shape(ext, ctx.implicit_resolution, |d| {
+                    system::region_faces_typed(&lr.cuts, strict, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref())
+                }),
+            };
             mesh::add_cluster_lod(&mut m);
-            let local = mesh::LocalMesh { mesh: m, prog: lr.max.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone() };
-            b.local = Some((local, lr.max.used_params().to_vec()));
+            // 点・線分に縮んだ領域は、向きごとに作り直す（面の無い形は回せない）
+            if !matches!(flat_faces, Some(polytope::Shape::Point(_) | polytope::Shape::Segment(..))) {
+                let local = mesh::LocalMesh { mesh: m, prog: lr.max.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone() };
+                b.local = Some((local, lr.max.used_params().to_vec()));
+            }
         }
         // 複素数の陰関数（値が複素数の F = 0）: Re F = Im F = 0 の線として、連立方程式の交わる線と同じ道で描く
         // 複素数の色分けをするなら、曲面（|F| = 1・Re F = 0・Im F = 0）を作って、頂点の F の値で色を付ける（陽関数の色分けと同じ色）
@@ -9822,13 +9857,19 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             });
             let thin = typing.as_ref().is_some_and(|t| boundary::faces::has_thin_faces(&t.scene));
             let boundary_only = typing.as_ref().is_some_and(|t| matches!(t.scene.root, boundary::Node::Boundary(_)));
-            b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| {
-                let m = system::region_faces_typed(cuts, strict, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref());
-                match &typing {
-                    Some(t) if thin => mesh::merge(vec![m, t.thin_faces(d, ctx.implicit_resolution, ctx.implicit_refine)], false),
-                    _ => m,
-                }
-            });
+            // 全部の条件が 1 次なら、半空間の切り取りで多面体をちょうど作る（格子を使わない）
+            let flat_faces = polytope::half_spaces(cuts, strict).filter(|_| !thin && typing.as_ref().is_none_or(|t| t.scene.is_one_clause()));
+            if let Some(halves) = &flat_faces {
+                flat_faced_region(&mut b, halves, typing.as_ref(), dom, ctx);
+            } else {
+                b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| {
+                    let m = system::region_faces_typed(cuts, strict, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref());
+                    match &typing {
+                        Some(t) if thin => mesh::merge(vec![m, t.thin_faces(d, ctx.implicit_resolution, ctx.implicit_refine)], false),
+                        _ => m,
+                    }
+                });
+            }
             // 点を調べる（文書 11 の PT1 の 6）: 内点・境界点・外点と、境界の面のメッシュの頂点までの距離（近似。表示範囲の端のふたは除く）
             b.probe_available = true;
             if let Some(pr) = &ctx.probe {
@@ -9840,7 +9881,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 set.set_view(&dom);
                 let tol = 1e-6 * ctx.size;
                 let on_box = |c: &[f32]| (0..3).any(|a| (origin::abs64(c[a], a) - dom.lo[a]).abs() <= tol || (origin::abs64(c[a], a) - dom.hi[a]).abs() <= tol);
-                let verts: Vec<f32> = b.inner.positions.chunks_exact(3).filter(|c| !on_box(c)).flat_map(|c| c.iter().copied()).collect();
+                // 平らな面だけの多面体は頂点が角にしか無いので、面の上に点を散らして測る
+                let dense = flat_faces.is_some().then(|| polytope::spread(&b.inner, pr.p));
+                let verts: Vec<f32> = dense.as_ref().unwrap_or(&b.inner.positions).chunks_exact(3).filter(|c| !on_box(c)).flat_map(|c| c.iter().copied()).collect();
                 let r = boundary::probe_3d(&set, &verts, pr.p, pr.metric, 1e-4 * set.size);
                 b.set_probe = probe_info(pr, &r, 3, true);
             }
@@ -9872,6 +9915,47 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::System { .. } => return Err("連立方程式・不等式は、まだ描けません".into()),
     }
     Ok(b)
+}
+
+/// 1 次の不等式だけの領域（[`polytope`]）を `b` に入れる。面の型（≤ と < の縁）の記録と、内部の無い領域（面・線分・点）の文も
+fn flat_faced_region(b: &mut Built, halves: &[polytope::Half], typing: Option<&boundary::FaceTyping>, dom: mesh::Domain, ctx: &Ctx) {
+    use boundary::faces::{SEEN_CLOSED, SEEN_OPEN, SEEN_THIN};
+    use polytope::Shape;
+    let see = |bits: u8| {
+        if let Some(t) = typing {
+            t.see(bits);
+        }
+    };
+    // 内部・外部を取った集合は、内部の無い領域なら空
+    let open = typing.is_some_and(|t| matches!(t.scene.root, boundary::Node::Interior(_) | boundary::Node::Exterior(_)));
+    let cut = ctx.space.dims >= 4 && ctx.space.param_ranges.is_empty() && ctx.space.ranges.iter().all(Option::is_none);
+    let whole = if cut { "この断面は" } else { "" };
+    let text = |p: [f64; 3]| format!("({})", p.map(|v| critical::num_text(v)).join(", "));
+    match polytope::solve(halves, dom) {
+        Shape::Solid(faces) => {
+            faces.iter().for_each(|f| see(if f.strict { SEEN_OPEN } else { SEEN_CLOSED }));
+            b.inner = polytope::mesh_of(&faces);
+        }
+        Shape::Empty => {}
+        _ if open => {}
+        Shape::Flat(face) => {
+            see(SEEN_THIN);
+            b.inner = polytope::mesh_of(&[face]);
+            b.kind.push_str(&format!("（{whole}厚さの無い平らな面だけ）"));
+        }
+        Shape::Segment(p, q) => {
+            see(SEEN_THIN);
+            let (s, t) = (origin::p32(p), origin::p32(q));
+            b.extra = [s, t, [f32::NAN; 3]].concat();
+            b.kind.push_str(&format!("（{whole}線分 {}–{} だけ）", text(p), text(q)));
+        }
+        Shape::Point(p) => {
+            see(SEEN_THIN);
+            let s = origin::p32(p);
+            b.extra = [s, s, [f32::NAN; 3]].concat();
+            b.kind.push_str(&format!("（{whole} 1 点 {} だけ）", text(p)).replace("（ ", "（"));
+        }
+    }
 }
 
 /// 媒介変数が4つ以上の図形（面の集まり）を作り、説明に面の枚数を足す
@@ -11337,6 +11421,7 @@ impl Shape {
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner,
             origin: origin::origin(),
             flat: self.flat,
@@ -11514,6 +11599,7 @@ impl CapSource {
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
+            near: None,
             inner,
             origin: self.origin,
             kind: String::new(),

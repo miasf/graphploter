@@ -46,6 +46,14 @@ impl CoordMap {
         if let Some(l) = m.lod_mesh.as_deref_mut() {
             self.apply(l, curve, flat);
         }
+        // 平らな面だけの多面体（[`crate::polytope`]）は三角形が数個しか無く、頂点が全部同じ点に移ることもある（球座標の箱は、角が原点と
+        // z 軸に集まる）ので、移した先の長さを測る前に分けておく
+        let tris = m.indices.len() / 3;
+        if !curve && (1..=400).contains(&tris) {
+            let np = m.positions.len();
+            let attr = [m.normals.len() == np, m.grid_coords.len() == np, m.complex.len() == np];
+            subdivide(m, ((20_000.0 / tris as f64).sqrt() as usize).clamp(1, 48), attr);
+        }
         let set = ProgramSet::new(&self.progs);
         let mut mapped = evaluate_map(&set, &m.positions);
         if refine_mapped(m, &mapped, 3, curve, if flat { 2 } else { 3 }) {

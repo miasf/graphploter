@@ -675,6 +675,15 @@ impl SetScene {
         Ok(SetScene { dims, atoms, root, relative, eps: vec![0.0; n], size: 1.0, nudged: Vec::new() })
     }
 
+    /// 不等式の「かつ」のかたまりが 1 つだけ（その閉包・内部・外部も）で、`=`・`≠` が無いか
+    pub fn is_one_clause(&self) -> bool {
+        let root = match &self.root {
+            Node::Closure(n) | Node::Interior(n) | Node::Exterior(n) => n,
+            n => n,
+        };
+        self.relative.is_empty() && matches!(root, Node::Dnf(cs) if cs.len() == 1 && cs[0].iter().all(|l| matches!(l.rel, Rel::Lt | Rel::Le)))
+    }
+
     /// 根が位相の演算なら、その名前（式の下の分類の文。文書 11 の BD3）。木の途中にだけあれば「位相の演算をした集合」、無ければ None
     pub fn topology_label(&self) -> Option<&'static str> {
         fn has(n: &Node) -> bool {
