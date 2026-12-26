@@ -69,6 +69,8 @@ enum What {
 
 thread_local! {
     static READING: RefCell<Vec<Reading>> = const { RefCell::new(Vec::new()) };
+    /// 描く行の一覧で宣言している文字（[`names`]）
+    static NAMED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn squeezed(text: &str) -> String {
@@ -305,6 +307,7 @@ pub(crate) fn strip(src: &str, params: &Params) -> Option<String> {
 /// 誤りになるのは 1 つ目の行（描く行）だけで、ほかの行（交点の相手）は、読めなければそのまま
 pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: &Params) -> Result<(), String> {
     READING.with(|r| r.borrow_mut().clear());
+    NAMED.with(|n| n.borrow_mut().clear());
     if !src.contains('∈') && !given.iter().any(|r| r.contains('∈')) {
         return Ok(());
     }
@@ -325,6 +328,9 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
         let known = collect(&lines, params);
         if known.is_empty() {
             continue;
+        }
+        if k == 0 {
+            NAMED.with(|n| *n.borrow_mut() = known.iter().flat_map(|d| d.items.iter().map(|i| i.0.clone())).collect());
         }
         let done = match declared(&given[k], &lines, &known, params) {
             Some(r) => r.map(|kind| Some((row.clone(), What::Declared(kind)))),
@@ -397,6 +403,11 @@ pub(crate) fn sliced(source: &str, err: String, space: &crate::equation::Space) 
 /// 行 `source` が、宣言の行か、宣言で書き直した行か（厳密値の道は、数の方程式として解かない）
 pub(crate) fn reads(source: &str) -> bool {
     READING.with(|r| r.borrow().iter().any(|r| r.text == source && !matches!(r.what, What::Asked(_) | What::Real(..))))
+}
+
+/// 描く行の一覧で、文字 `letter` を宣言しているか
+pub(crate) fn names(letter: &str) -> bool {
+    NAMED.with(|n| n.borrow().iter().any(|v| v == letter))
 }
 
 /// 食い違う宣言の誤り（`letters` のどれかが、2 つの宣言で種類が違う）

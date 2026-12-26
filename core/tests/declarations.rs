@@ -160,6 +160,26 @@ fn undeclared_w_equals_z_squared() {
     boxed("w² = z³ − z（w = 0）", &s, [-EDGE, -EDGE, -1.0], [EDGE, EDGE, 1.0], 2e-3);
 }
 
+/// 座標の名前だけの式は、次元が足りれば図形。3 次元のシートでは、答えの後ろで案内する
+#[test]
+fn a_row_of_coordinates_only_tells_the_dimension() {
+    let hint = "図形として見るには、次元を 4 にしてください";
+    for row in ["w^(2)=1", "w^(2)=z"] {
+        let k = page(&[row]).dims(3).kind().unwrap();
+        assert!(k.starts_with("いつでも成り立つ式ではありません（偽）。反例: ") && k.contains(hint), "{row}: {k}");
+        let k = page(&[row]).kind().unwrap();
+        assert!(!k.contains("いつでも") && !k.contains("次元を"), "{row}: {k}");
+    }
+    // 宣言した文字・スライダーの文字・複素数の式では言わない
+    for rows in [&["w∈ℂ", "w^(2)=1"][..], &["w∈ℝ", "w^(2)=1"][..], &["abs(conj(w))=2"][..], &["z^(2)=1"][..]] {
+        if let Ok(k) = page(rows).dims(3).kind() {
+            assert!(!k.contains("次元を"), "{rows:?}: {k}");
+        }
+    }
+    let k = page(&["w^(2)=1"]).dims(3).param("w", 1.0).kind();
+    assert!(k.as_ref().map_or(true, |k| !k.contains("次元を")), "{k:?}");
+}
+
 #[test]
 fn undeclared_numbered_w() {
     // w₁ は w、w₂ は 5 番目
