@@ -3741,6 +3741,39 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 5, half: 1.4 },
       },
       {
+        label: '影の 1 点の上に、値は何個ある？ — 式の下の「断面」を押して左の影をつつくと、その上にある w が並ぶ。真ん中は 3 個、少し外は 4 個、ふちの外は 0 個。▶ で切る場所を変えると、球がふくらんでは縮む',
+        items: [{ latex: 'x^2+y^2+z^2+\\left(w^2-1\\right)^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
+        view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.5, 1.5] },
+      },
+      {
+        label: '同じ w = z² − 1 を、実数と複素数で読みくらべる — (x, y, z, w) ∈ ℝ⁴ と決めた行の下では 2 枚の板（赤）、(z, w) ∈ ℂ² と決めた行の下では 2 本の放物線（紫）。上の 1 行が変わるだけで、式の意味が変わる',
+        openFolder: true,
+        items: [
+          { latex: String.raw`\left(x,y,z,w\right)\in\mathbb{R}^4` },
+          { latex: 'w=z^2-1', options: { color: '#c74440', opacity: 0.35 } },
+          { latex: String.raw`\left(z,w\right)\in\mathbb{C}^2` },
+          { latex: 'w=z^2-1', options: { color: '#6042a6', lineWidth: 5 } },
+        ],
+        view: { dims: 4, half: 3 },
+      },
+      {
+        label: 'いきなり現れて、いきなり消える球 — x² + y² + z² ≤ 1 と w² ≤ 1 を両方満たす所。▶ で w を動かすと、−1 から 1 の間はずっと同じ大きさで、出た瞬間に何もなくなる',
+        items: [{ latex: String.raw`x^2+y^2+z^2\le1,\ w^2\le1`, options: { color: '#388c46' } }],
+        view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.6, 1.6] },
+      },
+      {
+        label: '進むほど広くなるらせん階段 — 曲面の下に、u と v の範囲を 1 行ずつ書く。v の端を u/4 にすると、階段の幅が回るほど広がる（a を ▶ で上へ伸びる）',
+        openFolder: true,
+        items: [
+          { latex: 'a=9', param: 'a', options: { slider: { min: 0.5, max: 12.5, complex: false, stack: false, step: 0.05, stepExpr: '0.05' } } },
+          { latex: String.raw`P\left(u,v\right)=\left(v\cos u,v\sin u,\frac{u}{4}\right)`, options: { color: '#fa7e19' } },
+          { latex: String.raw`0\le u\le a` },
+          { latex: String.raw`0\le v\le\frac{u}{4}` },
+        ],
+        view: { dims: 3, half: 3.4 },
+        play: 'a',
+      },
+      {
         label: '2 つの複素数の座標で見る曲線 w² = z³ − a z — 1 行目の (z, w) ∈ ℂ² で、z と w を複素数と決める。曲線は 4 つの実の座標の中の面で、見えているのは Im w を止めた切り口の線。球 |z|² + |w|² = R² と一緒に切っている（a・R の ▶ と、次元の設定の w = Im w のスライダーで動かす）',
         items: [
           { latex: String.raw`\left(z,w\right)\in\mathbb{C}^2` },
