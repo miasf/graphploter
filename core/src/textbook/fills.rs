@@ -137,8 +137,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let Some(end) = now[k..].find('}').map(|e| k + e) else { break };
         let size = now[k + "{one_".len()..end].to_string();
         if let Some(n) = whole(&size, sheet, &mut used).filter(|n| (1..=MOST).contains(n)) {
-            // 転置や行列と一緒なら縦ベクトル、ほかは点
-            let text = if matrix { format!("{{one{n}}}") } else { format!("({})", vec!["1"; n as usize].join(",")) };
+            // 転置や行列と一緒なら縦ベクトル、ほかは点。`a𝟏` は掛け算で、`a(1,1)`（関数の呼び出し）ではない
+            let times = now[..k].trim_end().ends_with(|c: char| c.is_alphanumeric() || matches!(c, ')' | '}'));
+            let text = if matrix { format!("{{one{n}}}") } else { format!("{}({})", if times { "*" } else { "" }, vec!["1"; n as usize].join(",")) };
             now.replace_range(k..=end, &text);
             hit = true;
         }
