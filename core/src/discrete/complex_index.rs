@@ -85,6 +85,49 @@ fn lattice(set: &SetE, depth: usize) -> Option<Expr> {
     complex(&[sum(&one.4, &two.2, &one.3), sum(&one.5, &two.3, &one.2)])
 }
 
+/// 整数の全体から数をいくつか除いた $\sum_{n\ne0}\frac1{n^2}$・$\sum_{n\in\mathbb Z\setminus\{0,1\}}$: 穴の左・間・右の和に分ける
+fn punctured(v: &str, parts: &[Formula], body: &Expr, sum: bool) -> Option<Expr> {
+    let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+    let whole = |e: &Expr| match e {
+        Expr::Num(x) if x.fract() == 0.0 && x.abs() < 1e6 => Some(*x as i64),
+        Expr::Neg(a) => match **a {
+            Expr::Num(x) if x.fract() == 0.0 && x.abs() < 1e6 => Some(-x as i64),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut holes = Vec::new();
+    for p in parts {
+        match p {
+            Formula::In(e, SetE::Numbers('ℤ')) if is_v(e) => {}
+            Formula::In(e, SetE::Diff(all, out)) if is_v(e) && **all == SetE::Numbers('ℤ') => {
+                let SetE::Finite(items) = &**out else { return None };
+                holes.extend(items.iter().map(whole).collect::<Option<Vec<_>>>()?);
+            }
+            Formula::Ne(a, b) if is_v(a) => holes.push(whole(b)?),
+            Formula::Ne(a, b) if is_v(b) => holes.push(whole(a)?),
+            _ => return None,
+        }
+    }
+    holes.sort_unstable();
+    holes.dedup();
+    let (first, last) = (*holes.first()?, *holes.last()?);
+    if last - first > 1000 {
+        return None;
+    }
+    let k = || Expr::Var("#k".into());
+    let at = |e: Expr| body.substitute(&|n: &str| (n == v).then(|| e.clone()));
+    let far = |from: i64, op: BinOp| {
+        let e = if from == 0 && op == BinOp::Add { k() } else if from == 0 { Expr::Neg(Box::new(k())) } else { Expr::Bin(op, Box::new(Expr::Num(from as f64)), Box::new(k())) };
+        Expr::Binder { op: if sum { "sum" } else { "prod" }.into(), var: "#k".into(), args: vec![Expr::Num(1.0), Expr::Num(f64::INFINITY)], body: Box::new(at(e)) }
+    };
+    let between = (first..last).filter(|j| !holes.contains(j)).map(|j| at(Expr::Num(j as f64)));
+    let mut all = vec![far(first, BinOp::Sub)];
+    all.extend(between);
+    all.push(far(last, BinOp::Add));
+    Some(joined(all, sum))
+}
+
 /// `args` は [番号, 条件, 中身]
 pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
     let [Expr::Var(z), Expr::Cond(cond), body] = args else { return None };
@@ -126,6 +169,9 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) 
         let vars = Expr::Tuple(INDICES.map(|n| Expr::Var(n.into())).to_vec());
         let op = if sum { "sumset" } else { "prodset" };
         return Some(Expr::Op { op: op.into(), args: vec![vars, Expr::Cond(Box::new(Formula::And(conds))), put(&point)] });
+    }
+    if let Some(e) = punctured(z, &parts, body, sum) {
+        return Some(e);
     }
     // zⁿ = 1
     let [Formula::Chain(chain)] = parts.as_slice() else { return None };

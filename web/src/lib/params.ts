@@ -165,7 +165,12 @@ export function systemNames(source: string): string[] {
  */
 export function functionDefinitionName(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
-  return m ? (m[1] ?? m[2]) + m[3] : null
+  if (m) return (m[1] ?? m[2]) + m[3]
+  // 実部と虚部・極形式で決めた複素関数 f(x+iy)=…・f(re^{iθ})=…（core/src/textbook/complex_heads.rs と同じ形。右辺に引数の文字があるときだけ）
+  const c = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*(?:(x\s*\+\s*(?:i\s*y|y\s*i))|r\s*e\^\(\s*i\s*theta\s*\))\s*\)\s*=([^=@⇔<>≠]*)$/.exec(source)
+  if (!c || /^[xyzteid]$/.test(c[1] ?? '')) return null
+  const body = c[5].replace(/[A-Za-z]{2,}(?=\s*\()/g, ' ')
+  return (c[4] ? /[xy]/ : /r|theta/).test(body) ? (c[1] ?? c[2]) + c[3] : null
 }
 
 export function sequenceDefinitionName(source: string): string | null {
@@ -449,6 +454,23 @@ export function sliderStep(slider: { min: number; max: number; step?: number }):
 export function stopValue(v: number, slider: { min: number; max: number; step?: number }): number {
   const s = snapToStep(v, { min: slider.min, step: sliderStep(slider) })
   return Math.min(slider.max, Math.max(slider.min, s))
+}
+
+/** 複素数のスライダーの再生で、1 秒に回る角（ラジアン） */
+export const TURN_PER_SECOND = 0.65
+
+/**
+ * 複素数のスライダーの再生: 絶対値を変えずに、原点のまわりを角 angle だけ回した値。範囲に原点が無ければ、範囲の真ん中のまわり。
+ * 円が範囲からはみ出すときは、入る大きさに縮める。中心にいるときは、範囲の 6 割の円から始める
+ */
+export function turned([re, im]: [number, number], { min, max }: { min: number; max: number }, angle: number): [number, number] {
+  const c = min < 0 && 0 < max ? 0 : (min + max) / 2
+  const limit = Math.min(c - min, max - c)
+  let r = Math.hypot(re - c, im - c)
+  if (r < 1e-9 * (max - min)) r = 0.6 * limit
+  r = Math.min(r, limit)
+  const a = Math.atan2(im - c, re - c) + angle
+  return [c + r * Math.cos(a), c + r * Math.sin(a)]
 }
 
 /**

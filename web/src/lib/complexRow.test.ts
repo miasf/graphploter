@@ -1,7 +1,7 @@
 // 複素数の行の「ℂ」（complexRow.ts）のテスト。実行: npm test -- complexRow
 import {
-  applyView, arrowsAlong, chooseView, compressedText, complexRowOf, complexText, compress, declaresComplex, expand, expandedTick, fitWindow, readoutText,
-  restoreMagnitudes, savedComplexRow, sectionPoint, sectionShare, switchComplex, traceCurve, viewOf, type Point,
+  applyView, argText, arrowsAlong, chooseView, compressedText, complexRowOf, complexText, compress, declaresComplex, expand, expandedTick, fitWindow, readoutText,
+  restoreMagnitudes, savedComplexRow, sectionOf, sectionPoint, sectionShare, sizeText, switchComplex, traceCurve, viewOf, type Point,
 } from './complexRow.ts'
 import type { PlotItem } from './types.ts'
 
@@ -88,6 +88,8 @@ check('目盛り', [0, 1, 2, 3, -1].map(expandedTick), ['0', '1.7', '6.4', '19',
 // 5. 読み取りの文
 check('複素数の文', ([[1, 2], [1, -2], [0, 1], [0, -1], [-3, 0], [0, 0], [-1, 1.2e-16], [2.5, 1]] as Point[]).map(complexText), ['1+2i', '1−2i', 'i', '−i', '−3', '0', '−1', '2.5+i'])
 check('読み取り', readoutText({ name: 'g', variable: 'w' }, [1, 1], [0, 2]), 'w = 1+i → g(w) = 2i')
+check('大きさと偏角', [sizeText({ name: 'g' }, [0, 2]), sizeText({}, null)], ['|g| = 2, arg g = 0.5π', ''])
+check('偏角', [[1, 0], [-1, 1e-17], [-1, -1e-17], [0, -2], [0, 0], [1, 1]].map((w) => argText(w as Point)), ['0', 'π', 'π', '−0.5π', '未定義', '0.25π'])
 check('極', readoutText({ variable: 'z' }, [0, 0], null), 'z = 0 → f(z) = 値がありません（極など）')
 
 // 6. 線のつなぎ方。像は手計算できる関数で
@@ -119,6 +121,12 @@ const rect = [-2, 4, -1, 3] as const
 const sec = { line: 'real' as const, p: [0, 0] as Point, q: [3, 4] as Point }
 check('実軸', sectionPoint(sec, rect, 0.5), [1, 0])
 check('虚軸', sectionPoint({ ...sec, line: 'imag' }, rect, 0), [0, -1])
+{
+  check('4 次元の回転の保存', [savedComplexRow({ turn4: { plane: 'xu', angle: 370, near: true, hidden: 1 } })!.turn4, savedComplexRow({ turn4: { plane: 'zz' } })!.turn4, savedComplexRow({ turn4: 3 })!.turn4], [{ plane: 'xu', angle: 10, near: true }, { plane: 'uv', angle: 0 }, undefined])
+  const row = savedComplexRow({ view: 'section', probe: [1, 0.5], section: { line: 'level' }, map: { range: 8 } })!
+  check('点を通る横線', [sectionPoint(sectionOf(row), rect, 0)[1], sectionShare(sectionOf(row), rect, sectionPoint(sectionOf(row), rect, 0.25))], [0.5, 0.25])
+  check('像の範囲', [row.map.range, savedComplexRow({ map: { range: 3 } })!.map.range], [8, undefined])
+}
 check('引いた線', sectionPoint({ ...sec, line: 'free' }, rect, 0.5), [1.5, 2])
 check('近い所', sectionShare({ ...sec, line: 'free' }, rect, [1.5, 2]), 0.5)
 

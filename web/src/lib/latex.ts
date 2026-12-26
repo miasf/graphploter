@@ -3691,12 +3691,21 @@ class Converter {
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 1 の n 乗根を動く \sum_{z^n=1}（文書 44）
             (big ? undefined : cond.match(/^\s*([A-Za-z])\^\([^=]*\)\s*=\s*1\s*$/)?.[1]) ??
+            // 0 を除く整数の全体 \sum_{n\ne0}・\sum_{(m,n)\ne(0,0)}（下で「整数を動く」を足す）
+            (big ? undefined : cond.match(/^\s*(\([A-Za-z]\s*,\s*[A-Za-z]\)|[A-Za-z])\s*≠\s*(?:-?\d+|\(\s*-?\d+\s*,\s*-?\d+\s*\))\s*$/)?.[1]) ??
+            // 名前を並べた \sum_{m,n\ge1}
+            (big ? undefined : cond.match(/^\s*([A-Za-z](?:\s*,\s*[A-Za-z])+)\s*(?:>=|>)[^<>=≠]+$/)?.[1].replace(/^(.*)$/, '($1)')) ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
             cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1] ??
             // 偶数・奇数が先の \sum_{k\text{ even},\,k\ge0}
             cond.match(/^\s*mod\s*\(\s*([A-Za-z]\w*)\s*,2\)=[01]\s*,/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
-          this.out += ` @${op}(${v}; ${cond}) `
+          const names = v.replace(/[()\s]/g, '').split(',')
+          const many = names.length > 1 && !big
+          const range = many ? /^\s*[A-Za-z](?:\s*,\s*[A-Za-z])+\s*((?:>=|>)[^<>=≠]+)$/.exec(cond)?.[1] : undefined
+          const free = !big && /^\s*(?:\([A-Za-z]\s*,\s*[A-Za-z]\)|[A-Za-z])\s*≠\s*(?:-?\d+|\(\s*-?\d+\s*,\s*-?\d+\s*\))\s*$/.test(cond)
+          const full = range !== undefined ? names.map((x) => `${x}∈ℤ,${x}${range}`).join(',') : free ? `${names.map((x) => `${x}∈ℤ`).join(',')},${cond.trim()}` : cond
+          this.out += ` @${op}(${v}; ${full}) `
           this.outerIndex = big ? v : undefined
           if (!big) for (const n of v.replace(/[()\s]/g, '').split(',')) this.sumIndices.add(n)
           return
@@ -7143,6 +7152,8 @@ function rangedIndices(cond: string): string[] {
  * 範囲が決まるかは計算エンジンが見る。1 文字の等式 x² = 4 は、整数を動くとは限らないので読まない
  */
 function solvedIndices(source: string): { names: string[]; cond: string } | null {
+  // 1 の n 乗根 zⁿ = 1 の n は、外の文字
+  if (/^\s*[A-Za-z]\^\([^=]*\)\s*=\s*1\s*$/.test(source)) return null
   // max(a, b) ≤ n は「a ≤ n かつ b ≤ n」、min(a, b) ≥ n は「a ≥ n かつ b ≥ n」
   const sized: string[] = []
   const cond = topCommas(source)

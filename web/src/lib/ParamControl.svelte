@@ -82,12 +82,15 @@
     <p class="value">{displayName} を {formatNumber(slider.min, step, slider.min)} 〜 {formatNumber(slider.max, step, slider.max)} で動かして重ねています</p>
   {:else if slider.complex}
     <ComplexPad re={value.re} im={value.im} min={slider.min} max={slider.max} {step} {onChange} />
-    <p class="value">
-      <!-- 使っている値をそのまま書く（式の欄に書いた細かい値を刻みの桁に丸めない。#267） -->
-      {displayName} = {formatShown(value.re, step, slider.min)}
-      {value.im < 0 ? '−' : '+'}
-      {formatShown(Math.abs(value.im), step, slider.min)}<i>i</i>
-    </p>
+    <div class="slider-row">
+      <button class="play" class:on={playing} onclick={onPlay} aria-label="{displayName} を{playing ? '止める' : '円に沿って回す'}" title={playing ? '止める' : '絶対値を変えずに、円に沿って回す'}>{playing ? '❚❚' : '▶'}</button>
+      <p class="value">
+        <!-- 使っている値をそのまま書く（式の欄に書いた細かい値を刻みの桁に丸めない。#267） -->
+        {displayName} = {formatShown(value.re, step, slider.min)}
+        {value.im < 0 ? '−' : '+'}
+        {formatShown(Math.abs(value.im), step, slider.min)}<i>i</i>
+      </p>
+    </div>
   {:else}
     <div class="slider-row">
     <button

@@ -5473,6 +5473,9 @@
     font-size: 12px;
   }
   .error {
+    /* 種類の文（.info）と同じ余白。誤りが消えたときに、下の行が動かない */
+    margin: 4px 0 0;
+    font-size: 12px;
     color: var(--error);
   }
   .info {

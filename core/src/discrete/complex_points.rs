@@ -198,9 +198,19 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let chains = crate::parser::parse_system_with(s, &crate::expand::names()).ok()?;
     let [chain] = chains.as_slice() else { return None };
     let (sides, rel) = (chain.exprs.as_slice(), *chain.rels.first()?);
-    if sides.len() != 2 || matches!(&sides[0], Expr::Var(_)) || matches!(&sides[0], Expr::Apply { primes: 0, args, .. } if args.iter().all(|a| matches!(a, Expr::Var(_)))) {
+    // もう決めた関数の、2 つ目の式 $f(z)=z^2$。等しければ「真」。実部・虚部で決めた関数なら、違うときも答える（ほかは、今までどおり方程式の図）
+    let again = match &sides[0] {
+        Expr::Apply { name, primes: 0, args } if crate::expand::repeated_definition(s) => match args.as_slice() {
+            [Expr::Var(v)] if complex_letter(v) && sides.get(1).is_some_and(|r| r.uses_var(v)) => Some(crate::expand::function_body(name)?),
+            _ => None,
+        },
+        _ => None,
+    };
+    let heads = matches!(&sides[0], Expr::Apply { primes: 0, args, .. } if args.iter().all(|a| matches!(a, Expr::Var(_))));
+    if sides.len() != 2 || matches!(&sides[0], Expr::Var(_)) || heads && again.is_none() {
         return None;
     }
+    let answers = again.as_ref().is_some_and(|b| signs(b, false));
     let mut free = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut free));
     free.retain(|n| !row.params.contains_key(n) && !crate::expand::is_defined(n));
@@ -219,7 +229,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let mixed = free.iter().any(|n| n == "z") && free.iter().any(|n| n == "x" || n == "y");
     // $\lvert az+b\rvert\le\lvert a\rvert\lvert z\rvert+\lvert b\rvert$ は、真のときだけ答える（ほかは、スライダーの案内）
     let lettered = free.iter().any(|n| !complex_letter(n) && n != "x" && n != "y") && sides.iter().any(|e| signs(e, true));
-    if !outside && !lettered && (rel != Rel::Eq || mixed || !sides.iter().any(|e| signs(e, false))) || outside && !sides.iter().any(|e| signs(e, true)) && free.iter().any(|n| n == "x" || n == "y") {
+    if !outside && !lettered && (rel != Rel::Eq || mixed || again.is_none() && !sides.iter().any(|e| signs(e, false))) || outside && !sides.iter().any(|e| signs(e, true)) && free.iter().any(|n| n == "x" || n == "y") {
         return None;
     }
     let (l, r) = if matches!(rel, Rel::Gt | Rel::Ge) { (&sides[1], &sides[0]) } else { (&sides[0], &sides[1]) };
@@ -243,7 +253,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     }
     let title = |n: &str| crate::expand::screen_name(n).to_string();
     let kind = if let Some((at, a, b)) = broken {
-        if !outside {
+        if !outside && !answers {
             return None;
         }
         let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), complex_text(*v))).collect::<Vec<_>>().join("、");

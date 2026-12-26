@@ -192,10 +192,12 @@ interface StencilCap {
 }
 
 /** 押した所にあった式の点。poi は注目する点の種類（番号と名前は poiText.ts の POI_KIND_NAMES。文書 15 の 2.6） */
-/** 複素数の行の印（setComplexMarks）: 線と、ひし形の点（big は押した点） */
+/** 複素数の行の印（setComplexMarks）: 線と、ひし形の点（big は押した点。round は複素数のスライダーの値で、丸）。label は横に書く名前 */
 export interface ComplexMarks {
+  /** 押した点を通る横線・縦線（色つき） */
+  cross?: { points: Vec3[]; color: string }[]
   line: Vec3[]
-  points: { at: Vec3; big: boolean }[]
+  points: { at: Vec3; big: boolean; round?: boolean; label?: string; /** 名前の下の小さい文 */ sub?: string }[]
 }
 
 export interface PickResult {
@@ -1136,15 +1138,24 @@ export class Viewer {
       if (q) path += `${pen}${q.x.toFixed(1)} ${q.y.toFixed(1)}`
       pen = q ? 'L' : 'M'
     }
+    const cross = (m.cross ?? [])
+      .map(({ points, color }) => {
+        const q = points.map(at)
+        const d = q.every((v) => v) ? q.map((v, k) => `${k ? 'L' : 'M'}${v!.x.toFixed(1)} ${v!.y.toFixed(1)}`).join('') : ''
+        return d && `<path d="${d}" fill="none" stroke="#fff" stroke-width="4.5" stroke-opacity="0.8"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.4"/>`
+      })
+      .join('')
     const diamonds = m.points
-      .map(({ at: p, big }) => {
+      .map(({ at: p, big, round, label, sub }) => {
         const q = at(p)
         if (!q) return ''
         const r = big ? 9 : 7
-        return `<path d="M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z" fill="${big ? '#fff' : '#222'}" stroke="${big ? '#222' : '#fff'}" stroke-width="2.5"/>`
+        const name = label ? `<text x="${q.x + 13}" y="${q.y - 9}" font-family="serif" font-style="italic" font-size="17" font-weight="600" fill="#222" stroke="#fff" stroke-width="4" paint-order="stroke">${label.replace(/[<&]/g, '')}</text>` + (sub ? `<text x="${q.x + (q.x > this.container.clientWidth - 190 ? -13 : 13)}" y="${q.y + 25}" text-anchor="${q.x > this.container.clientWidth - 190 ? 'end' : 'start'}" font-family="system-ui, sans-serif" font-size="12" fill="#222" stroke="#fff" stroke-width="3.5" paint-order="stroke">${sub.replace(/[<&]/g, '')}</text>` : '') : ''
+        if (round) return `<circle cx="${q.x}" cy="${q.y}" r="8" fill="#ffd34d" stroke="#222" stroke-width="2.5"/>${name}`
+        return name + `<path d="M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z" fill="${big ? '#fff' : '#222'}" stroke="${big ? '#222' : '#fff'}" stroke-width="2.5"/>`
       })
       .join('')
-    const html = (path && `<path d="${path}" fill="none" stroke="#fff" stroke-width="5" stroke-opacity="0.8"/><path d="${path}" fill="none" stroke="#222" stroke-width="2"/>`) + diamonds
+    const html = cross + (path && `<path d="${path}" fill="none" stroke="#fff" stroke-width="5" stroke-opacity="0.8"/><path d="${path}" fill="none" stroke="#222" stroke-width="2"/>`) + diamonds
     if (svg.innerHTML !== html) svg.innerHTML = html
   }
 
@@ -1301,7 +1312,7 @@ export class Viewer {
         this.stopInertia()
         const h = this.handleSets.get(hit.id)!.list[hit.k]
         this.handleTouched = hit
-        const plane = this.flat ? null : h.kind === 'probe' ? new THREE.Plane(new THREE.Vector3(0, 0, 1), -h.at[2]) : ((upright(h) && this.standingPlane(new THREE.Vector3(...h.at))) || this.grabPlane(new THREE.Vector3(...h.at)))
+        const plane = this.flat ? null : h.kind === 'probe' || (h.kind === 'complex' && h.at[2] !== 0) ? new THREE.Plane(new THREE.Vector3(0, 0, 1), -h.at[2]) : ((upright(h) && this.standingPlane(new THREE.Vector3(...h.at))) || this.grabPlane(new THREE.Vector3(...h.at)))
         this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY, held: h }
         el.style.cursor = 'grabbing'
         this.onDragState?.(true)

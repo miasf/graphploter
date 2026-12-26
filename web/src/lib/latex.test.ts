@@ -35,6 +35,11 @@ const cases: [string, string][] = [
   [String.raw`\sum_{\substack{1\le i\le3\\1\le j\le i}}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=i) ij'],
   [String.raw`\sum_{\substack{i,j=1\\i\ne j}}^{3}ij`, '@sumset((i,j); 1<=i<=3,1<=j<=3,i≠j) ij'],
   [String.raw`\sum_{d|12}d`, '@sumset(d; d∣12) d'],
+  // 0 を除く整数・整数の組、名前を並べた下の端、1 の n 乗根（n は外の文字）
+  [String.raw`\sum_{n\ne0}n`, '@sumset(n; n∈ℤ,n≠0) n'],
+  [String.raw`\sum_{(m,n)\ne(0,0)}m`, '@sumset((m,n); m∈ℤ,n∈ℤ,(m,n)≠(0,0)) m'],
+  [String.raw`\sum_{m,n\ge1}mn`, '@sumset((m,n); m∈ℤ,m>=1,n∈ℤ,n>=1) mn'],
+  [String.raw`\sum_{z^n=1}z`, '@sumset(z; z^(n)=1) z'],
   [String.raw`\sum_{\substack{d|12\\d>1}}d`, '@sumset(d; d∣12,d>1) d'],
   [String.raw`\sum_{k\text{ even},\,k\ge0}\frac1{2^k}`, '@sumset(k; mod (k,2)=0, k>=0) ((1)/(2^(k)))'],
   [String.raw`\sum_{|k|\le2}k^2`, '@sumset(k; -(2)<=k<=2) k^(2)'],

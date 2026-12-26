@@ -54,7 +54,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -148,7 +148,7 @@
   import ComplexCard from './lib/ComplexCard.svelte'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
-    sectionPoint, switchComplex, viewOf, type ComplexRow, type Point,
+    sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
   } from './lib/complexRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
@@ -1210,7 +1210,7 @@
     const jc = juliaItem?.id === item.id ? item.fractal?.juliaC : undefined
     if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
     // 複素数の行の、押した点と断面の線の両端（complexRow.ts）
-    if (complexPicture?.id === item.id) list.push(...complexPicture.handles)
+    if (complexPicture?.id === item.id) list.push(...complexPicture.params, ...complexPicture.handles)
     viewer.setHandles(item.id, list)
     notePaneHandles(item.id, list)
   }
@@ -6341,7 +6341,11 @@
 
   function setParam(item: PlotItem, re: number, im: number, fromPlay = false) {
     if (!item.param) return
-    if (!fromPlay) playPos.delete(item.id) // 手で動かしたら、再生はその値から続ける
+    if (!fromPlay) {
+      // 手で動かしたら、再生はその値から続ける
+      playPos.delete(item.id)
+      turnPos.delete(item.id)
+    }
     const step = sliderStep(item.slider)
     // 刻みを決めているなら、最小値から刻みの整数倍の所にそろえる（Desmos の Step と同じ）。決めていなければ、行に書く桁
     // （自動の刻みの桁）に丸めて使う（#278。前は 3.61… で計算して行には a=3.6 と書いた）。▶ の再生中は刻みにそろえる前の値で
@@ -10134,16 +10138,20 @@
 
   /** 再生中のパラメータの、刻みにそろえる前の値（行の id → 値） */
   const playPos = new Map<number, number>()
+  /** 回している複素数の値（同じく、そろえる前） */
+  const turnPos = new Map<number, [number, number]>()
 
   function togglePlayParam(item: PlotItem) {
     playPos.delete(item.id)
+    turnPos.delete(item.id)
     const stopping = playingParams.includes(item.id)
     playingParams = stopping
       ? playingParams.filter((id) => id !== item.id)
       : [...playingParams, item.id]
     // 止めたら、値を刻み（自動の刻みも）にそろえる。行の LaTeX は刻みの桁で書くので、そろえないと
     // 使っている値（-3.7265000000000033）と行・保存（-3.7）が食い違う（文書 6 の L4 の続き。2026-12-08 に決定）
-    if (stopping && item.param && item.param.im === 0) setParam(item, stopValue(item.param.re, item.slider), 0)
+    if (stopping && item.param && item.slider.complex) setParam(item, item.param.re, item.param.im)
+    else if (stopping && item.param && item.param.im === 0) setParam(item, stopValue(item.param.re, item.slider), 0)
     animationChanged()
   }
 
@@ -10213,6 +10221,13 @@
       if (!it.param) continue // まだ計算が終わっていない
       const { min, max } = it.slider
       if (!(min < max)) continue
+      // 複素数の値は、絶対値を変えずに円に沿って回す
+      if (it.slider.complex) {
+        const next = turned(turnPos.get(id) ?? [it.param.re, it.param.im], it.slider, TURN_PER_SECOND * dt)
+        turnPos.set(id, next)
+        setParam(it, next[0], next[1], true)
+        continue
+      }
       // 刻みにそろえる前の値で進める（刻みが粗いと、そろえた値からでは1コマで次の刻みまで進めない）
       // 拡大は最速で毎秒 1.5 桁。未完成の画像を拡大し続けないよう描画に合わせる。
       const zoom = zoomOf(it.param.name)
@@ -11614,20 +11629,38 @@
     const handles: Extract<Handle, { kind: 'probe' }>[] = []
     let line: Vec3[] = []
     if (c.view === 'section') {
-      line = [0, 1].map((s) => at(sectionPoint(c.section, complexRect, s)))
+      line = [0, 1].map((s) => at(sectionPoint(sectionOf(c), complexRect, s)))
       if (c.section.line === 'free') handles.push({ kind: 'probe', role: 'p', at: at(c.section.p) }, { kind: 'probe', role: 'q', at: at(c.section.q) })
     } else if (c.view === 'map' && c.map.shape === 'segment') line = [at(c.map.p), at(c.map.q)]
     else if (c.view === 'map' && c.map.shape === 'circle')
       line = Array.from({ length: 97 }, (_, k) => at([c.map.center[0] + c.map.r * Math.cos((k * Math.PI) / 48), c.map.center[1] + c.map.r * Math.sin((k * Math.PI) / 48)]))
     if (c.probe) handles.push({ kind: 'probe', role: 'probe', at: at(c.probe, complexHeight(it, complexReads[it.id]?.value)) })
-    return { id: it.id, handles, line }
+    // 式に入っている複素数のスライダーの値（つかんで動かせる）
+    const params = items.flatMap((p) => (p.param && !p.error && p.slider.complex && !p.slider.stack && it.usedParams?.includes(p.param.name) ? [{ kind: 'complex' as const, param: p.param.name, at: at([p.param.re, p.param.im]) }] : []))
+    // ［写像］の格子: 押した点を通る横線と縦線（札の中の太い線と同じ色）
+    const r = complexRect
+    const cross = c.view === 'map' && c.map.shape === 'grid' && c.probe
+      ? [{ points: [at([r[0], c.probe[1]]), at([r[1], c.probe[1]])], color: '#e08a00' }, { points: [at([c.probe[0], r[2]]), at([c.probe[0], r[3]])], color: '#0a9396' }]
+      : []
+    return { id: it.id, handles, params, line, cross }
+  })
+  const complexLetter = $derived.by(() => {
+    const letter = (complexItem && complexSourceOf(complexItem.latex)?.variable) ?? 'z'
+    return letter === 'zeta' ? 'ζ' : letter
+  })
+  const complexSize = $derived.by(() => {
+    const src = complexItem && complexSourceOf(complexItem.latex)
+    return complexItem && src ? sizeText(src, complexReads[complexItem.id]?.value) : ''
   })
   let complexShown: number | null = null
   $effect(() => {
     const now = complexPicture
     if (!loaded || !viewer) return
     untrack(() => {
-      viewer!.setComplexMarks(now && { line: now.line, points: now.handles.map((h) => ({ at: h.at, big: h.role === 'probe' })) })
+      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, points: [
+        ...now.params.map((h) => ({ at: h.at, big: true, round: true, label: prettyName(h.param) })),
+        ...now.handles.map((h) => ({ at: h.at, big: h.role === 'probe', ...(h.role === 'probe' ? { label: complexLetter, sub: complexSize } : {}) })),
+      ] })
       for (const id of new Set([complexShown, now?.id ?? null])) {
         const it = items.find((x) => x.id === id)
         if (it) refreshHandles(it)
@@ -13012,6 +13045,7 @@
           values={(points) => complexValuesOf(cItem, points)}
           onHeight={(height) => setComplexView(cItem, { height })}
           onCompress={(on) => setComplexView(cItem, { compress: on })}
+          onTurn4={(turn) => (cItem.complexRow!.turn4 = turn)}
           onProbe={(p) => setComplexProbe(cItem, p)}
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}

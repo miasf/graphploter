@@ -13,7 +13,20 @@ export type Point = [number, number]
 export type ComplexView = 'color' | 'height' | 'map' | 'section'
 export type HeightKind = 'abs' | 're' | 'im' | 'arg'
 export type MapShape = 'grid' | 'circle' | 'segment'
-export type SectionLine = 'real' | 'imag' | 'free'
+/** level は、押した点を通る横線（Im z = 一定） */
+export type SectionLine = 'real' | 'imag' | 'level' | 'free'
+
+/** グラフ (x, y, u, v)（z = x + iy、f(z) = u + iv）を 4 次元で回す面。both は xu と yv を同じ角度で同時に */
+export const PLANES4 = ['uv', 'xu', 'yv', 'xv', 'yu', 'both'] as const
+export interface Turn4 {
+  plane: (typeof PLANES4)[number]
+  /** 度 */
+  angle: number
+  /** 隠れた軸の手前ほど大きく描く（4 次元の遠近法） */
+  near?: boolean
+  /** 色を、偏角でなく隠れた軸の値にする */
+  hidden?: boolean
+}
 
 /** 押したときに変わる見た目（押す前と、複素の行での最後を、別々に覚える分） */
 export type ComplexLook = Partial<Pick<PlotItem, 'complexMode' | 'lift' | 'opacity' | 'riemannSurface' | 'walls'>>
@@ -23,9 +36,11 @@ export interface ComplexRow {
   height: HeightKind
   /** 高さ |f| を log(1 + |f|/s) で描く */
   compress?: boolean
+  /** 高さの 3D の小窓を、4 次元で回す図にする */
+  turn4?: Turn4
   /** 押した点 */
   probe?: Point
-  map: { shape: MapShape; center: Point; r: number; p: Point; q: Point; /** 格子の移行・線分の上の点の位置（0〜1） */ s: number }
+  map: { shape: MapShape; center: Point; r: number; p: Point; q: Point; /** 格子の移行・線分の上の点の位置（0〜1） */ s: number; /** 像の平面の範囲 ±range（無ければ自動） */ range?: number }
   section: { line: SectionLine; p: Point; q: Point }
   /** ℂ を押す前の見た目 */
   plain?: ComplexLook
@@ -244,6 +259,16 @@ export function savedComplexRow(v: unknown): ComplexRow | undefined {
     view: pick(o.view, ['color', 'height', 'map', 'section'] as const, 'color'),
     height: pick(o.height, ['abs', 're', 'im', 'arg'] as const, 'abs'),
     ...(o.compress === true ? { compress: true } : {}),
+    ...(o.turn4 && typeof o.turn4 === 'object'
+      ? {
+          turn4: {
+            plane: pick(o.turn4.plane, PLANES4, 'uv'),
+            angle: ((num(o.turn4.angle, 0) % 360) + 360) % 360,
+            ...(o.turn4.near === true ? { near: true } : {}),
+            ...(o.turn4.hidden === true ? { hidden: true } : {}),
+          },
+        }
+      : {}),
     ...(point(o.probe) ? { probe: point(o.probe) } : {}),
     map: {
       shape: pick(m.shape, ['grid', 'circle', 'segment'] as const, 'grid'),
@@ -252,8 +277,9 @@ export function savedComplexRow(v: unknown): ComplexRow | undefined {
       p: point(m.p) ?? base.map.p,
       q: point(m.q) ?? base.map.q,
       s: Math.min(1, Math.max(0, num(m.s, 1))),
+      ...(RANGES.includes(m.range) ? { range: m.range } : {}),
     },
-    section: { line: pick(s.line, ['real', 'imag', 'free'] as const, 'real'), p: point(s.p) ?? base.section.p, q: point(s.q) ?? base.section.q },
+    section: { line: pick(s.line, ['real', 'imag', 'level', 'free'] as const, 'real'), p: point(s.p) ?? base.section.p, q: point(s.q) ?? base.section.q },
     ...(look(o.plain) ? { plain: look(o.plain) } : {}),
     ...(look(o.look) ? { look: look(o.look) } : {}),
   }
@@ -277,6 +303,23 @@ export function complexText([re, im]: Point): string {
   if (b === 0) return num(a)
   const i = Math.abs(b) === 1 ? (b < 0 ? '−i' : 'i') : `${num(b)}i`
   return a === 0 ? i : `${num(a)}${b < 0 ? '' : '+'}${i}`
+}
+
+/** 像の平面の範囲の選び */
+export const RANGES: readonly number[] = [1, 2, 4, 8, 16, 32]
+
+/** 偏角の文（π の何倍か） */
+export function argText([re, im]: Point): string {
+  if (re === 0 && im === 0) return '未定義'
+  // 丸めの誤差ほどの虚部で、負の実数の偏角が −π にならないように
+  const t = Number((Math.atan2(Math.abs(im) <= Math.abs(re) * 1e-13 ? 0 : im, re) / Math.PI).toPrecision(3))
+  return t === 0 ? '0' : t === 1 ? 'π' : `${num(t)}π`
+}
+
+/** 押した点の横に書く、値の大きさと偏角 */
+export function sizeText(src: Pick<ComplexSource, 'name'>, value: Point | null | undefined): string {
+  const f = src.name ?? 'f'
+  return value ? `|${f}| = ${num(Math.hypot(value[0], value[1]))}, arg ${f} = ${argText(value)}` : ''
 }
 
 /** 点の読み取りの文: z = … → f(z) = … */
@@ -419,22 +462,29 @@ export function arrowsAlong(line: readonly number[][], shares: readonly number[]
   })
 }
 
+/** 断面の線と、横線の高さ */
+export type Section = ComplexRow['section'] & { y?: number }
+
+/** 今の断面の線（点を通る横線は、押した点の高さで） */
+export const sectionOf = (row: ComplexRow): Section => ({ ...row.section, y: row.probe?.[1] ?? 0 })
+
 /** 断面の線の上の点（s は 0〜1。実軸・虚軸は、見えている範囲の端から端まで） */
-export function sectionPoint(c: ComplexRow['section'], rect: readonly [number, number, number, number], s: number): Point {
+export function sectionPoint(c: Section, rect: readonly [number, number, number, number], s: number): Point {
   if (c.line === 'real') return [rect[0] + (rect[1] - rect[0]) * s, 0]
   if (c.line === 'imag') return [0, rect[2] + (rect[3] - rect[2]) * s]
+  if (c.line === 'level') return [rect[0] + (rect[1] - rect[0]) * s, c.y ?? 0]
   return [c.p[0] + (c.q[0] - c.p[0]) * s, c.p[1] + (c.q[1] - c.p[1]) * s]
 }
 
 /** 断面のグラフの横の目盛り（実軸は x、虚軸は y、引いた線は始点からの長さ） */
-export function sectionRange(c: ComplexRow['section'], rect: readonly [number, number, number, number]): [number, number] {
-  if (c.line === 'real') return [rect[0], rect[1]]
+export function sectionRange(c: Section, rect: readonly [number, number, number, number]): [number, number] {
+  if (c.line === 'real' || c.line === 'level') return [rect[0], rect[1]]
   if (c.line === 'imag') return [rect[2], rect[3]]
   return [0, Math.hypot(c.q[0] - c.p[0], c.q[1] - c.p[1])]
 }
 
 /** 点 p に一番近い、断面の線の上の位置（0〜1） */
-export function sectionShare(c: ComplexRow['section'], rect: readonly [number, number, number, number], p: Point): number {
+export function sectionShare(c: Section, rect: readonly [number, number, number, number], p: Point): number {
   const a = sectionPoint(c, rect, 0)
   const b = sectionPoint(c, rect, 1)
   const d = [b[0] - a[0], b[1] - a[1]]

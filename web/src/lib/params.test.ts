@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
+import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, turned } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -12,6 +12,14 @@ function check(name: string, got: unknown, want: unknown) {
 
 
 // ▶ を止めた値は刻みにそろえる（行の LaTeX・保存と同じ値。文書 6 の L4 の続き）
+{
+  const near = (a: number[], b: number[]) => a.every((v, k) => Math.abs(v - b[k]) < 1e-12)
+  const box = { min: -2, max: 2 }
+  check('回す: 絶対値は同じ', near(turned([0, 1], box, Math.PI / 2), [-1, 0]), true)
+  check('回す: 0 からは 6 割の円', near(turned([0, 0], box, 0), [1.2, 0]), true)
+  check('回す: 範囲に収める', near(turned([2, 2], box, -Math.PI / 4), [2, 0]), true)
+  check('回す: 原点の無い範囲は真ん中のまわり', near(turned([4, 3], { min: 2, max: 4 }, Math.PI), [2, 3]), true)
+}
 check('止めた値: 自動の刻み 0.1', stopValue(-3.7265000000000033, { min: -10, max: 10 }), -3.7)
 check('止めた値: 決めた刻み 0.25', stopValue(1.07505, { min: 0, max: 5, step: 0.25 }), 1)
 check('止めた値: 最大値を越えない', stopValue(9.99, { min: 0, max: 10, step: 3 }), 9)
@@ -114,6 +122,12 @@ for (const [latex, name] of [
   [String.raw`f_1\left(x,y\right)=\left(x,2y\right)`, 'f1'],
   [String.raw`\gamma\left(t\right)=\left(\cos t,\sin t\right)`, 'gamma'],
   [String.raw`\gamma_1\left(t\right)=\left(\cos t,\sin t\right)`, 'gamma1'],
+  // 実部と虚部・極形式で決めた複素関数。右辺に引数の文字が無い行は、方程式
+  [String.raw`f(x+iy)=x^2-y^2+2ixy`, 'f'],
+  [String.raw`f\left(x+iy\right)=u\left(x,y\right)+iv\left(x,y\right)`, 'f'],
+  [String.raw`f(re^{i\theta})=\sqrt{r}e^{i\theta/2}`, 'f'],
+  [String.raw`f(x+iy)=0`, null],
+  [String.raw`f(x+iy)=\exp(1)`, null],
   [String.raw`y=x^2`, null],
   [String.raw`\gamma_1\left(2\right)=1`, null],
 ] as const) check(`定義の名前 ${latex}`, functionDefinitionName(latexToText(latex)), name)

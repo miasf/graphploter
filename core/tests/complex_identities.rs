@@ -534,3 +534,61 @@ fn line_integrals_over_a_union_of_curves() {
     // 数直線の集合の合併は、今までどおり長さで
     assert!((value(&["A=[0,1]", "B=[2,3]"], "@lebint(A∪B; {dx}; x)(x)")[0] - 3.0).abs() < 1e-9);
 }
+
+/// 二重の級数と、0 を除く整数の和（`core/src/expand/wide_sums.rs`）。値は手計算（オイラーの和・$\zeta$ の積・$4\zeta(2)\beta(2)$）
+#[test]
+fn double_series() {
+    let pi = std::f64::consts::PI;
+    let (z2, z3) = (pi * pi / 6.0, 1.2020569031595942);
+    for (row, want) in [
+        ("@sum(n,1,∞) ((1)/(n^(2))) @sum(m,1,n) ((1)/(m))", 2.0 * z3),
+        ("@sum(n,1,∞) @sum(m,1,n) ((1)/(n^(3)m))", pi.powi(4) / 72.0),
+        ("@sum(m,1,∞) @sum(n,1,∞) ((1)/(m^(2)n^(2)))", z2 * z2),
+        ("@sum(m,1,∞) @sum(n,1,∞) ((1)/((m+n)^(4)))", z3 - pi.powi(4) / 90.0),
+        ("@sum(m,0,∞) @sum(n,0,∞) ((1)/(2^(m)3^(n)))", 3.0),
+        ("@sumset(n; n∈ℤ,n≠0) ((1)/(n^(2)))", 2.0 * z2),
+        ("@sumset(n; n∈ℤ∖⦃0,1⦄) ((1)/(n^(2)(n-1)^(2)))", 4.0 * z2 - 6.0),
+        ("@sumset((m,n); m∈ℤ,n∈ℤ,(m,n)≠(0,0)) ((1)/((m^(2)+n^(2))^(2)))", 4.0 * z2 * 0.915965594177219),
+        ("@sumset((m,n); m∈ℤ,m>=1,n∈ℤ,n>=1) ((1)/((m+n)^(3)))", z2 - z3),
+    ] {
+        let got = value(&[], row)[0];
+        assert!((got - want).abs() < 1e-8 * (1.0 + want.abs()), "{row}: {got} ≠ {want}");
+    }
+    // 発散するもの・足す順番で変わるものは、値を出さない
+    for row in [
+        "@sum(n,1,∞) ((1)/(n)) @sum(m,1,n) ((1)/(m))",
+        "@sum(m,1,∞) @sum(n,1,∞) ((1)/((m+n)^(2)))",
+        "@sum(m,1,∞) ((1)/(m^(2))) @sum(n,1,∞) ((1)/(n))",
+        "@sumset(n; n∈ℤ,n≠0) ((1)/(n))",
+        "@sumset((m,n); m∈ℤ,n∈ℤ,(m,n)≠(0,0)) ((1)/(m^(2)+n^(2)))",
+    ] {
+        assert!(kind(&[], row).starts_with("誤り: "), "{row}: {}", kind(&[], row));
+    }
+}
+
+/// 実部と虚部・極形式で決めた複素関数（`core/src/textbook/complex_heads.rs`）
+#[test]
+fn functions_given_by_real_and_imaginary_parts() {
+    let near = |got: [f64; 2], want: [f64; 2]| (got[0] - want[0]).hypot(got[1] - want[1]) < 1e-9;
+    let square = &["f(x+iy)=x^(2)-y^(2)+2ixy"][..];
+    assert!(near(value(square, "f(1+2i)"), [-3.0, 4.0]));
+    assert!(near(value(&["g(x+yi)=e^(x)(cos y+i sin y)"], "g(i pi )"), [-1.0, 0.0]));
+    assert!(near(value(&["u(x,y)=x^(2)-y^(2)", "v(x,y)=2xy", "f(x+iy)=u(x,y)+iv(x,y)"], "f(2+i)"), [3.0, 4.0]));
+    assert!(near(value(&["h(re^(i theta ))=sqrt(r)e^(i theta /2)"], "h(-4)"), [0.0, 2.0]));
+    // 恒等式は、真と偽を対で
+    for (row, want) in [("f(z)=z^(2)", "（真）"), ("f(z)=z^(2)+1", "（偽）")] {
+        // 画面は、2 つ目の定義の行も一覧に入れて渡す
+        let got = kind(&[square[0], row], row);
+        assert!(got.contains(want), "{row}: {got}");
+    }
+    // ふつうの式で決めた関数の 2 つ目の式は、等しいときだけ「真」。違えば今までどおり方程式の図
+    assert!(kind(&["f(z)=z(z+1)", "f(z)=z^(2)+z"], "f(z)=z^(2)+z").contains("（真）"));
+    assert_eq!(kind(&["f(z)=z(z+1)", "f(z)=z^(2)+3"], "f(z)=z^(2)+3"), "陰関数");
+    // もう決めた関数なら、2 つの式の照合
+    let own = &["f(z)=z^(2)"][..];
+    assert!(kind(own, "f(x+iy)=x^(2)-y^(2)+2ixy").contains("（真）"), "{}", kind(own, "f(x+iy)=x^(2)-y^(2)+2ixy"));
+    // 違う式なら、等しくなる点の図（方程式）のまま
+    assert_eq!(kind(own, "f(x+iy)=x^(2)+y^(2)+2ixy"), "陰関数");
+    // 根の図は、そのまま
+    assert!(!kind(&["f(z)=z^(3)-1"], "f(x+iy)=0").contains("定義"));
+}

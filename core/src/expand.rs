@@ -39,6 +39,7 @@ mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod wide_sums;
 mod tails;
 pub(crate) mod ends;
 pub(crate) mod extremum;
@@ -5514,7 +5515,11 @@ impl<'a> Expander<'a> {
         if let Some(e) = self.ranged_sum(sum, &names, &cond, body)? {
             return Ok(e);
         }
-        let values = self.enumerate(&names, &cond)?;
+        let values = match self.enumerate(&names, &cond) {
+            Ok(values) => values,
+            // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
+            Err(e) => return (if sum { self.lattice_sum(&names, &cond, body) } else { None }).unwrap_or(Err(e)),
+        };
         if values.len() > MAX_TERMS {
             // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
             if let Some(v) = self.prime_values_total(sum, &names, &cond, body, &values) {
@@ -6668,6 +6673,10 @@ impl<'a> Expander<'a> {
                     return None;
                 }
                 let a = self.integer(lo, "Σ の範囲").ok()?;
+                // 項の中の終わりの無い和は、途中で打ち切った式になるので、部分和の極限には使えない
+                if wide_sums::endless_inside(body, var) {
+                    return None;
+                }
                 let g = self.scalar(body).ok()?;
                 let f = Program::compile_with(&g, &[var], self.params).ok()?;
                 f.used_params().iter().for_each(|p| note_param(p));
@@ -6688,6 +6697,9 @@ impl<'a> Expander<'a> {
                     return None;
                 }
                 let a = self.integer(lo, "Π の範囲").ok()?;
+                if wide_sums::endless_inside(body, var) {
+                    return None;
+                }
                 let g = self.scalar(body).ok()?;
                 let f = Program::compile_with(&g, &[var], self.params).ok()?;
                 f.used_params().iter().for_each(|p| note_param(p));
@@ -12389,6 +12401,9 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
+        if let Some(v) = wide_sums::growing(body, var, &f, a) {
+            return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
+        }
         match sum_to_infinity(&f, a) {
             Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => {
                 use num_complex::Complex64 as C;
@@ -12945,10 +12960,19 @@ impl<'a> Expander<'a> {
             if let Some(v) = self.matrix_tail(true, var, Some(lo), body)? {
                 return Ok(v);
             }
+            if let Some(e) = self.nested_sum(var, a, body) {
+                return e;
+            }
             // 中身に座標など（値が 1 つの数にならない変数）があれば、項が表示範囲で十分小さくなる所で打ち切った和にする
             // （ワイエルシュトラウス関数 Σ aⁿ cos(bⁿ π x) など）
+            let cut = || notes().iter().filter(|n| n.contains("までで打ち切り")).count();
+            let before = cut();
             let g = self.scalar(body)?;
-            if crate::eval::Program::compile_with(&g, &[var], self.params).is_err() {
+            let one = crate::eval::Program::compile_with(&g, &[var], self.params).is_ok();
+            if one && wide_sums::endless_inside(body, var) && cut() > before {
+                return Err("Σ の中の Σ の値を決められません（中の和の項が、とても遅く小さくなるか、収束しない）".into());
+            }
+            if !one {
                 // 極限の中身で、項が極限の変数（内部の名前）だけを使う（\lim_{x\to0} \frac1x \sum_{k=1}^\infty \frac{x^k}{k}）: 打ち切った和の式にせず、
                 // 極限の標本ごとに ∞ までの和を計算する（文書 2 の X4。打ち切った和は |x| ≥ 1 で発散する級数にも値を出し、曲線も重かった）
                 if self.probing_limit && uses_internal_var(&g, Some(var)) && self.free_names(&g, var).iter().all(|n| n.starts_with('#')) {
@@ -14290,6 +14314,19 @@ pub fn function_sides(name: &str) -> Option<(usize, usize)> {
     let mut x = Expander::new(&defs, &params);
     match x.def_value(name) {
         Ok(Some(Val::Fn { arity, body })) => Some((arity, if let Expr::Tuple(items) = &body { items.len() } else { 1 })),
+        _ => None,
+    }
+}
+
+/// 定義した関数の中身（ほかの関数を開いた後の式）。関数でなければ None
+pub(crate) fn function_body(name: &str) -> Option<Expr> {
+    let defs = current();
+    if !matches!(defs.get(name), Some(Def::Function { .. })) {
+        return None;
+    }
+    let params = Params::new();
+    match Expander::new(&defs, &params).def_value(name) {
+        Ok(Some(Val::Fn { body, .. })) => Some(body),
         _ => None,
     }
 }
