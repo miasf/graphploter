@@ -692,4 +692,12 @@ fn products_of_many_factors_are_drawn_factor_by_factor() {
     (0..3).for_each(|a| near("外側の球", s.hi[a], 5f64.sqrt(), 1e-2));
     // 3 次元で w を決めていなければ、今までどおり w を文字と読む
     assert!(page(&["@prod(k,1,2) (x^2+w^2-k)=0"]).dims(3).kind().map_or(true, |k| !k.starts_with("陰関数")));
+    // x, y, z も入った式は、因数が多くてもすぐに、短い式と同じ「w は使えません」（次元を上げるボタンが出る）の案内になる
+    let started = std::time::Instant::now();
+    let long = page(&[row]).dims(3).kind().unwrap_err();
+    assert_eq!(long, page(&["x^2+y^2+z^2+w^2=1"]).dims(3).kind().unwrap_err());
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+    // どの値でも成り立つ等式は、今までどおり恒等式と答える
+    let same = page(&["@sum(k,1,3) (x+y+k*w)=3x+3y+6w"]).dims(3).kind().unwrap();
+    assert!(same.contains("成り立つ（真）"), "{same}");
 }

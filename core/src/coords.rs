@@ -46,13 +46,8 @@ impl CoordMap {
         if let Some(l) = m.lod_mesh.as_deref_mut() {
             self.apply(l, curve, flat);
         }
-        // 平らな面だけの多面体（[`crate::polytope`]）は三角形が数個しか無く、頂点が全部同じ点に移ることもある（球座標の箱は、角が原点と
-        // z 軸に集まる）ので、移した先の長さを測る前に分けておく
-        let tris = m.indices.len() / 3;
-        if !curve && (1..=400).contains(&tris) {
-            let np = m.positions.len();
-            let attr = [m.normals.len() == np, m.grid_coords.len() == np, m.complex.len() == np];
-            subdivide(m, ((20_000.0 / tris as f64).sqrt() as usize).clamp(1, 48), attr);
+        if !curve {
+            split_flat_faces(m, 48);
         }
         let set = ProgramSet::new(&self.progs);
         let mut mapped = evaluate_map(&set, &m.positions);
@@ -222,6 +217,18 @@ pub(crate) fn refine_mapped(m: &mut Mesh, t: &[f64], arity: usize, curve: bool, 
     }
     subdivide(m, k, attr_on);
     true
+}
+
+/// 頂点を写す・頂点ごとに値を求める前に、平らな面だけの多面体（[`crate::polytope`]。三角形が数個しか無い）の三角形を、辺ごとに `k` 個
+/// （全部で 2 万個ほどまで）に分ける。頂点が全部同じ点に移ることもある（球座標の箱は、角が原点と z 軸に集まる）ので、移した先の
+/// 長さを測る [`refine_mapped`] より前に使う。三角形の多い網（格子で作ったもの）は、そのまま
+pub(crate) fn split_flat_faces(m: &mut Mesh, k: usize) {
+    let tris = m.indices.len() / 3;
+    if (1..=400).contains(&tris) {
+        let np = m.positions.len();
+        let attr = [m.normals.len() == np, m.grid_coords.len() == np, m.complex.len() == np];
+        subdivide(m, ((20_000.0 / tris as f64).sqrt() as usize).clamp(1, k), attr);
+    }
 }
 
 /// メッシュを、作る範囲の箱 `dom` の中だけにする（座標系を使うとき。範囲からはみ出して作った所を落とす）。

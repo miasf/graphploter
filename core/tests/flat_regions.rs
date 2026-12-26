@@ -2,7 +2,7 @@
 //! 前は格子で作っていて、4 次元の立方体の断面に 25 万個の三角形を使っていた
 
 use graph_core::equation::rot_dims;
-use graph_core::{definitions, mesh, plot};
+use graph_core::{coord_system, definitions, mesh, plot, MeshResult};
 
 /// 4 次元の xw の組の番号
 const XW: usize = 2;
@@ -116,4 +116,75 @@ fn curved_regions_still_use_the_grid() {
     assert!(draw("x^2+y^2<=1,abs(z)<=1", 3, 0.0, 0.0).triangles > 1000);
     // 和集合は、かたまりが 2 つ以上なので今までの道
     assert!(draw("abs(x)<=1,abs(y)<=1,z(z-1)<=0", 3, 0.0, 0.0).triangles > 12);
+}
+
+// ---- 頂点を写す・頂点ごとに値を求める所（角だけの網のままだと、曲がった像がつぶれ、色が面の途中で合わない） ----
+
+/// 3 次元の行を、定義 `defs`・座標系 `map`・旗 `flags` で描く
+fn with(defs: &str, src: &str, map: &str, dom: [f64; 6], flags: u32) -> MeshResult {
+    mesh::set_fixed_timing(true);
+    definitions(defs);
+    coord_system(map, "");
+    let r = plot(
+        src, &dom, 100, 60, "t", &[-1.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags,
+    );
+    coord_system("", "");
+    definitions("");
+    r.unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// 三角形で囲んだ体積と、三角形に使う頂点の範囲
+fn measure(pos: &[f32], idx: &[u32]) -> (f64, [f64; 3], [f64; 3]) {
+    let at = |i: u32| -> [f64; 3] { std::array::from_fn(|k| f64::from(pos[3 * i as usize + k])) };
+    let (mut volume, mut lo, mut hi) = (0.0, [f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for f in idx.chunks_exact(3) {
+        let (a, b, c) = (at(f[0]), at(f[1]), at(f[2]));
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+        for p in [a, b, c] {
+            (0..3).for_each(|k| (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k])));
+        }
+    }
+    (volume, lo, hi)
+}
+
+const VIEW: [f64; 6] = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
+const CUBE: &str = "abs(x)<=1,abs(y)<=1,abs(z)<=1";
+
+#[test]
+fn bent_images_of_a_cube_are_not_made_from_its_corners() {
+    // (x + z², y, z) は体積を変えない。角（z = ±1）だけを写すと、ただ 1 だけ平行に動いた立方体になる
+    let say = |what: &str, m: &MeshResult| {
+        let (v, lo, hi) = measure(&m.positions(), &m.indices());
+        println!("{what}: {} 三角形 {} 体積 {v} {lo:?} {hi:?}", m.kind(), m.indices().len() / 3);
+        assert!((v.abs() - 8.0).abs() < 0.05 && (lo[0] + 1.0).abs() < 2e-3 && (hi[0] - 2.0).abs() < 2e-3, "{what}: 体積 {v}, {lo:?}, {hi:?}");
+    };
+    say("像集合", &with("", &format!("⦃(x+z^2,y,z)∣{CUBE}⦄"), "", VIEW, 0));
+    let defs = format!("f(x,y,z)=(x+z^2,y,z)\nA=⦃(x,y,z)∣{CUBE}⦄");
+    say("f(A)", &with(&defs, "f(A)", "", VIEW, 0));
+    // 逆像 {(x, y, z) | (x − z², y, z) ∈ A} も同じ図形
+    say("逆像", &with(&defs.replace("x+z^2", "x-z^2"), "f^(-1)(A)", "", VIEW, 0));
+}
+
+#[test]
+fn values_are_coloured_all_over_the_faces() {
+    // 立方体の面の上の x² + y² + z² は、面の中心の 1 から角の 3 まで。角だけなら 3 だけになる
+    for region in [CUBE, "x+y<=1,x+y>=-1,x-y<=1,x-y>=-1,abs(z)<=1"] {
+        let m = with("", &format!("⦃(x,y,z,x^2+y^2+z^2)∣{region}⦄"), "", VIEW, 512);
+        let values: Vec<f32> = m.complex_values().chunks_exact(3).map(|c| c[0]).collect();
+        let (lo, hi) = values.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+        let want = if region == CUBE { (1.0, 3.0) } else { (0.5, 2.0) };
+        println!("{region}: 値 {lo}〜{hi}、{} 点、範囲 {:?}", values.len(), m.value_range());
+        assert!(values.len() > 1000 && (lo - want.0).abs() < 0.01 && (hi - want.1).abs() < 0.01, "{region}: {lo}〜{hi}（{} 点）", values.len());
+    }
+}
+
+#[test]
+fn boxes_in_curved_coordinates_are_round() {
+    // 円柱座標の箱 0 ≤ r ≤ 2, 0 ≤ θ ≤ π/2, 0 ≤ z ≤ 1 は四分円の柱（体積 π）
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let mut m = with("", "x<=2,y<=pi/2,z<=1", "(x cos(y), x sin(y), z)", [0.0, 3.0, 0.0, 6.0, 0.0, 3.0], 0);
+    let (v, _, hi) = measure(&m.take_target(), &m.indices());
+    println!("四分円の柱: {v} {hi:?}");
+    // 範囲の端（r = 0・θ = 0・z = 0）の面も図形の面なので、囲んだ体積になる
+    assert!((v.abs() - 2.0 * quarter).abs() < 0.02 && (hi[0] - 2.0).abs() < 1e-3 && (hi[1] - 2.0).abs() < 1e-3, "体積 {v}, {hi:?}");
 }

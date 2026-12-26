@@ -1285,6 +1285,10 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         if flat && !source.curve && !inner.indices.is_empty() {
             weld_planar_vertices(&mut inner);
         }
+        // 立体の像: 平らな面だけの立体（箱・単体）は頂点が角にしか無いので、面を分けてから写す・色の値を求める
+        if !flat && !source.curve {
+            crate::coords::split_flat_faces(&mut inner, 48);
+        }
         let mut values = evaluate_map(&set, &inner.positions);
         let can_split = if source.curve { image.inputs == 1 } else { flat };
         if ctx.refine && image.arity > 1 && can_split {
