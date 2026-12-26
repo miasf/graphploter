@@ -187,6 +187,15 @@ impl Expander<'_> {
         let (sym, op) = if sum { ("Σ", "sum") } else { ("Π", "prod") };
         if let Some(turned) = from_minus_infinity(op, var, &[lo.clone(), hi.clone()], body) {
             let Expr::Bin(join, right, left) = &turned else { return self.scalar(&turned).map(Some) };
+            // 文字の入った、全部の整数の上の有理式の和は、打ち切らずに留数の閉じた形で（$\sum\frac1{(x-k)^2}=\frac{\pi^2}{\sin^2\pi x}$）
+            if sum && !self.free_names(body, var).is_empty() {
+                if let Some((e, _)) = crate::discrete::whole_sums::closed(var, body, self.params).filter(|c| !c.1.symmetric) {
+                    let mut names = Vec::new();
+                    body.collect_vars(&mut names);
+                    names.iter().filter(|n| self.params.contains_key(*n)).for_each(|n| super::note_param(n));
+                    return self.scalar(&e).map(Some);
+                }
+            }
             if !matches!((&**right, &**left), (Expr::Binder { op: a, .. }, Expr::Binder { op: b, .. }) if a == op && b == op) {
                 return self.scalar(&turned).map(Some);
             }

@@ -109,6 +109,13 @@ fn parted(e: &Expr, m: &str, n: &str) -> Option<(Expr, Expr)> {
     }
 }
 
+/// 定義の仮引数の名前（`#0`）が残っているか
+fn uses_argument(e: &Expr) -> bool {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    names.iter().any(|n| super::is_argument(n))
+}
+
 impl Expander<'_> {
     /// `f` の間、∞ までの和を打ち切らない
     pub(crate) fn with_whole_tails<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
@@ -229,6 +236,11 @@ impl Expander<'_> {
         self.stack.truncate(depth);
         match found {
             Err(e) if e.starts_with('Σ') => Err(e),
+            // 級数の微分 d/dx Σ は、引数を先に入れると変数が残る。値の無い所（極・収束しない所）と言う
+            Ok(Some(Val::S(v))) if uses_argument(&v) => {
+                let at = args.iter().filter_map(|a| self.numeric_value(a)).map(crate::discrete::complex_text).collect::<Vec<_>>().join(", ");
+                Err(format!("{}({at}) の値がありません（級数の項に値の決まらない番号があるか、級数が収束しません）", super::pretty_name(name)))
+            }
             Ok(Some(v)) if !matches!(call, Expr::Apply { primes, .. } if *primes > 0) => Ok(Some(v)),
             _ => Ok(None),
         }
@@ -256,12 +268,36 @@ impl Expander<'_> {
                 return Some(first.and_then(|p| Ok(Expr::Bin(BinOp::Mul, Box::new(p), Box::new(second?)))));
             }
         }
+        // 中が等比級数の $\sum_{n\ge2}\sum_{k\ge2}\frac1{n^k}$ は、項の大きさが遅くしか減らないので、閉じた形の値で
+        if let Some(v) = self.closed_nested(m, a, body) {
+            return Some(v);
+        }
         use crate::parser::{Chain, Formula, SetE};
         let letter = |v: &str| Expr::Var(v.into());
         let from = |lo: Expr, v: &str| Formula::Chain(Chain { exprs: vec![lo, letter(v)], rels: vec![Rel::Le], pos: vec![0; 2] });
         let integer = |v: &str| Formula::In(letter(v), SetE::Numbers('ℤ'));
         let cond = Formula::And(vec![integer(m), integer(n), from(Expr::Num(a as f64), m), from(lo.clone(), n)]);
         self.lattice_sum(&[m.to_string(), n.clone()], &cond, &whole).filter(|r| !matches!(r, Err(e) if !e.starts_with('Σ')))
+    }
+
+    /// 厳密の道（[`crate::exact::double_sum`]）で決まる 2 重の級数の値か、発散
+    fn closed_nested(&mut self, m: &str, a: i64, body: &Expr) -> Option<Result<Expr, String>> {
+        let whole = Expr::Binder { op: "sum".into(), var: m.into(), args: vec![Expr::Num(a as f64), Expr::Num(f64::INFINITY)], body: Box::new(body.clone()) };
+        let found = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
+            crate::exact::convert::Converter::new(self.defs, self.params).double_series(&whole)
+        })
+        .0?;
+        match found {
+            Ok(t) => {
+                let (re, im) = crate::exact::ball::value(&t, 64).ok()?.to_f64();
+                let mut names = Vec::new();
+                body.collect_vars(&mut names);
+                names.iter().filter(|n| self.params.contains_key(*n)).for_each(|n| note_param(n));
+                (im == 0.0).then_some(Ok(Expr::Num(re)))
+            }
+            Err(crate::exact::Stop::NotExist(why)) => Some(Err(format!("Σ が発散します（{why}）"))),
+            Err(_) => None,
+        }
     }
 
     /// 整数の組 (m, n) を動く、上の端の無い和。条件が両方の番号を無限に動かすときだけ

@@ -3455,6 +3455,14 @@ impl Parser<'_> {
                 let seed = self.power()?;
                 arg = Expr::Bin(BinOp::Mul, Box::new(arg), Box::new(seed));
             }
+            // sin πa は sin(πa)（π だけを引数にすると、いつも定数 sin π = 0 になる。数で始まる sin 2πa と同じ読み）
+            if matches!(arg, Expr::Const(Constant::Pi)) {
+                let letter = matches!(self.peek(), Tok::Var(v) if is_coefficient_letter(v) && !self.rels.contains(v) && !self.names.contains(v));
+                if letter {
+                    let v = self.power()?;
+                    arg = Expr::Bin(BinOp::Mul, Box::new(arg), Box::new(v));
+                }
+            }
             if matches!(arg, Expr::Num(_)) {
                 while matches!(self.peek(), Tok::Const(_)) {
                     let c = self.power()?;

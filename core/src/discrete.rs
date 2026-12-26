@@ -35,6 +35,7 @@ pub(crate) mod delta;
 pub(crate) mod fractional;
 mod kinks;
 pub(crate) mod letters;
+pub(crate) mod whole_sums;
 pub(crate) mod quantum;
 pub(crate) mod scale;
 

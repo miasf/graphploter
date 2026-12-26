@@ -46,6 +46,11 @@ fn letter_coefficients_belong_to_the_argument() {
         // 定数の係数（同じ所で切れていた: sin(π)·x）
         ("sin pi x", "sin(pi*x)"),
         ("sin n pi x", "sin(n*pi*x)"),
+        // 座標で終わらなくても、π の後ろの文字は引数（sin 2πa と同じ）
+        ("sin pi a", "sin(pi*a)"),
+        ("sin ^(2) pi a", "(sin(pi*a))^(2)"),
+        ("cos pi {alpha}+1", "cos(pi*{alpha})+1"),
+        ("sin pi ab", "sin(pi*a)*b"),
         ("cos ix", "cos(i*x)"),
         // 前後の因子
         ("a sin bx", "a*sin(b*x)"),
