@@ -248,15 +248,18 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
         return Err(format!("同値類 [a]_{rel} の a の成分の数（{}）が、関係 {rel} の点の成分の数（{}）と違います", a.len(), r.left.vars.len()));
     }
     let (broken, kernel) = judged(&r, params, view);
-    let itself = || {
-        let p = match crate::expand::expand(&own, params) {
-            Ok(Expr::Tuple(v)) => v,
-            Ok(e) => vec![e],
-            Err(_) => return false,
-        };
-        settled(&related(&r, &p, &p), params) == Some(true)
+    // a が自分自身と関係を持つか。台の点なのに持たなければ、反射律の反例は a そのもの。関係全体の判定は時間で打ち切るので、それを待たずに言える
+    let (itself, alone) = match crate::expand::expand(&own, params) {
+        Ok(e) => {
+            let p = if let Expr::Tuple(v) = e { v } else { vec![e] };
+            let known = |f: Formula| settled(&f, params);
+            let itself = known(related(&r, &p, &p));
+            let within = |set: Option<&SetE>| inside(&p, set).is_none_or(|f| known(f) == Some(true));
+            (itself == Some(true), itself == Some(false) && within(r.left.set.as_ref()) && within(r.right.set.as_ref()))
+        }
+        Err(_) => (false, false),
     };
-    let not_equivalence = broken.other || broken.reflexive && !itself();
+    let not_equivalence = broken.other || alone || broken.reflexive && !itself;
     let ok = |p: (f64, f64)| p.0.is_finite() && p.1.is_finite() && p.1 > p.0;
     let range = if ok((view[0], view[1])) { (view[0], view[1]) } else { (-5.0, 5.0) };
     let draw = if ok(draw) { (draw.0.min(range.0), draw.1.max(range.1)) } else { range };
@@ -410,5 +413,25 @@ mod tests {
         assert_eq!(fmt(0.3), "0.3");
         assert_eq!(fmt(-1.5), "−1.5");
         assert_eq!(fmt(2.0), "2");
+    }
+
+    /// 関係全体の判定が時間切れで反例を 1 つも見つけなくても、自分自身と関係の無い点 a の [a] を類と言わない
+    #[test]
+    fn a_point_unrelated_to_itself_has_no_class() {
+        let params = Params::new();
+        let space = crate::equation::Space::standard();
+        for (cond, bad) in [("ad=bc, b≠0, d≠0", true), ("a+d=b+c", false)] {
+            let kind = || {
+                let mut rows = ["[(1,0)]".to_string()];
+                let _defs = crate::generic::install(&format!("(a,b)≈(c,d)⇔{cond}"), &mut rows, &params).unwrap();
+                crate::views::look(&rows[0], &params, &space, [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").unwrap().kind
+            };
+            assert_eq!(kind().contains("類ではありません"), bad, "{cond}: {}", kind());
+            JUDGED.with(|j| {
+                assert!(!j.borrow().is_empty());
+                j.borrow_mut().iter_mut().for_each(|e| e.1 = Broken { reflexive: false, other: false });
+            });
+            assert_eq!(kind().contains("類ではありません"), bad, "時間切れ {cond}: {}", kind());
+        }
     }
 }
