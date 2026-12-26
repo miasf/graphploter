@@ -26,7 +26,7 @@
 2D	42ada5552cd68ab5	y = 1/x
 2D	f5ae36436cc5bdeb	x^2 + y^2 = 1
 2D	adc3dd5c94832901	x^2+y^2<=1
-2D	87eedeab32b8597d	y=±sqrt(1-x^2)
+2D	d1a4667bfd8f51f7	y=±sqrt(1-x^2)
 2D	eb8693dca4ef91e8	x = cos(2y)
 2D	acdbb5e6c1be544c	y'=y, y(0)=[0.5,1,2]
 2D	58bce44efb364be4	x'=y, y'=-sin(x)-0.5y
@@ -34,7 +34,7 @@
 2D	a0787dc46084f3e9	@envelope((x-a)^2 + y^2 = 1, a)
 2D	7d2d1fab5d51972a	@conformal(z^2)
 2D	e540740861090850	@epicycles(e^(i t) + 0.2e^(5i t), 3, 1)
-2D	d131c26267648677	y = @fourier(x, 3, 2)
+2D	fcf6545b3a746a88	y = @fourier(x, 3, 2)
 2D	637d6f10f4174535	⦃(1/n,0)∣n∈ℕ⦄
 2D	32aa241eb1fbe21a	@cl(⦃(x,sin(1/x))∣0<x<=1⦄)
 2D	0bea979f2405f167	@lim(x,0) abs(x)/x
