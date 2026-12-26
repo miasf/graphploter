@@ -16,6 +16,7 @@ struct Page {
 
 struct Seen {
     kind: String,
+    used: String,
     triangles: usize,
     positions: Vec<f32>,
 }
@@ -75,7 +76,7 @@ impl Page {
         )
         .unwrap_or_else(|_| panic!("{src} が描けない"));
         let positions = r.positions();
-        Seen { kind: r.kind(), triangles: r.indices().len() / 3, positions }
+        Seen { kind: r.kind(), used: r.used_params(), triangles: r.indices().len() / 3, positions }
     }
 }
 
@@ -235,6 +236,8 @@ fn sections_without_a_boundary_say_whether_everything_is_inside() {
         let s = page(4, &[row]).at(3, w).draw();
         assert!(s.kind.contains(say), "{row}, w = {w}: {}", s.kind);
         assert_eq!(s.triangles, 0, "{row}");
+        // 断面を動かしたら計算し直すように、w を使ったと答える
+        assert!(s.used.split(',').any(|n| n == "w"), "{row}: {}", s.used);
     }
     // 境の面があれば、今までどおり描く。空の断面は空
     assert!(page(4, &["x^(2)+y^(2)+z^(2)+w^(2)>1"]).at(3, 0.0).draw().triangles > 100);

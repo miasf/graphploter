@@ -6752,10 +6752,13 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         }
     }
     // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
+    let mut vars = Vec::new();
+    rels.iter().for_each(|(l, _, r)| [l, r].iter().for_each(|e| e.collect_vars(&mut vars)));
     let rels = hidden_only_relations(rels, params, space, shape.is_none())?;
     // どれも断面の値だけで決まった（4D の $w^2<1$）: この断面は、全部か空
     if shape.is_none() && rels.iter().all(|(l, _, r)| matches!((l, r), (Expr::Num(_), Expr::Num(_)))) {
         let empty = rels.iter().any(|r| matches!(r.0, Expr::Num(v) if v > 0.0));
+        note_hidden(&vars, params);
         crate::expand::set_kind(format!("不等式の領域（{}）", if empty { "この断面は空です" } else { crate::section_point::WHOLE }));
         return Ok(Plot::Multi(Vec::new()));
     }
@@ -6783,6 +6786,12 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         return Ok(Plot::Multi(plots));
     }
     system_of(rels, params, space)
+}
+
+/// 図形を作らずに断面の値だけで答えた式の、使った座標とスライダー（断面を動かしたら、画面が計算し直すように）
+fn note_hidden(vars: &[String], params: &Params) {
+    let used: Vec<String> = vars.iter().filter(|v| coord_index(v).is_some() || params.contains_key(*v)).cloned().collect();
+    crate::expand::note_params(&used);
 }
 
 /// 連立の関係のうち、表示中の座標を使わず表示していない座標（4D の $w$）を使うものを、断面の値で決めた定数の関係に置き換える（文書 23 の ST3）。
@@ -7411,6 +7420,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             };
             let (a, b) = (value(&l)?, value(&r)?);
             let holds = (a - b).norm() <= 1e-12 * (1.0 + a.norm() + b.norm());
+            note_hidden(&vars, params);
             crate::expand::set_kind(format!("陰関数（{}）", if holds { crate::section_point::WHOLE } else { "この断面は空です" }));
             return Ok(Plot::Multi(Vec::new()));
         }
@@ -9029,8 +9039,11 @@ mod tests {
         assert_eq!(compile_with("w = x y", &ps, &sp).unwrap().kind_label(), "w = f(x, y)");
         // = が無い式は「縦の軸の座標 = 式」
         assert_eq!(compile_with("x + z", &ps, &sp).unwrap().kind_label(), "w = f(x, y)");
-        // 表示していない座標 w = 1 だけの式は描けない
-        assert!(compile_with("w = 1", &ps, &space4([0, 1, 2], 0.0)).is_err());
+        // 表示していない座標だけの式 w = 1 は、断面の値で全部か空か（描くものは無い）
+        for (w, say) in [(0.0, "この断面は空です"), (1.0, "全部の点が入ります")] {
+            assert!(matches!(compile_with("w = 1", &ps, &space4([0, 1, 2], w)), Ok(Plot::Multi(v)) if v.is_empty()));
+            assert!(crate::expand::kind_label().unwrap().contains(say), "w = {w}");
+        }
         // 4次元の媒介変数表示
         let sp = space4([0, 1, 2], 0.0);
         assert_eq!(
