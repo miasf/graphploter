@@ -995,6 +995,11 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
         (2, false) => Some(format!("{} = {name}({}, {})", shown[2], shown[0], shown[1])),
         _ => None,
     };
+    // 組み込みの記号と同じ字の名前 {pi}・{Gamma} は、字のまま見せる
+    let drawn = match crate::own_letters::face(&name) {
+        Some(face) => drawn.map(|d| d.replace(&format!("{name}("), &format!("{face}(")).replace(&format!("{seen}("), &format!("{face}("))),
+        None => drawn,
+    };
     crate::expand::mark_def_line(&name, drawn);
     let call = |args: Vec<&str>| Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(|a| Expr::Var(a.into())).collect() };
     let one = |e: Expr| crate::parser::Chain { exprs: vec![e], rels: vec![], pos: vec![0] };

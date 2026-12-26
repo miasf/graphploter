@@ -2763,6 +2763,8 @@ class Converter {
         this.out = `${this.out.slice(0, -1)} @submat(${part[1]},${place}) `
         return
       }
+      // 射影 \pi_1・\pi_X は、円周率でなく名前（前は誤り）
+      this.out = this.out.replace(/(^| )pi $/, ' {pi} ')
       // 添字の付いた名前 \omega_0・\varphi_1・k_B・\omega_\varepsilon（文書 21 の RD3）
       if (this.subscriptName()) return
       // 添字: w_{2} → w_2、t_1 → t_1（文字の後ろに数字だけを付けられる）

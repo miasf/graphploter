@@ -2747,6 +2747,7 @@ pub fn def_line_label() -> Option<String> {
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
             // zeta の定義 → ζ の定義（数字の付かないギリシャ文字だけ）
             let name = if name.contains('_') || name.ends_with(|c: char| c.is_ascii_digit()) { name } else { crate::views::choice::greek(&name) };
+            let name = crate::own_letters::face(&name).unwrap_or(name);
             // 筆記体の cal_C は C、C_infty は C_∞
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
             let name = if written { pretty_name(&name) } else { name };

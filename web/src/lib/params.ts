@@ -1,5 +1,6 @@
 // パラメータ（スライダー）・次元まわりの小さな関数
 
+import { ownLetterName } from './manyDefinitions.ts'
 import type { Space } from './types'
 import { nameLatex, nameText } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -166,6 +167,9 @@ export function systemNames(source: string): string[] {
 export function functionDefinitionName(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
   if (m) return (m[1] ?? m[2]) + m[3]
+  // 組み込みの記号と同じ字の π(x,y)=x・Γ(t)=(…)
+  const own = ownLetterName(source)
+  if (own) return own
   // 実部と虚部・極形式で決めた複素関数 f(x+iy)=…・f(re^{iθ})=…（core/src/textbook/complex_heads.rs と同じ形。右辺に引数の文字があるときだけ）
   const c = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*(?:(x\s*\+\s*(?:i\s*y|y\s*i))|r\s*e\^\(\s*i\s*theta\s*\))\s*\)\s*=([^=@⇔<>≠]*)$/.exec(source)
   if (!c || /^[xyzteid]$/.test(c[1] ?? '')) return null
