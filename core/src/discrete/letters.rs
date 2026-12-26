@@ -57,7 +57,7 @@ pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
 
 pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
-    if let Some(shaped) = super::congruence::row(row) {
+    if let Some(shaped) = super::congruence::row(row).or_else(|| super::whole_sums::row(row)) {
         return Ok(shaped);
     }
     if let Some(scene) = super::scale::scene(row) {
@@ -320,9 +320,13 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let mut unseen = "";
     if calculus && kind.is_empty() && !undecided {
         for pair in chain.exprs.windows(2) {
-            let (found, all) = super::stray::find([&pair[0], &pair[1]], &free, &whole, row.params);
+            let (found, all, timely) = super::stray::find([&pair[0], &pair[1]], &free, &whole, row.params);
             if let Some(s) = found {
                 kind = format!("いつでも成り立つ式ではありません（偽）。例外: {}（{}）。例外でない値では、文字のまま計算した両辺の式が同じ", s.when(), s.values());
+                break;
+            }
+            if !timely {
+                kind = "ほとんどの番号では成り立つ（文字のまま計算した両辺の式が同じ）。とびとびの番号の例外を時間の中に調べ終わらなかったので、どの番号でも成り立つかは決められません".into();
                 break;
             }
             if !all {

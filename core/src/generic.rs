@@ -21,9 +21,13 @@ pub(crate) mod body;
 mod columns;
 pub(crate) mod dependent;
 mod edges;
+mod fields;
 mod forms;
 mod kinds;
+pub(crate) mod laws;
 pub(crate) mod letters;
+mod maps;
+pub(crate) mod projective;
 mod points;
 mod related;
 mod statements;
@@ -327,6 +331,12 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(read) = crate::exterior::named_spaces(src, rows)? {
         return Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read)));
     }
+    // 斉次座標の点 p=[1:3i:2]
+    if let (Some(read), points) = projective::open(src, rows, params)? {
+        let out = ordinary(&read, rows, params)?.unwrap_or(read);
+        MEMORY.with(|m| m.borrow_mut().row.extend(points));
+        return Ok(Some(out));
+    }
     // 転置で書いた縦のベクトル u = (1, i)^T/√2
     let upright: Vec<Option<String>> = src.lines().map(columns::upright).collect();
     for r in rows.iter_mut() {
@@ -338,8 +348,19 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
         let read = src.lines().zip(upright).map(|(old, new)| new.unwrap_or(old.into())).collect::<Vec<String>>().join("\n");
         return Ok(Some(ordinary(&read, rows, params)?.unwrap_or(read)));
     }
+    // 座標の式に付けた名前（f=x^2+y^2 の Δf）
+    let (named, mut used) = fields::open(src, rows, params);
+    let src = named.as_deref().unwrap_or(src);
+    // 値が有限個の乱数の平均・写像の Df・行列の周回積分
+    used.extend(laws::open(src, rows, params));
+    let (mapped, more) = maps::open(src, rows, params);
+    used.extend(more);
+    let named = mapped.or(named.clone());
+    let src = named.as_deref().unwrap_or(src);
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
-    let (lettered, mut used) = letters::open(src, rows, params);
+    let (lettered, more) = letters::open(src, rows, params);
+    used.extend(more);
+    let lettered = lettered.or(named.clone());
     // 部分集合の大きさを返す定義 d(A,B)=|A△B| を、部分集合を動く文の中へ（文書 32 の BA12）
     used.extend(crate::value_logic::heads::counting(src, rows));
     // 付値 v_p(x)（文書 42 の ST9）。v_3(xy)=v_3(x)+v_3(y) を、性質で決める写像と読まないうちに
@@ -667,7 +688,7 @@ impl<'a> World<'a> {
             if params.contains_key(&name) || templates.contains_key(&name) {
                 continue;
             }
-            let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            let Some(body) = Scan::new(&scan.from(from)).map(|b| b.with_letters(&ps)) else { continue };
             // 座標・媒介変数と同じ字の w(u,v)=u_1v_2-u_2v_1 も、点の成分を使う行なら（数の関数 w(x)=x² は今までの道）
             if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some())) {
                 continue;

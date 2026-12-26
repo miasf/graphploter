@@ -27,6 +27,7 @@ pub mod consts;
 pub mod convert;
 pub mod definite;
 pub mod diff;
+pub(crate) mod double_sum;
 pub mod eigen;
 pub mod expression;
 pub mod figures;
@@ -70,6 +71,7 @@ pub mod solve;
 pub mod spans;
 pub mod taylor;
 pub mod term;
+pub(crate) mod two_sided;
 pub mod values;
 pub mod vanish;
 pub mod zero_test;
@@ -306,6 +308,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     }
     if matches!(rep.outcome, Outcome::NotExist(_)) && crate::limits_state::row::compares(source, params) {
         return Report { outcome: Outcome::NotFound("等式・不等式の真偽は、種類の文に出します".into()), ..rep };
+    }
+    if let Some(told) = crate::limits_state::row::complex_end(source, params) {
+        return Report { outcome: Outcome::NotExist(told), ..rep };
     }
     match crate::limits_state::row::exact(source, params) {
         Some(Err(why)) => {

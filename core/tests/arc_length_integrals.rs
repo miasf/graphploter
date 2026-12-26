@@ -124,6 +124,16 @@ fn limits_that_leave_the_real_line() {
         assert!(kind(&[], yes).starts_with("成り立つ（真）"), "{yes}: {}", kind(&[], yes));
         assert!(kind(&[], no).starts_with("成り立たない（偽）"), "{no}: {}", kind(&[], no));
     }
+    // 右下の厳密値の欄も、同じ答え
+    let told = |row: &str| match graph_core::exact::evaluate(row, &Default::default()).outcome {
+        graph_core::exact::Outcome::NotExist(s) => s,
+        o => format!("{o:?}"),
+    };
+    for row in ["@lim(t,∞) (t+i)", "@lim(t,∞) (-t+i)", "@lim(n,∞) (n-2i)"] {
+        assert!(told(row).contains("複素数の ∞") && !told(row).contains("+∞ に"), "{row}: {}", told(row));
+    }
+    assert!(told("@lim(t,∞) (t+1)").contains("+∞ に発散"), "{}", told("@lim(t,∞) (t+1)"));
+    assert!(told("@lim(t,∞) (1-t)").contains("−∞ に発散"), "{}", told("@lim(t,∞) (1-t)"));
     // 有限の値に近づくもの・振動するものは、∞ と言わない
     for row in ["@lim(t,∞) ((1+it)/(t))", "@lim(t,∞) e^(it)", "@lim(n,∞) (((1+i)/(2)))^(n)"] {
         assert!(!kind(&[], row).contains('∞'), "{row}: {}", kind(&[], row));

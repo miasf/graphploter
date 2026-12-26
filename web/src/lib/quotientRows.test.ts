@@ -1,6 +1,6 @@
 // ほかの行の読み方を決める行（はり合わせ・商・商の上の写像）の見分け（文書 42 の ST7）と、違う類 [a]≠[b] の変換
 import { latexToSetText, latexToText } from './latex.ts'
-import { isCompanionRow, isRangeRow, readsCompanions, readsRanges, pathOfRange } from './views/quotientRows.ts'
+import { argumentOfRange, isCompanionRow, isRangeRow, readsCompanions, readsRanges, pathOfRange } from './views/quotientRows.ts'
 
 const R = String.raw
 let failures = 0
@@ -71,6 +71,8 @@ for (const [rows, want] of [
   [['C(t)=t', '@intset(D; {d_z})(1)', null], null],
 ] as const)
   check(`範囲の経路 ${rows.join(' ; ')}`, pathOfRange('0<=t<=1', [...rows]), want)
+check('引数の範囲', argumentOfRange('0<=t<=1', ['C(t)=(1+i)t']), 'C')
+check('ほかの文字の範囲', argumentOfRange('0<=t<=1', ['C(s)=(1+i)s', 'y=x']), null)
 check('範囲でない行', pathOfRange('x=1', ['C(t)=t', '@intset(C; {d_z})(1)']), null)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

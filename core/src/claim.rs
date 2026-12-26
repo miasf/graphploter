@@ -611,6 +611,16 @@ pub(crate) fn when_text(used: &[String], params: &Params) -> String {
     }
 }
 
+/// 近い 2 つの値 `a`・`b` の、違いの見える桁までの文。丸めた値を = で書いたとみられる近さなら ≈ の案内も
+pub(crate) fn close_pair(a: f64, b: f64) -> Option<String> {
+    let far = (a - b).abs() / (1.0 + a.abs().max(b.abs()));
+    if a == b || far.is_nan() || far > 1e-3 {
+        return None;
+    }
+    let (ta, tb) = pair_text(C::new(a, 0.0), C::new(b, 0.0));
+    Some(format!("左 {ta}、右 {tb}{}", if far <= 1e-9 { "。丸めた値なら ≈ で" } else { "" }))
+}
+
 /// 左右の値の文。有効数字 4 桁で切り（「0.3678…」）、左右が同じ文になれば桁を増やす
 fn pair_text(a: C, b: C) -> (String, String) {
     for sig in 4..=17 {

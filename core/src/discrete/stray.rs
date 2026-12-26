@@ -91,10 +91,10 @@ fn multiples(e: &Expr, whole: &[String], out: &mut Vec<f64>) {
     });
 }
 
-/// 調べた結果: 例外（無ければ None）と、候補を全部調べたか
-pub(super) fn find(sides: [&Expr; 2], free: &[String], whole: &[String], params: &Params) -> (Option<Stray>, bool) {
+/// 調べた結果: 例外（無ければ None）・候補を全部調べたか・時間が足りずに飛ばした番号が無いか
+pub(super) fn find(sides: [&Expr; 2], free: &[String], whole: &[String], params: &Params) -> (Option<Stray>, bool, bool) {
     if whole.is_empty() {
-        return (None, true);
+        return (None, true, true);
     }
     let sum = sides.iter().map(|e| reach(e, whole)).sum::<f64>() + 1.0;
     let mut sizes = Vec::new();
@@ -133,9 +133,11 @@ pub(super) fn find(sides: [&Expr; 2], free: &[String], whole: &[String], params:
         }
     }
     let started = crate::timing::now_ms();
+    let mut timely = true;
     for at in tries {
-        if crate::timing::now_ms() - started > 1500.0 {
-            all = false;
+        let now = crate::timing::now_ms();
+        if now - started > 1500.0 {
+            (all, timely) = (false, false);
             break;
         }
         let mut p = params.clone();
@@ -143,11 +145,17 @@ pub(super) fn find(sides: [&Expr; 2], free: &[String], whole: &[String], params:
             let v = whole.iter().position(|w| w == n).map_or(0.7 + 0.6 * k as f64, |i| at[i] as f64);
             p.insert(n.clone(), num_complex::Complex64::new(v, 0.0));
         }
-        let (Some(l), Some(r)) = (value(sides[0], &p), value(sides[1], &p)) else { continue };
+        let (Some(l), Some(r)) = (value(sides[0], &p), value(sides[1], &p)) else {
+            // 値の無い番号でなく、時間のかかる積分を途中でやめた番号
+            if crate::timing::now_ms() - now > 200.0 {
+                (all, timely) = (false, false);
+            }
+            continue;
+        };
         if differ(l, r) {
             let at = whole.iter().zip(&at).map(|(n, v)| (n.clone(), *v as f64)).collect();
-            return (Some(Stray { at, left: l.0, right: r.0 }), all);
+            return (Some(Stray { at, left: l.0, right: r.0 }), all, timely);
         }
     }
-    (None, all)
+    (None, all, timely)
 }

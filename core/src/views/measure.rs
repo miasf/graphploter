@@ -335,7 +335,14 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 return match measure_of(x, &Measure::of(Kind::Count, 0), &set) {
                     Ok(m) if m.value.is_infinite() => Ok(count(m.value, "要素が無限個あるので、個数は ∞")),
                     Ok(m) => Ok(m.noted("有限集合なので、個数")),
-                    Err(_) => Err(UNCOUNTED.into()),
+                    // 整数の番号を動かして、有限個と示せる集合（斜めの格子 $\{a+b\omega\mid\lvert a+b\omega\rvert\le2\}$）
+                    Err(_) => match &sets::resolved(&set, x.params) {
+                        SetE::Builder { point, cond } => match crate::set_image::finite_elements(point, cond, x.params) {
+                            Some(all) => Ok(count(all.len() as f64, "有限集合なので、個数")),
+                            None => Err(UNCOUNTED.into()),
+                        },
+                        _ => Err(UNCOUNTED.into()),
+                    },
                 };
             }
             // 定義の引数の入った端（|[0,a]∪[3,4]| の a）は、引数の値を入れてから

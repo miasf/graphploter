@@ -14,7 +14,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, planeValues, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -39,10 +39,11 @@
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
-  import { definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
+  import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
@@ -69,7 +70,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { MAX_HOLDS, staleError } from './lib/staleReply'
+  import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
   import { computedDefinition } from './lib/exactRows'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
@@ -115,14 +116,15 @@
   import { asEquality, headName, isPlainNumberRow, leftName, restatedDefinition } from './lib/repeatedValue'
   import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
-  import { cliffordNames, cliffordRules } from './lib/cliffordRows'
+  import { cliffordNames, cliffordRules, UNITS_RULE } from './lib/cliffordRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
-  import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
+  import { lawNames } from './lib/lawRows'
+  import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
-  import { Viewer, type PickResult } from './lib/Viewer'
+  import { Viewer, type ComplexMarks, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
   import { anyLog, LINEAR, logDomain, positiveRange, sameLog, savedLog, toLog, type LogAxes } from './lib/logAxes'
@@ -151,6 +153,9 @@
   import { newMore } from './lib/complexMore'
   import MultiCard from './lib/MultiCard.svelte'
   import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
+  import BranchCard from './lib/BranchCard.svelte'
+  import PreimageCard from './lib/PreimageCard.svelte'
+  import { apart, branchLines, Follower, moveProbe, preimageText, readoutTail, restartTrail, trailPoints, type Followed, type Preimage } from './lib/complexBranch'
   import ShadowCard from './lib/ShadowCard.svelte'
   import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
@@ -3336,7 +3341,8 @@
   function currentParams(): Record<string, ParamValue> {
     const out: Record<string, ParamValue> = {}
     for (const it of items) {
-      if (it.param && !it.error && !(it.param.name in out)) {
+      // 上の行が決めた名前の 2 行目は、等式として読む行（計算し直す前の値を、上の行の値の代わりに渡さない）
+      if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id)) {
         out[it.param.name] = { re: it.param.re, im: it.param.im, complex: it.slider.complex }
       }
     }
@@ -3434,7 +3440,8 @@
     const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
     const tables = setTableNames(texts, taken)
     const operations = operationAxiomNames(texts, taken)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    const laws = lawNames(texts)
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
@@ -3497,7 +3504,7 @@
   })
 
   /** クリフォード代数の決まりの行（文書 40 の EA6）。変わったら、並べて書いた積 uv の読みが変わるので、行を全部計算し直す */
-  const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view))))
+  const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view)), new Set(items.flatMap((it) => (it.param ? [it.param.name] : [])))))
   let hadClifford: string | null = null
   $effect(() => {
     const now = cliffordContext
@@ -3579,6 +3586,8 @@
     })
   })
 
+  /** w に値を付けた行（w=1+t^5）があるか。あれば、z=3t も図でなく値の名前（lib/valueDefs.ts の letterValueName） */
+  const valuedW = $derived(items.some((it) => !isAux(it) && !it.param && letterValueName(engineTextOf(it.latex, it.view) ?? '', space.dims) === 'w'))
   /** 行の id → 最後に決めていた名前（打ち直している途中の行を見分けるだけ。画面の状態ではない） */
   const definedHeads = new Map<number, string>()
   /**
@@ -3600,7 +3609,7 @@
         return
       }
       if (sequenceDefinitionName(src)) return
-      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id)
+      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id) ?? letterValueName(src, space.dims, valuedW)
       if (!name) return
       definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
@@ -3648,7 +3657,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return axiomRows.get(it.id) ?? valueTables.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
+      return axiomRows.get(it.id) ?? valueTables.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? letterValueName(rowText(it.latex, it.view), space.dims, valuedW)
     } catch {
       return null
     }
@@ -3665,6 +3674,8 @@
       return isCompanionRow(text) || (ranged && isRangeRow(text))
     }
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
+    // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
+    if (cliffordContext === UNITS_RULE && !isAux(except) && !except.param) out.push(UNITS_RULE)
     // 双対の基底の決まりの行（まだ書いていなくても、書き方から分かるとき）
     // 変数の宣言。複素数の図の行（ℂ）は、z = f(x + iy) にして頼むので、宣言の読みと重ねない
     if (!except.complexZ) out.push(...(declarations.get(except.id) ?? []))
@@ -3690,6 +3701,12 @@
     return out.join('\n')
   }
 
+  /** 前に計算し直したときに、あった定義・スライダーの名前 */
+  let knownDefs = new Set<string>()
+  let knownParams = new Set<string>()
+  /** names のうち、増えた・消えた名前。値だけ変わった名前（スライダーを動かす間は毎コマ）では、文字を書いているだけの行を計算し直さない */
+  const cameOrWent = (names: string[], before: Set<string>, now: Set<string>) => names.filter((n) => !before.has(n) || !now.has(n))
+
   /** 定義 names が変わった・増えた・消えたとき、それを使う式と、エラーの式（未定義だった関数が定義されたかもしれない）を計算し直す */
   function defsChanged(names: string[], except?: PlotItem) {
     // 数の欄の式（文書 20 の PF0）: 使った定義の名前は分からないので全部（定義を書き換えるのは打つときだけ）
@@ -3697,10 +3714,14 @@
     // スライダーの範囲・刻み、座標の範囲の式も定義を使える（#191 #208）
     updateSliderBounds()
     updateSpaceRangeErrors()
+    const defined = new Set(items.flatMap((it) => it.def ?? []))
+    const fresh = cameOrWent(names, knownDefs, defined)
+    knownDefs = defined
     for (const it of items) {
       if (it === except) continue
-      // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）。x ∈ ℝ^n の行が出入りすると、|x| = 1 の x の読みが変わる（core/src/numbered.rs）
-      const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex)) || (names.includes('x') && /(?<![A-Za-z\\])x(?![A-Za-z])/.test(it.latex))
+      // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）。x ∈ ℝ^n の行が出入りすると、|x| = 1 の x の読みが変わる（core/src/numbered.rs）。
+      // z = 2 + 3i の行ができる前に計算した zw = 1 は、z を座標と読んでいて、使った定義に z が無い（文字で見分ける。lib/staleReply.ts）
+      const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex)) || fresh.some((n) => writesName(it.latex, n))
       if (uses || it.error || running.has(it.id)) schedule(it, 0)
       // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
       if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
@@ -3805,8 +3826,9 @@
   /** 範囲だけの行（0 ≤ t ≤ 1）ごとの、最後に見た経路の名前。経路や積分の行が変わったら、範囲の行の文を直す */
   const rangePaths = new Map<number, string | null>()
   const rangePathOf = (item: PlotItem) => pathOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
+  const rangeOwnerOf = (item: PlotItem) => argumentOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
   function noteCompanion(item: PlotItem, source: string | null) {
-    for (const it of items) if (it !== item && rangePaths.has(it.id) && rangePaths.get(it.id) !== rangePathOf(it)) schedule(it, 0)
+    for (const it of items) if (it !== item && rangePaths.has(it.id) && (rangePaths.get(it.id) !== rangePathOf(it) || !!it.error === (rangeOwnerOf(it) !== null))) schedule(it, 0)
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
     const now = range || curve || isCompanionRow(source) ? source : null
@@ -3863,11 +3885,16 @@
     updateFieldExprs(names)
     updateSliderBounds()
     updateSpaceRangeErrors()
+    const given = new Set(Object.keys(currentParams()))
+    const fresh = cameOrWent(names, knownParams, given)
+    knownParams = given
     for (const it of items) {
       if (it === except || skip.includes(it)) continue
       // はり合わせの行 (0,a) ∼ (1,a) は、a がスライダーかどうかで、宣言か問いかが変わる（宣言と読んだときは、a を使った印が付かない）
       const glued = it.latex.includes('\\sim') && isCompanionRow(engineTextOf(it.latex)) && names.some((n) => new RegExp(`(?<![A-Za-z\\\\])${n}(?![A-Za-z])`).test(engineTextOf(it.latex) ?? ''))
-      const uses = glued || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
+      // 決めていない文字をどの値でもよいと読んだ行には、使った印が付かない（同じ値のスライダーを足したときに、偽のまま残る）
+      const free = fresh.some((n) => writesName(it.latex, n))
+      const uses = glued || free || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
       // 定理の相手側（BD7）は、行の値が出直すまで薄くする
       // 積分の図を出して隠した行は計算し直さない（値も出直さない）ので、相手側の計算をここで予定する
       if (uses && partners[it.id]) {
@@ -4652,11 +4679,13 @@
       item.info = undefined
       const path = rangePathOf(item)
       rangePaths.set(item.id, path)
-      if (path !== null) {
+      const owner = path ?? rangeOwnerOf(item)
+      if (owner !== null) {
         item.error = undefined
         item.rangeSliders = undefined
         item.usedParams = []
-        item.info = `経路 ${prettyName(path.replace(/[{}]/g, ''))}(${pendingSliders.map((s) => prettyName(s.name)).join(', ')}) の範囲（この経路の上の積分が使っています）`
+        const curve = `${prettyName(owner.replace(/[{}]/g, ''))}(${pendingSliders.map((s) => prettyName(s.name)).join(', ')})`
+        item.info = path !== null ? `経路 ${curve} の範囲（この経路の上の積分が使っています）` : `${curve} の範囲（${curve.split('(')[0]} の上の積分を書くと、この範囲を使います）`
         return
       }
       const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
@@ -5492,11 +5521,11 @@
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)
-      : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
+      : surfaceSizeText(res.kind, res.mesh)
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutSectionNote(shownKind(res.kind, source, !!res.value)), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -10399,7 +10428,7 @@
         await benchIdle()
       }
       ;(globalThis as { __catalog?: unknown }).__catalog = {
-        async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number }) {
+        async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number; sliders?: boolean }) {
           await clear(opts.flat, opts.dims, opts.half ?? 5, opts.center)
           for (const l of lines) pushItem(typedItem(l)) // 打った行と同じ読み方（波括弧・区間だけの行は集合。文書 26 の D1）
           // 打った行と同じく、積分だけの行は「∫ 積分を描く」の図を出して始める（文書 21 の D11）
@@ -10430,7 +10459,7 @@
               // 変換できない行は使わない
             }
           }
-          for (let round = 0; round < 2 && settled; round++) {
+          for (let round = 0; round < 2 && settled && opts.sliders !== false; round++) {
             let any = false
             for (const it of [...items]) {
               if (!it.error) continue
@@ -10462,7 +10491,7 @@
               error: it.error ?? null,
               info: it.info ?? null,
               unfinished: it.unfinished ?? null,
-              kind: (it as { kind?: string }).kind ?? null,
+              kind: (it.param ? it.paramNote : it.kind) ?? null,
               value: it.value ? JSON.stringify(it.value).slice(0, 300) : null,
               path: b?.kind ?? null,
               triangles: b?.triangles ?? null,
@@ -11936,18 +11965,80 @@
     return got && 'ok' in got ? got.ok : null
   }
 
-  /** 行ごとの、押した点の値（スライダーを動かしても、計算するのはこの 1 点だけ） */
+  /** 枝を続けた値・枝分かれの点・逆像を、計算エンジンに頼む（lib/complexBranch.ts） */
+  function complexAsk(item: PlotItem): { key: string; ask: (args: string) => unknown } | null {
+    const src = complexSourceOf(item.latex)
+    if (!src) return null
+    const view = { source: src.map, defs: currentDefinitions(item, false), params: currentParams() }
+    return { key: JSON.stringify(view), ask: (args) => complexRowAsk(view, args, () => complexReady++) }
+  }
+  const complexFollowers = new Map<number, Follower>()
+  function complexFollow(item: PlotItem): Followed | null {
+    void complexReady
+    const to = complexAsk(item)
+    if (!to || !item.complexRow) return null
+    let f = complexFollowers.get(item.id)
+    if (!f) complexFollowers.set(item.id, (f = new Follower()))
+    return f.run(to.key, item.complexRow, to.ask)
+  }
+
+  /** 行ごとの、押した点の値（スライダーを動かしても、計算するのはこの 1 点だけ）と、枝を続けた値 */
   const complexReads = $derived.by(() => {
-    const out: Record<number, { value: Point | null | undefined; text: string }> = {}
+    const out: Record<number, { value: Point | null | undefined; text: string; follow: Followed | null }> = {}
     for (const it of items) {
       const src = it.complexZ && it.complexRow?.probe ? complexSourceOf(it.latex) : null
       if (!src) continue
       const at = it.complexRow!.probe!
       const got = complexValuesOf(it, [at])
       const value = got ? got[0] : undefined
-      out[it.id] = { value, text: readoutText(src, at, value) }
+      const follow = complexFollow(it)
+      out[it.id] = { value, text: readoutText(src, at, value) + readoutTail(follow), follow }
     }
     return out
+  })
+
+  /** 札を出す行の、枝を続けた様子（多価の関数が無い行は null） */
+  const complexGoing = $derived.by(() => {
+    const it = complexItem
+    const f = it && complexReads[it.id]?.follow
+    return f && (f.none !== undefined || f.spots.length > 0) ? f : null
+  })
+  let branchAsked: { key: string; rect: number[]; points: Point[] } | null = null
+  /** 枝分かれの起きる点（見えている範囲と、動かした道のある所） */
+  const complexBranchPoints = $derived.by((): Point[] => {
+    const it = complexItem
+    if (!it?.complexRow || !complexGoing?.spots.length) return []
+    const [r, path] = [complexRect, trailPoints(it.complexRow)]
+    const box = path.reduce((b, p) => [Math.min(b[0], p[0]), Math.max(b[1], p[0]), Math.min(b[2], p[1]), Math.max(b[3], p[1])], [...r])
+    const to = complexAsk(it)
+    if (!to) return []
+    // 見えている範囲を少し動かしただけなら、前に広めに聞いた答えを使う
+    const old = branchAsked
+    const inside = old && old.key === to.key && box[0] >= old.rect[0] && box[1] <= old.rect[1] && box[2] >= old.rect[2] && box[3] <= old.rect[3] && (old.rect[1] - old.rect[0]) < 8 * (box[1] - box[0])
+    if (!inside) {
+      const [w, h] = [box[1] - box[0], box[3] - box[2]]
+      // 切りのよくない縁にして、切りのよい所の点が縁に乗らないようにする
+      const rect = [box[0] - 0.4137 * w, box[1] + 0.4291 * w, box[2] - 0.4073 * h, box[3] + 0.4219 * h]
+      const got = to.ask(`branches;${rect.join(',')}`) as { points: Point[] } | null
+      if (!got) return []
+      branchAsked = { key: to.key, rect, points: got.points }
+    }
+    return branchAsked!.points.filter((p) => p[0] >= box[0] && p[0] <= box[1] && p[1] >= box[2] && p[1] <= box[3])
+  })
+  const complexLines = $derived.by(() => {
+    const it = complexItem
+    const src = it && complexSourceOf(it.latex)
+    return it?.complexRow && src && complexGoing ? branchLines(src, complexGoing, trailPoints(it.complexRow), complexBranchPoints) : null
+  })
+  /** ［写像］の右の平面で押した点 w の逆像 */
+  const complexPreimage = $derived.by((): (Preimage & { head: string; note: string }) | null => {
+    const it = complexItem
+    const w = it?.complexRow?.view === 'map' ? it.complexRow.target : undefined
+    if (!it || !w) return null
+    void complexReady
+    const [to, src] = [complexAsk(it), complexSourceOf(it.latex)]
+    const got = to && (to.ask(`preimage;${complexRect.join(',')};${w.join(',')}`) as Preimage | null)
+    return got && src ? { ...got, ...preimageText(src, w, got) } : null
   })
 
   /** 複素数の行の点 z を置く高さ（3D。平らな色の図は基準の高さ、高さの図は曲面の上） */
@@ -11984,7 +12075,15 @@
     const cross = c.view === 'map' && c.map.shape === 'grid' && c.probe
       ? [{ points: [at([r[0], c.probe[1]]), at([r[1], c.probe[1]])], color: '#e08a00' }, { points: [at([c.probe[0], r[2]]), at([c.probe[0], r[3]])], color: '#0a9396' }]
       : []
-    return { id: it.id, handles, params, line, cross }
+    // 動かした道（枝の無い関数では出さない）・枝分かれの起きる点・逆像の解
+    const dots: NonNullable<ComplexMarks['dots']> = complexBranchPoints.map((p) => ({ at: at(p), kind: 'branch' as const }))
+    const path = complexGoing?.spots.length ? trailPoints(c) : []
+    if (path.length > 1) {
+      cross.push({ points: path.map((p) => at(p)), color: '#7b2cbf' })
+      dots.push({ at: at(path[0]), kind: 'start' })
+    }
+    for (const s of complexPreimage?.roots ?? []) dots.push({ at: at([s[0], s[1]]), kind: 'root', ...(s[2] > 1 ? { label: `${s[2]} 重` } : {}) })
+    return { id: it.id, handles, params, line, cross, dots }
   })
   const complexLetter = $derived.by(() => {
     const letter = (complexItem && complexSourceOf(complexItem.latex)?.variable) ?? 'z'
@@ -11992,14 +12091,16 @@
   })
   const complexSize = $derived.by(() => {
     const src = complexItem && complexSourceOf(complexItem.latex)
-    return complexItem && src ? sizeText(src, complexReads[complexItem.id]?.value) : ''
+    const text = complexItem && src ? sizeText(src, complexReads[complexItem.id]?.value) : ''
+    // 続けた値が違うときは、どちらの値かを書く
+    return text && complexGoing?.spots.length && (complexGoing.stop || apart(complexGoing)) ? `${text}（主値）` : text
   })
   let complexShown: number | null = null
   $effect(() => {
     const now = complexPicture
     if (!loaded || !viewer) return
     untrack(() => {
-      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, points: [
+      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, dots: now.dots, points: [
         ...now.params.map((h) => ({ at: h.at, big: true, round: true, label: prettyName(h.param) })),
         ...now.handles.map((h) => ({ at: h.at, big: h.role === 'probe', ...(h.role === 'probe' ? { label: complexLetter, sub: complexSize } : {}) })),
       ] })
@@ -12044,11 +12145,14 @@
     if (JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)]) !== before) schedule(item, 0)
   }
 
-  function setComplexProbe(item: PlotItem, p: Point) {
+  /** 点を動かす（jump: 動かしたのでなく、そこに置いた）。枝の無い関数では、道を覚えない */
+  function setComplexProbe(item: PlotItem, p: Point, how: { jump?: boolean; every?: boolean } = {}) {
     const c = item.complexRow
-    if (!c || (c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
-    c.probe = p
+    if (!c || (!how.jump && c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
+    const follow = c.probe && complexReads[item.id]?.follow
+    moveProbe(c, p, complexSpan(), follow && follow.spots.length === 0 ? { jump: true } : how)
   }
+  const complexSpan = () => Math.max(complexRect[1] - complexRect[0], complexRect[3] - complexRect[2])
 
   /** 図を押した: 複素数の行の所なら、そこに点を置く（ほかの行の曲線・面なら今までどおり） */
   function pressComplex(r: PickResult | null, x: number, y: number): boolean {
@@ -12061,7 +12165,7 @@
     if (!p) return false
     if (!flat && (p[0] < domain.xmin || p[0] > domain.xmax || p[1] < domain.ymin || p[1] > domain.ymax)) return false
     const span = viewer.viewSpan()
-    setComplexProbe(it, [roundTo(p[0], span), roundTo(p[1], span)])
+    setComplexProbe(it, [roundTo(p[0], span), roundTo(p[1], span)], { jump: true })
     clearPick()
     // 重なったスライダーの点より、今置いた点を先につかむ
     void tick().then(() => viewer?.touchHandle(it.id, (h) => h.kind === 'probe' && h.role === 'probe'))
@@ -13376,6 +13480,32 @@
         </div>
       </div>
     {/if}
+    <!-- 複素数の行の、枝を続けた値と逆像（complexBranch.ts）。下の札の上に積むので、出入りしても下の札は動かない -->
+    {#snippet complexNotes(it: PlotItem)}
+      {@const small = viewerW < 600 || viewerH < 640}
+      {@const w = viewerW < 600 ? Math.max(150, Math.min(190, viewerW * 0.42)) : Math.min(viewerW - 16, 360)}
+      {#if complexLines && it.complexRow?.probe && !(small && complexPreimage)}
+        {#key it.id}
+          <BranchCard
+            index={items.indexOf(it) + 1}
+            width={w}
+            {small}
+            lines={complexLines}
+            probe={it.complexRow.probe}
+            around={complexBranchPoints}
+            stopped={!!complexGoing?.stop}
+            moved={trailPoints(it.complexRow).length > 1}
+            none={complexGoing?.none !== undefined}
+            span={complexSpan()}
+            onMove={(p) => setComplexProbe(it, p, { every: true })}
+            onReset={() => restartTrail(it.complexRow!)}
+          />
+        {/key}
+      {/if}
+      {#if complexPreimage}
+        <PreimageCard width={w} {small} head={complexPreimage.head} note={complexPreimage.note} solutions={complexPreimage.roots} onClose={() => (it.complexRow!.target = undefined)} />
+      {/if}
+    {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
     {#if shadowView && !viewerError}
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
@@ -13438,7 +13568,10 @@
     {:else if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
       {@const cItem = complexItem}
       {@const cSource = complexSourceOf(cItem.latex)}
-      {#if cSource && cItem.complexRow!.more}
+      {#if cSource}
+        <div class="complex-dock">
+        {@render complexNotes(cItem)}
+        {#if cItem.complexRow!.more}
         <ComplexMore
           index={items.indexOf(cItem) + 1}
           more={cItem.complexRow!.more}
@@ -13451,7 +13584,7 @@
           onMore={(more) => (cItem.complexRow!.more = more)}
           onProbe={(p) => setComplexProbe(cItem, p)}
         />
-      {:else if cSource}
+        {:else}
         <ComplexCard
           index={items.indexOf(cItem) + 1}
           row={cItem.complexRow!}
@@ -13464,13 +13597,21 @@
           onHeight={(height) => setComplexView(cItem, { height })}
           onCompress={(on) => setComplexView(cItem, { compress: on })}
           onTurn4={(turn) => (cItem.complexRow!.turn4 = turn)}
-          onProbe={(p) => setComplexProbe(cItem, p)}
+          onProbe={(p, jump) => setComplexProbe(cItem, p, { jump })}
+          trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
+          going={complexGoing?.values ?? []}
+          solutions={complexPreimage?.roots ?? []}
+          onTarget={(w) => (cItem.complexRow!.target = w)}
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
           on3d={() => setFlat(false)}
           onMore={() => (cItem.complexRow!.more = newMore())}
         />
+        {/if}
+        </div>
       {/if}
+    {:else if complexItem?.complexRow && complexLines && !viewerError}
+      <div class="complex-dock">{@render complexNotes(complexItem)}</div>
     {/if}
     {#if juliaItem}
       {@const jItem = juliaItem}
@@ -14955,6 +15096,20 @@
     padding: 0 6px;
     font-size: 11px;
     line-height: 18px;
+  }
+  .complex-dock {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .complex-dock > :global(*) {
+    pointer-events: auto;
   }
   .julia-window {
     position: absolute;

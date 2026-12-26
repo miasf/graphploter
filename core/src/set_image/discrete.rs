@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::combined;
 use super::fraction::{Node, Range, Value, Q};
 use crate::equation::{Plot, Space};
 use crate::eval::{Params, Program, ProgramSet};
@@ -356,6 +357,13 @@ fn integral(e: &Expr, whole: &[usize], plan: &Plan) -> bool {
     }
 }
 
+/// 有限個と示せた点の全部（同じ点は 1 つ）。範囲が決まらない・途中で止めた・等しいかを決められない組があるなら None
+pub(super) fn listed_points(items: &[Expr], cond: &Formula, params: &Params) -> Option<Vec<Vec<f64>>> {
+    let plan = Plan::new(items, &opened_integers(cond, &mut 0), params, 0).filter(|p| p.rest.is_empty() && p.free.is_empty() && !p.factors.is_empty())?;
+    let all = plan.search(items, params, now_ms()).ok()??;
+    (all.seen.is_none() && all.near == 0).then(|| all.found.iter().map(|p| p.at.clone()).collect())
+}
+
 /// 番号の全部を調べられる条件の、点の全部（小さい順）。整数でない成分があれば None
 pub(super) fn all_points(items: &[Expr], cond: &Formula, params: &Params) -> Option<Vec<Vec<f64>>> {
     let plan = Plan::new(items, &opened_integers(cond, &mut 0), params, 0).filter(|p| p.rest.is_empty() && p.free.is_empty() && !p.factors.is_empty())?;
@@ -575,46 +583,81 @@ impl Plan {
 
     /// 整数の名前の範囲を、条件が成り立ちえない所を外して縮める
     fn bound(&self, whole: &[usize], trees: &[(Vec<usize>, Tree, Formula)], divisors: &[Product], at: &mut [Range]) {
-        let impossible = |at: &[Range]| trees.iter().any(|t| self.impossible(&t.1, at)) || divisors.iter().any(|d| d.impossible(at));
-        for _ in 0..8 {
-            let before = at.to_vec();
+        // 番号が混ざった 1 次式 m − n/2 も、1 つの文字とみなして範囲を決める（[`combined`]。名前 n 個の後ろに並べる）
+        let n = at.len();
+        let mut forms = Vec::new();
+        let nodes: Vec<(Node, Node)> = self.atoms.iter().map(|a| (combined::grouped(&a.l, n, &mut forms), combined::grouped(&a.r, n, &mut forms))).collect();
+        let mut all: Vec<Range> = at.to_vec();
+        all.resize(n + forms.len(), (f64::NEG_INFINITY, f64::INFINITY));
+        let impossible = |at: &[Range]| trees.iter().any(|t| self.impossible(&t.1, &nodes, at)) || divisors.iter().any(|d| d.impossible(&at[..n]));
+        // [r, 上の端] で成り立ちえない最小の r と、[下の端, −r] で成り立ちえない最小の r
+        let ends = |all: &mut [Range], v: usize, old: Range| {
+            let mut over = |r: i64| {
+                all[v] = (r as f64, old.1);
+                r as f64 > old.1 || impossible(all)
+            };
+            let hi = least(&mut over);
+            let mut under = |r: i64| {
+                all[v] = (old.0, -(r as f64));
+                -(r as f64) < old.0 || impossible(all)
+            };
+            (least(&mut under), hi)
+        };
+        let finite = |r: &Range| r.0.is_finite() && r.1.is_finite();
+        'rounds: for _ in 0..8 {
+            let before = all.clone();
             for &v in whole {
-                let old = at[v];
-                // 上の端: [r, 上の端] で成り立ちえない最小の r の手前。下の端も同じ
-                let mut over = |r: i64| {
-                    at[v] = (r as f64, old.1);
-                    r as f64 > old.1 || impossible(at)
-                };
-                let hi = least(&mut over).map_or(old.1, |r| old.1.min(r as f64 - 1.0));
-                let mut under = |r: i64| {
-                    at[v] = (old.0, -(r as f64));
-                    -(r as f64) < old.0 || impossible(at)
-                };
-                let lo = least(&mut under).map_or(old.0, |r| old.0.max(1.0 - r as f64));
-                at[v] = (lo, hi);
-                if lo > hi {
-                    // 空。ほかの名前の範囲も、もう縮めなくてよい
-                    at[v] = (1.0, 0.0);
-                    whole.iter().filter(|&&w| w != v && !(at[w].0.is_finite() && at[w].1.is_finite())).copied().collect::<Vec<_>>().into_iter().for_each(|w| at[w] = (0.0, 0.0));
-                    return;
+                let old = all[v];
+                let (lo, hi) = ends(&mut all, v, old);
+                all[v] = (lo.map_or(old.0, |r| old.0.max(1.0 - r as f64)), hi.map_or(old.1, |r| old.1.min(r as f64 - 1.0)));
+                if all[v].0 > all[v].1 {
+                    all[v] = (1.0, 0.0);
+                    break 'rounds;
                 }
             }
-            if *at == *before {
+            for (j, form) in forms.iter().enumerate() {
+                let known = form.range(&all[..n]);
+                let old = (all[n + j].0.max(known.0), all[n + j].1.min(known.1));
+                let (lo, hi) = ends(&mut all, n + j, old);
+                // 1 次式の値は整数とは限らないので、成り立ちえない r そのものを端にする
+                all[n + j] = (lo.map_or(old.0, |r| old.0.max(-(r as f64))), hi.map_or(old.1, |r| old.1.min(r as f64)));
+            }
+            let open: Vec<usize> = whole.iter().copied().filter(|&v| !finite(&all[v])).collect();
+            if !open.is_empty() && !forms.is_empty() {
+                let found = combined::solved(&forms, &all[n..], &all[..n], &open).unwrap_or_default();
+                for (&v, r) in open.iter().zip(found) {
+                    all[v] = (all[v].0.max(r.0), all[v].1.min(r.1));
+                    if all[v].0 > all[v].1 {
+                        all[v] = (1.0, 0.0);
+                        break 'rounds;
+                    }
+                }
+            }
+            if all == before {
                 break;
             }
         }
+        at.copy_from_slice(&all[..n]);
+        // 空なら、ほかの名前の範囲は、もう縮めなくてよい
+        if whole.iter().any(|&v| at[v].0 > at[v].1) {
+            whole.iter().for_each(|&w| {
+                if !finite(&at[w]) {
+                    at[w] = (0.0, 0.0);
+                }
+            });
+        }
     }
 
-    fn impossible(&self, t: &Tree, at: &[Range]) -> bool {
+    /// `nodes` は、原子の両辺（混ざった 1 次式を文字に替えたもの）
+    fn impossible(&self, t: &Tree, nodes: &[(Node, Node)], at: &[Range]) -> bool {
         match t {
             Tree::True => false,
             Tree::False => true,
-            Tree::And(v) => v.iter().any(|t| self.impossible(t, at)),
-            Tree::Or(v) => v.iter().all(|t| self.impossible(t, at)),
+            Tree::And(v) => v.iter().any(|t| self.impossible(t, nodes, at)),
+            Tree::Or(v) => v.iter().all(|t| self.impossible(t, nodes, at)),
             Tree::Atom(k) => {
-                let a = &self.atoms[*k];
-                let (l, r) = (a.l.range(at), a.r.range(at));
-                match a.test {
+                let (l, r) = (nodes[*k].0.range(at), nodes[*k].1.range(at));
+                match self.atoms[*k].test {
                     Test::Compare(Op::Lt) => l.0 >= r.1,
                     Test::Compare(Op::Le) => l.0 > r.1,
                     Test::Compare(Op::Eq) => l.0 > r.1 || l.1 < r.0,

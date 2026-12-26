@@ -26,6 +26,8 @@ struct Page {
     t: [f64; 2],
     settings: &'static str,
     flat: bool,
+    /// 範囲で重ねる座標（番号・小さい端・大きい端）
+    over: Vec<(usize, f64, f64)>,
 }
 
 /// 図を測ったもの
@@ -44,7 +46,7 @@ struct Seen {
 }
 
 fn page(rows: &[&str]) -> Page {
-    Page { rows: rows.iter().map(|r| r.to_string()).collect(), params: vec![], dims: 4, slice: vec![], turn: 0.0, flags: 0, t: [-1.0, 1.0], settings: "", flat: false }
+    Page { rows: rows.iter().map(|r| r.to_string()).collect(), params: vec![], dims: 4, slice: vec![], turn: 0.0, flags: 0, t: [-1.0, 1.0], settings: "", flat: false, over: vec![] }
 }
 
 impl Page {
@@ -68,6 +70,11 @@ impl Page {
         self.settings = s;
         self
     }
+    /// 座標 k を a 〜 b の範囲で重ねる
+    fn over(mut self, k: usize, a: f64, b: f64) -> Page {
+        self.over.push((k, a, b));
+        self
+    }
     /// 新しく打った行（集合の読み方がこちら）
     fn typed(self) -> Page {
         self.set("line=true")
@@ -79,6 +86,9 @@ impl Page {
     fn space(&self) -> Space {
         let mut s = Space::basic(self.dims, [0, 1, 2], self.slices());
         s.rotation[XW] = self.turn.to_radians();
+        for &(k, a, b) in &self.over {
+            s.ranges[k] = Some((a, b));
+        }
         s
     }
     fn slices(&self) -> Vec<f64> {
@@ -111,9 +121,13 @@ impl Page {
         let names: Vec<&str> = self.params.iter().map(|p| p.0).collect();
         let values: Vec<f64> = self.params.iter().flat_map(|p| [p.1, 0.0]).collect();
         let ranges: Vec<f64> = (0..7).flat_map(|_| self.t).collect();
+        let mut over = vec![f64::NAN; 2 * n];
+        for &(k, a, b) in &self.over {
+            (over[2 * k], over[2 * k + 1]) = (a, b);
+        }
         let view = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
         let mut r = plot(
-            src, &view, 100, 60, "t,u,v,t1,t2,t3,t4", &ranges, &names.join(","), &values, "", n as u32, &[0, 1, 2], &self.slices(), &vec![f64::NAN; 2 * n], "", &[], 16, &rotation,
+            src, &view, 100, 60, "t,u,v,t1,t2,t3,t4", &ranges, &names.join(","), &values, "", n as u32, &[0, 1, 2], &self.slices(), &over, "", &[], 16, &rotation,
             &vec![0.0; m], 0.0, 0, false, self.flat, 1, false, self.flags,
         )
         .unwrap_or_else(|_| panic!("{src} が描けない"));
@@ -293,6 +307,41 @@ fn what_is_missing_is_said() {
     assert!(!page(&["x∈ℝ^(4)"]).kind().unwrap().contains("次元を"));
 }
 
+/// x・y と一緒に w のある等式・不等式は 4 次元の図形。次元 3 のままでも「偽」と言わず、次元を言う
+#[test]
+fn a_row_with_x_and_w_asks_for_more_dimensions() {
+    for (row, need) in [
+        ("max (abs(x),abs(y),abs(z),abs(w))=1", 4),
+        ("max (abs(x),abs(y),abs(z),abs(w))<=1", 4),
+        ("abs(x)+abs(y)+abs(z)+abs(w)<=2", 4),
+        ("abs(x)+abs(y)+abs(z)+abs(w)=2", 4),
+        ("3>abs(y)+2abs(w)", 4),
+        ("abs(x)+abs(w)>=0.01", 4),
+        ("sqrt(x^2+y^2)=abs(w)", 4),
+        ("abs(x)+abs(w_2)=1", 5),
+        ("abs(x-w)<=1", 4),
+    ] {
+        let e = page(&[row]).dims(3).kind().unwrap_err();
+        assert!(e.contains(&format!("次元を {need} 以上にしてください")), "{row}: {e}");
+        let k = page(&[row]).dims(need).kind().unwrap();
+        assert!(!k.contains("偽") && !k.contains("成り立"), "{row}: {k}");
+    }
+    // 文字のまま示せる恒等式・三角不等式と、z・w だけの行の真偽は今のまま
+    for (row, want) in [
+        ("abs(zw)=abs(z)abs(w)", "真"),
+        ("abs(z+w)<=abs(z)+abs(w)", "真"),
+        ("abs(xw)=abs(x)abs(w)", "真"),
+        ("abs(x+w)<=abs(x)+abs(w)", "真"),
+        ("abs(z+w)=abs(z)+abs(w)", "偽"),
+        ("abs(zw)=abs(z)+abs(w)", "偽"),
+        ("abs(z+w)<abs(z)+abs(w)", "偽"),
+        ("conj(zw)=conj(z)w", "偽"),
+    ] {
+        let k = page(&[row]).dims(3).kind().unwrap();
+        assert!(k.contains(want), "{row}: {k}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 3. 影と断面
 // ---------------------------------------------------------------------------
@@ -378,6 +427,62 @@ fn the_shadow_of_the_sphere_is_a_full_ball() {
 // ---------------------------------------------------------------------------
 // 4. 座標平面の回転
 // ---------------------------------------------------------------------------
+
+/// 不等式を範囲で重ねた影 {p ∣ ∃h (p, h) ∈ X}。体積と端を手計算の値と、同じ形の 3 次元の式と比べる
+#[test]
+fn inequalities_have_filled_shadows() {
+    let ball = 4.0 * std::f64::consts::PI / 3.0;
+    let k = |deg: f64| deg.to_radians().cos() + deg.to_radians().sin();
+    for (rows, dims, turn, range, volume, reach) in [
+        (&["x^2+y^2+z^2+w^2<=1"][..], 4, 0.0, [-3.0, 3.0], ball, 1.0),
+        (&["1>x^2+y^2+z^2+w^2"], 4, 33.0, [-3.0, 3.0], ball, 1.0),
+        // 範囲が w = 0 を含まなければ、影は小さい球
+        (&["x^2+y^2+z^2+w^2<=1"], 4, 0.0, [0.6, 3.0], 0.512 * ball, 0.8),
+        (&["x^2+y^2+z^2+w^2<=1,w>=0.6"], 4, 0.0, [-3.0, 3.0], 0.512 * ball, 0.8),
+        (&["abs(x)+abs(y)+abs(z)+abs(w)<=2"], 4, 0.0, [-3.0, 3.0], 32.0 / 3.0, 2.0),
+        // 折れ目 w = 0 が等分点に乗らない範囲でも同じ
+        (&["abs(x)+abs(y)+abs(z)+abs(w)<=2"], 4, 0.0, [-0.7, 2.9], 32.0 / 3.0, 2.0),
+        (&["abs(x)+abs(y)+abs(z)+abs(w)<=2"], 4, 0.0, [0.5, 2.9], 4.5, 1.5),
+        (&["max(abs(x),abs(y),abs(z),abs(w))<=1"], 4, 20.0, [-3.0, 3.0], 8.0 * k(20.0), k(20.0)),
+        (&["x>=-1,x<=1,y>=-1,y<=1,z>=-1,z<=1,w>=-1,w<=1"], 4, 35.0, [-3.0, 3.0], 8.0 * k(35.0), k(35.0)),
+        (&["x>=0,y>=0,z>=0,w>=0,x+y+z+w<=1"], 4, 0.0, [-3.0, 3.0], 1.0 / 6.0, 1.0),
+        // 放物面の内側を w で動かす: w = 1 の球がいちばん大きい
+        (&["x^2+y^2+z^2<=w,w<=1"], 4, 0.0, [-3.0, 3.0], ball, 1.0),
+        (&["x^2+y^2+z^2+w^2+w_2^2<=1"], 5, 0.0, [-3.0, 3.0], ball, 1.0),
+    ] {
+        let mut p = page(rows).dims(dims).turn(turn).over(3, range[0], range[1]);
+        if dims == 5 {
+            p = p.over(4, range[0], range[1]);
+        }
+        let seen = p.draw();
+        near(&format!("{rows:?} の体積"), seen.volume, volume, 0.012 * volume.max(1.0));
+        near(&format!("{rows:?} の端"), seen.hi[0], reach, 0.01);
+        assert!(!seen.kind.contains("近似"), "{}", seen.kind);
+    }
+    // 定義のとおり（空間の集合・∃ の文）に書いても同じ影
+    let shadow = page(&["max(abs(x),abs(y),abs(z),abs(w))<=1"]).turn(20.0).over(3, -3.0, 3.0).draw();
+    let set = page(&["⦃(x,y,z,w)∣(abs(x)<=1)∧(abs(y)<=1)∧(abs(z)<=1)∧(abs(w)<=1)⦄"]).turn(20.0).over(3, -3.0, 3.0).draw();
+    same("集合で書いた立方体", &shadow, &set);
+    let shadow = page(&["abs(x)+abs(y)+abs(z)+abs(w)<=2"]).over(3, -0.7, 2.9).draw();
+    let said = page(&["@exists(w,-0.7,2.9) abs(x)+abs(y)+abs(z)+abs(w)<=2"]).draw();
+    same("∃ で書いた影", &shadow, &said);
+    // 影と、同じ図形の断面は別のもの
+    let cut = page(&["x^2+y^2+z^2+w^2<=1"]).w(0.6).draw();
+    near("断面", cut.volume, 0.512 * ball, 0.05);
+}
+
+/// 影が空・縮む・決められないとき
+#[test]
+fn shadows_that_are_empty_or_refused() {
+    for (row, range) in [("x^2+y^2+z^2+w^2<=1", [2.0, 3.0]), ("x^2+y^2+z^2+w^2<=-1", [-3.0, 3.0]), ("abs(x)+abs(w)<=1,abs(y)<=1,w>=1.5", [-3.0, 3.0])] {
+        assert_eq!(page(&[row]).over(3, range[0], range[1]).draw().triangles, 0, "{row}");
+    }
+    // 重ねる文字を使わない行は、そのまま
+    same("w を使わない", &page(&["x^2+y^2+z^2<=1"]).over(3, -3.0, 3.0).draw(), &page(&["x^2+y^2+z^2<=1"]).draw());
+    // 等式と不等式が同じ w で成り立つかは、最小・最大では決まらない
+    let e = page(&["x^2+y^2+z^2+w^2<=1,x=w"]).over(3, -3.0, 3.0).kind().unwrap_err();
+    assert!(e.contains("断面にしてください"), "{e}");
+}
 
 #[test]
 fn coordinate_rotations_are_matrices() {

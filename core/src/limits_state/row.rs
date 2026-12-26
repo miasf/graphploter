@@ -107,7 +107,27 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
 
 /// 値が複素数で、絶対値が限りなく大きくなる極限の行（[`super::complex_ends`]）
 fn beyond(source: &str, params: &Params, old: &Result<Plot, String>) -> Option<Plot> {
-    if !source.contains("@lim(") || matches!(old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+    if matches!(old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+        return None;
+    }
+    let (kind, names) = complex_answer(source, params)?;
+    crate::value::remember(Vec::new());
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    let used: Vec<String> = names.into_iter().filter(|n| params.contains_key(n)).collect();
+    crate::expand::note_params(&used);
+    Some(Plot::Multi(Vec::new()))
+}
+
+/// 右下の厳密値の欄の文: 値が複素数で、絶対値が限りなく大きくなる極限だけの行（種類の文と同じ判定）
+pub(crate) fn complex_end(source: &str, params: &Params) -> Option<String> {
+    let (kind, _) = complex_answer(source, params)?;
+    kind.starts_with("値: ").then(|| "絶対値が限りなく大きくなり、複素数の ∞ に発散します".into())
+}
+
+/// [`beyond`] の文と、行の文字
+fn complex_answer(source: &str, params: &Params) -> Option<(String, Vec<String>)> {
+    if !source.contains("@lim(") {
         return None;
     }
     let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
@@ -116,13 +136,7 @@ fn beyond(source: &str, params: &Params, old: &Result<Plot, String>) -> Option<P
     if names.iter().any(|n| !params.contains_key(n) && !crate::expand::is_defined(n)) {
         return None;
     }
-    let kind = super::complex_ends::answer(chain, params)?;
-    crate::value::remember(Vec::new());
-    crate::expand::clear_notes();
-    crate::expand::set_kind(kind);
-    let used: Vec<String> = names.into_iter().filter(|n| params.contains_key(n)).collect();
-    crate::expand::note_params(&used);
-    Some(Plot::Multi(Vec::new()))
+    super::complex_ends::answer(chain, params).map(|kind| (kind, names))
 }
 
 fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
@@ -439,7 +453,13 @@ fn decide(chain: &crate::parser::Chain, params: &Params, used: &[String], work: 
             continue;
         }
         let place = if total == 1 { String::new() } else { format!(": {} つ目の関係が成り立ちません", k + 1) };
-        return Some((format!("成り立たない（偽）{place}（左 {}、右 {}）{when}", l.told(), r.told()), notes, valueless));
+        // 近い値（$\sum\frac1{n^2}=1.644934066$）は、違いの見える桁まで
+        let size = |s: &State| match s {
+            State::Value(t) if t.is_number() => super::ball::value(t, 64).ok().filter(|b| b.is_real()).map(|b| b.to_f64().0),
+            _ => None,
+        };
+        let values = size(l).zip(size(r)).and_then(|(a, b)| crate::claim::close_pair(a, b)).unwrap_or_else(|| format!("左 {}、右 {}", l.told(), r.told()));
+        return Some((format!("成り立たない（偽）{place}（{values}）{when}"), notes, valueless));
     }
     // どちらも ±∞ で等しい行は、そう言う（数どうしの等号と分ける）
     let both = match states.as_slice() {

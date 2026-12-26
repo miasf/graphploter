@@ -30,7 +30,9 @@
 //!
 //! 媒介変数 3 つ（AC6）: 同じ道を k = 3 で通る（小箱の角 8 個・生成ベクトル 3 本・帯 3 組 = 平行六面体、いちばん近い点の
 //! 未知数 3 つ）。折れ返る立体（$(t_1, t_2, t_3^2)$ など）の像の境界は、箱の面の像と、内部のたたみ（$\det DG = 0$）から来る。
-//! 断面は作らない（2.2。[`section`] は k = 4 のときだけ塗る）。標本の分割 N は [`divisions`]
+//! 断面は立体でなく面なので、塗らずに標本の格子から直に作る（[`sheet`]）。標本の分割 N は [`divisions`]
+
+mod sheet;
 
 use crate::adaptive::HashMap;
 
@@ -239,6 +241,18 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
         if let Some((lo, hi)) = painter.hidden_range() {
             report.hidden = Some(report.hidden.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
         }
+        // 媒介変数 3 つの断面は面
+        if src.k == 3 {
+            let m = sheet::section(src, progs, &pts, row, value, &flat_view, dom);
+            report.closed = false;
+            if m.indices.is_empty() {
+                report.flat_sets.push(set);
+            } else {
+                report.flat = false;
+                meshes.push(m);
+            }
+            continue;
+        }
         // 平行多面体の切り口は 4 本の生成ベクトルが要る（媒介変数 4 つのときだけ）
         let made = if src.k == 4 { splat(&painter, dom, q.cells, q.fine) } else { Splat::Flat };
         match made {
@@ -336,6 +350,10 @@ pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
         let c = number(*value);
         if report.flat {
             m.note = match report.hidden {
+                // 端は標本の格子から取った値なので、少しだけ外でも空とは言わない（w = 1 で 1 点に触れる球面）
+                Some((lo, hi)) if a.source.k == 3 && (value - value.clamp(lo, hi)).abs() <= 5e-3 * (hi - lo) => {
+                    format!("（{name} = {c} の断面は、表示範囲の中では面になりません（線か点だけ、または範囲の外）。この図形の {name} は {}〜{}）", number(lo), number(hi))
+                }
                 Some((lo, hi)) if lo <= *value && *value <= hi => {
                     format!("（{name} = {c} の断面に厚みがありません。この図形の {name} は {}〜{}）", number(lo), number(hi))
                 }

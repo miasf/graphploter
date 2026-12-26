@@ -44,7 +44,7 @@ fn against_number(l: &Expr, r: &Expr, free: &[String], params: &Params) -> Optio
         return None;
     }
     let name = crate::expand::screen_name(k);
-    let (stray, all) = super::stray::find([l, r], free, &whole, params);
+    let (stray, all, _) = super::stray::find([l, r], free, &whole, params);
     if let Some(s) = stray {
         return Some(format!("成り立たない（偽）。反例: {} のとき、{}", s.when(), s.values()));
     }
@@ -133,7 +133,7 @@ pub(super) fn answer(exprs: &[Expr], free: &[String], params: &Params) -> Option
     }
     // 番号のずれた所だけ違う $\int_0^{2\pi}e^{i(m-n-7)x}dx=0\cdot\delta_{mn}$
     let shown_formula = shown_formula && {
-        let (found, all) = super::stray::find([l, r], free, &whole, params);
+        let (found, all, _) = super::stray::find([l, r], free, &whole, params);
         if let Some(s) = found.as_ref().filter(|s| s.at.iter().all(|a| a.1 > 0.0)) {
             return Some(format!("成り立たない（偽）。反例: {} のとき、{}", s.when(), s.values()));
         }

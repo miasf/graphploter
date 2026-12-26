@@ -1,4 +1,4 @@
-//! 4 次元以上の図形の断面に何も描けなかったとき、**空**なのか、**1 点に縮んだ**のか、**見つからなかった**だけなのかを分ける。
+//! 座標の関係の図・4 次元以上の図形の断面に何も描けなかったとき、**空**なのか、**1 点に縮んだ**のか、**見つからなかった**だけなのかを分ける。
 //!
 //! 格子で作るメッシュは、球 $x^2+y^2+z^2+w^2\le1$ の $w=1$ の断面（原点 1 点）を落とす。前は、何も言わずに何も描かなかった。
 //!
@@ -84,11 +84,62 @@ pub(crate) fn search(eqs: &[&Program], cuts: &[(&Program, bool)], cell: Cell) ->
     if holds { Found::Point(at) } else { Found::Unknown }
 }
 
-/// 断面の図が空だったときの、説明に足す文と、描く点。4 次元以上の 3D 表示の、座標の関係の行だけ
+/// 集合が空と言うために調べる箱の半幅（表示範囲によらない、ほとんど全部の点）
+const FAR: f64 = 1e30;
+
+/// 表示範囲の外にある、式の成り立つ点（向きを散らして、範囲の 2 〜 100 倍まで）。見つからなければ None（無いとは言えない）
+fn outside(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<[f64; 3]> {
+    const TURNS: usize = 400;
+    const STEPS: usize = 60;
+    let center = cell.map(|i| 0.5 * (i.lo + i.hi));
+    let half = cell.iter().map(|i| 0.5 * (i.hi - i.lo)).fold(0.0, f64::max);
+    let value = |p: &Program, at: [f64; 3]| {
+        let mut v = [num_complex::Complex64::new(0.0, 0.0)];
+        let at = at.map(|c| [c]);
+        p.eval_batch(&[&at[0], &at[1], &at[2]], &mut v);
+        crate::eval::as_real(v[0])
+    };
+    let inside = |at: [f64; 3]| cuts.iter().all(|(p, strict)| if *strict { value(p, at) < 0.0 } else { value(p, at) <= 0.0 });
+    for k in 0..TURNS {
+        // 球面の上に等しく散らした向き（黄金角のらせん）
+        let z = 1.0 - (2.0 * k as f64 + 1.0) / TURNS as f64;
+        let (r, a) = ((1.0 - z * z).sqrt(), 2.399_963_229_728_653 * k as f64);
+        let way = [r * a.cos(), r * a.sin(), z];
+        let at = |t: f64| -> [f64; 3] { std::array::from_fn(|i| center[i] + half * t * way[i]) };
+        let mut last: Option<(f64, f64)> = None;
+        for j in 0..=STEPS {
+            let t = 100f64.powf(j as f64 / STEPS as f64);
+            match eqs {
+                [] if inside(at(t)) => return Some(at(t)),
+                [f] => {
+                    let v = value(f, at(t));
+                    if let Some((s, u)) = last.filter(|(_, u)| u * v < 0.0) {
+                        // 符号の変わる所を詰めて、値が 0 に近づくことを確かめる（極では、大きくなる）
+                        let (mut a, mut b, neg) = (s, t, u < 0.0);
+                        for _ in 0..60 {
+                            let m = 0.5 * (a + b);
+                            if (value(f, at(m)) < 0.0) == neg { a = m } else { b = m }
+                        }
+                        if value(f, at(a)).abs() <= 1e-6 * u.abs().max(v.abs()) && inside(at(a)) {
+                            return Some(at(a));
+                        }
+                    }
+                    last = v.is_finite().then_some((t, v));
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// 図が空だったときの、説明に足す文と、描く点。3D 表示の、座標の関係の行だけ
 pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
-    if space.dims < 4 || flat || !space.param_ranges.is_empty() || space.ranges.iter().any(Option::is_some) {
+    if flat {
         return None;
     }
+    // 4 次元以上の断面は「断面」と言う。範囲で重ねた影と 3 次元は、図形そのもの
+    let cut = space.dims >= 4 && space.param_ranges.is_empty() && space.ranges.iter().all(Option::is_none);
     let (eqs, cuts): (Vec<&Program>, Vec<(&Program, bool)>) = match plot {
         Plot::Implicit { prog, .. } => (vec![prog], Vec::new()),
         Plot::System { eqs, cuts, strict, .. } => (eqs.iter().collect(), cuts.iter().zip(strict.iter().copied().chain(std::iter::repeat(false))).collect()),
@@ -98,6 +149,21 @@ pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Opt
         return None;
     }
     let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
+    if !cut {
+        let whole: Cell = [Interval::new(-FAR, FAR); 3];
+        let holds_nowhere = eqs.iter().any(|p| !p.eval_interval(&whole).may_contain_zero())
+            || cuts.iter().any(|(p, strict)| matches!(p.eval_interval(&whole), Range::Known(i) if i.lo > 0.0 || *strict && i.lo >= 0.0));
+        let shown = |p: [f64; 3]| p.map(|v| crate::equation::format_number((v * 1e2).round() / 1e2)).join(", ");
+        return Some(match search(&eqs, &cuts, cell) {
+            _ if holds_nowhere => ("集合が空です。どの点でも成り立ちません".into(), None),
+            Found::Empty => match outside(&eqs, &cuts, &cell) {
+                Some(p) => (format!("表示範囲の外にあります。({}) の近く", shown(p)), None),
+                None => ("表示範囲の中にはありません".into(), None),
+            },
+            Found::Point(p) => (format!("1 点 ({}) だけ", p.map(|v| crate::equation::format_number((v * 1e4).round() / 1e4)).join(", ")), Some(p)),
+            Found::Unknown => ("描ける所が見つかりません。空とは言い切れません".into(), None),
+        });
+    }
     Some(match search(&eqs, &cuts, cell) {
         Found::Empty => ("この断面は、表示範囲の中では空です".into(), None),
         Found::Point(p) => (format!("この断面は 1 点 ({}) だけ", p.map(|v| crate::equation::format_number((v * 1e4).round() / 1e4)).join(", ")), Some(p)),
@@ -114,6 +180,29 @@ mod tests {
         let p = crate::equation::compile_vars(text, &["x", "y", "z"], &Params::new()).unwrap();
         let cell = [Interval::new(-3.0, 3.0), Interval::new(-2.5, 3.5), Interval::new(-3.0, 3.0)];
         if equal { search(&[&p], &[], cell) } else { search(&[], &[(&p, strict)], cell) }
+    }
+
+    /// 3 次元の図が空のわけ: 集合が空・表示範囲の外・決められない
+    #[test]
+    fn why_nothing_is_drawn() {
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        let why = |src: &str| {
+            let plot = crate::equation::compile(src).unwrap();
+            settle(&plot, &Space::standard(), dom, false).map(|f| f.0).unwrap_or_default()
+        };
+        for src in ["x^2+y^2+z^2=-1", "x^2+y^2+z^2<=-1", "abs(x)+y^2+z^2<0"] {
+            assert!(why(src).starts_with("集合が空です"), "{src}: {}", why(src));
+        }
+        for src in ["(x-10)^2+y^2+z^2=1", "(x-10)^2+y^2+z^2<=1", "x+y+z>=20"] {
+            assert!(why(src).starts_with("表示範囲の外にあります"), "{src}: {}", why(src));
+        }
+        // 1/(x+y+z−20) は符号が変わるだけで 0 にならない
+        assert!(!why("1/(x+y+z-20)+x^2-x^2=0").contains("外にあります"));
+        assert!(why("x^2+y^2+z^2<=0").starts_with("1 点 (0, 0, 0)"));
+        // 範囲の中にあるものを、空と言わない
+        for src in ["x^2+y^2+z^2=1", "x^2+y^2=1", "x+y+z<=0"] {
+            assert!(!why(src).contains("空です") && !why(src).contains("ありません") || why(src).contains("言い切れません"), "{src}: {}", why(src));
+        }
     }
 
     #[test]

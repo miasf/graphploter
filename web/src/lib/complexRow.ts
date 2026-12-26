@@ -7,6 +7,7 @@
 // 値はどれも計算エンジンの答え（evalExpr.ts の planeValues）で、ここでは計算しない。
 
 import { savedMore, type ComplexMore } from './complexMore.ts'
+import { savedTrail, type Trail } from './complexBranch.ts'
 import { bareLettersOf, complexZLatex, hasIntegral, latexToText } from './latex.ts'
 import type { ComplexMode, PlotItem } from './types'
 
@@ -41,6 +42,10 @@ export interface ComplexRow {
   turn4?: Turn4
   /** 押した点 */
   probe?: Point
+  /** 点を動かした道（枝を続けて追う。complexBranch.ts） */
+  trail?: Trail
+  /** ［写像］の像の平面で押した点 w（逆像を出す） */
+  target?: Point
   map: { shape: MapShape; center: Point; r: number; p: Point; q: Point; /** 格子の移行・線分の上の点の位置（0〜1） */ s: number; /** 像の平面の範囲 ±range（無ければ自動） */ range?: number }
   section: { line: SectionLine; p: Point; q: Point }
   /** 札の代わりに出している「ほかの見せ方」（complexMore.ts） */
@@ -273,6 +278,8 @@ export function savedComplexRow(v: unknown): ComplexRow | undefined {
         }
       : {}),
     ...(point(o.probe) ? { probe: point(o.probe) } : {}),
+    ...(point(o.probe) && savedTrail(o.trail) ? { trail: savedTrail(o.trail) } : {}),
+    ...(point(o.target) ? { target: point(o.target) } : {}),
     map: {
       shape: pick(m.shape, ['grid', 'circle', 'segment'] as const, 'grid'),
       center: point(m.center) ?? base.map.center,

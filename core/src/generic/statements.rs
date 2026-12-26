@@ -232,6 +232,7 @@ impl World<'_> {
                 _ => return None,
             },
         };
+        let body = body.with_letters(&params);
         let slots: Vec<Vec<bool>> = params.iter().map(|p| super::KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
         Some(Template { name, first, body, line: line.into(), firm: vec![false; params.len()], loose: vec![false; params.len()], slots, params, states: true })
     }

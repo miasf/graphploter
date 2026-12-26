@@ -4,6 +4,8 @@
 //! 不等式 $G \le 0$ は、∃ なら $\min_a G \le 0$、∀ なら $\max_a G \le 0$。
 //! - a について 2 次以下の多項式（式の形で分かるとき）: 両端と、区間に収めた頂点の値で正確に。
 //!   2 次の係数が座標によるときは、両端と中点の 3 点の放物線（元の式そのもの）で [`SweepMin`] の 2 等分
+//! - 2 次以下の多項式を絶対値・max・min・和でつないだ式（$\lvert x\rvert+\lvert a\rvert-1$・$\max(\lvert x-a\rvert,\lvert a\rvert)$）: 両端・片の頂点・
+//!   片の入れ替わる点のどれかで最小になるので、その点を式で書いて正確に（[`piecewise`]）
 //! - それ以外（3 次以上・三角関数・指数など）: a を等分した点の値と、隣り合う 3 点を通る放物線の区間の中の最小（近似。
 //!   式の形では書けないので、1 つの命令 [`SweepMin`] にして点ごとに計算する）
 
@@ -46,6 +48,9 @@ pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: 
         }
     }
     if let Some(expr) = polynomial(e, var, range, params) {
+        return Extremum { expr, exact: true };
+    }
+    if let Some(expr) = piecewise(e, var, range, params) {
         return Extremum { expr, exact: true };
     }
     Extremum { expr: sampled(e, var, range, n, false), exact: false }
@@ -142,6 +147,141 @@ fn polynomial(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Opt
         // 頂点 $-b/2k$ を式で書くと、k が 0 をまたぐ箱で区間演算が分からなくなり、ブロックを飛ばせない
         None => sampled(e, var, (lo, hi), 2, true),
     })
+}
+
+/// 絶対値・max・min で 2 次以下の多項式をつないだ式の片の数、候補の点の数、できる式の節の数の上限（超えたら等分した点での近似）
+const MAX_PIECES: usize = 16;
+const MAX_STOPS: usize = 24;
+const MAX_NODES: usize = 6000;
+
+/// 節の数
+fn nodes(e: &Expr) -> usize {
+    let n = std::cell::Cell::new(0);
+    let _ = e.rewrite(&|_| {
+        n.set(n.get() + 1);
+        None
+    });
+    n.get()
+}
+
+/// 虚数の入る式か（絶対値が ± に分かれない）
+fn imaginary(e: &Expr, params: &Params) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        let hit = match x {
+            Expr::Const(crate::parser::Constant::I) => true,
+            Expr::Var(n) => params.get(n).is_some_and(|v| v.im != 0.0),
+            _ => false,
+        };
+        found.set(found.get() || hit);
+        None
+    });
+    found.get()
+}
+
+/// e が a のどの区間でも、返す多項式（a について 2 次以下）のどれかに等しいときの、その多項式の並び。
+/// 入れ替わるのは `breaks` の式が 0 になる a だけ。この形でなければ None
+fn pieces(e: &Expr, var: &str, params: &Params, breaks: &mut Vec<Expr>) -> Option<Vec<Expr>> {
+    if degree(e, var).is_some() {
+        return Some(vec![e.clone()]);
+    }
+    let mut out: Vec<Expr> = Vec::new();
+    let mut add = |x: Expr| {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    };
+    match e {
+        Expr::Neg(x) => pieces(x, var, params, breaks)?.into_iter().for_each(|p| add(neg(p))),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), x, y) => {
+            let (xs, ys) = (pieces(x, var, params, breaks)?, pieces(y, var, params, breaks)?);
+            if xs.len() * ys.len() > MAX_PIECES {
+                return None;
+            }
+            for p in &xs {
+                for q in &ys {
+                    add(Expr::Bin(*op, Box::new(p.clone()), Box::new(q.clone())));
+                }
+            }
+        }
+        Expr::Bin(BinOp::Div, x, y) if !y.uses_var(var) => pieces(x, var, params, breaks)?.into_iter().for_each(|p| add(div(p, (**y).clone()))),
+        Expr::Bin(BinOp::Pow, x, y) if matches!(**y, Expr::Num(2.0)) => {
+            pieces(x, var, params, breaks)?.into_iter().for_each(|p| add(Expr::Bin(BinOp::Pow, Box::new(p), y.clone())))
+        }
+        Expr::Call(Func::Abs, args) if args.len() == 1 && !imaginary(&args[0], params) => {
+            let ps = pieces(&args[0], var, params, breaks)?;
+            breaks.extend(ps.iter().filter(|p| p.uses_var(var)).cloned());
+            ps.iter().for_each(|p| add(neg(p.clone())));
+            ps.into_iter().for_each(add);
+        }
+        // 値の無い所を外にする min(+∞, g)（[`crate::diff::nan_outside`]）は、g のまま
+        Expr::Call(Func::Min | Func::Max, args) if args.len() == 2 => {
+            let real: Vec<&Expr> = args.iter().filter(|a| !matches!(a, Expr::Num(v) if v.is_infinite())).collect();
+            let each = real.iter().map(|a| pieces(a, var, params, breaks)).collect::<Option<Vec<_>>>()?;
+            if let [xs, ys] = each.as_slice() {
+                for p in xs {
+                    for q in ys {
+                        let d = crate::diff::sub(p.clone(), q.clone());
+                        if d.uses_var(var) {
+                            breaks.push(d);
+                        }
+                    }
+                }
+            }
+            each.into_iter().flatten().for_each(add);
+        }
+        _ => return None,
+    }
+    (out.len() <= MAX_PIECES && breaks.len() <= MAX_STOPS && out.iter().all(|p| degree(p, var).is_some())).then_some(out)
+}
+
+/// 2 次以下の多項式を絶対値・max・min・和でつないだ式の、区間の最小の正確な式。最小になるのは、両端・片の頂点・片の入れ替わる点のどれかなので、
+/// その全部での e の値の最小（区間に収めた余分な点が混ざっても、最小より小さくはならない）
+fn piecewise(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Option<Expr> {
+    let mut breaks = Vec::new();
+    let ps = pieces(e, var, params, &mut breaks)?;
+    let zero = |x: &Expr| x.substitute(&|name| (name == var).then_some(Expr::Num(0.0)));
+    // (a² の係数の 2 倍, a = 0 での傾き, a = 0 での値)
+    let parts = |p: &Expr| -> Option<(Expr, Expr, Expr)> {
+        let slope = diff(p, var).ok()?;
+        Some((if degree(p, var)? == 2 { zero(&diff(&slope, var).ok()?) } else { Expr::Num(0.0) }, zero(&slope), zero(p)))
+    };
+    let none = |x: &Expr| constant(x, params) == Some(0.0);
+    let mut stops = vec![Expr::Num(lo), Expr::Num(hi)];
+    let mut stop = |t: Expr| {
+        let t = match constant(&t, params) {
+            Some(v) => Expr::Num(v.clamp(lo, hi)),
+            // 座標の入らない、値の無い点（0 で割る・判別式が負）は、点が無いということ
+            None if Program::compile_with(&t, &[], params).is_ok() => return,
+            None => clamp(t, lo, hi),
+        };
+        if !stops.contains(&t) {
+            stops.push(t);
+        }
+    };
+    for p in &ps {
+        let (curv, slope, _) = parts(p)?;
+        if !none(&curv) {
+            stop(div(neg(slope), curv));
+        }
+    }
+    for b in &breaks {
+        let (curv, slope, c) = parts(b)?;
+        // 2 次の係数が 0 になりうるときも、1 次の解を候補に入れる
+        if constant(&curv, params).is_none_or(|k| k == 0.0) && !none(&slope) {
+            stop(div(neg(c.clone()), slope.clone()));
+        }
+        if !none(&curv) {
+            let square = Expr::Bin(BinOp::Pow, Box::new(slope.clone()), Box::new(Expr::Num(2.0)));
+            let root = Expr::Call(Func::Sqrt, vec![crate::diff::sub(square, crate::diff::mul(crate::diff::mul(Expr::Num(2.0), curv.clone()), c))]);
+            stop(div(crate::diff::sub(root.clone(), slope.clone()), curv.clone()));
+            stop(div(neg(Expr::Bin(BinOp::Add, Box::new(slope), Box::new(root))), curv));
+        }
+    }
+    if stops.len() > MAX_STOPS || stops.iter().map(|t| nodes(t) * 2 + nodes(e)).sum::<usize>() > MAX_NODES {
+        return None;
+    }
+    stops.into_iter().map(|t| e.substitute(&|name| (name == var).then(|| t.clone()))).reduce(min2)
 }
 
 /// 等分した点での最小の節の名前。[`sampled`] が作る `@#sweep_min(a, lo, hi, n, 正確か) F` を、命令列（[`crate::eval`]）が 1 つの命令 [`SweepMin`] にする
@@ -508,6 +648,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 絶対値・max・min の折れ目での最小も正確（等分した点に折れ目が乗らない区間で見る）
+    #[test]
+    fn folded_quadratics_are_exact() {
+        for (src, f) in [
+            ("abs(x)+abs(y)+abs(a)-2", (|x: f64, y: f64, _z: f64, a: f64| x.abs() + y.abs() + a.abs() - 2.0) as fn(f64, f64, f64, f64) -> f64),
+            ("max(abs(x-a),abs(y+2a))-1", |x, y, _z, a| (x - a).abs().max((y + 2.0 * a).abs()) - 1.0),
+            ("max(x^2+a^2-1,z-a)", |x, _y, z, a| (x * x + a * a - 1.0).max(z - a)),
+            ("abs(a^2-x)-y", |x, y, _z, a| (a * a - x).abs() - y),
+            ("max(x*a^2-1,y-a)", |x, y, _z, a| (x * a * a - 1.0).max(y - a)),
+            ("2abs(x-a)-3abs(a-y)", |x, y, _z, a| 2.0 * (x - a).abs() - 3.0 * (a - y).abs()),
+        ] {
+            let e = parse(src);
+            for (lo, hi) in [(-0.7, 1.3), (-2.0, -0.45), (0.1, 3.0)] {
+                let low = minimum(&e, "a", (lo, hi), 4, &Params::new());
+                let high = maximum(&e, "a", (lo, hi), 4, &Params::new());
+                assert!(low.exact && high.exact, "{src}");
+                for p in [[0.3, -0.7, 0.2], [0.0, 0.0, 0.0], [-1.5, 0.4, 2.0], [0.0, 1.0, -1.0], [2.0, -3.0, 0.5]] {
+                    let (mn, mx) = brute(|a| f(p[0], p[1], p[2], a), lo, hi);
+                    let got = (value(&low.expr, &["x", "y", "z"], &p), value(&high.expr, &["x", "y", "z"], &p));
+                    let near = (got.0 - mn).abs() < 2e-3 && (got.1 - mx).abs() < 2e-3;
+                    assert!(near && got.0 <= mn + 1e-9 && got.1 >= mx - 1e-9, "{src} [{lo}, {hi}] {p:?}: {got:?} ≠ ({mn}, {mx})");
+                }
+            }
+        }
+        // 虚数の入る絶対値は ± に分けない
+        assert!(!minimum(&parse("abs(x+i*a)-1"), "a", (-1.0, 1.0), 4, &Params::new()).exact);
     }
 
     #[test]

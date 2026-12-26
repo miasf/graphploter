@@ -141,6 +141,7 @@ pub mod preimage;
 pub mod multiradial;
 mod sampled;
 mod section_point;
+mod shadow;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 pub(crate) mod space;
 mod sweep;
@@ -2180,7 +2181,7 @@ const FLAG_THOROUGH: u32 = 2;
 const FLAG_EDGES: u32 = 4;
 /// [`plot`] の `flags` のビット 15: 媒介変数が 4 つの図形を、像の外側の境界だけで描く（文書 16 の AC1。辺だけ（ビット 2）が優先）
 const FLAG_OUTLINE: u32 = 1 << 15;
-/// [`plot`] の `flags` のビット 16: 次元 4・媒介変数 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く
+/// [`plot`] の `flags` のビット 16: 次元 4・媒介変数 3 つか 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く
 /// （文書 16 の AC4。ビット 15 と両方なら断面。次元が 4 でなければ外側の境界）
 const FLAG_SECTION: u32 = 1 << 16;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
@@ -3011,6 +3012,7 @@ fn plot_body(
 
     // 定義の行の式の族の座標の数は、表示の次元で決まるので、定義より先に入れる（文書 26 の SN10）
     equation::set_flat_view(flat);
+    generic::letters::set_dims(space.dims);
     // 交点の相手の行の文も、この行と一緒に書き換える
     let mut rows: Vec<String> = std::iter::once(source.to_string()).chain(parse_partners(&poi_partners).into_iter().map(|p| p.src)).collect();
     let _defs = take_definitions_for(&consts, &mut rows).map_err(|e| err(&e))?;
@@ -9449,6 +9451,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // （F がどこでも 0 で、光線は箱の全体を面と見る）。回す前の形も作らない（回す依頼でも、ここで何も作らずに返す）。
         // f64 で 0 に見えて高い精度では 0 でない式（桁落ち）は、ふつうは式を作るときにまとめてある（`equation.rs` の `combine_cancelled`）。
         // まとめられなかった式は 2D と同じく「形を描けません」（文書 21 の RD9）
+        P::Implicit { prog, from: None, sides: Some(s), .. } if never_equal(s, prog, ctx, 3).is_some() => {
+            b.kind = never_equal(s, prog, ctx, 3).unwrap_or_default();
+        }
         P::Implicit { prog, from: None, sides, .. } if identically_zero_3d(prog, dom) => {
             b.kind = if sides.as_deref().is_some_and(|s| cancelled_at(s, prog, ctx, grid_3d(dom))) { CANCELLED_KIND } else { IDENTITY_3D_KIND }.into();
             b.gpu3d_off = Some(String::new());
@@ -9614,7 +9619,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = format!("{} · 辺 {} 本", b.kind, vars.len() << (vars.len() - 1));
             b.shape = Some(mesh::parametric_edges_nd(sets, &r, 400, ctx.size * 2e-4));
         }
-        // 媒介変数 3 つの立体の外側の境界（文書 16 の AC6。断面は作らないので、断面のビットでも外側の境界）
+        // 媒介変数 3 つの立体の外側の境界（文書 16 の AC6）と、次元 4 の断面（面）
         P::Volume { sets, vars } if ctx.outline || ctx.section => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Volume { sets, vars } => {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
@@ -9878,12 +9883,12 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
 
 /// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）・断面（AC4）と、3 つの立体の外側の境界（AC6）: 標本を作り、
 /// 説明に「· 外側の境界」「· w の断面」を足す。境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る。
-/// 断面は次元 4・媒介変数 4 つのときだけ（隠れた座標が 1 つ。2.2）。ほかは外側の境界で描く
+/// 断面は次元 4 のときだけ（隠れた座標が 1 つ。2.2。媒介変数 4 つなら立体、3 つなら面）。ほかは外側の境界で描く
 fn apparent_shape(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut String) -> mesh::NdShape {
     let ranges: Vec<(f64, f64)> = vars.iter().map(|v| (ctx.range)(v)).collect();
     let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution, vars.len()));
     let mode = match ctx.space.hidden_row() {
-        Some((h, row)) if ctx.section && vars.len() == 4 => {
+        Some((h, row)) if ctx.section => {
             apparent::Mode::Section { row, value: ctx.space.slice.get(h).copied().unwrap_or(0.0), name: equation::coord_name(h) }
         }
         _ => apparent::Mode::Outline,
@@ -10180,6 +10185,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = "陰関数（面積のある解を含む）".into();
             b.inner = mesh::branch_regions_2d(prog, dom, res2 / 2).unwrap_or_default();
             b.extra = mesh::implicit_curve_2d(prog, dom, res2).positions;
+        }
+        // 両辺の差が 0 でない定数の等式（|e^{ix}| = 2・x² + 1 = x²）: 空の図にせず、成り立たないと答える
+        P::Implicit { prog, from: None, sides: Some(s), .. } if never_equal(s, prog, ctx, 2).is_some() => {
+            b.kind = never_equal(s, prog, ctx, 2).unwrap_or_default();
         }
         // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
         P::Implicit { prog, from: None, sides, .. } if identically_zero_2d(prog, dom) => {
@@ -10657,6 +10666,27 @@ fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &C
         }
     }
     Some((region, extra))
+}
+
+/// 両辺の差が、定義される所のどこでも同じ 0 でない数と示せる等式なら、答えの文。数値で差が揃っている式だけを、式の計算で確かめる
+fn never_equal(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, dims: usize) -> Option<String> {
+    let (dom, n) = (ctx.dom, 5);
+    let at = |a: usize, k: usize| if a < dims { dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + [0.37, 0.61, 0.29][a]) / n as f64 } else { 0.0 };
+    let pts: Vec<[f64; 3]> = (0..n * n * if dims > 2 { n } else { 1 }).map(|k| [at(0, k % n), at(1, k / n % n), at(2, k / (n * n))]).collect();
+    let values: Vec<f64> = system::values_of(prog)(&pts).into_iter().filter(|v| v.is_finite()).collect();
+    // 有理数 1 つに揃っているか（式の計算の相手にできる数だけ）
+    let gap = (values.first()? * 720.0).round() / 720.0;
+    if gap == 0.0 || values.iter().any(|v| (v - gap).abs() > 1e-9 * (1.0 + gap.abs())) {
+        return None;
+    }
+    let shown = ctx.space.shown();
+    let difference = |sign: f64| {
+        let gap = parser::Expr::Bin(parser::BinOp::Div, Box::new(parser::Expr::Num((gap * sign * 720.0).round())), Box::new(parser::Expr::Num(720.0)));
+        discrete::letters::proved(&sides[0], &parser::Expr::Bin(parser::BinOp::Add, Box::new(sides[1].clone()), Box::new(gap)), &shown[..], &[], &ctx.space.with_hidden(ctx.params))
+    };
+    // 差の向き（F = 左 − 右 か 右 − 左）は、式を立てた所による
+    let sign = [1.0, -1.0].into_iter().find(|s| difference(*s))?;
+    Some(format!("成り立たない（偽）。どの点でも、左辺 − 右辺 = {}", critical::num_text(gap * sign)))
 }
 
 /// 桁落ちで f64 の値がどこでも 0 になる陰関数の種類（文書 21 の RD9）
