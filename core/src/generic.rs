@@ -27,6 +27,7 @@ mod kinds;
 pub(crate) mod laws;
 pub(crate) mod letters;
 mod maps;
+pub(crate) mod members;
 pub(crate) mod projective;
 mod points;
 mod related;
@@ -58,6 +59,8 @@ struct Template {
     firm: Vec<bool>,
     /// 引数ごとの、関数に渡しているだけ `f(x)` で、点とは限らない（説明では数と言う）
     loose: Vec<bool>,
+    /// 番号で成分を使う関数に、引数だけの式 `N(a-b)` を渡している（どれかの引数は、数でない）
+    needs: bool,
     /// 文の定義 `P(x):⇔…`（文書 31 の LF4。[`statements`]）
     states: bool,
 }
@@ -69,7 +72,7 @@ impl Template {
 
     /// 書き方だけで一般の定義と分かるか
     fn sure(&self) -> bool {
-        self.states || self.curried() || self.firm.contains(&true)
+        self.states || self.needs || self.curried() || self.firm.contains(&true)
     }
 
     /// 点を元に書く集合 `⦃p∣d(p,c)<r⦄` で、点か数かが引数で決まるか（数だけを渡しても具体化する）
@@ -456,6 +459,16 @@ fn paired(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 }
 
 fn pointed(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 下付きの文字の値が分かる関数の族 γ_a(t)・g_v(t) の行は、その値の関数
+    if let Some((src, names)) = members::open(src, rows, params)? {
+        let out = by_argument(&src, rows, params)?.unwrap_or(src);
+        also(names, Vec::new());
+        return Ok(Some(out));
+    }
+    by_argument(src, rows, params)
+}
+
+fn by_argument(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(src) = indexed(src, rows, params) else { return opened(src, rows, params) };
     Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
 }
@@ -487,6 +500,7 @@ fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
         let body = Scan::new(&s.from(from))?;
         args.iter().any(|x| kinds::beside(&body, x)).then_some(name)
     }));
+    names.extend(members::by_point(&all().collect::<Vec<_>>(), params));
     names.retain(|n| crate::expand::definable(n) && !params.contains_key(n) && !all().any(|l| left_name(l).is_some_and(|m| m == *n)));
     if names.is_empty() {
         return None;
@@ -633,6 +647,9 @@ fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<cra
     let based = crate::basis::open(src, rows, params, true)?;
     let src = based.as_ref().map_or(src, |t| &t.0);
     let out = crate::expand::install(crate::expand::Defs::parse(src, params));
+    if params.get("n").is_some_and(|n| crate::basis::sized_by_letter(n.re as usize)) {
+        crate::expand::note_params(&["n".into()]);
+    }
     turned.iter().chain(&based).flat_map(|t| &t.1).for_each(|n| crate::expand::add_note(n));
     // 有限の位相の中の閉包・逆像など（文書 42 の ST6）は、定義の表ができてから値にする
     let (settled, out) = crate::views::finite_topology::settle(src, rows, params, out).map_err(|e| atoms::shown(&e))?;
@@ -718,7 +735,7 @@ impl<'a> World<'a> {
             // d がスライダーか仮の引数なら、`d a` は積（W(a,b,c,d)=ad−bc）
             let product = params.contains_key("d") || ps.iter().any(|p| p == "d");
             let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| !(product && k.label == kinds::FORM) && (k.used)(&body, p)).collect()).collect();
-            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots, states: false });
+            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots, needs: false, states: false });
         }
         for l in lines {
             let Some((h, b, _)) = statements::split(l) else { continue };
@@ -1048,6 +1065,12 @@ impl<'a> World<'a> {
                 return Err(format!("{} の引数 {} には 2 成分の点を渡してください（{} 成分あります）", shown(name), self.templates[name].params[j], parts.len()));
             }
         }
+        // 3 成分の点を使う f に 2 成分の点を渡した（無い成分を飛ばして、違う値にしない）
+        if let Some(n) = self.point_size(name, j) {
+            if let Some(parts) = self.point(arg, locals)?.filter(|p| p.len() < n) {
+                return Err(format!("{} の引数 {} には {n} 成分の点を渡してください（{} は {} 成分です）", shown(name), self.templates[name].params[j], arg.trim(), parts.len()));
+            }
+        }
         let slots = self.templates[name].slots[j].clone();
         for (kind, _) in KINDS.iter().zip(slots).filter(|(_, used)| *used) {
             if let Some(t) = (kind.take)(self, arg, locals)? {
@@ -1082,6 +1105,15 @@ impl<'a> World<'a> {
                     return self.slot(name, j, &zero, locals);
                 }
                 return Err(format!("{} の引数 {} には{}を渡してください（{} は{what}です）", shown(name), t.params[j], kind.label, arg.trim()));
+            }
+        }
+        // f(tv) の v が決まっていない（点を受ける所。前は、関数の中の文字 x が無いという誤りになっていた）
+        if let Some(n) = self.point_size(name, j) {
+            let usual = |v: &str| matches!(v, "t" | "x" | "y" | "z" | "e" | "i" | "theta");
+            let free = Scan::new(arg).map(|s| self.local_letters(&s)).unwrap_or_default();
+            let free: Vec<String> = free.iter().filter(|v| !locals.contains(v) && !usual(v)).map(|v| crate::expand::pretty_name(v)).collect();
+            if !free.is_empty() {
+                return Err(format!("{}（{n} 成分のベクトル）を決めてください", free.join("・")));
             }
         }
         Ok(Slot::Number(arg.trim().to_string()))
@@ -1252,6 +1284,7 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
     // (定義, 引数の番号, 渡した先, その引数の番号)
     let mut passes: Vec<(String, usize, String, usize)> = Vec::new();
     let mut points: Vec<(String, usize, bool)> = Vec::new();
+    let mut needs: Vec<String> = Vec::new();
     for t in templates.values() {
         for k in 0..t.body.len_tokens() {
             let Some(Tok::Var(g)) = t.body.tok(k) else { continue };
@@ -1272,9 +1305,13 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
                     passes.push((t.name.clone(), i, g.clone(), j));
                     continue;
                 }
-                // 点を受ける所に渡した式の文字 `N(a-b)` の a・b も、点かもしれない
-                if points::takes_point(&templates[g], j) {
+                // 点を受ける所に渡した式の文字 `N(a-b)` の a・b も、点かもしれない（番号で成分を使う f(x)=max_i x_i も）
+                let counted = || templates[g].slots.get(j).is_some_and(|s| s.iter().zip(KINDS).any(|(u, k)| *u && k.label == kinds::SEQUENCE));
+                if points::takes_point(&templates[g], j) || counted() {
                     let Some(s) = Scan::new(a) else { continue };
+                    if counted() && s.tuple().is_none() && !s.names().is_empty() && s.names().iter().all(|n| t.params.contains(n)) {
+                        needs.push(t.name.clone());
+                    }
                     let plain = |k: usize| s.around(k).iter().all(|&o| o == 0 || matches!(s.tok(o - 1), Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_))));
                     points.extend(t.params.iter().enumerate().filter(|(_, p)| s.uses(p).any(plain)).map(|(i, _)| (t.name.clone(), i, false)));
                 }
@@ -1282,6 +1319,9 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
         }
     }
     let at = KINDS.iter().position(|k| k.label == kinds::POINT).expect("表にある");
+    for n in needs {
+        templates.get_mut(&n).expect("集めた名前").needs = true;
+    }
     let mut close: BTreeSet<(String, usize)> = BTreeSet::new();
     for (name, i, beside) in points {
         let t = templates.get_mut(&name).expect("集めた名前");

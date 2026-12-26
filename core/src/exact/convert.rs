@@ -525,6 +525,12 @@ impl<'a> Converter<'a> {
 
     /// 高さの動く集合の大きさ $\nu(\{f\ge t\})$ を $t$ で積む積分なら、切れ目ごとに分けた値（文書 41 の CG8）
     fn layered(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Term, Stop>> {
+        // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・場合分け）
+        if let ("int", [lo, hi]) = (op, args) {
+            if let Some(v) = crate::expand::Expander::new(self.defs, self.params).pieced_integral(var, lo, hi, body) {
+                return Some(Ok(v.term()));
+            }
+        }
         let e = if op == "int" { crate::views::measure::lebesgue::exact_levels(var, args, body, self.params)? } else { return None };
         Some(self.term(&e))
     }
@@ -669,6 +675,14 @@ impl<'a> Converter<'a> {
     pub fn term(&mut self, e: &Expr) -> Result<Term, Stop> {
         if exhausted() {
             return Err(Stop::TimeUp);
+        }
+        // 番号の付いた数の族の値 G_{12}
+        if let Expr::Index { name, index } = e {
+            if self.defs.views.get(name).is_some() && self.defs.seq(name).is_none() {
+                if let Some(body) = crate::views::index_rows::written_at(&mut crate::expand::Expander::new(self.defs, self.params), name, index) {
+                    return self.term(&body);
+                }
+            }
         }
         let t = match e {
             Expr::Num(v) => {
@@ -948,7 +962,21 @@ impl<'a> Converter<'a> {
                 // 大きさを周りから決める I・O（ブロック行列の中だけ。文書 35 の DT2）
                 let word = |x: &Expr| if let Expr::Var(n) = x { matches!(n.as_str(), "I" | "E" | "O") && crate::views::matrix_words::free(n) && !self.framed(std::slice::from_ref(x)) } else { false };
                 let words: Vec<bool> = items.iter().map(word).collect();
-                let a = items.iter().zip(&words).map(|(x, w)| if *w { Ok(Term::zero()) } else { self.term(x) }).collect::<Result<Vec<_>, _>>()?;
+                // 時間のかかる成分（積分など）は、同じ式を 1 回だけ（対称なら半分）
+                let mut known = std::collections::HashMap::new();
+                let mut a = Vec::with_capacity(items.len());
+                for (x, w) in items.iter().zip(&words) {
+                    let key = (!*w && items.len() > 1 && crate::expand::slow_items::slow(x)).then(|| crate::expand::slow_items::key(x));
+                    let v = match key.as_ref().and_then(|k| known.get(k)) {
+                        Some(v) => Term::clone(v),
+                        None if *w => Term::zero(),
+                        None => self.term(x)?,
+                    };
+                    if let Some(k) = key {
+                        known.entry(k).or_insert_with(|| v.clone());
+                    }
+                    a.push(v);
+                }
                 if a.iter().any(|t| super::matrix::EMat::of_term(t).is_some()) {
                     let unit: Vec<bool> = items.iter().zip(&words).map(|(x, w)| *w && *x != Expr::Var("O".into())).collect();
                     super::matrix::blocks(*rows, *cols, a, &unit)?.into_term()

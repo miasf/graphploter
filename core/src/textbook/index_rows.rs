@@ -406,6 +406,9 @@ impl Table {
             }
         }
         completed(&mut found);
+        for (r, l) in found.iter_mut() {
+            limited(r, l, sheet);
+        }
         let ranged: Vec<Row> = found.iter().map(|f| f.0.clone()).collect();
         let mut out = Table::default();
         for (r, l) in found {
@@ -465,6 +468,50 @@ impl Table {
         })
     }
 
+    /// 番号 2 つの数の族を、名前だけで使った所（$\det G$）に入れる行列 `@matrixof(i,1,n;j,1,n)(…)`。
+    /// 範囲は、書いた範囲・右辺の族の範囲・スライダー n の順に決める。数の行列にならなければ None
+    fn whole(&self, name: &str, sheet: &Sheet) -> Option<String> {
+        let [row] = self.rows.get(name)?.as_slice() else { return None };
+        if row.staged || row.set || row.letters.len() != 2 || !row.params.is_empty() || !entries::numeric(&row.body) {
+            return None;
+        }
+        // 座標・スライダー・別の値の名前と同じ文字は、その意味のまま
+        let other = |l: &String| Scan::new(l).is_some_and(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && matches!(s.tok(1), Some(Tok::Rel(Rel::Eq) | Tok::LParen)));
+        if crate::equation::coord_index(name).is_some() || !crate::expand::definable(name) || sheet.params.contains_key(name) || sheet.lines.iter().any(other) {
+            return None;
+        }
+        let ranges = (0..2).map(|k| self.span(row, k, sheet)).collect::<Option<Vec<_>>>()?;
+        let sides: Vec<String> = row.letters.iter().zip(&ranges).map(|(v, r)| format!("{v},{},{}", r.0, r.1)).collect();
+        // 自分を使う漸化の族は、番号ごとに計算する
+        if has_letter(&row.body, name) {
+            return None;
+        }
+        let mut own = row.clone();
+        own.body = self.uses(&own.body, sheet).ok()?;
+        delta(&mut own, sheet);
+        Some(format!("@{}({})({})", entries::NAME, sides.join(";"), own.body))
+    }
+
+    /// `k` 番目の番号の両端
+    fn span(&self, row: &Row, k: usize, sheet: &Sheet) -> Option<entries::Range> {
+        let own = &row.letters[k];
+        let one = |c: &[String]| if let [c] = c { entries::condition(c).filter(|(v, _)| v == own).map(|x| x.1) } else { None };
+        let written: Vec<String> = row.conditions.iter().filter(|c| has_letter(c, own)).cloned().collect();
+        if !written.is_empty() {
+            let alone = !row.letters.iter().any(|l| l != own && written.iter().any(|c| has_letter(c, l)));
+            return one(&written).filter(|_| alone);
+        }
+        let s = Scan::new(&row.body)?;
+        for u in 0..s.len_tokens() {
+            let Some(r) = entries::letter(s.tok(u)).and_then(|n| self.rows.get(&n)?.first()).filter(|r| !r.conditions.is_empty() && !r.staged) else { continue };
+            let list = if s.tok(u + 1) == Some(&Tok::Sub) { s.close(u + 2).and_then(|e| entries::plain_indices(&s, u + 3, e)) } else { None };
+            if let Some(at) = list.and_then(|l| l.iter().position(|x| x == own)).filter(|at| *at < r.letters.len()) {
+                return one(&self.range(r, at, own).ok()?);
+            }
+        }
+        sheet.params.contains_key("n").then(|| ("1".into(), "n".into()))
+    }
+
     /// 番号 `k` 番目の範囲の条件（番号の文字を `v` にした文）。ほかの番号と一緒の条件があれば誤り
     fn range(&self, row: &Row, k: usize, v: &str) -> Result<Vec<String>, String> {
         let own = &row.letters[k];
@@ -517,8 +564,9 @@ impl Table {
     }
 
     /// 使う側の番号を、カンマで分けた形に。使った族の名前も返す
-    fn uses(&self, text: &str) -> Result<String, String> {
+    fn uses(&self, text: &str, sheet: &Sheet) -> Result<String, String> {
         let Some(s) = Scan::new(text) else { return Ok(text.into()) };
+        let formal = arguments(&s);
         let mut out = String::new();
         let mut at = 0;
         let mut k = 0;
@@ -553,9 +601,9 @@ impl Table {
                             if index.len() + 1 != row.letters.len() {
                                 return Err(count_error(row, index.len(), &index.join(",")));
                             }
-                            let mut all = vec![self.uses(&stage)?];
+                            let mut all = vec![self.uses(&stage, sheet)?];
                             for t in &index {
-                                all.push(self.uses(t)?);
+                                all.push(self.uses(t, sheet)?);
                             }
                             put(s.start(k), if next < s.len_tokens() { s.start(next) } else { s.len() }, written(row, &all));
                             k = next - 1;
@@ -578,11 +626,15 @@ impl Table {
                         let mut next = k + 1;
                         if row.staged {
                             let (stage, after) = raised(&s, k + 1).ok_or_else(|| no_stage(row))?;
-                            list.insert(0, self.uses(&stage)?);
+                            list.insert(0, self.uses(&stage, sheet)?);
                             next = after;
                         }
                         put(s.start(k), if next < s.len_tokens() { if next == k + 1 { s.end(k) } else { s.start(next) } } else { s.len() }, written(row, &list));
                         k = next - 1;
+                    } else if self.rows.contains_key(v) && !matches!(s.tok(k + 1), Some(Tok::Sub | Tok::LParen)) && !formal.contains(v) {
+                        if let Some(m) = self.whole(v, sheet) {
+                            put(s.start(k), s.end(k), m);
+                        }
                     }
                 }
                 _ => {}
@@ -622,6 +674,42 @@ fn taken<'a>(row: &Row, sheet: &'a Sheet) -> Option<&'a String> {
         // T=(T_{ij})_{1≤i,j≤n} は、族を並べた行列
         plain && !s.uses(&row.name).any(|u| u > 1 && s.tok(u + 1) == Some(&Tok::Sub)) && (l.contains('⟦') || s.tok(2) == Some(&Tok::LParen) && s.close(2) == s.len_tokens().checked_sub(1) || l.contains("matrix"))
     })
+}
+
+/// 関数の定義の行 `f(A)=…` の、引数の文字
+fn arguments(s: &Scan) -> Vec<String> {
+    let end = if s.tok(1) == Some(&Tok::LParen) { s.close(1) } else { None };
+    end.filter(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq))).map(|e| s.arguments(1, e)).unwrap_or_default()
+}
+
+/// 範囲の無い番号 2 つの族 $G_{ij}=\int r_ir_j$ に、番号の範囲を場合分けに書いた関数 $r_j(t)=\dots\ (1\le j\le n)$ の範囲を付ける
+/// （外の番号の関数には値が無い）
+fn limited(row: &mut Row, line: &str, sheet: &Sheet) {
+    if !row.conditions.is_empty() || row.letters.len() != 2 || row.set || row.staged || !row.params.is_empty() || line.contains(NAME) {
+        return;
+    }
+    let Some(s) = Scan::new(&row.body) else { return };
+    let mut found = Vec::new();
+    for own in &row.letters {
+        let used = |u: usize| s.tok(u + 1) == Some(&Tok::Sub) && s.tok(u + 2) == Some(&Tok::LParen) && s.close(u + 2) == Some(u + 4) && entries::letter(s.tok(u + 3)).as_deref() == Some(own);
+        let range = (0..s.len_tokens()).filter(|u| used(*u)).filter_map(|u| entries::letter(s.tok(u))).find_map(|n| sheet.lines.iter().find_map(|l| bounded(l, &n)));
+        let Some((lo, hi)) = range else { return };
+        found.push(format!("{lo}<={own}<={hi}"));
+    }
+    row.conditions = found;
+}
+
+/// `r_(j)(t)=@cases(式,条件,…,1<=j<=n)`（場合が 1 つ）の、番号の両端
+fn bounded(line: &str, name: &str) -> Option<entries::Range> {
+    let s = Scan::new(line).filter(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && s.tok(1) == Some(&Tok::Sub) && s.tok(2) == Some(&Tok::LParen))?;
+    let index = entries::letter(s.tok(3)).filter(|_| s.close(2) == Some(4))?;
+    let eq = s.find_outside(|t| matches!(t, Tok::Rel(Rel::Eq)))?;
+    if !matches!(s.tok(eq + 1), Some(Tok::Op(o)) if o == "cases") {
+        return None;
+    }
+    let inner = s.chars(s.start(eq + 3), s.start(s.close(eq + 2).filter(|e| e + 1 == s.len_tokens())?));
+    let [one] = split(&inner, |c| c == ';')[..] else { return None };
+    split(one, |c| c == ',').into_iter().skip(1).find_map(|p| entries::condition(p).filter(|(v, _)| *v == index).map(|x| x.1))
 }
 
 /// 番号 1 つの数列の行 `a_(i)=…`・`a_(i+1)=…` の番号の文字 i を、行に無い文字に替える
@@ -750,7 +838,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _notes: &mut Vec<String>) -> Read 
         }
     }
     if let Some(mut row) = t.lines.get(line).cloned() {
-        row.body = t.uses(&row.body)?;
+        row.body = t.uses(&row.body, sheet)?;
         delta(&mut row, sheet);
         row.body = vectors(&row.body, &row.letters, &row.conditions, sheet)?;
         if row.set {
@@ -759,7 +847,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _notes: &mut Vec<String>) -> Read 
         let out = row.text();
         return Ok((out != line).then_some(out));
     }
-    let out = t.uses(&read_as)?;
+    let out = t.uses(&read_as, sheet)?;
     let out = sequence_vectors(&out, sheet)?.unwrap_or(out);
     let out = sequence(&out, sheet).unwrap_or(out);
     // e の書き方だけの違いは、行のまま（単位ベクトルの段が読む）

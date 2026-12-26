@@ -988,16 +988,16 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
     // 隠れた名前（x(t) = … の行。`generic::edges`）は、利用者の書いた名前で見せる
     let seen = crate::generic::shown(&name);
     let drawn = match (arity, tuple) {
-        (1, true) => Some(format!("曲線 {name}(t)")),
-        (2, true) => Some(format!("曲面 {name}(u, v)")),
-        (3, true) => Some(format!("立体 {name}(u, v, t)")),
+        (1, true) => Some(format!("曲線 {seen}(t)")),
+        (2, true) => Some(format!("曲面 {seen}(u, v)")),
+        (3, true) => Some(format!("立体 {seen}(u, v, t)")),
         (1, false) => Some(format!("{} = {seen}({})", shown[1], shown[0])),
-        (2, false) => Some(format!("{} = {name}({}, {})", shown[2], shown[0], shown[1])),
+        (2, false) => Some(format!("{} = {seen}({}, {})", shown[2], shown[0], shown[1])),
         _ => None,
     };
     // 組み込みの記号と同じ字の名前 {pi}・{Gamma} は、字のまま見せる
     let drawn = match crate::own_letters::face(&name) {
-        Some(face) => drawn.map(|d| d.replace(&format!("{name}("), &format!("{face}(")).replace(&format!("{seen}("), &format!("{face}("))),
+        Some(face) => drawn.map(|d| d.replace(&format!("{seen}("), &format!("{face}("))),
         None => drawn,
     };
     crate::expand::mark_def_line(&name, drawn);
@@ -8107,9 +8107,26 @@ fn real_parts(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Expr
     })
 }
 
+/// 式の形から、いつも 0 と分かるか（`0·cos t+0·sin t`）
+fn vanishes(e: &Expr) -> bool {
+    match e {
+        Expr::Num(v) => *v == 0.0,
+        Expr::Neg(a) => vanishes(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => vanishes(a) && vanishes(b),
+        Expr::Bin(BinOp::Mul, a, b) => vanishes(a) || vanishes(b),
+        Expr::Bin(BinOp::Div, a, b) => vanishes(a) && !vanishes(b),
+        _ => false,
+    }
+}
+
 /// [`parametric`] で、リストを展開した組（`variants`）を呼ぶ側が決める（複素平面の点のリスト。#273）。
 /// None なら、組の成分ごとにリストを展開する（成分の間は直積）
 fn parametric_variants(mut items: Vec<Expr>, variants: Option<Vec<Vec<Expr>>>, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 大きさをスライダー n で決めた e_i の和で、画面に無い成分がいつも 0 なら、そのまま描ける
+    if items.len() > space.dims && crate::basis::sized_by_letter(items.len()) && items[space.dims..].iter().all(vanishes) {
+        crate::expand::add_note(&format!("{} 成分のうち、{} 番目からはいつも 0 なので、{} 次元で描いています", items.len(), space.dims + 1, space.dims));
+        items.truncate(space.dims);
+    }
     if items.len() > space.dims {
         return Err(format!(
             "成分が {n} 個あります。{n} 次元の図形を描くには、次元を {n} にしてください",
