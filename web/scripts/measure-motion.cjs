@@ -1,6 +1,6 @@
 // 4 次元の行の、断面の値・回転を続けて動かしたときの滑らかさと、速く変えたときに古い図が後から出ないかを、手元の Chrome で測る。
 //
-//   node scripts/measure-motion.cjs [--base http://localhost:5191] [--row <LaTeX>] [--seconds 4] [--json 出力]
+//   node scripts/measure-motion.cjs [--base http://localhost:5191] [--row <LaTeX>] [--seconds 4] [--keys] [--json 出力]
 //
 // 出すもの（ミリ秒）:
 // - コマの間隔（requestAnimationFrame）の中央値・95% 点・最長と、その間に図が替わった回数・替わる間隔の中央値
@@ -16,6 +16,8 @@ const seconds = Number(opt('--seconds', '4'))
 const ROWS = args.includes('--row')
   ? [opt('--row', '')]
   : [String.raw`x^2+2y^2+z^2+3w^2=1`, String.raw`x^2+2y^2+z^2+3w^2\le 1`, String.raw`\left|x\right|\le1,\left|y\right|\le1,\left|z\right|\le1,\left|w\right|\le1`]
+/** つまみを押したまま動かすか（--keys なら、押さずに値だけを変える。キーボードの矢印と同じ道） */
+const HOLD = !args.includes('--keys')
 let failed = false
 
 async function open(browser, latex) {
@@ -87,8 +89,19 @@ async function quiet(page, ms = 2000) {
 const quantile = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(q * list.length))] ?? NaN
 const round = (v) => Math.round(v * 10) / 10
 
+/** つまみ `label` を押す（押している間だけ、画面は粗く速い計算にする。値だけを変えると、キーボードで動かしたときの道になる） */
+async function press(page, label) {
+  if (!HOLD) return
+  const at = page.locator(`input[aria-label="${label}"]`).first()
+  await at.scrollIntoViewIfNeeded()
+  const box = await at.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+}
+
 /** つまみ `label` を、`from` と `to` の間で往復させながら測る */
 async function sweep(page, label, from, to) {
+  await press(page, label)
   const out = await page.evaluate(
     ({ label, from, to, seconds }) =>
       new Promise((done) => {
@@ -103,7 +116,12 @@ async function sweep(page, label, from, to) {
           if (last) frames.push(now - last)
           last = now
           const s = (now - start) / 1000
-          if (s >= seconds) return done({ frames, start, stop: performance.now() })
+          if (s >= seconds) {
+            // 手を離す
+            input.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+            return done({ frames, start, stop: performance.now() })
+          }
           // 2 秒で 1 往復
           const u = Math.abs(((s % 2) + 2) % 2 - 1)
           input.value = String(to + (from - to) * u)
@@ -114,6 +132,7 @@ async function sweep(page, label, from, to) {
       }),
     { label, from, to, seconds },
   )
+  if (HOLD) await page.mouse.up()
   if (!out) return null
   await quiet(page)
   const drawn = await page.evaluate(() => window.__drawn)
@@ -130,6 +149,7 @@ async function sweep(page, label, from, to) {
 
 /** 速く変えて、最後の値の図だけが残るか */
 async function race(page, values) {
+  await press(page, 'w の値')
   await page.evaluate(
     async ({ values }) => {
       const input = document.querySelector('input[aria-label="w の値"]')
@@ -142,9 +162,11 @@ async function race(page, values) {
         window.__drawn.push({ t: window.__changed, w: v, n: null })
         await new Promise((r) => setTimeout(r, 60))
       }
+      input.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
     },
     { values },
   )
+  if (HOLD) await page.mouse.up()
   await quiet(page, 3000)
   return page.evaluate(() => ({ all: window.__drawn.map((d) => `${Math.round(d.t - window.__changed)}:${d.w === undefined ? d.n : `w=${d.w}`}`).join(' '), after: window.__drawn.filter((d) => d.n !== null && d.t > window.__changed).map((d) => ({ t: Math.round(d.t - window.__changed), n: d.n })), text: document.querySelector('aside li.item')?.innerText.replace(/\s+/g, ' ').slice(0, 200) }))
 }
