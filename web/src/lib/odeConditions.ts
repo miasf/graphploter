@@ -307,11 +307,13 @@ export interface GivenConditions {
 /**
  * 条件だけの行を、常微分方程式の行に割り当てる（文書 33 の TI7）。同じ行に並べて書いたのと同じ意味にする。
  * 条件の文字を全部未知関数に持つ、いちばん近い上の方程式に付ける（上に無ければ、いちばん近い下）。
- * 方程式の行が自分で同じ成分の条件を持っていれば、そちらを使い、別の行の条件は付けない。`states` は計算エンジンが返した状態の名前
+ * 方程式の行が自分で同じ成分の条件を持っていれば、そちらを使い、別の行の条件は付けない。
+ * 解が 1 つに決まる数（成分の数）だけそろったら、それより下の $y(2)=2$ は条件でなく、解の値の主張（[`solutionUses`]）。`states` は計算エンジンが返した状態の名前
  */
 export function givenConditions(rows: { id: number; latex: string; states?: string[] }[]): Map<number, GivenConditions> {
   const out = new Map<number, GivenConditions>()
   if (!rows.some((r) => r.states?.length)) return out
+  const count = new Map<number, number>()
   rows.forEach((row, k) => {
     if (row.states?.length) return
     const conds = initialRow(row.latex)
@@ -319,13 +321,48 @@ export function givenConditions(rows: { id: number; latex: string; states?: stri
     const fits = (r: (typeof rows)[number]) => {
       if (!r.states?.length) return false
       const own = odeConditions(r.latex).filter((c) => r.states!.includes(c.label))
+      if (own.length + (count.get(r.id) ?? 0) + conds.length > r.states.length) return false
       return conds.every((c) => r.states!.includes(c.label) && fixedPoint(c, r.states) && !own.some((o) => o.label === c.label && pointKey(o.at) === pointKey(c.at)))
     }
     const owner = rows.slice(0, k).findLast(fits) ?? rows.slice(k + 1).find(fits)
     if (!owner) return
+    count.set(owner.id, (count.get(owner.id) ?? 0) + conds.length)
     const had = out.get(owner.id)
     const text = row.latex.trim()
     out.set(owner.id, had ? { latex: `${had.latex},\\ ${text}`, rows: [...had.rows, row.id] } : { latex: text, rows: [row.id] })
+  })
+  return out
+}
+
+/**
+ * 解の値 $y(2)$・$x'(0)$ を使う行に、その解を決める方程式の行（条件を付けた LaTeX）を割り当てる。行の id → LaTeX。
+ * 条件がそろって解が 1 つに決まる方程式だけ。いちばん近い上、無ければいちばん近い下
+ */
+export function solutionUses(rows: { id: number; latex: string; states?: string[] }[], given: Map<number, GivenConditions>): Map<number, string> {
+  const out = new Map<number, string>()
+  const whole = (r: (typeof rows)[number]) => (given.has(r.id) ? `${r.latex},\\ ${given.get(r.id)!.latex}` : r.latex)
+  const settled = rows.map((r) => {
+    if (!r.states?.length) return false
+    const labels = new Set(odeConditions(whole(r)).map((c) => c.label))
+    return r.states.every((s) => labels.has(s)) || odeConditions(whole(r)).filter((c) => r.states!.includes(c.label)).length >= r.states.length
+  })
+  if (!settled.includes(true)) return out
+  const conditions = new Set([...given.values()].flatMap((g) => g.rows))
+  rows.forEach((row, k) => {
+    if (row.states?.length || conditions.has(row.id)) return
+    const toks = tokenize(row.latex).filter((t) => !SPACE.has(t.t))
+    const called = new Set<string>()
+    toks.forEach((t, i) => {
+      if (!/^[A-Za-z]$/.test(t.t)) return
+      let j = i + 1
+      while (toks[j]?.t === "'" || toks[j]?.t === '’') j++
+      if (toks[j]?.t === '\\left') j++
+      if (toks[j]?.t === '(') called.add(t.t)
+    })
+    const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(s[0]))
+    const near = rows.slice(0, k).findLastIndex(fits)
+    const at = near >= 0 ? near : rows.findIndex((r, n) => n > k && fits(r, n))
+    if (at >= 0) out.set(row.id, whole(rows[at]))
   })
   return out
 }

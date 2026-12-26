@@ -69,7 +69,7 @@ pub(crate) fn settle(chains: Vec<Chain>, params: &Params, space: &Space) -> Resu
     for (k, a) in answers.iter().enumerate() {
         if let Some(d) = a.iter().find_map(|p| if let Part::Apart(d) = p { Some(*d) } else { None }) {
             let of = if chains.len() > 1 { format!("第 {} 成分の差", k + 1) } else { "差".into() };
-            return Err(format!("成り立たない（偽）。{point}、{of}（左 − 右）が {}", crate::critical::num_text(d)));
+            return Err(format!("成り立たない（偽）。{point}、{of}（左 − 右）が {}", super::gap_text(d)));
         }
     }
     if all().all(|p| matches!(p, Part::Same(_))) {

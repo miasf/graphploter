@@ -31,6 +31,7 @@ pub(crate) mod dirichlet;
 pub(crate) mod double_sum;
 pub mod eigen;
 pub mod expression;
+pub(crate) mod extremum;
 pub mod figures;
 pub mod finite_prod;
 pub mod finite_sum;

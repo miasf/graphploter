@@ -353,6 +353,20 @@ export function missingParams(error: string | undefined, lookup?: (first: string
 }
 
 /**
+ * 行の誤り「変数 'a' はここでは使えません」の a が、誤りのあるほかの行（a=(2,b,1,…,1) の b が未定義）の定義する名前なら、そのわけの文と、
+ * 先に決める名前（b）。a のスライダーを足すボタンは出さない。`rows` は、ほかの行の定義の名前・誤り・決めていない名前。当てはまらなければ null
+ */
+export function waitsFor(error: string | undefined, rows: () => { name: string | null; error?: string; missing?: string[] }[]): { error: string; missing: string[] } | null {
+  const name = missingParam(error)
+  if (name === null) return null
+  const row = rows().find((r) => r.name === name && r.error)
+  if (!row) return null
+  const missing = missingParams(row.error, (first) => (row.missing?.[0] === first ? row.missing : [first])).filter((n) => n !== name)
+  const [a, why] = [prettyName(name), missing.map(prettyName).join(', ')]
+  return { error: `${a} が決まっていません（${a} の行${missing.length > 0 ? `の ${why} が決まっていない` : 'に誤りがある'}ため）`, missing }
+}
+
+/**
  * 組の行の誤り「変数 'x' はここでは使えません（使える変数: u, v）」で、使える媒介変数の一部（u）だけを使い、残り（v）を使っていないなら、
  * 「x を v と読む」ボタン（行の x を v に書き換えた LaTeX。文書 21 の RD10）。`text` は計算エンジン用の式（使っている名前を見る）。
  * 文字 1 つの名前だけ。行が組 (…) でない・使える媒介変数を 1 つも使っていない・全部使っているなら null

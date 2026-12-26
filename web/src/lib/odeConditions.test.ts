@@ -1,5 +1,5 @@
 // odeConditions.ts のテスト（#168）。実行: npm test
-import { givenConditions, looseCondition, exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
+import { givenConditions, looseCondition, solutionUses, exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -83,6 +83,16 @@ check('境界の条件', given([["y''+y=0", S2], ['y(0)=0'], ['y(\\pi)=1']]), [[
 check('連立', given([["x'=-y,\\ y'=x", ['x', 'y']], ['x(0)=1'], ['y(0)=0']]), [[0, 'x(0)=1,\\ y(0)=0', '1,2']])
 check('方程式の行の条件が先', given([["y'=y,y(0)=1", S1], ['y(0)=5']]), [])
 check('ほかの文字・方程式なし', [given([["y'=y", S1], ['f(0)=1'], ['y=2'], ['y(0)=2+x,z=1']]), given([['y(0)=2']])], [[], []])
+
+check('そろった後の行は、条件でなく主張', given([["x'=1,\\ y'=t,\\ x(0)=0,\\ y(0)=0", ['x', 'y']], ['y(2)=2']]), [])
+check('別の行でそろった後も', given([["y'=y", S1], ['y(0)=1'], ['y(1)=e']]), [[0, 'y(0)=1', '1']])
+const uses = (rows: [string, string[]?][]) => {
+  const list = rows.map(([latex, states], id) => ({ id, latex, states }))
+  return [...solutionUses(list, givenConditions(list))]
+}
+check('解の値を使う行', uses([["y'=y", S1], ['y(0)=1'], ['y(1)=e'], ["y'\\left(1\\right)>0"], ['y=2x']]), [[2, "y'=y,\\ y(0)=1"], [3, "y'=y,\\ y(0)=1"]])
+check('条件が足りなければ使わない', uses([["y''+y=0", S2], ['y(0)=1'], ['y=y(2)']]), [])
+check('方程式が下でも', uses([['y(1)<3'], ["y'=y,y(0)=1", S1]]), [[0, "y'=y,y(0)=1"]])
 
 check('方程式の無い条件', ["y(0)=2", "y'(1)=3", 'y(2)=4', 'f(0)=1', "x(0)=1,\\ y(0)=2", 'y=2'].map(looseCondition), [['y'], ['y'], null, null, ['x', 'y'], null])
 

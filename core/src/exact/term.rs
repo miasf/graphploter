@@ -712,6 +712,17 @@ pub fn call(f: Func, args: Vec<Term>) -> Term {
             return Term::Num((*q).clone());
         }
     }
+    // 平方根の入った数の max・min（min(√34, 1) = 1）も、大小が決まるので 1 つに
+    if let (Func::Max | Func::Min, [first, rest @ ..]) = (f, args.as_slice()) {
+        let want = if f == Func::Max { 1 } else { -1 };
+        let best = rest.iter().try_fold(first, |best, t| {
+            let gap = super::algebraic::of_term(&sub(t.clone(), best.clone()))?;
+            Some(if gap.sign() == want { t } else { best })
+        });
+        if let Some(t) = best.filter(|_| args.iter().all(Term::is_number)) {
+            return t.clone();
+        }
+    }
     if let Some(t) = super::identities::call_identity(f, &args) {
         return t;
     }
@@ -858,6 +869,18 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             let (n, k) = (int_arg(&a[0])?, int_arg(&a[1])?);
             let budget = Budget::new(1_000_000);
             num::binomial(&n, &k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+        }
+        // 順列の数 n(n−1)⋯(n−k+1) と、上昇階乗 a(a+1)⋯(a+k−1)（k は 0 からの整数）
+        Func::NPr | Func::Pochhammer if a.len() == 2 => {
+            let k = int_arg(&a[1]).and_then(|k| u32::try_from(&k).ok()).filter(|k| *k <= 2000)?;
+            let from = if f == Func::NPr {
+                let n = int_arg(&a[0]).filter(|n| *n >= Int::ZERO)?;
+                Rat::from(n - Int::from(k) + Int::ONE)
+            } else {
+                a[0].as_rat()?.clone()
+            };
+            // 順列は、k > n なら 0 を通る
+            Some(Term::Num((0..k).fold(Rat::ONE, |p, j| p * (from.clone() + Rat::from(Int::from(j))))))
         }
         Func::Gcd if a.len() == 2 => Some(Term::Num(Rat::from(num::gcd(&int_arg(&a[0])?, &int_arg(&a[1])?)))),
         Func::Lcm if a.len() == 2 => Some(Term::Num(Rat::from(num::lcm(&int_arg(&a[0])?, &int_arg(&a[1])?)))),

@@ -329,7 +329,12 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             // f(x) = a x の a のように、定義の中のスライダーも
             chain.exprs[k..k + 2].iter().for_each(|e| names.extend(crate::expand::reached_in(e, params)));
             let (l_text, r_text) = (piece(spans[i][k]), piece(spans[i][k + 1]));
-            let written = |text: &str, e: &Expr| crate::judge::with_digits(text, e);
+            // 座標の名前の関数 x(r, θ) は右辺の式に、大きさを書かない単位行列は行列に替えて（[`crate::exact::convert_source`] と同じ）
+            let written = |text: &str, e: &Expr| {
+                let e = crate::judge::with_digits(text, e)?;
+                let e = crate::views::coordinate_functions::opened(&e).unwrap_or(e);
+                Some(crate::views::matrix_rows::opened(&e, params).unwrap_or(e))
+            };
             let exact = written(&l_text, &chain.exprs[k]).zip(written(&r_text, &chain.exprs[k + 1])).map(|(l, r)| [l, r]);
             links.push(Link { item: i, k, rel, l, r, exact, numeric, l_text, r_text, names });
         }
@@ -440,9 +445,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
         // 式で書いたスライダー a = √2 は、その式の値で
-        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im.fract() == 0.0 && v.re.fract() == 0.0) || by_formula(n, params));
-        let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { None };
+        // 小数のスライダーは、短い小数なら書いた桁のとおり（丸めた数 1.4142135623730951 では、等しいとも違うとも言えない）
+        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| !crate::belongs::is_rounded(v.im) && !crate::belongs::is_rounded(v.re)) || by_formula(n, params));
+        let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { steady(link, &used, params, *a, *b) };
         // 丸めの幅が、等しいとみなす許しより広い側があるか（値そのものが丸めの残りかもしれない）
+        let finite = [a.re, a.im, b.re, b.im].iter().all(|v| v.is_finite());
         let blurred = || [&link.l, &link.r].iter().any(|e| crate::value::rounding_width(e, params) > 1e-9 * (1.0 + a.norm().max(b.norm())));
         // 打ち消し合って桁の足りない側があるか。√(x−a)+√(a−x) の x = a のように、分数のままなら決まるものは、それで決める
         let starved = exact.is_none()
@@ -459,9 +466,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 crate::expand::set_kind(format!("真か偽か、値が大きすぎて決められません{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
-            // 数値で求めた積分・極限・無限和は、差が丸めの許しの中でも、等しいとも、どちらが大きいとも言えない
-            // （整数でないスライダーのある行は、丸めた値どうしの比べ）
-            None if link.numeric && whole && link.rel != Rel::Approx && near(*a, *b) && a.re.is_finite() && b.re.is_finite() => {
+            // 差が小さいだけでは、等しいとも、どちらが大きいとも言えない（厳密の道で決まらなかった 2⁻⁶⁴ と 0）
+            None if link.rel != Rel::Approx && finite && near(*a, *b) => {
                 crate::expand::set_kind(if total == 1 {
                     format!("真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）{when}")
                 } else {
@@ -537,11 +543,11 @@ impl Link {
     /// `sides` の小数が全部、行に書いた小数か。展開で数になった積分などの値は、丸めが入っているので、桁のとおりの数とは読めない
     fn only_written_decimals(&self, sides: [&Expr; 2]) -> bool {
         let written: Vec<f64> = [&self.l_text, &self.r_text].iter().flat_map(|t| decimals(t)).map(|d| d.1).collect();
-        let found = std::cell::Cell::new(!written.is_empty());
+        let found = std::cell::Cell::new(true);
         for e in sides {
             e.rewrite(&|x| {
                 if let Expr::Num(v) = x {
-                    found.set(found.get() && (v.fract() == 0.0 || written.contains(&v.abs())));
+                    found.set(found.get() && (v.fract() == 0.0 || v.is_infinite() || written.contains(&v.abs())));
                 }
                 None
             });
@@ -723,6 +729,12 @@ fn real_text(v: f64, sig: usize) -> String {
     }
 }
 
+/// 0 でない差の文。0 に丸まるほど小さければ、桁を付けて
+pub(crate) fn gap_text(v: f64) -> String {
+    let text = crate::critical::num_text(v);
+    if text == "0" && v != 0.0 { tiny_text(v) } else { text }
+}
+
 /// 小さな差の文（有効数字 3 桁。−1.85×10⁻¹⁷）
 fn tiny_text(v: f64) -> String {
     let s = format!("{:.2e}", v.abs());
@@ -752,7 +764,8 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
 /// 丸めの許しの中の差を、書いたとおりの式の分数の計算で決める（スライダー n = 40 のときの 2⁻ⁿ と 0）
 fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{fractions, num};
-    if link.numeric || link.rel == Rel::Approx || !near(a, b) || link.has_decimals() {
+    // 定義の中の桁の長い数は、この計算では丸めた値になる
+    if link.numeric || link.rel == Rel::Approx || !near(a, b) || link.has_decimals() || !crate::expand::current_defs().digits.is_empty() {
         return None;
     }
     let value = |text: &str| match fractions::value(text, params)? {
@@ -783,35 +796,44 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
     let [l, r] = link.exact.as_ref()?;
     let rounded = matches!(link.rel, Rel::Eq | Rel::Ne);
     let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
-    let written = used.iter().any(|n| by_formula(n, params));
-    if used.is_empty() || link.numeric || written {
-        if let Some(found) = compare_terms(l, r, rounded, link.only_written_decimals([l, r]), &given) {
+    // 書いたままの式どうし。同じ文なら、計算できなくても等しい
+    if a.re.is_finite() && link.l_text.split_whitespace().eq(link.r_text.split_whitespace()) {
+        return Some((std::cmp::Ordering::Equal, None));
+    }
+    if link.only_written_decimals([l, r]) {
+        // 式に出てこないスライダー（定義や ∂(x,y)/∂(r,θ) の中）も使う。丸めた値なら、使った所で分かる
+        if let Some(found) = compare_terms(l, r, rounded, Decimals::AsWritten, params) {
             return Some(found);
         }
     }
     if !link.numeric {
-        return if used.is_empty() || written { compare_exactly(&link.l, &link.r, rounded, &given) } else { steady(link, &given) };
+        if let Some(found) = compare_exactly(&link.l, &link.r, rounded, &given) {
+            return Some(found);
+        }
     }
-    // 数値で求めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
+    // 数値で求めた値・展開で丸めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
     // 開いても数値の値が残る側は、書いた式のまま厳密の道に渡す
     let open = |e: &Expr| {
-        let e = by_definition(&e.substitute(&|v| given.get(v).filter(|_| !by_formula(v, params)).map(|v| Expr::Num(v.re))));
+        let value = |v: &C| crate::exact::num::rat_of_literal(v.re).map_or(Expr::Num(v.re), |q| crate::judge::literal::written(&q));
+        let e = by_definition(&e.substitute(&|v| given.get(v).filter(|_| !by_formula(v, params)).map(value)));
         match crate::expand::expand_exactly(&e, params) {
             (Ok(e), false) => e,
             _ => e,
         }
     };
     let (l, r) = (open(l), open(r));
-    compare_terms(&l, &r, rounded, link.only_written_decimals([&l, &r]), &given)
+    let decimals = if link.has_decimals() && link.only_written_decimals([&l, &r]) { Decimals::InRow } else { Decimals::Unknown };
+    compare_terms(&l, &r, rounded, decimals, &given)
 }
 
-/// スライダーの値を使う比べの、値を少し（10⁻⁹ の割合）動かしても変わらない大小。$e^{-a}$（a = 1000）と 0・$1-e^{-a}$ と 1 のように、
-/// 差が f64 の桁に入らないだけで、スライダーの値の丸めのせいではないとき。値を丸めたせいの差（a = 0.333333333333 の 3a と 1）は、動かすと向きが変わる
-fn steady(link: &Link, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    let first = compare_exactly(&link.l, &link.r, false, given)?;
-    if given.len() > 4 || first.0 == std::cmp::Ordering::Equal {
+/// 丸めたスライダーの値を使う比べの、値を少し（10⁻⁹ の割合）動かしても変わらない大小。$e^{-a}$（a = 1000/3）と 0・$1-e^{-a}$ と 1 のように、
+/// 差が f64 の桁に入らないだけで、スライダーの値の丸めのせいではないとき。丸めのせいの差（$a=1.4142135623730951$ の $a^2$ と 2）は、動かすと向きが変わる
+fn steady(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    if link.numeric || link.rel == Rel::Approx || !near(a, b) || used.len() > 4 {
         return None;
     }
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let first = compare_exactly(&link.l, &link.r, false, &given).filter(|f| f.0 != std::cmp::Ordering::Equal)?;
     let same = |name: &str, by: f64| {
         let mut moved = given.clone();
         moved.entry(name.to_string()).and_modify(|v| *v += by * (1.0 + v.norm()));
@@ -937,7 +959,7 @@ pub(crate) fn sign_of_difference(l: &Expr, r: &Expr, params: &Params) -> Option<
 
 /// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない。`given` は、値を入れるスライダー
 fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    compare_terms(l, r, plain, false, given)
+    compare_terms(l, r, plain, Decimals::Unknown, given)
 }
 
 /// $\tanh u=\pm\left(1-\frac{2}{e^{2\lvert u\rvert}+1}\right)$。±1 との差が、桁あふれせずに残る
@@ -972,8 +994,30 @@ fn written_sign(t: &crate::exact::term::Term) -> Option<i32> {
     }
 }
 
-/// [`compare_exactly`]。`written` なら、小数は利用者が書いた桁のとおり（展開の途中で丸めた数ではない）
-fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+/// 0 でない実数の差の符号と、f64 に収まる差の大きさ。0 と見分けられなければ、桁を増やす（$1-\tanh100$ は 10⁻⁸⁷、$1-\cos10^{-20}$ は 10⁻⁴⁰）。
+/// どこまで増やしても 0 を含むなら None（0 かもしれない）
+pub(crate) fn sure_sign(diff: &crate::exact::term::Term) -> Option<(i32, Option<f64>)> {
+    let diff = open_tanh(diff);
+    if let Some(s) = written_sign(&diff) {
+        return Some((s, None));
+    }
+    let d = [64, 512, 2048, 4060].iter().find_map(|&bits| crate::exact::ball::value(&diff, bits).ok().filter(|d| !d.contains_zero()))?;
+    d.is_real().then(|| (if d.re.sign() == dashu::base::Sign::Positive { 1 } else { -1 }, Some(d.to_f64().0)))
+}
+
+/// 式の中の小数の出どころ
+#[derive(Clone, Copy, PartialEq)]
+enum Decimals {
+    /// 書いたままの式（定義の中も）。桁の長い数も、文に書いてある桁で読む
+    AsWritten,
+    /// 展開した式だが、小数は全部、行に書いてある
+    InRow,
+    /// 展開の途中で丸めた数かもしれない
+    Unknown,
+}
+
+/// [`compare_exactly`]。`decimals` は、式の中の小数が、利用者の書いた桁のとおりか
+fn compare_terms(l: &Expr, r: &Expr, plain: bool, decimals: Decimals, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{ball, num, term};
     use std::cmp::Ordering;
     let of_rat = |q: &num::Rat| match num::sign(q) {
@@ -983,8 +1027,13 @@ fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params)
     let defs = crate::expand::current_defs();
     let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
         let mut c = crate::exact::convert::Converter::new(&defs, given);
+        c.as_written = decimals == Decimals::AsWritten;
         let (l, r) = (c.term(l).ok()?, c.term(r).ok()?);
-        if plain && c.decimal && !written {
+        if match decimals {
+            Decimals::AsWritten => c.rounded,
+            Decimals::InRow => false,
+            Decimals::Unknown => plain && c.literal_decimal,
+        } {
             return Some(None);
         }
         let diff = term::sub(l, r);
@@ -995,20 +1044,14 @@ fn compare_terms(l: &Expr, r: &Expr, plain: bool, written: bool, given: &Params)
         if let Some(q) = diff.as_rat() {
             return Some(Some(of_rat(q)));
         }
-        // 差が 0 と見分けられなければ、桁を増やす（1 − tanh 100 は 10⁻⁸⁷、1 − cos 10⁻²⁰ は 10⁻⁴⁰）
-        let diff = open_tanh(&diff);
-        if let Some(s) = written_sign(&diff) {
-            return Some(Some((s.cmp(&0), None)));
+        if let Some((s, gap)) = sure_sign(&diff) {
+            return Some(Some((s.cmp(&0), gap)));
         }
-        let d = [64, 512, 2048, 4060].iter().find_map(|&bits| ball::value(&diff, bits).ok().filter(|d| !d.contains_zero())).or_else(|| ball::value(&diff, 64).ok())?;
+        let d = ball::value(&diff, 64).ok()?;
         let ((re, im), rad) = (d.to_f64(), d.rad.to_f64());
         if !re.is_finite() {
             // f64 に収まらない差（e¹⁰⁰⁰ − e¹⁰⁰¹）
             return (d.is_real() && !d.contains_zero()).then(|| Some((re.total_cmp(&0.0), Some(re))));
-        }
-        // 小さすぎて f64 では 0 になる差（e⁻¹⁰⁰⁰ − 0）
-        if re == 0.0 && d.is_real() && !d.contains_zero() {
-            return Some(Some((if d.re.sign() == dashu::base::Sign::Positive { Ordering::Greater } else { Ordering::Less }, Some(re))));
         }
         // 実数でない差（複素数の値の等式）: 誤差の範囲が 0 を含まなければ、等しくない
         if plain && !d.is_real() && im.abs() > rad && !d.contains_zero() {
@@ -1173,9 +1216,9 @@ pub(crate) fn cancelled_in_f64(l: &Expr, r: &Expr, vars: &[&str], points: &[Vec<
         let bound = || vars.iter().map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect::<Vec<_>>();
         let tl = c.term_with(bound(), l).ok()?;
         let tr = c.term_with(bound(), r).ok()?;
-        Some((tl.clone(), tr.clone(), crate::exact::term::sub(tl, tr)))
+        Some((tl.clone(), tr.clone(), crate::exact::term::sub(tl, tr), c.decimal))
     });
-    let (tl, tr, diff) = terms?;
+    let (tl, tr, diff, rounded) = terms?;
     if diff.is_zero() {
         return Some(false);
     }
@@ -1190,6 +1233,10 @@ pub(crate) fn cancelled_in_f64(l: &Expr, r: &Expr, vars: &[&str], points: &[Vec<
             let (re, im) = z.to_f64();
             re.hypot(im)
         };
+        // 式の小数が丸めた数でなければ、誤差の範囲が 0 を含まないだけで、等しくない（x + 2⁻¹⁴⁰ と x）
+        if !rounded && !d.contains_zero() {
+            return Some(true);
+        }
         let tol = 1e-35 * (1.0 + size(&a).max(size(&b)));
         let rad = d.rad.to_f64();
         if !(rad.is_finite() && size(&a).is_finite() && size(&b).is_finite()) {

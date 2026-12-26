@@ -1371,7 +1371,8 @@ fn pieced_value(x: &mut Expander, r: &StepRule, n: &Expr, args: &[Expr]) -> Opti
         let value = match (op.as_str(), args.as_slice()) {
             ("int", [lo, hi]) => {
                 let mut x = x.borrow_mut();
-                x.scalar(body).ok().and_then(|f| x.pieced_integral(var, lo, hi, &f)).and_then(|(q, _)| whole::number(q.rational()))
+                let f = x.scalar(body).ok();
+                f.and_then(|f| x.pieced_integral(var, lo, hi, &f).and_then(|(q, _)| whole::number(q.rational())).or_else(|| x.empty_integral(var, lo, hi, &f)))
             }
             _ => None,
         };

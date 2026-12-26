@@ -34,6 +34,13 @@ const texts: [string, string][] = [
   [raw`\min_{c}\left(c^2-c\right)`, '@choicemin(c)(c^(2)-c)'],
   [raw`\sup_{c\in A}f\left(c\right)`, '@choicesup(c∈A)f(c)'],
   [raw`\max_{c\in\left\{1,2,5\right\}}\left(c^2-6c\right)`, '@choicemax(c∈⦃1,2,5⦄)(c^(2)-6c)'],
+  // 直積に開けない箱 [-1,1]^n の上の最大・最小
+  [raw`\max_{x\in\left[-1,1\right]^n}a^{\top}x`, '@choicemax(x∈⦃x∣x∈[-1,1]^(n)⦄)a^(T)x'],
+  [raw`m\left(b\right)=\min_{x\in[-1,1]^{n}}a^{\top}x`, 'm(b)=@choicemin(x∈⦃x∣x∈[-1,1]^(n)⦄)a^(T)x'],
+  [raw`\sup_{x\in[0,3]^{12}}a^{\top}x`, '@choicesup(x∈⦃x∣x∈[0,3]^(12)⦄)a^(T)x'],
+  [raw`\inf_{x\in[0,3]^6}a^{\top}x`, '@choiceinf(x∈⦃x∣x∈[0,3]^(6)⦄)a^(T)x'],
+  [raw`\max_{x\in[-1,1]^2}a^{\top}x`, '@max(x;x∈[-1,1]×[-1,1])a^(T)x'],
+  [raw`\max_{t\in[0,1^n]}t`, '@max(t,0,1^(n))t'],
   // 今までの読みのまま: 区間・ℝ の上の最大、順序の関係、幅
   [raw`\max_{t\in\left[0,1\right]}t^2`, '@max(t,0,1)t^(2)'],
   [raw`\sup_{t\in\left(0,1\right)}t^2`, '@sup(t∈(0,1))t^(2)'],

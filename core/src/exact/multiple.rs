@@ -718,6 +718,15 @@ fn intersect_arcs(arcs: &[Arc]) -> Option<Vec<(Term, Term)>> {
     Some(out)
 }
 
+/// 動径の外側の端。内側の端 `lo` より小さければ領域は空なので、`lo` にそろえる（負の面積にしない: $1.44\le x^2+y^2\le1$ の積分は 0）
+fn outer_edge(lo: &Term, highs: &[Term]) -> Option<Point> {
+    if highs.is_empty() {
+        return Some(Point::PlusInf);
+    }
+    let hi = pick(highs, false, &[])?;
+    Some(Point::Finite(if f64_of(&sub(hi.clone(), lo.clone()))? < 0.0 { lo.clone() } else { hi }))
+}
+
 /// 平面の領域が、原点を中心とする円・円環・扇形・象限（動径の条件と、原点を通る直線の半平面だけ）なら極座標の手順
 fn polar(vars: &[String], ineqs: &[Ineq]) -> Option<Vec<Step>> {
     let (x, y) = (vars[0].as_str(), vars[1].as_str());
@@ -746,7 +755,7 @@ fn polar(vars: &[String], ineqs: &[Ineq]) -> Option<Vec<Step>> {
         if lower { lows.push(edge) } else { highs.push(edge) }
     }
     let lo = pick(&lows, true, &[])?;
-    let hi = if highs.is_empty() { Point::PlusInf } else { Point::Finite(pick(&highs, false, &[])?) };
+    let hi = outer_edge(&lo, &highs)?;
     let pieces = intersect_arcs(&arcs)?;
     let [(t0, t1)] = pieces.as_slice() else { return None };
     Some(vec![
@@ -805,7 +814,7 @@ fn spherical(vars: &[String], ineqs: &[Ineq]) -> Option<Vec<Step>> {
         return None;
     }
     let lo = pick(&lows, true, &[])?;
-    let hi = if highs.is_empty() { Point::PlusInf } else { Point::Finite(pick(&highs, false, &[])?) };
+    let hi = outer_edge(&lo, &highs)?;
     let pieces = intersect_arcs(&arcs)?;
     let [(t0, t1)] = pieces.as_slice() else { return None };
     Some(vec![

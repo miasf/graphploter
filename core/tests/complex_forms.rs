@@ -295,7 +295,11 @@ fn the_cauchy_pompeiu_formula() {
     // 等式の行のまま（∂̄f∧dz = −∂f/∂z̄ dz∧dz̄ なので、面の側を引く）
     for (f, yes, no) in [("f(z)=conj(z)", "1/2", "-1/2"), ("f(z)=z^2", "1/4", "1/2")] {
         let formula = |v: &str| format!("((1)/(2pi i))@intset((x,y),(x,y)∈∂(D);{{d_z}})(((f(z))/(z-1/2)))-((1)/(2pi i))@intset((x,y),(x,y)∈D;{{form}})(((1)/(z-1/2))(@cl(∂)f∧dz))={v}");
-        decided(&["D=⦃(x,y)∣x^2+y^2<=4⦄", f], &[&formula(yes)], &[&formula(no)]);
+        decided(&["D=⦃(x,y)∣x^2+y^2<=4⦄", f], &[], &[&formula(no)]);
+        // 正しい値とは 10⁻⁹ より近いが、面の積分は数値なので、等しいとは言わない
+        let row = formula(yes);
+        let said = Sheet::new(&["D=⦃(x,y)∣x^2+y^2<=4⦄", f, &row]).read(2).unwrap().kind;
+        assert!(said.starts_with("真か偽か、数値では決められません") || f == "f(z)=z^2" && said.starts_with(TRUE), "{row}: {said}");
     }
     // 残りの面の側だけで f(a) = 1/2
     is_with(&rows("((1)/(2pi i))@intset((x,y),(x,y)∈D;{form})((@diff({bar_z}) f)((1)/(z-a))dz∧d conj(z))"), &[("a", 0.5)], 0.5, 0.0);

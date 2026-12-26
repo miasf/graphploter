@@ -251,6 +251,8 @@ pub struct Defs {
     repeated: Vec<String>,
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
+    /// f64 では桁が落ちる数の、書いてある桁の値（f64 のビット → 値。違う数が同じ f64 になれば None）。主張の行の厳密な比べに使う
+    pub(crate) digits: Rc<HashMap<u64, Option<crate::exact::num::Rat>>>,
     /// 定義を集めたときのスライダーの値（集合の所属で、要素の名前がスライダーかを見る。文書 26 の SN6）
     pub(crate) sliders: Params,
 }
@@ -968,7 +970,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, sliders: params.clone() };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
         out
@@ -2863,15 +2865,21 @@ pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
 }
 
-/// f の中で、数値の手続き（積分・極限・無限和）か近似を通ったか（外の印はそのまま残す）
+/// 値を f64 に丸めた印を立てる（数値で探した最大・最小）。表示は変えず、主張の判定が、その値を正確な数として比べない
+pub(crate) fn mark_rounded() {
+    ROUNDED.with(|r| r.set(true));
+}
+
+/// f の中で、数値の手続き（積分・極限・無限和）・近似・f64 に丸めた最大最小を通ったか（外の印はそのまま残す）
 pub(crate) fn numeric_in<T>(f: impl FnOnce() -> T) -> (T, bool) {
-    let saved = (approximate(), numeric_used());
+    let saved = (approximate(), numeric_used(), ROUNDED.with(|r| r.replace(false)));
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
     let out = f();
-    let numeric = approximate() || numeric_used();
+    let numeric = approximate() || numeric_used() || ROUNDED.with(|r| r.get());
     APPROX.with(|a| *a.borrow_mut() |= saved.0);
     NUMERIC.with(|n| n.set(n.get() || saved.1));
+    ROUNDED.with(|r| r.set(r.get() || saved.2));
     (out, numeric)
 }
 
@@ -7203,6 +7211,24 @@ impl<'a> Expander<'a> {
         Some((v, exprs))
     }
 
+    /// 上と下の端が同じ積分 $\int_a^af(x)\,dx$ は、中身が a で有限と言えるときだけ 0（$\int_0^0\frac{dx}x$ は None）
+    pub(crate) fn empty_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
+        if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() || has_integral(body) {
+            return None;
+        }
+        let same = isolated(|| Some((self.scalar(lo).ok()?, self.scalar(hi).ok()?)).filter(|(a, b)| a == b).map(|p| p.0))?;
+        let at = isolated(|| self.scalar(body).ok())?.substitute(&|v: &str| (v == var).then(|| same.clone()));
+        if !crate::value::surely_finite(&at, self.params) {
+            return None;
+        }
+        // 0 になって消えたスライダーも、使ったものに数える
+        let mut names = Vec::new();
+        [&same, &at].iter().for_each(|e| e.collect_vars(&mut names));
+        names.retain(|n| self.params.contains_key(n));
+        note_params(&names);
+        Some(Expr::Num(0.0))
+    }
+
     /// 式の形だけで決まる定積分の値（[`crate::exact_zero`]）。0 のときと、丸めない展開（[`expand_exactly`]）で値が式に書けるとき
     fn known_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
         // 入れ子は、中の積分を数値にしてしまうので見ない。極限を探す点ごとの積分も、式の形では決まらない
@@ -7253,6 +7279,9 @@ impl<'a> Expander<'a> {
         }
         // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・|・|・場合分け）は、割って正確に足す
         if let Some(v) = self.pieced_integral(var, lo, hi, body).and_then(|v| v.0.expr()) {
+            return Ok(v);
+        }
+        if let Some(v) = self.empty_integral(var, lo, hi, body) {
             return Ok(v);
         }
         // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）

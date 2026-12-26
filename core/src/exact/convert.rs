@@ -111,6 +111,12 @@ pub struct Converter<'a> {
     terms: HashMap<String, BTreeMap<i64, Term>>,
     /// 入力に小数の字句があった（答えも小数で出す。計画の 2.7）
     pub decimal: bool,
+    /// 式そのものに小数があった（スライダーの値は数えない）
+    pub literal_decimal: bool,
+    /// 入力に、有効数字 16 桁以上の小数（計算の途中で丸めた数かもしれない）があった
+    pub rounded: bool,
+    /// 式は書いたままの形（展開で数に畳んでいない）。f64 で桁が落ちる数は、文に書いてある桁で読む
+    pub as_written: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
     pub analytic: bool,
     /// 入力に自然対数 `ln` があった（D5: 書き出しは `\ln`）
@@ -191,6 +197,8 @@ fn handler(op: &str) -> Option<Handler> {
         "liminf" => Some(|c, var, args, body| tail_limit(c, false, var, args, body)),
         "res" => Some(super::residue::res_handler),
         "coef" => Some(super::coefficient::handler),
+        "max" | "sup" => Some(|c, var, args, body| super::extremum::handler(c, true, var, args, body)),
+        "min" | "inf" => Some(|c, var, args, body| super::extremum::handler(c, false, var, args, body)),
         // 主値・有限部分（文書 41 の CG3）
         "pvint" => Some(|c, var, args, body| agreed_integral(c, "pvint", var, args, body)),
         crate::parser::FP_INT => Some(|c, var, args, body| agreed_integral(c, crate::parser::FP_INT, var, args, body)),
@@ -218,7 +226,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -636,6 +644,17 @@ impl<'a> Converter<'a> {
                 crate::expand::Val::Fn { .. } => Err(Stop::NotFound("entropy(f) は数です".into())),
             };
         }
+        // ρ(M)² の引数は [M, M²]、スライダー ρ との積なら [括弧の中, 後ろの因子]（数値の道の `views::subspaces::values::radius` と同じ読み）
+        match (op, args) {
+            ("specrad", [_, factor]) if self.params.contains_key("rho") => {
+                return self.term(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var("rho".into())), Box::new(factor.clone())));
+            }
+            ("specrad", [m, Expr::Bin(BinOp::Pow, base, k)]) if **base == *m => {
+                let radius = Expr::Op { op: op.into(), args: vec![m.clone(), m.clone()] };
+                return self.term(&Expr::Bin(BinOp::Pow, Box::new(radius), k.clone()));
+            }
+            _ => {}
+        }
         let ready = if matches!(op, "sigmamin" | "sigmamax" | "cond" | "specrad" | "lpnorm") {
             let ready = self.plain_matrix(args);
             if ready.is_none() && self.framed(args) {
@@ -719,7 +738,15 @@ impl<'a> Converter<'a> {
             Expr::Num(v) => {
                 if v.fract() != 0.0 {
                     self.decimal = true;
+                    self.literal_decimal = true;
                 }
+                if self.as_written {
+                    if let Some(found) = self.defs.digits.get(&v.abs().to_bits()) {
+                        let q = found.clone().ok_or_else(|| Stop::NotFound("同じ近似値になる違う数があり、どちらか分かりません".into()))?;
+                        return Ok(Term::Num(if *v < 0.0 { -q } else { q }));
+                    }
+                }
+                self.rounded |= crate::belongs::is_rounded(*v);
                 if v.is_infinite() {
                     return Err(Stop::NotFound("∞ を含む式はまだ厳密に計算できません".into()));
                 }
@@ -784,6 +811,22 @@ impl<'a> Converter<'a> {
                 if let (crate::functions::Func::Mod, [Expr::Bin(BinOp::Pow, base, exp), m]) = (*f, args.as_slice()) {
                     if let Some(t) = self.mod_power(base, exp, m)? {
                         return Ok(t);
+                    }
+                }
+                // 場合分けは、条件の符号が厳密に決まるときだけ、選ばれた場合の式へ進む（選ばれない場合は 0 で割る式でもよい）
+                if let (crate::functions::Func::Piece, Some(chosen)) = (*f, self.chosen_piece(args)) {
+                    return self.term(chosen);
+                }
+                // max の中の −∞・min の中の +∞ に決まる場合分け（触れない弧）は、値に関わらない
+                if let crate::functions::Func::Max | crate::functions::Func::Min = f {
+                    let idle = if *f == crate::functions::Func::Max { f64::NEG_INFINITY } else { f64::INFINITY };
+                    let kept: Vec<Expr> = args
+                        .iter()
+                        .filter(|a| !matches!(a, Expr::Call(crate::functions::Func::Piece, v) if self.chosen_piece(v) == Some(&Expr::Num(idle))))
+                        .cloned()
+                        .collect();
+                    if !kept.is_empty() && kept.len() < args.len() {
+                        return self.term(&if kept.len() == 1 { kept[0].clone() } else { Expr::Call(*f, kept) });
                     }
                 }
                 let written = args.first();
@@ -932,6 +975,8 @@ impl<'a> Converter<'a> {
                 Some(e) => self.term(&e)?,
                 None => return Err(Stop::NotFound("δ を含む関数の積分は、まだ厳密に計算できません".into())),
             },
+            // 漸化式の番号ごとの条件（z_n ≦ 2）は、番号を進めながら分数で
+            Expr::Binder { op, args, body, .. } if op == crate::orbit::OP => crate::orbit::exact(self, args, body)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match self.layered(op, var, args, body).unwrap_or_else(|| h(self, var, args, body)) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
@@ -1068,6 +1113,26 @@ impl<'a> Converter<'a> {
         Ok(t)
     }
 
+    /// 場合分け [`crate::functions::piece_index`] で選ばれる値の式。数だけの条件の符号が、どれも厳密に決まるときだけ
+    fn chosen_piece<'e>(&mut self, args: &'e [Expr]) -> Option<&'e Expr> {
+        let whole = |e: &Expr| if let Expr::Num(v) = e { Some(*v as usize) } else { None };
+        let mut pos = 0;
+        while pos + 2 < args.len() {
+            let (k, strict) = (whole(&args[pos])?, whole(&args[pos + 1])?);
+            let value = args.get(pos + 2 + k)?;
+            let mut holds = true;
+            for (j, cond) in args[pos + 2..pos + 2 + k].iter().enumerate() {
+                let sign = self.term(cond).ok().filter(Term::is_number).and_then(|t| super::extremum::sign(&t))?;
+                holds &= sign > 0 || (sign == 0 && strict >> j & 1 == 0);
+            }
+            if holds {
+                return Some(value);
+            }
+            pos += 3 + k;
+        }
+        None
+    }
+
     /// $a^e \bmod m$ を、$a^e$ を作らずに計算する（$a$・$e$・$m$ が整数で $e \ge 0$ のとき。結果は今の道と同じく $m$ と同じ符号）
     fn mod_power(&mut self, base: &Expr, exp: &Expr, m: &Expr) -> Result<Option<Term>, Stop> {
         let (a, e, m) = (self.term(base)?, self.term(exp)?, self.term(m)?);
@@ -1117,6 +1182,7 @@ impl<'a> Converter<'a> {
             if c.re.fract() != 0.0 {
                 self.decimal = true;
             }
+            self.rounded |= crate::belongs::is_rounded(c.re) || crate::belongs::is_rounded(c.im);
             if c.im == 0.0 {
                 return Ok(Term::Num(re));
             }
@@ -1653,7 +1719,7 @@ impl<'a> Converter<'a> {
     }
 
     /// 名前を、性質の無い文字のまま使って変換する
-    fn symbols<T>(&mut self, names: &[String], f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
+    pub(super) fn symbols<T>(&mut self, names: &[String], f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
         let saved: Vec<Option<Props>> = names.iter().map(|n| self.assume.set(n, Props::NONE)).collect();
         self.frames.push(Frame { vars: names.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect(), barrier: false });
         let r = f(self);

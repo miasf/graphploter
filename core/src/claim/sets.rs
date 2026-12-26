@@ -884,7 +884,8 @@ fn element_in(p: &[f64], written: Option<&Expr>, y: &SetE, params: &Params) -> R
             Some((Answer::Unsure(why), _)) => {
                 return Ok(match if p.len() == 1 { line::subset(&SetE::Finite(vec![at]), y, params) } else { None } {
                     Some(Outcome::Fails(_)) => Ok(false),
-                    Some(Outcome::Holds { reach: Reach::Exact, .. }) => Ok(true),
+                    // 同じ f64 になっただけの数（erf(10) と 1）は、数直線の計算でも同じ
+                    Some(Outcome::Holds { reach: Reach::Exact, .. }) if why != crate::belongs::CLOSE => Ok(true),
                     _ => Err(why),
                 })
             }

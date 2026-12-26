@@ -804,7 +804,8 @@ impl Parser<'_> {
                 };
                 let set = if *self.peek() == Tok::Sym('∈') {
                     self.next();
-                    set_value(self.set_expr()?)
+                    // 点を 1 文字で書いた集合 ⦃x∣x∈[-1,1]^(5)⦄ は、成分の組に（名前の付いた集合は、引くときに開く）
+                    set_value(crate::views::point_letters::open(self.set_expr()?))
                 } else {
                     Expr::Text(String::new())
                 };

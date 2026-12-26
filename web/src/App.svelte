@@ -63,7 +63,7 @@
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -180,7 +180,7 @@
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
-  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, type GivenConditions } from './lib/odeConditions'
+  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
@@ -1511,7 +1511,18 @@
    * 条件だけの行 y(0) = 2 を、常微分方程式の行の初期条件にする（文書 33 の TI7）。方程式の行の id → 条件。
    * 変わったら、方程式の行と条件の行を計算し直す
    */
-  const odeGiven = $derived(givenConditions(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : it.odeStates }))))
+  const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : it.odeStates })))
+  const odeGiven = $derived(givenConditions(odeRows))
+  /** 解の値 y(2) を使う行 → その解を決める方程式の行（条件つき）。変わったら、使う行を計算し直す */
+  const odeUses = $derived(solutionUses(odeRows, odeGiven))
+  let odeUsesSeen = new Map<number, string>()
+  $effect(() => {
+    const [now, before] = [odeUses, odeUsesSeen]
+    odeUsesSeen = now
+    untrack(() => {
+      for (const it of items) if (now.get(it.id) !== before.get(it.id)) schedule(it, 0)
+    })
+  })
   let odeGivenSeen = new Map<number, GivenConditions>()
   /** 初期値・初期時刻の欄に出す値。別の行の条件があれば、その値を重ねる（保存する欄は変えない。条件の行を消せば元の欄に戻る） */
   const odeFields = (item: PlotItem): PlotItem['ode'] => {
@@ -4230,6 +4241,12 @@
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
       for (const k of curveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
+    // 解の値 y(2) の行には、その解を決める方程式の行も
+    const equation = odeUses.get(except.id)
+    if (equation !== undefined) {
+      const text = engineTextOf(equation, undefined)
+      if (text !== null && !out.includes(text)) out.push(text)
+    }
     return out.join('\n')
   }
 
@@ -5255,7 +5272,7 @@
     }
     // 別の行の方程式の初期条件（文書 33 の TI7）: 図形は描かず、どの行に使ったかを言う
     const owner = odeOwner(item)
-    const loose = owner ? null : looseCondition(item.latex)
+    const loose = owner || odeUses.has(item.id) ? null : looseCondition(item.latex)
     if (owner || (loose && !items.some((it) => it !== item && loose.includes(defNameOf(it) ?? '')))) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
       target.removePlot(item.id)
@@ -14071,6 +14088,7 @@
             onDrag={(phase, e) => dragItem(item, phase, e)}
             onStep={(dir) => stepRow({ item }, dir)}
             shadowedDef={shadowedDefs[item.id]}
+            awaited={waitsFor(item.error, () => items.filter((o) => o !== item).map((o) => ({ name: defNameOf(o), error: o.error, missing: o.missing })))}
             dragging={dragId === item.id || (dragFolderId !== null && item.folder === dragFolderId)}
             dims={space.dims}
             viewAxes={space.axes}
