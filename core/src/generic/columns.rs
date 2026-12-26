@@ -8,6 +8,15 @@ use crate::parser::{Constant, Tok};
 
 /// 印を外した行（変わらなければ None）
 pub(super) fn upright(line: &str) -> Option<String> {
+    cut(line, false)
+}
+
+/// 数だけの `ψ=(1,0,0,1)^(T)` の印も外した行（行列の積 ψψ^* を、ここで計算するとき）
+pub(super) fn plain(line: &str) -> Option<String> {
+    cut(line, true)
+}
+
+fn cut(line: &str, numbers: bool) -> Option<String> {
     if !line.contains(")^(T)") {
         return None;
     }
@@ -39,7 +48,7 @@ pub(super) fn upright(line: &str) -> Option<String> {
     }
     let imaginary = (2..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(Constant::I)));
     let whole = matches!(cuts.as_slice(), [(_, end)] if s.tok(2) == Some(&Tok::LParen) && line.trim_end().chars().count() == *end);
-    if cuts.is_empty() || whole && !imaginary {
+    if cuts.is_empty() || whole && !imaginary && !numbers {
         return None;
     }
     let mut out = String::new();

@@ -152,7 +152,7 @@ fn entries(line: &str, src: &str, params: &Params) -> Option<(String, Vec<String
             continue;
         }
         let head = scan.chars(scan.start(k), scan.end(close));
-        let one = |e: &Expr| if matches!(e, Expr::Num(v) if *v == 0.0) { Some("0".to_string()) } else { crate::views::measure::engine_text(e).map(|t| format!("{head}({t})")) };
+        let one = |e: &Expr| if matches!(e, Expr::Num(v) if *v == 0.0) { Some("0".to_string()) } else { entry_text(e).map(|t| format!("{head}({t})")) };
         let Some(items) = items.iter().map(one).collect::<Option<Vec<String>>>() else { continue };
         let text = items.chunks(cols).map(|r| r.join(",")).collect::<Vec<_>>().join(";");
         let names = Scan::new(&body).map(|s| s.names()).unwrap_or_default();
@@ -161,12 +161,37 @@ fn entries(line: &str, src: &str, params: &Params) -> Option<(String, Vec<String
     None
 }
 
+/// 行列の成分を、計算エンジンの文に（ψψ^* の成分は、共役・√ の入った式）
+fn entry_text(e: &Expr) -> Option<String> {
+    use crate::functions::Func;
+    crate::views::measure::engine_text(e).or_else(|| match e {
+        Expr::Const(crate::parser::Constant::I) => Some("i".into()),
+        Expr::Neg(a) => Some(format!("(-{})", entry_text(a)?)),
+        Expr::Bin(op, a, b) => {
+            let sign = match op {
+                crate::parser::BinOp::Add => '+',
+                crate::parser::BinOp::Sub => '-',
+                crate::parser::BinOp::Mul => '*',
+                crate::parser::BinOp::Div => '/',
+                crate::parser::BinOp::Pow => return Some(format!("({})^({})", entry_text(a)?, entry_text(b)?)),
+            };
+            Some(format!("({}{sign}{})", entry_text(a)?, entry_text(b)?))
+        }
+        Expr::Call(f @ (Func::Conj | Func::Sqrt | Func::Exp | Func::Sin | Func::Cos | Func::Abs), v) => match v.as_slice() {
+            [a] => Some(format!("{}({})", f.names()[0], entry_text(a)?)),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// 部分トレース `{Tr}_2(rho)`・`{Tr}_2 rho` を 1 つ、成分の行列に
 fn partial_trace(line: &str, src: &str, params: &Params) -> Option<(String, Vec<String>)> {
     if !line.contains("{Tr}_") {
         return None;
     }
     let scan = Scan::new(line)?;
+    let src = &src.lines().map(|l| super::columns::plain(l).unwrap_or_else(|| l.into())).collect::<Vec<String>>().join("\n");
     for k in 0..scan.len_tokens() {
         let second = match scan.tok(k) {
             Some(Tok::Var(v)) if v == "Tr1" => false,
@@ -186,7 +211,7 @@ fn partial_trace(line: &str, src: &str, params: &Params) -> Option<(String, Vec<
         if rows != cols || d < 2 || d * d != rows {
             continue;
         }
-        let items = items.iter().map(crate::views::measure::engine_text).collect::<Option<Vec<String>>>()?;
+        let items = items.iter().map(entry_text).collect::<Option<Vec<String>>>()?;
         let at = |i: usize, j: usize| (0..d).map(|m| if second { (i * d + m, j * d + m) } else { (m * d + i, m * d + j) }).map(|(r, c)| format!("({})", items[r * cols + c])).collect::<Vec<_>>().join("+");
         let text = (0..d).map(|i| (0..d).map(|j| at(i, j)).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";");
         let names = Scan::new(&body).map(|s| s.names()).unwrap_or_default();
