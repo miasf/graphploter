@@ -1272,6 +1272,12 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::expand::clear_kind();
         return compile_named(&text, params, space);
     }
+    // 実数と宣言した w が今の次元に無い: いつも成り立つ式でなければ、複素数の文字として判定せずに、足りない次元を言う
+    if let Some(small) = crate::declare::beyond(source, space) {
+        let judged = compile_undeclared(source, params, space);
+        let told = judged.as_ref().ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+        return if told.is_some_and(|k| k.starts_with("いつでも成り立つ式ではありません")) { Err(small) } else { judged };
+    }
     compile_undeclared(source, params, space)
 }
 
@@ -2823,7 +2829,7 @@ fn order_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
 }
 
 /// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
-const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
+const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描くか、4 次元の図形として見るには次元を 4 にしてください）";
 
 /// 4 つ組の集合の定義の行 `name = …` の説明: 平面から平面への写像（`(u, v) = 式` に解ける。`F(1, 2)` で点の値が決まる）なら
 /// 平面の写像、ほかは平面の点どうしの関係（文書 13 の RL4）
@@ -5205,7 +5211,7 @@ fn quantified_region(regions: Vec<(Expr, bool)>, q: &Quantifier, ps: &Params, sp
     let n = space.samples;
     let strict = regions.iter().all(|r| r.1);
     let g = regions.into_iter().map(|r| r.0).reduce(|a, b| Expr::Call(crate::functions::Func::Min, vec![a, b])).unwrap_or(Expr::Num(0.0));
-    let g = if q.exists { crate::sweep::minimum(&g, var, (lo, hi), n, ps) } else { crate::sweep::maximum(&g, var, (lo, hi), n, ps) };
+    let g = if q.exists { crate::sweep::sharp_minimum(&g, var, (lo, hi), n, ps) } else { crate::sweep::sharp_maximum(&g, var, (lo, hi), n, ps) };
     if !g.exact {
         crate::expand::add_note(&format!("{sym} は {var} の範囲を {n} 等分した点と、その間の放物線での近似"));
     }
@@ -6731,7 +6737,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
             .map(|v| {
                 let one: Vec<crate::shadow::Relation> = rels.iter().zip(v.chunks(2)).map(|((_, rel, _), lr)| (lr[0].clone(), *rel, lr[1].clone())).collect();
                 let Some(s) = crate::shadow::of(&one, params, space)? else { return Ok(None) };
-                let one = hidden_only_relations(s.rels, params, &s.space)?;
+                let one = hidden_only_relations(s.rels, params, &s.space, false)?;
                 Ok(Some(crate::shadow::settled(system_of(one, params, &s.space)?)))
             })
             .collect::<Result<Option<Vec<Plot>>, String>>()?;
@@ -6746,7 +6752,13 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         }
     }
     // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
-    let rels = hidden_only_relations(rels, params, space)?;
+    let rels = hidden_only_relations(rels, params, space, shape.is_none())?;
+    // どれも断面の値だけで決まった（4D の $w^2<1$）: この断面は、全部か空
+    if shape.is_none() && rels.iter().all(|(l, _, r)| matches!((l, r), (Expr::Num(_), Expr::Num(_)))) {
+        let empty = rels.iter().any(|r| matches!(r.0, Expr::Num(v) if v > 0.0));
+        crate::expand::set_kind(format!("不等式の領域（{}）", if empty { "この断面は空です" } else { crate::section_point::WHOLE }));
+        return Ok(Plot::Multi(Vec::new()));
+    }
     let sides: Vec<Expr> = rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect();
     // 媒介変数表示を不等式で切り取る: 不等式は、射影した後の表示中の座標の式
     if let Some(items) = shape {
@@ -6776,8 +6788,8 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
 /// 連立の関係のうち、表示中の座標を使わず表示していない座標（4D の $w$）を使うものを、断面の値で決めた定数の関係に置き換える（文書 23 の ST3）。
 /// 回転していれば、回した後に表示中の座標を使うかで決める（$x$–$w$ の回転なら $w \ge 0$ は表示中の座標の式なので、そのまま）。
 /// 成り立つ不等式は $-1 \le 0$（いつも中。不等式の本数は書いたまま）、成り立つ等式は外す、成り立たない関係は $1 \le 0$（どこも外。その断面は空）。
-/// 座標を 1 つも使わない関係（$a > 0, b > 0$）と、全部の関係が表示中の座標を使わない式は、今までどおりの誤り
-fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Result<Vec<(Expr, Rel, Expr)>, String> {
+/// 座標を 1 つも使わない関係（$a > 0, b > 0$）は、今までどおりの誤り。全部の関係が表示中の座標を使わない式も、`alone` でなければ誤り
+fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space, alone: bool) -> Result<Vec<(Expr, Rel, Expr)>, String> {
     let shown = space.shown();
     let shown_err = || format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", "));
     let uses_shown = |l: &Expr, r: &Expr| shown.iter().any(|v| l.uses_var(v) || r.uses_var(v));
@@ -6843,7 +6855,7 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
             (false, _) => out.push((Expr::Num(1.0), Rel::Le, Expr::Num(0.0))),
         }
     }
-    if !any_shown {
+    if !any_shown && !alone {
         return Err(shown_err());
     }
     Ok(out)
@@ -7387,6 +7399,21 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         return Ok(p);
     }
     if !shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
+        // 表示していない座標だけの等式（4D の $w^2=1$）: この断面は、全部か空
+        let mut vars = Vec::new();
+        l.collect_vars(&mut vars);
+        r.collect_vars(&mut vars);
+        if vars.iter().any(|v| coord_index(v).is_some()) {
+            let value = |e: &Expr| -> Result<C, String> {
+                let mut v = [C::new(0.0, 0.0)];
+                Program::compile_with(e, &[], &consts)?.eval_batch(&[], &mut v);
+                Ok(v[0])
+            };
+            let (a, b) = (value(&l)?, value(&r)?);
+            let holds = (a - b).norm() <= 1e-12 * (1.0 + a.norm() + b.norm());
+            crate::expand::set_kind(format!("陰関数（{}）", if holds { crate::section_point::WHOLE } else { "この断面は空です" }));
+            return Ok(Plot::Multi(Vec::new()));
+        }
         return Err(format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", ")));
     }
     // `sides` は書いたままの両辺（桁落ちの確かめ。文書 21 の RD9）。描く F は、重根の因数の正の整数乗と絶対値を外した形
@@ -7398,6 +7425,14 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             return compile_pair_with(c, Expr::Num(0.0), params, space, false);
         }
     }
+    let (l, r) = match crate::claim::out_of_scale(&l, &r, &shown_refs, &consts) {
+        // 10⁻²⁰(x² + y² − 1) = 0: 両辺に同じ数を掛けても集合は同じ。値が小さすぎて「どこでも 0」に見えないように
+        Some(k) => {
+            let times = |e: Expr| Expr::Bin(BinOp::Mul, Box::new(Expr::Num(k)), Box::new(e));
+            (times(l), times(r))
+        }
+        None => (l, r),
+    };
     let sides = Some(Box::new([l.clone(), r.clone()]));
     let (l, r) = zero_set_reduced_pair(&l, &r);
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
@@ -7938,7 +7973,51 @@ fn curve_list(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Vec<
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。
 /// 成分は座標の順（x, y, z, w, …）で、すべての成分を計算する。表示する3つの座標への回転・射影は後で行う。
 fn parametric(items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, String> {
-    parametric_variants(items, None, params, space)
+    match real_parts(&items, params, space) {
+        Some(parts) => {
+            let n = parts.len();
+            let plot = parametric_variants(parts, None, params, space).map_err(|e| {
+                if n > space.dims { format!("複素数の成分は実部と虚部の 2 つの座標にするので、実の座標が {n} 個あります。次元を {n} にしてください") } else { e }
+            })?;
+            crate::expand::add_note(&format!("複素数の成分を、実部と虚部の座標で描きました（実の座標 {n} 個）"));
+            Ok(plot)
+        }
+        None => parametric_variants(items, None, params, space),
+    }
+}
+
+/// 媒介変数の組 $(e^{2it},e^{3it})$ の、虚数単位を使っていて値が実数でない成分を、実部と虚部の 2 つの座標に分けた組（ℂ² の曲線は ℝ⁴ の曲線）。
+/// そうした成分が無ければ None（今までの読みのまま。(t, i² t) のような、値が実数の成分も）。
+/// 分けないと、虚部がたまたま 0 の点だけが図になる。媒介変数の無い組（点・ベクトル）・リスト・座標を使う組は、ほかの道が読む
+fn real_parts(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Expr>> {
+    use crate::functions::Func;
+    if items.len() < 2 || !items.iter().any(uses_i) || items.iter().any(|e| first_list(e).is_some() || matches!(e, Expr::Tuple(_))) {
+        return None;
+    }
+    let mut vars = Vec::new();
+    items.iter().for_each(|e| e.collect_vars(&mut vars));
+    vars.sort();
+    vars.dedup();
+    let consts = space.with_hidden(params);
+    let free: Vec<&str> = vars.iter().filter(|v| is_param_var(v)).map(String::as_str).collect();
+    if free.is_empty() || !vars.iter().all(|v| is_param_var(v) || consts.contains_key(v)) {
+        return None;
+    }
+    // 実数でない値の出る成分か: 媒介変数に、ばらばらの値を入れて見る
+    let complex = |e: &Expr| -> bool {
+        if !uses_i(e) || real_by_construction(e, params, space) {
+            return false;
+        }
+        let Ok(p) = Program::compile_with(e, &free, &consts) else { return false };
+        let cols: Vec<Vec<f64>> = (0..free.len()).map(|j| (0..16).map(|k| -1.0 + 0.37 * (k * (j + 1)) as f64 + 0.113 * j as f64).collect()).collect();
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); 16];
+        p.eval_batch(&cols.iter().map(Vec::as_slice).collect::<Vec<_>>(), &mut out);
+        out.iter().any(|v| v.re.is_finite() && v.im.is_finite() && v.im.abs() > 1e-9 * (1.0 + v.re.abs()))
+    };
+    let split: Vec<bool> = items.iter().map(complex).collect();
+    split.contains(&true).then(|| {
+        items.iter().zip(&split).flat_map(|(e, &c)| if c { vec![Expr::Call(Func::Re, vec![e.clone()]), Expr::Call(Func::Im, vec![e.clone()])] } else { vec![e.clone()] }).collect()
+    })
 }
 
 /// [`parametric`] で、リストを展開した組（`variants`）を呼ぶ側が決める（複素平面の点のリスト。#273）。

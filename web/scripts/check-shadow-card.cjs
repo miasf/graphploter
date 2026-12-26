@@ -22,7 +22,7 @@ async function open(browser, mobile) {
   page.errors = []
   page.on('pageerror', (e) => page.errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().slice(0, 300)))
-  await page.goto(base + '/')
+  await page.goto(base + '/', { timeout: 120000 })
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
   await page.waitForTimeout(800)
   return page
@@ -67,7 +67,7 @@ const pick = async (page, x, y) => {
   await ready(page)
 }
 const titles = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card .title')].map((e) => e.innerText))
-const values = async (page) => (await page.evaluate(() => [...document.querySelectorAll('.shadow-card .value')].map((e) => Number(e.innerText.replace('−', '-')))))
+const values = async (page) => (await page.evaluate(() => [...document.querySelectorAll('.shadow-card .value')].map((e) => Number(e.innerText.replace('−', '-').replace('約 ', '')))))
 
 const angles = async (page) => ((await titles(page))[0].match(/−?[\d.]+°/g) ?? []).map((a) => Number(a.replace('−', '-').replace('°', '')))
 const choose = async (page, label, name) => {
@@ -129,7 +129,7 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     await type(page, 'x^2+y^2+z^2+w^2\\le4')
     await press(page, '.shadow-open', '', 3000)
     await pick(page, 0.5, 0.5)
-    check('不等式: 点の上は区間', /w = −2 〜 2$/.test(await text(page, '.shadow-card .over')), true)
+    check('不等式: 点の上は区間', /の上: −2 ≤ w ≤ 2（区間・端を含む）$/.test((await text(page, ".shadow-card .over")).replace(" （", "（")), true)
     await press(page, '.shadow-card button', '斜めに切る', 2500)
     await press(page, '.shadow-card button', '戻す')
     check('戻す', (await titles(page))[1], '断面: w = 0')

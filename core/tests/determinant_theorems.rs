@@ -162,8 +162,9 @@ fn words_for_matrices_have_exact_values() {
 fn own_names_come_first() {
     // I_2 を決めていれば、それ。I_2(x) は変形ベッセル関数のまま
     // 定義の表に入らない行（番号のついた名前の式）でも、黙って単位行列にしない
-    let own = Sets::new().def("I_2=x^(2)").error("y=I_2+1");
-    assert!(own.contains("'I2'") && !own.contains("行列"), "{own}");
+    // 座標の式に付けた名前なので、y = x² + 1 と同じ図
+    let own = Sets::new().def("I_2=x^(2)");
+    assert_eq!(own.shape("y=I_2+1").bits, Sets::new().shape("y=x^(2)+1").bits);
     let got = Sets::new().slider("I2", 7.0).read("y=x+I_2");
     assert!(got.is_ok_and(|k| k.starts_with("y = f(x")));
     assert!((value(&[], "I_2(1)") - 0.135_747_669_767_038_3).abs() < 1e-12);

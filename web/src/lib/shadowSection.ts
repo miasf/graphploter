@@ -4,6 +4,8 @@
 // 切る向き n を変えると、h は n の向きの座標 n·p になる（計算エンジンから見ると、回転が増えただけ）。
 // 点の座標で決まる図形（媒介変数）の断面は、影のメッシュの隠れた座標の値から切り出す。等式・不等式の断面は、計算エンジンに頼む
 
+import type { Op } from './fiber.ts'
+import { sampling } from './hiddenSets.ts'
 import { givensAngles, rotationMatrix } from './flatTilt.ts'
 import { coordName, prettyName } from './params.ts'
 import { PLOT_NO_REFINE, type MeshData, type PlotRequest } from './types.ts'
@@ -35,19 +37,22 @@ export function coordStates(v: {
   placed: boolean
   /** 影の色にした座標の名前 */
   color?: string
+  /** 札の影でつぶしている座標（5 次元以上の等式・不等式。無ければ本体の図のまま） */
+  squashed?: readonly number[]
 }): CoordState[] {
   return Array.from({ length: v.dims }, (_, k): CoordState => {
     const name = prettyName(coordName(k))
     const at = v.axes.indexOf(k)
     if (at >= 0) return { name, state: 'axis', text: ['横', '奥', '縦'][at] }
     if (v.placed && v.color === name) return { name, state: 'color', text: '色' }
+    if (v.squashed && !v.placed) return v.squashed.includes(k) ? { name, state: 'shadow', text: 'つぶす' } : { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
     if (v.placed || v.ranged.includes(k)) return { name, state: 'shadow', text: '影' }
     return { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
   })
 }
 
 /** 等式・不等式の行を「左辺 − 右辺」と関係に分ける。1 本でなければ null */
-export function relationOf(source: string): { left: string; right: string; op: '=' | '<' | '>' } | null {
+export function relationOf(source: string): { left: string; right: string; op: Op } | null {
   let depth = 0
   const cuts: number[] = []
   for (let i = 0; i < source.length; i++) {
@@ -64,7 +69,8 @@ export function relationOf(source: string): { left: string; right: string; op: '
   const op = source[at]
   const right = source.slice(at + 1).replace(/^=/, '').trim()
   const left = source.slice(0, at).trim()
-  return left && right ? { left, right, op: op === '=' ? '=' : '<≤'.includes(op) ? '<' : '>' } : null
+  const closed = source[at + 1] === '='
+  return left && right ? { left, right, op: op === '<' && closed ? '≤' : op === '>' && closed ? '≥' : (op as Op) } : null
 }
 
 const length = (n: Row) => Math.hypot(...n)
@@ -124,10 +130,26 @@ export interface Shape {
   /** 頂点ごとの、隠れた座標の値（影の色を頼んだ図形だけ） */
   hidden: Float32Array | null
   range: [number, number] | null
+  /** 線でつながない点（有限集合） */
+  dots?: true
+  /** 頂点ごとの全部の座標（dims 個ずつ。5 次元以上の、点の座標で決まる図形） */
+  full?: { at: Float32Array; dims: number }
 }
 
 /** 計算エンジンの返事のメッシュ → 小さな図の形。1 次式・基準点は掛けておく */
 export function shapeOf(mesh: MeshData): Shape {
+  const spots = mesh.positions.length === 0 ? mesh.scene?.points.find((p) => p.n > 0) : undefined
+  if (spots) return { points: Float32Array.from(mesh.scene!.data.slice(spots.at, spots.at + spots.n)), triangles: new Uint32Array(), curve: true, hidden: null, range: null, dots: true }
+  // 1 点に縮んだ断面は、同じ点を 2 度と区切り（core/src/section_point.rs）。等式では positions、不等式では足した線 extra に入る
+  const bare = mesh.positions.length > 0 ? mesh.positions : (mesh.extra ?? mesh.positions)
+  if (mesh.indices.length === 0 && bare.length > 0 && bare.length <= 9) {
+    const seen = new Map<string, number[]>()
+    for (let k = 0; k + 2 < bare.length; k += 3) {
+      const p = [0, 1, 2].map((d) => bare[k + d] + (mesh.origin?.[d] ?? 0))
+      if (p.every(Number.isFinite)) seen.set(p.join(), p)
+    }
+    if (seen.size === 1) return { points: Float32Array.from([...seen.values()].flat()), triangles: new Uint32Array(), curve: true, hidden: null, range: null, dots: true }
+  }
   const n = mesh.positions.length / 3
   const points = new Float32Array(mesh.positions)
   const [t, o] = [mesh.transform, mesh.origin]
@@ -184,6 +206,8 @@ export interface Hit {
   point: P3
   depth: number
   hidden: number | null
+  /** 全部の座標 */
+  full?: number[]
 }
 
 /** 画面の点 (u, v) を通る視線が図形と交わる所。手前から。project は点 → [横, 縦, 奥行き（大きいほど手前）] */
@@ -194,9 +218,13 @@ export function raysHit(s: Shape, project: (p: P3) => readonly [number, number, 
   const add = (ks: number[], ts: number[]) => {
     const sum = (f: (k: number) => number) => ks.reduce((r, k, i) => r + ts[i] * f(k), 0)
     const point = [0, 1, 2].map((d) => sum((k) => s.points[3 * k + d])) as unknown as P3
-    if (point.every(Number.isFinite)) out.push({ point, depth: sum((k) => flat[k][2]), hidden: s.hidden ? sum((k) => s.hidden![k]) : null })
+    if (point.every(Number.isFinite)) out.push({ point, depth: sum((k) => flat[k][2]), hidden: s.hidden ? sum((k) => s.hidden![k]) : null, ...(s.full ? { full: Array.from({ length: s.full.dims }, (_, d) => sum((k) => s.full!.at[k * s.full!.dims + d])) } : {}) })
   }
-  if (s.curve) {
+  if (s.dots) {
+    const d = flat.map((p) => Math.hypot(p[0] - u, p[1] - v))
+    const k = d.indexOf(Math.min(...d))
+    if (d[k] < near) flat.forEach((_, m) => { if (d[m] < d[k] + 1e-6) add([m], [1]) })
+  } else if (s.curve) {
     // 線: 押した所の近くを通る区間ごとに、一番近い点
     let best: { d: number; k: number; t: number } | null = null
     for (let k = 0; k <= n - 1; k++) {
@@ -225,6 +253,12 @@ export function raysHit(s: Shape, project: (p: P3) => readonly [number, number, 
       if (t1 < 0 || t2 < 0 || t1 + t2 > 1) continue
       add([i, j, l], [1 - t1 - t2, t1, t2])
     }
+    // 縁のすぐ外は、縁の点を押したことにする
+    if (out.length === 0) {
+      let [k, d] = [-1, Math.min(near, 5)]
+      flat.forEach((p, m) => { const e = Math.hypot(p[0] - u, p[1] - v); if (e < d) [k, d] = [m, e] })
+      if (k >= 0) add([k], [1])
+    }
   }
   return out.sort((a, b) => b.depth - a.depth)
 }
@@ -241,51 +275,6 @@ export function valuesOver(hits: readonly Hit[], p: P3, near: number, eps: numbe
   return distinct(hits.flatMap((h) => (h.hidden !== null && Math.hypot(h.point[0] - p[0], h.point[1] - p[1], h.point[2] - p[2]) <= near ? [h.hidden] : [])), eps)
 }
 
-/**
- * f(h) = 0 の解（等式）か、f(h) < 0 の区間（不等式。sign を掛けておく）。lo〜hi を n 等分して符号の変わる所を 2 分で詰める。
- * 触れるだけの解（符号の変わらない所）は、|f| の谷を詰めて 0 とみなせるときだけ。
- */
-export function solveOver(f: (h: number) => number, lo: number, hi: number, n = 48): { roots: number[]; inside: [number, number][] } {
-  const xs = Array.from({ length: n + 1 }, (_, k) => lo + ((hi - lo) * k) / n)
-  const ys = xs.map(f)
-  const top = Math.max(...ys.filter(Number.isFinite).map(Math.abs), 1e-300)
-  const roots: number[] = []
-  for (let k = 0; k <= n; k++) {
-    if (ys[k] === 0) roots.push(xs[k])
-    if (k < n && ys[k] * ys[k + 1] < 0) {
-      let [a, b, ya] = [xs[k], xs[k + 1], ys[k]]
-      for (let i = 0; i < 24; i++) {
-        const m = (a + b) / 2
-        const y = f(m)
-        if (y === 0) a = b = m
-        else if (y < 0 === ya < 0) [a, ya] = [m, y]
-        else b = m
-      }
-      // 無限大をまたいだだけの所は解でない
-      if (Math.abs(f((a + b) / 2)) < 1e-3 * top) roots.push((a + b) / 2)
-    }
-    if (k > 0 && k < n && ys[k - 1] * ys[k] > 0 && ys[k] * ys[k + 1] > 0 && Math.abs(ys[k]) <= Math.abs(ys[k - 1]) && Math.abs(ys[k]) <= Math.abs(ys[k + 1])) {
-      let [a, b] = [xs[k - 1], xs[k + 1]]
-      for (let i = 0; i < 30; i++) {
-        const [p, q] = [a + (b - a) / 3, b - (b - a) / 3]
-        if (Math.abs(f(p)) < Math.abs(f(q))) b = q
-        else a = p
-      }
-      if (Math.abs(f((a + b) / 2)) < 1e-9 * top) roots.push((a + b) / 2)
-    }
-  }
-  const found = distinct(roots, (hi - lo) * 1e-6)
-  const ends = [lo, ...found.filter((r) => r > lo && r < hi), hi]
-  const inside: [number, number][] = []
-  for (let k = 0; k + 1 < ends.length; k++) {
-    if (!(f((ends[k] + ends[k + 1]) / 2) < 0)) continue
-    const last = inside[inside.length - 1]
-    if (last && last[1] === ends[k]) last[1] = ends[k + 1]
-    else inside.push([ends[k], ends[k + 1]])
-  }
-  return { roots: found, inside }
-}
-
 /** 同じ間隔の断面の値（両端は点につぶれることが多いので、1 段ずつ内側） */
 export function evenCuts(lo: number, hi: number, n: number): number[] {
   return Array.from({ length: n }, (_, k) => lo + ((hi - lo) * (k + 1)) / (n + 1))
@@ -295,24 +284,32 @@ export function evenCuts(lo: number, hi: number, n: number): number[] {
 export const SHADOW_ID_BASE = 2 ** 30 + 2 ** 29
 
 /** 小さな図 1 枚の依頼。cut が null なら影、数なら隠れた座標 h = cut の断面（等式・不等式の行） */
-export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number }): PlotRequest {
+export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number
+  /** 影でつぶす座標と、その範囲（無ければ h だけ） */
+  squash?: readonly { k: number; range: readonly [number, number] }[]
+  /** そのほかの止める値 [座標, 値] */
+  fixed?: readonly (readonly [number, number])[]
+  resolution?: number }): PlotRequest {
   const { field: _f, strip: _s, poiOnly: _p, sliceArea: _a, flatPos: _c, home: _h, flow: _w, log: _l, aspect: _t, ...rest } = base
   const slice = [...base.space.slice]
   const ranges = base.space.ranges.map(() => null) as ([string, string] | null)[]
   if (!v.placed && v.cut !== null) slice[v.h] = v.cut
-  if (!v.placed && v.cut === null) {
-    ranges[v.h] = [String(v.range[0]), String(v.range[1])]
-    slice[v.h] = 0
+  if (!v.placed) for (const [k, c] of v.fixed ?? []) slice[k] = c
+  const squash = v.placed || v.cut !== null ? [] : (v.squash ?? [{ k: v.h, range: v.range }])
+  for (const s of squash) {
+    ranges[s.k] = [String(s.range[0]), String(s.range[1])]
+    slice[s.k] = 0
   }
+  const quality = sampling(squash.length)
   // 不等式の影は、境目（等式）の影で描く（計算エンジンの「範囲で重ねる」は等式だけ）。中身のある領域なら、外側の形は同じ
   const r = !v.placed && v.cut === null ? relationOf(base.source) : null
   return {
     ...rest,
     ...(r && r.op !== '=' ? { source: `${r.left}=${r.right}` } : {}),
-    itemId: SHADOW_ID_BASE + 16 * (base.itemId % 2 ** 24) + v.slot,
+    itemId: SHADOW_ID_BASE + 128 * (base.itemId % 2 ** 21) + v.slot,
     resolution: 48,
-    implicitResolution: 28,
-    space: { ...base.space, axes: [...v.axes], slice, ranges, samples: 24, rotation: [...v.rotation], perspective: 0 },
+    implicitResolution: v.resolution ?? quality.resolution,
+    space: { ...base.space, axes: [...v.axes], slice, ranges, samples: quality.per, rotation: [...v.rotation], perspective: 0 },
     hidden: null,
     cut: null,
     flat: false,

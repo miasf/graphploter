@@ -2860,9 +2860,9 @@ impl Eliminator<'_> {
             (a, b)
         };
         let m = if max {
-            crate::sweep::maximum(g, var, range, self.n, ps)
+            crate::sweep::sharp_maximum(g, var, range, self.n, ps)
         } else {
-            crate::sweep::minimum(g, var, range, self.n, ps)
+            crate::sweep::sharp_minimum(g, var, range, self.n, ps)
         };
         let n = self.n;
         if !finite {

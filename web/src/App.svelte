@@ -157,6 +157,7 @@
   import PreimageCard from './lib/PreimageCard.svelte'
   import { apart, branchLines, Follower, moveProbe, preimageText, readoutTail, restartTrail, trailPoints, type Followed, type Preimage } from './lib/complexBranch'
   import ShadowCard from './lib/ShadowCard.svelte'
+  import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { relationOf } from './lib/shadowSection'
   import {
@@ -2562,7 +2563,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
+  const shapeChanging = () => shadowMoving || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -3514,7 +3515,7 @@
   })
 
   /** 変数の属する所の宣言 (z,w)∈ℂ²（lib/declarations.ts）: 行の id → 使う宣言の行（定義の行と一緒に渡す） */
-  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared }))))
+  const declared = $derived(resolveDeclarations(items.map((it) => ({ id: it.id, text: isAux(it) || it.param ? null : engineTextOf(it.latex, it.view), note: it.note, bound: it.declared, spans: declaredSpans(it) }))))
   const declarations = $derived(declared.lines)
   $effect(() => {
     const { bound } = declared
@@ -4679,6 +4680,15 @@
       item.info = undefined
       const path = rangePathOf(item)
       rangePaths.set(item.id, path)
+      const spans = path === null ? declared.spans.get(item.id) : undefined
+      if (spans) {
+        item.error = undefined
+        item.rangeSliders = undefined
+        item.usedParams = []
+        const names = spans.map((n) => prettyName(n.replace(/[{}]/g, ''))).join(', ')
+        item.info = `${names} の範囲（宣言した座標。このまとまりの、${names} を使う式に掛けています）`
+        return
+      }
       const owner = path ?? rangeOwnerOf(item)
       if (owner !== null) {
         item.error = undefined
@@ -5572,6 +5582,8 @@
         item.info += ' · 値が表示範囲の外なので、見えません'
         return
       }
+      // 不等式で切り取った面が空なのは、条件を満たす所が無いから（わけは emptyFigure.ts の文）
+      if (res.kind.includes('不等式で切り取り')) return
       // 値がどこでも定義されない（a = 0 の y = 1/a）なら、複素数の案内でなくその理由（#263）
       if (res.undefinedNote) {
         item.info += ` · ${res.undefinedNote}`
@@ -6138,6 +6150,25 @@
     const slider = { ...(range ? { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) } : { min: -10, max: 10, complex: false, stack: false }), added: true }
     items.splice(k, 0, newItem(line, { folder: item.folder, slider }))
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
+  }
+
+  /** 名前の範囲だけの行 0 \le t \le 2\pi の、名前ごとの条件（宣言した座標の範囲になる候補。lib/declarations.ts） */
+  function declaredSpans(item: PlotItem): { name: string; text: string }[] | undefined {
+    if (item.param || isAux(item) || !/[<>]|\\(?:le|ge|lt|gt|in)(?![A-Za-z])/.test(item.latex)) return undefined
+    const conds = parsedConditions(item.latex)
+    const ranges = conds ? conditionRanges(conds) : []
+    // 条件が、名前 1 つと両端だけの並び（端に別の範囲の名前が入る 0 ≤ s ≤ t は除く）
+    if (ranges.length === 0 || conds!.length !== ranges.length || ranges.some((r) => r.integer || (r.lo === undefined && r.hi === undefined))) return undefined
+    const out: { name: string; text: string }[] = []
+    for (const r of ranges) {
+      const name = latexName(r.name)
+      const latex = `${r.lo === undefined ? '' : `${r.lo}${r.loOpen ? '<' : '\\le '}`}${name}${r.hi === undefined ? '' : `${r.hiOpen ? '<' : '\\le '}${r.hi}`}`
+      const text = engineTextOf(latex, item.view)
+      const own = engineTextOf(name, item.view)
+      if (text === null || own === null) return undefined
+      out.push({ name: own, text })
+    }
+    return out
   }
 
   /** 条件の行で、名前のスライダーがまだ無ければ、範囲つきで足すスライダー（Q2）。スライダーの行の計算待ちなら 'wait' */
@@ -11871,6 +11902,8 @@
 
   // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
 
+  /** 並べ見の札が、断面の値を動かしている間 */
+  let shadowMoving = false
   /** 並べ見を開いている行 */
   let shadowId = $state<number | null>(null)
   /** その行の描く依頼が新しくなった回数（poiBase は状態でないので） */
@@ -11887,32 +11920,47 @@
   function shadowRelation(item: PlotItem, base: PlotRequest) {
     const r = relationOf(base.source)
     if (!r) return null
-    const defs = currentDefinitions(item)
+    const flip = r.op === '>' || r.op === '≥'
+    // (z, w, v) ∈ ℂ³ の宣言を使う行: 式はその文字の関数にして、実部と虚部を渡す（宣言の文は、文字の意味が重なるので外す）
+    const letters = complexLetters(currentDefinitions(item), base.space.dims)
+    const defs = letters ? currentDefinitions(item).split('\n').filter((l) => !complexLetters(l, base.space.dims)).join('\n') : currentDefinitions(item)
     // ほかの行で使っていない名前の関数にして、点を代入する
-    const name = [...'QHKJUVW'].find((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
-    if (!name) return null
+    const [name, inner] = [...'QHKJUVW'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+    if (!name || (letters && !inner)) return null
     // 5 つ目からの座標 w2, … は仮引数の名前にできないので、使っていない文字に替える
     const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
     const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
     if (args.includes(undefined as unknown as string)) return null
-    const body = (r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+    const body = (flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
       .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
       // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
       .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
-    const def = `${name}(${args.join(',')})=${body}`
+    const def = letters
+      ? `${inner}(${letters.join(',')})=${flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
+      : `${name}(${args.join(',')})=${body}`
     const params = currentParams()
     // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
     void complexReady
     const trial = evalValue(`${name}\\left(${args.map((_, k) => 0.37 + 0.11 * k).join(',')}\\right)`, params, () => complexReady++, `${defs}\n${def}`)
     // この道では読めない式（番号で動く和など）
     if (trial && 'error' in trial && !trial.error.includes('有限')) return null
-    // 3e-8 のような指数の形は式として読めないので、小数で書く
+    // 3e-8 のような指数の形は式として読めないので、小数で書く。桁は落とさない
+    const num = (t: number) => (/e-/.test(String(t)) ? `(${t.toFixed(Math.min(36, 17 - Math.floor(Math.log10(Math.abs(t))))).replace(/\.?0+$/, '')})` : `(${t})`)
     return {
-      equation: r.op === '=',
+      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係 */
+      op: r.op === '=' ? ('=' as const) : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
       ready: trial !== null,
       value: (p: readonly number[]) => {
-        const got = evalValue(`${name}\\left(${p.map((v) => v.toFixed(12)).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
+        const got = evalValue(`${name}\\left(${p.map(num).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
         return got && 'value' in got ? got.value : NaN
+      },
+      // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
+      plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {
+        const q = [...'QHKJUVW'].find((c) => c !== name && c !== inner && !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+        if (!q) return null
+        const source = `${q}(x,y)=(${name}(${p.map((c, k) => `${num(c)}+${num(u[k])}*x+${num(v[k])}*y`).join(',')}),0)`
+        const got = planeValues({ source, defs: `${defs}\n${def}`, params }, at, () => {})
+        return got && 'ok' in got ? got.ok.map((w) => w && w[0]) : null
       },
     }
   }
@@ -12138,8 +12186,7 @@
   function setComplexProbe(item: PlotItem, p: Point, how: { jump?: boolean; every?: boolean } = {}) {
     const c = item.complexRow
     if (!c || (!how.jump && c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
-    const follow = c.probe && complexReads[item.id]?.follow
-    moveProbe(c, p, complexSpan(), follow && follow.spots.length === 0 ? { jump: true } : how)
+    moveProbe(c, p, complexSpan(), complexFollowers.get(item.id)?.single ? { jump: true } : how)
   }
   const complexSpan = () => Math.max(complexRect[1] - complexRect[0], complexRect[3] - complexRect[2])
 
@@ -13513,6 +13560,7 @@
           height={viewerH}
           ask={requestSlicePane}
           relation={sPlaced ? null : shadowRelation(sItem, sBase)}
+          letters={complexLetters(currentDefinitions(sItem), space.dims)}
           onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
           onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
           rotation={rotationOf(sItem).rotation}
@@ -13525,6 +13573,10 @@
             animationChanged()
           }}
           onRates={(r) => setRates(groupIdOf(sItem), r)}
+          onMoving={(on) => {
+            shadowMoving = on
+            refine()
+          }}
           onClose={() => (shadowId = null)}
         />
       {/key}
@@ -13589,7 +13641,7 @@
           trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
           going={complexGoing?.values ?? []}
           solutions={complexPreimage?.roots ?? []}
-          onTarget={(w) => (cItem.complexRow!.target = w)}
+          onTarget={(w) => { cItem.complexRow!.target = w }}
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
           on3d={() => setFlat(false)}

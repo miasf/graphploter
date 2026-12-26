@@ -113,6 +113,11 @@ export class Follower {
   private stop: Stop | null = null
   private spots: Spot[] = []
 
+  /** 多価の関数が無い行と分かっているか */
+  get single(): boolean {
+    return this.key !== '' && this.spots.length === 0
+  }
+
   /** key は式・定義・スライダーの値（変わったら、始めから計算し直す） */
   run(key: string, row: Pick<ComplexRow, 'trail' | 'probe'>, ask: Ask): Followed | null {
     const all = trailPoints(row)

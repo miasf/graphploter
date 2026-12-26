@@ -1180,6 +1180,55 @@ pub(crate) fn cancels_in_f64(l: &Expr, r: &Expr, vars: &[&str], consts: &Params)
     any && smax > 0.0 && smax * f64::EPSILON / 2.0 > CANCEL_RATIO * fmax
 }
 
+/// 等式 l = r の両辺の差が、格子のどこでも極端に小さい（大きい）とき、差をふつうの大きさにする倍率（10 の累乗）。
+/// $10^{-20}(x^2+y^2+z^2-1)=0$ は、値が小さいだけで恒等式ではない。桁落ち（足し引きの丸めと同じ大きさの差）・本当の恒等式は None
+pub(crate) fn out_of_scale(l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -> Option<f64> {
+    let diff = Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()));
+    let most = on_cancel_grid(&diff, vars, consts)?.iter().filter(|v| finite_c(v)).map(|v| v.norm()).fold(0.0f64, f64::max);
+    if most == 0.0 || (1e-9..1e25).contains(&most) || !most.is_normal() {
+        return None;
+    }
+    // 大きいほうは、どこでも大きいときだけ。遠くだけで大きい式（(x²+y²−1)^64・|z₈| = 2）に掛けると、曲線のある所の値が消える
+    let least = on_cancel_grid(&diff, vars, consts)?.iter().filter(|v| finite_c(v) && v.norm() > 0.0).map(|v| v.norm()).fold(f64::INFINITY, f64::min);
+    if most > 1.0 && least < 1e12 {
+        return None;
+    }
+    // 小さいほうは、丸めの誤差がその大きさに残っただけ（sin²x + cos²x − 1）かもしれない。高い精度の値と合うときだけ
+    if most < 1e-9 && !same_when_precise(l, r, &diff, vars, consts, most) {
+        return None;
+    }
+    Some(10f64.powi(-(most.log10().floor() as i32)))
+}
+
+/// l − r の f64 の値が、高い精度（[`crate::exact::ball`]）の値と `most` の 10⁻⁶ まで合うか（格子の点から 5 つ）。計算できなければ偽
+fn same_when_precise(l: &Expr, r: &Expr, diff: &Expr, vars: &[&str], consts: &Params, most: f64) -> bool {
+    use crate::exact::ball::{self, Ball};
+    use crate::exact::term::Term;
+    let cols = cancel_grid(None, vars.len());
+    let Some(near) = on_grid(diff, vars, consts, &cols) else { return false };
+    let good: Vec<usize> = (0..near.len()).filter(|&k| finite_c(&near[k])).collect();
+    if good.is_empty() {
+        return false;
+    }
+    let defs = crate::expand::current_defs();
+    let (terms, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
+        let mut c = crate::exact::convert::Converter::new(&defs, consts);
+        let bound = || vars.iter().map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect::<Vec<_>>();
+        Some((c.term_with(bound(), l).ok()?, c.term_with(bound(), r).ok()?))
+    });
+    let Some((tl, tr)) = terms else { return false };
+    (0..5).all(|i| {
+        let k = good[(2 * i + 1) * good.len() / 10];
+        let values: Option<Vec<(String, Ball)>> =
+            vars.iter().zip(&cols).map(|(v, c)| Some((v.to_string(), Ball::rat(&crate::exact::num::rat_of_literal(c[k])?, RECHECK_BITS + 32)))).collect();
+        let Some(values) = values else { return false };
+        let at = ball::with_values(values, || Some((ball::value(&tl, RECHECK_BITS).ok()?, ball::value(&tr, RECHECK_BITS).ok()?)));
+        let Some((a, b)) = at else { return false };
+        let (re, im) = ball::add(&a, &ball::neg(&b)).to_f64();
+        (re - near[k].re).hypot(im - near[k].im) <= 1e-6 * most
+    })
+}
+
 /// 陽関数「表示中の座標 `axis` = f」の f を f64 で計算する丸め（f の足し引きの項の大きさの和の 2⁻⁵³ 倍）の、描く尺度
 /// （桁落ちを見る格子での |座標 − f| の最大）に対する割合（文書 22 の RC16・issue #367）。[`CANCEL_RATIO`] を超えたら桁落ち。
 /// [`cancels_in_f64`] の l = 座標・r = f と同じ格子・同じ物差しだが、f は値の座標を使わないので、残りの座標の格子（2D は 21 点・3D は 9² 点）

@@ -8,6 +8,8 @@ const REASONS: [RegExp, (m: RegExpExecArray) => string][] = [
   [/（表示範囲の外にあります。(\([^()]*\)) の近く）/, (m) => `表示範囲の外にあります（${m[1]} の近く）`],
   [/（表示範囲の中にはありません）/, () => '表示範囲の中にはありません'],
   [/（1 点 (\([^()]*\)) だけ）/, (m) => `1 点 ${m[1]} だけ`],
+  [/（表示範囲の全部の点が入ります。塗っていません）/, () => '表示範囲の全部の点が入ります（塗っていません）'],
+  [/（表示範囲では、調べた点が全部入ります。境の面が見つからないので、塗っていません）/, () => '調べた点は全部入ります（境の面が無いので、塗っていません）'],
   [/（描ける所が見つかりません。空とは言い切れません）/, () => '描ける所が見つかりません（空とは限りません）'],
 ]
 
@@ -18,6 +20,10 @@ const SECTION = /（この断面(?:は|の点は)[^）]*(?:\([^()]*\)[^）]*)?�
 export function withoutEmptyNote(kind: string): string {
   return REASONS.reduce((k, [r]) => k.replace(r, ''), kind)
 }
+
+/** 点の集まりを面で描く種類（陰関数・不等式・関数の曲面・連立・立体・範囲で重ねた図）。図が無いことに、わけが要るのはこれだけ。
+ *  数列・ベクトルの定義や、描かない関係の行は、初めから図が無い */
+const FIGURE = /陰関数|不等式|領域|[a-zA-Zθφρw₂-₉]\s*=\s*[a-zA-Z]\(|曲面|曲線|連立|立体|集合の図|切り口|断面/
 
 type Drawn = Pick<MeshData, 'positions' | 'indices'> & Partial<MeshData>
 
@@ -37,5 +43,8 @@ export function surfaceSizeText(kind: string, mesh: Drawn): string {
   }
   if (SECTION.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
+  if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''
+  // 条件で切った面 x = w, 1 ≤ |w| の w = 0 の断面など
+  if (/不等式で切り取り/.test(kind)) return '条件を満たす所が、今の表示範囲（と断面の値）に見つかりません（空とは限りません）'
   return 'この表示範囲では、描ける所が見つかりません（空とは限りません）'
 }

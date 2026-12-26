@@ -5,6 +5,8 @@
 //   node scripts/wasm.mjs --both     2 つを同時に組み立てる（npm run build・CI）。cargo の組み立てを 2 つ並べ、
 //                                    wasm-pack（wasm-bindgen を初回に落としてくる）はその後に 1 つずつ（同じ置き場への同時の落としを避ける）。
 //                                    後の wasm-pack の cargo は 0.09 秒で何もしない。lib.rs を触った後の 2 つ: 順に 898 秒 → --both 470 秒（2026-12-16）
+//   node scripts/wasm.mjs --nosimd --alone  SIMD 無し版だけを作り、SIMD 版との見比べをしない（公開。2 つを別の機械で組み立てる）
+//   node scripts/wasm.mjs --compare  組み立てずに、できている 2 つの接着コードが同じかだけを見る（公開。2 つを集めた後）
 //   node scripts/wasm.mjs --fast     手元の確かめ用（npm run wasm -- --fast）。core/Cargo.toml の [profile.wasm-fast]
 //                                    （release から LTO を切り、codegen-units = 16）で組み立てる。--nosimd・--both とも組み合わせられる
 //
@@ -31,7 +33,10 @@ const both = process.argv.includes('--both')
 const fast = process.argv.includes('--fast')
 // 公開の版は関数の名前の表を外す（--names で残す。Chrome の Performance で関数の名前を見るとき）。--fast は残す
 const names = fast || process.argv.includes('--names')
-const kinds = both ? [false, true] : [process.argv.includes('--nosimd')]
+// 2 つを別の機械で組み立てて、後で集めるとき（.github/workflows/deploy.yml）
+const alone = process.argv.includes('--alone')
+const compareOnly = process.argv.includes('--compare')
+const kinds = compareOnly ? [] : both ? [false, true] : [process.argv.includes('--nosimd')]
 
 /** SIMD 版・SIMD 無し版の環境（RUSTFLAGS と置き場） */
 function envFor(nosimd) {
@@ -85,7 +90,7 @@ for (const nosimd of kinds) {
   }
 }
 
-if (kinds.includes(true)) {
+if (compareOnly || (kinds.includes(true) && !alone)) {
   // 2 つのビルドの接着コードが違うと、SIMD 無し版の .wasm を SIMD 版の接着コードで読めない（計画の 6 章の 9）
   const glue = (dir) => readFileSync(path.join(web, 'src', dir, 'graph_core.js'), 'utf8')
   let simdGlue

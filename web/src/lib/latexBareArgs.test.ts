@@ -1,4 +1,4 @@
-// 括弧の無い関数の引数（#377）: 計算エンジンは「係数の積 × 座標」を引数にまとめる（core/tests/bare_arguments.rs）。
+// 括弧の無い関数の引数（#377）: 計算エンジンは、続けて書いた文字の積を引数にまとめる（core/tests/bare_arguments.rs）。
 // 書き手が間隔 \, で分けた因子は、`*` で引数の外に出す
 import { integralDisplay, latexToText } from './latex.ts'
 
@@ -8,6 +8,31 @@ const cases: [string, string][] = [
   [String.raw`y=\cos^2 bx`, 'y= cos ^(2)bx'],
   [String.raw`y=\sin 2\pi fx`, 'y= sin 2 pi fx'],
   [String.raw`y=\cos\omega t`, 'y= cos {omega} t'],
+  [String.raw`\sin xy`, 'sin xy'],
+  // 分数・根号・数で始まる引数にも、続けて書いた積を入れる
+  [String.raw`\sin\frac12x`, 'sin (((1)/(2))x)'],
+  [String.raw`\sin\frac{n\pi}{L}x`, 'sin (((n pi)/(L))x)'],
+  [String.raw`\cos^2\frac{\pi}{2}xy+1`, 'cos ^(2)(((pi)/(2))xy)+1'],
+  [String.raw`\cos\sqrt2t`, 'cos ( sqrt(2)t)'],
+  [String.raw`\sin2(x+1)`, 'sin (2(x+1))'],
+  [String.raw`\sin 2\pi\left(x-t\right)^2y`, 'sin (2 pi (x-t)^(2)y)'],
+  [String.raw`\sin\frac12(x+1)\cos y`, 'sin (((1)/(2))(x+1)) cos y'],
+  [String.raw`\sin\frac12f(x)`, 'sin (((1)/(2))f(x))'],
+  // 続きが別の因子の形
+  [String.raw`\sin x(1+y)`, 'sin x(1+y)'],
+  [String.raw`\sin\frac{x}{2}(1+y)`, 'sin ((x)/(2))(1+y)'],
+  [String.raw`\ln2(e-1)`, 'ln 2(e-1)'],
+  [String.raw`\cos\frac{\pi}{3}(x,y)`, 'cos ((pi)/(3))(x,y)'],
+  [String.raw`\sin\frac{x}{2}\cos y`, 'sin ((x)/(2)) cos y'],
+  [String.raw`\sin\frac{\pi x}{2}dx`, 'sin ((pi x)/(2))dx'],
+  [String.raw`\sin\frac{\pi}{3}\,x`, 'sin ((pi)/(3)) x'],
+  [String.raw`\sin\left(\frac12\right)x`, 'sin (((1)/(2)))x'],
+  [String.raw`\sin\left(2\right)\left(x+1\right)`, 'sin (2)(x+1)'],
+  // 間隔で分けた文字は別の因子
+  [String.raw`\sin x\,y`, 'sin x*y'],
+  [String.raw`\ln x\,a`, 'ln x*a'],
+  [String.raw`\cos\theta\,x`, 'cos theta *x'],
+  [String.raw`\sin xy\,dx`, 'sin xy dx'],
   // 間隔で分けた座標は別の因子（極小曲面のサンプル (…, \cos a\,v+\sin a\,u)）
   [String.raw`\cos a\,v+\sin a\,u`, 'cos a*v+ sin a*u'],
   [String.raw`\sin b\ x`, 'sin b*x'],
@@ -49,6 +74,7 @@ const curtain = (body: string, want: string) => {
 curtain(String.raw`\sin nx`, String.raw`\left(\sin\left(n\left(\cosu\right)\right)\right)`)
 curtain(String.raw`\sin 2x`, String.raw`\left(\sin\left(2\left(\cosu\right)\right)\right)`)
 curtain(String.raw`\cos^2 \omega x`, String.raw`\left(\cos^2\left(\omega\left(\cosu\right)\right)\right)`)
+curtain(String.raw`\sin xy`, String.raw`\left(\sin\left(\left(\cosu\right)\left(\sinu\right)\right)\right)`)
 curtain(String.raw`\sin x\cos y`, String.raw`\left(\sin\left(\cosu\right)\cos\left(\sinu\right)\right)`)
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)
 console.log(`${cases.length} 個のテストに合格`)

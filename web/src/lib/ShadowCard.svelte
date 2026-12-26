@@ -1,12 +1,16 @@
 <script lang="ts">
   // 4 次元以上の行の、隠れた座標の一覧と、影・断面の並べ見（文書 44 の CN9・CN10。中身は shadowSection.ts）。
   // 式の下の「断面 w = 0.6」「影（…）」の行を押すと開く。グラフの左下に重ねるので、式の一覧の位置は動かない
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import EditableValue from './EditableValue.svelte'
+  import PairPane from './PairPane.svelte'
   import ShadowPane from './ShadowPane.svelte'
+  import { cutPair, fullPoints, pairsOf, planesOf, roundCuts, sampling, setText, solveSet, tupleText, type Batch } from './hiddenSets'
   import { coordName, niceStep, pairs, prettyName, rotDims } from './params'
   import { partnerAngle, rateKey, twinPlanes, type Plane } from './rotationPlay'
-  import { coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, shadowRequest, shapeOf, solveOver, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
+  import { coordStates, currentNormal, cutShape, evenCuts, normalText, raysHit, shadowRequest, shapeOf, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
+  import type { Op } from './fiber'
+  import { changeText, cutText, fiberAt, fiberParts, findChanges, levelSigns, meshSign, niceBelow, onSection, spotAt, stations, STOP_SECONDS, tidyPoint, valueText, walkOn, within, type Field, type Part, type Spot, type Walk } from './shadowWalk'
   import type { Domain, PlotRequest, PlotResponse } from './types'
 
   interface Props {
@@ -26,8 +30,10 @@
     width: number
     height: number
     ask: (req: PlotRequest) => Promise<PlotResponse>
-    /** 等式・不等式の「左辺 − 右辺」（不等式は、成り立つ所が負）を、式の座標の点で。読めない式なら null */
-    relation: { equation: boolean; ready: boolean; value: (p: readonly number[]) => number } | null
+    /** 等式・不等式の「左辺 − 右辺」（> と ≥ は右辺 − 左辺）の、式の座標の点での値と、0 との関係。読めない式なら null */
+    relation: { op: Op; ready: boolean; value: (p: readonly number[]) => number; plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: [number, number][]) => (number | null)[] | null } | null
+    /** 使っている宣言 (z, w, v) ∈ ℂ³ の文字（2 座標ずつの図の名前） */
+    letters: string[] | null
     onSlice: (k: number, v: number) => void
     /** 今の切る向きを、本体の図の回転にする */
     onRotation: (rotation: number[]) => void
@@ -39,9 +45,11 @@
     onTurn: (rotation: number[]) => void
     onPlay: (ks: number[]) => void
     onRates: (rates: Record<string, number>) => void
+    /** 断面の値を動かしている間は true（本体の図は、その間は粗く計算する） */
+    onMoving: (on: boolean) => void
     onClose: () => void
   }
-  let { index, base, axes, slice, ranged, range, placed, color, params, width, height, ask, relation, onSlice, onRotation, rotation, playing, rates, bound, onTurn, onPlay, onRates, onClose }: Props = $props()
+  let { index, base, axes, slice, ranged, range, placed, color, params, width, height, ask, relation, letters, onSlice, onRotation, rotation, playing, rates, bound, onTurn, onPlay, onRates, onMoving, onClose }: Props = $props()
 
   const num = (v: number) => {
     const s = String(+v.toPrecision(3))
@@ -51,8 +59,13 @@
   /** 隠れた 1 つ目の座標（影ではこの向きにつぶし、断面ではこの値で切る） */
   const h = $derived(Array.from({ length: dims }, (_, k) => k).find((k) => !axes.includes(k)) ?? 3)
 
-  /** 影と断面・断面を並べる・回す */
-  let view = $state<'cut' | 'many' | 'turn'>('cut')
+  /** 5 次元以上: 見方は選ぶ欄にして、断面の表と 2 座標ずつを足す（hiddenSets.ts） */
+  const high = $derived(dims >= 5)
+  const hiddenAxes = $derived(Array.from({ length: dims }, (_, k) => k).filter((k) => !axes.includes(k)))
+  const nameOf = (k: number) => prettyName(coordName(k))
+  /** 影と断面・断面を並べる・断面の表・2 座標ずつ・回す */
+  let view = $state<'cut' | 'many' | 'table' | 'pairs' | 'turn'>('cut')
+  const VIEWS = [['cut', '影と断面'], ['many', '断面を並べる'], ['table', '断面の表'], ['pairs', '2 座標ずつ'], ['turn', '回す']] as const
   const many = $derived(view === 'many')
 
   // ---- 回す: 2 つの座標平面の同時の回転（本体の図の回転角をそのまま動かす。中身は rotationPlay.ts） ----
@@ -67,14 +80,16 @@
   let dragging = $state(false)
   /** 回っている間。図は、届いた中で一番新しいものを出す（今の角の図は、いつも間に合わないので） */
   const live = $derived(view === 'turn' && (spinning || dragging))
-  const degrees = (a: number) => `${num(+a.toFixed(1))}°`
+  const degrees = (a: number) => `${String(+a.toFixed(1) || 0).replace('-', '−')}°`
   const angles = $derived(twins.filter((k) => k >= 0).map((k) => `${planeName(planeOf(k))} ${degrees(rotation[k] ?? 0)}`).join('・'))
   const locked = $derived(twins.some((k) => bound.includes(k)))
   function show(next: typeof view) {
+    halt()
     if (next === 'turn' && view !== 'turn') {
       own = ownCut = null
       twins = twinPlanes(planes, h, rotation, rates)
     }
+    if (next === 'table' || next === 'pairs') own = ownCut = null
     view = next
   }
   /** 面と比を決める。1 つ目の面の速さを 1 にそろえ、外した面の比は消す */
@@ -113,13 +128,33 @@
   let ownCut = $state<number | null>(null)
   const linked = $derived(!placed && !oblique)
 
+  // ---- 影でつぶす座標（5 次元以上の等式・不等式で選ぶ。4 次元では h だけ） ----
+  let chosen = $state<number[] | null>(null)
+  const squash = $derived.by(() => {
+    if (!high || placed) return [h]
+    const own = hiddenAxes.filter((k) => (chosen ? chosen.includes(k) : hiddenAxes.length <= 3 || k === h))
+    const some = own.length > 0 ? own : [h]
+    // 斜めに切る間は、切る向き（h の所に来る）は必ずつぶす
+    return oblique && !some.includes(h) ? [h, ...some] : some
+  })
+  /** 影で止めている座標（今の値のまま） */
+  const held = $derived(placed ? [] : hiddenAxes.filter((k) => !squash.includes(k)))
+  function toggleSquash(k: number) {
+    const next = squash.includes(k) ? squash.filter((x) => x !== k) : [...squash, k]
+    if (next.length > 0) chosen = next
+    picked = null
+  }
+
   // ---- 小さな図の形。同じ依頼は 1 度だけ ----
-  type Got = { shape: Shape | null; error?: string }
+  type Got = { shape: Shape | null; error?: string; /** 表示範囲の中では空だと、計算エンジンが確かめた */ empty?: boolean }
   const cache = new Map<string, Got>()
   const busy = new Set<number>()
   /** 図の番号ごとの、最後に届いたもの */
   const latest = new Map<number, Got>()
+  const passed: string[] = []
   let arrived = $state(0)
+  /** 断面の値を、値のボタンか ▶ で動かしている間 */
+  let moving = $state(false)
   const wanted = new Map<number, { key: string; req: PlotRequest }>()
   const keyOf = ({ requestId: _r, itemId: _i, ...rest }: PlotRequest) => JSON.stringify(rest)
   /** 図 1 枚。まだなら頼んで null（前の図は slot ごとに覚えておき、届くまで出す） */
@@ -139,17 +174,28 @@
       wanted.delete(slot)
       if (cache.has(next.key)) continue
       const res = await ask(next.req)
-      if (cache.size > 60) cache.clear()
+      // 動かしている間の断面から先に忘れる（影は作り直すと重い）
+      if (moving && slot === 2) passed.push(next.key)
+      if (cache.size > 200) for (const k of passed.splice(0, 120)) cache.delete(k)
+      if (cache.size > 200) cache.clear()
       const mesh = res.ok ? res.mesh : null
-      const got = mesh ? { shape: mesh.positions.length > 0 ? shapeOf(mesh) : null } : { shape: null, error: res.ok ? '' : res.error }
+      const made = mesh ? shapeOf(mesh) : null
+      let empty = res.ok && res.kind.includes('表示範囲の中では空')
+      const strict = made?.points.length === 0 && !empty ? /^[^<>=≤≥]*[<>](?=[^<>=≤≥]*$)/.exec(next.req.source) : null
+      if (strict) {
+        // < で見つからないとき、≤ の断面が 1 点だけなら、< の断面は空（続いた式なら、負の点のまわりも負なので）
+        const closed = await ask({ ...next.req, source: `${strict[0]}=${next.req.source.slice(strict[0].length)}` })
+        empty = closed.ok && closed.kind.includes('この断面は 1 点')
+      }
+      const got = made ? { shape: made.points.length > 0 ? made : null, empty } : { shape: null, error: res.ok ? '' : res.error }
       cache.set(next.key, got)
       latest.set(slot, got)
       arrived++
     }
     busy.delete(slot)
   }
-  const ask1 = (domain: Domain, value: number | null, slot: number, over = range) =>
-    shape({ ...shadowRequest(base, { h, axes, rotation: turned.rotation, cut: value, placed, range: over, slot }), domain: { ...domain } }, slot)
+  const ask1 = (domain: Domain, value: number | null, slot: number, overs?: ReadonlyMap<number, readonly [number, number]>) =>
+    shape({ ...shadowRequest(base, { h, axes, rotation: turned.rotation, cut: value, placed, range, slot, squash: squash.map((k) => ({ k, range: overs?.get(k) ?? range })), fixed: hiddenAxes.flatMap((k) => (k === h ? [] : [[k, slice[k] ?? 0] as const])) }), domain: { ...domain } }, slot)
 
   type Box = { center: P3; half: number }
   function boxOf(s: Shape | null | undefined): Box | null {
@@ -174,21 +220,34 @@
     return { xmin: b.center[0] - r, xmax: b.center[0] + r, ymin: b.center[1] - r, ymax: b.center[1] + r, zmin: b.center[2] - r, zmax: b.center[2] + r } as Domain
   })
   /** 隠れた座標の、図形のある範囲（等式・不等式）: 横の座標の代わりに隠れた座標を横に置いた影の幅から。まだ分からなければ null */
-  const reach = $derived.by((): [number, number] | null => {
+  function reachOf(k: number, more: readonly number[] = []): [number, number] | null {
     if (placed || !rough?.shape) return null
     const [lo, hi] = range
-    const req = shadowRequest(base, { h: axes[0], axes: [h, axes[1], axes[2]], rotation: turned.rotation, cut: null, placed, range: [near.xmin, near.xmax], slot: 10 })
-    const b = shape({ ...req, domain: { ...near, xmin: lo, xmax: hi } }, 10)?.shape
+    const slot = 10 + k
+    const others = [...new Set([...squash, ...more])].filter((o) => o !== k)
+    const req = shadowRequest(base, { h: axes[0], axes: [k, axes[1], axes[2]], rotation: turned.rotation, cut: null, placed, range, slot, resolution: high ? 16 : undefined,
+      squash: [{ k: axes[0], range: [near.xmin, near.xmax] }, ...others.map((o) => ({ k: o, range }))], fixed: hiddenAxes.map((o) => [o, slice[o] ?? 0] as const) })
+    const b = shape({ ...req, domain: { ...near, xmin: lo, xmax: hi } }, slot)?.shape
     if (!b) return null
     let [a, z] = [Infinity, -Infinity]
     for (let k = 0; k < b.points.length; k += 3) if (Number.isFinite(b.points[k])) [a, z] = [Math.min(a, b.points[k]), Math.max(z, b.points[k])]
     return z > a ? [Math.max(lo, a), Math.min(hi, z)] : null
-  })
+  }
+  const reach = $derived(reachOf(h))
   // 2 度目は、つぶす幅も図形のある所だけにする（同じ枚数で細かく調べられる）
+  const padded = (r: readonly [number, number] | null): readonly [number, number] => {
+    const pad = (range[1] - range[0]) / 40
+    return r ? [Math.max(range[0], r[0] - pad), Math.min(range[1], r[1] + pad)] : range
+  }
   const fine = $derived.by(() => {
     if (placed || !reach) return rough
-    const pad = (range[1] - range[0]) / 40
-    return ask1(near, null, 1, [Math.max(range[0], reach[0] - pad), Math.min(range[1], reach[1] + pad)])
+    const overs = new Map<number, readonly [number, number]>()
+    for (const k of squash) {
+      const r = k === h ? reach : reachOf(k)
+      if (!r) return rough
+      overs.set(k, padded(r))
+    }
+    return ask1(near, null, 1, overs)
   })
   // 届くまで、前の影を出したままにする
   let lastShadow: Got | null = null
@@ -220,7 +279,8 @@
   })
   /** 断面の値の範囲（影の図形の値から。等式・不等式は次元の設定のスライダーの範囲） */
   const span = $derived.by((): [number, number] => {
-    const r = placed ? shadow?.shape?.range : oblique ? reach : null
+    // 斜めの向きの範囲は粗い影から決めるので、図形の端が入るように少し広げる
+    const r = placed ? shadow?.shape?.range : oblique && reach ? padded(reach) : null
     const [lo, hi] = r ?? range
     return [lo * size, hi * size]
   })
@@ -233,8 +293,19 @@
   const cut = $derived(linked ? (slice[h] ?? 0) : (ownCut ?? first))
   // 斜めに切る間は、隠れた 1 つ目の座標の代わりに、切る面の左辺を出す
   const states = $derived(
-    coordStates({ dims, axes, slice, ranged, placed, color }).map((s, k) =>
+    coordStates({ dims, axes, slice, ranged, placed, color, squashed: high && !oblique ? squash : undefined }).map((s, k) =>
       !oblique ? s : k === h ? { ...s, name: left, ...(placed ? {} : { text: `= ${num(cut)}` }) } : s.state === 'axis' ? { ...s, name: `${s.name}′` } : s))
+  /** 切る値のつまみが動かす座標（5 次元以上の等式・不等式では選べる） */
+  let cutAxis = $state<number | null>(null)
+  const sliding = $derived(high && linked && cutAxis !== null && hiddenAxes.includes(cutAxis) ? cutAxis : h)
+  const sliderSpan = $derived(sliding === h ? span : range)
+  const sliderValue = $derived(sliding === h ? cut : (slice[sliding] ?? 0))
+  const slideTo = (v: number) => {
+    halt()
+    moveTo(sliding, v)
+  }
+  const moveTo = (k: number, v: number) => (k === h ? setCut(v) : onSlice(k, v))
+  const valueOn = (k: number) => (k === h ? cut : (slice[k] ?? 0))
   const setCut = (v: number) => (linked ? onSlice(h, v) : (ownCut = v))
   type Cut = { shape: Shape | null; segments: [P3, P3][]; points: P3[] }
   const lastCut = new Map<number, Cut>()
@@ -246,11 +317,11 @@
       const got = { shape: null, ...cutShape(s, c / size) }
       return { cut: got, note: got.segments.length + got.points.length === 0 ? '空' : '' }
     }
-    const got = live ? (ask1(around(), c / size, slot) ?? latest.get(slot)) : ask1(near, c / size, slot)
+    const got = live ? (ask1(around(), c / size, slot) ?? latest.get(slot)) : (ask1(near, c / size, slot) ?? (moving ? latest.get(slot) : null))
     if (!got) return { cut: lastCut.get(slot) ?? null, note: lastCut.has(slot) ? '' : '計算中' }
     const now = { shape: got.shape, segments: [], points: [] }
     lastCut.set(slot, now)
-    return { cut: now, note: got.error ? '断面を計算できません' : got.shape ? '' : '見つからない' }
+    return { cut: now, note: got.error ? '断面を計算できません' : got.shape?.dots && got.shape.points.length === 3 ? '1 点' : got.shape ? '' : got.empty ? '空' : '見つからない' }
   }
   /** 媒介変数 3 つ以上の図形は、影のメッシュが 2 次元の面の集まりなので、断面は中身の枠になる */
   const solid = $derived(placed && !!shadow?.shape && !shadow.shape.curve && params > 2)
@@ -262,50 +333,430 @@
   const row = $derived(many ? cuts.map((c, k) => ({ c, ...sectionAt(c, 2 + k) })) : [])
 
   // ---- 影の 1 点の上にある、隠れた座標の値（CN9） ----
-  let picked = $state<{ point: P3; key: string; values: number[]; spans: [number, number][]; note: string } | null>(null)
-  const pickKey = $derived(`${base.source}\n${turned.rotation.join()}\n${JSON.stringify(base.params)}`)
+  interface Picked {
+    /** 影の点（図形に当たらなければ null） */
+    point: P3 | null
+    key: string
+    /** 隠れた座標 axis の値（axis が無ければ、組の文 head） */
+    axis?: number
+    parts: Part[]
+    /** 今の断面の値がこの中なら、点は断面の上（点の座標で決まる図形は、メッシュからのおよその値） */
+    on: (now: number) => boolean
+    note: string
+    /** 隠れた座標が 2 つ以上のときの文 */
+    head?: string
+    tail?: string
+    example?: number[]
+    /** 全部の座標（回した後） */
+    spot?: number[]
+  }
+  let picked = $state<Picked | null>(null)
+  const empty = { parts: [], on: () => false, note: '' }
+  const pickKey = $derived(`${high ? `${squash}/${held.map((k) => slice[k])}` : ''}\n${base.source}\n${turned.rotation.join()}\n${JSON.stringify(base.params)}`)
   const over = $derived(picked?.key === pickKey ? picked : null)
+  const same = (a: number, b: number) => Math.abs(a - b) <= (range[1] - range[0]) * 1e-9
+  /** 選んだ点が、今の断面の上にあるか */
+  const onCut = $derived.by(() => {
+    if (!over?.point) return false
+    if (over.axis !== undefined) return over.on(valueOn(over.axis))
+    if (placed) return !!over.spot && Math.abs(over.spot[h] * size - cut) < (span[1] - span[0]) * 0.01
+    return !!over.example?.every((v, k) => same(v, slice[squash[k]] ?? 0))
+  })
   /** 計算エンジンの準備を待っている、押した所 */
-  let waiting: Hit[] | null = null
+  let waiting: (() => void) | null = null
   $effect(() => {
     if (!relation?.ready || !waiting) return
-    const hits = waiting
-    untrack(() => pick(hits))
+    untrack(waiting)
   })
-  function pick(hits: Hit[]) {
+  /** 等式・不等式の値を、見えている 3 つの座標と隠れた座標 k の点で（ほかの隠れた座標は今の値） */
+  function fieldOn(k: number): Field | null {
+    const r = relation
+    if (!r?.ready) return null
+    const at = (p: readonly number[]) => {
+      const q = Array.from({ length: turned.matrix.length }, (_, j) => slice[j] ?? 0)
+      axes.forEach((a, d) => (q[a] = p[d]))
+      q[k] = p[3]
+      return unturn(turned.matrix, base.space.center, q).slice(0, dims)
+    }
+    const f: Field = (p, u, v, ts) => {
+      const from = at(p)
+      const way = (d: readonly number[]) => at(p.map((c, j) => c + d[j])).map((c, j) => c - from[j])
+      return r.plane(from, way(u), way(v), ts)?.map((y) => y ?? NaN) ?? ts.map(() => NaN)
+    }
+    return r.plane(at([0, 0, 0, 0]), at([1, 0, 0, 0]), at([0, 1, 0, 0]), [[0, 0]]) ? f : null
+  }
+  function pick(hits: Hit[], project?: (p: P3) => readonly [number, number, number]) {
+    halt()
+    asked = 'point'
     waiting = null
-    if (hits.length === 0) return (picked = null)
+    if (hits.length === 0) return (picked = { ...empty, point: null, key: pickKey, note: 'ここには重なっていない' })
     // 中身のある影は、視線が通る所の真ん中の点。面・線の影は、一番手前の点
     const deep = !placed && hits.length > 1
     const point = deep ? (hits[0].point.map((v, d) => (v + hits[1].point[d]) / 2) as unknown as P3) : hits[0].point
+    if (placed) return pickPlaced(hits, point)
+    pickFormula(point, null, () => pick(hits, project))
+  }
+  /** 断面の点を押した: 影の中の同じ点に印を付け、その上の値の全部を出す */
+  function pickSection(point: P3 | null, project: (p: P3) => readonly [number, number, number]) {
+    halt()
+    asked = 'point'
+    waiting = null
+    if (!point) return (picked = { ...empty, point: null, key: pickKey, note: 'ここに断面は無い' })
     if (placed) {
-      const eps = ((shadow?.shape?.range?.[1] ?? 1) - (shadow?.shape?.range?.[0] ?? 0)) * 0.05
-      return (picked = { point, key: pickKey, values: valuesOver(hits, point, box.half * 0.06, eps).map((v) => v * size), spans: [], note: shadow?.shape?.hidden ? '' : 'この図形では調べられません' })
+      const at = project(point)
+      return pickPlaced(shadowShape ? raysHit(shadowShape, project, at[0], at[1], 14) : [], point, cut)
     }
-    if (!relation) return (picked = { point, key: pickKey, values: [], spans: [], note: 'この式では調べられません' })
+    pickFormula(point, cut, () => pickSection(point, project))
+  }
+  /** 点の座標で決まる図形: 影のメッシュから。now は、断面の点を押したときの今の値 */
+  function pickPlaced(hits: readonly Hit[], point: P3, now?: number) {
+    if (hits[0]?.full) return pickVertex(hits, point)
+    const eps = ((shadow?.shape?.range?.[1] ?? 1) - (shadow?.shape?.range?.[0] ?? 0)) * 0.05
+    const values = valuesOver(hits, point, box.half * 0.06, eps).map((v) => v * size)
+    if (now !== undefined) {
+      const k = values.findIndex((v) => Math.abs(v - now) <= eps * size)
+      values.splice(k < 0 ? values.length : k, k < 0 ? 0 : 1, now)
+      values.sort((a, b) => a - b)
+    }
+    const parts: Part[] = values.length > 0 ? [`${left} =`, ...values.map((v) => ({ v, text: v === now ? cutText(v) : `約 ${num(v)}` })), `（${values.length} 点${solid ? '・面の所だけ' : ''}）`] : ['ここには重なっていない']
+    picked = { ...empty, point, key: pickKey, axis: h, parts, on: (c) => values.some((v) => same(v, c)), note: shadow?.shape?.hidden ? '' : 'この図形では調べられません' }
+  }
+  /** 等式・不等式: 式の値から。now は、断面の点を押したときの今の値（影の点を押したなら null） */
+  function pickFormula(point: P3, now: number | null, again: () => void) {
+    const fail = (note: string) => (picked = { ...empty, point, key: pickKey, note })
+    if (!relation) return fail('この式では調べられません')
     if (!relation.ready) {
-      waiting = hits
-      return (picked = { point, key: pickKey, values: [], spans: [], note: '計算中' })
+      waiting = again
+      return fail('計算中')
     }
-    const { center } = base.space
-    const at = (v: number) => {
-      const q = Array.from({ length: turned.matrix.length }, (_, k) => slice[k] ?? 0)
-      axes.forEach((a, d) => (q[a] = point[d]))
-      q[h] = v
-      return relation!.value(unturn(turned.matrix, center, q).slice(0, dims))
+    const single = squash.length === 1
+    const k = single ? squash[0] : h
+    const unit = k === h ? size : 1
+    const f = fieldOn(k)
+    if (!f) return fail('この式では調べられません')
+    const [lo, hi] = range
+    const at = now === null ? null : valueOn(k) / unit
+    if (!single) return pickSet(at === null ? tidyPoint(point, pixel, nice) : onSection(f, point, at, lo, hi, pixel, nice).point, at !== null)
+    const s = at === null || relation.op !== '=' ? spotAt(f, point, relation.op, lo, hi, pixel, nice, at === null) : onSection(f, point, at, lo, hi, pixel, nice)
+    picked = { ...told(s, k, unit), key: pickKey }
+  }
+  /** 調べた値 → 札に出す形 */
+  function told(s: Spot, k: number, unit: number): Omit<Picked, 'key'> {
+    const [lo, hi] = range
+    const some = s.fiber.points[0]?.t ?? s.fiber.spans[0]?.from.t
+    return { ...empty, point: s.point, axis: k, parts: fiberParts(s, relation!.op, k === h ? left : nameOf(k), unit, lo, hi), on: (now) => within(s.fiber, now / unit, hi - lo), spot: some === undefined ? undefined : spotOf(s.point, [some]) }
+  }
+  /** 見えている点と、つぶした座標の値 → 全部の座標（回した後） */
+  function spotOf(point: P3, v: readonly number[]) {
+    const q = Array.from({ length: turned.matrix.length }, (_, k) => slice[k] ?? 0)
+    axes.forEach((a, d) => (q[a] = point[d]))
+    squash.forEach((k, d) => (q[k] = v[d]))
+    return q
+  }
+  /** 隠れた座標を 2 つ以上つぶした影: 組の全体。here なら、例は今の断面の値 */
+  function pickSet(point: P3, here: boolean) {
+    const formula = (q: number[]) => unturn(turned.matrix, base.space.center, q).slice(0, dims)
+    const batch: Batch = (points) => {
+      const out: (number | null)[] = Array(points.length).fill(null)
+      for (const g of planesOf(points)) {
+        // 平面の上では、式の座標は 1 次式
+        const zero = [...g.base]
+        zero[g.a] = zero[g.b] = 0
+        const p = formula(spotOf(point, zero))
+        const [u, v] = [g.a, g.b].map((d) => formula(spotOf(point, zero.map((c, e) => (e === d ? 1 : c)))).map((c, j) => c - p[j]))
+        const got = relation!.plane(p, u, v, g.members.map((m) => [points[m][g.a], g.a === g.b ? 0 : points[m][g.b]]))
+        if (!got) return null
+        g.members.forEach((m, k) => (out[m] = got[k]))
+      }
+      return out
     }
-    const got = solveOver(at, range[0], range[1])
-    picked = {
-      point,
-      key: pickKey,
-      values: relation.equation ? distinct(got.roots, (range[1] - range[0]) * 1e-4).map((v) => v * size) : [],
-      spans: relation.equation ? [] : got.inside.map(([a, b]) => [a * size, b * size]),
-      note: '',
+    const terms = (v: number[]) => {
+      const y = relation!.plane(Array(dims).fill(0), formula(spotOf(point, v)), Array(dims).fill(0), [0, 0.25, 0.5, 0.75, 1].map((c) => [c, 0])) ?? []
+      return 4 * (y.map((c) => Math.abs(c ?? 0)).sort((a, b) => a - b)[2] ?? 0)
     }
+    const set = solveSet(batch, squash.map(() => [range[0], range[1]]), relation!.op, terms)
+    if (!set) return (picked = { ...empty, point, key: pickKey, note: 'この式では調べられません' })
+    if (here) {
+      set.example = squash.map((k) => (k === h ? cut / size : (slice[k] ?? 0)))
+      if (set.kind === 'none') set.kind = 'point'
+    }
+    const text = setText(set, squash.map((k) => (k === h ? left : nameOf(k))))
+    picked = { ...empty, point, key: pickKey, head: text.head, tail: text.tail, example: set.example ?? undefined, spot: set.example ? spotOf(point, set.example) : undefined }
+  }
+  /** 隠れた座標を 2 つ以上つぶした影の点: ほかの座標を今の値にしたときの、切る値の座標の値（組で決まるので、座標ごとの範囲を掛け合わせない） */
+  const beside = $derived.by(() => {
+    if (!over?.point || over.head === undefined || placed || oblique || moving || !relation?.ready) return null
+    const k = squash.includes(sliding) ? sliding : squash[0]
+    const f = fieldOn(k)
+    if (!f) return null
+    const [lo, hi] = range
+    const fiber = fiberAt(f, over.point, relation.op, lo, hi)
+    return { k, lead: `${squash.filter((o) => o !== k).map((o) => `${nameOf(o)} = ${cutText(slice[o] ?? 0)}`).join(', ')} なら`, parts: fiberParts({ point: over.point, rim: fiber.points.some((p) => p.order % 2 === 0), fiber }, relation.op, nameOf(k), 1, lo, hi) }
+  })
+  /** 点の座標で決まる図形: 影の点の上にある点の、全部の座標 */
+  function pickVertex(hits: readonly Hit[], point: P3) {
+    const all: number[][] = []
+    for (const t of hits) {
+      if (Math.hypot(...t.point.map((v, d) => v - point[d])) > box.half * 0.06) continue
+      const own = hiddenAxes.map((k) => t.full![k])
+      if (!all.some((o) => Math.hypot(...o.map((v, d) => v - own[d])) < box.half * 0.05)) all.push(own)
+    }
+    picked = { ...empty, point, key: pickKey, head: `(${hiddenAxes.map(nameOf).join(', ')}) = ${all.slice(0, 6).map(tupleText).join('、')}${all.length > 6 ? ' など' : ''}`, spot: hits[0].full }
   }
 
-  const step = $derived(niceStep(span[1] - span[0], 200))
+  // ---- 全部の座標（5 次元以上の、点の座標で決まる図形）: 座標を 3 つずつ見せた図を頼み、同じ頂点を合わせる ----
+  const fullOr = $derived.by((): Float32Array | 'none' | null => {
+    const s = shadow?.shape
+    if (!placed || !high || !s || live) return null
+    const parts = [{ axes, points: s.points } as { axes: readonly number[]; points: Float32Array }]
+    for (let k = 0; k < hiddenAxes.length; k += 3) {
+      const some = [...hiddenAxes.slice(k, k + 3), ...axes].slice(0, 3) as [number, number, number]
+      const slot = 24 + k / 3
+      const got = shape({ ...shadowRequest(base, { h, axes: some, rotation: turned.rotation, cut: null, placed, range, slot }), domain: { ...whole } }, slot)
+      if (!got?.shape) return null
+      parts.push({ axes: some, points: got.shape.points })
+    }
+    return fullPoints(parts, dims) ?? 'none'
+  })
+  const full = $derived(fullOr === 'none' ? null : fullOr)
+  /** 見せる座標で頂点の数が変わる図形（媒介変数 3 つ以上の立体など）: 図の間で、同じ点を合わせられない */
+  const unmatched = $derived(fullOr === 'none')
+  const shadowShape = $derived(shadow?.shape && full ? { ...shadow.shape, full: { at: full, dims } } : (shadow?.shape ?? null))
+
+  // ---- 断面の表: 2 つの座標 a（横）・b（縦）の値を 5 つずつ ----
+  const CELLS = 5
+  let tableAxes = $state<[number, number] | null>(null)
+  const pairOn = $derived(tableAxes ?? ([hiddenAxes[0], hiddenAxes[1]] as [number, number]))
+  const extentOf = (k: number, more: readonly number[]): readonly [number, number] => {
+    if (!placed) return reachOf(k, more) ?? range
+    if (!full) return range
+    let [a, z] = [Infinity, -Infinity]
+    for (let m = k; m < full.length; m += dims) if (Number.isFinite(full[m])) [a, z] = [Math.min(a, full[m]), Math.max(z, full[m])]
+    return z > a ? [a, z] : range
+  }
+  const table = $derived.by(() => {
+    if (view !== 'table' || hiddenAxes.length < 2) return null
+    const [a, b] = pairOn
+    const [xs, ys] = [a, b].map((k) => roundCuts(...extentOf(k, [a, b]), CELLS))
+    // 縦は上ほど大きく
+    ys.reverse()
+    const cells = ys.flatMap((d, j) => xs.map((c, i): { cut: Cut | null; note: string } => {
+      if (placed) {
+        if (!full || !shadow?.shape || shadow.shape.triangles.length === 0) return { cut: null, note: unmatched ? '—' : '' }
+        const points = cutPair(full, dims, shadow.shape.triangles, a, b, c, d, axes)
+        return { cut: { shape: null, segments: [], points }, note: points.length > 0 ? '' : '空' }
+      }
+      const slot = 64 + j * CELLS + i
+      const got = shape({ ...shadowRequest(base, { h: a, axes, rotation: turned.rotation, cut: c, placed, range, slot, resolution: 16, fixed: hiddenAxes.flatMap((k) => (k === a ? [] : [[k, k === b ? d : (slice[k] ?? 0)] as const])) }), domain: { ...near } }, slot)
+      return { cut: got ? { shape: got.shape, segments: [], points: [] } : null, note: !got ? '…' : got.shape ? '' : '空' }
+    }))
+    return { a, b, xs, ys, cells }
+  })
+  function setTableAxis(which: 0 | 1, k: number) {
+    const [a, b] = pairOn
+    tableAxes = which === 0 ? [k, k === b ? a : b] : [k === a ? b : a, k]
+  }
+  function pressCell(c: number, d: number) {
+    const [a, b] = pairOn
+    const tidy = (v: number) => +v.toPrecision(6)
+    if (placed) { if (a === h) ownCut = tidy(c); else if (b === h) ownCut = tidy(d) }
+    else { onSlice(a, tidy(c)); onSlice(b, tidy(d)) }
+    show('cut')
+  }
+
+  // ---- 2 座標ずつ ----
+  const pairs2 = $derived(pairsOf(dims))
+  /** 図ごとの、頂点の横・縦の値 */
+  const flats = $derived.by(() => {
+    if (view !== 'pairs') return []
+    return pairs2.map(([i, j], p) => {
+      if (placed && !unmatched) {
+        const s = shadow?.shape
+        const at = full && Float32Array.from({ length: (2 * full.length) / dims }, (_, k) => full[(k >> 1) * dims + (k & 1 ? j : i)])
+        return { at, triangles: s?.triangles ?? new Uint32Array(), curve: !!s?.curve, dots: !!s?.dots, note: at ? '' : shadow && !shadow.shape ? '見つからない' : '計算中' }
+      }
+      // 等式・不等式: 2 つの座標のほかを全部つぶした影（3 つ目の座標は、図の上でつぶす）
+      const rangeOf = (k: number): readonly [number, number] => { const d = axes.indexOf(k); return d < 0 ? padded(reachOf(k, hiddenAxes)) : ([[near.xmin, near.xmax], [near.ymin, near.ymax], [near.zmin, near.zmax]] as const)[d] }
+      const m = [...axes, ...hiddenAxes].find((k) => k !== i && k !== j)!
+      const [x, y, z] = [i, j, m].map(rangeOf)
+      const slot = 40 + p
+      const req = shadowRequest(base, { h: m, axes: [i, j, m], rotation: turned.rotation, cut: null, placed, range, slot, squash: [...axes, ...hiddenAxes].filter((k) => ![i, j, m].includes(k)).map((k) => ({ k, range: rangeOf(k) })) })
+      const got = shape({ ...req, domain: placed ? { ...whole } : { xmin: x[0], xmax: x[1], ymin: y[0], ymax: y[1], zmin: z[0], zmax: z[1] } }, slot)
+      const s = got?.shape
+      return { at: s ? Float32Array.from({ length: (2 * s.points.length) / 3 }, (_, k) => s.points[(k >> 1) * 3 + (k & 1)]) : null, triangles: s?.triangles ?? new Uint32Array(), curve: false, dots: false, note: !got ? '計算中' : s ? '' : '見つからない' }
+    })
+  })
+  const flatBoxes = $derived.by(() => {
+    const each = flats.map((f) => {
+      const [lo, hi] = [[Infinity, Infinity], [-Infinity, -Infinity]]
+      f.at?.forEach((v, k) => { if (Number.isFinite(v)) { lo[k & 1] = Math.min(lo[k & 1], v); hi[k & 1] = Math.max(hi[k & 1], v) } })
+      return lo.every(Number.isFinite) ? { center: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2] as const, half: Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 2 } : null
+    })
+    // どの図も同じ縮尺
+    const half = Math.max(...each.map((b) => b?.half ?? 0)) || 1
+    return each.map((b) => ({ center: b?.center ?? ([0, 0] as const), half }))
+  })
+  function pickFlat(k: number) {
+    const spot = Array.from(full!.slice(k * dims, k * dims + dims))
+    picked = { ...empty, point: axes.map((a) => spot[a]) as unknown as P3, key: pickKey, head: `(${spot.map((_, d) => nameOf(d)).join(', ')}) = ${tupleText(spot)}`, spot }
+  }
+
+  /** 選んだ点の座標。図の大きさの 1/1000 ほどまで */
+  const at = (p: P3) => tupleText(p.map((v) => +v.toFixed(Math.min(12, Math.max(0, 3 - Math.ceil(Math.log10(box.half)))))))
+  const step = $derived(niceStep(sliderSpan[1] - sliderSpan[0], 200))
+  /** 影の図の 2 行目: 止めている座標と、標本の段の数（1 つだけつぶす影は、細かく調べるので書かない） */
+  const shadowNote = $derived(placed ? '' : [held.map((k) => `${nameOf(k)} = ${num(slice[k] ?? 0)}`).join(', '), squash.length > 1 ? `標本 1 座標 ${sampling(squash.length).per} 段` : ''].filter(Boolean).join('・'))
   const names = $derived(axes.map((k) => (oblique ? `${prettyName(coordName(k))}′` : prettyName(coordName(k)))) as [string, string, string])
+
+  // ---- 断面の値を動かす: 値のボタンを押したらその値へ、▶ なら端から端まで（中身は shadowWalk.ts） ----
+  const calmly = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** 下の 1 行に出すもの: 選んだ点・形の変わる値 */
+  let asked = $state<'point' | 'walk'>('point')
+  let playing2 = $state(false)
+  /** 形の変わる値を探している途中（何枚目か） */
+  let scan = $state<{ done: number; all: number } | null>(null)
+  let walk = $state.raw<{ key: string; walk: Walk | null } | null>(null)
+  /** 形の変わる値が替わる条件（動かす座標の値は入れない） */
+  const walkKey = $derived(JSON.stringify([base.source, base.definitions, base.params, turned.rotation, axes, sliding, range, whole, own, placed ? 0 : hiddenAxes.map((k) => (k === sliding || (k === h && !linked) ? 0 : slice[k]))]))
+  const known = $derived(walk?.key === walkKey ? walk.walk : null)
+  const slideUnit = $derived(sliding === h ? size : 1)
+  const stops = $derived((known?.changes ?? []).map((c) => c.t * slideUnit))
+  /** 今いる、形の変わる値の番号 */
+  const stopAt = $derived(stops.findIndex((s) => Math.abs(s - sliderValue) <= Math.abs(sliderSpan[1] - sliderSpan[0]) * 1e-9))
+  let frame = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let turnNo = 0
+  /** ▶ で止めた所（次の ▶ は続きから。ほかの動かし方をしたら、端から） */
+  let left2: number | null = null
+  function setMoving(on: boolean) {
+    if (moving === on) return
+    moving = on
+    onMoving(on)
+  }
+  function halt() {
+    turnNo++
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+    playing2 = false
+    scan = null
+    setMoving(false)
+  }
+  onDestroy(halt)
+  // 式・向き・見せる座標が替わったら止める（隠れた座標の値は、動かしている本人なので見ない）
+  const figure = $derived(JSON.stringify([base.source, base.definitions, base.params, turned.rotation, axes, own]))
+  $effect(() => {
+    void figure
+    untrack(halt)
+  })
+  /** 座標 k を to へ（いくつか同時も）。動きを減らす設定なら直ちに */
+  function glide(moves: readonly { k: number; to: number }[]) {
+    halt()
+    const from = moves.map((m) => valueOn(m.k))
+    if (calmly() || moves.every((m, i) => same(m.to, from[i]))) return moves.forEach((m) => moveTo(m.k, m.to))
+    setMoving(true)
+    const start = performance.now()
+    const step = (now: number) => {
+      const s = Math.min(1, Math.max(0, (now - start) / 500))
+      const e = s * s * (3 - 2 * s)
+      moves.forEach((m, i) => moveTo(m.k, s < 1 ? +(from[i] + (m.to - from[i]) * e).toPrecision(6) : m.to))
+      if (s < 1) frame = requestAnimationFrame(step)
+      else setMoving(false)
+    }
+    frame = requestAnimationFrame(step)
+  }
+  /** 断面を順に調べて、形の変わる値を探す。途中でやめたら false */
+  async function lookFor(): Promise<boolean> {
+    const mine = turnNo
+    const key = walkKey
+    const gone = () => mine !== turnNo
+    const rest = () => new Promise<void>((done) => setTimeout(done))
+    const [from, to] = sliderSpan.map((v) => v / slideUnit)
+    // 影のメッシュは、範囲の端が図形の端なので、少し外まで
+    const out = placed ? (to - from) * 0.02 : 0
+    const [lo, hi] = [from - out, to + out]
+    scan = { done: 0, all: 0 }
+    // 画面のスレッドの計算エンジンの準備待ち（式の値で詰めるので）
+    while (!gone() && relation && !relation.ready) await new Promise((done) => setTimeout(done, 100))
+    if (gone()) return false
+    const s = placed ? shadow?.shape : null
+    const signs = s?.hidden ? levelSigns(s) : null
+    const middle = (p: Float32Array): P3 => [0, 1, 2].map((d) => { let sum = 0; for (let k = d; k < p.length; k += 3) sum += p[k]; return sum / (p.length / 3) }) as unknown as P3
+    const one = async (t: number) => {
+      if (gone()) return null
+      if (placed) {
+        await rest()
+        return signs && !gone() ? { sign: signs(t) } : null
+      }
+      const at = (k: number) => (k === sliding ? t : k === h ? cut / size : (slice[k] ?? 0))
+      const res = await ask({ ...shadowRequest(base, { h, axes, rotation: turned.rotation, cut: at(h), placed, range, slot: 100, fixed: hiddenAxes.flatMap((k) => (k === h ? [] : [[k, at(k)] as const])) }), domain: { ...near } })
+      if (gone() || !res.ok) return null
+      const made = shapeOf(res.mesh)
+      const p = made.points
+      return { sign: meshSign(made, box.half), middle: p.length > 0 ? middle(p) : undefined, dot: made.dots && p.length === 3 ? ([p[0], p[1], p[2]] as const) : undefined }
+    }
+    const dense = placed ? null : sliding === h ? reach : reachOf(sliding, [sliding])
+    const found = solid || (placed && !signs) ? null : await findChanges({ lo, hi, dense: dense ?? [lo, hi], sign: one, field: placed ? null : fieldOn(sliding), open: relation?.op === '<', center: [(near.xmin + near.xmax) / 2, (near.ymin + near.ymax) / 2, (near.zmin + near.zmax) / 2], half: (near.xmax - near.xmin) / 2, rest, onProgress: (done, all) => (scan = { done, all }) })
+    if (gone()) return false
+    scan = null
+    // 影のメッシュの端は、端の値そのものにする
+    if (found && placed) for (const c of found.changes) for (const end of [from, to]) if (Math.abs(c.t - end) < (hi - lo) * 0.01) [c.t, c.kind] = [end, 'end']
+    walk = { key, walk: found }
+    return true
+  }
+  async function play() {
+    if (playing2) {
+      left2 = scan ? null : sliderValue
+      return halt()
+    }
+    halt()
+    asked = 'walk'
+    playing2 = true
+    if (walk?.key !== walkKey && !(await lookFor())) return
+    const mine = turnNo
+    const [lo, hi] = sliderSpan
+    const run = { lo, hi, extent: known?.extent ? ([known.extent[0] * slideUnit, known.extent[1] * slideUnit] as const) : null, stops }
+    let t = left2 === sliderValue ? left2 : lo
+    left2 = null
+    setMoving(true)
+    moveTo(sliding, t)
+    if (calmly()) {
+      const list = stations(run)
+      const next = list.filter((v) => v > t)
+      const step = () => {
+        if (mine !== turnNo) return
+        const v = next.shift()
+        if (v === undefined) return halt()
+        moveTo(sliding, v)
+        timer = setTimeout(step, 900)
+      }
+      timer = setTimeout(step, 900)
+      return
+    }
+    let last = performance.now()
+    let until = 0
+    const step = (now: number) => {
+      if (mine !== turnNo) return
+      const dt = Math.min(0.1, Math.max(0, (now - Math.max(last, until)) / 1000))
+      last = now
+      if (dt > 0) {
+        const s = walkOn(t, dt, run)
+        t = s.t
+        moveTo(sliding, s.stop >= 0 || s.end ? t : +t.toPrecision(6))
+        if (s.stop >= 0) until = now + STOP_SECONDS * 1000
+        if (s.end) return halt()
+      }
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+  }
+  const changeName = (k: number) => (known!.changes[k].sharp ? valueText(stops[k]) : `約 ${num(stops[k])}`)
+  /** 断面の図の下の文 */
+  const cutNote = $derived(stopAt >= 0 ? changeText(known!.changes[stopAt], relation?.op === '<').replace(/（.*/, '') : single?.note === '空' ? 'この範囲では空' : (single?.note ?? ''))
+  /** 断面の図。1 点に縮む値では、計算エンジンの図が空でも（値の丸めで外れる）、詰めた点を描く */
+  const cutShown = $derived.by((): Cut | null => {
+    const c = stopAt >= 0 ? known!.changes[stopAt] : null
+    return c?.kind === 'point' && c.at && !single?.cut?.shape ? { shape: null, segments: [], points: [c.at] } : (single?.cut ?? null)
+  })
 
   // ---- 大きさ（ComplexCard と同じ考え） ----
   const narrow = $derived(width < 600 || height < 420)
@@ -315,9 +766,19 @@
   const barH = coarse ? 44 : 28
   const cardW = $derived(mini ? Math.min(width - 16, 236) : Math.min(width - 16, 470))
   const inner = $derived(cardW - (mini ? 10 : 18))
-  const room = $derived(height - 16 - 52 - 3 * (barH + 6) - 74)
+  const titleH = $derived(high ? 34 : 18)
+  const room = $derived(height - 16 - 52 - 3 * (barH + 6) - 56 - titleH)
   const side = $derived(mini ? (inner - 6) / 2 : Math.max(130, Math.min((inner - 8) / 2, room)))
+  /** 図の 1 画素の長さと、押した所を寄せるきりのよい刻み */
+  const pixel = $derived((box.half * 1.62 * 2) / side)
+  const nice = $derived(niceBelow(4.5 * pixel))
   const small = $derived(Math.floor(Math.min((inner - 12) / 4, (side - 22) / 2)))
+  const cellSize = $derived(Math.floor(Math.min((inner - 42) / CELLS, (side + titleH - 16) / CELLS) - 2))
+  const pairSize = $derived.by(() => {
+    const n = pairs2.length
+    // 図が大きくなるほうの段の数
+    return Math.floor(Math.max(...[1, 2].map((rows) => Math.min((inner - 8) / Math.ceil(n / rows) - 4, (side + titleH) / rows - 4))))
+  })
   let yaw = $state(0.6)
   let pitch = $state(0.45)
   const turn = (a: number, b: number) => { yaw = a; pitch = b }
@@ -335,9 +796,15 @@
   {#if !mini}
     <div class="bar" class:room={narrow}>
       <span class="which">式 {index}</span>
+      {#if high || cardW < 350}
+        <select aria-label="見方" value={view} onchange={(e) => show(e.currentTarget.value as typeof view)}>
+          {#each VIEWS.filter(([id]) => high || (id !== 'table' && id !== 'pairs')) as [id, name] (id)}<option value={id}>{name}</option>{/each}
+        </select>
+      {:else}
       <button type="button" aria-pressed={view === 'cut'} onclick={() => show('cut')}>影と断面</button>
       <button type="button" aria-pressed={many} title="同じ間隔の値で切った断面を並べる" onclick={() => show('many')}>断面を並べる</button>
       <button type="button" aria-pressed={view === 'turn'} title="本体の図を、2 つの座標平面で同時に回す" onclick={() => show('turn')}>回す</button>
+      {/if}
       <button type="button" class="close" aria-label="閉じる" title="閉じる" onclick={onClose}>×</button>
     </div>
   {/if}
@@ -346,11 +813,41 @@
   {#if !mini}
     <!-- 座標ごとの扱い: 見えている（横・奥・縦）・固定した値・色・影でつぶした -->
     <div class="coords" aria-label="座標の一覧">
-      {#each states as c (c.name)}<span class="coord {c.state}"><i>{c.name}</i> {c.text}</span>{/each}
+      {#each states as c, k (c.name)}
+        {#if high && !placed && !oblique && c.state !== 'axis'}
+          <button type="button" class="coord {c.state}" aria-pressed={squash.includes(k)} title={squash.includes(k) ? '影で、この座標をつぶしています。押すと、今の値で止めます' : '影で、この座標を今の値で止めています。押すと、つぶします'} onclick={() => toggleSquash(k)}><i>{c.name}</i> {c.text}</button>
+        {:else}<span class="coord {c.state}"><i>{c.name}</i> {c.text}</span>{/if}
+      {/each}
     </div>
   {/if}
-  {#if many && !mini}
-    <div class="panes many" style:height="{side + 18}px">
+  {#if view === 'table' && !mini}
+    <div class="panes table" style:height="{side + titleH}px">
+      {#if table}
+        <div class="grid" style:grid-template-columns="38px repeat({CELLS}, {cellSize}px)">
+          <i>{nameOf(table.b)}＼{nameOf(table.a)}</i>
+          {#each table.xs as c, k (k)}<span>{num(c)}</span>{/each}
+          {#each table.ys as d, j (j)}
+            <span class="side">{num(d)}</span>
+            {#each table.xs as c, i (i)}
+              {@const r = table.cells[j * CELLS + i]}
+              <button type="button" class="frame" title="{nameOf(table.a)} = {num(c)}, {nameOf(table.b)} = {num(d)} で切る" onclick={() => pressCell(c, d)}>
+                <ShadowPane width={cellSize} height={cellSize} center={box.center} half={box.half * (placed ? 1.05 : 0.75)} shadow={null} section={r.cut} mark={null} names={['', '', '']} {yaw} {pitch} label="断面 {nameOf(table.a)} = {num(c)}, {nameOf(table.b)} = {num(d)}" note={r.note} onTurn={turn} />
+              </button>
+            {/each}
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else if view === 'pairs' && !mini}
+    <div class="panes pairs" style:height="{side + titleH}px">
+      {#each pairs2 as [i, j], k (k)}
+        {@const s = flats[k]}
+        {@const b = flatBoxes[k]}
+        {#if s}<PairPane size={pairSize} names={[nameOf(i), nameOf(j)]} center={b.center} half={b.half} points={s.at} triangles={s.triangles} curve={s.curve} dots={s.dots} mark={over?.spot ? [over.spot[i], over.spot[j]] : null} note={s.note} label="({nameOf(i)}, {nameOf(j)}) の平面" onPick={placed && full ? pickFlat : undefined} />{/if}
+      {/each}
+    </div>
+  {:else if many && !mini}
+    <div class="panes many" style:height="{side + titleH}px">
       {#each row as r, k (k)}
         <button type="button" class="frame" style:width="{small}px" title="この値で切る" onclick={() => { setCut(+r.c.toPrecision(6)); show('cut') }}>
           <ShadowPane width={small} height={small} center={box.center} half={box.half} shadow={null} section={r.cut} mark={null} {names} {yaw} {pitch} label="断面 {left} = {num(r.c)}" note={r.note} onTurn={turn} />
@@ -361,14 +858,43 @@
   {:else}
     <div class="panes">
       <div>
-        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadow?.shape ?? null} section={single?.cut ?? null} mark={over?.point ?? null} {names} {yaw} {pitch} label="影" note={!shadow ? '計算中' : shadow.error ? '影を計算できません' : shadow.shape ? '' : '見つからない'} onTurn={turn} onPick={pick} />
-        <p class="title">影: {view === 'turn' ? angles : `${left} の向きにつぶす`}</p>
+        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.error ? '影を計算できません' : shadow.shape ? '' : '見つからない'} onTurn={turn} onPick={pick} />
+        <p class="title" class:two={high}>影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
       </div>
       <div>
-        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={null} section={single?.cut ?? null} mark={null} {names} {yaw} {pitch} label="断面" note={single?.note ?? ''} onTurn={turn} />
-        <p class="title">断面: {left} = {num(cut)}{solid ? '（枠だけ）' : ''}</p>
+        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={null} section={cutShown} mark={onCut ? (over?.point ?? null) : null} {names} {yaw} {pitch} label="断面" note={cutNote} filled={!!relation && relation.op !== '='} onTurn={turn} onPickSection={pickSection} />
+        <p class="title" class:two={high}>断面: {left} = {cutText(cut)}{solid ? '（枠だけ）' : ''}{#if high && !mini}<br />{placed ? 'ほかの座標はつぶす' : hiddenAxes.filter((k) => k !== h).map((k) => `${nameOf(k)} = ${num(slice[k] ?? 0)}`).join(', ')}{/if}</p>
       </div>
     </div>
+  {/if}
+  <!-- 値の行は図のすぐ下（低い画面でも送らずに見え、Tab でも図の次） -->
+  {#if !mini}
+    {#snippet said(parts: readonly Part[], k: number)}
+      {#each parts as p, i (i)}{#if typeof p === 'string'}<span>{p}</span>{:else}<button type="button" class="value" aria-current={onCut && same(p.v, valueOn(k))} title="断面をこの値へ動かす" onclick={() => glide([{ k, to: p.v }])}>{p.text}</button>{/if}{/each}
+    {/snippet}
+    <p class="over" role="status">
+      {#if asked === 'walk' && view === 'cut'}
+        {#if scan}形の変わる値を探しています{scan.all > 0 ? `（${scan.done} / ${scan.all}）` : ''}
+        {:else if !known}この図形では、形の変わる値を探せません
+        {:else if stops.length === 0}形の変わる値は見つからなかった（無いとは限らない）
+        {:else}
+          見つかった変わり目:
+          {#each stops as s, k (k)}<button type="button" class="value" aria-current={k === stopAt} title="断面をこの値へ動かす" onclick={() => glide([{ k: sliding, to: s }])}>{changeName(k)}</button>{/each}
+          {stopAt >= 0 ? changeText(known.changes[stopAt], relation?.op === '<') : known.cut ? '多いので、途中まで' : 'ほかにもあるかもしれない'}
+        {/if}
+      {:else if !over}
+        {view === 'pairs' ? '選んだ点の、全部の座標を出します' : `影の点を押すと、その上にある ${high ? (placed ? hiddenAxes : squash).map((k) => (k === h ? left : nameOf(k))).join('・') : left} の値を出します`}
+      {:else if over.note}
+        {over.note}
+      {:else if over.head !== undefined}
+        {over.head}{#if over.example}<button type="button" class="value" title="この値で切る" disabled={oblique} onclick={() => { show('cut'); glide(over.example!.map((v, k) => ({ k: squash[k], to: v }))) }}>{tupleText(over.example)}</button>{/if}
+        {#if beside}<span>{beside.lead}</span>{@render said(beside.parts, beside.k)}{/if}
+        {#if over.example}<span>{over.tail}</span>{/if}
+      {:else}
+        <span>{at(over.point!)} の上:</span>
+        {@render said(over.parts, over.axis!)}
+      {/if}
+    </p>
   {/if}
   {#if !mini && view === 'turn'}
     <div class="bar">
@@ -388,11 +914,34 @@
         <option value={-1}>なし</option>
       </select>
     </div>
+  {:else if !mini && view === 'table'}
+    <div class="bar">
+      <span class="lead">横と縦</span>
+      {#each [0, 1] as const as w (w)}
+        <select aria-label={w === 0 ? '横の座標' : '縦の座標'} value={pairOn[w]} onchange={(e) => setTableAxis(w, Number(e.currentTarget.value))}>
+          {#each hiddenAxes as k (k)}<option value={k}>{nameOf(k)}</option>{/each}
+        </select>
+      {/each}
+    </div>
+    <div class="bar note">{unmatched ? '媒介変数 3 つ以上の図形の、断面の表はまだ出せません' : placed ? (shadow?.shape && shadow.shape.triangles.length === 0 ? '曲線と点の集合は、2 つの座標で切ると、ほとんど空です' : '面を 2 つの座標の値で切った点') : '図を押すと、その 2 つの値で本体も切ります'}</div>
+  {:else if !mini && view === 'pairs'}
+    <div class="bar note">{unmatched ? 'ほかの座標をつぶした影。この図形では、点は選べません' : placed ? '点を押すと、全部の図で同じ点が光ります' : 'ほかの座標をつぶした影。点は［影と断面］の影を押して選びます'}</div>
+    <div class="bar note">{letters ? `左から ${letters.join('・')} の平面。` : ''}どの図も同じ縮尺{placed ? '' : `・標本 1 座標 ${sampling(dims - 3).per} 段`}</div>
   {:else if !mini}
     <div class="bar">
-      <span class="lead">切る値</span>
-      <input type="range" min={Math.min(span[0], cut)} max={Math.max(span[1], cut)} {step} value={cut} aria-label="断面の値" oninput={(e) => setCut(e.currentTarget.valueAsNumber)} />
-      <EditableValue value={+cut.toPrecision(6)} chars={6} label="断面の値" onChange={setCut} />
+      {#if high && linked}
+        <select class="lead" aria-label="切る値の座標" value={sliding} onchange={(e) => (cutAxis = Number(e.currentTarget.value))}>
+          {#each hiddenAxes as k (k)}<option value={k}>{nameOf(k)}</option>{/each}
+        </select>
+      {:else}
+        <span class="lead">切る値</span>
+      {/if}
+      <button type="button" class="play" aria-label={playing2 ? '断面を止める' : '断面を動かす'} title={playing2 ? '止める' : '断面の値を端から端まで動かす。形の変わる値で短く止まる'} onclick={play}>{playing2 ? '❚❚' : '▶'}</button>
+      <span class="track">
+        <input type="range" min={Math.min(sliderSpan[0], sliderValue)} max={Math.max(sliderSpan[1], sliderValue)} step={moving || stopAt >= 0 ? 'any' : step} value={sliderValue} aria-label="断面の値" oninput={(e) => slideTo(e.currentTarget.valueAsNumber)} />
+        {#each stops as s, k (k)}<i class="tick" style:--at={(s - Math.min(sliderSpan[0], sliderValue)) / (Math.max(sliderSpan[1], sliderValue) - Math.min(sliderSpan[0], sliderValue) || 1)}></i>{/each}
+      </span>
+      <EditableValue value={+sliderValue.toPrecision(6)} chars={6} label="断面の値" onChange={slideTo} />
     </div>
     <div class="bar normal">
       <span class="lead" title="切る面 ax + by + … = c の係数。影もこの向きにつぶす">切る向き</span>
@@ -407,21 +956,6 @@
       {/if}
     </div>
   {/if}
-  {#if !mini}
-    <p class="over" role="status">
-      {#if !over}
-        影の点を押すと、その上にある {left} の値を出します
-      {:else if over.note}
-        {over.note}
-      {:else if over.values.length + over.spans.length === 0}
-        この点の上: 見つからない
-      {:else}
-        この点の上{solid ? '（面の所だけ）' : ''}: {left} =
-        {#each over.values as v, k (k)}<button type="button" class="value" title="この値で切る" onclick={() => setCut(+v.toPrecision(8))}>{num(v)}</button>{/each}
-        {#each over.spans as s, k (k)}<span>{k > 0 ? '、' : ''}{num(s[0])} 〜 {num(s[1])}</span>{/each}
-      {/if}
-    </p>
-  {/if}
   </div>
 </div>
 
@@ -434,7 +968,7 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    padding: 0 8px 4px;
+    padding: 0 8px;
     border: 1px solid var(--border-strong);
     border-radius: 8px;
     background: var(--panel);
@@ -446,8 +980,13 @@
   }
   .body {
     min-height: 0;
-    overflow-y: auto;
+    /* 一番下の欄の下線のぶん */
+    padding-bottom: 6px;
+    overflow: hidden auto;
     scrollbar-width: thin;
+  }
+  .mini .body {
+    padding-bottom: 0;
   }
   .bar {
     display: flex;
@@ -531,6 +1070,21 @@
     border-radius: 11px;
     white-space: nowrap;
   }
+  button.coord {
+    height: 24px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  button.coord[aria-pressed='true'] {
+    background: var(--panel);
+    color: var(--text);
+  }
+  select.lead {
+    width: 50px;
+    min-width: 50px;
+    font-size: 13px;
+    color: var(--text);
+  }
   .coord i {
     font-family: serif;
     font-size: 14px;
@@ -566,6 +1120,47 @@
     height: 15px;
     font-size: 10px;
     line-height: 15px;
+  }
+  .title.two {
+    height: 34px;
+    line-height: 17px;
+  }
+  .mini .title.two {
+    height: 15px;
+    line-height: 15px;
+  }
+  .panes.table {
+    justify-content: center;
+  }
+  .grid {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    font-size: 11px;
+    line-height: 14px;
+    text-align: center;
+  }
+  .grid i {
+    overflow: hidden;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .grid .side {
+    align-self: center;
+    text-align: right;
+    padding-right: 3px;
+  }
+  .panes.pairs {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    align-content: center;
+  }
+  .bar.note {
+    overflow-x: auto;
+    scrollbar-width: none;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .panes > div {
     min-width: 0;
@@ -611,8 +1206,32 @@
     white-space: nowrap;
   }
   .value {
+    flex: none;
     height: 24px;
     color: var(--text);
+  }
+  /* 今の断面の値。図の印と同じ色 */
+  .value[aria-current='true'] {
+    border-color: #c2186b;
+    box-shadow: inset 0 0 0 1px #c2186b;
+  }
+  .track {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+  }
+  .tick {
+    position: absolute;
+    /* つまみ（幅 16px）の真ん中が通る所 */
+    left: calc(7px + var(--at) * (100% - 16px));
+    top: calc(50% - 12px);
+    width: 2px;
+    height: 6px;
+    background: #c2186b;
+    pointer-events: none;
   }
   .size {
     position: absolute;

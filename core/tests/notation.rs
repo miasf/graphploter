@@ -1635,7 +1635,9 @@ fn quantifiers() {
     assert_eq!(pa, circle.positions());
     // ∀a ∈ [−1, 1]: z ≥ a x は z ≥ |x|。a について 1 次なので、両端 a = ±1 の値の最大で正確（近似の注記なし）。頂点が z ≥ |x| − 少し の上
     let p = points("@forall(a,-1,1) z ≥ a x", "");
-    assert!(p.len() > 100 && p.iter().all(|v| v[2] >= v[0].abs() - 0.1));
+    // 1 次の不等式 2 本 z ≥ ±x の多面体なので、頂点は角だけ: 谷の線の両端と、箱の上の面
+    assert!(p.len() >= 6 && p.iter().all(|v| v[2] >= v[0].abs() - 1e-5));
+    assert!(p.iter().any(|v| v[0].abs() < 1e-5 && v[2].abs() < 1e-5) && p.iter().any(|v| v[2] > 2.9), "{p:?}");
     let m = run("@forall(a,-1,1) z ≥ a x", "", &[]).unwrap();
     assert!(!m.kind().contains("近似"), "{}", m.kind());
     // ⋃（M11 で入れた書き方）: 3 つの球
@@ -1655,7 +1657,8 @@ fn quantifiers() {
     );
     // ∀a: x ≤ a ∨ x > a は不等式の領域 1 つ（G ≤ 0 が全部の点で成り立つことは equation.rs のテスト）
     let m = run("@forall(a,0,1) x ≤ a ∨ x > a", "", &[]).unwrap();
-    assert!(m.kind().contains("不等式の領域") && m.kind().contains("近似"), "{}", m.kind());
+    // 折れ目のある min(x − a, a − x) の最大は、折れ目の点で正確に求まるので、近似の注は付かない（2026-12-26）
+    assert!(m.kind().contains("不等式の領域") && !m.kind().contains("近似"), "{}", m.kind());
     // 入れ子の ∃・∀ は、論理式の道で内側から消す（文書 13 の RL3。前は「行の先頭にだけ」の誤り）
     assert_eq!(error_of("@exists(a,0,1) x > 0 ∧ @forall(b,0,1) y > b", ""), "");
     assert!(error_of("y = @exists(a,0,1) a", "").contains("条件（等式・不等式・集合の条件）の中に"));

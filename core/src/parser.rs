@@ -3232,21 +3232,75 @@ impl Parser<'_> {
         })
     }
 
-    /// 括弧の無い引数が「係数の積 × 座標 1 つ」（`bx`・`2πfx`・`ω_0 t`・`a²x³`）なら、その積全体を読む（#377。
-    /// 前は 1 文字目で切り、cos bx が直線 cos(b)·x になっていた）。座標（[`is_coordinate_letter`]）に着いた所で終わり、続きは別の因子
-    /// （sin ax y = sin(ax)·y）。座標で始まる積（sin x cos y・sin t x）、座標に着く前に関数・括弧・座標を含む累乗などが来る積
-    /// （sin a cos b・sin a e^x）と、座標で終わらない積（sin ab）は、何も読まずに None（1 項だけを引数にする今までの読み方）
-    fn coefficient_argument(&mut self) -> Option<Expr> {
-        let (start, dots) = (self.i, self.cfrac_dots.len());
-        let found = self.coefficient_product();
-        if found.is_none() {
-            self.i = start;
-            self.cfrac_dots.truncate(dots);
-            if !self.bound.is_empty() {
-                return self.bound_product();
+    /// 括弧の無い引数: 続けて書いた文字・数・π の積の全体（sin xy = sin(xy)・cos bx・sin 2πfx・ln ab）。
+    /// 足し引き・関係・`*`・`/`・括弧・分数・次の関数（sin x cos y）・e（cos x e^x）・定義した関数の名前・微分の dx の前で終わる。
+    /// 座標などの文字の後ろの i（cos t + sin t i）も、掛ける虚数単位として外に残す。
+    /// 積で始まらなければ、何も読まずに None（1 項だけを引数にする）
+    fn product_argument(&mut self) -> Option<Expr> {
+        let mut product: Option<Expr> = None;
+        // 前の因子に文字があるか
+        let mut letters = false;
+        // 最後の因子が束縛した名前なら（座標の文字か, その後ろに π があるか）。割る数を引数に入れるか（[`Parser::bound_tail`]）
+        let mut tail: Option<(bool, bool)> = None;
+        loop {
+            let (at, dots) = (self.i, self.cfrac_dots.len());
+            let go = match self.peek() {
+                Tok::Num(_) => product.is_none(),
+                Tok::Const(Constant::Pi) => true,
+                Tok::Const(Constant::I) => !letters || self.is_bound("i", at),
+                Tok::Var(v) => {
+                    let next = self.toks.get(at + 1).map(|t| &t.tok);
+                    // 微分形式の dx・dθ（sin x dx の d は文字でない）
+                    let differential = product.is_some() && v == "d" && matches!(next, Some(Tok::Var(_)));
+                    !differential && !self.rels.contains(v) && !self.names.contains(v)
+                }
+                _ => false,
+            };
+            if !go {
+                break;
             }
+            let back = |p: &mut Self| {
+                p.i = at;
+                p.cfrac_dots.truncate(dots);
+            };
+            let Ok(factor) = self.power() else {
+                back(self);
+                break;
+            };
+            let base = match &factor {
+                Expr::Bin(BinOp::Pow, b, _) => &**b,
+                f => f,
+            };
+            let letter = match base {
+                Expr::Num(_) | Expr::Const(_) => None,
+                Expr::Var(n) | Expr::Index { name: n, .. } | Expr::Prime { name: n, .. } if is_coordinate_letter(n) => Some(true),
+                Expr::Var(n) | Expr::Index { name: n, .. } if is_coefficient_letter(n) || self.is_bound(n, at) => Some(false),
+                _ => {
+                    back(self);
+                    break;
+                }
+            };
+            let mut vars = Vec::new();
+            factor.collect_vars(&mut vars);
+            // ⋃ の番号の i は、まだ虚数単位の字句（[`Parser::index_set`] が後で直す）
+            let bound = vars.iter().any(|v| self.is_bound(v, at)) || (uses_i(&factor) && self.is_bound("i", at));
+            let pi = matches!(factor, Expr::Const(Constant::Pi));
+            tail = match tail {
+                _ if bound => Some((letter == Some(true), false)),
+                Some((coordinate, _)) if pi => Some((coordinate, true)),
+                _ => None,
+            };
+            letters |= letter.is_some();
+            product = Some(match product {
+                Some(p) => Expr::Bin(BinOp::Mul, Box::new(p), Box::new(factor)),
+                None => factor,
+            });
         }
-        found
+        let product = product?;
+        Some(match tail {
+            Some((coordinate, after)) if if coordinate { after } else { uses_pi(&product) } => self.bound_tail(product),
+            _ => product,
+        })
     }
 
     /// 字句 `at` の所で束縛している名前か（[`crate::bound::scopes`]）
@@ -3254,134 +3308,19 @@ impl Parser<'_> {
         self.bound.iter().any(|s| s.name == name && (s.from..s.to).contains(&at))
     }
 
-    /// 座標に着かない積でも、束縛した名前があれば、最後の束縛した名前までを引数に読む（文書 26 の SN3。{cos kπ ∣ k ∈ …} の cos(kπ)・cos(bk)）。
-    /// 束縛した名前が無ければ何も読まずに None（今までの読み方）
-    fn bound_product(&mut self) -> Option<Expr> {
-        let (start, dots) = (self.i, self.cfrac_dots.len());
-        let mut product: Option<Expr> = None;
-        // 最後の束縛した名前までの積と、その名前が座標の文字か
-        let mut found: Option<(Expr, bool)> = None;
-        let mut end = (start, dots);
-        loop {
-            let at = self.i;
-            match self.peek() {
-                Tok::Num(_) if product.is_none() => {}
-                Tok::Const(Constant::Pi | Constant::I) => {}
-                Tok::Var(v) if !self.rels.contains(v) && !self.names.contains(v) => {}
-                _ => break,
-            }
-            let Ok(factor) = self.power() else { break };
-            let base = match &factor {
-                Expr::Bin(BinOp::Pow, b, _) => &**b,
-                f => f,
-            };
-            let coordinate = match base {
-                Expr::Num(_) | Expr::Const(_) => false,
-                Expr::Var(n) | Expr::Index { name: n, .. } if is_coordinate_letter(n) => true,
-                Expr::Var(n) | Expr::Index { name: n, .. } if is_coefficient_letter(n) || self.is_bound(n, at) => false,
-                _ => break,
-            };
-            let mut vars = Vec::new();
-            factor.collect_vars(&mut vars);
-            // ⋃ の番号の i は、まだ虚数単位の字句（[`Parser::index_set`] が後で直す）
-            let bound = vars.iter().any(|v| self.is_bound(v, at)) || (uses_i(&factor) && self.is_bound("i", at));
-            if coordinate && !bound {
-                break;
-            }
-            let next = match product {
-                Some(p) => Expr::Bin(BinOp::Mul, Box::new(p), Box::new(factor)),
-                None => factor,
-            };
-            product = Some(next.clone());
-            if bound {
-                found = Some((next, coordinate));
-                end = (self.i, self.cfrac_dots.len());
-            }
-            if coordinate {
-                break;
-            }
-        }
-        self.i = end.0;
-        self.cfrac_dots.truncate(end.1);
-        let (product, coordinate) = found?;
-        Some(self.bound_tail(product, coordinate))
-    }
-
-    /// 束縛した名前で終わる積に続く π と、数の分母（cos kπ・cos kπ/3・cos 2πk/5）。分母は π のある積だけで、
-    /// 座標の文字（`coordinate`）なら π が後ろに続くときだけ（cos t/2・cos 2πt/3 は、今までどおり割り算が外）
-    fn bound_tail(&mut self, mut product: Expr, coordinate: bool) -> Expr {
-        let mut pi = !coordinate && uses_pi(&product);
-        while *self.peek() == Tok::Const(Constant::Pi) {
-            self.next();
-            product = Expr::Bin(BinOp::Mul, Box::new(product), Box::new(Expr::Const(Constant::Pi)));
-            pi = true;
-        }
+    /// 束縛した名前で終わる π の積に続く、数の分母（cos kπ/3・cos 2πk/5）。束縛した名前が座標の文字なら π が後ろに続くときだけ
+    /// （cos t/2・cos 2πt/3 は、今までどおり割り算が外）
+    fn bound_tail(&mut self, product: Expr) -> Expr {
         let number = matches!(self.toks.get(self.i + 1).map(|t| &t.tok), Some(Tok::Num(_)));
-        if pi && *self.peek() == Tok::Slash && number {
+        if *self.peek() == Tok::Slash && number {
             let start = self.i;
             self.next();
             match self.power() {
-                Ok(d) => product = Expr::Bin(BinOp::Div, Box::new(product), Box::new(d)),
+                Ok(d) => return Expr::Bin(BinOp::Div, Box::new(product), Box::new(d)),
                 Err(_) => self.i = start,
             }
         }
         product
-    }
-
-    fn coefficient_product(&mut self) -> Option<Expr> {
-        let mut product: Option<Expr> = None;
-        loop {
-            let first = product.is_none();
-            match self.peek() {
-                Tok::Num(_) if first => {}
-                Tok::Const(Constant::Pi | Constant::I) => {}
-                Tok::Var(v) => {
-                    if self.rels.contains(v) || self.names.contains(v) {
-                        return None;
-                    }
-                    // 微分形式の dx（sin a dx の d は係数でない）
-                    let next = self.toks.get(self.i + 1).map(|t| &t.tok);
-                    if !first && v == "d" && matches!(next, Some(Tok::Var(x)) if is_coordinate_letter(x)) {
-                        return None;
-                    }
-                }
-                _ => return None,
-            }
-            let at = self.i;
-            let factor = self.power().ok()?;
-            let (base, exponent) = match &factor {
-                Expr::Bin(BinOp::Pow, b, e) => (&**b, Some(&**e)),
-                f => (f, None),
-            };
-            let end = match base {
-                Expr::Num(_) | Expr::Const(_) => false,
-                Expr::Var(n) | Expr::Index { name: n, .. } | Expr::Prime { name: n, .. } if is_coordinate_letter(n) => true,
-                Expr::Var(n) | Expr::Index { name: n, .. } if is_coefficient_letter(n) => false,
-                _ => return None,
-            };
-            if end && first {
-                return None;
-            }
-            let bound = matches!(base, Expr::Var(n) if self.is_bound(n, at));
-            // 座標を含む指数・添字は係数でない（sin a^x x は sin(a^x)·x のまま）
-            let mut inside = Vec::new();
-            if let (false, Some(e)) = (end, exponent) {
-                e.collect_vars(&mut inside);
-            }
-            if let (false, Expr::Index { index, .. }) = (end, base) {
-                index.collect_vars(&mut inside);
-            }
-            if inside.iter().any(|v| is_coordinate_letter(v)) {
-                return None;
-            }
-            product = Some(match product {
-                Some(p) => Expr::Bin(BinOp::Mul, Box::new(p), Box::new(factor)),
-                None => factor,
-            });
-            if end {
-                return if bound { product.map(|p| self.bound_tail(p, true)) } else { product };
-            }
-        }
     }
 
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
@@ -3438,13 +3377,9 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             args
         } else {
-            // 括弧なし: 直後の1項（累乗を含む）だけを引数にする（係数の積は下）。
-            // 例) sin x^2 = sin(x^2)、 sin x y = sin(x)·y
-            // ただし数で始まるときは、続く定数（π・e）と文字 1 つまでを係数つきの 1 項とみなす（数学の書き方どおり
-            // sin 2t = sin(2t)、sin 2πx = sin(2πx)、cos 3x^2 = cos(3x^2)）。LaTeX の \sin2t がこの形で届く。
-            // 前は sin(2)·t と読み、三葉結び目 (sin t + 2 sin 2t, …) が直線に、ローマ曲面が別の形になっていた
-            // 係数の文字で始まり座標で終わる積も全体を引数にする（sin nx = sin(nx)。#377。[`Parser::coefficient_argument`]）
-            let mut arg = match self.coefficient_argument() {
+            // 括弧なし: 続けて書いた文字・数の積の全体が引数（sin xy = sin(xy)・sin x^2 = sin(x^2)・sin 2πx。[`Parser::product_argument`]）。
+            // ほかは直後の 1 項（累乗を含む）だけ
+            let mut arg = match self.product_argument() {
                 Some(product) => product,
                 None => self.power()?,
             };
@@ -3455,14 +3390,7 @@ impl Parser<'_> {
                 let seed = self.power()?;
                 arg = Expr::Bin(BinOp::Mul, Box::new(arg), Box::new(seed));
             }
-            // sin πa は sin(πa)（π だけを引数にすると、いつも定数 sin π = 0 になる。数で始まる sin 2πa と同じ読み）
-            if matches!(arg, Expr::Const(Constant::Pi)) {
-                let letter = matches!(self.peek(), Tok::Var(v) if is_coefficient_letter(v) && !self.rels.contains(v) && !self.names.contains(v));
-                if letter {
-                    let v = self.power()?;
-                    arg = Expr::Bin(BinOp::Mul, Box::new(arg), Box::new(v));
-                }
-            }
+            // 数の後ろの e（sin 2e^x = sin(2e^x)）
             if matches!(arg, Expr::Num(_)) {
                 while matches!(self.peek(), Tok::Const(_)) {
                     let c = self.power()?;
@@ -3513,7 +3441,7 @@ fn letter_head(name: &str) -> &str {
     name.split('_').next().unwrap_or(name).trim_end_matches(|c: char| c.is_ascii_digit())
 }
 
-/// 座標・角・媒介変数として使う文字か（括弧の無い引数はここで終わる。[`Parser::coefficient_argument`]）
+/// 座標・角・媒介変数として使う文字か
 fn is_coordinate_letter(name: &str) -> bool {
     matches!(
         letter_head(name),
@@ -5530,11 +5458,11 @@ mod tests {
         assert_eq!(parse("sin 2pi x").unwrap(), parse("sin(2 pi x)").unwrap());
         assert_eq!(parse("cos 3x^2").unwrap(), parse("cos(3 x^2)").unwrap());
         assert_eq!(parse("sin t + 2 sin 2t").unwrap(), parse("sin(t) + 2 sin(2t)").unwrap());
-        // 今までどおり: 文字の後の文字は引数に入れない、数だけなら数だけ
-        assert_eq!(parse("sin x y").unwrap(), parse("sin(x) y").unwrap());
+        // 続けて書いた文字は全部が引数、数だけなら数だけ
+        assert_eq!(parse("sin x y").unwrap(), parse("sin(x y)").unwrap());
         assert_eq!(parse("sin 2").unwrap(), parse("sin(2)").unwrap());
         assert_eq!(parse("sin 2 cos x").unwrap(), parse("sin(2) cos(x)").unwrap());
-        assert_eq!(parse("sin 2t y").unwrap(), parse("sin(2t) y").unwrap());
+        assert_eq!(parse("sin 2t y").unwrap(), parse("sin(2t y)").unwrap());
     }
     #[test]
     fn max_min_with_many_arguments_nest() {

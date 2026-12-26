@@ -40,6 +40,8 @@ fn coordinates(right: &str, functions: &BTreeSet<String>) -> Option<Vec<&'static
     let scan = Scan::new(right)?;
     for k in 0..scan.len_tokens() {
         let plain = match scan.tok(k)? {
+            // 決めた関数でない言葉の呼び出し {free}(x) は、別の機能の書き方
+            Tok::Var(v) if v.len() > 1 && scan.tok(k + 1) == Some(&Tok::LParen) && !functions.contains(v) && !crate::parser::is_greek_letter(v) => false,
             // 組の括弧の中のコンマ
             Tok::Comma => scan.around(k).last().is_some_and(|&o| scan.tok(o) == Some(&Tok::LParen) && o > 0 && matches!(scan.tok(o - 1), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Prime))),
             Tok::LMat | Tok::LBracket | Tok::Semi | Tok::Cross | Tok::Compose | Tok::PlusMinus | Tok::MinusPlus | Tok::Ellipsis | Tok::Sym(_) | Tok::Sub => false,

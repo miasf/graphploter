@@ -332,6 +332,40 @@ fn real_coordinates_keep_the_old_reading() {
 }
 
 #[test]
+fn real_letters_are_not_judged_as_complex_numbers() {
+    // 実数と宣言した w の等式を、w = 0.7 + 0.9i を反例にして偽と言わない（図には次元 4 が要る）
+    for d in ["(x,y,z,w)∈ℝ^(4)", "w∈ℝ", "x,y,z,w∈ℝ"] {
+        for row in ["w^(2)=1", "w^(2)=2w", "(w-1)(w-2)=0"] {
+            fails(&page(&[d, row]).dims(3), &["w を使うには、次元を 4 以上に"]);
+            page(&[d, row]).at(1.0).kind().unwrap();
+        }
+        // いつも成り立つ式は、次元が足りなくても真
+        let k = page(&[d, "(w+1)^(2)=w^(2)+2w+1"]).dims(3).kind().unwrap();
+        assert!(k.starts_with("成り立つ（真）"), "{d}: {k}");
+    }
+    // 宣言が無ければ、今までどおり
+    assert!(page(&["w^(2)=1"]).dims(3).kind().unwrap().contains("偽"));
+}
+
+#[test]
+fn a_range_in_another_row_bounds_the_declared_letter() {
+    let d = "(z,t)∈ℂ×ℝ";
+    // らせん: t は 3 番目の座標
+    let s = page(&[d, "@within(t)0<=t<=2", "z=e^(it)"]).dims(3).draw();
+    near("下の端", s.lo[2], 0.0, 1e-3);
+    near("上の端", s.hi[2], 2.0, 1e-3);
+    assert!(s.kind.contains("範囲の行 0 ≤ t ≤ 2 の中だけ"), "{}", s.kind);
+    // 行の後ろに書いたときと同じ点
+    let same = page(&[d, "z=e^(it), 0<=t<=2"]).dims(3).draw();
+    assert_eq!(s.points, same.points);
+    // t を使わない式には掛けない
+    let (a, b) = (page(&[d, "@within(t)0<=t<=2", "abs(z)=1"]).dims(3).draw(), page(&[d, "abs(z)=1"]).dims(3).draw());
+    assert_eq!((a.kind, a.points), (b.kind, b.points));
+    // どの t でも成り立つ等式は、範囲があっても「真」
+    assert!(page(&[d, "@within(t)0<=t<=2", "abs(e^(it))=1"]).dims(3).kind().unwrap().starts_with("成り立つ（真）"));
+}
+
+#[test]
 fn products_of_real_and_complex() {
     // (z, t) ∈ ℂ × ℝ は 3 次元なので、断面でなく図の全体
     for (d, r, size) in [

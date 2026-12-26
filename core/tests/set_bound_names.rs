@@ -294,8 +294,8 @@ fn bare_arguments_with_bound_names() {
         // π の無い割り算・座標の文字の後の割り算は今までどおり
         ("⦃cos k/2∣k∈⦃0,1⦄⦄", "⦃cos(k)/2∣k∈⦃0,1⦄⦄"),
         ("⦃cos 2 pi t/3∣0<=t<=1⦄", "⦃cos(2*pi*t)/3∣0<=t<=1⦄"),
-        // 束縛の作用域の外は今までどおり
-        ("⦃k∣k∈⦃0,1⦄⦄∪⦃x∣x= cos k pi⦄", "⦃k∣k∈⦃0,1⦄⦄∪⦃x∣x=cos(k)*pi⦄"),
+        // 束縛の作用域の外でも、続けて書いた積の全体
+        ("⦃k∣k∈⦃0,1⦄⦄∪⦃x∣x= cos k pi⦄", "⦃k∣k∈⦃0,1⦄⦄∪⦃x∣x=cos(k*pi)⦄"),
     ] {
         reads(a, b);
     }
@@ -333,9 +333,9 @@ fn ordinary_rows_read_as_before() {
     for (a, b) in [
         ("sin ax", "sin(a*x)"),
         ("sin x cos y", "sin(x)*cos(y)"),
-        ("cos k pi", "cos(k)*pi"),
+        ("cos k pi", "cos(k*pi)"),
         ("@sum(n,1,5) sin nx", "@sum(n,1,5) sin(n*x)"),
-        ("@sum(n,1,5) cos n pi", "@sum(n,1,5) (cos(n)*pi)"),
+        ("@sum(n,1,5) cos n pi", "@sum(n,1,5) cos(n*pi)"),
     ] {
         assert_eq!(parse(a).unwrap(), parse(b).unwrap(), "{a}");
     }

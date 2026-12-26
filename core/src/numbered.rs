@@ -300,6 +300,8 @@ fn opened(text: &str, n: Option<usize>, params: &Params) -> Option<String> {
             "min" | "choicemin" | "choiceinf" => "min",
             "sumset" => "sum",
             "prodset" => "prod",
+            "sum" => "Σ",
+            "prod" => "Π",
             _ => continue,
         };
         if s.tok(k + 1) != Some(&Tok::LParen) {
@@ -307,6 +309,12 @@ fn opened(text: &str, n: Option<usize>, params: &Params) -> Option<String> {
         }
         let end = s.close(k + 1)?;
         let head = s.chars(s.end(k + 1), s.start(end));
+        // 集合の中の Σ_{i=1}^{5} x_i は項に開く（束縛した x の、動く番号の成分は、集合の式として読めない）
+        let terms = matches!(kind, "Σ" | "Π");
+        if terms {
+            let Some(out) = n.and_then(|n| unrolled(&s, k, end, &head, n, kind, params)) else { continue };
+            return Some(opened(&out, n, params).unwrap_or(out));
+        }
         if matches!(kind, "sum" | "prod") {
             let top = n.filter(|_| squeezed(&head).ends_with(";⊤"));
             let Some(top) = top else { continue };
@@ -328,6 +336,30 @@ fn opened(text: &str, n: Option<usize>, params: &Params) -> Option<String> {
         return Some(opened(&out, n, params).unwrap_or(out));
     }
     None
+}
+
+/// 位置 `k` の $\sum_{i=a}^{b}$・$\prod_{i=a}^{b}$（範囲が 1〜n の中の整数で、中身が $x_i$ を使う）を、項を並べた文に
+fn unrolled(s: &Scan, k: usize, end: usize, head: &str, n: usize, kind: &str, params: &Params) -> Option<String> {
+    let parts = crate::views::split_outside(head, ',')?;
+    let [v, a, b] = parts.as_slice() else { return None };
+    let v = v.text.trim();
+    let (a, b) = (whole(&squeezed(&a.text), params)?, whole(&squeezed(&b.text), params)?);
+    if a < 1 || b > n || a > b {
+        return None;
+    }
+    let level = s.around(k).len();
+    let stop = (end + 1..s.len_tokens()).find(|&j| j > end + 1 && s.around(j).len() <= level && cuts(s.tok(j))).unwrap_or(s.len_tokens());
+    let moving = |j: usize| {
+        let open = s.tok(j) == Some(&Tok::Var("x".into())) && s.tok(j + 1) == Some(&Tok::Sub);
+        open && squeezed(&s.chars(s.start(j + 2), s.close(j + 2).map_or(s.end(j + 2), |e| s.end(e)))).contains(v)
+    };
+    if stop <= end + 1 || !(end + 1..stop).any(moving) {
+        return None;
+    }
+    let body = s.chars(s.start(end + 1), s.end(stop - 1));
+    let items: Vec<String> = (a..=b).map(|j| crate::basis::put(&body, v, j).map(|t| format!("({})", t.replace(&format!("_(({j}))"), &format!("_({j})"))))).collect::<Option<_>>()?;
+    let tail = if stop < s.len_tokens() { s.from(stop) } else { String::new() };
+    Some(format!("{}({}){tail}", s.until(k), items.join(if kind == "Σ" { "+" } else { "*" })))
 }
 
 /// x を隠した名前に替えた文
@@ -360,27 +392,99 @@ fn assignment(n: usize) -> String {
     if n <= 6 { (0..n).map(one).collect::<Vec<_>>().join(", ") } else { format!("{}, …, {}", (0..5).map(one).collect::<Vec<_>>().join(", "), one(n - 1)) }
 }
 
+/// 次元の上限より大きい番号 $x_{100}$ を使う行の、座標の割り当て。描く座標に割り当てなかった番号は 0（そこで切った断面）
+struct Wide {
+    /// 使う番号のいちばん大きいもの
+    size: usize,
+    /// 座標 x, y, z, w, … に割り当てる番号（小さい順）
+    drawn: Vec<usize>,
+    /// 0 に固定した番号があるか（番号を 1 つずつ書いた行は、書いた番号を全部割り当てる）
+    fixed: bool,
+}
+
+/// いちばん大きい番号の上限（これより大きい番号の行は、今までどおり描けない）
+const MAX_NUMBER: usize = 1000;
+
+/// 行 `text` の割り当て。番号を 1 つずつ書いた行 $x_1^2+x_{100}^2=1$ は、書いた番号だけを座標にする（ほかの番号は式に無いので自由）。
+/// 和 $\sum_{j=1}^{100}x_j^2=1$ は、書いた番号と小さいほうから、今の次元の分だけを座標にして、残りは 0 で切る
+fn wide(text: &str, top: usize, params: &Params, space: &Space) -> Option<Wide> {
+    let filled = filled(text, &["x"]).unwrap_or_else(|| text.into());
+    let s = Scan::new(&filled)?;
+    let mut written: Vec<usize> = s.names().iter().filter_map(|v| numbered(v)).collect();
+    let mut ranged = false;
+    for k in 0..s.len_tokens() {
+        if s.tok(k) == Some(&Tok::Var("x".into())) && s.tok(k + 1) == Some(&Tok::Sub) {
+            // x_(100) は番号、x_(j) は動く番号
+            match s.close(k + 2).and_then(|e| whole(&squeezed(&s.chars(s.end(k + 2), s.start(e))), params)) {
+                Some(j) => written.push(j),
+                None => ranged = true,
+            }
+        }
+    }
+    written.sort_unstable();
+    written.dedup();
+    let size = top.max(written.last().copied().unwrap_or(0));
+    if size > MAX_NUMBER || written.len() > MAX_DIMS {
+        return None;
+    }
+    let mut drawn = written;
+    if ranged {
+        let want = space.dims.clamp(3, MAX_DIMS).max(drawn.len());
+        for k in 1..=size {
+            if drawn.len() >= want {
+                break;
+            }
+            if !drawn.contains(&k) {
+                drawn.push(k);
+            }
+        }
+        drawn.sort_unstable();
+    }
+    Some(Wide { size, fixed: ranged && drawn.len() < size, drawn })
+}
+
+/// 割り当ての文「x₁ = x, x₁₀₀ = y」
+fn wide_note(w: &Wide) -> String {
+    let one = |(a, k): (usize, &usize)| format!("x{} = {}", subscript(*k), shown(a));
+    let list = w.drawn.iter().enumerate().map(one).collect::<Vec<_>>().join(", ");
+    let rest = if !w.fixed {
+        "。ほかの番号は式に無いので、どの値でも同じ形です".to_string()
+    } else if w.drawn.len() < MAX_DIMS {
+        format!("。残りの {} 個の座標は 0（そこで切った断面）。次元を上げると、動かせる座標が増えます", w.size - w.drawn.len())
+    } else {
+        format!("。残りの {} 個の座標は 0（そこで切った断面）", w.size - w.drawn.len())
+    };
+    format!("座標を番号で読みました: {list}{rest}")
+}
+
 /// 読み替えた文 `text` を、座標のベクトルを入れて読む
 fn compiled(text: &str, n: Option<usize>, params: &Params, read: &dyn Fn(&str) -> Result<Plot, String>) -> Result<Plot, String> {
+    compiled_with(text, n, None, params, read)
+}
+
+fn compiled_with(text: &str, n: Option<usize>, wide: Option<&Wide>, params: &Params, read: &dyn Fn(&str) -> Result<Plot, String>) -> Result<Plot, String> {
     let filled = filled(text, &["x"]).unwrap_or_else(|| text.to_string());
     let opened = opened(&filled, n, params).unwrap_or(filled);
     let replaced = hidden(&opened).ok_or("内部エラー: 番号の座標")?;
-    let vector: Vec<Expr> = (0..n.unwrap_or(MAX_DIMS)).map(|k| Expr::Var(coord_name(k))).collect();
+    let vector: Vec<Expr> = match wide {
+        Some(w) => (1..=w.size).map(|k| w.drawn.iter().position(|d| *d == k).map_or(Expr::Num(0.0), |a| Expr::Var(coord_name(a)))).collect(),
+        None => (0..n.unwrap_or(MAX_DIMS)).map(|k| Expr::Var(coord_name(k))).collect(),
+    };
     let _held = crate::expand::with_value(HIDDEN, Expr::Tuple(vector));
     crate::expand::note_used("x");
     read(&replaced).map_err(|e| {
         // 「w2 を使うには、次元を 5 以上に…」は、書いた番号で
         let named = e.split_once(" を使うには").and_then(|(v, _)| coord_index(v)).filter(|k| *k >= 3);
         let e = match named {
-            Some(k) => e.replacen(&format!("{} ", coord_name(k)), &format!("x{}（座標 {}）", subscript(k + 1), shown(k)), 1),
+            Some(k) => e.replacen(&format!("{} ", coord_name(k)), &format!("x{}（座標 {}）", subscript(wide.and_then(|w| w.drawn.get(k).copied()).unwrap_or(k + 1)), shown(k)), 1),
             None => e,
         };
         e.replace(&format!("{{{HIDDEN}}}"), "x").replace(HIDDEN, "x")
     })
 }
 
-/// 使った番号のいちばん大きいもの（注に書く割り当ての長さ）
-fn reach(plot: &Plot, text: &str, params: &Params) -> usize {
+/// 文に書いてある番号のいちばん大きいもの（$x_{12}$ の 12・$\sum_{j=1}^{5}$ の上の端）
+fn top(text: &str, params: &Params) -> usize {
     let s = Scan::new(&filled(text, &["x"]).unwrap_or_else(|| text.into()));
     let mut most = s.iter().flat_map(|s| s.names()).filter_map(|v| numbered(&v)).max().unwrap_or(0);
     // Σ_{j=1}^5 の上の端
@@ -396,6 +500,12 @@ fn reach(plot: &Plot, text: &str, params: &Params) -> usize {
             }
         }
     }
+    most
+}
+
+/// 使った番号のいちばん大きいもの（注に書く割り当ての長さ）
+fn reach(plot: &Plot, text: &str, params: &Params) -> usize {
+    let most = top(text, params);
     // Σ_{i<j≤4} x_i x_j・x_{j+1} など: 式に残った、表示していない座標
     let hidden = plot.used_params().iter().filter_map(|v| coord_index(v)).max().map_or(0, |k| k + 1);
     most.max(hidden).clamp(1, MAX_DIMS)
@@ -436,7 +546,21 @@ pub(crate) fn declared(source: &str, params: &Params, read: &dyn Fn(&str) -> Res
 /// （足さないと、x は数直線の数）、$x\in\mathbb R^n$ のある集合では、番号の範囲を書いていない $\max_j$・$\sum_j$ と有限の番号の $\max$ を開く。
 /// 定義の行にも効くように、一覧を読む前に書き直す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    let named: Vec<String> = src.lines().map(|l| lettered(l, params).unwrap_or_else(|| l.into())).collect();
+    let named = named.join("
+");
+    let mut changed = named != src;
+    let src = named.as_str();
+    for r in rows.iter_mut() {
+        if let Some(t) = lettered(r, params) {
+            *r = t;
+            changed = true;
+        }
+    }
     let set = |l: &str| squeezed(l).contains("⦃x∣");
+    if changed {
+        return Some(open(src, rows, params).unwrap_or_else(|| src.into()));
+    }
     if !src.lines().chain(rows.iter().map(String::as_str)).any(set) {
         return None;
     }
@@ -451,6 +575,95 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     rows.clone_from_slice(&own);
     Some(out.join("\n"))
+}
+
+/// 番号の付いた成分 $p_i$・$p_3$ を使う点の集合 `⦃p∣(p∈ℝ^(5))∧…⦄` の文字を x に替えた行（束縛した文字の名前は、集合を変えない）。
+/// 集合の中に x があれば替えない（ぶつかる）。替える所が無ければ None
+fn lettered(line: &str, params: &Params) -> Option<String> {
+    if !line.contains('⦃') || !line.contains('ℝ') {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Sym('⦃')), Some(Tok::Var(p)), Some(Tok::Sym('∣'))) = (s.tok(k), s.tok(k + 1), s.tok(k + 2)) else { continue };
+        if p == "x" || p.chars().count() != 1 || !p.chars().all(char::is_alphabetic) {
+            continue;
+        }
+        let Some(end) = s.close(k) else { continue };
+        let part = |v: &str| v.strip_prefix(p.as_str()).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+        let inside: Vec<usize> = (k + 1..end).filter(|&j| matches!(s.tok(j), Some(Tok::Var(v)) if v == p || part(v))).collect();
+        let indexed = inside.iter().any(|&j| matches!(s.tok(j), Some(Tok::Var(v)) if part(v)) || s.tok(j + 1) == Some(&Tok::Sub));
+        let clash = (k + 1..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if v == "x" || numbered(v).is_some()));
+        // 点の所属先が ℝ^n と書いてあるときだけ
+        let space = inside.iter().any(|&j| s.tok(j + 1) == Some(&Tok::Sym('∈')) && squeezed(&s.from(j + 2)).starts_with("ℝ^"));
+        if !indexed || clash || !space {
+            continue;
+        }
+        let (mut out, mut from) = (String::new(), 0);
+        for j in inside {
+            let Some(Tok::Var(v)) = s.tok(j) else { continue };
+            out.push_str(&s.chars(from, s.start(j)));
+            out.push_str(&if v == p { "x".to_string() } else { format!("x_{}", &v[p.len()..]) });
+            from = s.end(j);
+        }
+        out.push_str(&s.chars(from, s.len()));
+        return Some(lettered(&out, params).unwrap_or(out));
+    }
+    None
+}
+
+/// 条件の中の、束縛していない番号 $x_i\ge0$ は「どの i でも」（教科書の書き方）。成分の数 `n` が決まっているとき、1〜n を並べた条件に。
+/// 番号が名前（スライダー・定義）なら、その値の番号なので替えない
+fn every(cond: &str, n: usize, params: &Params) -> Option<String> {
+    let parts = crate::views::split_outside(cond, '∧')?;
+    let mut changed = false;
+    let out: Vec<String> = parts
+        .iter()
+        .map(|p| {
+            let t = p.text.trim();
+            // 条件をまとめたかっこ (x_i≥0∧Σ_i x_i=1)・(x_i≥0, Σ_i x_i=1) は、中の条件ごとに
+            let grouped = || -> Option<String> {
+                let s = Scan::new(t)?;
+                let close = s.close(0).filter(|&c| s.tok(0) == Some(&Tok::LParen) && s.end(c) == s.len())?;
+                let inner = s.chars(s.end(0), s.start(close));
+                let commas = crate::views::split_outside(&inner, ',')?;
+                let each: Vec<Option<String>> = commas.iter().map(|c| every(&c.text, n, params)).collect();
+                let all = |(c, e): (&crate::views::Arg, &Option<String>)| e.clone().unwrap_or_else(|| c.text.clone());
+                each.iter().any(Option::is_some).then(|| format!("({})", commas.iter().zip(&each).map(all).collect::<Vec<_>>().join(",")))
+            };
+            let one = || -> Option<String> {
+                let s = Scan::new(t)?;
+                // Σ_i・max_j などの番号（1 つ目の引数の頭の文字。i は虚数単位の字句で届くので、文で比べる）
+                let bound: Vec<String> = (0..s.len_tokens())
+                    .filter(|&k| matches!(s.tok(k), Some(Tok::Op(_))) && s.tok(k + 1) == Some(&Tok::LParen))
+                    .map(|k| squeezed(&s.chars(s.start(k + 2), s.end(k + 2))))
+                    .collect();
+                let mut free: Vec<String> = Vec::new();
+                for k in 0..s.len_tokens() {
+                    if s.tok(k) != Some(&Tok::Var("x".into())) || s.tok(k + 1) != Some(&Tok::Sub) {
+                        continue;
+                    }
+                    let inner = squeezed(&s.chars(s.end(k + 1), s.close(k + 2).map_or(s.end(k + 2), |e| s.end(e))));
+                    let v = inner.trim_start_matches('(').trim_end_matches(')').to_string();
+                    let letter = v.chars().count() == 1 && v.chars().all(char::is_alphabetic);
+                    if letter && !bound.contains(&v) && !params.contains_key(&v) && !crate::expand::is_defined(&v) && !free.contains(&v) {
+                        free.push(v);
+                    }
+                }
+                let [v] = free.as_slice() else { return None };
+                let all: Vec<String> = (1..=n).map(|j| crate::basis::put(t, v, j).map(|c| format!("({})", c.replace(&format!("_(({j}))"), &format!("_({j})"))))).collect::<Option<_>>()?;
+                Some(all.join("∧"))
+            };
+            match grouped().or_else(one) {
+                Some(c) => {
+                    changed = true;
+                    c
+                }
+                None => p.text.clone(),
+            }
+        })
+        .collect();
+    changed.then(|| out.join("∧"))
 }
 
 /// 1 行の [`open`]
@@ -473,6 +686,7 @@ fn gathered(line: &str, given: Option<usize>, params: &Params) -> String {
         (None, Some(n)) if !member => (n, format!("(x∈ℝ^({n}))∧({cond})")),
         _ => return line.into(),
     };
+    let cond = every(&cond, n, params).unwrap_or(cond);
     let cond = opened(&cond, Some(n), params).unwrap_or(cond);
     format!("{}⦃x∣{cond}⦄{}", s.until(open), gathered(&s.chars(s.end(close), s.len()), given, params))
 }
@@ -529,10 +743,17 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
     if Scan::new(&plain).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "choicemax" | "choicemin" | "choicesup" | "choiceinf")) || matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset")) && s.tok(k + 4) == Some(&Tok::Sym('⊤')))) {
         return Err("番号の動く範囲が決まっていません（x ∈ ℝ^4 のような行を足すか、1 ≤ j ≤ 4 のように書いてください）".into());
     }
+    let index = |e: &str| e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok()).filter(|k| *k > MAX_DIMS);
+    let first = compiled(source, None, params, read);
+    // 次元の上限より大きい番号
+    if let Some(w) = first.as_ref().err().and_then(|e| index(e)).and_then(|k| wide(source, k.max(top(source, params)), params, space)) {
+        let plot = compiled_with(source, None, Some(&w), params, read)?;
+        crate::expand::add_note(&wide_note(&w));
+        return Ok(plot);
+    }
     // 読み替えた文の誤りが、書き方の誤り・番号 0 の成分なら、書いた行の誤りの方が正しい（文字の位置もずれない）
-    let plot = compiled(source, None, params, read).map_err(|e| {
-        let index = e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok());
-        if let Some(k) = index.filter(|k| *k > MAX_DIMS) {
+    let plot = first.map_err(|e| {
+        if let Some(k) = index(&e) {
             return format!("x{} まで使う式は描けません（次元は {MAX_DIMS} まで）", subscript(k));
         }
         if e.contains("文字目") || e.contains("成分のベクトルなので") { err } else { e }

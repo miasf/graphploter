@@ -1,8 +1,10 @@
 // 変数の属する所の宣言 (z,w)∈ℂ²・(x,y,z,w)∈ℝ⁴・(z,t)∈ℂ×ℝ・z∈ℂ（docs/plan-complex-nd.md の CN6）を、どの行がどれを使うか。
 //
-//   - 行を、メモの行で「まとまり」に分ける（メモの行から次のメモの行の前まで。1 つ目のメモより前も 1 つのまとまり）
+//   - 行を、メモの行で「まとまり」に分ける（メモの行から次のメモの行の前まで。1 つ目のメモより前も 1 つのまとまり）。
+//     同じ文字を違う台や違う組で宣言し直した行からも、新しいまとまり（(x,y,z,w)∈ℝ⁴ の下の (z,w)∈ℂ²。教科書の「次に…とする」）
 //   - 行の使う文字ごとに、近い宣言を選ぶ: 自分のまとまり → 上の近いまとまり → 下の近いまとまり
 //   - 使っていた宣言が消えたら、ほかのまとまりの宣言へ黙って移さず、元の読みに戻す（使った宣言を行が覚える。`Bound`）
+//   - 宣言した実数の座標 t の範囲だけの行 0 ≤ t ≤ 2π は、同じ宣言の t を使う行に @within(t)0≤t≤2π で渡す（自分のまとまりに範囲の行があれば、それだけ）
 //   - 選んだ宣言の行を、定義の行と一緒に計算エンジンへ渡す。同じ文字の宣言が 2 つ以上のまとまりにあるときだけ、頭に @declared(まとまりの名前) を付ける
 //
 // 文字が決まっているか（所属の文か）・食い違い・図のことは、計算エンジンが決める（core/src/declare.rs）。ここでは式の値を見ない。
@@ -15,6 +17,8 @@ export interface DeclarationRow {
   note?: string
   /** 前に使っていた宣言 */
   bound?: Bound
+  /** 名前の範囲だけの行 0 ≤ t ≤ 2π（t はスライダーでも座標 x, y, z, w でもない）: 名前と、その条件の文 */
+  spans?: { name: string; text: string }[]
 }
 
 /** 行が使った宣言の覚え: 文字 → 宣言の行の文と、行の id（保存した覚えは文だけ） */
@@ -62,6 +66,59 @@ export function declaredLetters(text: string | null): string[] {
   return open ? [] : names
 }
 
+/** 台を 1 つずつに開く（ℂ^(2)×ℝ → ℂ, ℂ, ℝ）。個数が文字のときは null */
+function factors(base: string): string[] | null {
+  const t = base.replace(/\[-∞,∞\]/g, 'ℝ')
+  let at = 0
+  const product = (): string[] | null => {
+    const out: string[] = []
+    for (;;) {
+      let one: string[] | null
+      if (t[at] === '(') {
+        at++
+        one = product()
+        if (t[at++] !== ')') return null
+      } else one = 'ℝℂ'.includes(t[at] ?? ' ') ? [t[at++]] : null
+      if (one === null) return null
+      const power = /^\^(?:(\d+)|\((\d+)\))/.exec(t.slice(at))
+      if (power) {
+        at += power[0].length
+        const n = Number(power[1] ?? power[2])
+        if (n > 100) return null
+        one = Array.from({ length: n }, () => one!).flat()
+      }
+      out.push(...one)
+      if (t[at] !== '×') return out
+      at++
+    }
+  }
+  const all = product()
+  return at === t.length ? all : null
+}
+
+/** 宣言の行の、文字ごとの台と、一緒に宣言した組（1 文字だけなら空）。台が分からない文字は入れない */
+function declaredAs(text: string): Map<string, { base: string; tuple: string }> {
+  const out = new Map<string, { base: string; tuple: string }>()
+  let open: string[] = []
+  for (const part of parts(text.replace(/\s/g, ''))) {
+    const at = part.indexOf('∈')
+    const left = at < 0 ? part : part.slice(0, at)
+    open.push(left)
+    if (at < 0) continue
+    const base = part.slice(at + 1)
+    const tuple = /^\((.*)\)$/.exec(left)
+    const names = tuple ? parts(tuple[1]) : open
+    const own = tuple ? factors(base) : names.map(() => base)
+    if (own && own.length === names.length) names.forEach((n, k) => out.set(n, { base: own[k], tuple: tuple ? `${left}∈${own.join('×')}` : '' }))
+    open = []
+  }
+  return out
+}
+
+/** 前の宣言 a の後に b と書いたら、宣言し直したことになるか: 台が違うか、違う組の座標。z∈ℂ と (z,w)∈ℂ² は両立する */
+const redeclares = (a: { base: string; tuple: string }, b: { base: string; tuple: string }) =>
+  a.base !== b.base || (a.tuple !== '' && b.tuple !== '' && a.tuple !== b.tuple)
+
 /** 文 text に文字 name が出てくるか（z は z_1 と別。{zeta} は名前ごと） */
 function mentions(text: string, name: string): boolean {
   const t = text.replace(/\s/g, '')
@@ -103,17 +160,35 @@ interface Found {
  *
  * 前に使っていた宣言が消えた行は、ほかのまとまりの宣言へ移さない（元の読みに戻し、`@undeclared(…)` でそう書かせる）
  */
-export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: Map<number, string[]>; bound: Map<number, Bound> } {
+export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: Map<number, string[]>; bound: Map<number, Bound>; spans: Map<number, string[]> } {
   const lines = new Map<number, string[]>()
   const bounds = new Map<number, Bound>()
   const names = ['']
   const groups: number[] = []
   const found: Found[] = []
+  /** 今のまとまりで宣言した文字と、メモで分けたまとまりの名前と、その中で何度目の宣言か */
+  let said = new Map<string, { base: string; tuple: string }>()
+  let [memo, turn, memos] = ['', 1, 0]
   for (const row of rows) {
-    if (row.note !== undefined) names.push(title(row.note))
+    if (row.note !== undefined) {
+      memos++
+      memo = title(row.note) || `${memos} つ目のメモ`
+      turn = 1
+      names.push(memo)
+      said = new Map()
+    }
+    const letters = declaredLetters(row.text)
+    if (letters.length > 0) {
+      const now = declaredAs(row.text!)
+      if ([...now].some(([n, b]) => said.has(n) && redeclares(said.get(n)!, b))) {
+        turn++
+        names.push(`${memo ? `${memo}、` : ''}${turn} つ目の宣言から下`)
+        said = new Map()
+      }
+      for (const [n, b] of now) if (!said.has(n) || b.tuple !== '') said.set(n, b)
+    }
     const group = names.length - 1
     groups.push(group)
-    const letters = declaredLetters(row.text)
     if (letters.length > 0) found.push({ row, group, letters })
   }
   /** 2 つ以上のまとまりで宣言した文字 */
@@ -124,9 +199,14 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
       if (!first.has(n)) first.set(n, f.group)
       else if (first.get(n) !== f.group) spread.add(n)
     }
-  const place = (group: number) => names[group] || (group === 0 ? '一覧の始め' : `${group} つ目のメモ`)
+  const place = (group: number) => names[group] || '一覧の始め'
   const line = (f: Found) => (f.letters.some((n) => spread.has(n)) ? `@declared(${place(f.group)})${f.row.text!}` : f.row.text!)
   const all = [...first.keys()]
+  /** 範囲の行: 行の id → 名前。全部の名前が、実数と宣言した文字のとき */
+  const ranges = new Map<number, string[]>()
+  const spans: { name: string; text: string; group: number; of: number }[] = []
+  /** 行の使う文字 → 宣言の行 */
+  const uses = new Map<number, Map<string, Found>>()
   rows.forEach((row, k) => {
     if (row.text === null || row.text.trim() === '') return
     const group = groups[k]
@@ -158,14 +238,28 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
         const group = near(n)
         if (group !== null) {
           const f = found.find((f) => f.group === group && f.letters.includes(n))!
+          if (!uses.has(row.id)) uses.set(row.id, new Map())
+          uses.get(row.id)!.set(n, f)
           now[n] = { text: f.row.text!, row: f.row.id }
         } else out.push(`@undeclared(${place(found.find((f) => f.letters.includes(n))!.group)})${textOf(row.bound![n])}`)
       }
     }
     if (out.length > 0) lines.set(row.id, [...new Set(out)])
     if (Object.keys(now).length > 0) bounds.set(row.id, now)
+    if (row.spans && row.spans.length > 0 && row.spans.every((s) => declaredAs(uses.get(row.id)?.get(s.name)?.row.text ?? '').get(s.name)?.base === 'ℝ')) {
+      ranges.set(row.id, row.spans.map((s) => s.name))
+      for (const s of row.spans) spans.push({ ...s, group, of: uses.get(row.id)!.get(s.name)!.row.id })
+    }
   })
-  return { lines, bound: bounds }
+  rows.forEach((row, k) => {
+    if (ranges.has(row.id)) return
+    for (const [n, f] of uses.get(row.id) ?? []) {
+      const of = spans.filter((s) => s.name === n && s.of === f.row.id)
+      const own = of.filter((s) => s.group === groups[k])
+      for (const s of own.length > 0 ? own : of.filter((s) => s.group === f.group)) lines.get(row.id)!.push(`@within(${n})${s.text}`)
+    }
+  })
+  return { lines, bound: bounds, spans: ranges }
 }
 
 export const declarationsFor = (rows: readonly DeclarationRow[]) => resolveDeclarations(rows).lines
