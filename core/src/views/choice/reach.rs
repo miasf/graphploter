@@ -1038,6 +1038,12 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         },
         _ => None,
     };
+    // 多面体の上の 1 次式の最大・最小（線形計画）
+    if let (Some(s), None) = (&written, &index) {
+        if let Some(v) = super::linear::extreme(x, s, std::slice::from_ref(&name), body, max, taken)? {
+            return Ok(Val::S(v));
+        }
+    }
     let defs = x.defs;
     let claim = defs.views.used(&name, x.params).filter(is_choice);
     // 外でも任意の計算をしている間は、中のほかの任意の元を黙って 1 つに決めない

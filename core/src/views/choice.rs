@@ -29,6 +29,7 @@ pub(crate) use reach::{choiceinf, choicemax, choicemin, choicesup};
 #[allow(unused_imports)]
 pub(crate) use reach::{reach, reach_on, Reach};
 
+pub(crate) mod linear;
 use place::{dist, Class, Piece, Place, Region};
 
 const LABEL: &str = "選んだ元";

@@ -32,7 +32,7 @@ pub(crate) use convex::Num;
 use mark::{Kind, Names, Place, Term};
 pub(super) use argmin::{one_period, solved};
 pub(super) use shape::{points, segments, Seg};
-pub(super) use dist::paired;
+pub(crate) use dist::paired;
 
 /// 集合の計算を包む括弧（解析器は、中身ごと名前 1 つと読む）。中の字は、行の文を字の並びで見る所（= や ∣ で分けるなど）に
 /// 見えないように、使わない字の番号（[`HIDDEN`] だけずらしたもの）で書く

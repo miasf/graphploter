@@ -2402,6 +2402,11 @@ pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     defined_set(name).map(|s| crate::views::terms::open(crate::views::limits::open(crate::views::recursion::settled(settled(s)))))
 }
 
+/// 定義に書いたままの集合（点の文字 $x\in\{0,1\}^4$ を、成分の組に開かない）
+pub(crate) fn set_as_written(name: &str) -> Option<crate::parser::SetE> {
+    defined_set(name)
+}
+
 fn defined_set(name: &str) -> Option<crate::parser::SetE> {
     let defs = current();
     if let Some(reason) = defs.broken.get(name) {
@@ -4522,6 +4527,10 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
                 // 条件に座標が入っていれば、点ごとの値（文書 32 の BA1）
                 if let Some(v) = self.pointwise_extent(op, args)? {
+                    return Ok(Val::S(v));
+                }
+                // m(b) = max_{(x,y)∈D}(2x+by): 引数の残る 1 次式の、多面体の上の最大
+                if let Some(v) = crate::views::choice::linear::with_argument(self, op, args)? {
                     return Ok(Val::S(v));
                 }
                 let v = crate::relation::order::value(op, args, self.params)?;
