@@ -5,6 +5,7 @@
   import EditableValue from './EditableValue.svelte'
   import PairPane from './PairPane.svelte'
   import ShadowPane from './ShadowPane.svelte'
+  import SliceEnds from './SliceEnds.svelte'
   import { cutPair, fullPoints, pairsOf, planesOf, roundCuts, sampling, setText, solveSet, tupleText, type Batch } from './hiddenSets'
   import { coordName, niceStep, pairs, prettyName, rotDims } from './params'
   import { partnerAngle, rateKey, twinPlanes, type Plane } from './rotationPlay'
@@ -14,6 +15,7 @@
   import { beyond, isSystem, solveRules, systemSpot, type Rule } from './shadowSystem'
   import { changeText, cutText, fiberAt, fiberParts, findChanges, levelSigns, meshSign, niceBelow, onSection, spotAt, stations, STOP_SECONDS, tidyPoint, valueText, walkOn, WHOLE, within, type Field, type Part, type Spot, type Walk } from './shadowWalk'
   import { savedShadow, type ShadowState } from './shadowState'
+  import type { SliceEndsHost } from './sliceRange'
   import type { Domain, PlotRequest, PlotResponse } from './types'
 
   interface Condition { op: Op | 'ℤ'; plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: [number, number][]) => (number | null)[] | null }
@@ -26,6 +28,8 @@
     slice: readonly number[]
     ranged: readonly number[]
     range: readonly [number, number]
+    /** その範囲を書き換える欄 */
+    ends: SliceEndsHost
     /** 点の座標で決まる図形か（等式・不等式でなく） */
     placed: boolean
     color?: string
@@ -56,7 +60,7 @@
     onState: (state: ShadowState) => void
     onClose: () => void
   }
-  let { index, base, axes, slice, ranged, range, placed, color, params, width, height, ask, relation, letters, onSlice, onRotation, rotation, playing, rates, bound, onTurn, onPlay, onRates, onMoving, state: kept, onState, onClose }: Props = $props()
+  let { index, base, axes, slice, ranged, range, ends, placed, color, params, width, height, ask, relation, letters, onSlice, onRotation, rotation, playing, rates, bound, onTurn, onPlay, onRates, onMoving, state: kept, onState, onClose }: Props = $props()
 
   const num = (v: number) => {
     const s = String(+v.toPrecision(3))
@@ -360,7 +364,7 @@
   }
   let picked = $state<Picked | null>(null)
   const empty = { parts: [], on: () => false, note: '' }
-  const pickKey = $derived(`${axes}\n${high ? `${squash}/${held.map((k) => slice[k])}` : ''}\n${base.source}\n${turned.rotation.join()}\n${JSON.stringify(base.params)}`)
+  const pickKey = $derived(`${axes}\n${range}\n${high ? `${squash}/${held.map((k) => slice[k])}` : ''}\n${base.source}\n${turned.rotation.join()}\n${JSON.stringify(base.params)}`)
   const over = $derived(picked?.key === pickKey ? picked : null)
   const same = (a: number, b: number) => Math.abs(a - b) <= (range[1] - range[0]) * 1e-9
   /** 選んだ点が、今の断面の上にあるか */
@@ -384,6 +388,14 @@
         const sight = (q: P3) => { const [x, y, z] = q.map((v, d) => k * (v - p.point[d])); return [c * x - s * y, 0.4 * (s * x + c * y) + 0.9 * z, 0.4 * z - 0.9 * (s * x + c * y)] as const }
         pickPlaced(raysHit(shadowShape!, sight, 0, 0, 14).filter((h) => Math.hypot(...h.point.map((v, d) => v - p.point[d])) <= box.half * 0.06), p.point)
       } else pickFormula(p.point, null, () => {}, true)
+    })
+  })
+  // 調べる範囲を変えたら、選んだ点の上の値を調べ直す（前の範囲の値は出さない）
+  $effect(() => {
+    void range[0]
+    void range[1]
+    untrack(() => {
+      if (!placed && picked?.point && picked.key !== pickKey) wish = { point: picked.point, source: base.source, axes: [...axes] as [number, number, number] }
     })
   })
   const forget = () => { if (over) wish = undefined }
@@ -770,7 +782,7 @@
   }
   onDestroy(halt)
   // 式・向き・見せる座標が替わったら止める（隠れた座標の値は、動かしている本人なので見ない）
-  const figure = $derived(JSON.stringify([base.source, base.definitions, base.params, turned.rotation, axes, own]))
+  const figure = $derived(JSON.stringify([base.source, base.definitions, base.params, turned.rotation, axes, own, range]))
   $effect(() => {
     void figure
     untrack(halt)
@@ -907,7 +919,7 @@
   const cardW = $derived(mini ? Math.min(width - 16, 236) : Math.min(width - 16, 470))
   const inner = $derived(cardW - (mini ? 10 : 18))
   const titleH = $derived(high ? 34 : 18)
-  const room = $derived(height - 16 - 52 - 3 * (barH + 6) - 56 - titleH)
+  const room = $derived(height - 16 - 52 - 4 * (barH + 6) - 84 - titleH)
   const side = $derived(mini ? (inner - 6) / 2 : Math.max(130, Math.min((inner - 8) / 2, room)))
   /** 図の 1 画素の長さと、押した所を寄せるきりのよい刻み */
   const pixel = $derived((box.half * 1.62 * 2) / side)
@@ -1085,6 +1097,10 @@
       </span>
       <EditableValue value={+sliderValue.toPrecision(6)} chars={6} label="断面の値" onChange={slideTo} />
     </div>
+    <div class="bar ends-bar" title={linked ? '断面の値のスライダーの両端。影の点の上の値も、この範囲で調べます' : undefined}>
+      <span class="lead">範囲</span>
+      <SliceEnds host={ends} shown={linked ? null : span} chars={cardW < 440 ? 6 : 9} />
+    </div>
     <div class="bar normal">
       <span class="lead" title="切る面 ax + by + … = c の係数。影もこの向きにつぶす">切る向き</span>
       <span class="numbers">
@@ -1138,6 +1154,10 @@
     height: var(--bar);
     margin-top: 6px;
     font-size: 13px;
+  }
+  /* スライダーの両端の数なので、スライダーのすぐ下に */
+  .bar.ends-bar {
+    margin-top: 0;
   }
   .bar.room {
     padding-right: 40px;

@@ -241,7 +241,9 @@ export function fiberParts({ fiber: s, rim, beyond }: Spot, op: Op | 'ℤ', name
     const known = exactName(v, Math.max(2 * err, 1e-15 * Math.abs(t)) * unit)
     return { v: known?.value ?? v, text: known?.text ?? `約 ${plain(v)}` }
   }
-  const scope = `${plain(lo * unit)} 〜 ${plain(hi * unit)}`
+  // 範囲の端は書いたとおりに（±2.000001 を ±2 と書かない）
+  const side = (t: number) => (unit === 1 ? String(+t.toPrecision(12)).replace('-', '−') : plain(t * unit))
+  const scope = `${side(lo)} 〜 ${side(hi)}`
   const out: Part[] = []
   const notes: string[] = []
   if (s.none === 'nowhere') out.push(`ここには重なっていない（空${rim && op !== '=' ? '。縁は含まない' : ''}）`)

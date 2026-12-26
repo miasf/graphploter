@@ -162,6 +162,7 @@
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { conditionsOf, type Condition } from './lib/shadowConditions'
   import { savedShadow, type ShadowState } from './lib/shadowState'
+  import { savedSliceRange, SLICE_RANGE, sliceRangeError, type SliceEndsHost } from './lib/sliceRange'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
@@ -2072,6 +2073,8 @@
       slice: Array.from({ length: dims }, (_, k) => s.space.slice?.[k] ?? 0),
       ranges: Array.from({ length: dims }, (_, k) => s.space.ranges?.[k] ?? null),
       perspective: s.space.perspective ?? 0,
+      sliceMin: savedSliceRange(s.space.sliceMin, s.space.sliceMax)[0],
+      sliceMax: savedSliceRange(s.space.sliceMin, s.space.sliceMax)[1],
       ...fitRotation(s.space.rotation, s.space.center, dims),
       // 2D の断面の平面と位置（SL2）。古い保存データには無いので xy・0
       flatPlane: planeOf(s.space),
@@ -4128,14 +4131,17 @@
     }
     const t1 = performance.now()
     let domainTouched = false
+    let endsTouched = false
     for (const [key, v] of values) {
       if (domainKeyOf(key)) domainTouched = true
+      else if (SLICE_END.test(key)) endsTouched = true
       else {
         const f = globalField(key)
         if (f && f.get() !== v) f.set(v)
       }
     }
     if (domainTouched) applyDomainExprs(delay)
+    if (endsTouched) applySliceRange()
     fieldTimes.push([keys.length, t1 - t0, performance.now() - t0])
     if (fieldTimes.length > 200) fieldTimes.shift()
   }
@@ -4545,6 +4551,27 @@
     }
   }
 
+  // ---- 断面の値の範囲（スライダーの両端） ----
+  const SLICE_END = /^sliceRange\.[01]$/
+  /** 範囲にできなかったわけ（欄の間に出す） */
+  let sliceRangeNote = $state('')
+  /** 両端を組で入れる: 式の欄は計算した値、書いた端は v、ほかは今の値。範囲にできなければ、前のままわけを出す */
+  function applySliceRange(side?: 0 | 1, v = 0) {
+    const [lo, hi] = [space.sliceMin, space.sliceMax].map((now, k) => {
+      if (k === side) return v
+      const st = fieldState[`sliceRange.${k}`]
+      return fieldExprs[`sliceRange.${k}`] !== undefined && st && 'value' in st ? st.value : now
+    })
+    sliceRangeNote = sliceRangeError(lo, hi)
+    if (sliceRangeNote !== '' || (lo === space.sliceMin && hi === space.sliceMax)) return
+    space.sliceMin = lo
+    space.sliceMax = hi
+  }
+  /** 範囲を決めている式を外す（既定に戻す・サンプルが範囲を決めたとき） */
+  function dropSliceRangeExprs() {
+    dropFieldKeys(undefined, (key) => SLICE_END.test(key))
+    sliceRangeNote = ''
+  }
   /** 表示範囲の 6 つの式を外す（表示範囲をリセット・今の画面を表示範囲に・サンプルが表示範囲を決めたとき。D4） */
   function dropDomainExprs() {
     for (const key of Object.keys(fieldExprs)) {
@@ -9455,8 +9482,6 @@
 
   /** 4次元の遠近感の標準（%） */
   const PERSPECTIVE_4D = 40
-  /** 断面のスライダーの範囲の既定（サンプルの view.sliceRange で変わる） */
-  const SLICE_RANGE: [number, number] = [-5, 5]
   let space = $state<Space>({
     dims: 3,
     axes: [0, 1, 2],
@@ -9472,6 +9497,15 @@
     flatPos: [0, 0, 0],
     flatTilt: [0, 0],
   })
+  /** 断面の値の範囲の欄（次元の設定と、影と断面の札） */
+  const sliceEnds = $derived<SliceEndsHost>({
+    range: [space.sliceMin, space.sliceMax],
+    note: sliceRangeNote,
+    fields: { of: (key) => fieldBinding(key), onAddSlider: addSliderTop },
+    onEnd: (k, v) => applySliceRange(k, v),
+    onDone: () => applySliceRange(),
+  })
+
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
@@ -10879,6 +10913,7 @@
     if (!view && sample.dims && (space.sliceMin !== SLICE_RANGE[0] || space.sliceMax !== SLICE_RANGE[1])) {
       space = { ...space, sliceMin: SLICE_RANGE[0], sliceMax: SLICE_RANGE[1] }
     }
+    if (!view && sample.dims) dropSliceRangeExprs()
     // 空の式が1つだけなら、それはサンプルで置き換える
     // （一覧に出ない行（積分の範囲・積分の図）が前にあることもあるので、一覧の行で調べる）
     const only = listed()
@@ -11166,6 +11201,7 @@
       // 次元を決める例なので、「座標を複素数にする」の前の次元の覚えは捨てる
       complexFrom: undefined,
     }
+    dropSliceRangeExprs()
     // 図形が大きく見えるよう、表示範囲を合わせて視点もリセットする
     if (keep === 'no' || (keep === 'screen' && flat)) {
       domain = sampleBox(view)
@@ -13628,6 +13664,7 @@
           slice={sliceFor(sItem)}
           ranged={space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : []))}
           range={[space.sliceMin, space.sliceMax]}
+          ends={sliceEnds}
           placed={sPlaced}
           color={hiddenColorOf(sItem.kind)?.name}
           params={sItem.params.length}
@@ -13887,6 +13924,12 @@
                 setSlice(k, 0)
               }}
               fields={{ of: (key) => fieldBinding(key, (l) => { if (l !== null) stopSlice(Number(key.slice('slice.'.length))) }), onAddSlider: addSliderTop }}
+              ends={sliceEnds}
+              onResetEnds={() => {
+                dropSliceRangeExprs()
+                space.sliceMin = SLICE_RANGE[0]
+                space.sliceMax = SLICE_RANGE[1]
+              }}
             />
 
           {:else if settingsCat === 'rotate'}
