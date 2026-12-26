@@ -1,12 +1,14 @@
 // 影と断面を行き来する（src/lib/shadowWalk.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。値は手計算と比べる。
 //
-//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|点|再生|つながり|斜め|鍵盤|幅] [--shots 絵を置く所]
+//   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|保存|鍵盤|幅] [--shots 絵を置く所]
 //
 //   関係: = ≤ < の球の、中心・縁・外の上の値と、w = 1・w = 2 の断面を、札の字まで。式を何倍しても、近い 2 つの値も
+//   広い: 影が全体に広がる式（w だけの式・外側・半分の空間）。図が無くても、押した所の答えは式から
 //   点:   影の点 → 隠れた値の一覧 → 断面がその値へ動く。縁は 1 つ、外は 0 個、≤ は区間、< は端を含まない。断面の点 → 影の同じ点
 //   再生: 形の変わる値で止まる。空の所も通る
 //   つながり: つながり方が変わる式と、変わらない式
 //   斜め: 斜めの向きと、5 次元（組の値へ動く）
+//   保存: 原点でない点を中心にした、順序の替えられない 2 つの回転。計算エンジンの断面と札の値が合い、読み込み直しても同じ。遅れて届いた古い断面を出さない
 //   鍵盤: キーボードだけで同じ操作。動きを減らす設定なら直ちに
 //   幅:   390 と 320。押しても再生しても位置が動かない
 // 開発サーバーは別に立てておく。
@@ -148,6 +150,50 @@ const parts = {
       await p.context().close()
     }
   },
+  広い: async (browser) => {
+    const notes = (p) => p.evaluate(() => [...document.querySelectorAll('.shadow-card canvas')].map((c) => c.getAttribute('aria-description') ?? ''))
+    const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=[（、])/g, '')
+    for (const [tex, blank, says, one, two] of [
+      ['w^2<1', ['調べた点は全部入る', '全部の点が入る'], '−1 < w < 1（区間・端を含まない）', 'この範囲では空', 'この範囲では空'],
+      ['w^2\\le1', ['調べた点は全部入る', '全部の点が入る'], '−1 ≤ w ≤ 1（区間・端を含む）', '全部の点が入る', 'この範囲では空'],
+      ['x^2+y^2+z^2+w^2\\ge1', ['全部の点が入る', ''], 'w ≤ −1、 1 ≤ w（2 つの区間・端を含む。−5 〜 5 で調べた）', null, '全部の点が入る'],
+    ]) {
+      const p = await open(browser, tex)
+      const at = await places(p)
+      check(`${tex}: 図の無いわけ`, await notes(p), blank)
+      await hit(p, 0, 0.5, 0.5)
+      check(`${tex}: 真ん中の上`, await tail(p), says)
+      if (one !== null) {
+        await slide(p, 1)
+        check(`${tex}: w = 1`, await note(p), one)
+      }
+      await slide(p, 2)
+      check(`${tex}: w = 2`, await note(p), two)
+      check(`${tex}: 位置と誤り`, [await places(p), p.errors], [at, []])
+      await p.context().close()
+    }
+    // x + w < 1 の影は x < 6。境目の内側の点の上は w < 1 − x
+    const half = await open(browser, 'x+w<1')
+    await hit(half, 0, 0.5, 0.5)
+    const [x] = await point(half)
+    const v = (await buttons(half)).map((t) => { const [a, b = 1] = t.replace('約 ', '').replace('−', '-').split('/').map(Number); return a / b })
+    check('x + w < 1: 押した点の上は w < 1 − x', [x < 6, v.length === 1 && near(v[0], 1 - x), (await tail(half)).startsWith('w < ')], [true, true, true])
+    await half.context().close()
+    // w² = 1: 断面は、w = ±1 なら全部、ほかは空。4 次元の行を先に置く
+    const eq = await open(browser, 'x+w=9')
+    await eq.evaluate(() => { const f = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === ''); f.value = 'w^2=1'; f.dispatchEvent(new InputEvent('input', { bubbles: true })) })
+    await eq.waitForFunction(() => document.querySelectorAll('.shadow-open').length === 2, null, { timeout: 30000 })
+    await eq.evaluate(() => [...document.querySelectorAll('.shadow-open')][1].click())
+    await still(eq)
+    check('w² = 1: 開いたとき', await notes(eq), ['調べた点は全部入る', 'この範囲では空'])
+    await hit(eq, 0, 0.5, 0.5)
+    check('w² = 1: 真ん中の上', await tail(eq), 'w = −1 1（2 点）')
+    await press(eq, '.shadow-card .over .value', 1)
+    await still(eq)
+    check('w² = 1: w = 1 へ動かすと全部、印も断面に乗る', [await note(eq), await marks(eq)], ['全部の点が入る', [true, true]])
+    check('w² = 1: 誤り', eq.errors, [])
+    await eq.context().close()
+  },
   点: async (browser) => {
     const page = await open(browser, 'x^2+y^2+z^2+w^2=1')
     const at = await places(page)
@@ -253,6 +299,51 @@ const parts = {
     check('5 次元: w₂ = 3/5 なら w は ±4/5', (await over(five)).includes('w₂ = 0.6 なら w = −4/5 4/5 （2 点）') || (await over(five)), true)
     check('5 次元: 誤り', five.errors, [])
     await five.context().close()
+  },
+  保存: async (browser) => {
+    const page = await open(browser, '(x-1)^2+y^2+z^2+w^2=1')
+    const saved = () => page.evaluate(() => { const g = JSON.parse(localStorage.getItem(`graphploter:graph:${localStorage.getItem('graphploter:current')}`)); return { items: g.items.filter((it) => it.latex), space: g.space } })
+    const again = async () => {
+      await page.reload()
+      await page.waitForSelector('.shadow-open', { state: 'attached', timeout: 60000 })
+      await page.waitForTimeout(2500)
+      await page.evaluate(() => document.querySelector('.shadow-open').click())
+      await page.waitForSelector('.shadow-card')
+      await still(page)
+    }
+    // 中心 (2, 0, 0, 1/2) の回りに、xy・xw（角の番号 0・2）を 90° ずつ。球の中心 (1, 0, 0, 0) の行き先を手で計算する
+    await page.waitForTimeout(1500)
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('turned')) return
+      sessionStorage.setItem('turned', '1')
+      const key = `graphploter:graph:${localStorage.getItem('graphploter:current')}`
+      const g = JSON.parse(localStorage.getItem(key))
+      Object.assign(g.items[0], { rotation: [90, 0, 90, 0, 0, 0, 0, 0, 0, 0], center: [2, 0, 0, 0.5, 0] })
+      localStorage.setItem(key, JSON.stringify(g))
+    })
+    await again()
+    await hit(page, 0, 0.5, 0.5)
+    const [where, values] = [await point(page), (await buttons(page)).map((v) => { const [p, q = 1] = v.replace('−', '-').split('/').map(Number); return p / q })]
+    const mid = (values[0] + values[1]) / 2
+    // 中心からの差 (−1, 0, 0, −1/2) は長さを変えずに回る。xy が先なら (1/2, ∓1, 0, 0) か (∓1/2, ±1, 0, 0)、xw が先なら (0, ±1/2, 0, ±1)
+    const d = [where[0] - 2, where[1], where[2], mid - 0.5]
+    check('回した球の中心: 値の差は 2、回転の中心からの差は (1, 1/2) の並べ替え', [near(values[1] - values[0], 2, 1e-9), d.map(Math.abs).sort(), d.every((v) => [0, 0.5, 1].includes(Math.abs(v)))], [true, [0, 0, 0.5, 1], true])
+    await press(page, '.shadow-card .over .value', 1)
+    await still(page)
+    check('その値の断面は、計算エンジンでも同じ 1 点', await text(page, '.shadow-open'), `断面 w = ${String(values[1]).replace('-', '−')} — 1 点 (${where.map((v) => String(v).replace('-', '−')).join(', ')}) だけ`)
+    await page.waitForTimeout(1500)
+    const before = await saved()
+    const seen = [await over(page), await cutTitle(page)]
+    await again()
+    check('読み込み直しても、式・回転・中心・断面の値が同じ', await saved(), before)
+    await hit(page, 0, 0.5, 0.5)
+    check('読み込み直しても、同じ点に同じ値', [await over(page), await cutTitle(page)], seen)
+    // 断面の値を続けて動かし、最後の値だけが残る
+    await page.evaluate((c) => { const r = document.querySelector('.shadow-card input[aria-label="断面の値"]'); for (const v of [c, c + 0.3, c - 0.9, c + 0.5, c + 3]) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) } }, mid)
+    await still(page)
+    check('続けて動かした後は、最後の値の断面', [await cutValue(page), await note(page)], [mid + 3, 'この範囲では空'])
+    check('保存: 誤り', page.errors, [])
+    await page.context().close()
   },
   鍵盤: async (browser) => {
     const page = await open(browser, 'x^2+y^2+z^2+w^2=1', { calm: true })

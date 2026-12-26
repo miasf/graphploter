@@ -1,6 +1,6 @@
 // 影と断面を行き来する（shadowWalk.ts）のテスト。実行: npm test -- shadowWalk
 import type { Op } from './fiber.ts'
-import { changeText, cutText, exactName, fiberAt, fiberParts, findChanges, levelSigns, meshSign, onSection, partsText, sameSign, spotAt, stations, valueText, walkOn, within, type Field, type Sign, type Spot } from './shadowWalk.ts'
+import { changeText, cutText, exactName, fiberAt, fiberParts, findChanges, levelSigns, meshSign, onSection, partsText, sameSign, spotAt, stations, valueText, walkOn, WHOLE, within, type Field, type Sign, type Spot } from './shadowWalk.ts'
 import type { P3, Shape } from './shadowSection.ts'
 
 let failures = 0
@@ -75,7 +75,8 @@ check('x² + y² − z² − w² = −1 は w = ±1 でつながる', await chan
 check('形が変わらなければ無し', await changes((x, y, z, w) => x * x + y * y + z * z - w * w - 1, () => ({ pieces: 1, euler: 2 })), [])
 check('傾きの確かめで、表示範囲で切れただけの所を除く', await changes((x, y, z, w) => x * x + y * y + z * z - w * w - 1, (t) => ({ pieces: 1, euler: Math.abs(t) < 3 ? 2 : -4 }), { half: 5 }), [])
 check('輪につぶれる端（1 点でない）', await changes((x, y, z, w) => (Math.hypot(x, y) - 2) ** 2 + z * z + w * w - 0.25, (t) => (t * t < 0.249 ? { pieces: 1, euler: 0 } : null), { dense: [-0.5, 0.5], half: 2.6 }), [[-0.5, 'end', true, [0, 1]], [0.5, 'end', true, [1, 0]]])
-check('文', [changeText({ t: 1, sharp: true, kind: 'point', pieces: [1, 0] }), changeText({ t: 1, sharp: true, kind: 'join', pieces: [2, 1] }), changeText({ t: 1, sharp: false, kind: 'end', pieces: [1, 0] })], ['ここで 1 点になる', 'つながり方が変わる（2 個 → 1 個）', 'この辺りで消える'])
+check('全部の点と空の入れ替わり（w² < 1）', await changes((_x, _y, _z, w) => w * w - 1, (t) => (t * t < 1 ? WHOLE : null), { open: true, dense: [-1, 1] }), [[-1, 'end', true, [0, 1]], [1, 'end', true, [1, 0]]])
+check('文', [changeText({ t: 1, sharp: true, kind: 'point', pieces: [1, 0] }), changeText({ t: 1, sharp: true, kind: 'join', pieces: [2, 1] }), changeText({ t: 1, sharp: false, kind: 'end', pieces: [1, 0] }), changeText({ t: 1, sharp: true, kind: 'end', pieces: [1, 0], whole: true })], ['ここで 1 点になる', 'つながり方が変わる（2 個 → 1 個）', 'この辺りで消える', 'ここで、全部の点から空に変わる'])
 
 // メッシュの目印: 四面体・2 つの四面体・頂点の重なった四面体
 const tetra = (dx: number) => [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1].map((v, k) => v + (k % 3 === 0 ? dx : 0))
