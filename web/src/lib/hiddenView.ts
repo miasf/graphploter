@@ -74,19 +74,27 @@ function sectionNote(kind: string): string {
   return ''
 }
 
+/** 点の座標で決まる図形（影になる）か、等式・不等式（断面になる）か。どちらでもなければ null */
+export function shownAs(kindText: string | undefined, parameters: number): 'placed' | 'relation' | null {
+  if (!kindText) return null
+  // 名前を付けた図 `A の定義（不等式の領域…` は、中の種類で
+  const kind = kindText.replace(/^\S+ の定義（(?=.)/, '')
+  if (parameters > 0 || PLACED.test(kind) || PLACED.test(kindText)) return 'placed'
+  return RELATION.test(kind) ? 'relation' : null
+}
+
 /** 式の下に書く文。4 次元より低い表示・図の無い行では null */
 export function hiddenViewText(v: HiddenViewInput): string | null {
   if (v.dims < 4 || !v.kind) return null
   const hidden = Array.from({ length: v.dims }, (_, k) => k).filter((k) => !v.axes.includes(k))
-  // 名前を付けた図 `A の定義（不等式の領域…` は、中の種類で
-  const kind = v.kind.replace(/^\S+ の定義（(?=.)/, '')
-  const placed = v.parameters > 0 || PLACED.test(kind) || PLACED.test(v.kind)
+  const as = shownAs(v.kind, v.parameters)
+  const placed = as === 'placed'
   if (placed && !v.cut) {
     const color = COLORS.exec(v.kind)
     // 色の範囲も同じ行に（色を付けたとき・外したときに、下の行が動かない）
     return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
   }
-  if (!placed && !RELATION.test(kind)) return null
+  if (as === null) return null
   if (v.many) return `断面を重ねた図（${hidden.map(name).join('・')} を動かした切り口）`
   const fixed = hidden.filter((k) => !v.ranged.includes(k))
   const moved = hidden.filter((k) => v.ranged.includes(k))

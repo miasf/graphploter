@@ -43,7 +43,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
-  import { withoutSectionNote } from './lib/hiddenView'
+  import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
@@ -70,7 +70,7 @@
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError } from './lib/staleReply'
   import { computedDefinition } from './lib/exactRows'
-  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -146,6 +146,8 @@
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
   import ComplexCard from './lib/ComplexCard.svelte'
+  import ShadowCard from './lib/ShadowCard.svelte'
+  import { relationOf } from './lib/shadowSection'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
@@ -4947,6 +4949,7 @@
     if (item.nestStage !== undefined) req.nestStage = item.nestStage
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
+    if (item.id === shadowId) shadowRev++
     if (item.view?.[TRIPLE_ON] === true) sliceRev++
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
@@ -11668,6 +11671,54 @@
     }
   }
 
+  // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
+
+  /** 並べ見を開いている行 */
+  let shadowId = $state<number | null>(null)
+  /** その行の描く依頼が新しくなった回数（poiBase は状態でないので） */
+  let shadowRev = $state(0)
+  const shadowView = $derived.by(() => {
+    void shadowRev
+    const item = shadowId === null ? undefined : items.find((it) => it.id === shadowId)
+    if (!item || !item.visible || item.error || space.dims < 4) return null
+    const as = shownAs(item.kind, item.params.length)
+    const base = poiBase.get(item.id)
+    return as && base && base.space.dims === space.dims ? { item, base, placed: as === 'placed' } : null
+  })
+  /** 等式・不等式の「左辺 − 右辺」の値（不等式は、成り立つ所が負）。1 本の関係でなければ null */
+  function shadowRelation(item: PlotItem, base: PlotRequest) {
+    const r = relationOf(base.source)
+    if (!r) return null
+    const defs = currentDefinitions(item)
+    // ほかの行で使っていない名前の関数にして、点を代入する
+    const name = [...'QHKJUVW'].find((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
+    if (!name) return null
+    // 5 つ目からの座標 w2, … は仮引数の名前にできないので、使っていない文字に替える
+    const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
+    const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
+    if (args.includes(undefined as unknown as string)) return null
+    const body = (r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+      .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
+      // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
+      .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
+    const def = `${name}(${args.join(',')})=${body}`
+    const params = currentParams()
+    // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
+    void complexReady
+    const trial = evalValue(`${name}\\left(${args.map((_, k) => 0.37 + 0.11 * k).join(',')}\\right)`, params, () => complexReady++, `${defs}\n${def}`)
+    // この道では読めない式（番号で動く和など）
+    if (trial && 'error' in trial && !trial.error.includes('有限')) return null
+    // 3e-8 のような指数の形は式として読めないので、小数で書く
+    return {
+      equation: r.op === '=',
+      ready: trial !== null,
+      value: (p: readonly number[]) => {
+        const got = evalValue(`${name}\\left(${p.map((v) => v.toFixed(12)).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
+        return got && 'value' in got ? got.value : NaN
+      },
+    }
+  }
+
   /** 最後に触った複素数の行 */
   let complexTouched = $state<number | null>(null)
   /** 計算エンジン（画面のスレッド）の準備ができた回数（できたら値を計算し直す） */
@@ -12862,6 +12913,8 @@
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
+            shadowOpen={shadowId === item.id}
+            onShadow={() => (shadowId = shadowId === item.id ? null : item.id)}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
             complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}
@@ -13142,7 +13195,29 @@
       </div>
     {/if}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
-    {#if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
+    {#if shadowView && !viewerError}
+      {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
+      {#key sItem.id}
+        <ShadowCard
+          index={items.indexOf(sItem) + 1}
+          base={sBase}
+          axes={space.axes}
+          slice={sliceFor(sItem)}
+          ranged={space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : []))}
+          range={[space.sliceMin, space.sliceMax]}
+          placed={sPlaced}
+          color={hiddenColorOf(sItem.kind)?.name}
+          params={sItem.params.length}
+          width={viewerW}
+          height={viewerH}
+          ask={requestSlicePane}
+          relation={sPlaced ? null : shadowRelation(sItem, sBase)}
+          onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
+          onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
+          onClose={() => (shadowId = null)}
+        />
+      {/key}
+    {:else if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
       {@const cItem = complexItem}
       {@const cSource = complexSourceOf(cItem.latex)}
       {#if cSource}

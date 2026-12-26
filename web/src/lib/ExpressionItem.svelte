@@ -194,6 +194,9 @@
       onLevel: (part: number, v: number) => void
       onAt: (k: number, v: number) => void
     }
+    /** 影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
+    shadowOpen?: boolean
+    onShadow?: () => void
     /** 行の「ℂ」（complexRow.ts） */
     onComplexRow?: (on: boolean) => void
     onComplexView?: (view: ComplexView) => void
@@ -543,6 +546,8 @@
     onComplexEval,
     onComplexZ,
     multiView,
+    shadowOpen = false,
+    onShadow,
     onComplexRow,
     onComplexView,
     complexHint = false,
@@ -3043,7 +3048,8 @@
       </p>
       {#if hiddenView}
         <!-- 断面か影か（4 次元以上の表示だけ）。いつも 1 行で、値の桁が変わっても折り返さない（下の行が動かない） -->
-        <p class="info hidden-view">{hiddenView}</p>
+        <!-- 押すと、座標の一覧と、影・断面の並べ見（ShadowCard）がグラフの上に開く。行の高さ・位置は変わらない -->
+        <button type="button" class="info shadow-open" aria-expanded={shadowOpen} title="座標の一覧と、影・断面を並べて見る" onclick={onShadow}><span class="hidden-view">{hiddenView}</span></button>
       {/if}
       {#if readingParts.length > 0}
         <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md）。
@@ -5496,7 +5502,9 @@
     text-overflow: ellipsis;
   }
   .status.two-lines {
-    min-height: 40px;
+    /* 説明の上の余白 4px も中に入れる（結果が届く前の空の間も、同じ高さ） */
+    display: flow-root;
+    min-height: 44px;
   }
   .error,
   .hidden-view {
@@ -5508,6 +5516,32 @@
   .info {
     margin: 4px 0 0;
     font-size: 12px;
+  }
+  /* 押せる行（影と断面の並べ見）。大きさはふつうの説明の行と同じで、押せる所だけ上下に広げる */
+  .shadow-open {
+    position: relative;
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    line-height: inherit;
+    text-align: left;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .shadow-open::after {
+    position: absolute;
+    inset: -6px 0;
+    content: '';
+  }
+  .shadow-open span {
+    display: block;
+  }
+  .shadow-open[aria-expanded='true'] {
+    color: var(--accent, #2d70b3);
   }
   .error {
     /* 種類の文（.info）と同じ余白。誤りが消えたときに、下の行が動かない */
