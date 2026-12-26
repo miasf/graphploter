@@ -1615,6 +1615,40 @@ class Converter {
   }
 
   /**
+   * 番号の付いた・ギリシャ文字の時間の導関数 \dot x_i・\dot{x}_i・\dot{x_i}・\ddot\theta_{i+1} の名前（`x_(i)`。印 ' は名前の後ろに付けるので、
+   * 添字を先に読む）。`start` は \dot の引数の始まり。英字 1 つだけ・読めない中身なら null（読む所は動かさない）
+   */
+  private dotted(start: number): string | null {
+    const group = (k: number): number => {
+      if (this.toks[k] !== '{') return k + 1
+      let depth = 0
+      for (; k < this.toks.length; k++) {
+        if (this.toks[k] === '{') depth++
+        else if (this.toks[k] === '}' && --depth === 0) return k + 1
+      }
+      return -1
+    }
+    let end = group(start)
+    if (end < 0) return null
+    const inside = this.toks[start] === '{' ? this.toks.slice(start + 1, end - 1) : this.toks.slice(start, end)
+    const toks = inside.filter((t) => !SPACES.has(t))
+    let after = end
+    while (SPACES.has(this.toks[after] ?? '')) after++
+    if (!toks.includes('_') && this.toks[after] === '_') {
+      const stop = group(after + 1)
+      if (stop < 0) return null
+      toks.push(...this.toks.slice(after, stop))
+      end = stop
+    }
+    if (toks.length === 0 || (toks.length === 1 && /^[A-Za-z]$/.test(toks[0])) || !/^(?:[A-Za-z]|\\[A-Za-z]+)$/.test(toks[0])) return null
+    if (toks.length > 1 && toks[1] !== '_') return null
+    const text = new Converter(toks).run().trim()
+    if (!/^(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_(?:\d+|\([^()]*\)))?$/.test(text)) return null
+    this.i = end
+    return ` ${text}`
+  }
+
+  /**
    * \mathcal{L} の直後の [f]・\{f\}・\left[f\right]（前に ^{-1} があれば逆変換）を @laplace(t)(f)・@ilaplace(s)(F) にする。
    * 括弧が続かなければ null（何も読まない）
    */
@@ -4156,8 +4190,9 @@ class Converter {
           this.out += ` conj(${this.repeatingDots()}) `
           return
         }
-        if (!/^[A-Za-z]$/.test(v)) throw new LatexError(`\\${name}{ } の中には、文字を 1 つ書いてください`)
-        this.out += v + "'".repeat(name === 'dot' ? 1 : name === 'ddot' ? 2 : 3)
+        const named = this.dotted(start) ?? (/^[A-Za-z]$/.test(v) ? v : null)
+        if (named === null) throw new LatexError(`\\${name}{ } の中には、文字を 1 つ書いてください`)
+        this.out += named + "'".repeat(name === 'dot' ? 1 : name === 'ddot' ? 2 : 3)
         return
       }
       case 'vec':
@@ -4854,7 +4889,7 @@ function jacobian(a: string, b: string): string | null {
  */
 function derivative(a: string, b: string): string | null {
   // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
-  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a)
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/)
   if (!num) return null
   const den = b.replace(/\s+/g, '')
   const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?)(?:\^\((\d+)\))?(?=d|∂|$)/g)]
