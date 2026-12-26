@@ -2404,6 +2404,10 @@ setRegions({})
     // 終わりが文字の番号の並び
     [String.raw`\{(k,k^2)\mid k\in\{0,\dots,n-1\}\}`, '⦃(k,k^(2))∣(k∈ℤ)∧(0<=k<=n-1)⦄'],
     [String.raw`\{(k,k^2)\mid k\in\{m,\dots,n\}\}`, '⦃(k,k^(2))∣(k∈ℤ)∧(m<=k<=n)⦄'],
+    // 並べた文字の全部に同じ範囲
+    [String.raw`\{(i,j,ij)\mid i,j\in\{1,\dots,n\}\}`, '⦃(i,j,ij)∣(i∈ℤ)∧(1<=i<=n)∧(j∈ℤ)∧(1<=j<=n)⦄'],
+    [String.raw`\{(a,b,c)\mid a,b,c\in\{0,\ldots,m\},\ a<b\}`, '⦃(a,b,c)∣(a∈ℤ)∧(0<=a<=m)∧(b∈ℤ)∧(0<=b<=m)∧(c∈ℤ)∧(0<=c<=m), a<b⦄'],
+    [String.raw`\{(i,k)\mid i<4,k\in\{1,\dots,n\}\}`, '⦃(i,k)∣i<4,(k∈ℤ)∧(1<=k<=n)⦄'],
     // 命令は 1 つの名前のまま届く（計算エンジンの core/src/views/mod.rs が読む）
     [String.raw`\operatorname{act}(S,r,s)`, '{act} (S,r,s)'],
     [String.raw`X\sim\operatorname{viewprobe}(2)`, 'X∼ {viewprobe} (2)'],
