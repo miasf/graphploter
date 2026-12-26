@@ -138,11 +138,13 @@ export function solveFiber(g: Line, lo: number, hi: number, op: Op, termsAt: (t:
       const k = ys.findIndex((y) => Math.sign(y) !== s)
       ;[p, q] = k < 0 ? [ts[30], q] : [k === 0 ? p : ts[k - 1], ts[k]]
     }
+    // 0 の根は、何度区切っても幅が値より小さくならない
+    if (p < 0 && q > 0 && g([0])[0] === 0) p = q = 0
     const t = (p + q) / 2
     const d = Math.min((b - a) * 1e-3, Math.max(t - a, b - t))
     const [u, v] = g([Math.max(a, t - d), Math.min(b, t + d)])
     const slope = Math.abs(v - u) / (Math.min(b, t + d) - Math.max(a, t - d)) || Math.abs(yb - ya) / (b - a)
-    return { t, err: (2 * grain(t)) / slope + 4 * EPS * Math.abs(t), order: 1, clear: [a, b] }
+    return { t, err: (2 * grain(t)) / slope + 4 * EPS * Math.abs(t) + (q - p) / 2, order: 1, clear: [a, b] }
   }
 
   /** 凸（か凹）な区間 a〜b の、頂点の近くの根。c は区間の係数 */
