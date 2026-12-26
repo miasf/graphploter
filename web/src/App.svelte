@@ -3679,6 +3679,8 @@
       const ranges = figures
         ? Object.entries(rangesOf(it)).map(([v, [a, b]]) => [v, engineTextOf(a), engineTextOf(b)] as const).filter(([, a, b]) => a && b)
         : []
+      // 端が別の媒介変数の範囲（三角形）は、長方形の範囲として渡さない（計算エンジンが理由を言う）
+      if (figures && spanned.uses.get(it.id)?.bent) ranges.push(['bent', '1', '1'])
       return [{ name, view: it.view, ranges: ranges as OtherRow['ranges'] }]
     })
   }

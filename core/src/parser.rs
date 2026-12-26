@@ -2093,6 +2093,16 @@ impl Parser<'_> {
             }
             return Ok(Expr::Apply { name, primes, args });
         }
+        // atan2(y, x)（textbook/principal.rs）
+        if primes == 0 && matches!(name.as_str(), "atan2" | "arctan2") && *self.peek() == Tok::LParen && !self.names.contains(&name) {
+            let from = self.i;
+            self.next();
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            if let Some(e) = crate::textbook::principal::two_argument(&name, &args) {
+                return Ok(e);
+            }
+            self.i = from;
+        }
         // D^{1/2}f・D_qf・Ea_n・f^Δ(t)・σ(t)（文書 41 の CG4）
         if primes == 0 {
             if let Some(e) = self.discrete_after(&name)? {

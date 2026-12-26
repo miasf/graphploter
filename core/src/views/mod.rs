@@ -1535,6 +1535,10 @@ pub fn figure_in(name: &str, row: &Row, area: &[f64; 6]) -> Result<Figure, Strin
     // 引数の無い定義は、曲線・点・集合の行として描く。使ったと数える
     crate::expand::note_used(name);
     let own = row.settings.of(name);
+    // 端が別の媒介変数の範囲の行（画面の spanRows.ts）は、長方形の範囲の欄では渡せない
+    if own.text("range.bent").is_some() {
+        return Err(format!("{name} の範囲の行は、端がほかの媒介変数なので（0 ≤ v ≤ u など）、図形として使う命令ではまだ使えません。端を数にしてください"));
+    }
     let range = |v: &str| {
         own.text(&format!("range.{v}"))
             .and_then(split_args)

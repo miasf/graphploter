@@ -5,6 +5,9 @@
 //! - 複素数と宣言した文字を使う等式・不等式の行を、実の座標の式に書き直す: 宣言の順に、複素数は 2 つ（実部・虚部）、実数は 1 つの座標を使う。
 //!   $(z,w)\in\mathbb C^2$ なら x = Re z, y = Im z, z = Re w, w = Im w。書き直した文は、今までの道がそのまま描く（断面・回転・不等式・点）
 //! - 宣言の文字が全部実数で、座標の名前（x, y, z, w, …）なら、書き直さない（今までの読みがその読み）
+//! - 整数・自然数の文字のある組 $(n,x)\in\mathbb Z\times\mathbb R$ は、使う行を集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ に書き直す
+//!   （n を実数として塗らない）。有理数の組は、図では実数と見分けられないので、理由を書いて描かない。
+//!   座標だけの組 $(x,y)\in\mathbb Z^2$ は、今までどおり格子点の図
 //! - 宣言の無い一覧の読みは、1 つも変えない
 //!
 //! 画面は、行ごとに使う宣言の行を選んで定義の行と一緒に渡す（web/src/lib/declarations.ts）。まとまりを選んだときは、
@@ -32,6 +35,31 @@ const WITHIN: &str = "@within(";
 enum Field {
     Real,
     Complex,
+    Integer,
+    Natural,
+    Rational,
+}
+
+impl Field {
+    /// 実の座標をいくつ使うか
+    fn size(self) -> usize {
+        if self == Field::Complex { 2 } else { 1 }
+    }
+
+    /// 実数の一部だけの集合か
+    fn sparse(self) -> bool {
+        matches!(self, Field::Integer | Field::Natural | Field::Rational)
+    }
+
+    fn letter(self) -> &'static str {
+        match self {
+            Field::Real => "ℝ",
+            Field::Complex => "ℂ",
+            Field::Integer => "ℤ",
+            Field::Natural => "ℕ",
+            Field::Rational => "ℚ",
+        }
+    }
 }
 
 /// 宣言 1 つ
@@ -113,6 +141,9 @@ fn base(text: &str, params: &Params) -> Option<Vec<Field>> {
     match text {
         "ℝ" | "[-∞,∞]" => return Some(vec![Field::Real]),
         "ℂ" => return Some(vec![Field::Complex]),
+        "ℤ" => return Some(vec![Field::Integer]),
+        "ℕ" => return Some(vec![Field::Natural]),
+        "ℚ" => return Some(vec![Field::Rational]),
         _ => {}
     }
     if let Some(inner) = unwrapped(text) {
@@ -149,7 +180,7 @@ fn base_label(fields: &[Field]) -> String {
         }
     }
     let up = |n: usize| if n == 1 { String::new() } else { n.to_string().chars().map(|c| ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][c.to_digit(10).unwrap_or(0) as usize]).collect() };
-    out.iter().map(|(f, n)| format!("{}{}", if *f == Field::Real { "ℝ" } else { "ℂ" }, up(*n))).collect::<Vec<_>>().join(" × ")
+    out.iter().map(|(f, n)| format!("{}{}", f.letter(), up(*n))).collect::<Vec<_>>().join(" × ")
 }
 
 /// 画面に出す文字（z₁・ζ）
@@ -193,11 +224,15 @@ fn shape(line: &str, place: Option<&str>, params: &Params) -> Vec<Declaration> {
                     std::mem::take(&mut waiting)
                 }
             };
+            // 1 文字の n ∈ ℤ・座標だけの組 (x, y) ∈ ℤ² は、宣言でなく、今までの条件・格子点の図
+            if fields.iter().any(|f| f.sparse()) && (tuple.is_none() || names.iter().all(|n| coord_index(n).is_some())) {
+                return None;
+            }
             let set = base_label(&fields);
             let face = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
             let label = if tuple.is_some() { format!("({face}) ∈ {set}") } else { format!("{face} ∈ {set}") };
             let fields = if tuple.is_some() { fields } else { vec![fields[0]; names.len()] };
-            let size: usize = fields.iter().map(|f| if *f == Field::Real { 1 } else { 2 }).sum();
+            let size: usize = fields.iter().map(|f| f.size()).sum();
             let wrong = if names.len() != fields.len() {
                 Some(format!("{label} は、文字が {} 個、台の成分が {} 個で合いません", names.len(), fields.len()))
             } else if size > MAX_DIMS {
@@ -255,7 +290,7 @@ impl Declaration {
     /// 「z, w は複素数、t は実数」
     fn told(&self) -> String {
         let of = |f: Field| self.items.iter().filter(|i| i.1 == f).map(|i| i.0.as_str()).collect::<Vec<_>>();
-        [(Field::Complex, "複素数"), (Field::Real, "実数")]
+        [(Field::Complex, "複素数"), (Field::Integer, "整数"), (Field::Natural, "自然数"), (Field::Rational, "有理数"), (Field::Real, "実数")]
             .iter()
             .filter_map(|(f, what)| Some(of(*f)).filter(|v| !v.is_empty()).map(|v| format!("{} は{what}", listed(&v))))
             .collect::<Vec<_>>()
@@ -471,7 +506,7 @@ impl Ambient {
         }
         let cited = used.iter().map(|d| d.cited()).collect::<Vec<_>>().join("、");
         // 全部実数なら、座標の名前は自分の軸のまま、ほかは空いた軸へ
-        if fields.iter().all(|(_, f)| *f == Field::Real) {
+        if fields.iter().all(|(_, f)| f.size() == 1) {
             let taken: Vec<usize> = fields.iter().filter_map(|(n, _)| coord_index(n)).collect();
             let mut open = (0..).filter(|k| !taken.contains(k));
             let items: Vec<(String, Field, usize)> = fields.into_iter().map(|(n, f)| { let k = coord_index(&n).or_else(|| open.next()).unwrap_or(0); (n, f, k) }).collect();
@@ -483,7 +518,7 @@ impl Ambient {
             .into_iter()
             .map(|(n, f)| {
                 let k = at;
-                at += if f == Field::Complex { 2 } else { 1 };
+                at += f.size();
                 (n, f, k)
             })
             .collect();
@@ -507,8 +542,8 @@ impl Ambient {
         self.items
             .iter()
             .flat_map(|(n, f, k)| match f {
-                Field::Real => vec![format!("{} = {}", shown(*k), face(n))],
                 Field::Complex => vec![format!("{} = Re {}", shown(*k), face(n)), format!("{} = Im {}", shown(k + 1), face(n))],
+                _ => vec![format!("{} = {}", shown(*k), face(n))],
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -577,6 +612,9 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
             crate::expand::add_note(&format!("宣言 {}", ambient.cited));
         }
         return Ok(plain());
+    }
+    if ambient.items.iter().any(|i| i.1.sparse()) {
+        return lattice(row, &s, &ambient, spans, params);
     }
     let because = |why: &str| format!("{why}（宣言 {} の {}）", ambient.cited, ambient.items.iter().map(|i| face(&i.0)).collect::<Vec<_>>().join(", "));
     let refuse = |why: &str| Err(because(why));
@@ -677,6 +715,42 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
     }
     let small = format!("宣言 {} の図は、{n} つの実の座標（{}）の中にあります。次元を {n} 以上にしてください", ambient.cited, ambient.assignment());
     Ok(Some((out.parts.join(","), What::Drawn { dims: n.max(3), small, notes, always: m == 0 && !out.breaks })))
+}
+
+/// 整数・自然数と宣言した文字のある行を、その集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ に
+fn lattice(row: &str, s: &Scan, ambient: &Ambient, spans: &[(&str, &str)], params: &Params) -> Result<Option<(String, What)>, String> {
+    let bound = s.bound(&|_| false);
+    let used = s.names();
+    let has = |n: &str| ambient.items.iter().any(|i| i.0 == n);
+    let sparse = ambient.items.iter().any(|i| i.1.sparse() && used.contains(&i.0));
+    if let Some(v) = used.iter().find(|v| coord_index(v).is_some() && !bound.contains(*v) && !params.contains_key(*v) && !has(v)) {
+        // 整数の文字を使わない y = x² は、この宣言の空間の図ではない
+        if !sparse {
+            return Ok(None);
+        }
+        return Err(format!("{0} は宣言 {1} に入っていません。{0} も使うなら、宣言に足してください（例: ({2}, {0}) ∈ …）", face(v), ambient.cited, ambient.items.iter().map(|i| face(&i.0)).collect::<Vec<_>>().join(", ")));
+    }
+    if let Some(q) = ambient.items.iter().find(|i| i.1 == Field::Rational) {
+        return Err(format!("{0} は有理数です。有理数の点はどこにでも詰まっているので、絵では {0} が実数の図と見分けられません。塗ると宣言と違う図になるので描いていません（宣言 {1}）。実数の図でよければ、ℚ を ℝ にしてください", face(&q.0), ambient.cited));
+    }
+    if ambient.complex() {
+        return Err(format!("複素数と整数を一緒に宣言した図は、まだ描けません（宣言 {}）", ambient.cited));
+    }
+    if ambient.dims > 3 {
+        return Err(format!("整数の文字のある図は、文字 3 つ（空間）までしか描けません（宣言 {}）", ambient.cited));
+    }
+    // 使わない軸（(n, z) の y）は、実数を自由に動く
+    let mut axes: Vec<(String, Field)> = (0..ambient.dims).map(|k| (coord_name(k), Field::Real)).collect();
+    for (n, f, k) in &ambient.items {
+        axes[*k] = (if n.chars().count() > 1 && n.chars().all(char::is_alphabetic) { format!("{{{n}}}") } else { n.clone() }, *f);
+    }
+    let names = axes.iter().map(|a| a.0.as_str()).collect::<Vec<_>>().join(",");
+    let sets = axes.iter().map(|a| a.1.letter()).collect::<Vec<_>>().join("×");
+    let ranges: Vec<&(&str, &str)> = spans.iter().filter(|(n, _)| has(n.trim_matches(['{', '}']))).collect();
+    let parts: Vec<String> = split_at(row, ',').into_iter().chain(ranges.iter().map(|r| r.1)).map(|p| format!("({})", p.trim())).collect();
+    crate::expand::add_note(&format!("宣言 {}: {}", ambient.cited, ambient.assignment()));
+    let text = if axes.len() == 1 { format!("⦃{names}∣({names}∈{sets})∧{}⦄", parts.join("∧")) } else { format!("⦃({names})∣(({names})∈{sets})∧{}⦄", parts.join("∧")) };
+    Ok(Some((text, What::Drawn { dims: ambient.dims, small: String::new(), notes: Vec::new(), always: false })))
 }
 
 /// 書き直した行の、集まった条件

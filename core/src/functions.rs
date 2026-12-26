@@ -9,6 +9,20 @@
 use crate::special as sp;
 use num_complex::Complex64 as C;
 
+thread_local! {
+    /// 定数の式を計算している間か（0 の偏角を値なしにする）
+    static NO_ANGLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 定数の式の計算 `f` の間、0 の偏角 $\arg0$ を値なし（NaN）にする。図の格子の計算では、原点の 1 点だけ 0 のまま
+/// （NaN にすると、原点に触る三角形が全部消えて、面に穴の輪ができる）
+pub(crate) fn as_constant<T>(f: impl FnOnce() -> T) -> T {
+    let before = NO_ANGLE.with(|n| n.replace(true));
+    let out = f();
+    NO_ANGLE.with(|n| n.set(before));
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Func {
     // 初等関数
@@ -460,6 +474,7 @@ impl Func {
             (Func::Re, 1) => r(x[0].re),
             (Func::Im, 1) => r(x[0].im),
             (Func::Conj, 1) => x[0].conj(),
+            (Func::Arg, 1) if x[0] == C::new(0.0, 0.0) && NO_ANGLE.with(|n| n.get()) => C::new(f64::NAN, 0.0),
             (Func::Arg, 1) => r(x[0].arg()),
             (Func::Gamma, 1) => sp::gamma(x[0]),
             (Func::Gamma, 2) => sp::gamma_upper(x[0], x[1]),
