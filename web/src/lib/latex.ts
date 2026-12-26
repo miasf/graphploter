@@ -3939,7 +3939,7 @@ class Converter {
         // 複素積分（文書 6 の Z1）: 弧長 |dz|・折れ線 0 → 1 → 1 + i・名前で定義した経路 ∮_γ（γ(t) = … の行）
         const arc = integrand.arc
         const complexOnly = '複素数の経路の上の 1 重の積分（∮_{|z|=1} f(z) dz など）'
-        if (arc && (multi > 1 || vars.length !== 1 || vars[0] !== 'z' || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
+        if (arc && (multi > 1 || vars.length !== 1 || !/^\{?(?:z|w|zeta|xi)\}?$/.test(vars[0]) || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
         if (arc && subToks === null) throw new LatexError('|dz| の積分には、経路を下に書いてください（例: ∮_{|z|=1} f |dz|）')
         /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り）。|dz| は {absd_z} */
         const marks = (vs: string[]) => (arc ? `{absd_${vs[0]}}` : vs.map((v) => `{d_${v}}`).join(','))

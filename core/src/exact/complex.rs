@@ -350,8 +350,12 @@ pub fn solve_z(lhs: &Term, rhs: &Term, z: &str, budget: &Budget) -> Result<Optio
             if w.is_zero() {
                 vec![Term::zero()]
             } else {
-                let Some(rs) = nth_roots(&w, deg) else { return Ok(None) };
-                rs
+                match nth_roots(&w, deg) {
+                    Some(rs) => rs,
+                    // 1 次なら、偏角が半端な −1 − 2i もそのまま根
+                    None if deg == 1 => vec![super::commands::expand(&w)],
+                    None => return Ok(None),
+                }
             }
         } else if deg == 2 {
             // 2 次式の解の公式（判別式の主値の平方根）

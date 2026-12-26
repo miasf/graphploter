@@ -22,6 +22,7 @@ use crate::parser::{BinOp, Expr};
 use std::cell::RefCell;
 
 mod any_sequence;
+mod arcs;
 pub(crate) mod complex_index;
 mod circles;
 mod stray;
