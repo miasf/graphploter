@@ -223,6 +223,14 @@ pub(crate) fn short_of_digits(e: &Expr, params: &Params) -> bool {
     has_sum(e) && spread(e, params).is_some_and(|i| i.hi - i.lo > SHORT * i.lo.abs().max(i.hi.abs()))
 }
 
+/// f64 で計算したときの丸めの幅（足し引きの無い式・見積もれない式は 0）
+pub(crate) fn rounding_width(e: &Expr, params: &Params) -> f64 {
+    if !has_sum(e) {
+        return 0.0;
+    }
+    spread(e, params).map_or(0.0, |i| i.hi - i.lo)
+}
+
 /// 足し引きのある式か（桁落ちは足し引きだけで起きる）
 fn has_sum(e: &Expr) -> bool {
     match e {

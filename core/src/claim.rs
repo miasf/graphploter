@@ -223,6 +223,28 @@ fn without_order_sets(text: &str) -> String {
     out
 }
 
+/// `@cases(…)` の括弧の中を除いた文
+fn without_cases(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("@cases(") {
+        let open = at + "@cases".len();
+        let mut depth = 0i32;
+        let end = rest[open..].char_indices().find_map(|(k, c)| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(open + k)
+        });
+        let Some(end) = end else { break };
+        out += &rest[..=open];
+        rest = &rest[end..];
+    }
+    out + rest
+}
+
 fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let chars: Vec<char> = source.chars().collect();
     if !chars.iter().any(|c| "=＝<＜>＞≤≥≦≧≈≒≠".contains(*c)) {
@@ -231,7 +253,8 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
     // 論理・集合の記号（≠ のほか）のある行は論理式の道。2 次形式・± は今の道
     // （最小・最大の範囲 `@min(t∈(0,1))` の ∈ は数えない。文書 26 の SN13）
     // 上限・最大の引数の中の記号 `@supof(⦃…⦄)=1` も数えない（文書 33 の TI11）
-    if without_order_sets(&crate::expand::extremum::outside_heads(source)).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) && !crate::views::measure::value_row(source) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+    // 場合分けの条件の中の記号（定義域を付けた関数の値 f(1,1,0) = 1）も数えない
+    if without_cases(&without_order_sets(&crate::expand::extremum::outside_heads(source))).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) && !crate::views::measure::value_row(source) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
         return None;
     }
     let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());
@@ -265,7 +288,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
     let spans = expr_spans(&chars, &chains);
     let mut links = Vec::new();
     let mut bare = Vec::new();
-    for (i, chain) in chains.iter().enumerate() {
+    for (i, chain) in chains.iter_mut().enumerate() {
         if chain.exprs.iter().any(|e| !claim_shape(e)) {
             return not_claim();
         }
@@ -275,7 +298,11 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
         }
         // 定義の行（左辺が 1 つの名前・数列の項・定義した関数の頭）は主張ではない。= でない a_5 < 33・a ≤ 3 は、決まった値の主張
         let defines = !matches!((chain.rels[0], chars.get(rel_position(&chars, chain.pos[0], chain.pos[1]))), (crate::parser::Rel::Lt | crate::parser::Rel::Le | crate::parser::Rel::Gt | crate::parser::Rel::Ge, _) | (_, Some('≠')));
-        if defines && is_definition(&chain.exprs[0]) {
+        // 番号と範囲で決めた族の値 T_{1,2,3} = 1 は、決まった値の主張
+        let item = defines.then(|| crate::views::index_rows::settled_item(&chain.exprs[0], params)).flatten();
+        if let Some(item) = item {
+            chain.exprs[0] = item;
+        } else if defines && is_definition(&chain.exprs[0]) {
             return not_claim();
         }
         for (k, rel) in chain.rels.iter().enumerate() {
@@ -384,7 +411,12 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                     p.eval_batch(&[], &mut out);
                 }
             }
-            pair[side] = out[0];
+            // 打ち消し合って f64 の桁が足りない側（$\sum_k(-1)^k\binom{100}{k}2^{-k}$）は、分数で計算した値で
+            let text = if side == 0 { &link.l_text } else { &link.r_text };
+            pair[side] = match crate::value::mended(e, text, params) {
+                Some(Expr::Num(v)) => C::new(v, 0.0),
+                _ => out[0],
+            };
         }
         values.push(pair);
     }
@@ -408,7 +440,9 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
         // 式で書いたスライダー a = √2 は、その式の値で
         let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im.fract() == 0.0 && v.re.fract() == 0.0) || by_formula(n, params));
-        let exact = if whole { exact_order(link, &used, params, *a, *b) } else { None };
+        let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { None };
+        // 丸めの幅が、等しいとみなす許しより広い側があるか（値そのものが丸めの残りかもしれない）
+        let blurred = || [&link.l, &link.r].iter().any(|e| crate::value::rounding_width(e, params) > 1e-9 * (1.0 + a.norm().max(b.norm())));
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             // f64 に収まらなかった値どうしは、同じ ∞ でも等しいとは言えない
@@ -429,6 +463,10 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
             None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED)) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、積分の誤差の見積もりより小さい）{when}", place(link)));
+                return Ok(Plot::Multi(Vec::new()));
+            }
+            None if [(&link.l, &link.l_text), (&link.r, &link.r_text)].iter().any(|(e, t)| crate::value::short_of_digits(e, params) && crate::value::mended(e, t, params).is_none()) && blurred() => {
+                crate::expand::set_kind(format!("真か偽か、数値では決められません（打ち消し合いが大きく、計算の桁が足りません）{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
             None => holds(link.rel, *a, *b, tol),
@@ -694,6 +732,21 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
         !scale.is_finite() || steep(&link.l) || steep(&link.r) || !near(a, b) || found.1.is_none_or(|gap| gap.abs() <= 1e-5 * (1.0 + scale))
     };
     ordered(link, used, params, a, b).filter(agrees)
+}
+
+/// 丸めの許しの中の差を、書いたとおりの式の分数の計算で決める（スライダー n = 40 のときの 2⁻ⁿ と 0）
+fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    use crate::exact::{fractions, num};
+    if link.numeric || link.rel == Rel::Approx || !near(a, b) || link.has_decimals() {
+        return None;
+    }
+    let value = |text: &str| match fractions::value(text, params)? {
+        fractions::Value::Number(q) => Some(q),
+        _ => None,
+    };
+    let gap = value(&link.l_text)? - value(&link.r_text)?;
+    let s = num::sign(&gap);
+    Some((s.cmp(&0), (s != 0).then(|| gap.to_f64().value())))
 }
 
 /// [`exact_order`] の計算

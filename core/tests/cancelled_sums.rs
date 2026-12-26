@@ -45,3 +45,15 @@ fn a_curve_that_lost_its_digits_is_not_drawn_silently() {
     // 項が多いだけで打ち消さない和は、今までどおり
     sets::Sets::new().def("h(x)=@sum(k,0,100)(x^k/k!)").read("y=h(x)").unwrap();
 }
+
+#[test]
+fn a_claim_about_a_cancelling_sum_is_judged_with_fractions() {
+    let say = |n: f64, row: &str| sets::Sets::new().def(G).slider("n", n).read(row).unwrap_or_else(|e| e);
+    for n in [8.0, 40.0, 70.0, 100.0] {
+        for (yes, no) in [("g(1/2)=2^(-n)", "g(1/2)=0"), ("g(1)=0", "g(1)=2^(-n)"), ("g(1/2)>0", "g(1/2)<0"), ("g(3)=2^n", "g(3)=2^n+1"), ("2^(-n)>0", "2^(-n)=0"), ("2^(-n)≠0", "2^(-n)≤0")] {
+            let (t, f) = (say(n, yes), say(n, no));
+            assert!(t.contains("（真）"), "n = {n} {yes}: {t}");
+            assert!(f.contains("（偽）"), "n = {n} {no}: {f}");
+        }
+    }
+}
