@@ -710,7 +710,7 @@ pub(crate) fn reads(source: &str, params: &Params) -> bool {
 
 /// 今までの道で誤りになった行 `source`（誤りの文は `err`）が、番号の座標の行・宣言の行なら読む。ほかは元の誤りのまま
 pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, read: &dyn Fn(&str) -> Result<Plot, String>) -> Result<Plot, String> {
-    if !source.contains('x') || source.contains(HIDDEN) {
+    if !source.contains('x') || source.contains(HIDDEN) || crate::views::states::numbered::owns("x") {
         return Err(err);
     }
     let defs = crate::expand::current_defs();

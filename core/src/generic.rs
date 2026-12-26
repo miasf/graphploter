@@ -606,6 +606,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
+    // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
+    let odes = crate::views::states::numbered::open(src, rows, params);
+    let src = odes.as_deref().unwrap_or(src);
     let sets = crate::numbered::open(src, rows, params);
     let src = sets.as_deref().unwrap_or(src);
     let turned = crate::basis::open(src, rows, params, false)?;

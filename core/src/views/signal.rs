@@ -578,7 +578,15 @@ fn expression(t: &Table, f: &Expr, g: &Expr, ends: (f64, f64, f64, f64)) -> Expr
         direct(f, g, &x, margin, ends).unwrap_or(num(f64::INFINITY))
     };
     case(true, below.clone(), if t.below == Beyond::Zero { num(0.0) } else { outside(&below, t.lo) });
-    for run in runs(&t.cells) {
+    joined(&t.cells, &x, &mut case);
+    case(true, above.clone(), if t.above == Beyond::Zero { num(0.0) } else { outside(&above, t.hi) });
+    Expr::Call(Func::Piece, out)
+}
+
+/// 区間ごとの多項式の場合分けを、`case`（余裕 m > 0 か、余裕, 値）に順に渡す
+fn joined(cells: &[Cell], x: &Expr, case: &mut dyn FnMut(bool, Expr, Expr)) {
+    let num = Expr::Num;
+    for run in runs(cells) {
         let v = match run {
             [c] if c.undefined() => num(f64::NAN),
             [c] => horner(c.powers(), &mul(num(2.0 / (c.b - c.a)), sub(x.clone(), num(0.5 * (c.a + c.b))))),
@@ -615,8 +623,33 @@ fn expression(t: &Table, f: &Expr, g: &Expr, ends: (f64, f64, f64, f64)) -> Expr
         };
         case(false, sub(num(run[run.len() - 1].b), x.clone()), v);
     }
-    case(true, above.clone(), if t.above == Beyond::Zero { num(0.0) } else { outside(&above, t.hi) });
-    Expr::Call(Func::Piece, out)
+}
+
+/// 滑らかな関数 `f`（$[a, b]$）の値を表す式（`at` は引数の式）。15 次の多項式が追いつくまで区間を半分にする。範囲の外は値なし
+pub(super) fn fitted(f: &dyn Fn(f64) -> f64, a: f64, b: f64, at: &Expr) -> Expr {
+    use fieldnum::cheb;
+    let mut cells: Vec<Cell> = Vec::new();
+    let mut open = vec![(a, b)];
+    let mut size = 0.0f64;
+    while let Some((lo, hi)) = open.pop() {
+        let (mid, half) = (0.5 * (lo + hi), 0.5 * (hi - lo));
+        let values = cheb::nodes().map(|t| f(mid + half * t));
+        size = values.iter().filter(|v| v.is_finite()).fold(size, |m, v| m.max(v.abs()));
+        let c = cheb::coefficients(&values);
+        // 解の精度（10⁻¹¹ ほど）より細かくは追わない
+        if values.iter().all(|v| v.is_finite()) && !cheb::settled(&c, 1e-10, size) && half > 1e-5 * (b - a) {
+            open.push((mid, hi));
+            open.push((lo, mid));
+            continue;
+        }
+        cells.push(Cell { a: lo, b: hi, c: c.to_vec(), err: 0.0 });
+    }
+    let x = Expr::Var(arg_name(0));
+    let mut out: Vec<Expr> = Vec::new();
+    let mut case = |strict: bool, m: Expr, v: Expr| out.extend([Expr::Num(1.0), Expr::Num(f64::from(u8::from(strict))), m, v]);
+    case(true, sub(Expr::Num(a), x.clone()), Expr::Num(f64::NAN));
+    joined(&cells, &x, &mut case);
+    Expr::Call(Func::Piece, out).substitute(&|n: &str| (n == arg_name(0)).then(|| at.clone()))
 }
 
 /// $\sum p_k u^k$ の式
