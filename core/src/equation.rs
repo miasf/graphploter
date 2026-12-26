@@ -7399,6 +7399,21 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         return Ok(p);
     }
     if !shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
+        // 表示していない座標だけの等式（4D の $w^2=1$）: この断面は、全部か空
+        let mut vars = Vec::new();
+        l.collect_vars(&mut vars);
+        r.collect_vars(&mut vars);
+        if vars.iter().any(|v| coord_index(v).is_some()) {
+            let value = |e: &Expr| -> Result<C, String> {
+                let mut v = [C::new(0.0, 0.0)];
+                Program::compile_with(e, &[], &consts)?.eval_batch(&[], &mut v);
+                Ok(v[0])
+            };
+            let (a, b) = (value(&l)?, value(&r)?);
+            let holds = (a - b).norm() <= 1e-12 * (1.0 + a.norm() + b.norm());
+            crate::expand::set_kind(format!("陰関数（{}）", if holds { crate::section_point::WHOLE } else { "この断面は空です" }));
+            return Ok(Plot::Multi(Vec::new()));
+        }
         return Err(format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", ")));
     }
     // `sides` は書いたままの両辺（桁落ちの確かめ。文書 21 の RD9）。描く F は、重根の因数の正の整数乗と絶対値を外した形

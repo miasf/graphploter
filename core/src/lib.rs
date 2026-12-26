@@ -4015,7 +4015,7 @@ fn plot_body(
     // 面も線も描けなかったとき: 空か、1 点か、見つからないだけか。3 次元の行は、何も描いていないときだけ（空間の全体の恒等式は、塗らないと書いてある）
     let bare = inner.positions.is_empty() && extra.is_empty() && outline.0.is_empty();
     let mut section_note = String::new();
-    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare) && extra.is_empty() && !built.kind.contains("恒等式") {
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare || built.kind.contains("点だけの解")) && extra.is_empty() && !built.kind.contains("恒等式") {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
@@ -11586,7 +11586,7 @@ impl CapSource {
         let mut parts = Vec::new();
         for f in &self.inner {
             if let Some((a, p, k)) = cut {
-                parts.push(f.cap(self.dom, a, p, k, n.clamp(2, 1000) as usize));
+                parts.push(f.cap_shown(self.dom, a, p, k, n.clamp(2, 1000) as usize));
             }
             if box_n > 0 && f.is_stacked() {
                 parts.push(f.box_caps(self.dom, box_n.clamp(2, 1000) as usize, cut));
