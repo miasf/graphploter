@@ -21,7 +21,7 @@ pub enum Mix {
 }
 
 /// 構文解析が $\operatorname{Log}u$ に付ける形 $\ln(u+0i)$ の $u$
-fn argument(e: &Expr) -> Option<&Expr> {
+pub(crate) fn argument(e: &Expr) -> Option<&Expr> {
     let Expr::Call(Func::Ln, args) = e else { return None };
     let [Expr::Bin(BinOp::Add, u, zero)] = args.as_slice() else { return None };
     match &**zero {

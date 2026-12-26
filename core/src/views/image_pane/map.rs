@@ -65,6 +65,8 @@ pub struct PlaneMap {
     slopes: Option<[Parts; 2]>,
     /// 書いた文字のままの説明
     pub label: String,
+    /// 複素数の値 1 つの写像なら、展開した式（変数は [`PlaneMap::VARS`] の $x+iy$）
+    pub complex: Option<Expr>,
 }
 
 fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
@@ -88,6 +90,8 @@ fn is_complex_name(name: &str) -> bool {
 const NOT_MAP: &str = "平面から平面への写像（F(x, y) = (…, …) か f(z) = …）ではありません";
 
 impl PlaneMap {
+    pub(crate) const VARS: [&'static str; 2] = VARS;
+
     pub fn read(row: &Row) -> Result<PlaneMap, String> {
         let source = row.source.trim();
         if source.starts_with("@linear") {
@@ -142,7 +146,8 @@ impl PlaneMap {
         let compile = |list: &[Expr]| list.iter().map(|e| row.compile(e, &VARS)).collect::<Result<Vec<_>, _>>().map(Parts);
         let slope = |k: usize| parts.iter().map(|e| crate::diff::diff(e, VARS[k])).collect::<Result<Vec<_>, _>>().and_then(|d| compile(&d));
         let slopes = slope(0).and_then(|x| Ok([x, slope(1)?])).ok();
-        Ok(PlaneMap { value: compile(&parts)?, slopes, label })
+        let value = compile(&parts)?;
+        Ok(PlaneMap { value, slopes, label, complex: if complex { parts.pop() } else { None } })
     }
 
     /// 線形写像の行 `@linear(A)`（2 × 2 だけ）
