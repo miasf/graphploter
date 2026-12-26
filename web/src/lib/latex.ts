@@ -17,6 +17,7 @@ import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
+import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
@@ -312,7 +313,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(rawTokenize(bracedModulus(plainLatex(src)))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -2762,6 +2763,8 @@ class Converter {
         this.out = `${this.out.slice(0, -1)} @submat(${part[1]},${place}) `
         return
       }
+      // 射影 \pi_1・\pi_X は、円周率でなく名前（前は誤り）
+      this.out = this.out.replace(/(^| )pi $/, ' {pi} ')
       // 添字の付いた名前 \omega_0・\varphi_1・k_B・\omega_\varepsilon（文書 21 の RD3）
       if (this.subscriptName()) return
       // 添字: w_{2} → w_2、t_1 → t_1（文字の後ろに数字だけを付けられる）
@@ -11350,7 +11353,7 @@ function convertLatex(latex: string): string {
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
-  latex = namedFigureLatex(latex) ?? latex
+  latex = namedFigureLatex(latex) ?? pointRows(latex) ?? latex
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
@@ -13236,6 +13239,15 @@ export function isPointRow(latex: string): boolean {
   } catch {
     return false
   }
+}
+
+/** 名前の付いた点を並べた行 `\mathrm{A}(1,2),\ \mathrm{B}(3,4)` は、並べた定義 `A=(1,2),B=(3,4)`（前は誤り）。当てはまらなければ null */
+function pointRows(latex: string): string | null {
+  if (!latex.includes(',') || ![...UPRIGHT_FONTS].some((f) => latex.includes(f))) return null
+  const parts = splitTop(rawTokenize(latex).filter((t) => !SPACES.has(t)), (t) => t === ',')
+  if (parts.length < 2) return null
+  const points = parts.map((p) => pointRowLatex(p))
+  return points.every((p) => p !== null) ? points.join(',') : null
 }
 
 /** 裸の床・天井の括弧（\left / \right の付いていないもの）の開き → 閉じ */

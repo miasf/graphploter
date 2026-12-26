@@ -149,7 +149,9 @@ mod shadow;
 pub(crate) mod space;
 mod sweep;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
+mod many_definitions;
 mod operations;
+mod own_letters;
 mod orbit;
 mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）

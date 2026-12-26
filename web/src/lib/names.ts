@@ -87,7 +87,7 @@ function subscripted(name: string): { latex: string; text: string } | null {
   // 頭はギリシャ文字か英字 1 字（数字の添字は英字 1 字なら t1 のまま。params.ts の latexName）
   const m = /^([A-Za-z]+?)(?:(\d+)|_(\w+))$/.exec(name)
   if (!m || (m[2] !== undefined && m[1].length === 1)) return null
-  const head = m[1] === 'delta' ? { latex: '\\delta', text: 'δ' } : m[1] === 'zeta' ? { latex: '\\zeta', text: 'ζ' } : letter(m[1])
+  const head = m[1] === 'delta' ? { latex: '\\delta', text: 'δ' } : m[1] === 'zeta' ? { latex: '\\zeta', text: 'ζ' } : m[1] === 'pi' ? { latex: '\\pi', text: 'π' } : letter(m[1])
   const s = subscript(m[2] ?? m[3])
   return head && s ? { latex: `${head.latex}_{${s.latex}}`, text: head.text + s.text } : null
 }
@@ -99,6 +99,8 @@ export function nameLatex(name: string): string | null {
   if (name === 'Gamma') return '\\Gamma'
   // 括弧の続かない \zeta も変数 ζ（文書 21 の RD3）
   if (name === 'zeta') return '\\zeta'
+  // 自分で決めた写像 π(x,y)=x の名前（ownLetterName。manyDefinitions.ts）
+  if (name === 'pi') return '\\pi'
   const sub = subscripted(name)
   if (sub) return sub.latex
   // 座標の名前にも使うギリシャ文字（θ・τ など。スライダーの τ の行を `tau = 1` と書き戻さない）
@@ -120,6 +122,7 @@ export function nameText(name: string): string | null {
   if (name === 'delta') return 'δ'
   if (name === 'Gamma') return 'Γ'
   if (name === 'zeta') return 'ζ'
+  if (name === 'pi') return 'π'
   const sub = subscripted(name)
   if (sub) return sub.text
   if (name in GREEK_LOWER) return GREEK_LOWER[name]
