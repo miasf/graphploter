@@ -4,7 +4,8 @@
   import { untrack } from 'svelte'
   import EditableValue from './EditableValue.svelte'
   import ShadowPane from './ShadowPane.svelte'
-  import { coordName, niceStep, prettyName } from './params'
+  import { coordName, niceStep, pairs, prettyName, rotDims } from './params'
+  import { partnerAngle, rateKey, twinPlanes, type Plane } from './rotationPlay'
   import { coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, shadowRequest, shapeOf, solveOver, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
   import type { Domain, PlotRequest, PlotResponse } from './types'
 
@@ -30,9 +31,17 @@
     onSlice: (k: number, v: number) => void
     /** 今の切る向きを、本体の図の回転にする */
     onRotation: (rotation: number[]) => void
+    /** 本体の図の回転角（度）・再生中の角の番号・再生の速さの比（rotationPlay.ts）・欄の式で決めている角の番号 */
+    rotation: readonly number[]
+    playing: readonly number[]
+    rates: Readonly<Record<string, number>>
+    bound: readonly number[]
+    onTurn: (rotation: number[]) => void
+    onPlay: (ks: number[]) => void
+    onRates: (rates: Record<string, number>) => void
     onClose: () => void
   }
-  let { index, base, axes, slice, ranged, range, placed, color, params, width, height, ask, relation, onSlice, onRotation, onClose }: Props = $props()
+  let { index, base, axes, slice, ranged, range, placed, color, params, width, height, ask, relation, onSlice, onRotation, rotation, playing, rates, bound, onTurn, onPlay, onRates, onClose }: Props = $props()
 
   const num = (v: number) => {
     const s = String(+v.toPrecision(3))
@@ -41,6 +50,55 @@
   const dims = $derived(base.space.dims)
   /** 隠れた 1 つ目の座標（影ではこの向きにつぶし、断面ではこの値で切る） */
   const h = $derived(Array.from({ length: dims }, (_, k) => k).find((k) => !axes.includes(k)) ?? 3)
+
+  /** 影と断面・断面を並べる・回す */
+  let view = $state<'cut' | 'many' | 'turn'>('cut')
+  const many = $derived(view === 'many')
+
+  // ---- 回す: 2 つの座標平面の同時の回転（本体の図の回転角をそのまま動かす。中身は rotationPlay.ts） ----
+  const planes = $derived(pairs(rotDims(dims)).map(([i, j], k): Plane => ({ i, j, k })).filter((p) => p.j < dims))
+  /** 選んだ 2 つの面（角の番号。2 つ目が −1 なら、1 つ目だけ） */
+  let twins = $state<[number, number]>([0, 0])
+  const planeOf = (k: number) => planes.find((p) => p.k === k) ?? planes[0]
+  const planeName = (p: Plane) => `${prettyName(coordName(p.i))}${prettyName(coordName(p.j))}`
+  const rate = (k: number) => rates[rateKey(planeOf(k).i, planeOf(k).j)] ?? 1
+  const ratio = $derived(twins[1] < 0 ? 1 : +(rate(twins[1]) / (rate(twins[0]) || 1)).toPrecision(6))
+  const spinning = $derived(playing.length > 0)
+  let dragging = $state(false)
+  /** 回っている間。図は、届いた中で一番新しいものを出す（今の角の図は、いつも間に合わないので） */
+  const live = $derived(view === 'turn' && (spinning || dragging))
+  const degrees = (a: number) => `${num(+a.toFixed(1))}°`
+  const angles = $derived(twins.filter((k) => k >= 0).map((k) => `${planeName(planeOf(k))} ${degrees(rotation[k] ?? 0)}`).join('・'))
+  const locked = $derived(twins.some((k) => bound.includes(k)))
+  function show(next: typeof view) {
+    if (next === 'turn' && view !== 'turn') {
+      own = ownCut = null
+      twins = twinPlanes(planes, h, rotation, rates)
+    }
+    view = next
+  }
+  /** 面と比を決める。1 つ目の面の速さを 1 にそろえ、外した面の比は消す */
+  function setTwins(a: number, b: number, r = ratio) {
+    const next = { ...rates }
+    for (const k of [...twins, a]) if (k >= 0) delete next[rateKey(planeOf(k).i, planeOf(k).j)]
+    if (b >= 0) next[rateKey(planeOf(b).i, planeOf(b).j)] = r
+    twins = [a, b]
+    onRates(next)
+    if (spinning) onPlay(twins.filter((k) => k >= 0))
+  }
+  const chooseFirst = (k: number) => setTwins(k, k === twins[1] ? twins[0] : twins[1])
+  const chooseSecond = (k: number) => setTwins(twins[0], k)
+  /** つまみを動かしている間の、初めの角と、最後に渡した角（丸めた角に足していくと、比からずれるので） */
+  let grab: { from: number[]; last: number[] } | null = null
+  function setAngle(deg: number) {
+    const [a, b] = twins
+    if (!grab || grab.last[a] !== rotation[a] || grab.last[b] !== rotation[b]) grab = { from: [...rotation], last: [] }
+    const next = [...rotation]
+    next[a] = deg
+    if (b >= 0) next[b] = partnerAngle(grab.from[a], deg, grab.from[b], ratio)
+    grab.last = next
+    onTurn(next)
+  }
 
   // ---- 切る向き n（式の座標）。null なら今の図のまま ----
   let own = $state<number[] | null>(null)
@@ -59,6 +117,8 @@
   type Got = { shape: Shape | null; error?: string }
   const cache = new Map<string, Got>()
   const busy = new Set<number>()
+  /** 図の番号ごとの、最後に届いたもの */
+  const latest = new Map<number, Got>()
   let arrived = $state(0)
   const wanted = new Map<number, { key: string; req: PlotRequest }>()
   const keyOf = ({ requestId: _r, itemId: _i, ...rest }: PlotRequest) => JSON.stringify(rest)
@@ -81,7 +141,9 @@
       const res = await ask(next.req)
       if (cache.size > 60) cache.clear()
       const mesh = res.ok ? res.mesh : null
-      cache.set(next.key, mesh ? { shape: mesh.positions.length > 0 ? shapeOf(mesh) : null } : { shape: null, error: res.ok ? '' : res.error })
+      const got = mesh ? { shape: mesh.positions.length > 0 ? shapeOf(mesh) : null } : { shape: null, error: res.ok ? '' : res.error }
+      cache.set(next.key, got)
+      latest.set(slot, got)
       arrived++
     }
     busy.delete(slot)
@@ -131,11 +193,31 @@
   // 届くまで、前の影を出したままにする
   let lastShadow: Got | null = null
   const shadow = $derived.by(() => {
-    const now = fine ?? rough
+    // 回っている間は、1 度の計算で（図形の回りだけ。入れ物が広がれば、次の図はその回り）
+    const now = live ? (ask1(around(), null, 0) ?? latest.get(0)) : (fine ?? rough)
     if (now) lastShadow = now
     return now ?? lastShadow
   })
-  const box = $derived(boxOf(shadow?.shape) ?? wholeBox)
+  // 回す間は、図の縮尺が揺れないように、出た図形を全部含む大きさにする
+  let steady: Box | null = null
+  function around(): Domain {
+    if (placed || !steady || steady.half > 0.6 * wholeBox.half) return whole
+    const { center: c, half } = steady
+    const r = half * 1.25
+    return { xmin: c[0] - r, xmax: c[0] + r, ymin: c[1] - r, ymax: c[1] + r, zmin: c[2] - r, zmax: c[2] + r } as Domain
+  }
+  const box = $derived.by((): Box => {
+    const now = boxOf(shadow?.shape)
+    if (view !== 'turn') steady = null
+    else if (now && steady) {
+      const both = [steady, now]
+      const lo = [0, 1, 2].map((d) => Math.min(...both.map((b) => b.center[d] - b.half)))
+      const hi = [0, 1, 2].map((d) => Math.max(...both.map((b) => b.center[d] + b.half)))
+      const half = Math.max(...[0, 1, 2].map((d) => hi[d] - lo[d])) / 2
+      if (half > steady.half * 1.001) steady = { center: [0, 1, 2].map((d) => (lo[d] + hi[d]) / 2) as unknown as P3, half }
+    } else steady = now ?? steady
+    return steady ?? now ?? wholeBox
+  })
   /** 断面の値の範囲（影の図形の値から。等式・不等式は次元の設定のスライダーの範囲） */
   const span = $derived.by((): [number, number] => {
     const r = placed ? shadow?.shape?.range : oblique ? reach : null
@@ -164,7 +246,7 @@
       const got = { shape: null, ...cutShape(s, c / size) }
       return { cut: got, note: got.segments.length + got.points.length === 0 ? '空' : '' }
     }
-    const got = ask1(near, c / size, slot)
+    const got = live ? (ask1(around(), c / size, slot) ?? latest.get(slot)) : ask1(near, c / size, slot)
     if (!got) return { cut: lastCut.get(slot) ?? null, note: lastCut.has(slot) ? '' : '計算中' }
     const now = { shape: got.shape, segments: [], points: [] }
     lastCut.set(slot, now)
@@ -172,7 +254,6 @@
   }
   /** 媒介変数 3 つ以上の図形は、影のメッシュが 2 次元の面の集まりなので、断面は中身の枠になる */
   const solid = $derived(placed && !!shadow?.shape && !shadow.shape.curve && params > 2)
-  let many = $state(false)
   const COUNT = 8
   /** 図形のある値の範囲 */
   const extent = $derived.by((): [number, number] => (reach ? [reach[0] * size, reach[1] * size] : span))
@@ -254,8 +335,9 @@
   {#if !mini}
     <div class="bar" class:room={narrow}>
       <span class="which">式 {index}</span>
-      <button type="button" aria-pressed={!many} onclick={() => (many = false)}>影と断面</button>
-      <button type="button" aria-pressed={many} title="同じ間隔の値で切った断面を並べる" onclick={() => (many = true)}>断面を並べる</button>
+      <button type="button" aria-pressed={view === 'cut'} onclick={() => show('cut')}>影と断面</button>
+      <button type="button" aria-pressed={many} title="同じ間隔の値で切った断面を並べる" onclick={() => show('many')}>断面を並べる</button>
+      <button type="button" aria-pressed={view === 'turn'} title="本体の図を、2 つの座標平面で同時に回す" onclick={() => show('turn')}>回す</button>
       <button type="button" class="close" aria-label="閉じる" title="閉じる" onclick={onClose}>×</button>
     </div>
   {/if}
@@ -270,7 +352,7 @@
   {#if many && !mini}
     <div class="panes many" style:height="{side + 18}px">
       {#each row as r, k (k)}
-        <button type="button" class="frame" style:width="{small}px" title="この値で切る" onclick={() => { setCut(+r.c.toPrecision(6)); many = false }}>
+        <button type="button" class="frame" style:width="{small}px" title="この値で切る" onclick={() => { setCut(+r.c.toPrecision(6)); show('cut') }}>
           <ShadowPane width={small} height={small} center={box.center} half={box.half} shadow={null} section={r.cut} mark={null} {names} {yaw} {pitch} label="断面 {left} = {num(r.c)}" note={r.note} onTurn={turn} />
           <span>{num(r.c)}</span>
         </button>
@@ -280,7 +362,7 @@
     <div class="panes">
       <div>
         <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadow?.shape ?? null} section={single?.cut ?? null} mark={over?.point ?? null} {names} {yaw} {pitch} label="影" note={!shadow ? '計算中' : shadow.error ? '影を計算できません' : shadow.shape ? '' : '見つからない'} onTurn={turn} onPick={pick} />
-        <p class="title">影: {left} の向きにつぶす</p>
+        <p class="title">影: {view === 'turn' ? angles : `${left} の向きにつぶす`}</p>
       </div>
       <div>
         <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={null} section={single?.cut ?? null} mark={null} {names} {yaw} {pitch} label="断面" note={single?.note ?? ''} onTurn={turn} />
@@ -288,7 +370,25 @@
       </div>
     </div>
   {/if}
-  {#if !mini}
+  {#if !mini && view === 'turn'}
+    <div class="bar">
+      <button type="button" class="play" disabled={locked} aria-label={spinning ? '回転を止める' : '回転を再生する'} title={locked ? '欄の式で決めている角です（⚙ の「回転」）' : spinning ? '止める' : '回し続ける'} onclick={() => onPlay(spinning ? [] : twins.filter((k) => k >= 0))}>{spinning ? '❚❚' : '▶'}</button>
+      <input type="range" min="-180" max="180" step="1" value={rotation[twins[0]] ?? 0} disabled={locked} aria-label="1 つ目の面の回転角" oninput={(e) => { dragging = true; setAngle(e.currentTarget.valueAsNumber) }} onchange={() => { dragging = false; grab = null }} />
+      <EditableValue value={rotation[twins[0]] ?? 0} suffix="°" chars={6} format={(v) => String(+v.toFixed(1))} label="1 つ目の面の回転角（度）" disabled={locked} onChange={(v) => { setAngle(v); grab = null }} />
+    </div>
+    <div class="bar twins">
+      <span class="lead">面と比</span>
+      <select aria-label="1 つ目の面" value={twins[0]} onchange={(e) => chooseFirst(Number(e.currentTarget.value))}>
+        {#each planes as p (p.k)}<option value={p.k}>{planeName(p)}</option>{/each}
+      </select>
+      <span>1 :</span>
+      <EditableValue value={ratio} chars={4} label="2 つ目の面の速さの比" disabled={twins[1] < 0} onChange={(r) => setTwins(twins[0], twins[1], r)} />
+      <select aria-label="2 つ目の面" value={twins[1]} onchange={(e) => chooseSecond(Number(e.currentTarget.value))}>
+        {#each planes as p (p.k)}<option value={p.k} disabled={p.k === twins[0]}>{planeName(p)}</option>{/each}
+        <option value={-1}>なし</option>
+      </select>
+    </div>
+  {:else if !mini}
     <div class="bar">
       <span class="lead">切る値</span>
       <input type="range" min={Math.min(span[0], cut)} max={Math.max(span[1], cut)} {step} value={cut} aria-label="断面の値" oninput={(e) => setCut(e.currentTarget.valueAsNumber)} />
@@ -306,6 +406,8 @@
         <button type="button" class="wide" title="全部の座標を同じだけ使う向き（1, 1, …, 1）で切る" onclick={() => { own = normal.map(() => 1); ownCut = null }}>斜めに切る</button>
       {/if}
     </div>
+  {/if}
+  {#if !mini}
     <p class="over" role="status">
       {#if !over}
         影の点を押すと、その上にある {left} の値を出します
@@ -389,6 +491,21 @@
     border-color: var(--accent, #2d70b3);
     background: var(--accent, #2d70b3);
     color: #fff;
+  }
+  .play {
+    flex: none;
+    width: 50px;
+    padding: 0;
+  }
+  select {
+    box-sizing: border-box;
+    height: 100%;
+    min-width: 64px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 14px;
   }
   .close {
     min-width: var(--bar);

@@ -4,6 +4,7 @@
 //
 // 見ること: 式の下の「断面 w = 0」を押すと開き、一覧の位置が動かない。座標の一覧。影の 1 点の上の値（球なら ±√(4 − r²)）。
 // 切る値が本体のスライダーと同じ。斜めに切る・図へ・戻す。断面を並べる。影の図形（クラインの壺）。幅 390。
+// 回す（2 つの面の同時の回転・速さの比・保存と取り消し）。
 // 開発サーバーは別に立てておく。
 const { chromium } = require('playwright-core')
 const args = process.argv.slice(2)
@@ -67,6 +68,22 @@ const pick = async (page, x, y) => {
 }
 const titles = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card .title')].map((e) => e.innerText))
 const values = async (page) => (await page.evaluate(() => [...document.querySelectorAll('.shadow-card .value')].map((e) => Number(e.innerText.replace('−', '-')))))
+
+const angles = async (page) => ((await titles(page))[0].match(/−?[\d.]+°/g) ?? []).map((a) => Number(a.replace('−', '-').replace('°', '')))
+const choose = async (page, label, name) => {
+  await page.locator(`.shadow-card select[aria-label="${label}"]`).selectOption({ label: name })
+  await page.waitForTimeout(400)
+}
+const setRatio = async (page, r) => {
+  await page.evaluate((r) => { const f = document.querySelector('.shadow-card .twins math-field'); f.focus(); f.value = r; f.dispatchEvent(new InputEvent('input', { bubbles: true })) }, String(r))
+  await page.waitForTimeout(600)
+}
+const slide = async (page, v) => {
+  await page.evaluate((v) => { const r = document.querySelector('.shadow-card input[type=range]'); for (const x of v) { r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })) } r.dispatchEvent(new Event('change', { bubbles: true })) }, v)
+  await page.waitForTimeout(1500)
+}
+const twins = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card select')].map((s) => s.selectedOptions[0].label).concat(document.querySelector('.shadow-card .twins math-field').value))
+const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; return Math.abs(d) <= eps }
 
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-position=2000,50'] })
@@ -147,6 +164,47 @@ const values = async (page) => (await page.evaluate(() => [...document.querySele
     await page.context().close()
   }
   {
+    // 回す: 2 つの面の同時の回転と、速さの比
+    const page = await open(browser)
+    await type(page, '\\left(\\cos u,\\sin u,\\cos v,\\sin v\\right)')
+    const at = await places(page)
+    await press(page, '.shadow-open', '', 3000)
+    const card = await inCard(page)
+    await press(page, '.shadow-card button', '回す')
+    check('回す: 札の中の位置は同じ', await inCard(page), card)
+    check('回す: 初めの面と比', [await twins(page), await angles(page)], [['xw', 'yz', '1'], [0, 0]])
+    await setRatio(page, -2)
+    await slide(page, [10, 25, 30])
+    check('回す: つまみで、2 つ目の面は比のとおり', await angles(page), [30, -60])
+    await press(page, '.shadow-card .play', '', 2500)
+    if (shots) await page.screenshot({ path: `${shots}/shadow-turn.png` })
+    check('回す: 再生の間も位置は同じ', [await inCard(page), (await places(page)).map((v) => v[0])], [card, at.map((v) => v[0])])
+    await press(page, '.shadow-card .play', '', 1500)
+    const [a, b] = await angles(page)
+    check('回す: 再生で進み、比のとおり', [!near(a, 30, 5), near(b + 60, -2 * (a - 30), 0.3)], [true, true])
+    if (!near(b + 60, -2 * (a - 30), 0.3)) console.log('   ', a, b)
+    await page.waitForTimeout(1500)
+    check('回す: 止まっている', await angles(page), [a, b])
+    await page.waitForTimeout(1500)
+    await page.reload()
+    await page.waitForSelector('.shadow-open', { state: 'attached', timeout: 30000 })
+    await calm(page)
+    await press(page, '.shadow-open', '', 3000)
+    await press(page, '.shadow-card button', '回す')
+    check('回す: 開き直しても、面・比・角が同じ', [await twins(page), await angles(page)], [['xw', 'yz', '-2'], [a, b]])
+    await choose(page, '1 つ目の面', 'yz')
+    check('回す: 1 つ目に 2 つ目の面を選ぶと入れ替わる', (await twins(page)).slice(0, 2), ['yz', 'xw'])
+    await choose(page, '2 つ目の面', 'なし')
+    check('回す: 1 つだけ', [(await angles(page)).length, await inCard(page)], [1, card])
+    await slide(page, [90])
+    check('回す: 1 つだけのつまみ', await angles(page), [90])
+    await page.keyboard.press('Escape')
+    await press(page, '.shadow-card .close', '')
+    check('回す: 閉じても一覧の位置は同じ', (await places(page)).map((v) => v[0]), at.map((v) => v[0]))
+    check('回す: console の誤り', page.errors, [])
+    await page.context().close()
+  }
+  {
     const page = await open(browser, true)
     await type(page, 'x^2+y^2+z^2+w^2=4')
     const at = await places(page)
@@ -165,6 +223,10 @@ const values = async (page) => (await page.evaluate(() => [...document.querySele
     await press(page, '.shadow-card .size', '')
     check('390: 大きくしても、ほかのボタン・シートに重ならない', await over(), [[], true, true])
     if (shots) await page.screenshot({ path: `${shots}/shadow-m2.png` })
+    const card = await inCard(page)
+    await press(page, '.shadow-card button', '回す')
+    check('390: 回す', [await inCard(page), await over(), await page.evaluate(() => [...document.querySelectorAll('.shadow-card .bar')].every((b) => b.scrollWidth <= b.clientWidth))], [card, [[], true, true], true])
+    if (shots) await page.screenshot({ path: `${shots}/shadow-m3.png` })
     check('390: console の誤り', page.errors, [])
     await page.context().close()
   }

@@ -119,7 +119,7 @@ const TYPES = [
     await type(page, 'f\\left(x,y,z,w\\right)=xw+yz')
     const sizes = await page.evaluate(() => {
       const s = document.querySelector('.multi-strip')
-      return { over: s.scrollWidth > s.clientWidth + 1, small: [...s.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().height < 43).length }
+      return { over: s.scrollWidth > s.clientWidth + 1, small: [...s.querySelectorAll('.buttons button')].filter((b) => b.getBoundingClientRect().height < 43).length }
     })
     check('390: はみ出さない・指の幅', sizes, { over: false, small: 0 })
     const at = await places(page)
