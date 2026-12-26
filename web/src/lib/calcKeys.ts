@@ -68,7 +68,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),
         key('±', '\\pm', 'プラスマイナス（両方の符号を描く）'),
         key('∞', '\\infty', '無限大（積分の端・区間の端）'),
-        key('…', '\\ldots', 'くり返しの省略（[1, 2, …, 10]・1 + 2 + ⋯ + n・√(2 + √(2 + ⋯))）'),
+        key('…', '\\ldots', 'くり返しの省略（[1, 2, …, 10]・1 + 2 + ⋯ + n・√(2 + √(2 + ⋯))・成分を並べた (1, 2, …, 16)）'),
         key('x°', '#@^{\\circ}', '度'),
         key('f∘g', '\\circ', '関数の合成'),
         // 関数・点・集合・関係を取る定義（文書 29）は、長押しの候補に
@@ -558,7 +558,7 @@ const pm = (rows: number, cols: number, env = 'pmatrix') =>
 export const MATRIX_ROWS: CalcKey[][] = [
   [
     key('(⋮⋮)', pm(2, 2), '2×2 の行列（大きさは、行列の中で出る帯・Enter・カンマで変える）'),
-    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列・その行列式のシューア補行列の等式と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', '\\det\\begin{pmatrix}A & B\\\\ C & D\\end{pmatrix}=\\det A\\det\\left(D-CA^{-1}B\\right)', 'E_{12}', 'A\\mathbf{1}'] },
+    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列・その行列式のシューア補行列の等式と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル、長さが n の値で決まる (1, …, 1)）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', '\\det\\begin{pmatrix}A & B\\\\ C & D\\end{pmatrix}=\\det A\\det\\left(D-CA^{-1}B\\right)', 'E_{12}', 'A\\mathbf{1}', '\\left(1,\\ldots,1\\right)'] },
     key('(⋮)₂', pm(2, 1), '2 成分の列ベクトル'),
     key('(⋮)₃', pm(3, 1), '3 成分の列ベクトル'),
     key('[⋮⋮]', pm(2, 2, 'bmatrix'), '2×2 の行列（角括弧）'),

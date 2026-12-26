@@ -474,11 +474,19 @@ pub(crate) fn by_index(name: &str) -> bool {
 fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     INDEXED.with(|v| v.borrow_mut().clear());
     let text = |l: &str| l.contains('⦃') && (l.contains("_(") && l.contains(")(") || l.starts_with("{bar_"));
+    // 点を受け取る関数 R_(a)(x)=x-⌊x-a(1,1)⌋ も。数の関数の列 f_(n)(x)=x^n は、今までの道が読む
+    let vector = |l: &str| l.contains("_(") && l.contains(")(") && l.contains('=') && !l.contains('⦃');
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
-    if !all().any(text) {
+    if !all().any(|l| text(l) || vector(l)) {
         return None;
     }
     let mut names: Vec<String> = all().filter(|l| text(l)).filter_map(|l| Scan::new(l)?.indexed_head()).collect();
+    names.extend(all().filter(|l| vector(l)).filter_map(|l| {
+        let s = Scan::new(l)?;
+        let (name, args, from) = s.indexed_function()?;
+        let body = Scan::new(&s.from(from))?;
+        args.iter().any(|x| kinds::beside(&body, x)).then_some(name)
+    }));
     names.retain(|n| crate::expand::definable(n) && !params.contains_key(n) && !all().any(|l| left_name(l).is_some_and(|m| m == *n)));
     if names.is_empty() {
         return None;
@@ -727,6 +735,7 @@ impl<'a> World<'a> {
                 tuples.insert(t.name.clone(), (t.params.clone(), parts));
             }
         }
+        let scaled: Vec<(String, Vec<String>, String)> = templates.values().filter(|t| !t.curried() && !t.states && !tuples.contains_key(&t.name)).map(|t| (t.name.clone(), t.params.clone(), t.body.from(0))).collect();
         let families: Vec<(String, Scan)> = templates.values().filter(|t| !t.states).filter_map(|t| Some((t.name.clone(), Scan::new(&t.body.from(0))?))).collect();
         templates.retain(|_, t| t.states || t.curried() || t.slots.iter().flatten().any(|b| *b));
         if templates.is_empty() && kept.is_empty() && !lines.iter().any(|l| points::maybe(l)) {
@@ -825,6 +834,12 @@ impl<'a> World<'a> {
             }
             if world.sets.len() + world.points.len() == before {
                 break;
+            }
+        }
+        // 値が点の式の関数 p(t) = A + tB・p(t) = t𝟏
+        for (name, params, body) in scaled {
+            if let Ok(Some(parts)) = world.point(&body, &params) {
+                world.tuples.insert(name, (params, parts));
             }
         }
         world.functions.retain(|f| !world.sets.contains(f));
@@ -972,6 +987,10 @@ impl<'a> World<'a> {
         let (count, first, curried) = (t.params.len(), t.first, t.curried());
         let Some(mut end) = scan.close(at + 1) else { return Ok(None) };
         let mut args = scan.arguments(at + 1, end);
+        // 点を 1 つ取る f に成分を並べた f(1,2,3) は、点 (1,2,3)
+        if first == 1 && count == 1 && args.len() > 1 && t.slots[0].iter().zip(KINDS).any(|(u, k)| *u && (k.label == kinds::POINT || k.label == kinds::SEQUENCE)) {
+            args = vec![format!("({})", args.join(","))];
+        }
         if args.len() != first {
             return Ok(None);
         }

@@ -7,6 +7,7 @@
 //! 値の 1 つ 1 つは「近似値」と「厳密値（この計画では常に無し）」の組（[`Shown`]）。将来の厳密値の計画は `exact` を埋めれば画面に出る。
 
 use crate::eval::{Params, Program};
+use crate::functions::Func;
 use crate::interval::{DecInterval, Interval};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
@@ -129,6 +130,18 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
 /// f64 の値の幅（区間演算の囲み）が、値のこの割合を超えたら、桁が足りない（画面に出す 10 桁）
 const SHORT: f64 = 1e-10;
 
+/// 定数の式の f64 の値（実数で有限のとき）
+fn real_of(e: &Expr, params: &Params) -> Option<f64> {
+    let mut out = [C::new(0.0, 0.0)];
+    Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
+    (out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
+}
+
+/// 値がちょうど整数の定数の式か（丸めの入らない大きさ）
+fn at_integer(e: &Expr, params: &Params) -> bool {
+    real_of(e, params).is_some_and(|v| v.fract() == 0.0 && v.abs() < 1e15)
+}
+
 /// 定数の式を f64 で計算したときの、値の幅（丸めの誤差が全部入る区間）。区間演算が使えない式は None。
 /// 数だけの式は組み立てのときに 1 つの数に畳まれて幅が 0 になるので、書いた数を変数に置き換え、その値の 1 点の箱で計算する
 /// （べきの指数は、整数のべきと分かるように数のまま）
@@ -150,6 +163,11 @@ fn spread(e: &Expr, params: &Params) -> Option<DecInterval> {
                 let a = open(a, params, found);
                 Expr::Bin(*o, Box::new(a), Box::new(open(b, params, found)))
             }
+            // 区間の計算の無い、整数の点での ₙCₖ・k!（スライダーの n も）: 値を数として持つ
+            Expr::Call(Func::NCr | Func::NPr | Func::Gamma, v) if v.iter().all(|a| at_integer(a, params)) => match real_of(e, params) {
+                Some(x) => put(x),
+                None => e.clone(),
+            },
             Expr::Call(f, v) => Expr::Call(*f, v.iter().map(|a| open(a, params, found)).collect()),
             _ => e.clone(),
         }
@@ -161,8 +179,48 @@ fn spread(e: &Expr, params: &Params) -> Option<DecInterval> {
     if !prog.supports_interval() {
         return None;
     }
-    let i = prog.eval_interval_dec(&found.iter().map(|&x| Interval::point(x)).collect::<Vec<_>>());
+    let i = prog.eval_interval_dec(&found.iter().map(|&x| literal(x)).collect::<Vec<_>>());
     (i.lo.is_finite() && i.hi.is_finite()).then_some(i)
+}
+
+/// f64 に丸まった数か（計算して畳んだ $\binom{70}{35}$・$0.9^{20}$ や $\frac13$）。書いた数 $10^{20}$・$0.9$ は桁が短いので、ちょうどとみなす
+pub(crate) fn rounded(v: f64) -> bool {
+    if !v.is_finite() || (v.fract() == 0.0 && v.abs() < 9_007_199_254_740_992.0) {
+        return false;
+    }
+    let text = format!("{v:e}");
+    text.split('e').next().is_some_and(|m| m.chars().filter(char::is_ascii_digit).count() >= 16)
+}
+
+/// 書いた数の区間（丸まった数は、隣の数まで）
+fn literal(x: f64) -> Interval {
+    if rounded(x) { Interval::new(x.next_down(), x.next_up()) } else { Interval::point(x) }
+}
+
+/// 定数の式の行で、f64 では桁が足りないときの値（`source` を書いたとおりに分数で計算する。f64 に直すのは最後の 1 回）。
+/// 桁が足りている・分数で計算できないなら None
+pub(crate) fn mended(e: &Expr, source: &str, params: &Params) -> Option<Expr> {
+    use crate::exact::fractions::{self, Value};
+    if !short_of_digits(e, params) {
+        return None;
+    }
+    let num = |q: &crate::exact::num::Rat| {
+        let v = q.to_f64().value();
+        v.is_finite().then_some(Expr::Num(v))
+    };
+    match (fractions::value(source, params)?, e) {
+        (Value::Number(q), _) => num(&q),
+        (Value::Matrix(_, 1, m), Expr::Tuple(items)) if m.len() == items.len() => m.iter().map(num).collect::<Option<_>>().map(Expr::Tuple),
+        _ => None,
+    }
+}
+
+/// f64 で計算すると、画面に出す桁より丸めの幅のほうが広い定数の式か（組は 1 つでもあれば）
+pub(crate) fn short_of_digits(e: &Expr, params: &Params) -> bool {
+    if let Expr::Tuple(items) = e {
+        return items.iter().any(|a| short_of_digits(a, params));
+    }
+    has_sum(e) && spread(e, params).is_some_and(|i| i.hi - i.lo > SHORT * i.lo.abs().max(i.hi.abs()))
 }
 
 /// 足し引きのある式か（桁落ちは足し引きだけで起きる）

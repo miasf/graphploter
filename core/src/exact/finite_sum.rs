@@ -1190,6 +1190,12 @@ fn coordinate(s: &str) -> bool {
 /// 行がまるごと、端が文字の $\sum$（`@sum(k, 1, n) k^2`）か $\prod$（`@prod(k, 1, n) k`。文書 19 の EL12）なら、閉じた形の答え。そうでなければ None（ほかの道に任せる）。
 /// 端の文字はスライダーでも、定義の無い名前でもよい（スライダーの今の値は使わず、文字のまま答える）。
 /// 項の中のほかのスライダーは今の値。項に座標があれば None
+/// 名前の値の成分 $v_i$ を、和の番号 `var` で引くか
+fn picks(e: &Expr, var: &str, defs: &crate::expand::Defs) -> bool {
+    let here = matches!(e, Expr::Index { name, index } if index.uses_var(var) && matches!(defs.get(name), Some(crate::expand::Def::Value(_))));
+    here || crate::ellipsis::children(e).into_iter().any(|x| picks(x, var, defs))
+}
+
 pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     let defs = crate::expand::current_defs();
     let names = defs.names();
@@ -1208,6 +1214,10 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     let mut used = Vec::new();
     body.collect_vars(&mut used);
     if used.iter().any(|v| v != var && !syms.contains(v) && coordinate(v)) {
+        return None;
+    }
+    // ベクトルの成分 $\sum_{i=1}^nv_i$ は、番号の式にならない。端のスライダーの値で、1 項ずつ足す道へ
+    if picks(body, var, &defs) {
         return None;
     }
     let (r, work_used) = super::with_work_limit(work, || -> Result<(Result<Closed, String>, bool), Stop> {

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use super::body::{fresh, put, written, Put, Scan};
 use super::{kinds, Template, World, MARK};
+use crate::functions::Func;
 use crate::parser::Tok;
 
 /// 点を元に書く集合があるかもしれない行か（一般の定義が 1 つも無いときの、早い見分け）
@@ -16,14 +17,14 @@ pub(super) fn maybe(line: &str) -> bool {
 }
 
 impl Scan {
-    /// 全体が 2 つか 3 つの組 `(a,b)` なら、その成分の文
+    /// 全体が組 `(a,b)`・`(a,b,c,d)` なら、その成分の文
     pub(super) fn tuple(&self) -> Option<Vec<String>> {
         let last = self.len_tokens().checked_sub(1)?;
         if self.tok(0) != Some(&Tok::LParen) || self.close(0) != Some(last) || self.tok(last) != Some(&Tok::RParen) {
             return None;
         }
         let parts = self.arguments(0, last);
-        (2..=3).contains(&parts.len()).then_some(parts)
+        (parts.len() > 1).then_some(parts)
     }
 }
 
@@ -32,6 +33,11 @@ impl World<'_> {
     pub(super) fn point(&mut self, text: &str, locals: &[String]) -> Result<Option<Vec<String>>, String> {
         let Some(s) = Scan::new(text) else { return Ok(None) };
         let Some(last) = s.len_tokens().checked_sub(1) else { return Ok(None) };
+        // 大きさを書かないベクトル e_1・𝟏 は、同じ式のほかの点の大きさか、n の値で
+        let opened = self.sized(&s, locals);
+        if let Some(t) = opened {
+            return self.point(&t, locals);
+        }
         if let Some(parts) = s.tuple() {
             for p in &parts {
                 if self.point(p, locals)?.is_some() {
@@ -43,12 +49,16 @@ impl World<'_> {
         // 縦に並べたベクトル ⟦3;4⟧
         if s.tok(0) == Some(&Tok::LMat) && s.close(0) == Some(last) {
             let cuts: Vec<usize> = (1..last).filter(|&k| s.tok(k) == Some(&Tok::Semi) && s.around(k).len() == 1).collect();
-            if !(1..=2).contains(&cuts.len()) || (1..last).any(|k| s.tok(k) == Some(&Tok::Comma) && s.around(k).len() == 1) {
+            if cuts.is_empty() || (1..last).any(|k| s.tok(k) == Some(&Tok::Comma) && s.around(k).len() == 1) {
                 return Ok(None);
             }
             let ends: Vec<usize> = cuts.iter().copied().chain([last]).collect();
             let mut from = s.end(0);
             return Ok(Some(ends.into_iter().map(|k| { let t = s.chars(from, s.start(k)).trim().to_string(); from = s.end(k); t }).collect()));
+        }
+        // 縦に書いた組 (1,2,3,4)^(T): 成分は同じ
+        if last > 3 && s.tok(last - 3) == Some(&Tok::Caret) && s.tok(last - 2) == Some(&Tok::LParen) && matches!(s.tok(last - 1), Some(Tok::Var(t)) if t == "T") && s.close(last - 2) == Some(last) {
+            return self.point(&s.until(last - 3), locals);
         }
         if s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma | Tok::Cross | Tok::Caret | Tok::Sym(_) | Tok::LBracket | Tok::LMat | Tok::Sub)) && !self.atom(&s, 0, last) {
             return Ok(None);
@@ -89,9 +99,26 @@ impl World<'_> {
         let mut found: Option<(usize, usize, Vec<String>)> = None;
         let mut k = 0;
         while k <= last {
+            // 成分ごとの床・天井・四捨五入 ⌊p⌋
+            if let (Some(Tok::Func(f @ (Func::Floor | Func::Ceil | Func::Round))), Some(Tok::LParen), Some(end)) = (s.tok(k), s.tok(k + 1), s.close(k + 1)) {
+                if let Some(parts) = self.point(&s.chars(s.end(k + 1), s.start(end)), locals)? {
+                    if found.is_some() {
+                        return Ok(None);
+                    }
+                    let name = match f {
+                        Func::Floor => "floor",
+                        Func::Ceil => "ceil",
+                        _ => "round",
+                    };
+                    found = Some((k, end, parts.iter().map(|p| format!("{name}({p})")).collect()));
+                }
+                k = end + 1;
+                continue;
+            }
             let end = if matches!(s.tok(k), Some(Tok::LParen)) {
                 s.close(k)
-            } else if matches!(s.tok(k), Some(Tok::Var(_))) && matches!(s.tok(k + 1), Some(Tok::LParen)) {
+            // `t(0,1)` は、t が関数でなければ数の倍
+            } else if matches!(s.tok(k), Some(Tok::Var(f)) if !locals.contains(f) && !self.params.contains_key(f)) && matches!(s.tok(k + 1), Some(Tok::LParen)) {
                 s.close(k + 1)
             } else {
                 Some(k)
@@ -113,6 +140,43 @@ impl World<'_> {
         Ok(Some(if before.is_empty() && after.is_empty() { parts } else { parts.iter().map(|p| format!("{before}{times}({p}){after}")).collect() }))
     }
 
+    /// 標準の基底 $e_1$ と、成分が全部 1 の $\mathbf 1_4$（`{one4}`）を、成分を書いた組に。大きさは、$\mathbf 1_4$ の 4・同じ式の点の成分の数・
+    /// 文字 n の値の順に決める。どれも無いか、番号が大きさを超えれば None（今までの道へ）
+    pub(super) fn sized(&self, s: &Scan, locals: &[String]) -> Option<String> {
+        let free = |v: &String| !locals.contains(v) && !self.params.contains_key(v) && !self.defined.contains(v);
+        let word = |k: usize| match s.tok(k) {
+            Some(Tok::Var(v)) if free(v) && s.tok(k + 1) != Some(&Tok::LParen) => {
+                // 字句では e_1 は `e1`
+                let unit = v.strip_prefix('e').and_then(|j| j.parse::<usize>().ok()).filter(|j| *j > 0);
+                unit.map(Ok).or_else(|| v.strip_prefix("one")?.parse::<usize>().ok().filter(|n| *n > 0).map(Err))
+            }
+            _ => None,
+        };
+        let words: Vec<(usize, Result<usize, usize>)> = (0..s.len_tokens()).filter_map(|k| word(k).map(|w| (k, w))).collect();
+        if words.is_empty() {
+            return None;
+        }
+        let beside = (0..s.len_tokens()).find_map(|k| match s.tok(k) {
+            Some(Tok::LParen) if k == 0 || !matches!(s.tok(k - 1), Some(Tok::Var(f)) if self.functions.contains(f) || self.templates.contains_key(f)) && !matches!(s.tok(k - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Caret)) => {
+                Some(s.arguments(k, s.close(k)?).len()).filter(|n| *n > 1)
+            }
+            Some(Tok::Var(v)) => self.points.get(v).copied(),
+            _ => None,
+        });
+        let own = words.iter().find_map(|w| w.1.err());
+        let value = || self.params.get("n").filter(|c| c.im == 0.0 && c.re.fract() == 0.0 && (1.0..=4096.0).contains(&c.re)).map(|c| c.re as usize);
+        let n = own.or(beside).or_else(value).filter(|n| *n > 1 && words.iter().all(|w| w.1.is_err() || w.1.is_ok_and(|j| j <= *n)))?;
+        let (mut out, mut from) = (String::new(), 0);
+        for (k, w) in words {
+            out.push_str(&s.chars(from, s.start(k)));
+            let parts: Vec<&str> = (1..=n).map(|j| if w.is_err() || w == Ok(j) { "1" } else { "0" }).collect();
+            out.push_str(&format!("({})", parts.join(",")));
+            from = s.end(k);
+        }
+        out.push_str(&s.chars(from, s.len()));
+        Some(out)
+    }
+
     /// 全体が、添字の付いた点の名前か値が点の呼び出し 1 つか
     fn atom(&self, s: &Scan, a: usize, b: usize) -> bool {
         matches!(s.tok(a), Some(Tok::Var(v)) if self.points.contains_key(v) && a == b || self.tuples.contains_key(v) && s.tok(a + 1) == Some(&Tok::LParen) && s.close(a + 1) == Some(b))
@@ -123,11 +187,7 @@ impl World<'_> {
         match s.tok(a) {
             Some(Tok::LParen) => {
                 let inner = s.chars(s.end(a), s.start(b));
-                // 点は 3 成分まで（max(1,2,3,4) の括弧を、同じ文のまま読み直し続けない）
                 let count = s.arguments(a, b).len();
-                if count > 3 {
-                    return Ok(None);
-                }
                 if count > 1 { self.point(&format!("({inner})"), locals) } else { self.point(&inner, locals) }
             }
             Some(Tok::Var(v)) if a == b && !locals.contains(v) => Ok(self.points.get(v).map(|n| (1..=*n).map(|j| format!("{{{v}}}_({j})")).collect())),
@@ -142,7 +202,7 @@ impl World<'_> {
                 for (j, p) in parts.iter().enumerate() {
                     let mut used = vec![v.clone()];
                     let right = self.text(p, &params, &mut used)?;
-                    let key = format!("{}{MARK}{}{MARK}", v.trim_end_matches(MARK), ["a", "b", "c"][j]);
+                    let key = format!("{}{MARK}{}{MARK}", v.trim_end_matches(MARK), j + 1);
                     let name = self.hide(key.clone(), &list.join(","), &right, true);
                     self.made.get_mut(&key).expect("今入れた").origins = used;
                     out.push(format!("{name}({})", args.join(",")));

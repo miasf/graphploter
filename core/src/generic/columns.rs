@@ -26,6 +26,7 @@ fn cut(line: &str, numbers: bool) -> Option<String> {
     }
     // ほかの定義の値を掛ける式（uv^T・A(1,2)^T）は、行の意味が変わりうるので触らない
     let mut cuts = Vec::new();
+    let mut first = None;
     let mut k = 2;
     while k < s.len_tokens() {
         let close = if s.tok(k) == Some(&Tok::LParen) { s.close(k) } else { None };
@@ -40,6 +41,7 @@ fn cut(line: &str, numbers: bool) -> Option<String> {
             if !last || !scaled {
                 return None;
             }
+            first.get_or_insert(k);
             cuts.push((s.end(close), s.end(close + 4)));
             k = close + 5;
         } else {
@@ -47,7 +49,7 @@ fn cut(line: &str, numbers: bool) -> Option<String> {
         }
     }
     let imaginary = (2..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(Constant::I)));
-    let whole = matches!(cuts.as_slice(), [(_, end)] if s.tok(2) == Some(&Tok::LParen) && line.trim_end().chars().count() == *end);
+    let whole = matches!(cuts.as_slice(), [(_, end)] if first == Some(2) && line.trim_end().chars().count() == *end);
     if cuts.is_empty() || whole && !imaginary && !numbers {
         return None;
     }

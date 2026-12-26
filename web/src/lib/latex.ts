@@ -9167,7 +9167,9 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const point = setPoint(part)
   if (point === null) {
     // 区間の直積 [a, b] × [c, d]
-    n = splitTop(part, (t) => t === '\\times').length
+    // 同じ区間のくり返し [0,1]^4 は 4 個
+    const times = (f: Token[]) => Number(/(?:\]|\\rbrack|\\mathbb\{?R\}?)\^\{?(\d+)\}?$/.exec(f.join('').replace(/\s+/g, ''))?.[1] ?? 1)
+    n = splitTop(part, (t) => t === '\\times').reduce((s, f) => s + times(f), 0)
     k = n
     how = 'box'
   } else {
@@ -9194,7 +9196,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const shape = shapeOf(k, n)
   const region =
     (how === 'box'
-      ? `区間の直積（${shape}）`
+      ? k === 1 ? shape : `区間の直積（${shape}）`
       : how === 'set'
         ? `集合 {(${params.join(', ')}) | 不等式} で書いた${shape}`
         : how === 'equation'
