@@ -147,13 +147,15 @@
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
   import ComplexCard from './lib/ComplexCard.svelte'
+  import MultiCard from './lib/MultiCard.svelte'
+  import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
   import ShadowCard from './lib/ShadowCard.svelte'
   import { relationOf } from './lib/shadowSection'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
   } from './lib/complexRow'
-  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow, type MultiChoice, type MultiSource } from './lib/multiRow'
+  import { levelsFrom, multiPlot, multiSourceOf, newMultiRow, paintFrom, paintPoints, samplePoints, savedMultiRow, type MultiChoice, type MultiSource, type MultiView } from './lib/multiRow'
   import type { IntegralSection, IntegralValueKind } from './lib/latex'
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
@@ -919,6 +921,7 @@
    */
   function handlePick(r: PickResult | null) {
     if (r?.scene) return pickScene(r)
+    if (r && pickMulti(r)) return
     if (!pickOn()) {
       // 分野ごとの見方の札（下の pickScene）だけが出ている
       if (viewer?.pickShown) clearPick()
@@ -7699,7 +7702,7 @@
     // 多変数関数の定義の行の［曲面］（multiRow.ts）
     const multi = item.multiRow ? multiSourceOf(item.latex) : null
     if (multi?.args.length === 1) return { t: multi.args[0] }
-    if (multi && item.multiRow?.view === 'surface') return { u: multi.args[0], v: multi.args[1] }
+    if (multi && item.multiRow?.view === 'surface' && !item.multiRow.norm) return { u: multi.args[0], v: multi.args[1] }
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -11629,11 +11632,14 @@
     const box = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]] as const
     const points = samplePoints(box)
     const levels: { c: number; lo: number; hi: number }[] = []
-    for (let part = 0; part < s.outs; part++) {
-      const pick = s.outs === 1 ? '' : `\\cdot\\left(${Array.from({ length: s.outs }, (_, k) => (k === part ? 1 : 0)).join(',')}\\right)`
+    // 組を値にする関数では、最後に大きさ |F|
+    for (let part = 0; part < s.outs + (s.outs > 1 ? 1 : 0); part++) {
+      const size = s.outs > 1 && part === s.outs
+      const pick = s.outs === 1 || size ? '' : `\\cdot\\left(${Array.from({ length: s.outs }, (_, k) => (k === part ? 1 : 0)).join(',')}\\right)`
       const values: number[] = []
       for (const p of points) {
-        const got = evalValue(`${s.latexName}\\left(${[...p, ...at].join(',')}\\right)${pick}`, params, () => { multiReady++; schedule(item, 0) }, defs)
+        const value = `${s.latexName}\\left(${[...p, ...at].join(',')}\\right)${pick}`
+        const got = evalValue(size ? `\\left|${value}\\right|` : value, params, () => { multiReady++; schedule(item, 0) }, defs)
         // 計算エンジンの準備待ち
         if (got === null) return []
         if ('value' in got) values.push(got.value)
@@ -11646,9 +11652,10 @@
   const multiPaintCache = new Map<number, { key: string; range: [number, number] | undefined }>()
   /** 4 変数以上の関数の値の色の範囲（霧・3 断面）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
   function multiPaint(item: PlotItem, s: MultiSource): [number, number] | undefined {
-    if (s.args.length < 4 || s.outs > 1 || (item.multiRow?.view !== 'fog' && item.multiRow?.view !== 'slices')) return undefined
+    const size = s.outs > 1 && !!item.multiRow?.norm
+    if (s.args.length < 4 || (s.outs > 1 && !size) || (item.multiRow?.view !== 'fog' && item.multiRow?.view !== 'slices')) return undefined
     const old = multiPaintCache.get(item.id)
-    if (old?.key === s.def) return old.range
+    if (old?.key === s.def + size) return old.range
     const [params, defs] = [currentParams(), `${currentDefinitions(item, false)}\n${s.def}`]
     const points = paintPoints([[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]])
     const values: number[] = []
@@ -11656,13 +11663,14 @@
     for (const cut of [0, 0.5, 1]) {
       const at = s.args.slice(3).map((_, k) => domain.zmin + (domain.zmax - domain.zmin) * (k % 2 ? 1 - cut : cut))
       for (const p of points) {
-        const got = evalValue(`${s.latexName}\\left(${[...p, ...at].join(',')}\\right)`, params, () => schedule(item, 0), defs)
+        const value = `${s.latexName}\\left(${[...p, ...at].join(',')}\\right)`
+        const got = evalValue(size ? `\\left|${value}\\right|` : value, params, () => schedule(item, 0), defs)
         if (got === null) return undefined
         if ('value' in got) values.push(got.value)
       }
     }
     const range = paintFrom(values) ?? undefined
-    multiPaintCache.set(item.id, { key: s.def, range })
+    multiPaintCache.set(item.id, { key: s.def + size, range })
     return range
   }
   function setMulti(item: PlotItem, choice: MultiChoice | null) {
@@ -11670,6 +11678,7 @@
     if (!s) return
     const row = (item.multiRow ??= newMultiRow(s))
     row.view = choice?.view ?? 'off'
+    row.norm = undefined
     if (choice) row.part = choice.part
     const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
     item.view = row.view === 'slices' ? { ...rest, [TRIPLE_ON]: true } : rest
@@ -11691,7 +11700,121 @@
       onChoose: (choice: MultiChoice | null) => setMulti(item, choice),
       onLevel: (part: number, v: number) => change('c', part, v),
       onAt: (k: number, v: number) => change('at', k, v),
+      open: multiCardId === item.id,
+      onOpen: () => {
+        if (multiCardId === item.id) return closeMultiCard()
+        multiCardId = item.id
+        shadowId = null
+        markMulti(item, s)
+      },
     }
+  }
+
+  /** 点の値の札（MultiCard）を開いている行 */
+  let multiCardId = $state<number | null>(null)
+  const multiCard = $derived.by(() => {
+    const item = multiCardId === null ? undefined : items.find((it) => it.id === multiCardId)
+    const source = item && item.visible && !item.param && !item.boolean ? multiSourceOf(item.latex) : null
+    return item?.multiRow && source ? { item, source, row: item.multiRow } : null
+  })
+  function closeMultiCard() {
+    multiCardId = null
+    clearPick()
+  }
+  const multiDefs = (item: PlotItem, s: MultiSource) => `${currentDefinitions(item, false)}\n${s.def}`
+  /** 式の値を順に（値の無い所は NaN）。計算の準備待ちなら null */
+  function multiValues(item: PlotItem, s: MultiSource, asks: readonly string[], onReady = () => {}): number[] | null {
+    void multiReady
+    const [params, defs] = [currentParams(), multiDefs(item, s)]
+    const out: number[] = []
+    for (const ask of asks) {
+      const got = evalValue(ask, params, () => { multiReady++; onReady() }, defs)
+      if (got === null) return null
+      out.push('value' in got ? got.value : NaN)
+    }
+    return out
+  }
+  /** 曲線の t の範囲（ほかの型では使わない） */
+  function multiRange(item: PlotItem, s: MultiSource): [number, number] {
+    const r = s.args.length === 1 ? item.ranges.t : undefined
+    const b = r && evalBounds(r, currentParams(), () => multiReady++, currentDefinitions(item))
+    return b && 'min' in b ? [b.min, b.max] : [0, 2 * Math.PI]
+  }
+  /** 押した点（まだなら初めの点） */
+  function multiPoint(item: PlotItem, s: MultiSource): number[] {
+    const [p, n] = [item.multiRow?.probe, Math.min(3, s.args.length)]
+    if (p?.length === n) return [...p]
+    return firstPoint(s, [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]], multiRange(item, s))
+  }
+  const multiArgs = (item: PlotItem, s: MultiSource) => [...multiPoint(item, s), ...s.args.slice(3).map((_, k) => item.multiRow?.at[k] ?? 1)]
+  /** 押した点の印と、全部の成分の値の札を、図に出す。軸を入れ替えた・回した画面では、場所が違うので出さない */
+  function markMulti(item: PlotItem, s: MultiSource) {
+    const drawn = multiPlot(s, item.multiRow, () => 1) !== null || (s.args.length <= 3 && s.outs === 3)
+    const shown = !flat && item.visible && drawn && space.axes.every((a, k) => a === k) && rotationOf(item).rotation.every((a: number) => a === 0)
+    const args = shown ? multiArgs(item, s) : []
+    const got = shown ? multiValues(item, s, valueAsk(s, args), () => markMulti(item, s)) : null
+    if (!shown || !got) return
+    const at = s.args.length >= 3 || (s.args.length === 2 && item.multiRow?.view === 'off') ? [...args, 0] : item.multiRow?.norm ? [...args, Math.hypot(...got)] : got
+    const p: [number, number, number] = [at[0], at[1], at[2]]
+    if (!p.every(Number.isFinite)) return
+    // 札（MultiCard）を開いている間は、値は札に出ているので印だけ
+    viewer?.showPick(p, multiCardId === item.id ? '' : pointText(s, args, got), item.color, item.id, null)
+    pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)), redo: () => markMulti(item, s) }
+  }
+  function setMultiPoint(item: PlotItem, s: MultiSource, p: number[]) {
+    const row = (item.multiRow ??= newMultiRow(s))
+    row.probe = p
+    markMulti(item, s)
+  }
+  /** 多変数関数の定義の図を押した: 押した点での全部の成分の値を出す（「押したら値を出す」を切っていても） */
+  function pickMulti(r: PickResult): boolean {
+    const item = items.find((it) => it.id === r.id)
+    const s = item && !flat ? multiShown(item) : null
+    if (!item || !s || !viewer) return false
+    if (!space.axes.every((a, k) => a === k) || rotationOf(item).rotation.some((a: number) => a !== 0)) return false
+    const seq = ++pickSeq
+    const tidy = (v: number) => Number(v.toPrecision(8))
+    const run = () => {
+      if (seq !== pickSeq || !viewer) return
+      // 図の三角形・折れ線の上の点を、式の上の点に戻す
+      const view = pickView(item, run)
+      if (view === 'wait') return
+      const got = view && pickOnto(view, [...r.point], 3 * viewer.pixelSizeAt(r.point), run)
+      if (view && got === null) return
+      const on = got && got !== 'none' ? got : null
+      if (s.args.length >= 3 || item.multiRow?.norm) return setMultiPoint(item, s, (on?.point ?? r.point).slice(0, Math.min(3, s.args.length)).map(tidy))
+      const vars = (s.args.length === 1 ? ['t'] : ['u', 'v']).map((n) => on?.vars.find(([m]) => m === n)?.[1])
+      if (vars.every((v) => v !== undefined)) setMultiPoint(item, s, vars.map((v) => tidy(v!)))
+    }
+    run()
+    return true
+  }
+  function setMultiNorm(item: PlotItem, s: MultiSource, view: MultiView | null) {
+    const first = newMultiRow(s)
+    const row = (item.multiRow ??= first)
+    row.norm = view ? true : undefined
+    row.view = view ?? first.view
+    row.part = first.part
+    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
+    item.view = rest
+    schedule(item, 0)
+    markMulti(item, s)
+  }
+  /** 式の計算の答え（ヤコビ行列の成分の式。exactClient.ts）。行の厳密値と別の番号で頼む */
+  let multiJob = 0
+  function multiSymbolic(item: PlotItem, s: MultiSource, asks: readonly string[]): Promise<(string | null)[]> {
+    const params = currentParams()
+    const names = Object.keys(params)
+    const job = { defs: multiDefs(item, s), names, values: names.flatMap((n) => [params[n].re, params[n].im]), written: writtenSliders() }
+    return Promise.all(asks.map(async (source) => {
+      // 混んでいる計算機では、計算エンジンを読み込むだけで打ち切りの時間を過ぎることがある。もう 2 度まで頼む（空白は、覚えてある答えを使わないため）
+      for (let k = 0; k < 3; k++) {
+        const got = await requestExact(-1_000_000 - multiJob++, { source: source + ' '.repeat(k), ...job })
+        if (got?.kind === 'found') return got.latex
+        if (got?.kind !== 'notFound' || got.reason !== '時間切れ') return null
+      }
+      return null
+    }))
   }
 
   // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
@@ -12937,7 +13060,7 @@
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
             shadowOpen={shadowId === item.id}
-            onShadow={() => (shadowId = shadowId === item.id ? null : item.id)}
+            onShadow={() => { if (multiCardId !== null) closeMultiCard(); shadowId = shadowId === item.id ? null : item.id }}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
             complexHint={!item.complexZ && declaresComplex(items.map((it) => it.latex), complexSourceOf(item.latex)?.variable ?? '')}
@@ -13238,6 +13361,31 @@
           onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
           onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
           onClose={() => (shadowId = null)}
+        />
+      {/key}
+    {:else if multiCard && !viewerError}
+      {@const { item: mItem, source: mSource, row: mRow } = multiCard}
+      {#key mItem.id}
+        <MultiCard
+          index={items.indexOf(mItem) + 1}
+          source={mSource}
+          row={mRow}
+          point={multiPoint(mItem, mSource)}
+          range={multiRange(mItem, mSource)}
+          defs={multiDefs(mItem, mSource)}
+          width={viewerW}
+          height={viewerH}
+          values={(asks) => multiValues(mItem, mSource, asks)}
+          chart={(ask, ts) => {
+            void multiReady
+            const got = planeValues({ source: ask, defs: multiDefs(mItem, mSource), params: currentParams() }, ts.map((t) => [t, 0]), () => multiReady++)
+            return got && 'ok' in got ? got.ok.map((v) => v && v[0]) : null
+          }}
+          symbolic={(asks) => multiSymbolic(mItem, mSource, asks)}
+          onPoint={(p) => setMultiPoint(mItem, mSource, p)}
+          onAt={(k, v) => { multiViewOf(mItem)?.onAt(k, v); markMulti(mItem, mSource) }}
+          onNorm={(view) => setMultiNorm(mItem, mSource, view)}
+          onClose={closeMultiCard}
         />
       {/key}
     {:else if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}

@@ -1887,7 +1887,8 @@ export class Viewer {
     const l = (this.pickLabel ??= this.makeLabel(false))
     l.textContent = text
     l.style.borderLeft = `4px solid ${color}`
-    l.hidden = false
+    // 文が無ければ印だけ（値は別の札に出ている）
+    l.hidden = text === ''
     this.placePickLabel()
   }
 

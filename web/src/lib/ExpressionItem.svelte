@@ -193,6 +193,8 @@
       onChoose: (choice: MultiChoice | null) => void
       onLevel: (part: number, v: number) => void
       onAt: (k: number, v: number) => void
+      open: boolean
+      onOpen: () => void
     }
     /** 影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
     shadowOpen?: boolean
@@ -1955,7 +1957,7 @@
     {/if}
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}
-      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt}>
+      <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt} open={multiView.open} onOpen={multiView.onOpen}>
         {#if hiddenColor}{@render colorBar(hiddenColor.lo, hiddenColor.hi, 'viridis')}{:else if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
       </MultiStrip>
     {/if}

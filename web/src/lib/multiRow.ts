@@ -19,6 +19,10 @@ export interface MultiRow {
   at: number[]
   /** level で見る成分の番号 */
   part: number
+  /** 組を値にする関数の、成分でなく大きさ |F| の図（等値面・霧。2 変数なら高さ）。値 c は、成分の後ろ（番号 outs）に覚える */
+  norm?: true
+  /** 押した点（空間の点・曲面の (x, y)・曲線の t。4 つ目からの引数は at） */
+  probe?: number[]
 }
 
 export interface MultiSource {
@@ -134,9 +138,14 @@ export function multiPlot(s: MultiSource, r: MultiRow | undefined, level: (part:
     const hidden = Math.min(Math.max(r.part, 3), s.outs - 1)
     const body = s.def.slice(s.def.indexOf('=') + 1).trim()
     const parts = topParts(body.slice(1, -1))!
-    // 行に書ける曲線の文字は t なので、仮引数を t に直す
-    const own = new RegExp(`(?<![A-Za-z0-9_])${s.args[0]}(?![A-Za-z0-9_])`, 'g')
-    return `(${[0, 1, 2, hidden].map((p) => parts[p].trim().replace(own, 't')).join(',')})`
+    // 行に書ける曲線の文字は t なので、仮引数に t を入れる（右辺は掛け算の記号を省いた文 2s なので、文字列で書き換えない）
+    const part = (p: number) => (s.args[0] === 't' ? parts[p].trim() : `@at(${parts[p].trim()},${s.args[0]},t)`)
+    return `(${[0, 1, 2, hidden].map(part).join(',')})`
+  }
+  if (r?.norm && s.outs > 1) {
+    if (s.args.length === 2) return `z=abs(${s.name}(x,y))`
+    const size = `abs(${s.name}(${['x', 'y', 'z', ...s.args.slice(3).map((_, k) => text(r.at[k] ?? 1))].join(',')}))`
+    return r.view === 'fog' ? size : `${size}=${r.c[s.outs] ?? level(s.outs)}`
   }
   if (!r || r.view === 'off' || !multiChoices(s).some((c) => c.view === r.view)) return null
   if (r.view === 'surface') return `${s.name}(u,v)`
@@ -194,6 +203,8 @@ export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: stri
   }
   if (!r || r.view === 'off') return s.outs > 1 && s.args.length <= 3 ? '今は矢印（ベクトル場）' : '見方を選ぶと図が出ます'
   const cut = s.args.length > 3 ? `（${s.args.slice(3).join(', ')} を決めた断面）` : ''
+  const f = s.latexName.replace(/[\\{}]/g, '')
+  if (r.norm && s.outs > 1) return (s.args.length === 2 ? `高さ = |${f}|` : r.view === 'fog' ? `領域の各点の |${f}|` : `|${f}| = c の点の全部（逆像）`) + cut
   const what = {
     level: s.outs > 1 ? `成分 ${r.part + 1} = c の点の全部` : 'f = c の点の全部（逆像）',
     fog: '領域の各点の値',
@@ -203,7 +214,7 @@ export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: stri
     curve: '2 つの成分を決めた点の全部（逆像）',
     path: '',
   }[r.view]
-  return what.replace(/^f /, `${s.latexName.replace(/[\\{}]/g, '')} `) + cut
+  return what.replace(/^f /, `${f} `) + cut
 }
 
 /** 保存したもの・共有リンクから来たものを確かめる */
@@ -213,11 +224,13 @@ export function savedMultiRow(v: unknown): MultiRow | undefined {
   const views: MultiView[] = ['off', 'level', 'fog', 'slices', 'field', 'surface', 'curve', 'path']
   if (!views.includes(o.view as MultiView)) return undefined
   const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e30
-  const list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 9) : [])
+  const list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 10) : [])
   return {
     view: o.view as MultiView,
     c: list(o.c).map((x) => (ok(x) ? x : null)),
     at: list(o.at).map((x) => (ok(x) ? x : 0)),
     part: Number.isInteger(o.part) && (o.part as number) >= 0 && (o.part as number) < 9 ? (o.part as number) : 0,
+    ...(o.norm === true ? { norm: true as const } : {}),
+    ...(Array.isArray(o.probe) && o.probe.length > 0 && o.probe.length < 4 && o.probe.every(ok) ? { probe: o.probe as number[] } : {}),
   }
 }
