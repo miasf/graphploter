@@ -61,7 +61,7 @@ fn verified(row: &Row, m: &Member) -> Result<(), String> {
         Some(s) => crate::relation::Relation { left: crate::relation::Side { set: Some(s.clone()), ..r.left.clone() }, right: crate::relation::Side { set: Some(s), ..r.right.clone() }, ..r },
         None => r,
     };
-    match super::classes::equivalence(&r, row) {
+    match super::classes::equivalence(&r, row.params) {
         Some(true) => Ok(()),
         Some(false) => Err(format!("{} は同値関係でないので、類に分けた商 {}/{} が決まりません", crate::relation::sign_text(m.rel), super::pretty(m.set), crate::relation::sign_text(m.rel))),
         None => Err(format!("{0} が {1} の上の同値関係だと確かめられないので、[ ] が {1}/{0} の元かを決められません", crate::relation::sign_text(m.rel), super::pretty(m.set))),
