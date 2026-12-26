@@ -10,6 +10,7 @@
 use crate::line_set::Span;
 use crate::parser::{Expr, Formula, Rel, SetE};
 
+pub(crate) mod corners;
 pub(crate) mod endless;
 pub(crate) mod inclusion;
 pub(crate) mod lattice;

@@ -67,6 +67,11 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     let out = apart(|| statement(source, params, stated));
     let kind = crate::expand::kind_label();
     if out.is_none() || kind.as_ref().is_some_and(|k| k.contains("決められません")) {
+        // とびとびの成分の集合が空か（点を並べずに数えて決める）
+        if let Some(v) = crate::views::product_sets::emptiness(source, params) {
+            crate::expand::set_kind(if v { "成り立つ（真）" } else { "成り立たない（偽）" }.into());
+            return Some(Ok(Plot::Multi(Vec::new())));
+        }
         // 行列の演算の入った文は、行列としても調べる
         if let Some(p) = apart(|| matrices::row(source, params, false)) {
             return Some(p);

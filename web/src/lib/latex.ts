@@ -9229,11 +9229,13 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const point = setPoint(part)
   if (point === null) {
     // 区間の直積 [a, b] × [c, d]
-    const boxes = splitTop(part, (t) => t === '\\times').length
+    const factors = splitTop(part, (t) => t === '\\times').map((f) => plainText(f))
+    const boxes = factors.length
+    const same = factors.every((f) => f === factors[0])
     // 1 つの文字の dx で積む [0,1]^n（letterBox）は、x_1, …, x_n の重積分
     if (parts.length === 1 && !span.vector && span.vars.length === 1 && /^[a-z](?:_1)?$/.test(span.vars[0]) && (boxes > 1 || topLevel(part).some((top, j) => top && part[j] === '^'))) {
       const x = span.vars[0][0]
-      return { kind: '箱の上の重積分', region: `箱 ${plainText(splitTop(part, (t) => t === '\\times')[0])}${boxes > 1 ? `^${boxes}` : ''}（${x} = (${x}_1, ${x}_2, …) の成分が、どれも同じ区間を動く）`, formula: '1 変数ずつの積・和に分かれる式は、分けて積む（分かれなければ重積分）', undrawn: UNDRAWN_BOX }
+      return { kind: '箱の上の重積分', region: same ? `箱 ${factors[0]}${boxes > 1 ? `^${boxes}` : ''}（${x} = (${x}_1, ${x}_2, …) の成分が、どれも同じ区間を動く）` : `箱 ${factors.join('×')}（${x} = (${x}_1, ${x}_2, …) の成分が、順にこの区間を動く）`, formula: '1 変数ずつの積・和に分かれる式は、分けて積む（分かれなければ重積分）', undrawn: UNDRAWN_BOX }
     }
     // 同じ区間のくり返し [0,1]^4 は 4 個
     const times = (f: Token[]) => Number(/(?:\]|\\rbrack|\\mathbb\{?R\}?)\^\{?(\d+)\}?$/.exec(f.join('').replace(/\s+/g, ''))?.[1] ?? 1)
