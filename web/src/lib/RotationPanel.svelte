@@ -6,6 +6,7 @@
   import NumberInput from './NumberInput.svelte'
   import { rotKey, type FieldHost } from './fieldExprs'
   import { coordName, prettyName, rotDims } from './params'
+  import { rateKey } from './rotationPlay'
 
   interface Props {
     /** 次元 */
@@ -19,6 +20,8 @@
     onRotate: (rotation: number[], center: number[]) => void
     /** 再生中（角度を自動で動かしている）回転の番号 */
     playing: number[]
+    /** 再生の速さの比（座標の組 '0.3' → 比。無ければ 1。決めるのは［影と断面］の札の［回す］） */
+    rates?: Record<string, number>
     onPlay: (k: number) => void
     /** 再生を止める（リセットしたとき） */
     onStop: (ks: number[]) => void
@@ -31,7 +34,7 @@
      */
     fields?: FieldHost
   }
-  let { dims, axes, rotation, center, onRotate, playing, onPlay, onStop, trailEnabled, onTrail, onClearTrail, fields }: Props = $props()
+  let { dims, axes, rotation, center, onRotate, playing, rates, onPlay, onStop, trailEnabled, onTrail, onClearTrail, fields }: Props = $props()
 
   /** 最初から見せる回転の数。これより多い分は折りたたむ */
   const SHOW = 6
@@ -125,7 +128,7 @@
       disabled={byExpr}
       onclick={() => onPlay(p.k)}
       aria-label="{coordName(p.i)}{coordName(p.j)} の回転を{playing.includes(p.k) ? '止める' : '再生する'}"
-      title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing.includes(p.k) ? '止める' : '回し続ける'}>{playing.includes(p.k) ? '❚❚' : '▶'}</button
+      title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing.includes(p.k) ? '止める' : `回し続ける${rates?.[rateKey(p.i, p.j)] !== undefined ? `（速さ ${rates[rateKey(p.i, p.j)]} 倍）` : ''}`}>{playing.includes(p.k) ? '❚❚' : '▶'}</button
     >
     <button
       class="play"

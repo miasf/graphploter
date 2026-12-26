@@ -410,6 +410,8 @@ export interface RotationGroup {
   rotation: number[]
   /** 回転の中心 */
   center: number[]
+  /** 再生の速さの比（座標の組 '0.3' → 比。1 の組は書かない。rotationPlay.ts） */
+  rates?: Record<string, number>
 }
 
 /** 自動で使う座標系の種類（極座標・円柱座標・球座標） */
@@ -682,6 +684,8 @@ export interface PlotItem extends PlotStyle {
   rotation?: number[]
   /** この式だけの回転の中心（rotGroup が無いとき使う。無ければ原点） */
   center?: number[]
+  /** この式だけの回転の、再生の速さの比（座標の組 '0.3' → 比。rotationPlay.ts） */
+  rotRates?: Record<string, number>
   /** 媒介変数が4つ以上の図形で、固定する媒介変数の範囲を何等分した所に面を描くか（無い・1 なら両端だけ） */
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */

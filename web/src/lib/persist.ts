@@ -60,6 +60,8 @@ export interface SavedItem {
   /** この式だけの回転角と中心（古い保存データには無い） */
   rotation?: number[]
   center?: number[]
+  /** この式だけの回転の、再生の速さの比（1 でない組だけ） */
+  rotRates?: Record<string, number>
   /** 媒介変数が4つ以上の図形の、面を描く所の分割数（古い保存データには無い） */
   layers?: number
   /** 媒介変数が3つ以上の図形を辺だけで描くか（古い保存データには無い。無ければ面） */
@@ -215,6 +217,8 @@ export interface SavedState {
   deep?: DeepSaved
   /** 回転のグループ（古い保存データには無い） */
   groups?: RotationGroup[]
+  /** 全体の回転の、再生の速さの比（1 でない組だけ） */
+  rotRates?: Record<string, number>
   /** 座標系（古い保存データには無い） */
   coordSystems?: CoordSystem[]
   /** 2D 表示を切り口で描くか（古い保存データには無い。無ければ投影） */

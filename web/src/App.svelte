@@ -26,7 +26,7 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
-  import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
+  import { rotKey, affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
   import { PAINT_DEFAULTS, paintLook, specStops } from './lib/fractalColor'
   import { DE_STEPS_PERIOD } from './lib/deMaterial'
   import { frameCount, part, type SceneAction } from './lib/views/scene'
@@ -150,6 +150,7 @@
   import MultiCard from './lib/MultiCard.svelte'
   import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
   import ShadowCard from './lib/ShadowCard.svelte'
+  import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { relationOf } from './lib/shadowSection'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
@@ -1915,6 +1916,7 @@
       rotGroup: it.rotGroup,
       rotation: it.rotGroup === undefined ? it.rotation : undefined,
       center: it.rotGroup === undefined ? it.center : undefined,
+      rotRates: it.rotGroup === undefined ? it.rotRates : undefined,
       folder: it.folder,
       coordSys: coordOf(it) ? it.coordSys : undefined,
       mapCoordRow: savedMapRow(items, it.mapCoord),
@@ -1953,6 +1955,7 @@
       title: graphTitle,
       items: listed().map(savedItem),
       groups,
+      rotRates,
       coordSystems: coordSystems.length > 0 ? coordSystems : undefined,
       folders,
       domain,
@@ -2070,6 +2073,7 @@
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
+      if (it.rotRates) it.rotRates = savedRates(it.rotRates)
     }
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
@@ -2081,7 +2085,8 @@
     restoredDeep = flat ? savedDeep(s.deep) : undefined
     flatSlice = s.flatSlice ?? false
     insetOpen = s.sliceInset !== false
-    groups = (s.groups ?? []).map((g) => ({ ...g, ...fitRotation(g.rotation, g.center, dims) }))
+    groups = (s.groups ?? []).map((g) => ({ ...g, rates: savedRates(g.rates), ...fitRotation(g.rotation, g.center, dims) }))
+    rotRates = savedRates(s.rotRates)
     folders = s.folders ?? []
     nextFolderId = Math.max(0, ...folders.map((f) => f.id)) + 1
     normalizeFolders()
@@ -9431,6 +9436,8 @@
 
   let groups = $state<RotationGroup[]>([])
   let nextGroupId = 1
+  /** 全体の回転の、再生の速さの比（座標の組 '0.3' → 比。1 の組は書かない。グループは RotationGroup の rates、この式だけの回転は item.rotRates） */
+  let rotRates = $state<Record<string, number> | undefined>()
 
   /** 式が使う回転の番号（この式だけなら −id。入っていたグループが無くなっていれば全体） */
   function groupIdOf(item: PlotItem): number {
@@ -9453,6 +9460,19 @@
     }
     const g = groups.find((x) => x.id === gid)
     return g ? { rotation: g.rotation, center: g.center } : { rotation: space.rotation, center: space.center }
+  }
+
+  /** 回転 gid の、再生の速さの比 */
+  function ratesIn(gid: number): Record<string, number> {
+    return (gid < 0 ? items.find((x) => x.id === -gid)?.rotRates : gid === GLOBAL_GROUP ? rotRates : groups.find((x) => x.id === gid)?.rates) ?? {}
+  }
+  function setRates(gid: number, all: Record<string, number>) {
+    const rates = savedRates(Object.fromEntries(Object.entries(all).filter(([, r]) => r !== 1)))
+    const owner = gid < 0 ? items.find((x) => x.id === -gid) : undefined
+    const g = groups.find((x) => x.id === gid)
+    if (owner) owner.rotRates = rates
+    else if (g) g.rates = rates
+    else if (gid === GLOBAL_GROUP) rotRates = rates
   }
 
   /** 次元が変わったとき、グループと式ごとの回転を、同じ座標の組の角度を引き継いで作り直す */
@@ -9498,7 +9518,7 @@
     const used = new Set(groups.map((g) => g.name))
     let n = 1
     while (used.has(`グループ ${n}`)) n++
-    const g: RotationGroup = { id: nextGroupId++, name: `グループ ${n}`, rotation: [...rotation], center: [...center] }
+    const g: RotationGroup = { id: nextGroupId++, name: `グループ ${n}`, rotation: [...rotation], center: [...center], rates: savedRates({ ...ratesIn(from) }) }
     groups.push(g)
     return g.id
   }
@@ -9514,6 +9534,7 @@
       const { rotation, center } = rotationIn(from)
       item.rotation = [...rotation]
       item.center = [...center]
+      item.rotRates = savedRates({ ...ratesIn(from) })
       item.rotGroup = undefined
     } else {
       const to = gid === 'new' ? createGroup(from) : gid
@@ -10134,8 +10155,8 @@
       clearTrail(gid)
     }
   }
-  /** 再生の速さ（度 / 秒） */
-  const PLAY_SPEED = 30
+  /** 再生中の角の、丸める前の値（rotationPlay.ts） */
+  const rotPos = new Map<string, number>()
   let lastFrame = 0
 
   const anyRotPlaying = () => Object.values(playing).some((ks) => ks.length > 0)
@@ -10245,13 +10266,10 @@
       if (ks.length === 0) continue
       const gid = Number(key)
       const cur = rotationIn(gid)
-      const rotation = [...cur.rotation]
-      for (const k of ks) {
-        // −180〜180 の範囲で回り続ける（小数第1位まで）
-        const a = rotation[k] + PLAY_SPEED * dt
-        rotation[k] = Math.round((((a + 180) % 360) - 180) * 10) / 10
-      }
-      setRotation(gid, rotation, cur.center)
+      const rates = ratesIn(gid)
+      const planes = pairs(rotDims(space.dims))
+      // −180〜180 の範囲で回り続ける（小数第1位まで）
+      setRotation(gid, advance(rotPos, key, cur.rotation, ks, ks.map((k) => rates[rateKey(...planes[k])] ?? 1), dt), cur.center)
     }
     // 断面の値: 最小値から最大値まで 4 秒で動かし、最大値に来たら最小値に戻る
     for (const k of playingSlices) {
@@ -13360,6 +13378,16 @@
           relation={sPlaced ? null : shadowRelation(sItem, sBase)}
           onSlice={(k, v) => (sItem.slice?.[coordName(k)] !== undefined ? setItemSlice(sItem, coordName(k), v) : setSlice(k, v))}
           onRotation={(r) => setRotation(groupIdOf(sItem), r.map((a) => +((a * 180) / Math.PI).toFixed(6)), rotationOf(sItem).center)}
+          rotation={rotationOf(sItem).rotation}
+          playing={playing[groupIdOf(sItem)] ?? []}
+          rates={ratesIn(groupIdOf(sItem))}
+          bound={pairs(rotDims(space.dims)).flatMap(([i, j], k) => (rotationFields(groupIdOf(sItem)).of(rotKey(i, j)).expr !== undefined ? [k] : []))}
+          onTurn={(r) => setRotation(groupIdOf(sItem), r, rotationOf(sItem).center)}
+          onPlay={(ks) => {
+            playing[groupIdOf(sItem)] = ks
+            animationChanged()
+          }}
+          onRates={(r) => setRates(groupIdOf(sItem), r)}
           onClose={() => (shadowId = null)}
         />
       {/key}
@@ -13616,6 +13644,7 @@
               center={rot.center}
               onRotate={(r, c) => setRotation(rotTab, r, c)}
               playing={playing[rotTab] ?? []}
+              rates={ratesIn(rotTab)}
               onPlay={(k) => togglePlay(rotTab, k)}
               onStop={(ks) => stopPlay(rotTab, ks)}
               trailEnabled={trailGroups.includes(rotTab)}
