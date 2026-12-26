@@ -385,6 +385,12 @@ pub(crate) fn remember(lines: &[String]) {
     SHEET.with(|x| *x.borrow_mut() = s);
 }
 
+/// 辺の集合の名前 `edges` と組になる、頂点の集合の文: 行 $G=(V,E)$ の 1 つ目。行が無ければ、名前 $E$・$E_1$ には $V$・$V_1$
+pub(crate) fn vertices_of(edges: &str) -> Option<String> {
+    let written = SHEET.with(|s| s.borrow().pairs.iter().find(|p| name_of(&p.second).as_deref() == Some(edges)).map(|p| p.first.clone()));
+    written.or_else(|| edges.strip_prefix('E').filter(|rest| rest.is_empty() || rest.starts_with(|c: char| c == '_' || c.is_ascii_digit())).map(|rest| format!("V{rest}")))
+}
+
 fn sheet() -> Sheet {
     SHEET.with(|s| s.borrow().clone())
 }
