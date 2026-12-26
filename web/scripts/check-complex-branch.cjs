@@ -4,7 +4,7 @@
 //
 // 見ること: 点を円に沿って動かしたときの続けた値・主値・回数・枝。分岐点の上を通ったら止まる。▶・主値に戻す。大文字の Log。保存して開き直す・削除を戻す。
 // 像の平面を押した逆像（3 点・3 重・無い・曲線・スライダー）。どれも、札と行の位置が動かない。幅 390。
-// 場面は並べて流す（同時に 3 つ）。開発サーバーは別に立てておく。画面の無い所では xvfb-run -a を前に付ける。
+// 場面は並べて流す（同時に 3 つ）ので、画面なしの Chrome を使う（窓を並べると、本物のカーソルの位置の動きが、台本のドラッグに混ざる）。開発サーバーは別に立てておく。
 const { chromium } = require('playwright-core')
 const args = process.argv.slice(2)
 const opt = (name, d) => (args.includes(name) ? args[args.indexOf(name) + 1] : d)
@@ -108,6 +108,19 @@ const cases = {
     check('2 周で戻る', [close(value(l[0]), [1.414, 0]), l[2]], [true, '0 のまわりを左回りに 2 周'])
     await drag(page, [2, 0], circle(0, 0, 2, -1, 4))
     check('4 回しか動かない速い操作でも、1 周は 1 周', close(value((await lines(page))[0]), [-1.414, 0]), true)
+    // 1 コマの間に円を 1 周（ブラウザがまとめて渡しても、近道にならない）
+    await page.evaluate((pts) => {
+      const el = window.__viewer.renderer.domElement
+      const ev = (type, [x, y]) => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pointerType: 'mouse', bubbles: true, cancelable: true })
+      const capture = el.setPointerCapture
+      el.setPointerCapture = () => {}
+      el.dispatchEvent(ev('pointerdown', pts[0]))
+      for (const p of pts.slice(1)) el.dispatchEvent(ev('pointermove', p))
+      el.dispatchEvent(ev('pointerup', pts[pts.length - 1]))
+      el.setPointerCapture = capture
+    }, await Promise.all([[2, 0], ...circle(0, 0, 2, 1, 12)].map((p) => screen(page, ...p))))
+    await page.waitForTimeout(300)
+    check('1 コマの間に 1 周しても、近道にならない', close(value((await lines(page))[0]), [1.414, 0]), true)
     await page.locator('.branch-card .reset').click()
     l = await lines(page)
     check('枝を主値に戻す', [close(value(l[0]), [1.414, 0]), await page.locator('.complex-marks path[stroke="#7b2cbf"]').count(), await page.locator('.branch-card .reset').isDisabled()], [true, 0, true])
@@ -278,7 +291,7 @@ const cases = {
 }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] })
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] })
   const todo = Object.entries(cases).filter(([name]) => name.includes(only))
   const work = async () => {
     for (let next = todo.shift(); next; next = todo.shift()) {

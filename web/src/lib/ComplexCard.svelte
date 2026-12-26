@@ -213,8 +213,8 @@
     putCursor((cursor ?? 0.5) + d / (e.shiftKey ? 400 : 40))
   }
   let grab: 'center' | 'rim' | 'p' | 'q' | 'probe' | null = null
-  function leftPoint(e: PointerEvent): Point {
-    const b = (e.currentTarget as Element).getBoundingClientRect()
+  function leftPoint(e: PointerEvent, pad = e.currentTarget as Element): Point {
+    const b = pad.getBoundingClientRect()
     const u = Math.min(1, Math.max(0, (e.clientX - b.left) / b.width))
     const w = Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))
     const span = 2 * left.half[0]
@@ -239,6 +239,8 @@
   }
   function leftMove(e: PointerEvent) {
     if (!grab) return
+    // ブラウザがまとめて渡した途中の位置も、点の道に入れる
+    if (grab === 'probe' && !pressed) for (const c of e.getCoalescedEvents?.().slice(0, -1) ?? []) onProbe(leftPoint(c, e.currentTarget as Element))
     const at = leftPoint(e)
     const jump = pressed && offset(at) > 14
     pressed = false

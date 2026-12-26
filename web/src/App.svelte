@@ -12154,8 +12154,7 @@
   function setComplexProbe(item: PlotItem, p: Point, how: { jump?: boolean; every?: boolean } = {}) {
     const c = item.complexRow
     if (!c || (!how.jump && c.probe && c.probe[0] === p[0] && c.probe[1] === p[1])) return
-    const follow = c.probe && complexReads[item.id]?.follow
-    moveProbe(c, p, complexSpan(), follow && follow.spots.length === 0 ? { jump: true } : how)
+    moveProbe(c, p, complexSpan(), complexFollowers.get(item.id)?.single ? { jump: true } : how)
   }
   const complexSpan = () => Math.max(complexRect[1] - complexRect[0], complexRect[3] - complexRect[2])
 
@@ -13606,7 +13605,7 @@
           trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
           going={complexGoing?.values ?? []}
           solutions={complexPreimage?.roots ?? []}
-          onTarget={(w) => (cItem.complexRow!.target = w)}
+          onTarget={(w) => { cItem.complexRow!.target = w }}
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
           on3d={() => setFlat(false)}

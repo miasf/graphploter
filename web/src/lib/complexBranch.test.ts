@@ -122,6 +122,7 @@ check('主値と違うか', [apart({ value: [1, 1e-14], main: [1, 0] }), apart({
   check('式・スライダーが変われば、始めから', step.run('b', row, engine)!.values.length, trailPoints(row).length)
   restartTrail(row)
   check('主値に戻す', step.run('b', row, engine)!.sheets, [[0, 0]])
+  check('一価の行か', [step.single, (() => { const s = new Follower(); s.run('a', row, (a) => ({ ...engine(a), spots: [], sheets: [] })); return s.single })(), new Follower().single], [false, true, false])
   check('準備待ち', new Follower().run('a', row, () => null), null)
   check('止まった後は、動かしても値を出さない', (() => {
     const r = newComplexRow()
