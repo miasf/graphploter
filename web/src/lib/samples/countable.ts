@@ -227,6 +227,52 @@ const numbered: Sample[] = [
       { latex: F`\{(j,1+c_j)\mid j\in\{1,\ldots,8\}\}`, options: dot(RED) },
     ],
   },
+  {
+    // 点は n の半分（奇数の番号だけ）
+    label: '半分だけ欠けた観測 — 奇数番だけ測れて、偶数番の値は無い（NA）。無い値は 0 とは別のもので、点は打たれない。n を増やしても、点は番号の半分だけ増える',
+    openFolder: true, play: 'n', flat: true,
+    view: { dims: 3, half: 5, xy: [-1, 31, -1.5, 8] },
+    aspect: 2,
+    items: [
+      knob('n', 10, 1, 30, 1),
+      { latex: F`a_i=\begin{cases}i\bmod7&i\text{ odd}\\\mathrm{NA}&i\text{ even}\end{cases},\quad 0\le i<n`, options: dot(BLUE) },
+    ],
+  },
+  {
+    // 辺は n 2ⁿ⁻¹ 本: 1, 4, 12, 32
+    label: '1 つずつ足して、全部そろえる道 — 点は {1, …, n} の部分集合 2ⁿ 個、矢印は元を 1 つ足すこと。いちばん下の空集合から上の全体まで、どの道も n 本。矢印は全部で n·2ⁿ⁻¹ 本',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 3, 1, 4, 1),
+      { latex: F`V=\mathcal P(\{1,\ldots,n\})`, options: { ...hidden } },
+      { latex: F`E=\{(A,B)\in V^2\mid A\subsetneq B,\ \#B=\#A+1\}`, options: { color: BLUE } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
+  {
+    // n = 4: 点 24・辺 36
+    label: '隣どうしの入れ替えだけで、全部の並べ方へ — 点は n 個のものの並べ方、辺は隣り合う 2 つの入れ替え。n = 3 は六角形、n = 4 は 24 個の点が 36 本の辺でつながる。id から順番が全部逆の並べ方までは、最短で n(n−1)/2 本',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 3, 2, 4, 1),
+      { latex: F`E=\{\{\sigma,\sigma\circ(i\ i+1)\}\mid\sigma\in S_n,\ 1\le i<n\}`, options: { color: PURPLE } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
+  {
+    // n = 4: 点 6・辺 12（正八面体のつながり方）
+    label: '2 人組を、1 人だけ入れ替える — 点は n 人から選んだ 2 人組、辺は 1 人だけ違う組。n = 4 なら 6 個の組が 12 本の辺でつながり、どの組からも 4 本ずつ出る（正八面体と同じつながり方）',
+    openFolder: true, flat: true,
+    view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
+    items: [
+      knob('n', 4, 3, 5, 1),
+      { latex: F`V=\{A\subseteq\{1,\ldots,n\}\mid\#A=2\}`, options: { ...hidden } },
+      { latex: F`E=\{\{A,B\}\mid A,B\in V,\ \#(A\triangle B)=2\}`, options: { color: GREEN } },
+      { latex: F`\#E`, options: { color: BLACK, ...quiet } },
+    ],
+  },
 ]
 
 const measured: Sample[] = [
@@ -438,6 +484,17 @@ const measured: Sample[] = [
       { latex: F`f(x)=\prod_{i=1}^n(1+x_i)`, options: { ...hidden } },
       { latex: F`\{(k,(\frac32)^k)\mid k\in\{1,\ldots,6\}\}`, options: dot(BLUE, 6) },
       { latex: F`\left(n,\int_{[0,1]^n}f(x)\,dx\right)`, options: dot(RED, 11) },
+    ],
+  },
+  {
+    // 穴は 6 − m 個
+    label: '三角形を 1 枚貼るたびに、穴が 1 つ減る — 六角形の輪と、中心へ向かう 6 本の線で、穴は 6 個。m を進めて三角形を 1 枚ずつ貼ると穴は 6 − m 個になり、m = 6 で穴の無い円板の形',
+    openFolder: true, play: 'm', flat: true,
+    view: { dims: 3, half: 2, xy: [-1.4, 1.4, -1.2, 1.2] },
+    items: [
+      knob('m', 0, 0, 6, 1),
+      { latex: F`p_j=(\cos\frac{\pi j}3,\sin\frac{\pi j}3),\quad j=0,\ldots,6`, options: dot(BLACK, 6) },
+      { latex: F`\bigcup_{j=0}^{5}[p_j,p_{j+1}]\cup\bigcup_{j=0}^{5}[0,p_j]\cup\bigcup_{j=0}^{m-1}\operatorname{conv}\{0,p_j,p_{j+1}\}`, options: { color: ORANGE, lineWidth: 3 } },
     ],
   },
 ]
