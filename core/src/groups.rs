@@ -175,6 +175,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 *r = text;
             }
             // 読めない行の名前を使っているなら、ほかの機能の行かもしれない
+            // 置換を組・集合の中の元に使う行は、群の言葉で読めなくても、集合の集合の道（views/set_of_sets）が読む
+            Err(_) if !syntactic && crate::views::set_of_sets::perms::inside(&t, &|s| symmetric(s, &others)) => {}
             Err(e) if w.strong.get() && (!w.missing.get() || syntactic) || syntactic => return Err(e),
             Err(_) => {}
         }
@@ -199,6 +201,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         })
         .collect();
     Ok(changed.then(|| out.join("\n")))
+}
+
+/// 対称群の文か、対称群に付けた名前か（文の形だけで見る）
+fn symmetric(text: &str, others: &[(&str, Option<Line>)]) -> bool {
+    let own = |t: &str| t.starts_with("S_") || t.starts_with("{frak_S}_");
+    let t = text.trim();
+    own(t) || others.iter().any(|(l, _)| l.split_once('=').is_some_and(|(h, r)| h.trim() == t && (own(r.trim()) || r.contains("∈S_") || r.contains("∈ {frak_S}_"))))
 }
 
 fn unread(line: &str) -> String {

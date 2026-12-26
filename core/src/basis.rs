@@ -243,6 +243,15 @@ fn matrix(i: usize, j: usize, angle: &str, n: usize) -> String {
 
 /// 名前 `v`（`i` は虚数単位の字句で届く）を数 `by` に替えた文
 pub(crate) fn put(text: &str, v: &str, by: usize) -> Option<String> {
+    replaced(text, v, &format!("({by})"))
+}
+
+/// 文 `text` の文字 `v`（虚数単位と同じ字の i も）を、名前 `to` に替えた文
+pub(crate) fn renamed(text: &str, v: &str, to: &str) -> Option<String> {
+    replaced(text, v, &format!(" {{{to}}} "))
+}
+
+fn replaced(text: &str, v: &str, by: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -253,7 +262,7 @@ pub(crate) fn put(text: &str, v: &str, by: usize) -> Option<String> {
         };
         if hit {
             out.push_str(&s.chars(from, s.start(k)));
-            out.push_str(&format!("({by})"));
+            out.push_str(by);
             from = s.end(k);
         }
     }

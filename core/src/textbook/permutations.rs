@@ -362,6 +362,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
+    // 置換を組・集合の中の元に使う行は、置換のまま（views/set_of_sets/perms.rs）
+    let group = |t: &str| Scan::new(t).is_some_and(|s| names.member(&s, 0, sheet).is_some_and(|m| m.1 == s.len_tokens()));
+    if crate::views::set_of_sets::perms::inside(line, &group) {
+        return Ok(None);
+    }
     // 置換を決めた行は、文を変えない（使う行に番号を直に入れる）
     if let Some((name, c)) = head(&s).and_then(|(name, call)| names.constants.get(&name).filter(|c| c.function == call && c.line == line).map(|c| (name, c))) {
         if !c.function {
