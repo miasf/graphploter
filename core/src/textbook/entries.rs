@@ -662,7 +662,7 @@ impl Line<'_> {
         // 番号の文字のまま a_{ik}・M_{ij} を読んでから、番号を入れる（入れた後の数の並びは、2 桁の番号と見分けられない）
         let body = self.emit(body, depth + 1)?;
         if m.max(n) > MAX_SIZE && heavy(&body) {
-            return Err(format!("成分が積分・極限の行列は、計算が大きいので {MAX_SIZE}×{MAX_SIZE} までにしてください（{m}×{n} です。成分 1 つずつなら、いくつの番号でも計算できます）"));
+            return Err(format!("成分が積分・極限の行列は、計算が大きいので {MAX_SIZE}×{MAX_SIZE} までにしてください（{m}×{n} です）"));
         }
         let mut out = Vec::with_capacity(m);
         for r in 0..m as i64 {
