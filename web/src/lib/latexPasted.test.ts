@@ -57,7 +57,7 @@ check('欄に写す', fieldsFromRow(raw`x'=y,\ y'=-x,\ x(0)=1,\ y(0)=2\ (0\le t\
 check('欄を変えたら行も', withParamRanges(raw`x'=y,\ y'=-x,\ 0\le t\le5`, { t: ['0', '8'] }), raw`x'=y,\ y'=-x\ \left(0\le t\le 8\right)`)
 
 check('曲線の定義', row(raw`\sigma(t)=(t,t^3)\ (-1\le t\le2)`), { body: 'sigma(t)=(t,t^(3))', ranges: { t: ['-1', '2'] } })
-check('曲線の定義の文は本体だけ', [typed(raw`\eta(s)=(s,2s)\ (0\le s\le3)`), saved(raw`\eta(s)=(s,2s)\ (0\le s\le3)`)], ['{eta}(s)=(s,2s)', '{eta}(s)=(s,2s)'])
+check('曲線の定義の文は、ほかの行が使う範囲も持つ', [typed(raw`\eta(s)=(s,2s)\ (0\le s\le3)`), saved(raw`\eta(s)=(s,2s)\ (0\le s\le3)`)], Array(2).fill('{eta}(s)=(@cases(s,0<=s<=3),@cases(2s,0<=s<=3))'))
 check('引数の名前は変えず、範囲は順番の欄に', row(raw`M(p,q)=(p,q,pq)\ (0\le p\le1,\ 0\le q\le2)`), { body: 'M(p,q)=(p,q,pq)', ranges: { u: ['0', '1'], v: ['0', '2'] } })
 check('端が引数による範囲は読まない', row(raw`M(p,q)=(p,q,pq)\ (0\le p\le q,\ 0\le q\le2)`), null)
 

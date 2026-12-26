@@ -7,7 +7,7 @@
   import { requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -7190,6 +7190,19 @@
       ...(heldSheet?.defs ?? []).map((d) => [d.name, d.set]),
     ]) as Record<string, string>,
   )
+  /** 範囲つきの経路 C(t) = (…), a ≤ t ≤ b の行（範囲だけの行も）で決めた、∫_C の図の範囲 */
+  const pathSets = $derived.by((): string => {
+    const rows = items.filter((it) => !isAux(it) && !it.param && it.latex.includes('=') === false && /\\le|<|\\in(?![a-z])/.test(it.latex)).map((it) => it.latex)
+    const found = items.flatMap((it) => (isAux(it) || it.param || !pathNames.size ? [] : [pathSetDefinition(it.latex, rows)].filter((d) => d !== null)))
+    // 同じ名前は、上の行の定義
+    return JSON.stringify(Object.fromEntries(found.reverse().map((d) => [d.name, d.set])))
+  })
+  $effect(() => {
+    setPathSets(JSON.parse(pathSets))
+    untrack(() => {
+      for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+    })
+  })
   $effect.pre(() => {
     setSheetSets(sheetSets)
     // 欄を隠した名前の範囲を「表示」で描いていたら、消すボタンが無くなるので片付ける（欄が空なので、描いても「描けません」の行）

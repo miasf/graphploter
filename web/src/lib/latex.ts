@@ -6024,6 +6024,14 @@ export function setSheetSets(sets: Record<string, string>) {
   SHEET_SETS = sets
 }
 
+/** シートの行 `C(t)=(…),\ a\le t\le b` で決めた経路（範囲の名前 → 点の集合 `\{(…)\mid a\le t\le b\}`。[`pathSetDefinition`]）。∫_C の図に使う */
+let PATH_SETS: Record<string, string> = {}
+
+/** シートの行で決めた経路を知らせる（図だけに使う。値は計算エンジンがシートの定義を引く） */
+export function setPathSets(sets: Record<string, string>) {
+  PATH_SETS = sets
+}
+
 /** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6 の D8） */
 let REVERSED: Set<string> = new Set()
 
@@ -8412,6 +8420,10 @@ function integralRegion(sub: Token[], vars: string[], multi = 1): IntegralRegion
   sub = orient.sub
   // 集合の境界の上の積分（文書 11 の BD5）の図は、まだ無い（値は計算する。境界の矢印は BD7）
   if (boundaryTokens(sub) !== null) throw new LatexError('境界 ∂ の上の積分は、まだ図にできません（値は計算します。「範囲を表示」で集合は描けます）')
+  // ほかの行で決めた範囲の名前は、その行の中身を積分記号の下に書いたのと同じ
+  const name = regionNameOf(sub)
+  const written = name !== null && regionFieldEmpty(REGIONS[name]) ? (PATH_SETS[name] ?? SHEET_SETS[name]) : undefined
+  if (written !== undefined) sub = tokenize(written)
   const toks = regionTokens(sub, vars, multi)
   if (splitSetOps(toks).parts.length > 1) throw new LatexError('∪・∩・∖ でつないだ範囲の積分は、まだ図にできません（値は計算します。「範囲を表示」で範囲は描けます）')
   const fenced = (open: Token[], close: Token[]) => open.every((t, k) => toks[k] === t) && close.every((t, k) => toks[toks.length - close.length + k] === t)
@@ -10314,11 +10326,12 @@ function integralView(
   /** 被積分関数の、点 r での値（\left. 中身 \right|_{x = …}。∇ × 𝐅 のように、展開してから点を入れる） */
   // 中身が名前だけ（定義した F・𝐅）か、∇ のように展開してはじめて x, y, z が出てくる式なら、点での値の形にする。
   // それ以外は、中身の x, y, z に点の成分を直接入れる
-  const opaque = body.some((t) => t === '\\nabla' || t === '\\vec' || t === '\\mathbf' || t === '\\boldsymbol' || t === '\\mathbb' || t === '\\operatorname') || (body.length === 1 && /^[A-Za-z]$/.test(body[0]))
-  const valueAt = (pt: string[]) =>
-    opaque
-      ? `\\left.${joinToks(body)}\\right|_{${pt.map((c, k) => `${'xyz'[k]}=${c}`).join(',')}}`
-      : paren(substitute(body, pt.map((c) => tokenize(c))))
+  const isOpaque = (body: Token[]) => body.some((t) => t === '\\nabla' || t === '\\vec' || t === '\\mathbf' || t === '\\boldsymbol' || t === '\\mathbb' || t === '\\operatorname') || (body.length === 1 && /^[A-Za-z]$/.test(body[0]))
+  const opaque = isOpaque(body)
+  const valueAt = (pt: string[], ts: Token[] = body) =>
+    isOpaque(ts)
+      ? `\\left.${joinToks(ts)}\\right|_{${pt.map((c, k) => `${'xyz'[k]}=${c}`).join(',')}}`
+      : paren(substitute(ts, pt.map((c) => tokenize(c))))
   const value = valueAt(comps.map(joinToks))
   /** 被積分関数の曲面（IV6）にできない中身（展開の要る記号・定義した関数の名前だけ。x・y だけの中身はそのまま曲面にできる） */
   const opaqueSurface = opaque && !(body.length === 1 && (body[0] === 'x' || body[0] === 'y'))
@@ -10387,8 +10400,17 @@ function integralView(
   const COLOR_NOTE = '（赤は正・青は負、白は 0。|値| が大きいほど濃い）'
   if (params.length === 1) {
     const d = `\\left(\\frac{d}{d${joinToks([params[0]])}}${r}\\right)`
-    const height = span.vector ? `\\frac{${value}\\cdot ${d}}{\\left|${d}\\right|}` : value
-    const what = span.vector ? 'F の接線の向きの成分 F · T ' : '被積分関数'
+    // P dx + Q dy の高さは、接線の成分 (P x′ + Q y′) / |r′|（幕の面積が積分の値になる。前は P だけだった）
+    const isForm = !span.vector && span.vars.length === 1 && COORD_LETTERS.has(span.vars[0])
+    const formSum = !isForm
+      ? ''
+      : [{ sign: '+', v: span.vars[0], ts: body }, ...tail.terms.map((t) => ({ sign: t.sign, v: t.v, ts: toks.slice(t.from, t.end) }))]
+          .filter((t) => 'xyz'.indexOf(t.v) < dim)
+          .map((t) => `${t.sign}${paren(valueAt(comps.map(joinToks), t.ts))}\\left(\\frac{d}{d${joinToks([params[0]])}}${paren(comps['xyz'.indexOf(t.v)])}\\right)`)
+          .join('')
+          .replace(/^\+/, '')
+    const height = span.vector ? `\\frac{${value}\\cdot ${d}}{\\left|${d}\\right|}` : isForm ? `\\frac{${formSum || '0'}}{\\left|${d}\\right|}` : value
+    const what = span.vector ? 'F の接線の向きの成分 F · T ' : isForm ? '接線の向きの成分' : '被積分関数'
     // 曲線が乗っている座標の平面（xy・yz・zx 平面に平行な平面）: 媒介変数によらない成分。平面の曲線は xy 平面の上。
     // 幕はその平面に垂直な座標軸の向きに立てる。z 軸に平行な直線 (0, 0, t) のように 2 つの成分が定数なら、x の向き（#207）
     const fixed = dim === 2 ? 2 : [2, 0, 1].find((k) => !comps[k].some((t) => params.includes(t)))
@@ -10418,10 +10440,9 @@ function integralView(
       // 平面の曲線: 高さが被積分関数の幕（z の向き）。F · dr は接線の向きの成分 F · r′ / |r′|。
       // スカラーの線積分で、被積分関数が平面の点の関数なら、被積分関数の曲面 z = f(x, y) も出せる（IV6。幕の上の縁が曲面に乗る）
       // （P dx の形は、高さが中身そのものでないので出さない）
-      const form = span.vars.length === 1 && COORD_LETTERS.has(span.vars[0])
-      const surface = span.vector || form || usesParams || opaqueSurface ? undefined : integrandSurface(body, ['x', 'y'])
+      const surface = span.vector || isForm || usesParams || opaqueSurface ? undefined : integrandSurface(body, ['x', 'y'])
       return {
-        ...curtain([0, 0, 1], true, span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）'),
+        ...curtain([0, 0, 1], true, span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : isForm ? '曲線の上の幕（高さは接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）'),
         lift: true,
         ...(surface ? { surface } : {}),
         story: surface ? 'scalarLine' : 'vectorLine',
@@ -10436,7 +10457,7 @@ function integralView(
       ...curtain(
         e,
         fixed !== undefined,
-        span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
+        span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : isForm ? `曲線の上の幕（${toward}の高さは接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
       ),
       story: 'vectorLine',
     }
@@ -12248,10 +12269,10 @@ function textTupleParts(text: string): string[] | null {
 
 /**
  * 範囲の波括弧の付いた関数の定義 `f(x)=x^2\{x>0\}` を、場合分けの定義 `f(x)=@cases(x^(2),x>0)` にする（条件の外では値が無い。
- * `f(x)=x^2, x>0` のままでは定義と読まれず、f が使えない）。引数が名前だけの `名前(引数)=式` でなければ null
+ * `f(x)=x^2, x>0` のままでは定義と読まれず、f が使えない）。引数が名前だけの `名前(引数)=式` でなければ null。`more` は波括弧の外に書いた条件
  */
-function limitedDefinition(latex: string): string | null {
-  const conds: string[] = []
+function limitedDefinition(latex: string, more?: Token[]): string | null {
+  const conds: string[] = more ? [new Converter(more).run().trim()] : []
   let body = latex
   for (let r = peelRangeBraces(body); r; r = peelRangeBraces(body)) {
     conds.unshift(new Converter(tokenize(r.cond)).run().trim())
@@ -12273,7 +12294,7 @@ function limitedDefinition(latex: string): string | null {
 function boundedDefinition(latex: string): string | null {
   if (!/\)\s*=/.test(latex) || !/[<>]|\\(?:lt|gt|leq?|geq?|leqq|geqq|leqslant|geqslant|in|neq?)(?![A-Za-z])/.test(latex)) return null
   const toks = tokenize(latex)
-  if (toks.some((t) => t === '\\forall' || t === '\\exists' || t === '\\nexists' || t === '\\mid' || t === '\\mathbb') || inlineCases(toks) || curveDefinition(toks)) return null
+  if (toks.some((t) => t === '\\forall' || t === '\\exists' || t === '\\nexists' || t === '\\mid' || t === '\\mathbb') || inlineCases(toks)) return null
   const items = splitTop(toks, (t) => t === ',')
   const at = items.findIndex((it, k) => k > 0 && topTokens(it).some((t) => PAREN_CONDITION.has(t)) && !topTokens(it).includes('='))
   const tail = items.length === 1 ? trailingCondition(toks) : null
@@ -12286,7 +12307,16 @@ function boundedDefinition(latex: string): string | null {
   const args = head.slice(head.indexOf('(') + 1, -1).filter((t) => t !== ',')
   // 引数の無い条件・引数を使わない値は、定義ではなく値の等式かもしれない
   if (head[0] === undefined || COORD_LETTERS.has(head[0]) || !args.some((a) => cond.includes(a)) || !args.some((a) => sides[1].includes(a))) return null
-  return attemptNull(() => limitedDefinition(`${joinToks(body)}\\left\\{${joinToks(cond)}\\right\\}`))
+  return attemptNull(() => limitedDefinition(joinToks(body), spanInequalities(cond)))
+}
+
+/** 条件の中の区間 `t\in[0,1)` を、不等式 `0\le t<1` に（ほかの条件はそのまま） */
+function spanInequalities(cond: Token[]): Token[] {
+  return splitTop(cond, (t) => t === ',').flatMap((part, k) => {
+    const spans = part.includes('\\in') ? namedSpans(part, (t) => /^[A-Za-z]$/.test(t) || PARAM_GREEK.has(t)) : null
+    const written = spans?.flatMap((s, j) => [...(j > 0 ? [','] : []), ...tokenize(s.lo), s.strict[0] ? '<' : '\\le', s.name, s.strict[1] ? '<' : '\\le', ...tokenize(s.hi)])
+    return [...(k > 0 ? [','] : []), ...(written ?? part)]
+  })
 }
 
 /**
@@ -12590,9 +12620,13 @@ interface Span {
 
 /** 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけなら、その並び */
 function spansOf(cond: Token[]): Span[] | null {
+  return namedSpans(cond, (t) => (/^[A-Za-z]$/.test(t) && !COORD_LETTERS.has(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t))
+}
+
+/** 条件が、`isName` の名前ごとの範囲だけなら、その範囲。ほかは null */
+function namedSpans(cond: Token[], isName: (t: Token) => boolean): Span[] | null {
   const conds = paramConditions(joinToks(cond))
   if (!conds || conds.length === 0) return null
-  const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && !COORD_LETTERS.has(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
   const found: Span[] = []
   for (const c of conds) {
     if (c.parts.length !== 3 || c.integer !== undefined) return null
@@ -13395,6 +13429,42 @@ export function sheetSetDefinition(latex: string): { name: string; set: string }
   } catch {
     return null
   }
+}
+
+/**
+ * 行が範囲つきの経路の定義 `C(t)=(t,t^2),\ 0\le t\le1`（後ろの括弧・`t\in[0,1]` も）なら、範囲の名前と、点の集合の LaTeX。
+ * 範囲が行に無ければ、範囲だけの行 `ranges`（`0\le t\le1`）のうち同じ文字のもの。どちらも無ければ null
+ */
+export function pathSetDefinition(latex: string, ranges: string[] = []): { name: string; set: string } | null {
+  if (!latex.includes('=') || !latex.includes(')')) return null
+  return attemptNull(() => {
+    const toks = tokenize(latex).filter((t) => !SPACES.has(t))
+    const eq = splitTop(toks, (t) => t === '=')
+    if (eq.length !== 2) return null
+    const head = eq[0].filter((t) => t !== '\\left' && t !== '\\right')
+    const open = head.indexOf('(')
+    const name = open < 1 ? null : regionNameOf(head.slice(0, open))
+    if (name === null || head.length !== open + 3 || head[open + 2] !== ')') return null
+    const arg = head[open + 1]
+    const span = bracketSpan(eq[1], 0, ['('])
+    if (span === null || COORD_LETTERS.has(arg)) return null
+    const parts = splitTop(span.inner, (t) => t === ',')
+    if (parts.length < 2 || parts.length > 3 || parts.some((p) => p.length === 0)) return null
+    // 組の後ろ: 何も無いか、カンマ・空き・括弧で続けた範囲
+    let rest = eq[1].slice(span.next)
+    if (rest[0] === ',') rest = rest.slice(1)
+    const inside = bracketSpan(rest, 0, ['('])
+    if (inside !== null && inside.next === rest.length) rest = inside.inner
+    const conds = rest.length > 0 ? [rest] : ranges.map((r) => tokenize(r).filter((t) => !SPACES.has(t)))
+    for (const cond of conds) {
+      const spans = namedSpans(cond, (t) => t === arg)
+      if (spans?.length !== 1) continue
+      const [{ lo, hi, strict }] = spans
+      const rel = (open: boolean) => (open ? '<' : '\\le')
+      return { name, set: `\\left\\{\\left(${joinToks(span.inner)}\\right)\\mid ${lo}${rel(strict[0])} ${arg} ${rel(strict[1])} ${hi}\\right\\}` }
+    }
+    return null
+  })
 }
 
 /** 範囲の欄が空か（雛形の \placeholder だけのものも空） */
