@@ -160,8 +160,8 @@ const parts = {
     const notes = (p) => p.evaluate(() => [...document.querySelectorAll('.shadow-card canvas')].map((c) => c.getAttribute('aria-description') ?? ''))
     const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=[（、])/g, '')
     for (const [tex, blank, says, one, two] of [
-      ['w^2<1', ['調べた点は全部入る', '全部の点が入る'], '−1 < w < 1（区間・端を含まない）', 'この範囲では空', 'この範囲では空'],
-      ['w^2\\le1', ['調べた点は全部入る', '全部の点が入る'], '−1 ≤ w ≤ 1（区間・端を含む）', '全部の点が入る', 'この範囲では空'],
+      ['w^2<1', ['全部の点が入る', '全部の点が入る'], '−1 < w < 1（区間・端を含まない）', 'この範囲では空', 'この範囲では空'],
+      ['w^2\\le1', ['全部の点が入る', '全部の点が入る'], '−1 ≤ w ≤ 1（区間・端を含む）', '全部の点が入る', 'この範囲では空'],
       ['x^2+y^2+z^2+w^2\\ge1', ['全部の点が入る', ''], 'w ≤ −1、 1 ≤ w（2 つの区間・端を含む。−5 〜 5 で調べた）', '全部の点が入る', '全部の点が入る'],
     ]) {
       const p = await open(browser, tex)
@@ -498,6 +498,21 @@ const parts = {
       await p.evaluate(() => document.activeElement.blur())
       await p.waitForTimeout(150)
       check(`右の端に ${v} と書いて出る`, [await say(p), await read(p)], ['', ['-2', '2']])
+    }
+    // 欄から出ないまま今の値へ打ち直すと、前の数のわけは残らない
+    for (const [bad, why] of [['-3', '左右が逆です'], ['-2', '同じ値です']]) {
+      const seen = []
+      // MathLive の focus の知らせは少し遅れて来る。人の打鍵と同じく、来てから書く
+      await p.evaluate((at) => document.querySelectorAll(`${at} math-field`)[1].focus(), ends)
+      await p.waitForTimeout(400)
+      for (const v of [bad, '2', bad]) {
+        await setEnd(p, 1, v, { done: false })
+        await p.waitForTimeout(150)
+        seen.push(await say(p))
+      }
+      check(`右の端に ${bad} → 2 → ${bad}`, seen, [why, '', why])
+      await p.evaluate(() => document.activeElement.blur())
+      await p.waitForTimeout(150)
     }
     // スライダー a の式で書く。a が負になれば、前の範囲のまま
     await p.evaluate(() => {

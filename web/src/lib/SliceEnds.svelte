@@ -28,7 +28,11 @@
     disabled={!!shown}
     label={k === 0 ? '断面の値の範囲の最小' : '断面の値の範囲の最大'}
     onChange={(v) => host.onEnd(k, v)}
-    onProblem={(why) => (unread[k] = why)}
+    onProblem={(why) => {
+      unread[k] = why
+      // 今と同じ値へ打ち直したときは onEnd が来ないので、前の数のわけをここで消す
+      if (!why) host.onDone()
+    }}
     expr={shown ? undefined : lines[k].expr}
     onExpr={lines[k].onExpr}
     exprState={lines[k].state}
