@@ -159,20 +159,87 @@ fn filled(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<bo
     all.then_some(false)
 }
 
+/// 表示中の 3 つの座標の、等式 F = 0 と不等式 G ≤ 0（真偽の組の 2 つ目が真なら G < 0）。ほかの行は None
+fn conditions(plot: &Plot) -> Option<(Vec<&Program>, Vec<(&Program, bool)>)> {
+    let (eqs, cuts): (Vec<&Program>, Vec<(&Program, bool)>) = match plot {
+        Plot::Implicit { prog, .. } => (vec![prog], Vec::new()),
+        Plot::System { eqs, cuts, strict, .. } => (eqs.iter().collect(), cuts.iter().zip(strict.iter().copied().chain(std::iter::repeat(false))).collect()),
+        _ => return None,
+    };
+    let all = eqs.iter().chain(cuts.iter().map(|c| &c.0)).all(|p| p.vars().len() == 3);
+    all.then_some((eqs, cuts))
+}
+
+/// 図が空・点につぶれた面・見えない大きさのときに、空・全部・1 点のどれかを丸めなしで確かめる（[`crate::section_exact`]）。
+///
+/// - None: 確かめられない。描いたものはそのまま
+/// - Some: 描いたものは丸めでできたもの（か、何も無い）なので、描かない。中身は、説明に足す文と描く点（無ければ [`settle`] に任せる）
+///
+/// $x^2+y^2+z^2+w^2\ge1$ の $w=1$ は、原点に大きさ $10^{-17}$ の面ができる。回した球の 1 点の断面は、$\cos^2+\sin^2$ の丸めで半径 $10^{-8}$ の球になる
+pub(crate) fn prove(
+    plot: &Plot, space: &Space, dom: Domain, drawn: impl Iterator<Item = [f64; 3]>, near: Option<&crate::near::Near>, written: Option<&crate::section_exact::Written>, text: &str,
+) -> Option<Option<(String, Option<[f64; 3]>)>> {
+    use crate::section_exact::Proof;
+    /// 描いたものの全体がこの割合（表示範囲の 1 辺との比）より小さければ、点につぶれている
+    const POINT: f64 = 1e-5;
+    let (eqs, cut) = conditions(plot)?;
+    if near.is_some_and(|n| n.far) {
+        return None;
+    }
+    let side = (0..3).map(|a| dom.hi[a] - dom.lo[a]).fold(0.0, f64::max);
+    let size = crate::near::ball_of(drawn);
+    if near.is_none() && size.is_some_and(|s| 2.0 * s.1 > POINT * side) {
+        return None;
+    }
+    let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
+    let place = near.map(|n| n.center).or(size.map(|s| s.0));
+    let guess = match place {
+        Some(p) => Some(p),
+        // 区間の計算だけで決まるものは、そちらで
+        None if filled(&eqs, &cut, &cell) == Some(true) => return None,
+        None => match search(&eqs, &cut, cell) {
+            Found::Empty => return None,
+            Found::Point(p) => Some(p),
+            Found::Unknown => None,
+        },
+    };
+    // 値の丸めで、1 点も残らなかったとき
+    let still = if guess.is_none() && size.is_none() { crate::near::still(&eqs, &cut.iter().map(|c| c.0).collect::<Vec<_>>(), dom) } else { None };
+    let written = written?;
+    let inside = |p: [f64; 3]| (0..3).all(|a| dom.lo[a] <= p[a] && p[a] <= dom.hi[a]);
+    let section = cuts(space);
+    let say = |text: &str| if section { format!("この断面は{text}") } else { text.to_string() };
+    match written.exact(text).map_or(Proof::Unknown, |s| s.prove(guess.or(still))) {
+        Proof::Empty => Some(Some((if section { "この断面は空です" } else { "集合が空です。どの点でも成り立ちません" }.into(), None))),
+        Proof::Whole => Some(Some((if section { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None))),
+        Proof::Point(p) if inside(p) => Some(Some((say(&format!(" 1 点 ({}) だけ", shown(p, 1e4))).trim_start().into(), Some(p)))),
+        // 点が 2 つ以上ある、見えない大きさの図形
+        Proof::Many => guess.filter(|_| near.is_none() && size.is_none()).map(|p| Some((format!("とても小さい図形です（({}) の近く）", shown(p, 1e4)), Some(p)))),
+        _ => {
+            let at = place.or(still).filter(|p| written.within_rounding(*p))?;
+            Some(match near.map(|_| ()).or(still.map(|_| ())) {
+                Some(_) if written.strict() => Some((if section { UNSEEN } else { "描ける所が見つかりません。空とは言い切れません" }.into(), None)),
+                Some(_) => Some((say(&format!("、計算の丸めの範囲で 1 点 ({}) だけ", shown(at, 1e4))).trim_start_matches('、').into(), Some(at))),
+                None => None,
+            })
+        }
+    }
+}
+
+const UNSEEN: &str = "この断面の点は見つかりません。空とは言い切れません";
+
+/// 点の座標を、1/`unit` まで
+fn shown(p: [f64; 3], unit: f64) -> String {
+    p.map(|v| crate::equation::format_number((v * unit).round() / unit)).join(", ")
+}
+
 /// 図が空だったときの、説明に足す文と、描く点。3D 表示の、座標の関係の行だけ
 pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
     if flat {
         return None;
     }
     let cut = cuts(space);
-    let (eqs, cuts): (Vec<&Program>, Vec<(&Program, bool)>) = match plot {
-        Plot::Implicit { prog, .. } => (vec![prog], Vec::new()),
-        Plot::System { eqs, cuts, strict, .. } => (eqs.iter().collect(), cuts.iter().zip(strict.iter().copied().chain(std::iter::repeat(false))).collect()),
-        _ => return None,
-    };
-    if eqs.iter().chain(cuts.iter().map(|c| &c.0)).any(|p| p.vars().len() != 3) {
-        return None;
-    }
+    let (eqs, cuts) = conditions(plot)?;
     let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
     match filled(&eqs, &cuts, &cell) {
         Some(true) => return Some((if cut { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None)),
@@ -183,21 +250,20 @@ pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Opt
         let whole: Cell = [Interval::new(-FAR, FAR); 3];
         let holds_nowhere = eqs.iter().any(|p| !p.eval_interval(&whole).may_contain_zero())
             || cuts.iter().any(|(p, strict)| matches!(p.eval_interval(&whole), Range::Known(i) if i.lo > 0.0 || *strict && i.lo >= 0.0));
-        let shown = |p: [f64; 3]| p.map(|v| crate::equation::format_number((v * 1e2).round() / 1e2)).join(", ");
         return Some(match search(&eqs, &cuts, cell) {
             _ if holds_nowhere => ("集合が空です。どの点でも成り立ちません".into(), None),
             Found::Empty => match outside(&eqs, &cuts, &cell) {
-                Some(p) => (format!("表示範囲の外にあります。({}) の近く", shown(p)), None),
+                Some(p) => (format!("表示範囲の外にあります。({}) の近く", shown(p, 1e2)), None),
                 None => ("表示範囲の中にはありません".into(), None),
             },
-            Found::Point(p) => (format!("1 点 ({}) だけ", p.map(|v| crate::equation::format_number((v * 1e4).round() / 1e4)).join(", ")), Some(p)),
+            Found::Point(p) => (format!("1 点 ({}) だけ", shown(p, 1e4)), Some(p)),
             Found::Unknown => ("描ける所が見つかりません。空とは言い切れません".into(), None),
         });
     }
     Some(match search(&eqs, &cuts, cell) {
         Found::Empty => ("この断面は、表示範囲の中では空です".into(), None),
-        Found::Point(p) => (format!("この断面は 1 点 ({}) だけ", p.map(|v| crate::equation::format_number((v * 1e4).round() / 1e4)).join(", ")), Some(p)),
-        Found::Unknown => ("この断面の点は見つかりません。空とは言い切れません".into(), None),
+        Found::Point(p) => (format!("この断面は 1 点 ({}) だけ", shown(p, 1e4)), Some(p)),
+        Found::Unknown => (UNSEEN.into(), None),
     })
 }
 

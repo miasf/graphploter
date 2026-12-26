@@ -145,7 +145,7 @@ fn solve(m: [[f64; 3]; 3], b: P) -> Option<P> {
 }
 
 /// 点の並びの真ん中と、箱の対角線の半分
-fn ball_of(pts: impl Iterator<Item = P>) -> Option<(P, f64)> {
+pub(crate) fn ball_of(pts: impl Iterator<Item = P>) -> Option<(P, f64)> {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in pts.filter(|p| p.iter().all(|v| v.is_finite())) {
         for c in 0..3 {
@@ -237,6 +237,21 @@ pub(crate) fn look(plot: &Plot, drawn: impl Iterator<Item = P>, dom: Domain) -> 
     }
     let far = (0..3).any(|c| center[c] - half > dom.hi[c] || center[c] + half < dom.lo[c]);
     (far || 2.0 * half <= TOO_SMALL * side).then_some(Near { center, half, far })
+}
+
+/// 条件が 1 つの行の、表示範囲の真ん中から探した $\nabla F=0$ の点。まわりで条件が成り立たない（等式なら、まわりで符号が同じ）ときだけ。
+/// 1 点に縮んだ図形は、値の丸めが外側へ外れると、面も [`look`] の大きさも出ない
+pub(crate) fn still(eqs: &[&Program], cuts: &[&Program], dom: Domain) -> Option<P> {
+    let ([f], equal) = (if eqs.is_empty() { cuts } else { eqs }, !eqs.is_empty()) else { return None };
+    if eqs.len() + cuts.len() != 1 {
+        return None;
+    }
+    let side = (0..3).map(|c| dom.hi[c] - dom.lo[c]).fold(0.0, f64::max);
+    let f = Inside { progs: vec![f], sign: 1.0 };
+    let c = f.center([0, 1, 2].map(|k| 0.5 * (dom.lo[k] + dom.hi[k])), side)?;
+    let around: Vec<P> = (0..27usize).filter(|k| *k != 13).map(|k| std::array::from_fn(|a| c[a] + 1e-3 * side * ([k % 3, k / 3 % 3, k / 9][a] as f64 - 1.0))).collect();
+    let v = f.values(&around);
+    ((0..3).all(|a| dom.lo[a] <= c[a] && c[a] <= dom.hi[a]) && (v.iter().all(|y| *y > 0.0) || equal && v.iter().all(|y| *y < 0.0))).then_some(c)
 }
 
 /// 有効 2 桁の大きさ（`2×10⁻⁵`・`0.013`・`2`）

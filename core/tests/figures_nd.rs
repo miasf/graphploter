@@ -12,6 +12,8 @@ struct Page {
     dims: usize,
     slice: Vec<f64>,
     params: Vec<(&'static str, f64)>,
+    /// 回転（2 つの座標の番号と角）
+    turns: Vec<(usize, usize, f64)>,
 }
 
 struct Seen {
@@ -32,13 +34,17 @@ impl Seen {
 }
 
 fn page(dims: usize, rows: &[&str]) -> Page {
-    Page { rows: rows.iter().map(|r| r.to_string()).collect(), dims, slice: vec![], params: vec![] }
+    Page { rows: rows.iter().map(|r| r.to_string()).collect(), dims, slice: vec![], params: vec![], turns: vec![] }
 }
 
 impl Page {
     fn at(mut self, k: usize, c: f64) -> Page {
         self.slice.resize(self.dims, 0.0);
         self.slice[k] = c;
+        self
+    }
+    fn turn(mut self, i: usize, j: usize, a: f64) -> Page {
+        self.turns.push((i, j, a));
         self
     }
     fn param(mut self, n: &'static str, v: f64) -> Page {
@@ -70,9 +76,13 @@ impl Page {
         let names: Vec<&str> = self.params.iter().map(|p| p.0).collect();
         let values: Vec<f64> = self.params.iter().flat_map(|p| [p.1, 0.0]).collect();
         let ranges: Vec<f64> = (0..7).flat_map(|_| [0.0, std::f64::consts::TAU]).collect();
-        let mut r = plot(
+        let mut rotation = vec![0.0; m * (m - 1) / 2];
+        for (k, (i, j)) in (0..m).flat_map(|i| (i + 1..m).map(move |j| (i, j))).enumerate() {
+            rotation[k] = self.turns.iter().find(|t| (t.0, t.1) == (i, j)).map_or(0.0, |t| t.2);
+        }
+        let r = plot(
             src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 60, 60, "t,u,v,t1,t2,t3,t4", &ranges, &names.join(","), &values, "", n as u32, &[0, 1, 2], &self.slices(),
-            &vec![f64::NAN; 2 * n], "", &[], 16, &vec![0.0; m * (m - 1) / 2], &vec![0.0; m], 0.0, 0, false, false, 1, false, 0,
+            &vec![f64::NAN; 2 * n], "", &[], 16, &rotation, &vec![0.0; m], 0.0, 0, false, false, 1, false, 0,
         )
         .unwrap_or_else(|_| panic!("{src} が描けない"));
         let positions = r.positions();
@@ -242,4 +252,80 @@ fn sections_without_a_boundary_say_whether_everything_is_inside() {
     // 境の面があれば、今までどおり描く。空の断面は空
     assert!(page(4, &["x^(2)+y^(2)+z^(2)+w^(2)>1"]).at(3, 0.0).draw().triangles > 100);
     assert!(page(4, &["x^(2)+y^(2)+z^(2)+w^(2)<1"]).at(3, 2.0).draw().kind.contains("空です"));
+}
+
+/// 境の値の断面: 端を含むか含まないかで、空・全部・1 点に分かれる。示せないときは言い切らない
+#[test]
+fn a_section_at_the_edge_depends_on_the_end() {
+    let (empty, whole, point) = ("この断面は空です", "この断面は、全部の点が入ります", "この断面は 1 点 (0, 0, 0) だけ");
+    let ball = "x^(2)+y^(2)+z^(2)+w^(2)";
+    let taxi = "abs(x)+abs(y)+abs(z)+abs(w)";
+    for (row, w, say) in [
+        (format!("{ball}<1"), 1.0, empty),
+        (format!("{ball}<=1"), 1.0, point),
+        (format!("{ball}=1"), 1.0, point),
+        (format!("{ball}>=1"), 1.0, whole),
+        // 原点だけが外。全部とは言わない
+        (format!("{ball}>1"), 1.0, "調べた点が全部入ります"),
+        (format!("1>{ball}"), -1.0, empty),
+        (format!("1<={ball}"), -1.0, whole),
+        (format!("{ball}<0.36"), 0.6, empty),
+        (format!("{ball}>=0.36"), 0.6, whole),
+        (format!("{taxi}<1"), 1.0, empty),
+        (format!("{taxi}<=1"), 1.0, point),
+        (format!("{taxi}>=1"), 1.0, whole),
+        // 連立は、1 つでも空なら空
+        (format!("{ball}<1, x<2"), 1.0, empty),
+        (format!("{ball}>=1, w>0"), 1.0, whole),
+    ] {
+        for turn in [0.0, 0.7] {
+            // 菱形の立体は、回すと形が変わる
+            if turn != 0.0 && !row.contains("x^(2)") || turn != 0.0 && row.contains(',') {
+                continue;
+            }
+            let s = page(4, &[&row]).at(3, w).turn(0, 3, turn).draw();
+            assert!(s.kind.contains(say), "{row}, w = {w}, {turn}: {}", s.kind);
+            assert_eq!(s.triangles, 0, "{row}, w = {w}, {turn}: {}", s.kind);
+            assert!(s.used.split(',').any(|n| n == "w"), "{row}: {}", s.used);
+        }
+    }
+    // 空・全部と言ってはいけない、すぐ隣の値
+    for (row, w) in [(format!("{ball}<1"), 0.999), (format!("{ball}>=1"), 0.999), (format!("{ball}<1.0001"), 1.0), (format!("{ball}>=1.0001"), 1.0)] {
+        for turn in [0.0, 0.7] {
+            let k = page(4, &[&row]).at(3, w).turn(0, 3, turn).draw().kind;
+            assert!(!k.contains("空です") && !k.contains("全部の点が入ります"), "{row}, w = {w}, {turn}: {k}");
+        }
+    }
+    // 3 次元の図形も
+    for (row, say) in [("x^(2)+y^(2)+z^(2)<0", "空です"), ("x^(2)+y^(2)+z^(2)>=0", "全部の点が入ります"), ("x^(2)+y^(2)+z^(2)<=0", "1 点 (0, 0, 0) だけ")] {
+        let k = page(3, &[row]).draw().kind;
+        assert!(k.contains(say), "{row}: {k}");
+    }
+}
+
+/// 回した図形の 1 点の断面と、本当に小さい断面
+#[test]
+fn a_point_and_a_tiny_ball_are_told_apart() {
+    let ball = "x^(2)+y^(2)+z^(2)+w^(2)";
+    for turn in [0.0, 0.4, 0.7, std::f64::consts::FRAC_PI_2] {
+        let k = |row: &str, w: f64| page(4, &[row]).at(3, w).turn(0, 3, turn).draw().kind;
+        for (row, w) in [(format!("{ball}=1"), 1.0), (format!("{ball}<=1"), 1.0), (format!("{ball}<=0.25"), -0.5)] {
+            let k = k(&row, w);
+            assert!(k.contains("1 点 (0, 0, 0) だけ"), "{row}, {turn}: {k}");
+        }
+        // w = 1 の断面が半径 10⁻⁵・10⁻⁷ の球
+        for d in [10, 14] {
+            for rel in ["=", "<=", "<"] {
+                let k = k(&format!("{ball}{rel}1+10^(-{d})"), 1.0);
+                assert!(!k.contains("1 点") && !k.contains("空です"), "{rel} 10^-{d}, {turn}: {k}");
+            }
+        }
+    }
+    // 軸の長さの違う図形を回したとき。w の端の値は丸めた数なので、丸めの範囲でと言う
+    let a = 0.6f64;
+    let end = (a.cos().powi(2) + 4.0 * a.sin().powi(2)).sqrt();
+    let s = page(4, &["(x^(2))/(4)+y^(2)+z^(2)+w^(2)=1"]).at(3, end).turn(0, 3, a).draw();
+    assert!(s.kind.contains("丸めの範囲で 1 点"), "{}", s.kind);
+    let s = page(4, &["(x^(2))/(4)+y^(2)+z^(2)+w^(2)=1"]).at(3, end - 1e-12).turn(0, 3, a).draw();
+    assert!(!s.kind.contains("1 点") && !s.kind.contains("空です"), "{}", s.kind);
 }

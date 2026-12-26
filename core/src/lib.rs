@@ -142,6 +142,7 @@ pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;
 mod sampled;
+mod section_exact;
 mod section_point;
 mod shadow;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
@@ -3032,6 +3033,8 @@ fn plot_body(
     generic::letters::set_dims(space.dims);
     // 交点の相手の行の文も、この行と一緒に書き換える
     let mut rows: Vec<String> = std::iter::once(source.to_string()).chain(parse_partners(&poi_partners).into_iter().map(|p| p.src)).collect();
+    // 書いた桁を残した文字（丸めなしで確かめる所が読む。[`section_exact`]）
+    let written_text = format!("{source}\n{}", DEFINITIONS.with(|d| d.borrow().clone()));
     let _defs = take_definitions_for(&consts, &mut rows).map_err(|e| err(&e))?;
     let poi_partners = if poi_partners.is_empty() { poi_partners } else { with_partner_rows(&poi_partners, &rows[1..]) };
     let source: &str = &rows[0];
@@ -3041,6 +3044,7 @@ fn plot_body(
     LAST_POI_INFO.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_shape();
     let _ = equation::take_last_system();
+    let _ = section_exact::take();
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
     let _ = value::take();
@@ -3161,6 +3165,7 @@ fn plot_body(
     let drawn = diagram::take_drawn();
     directional::set_lesson(None);
     let mut plot = compiled.map_err(|e| JsError::new(&e))?;
+    let written = section_exact::take();
     // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
     let scene = fractal::take_scene().filter(|_| flat);
     // 敷き詰めの図（文書 3 の Y1。2D 表示の `@tiling` の行だけ）
@@ -4005,9 +4010,23 @@ fn plot_body(
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
     // 小さすぎて見えない・表示範囲から遠い図形: 場所と大きさを言い、寄るボタンに渡す。小さい図形の所には点を打つ
-    let near = Some(())
+    let mut near = Some(())
         .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty())
         .and_then(|_| near::look(&plot, inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(origin::abs3), dom));
+    // 点につぶれた面・見えない大きさの図形・何も描けなかった行は、空・全部・1 点のどれかを、丸めなしで確かめる
+    let settled = Some(())
+        .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty() && !origin::active())
+        // 連立方程式を解いて点を描いた行は、そのまま
+        .filter(|_| inner.positions.is_empty() || !inner.indices.is_empty())
+        .and_then(|_| {
+            let drawn = inner.positions.chunks_exact(3).chain(outline.0.chunks_exact(3)).map(|p| [p[0], p[1], p[2]].map(f64::from));
+            section_point::prove(&plot, &space, dom, drawn, near.as_ref(), written.as_ref(), &written_text)
+        });
+    if settled.is_some() {
+        near = None;
+        inner = mesh::Mesh::default();
+        outline = Default::default();
+    }
     if let Some(n) = near.as_ref().filter(|n| !n.far) {
         let p = origin::p32(n.center);
         extra.extend([p, p, [f32::NAN; 3]].concat());
@@ -4017,7 +4036,8 @@ fn plot_body(
     let mut section_note = String::new();
     if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare || built.kind.contains("点だけの解")) && extra.is_empty() && !built.kind.contains("恒等式") {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
-        if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
+        let found = settled.flatten().or_else(|| section_point::settle(&plot, &space, dom, flat));
+        if let Some((note, point)) = found.filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
             if let Some(p) = point.filter(|_| inner.positions.is_empty() && extra.is_empty()) {
                 let p = p.map(|c| c as f32);
