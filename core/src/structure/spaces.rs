@@ -244,6 +244,11 @@ pub(crate) fn family(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene
         }
         codes.push(code);
     }
+    // 2 個ずつの組だけの族は、グラフの辺（∅ が無いので、位相にはならない）
+    if !codes.is_empty() && codes.iter().all(|c| c.count_ones() == 2) {
+        let edges: Vec<(usize, usize)> = codes.iter().map(|c| (c.trailing_zeros() as usize, 63 - c.leading_zeros() as usize)).collect();
+        return Ok(graph(row, name, &names, &edges));
+    }
     let whole = if names.len() == 64 { u64::MAX } else { (1u64 << names.len()) - 1 };
     let tell = |c: u64| if c == 0 { "∅".to_string() } else { format!("{{{}}}", (0..names.len()).filter(|a| c >> a & 1 == 1).map(|a| names[a].clone()).collect::<Vec<_>>().join(", ")) };
     let has = |c: u64| codes.contains(&c);
@@ -266,6 +271,37 @@ pub(crate) fn family(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene
         draw::family(&mut out, Graph::circle(&(0..names.len()).collect::<Vec<_>>(), &names), &codes, missing, &tell);
     }
     Ok(out)
+}
+
+/// 無向グラフ $G=(V,E)$、$E\subseteq\{\{a,b\}\mid a,b\in V\}$: 頂点を円に並べ、辺を線で結ぶ
+pub(crate) fn graph(row: &Row, name: &str, names: &[String], edges: &[(usize, usize)]) -> Scene {
+    let n = names.len();
+    let mut edges = edges.to_vec();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut out = Scene::new(format!("構造 {name}（グラフ。頂点 {n} 個・辺 {} 本）", edges.len()));
+    let mut degrees = vec![0usize; n];
+    // 辺でつながる頂点の集まり（集まりの番号）
+    let mut part: Vec<usize> = (0..n).collect();
+    for &(a, b) in &edges {
+        degrees[a] += 1;
+        degrees[b] += 1;
+        let (from, to) = (part[a], part[b]);
+        part.iter_mut().filter(|p| **p == from).for_each(|p| *p = to);
+    }
+    part.sort_unstable();
+    part.dedup();
+    let (least, most) = (degrees.iter().min().copied().unwrap_or(0), degrees.iter().max().copied().unwrap_or(0));
+    out.note(if least == most { format!("どの頂点からも、辺が {least} 本出る（正則）") } else { format!("1 つの頂点から出る辺は {least}〜{most} 本") });
+    out.note(if part.len() == 1 { "どの 2 つの頂点も、辺をたどって行き来できる（連結）".to_string() } else { format!("辺をたどって行き来できる集まりは {} 個", part.len()) });
+    if row.draw {
+        let g = Graph::circle(&(0..n).collect::<Vec<_>>(), names);
+        for &(a, b) in &edges {
+            g.link(&mut out, a, b);
+        }
+        g.nodes(&mut out);
+    }
+    out
 }
 
 /// 位相の 3 つの条件と、壊れた所（足りない集合と、その元になった 2 つ）

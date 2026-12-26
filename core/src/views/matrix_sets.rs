@@ -909,6 +909,14 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     Ok(Shaped::Scene(s))
 }
 
+/// 点の文字 p を動かす像 $\{A^kp\mid p\in[0,1]^3\}$ の中身か。名前を付けても、名前の無い行（[`builder`]）と同じ点の集合
+fn moves_points(head: &str, inner: &str) -> bool {
+    let [_, cond] = split(inner, |c| c == '∣')[..] else { return false };
+    let names = crate::expand::names();
+    !head.contains('⟦')
+        && crate::parser::parse_formula(&conjuncts(cond).join(","), &names).is_ok_and(|c| crate::parser::parse_with(head, &names).is_ok_and(|e| super::point_letters::uses_point(&e, &c)))
+}
+
 /// 定義の行 `G=⦃⟦a,b;0,a⟧∣…⦄`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let quick = line.contains('⦃') && (line.contains('⟦') || line.contains("M_") || line.contains('×')) || known.claims.iter().any(|c| c.label == LABEL);
@@ -927,7 +935,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         is_matrices(t) && braced(t).is_some_and(|i| {
             let head = split(i, |c| c == '∣')[0];
             let head = head.split_once('=').map_or(head, |h| h.1).trim();
-            !head.contains('⟦') || split(head, |c| c == ',').iter().all(|h| !h.contains('@'))
+            (!head.contains('⟦') || split(head, |c| c == ',').iter().all(|h| !h.contains('@'))) && !moves_points(head, i)
         })
     };
     (ops.iter().any(|o| made(o)) || ops.iter().all(|o| written(o))).then(|| {
