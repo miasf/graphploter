@@ -79,8 +79,9 @@ fn close_numbers_are_not_a_proof() {
     assert!(k.starts_with("真か偽か、") && k.contains("確かめていません"), "{k}");
     let k = said(&row.replace(")=@", ")<@"), "", &[]);
     assert!(k.starts_with("真か偽か、"), "{k}");
-    // 小数を書いた行は、丸めた値どうしの比べ
-    assert!(said("@int(x,0,1)(exp(-x^2))=0.746824132812427", "", &[]).starts_with("成り立つ（真）"));
+    // 小数を書いた行も同じ。丸めた値だと言うなら ≈
+    assert!(said("@int(x,0,1)(exp(-x^2))=0.746824132812427", "", &[]).starts_with("真か偽か、"));
+    assert!(said("@int(x,0,1)(exp(-x^2))≈0.746824132812427", "", &[]).starts_with("成り立つ（真）"));
     assert!(said("@int(x,0,1)(exp(-x^2))=0.7468", "", &[]).starts_with("成り立たない（偽）"));
 }
 

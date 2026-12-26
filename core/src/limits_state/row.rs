@@ -439,7 +439,13 @@ fn decide(chain: &crate::parser::Chain, params: &Params, used: &[String], work: 
             continue;
         }
         let place = if total == 1 { String::new() } else { format!(": {} つ目の関係が成り立ちません", k + 1) };
-        return Some((format!("成り立たない（偽）{place}（左 {}、右 {}）{when}", l.told(), r.told()), notes, valueless));
+        // 近い値（$\sum\frac1{n^2}=1.644934066$）は、違いの見える桁まで
+        let size = |s: &State| match s {
+            State::Value(t) if t.is_number() => super::ball::value(t, 64).ok().filter(|b| b.is_real()).map(|b| b.to_f64().0),
+            _ => None,
+        };
+        let values = size(l).zip(size(r)).and_then(|(a, b)| crate::claim::close_pair(a, b)).unwrap_or_else(|| format!("左 {}、右 {}", l.told(), r.told()));
+        return Some((format!("成り立たない（偽）{place}（{values}）{when}"), notes, valueless));
     }
     // どちらも ±∞ で等しい行は、そう言う（数どうしの等号と分ける）
     let both = match states.as_slice() {
