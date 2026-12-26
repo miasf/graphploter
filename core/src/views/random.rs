@@ -554,6 +554,34 @@ fn random_claim(claims: &super::Claims, name: &str) -> bool {
     of(name) || crate::expand::split_subscript(name).is_some_and(|(h, _)| of(h))
 }
 
+/// 番号つきの名前 `D4` が、標本によらず決まる数列 $D_n=P(X\le1/n)$ の項か（乱数を使うのは確率・平均の中だけ）
+fn settled(claims: &super::Claims, name: &str) -> bool {
+    let Some(c) = crate::expand::split_subscript(name).and_then(|(h, _)| claims.get(h)) else { return false };
+    let rule = c.instead.as_deref().unwrap_or(&c.line);
+    let Some((left, right)) = rule.split_once('=') else { return false };
+    matches!(held(c), Some(Held::Passed)) && left.contains("_(") && mentions(right, claims) && outside(right).is_some_and(|v| !v.iter().any(|v| random_claim(claims, v)))
+}
+
+/// 確率・平均・分散の命令の外にある名前
+fn outside(text: &str) -> Option<Vec<String>> {
+    let (mut depth, mut inside, mut out) = (0usize, None, Vec::new());
+    for t in crate::parser::tokenize(text).ok()? {
+        match t.tok {
+            Tok::Op(o) if inside.is_none() && ["prob", "mean", "var", "cov", "corr"].contains(&o.as_str()) => inside = Some(depth),
+            Tok::LParen => depth += 1,
+            Tok::RParen => {
+                depth = depth.saturating_sub(1);
+                if inside == Some(depth) {
+                    inside = None;
+                }
+            }
+            Tok::Var(v) if inside.is_none() => out.push(v),
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
 /// 平均・分散・共分散の書き方を命令に直した文（`row` は行の全体）。直す所が無ければ `None`
 pub(super) fn spoken(text: &str, row: &str, params: &Params) -> Option<String> {
     let defs = current_defs();
@@ -613,6 +641,13 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (name, _) = named(base)?;
     if !crate::expand::definable(&name) || taken(&name) {
         return None;
+    }
+    // 標本によらず決まる数列の項の行 D_64 = 1/3 + 1/96 は、作った量でなく、ふつうの数列と同じ値の主張
+    if settled(known.claims, &name) {
+        let right = words::rewritten(right, known.claims, &taken).unwrap_or_else(|| right.into());
+        if outside(&right).is_some_and(|v| v.iter().all(|v| !random_claim(known.claims, v) || settled(known.claims, v))) {
+            return None;
+        }
     }
     let first = crate::expand::split_subscript(&name).is_some_and(|(_, d)| d == "0");
     // 過程の初めの値 X_0 = 1（確率微分方程式。sde.rs）は、乱数を使わなければふつうのスライダー・数の定義
@@ -2029,6 +2064,12 @@ fn single_row(row: &Row, text: &str) -> Result<Scene, String> {
         c.exprs.iter().for_each(|e| e.collect_vars(&mut vars));
         let defines = matches!(&c.exprs[0], Expr::Index { .. } | Expr::Apply { .. }) || matches!((&c.exprs[0], c.rels.as_slice()), (Expr::Var(v), [Rel::Eq]) if !random_claim(&current_defs().views, v));
         if !defines && !vars.iter().any(|v| coordinate(v) && !random_claim(&current_defs().views, v)) {
+            // 標本によらず決まる項だけの式 D_4 = 1/2 は、数の式
+            let defs = current_defs();
+            let random: Vec<&String> = vars.iter().filter(|v| random_claim(&defs.views, v)).collect();
+            if !random.is_empty() && random.iter().all(|v| settled(&defs.views, v)) {
+                return Ok(s);
+            }
             return Err("乱数の条件だけの行は描けません。成り立つ確率は P(X ≤ 1) のように書いてください".into());
         }
     }

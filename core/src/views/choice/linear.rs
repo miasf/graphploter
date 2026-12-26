@@ -14,24 +14,27 @@ use crate::diff::sub;
 use crate::expand::Expander;
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
+use super::balls::Kind;
 use crate::views::setmath::convex::Num;
 use crate::views::setmath::number;
 
 /// 1 次式の係数 [定数, x₁, x₂, …]
-type Row = Vec<Num>;
+pub(super) type Row = Vec<Num>;
 /// 点・向き（同次座標 [t, x₁, …]。点は t = 1、向きは t = 0）
 type Ray = Vec<Num>;
 
 /// 1 次の条件 `row·(1, x) ≤ 0`（`strict` なら <）の「かつ」
 #[derive(Debug, Clone, Default)]
-struct Poly {
+pub(super) struct Poly {
     dims: usize,
-    rows: Vec<(Row, bool)>,
+    pub(super) rows: Vec<(Row, bool)>,
 }
 
 /// 途中の生成元の数・場合の数の限り（超えたら、今までの道に任せる）
 const MOST: usize = 4096;
-const DEEP: usize = 32;
+pub(super) const DEEP: usize = 32;
+/// 頂点を数える時間の限り [ms]
+const PATIENCE: f64 = 5000.0;
 
 fn zero() -> Num {
     Num::whole(0)
@@ -50,7 +53,7 @@ fn plus(a: &Row, b: &Row) -> Row {
 }
 
 /// 1 次式の最大 $\max_k\ell_k$ として読んだ、それぞれの係数
-fn largest(e: &Expr, vars: &[String]) -> Option<Vec<Row>> {
+pub(super) fn largest(e: &Expr, vars: &[String]) -> Option<Vec<Row>> {
     if !uses(e, vars) {
         let mut r = vec![zero(); vars.len() + 1];
         r[0] = number(e)?;
@@ -81,7 +84,7 @@ fn largest(e: &Expr, vars: &[String]) -> Option<Vec<Row>> {
 }
 
 /// `vars` の 1 次式か（係数に、ほかの文字があってよい）
-fn affine(e: &Expr, vars: &[String]) -> bool {
+pub(super) fn affine(e: &Expr, vars: &[String]) -> bool {
     match e {
         e if !uses(e, vars) => true,
         Expr::Var(_) => true,
@@ -120,7 +123,7 @@ pub(crate) fn bends(e: &Expr, vars: &[String], up: bool) -> bool {
     bends_up(e, vars, up)
 }
 
-fn expanded(e: &Expr) -> Option<Expr> {
+pub(super) fn expanded(e: &Expr) -> Option<Expr> {
     crate::expand::expand(e, &crate::expand::sliders()).ok()
 }
 
@@ -138,6 +141,30 @@ fn meet(a: Vec<Poly>, b: &[Poly]) -> Option<Vec<Poly>> {
 /// 点の成分の仮の名前（利用者の書けない名前）
 fn fresh(depth: usize, k: usize) -> Vec<String> {
     (1..=k).map(|j| format!("?poly{depth}.{j}")).collect()
+}
+
+/// 条件で書いた集合の、成分の仮の名前と、その名前にした条件
+pub(super) fn opened(s: &SetE, point: &Expr, cond: &Formula, depth: usize) -> Option<(Vec<String>, Formula)> {
+    let k = crate::logic::arity(s, &crate::expand::set_def).ok()?;
+    match point {
+        Expr::Var(n) => {
+            let v = fresh(depth, k);
+            let items: Vec<Expr> = v.iter().cloned().map(Expr::Var).collect();
+            let to = if k == 1 { crate::logic::substitute(cond, &|w| (w == n).then(|| items[0].clone())) } else { crate::views::point_letters::put_formula(cond, n, items) };
+            Some((v, to))
+        }
+        Expr::Tuple(_) => {
+            let names: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+            // 中に、点の文字 1 つで書いた成分があれば、読まない
+            if k != names.len() {
+                return None;
+            }
+            let v = fresh(depth, names.len());
+            let to = crate::logic::substitute(cond, &|w| names.iter().position(|n| n == w).map(|k| Expr::Var(v[k].clone())));
+            Some((v, to))
+        }
+        _ => None,
+    }
 }
 
 /// 集合を、多面体の並び（合併）に
@@ -209,26 +236,7 @@ fn polyhedra(s: &SetE, depth: usize) -> Option<Vec<Poly>> {
         SetE::Inter(a, b) => meet(polyhedra(a, depth + 1)?, &polyhedra(b, depth + 1)?),
         SetE::Union(a, b) => Some([polyhedra(a, depth + 1)?, polyhedra(b, depth + 1)?].concat()),
         SetE::Builder { point, cond } => {
-            let (names, cond) = match point {
-                Expr::Var(n) => {
-                    let k = crate::logic::arity(s, &crate::expand::set_def).ok()?;
-                    let v = fresh(depth, k);
-                    let items: Vec<Expr> = v.iter().cloned().map(Expr::Var).collect();
-                    let to = if k == 1 { crate::logic::substitute(cond, &|w| (w == n).then(|| items[0].clone())) } else { crate::views::point_letters::put_formula(cond, n, items) };
-                    (v, to)
-                }
-                Expr::Tuple(_) => {
-                    let names: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
-                    // 中に、点の文字 1 つで書いた成分があれば、読まない
-                    if crate::logic::arity(s, &crate::expand::set_def).ok()? != names.len() {
-                        return None;
-                    }
-                    let v = fresh(depth, names.len());
-                    let to = crate::logic::substitute(cond, &|w| names.iter().position(|n| n == w).map(|k| Expr::Var(v[k].clone())));
-                    (v, to)
-                }
-                _ => return None,
-            };
+            let (names, cond) = opened(s, point, cond, depth)?;
             formula(&cond, &names, depth + 1)
         }
         _ => None,
@@ -236,7 +244,7 @@ fn polyhedra(s: &SetE, depth: usize) -> Option<Vec<Poly>> {
 }
 
 /// 条件を、`vars` の多面体の並びに
-fn formula(f: &Formula, vars: &[String], depth: usize) -> Option<Vec<Poly>> {
+pub(super) fn formula(f: &Formula, vars: &[String], depth: usize) -> Option<Vec<Poly>> {
     let whole = || vec![Poly { dims: vars.len(), rows: Vec::new() }];
     if depth > DEEP {
         return None;
@@ -360,6 +368,12 @@ fn combined(a: &Ray, c: &Num, b: &Ray, d: &Num) -> Ray {
     trimmed(a.iter().zip(b).map(|(x, y)| x.mul(c).add(&y.mul(d))).collect())
 }
 
+/// 成分の順に並べ、同じ点を 1 つに
+pub(super) fn in_order(vertices: &mut Vec<Ray>) {
+    vertices.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.cmp(b)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal));
+    vertices.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| a.cmp(b).is_eq()));
+}
+
 impl Poly {
     /// 頂点と伸びる向き。空集合なら `Some(None)`、大きすぎて求められなければ None
     fn generators(&self) -> Option<Option<Generators>> {
@@ -370,7 +384,12 @@ impl Poly {
         let mut rays: Vec<(Ray, Vec<usize>)> = Vec::new();
         // t ≥ 0 と、−row·(t, x) ≥ 0
         let walls: Vec<Ray> = std::iter::once(unit(0)).chain(self.rows.iter().map(|(r, _)| scaled(r, &Num::whole(-1)))).collect();
+        let start = crate::timing::now_ms();
         for (k, w) in walls.iter().enumerate() {
+            if crate::timing::now_ms() - start > PATIENCE {
+                crate::timing::note_cut();
+                return None;
+            }
             if let Some(at) = lines.iter().position(|l| side(w, l) != Ordering::Equal) {
                 let mut l = lines.swap_remove(at);
                 if side(w, &l) == Ordering::Less {
@@ -427,8 +446,7 @@ impl Poly {
         if self.rows.iter().any(|(r, strict)| *strict && side(r, &middle) != Ordering::Less) {
             return Some(None);
         }
-        vertices.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.cmp(b)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal));
-        vertices.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| a.cmp(b).is_eq()));
+        in_order(&mut vertices);
         Some(Some(Generators { vertices, rays: ends }))
     }
 }
@@ -439,15 +457,25 @@ impl Poly {
 
 /// 注に並べる頂点の数
 const SHOWN: usize = 6;
+/// 箱の頂点を並べる次元（これより大きければ、頂点を並べずに [`super::balls`]）
+const SMALL: usize = 4;
 
-fn point_text(v: &Ray) -> String {
-    let one = super::super::set_of_sets::number_text;
-    format!("({})", v[1..].iter().map(one).collect::<Vec<_>>().join(", "))
+pub(super) fn point_text(v: &[Num]) -> String {
+    listed(&v.iter().map(super::super::set_of_sets::number_text).collect::<Vec<_>>())
+}
+
+/// 成分の並びの文。9 個からは、続く同じ成分を「1, …, 1（60 個）」にまとめる
+pub(super) fn listed(parts: &[String]) -> String {
+    if parts.len() <= 8 {
+        return format!("({})", parts.join(", "));
+    }
+    let runs = parts.chunk_by(|a, b| a == b).flat_map(|r| if r.len() > 3 { vec![format!("{0}, …, {0}（{1} 個）", r[0], r.len())] } else { r.to_vec() });
+    format!("({})", runs.collect::<Vec<_>>().join(", "))
 }
 
 /// 最大になる所の文（頂点が 1 つなら点、2 つなら辺、3 つ以上なら面）
 fn place_text(at: &[&Ray], flat: bool) -> String {
-    let list = at.iter().take(SHOWN).map(|v| point_text(v)).collect::<Vec<_>>().join("・");
+    let list = at.iter().take(SHOWN).map(|v| point_text(&v[1..])).collect::<Vec<_>>().join("・");
     let more = if at.len() > SHOWN { format!(" など {} 個", at.len()) } else { String::new() };
     match at.len() {
         1 if flat => format!("{list} の 1 点だけ"),
@@ -474,12 +502,36 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
     if matches!(e, Expr::Tuple(_)) || !uses(&e, &vars) || !bends_up(&e, &vars, max) {
         return Ok(None);
     }
-    let Some(parts) = polyhedra(set, 0) else { return Ok(None) };
     let word = if max { "最大値" } else { "最小値" };
+    // 頂点を求めなくても分かる形
+    let ball = if affine(&e, &vars) { super::balls::read(set, 0).filter(|b| b.center.len() == n) } else { None };
+    if let Some(b) = ball.as_ref().filter(|b| b.kind == Kind::Round || b.kind == Kind::Cube && n > SMALL) {
+        if let Some((v, place)) = b.best(&e, &vars, max) {
+            let used: Vec<String> = crate::expand::sliders().keys().filter(|s| e.uses_var(s)).cloned().collect();
+            crate::expand::note_params(&used);
+            crate::expand::add_note(&format!("{word}になるのは {place}"));
+            return Ok(Some(v));
+        }
+    }
     let (mut vertices, mut rays): (Vec<Ray>, Vec<Ray>) = (Vec::new(), Vec::new());
-    let single = parts.len() == 1;
+    let cross = ball.filter(|b| b.kind == Kind::Cross);
+    let parts = match &cross {
+        Some(b) => {
+            vertices = b.corners();
+            Vec::new()
+        }
+        None => match polyhedra(set, 0) {
+            Some(p) => p,
+            None => return Ok(None),
+        },
+    };
+    let single = cross.is_some() || parts.len() == 1;
+    let cuts = crate::timing::cuts();
     for p in &parts {
         match p.generators() {
+            None if n > 3 && crate::timing::cuts() > cuts => {
+                return Err("時間切れ: 集合の頂点が多く、時間の中で並べ終わりませんでした".into());
+            }
             None => return Ok(None),
             Some(None) => {}
             Some(Some(g)) => {
@@ -535,8 +587,13 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
     } else {
         crate::expand::add_note(&format!("{word}は、頂点 {} 個での値の{}です", vertices.len(), if max { "最大" } else { "最小" }));
     }
-    let mut values = values;
-    values.dedup();
+    let mut kept: Vec<Expr> = Vec::new();
+    for v in values {
+        if !kept.contains(&v) {
+            kept.push(v);
+        }
+    }
+    let mut values = kept;
     // max・min の命令は 2 つずつ
     Ok(if values.len() == 1 { values.pop() } else { crate::views::setmath::paired(values, if max { Func::Max } else { Func::Min }) })
 }
@@ -559,7 +616,7 @@ pub(crate) fn with_argument(x: &mut Expander, op: &str, args: &[Expr]) -> Result
 }
 
 /// 注に書く文字。仮引数 `#0` なら、多面体の上の最大を右辺に持つ定義の、書いた引数の名前
-fn letter_of(name: &str) -> String {
+pub(super) fn letter_of(name: &str) -> String {
     let Some(k) = name.strip_prefix('#').and_then(|k| k.parse::<usize>().ok()) else { return crate::expand::screen_name(name) };
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
@@ -606,6 +663,12 @@ fn ranges(vertices: &[Ray], values: &[Expr], max: bool, edge: bool) -> Option<St
         (0..v.len()).filter(|k| v[*k].cmp(&m).is_eq()).collect()
     };
     // 折れ目だけ（上から見える境）
+    let show = |on: &Vec<usize>| place_text(&on.iter().map(|k| &vertices[*k]).collect::<Vec<_>>(), edge);
+    pieces(&letter_of(name), &cuts, best, show)
+}
+
+/// 文字の範囲ごとの文「b < 0 では …、b = 0 では …、b > 0 では …」。`best` の答えが同じ、隣どうしの範囲はつなぐ。範囲が多すぎれば None
+pub(super) fn pieces<K: PartialEq>(letter: &str, cuts: &[Num], best: impl Fn(&Num) -> K, show: impl Fn(&K) -> String) -> Option<String> {
     let half = Num::whole(1).div(&Num::whole(2));
     let between = |k: usize| match (k.checked_sub(1).and_then(|k| cuts.get(k)), cuts.get(k)) {
         (Some(a), Some(b)) => a.add(b).mul(&half),
@@ -613,7 +676,7 @@ fn ranges(vertices: &[Ray], values: &[Expr], max: bool, edge: bool) -> Option<St
         (None, Some(b)) => b.sub(&Num::whole(1)),
         (None, None) => zero(),
     };
-    let mut pieces: Vec<(Option<Num>, Vec<usize>)> = vec![(None, best(&between(0)))];
+    let mut pieces: Vec<(Option<Num>, K)> = vec![(None, best(&between(0)))];
     for (k, c) in cuts.iter().enumerate() {
         let next = best(&between(k + 1));
         if pieces.last().is_some_and(|p| p.1 != next) {
@@ -623,8 +686,6 @@ fn ranges(vertices: &[Ray], values: &[Expr], max: bool, edge: bool) -> Option<St
     if pieces.len() > SHOWN + 1 {
         return None;
     }
-    let letter = letter_of(name);
-    let show = |on: &[usize]| place_text(&on.iter().map(|k| &vertices[*k]).collect::<Vec<_>>(), edge);
     let text = super::super::set_of_sets::number_text;
     let mut out = Vec::new();
     for (k, (from, on)) in pieces.iter().enumerate() {

@@ -9,6 +9,8 @@
 //! - 関数の列は [`claim`]（`Claim::indexed` を真にすると、ほかの行の `F_5(x)` が [`super::ValueFn`] に届く）と [`row`]
 //! - テストは `core/tests/view_steps.rs`
 
+mod whole;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -992,6 +994,8 @@ pub(super) const INTEGRAL: usize = 12;
 const INLINE: usize = 300;
 /// 右辺に微分のある列は、ここまで式のまま進める（数の表は微分できない）
 const INLINE_DIFF: usize = 60_000;
+/// 右辺に積分のある列は、段が多項式のうちは、ここまで式のまま進める（次の積分も正確にできる。[`whole`]）
+const INLINE_WHOLE: usize = 6_000;
 /// 「そのまま」計算する段の、1 点あたりの計算の数と、入れ子の深さの上限（これを超えたら表に）
 const DIRECT: usize = 300;
 /// 「そのまま」計算する段の、1 点あたりの節の数の上限と、表のある段の中でも「そのまま」計算する、軽い段の節の数
@@ -1281,6 +1285,8 @@ thread_local! {
     static DEEP: Cell<usize> = const { Cell::new(0) };
     /// 見つかった、足りない小区間
     static NEEDED: RefCell<Vec<CellId>> = const { RefCell::new(Vec::new()) };
+    /// 小区間を作りきれずに時間切れになった頼みの番号
+    static LATE: Cell<Option<u64>> = const { Cell::new(None) };
     /// 1 回の頼みの間の、名前と番号 → 段
     static BUILT: RefCell<Option<Built>> = const { RefCell::new(None) };
     /// 作っている途中の段（自分自身を使う段を見つける）
@@ -1360,6 +1366,7 @@ fn explicit_value(x: &mut Expander, r: &StepRule, index: &Expr, given: &[Expr]) 
     let body = expand_text(x, params, &r.right, &|v| if v == r.var { Some(n.clone()) } else { r.args.iter().position(|a| a == v).map(arg) });
     MAKING.with(|m| m.borrow_mut().pop());
     let body = body?;
+    let body = whole::reduced(&body, &|v| v.starts_with('#') || params.contains_key(v)).unwrap_or(body);
     crate::expand::note_used(&r.name);
     if args.is_empty() {
         return Ok(Val::Fn { arity: r.args.len(), body });
@@ -1546,7 +1553,8 @@ fn make(params: &Params, r: &StepRule, j: i64, start: i64) -> Result<Made, Strin
         return Err(format!("{}_{j} の式が大きくなりすぎて、右辺の微分を正確に計算できません（{}_{} までは計算できます）", r.name, r.name, j - 1));
     }
     let limit = if r.right.contains("@diff") || r.right.contains('\'') { INLINE_DIFF } else { INLINE };
-    let inline = (plain && nodes <= limit).then(|| body.clone());
+    let whole = || nodes <= INLINE_WHOLE && r.right.contains("@int") && whole::polynomial(&body, &|v| vars.contains(&v) || params.contains_key(v));
+    let inline = (plain && (nodes <= limit || whole())).then(|| body.clone());
     let rank = calls.iter().map(|c| c.0.rank + 1).max().unwrap_or(0);
     let id = fieldnum::rng::name_id(&format!("stage{}{}", r.args.len(), super::random::print_of(&[&body], params)));
     let mut stage = Stage { id, arity: r.args.len(), prog, inline, sums, calls, direct: true, work: nodes, nodes, rank, memo: RefCell::default() };
@@ -1624,6 +1632,16 @@ fn integral_node(params: &Params, var: &str, ends: [&Expr; 2], body: &Expr, vars
     // 中の積分を先に
     let body = sum_nodes(params, &body.substitute(&|v: &str| (v == var).then(|| Expr::Var(own.clone()))), &names)?;
     let body = Expander::new(&defs, params).scalar(&body)?;
+    // 多項式の積分は、分数の係数のまま
+    let letter = |v: &str| vars.iter().any(|w| w == v) || params.contains_key(v);
+    if ends.iter().all(|e| e.infinity_sign().is_none()) {
+        let mut x = Expander::new(&defs, params);
+        if let (Ok(lo), Ok(hi)) = (x.scalar(ends[0]), x.scalar(ends[1])) {
+            if let Some(e) = whole::integral(&body, &own, [&lo, &hi], &letter) {
+                return Ok(Some(e));
+            }
+        }
+    }
     let mut seen = Vec::new();
     body.collect_vars(&mut seen);
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -1927,7 +1945,7 @@ fn remembered(stage: &Stage, p: &[f64], f: &dyn Fn() -> f64) -> f64 {
         return *v;
     }
     let v = f();
-    if NEEDED.with(|n| !n.borrow().is_empty()) {
+    if late() || NEEDED.with(|n| !n.borrow().is_empty()) {
         // 前の段の小区間がまだ無い（値は仮のもの）
         return v;
     }
@@ -1952,8 +1970,18 @@ fn stage_values(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
     top(stage, xs)
 }
 
+/// 今の頼みで、もう時間切れになったか
+fn late() -> bool {
+    LATE.get().is_some() && LATE.get() == timing::current_slice()
+}
+
 /// 表を使う段の値: 右辺のとおりに計算し、足りない小区間があれば、作ってからやり直す
 fn top(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
+    if late() {
+        return vec![f64::NAN; xs.len()];
+    }
+    let job = timing::job();
+    let mut grown = false;
     let widths = widths_of(stage);
     let before = NOW.with(|n| n.borrow_mut().replace(widths));
     let mut out = vec![f64::NAN; xs.len()];
@@ -1966,6 +1994,14 @@ fn top(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
             break;
         }
         while let Some(id) = todo.last().copied() {
+            // 作った小区間は覚えているので、次の頼みは続きから（1 回に 1 つは作る。段が深いと、作り始めるまでにも時間がかかる）
+            if grown && job.out_of_time() {
+                LATE.set(timing::current_slice());
+                timing::note_cut();
+                timing::note_unfinished("関数の列の値（前の段の積分を、細かい区間ごとに計算しています）");
+                NOW.with(|n| *n.borrow_mut() = before);
+                return vec![f64::NAN; xs.len()];
+            }
             if CELLS.with(|c| c.borrow().contains_key(&id)) {
                 todo.pop();
                 continue;
@@ -1976,6 +2012,7 @@ fn top(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
             if more.is_empty() {
                 todo.pop();
                 CELLS.with(|c| c.borrow_mut().insert(id, made));
+                grown = true;
             } else {
                 todo.extend(more);
             }

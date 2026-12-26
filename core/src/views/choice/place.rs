@@ -144,7 +144,7 @@ pub(super) fn place(x: &mut Expander, set: &SetE) -> Result<Place, String> {
         return Ok(Place::Line { pieces, class, complete: found.complete });
     }
     if dims > 3 {
-        return Err("選ぶ集合は、数直線・平面・空間の集合にしてください".into());
+        return Err(format!("{dims} 次元の集合の上の最大・最小は、1 次の不等式か長さで囲まれた集合の上の、1 次式だけ計算できます"));
     }
     let mut listed = set.clone();
     for _ in 0..DEPTH {
