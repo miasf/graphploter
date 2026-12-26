@@ -644,7 +644,7 @@ impl Defs {
             [c] if c.rels == [Rel::Eq] => Some((name, c.exprs[1].clone())),
             _ => None,
         }).collect();
-        let mut pointed: Vec<String> = Vec::new();
+        let mut pointed: Vec<String> = pointed_rows(&lines, &views, &names);
         loop {
             let before = pointed.len();
             for (name, body) in &bodies {
@@ -1996,7 +1996,41 @@ fn calls_point(e: &Expr, names: &[String]) -> bool {
         Expr::Neg(a) => calls_point(a, names),
         Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => calls_point(a, names) || calls_point(b, names),
         Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => calls_point(a, names) != calls_point(b, names),
+        // 値が点の数列・番号の付いた族の項（[`pointed_rows`] の名前 `p_`）と、その和
+        Expr::Index { name, .. } => names.contains(&format!("{name}_")),
+        Expr::Var(v) => v.ends_with(|c: char| c.is_ascii_digit()) && names.contains(&format!("{}_", v.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_'))),
+        Expr::Binder { op, body, .. } if matches!(op.as_str(), "sum" | "sumset") => matches!(**body, Expr::Tuple(_)) || calls_point(body, names),
         _ => false,
+    }
+}
+
+/// 値が点（組）の数列・番号の付いた族の行 `p_(k)=(k,k^2)`・`p_(j)=@indexed(…)` の名前。関数の名前と分けて `p_` と書く
+fn pointed_rows(lines: &[&str], views: &crate::views::Claims, names: &[String]) -> Vec<String> {
+    let rows: Vec<(String, Expr)> = lines
+        .iter()
+        .filter(|l| l.contains("_(") && l.contains('='))
+        .filter_map(|l| {
+            let (name, rest) = l.split_once("_(")?;
+            Some((name.trim_matches(['{', '}']).to_string(), rest.split_once('=')?.1.to_string()))
+        })
+        .chain(crate::views::index_rows::bodies(views))
+        .filter_map(|(name, body)| {
+            let body = parse_system_with(&body, names).ok()?.into_iter().next()?.exprs.into_iter().next()?;
+            Some((format!("{name}_"), body))
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    loop {
+        let before = out.len();
+        for (name, body) in &rows {
+            let vector = matches!(body, Expr::Tuple(_)) || has(body, &|e| matches!(e, Expr::Op { op, .. } if op == "unitvec" || op == "onesvec")) && !matches!(body, Expr::Op { .. } | Expr::Call(..)) || matches!(body, Expr::Op { op, .. } if op == "unitvec" || op == "onesvec");
+            if !out.contains(name) && (vector || calls_point(body, &out)) {
+                out.push(name.clone());
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
     }
 }
 
@@ -2950,6 +2984,11 @@ fn field_value(whole: &Expr, arg: &Expr) -> bool {
     by_name(l) && (is_vector_operator(r) || !matches!(arg, Expr::Tuple(_)) && ["x", "y", "z"].iter().any(|v| arg.uses_var(v)))
 }
 
+/// 式の中に、番号の付いた名前 `a_(k)`・`F_(k)(x)` があるか
+fn has_index(e: &Expr) -> bool {
+    has(e, &|e| matches!(e, Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED))
+}
+
 fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|x| {
@@ -3137,6 +3176,8 @@ pub(crate) struct Expander<'a> {
     flat_gradient: bool,
     /// 点ごとに範囲の変わる Σ・Π の添字（中の Σ・Π の端に使える。[`ends`]）
     moving: Vec<String>,
+    /// 番号と範囲を付けた族の値（[`crate::views::index_rows`]）
+    pub(crate) families: crate::views::index_rows::Memo,
 }
 
 /// 積分している経路の片（文書 6 の Z2）
@@ -3603,7 +3644,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(),
+            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(), families: Default::default(),
         }
     }
 
@@ -5520,6 +5561,12 @@ impl<'a> Expander<'a> {
         let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err("内部エラー: 集合の上の総和の形".into()) };
         let names = Self::index_vars(vars)?;
+        // 束縛する文字と同じ名前のスライダーがあると、添字 a_k の k がスライダーの値になってしまう
+        if names.iter().any(|n| self.params.contains_key(n)) && has_index(body) {
+            let put = |v: &str| names.iter().any(|n| n == v && self.params.contains_key(n)).then(|| Expr::Var(format!("{v}'")));
+            let args: Vec<Expr> = args.iter().map(|a| a.substitute(&put)).collect();
+            return self.set_sum(sum, &args);
+        }
         let cond = index_condition(sym, &names, cond)?;
         let shared = if let [v] = names.as_slice() { same_range(v, &cond, body) } else { None };
         let body = shared.as_ref().unwrap_or(body);
@@ -5543,6 +5590,9 @@ impl<'a> Expander<'a> {
             // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
             if let Some(v) = self.prime_values_total(sum, &names, &cond, body, &values) {
                 return Ok(Expr::Num(v));
+            }
+            if crate::views::index_rows::used(self, body) {
+                return self.numbered_terms(sum, &names, values.iter().cloned(), values.len(), body);
             }
             // そのほかも上限を付けない（BF17・決めたこと 2）: 項が数になる式は数で足す・掛ける。座標の入る項は、点ごとに添字の組を回して
             // 足す・掛ける命令にする（`pointwise::series`。式に展開すると木が大きくなりすぎる）
@@ -13008,6 +13058,12 @@ impl<'a> Expander<'a> {
     }
 
     fn sum_or_prod(&mut self, sum: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        // 束縛する文字と同じ名前のスライダーがあると、添字 a_k の k がスライダーの値になってしまう
+        if self.params.contains_key(var) && has_index(body) {
+            let own = format!("{var}'");
+            let body = body.substitute(&|v: &str| (v == var).then(|| Expr::Var(own.clone())));
+            return self.sum_or_prod(sum, &own, args, &body);
+        }
         let sym = if sum { "Σ" } else { "Π" };
         let [lo, hi] = args else {
             return Err(format!("{sym} は、範囲を {sym}_{{{var}=1}}^{{10}} の形で書いてください"));
@@ -13130,6 +13186,10 @@ impl<'a> Expander<'a> {
                 return Ok(Expr::Num(v));
             }
         }
+        // 番号と範囲を付けた族の項は、番号を入れてから 1 つずつ（範囲の外の番号は、そこで誤りになる）
+        if (b - a) as u64 >= MAX_TERMS as u64 && crate::views::index_rows::used(self, body) {
+            return self.numbered_terms(sum, &[var.to_string()], (a..=b).map(|k| vec![k as f64]), (b - a + 1) as usize, body);
+        }
         if (b - a) as u64 >= MAX_TERMS as u64 {
             // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
             if let Some(v) = self.many_terms(sum, var, a, b, body) {
@@ -13182,6 +13242,46 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
+    }
+
+    /// 番号と範囲を付けた族を使う、項の多い Σ・Π: 項に番号を入れて、数を足す・掛ける。項の数に上限は無く、時間だけ区切る
+    fn numbered_terms(&mut self, sum: bool, names: &[String], values: impl Iterator<Item = Vec<f64>>, count: usize, body: &Expr) -> Result<Expr, String> {
+        let sym = if sum { "Σ" } else { "Π" };
+        let job = crate::timing::job();
+        let (mut total, mut product) = (Vec::new(), crate::accurate::Product::default());
+        let mut shape: Option<Expr> = None;
+        for (done, at) in values.enumerate() {
+            let t = self.scalar(&body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| Expr::Num(at[k]))))?;
+            let items = match &t {
+                Expr::Tuple(v) | Expr::Matrix { items: v, .. } if sum => v.clone(),
+                t => vec![t.clone()],
+            };
+            let v = self.real_values(&items).ok_or_else(|| format!("{sym} の項が多いので、項は数だけの式にしてください（{count} 個）"))?;
+            if total.is_empty() {
+                total = vec![crate::accurate::Sum::default(); v.len()];
+            }
+            if total.len() != v.len() {
+                return Err(format!("{sym} の項の成分の数がそろっていません"));
+            }
+            if sum {
+                total.iter_mut().zip(&v).for_each(|(s, v)| s.add(*v));
+            } else {
+                product.add(v[0]);
+            }
+            shape.get_or_insert(t);
+            if done % 64 == 0 && job.out_of_time() {
+                return Err(format!("{sym} の項が多く、時間の中で計算できませんでした（{count} 個のうち {done} 個まで）"));
+            }
+        }
+        if !sum {
+            return Ok(Expr::Num(product.value()));
+        }
+        let mut items = total.iter().map(|s| Expr::Num(s.value()));
+        Ok(match shape {
+            Some(Expr::Tuple(_)) => Expr::Tuple(items.collect()),
+            Some(Expr::Matrix { rows, cols, .. }) => Expr::Matrix { rows, cols, items: items.collect() },
+            _ => items.next().unwrap_or(Expr::Num(0.0)),
+        })
     }
 
     /// 項が数になる Σ・Π（var = a, …, b）を、式に展開せずに数で計算する（[`crate::accurate::Sum`]。文書 19 の D15）。

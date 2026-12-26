@@ -1460,6 +1460,23 @@ export function viewDefinitionName(source: string): string | null {
   // 文字が 2 つの族 F_{a,b} = {…}
   const pair = /^([A-Za-z]|\{\w+\})_\(\s*[a-z](?:\s*,\s*[a-z])+\s*\)\s*=\s*[⦃[(]/.exec(text)
   if (pair) return plainName(pair[1])
+  // 番号の付いた族 T_{ijk}=…・x_i=…, 1≤i≤n・M_{ij}(a)=…（core/src/textbook/index_rows.rs）。偏微分の式 u_(xx)=… と、範囲の無い番号 1 つの数列は除く
+  const family = /^([A-Za-z]|\{\w+\})_\(((?:\s*(?:[A-Za-z]|\{\w+\})\s*,?)+)\)\s*(?:\(([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\)\s*)?=(?!=)(.+)$/s.exec(text)
+  if (family && family[1] !== 'd' && !/^\s*@matrixof\(/.test(family[4])) {
+    const letters = family[2].match(/\{\w+\}|[A-Za-z]/g) ?? []
+    // 右辺の後ろの条件（いちばん外のカンマより後ろ）に、番号の範囲があるか
+    let depth = 0
+    const cut = [...family[4]].findIndex((c) => {
+      depth += '([{⦃⟦'.includes(c) ? 1 : ')]}⦄⟧'.includes(c) ? -1 : 0
+      return depth === 0 && c === ','
+    })
+    const conditions = cut < 0 ? '' : [...family[4]].slice(cut + 1).join('')
+    const ranged = /[<>∈≠]|=\s*\[/.test(conditions) && letters.some((v) => new RegExp(`(?<![A-Za-z{])${v.replace(/[{}]/g, '\\$&')}(?![A-Za-z}])`).test(conditions))
+    if (new Set(letters).size === letters.length && (ranged || letters.length > 1 && !letters.some((v) => /^[xyzwtuv]$/.test(v)))) return plainName(family[1])
+  }
+  // 段の付いた族 u_i^{(0)}=…・u_i^{(k+1)}=…（同じ名前の行が 2 つで 1 つの族）
+  const staged = /^([A-Za-z]|\{\w+\})_\(\s*[A-Za-z]\s*\)\s*\^\s*\(\(\s*(?:\d+|[A-Za-z](?:\s*[+-]\s*\d+)?)\s*\)\)\s*=(?!=)/.exec(text)
+  if (staged) return plainName(staged[1])
   // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）と、極集合 B = polar(A)
   const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')

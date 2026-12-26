@@ -23,7 +23,7 @@ pub(crate) fn too_many(count: f64) -> String {
 }
 
 /// 単位ベクトルの書き方をそろえる: 数 e と読まれる `e_(i)` は名前 `{vec_e}_(i)` に、`{vec_e}_1` は `e_1` に
-fn uniform(text: &str) -> String {
+pub(crate) fn uniform(text: &str) -> String {
     const BOLD: &str = "{vec_e}_";
     let mut out = String::new();
     let mut rest = text;
@@ -151,6 +151,11 @@ fn other_units(lines: &[&str]) -> bool {
     lines.iter().any(|l| {
         ["⊗", "⊕", "⊙", "{Lambda}", "{Cl}", "@exterior", "@ring", "@group", "@operator", "@axiom", "{SB}", "{SV}"].iter().any(|w| l.contains(w)) || head(l).contains(['∧', '∨'])
     })
+}
+
+/// 行の一覧で、e_i を標準の単位ベクトルと読むか（e を別の物の名前にした行・外積などの元にする行が無い）
+pub(crate) fn standard(lines: &[&str], params: &Params) -> bool {
+    !taken("e", lines, params) && !taken("vec_e", lines, params) && !other_units(lines)
 }
 
 /// 組の字句（関数・命令・名前の引数でない、カンマのある丸括弧）の成分の数と、行列の行の数の最大。`matrices` は行列の名前（`M(1,0)` は積）
@@ -599,7 +604,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, after: bool)
     let listed_lines = given.len() - rows.len();
     let refs: Vec<&str> = given.iter().map(|l| l.trim()).collect();
     let turns = !after && !taken("R", &refs, params);
-    let own_units = !taken("e", &refs, params) && !taken("vec_e", &refs, params) && !other_units(&refs);
+    let own_units = standard(&refs, params);
     let is_row = |k: usize| k >= listed_lines || rows.iter().any(|r| r.trim() == given[k].trim());
     // 行ごとに、単位ベクトルを入れるか
     let units: Vec<bool> = given.iter().map(|l| own_units && quick(l) && (after || unit_set(l))).collect();

@@ -358,8 +358,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     title: '漸化式',
     rows: [
       [
-        key('aₙ₊₁', 'a_{n+1}=#?', '数列の漸化式（初項は a_0 = … の行）'),
-        key('aₙ', 'a_{#?}', '数列の項'),
+        { ...key('aₙ₊₁', 'a_{n+1}=#?', '数列の漸化式（初項は a_0 = … の行。長押しで、番号と段の 2 つの漸化式 u_i^{(0)} = …・u_i^{(k+1)} = … の 2 行と、i ∈ ℤ/nℤ）'), variants: ['u_{i}^{\\left(0\\right)}=#?', 'u_{i}^{\\left(k+1\\right)}=#?', 'u_{i-1}^{\\left(k\\right)}', ',\\ i\\in\\mathbb{Z}/n\\mathbb{Z}'] },
+        { ...key('aₙ', 'a_{#?}', '数列の項（長押しで、番号の範囲を付けた定義 x_i = …, 1 ≤ i ≤ n と T_{ijk} = …）'), variants: ['x_{i}=#?,\\ 1\\le i\\le n', 'T_{ij}=#?,\\ 1\\le i,j\\le n', 'T_{ijk}=#?,\\ 1\\le i,j,k\\le n'] },
         key('cobweb', '\\operatorname{cobweb}\\left(#?,#?\\right)', 'クモの巣図 cobweb(a₀, N)（開始項・反復回数）'),
         key('行列軌道', '\\operatorname{orbit}\\left(#?,\\left(#?,#?\\right),#?\\right)', '行列の反復 orbit(A, (x₀,y₀), N)。3D は初期点に第 3 成分を追加'),
       ],
