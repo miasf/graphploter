@@ -8573,12 +8573,77 @@ pub(crate) fn with_curve_ms<T>(ms: f64, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// 曲線を細かくするときの物差しにする、2D の画面の窓（[`with_window`]）
+#[derive(Clone)]
+pub struct Window {
+    /// 窓の左下と右上（表示中の座標）
+    lo: [f64; 2],
+    hi: [f64; 2],
+    /// 縦の倍率（[`crate::aspect`]）
+    up: f64,
+    /// n 次元の点を画面へ移す射影（無ければ、最初の 2 つの成分がそのまま画面の座標）
+    view: Option<View>,
+}
+
+impl Window {
+    pub fn new(dom: Domain, view: Option<View>) -> Window {
+        Window { lo: [dom.lo[0], dom.lo[1]], hi: [dom.hi[0], dom.hi[1]], up: crate::aspect::get(), view }
+    }
+
+    /// 点の画面の上の位置（横の単位の長さ。縦は倍率を掛ける）
+    fn at(&self, p: &[f64]) -> [f64; 2] {
+        let q = self.view.as_ref().map_or([p[0], p[1], 0.0], |v| v.apply(p));
+        [q[0], q[1] * self.up]
+    }
+
+    /// 線分と曲線の間に許すずれ。窓の中は対角線の 10⁻⁴（画面で 0.2 画素ほど）。窓から離れた所は、離れた分だけゆるくする
+    /// （深く拡大したとき、映らない所まで同じ細かさにすると点の数の上限を使い切り、映る所が粗いまま残る）
+    fn allowed(&self, seen: &[[f64; 2]]) -> f64 {
+        let (lo, hi) = ([self.lo[0], self.lo[1] * self.up], [self.hi[0], self.hi[1] * self.up]);
+        let mut gap = [0.0f64; 2];
+        for c in 0..2 {
+            let (a, b) = seen.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[c]), b.max(p[c])));
+            gap[c] = (a - hi[c]).max(lo[c] - b).max(0.0);
+        }
+        1e-4 * (hi[0] - lo[0]).hypot(hi[1] - lo[1]) + 2e-3 * gap[0].hypot(gap[1])
+    }
+}
+
+thread_local! {
+    /// 作っている曲線の窓（[`with_window`]）。無ければ、渡された許容差をどこでも同じに使う
+    static WINDOW: std::cell::RefCell<Option<Window>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` の間に作る曲線を、窓に映る長さで見て細かくする
+pub fn with_window<T>(w: Option<Window>, f: impl FnOnce() -> T) -> T {
+    let before = WINDOW.with(|c| c.replace(w));
+    let out = f();
+    WINDOW.with(|c| c.replace(before));
+    out
+}
+
 /// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
 fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
     let split = |flat: Vec<f64>| -> Vec<Vec<f64>> { flat.chunks_exact(d).map(|c| c.to_vec()).collect() };
     let budget = CURVE_MS.with(|c| c.get());
     let start = crate::timing::now_ms();
+    let window = WINDOW.with(|c| c.borrow().clone());
+    // 点 m・q（区間の中点と黄金比の位置）が、両端 a・b を結ぶ線分の同じ位置から、許すずれより離れているか
+    let bent = |a: &[f64], b: &[f64], m: &[f64], q: &[f64], probe: f64| -> bool {
+        let off = |[a, b, m, q]: [&[f64]; 4], tol: f64| {
+            let on = |s: f64| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x + s * (y - x)).collect() };
+            dist(m, &on(0.5)) > tol || (finite(q) && dist(q, &on(probe)) > tol)
+        };
+        let Some(w) = &window else { return off([a, b, m, q], tol) };
+        let [a, b, m, q] = [a, b, m, q].map(|p| w.at(p));
+        // 射影できない点（視点の後ろ）が混ざる区間は、元の長さのまま見る
+        if ![a, b, m].iter().all(|p| finite(p)) {
+            return true;
+        }
+        let seen: Vec<[f64; 2]> = [a, b, m, q].into_iter().filter(|p| finite(p)).collect();
+        off([&a, &b, &m, &q], w.allowed(&seen).min(tol * w.up.max(1.0)))
+    };
 
     let mut ts = curve_grid(t, n);
     let mut ps = split(eval(&ts));
@@ -8619,10 +8684,7 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
             if c < cand.len() && cand[c] == k {
                 let (a, b, m, q) = (&ps[k], &ps[k + 1], &mps[c], &pps[c]);
                 let insert = if finite(a) && finite(b) && finite(m) {
-                    // 中点（と黄金比の位置の点）が、両端を結ぶ線分の同じ位置からどれだけずれているか
-                    let mid: Vec<f64> = a.iter().zip(b).map(|(x, y)| (x + y) / 2.0).collect();
-                    let on: Vec<f64> = a.iter().zip(b).map(|(x, y)| x + PROBE * (y - x)).collect();
-                    dist(m, &mid) > tol || (finite(q) && dist(q, &on) > tol)
+                    bent(a, b, m, q, PROBE)
                 } else {
                     true // 定義されない点との境目を探す
                 };

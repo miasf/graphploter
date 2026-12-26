@@ -40,16 +40,20 @@ export function computeRect(view: Rect, margin = VIEW_MARGIN): Rect {
   }
 }
 
-/** 動かしている間に作り直すか: 画面が計算した範囲からはみ出した、または計算した範囲が画面の 3 倍を超えて広い（拡大で粗くなった） */
+/**
+ * 動かしている間に作り直すか: 画面が計算した範囲からはみ出した、または計算した範囲が画面の 3 倍を超えて広い（拡大で粗くなった）。
+ * 縦だけの拡大（縦の倍率）でも粗くなるので、幅と高さを別々に見る
+ */
 export function needsRecompute(view: Rect, computed: Rect | null): boolean {
   if (!computed) return true
   const inside = view.x0 >= computed.x0 && view.x1 <= computed.x1 && view.y0 >= computed.y0 && view.y1 <= computed.y1
-  return !inside || computed.x1 - computed.x0 > 3 * (view.x1 - view.x0) * (1 + 1e-9)
+  const wide = (c0: number, c1: number, v0: number, v1: number) => c1 - c0 > 3 * (v1 - v0) * (1 + 1e-9)
+  return !inside || wide(computed.x0, computed.x1, view.x0, view.x1) || wide(computed.y0, computed.y1, view.y0, view.y1)
 }
 
 /**
  * 止まったときに細かく作り直すか: 最後の依頼が粗かった、画面の中心が計算した範囲の中心から
- * 画面の大きさの 15 % 以上ずれた、幅の比が VIEW_MARGIN から 2 割以上ずれた、のどれか。
+ * 画面の大きさの 15 % 以上ずれた、幅か高さの比が VIEW_MARGIN から 2 割以上ずれた、のどれか。
  */
 export function needsRefine(view: Rect, computed: Rect | null, lastWasCoarse: boolean): boolean {
   if (!computed || lastWasCoarse) return true
@@ -58,8 +62,8 @@ export function needsRefine(view: Rect, computed: Rect | null, lastWasCoarse: bo
   const dx = Math.abs((view.x0 + view.x1) / 2 - (computed.x0 + computed.x1) / 2)
   const dy = Math.abs((view.y0 + view.y1) / 2 - (computed.y0 + computed.y1) / 2)
   if (dx >= 0.15 * vw - 1e-12 * vw || dy >= 0.15 * vh - 1e-12 * vh) return true
-  const ratio = (computed.x1 - computed.x0) / vw
-  return Math.abs(ratio / VIEW_MARGIN - 1) >= 0.2
+  const off = (computed: number, shown: number) => Math.abs(computed / shown / VIEW_MARGIN - 1) >= 0.2
+  return off(computed.x1 - computed.x0, vw) || off(computed.y1 - computed.y0, vh)
 }
 
 export type ViewTicks = {

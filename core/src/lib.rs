@@ -8284,6 +8284,11 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// 2D の曲線を細かくするときの窓。3D と対数の軸（画面の長さが値の差で決まらない）では無し
+    fn window(&self, view: Option<mesh::View>) -> Option<mesh::Window> {
+        (self.flat && !self.logs.any()).then(|| mesh::Window::new(self.dom, view))
+    }
+
     /// 2D の切り口の平面の位置 c（切り口でなければ 0）。点を作ってから切る図形（媒介変数表示など）は、この平面で切る。
     /// 関係の行は式の段でずらしてある（[`equation::Space::flat_shift`]）ので、その図形の点・白丸は縦 = 0 の平面で見る
     fn flat_pos(&self) -> f64 {
@@ -10273,13 +10278,13 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
             let breaks = explicit_curve_ends(expr, prog, names, *axis, ctx);
-            (b.inner, b.holes) = if prog.has_slow_pointwise() {
+            (b.inner, b.holes) = mesh::with_window(ctx.window(None), || if prog.has_slow_pointwise() {
                 // 点ごとの極限（座標を含む ∞ の積・入れ子の …・X7 の極限）の曲線は、細かくする回を 1 秒まで（1 点ごとに重い。
                 // 文書 19 の EL11、計画 docs/plan-bugfix.md の決めたこと 4）
                 mesh::with_curve_ms(1000.0, || mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks))
             } else {
                 mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks)
-            };
+            });
             add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
             curve_ends(&mut b, &breaks, *axis, ctx, |_| [true; 3]);
         }
@@ -10382,7 +10387,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {
             b.curve = true;
-            b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 1e-4));
+            let window = (!ctx.flat_slice).then(|| ctx.window(Some(ctx.view.clone()))).flatten();
+            b.shape = Some(mesh::with_window(window, || mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 1e-4)));
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
