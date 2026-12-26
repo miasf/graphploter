@@ -4751,6 +4751,8 @@
       item.usedParams = []
       item.info = spanRow.info
       item.kind = undefined
+      item.params = []
+      item.autoCoord = undefined
       rangePaths.set(item.id, null)
       scheduleExact(item, '', true)
       noteDefinition(item, null, '')
@@ -5090,7 +5092,7 @@
     }
     // 行に分けて書いた組は、3 次元の表示のままでも、この行だけ要る次元の影として頼む
     const lifted = joint !== undefined && req.space.dims < joint.dims
-    if (lifted) req.space = resizeSpace(req.space as Space, joint.dims)
+    if (lifted) req.space = { ...resizeSpace(req.space as Space, joint.dims), perspective: 0 }
     // 残りの引数を動かしても、色の基準は同じ
     item.paintShared = multiSrc ? multiPaint(item, multiSrc) : undefined
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
@@ -13344,6 +13346,7 @@
             onBoolean={(on) => setBoolean(item, on)}
             jointHint={jointed.hints.get(item.id)}
             jointOffer={jointed.offers.get(item.id)}
+            jointRow={[...jointed.offers.values()].some((o) => o.rows.includes(item.id))}
             onJoint={() => {
               const offer = jointed.offers.get(item.id)
               if (offer) for (const it of items) if (offer.rows.includes(it.id)) it.joined = offer.joined ? undefined : true

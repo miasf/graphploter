@@ -128,6 +128,10 @@ fn order_names_and_directions() {
         let (a, b) = (z * z, z * z * z);
         close("3 つ", p, &[z.re, z.im, a.re, a.im, b.re, b.im], 2e-4);
     }
+    // 実数の座標だけなら、座標の割り当ては書かない
+    let d = draw("@joint(x,1,cos(t);y,1,sin(t))", &[], &[], 3, FULL);
+    d.known().for_each(|p| close("円", &[p[0].hypot(p[1]), p[2]], &[1.0, 0.0], 1e-5));
+    assert!(!d.kind.contains("x = x"), "{}", d.kind);
     // 複素数と実数: z = e^{2it}、s = t/4 なら z = e^{8is}
     let d = draw("@joint(z,2,e^(2i t);s,1,t/4)", &[], &[], 3, FULL);
     for p in d.known() {

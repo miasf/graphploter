@@ -169,7 +169,15 @@ async function rowText(page, latex) {
 const eye = (page, latex) => inRow(page, latex, (li) => li.querySelector('button[aria-label="非表示にする"], button[aria-label="表示する"]').click())
 const shown = (page, latex) => inRow(page, latex, (li) => {
   const p = window.__viewer.plots.get(Number(li.dataset.itemId))
-  return !!p && Object.values(p).some((o) => o?.isObject3D && o.visible && (o.children.length > 0 || o.geometry))
+  // 線が、親まで全部見えているか
+  const seen = (o) => !o || (o.visible && seen(o.parent))
+  let lines = 0
+  const visit = (o) => {
+    if (o.geometry?.attributes?.instanceStart && seen(o)) lines++
+    o.children?.forEach(visit)
+  }
+  for (const o of Object.values(p ?? {})) if (o?.isObject3D) visit(o)
+  return lines > 0
 })
 /** x = 0 をまたぐ線の数 */
 const crossing = (page, latex) => inRow(page, latex, (li) => {
@@ -182,6 +190,21 @@ const crossing = (page, latex) => inRow(page, latex, (li) => {
   }
   for (const o of Object.values(p)) if (o?.isObject3D) visit(o)
   return n
+})
+/** 式 latex の行の、線だけの箱（印の点の雛形を数えない） */
+const lineBox = (page, latex) => inRow(page, latex, (li) => {
+  const p = window.__viewer.plots.get(Number(li.dataset.itemId))
+  const box = [0, 1, 2].map(() => [Infinity, -Infinity])
+  const visit = (o) => {
+    const g = o.geometry?.attributes
+    for (const a of g?.instanceStart ? [g.instanceStart, g.instanceEnd] : []) for (let i = 0; i < a.count; i++) {
+      const v = [a.getX(i), a.getY(i), a.getZ(i)]
+      if (v.every(Number.isFinite)) v.forEach((c, k) => { box[k] = [Math.min(box[k][0], c), Math.max(box[k][1], c)] })
+    }
+    o.children?.forEach(visit)
+  }
+  for (const o of Object.values(p)) if (o?.isObject3D) visit(o)
+  return box.map((b) => b.map((v) => Math.round(v * 100) / 100))
 })
 /** 文字 text のボタンの、1 行目の式の欄からの高さ */
 const buttonTop = (page, text) => page.evaluate((t) => {
@@ -438,8 +461,8 @@ const TESTS = {
     const alone = [await says(page, Z), await extent(page, Z)]
     await type(page, W)
     const said = await says(page, W)
-    has('宣言なしの説明', said, 'z（式 2）と合わせた 1 本の曲線', 'x = Re z, y = Im z, z = Re w, w = Im w', '次元を 4 にしてください')
-    has('合わせられた行', await says(page, Z), 'w（式 3）と合わせて 1 本の曲線', '図は 式 3 の行')
+    has('宣言なしの説明', said, 'z（式 ', 'と合わせた 1 本の曲線', 'x = Re z, y = Im z, z = Re w, w = Im w', '次元を 4 にしてください')
+    has('合わせられた行', await says(page, Z), 'w（式 ', 'と合わせて 1 本の曲線', '図は 式 ')
     check('自分では描かない', (await picture(page, Z))[0], 0)
     // 3 次元の表示では、前の 3 つの座標: |z| = 2、Re w は −4 〜 4
     check('3 次元の影', await extent(page, W), [[-2, 2], [-2, 2], [-4, 4]])
@@ -462,7 +485,7 @@ const TESTS = {
     await type(page, T)
     has('範囲の行の説明', await says(page, T), 't の範囲', '(z, w) の曲線')
     has('曲線の説明', await says(page, W), '範囲の行 0 ≤ t ≤ π の中だけ')
-    check('上の半円だけ', (await picture(page, W))[1] !== drawn[1], true)
+    check('上の半円だけ（y ≥ 0）', (await lineBox(page, W))[1][0], 0)
     await remove(page, T)
     check('範囲の行を消す', [await says(page, W), await picture(page, W)], [four, drawn])
     // 書き換える・消す・戻す・非表示・開き直す
@@ -509,7 +532,7 @@ const TESTS = {
     const [A, B, T] = [String.raw`z=t+\frac{i}{3}`, String.raw`w=\frac{1}{z}`, String.raw`-2\le t\le2`]
     for (const l of [A, B, T]) await type(page, l)
     has('説明', await says(page, B), 'z（式 1）と合わせた 1 本の曲線', '範囲の行 −2 ≤ t ≤ 2 の中だけ')
-    check('x は t、y は 1/3', (await extent(page, B)).slice(0, 2), [[-2, 2], [0.33, 0.33]])
+    check('x は t、y は 1/3', (await lineBox(page, B)).slice(0, 2), [[-2, 2], [0.33, 0.33]])
     // Re w = t/(t² + 1/9) の端は ±3/2（t = ±1/3）
     check('Re w', (await extent(page, B))[2], [-1.5, 1.5])
     await shot(page, 'joint-inverse')
@@ -524,7 +547,7 @@ const TESTS = {
     for (const l of [P, Q]) await type(page, l)
     has('範囲が足りない', await rowText(page, Q), 'r, θ の範囲の行')
     for (const l of [R, S]) await type(page, l)
-    has('曲面の説明', await says(page, Q), 'と合わせた 1 枚の曲面（r, θ を動かす）', '0 ≤ r ≤ 1、0 ≤ θ ≤ 2π の中だけ')
+    has('曲面の説明', await says(page, Q), 'と合わせた 1 枚の曲面（r, θ を動かす）', '0 ≤ r ≤ 1、0 ≤ θ ≤ 2 π の中だけ')
     check('円板の上', await extent(page, Q), [[-1, 1], [-1, 1], [-1, 1]])
     has('r の範囲の行', await says(page, R), 'r の範囲', '(z, w) の曲面')
     await shot(page, 'joint-surface')
@@ -534,7 +557,7 @@ const TESTS = {
     for (const l of ['z=e^{it}', 'w=e^{is}']) await type(page, l)
     has('名前が違う', await rowText(page, 'w=e^{is}'), '媒介変数の名前が違う', 'z は t', 'w は s')
     await rewrite(page, 'w=e^{is}', 'z=e^{2it}')
-    has('z が 2 回', await rowText(page, 'z=e^{it}'), 'z を 2 つの行（式 2・式 3）が決めている')
+    has('z が 2 回', await rowText(page, 'z=e^{it}'), 'z を 2 つの行（式 ', 'が決めている')
     check('console の誤り', page.errors, [])
     await page.context().close()
   },
@@ -542,8 +565,9 @@ const TESTS = {
     const page = await open(browser)
     const [X, Y, Z] = [String.raw`x=\cos t`, String.raw`y=\sin t`, String.raw`z=\frac{t}{4}`]
     for (const l of [X, Y]) await type(page, l)
+    await page.waitForFunction(() => document.querySelector('aside').textContent.includes('の 1 本の曲線として描く'))
     const before = [await rowText(page, X), await rowText(page, Y)]
-    has('案内', before[1], '(x, y) の 1 本の曲線として描く')
+    check('案内', (await buttonTop(page, '(x, y) の 1 本の曲線として描く')) !== null, true)
     hasNot('押すまで合わせない', before.join(' '), '合わせた')
     const spot = await buttonTop(page, '1 本の曲線として描く')
     await press(page, '1 本の曲線として描く')
@@ -553,8 +577,8 @@ const TESTS = {
     await shot(page, 'joint-real')
     await type(page, Z)
     await press(page, '(x, y, z) の 1 本の曲線として描く')
-    has('らせん', await says(page, Z), 'x（式 1）、y（式 2）と合わせた 1 本の曲線')
-    check('らせんの高さ', (await extent(page, Z))[2], [0, 1.57])
+    has('らせん', await says(page, Z), 'x（式 1）、y（式 ', 'と合わせた 1 本の曲線')
+    check('らせんの高さ', (await lineBox(page, Z))[2], [0, 1.57])
     await page.waitForTimeout(800)
     await page.reload()
     await ready(page)

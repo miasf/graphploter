@@ -108,9 +108,11 @@ fn tuple(inner: &str, params: &Params) -> Result<(String, What), String> {
         }
     }
     let dims = items.len();
+    // x = x, y = y は書かない
+    let plain = letters.iter().enumerate().all(|(k, l)| l.size == 1 && face(&l.name) == shown(k));
     let axes = axes.join(", ");
     let small = format!("{} を合わせた図は、{dims} つの実の座標（{axes}）の中にあります。次元を {dims} 以上にしてください", letters.iter().map(|l| face(&l.name)).collect::<Vec<_>>().join(", "));
-    Ok((format!("({})", items.join(",")), What::Drawn { dims, small, notes: vec![axes], always: false }))
+    Ok((format!("({})", items.join(",")), What::Drawn { dims, small, notes: if plain { Vec::new() } else { vec![axes] }, always: false }))
 }
 
 fn uses(e: &Expr, name: &str) -> bool {

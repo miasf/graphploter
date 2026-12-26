@@ -184,6 +184,8 @@
     jointHint?: string
     jointOffer?: { label: string; joined: boolean }
     onJoint?: () => void
+    /** 案内のボタンで読みの変わる行（押しても、下の行・ボタンが動かないように、説明の高さを保つ） */
+    jointRow?: boolean
     /** 式の中の実数を複素数として評価するか（#135） */
     onComplexEval?: (on: boolean) => void
     /** z を複素数 x + iy として読むか（文書 6 の Z6） */
@@ -554,6 +556,7 @@
     jointHint,
     jointOffer,
     onJoint,
+    jointRow = false,
     onComplexEval,
     onComplexZ,
     multiView,
@@ -1331,11 +1334,12 @@
   // 「点｜区間」を選べる行・複素数の行（ℂ を出す行）も同じ（式を書き換えるまで縮めない）
   let statusEl = $state<HTMLElement>()
   let statusMin = $state(0)
+  const keepsJoint = $derived(jointRow)
   $effect(() => {
     const el = statusEl
     void item.latex
     statusMin = 0
-    if (!el || !(item.showSettings || pairRow || complexStrip || multiSource || jointOffer)) return
+    if (!el || !(item.showSettings || pairRow || complexStrip || multiSource || keepsJoint)) return
     const ro = new ResizeObserver(() => {
       const h = el.getBoundingClientRect().height
       if (h > statusMin) statusMin = h
@@ -2767,6 +2771,10 @@
     {#if sliceGraph && onSlicePos}
       <SliceGraph {...sliceGraph} color={item.color} onPos={onSlicePos} />
     {/if}
+    {#if jointOffer && onJoint}
+      <!-- 実数の座標を分けて書いた行。押すと t の範囲の欄が出るので、ボタンが動かないように、その上に置く -->
+      <button type="button" class="add-slider" aria-pressed={jointOffer.joined} onmousedown={(e) => e.preventDefault()} onclick={() => onJoint()}>{jointOffer.label}</button>
+    {/if}
     {#if hidden.mode === 'slice' || hidden.mode === 'field' || hidden.mode === 'fog'}
       <!-- この式だけの断面の値（決めた座標だけ。× で次元の設定の値に戻す） -->
       {#each hiddenCoords.filter((n) => item.slice && n in item.slice) as name (name)}
@@ -3016,10 +3024,6 @@
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
-    {#if jointOffer && onJoint}
-      <!-- 実数の座標を分けて書いた行。押しても文の行数が変わらず、ボタンが動かないように、説明の欄の一番上に置く -->
-      <button type="button" class="add-slider" aria-pressed={jointOffer.joined} onmousedown={(e) => e.preventDefault()} onclick={() => onJoint()}>{jointOffer.label}</button>
-    {/if}
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
