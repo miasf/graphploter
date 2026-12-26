@@ -281,6 +281,8 @@ const SYMBOLS: Record<string, string> = {
   Diamond: '◇',
   // 指示関数の値の印（indicatorValues が引数のある \mathbf{1}_S(x) の場合分けの前に置く。文書 23 の ST1）。計算エンジンが読み方の行を出す
   gpindicator: ' @indicator',
+  // アイバーソンの括弧 [φ]（Converter.iversonBracket。同じ場合分けで、読み方の行だけ違う）
+  gpiverson: ' @iverson',
   prime: "'",
   doubleprime: "''",
   limits: '',
@@ -2069,7 +2071,7 @@ class Converter {
       // 成分で決めた行列 [a_{ij}]_{i,j=1}^{n}・[a_{ij}]_{1\le i,j\le n}（文書 35 の DT1）
       const ranges = entryRanges(sub, sup)
       if (ranges) {
-        this.out += ` @matrixof(${ranges})(${new Converter(this.toks.slice(start, k)).run().trim()}) `
+        this.out += ` @matrixof(${ranges})(${entryText(this.toks.slice(start, k))}) `
         this.i = next
         return true
       }
@@ -2165,7 +2167,7 @@ class Converter {
     const limits = limitsAt(this.toks, closeAt)
     const ranges = limits.sub && entryRanges(limits.sub, limits.sup)
     if (ranges) {
-      this.out += ` @matrixof(${ranges})(${new Converter(inner).run().trim()}) `
+      this.out += ` @matrixof(${ranges})(${entryText(inner)}) `
       this.i = limits.k
       return true
     }
@@ -2813,6 +2815,7 @@ class Converter {
     // [ ] はリスト（媒介変数表示の中で、要素ごとに図形をまとめて描く）
     if (t === '[' || t === '\\lbrack') {
       if (this.evaluationBracket(false)) return
+      if (this.iversonBracket(false)) return
       // ガウス記号 [x]（D6）
       if (this.gaussBracket(false)) return
       this.out += '['
@@ -3146,6 +3149,7 @@ class Converter {
         if (d === '(' && this.qPochhammer(this.i)) return
         if (OPENERS[d] === '[' && this.evaluationBracket(true)) return
         // ガウス記号 \left[x\right]（D6）
+        if (OPENERS[d] === '[' && this.iversonBracket(true)) return
         if (OPENERS[d] === '[' && this.gaussBracket(true)) return
         // 内積 ⟨a, b⟩ と、ノルム ‖a‖
         if (d === '\\langle' || d === '<') {
@@ -3873,10 +3877,11 @@ class Converter {
       case 'oint':
       case 'iint':
       case 'oiint':
-      case 'iiint': {
+      case 'iiint':
+      case 'iiiint': {
         // 定積分 \int_{a}^{b} … dt → @int(t,a,b)(…)、不定積分 \int … dx → @int(x)(…)、
         // 領域の上の積分 \iint_{\{(x,y)\mid …\}} … dA・\int_{[0,1]\times[0,2]} … dx\,dy → @intset((x,y),条件…)(…)
-        const multi = name === 'iint' || name === 'oiint' ? 2 : name === 'iiint' ? 3 : 1
+        const multi = foldsOf(t)
         // 確率積分 ∫_0^T f dW_t・∫_0^T f∘dW_t（文書 41 の CG5。stochasticText.ts）
         if (multi === 1 && name !== 'oint' && !this.pv) {
           const s = stochasticAt(this.toks, this.i, limitsAt(this.toks, this.i - 1))
@@ -4037,6 +4042,11 @@ class Converter {
           // 区間の和 [0,1]∪[2,3]・ℝ・有限集合の上の ∫ … dx（今までは誤り。文書 28 の 2.7）
           const set = multi === 1 && vars.length === 1 && !arc ? lineSetText(subToks) : null
           if (set === null) throw e
+          // ∫_ℝ [φ] dw・∫_ℝ 1_{φ} dw（φ は大小の条件）は、端が ±∞ の定積分（ほかの文字が残っていても、その文字の関数になる）
+          if (set === 'ℝ' && /@(?:indicator|iverson)\(/.test(body) && !/[∈∉∃∀]/.test(body)) {
+            this.out += ` @int(${vars[0]},-∞,∞)(${body}) `
+            return
+          }
           this.out += ` @lebint(${set}; {dx}; ${vars[0]})(${body}) `
           return
         }
@@ -4589,6 +4599,33 @@ class Converter {
   }
 
   /**
+   * アイバーソンの括弧 [φ]・\left[φ\right]（this.i は開き括弧の次）: 中が条件 1 つ（大小・等号・所属・∧ ∨ ¬ でつないだもの、割り切る 3 \mid k、
+   * 「k は 3 の倍数」）なら、成り立てば 1・成り立たなければ 0 の @iverson(…) を出して true。リスト・区間 [1,2]・ガウス記号 [x]・
+   * 拡大係数行列 [A \mid b]・確率 P[X \le 1]・論理の文や集合の条件の中のかっこ [x>0 \lor y>0] \Rightarrow … は、今までの読み
+   */
+  private iversonBracket(scalable: boolean): boolean {
+    const open = this.i - (scalable ? 2 : 1)
+    const span = bracketSpan(this.toks, open, ['[', '\\lbrack'])
+    if (span === null || ![']', '\\rbrack'].includes(this.toks[span.next - 1])) return false
+    const blank = (t: Token) => SPACES.has(t) || isSpaceTok(t)
+    const inner = span.inner.filter((t) => !blank(t))
+    const before = this.toks.slice(0, open).filter((t) => !blank(t))
+    const rest = this.toks.slice(span.next).filter((t) => !blank(t))
+    if (rest[0] === '_' || rest[0] === "'" || /(?:[A-Z}∈∉]|\^\(-1\))\s*$/.test(this.out)) return false
+    const logic = (t: Token | undefined) => t !== undefined && (LOGIC_NEIGHBORS.has(t) || QUANTIFIERS.has(t))
+    const last = before[before.length - 1]
+    if (logic(last) || logic(rest[0]) || before.some((t) => QUANTIFIERS.has(t))) return false
+    // 集合・場合分けの条件の全体のかっこ
+    if (['\\mid', '|', ':', '&', ','].includes(last) && (rest[0] === undefined || ['\\right', '\\}', '}', ',', '\\\\', '\\end'].includes(rest[0]))) return false
+    const cond = iversonCondition(inner)
+    if (cond === null) return false
+    const text = new Converter(['\\gpiverson', '\\left', '(', '\\begin', '{', ...'cases', '}', '1', '&', ...cond, '\\\\', '0', '\\end', '{', ...'cases', '}', '\\right', ')']).run()
+    this.out += text
+    this.i = span.next
+    return true
+  }
+
+  /**
    * ガウス記号 [x]・\left[x\right]（D6。this.i は開き括弧の次）: 要素が 1 つだけの角括弧を、式の中（四則・関係の間）に置いたものなら
    * @gauss(x) を出して true。行の全体の [x]（リスト）・名前の直後の f[A]・f^{-1}[B]（像・逆像）・∈ の後・添字の続く [a]_{\sim}・
    * 括弧で始まる和の [(x+1)^2+1]（括弧の重ねの外側）は今のまま
@@ -4913,6 +4950,13 @@ const engineVar = (v: string) => (v.startsWith('\\') ? v.slice(1).replace(/^var/
 function differentialAt(toks: Token[], p: number): { v: string; len: number; vector?: boolean } | null {
   const letter = (k: number) => (/^[A-Za-z]$/.test(toks[k] ?? '') || DIFF_GREEK.has(toks[k] ?? '') ? toks[k] : null)
   const t = toks[p]
+  // 番号の付いた変数 dx_1・dx_{12}（v は x_1。len は、v の最後の字句の手前まで）
+  const at = t === 'd' || t === '\\differentialD' ? p + 1 : (t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd' && toks[p + 3] === '}' ? p + 4 : -1
+  if (at > 0 && /^[a-z]$/.test(toks[at] ?? '') && toks[at + 1] === '_') {
+    const close = toks[at + 2] === '{' ? closeBraceAt(toks, at + 2) : at + 2
+    const number = (toks[at + 2] === '{' ? toks.slice(at + 3, close) : [toks[at + 2] ?? '']).join('')
+    if (/^\d+$/.test(number)) return { v: `${toks[at]}_${number}`, len: close - p }
+  }
   // ベクトルの微分 d\mathbf{r}・d\vec{S}（len は文字の手前まで。文字の後の } も読み飛ばすので、文字の位置に 1 足して返す）
   if ((t === 'd' || t === '\\differentialD') && ['\\mathbf', '\\vec', '\\boldsymbol', '\\overrightarrow', '\\mathbb'].includes(toks[p + 1] ?? '') && toks[p + 2] === '{' && letter(p + 3) && toks[p + 4] === '}') {
     return { v: toks[p + 3], len: 4, vector: true }
@@ -4946,7 +4990,7 @@ function fillUnitIntegrands(toks: Token[]): Token[] {
   // 後ろの積分から（前に 1 を入れても、まだ見ていない前の積分の位置は変わらない）
   for (let i = out.length - 1; i >= 0; i--) {
     if (!INTEGRALS.has(out[i])) continue
-    const multi = out[i] === '\\iint' || out[i] === '\\oiint' ? 2 : out[i] === '\\iiint' ? 3 : 1
+    const multi = foldsOf(out[i])
     const head = limitsAt(out, i)
     let span
     try {
@@ -5325,7 +5369,7 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
     if (depth !== 0) continue
     if (t2 === '\\int' || t2 === '\\intop' || t2 === '\\smallint' || t2 === '\\oint') pending += 1
     else if (t2 === '\\iint' || t2 === '\\oiint') pending += 2
-    else if (t2 === '\\iiint') pending += 3
+    else if (t2 === '\\iiint' || t2 === '\\iiiint') pending += foldsOf(t2)
     const d = differentialAt(toks, p)
     // 内側の積分の dμ(x)・μ(dx)（文書 41 の CG9）
     if (!d && pending > 0 && !INTEGRALS.has(t2)) {
@@ -5363,10 +5407,19 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
     let q = p
     for (;;) {
       while (SPACES.has(toks[q] ?? '')) q++
-      const e = differentialAt(toks, q)
-      if (!e || vars.length >= Math.max(multi, 3)) break
+      // dx_1 \cdots dx_n: 間の番号の変数
+      let r = q
+      if (vars.length > 0 && ELLIPSIS.has(toks[r] ?? '')) do r++
+      while (SPACES.has(toks[r] ?? ''))
+      const e = differentialAt(toks, r)
+      if (!e || e.vector) break
+      if (r > q) {
+        const [a, b] = [vars[vars.length - 1], e.v].map((v) => /^([a-z])_(\d+)$/.exec(v))
+        if (!a || !b || a[1] !== b[1] || Number(b[2]) <= Number(a[2])) break
+        for (let k = Number(a[2]) + 1; k < Number(b[2]); k++) vars.push(`${a[1]}_${k}`)
+      }
       vars.push(e.v)
-      q += e.len + 1
+      q = r + e.len + 1
     }
     return { end, vars, vector: false, next: q }
   }
@@ -5533,7 +5586,12 @@ function regionOf(toks: Token[], vars: string[]): string {
   }
   // 区間の直積 [a,b]×[c,d]
   const text = new Converter(toks).run()
-  const boxes = text.split(/[*×]/).map((p) => p.trim())
+  // 同じ区間のくり返し [0,1]^4・空間の全部 ℝ^4 は、区間の直積に開く
+  const boxes = text.split(/[*×]/).flatMap((p) => {
+    const m = /^(\[.+\]|ℝ)\s*\^\((\d+)\)$/.exec(p.trim())
+    const one = m ? (m[1] === 'ℝ' ? '[-∞,∞]' : m[1]) : p.trim()
+    return Array.from({ length: m ? Number(m[2]) : 1 }, () => one)
+  })
   const ranges = boxes.map((b) => b.match(/^\[(.+),(.+)\]$/))
   if (ranges.every((m) => m) && ranges.length > 0) {
     // dA・dV（大文字 1 つ）なら、変数は x, y, z
@@ -5605,7 +5663,7 @@ export function inlineRegions(latex: string): string[] {
       continue
     }
     // 条件だけの書き方（∬_{x² + y² ≤ 1}）は、d の文字と積分記号の数から点を決めた集合にする
-    const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+    const multi = foldsOf(toks[i])
     let vars: string[] = []
     try {
       const span = integrandSpan(toks, k, multi)
@@ -5959,10 +6017,10 @@ function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
   if (!isSet && hasRel && !toks.some((t) => SET_OPS.has(t))) {
     const surface = manifoldPoint(toks, vars, multi)
     if (surface !== null) return ['\\left', '\\{', '\\left', '(', ...surface.flatMap((v, k) => (k === 0 ? [v] : [',', v])), '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
-    const coords = vars.length > 0 && vars.every((v) => /^[a-z]$/.test(v)) && !vars.includes('s') ? vars : null
+    const coords = vars.length > 0 && vars.every((v) => /^[a-z](?:_\d+)?$/.test(v)) && !vars.includes('s') ? vars : null
     const n = vars.length === 1 && vars[0] === 'A' ? 2 : vars.length === 1 && vars[0] === 'V' ? 3 : Math.max(multi, coords?.length ?? 0)
-    const names = coords ?? ['x', 'y', 'z'].slice(0, n)
-    const point = names.flatMap((v, k) => (k === 0 ? [v] : [',', v]))
+    const names = coords ?? ['x', 'y', 'z', 'w'].slice(0, n)
+    const point = names.flatMap((v, k) => (k === 0 ? tokenize(v) : [',', ...tokenize(v)]))
     return ['\\left', '\\{', '\\left', '(', ...point, '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
   }
   return toks
@@ -6264,7 +6322,9 @@ function regionsOf(sub: Token[], vars: string[], multi: number, components = 0):
   throw new LatexError('曲線・曲面（媒介変数で書いた集合）どうしは ∪ でだけつなげます（∩・∖ は、点を (x, y) と書いた集合どうしで使えます）')
 }
 
-const INTEGRALS = new Set(['\\int', '\\intop', '\\smallint', '\\oint', '\\iint', '\\oiint', '\\iiint'])
+const INTEGRALS = new Set(['\\int', '\\intop', '\\smallint', '\\oint', '\\iint', '\\oiint', '\\iiint', '\\iiiint'])
+/** 積分記号 1 つの重なりの数（\iint は 2） */
+const foldsOf = (t: Token) => (t === '\\iint' || t === '\\oiint' ? 2 : t === '\\iiint' ? 3 : t === '\\iiiint' ? 4 : 1)
 
 /**
  * 式の中の、名前で書いた積分の範囲（上端の無い積分記号の下の 1 文字）。出てきた順で、同じ名前は 1 回だけ。
@@ -6678,14 +6738,14 @@ export interface IntegralExtra {
 
 /** 式に積分記号があるか（「積分を描く」のボタンを出すかどうか） */
 export function hasIntegral(latex: string): boolean {
-  if (!/\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(latex)) return false
+  if (!/\\(?:o?i{1,4}nt|intop|smallint)(?![A-Za-z])/.test(latex)) return false
   // とびとびの点の積分 ∫ f Δt・∫ f d_q x は、面積の図の対象でない（値だけを出す。文書 41 の CG4）
   if (!/\\Delta|_/.test(latex)) return true
   try {
     const toks = discreteTokens(tokenize(latex))
     // 確率積分 ∫ f dW_t のある式も（値は道ごとに変わり、面積の図にならない。文書 41 の CG5）
     if (toks.some((t, i) => SINGLE_INTEGRALS.has(t) && stochasticAt(toks, i + 1, limitsAt(toks, i)) !== null)) return false
-    return toks.some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
+    return toks.some((t) => /^\\(?:o?i{1,4}nt|intop|smallint)$/.test(t))
   } catch {
     return true
   }
@@ -7653,6 +7713,45 @@ function symbolNotations(toks: Token[]): Token[] {
 const INDICATOR_RELATIONS = new Set([
   '<', '>', '=', '\\lt', '\\gt', '\\le', '\\leq', '\\leqq', '\\leqslant', '\\ge', '\\geq', '\\geqq', '\\geqslant', '\\ne', '\\neq', '\\in', '\\notin',
 ])
+/** 隣にあれば、角括弧が文のかっこになる記号 */
+const LOGIC_NEIGHBORS = new Set(['\\land', '\\lor', '\\wedge', '\\vee', '\\lnot', '\\neg', '\\Rightarrow', '\\implies', '\\Leftarrow', '\\iff', '\\Leftrightarrow', '\\to', '\\oplus', '\\Longrightarrow', '\\Longleftrightarrow'])
+
+/** 行列の成分の式の文。成分の全体の [j=i+1] は、計算エンジンの @matrixof が「成り立てば 1」と読む（今までの文のまま） */
+function entryText(toks: Token[]): string {
+  const bare = toks.filter((t) => !SPACES.has(t) && !isSpaceTok(t))
+  const span = bracketSpan(bare, 0, ['[', '\\lbrack'])
+  const whole = span !== null && span.next === bare.length && iversonCondition(span.inner) !== null
+  return whole ? `[${new Converter(span.inner).run().trim()}]` : new Converter(toks).run().trim()
+}
+
+/** アイバーソンの括弧 [φ] の中身から、場合分けの条件（字句）。条件 1 つでなければ null */
+function iversonCondition(inner: Token[]): Token[] | null {
+  const top = topLevel(inner)
+  const outside = inner.filter((_, k) => top[k])
+  if (inner.length === 0 || outside.some((t) => [',', ';', '&', '\\\\', '\\Rightarrow', '\\implies', '\\iff', '\\Leftrightarrow', '\\to', '\\mapsto', '\\sim'].includes(t) || QUANTIFIERS.has(t) || ELLIPSIS.has(t))) return null
+  // k は 3 の倍数
+  const word = inner.findIndex((t) => t === '\\text')
+  if (word > 0 && inner[word + 1] === '{') {
+    const close = closeBraceAt(inner, word + 1)
+    const [first, tail] = [inner.slice(word + 2, close).filter((t) => !/^\s$/.test(t)).join(''), inner.slice(close + 1)]
+    const k = inner.slice(0, word)
+    const parity = PARITY_WORDS.get(first)
+    if (parity !== undefined && tail.length === 0) return [...'mod', '(', ...k, ',', '2', ')', '=', parity]
+    const second = tail.findIndex((t) => t === '\\text')
+    if (first === 'は' && second > 0 && /^(?:の)?倍数$/.test(tail.slice(second + 2, -1).filter((t) => !/^\s$/.test(t)).join(''))) return [...tail.slice(0, second), '\\mid', ...k]
+    return null
+  }
+  const relation = (ts: Token[]): boolean => ts.some((t) => INDICATOR_RELATIONS.has(t) || t === '\\equiv')
+  if (relation(outside)) return inner
+  // かっこの中の条件を ∧・∨・¬ でつないだもの
+  if (outside.some((t) => ['\\land', '\\lor', '\\wedge', '\\vee', '\\lnot', '\\neg'].includes(t))) return relation(inner) ? inner : null
+  // 割り切る 3 \mid k・3 | k（行列・ベクトルの [A \mid b] ではない）
+  const bars = inner.flatMap((t, k) => (top[k] && (t === '\\mid' || t === '|') ? [k] : []))
+  if (bars.length !== 1 || bars[0] === 0 || bars[0] === inner.length - 1) return null
+  if (inner.some((t) => /^[A-Z]$/.test(t) || ['\\begin', '\\mathbf', '\\boldsymbol', '\\vec', '\\bm'].includes(t))) return null
+  return [...inner.slice(0, bars[0]), '\\mid', ...inner.slice(bars[0] + 1)]
+}
+
 /** 定義の左辺の後ろに来る記号（`\mathbf{1}_{[a,b]}(x) = …`・`:=`） */
 const DEFINE_SIGNS = new Set(['=', ':', '\\coloneqq', '\\coloneq', '\\colonequals', '\\triangleq', '\\eqdef', '\\equiv'])
 
@@ -7723,7 +7822,8 @@ function indicatorCondition(sub: Token[], args: Token[][]): Token[] | null {
   }
   // 条件の添字（引数なし）。外側の波括弧 \{x > 0\} は外す
   if (bare.some((x, i) => top[i] && INDICATOR_RELATIONS.has(x)) || (braceSpan(bare, 0)?.next === bare.length && !bare.includes('\\mid'))) {
-    if (args.length > 0) return null
+    // 引数つき 𝟏_{x²+w²≤1}(x, w): 引数が条件の文字の並びなら、条件のまま（条件だけでは、ほかの引数の入れ方が決まらない）
+    if (args.length > 0 && !args.every((a) => a.length === 1 && /^[a-z]$/.test(a[0]) && bare.includes(a[0]))) return null
     const brace = braceSpan(bare, 0)
     return brace && brace.next === bare.length ? brace.inner : bare
   }
@@ -8116,7 +8216,7 @@ function limitEvalNotations(toks: Token[]): Token[] {
       if (span && close === ')' && !['^', '_', '}'].includes(toks[span.next])) {
         const names = splitTop(span.inner.filter((x) => !SPACES.has(x)), (x) => x === ',')
         const letters = names.every((nm) => nm.length === 1 && (/^[A-Za-z]$/.test(nm[0]) || DIFF_GREEK.has(nm[0]))) && new Set(names.map((nm) => nm[0])).size === names.length
-        const multi = integral === '\\iint' || integral === '\\oiint' ? 2 : integral === '\\iiint' ? 3 : named ? names.length : 0
+        const multi = foldsOf(integral) > 1 ? foldsOf(integral) : named ? names.length : 0
         if (letters && (names.length === 2 || names.length === 3) && names.length === multi) {
           names.forEach((nm, j) => out.push(...(j > 0 ? ['\\,'] : []), ...toks.slice(k, p), nm[0]))
           k = span.next - 1
@@ -8455,6 +8555,8 @@ export interface IntegralKind {
   region: string
   /** 媒介変数で書いたときの式・性質（「∫_C f ds = ∫_a^b f(r(t)) |r′(t)| dt」） */
   formula: string
+  /** 図にできない積分（4 次元以上の範囲）なら、図のボタンの代わりに出す理由 */
+  undrawn?: string
 }
 
 /** 媒介変数のギリシャ文字の表示 */
@@ -8544,7 +8646,7 @@ function integralPositions(toks: Token[]): { at: number; end: number }[] {
     let end: number
     let nested: number[] = []
     try {
-      const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+      const multi = foldsOf(toks[i])
       const head = limitsAt(toks, i)
       // 曲線の上の (P dx + Q dy) の括弧は、描くときと同じく外して読む（外した字句の数だけ、終わりの位置をずらす）
       const ts = head.sub !== null && head.sup === null ? unwrapFormTokens(toks, head.k, multi) : toks
@@ -8725,7 +8827,7 @@ export function theoremPartner(latex: string, regions: Record<string, string> = 
 
 function partnerAt(toks: Token[], i: number, regions: Record<string, string>): TheoremPartner | null {
   const sym = toks[i]
-  const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
+  const multi = foldsOf(sym)
   const head0 = limitsAt(toks, i)
   if (head0.sub === null || head0.sup !== null) return null
   const ts = unwrapFormTokens(toks, head0.k, multi)
@@ -8984,9 +9086,12 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
   return lo && hi && lo.c === hi.c && lo.up !== hi.up ? { c: lo.c, up: hi.up } : null
 }
 
+/** 図にできない次元の積分の、図のボタンの代わりに出す理由 */
+const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
+
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
-  const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
+  const multi = foldsOf(sym)
   const closed = sym === '\\oint' || sym === '\\oiint'
   const head = limitsAt(toks, i)
   const span = integrandSpan(toks, head.k, multi)
@@ -9022,6 +9127,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     }
     return {
       kind: `累次積分（${depth} 重）`,
+      ...(depth > 3 ? { undrawn: undrawnText(depth) } : {}),
       region: `端で書いた ${depth} 次元の領域`,
       formula: `内側の定積分から順に計算する。領域の上の ${depth} 重積分と同じ値（フビニの定理。中身の大きさ |f| の積分が有限のとき）`,
     }
@@ -9071,8 +9177,10 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     const cond = splitTop(inner, (t) => t === '\\mid' || t === '|' || t === ':' || t === '\\vert' || t === '\\colon').slice(1).flat()
     const eqs = splitTop(cond, (t) => t === ',').reduce((s, p) => s + splitTop(p, (t) => t === '=').length - 1, 0)
     n = comps.length
-    if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0]))) {
-      params = comps.map((c) => c[0])
+    // 番号の付いた変数 x_1 も、変数 1 つ
+    const numbered = (c: Token[]) => /^[A-Za-z](?:_\{?\d+\}?)?$/.test(c.join(''))
+    if (comps.every(numbered)) {
+      params = comps.map((c) => c.join('').replace(/[{}]/g, ''))
       how = eqs > 0 ? 'equation' : 'set'
     } else {
       const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
@@ -9168,7 +9276,15 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
         (divergence ? `。${THEOREM.gauss}で、V の境界の面の外向きの面積分 ∯_{∂V} F · dS と等しい` : ''),
     }
   }
-  return { kind: `${k} 次元の範囲の上の積分`, region, formula: '4 次元以上の範囲の積分は計算できません' }
+  if (k === n) {
+    return {
+      kind: `${k} 重積分（${k} 次元の体積）`,
+      region,
+      formula: `f = 1 なら範囲の ${k} 次元の体積。球・楕円体・単体は公式で、ほかは内側の変数から順に積む（数値で求めた値には、誤差の目安を書く）${ring}`,
+      undrawn: undrawnText(k),
+    }
+  }
+  return { kind: `${k} 次元の範囲の上の積分`, region, formula: '4 次元以上の空間の中の曲線・曲面の上の積分は計算できません', undrawn: undrawnText(k) }
 }
 
 /**
@@ -9201,7 +9317,7 @@ export function integralDisplay(
   if (i < 0) return null
   try {
     // 複素積分（文書 6 の Z1）は、z を横軸にした面積の図にはしない
-    const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+    const multi = foldsOf(toks[i])
     const head = limitsAt(toks, i)
     const span = integrandSpan(toks, head.k, multi)
     if (classifyComplex(head, span, REGIONS, multi)) {
@@ -9820,7 +9936,7 @@ function integralView(
   accum?: AccumOptions,
   valueKind: IntegralValueKind = 'f',
 ): IntegralView {
-  const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+  const multi = foldsOf(toks[i])
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
   if (head0.sub !== null && head0.sup === null && formIntegrandEnd(toks, head0.k) !== null) throw new LatexError('微分形式の名前・∧ のある積分は、まだ図にできません（値は計算します）。係数を書いた ∮ P dx + Q dy の形なら描けます')

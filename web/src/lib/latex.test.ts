@@ -2326,10 +2326,12 @@ setRegions({})
     // \bm{1} も同じ。行の頭でも = が続かなければ値
     [String.raw`\bm{1}_A(x)`, '@indicator( @cases(1, x∈A; 0) )'],
     [String.raw`f(x)=\mathbf{1}_{A}(x)`, 'f(x)= @indicator( @cases(1, x∈A; 0) )'],
-    // 今のまま名前: 行の頭の定義の左辺（308）・引数の無い集合の添字・条件の添字に引数
+    // 条件の添字に、条件の文字そのものの引数（mi1。前は決まっていない名前 {one_x0} で、行が誤りになった）
+    [String.raw`y=\mathbf 1_{x>0}(x)`, 'y= @indicator( @cases(1, x>0; 0) )'],
+    // 今のまま名前: 行の頭の定義の左辺（308）・引数の無い集合の添字・条件の文字でない引数
     [String.raw`\mathbf{1}_{[a, b]}(x) = \begin{cases} 1 & (a \le x \le b) \\ 0 & (\text{otherwise}) \end{cases}`, '{one_ab} (x)= @cases(1, (a<=x<=b); 0)'],
     [String.raw`y=\mathbf{1}_A`, 'y= {one_A}'],
-    [String.raw`y=\mathbf 1_{x>0}(x)`, 'y= {one_x0} (x)'],
+    [String.raw`y=\mathbf 1_{x>0}(2)`, 'y= {one_x0} (2)'],
     // RD3 の飾りの付いた名前は今のまま
     [String.raw`\overline{B}_2(\bm 0)=\{1,2,3\}`, '{bar_B2} =⦃1,2,3⦄'],
   ]
