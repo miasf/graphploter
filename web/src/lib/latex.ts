@@ -9136,6 +9136,7 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
 }
 
 /** 図にできない次元の積分の、図のボタンの代わりに出す理由 */
+const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
 
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
@@ -9217,6 +9218,11 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   if (point === null) {
     // 区間の直積 [a, b] × [c, d]
     n = splitTop(part, (t) => t === '\\times').length
+    // 1 つの文字の dx で積む [0,1]^n（letterBox）は、x_1, …, x_n の重積分
+    if (parts.length === 1 && !span.vector && span.vars.length === 1 && /^[a-z](?:_1)?$/.test(span.vars[0]) && (n > 1 || topLevel(part).some((top, j) => top && part[j] === '^'))) {
+      const x = span.vars[0][0]
+      return { kind: '箱の上の重積分', region: `箱 ${plainText(splitTop(part, (t) => t === '\\times')[0])}${n > 1 ? `^${n}` : ''}（${x} = (${x}_1, ${x}_2, …) の成分が、どれも同じ区間を動く）`, formula: '1 変数ずつの積・和に分かれる式は、分けて積む（分かれなければ重積分）', undrawn: UNDRAWN_BOX }
+    }
     k = n
     how = 'box'
   } else {
@@ -9369,6 +9375,7 @@ export function integralDisplay(
     const multi = foldsOf(toks[i])
     const head = limitsAt(toks, i)
     const span = integrandSpan(toks, head.k, multi)
+    if (head.sub !== null && head.sup === null && span.vars.length === 1 && !span.vector && letterBox(head.sub, span.vars[0], toks, span.next) !== null) return { error: UNDRAWN_BOX }
     if (classifyComplex(head, span, REGIONS, multi)) {
       // 複素積分（文書 6 の Z4）: 経路・特異点・途中までの値は、行の計算の結果（MeshResult::contour）から画面が描く。
       // 図の行そのものは、被積分関数の下敷き z = f(x + iy)（偏角の色。2D 表示）

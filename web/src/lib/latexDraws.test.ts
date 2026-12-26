@@ -1,5 +1,5 @@
 // 独立な乱数の書き方（drawNotation.ts）と、次元が文字の箱の上の積分（latex.ts の letterBox）
-import { latexToSetText, latexToText } from './latex.ts'
+import { integralDisplay, integralKinds, latexToSetText, latexToText } from './latex.ts'
 
 const R = String.raw
 function same(name: string, actual: string, expected: string) {
@@ -76,3 +76,12 @@ same('変数ごと', tight(text(R`\int_{[0,1]^2}xy\,dx\,dy`)), '@intset((x,y),0<
 for (const old of [R`\int_{[0,1]}x\,dx`, R`\int_{[0,1]^1}x\,dx`, R`\int_{\mathbb{R}}e^{-x^2}\,dx`, R`\int_{[0,1]\times[0,2]}x\,dx`, R`\int_{[0,1]^2}xy\,dA`]) {
   if (text(old).includes('@boxint')) throw new Error(`${old}: ${text(old)}`)
 }
+// 積分の種類の文
+const kindOf = (latex: string) => integralKinds(latex)[0]?.kind ?? ''
+for (const latex of [R`\int_{[0,1]^n}f(x)\,dx`, R`\int_{[0,1]^{100}}\sum_{i=1}^{100}x_i^2\,dx`, R`\int_{[0,1]^2}x_1x_2\,dx`]) same(latex, kindOf(latex), '箱の上の重積分')
+for (const latex of [R`\int_{[0,1]^n}f(x)\,dx`, R`\int_{[0,1]^3}x_1x_2\,dx`]) {
+  const view = integralDisplay(latex)
+  if (!view || !('error' in view) || !integralKinds(latex)[0].undrawn) throw new Error(`${latex} の図`)
+}
+same('1 次元', kindOf(R`\int_{[0,1]}x\,dx`), '定積分')
+same('変数ごと', kindOf(R`\int_{[0,1]^2}xy\,dx\,dy`), kindOf(R`\iint_{[0,1]^2}xy\,dx\,dy`))

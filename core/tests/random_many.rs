@@ -163,6 +163,11 @@ fn independence() {
     // 混ざった量 Y = BX + (1 − B)Z は X と独立でない（共分散 1/36）
     let s = s.def("Y=BX+(1-B)Z");
     assert!(kind(&s, "X⟂Y").contains("（偽）") && kind(&s, "X⟂Y").contains("0.0277778"));
+    // 最大は、その中の 1 つと独立でない。別の並びの最大とは独立
+    let s = s.def("Q_(k)∼U(0,1)").def("M= @max(i∈ℤ∩[1,3]) Q_(i)").def("L= @min(i∈ℤ∩[1,3]) Q_(i)").def("R= @max(i∈ℤ∩[4,6]) Q_(i)");
+    for (row, yes) in [("Q_1⟂M", false), ("M⟂L", false), ("M⟂R", true), ("Q_4⟂M", true)] {
+        assert!(kind(&s, row).contains(if yes { "（真）" } else { "（偽）" }), "{row}: {}", kind(&s, row));
+    }
     // 決められないものは、断る
     let e = s.error("X⟂Z∣X+Z");
     assert!(e.contains("条件つきの独立"), "{e}");

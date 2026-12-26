@@ -5,7 +5,7 @@
 //! - 重なる乱数の 1 次式どうしは、ダルモア・スキトヴィッチの定理から: 独立な乱数の 1 次式 2 つが独立なら、どちらにも出る乱数は正規分布。
 //!   正規分布の分は、共分散が 0 のときだけ独立
 //! - 離散の乱数だけなら、値の組を全部調べる
-//! - ほかは、共分散（2 乗したものとの間も）が 0 でなければ独立でない。0 なら決められないので、そう言う（標本で「独立」とは言わない）
+//! - ほかは、共分散（2 乗したものとの間も）が 0 でないか、分布関数が積にならなければ独立でない。どちらでも見つからなければ、決められないと言う（標本で「独立」とは言わない）
 
 use super::expect::{atoms_of, nodes, parts_of};
 use super::*;
@@ -203,6 +203,35 @@ fn listed(a: &[Expr], b: &[Expr], used: &[Expr], params: &Params) -> Option<Verd
     })
 }
 
+/// $P(A\le s,B\le t)$ と $P(A\le s)P(B\le t)$ が、分布の式から求められて違う所を探す（$X_1$ と $\max_iX_i$ など）。$s$・$t$ は標本の四分位
+fn thresholds(a: &[Expr], b: &[Expr], params: &Params) -> Option<Verdict> {
+    let chance = |m: &[(Expr, bool)]| constant(&exact_prob(m, params).or_else(|| family::chance(m, params))?, params);
+    let quarters = |e: &Expr| {
+        let (cols, _) = columns(std::slice::from_ref(e), params, 1_000).ok()?;
+        let mut v = cols[0].clone();
+        v.sort_by(f64::total_cmp);
+        Some([v[v.len() / 4], v[v.len() / 2], v[3 * v.len() / 4]])
+    };
+    for p in a {
+        for q in b {
+            let (Some(s), Some(t)) = (quarters(p), quarters(q)) else { continue };
+            for (s, t) in s.iter().flat_map(|s| t.iter().map(move |t| (*s, *t))) {
+                // 独立なら、「以下」「以上」のどの組でも積になる（最大の「以下」・最小の「以上」のように、片方の向きだけ求まることがある）
+                for (up, over) in [(false, false), (false, true), (true, false), (true, true)] {
+                    let side = |e: &Expr, v: f64, up: bool| (if up { sub(e.clone(), num(v)) } else { sub(num(v), e.clone()) }, false);
+                    let (l, r) = (side(p, s, up), side(q, t, over));
+                    let (Some(both), Some(x), Some(y)) = (chance(&[l.clone(), r.clone()]), chance(&[l]), chance(&[r])) else { continue };
+                    if (both - x * y).abs() > 1e-6 {
+                        let word = |up: bool| if up { "以上" } else { "以下" };
+                        return Some(Verdict::Known(false, format!("左が {} {}・右が {} {}の確率が {}、別々の確率の積が {} です", short(s), word(up), short(t), word(over), short(both), short(x * y))));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 /// 共分散が 0 でないものを探す（成分どうしと、2 乗したもの）
 fn correlated(a: &[Expr], b: &[Expr], params: &Params) -> Verdict {
     let square = |e: &Expr| bin(BinOp::Pow, e.clone(), num(2.0));
@@ -215,6 +244,9 @@ fn correlated(a: &[Expr], b: &[Expr], params: &Params) -> Verdict {
                 }
             }
         }
+    }
+    if let Some(v) = thresholds(a, b, params) {
+        return v;
     }
     Verdict::Open("どちらも同じ乱数を使っていて、独立でないとも独立とも確かめられませんでした（共分散が 0 か、求められない式です）".into())
 }
