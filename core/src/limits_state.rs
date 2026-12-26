@@ -14,12 +14,14 @@
 //! 「等しい」、誤差の範囲つきの計算で 0 を含まないときだけ「違う」と言い、近いだけなら決めない（[`same_value`]）
 
 pub(crate) mod cases;
+mod complex_ends;
 pub(crate) mod ends;
 pub(crate) mod eval;
 pub(crate) mod parts;
 pub(crate) mod row;
 pub(crate) mod say;
 mod transforms;
+mod undefined;
 mod waves;
 
 use crate::exact::assume::Assumptions;

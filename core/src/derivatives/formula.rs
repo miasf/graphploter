@@ -42,6 +42,7 @@ pub(super) fn row(line: &str, opaque: BTreeSet<String>, sheet: &Sheet, what: &st
         notes.push(format!("{} は、何回でも微分できる関数として、文字のまま計算しました", crate::expand::screen_name(n)));
     }
     with_definitions(sheet, || {
+        let functions = opaque.clone();
         let calc = Calc::new(sheet.params, opaque);
         let sides = line.split('=').map(|t| read(t.trim(), &calc)).collect::<Result<Vec<_>, _>>()?;
         if let [t] = sides.as_slice() {
@@ -53,7 +54,8 @@ pub(super) fn row(line: &str, opaque: BTreeSet<String>, sheet: &Sheet, what: &st
         const COORDINATES: [&str; 4] = ["x", "y", "z", "t"];
         let mut letters: Vec<String> = Scan::new(line).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| COORDINATES.contains(&n.as_str())).collect();
         letters.extend(sides.iter().flat_map(|t| calc.letters(t)));
-        letters.retain(|v| !sheet.params.contains_key(v));
+        // 式の決まっていない関数 y は、動く文字でない
+        letters.retain(|v| !sheet.params.contains_key(v) && !functions.contains(v));
         letters.sort_by_key(|v| (COORDINATES.iter().position(|c| c == v).unwrap_or(9), v.clone()));
         letters.dedup();
         Ok(answer(Answer { kind: verdict(&calc, &sides, &letters.iter().map(|l| crate::expand::screen_name(l)).collect::<Vec<_>>()), latex: String::new() }))

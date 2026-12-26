@@ -28,7 +28,8 @@ fn whole(e: &Expr) -> bool {
 fn circle(args: &[Expr]) -> Option<Expr> {
     let [Expr::Var(z), Expr::Op { op: rel, args: sides }, Expr::Op { op: mark, args: none }, body] = args else { return None };
     let ([Expr::Call(Func::Abs, inside), r], "rel:=", true) = (sides.as_slice(), rel.as_str(), none.is_empty()) else { return None };
-    if mark.strip_prefix("mode:d_") != Some(z.as_str()) || body.uses_var("t") || r.uses_var(z) || r.uses_var("t") {
+    let arc = mark.strip_prefix("mode:absd_") == Some(z.as_str());
+    if !arc && mark.strip_prefix("mode:d_") != Some(z.as_str()) || body.uses_var("t") || r.uses_var(z) || r.uses_var("t") {
         return None;
     }
     let center = match inside.as_slice() {
@@ -47,7 +48,8 @@ fn circle(args: &[Expr]) -> Option<Expr> {
     });
     let point = center.map_or(step.clone(), |a| bin(BinOp::Add, a, step.clone()));
     let body = body.substitute(&|v: &str| (v == z).then(|| point.clone()));
-    let speed = bin(BinOp::Mul, Expr::Const(Constant::I), step);
+    // 弧長は |γ′(t)| = r（r > 0）
+    let speed = if arc { r.clone() } else { bin(BinOp::Mul, Expr::Const(Constant::I), step) };
     let turn = bin(BinOp::Mul, Expr::Num(2.0), Expr::Const(Constant::Pi));
     Some(Expr::Binder { op: "int".into(), var: "t".into(), args: vec![Expr::Num(0.0), turn], body: Box::new(bin(BinOp::Mul, body, speed)) })
 }
@@ -60,7 +62,7 @@ pub(super) fn turned(exprs: &[Expr]) -> Option<Vec<Expr>> {
         .map(|e| {
             e.rewrite(&|x| match x {
                 Expr::Op { op, args } if op == "intset" => {
-                    let new = circle(args);
+                    let new = super::arcs::closed(args).or_else(|| circle(args));
                     left.set(left.get() || new.is_none());
                     new
                 }

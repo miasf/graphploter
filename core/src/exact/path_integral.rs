@@ -469,6 +469,70 @@ fn closed(c: &mut Converter, legs: &[Leg], f: &Term, over: &Expr, conds: &[Expr]
     residue::traced(c, &path, f).map(Some)
 }
 
+/// 円の上の弧長の積分 $\oint_{\lvert z-c\rvert=r}f\,\lvert dz\rvert$。円の上では $\lvert dz\rvert=\frac{r\,dz}{i(z-c)}$（反時計回り）なので、留数で。
+/// 長さは回る向きに依らないので、時計回りの経路は符号を戻す
+fn around_by_length(legs: &[Leg], f: &Term) -> Result<Option<Term>, Stop> {
+    let Some((center, rad, n)) = (if let [one] = legs { turns(one) } else { None }) else { return Ok(None) };
+    let Some(g) = on_circle(f, &center, &rad) else { return Ok(None) };
+    let turned = mul(vec![g, rad.clone(), pow(mul(vec![i(), sub(Term::Sym(COMPLEX_VAR.into()), center.clone())]), Term::int(-1))]);
+    let (top, bottom) = one_fraction(&turned);
+    let turned = mul(vec![top, pow(bottom, Term::int(-1))]);
+    if !residue::meromorphic(&turned, COMPLEX_VAR) {
+        return Ok(None);
+    }
+
+    residue::around(&turned, COMPLEX_VAR, &center, &rad).map(|v| Some(mul(vec![Term::int(n.abs()), v])))
+}
+
+/// $z$ の式を、分子と分母に（$\bigl(\frac4z-1\bigr)^{-1}=\frac z{4-z}$。分母の極を、因数ごとの多項式の根で求めるため、積は開かない）
+fn one_fraction(u: &Term) -> (Term, Term) {
+    if !has(u, COMPLEX_VAR) {
+        return (u.clone(), Term::one());
+    }
+    match u {
+        Term::Mul(v) => {
+            let (top, bottom): (Vec<Term>, Vec<Term>) = v.iter().map(one_fraction).unzip();
+            (mul(top), mul(bottom))
+        }
+        Term::Pow(b, e) => match e.as_rat().and_then(num::as_int) {
+            Some(k) => {
+                let (top, bottom) = one_fraction(b);
+                let size = Term::Num(Rat::from(if k < Int::ZERO { -k.clone() } else { k.clone() }));
+                let (top, bottom) = (pow(top, size.clone()), pow(bottom, size));
+                if k < Int::ZERO { (bottom, top) } else { (top, bottom) }
+            }
+            None => (u.clone(), Term::one()),
+        },
+        Term::Add(v) => {
+            let (top, bottom) = v
+                .iter()
+                .map(one_fraction)
+                .reduce(|(a, b), (c, d)| {
+                    if b == d {
+                        return (super::commands::expand(&add(vec![a, c])), b);
+                    }
+                    (super::commands::expand(&add(vec![mul(vec![a, d.clone()]), mul(vec![c, b.clone()])])), mul(vec![b, d]))
+                })
+                .unwrap_or_else(|| (Term::zero(), Term::one()));
+            (monic_line(&top).unwrap_or(top), bottom)
+        }
+        u => (u.clone(), Term::one()),
+    }
+}
+
+/// $z$ の 1 次式 $az+b$（$a$ は実数でない）を $a(z+\frac ba)$ に。割り算は、$a$ の共役を掛けて済ませる
+fn monic_line(u: &Term) -> Option<Term> {
+    let z = Term::Sym(COMPLEX_VAR.into());
+    let slope = super::commands::expand(&diff::diff(u, COMPLEX_VAR).ok()?);
+    if has(&slope, COMPLEX_VAR) || !super::term::has_i(&slope) {
+        return None;
+    }
+    let bar = conjugate(&slope)?;
+    let size = super::commands::expand(&mul(vec![slope.clone(), bar.clone()]));
+    let shift = super::commands::expand(&div(super::commands::expand(&mul(vec![diff::subst(u, COMPLEX_VAR, &Term::zero()), bar])), size));
+    Some(mul(vec![slope, add(vec![z, shift])]))
+}
+
 /// $z$ の整関数（多項式と $e^u$・$\sin u$・$\cos u$・$\sinh u$・$\cosh u$ の組み合わせ）か
 fn entire(u: &Term, z: &str) -> bool {
     if !has(u, z) {
@@ -611,6 +675,11 @@ fn along(c: &mut Converter, over: &Expr, conds: &[Expr], length: bool, body: &Ex
             return Ok(Some(v));
         }
         if let Some(v) = primitive(&f, &legs)? {
+            return Ok(Some(v));
+        }
+    }
+    if length {
+        if let Some(v) = around_by_length(&legs, &f)? {
             return Ok(Some(v));
         }
     }

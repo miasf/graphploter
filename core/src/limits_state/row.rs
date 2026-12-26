@@ -78,6 +78,11 @@ fn open(old: &Result<Plot, String>) -> bool {
 
 /// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
+    let old = old.map_err(crate::rings::hint);
+    if let Some(p) = beyond(source, params, &old) {
+        return Ok(p);
+    }
+    let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
     if !source.contains("@int(") || !(open(&out) || matches!(&out, Err(e) if e.contains("ここでは使えません"))) {
         return out;
@@ -98,6 +103,26 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     let used: Vec<String> = chain.exprs.iter().flat_map(free).filter(|n| params.contains_key(n)).collect();
     crate::expand::note_params(&used);
     Ok(Plot::Multi(Vec::new()))
+}
+
+/// 値が複素数で、絶対値が限りなく大きくなる極限の行（[`super::complex_ends`]）
+fn beyond(source: &str, params: &Params, old: &Result<Plot, String>) -> Option<Plot> {
+    if !source.contains("@lim(") || matches!(old, Err(e) if e.contains(crate::expand::EVERY_WAY)) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let names: Vec<String> = chain.exprs.iter().flat_map(free).collect();
+    if names.iter().any(|n| !params.contains_key(n) && !crate::expand::is_defined(n)) {
+        return None;
+    }
+    let kind = super::complex_ends::answer(chain, params)?;
+    crate::value::remember(Vec::new());
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    let used: Vec<String> = names.into_iter().filter(|n| params.contains_key(n)).collect();
+    crate::expand::note_params(&used);
+    Some(Plot::Multi(Vec::new()))
 }
 
 fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {

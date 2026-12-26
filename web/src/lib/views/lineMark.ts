@@ -15,7 +15,7 @@ const SINGLE = new RegExp(String.raw`^(?:[^=∈∣]+=)?(?:[ℝℂℤℕℚ]|${HA
 const NUMBERS = /^(?:[^=∈∣⦃]+=)?[^=∈∣⦃]*[ℝℂℤℕℚ∞][^=∈∣⦃]*$|^[\p{L}\d_{}]+$/u
 
 /** 条件で書いた数直線の集合 {x ∣ …} と、番号で並べた和 ⋃_k {…}・⋃_k [k, k+1)（文書 26 の SN22・SN15。開閉・長さの説明と、数直線の図） */
-const BUILT = /^(?:[^=∈∣⦃]+=)?(?:⦃(?![xyzw]=)[^,∣()]+∣|@big(?:cup|cap)\(.*\)\(*[⦃[(])/s
+const BUILT = /^(?:[^=∈∣⦃]+=)?(?:⦃(?![xyzw]=)[^,∣()]+∣|@(?:big(?:cup|cap)|coprod)\(.*\)\(*[⦃[(])/s
 /** 括弧 1 組（中の入れ子は 2 段まで） */
 const GROUP = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`
 /** 番号・文字ごとの集合の極限 lim A_t・limsup {x ∣ …} と、定義どおりの ⋂⋃A_k・⋃⋂A_t（文書 34） */
@@ -61,6 +61,8 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
+  // 非交和 ∐A_i・A⊔B・A⨿B だけの行は、前は誤りだった（集合として描く）
+  if (/^(?:[^=]*=)?(?:@coprod\(|[A-Z⦃({][^=]*[⊔⨿])/.test(bare) && !/^[a-z]/.test(bare)) return true
   return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || again(bare) || LIMIT.test(bare) || POWER.test(set) || /^(?:[^=()]*=)?\(\( /.test(set) || set.replace(/\s+/g, '') !== bare
 }
 

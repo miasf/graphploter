@@ -37,8 +37,9 @@ pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
 mod holomorphic;
-pub(crate) use holomorphic::{EVERY_WAY, NOT_HOLOMORPHIC};
+pub(crate) use holomorphic::{toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod surface_poles;
 mod wide_sums;
 /// 等式で書いた曲線の上の線積分の、値と発散
 mod traced;
@@ -9021,6 +9022,7 @@ impl<'a> Expander<'a> {
         // 等式の条件を解いて、点の式に入れる。残りの条件は媒介変数の範囲
         let (eqs, mut chains) = split_equalities(chains);
         if !eqs.is_empty() {
+            let written = (comps.clone(), params.clone(), chains.clone());
             let (solved, rest, unsolved) = self.eliminate(&params, &eqs)?;
             let back = |v: &str| solved.iter().find(|(w, _)| w == v).map(|(_, e)| e.clone());
             comps = comps.iter().map(|c| c.substitute(&back)).collect();
@@ -9029,6 +9031,15 @@ impl<'a> Expander<'a> {
             // 1 次式に解けない等式（x² + y² = 1・x² + y² + z² = 1）が残れば、点を数値で探す
             if !unsolved.is_empty() {
                 return self.implicit_integral(&comps, &chains, &unsolved, &params, vec_mode, diffs, coords, body, rev);
+            }
+            // z = x² + y² の上の 1/z: 解いた式の 2 重積分は、中の特異点を見落とすので、曲面の上で発散を見る
+            let plain = written.1.len() == 3 && written.0.iter().zip(&written.1).all(|(c, v)| matches!(c, Expr::Var(w) if w == v)) && written.1 == coords;
+            if let (true, [eq]) = (plain && dim == 3, eqs.as_slice()) {
+                if let Ok(measure) = self.measure_of(2, 3, diffs, vec_mode, &[], coords) {
+                    if let Some(e) = self.surface_diverges(eq, &written.2, &written.1, vec_mode, &measure, body) {
+                        return Err(e);
+                    }
+                }
             }
         }
         let k = params.len();
@@ -9924,6 +9935,21 @@ impl<'a> Expander<'a> {
             }
         }
         let pts: Vec<[f64; 3]> = nodes.iter().map(|n| n.u).collect();
+        // 曲面の上で被積分関数が限りなく大きくなる積分（表面の点が (x, y, z) そのもののとき）
+        if let (Some(progs), (3, 1, 3)) = (&probes, (p, q, dim)) {
+            let whole = comps.iter().zip(params).all(|(c, v)| matches!(c, Expr::Var(w) if w == v));
+            let weight = match measure {
+                _ if vec_mode => surface_poles::Weight::Flux,
+                Measure::Form(j, sign) => surface_poles::Weight::Part(j, if sign { 1.0 } else { -1.0 }),
+                _ => surface_poles::Weight::Area,
+            };
+            if whole {
+                if let Some(v) = self.surface_poles(&manifold, &fields, progs, params, weight, &pts)? {
+                    progs.iter().for_each(|p| record_used_params(p.used_params()));
+                    return Ok(Expr::Num(if orientation(rev, vec_mode, measure) == Some(true) { -v } else { v }));
+                }
+            }
+        }
         let at = |prog: &Program| -> Vec<f64> {
             let cols: Vec<Vec<f64>> = (0..p).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();

@@ -3339,7 +3339,7 @@
   }
 
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`・`S = ∂A`・`S = @cl(A)`（右辺に集合の記号がある）。矢印の書き方の写像 `@arrow f = ⦃…⦄`（文書 13 の RL2）も */
-  const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
+  const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext|coprod)\b|[A-Z⦄)]\s*[⊔⨿])/
 
   /** 数の集合の記号だけの右辺 `A=ℝ`・`A=ℂ`・`A=ℤ×ℤ`（この名前を写した `B=A` も定義と分かるように。文書 34 の NS1） */
   const NUMBER_SET_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*=\s*[ℝℤℕℚℂ][ℝℤℕℚℂ×^()\d\s]*$/

@@ -1800,6 +1800,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $(-\infty, \infty)$ は両側を同じ速さで広げる（$\mathrm{PV}\int_{-\infty}^{\infty} x\,dx = 0$）
   - **決めていない文字の入った等式** $\int_0^\infty e^{-st}\cos t\,dt=\frac s{s^2+1}$: 片側が積分・級数・極限 1 つで、どの範囲で成り立つかを式で示せるときだけ
     「s > 0 のとき成り立つ（真）」と言う。違えば反例の値。分からなければ、スライダーを足す案内（`core/src/limits_state/row.rs` の `conditioned`）
+  - **複素数の値の極限と、値の無い点**: `\lim_{t\to\infty}(t+i)` は、実数の $+\infty$ でなく複素数の $\infty$（絶対値が限りなく大きくなる）と言う（`core/src/limits_state/complex_ends.rs`）。
+    $f(z)=\frac1z$ の `f(0)`・`f(\infty)` は「0 で割る」「∞ は数でない」と、$\widehat{\mathbb C}$ での値（$\infty$ と 0）を言う（`core/src/limits_state/undefined.rs`）
   - **値の状態**（文書 41 の CG3。`core/src/limits_state.rs`）: 積分・級数・極限の答えは、有限の値・$+\infty$・$-\infty$・振動・左右で違う・
     正の部分と負の部分が両方無限（$\infty - \infty$）・まだ決められない、を分けて言う。端ごとに、原始関数の極限と、中身を $\frac1x$・$\frac1{x\ln x}$ などと
     比べた極限を式で求めて決める（数値の積分が大きくなっただけでは $+\infty$ と言わない）。値のパネルが出ない行（区間の中の特異点・等式・不等式）にも出る
@@ -1845,6 +1847,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     **値の等式** $\oint_C\bar z\,dz=8\pi i$ は、経路の式を入れた $\int_a^bf(\gamma(t))\gamma'(t)\,dt$ を厳密に計算して真偽を言う（`core/src/exact/path_integral.rs`）: 円・線分・折れ線・
     媒介変数・名前（番号付きの $C_1$・$\gamma_2$・$\Gamma_R$ も）のどの書き方でも同じで、向き・弧・$\lvert dz\rvert$ も。閉じた経路の有理型の中身は回転数と留数で。
     枝を続けた値（$\sqrt z$）など、式で示せないものは、数値が合っていても「決められません」のまま
+    **円の上の弧長の積分** $\oint_{|z|=2}\frac{|dz|}{|z-1|^2}=\frac{4\pi}3$ は、$|z-p|^{-2m}$ を閉じた式にして値を出す（`core/src/discrete/arcs.rs`。一般に $\frac{2\pi r}{|r^2-|a|^2|}$、点が円の上なら発散）。
+    **縦の直線** $\int_{2-i\infty}^{2+i\infty}$ の説明は、実数の区間でなく「縦の直線 Re s = 2（下から上へ）」。
     **多価関数**（文書 6 の Z5）: 中身の $\sqrt{\ }$・$\log$・有理数でない累乗などが経路の上で枝の切れ目を通るときは、出発点の主値から経路に沿って続けた値で積分する
     （$\oint_{|z|=1}\sqrt z\,dz = -\frac43$、$\oint_{|z|=1}\log z\,dz = 2\pi i$。説明に「√ を経路に沿って続けました（出発は主値）」）。経路が分岐点の上を通ると誤り（端の点は除く）。
     大文字の $\operatorname{Log}$・$\operatorname{Arg}$ は続けず、主値のまま積分する（$\oint_{|z|=1}\operatorname{Log}z\,dz=-2\pi i$。`core/src/contour/principal.rs`）。
@@ -2523,6 +2527,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - `\bigcap_m\bigcup_nA_{m,n}` は、有限の添字なら書き並べて計算する。内側に終わりが無いときは、区間の端が単調な分数式のときだけ
   - 添字の集合が空なら $\bigcup$ は $\varnothing$。$\bigcap$ は `X\cap\bigcap_{i\in I}A_i` のように外の集合があるときだけ
   - `X\setminus\bigcup_{i\in I}A_i=\bigcap_{i\in I}(X\setminus A_i)`・`f^{-1}(\bigcup A_i)=\bigcup f^{-1}(A_i)` は、どの族でも成り立つと答える。
+  - 非交和 `\coprod_{i=1}^3A_i`・`\bigsqcup_{i\in I}A_i`・`A\sqcup B`・`A\amalg B` は、番号を付けた組の集合（`core/src/textbook/coproducts.rs`）。元の数・所属・等しいかに答える。
     `f(\bigcap A_i)=\bigcap f(A_i)` のように族によるものは、書いてある族で計算し、「書いてある族についての答え」と書く
   - `\limsup A_n`・`\liminf A_n`・`\overline{\lim}A_n` は、下を省くと $n\to\infty$。`\bigcup\mathcal A` は集合の集まりの和
   **無限の側**（文書 42 の ST9。`core/src/views/unbounded/`。サンプルは「無限と集合の世界」。キーは「無限と p 進」の頁）:
@@ -3105,6 +3110,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `\frac{d^{2}y}{dx^{2}}` も同じ）。独立変数は横の座標で、表示範囲の横の幅を解く。1 階なら、傾きの場（同じ長さの短い線分）も描く。
     ほかの行の $y$ の導関数: 曲線の行 $y=x^3$ があれば、= の無い `\frac{dy}{dx}`・`y''`・`y'(2)`・`\left.\frac{dy}{dx}\right|_{x=2}` と、値の文 `y'(2)=12` は、
     その行の $y$（いちばん近い上の行。無ければ下の行）を微分する（`core/src/generic/dependent.rs`・`web/src/lib/views/curveRows.ts`）。
+    式の中の $y$ の `\frac d{dx}(y^2)`（`core/src/derivatives/total.rs`）は、$y$ が $x$ の関数と書いてあれば $2yy'$、書いていなければ何と読んだかを種類の文で言う。`\frac{\partial}{\partial x}(y^2)` は 0。
     解いていない $x^2+y^2=25$ は $-\frac{F_x}{F_y}$ で、点 `|_{(x,y)=(3,4)}` が曲線の上に無ければ値を出さない。
     動く点 $x=\cos t,\ y=\sin t$ は $\frac{dy/dt}{dx/dt}$、曲面 $z=x^2y$ は $\frac{\partial z}{\partial x}$。`y'=3x^2` のような式は微分方程式のまま。
     微分方程式の行 `y'=2y`・`x''=-x`・`x'=y,\ y'=-x` には、ほかの行の $y=e^{2x}$・$x(t)=\cos t$ がその解か（条件 `y(0)=1` も）を 1 行で添える。
@@ -3529,6 +3535,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 見つからないもの: 絶対値・角のある範囲（$\lvert x\rvert + \lvert y\rvert \le 1$）、1 次式に解けない等式 2 つの空間の曲線、
       範囲で書いた重積分の発散（「見つかりません」のまま。累次積分の外側の 1 変数の積分が発散するときは「存在しません」）。
       どれも値と図は今までどおり数値の道で出す
+    - 被積分関数が曲面の上で限りなく大きくなる面積分（`core/src/expand/surface_poles.rs`）: 単位球面の $\iint\frac1{z^2}\,dS$ は発散、$\iint\frac1{\sqrt{|z|}}\,dS=8\pi$。
+      球面・楕円面のほかの曲面は、発散と示せるときだけ答え、収束する値は出さずに断る
   - **方程式の行の解**（文書 8 の SC1）: 文字が 1 つの方程式の行は、右下に実数の解を出す（グラフの縦の直線は今までどおり）。
     `x^2=2` → $x = \pm\sqrt2$、`x^3-3x+1=0` → $x = -2\cos\frac{\pi}{9},\ 2\cos\frac{4\pi}{9},\ 2\cos\frac{2\pi}{9}$、`\sqrt{x+2}=x` → $x = 2$（2 乗して出る $-1$ は除く）、
     `4^x-3\cdot2^x+2=0` → $x = 0,\ 1$、`\ln x+\ln(x-1)=\ln 6` → $x = 3$、`|2x+1|=x+4` → $x = -\frac53,\ 3$。
@@ -4210,7 +4218,10 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - $\mathbb F_p[t]/(f)$: `K=\mathbb F_2[t]/(t^2+t+1)`・`a=[t]` の後の `a^2=a+1`・`a^{-1}`・`a^7`。$f$ の因数・体かどうか・生成元の累乗で 1 周する円の図（▶）。`t^2+1\text{ は }\mathbb F_3[t]\text{ で既約}`。
       $\mathbb Q[t]/(f)$・$\mathbb R[t]/(f)$ も、`a=[t]` と名前を付ければ分数のまま計算する
     - 加群: `M[4]`（4 倍で 0 になる元）・`4M`・`M\text{ は自由加群}`・`\mathbb Z^2/A\mathbb Z^2`（基本の領域の図。点 v をつかめる）と個数 `|\mathbb Z^2/A\mathbb Z^2|=|\det A|`
+    - 環の元を動く和と積 `\sum_{x\in\mathbb F_4}x`・`\prod_{x\in\mathbb F_9^\times}x`（`core/src/rings/folds.rs`。$\mathbb F_9^\times$ の積は $-1$）。素数でない $\mathbb F_q$ は、和・積の範囲の中でだけ読む
     - $\mathbb Q(\sqrt d)$: `\frac1{3+\sqrt2}\text{ in }K`・`N_{K/\mathbb Q}(3+\sqrt2)`・`\operatorname{Tr}_{K/\mathbb Q}(\dots)`・`\overline{3+\sqrt2}\text{ in }K` を分数のまま。$d$ が平方数なら断る
+    - 二重数・分解型複素数・四元数（`core/src/textbook/hypercomplex.rs`）: `D=\mathbb R[\varepsilon]/(\varepsilon^2)` の後の `(1+\varepsilon)^3=1+3\varepsilon\text{ in }D`、$\mathbb R[j]/(j^2-1)$、
+      `ij=k\text{ in }\mathbb H`・`q=1+2i+3j+4k\in\mathbb H`・`|q|`・`q^{-1}`。文字 $\varepsilon$・$j$・$k$ をこう読むのは環を書いた行だけで、ほかの行は変わらない
     - 体を変えた根の集合 `V_{\mathbb F_5}(x^2+1)`・`V_{\mathbb Q}(\dots)`・`V_{\mathbb R}(\dots)`・`V_{\mathbb C}(\dots)`: 4 つの世界を並べた図（▶ で $p$ を変える）
   - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。
     `=`・`\ne`・`(5,7)\in[(1,3)]`・`[(1,3)]\cap[(2,5)]=\emptyset`・`\forall a,b\in\mathbb N,\ [(a,b)]=[(a+1,b+1)]`・`C=[(1,3)]` に書ける。数の関係 `a\sim b\iff a-b\in\mathbb Z` なら `[0.5]=[1.5]` も（座標を使う `[x]=[y]` は床関数のまま）。

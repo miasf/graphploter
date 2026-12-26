@@ -25,7 +25,7 @@ pub(super) enum Stop {
     Say(String),
 }
 
-type Res<T> = Result<T, Stop>;
+pub(super) type Res<T> = Result<T, Stop>;
 
 fn say<T>(t: impl Into<String>) -> Res<T> {
     Err(Stop::Say(t.into()))
@@ -56,7 +56,7 @@ pub(super) enum Val {
     Naturals,
 }
 
-type Env = Vec<(String, Val)>;
+pub(super) type Env = Vec<(String, Val)>;
 
 /// 式の一覧
 pub(super) struct Page<'a> {
@@ -305,6 +305,7 @@ fn exponent_only(n: &Node, v: &str) -> bool {
         Node::Class(a) | Node::Neg(a) | Node::Units(a) | Node::Call(_, a) | Node::Mod(a) | Node::Field(a) | Node::Not(a) => exponent_only(a, v),
         Node::Op { a, b, .. } | Node::Index(a, b) | Node::Logic(_, a, b) => exponent_only(a, v) && exponent_only(b, v),
         Node::Quant { over, body, vars, .. } => exponent_only(over, v) && (vars.iter().any(|x| x == v) || exponent_only(body, v)),
+        Node::Fold { conds, body, vars, .. } => vars.iter().any(|x| x == v) || conds.iter().all(|n| exponent_only(n, v)) && exponent_only(body, v),
         Node::Said(a, b, _) => exponent_only(a, v) && b.as_ref().is_none_or(|b| exponent_only(b, v)),
     }
 }
@@ -346,7 +347,7 @@ impl<'a> Cx<'a> {
         v
     }
 
-    fn integer(&self, n: &Node, env: &mut Env) -> Res<i128> {
+    pub(super) fn integer(&self, n: &Node, env: &mut Env) -> Res<i128> {
         match self.number(n, env)? {
             Val::Int(v) => Ok(v),
             _ => Err(Stop::Not),
@@ -616,6 +617,7 @@ impl<'a> Cx<'a> {
                 Ok(Val::Set(Subset { members: Rc::new(all.members.iter().copied().filter(|a| r.mul(k, *a) == 0).collect()), ..all }))
             }
             Node::Call(w, a) => self.call(w, a, env),
+            Node::Fold { sum, vars, conds, body } => super::folds::fold(self, *sum, vars, conds, body, env),
             Node::Mod(k) => {
                 let k = self.integer(k, env)?;
                 if !(1..=1 << 40).contains(&k) {

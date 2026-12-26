@@ -140,6 +140,8 @@ const SYMBOLS: Record<string, string> = {
   nvDash: '⊭',
   sqcap: '⊓',
   sqcup: '⊔',
+  // 集合の非交和 A⨿B（計算エンジンの textbook/coproducts.rs）
+  amalg: '⨿',
   // 演算の行 x⊞y=… で決める記号（文書 32 の BA12）
   boxplus: '⊞',
   boxtimes: '⊠',
@@ -1347,7 +1349,7 @@ class Converter {
   run(): string {
     this.seq(null)
     if (this.i < this.toks.length) throw new LatexError(`余分な "${this.toks[this.i]}" があります`)
-    return this.out.replace(/\s+/g, ' ').trim()
+    return totalMark(this.out.replace(/\s+/g, ' ').trim())
   }
 
   private peek(): Token | undefined {
@@ -3746,6 +3748,18 @@ class Converter {
         for (const v of idx) this.out += ` @${name}(${v},${m[2].trim()},${hi.trim()}) `
         return
       }
+      case 'coprod':
+      case 'bigsqcup': {
+        // 非交和 \coprod_{i=1}^{3}A_i・\bigsqcup_{i\in I}A_i → @coprod(i; 条件) A_(i)。添字の読み方は \bigcup と同じ（文書 44）
+        const saved = this.out
+        this.out = ''
+        this.token('\\bigcup')
+        const text = this.out
+        this.out = saved
+        if (!text.includes('@bigcup(')) throw new LatexError('∐ の下と上に、i=1 と 3 のように添字の範囲を書いてください')
+        this.out += text.replaceAll('@bigcup(', '@coprod(')
+        return
+      }
       case 'bigoplus':
       case 'bigotimes': {
         // 添字で重ねた行列の直和・クロネッカー積 \bigoplus_{i=1}^{3} A_i → @bigoplus(i,1,3) A_i（文書 21 の RD14・D21）
@@ -3939,7 +3953,7 @@ class Converter {
         // 複素積分（文書 6 の Z1）: 弧長 |dz|・折れ線 0 → 1 → 1 + i・名前で定義した経路 ∮_γ（γ(t) = … の行）
         const arc = integrand.arc
         const complexOnly = '複素数の経路の上の 1 重の積分（∮_{|z|=1} f(z) dz など）'
-        if (arc && (multi > 1 || vars.length !== 1 || vars[0] !== 'z' || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
+        if (arc && (multi > 1 || vars.length !== 1 || !/^\{?(?:z|w|zeta|xi)\}?$/.test(vars[0]) || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
         if (arc && subToks === null) throw new LatexError('|dz| の積分には、経路を下に書いてください（例: ∮_{|z|=1} f |dz|）')
         /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り）。|dz| は {absd_z} */
         const marks = (vs: string[]) => (arc ? `{absd_${vs[0]}}` : vs.map((v) => `{d_${v}}`).join(','))
@@ -4811,8 +4825,36 @@ function derivative(a: string, b: string): string | null {
   const order = Number(num[2] ?? 1)
   const total = parts.reduce((s, m) => s + Number(m[3] ?? 1), 0)
   if (order !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
-  const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${m[2]},${m[3]}) ` : `@diff(${m[2]}) `)).join('')
+  // d の微分は、掛かる式に x 以外の座標の文字があれば、∂ と分けて印（空白）を付ける（totalMark）
+  const mark = num[1] === 'd' && !num[3] && parts.length === 1 && /^[xyt]$/.test(parts[0][2]) ? TOTAL : ''
+  const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** 常微分 \frac{d}{dx}(…) の仮の印。行の文が決まったところで totalMark が、空白か無しにする */
+const TOTAL = '\uE0D0'
+
+/**
+ * 常微分の印 `@diff( x) (y^(2))`: 掛かる式に、x でない座標の文字（y・z。t の微分なら x・y・z）があるときだけ空白を残す
+ * （\frac{\partial}{\partial x} は印なし。計算エンジンの derivatives/total.rs が、y を x の関数と読むか、関係しない文字と読むかを決める）
+ */
+function totalMark(text: string): string {
+  if (!text.includes(TOTAL)) return text
+  return text.replace(new RegExp(`${TOTAL}([xyt])((?:,\\d+)?\\)\\s*)`, 'g'), (_, by: string, rest: string, at: number, whole: string) => {
+    let depth = 0
+    let body = ''
+    for (const c of whole.slice(at + 1 + by.length + rest.length)) {
+      if ('([⟦'.includes(c)) depth++
+      else if (')]⟧'.includes(c) && --depth < 0) break
+      else if (depth === 0 && body.trim() !== '' && /[-+=<>≤≥≠,;⇔⇒∧∨]/.test(c)) break
+      body += c
+    }
+    const others = by === 'x' ? 'yz' : by === 'y' ? 'xz' : 'xyz'
+    // \frac{d}{dx}y だけは \frac{dy}{dx} と同じ
+    const alone = new RegExp(`^\\s*\\(?\\s*[${others}]\\s*\\)?\\s*$`).test(body)
+    const used = new RegExp(`(?<![A-Za-z_@{])[xyzt]*[${others}][xyzt]*(?![A-Za-z_}])`).test(body)
+    return `${used && !alone && !/[∈⦃@]/.test(body) ? ' ' : ''}${by}${rest}`
+  })
 }
 
 /** \bar z・\bar z_1・\overline{z_1} を写した文なら、その文字の名前 `{bar_z}`・`{bar_z1}`（文書 39 の WF6） */
@@ -7312,7 +7354,7 @@ function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[]
 }
 
 /** 下付きだけで範囲を決められる記号（上の枠を空のままにしてよい） */
-const UNDER_RANGE_OPERATORS = new Set(['\\sum', '\\prod', '\\coprod', '\\bigcup', '\\bigcap', '\\bigvee', '\\bigwedge', '\\bigoplus'])
+const UNDER_RANGE_OPERATORS = new Set(['\\sum', '\\prod', '\\coprod', '\\bigsqcup', '\\bigcup', '\\bigcap', '\\bigvee', '\\bigwedge', '\\bigoplus'])
 /** 範囲を表す記号（区間・波括弧の前半と、比べる記号・所属・集合の演算） */
 const UNDER_RANGE_TOKENS = new Set(['\\in', '<', '>', '\\lt', '\\gt', '\\le', '\\leq', '\\leqslant', '\\ge', '\\geq', '\\geqslant', '\\ne', '\\neq', '\\mid', '\\{', '\\lbrace', '\\mathbb',
   '\\cup', '\\cap', '\\setminus', '\\partial', '\\subset', '\\subseteq', '\\substack'])
@@ -8858,6 +8900,23 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   return kind
 }
 
+/** 端が c − i∞ と c + i∞ の積分（ラプラス逆変換の経路）の、縦の直線の実部 c と、上へ向かうか。ほかの端なら null */
+function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up: boolean } | null {
+  const end = (toks: Token[]) => {
+    let s = joinToks(toks).replace(/\s|\\[,;:! ]|\\left|\\right/g, '')
+    while (/^\{.*\}$/.test(s)) s = s.slice(1, -1)
+    const m = /^(.*?)([+-]?)(?:i(?:\\cdot|\\times)?\\infty|\\infty(?:\\cdot)?i)$/s.exec(s)
+    if (!m || (m[1] !== '' && m[2] === '')) return null
+    try {
+      return { c: m[1] === '' ? '0' : plainText(tokenize(m[1])).trim(), up: m[2] !== '-' }
+    } catch {
+      return null
+    }
+  }
+  const [lo, hi] = [sub && end(sub), sup && end(sup)]
+  return lo && hi && lo.c === hi.c && lo.up !== hi.up ? { c: lo.c, up: hi.up } : null
+}
+
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
@@ -8869,6 +8928,16 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const dText = ds.map((v) => `d${v}`).join(' ')
   const ring = closed ? `（${sym === '\\oint' ? '∮' : '∯'} は、閉じた${sym === '\\oint' ? '曲線' : '曲面'}の上の積分であることを表す記号。計算は ${sym === '\\oint' ? '∫' : '∬'} と同じ）` : ''
   // 向きを逆にした −C も、同じ経路の説明（向きの注は呼ぶ側が足す）
+  const vertical = multi === 1 && !span.vector && !span.arc ? verticalLine(head.sub, head.sup) : null
+  if (vertical) {
+    const s = ds[0] ?? 's'
+    const [c, far] = [vertical.c.replaceAll('-', '−'), vertical.up ? ['−', '+'] : ['+', '−']]
+    return {
+      kind: '複素積分（縦の直線）',
+      region: `複素平面の縦の直線 Re ${s} = ${c}（${vertical.up ? '下から上へ' : '上から下へ'}、${c} ${far[0]} i∞ から ${c} ${far[1]} i∞ まで）`,
+      formula: `${s} = ${c} + iu と置いて ${vertical.up ? '' : '−'}i ∫_{−∞}^{∞} f(${c} + iu) du（実数の区間の上の積分ではない。直線を左右に動かしても、間に f の特異点が無く遠くで f が 0 に近づくなら同じ値）`,
+    }
+  }
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
@@ -10448,13 +10517,27 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const text = ring !== null ? residueText(ring) : statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))
+    const row = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row))))))
     textCache.set(latex, text)
     return text
   } catch (e) {
     if (e instanceof LatexError) textCache.set(latex, e)
     throw e
   }
+}
+
+/**
+ * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto` も）は、関数の定義 `f(z)=\frac1z`。
+ * f(0)=∞・f(∞)=0 は、計算エンジンが値の行で言う（core の limits_state/undefined.rs）
+ */
+function extendedPlaneMap(latex: string): string {
+  if (!/\\(?:wide)?hat/.test(latex)) return latex
+  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
+  const extended = String.raw`(?:\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane})`
+  const m = new RegExp(String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*${extended}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${extended}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)*(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
+  if (!m || (m[2] !== undefined && m[2] !== m[1])) return latex
+  return `${m[1]}(${m[3] ?? m[4]})=${m[5].trim()}`
 }
 
 /** 余りの環の上の和・積の行（[`residueSums`]） */
@@ -10639,7 +10722,8 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
+    const row = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

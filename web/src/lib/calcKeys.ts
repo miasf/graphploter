@@ -437,8 +437,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Aᶜ', '#@^{c}', '補集合'),
         // 終わりの無い番号と、集合の漸化式（文書 26 の SN17）は長押し
         {
-          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・添字の集合を動く ⋃_{i∈I}・集合の集まりの和 ⋃𝒜・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]）'),
-          variants: ['\\bigcup_{n=1}^{\\infty}#?', '\\bigcup_{i\\in I}#?', '\\bigcup\\mathcal{A}', 'D_n=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'C_0=\\left[0,1\\right]', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
+          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・添字の集合を動く ⋃_{i∈I}・集合の集まりの和 ⋃𝒜・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]・どの集合から来た元かを番号で区別する非交和 ∐_{i=1}^{n} A_i と A ⊔ B）'),
+          variants: ['\\coprod_{i=1}^{#?}A_i', '#@\\sqcup #?','\\bigcup_{n=1}^{\\infty}#?', '\\bigcup_{i\\in I}#?', '\\bigcup\\mathcal{A}', 'D_n=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'C_0=\\left[0,1\\right]', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
         },
         {
           ...key('⋂', '\\bigcap_{k=1}^{#?}#?', '添字で並べた共通部分 ⋂_{k=1}^{n}（長押しで、終わりの無い ⋂_{n=1}^{∞}・集合の上極限 limsup Aₙ と下極限 liminf Aₙ の、定義どおりの形 ⋂⋃・⋃⋂・短い形・添字の集合を動く ⋂_{i∈I}・互いに素な族の文）'),
