@@ -16,6 +16,9 @@ const REASONS: [RegExp, (m: RegExpExecArray) => string][] = [
 /** 4 次元以上の断面の印。式の下の「断面 w = 1」の行に続けて出るので、大きさの欄には書かない（hiddenView.ts） */
 const SECTION = /（この断面(?:は|の点は)[^）]*(?:\([^()]*\)[^）]*)?）/
 
+/** 媒介変数の図形の断面のわけ（core/src/apparent.rs の project_closed）。種類の文に残るので、大きさの欄には書かない */
+const CUT = /の断面は(?:空です|、表示範囲の外です)/
+
 /** 種類の文から、図が空のわけを外す（大きさの欄に書くので） */
 export function withoutEmptyNote(kind: string): string {
   return REASONS.reduce((k, [r]) => k.replace(r, ''), kind)
@@ -41,7 +44,7 @@ export function surfaceSizeText(kind: string, mesh: Drawn): string {
     const m = r.exec(kind)
     if (m) return say(m)
   }
-  if (SECTION.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
+  if (SECTION.test(kind) || CUT.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
   if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''
   // 条件で切った面 x = w, 1 ≤ |w| の w = 0 の断面など
