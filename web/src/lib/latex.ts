@@ -4392,11 +4392,13 @@ class Converter {
       return true
     }
     // 終わりが文字の式の番号の並び k\in\{0,\dots,n-1\} は、整数の範囲の条件 (k∈ℤ)∧(0<=k<=n-1)（文書 25 の FV0。n はスライダーでよい）
-    const index = /([A-Za-z]|\{\w+\})∈$/.exec(before)
+    // i,j\in\{1,\dots,n\} は、並べた全部の文字の条件。前の文字は、条件の先頭（区切り・量化子・括弧の後）から文字だけが並ぶときに限る
+    const index = /(?:(?<=^|[∣,;∧∨∀∃(⦃]\s*)((?:(?:[A-Za-z]|\{\w+\})\s*,\s*)+))?([A-Za-z]|\{\w+\})\s*∈\s*$/.exec(this.out)
     const range = index && integerRange(items, isDots)
     if (index && range) {
-      this.out = this.out.trimEnd().slice(0, -1).trimEnd().slice(0, -index[1].length)
-      this.out += `(${index[1]}∈ℤ)∧(${range[0]}<=${index[1]}<=${range[1]})`
+      const names = [...(index[1] ?? '').split(',').map((v) => v.trim()).filter((v) => v), index[2]]
+      this.out = this.out.slice(0, index.index)
+      this.out += names.map((v) => `(${v}∈ℤ)∧(${range[0]}<=${v}<=${range[1]})`).join('∧')
       this.i = after
       return true
     }

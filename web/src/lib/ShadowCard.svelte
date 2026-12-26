@@ -11,11 +11,12 @@
   import { BLANK_TEXT, blankOf, coordStates, cornersOf, currentNormal, cutShape, evenCuts, normalText, raysHit, shadowRequest, shapeOf, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
   import type { Fiber, Op } from './fiber'
   import { meet } from './shadowConditions'
+  import { beyond, isSystem, solveRules, systemSpot, type Rule } from './shadowSystem'
   import { changeText, cutText, fiberAt, fiberParts, findChanges, levelSigns, meshSign, niceBelow, onSection, spotAt, stations, STOP_SECONDS, tidyPoint, valueText, walkOn, WHOLE, within, type Field, type Part, type Spot, type Walk } from './shadowWalk'
   import { savedShadow, type ShadowState } from './shadowState'
   import type { Domain, PlotRequest, PlotResponse } from './types'
 
-  interface Condition { op: Op; plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: [number, number][]) => (number | null)[] | null }
+  interface Condition { op: Op | 'ℤ'; plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: [number, number][]) => (number | null)[] | null }
   interface Props {
     index: number
     /** この行の最後の描く依頼（式・定義・スライダーの値・回転） */
@@ -406,15 +407,17 @@
   })
   /** 中身のある領域か（どの条件も不等式） */
   const region = $derived(!!relation && relation.parts.every((c) => c.op !== '='))
+  /** 点へ寄せてから解く行か（等式 2 本以上・整数の条件。shadowSystem.ts の isSystem と同じ） */
+  const hard = $derived(!!relation && (relation.parts.some((c) => c.op === 'ℤ') || relation.parts.filter((c) => c.op === '=').length > 1))
   /** 端を含まないか（どの条件も） */
-  const open = $derived(!!relation && relation.parts.every((c) => c.op === '<'))
+  const open = $derived(!!relation && relation.parts.some((c) => c.op !== 'ℤ') && relation.parts.every((c) => c.op === '<' || c.op === 'ℤ'))
   /** 条件の全部を、見えている 3 つの座標と隠れた座標 k の点で。値を聞けない条件があれば null */
-  function fieldsOn(k: number): { f: Field; op: Op }[] | null {
+  function fieldsOn(k: number): Rule[] | null {
     const all = relation?.parts.map((c) => ({ f: fieldOn(k, c), op: c.op })) ?? []
-    return all.length > 0 && all.every((c): c is { f: Field; op: Op } => c.f !== null) ? all : null
+    return all.length > 0 && all.every((c): c is Rule => c.f !== null) ? all : null
   }
-  /** 点 p の上の、条件の全部が成り立つ値 */
-  const solveAll = (fields: readonly { f: Field; op: Op }[], p: readonly number[]): Fiber => fields.map((c) => fiberAt(c.f, p, c.op, range[0], range[1])).reduce(meet)
+  /** 点 p の上の、条件の全部が成り立つ値。決められなければ null */
+  const solveAll = (fields: readonly Rule[], p: readonly number[]): Fiber | null => solveRules(fields, p, range[0], range[1])
   /** 等式・不等式の値を、見えている 3 つの座標と隠れた座標 k の点で（ほかの隠れた座標は今の値） */
   function fieldOn(k: number, r: Condition | undefined = relation?.parts[0]): Field | null {
     if (!relation?.ready || !r) return null
@@ -442,9 +445,12 @@
       return rows.every((r) => r.every((y, k) => y === rows[0][k]))
     })
     if (!flat) return null
-    const { points, spans, none } = solveAll(fields, c)
+    const fiber = solveAll(fields, c)
+    if (!fiber) return null
+    const { points, spans, none } = fiber
     return points.length + spans.length > 0 ? 'likely' : none === 'nowhere' ? 'empty' : null
   })
+  const CANNOT = 'この式では調べられません'
   const EARLY = '影を計算中です。出たら、もう一度押してください'
   $effect(() => {
     if (shadow) untrack(() => { if (picked?.note === EARLY) picked = null })
@@ -460,6 +466,8 @@
       // 図が無くても、影が全体に広がっていることがある（w だけの式・中身が外へ続く不等式）ので、視線の上の 1 点で式に聞く
       if (!placed && relation) pickFormula(sight(0), null, () => pick(hits, project, sight))
       // 影の図が無いときは、空と分かっているのでなければ「重なっていない」とは言わない
+      // 等式が 2 本以上なら、押した所の近くに図形の点が無いだけで「調べられません」になる。影の図があれば、当たっていない
+      if (picked?.note === CANNOT && shadow.shape && hard) picked = null
       const note = shadow.shape || shadowBlank === 'empty' ? 'ここには重なっていない' : '影の図が無いので、重なるかどうかは分かりません'
       if (placed || !relation || !(picked?.some || picked?.note)) picked = { ...empty, point: null, key: pickKey, note }
       return
@@ -479,6 +487,8 @@
       }
     }
     pickFormula(point, null, again)
+    // 等式が 2 本以上の影は面や線で、中身が無い: 真ん中に点が無ければ、一番手前の点
+    if (deep && picked?.note === CANNOT && hard) pickFormula(hits[0].point, null, again)
   }
   /** 断面の点を押した: 影の中の同じ点に印を付け、その上の値の全部を出す */
   function pickSection(point: P3 | null, project: (p: P3) => readonly [number, number, number]) {
@@ -510,7 +520,7 @@
   /** exact は、前に選んだ点をそのまま調べる（画素の粗さで寄せない） */
   function pickFormula(point: P3, now: number | null, again: () => void, exact = false) {
     const fail = (note: string) => (picked = { ...empty, point, key: pickKey, note })
-    if (!relation) return fail('この式では調べられません')
+    if (!relation) return fail(CANNOT)
     if (!relation.ready) {
       waiting = again
       return fail('計算中')
@@ -519,23 +529,28 @@
     const k = single ? squash[0] : h
     const unit = k === h ? size : 1
     const fields = fieldsOn(k)
-    const equal = fields?.filter((c) => c.op === '=') ?? []
-    // 等式が 2 本以上の図形（線・点）は、押した所の画素の粗さで、2 本を同時に満たす点が決まらない
-    if (!fields || equal.length > 1) return fail('この式では調べられません')
-    const { f, op } = equal[0] ?? fields[0]
+    if (!fields) return fail(CANNOT)
     const [lo, hi] = range
     const at = now === null ? null : valueOn(k) / unit
+    if (isSystem(fields)) {
+      // 等式が 2 本以上・整数の条件: 全部が成り立つ点へ寄せてから（shadowSystem.ts）
+      const s = single ? systemSpot(fields, point, at, lo, hi, pixel, nice, exact) : null
+      if (!s) return fail(CANNOT)
+      return (picked = { ...told(s, k, unit), key: pickKey })
+    }
+    const equal = fields.filter((c) => c.op === '=')
+    const { f, op } = (equal[0] ?? fields[0]) as { f: Field; op: Op }
     if (!single) return pickSet(exact ? point : at === null || fields.length > 1 ? tidyPoint(point, pixel, nice) : onSection(f, point, at, lo, hi, pixel, nice).point, at !== null)
     if (exact) {
       const touch = fields.length === 1 && fiberAt(f, point, '=', lo, hi).points.some((r) => r.order % 2 === 0)
-      return (picked = { ...told({ point, rim: touch, fiber: solveAll(fields, point) }, k, unit), key: pickKey })
+      return (picked = { ...told({ point, rim: touch, fiber: solveAll(fields, point)! }, k, unit), key: pickKey })
     }
     if (fields.length > 1) {
       // 連ねた条件: 等式の上の点か、押した所の近くのきりのよい点で、残りの条件との共通部分
       const s = equal.length === 0 ? null : at === null ? spotAt(f, point, op, lo, hi, pixel, nice) : onSection(f, point, at, lo, hi, pixel, nice)
       const p = s?.point ?? (at === null ? tidyPoint(point, pixel, nice) : point)
       const rest = fields.filter((c) => c.op !== '=')
-      const fiber = s ? meet(s.fiber, solveAll(rest, p)) : solveAll(rest, p)
+      const fiber = s ? meet(s.fiber, solveAll(rest, p)!) : solveAll(rest, p)!
       picked = { ...told({ point: p, rim: false, fiber }, k, unit), key: pickKey }
       return
     }
@@ -546,7 +561,7 @@
   function told(s: Spot, k: number, unit: number): Omit<Picked, 'key'> {
     const [lo, hi] = range
     const some = s.fiber.points[0]?.t ?? s.fiber.spans[0]?.from.t
-    return { ...empty, point: s.point, axis: k, some: s.fiber.none === null, parts: fiberParts(s, relation!.parts[0].op, k === h ? left : nameOf(k), unit, lo, hi), on: (now) => within(s.fiber, now / unit, hi - lo), spot: some === undefined ? undefined : spotOf(s.point, [some]) }
+    return { ...empty, point: s.point, axis: k, some: s.fiber.none === null, parts: fiberParts({ ...s, beyond: s.fiber.points.length > 0 && beyond(fieldsOn(k)!, s.point, lo, hi) }, relation!.parts[0].op, k === h ? left : nameOf(k), unit, lo, hi), on: (now) => within(s.fiber, now / unit, hi - lo), spot: some === undefined ? undefined : spotOf(s.point, [some]) }
   }
   /** 見えている点と、つぶした座標の値 → 全部の座標（回した後） */
   function spotOf(point: P3, v: readonly number[]) {
@@ -560,7 +575,7 @@
     const formula = (q: number[]) => unturn(turned.matrix, base.space.center, q).slice(0, dims)
     const conditions = relation!.parts
     // 不等式だけなら、差の最大 ≤ 0 の 1 本にする。等式の混ざる行は、組の全体を出せない
-    if (conditions.length > 1 && !region) return (picked = { ...empty, point, key: pickKey, note: 'この式では調べられません' })
+    if (conditions.length > 1 && !region) return (picked = { ...empty, point, key: pickKey, note: CANNOT })
     const highest = (p: number[], u: number[], v: number[], at: [number, number][]) => {
       const all = conditions.map((c) => c.plane(p, u, v, at))
       return all.every((ys) => ys !== null) ? at.map((_, m) => all.reduce<number | null>((s, ys) => (s === null || ys[m] === null ? null : Math.max(s, ys[m]!)), -Infinity)) : null
@@ -583,9 +598,9 @@
       const y = highest(Array(dims).fill(0), formula(spotOf(point, v)), Array(dims).fill(0), [0, 0.25, 0.5, 0.75, 1].map((c) => [c, 0])) ?? []
       return 4 * (y.map((c) => Math.abs(c ?? 0)).sort((a, b) => a - b)[2] ?? 0)
     }
-    const set = solveSet(batch, squash.map(() => [range[0], range[1]]), conditions.length === 1 ? conditions[0].op : open ? '<' : '≤', terms)
+    const set = solveSet(batch, squash.map(() => [range[0], range[1]]), conditions.length === 1 ? (conditions[0].op as Op) : open ? '<' : '≤', terms)
     // 端を含むものと含まないものが混ざるときは、触れるだけの所を決められない
-    if (!set || (set.kind === 'point' && !open && conditions.some((c) => c.op === '<'))) return (picked = { ...empty, point, key: pickKey, note: 'この式では調べられません' })
+    if (!set || (set.kind === 'point' && !open && conditions.some((c) => c.op === '<'))) return (picked = { ...empty, point, key: pickKey, note: CANNOT })
     if (here) {
       set.example = squash.map((k) => (k === h ? cut / size : (slice[k] ?? 0)))
       if (set.kind === 'none') set.kind = 'point'
@@ -601,6 +616,7 @@
     if (!fields) return null
     const [lo, hi] = range
     const fiber = solveAll(fields, over.point)
+    if (!fiber) return null
     return { k, lead: `${squash.filter((o) => o !== k).map((o) => `${nameOf(o)} = ${cutText(slice[o] ?? 0)}`).join(', ')} なら`, parts: fiberParts({ point: over.point, rim: fields.length === 1 && fiber.points.some((p) => p.order % 2 === 0), fiber }, relation.parts[0].op, nameOf(k), 1, lo, hi) }
   })
   /** 点の座標で決まる図形: 影の点の上にある点の、全部の座標 */
@@ -658,7 +674,7 @@
       }
       const slot = 64 + j * CELLS + i
       const got = shape({ ...shadowRequest(base, { h: a, axes, rotation: turned.rotation, cut: c, placed, range, slot, resolution: 16, fixed: hiddenAxes.flatMap((k) => (k === a ? [] : [[k, k === b ? d : (slice[k] ?? 0)] as const])) }), domain: { ...near } }, slot)
-      return { cut: got ? { shape: got.shape, segments: [], points: [] } : null, note: !got ? '…' : got.shape ? '' : '空' }
+      return { cut: got ? { shape: got.shape, segments: [], points: [] } : null, note: !got ? '…' : got.shape ? '' : got.blank ? { empty: '空', outside: '範囲外', whole: '全部', likely: '全部' }[got.blank] : '？' }
     }))
     return { a, b, xs, ys, cells }
   })
@@ -792,6 +808,8 @@
     const s = placed ? shadow?.shape : null
     const signs = s?.hidden ? levelSigns(s) : null
     const middle = (p: Float32Array): P3 => [0, 1, 2].map((d) => { let sum = 0; for (let k = d; k < p.length; k += 3) sum += p[k]; return sum / (p.length / 3) }) as unknown as P3
+    /** 図の無かった値と、表示範囲の外にあるだけか */
+    const empties: { t: number; outside: boolean }[] = []
     const one = async (t: number) => {
       if (gone()) return null
       if (placed) {
@@ -803,12 +821,18 @@
       if (gone() || !res.ok) return null
       const made = shapeOf(res.mesh)
       const p = made.points
+      if (p.length === 0) empties.push({ t, outside: blankOf(res.kind) === 'outside' })
       return { sign: p.length === 0 && ['whole', 'likely'].includes(blankOf(res.kind) ?? '') ? WHOLE : meshSign(made, box.half), middle: p.length > 0 ? middle(p) : undefined, dot: made.dots && p.length === 3 ? ([p[0], p[1], p[2]] as const) : undefined }
     }
     const dense = placed ? null : sliding === h ? reach : reachOf(sliding, [sliding])
     const found = solid || (placed && !signs) ? null : await findChanges({ lo, hi, dense: dense ?? [lo, hi], sign: one, field: placed || (relation?.parts.length ?? 0) > 1 ? null : fieldOn(sliding), open, center: [(near.xmin + near.xmax) / 2, (near.ymin + near.ymax) / 2, (near.zmin + near.zmax) / 2], half: (near.xmax - near.xmin) / 2, rest, onProgress: (done, all) => (scan = { done, all }) })
     if (gone()) return false
     scan = null
+    // 表示範囲の外へ出ただけの所は、形の変わる値ではない
+    if (found) found.changes = found.changes.filter((c) => {
+      const side = c.pieces[0] === 0 ? empties.filter((e) => e.t <= c.t) : c.pieces[1] === 0 ? empties.filter((e) => e.t >= c.t) : []
+      return !side.reduce<{ t: number; outside: boolean } | null>((s, e) => (!s || Math.abs(e.t - c.t) < Math.abs(s.t - c.t) ? e : s), null)?.outside
+    })
     // 影のメッシュの端は、端の値そのものにする
     if (found && placed) for (const c of found.changes) for (const end of [from, to]) if (Math.abs(c.t - end) < (hi - lo) * 0.01) [c.t, c.kind] = [end, 'end']
     walk = { key, walk: found }
