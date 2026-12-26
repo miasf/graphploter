@@ -427,6 +427,8 @@
     onBlurRow?: () => void
     /** 同じ名前の定義が上の行にあるとき、その名前と上の行の番号（0 から。文書 3 の Y3） */
     shadowedDef?: { name: string; row: number }
+    /** 決まっていない名前が、誤りのあるほかの行の定義なら、わけの文と、先に決める名前（params.ts の waitsFor） */
+    awaited?: { error: string; missing: string[] } | null
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
     /** 1 つ上・下へ動かす（つまみの Alt+↑↓・▤ の「上へ」「下へ」。#271） */
@@ -685,6 +687,7 @@
     onDrag,
     onStep,
     shadowedDef,
+    awaited = null,
     dragging,
     dims,
     viewAxes,
@@ -807,7 +810,7 @@
    * 誤りの文の最初の名前と合うときだけ使う。BF23）と、その追加のボタン
    * （スライダーの名前はまとめて 1 つ、関数の呼び出しの形 f(…) は「f(x) の定義を追加」）
    */
-  const missingAll = $derived(missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
+  const missingAll = $derived(awaited?.missing ?? missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
   /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
   const nearHint = $derived(nearName(item.error))
@@ -3026,7 +3029,7 @@
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
-      <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
+      <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
              フォーカスを動かさないようにする -->

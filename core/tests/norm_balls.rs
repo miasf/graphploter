@@ -114,6 +114,19 @@ fn the_length() {
     worth(&s, " @choicemin(x∈B) (1,2,2)*x", "-3");
 }
 
+/// 式の文字が決まっていなければ、集合の形でなく、その文字のことを言う
+#[test]
+fn an_undecided_letter_is_named() {
+    let d = "D=⦃x∣x∈[-1,1]^(n)⦄";
+    // a の行がまだ無い
+    let k = with(6.0, &[d]).error(M);
+    assert!(k.starts_with("変数 'a' はここでは使えません"), "{k}");
+    let k = with(6.0, &[d]).error(" @choicemax(x∈D) (c*x)");
+    assert!(k.starts_with("変数 'c' はここでは使えません"), "{k}");
+    // 決めれば値になる
+    is(&with(6.0, &[A, d, M]), "m(3)", "9");
+}
+
 /// 当てはまらない集合・式
 #[test]
 fn other_sets_take_the_usual_way() {

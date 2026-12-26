@@ -62,7 +62,7 @@
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -14021,6 +14021,7 @@
             onDrag={(phase, e) => dragItem(item, phase, e)}
             onStep={(dir) => stepRow({ item }, dir)}
             shadowedDef={shadowedDefs[item.id]}
+            awaited={waitsFor(item.error, () => items.filter((o) => o !== item).map((o) => ({ name: defNameOf(o), error: o.error, missing: o.missing })))}
             dragging={dragId === item.id || (dragFolderId !== null && item.folder === dragFolderId)}
             dims={space.dims}
             viewAxes={space.axes}

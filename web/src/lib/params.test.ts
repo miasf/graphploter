@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, turned } from './params.ts'
+import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, turned, waitsFor } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -114,6 +114,15 @@ check('名前なし', addButtons([]), [])
   check('媒介変数を 1 つも使っていなければ出さない', read('(x, x^2)', err('x', 'u, v')), null)
   check('組でない行は出さない', read('y = xu', err('x', 'u, v')), null)
   check('ほかの誤りは出さない', read('(u, x)', '変数 x はまだ使えません'), null)
+}
+
+// 決まっていない名前が、誤りのあるほかの行の定義なら、その行の足りない文字を言う
+{
+  const no = (n: string) => `変数 '${n}' はここでは使えません（パラメータとして定義してください）`
+  const rows = [{ name: null }, { name: 'c' }, { name: 'a', error: no('b'), missing: ['b', 'd'] }, { name: 'k', error: '0 で割っています' }]
+  check('先に決める文字', waitsFor(no('a'), () => rows), { error: 'a が決まっていません（a の行の b, d が決まっていないため）', missing: ['b', 'd'] })
+  check('ほかの誤りの行', waitsFor(no('k'), () => rows), { error: 'k が決まっていません（k の行に誤りがあるため）', missing: [] })
+  check('誤りの無い行・行の無い名前', [waitsFor(no('c'), () => rows), waitsFor(no('q'), () => rows), waitsFor('0 で割っています', () => rows), waitsFor(undefined, () => rows)], [null, null, null, null])
 }
 
 // 隠した行の、関数の定義の名前（計算エンジンの名前と同じ形）。{gamma}_1 が抜けていて、隠した曲線 γ₁ を使う鎖が誤りになっていた

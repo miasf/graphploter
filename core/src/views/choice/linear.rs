@@ -486,6 +486,17 @@ fn place_text(at: &[&Ray], flat: bool) -> String {
     }
 }
 
+/// 展開した式 `e` に、動く成分 `vars`・スライダー・定義・仮引数のどれでもない文字があれば、その名前の誤り
+fn undecided(e: &Expr, vars: &[String], params: &crate::eval::Params) -> Option<String> {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    let defs = crate::expand::current_defs();
+    let defined = |v: &str| crate::expand::is_defined(v) || defs.views.get(v).is_some();
+    let known = |v: &String| vars.contains(v) || params.contains_key(v) || defined(v) || v == "T" || !v.starts_with(|c: char| c.is_ascii_alphabetic());
+    let first = used.into_iter().find(|v| !known(v))?;
+    crate::eval::param_error_in(&Expr::Var(first), &[], params)
+}
+
 /// $\max_{x\in S}$ の値の式。集合が多面体の合併・中身が 1 次式（最大なら凸な折れ線）と読めなければ None
 pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Expr, max: bool, taken: bool) -> Result<Option<Expr>, String> {
     let Ok(n) = crate::logic::arity(set, &crate::expand::set_def) else { return Ok(None) };
@@ -499,6 +510,12 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
         _ => body.substitute(&|w| names.iter().position(|n| n == w).map(|k| items[k].clone())),
     };
     let Ok(crate::expand::Val::S(e)) = x.val(&e) else { return Ok(None) };
+    // 平面・空間のほかの道は無い次元なので、決めていない文字があれば、ここで言う
+    if n > 3 {
+        if let Some(missing) = undecided(&e, &vars, x.params) {
+            return Err(missing);
+        }
+    }
     if matches!(e, Expr::Tuple(_)) || !uses(&e, &vars) || !bends_up(&e, &vars, max) {
         return Ok(None);
     }
