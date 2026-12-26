@@ -4,6 +4,7 @@
 // 切る向き n を変えると、h は n の向きの座標 n·p になる（計算エンジンから見ると、回転が増えただけ）。
 // 点の座標で決まる図形（媒介変数）の断面は、影のメッシュの隠れた座標の値から切り出す。等式・不等式の断面は、計算エンジンに頼む
 
+import type { Op } from './fiber.ts'
 import { sampling } from './hiddenSets.ts'
 import { givensAngles, rotationMatrix } from './flatTilt.ts'
 import { coordName, prettyName } from './params.ts'
@@ -51,7 +52,7 @@ export function coordStates(v: {
 }
 
 /** 等式・不等式の行を「左辺 − 右辺」と関係に分ける。1 本でなければ null */
-export function relationOf(source: string): { left: string; right: string; op: '=' | '<' | '>' } | null {
+export function relationOf(source: string): { left: string; right: string; op: Op } | null {
   let depth = 0
   const cuts: number[] = []
   for (let i = 0; i < source.length; i++) {
@@ -68,7 +69,8 @@ export function relationOf(source: string): { left: string; right: string; op: '
   const op = source[at]
   const right = source.slice(at + 1).replace(/^=/, '').trim()
   const left = source.slice(0, at).trim()
-  return left && right ? { left, right, op: op === '=' ? '=' : '<≤'.includes(op) ? '<' : '>' } : null
+  const closed = source[at + 1] === '='
+  return left && right ? { left, right, op: op === '<' && closed ? '≤' : op === '>' && closed ? '≥' : (op as Op) } : null
 }
 
 const length = (n: Row) => Math.hypot(...n)
@@ -138,6 +140,16 @@ export interface Shape {
 export function shapeOf(mesh: MeshData): Shape {
   const spots = mesh.positions.length === 0 ? mesh.scene?.points.find((p) => p.n > 0) : undefined
   if (spots) return { points: Float32Array.from(mesh.scene!.data.slice(spots.at, spots.at + spots.n)), triangles: new Uint32Array(), curve: true, hidden: null, range: null, dots: true }
+  // 1 点に縮んだ断面は、同じ点を 2 度と区切り（core/src/section_point.rs）。等式では positions、不等式では足した線 extra に入る
+  const bare = mesh.positions.length > 0 ? mesh.positions : (mesh.extra ?? mesh.positions)
+  if (mesh.indices.length === 0 && bare.length > 0 && bare.length <= 9) {
+    const seen = new Map<string, number[]>()
+    for (let k = 0; k + 2 < bare.length; k += 3) {
+      const p = [0, 1, 2].map((d) => bare[k + d] + (mesh.origin?.[d] ?? 0))
+      if (p.every(Number.isFinite)) seen.set(p.join(), p)
+    }
+    if (seen.size === 1) return { points: Float32Array.from([...seen.values()].flat()), triangles: new Uint32Array(), curve: true, hidden: null, range: null, dots: true }
+  }
   const n = mesh.positions.length / 3
   const points = new Float32Array(mesh.positions)
   const [t, o] = [mesh.transform, mesh.origin]
@@ -241,6 +253,12 @@ export function raysHit(s: Shape, project: (p: P3) => readonly [number, number, 
       if (t1 < 0 || t2 < 0 || t1 + t2 > 1) continue
       add([i, j, l], [1 - t1 - t2, t1, t2])
     }
+    // 縁のすぐ外は、縁の点を押したことにする
+    if (out.length === 0) {
+      let [k, d] = [-1, Math.min(near, 5)]
+      flat.forEach((p, m) => { const e = Math.hypot(p[0] - u, p[1] - v); if (e < d) [k, d] = [m, e] })
+      if (k >= 0) add([k], [1])
+    }
   }
   return out.sort((a, b) => b.depth - a.depth)
 }
@@ -255,51 +273,6 @@ export function distinct(values: readonly number[], eps: number): number[] {
 /** 影の点 p の上にある、隠れた座標の値（影のメッシュから。p から near 以内を通る面・線の分） */
 export function valuesOver(hits: readonly Hit[], p: P3, near: number, eps: number): number[] {
   return distinct(hits.flatMap((h) => (h.hidden !== null && Math.hypot(h.point[0] - p[0], h.point[1] - p[1], h.point[2] - p[2]) <= near ? [h.hidden] : [])), eps)
-}
-
-/**
- * f(h) = 0 の解（等式）か、f(h) < 0 の区間（不等式。sign を掛けておく）。lo〜hi を n 等分して符号の変わる所を 2 分で詰める。
- * 触れるだけの解（符号の変わらない所）は、|f| の谷を詰めて 0 とみなせるときだけ。
- */
-export function solveOver(f: (h: number) => number, lo: number, hi: number, n = 48): { roots: number[]; inside: [number, number][] } {
-  const xs = Array.from({ length: n + 1 }, (_, k) => lo + ((hi - lo) * k) / n)
-  const ys = xs.map(f)
-  const top = Math.max(...ys.filter(Number.isFinite).map(Math.abs), 1e-300)
-  const roots: number[] = []
-  for (let k = 0; k <= n; k++) {
-    if (ys[k] === 0) roots.push(xs[k])
-    if (k < n && ys[k] * ys[k + 1] < 0) {
-      let [a, b, ya] = [xs[k], xs[k + 1], ys[k]]
-      for (let i = 0; i < 24; i++) {
-        const m = (a + b) / 2
-        const y = f(m)
-        if (y === 0) a = b = m
-        else if (y < 0 === ya < 0) [a, ya] = [m, y]
-        else b = m
-      }
-      // 無限大をまたいだだけの所は解でない
-      if (Math.abs(f((a + b) / 2)) < 1e-3 * top) roots.push((a + b) / 2)
-    }
-    if (k > 0 && k < n && ys[k - 1] * ys[k] > 0 && ys[k] * ys[k + 1] > 0 && Math.abs(ys[k]) <= Math.abs(ys[k - 1]) && Math.abs(ys[k]) <= Math.abs(ys[k + 1])) {
-      let [a, b] = [xs[k - 1], xs[k + 1]]
-      for (let i = 0; i < 30; i++) {
-        const [p, q] = [a + (b - a) / 3, b - (b - a) / 3]
-        if (Math.abs(f(p)) < Math.abs(f(q))) b = q
-        else a = p
-      }
-      if (Math.abs(f((a + b) / 2)) < 1e-9 * top) roots.push((a + b) / 2)
-    }
-  }
-  const found = distinct(roots, (hi - lo) * 1e-6)
-  const ends = [lo, ...found.filter((r) => r > lo && r < hi), hi]
-  const inside: [number, number][] = []
-  for (let k = 0; k + 1 < ends.length; k++) {
-    if (!(f((ends[k] + ends[k + 1]) / 2) < 0)) continue
-    const last = inside[inside.length - 1]
-    if (last && last[1] === ends[k]) last[1] = ends[k + 1]
-    else inside.push([ends[k], ends[k + 1]])
-  }
-  return { roots: found, inside }
 }
 
 /** 同じ間隔の断面の値（両端は点につぶれることが多いので、1 段ずつ内側） */

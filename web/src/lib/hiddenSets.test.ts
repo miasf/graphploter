@@ -18,29 +18,38 @@ check('組の数は 4096 まで', [1, 2, 3, 4, 5].every((k) => sampling(k).per *
 
 {
   const f = (p: number[]) => p[0] ** 2 + p[1] ** 2 - 1
-  check('円', brief(solveSet(batch(f), R(2), false), f), ['curve', [[-1, 1], [-1, 1]], true])
+  check('円', brief(solveSet(batch(f), R(2), '='), f), ['curve', [[-1, 1], [-1, 1]], true])
 }
 {
   const f = (p: number[]) => (p[0] - 0.4) ** 2 + p[1] ** 2 + p[2] ** 2 - 4
-  check('球面', brief(solveSet(batch(f), R(3), false), f), ['surface', [[-1.6, 2.4], [-2, 2], [-2, 2]], true])
+  check('球面', brief(solveSet(batch(f), R(3), '='), f), ['surface', [[-1.6, 2.4], [-2, 2], [-2, 2]], true])
 }
 {
   const f = (p: number[]) => (p[0] - 0.37) ** 2 + (p[1] + 1.21) ** 2
-  const s = solveSet(batch(f), R(2), false)!
+  const s = solveSet(batch(f), R(2), '=')!
   check('触れるだけの 1 点', [s.kind, s.example!.map(r2)], ['point', [0.37, -1.21]])
 }
 {
   // 格子の間に隠れる小さな輪
   const f = (p: number[]) => (p[0] - 0.37) ** 2 + (p[1] + 1.21) ** 2 - 1e-4
-  check('小さな輪', solveSet(batch(f), R(2), false)!.kind, 'curve')
+  check('小さな輪', solveSet(batch(f), R(2), '=')!.kind, 'curve')
 }
-check('空', solveSet(batch((p) => p[0] ** 2 + p[1] ** 2 + 1), R(2), false)!.kind, 'none')
-check('極は解でない', solveSet(batch((p) => 1 / (p[0] - 0.123)), R(2), false)!.kind, 'none')
+check('空', solveSet(batch((p) => p[0] ** 2 + p[1] ** 2 + 1), R(2), '=')!.kind, 'none')
+check('極は解でない', solveSet(batch((p) => 1 / (p[0] - 0.123)), R(2), '=')!.kind, 'none')
 {
-  const s = solveSet(batch((p) => p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - 4), R(3), true)!
+  const s = solveSet(batch((p) => p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - 4), R(3), '≤')!
   check('不等式の中身', [s.kind, s.box.map((b) => b.map(r2)), s.example!.map(r2)], ['region', [[-2, 2], [-2, 2], [-2, 2]], [0, 0, 0]])
 }
-check('準備待ち', solveSet(() => null, R(2), false), null)
+// 触れるだけの点と、小さい正の最小値。式を何倍しても同じ
+for (const k of [1, 1e6, 1e-6]) {
+  const g = (e: number) => batch((p) => k * ((p[0] - 0.37) ** 2 + (p[1] + 1.21) ** 2 + e))
+  check(`触れる・届かない（× ${k}）`, [0, 1e-9, 1e-12].flatMap((e) => (['=', '≤', '<'] as const).map((op) => solveSet(g(e), R(2), op)!.kind)), ['point', 'point', 'none', 'none', 'none', 'none', 'none', 'none', 'none'])
+}
+check('< と ≤ の中身', (['≤', '<'] as const).map((op) => solveSet(batch((p) => p[0] ** 2 + p[1] ** 2 - 1), R(2), op)!.kind), ['region', 'region'])
+check('負の側から触れるだけ: < はほとんど全部、= は 1 点', (['<', '='] as const).map((op) => solveSet(batch((p) => -((p[0] - 0.37) ** 2) - (p[1] + 1.21) ** 2), R(2), op)!.kind), ['region', 'point'])
+check('格子の点で触れるだけ', (['=', '≤', '<'] as const).map((op) => solveSet(batch((p) => p[0] ** 2 + p[1] ** 2), R(2), op)!.kind), ['point', 'point', 'none'])
+check('飛びは解でない', solveSet(batch((p) => Math.floor(p[0]) + 0.5), R(2), '=')!.kind, 'none')
+check('準備待ち', solveSet(() => null, R(2), '='), null)
 check('文: 面', setText({ kind: 'surface', box: [[-2, 2], [-1, 1.5]], example: [0, 1] }, ['w', 'w₂']), { head: '(w, w₂) は曲面。例', example: '(0, 1)', tail: 'およそ w: −2 〜 2、w₂: −1 〜 1.5' })
 check('文: 点', setText({ kind: 'point', box: [[1, 1], [2, 2]], example: [1, 2] }, ['w', 'w₂']), { head: '(w, w₂) は 1 点', example: '(1, 2)', tail: '' })
 check('文: 空', setText({ kind: 'none', box: [], example: null }, ['w', 'w₂']), { head: '見つからない', example: '', tail: '' })
@@ -51,7 +60,7 @@ check('動く座標が後ろでも 1 枚', planesOf([[1, 2, 0], [1, 2, 1], [1, 2
 {
   let calls = 0
   const f: Batch = (ps) => { calls += planesOf(ps).length; return ps.map((p) => (p[0] - 0.37) ** 2 + (p[1] + 1.21) ** 2 + (p[2] - 0.9) ** 2) }
-  const s = solveSet(f, R(3), false)!
+  const s = solveSet(f, R(3), '=')!
   check('3 つの座標でも、触れるだけの 1 点', [s.kind, s.example!.map(r2), calls < 150], ['point', [0.37, -1.21, 0.9], true])
 }
 

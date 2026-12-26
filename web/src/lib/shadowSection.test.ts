@@ -1,6 +1,7 @@
 // 影と断面の並べ見（shadowSection.ts）のテスト。実行: npm test -- shadowSection
 import { rotationMatrix } from './flatTilt.ts'
-import { coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, raysHit, relationOf, solveOver, turnTo, unturn, valuesOver, type Shape } from './shadowSection.ts'
+import type { MeshData } from './types.ts'
+import { coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, raysHit, relationOf, turnTo, unturn, valuesOver, shapeOf, type Shape } from './shadowSection.ts'
 
 let failures = 0
 const round = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : Array.isArray(v) ? v.map(round) : v)
@@ -18,7 +19,7 @@ check('影の一覧（1 つ目は色）', list({ ...base, placed: true, color: '
 check('範囲で重ねた座標は影', list({ ...base, placed: false, ranged: [3], axes: [0, 4, 2] }), ['x 横', 'y = 0', 'z 縦', 'w 影', 'w₂ 奥'])
 
 check('等式', relationOf('x^2+y^2=4'), { left: 'x^2+y^2', right: '4', op: '=' })
-check('不等式', [relationOf('x+w<=1')?.op, relationOf('max(x,w)≥1')?.op], ['<', '>'])
+check('不等式。端を含むかも残す', ['x+w<=1', 'x+w≤1', 'x+w<1', 'max(x,w)≥1', 'max(x,w)>=1', 'max(x,w)>1'].map((s) => relationOf(s)?.op), ['≤', '≤', '<', '≥', '≥', '>'])
 check('1 本でないものは読まない', [relationOf('0<x<1'), relationOf('x=1,y=2'), relationOf('(x,y,z,w)')], [null, null, null])
 
 // 回転
@@ -63,12 +64,14 @@ check('面を押す', raysHit(square, top, 0.25, 0.5, 0.05).map((h) => [h.point,
 check('外を押す', raysHit(square, top, 2, 0.5, 0.05), [])
 
 // 隠れた座標の候補
-check('球の 2 つ', solveOver((h) => h * h - 0.75, -3, 3).roots, [-Math.sqrt(0.75), Math.sqrt(0.75)])
-check('触れるだけの解', solveOver((h) => (h - 0.31) ** 2, -3, 3).roots, [0.31])
-check('解なし', solveOver((h) => h * h + 0.1, -3, 3), { roots: [], inside: [] })
-check('不等式は区間', solveOver((h) => h * h - 1, -3, 3).inside, [[-1, 1]])
-check('無限大をまたぐ所は解でない', solveOver((h) => 1 / (h - 0.31), -3, 3).roots, [])
 check('まとめる', distinct([1, 0, 1.001, 0], 0.01), [0, 1])
 check('同じ間隔', evenCuts(-3, 3, 5), [-2, -1, 0, 1, 2])
+// 1 点に縮んだ断面（同じ点を 2 度と区切り）は点。線は線のまま
+const meshOf = (positions: number[]) => ({ positions: Float32Array.from(positions), indices: new Uint32Array(), curve: true, complexValues: new Float32Array(), valueRange: null }) as unknown as MeshData
+check('1 点の断面', [shapeOf(meshOf([1, 2, 3, 1, 2, 3, NaN, NaN, NaN]))].map((m) => [m.dots === true, [...m.points]]), [[true, [1, 2, 3]]])
+check('短い線は線のまま', shapeOf(meshOf([1, 2, 3, 1, 2, 4, NaN, NaN, NaN])).dots === undefined, true)
+// 縁の少し外を押したら縁の点。離れれば無し
+const triangle: Shape = { points: new Float32Array([0, 0, 0, 100, 0, 0, 0, 100, 0]), triangles: new Uint32Array([0, 1, 2]), curve: false, hidden: null, range: null }
+check('縁の 3 画素外と 8 画素外', [raysHit(triangle, top, 103, 0, 14).length, raysHit(triangle, top, 108, 0, 14).length], [1, 0])
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('shadowSection: すべて成功')

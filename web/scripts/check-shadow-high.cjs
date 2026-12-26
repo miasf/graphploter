@@ -122,7 +122,7 @@ const covers = (page) => page.evaluate(() => { const c = document.querySelector(
     check('つぶす座標の一覧と文', [await chips(page), await titles(page)], [['w つぶす', 'w₂ つぶす'], ['影: w・w₂ をつぶす\n標本 1 座標 25 段', '断面: w = 0\nw₂ = 0']])
     const card = await inCard(page)
     await pick(page, 0.5, 0.5)
-    check('影の点の上は、組の全体', /^\(w, w₂\) は曲線。例 \([−\d.]+, [−\d.]+\) およそ w: 0 〜 2、w₂: 0 〜 2$/.test(await over(page)) || (await over(page)), true)
+    check('影の点の上は、組の全体', /^\(w, w₂\) は曲線。例 \([−\d.]+, [−\d.]+\) w₂ = 0 なら w = 1 （1 点・縁で重なる） およそ w: 0 〜 2、w₂: 0 〜 2$/.test(await over(page)) || (await over(page)), true)
     const example = (await text(page, '.shadow-card .value')).match(/[−\d.]+/g).map((v) => Number(v.replace('−', '-')))
     // 押した所は影の真ん中の近く（x² + y² + z² は小さい）
     check('例の点は図形の上', Math.abs((example[0] - 1) ** 2 + (example[1] - 1) ** 2 - 1) < 0.05, true)

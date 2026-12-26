@@ -2563,7 +2563,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
+  const shapeChanging = () => shadowMoving || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -11902,6 +11902,8 @@
 
   // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
 
+  /** 並べ見の札が、断面の値を動かしている間 */
+  let shadowMoving = false
   /** 並べ見を開いている行 */
   let shadowId = $state<number | null>(null)
   /** その行の描く依頼が新しくなった回数（poiBase は状態でないので） */
@@ -11918,6 +11920,7 @@
   function shadowRelation(item: PlotItem, base: PlotRequest) {
     const r = relationOf(base.source)
     if (!r) return null
+    const flip = r.op === '>' || r.op === '≥'
     // (z, w, v) ∈ ℂ³ の宣言を使う行: 式はその文字の関数にして、実部と虚部を渡す（宣言の文は、文字の意味が重なるので外す）
     const letters = complexLetters(currentDefinitions(item), base.space.dims)
     const defs = letters ? currentDefinitions(item).split('\n').filter((l) => !complexLetters(l, base.space.dims)).join('\n') : currentDefinitions(item)
@@ -11928,12 +11931,12 @@
     const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
     const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
     if (args.includes(undefined as unknown as string)) return null
-    const body = (r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+    const body = (flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
       .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
       // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
       .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
     const def = letters
-      ? `${inner}(${letters.join(',')})=${r.op === '>' ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
+      ? `${inner}(${letters.join(',')})=${flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
       : `${name}(${args.join(',')})=${body}`
     const params = currentParams()
     // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
@@ -11941,19 +11944,20 @@
     const trial = evalValue(`${name}\\left(${args.map((_, k) => 0.37 + 0.11 * k).join(',')}\\right)`, params, () => complexReady++, `${defs}\n${def}`)
     // この道では読めない式（番号で動く和など）
     if (trial && 'error' in trial && !trial.error.includes('有限')) return null
-    // 3e-8 のような指数の形は式として読めないので、小数で書く
+    // 3e-8 のような指数の形は式として読めないので、小数で書く。桁は落とさない
+    const num = (t: number) => (/e-/.test(String(t)) ? `(${t.toFixed(Math.min(36, 17 - Math.floor(Math.log10(Math.abs(t))))).replace(/\.?0+$/, '')})` : `(${t})`)
     return {
-      equation: r.op === '=',
+      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係 */
+      op: r.op === '=' ? ('=' as const) : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
       ready: trial !== null,
       value: (p: readonly number[]) => {
-        const got = evalValue(`${name}\\left(${p.map((v) => v.toFixed(12)).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
+        const got = evalValue(`${name}\\left(${p.map(num).join(',')}\\right)`, params, () => {}, `${defs}\n${def}`)
         return got && 'value' in got ? got.value : NaN
       },
       // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
       plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {
         const q = [...'QHKJUVW'].find((c) => c !== name && c !== inner && !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`))
         if (!q) return null
-        const num = (t: number) => `(${t.toFixed(12)})`
         const source = `${q}(x,y)=(${name}(${p.map((c, k) => `${num(c)}+${num(u[k])}*x+${num(v[k])}*y`).join(',')}),0)`
         const got = planeValues({ source, defs: `${defs}\n${def}`, params }, at, () => {})
         return got && 'ok' in got ? got.ok.map((w) => w && w[0]) : null
@@ -13569,6 +13573,10 @@
             animationChanged()
           }}
           onRates={(r) => setRates(groupIdOf(sItem), r)}
+          onMoving={(on) => {
+            shadowMoving = on
+            refine()
+          }}
           onClose={() => (shadowId = null)}
         />
       {/key}
