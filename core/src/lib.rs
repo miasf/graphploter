@@ -3986,9 +3986,10 @@ fn plot_body(
     let mut holes_target = std::mem::take(&mut built.holes_target);
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
-    // 4 次元以上の断面に面も線も描けなかったとき: 空か、1 点か、見つからないだけか
+    // 面も線も描けなかったとき: 空か、1 点か、見つからないだけか。3 次元の行は、何も描いていないときだけ（空間の全体の恒等式は、塗らないと書いてある）
+    let bare = inner.positions.is_empty() && extra.is_empty() && outline.0.is_empty() && !built.kind.contains("恒等式");
     let mut section_note = String::new();
-    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 {
+    if coord.is_none() && !hidden_on && inner.indices.is_empty() && inner.positions.len() <= 9 && (section_point::cuts(&space) || bare) {
         // もう点を描いた行（連立方程式の点）に「見つかりません」とは言わない
         if let Some((note, point)) = section_point::settle(&plot, &space, dom, flat).filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;

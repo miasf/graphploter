@@ -43,7 +43,7 @@ fn read(src: &str, defs: &str, r: &Row, names: &[String], values: &[f64]) -> Res
     let params: Params = names.iter().zip(values.chunks_exact(2)).map(|(n, v)| (n.clone(), Complex64::new(v[0], v[1]))).collect();
     let mut rows = [src.to_string()];
     let _defs = graph_core::generic::install(defs, &mut rows, &params)?;
-    graph_core::views::look(&rows[0], &params, &Space::standard(), r.view, r.flat, "").map(|l| l.kind)
+    graph_core::views::look(&rows[0], &params, &Space::basic(r.dims as usize, [0, 1, 2], vec![0.0; r.dims as usize]), r.view, r.flat, "").map(|l| l.kind)
 }
 
 fn digest(r: &Row) -> String {
