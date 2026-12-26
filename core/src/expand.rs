@@ -4520,12 +4520,7 @@ impl<'a> Expander<'a> {
             }
             // 上限・下限・最大・最小 `@supof(S)` など（文書 13 の PO0）: 実数の集合は数、平面は点。最大・最小が無ければ誤り
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
-                // 条件に座標が入っていれば、点ごとの値（文書 32 の BA1）
-                if let Some(v) = self.pointwise_extent(op, args)? {
-                    return Ok(Val::S(v));
-                }
-                let v = crate::relation::order::value(op, args, self.params)?;
-                return self.val(&v);
+                return self.extent(op, args);
             }
             // 双曲幾何の値 `@hdist(p, q)`・`@hangle(a, b, c)`（文書 3 の Y0）。点は複素数か組 (x, y)。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う

@@ -1201,7 +1201,7 @@ pub(crate) fn direct_sum_row(source: &str) -> bool {
         && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(has))
 }
 
-/// 場合分けの定義の行 `f(x) = @cases(x^2, x ≠ 0; 1, x = 0)`（文書 23 の ST2・D9）: 論理・集合の記号が場合分けの条件の中だけにある、
+/// 場合分けの値だけの行 `@cases(1, a∈⦃0,1⦄^(5); 0)` と、場合分けの定義の行 `f(x) = @cases(x^2, x ≠ 0; 1, x = 0)`（文書 23 の ST2・D9）: 論理・集合の記号が場合分けの条件の中だけにある、
 /// 定義した関数・値の定義の行。条件の ≠・= を行の論理式と読むと、定義の行でなく `f(x) = …` の恒等式（平面の全部の塗り）になっていた
 /// （条件が ≥・< だけの場合分けは、前から定義の行）
 fn cases_definition_row(source: &str) -> bool {
@@ -1209,7 +1209,8 @@ fn cases_definition_row(source: &str) -> bool {
         return false;
     }
     let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return false };
-    matches!(chains.as_slice(), [chain] if chain.rels == [Rel::Eq] && crate::expand::definition_line(&chain.exprs[0]).is_some())
+    // 関係の無い行は、場合分けの値（数は条件にならないので、論理式には読めない）
+    matches!(chains.as_slice(), [chain] if chain.rels.is_empty() || chain.rels == [Rel::Eq] && crate::expand::definition_line(&chain.exprs[0]).is_some())
 }
 
 /// 集合を引数に取る命令の値の行 `mu([0,2]∪[3,4])`・`{length}(ℚ∩[0,1])+1`（文書 28 の 2.6）: 集合の記号が命令の引数の中だけにあり、

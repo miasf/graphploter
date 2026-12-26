@@ -29,6 +29,64 @@ impl Scan {
 }
 
 impl World<'_> {
+    /// 関数 `name` の `j` 番目の引数が、本体から $n$ 成分の点と分かるときの、零ベクトル $(0,\ldots,0)$（$f(0)$ の 0）。
+    /// 番号が $1\le i\le n$ の束縛の文字・数の番号・書いた範囲 $x\in\{0,1\}^n$ だけから決める。ほかの使い方が 1 つでもあれば None
+    pub(super) fn zero_point(&self, name: &str, j: usize) -> Option<String> {
+        const MOST: usize = 4096;
+        let t = self.templates.get(name)?;
+        let (body, p) = (&t.body, t.params.get(j)?);
+        let whole = |text: &str| {
+            let e = crate::parser::parse_with(text, &[]).ok()?;
+            let k = crate::exact::num::as_int(&crate::belongs::exact_rational(&e, self.params)?)?;
+            usize::try_from(i64::try_from(&k).ok()?).ok()
+        };
+        // 束縛の文字 `v` の、番号の上の端（`@sum(i,1,n)`・`@max(i∈ℤ∩[1,n])`）
+        let top = |v: &str, at: usize| {
+            (0..at).rev().find_map(|q| {
+                let Some(Tok::Op(o)) = body.tok(q) else { return None };
+                let end = matches!(o.as_str(), "sum" | "prod" | "max" | "min" | "sup" | "inf").then(|| body.close(q + 1)).flatten().filter(|e| *e < at)?;
+                let args = body.arguments(q + 1, end);
+                let head = args.first()?.trim();
+                if head == v && args.len() == 3 {
+                    return Some(args[2].clone());
+                }
+                let range = body.chars(body.end(q + 1), body.start(end));
+                let (h, set) = range.split_once('∈')?;
+                let inside = set.trim().strip_prefix("ℤ∩[")?.strip_suffix(']')?;
+                (h.trim() == v).then(|| inside.rsplit_once(',').map(|r| r.1.to_string())).flatten()
+            })
+        };
+        let mut size = 0;
+        let mut stated = None;
+        for k in body.uses(p) {
+            if body.tok(k + 1) == Some(&Tok::Sym('∈')) {
+                // x∈S^(n)
+                let after = match body.tok(k + 2) {
+                    Some(Tok::Sym('⦃')) => body.close(k + 2)? + 1,
+                    Some(Tok::Sym('ℝ' | 'ℤ' | 'ℕ' | 'ℚ')) => k + 3,
+                    _ => return None,
+                };
+                if body.tok(after) != Some(&Tok::Caret) || body.tok(after + 1) != Some(&Tok::LParen) {
+                    return None;
+                }
+                stated = Some(whole(&body.chars(body.end(after + 1), body.start(body.close(after + 1)?)))?);
+                continue;
+            }
+            if body.tok(k + 1) != Some(&Tok::Sub) || body.tok(k + 2) != Some(&Tok::LParen) {
+                return None;
+            }
+            let index = body.chars(body.end(k + 2), body.start(body.close(k + 2)?));
+            let index = index.trim();
+            size = size.max(match index.parse::<usize>() {
+                Ok(n) => n,
+                Err(_) => whole(&top(index, k)?)?,
+            });
+        }
+        let size = size.max(body.components(p).unwrap_or(0));
+        let n = stated.filter(|n| *n >= size).unwrap_or(size);
+        (2..=MOST).contains(&n).then(|| format!("({})", vec!["0"; n].join(",")))
+    }
+
     /// 点の式の、成分ごとの数の式。点でなければ None
     pub(super) fn point(&mut self, text: &str, locals: &[String]) -> Result<Option<Vec<String>>, String> {
         let Some(s) = Scan::new(text) else { return Ok(None) };

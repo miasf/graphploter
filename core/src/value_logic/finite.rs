@@ -587,6 +587,14 @@ pub(crate) fn filtered(s: &SetE, params: &Params) -> bool {
     called.get() && listed(s, params).is_some_and(|v| !v.is_empty())
 }
 
+/// 分数の点が集合に入るか。正確に決められなければ None
+pub(crate) fn holds_point(s: &SetE, p: &[Rat], params: &Params) -> Option<bool> {
+    let mut t = Truth::new(params);
+    let got = t.member(s, &p.to_vec()).ok();
+    crate::expand::note_params(&t.used);
+    got
+}
+
 /// 数（分母の小さい分数か、短い小数）が集合に入るか。正確に決められなければ None
 pub(crate) fn contains(s: &SetE, v: f64, params: &Params) -> Option<bool> {
     let near = (1..=1000u32).find_map(|d| {

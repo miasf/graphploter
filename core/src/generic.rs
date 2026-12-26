@@ -1066,6 +1066,11 @@ impl<'a> World<'a> {
                 _ => None,
             };
             if let Some(what) = what {
+                // f(0) の 0 は、f が n 成分の点を取ると分かるときだけ、零ベクトル
+                if let Some(zero) = (arg.trim() == ZERO).then(|| self.zero_point(name, j)).flatten() {
+                    crate::expand::add_note(&format!("{}(0) の 0 は、零ベクトルと読みました", shown(name)));
+                    return self.slot(name, j, &zero, locals);
+                }
                 return Err(format!("{} の引数 {} には{}を渡してください（{} は{what}です）", shown(name), t.params[j], kind.label, arg.trim()));
             }
         }
