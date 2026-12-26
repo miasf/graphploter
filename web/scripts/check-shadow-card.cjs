@@ -67,7 +67,7 @@ const pick = async (page, x, y) => {
   await ready(page)
 }
 const titles = (page) => page.evaluate(() => [...document.querySelectorAll('.shadow-card .title')].map((e) => e.innerText))
-const values = async (page) => (await page.evaluate(() => [...document.querySelectorAll('.shadow-card .value')].map((e) => Number(e.innerText.replace('−', '-')))))
+const values = async (page) => (await page.evaluate(() => [...document.querySelectorAll('.shadow-card .value')].map((e) => Number(e.innerText.replace('−', '-').replace('約 ', '')))))
 
 const angles = async (page) => ((await titles(page))[0].match(/−?[\d.]+°/g) ?? []).map((a) => Number(a.replace('−', '-').replace('°', '')))
 const choose = async (page, label, name) => {
@@ -129,7 +129,7 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     await type(page, 'x^2+y^2+z^2+w^2\\le4')
     await press(page, '.shadow-open', '', 3000)
     await pick(page, 0.5, 0.5)
-    check('不等式: 点の上は区間', /w = −2 〜 2$/.test(await text(page, '.shadow-card .over')), true)
+    check('不等式: 点の上は区間', /の上: −2 ≤ w ≤ 2（区間・端を含む）$/.test((await text(page, ".shadow-card .over")).replace(" （", "（")), true)
     await press(page, '.shadow-card button', '斜めに切る', 2500)
     await press(page, '.shadow-card button', '戻す')
     check('戻す', (await titles(page))[1], '断面: w = 0')
@@ -180,10 +180,9 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     if (shots) await page.screenshot({ path: `${shots}/shadow-turn.png` })
     check('回す: 再生の間も位置は同じ', [await inCard(page), (await places(page)).map((v) => v[0])], [card, at.map((v) => v[0])])
     await press(page, '.shadow-card .play', '', 1500)
-    // 図の下の角は 3 桁に丸めてある
     const [a, b] = await angles(page)
-    check('回す: 再生で進み、比のとおり', [!near(a, 30, 5), near(b + 60, -2 * (a - 30), 1.6)], [true, true])
-    if (!near(b + 60, -2 * (a - 30), 1.6)) console.log('   ', a, b)
+    check('回す: 再生で進み、比のとおり', [!near(a, 30, 5), near(b + 60, -2 * (a - 30), 0.3)], [true, true])
+    if (!near(b + 60, -2 * (a - 30), 0.3)) console.log('   ', a, b)
     await page.waitForTimeout(1500)
     check('回す: 止まっている', await angles(page), [a, b])
     await page.waitForTimeout(1500)

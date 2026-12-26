@@ -5,6 +5,7 @@
   import { raysHit, type Hit, type P3, type Shape } from './shadowSection'
   import { colormapColor } from './valueColor'
 
+  type Project = (p: P3) => readonly [number, number, number]
   interface Props {
     width: number
     height: number
@@ -21,12 +22,19 @@
     yaw: number
     pitch: number
     label: string
-    /** 真ん中に出す文（計算中・空など） */
+    /** 印を付けた点が、今の断面の上に無い（輪だけで描く） */
+    hollow?: boolean
+    /** 下に出す文（計算中・空など） */
     note?: string
     onTurn: (yaw: number, pitch: number) => void
-    onPick?: (hits: Hit[]) => void
+    /** 影の点を押した。project は点 → この図の [横, 縦, 奥行き] */
+    onPick?: (hits: Hit[], project: Project) => void
+    /** 断面が中身のある領域か（押した所は、中身の真ん中の点。面なら一番手前の点） */
+    filled?: boolean
+    /** 断面の点を押した（断面に当たらなければ null） */
+    onPickSection?: (point: P3 | null, project: Project) => void
   }
-  let { width, height, center, half, shadow, section, mark, names, yaw, pitch, label, note = '', onTurn, onPick }: Props = $props()
+  let { width, height, center, half, shadow, section, mark, hollow = false, filled = false, names, yaw, pitch, label, note = '', onTurn, onPick, onPickSection }: Props = $props()
   let canvas: HTMLCanvasElement
   const dpr = typeof devicePixelRatio === 'number' ? Math.min(2, devicePixelRatio) : 1
 
@@ -43,6 +51,8 @@
   })
 
   const SECTION = '#e8710a'
+  /** 選んだ点。影の図と断面の図で同じ色 */
+  const MARK = '#c2186b'
   const tint = new THREE.Color()
   function colors(s: Shape): string[] | null {
     if (!s.hidden || !s.range) return null
@@ -76,11 +86,17 @@
     ctx.fillStyle = SECTION
     for (const p of section?.points ?? []) dot(ctx, place(p), 4)
     if (mark) {
-      ctx.fillStyle = '#fff'
-      ctx.strokeStyle = '#222'
-      ctx.lineWidth = 2
-      dot(ctx, place(mark), 5)
+      const q = place(mark)
+      ctx.beginPath()
+      ctx.arc(q[0], q[1], 5.5, 0, 2 * Math.PI)
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = 5
       ctx.stroke()
+      ctx.strokeStyle = MARK
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = MARK
+      if (!hollow) dot(ctx, q, 3.2)
     }
     ctx.font = 'italic 12px serif'
     ctx.textAlign = 'center'
@@ -178,14 +194,51 @@
   function up(e: PointerEvent) {
     const start = from
     from = null
-    if (!start || start.moved || !onPick || !shadow) return
+    if (!start || start.moved) return
     const box = canvas.getBoundingClientRect()
-    onPick(raysHit(shadow, place, e.clientX - box.left, e.clientY - box.top, 14))
+    press(e.clientX - box.left, e.clientY - box.top)
   }
+  /** 最後に押した所（キーボードではここから動かす） */
+  let spot: [number, number] | null = null
+  function press(u: number, v: number) {
+    spot = [u, v]
+    if (onPick && shadow) onPick(raysHit(shadow, place, u, v, 14), place)
+    else if (onPickSection && section) onPickSection(onCut(section, u, v), place)
+  }
+  /** 断面の、押した所の点。面なら一番手前、線と点なら一番近い所 */
+  function onCut(s: NonNullable<typeof section>, u: number, v: number): P3 | null {
+    if (s.shape) {
+      const [a, b] = raysHit(s.shape, place, u, v, 14).map((h) => h.point)
+      return a && b && filled ? ([0, 1, 2].map((d) => (a[d] + b[d]) / 2) as unknown as P3) : (a ?? null)
+    }
+    let best: P3 | null = null
+    let near = 14
+    const see = (p: P3) => { const q = place(p); const d = Math.hypot(q[0] - u, q[1] - v); if (d < near) [best, near] = [p, d] }
+    s.points.forEach(see)
+    for (const [a, b] of s.segments) {
+      const [p, q] = [place(a), place(b)]
+      const [dx, dy] = [q[0] - p[0], q[1] - p[1]]
+      const t = Math.min(1, Math.max(0, ((u - p[0]) * dx + (v - p[1]) * dy) / (dx * dx + dy * dy || 1)))
+      see([0, 1, 2].map((d) => a[d] + (b[d] - a[d]) * t) as unknown as P3)
+    }
+    return best
+  }
+  const picks = $derived(!!(onPick && shadow) || !!onPickSection)
   function key(e: KeyboardEvent) {
+    if (picks && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      const q = place(center)
+      return press(q[0], q[1])
+    }
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
     if (!d) return
     e.preventDefault()
+    if (picks && e.shiftKey) {
+      const from = mark ? place(mark) : (spot ?? place(center))
+      // 印のある点から 8 画素ずつ。きりのよい点に寄って戻らないように、押した所のほうが近ければそこから
+      const [u, v] = spot && Math.hypot(spot[0] - from[0], spot[1] - from[1]) < 8 ? spot : from
+      return press(Math.min(width - 2, Math.max(2, u + 8 * d[0])), Math.min(height - 2, Math.max(2, v + 8 * d[1])))
+    }
     onTurn(yaw + d[0] * 0.1, tilt(pitch + d[1] * 0.1))
   }
 </script>
@@ -198,7 +251,8 @@
   style:width="{width}px"
   style:height="{height}px"
   tabindex="0"
-  aria-label="{label}（ドラッグか矢印キーで回す）"
+  aria-label="{label}（ドラッグか矢印キーで回す{picks ? '。Enter で真ん中の点、Shift ＋ 矢印で点を選ぶ' : ''}）"
+  {...{ 'aria-description': note || undefined }}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}

@@ -37,5 +37,5 @@ check('線だけ', surfaceSizeText('陰関数', { ...nothing, outline: new Float
 check('面', surfaceSizeText('陰関数', face), '1 個の三角形')
 check('面のある図の種類', withoutEmptyNote('不等式の領域（2 本）'), '不等式の領域（2 本）')
 
-if (failures > 0) process.exit(1)
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('OK emptyFigure')

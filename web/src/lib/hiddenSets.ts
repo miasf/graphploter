@@ -4,6 +4,7 @@
 //   - 点の全部の座標（2 座標ずつの図・2 つの座標で切った断面）
 // 値は計算エンジンの答え
 
+import { defaultGrain, solveFiber, type Op } from './fiber.ts'
 import type { P3 } from './shadowSection'
 
 /** つぶす座標の数 → 1 座標の段の数と、図の細かさ。組の数は計算エンジンの上限 4096 まで。奇数なら範囲の真ん中を通る */
@@ -13,17 +14,22 @@ export function sampling(count: number): { per: number; resolution: number } {
 
 export type Batch = (points: number[][]) => (number | null)[] | null
 export interface HiddenSet {
-  kind: 'none' | 'point' | 'curve' | 'surface' | 'solid' | 'region'
+  /** unsure: 触れるかどうかを、丸めの大きさで決められない */
+  kind: 'none' | 'unsure' | 'point' | 'curve' | 'surface' | 'solid' | 'region'
   /** 座標ごとの範囲（格子の幅の 1/4 ほどの刻みに丸めた、およその値） */
   box: [number, number][]
   example: number[] | null
 }
 
 /**
- * f = 0（等式）か f ≤ 0（不等式）となる、k 個の座標の組の全体。格子の符号の変わる辺から範囲を、そのうち 1 つを詰めて例の点を出す。
- * 符号が変わらなければ、一番 0 に近い所のまわりを細かくして、触れるだけの点か小さな輪かを見る
+ * f と 0 の関係 op（= < ≤）が成り立つ、k 個の座標の組の全体。格子の符号の変わる辺から範囲を、そのうち 1 つを詰めて例の点を出す。
+ * 辺の上に本当に値があるか（無限大や飛びをまたいだだけでないか）は fiber.ts で確かめる。
+ * 符号が変わらなければ、一番 0 に近い所のまわりを細かくして、触れるだけの点か小さな輪かを見る。
+ * termsAt は、その組での式の項の大きさ（計算の丸めは、その 2⁻⁵² 倍ほど）
  */
-export function solveSet(f: Batch, ranges: readonly [number, number][], inequality: boolean): HiddenSet | null {
+export function solveSet(f: Batch, ranges: readonly [number, number][], op: Op, termsAt?: (p: number[]) => number): HiddenSet | null {
+  const inequality = op !== '='
+  const inside = (y: number) => (op === '≤' ? y <= 0 : op === '<' ? y < 0 : y === 0)
   const k = ranges.length
   const n = [0, 48, 40, 20, 8][k] ?? 6
   const side = n + 1
@@ -34,7 +40,6 @@ export function solveSet(f: Batch, ranges: readonly [number, number][], inequali
   const got = f(Array.from({ length: total }, (_, m) => at(m)))
   if (!got) return null
   const v = got.map((y) => (y !== null && Number.isFinite(y) ? y : NaN))
-  const top = v.reduce((m, y) => (Math.abs(y) > m ? Math.abs(y) : m), 1e-300)
   const shape = inequality ? 'region' : (['point', 'point', 'curve', 'surface'] as const)[k] ?? 'solid'
   const box = ranges.map((): [number, number] => [Infinity, -Infinity])
   const put = (p: number[]) => p.forEach((c, d) => (box[d] = [Math.min(box[d][0], c), Math.max(box[d][1], c)]))
@@ -43,11 +48,13 @@ export function solveSet(f: Batch, ranges: readonly [number, number][], inequali
     return [+(Math.round(a / unit) * unit).toPrecision(9), +(Math.round(b / unit) * unit).toPrecision(9)]
   })
   let best = -1
-  let edge: { p: number[]; q: number[]; y: number; size: number } | null = null
+  let count = 0
+  const edges: { p: number[]; q: number[]; size: number }[] = []
   for (let m = 0; m < total; m++) {
     if (!Number.isFinite(v[m])) continue
-    if (v[m] <= 0 && (inequality || v[m] === 0)) {
+    if (inside(v[m])) {
       put(at(m))
+      count++
       if (best < 0 || v[m] < v[best]) best = m
     }
     const c = digits(m)
@@ -59,26 +66,34 @@ export function solveSet(f: Batch, ranges: readonly [number, number][], inequali
       const q = [...p]
       q[d] += (step[d] * v[m]) / (v[m] - w)
       const size = Math.abs(v[m]) + Math.abs(w)
-      // 極をまたいだ辺（両側とも大きい）は数えない
-      if (size > 0.9 * top && size > 1e3 * median(v)) continue
+      // 無限大をまたいだ辺（両側とも、離れるほど小さくなる）は数えない
+      const [before, after] = [c[d] > 0 ? v[m - side ** d] : NaN, c[d] + 1 < n ? v[m + 2 * side ** d] : NaN]
+      if (!(Math.abs(before) >= Math.abs(v[m]) || Math.abs(after) >= Math.abs(w)) && !(Number.isNaN(before) && Number.isNaN(after))) continue
       put(q)
-      if (!edge || size < edge.size) edge = { p, q: p.map((t, e) => (e === d ? t + step[d] : t)), y: v[m], size }
+      edges.push({ p, q: p.map((t, e) => (e === d ? t + step[d] : t)), size })
     }
   }
+  let failed = false
+  const line = (p: number[], q: number[]) => (ts: readonly number[]) => {
+    const ys = f(ts.map((t) => p.map((c, d) => c + (q[d] - c) * t)))
+    if (!ys) failed = true
+    return ys ? ys.map((y) => y ?? NaN) : ts.map(() => NaN)
+  }
+  const noiseAt = (p: number[]) => 2 ** -52 * (termsAt ? termsAt(p) : defaultGrain(line(p.map(() => 0), p))(1))
+  const tiny = (p: number[]) => p.map((t): [number, number] => [t, t])
+  if (count === 1 && Math.abs(v[best]) <= 8 * noiseAt(at(best))) {
+    // 格子の 1 点だけで、値は丸めの大きさ: そこで触れるだけ
+    return op === '<' ? { kind: 'none', box: [], example: null } : { kind: 'point', box: tiny(at(best)), example: at(best) }
+  }
   if (inequality && best >= 0) return { kind: shape, box: rounded(), example: at(best) }
-  if (!inequality && edge) {
-    let { p, q } = edge
-    const start = edge.y
-    for (let r = 0; r < 8; r++) {
-      const line = Array.from({ length: 15 }, (_, i) => p.map((t, d) => t + ((q[d] - t) * (i + 1)) / 16))
-      const ys = f(line)
-      if (!ys) return null
-      const all = [p, ...line, q]
-      const i = ys.findIndex((y) => y !== null && (y === 0 || y < 0 !== start < 0))
-      ;[p, q] = i < 0 ? [all[15], q] : [all[i], all[i + 1]]
+  if (!inequality) {
+    // 小さい順に、値のある辺が見つかるまで
+    for (const { p, q } of edges.sort((a, b) => a.size - b.size).slice(0, 6)) {
+      const got = solveFiber(line(p, q), 0, 1, '=')
+      if (failed) return null
+      const t = got.points[0]?.t
+      if (t !== undefined) return { kind: shape, box: rounded(), example: p.map((c, d) => c + (q[d] - c) * t) }
     }
-    const y = f([q])?.[0]
-    if (y !== null && y !== undefined && Math.abs(y) < 1e-3 * top) return { kind: shape, box: rounded(), example: q }
   }
   if (!inequality && best >= 0) return { kind: shape, box: rounded(), example: at(best) }
   // 触れるだけの所
@@ -100,9 +115,11 @@ export function solveSet(f: Batch, ranges: readonly [number, number][], inequali
     // 動いた向きには、まだ先があるかもしれない
     for (const d of new Set([a, b])) if (Math.abs(p[d] - from[d]) < 0.9 * w[d]) w[d] *= 0.5
   }
-  const tiny = p.map((t): [number, number] => [t, t])
-  if (y < -1e-12 * top) return { kind: shape, box: tiny, example: p }
-  return y < 1e-9 * top ? { kind: 'point', box: tiny, example: p } : { kind: 'none', box: [], example: null }
+  const noise = noiseAt(p)
+  // 0 より下まで届いた: 中身がある
+  if (y < -8 * noise) return op === '=' || sign > 0 ? { kind: shape, box: tiny(p), example: p } : { kind: 'none', box: [], example: null }
+  if (y <= 8 * noise) return op === '<' ? { kind: 'none', box: [], example: null } : { kind: 'point', box: tiny(p), example: p }
+  return { kind: y <= 64 * noise ? 'unsure' : 'none', box: [], example: null }
 }
 
 /** 点の並びを、変わる値の多い 2 つの座標 a・b の平面ごとの組に分ける。base は組の 1 つ目の点 */
@@ -120,11 +137,6 @@ export function planesOf(points: readonly number[][]): { a: number; b: number; b
   return [...out.values()]
 }
 
-function median(v: readonly number[]): number {
-  const s = v.map(Math.abs).filter(Number.isFinite).sort((a, b) => a - b)
-  return s[s.length >> 1] ?? 0
-}
-
 const show = (v: number) => {
   const s = String(+v.toPrecision(3))
   return (Math.abs(v) < 5e-9 || s === '-0' ? '0' : s).replace('-', '−')
@@ -133,6 +145,7 @@ export const tupleText = (p: readonly number[]) => `(${p.map(show).join(', ')})`
 
 export function setText(s: HiddenSet, names: readonly string[]): { head: string; example: string; tail: string } {
   const who = `(${names.join(', ')})`
+  if (s.kind === 'unsure') return { head: '触れるかどうかは決められない', example: '', tail: '' }
   if (s.kind === 'none' || !s.example) return { head: '見つからない', example: '', tail: '' }
   if (s.kind === 'point') return { head: `${who} は 1 点`, example: tupleText(s.example), tail: '' }
   const what = { curve: '曲線', surface: '曲面', solid: '3 次元以上の図形', region: '中身のある領域' }[s.kind]
