@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Read, Sheet};
-use crate::expand::linalg::MAX_SIZE;
+use crate::expand::linalg::{MAX_NUMBERS, MAX_SIZE};
 use crate::generic::Scan;
 use crate::parser::{Constant, Rel, Tok};
 use crate::views::set_of_sets::split;
@@ -455,12 +455,13 @@ fn moving(ranges: &[&Range], sheet: &Sheet) -> Vec<String> {
     ranges.iter().flat_map(|r| [&r.0, &r.1]).filter_map(|t| Scan::new(t)).flat_map(|s| s.names()).filter(|n| sheet.params.contains_key(n)).collect()
 }
 
-/// 範囲の下端の値と、番号の個数
+/// 範囲の下端の値と、番号の個数（数の行列の大きさの上限まで）
 fn count(r: &Range, sheet: &Sheet) -> Result<(i64, usize), String> {
     let (lo, hi) = (whole(&r.0, sheet)?, whole(&r.1, sheet)?);
     let n = usize::try_from(hi - lo + 1).unwrap_or(0);
-    if !(1..=MAX_SIZE).contains(&n) {
-        return Err(format!("成分で決める行列は、1×1 から {MAX_SIZE}×{MAX_SIZE} までにしてください（番号が {n} 個あります）"));
+    // 文字の残る成分の 7×7 からは、行列を計算する所（`Mat::checked`）が言う
+    if !(1..=MAX_NUMBERS).contains(&n) {
+        return Err(format!("成分で決める行列は、1×1 から {MAX_NUMBERS}×{MAX_NUMBERS} までにしてください（番号が {n} 個あります）"));
     }
     Ok((lo, n))
 }
