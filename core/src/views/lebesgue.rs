@@ -462,6 +462,40 @@ fn increment(x: &mut Expander, v: &str, f: &Expr) -> Result<Option<Measure>, Str
     super::increment::of_name(x, v).map(Some)
 }
 
+/// 決めた曲線の合併の上の $\int_{C_1\cup C_2}P\,dx$（$dy$・$dz$ も）: 曲線ごとの線積分の和。名前だけの合併でなければ None
+fn along_curves(x: &mut Expander, f: &Expr, v: &str, on: &SetE, dim: usize) -> Option<Result<Mass, String>> {
+    fn names(s: &SetE, out: &mut Vec<String>) -> bool {
+        match s {
+            SetE::Named(n) => {
+                if !out.contains(n) {
+                    out.push(n.clone());
+                }
+                true
+            }
+            SetE::Union(a, b) => names(a, out) && names(b, out),
+            _ => false,
+        }
+    }
+    let mut curves = Vec::new();
+    let point = ["(x)", "(x,y)", "(x,y,z)"].get(dim.checked_sub(1)?)?;
+    if !matches!(v, "x" | "y" | "z") || !names(on, &mut curves) || curves.len() < 2 {
+        return None;
+    }
+    let one = |n: &String| {
+        let e = crate::parser::parse_with(&format!("@intset({point},{point}∈{}; {{d_{v}}})(1)", crate::views::written(n)), &crate::expand::names());
+        let Expr::Op { op, mut args } = e.ok()? else { return None };
+        *args.last_mut()? = f.clone();
+        Some(Expr::Op { op, args })
+    };
+    let sum = curves.iter().map(one).collect::<Option<Vec<_>>>()?.into_iter().reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b)))?;
+    let value = crate::expand::isolated(|| x.scalar(&sum)).and_then(|e| {
+        let v = x.constant_value(&e).map(|v| v.re).filter(|v| v.is_finite()).ok_or("曲線の上の積分を数にできません")?;
+        let told = format!("曲線ごとの線積分の和（{}。向きは、それぞれの曲線の書き方のとおり。重なる所は、曲線ごとに数える）", curves.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"));
+        Ok(Mass { expr: e, value: v, notes: vec![told], ..Mass::zero() })
+    });
+    Some(value)
+}
+
 /// $dx$ と書いた、数直線の集合の上の積分（広義の積分。正と負に分けない）
 fn plain(x: &mut Expander, f: &Expr, v: &str, on: &SetE) -> Result<Mass, String> {
     // ∫_{(0,3]} x dF（F は決めた関数）の dF は、長さでなく F の増分。長さで測ると違う値になる
@@ -475,6 +509,9 @@ fn plain(x: &mut Expander, f: &Expr, v: &str, on: &SetE) -> Result<Mass, String>
     }
     let q = Ask::of(x, f, v, on, Measure::lebesgue())?;
     if q.dim != 1 {
+        if let Some(m) = along_curves(x, f, v, on, q.dim) {
+            return m;
+        }
         return Err("dx は、数直線の集合の上の積分に使ってください（平面の集合なら dA）".into());
     }
     let e = q.almost(x)?;

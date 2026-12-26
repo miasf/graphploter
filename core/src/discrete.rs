@@ -28,6 +28,7 @@ mod stray;
 pub(crate) mod kronecker;
 pub(crate) mod complex_letters;
 mod complex_points;
+mod congruence;
 pub(crate) use complex_letters::complex_text;
 pub(crate) mod delta;
 pub(crate) mod fractional;

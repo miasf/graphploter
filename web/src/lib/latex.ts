@@ -20,6 +20,7 @@ import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
+import { residueSums } from './residueRange.ts'
 
 /** 変換できない書き方があったときのエラー */
 export class LatexError extends Error {}
@@ -10435,13 +10436,19 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))
+    const ring = residueSums(latex)
+    const text = ring !== null ? residueText(ring) : statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))
     textCache.set(latex, text)
     return text
   } catch (e) {
     if (e instanceof LatexError) textCache.set(latex, e)
     throw e
   }
+}
+
+/** 余りの環の上の和・積の行（[`residueSums`]） */
+function residueText(ring: { sides: string[]; modulus: number }): string {
+  return `@residue(${ring.sides.map((s) => `(${latexToText(s).trim()})`).join(';')};${ring.modulus})`
 }
 
 /** 微分形式の空間の間の外微分 `d:\Omega^1(M)\to\Omega^2(M)`（文書 39 の WF8）を `(d;1;M)` に。写す先の次数が 1 つ上でないもの・範囲の違うものは、そのまま */
@@ -10620,7 +10627,8 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
+    const ring = residueSums(latex)
+    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

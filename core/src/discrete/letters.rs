@@ -57,6 +57,9 @@ pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
 
 pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
+    if let Some(shaped) = super::congruence::row(row) {
+        return Ok(shaped);
+    }
     if let Some(scene) = super::scale::scene(row) {
         return scene.map(Shaped::Scene);
     }

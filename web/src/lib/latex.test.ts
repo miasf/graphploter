@@ -2439,6 +2439,18 @@ for (const curve of [String.raw`x^2+y^2=4`, String.raw`\{(x,y)\mid x^2+y^2=4\}`]
 // 弧長の分子 |dz|（前は微分形式と読んで誤り）
 check('弧長の分数', latexToText(String.raw`\oint_{|z|=2}\frac{|dz|}{|z-1|^2}`).replace(/ /g, ''), '@intset((z),abs(z)=2;{absd_z})(((1)/(abs(z-1)^(2))))')
 
+// 余りの環の上の和・積（residueRange.ts。前は「条件には…」の誤り）
+for (const [src, want] of [
+  [String.raw`\sum_{x\in\mathbb F_5}x^2`, '@residue((@sumset(x;0<=x<=4)x^(2));5)'],
+  [String.raw`\sum_{x\in\mathbb{F}_{7}^{\times}}\frac1x=0`, '@residue((@sumset(x;1<=x<=6)((1)/(x)));(0);7)'],
+  [String.raw`\sum_{x\in\mathbb Z/6\mathbb Z}x`, '@residue((@sumset(x;0<=x<=5)x);6)'],
+  [String.raw`\sum_{x\in\left(\mathbb Z/8\mathbb Z\right)^\times}x`, '@residue((@sumset(x;1<=x<=8,gcd(x,8)=1)x);8)'],
+  [String.raw`\sum_{k\in\mathbb Z}\frac1{1+k^2}`, '@sumset(k;k∈ℤ)((1)/(1+k^(2)))'],
+]) {
+  check(`余りの環 ${src}`, latexToText(src).replace(/ /g, ''), want)
+  check(`余りの環（集合の行）${src}`, latexToSetText(src).replace(/ /g, ''), want)
+}
+
 // 留数の別の書き方
 for (const [src, want] of [
   [String.raw`\operatorname{Res}_{z=i}\frac1z`, '@res(z,i)((1)/(z))'],

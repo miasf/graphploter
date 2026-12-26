@@ -504,3 +504,33 @@ fn limits_with_complex_values() {
     assert!(kind(&[], "@lim(t,∞) e^(it)").contains("振動"));
     assert!(kind(&[], "@lim(t,∞) (1+it)").contains("虚部が +∞"));
 }
+
+#[test]
+fn fractions_in_congruences_are_inverses() {
+    // 1/2 ≡ 3 (mod 5) を、小数の余り 2.5 と比べて「偽」と答えていた
+    for (yes, no) in [
+        ("mod((1/2)-(3),5)=0", "mod((1/2)-(2),5)=0"),
+        ("mod((@sum(x,1,6) (1/x))-(0),49)=0", "mod((@sum(x,1,6) (1/x))-(0),343)=0"),
+        ("mod((@sum(x,1,4) (1/x))-(0),25)=0", "mod((@sum(x,1,4) (1/x))-(0),125)=0"),
+        ("mod((6!)-(-1),7)=0", "mod((6!)-(1),7)=0"),
+        ("mod((0.5)-(1.5),1)=0", "mod((0.5)-(1.2),1)=0"),
+        ("@residue((@prodset(x; 1<=x<=6) x);(-1);7)", "@residue((@prodset(x; 1<=x<=6) x);(1);7)"),
+        ("@residue((@sumset(x; 1<=x<=6) (1/x));(0);7)", "@residue((@sumset(x; 1<=x<=6) (1/x));(1);7)"),
+        // 項が整数でない和（ガウス和）は、ふつうの和
+        ("@residue((@sumset(x; 0<=x<=4) e^(2 pi i x^(2)/5));(sqrt(5));5)", "@residue((@sumset(x; 0<=x<=4) e^(2 pi i x^(2)/5));(0);5)"),
+    ] {
+        assert!(kind(&[], yes).starts_with("成り立つ（真）"), "{yes}: {}", kind(&[], yes));
+        assert!(kind(&[], no).starts_with("成り立たない（偽）"), "{no}: {}", kind(&[], no));
+    }
+    assert!(kind(&[], "mod((1/5)-(0),5)=0").starts_with("意味が決まりません"));
+    assert_eq!(kind(&[], "@residue((@sumset(x; 0<=x<=5) x);6)"), "法 6 で 3");
+}
+
+#[test]
+fn line_integrals_over_a_union_of_curves() {
+    let defs = &["C_1=⦃(t,0)∣0<=t<=1⦄", "C_2=⦃(1,t)∣0<=t<=1⦄"][..];
+    assert!((value(defs, "@lebint(C_1∪C_2; {dx}; y)(x)")[0] - 1.0).abs() < 1e-9);
+    assert!((value(defs, "@lebint(C_1∪C_2; {dx}; x)(x)")[0] - 0.5).abs() < 1e-9);
+    // 数直線の集合の合併は、今までどおり長さで
+    assert!((value(&["A=[0,1]", "B=[2,3]"], "@lebint(A∪B; {dx}; x)(x)")[0] - 3.0).abs() < 1e-9);
+}
