@@ -4672,7 +4672,10 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 曲面: `((3 + cos v) cos u, (3 + cos v) sin u, sin v)`（u と v を使う）
 - 多変数: `(t_1, t_2, t_3, t_4)`（媒介変数 t₁, t₂, … を4つ以上。次元を成分の数に合わせる）
 - 掛け算の `*` は省略可: `2xy`, `x sin(y)`, `(x+1)(x-1)`
-- 括弧なしの関数: `sin x`, `sin^2 x`（= `(sin x)^2`）
+- 括弧なしの関数: `sin x`, `sin^2 x`（= `(sin x)^2`）。続けて書いた文字・数・$\pi$ のかけ算は、全部が引数:
+  $\sin xy=\sin(xy)$・$\ln ab=\ln(ab)$・$\cos2\pi fx=\cos(2\pi fx)$（`core/tests/bare_arguments.rs`）
+  - $+$・$-$・$=$・$/$・$\cdot$・括弧・分数・次の関数・$e$・微分の $dx$ の前で終わる: $\sin xy+z=\sin(xy)+z$・$\sin x\cos y=\sin(x)\cos(y)$・$\cos xe^x=\cos(x)e^x$・$\sin x(1+y)=\sin(x)(1+y)$
+  - 間を空けた $\sin x\,y$（`\sin x\,y`）は $\sin(x)\cdot y$。$\cos t+\sin t\,i$ の $i$ は、空けなくても外
 - 定数: `pi`（`π`）, `e`, `i`（虚数単位）
 - `theta`・`θ`, `phi`・`φ`, `rho`・`ρ`, `sigma`・`σ`, `tau`・`τ`, `mu`・`μ`, `nu`・`ν` は 1 つの名前として読む（座標系の座標の名前に使う。前は `theta` を t·h·e·t·a と読んでいた）
 - 関数: `sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs floor ceil round sign heaviside dirac Re Im conj arg`（heaviside・dirac はヘヴィサイド関数・デルタ関数）

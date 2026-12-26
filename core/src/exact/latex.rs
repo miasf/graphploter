@@ -795,11 +795,22 @@ fn factors(t: &Term, style: &Style) -> String {
         fs.extend(rest);
     }
     let mut s = String::new();
+    // 前の因子が、括弧の無い引数の関数 \sin x か
+    let mut bare = false;
     for f in fs {
         let p = match &f {
             Term::Add(_) => format!("\\left({}\\right)", to_latex(&f, style)),
             _ => atom(&f, style).0,
         };
+        // 後ろの文字は、間を空けて引数の外と分かるように: \sin x\,y（続けて書くと sin(xy) と読む）
+        let base = |t: &Term| match t {
+            Term::Pow(b, _) => (**b).clone(),
+            t => t.clone(),
+        };
+        if bare && matches!(base(&f), Term::Sym(_) | Term::Atom(Atom::Pi)) {
+            s.push_str("\\,");
+        }
+        bare = matches!(base(&f), Term::Fn(..)) && !p.ends_with([')', '|', '!']) && !["\\sqrt", "\\binom", "\\left"].iter().any(|h| p.starts_with(h));
         if needs_space(&s, &p) {
             s.push(' ');
         }

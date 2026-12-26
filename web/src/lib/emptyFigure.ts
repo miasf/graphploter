@@ -42,5 +42,7 @@ export function surfaceSizeText(kind: string, mesh: Drawn): string {
   if (SECTION.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
   if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''
+  // 条件で切った面 x = w, 1 ≤ |w| の w = 0 の断面など
+  if (/不等式で切り取り/.test(kind)) return '条件を満たす所が、今の表示範囲（と断面の値）に見つかりません（空とは限りません）'
   return 'この表示範囲では、描ける所が見つかりません（空とは限りません）'
 }

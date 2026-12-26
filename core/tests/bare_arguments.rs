@@ -1,4 +1,4 @@
-//! 括弧の無い関数の引数をどこで切るか（#377）。左の書き方が、右の括弧を全部付けた書き方と同じ構文木になる。
+//! 括弧の無い関数の引数をどこで切るか（#377。12-26 に sin xy = sin(xy) へ）。左の書き方が、右の括弧を全部付けた書き方と同じ構文木になる。
 //! 文字列は latex.ts が LaTeX から作る形（`y=\cos\omega t` → `y= cos {omega} t`）。
 
 use graph_core::parser::{parse, parse_with};
@@ -50,7 +50,7 @@ fn letter_coefficients_belong_to_the_argument() {
         ("sin pi a", "sin(pi*a)"),
         ("sin ^(2) pi a", "(sin(pi*a))^(2)"),
         ("cos pi {alpha}+1", "cos(pi*{alpha})+1"),
-        ("sin pi ab", "sin(pi*a)*b"),
+        ("sin pi ab", "sin(pi*a*b)"),
         ("cos ix", "cos(i*x)"),
         // 前後の因子
         ("a sin bx", "a*sin(b*x)"),
@@ -58,7 +58,33 @@ fn letter_coefficients_belong_to_the_argument() {
         ("cos bxe^(x)", "cos(b*x)*e^(x)"),
         ("sin n theta cos m phi", "sin(n*theta)*cos(m*phi)"),
         ("(( sin nx)/(n))", "sin(n*x)/n"),
-        ("sin a x y", "sin(a*x)*y"),
+    ]);
+}
+
+/// 続けて書いた文字の積は、座標の後ろでも、座標が無くても、全体が引数（sin xy = sin(xy)）
+#[test]
+fn letters_written_together_are_one_argument() {
+    table(&[
+        ("sin xy", "sin(x*y)"),
+        ("ln xy", "ln(x*y)"),
+        ("cos xyz", "cos(x*y*z)"),
+        ("sin a x y", "sin(a*x*y)"),
+        ("sin 2t y", "sin(2*t*y)"),
+        ("sin 2 pi xy", "sin(2*pi*x*y)"),
+        ("sin xx", "sin(x*x)"),
+        ("sin x a", "sin(x*a)"),
+        ("sin x pi", "sin(x*pi)"),
+        ("sin theta phi", "sin(theta*phi)"),
+        ("cos theta x", "cos(theta*x)"),
+        ("sin x^(2)y", "sin(x^(2)*y)"),
+        ("sin ^(2)xy", "(sin(x*y))^(2)"),
+        ("sin a^(x)x", "sin(a^(x)*x)"),
+        ("(( sin xy)/(xy))", "sin(x*y)/(x*y)"),
+        ("x sin xy cos yz", "x*sin(x*y)*cos(y*z)"),
+        ("sin xye^(x)", "sin(x*y)*e^(x)"),
+        ("sin ab", "sin(a*b)"),
+        ("sin ab cos x", "sin(a*b)*cos(x)"),
+        ("ln ab", "ln(a*b)"),
     ]);
 }
 
@@ -69,27 +95,26 @@ fn separate_factors_stay_outside() {
         ("sin x cos y", "sin(x)*cos(y)"),
         ("cos xe^(x)", "cos(x)*e^(x)"),
         ("sin a cos b", "sin(a)*cos(b)"),
-        ("ln xy", "ln(x)*y"),
         ("x sin x", "x*sin(x)"),
-        ("sin xx", "sin(x)*x"),
-        ("sin x a", "sin(x)*a"),
-        ("sin theta phi", "sin(theta)*phi"),
-        ("cos theta x", "cos(theta)*x"),
-        ("cos t x", "cos(t)*x"),
-        ("sin 2t y", "sin(2*t)*y"),
         ("sin 2 cos x", "sin(2)*cos(x)"),
         // 括弧・掛け算の記号で切った形
         ("cos (b)x", "cos(b)*x"),
         ("sin b*x", "sin(b)*x"),
-        // 座標で終わらない積（sin(a)·b とも sin(ab) とも書く）
-        ("sin ab", "sin(a)*b"),
-        ("sin ab cos x", "sin(a)*b*cos(x)"),
         ("ln a sin x", "ln(a)*sin(x)"),
         ("sin a e^(x)", "sin(a)*e^(x)"),
         ("sin b(x+1)", "sin(b)*(x+1)"),
-        ("sin a^(x)x", "sin(a^(x))*x"),
         // 微分形式の dx
         ("sin a dx", "sin(a)*d*x"),
+        ("sin x dy", "sin(x)*d*y"),
+        ("cos xy d theta", "cos(x*y)*d*theta"),
+        // 文字の後ろの虚数単位は、掛ける i
+        ("cos t+ sin t i", "cos(t)+sin(t)*i"),
+        // 足し引き・割り算・関係の前で終わる
+        ("sin xy+z", "sin(x*y)+z"),
+        ("sin xy-xy", "sin(x*y)-x*y"),
+        ("sin xy/2", "sin(x*y)/2"),
+        ("sin x(y+1)", "sin(x)*(y+1)"),
+        ("sin xy(z+1)", "sin(x*y)*(z+1)"),
     ]);
 }
 
@@ -101,4 +126,27 @@ fn defined_functions_are_not_coefficients() {
     same("sin f(x)", "sin(f(x))");
     same("sin a f(x)", "sin(a)*f(x)");
     same("sin af(x)y", "sin(a)*f(x)*y");
+}
+
+/// アプリの書き出しは、関数の後ろの文字を引数と読まれない形（前に置くか、`\,` で離す）にする
+#[test]
+fn printed_products_keep_letters_outside() {
+    use graph_core::exact::{convert_source, latex};
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    for src in ["sin(x)*y", "x*sin(x)*y", "ln(x)*y", "cos(t)*x^2", "sin(z)*x*y", "sin(x)*pi", "sin(x)*cos(y)*z", "sin(x)^2*y", "ln(2)*x*pi", "sin(t)*u*cos(v)"] {
+        let t = convert_source(src, &params).0.unwrap_or_else(|e| panic!("{src}: {e:?}")).term;
+        let tex = latex::to_latex(&t, &latex::Style::default());
+        println!("{src} → {tex}");
+        // 関数の名前の後の 1 文字（か 1 つの数・命令）の次が、文字ならだめ
+        for f in ["\\sin", "\\cos", "\\ln"] {
+            for (at, _) in tex.match_indices(f) {
+                let mut rest = tex[at + f.len()..].trim_start_matches(|c: char| c == '^' || c == '{' || c == '}' || c.is_ascii_digit() || c == ' ');
+                rest = if let Some(r) = rest.strip_prefix('\\') { r.trim_start_matches(|c: char| c.is_ascii_alphabetic()) } else { rest.get(1..).unwrap_or("") };
+                let next = rest.trim_start();
+                let command = ["\\sin", "\\cos", "\\ln", "\\,", "\\left", "\\right"].iter().any(|c| next.starts_with(c));
+                assert!(command || !next.starts_with(|c: char| c.is_ascii_alphabetic() || c == '\\'), "{src} → {tex}");
+            }
+        }
+    }
 }

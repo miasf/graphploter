@@ -30,6 +30,7 @@ check('分からない', surfaceSizeText('z = f(x, y)', nothing), 'この表示�
 for (const kind of ['a の定義', '平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描くか、4 次元の図形として見るには次元を 4 にしてください）', 'A の定義（値が 2×2 の行列の関数）']) {
   check(kind, surfaceSizeText(kind, nothing), '')
 }
+check('切り取り', surfaceSizeText('x = f(y, z)（不等式で切り取り） × 2', nothing), '条件を満たす所が、今の表示範囲（と断面の値）に見つかりません（空とは限りません）')
 check('不等式', surfaceSizeText('不等式の領域（3 本）', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
 check('空間の全体', surfaceSizeText('陰関数（恒等式: 定義される所の全体）', nothing), '空間の全体なので、塗りません')
 // 断面の様子は「断面 w = 1」の行に続けて出る

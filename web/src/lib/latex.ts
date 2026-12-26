@@ -312,10 +312,10 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(bracedModulus(plainLatex(src))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
-  return pathRegions(plain, { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
+  return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
 
-/** 括弧の無い関数の引数がそこで終わる、座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
+/** 座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
 const BARE_COORDINATES = new Set([
   'x', 'y', 'z', 'w', 't', 'u', 'v', 's', 'r', 'X', 'Y', 'Z',
   '\\theta', '\\vartheta', '\\phi', '\\varphi', '\\rho', '\\varrho', '\\tau', '\\psi',
@@ -1364,16 +1364,16 @@ class Converter {
   }
 
   /**
-   * 今読んだ間隔 `\,`・`\ ` が、括弧の無い関数の引数を区切っているか: 関数の名前と間隔の間が係数の積（`\cos a\,v`・`\sin^2 a_n\,x`）で、
-   * 後ろが座標の文字のとき。計算エンジンは cos av を cos(av) と読む（#377）が、書き手が間を空けたものは cos(a)·v のまま `*` で分ける。
-   * 係数の文字が無い `\sin 2\,t`・`\sin 2\pi\,x` は、今までどおり sin(2t)・sin(2πx)
+   * 今読んだ間隔 `\,`・`\ ` が、括弧の無い関数の引数を区切っているか: 関数の名前と間隔の間が文字のある積（`\cos a\,v`・`\sin x\,y`・`\sin^2 a_n\,x`）で、
+   * 後ろも文字のとき。計算エンジンは cos av・sin xy を cos(av)・sin(xy) と読むが、書き手が間を空けたものは cos(a)·v のまま `*` で分ける。
+   * 文字の無い `\sin 2\,t`・`\sin 2\pi\,x` は sin(2t)・sin(2πx)、微分の `\sin x\,dx` はそのまま
    */
   private endsBareArgument(): boolean {
     if (this.bareFrom < 0) return false
     let next = this.i
     while (SPACES.has(this.toks[next] ?? '') || this.toks[next] === '~') next++
-    if (!BARE_COORDINATES.has(this.toks[next] ?? '')) return false
-    const run = coefficientRun(this.toks, this.bareFrom)
+    if (!isBareLetter(this.toks, next)) return false
+    const run = bareRun(this.toks, this.bareFrom)
     return run.end === this.i - 1 && run.letters > 0
   }
 
@@ -8311,24 +8311,92 @@ function renameCoordParams(region: { comps: Token[][]; params: Token[]; cond: To
   return { comps: region.comps.map(re), params: region.params.map((p) => to.get(p) ?? p), cond: re(region.cond), label }
 }
 
+/** 位置 k が、括弧の無い引数の積に入る文字か（e と、微分 dx・d\theta の d は入らない） */
+function isBareLetter(toks: Token[], k: number): boolean {
+  const letter = (t: Token | undefined) => t !== undefined && (/^[A-Za-z]$/.test(t) || BARE_COORDINATES.has(t) || (t.startsWith('\\') && t !== '\\pi' && isNameCommand(t.slice(1))))
+  return letter(toks[k]) && toks[k] !== 'e' && !(toks[k] === 'd' && letter(toks[k + 1]))
+}
+
 /**
- * from から続く係数の並び（数・π・座標でない文字と、座標を含まない添字・指数。関数の肩の \sin^2 の ^2 も）の終わりと、文字の数（#377）。
- * 計算エンジンの parser.rs の coefficient_argument と同じ切り方
+ * from から続けて書いた積（数・π・文字と、その添字・指数。関数の肩の \sin^2 の ^2 も）の終わりと、文字の数・因子の数。
+ * 計算エンジンの parser.rs の product_argument と同じ切り方
  */
-function coefficientRun(toks: Token[], from: number): { end: number; letters: number } {
-  let letters = 0
-  let k = from
+function bareRun(toks: Token[], from: number): { end: number; letters: number; factors: number } {
+  let [letters, factors, k] = [0, 0, from]
   for (; k < toks.length; k++) {
     const t = toks[k]
     if (t === '_' || t === '^') {
-      const end = toks[k + 1] === '{' ? closeBraceAt(toks, k + 1) : k + 1
-      if (toks.slice(k + 1, end + 1).some((x) => BARE_COORDINATES.has(x))) break
-      k = end
-    } else if (BARE_COORDINATES.has(t)) break
-    else if (/^[A-Za-z]$/.test(t) ? t !== 'e' : isNameCommand(t.slice(1))) letters++
+      k = toks[k + 1] === '{' ? closeBraceAt(toks, k + 1) : k + 1
+      continue
+    }
+    // 文字の後ろの i（\cos t+\sin t i）は、掛ける虚数単位
+    if (t === 'i' && letters > 0) break
+    if (isBareLetter(toks, k)) letters++
     else if (!/^[0-9.]$/.test(t) && t !== '\\pi') break
+    if (!(/^[0-9.]$/.test(t) && /^[0-9.]$/.test(toks[k - 1] ?? ''))) factors++
   }
-  return { end: k, letters }
+  return { end: k, letters, factors }
+}
+
+/**
+ * 分数・根号・数で始まる括弧の無い引数に、続けて書いた積も入れる（\sin 2(x+1) = \sin(2(x+1))・\sin\frac{n\pi}{L}x・\cos\sqrt2t を、括弧で包む）。
+ * 数だけの頭の後ろなら文字のある括弧も。文字の後ろの括弧（\sin x(1+y)）・数だけの括弧（\ln 2(e-1)）・組（\cos\frac{\pi}{3}(1,0)）と、
+ * 間 \, で離したものは外
+ */
+function headedArguments(ts: Token[]): Token[] {
+  if (!ts.some((t) => t.startsWith('\\') && (FUNCTIONS.has(t.slice(1)) || t === '\\lg'))) return ts
+  const argEnd = (k: number) => (ts[k] === '{' ? closeBraceAt(ts, k) : k) + 1
+  const scripts = (k: number) => {
+    while (ts[k] === '^' || ts[k] === '_') k = argEnd(k + 1)
+    return k
+  }
+  /** 位置 k の丸括弧の終わりの次（丸括弧でなければ k） */
+  const group = (k: number) => {
+    const sized = ts[k] === '\\left' && ts[k + 1] === '('
+    if (!sized && ts[k] !== '(') return k
+    let depth = 0
+    for (let j = k; j < ts.length; j++) {
+      if (ts[j] === '(' || ts[j] === '{' || ts[j] === '[') depth++
+      else if (ts[j] === ')' || ts[j] === '}' || ts[j] === ']') {
+        if (--depth === 0) return j + 1
+      } else if (ts[j] === ',' && depth === 1) return k
+    }
+    return k
+  }
+  const lettered = (from: number, to: number) => ts.slice(from, to).some((_, j) => isBareLetter(ts, from + j))
+  const out: Token[] = []
+  for (let k = 0; k < ts.length; k++) {
+    out.push(ts[k])
+    if (!ts[k].startsWith('\\') || !(FUNCTIONS.has(ts[k].slice(1)) || ts[k] === '\\lg')) continue
+    const from = scripts(k + 1)
+    let end = from
+    if (/^\\[dt]?frac$/.test(ts[from] ?? '')) end = argEnd(argEnd(from + 1))
+    else if (ts[from] === '\\sqrt') end = argEnd(ts[from + 1] === '[' ? ts.indexOf(']', from) + 1 : from + 1)
+    const fraction = end > from
+    let letters = lettered(from, end)
+    let [to, at] = [end, end]
+    while (at < ts.length && !(fraction && at === end && (ts[at] === '^' || ts[at] === '_'))) {
+      const run = bareRun(ts, at)
+      // 前に文字があれば、続きの i は掛ける虚数単位
+      if (run.end > at && !(letters && ts[at] === 'i')) {
+        letters ||= run.letters > 0
+        at = run.end
+        // 数だけの頭（\sin 2x）は、計算エンジンがまとめる
+        if (fraction || to > end) to = at
+      }
+      // 名前の直後の括弧（\sin\frac12f(x)）は、呼び出しかもしれないので一緒に
+      const name = run.end === at && run.factors > 0 && isBareLetter(ts, at - 1) && !BARE_COORDINATES.has(ts[at - 1]) && fraction
+      const close = group(at)
+      if (close === at || !(name || (!letters && lettered(at, close)))) break
+      if (at === from) break
+      at = to = scripts(close)
+      if (name) break
+    }
+    if (to === end || to === from) continue
+    out.push(...ts.slice(k + 1, from), '\\left', '(', ...ts.slice(from, to), '\\right', ')')
+    k = to - 1
+  }
+  return out
 }
 
 /**
@@ -8343,10 +8411,8 @@ function wrapBareArguments(ts: Token[], letters: (t: Token) => boolean): Token[]
     // 関数の肩の指数・底（\sin^2 nx・\log_2 nx）は括弧の前に残す
     let from = k + 1
     while (ts[from] === '^' || ts[from] === '_') from = (ts[from + 1] === '{' ? closeBraceAt(ts, from + 1) : from + 1) + 1
-    const { end } = coefficientRun(ts, from)
-    if (end === from || !BARE_COORDINATES.has(ts[end] ?? '')) continue
-    let next = end + 1
-    while (ts[next] === '^' || ts[next] === '_') next = (ts[next + 1] === '{' ? closeBraceAt(ts, next + 1) : next + 1) + 1
+    const { end: next, factors } = bareRun(ts, from)
+    if (factors < 2) continue
     const product = ts.slice(from, next)
     if (!product.some(letters)) continue
     out.push(...ts.slice(k + 1, from), '\\left', '(', ...product, '\\right', ')')
