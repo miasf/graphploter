@@ -148,6 +148,8 @@
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
   import ComplexCard from './lib/ComplexCard.svelte'
+  import ComplexMore from './lib/ComplexMore.svelte'
+  import { newMore } from './lib/complexMore'
   import MultiCard from './lib/MultiCard.svelte'
   import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
   import ShadowCard from './lib/ShadowCard.svelte'
@@ -12046,6 +12048,8 @@
   function setComplexView(item: PlotItem, patch: Parameters<typeof chooseView>[1]) {
     const before = JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)])
     chooseView(item, patch, complexHalf())
+    // 見方を選んだら、「ほかの見せ方」の札は閉じる
+    if (patch.view && item.complexRow) item.complexRow.more = undefined
     touchComplex(item)
     // 写像 ⇔ 断面 ⇔ 色は同じ図なので、計算し直さない
     if (JSON.stringify([item.complexMode, rowLift(item), squeezedHeight(item)]) !== before) schedule(item, 0)
@@ -13444,7 +13448,20 @@
     {:else if complexItem?.complexRow && complexItem.complexRow.view !== 'color' && !viewerError}
       {@const cItem = complexItem}
       {@const cSource = complexSourceOf(cItem.latex)}
-      {#if cSource}
+      {#if cSource && cItem.complexRow!.more}
+        <ComplexMore
+          index={items.indexOf(cItem) + 1}
+          more={cItem.complexRow!.more}
+          source={cSource}
+          rect={complexRect}
+          probe={cItem.complexRow!.probe}
+          width={viewerW}
+          height={viewerH}
+          values={(points) => complexValuesOf(cItem, points)}
+          onMore={(more) => (cItem.complexRow!.more = more)}
+          onProbe={(p) => setComplexProbe(cItem, p)}
+        />
+      {:else if cSource}
         <ComplexCard
           index={items.indexOf(cItem) + 1}
           row={cItem.complexRow!}
@@ -13461,6 +13478,7 @@
           onMap={(patch) => Object.assign(cItem.complexRow!.map, patch)}
           onSection={(patch) => Object.assign(cItem.complexRow!.section, patch)}
           on3d={() => setFlat(false)}
+          onMore={() => (cItem.complexRow!.more = newMore())}
         />
       {/if}
     {/if}

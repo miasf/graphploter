@@ -6,6 +6,7 @@
 //
 // 値はどれも計算エンジンの答え（evalExpr.ts の planeValues）で、ここでは計算しない。
 
+import { savedMore, type ComplexMore } from './complexMore.ts'
 import { bareLettersOf, complexZLatex, hasIntegral, latexToText } from './latex.ts'
 import type { ComplexMode, PlotItem } from './types'
 
@@ -42,6 +43,8 @@ export interface ComplexRow {
   probe?: Point
   map: { shape: MapShape; center: Point; r: number; p: Point; q: Point; /** 格子の移行・線分の上の点の位置（0〜1） */ s: number; /** 像の平面の範囲 ±range（無ければ自動） */ range?: number }
   section: { line: SectionLine; p: Point; q: Point }
+  /** 札の代わりに出している「ほかの見せ方」（complexMore.ts） */
+  more?: ComplexMore
   /** ℂ を押す前の見た目 */
   plain?: ComplexLook
   /** ℂ を外したときの、複素の行での見た目 */
@@ -280,6 +283,7 @@ export function savedComplexRow(v: unknown): ComplexRow | undefined {
       ...(RANGES.includes(m.range) ? { range: m.range } : {}),
     },
     section: { line: pick(s.line, ['real', 'imag', 'level', 'free'] as const, 'real'), p: point(s.p) ?? base.section.p, q: point(s.q) ?? base.section.q },
+    ...(savedMore(o.more) ? { more: savedMore(o.more) } : {}),
     ...(look(o.plain) ? { plain: look(o.plain) } : {}),
     ...(look(o.look) ? { look: look(o.look) } : {}),
   }

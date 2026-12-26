@@ -28,8 +28,10 @@
     onMap: (patch: Partial<ComplexRow['map']>) => void
     onSection: (patch: Partial<ComplexRow['section']>) => void
     on3d: () => void
+    /** 「ほかの見せ方」の札（ComplexMore.svelte）に替える */
+    onMore: () => void
   }
-  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, onProbe, onMap, onSection, on3d }: Props = $props()
+  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, onProbe, onMap, onSection, on3d, onMore }: Props = $props()
 
   const v = $derived(source.variable === 'zeta' ? 'ζ' : source.variable)
   const f = $derived(source.name ?? 'f')
@@ -339,6 +341,7 @@
         <button type="button" aria-pressed={row.section.line === l.line} onclick={() => onSection({ line: l.line })}>{l.label}</button>
       {/each}
     {/if}
+    {#if !mini}<button type="button" title="ほかの見せ方: 偏角と大きさの線・実部と虚部・リーマン球" onclick={onMore}>ほか</button>{/if}
   </div>
   {/if}
   {#if row.view === 'height'}
