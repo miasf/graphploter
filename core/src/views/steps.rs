@@ -1121,6 +1121,56 @@ fn any_rule(line: &str) -> Option<StepRule> {
     Some(StepRule { name, var, shift, args, right: right.text.clone(), starts, explicit })
 }
 
+/// 番号の式で決まる列・下付きの文字で決まる族の行（自分の前の段を使わない）か
+pub(crate) fn explicit(line: &str) -> bool {
+    any_rule(line).is_some_and(|r| r.explicit)
+}
+
+/// 下付きの文字が番号でなく、族を動かす数か: 番号に使わない文字の $f_a(x)=ax$ と、値が点の $c_n(t)=(\cos nt,\sin t)$
+fn moved(r: &StepRule, params: &Params) -> bool {
+    if !crate::generic::members::numbering(&r.var) {
+        return true;
+    }
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, params);
+    pointed(&mut x, r, params)
+}
+
+/// 右辺の値が点・リスト・行列か（下付きの文字に 1 を入れて見る）
+fn pointed(x: &mut Expander, r: &StepRule, params: &Params) -> bool {
+    let body = expand_text(x, params, &r.right, &|v| if v == r.var { Some(Expr::Num(1.0)) } else { r.args.iter().position(|a| a == v).map(arg) });
+    matches!(body, Ok(Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }))
+}
+
+/// 族の行の、下付きの文字のスライダーがまだ無いときの説明とボタン（スライダーがあれば、[`crate::generic::members`] がその値の関数の行にしている）
+fn family(r: &StepRule, params: &Params) -> Scene {
+    let letter = crate::expand::screen_name(&r.var);
+    let kind = format!("{letter} ごとの関数");
+    crate::expand::set_kind(format!("{} の定義（{kind}）", crate::expand::screen_name(&r.name)));
+    let mut s = Scene::new(kind);
+    // 座標・媒介変数・定数の文字はスライダーにできないので、別の文字を入れた 1 つを描く
+    let fixed = !crate::expand::definable(&r.var) || r.var == "r";
+    if !fixed {
+        s.note(format!("{letter} のスライダーを足すと、その値の形を描きます"));
+        s.actions = vec![Action { label: format!("{letter} をスライダーにして描く"), what: Act::AddRows(vec![format!("{}=1", latex_name(&r.var).trim_end())]) }];
+        return s;
+    }
+    let defs = crate::expand::current_defs();
+    let busy = |c: &str| params.contains_key(c) || defs.get(c).is_some() || c == r.name || r.args.iter().any(|a| a == c) || crate::generic::uses(&r.right, c);
+    let Some(other) = ["a", "b", "c", "k", "q", "m", "p"].into_iter().find(|c| !busy(c)) else { return s };
+    let one = |args: &str| format!("{}_{{{other}}}\\left({args}\\right)", latex_name(&r.name).trim_end());
+    let row = match (r.args.len(), pointed(&mut Expander::new(&defs, params), r, params)) {
+        (1, true) => one("t"),
+        (1, false) => format!("y={}", one("x")),
+        (2, true) => one("u,v"),
+        (2, false) => format!("z={}", one("x,y")),
+        _ => return s,
+    };
+    s.note(format!("{letter} に数を入れたものが、1 つの関数です（{letter} はスライダーの名前に使えないので、別の文字を入れて描けます）"));
+    s.actions = vec![Action { label: format!("{other} をスライダーにして {}_{other} を描く", crate::expand::screen_name(&r.name)), what: Act::AddRows(vec![format!("{other}=1"), row]) }];
+    s
+}
+
 fn rule_of(c: &Claim) -> Option<&StepRule> {
     c.data.as_ref()?.downcast_ref::<StepRule>()
 }
@@ -2113,6 +2163,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let slider = r.explicit.then(|| row.params.get(&r.var)).flatten().map(|v| v.re.round().clamp(-1e15, 1e15) as i64);
     // 番号の範囲を式に書いた列（1 ≤ j ≤ n）は、その中の段だけ
     let range = if r.explicit && slider.is_none() { index_range(&r, row.params).transpose()? } else { None };
+    if r.explicit && slider.is_none() && range.is_none() && moved(&r, row.params) {
+        return Ok(Shaped::Scene(family(&r, row.params)));
+    }
     let start = range.map_or(start, |(from, _)| from);
     let last = match slider {
         Some(n) => {

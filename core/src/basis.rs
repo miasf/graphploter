@@ -6,6 +6,7 @@
 //! - 回転の向きの約束: $R_{ij}(\theta)$ は $x_i'=x_i\cos\theta-x_j\sin\theta$、$x_j'=x_i\sin\theta+x_j\cos\theta$（表示の設定の回転と同じ）
 //! - $R$・$e_1$ を利用者が決めていれば（定義・スライダー）、そちら。外積・⊕・群・環の行の $e_i$ は、その機能の元なので触らない
 //! - 大きさ n は書いてあることだけから決める（表示の次元にはよらない）: つながった行（名前で使い合う行）に出る座標・番号・組の成分の数・$\mathbb R^n$ のいちばん大きいもの
+//!   どれも無く、単位ベクトルだけなら、整数のスライダー n の値（$n=5$ の $e_1\cos t+e_2\sin t$ は 5 成分。n が番号より小さければ使わない）
 //! - 集合の中の ± は、1 つずつ別々に選ぶ（$(\pm1,\pm1)$ は 4 点）。∓ があれば、± とそろえて選ぶ
 
 use crate::eval::Params;
@@ -196,8 +197,19 @@ fn defined(s: &Scan) -> Option<String> {
     (s.tok(end) == Some(&Tok::Rel(crate::parser::Rel::Eq))).then(|| v.clone())
 }
 
-/// 行ごとの大きさ n: 名前で使い合う行をまとめて、いちばん大きいもの
-fn sizes(lines: &[&str], own: &[usize]) -> Vec<usize> {
+thread_local! {
+    /// 大きさをスライダー n で決めた単位ベクトルがあれば、その n
+    static BY_LETTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// 成分が `count` 個の組の大きさが、書いてある番号でなくスライダー n から決まったか（$n=5$ の $e_1\cos t+e_2\sin t$。
+/// 後ろの 0 の成分は、描くときに落としてよい）
+pub(crate) fn sized_by_letter(count: usize) -> bool {
+    BY_LETTER.with(|b| b.get()) == Some(count)
+}
+
+/// 行ごとの大きさ n: 名前で使い合う行をまとめて、いちばん大きいもの。2 つ目は、スライダー n で決めたか
+fn sizes(lines: &[&str], own: &[usize], letter: Option<usize>) -> Vec<(usize, bool)> {
     let scans: Vec<Option<Scan>> = lines.iter().map(|l| Scan::new(l)).collect();
     let heads: Vec<Option<String>> = scans.iter().map(|s| defined(s.as_ref()?)).collect();
     let matrices: Vec<String> = heads
@@ -215,15 +227,19 @@ fn sizes(lines: &[&str], own: &[usize]) -> Vec<usize> {
             }
         }
     }
-    let need: Vec<usize> = scans
-        .iter()
-        .enumerate()
-        .map(|(k, s)| {
-            let Some(s) = s else { return own[k] };
-            own[k].max(widest(s, &matrices)).max(powers(lines[k]))
+    let written: Vec<usize> = scans.iter().enumerate().map(|(k, s)| s.as_ref().map_or(0, |s| widest(s, &matrices).max(powers(lines[k])))).collect();
+    let most = |k: usize, need: &[usize]| (0..lines.len()).filter(|&j| group[j] == group[k]).map(|j| need[j]).max().unwrap_or(0);
+    // 外積 e_1×e_2 は 3 成分
+    let cross: Vec<usize> = lines.iter().map(|l| usize::from(l.contains('×') || l.contains("@cross"))).collect();
+    (0..lines.len())
+        .map(|k| {
+            let (units, other) = (most(k, own), most(k, &written));
+            match letter.filter(|n| units > 0 && other == 0 && *n >= units && most(k, &cross) == 0) {
+                Some(n) => (n, true),
+                None => (units.max(other).clamp(2, MAX_DIMS), false),
+            }
         })
-        .collect();
-    (0..lines.len()).map(|k| (0..lines.len()).filter(|&j| group[j] == group[k]).map(|j| need[j]).max().unwrap_or(0).clamp(2, MAX_DIMS)).collect()
+        .collect()
 }
 
 fn tuple(k: usize, n: usize) -> String {
@@ -603,6 +619,7 @@ fn reach(text: &str, turns: bool, units: bool) -> Option<usize> {
 /// - 先（`after` が偽）: 回転 $R_{xw}(\theta)$ と、今までの道では読めない集合（番号 `e_(i)`・…・± のある `⦃…⦄`）
 /// - 後（`after` が真）: 残りの単位ベクトル。$e_1\wedge e_2$ などは、外積・群などの機能が先に自分の元として読む
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, after: bool) -> Result<Option<(String, Vec<String>)>, String> {
+    BY_LETTER.with(|b| b.set(None));
     let unit_set = |l: &str| l.contains('⦃') && (l.contains("e_(") || l.contains("e}_(") || l.contains('…') && (l.contains("e_") || l.contains("e}_")) || l.contains(['±', '∓']) && (l.contains("e_") || l.contains("e}_")));
     let vertices = |l: &str| unit_set(l) || l.contains('⦃') && l.contains(['±', '∓']);
     let quick = |l: &str| !l.contains("@exterior") && if after { l.contains("e_") || l.contains("e}_") } else { l.contains("R_") || vertices(l) };
@@ -643,7 +660,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, after: bool)
     // 2. 大きさを決めて、行列・組に
     let own: Vec<usize> = new.iter().zip(&units).map(|(l, u)| reach(l, turns, *u).unwrap_or(0)).collect();
     let texts: Vec<&str> = new.iter().map(|l| l.trim()).collect();
-    let n = sizes(&texts, &own);
+    // 番号だけの向き R_{12}(θ) の大きさは、今までどおり番号から
+    let letter = params.get("n").filter(|c| after && c.im == 0.0 && c.re.fract() == 0.0 && (2.0..=MAX_DIMS as f64).contains(&c.re)).map(|c| c.re as usize);
+    let n = sizes(&texts, &own, letter);
+    if n.iter().any(|x| x.1) {
+        BY_LETTER.with(|b| b.set(letter));
+    }
+    let n: Vec<usize> = n.into_iter().map(|x| x.0).collect();
     let mut notes = Vec::new();
     let mut out = new.clone();
     for k in 0..new.len() {

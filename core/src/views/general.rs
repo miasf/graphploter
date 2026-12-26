@@ -30,7 +30,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let takes: Vec<String> = d.params.iter().filter_map(|(p, k)| k.map(|k| format!("{} に{}", pretty_name(p), k.label))).collect();
     let kind = "一般の定義".to_string();
     crate::expand::mark_def_line(&d.name, None);
-    crate::expand::set_kind(format!("{} の定義（{}を渡して使います）", call(&|j| pretty_name(&d.params[j].0)), takes.join("、")));
+    let takes = if takes.is_empty() { String::new() } else { format!("（{}を渡して使います）", takes.join("、")) };
+    crate::expand::set_kind(format!("{} の定義{takes}", call(&|j| pretty_name(&d.params[j].0))));
     let mut s = Scene::new(kind);
     s.note(format!("使い方の例: {}", call(&|j| d.params[j].1.map_or(pretty_name(&d.params[j].0), |k| k.example.into()))));
     Ok(Shaped::Scene(s))

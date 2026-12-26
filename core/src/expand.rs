@@ -2811,7 +2811,8 @@ pub fn def_line_label() -> Option<String> {
 /// コンパイルした行が定義の行だったことを記録する（`equation.rs`）。`drawn` は描いたものの説明
 pub fn mark_def_line(name: &str, drawn: Option<String>) {
     // 隠れた名前（`e(p,q)`・`x(t)` の行。`generic::edges`）は、利用者の書いた名前に
-    let name = crate::generic::shown(name);
+    // 族の 1 つ γ_a(t)（`generic::members`）は、ギリシャ文字も文字で
+    let name = if crate::generic::members::is(name) { screen_name(crate::generic::shown(name)) } else { crate::generic::shown(name).to_string() };
     DEF_LINE.with(|d| *d.borrow_mut() = Some((crate::relation::sign_text(&name), drawn)));
 }
 
