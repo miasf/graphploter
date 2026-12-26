@@ -1349,7 +1349,7 @@ class Converter {
   run(): string {
     this.seq(null)
     if (this.i < this.toks.length) throw new LatexError(`余分な "${this.toks[this.i]}" があります`)
-    return this.out.replace(/\s+/g, ' ').trim()
+    return totalMark(this.out.replace(/\s+/g, ' ').trim())
   }
 
   private peek(): Token | undefined {
@@ -4825,8 +4825,36 @@ function derivative(a: string, b: string): string | null {
   const order = Number(num[2] ?? 1)
   const total = parts.reduce((s, m) => s + Number(m[3] ?? 1), 0)
   if (order !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
-  const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${m[2]},${m[3]}) ` : `@diff(${m[2]}) `)).join('')
+  // d の微分は、掛かる式に x 以外の座標の文字があれば、∂ と分けて印（空白）を付ける（totalMark）
+  const mark = num[1] === 'd' && !num[3] && parts.length === 1 && /^[xyt]$/.test(parts[0][2]) ? TOTAL : ''
+  const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** 常微分 \frac{d}{dx}(…) の仮の印。行の文が決まったところで totalMark が、空白か無しにする */
+const TOTAL = '\uE0D0'
+
+/**
+ * 常微分の印 `@diff( x) (y^(2))`: 掛かる式に、x でない座標の文字（y・z。t の微分なら x・y・z）があるときだけ空白を残す
+ * （\frac{\partial}{\partial x} は印なし。計算エンジンの derivatives/total.rs が、y を x の関数と読むか、関係しない文字と読むかを決める）
+ */
+function totalMark(text: string): string {
+  if (!text.includes(TOTAL)) return text
+  return text.replace(new RegExp(`${TOTAL}([xyt])((?:,\\d+)?\\)\\s*)`, 'g'), (_, by: string, rest: string, at: number, whole: string) => {
+    let depth = 0
+    let body = ''
+    for (const c of whole.slice(at + 1 + by.length + rest.length)) {
+      if ('([⟦'.includes(c)) depth++
+      else if (')]⟧'.includes(c) && --depth < 0) break
+      else if (depth === 0 && body.trim() !== '' && /[-+=<>≤≥≠,;⇔⇒∧∨]/.test(c)) break
+      body += c
+    }
+    const others = by === 'x' ? 'yz' : by === 'y' ? 'xz' : 'xyz'
+    // \frac{d}{dx}y だけは \frac{dy}{dx} と同じ
+    const alone = new RegExp(`^\\s*\\(?\\s*[${others}]\\s*\\)?\\s*$`).test(body)
+    const used = new RegExp(`(?<![A-Za-z_@{])[xyzt]*[${others}][xyzt]*(?![A-Za-z_}])`).test(body)
+    return `${used && !alone && !/[∈⦃@]/.test(body) ? ' ' : ''}${by}${rest}`
+  })
 }
 
 /** \bar z・\bar z_1・\overline{z_1} を写した文なら、その文字の名前 `{bar_z}`・`{bar_z1}`（文書 39 の WF6） */

@@ -3094,6 +3094,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `\frac{d^{2}y}{dx^{2}}` も同じ）。独立変数は横の座標で、表示範囲の横の幅を解く。1 階なら、傾きの場（同じ長さの短い線分）も描く。
     ほかの行の $y$ の導関数: 曲線の行 $y=x^3$ があれば、= の無い `\frac{dy}{dx}`・`y''`・`y'(2)`・`\left.\frac{dy}{dx}\right|_{x=2}` と、値の文 `y'(2)=12` は、
     その行の $y$（いちばん近い上の行。無ければ下の行）を微分する（`core/src/generic/dependent.rs`・`web/src/lib/views/curveRows.ts`）。
+    式の中の $y$ の `\frac d{dx}(y^2)`（`core/src/derivatives/total.rs`）は、$y$ が $x$ の関数と書いてあれば $2yy'$、書いていなければ何と読んだかを種類の文で言う。`\frac{\partial}{\partial x}(y^2)` は 0。
     解いていない $x^2+y^2=25$ は $-\frac{F_x}{F_y}$ で、点 `|_{(x,y)=(3,4)}` が曲線の上に無ければ値を出さない。
     動く点 $x=\cos t,\ y=\sin t$ は $\frac{dy/dt}{dx/dt}$、曲面 $z=x^2y$ は $\frac{\partial z}{\partial x}$。`y'=3x^2` のような式は微分方程式のまま。
     微分方程式の行 `y'=2y`・`x''=-x`・`x'=y,\ y'=-x` には、ほかの行の $y=e^{2x}$・$x(t)=\cos t$ がその解か（条件 `y(0)=1` も）を 1 行で添える。
