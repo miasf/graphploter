@@ -600,6 +600,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let plain = crate::declare::strip(src, params);
     let out = install_opened(plain.as_deref().unwrap_or(src), rows, params)?;
     crate::declare::rewrite(src, &given, rows, params)?;
+    crate::declare::joint::rewrite(rows, params)?;
     Ok(out)
 }
 

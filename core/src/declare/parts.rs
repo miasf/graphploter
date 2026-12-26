@@ -169,7 +169,7 @@ impl Splitter {
     }
 
     /// 分けられない値 `text` の実部と虚部
-    fn opaque(&mut self, text: &str, from: &[&Poly]) -> Pair {
+    pub fn opaque(&mut self, text: &str, from: &[&Poly]) -> Pair {
         (self.part(format!("Re({text})"), from), self.part(format!("Im({text})"), from))
     }
 
@@ -269,7 +269,9 @@ impl Splitter {
             }
         }
         let texts: Vec<String> = v.iter().map(|z| self.whole(z)).collect();
-        let text = format!("{}({})", f.names()[0], texts.join(","));
+        // 場合分けなど、名前で書けない関数
+        let name = f.names().first().ok_or("この形の式は、実部と虚部に分けられません")?;
+        let text = format!("{name}({})", texts.join(","));
         let from: Vec<&Poly> = v.iter().flat_map(|z| [&z.0, &z.1]).collect();
         // 実数の引数で、いつも実数の値になる関数
         let total = matches!(

@@ -13,6 +13,7 @@
 //! 画面は、行ごとに使う宣言の行を選んで定義の行と一緒に渡す（web/src/lib/declarations.ts）。まとまりを選んだときは、
 //! `@declared(まとまりの名前)` を頭に付ける。渡された宣言どうしが食い違えば、選ばずに誤りにする
 
+pub(crate) mod joint;
 mod parts;
 
 use crate::equation::{coord_index, coord_name};
