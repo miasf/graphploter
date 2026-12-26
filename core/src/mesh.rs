@@ -9657,6 +9657,33 @@ pub fn branch_volumes_3d(prog: &Program, dom: Domain) -> Vec<(Vec<Program>, Vec<
         }
     }
     let cell = [0, 1, 2].map(|c| (dom.hi[c] - dom.lo[c]) / m as f64);
+    // 段差の元の引数が 1 次式なら、枝の範囲は凸多面体で、範囲の角の値から枝の番号の候補を全部挙げられる。回して範囲の端で斜めに
+    // 切れた薄い枝は、格子点の間に落ちるので、これで足す（多すぎるときは格子点で見つけたものだけ）
+    let mut listed = std::collections::HashSet::new();
+    if let Some(first) = tau.chunks_exact(sites).find(|t| t.iter().all(|v| v.is_finite())) {
+        let args: Option<Vec<_>> = prog.branch_conds(first).iter().map(|c| affine_of(&c.prog)).collect();
+        let spans: Vec<(i64, i64)> = args
+            .unwrap_or_default()
+            .iter()
+            .map(|(n, d)| {
+                let mid = d + (0..3).map(|c| n[c] * 0.5 * (dom.lo[c] + dom.hi[c])).sum::<f64>();
+                let half = (0..3).map(|c| (n[c] * 0.5 * (dom.hi[c] - dom.lo[c])).abs()).sum::<f64>();
+                ((mid - half).floor() as i64, (mid + half).ceil() as i64)
+            })
+            .collect();
+        let total = spans.iter().map(|(a, b)| (b - a + 1) as f64).product::<f64>();
+        if spans.len() == sites && total <= 20_000.0 {
+            let known: std::collections::HashSet<Vec<i64>> = seen.iter().map(|e| e.0.clone()).collect();
+            for mut i in 0..total as i64 {
+                let key: Vec<i64> = spans.iter().map(|(a, b)| { let n = b - a + 1; let k = a + i % n; i /= n; k }).collect();
+                if !known.contains(&key) {
+                    listed.insert(key.clone());
+                    seen.push((key, dom.lo, dom.hi));
+                }
+            }
+        }
+    }
+    let size = (0..3).map(|c| (dom.hi[c] - dom.lo[c]).powi(2)).sum::<f64>().sqrt();
     let mut out = Vec::new();
     for (key, lo, hi) in seen {
         let k: Vec<f64> = key.iter().map(|&v| v as f64).collect();
@@ -9686,10 +9713,19 @@ pub fn branch_volumes_3d(prog: &Program, dom: Domain) -> Vec<(Vec<Program>, Vec<
         if cuts.is_empty() {
             continue;
         }
-        // 枝の格子点を囲む箱を 1 マス広げた範囲（表示範囲の中）
-        let bx = Domain {
-            lo: [0, 1, 2].map(|c| (lo[c] - cell[c]).max(dom.lo[c])),
-            hi: [0, 1, 2].map(|c| (hi[c] + cell[c]).min(dom.hi[c])),
+        // 枝の格子点を囲む箱を 1 マス広げた範囲（表示範囲の中）。凸多面体の枝は、平面で切るだけなので表示範囲ぜんぶで
+        // （箱で切ると、格子点から 1 マスより遠い、とがった角が欠ける）
+        let bx = match cuts.iter().map(affine_of).collect::<Option<Vec<_>>>() {
+            Some(planes) => {
+                if listed.contains(&key) && !convex_thick(&planes, dom, 1e-7 * size) {
+                    continue;
+                }
+                dom
+            }
+            None => Domain {
+                lo: [0, 1, 2].map(|c| (lo[c] - cell[c]).max(dom.lo[c])),
+                hi: [0, 1, 2].map(|c| (hi[c] + cell[c]).min(dom.hi[c])),
+            },
         };
         out.push((cuts, strict, bx));
     }
@@ -9716,6 +9752,14 @@ pub fn affine_of(g: &Program) -> Option<([f64; 3], f64)> {
         (pred - val).abs() <= 1e-9 * (1.0 + val.abs() + pred.abs())
     });
     (ok && n.iter().any(|&c| c != 0.0)).then_some((n, d))
+}
+
+/// 1 次式の不等式 n_i · p + d_i ≤ 0 の共通部分（凸多面体）と箱 `bx` の重なりに、厚み（全部の面を `depth` だけ内へ寄せても残る）があるか
+fn convex_thick(planes: &[([f64; 3], f64)], bx: Domain, depth: f64) -> bool {
+    let inner: Vec<_> = planes.iter().map(|&(n, d)| (n, d + depth * n.iter().map(|v| v * v).sum::<f64>().sqrt())).collect();
+    let bx = Domain { lo: bx.lo.map(|v| v + depth), hi: bx.hi.map(|v| v - depth) };
+    let mid = [0, 1, 2].map(|c| 0.5 * (bx.lo[c] + bx.hi[c]));
+    inner.iter().all(|(n, d)| (0..3).map(|c| n[c] * mid[c]).sum::<f64>() + d <= 0.0) || !convex_faces(&inner, bx).indices.is_empty()
 }
 
 /// 1 次式の不等式 n_i · p + d_i ≤ 0 の共通部分（凸多面体）と箱 `bx` の、境目の面（各平面の多角形を、ほかの半空間と箱で切ったもの）

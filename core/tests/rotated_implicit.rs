@@ -341,3 +341,133 @@ fn shape_made_without_rotation_can_be_rotated() {
     let v = values(&p, &moved);
     assert!(v.iter().all(|x| x.abs() < 0.5), "回した後の頂点が、回した式の面の上にない");
 }
+
+/// 面とふたで囲まれた体積（発散定理。向きは法線）
+fn enclosed(parts: &[&MeshResult]) -> f64 {
+    let mut out = 0.0;
+    for m in parts {
+        let (p, n, ix) = (m.positions(), m.normals(), m.indices());
+        let at = |a: &[f32], k: u32| [0, 1, 2].map(|c| a[3 * k as usize + c] as f64);
+        for t in ix.chunks_exact(3) {
+            let [a, b, c] = [at(&p, t[0]), at(&p, t[1]), at(&p, t[2])];
+            let (u, v) = ([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
+            let x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let area = x.iter().map(|w| w * w).sum::<f64>().sqrt() / 2.0;
+            let nn = at(&n, t[0]);
+            out += area * (0..3).map(|k| (a[k] + b[k] + c[k]) / 3.0 * nn[k]).sum::<f64>() / 3.0;
+        }
+    }
+    out
+}
+
+/// 段差の式の、体積のある解は、表示範囲の端で斜めに切れても閉じている（端にふたがある）。面だけでは閉じない
+#[test]
+fn solid_solutions_are_closed_at_the_box() {
+    let src = "floor(x) + floor(y) + floor(z) = 1";
+    let r = 1.7;
+    for deg in [0.0f64, 30.0, 45.0, 90.0] {
+        let rot = angles(deg.to_radians(), 0.0);
+        let mut m = plot(
+            src, &[-r, r, -r, r, -r, r], 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &rot, &[0.0; 5],
+            0.0, 0, false, false, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("計算できない"));
+        assert!(m.kind().contains("体積のある解"), "{}", m.kind());
+        // 答え: 式の成り立つ点の割合（細かい格子の中心で数える）
+        let n = 170;
+        let mid = |i: usize| -r + 2.0 * r * (i as f64 + 0.5) / n as f64;
+        let (s, c) = deg.to_radians().sin_cos();
+        let mut count = 0usize;
+        for i in 0..n {
+            for j in 0..n {
+                let (x, y) = (mid(i), mid(j));
+                let k = 1.0 - (c * x + s * y).floor() - (-s * x + c * y).floor();
+                count += (0..n).filter(|&l| mid(l).floor() == k).count();
+            }
+        }
+        let want = count as f64 * (2.0 * r / n as f64).powi(3);
+        let caps = m.take_field().expect("ふたの元が無い").caps(-1, 0.0, false, 0, 20).unwrap_or_else(|_| panic!("ふたが作れない"));
+        let got = enclosed(&[&m, &caps]);
+        assert!((got - want).abs() < 0.02 * want, "{deg}°: 囲む体積 {got}、答え {want}");
+        // 表示範囲の外へ出ない
+        assert!(caps.positions().iter().all(|v| (*v as f64).abs() <= r + 1e-6));
+    }
+}
+
+/// 全部の成分を決めた高次元の点は、等式が 4 本以上でも、回した先の断面に描く（前は「等式が多すぎます」で消えた）。
+/// 断面から外れれば、外れたと言う
+#[test]
+fn points_of_higher_dimensions_turn() {
+    // 座標の組の番号: (0,1), (0,2), (0,3), (0,4), (1,2), (1,3), (1,4), (2,3), (2,4), (3,4)
+    let turn = |pairs: &[(usize, f64)]| {
+        let mut a = vec![0.0; 10];
+        pairs.iter().for_each(|&(k, deg)| a[k] = deg.to_radians());
+        a
+    };
+    let space = |axes: [usize; 3], rot: &[f64]| {
+        let mut sp = equation::Space::basic(5, axes, vec![0.0; 5]);
+        sp.rotation = rot.to_vec();
+        sp
+    };
+    let point = |src: &str, axes: [usize; 3], rot: &[f64]| -> Vec<Vec<f64>> {
+        let m = plot(
+            src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 60, 40, "", &[], "", &[], "", 5, &axes.map(|a| a as u32), &[0.0; 5], &[f64::NAN; 10], "", &[], 16, rot, &[0.0; 5],
+            0.0, 0, false, false, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{src} が計算できない"));
+        m.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| p.iter().map(|&v| v as f64).collect()).collect()
+    };
+    let near = |found: &[Vec<f64>], want: [f64; 3]| !found.is_empty() && found.iter().all(|p| (0..3).all(|c| (p[c] - want[c]).abs() < 1e-5));
+    let src = "(x, y, z, w, w_2) = (2, 1, 0, 0, 0)";
+    let (xy, xw, ww) = (0, 2, 9);
+    for (axes, rot, want) in [
+        ([0, 1, 2], turn(&[(ww, 40.0)]), [2.0, 1.0, 0.0]),
+        ([0, 1, 2], turn(&[(xy, 90.0)]), [-1.0, 2.0, 0.0]),
+        // xw を 90°: x の 2 が w へ移る。縦に w を出せば見え、続けて w–w₂ を 90° 回せば w₂ へ移る
+        ([0, 1, 3], turn(&[(xw, 90.0)]), [0.0, 1.0, 2.0]),
+        ([0, 1, 4], turn(&[(xw, 90.0), (ww, 90.0)]), [0.0, 1.0, 2.0]),
+    ] {
+        let found = point(src, axes, &rot);
+        assert!(near(&found, want), "{axes:?} {rot:?}: {found:?}、答え {want:?}");
+    }
+    // x, y, z の断面 w = 0 からは外れる。どこにも無いとは言わない
+    let e = equation::compile_with(src, &eval::Params::new(), &space([0, 1, 2], &turn(&[(xw, 90.0)]))).err().expect("外れた点を描いた");
+    assert!(e.contains("この断面には"), "{e}");
+    let e = equation::compile_with("x = 1, x = 2, y = z", &eval::Params::new(), &space([0, 1, 2], &turn(&[(xw, 90.0)]))).err().expect("矛盾を描いた");
+    assert!(e.contains("矛盾"), "{e}");
+    // 一緒に書いた不等式も、回す前の座標の条件のまま
+    let both = |c: &str| point(&format!("x = 2, y = 1, z = 0, w = 0, w_2 = 0, {c}"), [0, 1, 2], &turn(&[(xy, 90.0)]));
+    assert!(near(&both("x > y"), [-1.0, 2.0, 0.0]), "{:?}", both("x > y"));
+    assert!(both("x < y").is_empty(), "{:?}", both("x < y"));
+}
+
+/// 4 次元以上で、全部の座標を書いた曲線の行は、組だけの行と同じ曲線（前は「変数 't' はここでは使えません」）
+#[test]
+fn curves_of_all_coordinates_are_the_tuple() {
+    let draw = |src: &str, dims: u32, rot: &[f64]| {
+        let d = dims as usize;
+        let m = plot(
+            src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 60, 40, "t", &[0.0, 2.0], "", &[], "", dims, &[0, 1, 2], &vec![0.0; d], &vec![f64::NAN; 2 * d], "", &[], 16, rot,
+            &[0.0; 5], 4.0, 0, false, false, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{src} が計算できない"));
+        (m.kind(), m.positions())
+    };
+    let mut rot = vec![0.0; 10];
+    rot[2] = 0.7;
+    for (row, tuple, dims) in [
+        ("(x, y, z, w) = (cos(t), 2 t, 1, sin(t))", "(cos(t), 2 t, 1, sin(t))", 4),
+        ("(x, y, z, w, w_2) = (t, 1, t^2, 0, t)", "(t, 1, t^2, 0, t)", 5),
+    ] {
+        for r in [&vec![0.0; 10], &rot] {
+            let (a, b) = (draw(row, dims, r), draw(tuple, dims, r));
+            assert!(a.0.contains("媒介変数表示の曲線"), "{row}: {}", a.0);
+            assert!(a.1.len() > 300 && a.1 == b.1, "{row}: 組だけの行と違う（{} と {}）", a.1.len(), b.1.len());
+        }
+    }
+    // 座標が足りない行・座標が右辺にもある行は、曲線にしない
+    let space = equation::Space::basic(5, [0, 1, 2], vec![0.0; 5]);
+    for src in ["(x, y, z, w) = (1, t, 0, t)", "(x, y, z, w, w_2) = (1, t, 0, t, x)"] {
+        assert!(equation::compile_with(src, &eval::Params::new(), &space).is_err(), "{src}");
+    }
+}
