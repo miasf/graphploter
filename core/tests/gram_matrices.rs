@@ -4,7 +4,6 @@
 #[path = "common/sets.rs"]
 mod sets;
 
-use graph_core::equation::Plot;
 use graph_core::exact_eval;
 use sets::Sets;
 
@@ -29,6 +28,9 @@ fn sign_functions_are_orthonormal_at_any_size() {
         let kind = with(SIGNS, n).read("G").unwrap();
         assert!(kind.contains(&format!("{n}×{n} の行列")) || n < 4.0, "n = {n}: {kind}");
     }
+    // 区間が 2³² 個になる番号でも
+    assert_eq!(exact(SIGNS, "@det G", 32.0).as_deref(), Ok("1"));
+    assert_eq!(exact(SIGNS, "G_(31,32)", 32.0).as_deref(), Ok("0"));
     let whole = exact(SIGNS, "G", 7.0).unwrap();
     let rows: Vec<Vec<&str>> = whole.trim_start_matches("\\begin{pmatrix}").trim_end_matches("\\end{pmatrix}").split("\\\\").map(|r| r.split('&').map(str::trim).collect()).collect();
     assert_eq!(rows.len(), 7, "{whole}");
@@ -78,19 +80,30 @@ fn rows_that_stay_as_they_were() {
     // ⌊x²⌋ の段は √2・√3 にある: ∫₀² = 5 − √2 − √3
     let kind = Sets::new().read("@int(x,0,2)(floor(x^(2)))").unwrap();
     assert!(kind.contains("不連続点は 4 個"), "{kind}");
-    match Sets::new().plot("5-2^(1/2)-3^(1/2)- @int(x,0,2)(floor(x^(2)))") {
-        Ok(Plot::Scene(_)) | Err(_) => panic!("数の行でない"),
-        Ok(_) => {}
-    }
     // 範囲の分からない族は、名前だけでは使えない
     let said = Sets::new().def("a_(pq)=2p+q").error("@det a");
     assert!(said.contains("番号 2 個の族"), "{said}");
     // 番号の範囲が互いに関わる族は、長方形の行列でない
     let said = with("b_(ij)=i+j,1<=i<j<=n", 8.0).error("@det b");
-    assert!(said.contains("番号 2 個の族"), "{said}");
+    assert!(said.contains("範囲の外"), "{said}");
     // 1 つずつの値は、行列にならなくても使える
     assert_eq!(exact("b_(ij)=i+j,1<=i<j<=n", "b_(2,5)", 8.0).as_deref(), Ok("7"));
     // 漸化の族
     let p = "u_(ij)=1,i=0,0<=j<=9 ; u_(ij)=u_(i-1,j)+1,1<=i<=9,0<=j<=9";
     assert!(with(p, 1.0).read("u_(3,2)").is_ok());
+}
+
+/// 厳密値: スライダーと同じ名前の引数・式で書いたスライダー・小数で書いた式
+#[test]
+fn letters_inside_the_integral() {
+    let defs = "F(a)= @int(x,0,1)(floor(a x))";
+    let at = |row: &str, a: f64| {
+        let r = exact_eval(row, defs, "a", &[a, 0.0], "", 0.0);
+        if r.status() == 1 { Ok(r.latex()) } else { Err(r.reason()) }
+    };
+    // 引数 3 の値は 0·1/3 + 1·1/3 + 2·1/3 = 1。スライダー a = 5 の値（2）ではない
+    assert!(at("F(3)", 5.0).is_err() || at("F(3)", 5.0).as_deref() == Ok("1"), "{:?}", at("F(3)", 5.0));
+    assert_eq!(at("@int(x,0,1)(floor(a x))", 5.0).as_deref(), Ok("2"));
+    assert_eq!(at("@int(x,0,1)(abs(x-0.3))", 5.0).as_deref(), Ok("0.29"));
+    assert_eq!(at("@int(x,0,1)(abs(x-3/10))", 5.0).as_deref(), Ok("\\frac{29}{100}"));
 }

@@ -523,12 +523,43 @@ impl<'a> Converter<'a> {
         }
     }
 
+    /// 段・折れ目のある区間ごとの多項式の定積分。スライダーは小数の値で計算するので、関数の引数の文字を使う・文字のまま残す・
+    /// 値を式で書いた（1/3 など）ときは None
+    fn pieced(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Term> {
+        let names = |list: &[&Expr]| {
+            let mut out = Vec::new();
+            list.iter().for_each(|e| e.collect_vars(&mut out));
+            out.retain(|n| n != var);
+            out
+        };
+        if names(&[lo, hi, body]).iter().any(|n| self.lookup(n).is_some()) {
+            return None;
+        }
+        let (v, [lo, hi, body]) = crate::expand::Expander::new(self.defs, self.params).pieced_integral(var, lo, hi, body)?;
+        let used: Vec<String> = names(&[&lo, &hi, &body]).into_iter().filter(|n| self.params.contains_key(n)).collect();
+        if self.keep_params && !used.is_empty() || used.iter().any(|n| written_expr(n, self.params).is_some_and(|e| !matches!(e, Expr::Num(_)))) {
+            return None;
+        }
+        // 小数で書いた式の答えは、小数で見せる
+        let decimal = std::cell::Cell::new(used.iter().any(|n| self.params[n].re.fract() != 0.0));
+        for e in [&lo, &hi, &body] {
+            e.rewrite(&|e| {
+                if matches!(e, Expr::Num(v) if v.fract() != 0.0) {
+                    decimal.set(true);
+                }
+                None
+            });
+        }
+        self.decimal |= decimal.get();
+        Some(v.term())
+    }
+
     /// 高さの動く集合の大きさ $\nu(\{f\ge t\})$ を $t$ で積む積分なら、切れ目ごとに分けた値（文書 41 の CG8）
     fn layered(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Term, Stop>> {
         // 段・折れ目で割った区間ごとの多項式（⌊・⌋・sign・場合分け）
         if let ("int", [lo, hi]) = (op, args) {
-            if let Some(v) = crate::expand::Expander::new(self.defs, self.params).pieced_integral(var, lo, hi, body) {
-                return Some(Ok(v.term()));
+            if let Some(v) = self.pieced(var, lo, hi, body) {
+                return Some(Ok(v));
             }
         }
         let e = if op == "int" { crate::views::measure::lebesgue::exact_levels(var, args, body, self.params)? } else { return None };

@@ -435,39 +435,6 @@ impl Table {
         out
     }
 
-    /// 範囲を付けた漸化式 `a_(j)=a_(j-1)+1,j>=1` の、式で書いた初めの値 `a_0=2n`・`a_0=(1,2)`: 番号 1 つだけの範囲の行 `a_(j)=2n,j=0` と同じ。
-    /// 数で書いた初めの値はスライダー
-    fn first_value(&self, line: &str, sheet: &Sheet) -> Option<Row> {
-        let s = Scan::new(line)?;
-        let Tok::Var(v) = s.tok(0)? else { return None };
-        if s.tok(1) != Some(&Tok::Rel(Rel::Eq)) || sheet.params.contains_key(v) {
-            return None;
-        }
-        let (name, digits) = crate::expand::split_subscript(v)?;
-        let rows = self.rows.get(name)?;
-        let own = format!("{}_(", crate::views::written(name));
-        let plain = |r: &Row| r.letters.len() == 1 && !r.staged && !r.set && r.params.is_empty() && !r.conditions.is_empty();
-        if !rows.iter().all(plain) || !rows.iter().any(|r| r.body.contains(&own)) {
-            return None;
-        }
-        // 範囲の中の番号の行 a_3=11 は、値についての主張
-        let k: u64 = digits.parse().ok()?;
-        if !rows.iter().filter_map(|r| r.conditions.iter().find_map(|c| least(c, &r.letters[0]))).min().is_some_and(|low| k < low) {
-            return None;
-        }
-        let body = s.from(2).trim().to_string();
-        let letter = ["j", "k", "m", "l", "p", "q", "r"].into_iter().find(|v| !has_letter(&body, v) && *v != name)?;
-        (!body.is_empty() && !body.contains(&own) && split(&body, |c| c == ',').len() == 1).then(|| Row {
-            name: name.into(),
-            letters: vec![letter.into()],
-            params: Vec::new(),
-            body,
-            conditions: vec![format!("{letter}={digits}")],
-            set: false,
-            staged: false,
-        })
-    }
-
     /// 番号 2 つの数の族を、名前だけで使った所（$\det G$）に入れる行列 `@matrixof(i,1,n;j,1,n)(…)`。
     /// 範囲は、書いた範囲・右辺の族の範囲・スライダー n の順に決める。数の行列にならなければ None
     fn whole(&self, name: &str, sheet: &Sheet) -> Option<String> {
@@ -510,6 +477,39 @@ impl Table {
             }
         }
         sheet.params.contains_key("n").then(|| ("1".into(), "n".into()))
+    }
+
+    /// 範囲を付けた漸化式 `a_(j)=a_(j-1)+1,j>=1` の、式で書いた初めの値 `a_0=2n`・`a_0=(1,2)`: 番号 1 つだけの範囲の行 `a_(j)=2n,j=0` と同じ。
+    /// 数で書いた初めの値はスライダー
+    fn first_value(&self, line: &str, sheet: &Sheet) -> Option<Row> {
+        let s = Scan::new(line)?;
+        let Tok::Var(v) = s.tok(0)? else { return None };
+        if s.tok(1) != Some(&Tok::Rel(Rel::Eq)) || sheet.params.contains_key(v) {
+            return None;
+        }
+        let (name, digits) = crate::expand::split_subscript(v)?;
+        let rows = self.rows.get(name)?;
+        let own = format!("{}_(", crate::views::written(name));
+        let plain = |r: &Row| r.letters.len() == 1 && !r.staged && !r.set && r.params.is_empty() && !r.conditions.is_empty();
+        if !rows.iter().all(plain) || !rows.iter().any(|r| r.body.contains(&own)) {
+            return None;
+        }
+        // 範囲の中の番号の行 a_3=11 は、値についての主張
+        let k: u64 = digits.parse().ok()?;
+        if !rows.iter().filter_map(|r| r.conditions.iter().find_map(|c| least(c, &r.letters[0]))).min().is_some_and(|low| k < low) {
+            return None;
+        }
+        let body = s.from(2).trim().to_string();
+        let letter = ["j", "k", "m", "l", "p", "q", "r"].into_iter().find(|v| !has_letter(&body, v) && *v != name)?;
+        (!body.is_empty() && !body.contains(&own) && split(&body, |c| c == ',').len() == 1).then(|| Row {
+            name: name.into(),
+            letters: vec![letter.into()],
+            params: Vec::new(),
+            body,
+            conditions: vec![format!("{letter}={digits}")],
+            set: false,
+            staged: false,
+        })
     }
 
     /// 番号 `k` 番目の範囲の条件（番号の文字を `v` にした文）。ほかの番号と一緒の条件があれば誤り

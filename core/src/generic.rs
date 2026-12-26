@@ -1309,7 +1309,8 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
                 let counted = || templates[g].slots.get(j).is_some_and(|s| s.iter().zip(KINDS).any(|(u, k)| *u && k.label == kinds::SEQUENCE));
                 if points::takes_point(&templates[g], j) || counted() {
                     let Some(s) = Scan::new(a) else { continue };
-                    if counted() && s.tuple().is_none() && !s.names().is_empty() && s.names().iter().all(|n| t.params.contains(n)) {
+                    // 組を書いた f((1,1,1)+t(0,0,1)) の t は数
+                    if counted() && !(0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Comma)) && !s.names().is_empty() && s.names().iter().all(|n| t.params.contains(n)) {
                         needs.push(t.name.clone());
                     }
                     let plain = |k: usize| s.around(k).iter().all(|&o| o == 0 || matches!(s.tok(o - 1), Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_))));

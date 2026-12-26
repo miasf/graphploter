@@ -111,8 +111,8 @@ fn matrices_given_by_index_beyond_six() {
     assert!(exact_eval("H", &h.replace(" ; ", "\n"), "n", &[60.0], "", 0.0).latex().contains("\\ddots"));
     // 1 つの値に時間のかかる成分（積分）でも、大きさは同じ
     let g = "G= @matrixof(i,1,n;j,1,n)(@int(t,0,1)(t^(i+j)))";
-    let gram = |n: f64| with(g).slider("n", n).read(g);
-    assert!(gram(3.0).is_ok() && gram(12.0).is_ok_and(|k| k.contains("12×12")), "{:?} {:?}", gram(3.0), gram(12.0));
+    let gram = |n: f64| with(g).slider("n", n).read("G");
+    assert!(gram(3.0).is_ok_and(|k| k.contains("列ベクトル")) && gram(12.0).is_ok_and(|k| k.contains("12×12")), "{:?} {:?}", gram(3.0), gram(12.0));
     let said = with("s_(j)=2^(j)+3^(j)").slider("n", 65.0).error("H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))");
     assert!(said.contains("64×64 まで"), "{said}");
 }
