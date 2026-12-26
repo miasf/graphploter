@@ -515,6 +515,57 @@ fn integrals_build_the_exponential() {
     close(&sheet.graph(4, &[0.0]), &[1.0 + 0.5 + 1.0 / 6.0 + 1.0 / 24.0], 1e-6);
 }
 
+/// 多項式の段の積分は、分数のまま。段が多くても値の主張が決まる（正解は手計算 $\int_0^x\cdots=x^n/n!$ など）
+#[test]
+fn polynomial_stages_stay_exact() {
+    let truths = |defs: &[&str], claims: &[(&str, bool)]| {
+        for (row, sure) in claims {
+            let mut rows = defs.to_vec();
+            rows.push(row);
+            let got = Sheet::new(&rows).param("n", 3.0).read(defs.len()).unwrap_or_else(|e| panic!("{row}: {e}")).kind;
+            assert!(got.contains(if *sure { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {got}");
+        }
+    };
+    let powers = ["f_0(x)=1", "f_(n+1)(x)= @int(t,0,x)(f_(n)(t))", "g_(n)(x)=n!f_(n)(x)"];
+    truths(&powers, &[("g_30(1)=1", true), ("g_30(1)=2", false), ("g_180(1)=1", true), ("g_180(1)=1+1/10^(9)", false), ("f_5(1/2)=1/3840", true), ("f_5(1/2)=1/3841", false), ("30!f_30(2)=2^(30)", true)]);
+    close(&Sheet::new(&[&powers[..], &["y=g_40(x)"]].concat()).graph(3, &[0.5, 0.9, 1.0]), &[0.5f64.powi(40), 0.9f64.powi(40), 1.0], 1e-12);
+    // 初めの段・端・重みが違う列: h_n = 1 + x + … + xⁿ/n!、k_n(x) = (1 − x)ⁿ/n!（上の端から）、∫ t p_n dt は x²ⁿ/(2·4·…·2n)
+    truths(&["h_0(y)=1", "h_(m+1)(y)=1+ @int(s,0,y)(h_(m)(s))"], &[("h_4(1)=65/24", true), ("h_4(1)=e", false), ("h_4(-2)=1/3", true)]);
+    truths(&["k_0(x)=1", "k_(n+1)(x)= @int(t,x,1)(k_(n)(t))"], &[("24k_4(0)=1", true), ("24k_4(-1)=16", true), ("24k_4(0)=2", false)]);
+    truths(&["p_0(x)=1", "p_(n+1)(x)= @int(t,0,x)(t p_(n)(t))"], &[("p_3(1)=1/48", true), ("p_3(1)=1/47", false)]);
+    // 番号の式で書いた積分
+    truths(&["F_(n)(a)= @int(x,0,a)(nx^(n-1))"], &[("F_4(1)=1", true), ("F_4(1)=2", false), ("F_4(1/2)=1/16", true), ("F_20(1)=1", true)]);
+    // 多項式でない段は、今までどおり数の表で: sin, 1 − cos, x − sin
+    let waves = ["q_0(x)=cos(x)", "q_(n+1)(x)= @int(t,0,x)(q_(n)(t))", "y=q_3(x)"];
+    close(&Sheet::new(&waves).graph(2, &XS), &XS.map(|x| x - x.sin()), 1e-7);
+}
+
+/// 数の表の段は、時間で区切って、次の頼みで続きから（途中の値は出さず、わけを知らせる）
+#[test]
+fn a_long_table_continues_in_the_next_request() {
+    use graph_core::timing::{begin_slice, take_unfinished, with_test_clock};
+    let sheet = Sheet::new(&["q_0(x)=cos(x)", "q_(n+1)(x)= @int(t,0,x)(q_(n)(t))", "y=q_4(x)"]);
+    let ask = || {
+        with_test_clock(10.0, || {
+            let _slice = begin_slice();
+            (sheet.graph(2, &[1.0])[0], take_unfinished())
+        })
+    };
+    let mut paused = 0;
+    let value = loop {
+        let (v, left) = ask();
+        if left.is_empty() {
+            break v;
+        }
+        assert!(v.is_nan() && left.contains("関数の列"), "{v} {left}");
+        paused += 1;
+        assert!(paused < 2000, "終わらない");
+    };
+    assert!(paused > 0);
+    // q₄ = x²/2 − 1 + cos x
+    assert!((value - (1f64.cos() - 0.5)).abs() < 1e-7, "{value}");
+}
+
 #[test]
 fn integrals_over_corners_and_infinite_ranges() {
     // 幅 1 の窓をかけていく（B スプライン）: F₁ は三角、F₂ = x²/2（0〜1）・3/4 − (x − 3/2)²（1〜2）、F₃(2) = 2/3。前の段に折れ目がある
