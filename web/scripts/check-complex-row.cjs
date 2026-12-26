@@ -372,6 +372,7 @@ const cases = {
     await settle(page, 1500)
     await shot(page, 'm-hint')
     check('案内', await page.locator('.complex-strip .hint-text').textContent(), '← 複素平面で見る')
+    await steady(page)
     const at = await places(page)
     await strip(page, 'ℂ')
     await settle(page)
