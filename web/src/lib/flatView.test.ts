@@ -52,6 +52,13 @@ check(needsRecompute(scaleAround(base, 1 / 2), comp), false)
 check(needsRecompute(scaleAround(base, 1 / 2.1), comp), true)
 check(needsRecompute(scaleAround(base, 1.6), comp), true) // 縮小ではみ出す
 
+// 縦だけの拡大: 幅は同じでも、縦の 1 画素が表す長さが変わる
+const tallZoom = (k: number): Rect => ({ ...base, y0: (base.y0 + base.y1) / 2 - ((base.y1 - base.y0) * k) / 2, y1: (base.y0 + base.y1) / 2 + ((base.y1 - base.y0) * k) / 2 })
+check(needsRecompute(tallZoom(1 / 1.9), comp), false)
+check(needsRecompute(tallZoom(1 / 2.1), comp), true)
+check(needsRefine(tallZoom(0.9), comp, false), false)
+check(needsRefine(tallZoom(0.8), comp, false), true)
+
 // needsRefine
 check(needsRefine(base, null, false), true)
 check(needsRefine(base, comp, false), false)
