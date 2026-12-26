@@ -21,6 +21,7 @@ pub(crate) mod parts;
 pub(crate) mod row;
 pub(crate) mod say;
 mod transforms;
+mod undefined;
 mod waves;
 
 use crate::exact::assume::Assumptions;

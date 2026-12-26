@@ -37,7 +37,7 @@ pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
 mod holomorphic;
-pub(crate) use holomorphic::{EVERY_WAY, NOT_HOLOMORPHIC};
+pub(crate) use holomorphic::{toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
 mod wide_sums;
 mod tails;

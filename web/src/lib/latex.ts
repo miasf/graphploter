@@ -10448,7 +10448,8 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const text = ring !== null ? residueText(ring) : statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(latex))))))
+    const row = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row))))))
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -10526,6 +10527,19 @@ function outermost(body: string): string {
   }
   const plain = body.replace(/\\(?:left|right)(?=[()])/g, '')
   const out = strip(plain)
+/**
+ * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto` も）は、関数の定義 `f(z)=\frac1z`。
+ * f(0)=∞・f(∞)=0 は、計算エンジンが値の行で言う（core の limits_state/undefined.rs）
+ */
+function extendedPlaneMap(latex: string): string {
+  if (!/\\(?:wide)?hat/.test(latex)) return latex
+  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
+  const extended = String.raw`(?:\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane})`
+  const m = new RegExp(String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*${extended}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${extended}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)*(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
+  if (!m || (m[2] !== undefined && m[2] !== m[1])) return latex
+  return `${m[1]}(${m[3] ?? m[4]})=${m[5].trim()}`
+}
+
   return out.trim() === '' && plain.includes('(') ? strip(plain.trim().slice(1, -1)) : out
 }
 
@@ -10639,7 +10653,8 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(latex)))))))))))
+    const row = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

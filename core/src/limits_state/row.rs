@@ -81,6 +81,7 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     if let Some(p) = beyond(source, params, &old) {
         return Ok(p);
     }
+    let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
     if !source.contains("@int(") || !(open(&out) || matches!(&out, Err(e) if e.contains("ここでは使えません"))) {
         return out;

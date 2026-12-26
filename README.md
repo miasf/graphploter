@@ -1785,6 +1785,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $(-\infty, \infty)$ は両側を同じ速さで広げる（$\mathrm{PV}\int_{-\infty}^{\infty} x\,dx = 0$）
   - **決めていない文字の入った等式** $\int_0^\infty e^{-st}\cos t\,dt=\frac s{s^2+1}$: 片側が積分・級数・極限 1 つで、どの範囲で成り立つかを式で示せるときだけ
     「s > 0 のとき成り立つ（真）」と言う。違えば反例の値。分からなければ、スライダーを足す案内（`core/src/limits_state/row.rs` の `conditioned`）
+  - **複素数の値の極限と、値の無い点**: `\lim_{t\to\infty}(t+i)` は、実数の $+\infty$ でなく複素数の $\infty$（絶対値が限りなく大きくなる）と言う（`core/src/limits_state/complex_ends.rs`）。
+    $f(z)=\frac1z$ の `f(0)`・`f(\infty)` は「0 で割る」「∞ は数でない」と、$\widehat{\mathbb C}$ での値（$\infty$ と 0）を言う（`core/src/limits_state/undefined.rs`）
   - **値の状態**（文書 41 の CG3。`core/src/limits_state.rs`）: 積分・級数・極限の答えは、有限の値・$+\infty$・$-\infty$・振動・左右で違う・
     正の部分と負の部分が両方無限（$\infty - \infty$）・まだ決められない、を分けて言う。端ごとに、原始関数の極限と、中身を $\frac1x$・$\frac1{x\ln x}$ などと
     比べた極限を式で求めて決める（数値の積分が大きくなっただけでは $+\infty$ と言わない）。値のパネルが出ない行（区間の中の特異点・等式・不等式）にも出る
