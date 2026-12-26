@@ -7,7 +7,7 @@
 
   let { item, onView, field }: ViewPanelProps = $props()
 
-  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）', equiv: '可逆と同値な条件（表）' } as const
+  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）', equiv: '可逆と同値な条件（表）', spread: '広がりの向きから（1 行を 1 つの点と見る）' } as const
   const views = $derived(matrixViews(item))
   const show = $derived(String(item.view?.[MATRIX_VIEW] ?? ''))
   /** 入力側と出力側を描く図か */
@@ -41,7 +41,7 @@
     </select>
   </div>
 {/if}
-{#if views.length === 0 || (views[0] !== 'qr' && !isLinearSystem(item))}
+{#if views.length === 0 || (views[0] !== 'qr' && views[0] !== 'spread' && !isLinearSystem(item))}
   <div class="sliders">
     <span class="label">並べ方</span>
     <select value={side} disabled={!sides} aria-label="入力側と出力側の並べ方" onchange={(e) => setSide(e.currentTarget.value)}>

@@ -50,6 +50,7 @@ pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
 mod given;
+mod listed;
 pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
 pub(crate) mod parts;
@@ -659,6 +660,8 @@ impl Defs {
         // 引数の無い定義 `h = f + g`: 右辺が関数の名前を（呼び出さずに）使う行。h もほかの行から使えるので、増えなくなるまで繰り返す
         let mut values: Vec<(usize, String)> = Vec::new();
         let mut value_bodies: Vec<(String, Expr)> = Vec::new();
+        // 値が点の数列の行（右辺の形を決めるのに使う）
+        let terms = listed::terms(&lines, &names);
         for _ in 0..8 {
             let before = values.len();
             for (k, line) in lines.iter().enumerate() {
@@ -672,7 +675,9 @@ impl Defs {
                 }
                 let Expr::Var(name) = &chain.exprs[0] else { continue };
                 // u・v・w は、ベクトル u = (1, 2)・w = u + v の名前にだけできる
-                let vector = |e: &Expr| has_vector_or_matrix(e) || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && e.uses_var(n));
+                // 点の並びの項から作ったベクトル・行列 m = (1/n) Σ_j P_j・C = (1/n) Σ_j (P_j − m)(P_j − m)^T
+                let made = || listed::Shapes::new(&value_bodies, &terms, params).made(&chain.exprs[1]);
+                let vector = |e: &Expr| has_vector_or_matrix(e) || made() || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && e.uses_var(n));
                 if !(definable(name) || callable(name) && vector(&chain.exprs[1])) || params.contains_key(name) || names.contains(name) {
                     continue;
                 }
@@ -680,6 +685,7 @@ impl Defs {
                 if uses_function_value(&chain.exprs[1], &names)
                     || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
+                    || made()
                     || units::written(&chain.exprs[1], &|n| params.contains_key(n) || names.iter().any(|d| d == n) || lines.iter().any(|l| plain_head(l) == Some(n)))
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
@@ -2017,6 +2023,8 @@ fn has_vector_or_matrix(e: &Expr) -> bool {
         Expr::Op { op, .. } if op == "meet" => true,
         // 対角行列 `A = {diag}(1, −1)` は、中に行列の括弧が無くても行列
         Expr::Op { op, .. } if op == "diag" => true,
+        // 点の並びの共分散行列 `C = {cov}(P)`
+        Expr::Op { op, args } if matches!(op.as_str(), "cov" | "Cov") && args.len() == 1 => true,
         Expr::Call(_, args) | Expr::Op { args, .. } => args.iter().any(has_vector_or_matrix),
         _ => false,
     }

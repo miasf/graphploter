@@ -255,8 +255,13 @@ fn scalar(v: Val) -> Result<Expr, String> {
 // 共分散・相関
 // ---------------------------------------------------------------------------
 
-/// `@cov(X,Y)`: 共分散 $E[(X-E[X])(Y-E[Y])]$
+/// `@cov(X,Y)`: 共分散 $E[(X-E[X])(Y-E[Y])]$。`cov(P)`（P は点の並びか行列）は、共分散行列
 pub(crate) fn cov(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    if let [p] = args {
+        if !super::named_in(p) {
+            return crate::views::principal::cov(x, p);
+        }
+    }
     joint(x, args, Statistic::Cov)
 }
 
