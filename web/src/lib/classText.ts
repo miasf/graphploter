@@ -3,7 +3,7 @@
  * 計算エンジンは数だけ返す（MeshResult.class_info）。文は画面側で組み立てる（branchText.ts と同じ形）。
  *
  * 並び: [状態, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n, 区間の数 m, (下, 上) × m, 塗り分け]。
- * 状態 1 同値類・2 同値関係でない（説明に「類ではありません」）。点・区間は実数の台だけで、範囲（画面の横）の中のもの。
+ * 状態 1 同値類（証明できた）・2 同値関係でない（説明に「類ではありません」）・3 調べた範囲に反例は無いが証明できていない・4 調べ切れていない。点・区間は実数の台だけで、範囲（画面の横）の中のもの。
  * 塗り分け 0 できない・1 値（核の形 u(x) = u(y)）・2 周期（u(x) − u(y) ∈ ℤ）
  */
 import { branchNum } from './branchText.ts'
@@ -41,6 +41,13 @@ export function readClassInfo(r: ArrayLike<number> | undefined): ClassInfo | nul
   return { status: v[0], a, range, points, intervals, paint: p === 2 ? 2 : p === 1 ? 1 : 0 }
 }
 
+/** 同値類と言い切れないときに後ろへ付ける文 */
+function doubt(status: number): string {
+  if (status === 2) return '（同値関係でないので類ではありません）'
+  if (status === 3) return '（同値関係とは証明できていないので、類とは限りません）'
+  return status === 4 ? '（同値関係かを確かめ切れていないので、類とは限りません）' : ''
+}
+
 /** 点 a の書き方（平面は組） */
 function pointText(a: number[]): string {
   return a.length === 1 ? branchNum(a[0]) : `(${a.map((v) => branchNum(v)).join(', ')})`
@@ -48,7 +55,7 @@ function pointText(a: number[]): string {
 
 /**
  * 情報の行。実数の台: 「[0.3] = {…, −0.7, 0.3, 1.3, …}（画面の x の範囲 [−5, 5] の中に 10 個）」。点は a に近い順に 8 個まで選んで小さい順に並べ、
- * 選ばなかった点が左右にあれば「…」。区間は ∪ でつなぐ。同値関係でなければ後ろに「（類ではありません）」。平面の類は文を出さない（null）
+ * 選ばなかった点が左右にあれば「…」。区間は ∪ でつなぐ。同値関係でない・と言い切れないときは、後ろにそう書く（[`doubt`]）。平面の類は文を出さない（null）
  */
 export function classText(r: ArrayLike<number> | undefined): string | null {
   const c = readClassInfo(r)
@@ -69,10 +76,9 @@ export function classText(r: ArrayLike<number> | undefined): string | null {
     parts.push(`{${items.join(', ')}}`)
   }
   for (const [p, q] of c.intervals) parts.push(`[${branchNum(p, span)}, ${branchNum(q, span)}]`)
-  if (parts.length === 0) return `${head} は${where}に点がありません${c.status === 2 ? '（同値関係でないので類ではありません）' : ''}`
+  if (parts.length === 0) return `${head} は${where}に点がありません${doubt(c.status)}`
   const count = c.points.length > 0 && c.intervals.length === 0 ? `に ${c.points.length} 個` : ''
-  const not = c.status === 2 ? '（同値関係でないので類ではありません）' : ''
-  return `${head} = ${parts.join(' ∪ ')}（${where}${count}）${not}`
+  return `${head} = ${parts.join(' ∪ ')}（${where}${count}）${doubt(c.status)}`
 }
 
 /** ⚙「類ごとに塗る」の説明（塗り分けの種類ごと） */

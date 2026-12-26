@@ -603,17 +603,27 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
+    let apart = crate::many_definitions::separated(src, rows, params);
+    let src = apart.as_deref().unwrap_or(src);
+    let own = crate::own_letters::open(src, rows, params);
+    let src = own.as_ref().map_or(src, |o| o.src.as_str());
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);
     let out = install_opened(plain.as_deref().unwrap_or(src), rows, params)?;
     crate::declare::rewrite(src, &given, rows, params)?;
+    own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    crate::declare::joint::rewrite(rows, params)?;
     Ok(out)
 }
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
+    // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
+    let odes = crate::views::states::numbered::open(src, rows, params);
+    let src = odes.as_deref().unwrap_or(src);
     let sets = crate::numbered::open(src, rows, params);
     let src = sets.as_deref().unwrap_or(src);
     let turned = crate::basis::open(src, rows, params, false)?;

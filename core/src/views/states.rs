@@ -23,6 +23,9 @@ use crate::parser::{BinOp, Expr};
 use crate::scene::{Act, Action, Follow, Frames, InputPoint, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, Write, BREAK, P3};
 use crate::timing;
 
+/// 番号の付いた連立 $\dot x_i = x_{i+1} - x_{i-1}$（行はいくつに分けてもよい）
+pub(crate) mod numbered;
+
 /// ふだんの解き方の 1 歩の誤差の許し（絶対, 相対）。見張る量のずれが 10⁻⁸ より小さくなるように、今までの道（10⁻⁹, 10⁻⁶）より厳しくする
 const TOL: (f64, f64) = (1e-13, 1e-11);
 /// 確かめの計算の許し（ふだんの 1000 倍）。2 つの解が離れたら、その先は当てにならない
@@ -186,6 +189,9 @@ pub(super) fn coordinate_field(row: &Row) -> Option<Vec<String>> {
 /// 系の行を引き受けるか: 状態の文字が、ほかの行で「決めていない名前」にならないように名前を集める。
 /// 導関数の式 1 本だけの行（`f' = g`）は、関数の等式かもしれず、行だけでは決まらないので引き受けない（初めの条件があれば引き受ける）
 pub fn claim(line: &str, _: &Known) -> Option<Claim> {
+    if let Some(c) = numbered::claim(line) {
+        return Some(c);
+    }
     let shape = read(line)?;
     if !shape.odd.is_empty() || (shape.equations.len() == 1 && shape.conditions.is_empty()) {
         return None;
@@ -579,12 +585,22 @@ struct Run {
     /// 終わりまで行けなかった（発散・値なし）
     stopped: bool,
     done: bool,
+    pace: Pace,
+}
+
+/// 続けて進める歩数と、歩の間の埋め方
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Pace {
+    /// この歩数の間は、時間を見ない
+    chunk: usize,
+    /// ふだんの解き方の 1 歩を、いつも 4 つに分ける（密な出力は 4 次の多項式なので、5 点からそのまま元に戻せる。[`Path::dense`]）
+    even: bool,
 }
 
 impl Run {
-    fn new(method: Method, h: f64, start: f64, end: f64, y: &[f64]) -> Run {
+    fn new(method: Method, h: f64, start: f64, end: f64, y: &[f64], pace: Pace) -> Run {
         let ys = y.iter().map(|v| vec![*v]).collect();
-        Run { method, h: h * (end - start).signum(), start, end, k: 0, ts: vec![start], ys, t: start, y: y.to_vec(), stopped: false, done: start == end }
+        Run { method, h: h * (end - start).signum(), start, end, k: 0, ts: vec![start], ys, t: start, y: y.to_vec(), stopped: false, done: start == end, pace }
     }
 
     fn push(&mut self, t: f64, y: &[f64]) -> Result<(), String> {
@@ -600,7 +616,7 @@ impl Run {
     }
 
     /// 終わりか、時間が来るまで進める
-    fn advance(&mut self, f: &mut dyn FnMut(f64, &[f64], &mut [f64]), order: &[usize], job: &timing::Job) -> Result<(), String> {
+    fn advance(&mut self, f: &mut dyn FnMut(f64, &[f64], &mut [f64]), order: &[Vec<usize>], job: &timing::Job) -> Result<(), String> {
         while !self.done {
             match self.method {
                 Method::Auto(tol) => self.auto(f, tol)?,
@@ -631,7 +647,9 @@ impl Run {
                     big = big.max((a - b).abs() / size);
                 }
             }
-            let m = if self.ts.len() < PLENTY { ((50.0 * big).ceil() as usize).clamp(1, 16) } else { 1 };
+            let m = if self.pace.even {
+                4
+            } else if self.ts.len() < PLENTY { ((50.0 * big).ceil() as usize).clamp(1, 16) } else { 1 };
             for j in 1..m {
                 let q = j as f64 / m as f64;
                 s.at(q, &mut at);
@@ -641,7 +659,7 @@ impl Run {
             self.t = s.t1;
             self.y.copy_from_slice(s.y1);
             steps += 1;
-            steps < CHUNK && failed.is_none()
+            steps < self.pace.chunk && failed.is_none()
         });
         if let Some(m) = failed {
             return Err(m);
@@ -649,19 +667,19 @@ impl Run {
         self.k += steps;
         let far = self.y.iter().any(|v| v.abs() > 1e150);
         let there = (self.end - self.t) * (self.end - self.start).signum() <= 0.0;
-        self.stopped = !there && (far || steps < CHUNK);
+        self.stopped = !there && (far || steps < self.pace.chunk);
         self.done = there || self.stopped;
         Ok(())
     }
 
-    /// 決まった刻みで進める（`order` は半陰的オイラーの、成分を進める順）
-    fn fixed(&mut self, f: &mut dyn FnMut(f64, &[f64], &mut [f64]), order: &[usize]) -> Result<(), String> {
+    /// 決まった刻みで進める（`order` は半陰的オイラーの、成分を進める順。同じ組の成分はまとめて進める）
+    fn fixed(&mut self, f: &mut dyn FnMut(f64, &[f64], &mut [f64]), order: &[Vec<usize>]) -> Result<(), String> {
         let n = self.y.len();
         let h = self.h;
         let total = ((self.end - self.start) / h * (1.0 + 1e-12) + 1e-9).floor() as usize;
         let stride = total.div_ceil(PLENTY).max(1);
         let (mut a, mut b, mut c, mut d, mut y) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
-        for _ in 0..CHUNK {
+        for _ in 0..self.pace.chunk {
             if self.k >= total {
                 self.done = true;
                 return Ok(());
@@ -670,16 +688,16 @@ impl Run {
             match self.method {
                 Method::Symplectic => {
                     y.copy_from_slice(&self.y);
-                    for &i in order {
+                    for group in order {
                         f(t, &y, &mut a);
-                        y[i] += h * a[i];
+                        group.iter().for_each(|&i| y[i] += h * a[i]);
                     }
                 }
                 Method::Leapfrog => {
                     y.copy_from_slice(&self.y);
-                    for (&i, t) in order.iter().map(|i| (i, t)).chain(order.iter().rev().map(|i| (i, t + h))) {
+                    for (group, t) in order.iter().map(|i| (i, t)).chain(order.iter().rev().map(|i| (i, t + h))) {
                         f(t, &y, &mut a);
-                        y[i] += h / 2.0 * a[i];
+                        group.iter().for_each(|&i| y[i] += h / 2.0 * a[i]);
                     }
                 }
                 Method::Midpoint => {
@@ -812,6 +830,7 @@ fn sweep(rhs: &[Expr]) -> (Vec<usize>, bool) {
 }
 
 /// 解 1 本（時刻の小さい順。過去へ解いた分と未来へ解いた分をつないだもの）
+#[derive(Clone)]
 struct Path {
     method: Method,
     ts: Vec<f64>,
@@ -839,6 +858,25 @@ impl Path {
         out
     }
 
+    /// 時刻 t での成分 `c` の値を、1 歩の 5 点を通る 4 次の多項式で（[`Pace::even`] で解いた、ふだんの解き方だけ。外は `NaN`）
+    fn dense(&self, c: usize, t: f64) -> f64 {
+        let (n, ys) = (self.ts.len(), &self.ys[c]);
+        if n == 0 || !(t >= self.ts[0] && t <= self.ts[n - 1]) {
+            return f64::NAN;
+        }
+        let k = self.ts.partition_point(|s| *s < t);
+        if self.ts[k] == t {
+            return ys[k];
+        }
+        // 歩の境目は、初めの点から 4 つおき（過去の側も）
+        let o = self.origin;
+        let from = if k > o { o + (k - 1 - o) / 4 * 4 } else { o - (o - k).div_ceil(4).max(1) * 4 };
+        let (ts, ys) = (&self.ts[from..=from + 4], &ys[from..=from + 4]);
+        let q = (t - ts[0]) / (ts[4] - ts[0]) * 4.0;
+        // 等間隔の 5 点のラグランジュの補間
+        (0..5usize).map(|j| ys[j] * (0..5usize).filter(|i| *i != j).map(|i| (q - i as f64) / (j as f64 - i as f64)).product::<f64>()).sum()
+    }
+
     /// 時刻 t での値（点の間は直線。外は `None`）
     fn at(&self, vs: &[f64], t: f64) -> Option<f64> {
         let k = self.ts.partition_point(|s| *s < t);
@@ -855,19 +893,19 @@ impl Path {
 
 /// 解く頼み
 struct Task<'a> {
-    rhs: &'a [Program],
-    order: &'a [usize],
+    order: &'a [Vec<usize>],
     inits: &'a [Vec<f64>],
     t0: f64,
     range: (f64, f64),
     methods: &'a [Method],
     h: f64,
+    pace: Pace,
 }
 
-/// 全部の解き方・初めの値で解く（前の頼みの続きがあれば、そこから）。答えは、解き方の順・初めの値の順
-fn solve(task: &Task, key: &str) -> Result<Vec<Path>, String> {
+/// 右辺 `f` を、全部の解き方・初めの値で解く（前の頼みの続きがあれば、そこから）。答えは、解き方の順・初めの値の順
+fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), task: &Task, key: &str) -> Result<Vec<Path>, String> {
     let fresh = || -> Vec<Run> {
-        let each = |m: Method, y: &Vec<f64>| [task.range.0, task.range.1].map(|end| Run::new(m, task.h, task.t0, end, y));
+        let each = |m: Method, y: &Vec<f64>| [task.range.0, task.range.1].map(|end| Run::new(m, task.h, task.t0, end, y, task.pace));
         task.methods.iter().flat_map(|m| task.inits.iter().flat_map(move |y| each(*m, y))).collect()
     };
     let runs: Rc<Vec<Run>> = match timing::resume::<Rc<Vec<Run>>>(key) {
@@ -875,9 +913,8 @@ fn solve(task: &Task, key: &str) -> Result<Vec<Path>, String> {
         timing::Resumed::Continue(r) => {
             let mut runs = r.map_or_else(fresh, |r| Rc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
             let job = timing::job();
-            let mut f = crate::ode_rhs(task.rhs);
             for r in runs.iter_mut().filter(|r| !r.done) {
-                r.advance(&mut f, task.order, &job)?;
+                r.advance(f, task.order, &job)?;
                 if job.out_of_time() {
                     break;
                 }
@@ -901,6 +938,10 @@ fn solve(task: &Task, key: &str) -> Result<Vec<Path>, String> {
 
 /// 系の行を解いて描く
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    let numbered = numbered::row(row)?;
+    if !matches!(numbered, Shaped::No) {
+        return Ok(numbered);
+    }
     let Some(shape) = read(row.source) else { return Ok(Shaped::No) };
     let names: Vec<&str> = shape.equations.iter().map(|e| e.name.as_str()).collect();
     if names.iter().all(|n| is_coord(n, row.space.dims)) {
@@ -1014,16 +1055,17 @@ fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
     }
     let methods: Vec<Method> = [Method::Auto(TOL)].into_iter().chain(rivals.iter().copied()).collect();
     let (order, split) = sweep(&rhs);
-    let task = Task { rhs: &programs, order: &order, inits: &start.values, t0: start.t0, range, methods: &methods, h };
+    let groups: Vec<Vec<usize>> = order.iter().map(|k| vec![*k]).collect();
+    let task = Task { order: &groups, inits: &start.values, t0: start.t0, range, methods: &methods, h, pace: Pace { chunk: CHUNK, even: false } };
     // 鍵: 定義を展開した式・スライダーの値・数の全部（`Row::key` には定義の中身が入らない）
     let key = |what: &str, methods: &[Method]| timing::digest(&[&"states", &what, &rhs, &row.params, &start.values, &start.t0, &range, &methods, &h]);
-    let paths = solve(&task, &key("解", &methods))?;
+    let paths = solve(&mut crate::ode_rhs(&programs), &task, &key("解", &methods))?;
     // 確かめの計算（許しを 1000 倍にしたもの）
     let check = if row.coarse {
         None
     } else {
         let task = Task { inits: &start.values[..1], methods: &[Method::Auto(LOOSE)], ..task };
-        Some(solve(&task, &key("確かめ", task.methods))?.remove(0))
+        Some(solve(&mut crate::ode_rhs(&programs), &task, &key("確かめ", task.methods))?.remove(0))
     };
 
     let mut s = Scene::new(format!("{kind}（{} ≤ t ≤ {}）", num(range.0), num(range.1)));

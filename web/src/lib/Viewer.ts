@@ -31,8 +31,8 @@ import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
 import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type SliceVolumeData } from './sliceVolume'
-import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
-import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
+import { decideAuto, deviceAuto, EMPTY_MESH_LIMIT_MS, FRAME_BUDGET_MS, MOVING_LIMIT_MS, nextSize, perPixelCost, slowReason, STILL_LIMIT_MS, wantGpu, type AutoChoice } from './renderMode'
+import { PROBE_LARGE_W, probeLayer, type ProbeResult, type ProbeTarget, type ProbeView } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
@@ -365,11 +365,12 @@ function readGpuInfo(gl: WebGLRenderingContext | WebGL2RenderingContext): { webg
 const RAY_HEAVY_LINES = 300
 
 /**
- * 自動の判定で「遅い」と出たときに測り直す回数と、間（ms）。測る描画で GPU の時計が上がるので、間は短くする
+ * 自動の判定で、実際の大きさで続けて測るときの間（ms）。測る描画で GPU の時計が上がるので、間は短くする
  * （RTX 2060 で 300 ms 空けると、時計が下がって 1 回目と同じくらい遅いことがあった）。1 回ずつ別のタスクにして、長く止めない
  */
-const PROBE_RETRIES = 3
 const PROBE_RETRY_MS = 50
+/** メッシュに決まった式を測り直すまでの間（ms）。この回数だけ測り直す */
+const GPU_RECHECK_MS = [4000, 20000, 90000]
 
 /**
  * 見た目の切り替えで要る新しいシェーダーを裏で組み立てている間、前のコマの絵を残して待つ長さの上限（ms）。
@@ -6082,7 +6083,7 @@ export class Viewer {
   private syncGpu2d(id: number, mesh: MeshData, want: boolean, forced: boolean) {
     let info = this.flat && want ? mesh.gpu2d : undefined
     // 自動のときに、メッシュに決まった式（端末で決まった・前に測った同じ GLSL）
-    if (info && !forced && this.autoRejected(id, info.glsl, '2d')) info = undefined
+    if (info && !forced && this.autoRejected(id, info.glsl, '2d', this.againWith(id, { gpu2d: info }))) info = undefined
     const old = this.gpu2d.get(id)
     // 四角形は表示範囲（2D で画面に合わせるときは計算する範囲。VW2）
     const d = this.planeRect()
@@ -6680,7 +6681,7 @@ export class Viewer {
   private syncGpu3d(id: number, mesh: MeshData, want: boolean, forced: boolean) {
     let info = !this.flat && want ? mesh.gpu3d : undefined
     // 自動のときに、メッシュに決まった式（端末で決まった・前に測った同じ GLSL。画素ごとを選んでいれば、そのまま光線で描く）
-    if (info && !forced && this.autoRejected(id, info.glsl, '3d')) info = undefined
+    if (info && !forced && this.autoRejected(id, info.glsl, '3d', this.againWith(id, { gpu3d: info }))) info = undefined
     const glsl = info?.glsl
     const old = this.gpu3d.get(id)
     const d = this.domain
@@ -6875,6 +6876,8 @@ export class Viewer {
 
   private showGpu3d(id: number, layer: Gpu3dLayer, probed: boolean) {
     layer.deciding = false
+    // 大きな式でも、測った 1 コマが軽ければ、動かしている間も粗いメッシュに替えない
+    if ((this.gpuFrameMs.get(layer.glsl) ?? Infinity) <= FRAME_BUDGET_MS) layer.heavy = false
     layer.ready = true
     this.root.add(layer.mesh)
     this.quality.forget()
@@ -6925,79 +6928,169 @@ export class Viewer {
 
   /**
    * 自動のとき、測る前にメッシュに決まるか（WebGL2 が無い・ソフトウェアの描画なら、シェーダーを組み立てずにメッシュ。
-   * 前に測ってメッシュに決まった同じ GLSL も、測り直さない）。決まったら gpuRejected に入れて ⚙ に理由を出す
+   * 前に測ってメッシュに決まった同じ GLSL も、間を置くまでは測り直さない）。決まったら gpuRejected に入れて ⚙ に理由を出す。
+   * again は、間を置いてから測り直すときにすること（端末で決まったときは測り直さない）
    */
-  private autoRejected(id: number, glsl: string, kind: '2d' | '3d'): boolean {
+  private autoRejected(id: number, glsl: string, kind: '2d' | '3d', again: () => void): boolean {
     const dev = deviceAuto(this.gpuInfo.webgl2, this.gpuInfo.renderer, kind)
+    this.gpuAgain.delete(id)
+    if (!dev) this.gpuAgain.set(id, { glsl, run: again })
     const reason = dev ? dev.reason : this.gpuAccepted.get(glsl)
     if (!reason) return false
     this.rejectGpu(id, glsl, reason)
+    if (!dev) this.planRecheck(glsl)
     return true
+  }
+
+  /** 画素ごとの層だけを作り直す仕事（届いた結果の点の配列は持たない） */
+  private againWith(id: number, m: Pick<MeshData, 'gpu2d' | 'gpu3d'>): () => void {
+    return () => (m.gpu3d ? this.syncGpu3d(id, m as MeshData, true, false) : this.syncGpu2d(id, m as MeshData, true, false))
+  }
+
+  /** 式の番号 → 今の GLSL と、画素ごとの層を作り直す仕事（メッシュに決まった式を測り直すとき） */
+  private gpuAgain = new Map<number, { glsl: string; run: () => void }>()
+  /** GLSL → 測り直した回数と、次に測り直すまでのタイマー */
+  private gpuRecheck = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> | null }>()
+  /** GLSL → 実際に近い 1 コマの時間（ms）。大きな式を、動かしている間メッシュに替えるかに使う */
+  private gpuFrameMs = new Map<string, number>()
+
+  /**
+   * メッシュに決まった式を、間を置いて測り直す（GPU_RECHECK_MS の回数まで）。開いた直後はほかの式の計算・シェーダーの組み立てと重なるので、
+   * そのときの 1 回の測りで、読み直すまでメッシュのままにしない。視点・スライダーを動かしている間は待つ
+   */
+  private planRecheck(glsl: string) {
+    const r = this.gpuRecheck.get(glsl) ?? { count: 0, timer: null }
+    this.gpuRecheck.set(glsl, r)
+    if (r.timer !== null || r.count >= GPU_RECHECK_MS.length) return
+    const wait = (ms: number) => {
+      r.timer = setTimeout(() => {
+        r.timer = null
+        if (this.stopped || typeof this.gpuAccepted.get(glsl) !== 'string') return
+        if (this.busy || this.camMoving || document.visibilityState !== 'visible') return wait(1000)
+        const rows = [...this.gpuAgain].filter(([id, a]) => a.glsl === glsl && this.gpuRejected.get(id)?.glsl === glsl && (this.styles.get(id)?.render ?? 'auto') === 'auto')
+        if (rows.length === 0) return
+        r.count++
+        this.gpuAccepted.delete(glsl)
+        for (const [, a] of rows) a.run()
+      }, ms)
+    }
+    wait(GPU_RECHECK_MS[r.count])
+  }
+
+  /** 3D の式のメッシュに面が 1 つも無いか */
+  private meshEmpty(id: number): boolean {
+    const p = this.plots.get(id)
+    const g = p?.kind === 'surface' ? (p.group.children[0] as THREE.Mesh | undefined)?.geometry : undefined
+    return !!g && (g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0)) === 0
   }
 
   /**
    * 自動のとき、組み立て終えた層を画面に出す前に測って決める（O2）。決まったら done(画素ごとか, 今測ったか)。
-   * メッシュなら gpuRejected に理由を入れて ⚙ に出す（層を捨てるのは done）。同じ GLSL は測り直さない。
-   * 遅いと出たときは、すぐには決めず、少し間を置いて測り直す（PROBE_RETRIES 回まで。時間は全部の回の最小）。しばらく描いていなかった後は
-   * GPU の時計が下がっていて、RTX 2060 のジャイロイドで 1 回目は温まった後の 6 倍遅かった（測る描画そのもので時計が上がる）。
+   * メッシュなら gpuRejected に理由を入れて ⚙ に出す（層を捨てるのは done）。
+   * 小さな絵からの見積もりが目安に収まれば、そのまま画素ごと。超えたときは見積もりでは決めず、confirmSpeed で実際の大きさまで描いて確かめる。
    * alive() が偽になったら（次の結果が来た・式が消えた・画素ごとを選んだ）やめる
    */
-  private autoDecide(
-    id: number,
-    glsl: string,
-    t: ProbeTarget,
-    kind: '2d' | '3d',
-    alive: () => boolean,
-    done: (gpu: boolean, probed: boolean) => void,
-    tries = 0,
-    acc: ProbeResult | null = null,
-  ) {
+  private autoDecide(id: number, glsl: string, t: ProbeTarget, kind: '2d' | '3d', alive: () => boolean, done: (gpu: boolean, probed: boolean) => void) {
     const known = this.gpuAccepted.get(glsl)
     if (known === null) return done(true, false)
     if (known !== undefined) {
       this.rejectGpu(id, glsl, known)
       return done(false, false)
     }
-    const still = this.basePixelRatio
-    const once = probeLayer(
-      this.renderer,
-      this.scene,
-      this.camera,
-      t,
-      { cssW: this.viewW || 1, cssH: this.viewH || 1, ratio: this.renderer.getPixelRatio(), pixelH: Math.max(1, Math.round((this.viewH || 1) * still)) },
-      acc === null,
-    )
-    const m = mergeProbe(acc, once)
+    const m = probeLayer(this.renderer, this.scene, this.camera, t, this.probeView())
     // 画面の画素数は、止まっているときの画素密度のもの（動かしている間に下げた画素密度ではない）
+    const still = this.basePixelRatio
     const pixels = Math.round((this.viewW || 1) * still) * Math.round((this.viewH || 1) * still)
     const choice: AutoChoice = decideAuto(
       { webgl2: this.gpuInfo.webgl2, renderer: this.gpuInfo.renderer, perPixelMs: perPixelCost(m.small, m.large), pixels, abortRatio: m.abortRatio },
       kind,
     )
     const slow = !choice.gpu && choice.frameMs !== null && choice.frameMs > FRAME_BUDGET_MS
-    const retry = slow && tries < PROBE_RETRIES
-    if (this.probeLog) {
-      this.probeLog.push({ kind, lines: glsl.split('\n').length, ms: once.totalMs, frameMs: choice.frameMs, abortRatio: m.abortRatio, gpu: choice.gpu, reason: retry ? '（測り直す）' : choice.reason })
-      console.info(
-        `[O2] ${kind} 測った ${once.totalMs.toFixed(1)} ms・見積もり 1 コマ ${choice.frameMs?.toFixed(1)} ms・打ち切り ${m.abortRatio === null ? '-' : Math.round(m.abortRatio * 100) + ' %'} → ${choice.gpu ? '画素ごと' : retry ? '測り直す' : 'メッシュ'}`,
-        once.small.ms.map((x) => +x.toFixed(1)),
-        once.large.ms.map((x) => +x.toFixed(1)),
-      )
-    }
+    this.logProbe(kind, glsl, m, choice.frameMs, m.abortRatio, choice.gpu, slow ? '（実際の大きさで確かめる）' : choice.reason)
     this.dirty = true
-    if (retry) {
-      // 左下を塗ったので、ふつうの絵で描き直してから待つ（待つ間はメッシュのまま）
+    if (!slow) return this.settleAuto(id, glsl, choice.gpu, choice.reason, choice.frameMs, done)
+    // 時間のほかの理由（打ち切り）でもメッシュになるなら、時間を確かめるまでもない
+    const other = decideAuto({ webgl2: this.gpuInfo.webgl2, renderer: this.gpuInfo.renderer, perPixelMs: null, pixels, abortRatio: m.abortRatio }, kind)
+    if (!other.gpu) return this.settleAuto(id, glsl, false, other.reason, choice.frameMs, done)
+    this.confirmSpeed(id, glsl, t, kind, alive, done)
+  }
+
+  /** 測るときの画面の大きさ */
+  private probeView(): ProbeView {
+    const h = this.viewH || 1
+    return { cssW: this.viewW || 1, cssH: h, ratio: this.renderer.getPixelRatio(), pixelH: Math.max(1, Math.round(h * this.basePixelRatio)) }
+  }
+
+  /**
+   * 遅いと見積もった式を、画面の大きさまで 2 倍ずつ大きく描いて、1 コマの時間を実際に測る（nextSize）。1 回ずつ別のタスクにし、待つ間はメッシュのまま。
+   * 3D は、止まっているときの 1 コマが目安を超えたら、動かしている間の描き方（光線の回数を減らしたもの）も同じ大きさで測る
+   */
+  private confirmSpeed(id: number, glsl: string, t: ProbeTarget, kind: '2d' | '3d', alive: () => boolean, done: (gpu: boolean, probed: boolean) => void) {
+    const empty = kind === '3d' && this.meshEmpty(id)
+    const limit = empty ? EMPTY_MESH_LIMIT_MS : STILL_LIMIT_MS[kind]
+    let width = 2 * PROBE_LARGE_W
+    let ms: number[] = []
+    let moving = false
+    let stillMs = 0
+    const step = () => {
+      if (this.stopped || !alive()) return
+      const view = this.probeView()
+      const full = Math.floor(view.cssW * view.ratio)
+      width = Math.min(width, full)
+      const m = probeLayer(this.renderer, this.scene, this.camera, t, view, false, { width, budget: moving ? RAY_MOVING : undefined })
+      ms.push(m.large.ms[0])
+      const best = Math.min(...ms)
+      const next = nextSize(width, full, ms, moving ? MOVING_LIMIT_MS : limit)
+      this.dirty = true
+      const end = (gpu: boolean) => {
+        const reason = gpu ? '' : slowReason(best, moving)
+        this.logProbe(kind, glsl, m, best, null, gpu, reason)
+        this.settleAuto(id, glsl, gpu, reason, moving ? best : Math.max(stillMs, best), done)
+      }
+      if (next === 'slow') return end(false)
+      if (next === 'fits') {
+        if (moving || kind === '2d' || empty || best <= FRAME_BUDGET_MS) return end(true)
+        moving = true
+        stillMs = best
+        ms = []
+      } else if (next === 'up') {
+        width *= 2
+        ms = []
+      }
+      // 測りで塗ったので、ふつうの絵で描き直してから待つ
       this.renderScene(true)
-      setTimeout(() => {
-        if (!this.stopped && alive()) this.autoDecide(id, glsl, t, kind, alive, done, tries + 1, m)
-      }, PROBE_RETRY_MS)
-      return
+      setTimeout(step, PROBE_RETRY_MS)
     }
-    if (this.gpuAccepted.size >= 256) this.gpuAccepted.clear()
-    this.gpuAccepted.set(glsl, choice.gpu ? null : choice.reason)
-    if (choice.gpu) this.gpuRejected.delete(id)
-    else this.rejectGpu(id, glsl, choice.reason)
-    done(choice.gpu, true)
+    this.renderScene(true)
+    setTimeout(step, PROBE_RETRY_MS)
+  }
+
+  /** 自動の判定の結果を覚えて、終わりを知らせる。メッシュなら ⚙ に理由を出し、間を置いて測り直す */
+  private settleAuto(id: number, glsl: string, gpu: boolean, reason: string, frameMs: number | null, done: (gpu: boolean, probed: boolean) => void) {
+    if (this.gpuAccepted.size >= 256) {
+      this.gpuAccepted.clear()
+      this.gpuFrameMs.clear()
+    }
+    this.gpuAccepted.set(glsl, gpu ? null : reason)
+    if (frameMs !== null) this.gpuFrameMs.set(glsl, frameMs)
+    if (gpu) {
+      // 前にメッシュと決めて ⚙ に出した理由を消す
+      if (this.gpuRejected.delete(id)) this.onGpuFallback?.(id, '')
+    } else {
+      this.rejectGpu(id, glsl, reason)
+      this.planRecheck(glsl)
+    }
+    done(gpu, true)
+  }
+
+  private logProbe(kind: '2d' | '3d', glsl: string, m: ProbeResult, frameMs: number | null, abortRatio: number | null, gpu: boolean, reason: string) {
+    if (!this.probeLog) return
+    this.probeLog.push({ kind, lines: glsl.split('\n').length, ms: m.totalMs, frameMs, abortRatio, gpu, reason })
+    console.info(
+      `[O2] ${kind} 測った ${m.totalMs.toFixed(1)} ms・1 コマ ${frameMs?.toFixed(1)} ms・打ち切り ${abortRatio === null ? '-' : Math.round(abortRatio * 100) + ' %'} → ${gpu ? '画素ごと' : reason}`,
+      m.small.ms.map((x) => +x.toFixed(1)),
+      m.large.ms.map((x) => +x.toFixed(1)),
+    )
   }
 
   private removeGpu3d(id: number) {
@@ -9202,6 +9295,7 @@ export class Viewer {
     this.removeRaster(id)
     this.removeFlowStack(id)
     this.gpuRejected.delete(id)
+    this.gpuAgain.delete(id)
     const p = this.plots.get(id)
     if (!p) return
     this.dirty = true

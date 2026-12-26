@@ -72,7 +72,7 @@ check('平面の道の行', [hasFeature(row(raw`(X_t,Y_t)`, 'sde'), 'sde'), hasF
 
 // キー: 足した書き方が、長押しのどれかから入る。押して入る式は、どれも読める
 const inserts = VIEW_KEYS.filter((k) => k.group === '乱数').flatMap((k) => [k.insert, ...(k.variants ?? []).map((v) => v.insert)])
-for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t', 'dB_t', 'PP']) {
+for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t', 'dB_t', 'PP', 'mathrm{iid}', 'max_{1', 'perp']) {
   check(`${part} のキー`, inserts.some((i) => i.includes(part)), true)
 }
 for (const insert of inserts) {

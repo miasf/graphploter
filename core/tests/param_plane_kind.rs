@@ -60,7 +60,7 @@ fn star_node_and_zero_matrix() {
 /// 1 次式でない系・時間を使う系・原点で 0 でない系・1 本の形・3D の場・3 状態は、種類を出さない
 #[test]
 fn no_kind_when_not_linear() {
-    for src in ["x'=y, y'=-sin(x)", "x'=y, y'=-x+cos(t)", "x'=y+1, y'=-x", "x'=y, y'=-x+x^3", "x'=y, y'=-abs(x)", "x'=y, y'=-sin(pi x)/pi"] {
+    for src in ["x'=y, y'=-sin(x)", "x'=y, y'=-x+cos(t)", "x'=y+1, y'=-x", "x'=y, y'=-x+x^3", "x'=y, y'=-abs(x)", "x'=y, y'=-sin(pi x)/pi", "x'=y+1-cos(16pi x), y'=-x", "x'=y+sin(1024pi x), y'=-x-y"] {
         let k = kind_of(src, INIT, &[], true);
         assert!(k.starts_with("常微分方程式") && !k.contains("原点") && !k.contains("平衡点"), "{src}: {k}");
     }

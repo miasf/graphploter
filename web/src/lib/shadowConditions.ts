@@ -4,8 +4,8 @@
 import type { Fiber, FiberEnd, FiberPoint, Op } from './fiber.ts'
 import { exactName } from './shadowWalk.ts'
 
-/** 条件 1 つ: 左辺と右辺の差と、0 との関係 */
-export interface Condition { left: string; right: string; op: Op }
+/** 条件 1 つ: 左辺と右辺の差と、0 との関係。ℤ は「左の式が整数」（右は空） */
+export interface Condition { left: string; right: string; op: Op | 'ℤ' }
 
 /** 行を「かつ」でつないだ条件に分ける。a < b < c は 2 つ。「または」・否定・所属などがあれば null */
 export function conditionsOf(source: string): Condition[] | null {
@@ -17,7 +17,7 @@ export function conditionsOf(source: string): Condition[] | null {
     if ('([{⦃⟦'.includes(c)) depth++
     else if (')]}⦄⟧'.includes(c)) depth--
     else if (depth === 0) {
-      if (';∨¬⇒⇐⇔⊕⊼⊽∣≠∈∉≈≒:'.includes(c)) return null
+      if (';∨¬⇒⇐⇔⊕⊼⊽∣≠∉≈≒:'.includes(c)) return null
       if (c === ',' || c === '∧') {
         parts.push('')
         continue
@@ -37,6 +37,13 @@ export function conditionsOf(source: string): Condition[] | null {
   const out: Condition[] = []
   for (let k = 0; k < parts.length; k++) {
     const own = signs.filter((s) => s.part === k)
+    // 整数の条件 w ∈ ℤ。ほかの所属は読まない
+    const [value, set, ...more] = parts[k].split('∈')
+    if (set !== undefined) {
+      if (more.length > 0 || own.length > 0 || set.trim() !== 'ℤ' || value.trim() === '') return null
+      out.push({ left: value.trim(), right: '', op: 'ℤ' })
+      continue
+    }
     if (own.length === 0) return null
     const sides = [...own, null].map((s, j) => parts[k].slice(j === 0 ? 0 : own[j - 1].at + own[j - 1].size, s?.at).trim())
     if (sides.some((s) => s === '')) return null

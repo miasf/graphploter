@@ -6,6 +6,7 @@
 //! | `V[X]`・`V(X)`・`{Var} (X)`・`{Var} X` | `@var(X)` |
 //! | ` sigma (X)`・` sigma ^(2)(X)` | `sqrt(@var(X))`・`@var(X)` |
 //! | `{Cov} (X,Y)`・` rho (X,Y)`・`{Corr} (X,Y)` | `@cov(X,Y)`・`@corr(X,Y)` |
+//! | `{Cov} (P)`（P は点の並び） | `@cov(P)` |
 //! | `E[X∣X>0,Y<1]`（条件は、ほかの平均・分散・標準偏差にも） | `@mean(X,@cases(1,(X>0)∧(Y<1);0))` |
 //! | `E[X∣Y]`（関係の無い `∣` の右） | `@meangiven(X,Y)`（分散は `@vargiven`） |
 //!
@@ -189,7 +190,9 @@ fn at(chars: &[char], k: usize, claims: &Claims, taken: &dyn Fn(&str) -> bool) -
     let count = split_outside(&body, ',').map_or(0, |v| v.len());
     let body = own(&body);
     if matches!(what, What::Cov | What::Corr) {
-        return (count == 2 && cond.is_none()).then(|| (format!(" @{}({body})", if what == What::Cov { "cov" } else { "corr" }), next));
+        // 点の並びの共分散行列 Cov(P)
+        let points = count == 1 && what == What::Cov && clear;
+        return ((count == 2 || points) && cond.is_none()).then(|| (format!(" @{}({body})", if what == What::Cov { "cov" } else { "corr" }), next));
     }
     // 掛け算の V(a, b)・σ(…) などは、ほかの意味
     if count != 1 {

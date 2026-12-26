@@ -21,7 +21,7 @@ export function staleError(error: string, asked: { params: object; definitions: 
  */
 export function writesName(latex: string, name: string): boolean {
   const m = /^([A-Za-z])(\d*)$/.exec(name)
-  if (!m) return latex.includes(name.replace(/^(?:hat|vec|bar|tilde)_/, ''))
+  if (!m) return latex.includes(name.replace(/^(?:hat|vec|bar|tilde)_/, '').replace(/^(\w{2,}?)\d+$/, '$1'))
   const letters = latex.replace(/\\[A-Za-z]+/g, ' ')
   return m[2] === '' ? letters.includes(m[1]) : new RegExp(`${m[1]}_(?:\\{\\s*)?${m[2]}`).test(letters)
 }

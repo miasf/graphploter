@@ -1720,7 +1720,7 @@ pub fn iterate_positions(map: &IterMap, xs: &[f64], ys: &[f64], steps: u32) -> R
     let room = total.map(|t| out.try_reserve_exact(t).is_ok()).unwrap_or(false);
     if !room {
         let mb = (n as f64) * (f64::from(steps) + 1.0) * 8.0 / 1e6;
-        return Err(format!("点の軌道を入れる場所が取れません（{n} 点 × {} 回 = {mb:.0} MB）。点の数を減らしてください", steps + 1));
+        return Err(format!("点の軌道を入れる場所が取れません（{n} 点 × {} 回 = {mb:.0} MB）。点の数を減らしてください", u64::from(steps) + 1));
     }
     iterate_states(map, xs, ys, steps, |_, cols| {
         for i in 0..n {

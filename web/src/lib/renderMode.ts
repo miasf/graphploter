@@ -19,6 +19,14 @@ const urlOff = (() => {
 
 /** 止まっているときの 1 コマの目安（D2） */
 export const FRAME_BUDGET_MS = 50
+/** 見積もりが目安を超えたとき、実際の大きさで描いた 1 コマがこれ以下なら画素ごと（止まっている絵は、変わったときに 1 回描くだけ） */
+export const STILL_LIMIT_MS = { '2d': 100, '3d': 250 } as const
+/** メッシュに面が 1 つも無い式（接するだけの面・格子より細い形）の上限。メッシュに落とすと、何も見えなくなる */
+export const EMPTY_MESH_LIMIT_MS = 400
+/** 3D で視点を動かしている間の描き方（光線の回数を減らしたもの）の 1 コマの上限 */
+export const MOVING_LIMIT_MS = 100
+/** 同じ大きさで測る回数の上限（時間は最小を使う。ほかの仕事と重なった回・GPU の時計が下がっている回を除く） */
+export const TRIES_AT_SIZE = 3
 /** 3D の打ち切りの割合の上限 */
 export const ABORT_LIMIT = 0.15
 
@@ -75,6 +83,21 @@ export function decideAuto(p: GpuProbe, kind: '2d' | '3d'): AutoChoice {
     return mesh(`値の飛ぶ所などが細かすぎて、画素ごとの描き方では詰めきれません（打ち切り ${Math.round(p.abortRatio * 100)} %）`, frameMs)
   }
   return { gpu: true, reason: '', frameMs }
+}
+
+/**
+ * 見積もりが遅いと出た式を、実際に大きく描いて確かめるときの次の一手。大きさを 2 倍ずつ上げ、画面いっぱいで上限に収まれば fits。
+ * 小さい絵の時間を引き伸ばして「遅い」とは決めない（引き伸ばすと、描き終わりを待つ時間や揺れまで何倍にもなり、軽い式がメッシュに落ちた）。
+ * 画面より大きくない絵が、何回描いても上限を超えたときだけ slow。4 倍の画素に進むのは上限に収まった後なので、1 回が長くなりすぎない
+ */
+export function nextSize(width: number, full: number, ms: number[], limit: number): 'fits' | 'up' | 'again' | 'slow' {
+  if (Math.min(...ms) <= limit) return width >= full ? 'fits' : 'up'
+  return ms.length < TRIES_AT_SIZE ? 'again' : 'slow'
+}
+
+/** 実際の大きさで描いて遅かったときの理由の文 */
+export function slowReason(ms: number, moving: boolean): string {
+  return `この端末では画素ごとの描き方が重いので（${moving ? '動かしている間の ' : ''}1 コマの実測 ${Math.round(ms)} ms）、メッシュで描いています（画素ごと（GPU）を選ぶと使えます）`
 }
 
 /** URL で GPU の描き方を止めているか（kind は '2d' か '3d'） */

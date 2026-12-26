@@ -31,11 +31,18 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
     let what = match op {
         "mean" => Statistic::Mean,
         "var" => Statistic::Var,
-        "cov" => Statistic::Cov,
+        "cov" | "Cov" => Statistic::Cov,
         "corr" => Statistic::Corr,
         "prob" => Statistic::Ratio,
         _ => return None,
     };
+    // 点の並びの共分散行列 cov(P)
+    if let (Statistic::Cov, [p]) = (what, args) {
+        if !named_in(p) {
+            let why = || "この点の共分散行列は、厳密値にできません（成分が整数か短い小数の点だけ）".to_string();
+            return Some(crate::views::principal::exact_cov(&mut Expander::new(defs, params), p).and_then(|m| m.ok_or_else(why)));
+        }
+    }
     let refs: Vec<&Expr> = args.iter().collect();
     let parts = match inner(&mut Expander::new(defs, params), &refs) {
         Ok(p) => p,
@@ -224,6 +231,8 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
 /// 変数 [`V`] の多項式（6 次まで。係数は 2 進の短い小数）なら、低い次数からの係数。0〜9 での値の差分から読む
 pub(super) fn polynomial(g: &Expr, params: &Params) -> Option<Vec<f64>> {
     const DEGREE: usize = 6;
+    // 多項式かは式の形で決める（$\cos16\pi v$ は、下の点のどれでも 1）
+    crate::solve::form::degree(g, &[V], &[V], params).filter(|d| *d as usize <= DEGREE)?;
     let prog = Program::compile_with(g, &[V], params).ok()?;
     let xs: Vec<f64> = (0..10).map(f64::from).collect();
     let mut ys = vec![0.0; 10];

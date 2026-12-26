@@ -265,12 +265,13 @@ export function evenCuts(lo: number, hi: number, n: number): number[] {
 /** 小さな図の依頼の番号（本体・隅の図・3 つの断面の小窓とぶつからない所） */
 export const SHADOW_ID_BASE = 2 ** 30 + 2 ** 29
 
-/** 図の無いときに、計算エンジンが言ったこと（core/src/section_point.rs）。空と確かめた・全部の点が入る（塗っていない）・調べた点は全部入る。分からなければ null */
-export function blankOf(kind: string): 'empty' | 'whole' | 'likely' | null {
-  if (/（(?:この断面は、表示範囲の中では空です|この断面は空です|集合が空です|表示範囲の外にあります|表示範囲の中にはありません)/.test(kind)) return 'empty'
+/** 図の無いときに、計算エンジンが言ったこと（core/src/section_point.rs）。空と確かめた・表示範囲の外にある・全部の点が入る（塗っていない）・調べた点は全部入る。分からなければ null */
+export function blankOf(kind: string): 'empty' | 'outside' | 'whole' | 'likely' | null {
+  if (/表示範囲の外にあります/.test(kind)) return 'outside'
+  if (/（(?:この断面は、表示範囲の中では空です|この断面は空です|集合が空です|表示範囲の中にはありません)/.test(kind)) return 'empty'
   return /全部の点が入ります。塗っていません/.test(kind) ? 'whole' : /調べた点が全部入ります/.test(kind) ? 'likely' : null
 }
-export const BLANK_TEXT = { empty: '空', whole: '全部の点が入る', likely: '調べた点は全部入る' } as const
+export const BLANK_TEXT = { empty: '空', outside: '表示範囲の外', whole: '全部の点が入る', likely: '調べた点は全部入る' } as const
 
 /** 小さな図 1 枚の依頼。cut が null なら影、数なら隠れた座標 h = cut の断面（等式・不等式の行） */
 export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number

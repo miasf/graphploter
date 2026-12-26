@@ -208,7 +208,7 @@ fn minus(u: &Expr, a: f64) -> Expr {
 }
 
 /// 有効数字 `digits` 桁の数（文に出す。負号は −）
-fn shown(v: f64, digits: usize) -> String {
+pub(super) fn shown(v: f64, digits: usize) -> String {
     if !v.is_finite() {
         return "値なし".into();
     }
@@ -293,6 +293,11 @@ impl Data {
     fn column(&self, k: usize) -> Vec<f64> {
         self.points.iter().map(|p| p[k]).collect()
     }
+}
+
+/// 引数 `e` の点の並びの、点ごとの成分（`principal.rs`）
+pub(super) fn point_rows(x: &mut Expander, e: &Expr) -> Result<Vec<Vec<f64>>, String> {
+    data(x, e).map(|d| d.points)
 }
 
 const EXAMPLE: &str = "P = [(0, 1), (1, 2), (3, 2)]";

@@ -24,9 +24,11 @@ mod axioms;
 mod chosen;
 mod digits;
 mod draw;
+mod edges;
 mod listing;
 mod numerals;
 mod order;
+pub(crate) mod perms;
 mod read;
 mod sentence;
 mod tails;
@@ -298,6 +300,25 @@ fn sure_set(text: &str) -> bool {
     t == "∅" || digits::is(t) || matches!(t, "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ") || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || product(t) || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
 }
 
+/// 組 `(A,B)` の成分のうち、数でないもの（集合・置換・その組）と分かる文か
+fn component(text: &str, scope: &[String]) -> bool {
+    let t = bare(text);
+    sure_set(t) || settled(t) && !scope.contains(&name_of(t).unwrap_or_default()) || perms::read(text.trim(), scope, 0).is_some() || t.starts_with('(') && perms::parts(t).is_some_and(|v| v.iter().any(|p| component(p, scope)))
+}
+
+/// 内包 `{頭 ∣ 条件}` の頭が、集合・置換を成分に持つ組か
+fn pairs(head: &str, cond: &str) -> bool {
+    if perms::heads(head, cond, &perms::is_group) {
+        return true;
+    }
+    let bound = outside(head, |c| c == '∈');
+    let own = bound.first().map_or(head, |b| &head[..b.0]).trim();
+    let Some(parts) = perms::parts(own).filter(|_| own.starts_with('(')) else { return false };
+    let conds: Vec<&str> = if bound.is_empty() { vec![cond] } else { vec![head, cond] };
+    let letters = perms::letters_over(&conds, &is_family);
+    with_letters(&letters, || parts.iter().any(|p| name_of(p).is_some_and(|n| letters.contains(&n)) || !letters.is_empty() && component(p, &letters)))
+}
+
 /// 集合どうしの直積 `U×V` か（ベクトルの外積 a×b は違う）
 fn product(t: &str) -> bool {
     let parts = split(t, |c| c == '×');
@@ -329,6 +350,10 @@ fn is_family(text: &str) -> bool {
     if numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || t.strip_prefix("@bigcup").is_some_and(numerals::endless) {
         return true;
     }
+    let factors = read::factors(t);
+    if factors.len() > 1 {
+        return factors.iter().any(|f| is_family(f));
+    }
     let Some(inner) = braced(t) else { return false };
     let sides = split(inner, |c| c == '∣');
     match sides.as_slice() {
@@ -336,6 +361,7 @@ fn is_family(text: &str) -> bool {
             let items = split(list, |c| c == ',');
             items.iter().any(|i| sure_set(i)) || items.iter().all(|i| settled(i))
         }
+        [head, cond] if pairs(head, cond) => true,
         [head, cond] => {
             // {X ⊆ A ∣ …}・{X ∈ 𝒫(A) ∣ …}
             if let [(k, c)] = outside(head, |c| matches!(c, '∈' | '⊆' | '⊂')).as_slice() {
@@ -439,6 +465,16 @@ pub(crate) fn item_at(e: &Expr) -> Result<Item, String> {
     read::point(e, "").map_err(|_| "値が決まりません".to_string())
 }
 
+/// 区間の並びの文
+pub(crate) fn segments_text(segs: &[Seg]) -> String {
+    value::segments_text(segs)
+}
+
+/// 数の文（分数は分数で）
+pub(crate) fn number_text(n: &Num) -> String {
+    value::num_text(n)
+}
+
 pub(crate) fn whole_item(k: i32) -> Item {
     Item::Point(vec![Num::whole(k)])
 }
@@ -532,12 +568,18 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return logical(row, text);
     }
     // ほかの行で決めた族どうしの `F=G` は、定義でなく等しさの主張
-    let twice = |name: &str, right: &str| crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL && c.line != text) && (name_of(right).is_some() || is_family(right));
+    let own = |line: &str| line == text || crate::set_power::flat(line) == crate::set_power::flat(text);
+    let twice = |name: &str, right: &str| crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL && !own(&c.line)) && (name_of(right).is_some() || is_family(right));
     if let Some((name, right)) = definition(text).filter(|(n, r)| !twice(n, r) && text == row.source && numerals::stage(text.split('=').next().unwrap_or_default()).is_none()) {
         if row.params.contains_key(&name) || digits::is(right) || !is_family(right) {
             return counted(text).map_or(Ok(Shaped::No), |t| Ok(Shaped::Rewrite(t)));
         }
-        return draw::scene(row, &read::set(right)?).map(Shaped::Scene);
+        let s = draw::scene(row, &read::set(right)?)?;
+        // 一覧の文が A^2 を開いた形に変わっていても、この行の定義
+        if crate::expand::current_defs().views.get(&name).is_some_and(|c| c.line != text) {
+            crate::expand::mark_def_line(&name, Some(s.kind.clone()));
+        }
+        return Ok(Shaped::Scene(s));
     }
     let relations = outside(text, |c| RELATIONS.contains(&c));
     if relations.is_empty() {

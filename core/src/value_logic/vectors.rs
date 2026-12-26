@@ -70,7 +70,7 @@ fn power(s: &Scan, at: usize, params: &Params) -> Option<(usize, usize)> {
         }
         _ => return None,
     };
-    (n.fract() == 0.0 && (1.0..=64.0).contains(&n)).then_some((n as usize, end + 5))
+    (n.fract() == 0.0 && (1.0..=4096.0).contains(&n)).then_some((n as usize, end + 5))
 }
 
 /// 行の中の、いちばん左の束縛（文字・範囲の始まりと終わりの字句・∈ の後ろの字句）

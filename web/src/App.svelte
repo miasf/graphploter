@@ -43,12 +43,15 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { numberedOdeNames } from './lib/views/numberedOde'
   import { surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
+  import { stepName, stepText } from './lib/historyText'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
@@ -56,9 +59,11 @@
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
-  import { declarationKeys, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
+  import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
+  import { resolveJoints } from './lib/jointRows'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
+  import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
   import { noteLayoutShift } from './lib/tapGuard'
@@ -162,6 +167,7 @@
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { conditionsOf, type Condition } from './lib/shadowConditions'
   import { savedShadow, type ShadowState } from './lib/shadowState'
+  import { savedSliceRange, SLICE_RANGE, sliceRangeError, type SliceEndsHost } from './lib/sliceRange'
   import {
     chooseView, complexSourceOf, compress, compressedText, declaresComplex, expandedTick, readoutText, restoreMagnitudes, roundTo, savedComplexRow,
     sectionOf, sectionPoint, sizeText, switchComplex, viewOf, type ComplexRow, type Point,
@@ -438,6 +444,7 @@
         await addSample(pending.sample)
         showSampleNotice(clashNotice(pending.names))
       }
+      startUndo()
     })()
     return () => {
       closePane()
@@ -1866,6 +1873,7 @@
       complexCoords: it.complexCoords || undefined,
       declared: savedBound(it.declared),
       spanned: savedSpanBound(it.spanned),
+      joined: it.joined || undefined,
       complexEval: it.complexEval || undefined,
       complexZ: it.complexZ || undefined,
       complexRow: it.complexRow,
@@ -2020,7 +2028,6 @@
   }
 
   function restore(s: SavedState) {
-    removedRows = []; movedRows = []; removals = 0
     for (const it of items) releaseItemCaches(it.id)
     // 選びと注目する点は、開くグラフの行のものではない（2D・3D も変わるかもしれない）
     clearPick()
@@ -2072,6 +2079,8 @@
       slice: Array.from({ length: dims }, (_, k) => s.space.slice?.[k] ?? 0),
       ranges: Array.from({ length: dims }, (_, k) => s.space.ranges?.[k] ?? null),
       perspective: s.space.perspective ?? 0,
+      sliceMin: savedSliceRange(s.space.sliceMin, s.space.sliceMax)[0],
+      sliceMax: savedSliceRange(s.space.sliceMin, s.space.sliceMax)[1],
       ...fitRotation(s.space.rotation, s.space.center, dims),
       // 2D の断面の平面と位置（SL2）。古い保存データには無いので xy・0
       flatPlane: planeOf(s.space),
@@ -2161,6 +2170,7 @@
       shadow: savedShadow(si.shadow),
       declared: restoredBound(si.declared),
       spanned: restoredSpanBound(si.spanned),
+      joined: si.joined === true ? true : undefined,
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
@@ -2226,6 +2236,7 @@
     if (saveDirty) {
       saveDirty = false
       if (loaded) unsaved = snapshot()
+      undoDirty() // 見張りを止めていた間の変化も数える
     }
     if (unsaved && graphId) {
       // 別のタブで変わった・消された: 上書きしない（どうするかを選ぶまで、変更はこのタブに残す）
@@ -2261,6 +2272,7 @@
           return
         }
         saveDirty = true
+        undoDirty()
         saveTimer ??= setTimeout(flushSave, 500)
         // 保存するまで見張らない（後始末は、この処理が終わってから）
         const stop = stopSaveWatch
@@ -2299,6 +2311,432 @@
     if (blankState) saveGraph(graphId, { ...blankState, title: graphTitle })
     location.reload()
   }
+
+  // ---- 元に戻す・やり直す ----
+  //
+  // 段の中身は lib/history.ts（保存する状態の、変わった所の前と後）、何を戻したかの文は lib/historyText.ts。ここは、いつ 1 段にするかと、画面に入れる所。
+  // 1 段にするのは、操作が終わって少し経ったとき・次の操作を始める直前。押している間・同じ欄に打っている間は待つ。▶ で動いている値は、止めた所で 1 段
+
+  let undoLog: History | null = null
+  /** ボタンに出すもの（段の数・名前） */
+  let undoInfo = $state.raw({ past: 0, future: 0, name: '元に戻す' })
+  let undoNote = $state('')
+  let undoNoteTimer: ReturnType<typeof setTimeout> | undefined
+  /** 操作が終わってから 1 段にするまで（ms） */
+  const UNDO_SETTLE = 350
+  let undoTimer: ReturnType<typeof setTimeout> | undefined
+  /** 状態が変わって、まだ数えていない */
+  let undoPending = false
+  /** 前に数えた後で、利用者が何か操作した（していなければ、計算の結果などで後から変わったもの） */
+  let undoTouched = false
+  let undoTouchedAt = 0
+  /** 押している間 */
+  let undoHeld = false
+  /** 打っている欄（続けて打った分を 1 段にする） */
+  let undoField: Element | null = null
+  /** ▶ で動いた分を、まだ数えていない・その ▶ はサンプルが始めたもの（サンプルを開いた段に含める） */
+  let undoPlayed = false
+  let undoAuto = false
+
+  /** 今の状態（行の番号つき）。等値面の値は、自動で決めたものを入れない */
+  function flatNow(): Flat {
+    const rows = listed()
+    const state = snapshot()
+    rows.forEach((it, k) => {
+      if (it.multiRow) state.items[k].multiRow = $state.snapshot(it.multiRow)
+    })
+    return flatten({ state, ids: rows.map((it) => it.id) })
+  }
+
+  /** グラフを開いたとき: 段を空にして始める。サンプルを新しいグラフで開いた・そこから戻ったのなら、もう片方のグラフへの段を入れる */
+  const UNDO_GRAPH = 'graphploter:undoGraph'
+  function startUndo() {
+    undoLog = new History(flatNow())
+    undoAuto = anyPlaying()
+    try {
+      const v = JSON.parse(sessionStorage.getItem(UNDO_GRAPH) ?? 'null') as { graph: string; sample: string; dir: 'past' | 'future'; text?: string } | null
+      sessionStorage.removeItem(UNDO_GRAPH)
+      if (v && (v.dir === 'past' || v.dir === 'future') && listGraphs().some((g) => g.id === v.graph)) {
+        undoLog[v.dir].push({ patches: [], graph: v.graph, sample: String(v.sample) })
+        if (v.text) showUndoNote(v.text)
+      }
+    } catch { /* 段なしで始める */ }
+    showUndo()
+  }
+  function linkGraph(graph: string, sample: string, dir: 'past' | 'future', text?: string) {
+    try {
+      sessionStorage.setItem(UNDO_GRAPH, JSON.stringify({ graph, sample, dir, text }))
+    } catch { /* 前のグラフは、グラフの一覧から開ける */ }
+  }
+
+  function showUndo() {
+    const last = undoLog?.past.at(-1)
+    undoInfo = { past: undoLog?.past.length ?? 0, future: undoLog?.future.length ?? 0, name: last ? stepName(last) : '元に戻す' }
+  }
+  function showUndoNote(text: string) {
+    clearTimeout(undoNoteTimer)
+    undoNote = text
+    undoNoteTimer = setTimeout(() => (undoNote = ''), 3500)
+  }
+
+  /** 札の中だけで動いている ▶（影と断面・複素数の行・方向微分）の、止めるボタン */
+  const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"]')]
+  const anyPlaying = () =>
+    shadowMoving || anyRotPlaying() || playingFlat || playingTilt || Object.keys(playingStory).length > 0 ||
+    [playingParams, playingSlices, playingMorph, playingIntegral, playingLift, playingNestStage, playingConformal, playingLinear, playingIterate].some((p) => p.length > 0) || cardStops().length > 0
+  /** ▶ で動いている値の道 */
+  function playingPath(): (path: string) => boolean {
+    // 札の ▶ と、▶ の値に付いて動く欄（数の欄の式・式で決めた範囲）は、どれが動いたか分けられないので、止まるまで待つ
+    if (shadowMoving || Object.keys(playingStory).length > 0 || cardStops().length > 0 || Object.keys(fieldExprs).length > 0 || items.some((it) => it.fieldExprs || it.slider.bounds)) return () => true
+    const own = new Set<string>()
+    const row = (ids: number[], ...keys: string[]) => ids.forEach((id) => keys.forEach((k) => own.add(`row/${id}/${k}`)))
+    row(playingParams, 'latex')
+    row(playingIntegral, 'integralProgress')
+    row(playingLift.map((k) => Number(k.split(':')[1])), 'lift')
+    row(playingNestStage, 'nestStage')
+    row(playingConformal, 'conformal')
+    row(playingLinear, 'linear')
+    row(playingIterate, 'fractal')
+    for (const [gid, ks] of Object.entries(playing)) {
+      if (ks.length === 0) continue
+      if (Number(gid) < 0) row([-gid], 'rotation')
+      else own.add(Number(gid) === GLOBAL_GROUP ? 'space/rotation' : `groups/${gid}/rotation`)
+    }
+    if (playingSlices.length > 0) own.add('space/slice')
+    for (const id of playingMorph) own.add(`coordSystems/${id}/morph`)
+    return (path) => own.has(path)
+  }
+  function stopAllPlaying() {
+    for (const b of cardStops()) b.click()
+    for (const id of [...playingParams]) {
+      const it = items.find((x) => x.id === id)
+      if (it) togglePlayParam(it)
+    }
+    for (const gid of Object.keys(playing)) playing[Number(gid)] = []
+    stopFlatPlay()
+    stopTiltPlay()
+    for (const it of items) if (playingStory[it.id]) stopStory(it)
+    playingLift = []
+    playingParams = playingSlices = playingMorph = playingIntegral = playingNestStage = playingConformal = playingLinear = playingIterate = []
+    animationChanged()
+  }
+
+  /** 保存する状態が変わった（watchSave・flushSave から） */
+  function undoDirty() {
+    if (!undoLog) return
+    undoPending = true
+    undoTimer ??= setTimeout(settleUndo, UNDO_SETTLE)
+  }
+  function settleUndo() {
+    undoTimer = undefined
+    // 押している・打っている間は、離した・欄を出たときにもう一度来る
+    if (!undoPending || undoHeld || (undoField && undoField === document.activeElement)) return
+    const wait = undoTouchedAt + UNDO_SETTLE - performance.now()
+    if (undoTouched && wait > 0) undoTimer = setTimeout(settleUndo, wait)
+    else commitUndo()
+  }
+  /** 今までの変化を 1 段にする。sample は、開いたサンプルの題 */
+  function commitUndo(sample?: string) {
+    if (!undoLog || !loaded) return
+    const playing = anyPlaying()
+    if (playing && sample === undefined) {
+      undoPlayed = undoPending = true
+      if (undoTouched) undoLog.commit(flatNow(), { user: true, hold: playingPath() })
+    } else {
+      undoLog.commit(flatNow(), { user: sample !== undefined || undoTouched || (undoPlayed && !undoAuto), sample })
+      undoPlayed = undoPending = false
+      undoAuto = playing
+    }
+    undoTouched = false
+    showUndo()
+  }
+  /** 待たずに数える（次の操作を始める直前・欄を出たとき）。見張りが止まっている間（保存待ち）の変化も拾う */
+  function flushUndo() {
+    if (undoPending || saveTimer !== undefined) commitUndo()
+  }
+
+  async function undoStep(dir: 'undo' | 'redo') {
+    if (!undoLog || !loaded || reorder) return
+    if (anyPlaying()) {
+      // 動いている間に押した: 止めて、動いた分を数えてから戻す（サンプルが始めた ▶ は、サンプルを開いた段と一緒に戻る）
+      flushUndo()
+      const user = !undoAuto
+      stopAllPlaying()
+      undoLog.commit(flatNow(), { user })
+    } else flushUndo()
+    undoField = null
+    const next = undoLog[dir === 'undo' ? 'past' : 'future'].at(-1)
+    if (next?.graph) {
+      if (!listGraphs().some((g) => g.id === next.graph)) {
+        undoLog[dir === 'undo' ? 'past' : 'future'].pop()
+        showUndo()
+        return showUndoNote('もう片方のグラフは削除されています')
+      }
+      linkGraph(graphId, next.sample ?? '', dir === 'undo' ? 'future' : 'past', stepText(next, dir, {}))
+      return reloadInto(() => setCurrent(next.graph!))
+    }
+    const got = undoLog.travel(dir)
+    if (!got) return showUndo()
+    applyState(got.target, got.step)
+    undoLog.settle(flatNow())
+    undoTouched = undoPending = undoPlayed = undoAuto = false
+    showUndo()
+    showUndoNote(stepText(got.step, dir, got.target))
+    const back = got.step.patches.find((p) => p.path === 'rows#')
+    if (!back) return
+    const [from, to] = (dir === 'undo' ? [back.after, back.before] : [back.before, back.after]).map((t) => JSON.parse(t ?? '[]') as number[])
+    const added = to.find((id) => !from.includes(id))
+    await tick()
+    if (added !== undefined) scrollJump(listEl.querySelector<HTMLElement>(`li[data-item-id="${added}"]`), { block: 'nearest' })
+  }
+
+  /** 保存した行 → 行（番号 id を保つと、写像・積分で参照していたほかの式も元の行を参照できる） */
+  function revivedRow(si: SavedItem, id: number, ids: number[]): PlotItem {
+    const { integralAutoHidden: _hidden, mapCoordRow, inlineRegionsShown: _inline, ...settings } = si
+    const row = newItem(si.latex, { ...settings, ...restoredSettings(si), id, mapCoord: mapCoordRow === undefined ? undefined : ids[mapCoordRow] })
+    if (row.rotation) Object.assign(row, fitRotation(row.rotation, row.center, space.dims))
+    return row
+  }
+
+  /** ある行を、保存した形 si にする（変わった項目だけ） */
+  function putRow(it: PlotItem, si: SavedItem, ids: number[]) {
+    const fresh = revivedRow(si, it.id, ids) as unknown as Record<string, unknown>
+    const row = it as unknown as Record<string, unknown>
+    if (it.latex !== si.latex) {
+      playPos.delete(it.id)
+      turnPos.delete(it.id)
+      setLatex(it, si.latex)
+    }
+    const now = { ...savedItem(it), multiRow: it.multiRow, mapCoord: it.mapCoord } as Record<string, unknown>
+    const want = { ...si, mapCoord: fresh.mapCoord } as Record<string, unknown>
+    const changed = [...new Set([...Object.keys(now), ...Object.keys(want)])].filter(
+      (k) => !['latex', 'viewDef', 'mapCoordRow', 'integralAutoHidden', 'inlineRegionsShown', 'integralProgress'].includes(k) && JSON.stringify(now[k]) !== JSON.stringify(want[k]),
+    )
+    for (const k of changed) row[k] = fresh[k]
+    if (integralItem(it)) it.integralProgress = si.integralProgress ?? 1
+    if (it.note !== undefined) return
+    if (changed.includes('ranges')) it.rangeRowSynced = undefined
+    if (changed.includes('fieldExprs')) {
+      it.fieldState = undefined
+      if (it.fieldExprs) evalItemFieldKeys(it, Object.keys(it.fieldExprs))
+    }
+    viewerFor(it.id)?.setStyle(it.id, it)
+    if (changed.includes('visible')) {
+      partnersChanged()
+      recheckCoordConstants(it)
+    }
+    if (changed.includes('slider')) {
+      updateSliderBounds()
+      if (it.param) paramsChanged([it.param.name], it)
+    }
+    if (changed.includes('rotation') || changed.includes('rotGroup')) viewerFor(it.id)?.clearRotationTrail(it.id)
+    // 色・濃さ・太さだけなら、計算し直さない
+    const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'visible', 'folder', 'rotRates', 'shadow']
+    if (changed.some((k) => !look.includes(k)) || (it.visible && it.stale)) schedule(it, 0)
+    if (integralItem(it)) updateIntegral(it, 0)
+  }
+
+  /** 状態 target を画面に入れる。step はその段（変わった所） */
+  function applyState(target: Flat, step: Step) {
+    const { state: s, ids } = unflatten(target)
+    const hit = (re: RegExp) => step.patches.some((p) => re.test(p.path))
+    clearPick()
+    // 積分の図・描いた範囲のうち、出していなかったものを消す（消すときの「元の式を表示に戻す」は、行の表示を戻すので要らない）
+    const drawn = new Set((s.integralsShown ?? []).map((k) => ids[k]))
+    for (const it of listed()) {
+      const view = drawn.has(it.id) ? undefined : integralItem(it)
+      if (!view) continue
+      hiddenForIntegral.delete(it.id)
+      removeItem(view)
+    }
+    if (hit(/^folders/)) folders = s.folders ?? []
+    if (hit(/^groups/)) groups = s.groups ?? []
+    if (hit(/^g\/rotRates$/)) rotRates = savedRates(s.rotRates)
+    if (hit(/^coordSystems/)) coordSystems = s.coordSystems ?? []
+
+    // 次元・表示範囲・切り方・細かさ
+    if (hit(/^space\/(dims|axes)$/)) viewer?.clearRotationTrails()
+    if (hit(/^space\//)) {
+      space = { ...s.space }
+      planeError = ''
+      slicePos.clear()
+    }
+    if (hit(/^domain\//)) {
+      domain = { ...s.domain }
+      domainError = ''
+    }
+    resolution = s.resolution
+    implicitResolution = s.implicitResolution
+    findSmall = s.findSmall ?? false
+    perspective = s.perspective
+    dark = s.dark
+    if (hit(/^g\/fieldExprs$/)) {
+      fieldExprs = { ...(s.fieldExprs ?? {}) }
+      fieldState = {}
+      domainExprNote = ''
+    }
+
+    // 行: 消す・足す・並べる・変わった項目を入れる
+    const rows = new Map(listed().map((it) => [it.id, it]))
+    if (hit(/^rows#$/)) {
+      for (const [id, it] of rows) {
+        if (ids.includes(id)) continue
+        playingParams = playingParams.filter((x) => x !== id)
+        removeItem(it)
+      }
+      items = [...ids.map((id, k) => rows.get(id) ?? revivedRow(s.items[k], id, ids)), ...items.filter(isAux)]
+      noteLayoutShift()
+    }
+    const touched = new Set(step.patches.flatMap((p) => /^row\/(\d+)\//.exec(p.path)?.[1] ?? []).map(Number))
+    for (const it of listed()) {
+      const k = ids.indexOf(it.id)
+      if (k < 0) continue
+      if (rows.has(it.id)) {
+        if (touched.has(it.id)) putRow(it, s.items[k], ids)
+        continue
+      }
+      if (it.fieldExprs) evalItemFieldKeys(it, Object.keys(it.fieldExprs))
+      const folder = folders.find((f) => f.id === it.folder)
+      if (folder) folder.collapsed = false
+      if (it.note === undefined) schedule(it, 0)
+      for (const x of items) if (x.mapCoord === it.id) schedule(x, 0)
+    }
+
+    // 積分の範囲・図
+    if (hit(/^g\/regions$/)) for (const [name, latex] of Object.entries(s.regions ?? {})) if (regions[name] !== latex) setRegion(name, latex)
+    const reversed = s.reversedRegions ?? []
+    for (const name of new Set([...reversedRegions, ...reversed])) if (reversedRegions.includes(name) !== reversed.includes(name)) setRegionReversed(name, reversed.includes(name))
+    const areas = new Set([
+      ...(s.regionsShown ?? []),
+      ...s.items.flatMap((si, k) => restoredInlineIndices(si.inlineRegionsShown, inlineRegions(si.latex).length).map((j) => inlineKey(ids[k], j))),
+    ])
+    for (const it of items.filter((x) => x.regionName !== undefined && !areas.has(x.regionName))) removeItem(it)
+    for (const name of areas) showRegion(name)
+    s.items.forEach((si, k) => {
+      const it = items.find((x) => x.id === ids[k])
+      if (!it) return
+      if (drawn.has(it.id) && !integralItem(it)) {
+        it.integralProgress = si.integralProgress ?? 1
+        showIntegral(it)
+      }
+      if (si.integralAutoHidden) hiddenForIntegral.add(it.id)
+      else hiddenForIntegral.delete(it.id)
+    })
+
+    // 画面: 範囲・2D と 3D・切る面が変わったら、開くときと同じ順に置き直す
+    const camera = hit(/^(domain\/|space\/(dims|axes|flat\w*)$|g\/(flat|flatSlice|aspect2d|log2d|deep)$)/)
+    if (camera) {
+      flatSlice = s.flatSlice ?? false
+      aspect2d = savedAspect(s.aspect2d)
+      log2d = savedLog(s.log2d)
+      linearRange = [null, null]
+      if (deepFrame) setDeepFrame(null)
+      viewer?.clearPoi()
+      viewer?.setAspect(aspect2d)
+      if (flat !== (s.flat ?? false)) setFlat(s.flat ?? false)
+      viewer?.setLogs(logNow())
+      // 断面の位置・傾きだけなら、画面は動かさない
+      const still = (t: string | undefined) => JSON.stringify(Object.entries(JSON.parse(t ?? '{}')).map(([id, st]) => [id, { ...(st as object), pos: 0 }]))
+      const turned = step.patches.some((p) => p.path === 'space/flatCoordState' && still(p.before) !== still(p.after))
+      const refit = step.sample !== undefined || (flat && (turned || hit(/^(domain\/|space\/(axes|flatPlane|flatCoord)$|g\/(flat|flatSlice|aspect2d|log2d|deep)$)/)))
+      // 2D の計算する範囲は、画面が跳んだときに決め直す（跳ばないのに消すと、設定の箱だけで計算してしまう）
+      if (refit || !flat) surfaceRearranged(refit)
+      else {
+        syncViewerFlatPos()
+        void refreshSurfaceShape()
+      }
+      if (!flat) viewer?.fitDomainIfNeeded()
+      else if (refit) {
+        const view = savedView2d(s.view2d)
+        if (view) viewer?.setFlatView(view, true)
+        savedView = VIEW2D ? view : undefined
+        const deep = savedDeep(s.deep)
+        if (VIEW2D && deep) openDeep(deep)
+        syncViewerFlatPos()
+      }
+      tiltChanged()
+    }
+    viewer?.setPerspective(flat ? 0 : perspective / 100)
+    if (JSON.stringify(cut) !== JSON.stringify(s.cut) && s.cut) void setCut(s.cut)
+    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall))/)) {
+      refreshCoordGrids()
+      updateSpaceRangeErrors()
+      replotAll(0)
+      for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+    }
+    if (hit(/^g\/fieldExprs$/)) updateFieldExprs()
+    shadowId = items.find((it) => it.shadow?.open)?.id ?? null
+    if (shadowId !== null && hit(new RegExp(`^row/${shadowId}/shadow/`))) shadowCard?.load(items.find((it) => it.id === shadowId)?.shadow)
+  }
+
+  /** 文字を打つ欄か（スライダー・チェックの input は入れない） */
+  const typesText = (el: Element | null): el is HTMLElement =>
+    el instanceof HTMLElement && (el.tagName === 'MATH-FIELD' || el.tagName === 'TEXTAREA' || (el instanceof HTMLInputElement && !/^(range|checkbox|radio|color|button)$/.test(el.type)))
+  const touchUndo = () => {
+    undoTouched = true
+    undoTouchedAt = performance.now()
+  }
+  /** 打ちかけの欄（ブラウザーの「元に戻す」が先。数式の欄は、その欄が覚えている段で見る） */
+  let typedField: Element | null = null
+
+  /** Ctrl+Z・Ctrl+Shift+Z・Ctrl+Y（Mac は ⌘）なら戻す・やり直す。入力欄の中の文字は、その欄が先 */
+  function undoKey(e: KeyboardEvent): boolean {
+    const key = e.key.toLowerCase()
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || (key !== 'z' && !(key === 'y' && !e.shiftKey))) return false
+    const dir = key === 'y' || e.shiftKey ? 'redo' : 'undo'
+    if (graphsOpen || conflict || !undoLog) return true
+    const el = document.activeElement
+    if (el?.tagName === 'MATH-FIELD') {
+      const field = el as unknown as { canUndo(): boolean; canRedo(): boolean }
+      if (dir === 'undo' ? field.canUndo() : field.canRedo()) return true
+    } else if (typesText(el) && el === typedField) return true
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    void undoStep(dir)
+    return true
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    // 数式キーボードのキーは、欄に打っているのと同じ
+    const typing = (e.target as Element | null)?.closest?.('.ML__keyboard')
+    if (!typing && !undoHeld) {
+      undoField = null
+      flushUndo()
+      undoHeld = true
+    }
+    touchUndo()
+  }, true)
+  for (const ev of ['pointerup', 'pointercancel', 'blur'] as const) {
+    window.addEventListener(ev, (e) => {
+      if (e.type === 'blur' && e.target !== window) return
+      undoHeld = false
+      if (undoPending) undoTimer ??= setTimeout(settleUndo, UNDO_SETTLE)
+    }, true)
+  }
+  window.addEventListener('keydown', (e) => {
+    if (undoKey(e) || ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
+    const el = document.activeElement
+    if (typesText(el)) {
+      if (e.key === 'Enter') flushUndo()
+      undoField = e.key === 'Enter' ? null : el
+    } else if (performance.now() - undoTouchedAt > UNDO_SETTLE) flushUndo() // 前の操作の結果で後から変わった分は、前の段に（続けて押したキーは 1 段）
+    touchUndo()
+  }, true)
+  for (const ev of ['input', 'change', 'click', 'wheel', 'drop', 'paste'] as const) {
+    window.addEventListener(ev, (e) => {
+      const el = e.target as Element | null
+      if (ev === 'input' && typesText(el)) undoField = typedField = el
+      if (ev === 'change' && el === typedField) typedField = null
+      touchUndo()
+    }, { capture: true, passive: true })
+  }
+  // 欄を出たら、打った分を 1 段に（出るときに値が決まる欄もあるので、その後で）
+  window.addEventListener('focusout', (e) => {
+    if (e.target === typedField) typedField = null
+    if (e.target !== undoField) return
+    undoField = null
+    setTimeout(flushUndo, 0)
+  }, true)
 
   // ---- スマホ用: 下から引き出すシート ----
   //
@@ -3379,6 +3817,9 @@
   const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
 
   function sourceDefinitionName(source: string): string | null {
+    // 1 行に並べた定義 p=0.99, q=0.01 は、初めの名前（全部の名前は systemNames）
+    const listed = definedNames(source)
+    if (listed.length > 0) return listed[0]
     const list = POINT_LIST_HEAD.exec(source)
     if (list) return list[1] + list[2]
     const statement = statementName(source)
@@ -3417,7 +3858,7 @@
     const sources = rows.map((it) => engineTextOf(it.latex, it.view))
     const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
-    const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
+    const functions = [...heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')])), ...sources.flatMap((s) => (s === null ? [] : definedNames(s)))]
     const sliders = items.flatMap((it) => (it.param ? [it.param.name] : []))
     return new Map(valueDefinitionNames(plain, functions, sliders).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
@@ -3450,7 +3891,9 @@
     const tables = setTableNames(texts, taken)
     const operations = operationAxiomNames(texts, taken)
     const laws = lawNames(texts)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    // 番号の付いた連立の微分方程式 \dot x_i = … と、その端・初めの条件の行
+    const odes = numberedOdeNames(texts)
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
@@ -3540,11 +3983,43 @@
     untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
   })
 
+  const sliderNames = $derived(new Set(items.flatMap((it) => (isAux(it) ? [] : [it.param?.name ?? pendingParamName(it) ?? '']))))
+  /** 行に分けて書いた媒介変数の組 z = 2e^{it} ; w = z² を、1 つの曲線・曲面に合わせる（lib/jointRows.ts） */
+  const jointed = $derived.by(() => {
+    const sliders = sliderNames
+    const defined = new Set([...valueDefs.values(), ...items.flatMap((it) => it.def ?? [])])
+    return resolveJoints(
+      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || it.complexZ ? null : it.latex, note: it.note, joined: it.joined })),
+      (name) => sliders.has(name),
+      (name) => defined.has(name),
+      (id, name) => {
+        // 消えた宣言の覚えは使わない
+        const uses = Object.values(declared.bound.get(id) ?? {}).filter((b) => typeof b !== 'string' && declared.lines.get(id)?.some((l) => l.endsWith(b.text)))
+        for (const b of uses) {
+          const found = typeof b === 'string' ? null : declaredWith(b.text, name)
+          if (found && typeof b !== 'string') return { row: b.row, ...found }
+        }
+        return null
+      },
+    )
+  })
+  const jointText = $derived(JSON.stringify([...[...jointed.joints].map(([id, j]) => [id, j.source + j.told]), ...jointed.members]))
+  let hadJoints = '[]'
+  $effect(() => {
+    const now = jointText
+    if (now === hadJoints) return
+    const [before, after] = [hadJoints, now].map((t) => new Map(JSON.parse(t) as [number, string][]))
+    hadJoints = now
+    // 合わせる行が変わった（足した・消した・書きかえた・ボタンを押した）: 読みの変わった行だけを計算し直す
+    untrack(() => items.filter((it) => !isAux(it) && !it.param && before.get(it.id) !== after.get(it.id)).forEach((it) => schedule(it, 0)))
+  })
+
   /** 媒介変数の範囲だけの行 0 ≤ u ≤ 2 を、別の行の曲線・曲面 P(u,v) = … に掛ける（lib/spanRows.ts） */
   const spanned = $derived.by(() => {
-    const sliders = new Set(items.flatMap((it) => (isAux(it) ? [] : [it.param?.name ?? pendingParamName(it) ?? ''])))
+    const sliders = sliderNames
+    const { joints, members } = jointed
     return resolveSpans(
-      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : it.latex, note: it.note, bound: it.spanned })),
+      items.map((it) => ({ id: it.id, latex: isAux(it) || it.param || it.boolean || shadowedDefs[it.id] || joints.has(it.id) || members.has(it.id) ? null : it.latex, note: it.note, bound: it.spanned, figure: joints.get(it.id)?.figure })),
       (name) => sliders.has(name),
       (id) => declared.spans.has(id) || items.some((it) => it.id === id && (coordOf(it) !== undefined || mapOf(it) !== undefined)),
     )
@@ -3707,6 +4182,8 @@
     // 端が別の媒介変数の範囲を掛けた定義の行（spanRows.ts）も、P(u, …) を頼むので同じ
     const self = own && ((except.complexZ && complexSourceOf(except.latex)?.name !== undefined) || multiShown(except) !== null || spanned.uses.get(except.id)?.def !== undefined)
     const ranged = readsRanges(except.latex)
+    const joints = new Map([...jointed.joints.values()].flatMap((j) => j.rows.map((id) => [id, j.owner] as const)))
+    const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
       return isCompanionRow(text) || (ranged && isRangeRow(text))
@@ -3724,6 +4201,8 @@
       if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
+      // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない
+      if (joints.has(it.id) && (joints.get(it.id) === joints.get(except.id) || declares)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
         out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))
@@ -4128,14 +4607,17 @@
     }
     const t1 = performance.now()
     let domainTouched = false
+    let endsTouched = false
     for (const [key, v] of values) {
       if (domainKeyOf(key)) domainTouched = true
+      else if (SLICE_END.test(key)) endsTouched = true
       else {
         const f = globalField(key)
         if (f && f.get() !== v) f.set(v)
       }
     }
     if (domainTouched) applyDomainExprs(delay)
+    if (endsTouched) applySliceRange()
     fieldTimes.push([keys.length, t1 - t0, performance.now() - t0])
     if (fieldTimes.length > 200) fieldTimes.shift()
   }
@@ -4545,6 +5027,27 @@
     }
   }
 
+  // ---- 断面の値の範囲（スライダーの両端） ----
+  const SLICE_END = /^sliceRange\.[01]$/
+  /** 範囲にできなかったわけ（欄の間に出す） */
+  let sliceRangeNote = $state('')
+  /** 両端を組で入れる: 式の欄は計算した値、書いた端は v、ほかは今の値。範囲にできなければ、前のままわけを出す */
+  function applySliceRange(side?: 0 | 1, v = 0) {
+    const [lo, hi] = [space.sliceMin, space.sliceMax].map((now, k) => {
+      if (k === side) return v
+      const st = fieldState[`sliceRange.${k}`]
+      return fieldExprs[`sliceRange.${k}`] !== undefined && st && 'value' in st ? st.value : now
+    })
+    sliceRangeNote = sliceRangeError(lo, hi)
+    if (sliceRangeNote !== '' || (lo === space.sliceMin && hi === space.sliceMax)) return
+    space.sliceMin = lo
+    space.sliceMax = hi
+  }
+  /** 範囲を決めている式を外す（既定に戻す・サンプルが範囲を決めたとき） */
+  function dropSliceRangeExprs() {
+    dropFieldKeys(undefined, (key) => SLICE_END.test(key))
+    sliceRangeNote = ''
+  }
   /** 表示範囲の 6 つの式を外す（表示範囲をリセット・今の画面を表示範囲に・サンプルが表示範囲を決めたとき。D4） */
   function dropDomainExprs() {
     for (const key of Object.keys(fieldExprs)) {
@@ -4696,10 +5199,11 @@
       noteDefinition(item, null, '')
       return
     }
-    // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）: 図形にせず、どの図に掛けたかを言う
-    const spanRow = spanned.rows.get(item.id)
+    // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）と、ほかの行と 1 つの図に合わせた行（jointRows.ts）: 図形にせず、どの図のことかを言う
+    const member = jointed.members.get(item.id)
+    const spanRow = member !== undefined ? { info: member, error: undefined } : spanned.rows.get(item.id)
     // 経路の範囲の行は、積分が使うことも言う（下の missingRangeSliders の道）
-    if (spanRow && (spanRow.error || rangePathOf(item) === null)) {
+    if (spanRow && (member !== undefined || spanRow.error || rangePathOf(item) === null)) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
       target.removePlot(item.id)
       dropVolume(item.id)
@@ -4715,6 +5219,8 @@
       item.usedParams = []
       item.info = spanRow.info
       item.kind = undefined
+      item.params = []
+      item.autoCoord = undefined
       rangePaths.set(item.id, null)
       scheduleExact(item, '', true)
       noteDefinition(item, null, '')
@@ -4822,6 +5328,8 @@
     const rangeRow = asBoolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
     // 複素数の行（行の「ℂ」・⚙「z を複素数として読む」）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
     const complexSrc = item.complexZ && !asBoolean && !rangeRow ? complexSourceOf(initialLatex) : null
+    // 行に分けて書いた組（jointRows.ts）を描く行
+    const joint = jointed.joints.get(item.id)
     const squeezed = !!complexSrc && !flat && squeezedHeight(item)
     // 多変数関数の定義の行の見方（multiRow.ts）: f(x, y, z) = c などの行にして渡す
     const multiSrc = asBoolean || complexSrc ? null : multiShown(item)
@@ -4840,6 +5348,7 @@
       if (squeezed) source = compressedText(source)
       if (multiSrc) source = multiPlot(multiSrc, item.multiRow, (k) => multiLevels(item, multiSrc)[k]?.c ?? 1) ?? source
       else if (spanUse?.source !== undefined) source = spanUse.source
+      else if (joint) source = joint.source
       // 集合・行列の名前の 2 行目 U = {1, 5}（文書 42 の ST10）は、上の行の U と等しいかを答える
       const shadowed = shadowedDefs[item.id]
       const restated = shadowed && !valueTables.has(item.id) ? restatedDefinition(source, shadowed.name, item.view?.line === true) : null
@@ -5049,6 +5558,9 @@
       if (req.space.dims < 4) req.space = resizeSpace(req.space as Space, 4)
       if (item.multiRow?.view === 'path') req.view = `${req.view ? `${req.view}\n` : ''}hiddenColor=true`
     }
+    // 行に分けて書いた組は、3 次元の表示のままでも、この行だけ要る次元の影として頼む
+    const lifted = joint !== undefined && req.space.dims < joint.dims
+    if (lifted) req.space = { ...resizeSpace(req.space as Space, joint.dims), perspective: 0 }
     // 残りの引数を動かしても、色の基準は同じ
     item.paintShared = multiSrc ? multiPaint(item, multiSrc) : undefined
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
@@ -5157,7 +5669,8 @@
       item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
-      item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
+      // 1 つずつの定義と読めた行（p = 0.99, q = 0.01）の誤りは、中身の誤り
+      item.error = (definedNames(source).length > 0 ? null : splitDefinitions(item.latex)?.message) ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
@@ -5603,7 +6116,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -5946,24 +6459,9 @@
     noteLayoutShift()
   }
 
-  /** 並べ替える前の並び（新しい順に最後。10 回分）。`removals` は、そのときの「削除を戻す」の残り（新しいほうから戻すため） */
-  let movedRows = $state.raw<{ before: Order; removals: number }[]>([])
-  function noteMove(before: Order) {
-    if (!sameOrder(before, orderOf(items.filter((it) => !isAux(it))))) movedRows = [...movedRows.slice(-9), { before, removals }]
-  }
-
-  /** 移動を戻す（スクロールはそのまま。グラフは変わらない） */
-  function undoMove() {
-    const last = movedRows.at(-1)
-    if (!last) return
-    movedRows = movedRows.slice(0, -1)
-    putOrder(last.before)
-  }
-
   function endDrag() {
     if (reorder) {
       cancelAnimationFrame(reorder.scroll)
-      noteMove(reorder.before)
       noteLayoutShift() // 落とした行が収まる（タップの守り）
     }
     reorder = null
@@ -5990,7 +6488,6 @@
    */
   async function stepRow(target: { item: PlotItem } | { folder: Folder }, dir: -1 | 1) {
     const main = items.filter((it) => !isAux(it))
-    const order = orderOf(main)
     const list = 'item' in target ? stepItem(main, target.item, dir, (fid) => !!folders.find((f) => f.id === fid)?.collapsed) : stepFolder(main, target.folder.id, dir)
     if (!list) return
     const sel = 'item' in target ? `li[data-item-id="${target.item.id}"]` : `li[data-folder-id="${target.folder.id}"]`
@@ -5998,7 +6495,6 @@
     // 行の要素を動かすと焦点が外れるので、焦点のあった所（つまみ・▤ の上へ下へ）に戻す（Alt+↑↓ を続けて押せるように）
     const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement : null
     items = [...list, ...items.filter(isAux)]
-    noteMove(order)
     await tick()
     const after = listEl.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
     if (before !== undefined && after !== undefined) panelBodyEl.scrollTop += after - before
@@ -6099,58 +6595,14 @@
     }
   }
 
-  // × で消した行だけを保持する。内部の補助行の削除や、ほかの行の編集は巻き戻さない。
-  function deletedRow(item: PlotItem) {
-    const index = items.indexOf(item)
-    const saved = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
-    return {
-      id: item.id, index, next: items[index + 1]?.id, mapCoord: item.mapCoord, saved,
-      integral: !!integralItem(item),
-      regions: regionsUsed(item.latex).filter(r => regionItem(r.name)).map(r => r.name),
-    }
-  }
-  let removedRows = $state.raw<ReturnType<typeof deletedRow>[]>([])
-  /** 今までに × で消した回数（「移動を戻す」と「削除を戻す」の、どちらが後かを見る） */
-  let removals = $state(0)
-  /** 次に戻すのは移動か（最後の移動の後に消していない・消した分はもう戻した） */
-  const moveIsLast = $derived(movedRows.length > 0 && (movedRows[movedRows.length - 1].removals === removals || removedRows.length === 0))
-
+  /** 行の ×（「元に戻す」で戻る。undoStep） */
   function deleteRow(item: PlotItem) {
-    if (!items.includes(item)) return
-    removedRows = [...removedRows.slice(-9), deletedRow(item)]
-    removals++
+    flushUndo()
     if (pickedId === item.id) clearPick()
     playingParams = playingParams.filter(id => id !== item.id)
     removeItem(item)
-  }
-
-  async function undoDelete() {
-    const last = removedRows.at(-1)
-    if (!last) return
-    removedRows = removedRows.slice(0, -1)
-    removals--
-    const { saved, id, mapCoord } = last
-    const { inlineRegionsShown, integralAutoHidden, mapCoordRow: _row, ...settings } = saved
-    // id を保つと、写像を参照していたほかの式も元の行を参照できる。
-    const row = newItem(saved.latex, { ...settings, ...restoredSettings(saved), id, mapCoord })
-    if (row.rotation) Object.assign(row, fitRotation(row.rotation, row.center, space.dims))
-    const next = items.findIndex(it => it.id === last.next)
-    items.splice(next < 0 ? Math.min(last.index, listed().length) : next, 0, row)
-    normalizeFolders()
-    const restored = items.find(it => it.id === id)!
-    // 数の欄の式（文書 20 の PF2）は消した行と一緒に戻る。結果は作り直す
-    if (restored.fieldExprs) evalItemFieldKeys(restored, Object.keys(restored.fieldExprs))
-    const folder = folders.find(f => f.id === restored.folder)
-    if (folder) folder.collapsed = false
-    for (const name of last.regions) showRegion(name)
-    for (const j of inlineRegionsShown ?? []) showRegion(inlineKey(id, j))
-    if (last.integral) showIntegral(restored)
-    if (integralAutoHidden && last.integral) hiddenForIntegral.add(id)
-    if (restored.shadow?.open) openShadow(restored)
-    if (restored.note === undefined) schedule(restored, 0)
-    for (const it of items) if (it.mapCoord === id) schedule(it, 0)
-    await tick()
-    scrollJump(listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"]`), { block: 'nearest' })
+    touchUndo()
+    commitUndo() // 待たずに「削除を戻す」を出す
   }
 
   function removeItem(item: PlotItem) {
@@ -7840,6 +8292,8 @@
     const multi = item.multiRow ? multiSourceOf(item.latex) : null
     if (multi?.args.length === 1) return { t: multi.args[0] }
     if (multi && item.multiRow?.view === 'surface' && !item.multiRow.norm) return { u: multi.args[0], v: multi.args[1] }
+    const joint = jointed.joints.get(item.id)
+    if (joint) return Object.fromEntries([...joint.figure.fields].filter(([n, k]) => n !== k).map(([n, k]) => [k, n.replace(/^\\/, '')]))
     const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
     if (!row) return undefined
     const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
@@ -8269,7 +8723,8 @@
   function gpuFellBack(id: number, reason: string) {
     const it = items.find((x) => x.id === id)
     if (it && it.render !== 'gpu') {
-      it.gpuAvailable = false
+      // 理由が空なら、測り直して画素ごとに戻った
+      it.gpuAvailable = !reason
       it.gpuReason = reason
     }
   }
@@ -9455,8 +9910,6 @@
 
   /** 4次元の遠近感の標準（%） */
   const PERSPECTIVE_4D = 40
-  /** 断面のスライダーの範囲の既定（サンプルの view.sliceRange で変わる） */
-  const SLICE_RANGE: [number, number] = [-5, 5]
   let space = $state<Space>({
     dims: 3,
     axes: [0, 1, 2],
@@ -9472,6 +9925,15 @@
     flatPos: [0, 0, 0],
     flatTilt: [0, 0],
   })
+  /** 断面の値の範囲の欄（次元の設定と、影と断面の札） */
+  const sliceEnds = $derived<SliceEndsHost>({
+    range: [space.sliceMin, space.sliceMax],
+    note: sliceRangeNote,
+    fields: { of: (key) => fieldBinding(key), onAddSlider: addSliderTop },
+    onEnd: (k, v) => applySliceRange(k, v),
+    onDone: () => applySliceRange(),
+  })
+
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
@@ -10790,10 +11252,13 @@
     const builtin = SAMPLE_GROUPS.some((g) => g.samples.includes(sample))
     if (clash.length && loaded && savePendingSample(sessionStorage, sample, clash, builtin)) {
       handRange()
+      linkGraph(graphId, sample.label, 'past')
       reloadInto(markNew)
       return
     }
+    flushUndo()
     await addSample(sample)
+    commitUndo(sample.label)
   }
 
   const KEEP_RANGE_KEY = 'graphploter:sampleKeepRange'
@@ -10879,6 +11344,7 @@
     if (!view && sample.dims && (space.sliceMin !== SLICE_RANGE[0] || space.sliceMax !== SLICE_RANGE[1])) {
       space = { ...space, sliceMin: SLICE_RANGE[0], sliceMax: SLICE_RANGE[1] }
     }
+    if (!view && sample.dims) dropSliceRangeExprs()
     // 空の式が1つだけなら、それはサンプルで置き換える
     // （一覧に出ない行（積分の範囲・積分の図）が前にあることもあるので、一覧の行で調べる）
     const only = listed()
@@ -11169,6 +11635,7 @@
       // 次元を決める例なので、「座標を複素数にする」の前の次元の覚えは捨てる
       complexFrom: undefined,
     }
+    dropSliceRangeExprs()
     // 図形が大きく見えるよう、表示範囲を合わせて視点もリセットする
     if (keep === 'no' || (keep === 'screen' && flat)) {
       domain = sampleBox(view)
@@ -11974,6 +12441,7 @@
 
   /** 並べ見の札が、断面の値を動かしている間 */
   let shadowMoving = false
+  let shadowCard = $state.raw<ReturnType<typeof ShadowCard>>()
   /** 並べ見を開いている行 */
   let shadowId = $state<number | null>(null)
   /** 札を開く行（null なら閉じる）。開いた札は、行と一緒に保存する */
@@ -12011,12 +12479,13 @@
     const free = [...'abcdghjklmnpqrsuv'].filter((c) => !new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`).test(`${defs}\n${base.source}`) && !(c in currentParams()))
     const args = Array.from({ length: base.space.dims }, (_, k) => (k < 4 ? coordName(k) : free[k - 4]))
     if (args.includes(undefined as unknown as string)) return null
-    const body = (flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`)
+    const gap = r.op === 'ℤ' ? `(${r.left})` : flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`
+    const body = gap
       .replace(/(?<![A-Za-z_])w_?(\d+)(?!\w)/g, (all, k) => args[Number(k) + 2] ?? all)
       // 番号の座標 x_1, x_2, …（core/src/numbered.rs）
       .replace(/(?<![A-Za-z_])x_(\d+)(?!\w)/g, (all, k) => args[Number(k) - 1] ?? all)
     const def = letters
-      ? `${inner}(${letters.join(',')})=${flip ? `(${r.right})-(${r.left})` : `(${r.left})-(${r.right})`}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
+      ? `${inner}(${letters.join(',')})=${gap}\n${name}(${args.join(',')})=${inner}(${letters.map((_, k) => `${args[2 * k]}+${args[2 * k + 1]}*i`).join(',')})`
       : `${name}(${args.join(',')})=${body}`
     const params = currentParams()
     // 計算エンジン（画面のスレッド）の準備ができたら、作り直す
@@ -12027,8 +12496,8 @@
     // 3e-8 のような指数の形は式として読めないので、小数で書く。桁は落とさない
     const num = (t: number) => (/e-/.test(String(t)) ? `(${t.toFixed(Math.min(36, 17 - Math.floor(Math.log10(Math.abs(t))))).replace(/\.?0+$/, '')})` : `(${t})`)
     return {
-      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係 */
-      op: r.op === '=' ? ('=' as const) : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
+      /** 左辺 − 右辺（> と ≥ は、右辺 − 左辺）と 0 の関係。ℤ は、左の式の値が整数 */
+      op: r.op === '=' || r.op === 'ℤ' ? r.op : r.op === '<' || r.op === '>' ? ('<' as const) : ('≤' as const),
       ready: trial !== null,
       // 平面 p + s u + t v の上の値を、まとめて（隠れた座標が 2 つ以上のとき）
       plane: (p: readonly number[], u: readonly number[], v: readonly number[], at: Point[]): (number | null)[] | null => {
@@ -13068,6 +13537,11 @@
   </div>
 {/if}
 
+{#if undoNote}
+  <!-- 何を戻したか（押せる物の無い札。下のボタンを押せるように、押しても通り抜ける） -->
+  <div class="undo-note" role="status">{undoNote}</div>
+{/if}
+
 {#if graphsOpen}
   <GraphsDialog
     graphs={graphList}
@@ -13108,12 +13582,14 @@
       onkeydown={sheetKey}
     >
       <span class="grip"></span>
-      {#if moveIsLast}
-        <button class="graphs-btn undo-delete" onpointerdown={(e) => e.stopPropagation()} onclick={undoMove}
-          title="直前の並べ替えを戻す（残り {movedRows.length} 件）" aria-label="並べ替えを戻す">↶ 移動を戻す</button>
-      {:else if removedRows.length}
-        <button class="graphs-btn undo-delete" onpointerdown={(e) => e.stopPropagation()} onclick={undoDelete}
-          title="直前に削除した式を戻す（残り {removedRows.length} 件）" aria-label="削除した式を戻す">↶ 削除を戻す</button>
+      <!-- 元に戻す・やり直す（Ctrl+Z・Ctrl+Shift+Z と同じ）。題の場所に入れ替わりで出す。続けて押せるように、左端の位置と幅は変えない -->
+      {#if undoInfo.past || undoInfo.future}
+        <button class="graphs-btn undo-delete" disabled={!undoInfo.past} onpointerdown={(e) => e.stopPropagation()} onclick={() => undoStep('undo')}
+          title="直前の操作を元に戻す（Ctrl+Z。残り {undoInfo.past} 段）">↶ {undoInfo.name}</button>
+        {#if undoInfo.future}
+          <button class="graphs-btn undo-redo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undoStep('redo')}
+            title="戻した操作をやり直す（Ctrl+Shift+Z。残り {undoInfo.future} 段）" aria-label="やり直す">↷</button>
+        {/if}
       {:else}
       <h1>
         <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
@@ -13308,6 +13784,13 @@
             onSlice={(name, v) => setItemSlice(item, name, v)}
             onWalls={(on) => setWalls(item, on)}
             onBoolean={(on) => setBoolean(item, on)}
+            jointHint={jointed.hints.get(item.id)}
+            jointOffer={jointed.offers.get(item.id)}
+            jointRow={[...jointed.offers.values()].some((o) => o.rows.includes(item.id))}
+            onJoint={() => {
+              const offer = jointed.offers.get(item.id)
+              if (offer) for (const it of items) if (offer.rows.includes(it.id)) it.joined = offer.joined ? undefined : true
+            }}
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
@@ -13624,12 +14107,14 @@
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
       {#key sItem.id}
         <ShadowCard
+          bind:this={shadowCard}
           index={items.indexOf(sItem) + 1}
           base={sBase}
           axes={space.axes}
           slice={sliceFor(sItem)}
           ranged={space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : []))}
           range={[space.sliceMin, space.sliceMax]}
+          ends={sliceEnds}
           placed={sPlaced}
           color={hiddenColorOf(sItem.kind)?.name}
           params={sItem.params.length}
@@ -13889,6 +14374,12 @@
                 setSlice(k, 0)
               }}
               fields={{ of: (key) => fieldBinding(key, (l) => { if (l !== null) stopSlice(Number(key.slice('slice.'.length))) }), onAddSlider: addSliderTop }}
+              ends={sliceEnds}
+              onResetEnds={() => {
+                dropSliceRangeExprs()
+                space.sliceMin = SLICE_RANGE[0]
+                space.sliceMax = SLICE_RANGE[1]
+              }}
             />
 
           {:else if settingsCat === 'rotate'}
@@ -14597,10 +15088,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .graphs-btn.undo-delete {
+  .graphs-btn.undo-delete, .graphs-btn.undo-redo {
     color: var(--ink);
     background: var(--hover);
-    min-height: 30px;
+  }
+  .graphs-btn.undo-delete {
+    justify-content: center;
+    min-width: 108px;
+  }
+  .graphs-btn.undo-delete:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .graphs-btn {
     flex-shrink: 0;
@@ -15343,6 +15841,22 @@
     color: var(--text);
     border: 1px solid #2d70b3;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  }
+  .undo-note {
+    position: fixed;
+    top: 62px; /* 上のボタンの列の下 */
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 891;
+    max-width: calc(100vw - 32px);
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    font-size: 13px;
+    pointer-events: none;
   }
   .sample-notice p {
     flex: 1;

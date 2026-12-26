@@ -161,7 +161,12 @@ impl Expander<'_> {
         // 条件に座標が入っていれば、点ごとの値（文書 32 の BA1）
         let found = match self.pointwise_extent(op, args) {
             Ok(Some(v)) => return Ok(Val::S(v)),
-            Ok(None) => crate::relation::order::value(op, args, self.params),
+            // m(b) = max_{(x,y)∈D}(2x+by): 引数の残る 1 次式の、多面体の上の最大
+            Ok(None) => match crate::views::choice::linear::with_argument(self, op, args) {
+                Ok(Some(v)) => return Ok(Val::S(v)),
+                Ok(None) => crate::relation::order::value(op, args, self.params),
+                Err(e) => Err(e),
+            },
             Err(e) => Err(e),
         };
         // 集合としては読めない項（ベクトルの成分 $v_i$ など）も、番号ごとなら決まる

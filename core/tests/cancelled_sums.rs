@@ -38,7 +38,7 @@ fn the_value_of_the_row_is_not_the_rounding_left_over() {
 #[test]
 fn a_curve_that_lost_its_digits_is_not_drawn_silently() {
     // 見えている所の丸めが画面より大きい（x = 1 のそばで 10¹⁴）: 項の数が多くても、黙って描かない
-    for (n, drawn) in [(8.0, true), (30.0, true), (100.0, false)] {
+    for (n, drawn) in [(8.0, true), (30.0, true), (70.0, false), (100.0, false)] {
         let r = sets::Sets::new().def(G).slider("n", n).read("y=g(x)");
         assert_eq!(r.is_ok(), drawn, "n = {n}: {r:?}");
     }

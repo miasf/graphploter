@@ -1,5 +1,6 @@
 // パラメータ（スライダー）・次元まわりの小さな関数
 
+import { definedNames, ownLetterName } from './manyDefinitions.ts'
 import type { Space } from './types'
 import { nameLatex, nameText } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -154,6 +155,9 @@ export function digitDefinitionName(source: string): string | null {
  * 行の定義の名前は 1 つ（初めの x）なので、y だけを使う行も計算し直すために使う。2 本以上でなければ空
  */
 export function systemNames(source: string): string[] {
+  // 1 行に並べた定義 p=0.99, q=0.01
+  const listed = definedNames(source)
+  if (listed.length > 0) return listed
   const names = [...source.matchAll(/(?:^|[,(])\s*(?:([A-Za-z])|\{(\w+)\})_\([A-Za-z]\+1\)\s*(?==|,|\)\s*=)/g)].map((m) => m[1] ?? m[2])
   return names.length > 1 ? [...new Set(names)] : []
 }
@@ -166,6 +170,9 @@ export function systemNames(source: string): string[] {
 export function functionDefinitionName(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
   if (m) return (m[1] ?? m[2]) + m[3]
+  // 組み込みの記号と同じ字の π(x,y)=x・Γ(t)=(…)
+  const own = ownLetterName(source)
+  if (own) return own
   // 実部と虚部・極形式で決めた複素関数 f(x+iy)=…・f(re^{iθ})=…（core/src/textbook/complex_heads.rs と同じ形。右辺に引数の文字があるときだけ）
   const c = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*(?:(x\s*\+\s*(?:i\s*y|y\s*i))|r\s*e\^\(\s*i\s*theta\s*\))\s*\)\s*=([^=@⇔<>≠]*)$/.exec(source)
   if (!c || /^[xyzteid]$/.test(c[1] ?? '')) return null

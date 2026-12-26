@@ -26,8 +26,10 @@
     onExpr?: (latex: string | null) => void
     /** App が計算した式の結果。誤りなら赤い枠と理由、値なら title に今の値 */
     exprState?: FieldState
+    /** 数として読めないわけ（読めたら空）。欄の外に文を出すとき */
+    onProblem?: (why: string) => void
   }
-  let { value, label, onChange, autofocus = false, onDone, format, plain = false, expr, onExpr, exprState }: Props = $props()
+  let { value, label, onChange, autofocus = false, onDone, format, plain = false, expr, onExpr, exprState, onProblem }: Props = $props()
 
   /** 入力欄の中身（LaTeX） */
   let text = $state('')
@@ -106,11 +108,13 @@
     // 名前（a など）を使う式: App に渡して、今のスライダーの値で計算してもらう（赤くしない。App の結果を待つ）
     if (named && onExpr) {
       invalid = false
+      onProblem?.('')
       onExpr(text)
       return
     }
     invalid = 'error' in r
     why = named ? 'この欄は数と π などの定数で書きます（a などの文字・スライダーは使えません）' : '数値として読めません'
+    onProblem?.(invalid ? why : '')
     if ('value' in r) {
       // 数・定数を書いた: 式を外して、今までどおり数の欄（D4）
       if (expr !== undefined) onExpr?.(null)

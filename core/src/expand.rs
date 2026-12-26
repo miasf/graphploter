@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+pub(crate) mod boxes;
 pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
@@ -50,6 +51,7 @@ pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
 mod given;
+mod listed;
 pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
 pub(crate) mod parts;
@@ -644,7 +646,7 @@ impl Defs {
             [c] if c.rels == [Rel::Eq] => Some((name, c.exprs[1].clone())),
             _ => None,
         }).collect();
-        let mut pointed: Vec<String> = Vec::new();
+        let mut pointed: Vec<String> = pointed_rows(&lines, &views, &names);
         loop {
             let before = pointed.len();
             for (name, body) in &bodies {
@@ -659,6 +661,8 @@ impl Defs {
         // 引数の無い定義 `h = f + g`: 右辺が関数の名前を（呼び出さずに）使う行。h もほかの行から使えるので、増えなくなるまで繰り返す
         let mut values: Vec<(usize, String)> = Vec::new();
         let mut value_bodies: Vec<(String, Expr)> = Vec::new();
+        // 値が点の数列の行（右辺の形を決めるのに使う）
+        let terms = listed::terms(&lines, &names);
         for _ in 0..8 {
             let before = values.len();
             for (k, line) in lines.iter().enumerate() {
@@ -672,7 +676,9 @@ impl Defs {
                 }
                 let Expr::Var(name) = &chain.exprs[0] else { continue };
                 // u・v・w は、ベクトル u = (1, 2)・w = u + v の名前にだけできる
-                let vector = |e: &Expr| has_vector_or_matrix(e) || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && e.uses_var(n));
+                // 点の並びの項から作ったベクトル・行列 m = (1/n) Σ_j P_j・C = (1/n) Σ_j (P_j − m)(P_j − m)^T
+                let made = || listed::Shapes::new(&value_bodies, &terms, params).made(&chain.exprs[1]);
+                let vector = |e: &Expr| has_vector_or_matrix(e) || made() || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && e.uses_var(n));
                 if !(definable(name) || callable(name) && vector(&chain.exprs[1])) || params.contains_key(name) || names.contains(name) {
                     continue;
                 }
@@ -680,9 +686,11 @@ impl Defs {
                 if uses_function_value(&chain.exprs[1], &names)
                     || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
+                    || made()
                     || units::written(&chain.exprs[1], &|n| params.contains_key(n) || names.iter().any(|d| d == n) || lines.iter().any(|l| plain_head(l) == Some(n)))
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
+                    || crate::many_definitions::names_value(name)
                     || uses_order_value(&chain.exprs[1])
                     // 値がベクトル・行列の積分と、積の積分（文書 41 の CG6）
                     || parts::integral_value(&chain.exprs[1], &|n| bodies.iter().find(|(f, _)| *f == n).map(|b| b.1.clone()).or_else(|| value_bodies.iter().find(|(v, _)| v == n).map(|b| b.1.clone())))
@@ -1996,7 +2004,41 @@ fn calls_point(e: &Expr, names: &[String]) -> bool {
         Expr::Neg(a) => calls_point(a, names),
         Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => calls_point(a, names) || calls_point(b, names),
         Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => calls_point(a, names) != calls_point(b, names),
+        // 値が点の数列・番号の付いた族の項（[`pointed_rows`] の名前 `p_`）と、その和
+        Expr::Index { name, .. } => names.contains(&format!("{name}_")),
+        Expr::Var(v) => v.ends_with(|c: char| c.is_ascii_digit()) && names.contains(&format!("{}_", v.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_'))),
+        Expr::Binder { op, body, .. } if matches!(op.as_str(), "sum" | "sumset") => matches!(**body, Expr::Tuple(_)) || calls_point(body, names),
         _ => false,
+    }
+}
+
+/// 値が点（組）の数列・番号の付いた族の行 `p_(k)=(k,k^2)`・`p_(j)=@indexed(…)` の名前。関数の名前と分けて `p_` と書く
+fn pointed_rows(lines: &[&str], views: &crate::views::Claims, names: &[String]) -> Vec<String> {
+    let rows: Vec<(String, Expr)> = lines
+        .iter()
+        .filter(|l| l.contains("_(") && l.contains('='))
+        .filter_map(|l| {
+            let (name, rest) = l.split_once("_(")?;
+            Some((name.trim_matches(['{', '}']).to_string(), rest.split_once('=')?.1.to_string()))
+        })
+        .chain(crate::views::index_rows::bodies(views))
+        .filter_map(|(name, body)| {
+            let body = parse_system_with(&body, names).ok()?.into_iter().next()?.exprs.into_iter().next()?;
+            Some((format!("{name}_"), body))
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    loop {
+        let before = out.len();
+        for (name, body) in &rows {
+            let vector = matches!(body, Expr::Tuple(_)) || has(body, &|e| matches!(e, Expr::Op { op, .. } if op == "unitvec" || op == "onesvec")) && !matches!(body, Expr::Op { .. } | Expr::Call(..)) || matches!(body, Expr::Op { op, .. } if op == "unitvec" || op == "onesvec");
+            if !out.contains(name) && (vector || calls_point(body, &out)) {
+                out.push(name.clone());
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
     }
 }
 
@@ -2017,6 +2059,8 @@ fn has_vector_or_matrix(e: &Expr) -> bool {
         Expr::Op { op, .. } if op == "meet" => true,
         // 対角行列 `A = {diag}(1, −1)` は、中に行列の括弧が無くても行列
         Expr::Op { op, .. } if op == "diag" => true,
+        // 点の並びの共分散行列 `C = {cov}(P)`
+        Expr::Op { op, args } if matches!(op.as_str(), "cov" | "Cov") && args.len() == 1 => true,
         Expr::Call(_, args) | Expr::Op { args, .. } => args.iter().any(has_vector_or_matrix),
         _ => false,
     }
@@ -2402,6 +2446,11 @@ pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     defined_set(name).map(|s| crate::views::terms::open(crate::views::limits::open(crate::views::recursion::settled(settled(s)))))
 }
 
+/// 定義に書いたままの集合（点の文字 $x\in\{0,1\}^4$ を、成分の組に開かない）
+pub(crate) fn set_as_written(name: &str) -> Option<crate::parser::SetE> {
+    defined_set(name)
+}
+
 fn defined_set(name: &str) -> Option<crate::parser::SetE> {
     let defs = current();
     if let Some(reason) = defs.broken.get(name) {
@@ -2747,6 +2796,7 @@ pub fn def_line_label() -> Option<String> {
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
             // zeta の定義 → ζ の定義（数字の付かないギリシャ文字だけ）
             let name = if name.contains('_') || name.ends_with(|c: char| c.is_ascii_digit()) { name } else { crate::views::choice::greek(&name) };
+            let name = crate::own_letters::face(&name).unwrap_or(name);
             // 筆記体の cal_C は C、C_infty は C_∞
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
             let name = if written { pretty_name(&name) } else { name };
@@ -2950,6 +3000,11 @@ fn field_value(whole: &Expr, arg: &Expr) -> bool {
     by_name(l) && (is_vector_operator(r) || !matches!(arg, Expr::Tuple(_)) && ["x", "y", "z"].iter().any(|v| arg.uses_var(v)))
 }
 
+/// 式の中に、番号の付いた名前 `a_(k)`・`F_(k)(x)` があるか
+fn has_index(e: &Expr) -> bool {
+    has(e, &|e| matches!(e, Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED))
+}
+
 fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|x| {
@@ -3137,6 +3192,8 @@ pub(crate) struct Expander<'a> {
     flat_gradient: bool,
     /// 点ごとに範囲の変わる Σ・Π の添字（中の Σ・Π の端に使える。[`ends`]）
     moving: Vec<String>,
+    /// 番号と範囲を付けた族の値（[`crate::views::index_rows`]）
+    pub(crate) families: crate::views::index_rows::Memo,
 }
 
 /// 積分している経路の片（文書 6 の Z2）
@@ -3603,7 +3660,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(),
+            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(), families: Default::default(),
         }
     }
 
@@ -4141,6 +4198,11 @@ impl<'a> Expander<'a> {
                 let e = self.sub_call(args)?;
                 return self.val(&e);
             }
+            // 乱数の並びの最大・最小 max_{1≤i≤n} X_i
+            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) && !self.defs.views.is_empty() && crate::views::random::over_numbers(args) => {
+                crate::views::random::extremum(self, op, args).unwrap_or_else(|| Err("乱数の最大・最小は、max_{1 ≤ i ≤ n} X_i のように番号の範囲を書いてください".into()))?
+            }
+            Expr::Op { op, args } if op.starts_with("boxat:") => Val::S(boxes::part(self, op, args).unwrap_or_else(|| Err("内部エラー: 箱の積分の成分".into()))?),
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());
@@ -4230,6 +4292,11 @@ impl<'a> Expander<'a> {
                 Val::S(crate::diff::sub(at(hi)?, at(lo)?))
             }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
+            // 次元が文字の箱の上の積分 ∫_{[0,1]^n} f(x) dx
+            Expr::Binder { op, var, args, body } if op == boxes::BOX => {
+                let e = boxes::separated(self, var, args, body, false)?;
+                Val::S(self.scalar(&e)?)
+            }
             Expr::Binder { op, var, args, body } if op == crate::parser::FP_INT => Val::S(self.finite_part(var, args, body)?),
             // 留数・回転数（文書 6 の Z3）
             Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),
@@ -5521,6 +5588,12 @@ impl<'a> Expander<'a> {
         let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err("内部エラー: 集合の上の総和の形".into()) };
         let names = Self::index_vars(vars)?;
+        // 束縛する文字と同じ名前のスライダーがあると、添字 a_k の k がスライダーの値になってしまう
+        if names.iter().any(|n| self.params.contains_key(n)) && has_index(body) {
+            let put = |v: &str| names.iter().any(|n| n == v && self.params.contains_key(n)).then(|| Expr::Var(format!("{v}'")));
+            let args: Vec<Expr> = args.iter().map(|a| a.substitute(&put)).collect();
+            return self.set_sum(sum, &args);
+        }
         let cond = index_condition(sym, &names, cond)?;
         let shared = if let [v] = names.as_slice() { same_range(v, &cond, body) } else { None };
         let body = shared.as_ref().unwrap_or(body);
@@ -5544,6 +5617,9 @@ impl<'a> Expander<'a> {
             // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
             if let Some(v) = self.prime_values_total(sum, &names, &cond, body, &values) {
                 return Ok(Expr::Num(v));
+            }
+            if crate::views::index_rows::used(self, body) {
+                return self.numbered_terms(sum, &names, values.iter().cloned(), values.len(), body);
             }
             // そのほかも上限を付けない（BF17・決めたこと 2）: 項が数になる式は数で足す・掛ける。座標の入る項は、点ごとに添字の組を回して
             // 足す・掛ける命令にする（`pointwise::series`。式に展開すると木が大きくなりすぎる）
@@ -11812,6 +11888,43 @@ impl<'a> Expander<'a> {
         Some((progs, known))
     }
 
+    /// 領域の条件が、切り口を探す標本の間隔より細かく波打つか（$x^2+y^2+z^2+\sin200\pi z\le1$）。三角関数・段のある関数の引数が、
+    /// 領域を囲む箱の上で動く幅（区間演算）で決める。このとき、見つけた切り口の外にも領域があるかもしれず、誤差の見積もりは当てにならない
+    fn edge_waves(&self, vars: &[String], pairs: &[(Expr, bool, Expr)], progs: &[crate::eval::Program], known: &[(Option<f64>, Option<f64>)]) -> bool {
+        let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
+        let args = RefCell::new(Vec::new());
+        for (l, _, r) in pairs {
+            for side in [l, r] {
+                side.rewrite(&|x| {
+                    // 半波 1 つの引数の幅
+                    let (u, half) = match x {
+                        Expr::Call(Func::Sin | Func::Cos | Func::Tan, a) if a.len() == 1 => (a[0].clone(), std::f64::consts::PI),
+                        Expr::Call(Func::Floor | Func::Ceil, a) if a.len() == 1 => (a[0].clone(), 1.0),
+                        Expr::Call(Func::Mod, a) if a.len() == 2 => (Expr::Bin(BinOp::Div, Box::new(a[0].clone()), Box::new(a[1].clone())), 1.0),
+                        _ => return None,
+                    };
+                    if vars.iter().any(|v| u.uses_var(v)) {
+                        args.borrow_mut().push((u, half));
+                    }
+                    None
+                });
+            }
+        }
+        let args = args.into_inner();
+        if args.is_empty() {
+            return false;
+        }
+        let Ok(Some(ext)) = crate::region::extent(progs.to_vec(), vars.len(), known, Vec::new()) else { return true };
+        let boxes: Vec<crate::interval::Interval> = (0..vars.len()).map(|i| crate::interval::Interval::new(ext.lo[i], ext.hi[i])).collect();
+        args.iter().any(|(u, half)| {
+            let Ok(p) = crate::eval::Program::compile_with(u, &names, self.params) else { return true };
+            match p.eval_interval(&boxes) {
+                crate::interval::Range::Known(i) => !((i.hi - i.lo) / half <= crate::region::waves_found(vars.len())),
+                _ => true,
+            }
+        })
+    }
+
     /// 値が定数になる領域の積分で、中身 g が積分の変数を含む max・min・⌊⌋・⌈⌉ を含むとき、それぞれが 1 つの式になる所
     /// （max(a, b) は a ≥ b と a < b、⌊u⌋ は k ≤ u < k + 1）に領域を分け、部分ごとの積分（[`Self::general_region`]）の和にする（#305）。
     /// 中身の中で値が跳ぶ・折れると、適応型の積分は計算の回数の上限に届き、粗い求積に戻って誤差の大きい値になる。
@@ -11975,9 +12088,15 @@ impl<'a> Expander<'a> {
             if let Some(v) = rv {
                 if budget.rough.get() {
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
+                } else if self.edge_waves(vars, pairs, &progs, &known) {
+                    add_note(EDGE_WAVES);
                 }
                 return Ok(Some(Expr::Num(v)));
             }
+        }
+        // 適応型の積分が計算の回数を使い切った領域も、ここへ来る
+        if self.edge_waves(vars, pairs, &progs, &known) {
+            add_note(EDGE_WAVES);
         }
         let points = crate::region::quadrature(progs, n, &known)?;
         self.int_depth += n;
@@ -13034,6 +13153,12 @@ impl<'a> Expander<'a> {
     }
 
     fn sum_or_prod(&mut self, sum: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        // 束縛する文字と同じ名前のスライダーがあると、添字 a_k の k がスライダーの値になってしまう
+        if self.params.contains_key(var) && has_index(body) {
+            let own = format!("{var}'");
+            let body = body.substitute(&|v: &str| (v == var).then(|| Expr::Var(own.clone())));
+            return self.sum_or_prod(sum, &own, args, &body);
+        }
         let sym = if sum { "Σ" } else { "Π" };
         let [lo, hi] = args else {
             return Err(format!("{sym} は、範囲を {sym}_{{{var}=1}}^{{10}} の形で書いてください"));
@@ -13156,6 +13281,10 @@ impl<'a> Expander<'a> {
                 return Ok(Expr::Num(v));
             }
         }
+        // 番号と範囲を付けた族の項は、番号を入れてから 1 つずつ（範囲の外の番号は、そこで誤りになる）
+        if (b - a) as u64 >= MAX_TERMS as u64 && crate::views::index_rows::used(self, body) {
+            return self.numbered_terms(sum, &[var.to_string()], (a..=b).map(|k| vec![k as f64]), (b - a + 1) as usize, body);
+        }
         if (b - a) as u64 >= MAX_TERMS as u64 {
             // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
             if let Some(v) = self.many_terms(sum, var, a, b, body) {
@@ -13208,6 +13337,46 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
+    }
+
+    /// 番号と範囲を付けた族を使う、項の多い Σ・Π: 項に番号を入れて、数を足す・掛ける。項の数に上限は無く、時間だけ区切る
+    fn numbered_terms(&mut self, sum: bool, names: &[String], values: impl Iterator<Item = Vec<f64>>, count: usize, body: &Expr) -> Result<Expr, String> {
+        let sym = if sum { "Σ" } else { "Π" };
+        let job = crate::timing::job();
+        let (mut total, mut product) = (Vec::new(), crate::accurate::Product::default());
+        let mut shape: Option<Expr> = None;
+        for (done, at) in values.enumerate() {
+            let t = self.scalar(&body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| Expr::Num(at[k]))))?;
+            let items = match &t {
+                Expr::Tuple(v) | Expr::Matrix { items: v, .. } if sum => v.clone(),
+                t => vec![t.clone()],
+            };
+            let v = self.real_values(&items).ok_or_else(|| format!("{sym} の項が多いので、項は数だけの式にしてください（{count} 個）"))?;
+            if total.is_empty() {
+                total = vec![crate::accurate::Sum::default(); v.len()];
+            }
+            if total.len() != v.len() {
+                return Err(format!("{sym} の項の成分の数がそろっていません"));
+            }
+            if sum {
+                total.iter_mut().zip(&v).for_each(|(s, v)| s.add(*v));
+            } else {
+                product.add(v[0]);
+            }
+            shape.get_or_insert(t);
+            if done % 64 == 0 && job.out_of_time() {
+                return Err(format!("{sym} の項が多く、時間の中で計算できませんでした（{count} 個のうち {done} 個まで）"));
+            }
+        }
+        if !sum {
+            return Ok(Expr::Num(product.value()));
+        }
+        let mut items = total.iter().map(|s| Expr::Num(s.value()));
+        Ok(match shape {
+            Some(Expr::Tuple(_)) => Expr::Tuple(items.collect()),
+            Some(Expr::Matrix { rows, cols, .. }) => Expr::Matrix { rows, cols, items: items.collect() },
+            _ => items.next().unwrap_or(Expr::Num(0.0)),
+        })
     }
 
     /// 項が数になる Σ・Π（var = a, …, b）を、式に展開せずに数で計算する（[`crate::accurate::Sum`]。文書 19 の D15）。
@@ -14631,6 +14800,9 @@ fn gamma_ratio(p: f64, q: f64) -> Option<f64> {
     let lg = |v: f64| crate::special::log_gamma(num_complex::Complex64::new(v, 0.0)).re;
     Some((lg(p) - lg(q)).exp())
 }
+
+/// 切り口を探す標本の間隔より細かく波打つ領域の積分の知らせ（[`Expander::edge_waves`]）
+const EDGE_WAVES: &str = "領域の境目が細かく波打つので、標本で探した範囲の上の近似です（細い部分を見落としているかもしれません）";
 
 /// 式 e の、点 `at`（変数 `names`）での値と、まわりからの極限。変数とパラメータのほかに文字が残れば None
 /// var の多項式か（係数は var を含まない式でよい。累乗は 0 以上の整数の定数だけ）

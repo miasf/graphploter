@@ -19,7 +19,7 @@ const scene = (feature: string) => ({ scene: { feature } })
 // 1. ⚙ を出す行
 const rows: [string, string, object, string[]][] = [
   [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
-  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
+  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim', 'equiv', 'spread']],
   ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
   // 図にした後も、同じ行に出る（⚙ で戻せる）
   [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'elim', 'equiv']],
@@ -36,6 +36,20 @@ const rows: [string, string, object, string[]][] = [
   [R`N\left(A\right)=\sup_{\left\|v\right\|=1}\left\|Av\right\|`, 'N の定義（行列を渡して使います。絵は A の行の行列）', scene('subspaces'), ['norm']],
   // 絵を入れたまま、スライダーで逆行列が無くなった行（切れるように）
   [R`\left\|A\right\|\left\|A^{-1}\right\|`, '', { error: '逆行列がありません', view: { linalg: 'norm' } }, ['norm']],
+  // 成分が 4 つ以上の点の並び・集合・行列は、広がりの向きからも（選んだ前後で同じ並び）
+  [R`P=\left[\left(1,2,3,4\right),\left(0,1,0,2\right)\right]`, 'P の定義', {}, ['qr', 'spread']],
+  [R`P=\left[\left(1,2,3,4\right),\left(0,1,0,2\right)\right]`, 'P の定義（広がりの向きから見た図（2 個の点・4 成分））', scene('principal'), ['qr', 'spread']],
+  [R`P=\left\{\left(1,f(2,3),3,\frac{1}{2}\right),\left(0,1,0,2\right)\right\}`, '有限集合（2 個）', {}, ['spread']],
+  [R`D=\begin{pmatrix}1&2&3&4\\0&1&0&2\end{pmatrix}`, 'D の定義（広がりの向きから見た図（2 個の点・4 成分））', scene('principal'), ['four', 'qr', 'norm', 'elim', 'equiv', 'spread']],
+  ['A^2', '4×4 の行列', {}, ['spread']],
+  ['A^2', '広がりの向きから見た図（4 個の点・4 成分）', scene('principal'), ['spread']],
+  // 誤りになっても戻せる
+  [R`P=\left[\left(1,2,3,q\right)\right]`, '', { error: '変数', view: { linalg: 'spread' } }, ['qr', 'spread']],
+  // 3 成分までの点・成分の中のカンマ・数の並び
+  [R`P=\left[\left(1,2,3\right),\left(0,1,0\right)\right]`, 'P の定義', {}, ['qr']],
+  [R`P=\left[\left(f(1,2),g(3,4)\right)\right]`, 'P の定義', {}, ['qr']],
+  [R`S=\left\{1,2,3,4,5\right\}`, '有限集合（5 個）', {}, []],
+  [R`L=\left[1,2,3,4\right]`, '数の並び（4 個）', {}, []],
   // 出さない行
   [R`\left\|A\right\|\left\|A^{-1}\right\|`, '', { error: '逆行列がありません' }, []],
   [R`f\left(v\right)=Av`, 'f の定義（ベクトルを渡して使います）', scene('subspaces'), []],

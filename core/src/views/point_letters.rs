@@ -53,14 +53,17 @@ pub(crate) fn open_formula(f: Formula) -> Formula {
         Formula::Nand(a, b) => Formula::Nand(go(a), go(b)),
         Formula::Nor(a, b) => Formula::Nor(go(a), go(b)),
         Formula::Big { or, vars, cond, body } => big(or, vars, *cond, *body),
-        Formula::Quant { exists, var, range, body } => quantified(exists, var, range, *body),
+        Formula::Quant { exists, var, range, body } => {
+            let f = quantified(exists, var, range, *body);
+            crate::logic::corners::opened(&f).unwrap_or(f)
+        }
         f => f,
     }
 }
 
 /// 集合の点の成分の数（2 以上で、描く・調べる道のある数まで）
 fn size(s: &SetE) -> Option<usize> {
-    crate::logic::arity(s, &crate::expand::set_def).ok().filter(|n| (2..=6).contains(n))
+    crate::logic::arity(s, &crate::expand::set_def).ok().filter(|n| (2..=64).contains(n))
 }
 
 fn letter(e: &Expr) -> Option<&String> {
@@ -102,6 +105,11 @@ pub(crate) fn uses_point(e: &Expr, cond: &Formula) -> bool {
 /// 式の文字 `name` を、点の成分の組に替える
 pub(crate) fn put_point(e: &Expr, name: &str, items: Vec<Expr>) -> Expr {
     put_expr(e, &[(name.to_string(), items)])
+}
+
+/// 条件の文字 `name` を、点の成分の組に替える
+pub(crate) fn put_formula(f: &Formula, name: &str, items: Vec<Expr>) -> Formula {
+    put(f, &[(name.to_string(), items)])
 }
 
 /// 文字の成分の名前。利用者の書けない名前なので、ほかの名前とぶつからない
@@ -184,7 +192,8 @@ fn builder(point: Expr, cond: Formula) -> SetE {
             (n, v)
         })
         .collect();
-    SetE::Builder { point: put_expr(&point, &new), cond: Box::new(put(&cond, &new)) }
+    // 点の文字を開くと、中の ∀y (x·y ≤ 1) が y の 1 次式と分かる
+    SetE::Builder { point: put_expr(&point, &new), cond: Box::new(crate::logic::corners::everywhere(put(&cond, &new))) }
 }
 
 /// 外で決まっている名前（スライダー・定義）か

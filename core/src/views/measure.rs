@@ -232,6 +232,13 @@ fn crossed(s: &SetE, params: &Params) -> bool {
 
 /// 命令の計算（値の欄・厳密値の欄・絵の行が同じものを使う）
 fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
+    // 次元の高い、とびとびの成分のある直積の部分集合は、点を並べずに数える
+    let counts = matches!((op, args.first()), ("measure", Some(Expr::Var(m))) if m == "count") || op == "size";
+    if let Some(n) = args.last().and_then(set_of).filter(|_| counts).and_then(super::product_sets::count) {
+        let n = n?;
+        let note = if n.is_infinite() { "点が無限個あるので、個数は ∞" } else { "有限集合なので、個数" };
+        return Ok(Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec![note.into()] });
+    }
     let set = super::set_size::lettered(super::terms::open(lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?)));
     // 複素数の集合 |{z ∈ ℂ ∣ z⁵ = 1}| は、平面の点の集合（式の中の集合は、読んだときには直していない）
     let set = super::complex_sets::lift_set(&set).unwrap_or(set);
@@ -308,6 +315,7 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
         _ => {
             // |A|: 有限集合なら個数、ほかは長さ・面積・体積
             let count = |n: f64, note: &str| Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec![note.into()] };
+
             // 値の決まっていない文字のある条件は、どの要素も当てはまらず 0 個と数えてしまうので、数えない
             if let Some(v) = unsettled(&set, x.params).filter(|_| sets::Sets::new(x.params).countable(&set)) {
                 return Err(format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"));

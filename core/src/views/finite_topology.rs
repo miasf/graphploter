@@ -210,7 +210,7 @@ fn item_text(i: &Item) -> Result<String, String> {
     let p = match i {
         Item::Tag(n) => return Ok(n.clone()),
         Item::Point(p) => p,
-        Item::Set(_) => return Err("位相の台の元は、数・点・文字にしてください".into()),
+        Item::Set(_) | Item::Perm(_) | Item::Tuple(_) => return Err("位相の台の元は、数・点・文字にしてください".into()),
     };
     let one = |n: &super::SetNum| -> Result<String, String> {
         // 2 進で割り切れる数（文字の元の目印も）は、小数で書いても同じ値

@@ -1,5 +1,5 @@
 // renderMode.ts の自動の判定のテスト（docs/plan-performance.md の O1・O2）。実行: npm test
-import { decideAuto, deviceAuto, isSoftwareRenderer, perPixelCost, wantGpu, type GpuProbe } from './renderMode.ts'
+import { decideAuto, deviceAuto, EMPTY_MESH_LIMIT_MS, isSoftwareRenderer, MOVING_LIMIT_MS, nextSize, perPixelCost, slowReason, STILL_LIMIT_MS, wantGpu, type GpuProbe } from './renderMode.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -78,6 +78,16 @@ near('perPixelCost: 差が負なら上から抑えた値', perPixelCost({ px: 92
 near('perPixelCost: 差が 0 でも上から抑えた値', perPixelCost({ px: 9216, ms: [0.1] }, { px: 36864, ms: [0.1] }), 0.1 / 36864)
 check('perPixelCost: 全部 0 なら 0', perPixelCost({ px: 9216, ms: [0, 0] }, { px: 36864, ms: [0, 0] }), 0)
 check('perPixelCost: 測った時間が無ければ null', perPixelCost({ px: 9216, ms: [] }, { px: 36864, ms: [1] }), null)
+
+// 遅いと見積もった式は、実際の大きさまで描いて確かめる（小さい絵の引き伸ばしだけでメッシュに落とさない）
+check('画面より小さい絵が上限に収まれば、次の大きさへ', nextSize(768, 1920, [90], 250), 'up')
+check('画面いっぱいで収まれば画素ごと', nextSize(1920, 1920, [240], 250), 'fits')
+check('画面が小さい端末は 1 回で画面いっぱい', nextSize(780, 780, [60], 250), 'fits')
+check('1 回遅いだけでは決めない', nextSize(1920, 1920, [900], 250), 'again')
+check('遅い回があっても、最小が収まれば画素ごと', nextSize(1920, 1920, [900, 40], 250), 'fits')
+check('小さい絵でも、何回描いても上限を超えればメッシュ', nextSize(768, 1920, [400, 380, 390], 250), 'slow')
+check('上限の順: 動かしている間 < 止まっているとき < メッシュに面が無いとき', MOVING_LIMIT_MS < STILL_LIMIT_MS['3d'] && STILL_LIMIT_MS['3d'] < EMPTY_MESH_LIMIT_MS, true)
+check('理由は実測の時間', [slowReason(312.4, false).includes('1 コマの実測 312 ms'), slowReason(130, true).includes('動かしている間の')], [true, true])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('renderMode.ts: すべて成功')

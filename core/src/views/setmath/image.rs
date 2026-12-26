@@ -283,5 +283,5 @@ pub(super) fn alone(source: &str) -> bool {
 
 /// 行の文を、説明に書く形に（`f^(-1)(f([1,2]))` → f⁻¹(f([1, 2]))）
 pub(crate) fn shown(source: &str) -> String {
-    source.replace("^(-1)", "⁻¹").replace('⦃', "{").replace('⦄', "}").replace('-', "−").replace(',', ", ").replace("^(2)", "²").replace("^(3)", "³")
+    crate::own_letters::plain(source).replace("^(-1)", "⁻¹").replace('⦃', "{").replace('⦄', "}").replace('-', "−").replace(',', ", ").replace("^(2)", "²").replace("^(3)", "³")
 }

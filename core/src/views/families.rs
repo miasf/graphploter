@@ -134,7 +134,7 @@ fn head(left: &str) -> Option<(String, Style, Vec<String>)> {
 }
 
 /// 右辺が、書き方だけで集合と分かるか
-fn set_text(right: &str) -> bool {
+pub(crate) fn set_text(right: &str) -> bool {
     if !measure::alone(right) || right.contains("⦄=") || measure::value_row(right) {
         return false;
     }
@@ -408,6 +408,10 @@ fn opened(f: &Family, args: &[Expr]) -> Result<SetE, String> {
         return Err(format!("{} の文字は {} 個です", f.shown(&f.letters), f.letters.len()));
     }
     if let Some(e) = looped(&f.key(), &f.shown(&f.letters)) {
+        return Err(e);
+    }
+    // 番号の範囲を書いた族（$C_i=[i,i+1),\ 0\le i<n$）の、範囲の外の番号
+    if let Some(e) = super::index_rows::set_outside(&f.name, args).filter(|_| f.style == Style::Sub) {
         return Err(e);
     }
     let key = f.key();

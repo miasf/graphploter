@@ -50,7 +50,7 @@ fn rank_in(s: &Set, memo: &mut Memo<Option<usize>>) -> Option<usize> {
             }
             let r = l.items.iter().try_fold(0, |m, i| match i {
                 Item::Set(s) => rank_in(s, memo).map(|r| m.max(r + 1)),
-                Item::Point(_) | Item::Tag(_) => None,
+                _ => None,
             });
             memo.insert(Rc::as_ptr(l), r);
             r
@@ -91,7 +91,7 @@ pub(super) fn name(i: &Item, digits: bool) -> String {
 /// 中に数・点が 1 つも無いか
 fn pure(i: &Item, memo: &mut Memo<bool>) -> bool {
     match i {
-        Item::Point(_) | Item::Tag(_) => false,
+        Item::Point(_) | Item::Tag(_) | Item::Perm(_) | Item::Tuple(_) => false,
         Item::Set(Set::List(l)) => {
             if let Some(p) = memo.get(&Rc::as_ptr(l)) {
                 return *p;

@@ -28,17 +28,6 @@ export type ProbeResult = { small: Timing; large: Timing; abortRatio: number | n
 /** 画面の大きさ（CSS の画素）・今の画素密度・止まっているときの画素の縦の数（光線の 1 画素の大きさ） */
 export type ProbeView = { cssW: number; cssH: number; ratio: number; pixelH: number }
 
-/** 何回かに分けて測った時間を合わせる（小・大の時間を並べる。打ち切りの割合は先に数えたもの） */
-export function mergeProbe(a: ProbeResult | null, b: ProbeResult): ProbeResult {
-  if (!a) return b
-  return {
-    small: { px: b.small.px, ms: [...a.small.ms, ...b.small.ms] },
-    large: { px: b.large.px, ms: [...a.large.ms, ...b.large.ms] },
-    abortRatio: a.abortRatio ?? b.abortRatio,
-    totalMs: a.totalMs + b.totalMs,
-  }
-}
-
 /** 横 width 画素で、画面の縦横比のまま描く範囲（画面のほうが小さければ画面の横の画素数） */
 export function probeSize(width: number, view: ProbeView): { w: number; h: number } {
   const cw = Math.max(1, view.cssW)
@@ -68,6 +57,7 @@ export function countAborts(px: Uint8Array): number {
  * 層 t を画面の左下に描いて測る。光ありのふつうの描画（uProbe = 0）で、横 192 画素と 384 画素を 2 回ずつ（小・大・小・大）描き、
  * 1 画素の readPixels で描き終わりを待って時間を取る。3D で abort なら先に、打ち切りの数え（uProbe = 1、横 192 画素）を 1 回描く
  * （描画は 5 回。これが温めにもなる）。光線の回数は止まっているときの上限で、1 画素の大きさは画面の大きさのもの（同じ深さまで詰める）。
+ * only なら、横 only.width 画素（画面まで）の絵を 1 回だけ描き、時間を large に入れる（実際の大きさで確かめるとき。budget は光線の回数の上限）。
  * 測る間だけ層をシーンに足し、ほかを隠す。終わったら全部元に戻す（呼んだ側が、ふつうの絵で描き直すこと）
  */
 export function probeLayer(
@@ -77,11 +67,12 @@ export function probeLayer(
   t: ProbeTarget,
   view: ProbeView,
   abort = true,
+  only: { width: number; budget?: { maxIter: number; work: number } } | null = null,
 ): ProbeResult {
   const start = performance.now()
   const ratio = view.ratio
   const small = probeSize(PROBE_SMALL_W, view)
-  const large = probeSize(PROBE_LARGE_W, view)
+  const large = probeSize(only?.width ?? PROBE_LARGE_W, view)
   const counted = probeSize(PROBE_ABORT_W, view)
   const added = t.mesh.parent !== scene
   if (added) scene.add(t.mesh)
@@ -106,9 +97,10 @@ export function probeLayer(
   scene.background = null
   const ray = t.ray
   const budget = ray ? { maxIter: ray.uMaxIter.value, work: ray.uWork.value } : null
-  if (ray && t.still) {
-    ray.uMaxIter.value = t.still.maxIter
-    ray.uWork.value = t.still.work
+  const use = only?.budget ?? t.still
+  if (ray && use) {
+    ray.uMaxIter.value = use.maxIter
+    ray.uWork.value = use.work
   }
   if (ray) t.mesh.userData.pixelH = view.pixelH
   const prevColor = renderer.getClearColor(new THREE.Color())
@@ -140,11 +132,13 @@ export function probeLayer(
       ray.uProbe.value = 0
       res.abortRatio = countAborts(px)
     }
-    for (let k = 0; k < 2; k++) {
-      for (const [s, out] of [
-        [small, res.small],
-        [large, res.large],
-      ] as const) {
+    for (let k = 0; k < (only ? 1 : 2); k++) {
+      for (const [s, out] of only
+        ? ([[large, res.large]] as const)
+        : ([
+            [small, res.small],
+            [large, res.large],
+          ] as const)) {
         const t0 = performance.now()
         draw(s)
         wait()

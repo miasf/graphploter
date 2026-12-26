@@ -111,6 +111,32 @@ fn a_named_set_in_four_dimensions_is_a_figure() {
     assert!(k.contains("平面の点どうしの関係") && k.contains("次元を 4 にしてください"), "{k}");
 }
 
+/// 断面を動かしたら計算し直す: 断面の値だけで決まる条件の文字も、使った文字に入る
+#[test]
+fn conditions_on_the_section_alone_are_noted_as_used() {
+    for (row, names) in [("x^2+y^2+z^2<=1,w∈ℤ", &["w"][..]), ("x^2+y^2+z^2<=1,w>=0", &["w"]), ("x^2+y^2+z^2<=1,w<=a", &["w", "a"]), ("x^2+y^2+z^2<=1,z>=0", &[])] {
+        let used = page(4, &[row]).param("a", 2.0).draw().used;
+        let used: Vec<&str> = used.split(',').collect();
+        for n in ["w", "a"] {
+            assert_eq!(used.contains(&n), names.contains(&n), "{row} の {n}: {used:?}");
+        }
+    }
+}
+
+/// 成分に式のある 4 つ組の集まりは、名前を付けても点の集まり。関係とは言わず、次元を案内する
+#[test]
+fn a_named_family_of_four_components_is_a_set_of_points() {
+    let p = "P=⦃(i,2i,k,-k)∣(i∈ℤ)∧(0<=i<n)∧(k∈ℤ)∧(0<=k<3)⦄";
+    let bare = &p[2..];
+    for row in [p, bare] {
+        let k = page(3, &[row]).param("n", 4.0).kind().unwrap();
+        assert!(k.contains("点の集合") && k.contains("次元を 4 にしてください") && !k.contains("関係"), "{row}: {k}");
+    }
+    // 次元を 4 にすれば、点の影が描ける
+    let d = page(4, &[p]).param("n", 2.0).draw();
+    assert!(d.kind.contains("点の族（6 個）"), "{}", d.kind);
+}
+
 /// 複素数の成分の組は、実部と虚部の座標の曲線
 #[test]
 fn complex_components_become_two_coordinates() {

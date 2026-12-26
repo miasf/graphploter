@@ -372,7 +372,7 @@ fn solve(parts: &[Expr; 3], row: &Row) -> Option<[Expr; 3]> {
             let open: Vec<usize> = (0..3).filter(|&v| found[v].is_none() && parts[i].uses_var(vars[v])).collect();
             let [v] = open[..] else { return None };
             let slope = crate::diff::diff(&parts[i], vars[v]).ok()?;
-            // 傾きが、その文字に依らないか（3 か所で比べる）
+            // 傾きが、その文字に依らないか（式の形と、3 か所の値で）
             let p = row.compile(&slope, &vars).ok()?;
             let at = |t: f64| {
                 let q = [0, 1, 2].map(|k| [if k == v { t } else { [0.37, -0.81, 0.59][k] }]);
@@ -380,6 +380,9 @@ fn solve(parts: &[Expr; 3], row: &Row) -> Option<[Expr; 3]> {
                 p.eval_batch_real(&[&q[0], &q[1], &q[2]], &mut out);
                 out[0]
             };
+            if crate::solve::form::degree(&parts[i], &[vars[v]], &vars, row.params).is_none_or(|d| d > 1) {
+                return None;
+            }
             let (a, b, c) = (at(0.31), at(-1.7), at(2.9));
             (a.is_finite() && a != 0.0 && (a - b).abs() <= 1e-12 * a.abs() && (a - c).abs() <= 1e-12 * a.abs()).then_some((i, v, slope))
         })?;

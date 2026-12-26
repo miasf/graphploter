@@ -444,7 +444,10 @@ fn line_family(f: &Expr, var: &str, consts: &Params) -> Result<Option<[Expr; 2]>
             checked += 1;
         }
     }
-    if checked == 0 {
+    // 点での値だけでは決めない（sin 10πx は、どの点でも 0）: 次数は式の形で
+    let names = ["x", "y", var];
+    let shape = |e: &Expr, coords: &[&str]| crate::solve::form::degree(e, coords, &names, consts);
+    if checked == 0 || shape(f, &names[..2]).is_none_or(|d| d > 1) {
         return Ok(None);
     }
     let a = crate::diff::diff(f, "x")?;
@@ -463,11 +466,12 @@ fn line_family(f: &Expr, var: &str, consts: &Params) -> Result<Option<[Expr; 2]>
     };
     let ts = [0.37, 1.31, -0.83, 2.9, -2.2];
     let dets: Vec<f64> = ts.iter().filter_map(|&t| at(&det, t)).collect();
-    if dets.is_empty() || dets.iter().all(|d| d.abs() <= 1e-12) {
+    let sure = |e: &Expr| shape(e, &[var]) == Some(0);
+    if dets.is_empty() || dets.iter().all(|d| d.abs() <= 1e-12) && sure(&det) {
         return Err("平行な直線の族なので、包絡線はありません".into());
     }
     let pts: Vec<[f64; 2]> = ts.iter().filter_map(|&t| Some([at(&px, t)?, at(&py, t)?])).collect();
-    if pts.len() >= 2 && pts.iter().all(|p| (p[0] - pts[0][0]).abs() <= 1e-9 * (1.0 + p[0].abs()) && (p[1] - pts[0][1]).abs() <= 1e-9 * (1.0 + p[1].abs())) {
+    if pts.len() >= 2 && pts.iter().all(|p| (p[0] - pts[0][0]).abs() <= 1e-9 * (1.0 + p[0].abs()) && (p[1] - pts[0][1]).abs() <= 1e-9 * (1.0 + p[1].abs())) && sure(&px) && sure(&py) {
         return Err(format!("直線がすべて点 ({}, {}) を通るので、包絡線はありません", short(pts[0][0]), short(pts[0][1])));
     }
     Ok(Some([px, py]))

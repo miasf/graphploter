@@ -130,7 +130,7 @@ pub(crate) fn degree(e: &Expr, v: &str) -> Option<u8> {
 }
 
 /// 座標を含まない式の値（含めば None）
-fn constant(e: &Expr, params: &Params) -> Option<f64> {
+pub(crate) fn constant(e: &Expr, params: &Params) -> Option<f64> {
     let p = Program::compile_with(e, &[], params).ok()?;
     let mut value = [C::default()];
     p.eval_batch(&[], &mut value);
