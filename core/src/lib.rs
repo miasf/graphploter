@@ -91,6 +91,7 @@ pub mod jets;
 pub mod selfsimilar;
 pub mod series;
 mod cut_curve;
+mod hidden_cuts;
 mod holes;
 mod limit;
 mod limits_state;
@@ -10064,6 +10065,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     None => inner.inner,
                 };
                 for g in cuts {
+                    hidden_cuts::split_hidden(&mut m, g, ctx.refine);
                     system::trim_mesh(&mut m, &mut system::values_of(g), 8);
                 }
                 let mut first = made.borrow_mut();
@@ -10201,6 +10203,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 if inner.curve {
                     system::clip_segments(&mut m.positions, &mut system::values_of(g), 12);
                 } else {
+                    hidden_cuts::split_hidden(&mut m, g, ctx.refine);
                     system::trim_mesh(&mut m, &mut system::values_of(g), 8);
                 }
             }

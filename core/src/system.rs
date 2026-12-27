@@ -1539,6 +1539,10 @@ pub fn region_faces_typed(
         return m;
     }
     let mut out = mesh::merge(parts, false);
+    if out.indices.is_empty() {
+        // 全部の三角形が領域の外だった。使われない頂点を残すと、何か描けたと数えられ、「この断面は空です」と言えなくなる
+        return Mesh { keep_full: out.keep_full, note: out.note, stats: out.stats, ..Default::default() };
+    }
     if lods.iter().all(|l| l.is_some()) {
         out.lod_mesh = Some(Box::new(mesh::merge(lods.into_iter().flatten().map(|b| *b).collect(), false)));
     }

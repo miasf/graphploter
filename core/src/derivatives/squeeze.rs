@@ -274,7 +274,7 @@ fn resolved(text: &str, near: &Near, sheet: &Sheet) -> Option<String> {
         (args.len() == letters.len()).then_some(())?;
         let args = args.iter().map(|a| formula::read(a, near.calc).ok()).collect::<Option<Vec<_>>>()?;
         let put = |e: &Expr| point::filled(e, &args, near.calc);
-        let t = if args.iter().all(Term::is_number) { point::branch(&body, &args, near.calc)? } else { put(&near.opened(&body, &put)?)? };
+        let t = if args.iter().all(Term::is_number) { point::branch(&body, &args, near.calc, &Default::default())? } else { put(&near.opened(&body, &put)?)? };
         out.push_str(&s.chars(from, s.start(k)));
         out.push_str(&format!("({})", near.calc.engine(&t)?));
         from = s.end(end);

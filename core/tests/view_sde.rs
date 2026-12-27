@@ -259,6 +259,15 @@ fn time_may_be_left_out_or_written_as_an_argument() {
     // 連立: 揺れの無い行も一緒に。E[Y_2] = 1 + 2
     let s = sheet_of(&["dY=X dt", "dX=0.5 dW", "X_0=1", "Y_0=1", "E[Y_2]"]);
     near(&s, 4, 3.0, "連立");
+    // 式は時刻を省き、初期値だけ関数の形で
+    let read = |src: &str, row: &str| {
+        let mut rows = [row.to_string()];
+        let _defs = graph_core::generic::install(src, &mut rows, &Default::default()).unwrap();
+        rows[0].clone()
+    };
+    assert_eq!(read("dX=-2X dt+0.3 dW", "X(0)=1"), "X_0=1");
+    // 過程でない関数の値の行は、そのまま
+    assert_eq!(read("dY=-2Y dt+0.3 dW", "X(0)=1"), "X(0)=1");
     // W を決めていれば、確率微分方程式と読まない
     let s = Sheet::new(&["W(x)=x^(2)", "dX=-2X dt+0.3 dW"]);
     assert!(!s.read(1).is_ok_and(|l| l.kind.contains("の道")), "W の決まった行");

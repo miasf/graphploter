@@ -1,16 +1,21 @@
 //! 微分・極限の行に、値の決まっていない文字が残るとき（$f_x(a,b)$・$\frac{\partial}{\partial s}g(s,t)$・$\nabla f(1,1)\cdot(a,b)$・
 //! $\lim_{t\to0}\frac{f(ta,tb)-f(0,0)}t$）は、文字のまま計算した式で答え、等式はその式どうしを比べる。
 //!
+//! 場合分けの境（$b=a$ など）は、解けるものは代入して計算し直し、そこだけ違う等式は偽、確かめられない等式は「真」と言わない。
+//!
 //! 今までの道が読める行（図・値）には何もしない。場合分けのある関数は、入れた引数が**一般の値のとき**の枝を使い、そう読んだことを注に書く
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::calc::Calc;
 use super::{formula, point, spelled::tell, taken, with_definitions};
-use crate::exact::term::Term;
+use crate::exact::term::{add, mul, neg, pow, sub, Term};
 use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
+
+const GENERIC: &str = "場合分けは、入れた文字が一般の値のときの枝で計算しました（文字が 0 など、特別な値のときは別）";
 
 thread_local! {
     /// 定義の行の右辺を開いている間
@@ -35,6 +40,17 @@ fn undecided(s: &Scan, sheet: &Sheet) -> bool {
         })
         .collect();
     s.names().iter().any(|n| !matches!(n.as_str(), "x" | "y" | "z") && !bound.contains(&n) && !taken(sheet, n))
+}
+
+/// 極限の動く文字
+fn limits(line: &str) -> Vec<String> {
+    let Some(s) = Scan::new(line) else { return Vec::new() };
+    (0..s.len_tokens())
+        .filter_map(|k| match (s.tok(k), s.tok(k + 1), s.tok(k + 2)) {
+            (Some(Tok::Op(o)), Some(Tok::LParen), Some(Tok::Var(v))) if o == "lim" => Some(v.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// 決まっていない文字そのものを微分しているか（∂u/∂x・u'）。u は決めていない関数で、動かない文字ではない
@@ -76,7 +92,8 @@ fn directions(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 /// 場合分けのある関数の呼び出しを、引数が一般の値のときの枝の式に。替えなければ None
-fn generic(line: &str, calc: &Calc, sheet: &Sheet) -> Option<String> {
+/// 0 でないと見なした差は `assumed` に入れる
+fn generic(line: &str, calc: &Calc, sheet: &Sheet, assumed: &RefCell<Vec<Term>>) -> Option<String> {
     let s = Scan::new(line)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -88,12 +105,106 @@ fn generic(line: &str, calc: &Calc, sheet: &Sheet) -> Option<String> {
             return None;
         }
         let args = args.iter().map(|a| formula::read(a, calc).ok()).collect::<Option<Vec<_>>>()?;
-        let t = point::branch(&body, &args, calc)?;
+        let t = point::branch(&body, &args, calc, assumed)?;
         out.push_str(&s.chars(from, s.start(k)));
         out.push_str(&format!("({})", calc.engine(&t)?));
         from = s.end(end);
     }
     (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
+/// 場合分けの境での、等式の成り立ち
+enum Edge {
+    Holds,
+    /// 成り立たない所（$b=a$）
+    Breaks(String),
+    /// 確かめられない所（$a-b=0$）
+    Open(String),
+}
+
+/// 等式 `line` の、0 でないと見なした差 `assumed` がちょうど 0 になる所を、文字を 1 つ解いて代入し、計算し直す。
+/// `bound` は極限の動く文字（近づくだけなので、その文字だけの差は 0 にならない）
+fn edges(line: &str, assumed: Vec<Term>, bound: &[String], calc: &Calc, sheet: &Sheet, depth: usize) -> Edge {
+    let mut open = None;
+    for d in assumed {
+        let d = calc.simple(&d);
+        let free: Vec<String> = calc.letters(&d).into_iter().filter(|v| !bound.contains(v)).collect();
+        if free.is_empty() {
+            continue;
+        }
+        let shown = |t: &Term| super::show::words(&calc.latex(&calc.neat(t)));
+        let place = shown(&d).map_or_else(|| "場合分けの境".to_string(), |d| format!("{d} = 0"));
+        // d = c·v + r で、c が動く文字だけの式なら、0 になるのは v = −r/c のときだけ
+        let solved = free.iter().find_map(|v| {
+            let at = |k: i64| calc.put(&d, v, &Term::int(k)).ok().map(|t| calc.simple(&t));
+            let r = at(0)?;
+            let c = calc.simple(&sub(at(1)?, r.clone()));
+            let line_in_v = calc.zero(&sub(d.clone(), add(vec![mul(vec![c.clone(), Term::Sym(v.clone())]), r.clone()])));
+            if !line_in_v || calc.zero(&c) || calc.letters(&c).iter().any(|l| !bound.contains(l)) {
+                return None;
+            }
+            let root = calc.neat(&mul(vec![neg(r), pow(c, neg(Term::int(1)))]));
+            (!root.has_division_by_zero()).then_some((v.clone(), root))
+        });
+        let Some((v, root)) = solved else {
+            open.get_or_insert(place);
+            continue;
+        };
+        // 動く文字の残る根（b = t）には、とどまれない。近づく途中で通るかは、ここでは決めない
+        if calc.letters(&root).iter().any(|l| bound.contains(l)) {
+            open.get_or_insert(place);
+            continue;
+        }
+        let place = shown(&root).map_or(place, |r| format!("{} = {r}", crate::expand::screen_name(&v)));
+        let judged = (|| {
+            let text = with(line, &v, &calc.engine(&root)?)?;
+            let next = RefCell::new(Vec::new());
+            let text = generic(&text, calc, sheet, &next).unwrap_or(text);
+            let sides = text.split('=').map(|t| formula::read(t.trim(), calc).ok()).collect::<Option<Vec<Term>>>()?;
+            if sides.iter().any(Term::has_division_by_zero) {
+                return None;
+            }
+            let said = formula::verdict(calc, &sides, &[]);
+            Some(if said.starts_with("成り立たない") {
+                Edge::Breaks(place.clone())
+            } else if !said.starts_with("成り立つ") || depth == 0 && !next.borrow().is_empty() {
+                Edge::Open(place.clone())
+            } else {
+                match edges(&with(line, &v, &calc.engine(&root)?)?, next.into_inner(), bound, calc, sheet, depth - 1) {
+                    Edge::Holds => Edge::Holds,
+                    Edge::Breaks(more) => Edge::Breaks(format!("{place}, {more}")),
+                    Edge::Open(more) => Edge::Open(format!("{place}, {more}")),
+                }
+            })
+        })();
+        match judged {
+            Some(Edge::Holds) => {}
+            Some(Edge::Breaks(p)) => return Edge::Breaks(p),
+            Some(Edge::Open(p)) => {
+                open.get_or_insert(p);
+            }
+            None => {
+                open.get_or_insert(place);
+            }
+        }
+    }
+    open.map_or(Edge::Holds, Edge::Open)
+}
+
+/// 文の中の文字 `v` を、式 `to` に替えた文
+fn with(line: &str, v: &str, to: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in s.uses(v).collect::<Vec<_>>() {
+        if matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime)) && s.start(k + 1) == s.end(k) {
+            // 掛け算 a(x+1) のほか、呼び出しの形は替えない
+            return None;
+        }
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!("({to})"));
+        from = s.end(k);
+    }
+    Some(out + &s.chars(from, s.len()))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -125,32 +236,57 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         let calc = Calc::new(sheet.params, BTreeSet::new());
         let line = directions(line, sheet).unwrap_or_else(|| line.to_string());
-        let picked = generic(&line, &calc, sheet);
+        let assumed = RefCell::new(Vec::new());
+        let picked = generic(&line, &calc, sheet, &assumed);
         if nested && picked.is_none() {
             return None;
         }
-        let text = picked.clone().unwrap_or(line);
+        let text = picked.clone().unwrap_or_else(|| line.clone());
         let sides = text.split('=').map(|t| formula::read(t.trim(), &calc).ok()).collect::<Option<Vec<Term>>>()?;
         if sides.iter().any(Term::has_division_by_zero) {
             return None;
         }
-        Some((text, picked.is_some(), sides.iter().map(|t| calc.neat(t)).collect::<Vec<_>>(), sides.iter().map(|t| calc.engine(&calc.neat(t))).collect::<Vec<_>>()))
+        let edge = (picked.is_some() && !nested && sides.len() == 2).then(|| {
+            let bound = limits(&line);
+            edges(&line, assumed.into_inner(), &bound, &calc, sheet, 2)
+        });
+        Some((text, picked.is_some(), edge, sides.iter().map(|t| calc.neat(t)).collect::<Vec<_>>(), sides.iter().map(|t| calc.engine(&calc.neat(t))).collect::<Vec<_>>()))
     });
-    let Some((text, picked, sides, engine)) = answer else { return Ok(None) };
+    let Some((text, picked, edge, sides, engine)) = answer else { return Ok(None) };
     super::remember(super::slope::names(line, sheet));
     // 文字が残らなければ、数の行
     if let ([t], [Some(e)]) = (sides.as_slice(), engine.as_slice()) {
         if t.is_number() {
+            if picked && !nested {
+                tell(notes, GENERIC.into());
+            }
             return Ok(Some(e.clone()));
         }
     }
-    let row = formula::row(&text, BTreeSet::new(), sheet, "式のまま計算すると", notes)?;
+    let mut row = formula::row(&text, BTreeSet::new(), sheet, "式のまま計算すると", notes)?;
+    // 一般の値で成り立っても、場合分けの境で違えば、どの値でも成り立つ等式ではない
+    let holds = edge.is_some() && with_definitions(sheet, || formula::verdict(&Calc::new(sheet.params, BTreeSet::new()), &sides, &[])).starts_with("成り立つ");
+    let mut whole = false;
+    if holds {
+        let kind = match edge {
+            Some(Edge::Breaks(at)) => Some(format!("成り立たない（偽）。{at} のとき、両辺が違います（ほかの一般の値では等しい）")),
+            Some(Edge::Open(at)) => Some(format!("一般の値では等しい。{at} のときは、確かめられません")),
+            _ => {
+                whole = true;
+                None
+            }
+        };
+        if let Some(kind) = kind {
+            row = super::answer(super::Answer { kind, latex: String::new() });
+            whole = true;
+        }
+    }
     let free: Vec<String> = s.names().into_iter().filter(|n| crate::equation::coord_index(n).is_none() && n != "t" && !taken(sheet, n) && engine.iter().flatten().any(|e| crate::generic::uses(e, n))).map(|n| crate::expand::screen_name(&n)).collect();
     if let Some(first) = free.first() {
         tell(notes, format!("{} は、値の決まっていない文字のまま計算しました（{first} = 1 のような行を足すと、その値で計算します）", free.join(", ")));
     }
-    if picked && !nested {
-        tell(notes, "場合分けは、入れた文字が一般の値のときの枝で計算しました（文字が 0 など、特別な値のときは別）".into());
+    if picked && !nested && !whole {
+        tell(notes, GENERIC.into());
     }
     if engine.iter().flatten().any(|e| e.contains('/') || e.contains("^(-") || e.contains("^((-")) {
         tell(notes, "分母が 0 になる値は除きます".into());

@@ -66,7 +66,11 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         return None;
     }
     let names: Vec<String> = scans.iter().filter(|(s, _, from)| differentials(s, *from).iter().any(|n| *n == "t" || noise(n))).map(|r| r.1.clone()).collect();
-    let called = scans.iter().any(|(s, x, _)| names.contains(x) && s.tok(2) == Some(&Tok::LParen));
+    // 初期値だけを関数の形 X(0)=1 で書いた行も
+    let start = |l: &&str| Scan::new(l).is_some_and(|s| {
+        name(&s, 0).is_some_and(|n| names.iter().any(|x| x == n)) && at(&s, 1).is_some_and(|(t, next)| t != "t" && s.tok(next) == Some(&Tok::Rel(Rel::Eq)))
+    });
+    let called = scans.iter().any(|(s, x, _)| names.contains(x) && s.tok(2) == Some(&Tok::LParen)) || lines.iter().any(start);
     let changed = |l: &str| -> Option<String> {
         let s = Scan::new(l.trim())?;
         let equation = head(&s).is_some_and(|(x, _)| names.contains(&x));

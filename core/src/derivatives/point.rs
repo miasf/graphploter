@@ -195,7 +195,8 @@ fn chosen(e: &Expr, sign: &dyn Fn(&Expr) -> Option<i32>, open: &Cell<bool>) -> O
 }
 
 /// 引数 `args`（決まっていない文字の入った式）が一般の値のときの、枝の式。等号・≠ だけで分けた場合分けのほかは、どの値でも同じ枝のときだけ
-pub(super) fn branch(body: &Expr, args: &[Term], calc: &Calc) -> Option<Term> {
+/// 0 でないと見なした、文字の入った差は `assumed` に入れる
+pub(super) fn branch(body: &Expr, args: &[Term], calc: &Calc, assumed: &std::cell::RefCell<Vec<Term>>) -> Option<Term> {
     let put = |e: &Expr| filled(e, args, calc);
     let ordered = Cell::new(false);
     body.rewrite(&|e| {
@@ -212,7 +213,10 @@ pub(super) fn branch(body: &Expr, args: &[Term], calc: &Calc) -> Option<Term> {
         if t.is_number() {
             return crate::exact::values::real_sign(&t).map(i32::from);
         }
-        (!ordered.get()).then_some(1)
+        (!ordered.get()).then(|| {
+            assumed.borrow_mut().push(t);
+            1
+        })
     };
     put(&chosen(body, &sign, &Cell::new(true))?)
 }
