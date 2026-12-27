@@ -897,7 +897,7 @@ export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
       sp('sn(u,m)', 'jacobiSN', 'u, m', 'ヤコビの楕円関数 sn'),
       sp('cn(u,m)', 'jacobiCN', 'u, m', 'ヤコビの楕円関数 cn'),
       sp('dn(u,m)', 'jacobiDN', 'u, m', 'ヤコビの楕円関数 dn'),
-      key('℘(z)', '\\wp_{\\Lambda}\\left(#0\\right)', 'ワイエルシュトラスの ℘ 関数（格子の行 Λ=ℤ+iℤ が要る）'),
+      sp('℘(z)', '℘_Λ', 'z', 'ワイエルシュトラスの ℘ 関数（格子の行 Λ=ℤ+iℤ が要る）', '\\wp_{\\Lambda}'),
     ],
   },
   {
