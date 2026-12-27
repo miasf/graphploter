@@ -805,6 +805,8 @@ fn shaped(sheet: &Sheet, e: &Expr, own: &[(String, bool)], depth: usize) -> bool
         Expr::Bin(BinOp::Mul, a, b) => (go(a) || go(b)) && ![a, b].iter().any(|e| matches!(***e, Expr::Tuple(_))),
         Expr::Bin(BinOp::Div | BinOp::Pow, a, _) => go(a),
         Expr::Op { op, args } if op == "adj" => args.iter().any(go),
+        Expr::Op { op, .. } if matches!(op.as_str(), "diag" | "matrixof") => true,
+        Expr::Apply { name, .. } if name == "diag" => true,
         Expr::Apply { name, primes: 0, args } => depth < 8 && function(sheet, name).filter(|(l, _)| l.len() == args.len()).is_some_and(|(letters, body)| {
             let own: Vec<(String, bool)> = letters.into_iter().zip(args.iter().map(go)).collect();
             crate::parser::parse_with(&body, &names(sheet)).is_ok_and(|b| shaped(sheet, &b, &own, depth + 1))
@@ -833,7 +835,48 @@ pub(super) fn whole(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     Ok(if line.trim_start().starts_with('D') && !taken(sheet, "D") { unapplied(line, sheet) } else { None })
 }
 
+/// 書いたままの行列 `⟦…⟧` と単位行列 `I_2` に、仮の名前を付けた行と、名前ごとのもとの文
+fn lifted(line: &str) -> Option<(String, Vec<(String, String)>)> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    let mut held: Vec<(String, String)> = Vec::new();
+    for k in 0..s.len_tokens() {
+        if s.start(k) < from {
+            continue;
+        }
+        let end = match s.tok(k) {
+            Some(Tok::LMat) => s.close(k),
+            Some(Tok::Var(v)) if v.strip_prefix('I').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) => Some(k),
+            _ => None,
+        };
+        let Some(end) = end else { continue };
+        let text = s.chars(s.start(k), s.end(end));
+        let at = held.iter().position(|h| h.1 == text).unwrap_or_else(|| {
+            held.push((format!("{HELD}{}", (b'A' + held.len() as u8 % 26) as char), text));
+            held.len() - 1
+        });
+        out += &s.chars(from, s.start(k));
+        out += &format!("{{{}}}", held[at].0);
+        from = s.end(end);
+    }
+    (!held.is_empty()).then(|| (out + &s.chars(from, s.len()), held))
+}
+
+/// 仮の名前の頭
+const HELD: &str = "Heldmatrix";
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    // D\det(A)[I_2]・Df(⟦…⟧)[H] の、名前の無い行列
+    if line.contains('D') && !line.contains("@lim(") && (line.contains("@gauss(") || line.contains(")[")) && !taken(sheet, "D") {
+        if let Some((text, held)) = lifted(line) {
+            let back = |t: String| held.iter().fold(t, |t, (n, m)| t.replace(&format!("{{{n}}}"), m));
+            return Ok(read_named(&text, sheet, notes)?.map(back));
+        }
+    }
+    read_named(line, sheet, notes)
+}
+
+fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let own = !taken(sheet, "D");
     // f'(X)[H] は Df(X)[H]
     let primed = own.then(|| slotted(line, sheet)).flatten();
@@ -927,7 +970,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let unit = |n: &str| {
         let sized = |c: char| out.match_indices(&format!("{c}_")).any(|(i, m)| out[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
         let digits = |r: &str| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit());
-        matches!(n, "T" | "I") || n == "E" && sized('E') || n.strip_prefix(['I', 'E']).is_some_and(digits)
+        matches!(n, "T" | "I") || n.starts_with(HELD) || n == "E" && sized('E') || n.strip_prefix(['I', 'E']).is_some_and(digits)
     };
     if !left.iter().any(|n| open(n) && !unit(n)) {
         notes.push("行列の写像の微分を、積の順を保って計算しました".into());

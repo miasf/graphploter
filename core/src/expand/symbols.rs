@@ -392,6 +392,10 @@ pub(crate) fn pretty_name(name: &str) -> String {
     if let Some(f) = name.trim_start_matches('{').trim_end_matches('}').strip_suffix(crate::implicit_maps::INVERSE) {
         return format!("{}⁻¹", pretty_name(f));
     }
+    // 座標と同じ文字の列ベクトル
+    if let Some(x) = crate::textbook::column_letters::shown(name.trim_start_matches('{').trim_end_matches('}')) {
+        return x.into();
+    }
     let n = crate::generic::shown(name.trim_start_matches('{').trim_end_matches('}'));
     let n = ["cal_", "scr_", "frak_", "bb_", "vec_", "bm_", "hat_", "bar_", "tilde_"].iter().fold(n.to_string(), |acc, p| acc.strip_prefix(p).map_or(acc.clone(), str::to_string));
     // 添字の ∞

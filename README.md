@@ -677,7 +677,7 @@
   - 範囲の欄は、1 つ目の座標だけ断面のスライダーの範囲にし、ほかは今の断面の値に固定して用意する（動かしたい座標だけ範囲を広げる）
   - 重ね描き: 範囲を等分した値ごとの図形を重ね、値で色を付ける（曲線も色分けする）。座標が 2 つ以上なら全部の組み合わせ（64 枚まで。色は 1 つ目の座標）
   - 塗り分け: 表示範囲の中の平面（各軸に等間隔）を、w = f の値で塗る
-  - 霧（伝達関数）: w = f の値に色と不透明度を割り当て、表示範囲の箱の中で視線を少しずつ（格子の 1 辺の点の数の 1.5 倍の歩数）進めて重ね塗りする（ボリュームレンダリング）。面の濃さが全体の不透明度になる。
+  - 霧（伝達関数。⚙ で濃さの付け方まで決めたいとき。値を読むなら［透かし］［切り欠き］［粒］）: w = f の値に色と不透明度を割り当て、表示範囲の箱の中で視線を少しずつ（格子の 1 辺の点の数の 1.5 倍の歩数）進めて重ね塗りする（ボリュームレンダリング）。面の濃さが全体の不透明度になる。
     不透明度は「一様・値が大きいほど濃い・小さいほど濃い・何枚かの値の所だけ濃い（等値面風）」から選び、濃さはスライダー。範囲の外の値は描かない。
     視点が箱の中に入ると描かれない
   - 霧の重ね方: 奥の強い値を隠さない重ね塗り（既定。手前から進んで、もっと強い値が出たら、たまった色をその値の色へ寄せる）・手前から重ね塗り（$w=f$ の霧と、「値 0 の近く」「何枚かの値」だけを濃くする形では、こちらが既定）・視線上の最大値（最大値投影）・最小値・平均値。最大値などでは視線ごとに 1 つの値の色を出し、
@@ -1571,7 +1571,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $x$ の範囲の端にもう一方の変数がある範囲（$1 \le x \le y,\ y \le 3$）は、進み具合の位置が 1 枚の断面にならないので
     「この範囲は断面積を出せません（内側の範囲を $c \le y \le d$ の形で書くと出せます）」と出す（$1 \le x \le 3,\ x \le y \le 3$ と書けば出る）。
     媒介変数で書いた領域（極座標）・3 重積分は薄切りしない
-  - 3 重積分: 領域の中を、$f$ の値の色の霧で塗る（陰関数の F の値の伝達関数。赤は正・青は負で、$|f|$ が大きいほど濃い）。$f$ が定数なら、領域そのものを描く
+  - 3 重積分: 領域の中を、$f$ の値の色で描く（色と値の対応は、式の下の目盛り付きの帯で読む）。$f$ が定数なら、領域そのものを描く。式の下の［図］で選ぶ:
+    ［透かし］（既定。切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる）・［切り欠き］（手前の角を開いて中を見せる）・
+    ［粒］（領域を小さな立方体に分けた球。球の体積が $|f|\,\Delta V$ に比例する）・［霧］（値に色と濃さを付けて重ねる）
   - **断面の積分 $A(c)$ とカヴァリエリの考え方**（文書 10 の SL6）: 2D で断面を見ているとき、3 重積分の行の下に、断面の上の積分
     $A(c) = \iint_{D_c} f(x, y, c)\,dx\,dy$（$D_c$ は領域を「縦の座標 = $c$」で切った切り口）を $c$ のグラフにして出す（横は断面を動かす範囲、縦は 0 を含む範囲）。
     今の断面の位置に縦線と点、下に $A(c)$ の値、右上に $\int A\,dc$（グラフの点の補間多項式の積分。クレンショウ・カーティス）。
@@ -1791,7 +1793,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 式の値の条件で決まる添字: `\sum_{a+b=n,\,a,b\ge0}ab`・`\sum_{a^2+b^2=n}1`・`\sum_{ab\le6,\,a,b\ge1}1`・`\sum_{k^2\le n}k`。2 つ以上の文字のある辺が添字で、反対の辺の $n$ は外の文字
     （`core/src/expand/lattice.rs` が、正定値の 2 次式と、0 以上で増える式から範囲を出す）。条件だけでは範囲が決まらない $\sum_{i<j,\,i+j=6}ij$・$\sum_{ab=12}a$ は、下の端の無い添字を 1 以上の整数と読む（0 から始めても同じ値のときだけ。読み方の行に出る。`core/src/expand/open_indices.rs`）。0 からか 1 からかで値の変わる $\sum_{i+j=n}\binom ni$ と、それでも決まらない $\sum_{i-j=2}$ は範囲を聞く。
     $n$ が座標なら点ごとに計算し、整数の係数の等式なら整数の点で描く。範囲を先に書いた $\sum_{1\le m\le n,\,\gcd(m,n)=1}$ は $m$ だけが添字
-  - クロネッカーの $\delta_{ij}$: 番号が決まれば 1 か 0。`\int_0^{\pi}\sin(mx)\sin(nx)dx=\frac{\pi}{2}\delta_{mn}` は、$m\ne n$ と $m=n$ に分けて確かめる（`core/src/discrete/kronecker.rs`）。
+  - クロネッカーの $\delta_{ij}$: 番号が決まれば 1 か 0。`\int_0^{\pi}\sin(mx)\sin(nx)dx=\frac{\pi}{2}\delta_{mn}` は、$m\ne n$ と $m=n$ に分けて確かめる（`core/src/discrete/kronecker.rs`）。番号は式でもよい（$A_n=(2\delta_{ij}-\delta_{i,j+1}-\delta_{i+1,j})_{i,j=1}^n$）。
   - とびとびの番号でだけ違う等式は、例外の番号を探してから答える（`core/src/discrete/stray.rs`）: `\int_0^{2\pi}\cos((n-3)x)dx=0` は $n=3$、`\oint_{|z|=1}z^ndz=0` は $n=-1$ が例外。円の上の積分は $z=a+re^{it}$ と置いて文字のまま計算する（`circles.rs`）。
   - 経路は教科書の書き方のまま読む（`web/src/lib/pathRegions.ts`）: `\oint_{\partial D(a,r)}`・`\oint_{\partial\mathbb{D}}`・`\int_{\gamma,\,0\le t\le1}`・`\int_{\gamma_1-\gamma_2}f\,dz`・`F\cdot d\vec r`・`F\cdot(dx,dy)`・`F\cdot\vec n\,ds`（$n$ は進む向きの右）。
   - 端の 2 点だけの線積分 `\int_{(0,0)}^{(1,1)}2xy\,dx+x^2\,dy` は、保存場か確かめてから値を出す。経路で値が変わる場には、経路を書くように言う（`core/src/expand/endpoints.rs`）。
@@ -2311,6 +2313,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 固有方程式 `\det(A-\lambda I)=0`: 決めていない文字が 1 つだけなら、その文字の値を言う（`λ = 3、−1 のとき成り立つ`。根号で書けなければ ≈）。$\lambda$ がスライダーなら、今の値で成り立つか
   - 座標の名前の関数 `x(r,\theta)=r\cos\theta` を書いておくと、$\frac{\partial x}{\partial r}$・$\frac{\partial(x,y)}{\partial(r,\theta)}$・$x(2,0)$ の x はその式（`core/src/views/coordinate_functions.rs`。ほかの所の x は座標のまま）
   - 組 `(a, b, c)` は列ベクトルで、3×1 の行列と同じ。`A (x, y, z)` は行列とベクトルの積、$\mathbf v^{T} \mathbf w$ は内積と同じ数
+  - 列ベクトルを座標と同じ文字で決めてもよい: $x=\begin{pmatrix}1\\0\end{pmatrix}$ の下の $x^{T}Gy=1$・$A^{T}(Ax-b)=0$ の $x$ は、決めた列ベクトル。同じ行の $x,y,z$ が全部決めた列ベクトルで、行列・転置・長さと一緒に使うときだけで、$y=x^2$ の $x$ は座標のまま（`core/src/textbook/column_letters.rs`）
+  - 列ベクトルを並べた $C=[b,Ab]$・$\operatorname{rank}[b,Ab,A^2b]$ は、列を並べた行列（数の $[0,1]$ は区間のまま）
   - 名前を付ける: `A = (行列)`、`\vec{b} = (1, 2, 3)`（`\vec{b}` は $b$ とは別の名前。$t, u, v$ は媒介変数なので、
     ベクトルの名前には `\vec{v}` を使う）、`B = A^{T} A`。成分にスライダーの文字・座標・媒介変数を使ってよい。
     成分は `\vec{b}_{2}`・`A_{1,2}` で取り出す
@@ -5399,7 +5403,7 @@ $\dot x_i = x_{i+1} - x_{i-1}$ のように、番号 $i$ で書いた $n$ 本の
 
 #### 畳み込みとスペクトル
 
-関数どうしの `\ast`（∗。× のキーの長押し）は畳み込み、ほかの ∗ は今までどおり積。どちらに読んだかは式の下に出る。
+関数どうしの `\ast`（∗。× のキーの長押し）は畳み込み、ほかの ∗ は今までどおり積。どちらに読んだかは式の下に出る。貼り付けた $(f*g)(x)$ の `*` も、括弧の右に引数があれば畳み込み。
 
 - $y = (f \ast g)(x)$: $\int f(s)\,g(x - s)\,ds$。$f \ast g \ast h$・$f' \ast g$ も書ける。$h = f \ast g$ と名前を付ければ、$h(2)$・$h'(x)$・$h \ast h$ のようにふつうの関数として使える
 - **∗ が畳み込みになるのは、両側が 1 変数の関数の名前（か畳み込みの結果）のときだけ**。$2 \ast 3$・$a \ast f(x)$・$f(x) \ast g(x)$・行列 $A \ast B$・$(f + g) \ast h$ は積。$\mathbf 1_{[0,2]}$ や $f + g$ を畳み込むときは、先に 1 行で名前を付ける
@@ -6235,7 +6239,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\frac{\partial(F_1,F_2)}{\partial(x,y)}(1,2)$ | 点での関数行列式 |
 | $\frac{d}{dt}f(x,y)=f_x\,x'+f_y\,y'$ | ほかの行に $x(t)$・$y(t)$ があれば、引数を省いた合成と読む（$\frac{\partial}{\partial t}$ は $x$ を止めた微分のまま） |
 | $\partial f(a)$ | 劣微分 $\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}$。値は数直線の区間（空のこともある）。$s\in\partial f(a)$・$\partial f(0)=[-1,2]$ の真偽も。3 変数からは、変数ごとの関数の和（$\lvert x\rvert+\lvert y\rvert+\lvert z\rvert$）だけ。$\partial\lvert\cdot\rvert(0)$・$\partial\lVert\cdot\rVert(0,0)$ も |
-| $\{s\mid\forall y\ f(y)\ge f(a)+s(y-a)\}$・$\{(a,b)\mid\forall s\,\forall t\ \dots\ge as+bt\}$ | 劣微分の定義の条件のままの集合。$\partial f(a)$ と同じ計算で、端まで厳密に決める（条件が傾きの 1 次式で、支える点で等号になるもの） |
+| $\{s\mid\forall y\ f(y)\ge f(a)+s(y-a)\}$・$\{(a,b)\mid\forall s\,\forall t\ \dots\ge as+bt\}$ | 劣微分の定義の条件のままの集合。$\partial f(a)$ と同じ計算で、端まで厳密に決める（条件が傾きの 1 次式で、支える点で等号になるもの）。凸解析の書き方 $\partial_{\mathrm{conv}}f(a)$ も同じ |
 | $D^*f(a)(v)$ | 余微分: 導関数の転置に $v$ を掛けた値 $Df(a)^{\mathsf T}v$（1 変数なら $f'(a)v$。$=\{12\}$ と集合で書いてもよい） |
 | $\lvert\dot\gamma\rvert(t)$・$\left\lvert\frac{d\gamma}{dt}\right\rvert$・$\lim_{s\to t}\frac{d(\gamma(s),\gamma(t))}{\lvert s-t\rvert}$ | 距離微分。定義の極限は、近づく点が文字のままでも決める（$\lvert u\rvert$・$\sqrt{\ }$・$\max$・$\operatorname{arcosh}$ で書いた距離） |
 | $dJ(\Omega)[V]$・$DJ(\Omega)[V]$・$\delta J(\Omega)[V]$ | 形状微分。$J(D)=\iint_Dg\,dA$ と決めたとき、領域を $x+tV$ で動かした $t=0$ での変わり方 $\iint_\Omega\nabla\cdot(gV)\,dA$ |
@@ -6270,7 +6274,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}t=\mathcal L_X\omega$ | $\varphi_t(x,y)=(\dots)$ と決めた流れの引き戻しの極限（リー微分の定義）。$(d\varphi_{-t})Y(\varphi_t(p))$ も |
 | $\lvert D\rvert u$・$(-\Delta)^su$・$\sqrt{-\Delta}\,u$・$(1-\Delta)^{-1}u$・$e^{-\lvert D\rvert}u$ | 擬微分作用素。フーリエの記号（$D\mapsto i\xi$、$\Delta\mapsto-\xi^2$）を掛ける。$\cos$・$\sin$ の和は式のまま、$x^ne^{-ax^2+bx+c}$ と $e^{-a\lvert x\rvert}$ は点での値 $(\lvert D\rvert u)(0)$。重ねると記号の積（$\lvert D\rvert(\lvert D\rvert u)=-u''$） |
 | $[D,x]u=u$・$xDu$ と $D(xu)$ | 作用素の交換子と順序 |
-| $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える。$\frac d{dx}H(x-2)=\delta(x-2)$・$\operatorname{sgn}'(x)=2\delta(x)$・$(\ln\lvert x\rvert)'=\mathrm{p.v.}\frac1x$（等式の中の $\frac1x$ は主値と読む）も |
+| $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える。$\frac d{dx}H(x-2)=\delta(x-2)$・$\operatorname{sgn}'(x)=2\delta(x)$・$(\ln\lvert x\rvert)'=\mathrm{p.v.}\frac1x$（等式の中の $\frac1x$ は主値と読む）も。$\langle\delta_a,\varphi\rangle=\varphi(a)$ と、合成した $\langle\delta(x^2-1),\varphi\rangle$（$g$ の零点ごとに $\frac1{\lvert g'\rvert}$ を掛ける）も |
 
 - **方向を長さ 1 に直す**（⚙。文書 41 の D5）: 前に保存した行とサンプルは入（$D_{\mathbf u}f$ を、向きの長さで割って計算する。値は前と同じ）、新しく打った行は切。どちらで読んだかは式の下に出る
 - **フレシェ微分の定義のまま**: $\lim_{h\to0}\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}=0$ は、$h$ をベクトルと読んで真偽を言う（$h$ が $F$ の 1 つの引数に足してあるか、$h\to(0,0)$ のとき。

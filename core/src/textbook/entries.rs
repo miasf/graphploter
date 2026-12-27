@@ -567,7 +567,7 @@ pub(super) fn integer(text: &str) -> Option<i64> {
     let plain = |t: &Tok| match t {
         Tok::Num(v) => v.fract() == 0.0,
         Tok::Func(f) => matches!(f, Min | Max | Abs | Sign | Gcd | Lcm | Mod | Floor | Ceil),
-        Tok::Op(o) => o == "cases" || o == crate::permutation::NAME,
+        Tok::Op(o) => matches!(o.as_str(), "cases" | "cdiff") || o == crate::permutation::NAME,
         Tok::Plus | Tok::Minus | Tok::Star | Tok::Caret | Tok::LParen | Tok::RParen | Tok::Comma | Tok::Semi | Tok::Rel(_) => true,
         _ => false,
     };

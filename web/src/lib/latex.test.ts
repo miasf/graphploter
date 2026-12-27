@@ -2403,6 +2403,11 @@ setRegions({})
     [String.raw`E[X]`, 'E[X]'],
     // ∗ は ⊛（関数どうしなら畳み込み、ほかは積。計算エンジンが分ける）。上付きは共役のまま
     [String.raw`y=(f\ast g)(x)`, 'y=(f ⊛ g)(x)'],
+    // 貼り付けた (f*g)(x) も畳み込み。打った * は \cdot（積）
+    [String.raw`y=(f*g)(x)`, 'y=(f ⊛ g)(x)'],
+    [String.raw`y=(f\cdot g)(x)`, 'y=(f*g)(x)'],
+    [String.raw`y=(a*b)x`, 'y=(a*b)x'],
+    [String.raw`\partial_{\mathrm{conv}}f(0)`, '∂f(0)'],
     [String.raw`2\ast3`, '2 ⊛ 3'],
     [String.raw`z^{\ast}`, 'z^(∗)'],
     [String.raw`z^\ast`, 'z^(∗)'],
@@ -2602,6 +2607,16 @@ for (const [src, want] of [
   [String.raw`\sum_{\max(|a|,|b|)\le2}1`, '@sumset((a,b);-(2)<=a<=2,-(2)<=b<=2)1'],
   [String.raw`\sum_{\max(a,b)\le3,\,a,b\ge1}ab`, '@sumset((a,b);a<=3,b<=3,a>=1,b>=1)ab'],
 ]) check(`経路 ${src}`, latexToText(src).replace(/ /g, ''), want)
+
+// 微分を分子に書いて割る積分は、分数で書いたものと同じ。分母がどこまでか決まらないものは書き替えない
+for (const [src, same] of [
+  [String.raw`\int_1^2dx/x`, String.raw`\int_1^2\frac{1}{x}dx`],
+  [String.raw`\oint_{|z|=1}dz/z^2=0`, String.raw`\oint_{|z|=1}\frac{1}{z^2}dz=0`],
+  [String.raw`\int_0^1(x+1)dx/(1+x^2)+1`, String.raw`\int_0^1\frac{(x+1)}{(1+x^2)}dx+1`],
+  [String.raw`\int_1^2\int_1^2dx\,dy/y`, String.raw`\int_1^2\int_1^2\frac{1}{y}dx\,dy`],
+  [String.raw`\int_0^\pi dx/\left(2+\cos x\right)`, String.raw`\int_0^\pi\frac{1}{\left(2+\cos x\right)}dx`],
+]) check(`割る微分 ${src}`, latexToText(src).replace(/ /g, ''), latexToText(same).replace(/ /g, ''))
+check('割る微分 dx/x ln x', latexToText(String.raw`\int_1^2dx/x\ln x`).includes('/x ln x'), true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

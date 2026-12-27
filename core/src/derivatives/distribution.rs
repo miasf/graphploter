@@ -20,7 +20,7 @@ use super::calc::Calc;
 use super::{answer, function, taken, Answer};
 use crate::exact::term::{add, mul, sub, Term};
 use crate::exact::values::real_sign;
-use crate::exact::{ball, num, poly, vanish};
+use crate::exact::{ball, circle, num, poly, vanish};
 use crate::functions::Func;
 use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Formula, Rel, Tok};
@@ -389,7 +389,8 @@ impl Reader<'_> {
             let t = self.calc.term(a, &[])?;
             let c = sub(Term::Sym("x".into()), t);
             let c = vanish::simple(&c, &Default::default());
-            if c.is_number() { Ok(c) } else { Err("δ の中は x − a の形で書いてください".into()) }
+            // 中心は文字でもよい（切れ目との順が要る所は、less が決まらないと断る）
+            if !circle::uses(&c, "x") { Ok(c) } else { Err("δ の中は x − a の形で書いてください".into()) }
         };
         let raise = |d: Dist, k: u8| (0..k).try_fold(d, |d, _| d.derivative(self.calc));
         match e {
@@ -729,7 +730,7 @@ fn applied(line: &str, names: &BTreeSet<String>) -> Option<String> {
 /// `sloped` は、$\frac d{dx}$ のある行でも直すか（[`slopes`] が読む形か見るとき。$u_t=u_{xx}+\delta(x)$ は、直さずに時間発展の行として渡す）。
 /// 段の関数 `heaviside` と δ(x) の `dirac`（$\operatorname H'(x)=\delta(x)$ はこの名前で届く）も、H と {delta} に
 fn numbered(line: &str, sloped: bool) -> String {
-    let steps = (line.contains("heaviside") || line.contains("dirac")) && (line.contains('D') || line.contains('\'') || sloped);
+    let steps = (line.contains("heaviside") || line.contains("dirac")) && (line.contains('D') || line.contains('\'') || sloped || line.contains("@dot("));
     let Some(s) = Scan::new(line).filter(|_| line.contains("{delta}_") || steps) else { return line.into() };
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -753,6 +754,15 @@ fn numbered(line: &str, sloped: bool) -> String {
             continue;
         }
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        // 点の重み δ_a は δ(x-a)
+        if v == "delta" && s.tok(k + 1) == Some(&Tok::Sub) {
+            let Some(e) = s.close(k + 2) else { continue };
+            let next = s.after_primes(e);
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&format!("{{delta}}{}(x-({}))", "'".repeat(next - e - 1), s.chars(s.start(k + 3), s.start(e))));
+            from = s.end(next - 1);
+            continue;
+        }
         let Some(n) = v.strip_prefix("delta").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) else { continue };
         let next = s.after_primes(k);
         out.push_str(&s.chars(from, s.start(k)));
@@ -839,7 +849,47 @@ fn slopes(line: &str, sheet: &Sheet) -> Option<String> {
     Some(out)
 }
 
+/// 対の中の δ の書き方をそろえる: $\langle\delta_a,\varphi\rangle$ の `@pointmass(a)` は `{delta}_(a)` に、中身が 1 次式でない
+/// $\langle\delta(x^2-1),\varphi\rangle$ は、決めた関数 φ なら積分 $\int\delta(x^2-1)\varphi(x)\,dx$ に
+fn paired(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains("@dot(") || !line.contains("dirac") && !line.contains("@pointmass(") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let is = |k: usize, name: &str| matches!(s.tok(k), Some(Tok::Op(o)) if o == name);
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if s.start(k) < from {
+            continue;
+        }
+        if is(k, "dot") && s.tok(k + 2) == Some(&Tok::Func(Func::Dirac)) {
+            let (Some(end), Some(close)) = (s.close(k + 1), s.close(k + 3)) else { continue };
+            let args = s.arguments(k + 1, end);
+            let inner = s.chars(s.start(k + 4), s.start(close));
+            let linear = crate::parser::parse(&inner).ok().and_then(|e| crate::expand::isolated(|| crate::diff::diff(&e, "x").ok())).is_some_and(|d| !d.uses_var("x"));
+            let whole = s.tok(close + 1) == Some(&Tok::Comma);
+            if let ([_, phi], true, false) = (args.as_slice(), whole, linear) {
+                let phi = phi.trim();
+                if Scan::new(phi).is_some_and(|p| p.len_tokens() == 1 && matches!(p.tok(0), Some(Tok::Var(f)) if function(sheet, f).is_some_and(|f| f.0.len() == 1))) {
+                    out.push_str(&s.chars(from, s.start(k)));
+                    out.push_str(&format!("@int(x,-∞,∞)(dirac({inner}){phi}(x))"));
+                    from = s.end(end);
+                }
+            }
+        } else if is(k, "pointmass") && s.around(k).iter().any(|&o| o > 0 && is(o - 1, "dot")) {
+            let Some(end) = s.close(k + 1) else { continue };
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&format!("{{delta}}_({})", s.chars(s.start(k + 2), s.start(end))));
+            from = s.end(end);
+        }
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some(t) = paired(line, sheet) {
+        return Ok(Some(read(&t, sheet, notes)?.unwrap_or(t)));
+    }
     // H・δ を自分で決めていれば、書き直さない
     let own = |n: &str| taken(sheet, n) || sheet.params.contains_key(n);
     let free = !own("H") && !own("delta");

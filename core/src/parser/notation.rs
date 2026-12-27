@@ -708,7 +708,16 @@ impl Parser<'_> {
                 self.next();
                 let b = self.expr();
                 let alone = matches!(self.at(end + 1), None | Some(Tok::Eof | Tok::RParen | Tok::Comma | Tok::Semi | Tok::Plus | Tok::Minus | Tok::Rel(Rel::Eq) | Tok::Star | Tok::Slash));
-                if self.i == end && alone { b.ok().and_then(|b| index(&a).zip(index(&b))) } else { None }
+                // 番号の片方は式でもよい（δ_{i+1,j}・δ_{j,1+(i mod n)}）。1 つ目が式なら、差分 δ_{x,h} とは読めないので両方とも
+                let formula = !matches!(a, Expr::Var(_) | Expr::Const(_));
+                match b {
+                    Ok(b) if self.i == end && alone => match index(&a) {
+                        Some(a) => Some((a, index(&b).unwrap_or(b))),
+                        None if formula => Some((a, index(&b).unwrap_or(b))),
+                        None => None,
+                    },
+                    _ => None,
+                }
             }
             _ => None,
         };

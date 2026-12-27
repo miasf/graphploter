@@ -273,6 +273,11 @@ fn without_cases(text: &str) -> String {
     out + rest
 }
 
+/// 2 次形式 `{vec_x}^(T)A{vec_x}`（左右の x は座標の組。決めた列ベクトルが 1 回だけ出る x^T G y・Ax=b は、ふつうの主張）か
+fn form_of_x(source: &str) -> bool {
+    source.contains("vec_x") && !(source.matches("vec_x").count() == 1 && crate::expand::is_defined("vec_x"))
+}
+
 fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let chars: Vec<char> = source.chars().collect();
     if !chars.iter().any(|c| "=＝<＜>＞≤≥≦≧≈≒≠".contains(*c)) {
@@ -282,7 +287,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
     // （最小・最大の範囲 `@min(t∈(0,1))` の ∈ は数えない。文書 26 の SN13）
     // 上限・最大の引数の中の記号 `@supof(⦃…⦄)=1` も数えない（文書 33 の TI11）
     // 場合分けの条件の中の記号（定義域を付けた関数の値 f(1,1,0) = 1）も数えない
-    if without_cases(&without_order_sets(&crate::expand::extremum::outside_heads(source))).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) && !crate::views::measure::value_row(source) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+    if without_cases(&without_order_sets(&crate::expand::extremum::outside_heads(source))).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) && !crate::equation::direct_sum_row(source) && !crate::views::measure::value_row(source) || form_of_x(source) || chars.iter().any(|&c| c == '±' || c == '∓') {
         return None;
     }
     let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());

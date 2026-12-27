@@ -27,3 +27,6 @@ export function writesName(latex: string, name: string): boolean {
   const letters = latex.replace(/\\[A-Za-z]+/g, ' ')
   return m[2] === '' ? letters.includes(m[1]) : new RegExp(`${m[1]}_(?:\\{\\s*)?${m[2]}`).test(letters)
 }
+
+/** 計算エンジンが座標と同じ文字の列ベクトル x = (1, 0)ᵀ に付けた名前 vecx（core/src/textbook/column_letters.rs）を、行に書いた文字 x に */
+export const columnLetter = (name: string): string => /^vec([xyz])$/.exec(name)?.[1] ?? name

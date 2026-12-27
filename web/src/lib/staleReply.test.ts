@@ -1,5 +1,5 @@
 // 古い誤りの返事の見分け（staleReply.ts）: node --experimental-strip-types src/lib/staleReply.test.ts
-import { staleError, writesName } from './staleReply.ts'
+import { columnLetter, staleError, writesName } from './staleReply.ts'
 
 let bad = 0
 const check = (name: string, got: unknown, want: unknown) => {
@@ -28,5 +28,7 @@ check('番号つきの名前', writesName('b_{2}+1=0', 'b2') && writesName('b_2+
 check('番号の無い同じ字', writesName('b+2=0', 'b2'), false)
 check('ギリシャ文字', writesName('\\Omega^2=4', 'Omega'), true)
 check('書いていない名前', writesName('x+y=1', 'w'), false)
+// 座標と同じ文字の列ベクトルの名前だけを戻す
+check('列ベクトル x', ['vecx', 'vec_x', 'vecw', 'x'].map(columnLetter).join(), 'x,vec_x,vecw,x')
 if (bad) throw new Error(`${bad} 件失敗`)
 console.log('ok')

@@ -1687,6 +1687,7 @@ impl<'a> Converter<'a> {
                 None if matches!(a, Term::List(_)) => return Err(Stop::NotFound("@det は行列かベクトルに使ってください".into())),
                 None => a.clone(),
             },
+            ("tr", [a]) if EMat::of_term(a).is_none() && !matches!(a, Term::List(_)) => a.clone(),
             ("tr", [a]) => {
                 let x = mat(a)?;
                 if x.rows != x.cols {

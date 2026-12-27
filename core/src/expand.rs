@@ -2983,7 +2983,7 @@ pub fn def_line_label() -> Option<String> {
             let name = crate::own_letters::face(&name).unwrap_or(name);
             // 筆記体の cal_C は C、C_infty は C_∞
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
-            let name = if written { pretty_name(&name) } else { name };
+            let name = if written || crate::textbook::column_letters::shown(&name).is_some() { pretty_name(&name) } else { name };
             match drawn {
                 Some(l) => format!("{name} の定義（{}）", crate::generic::atoms::text(l.clone())),
                 None => format!("{name} の定義"),
@@ -4960,7 +4960,15 @@ impl<'a> Expander<'a> {
                 },
             },
             "tr" => {
-                let m = self.mat(&args[0], &what)?;
+                // 1 × 1（スカラー）のトレースは、その数（行 × 列の積 BA など）
+                let v = self.scalar(&args[0])?;
+                let Some(m) = Mat::of(&v) else {
+                    if matches!(v, Expr::List(..)) {
+                        return Err(format!("{what} には行列・ベクトルを書いてください"));
+                    }
+                    units::unsized_value(&v)?;
+                    return Ok(v);
+                };
                 let diagonal: Vec<Expr> = (0..m.rows.min(m.cols)).map(|k| m.at(k, k).clone()).collect();
                 match (m.rows == m.cols).then(|| self.real_values(&diagonal)).flatten() {
                     Some(v) => Expr::Num(crate::accurate::sum(&v)),

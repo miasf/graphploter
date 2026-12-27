@@ -331,7 +331,7 @@ function greekCommands(toks: Token[]): Token[] {
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(rawTokenize(bracedModulus(plainLatex(src))))))))))))))))
-  const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
+  const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(dividedDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks))))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
 
@@ -2418,6 +2418,19 @@ class Converter {
       this.i = next
       return true
     }
+    // かっこの外の「,」は 2 つの番号のクロネッカー \delta_{i+1,j}・\delta_{i+j,n+1}（平面の点の重みは \delta_{(0,1)}）
+    let depth = 0
+    for (const t of raw) {
+      if (/^(?:[([{]|\\\{)$/.test(t)) depth++
+      else if (/^(?:[)\]}]|\\\})$/.test(t)) depth--
+      else if (t === ',' && depth === 0) {
+        // 1 つ目が文字だけなら、差分 \delta_{x,h} と同じ道（読み分けは計算エンジン）
+        if (/^[A-Za-z]$/.test(raw[0]) && raw[1] === ',') return false
+        this.out += ` @cdiff(${new Converter(raw).run()}) `
+        this.i = next
+        return true
+      }
+    }
     const after = this.skipSpaces(next)
     const letter = raw.length === 1 && /^[a-z]$/.test(raw[0])
     // 幅の付いた差分 \delta_{x,h}・クロネッカーの \delta_{ij}
@@ -2649,7 +2662,11 @@ class Converter {
     const d = measureDifferentialAfter(this.toks, start)
     if (!d) return false
     const run = (ts: Token[]) => new Converter(ts).run().trim()
-    const body = run(this.toks.slice(start, d.at))
+    const inside = this.toks.slice(start, d.at)
+    // 引数を略した指示関数 \int_{[0,1]}\mathbf 1_{\mathbb Q}\,d\mu は、点 x での値 \mathbf 1_{\mathbb Q}(x)
+    const pointed = d.kind === 'function' || d.kind === 'variation' || d.v ? null : pointedIndicators(inside)
+    if (pointed) d.v = 'x'
+    const body = run(pointed ?? inside)
     if (d.kind === 'variation') {
       if (!sub || !sup || (body !== '' && body !== '1')) return false
       this.out += ` @variation(${run(d.of)},${run(sub)},${run(sup)}) `
@@ -2958,6 +2975,11 @@ class Converter {
       this.out += 'R '
       return
     }
+    // 貼り付けた LaTeX の (f*g)(x) は、教科書では畳み込み（掛け算は f(x)g(x)・(fg)(x) と書く）。打った * は \\cdot になる
+    if (t === '*' && /^[A-Za-z]$/.test(this.toks[this.i - 2] ?? '') && this.toks[this.i - 3] === '(' && /^[A-Za-z]$/.test(this.peek() ?? '') && this.toks[this.i + 1] === ')' && this.toks[this.i + 2] === '(') {
+      this.out += ' ⊛ '
+      return
+    }
     if (!t.startsWith('\\')) {
       this.out += t
       return
@@ -3183,6 +3205,11 @@ class Converter {
       const bar = barredLetter(v)
       if (bar) {
         this.out += ` @diff(${bar}) `
+        return
+      }
+      // 凸関数の劣微分 \partial_{\mathrm{conv}}f は、\partial f と同じ
+      if (v === 'conv' || v === '{conv}') {
+        this.out += ' ∂'
         return
       }
       if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
@@ -5207,6 +5234,67 @@ function fillUnitIntegrands(toks: Token[]): Token[] {
     const next = out[n]
     if (next !== undefined && !UNIT_INTEGRAND_STOPS.has(next) && !RELATIONS.has(next) && differentialAt(out, n) === null) continue
     out = [...out.slice(0, head.k), '1', '\\,', ...out.slice(head.k)]
+  }
+  return out
+}
+
+/** 分母の 1 つの因子（文字・数・括弧・\sqrt と、その添字・肩）の終わり。読めなければ start */
+function factorEnd(toks: Token[], start: number): number {
+  const pair = (k: number, open: Token, close: Token) => {
+    let depth = 0
+    for (; k < toks.length; k++) {
+      if (toks[k] === open) depth++
+      else if (toks[k] === close && --depth === 0) return k + 1
+    }
+    return -1
+  }
+  const t = toks[start] ?? ''
+  let end = start
+  if (t === '(' || t === '{') end = pair(start, t, t === '(' ? ')' : '}')
+  else if (t === '\\left') end = pair(start, '\\left', '\\right') + 1
+  else if (t === '|') end = toks.indexOf('|', start + 1) + 1
+  else if (t === '\\sqrt' && toks[start + 1] === '{') end = pair(start + 1, '{', '}')
+  else if (/^\d$/.test(t)) while (/^[\d.]$/.test(toks[end] ?? '')) end++
+  else if (/^[A-Za-z]$/.test(t) || FORM_LETTERS.has(t) || t === '\\pi') end = start + 1
+  if (end <= start) return start
+  while (toks[end] === '^' || toks[end] === '_') {
+    const to = toks[end + 1] === '{' ? pair(end + 1, '{', '}') : end + 2
+    if (to <= end || to > toks.length) return start
+    end = to
+  }
+  return end
+}
+
+/**
+ * 微分を分子に書いて割る積分 \int_1^2 dx/x・\oint_C dz/z・\int f(x)\,dx/x を、\int_1^2\frac{1}{x}dx と同じ並びに。
+ * 分母は 1 つの因子（dx/(1+x^2)・dz/z^2）で、その後が項の終わりのときだけ（dx/x\ln x は、どこまで分母か決まらない）
+ */
+function dividedDifferentials(toks: Token[]): Token[] {
+  if (!toks.includes('/') || !toks.some((t) => INTEGRALS.has(t))) return toks
+  let out = toks
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (!INTEGRALS.has(out[i])) continue
+    const head = limitsAt(out, i)
+    let span
+    try {
+      span = integrandSpan(out, head.k, foldsOf(out[i]))
+    } catch {
+      continue
+    }
+    if (span.vector) continue
+    let n = span.next
+    while (SPACES.has(out[n] ?? '')) n++
+    if (out[n] !== '/') continue
+    let from = n + 1
+    while (SPACES.has(out[from] ?? '')) from++
+    const end = factorEnd(out, from)
+    let after = end
+    while (SPACES.has(out[after] ?? '')) after++
+    const next = out[after]
+    if (end === from || next !== undefined && !UNIT_INTEGRAND_STOPS.has(next) && !RELATIONS.has(next) && differentialAt(out, after) === null) continue
+    const body = out.slice(head.k, span.end)
+    const top = body.some((t) => !SPACES.has(t)) ? body : ['1']
+    out = [...out.slice(0, head.k), '\\frac', '{', ...top, '}', '{', ...out.slice(from, end), '}', ...out.slice(span.end, span.next), ...out.slice(end)]
   }
   return out
 }
@@ -8185,6 +8273,34 @@ function indicatorValues(toks: Token[]): Token[] {
     k = (cond.length > 0 && args.length === 0 ? j : next) - 1
   }
   return out
+}
+
+/**
+ * 積分の中身にある、引数の無い指示関数 `\mathbf 1_{\mathbb Q}`・`\mathbf 1_{[0,1]}`（添字が数の集合か区間）に引数 x を付けて、値の場合分けにした字句。
+ * ほかに文字があれば（`f\mathbf 1_A` など）、または付ける所が無ければ null（集合の名前 `\mathbf 1_A` は計算エンジンが読む）
+ */
+function pointedIndicators(toks: Token[]): Token[] | null {
+  const out: Token[] = []
+  let found = false
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k] !== '\\mathbf' && toks[k] !== '\\boldsymbol') {
+      if (/^(?:[A-Za-z]|\\[A-Za-z]{2,})$/.test(toks[k]) && !SPACES.has(toks[k]) && !isSpaceTok(toks[k]) && toks[k] !== '\\cdot') return null
+      out.push(toks[k])
+      continue
+    }
+    const at = toks[k + 1] === '{' && toks[k + 2] === '1' && toks[k + 3] === '}' ? k + 4 : toks[k + 1] === '1' ? k + 2 : -1
+    if (at < 0 || toks[at] !== '_') return null
+    const end = toks[at + 1] === '{' ? closeBraceAt(toks, at + 1) + 1 : at + 2
+    const sub = toks.slice(at + 1, end).filter((t) => t !== '{' && t !== '}' && !SPACES.has(t))
+    if (sub[0] !== '\\mathbb' && sub[0] !== '[' && sub[0] !== '(') return null
+    let next = end
+    while (SPACES.has(toks[next] ?? '')) next++
+    if (toks[next] === '(') return null
+    out.push(...toks.slice(k, end), '(', 'x', ')')
+    found = true
+    k = end - 1
+  }
+  return found ? indicatorValues(out) : null
 }
 
 /** 指示関数の添字 `sub` と引数 `args` から、場合分けの条件（LaTeX の字句）。値にしない形なら null */

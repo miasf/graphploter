@@ -68,6 +68,14 @@ const texts: [string, string][] = [
   [raw`\mu=2\lambda+3\delta_1`, 'mu=2{lambda}+3{delta}_1'],
   [raw`\mu=\delta_a+\delta_b`, 'mu=@pointmass(a)+@pointmass(b)'],
   [raw`\delta_{1/n}`, '@pointmass(1/n)'],
+  // 番号 2 つはクロネッカー（式の番号・割った余りの番号も）。点の重みはかっこ付きの点
+  [raw`\delta_{i+j,n+1}`, '@cdiff(i+j,n+1)'],
+  [raw`\delta_{i+1,j}`, '@cdiff(i+1,j)'],
+  [raw`\delta_{j,1+(i\bmod n)}`, '@cdiff(j,1+(i%%n))'],
+  [raw`\delta_{(0,1)}`, '@pointmass((0,1))'],
+  // 引数を略した指示関数は x での値（集合の名前は、計算エンジンが読む）
+  [raw`\int_{[0,1]}\mathbf 1_{\mathbb Q}\,d\mu`, '@lebint([0,1];mu;x)(@indicator(@cases(1,x∈ℚ;0)))'],
+  [raw`\int_{[0,1]}\mathbf 1_A\,d\mu`, '@lebint([0,1];mu)({one_A})'],
   [raw`\delta_a([0,1])`, '@pointmass(a)([0,1])'],
   [raw`\mu=f_*\lambda`, 'mu=f_(*){lambda}'],
   [raw`\mu|_A`, '@restrict(mu,A)'],
