@@ -28,7 +28,17 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let Some((now, whole)) = opened(line, sheet, notes)? else { return Ok(None) };
-    Ok(Some(settled(&now, whole, sheet).unwrap_or(now)))
+    let lone = whole.is_some();
+    Ok(Some(match settled(&now, whole, sheet) {
+        Some(answer) => {
+            // その記号だけの行なら、値は行の答えに出るので、注は何の判別式かだけ
+            if let Some(n) = notes.last_mut().filter(|_| lone) {
+                n.truncate(n.rfind("は ").unwrap_or(n.len()));
+            }
+            answer
+        }
+        None => now,
+    }))
 }
 
 /// 記号を計算した式に替えた行と、行の全体が 1 つの記号なら、その答えの文
@@ -76,8 +86,7 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<(
         let what = format!("{} の多項式としての{}", crate::expand::screen_name(&letter), if discriminant { "判別式" } else { "終結式" });
         out.push_str(&format!("({})", value.written()));
         rest = if discriminant { &tail[used..] } else { &rest[k + head.len() + used..] };
-        // その記号だけの行なら、値は行の答えに出る
-        notes.push(if lone && rest.trim().is_empty() { what } else { format!("{what}は {shown}") });
+        notes.push(format!("{what}は {shown}"));
         if lone && rest.trim().is_empty() {
             whole = Some(shown);
         }

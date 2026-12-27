@@ -184,24 +184,21 @@ fn unsettled(s: &SetE, params: &Params) -> Option<String> {
 fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
     let [Expr::Var(m), set] = args else { return None };
     let SetE::Builder { point, cond } = set_of(set).filter(|_| m == "count")? else { return None };
-    let v = unsettled(set_of(set)?, x.params)?;
     // 整数を動く文字は、引数で決まる端まで（ℕ の全部を渡る和にすると、途中で打ち切った数になる）
     if let Some(vars) = crate::bound::distinct_names(point) {
         let vars: Vec<String> = vars.into_iter().map(String::from).collect();
-        if super::set_of_sets::integer_conditions(cond, &vars).is_some() {
+        if let Some((_, rest)) = super::set_of_sets::integer_conditions(cond, &vars) {
+            // 引数・決まっていない文字か、グラフの座標 x（$y=\#\{k\in\mathbb N\mid k\le x\}$）。条件の中で範囲を決めた文字があれば、今までの道
+            let mut free = Vec::new();
+            rest.iter().for_each(|f| f.collect_vars(&mut free));
+            let v = free.into_iter().find(|v| !vars.contains(v) && !x.params.contains_key(v) && !crate::expand::is_defined(v))?;
+            if rest.iter().any(|f| matches!(f, Formula::In(..))) {
+                return None;
+            }
             // 1 次でない端 #{k ∈ ℕ ∣ k² ≤ n} は、和の側が端を見つける
             let linear = ranged_count(cond, &vars, x.params);
             let whole = || Expr::Op { op: "sumset".into(), args: vec![point.clone(), Expr::Cond(cond.clone()), Expr::Num(1.0)] };
-            let endless = |v: &Val| {
-                let found = std::cell::Cell::new(false);
-                if let Val::S(e) = v {
-                    e.rewrite(&|e| {
-                        found.set(found.get() || matches!(e, Expr::Num(n) if n.is_infinite()));
-                        None
-                    });
-                }
-                found.get()
-            };
+            let endless = |v: &Val| matches!(v, Val::S(e) if crate::pointwise::ranged::has_endless(e));
             return match x.val(&linear.clone().unwrap_or_else(whole)) {
                 // 端の無い和は、途中で打ち切った数になるので使わない
                 Ok(v) if endless(&v) => Some(Err(UNCOUNTED.into())),
@@ -213,6 +210,7 @@ fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> 
             };
         }
     }
+    let v = unsettled(set_of(set)?, x.params)?;
     let Formula::And(parts) = &**cond else { return None };
     let (inner, outer): (Vec<Formula>, Vec<Formula>) = parts.iter().cloned().partition(|f| {
         let mut vars = Vec::new();

@@ -187,6 +187,22 @@ pub(crate) fn node(shape: &Shape, v: &str, term: &Expr, log: Option<Expr>) -> Ex
     Expr::Binder { op: super::OP.into(), var: local, args: outer, body: Box::new(Expr::Op { op: OP.into(), args }) }
 }
 
+/// 式の中に、上の端が ∞ の和・積があるか
+pub(crate) fn has_endless(e: &Expr) -> bool {
+    let infinite = |e: &Expr| matches!(e, Expr::Num(v) if v.is_infinite());
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        let hit = match e {
+            Expr::Op { op, args } if op == OP => matches!(args.get(4), Some(Expr::Tuple(hi)) if hi.iter().any(infinite)),
+            Expr::Binder { op, args, .. } if op == "sum" || op == "prod" => args.iter().any(infinite),
+            _ => false,
+        };
+        found.set(found.get() || hit);
+        None
+    });
+    found.get()
+}
+
 /// 節 [`node`] が、条件の付かない和 $\sum_{lo\le v\le hi}a(v)$（素数だけも）なら、（素数だけか, 下の端, 上の端, 添字, 項）
 pub(crate) fn simple_sum(e: &Expr) -> Option<(bool, &Expr, &Expr, &str, &Expr)> {
     let Expr::Binder { op, var, body, .. } = e else { return None };

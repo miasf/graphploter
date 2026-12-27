@@ -114,7 +114,8 @@ fn empty() -> Sheet<'static> {
 fn builder(inner: &str, notes: &mut Vec<String>) -> Option<String> {
     let (at, bar) = *outside(inner, |c| c == '∣').first()?;
     let (head, cond) = (&inner[..at], &inner[at + bar.len_utf8()..]);
-    let opened = steps(cond);
+    // 整数の点の集合は、格子の点を調べる道が床のまま読む（図が変わらないように）
+    let opened = if cond.contains(['ℤ', 'ℕ']) { None } else { steps(cond) };
     let cond = opened.as_deref().unwrap_or(cond);
     let v = head.trim();
     let single = v.chars().count() == 1 && v.chars().all(char::is_alphabetic);
@@ -141,7 +142,7 @@ fn place(cond: &str, v: &str) -> Option<(String, bool)> {
         return None;
     }
     // 上の端があるか、約数 v ∣ n なら、1 から（{k ∣ gcd(k, 12) = 1} は、負の整数も）
-    let from_one = !below(cond, v) && (ended(cond, v, false) || divisor(cond, v));
+    let from_one = !below(cond, v) && (divisor(cond, v) || called(cond, v) && ended(cond, v, false));
     Some((format!("({v}∈{})∧({cond})", if from_one { 'ℕ' } else { 'ℤ' }), from_one))
 }
 
@@ -190,24 +191,33 @@ fn ended(cond: &str, v: &str, lower: bool) -> bool {
     })
 }
 
-/// 条件が、`v` の最大公約数・最小公倍数か、`v` が約数の条件を使うか
+/// 条件が、`v` の最大公約数・最小公倍数か、割り切る・割り切られるを使うか
 fn about_integers(cond: &str, v: &str) -> bool {
+    called(cond, v) || divisor(cond, v) || divides(cond, |_, b| b == v)
+}
+
+/// 条件に、`v` の最大公約数・最小公倍数があるか
+fn called(cond: &str, v: &str) -> bool {
     let mentions = |t: &str| crate::generic::uses(t, v);
-    let called = ["gcd", "lcm"].iter().any(|f| {
+    ["gcd", "lcm"].iter().any(|f| {
         cond.match_indices(f).any(|(k, _)| {
             let rest = cond[k + f.len()..].trim_start();
             rest.starts_with('(') && matching(rest).is_some_and(|e| mentions(&rest[1..e]))
         })
-    });
-    called || divisor(cond, v)
+    })
 }
 
-/// 条件に、約数 $v\mid n$ があるか（倍数 $4\mid v$ は、割った余りの条件なので、そのまま読める）
+/// 条件に、約数 $v\mid n$ があるか
 fn divisor(cond: &str, v: &str) -> bool {
+    divides(cond, |a, _| a == v)
+}
+
+/// 条件の 1 つずつの中に、`fits(a, b)` の $a\mid b$ があるか
+fn divides(cond: &str, fits: impl Fn(&str, &str) -> bool) -> bool {
     atoms(cond).iter().any(|a| {
         let bars = outside(a, |c| c == '∣');
         let plain = !a.contains(['∈', '⦃', '<', '>', '=', '@', '⇒', '⇔', '¬']);
-        matches!(bars.as_slice(), [(k, _)] if plain && a[..*k].trim() == v)
+        matches!(bars.as_slice(), [(k, _)] if plain && fits(a[..*k].trim(), a[k + '∣'.len_utf8()..].trim()))
     })
 }
 
@@ -259,8 +269,12 @@ mod tests {
         assert_eq!(opened("⦃k∣1<=k<=20, gcd (k,20)=1⦄"), "⦃k∣(k∈ℤ)∧(1<=k<=20, gcd (k,20)=1)⦄");
         assert_eq!(opened("⦃k∣(k∈ℤ)∧(k<=n)∧(gcd (k,n)=1)⦄"), "⦃k∣(k∈ℕ)∧(k<=n)∧(gcd (k,n)=1)⦄");
         assert_eq!(opened("⦃d∣d∣20⦄"), "⦃d∣(d∈ℕ)∧(d∣20)⦄");
+        // 倍数は、負の整数も
+        assert_eq!(opened("⦃d∣4∣d⦄"), "⦃d∣(d∈ℤ)∧(4∣d)⦄");
+        assert_eq!(opened("⦃n∣4∣n, n<20⦄"), "⦃n∣(n∈ℤ)∧(4∣n, n<20)⦄");
+        assert_eq!(opened("⦃n∣n∣12, 4∣n⦄"), "⦃n∣(n∈ℕ)∧(n∣12, 4∣n)⦄");
         // もう範囲の書いてあるもの・整数の言葉の無いもの
-        for l in ["⦃k∣(k∈ℤ)∧(k<=20, gcd (k,20)=1)⦄", "⦃k∣(k∈ℤ)∧(1<=k)∧(gcd (k,20)=1)⦄", "⦃k∣(k∈ℤ)∧(k<=20)∧(k^(2)<9)⦄", "⦃x∣x^(2)<4⦄", "⦃d∣4∣d⦄", "⦃x∣abs(x)<1⦄"] {
+        for l in ["⦃k∣(k∈ℤ)∧(k<=20, gcd (k,20)=1)⦄", "⦃k∣(k∈ℤ)∧(1<=k)∧(gcd (k,20)=1)⦄", "⦃k∣(k∈ℤ)∧(k<=20)∧(k^(2)<9)⦄", "⦃x∣x^(2)<4⦄", "⦃x∣abs(x)<1⦄"] {
             assert_eq!(opened(l), l);
         }
     }
@@ -280,6 +294,8 @@ mod tests {
     fn floors_are_intervals() {
         assert_eq!(opened("⦃x∣(x∈ℝ)∧(floor(x)=1, floor(3x)=4)⦄"), "⦃x∣(x∈ℝ)∧(1<=x<2, 4<=3x<5)⦄");
         assert_eq!(opened("⦃x∣ceil(x/2)=-1⦄"), "⦃x∣-2<x/2<=-1⦄");
+        // 整数の点の集合は、そのまま
+        assert_eq!(opened("⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(floor(x/2)=4)⦄"), "⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(floor(x/2)=4)⦄");
         // 整数の数との等式だけ
         for l in ["⦃x∣floor(x)=x⦄", "⦃x∣floor(x)=1.5⦄", "⦃x∣2floor(x)=4⦄", "⦃x∣floor(x)=2x⦄", "floor(x)=1"] {
             assert_eq!(opened(l), l);

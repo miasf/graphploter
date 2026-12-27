@@ -344,6 +344,8 @@ pub fn integer_shape(name: &str, e: &Expr) -> bool {
     let letters: &[&str] = match name {
         "phi" | "mu" | "Lambda" => &["n", "m", "k", "d", "p", "q", "N", "M", "a", "b", "c", "i", "j", "l"],
         "omega" => &["n", "m", "p", "q", "N", "M"],
+        // $\sum_{d\mid n}\tau(d)$・$\sum_{d\mid n}\sigma(d)$
+        "tau" | "sigma" => &["n", "m", "k", "d", "p", "q", "N", "M"],
         _ => &["n", "m", "k", "p", "q", "N", "M"],
     };
     fn shape(e: &Expr, letters: &[&str]) -> bool {
