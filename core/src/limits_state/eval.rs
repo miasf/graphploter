@@ -57,7 +57,12 @@ pub(crate) fn of_expr(e: &Expr, params: &Params, work: u64) -> (Result<State, St
     let defs = crate::expand::current_defs();
     let (out, _) = crate::exact::with_work_limit(work, || {
         let mut r = Reader::new(&defs, params);
-        let s = r.state(e);
+        // 決めた部分和の極限 lim_{N→∞} S(N,1) は、級数の状態で
+        let series = match e {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") && matches!(args.as_slice(), [to] if to.infinity_sign() == Some(1)) => crate::exact::convert::endless_sums(&defs, var, body),
+            _ => None,
+        };
+        let s = r.state(series.as_ref().unwrap_or(e));
         let s = if crate::exact::exhausted() { Err(Stop::TimeUp) } else { s };
         (s, r.notes)
     });

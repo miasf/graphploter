@@ -87,6 +87,15 @@ fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Resu
     if let Some(p) = beyond(source, params, &old) {
         return Ok(p);
     }
+    // 各点での極限の主張 ∀x∈X, lim f_n(x) = 0
+    if open(&old) || matches!(&old, Err(e) if e.contains("作用域の中の等式")) {
+        if let Some(kind) = super::pointwise::answer(source, params) {
+            crate::value::remember(Vec::new());
+            crate::expand::clear_notes();
+            crate::expand::set_kind(kind);
+            return Ok(Plot::Multi(Vec::new()));
+        }
+    }
     let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
     // 決めていない文字の残る極限の等式は、文字の値で答える

@@ -1218,6 +1218,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         // 括弧が全体を 1 組でくくるときだけ（`(A∪B)∩(C∪D)` は今までの道）
         let inner = inner.strip_prefix('(').filter(|r| close(r) == Some(r.len() - 1)).map(|r| &r[..r.len() - 1])?;
         let set = crate::parser::parse_set(inner, &[]).ok();
+        // 中で集合を使うだけの数 I=(∫_{⦃…⦄} x dλ+λ(⦃…⦄)) は、集合でない
+        if set.is_none() && crate::parser::parse(inner).is_ok() {
+            return None;
+        }
         // 区間で始まる集合・直積は、集合の定義の行の書き方 {点 | 点 ∈ …} にする
         let plain = crate::parser::parse_formula(right, &[]).is_ok_and(|f| crate::logic::as_set(&f).is_some());
         let dims = if plain { None } else { set.as_ref().and_then(written_dims).filter(|k| (1..=9).contains(k)) };

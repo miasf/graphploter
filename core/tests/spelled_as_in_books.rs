@@ -67,6 +67,68 @@ fn minimal_polynomials_are_claims() {
     }
 }
 
+/// 名前の付いた集合の中の条件の長さと、その積分（層ごとの積分）
+#[test]
+fn lengths_inside_named_sets() {
+    let (f, x) = ("f(x)=x^2", "X=⦃x∣x∈([0,1])⦄");
+    let level = "{lambda} (⦃x∣(x∈X)∧(f(x)<=1/4)⦄)";
+    holds(&[f, x, &format!("{level}=1/2")]);
+    fails(&[f, x, &format!("{level}=1/4")]);
+    let half = "mu(A)={lambda}(A∩X)/2";
+    holds(&[f, "X=⦃x∣x∈([-1,1])⦄", half, "F(t)=mu (⦃x∣(x∈X)∧(f(x)<=t)⦄)", "F(1/4)=1/2"]);
+    let i = "I= @int(t,0,∞)({lambda} (⦃x∣(x∈X)∧(f(x)>t)⦄))";
+    // 値の行 I は、右辺で集合を使っていても、集合ではない（画面はその値をスライダーとして渡す）
+    assert!(!read(&[f, x, i, "I+1"]).contains("集合"));
+
+}
+
+/// 自分から作った集合で書いた Y=U∪V は、2 つ目の定義でなく主張
+#[test]
+fn sets_split_into_their_parts() {
+    let rows = ["X=⦃x∣x∈([-1,1])⦄", "Y=(X∖⦃0⦄)", "U=Y∩(-2,0)", "V=Y∩(0,2)"];
+    holds(&[&rows[..], &["Y=U∪V"]].concat());
+    fails(&[&rows[..], &["X=U∪V"]].concat());
+}
+
+/// 各点収束の主張は、文字の範囲ごとの極限と範囲を比べて答える
+#[test]
+fn pointwise_limits() {
+    let (f, g) = ("f_(n)(x)=n x/(1+n^2x^2)", "g_(n)(x)=x^n");
+    holds(&[f, "X=⦃x∣x∈([0,1])⦄", "@forall(x∈X) @lim(n,∞) f_(n)(x)=0"]);
+    fails(&[f, "X=⦃x∣x∈([0,1])⦄", "@forall(x∈X) @lim(n,∞) f_(n)(x)=1"]);
+    holds(&[g, "@forall(x∈[0,1)) @lim(n,∞) g_(n)(x)=0"]);
+    // 端 x = 1 だけが違う
+    assert!(read(&[g, "@forall(x∈[0,1]) @lim(n,∞) g_(n)(x)=0"]).contains("反例: x = 1"));
+    fails(&[g, "@forall(x∈[0,2]) @lim(n,∞) g_(n)(x)=0"]);
+    holds(&["@forall(x∈(-1,1)) @sum(n,0,∞) (x^n)=1/(1-x)"]);
+    fails(&["@forall(x∈(-1,1]) @sum(n,0,∞) (x^n)=1/(1-x)"]);
+}
+
+/// 部分和の極限は、無限級数の値（近い数でなく、式として等しい）
+#[test]
+fn limits_of_partial_sums() {
+    let s = "S(N,x)=@sum(n,1,N) ((x^n)/n)";
+    holds(&[s, "@lim(N,∞) S(N,-1)=- ln 2"]);
+    fails(&[s, "@lim(N,∞) S(N,-1)=- ln 3"]);
+    fails(&[s, "@lim(N,∞) S(N,1)=0"]);
+    holds(&["@lim(N,∞) @sum(n,1,N) (1/n^2)=pi^2/6"]);
+    holds(&["@lim(N,∞) (1+@sum(n,1,N) (1/2^n))=2"]);
+}
+
+/// 教科書で意味の決まっている名前 ℍ・𝔻・B_d(p,r)・proj_u v
+#[test]
+fn names_known_from_books() {
+    let f = "f(z)=(z-i)/(z+i)";
+    holds(&[f, "0∈f( {vec_H} )"]);
+    fails(&[f, "1∈f( {vec_H} )"]);
+    let d = "d(p,q)=abs(p_1-q_1)+abs(p_2-q_2)";
+    holds(&[d, "(1/2,1/4)∈B_(d)((0,0),1)"]);
+    fails(&[d, "(1/2,1/2)∈B_(d)((0,0),1)"]);
+    let (u, v) = ("u=(1,1)", "v=(2,0)");
+    holds(&[u, v, "{proj}_(u)v·(v- {proj}_(u)v)=0"]);
+    fails(&[u, v, "{proj}_(u)v·u=1"]);
+}
+
 /// 場合分けで値を決めた点は、ほかの場合の 0/0 に関わらず決まっている
 #[test]
 fn chosen_cases_have_their_value() {
@@ -120,4 +182,24 @@ fn pullbacks() {
     let line = "@intset((x,y),(x,y)∈∂(M); {form})({iota} ^(∗) {omega})";
     holds(&[ring, turn, i, &format!("{line}=6 pi")]);
     fails(&[ring, turn, i, &format!("{line}=10 pi")]);
+}
+
+/// 端に引数の入った区間の長さ。両端が動いても、逆さなら 0
+#[test]
+fn measures_with_moving_ends() {
+    holds(&["F(t)={lambda} ([0,t])", "F(3)=3"]);
+    holds(&["F(t)={lambda} ([0,t])", "F(-1)=0"]);
+    fails(&["F(t)={lambda} ([0,t])", "F(3)=2"]);
+    holds(&["F(t)={lambda} (⦃x∣x<=t⦄∩[-1,1])", "F(1/2)=3/2"]);
+    let two = "G(s,t)={lambda} ([s,t])";
+    holds(&[two, "G(-3,1)=4"]);
+    holds(&[two, "G(3,1)=0"]);
+    fails(&[two, "G(1,3)=3"]);
+    holds(&["H(s)={lambda} ([s,s+1]∩[0,5])", "H(-1/2)=1/2"]);
+    holds(&["K(t)={lambda} ([0,t]∪[2,3])", "K(5/2)=3"]);
+    // 点の重みのある測度
+    let m = "mu={lambda}+ {delta}_0";
+    holds(&[m, "P(t)=mu ([-t,t])", "P(1)=3"]);
+    fails(&[m, "P(t)=mu ([-t,t])", "P(1)=2"]);
+    holds(&[m, "P(t)=mu ([1,1+t])", "P(1)=1"]);
 }

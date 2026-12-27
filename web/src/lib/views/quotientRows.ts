@@ -58,12 +58,15 @@ export function readsRanges(latex: string): boolean {
   return /\\o?int(?![A-Za-z])|\\ind(?![A-Za-z])/.test(latex)
 }
 
+/** 包含写像の宣言 ι: ∂M ↪ M（引き戻し ι^*ω の行が使う） */
+const INCLUSION = /^\s*@inclusion\(/
+
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
 export function isCompanionRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source))
+  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source))
 }
 
 /** 上の行が変わったら計算し直す行か（LaTeX） */
 export function readsCompanions(latex: string): boolean {
-  return /\\sim(?![A-Za-z])|\[|\\lbrack/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex)
+  return /\\sim(?![A-Za-z])|\[|\\lbrack/.test(latex) || /(?:\\iota|[ij])\s*\^\s*\{?\s*(?:\\ast|\\star|\*)/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex)
 }

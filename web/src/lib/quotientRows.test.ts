@@ -52,6 +52,8 @@ for (const [latex, want] of [
   [R`\left|X/{\sim}\right|`, true],
   [R`y=x^2`, false],
   [R`x\simeq y`, false],
+  [R`\int_{\partial M}\iota^*\omega`, true],
+  [R`x^2+1`, false],
 ] as const)
   check(latex, readsCompanions(latex), want)
 
@@ -74,6 +76,9 @@ for (const [rows, want] of [
 check('引数の範囲', argumentOfRange('0<=t<=1', ['C(t)=(1+i)t']), 'C')
 check('ほかの文字の範囲', argumentOfRange('0<=t<=1', ['C(s)=(1+i)s', 'y=x']), null)
 check('範囲でない行', pathOfRange('x=1', ['C(t)=t', '@intset(C; {d_z})(1)']), null)
+
+// 包含写像の宣言は、引き戻し ι^*ω の行へ渡す
+check('包含写像', isCompanionRow(latexToText(R`\iota:\partial M\hookrightarrow M`)), true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('quotientRows: すべて成功')

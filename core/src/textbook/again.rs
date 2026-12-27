@@ -36,12 +36,37 @@ fn image(right: &str, sheet: &Sheet) -> bool {
     map && !name.is_empty() && crate::views::set_of_sets::matching(&right[from..]) == Some(right.len() - from - 1) && given.is_some_and(|g| inverse || g.contains(['⦃', '[', '∪', '∩', '∖']) || name_of(g).is_some_and(|n| n.starts_with(|c: char| c.is_uppercase())))
 }
 
+/// 右辺の名前の定義をたどると `name` に戻り、`name` には、戻らない別の定義があるか
+fn comes_back(name: &str, right: &str, line: &str, sheet: &Sheet) -> bool {
+    let rows: Vec<(String, &str)> = sheet.others.iter().filter(|l| l.trim() != line.trim()).filter_map(|l| definition(l)).collect();
+    let names = |text: &str| crate::generic::Scan::new(text).map_or_else(Vec::new, |s| s.names());
+    let reaches = |text: &str| {
+        let (mut seen, mut todo): (Vec<String>, Vec<String>) = (Vec::new(), names(text));
+        while let Some(n) = todo.pop() {
+            if n == name {
+                return true;
+            }
+            if !seen.contains(&n) {
+                rows.iter().filter(|r| r.0 == n).for_each(|r| todo.extend(names(r.1)));
+                seen.push(n);
+            }
+        }
+        false
+    };
+    reaches(right) && rows.iter().any(|r| r.0 == name && !reaches(r.1))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     // 自分の名前を右辺に使う `E=conj(E)`・`A=A∪B` は、定義でなく主張
     if let Some((name, right)) = definition(line) {
         let own = crate::generic::Scan::new(right).is_some_and(|s| s.names().contains(&name));
         let told = right.contains("conj(") || right.contains("@cl") || right.contains(['∪', '∩', '∖']);
         if own && told && sheet.others.iter().filter_map(|l| definition(l)).any(|d| d.0 == name && d.1 != right && set(d.1)) {
+            let left = line.split('=').next().unwrap_or_default().trim();
+            return Ok(Some(format!("{left}∪{left}={right}")));
+        }
+        // 自分から作った集合で書いた Y=U∪V（U=Y∩(−2,0)・V=Y∩(0,2)）も
+        if !own && right.contains(['∪', '∩', '∖']) && comes_back(&name, right, line, sheet) {
             let left = line.split('=').next().unwrap_or_default().trim();
             return Ok(Some(format!("{left}∪{left}={right}")));
         }

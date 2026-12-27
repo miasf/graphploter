@@ -440,6 +440,8 @@ impl<'a> Sets<'a> {
             Formula::And(v) => Formula::And(v.iter().map(|g| self.eased(g)).collect()),
             Formula::Or(v) => Formula::Or(v.iter().map(|g| self.eased(g)).collect()),
             Formula::Not(a) => Formula::Not(Box::new(self.eased(a))),
+            // 名前の付いた集合 x ∈ X は、定義をたどる
+            Formula::In(p, s) if matches!(s, SetE::Named(_)) => Formula::In(p.clone(), resolved(s, self.params)),
             Formula::Chain(c) if c.rels.iter().all(|r| *r != Rel::Eq) => {
                 let mut out = Vec::new();
                 for (k, r) in c.rels.iter().enumerate() {

@@ -2319,6 +2319,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $m_A(\lambda)=(\lambda-2)(\lambda-5)$ は、最小多項式の等式の主張
   - 引数を略した導関数: $F(u,v)=(u,v,uv)$ の下の $\det((DF)^TDF)=1+u^2+v^2$ の $DF$ は $DF(u,v)$。$u,v$・$r,\theta$ の行列式の等式は、どの値でも成り立つかを答える（`core/src/derivatives/bare.rs`）
   - 有限の組の番号は 1 から。和の範囲が 0 から始まり、個数を超えない行 $\sum_{i=0}^{2}w_i(w_{i+1}-w_i)$（$w=(0,1,0,2)$）だけは 0 から数え、式の下でそう断る（`core/src/textbook/zero_based.rs`）
+  - **教科書で決まっている名前**（自分で決めていなければ）: 球 $B_d(p,r)$（$d$ は決めた距離）、正射影 $\operatorname{proj}_uv$、複素数の関数の引数か $z\in$ の右の $\mathbb H$（上半平面）・$\mathbb D$（開円板）。四元数の行の $\mathbb H$ は四元数（`core/src/textbook/known_names.rs`）
+  - 自分から作った集合で書いた $Y=U\cup V$（$U=Y\cap(-2,0)$・$V=Y\cap(0,2)$）は、2 つ目の定義でなく主張（`core/src/textbook/again.rs`）
+  - **各点での極限** $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=0$（級数も）: $x$ の範囲ごとの値と $X$ を比べ、偽なら反例の点を出す。$x^n\to0$ は $[0,1)$ で真、$[0,1]$ では「反例: $x=1$」（`core/src/limits_state/pointwise.rs`）
+  - **部分和の極限** $\lim_{N\to\infty}S(N,x)$（$S(N,x)=\sum_{n=1}^N\frac{x^n}n$）は、無限級数の和の定義どおりに読む（`endless_sums`）
+  - **端に引数のある集合の大きさ**: $F(t)=\lambda([0,t])$・$G(s,t)=\lambda([s,t])$・$P(t)=\mu([-t,t])$・$\lambda(\{x\mid x\le t\}\cap[-1,1])$ は曲線になり、$G(3,1)=0$ のように端が逆さなら空集合で 0。$\mu$ に点の重み $\delta_a$ があってもよい（`core/src/views/lebesgue/layers.rs`）
   - 名前を付ける: `A = (行列)`、`\vec{b} = (1, 2, 3)`（`\vec{b}` は $b$ とは別の名前。$t, u, v$ は媒介変数なので、
     ベクトルの名前には `\vec{v}` を使う）、`B = A^{T} A`。成分にスライダーの文字・座標・媒介変数を使ってよい。
     成分は `\vec{b}_{2}`・`A_{1,2}` で取り出す

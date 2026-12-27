@@ -731,6 +731,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if super::measure::relates(text, row.params) {
         return Ok(Shaped::No);
     }
+    // 自分で決めた O(p)={g(p)|g∈G}（軌道）の |O(p)|=4 は、大きい O でない
+    if !text.starts_with("@toward(") && crate::expand::current_defs().views.lines().iter().any(|l| l.trim_start().starts_with("O(") && l.contains(")=") && !row.source.trim().eq(l.trim())) {
+        return Ok(Shaped::No);
+    }
     if text.starts_with("@lim(") && text.contains("pi (") {
         if let Some((v, _)) = text["@lim(".len()..].split_once(',').filter(|(_, rest)| rest.trim_start().starts_with('∞')) {
             if text.contains(&format!("pi ({})", v.trim())) && !text.contains("primepi (") {

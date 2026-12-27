@@ -2354,7 +2354,7 @@ fn limit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Re
             None => Err(Stop::NotFound(why)),
         },
         // $\lim_{R\to\infty}\int_{-R}^Rf\,dx$ は、広義積分が値を持てば、その値
-        Err(Stop::NotFound(why)) if args.len() == 1 && args[0].infinity_sign() == Some(1) => match widened(var, body).map(|e| c.term(&e)) {
+        Err(Stop::NotFound(why)) if args.len() == 1 && args[0].infinity_sign() == Some(1) => match widened(var, body).or_else(|| endless_sums(c.defs, var, body)).map(|e| c.term(&e)) {
             Some(Ok(v)) => Ok(v),
             _ => Err(Stop::NotFound(why)),
         },
@@ -2387,7 +2387,34 @@ fn seqlimit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
     if let Some(r) = super::nest::seqlimit(c, var, body) {
         return r;
     }
-    limit_common(c, var, args, body, true)
+    match limit_common(c, var, args, body, true) {
+        Err(Stop::NotFound(why)) if args.first().is_some_and(|a| a.infinity_sign() == Some(1)) => match endless_sums(c.defs, var, body).map(|e| c.term(&e)) {
+            Some(Ok(v)) => Ok(v),
+            _ => Err(Stop::NotFound(why)),
+        },
+        found => found,
+    }
+}
+
+/// 部分和の極限 $\lim_{N\to\infty}\sum_{n=1}^Na_n$ を、無限級数 $\sum_{n=1}^\infty a_n$ に（級数の和の定義）。部分和を決めた関数 $S(N,x)$ は開く。
+/// $N$ が、和の上の端のほかに残れば None
+pub(crate) fn endless_sums(defs: &crate::expand::Defs, var: &str, body: &Expr) -> Option<Expr> {
+    // S(N,-1) を、定義の右辺に
+    let opened = body.rewrite(&|e| {
+        let Expr::Apply { name, primes: 0, args } = e else { return None };
+        let Some(crate::expand::Def::Function { args: formal, body: inner, .. }) = defs.get(name) else { return None };
+        let Expr::Binder { op, var: n, .. } = inner else { return None };
+        // 渡した式の文字が、和の番号に捕まらないときだけ
+        let free = formal.len() == args.len() && args.iter().all(|a| !a.uses_var(n)) && !formal.contains(n);
+        (op == "sum" && free && args.iter().any(|a| a.uses_var(var))).then(|| inner.substitute(&|v| formal.iter().position(|f| f == v).map(|k| args[k].clone())))
+    });
+    let out = opened.rewrite(&|e| {
+        let Expr::Binder { op, var: n, args, body } = e else { return None };
+        let [lo, hi] = args.as_slice() else { return None };
+        let partial = op == "sum" && n != var && !lo.uses_var(var) && matches!(hi, Expr::Var(h) if h == var) && !body.uses_var(var);
+        partial.then(|| Expr::Binder { op: op.clone(), var: n.clone(), args: vec![lo.clone(), Expr::Num(f64::INFINITY)], body: body.clone() })
+    });
+    (out != opened && !out.uses_var(var)).then_some(out)
 }
 
 /// 関数の上極限・下極限: 極限があればその値、振動していれば [`super::limit::swing`]

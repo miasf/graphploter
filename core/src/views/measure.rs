@@ -336,7 +336,11 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 return if op == "measure" { m } else { Err(capacity::not_a_measure(&expr_text(&args[0]).unwrap_or_default())) };
             }
             let m = measure_value(x, &args[0])?;
-            let mut out = measure_of(x, &m, &set)?;
+            // 式に直せない集合の、定義の引数 μ([0,t] ∪ [2,3]) の t は、値を入れてから
+            let mut out = measure_of(x, &m, &set).map_err(|e| match unsettled(&set, x.params).filter(|_| e.starts_with(sets::UNKNOWN)) {
+                Some(v) => format!("変数 '{v}' の値が決まらないので、集合の測度を決められません"),
+                None => e,
+            })?;
             if let Some(name) = &m.assumed {
                 let what = ["大きさ", "長さ", "面積", "体積"][Meter { x }.arity(&set)?.min(3)];
                 out.notes.insert(0, format!("{what}で測りました（{name} を決めていないとき）"));
@@ -481,6 +485,8 @@ fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, Stri
         }));
     }
     let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
+    // 端の動く区間 [0, t] と、その交わり。|[0, t]| は t = 0 で 1 点（個数 1）なので、値を入れてから
+    let set = &if op == "size" { set.clone() } else { lebesgue::layers::lined(x, set).unwrap_or_else(|| set.clone()) };
     let e = lebesgue::layers::moving(x, &m, set)?;
     if let Some(name) = &m.assumed {
         crate::expand::add_note(&format!("長さで測りました（{name} を決めていないとき）"));
