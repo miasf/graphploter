@@ -44,12 +44,19 @@ impl Truth {
         (0..=n).map(|i| (self.f)(p[0], p[1], p[2], self.lo + (self.hi - self.lo) * i as f64 / n as f64)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)))
     }
 
+    /// [`Self::minmax`] と同じ点を、答えが決まるまで調べる
     fn inside(&self, p: [f64; 3]) -> bool {
-        let (mn, mx) = self.minmax(p);
+        let n = 1000;
+        let mut values = (0..=n).map(|i| (self.f)(p[0], p[1], p[2], self.lo + (self.hi - self.lo) * i as f64 / n as f64));
+        let (mut low, mut high) = (false, false);
         match self.k {
-            K::Eq => mn <= 0.0 && 0.0 <= mx,
-            K::Exists => mn <= 0.0,
-            K::Forall => mx <= 0.0,
+            K::Eq => values.any(|v| {
+                low |= v <= 0.0;
+                high |= v >= 0.0;
+                low && high
+            }),
+            K::Exists => values.any(|v| v <= 0.0),
+            K::Forall => values.all(|v| v <= 0.0),
         }
     }
 

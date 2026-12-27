@@ -181,7 +181,9 @@ fn sized_groups(text: &str) -> Vec<String> {
 /// 集合の文なら、有限集合と分かるか
 fn is_finite_set(text: &str) -> Option<bool> {
     let set = crate::parser::parse_set(text, &crate::expand::names()).ok()?;
-    Some(crate::views::set_size::elements(&set, &crate::expand::sliders()).is_some())
+    // 点を並べられない大きさの $\{0,1\}^n$ と、その部分集合は、並べずに数えられれば有限
+    let counted = || crate::views::product_sets::whole_product(&set).is_some() || matches!(crate::views::product_sets::count(&set), Some(Ok(n)) if n.is_finite());
+    Some(crate::views::set_size::elements(&set, &crate::expand::sliders()).is_some() || counted())
 }
 
 /// 上限・下限・最大・最小の引数の集合 `@supof(⦃…⦄)`・`max ⦃…⦄` と、要素の数 `abs(⦃…⦄)`（有限集合だけ）を除いた文

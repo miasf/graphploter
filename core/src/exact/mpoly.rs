@@ -199,14 +199,21 @@ impl MPoly {
                 if e[i] >= k {
                     let mut e2 = e.clone();
                     e2[i] -= k;
-                    let mut m = MPoly::zero(self.n);
-                    m.t.insert(e2, c.clone());
-                    acc = acc.add(&m.mul(r)?)?;
+                    // その場で足す（項ごとに全体を写すと、項の数の 2 乗の手間になる）
+                    for (er, cr) in &r.t {
+                        let e: Vec<u32> = e2.iter().zip(er).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
+                        *acc.t.entry(e).or_insert(Rat::ZERO) += c.clone() * cr;
+                    }
+                    super::spend(r.t.len() as u64);
+                    if acc.t.len() > 2 * MAX_TERMS {
+                        return Err(Big);
+                    }
                 } else {
                     keep.t.insert(e.clone(), c.clone());
                 }
             }
-            cur = keep.add(&acc)?;
+            acc.t.retain(|_, c| !c.is_zero());
+            cur = keep.add(&acc.check()?)?;
         }
         Err(Big)
     }
