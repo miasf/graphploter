@@ -5462,10 +5462,6 @@ function movingLetter(toks: Token[]): string | null {
   return letters.length === 1 ? letters[0] : letters.includes('x') ? 'x' : null
 }
 
-/**
- * 積分の中身の範囲。toks[start..end) が中身、vars はその後の「d + 文字」の変数、next は読み終わった位置。
- * 中身は、同じ深さで最初に出てくる「d + 文字」の手前まで。中身の中の積分（入れ子）の「d + 文字」は、その積分のものとして飛ばす
- */
 /** 読み終えた下付き（`_` と、その後の 1 文字か { }。次の番号が i）のすぐ前が、空の { } か */
 function emptyGroupBefore(toks: Token[], i: number): boolean {
   let k = i - 1
@@ -5478,6 +5474,10 @@ function emptyGroupBefore(toks: Token[], i: number): boolean {
   return toks[k - 1] === '_' && toks[k - 2] === '}' && toks[k - 3] === '{'
 }
 
+/**
+ * 積分の中身の範囲。toks[start..end) が中身、vars はその後の「d + 文字」の変数、next は読み終わった位置。
+ * 中身は、同じ深さで最初に出てくる「d + 文字」の手前まで。中身の中の積分（入れ子）の「d + 文字」は、その積分のものとして飛ばす
+ */
 function integrandSpan(toks: Token[], start: number, multi: number): { end: number; vars: string[]; vector: boolean; next: number; arc?: boolean } {
   let depth = 0
   let pending = 0
