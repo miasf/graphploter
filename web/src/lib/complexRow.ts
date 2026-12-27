@@ -28,6 +28,8 @@ export interface Turn4 {
   near?: boolean
   /** 色を、偏角でなく隠れた軸の値にする */
   hidden?: boolean
+  /** 本体の 4 次元の見方と同じ向き・同じ形で描く（complexBody.ts）。本体が 4 次元以上でなければ、plane・angle のまま */
+  same?: boolean
 }
 
 /** 押したときに変わる見た目（押す前と、複素の行での最後を、別々に覚える分） */
@@ -274,6 +276,7 @@ export function savedComplexRow(v: unknown): ComplexRow | undefined {
             angle: ((num(o.turn4.angle, 0) % 360) + 360) % 360,
             ...(o.turn4.near === true ? { near: true } : {}),
             ...(o.turn4.hidden === true ? { hidden: true } : {}),
+            ...(o.turn4.same === true ? { same: true } : {}),
           },
         }
       : {}),

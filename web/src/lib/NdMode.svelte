@@ -17,8 +17,10 @@
     onTurn: (turn: Record<string, number>) => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
+    /** 向きを巡る・探す・覚える欄を開く（NdTour.svelte） */
+    onTour: () => void
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, onTour }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -82,6 +84,7 @@
           <button role="menuitemradio" aria-checked={view.range === 'screen'} class:selected={view.range === 'screen'} title="3D と同じ直方体のまま。世界を回すと、中に見える所が変わる" onclick={() => onRange('screen')}>画面に固定</button>
         </div>
       {/if}
+      {#if view && !flat}<button class="item" role="menuitem" onclick={() => { open = false; onTour() }}>向きを巡る・探す・覚える…</button>{/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
   {/if}

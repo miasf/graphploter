@@ -89,6 +89,32 @@ fn the_world_turns_after_the_row() {
     assert!(q[0].abs() < 1e-6 && (q[1] - 1.0).abs() < 1e-6 && q[2].abs() < 1e-6, "{q:?}");
 }
 
+/// 複素数の関数のグラフの頂点 (Re z, Im z, Re f, Im f)。札の［本体と同じ向き］（web の complexBody.test.ts）と同じ点・同じ答え
+#[test]
+fn vertices_of_complex_graphs() {
+    let quarter = |i: usize, j: usize, s: f64| {
+        let mut m = unit(4);
+        (m[i][i], m[i][j], m[j][i], m[j][j]) = (0.0, -s, s, 0.0);
+        m
+    };
+    let half_pi = std::f64::consts::FRAC_PI_2;
+    let cases: [([f64; 4], Vec<Vec<f64>>, f64, [f64; 3]); 5] = [
+        // z = 1 + i の z² = 2i: 世界の xw 90°、距離 4 → 4/3 倍
+        ([1.0, 1.0, 0.0, 2.0], quarter(0, 3, 1.0), 0.0, [-2.0, 1.0, 0.0]),
+        ([1.0, 1.0, 0.0, 2.0], quarter(0, 3, 1.0), 4.0, [-8.0 / 3.0, 4.0 / 3.0, 0.0]),
+        ([1.0, 1.0, 0.0, 2.0], quarter(2, 3, 1.0), 0.0, [1.0, 1.0, -2.0]),
+        // z = iπ/2 の e^z = i、z = −1 の √z = i
+        ([0.0, half_pi, 0.0, 1.0], quarter(1, 3, 1.0), 0.0, [0.0, -1.0, 0.0]),
+        ([-1.0, 0.0, 0.0, 1.0], quarter(0, 3, -1.0), 0.0, [1.0, 0.0, 0.0]),
+    ];
+    for (p, turn, dist, want) in cases {
+        set_world(Some(World { turn, depth: 3, dist, range: Vec::new() }));
+        let q = image(&space(4, &[]), 0.0, &[&p])[0];
+        set_world(None);
+        near(q, want);
+    }
+}
+
 /// 世界と一緒に回る箱: w の範囲で線が切れ、切れ目は透視の後でも境目の上
 #[test]
 fn the_box_cuts_in_the_world() {
