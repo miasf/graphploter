@@ -187,8 +187,8 @@ fn is_family(name: &str, intervals: bool) -> bool {
     // 文字ごとの集合 A(t)
     if let Some(n) = name.strip_suffix('(') {
         // 値が組の関数 F(t) = (sin t, t²) は、使う側が集合のときだけ区間
-        let pair = |s: &SetE| matches!(s, SetE::Interval { lo_open: true, hi_open: true, .. });
-        return member(n, Style::Call, &[Expr::Num(1.0)]).is_some_and(|s| intervals || !pair(&s));
+        // （引数の数は、集合の族なら 1 つと限らない。右辺が組だけの F(x,y) = (x² − y, xy) は、開かずに点の値の写像）
+        return (intervals || !crate::views::families::pair_valued(n)) && member(n, Style::Call, &[Expr::Num(1.0)]).is_some();
     }
     match crate::expand::seq_def(name) {
         Some(s) => s.single_step().is_some_and(|(_, _, body)| match body {

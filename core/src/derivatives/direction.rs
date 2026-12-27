@@ -43,7 +43,7 @@ pub(super) fn applied(s: &Scan, k: usize) -> Option<(usize, String, Vec<String>,
 }
 
 /// 点の引数を、成分ごとの式に。名前 1 つなら、組と決めた名前の成分
-fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
+pub(super) fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
     if args.len() == n {
         return Some(args.to_vec());
     }
@@ -61,7 +61,7 @@ fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
 }
 
 /// 書いたままの組 `(1,1)` の成分
-fn listed(t: &str, n: usize) -> Option<Vec<String>> {
+pub(super) fn listed(t: &str, n: usize) -> Option<Vec<String>> {
     let s = Scan::new(t.trim())?;
     (s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1)).then(|| s.arguments(0, s.len_tokens() - 1)).filter(|v| v.len() == n)
 }
@@ -101,6 +101,18 @@ fn toward(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, String, Option<V
     }
 }
 
+/// 式の中の文字 `from` を `to` に
+fn renamed(text: &str, from: &str, to: &str) -> String {
+    let Some(s) = Scan::new(text) else { return text.into() };
+    let (mut out, mut at) = (String::new(), 0);
+    for k in s.uses(from).collect::<Vec<_>>() {
+        out.push_str(&s.chars(at, s.start(k)));
+        out.push_str(to);
+        at = s.end(k);
+    }
+    out + &s.chars(at, s.len())
+}
+
 const LETTERS: [&str; 3] = ["x", "y", "z"];
 
 /// $D_{v_1}\cdots D_{v_k}f$ の、点での値の文
@@ -127,7 +139,18 @@ pub(super) fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) ->
     // 値がベクトルの関数は、成分ごとの差の商の極限で
     let right = function(sheet, f).map(|r| r.1).unwrap_or_default();
     if Scan::new(&right).is_some_and(|s| s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1) && s.arguments(0, s.len_tokens() - 1).len() > 1) {
-        let [v] = dirs else { return Err(format!("値がベクトルの {shown} の 2 階の微分は、まだ計算できません")) };
+        let [v] = dirs else {
+            // 2 階から: 成分ごとに $D_u(D_vf_i)$
+            let point: String = at.iter().zip(LETTERS).map(|(a, x)| format!(",{x},{a}")).collect();
+            let Some(parts) = Scan::new(&right).map(|s| s.arguments(0, s.len_tokens() - 1)) else { return Ok(None) };
+            let one = |g: &String| {
+                let g = letters.iter().zip(LETTERS).fold(g.clone(), |g, (l, x)| renamed(&g, l, &format!("{{place{x}}}")));
+                let g = LETTERS.iter().fold(g, |g, x| g.replace(&format!("{{place{x}}}"), x));
+                let body = dirs.iter().rev().fold(format!("({g})"), |b, v| format!("(@dirv({v}) {b})"));
+                format!("@at({body}{point})")
+            };
+            return Ok(Some(format!("({})", parts.iter().map(one).collect::<Vec<_>>().join(","))));
+        };
         let Some(v) = components(std::slice::from_ref(v), n, sheet).or_else(|| listed(v, n)) else {
             return Err(format!("向きは {n} つの成分のベクトルで書いてください"));
         };

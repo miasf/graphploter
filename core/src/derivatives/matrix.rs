@@ -777,6 +777,26 @@ fn shaped(sheet: &Sheet, e: &Expr, own: &[(String, bool)], depth: usize) -> bool
     }
 }
 
+/// 行の全体が $Df$・$Df(A)$（$f(X)=X^2$、$A$ は行列の文字）なら、写像の式を書いた形 $D(X\mapsto X^2)(A)$
+fn unapplied(line: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (Some(Tok::Var(d)), Some(Tok::Var(f))) = (s.tok(0), s.tok(1)) else { return None };
+    let (letters, body) = function(sheet, f).filter(|_| d == "D")?;
+    let [x] = letters.as_slice() else { return None };
+    let upper = |n: &str| n.chars().next().is_some_and(char::is_uppercase) && !sheet.params.contains_key(n);
+    let at = match (s.tok(2), s.tok(3), s.tok(4), s.len_tokens()) {
+        (.., 2) if upper(x) => x.clone(),
+        (Some(Tok::LParen), Some(Tok::Var(a)), Some(Tok::RParen), 5) if defined(sheet, a) || upper(x) && upper(a) && !taken(sheet, a) => a.clone(),
+        _ => return None,
+    };
+    Some(format!("D({x}↦{body})({at})"))
+}
+
+/// ほかの段（$Df$ を超関数の微分・$f'$ と読む）より前に、行列の写像を分ける
+pub(super) fn whole(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    Ok(if line.trim_start().starts_with('D') && !taken(sheet, "D") { unapplied(line, sheet) } else { None })
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let own = !taken(sheet, "D");
     // f'(X)[H] は Df(X)[H]

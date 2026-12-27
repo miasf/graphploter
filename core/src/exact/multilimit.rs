@@ -21,7 +21,10 @@
 //!      （$f - k = \frac{N - kD}{D}$ の分子の次数が $d$ より大きい）。$d$ より小さく、$N$ のいちばん低い部分も定値なら $\pm\infty$ に発散
 //!    - 定値の判定: 2 変数は $D_d(1, t)$ が実根を持たず次数が $d$（[`super::roots::isolate`]）。3 変数は 2 次ならシルベスターの判定法、
 //!      4 次以上は全部の項が偶数乗で係数の符号がそろい、各変数の $d$ 乗の項があるとき
-//! 3. それ以外は分からない（画面は文書 2 の数値の言葉のまま）。一般の式の「存在する」は証明しない
+//!    - $\sin$・$e^x$・根号・絶対値の入った式は、点のまわりのテイラー展開と 2 乗で、同じ次数の比べに（[`taylor`]）
+//! 3. それ以外は分からない（画面は文書 2 の数値の言葉のまま）
+//!
+//! 中身がベクトルなら、成分ごと
 
 use super::assume::{self, Assumptions, Props};
 use super::ball;
@@ -32,6 +35,8 @@ use super::poly::{self, Poly};
 use super::term::{self, Term};
 use super::{latex, Budget, Stop};
 use crate::parser::Expr;
+
+mod taylor;
 
 /// 点からのずれの文字（`#` で始まるので入力の名前とぶつからない）
 const SHIFT: [&str; 3] = ["#u0", "#u1", "#u2"];
@@ -225,6 +230,9 @@ pub fn multi_limit(t: &Term, vars: &[&str], at: &[Term], budget: &Budget) -> Res
             return Ok(v);
         }
         return search.rational(&f);
+    }
+    if let Some(v) = taylor::verdict(&g, &names, budget)? {
+        return Ok(v);
     }
     search.general()
 }
@@ -972,15 +980,19 @@ pub fn mlim_handler(c: &mut super::convert::Converter, var: &str, args: &[Expr],
         c.assume.restore(&v, old);
     }
     let t = t?;
-    if matches!(t, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
-        return Err(Stop::NotFound("中身がベクトルの多変数の極限は、まだ厳密に判定しません".into()));
+    if matches!(t, Term::List(_) | Term::Matrix(..)) {
+        return Err(Stop::NotFound("中身が行列・リストの多変数の極限は、まだ厳密に判定しません".into()));
     }
     c.analytic = true;
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
     let budget = Budget::new(super::DEFAULT_WORK);
-    match multi_limit(&t, &names, &at, &budget)? {
+    let one = |t: &Term| match multi_limit(t, &names, &at, &budget)? {
         MultiVerdict::Exists { value, .. } => Ok(value),
         v @ (MultiVerdict::NotExist { .. } | MultiVerdict::Diverges(_)) => Err(Stop::NotExist(v.reason())),
         MultiVerdict::Unknown(r) => Err(Stop::NotFound(r)),
+    };
+    match &t {
+        Term::Tuple(v) => v.iter().map(one).collect::<Result<_, _>>().map(Term::Tuple),
+        t => one(t),
     }
 }

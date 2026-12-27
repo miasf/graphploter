@@ -333,6 +333,13 @@ fn either(name: &str, style: Style) -> bool {
     !own && find(name, style).is_some_and(|f| f.set.starts_with('(') && f.set.ends_with(')'))
 }
 
+/// $F(x,y)=(x^2-y,xy)$ のように、値が組だけの写像か（[`either`] の、括弧の引数の形）
+pub(crate) fn pair_valued(name: &str) -> bool {
+    // (0,1)∪(2,3) は、組でなく集合の計算
+    let whole = |t: &str| crate::generic::Scan::new(t).is_some_and(|s| s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1));
+    either(name, Style::Call) && find(name, Style::Call).is_some_and(|f| whole(&f.set))
+}
+
 /// 画面が知らせる、開区間として使っている族の印の行 `@interval(I_)`・`@interval(I())`（定義でない行 `x∈I_2` は、計算エンジンに届かないので）
 fn interval_mark(name: &str, style: Style) -> String {
     format!("@interval({name}{})", if style == Style::Call { "()" } else { "_" })
