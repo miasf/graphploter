@@ -12787,11 +12787,22 @@ function manyRanges(toks: Token[]): ParamRangeRow | null {
 }
 
 /**
+ * カンマの後ろに書いた範囲 `\gamma(t)=(t,t^2),\ -5\le t\le5`・`S(u,v)=(…),\ 0\le u\le1,\ 0\le v\le1` の、本体と範囲（[`curveDefinition`] に渡す）。
+ * 行の文は場合分けのまま（ほかの行の積分が使う）で、範囲だけを欄に写す。写さないと、欄の 0〜2π と重なる所しか描かれない
+ */
+function commaCondition(toks: Token[]): { body: Token[]; cond: Token[] } | null {
+  const parts = splitTop(toks, (t) => t === ',')
+  const from = parts.findIndex((p, k) => k > 0 && topTokens(p).some((t) => PAREN_CONDITION.has(t)))
+  if (from !== 1 || !parts[0].includes('=')) return null
+  const cond = parts.slice(1).flatMap((p, k) => (k > 0 ? [',', ...p] : p)).filter((t) => !SPACES.has(t))
+  return { body: parts[0], cond }
+}
+
+/**
  * 曲線・曲面の定義の後ろの範囲 `\gamma(t)=(\cos t,\sin t)\ (0\le t\le4\pi)`（文書 33 の TI12）。前は「両側を同じ成分の数に」の誤り。
  * 定義の行は引数の名前のまま渡し、範囲は引数の順に欄 t（2 つ以上なら u・v・t）に入れる
  */
-function curveDefinition(toks: Token[]): ParamRangeRow | null {
-  const tail = trailingCondition(toks)
+function curveDefinition(toks: Token[], tail = trailingCondition(toks)): ParamRangeRow | null {
   if (!tail || !isSpan(tail.cond)) return null
   const sides = splitTop(tail.body, (t) => t === '=')
   if (sides.length !== 2) return null
@@ -12885,6 +12896,10 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
   if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
   const later = odeRange(toks) ?? curveDefinition(toks) ?? mapRange(toks) ?? manyRanges(toks)
   if (later) return later
+  const comma = commaCondition(toks)
+  const listed = comma && curveDefinition(toks, comma)
+  // 文は書いた行のまま（場合分け）。欄には範囲だけ
+  if (listed) return { ...listed, body: latex }
   const tail = trailingCondition(toks)
   if (!tail || !(parametricRange(tail.body, tail.cond) || isCurveValue(tail.body, tail.cond))) return null
   const found = spansOf(tail.cond)
@@ -12936,6 +12951,22 @@ export function withParamRanges(latex: string, ranges: Record<string, [string, s
   if (row.written.t === 't' && odeRange(tokenize(normalizeExternalLatex(latex)))) {
     const [lo, hi] = ranges.t ?? row.ranges.t
     return `${row.body}\\ \\left(${lo}${row.strict.t[0] ? '<' : '\\le '}t${row.strict.t[1] ? '<' : '\\le '}${hi}\\right)`
+  }
+  // カンマの後ろに範囲を並べた定義は、カンマのまま書き直す
+  const comma = commaCondition(tokenize(normalizeExternalLatex(latex)))
+  if (comma && row.body === latex) {
+    const spans = Object.keys(row.ranges).map((k) => {
+      const [lo, hi] = ranges[k] ?? row.ranges[k]
+      return `${lo}${row.strict[k][0] ? '<' : '\\le '}${row.written[k].trim()}${row.strict[k][1] ? '<' : '\\le '}${hi}`
+    })
+    // 定義の部分は、書いた字のまま（括弧の外の初めのカンマまで）
+    let depth = 0
+    const cut = [...latex].findIndex((c) => {
+      depth += '([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0
+      return c === ',' && depth === 0
+    })
+    const out = `${latex.slice(0, cut)},\\ ${spans.join(',\\ ')}`
+    return paramRangeRow(out) ? out : null
   }
   const end = marks.at(-1)
   if (!end || end.open || latex.slice(end.e).trim() !== '') return null

@@ -196,6 +196,85 @@ pub(crate) fn is_complex(s: &SetE) -> bool {
     }
 }
 
+/// 点が組の集合の、座標ごとに複素数を動くか（$\{(z,w)\in\mathbb C^2\mid\dots\}$・$\mathbb C\times\mathbb R$・名前）。複素数の座標が無ければ None
+pub(crate) fn complex_axes(s: &SetE) -> Option<Vec<bool>> {
+    fn axes(s: &SetE, depth: usize) -> Option<Vec<bool>> {
+        if depth > 8 {
+            return None;
+        }
+        let either = |a: &SetE, b: &SetE| match (axes(a, depth + 1), axes(b, depth + 1)) {
+            (Some(p), Some(q)) if p.len() == q.len() => Some(p.iter().zip(&q).map(|(x, y)| *x || *y).collect()),
+            (p, q) => p.or(q),
+        };
+        match s {
+            SetE::Product(v) => Some(v.iter().map(is_complex).collect()),
+            SetE::Named(n) => axes(&crate::expand::set_def_written(n)?, depth + 1),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => either(a, b),
+            SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => axes(a, depth + 1),
+            SetE::Finite(v) => {
+                let mut rows = v.iter().map(|e| if let Expr::Tuple(p) = e { Some(p.iter().map(uses_i).collect::<Vec<bool>>()) } else { None });
+                let first = rows.next()??;
+                rows.try_fold(first, |a, b| b.filter(|b| b.len() == a.len()).map(|b| a.iter().zip(&b).map(|(x, y)| *x || *y).collect()))
+            }
+            SetE::Builder { point: Expr::Tuple(items), cond } => {
+                let mut moving: Vec<&String> = Vec::new();
+                for f in conjuncts(cond) {
+                    match f {
+                        Formula::In(Expr::Var(v), s) if is_complex(s) => moving.push(v),
+                        Formula::In(Expr::Tuple(p), s) => {
+                            let Some(flags) = axes(s, depth + 1).filter(|a| a.len() == p.len()) else { continue };
+                            moving.extend(p.iter().zip(flags).filter_map(|(e, c)| if let (Expr::Var(v), true) = (e, c) { Some(v) } else { None }));
+                        }
+                        _ => {}
+                    }
+                }
+                Some(items.iter().map(|e| uses_i(e) || moving.iter().any(|z| e.uses_var(z))).collect())
+            }
+            _ => None,
+        }
+    }
+    axes(s, 0).filter(|v| v.iter().any(|c| *c))
+}
+
+/// 組 (e₁, …, eₙ) ∈ S を、座標の条件に開いたもの（$\{(x,y)\mid\varphi\}$ なら φ に入れる）。開けない形は None
+fn opened(items: &[Expr], s: &SetE, depth: usize) -> Option<Formula> {
+    if depth > 8 {
+        return None;
+    }
+    let go = |s: &SetE| opened(items, s, depth + 1);
+    Some(match s {
+        SetE::Empty => Formula::False,
+        SetE::Named(n) => go(&crate::expand::set_def_written(n)?)?,
+        SetE::Product(v) if v.len() == items.len() => Formula::And(items.iter().zip(v).map(|(e, s)| Formula::In(e.clone(), s.clone())).collect()),
+        SetE::Union(a, b) => Formula::Or(vec![go(a)?, go(b)?]),
+        SetE::Inter(a, b) => Formula::And(vec![go(a)?, go(b)?]),
+        SetE::Diff(a, b) => Formula::And(vec![go(a)?, Formula::Not(Box::new(go(b)?))]),
+        SetE::SymDiff(a, b) => Formula::Xor(Box::new(go(a)?), Box::new(go(b)?)),
+        SetE::Finite(v) => Formula::Or(
+            v.iter()
+                .map(|e| match e {
+                    Expr::Tuple(p) if p.len() == items.len() => {
+                        Some(Formula::And(items.iter().zip(p).map(|(a, b)| condition::chain(a.clone(), crate::parser::Rel::Eq, b.clone())).collect()))
+                    }
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        SetE::Builder { point: Expr::Tuple(names), cond } if names.len() == items.len() => {
+            let names: Vec<&String> = names.iter().map(|e| if let Expr::Var(n) = e { Some(n) } else { None }).collect::<Option<_>>()?;
+            if names.iter().enumerate().any(|(k, n)| names[..k].contains(n)) {
+                return None;
+            }
+            let flags = complex_axes(s).unwrap_or_else(|| vec![false; items.len()]);
+            // ℂ と書いていない座標は実数
+            let mut all: Vec<Formula> = items.iter().zip(&flags).filter(|(_, c)| !**c).map(|(e, _)| Formula::In(e.clone(), SetE::Numbers('ℝ'))).collect();
+            all.push(crate::logic::substitute(cond, &|n: &str| names.iter().position(|m| *m == n).map(|k| items[k].clone())));
+            Formula::And(all)
+        }
+        _ => return None,
+    })
+}
+
 /// 数 1 つから数 1 つへの関数の名前か
 fn one_to_one(f: &str) -> bool {
     crate::expand::set_def_written(f).is_none() && crate::expand::function_sides(f) == Some((1, 1))

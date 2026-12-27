@@ -982,7 +982,7 @@ fn open_tanh(t: &crate::exact::term::Term) -> crate::exact::term::Term {
 }
 
 /// 書いた形だけで決まる符号: 0 でない数と、正の数のべき（どんなに小さくても正。$e^{-10^{20}}$）の積
-fn written_sign(t: &crate::exact::term::Term) -> Option<i32> {
+pub(crate) fn written_sign(t: &crate::exact::term::Term) -> Option<i32> {
     use crate::exact::{ode, term::Term};
     match t {
         Term::Mul(v) => v.iter().try_fold(1, |s, u| Some(s * written_sign(u)?)),
@@ -990,6 +990,19 @@ fn written_sign(t: &crate::exact::term::Term) -> Option<i32> {
         Term::Fn(crate::functions::Func::Exp, v) => ode::real_value(v.first()?).map(|_| 1),
         // 和は、打ち消し合うかもしれないので見ない
         Term::Num(_) | Term::Atom(_) => ode::real_value(t).filter(|v| *v != 0.0).map(|v| if v > 0.0 { 1 } else { -1 }),
+        _ => None,
+    }
+}
+
+/// 正の数の積とべきだけの式の対数 $\ln t$（値が大きすぎて・小さすぎて持てない数どうしを比べる）
+fn log_of(t: &crate::exact::term::Term) -> Option<crate::exact::term::Term> {
+    use crate::exact::term::{add, call, mul, Term};
+    use crate::functions::Func;
+    match t {
+        Term::Mul(v) => v.iter().map(log_of).collect::<Option<Vec<_>>>().map(add),
+        Term::Pow(b, e) => Some(mul(vec![(**e).clone(), log_of(b)?])),
+        Term::Fn(Func::Exp, v) => v.first().cloned(),
+        _ if written_sign(t) == Some(1) => Some(call(Func::Ln, vec![t.clone()])),
         _ => None,
     }
 }
@@ -1036,8 +1049,12 @@ fn compare_terms(l: &Expr, r: &Expr, plain: bool, decimals: Decimals, given: &Pa
         } {
             return Some(None);
         }
+        let (l0, r0) = (l.clone(), r.clone());
         let diff = term::sub(l, r);
         // 式の形で 0 と示せる差（展開・根号と三角関数の書き直し）も
+        if let (false, Some(s)) = (diff.is_zero() || diff.as_rat().is_some(), written_sign(&diff)) {
+            return Some(Some((s.cmp(&0), None)));
+        }
         if diff.is_zero() || plain && diff.is_number() && crate::limits_state::apart(&diff).is_none() && crate::limits_state::shown_zero(&diff) {
             return Some(Some((Ordering::Equal, None)));
         }
@@ -1046,6 +1063,16 @@ fn compare_terms(l: &Expr, r: &Expr, plain: bool, decimals: Decimals, given: &Pa
         }
         if let Some((s, gap)) = sure_sign(&diff) {
             return Some(Some((s.cmp(&0), gap)));
+        }
+        // 1 つの数にすると大きすぎるもの（$2^{2^{40}}$ と 4）は、対数で比べる
+        if let (Some(p), Some(q)) = (log_of(&l0), log_of(&r0)) {
+            let gap = term::sub(p, q);
+            if let Some((s, _)) = sure_sign(&gap) {
+                return Some(Some((s.cmp(&0), None)));
+            }
+            if crate::limits_state::shown_zero(&gap) {
+                return Some(Some((Ordering::Equal, None)));
+            }
         }
         let d = ball::value(&diff, 64).ok()?;
         let ((re, im), rad) = (d.to_f64(), d.rad.to_f64());

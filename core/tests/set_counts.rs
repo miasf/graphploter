@@ -340,3 +340,14 @@ fn closures_of_finite_relations() {
     assert_eq!(value(&s, "abs(R^(+))"), 3.0);
     assert_eq!(value(&s, "abs(R^(∗))"), 7.0);
 }
+
+/// 名前をつけた集合の交わりの個数 $\#(A\cap B)$。座標の名前が違う定義（u, v）も、場所で合わせる
+#[test]
+fn meetings_of_named_sets_are_counted() {
+    let s = ["A=⦃(x,y)∣x^(2)+y^(2)=1⦄", "B=⦃(x,y)∣y=x⦄", "D=⦃(u,v)∣u^(3)-u=v⦄", "E=⦃(x,y)∣y=0⦄"].iter().fold(Sets::new(), |s, d| s.def(d));
+    for (row, n) in [("A∩B", 2), ("D∩E", 3), ("A∩B∩E", 0), ("B∩E", 1)] {
+        let yes = s.read(&format!("abs({row})={n}")).unwrap();
+        let no = s.read(&format!("abs({row})={}", n + 1)).unwrap();
+        assert!(yes.starts_with("成り立つ（真）") && no.starts_with("成り立たない（偽）"), "{row}: {yes} / {no}");
+    }
+}

@@ -60,6 +60,7 @@ for (const body of [raw`1\,dS`, raw`(0,0,1)\cdot d\mathbf S`]) {
   setPathSets({})
 }
 const overS = [raw`S(u,v)=(u,v,3u)`, raw`\iint_S1\,dS`].map((l) => latexToText(l))
+check('ギリシャ文字の経路の名前', definedPaths([latexToText(raw`\gamma(t)=(t,t^2),\ -1\le t\le1`)]).has('\\gamma'), true)
 check('曲面の名前', [...definedPaths([overS[0], latexToText(raw`f(u,v)=u+v`)])], ['S'])
 check('範囲の行の持ち主', ['0<=u<=1', '0<=u<=1,0<=v<=1', '0<=s<=1', '0<=u<=1,0<=s<=1'].map((r) => pathOfRange(r, overS)), ['S', 'S', null, null])
 // 範囲の欄に書いた名前は、欄のほう

@@ -44,11 +44,12 @@ function ranged(range: string | null, others: (string | null)[]): { name: string
   })
 }
 
-/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = …、変数 2 つの組 S(u,v) = (…)（曲面）と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す） */
+/** 変数 1 つで決めた名前 C(t) = …・{gamma}(s) = …、変数 2 つの組 S(u,v) = (…)（曲面）と、点の並び C = [0, 1, 1+i]（積分の下の C が指す経路。括弧は外す。
+ * ギリシャ文字の名前 {gamma} は、積分の下の字 `\gamma`（latex.ts の regionNameOf）でも引けるように両方） */
 export function definedPaths(rows: (string | null)[]): Set<string> {
   return new Set(rows.flatMap((row) => {
     const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*(?:\(\s*[^()=,]+?\s*\)\s*=|\(\s*[^()=,]+?\s*,\s*[^()=,]+?\s*\)\s*=\s*\(.*,|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
-    return head ? [head[1] ?? head[2]] : []
+    return !head ? [] : head[1] !== undefined ? [head[1]] : [head[2], `\\${head[2]}`]
   }))
 }
 

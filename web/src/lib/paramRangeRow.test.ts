@@ -15,6 +15,14 @@ const row = (latex: string) => {
   return r && { body: latexToText(r.body).replace(/\s+/g, ''), ranges: r.ranges, written: r.written }
 }
 
+// カンマの後ろに範囲を書いた定義: 文は書いた行のまま、範囲だけを欄に写す（前は欄が 0〜2π のままで、t < 0 が描かれなかった）
+const comma = raw`\gamma(t)=(t,t^2),\ -10^6\le t\le10^6`
+check('カンマの範囲', paramRangeRow(comma) && { body: paramRangeRow(comma)!.body, ranges: paramRangeRow(comma)!.ranges }, { body: comma, ranges: { t: ['-10^6', '10^6'] } })
+check('カンマの範囲を欄で変える', withParamRanges(comma, { t: ['-1', '2'] }), raw`\gamma(t)=(t,t^2),\ -1\le t\le 2`)
+check('曲面のカンマの範囲', paramRangeRow(raw`S(u,v)=(u,v,uv),\ -1\le u\le1,\ 0<v<2`)?.ranges, { u: ['-1', '1'], v: ['0', '2'] })
+check('端に引数のある範囲は写さない', paramRangeRow(raw`S(u,v)=(u,v,uv),\ 0\le u\le1,\ 0\le v\le u`), null)
+check('数の関数の範囲は写さない', paramRangeRow(raw`f(t)=t^2,\ 0\le t\le1`), null)
+
 // ---- 読み取り ----
 check('曲線', row(raw`(\cos t,\sin t)\ (0\le t\le\pi)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
 check('\\left( \\right) の括弧', row(raw`\left(\cos t,\sin t\right)\ \left(0\le t\le\pi\right)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })

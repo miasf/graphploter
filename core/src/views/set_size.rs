@@ -144,13 +144,30 @@ pub(crate) fn elements(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
         })
 }
 
+/// 点の条件で書いた集合の交わり $A\cap B$ を、条件を並べた 1 つの集合 $\{(x,y)\mid\varphi,\ \psi\}$ にする（名前は開く）。ほかの形は None
+pub(super) fn merged(set: &SetE, depth: usize) -> Option<SetE> {
+    if depth > 32 {
+        return None;
+    }
+    match set {
+        SetE::Named(n) => merged(&crate::expand::set_def(n)?, depth + 1),
+        SetE::Builder { point: Expr::Tuple(p), .. } if p.iter().all(|e| matches!(e, Expr::Var(_))) => Some(set.clone()),
+        SetE::Inter(a, b) => {
+            let (SetE::Builder { point: Expr::Tuple(p), cond: f }, SetE::Builder { point: Expr::Tuple(q), cond: g }) = (merged(a, depth + 1)?, merged(b, depth + 1)?) else { return None };
+            if p.len() != q.len() {
+                return None;
+            }
+            let own = |v: &str| q.iter().position(|e| matches!(e, Expr::Var(n) if n == v)).map(|k| p[k].clone());
+            let g = crate::logic::substitute(&g, &own);
+            Some(SetE::Builder { point: Expr::Tuple(p), cond: Box::new(Formula::And(vec![*f, g])) })
+        }
+        _ => None,
+    }
+}
+
 /// 点の条件 $\{(x,y)\mid x^2+y^2=1,\ y=x\}$ の要素: 成分ごとの影がどれも有限集合なら、組の全部を調べる
 fn shadows(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
-    let mut set = set.clone();
-    for _ in 0..32 {
-        let SetE::Named(n) = &set else { break };
-        set = crate::expand::set_def(n)?;
-    }
+    let set = merged(set, 0)?;
     let SetE::Builder { point, cond } = &set else { return None };
     let names: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
     // 不等式だけの条件（領域）は、点にならない

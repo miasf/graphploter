@@ -4125,6 +4125,8 @@
   const valuedW = $derived(items.some((it) => !isAux(it) && !it.param && letterValueName(engineTextOf(it.latex, it.view) ?? '', space.dims) === 'w'))
   /** 行の id → 最後に決めていた名前（打ち直している途中の行を見分けるだけ。画面の状態ではない） */
   const definedHeads = new Map<number, string>()
+  /** 行の id → 計算エンジンが定義と答えた名前と、そのときの式。上の行と同じ名前なら「∅ = A か」に言い直して頼むので、その返事に名前は無い */
+  const answeredHeads = new Map<number, { latex: string; name: string }>()
   /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
@@ -4144,8 +4146,10 @@
         return
       }
       if (sequenceDefinitionName(src)) return
-      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id) ?? letterValueName(src, space.dims, valuedW)
+      const answered = answeredHeads.get(it.id)
+      const name = it.def ?? sourceDefinitionName(src) ?? valueDefs.get(it.id) ?? letterValueName(src, space.dims, valuedW) ?? (answered?.latex === it.latex ? answered.name : undefined)
       if (!name) return
+      if (it.def) answeredHeads.set(it.id, { latex: it.latex, name: it.def })
       definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
       const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)

@@ -223,7 +223,8 @@ fn free_vars(s: &SetE, out: &mut Vec<String>) {
 
 /// 平面・空間の点で、等式が座標の数だけある集合 {(x, y) ∣ x² + y² = 1, y = x}（ふつうは離れた点）か
 fn crossed(s: &SetE, params: &Params) -> bool {
-    let SetE::Builder { point: Expr::Tuple(p), cond } = sets::resolved(s, params) else { return false };
+    let s = sets::resolved(s, params);
+    let SetE::Builder { point: Expr::Tuple(p), cond } = super::set_size::merged(&s, 0).unwrap_or(s) else { return false };
     let mut parts = Vec::new();
     crate::relation::conjuncts(&cond, &mut parts);
     let equal = |f: &Formula| matches!(f, Formula::Chain(c) if c.rels == [crate::parser::Rel::Eq]);
