@@ -566,8 +566,30 @@ fn notes_do_not_leak_between_sheets() {
 #[test]
 fn invertible_matrices_are_not_holomorphic_rows() {
     for m in ["A=⟦x,1;1,2⟧", "A=⟦i,1;1,2⟧"] {
-        let e = Sets::new().def(m).error("{invertible}(A)");
-        assert!(e.contains("数とスライダー"), "{m}: {e}");
+        let s = said(&[m, "{invertible}(A)"]);
+        assert!(s.contains("数とスライダー"), "{m}: {s}");
     }
-    assert!(Sets::new().def("A=⟦2,1;1,2⟧").read("{invertible}(A)").unwrap().contains("真"));
+    let s = said(&["A=⟦2,1;1,2⟧", "{invertible}(A)"]);
+    assert!(s.contains("真"), "{s}");
+}
+
+// ---- まだ答えられない行（今は、答えを出さずに断る） ----
+
+#[test]
+#[ignore = "偶数番と奇数番で大きさの違う係数の、上極限の計算が無い（答えは 1/3）"]
+fn radius_of_an_alternating_root() {
+    values(&[], &[("@sum(n,0,∞) (2+(-1)^(n))^(n)z^(n) の収束半径", r"\frac{1}{3}")]);
+}
+
+#[test]
+#[ignore = "半径が文字の円の積分は、留数で計算する。z̄ のある式は、円の上で z̄ = r²/z と直す段が無い（答えは 0）"]
+fn conjugates_on_circles_of_letter_radius() {
+    values(&["r>0"], &[("@intset((z),abs(z)=r; {d_z})(((conj(z))/(z)))", "0")]);
+}
+
+#[test]
+#[ignore = "決めていない文字が 2 つとも分母・分子にある条件（a = 2b、b ≠ 0）の言い方が無い"]
+fn limits_with_a_condition_on_two_letters() {
+    let s = said(&["@lim(x,0) ((sin(a x))/(sin(b x)))=2"]);
+    assert!(s.contains("のときだけ成り立つ"), "{s}");
 }
