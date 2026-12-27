@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask } from '../wasm-core/graph_core.js'
+import init, { clip_region_frame, clip_region_set, converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
@@ -479,5 +479,22 @@ export function linearKeysNow(source: string, params: Record<string, ParamValue>
     return { keys: parts[0], turns: parts[1], collapse: Array.from(parts[2]) }
   } catch {
     return null
+  }
+}
+
+/**
+ * 式で決めた表示範囲（PlotRequest.region と同じ文）の、境目の枠の線分（点は座標 lo.length 個ずつ、線分は 2 点ずつ。regionFrame.ts で写す）。
+ * WASM の準備待ちなら null、読めない式なら空
+ */
+export function regionFrameOf(region: string, defs: string, params: Record<string, ParamValue>, lo: Float64Array, hi: Float64Array, onReady: () => void): Float64Array | null {
+  if (!ready(onReady)) return null
+  const none = new Float64Array(0)
+  try {
+    clip_region_set(region, defs, Object.keys(params).join(','), new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im])))
+    return clip_region_frame(lo, hi)
+  } catch {
+    return none
+  } finally {
+    clip_region_set('', '', '', none)
   }
 }

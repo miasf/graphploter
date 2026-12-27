@@ -134,6 +134,7 @@ pub mod directional;
 mod discrete;
 pub mod locus;
 pub mod contour;
+pub mod clip_region;
 pub mod residue;
 pub mod eliminate;
 pub mod pick;
@@ -11343,7 +11344,8 @@ impl Shape {
             return 0;
         }
         let count = sh.points.len() / sh.dims;
-        if count == 0 || result.inner.positions.len() != count * 3 {
+        // 範囲で切って三角形が減ったもの（点の数は同じこともある）は、規則格子ではない
+        if count == 0 || result.inner.positions.len() != count * 3 || result.inner.indices.len() != count / (*m * *m) * 6 * (*m - 1) * (*m - 1) {
             return 0;
         }
         *m

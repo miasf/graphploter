@@ -353,6 +353,7 @@ pub fn project(a: &Apparent, view: &View, dom: Domain) -> Mesh {
 
 /// [`project`] と同じで、閉じた面か（表示範囲で切れていない・標本の面を混ぜていない）も返す（AC3。結果の `solid` に使う）
 pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
+    crate::clip_region::note_missed();
     let (m, report) = boundary(&a.source, &a.mode, view, dom, a.quality);
     if let Mode::Section { value, name, .. } = &a.mode {
         // 断面: 空なら何も描かず、説明に w の範囲（D9）。厚みの無い組は描かない（標本の面に戻さない）

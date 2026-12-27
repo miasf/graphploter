@@ -15,7 +15,7 @@
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { HEAVY_MS, consistentParams, outdated, settle, type Params } from './lib/settleParams'
-  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionFrameOf } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -191,6 +191,7 @@
   import NdMode from './lib/NdMode.svelte'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
+  import { regionBounds, regionLines } from './lib/regionFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
@@ -5546,6 +5547,7 @@
       tallFor(item, flat),
     )
     if (ndWorld && !ctx) req.space = { ...req.space, perspective: 0, nd: ndWorld }
+    if (region && !flat && !ctx) req.region = region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -11893,8 +11895,26 @@
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const seen = observedAxes(space, ndView.n)
     const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: [[seen[0], seen[1]]] })
+    if (region) {
+      const size = ndLens.world.length
+      const { lo, hi } = regionBounds(ndRanges, size)
+      const lines = regionFrameOf(region, regionDefs, JSON.parse(regionParams), lo, hi, () => regionReady++)
+      void regionReady
+      if (lines) f.box.push(...regionLines(ndLens, lines, size))
+    }
     viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
   })
+  /** 式で決めた表示範囲（計算エンジン用の条件の文。空なら無し）。設定の欄はまだ無く、開発用に window.__setRegion('x^2+y^2+z^2<=4') で決める */
+  let region = $state('')
+  /** 枠を作るときの、ほかの行の定義とスライダーの値（文にして、変わったときだけ枠を作り直す） */
+  const regionDefs = $derived(region && items.length > 0 ? `${currentDefinitions(items[0])}\n${engineTextOf(items[0].latex, items[0].view)}` : '')
+  const regionParams = $derived(region ? JSON.stringify(currentParams()) : '{}')
+  /** 枠を頼んだときに WASM の準備待ちだったら、準備ができて増える */
+  let regionReady = $state(0)
+  if (import.meta.env.DEV) (window as unknown as { __setRegion: (text: string) => void }).__setRegion = (text) => {
+    region = text.includes('\\') ? latexToText(text) : text
+    replotAll(0)
+  }
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
   /** 断面の図を、今の世界の見方で置く。4 次元以上で見ていない・断面の図でないなら false */

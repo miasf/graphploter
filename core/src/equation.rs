@@ -223,6 +223,7 @@ impl Space {
             center: self.axes.map(center),
             hidden,
             dist,
+            region: crate::clip_region::placed(|k| self.view_row(k, &m), rn, self.dims),
             ..Default::default()
         }
     }
@@ -254,6 +255,7 @@ impl Space {
             dist: w.dist,
             clip,
             own: Some(self.axes.map(|a| own[a].clone())),
+            region: crate::clip_region::placed(|k| own[k].clone(), own.len(), self.dims),
         }
     }
 
