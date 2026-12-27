@@ -101,6 +101,19 @@ impl Written {
         self.space.center.get(k).copied().unwrap_or(0.0)
     }
 
+    /// 周期のある関係で、全部の座標をどう動かしても成り立たないと示せたか（[`crate::periods`]）。回しても、どこで切っても空
+    pub(crate) fn nowhere(&self) -> bool {
+        if !self.space.ranged().is_empty() || self.space.surface.is_some() || !self.space.complex_params.is_empty() {
+            return false;
+        }
+        let coords: Vec<String> = (0..self.space.dims).map(coord_name).collect();
+        let mut params = self.space.with_hidden(&self.params);
+        coords.iter().for_each(|c| {
+            params.remove(c);
+        });
+        self.rels.iter().any(|(l, rel, r)| crate::periods::nowhere(l, *rel, r, &coords, &params))
+    }
+
     /// 断面の点についての文。`text` は、行と定義の文字（f64 に収まらない桁を戻す）。正確に書けなければ None
     pub(crate) fn exact(&self, text: &str) -> Option<Section> {
         if !self.space.ranged().is_empty() || self.space.surface.is_some() {

@@ -9627,13 +9627,14 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
     let mut open: Vec<[f64; 2]> = (0..COLUMNS).map(|k| [lo + (hi - lo) * k as f64 / COLUMNS as f64, lo + (hi - lo) * (k + 1) as f64 / COLUMNS as f64]).collect();
     let (mut spent, mut changed) = (0, false);
     for _ in 0..LEVELS {
+        // 上限を超える段は、途中までの結果を使えないので始めない
+        spent += open.len();
+        if spent > work {
+            break;
+        }
         let finite: Vec<usize> = (0..line.len()).filter(|&k| line[k][0].is_finite() && line[k][1].is_finite()).collect();
         let (mut next, mut settled) = (Vec::new(), Vec::new());
         for &[a, b] in &open {
-            spent += 1;
-            if spent > work {
-                break;
-            }
             let e = prog.eval_interval_dec(&boxes(a, b)[..wide]);
             if e.dec < Dec::Dac {
                 continue;
@@ -9646,7 +9647,7 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
                 settled.push(same);
             }
         }
-        if spent > work || next.is_empty() {
+        if next.is_empty() {
             break;
         }
         // 区間の中の点の高さを、折れ線と比べる（1 画素より広い区間は 7 点、狭ければ真ん中だけ）。範囲も、どの点の高さも同じ区間は終わり

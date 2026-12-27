@@ -106,6 +106,7 @@ mod cardinals;
 mod ordinals;
 mod padic;
 pub mod parser;
+mod periods;
 pub mod ellipsis;
 pub mod proxy;
 pub mod special;

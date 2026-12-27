@@ -44,18 +44,19 @@ pub(crate) fn search(eqs: &[&Program], cuts: &[(&Program, bool)], cell: Cell) ->
     let mut live = vec![cell];
     let mut seen = 0;
     for _ in 0..ROUNDS {
+        // 上限を超える段は、始める前にやめる
+        seen += 8 * live.len();
+        if seen > BOXES {
+            return Found::Unknown;
+        }
         let mut next = Vec::new();
         for c in &live {
             let mid = c.map(|i| 0.5 * (i.lo + i.hi));
             for k in 0..8usize {
                 let part: Cell = std::array::from_fn(|a| if k >> a & 1 == 0 { Interval::new(c[a].lo, mid[a]) } else { Interval::new(mid[a], c[a].hi) });
-                seen += 1;
                 if !out(&part) {
                     next.push(part);
                 }
-            }
-            if seen > BOXES {
-                return Found::Unknown;
             }
         }
         if next.is_empty() {
@@ -199,6 +200,12 @@ pub(crate) fn prove(
     if near.is_none() && size.is_some_and(|s| 2.0 * s.1 > POINT * side) {
         return None;
     }
+    let section = cuts(space);
+    let empty = || Some(Some((if section { "この断面は空です" } else { "集合が空です。どの点でも成り立ちません" }.to_string(), None)));
+    // 波の式は、代数で調べる前に 1 周期の値だけで
+    if near.is_none() && size.is_none() && written.is_some_and(|w| w.nowhere()) {
+        return empty();
+    }
     let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
     let place = near.map(|n| n.center).or(size.map(|s| s.0));
     let guess = match place {
@@ -215,10 +222,9 @@ pub(crate) fn prove(
     let still = if guess.is_none() && size.is_none() { crate::near::still(&eqs, &cut.iter().map(|c| c.0).collect::<Vec<_>>(), dom) } else { None };
     let written = written?;
     let inside = |p: [f64; 3]| (0..3).all(|a| dom.lo[a] <= p[a] && p[a] <= dom.hi[a]);
-    let section = cuts(space);
     let say = |text: &str| if section { format!("この断面は{text}") } else { text.to_string() };
     match written.exact(text).map_or(Proof::Unknown, |s| s.prove(guess.or(still))) {
-        Proof::Empty => Some(Some((if section { "この断面は空です" } else { "集合が空です。どの点でも成り立ちません" }.into(), None))),
+        Proof::Empty => empty(),
         Proof::Whole => Some(Some((if section { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None))),
         Proof::Point(p) if inside(p) => Some(Some((say(&format!(" 1 点 ({}) だけ", shown(p, 1e4))).trim_start().into(), Some(p)))),
         // 点が 2 つ以上ある、見えない大きさの図形
