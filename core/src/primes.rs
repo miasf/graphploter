@@ -37,7 +37,7 @@ pub fn limit() -> u64 {
 }
 
 /// `n` 以下の素数（エラトステネスの篩。区間ごとの篩の土台）
-fn small_primes(n: u64) -> Vec<u64> {
+pub(crate) fn small_primes(n: u64) -> Vec<u64> {
     let n = n as usize;
     let mut composite = vec![false; n + 1];
     let mut out = Vec::new();

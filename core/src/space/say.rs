@@ -286,6 +286,10 @@ impl World<'_> {
         };
         let mut out = self.answer(line, kind);
         out.notes.extend(scalar_note(s));
+        // 体 𝔽₇ だけの行: 逆元の一覧
+        if let (true, Kind::Tuple(1), Some(p)) = (s.is_whole(), &s.kind, s.field.0) {
+            out.notes.extend(crate::rings::inverses(&crate::rings::ring::Ring::modulo(p as u64)));
+        }
         if s.is_whole() && !matches!(s.kind, Kind::Tuple(_) | Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_) | Kind::Hom(..)) && s.dim() <= 9 {
             out.notes.push(format!("基底: {}", s.rows().iter().map(|b| element_text(&s.kind, &cleared(b, s.field))).collect::<Vec<_>>().join("、")));
         }
@@ -709,10 +713,15 @@ impl World<'_> {
         for (c, b) in c.iter().zip(&s.span.basis).filter(|x| !x.0.is_zero()) {
             let size = if c.n < 0 { c.neg() } else { *c };
             out.push_str(match (out.is_empty(), c.n < 0) { (true, true) => "−", (true, false) => "", (false, true) => " − ", (false, false) => " + " });
+            let t = element_text(&s.kind, b);
+            // 数の 1 が基底なら、数だけ（5·1 を 51 と書かない）
+            if t == "1" {
+                out.push_str(&number(&size));
+                continue;
+            }
             if size != Rat::ONE {
                 out.push_str(&if size.d == 1 { number(&size) } else { format!("({})", number(&size)) });
             }
-            let t = element_text(&s.kind, b);
             out.push_str(&if t.contains([' ', '+']) && !t.starts_with(['(', '[']) { format!("({t})") } else { t });
         }
         (!out.is_empty()).then(|| format!("{} = {out}", plain(v)))

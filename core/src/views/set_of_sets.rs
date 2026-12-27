@@ -864,6 +864,62 @@ pub(super) fn whole_count(s: &SetE) -> Option<Result<f64, String>> {
     })
 }
 
+/// 整数の点の集合の条件を、文字ごとの所属（ℕ か）と、そのほかの条件に分ける。どれかの文字の所属が無ければ None
+pub(super) fn integer_conditions(cond: &Formula, vars: &[String]) -> Option<(Vec<bool>, Vec<Formula>)> {
+    let point = if let [v] = vars { Expr::Var(v.clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let natural = |s: &SetE| if let SetE::Numbers(c @ ('ℤ' | 'ℕ')) = s { Some(*c == 'ℕ') } else { None };
+    let mut kinds: Vec<Option<bool>> = vec![None; vars.len()];
+    let mut rest = Vec::new();
+    for f in &parts {
+        match f {
+            Formula::In(p, SetE::Product(v)) if *p == point && v.len() == vars.len() && v.iter().all(|s| natural(s).is_some()) => {
+                kinds.iter_mut().zip(v).for_each(|(k, s)| *k = Some(k.unwrap_or(false) || natural(s) == Some(true)));
+            }
+            Formula::In(Expr::Var(n), s) if natural(s).is_some() && vars.contains(n) => {
+                let k = &mut kinds[vars.iter().position(|v| v == n)?];
+                *k = Some(k.unwrap_or(false) || natural(s) == Some(true));
+            }
+            f => rest.push(f.clone()),
+        }
+    }
+    Some((kinds.into_iter().collect::<Option<_>>()?, rest))
+}
+
+/// 1 次の不等式だけで決まる、2 つ以上の文字の整数の点の個数。点を並べないので、多くてもよい
+pub(super) fn polygon_count(s: &SetE) -> Option<f64> {
+    use crate::logic::Op;
+    let mut s = s.clone();
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let vars: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+    let vars = vars.as_slice();
+    if vars.len() < 2 {
+        return None;
+    }
+    let (natural, rest) = integer_conditions(cond, vars)?;
+    let params = crate::expand::sliders();
+    let clauses = crate::logic::clauses(&Formula::And(rest), vars, &crate::expand::set_def).ok()?;
+    let [lits] = clauses.as_slice() else { return None };
+    let mut list = Vec::new();
+    for l in lits {
+        let gap = crate::expand::expand(&crate::diff::sub(l.l.clone(), l.r.clone()), &params).ok()?;
+        let half = crate::integer_ranges::halves(&gap, l.op, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re));
+        if half.is_empty() || l.op == Op::Ne {
+            return None;
+        }
+        list.extend(half);
+    }
+    for (v, _) in vars.iter().zip(&natural).filter(|x| *x.1) {
+        list.extend(crate::integer_ranges::halves(&crate::diff::sub(Expr::Num(1.0), Expr::Var(v.clone())), Op::Le, vars, &|_| None));
+    }
+    crate::integer_ranges::count(&list, vars.len())
+}
+
 /// 整数の条件 {n ∈ ℤ ∣ n² < 10}・{(x, y) ∈ ℤ² ∣ x² + y² ≤ 4} に入る点の全部。整数という条件を外した式を、箱の上の区間演算で調べ、
 /// 入らないと言える箱を捨てながら半分に割っていき、残った整数の点を 1 つずつ条件で確かめる。整数の条件でなければ None
 fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
@@ -874,41 +930,20 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     const MOST: usize = 50_000;
     const TIME: f64 = 1500.0;
     let point = if let [v] = vars { Expr::Var(v.clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
-    let mut parts = Vec::new();
-    crate::relation::conjuncts(cond, &mut parts);
-    let whole = |s: &SetE| matches!(s, SetE::Numbers('ℤ' | 'ℕ'));
-    let mut integral = vec![false; vars.len()];
-    let mut rest = Vec::new();
-    for f in &parts {
-        match f {
-            Formula::In(p, SetE::Product(v)) if *p == point && v.len() == vars.len() && v.iter().all(whole) => integral.fill(true),
-            Formula::In(Expr::Var(n), s) if whole(s) && vars.contains(n) => integral[vars.iter().position(|v| v == n)?] = true,
-            f => rest.push(f.clone()),
-        }
-    }
-    if integral.contains(&false) {
-        return None;
-    }
+    let (natural, mut rest) = integer_conditions(cond, vars)?;
     // ℕ は 1 から（式の条件に足し、調べる箱も 1 から始める）
-    let mut natural = vec![false; vars.len()];
     let at_least_one = |v: &String| Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(v.clone()), Expr::Num(1.0)], rels: vec![crate::parser::Rel::Ge], pos: vec![0, 0] });
-    for f in &parts {
-        match f {
-            Formula::In(p, SetE::Product(v)) if *p == point => {
-                v.iter().enumerate().filter(|(_, s)| matches!(s, SetE::Numbers('ℕ'))).for_each(|(k, _)| natural[k] = true);
-            }
-            Formula::In(Expr::Var(n), SetE::Numbers('ℕ')) => vars.iter().position(|v| v == n).into_iter().for_each(|k| natural[k] = true),
-            _ => {}
-        }
-    }
     rest.extend(vars.iter().zip(&natural).filter(|p| *p.1).map(|p| at_least_one(p.0)));
     let rest = Formula::And(rest);
     let params = crate::expand::sliders();
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
     let clauses = crate::logic::clauses(&rest, vars, &crate::expand::set_def).ok()?;
     let mut tests = Vec::new();
+    // 1 次の不等式から決まる、文字ごとの端（「または」の全部を覆う箱）
+    let mut frame: Option<Vec<(f64, f64)>> = None;
     for c in &clauses {
         let mut lits = Vec::new();
+        let mut linear = Vec::new();
         for l in c {
             let gap = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
             // 同じ式どうしの積は 2 乗に（区間演算で負にならないように。ノルムの √ の中）
@@ -919,6 +954,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             // |a + bi| は √(a² + b²) に（展開は |z|² を z·conj z にするので、その前に）
             let gap = crate::expand::lattice::real_sizes(&gap, vars, &params);
             let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
+            linear.extend(crate::integer_ranges::halves(&gap, l.op, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re)));
             // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
             let most = match (&l.l, l.op, &l.r) {
                 (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) => match a.as_slice() {
@@ -929,8 +965,19 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             };
             lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op, most));
         }
+        // 文字が 2 つ以上のときだけ（1 つなら、区間演算でそのまま端が分かる）
+        match crate::integer_ranges::bounds(if vars.len() > 1 { &linear } else { &[] }, vars.len()) {
+            crate::integer_ranges::Bounds::Empty => continue,
+            crate::integer_ranges::Bounds::Box(b) => {
+                frame = Some(match frame.take() {
+                    Some(f) => f.iter().zip(&b).map(|(p, q)| (p.0.min(q.0), p.1.max(q.1))).collect(),
+                    None => b,
+                })
+            }
+        }
         tests.push(lits);
     }
+    let Some(frame) = frame else { return Some(Whole::Points(Vec::new())) };
     // 余り・床のある式（割り切る d ∣ n）は、跳びのある式の区間演算で
     let range = |p: &crate::eval::Program, b: &[Interval]| match p.eval_interval(b) {
         Range::Unknown => {
@@ -961,15 +1008,15 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         })
     };
     // 外側: 座標 1 つが遠く、ほかは何でもよい所（4 乗しても桁あふれしない大きさまで）
-    let any: Vec<Interval> = natural.iter().map(|n| Interval::new(if *n { 1.0 } else { -1e70 }, 1e70)).collect();
+    let any: Vec<Interval> = natural.iter().zip(&frame).map(|(n, f)| Interval::new(f.0.max(if *n { 1.0 } else { -1e70 }), f.1.min(1e70))).collect();
     let mut unknown = false;
     for k in 0..vars.len() {
         for far in [Interval::new(FAR, 1e70), Interval::new(-1e70, -FAR)] {
-            if natural[k] && far.hi < 0.0 {
+            if natural[k] && far.hi < 0.0 || any[k].hi < far.lo || any[k].lo > far.hi {
                 continue;
             }
             let mut b = any.clone();
-            b[k] = far;
+            b[k] = Interval::new(far.lo.max(any[k].lo), far.hi.min(any[k].hi));
             if may(&b) {
                 // 遠くの箱（ほかの座標は、原点の近くのどれか 1 点か、同じ側の遠く）が丸ごと入れば、無限個
                 let near = [-2.0, -1.0, 0.0, 1.0, 2.0].map(|v| Interval::new(v, v));
@@ -989,7 +1036,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         return Some(Whole::Unknown);
     }
     let start = crate::timing::now_ms();
-    let (mut stack, mut near, mut seen) = (vec![natural.iter().map(|n| (if *n { 1.0 } else { -FAR }, FAR)).collect::<Vec<_>>()], Vec::new(), 0usize);
+    let (mut stack, mut near, mut seen) = (vec![any.iter().map(|i| (i.lo.max(-FAR), i.hi.min(FAR))).collect::<Vec<_>>()], Vec::new(), 0usize);
     while let Some(b) = stack.pop() {
         seen += 1;
         let late = seen % 256 == 0 && crate::timing::now_ms() - start > TIME;

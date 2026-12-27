@@ -670,6 +670,10 @@ impl<'a> Cx<'a> {
     }
 
     fn operation(&self, op: char, a: &Node, b: &Node, env: &mut Env) -> Res<Val> {
+        // 微分は、多項式の環の行だけ（`polys.rs`）
+        if op == '∂' {
+            return Err(Stop::Not);
+        }
         // 𝔽_p[t] と 𝔽_p[t]/(f)
         if let ('*', Node::Field(p), Node::Class(x)) = (op, a, b) {
             if let Node::Name(x) = &**x {
@@ -815,6 +819,9 @@ impl<'a> Cx<'a> {
     }
 
     fn call(&self, w: &str, a: &Node, env: &mut Env) -> Res<Val> {
+        if matches!(w, "gcd" | "diff") {
+            return Err(Stop::Not);
+        }
         if w == "abs" {
             return Ok(match self.number(a, env)? {
                 Val::Set(s) => Val::Int(s.members.len() as i128),

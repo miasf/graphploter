@@ -329,7 +329,7 @@ pub fn letter(name: &str, sub: bool) -> Option<Letter> {
         ("Lambda", false) => (Func::Mangoldt, "フォン・マンゴルト関数", None),
         ("sigma", true) => (Func::DivisorSigma, "約数の累乗の和", None),
         ("sigma", false) => (Func::DivisorSigma, "約数の和", Some(1.0)),
-        ("d", false) => (Func::DivisorSigma, "約数の個数", Some(0.0)),
+        ("d" | "tau", false) => (Func::DivisorSigma, "約数の個数", Some(0.0)),
         ("omega", false) => (Func::PrimeOmega, "異なる素因数の個数", None),
         ("Omega", false) => (Func::PrimeBigOmega, "重複を込めた素因数の個数", None),
         _ => return None,

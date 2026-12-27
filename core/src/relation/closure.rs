@@ -34,6 +34,30 @@ pub(crate) fn is_relation(name: &str) -> bool {
     crate::expand::is_set_name(name) && crate::expand::set_def(name).is_some_and(|s| matches!(crate::logic::arity(&s, &crate::expand::set_def), Ok(2 | 4)))
 }
 
+/// 閉包だけの行 `R^(+)`・`R^(∗)` の注: もとの関係に足した組
+pub(crate) fn explain(source: &str) {
+    const SHOWN: usize = 12;
+    let Some(base) = base(source).filter(|_| source.contains("^(")) else { return };
+    let base = crate::expand::set_def_name(base);
+    if !is_relation(&base) {
+        return;
+    }
+    let reflexive = source.contains('∗');
+    let params = crate::expand::sliders();
+    let pairs = |n: String| relation_points(&SetE::Named(n), &params);
+    let (Some(old), Some(new)) = (pairs(base.clone()), pairs(name(&base, reflexive))) else { return };
+    let mut added: Vec<&Vec<Num>> = new.iter().filter(|p| !old.iter().any(|q| order(p, q).is_eq())).collect();
+    added.sort_by(|a, b| order(a, b));
+    let shown = crate::expand::screen_name(&base);
+    if added.is_empty() {
+        crate::expand::add_note(&format!("足した組は無い（{shown} は、もう{}推移的）", if reflexive { "反射的で" } else { "" }));
+        return;
+    }
+    let list: Vec<String> = added.iter().take(SHOWN).map(|p| crate::views::point_words(p)).collect();
+    let text = format!("{shown} に足した組 {} 個: {}{}", added.len(), list.join("、"), if added.len() > SHOWN { "、…" } else { "" });
+    crate::expand::add_note(&crate::generic::atoms::shown(&text));
+}
+
 fn order(a: &[Num], b: &[Num]) -> Ordering {
     a.iter().zip(b).map(|(x, y)| x.cmp(y)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
 }

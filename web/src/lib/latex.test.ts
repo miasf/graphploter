@@ -1978,6 +1978,14 @@ setRegions({})
   const raw = String.raw
   const forms: [string, string][] = [
     [raw`\operatorname{Res}_{z=i}\frac{1}{1+z^2}`, '@res(z,i) ((1)/(1+z^(2)))'],
+    // 終結式（nt1）: 右も多項式なら @resultant。点なら、留数のまま
+    [raw`\operatorname{Res}(x^2-2,x-a)`, '@resultant(x^(2)-2;x-a)'],
+    [raw`\operatorname{Res}\left(z^2+1,z^2-1\right)=4`, '@resultant(z^(2)+1;z^(2)-1) =4'],
+    [raw`\operatorname{Res}_x(x^2-2,x-a)`, '@resultant(x^(2)-2;x-a;x)'],
+    [raw`\operatorname{Res}(f,g)`, '@resultant(f;g)'],
+    [raw`\operatorname{Res}(f,a)`, '(@res(z,a) (f))'],
+    [raw`\operatorname{Res}(z^2,1)`, '(@res(z,1) (z^(2)))'],
+    [raw`\operatorname{Res}(\frac{1}{z-w},w)`, '(@res(z,w) (((1)/(z-w))))'],
     [raw`\operatorname{Res}_{z=0}e^{1/z}`, '@res(z,0) e^(1/z)'],
     [raw`\mathrm{Res}_{z=\pi}\frac{1}{\sin z}+1`, '@res(z,pi) ((1)/(sin z))+1'],
     [raw`\operatorname{Res}_{w=a}f`, '@res(w,a) f'],

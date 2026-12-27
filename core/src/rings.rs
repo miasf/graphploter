@@ -8,6 +8,7 @@
 //! |---|---|
 //! | $\mathbb F_p$・$\mathbb F_p^2$・$\mathbb F_p^\times$・$a^{-1}$・$\frac ab$、$I=(4)\text{ in }R$・$I+J$・$IJ$・$\sqrt I$・$R/I$・$\{I\mid I\trianglelefteq R\}$、$\mathbb F_p[t]/(f)$・$a=[t]$、$M[n]$・$nM$ | [`syntax`]（読む）・[`eval`]（全部の組で計算）・[`ring`]（環の計算の芯） |
 //! | $\mathbb Q(\sqrt d)$ の元・$N_{K/\mathbb Q}$・$\operatorname{Tr}_{K/\mathbb Q}$、$\mathbb Q[t]/(f)$ の $a=[t]$ | [`numbers`]（分数の係数） |
+//! | $\mathbb F_p[x]$ の中の計算と等式・形式微分 $(x^5+2x^2)'=4x$ | [`polys`] |
 //! | $\mathbb Z^2/A\mathbb Z^2$ | [`grid`] |
 //! | $V_K(f)$ | [`roots`] |
 //!
@@ -23,6 +24,7 @@ mod eval;
 mod folds;
 pub(crate) mod grid;
 pub(crate) mod numbers;
+mod polys;
 pub(crate) mod ring;
 pub(crate) mod roots;
 mod syntax;
@@ -56,6 +58,8 @@ pub(crate) struct Shown {
 pub(crate) enum Picture {
     /// 環だけの行: 体なら単元の群の円、体でなければ表
     Whole(Rc<Ring>),
+    /// 足し算と掛け算の表 `{table}(K)`
+    Tables(Rc<Ring>),
     /// 元 1 つ
     Element(Rc<Ring>, u64),
     /// 部分集合
@@ -201,6 +205,7 @@ fn plain_space(text: &str) -> bool {
 
 struct Sheet<'a> {
     page: Page<'a>,
+    lines: Vec<String>,
     /// 環に決めた名前
     rings: Vec<String>,
     /// $\mathbb F_p[t]/(f)$ の行がある（角括弧 [t] は、その類）
@@ -212,7 +217,7 @@ impl<'a> Sheet<'a> {
         let page = Page::new(lines, params);
         let rings = page.defs.iter().filter(|(_, t)| t.contains("ℤ/") || t.contains("{vec_F}_") || t.starts_with(char::is_uppercase) && t.contains('/')).filter(|(n, t)| !t.contains('⦃') && matches!(page.value(n), Ok(Some(Val::Ring(_))))).map(|d| d.0.clone()).collect();
         let classes = lines.iter().any(|l| l.contains("{vec_F}_") && l.contains("@gauss("));
-        Sheet { page, rings, classes }
+        Sheet { page, lines: lines.to_vec(), rings, classes }
     }
 
     /// 行か、行が使う名前をたどった所に、ここの書き方があるか
@@ -246,6 +251,7 @@ impl<'a> Sheet<'a> {
         }
         let (v, cx) = match self.page.calculate(text) {
             Ok(v) => v,
+            Err(Stop::Not) if name_free(&head) => return self.belongs(text),
             Err(Stop::Not) => return Ok(None),
             Err(Stop::Say(e)) => return Err(e),
         };
@@ -322,6 +328,42 @@ impl<'a> Sheet<'a> {
         }
     }
 
+    /// 剰余環の元の所属 $2x+1\in\mathbb F_3[x]/(x^2+1)$・$(x+1)^{-1}\in K$: 左を、右の環の中で計算する。逆元の無い元なら、そう断る
+    fn belongs(&self, text: &str) -> Result<Option<Answer>, String> {
+        if text.contains(['∀', '∃', '⦃', '∧', '∨', '⇒', '⇔', '=', '¬']) || text.contains("@forall") || text.contains("@exists") {
+            return Ok(None);
+        }
+        let [(k, sign)] = crate::views::set_of_sets::outside(text, |c| matches!(c, '∈' | '∉'))[..] else { return Ok(None) };
+        let (left, right) = (text[..k].trim(), text[k + sign.len_utf8()..].trim());
+        let Ok(ring) = self.page.place(right) else { return Ok(None) };
+        if matches!(ring.kind, Kind::Mod(_)) {
+            return Ok(None);
+        }
+        match self.page.calculate(&format!("{left} in {right}")) {
+            Ok((Val::El(r, a), _)) => {
+                let kind = if sign == '∈' { "成り立つ（真）" } else { "成り立たない（偽）" };
+                let mut notes = vec![format!("左辺は {} の元 {}", r.name(), eval::shown(&Val::El(r.clone(), a)))];
+                match r.inverse(a).filter(|_| r.order > 1) {
+                    Some(b) => notes.push(format!("逆元は {}", eval::shown(&Val::El(r.clone(), b)))),
+                    None if a != 0 => notes.push("単元ではありません（逆元が無い）".into()),
+                    None => {}
+                }
+                Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes, defines: None, uses: Vec::new(), picture: Some(Picture::Element(r, a)) })))
+            }
+            Err(Stop::Say(e)) => Err(e),
+            _ => Ok(None),
+        }
+    }
+
+    /// 演算の表 $\operatorname{table}(\mathbb F_7)$・$\operatorname{table}(K)$（$K$ は有限の環の名前）
+    fn table(&self, text: &str) -> Result<Option<Answer>, String> {
+        let Some(inner) = text.trim().strip_prefix("{table}").map(str::trim_start).filter(|t| t.starts_with('(') && matching(t) == Some(t.len() - 1)) else { return Ok(None) };
+        let Ok(r) = self.page.place(&inner[1..inner.len() - 1]) else { return Ok(None) };
+        let (kind, mut notes) = self.whole(&r)?;
+        notes.retain(|n| !n.starts_with("元: "));
+        Ok(Some(Answer::Shown(Shown { kind: format!("{kind}の、足し算と掛け算の表"), notes, defines: None, uses: Vec::new(), picture: Some(Picture::Tables(r)) })))
+    }
+
     fn reader(&self) -> Reader<'_> {
         Reader { params: self.page.params, defs: &self.page.defs, used: RefCell::default() }
     }
@@ -329,6 +371,14 @@ impl<'a> Sheet<'a> {
     /// 有限の環でない行: $\mathbb Z^2/A\mathbb Z^2$・$V_K(f)$・$\mathbb Q(\sqrt d)$・$\mathbb Q[t]/(f)$
     fn other(&self, line: &str, name: Option<&str>, text: &str) -> Result<Option<Answer>, String> {
         let r = self.reader();
+        if let Some(a) = self.table(text)? {
+            return Ok(Some(a));
+        }
+        match self.polynomials(line) {
+            Ok(Some(a)) => return Ok(Some(a)),
+            Err(Stop::Say(e)) => return Err(e),
+            _ => self.page.used.borrow_mut().clear(),
+        }
         let got = self.quotient_grid(&r, name, text).and_then(|a| match a {
             Some(a) => Ok(Some(a)),
             None => match self.zeros(&r, name, text)? {
@@ -502,8 +552,14 @@ impl<'a> Sheet<'a> {
         if r.order <= 32 {
             notes.push(format!("元: {}", (0..r.order).map(|a| r.shown(a)).collect::<Vec<_>>().join("、")));
         }
+        notes.extend(inverses(r));
         match r.zero_divisors() {
-            Some((a, b)) => notes.push(format!("零因子がある: [{}]·[{}] = [0]", r.shown(a), r.shown(b))),
+            Some((a, b)) => {
+                notes.push(format!("零因子がある: [{}]·[{}] = [0]", r.shown(a), r.shown(b)));
+                let stuck: Vec<u64> = (1..r.order).filter(|a| !r.is_unit(*a)).collect();
+                let list: Vec<String> = stuck.iter().take(12).map(|a| r.shown(*a)).collect();
+                notes.push(format!("逆元の無い元は、0 のほかに {} 個: {}{}", stuck.len(), list.join("、"), if stuck.len() > list.len() { "、…" } else { "" }));
+            }
             None if r.order > 1 => {
                 if let (Some(g), n @ 2..) = r.primitive() {
                     notes.push(format!("0 でない {n} 個の元は、どれも g = [{}] の累乗", r.shown(g)));
@@ -584,6 +640,27 @@ fn zero_set(line: &str, params: &Params, lines: &[String]) -> Option<String> {
         rest = after;
     }
     hit.then(|| out + rest)
+}
+
+/// 逆元の一覧（元が 16 個まで。0 のほかの、逆元のある元）
+pub(crate) fn inverses(r: &Ring) -> Option<String> {
+    const MANY: u64 = 16;
+    if !(3..=MANY).contains(&r.order) {
+        return None;
+    }
+    let show = |a: u64| if matches!(r.kind, Kind::Mod(_)) { r.shown(a) } else { format!("[{}]", r.shown(a)) };
+    let list: Vec<String> = (1..r.order).filter_map(|a| Some(format!("{}⁻¹ = {}", show(a), show(r.inverse(a)?)))).collect();
+    Some(format!("逆元: {}", list.join("、")))
+}
+
+/// 頭に名前の無い行か
+fn name_free(head: &Option<(String, &str)>) -> bool {
+    head.is_none()
+}
+
+/// 計算の済んだ行の答えを覚えて、その行の代わりに置く目印を作る（環のほかの段からも使う）
+pub(crate) fn say(line: &str, kind: String, notes: Vec<String>) -> String {
+    remember(line, Shown { kind, notes, defines: None, uses: Vec::new(), picture: None }, Vec::new())
 }
 
 fn remember(line: &str, mut s: Shown, uses: Vec<String>) -> String {

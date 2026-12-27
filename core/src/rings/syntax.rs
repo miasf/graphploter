@@ -24,7 +24,7 @@ pub(super) enum Node {
     Units(Box<Node>),
     /// $M[4]$
     Index(Box<Node>, Box<Node>),
-    /// `abs`・`sqrt`・`conj`・`Spec`・`Max`・`ideals`・`ord`・`N`・`Tr`
+    /// `abs`・`sqrt`・`conj`・`Spec`・`Max`・`ideals`・`ord`・`N`・`Tr`・`gcd`・`diff`（$f'$）
     Call(&'static str, Box<Node>),
     /// $\mathbb Z/n\mathbb Z$
     Mod(Box<Node>),
@@ -58,8 +58,8 @@ enum Tok {
 
 /// 言葉の述語（長いものから）
 pub(super) const SAID: [&str; 11] = ["自由加群", "素イデアル", "極大イデアル", "イデアル", "べき零元", "べき等元", "零因子", "整域", "既約", "単元", "体"];
-const CALLS: [(&str, &str); 9] = [("sqrt(", "sqrt"), ("abs(", "abs"), ("conj(", "conj"), ("{Spec}", "Spec"), ("{Max}", "Max"), ("{ideals}", "ideals"), ("{ord}", "ord"), ("{norm}", "N"), ("{trace}", "Tr")];
-const MARKS: [(&str, &str); 7] = [("@sumset(", "sumset"), ("@prodset(", "prodset"), ("@gauss(", "gauss"), ("@fracpart(", "one"), ("@forall(", "forall"), ("@exists(", "exists"), ("@unique(", "unique")];
+const CALLS: [(&str, &str); 10] = [("gcd", "gcd"),("sqrt(", "sqrt"), ("abs(", "abs"), ("conj(", "conj"), ("{Spec}", "Spec"), ("{Max}", "Max"), ("{ideals}", "ideals"), ("{ord}", "ord"), ("{norm}", "N"), ("{trace}", "Tr")];
+const MARKS: [(&str, &str); 8] = [("@diff(", "along"),("@sumset(", "sumset"), ("@prodset(", "prodset"), ("@gauss(", "gauss"), ("@fracpart(", "one"), ("@forall(", "forall"), ("@exists(", "exists"), ("@unique(", "unique")];
 const RELATIONS: [char; 16] = ['=', '≠', '∈', '∉', '⊆', '⊂', '⊊', '⊈', '⊄', '⊇', '⊃', '<', '>', '≤', '≥', '⊴'];
 
 /// 字句と、文の中の位置
@@ -346,6 +346,8 @@ impl Reader<'_> {
                 if !self.eat(')') {
                     return None;
                 }
+            } else if self.eat('\'') {
+                a = Node::Call("diff", Box::new(a));
             } else if self.sym() == Some('[') && matches!(a, Node::Name(_) | Node::Mod(_)) {
                 self.at += 1;
                 a = Node::Index(Box::new(a), Box::new(self.sum()?));
@@ -381,6 +383,12 @@ impl Reader<'_> {
             Tok::Word("one") => {
                 self.eat('(');
                 Node::List(self.items(')')?)
+            }
+            // d/dx の後ろの積
+            Tok::Word("along") => {
+                self.eat('(');
+                let by = self.items(')')?.pop()?;
+                op('∂', by, self.product()?, false)
             }
             Tok::Word("F") => match self.peek()?.clone() {
                 Tok::Num(p) => {

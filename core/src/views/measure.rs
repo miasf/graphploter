@@ -181,10 +181,38 @@ fn unsettled(s: &SetE, params: &Params) -> Option<String> {
 
 /// 定義の引数の入った個数 $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$（文書 32 の BA11）: b は値が決まっていないので、数えずに、
 /// b によらない条件の範囲を渡る和 $\sum_{v\in\{0,1\}^2}[f(v)=b]$ にする。その範囲が有限の並びでなければ None
-fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Val> {
+fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
     let [Expr::Var(m), set] = args else { return None };
     let SetE::Builder { point, cond } = set_of(set).filter(|_| m == "count")? else { return None };
     let v = unsettled(set_of(set)?, x.params)?;
+    // 整数を動く文字は、引数で決まる端まで（ℕ の全部を渡る和にすると、途中で打ち切った数になる）
+    if let Some(vars) = crate::bound::distinct_names(point) {
+        let vars: Vec<String> = vars.into_iter().map(String::from).collect();
+        if super::set_of_sets::integer_conditions(cond, &vars).is_some() {
+            // 1 次でない端 #{k ∈ ℕ ∣ k² ≤ n} は、和の側が端を見つける
+            let linear = ranged_count(cond, &vars, x.params);
+            let whole = || Expr::Op { op: "sumset".into(), args: vec![point.clone(), Expr::Cond(cond.clone()), Expr::Num(1.0)] };
+            let endless = |v: &Val| {
+                let found = std::cell::Cell::new(false);
+                if let Val::S(e) = v {
+                    e.rewrite(&|e| {
+                        found.set(found.get() || matches!(e, Expr::Num(n) if n.is_infinite()));
+                        None
+                    });
+                }
+                found.get()
+            };
+            return match x.val(&linear.clone().unwrap_or_else(whole)) {
+                // 端の無い和は、途中で打ち切った数になるので使わない
+                Ok(v) if endless(&v) => Some(Err(UNCOUNTED.into())),
+                Ok(v) => Some(Ok(v)),
+                Err(e) if linear.is_some() || e.contains("'#") => Some(Err(e)),
+                // 引数の値を入れてから数え直す（`Expander::apply_by_substitution`）
+                Err(_) if crate::expand::is_argument(&v) => Some(Err(format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"))),
+                Err(_) => None,
+            };
+        }
+    }
     let Formula::And(parts) = &**cond else { return None };
     let (inner, outer): (Vec<Formula>, Vec<Formula>) = parts.iter().cloned().partition(|f| {
         let mut vars = Vec::new();
@@ -197,7 +225,40 @@ fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Val> {
     let cond = |list: Vec<Formula>| Expr::Cond(Box::new(Formula::And(list)));
     let case = |args: Vec<Expr>| Expr::Op { op: "case".into(), args };
     let one = Expr::Op { op: "cases".into(), args: vec![case(vec![Expr::Num(1.0), cond(inner)]), case(vec![Expr::Num(0.0)])] };
-    x.val(&Expr::Op { op: "sumset".into(), args: vec![point.clone(), cond(outer), one] }).ok()
+    x.val(&Expr::Op { op: "sumset".into(), args: vec![point.clone(), cond(outer), one] }).ok().map(Ok)
+}
+
+/// 引数の入った整数の点の個数 $\#\{k\in\mathbb N\mid k\le n,\ \gcd(k,n)=1\}$・$\#\{(x,y)\in\mathbb Z^2\mid x,y\ge0,\ 2x+5y\le n\}$ を、
+/// 文字ごとに範囲を決めた 1 の和 $\sum_{0\le x\le n/2}\sum_{0\le y\le(n-2x)/5}1$ に。端の決まらない文字があれば None
+fn ranged_count(cond: &Formula, vars: &[String], params: &Params) -> Option<Expr> {
+    use crate::logic::Op;
+    let (natural, rest) = super::set_of_sets::integer_conditions(cond, vars)?;
+    let value = |n: &str| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re);
+    let mut list = Vec::new();
+    for (v, _) in vars.iter().zip(&natural).filter(|x| *x.1) {
+        list.extend(crate::integer_ranges::halves(&crate::diff::sub(Expr::Num(1.0), Expr::Var(v.clone())), Op::Le, vars, &|_| None));
+    }
+    let clauses = crate::logic::clauses(&Formula::And(rest.clone()), vars, &crate::expand::set_def).ok()?;
+    let [lits] = clauses.as_slice() else { return None };
+    for l in lits {
+        list.extend(crate::integer_ranges::halves(&crate::diff::sub(l.l.clone(), l.r.clone()), l.op, vars, &value));
+    }
+    // 約数の個数 #{d ∈ ℕ ∣ d ∣ n} は、約数を動く和
+    let divisor = |l: &crate::logic::Lit| matches!((&l.l, l.op, &l.r), (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) if matches!((a.first(), a.get(1), vars), (Some(n), Some(Expr::Var(d)), [v]) if d == v && !n.uses_var(v)));
+    let ranges = match crate::integer_ranges::nested(&list, vars) {
+        Some(r) => r,
+        None if natural == [true] && lits.iter().any(divisor) => vec![Formula::True],
+        None => return None,
+    };
+    let mut out = Expr::Num(1.0);
+    for (i, (v, range)) in vars.iter().zip(ranges).enumerate().rev() {
+        let mut conds = vec![range];
+        if i + 1 == vars.len() {
+            conds.extend(rest.iter().cloned());
+        }
+        out = Expr::Op { op: "sumset".into(), args: vec![Expr::Var(v.clone()), Expr::Cond(Box::new(Formula::And(conds))), out] };
+    }
+    Some(out)
 }
 
 /// 集合の外から来る文字（内包の要素の名前は除く）
@@ -322,7 +383,7 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 return Err(format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"));
             }
             // 条件で決めた集合 {(a,b) ∈ F×F ∣ a+b = 4} も、有限個に決まれば個数（面積 0 とは答えない）
-            if let Some(n) = super::set_of_sets::finite_count(&set) {
+            if let Some(n) = super::set_of_sets::polygon_count(&set).or_else(|| super::set_of_sets::finite_count(&set)) {
                 return Ok(count(n, "有限集合なので、個数"));
             }
             // 整数の点の集合は、いつも個数（無限個なら ∞）
@@ -457,7 +518,7 @@ fn ready(m: Result<Mass, String>) -> Result<Expr, String> {
 /// $\mu(A)$
 pub(crate) fn measure(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if let Some(v) = count_as_sum(x, args) {
-        return Ok(v);
+        return v;
     }
     taken(x, args).unwrap_or_else(|| command(x, "measure", args))
 }

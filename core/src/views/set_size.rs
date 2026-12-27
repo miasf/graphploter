@@ -208,7 +208,7 @@ fn has_equation(f: &Formula) -> bool {
 }
 
 /// 点の文（数 1 つなら数）
-fn point_text(p: &[Num]) -> String {
+pub(super) fn point_text(p: &[Num]) -> String {
     let parts: Vec<String> = p.iter().map(number_text).collect();
     match parts.as_slice() {
         [one] => one.clone(),
