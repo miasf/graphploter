@@ -3,6 +3,8 @@
   import { coordName, prettyName } from './params'
   import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, type NdView } from './ndView'
   import { axisShare, ndAxisColor, type NdLens } from './ndFrame'
+  import { axisName, DENSE_AXES, isMany, type ManyAxes } from './manyAxes'
+  import ManyAxesBar from './ManyAxesBar.svelte'
   import type { Space } from './types'
 
   interface Props {
@@ -28,8 +30,11 @@
     onHome: () => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
+    /** 軸が多いとき（manyAxes.ts）の項目と、断面の値 */
+    onMany: (change: Partial<ManyAxes>) => void
+    onSliceAt: (k: number, v: number) => void
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -37,7 +42,7 @@
   const mode = $derived(modeOf(flat, view))
   /** n 次元の欄の数（4・5 と、式が使う次元より先） */
   const more = $derived(view && view.n > 5 ? view.n : Math.max(6, space.dims))
-  const names = (n: number) => observedAxes(space, n).map((k) => prettyName(coordName(k))).join('・')
+  const names = (n: number) => n > DENSE_AXES ? `${axisName(0)}・${axisName(1)}・…・${axisName(n - 1)}` : observedAxes(space, n).map((k) => prettyName(coordName(k))).join('・')
   const items = $derived([
     { n: 2, id: '2d', label: '2D', note: '平面。切り口か、真上からの投影' },
     { n: 3, id: '3d', label: '3D', note: '横・奥・縦の 3 つの座標' },
@@ -47,13 +52,13 @@
   ])
   /** 世界を回す面（初めは、画面の横と奥行き） */
   let chosen = $state('0.3')
-  const planes = $derived(view ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
+  const planes = $derived(view && !isMany(view) ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
   const plane = $derived(planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
   /** 動かしている物: 座標の組（回す面）か、1 つの座標（視点を動かす向き） */
   const eye = $derived(plane.includes('.') ? null : plane)
   const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
   const turned = $derived(!!view?.turn || !!view?.eye)
-  const lines = $derived(view ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
+  const lines = $derived(view && !isMany(view) ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
   const percent = (v: number) => Math.round(v * 100)
   function choose(n: number) {
     onDims(n)
@@ -86,6 +91,7 @@
           <button class="item" role="menuitemradio" aria-checked={mode === it.id} onclick={() => choose(it.n)}><b>{it.label}</b><span>{it.note}</span></button>
           {#if it.id === 'nd'}
             <button class="step" aria-label="次元を減らす" disabled={more <= 6} onclick={() => onDims(more - 1)}>−</button>
+            <input class="count" type="number" min="6" max={MAX_VIEW_DIMS} value={more} aria-label="次元の数（{MAX_VIEW_DIMS} まで）" onchange={(e) => { const v = e.currentTarget.valueAsNumber; const n = Number.isFinite(v) ? Math.min(MAX_VIEW_DIMS, Math.max(6, Math.round(v))) : more; e.currentTarget.value = String(n); onDims(n) }} />
             <button class="step" aria-label="次元を増やす" disabled={more >= MAX_VIEW_DIMS} onclick={() => onDims(more + 1)}>＋</button>
           {/if}
         </div>
@@ -109,6 +115,9 @@
       <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
     </div>
   </div>
+  {#if isMany(view)}
+    <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} />
+  {:else}
   <div class="nd-look nd-turn" title="世界全体を回すか、視点を動かす。式の点は動かない">
     <select bind:value={() => plane, (v) => { chosen = v; onPlane(v.includes('.') ? v : null) }} aria-label="世界を回す面か、視点を動かす向き">
       <optgroup label="世界を回す">{#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
@@ -134,6 +143,7 @@
       {/each}
     </ul>
   {/if}
+  {/if}
 {/if}
 
 <style>
@@ -151,6 +161,7 @@
   .range button { flex: 1; min-height: 34px; border-radius: 6px; color: var(--muted) }
   .range button.selected { color: var(--text); font-weight: 600 }
   .step { width: 36px; flex: none }
+  .count { width: 52px; flex: none; margin: 4px 0; padding: 0 4px; font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px }
   .step:disabled { opacity: 0.35; cursor: default }
   p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }
   .nd-look { position: fixed; top: 56px; right: 12px; z-index: 5; display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--panel); font-size: 13px; font-weight: 600 }

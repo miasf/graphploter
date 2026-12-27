@@ -1,5 +1,6 @@
 // Web Worker に計算を頼むための窓口。
 
+import { rotationRadians } from './manyAxes'
 import type {
   FieldStageResponse,
   CapRequest,
@@ -348,7 +349,7 @@ export function buildPlotRequest(
       slice: [...space.slice],
       ranges: space.ranges.map((r) => (r ? [r[0], r[1]] : null)),
       samples: space.samples,
-      rotation: space.rotation.map((deg) => (deg * Math.PI) / 180),
+      rotation: rotationRadians(space.dims, space.rotation),
       center: [...space.center],
       perspective: perspectiveDistance(space.perspective, domain),
     },

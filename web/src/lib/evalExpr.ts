@@ -211,6 +211,7 @@ export function pickOnto(v: PickView, p: [number, number, number], tol: number, 
  */
 export function ndOrigins(v: PickView, world: NonNullable<PlotRequest['space']['nd']>, p: [number, number, number], tol: number, onReady: () => void): NdOrigins | 'none' | null {
   if (!ready(onReady)) return null
+  if (world.rows) return 'none'
   nd_world(world.turn, world.depth, world.distance, world.lo, world.hi, world.at)
   try {
     const out = nd_origins(...pickArgs(v), new Float64Array(p), tol)

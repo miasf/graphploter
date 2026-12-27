@@ -32,7 +32,7 @@ struct Look {
 fn look(dims: usize, dist: f64) -> Look {
     Look {
         space: Space::basic(dims, [0, 1, 2], vec![0.0; dims]),
-        world: World { turn: turn(rot_dims(dims), &[]), depth: 3, dist, range: Vec::new() },
+        world: World { turn: turn(rot_dims(dims), &[]), depth: 3, dist, ..Default::default() },
         params: Vec::new(),
         range: (0.0, TAU),
     }

@@ -190,6 +190,7 @@
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
+  import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { regionBounds, regionLines } from './lib/regionFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
@@ -5603,6 +5604,8 @@
     if (lane) req.view = `${view ? `${view}\n` : ''}lane=${lane}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
+    const many = flat || ctx ? [] : manySettings(ndView, ndHalf)
+    if (many.length > 0) req.view = [...(req.view ? [req.view] : []), ...many].join('\n')
     if (shownWidth && target && (wantsPixel(source) || worldPixel(source, item.view, items) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
@@ -10114,7 +10117,7 @@
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
-  const axisNames = $derived(space.axes.map(coordName))
+  const axisNames = $derived((!flat && ndView && isMany(ndView) ? wideAxes(space, ndView) : space.axes).map(coordName))
   /**
    * 画面の横・奥・縦に出している座標の名前（2D では断面の平面に合わせて巡回させた後の名前。文書 10 の SL2）。
    * 設定の欄（表示範囲・3D の切り口）は axisNames（巡回させない）
@@ -11881,6 +11884,7 @@
   /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
   const ndLens = $derived.by((): NdLens | null => {
     if (flat || !ndView) return null
+    if (isMany(ndView)) return wideLens(space, ndView, ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, ndView.n)
     return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
@@ -11889,21 +11893,28 @@
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
     if (!ndView) return {}
     const shown: Box3 = shownBox()
+    if (isMany(ndView)) {
+      const seen = wideAxes(space, ndView)
+      return Object.fromEntries(Array.from({ length: ndView.n }, (_, k) => [k, shown[seen.indexOf(k)] ?? [-ndHalf, ndHalf]]))
+    }
     return Object.fromEntries(observedAxes(space, ndView.n).map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]]))
   })
   const shownBox = (): Box3 => [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
   /** 計算エンジンに渡す、同じ変換と箱 */
   const ndWorld = $derived.by((): PlotRequest['space']['nd'] => {
     if (!ndLens || !ndView) return undefined
+    if (isMany(ndView)) return wideWorld(ndLens, ndView.range === 'screen' ? null : ndRanges)
     const end = (side: 0 | 1, none: number) => (ndView!.range === 'screen' ? new Float64Array(0) : Float64Array.from(ndLens!.world, (_, k) => ndRanges[k]?.[side] ?? none))
     return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(ndLens.at ?? []) }
   })
   $effect(() => {
     if (!viewer) return
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
-    const seen = observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: ndGrids(seen) })
-    if (region) {
+    const wide = isMany(ndView)
+    const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen) })
+    if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
+    if (region && !wide) {
       const size = ndLens.world.length
       const { lo, hi } = regionBounds(ndRanges, size)
       const lines = regionFrameOf(region, regionDefs, JSON.parse(regionParams), lo, hi, () => regionReady++)
@@ -12037,9 +12048,26 @@
   }
   /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
   const setWorldTurn = (turn: Record<string, number>) => changeNdView({ turn: Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0)) })
+  /** 軸が多いとき（manyAxes.ts）の項目を変える。画面の軸・色・影は、図を作り直す */
+  function changeMany(change: Partial<ManyAxes>) {
+    if (!ndView) return
+    const many = Object.fromEntries(Object.entries({ ...ndView.many, ...change }).filter(([, v]) => v !== undefined))
+    ndView = enter(ndView.n, { ...ndView, many })
+    if ('axes' in change || 'color' in change || 'quadric' in change) replotAll(0)
+    else if ('depth' in change) redrawWorld()
+  }
+  /** 式の空間より先の座標の断面の値 */
+  function setSliceAt(k: number, v: number) {
+    if (k < space.dims) return setSlice(k, v)
+    const at: Record<string, number> = { ...ndView?.many?.at, [k]: v }
+    if (v === 0) delete at[k]
+    changeMany({ at: Object.keys(at).length > 0 ? at : undefined })
+    paramsChanged([coordName(k)])
+  }
   /** 見ている全部の軸を、画面の中で同じ長さにする */
   function equalizeAxes() {
     if (!ndView || !ndLens) return
+    if (isMany(ndView)) return setWorldTurn(equalTurn(space, ndView))
     const size = ndLens.world.length
     const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
@@ -14255,7 +14283,7 @@
             onAddPoints={() => toggleAddPoints(item)}
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
-            onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
+            onSetDims={(n) => { if (n > 10) setViewDims(n); else if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
           rangeLabels={rangeLabelsOf(item)}
@@ -15344,7 +15372,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} />
 </div>
 
 <style>

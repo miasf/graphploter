@@ -244,7 +244,7 @@ fn the_row_turns_first_even_off_center() {
             // 世界の xy の −90°: (X, Y) → (Y, −X)。範囲は世界と一緒に回るので、残る所は同じ
             let mut turn: Vec<Vec<f64>> = (0..5).map(|i| (0..5).map(|j| (i == j) as u8 as f64).collect()).collect();
             (turn[0][0], turn[0][1], turn[1][0], turn[1][1]) = (0.0, 1.0, -1.0, 0.0);
-            set_world(world.then(|| World { turn, depth: 3, dist: 0.0, range: Vec::new() }));
+            set_world(world.then(|| World { turn, depth: 3, dist: 0.0, ..Default::default() }));
             let r = curve(&s, vec![-9.0, 0.0, 0.0, 9.0, 0.0, 0.0]);
             set_world(None);
             r
@@ -266,7 +266,7 @@ fn a_ball_in_four_dimensions_turns_with_the_world() {
     let s = space(4, [0, 3, 2], &[], &[]);
     for deg in [0.0, 30.0, 60.0] {
         let m = with_region("x^2+y^2+z^2+w^2 <= 4", || {
-            set_world(Some(World { turn: turned((0, 1), deg), depth: 1, dist: 0.0, range: Vec::new() }));
+            set_world(Some(World { turn: turned((0, 1), deg), depth: 1, dist: 0.0, ..Default::default() }));
             let m = surface(&s, 9, (-3.0, 3.0), (-3.0, 3.0), |u, v| vec![u, 0.0, 0.0, v]);
             set_world(None);
             m
@@ -282,7 +282,7 @@ fn a_ball_in_four_dimensions_turns_with_the_world() {
 fn perspective_does_not_move_the_edge() {
     let (d, h) = (4.0, 2f64.sqrt());
     let r = with_region("x^2+y^2+z^2+w^2 <= 4", || {
-        set_world(Some(World { turn: turned((0, 1), 0.0), depth: 3, dist: d, range: Vec::new() }));
+        set_world(Some(World { turn: turned((0, 1), 0.0), depth: 3, dist: d, ..Default::default() }));
         let r = curve(&plain(4), vec![-3.0, 0.0, 0.0, -3.0, 3.0, 0.0, 0.0, 3.0]);
         set_world(None);
         r

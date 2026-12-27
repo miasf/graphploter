@@ -20,7 +20,7 @@ check('回せる面の数', [4, 5, 6, 10].map((n) => planesOf(make(3), n).length
 check('4D の 6 組', planesOf(make(3), 4), [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
 check('画面の軸が x・w・w₃ なら、4 本目は y', [observedAxes({ axes: [0, 3, 5] }, 4), planesOf({ axes: [0, 3, 5] }, 4)], [[0, 3, 5, 1], [[0, 1], [0, 3], [0, 5], [1, 3], [1, 5], [3, 5]]])
 check('見方の名前', [modeOf(true, enter(4)), modeOf(false, undefined), modeOf(false, enter(4)), modeOf(false, enter(5)), modeOf(false, enter(7))], ['2d', '3d', '4d', '5d', 'nd'])
-check('次元は 4〜10', [enter(3).n, enter(12).n], [4, 10])
+check('次元は 4〜100', [enter(3).n, enter(12).n, enter(120).n], [4, 12, 100])
 check('選びは引き継ぐ', enter(5, { v: 1, n: 4, look: 'keep' }).look, 'keep')
 
 {
@@ -60,6 +60,6 @@ check('世界の回転も読み込む', parseView({ v: 1, n: 4, turn: { '0.3': 3
 check('視点の移動も読み込む', parseView({ v: 1, n: 4, eye: { '3': 2, '0': 0, a: 1, '1': 'b' } }), { v: 1, n: 4, look: 'lens', eye: { '3': 2 } })
 check('範囲を画面に固定', [parseView({ v: 1, n: 4, range: 'screen' }), parseView({ v: 1, n: 4, range: 'x' }), enter(5, { ...enter(4), range: 'screen' })], [{ v: 1, n: 4, look: 'lens', range: 'screen' }, { v: 1, n: 4, look: 'lens' }, { v: 1, n: 5, look: 'lens', range: 'screen' }])
 check('読み込み', [parseView({ v: 1, n: 5, look: 'keep' }), parseView({ v: 1, n: 4 })], [{ v: 1, n: 5, look: 'keep' }, { v: 1, n: 4, look: 'lens' }])
-check('読めないものは今までの表示', [undefined, null, 4, {}, { v: 2, n: 4 }, { v: 1, n: 3 }, { v: 1, n: 11 }, { v: 1, n: 4.5 }, { v: 1, n: '4' }].map((r) => parseView(r) ?? null), Array(9).fill(null))
+check('読めないものは今までの表示', [undefined, null, 4, {}, { v: 2, n: 4 }, { v: 1, n: 3 }, { v: 1, n: 101 }, { v: 1, n: 4.5 }, { v: 1, n: '4' }].map((r) => parseView(r) ?? null), Array(9).fill(null))
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('ndView: すべて成功')
