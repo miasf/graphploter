@@ -304,7 +304,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let verdict = |yes: bool| if yes { "成り立つ（真）" } else { "成り立たない（偽）" };
     for (r, line) in rows.iter().enumerate() {
         let t = line.trim();
-        if !ours(t) || t.starts_with("@arrow") || on_ball(t).is_some() {
+        if !ours(t) || t.starts_with("@arrow") || t.contains('→') || on_ball(t).is_some() {
             continue;
         }
         let used: Vec<String> = names(t).into_iter().filter(|n| page.taken(n)).collect();

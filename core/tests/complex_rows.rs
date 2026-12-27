@@ -489,7 +489,9 @@ fn circles_by_cases() {
     for before in [vec![], vec!["r>0"]] {
         let mut rows = before.clone();
         rows.push(ROUND_R);
-        tells(&rows, &["0 < r < 1 のとき −2πi", "r > 1 のとき 0", "r = 1 では"]);
+        // 範囲の行が無ければ、スライダーのある行と同じ表
+        let words = if before.is_empty() { ["0 < r < 1 のとき −2 π i", "r > 1 のとき 0", "r = 1 のとき 値なし"] } else { ["0 < r < 1 のとき −2πi", "r > 1 のとき 0", "r = 1 では"] };
+        tells(&rows, &words);
         let zero = format!("{ROUND_R} =0");
         rows.pop();
         rows.push(&zero);
@@ -498,7 +500,8 @@ fn circles_by_cases() {
     // 端で極が円の上に乗る
     tells(&["0<r<=1", ROUND_R], &["0 < r < 1 のとき −2πi", "r = 1 では"]);
     // 中心が 1: −1 までの距離は 2。留数は 1 で 1/2、−1 で −1/2
-    tells(&["@intset((z),abs(z-1)=r; {d_z})(((1)/(z^(2)-1)))"], &["0 < r < 2 のとき πi", "r > 2 のとき 0"]);
+    tells(&["r>0", "@intset((z),abs(z-1)=r; {d_z})(((1)/(z^(2)-1)))"], &["0 < r < 2 のとき πi", "r > 2 のとき 0"]);
+    tells(&["@intset((z),abs(z-1)=r; {d_z})(((1)/(z^(2)-1)))"], &["0 < r < 2 のとき π i", "r > 2 のとき 0"]);
     // 文字の残る値: 1/((z−a)(az−1)) の a での留数は 1/(a²−1)
     tells(&["0<a<1", "@intset((z),abs(z)=1; {d_z})(((1)/((z-a)(az-1))))"], &["0 < a < 1 のとき", "a²−1"]);
 }
@@ -519,7 +522,7 @@ fn limits_with_an_open_letter() {
         ("@lim(x,0) ((a^(2)x)/(x))=4", "a = −2, 2 のときだけ成り立つ（真）"),
         ("@lim(x,0) ((a^(2)x)/(x))=-4", "成り立たない（偽）。どの実数 a でも"),
         ("@lim(x,0) ((ax)/(x))=a", "成り立つ（真）"),
-        ("@lim(z,0) ((az)/(z))", "値: a"),
+        ("@lim(z,0) ((az)/(z))", ": a（"),
         // 文字の値で様子の変わる極限は、前からの答え
         ("@lim(x,∞) e^(ax)=0", "a < 0 のとき成り立つ（真）"),
     ] {

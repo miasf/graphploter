@@ -80,6 +80,13 @@ pub(super) fn undecided(line: &str, sheet: &Sheet) -> Option<String> {
     if free.is_empty() || !both || !free.iter().all(letter) || called {
         return None;
     }
+    // 片側が、もう片側に無い文字 1 つだけの等式 lim az/z = b も、文字の値を聞いている（「a = b のときだけ」は crate::complex_rows の letters）
+    if let Some((l, r)) = line.split_once('=') {
+        let asked = |side: &str, other: &str| free.iter().any(|v| crate::views::unwritten(side.trim()) == *v && !crate::generic::uses(other, v));
+        if line.contains("@lim(") && (asked(l, r) || asked(r, l)) {
+            return None;
+        }
+    }
     let said = with_definitions(sheet, || {
         let calc = Calc::new(sheet.params, BTreeSet::new());
         let sides = line.split('=').map(|t| read(t.trim(), &calc).ok()).collect::<Option<Vec<_>>>()?;

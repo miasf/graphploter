@@ -232,8 +232,9 @@ fn operator_norm(cs: &[char], k: usize, sizes: &Sizes) -> Option<(String, usize)
     }
     let end = super::matching(cs, k + head.len() - 1)?;
     let inner = text(&cs[k + head.len()..end]);
-    // 等式の中の F は、決めていない文字ではない
-    if let Some(a) = inner.strip_suffix(",F").filter(|_| cs.iter().any(|c| "=≠<>≤≥".contains(*c)) && !sizes.taken("F")) {
+    // 等式の中の F は、決めていない文字ではない。関数の定義の行 f(X)=‖X‖_F² は、微分の段が F のまま読む
+    let claim = || cs.iter().any(|c| "=≠<>≤≥".contains(*c)) && crate::parser::definition_head(&text(cs)).is_none_or(|h| h.1.is_empty());
+    if let Some(a) = inner.strip_suffix(",F").filter(|_| claim() && !sizes.taken("F")) {
         sizes.of(a).filter(|s| s.1 > 1)?;
         return Some((format!("sqrt(@tr(({a})^(†)({a})))"), end + 1));
     }
@@ -370,6 +371,8 @@ mod tests {
         assert_eq!(opened(a, "⦃(1,1)⦄^(⟂)"), "@span((1,1))^(⟂)");
         assert_eq!(opened(a, "V=⦃v∣Av=4v⦄"), "V=⦃v∣(v∈[-∞,∞]×[-∞,∞])∧(Av=4v)⦄");
         assert_eq!(opened(a, "@forall(x∈ℝ∖⦃0⦄) x^(T)Ax>0"), "@forall(x∈[-∞,∞]×[-∞,∞]∖⦃0⦄) x^(T)Ax>0");
+        assert_eq!(opened(a, "@lpnorm(A,F)=2"), "sqrt(@tr((A)^(†)(A)))=2");
+        assert_eq!(opened(a, "f(A)=@lpnorm(A,F)^(2)"), "f(A)=@lpnorm(A,F)^(2)");
         assert_eq!(opened(a, "@forall(x∈ℝ∖⦃0⦄) x^(2)>0"), "@forall(x∈ℝ∖⦃0⦄) x^(2)>0");
     }
 

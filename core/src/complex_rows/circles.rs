@@ -385,6 +385,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             continue;
         }
         let given = condition(page, e);
+        // 範囲の行が無い値の行・場合分けとの等式は、スライダーのある行と同じ、範囲ごとの表（crate::limits_state の loops）で答える
+        if given.is_none() && (sides(line).is_none() || line.contains("@cases(")) {
+            continue;
+        }
         let Some(c) = cases(page, whole, e, &given)? else { continue };
         let c = joined(c);
         let screen = crate::expand::screen_name(e);

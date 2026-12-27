@@ -11689,7 +11689,7 @@ fn fit_to_shape(dom: mesh::Domain, n: usize, conds: &[Cond], make: impl Fn(mesh:
             let next = make(fit);
             // 解を含む箱は広めに出ることがある（区間の見積もりすぎ）。作り直して広がったときだけ替える
             let wider = match (bounds(&best.positions), bounds(&next.positions)) {
-                (None, new) => new.is_some(),
+                (None, new) => new.is_some() && has_inside(&next, conds),
                 (Some((lo, hi)), Some((lo2, hi2))) => (0..3).any(|a| lo[a] - lo2[a] > ext / cells || hi2[a] - hi[a] > ext / cells),
                 _ => false,
             };
@@ -11702,6 +11702,30 @@ fn fit_to_shape(dom: mesh::Domain, n: usize, conds: &[Cond], make: impl Fn(mesh:
     // （ローマ曲面のひげは面の外へ伸びるので、面の周りだけの箱では途中で切れる。線はニュートン法で寄せるので格子の粗さによらない）
     best.edge_lines = first_lines;
     best
+}
+
+/// 不等式だけの領域の面 `mesh` が、中身（どの条件もちょうど 0 でなく負の点）を囲んでいるか。頂点から両側へ少し動いた点で見る。
+/// $(x^2+y^2-4)^2+z^2\le0$ のように線に縮んだ領域では、0 に触れるだけの面ができるが、中身は無い（線として描く。[`touching`]）
+fn has_inside(mesh: &mesh::Mesh, conds: &[Cond]) -> bool {
+    if conds.iter().any(|c| matches!(c, Cond::Zero(_))) || mesh.normals.len() != mesh.positions.len() {
+        return true;
+    }
+    let Some((lo, hi)) = bounds(&mesh.positions) else { return false };
+    let size = (0..3).map(|a| hi[a] - lo[a]).fold(0.0, f64::max);
+    let mut pts: Vec<[f64; 3]> = Vec::new();
+    for (p, n) in mesh.positions.chunks_exact(3).zip(mesh.normals.chunks_exact(3)) {
+        let p = origin::abs3(p);
+        for s in [1e-2, -1e-2, 1e-4, -1e-4] {
+            pts.push([0, 1, 2].map(|c| p[c] + s * size * n[c] as f64));
+        }
+    }
+    let mut inside = vec![true; pts.len()];
+    for c in conds {
+        for (i, v) in inside.iter_mut().zip(system::values_of(c.program())(&pts)) {
+            *i &= v < 0.0;
+        }
+    }
+    inside.contains(&true)
 }
 
 /// 面の上で成り立つ条件（変数は表示中の 3 つの座標）
