@@ -73,6 +73,7 @@ pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
 pub mod diagram;
 pub mod mesh;
+pub mod nd_fiber;
 mod missing;
 pub mod nest;
 mod declare;
@@ -1955,6 +1956,41 @@ pub fn pick_onto(
         pick::Onto::Surface { u, v } => out.extend([2.0, u, v]),
     }
     out
+}
+
+/// 4 次元以上の空間から見た図の、押した画面の点 `p` に重なっている元の点（[`nd_fiber`]。JSON）。引数は [`pick_onto`] と同じで、
+/// 世界の見方は先に [`nd_world`] で渡す。調べられない図形なら空
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn nd_origins(
+    source: &str,
+    param_names: &str,
+    param_values: &[f64],
+    range_names: &str,
+    ranges: &[f64],
+    dims: u32,
+    axes: &[u32],
+    slice: &[f64],
+    rotation: &[f64],
+    center: &[f64],
+    perspective: f64,
+    flat: bool,
+    size: f64,
+    p: &[f64],
+    tol: f64,
+) -> String {
+    let Ok(p) = <[f64; 3]>::try_from(p) else { return String::new() };
+    with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, source, |s, source| {
+        nd_fiber::origins(source, s, p, tol).map(|o| nd_fiber::json(&o, s)).ok()
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// 直前の [`nd_origins`] の答え（番号 `id`）の式の値を、元の点の全体の上の点（`free` の座標の値の組）で。番号が古ければ空
+#[wasm_bindgen]
+pub fn nd_fiber_values(id: u32, ts: &[f64]) -> Vec<f64> {
+    nd_fiber::values(id, ts)
 }
 
 /// 直前の [`pick_onto`] で戻した点の媒介変数の名前（カンマ区切り。陰関数なら空）

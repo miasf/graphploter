@@ -1919,10 +1919,19 @@ export class Viewer {
     this.placePoiDots()
     const l = (this.pickLabel ??= this.makeLabel(false))
     l.textContent = text
+    if (this.pickExtra) l.append(this.pickExtra)
     l.style.borderLeft = `4px solid ${color}`
     // 文が無ければ印だけ（値は別の札に出ている）
     l.hidden = text === ''
     this.placePickLabel()
+  }
+
+  /** 押した点の札の、文の下に入れる物（重なっている元の点。OriginList.svelte）。null なら外す */
+  private pickExtra: HTMLElement | null = null
+  setPickExtra(el: HTMLElement | null) {
+    this.pickExtra = el
+    if (el) this.pickLabel?.append(el)
+    this.dirty = true
   }
 
   /** 札の入れ物（faint なら、マウスで乗ったときの薄い札。D17） */
@@ -2090,7 +2099,9 @@ export class Viewer {
     if (l.style.maxWidth !== maxW) l.style.maxWidth = maxW
     const w = l.offsetWidth
     const h = l.offsetHeight
-    const { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, shown, pad)
+    let { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, shown, pad)
+    // 押すものの入った札は、右上の操作（世界を回す欄まで 140 px）に隠れないように、入るなら点の下に置く
+    if (this.pickExtra && l === this.pickLabel && y < 140 && q.y + 12 + h <= shown - pad) y = q.y + 12
     l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 

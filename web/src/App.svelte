@@ -15,7 +15,7 @@
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { HEAVY_MS, consistentParams, outdated, settle, type Params } from './lib/settleParams'
-  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, ndFiberValues, ndOrigins, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -192,6 +192,8 @@
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
+  import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, type NdOrigins, type Told } from './lib/ndFiber'
+  import OriginList from './lib/OriginList.svelte'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -687,6 +689,7 @@
     // 押した注目する点（極値・零点など）は、頼み直した点が届いたら同じ種類の一番近い点に札を出し直す（断面の位置を動かしたときと同じ）
     if (flat && pressedPoi && pressedPoi.id === item.id) poiSliceRepick = pressedPoi
     pressedPoi = null
+    dropOrigins()
     viewer.showPick(null)
     if (flat && pickedId === item.id) viewer.selectRow(item.id)
   }
@@ -708,6 +711,7 @@
     poiPartnerInfo = []
     fractalPickAt = null
     pickLabelFor = null
+    dropOrigins()
     viewer?.showPick(null)
   }
 
@@ -927,6 +931,7 @@
       const q = planeToSpace(tiltMatrix(th, ph), boxCenter(tiltBox()), pt[0], pt[1], currentFlatPos())
       coords = `(${uncycle(q.map((v, k) => pickNum(v, spans[k])) as [string, string, string], planeOf(space)).join(', ')})`
     }
+    if (ndWorld) coords = `画面の ${coords}`
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
     // 2D で選んだ行の注目する点を上限で切ったとき（D13）
     notes.push(...extra)
@@ -951,6 +956,7 @@
    * 2D で選んでいない行を押したら、その行を選んで注目する点を頼み、届いたら押した所の近くの点へ札を寄せる（D11）
    */
   function handlePick(r: PickResult | null) {
+    dropOrigins()
     if (r?.scene) return pickScene(r)
     if (r && pickMulti(r)) return
     if (!pickOn()) {
@@ -1085,6 +1091,7 @@
     // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
     // 斜めの断面（SL10）では、押した点を式の上へ戻さず、縦の座標も計算し直さない
     if (flat && tiltActive()) return
+    if (ndWorld) return pickOrigins(item, seq, pt, show, (note) => (overlapNotes = [...overlapNotes, note]))
     const base = overlapNotes
     const onto = () => {
       if (seq !== pickSeq || !viewer) return
@@ -11904,8 +11911,91 @@
     viewerFor(item.id)?.setPlot(item.id, placeInWorld(placement(ndLens, s.slice), ndView?.range === 'screen' ? null : shownBox(), { ...s.mesh, transform: s.transform }), item)
     return true
   }
+  /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、影と断面の札の状態 */
+  let ndOrigin = $state.raw<{ item: PlotItem; o: NdOrigins; told: Told | null } | null>(null)
+  let ndBefore = $state.raw<{ slices: { k: number; v: number }[]; shadow?: { state: ShadowState | undefined; open: number | null } } | null>(null)
+  function dropOrigins() {
+    ndOrigin = null
+    ndBefore = null
+    viewer?.setPickExtra(null)
+  }
+  const placeOrigins = (el: HTMLElement) => viewer?.setPickExtra(el)
+  function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void) {
+    dropOrigins()
+    const again = () => { if (seq === pickSeq) pickOrigins(item, seq, pt, show, say) }
+    const view = pickView(item, again)
+    if (view === 'wait' || !viewer || !ndWorld) return
+    const tol = 3 * viewer.pixelSizeAt(pt)
+    let o = view ? ndOrigins(ownSpace(view, space.dims), ndWorld, pt, tol, again) : 'none'
+    // 式の空間より多い座標を使う行（3 次元のまま打った 4 つの成分の点など）は、見る次元の空間で読む
+    if (o === 'none' && view && view.dims > space.dims) {
+      o = ndOrigins(view, ndWorld, pt, tol, again)
+      if (o && o !== 'none' && o.how === 'whole') o = 'none'
+    }
+    if (o === null) return
+    if (o === 'none') say('重なっている元の点は、この図形では調べられません')
+    else pt.splice(0, 3, ...o.y)
+    show()
+    if (o === 'none') return
+    ndOrigin = { item, o, told: tellOrigins(o, space.axes) }
+    if (ndOrigin.told) return
+    // 値を聞いて探す: 画面を止めず、少しずつ続ける
+    const run = searchOrigins(o, space.axes, (k) => ndRanges[k] ?? [-ndHalf, ndHalf], ndFiberValues, view ? view.slice : [])
+    const work = () => {
+      if (ndOrigin?.o !== o) return
+      const end = performance.now() + 12
+      let r = run.next()
+      while (!r.done && performance.now() < end) r = run.next()
+      if (r.done) ndOrigin = { item, o, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
+      else setTimeout(work)
+    }
+    work()
+  }
+  /** 断面へ移れるか: 等式・不等式は本体の断面の値、点の座標で決まる図形は影と断面の札の切る値 */
+  const ndMove = $derived.by(() => {
+    const as = ndOrigin && space.dims >= 4 ? shownAs(ndOrigin.item.kind, ndOrigin.item.params.length) : null
+    return as === 'placed' && space.dims > 4 ? null : as
+  })
+  const ndNow = $derived.by(() => {
+    if (!ndOrigin?.told || !ndMove) return -1
+    const { item, o, told } = ndOrigin
+    const at = ndMove === 'relation' ? sliceFor(item) : null
+    const cut = item.shadow?.open && !item.shadow.normal ? item.shadow.cut : undefined
+    return told.items.findIndex((i) => sectionOfOrigin(o, space.axes, i.p).every(({ k, v }) => Math.abs(v - (at ? (at[k] ?? 0) : (cut ?? NaN))) < 1e-6 * (1 + Math.abs(v))))
+  })
+  const setItemHidden = (item: PlotItem, k: number, v: number) => (item.slice?.[coordName(k)] !== undefined ? setItemSlice(item, coordName(k), v) : setSlice(k, v))
+  function setShadowState(item: PlotItem, state: ShadowState | undefined) {
+    item.shadow = savedShadow(state)
+    if (shadowId === item.id) shadowCard?.load(item.shadow)
+  }
+  function goOrigin(n: number) {
+    if (!ndOrigin?.told || !ndMove) return
+    const { item, o, told } = ndOrigin
+    const to = sectionOfOrigin(o, space.axes, told.items[n].p)
+    if (ndMove === 'relation') {
+      ndBefore ??= { slices: to.map(({ k }) => ({ k, v: sliceFor(item)[k] ?? 0 })) }
+      for (const { k, v } of to) setItemHidden(item, k, v)
+      return
+    }
+    ndBefore ??= { slices: [], shadow: { state: item.shadow, open: shadowId } }
+    setShadowState(item, { open: true, cut: to[0].v })
+    if (multiCardId !== null) closeMultiCard()
+    openShadow(item)
+  }
+  function backOrigin() {
+    if (!ndOrigin || !ndBefore) return
+    const { item } = ndOrigin
+    for (const { k, v } of ndBefore.slices) setItemHidden(item, k, v)
+    if (ndBefore.shadow) {
+      setShadowState(item, ndBefore.shadow.state)
+      openShadow(items.find((it) => it.id === ndBefore?.shadow?.open) ?? null)
+    }
+    ndBefore = null
+  }
   /** 見方だけが変わった: 断面の図は置き直すだけ、点の座標で決まる図は写し直しを頼む */
   function redrawWorld() {
+    // 押した点の場所は、前の見方のもの
+    if (ndOrigin) clearPick()
     for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || !placeSection(it)) schedule(it, 0)
   }
   function changeNdView(change: Partial<NdView>) {
@@ -15222,6 +15312,9 @@
   >
     {flat ? '3D' : '2D'}
   </button>
+  {#if ndOrigin}
+    <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
+  {/if}
   <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} />
 </div>
 
