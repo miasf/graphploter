@@ -760,7 +760,7 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
     if new.chars().filter(solid).eq(body.iter().copied().filter(solid)) {
         return Ok(None);
     }
-    let near = |k: usize| crate::parser::TOPOLOGY_OPS.iter().any(|op| starts(&body[k + 1..], op));
+    let near = |k: usize| crate::parser::TOPOLOGY_OPS.iter().chain([&crate::parser::DERIVED]).any(|op| starts(&body[k + 1..], op));
     let bare = !outside(body).iter().any(|&k| RELATIONS.contains(body[k]) || "∧∨¬⇒⇐⇔⊕⊙⊼⊽;,".contains(body[k]) || body[k] == '@' && !near(k));
     // argmin_{v} ‖Av − b‖ の後ろの @norm(…) は、最小にする式の中（行の全体が 1 つの集合）
     let whole = || {

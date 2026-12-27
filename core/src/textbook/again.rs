@@ -37,6 +37,15 @@ fn image(right: &str, sheet: &Sheet) -> bool {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    // 自分の名前を右辺に使う `E=conj(E)`・`A=A∪B` は、定義でなく主張
+    if let Some((name, right)) = definition(line) {
+        let own = crate::generic::Scan::new(right).is_some_and(|s| s.names().contains(&name));
+        let told = right.contains("conj(") || right.contains("@cl") || right.contains(['∪', '∩', '∖']);
+        if own && told && sheet.others.iter().filter_map(|l| definition(l)).any(|d| d.0 == name && d.1 != right && set(d.1)) {
+            let left = line.split('=').next().unwrap_or_default().trim();
+            return Ok(Some(format!("{left}∪{left}={right}")));
+        }
+    }
     let Some((name, right)) = definition(line).filter(|d| numbers(d.1) || image(d.1, sheet) || super::rewritten(line)) else { return Ok(None) };
     let first = sheet.others.iter().find_map(|l| definition(l).filter(|d| d.0 == name).map(|d| (l, d.1)));
     let Some((_, before)) = first.filter(|(l, right)| *l != line && set(right)) else { return Ok(None) };

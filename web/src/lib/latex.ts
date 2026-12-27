@@ -3755,6 +3755,8 @@ class Converter {
           else if (t2 === '^') hi = this.arg()
         }
         const big = name.startsWith('big')
+        // 下付きの無い \sum x_i は、中身の番号の文字で（範囲は、計算エンジンが x の成分の数から決める）
+        if (!big && lo === null && hi === null) lo = firstIndex(this.toks.slice(this.i))
         const sym = name === 'sum' ? 'Σ' : name === 'prod' ? 'Π' : name === 'bigcup' ? '⋃' : name === 'bigcap' ? '⋂' : name === 'bigvee' ? '⋁' : '⋀'
         // 下付きの無い \bigcup F・\bigcap\{I\mid …\} は、集合の集まりの要素の全部の和・共通部分（文書 34 の NS5）
         if (big && lo === null && hi === null && (name === 'bigcup' || name === 'bigcap')) {
@@ -11538,6 +11540,9 @@ function lineSetRow(text: string): string {
   }
   const row = setRowParts(text)
   if (!row) return text
+  // 開いた区間の冪 D=(-1,1)^2 は、点の集合の形で（組の冪は無いので、ベクトルではない）
+  const open = /^[A-Z](?:_?\d+)?\s*=\s*$/.test(row.head) ? /^(\(.*\))\s*\^\(([a-z]|\d+)\)$/s.exec(row.body) : null
+  if (open && isIntervalText(open[1].trim())) return `${row.head}⦃x∣x∈${open[1].trim()}^(${open[2]})⦄`
   // 定義は、保存した行の並びの足し算と見分けられるように、括弧を 2 重にする（views/setmath/mark.rs）
   if (row.head !== '' && isIntervalSum(row.body)) return `${row.head}((${row.body}))`
   // 指数が文字か 10 からの冪 D=[-1,1]^n は、直積に開けないので、点の集合の形で

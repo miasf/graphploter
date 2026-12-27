@@ -280,6 +280,58 @@ fn one_to_one(f: &str) -> bool {
     crate::expand::set_def_written(f).is_none() && crate::expand::function_sides(f) == Some((1, 1))
 }
 
+/// どの複素数でも 0 にならない式か（値の無い所は、等式も成り立たない）: $e^u$・0 でない数・その積と商と整数乗
+fn never_zero(e: &Expr) -> bool {
+    match e {
+        Expr::Num(v) => *v != 0.0,
+        Expr::Const(_) => true,
+        Expr::Neg(a) => never_zero(a),
+        Expr::Bin(BinOp::Mul, a, b) => never_zero(a) && never_zero(b),
+        // 割る数は、値があれば 0 でない
+        Expr::Bin(BinOp::Div, a, _) => never_zero(a),
+        Expr::Bin(BinOp::Pow, a, _) => never_zero(a),
+        Expr::Call(Func::Exp, _) => true,
+        _ => false,
+    }
+}
+
+/// 「かつ」の中に、どこでも成り立たない等式 $e^x=0$ があるか。$y=0$ のように決まった文字は、ほかの条件に入れて見る（$e^x=y,\ y=0$）
+fn nowhere(cond: &Formula) -> bool {
+    use crate::parser::Rel;
+    let parts = conjuncts(cond);
+    let equations: Vec<(&Expr, &Expr)> = parts
+        .iter()
+        .filter_map(|f| if let Formula::Chain(c) = f { Some(c) } else { None })
+        .flat_map(|c| c.rels.iter().enumerate().filter(|(_, r)| **r == Rel::Eq).map(|(k, _)| (&c.exprs[k], &c.exprs[k + 1])))
+        .collect();
+    let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
+    let fixed: Vec<&String> = equations.iter().flat_map(|(a, b)| [(a, b), (b, a)]).filter_map(|(a, b)| if let (Expr::Var(n), true) = (a, zero(b)) { Some(n) } else { None }).collect();
+    // e の冪のある式だけ（1/z = 0 などは、解の道がわけを言う）
+    let powered = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Call(Func::Exp, _)) || matches!(x, Expr::Bin(BinOp::Pow, b, _) if **b == Expr::Const(Constant::E)));
+            None
+        });
+        found.get()
+    };
+    let put = |e: &Expr| e.substitute(&|n| fixed.iter().any(|m| *m == n).then_some(Expr::Num(0.0)));
+    equations.iter().any(|(a, b)| {
+        let (a, b) = (put(a), put(b));
+        zero(&a) && powered(&b) && never_zero(&b) || zero(&b) && powered(&a) && never_zero(&a)
+    })
+}
+
+/// 複素数を動く文字のある内包の条件が、どこでも成り立たない等式を含むか
+pub(crate) fn vacant(cond: &Formula) -> bool {
+    let complex = |s: &SetE| matches!(s, SetE::Numbers('ℂ')) || matches!(s, SetE::Product(v) if v.contains(&SetE::Numbers('ℂ')));
+    if !conjuncts(cond).iter().any(|f| matches!(f, Formula::In(_, s) if complex(s))) || !nowhere(cond) {
+        return false;
+    }
+    crate::expand::add_note("e の何乗も、どの複素数でも 0 にならないので、条件をみたす点はありません");
+    true
+}
+
 /// 論理式の中の複素数の集合を、平面の集合に直す。無ければ None
 pub(crate) fn lift(f: &Formula) -> Option<Formula> {
     if is_later() || WRITTEN.with(Cell::get) || !mentions(f) {

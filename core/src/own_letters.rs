@@ -295,11 +295,11 @@ impl Shaped {
                 Some(Tok::Var(v)) => known(v),
                 // 組 (1, 2)・区間 [0, 1]（いちばん外のコンマは、引数・別の式の区切り）
                 Some(Tok::Comma) => !inside.is_empty(),
-                Some(Tok::Op(op)) => matches!(op.as_str(), "cl" | "interior" | "ext" | "bigcup" | "bigcap" | "coprod"),
+                Some(Tok::Op(op)) => matches!(op.as_str(), "cl" | "interior" | "ext" | "derived" | "bigcup" | "bigcap" | "coprod"),
                 _ => false,
             };
             // 大きさ・長さ・内積・成分など、数にする関数の中は数
-            let number = |&o: &usize| o > from && matches!(s.tok(o - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Var(_) | Tok::Prime | Tok::Sub)) && !matches!(s.tok(o - 1), Some(Tok::Var(v)) if known(v)) && !matches!(s.tok(o - 1), Some(Tok::Op(op)) if matches!(op.as_str(), "cl" | "interior" | "ext" | "bigcup" | "bigcap" | "coprod"));
+            let number = |&o: &usize| o > from && matches!(s.tok(o - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Var(_) | Tok::Prime | Tok::Sub)) && !matches!(s.tok(o - 1), Some(Tok::Var(v)) if known(v)) && !matches!(s.tok(o - 1), Some(Tok::Op(op)) if matches!(op.as_str(), "cl" | "interior" | "ext" | "derived" | "bigcup" | "bigcap" | "coprod"));
             // P_1・P_(2) は成分
             let component = matches!(s.tok(k), Some(Tok::Var(_))) && s.tok(k + 1) == Some(&Tok::Sub);
             hit && !component && !inside.iter().any(number)

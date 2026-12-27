@@ -6,9 +6,12 @@
 //!
 //! - 和の値は分数のまま、共通の分母を掛けた整数で持つ（丸めで 2 つの値が混ざらない）
 //! - 連続に動く成分が 1 つあれば、表の行ごとに、その成分の 1 変数の条件を解く（数直線の道 [`setmath::solved`]）。解き切れなければ、断る
+//! - 連続に動く成分が 2 つ以上あれば、表の行ごとに、その成分の凸多面体を調べる（`product_sets/faces.rs`）
 //! - 和の形でない条件（$x_ix_{i+1}=0$ など）は、点を 1 つずつ調べる。時間で区切って続きを足し、終わらなければ「調べ終わらない」と言う
 //! - 受けるのは、成分が 4 つ以上のとびとびの集合と、ベクトルの成分 $(x,y)\in\{0,1\}^4\times[0,1]$ のある組。ほかは今までの道
 //! - テストは `core/tests/product_sets.rs`
+
+mod faces;
 
 use std::collections::HashMap;
 
@@ -70,6 +73,25 @@ fn axes(s: &SetE, out: &mut Vec<Axis>, depth: usize) -> Option<()> {
     }
 }
 
+/// 条件の中の、文字 `x` の成分 $x_k$ の番号のいちばん大きいもの（成分を使わなければ 1）
+fn top_index(parts: &[Formula], x: &str) -> usize {
+    let most = std::cell::Cell::new(1usize);
+    for f in parts {
+        f.rewrite_exprs(&|e| {
+            let k = match e {
+                Expr::Index { name, index } if name == x => setmath::number(index).map(|n| n.v),
+                Expr::Var(v) => v.strip_prefix(x).and_then(|d| d.trim_start_matches('_').parse::<f64>().ok()),
+                _ => None,
+            };
+            if let Some(k) = k.filter(|k| *k >= 1.0 && k.fract() == 0.0 && *k < 1e6) {
+                most.set(most.get().max(k as usize));
+            }
+            None
+        });
+    }
+    most.get()
+}
+
 /// 集合を読む。とびとびの成分の無いもの・ほかの形は None
 fn read(set: &SetE) -> Option<Space> {
     let mut s = set.clone();
@@ -96,6 +118,28 @@ fn read(set: &SetE) -> Option<Space> {
                 let from = all.len();
                 axes(s, &mut all, 0)?;
                 letters.push((x.clone(), (from..all.len()).collect()));
+            }
+        }
+        // 冪が因子に開かれた (x,y)∈{0,1}²×[0,1]×[0,1]: 使っている成分の番号から、y の成分の数を決める
+        (names, SetE::Product(v)) if v.len() > names.len() => {
+            let mut from = 0;
+            for (j, x) in names.iter().enumerate() {
+                let left = names.len() - j - 1;
+                let used = top_index(&parts, x);
+                let first = all.len();
+                let mut taken = 0;
+                while from < v.len() && (taken == 0 || all.len() - first < used) {
+                    axes(&v[from], &mut all, 0)?;
+                    from += 1;
+                    taken += 1;
+                }
+                if v.len() - from < left {
+                    return None;
+                }
+                letters.push((x.clone(), (first..all.len()).collect()));
+            }
+            if from != v.len() {
+                return None;
             }
         }
         _ => return None,
@@ -440,9 +484,11 @@ enum Found {
     Partial { count: u64, seen: u64, total: UBig },
     /// 連続の成分のある集合: 解の形ごとの、とびとびの成分の選び方の数
     Mixed { name: String, pieces: Vec<(Vec<Seg>, UBig)>, empty: UBig },
+    /// 連続の成分が 2 つ以上
+    Sections(faces::Sections),
 }
 
-const TWICE: &str = "連続に動く成分が 2 つ以上ある、とびとびの成分との直積は、まだ調べられません（連続に動く成分を 1 つにしてください）";
+const TWICE: &str = "内部エラー: 連続に動く成分の読み";
 const UNSOLVED: &str = "とびとびの成分の値ごとに、連続に動く成分の範囲を決め切れません（条件を、その成分の 1 変数の式として解けません）";
 const UNSURE: &str = "条件に入るかどうかを決められない点があるので、個数は言えません";
 
@@ -479,7 +525,7 @@ struct Work {
 fn answer(s: &Space, whole: bool) -> Result<Found, String> {
     let lines = s.lines();
     if lines.len() > 1 {
-        return Err(TWICE.into());
+        return faces::answer(s).map(Found::Sections);
     }
     let total = s.total();
     let table = s.table();
@@ -612,6 +658,11 @@ fn told(s: &Space, found: &Found) -> (String, Vec<String>) {
             let t = crate::timing::count_text;
             format!("有限集合（{} 個以上。調べ終わっていません: {} 個の点のうち {} 個まで）", t(*count as f64), count_text(total), t(*seen as f64))
         }
+        Found::Sections(f) => {
+            let (kind, more) = f.told(s);
+            notes.extend(more);
+            kind
+        }
         Found::Mixed { pieces, .. } if pieces.is_empty() => {
             notes.push("とびとびの成分のどの選び方でも、条件をみたす値がありません".into());
             "空集合".into()
@@ -706,6 +757,8 @@ pub(crate) fn count(set: &SetE) -> Option<Result<f64, String>> {
     Some(found.and_then(|f| match f {
         Found::Points { count, .. } => Ok(count.to_f64().value()),
         Found::Partial { total, .. } => Err(too_many(&total)),
+        Found::Sections(f) if f.pieces.is_empty() => Ok(0.0),
+        Found::Sections(f) => f.points().map(|n| n.to_f64().value()).or_else(|| f.endless().then_some(f64::INFINITY)).ok_or_else(|| UNSURE.to_string()),
         Found::Mixed { pieces, .. } => {
             if pieces.iter().any(|(v, _)| v.iter().any(|s| s.as_point().is_none())) {
                 return Ok(f64::INFINITY);
@@ -757,6 +810,7 @@ pub(crate) fn emptiness(text: &str, params: &crate::eval::Params) -> Option<bool
     let none = match crate::timing::whole(|| answer(&s, true)).ok()? {
         Found::Points { count, .. } => count == UBig::ZERO,
         Found::Mixed { pieces, .. } => pieces.is_empty(),
+        Found::Sections(f) => f.pieces.is_empty(),
         Found::Partial { .. } => return None,
     };
     Some(none == equal)
@@ -786,6 +840,7 @@ fn claimed(row: &Row, left: &str, sign: char, right: &str) -> Result<Shaped, Str
         let none = match &found {
             Found::Points { count, .. } => *count == UBig::ZERO,
             Found::Mixed { pieces, .. } => pieces.is_empty(),
+            Found::Sections(f) => f.pieces.is_empty(),
             Found::Partial { count, .. } if *count > 0 => false,
             Found::Partial { total, .. } => return Err(too_many(total)),
         };
@@ -820,7 +875,7 @@ fn claimed(row: &Row, left: &str, sign: char, right: &str) -> Result<Shaped, Str
 /// 行を見る
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
-    if !text.contains(['⦃', '∈', '∉', '∅']) {
+    if !text.contains(['⦃', '∈', '∉', '∅']) && !super::set_of_sets::name_of(text).is_some_and(|n| crate::expand::is_set_name(&n)) {
         return Ok(Shaped::No);
     }
     if let [(k, c @ ('∈' | '∉' | '=' | '≠'))] = outside(text, |c| "∈∉=≠⊆⊂⊇⊃⊊⊋<>≤≥∧∨¬⇒⇔,;∣".contains(c)).as_slice() {
@@ -831,10 +886,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let definition = text.split_once('=').filter(|(h, _)| super::set_of_sets::name_of(h).is_some_and(|n| !row.params.contains_key(&n) && crate::expand::definable(&n)));
     let right = definition.map_or(text, |d| d.1).trim();
-    if super::set_of_sets::braced(super::set_of_sets::bare(right)).is_none() {
+    let braced = super::set_of_sets::braced(super::set_of_sets::bare(right)).is_some();
+    // 名前だけの行 S（ベクトルの成分のある組は、図の道が読めない）
+    if !braced && (definition.is_some() || super::set_of_sets::name_of(right).is_none_or(|n| !crate::expand::is_set_name(&n))) {
         return Ok(Shaped::No);
     }
-    let Some(s) = parsed(right) else { return Ok(Shaped::No) };
+    let Some(s) = parsed(right).filter(|s| braced || s.grouped()) else { return Ok(Shaped::No) };
     // 表示の次元が足りていれば、点を描く今までの道
     if !s.grouped() && s.axes.len() <= row.space.dims {
         return Ok(Shaped::No);
@@ -848,6 +905,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let (kind, notes) = told(&s, &found);
     let mut scene = Scene::new(kind);
     notes.into_iter().for_each(|n| scene.note(n));
+    if let Found::Sections(f) = &found {
+        f.draw(&s, |p| row.place(p), &mut scene);
+    }
     if !s.grouped() && s.axes.len() <= crate::numbered::MAX_DIMS {
         scene.note(format!("次元を {} にすると、点の影を描けます", s.axes.len()));
     }

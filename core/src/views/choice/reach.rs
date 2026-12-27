@@ -585,6 +585,7 @@ impl Solver<'_> {
         let mut p = from.to_vec();
         let mut best = score(&p);
         let mut step = 0.25;
+        let mut again = 0;
         while step > 1e-10 {
             let mut moved = false;
             for g in 0..p.len() {
@@ -592,7 +593,17 @@ impl Solver<'_> {
                     Some((a, b)) if (b - a).is_finite() => b - a,
                     _ => p[g].iter().fold(1.0f64, |m, v| m.max(v.abs())),
                 };
-                for d in directions(p[g].len()) {
+                let mut ways = directions(p[g].len());
+                if let Place::Space(r) = places[g] {
+                    if !r.thin() {
+                        ways.extend(slides(&p[g], |q| {
+                            let mut at = p.clone();
+                            at[g] = q.to_vec();
+                            score(&at)
+                        }));
+                    }
+                }
+                for d in ways {
                     let q: Vec<f64> = p[g].iter().zip(&d).map(|(v, d)| v + step * size * d).collect();
                     let q = match places[g] {
                         Place::Space(r) => r.settle(&q),
@@ -609,14 +620,62 @@ impl Solver<'_> {
                     }
                 }
             }
-            if !moved {
+            again += 1;
+            // 縁に沿ってわずかずつ良くなり続けるときも、歩幅を縮める
+            if !moved || again >= 24 {
                 step *= 0.5;
+                again = 0;
             } else if best > 1e15 {
                 return best;
             }
         }
         best
     }
+}
+
+/// 曲がった縁に沿って登る向き: 良くなる向きに垂直な向きから、少しずつ（半分ずつ細かく）良くなる側へ傾けたもの。
+/// 決まった 16 方向だけだと、縁の接線と良くなる向きの間に 1 つも入らない所で止まり、楕円の上の最大が 0.3 % 小さく出ていた
+fn slides(p: &[f64], score: impl Fn(&[f64]) -> f64) -> Vec<Vec<f64>> {
+    let n = p.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    let slope: Vec<f64> = (0..n)
+        .map(|k| {
+            let h = 1e-6 * p[k].abs().max(1.0);
+            let side = |s: f64| {
+                let mut q = p.to_vec();
+                q[k] += s * h;
+                score(&q)
+            };
+            (side(1.0) - side(-1.0)) / (2.0 * h)
+        })
+        .collect();
+    let long = |v: &[f64]| v.iter().map(|c| c * c).sum::<f64>().sqrt();
+    let size = long(&slope);
+    if !size.is_finite() || size == 0.0 {
+        return Vec::new();
+    }
+    let up: Vec<f64> = slope.iter().map(|c| c / size).collect();
+    let mut out = vec![up.clone()];
+    let sides = if n == 2 { vec![vec![-up[1], up[0]], vec![up[1], -up[0]]] } else { directions(n) };
+    for d in sides {
+        // up に垂直な部分
+        let along: f64 = d.iter().zip(&up).map(|(a, b)| a * b).sum();
+        let side: Vec<f64> = d.iter().zip(&up).map(|(a, b)| a - along * b).collect();
+        let len = long(&side);
+        if len < 0.7 {
+            continue;
+        }
+        let mut lift = 0.5;
+        while lift > 1e-6 {
+            let v: Vec<f64> = side.iter().zip(&up).map(|(s, u)| s / len + lift * u).collect();
+            let l = long(&v);
+            out.push(v.iter().map(|c| c / l).collect());
+            lift *= 0.5;
+        }
+    }
+    out
 }
 
 fn directions(d: usize) -> Vec<Vec<f64>> {
@@ -760,6 +819,8 @@ fn free_names(e: &Expr, params: &Params) -> bool {
     v.iter().any(|n| !n.starts_with('?') && !params.contains_key(n))
 }
 
+/// 文字の残る式の最大で、式の形では決まらない誤りの頭（関数の定義なら、引数に数を入れてから計算し直す: $m(1)$）
+pub(crate) const NEEDS_NUMBERS: &str = "座標を使う式の";
 /// 決まっていない文字（座標など）が残る
 const FREE: &str = "座標を使う式";
 
@@ -1111,7 +1172,7 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
 
 /// 中身が座標も使う（$\sup_c\,(cx)$）: 動く元が区間 1 つなら、範囲つきの最大・最小の計算へ
 fn with_coordinates(x: &mut Expander, body: &Expr, name: &str, max: bool, taken: bool) -> Result<Val, String> {
-    let sorry = || format!("座標を使う式の{0}は、{1} が 1 つの区間から選んだ元のときだけ計算できます（{1} が平面・空間の点なら、1 次の不等式だけで書いた、縁の入る集合の上の、{1} の 1 次式だけ）", if max { "上限" } else { "下限" }, shown_name(name));
+    let sorry = || format!("{NEEDS_NUMBERS}{0}は、{1} が 1 つの区間から選んだ元のときだけ計算できます（{1} が平面・空間の点なら、1 次の不等式だけで書いた、縁の入る集合の上の、{1} の 1 次式だけ）", if max { "上限" } else { "下限" }, shown_name(name));
     let mode = Mode { forced: vec![name.into()], ..Default::default() };
     let l = leaves(x, body, mode)?.filter(|l| l.len() == 1).and_then(|mut l| l.pop()).ok_or_else(sorry)?;
     let [g] = l.mode.groups.as_slice() else { return Err(sorry()) };

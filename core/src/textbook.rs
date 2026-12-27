@@ -31,6 +31,9 @@
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
+//! | [`components`] | 範囲を省いた成分の番号 $\max_ix_i$・$\sum x_i$・$\exists i$（$x\in\{0,1\}^n$ なら $1\le i\le n$）と、直積の上の最大 |
+//! | [`family_claims`] | 番号つきの関数を決めた後の値の主張 $F_n(1)=1$・族の 1 つの等式 $H_3=\{1,2,3\}$ |
+//! | [`derived`] | 導集合 $E'$ と、その定義の式・数直線の集合の $\overline E=E$ |
 //! | [`domains`] | 定義域を後ろに書いた関数 $f(x)=\dots,\ x\in\{0,1\}^n$ を場合分けに。その点を動かす文の中の $f(x)$ |
 //! | [`paths`] | 別の行で範囲つきで決めた経路の上の積分 $\int_C$ |
 //! | [`solutions`] | 微分方程式の解の値 $u(1)$・$y'(2)$ を、初期条件で決まる解の式に |
@@ -61,6 +64,7 @@ mod again;
 pub(crate) mod braces;
 mod captures;
 mod class_sums;
+mod components;
 mod classes;
 mod complex_heads;
 mod coproducts;
@@ -68,6 +72,7 @@ pub(crate) mod cosets;
 pub(crate) mod descents;
 mod domains;
 mod endless;
+mod family_claims;
 pub(crate) mod entries;
 pub(crate) mod growth;
 pub(crate) mod fills;
@@ -90,6 +95,7 @@ mod partial_bounds;
 mod patterns;
 pub(crate) mod permutations;
 mod densities;
+mod derived;
 pub(crate) mod tuple_conditions;
 mod lie_letters;
 mod plain_letters;
@@ -134,7 +140,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[plain_letters::steps, index_rows::read, captures::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read, domains::read, solutions::read];
+const STEPS: &[Step] = &[plain_letters::steps, index_rows::read, captures::read, family_claims::read, derived::read, components::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read, domains::read, solutions::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 

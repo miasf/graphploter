@@ -331,7 +331,7 @@ fn set_place(body: &Scan, s: &str) -> bool {
             || matches!((before, after), (Some(Tok::LParen), Some(Tok::RParen)))
                 && match head {
                     Some(Tok::Var(m)) => m == "count",
-                    Some(Tok::Op(o)) => matches!(o.as_str(), "cl" | "interior" | "ext" | "supof" | "infof" | "maxof" | "minof" | "ub" | "lb" | "maximal" | "minimal"),
+                    Some(Tok::Op(o)) => matches!(o.as_str(), "cl" | "interior" | "ext" | "derived" | "supof" | "infof" | "maxof" | "minof" | "ub" | "lb" | "maximal" | "minimal"),
                     _ => false,
                 }
     })

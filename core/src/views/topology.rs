@@ -434,6 +434,17 @@ impl State {
         Ok(State { cells: c, thin: Vec::new(), less: self.less.clone() })
     }
 
+    /// 導集合: どの近くにも、その点と違う元がある点。詰まった間とその端、点の列の集まる先（引いた列は、詰まった間を変えない）
+    fn derived(&self) -> State {
+        let gaps: Vec<Kind> = self.cells.gaps.iter().map(|g| if g.dense() { ALL } else { NONE }).collect();
+        let at = (0..self.cells.cuts.len()).map(|k| gaps[k] == ALL || gaps[k + 1] == ALL).collect();
+        let mut c = Cells { cuts: self.cells.cuts.clone(), at, gaps };
+        for l in self.thin.iter().flat_map(|t| &t.limits) {
+            c.put(&l.at, true);
+        }
+        State::of(c.tidy())
+    }
+
     fn boundary(&self) -> Result<State, String> {
         self.closure()?.diff(&self.interior()?)
     }
@@ -575,6 +586,7 @@ impl Reader {
             SetE::Interior(a) => go(a)?.interior()?,
             SetE::Boundary(a) => go(a)?.boundary()?,
             SetE::Exterior(a) => go(a)?.closure()?.complement(),
+            SetE::Image(f, a) if f == crate::parser::DERIVED => go(a)?.derived(),
             s => self.leaf(s, depth)?,
         })
     }
@@ -757,6 +769,7 @@ fn mentions(s: &SetE, depth: usize) -> bool {
     depth <= DEEP
         && match s {
             SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => true,
+            SetE::Image(f, _) => f == crate::parser::DERIVED,
             SetE::Named(n) => matches!(crate::expand::current_defs().get(n), Some(Def::Set(d)) if go(d)),
             SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
             SetE::Complement(a) => go(a),
@@ -809,6 +822,34 @@ fn read(s: &SetE, scope: Scope) -> Result<(State, bool), String> {
         }
     });
     out
+}
+
+/// 集合の演算の中の導集合 E′ を、区間と点に直した集合。数直線の集合でない・決まらないものは誤り
+pub(crate) fn underived(s: &SetE) -> Result<SetE, String> {
+    let go = |s: &SetE| underived(s).map(Box::new);
+    Ok(match s {
+        SetE::Image(f, _) if f == crate::parser::DERIVED => resolved(s).unwrap_or_else(|| Err("導集合 E′ は、数直線の集合だけ求められます".into()))?,
+        SetE::Union(a, b) => SetE::Union(go(a)?, go(b)?),
+        SetE::Inter(a, b) => SetE::Inter(go(a)?, go(b)?),
+        SetE::Diff(a, b) => SetE::Diff(go(a)?, go(b)?),
+        SetE::SymDiff(a, b) => SetE::SymDiff(go(a)?, go(b)?),
+        SetE::Complement(a) => SetE::Complement(go(a)?),
+        // {x ∣ x ∈ E′}
+        SetE::Builder { point: Expr::Var(v), cond } => match as_sets(cond, v) {
+            Some(t) if holds_derived(&t) => underived(&t)?,
+            _ => s.clone(),
+        },
+        s => s.clone(),
+    })
+}
+
+fn holds_derived(s: &SetE) -> bool {
+    match s {
+        SetE::Image(f, _) => f == crate::parser::DERIVED,
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => holds_derived(a) || holds_derived(b),
+        SetE::Complement(a) => holds_derived(a),
+        _ => false,
+    }
 }
 
 /// 位相の演算の入った数直線の集合を、区間・点・$\mathbb Z$ の並びに直したもの。数直線の集合でなければ None

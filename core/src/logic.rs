@@ -90,6 +90,7 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         // 逆関係・合成・像・逆像（文書 13 の RL4）
         SetE::Inverse(a) => arity(a, sets)?,
         SetE::Compose(s, r) => sides(r, sets)?.0 + sides(s, sets)?.1,
+        SetE::Image(f, a) if f == crate::parser::DERIVED => arity(a, sets)?,
         SetE::Image(f, _) => sides(&SetE::Named(f.clone()), sets)?.1,
         SetE::Preimage(f, _) => sides(&SetE::Named(f.clone()), sets)?.0,
         // 順序の集合は S の点（文書 13 の PO0）
@@ -414,6 +415,10 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
         SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => match crate::views::topology::resolved_at(p, s) {
             Some(found) => member(p, &found?, sets)?,
             None => return Err("∂・閉包・内部・外部は、ここでは使えません（2D 表示の集合の行で描けます）".into()),
+        },
+        SetE::Image(f, _) if f == crate::parser::DERIVED => match crate::views::topology::resolved_at(p, s) {
+            Some(found) => member(p, &found?, sets)?,
+            None => return Err("導集合 E′ は、数直線の集合だけ求められます".into()),
         },
         SetE::Empty => Formula::False,
         // 逆関係: (p, q) ∈ R⁻¹ は (q, p) ∈ R（文書 13 の RL4）

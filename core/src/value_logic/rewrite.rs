@@ -33,7 +33,7 @@ enum Item {
 
 const QUANTIFIERS: [&str; 3] = ["exists", "forall", "unique"];
 /// 中身が集合になる命令
-const SET_OPS: [&str; 16] = ["cl", "interior", "ext", "relcl", "relint", "relbd", "relext", "class", "ub", "lb", "maximal", "minimal", "bigcup", "bigcap", "bigvee", "bigwedge"];
+const SET_OPS: [&str; 17] = ["derived", "cl", "interior", "ext", "relcl", "relint", "relbd", "relext", "class", "ub", "lb", "maximal", "minimal", "bigcup", "bigcap", "bigvee", "bigwedge"];
 /// 集合を受けて数を返す名前（`{count}(⦃…⦄)`）
 const MEASURES: [&str; 6] = ["count", "lambda", "length", "area", "volume", "measure"];
 

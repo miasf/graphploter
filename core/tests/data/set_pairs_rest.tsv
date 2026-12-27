@@ -1,0 +1,158 @@
+pairs	新	真	V= {cal_P} (⦃1,2,3⦄) ; E= ⦃(A,B)∣((A,B)∈V^(2))∧(A⊊B)⦄ ; @forall((A,B)∈E) {count} (A) < {count} (B)
+pairs	新	反例: A = ∅、B = {1,2}	V= {cal_P} (⦃1,2,3⦄) ; E= ⦃(A,B)∣((A,B)∈V^(2))∧(A⊊B)⦄ ; @forall((A,B)∈E) {count} (A) +1= {count} (B)
+pairs	新	真	V= {cal_P} (⦃1,2,3⦄) ; E= ⦃(A,B)∣((A,B)∈V^(2))∧(A⊊B)⦄ ; @exists((A,B)∈E) {count} (A) +2= {count} (B)
+pairs	新	偽	V= {cal_P} (⦃1,2,3⦄) ; E= ⦃(A,B)∣((A,B)∈V^(2))∧(A⊊B)⦄ ; @exists((A,B)∈E) {count} (A) = {count} (B)
+pairs	新	真	W= {cal_P} (⦃a,b⦄) ; R= ⦃(P,Q)∣((P,Q)∈W^(2))∧(P⊆Q)⦄ ; @forall((P,Q)∈R) P∪Q=Q
+pairs	新	偽	W= {cal_P} (⦃a,b⦄) ; R= ⦃(P,Q)∣((P,Q)∈W^(2))∧(P⊆Q)⦄ ; @forall((P,Q)∈R) P∪Q=P
+pairs	新	真	V= {cal_P} (⦃1,2,3⦄) ; @forall((A,B)∈V^(2)) {count} (A∪B)<= {count} (A) + {count} (B)
+pairs	新	偽	V= {cal_P} (⦃1,2,3⦄) ; @forall((A,B)∈V×V) {count} (A∪B)= {count} (A) + {count} (B)
+pairs	新	真	V= {cal_P} (⦃1,2⦄) ; @unique((A,B)∈V^(2)) {count} (B) = {count} (A) +2
+pairs	新	偽	V= {cal_P} (⦃1,2⦄) ; @unique((A,B)∈V^(2)) {count} (B) = {count} (A) +1
+pairs	新	真	V= {cal_P} (⦃1,2,3⦄) ; F= ⦃(A,x)∣A∈V,x∈A⦄ ; @forall((A,x)∈F) x∈A
+pairs	新	反例: A = {2}、x = 2	V= {cal_P} (⦃1,2,3⦄) ; F= ⦃(A,x)∣A∈V,x∈A⦄ ; @forall((A,x)∈F) x<= {count} (A)
+pairs	新	真	V= {cal_P} (⦃1,2,3⦄) ; T= ⦃(A,B,C)∣((A,B,C)∈V^(3))∧(A⊊B⊊C)⦄ ; @forall((A,B,C)∈T) {count} (A) +2<= {count} (C)
+pairs	新	偽	V= {cal_P} (⦃1,2,3⦄) ; T= ⦃(A,B,C)∣((A,B,C)∈V^(3))∧(A⊊B⊊C)⦄ ; @forall((A,B,C)∈T) {count} (C) =3
+best	新	真	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)= sqrt(2)
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)=1
+best	新	真	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_1x_2+x_2^(2)<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)=((2)/(sqrt(3)))
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_1x_2+x_2^(2)<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)=((23)/(20))
+best	新	真	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)=4)⦄ ; @choicemax(x∈D) (3,4)*x=10
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)=4)⦄ ; @choicemax(x∈D) (3,4)*x=5
+best	新	真	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<1)⦄ ; @choicesup(x∈D) (3,4)*x=5
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<1)⦄ ; @choicesup(x∈D) (3,4)*x=4
+best	新	真	$n=4 ; @sup(x∈(-1,1)^(n)) @sumset(i; ⊤) x_(i)=n
+best	新	偽	$n=4 ; @sup(x∈(-1,1)^(n)) @sumset(i; ⊤) x_(i)=n-1
+best	新	真	$n=4 ; @choicemax(x∈⦃x∣x∈[-1,1]^(n)⦄) @sumset(i; ⊤) x_(i)=n
+best	新	偽	$n=4 ; @choicemax(x∈⦃x∣x∈[-1,1]^(n)⦄) @sumset(i; ⊤) x_(i)=n+1
+best!	新	真	D=([-1,1)×[-1,1)) ; @choicemin(x∈D) (x_1+x_2)=-2
+best	新	無い（上限は 5	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<1)⦄ ; @choicemax(x∈D) (3,4)*x
+best	新	無い（上限は 3	$n=3 ; @max(x∈(-1,1)^(n)) @sumset(i; ⊤) x_(i)
+best	新	無い（下限は −5	$n=5 ; @min(x∈(-1,1)^(n)) @sum(i,1,n) x_(i)
+best!	新	無い（上限は 2	D=([-1,1)×[-1,1)) ; @choicemax(x∈D) (x_1+x_2)
+best!	新	無い（上限は 2	D=⦃x∣x∈(-1,1)^(2)⦄ ; @choicemax(x∈D) (x_1+x_2)
+best	新	無い（上限は 2	@max(x; x∈(-1,1)×(-1,1)) (x_1+x_2)
+best!	新	真	$n=3 ; D=⦃x∣x∈(-1,1)^(n)⦄ ; @choicesup(x∈D) @sumset(i; ⊤) x_(i)=3
+best!	新	偽	$n=3 ; D=⦃x∣x∈(-1,1)^(n)⦄ ; @choicesup(x∈D) @sumset(i; ⊤) x_(i)=2
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)+x_2^(2)<=1, x_1<=0)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)= sqrt(2)
+best	新	偽	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)<=x_2<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)=1
+best	新	標本で確かめた範囲	D= ⦃x∣(x∈[-∞,∞]×[-∞,∞])∧(x_1^(2)<=x_2<=1)⦄ ; m(b)= @choicemax(x∈D) (1,b)*x ; m(1)
+split	新	次元 1。とびとびの成分の選び方ごとに、(y, z) が (0, 2)・(1, 1) を結ぶ線分（1 通り）、(y, z) が (0, 1)・(1, 0) を結ぶ線分（3 通り）、(y, z) が (0, 0) の 1 点（3 通り）	⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=2)⦄
+split	新	偽	S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=2)⦄ ; S=∅
+split	新	真	S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=7)⦄ ; S=∅
+split	新	真	S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=6)⦄ ; {count} (S) =1
+split	新	偽	S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=6)⦄ ; {count} (S) =2
+split	新	次元 2。	⦃(p,q)∣((p,q)∈⦃0,1⦄^(2)×[0,1]×[0,1])∧(p_1+p_2+q_1+q_2<=1)⦄
+split	新	真	S= ⦃(p,q)∣((p,q)∈⦃0,1⦄^(2)×[0,1]×[0,1])∧(p_1+p_2+q_1+q_2<=1)⦄ ; ((0,1),(0,0))∈S
+split	新	偽	S= ⦃(p,q)∣((p,q)∈⦃0,1⦄^(2)×[0,1]×[0,1])∧(p_1+p_2+q_1+q_2<=1)⦄ ; ((0,1),(0,((1)/(2))))∈S
+split	新	入らない縁がある	⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(2)×(0,1)×(0,1))∧(x_1+x_2+y+z=1)⦄
+index	新	7 個	$n=3 ; ⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄
+index	新	真	$n=3 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄)=2^(n)-1
+index	保存	真	$n=3 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄) =2^(n)-1
+index	新	偽	$n=3 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄)=2^(n)
+index	保存	偽	$n=3 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄) =2^(n)
+index	新	真	$n=5 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄)=31
+index	保存	真	$n=5 ; {count} (⦃x∣(x∈⦃0,1⦄^(n))∧(@choicemax(i) x_(i)=1)⦄) =31
+index	新	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@sumset(j; ⊤) v_(j)=2)⦄)=6
+index	保存	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@sumset(j; ⊤) v_(j)=2)⦄) =6
+index	新	偽	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@sumset(j; ⊤) v_(j)=2)⦄)=4
+index	保存	偽	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@sumset(j; ⊤) v_(j)=2)⦄) =4
+index	新	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@choicemin(j) v_(j)=0)⦄)=15
+index	保存	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@choicemin(j) v_(j)=0)⦄) =15
+index	新	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@prodset(j; ⊤) v_(j)=1)⦄)=1
+index	保存	真	$n=4 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@prodset(j; ⊤) v_(j)=1)⦄) =1
+index	新	真	$n=3 ; @forall(x∈⦃0,1⦄^(n)) @sumset(i; ⊤) x_(i)<=n
+index	新	偽	$n=3 ; @forall(x∈⦃0,1⦄^(n)) @sumset(i; ⊤) x_(i)<n
+family	新	真	F_(n)(x)=x^(n) ; F_(n)(1)=1
+family	新	反例: n = 1	F_(n)(x)=x^(n) ; F_(n)(1)=2
+family	新	真	F_(n)(x)=x^(n) ; F_(n)(1)=1 ; F_3(2)=8
+family	新	偽	F_(n)(x)=x^(n) ; F_(n)(1)=1 ; F_3(2)=9
+family	新	偽	F_(n)(x)=x^(n) ; F_(n)(1)=2 ; F_3(2)=9
+family	新	真	$n=3 ; F_(n)(x)=x^(n) ; F_(n)(2)=8
+family	新	偽	$n=3 ; F_(n)(x)=x^(n) ; F_(n)(2)=9
+family	新	真	g_(k)(t)= sin (kt) ; g_(k)(0)=0
+family	新	偽	g_(k)(t)= sin (kt) ; g_(k)(0)=1
+family	新	真	F_(n)(x)=x^(n) ; @forall(n∈ℕ) F_(n)(1)=1
+family	新	偽	F_(n)(x)=x^(n) ; @forall(n∈ℕ) F_(n)(2)=2
+family	新	真	F_0(x)=1 ; F_(n+1)(x)=1+ @int(t,0,x)(F_(n)(t)) ; F_(n)(0)=1
+family	新	偽	F_0(x)=1 ; F_(n+1)(x)=1+ @int(t,0,x)(F_(n)(t)) ; F_(n)(0)=2
+family	新	真	F_0(x)=1 ; F_(n+1)(x)=1+ @int(t,0,x)(F_(n)(t)) ; F_(n)(0)=1 ; F_2(2)=5
+family	新	真	a_(n)=n^(2) ; a_(n)>=n
+family	新	反例: n = 1	a_(n)=n^(2) ; a_(n)>=2n
+named	新	真	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; {count} (H_4) =4
+named	新	偽	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; {count} (H_4) =5
+named	新	真	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; H_3=(⦃1,2,3⦄)
+named	保存	真	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; H_3=⦃1,2,3⦄
+named	新	偽	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; H_3=(⦃1,2,4⦄)
+named	保存	偽	H_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄ ; H_3=⦃1,2,4⦄
+named	新	真	K_(n)=⦃(i,j)∣((i,j)∈⦃j∣(j∈ℤ)∧(1<=j<=n)⦄^(2))∧(i<j)⦄ ; {count} (K_4) =6
+named	保存	真	K_(n)= ⦃(i,j)∣((i,j)∈⦃j∣(j∈ℤ)∧(1<=j<=n)⦄^(2))∧(i<j)⦄ ; {count} (K_4) =6
+named	新	偽	K_(n)=⦃(i,j)∣((i,j)∈⦃j∣(j∈ℤ)∧(1<=j<=n)⦄^(2))∧(i<j)⦄ ; {count} (K_4) =8
+named	保存	偽	K_(n)= ⦃(i,j)∣((i,j)∈⦃j∣(j∈ℤ)∧(1<=j<=n)⦄^(2))∧(i<j)⦄ ; {count} (K_4) =8
+named	新	真	K_(n)=([0,((1)/(n))]) ; {lambda} (K_4)=((1)/(4))
+named	保存	真	K_(n)=[0,((1)/(n))] ; {lambda} (K_4)=((1)/(4))
+named	新	偽	K_(n)=([0,((1)/(n))]) ; {lambda} (K_4)=((1)/(2))
+named	保存	偽	K_(n)=[0,((1)/(n))] ; {lambda} (K_4)=((1)/(2))
+named	新	真	D_(n)=⦃k∣(k∈ℕ)∧(k∣n)⦄ ; {count} (D_12) =6
+named	保存	真	D_(n)= ⦃k∣(k∈ℕ)∧(k∣n)⦄ ; {count} (D_12) =6
+named	新	真	a_(j)=j^(2) ; ⦃a_(j)∣1<=j<=3⦄=⦃1,4,9⦄
+named	保存	真	a_(j)=j^(2) ; ⦃a_(j)∣1<=j<=3⦄ =⦃1,4,9⦄
+named	新	偽	a_(j)=j^(2) ; ⦃a_(j)∣1<=j<=3⦄=⦃1,4,8⦄
+named	保存	偽	a_(j)=j^(2) ; ⦃a_(j)∣1<=j<=3⦄ =⦃1,4,8⦄
+named	新	真	b_(k)=2^(k) ; ⦃b_(k)∣0<=k<4⦄=⦃1,2,4,8⦄
+named	保存	真	b_(k)=2^(k) ; ⦃b_(k)∣0<=k<4⦄ =⦃1,2,4,8⦄
+named	新	偽	b_(k)=2^(k) ; ⦃b_(k)∣0<=k<4⦄=⦃1,2,4,8,16⦄
+named	保存	偽	b_(k)=2^(k) ; ⦃b_(k)∣0<=k<4⦄ =⦃1,2,4,8,16⦄
+named	新	真	$a_1=1 ; a_(n+1)=2a_(n) ; ⦃a_(j)∣1<=j<=3⦄=⦃1,2,4⦄
+named	保存	真	$a_1=1 ; a_(n+1)=2a_(n) ; ⦃a_(j)∣1<=j<=3⦄ =⦃1,2,4⦄
+named	新	偽	$a_1=1 ; a_(n+1)=2a_(n) ; ⦃a_(j)∣1<=j<=3⦄=⦃1,2,3⦄
+named	保存	偽	$a_1=1 ; a_(n+1)=2a_(n) ; ⦃a_(j)∣1<=j<=3⦄ =⦃1,2,3⦄
+range	新	真	$a=1000 ; ((1)/(cosh ^(2)a))+ tanh ^(2)a=1
+range	新	偽	$a=1000 ; ((1)/(cosh ^(2)a))+ tanh ^(2)a=2
+range	新	真	$a=1000 ; cosh ^(2)a- sinh ^(2)a=1
+range	新	偽	$a=1000 ; cosh ^(2)a- sinh ^(2)a=2
+range	新	真	$a=1000 ; ((1)/(cosh ^(2)a))>0
+range	新	偽	$a=1000 ; ((1)/(cosh ^(2)a))=0
+range	新	真	$a=800 ; e^(-a)∈ ⦃x∣x>0⦄
+range	新	偽	$a=800 ; e^(-a)∈ ⦃x∣x<0⦄
+range	新	真	$a=800 ; e^(a)∈ ⦃x∣x>0⦄
+range	新	偽	$a=800 ; e^(a)∈(0,1)
+range	新	真	$a=800 ; e^(a)e^(-a)=1
+range	新	真	$a=800 ; e^(a)∈ℝ
+complex	新	空集合	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=0)⦄
+complex	新	真	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=0)⦄=∅
+complex	保存	真	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=0)⦄ =∅
+complex	新	偽	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=0)⦄≠∅
+complex	保存	偽	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=0)⦄ ≠∅
+complex	新	偽	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=y)⦄=∅
+complex	保存	偽	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=y)⦄ =∅
+complex	新	真	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=y, y=0)⦄=∅
+complex	保存	真	⦃(x,y)∣((x,y)∈ℂ^(2))∧(e^(x)=y, y=0)⦄ =∅
+complex	新	真	⦃(z,w)∣((z,w)∈ℂ^(2))∧(3e^(zw)=0)⦄=∅
+complex	保存	真	⦃(z,w)∣((z,w)∈ℂ^(2))∧(3e^(zw)=0)⦄ =∅
+complex	新	偽	⦃(z,w)∣((z,w)∈ℂ^(2))∧(ze^(w)=0)⦄=∅
+complex	保存	偽	⦃(z,w)∣((z,w)∈ℂ^(2))∧(ze^(w)=0)⦄ =∅
+derived	新	有限集合（1 個: 0）	E= ⦃1/n∣n∈ℕ⦄ ; E'
+derived!	新	真	E= ⦃1/n∣n∈ℕ⦄ ; E'=⦃0⦄
+derived!	新	偽	E= ⦃1/n∣n∈ℕ⦄ ; E'=⦃0,1⦄
+derived	新	有限集合（1 個: 0）	E= ⦃1/n∣n∈ℕ⦄ ; ⦃x∣(x∈ℝ)∧(@forall({varepsilon}∈(0,∞)) @exists(y∈E) 0< abs(x-y)< {varepsilon})⦄
+derived!	新	真	E= ⦃1/n∣n∈ℕ⦄ ; ⦃x∣@forall({varepsilon}∈(0,∞)) @exists(y∈E∖⦃x⦄) abs(x-y)< {varepsilon}⦄=⦃0⦄
+derived	新	有限集合（1 個: 0）	E= ⦃1/n∣n∈ℕ⦄ ; ⦃x∣(x∈ℝ)∧(x∈ @cl(E∖⦃x⦄))⦄
+derived!	新	真	A= ⦃(-1)^(n)+((1)/(n))∣n∈ℕ⦄ ; A'=⦃-1,1⦄
+derived!	新	偽	A= ⦃(-1)^(n)+((1)/(n))∣n∈ℕ⦄ ; A'=⦃0⦄
+derived	新	真	E=([0,1)∪⦃2⦄) ; E'=[0,1]
+derived	保存	真	E=[0,1)∪⦃2⦄ ; E'=[0,1]
+derived	新	偽	E=([0,1)∪⦃2⦄) ; E'=[0,1]∪⦃2⦄
+derived	保存	偽	E=[0,1)∪⦃2⦄ ; E'=[0,1]∪⦃2⦄
+derived	新	真	E=((0,1]∪⦃3⦄) ; 0∈E'
+derived	保存	真	E=(0,1]∪⦃3⦄ ; 0∈E'
+derived	新	偽	E=((0,1]∪⦃3⦄) ; 3∈E'
+derived	保存	偽	E=(0,1]∪⦃3⦄ ; 3∈E'
+derived	新	真	E=ℚ ; E'=ℝ
+derived	新	真	E=ℤ ; E'=∅
+derived	新	偽	E=ℤ ; E'=ℤ
+derived!	新	点とも区間とも読めるので	E=(0,1) ; E'
+derived	新	真	E= ⦃1/n∣n∈ℕ⦄ ; E''=∅
+derived	新	真	E= ⦃1/n∣n∈ℕ⦄ ; conj(E)=E∪E'
+derived	保存	真	E= ⦃1/n∣n∈ℕ⦄ ; conj(E) =E∪E'
+derived	新	偽	E= ⦃1/n∣n∈ℕ⦄ ; conj(E) =E
+derived!	新	真	E=⦃x∣x∈([0,1])⦄ ; conj(E) =E

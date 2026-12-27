@@ -25,7 +25,7 @@ pub(crate) mod index;
 pub(crate) mod place;
 pub(crate) mod reach;
 
-pub(crate) use reach::{choiceinf, choicemax, choicemin, choicesup};
+pub(crate) use reach::{choiceinf, choicemax, choicemin, choicesup, NEEDS_NUMBERS};
 #[allow(unused_imports)]
 pub(crate) use reach::{reach, reach_on, Reach};
 

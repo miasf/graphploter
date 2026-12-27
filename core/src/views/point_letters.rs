@@ -185,8 +185,42 @@ fn component(e: &Expr, new: &[(String, Vec<Expr>)]) -> Option<Expr> {
     }
 }
 
+/// 成分の番号を動かす和・積 $\sum_{i=1}^nx_i$ を、項に開いた式。範囲が数に決まるときだけ
+fn unrolled(e: &Expr, new: &[(String, Vec<Expr>)]) -> Expr {
+    e.rewrite(&|e| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let ("sum" | "prod", [lo, hi]) = (op.as_str(), args.as_slice()) else { return None };
+        let own = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            if matches!(e, Expr::Index { name, index } if index.uses_var(var) && new.iter().any(|(m, _)| m == name)) {
+                own.set(true);
+            }
+            None
+        });
+        if !own.get() {
+            return None;
+        }
+        let end = |e: &Expr| super::setmath::number(e).map(|n| n.v).filter(|v| v.fract() == 0.0 && v.abs() < 1e6).map(|v| v as i64);
+        let (lo, hi) = (end(lo)?, end(hi)?);
+        let term = |k: i64| {
+            let at = body.substitute(&|v| (v == var).then_some(Expr::Num(k as f64)));
+            unrolled(&at.rewrite(&|e| folded(e)), new)
+        };
+        let join = if op == "sum" { crate::diff::add } else { crate::diff::mul };
+        Some((lo..=hi).map(term).reduce(join).unwrap_or(Expr::Num(if op == "sum" { 0.0 } else { 1.0 })))
+    })
+}
+
+/// 番号の式を数にした $x_{i+1}$ → $x_3$
+fn folded(e: &Expr) -> Option<Expr> {
+    let Expr::Index { name, index } = e else { return None };
+    let k = super::setmath::number(index).filter(|n| n.v.fract() == 0.0)?;
+    Some(Expr::Index { name: name.clone(), index: Box::new(Expr::Num(k.v)) })
+}
+
 /// 文字を組に替えた式。組の中に文字だけが並んでいれば、成分を並べる（(p, q) は 4 つ組）
 fn put_expr(e: &Expr, new: &[(String, Vec<Expr>)]) -> Expr {
+    let e = &unrolled(e, new);
     let of = |e: &Expr| letter(e).and_then(|n| new.iter().find(|(m, _)| m == n)).map(|(_, v)| v);
     let flat = e.rewrite(&|e| match e {
         Expr::Tuple(items) if items.iter().any(|a| of(a).is_some()) => Some(Expr::Tuple(
