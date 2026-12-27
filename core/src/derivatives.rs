@@ -55,6 +55,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
+mod bare;
 mod ahead;
 pub(crate) mod along;
 mod calc;

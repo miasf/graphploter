@@ -35,7 +35,7 @@ fn head(s: &Scan) -> Option<(String, String, Vec<String>, usize)> {
 
 /// 引数のどれかが、行列に決めた名前か。$m_A(B)=O$ は、最小多項式に行列 B を入れた等式で、関数の定義ではない
 fn takes_matrix(lines: &[&str], args: &[String]) -> bool {
-    args.iter().any(|a| lines.iter().any(|l| gives(l, a) && l.contains("=⟦")))
+    args.iter().any(|a| lines.iter().any(|l| gives(l, a) && l.replace(' ', "").split_once('=').is_some_and(|(_, r)| r.starts_with('⟦') || r.starts_with("{diag}("))))
 }
 
 /// 右辺が点か（書いた組・`e_1` の和・点の式）
@@ -61,7 +61,9 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         let Some(body) = Scan::new(&s.from(from)) else { continue };
         // 自分を使う漸化式・同じ名前の別の定義・ほかの機能の行（連立の方程式など）は、今までの道
         let taken = !(crate::expand::definable(&name) || matches!(name.as_str(), "phi" | "theta" | "rho")) || params.contains_key(&name) || lines.iter().any(|l| left_name(l).is_some_and(|n| n == name));
-        if taken || takes_matrix(&lines, &args) || body.uses(&name).next().is_some() || !crate::views::steps::explicit(r.trim()) {
+        // 行列 A の最小多項式・固有多項式 m_A(λ)=… は、多項式の等式の主張で、番号の族の定義ではない
+        let polynomial = matches!(name.as_str(), "m" | "chi") && takes_matrix(&lines, std::slice::from_ref(&v));
+        if taken || polynomial || takes_matrix(&lines, &args) || body.uses(&name).next().is_some() || !crate::views::steps::explicit(r.trim()) {
             continue;
         }
         let given = lines.iter().any(|l| gives(l, &v));

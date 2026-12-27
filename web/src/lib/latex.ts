@@ -1229,6 +1229,8 @@ function nestsSets(latex: string): boolean {
 
 /** 集合の集合の行の印を付けて変換する */
 function convertRow(latex: string): string {
+  const inside = inclusionRow(latex)
+  if (inside !== null) return inside
   const own = unboundedRow(latex, convertRow)
   if (own !== null) return own
   const before = setsOfSets
@@ -1256,7 +1258,9 @@ function convertRow(latex: string): string {
  */
 function comparesSets(latex: string): boolean {
   // 劣微分 \partial f(0)=\{0\}（文書 41 の CG2）
-  if (/\\partial\s*(?:_\s*\{?\s*C\s*\}?|\^\s*\{?\s*\\circ\s*\}?)?\s*[a-z]\s*(?:\\left\s*)?\(/.test(latex) && /\\(?:\{|lbrace)/.test(latex)) return true
+  if (/\\partial\s*(?:_\s*\{?\s*C\s*\}?|_\s*\{\s*(?:\\mathrm|\\operatorname)\s*\{\s*conv\s*\}\s*\}|\^\s*\{?\s*\\circ\s*\}?)?\s*[a-z]\s*(?:\\left\s*)?\(/.test(latex) && /\\(?:\{|lbrace)/.test(latex)) return true
+  // 直積の片側の、数を並べた波括弧 \{0\}\times[-1,1]・\mathbb R\times\{0\}（小数部分との積は \{x\}\cdot2 か \{x\}\times2）
+  if (/\\(?:\{|lbrace)[\s\d.-]+(?:\\right)?\s*\\(?:\}|rbrace)\s*\\times\s*(?:\\left\s*)?(?:\[|\\\{|\\lbrack|\\lbrace|\\mathbb)/.test(latex) || /(?:\]|\\\}|\\rbrack|\\rbrace|\\mathbb\s*(?:\{\s*[A-Z]\s*\}|[A-Z]))\s*\\times\s*(?:\\left\s*)?\\(?:\{|lbrace)[\s\d.-]+(?:\\right)?\s*\\(?:\}|rbrace)/.test(latex)) return true
   // ∀X\subseteq\{1,2\}（[`subsetsAsMembers`]）
   if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
   // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）
@@ -8222,6 +8226,48 @@ function iversonCondition(inner: Token[]): Token[] | null {
 const DEFINE_SIGNS = new Set(['=', ':', '\\coloneqq', '\\coloneq', '\\colonequals', '\\triangleq', '\\eqdef', '\\equiv'])
 
 /**
+ * 指示関数の入った畳み込み $(\mathbf1_{[0,1]}*\mathbf1_{[0,1]})(x)$・$(\mathbf1_{[0,1]}*f)(x)$ を、定義の積分
+ * $\int_{-\infty}^{\infty}\mathbf1_{[0,1]}(\tau)\,\mathbf1_{[0,1]}(x-\tau)\,d\tau$ の字句に（名前の付いた関数どうしは計算エンジンの ⊛）
+ */
+function indicatorConvolutions(toks: Token[]): Token[] {
+  /** `k` からの、引数の無い関数（指示関数か、1 文字の名前）の終わり。無ければ -1 */
+  const func = (k: number): number => {
+    if (/^[a-z]$/.test(toks[k] ?? '')) return k + 1
+    if (toks[k] !== '\\mathbf' && toks[k] !== '\\boldsymbol') return -1
+    const at = toks[k + 1] === '{' && toks[k + 2] === '1' && toks[k + 3] === '}' ? k + 4 : toks[k + 1] === '1' ? k + 2 : -1
+    if (at < 0 || toks[at] !== '_') return -1
+    return toks[at + 1] === '{' ? closeBraceAt(toks, at + 1) + 1 : at + 2
+  }
+  const skip = (k: number) => {
+    while (SPACES.has(toks[k] ?? '') || isSpaceTok(toks[k])) k++
+    return k
+  }
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const pair = bracketSpan(toks, k, ['('])
+    const args = pair ? bracketSpan(toks, skip(pair.next), ['(']) : null
+    const from = skip(toks[k] === '\\left' ? k + 2 : k + 1)
+    const mid = pair && args ? func(from) : -1
+    const sign = mid > 0 ? skip(mid) : -1
+    if (!pair || !args || sign < 0 || !['*', '\\ast'].includes(toks[sign])) {
+      out.push(toks[k])
+      continue
+    }
+    const second = skip(sign + 1)
+    const end = func(second)
+    const closing = end > 0 ? toks[skip(end)] : ''
+    const both = [toks.slice(from, mid), toks.slice(second, end)]
+    if ((closing !== ')' && closing !== '\\right') || !both.some((f) => f.length > 1) || args.inner.includes(',') || args.inner.includes('\\tau')) {
+      out.push(toks[k])
+      continue
+    }
+    out.push('\\int', '_', '{', '-', '\\infty', '}', '^', '{', '\\infty', '}', ...both[0], '(', '\\tau', ')', ...both[1], '(', ...args.inner, '-', '\\tau', ')', 'd', '\\tau')
+    k = args.next - 1
+  }
+  return out
+}
+
+/**
  * 指示関数の値（文書 23 の ST1・D8）: 引数のある `\mathbf{1}_S(x)`（`\mathbb{1}` は symbolNotations が、`\bm{1}` は rawTokenize が同じ形にする）を、
  * 場合分け「S に入れば 1、それ以外 0」`\gpindicator\left(\begin{cases}1&条件\\0\end{cases}\right)` にする
  * （`\gpindicator` は計算エンジンの `@indicator`。値はそのままで、読み方の行を出す）。S は
@@ -8230,8 +8276,9 @@ const DEFINE_SIGNS = new Set(['=', ':', '\\coloneqq', '\\coloneq', '\\colonequal
  * - ほか（集合の名前 `A`・集合の式）→ `x \in A`（引数が 2 つ・3 つなら `(x, y) \in A`）
  * 引数の無い `\mathbf 1_A`（`\int \mathbf 1_A\,d\mu` の中）と、行の頭の定義の左辺 `\mathbf{1}_{[a,b]}(x) = …`（308）は今のまま名前（RD3 の `{one_S}`）
  */
-function indicatorValues(toks: Token[]): Token[] {
-  if (!toks.some((t) => t === '\\mathbf' || t === '\\boldsymbol')) return toks
+function indicatorValues(source: Token[]): Token[] {
+  if (!source.some((t) => t === '\\mathbf' || t === '\\boldsymbol')) return source
+  const toks = indicatorConvolutions(source)
   const skip = (k: number) => {
     while (SPACES.has(toks[k] ?? '') || isSpaceTok(toks[k])) k++
     return k
@@ -11277,6 +11324,17 @@ export function latexToText(latex: string): string {
     if (e instanceof LatexError) textCache.set(latex, e)
     throw e
   }
+}
+
+/**
+ * 包含写像の宣言 `\iota:\partial M\hookrightarrow M`（名前は \iota・i・j）→ `@inclusion({iota};∂(M);M)`。引き戻し $\iota^*\omega$ は、
+ * 書いた範囲に制限した $\omega$（core の textbook/inclusions.rs）。ほかの行なら null
+ */
+function inclusionRow(latex: string): string | null {
+  const m = /^\s*(\\iota(?![A-Za-z])|[ij])\s*(?::|\\colon(?![A-Za-z]))(.+?)\\hookrightarrow(?![A-Za-z])(.+)$/s.exec(latex)
+  if (!m) return null
+  const [name, from, to] = [m[1], m[2], m[3]].map((s) => convertRow(s).trim())
+  return `@inclusion(${name};${from};${to})`
 }
 
 /**

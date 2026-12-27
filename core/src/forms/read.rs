@@ -793,8 +793,8 @@ impl<'a> Book<'a> {
         }
         // 0 次の答えになる演算 𝓛_X f・⋆d⋆X^♭・⟨α,β⟩ のある等式: もう片方は、ふつうの式でよい
         let usual = a && b || zero(&l) || zero(&r);
-        // 形式の積分 ∫_D da∧⋆β = −16/45 は、数の等式
-        if !usual && !text.contains("{form}") && !(k == 1 && self.own(&t, k)) && (self.worked(&l) || self.worked(&r)) && super::metric::interval(text).is_none() && (a || self.scalar(&l)) && (b || self.scalar(&r)) {
+        // 形式の積分 ∫_D da∧⋆β = −16/45・∫_0^{2π}G^*α = 2π は、数の等式
+        if !usual && !text.contains("{form}") && !text.contains("{auto}") && !(k == 1 && self.own(&t, k)) && (self.worked(&l) || self.worked(&r)) && super::metric::interval(text).is_none() && (a || self.scalar(&l)) && (b || self.scalar(&r)) {
             return Some((l, r));
         }
         if !(a || zero(&l)) || !(b || zero(&r)) || !(a || b) {

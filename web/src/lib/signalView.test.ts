@@ -66,7 +66,6 @@ else {
   // 3. 書き間違いは、直し方の分かる誤り
   for (const [rows, want] of [
     [[...F, String.raw`y=\left(f\ast g\right)\left(x\right)`], '収束しません'],
-    [[String.raw`y=\left(\mathbf{1}_{\left[0,2\right]}\ast\mathbf{1}_{\left[0,1\right]}\right)\left(x\right)`], '名前を付けてから'],
     [[String.raw`\operatorname{spectrum}(Q)`], 'Q(x) = … の行を足して'],
   ] as [string[], string][]) {
     let message = ''
@@ -77,5 +76,7 @@ else {
     }
     if (!message.includes(want)) throw new Error(`${rows.at(-1)}: 「${message}」に「${want}」が無い`)
   }
+  // 名前の無い指示関数どうしの畳み込みは、定義の積分として描ける
+  draw([String.raw`y=\left(\mathbf{1}_{\left[0,2\right]}\ast\mathbf{1}_{\left[0,1\right]}\right)\left(x\right)`], 0)
   console.log('signalView: すべて成功')
 }

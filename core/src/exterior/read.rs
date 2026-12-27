@@ -1034,6 +1034,21 @@ impl<'a> Reader<'a> {
             let (open, _) = (*at, *at = close + 1);
             return self.ideal(t, open, close, env);
         }
+        // 対角行列 diag(2, 3, 5)
+        if v == "diag" && t.tok(*at) == Some(&Tok::LParen) && !self.sheet.defs.contains_key(v) {
+            let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
+            let items: Vec<C> = t.arguments(*at, close).iter().map(|a| match self.text(a, env)? {
+                Value::Num(c) => Ok(c),
+                _ => Err(Halt::Not),
+            }).collect::<Got<_>>()?;
+            *at = close + 1;
+            let n = items.len();
+            if n < 2 {
+                return Err(Halt::Not);
+            }
+            let rows = items.into_iter().enumerate().map(|(i, c)| (0..n).map(|j| if i == j { c.clone() } else { C::default() }).collect()).collect();
+            return Ok(Value::Map(Map::plain(Matrix::new(rows, n))));
+        }
         if v == FREE && t.tok(*at) == Some(&Tok::LParen) {
             let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
             let n = t.arguments(*at, close).len();

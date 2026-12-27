@@ -161,7 +161,12 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         let Some(new) = super::circles::turned(&chain.exprs) else { return Ok(Shaped::No) };
         chain.exprs = new;
     }
-    if named && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
+    // ヤコビ行列式 $\det\begin{pmatrix}\partial x/\partial r&\cdots\end{pmatrix}=r$ は、値の式の等式
+    let jacobian = calculus && !circle && s.contains("@det(⟦") && !s.contains("@int") && !s.contains("@lim");
+    if jacobian {
+        chain.exprs = chain.exprs.iter().map(|e| crate::views::coordinate_functions::opened(e).unwrap_or_else(|| e.clone())).collect();
+    }
+    if (named || jacobian) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
             return Ok(shaped);
         }
@@ -465,7 +470,7 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
     (!found.is_empty()).then(|| format!("いつでも成り立つ式ではありません（偽）。例外: {}。例外でない値では、文字のまま計算した両辺の式が同じ（0・±1 と、文字どうしが ± で等しい所を調べた）", found.join("、")))
 }
 
-/// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭を除いた文
+/// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭と、行列の行の区切りを除いた文
 fn outside_heads(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -478,7 +483,14 @@ fn outside_heads(s: &str) -> String {
         });
         rest = end.map_or("", |(k, _)| &rest[at + k..]);
     }
-    out + rest
+    out += rest;
+    // 行列 ⟦a,b;c,d⟧ の行の区切りの ; も、条件の区切りではない
+    let mut depth = 0;
+    out.retain(|c| {
+        depth += i32::from(c == '⟦') - i32::from(c == '⟧');
+        depth <= 0 || c != ';'
+    });
+    out
 }
 
 /// 中身が Σ・Π の関数（端に引数を使うもの）を呼んでいるか

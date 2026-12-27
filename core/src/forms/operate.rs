@@ -318,9 +318,9 @@ impl Book<'_> {
         }
         let common: &[&[&str]] = &[&["q", "p"], &["u", "v"], &["s", "t"], &["r", "theta"], &["u", "v", "w"], &["r", "theta", "z"], &["r", "theta", "phi"], &["r", "phi", "theta"], &["t", "x", "y", "z"], &["t"], &["r"], &["s"], &["u"], &["theta"]];
         families.extend(common.iter().filter(|c| c.len() == n).map(|c| list(c)));
-        // 書いた文字がちょうど n 個（t, x など）。(x, z) のように、途中の座標が抜けた組は、写像の成分がどれに当たるか決まらない
+        // 成分 1 つなら、書いた文字がその成分（z = G(x, y) の G^*dz）。書いた文字がちょうど n 個（t, x など）。(x, z) のように、途中の座標が抜けた組は、写像の成分がどれに当たるか決まらない
         let skipped = used.iter().all(|c| matches!(c.name().as_str(), "x" | "y" | "z" | "w")) || used.iter().all(|c| c.numbered().is_some());
-        if used.len() == n && !skipped {
+        if used.len() == n && (n == 1 || !skipped) {
             families.push(used.iter().cloned().collect());
         }
         // 複素の形式: 複素数ごとに実部・虚部を並べた x₁, y₁, x₂, y₂（ℂⁿ の向き）

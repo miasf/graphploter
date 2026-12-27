@@ -40,9 +40,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     }
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     for k in 0..rows.len() {
-        let row = rows[k].trim().to_string();
+        let mut row = rows[k].trim().to_string();
         if row.is_empty() || super::answered(&row).is_some() {
             continue;
+        }
+        // 略した引数を補ってから、ほかの段へ
+        if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
+            rows[k] = whole.clone();
+            row = whole;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         for step in STEPS {

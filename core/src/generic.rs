@@ -227,6 +227,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
             return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
         }
     }
+    // 行列を添字に付けた写像の名前 T_A(x)=Ax、数列の名前 e=(1,0,0,…)（作用素の行が T・e を読む前に）
+    if let Some(read) = crate::textbook::named_subscripts::open(src, rows).or_else(|| columns::sequence_e(src, rows)) {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // 二重数・汎関数の定義の極限などの、数の文字と読むと意味の変わる行
     if let Some(read) = crate::derivatives::ahead(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));

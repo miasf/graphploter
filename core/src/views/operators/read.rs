@@ -623,8 +623,9 @@ impl<'a> World<'a> {
             }
             let from = (0..=last).rev().take_while(|i| matches(*i)).last()?;
             let seen = last - from + 1;
-            // 番号のほかの数が変わる規則は、3 つ以上そろったときだけ
-            if seen < 3 && (varies(&g) || param.is_none()) {
+            // 番号のほかの数が変わる規則は、3 つ以上そろったときだけ。(1, 0, 0, …) の 0 の並びは 2 つでよい（(0, 1, 1, …) は決まらない）
+            let zeros = matches!(g, Expr::Num(v) if v == 0.0);
+            if seen < 3 && (varies(&g) || param.is_none() && !zeros) {
                 continue;
             }
             let heads = es[..from].iter().enumerate().map(|(i, e)| (self.start + i as i64, e.clone())).collect();

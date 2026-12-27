@@ -52,6 +52,11 @@ fn cause(e: &Expr, at: Option<C>, params: &Params) -> Option<Why> {
             // 0^{-1} を掛けた形の 0/0 は、分けて数えない
             _ => None,
         }),
+        // 場合分けは、選ばれた場合の値だけ（z≠0 の場合の sin z/z は、z=0 では使わない）
+        Expr::Call(Func::Piece, args) => {
+            let values: Vec<f64> = args.iter().map(|a| value(a, at, params).map_or(f64::NAN, |v| v.re)).collect();
+            args.get(crate::functions::piece_index(args.len(), |k| values[k])?).and_then(|a| cause(a, at, params))
+        }
         Expr::Call(f, args) => inside(&args.iter().collect::<Vec<_>>()).or_else(|| match f {
             Func::Ln if args.first().is_some_and(zero) => Some(Why::Log),
             Func::Arg if args.first().is_some_and(zero) => Some(Why::Angle),

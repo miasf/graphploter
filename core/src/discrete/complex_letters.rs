@@ -36,7 +36,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         e => is_head(e),
     };
     // u^T・A^H・A^t の肩の字は、転置の印
-    if definition(&sides[0]) || sides.iter().any(|e| transposes(e)) {
+    // （$\det((DF)^TDF)=1+u^2+v^2$ のように、命令の中の転置なら値は数）
+    let turned = sides.iter().any(|e| transposes(e));
+    if definition(&sides[0]) || turned && !sides.iter().any(works_out) {
         return None;
     }
     let letters = |e: &Expr| {
@@ -47,13 +49,21 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         names
     };
     let mut free: Vec<String> = sides.iter().flat_map(letters).collect();
+    if turned {
+        free.retain(|n| !matches!(n.as_str(), "T" | "H" | "∗" | "†"));
+    }
     free.sort();
     free.dedup();
     let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "lambda" | "omega") || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
-    let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "u" | "v" | "D" | "I" | "E");
+    let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "D" | "I" | "E");
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
+    // 曲面の媒介変数の文字 u・v: 真と示せるときと、決めた関数・行列式などの値の式だけを判定する（$u=v^2$ は、今までの案内）
+    let surface = free.iter().any(|n| matches!(n.as_str(), "u" | "v"));
+    // 行列の式なら、極座標の r・θ も（$r=1+\cos\theta$ は曲線の式のまま）
+    let turning = free.iter().any(|n| matches!(n.as_str(), "r" | "theta" | "phi" | "rho"));
+    let worked = surface && sides.iter().any(works_out) || turning && sides.iter().any(has_matrix);
     let complex = sides.iter().any(|e| uses_i(e, 0));
     let angles = free.iter().all(|n| ANGLES.contains(&n.as_str()));
     // 定義した関数の導関数のある式（$x''+x=0$）は、t の方程式でなく、どの t でも成り立つかの文
@@ -84,7 +94,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if let Some((at, a, b)) = broken {
         let fixed = sides.len() == 2 && gaps.iter().all(|g| (g - gaps[0]).norm() <= 1e-9 * (1.0 + gaps[0].norm()));
         // 差がどの値でも同じ 0 でない数なら、どの文字でも偽（$a^2+1=a^2$）
-        if !(complex || angles || moving || fixed && good >= 4) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
+        if worked {
+            // 片側だけの文字でも、反例のある等式は恒等式ではない
+        } else if !(complex || angles || moving || fixed && good >= 4) || !(shared || fixed) && !(complex && sides.len() == 2 && gaps.iter().all(|g| g.norm() > 1e-6)) {
             return None;
         }
         crate::views::note_sliders(row.source, params);
@@ -94,7 +106,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         return Some(Shaped::Scene(Scene::new(format!("{head}。反例: {when} のとき、左辺 {}・右辺 {}", complex_text(a), complex_text(b)))));
     }
     let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &whole(&free), params) || same(&p[0], &p[1], &free, params));
-    if !proved && !(complex || angles || moving) {
+    if !proved && !(complex || angles || moving || worked) {
         return None;
     }
     crate::views::note_sliders(row.source, params);
@@ -127,6 +139,26 @@ fn transposes(e: &Expr) -> bool {
         if let Expr::Bin(crate::parser::BinOp::Pow, base, sign) = x {
             found.set(found.get() || matches!(&**sign, Expr::Var(t) if matches!(t.as_str(), "T" | "H" | "∗" | "†") || t == "t" && list(base)));
         }
+        None
+    });
+    found.get()
+}
+
+/// 行列を書いた式か
+fn has_matrix(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Matrix { .. }));
+        None
+    });
+    found.get()
+}
+
+/// 行列式・トレースなどの命令を計算する式か（決めた関数の値 $g(v,v)$ は、v がベクトルのこともある）
+fn works_out(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Op { .. } | Expr::Matrix { .. }));
         None
     });
     found.get()

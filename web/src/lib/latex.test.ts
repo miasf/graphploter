@@ -2618,5 +2618,18 @@ for (const [src, same] of [
 ]) check(`割る微分 ${src}`, latexToText(src).replace(/ /g, ''), latexToText(same).replace(/ /g, ''))
 check('割る微分 dx/x ln x', latexToText(String.raw`\int_1^2dx/x\ln x`).includes('/x ln x'), true)
 
+// 直積の片側の {0} は集合。小数部分との積は今までどおり
+for (const [src, want] of [
+  [String.raw`A\cup(\{0\}\times[-1,1])`, 'A∪(⦃0⦄×[-1,1])'],
+  [String.raw`A\cup\left(\left\lbrace0\right\rbrace\times\left[-1,1\right]\right)`, 'A∪(⦃0⦄×[-1,1])'],
+  [String.raw`\mathbb R\times\{0\}`, 'ℝ×⦃0⦄'],
+  [String.raw`\{x\}\times2`, '@fracpart(x)×2'],
+  [String.raw`\partial_{\mathrm{conv}}f(0)=\{0\}`, '∂f(0)=⦃0⦄'],
+  [String.raw`\iota:\partial M\hookrightarrow M`, '@inclusion({iota};∂M;M)'],
+]) check(`集合 ${src}`, latexToText(src).replace(/ /g, ''), want)
+// 指示関数の畳み込みは、定義の積分と同じ
+check('指示関数の畳み込み', latexToText(String.raw`(\mathbf1_{[0,1]}*f)(x)`).replace(/ /g, ''), latexToText(String.raw`\int_{-\infty}^{\infty}\mathbf1_{[0,1]}(\tau)f(x-\tau)d\tau`).replace(/ /g, ''))
+check('名前の関数の畳み込み', latexToText(String.raw`(f*g)(x)`).replace(/ /g, ''), '(f⊛g)(x)')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')
