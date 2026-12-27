@@ -1,7 +1,7 @@
 <script lang="ts">
   // 11 本から 100 本までの軸を持つ空間の操作（中身は manyAxes.ts）: 回す平面を名前で探すボタン・角のつまみと、
   // 押すと下に重なる「軸」の欄（画面の 3 本・奥行き・色・断面の値・超立方体・2 次式）。開いてもつまみの位置は動かない
-  import { axisName, cubePart, cubeText, depthAxis, findAxis, findPlane, planeName, shownAxes, turnsOf, type ManyAxes } from './manyAxes'
+  import { axisName, cubePart, cubeText, depthAxis, findAxis, findPlane, planeName, wideAxes, turnsOf, type ManyAxes } from './manyAxes'
   import type { NdView } from './ndView'
   import type { Space } from './types'
 
@@ -22,7 +22,7 @@
   /** 最近選んだ平面（新しい順。この画面を開いている間だけ） */
   let recent = $state<string[]>([])
   let wanted = $state('')
-  const shown = $derived(shownAxes(space, view))
+  const shown = $derived(wideAxes(space, view))
   const depth = $derived(depthAxis(space, view))
   const first = $derived([shown[0], depth].sort((a, b) => a - b).join('.'))
   const plane = $derived(chosen && Number(chosen.split('.')[1]) < view.n ? chosen : first)
@@ -172,4 +172,8 @@
   .two span { width: 72px; color: var(--muted) }
   .two button { flex: 1; min-height: 32px; border-radius: 6px }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }
+  @media (max-width: 560px), (max-width: 720px) and (min-height: 501px) {
+    /* 下の式のパネル（高さは App の --graph-bottom）に隠れない高さまで。続きは中で送る */
+    .card { max-height: max(120px, calc(100dvh - var(--graph-bottom, 0px) - 152px)) }
+  }
 </style>

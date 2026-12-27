@@ -1,5 +1,5 @@
 // 軸が 11 本から 100 本の空間（manyAxes.ts）。期待値は手計算
-import { activeAxes, axisName, bigText, cubeCount, cubeLines, cubeText, depthAxis, equalTurn, findAxis, findPlane, manySettings, parseMany, planeKey, rotationRadians, shownAxes, turnsOf, wideLens, wideSpace, wideWorld } from './manyAxes.ts'
+import { activeAxes, axisName, bigText, cubeCount, cubeLines, cubeText, depthAxis, equalTurn, findAxis, findPlane, manySettings, parseMany, planeKey, rotationRadians, wideAxes, turnsOf, wideLens, wideSpace, wideWorld } from './manyAxes.ts'
 import { axisShare, lensDistance, ndFrame, projectNd } from './ndFrame.ts'
 import { enter, observed, parseView, worldMatrix, type NdView } from './ndView.ts'
 import { pairs, rotDims } from './params.ts'
@@ -60,7 +60,7 @@ check('平面でない', ['x1', 'x1 x1', 'x1 x2 x3', 'x1 x101', ''].map((t) => f
 {
   const s = make(6, { axes: [0, 3, 1], slice: [0, 0, 0.5, 0, 0, -1] })
   const v = see(100, { many: { axes: [99, 4, 11], at: { 50: 0.25, 2: 9 } } })
-  check('画面の軸', [shownAxes(s, v), depthAxis(s, v), shownAxes(s, see(100)), depthAxis(s, see(100))], [[99, 4, 11], 0, [0, 3, 1], 2])
+  check('画面の軸', [wideAxes(s, v), depthAxis(s, v), wideAxes(s, see(100)), depthAxis(s, see(100))], [[99, 4, 11], 0, [0, 3, 1], 2])
   check('画面に出した軸は奥行きにしない', depthAxis(s, see(100, { many: { axes: [99, 4, 11], depth: 99 } })), 0)
   const w = wideSpace(s, v)
   check('断面の値は、6 次元までは式の空間のもの', [w.slice[2], w.slice[5], w.slice[50], w.slice.length], [0.5, -1, 0.25, 100])

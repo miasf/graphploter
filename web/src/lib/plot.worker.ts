@@ -267,7 +267,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   if (req.convex) (base as unknown[]).push(req.convex)
   // 分野ごとの見方の ⚙ の値（文書 25）。無い式は今までと同じ鍵
   if (req.view) (base as unknown[]).push(req.view)
-  // 軸が多いとき: 2 次式の影は、世界の見方を入れて作った図（写し直しでは作れない）
+  // 軸が多いとき: 隠れた座標の色は、行の回転で変わる。2 次式の影は、世界の見方を入れて作った図（写し直しでは作れない）
+  if (req.view?.includes('hiddenColorHalf=')) (base as unknown[]).push(space.rotation, space.center)
   if (req.view?.includes('quadricShadow=true')) (base as unknown[]).push(Object.values(space.nd ?? {}).map((v) => (typeof v === 'object' ? Array.from(v) : v)), space.rotation)
   // 2D の縦の倍率（文書 25 の FV23a。矢印の間隔・形、画像の画素の形が変わる）。1 なら今までと同じ鍵
   if (req.aspect) (base as unknown[]).push({ aspect: req.aspect })

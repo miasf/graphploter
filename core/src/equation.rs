@@ -4736,6 +4736,11 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
                     let plain = Space { rotation: vec![0.0; space.rotation.len()], ranges: vec![None; space.dims], ..space.clone() };
                     return Ok(crate::shadow::settled(system_of(vec![(e, Rel::Le, Expr::Num(0.0))], params, &plain)?));
                 }
+                Some(crate::many_axes::Drawn::Surface(e)) => {
+                    let names: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
+                    let prog = Program::compile_with(&e, &names, params)?;
+                    return Ok(Plot::Implicit { prog, from: None, local: None, gpu: None, slice_source: None, sides: None });
+                }
                 Some(crate::many_axes::Drawn::Text(t)) => {
                     crate::expand::set_kind(t);
                     return Ok(Plot::Multi(Vec::new()));

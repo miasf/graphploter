@@ -190,7 +190,7 @@
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
-  import { activeAxes, cubeLines, equalTurn, isMany, manySettings, shownAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
+  import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
@@ -10108,7 +10108,7 @@
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
-  const axisNames = $derived((!flat && ndView && isMany(ndView) ? shownAxes(space, ndView) : space.axes).map(coordName))
+  const axisNames = $derived((!flat && ndView && isMany(ndView) ? wideAxes(space, ndView) : space.axes).map(coordName))
   /**
    * 画面の横・奥・縦に出している座標の名前（2D では断面の平面に合わせて巡回させた後の名前。文書 10 の SL2）。
    * 設定の欄（表示範囲・3D の切り口）は axisNames（巡回させない）
@@ -11884,7 +11884,7 @@
     if (!ndView) return {}
     const shown: Box3 = shownBox()
     if (isMany(ndView)) {
-      const seen = shownAxes(space, ndView)
+      const seen = wideAxes(space, ndView)
       return Object.fromEntries(Array.from({ length: ndView.n }, (_, k) => [k, shown[seen.indexOf(k)] ?? [-ndHalf, ndHalf]]))
     }
     return Object.fromEntries(observedAxes(space, ndView.n).map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]]))
@@ -11902,7 +11902,7 @@
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const wide = isMany(ndView)
     const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: [[seen[0], seen[1]]] })
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: [[seen[0], seen[1]]] })
     if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
     viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
   })
@@ -11940,7 +11940,7 @@
   /** 式の空間より先の座標の断面の値 */
   function setSliceAt(k: number, v: number) {
     if (k < space.dims) return setSlice(k, v)
-    const at = { ...ndView?.many?.at, [k]: v }
+    const at: Record<string, number> = { ...ndView?.many?.at, [k]: v }
     if (v === 0) delete at[k]
     changeMany({ at: Object.keys(at).length > 0 ? at : undefined })
     paramsChanged([coordName(k)])

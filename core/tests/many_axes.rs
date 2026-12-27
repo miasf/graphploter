@@ -28,7 +28,8 @@ fn image(s: &Space, rows: &[(usize, Vec<f64>)], depth: usize, dist: f64, p: &[f6
     set_world(Some(World { turn, depth, dist, range: Vec::new() }));
     let m = project(&NdShape { dims: s.dims, points: p.to_vec(), ..Default::default() }, &s.view(0.0), FAR);
     set_world(None);
-    [0, 1, 2].map(|k| f64::from(m.positions[k]))
+    // 視点の手前の点は切り落とす（点が無い）
+    [0, 1, 2].map(|k| m.positions.get(k).map_or(f64::NAN, |v| f64::from(*v)))
 }
 fn near(what: &str, got: &[f64], want: &[f64], tol: f64) {
     assert!(got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() <= tol * (1.0 + b.abs())), "{what}: {got:?} ≠ {want:?}");
@@ -101,7 +102,7 @@ fn world(s: &Space, rows: &[(usize, Vec<f64>)], depth: usize, dist: f64) -> mesh
 }
 /// 影の境目の、原点から向き d への距離
 fn reach(s: &Shadow, d: [f64; 3]) -> f64 {
-    let Shadow::Region(c) = s else { panic!("{s:?}") };
+    let (Shadow::Region(c) | Shadow::Ellipsoid(c)) = s else { panic!("{s:?}") };
     let q = |t: f64| {
         let y = [d[0] * t, d[1] * t, d[2] * t, 1.0];
         (0..4).flat_map(|i| (0..4).map(move |j| (i, j))).map(|(i, j)| c[i][j] * y[i] * y[j]).sum::<f64>()
@@ -177,7 +178,7 @@ fn shadows_that_are_not_ellipsoids() {
 #[test]
 fn reads_quadratics_only() {
     let read = |t: &str| quadratic(&graph_core::parser::parse_with(t, &[]).unwrap(), &|v| (v == "a").then_some(3.0));
-    let q = read("(x+2*w97)^2/2-a*y+1").unwrap();
+    let q = read("(x+2*w_97)^2/2-a*y+1").unwrap();
     assert_eq!(q.square, [((0, 0), 0.5), ((0, 99), 2.0), ((99, 99), 2.0)].into());
     assert_eq!((q.linear, q.constant), ([(1, -3.0)].into(), 1.0));
     assert_eq!(read("(x+1)*(x-1)-x^2").unwrap(), Quadratic { constant: -1.0, ..Default::default() });
@@ -230,13 +231,14 @@ impl Page<'_> {
         let ranges: Vec<f64> = (0..9).flat_map(|_| [0.0, std::f64::consts::TAU]).collect();
         let mut m = plot(
             self.rows[self.rows.len() - 1], &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 60, 60, "t,u,v,t1,t2,t3,t4,t5,t6", &ranges, "", &[], "", n as u32, &self.axes,
-            &point(n, &self.slice), &vec![f64::NAN; 2 * n], "", &[], 16, &self.turn, &vec![0.0; n], 0.0, 0, false, false, 1, false, 0,
+            &point(n, &self.slice), &vec![f64::NAN; 2 * n], "", &[], 16, &if n > 10 { self.turn.clone() } else { vec![0.0; n * (n - 1) / 2] }, &vec![0.0; n], 0.0, 0, false, false, 1, false, 0,
         )
         .unwrap_or_else(|_| panic!("描けない: {:?}", self.rows));
-        let points = m.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [0, 1, 2].map(|k| f64::from(p[k]))).collect();
+        let all = m.positions();
+        let points = all.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [0, 1, 2].map(|k| f64::from(p[k]))).collect();
         let range = m.value_range();
         let kind = m.kind();
-        let colors = m.take_complex_values().chunks_exact(3).map(|c| f64::from(c[0])).collect();
+        let colors = m.take_complex_values().chunks_exact(3).zip(all.chunks_exact(3)).filter(|(_, p)| p[0].is_finite()).map(|(c, _)| f64::from(c[0])).collect();
         let placed = nd_placed();
         set_world(None);
         Seen { kind, points, colors, range, placed }

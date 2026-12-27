@@ -1536,6 +1536,7 @@ impl MeshResult {
             riemann_available: self.riemann_available,
             riemann: self.riemann.clone(),
             apparent_note: self.apparent_note.clone(),
+            value_range: self.value_range,
         })
     }
     /// 媒介変数表示の立体（閉じた面で、外向きにそろっている）なら true
@@ -3172,6 +3173,10 @@ fn plot_body(
     let surface_view = Some(views::settings()).filter(|s| !poi_only && views::surface_geometry::wanted(s));
     // 影の色分け（⚙「隠れた成分の値で色を付ける」）
     let hidden_color = views::settings().on("hiddenColor", false);
+    // 色にする座標の番号と、色の範囲の半幅（軸の多い空間。無ければ、隠れた座標の 1 つ目・値のある範囲）
+    let color_axis = views::settings().text("hiddenColorAxis").and_then(|v| v.trim().parse::<usize>().ok()).filter(|k| *k < space.dims);
+    let color_half = views::settings().number("hiddenColorHalf", 0.0);
+    let steady_color = space.dims > many_axes::DENSE && color_half > 0.0;
     drop(views_entered);
     // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
     let series_used = expand::take_series_stage();
@@ -3692,7 +3697,9 @@ fn plot_body(
         }
     }
     // 影の色分け: 4 成分以上の点の曲線・曲面・立体を、表示していない座標（1 つ目）の値の色で塗る（⚙「隠れた成分の値で色を付ける」）
-    let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && hidden_color && color_by_hidden(&plot, &mut built, &space);
+    let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && hidden_color && color_by_hidden(&plot, &mut built, &space, color_axis, color_half);
+    // 範囲を決めた色は、写し直しても同じなので、形を覚えてよい（行の回転が変われば、画面が作り直す）
+    let hidden_colored = hidden_colored && !steady_color;
     // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
     // リーマン面の位相は R3 で出す（今は測らない）
     let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 || riemann_drawn {
@@ -8987,13 +8994,12 @@ fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom:
 }
 
 /// 点の座標で決まる図形（影）の頂点に、表示していない座標（1 つ目）の回した後の値を付ける。付けられたら true
-fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space) -> bool {
+fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space, chosen: Option<usize>, half: f64) -> bool {
     use equation::Plot as P;
     if !matches!(plot, P::Curve { .. } | P::Surface { .. } | P::Volume { .. } | P::Sheets { .. }) || space.dims < 4 {
         return false;
     }
-    // ⚙ の番号の座標（軸の多い空間。画面に出している座標でもよい）。無ければ、隠れた座標の 1 つ目
-    let chosen = views::settings().text("hiddenColorAxis").and_then(|v| v.trim().parse::<usize>().ok()).filter(|k| *k < space.dims);
+    // 番号の座標は、画面に出している座標でもよい。無ければ、隠れた座標の 1 つ目
     let Some(h) = chosen.or_else(|| (0..space.dims).find(|k| !space.axes.contains(k))) else { return false };
     let Some(shape) = b.shape.as_mut().filter(|s| s.dims == space.dims) else { return false };
     let (c, row) = space.view_row(h, &space.rotation_matrix());
@@ -9005,8 +9011,7 @@ fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space
     shape.complex = values.iter().flat_map(|v| [if v.is_finite() { *v as f32 } else { 0.0 }, 0.0, 0.0]).collect();
     // いつも同じ値なら、色の範囲に幅を持たせる
     let (lo, hi) = if hi - lo < 1e-9 * (1.0 + hi.abs()) { (lo - 1.0, hi + 1.0) } else { (lo, hi) };
-    // ⚙ の半幅があれば、決めた範囲（座標を動かすと色が変わる）
-    let half = views::settings().number("hiddenColorHalf", 0.0);
+    // 半幅があれば、決めた範囲（座標を動かすと色が変わる）
     let (lo, hi) = if half > 0.0 { (-half, half) } else { (lo, hi) };
     b.value_range = Some((lo, hi));
     let name = if space.dims > many_axes::DENSE { many_axes::numbered_name(h) } else { numbered::shown(h) };
@@ -11290,6 +11295,8 @@ fn rotated_domain(space: &equation::Space, dom: mesh::Domain) -> mesh::Domain {
 /// 媒介変数表示の、回転・射影する前の形（n 次元の点）。Worker が式ごとに持っておく
 #[wasm_bindgen]
 pub struct Shape {
+    /// 点の色の範囲（隠れた座標の色。無ければ None）。射影し直しても同じ
+    value_range: Option<(f64, f64)>,
     /// n 次元の点（媒介変数表示・回した陽関数）。回す前の形で作った陰関数なら None で、`local` を使う。
     /// 外側の境界（文書 16）は、射影のたびに寄せる段までするか（[`apparent_view`]）を中で差し替えるので RefCell
     inner: std::cell::RefCell<Option<mesh::NdShape>>,
@@ -11519,6 +11526,7 @@ impl Shape {
         transform: Option<[f64; 12]>,
     ) -> MeshResult {
         let lines = std::mem::take(&mut inner.edge_lines);
+        let inner_complex_empty = inner.complex.is_empty();
         MeshResult {
             scene: None,
             locus: LocusMesh::default(),
@@ -11542,7 +11550,7 @@ impl Shape {
             extra: Vec::new(),
             extra_target: Vec::new(),
             coord: None,
-            value_range: None,
+            value_range: self.value_range.filter(|_| !inner_complex_empty),
             value_paint: false,
             value_sign: 0,
             slice_area: Vec::new(),

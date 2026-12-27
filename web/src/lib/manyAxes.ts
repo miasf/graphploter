@@ -61,12 +61,12 @@ export function findPlane(text: string, n: number): string | null {
   return a === null || b === null || a === b ? null : `${Math.min(a, b)}.${Math.max(a, b)}`
 }
 
-export const shownAxes = (space: Shown, view: NdView): [number, number, number] => {
+export const wideAxes = (space: Shown, view: NdView): [number, number, number] => {
   const a = view.many?.axes
   return a && isMany(view) ? [...a] : [...space.axes]
 }
 export function depthAxis(space: Shown, view: NdView): number {
-  const shown = shownAxes(space, view)
+  const shown = wideAxes(space, view)
   const d = view.many?.depth
   return d !== undefined && d < view.n && !shown.includes(d) ? d : [0, 1, 2, 3].find((k) => !shown.includes(k))!
 }
@@ -81,14 +81,14 @@ export function turnsOf(view: NdView): [number, number, number][] {
 
 /** 軸・目盛りを描く座標: 画面の 3 本・奥行き・回した平面の 2 本ずつ（ほかの軸は 1 点に縮んで見えない） */
 export function activeAxes(space: Shown, view: NdView): number[] {
-  const out = [...shownAxes(space, view), depthAxis(space, view)]
+  const out = [...wideAxes(space, view), depthAxis(space, view)]
   for (const [i, j] of turnsOf(view)) for (const k of [i, j]) if (!out.includes(k)) out.push(k)
   return out
 }
 
 /** 世界の座標 → 画面。行は、使う 4 つだけ（ほかの行は空） */
 export function wideLens(space: Shown, view: NdView, distance: number): NdLens {
-  const axes = shownAxes(space, view)
+  const axes = wideAxes(space, view)
   const depth = depthAxis(space, view)
   const turns = turnsOf(view).map(([i, j, a]) => [i, j, Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)])
   const world: number[][] = Array.from({ length: view.n }, () => [])
@@ -125,7 +125,7 @@ export function wideSpace(space: Space, view: NdView): Space {
   return {
     ...space,
     dims: n,
-    axes: shownAxes(space, view),
+    axes: wideAxes(space, view),
     slice: pad(space.slice, (k) => (k < space.dims ? 0 : (view.many?.at?.[k] ?? 0))),
     ranges: pad(space.ranges, () => null),
     rotation,
@@ -184,7 +184,7 @@ function shareText(a: number, b: bigint): string {
 }
 
 /** 部分にする 4 本（無ければ、画面の 3 本と奥行き） */
-export const cubePart = (space: Shown, view: NdView): number[] => view.many?.part ?? [...shownAxes(space, view), depthAxis(space, view)]
+export const cubePart = (space: Shown, view: NdView): number[] => view.many?.part ?? [...wideAxes(space, view), depthAxis(space, view)]
 
 /** 描く辺の個数と全体の個数・割合の文 */
 export function cubeText(space: Shown, view: NdView): string {

@@ -170,6 +170,8 @@ pub fn quadratic(e: &Expr, value: &dyn Fn(&str) -> Option<f64>) -> Option<Quadra
 pub enum Shadow {
     /// 画面の 3 座標 y について $(y,1)^TC(y,1)\le0$（C は 4 × 4 の対称行列）
     Region([[f64; 4]; 4]),
+    /// 同じ形の式で、閉じた楕円体
+    Ellipsoid([[f64; 4]; 4]),
     /// どの点も入る
     Whole,
     /// どの点も入らない（図形が空）
@@ -292,7 +294,7 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
             return Err("図形が 1 点なので、影も 1 点です".into());
         }
         let dual = std::array::from_fn(|i| std::array::from_fn(|j| s(i, j) - mu[i] * mu[j]));
-        return inverse4(dual).map(Shadow::Region).ok_or_else(|| "影の境目を決められませんでした".into());
+        return inverse4(dual).map(Shadow::Ellipsoid).ok_or_else(|| "影の境目を決められませんでした".into());
     }
     if deep.is_some() {
         return Err("閉じていない 2 次式の影は、透視では出せません（［座標を保つ］にしてください）".into());
@@ -398,6 +400,8 @@ fn region_expr(c: &[[f64; 4]; 4], axes: [usize; 3]) -> Expr {
 pub(crate) enum Drawn {
     /// この不等式を、回転の無い空間で描く
     Relation(Expr),
+    /// 左辺 = 0 の閉じた面（影の境目）
+    Surface(Expr),
     /// 図は無く、この文だけ
     Text(String),
 }
@@ -423,9 +427,15 @@ pub(crate) fn shadow_relation(l: &Expr, rel: Rel, r: &Expr, params: &crate::eval
         _ => Rel::Le,
     };
     match shadow(&q, rel, &space.view(0.0), space.dims) {
-        Ok(Shadow::Region(c)) => {
+        // 閉じた影の、等式の行は、境目の面だけを描く（塗った立体より軽い）
+        Ok(Shadow::Ellipsoid(c)) if rel == Rel::Eq => {
             crate::mesh::set_placed();
-            crate::expand::add_note("2 次式の影（隠れた座標の全部の値。式から求めた）");
+            crate::expand::add_note("2 次式の影の境目。中の点も全部、影に入る。隠れた座標の全部の値について、式から求めた");
+            Some(Drawn::Surface(region_expr(&c, space.axes)))
+        }
+        Ok(Shadow::Region(c) | Shadow::Ellipsoid(c)) => {
+            crate::mesh::set_placed();
+            crate::expand::add_note("2 次式の影。隠れた座標の全部の値について、式から求めた");
             Some(Drawn::Relation(region_expr(&c, space.axes)))
         }
         Ok(Shadow::Whole) => Some(Drawn::Text("2 次式の影（どの点も入ります。塗っていません）".into())),
