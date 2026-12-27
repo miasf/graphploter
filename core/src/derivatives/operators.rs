@@ -75,7 +75,8 @@ fn prepared(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
 fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
     let lines: Vec<&str> = src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect();
     // 微分・積分の無い演算子 S(p)(x) = 1/p(x) は、等式の行だけ（値の行は、関数が決まっていない案内のまま）
-    let equality = rows.iter().any(|r| r.contains('=') && curried(r).is_none());
+    // グラフの行 y=D(x↦ax)(x) は値の行
+    let equality = rows.iter().any(|r| r.contains('=') && !r.trim_start().starts_with(['y', 'z']) && curried(r).is_none());
     let known: Vec<(String, Vec<String>, bool)> = lines.iter().filter_map(|l| curried(l)).filter(|c| c.2 || equality && c.1.len() == 1).collect();
     if known.is_empty() {
         return None;
@@ -88,9 +89,13 @@ fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
             let from = if s.tok(k - 1) == Some(&Tok::RParen) { (0..k).rev().find(|&j| s.tok(j) == Some(&Tok::LParen) && s.close(j) == Some(k - 1)).unwrap_or(k) } else { k - 1 };
             (from..k).filter_map(|j| if let Some(Tok::Var(v)) = s.tok(j) { Some(v.clone()) } else { None }).collect::<Vec<_>>()
         }).collect();
-        for (name, _, _) in &known {
+        for (name, _, operated) in &known {
             for k in s.uses(name).filter(|k| s.tok(k + 1) == Some(&Tok::LParen)) {
                 let Some(end) = s.close(k + 1) else { continue };
+                // 微分・積分の無い演算子では、式で書いた関数 x↦ax の中の文字は、決め忘れた数
+                if !operated && (k + 2..end).any(|j| s.tok(j) == Some(&Tok::Sym('↦'))) {
+                    continue;
+                }
                 // 引数の中の、呼び出していない名前
                 for j in k + 2..end {
                     let Some(Tok::Var(v)) = s.tok(j) else { continue };
