@@ -2945,6 +2945,11 @@ pub fn contour_report() -> Option<crate::contour::Report> {
     CONTOUR.with(|c| c.borrow().clone())
 }
 
+/// 経路の図の記録を捨てる。成分ごとに積分した行列では、1 つの成分だけの留数の和になるため
+pub(crate) fn forget_contour() {
+    CONTOUR.take();
+}
+
 /// 展開の途中で値を使ったパラメータ（[`install`] の後。Σ の範囲など、展開した式に残らないもの）
 pub fn used_params() -> Vec<String> {
     USED_PARAMS.with(|u| u.borrow().clone())

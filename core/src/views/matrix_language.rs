@@ -207,6 +207,7 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
         let rows: Vec<String> = v.chunks(m.cols).map(|r| format!("[{}]", r.iter().map(short).collect::<Vec<_>>().join(", "))).collect();
         kind.push_str(&format!(" ≈ [{}]", rows.join(", ")));
     }
+    crate::expand::forget_contour();
     crate::expand::note_params(&names);
     crate::expand::set_kind(kind);
     true
