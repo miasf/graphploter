@@ -35,8 +35,12 @@
     onSliceAt: (k: number, v: number) => void
     /** 向きを巡る・探す・覚える欄を開く（NdTour.svelte） */
     onTour: () => void
+    /** 超立方体を 6 つの向きで比べる札（NdSix.svelte）を開く */
+    onSix: () => void
+    /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
+    covered: boolean
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt, onTour }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -77,7 +81,7 @@
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     e.preventDefault()
-    const all = [...(root?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+    const all = [...(root?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])]
     all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
   }
 </script>
@@ -104,13 +108,14 @@
           <button role="menuitemradio" aria-checked={!view.range} class:selected={!view.range} title="{view.n} 次元の箱。世界を回すと、箱も一緒に回る" onclick={() => onRange(undefined)}>世界と一緒に回す</button>
           <button role="menuitemradio" aria-checked={view.range === 'screen'} class:selected={view.range === 'screen'} title="3D と同じ直方体のまま。世界を回すと、中に見える所が変わる" onclick={() => onRange('screen')}>画面に固定</button>
         </div>
+        {#if !isMany(view)}<button class="item six" role="menuitem" title="4 次元の超立方体を、6 つの座標平面で同じ角だけ回して並べる" onclick={() => { onSix(); open = false; button?.focus() }}>6 つの向きで比べる</button>{/if}
       {/if}
       {#if view && !isMany(view) && !flat}<button class="item" role="menuitem" onclick={() => { open = false; onTour() }}>向きを巡る・探す・覚える…</button>{/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
   {/if}
 </div>
-{#if view && !flat}
+{#if view && !flat && !covered}
   <div class="nd-look">
     <span class="now" title="見ている座標: {names(view.n)}">{view.n}D</span>
     <div role="radiogroup" aria-label="隠れた座標の扱い">
@@ -163,6 +168,7 @@
   .range span { width: 100%; padding: 0 4px 4px; color: var(--muted) }
   .range button { flex: 1; min-height: 34px; border-radius: 6px; color: var(--muted) }
   .range button.selected { color: var(--text); font-weight: 600 }
+  .six { width: 100%; border-radius: 6px; font-size: 12px }
   .step { width: 36px; flex: none }
   .count { width: 52px; flex: none; margin: 4px 0; padding: 0 4px; font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px }
   .step:disabled { opacity: 0.35; cursor: default }

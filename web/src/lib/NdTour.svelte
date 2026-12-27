@@ -170,7 +170,8 @@
       const all = sampleRows(got.rows, 240, (p) => !ranges || p.every((v, k) => !ranges[seen[k]] || (v >= ranges[seen[k]][0] && v <= ranges[seen[k]][1])))
       const rest = got.missing > 0 ? `。点を集められない ${got.missing} 行は入れていない` : ''
       if (all.length < 2) return void (text = `範囲の中に、比べられる点が見つかりません${rest}`)
-      const best = searchTurn(all, kind, { start: matrixOf(space, view), distance, seed })
+      // 視点を動かしていれば、視点からの差で比べる（本体と同じ像）
+      const best = searchTurn(all.map((p) => p.map((v, k) => v - (view.eye?.[seen[k]] ?? 0))), kind, { start: matrixOf(space, view), distance, seed })
       const score = kind === 'spread' ? `散らばり ${+best.from.spread.toPrecision(3)} → ${+best.spread.toPrecision(3)}` : `重なり ${percent(best.from.overlap)} → ${percent(best.overlap)}`
       text = `${score}（点 ${best.points} 個の標本・${best.tried} 通りの向きの中で一番。全部は調べていない${rest}）`
       go(best.turn, turnOf(best.turn, space, view.n))

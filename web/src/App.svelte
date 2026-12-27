@@ -192,6 +192,8 @@
   import NdTour from './lib/NdTour.svelte'
   import { bodyView } from './lib/complexBody'
   import { worldPoints } from './lib/ndSamples'
+  import NdSix from './lib/NdSix.svelte'
+  import { NARROW_SIX } from './lib/ndSix'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
@@ -264,6 +266,8 @@
   /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
   let ndTourOpen = $state(false)
   let ndTouring = false
+  /** 超立方体を 6 つの向きで比べる札を開いている（保存しない） */
+  let ndSix = $state(false)
   /** 2D 表示の描き方: true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影（真上から押しつぶした形） */
   let flatSlice = $state(false)
   /** 立体の切り口 */
@@ -11884,6 +11888,7 @@
   function setViewDims(n: number) {
     if (ndView) lastNd = ndView
     ndView = n >= 4 ? enter(n, ndView ?? lastNd) : undefined
+    if (!ndView) ndSix = false
     viewer?.clearRotationTrails()
     if (flat !== (n === 2)) setFlat(n === 2)
     else replotAll(0)
@@ -14504,6 +14509,9 @@
       {/if}
     {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
+    {#if ndSix && ndLens && ndView && !isMany(ndView) && !viewerError}
+      <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
+    {/if}
     {#if shadowView && !viewerError}
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
       {#key sItem.id}
@@ -15390,7 +15398,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}
