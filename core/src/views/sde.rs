@@ -1394,7 +1394,14 @@ pub(super) fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bo
     if let Some(m) = c.moments.last() {
         let count = timing::count_text(count as f64);
         s.note(if let Some(law) = &law {
-            let shown = |e: &Expr| super::stochastic::plain(e, row.params).filter(|t| t.chars().count() <= 60);
+            // 初めの値のスライダー X0 は、画面の字 X_0 で
+            let shown = |e: &Expr| {
+                let mut vars = Vec::new();
+                e.collect_vars(&mut vars);
+                let text = super::stochastic::plain(e, row.params)?;
+                let text = vars.iter().filter(|v| v.ends_with(|c: char| c.is_ascii_digit())).fold(text, |t, v| t.replace(v.as_str(), &crate::expand::screen_name(v)));
+                (text.chars().count() <= 60).then_some(text)
+            };
             match (shown(&law.mean), shown(&law.var)) {
                 (Some(m), Some(v)) => format!("平均 {m}、分散 {v}（標本でなく、方程式から{}）", if law.normal { "。帯も正規分布から" } else { "" }),
                 _ => format!("t = {} の平均 {}、分散 {}（標本でなく、方程式から{}）", short(m.t), short(m.mean[0]), short(m.sd * m.sd), if law.normal { "。帯も正規分布から" } else { "" }),

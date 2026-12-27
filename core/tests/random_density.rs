@@ -358,7 +358,7 @@ fn the_mean_line_is_exact() {
     for p in mean.points.chunks(3).filter(|p| p[0].is_finite()) {
         assert!((p[1] - (-2.0 * p[0]).exp()).abs() < 1e-5, "{p:?}");
     }
-    assert!(s.notes.iter().any(|n| n.contains("e^(−2t)") && n.contains("標本でなく")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("X_0e^(−2t)") && n.contains("標本でなく")), "{:?}", s.notes);
 }
 
 /// 点の並びの平均と主成分
