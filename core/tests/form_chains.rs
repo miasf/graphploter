@@ -359,7 +359,11 @@ fn the_hole_of_an_annulus() {
     assert!(notes.contains("つぶれ"), "{notes}");
     let (k, _) = told_with(&[m, W, &row], &[("a", 1.3)]);
     assert!(k.starts_with(TRUE) && k.contains("2.31π"), "{k}");
-    assert!(sheet(&[m, W, &row], &[("a", 3.0)]).error(2).contains("空"));
+    // a = 3 では M が空: 両辺とも 0 で成り立つ（空と書く）。0 でない値との等式は偽
+    let k = sheet(&[m, W, &row], &[("a", 3.0)]).kind(2);
+    assert!(k.starts_with(TRUE) && k.contains("空"), "{k}");
+    let k = sheet(&[m, W, "@intset((x,y),(x,y)∈M; {form})(d {omega}) =1"], &[("a", 3.0)]).kind(2);
+    assert!(k.starts_with(FALSE), "{k}");
 }
 
 // ---- 定理が使えないとき ----

@@ -2,7 +2,7 @@
 //! 窓から離れた所は粗いままにして、点の数の上限を使い切らない。
 
 use graph_core::eval::Program;
-use graph_core::mesh::{explicit_curve_2d, parametric_curve_nd, with_window, Domain, Window};
+use graph_core::mesh::{explicit_curve_2d, fill_unresolved, parametric_curve_nd, with_window, Domain, Window};
 use graph_core::parser::parse;
 
 fn program(src: &str, vars: &[&str]) -> Program {
@@ -119,4 +119,35 @@ fn a_line_runs_to_the_edge_of_the_window() {
     assert!(low(&p) < 1e-3 && p[0][0] - 0.123 < 1e-5, "{:?}", p[0]);
     let p = run("1/x", window([-1.0, 1.0], [-1e6, 1e6]), 1e-6);
     assert!(low(&p) <= -1e6 && p.iter().all(|q| q[0] != 0.0));
+}
+
+/// 1 画素の中で何度も振れる所は、値の範囲の帯。見分けられる波と、とびとびの値の式は折れ線のまま
+#[test]
+fn oscillation_finer_than_a_pixel_is_a_band() {
+    let run = |src: &str, r: f64| -> (bool, Vec<[f64; 2]>) {
+        let f = program(src, &["x", "y"]);
+        let d = window([-r, r], [-1.5, 1.5]);
+        graph_core::aspect::set(r / 1.5);
+        let mut m = with_window(Some(Window::new(d, None)), || explicit_curve_2d(&f, 1, d, old_tol(&d)));
+        graph_core::aspect::set(1.0);
+        let band = fill_unresolved(&f, 1, d, &mut m.positions);
+        (band, m.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64]).collect())
+    };
+    let (band, p) = run("sin(1/x)", 5e-7);
+    assert!(band);
+    // どの列（窓の 1/1200）でも、−1 から 1 まで塗る
+    let mut reach = vec![[f64::INFINITY, f64::NEG_INFINITY]; 1200];
+    for q in p.iter().filter(|q| q[1].is_finite()) {
+        let k = (((q[0] / 5e-7 + 1.0) * 600.0) as usize).min(1199);
+        reach[k] = [reach[k][0].min(q[1]), reach[k][1].max(q[1])];
+    }
+    assert!(reach.iter().all(|r| r[0] < -0.98 && r[1] > 0.98), "{:?}", reach.iter().find(|r| r[0] > -0.98 || r[1] < 0.98));
+    assert!(p.len() < 6000, "{}", p.len());
+    // 帯は、値の範囲の外へ出ない
+    let (band, p) = run("0.5sin(1/x)+0.25", 1e-6);
+    assert!(band && p.iter().filter(|q| q[1].is_finite()).all(|q| (-0.2501..=0.7501).contains(&q[1])));
+    for (src, r) in [("sin(200x)", 3.0), ("sign(sin(1/x))", 5e-7)] {
+        let (band, _) = run(src, r);
+        assert!(!band, "{src}");
+    }
 }

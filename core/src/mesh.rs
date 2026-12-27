@@ -9304,6 +9304,99 @@ pub(crate) fn explicit_curve_with_holes(
     explicit_curve_passes(prog, axis, dom, tol, breaks, CURVE_PASSES)
 }
 
+/// 画面の 1 画素の中で何度も上下する所（$y=\sin(1/x)$ の原点のそば）を、その列で取る値の範囲の縦の帯に替える。替えたら true。
+/// 限られた数の点を折れ線でつなぐと、点の偏りで、本当は無い白い縞が出る。
+/// 値がとびとびの式（符号の関数など）は、間の値を取らないので替えない
+pub fn fill_unresolved(prog: &Program, axis: usize, dom: Domain, positions: &mut Vec<f32>) -> bool {
+    /// 窓を分ける列の数（画面の横の画素より細かい）
+    const COLUMNS: usize = 2400;
+    /// 1 列の中の上下の向きの変わり目が、これより少なければ折れ線のまま
+    const TURNS: u32 = 6;
+    let free = if axis == 0 { 1 } else { 0 };
+    let (lo, width) = (dom.lo[free], (dom.hi[free] - dom.lo[free]) / COLUMNS as f64);
+    if prog.has_stairs() || width.is_nan() || width <= 0.0 {
+        return false;
+    }
+    let column = |p: &[f32]| (((crate::origin::abs64(p[free], free) - lo) / width).max(0.0) as usize).min(COLUMNS - 1);
+    // 列ごとの（前の値・前の向き・変わり目の数）
+    let mut seen = vec![(f32::NAN, 0.0f32, 0u32); COLUMNS];
+    for p in positions.chunks_exact(3).filter(|p| p.iter().all(|v| v.is_finite())) {
+        let (last, way, turns) = &mut seen[column(p)];
+        let step = p[axis] - *last;
+        if step != 0.0 && step.is_finite() {
+            *turns += u32::from(step * *way < 0.0);
+            *way = step.signum();
+        }
+        *last = p[axis];
+    }
+    let wild = |k: usize| seen[k].2 >= TURNS;
+    // 点の間隔と波の周期がそろうと、変わり目が見えない列ができるので、両側 16 列以内に振れる列のある所も
+    let between = |k: usize| (k.saturating_sub(16)..k).any(wild) && (k + 1..(k + 17).min(COLUMNS)).any(wild);
+    let busy: Vec<usize> = (0..COLUMNS).filter(|&k| wild(k) || between(k)).collect();
+    if busy.is_empty() {
+        return false;
+    }
+    // 窓の外は、窓の高さ 1 つ分まで
+    let tall = dom.hi[axis] - dom.lo[axis];
+    let (bottom, top) = (dom.lo[axis] - tall, dom.hi[axis] + tall);
+    let samples = (400_000 / busy.len()).clamp(64, 256);
+    // 決まった間隔の標本は、波の周期とそろう列で同じ高さばかりになるので、種の決まった乱数の位置で
+    let place = |k: usize, j: usize| {
+        let mut h = ((k * samples + j) as u64).wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let xs: Vec<f64> = busy.iter().flat_map(|&k| (0..samples).map(move |j| (k, j))).map(|(k, j)| lo + width * (k as f64 + place(k, j))).collect();
+    let mut band: Vec<Option<[f64; 2]>> = vec![None; COLUMNS];
+    for (&k, v) in busy.iter().zip(crate::holes::curve_samples(prog, &xs).chunks_exact(samples)) {
+        let mut v: Vec<f64> = v.iter().filter(|v| v.is_finite()).map(|v| v.clamp(bottom, top)).collect();
+        if v.len() * 10 < samples * 9 {
+            continue;
+        }
+        v.sort_by(f64::total_cmp);
+        let (a, b) = (v[0], v[v.len() - 1]);
+        if v.windows(2).all(|w| w[1] - w[0] <= 0.35 * (b - a)) {
+            band[k] = Some([a, b]);
+        }
+    }
+    if band.iter().all(Option::is_none) {
+        return false;
+    }
+    let mut out: Vec<f32> = Vec::with_capacity(positions.len());
+    let mut done = usize::MAX;
+    for p in positions.chunks_exact(3) {
+        if !p.iter().all(|v| v.is_finite()) {
+            // 帯の中の切れ目は、つないだまま
+            if done == usize::MAX {
+                out.extend_from_slice(p);
+            }
+            continue;
+        }
+        let k = column(p);
+        let Some([a, b]) = band[k] else {
+            done = usize::MAX;
+            out.extend_from_slice(p);
+            continue;
+        };
+        if done == k {
+            continue;
+        }
+        done = k;
+        // 前の点に近い端から始める（隣の帯とは、帯の縁に沿ってつながる）
+        let last = out.last_chunk::<3>().map_or(f64::NAN, |q| crate::origin::abs64(q[axis], axis));
+        let ends = if (last - b).abs() < (last - a).abs() { [b, a] } else { [a, b] };
+        for y in ends {
+            let mut q = [0.0; 3];
+            q[free] = lo + width * (k as f64 + 0.5);
+            q[axis] = y;
+            out.extend(crate::origin::p32(q));
+        }
+    }
+    *positions = out;
+    true
+}
+
 /// 2D の陽関数の曲線の、最初の 400 等分の点（区切りの無いとき。[`curve_nd`] の最初の点と同じ。点ごとの極限の描かない点を数えるのに使う）
 pub(crate) fn explicit_curve_grid(dom: Domain, axis: usize) -> Vec<f64> {
     let free = if axis == 0 { 1 } else { 0 };
