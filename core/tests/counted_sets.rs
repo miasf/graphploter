@@ -284,6 +284,9 @@ fn conditions_with_integrals() {
     assert!(wide.ends.iter().any(|p| (p[0] - 1.52335336).abs() < 1e-4) && wide.kind.contains("決まらない所"), "{wide:?}");
     let v = ends(&[&format!("F(x)={f}")], "⦃x∣F(x)>1⦄");
     assert!(near(&v, &[-1.52335336, 1.52335336]), "{v:?}");
+    // ほとんどの所で値が決まらない積分: 標本の点を「点 2 個」の集合と言わず、調べきれないと言う
+    let k = sheet(&[]).half(10.0).read("⦃x∣@int(t,-3,3)(e^(-t^(4)) cos (x t)) >=1⦄").unwrap();
+    assert!(!k.contains("点 2 個") && k.contains("近似"), "{k}");
     // ∫₀ˣ t dt = x²/2 < 1 は |x| < √2。箱は ±5
     let v = ends(&[], "⦃x∣@int(t,0,x)(t)<1⦄");
     assert!(near(&v, &[-(2f64.sqrt()), 2f64.sqrt()]), "{v:?}");

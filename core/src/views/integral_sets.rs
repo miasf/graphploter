@@ -2,7 +2,7 @@
 //!
 //! 積分を開いた式は長く、数直線の全体を区間演算で解く道（`line_set`）は、時間が切れるまで何も見つけられない。ここは、見えている範囲に
 //! 等しい間隔の点を取り、両辺の差の符号の変わる所を二分法で詰める。範囲の外と、点の間に収まる狭い所は調べないので、いつも近似と書く。
-//! 値の決まらない所（積分の誤差が大きい）は描かず、そう書く。どこも決まらなければ、今までの道に任せる
+//! 値の決まらない所（積分の誤差が大きい）は描かず、そう書く。半分より多くの点で決まらなければ、今までの道に任せる
 
 use crate::eval::{Params, Program};
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
@@ -92,7 +92,7 @@ pub(crate) fn seen(s: &SetE, params: &Params) -> Option<SetE> {
     let gaps: Vec<Vec<f64>> = sides.iter().map(|s| values(&s.gap, &xs)).collect();
     // 値の決まる点。決まる所と決まらない所の境（決まる側の点）でも分ける
     let known: Vec<bool> = (0..xs.len()).map(|k| gaps.iter().all(|g| g[k].is_finite())).collect();
-    if !known.contains(&true) {
+    if 2 * known.iter().filter(|k| **k).count() < xs.len() {
         return None;
     }
     let edges: Vec<f64> = (1..xs.len()).filter(|&k| known[k] != known[k - 1]).map(|k| if known[k] { xs[k] } else { xs[k - 1] }).collect();
@@ -145,6 +145,8 @@ pub(crate) fn seen(s: &SetE, params: &Params) -> Option<SetE> {
             }
         }
     }
+    // 決まらない所の端の点だけなのは、集合の点が 1 つという意味ではない
+    found.retain(|f| f.0 < f.1 || !edges.contains(&f.0));
     let number = |x: f64| if x < 0.0 { Expr::Neg(Box::new(Expr::Num(-x))) } else { Expr::Num(x) };
     let sets = found.into_iter().map(|(lo, hi, lo_open, hi_open)| if lo == hi { SetE::Finite(vec![number(lo)]) } else { SetE::Interval { lo: number(lo), hi: number(hi), lo_open, hi_open } });
     crate::expand::add_note("見えている範囲を細かい間隔で調べた近似です（範囲の外と、間隔より狭い所は調べていません）");
