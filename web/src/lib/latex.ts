@@ -1142,6 +1142,8 @@ const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|
 
 /** 新しく打った行か（波括弧の並びをいつも集合と読む。文書 26 の D2。[`latexToSetText`] だけが立てる） */
 let bracesAreSets = false
+/** ⋃・⋂ の頭のすぐ後 */
+const GATHERED = /@big(?:cup|cap)\([^()]*\)\s*$/
 
 /** 位相の演算の前置きの後（∂\{1,2\}・int_Y\{2\}。文書 26 の SN22）と、⋃・⋂ の番号の後 */
 const TOPOLOGY_PLACE = /(?:∂|@(?:cl|interior|ext)|@(?:rel(?:cl|int|bd|ext)|bigcup|bigcap)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))\(?$/
@@ -4411,7 +4413,8 @@ class Converter {
       this.out = `${saved}⦃${this.out.trim()}⦄`
       return true
     }
-    const newSet = bracesAreSets && !this.toks.slice(this.i, close).some((t) => BRACE_CONDITION.has(t))
+    // ⋃・⋂ の中身 \bigcup_{i=1}^4\{i,i+2\} は、保存した行でも集合（組 (i, i+2) は開いた区間と読まれ、違う個数になっていた）
+    const newSet = (bracesAreSets || (commas.length > 0 && GATHERED.test(this.out))) && !this.toks.slice(this.i, close).some((t) => BRACE_CONDITION.has(t))
     if (commas.length === 0) {
       // 1 要素の集合 \{2\}・\{(0,0)\}（新しい行だけ。文書 26 の SN5）。2\{x\} のような括弧の代わり・小数部分は今までどおり
       let next = after
@@ -4840,7 +4843,7 @@ class Converter {
     const next = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
     const joined = next !== undefined && ['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '∪', '∩', '∖', '△'].includes(next)
     // ⋃・⋂ の中身 \bigcup_n\{n\} も集合（文書 42 の D2）
-    const gathered = bracesAreSets && /@big(?:cup|cap)\([^()]*\)\s*$/.test(this.out)
+    const gathered = bracesAreSets && GATHERED.test(this.out)
     // 関数・名前のすぐ後の波括弧は引数の括弧（\sin^{2}\left\lbrace x\right\rbrace・f^{p+1}\{x\}）
     if (/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) return false
     const saved = this.out
@@ -7270,9 +7273,12 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     } else if (t === '\\mathbb' || t === '\\overline') {
       if (t === '\\overline' || !['R', '{'].includes(toks[at + 1]) || (toks[at + 1] === '{' && toks[at + 2] !== 'R')) special = true
       at = group(at + 1)
-    } else if (t === '\\mathcal' && bracketSpan(toks, skip(group(at + 1)), ['('])) {
+    } else if (t === '\\mathcal') {
+      // 冪集合 𝒫(X) は引数まで。集合の族 \forall U\in\mathcal O\ (U\cup V\in\mathcal O) の括弧（関係のある文か、後ろに何も無い括弧）は中身
       special = true
-      at = bracketSpan(toks, skip(group(at + 1)), ['('])!.next
+      const name = group(at + 1)
+      const argument = bracketSpan(toks, skip(name), ['('])
+      at = argument && skip(argument.next) < toks.length && !isStatement(argument.inner) ? argument.next : name
     } else if (/^\d+$/.test(t)) {
       // 0=∅ と決めたグラフの、集合としての数 ∀x∈3（文書 31 の LF7）
       special = true
@@ -7295,6 +7301,16 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     at = skip(next + 1)
   }
 }
+
+/** 括弧の外に関係・論理の記号がある文か（集合の族の後ろの括弧が、引数でなく量化の中身だと見分ける） */
+function isStatement(toks: Token[]): boolean {
+  return splitTop(toks, (t) => BODY_SIGNS.has(t)).length > 1
+}
+
+const BODY_SIGNS = new Set([
+  '=', '<', '>', '\\le', '\\leq', '\\leqslant', '\\ge', '\\geq', '\\geqslant', '\\lt', '\\gt', '\\ne', '\\neq', '\\in', '\\notin', '\\subset', '\\subseteq',
+  '\\supset', '\\supseteq', '\\subsetneq', '\\land', '\\wedge', '\\lor', '\\vee', '\\lnot', '\\neg', '\\Rightarrow', '\\implies', '\\iff', '\\Leftrightarrow',
+])
 
 /** 波括弧 1 組 `\\{…\\}`・`\\left\\{…\\right\\}` の中身と次の位置（順序の引数。文書 13 の PO0）。k が波括弧でなければ null */
 function braceSpan(toks: Token[], k: number): { inner: Token[]; next: number } | null {
@@ -10994,8 +11010,9 @@ function textbookQuantity(written: string): string {
   const said = /^\s*([^=<>]+?)\s*\\text(?:rm)?\s*\{\s*(?:(?:は|が)\s*(?:可逆|正則)(?:行列)?|is\s+(?:invertible|nonsingular))\s*\}\s*$/s.exec(latex)
   if (said && !/\\(?:iff|Leftrightarrow|Rightarrow|implies|land|lor|wedge|vee|forall|exists|text|in)(?![A-Za-z])/.test(said[1])) return `\\operatorname{invertible}\\left(${said[1]}\\right)`
   // 2 つの文字を動かす上限・下限 \sup_{p,q\in A}\lVert p-q\rVert（直径・集合どうしの距離の定義）は、集合の上限 \sup\{…\mid p,q\in A\} と同じ
-  const pair = /^\s*\\(sup|inf)\s*_\s*\{([^{}]*,[^{}]*\\in(?![A-Za-z])[^{}]*)\}\s*((?:\\left)?(?:\\[lL]?[vV]ert|\\\||\|)[^=<>]*(?:\\[rL]?[vV]ert|\\\||\|))\s*$/s.exec(latex)
-  if (pair) return `\\${pair[1]}\\left\\{${pair[3]}\\mid ${pair[2]}\\right\\}`
+  // 等式の片側 \operatorname{diam}(A)=\sup_{p,q\in A}\lVert p-q\rVert でも
+  const pair = /(^|=)\s*\\(sup|inf)\s*_\s*\{([^{}]*,[^{}]*\\in(?![A-Za-z])[^{}]*)\}\s*((?:\\left)?(?:\\[lL]?[vV]ert|\\\||\|)[^=<>]*(?:\\[rL]?[vV]ert|\\\||\|))\s*(?=$|=)/gs
+  if (pair.test(latex)) return latex.replace(pair, (_, before: string, op: string, moved: string, body: string) => `${before}\\${op}\\left\\{${body}\\mid ${moved}\\right\\}`)
   const m = /^(\s*(?:\\left)?\\langle\s*([a-zA-Z])\s*,\s*([a-zA-Z])\s*(?:\\right)?\\rangle\s*(?::\s*)?=\s*\\int(?![A-Za-z])\s*(?:[_^]\s*(?:\{[^{}]*\}|\\[A-Za-z]+|[^\s\\{}])\s*){0,2})(.*)$/s.exec(latex)
   if (!m || m[2] === m[3]) return latex
   const end = /(?:\\[,;:! ]\s*)*\s*d\s*x\s*$/.exec(m[4])
