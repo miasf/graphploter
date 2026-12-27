@@ -518,6 +518,10 @@ fn rule(t: &Term, a: &Assumptions) -> Option<Term> {
             if **b == Term::Atom(Atom::E) {
                 return exp_shift(e, a);
             }
+            // 0^{n+1} = 0（指数が正と分かるとき）
+            if b.is_zero() {
+                return (sign(e, a) == Sign::Pos).then(Term::zero);
+            }
             match &**b {
                 Term::Pow(u, k) => power_of_power(u, k, e, a),
                 // |u|^{2m} = u^{2m}（u は実数）

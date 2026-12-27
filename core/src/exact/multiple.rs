@@ -274,7 +274,7 @@ fn symbolic(g: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Resul
             },
         }
     };
-    Ok(sub(at(b, -1)?, at(a, 1)?))
+    Ok(super::assume::refine(&sub(at(b, -1)?, at(a, 1)?), asm))
 }
 
 /// 数の端の定積分。$(-\infty, \infty)$ の偶関数・奇関数と、$\int_0^\infty x^n e^{-kx^m}dx$ の型を先に見る

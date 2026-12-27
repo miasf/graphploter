@@ -3211,6 +3211,11 @@ class Converter {
         this.out += ` @diff(${bar}) `
         return
       }
+      // 引数の番号で書いた \partial_1f・\partial_{12}f（計算エンジンが、f の行の引数の名前にする）
+      if (/^[1-9]{1,8}$/.test(v)) {
+        this.out += [...v].map((n) => ` @diff(${n}) `).join('')
+        return
+      }
       // 凸関数の劣微分 \partial_{\mathrm{conv}}f は、\partial f と同じ
       if (v === 'conv' || v === '{conv}') {
         this.out += ' ∂'
@@ -3675,6 +3680,17 @@ class Converter {
           }
           this.out += ` @ind(${p}; ${new Converter(arg.inner).run().trim()}) `
           return
+        }
+        // 経路の名前を括弧に入れた \operatorname{ind}(c,0) は ind_c(0) と同じ（経路 c は、名前の 1 文字か番号つき）
+        if (name === 'operatorname' && (s === 'ind' || s === 'Ind') && this.peek() !== '_') {
+          const arg = bracketSpan(this.toks, this.i, ['('])
+          const parts = arg === null ? [] : splitTop(arg.inner, (t) => t === ',')
+          const path = parts.length === 2 ? new Converter(parts[0]).run().trim() : ''
+          if (arg !== null && /^(?:[A-Za-z]|\{\w+\})(?:_\(?\w+\)?)?$/.test(path)) {
+            this.i = arg.next
+            this.out += ` @ind(${path}; ${new Converter(parts[1]).run().trim()}) `
+            return
+          }
         }
         // 対角化・ジョルダン標準形・グラム・シュミット（文書 8 の LA1。1 行にそれだけ。今の道では固有値・固有空間・正規直交にしたベクトルを描く）
         // 内積を添字に書いた gramschmidt_H(…) は、ほかの命令と同じ {gramschmidt_H}(…)（文書 37 の LN6）

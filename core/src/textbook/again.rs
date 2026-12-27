@@ -57,7 +57,8 @@ fn comes_back(name: &str, right: &str, line: &str, sheet: &Sheet) -> bool {
 }
 
 /// もう決めた関数の 2 つ目の式 `k(n)=n(n+1)/2`（$k(n)=\sum_{j=1}^nj$ の下の行）は、どの値でも等しいかを聞く文。
-/// 座標の文字の関数 $f(x)=(x+1)^2$ は、図の描ける方程式のまま
+/// 座標の文字の関数 $f(x)=(x+1)^2$ は、図の描ける方程式のまま。右辺に文字の無い $f(t)=0$・$f(k)=3$ と、ほかの関数との $f(t)=g(t)$ は、
+/// 解く方程式。決めた集合・行列を渡した $f(A)=B$・$p(A)=O$ は、値についての主張（別の段が読む）
 fn formula(line: &str, sheet: &Sheet) -> Option<String> {
     let (name, args) = crate::parser::definition_head(line)?;
     let letters = !args.is_empty() && args.iter().enumerate().all(|(k, a)| crate::equation::coord_index(a).is_none() && a != "w" && !args[..k].contains(a));
@@ -70,6 +71,11 @@ fn formula(line: &str, sheet: &Sheet) -> Option<String> {
         !point && !t.starts_with(['⦃', '⟦', '[']) && outside(t, |c| "=<>≤≥≠∈∉⊆⊂⊇⊃⊊⊋∧∨¬⇒⇔∼".contains(c)).is_empty()
     };
     let (_, right) = line.split_once('=')?;
+    let used = crate::generic::Scan::new(right)?.names();
+    let decided = |n: &String| sheet.params.contains_key(n) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)) || l.split_once('∈').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)));
+    if args.iter().any(decided) || !args.iter().any(|a| used.contains(a)) || used.iter().any(|n| sheet.functions().contains_key(n)) {
+        return None;
+    }
     (letters && values(right) && sheet.others.iter().any(|l| before(&l) && l.split_once('=').is_some_and(|(_, r)| values(r)))).then(|| format!("0+{}", line.trim()))
 }
 
@@ -80,8 +86,33 @@ fn vanishes(line: &str, sheet: &Sheet) -> Option<String> {
     sheet.others.iter().filter_map(|l| definition(l)).any(|d| d.0 == name && made(d.1)).then(|| format!("1{}=0", line.split('=').next().unwrap_or_default().trim()))
 }
 
+/// 文字で動かす族 $g_a(x)=e^{-ax}$ の値の等式 `g_(1/2)(2)=…`・`g_(a)(1)=…` は、定義でなく主張。
+/// 番号が整数の行 $f_2(0)=1$（段の始まりにもなる）は、段の列の読みのまま
+fn member(line: &str, sheet: &Sheet) -> Option<String> {
+    use crate::parser::{Rel, Tok};
+    let line = line.trim();
+    if !line.contains("_(") {
+        return None;
+    }
+    // 名前・下付きの式・引数。左辺がこの形だけのとき
+    let head = |l: &str| -> Option<(String, String, Vec<String>)> {
+        let s = crate::generic::Scan::new(l)?;
+        let (Some(Tok::Var(name)), Some(Tok::Sub)) = (s.tok(0), s.tok(1)) else { return None };
+        let end = s.close(2)?;
+        let close = s.close(end + 1).filter(|_| s.tok(end + 1) == Some(&Tok::LParen))?;
+        (s.tok(close + 1) == Some(&Tok::Rel(Rel::Eq))).then(|| (name.clone(), s.chars(s.start(3), s.start(end)).trim().to_string(), s.arguments(end + 1, close)))
+    };
+    let letter = |t: &str| name_of(t).is_some_and(|n| !n.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    let (name, index, args) = head(line)?;
+    if index.parse::<i64>().is_ok() || letter(&index) && args.iter().all(|a| letter(a)) {
+        return None;
+    }
+    let family = |l: &String| l.trim() != line && head(l).is_some_and(|h| h.0 == name && letter(&h.1) && h.2.len() == args.len() && h.2.iter().all(|a| letter(a)));
+    (sheet.others.iter().any(|l| family(l))).then(|| format!("0+{line}"))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    if let Some(new) = formula(line, sheet).or_else(|| vanishes(line, sheet)) {
+    if let Some(new) = formula(line, sheet).or_else(|| vanishes(line, sheet)).or_else(|| member(line, sheet)) {
         return Ok(Some(new));
     }
     // 自分の名前を右辺に使う `E=conj(E)`・`A=A∪B` は、定義でなく主張

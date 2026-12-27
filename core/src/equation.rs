@@ -3672,7 +3672,8 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
         }
     }
     let formula = eliminate_quantifiers(&formula, params, space)?;
-    if quantified {
+    // 項の多い ⋃_{n=1}^{100} U_n も
+    if quantified || has_wide_or(&formula) {
         if let Some(mut plot) = wide_union(&formula, params, space)? {
             if let Plot::Multi(parts) = &mut plot {
                 crate::set_image::join(parts, &[], params, space);
@@ -3752,12 +3753,42 @@ fn point_coords(formula: &crate::parser::Formula, space: &Space) -> Vec<String> 
     if solid { order.map(coord_name).to_vec() } else { shown }
 }
 
+/// 項の数が上限（[`crate::logic::MAX_CLAUSES`]）を超える「または」が、条件か、条件で書いた集合の中にあるか
+fn has_wide_or(f: &crate::parser::Formula) -> bool {
+    use crate::parser::{Formula, SetE};
+    match f {
+        Formula::Or(v) => v.len() > crate::logic::MAX_CLAUSES || v.iter().any(has_wide_or),
+        Formula::And(v) => v.iter().any(has_wide_or),
+        Formula::Not(a) => has_wide_or(a),
+        Formula::Set(SetE::Builder { cond, .. }) | Formula::In(_, SetE::Builder { cond, .. }) => has_wide_or(cond),
+        _ => false,
+    }
+}
+
 /// ∃・∀ を値ごとの代入で消して、かたまりが上限（[`crate::logic::MAX_CLAUSES`]）を超えた図形（文書 26 の SN7。∃k ∈ {1, …, 200}, x = k/100）を、
 /// 点・領域・曲線に分けて描く。数直線の集合は、区間と点の並びにまとめる。上限までなら None（今までの道）
 fn wide_union(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     use crate::logic::{Lit, Op, MAX_CLAUSES};
     use crate::parser::{Formula, SetE};
     let lookup = crate::expand::set_def;
+    // ⋃_{n=1}^{100} U_n を開いたものは、{x ∣ x ∈ U_1 ∨ …}・{(x, y) ∣ …} に
+    let built;
+    let formula = match formula {
+        Formula::Or(v) if v.iter().all(|g| matches!(g, Formula::Set(_))) => {
+            let sets: Vec<&SetE> = v.iter().filter_map(|g| if let Formula::Set(s) = g { Some(s) } else { None }).collect();
+            let coord = |k: usize| space.shown().get(k).map(|n| Expr::Var(n.clone()));
+            let point = match sets.first().map(|s| crate::logic::arity(s, &lookup)) {
+                Some(Ok(1)) => coord(0),
+                Some(Ok(2)) => coord(0).zip(coord(1)).map(|(a, b)| Expr::Tuple(vec![a, b])),
+                _ => None,
+            };
+            let Some(point) = point else { return Ok(None) };
+            let cond = Formula::Or(sets.into_iter().map(|s| Formula::In(point.clone(), s.clone())).collect());
+            built = Formula::Set(SetE::Builder { point, cond: Box::new(cond) });
+            &built
+        }
+        f => f,
+    };
     let (point, cond) = match formula {
         Formula::Set(SetE::Builder { point, cond }) => (Some(point), &**cond),
         Formula::Set(_) | Formula::In(..) => return Ok(None),

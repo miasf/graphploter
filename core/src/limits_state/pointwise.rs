@@ -7,7 +7,6 @@ use super::cases::{between, Range};
 use super::State;
 use crate::eval::Params;
 use crate::exact::{definite::cmp_points, diff::subst_checked, limit::Point, term::{sub, Term}, zero_test};
-use crate::expand::{Expander, Val};
 use crate::parser::{Expr, Formula, Rel, SetE};
 use std::cmp::Ordering;
 
@@ -80,13 +79,7 @@ pub(super) fn answer(source: &str, params: &Params) -> Option<String> {
     let defs = crate::expand::current_defs();
     // 番号つきの関数 f_n(x) は、定義の式に開いてから、x を文字に
     let opened = |e: &Expr| {
-        let e = e.rewrite(&|e| match e {
-            Expr::Op { op, .. } if op == crate::parser::INDEXED => match crate::views::claimed_value(&mut Expander::new(&defs, params), e) {
-                Ok(Some(Val::S(v))) if v != *e => Some(v),
-                _ => None,
-            },
-            _ => None,
-        });
+        let e = crate::views::with_members(&defs, params, e);
         e.substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())))
     };
     let (l, r) = (opened(l), opened(r));

@@ -42,7 +42,11 @@ pub(crate) fn free(e: &Expr) -> Vec<String> {
                 }
             }
         }
+        // 番号つきの関数 f_n(x) の f は、値を決める文字ではない
         if let Expr::Op { op, args } = x {
+            if let (crate::parser::INDEXED, Some(Expr::Var(f))) = (op.as_str(), args.first()) {
+                bound.borrow_mut().push(f.clone());
+            }
             if op == "at" {
                 for n in args.iter().skip(1).step_by(2) {
                     if let Expr::Var(n) = n {

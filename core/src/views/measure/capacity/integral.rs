@@ -499,6 +499,25 @@ fn fractions(e: &Expr) -> Expr {
 fn margins(e: &Expr) -> Vec<Expr> {
     let out = std::cell::RefCell::new(Vec::new());
     e.rewrite(&|n| {
+        // max・min は、2 つの項の大小が入れ替わる所
+        if let Expr::Call(Func::Max | Func::Min, args) = n {
+            let forms: Vec<Vec<Expr>> = args.iter().map(branches).collect();
+            for (k, a) in forms.iter().enumerate() {
+                for (p, q) in a.iter().flat_map(|p| forms[k + 1..].iter().flatten().map(move |q| (p, q))) {
+                    let at = |v: f64| exprs::put(&sub(p.clone(), q.clone()), HEIGHT, &num(v));
+                    let slope = sub(at(1.0), at(0.0));
+                    let tidy = |e: &Expr| exprs::rational(e, &Default::default());
+                    let level = tidy(&slope).is_some_and(|r| r == crate::exact::num::Rat::ZERO);
+                    if (p.uses_var(HEIGHT) || q.uses_var(HEIGHT)) && !level {
+                        let root = mul(exprs::div(at(0.0), slope), num(-1.0));
+                        out.borrow_mut().push(tidy(&root).and_then(|r| exprs::of_rat(&r)).unwrap_or(root));
+                    }
+                }
+            }
+            let inner: Vec<Expr> = args.iter().flat_map(margins).collect();
+            out.borrow_mut().extend(inner);
+            return Some(num(0.0));
+        }
         let Expr::Call(Func::Piece, args) = n else { return None };
         let mut k = 0;
         while k + 2 < args.len() {
@@ -522,9 +541,28 @@ fn margins(e: &Expr) -> Vec<Expr> {
     out.into_inner()
 }
 
+/// 中の max・min を、どれか 1 つの項に取り替えた式の全部
+fn branches(e: &Expr) -> Vec<Expr> {
+    let found = std::cell::RefCell::new(None);
+    e.rewrite(&|n| {
+        let first = found.borrow().is_none();
+        if let (Expr::Call(Func::Max | Func::Min, args), true) = (n, first) {
+            *found.borrow_mut() = Some((n.clone(), args.clone()));
+        }
+        None
+    });
+    let Some((node, args)) = found.into_inner() else { return vec![e.clone()] };
+    args.iter().flat_map(|a| branches(&e.rewrite(&|n| (*n == node).then(|| a.clone())))).take(16).collect()
+}
+
 /// 高さ `at` で成り立つ場合だけを残した式
 fn chosen(e: &Expr, at: f64, x: &Expander) -> Expr {
     e.rewrite(&|n| {
+        if let Expr::Call(f @ (Func::Max | Func::Min), args) = n {
+            let values = args.iter().map(|a| exprs::value(&exprs::put(a, HEIGHT, &num(at)), x.params)).collect::<Option<Vec<_>>>()?;
+            let best = (0..args.len()).max_by(|a, b| if *f == Func::Max { values[*a].total_cmp(&values[*b]) } else { values[*b].total_cmp(&values[*a]) })?;
+            return Some(chosen(&args[best], at, x));
+        }
         let Expr::Call(Func::Piece, args) = n else { return None };
         let mut k = 0;
         while k + 2 < args.len() {

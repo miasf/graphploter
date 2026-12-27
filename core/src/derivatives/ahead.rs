@@ -44,6 +44,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         if row.is_empty() || super::answered(&row).is_some() {
             continue;
         }
+        // 番号で書いた偏微分は、引数の名前で
+        if let Some(whole) = super::numbered::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
+            rows[k] = whole.clone();
+            row = whole;
+        }
         // 略した引数を補ってから、ほかの段へ
         if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();

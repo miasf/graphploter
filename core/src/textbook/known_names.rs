@@ -5,6 +5,7 @@
 //! | $f(\mathbb H)$・$z\in\mathbb H$・$f(\mathbb D)$（$f(z)$ は複素数の関数） | 上半平面 $\{z\mid\operatorname{Im}z>0\}$・開円板 $\{z\mid\lvert z\rvert<1\}$ |
 //! | $B_d(p,r)$（$d(x,y)=\dots$ の行がある） | 球 $\{q\mid d(q,p)<r\}$ |
 //! | $\operatorname{proj}_uv$（$u$ がベクトルの行） | $\frac{u\cdot v}{u\cdot u}u$ |
+//! | $P(A\mid B)$（$A$・$B$ が集合の行） | $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{\lvert A\cap B\rvert}{\lvert B\rvert}$ |
 
 use super::{Read, Sheet};
 use crate::generic::body::Scan;
@@ -56,8 +57,59 @@ fn operand(s: &Scan, k: usize) -> Option<(usize, String)> {
     Some((end + 1, s.chars(s.start(k), s.end(end))))
 }
 
+/// 集合の行 `A=⦃…⦄`・`A=[0,2]` の右辺
+fn set_row<'a>(sheet: &'a Sheet, n: &str) -> Option<&'a str> {
+    sheet.lines.iter().filter_map(|l| l.split_once('=')).find(|(l, _)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n)).map(|x| x.1.trim()).filter(|r| r.starts_with(['⦃', '[', '(', ']']) || r.contains(['∪', '∩', '∖']))
+}
+
+/// 条件付き確率 $P(A\mid B)$。両側が、集合の行の名前と ∩・∪・∖ だけのとき（確率変数の $P(X>1\mid Y=2)$ は、確率の行の読み）
+fn conditional(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    use crate::views::set_of_sets::{matching, split};
+    if !line.contains("P(") || !line.contains('∣') || line.trim_start().starts_with("P(") && line.contains("⦃") {
+        return None;
+    }
+    let (mut out, mut from, mut uniform) = (String::new(), 0, false);
+    for (k, _) in line.match_indices("P(") {
+        let part = k > 0 && line[..k].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '{');
+        if k < from || part {
+            continue;
+        }
+        let Some(end) = matching(&line[k + 1..]) else { continue };
+        let sides = split(&line[k + 2..k + 1 + end], |c| c == '∣');
+        let [a, b] = sides.as_slice() else { continue };
+        let names = |t: &str| Scan::new(t).map(|s| s.names()).filter(|v| !v.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c.is_whitespace() || "_(){}∩∪∖".contains(c)));
+        let (Some(p), Some(q)) = (names(a), names(b)) else { continue };
+        let rows: Option<Vec<&str>> = p.iter().chain(&q).map(|n| set_row(sheet, n)).collect();
+        let Some(rows) = rows else { continue };
+        out += &line[from..k];
+        // 名前だけなら、括弧で包まない
+        let set = |t: &str, joined: bool| if joined && t.contains(['∩', '∪', '∖']) { format!("({})", t.trim()) } else { t.trim().to_string() };
+        let (both, b) = (format!("{}∩{}", set(a, true), set(b, true)), set(b, false));
+        let own = sheet.others.iter().any(|l| l.trim() != line.trim() && l.trim_start().starts_with("P(") && !l.contains('∣'));
+        out += &if own || sheet.params.contains_key("P") {
+            format!("((P({both}))/(P({b})))")
+        } else if rows.iter().all(|r| r.starts_with('⦃') && !r.contains('∣')) {
+            uniform = true;
+            format!("(({{count}}({both}))/({{count}}({b})))")
+        } else {
+            return None;
+        };
+        from = k + 2 + end;
+    }
+    if from == 0 {
+        return None;
+    }
+    if uniform {
+        notes.push("P を決めていないので、どの元も同じ確からしさ: P(A∣B) = |A∩B| / |B|".into());
+    }
+    Some(out + &line[from..])
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_"];
+    if let Some(new) = conditional(line, sheet, notes) {
+        return Ok(Some(new));
+    }
     if !marks.iter().any(|m| line.contains(m)) {
         return Ok(None);
     }
@@ -129,6 +181,11 @@ fn projection(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String)> {
     }
     let u = var(s.tok(k + 3)).filter(|u| size(sheet, u).is_some())?;
     let (end, v) = operand(s, k + 5)?;
+    // proj_v(u,W) の W は、重みの行列（views/decompose）
+    let matrix = |n: &str| sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(l, r)| l.trim() == n && r.trim_start().starts_with(['⟦', '{'])));
+    if s.arguments(k + 5, end - 1).iter().any(|a| matrix(a.trim())) && s.tok(k + 5) == Some(&Tok::LParen) {
+        return None;
+    }
     let u = crate::views::written(u);
     Some((end, format!("((({u}·{v})/({u}·{u})){u})")))
 }

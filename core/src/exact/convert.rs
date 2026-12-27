@@ -134,6 +134,8 @@ pub struct Converter<'a> {
     pub keep_params: bool,
     /// 片側の極限の中の、動く文字の近づき方（場合分けの条件を、近づく先のそばで決める。[`Converter::compared`]）
     near: Vec<(String, Nearby)>,
+    /// 積分の変数の区間の中で、場合分けの条件の符号が変わる点（変数と、その点）。区間を分けるのに使う（[`split_integral`]）
+    turns: Vec<(String, Term)>,
     /// 行列の関数の条件・主値の文（LaTeX。文書 37 の LN4）
     pub matrix_notes: Vec<String>,
     /// 行列の関数を使った（文字 t の残る行列も、答えとして出す）
@@ -151,6 +153,8 @@ enum Nearby {
     Moves(super::limit::Point, i32),
     /// 微分する文字に、後で入れる値。条件が等号になる点では、そのまわりで場合が変わるので決めない
     Is(Term),
+    /// 積分の変数が動く、2 つの端の間（端は入れない。どちらの端が大きくてもよい）
+    Between(super::limit::Point, super::limit::Point),
 }
 
 /// 記法の厳密な計算（文書 8 の各ステップが 1 つずつ足す）
@@ -226,7 +230,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -410,8 +414,7 @@ impl<'a> Converter<'a> {
     }
 
     /// $a-b$ の符号。動く文字が残るときは、近づく先のそば（片側）での符号
-    fn compared(&self, a: &Term, b: &Term) -> Option<i32> {
-        use super::limit::{limit, Lim, Point};
+    fn compared(&mut self, a: &Term, b: &Term) -> Option<i32> {
         let mut d = sub(a.clone(), b.clone());
         let mut held = false;
         for (v, n) in self.near.iter().rev() {
@@ -422,29 +425,57 @@ impl<'a> Converter<'a> {
                 }
             }
         }
-        let sign = |t: &Term| if t.is_zero() || super::ball::is_zero(t, &mut Vec::new()) == Some(true) { Some(0) } else { super::values::real_sign(t) };
+        self.near_sign(&d, self.near.len()).filter(|s| !(held && *s == 0))
+    }
+
+    /// 数でない式の符号: 動く文字を内側（`near` の後ろ）から順に、近づく先のそば・積分の区間の中で決める。`top` より外側の文字だけを見る。
+    /// 積分の区間の中で符号が変わる 1 次式なら、変わる点を `turns` に残して `None`
+    fn near_sign(&mut self, d: &Term, top: usize) -> Option<i32> {
+        use super::limit::{limit, Lim, Point};
+        let zero = |t: &Term| t.is_zero() || super::ball::is_zero(t, &mut Vec::new()) == Some(true);
         if d.is_number() {
-            return sign(&d).filter(|s| !(held && *s == 0));
+            return if zero(d) { Some(0) } else { super::values::real_sign(d) };
         }
-        let (v, to, side) = self.near.iter().rev().find_map(|(v, n)| match n {
-            Nearby::Moves(p, s) if super::solve::contains(&d, v) => Some((v.clone(), p.clone(), *s)),
-            _ => None,
-        })?;
-        let first = |t: &Term| -> Option<Option<i32>> {
-            Some(match limit(t, &v, &to, side).ok()? {
-                Lim::PlusInf => Some(1),
-                Lim::MinusInf => Some(-1),
-                Lim::Value(l) if l.is_number() => sign(&l).filter(|s| *s != 0),
-                Lim::Value(_) => return None,
-            })
-        };
-        if let Some(s) = first(&d)? {
-            return Some(s);
+        let at = (0..top.min(self.near.len())).rev().find(|k| super::solve::contains(d, &self.near[*k].0))?;
+        let (v, way) = self.near[at].clone();
+        match way {
+            Nearby::Is(_) => None,
+            Nearby::Moves(to, side) => {
+                // 0 に近づくときは、0 になる速さで割って符号を見る
+                let step = match &to {
+                    Point::Finite(p) if side > 0 => sub(Term::Sym(v.clone()), p.clone()),
+                    Point::Finite(p) => sub(p.clone(), Term::Sym(v.clone())),
+                    Point::PlusInf => pow(Term::Sym(v.clone()), Term::int(-1)),
+                    Point::MinusInf => super::term::neg(pow(Term::Sym(v.clone()), Term::int(-1))),
+                };
+                for k in 0..=6 {
+                    let scaled = if k == 0 { d.clone() } else { div(d.clone(), pow(step.clone(), Term::int(k))) };
+                    match limit(&scaled, &v, &to, side) {
+                        Ok(Lim::PlusInf) => return Some(1),
+                        Ok(Lim::MinusInf) => return Some(-1),
+                        Ok(Lim::Value(l)) if l.is_number() && zero(&l) => {}
+                        Ok(Lim::Value(l)) => return self.near_sign(&l, at).filter(|s| *s != 0),
+                        Err(_) if k == 0 => return None,
+                        Err(_) => {}
+                    }
+                }
+                None
+            }
+            Nearby::Between(p, q) => {
+                let (a, b) = super::infinite_sum::linear_in(d, &v)?;
+                let mut end = |p: &Point, c: &mut Self| match p {
+                    Point::Finite(t) => c.near_sign(&add(vec![mul(vec![a.clone(), t.clone()]), b.clone()]), at),
+                    Point::PlusInf => c.near_sign(&a, at),
+                    Point::MinusInf => c.near_sign(&a, at).map(|s| -s),
+                };
+                let (s, t) = (end(&p, self)?, end(&q, self)?);
+                if s * t < 0 {
+                    self.turns.push((v, super::term::neg(div(b, a))));
+                    return None;
+                }
+                Some(if s != 0 { s } else { t })
+            }
         }
-        // 0 に近づく: 0 になる速さで割って、符号を見る
-        let Point::Finite(p) = &to else { return None };
-        let step = if side > 0 { sub(Term::Sym(v.clone()), p.clone()) } else { sub(p.clone(), Term::Sym(v.clone())) };
-        (1..=6).find_map(|k| first(&div(d.clone(), pow(step.clone(), Term::int(k)))).flatten())
     }
 
     /// ブール関数の係数・拡張・雑音安定性（文書 32 の BA4）。`at` は後ろの括弧の引数 $\operatorname{walsh}(f)(0,0,1)$。無ければ、
@@ -1186,7 +1217,8 @@ impl<'a> Converter<'a> {
             let value = args.get(pos + 2 + k)?;
             let mut holds = true;
             for (j, cond) in args[pos + 2..pos + 2 + k].iter().enumerate() {
-                let sign = self.term(cond).ok().filter(Term::is_number).and_then(|t| super::extremum::sign(&t))?;
+                let cond = self.term(cond).ok()?;
+                let sign = if cond.is_number() { super::extremum::sign(&cond)? } else { self.near_sign(&cond, self.near.len())? };
                 holds &= sign > 0 || (sign == 0 && strict >> j & 1 == 0);
             }
             if holds {
@@ -1915,6 +1947,10 @@ impl<'a> Converter<'a> {
     /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える
     pub(crate) fn symbol_body(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
         let t = self.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+        // 名前で呼んだ関数の中の、場合の決まらない場合分け
+        if undecided(&t) {
+            return Err(Stop::NotFound(NO_CASE.into()));
+        }
         Ok(assume::refine(&t, &self.assume))
     }
 
@@ -2318,6 +2354,8 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
                 each_part(&f, |u| super::multiple::definite(u, var, &a, &b, &c.assume))
             });
             match r {
+                // 場合分けの条件が積分の変数で変わる中身は、変わる点で区間を分けて
+                Err(Stop::NotFound(why)) if why == NO_CASE => split_integral(c, var, &a, &b, props, body).unwrap_or(Err(Stop::NotFound(why))),
                 // 書いた順で出なければ、領域の積分にして順を変えて試す
                 Err(Stop::NotFound(_)) if !c.keep_order && matches!(body, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2) => super::multiple::reordered(c, var, args, body).or(r),
                 r => r,
@@ -2447,7 +2485,7 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
     }
     match limit_plain(c, var, args, body, sequence) {
         // 場合分けの関数は、片側ずつ、近づく先のそばで当てはまる場合の式で（文書 41 の CG2）
-        Err(Stop::NotFound(why)) if why == NO_CASE && !sequence => {
+        Err(Stop::NotFound(why)) if why == NO_CASE => {
             let (target, side) = match args {
                 [t] => (t, 0),
                 [t, s] => (t, if s.is_minus_one() { -1 } else { 1 }),
@@ -2462,7 +2500,7 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
             let mut one = |s: i32| {
                 c.near.push((var.to_string(), Nearby::Moves(point.clone(), s)));
                 let way = if target.infinity_sign().is_some() { vec![target.clone()] } else { vec![target.clone(), Expr::Num(f64::from(s))] };
-                let r = limit_plain(c, var, &way, body, false);
+                let r = limit_plain(c, var, &way, body, sequence);
                 c.near.pop();
                 r
             };
@@ -2478,6 +2516,57 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
         }
         r => r,
     }
+}
+
+/// 当てはまる場合の決まらない場合分けが、式の中に残っているか
+fn undecided(t: &Term) -> bool {
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Fn(f, _) if *f == crate::functions::Func::Piece => true,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(undecided),
+        Term::Pow(b, e) => undecided(b) || undecided(e),
+    }
+}
+
+/// 区間を分けて試す回数の上限
+const SPLITS: usize = 24;
+
+/// 場合分けのある中身の定積分: 条件が変数の 1 次式なら、条件の変わる点で区間を分け、当てはまる場合の式を区間ごとに積分して足す。
+/// 変わる点には外の文字が残ってよい（$\int_0^1n\,\mathbf 1_{(0,1/n)}(x)\,dx$ の $1/n$）。その並びは、外の文字の近づき方（`near`）で決まる。
+/// 分け切れなければ `None`
+fn split_integral(c: &mut Converter, var: &str, a: &super::limit::Point, b: &super::limit::Point, props: Props, body: &Expr) -> Option<Result<Term, Stop>> {
+    use super::limit::Point;
+    let mut ends = vec![a.clone(), b.clone()];
+    let mut sum = Vec::new();
+    for _ in 0..SPLITS {
+        let k = sum.len();
+        let Some(q) = ends.get(k + 1).cloned() else { return Some(Ok(add(sum))) };
+        let p = ends[k].clone();
+        let (depth, kept) = (c.near.len(), c.turns.len());
+        c.near.push((var.to_string(), Nearby::Between(p.clone(), q.clone())));
+        let range = [super::multiple::Step::Range(var.to_string(), p.clone(), q.clone())];
+        let r = c.under(var, props, |c| {
+            let f = super::multiple::with_outer(&range, || c.symbol_body(var, body))?;
+            c.analytic = true;
+            if matches!(f, Term::Matrix(..) | Term::Tuple(_)) {
+                return Err(Stop::NotFound("成分ごとの場合分けの積分は、まだ厳密に計算できません".into()));
+            }
+            super::multiple::definite(&f, var, &p, &q, &c.assume)
+        });
+        c.near.truncate(depth);
+        let turn = c.turns[kept..].iter().find(|(v, _)| v == var).map(|(_, t)| t.clone());
+        let mut n = 0;
+        c.turns.retain(|(v, _)| {
+            n += 1;
+            n <= kept || v != var
+        });
+        match r {
+            Ok(t) => sum.push(t),
+            Err(Stop::NotFound(_)) => ends.insert(k + 1, Point::Finite(turn?)),
+            Err(e) => return Some(Err(e)),
+        }
+    }
+    None
 }
 
 /// 場合分けの、当てはまる場合が決まらない
@@ -2778,7 +2867,7 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
 }
 
 /// 書いた数とは思えない、桁の多い小数があるか（数値で計算した答え）
-fn rounded_numbers(e: &Expr) -> bool {
+pub(crate) fn rounded_numbers(e: &Expr) -> bool {
     matches!(e, Expr::Num(v) if (v * 1e6).fract() != 0.0) || crate::ellipsis::children(e).into_iter().any(rounded_numbers)
 }
 

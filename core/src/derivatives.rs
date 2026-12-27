@@ -29,6 +29,7 @@
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
 //! | [`vector_step`] | ベクトルのまま書いた $\lim_{\mathbf h\to\mathbf0}$（写像の微分の定義） |
 //! | [`named`] | $\frac{\partial f}{\partial x}(1,5)$ の $x$ は $f$ の行の引数の名前 |
+//! | [`numbered`] | 番号で書いた偏微分 $\partial_1f(1,2)$・$D_1f$（$f$ の行の 1 番目の引数） |
 //! | [`point`] | 場合分けの境目・折れ目の $f'(a)$・$f_{xy}(a,b)$（定義の極限） |
 //! | [`subgradient`] | 劣微分 $\partial f(a)$・クラークの劣微分 $\partial_Cf(a)$ |
 //! | [`sided`] | $D_+f(a)$・$D_-f(a)$・$f'_+(a)$・$f'(a+0)$・$D^+f(a)$（ディニ微分）・$D_{\mathrm{sym}}f(a)$（対称微分） |
@@ -56,6 +57,7 @@ use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
 mod bare;
+pub(crate) mod numbered;
 mod ahead;
 pub(crate) mod along;
 mod calc;

@@ -10,7 +10,7 @@
 //! | `{varepsilon}_(ijk)`（同じ名前の行が無いとき） | `(sign(j-i)*sign(k-i)*sign(k-j))` |
 //! | `@sumset(j; ⊤)`（中に $A_{1j}$） | `@sumset(j; 1<=j<=3)` |
 //!
-//! - 大きさは、書いた範囲 → 右辺で同じ番号を使う行列 → その行列を並べた行の範囲 → スライダー n の順に決める。決まらなければ、書き方を案内する
+//! - 大きさは、書いた範囲 → 右辺で同じ番号を使う行列・点（$u_iv_j$）・偏微分（$\partial_i\partial_jf$ の引数の数）→ その行列を並べた行の範囲 → スライダー n の順に決める。決まらなければ、書き方を案内する
 //! - 小文字の $a_{ij}$ を行列 A の成分と読むのは、a を決めた行もスライダーも無いときだけ
 //! - 偏微分の添字 $u_{xy}$ と紛れないように、座標の文字は番号の文字にしない
 
@@ -59,6 +59,9 @@ pub(crate) struct Tables {
     functions: Vec<String>,
     /// 行列の名前と大きさ
     sizes: BTreeMap<String, (usize, usize)>,
+    /// 組で決めた点 `u=(1,2,3)` の成分の数と、2 つ以上の引数を持つ関数の、引数の数
+    points: BTreeMap<String, usize>,
+    arities: BTreeMap<String, usize>,
     rules: BTreeMap<String, Rule>,
     /// 行列の大きさを決めるスライダー
     sliders: BTreeMap<String, Vec<String>>,
@@ -316,7 +319,14 @@ impl Tables {
                 out.heads.insert(name);
             }
         }
+        out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect();
         for s in &scans {
+            if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq)), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2)) {
+                let whole = s.close(2).filter(|e| Some(*e) == s.len_tokens().checked_sub(1));
+                if let Some(n) = whole.map(|e| s.arguments(2, e).len()).filter(|n| *n > 1) {
+                    out.points.entry(name.clone()).or_insert(n);
+                }
+            }
             if let Some((name, r)) = rule(s).filter(|(n, _)| !sheet.params.contains_key(n)) {
                 out.rules.entry(name).or_insert(r);
                 continue;
@@ -392,14 +402,30 @@ impl Tables {
         Err(format!("{0} の大きさが決まっていません。{0}_{{{1}{2}}} = …（1 ≤ {1}, {2} ≤ 3）のように、番号の範囲を書いてください", crate::expand::pretty_name(name), r.letters[0], r.letters[1]))
     }
 
-    /// 行列の成分の番号に使っている文字 `v` の、番号の個数
+    /// 行列・点の成分の番号か、偏微分の番号に使っている文字 `v` の、番号の個数
     fn extent(&self, v: &str, s: &Scan, a: usize, b: usize) -> Option<usize> {
+        self.entry_extent(v, s, a, b).or_else(|| {
+            // \partial_i\partial_jf: 番号は、すぐ後ろの関数の引数の番号
+            let k = (a..b).find(|&k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && letter(s.tok(k + 2)).as_deref() == Some(v) && s.close(k + 1) == Some(k + 3))?;
+            let mut f = k;
+            while matches!(s.tok(f), Some(Tok::Op(o)) if o == "diff") {
+                f = s.close(f + 1)? + 1;
+            }
+            // 座標の文字を番号にした \partial_xf は、その文字での微分
+            self.arities.get(&letter(s.tok(f))?).copied().filter(|_| index_letter(v))
+        })
+    }
+
+    fn entry_extent(&self, v: &str, s: &Scan, a: usize, b: usize) -> Option<usize> {
         (a..b).filter(|&k| s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).find_map(|k| {
             let name = letter(s.tok(k))?;
             let list = indices(s, k + 3, s.close(k + 2)?)?;
             let at = list.iter().position(|i| i.text == v)?;
             if list.len() >= 2 && self.is_sign(&name) {
                 return Some(list.len());
+            }
+            if let ([_], Some(n)) = (list.as_slice(), self.points.get(&name)) {
+                return Some(*n);
             }
             let (r, c) = self.matrix(&name, list.len() == 2).and_then(|m| self.sizes.get(&m)).copied().or_else(|| (name == "M" && !self.heads.contains("M")).then(|| self.only(s)).flatten().map(|m| self.sizes[&m]))?;
             (list.len() == 2).then_some(if at == 0 { r } else { c })

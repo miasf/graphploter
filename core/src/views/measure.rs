@@ -486,8 +486,10 @@ fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, Stri
     }
     let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
     // 端の動く区間 [0, t] と、その交わり。|[0, t]| は t = 0 で 1 点（個数 1）なので、値を入れてから
-    let set = &if op == "size" { set.clone() } else { lebesgue::layers::lined(x, set).unwrap_or_else(|| set.clone()) };
-    let e = lebesgue::layers::moving(x, &m, set)?;
+    let e = lebesgue::layers::moving(x, &m, set).or_else(|| {
+        let set = lebesgue::layers::lined(x, set).filter(|_| op != "size")?;
+        lebesgue::layers::moving(x, &m, &set)
+    })?;
     if let Some(name) = &m.assumed {
         crate::expand::add_note(&format!("長さで測りました（{name} を決めていないとき）"));
     }

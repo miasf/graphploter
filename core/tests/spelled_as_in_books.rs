@@ -241,3 +241,104 @@ fn families_with_a_moving_subscript() {
     // 番号の文字の特殊関数は、そのまま
     fails(&["P_2(3)=14"]);
 }
+
+/// 番号で動く区間の上の積分: 場合分けの変わる点で区間を分けて、厳密に答える
+#[test]
+fn integrals_over_a_moving_interval() {
+    let hump = "f_(n)(x)=n @indicator( @cases(1, 0<x<1/n; 0) )";
+    holds(&["@lim(n,∞) @int(x,0,1) (n @indicator( @cases(1, 0<x<1/n; 0) ))=1"]);
+    holds(&["@int(x,0,1) (@lim(n,∞) (n @indicator( @cases(1, 0<x<1/n; 0) )))=0"]);
+    holds(&[hump, "@lim(n,∞) @int(x,0,1) f_(n)(x)=1"]);
+    holds(&[hump, "@int(x,0,1) @lim(n,∞) f_(n)(x)=0"]);
+    fails(&[hump, "@int(x,0,1) @lim(n,∞) f_(n)(x)=1"]);
+    fails(&[hump, "@lim(n,∞) @int(x,0,1) f_(n)(x)=0"]);
+    // 山の動く先が、積分の範囲の外
+    holds(&["@lim(n,∞) @int(x,0,5) (@indicator( @cases(1, n<x<n+1; 0) ))=0"]);
+    // 多項式でない中身も、区間ごとに
+    holds(&["@int(x,0,2) (@cases(e^x, x<1; 0))=e-1"]);
+    holds(&["@lim(n,∞) @int(x,0,1) (@cases(e^x, x<1-1/n; 0))=e-1"]);
+    holds(&["@lim(k,∞) @int(x,0,1) (k x^k)=1"]);
+    fails(&["@lim(k,∞) @int(x,0,1) (k x^k)=0"]);
+    let power = "f_(n)(x)=n x^n";
+    holds(&[power, "@lim(n,∞) @int(x,0,1) f_(n)(x)=1"]);
+    holds(&[power, "@int(x,0,1) @lim(n,∞) f_(n)(x)=0"]);
+    fails(&[power, "@int(x,0,1) @lim(n,∞) f_(n)(x)=1"]);
+}
+
+/// 上極限・下極限の、もとの定義（後ろの番号だけの上限の下限・その極限）
+#[test]
+fn limsup_by_its_definition() {
+    let a = "a_(n)=(-1)^n (1+1/n)";
+    for form in ["@infof(⦃@supof(⦃a_(n)∣n>=N⦄)∣N>=1⦄)", "@infof(⦃@supof(⦃a_(n)∣n>=N⦄)∣N∈ℕ⦄)", "@inf(N∈ℤ∩[1,∞)) @sup(n∈ℤ∩[N,∞)) a_(n)", "@lim(N,∞) @sup(n∈ℤ∩[N,∞)) a_(n)", "@lim(N,∞) @supof(⦃a_(n)∣n>=N⦄)"] {
+        holds(&[a, &format!("{form}=1")]);
+        fails(&[a, &format!("{form}=2")]);
+    }
+    for form in ["@supof(⦃@infof(⦃a_(n)∣n>=N⦄)∣N>=1⦄)", "@sup(N∈ℤ∩[1,∞)) @inf(n∈ℤ∩[N,∞)) a_(n)", "@lim(N,∞) @inf(n∈ℤ∩[N,∞)) a_(n)"] {
+        holds(&[a, &format!("{form}=-1")]);
+        fails(&[a, &format!("{form}=1")]);
+    }
+    // 全部の番号の上限は、上極限と違う（a_2 = 3/2）
+    holds(&[a, "@supof(⦃a_(n)∣n>=1⦄)=3/2"]);
+}
+
+/// 番号で書いた偏微分は、関数の行の引数の順
+#[test]
+fn partials_by_number() {
+    let f = "f(x,y)=x^2 y^3";
+    holds(&[f, "@diff(1) f(1,2)=16"]);
+    fails(&[f, "@diff(1) f(1,2)=12"]);
+    holds(&[f, "@diff(1) @diff(2) f(1,2)=24"]);
+    holds(&[f, "@diff(2) ^(2)f(1,2)=12"]);
+    holds(&["g(p,q)=p^2 q^3", "@diff(2) g(1,2)=12"]);
+    holds(&[f, "@at(@pdiff(1) f,x,1,y,2) =16"]);
+    fails(&[f, "@at(@pdiff(1) f,x,1,y,2) =12"]);
+    // 微分してから、点を入れる
+    holds(&[f, "@diff(1) f(x,y)=2x y^3"]);
+    assert!(read(&[f, "@diff(3) f(1,2)=0"]).contains("引数は 2 個"));
+}
+
+/// 成分で決めた行列の大きさは、右辺の点・偏微分から決まる
+#[test]
+fn matrices_from_entries_without_ranges() {
+    let (f, h) = ("f(x,y)=x^2+3x y+5y^2", "H_(ij)= @diff(i) @diff(j) f(0,0)");
+    holds(&[f, h, "@det H=11"]);
+    fails(&[f, h, "@det H=10"]);
+    holds(&[f, h, "@det H>0"]);
+    let (u, v, t) = ("u=(1,2,3)", "v=(4,5,6)", "T_(ij)=u_(i)v_(j)");
+    holds(&[u, v, t, "@tr T=32"]);
+    fails(&[u, v, t, "@tr T=30"]);
+    holds(&[u, v, t, "T_(12)=5"]);
+    holds(&[u, v, t, "@rank T=1"]);
+}
+
+/// 文字で動かす族に、整数でない値・文字のままの値を入れた等式
+#[test]
+fn members_of_a_family_at_any_value() {
+    let g = "g_({lambda})(x)=e^(-{lambda}x)";
+    holds(&[g, "g_(1/2)(2)=e^(-1)"]);
+    fails(&[g, "g_(1/2)(2)=e^(-2)"]);
+    let f = "f_(a)(x)=a x";
+    holds(&[f, "f_(a)(1)=a"]);
+    holds(&[f, "f_(2)(3)=6"]);
+}
+
+/// 条件付き確率は、共通部分との比
+#[test]
+fn conditional_probability() {
+    let (a, b) = ("A=⦃2,4,6⦄", "B=⦃4,5,6⦄");
+    holds(&[a, b, "P(A∣B)=2/3"]);
+    fails(&[a, b, "P(A∣B)=1/2"]);
+    let (i, j, p) = ("A=⦃x∣x∈([0,2])⦄", "B=⦃x∣x∈([1,4])⦄", "P(S)=(({lambda} (S))/(6))");
+    holds(&[i, j, p, "P(A∣B)=1/3"]);
+    fails(&[i, j, p, "P(A∣B)=1/6"]);
+}
+
+/// 64 個を超える集合の和も、数直線の区間の並びに
+#[test]
+fn unions_of_many_intervals() {
+    let u = "U_(n)=(n,n+1/2)";
+    let got = read(&[u, "@bigcup(n; 1<=n<=100) U_(n)"]);
+    assert!(!got.contains("誤り"), "{got}");
+    holds(&[u, "50.25∈@bigcup(n; 1<=n<=100) U_(n)"]);
+    fails(&[u, "50.75∈@bigcup(n; 1<=n<=100) U_(n)"]);
+}

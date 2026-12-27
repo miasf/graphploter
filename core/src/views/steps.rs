@@ -1084,7 +1084,9 @@ fn any_rule(line: &str) -> Option<StepRule> {
     }
     // 番号の文字は、1 文字か、波括弧の名前 `{lambda}`
     let letter = match index.strip_prefix('{').and_then(|r| r.find('}')) {
-        Some(end) => &index[..end + 2],
+        // 写像の式 `{G∘F}` は、番号の文字ではない
+        Some(end) if index[1..end + 1].bytes().all(|b| b.is_ascii_lowercase()) => &index[..end + 2],
+        Some(_) => return None,
         None => &index[..index.find(|c: char| !c.is_alphabetic()).unwrap_or(index.len())],
     };
     let var = single_name(letter)?;

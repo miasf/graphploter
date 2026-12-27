@@ -2323,6 +2323,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 自分から作った集合で書いた $Y=U\cup V$（$U=Y\cap(-2,0)$・$V=Y\cap(0,2)$）は、2 つ目の定義でなく主張（`core/src/textbook/again.rs`）
   - **もう決めた関数の 2 つ目の式** $k(n)=\frac{n(n+1)}2$（$k(n)=\sum_{j=1}^nj$ の下の行）・$p(t)=t^2-4t+3$（$p(t)=\det(tI_2-A)$ の下）は、どの値でも等しいかを答える（番号の文字は整数だけ。偽なら反例）。座標の文字の $f(x)=(x+1)^2$ は、今までどおり図の描ける方程式。計算して決めた行列の $N=0$・$N=O$ は、零行列かを答える
   - **文字で動かす関数の族** $g_\lambda(x)=e^{-\lambda x}$・$H_a(x)=\mathbf 1_{[a,\infty)}(x)$: $g_2(0)$・$g_{1/2}(2)$ と、数を入れて使える。名前が特殊関数（$H_n$・$P_n$）と同じでも、書いた定義が優先（番号の文字 $n$・$m$・$\nu$ などの $P_n(x)$ は特殊関数のまま。`core/src/views/steps.rs`）
+  - **番号で動く区間の上の積分** $\lim_{n\to\infty}\int_0^1n\,\mathbf 1_{(0,1/n)}(x)\,dx=1$・$\int_0^1\lim_{n\to\infty}f_n(x)\,dx=0$ は、場合分けの変わる点（$1/n$ など、外の文字の式でよい）で区間を分けて、厳密に答える（`core/src/exact/convert.rs` の `split_integral`。条件が変数の 1 次式のとき）
+  - **$\limsup$・$\liminf$ のもとの定義** $\inf_{N\ge1}\sup_{n\ge N}a_n$・$\inf\{\sup\{a_n\mid n\ge N\}\mid N\ge1\}$・$\lim_{N\to\infty}\sup_{n\ge N}a_n$ は、$\limsup_{n\to\infty}a_n$ と同じ答え（`core/src/textbook/nested_bounds.rs`）
+  - **番号で書いた偏微分** $\partial_1f(1,2)$・$\partial_1\partial_2f$・$\partial_{12}f$・$\partial_1^2f$: 番号は、$f$ を決めた行の引数の順（`core/src/derivatives/numbered.rs`）
+  - **成分で決めた行列の大きさ**: $T_{ij}=u_iv_j$（点 $u$・$v$ の成分の数）・$H_{ij}=\partial_i\partial_jf(0,0)$（$f$ の引数の数）は、番号の範囲を書かなくてよい
+  - **条件付き確率** $P(A\mid B)$（$A$・$B$ が集合の行）: $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{|A\cap B|}{|B|}$（注に書く）。回転数は $\operatorname{ind}(c,0)$ とも書ける
   - **各点での極限** $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=0$（級数も）: $x$ の範囲ごとの値と $X$ を比べ、偽なら反例の点を出す。$x^n\to0$ は $[0,1)$ で真、$[0,1]$ では「反例: $x=1$」（`core/src/limits_state/pointwise.rs`）
   - **部分和の極限** $\lim_{N\to\infty}S(N,x)$（$S(N,x)=\sum_{n=1}^N\frac{x^n}n$）は、無限級数の和の定義どおりに読む（`endless_sums`）
   - **端に引数のある集合の大きさ**: $F(t)=\lambda([0,t])$・$G(s,t)=\lambda([s,t])$・$P(t)=\mu([-t,t])$・$\lambda(\{x\mid x\le t\}\cap[-1,1])$ は曲線になり、$G(3,1)=0$ のように端が逆さなら空集合で 0。$\mu$ に点の重み $\delta_a$ があってもよい（`core/src/views/lebesgue/layers.rs`）

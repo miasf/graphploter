@@ -1094,6 +1094,17 @@ pub(crate) fn claims(lines: &[&str], params: &Params) -> Claims {
     }
 }
 
+/// 番号つきの関数の値 $f_n(x)$ を、全部その式に開いたもの（開けないもの・数値で計算した係数の混ざるものはそのまま）
+pub(crate) fn with_members(defs: &crate::expand::Defs, params: &Params, e: &Expr) -> Expr {
+    e.rewrite(&|e| match e {
+        Expr::Op { op, .. } if op == INDEXED => match claimed_value(&mut Expander::new(defs, params), e) {
+            Ok(Some(Val::S(v))) if v != *e && !crate::exact::convert::rounded_numbers(&v) => Some(v),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// 式の節が、引き受けた名前（`X`・`X_1`・`X_(k)`・`D(2, 3)`・`F_(5)(x)`）なら、その値。スライダーに同じ名前があれば、そちらが勝つ
 pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
     // ∫ c² dc・Σ_c などが束縛する文字は、選んだ元 c とは別のもの
