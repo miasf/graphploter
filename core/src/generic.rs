@@ -227,6 +227,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
             return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
         }
     }
+    // 複素解析の、行どうしで決まる書き方（c_{-1}・調和共役・℘ など）
+    if let Some(read) = crate::complex_rows::open(src, rows, params)? {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
@@ -636,6 +640,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
+    crate::complex_rows::forget();
     let apart = crate::many_definitions::separated(src, rows, params);
     let src = apart.as_deref().unwrap_or(src);
     let own = crate::own_letters::open(src, rows, params);

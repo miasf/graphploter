@@ -182,6 +182,11 @@ fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
     Some(Shape { text: out.replace("' (", "'(").replace("y (", "y(").replace("x (", "x(").replace("z (", "z("), names, var, params })
 }
 
+/// 行の、文字を替えた文・名前の組・元の独立変数（[`super::ode_shape`]）
+pub(super) fn letters(line: &str, sheet: &Sheet) -> Option<(String, Vec<(String, String)>, String)> {
+    shape(line, sheet).map(|s| (s.text, s.names, s.var))
+}
+
 /// 行の解（条件がそろっていて、式で書けるときだけ）
 fn solve(s: &Shape, sheet: &Sheet) -> Option<Solved> {
     let key = format!("{}|{}", s.text, s.params.iter().map(|p| format!("{p}={:?}", sheet.params.get(p))).collect::<Vec<_>>().join(","));

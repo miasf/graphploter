@@ -24,7 +24,7 @@ thread_local! {
 }
 
 /// 式の中で束縛されていない名前
-fn free(e: &Expr) -> Vec<String> {
+pub(crate) fn free(e: &Expr) -> Vec<String> {
     let mut all = Vec::new();
     e.collect_vars(&mut all);
     let bound = RefCell::new(vec!["dx".to_string()]);
@@ -84,6 +84,8 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     }
     let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
+    // 決めていない文字の残る極限の等式は、文字の値で答える
+    let out = crate::complex_rows::letters::settle(source, params, out);
     if !source.contains("@int(") || !(open(&out) || matches!(&out, Err(e) if e.contains("ここでは使えません"))) {
         return out;
     }

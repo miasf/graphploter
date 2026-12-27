@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use crate::eval::Params;
 
 /// 大文字の名前と、同じ値の関数の名前（計算エンジンの字句）
-const NAMES: &[(&str, &str)] = &[("Log", "Log"), ("Arg", "arg"), ("atan2", ""), ("arctan2", "")];
+const NAMES: &[(&str, &str)] = &[("Log", "Log"), ("Arg", "arg"), ("atan2", ""), ("arctan2", ""), ("wpǀ0", "wpǀ0"), ("wpǀ1", "wpǀ1")];
 
 thread_local! {
     /// 式の一覧で自分で決めた大文字の名前

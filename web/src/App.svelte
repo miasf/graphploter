@@ -40,6 +40,7 @@
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
+  import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
@@ -4316,6 +4317,11 @@
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
       for (const k of curveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
+    // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
+    if (!isAux(except) && !except.param) {
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      for (const k of complexRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+    }
     // 解の値 y(2) の行には、その解を決める方程式の行も
     const equation = odeUses.get(except.id)
     if (equation !== undefined) {
@@ -4455,7 +4461,8 @@
     for (const it of items) if (it !== item && rangePaths.has(it.id) && (rangePaths.get(it.id) !== rangePathOf(it) || !!it.error === (rangeOwnerOf(it) !== null))) schedule(it, 0)
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
-    const now = range || curve || isCompanionRow(source) ? source : null
+    const complex = isComplexRow(source)
+    const now = range || curve || complex || isCompanionRow(source) ? source : null
     const before = lastCompanion.get(item.id) ?? null
     if (now === (lastCompanion.get(item.id) ?? null)) return
     if (now === null) lastCompanion.delete(item.id)
@@ -4463,6 +4470,15 @@
     const curves = curve || isCurveRow(before) || equationOfMotion(before)
     const reads = (it: PlotItem) => (curves && (readsCurve(engineTextOf(it.latex, it.view)) || equationOfMotion(engineTextOf(it.latex, it.view)))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
     for (const it of items) if (it !== item && !isAux(it) && reads(it)) schedule(it, 0)
+    // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
+    if (complex || isComplexRow(before)) {
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      const old = rows.with(items.indexOf(item), before)
+      const own = items.indexOf(item)
+      items.forEach((it, k) => {
+        if (it !== item && rows[k] !== null && (complexRowsFor(rows, k).includes(own) || complexRowsFor(old, k).includes(own))) schedule(it, 0)
+      })
+    }
   }
 
   /** 計算の結果から、この行が定義の行かを覚え、定義が変わったら使う式を計算し直す */

@@ -6,6 +6,7 @@ mod expint;
 mod gamma_ext;
 mod hyper;
 mod ortho;
+mod weierstrass_p;
 
 pub use bessel::*;
 pub use elliptic::*;
@@ -13,6 +14,7 @@ pub use expint::*;
 pub use gamma_ext::*;
 pub use hyper::*;
 pub use ortho::*;
+pub use weierstrass_p::*;
 
 use num_complex::Complex64 as C;
 use std::f64::consts::PI;

@@ -207,6 +207,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             depends(r, t.names);
         }
     }
+    // 複素解析の行を先に開いた注と、使った名前
+    for r in rows.iter() {
+        if let Some(t) = crate::complex_rows::told(r) {
+            NOTES.with(|n| n.borrow_mut().push((r.trim().into(), t.notes)));
+            depends(r, t.names);
+        }
+    }
     principal::remember(src.lines().chain(rows.iter().map(String::as_str)), params);
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）
@@ -346,6 +353,16 @@ pub(crate) fn tell(line: &str, note: &str) {
             None => n.push((line.trim().into(), vec![note.into()])),
         }
     });
+}
+
+/// 名前 `name` の経路の、点の式・媒介変数・範囲の両端（範囲が無く、0〜2π で 1 周して戻る道なら、その範囲）
+pub(crate) fn declared_path(name: &str, sheet: &Sheet) -> Option<(String, String, String, String)> {
+    paths::ends(name, sheet)
+}
+
+/// 微分方程式の行の、文字を y と x にそろえた文・名前の組・独立変数
+pub(crate) fn ode_shape(line: &str, sheet: &Sheet) -> Option<(String, Vec<(String, String)>, String)> {
+    solutions::letters(line, sheet)
 }
 
 /// 書き直した行か（終わりの無い列挙・作られる集合）

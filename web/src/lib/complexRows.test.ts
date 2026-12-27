@@ -1,0 +1,45 @@
+// 複素解析の行の読み方を決める行（views/complexRows.ts）と、リーマン球面・格子の上の和の変換
+import { latexToText } from './latex.ts'
+import { complexRowsFor, isComplexRow } from './views/complexRows.ts'
+
+const R = String.raw
+let failed = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) === JSON.stringify(want)) return
+  failed++
+  console.error(`✗ ${name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+}
+const tight = (s: string) => s.replace(/\s/g, '')
+const given = (rows: string[]) => complexRowsFor(rows.map((r) => latexToText(r)), rows.length - 1)
+
+// 展開の行は、係数を使う行にだけ
+const f = R`f(z)=\frac{e^z}{z^3}`
+const laurent = R`f(z)=\sum_{n=-\infty}^{\infty}c_n(z-a)^n`
+check('係数の行に', given([f, laurent, 'c_{-1}']), [1])
+check('番号の添字にも', given([f, laurent, 'c_2']), [1])
+check('等式にも', given([f, laurent, R`c_{-1}=\frac{1}{2\pi i}\oint_{\lvert z\rvert=1}f(z)\,dz`]), [1])
+check('ほかの文字には渡さない', given([f, laurent, 'b_2']), [])
+check('円環の行も一緒に', given([f, R`1<\lvert z\rvert<2`, laurent, 'c_0']), [1, 2])
+check('数列の定義は展開でない', given([R`a_n=\sum_{k=1}^n\frac1k`, 'a_3']), [])
+// 正則の行は、決めていない関数の行に
+check('調和共役', given([R`u=x^2-y^2`, R`u+iv\text{ が正則}`, 'v']), [1])
+check('調和共役の値', given([R`u=x^2-y^2`, R`u+iv\text{ が正則}`, 'v(1,2)-v(0,0)']), [1])
+check('コーシー・リーマン', given([R`u=x^2-y^2`, R`\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}`, R`\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}`, 'v']), [1, 2])
+check('関係の無い行には渡さない', given([R`u+iv\text{ が正則}`, 'x^2+y^2=1']), [])
+// 文字の範囲は、円の上の積分に
+check('半径の範囲', given([R`0<\varepsilon<1`, R`\oint_{\lvert z\rvert=\varepsilon}\frac{dz}{z(z-1)}`]), [0])
+check('R > 2', given(['R>2', R`\oint_{\lvert z\rvert=R}\frac{dz}{z^2+1}`]), [0])
+check('ほかの行には渡さない', given(['R>2', 'y=x^2']), [])
+check('座標の不等式は、文字の範囲でない', isComplexRow(latexToText('x>2')), false)
+check('ふつうの曲線', isComplexRow(latexToText('y=x^2')), false)
+
+// リーマン球面は、定義のまま ℂ ∪ {∞}
+for (const s of [R`\widehat{\mathbb{C}}`, R`\hat{\mathbb C}`, R`\mathbb{C}_\infty`]) check(s, tight(latexToText(R`\infty\in${s}`)), '∞∈(ℂ∪⦃∞⦄)')
+check('アクセントの文字はそのまま', tight(latexToText(R`\hat{x}`)), '{hat_x}')
+// 格子の上の和
+check('格子', tight(latexToText(R`\sum_{\omega\in\Lambda\setminus\{0\}}\frac{1}{\omega^4}`)), '@sumset({omega};{omega}∈{Lambda}∖⦃0⦄)((1)/({omega}^(4)))')
+check('複素の行列式', tight(latexToText(R`\det_{\mathbb{C}}Df`)), "f'(z)")
+check('実の行列式', tight(latexToText(R`\det_{\mathbb{R}}Df`)), '@detDf')
+
+if (failed) throw Error(`${failed} 件落ちました`)
+console.log('complexRows: 通りました')

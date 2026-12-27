@@ -144,7 +144,7 @@ fn sums(e: &Expr) -> Vec<Expr> {
 }
 
 /// 式の中のべき級数と、級数の所を [`TOTAL`] にした式
-pub(super) fn find(x: &mut Expander, e: &Expr, pictured: bool) -> Result<(Series, Expr), String> {
+pub(crate) fn find(x: &mut Expander, e: &Expr, pictured: bool) -> Result<(Series, Expr), String> {
     let e = opened(x, e, 8);
     let all = sums(&e);
     let [one] = all.as_slice() else {

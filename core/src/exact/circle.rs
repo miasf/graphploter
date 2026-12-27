@@ -254,6 +254,12 @@ pub fn parts(t: &Term, k: &str, given: &dyn Fn(&Term) -> Option<Vec<Part>>) -> O
             (n.deg() <= d.deg() && real(b)? > 0.0).then(|| vec![Part::one()])
         }
         Term::Pow(b, e) => single(power(b, e, k)?),
+        // C(a, b) = Γ(a+1)/(Γ(b+1)Γ(a−b+1))
+        Term::Fn(Func::NCr, args) if args.len() == 2 => {
+            let gamma = |t: Term| super::term::call(Func::Gamma, vec![add(vec![t, Term::one()])]);
+            let less = add(vec![args[0].clone(), neg(args[1].clone())]);
+            parts(&mul(vec![gamma(args[0].clone()), pow(gamma(args[1].clone()), Term::int(-1)), pow(gamma(less), Term::int(-1))]), k, given)
+        }
         Term::Fn(f, args) => {
             let [arg] = args.as_slice() else { return None };
             match f {

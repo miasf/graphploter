@@ -762,6 +762,23 @@
   式の一覧で自分で決めた $\operatorname{Log}(t)=\dots$ があれば、その定義。文字 $z,w$ の等式 $e^{\operatorname{Log}z}=z$・$\operatorname{Log}(z^2)=2\operatorname{Log}z$ は、
   決まった点での反例（$z=-1$ で左 $0$、右 $2\pi i$）か、$\operatorname{Log}u=\ln\lvert u\rvert+i\operatorname{Arg}u$ での証明で真偽を言う（`core/src/claim/principal.rs`）。
   片側に $i$ を書いた $\sqrt{-3}=\sqrt3\,i$ は、両側とも複素数として比べる
+- **複素解析の、行どうしで決まる書き方**（`core/src/complex_rows.rs`。使う行にだけほかの行を渡すのは `web/src/lib/views/complexRows.ts`。テストは `core/tests/complex_rows.rs`）
+  - **展開の係数**: $f(z)=\frac{e^z}{z^3}$ と $f(z)=\sum_{n=-\infty}^\infty c_nz^n$ の行があれば、$c_{-1}=\frac12$。係数は $c_n=\operatorname{Res}_{z=a}\frac{f(z)}{(z-a)^{n+1}}$ の数列になるので、
+    $c_{-1}=\frac1{2\pi i}\oint f\,dz$・和・図にそのまま使える。左辺は式そのものでもよく、主要部を別の和 $\sum\frac{b_n}{(z-a)^n}$ に分けてもよい。
+    円環の行 $1<\lvert z\rvert<2$（展開の行の後ろに続けてもよい）があれば、その中の展開。円環の中に特異点がある・極があるのに番号が 0 から、などは、係数が決まらないわけを書く。展開の行が無ければ、書き方を案内する
+  - **収束半径**: `\sum_{n=0}^{\infty}\frac{(z-1)^n}{3^n}\text{ の収束半径}` は 3（`f(z)\text{ の収束半径}`・`\operatorname{radius}` も。式の中でも使える）。$z$ のべき級数だけの行は、収束する円板の図になる
+  - **正則・調和共役**: $u=x^2-y^2+x$ と `u+iv\text{ が正則}`（コーシー・リーマンの方程式の 2 行・`v\text{ は }u\text{ の調和共役}` でも）があれば、$v=2xy+y+C$。
+    定数 $C$ の打ち消し合う行（$v(1,2)-v(0,0)$・$\frac{\partial v}{\partial x}$）は値になる。$u$ が調和でなければ「ありません」とラプラシアンを言う。式の決まっている `f\text{ は正則}` は真偽
+  - **リーマン球面** `\widehat{\mathbb C}`・`\hat{\mathbb C}`・`\mathbb C_\infty`（$=\mathbb C\cup\{\infty\}$）の集合: $\infty\in A$・$\subseteq$・$=$・補集合。∞ が入るかは、条件に $\lvert\infty\rvert=+\infty$・$\frac1\infty=0$ を入れて決め、
+    $\operatorname{Re}z>0$ のように ∞ で値の無い条件は、決めずに断る。図は複素平面の部分で、∞ が入るかを説明に書く。`A\text{ の球の図}` の行は、立体射影で球面に写した 3D の図
+  - **$\wp$ 関数**: 格子の行 $\Lambda=\mathbb Z+i\mathbb Z$ があれば `\wp_\Lambda(z)`・$\wp'$・$\wp''$・$g_2$・$g_3$ の値と図。定義の式 $\frac1{z^2}+\sum_{\omega\in\Lambda\setminus\{0\}}(\dots)$ をそのまま書いた行でも同じ。
+    値は f64 の丸めまでの近似。等式 $\wp(z+1)=\wp(z)$・$\wp'^2=4\wp^3-g_2\wp-g_3$ は、周期・偶奇・格子の対称と微分方程式から証明し、違えば反例の点を言う。
+    格子の上の和は $\frac c{(\omega-p)^k}$ の和のときだけで、絶対収束しない $\sum\omega^{-2}$ には値を付けない
+  - **複素数の係数の微分方程式**: $y'=iy,\ y(0)=1$（別の行の条件でも）の次の行の $y(\pi)=-1$。1 階の線形と、係数が定数の 2〜4 階（右辺 0）
+  - **経路に沿って続けた値**: $\gamma(t)=e^{it},\ 0\le t\le2\pi$ があるとき `\sqrt{z}\text{ の }\gamma\text{ に沿った解析接続}`（`\log z\text{ を }\gamma\text{ に沿って続けた値}`）は $-1$・$2\pi i$。始めの値・主値と分けて言う。枝分かれの点を通る道は断る
+  - **半径が文字の円**: $\oint_{\lvert z\rvert=\varepsilon}\frac{dz}{z(z-1)}$ は、$0<\varepsilon<1$ の行があれば $-2\pi i$。条件が無いか足りなければ、$0<\varepsilon<1$・$\varepsilon>1$ の場合に分けて言い、等式は成り立つ範囲を言う
+  - **決めていない文字の残る極限**: $\lim_{z\to0}\frac{az}z=1$ は「$a=1$ のときだけ成り立つ（真）」（$\lim_{x\to0}\frac{\sin bx}x=3$ なら $b=3$。解いた値は、入れ直して確かめる）
+  - **行列式**: 複素関数の `\det_{\mathbb R}Df` は $\lvert f_z\rvert^2-\lvert f_{\bar z}\rvert^2$（正則なら $\lvert f'(z)\rvert^2$。式を決めずに `f\text{ は正則}` と書いた $f$ でも）
 - 合成・和などの導関数の値 $(f\circ f)'(a)$・$(f+g)''(a)$・$(f\circ f)^{(3)}(a)$（複素数の関数・点でも）
 - 複素数の色分け（陽関数の ⚙）: 値 w = f(x, y) が複素数になる関数を、高さ |w|（または Re w, Im w, arg w）と、偏角 arg w の色相で描く。
   |w| が 2 倍になるごとに明るさの縞が1本入る。頂点ごとに (Re w/|w|, Im w/|w|, log₂|w|) を渡し、色相は画素ごとに計算する

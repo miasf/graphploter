@@ -38,6 +38,9 @@ fn main() {
         let opened = graph_core::generic::install(&rows.join("\n"), &mut own, &params);
         let src = own[0].as_str();
         println!("■ {line}");
+        if src != rows[rows.len() - 1] {
+            println!("  開いた文: {src}");
+        }
         let _ = graph_core::ellipsis::take_readings();
         if let Err(e) = &opened {
             println!("  読めない: {e}");

@@ -9,6 +9,7 @@ import { buildPlotRequest } from '../src/lib/plotClient'
 import { booleanLatex, complexZLatex, isBooleanNotation, latexToText, paramRangeRow, setRegions } from '../src/lib/latex'
 import { complexEvalSource } from '../src/lib/complexEval'
 import { pairReadings, rowText, wantsPixel, withLineMark } from '../src/lib/views/lineMark'
+import { complexRowsFor } from '../src/lib/views/complexRows'
 import { givenConditions } from '../src/lib/odeConditions'
 import { takesFigures, viewRequest, type OtherRow } from '../src/lib/views/settings'
 import { viewDefinitionName } from '../src/lib/views/viewNames'
@@ -141,9 +142,14 @@ function request(rows: Row[], item: Row, sheet: Sheet, given: ReturnType<typeof 
     if (seen.has(key)) shadowed.add(it)
     seen.add(key)
   }
+  // 複素解析の行の読み方を決める行（App.svelte の currentDefinitions と同じ）
+  const all = rows.map((it) => (it.param || it.boolean ? null : (texts.get(it) ?? null)))
+  const companions = item.param ? [] : complexRowsFor(all, rows.indexOf(item)).map((k) => all[k]!)
   const definitions = plain
     .filter((it) => it !== item && nameOf(it) && !shadowed.has(it))
     .flatMap((it) => attempt(() => (it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))) ?? [])
+    .concat(companions)
+    .filter((t, k, list) => list.indexOf(t) === k)
     .join('\n')
   // 座標系: 例の決めた座標系、無ければ r・θ などの名前から自動で
   const axes: [number, number][] = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]

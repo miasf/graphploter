@@ -106,6 +106,20 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
     None
 }
 
+/// 名前 `name` の経路の、点の式・媒介変数・範囲の両端（[`super::declared_path`]）
+pub(super) fn ends(name: &str, sheet: &Sheet) -> Option<(String, String, String, String)> {
+    if let Some((point, range, _)) = declared(name, sheet) {
+        let parts: Vec<&str> = range.split("<=").flat_map(|p| p.split('<')).map(str::trim).collect();
+        let [lo, _, hi] = parts.as_slice() else { return None };
+        return Some((point, range_letter(&range)?, lo.to_string(), hi.to_string()));
+    }
+    sheet.lines.iter().find_map(|l| {
+        let (left, right) = l.split_once('=')?;
+        let (_, t) = head(left).filter(|h| h.0 == name)?;
+        turns(right, &t, sheet).then(|| (right.trim().to_string(), t, "0".to_string(), "2 pi".to_string()))
+    })
+}
+
 /// 範囲つきの組 `(@cases(u,0<=u<=1,0<=v<=1), …)` の、点と条件の並び
 fn bounded(body: &str) -> Option<(String, String)> {
     let part = |c: &str| {
