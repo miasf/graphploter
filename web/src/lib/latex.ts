@@ -227,6 +227,7 @@ const SYMBOLS: Record<string, string> = {
   bot: '⊥',
   complement: '∁',
   mid: '∣',
+  nmid: '∤',
   // 記号の関係 x ∼ y・x ≼ y（文書 13 の RL1。x ∼ y ⇔ … の行で定義して使う。\succeq・\succ は \preceq・\prec の左右を入れ替えて読める）
   sim: '∼',
   cong: '≅',
@@ -491,6 +492,7 @@ function closingBrace(toks: Token[], open: number): number {
 
 /**
  * 積分の中の分子に d の文字がある分数 \frac{dz}{z}・\frac{e^z\,dz}{z-1} を、\frac{1}{z}\,dz・\frac{e^z}{z-1}\,dz にする（文書 6 の Z1）。
+ * 2 つ並べた \frac{dz\,dw}{zw}・\frac{|dz||dw|}{|w|} も同じ。
  * 分母が d で始まる分数（微分 \frac{dy}{dx}）は変えない。積分記号より後の分数だけ
  */
 function fractionDifferentials(toks: Token[]): Token[] {
@@ -525,8 +527,19 @@ function fractionDifferentials(toks: Token[]): Token[] {
         const first = den.find((x) => !SPACES.has(x))
         const derivative = first === 'd' || first === '\\partial' || first === '\\mathrm' || first === '\\operatorname'
         if (at !== undefined && !derivative) {
+          let from = at
           let r = at
-          while (r > 0 && SPACES.has(num[r - 1])) r--
+          for (;;) {
+            while (r > 0 && SPACES.has(num[r - 1])) r--
+            // 続けて書いた d の文字 \frac{dz\,dw}{zw}・\frac{|dz||dw|}{|w|} は、全部を後ろへ
+            const before = [r - 2, r - 5, r - 4, r - 6].find((p) => {
+              if (p < 0) return false
+              const d = num[p] === 'd' || num[p] === '\\mathrm' ? differentialAt(num, p) : null
+              return (d !== null && !d.vector && p + d.len + 1 === r) || p + (arcDifferentialAt(num, p)?.len ?? 0) === r
+            })
+            if (before === undefined) break
+            from = r = before
+          }
           const rest = num.slice(0, r)
           // 分子が ∧ でつないだ形式 \frac{\bar\partial f\wedge dz}{z-a} なら、分母だけを前に出す（文書 39 の WF6）
           if (rest.includes('\\wedge')) {
@@ -534,7 +547,7 @@ function fractionDifferentials(toks: Token[]): Token[] {
             k = denEnd
             continue
           }
-          out.push(t, '{', ...(rest.length > 0 ? rest : ['1']), '}', '{', ...den, '}', '\\,', ...num.slice(at, q))
+          out.push(t, '{', ...(rest.length > 0 ? rest : ['1']), '}', '{', ...den, '}', '\\,', ...num.slice(from, q))
           k = denEnd
           continue
         }
@@ -3807,6 +3820,8 @@ class Converter {
             (big ? (cond.match(/^\s*(\{\w+\})\s*(?:∈|<=|<|>=|>)/) ?? cond.match(/^[^,]*?(?:<=|<|>=|>)\s*(\{\w+\})\s*(?:<=|<|>=|>)/))?.[1] : undefined) ??
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
+            // 方程式の根を動く \sum_{z^3=8}・\sum_{\zeta^3=1}
+            (big ? undefined : rootIndex(cond)) ??
             // 1 の n 乗根を動く \sum_{z^n=1}（文書 44）
             (big ? undefined : cond.match(/^\s*([A-Za-z])\^\([^=]*\)\s*=\s*1\s*$/)?.[1]) ??
             // 0 を除く整数の全体 \sum_{n\ne0}・\sum_{(m,n)\ne(0,0)}（下で「整数を動く」を足す）
@@ -4063,9 +4078,32 @@ class Converter {
           else this.out += formIntegral(subToks, multi, rev, body)
           return
         }
+        // 2 つの複素数の経路の上の ∬ f |dz||dw|: 経路ごとの 1 重の積分の入れ子に
+        if (subToks !== null && hi === null && multi === 2 && !pv) {
+          const arcs = doubleArcs(this.toks, this.i)
+          if (arcs !== null) {
+            const inside = this.toks.slice(this.i, arcs.end)
+            const body = inside.some((t) => !SPACES.has(t)) ? new Converter(inside).run().trim() : '1'
+            this.i = arcs.next
+            const names = arcs.vars.map(engineVar)
+            const over = curvePair(subToks, arcs.vars)?.map((r, k) => `(${names[k]}),${new Converter(r).run().trim()}`)
+            this.out += over
+              ? ` @intset(${over[0]}; {absd_${names[0].replace(/[{}]/g, '')}})(@intset(${over[1]}; {absd_${names[1].replace(/[{}]/g, '')}})(${body})) `
+              : ` @intset(${new Converter(subToks).run().trim()}; ${names.map((v) => `{absd_${v.replace(/[{}]/g, '')}}`).join(',')})(${body}) `
+            return
+          }
+        }
         const integrand = this.integrand(multi)
         const { body, vector } = integrand
         const vars = integrand.vars.map(engineVar)
+        // ∬_{|z|=1, |w|=2} f dz dw も、経路ごとの積分の入れ子
+        if (multi === 2 && !integrand.arc && !vector && !pv && subToks !== null && hi === null && integrand.vars.length === 2 && integrand.vars.every((v) => COMPLEX_PATH_LETTERS.has(v))) {
+          const over = curvePair(subToks, integrand.vars as [string, string])?.map((r, k) => `(${vars[k]}),${new Converter(r).run().trim()}`)
+          if (over) {
+            this.out += ` @intset(${over[0]}; {d_${vars[0].replace(/[{}]/g, '')}})(@intset(${over[1]}; {d_${vars[1].replace(/[{}]/g, '')}})(${body})) `
+            return
+          }
+        }
         if (pv && (subToks === null || hi === null || multi > 1 || vars.length !== 1 || vector)) {
           throw new LatexError(`${pv === 'fpint' ? '有限部分（f.p.）' : '主値（PV）'}は、∫_a^b … dt の形の 1 重の定積分に付けてください`)
         }
@@ -5254,6 +5292,14 @@ function unitVectorBefore(toks: Token[], start: number, end: number): { letter: 
   } else if (/* \\hat{\\mathbf{n}} */ toks[k - 1] === '}' && toks[k - 2] === '}' && /^[A-Za-z]$/.test(toks[k - 3] ?? '') && toks[k - 4] === '{' && wraps.includes(toks[k - 5]) && toks[k - 6] === '{' && wraps.includes(toks[k - 7])) {
     letter = toks[k - 3]
     k -= 7
+  } else if (toks[k - 1] === 'n') {
+    // 太字にしない F \cdot n\,dS: \cdot の前がベクトル場の名前か、その値 F(x,y,z) のとき
+    let j = k - 1
+    while (j > start && SPACES.has(toks[j - 1])) j--
+    const before = toks.slice(start, j - 1).filter((t) => !SPACES.has(t)).join('')
+    if (toks[j - 1] !== '\\cdot' || !/^(?:[A-Z]|\\(?:mathbf|vec|boldsymbol)\{[A-Za-z]\})(?:(?:\\left)?\([^()]*\))?$/.test(before)) return null
+    letter = 'n'
+    k--
   }
   if (letter === null) return null
   while (k > start && SPACES.has(toks[k - 1])) k--
@@ -5271,6 +5317,53 @@ function arcDifferentialAt(toks: Token[], p: number): { v: string; len: number }
   const right = left ? (toks[after] === '\\right' ? 1 : -1) : 0
   if (right < 0 || !['|', '\\vert', '\\rvert'].includes(toks[after + right])) return null
   return { v: d.v, len: after + right + 1 - p }
+}
+
+/** 複素数の経路の上を動く、積分の文字 */
+const COMPLEX_PATH_LETTERS = new Set(['z', 'w', '\\zeta', '\\xi'])
+
+/** 位置 from からの中身と、続けて書いた 2 つの弧長 |dz||dw|。中に別の積分があれば null（内側の積分の |dw| と、外側の |dz|） */
+function doubleArcs(toks: Token[], from: number): { end: number; vars: [string, string]; next: number } | null {
+  let depth = 0
+  for (let p = from; p < toks.length; p++) {
+    const t = toks[p]
+    if (INTEGRALS.has(t)) return null
+    const first = depth === 0 ? arcDifferentialAt(toks, p) : null
+    if (first) {
+      let q = p + first.len
+      while (SPACES.has(toks[q] ?? '')) q++
+      const second = arcDifferentialAt(toks, q)
+      if (!second || second.v === first.v || ![first.v, second.v].every((v) => COMPLEX_PATH_LETTERS.has(v))) return null
+      return { end: p, vars: [first.v, second.v], next: q + second.len }
+    }
+    if (['{', '(', '[', '\\{', '\\begin', '\\left'].includes(t)) depth++
+    else if (['}', ')', ']', '\\}', '\\end', '\\right'].includes(t)) {
+      depth--
+      if (depth < 0) return null
+    }
+    // \left( の ( と \right) の ) は、\left・\right で数えた
+    if (t === '\\left' || t === '\\right') p++
+  }
+  return null
+}
+
+/** 積分の下に並べた条件 `|z|=1,|w|=2`・`|z|=|w|=1` を、文字ごとの条件に。どちらの文字にも等式があるときだけ */
+function curvePair(sub: Token[], vars: readonly string[]): [Token[], Token[]] | null {
+  const uses = (part: Token[]) => vars.filter((v) => part.includes(v))
+  const out: [Token[], Token[]] = [[], []]
+  for (const cond of splitTop(sub, (t) => t === ',' || t === '\\land' || t === '\\wedge')) {
+    const sides = splitTop(cond, (t) => t === '=')
+    // |z| = |w| = 1 は、文字の無い辺とそれぞれ等しい
+    const plain = sides.filter((s) => uses(s).length === 0)
+    const parts = sides.length > 2 && plain.length === 1 ? sides.filter((s) => s !== plain[0]).map((s) => [...s, '=', ...plain[0]]) : [cond]
+    for (const part of parts) {
+      const own = uses(part)
+      if (own.length !== 1) return null
+      const at = out[vars.indexOf(own[0])]
+      at.push(...(at.length > 0 ? [','] : []), ...part)
+    }
+  }
+  return out.every((c) => c.includes('=')) ? out : null
 }
 
 // ---- 分割と測度の字句の道具（文書 28 の RL0）----
@@ -5555,6 +5648,10 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
       if (unit && ((d.v === 's' && 'Tt'.includes(unit.letter)) || (['S', 'A', '\\sigma'].includes(d.v) && 'nN'.includes(unit.letter)))) {
         return { end: unit.at, vars: [d.v === 's' ? 'r' : 'S'], vector: true, next: p + d.len + 1 }
       }
+    }
+    // 太字にしない F · dS・F · dr（· の後に d があるので、内積）
+    if (!d.vector && toks[end - 1] === '\\cdot' && end - 1 > start && (d.v === 'S' || (d.v === 'r' && multi === 1))) {
+      return { end: end - 1, vars: [d.v], vector: true, next: p + d.len + 1 }
     }
     if (d.vector) {
       if (toks[end - 1] !== '\\cdot') throw new LatexError('ベクトル場の積分は F \\cdot d\\mathbf{r} の形で書いてください')
@@ -7458,6 +7555,31 @@ function rangedIndices(cond: string): string[] {
 }
 
 /**
+ * 最初の条件が文字の連鎖 `0<=i<j`・`i<j<k` で、別の等式の 1 つの辺 `i+j`・`i+j+k` が、その文字を全部使っているときの添字。
+ * 等式の無い `1<=i<j<=n` の端の n は、今までどおり外の文字（2026-12-08 の Q4）
+ */
+function tiedIndices(pieces: string[]): string[] | null {
+  const chain = pieces[0].split(/<=|</).map((s) => s.trim())
+  if (chain.length < 3 || /[>=≠]/.test(pieces[0].replace(/<=/g, '<')) || chain.some((s) => !/^(?:[a-m]|\d+)$/.test(s))) return null
+  const letters = chain.filter((s) => /^[a-m]$/.test(s))
+  if (letters.length < 2 || new Set(letters).size !== letters.length) return null
+  const sum = (side: string) => {
+    const plain = side.replace(/\s/g, '')
+    return /^[a-m0-9+*^()]+$/.test(plain) && letters.every((n) => plain.includes(n)) && [...plain].every((c) => !/[a-m]/.test(c) || letters.includes(c))
+  }
+  return pieces.slice(1).some((p) => /^[^<>=≠]+=[^<>=≠]+$/.test(p) && p.split('=').some(sum)) ? letters : null
+}
+
+/** 複素数の文字の方程式 `z^(3)=8`・`z^(2)+z+1=0`・`{zeta}^(3)=1`（続けて z≠1）が決める添字の文字 */
+function rootIndex(cond: string): string | undefined {
+  const [first, ...rest] = topCommas(cond).map((s) => s.trim())
+  const letter = /^[^<>=≠∈∉∣⊆]*=[^<>=≠∈∉∣⊆]*$/.test(first ?? '') ? /(?<![A-Za-z_{])(?:[zw]|\{(?:zeta|omega|xi)\})(?![A-Za-z_])/.exec(first)?.[0] : undefined
+  // 上の端を書く前の \sum_{z=1} は、方程式でない
+  if (letter === undefined || /@/.test(first) || first.split('=').some((side) => side.trim() === letter)) return undefined
+  return rest.every((p) => p.startsWith(`${letter}≠`) || p.startsWith(`${letter} ≠`)) ? letter : undefined
+}
+
+/**
  * 式の値の条件で決まる添字（文書 44）: `a^(2)+b^(2)=n`・`a+b=n,a,b>=0`・`ab<=n,a,b>=1`・`k^(2)<=n`。最初の条件の、文字が 2 つ以上ある辺
  * （無ければ、1 文字の式 k² ≤ n の側）の文字が添字で、反対の辺の文字 n は外の文字。並べた `a,b>=0` は 1 つずつに開く。
  * 範囲が決まるかは計算エンジンが見る。1 文字の等式 x² = 4 は、整数を動くとは限らないので読まない
@@ -7498,6 +7620,9 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
   const pieces = topCommas(each).map((s) => s.trim())
   const listed = rangedIndices(each)
   if (listed.length > 0) return { names: listed, cond: each }
+  // 0<=i<j,i+j=6・i<j<k,i+j+k=9: 連鎖の端の文字 j も、別の等式で動く添字と一緒に決まるなら添字
+  const tied = tiedIndices(pieces)
+  if (tied !== null) return { names: tied, cond: each }
   // 範囲が先に書いてあれば、その文字が添字（1≤m≤n, gcd(m,n)=1 の n は外の文字）
   if (ranged(pieces[0]) !== undefined) return null
   // 名前を並べた条件 a,b>=0（a だけの片と b>=0）を 1 つずつに
@@ -7515,6 +7640,9 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
   }
   if (waiting.length > 0) return null
   if (sized.length > 1) return { names: [...new Set(sized)], cond: open.join(',') }
+  // i<j,i,j∈S: ∈ で範囲を書いた文字が添字
+  const members = open.map((p) => /^([A-Za-z])\s*∈/.exec(p)?.[1]).filter((n): n is string => n !== undefined)
+  if (members.length > 1 && members.length === new Set(members).size && open.length > members.length) return { names: members, cond: open.join(',') }
   for (const p of open) {
     if (/[∈∉∣⊆⊂⊊∧∨≠]/.test(p) || !/[<>=]/.test(p)) continue
     const sides = p.split(/<=|>=|<|>|=/).map((s) => s.trim())
@@ -7875,6 +8003,7 @@ function firstIndex(toks: Token[]): string | null {
 /** \not の後の関係 → 否定の命令 */
 const NEGATED: Record<string, string> = {
   '\\subset': '\\nsubset', '\\subseteq': '\\nsubseteq', '\\supset': '\\nsupset', '\\supseteq': '\\nsupseteq', '\\in': '\\notin', '=': '\\ne',
+  '\\mid': '\\nmid',
 }
 
 /**
@@ -9335,6 +9464,25 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
 const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
 
+/** 2 つの複素数の経路の上の ∬ f |dz||dw|・∬ f dz dw（範囲は \\{(z,w)\\mid |z|=1,|w|=2\\} か、括弧の無い条件）の分類。ほかの形なら null */
+function twoPaths(sub: Token[], toks: Token[], from: number, span: { vars: string[] }): IntegralKind | null {
+  const arcs = doubleArcs(toks, from)
+  const vars = arcs?.vars ?? span.vars
+  if (vars.length !== 2 || !vars.every((v) => COMPLEX_PATH_LETTERS.has(v))) return null
+  const open = sub[0] === '\\left' && sub[1] === '\\{' ? 2 : sub[0] === '\\{' ? 1 : 0
+  const cond = open === 0 ? sub : splitTop(sub.slice(open, sub.length - open), (t) => t === '\\mid').slice(1).flat()
+  const paths = curvePair(cond, vars)
+  if (paths === null) return null
+  const [a, b] = vars.map((v) => PARAM_SYMBOL[v] ?? ({ '\\zeta': 'ζ', '\\xi': 'ξ' }[v] ?? v))
+  const [da, db] = arcs ? [`|d${a}|`, `|d${b}|`] : [`d${a}`, `d${b}`]
+  return {
+    kind: arcs ? '2 つの経路の弧長についての積分' : '2 つの経路の上の複素積分',
+    region: `複素平面の経路の組（${a} は ${plainText(paths[0]).trim()}、${b} は ${plainText(paths[1]).trim()} の上）`,
+    formula: `∬ f ${da} ${db} = ∫ (∫ f ${db}) ${da}（${arcs ? '経路ごとの弧長の積分を順に計算する。f = 1 なら 2 つの経路の長さの積' : '経路ごとの複素積分を順に計算する。閉じた経路の向きは反時計回り'}）`,
+    undrawn: '図はありません（2 つの複素数の組は、実数で 4 つの成分があります）',
+  }
+}
+
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = foldsOf(sym)
@@ -9398,6 +9546,8 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     }
     sub = tokenize(def)
   }
+  const pair = multi === 2 && !span.vector ? twoPaths(sub, toks, head.k, span) : null
+  if (pair !== null) return pair
   // 曲線を横切る F · n ds の曲線は、F · dr と同じ平面の曲線
   const across = span.vector && span.vars.length === 1 && span.vars[0] === 'n'
   const rt = regionTokens(sub, across ? ['r'] : span.vars, multi)
@@ -10781,7 +10931,9 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     { role: 'path', latex: regionDisplayLatex(region0) ?? region0, label: k === 1 ? '経路' : '積分する曲面' },
     ...(field ? [{ role: 'field' as const, latex: joinToks(field), label: 'ベクトル場' }] : []),
   ]
-  const f = joinToks(body)
+  // 名前だけで書いた場 F は、点 (x, y, z) での値の形にする（前は F · (∇G) が F(∇G) と読まれて、描けなかった）
+  const named = vector && fieldOf(body, true) === null
+  const f = named ? `\\left.${joinToks(body)}\\right|_{${names.map((v) => `${v}=${v}`).join(',')}}` : joinToks(body)
   const g = joinToks(eqs[0])
   const d = (v: string, eq = g) => `\\frac{\\partial}{\\partial ${v}}\\left(${eq}\\right)`
   const between = (h: string, v: string) => `\\min\\left(0,${h}\\right)\\le ${v}\\le\\max\\left(0,${h}\\right)`
@@ -10967,8 +11119,8 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const row = extendedPlaneMap(latex)
-    const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row))))))
+    const { row, mark } = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -10978,16 +11130,25 @@ export function latexToText(latex: string): string {
 }
 
 /**
- * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto` も）は、関数の定義 `f(z)=\frac1z`。
- * f(0)=∞・f(∞)=0 は、計算エンジンが値の行で言う（core の limits_state/undefined.rs）
+ * 拡張した複素平面の間の写像の宣言 `f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`（`z\mapsto`・`\mathbb C\cup\{\infty\}` も）は、
+ * 関数の定義 `f(z)=\frac1z` に、宣言の印（両側とも `@sphere`、値の側だけなら `@tosphere`）を付けた文。f(0)=∞・f(∞)=0 は、宣言した写像の値の行として
+ * 計算エンジンが答える（core の textbook/spheres.rs・limits_state/undefined.rs）。宣言だけの行の \widehat{\mathbb C} は、\mathbb C\cup\{\infty\} に直す
  */
-function extendedPlaneMap(latex: string): string {
-  if (!/\\(?:wide)?hat/.test(latex)) return latex
-  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
-  const extended = String.raw`(?:\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane})`
-  const m = new RegExp(String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*${extended}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${extended}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)*(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
-  if (!m || (m[2] !== undefined && m[2] !== m[1])) return latex
-  return `${m[1]}(${m[3] ?? m[4]})=${m[5].trim()}`
+function extendedPlaneMap(latex: string): { row: string; mark: string } {
+  const same = { row: latex, mark: '' }
+  if (!/\\(?:wide)?hat|\\infty/.test(latex) || !/\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])/.test(latex)) return same
+  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C(?![A-Za-z]))`
+  const hat = String.raw`\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})`
+  const union = String.raw`(?:\\left)?\(?\s*${plane}\s*\\cup\s*(?:\\left)?\\\{\s*\\infty\s*(?:\\right)?\\\}\s*(?:\\right)?\)?`
+  const extended = String.raw`(?:${hat}|${union})`
+  const head = String.raw`^\s*([A-Za-z])\s*(?::|\\colon(?![A-Za-z]))\s*(${extended}|${plane})\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*(${extended}|${plane})`
+  const m = new RegExp(String.raw`${head}\s*(?:,|\\[ ,;:]|\\q?quad(?![A-Za-z])|\s)+(?:([A-Za-z])\s*(?:\\left)?\(\s*([a-z])\s*(?:\\right)?\)\s*=|([a-z])\s*\\(?:long)?mapsto(?![A-Za-z]))(.+)$`, 's').exec(latex)
+  const wide = (side: string) => new RegExp(`^${extended}$`).test(side)
+  if (m && (wide(m[2]) || wide(m[3])) && (m[4] === undefined || m[4] === m[1])) {
+    return { row: `${m[1]}(${m[5] ?? m[6]})=${m[7].trim()}`, mark: !wide(m[3]) ? '' : wide(m[2]) ? ' @sphere' : ' @tosphere' }
+  }
+  if (new RegExp(`${head}\\s*$`).test(latex)) return { row: latex.replace(new RegExp(hat, 'g'), String.raw`\mathbb C\cup\{\infty\}`), mark: '' }
+  return same
 }
 
 /** 余りの環の上の和・積の行（[`residueSums`]） */
@@ -11173,8 +11334,8 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const row = extendedPlaneMap(latex)
-    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))
+    const { row, mark } = extendedPlaneMap(latex)
+    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row))))))))))) + mark
     setTextCache.set(latex, text)
     return text
   } catch (e) {

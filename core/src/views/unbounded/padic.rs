@@ -70,6 +70,10 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if let Some((name, args, body)) = definition(text) {
         return metric(row, &name, &args, &body);
     }
+    // 番号が全部決まる Σ・Π の式と等式（$\sum_{p\mid360}\nu_p(360)=6$）は、値を計算する今までの道で
+    if ["@sum", "@prod"].iter().any(|w| text.contains(w)) && settled(text, row.params) {
+        return Ok(Shaped::No);
+    }
     if let Some((0, end, norm, p, x)) = call(text, 0).filter(|c| c.1 == text.len()) {
         let _ = end;
         return single(row, norm, &p, &x, &of);
@@ -81,6 +85,23 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         return Err(REAL.into());
     }
     law(row).map(Shaped::Scene)
+}
+
+/// 式と等式の行の文字が、Σ・Π の番号とスライダーだけで、級数でもないか
+fn settled(text: &str, params: &crate::eval::Params) -> bool {
+    let Ok(chains) = crate::parser::parse_system_with(text, &crate::expand::names()) else { return false };
+    let endless = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|e| {
+            found.set(found.get() || matches!(e, Expr::Binder { args, .. } if args.iter().any(|a| a.infinity_sign().is_some())));
+            None
+        });
+        found.get()
+    };
+    chains.iter().flat_map(|c| &c.exprs).all(|e| {
+        let moving = crate::discrete::moving::letters(e);
+        !endless(e) && crate::limits_state::row::free(e).iter().all(|n| moving.contains(n) || params.contains_key(n))
+    })
 }
 
 /// 値だけの行

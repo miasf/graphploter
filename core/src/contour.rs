@@ -77,7 +77,9 @@ pub(crate) fn lettered(args: &mut [Expr]) {
     let path = match &args[0] {
         Expr::Var(p) if *p == v => args[1..args.len() - 1].iter().any(curve),
         Expr::Var(_) | Expr::List(..) => args.len() == 3,
-        _ => false,
+        // 点の式と範囲（別の行の経路を `textbook/paths.rs` が開いた形）
+        Expr::Tuple(_) => false,
+        _ => args.len() == 4 && matches!(&args[1], Expr::Op { op, args } if op.starts_with("rel:") && args.len() == 3),
     };
     if !path {
         return;

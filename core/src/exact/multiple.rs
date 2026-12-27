@@ -280,6 +280,10 @@ fn symbolic(g: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Resul
 /// 数の端の定積分。$(-\infty, \infty)$ の偶関数・奇関数と、$\int_0^\infty x^n e^{-kx^m}dx$ の型を先に見る
 fn one_var(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Result<Term, Stop> {
     let zero = Point::Finite(Term::zero());
+    // cos・sin とガウス関数の積 $\int_{-\infty}^\infty\cos(ax)e^{-bx^2}dx$（奇関数の半分は初等的に書けないので、分ける前に）
+    if let Some(v) = super::fourier::waved_gauss(f, x, a, b, asm) {
+        return v;
+    }
     match (a, b) {
         (Point::MinusInf, Point::PlusInf) => {
             let m = subst(f, x, &neg(Term::Sym(x.into())));
@@ -1020,6 +1024,21 @@ fn subst_many(t: &Term, map: &[(String, Term)]) -> Term {
     out
 }
 
+/// 等式 1 つの閉じた曲面の上の、多項式の流束・面積分（[`super::closed_surfaces`]）。当てはまらなければ None
+fn on_closed_surface(c: &mut Converter, names: &[String], chains: &[Expr], vec_mode: bool, diffs: &[String], body: &Expr) -> Option<Term> {
+    use super::closed_surfaces::{value, Body};
+    let [Expr::Op { op, args }] = chains else { return None };
+    let (true, [l, r]) = (op == "rel:=" && names.len() == 3 && matches!(diffs, [d] if d == "S"), args.as_slice()) else { return None };
+    let bind: Vec<(String, Term)> = names.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect();
+    let f = c.term_with(bind.clone(), &Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))).ok()?;
+    match c.term_with(bind, &apply_fields(body, names)).ok()? {
+        Term::Tuple(v) if vec_mode => value(&f, names, &Body::Flux(&v)),
+        Term::Tuple(_) | Term::List(_) | Term::Matrix(..) => None,
+        g if !vec_mode => value(&f, names, &Body::Area(&g)),
+        _ => None,
+    }
+}
+
 /// 範囲の上の積分 `@intset(点, 条件…; 印)(中身)`（展開の前の構文木の引数）
 pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     let (Some(point), Some(body)) = (args.first(), args.last()) else { return Err(nf("範囲の積分の形が違います")) };
@@ -1076,6 +1095,9 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     }
     let xyz: Vec<String> = XYZ.iter().map(|s| s.to_string()).collect();
     let names = plain_names(point);
+    if let Some(v) = names.as_ref().and_then(|n| on_closed_surface(c, n, &chains, vec_mode, &diffs, body)) {
+        return Ok(if rev && vec_mode { neg(v) } else { v });
+    }
     if joined && (vec_mode || names.as_ref().is_none_or(|n| n.len() != 2)) {
         return Err(nf("この領域の条件はまだ厳密に扱えません"));
     }

@@ -1191,11 +1191,14 @@ pub fn closed_form_traced(term: &Term, k: &str, lo: &Term, hi: &Term, budget: &B
     let value = tidy(&value, &syms, budget);
     // (2) 値の確かめ
     if let Err(why) = value_check(term, k, lo, hi, &value, &syms, budget) {
-        return Err(nf(format!("閉じた形の確かめに失敗しました（{why}）")));
+        return Err(nf(format!("{MISMATCH}（{why}）")));
     }
     rules.push("端の文字に 20 通りの数を入れ、項を足した値と比べた");
     Ok(Ok(Closed { value, rules }))
 }
+
+/// 閉じた形が、項を足した値と合わなかったときの理由の頭
+const MISMATCH: &str = "閉じた形の確かめに失敗しました";
 
 /// 座標・媒介変数の文字か
 fn coordinate(s: &str) -> bool {
@@ -1272,6 +1275,10 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         Err(Stop::NotFound(s)) => rep.outcome = Outcome::NotFound(s),
         Err(Stop::NotExist(s)) => rep.outcome = Outcome::NotExist(s),
         Err(Stop::TimeUp) => rep.outcome = Outcome::NotFound("時間切れ".into()),
+    }
+    // 閉じた形が文字の値で分かれる $\sum_{j=0}^{n-1}e^{2\pi ijk/n}$ は、文字が全部スライダーなら、今の値で 1 項ずつ足す道へ
+    if matches!(&rep.outcome, Outcome::NotFound(why) if why.starts_with(MISMATCH)) && syms.iter().all(|s| params.contains_key(s)) {
+        return None;
     }
     Some(rep)
 }

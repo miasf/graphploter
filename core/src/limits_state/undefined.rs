@@ -2,7 +2,8 @@
 //!
 //! 文字が $z$・$w$・$\zeta$ の関数は、拡張した複素平面 $\widehat{\mathbb C}=\mathbb C\cup\{\infty\}$ での値も言う:
 //! どの向きから近づいても絶対値が限りなく大きくなれば $\infty$、1 つの数に近づけばその数、向きで違えば「決まらない」。
-//! 値が数の行・等式の答えは、今までの道のまま（添え書きだけ）。
+//! 値が数の行・等式の答えは、今までの道のまま（添え書きだけ）。$f(0)=\infty$ を真か偽と言うのは、$f\colon\widehat{\mathbb C}\to\widehat{\mathbb C}$ と
+//! 宣言した写像（[`crate::textbook::spheres`]）だけ。宣言が無ければ「定義されません」
 
 use super::{eval, State};
 use crate::equation::Plot;
@@ -104,6 +105,11 @@ fn number_text(v: C) -> String {
 }
 
 impl Called {
+    /// ∞ を引数か値に取れると宣言した写像か
+    fn on_sphere(&self) -> bool {
+        crate::textbook::spheres::ends(&self.name).is_some_and(|e| e.to && (e.from || self.at.is_some()))
+    }
+
     fn with(&self, put: &Expr) -> Expr {
         self.body.substitute(&|n| (n == AT).then(|| put.clone()))
     }
@@ -175,12 +181,22 @@ pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) 
         Ok(_) => false,
         Err(e) => !e.contains("値が実数になりません"),
     };
-    if !quick || source.contains(|c| "∈∣⇔⇒∧∨¬∀∃⦃≤≥<>≠".contains(c)) || settled(&old) {
+    // 「T(0) = ∞ は真」と決めた等式も、写像の宣言が要るので見る
+    let decided = settled(&old);
+    if !quick || source.contains(|c| "∈∣⇔⇒∧∨¬∀∃⦃≤≥<>≠".contains(c)) || decided && (old.is_err() || !source.contains('=')) {
         return old;
     }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return old };
     let [chain] = chains.as_slice() else { return old };
     match (chain.exprs.as_slice(), chain.rels.as_slice()) {
+        // 拡張した複素平面の上の写像と宣言してあれば、∞ も値
+        ([_], []) if decided => old,
+        ([e], []) if crate::expand::kind_label().is_none() && called(e, params).is_some_and(|c| c.on_sphere() && c.told(params).is_some() && matches!(c.extended(params), Extended::Infinity)) => {
+            crate::value::remember(Vec::new());
+            crate::expand::clear_notes();
+            crate::expand::set_kind("値: ∞（拡張した複素平面 ℂ̂ の点。どの向きから近づいても、絶対値が限りなく大きくなる）".into());
+            Ok(Plot::Multi(Vec::new()))
+        }
         ([e], []) if wanted(e) && crate::expand::kind_label().is_none() && crate::expand::def_line().is_none() => {
             let Some(v) = crate::equation::constant_expression(source, params).ok().and_then(|e| Program::compile_with(&e, &[], params).ok().map(|_| e)).and_then(|e| value(&e, None, params).map(|v| (v, e))) else { return old };
             let finite = v.0.re.is_finite() && v.0.im.is_finite();
@@ -225,6 +241,11 @@ pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) 
             let Some(why) = c.told(params) else { return old };
             if !c.complex {
                 return old.map_err(|e| format!("{e}。{why}"));
+            }
+            if !c.on_sphere() {
+                let (f, a) = (crate::expand::screen_name(&c.name), c.at.map_or("∞".to_string(), number_text));
+                let how = if matches!(c.extended(params), Extended::Infinity) || c.at.is_none() { format!("。ℂ̂ の値の等式として調べるには、{f}: ℂ̂ → ℂ̂ と宣言してください") } else { String::new() };
+                return Err(format!("{f}({a}) は定義されません（{why}）{how}"));
             }
             let answer = |yes: bool| {
                 crate::value::remember(Vec::new());

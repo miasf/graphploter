@@ -38,6 +38,14 @@ fn letters(chain: &Chain, params: &Params) -> Vec<String> {
                     bound.borrow_mut().push(var.clone());
                 }
             }
+            // 経路の上を動く z（$\oint_{\lvert z\rvert=2}(zI-A)^{-1}dz$）
+            if let Expr::Op { op, args } = x {
+                if op == "intset" {
+                    if let Some(Expr::Var(z)) = args.first().filter(|_| args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("mode:d_") || op.starts_with(crate::contour::INNER)))) {
+                        bound.borrow_mut().push(z.clone());
+                    }
+                }
+            }
             None
         });
     }

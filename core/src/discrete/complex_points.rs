@@ -213,7 +213,8 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let answers = again.as_ref().is_some_and(|b| signs(b, false));
     let mut free = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut free));
-    free.retain(|n| !row.params.contains_key(n) && !crate::expand::is_defined(n));
+    let moving: Vec<String> = sides.iter().flat_map(super::moving::letters).collect();
+    free.retain(|n| !moving.contains(n) && !row.params.contains_key(n) && !crate::expand::is_defined(n));
     free.sort();
     free.dedup();
     let real = |n: &String| matches!(n.as_str(), "x" | "y" | "t" | "theta" | "phi" | "a" | "b" | "c" | "r");

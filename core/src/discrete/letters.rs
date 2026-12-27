@@ -186,18 +186,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let mut names = Vec::new();
     chain.exprs.iter().for_each(|e| e.collect_vars(&mut names));
     // 番号の条件で書いた Σ・Π の番号は、動く文字
-    let mut bound = Vec::new();
-    let found = std::cell::RefCell::new(&mut bound);
-    chain.exprs.iter().for_each(|e| {
-        let _ = e.rewrite(&|x| {
-            if let Expr::Op { op, args } = x {
-                if matches!(op.as_str(), "sumset" | "prodset") {
-                    args[0].collect_vars(&mut found.borrow_mut());
-                }
-            }
-            None
-        });
-    });
+    let bound: Vec<String> = chain.exprs.iter().flat_map(super::moving::letters).collect();
     names.retain(|n| !bound.contains(n));
     names.sort();
     names.dedup();
@@ -434,7 +423,8 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
 fn along_parameter(sides: &[Expr], params: &Params) -> Shaped {
     let mut names = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut names));
-    names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+    let moving: Vec<String> = sides.iter().flat_map(super::moving::letters).collect();
+    names.retain(|n| !moving.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
     let free = ["t".to_string()];
     if names.is_empty() || names.iter().any(|n| n != "t") || !sides.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], params)) {
         return Shaped::No;

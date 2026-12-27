@@ -7,6 +7,7 @@
 //! - [`eval`]: 式から状態を求める（積分・主値・有限部分・級数・極限と、その四則）
 //! - [`ends`]: 端の近くの振る舞いを、式の極限で調べる（数値の積分が大きくなっただけでは $+\infty$ と言わない）
 //! - [`cases`]: 文字の条件つきの答え（$\int_1^\infty x^{-s}dx$ は $s>1$ のとき $\frac1{s-1}$、ほかは $+\infty$）
+//! - [`loops`]: 文字で変わる円の上の複素積分の、文字の条件つきの答え・[`root_sums`]: 1 の n 乗根の上の和の、n と k の条件つきの答え
 //! - [`parts`]: 主値・有限部分（書いたときだけの約束）
 //! - [`row`]: 行の入口。今までの道が答えを出せなかった行だけを受ける（前に出ていた答え・絵は変えない）
 //!
@@ -17,7 +18,9 @@ pub(crate) mod cases;
 mod complex_ends;
 pub(crate) mod ends;
 pub(crate) mod eval;
+mod loops;
 pub(crate) mod parts;
+mod root_sums;
 pub(crate) mod row;
 pub(crate) mod say;
 mod transforms;
@@ -43,6 +46,8 @@ pub(crate) enum State {
     Sides(Box<State>, Box<State>),
     /// 正の部分と負の部分が、どちらも限りなく大きくなる（$\infty-\infty$）
     Cancels,
+    /// 複素積分の経路の上に極がある
+    Hits,
 }
 
 impl State {
@@ -68,6 +73,7 @@ impl State {
             (Value(a), Value(b)) => Value(add(vec![a, b])),
             // 値の無いものを足しても、値は決まらない
             (Cancels, _) | (_, Cancels) => Cancels,
+            (Hits, _) | (_, Hits) => Hits,
             (Oscillates | Sides(..), _) | (_, Oscillates | Sides(..)) => Oscillates,
             (Infinite(a), Infinite(b)) => if a == b { Infinite(a) } else { Cancels },
             (Infinite(a), _) | (_, Infinite(a)) => Infinite(a),
@@ -93,6 +99,7 @@ impl State {
             State::Oscillates => "振動して、どの値にも近づきません".into(),
             State::Sides(l, r) => format!("左からは {}、右からは {} に近づきます", l.marked(), r.marked()),
             State::Cancels => "正の部分と負の部分がどちらも限りなく大きくなるので、値が決まりません（∞ − ∞）".into(),
+            State::Hits => "経路の上に極があります".into(),
         }
     }
 
@@ -106,6 +113,7 @@ impl State {
             State::Oscillates => "振動して値なし".into(),
             State::Sides(l, r) => format!("左右で違う（左から {}、右から {}）", l.told(), r.told()),
             State::Cancels => "∞ − ∞ に発散して値なし".into(),
+            State::Hits => "値なし（経路の上に極がある）".into(),
         }
     }
 

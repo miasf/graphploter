@@ -40,6 +40,7 @@ mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod open_indices;
 mod many;
 pub(crate) use many::as_region;
 mod surface_poles;
@@ -2950,6 +2951,11 @@ pub fn contour_report() -> Option<crate::contour::Report> {
     CONTOUR.with(|c| c.borrow().clone())
 }
 
+/// 経路の図の記録を捨てる。成分ごとに積分した行列では、1 つの成分だけの留数の和になるため
+pub(crate) fn forget_contour() {
+    CONTOUR.take();
+}
+
 /// 展開の途中で値を使ったパラメータ（[`install`] の後。Σ の範囲など、展開した式に残らないもの）
 pub fn used_params() -> Vec<String> {
     USED_PARAMS.with(|u| u.borrow().clone())
@@ -3555,12 +3561,20 @@ pub(crate) enum IndexSet {
 
 /// 集合の上の Σ・Π（`@sumset(n; 条件)`）の添字の名前と集合（厳密値の道から使う。p の慣習の読み方の文も残す）
 pub(crate) fn index_set(sum: bool, vars: &Expr, cond: &crate::parser::Formula, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
+    index_set_for(sum, vars, cond, None, params)
+}
+
+/// [`index_set`]。中身 `body` が分かれば、範囲の書いていない添字の組も（[`Expander::enumerate_open`]）
+pub(crate) fn index_set_for(sum: bool, vars: &Expr, cond: &crate::parser::Formula, body: Option<&Expr>, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
     let defs = current();
     let mut x = Expander::new(&defs, params);
     let names = Expander::index_vars(vars)?;
     let cond = index_condition(if sum { "Σ" } else { "Π" }, &names, cond)?;
     let set = match x.unbounded_set(&names, &cond)? {
-        IndexSet::Values(_) => IndexSet::Values(x.enumerate(&names, &cond)?),
+        IndexSet::Values(_) => IndexSet::Values(match body {
+            Some(body) => x.enumerate_open(&names, &cond, body, sum)?,
+            None => x.enumerate(&names, &cond)?,
+        }),
         s => s,
     };
     Ok((names, set))
@@ -5843,7 +5857,7 @@ impl<'a> Expander<'a> {
         if let Some(e) = ranged {
             return Ok(e);
         }
-        let values = match self.enumerate(&names, &cond) {
+        let values = match self.enumerate_open(&names, &cond, body, sum) {
             Ok(values) => values,
             // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
             Err(e) => {
@@ -10275,6 +10289,26 @@ impl<'a> Expander<'a> {
         self.boundary_sum(&pts, &fields, &coefs, names)
     }
 
+    /// 閉じた曲面 `eq` = 0 の上の、多項式の流束・面積分の値（[`crate::exact::closed_surfaces`]）
+    fn closed_surface(&mut self, eq: &Expr, fields: &[Expr], params: &[String], flux: bool) -> Option<f64> {
+        use crate::exact::{closed_surfaces::{value, Body}, convert::Converter, term::Term};
+        let defs = current_defs();
+        let used = crate::eval::Program::compile_with(&fields.iter().cloned().reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b)))?, &params.iter().map(String::as_str).collect::<Vec<_>>(), self.params).ok()?;
+        let v = crate::exact::with_work_limit(2_000_000, || {
+            let mut c = Converter::new(&defs, self.params);
+            let bind: Vec<(String, Term)> = params.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect();
+            let f = c.term_with(bind.clone(), eq).ok()?;
+            let v = fields.iter().map(|e| c.term_with(bind.clone(), e).ok()).collect::<Option<Vec<_>>>()?;
+            value(&f, params, &if flux { Body::Flux(&v) } else { Body::Area(v.first()?) })
+        })
+        .0?;
+        let (re, im) = crate::exact::ball::value(&v, 64).ok()?.to_f64();
+        (im == 0.0 && re.is_finite()).then(|| {
+            record_used_params(used.used_params());
+            re
+        })
+    }
+
     /// 1 次式に解けない等式で書いた曲線・曲面（`{(x, y) | x² + y² = 1}`・`{(x, y, z) | x² + y² + z² = 1, z ≥ 0}`）の上の積分。
     /// 点と重みは `implicit.rs` が数値で求める（変数 `params` の空間の曲線・曲面の、弧長・面積の重みと、単位接線・枠）。
     /// 点の成分 `comps`（`params` の式。ふつうは変数そのもの）で写した先の弧長・面積・F · dr・F · dS にする。
@@ -10372,6 +10406,13 @@ impl<'a> Expander<'a> {
             (Expr::Tuple(_), false) => return Err("ベクトル場を積分するなら F · dr・F · dS の形で書いてください".into()),
             (_, false) => vec![g.clone()],
         };
+        // 球面・楕円面などの上の多項式は、公式ですぐに（`exact/closed_surfaces.rs`）
+        let plain = comps.iter().zip(params).all(|(c, v)| matches!(c, Expr::Var(w) if w == v));
+        if let ((3, 1, 3), true, true) = ((p, q, dim), plain && pairs.is_empty(), vec_mode || matches!(measure, Measure::Natural | Measure::Plain)) {
+            if let Some(v) = self.closed_surface(&eqs[0], &fields, params, vec_mode) {
+                return Ok(Expr::Num(if orientation(rev, vec_mode, measure) == Some(true) { -v } else { v }));
+            }
+        }
         // 被積分関数が変数とパラメータだけの式なら、その細かさにも合わせて点を置く
         let probes: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &names, self.params).ok()).collect();
         let traced_paths = if k == 1 && probes.is_some() { crate::implicit::traced(&manifold) } else { None };

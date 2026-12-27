@@ -257,8 +257,9 @@ fn sums_with_conditions_on_expressions() {
     for row in ["y=@sumset((a,b); a^(2)+b^(2)=x) 1", "y=@sumset((a,b); a+b=x,a>=0,b>=0) ab"] {
         assert!(kind(&[], row).starts_with("整数の点"), "{row}: {}", kind(&[], row));
     }
-    // 下の端が決まらない和は、決めつけない
-    for row in ["@sumset((i,j); i+j=5) ij", "@sumset((a,b); ab=6,a>=0,b>=0) 1", "@sumset((a,b); a-b=2,a>=0,b>=0) 1"] {
+    // 下の端が決まらない和は、決めつけない（pa1: 0 からでも 1 からでも同じ値の Σ_{i+j=5} ij = 4 + 6 + 6 + 4 は、範囲を聞かずに答える。中身が 1 なら違う）
+    pairs(&[(&[], "@sumset((i,j); i+j=5) ij=20", "@sumset((i,j); i+j=5) ij=10")]);
+    for row in ["@sumset((i,j); i+j=5) 1", "@sumset((a,b); ab=6,a>=0,b>=0) 1", "@sumset((a,b); a-b=2,a>=0,b>=0) 1"] {
         assert!(kind(&[], row).contains("範囲を"), "{row}: {}", kind(&[], row));
     }
 }

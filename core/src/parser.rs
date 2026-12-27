@@ -1352,7 +1352,7 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             // 貼り付けた ⋯（U+22EF）・⋱（U+22F1）も同じ …（文書 19 の D1）
             '…' | '⋯' | '⋱' => Tok::Ellipsis,
             '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
-            | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
+            | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '∤' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
             '∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃' => Tok::Sym(c),
             // 代数の書き方（文書 32 の BA2。`algebra` が、読む前に書き直す）: 妥当 ⊨・束の演算 ⊓ ⊔・決めた演算 ⋆ ⊞ ⊠ と、記号の添字 ∧_(K)
@@ -4353,7 +4353,7 @@ impl Parser<'_> {
             let ends = match tok {
                 Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') if depth == 0 => true,
                 Tok::Eof | Tok::Semi => true,
-                Tok::Sym('∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∣') | Tok::Comma if depth == 0 => true,
+                Tok::Sym('∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∣' | '∤') | Tok::Comma if depth == 0 => true,
                 _ => false,
             };
             if ends {
@@ -4612,6 +4612,11 @@ impl Parser<'_> {
             (_, Some('∣')) => {
                 self.next();
                 Ok(divides(e, self.expr()?, pos))
+            }
+            // 割り切らない d ∤ n
+            (_, Some('∤')) => {
+                self.next();
+                Ok(Formula::Not(Box::new(divides(e, self.expr()?, pos))))
             }
             (_, Some('∈')) => {
                 self.next();

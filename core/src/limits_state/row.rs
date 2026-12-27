@@ -24,7 +24,7 @@ thread_local! {
 }
 
 /// 式の中で束縛されていない名前
-fn free(e: &Expr) -> Vec<String> {
+pub(crate) fn free(e: &Expr) -> Vec<String> {
     let mut all = Vec::new();
     e.collect_vars(&mut all);
     let bound = RefCell::new(vec!["dx".to_string()]);
@@ -66,7 +66,7 @@ fn coordinate(n: &str, params: &Params) -> bool {
 const UNSETTLED: [&str; 11] = ["Σ の項が実数の値になりません", "収束", "発散", "振動", "一致しません", "決められません", "確かめられません", "確認できません", "回数の上限", "0 に近づかない", "求めきれません"];
 
 /// 今までの答えが、決まらなかったか
-fn open(old: &Result<Plot, String>) -> bool {
+pub(super) fn open(old: &Result<Plot, String>) -> bool {
     match old {
         Err(e) => UNSETTLED.iter().any(|w| e.contains(w)),
         Ok(Plot::Limit { .. }) => false,
@@ -78,6 +78,11 @@ fn open(old: &Result<Plot, String>) -> bool {
 
 /// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
+    let out = settle_line(source, params, old);
+    super::root_sums::settle(source, params, super::loops::settle(source, params, out))
+}
+
+fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
     let old = old.map_err(crate::rings::hint);
     if let Some(p) = beyond(source, params, &old) {
         return Ok(p);
@@ -96,6 +101,14 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
         return out;
     }
     let work = crate::exact::DEFAULT_WORK / 2;
+    // 値だけの行 $\int_{-\infty}^\infty\cos(ax)e^{-bx^2}dx$ の、文字のままの値と条件
+    if let ([e], Err(old)) = (chain.exprs.as_slice(), &out) {
+        let told = if old.contains(" のとき ") { None } else { crate::exact::with_work_limit(work, || super::transforms::told(e, &letters, params)).0 };
+        return match told {
+            Some(t) => Err(format!("{old}。{t}")),
+            None => out,
+        };
+    }
     let Some(kind) = crate::exact::with_work_limit(work, || super::transforms::answer(chain, &letters, params)).0 else { return out };
     crate::value::remember(Vec::new());
     crate::expand::clear_notes();
