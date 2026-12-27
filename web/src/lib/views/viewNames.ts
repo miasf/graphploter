@@ -244,6 +244,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'X,Y∼N', insert: 'X,Y\\sim N\\left(0,1\\right)', ja: '独立な 2 つの乱数' },
       { label: 'X,Z∼ⁱⁱᵈN', insert: 'X,Z\\overset{\\mathrm{iid}}{\\sim}N\\left(0,1\\right)', ja: '独立で同じ分布の乱数（iid の印は、無くても同じ意味）' },
+      { label: '(X,Y)∼N(μ,Σ)', insert: '\\left(X,Y\\right)\\sim N\\left(\\left(0,0\\right),\\begin{pmatrix}2&1\\\\1&2\\end{pmatrix}\\right)', ja: '2 次元の正規分布: 平均の点と、分散・共分散の行列（散布図に 1σ・2σ の楕円）' },
       { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む道すじ（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
     ],
   },
@@ -306,6 +307,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '乱数', feature: 'random', label: 'f_X(x)', insert: 'f_{X}\\left(x\\right)', ja: '乱数 X の密度（とびとびの値なら、その値になる確率。組の密度 f_{X,Y}(x,y) も。長押しで分布関数・条件つきの密度・範囲を書かない Σ）',
+    variants: [
+      { label: 'F_X(x)', insert: 'F_{X}\\left(x\\right)', ja: '分布関数 P(X ≤ x)' },
+      { label: 'f_{Y∣X}(y∣x)', insert: 'f_{Y\\mid X}\\left(x\\mid1\\right)', ja: 'X の値を決めたときの Y の密度（(X,Y) ∼ N(μ,Σ) のような行と一緒に）' },
+      { label: 'Σₓ x P(X=x)', insert: '\\sum_{k}kP\\left(X=k\\right)', ja: 'とびとびの値の乱数の平均の定義: k は X の取る値の全部を動く' },
+    ],
+  },
+  {
     group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで条件つきの平均・分散・共分散・相関）',
     variants: [
       { label: 'E[X | X>a]', insert: 'E\\left[X\\mid X>#?\\right]', ja: '条件つきの平均: 条件に合うときだけの平均' },
@@ -330,6 +339,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',
     variants: [
       { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
+      { label: 'eig(Cov(P))', insert: '\\operatorname{eig}\\left(\\operatorname{Cov}\\left(P\\right)\\right)', ja: '点の並び P の主成分: 共分散行列の固有値と向きに、1σ・2σ の楕円を重ねる' },
       { label: 'cov', insert: '\\operatorname{cov}\\left(P\\right)', ja: '点の並び P の共分散行列（点の個数 n で割る）。4 成分以上の点の行は、⚙「見せ方」で広がりの向きから見られる' },
       { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
@@ -1299,7 +1309,7 @@ function isAlgebraText(text: string): boolean {
 
 /** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
 const DISTRIBUTION =
-  /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
+  /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
 
 const CHAIN_TERM = String.raw`(?:\d+\s*\*?\s*)?(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_\d+)?(?!\w)`
 /** 名前の整数倍の和と差だけの式（2 項以上） */
@@ -1339,6 +1349,12 @@ export function viewDefinitionName(source: string): string | null {
   if (parts) return plainName(parts[1]) + (parts[2] ?? '')
   // 乱数の宣言 X ∼ N(0,1)・X_k ∼ …・X, Y ∼ …（代表は初めの名前）
   const [left, right, ...more] = text.split('∼')
+  // まとめて決めた正規分布の組 (X, Y) ∼ N(μ, Σ)（core/src/views/random/vector.rs。代表は初めの名前）
+  if (right !== undefined && more.length === 0 && /^\{?(?:N|cal_N|MVN|BVN|Normal)\}?(?:_\w|_\(\w+\))?\s*\(.+\)$/s.test(right.trim())) {
+    const group = /^(?:\((.+)\)|⟦(.+)⟧)\s*(?:\^\((?:T|⊤)\))?$/s.exec(left.trim())
+    const parts = (group?.[1] ?? group?.[2] ?? '').split(/[,;]/).map((s) => s.trim())
+    if (parts.length > 1 && parts.every((n) => /^(?:[A-Z]|\{[A-Z]\w*\})(?:_\d+)?$/.test(n))) return plainName(parts[0].split('_')[0]) + (parts[0].split('_')[1] ?? '')
+  }
   if (right !== undefined && more.length === 0 && DISTRIBUTION.test(right.trim())) {
     // 括弧の中のカンマ（X_(i,j)）では分けない
     const names = left.split(/,(?![^()]*\))/).map((s) => s.trim())

@@ -26,6 +26,11 @@ const texts: [string, string][] = [
   [raw`E[|X|]`, 'E[ abs(X)]'],
   [raw`E[|X||X>0]`, latexToText(raw`E[|X||X>0]`)],
   [raw`V(X)`, 'V(X)'],
+  // 条件つきの密度の縦棒（f の添字が大文字から始まるときだけ）
+  [raw`f_{Y|X}(y|x)`, 'f_(Y∣X)(y∣x)'],
+  [raw`f_{Y\mid X}\left(y\mid1\right)`, 'f_(Y∣X)(y∣1)'],
+  [raw`f_{X|X>1}(2)`, 'f_(X∣X>1)(2)'],
+  [raw`F_X(|x|)`, 'F_(X)( abs(x))'],
   [raw`\rho(X,Y)`, 'rho (X,Y)'],
   // 有限集合の一様分布。2 つの数の区間 U(0,1) と見分ける
   [raw`X\sim U\{0,1\}`, 'X∼U⦃0,1⦄'],
@@ -51,6 +56,11 @@ const names: [string, string | null][] = [
   [raw`X\sim\operatorname{Geom}(0.3)`, 'X'],
   [raw`X_k\sim\operatorname{Cauchy}(0,1)`, 'X'],
   [raw`X\sim U\{1,2,3\}`, 'X'],
+  [raw`X\sim\operatorname{Cauchy}`, 'X'],
+  [raw`(X,Y)\sim N\left((0,0),\begin{pmatrix}2&1\\1&2\end{pmatrix}\right)`, 'X'],
+  [raw`\begin{pmatrix}X\\Y\end{pmatrix}\sim\mathcal N(m,S)`, 'X'],
+  [raw`(U_1,U_2)\sim N(0,0,1,1,0.5)`, 'U1'],
+  [raw`(x,y)\sim(u,v)`, null],
   [raw`dX_t=-X_t\,dt+0.5\,dW_t`, 'X'],
   [raw`\mathrm{d}S_t=\mu S_t\,\mathrm{d}t`, 'S'],
   [raw`N\sim\operatorname{PP}\left(2\right)`, 'N'],
@@ -72,7 +82,7 @@ check('平面の道の行', [hasFeature(row(raw`(X_t,Y_t)`, 'sde'), 'sde'), hasF
 
 // キー: 足した書き方が、長押しのどれかから入る。押して入る式は、どれも読める
 const inserts = VIEW_KEYS.filter((k) => k.group === '乱数').flatMap((k) => [k.insert, ...(k.variants ?? []).map((v) => v.insert)])
-for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t', 'dB_t', 'PP', 'mathrm{iid}', 'max_{1', 'perp']) {
+for (const part of ['Ber', 'Geom', 'NB', 'HG', 'sim t', 'chi^2', 'sim F', 'Cauchy', 'LogNormal', 'Weibull', 'mid X>', 'mid Y', 'Var', 'sigma', 'Cov', 'rho', 'dX_t', 'dS_t', 'dB_t', 'PP', 'mathrm{iid}', 'max_{1', 'perp', 'f_{X}', 'F_{X}', 'f_{Y', 'left(X,Y']) {
   check(`${part} のキー`, inserts.some((i) => i.includes(part)), true)
 }
 for (const insert of inserts) {

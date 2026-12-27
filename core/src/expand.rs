@@ -5795,6 +5795,12 @@ impl<'a> Expander<'a> {
             let args: Vec<Expr> = args.iter().map(|a| a.substitute(&put)).collect();
             return self.set_sum(sum, &args);
         }
+        // Σ_x x P(X=x) の x は、X の取る値の全部
+        if sum && matches!(**cond, crate::parser::Formula::True) {
+            if let Some(e) = crate::views::random::over_support(self, &names, body)? {
+                return Ok(e);
+            }
+        }
         let cond = index_condition(sym, &names, cond)?;
         let shared = if let [v] = names.as_slice() { same_range(v, &cond, body) } else { None };
         let body = shared.as_ref().unwrap_or(body);

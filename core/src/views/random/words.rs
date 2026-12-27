@@ -81,7 +81,7 @@ pub(super) fn spelled(text: &str, taken: &dyn Fn(&str) -> bool) -> bool {
 }
 
 /// 条件か（関係か、集合への所属・論理の記号がいちばん外にある）
-fn is_condition(text: &str) -> bool {
+pub(super) fn is_condition(text: &str) -> bool {
     let mut depth = 0;
     text.chars().any(|c| {
         match c {
@@ -113,6 +113,15 @@ pub(super) fn rewritten_row(line: &str, claims: &Claims, taken: &dyn Fn(&str) ->
 
 /// 平均・分散・共分散の書き方を命令に書き直した文。直す所が無ければ `None`
 pub(super) fn rewritten(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    // 添字の書き方 f_X(x)・F_X(x)・μ_X を、先に命令・平均の文に
+    if let Some(open) = super::shorthand::opened(text, claims, taken) {
+        return Some(spelled_out(&open, claims, taken).unwrap_or(open));
+    }
+    spelled_out(text, claims, taken)
+}
+
+/// 平均・分散・共分散の頭（[`HEADS`]）を直した文
+fn spelled_out(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Option<String> {
     if !text.contains(['[', '(', '}']) {
         return None;
     }

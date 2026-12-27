@@ -39,6 +39,10 @@ fn moment(x: &mut Expander, args: &[Expr], what: Statistic, title: &str) -> Resu
     };
     // 数の並び・有限集合の平均（文書 30 の DF1。前は並びのまま返し、分散は 0 だった）
     if cond.is_none() {
+        // 点の並びの平均は、成分ごとの平均の点
+        if let Some(m) = if what == Statistic::Mean { crate::views::principal::middle(x, a)? } else { None } {
+            return Ok(Val::S(m));
+        }
         if let Some(v) = crate::views::spread::data_moment(x, args, what == Statistic::Var)? {
             return Ok(Val::S(num(v)));
         }
@@ -70,6 +74,10 @@ enum Reached {
 
 /// 平均か分散を、和・積分で求める（条件の確率が 0 なら誤り）
 fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> Result<Reached, String> {
+    // 1 次式の方程式で決まる過程の 1 次式は、平均と分散の式から
+    if let Some(v) = cond.is_none().then(|| increments::value(e, what == Statistic::Var, params)).flatten() {
+        return Ok(Reached::Value(v, How::Sum));
+    }
     // ブラウン運動の道に沿った積分は、伊藤の等長性などから（文書 41 の CG5）
     if cond.is_none() {
         use crate::views::stochastic::{known, What};
@@ -109,7 +117,7 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
 }
 
 /// 条件の無い量の平均（`square` なら分散）の、和か積分での値
-pub(super) fn fixed(e: &Expr, square: bool, params: &Params) -> Option<f64> {
+pub(in crate::views) fn fixed(e: &Expr, square: bool, params: &Params) -> Option<f64> {
     match reached(e, None, if square { Statistic::Var } else { Statistic::Mean }, params).ok()? {
         Reached::Value(v, _) => Some(v),
         _ => None,
@@ -323,6 +331,9 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
 
 /// 2 つの量の共分散を、分布の式か、和・積分で
 fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
+    if let Some(v) = increments::shared(a, b, params) {
+        return Ok(Reached::Value(v, How::Sum));
+    }
     if let Some(r) = crate::views::stochastic::known(crate::views::stochastic::What::Cov, &[a, b], params) {
         if r.is_ok() || increments::split(&[a.clone(), b.clone()], params).is_none() {
             return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
@@ -732,7 +743,8 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
     if row.source.contains('⟂') && !defs.views.is_empty() {
         return apart::row(row);
     }
-    if defs.views.is_empty() || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+    // 乱数の無い一覧では、データの平均の等式 E[P] = (2, 3) だけ
+    if defs.views.is_empty() && !row.source.contains("@mean(") || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
         return Ok(Shaped::No);
     }
     // 和の極限（大数の法則・中心極限定理）と、値の不等式（文書 36 の RG9）
@@ -765,17 +777,23 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         parsed.push((text, e));
     }
     // 左辺が名前 1 つ（Y = …）なら定義、確率・平均の無い等式はほかの行
-    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr"].iter().any(|n| t.contains(n));
+    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| t.contains(n));
     if !valued(&parsed[0].0) || matches!(parsed[0].1, Expr::Var(_)) {
         return Ok(None);
     }
     let mut out = Vec::new();
+    let mut points: Vec<Option<Vec<f64>>> = Vec::new();
     for (_, e) in &parsed {
         ESTIMATES.with(|s| *s.borrow_mut() = Some(Vec::new()));
         let all = reading(Which::All, || crate::expand::expand(e, row.params)).map_err(explain);
         let found = ESTIMATES.with(|s| s.borrow_mut().take()).unwrap_or_default();
         let all = all?;
         let vars: Vec<String> = (0..found.len()).map(estimate_name).collect();
+        if let Expr::Tuple(items) = &all {
+            // 点の並びの平均の点
+            points.push(if found.is_empty() { items.iter().map(|e| constant(e, row.params)).collect::<Option<Vec<f64>>>() } else { None });
+            continue;
+        }
         if random(&all) || matches!(all, Expr::Tuple(_) | Expr::List(..)) || free_vars(&all, row.params).iter().any(|v| !vars.contains(v)) {
             return Ok(None);
         }
@@ -786,6 +804,14 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         };
         let text = if found.is_empty() { value.map_or("値なし".into(), short) } else { value_scene(&Row { draw: false, ..*row }, &all, &vars, &found)?.kind };
         out.push((text, value, exact));
+    }
+    if !points.is_empty() {
+        let [Some(a), Some(b)] = points.as_slice() else { return Ok(None) };
+        let text = |v: &[f64]| format!("({})", v.iter().map(|v| short(*v)).collect::<Vec<_>>().join(", "));
+        let near = a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3));
+        let mut s = Scene::new(format!("左辺: {}、右辺: {}", text(a), text(b)));
+        s.note(if near { "両辺は同じ点です（計算の丸めの範囲で。証明ではありません）" } else { "両辺は違う点です" });
+        return Ok(Some(s));
     }
     let same = match (&out[0], &out[1]) {
         ((_, Some(a), true), (_, Some(b), true)) => {

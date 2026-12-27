@@ -2329,6 +2329,18 @@ class Converter {
     this.toks[start + sides[0].length] = '\\mid'
   }
 
+  /** 条件つきの密度・分布関数 `f_{Y|X}(y|x)`・`F_{X|X>1}(x)` の、添字と括弧の縦棒 1 本を `\mid` と同じに読む（f・F・p は読んだ後） */
+  private densityBars(): void {
+    const at = this.skipSpaces()
+    if (this.toks[at] !== '_' || this.toks[at + 1] !== '{') return
+    const sub = bracketSpan(this.toks, at + 1, ['{'])
+    const bar = (t: Token) => t === '|' || t === '\\vert'
+    if (!sub || !/^[A-Z]/.test(sub.inner.join('').trim()) || splitTop(sub.inner, (t) => bar(t) || t === '\\mid').length !== 2) return
+    const k = sub.inner.findIndex(bar)
+    if (k >= 0) this.toks[at + 2 + k] = '\\mid'
+    this.conditionBar(sub.next)
+  }
+
   // ---- 分割と測度（文書 28 の RL0）。どの文にするかの表は docs/plan-integration-theory.md の記録「RL0」----
 
   /** 次の、空白でない字句の位置 */
@@ -2917,6 +2929,7 @@ class Converter {
     if (this.measureNotation(t)) return
     // 確率 P(X\le1)（括弧の中が乱数の条件のときだけ。P(x)・P(1,2) は今までどおり。文書 25 の FV0）
     if (t === 'P' || t === 'E' || t === 'V') this.conditionBar(this.i)
+    if (t === 'f' || t === 'F' || t === 'p') this.densityBars()
     if (t === 'P' && this.probability(false)) return
     // 半径 R の円 Re^{it}: 文字の R と e。続けて書くと実部 Re と読む
     if (t === 'R' && this.peek() === 'e' && this.toks[this.i + 1] === '^') {

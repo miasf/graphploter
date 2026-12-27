@@ -36,6 +36,7 @@ use crate::timing;
 mod apart;
 mod cells;
 mod closed;
+pub(super) mod density;
 mod expect;
 mod family;
 mod inequality;
@@ -44,7 +45,9 @@ pub(super) mod laws;
 pub(super) mod increments;
 mod moments;
 mod pairs;
+mod shorthand;
 mod truncated;
+mod vector;
 mod words;
 use expect::How;
 use laws::HOW;
@@ -53,6 +56,9 @@ pub(crate) use family::{extremum, over_numbers};
 pub use moments::equality;
 pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
 pub(super) use laws::dist;
+pub(super) use moments::fixed as mean_of;
+pub(crate) use density::{over_support, pdf, pdf_given, pdf_within};
+pub(super) use vector::rings as vector_rings;
 
 /// 標本の番号の変数（標本の全部のとき。利用者は書けない名前）
 pub(super) const SAMPLE: &str = "#sample";
@@ -540,6 +546,8 @@ enum Held {
     Passed,
     /// 乱数を引数に取る定義 $\operatorname{Var}(X)=E[(X-E[X])^2]$: 引数の名前と、書き直した右辺の文
     Rule(Vec<String>, String),
+    /// まとめて決めた乱数の組 $(X,Y)\sim N(\mu,\Sigma)$
+    Vector(vector::Vector),
 }
 
 const LABEL: &str = "乱数";
@@ -567,7 +575,7 @@ fn outside(text: &str) -> Option<Vec<String>> {
     let (mut depth, mut inside, mut out) = (0usize, None, Vec::new());
     for t in crate::parser::tokenize(text).ok()? {
         match t.tok {
-            Tok::Op(o) if inside.is_none() && ["prob", "mean", "var", "cov", "corr"].contains(&o.as_str()) => inside = Some(depth),
+            Tok::Op(o) if inside.is_none() && ["prob", "mean", "var", "cov", "corr", "pdf", "pdfgiven", "pdfwithin"].contains(&o.as_str()) => inside = Some(depth),
             Tok::LParen => depth += 1,
             Tok::RParen => {
                 depth = depth.saturating_sub(1);
@@ -590,7 +598,7 @@ pub(super) fn spoken(text: &str, row: &str, params: &Params) -> Option<String> {
 
 /// 文に、乱数の名前か確率・平均の記号があるか
 pub(super) fn mentions(text: &str, claims: &super::Claims) -> bool {
-    if ["@prob", "@mean", "@var", "@cov", "@corr"].iter().any(|n| text.contains(n)) {
+    if ["@prob", "@mean", "@var", "@cov", "@corr", "@pdf"].iter().any(|n| text.contains(n)) || shorthand::written(text, claims) {
         return true;
     }
     !claims.is_empty() && crate::parser::tokenize(text).is_ok_and(|toks| toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if random_claim(claims, v))))
@@ -610,6 +618,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     if line.contains('∼') {
+        if let Some(v) = vector::read(line) {
+            let fresh = v.names.iter().all(|n| usable(n) && !known.params.contains_key(n)) && !known.lines.iter().any(|l| l.contains('∼') && l.contains('⇔'));
+            return fresh.then(|| with(&v.names.clone(), Held::Vector(v)));
+        }
         let d = declared(line)?;
         let fresh = d.names.iter().all(|n| usable(n) && !known.params.contains_key(n));
         let slider = matches!(&d.spec, Spec::Density(f) if known.params.contains_key(f));
@@ -627,10 +639,18 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         c.callable = true;
         return Some(c);
     }
+    // 括弧の中の = （f_{Y ∣ X = 1}(y)）は、定義の = でない
+    if left.matches('(').count() != left.matches(')').count() {
+        return None;
+    }
     if left.ends_with(['<', '>', '!', ':']) || !mentions(line, known.claims) || words::is_statement(line, known.claims) {
         return None;
     }
     let left = left.trim();
+    // 密度の値の等式 f_X(1) = 2e^(−2)
+    if shorthand::is_value(left, known.claims) {
+        return None;
+    }
     // 分布で決めた集合関数 ν(A) = P_X(A)²（文書 41 の CG8）は、測度の機能が読む
     if left.ends_with(')') && right.contains("P_(") && super::measure::set_function_line(line, known.lines, known.params) {
         return None;
@@ -781,6 +801,7 @@ fn starts_walk(name: &str) -> bool {
 fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
     match held(claim) {
         Some(Held::Base(d)) => draw(x, claim.name(), d, of).map(Some),
+        Some(Held::Vector(v)) => vector::value(x, claim.name(), v, of).map(Some),
         Some(Held::Passed) => walk_value(x, claim, of),
         Some(Held::Rule(names, text)) => {
             if of.args.len() != names.len() {
@@ -1702,6 +1723,11 @@ fn cdf(node: &Expr, v: Expr, strict: bool) -> Option<Expr> {
     })
 }
 
+/// 標準正規分布の分位
+pub(super) fn normal_level(p: f64) -> f64 {
+    super::spread::level_at(&[laws::find("N").map_or(0.0, |k| k.0 as f64), 0.0, 1.0, p], false)
+}
+
 /// 乱数の節の平均と分散の式
 fn moments(node: &Expr) -> Option<(Expr, Expr)> {
     let Expr::Call(Func::RandAt, args) = node else { return None };
@@ -1797,6 +1823,9 @@ fn quantity(text: &str, claims: &super::Claims, row: &Row) -> Option<Expr> {
 
 /// 宣言の行
 fn declaration_row(row: &Row) -> Result<Shaped, String> {
+    if let Some(Held::Vector(v)) = current_defs().views.iter().find(|c| c.line == row.source).and_then(held) {
+        return vector::scene(row, v).map(Shaped::Scene);
+    }
     let Some((left, right)) = sides(row.source) else {
         let several = row.source.matches('∼').count() > 1 && !row.source.contains('⇔');
         let first = super::split_outside(row.source, ',').and_then(|v| v.into_iter().find(|a| a.text.contains('∼')));
@@ -1931,7 +1960,7 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
         return distribution(row, "分布", &e, &[], false).map(Some);
     }
     // 分位・中央値などの値（文書 30 の DF1。見積もりには集めない）
-    if found.is_empty() && super::spread::has_value(row.source) {
+    if found.is_empty() && (super::spread::has_value(row.source) || shorthand::written(row.source, &current_defs().views) || row.source.contains("; ⊤)")) {
         if let Some(v) = constant(&all, row.params) {
             return Ok(Some(Scene::new(format!("値 {}", short(v)))));
         }
@@ -2069,6 +2098,12 @@ fn single_row(row: &Row, text: &str) -> Result<Scene, String> {
             let random: Vec<&String> = vars.iter().filter(|v| random_claim(&defs.views, v)).collect();
             if !random.is_empty() && random.iter().all(|v| settled(&defs.views, v)) {
                 return Ok(s);
+            }
+            // 平均・確率の値との等式で、決めていない文字がある
+            if ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| text.contains(n)) {
+                if let Some(v) = vars.iter().find(|v| !random_claim(&defs.views, v) && !row.params.contains_key(*v) && defs.get(v).is_none()) {
+                    return Err(format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）"));
+                }
             }
             return Err("乱数の条件だけの行は描けません。成り立つ確率は P(X ≤ 1) のように書いてください".into());
         }

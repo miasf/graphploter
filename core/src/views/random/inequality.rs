@@ -47,7 +47,7 @@ fn sides(text: &str) -> Option<(String, Rel, String)> {
 
 /// 値のある命令か
 fn valued(t: &str) -> bool {
-    ["@prob", "@mean(", "@var(", "@cov", "@corr"].iter().any(|n| t.contains(n))
+    ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| t.contains(n))
 }
 
 /// 片側の値
@@ -176,7 +176,13 @@ fn every(row: &Row, text: &str) -> Result<Option<Scene>, String> {
         return Ok(None);
     }
     let end = |e: &Expr| if let Some(s) = e.infinity_sign() { Some(f64::from(s) * f64::INFINITY) } else { constant(&crate::expand::expand(e, row.params).ok()?, row.params) };
-    let (lo, hi, open) = match range.as_deref() {
+    // k ∈ ℤ ∩ (0, ∞) は、範囲の中の整数
+    let (range, whole) = match range.as_deref() {
+        Some(SetE::Inter(a, b)) if **a == SetE::Numbers('ℤ') => (Some(&**b), true),
+        Some(SetE::Numbers('ℤ')) => (None, true),
+        r => (r, false),
+    };
+    let (lo, hi, open) = match range {
         None | Some(SetE::Numbers('ℝ')) => (f64::NEG_INFINITY, f64::INFINITY, (true, true)),
         Some(SetE::Interval { lo, hi, lo_open, hi_open }) => match (end(lo), end(hi)) {
             (Some(a), Some(b)) => (a, b, (*lo_open, *hi_open)),
@@ -207,6 +213,13 @@ fn every(row: &Row, text: &str) -> Result<Option<Scene>, String> {
     };
     let mut xs: Vec<f64> = (0..TRIED).map(at).collect();
     xs.extend([(lo, open.0), (hi, open.1)].iter().filter(|e| e.0.is_finite() && !e.1).map(|e| e.0));
+    if whole {
+        // 近い所は続けて、遠くはとびとびに
+        let first = if lo.is_finite() { lo.ceil() } else if hi.is_finite() { hi.floor() - TRIED as f64 } else { -0.5 * TRIED as f64 };
+        xs = (0..=TRIED).map(|k| first + k as f64).chain(xs.iter().map(|x| x.round())).filter(|x| (*x > lo || *x == lo && !open.0) && (*x < hi || *x == hi && !open.1)).collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+    }
     let run = |p: &Program, xs: &[f64]| {
         let mut out = vec![0.0; xs.len()];
         p.eval_batch_real(&[xs], &mut out);

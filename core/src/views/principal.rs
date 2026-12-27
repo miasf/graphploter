@@ -80,6 +80,29 @@ fn once(all: Vec<Vec<f64>>) -> Points {
 // 共分散行列
 // ---------------------------------------------------------------------------
 
+/// 点の集まりの平均の点（成分が 2 つ以上の点の並び・集合だけ。数の並び・行列・乱数なら `None`）
+pub(super) fn middle(x: &mut Expander, e: &Expr) -> Result<Option<Expr>, String> {
+    if super::random::named_in(e) || matches!(e, Expr::Tuple(_)) {
+        return Ok(None);
+    }
+    let Ok(Some(p)) = gather(x, e) else { return Ok(None) };
+    let all = p.values();
+    let (n, d) = (all.len(), all.first().map_or(0, Vec::len));
+    if p.matrix || d < 2 {
+        return Ok(None);
+    }
+    let whole = Matrix::new(n, d, all.concat()).rationals().and_then(|q| {
+        let count = Rat::new(n as i128, 1)?;
+        (0..d).map(|j| Some(fraction(&(0..n).try_fold(Rat::zero(), |s, k| s.add(&q[k * d + j]))?.div(&count)?))).collect::<Option<Vec<_>>>()
+    });
+    Ok(Some(Expr::Tuple(whole.unwrap_or_else(|| (0..d).map(|j| Expr::Num(all.iter().map(|p| p[j]).sum::<f64>() / n as f64)).collect()))))
+}
+
+/// 行列でない点の集まりの、点と平均（書いたとおりの点。重なりは集合だけ 1 つに）
+pub(super) fn points_of(x: &mut Expander, e: &Expr) -> Result<Option<Vec<Vec<f64>>>, String> {
+    Ok(gather(x, e)?.map(|p| p.values()))
+}
+
 /// `cov(P)`: 点の集まりの共分散行列（$n$ で割る）。引数が 1 つのときだけ `random::cov` が呼ぶ
 pub(super) fn cov(x: &mut Expander, e: &Expr) -> Result<Val, String> {
     let Some(p) = gather(x, e)? else {

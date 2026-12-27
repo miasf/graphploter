@@ -92,6 +92,7 @@ pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
 pub(crate) mod matrix_rows;
 pub(crate) mod principal;
+mod scatter;
 pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
@@ -277,6 +278,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("laws", crate::generic::laws::row),
     // 斉次座標で書いた射影空間の点（`generic::projective` が見つける。無ければすぐ帰る）
     ("projective", crate::generic::projective::row),
+    // 点の並びの共分散行列の固有値 eig(Cov(D)) は、散らばりの向きと楕円を重ねる
+    ("principal", scatter::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）
@@ -524,6 +527,10 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("corr", random::corr),
     ("meangiven", random::given_mean),
     ("vargiven", random::given_var),
+    // 密度 f_X(x)・f_{X,Y}(x,y)・f_{Y∣X}(y∣x)・f_{X∣X>1}(x)（`random/shorthand.rs` が書き直す）
+    ("pdf", random::pdf),
+    ("pdfgiven", random::pdf_given),
+    ("pdfwithin", random::pdf_within),
     // 分割
     ("nodes", partition::nodes),
     ("nodewidth", partition::nodewidth),
