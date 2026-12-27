@@ -2,6 +2,7 @@
 // 「座標軸・目盛り・枠」と「各式の曲面」を管理する。
 // 座標は数学と同じく z 軸が上向き。
 
+import type { NdFrame } from './ndFrame'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/lines/LineMaterial.js'
@@ -101,6 +102,9 @@ interface TextLabel {
 function lineMaterial(p: LineMaterialParameters = {}): LineMaterial {
   return new LineMaterial({ side: THREE.DoubleSide, ...p })
 }
+
+/** 4 次元以上の軸の色（初めの 3 本は 3 次元の横・奥・縦と同じ） */
+const ND_AXIS_COLORS = [0xd9534f, 0x4caf50, 0x3f7fd9, 0xb05fd0, 0xd98a1f, 0x1fa6a0, 0xc2518a, 0x8a8f2a, 0x7a6fe0, 0x8b6b4a]
 
 function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3, halo?: string): TextLabel {
   const dpr = 2 // くっきり見えるよう、2倍の細かさで描いておく
@@ -3613,7 +3617,8 @@ export class Viewer {
     const center = new THREE.Vector3((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, (d.zmin + d.zmax) / 2)
     const size = this.sceneSize()
     // 縦長の画面（スマホ）では横幅に収まるよう、その分だけ遠くから見る
-    const dist = (size * 0.56) / this.perspective / Math.min(1, this.shownAspect())
+    this.ndPulled = this.ndFrame ? this.ndSpread(this.ndFrame) : 1
+    const dist = ((size * 0.56) / this.perspective / Math.min(1, this.shownAspect())) * this.ndPulled
     const direction = keepDirection ? this.camera.position.clone().sub(this.controls.target) : new THREE.Vector3(...HOME_VIEW_DIRECTION)
     this.controls.target.copy(center)
     this.camera.position.copy(center).add(direction.setLength(dist))
@@ -5088,7 +5093,68 @@ export class Viewer {
     return { flat: this.flat, dots: out, holes, spheres }
   }
 
+  /** 4 次元以上の空間の軸・目盛り・格子・外枠（ndFrame.ts）。null なら 3 次元の直方体 */
+  private ndFrame: NdFrame | null = null
+  setNdFrame(f: NdFrame | null) {
+    if (f === this.ndFrame) return
+    const entered = !!f !== !!this.ndFrame
+    this.ndFrame = f
+    this.dirty = true
+    if (entered && !this.flat) {
+      // 外枠の全体が収まる所まで、向きと注視点を変えずに下がる。3 次元に戻るときは、同じ割合だけ近づいて元の所へ
+      const k = f ? this.ndSpread(f) : 1 / this.ndPulled
+      this.ndPulled = f ? k : 1
+      const t = this.controls.target
+      this.camera.position.sub(t).multiplyScalar(k).add(t)
+      this.updateClipRange()
+    } else if (entered) this.ndPulled = 1
+    if (this.domain && !this.flat) this.buildFrame(this.domain)
+  }
+
+  /** 4 次元以上で見始めたときに、下がった割合 */
+  private ndPulled = 1
+  /** n 次元の外枠の広がりが、3 次元の直方体の何倍か（1 以上） */
+  private ndSpread(f: NdFrame): number {
+    const d = this.domain
+    if (!d) return 1
+    const c = [(d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, (d.zmin + d.zmax) / 2]
+    let far = 0
+    for (let k = 0; k + 2 < f.box.length; k += 3) far = Math.max(far, Math.hypot(f.box[k] - c[0], f.box[k + 1] - c[1], f.box[k + 2] - c[2]))
+    return Math.max(1, far / (Math.hypot(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin) / 2))
+  }
+
+  /** n 次元の枠。線も数字も、グラフの点と同じ変換で写したもの */
+  private buildNdLines(f: NdFrame) {
+    const t = this.theme
+    const lines = (pts: number[], color: THREE.ColorRepresentation, back = false) => {
+      if (pts.length === 0) return
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+      const s = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }))
+      if (back) {
+        s.material.depthWrite = false
+        s.renderOrder = -10000
+      }
+      this.frame.add(s)
+    }
+    const label = (text: string, font: string, color: string, at: readonly number[], priority: number) => {
+      const l = makeLabel(text, font, color, new THREE.Vector3(at[0], at[1], at[2]))
+      l.priority = priority
+      this.labels.push(l)
+      this.frame.add(l.sprite)
+    }
+    lines(f.box, t.box)
+    for (const g of f.grids) lines(g.lines, t.grid, true)
+    for (const [i, a] of f.axes.entries()) {
+      if (a.line && !a.collapsed) lines(a.line, ND_AXIS_COLORS[i % ND_AXIS_COLORS.length])
+      // 奥行きの向きに重なった軸は線にならない。名前だけを原点に出す（架空の線は描かない）
+      if (a.end) label(a.collapsed ? `${a.name}（奥行き）` : a.name, a.collapsed ? TICK_FONT : AXIS_FONT, t.text, a.end, a.collapsed ? 1 : 3)
+      for (const k of a.ticks) label(k.text, k.edge ? EDGE_FONT : TICK_FONT, k.edge ? t.text : t.tick, k.at, k.edge ? 2 : 0)
+    }
+  }
+
   private buildFrameLines(d: Domain) {
+    if (this.ndFrame && !this.flat) return this.buildNdLines(this.ndFrame)
     const label = (text: string, kind: 'tick' | 'edge' | 'axis-name', pos: THREE.Vector3, nudgeX = 0) => {
       const font = kind === 'tick' ? TICK_FONT : kind === 'edge' ? EDGE_FONT : AXIS_FONT
       const l = makeLabel(text, font, kind === 'tick' ? this.theme.tick : this.theme.text, pos)

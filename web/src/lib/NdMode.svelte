@@ -1,7 +1,7 @@
 <script lang="ts">
   // どの空間から見るか（計画 ND の NV2。中身は ndView.ts）: 2D / 3D の切り替えの右の ▾ と、4D 以上のときの［座標を保つ｜透視］
   import { coordName, prettyName } from './params'
-  import { MAX_VIEW_DIMS, modeOf, observedAxes, type NdView } from './ndView'
+  import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, type NdView } from './ndView'
   import type { Space } from './types'
 
   interface Props {
@@ -11,8 +11,12 @@
     /** 2: 2D・3: 3D・4〜: その次元の空間から見る */
     onDims: (n: number) => void
     onLook: (look: NdView['look']) => void
+    /** 世界全体の回転（座標の組 '0.3' → 度） */
+    onTurn: (turn: Record<string, number>) => void
+    /** 全部の軸を同じ長さに見せる */
+    onEqual: () => void
   }
-  let { flat, view, space, onDims, onLook }: Props = $props()
+  let { flat, view, space, onDims, onLook, onTurn, onEqual }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -28,6 +32,12 @@
     { n: 5, id: '5d', label: '5D', note: names(5) },
     { n: more, id: 'nd', label: `${more}D`, note: names(more) },
   ])
+  /** 世界を回す面（初めは、画面の横と奥行き） */
+  let chosen = $state('0.3')
+  const planes = $derived(view ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
+  const plane = $derived(planes.some((p) => p.key === chosen) ? chosen : (planes[2]?.key ?? ''))
+  const angle = $derived(view?.turn?.[plane] ?? 0)
+  const turned = $derived(!!view?.turn)
   function choose(n: number) {
     onDims(n)
     open = false
@@ -75,6 +85,15 @@
       <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
     </div>
   </div>
+  <div class="nd-look nd-turn" title="世界全体を回す。全部のグラフと、軸・格子・外枠が一緒に回る">
+    <select bind:value={() => plane, (v) => (chosen = v)} aria-label="世界を回す面">
+      {#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}
+    </select>
+    <input type="range" min="-180" max="180" step="1" value={angle} aria-label="世界の回転角" oninput={(e) => onTurn({ ...view.turn, [plane]: e.currentTarget.valueAsNumber })} />
+    <output>{Math.round(angle)}°</output>
+    <button class="tool" title="見ている {view.n} 本の軸を、画面の中で同じ長さに見せる" onclick={onEqual}>等長</button>
+    <button class="tool" title="世界の回転を戻す" aria-label="世界の回転を戻す" disabled={!turned} onclick={() => onTurn({})}>⟲</button>
+  </div>
 {/if}
 
 <style>
@@ -94,5 +113,11 @@
   .nd-look .now { padding: 0 10px; border-right: 1px solid var(--border) }
   .nd-look [role='radio'] { padding: 8px 12px; color: var(--muted); font-weight: 600 }
   .nd-look [role='radio'].selected { color: var(--text) }
+  .nd-turn { top: 100px; gap: 6px; padding: 0 4px; height: 36px }
+  .nd-turn select { font: inherit; color: var(--text); background: var(--panel); border: none; height: 30px }
+  .nd-turn input { width: 104px }
+  .nd-turn output { width: 40px; text-align: right; font-variant-numeric: tabular-nums }
+  .tool { height: 32px; min-width: 32px; padding: 0 6px }
+  .tool:disabled { opacity: 0.35; cursor: default }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }
 </style>

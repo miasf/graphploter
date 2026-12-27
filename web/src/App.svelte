@@ -23,7 +23,7 @@
   import { Generations } from './lib/valueQueue'
   import { engineRows, keepsExact, sumRows, type SumRow } from './lib/views/riemannRows'
   import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, shareOf, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
-  import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
+  import { boxCenter, composeTilt, givensAngles, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
@@ -189,7 +189,8 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
-  import { enter, observed, parseView, type NdView } from './lib/ndView'
+  import { enter, observed, observedAxes, parseView, withWorld, worldMatrix, type NdView } from './lib/ndView'
+  import { equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -5543,6 +5544,13 @@
       homeFor(ctx),
       tallFor(item, flat),
     )
+    if (ndLens && !ctx) {
+      // 4D 以上の空間から見る: 行の回転の後に世界の回転を掛け、透視の距離は軸・格子と同じにする
+      const deg = req.space.rotation.map((a) => (a * 180) / Math.PI)
+      const whole = withWorld(deg, req.space.center, ndLens.world)
+      if (whole) req.space = { ...req.space, rotation: whole.rotation.map((a) => (a * Math.PI) / 180), center: whole.center }
+      req.space.perspective = ndLens.distance
+    }
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -11859,6 +11867,40 @@
     if (flat !== (n === 2)) setFlat(n === 2)
     else replotAll(0)
   }
+  /** 4D 以上で見るときの、隠れた座標の範囲の半幅（画面の 3 座標の一番広い半幅。透視の強さの基準にも使う） */
+  const ndHalf = $derived(Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin, domain.zmax - domain.zmin) / 2)
+  /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
+  const ndLens = $derived.by((): NdLens | null => {
+    if (flat || !ndView) return null
+    const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
+    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: observedAxes(space, ndView.n)[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0 }
+  })
+  $effect(() => {
+    if (!viewer) return
+    if (!ndLens || !ndView) return viewer.setNdFrame(null)
+    const seen = observedAxes(space, ndView.n)
+    const shown: [number, number][] = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
+    viewer.setNdFrame(ndFrame(ndLens, {
+      observed: seen,
+      ranges: Object.fromEntries(seen.map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]])),
+      names: (k) => prettyName(coordName(k)),
+      grids: [[seen[0], seen[1]]],
+    }))
+  })
+  /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
+  function setWorldTurn(turn: Record<string, number>) {
+    if (!ndView) return
+    const kept = Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0))
+    ndView = { v: ndView.v, n: ndView.n, look: ndView.look, ...(Object.keys(kept).length > 0 ? { turn: kept } : {}) }
+    replotAll(0)
+  }
+  /** 見ている全部の軸を、画面の中で同じ長さにする */
+  function equalizeAxes() {
+    if (!ndView || !ndLens) return
+    const size = ndLens.world.length
+    const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
+    setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
+  }
   function setNdLook(look: NdView['look']) {
     if (!ndView || ndView.look === look) return
     ndView = { ...ndView, look }
@@ -15162,7 +15204,7 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={setNdLook} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={setNdLook} onTurn={setWorldTurn} onEqual={equalizeAxes} />
 </div>
 
 <style>

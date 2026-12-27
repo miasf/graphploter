@@ -1,0 +1,163 @@
+// 4 次元以上の空間から見るときの、軸・目盛り・格子・外枠（計画 ND の 2.3・2.4）。グラフの点と同じ変換で写す。
+//   元の点 q（世界の座標）→ 世界の回転 W → 画面の 3 座標 v と奥行き a → y = v / (1 − a/D)
+// 直線は、奥行きが 1 つだけの透視でも直線に写るので、視点の手前で切ってから両端だけを写す。
+// 軸の数だけ線がある。奥行きの向きにちょうど重なった軸は 1 点に縮むので、架空の線を足さずに collapsed で知らせる
+
+import { axisTicks, axisTickText } from './axisTicks.ts'
+
+export interface NdLens {
+  /** 世界の回転（座標の番号の並びの正方行列。W[i][j]） */
+  world: readonly (readonly number[])[]
+  /** 画面の横・奥・縦にする座標の番号（回した後） */
+  axes: readonly [number, number, number]
+  /** 透視の奥行きにする座標の番号（回した後） */
+  depth: number
+  /** 視点までの距離。0 なら透視なし（隠れた座標を落とすだけ） */
+  distance: number
+}
+/** 視点の手前で切る倍率の分母 */
+export const NEAR = 0.05
+
+/** 透視の強さ（%）と、基準の半幅 B から、視点までの距離: 1/D = 0.8 (s/100)/B。40% で深さ ±B の倍率は 25/17 と 25/33 */
+export const lensDistance = (strength: number, half: number) => (strength > 0 && half > 0 ? half / (0.8 * (strength / 100)) : 0)
+
+const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => s + (v === 0 ? 0 : (l.world[k]?.[j] ?? 0) * v), 0)
+/** 倍率の分母 1 − a/D（視点の所で 0、後ろで負） */
+const weight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
+
+/** 点の像。視点の後ろ・手前すぎる点は null */
+export function projectNd(l: NdLens, q: readonly number[]): [number, number, number] | null {
+  const m = weight(l, q)
+  return m >= NEAR ? [row(l, l.axes[0], q) / m, row(l, l.axes[1], q) / m, row(l, l.axes[2], q) / m] : null
+}
+
+/** 線分の像。視点の手前（分母が NEAR より小さい所）を切ってから写す。全部が手前なら null */
+export function projectSegment(l: NdLens, p: readonly number[], q: readonly number[]): [number, number, number, number, number, number] | null {
+  let [a, b] = [p, q]
+  const [ma, mb] = [weight(l, p), weight(l, q)]
+  if (ma < NEAR && mb < NEAR) return null
+  if (ma < NEAR || mb < NEAR) {
+    const t = (NEAR - ma) / (mb - ma)
+    const cut = p.map((v, k) => v + t * (q[k] - v))
+    if (ma < NEAR) a = cut
+    else b = cut
+  }
+  const at = (r: readonly number[]) => {
+    const m = Math.max(NEAR, weight(l, r))
+    return l.axes.map((k) => row(l, k, r) / m) as [number, number, number]
+  }
+  return [...at(a), ...at(b)]
+}
+
+export interface NdAxis {
+  /** 座標の番号 */
+  k: number
+  name: string
+  /** 像の線分（視点の手前だけなら null） */
+  line: number[] | null
+  /** 名前を置く所 */
+  end: [number, number, number] | null
+  ticks: { at: [number, number, number]; text: string; edge: boolean }[]
+  /** 奥行きの向きに重なって、1 点に見えている */
+  collapsed: boolean
+}
+export interface NdFrame {
+  box: number[]
+  /** 格子の面ごとの線分 */
+  grids: { pair: readonly [number, number]; lines: number[] }[]
+  axes: NdAxis[]
+  /** 外枠を描いた座標の番号（多すぎるときは、はじめの MAX_BOX 本だけ） */
+  boxed: number[]
+}
+/** 外枠を全部描く次元の上限（6 次元で 192 辺） */
+const MAX_BOX = 6
+
+/** ranges は座標の番号 → 範囲、observed は見ている座標の番号、grids は格子を描く座標の組 */
+export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Record<number, readonly [number, number]>; names: (k: number) => string; grids: readonly (readonly [number, number])[] }): NdFrame {
+  const size = l.world.length
+  const point = (at: Record<number, number>) => Array.from({ length: size }, (_, k) => at[k] ?? 0)
+  const clamp = (k: number) => Math.min(v.ranges[k][1], Math.max(v.ranges[k][0], 0))
+  /** 原点（範囲の外なら端に寄せる） */
+  const home = Object.fromEntries(v.observed.map((k) => [k, clamp(k)]))
+  const add = (out: number[], a: Record<number, number>, b: Record<number, number>) => {
+    const s = projectSegment(l, point(a), point(b))
+    if (s) out.push(...s)
+  }
+
+  const boxed = v.observed.length <= MAX_BOX ? [...v.observed] : v.observed.slice(0, MAX_BOX)
+  const box: number[] = []
+  for (let c = 0; c < 1 << boxed.length; c++) {
+    const corner = { ...home, ...Object.fromEntries(boxed.map((k, b) => [k, v.ranges[k][(c >> b) & 1]])) }
+    boxed.forEach((k, b) => { if (!((c >> b) & 1)) add(box, corner, { ...corner, [k]: v.ranges[k][1] }) })
+  }
+
+  const grids = v.grids.map((pair) => {
+    const lines: number[] = []
+    for (const [a, b] of [pair, [pair[1], pair[0]]]) for (const t of axisTicks(...v.ranges[a]).grid) add(lines, { ...home, [a]: t, [b]: v.ranges[b][0] }, { ...home, [a]: t, [b]: v.ranges[b][1] })
+    return { pair, lines }
+  })
+
+  const axes = v.observed.map((k): NdAxis => {
+    const [lo, hi] = v.ranges[k]
+    const line = projectSegment(l, point({ ...home, [k]: lo }), point({ ...home, [k]: hi }))
+    const long = line ? Math.hypot(line[3] - line[0], line[4] - line[1], line[5] - line[2]) : 0
+    const collapsed = !!line && long < 1e-6 * (hi - lo)
+    const { step, labels } = axisTicks(lo, hi)
+    const over = projectNd(l, point({ ...home, [k]: hi + 0.4 * step }))
+    const end = collapsed ? projectNd(l, point(home)) : (over ?? (line ? [line[3], line[4], line[5]] : null))
+    const ticks = collapsed ? [] : labels.flatMap(({ value, edge }) => {
+      const at = value === home[k] ? null : projectNd(l, point({ ...home, [k]: value }))
+      return at ? [{ at, text: axisTickText(value, step), edge }] : []
+    })
+    return { k, name: v.names(k), line, end, ticks, collapsed }
+  })
+  return { box, grids, axes, boxed }
+}
+
+/**
+ * n 本の軸を、画面の中で同じ長さ（各 √(3/n)）に見せる世界の回転。order は軸の番号（画面の 3 本を先に）。
+ * 4 本は正四面体の頂点の向き、5 本からは輪の形。画面の外の行は正規直交に補い、全体の行列式を 1 にする
+ */
+export function equalAxes(order: readonly number[], size: number): number[][] {
+  const n = order.length
+  const columns = n === 4
+    ? [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].map((c) => c.map((v) => v / 2))
+    : order.map((_, j) => [Math.sqrt(2 / n) * Math.cos((2 * Math.PI * j) / n), Math.sqrt(2 / n) * Math.sin((2 * Math.PI * j) / n), 1 / Math.sqrt(n)])
+  const rows: number[][] = [0, 1, 2].map((r) => columns.map((c) => c[r]))
+  for (let e = 0; rows.length < n; e++) {
+    let v: number[] = order.map((_, j) => (j === e % n ? 1 : 0))
+    for (let twice = 0; twice < 2; twice++) for (const r of rows) {
+      const dot = r.reduce((s, x, j) => s + x * v[j], 0)
+      v = v.map((x, j) => x - dot * r[j])
+    }
+    const long = Math.hypot(...v)
+    if (long > 1e-6) rows.push(v.map((x) => x / long))
+  }
+  if (determinant(rows) < 0) rows[n - 1] = rows[n - 1].map((x) => -x)
+  const out = Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j): number => (i === j ? 1 : 0)))
+  order.forEach((a, i) => order.forEach((b, j) => (out[a][b] = rows[i][j])))
+  return out
+}
+
+export function determinant(m: readonly (readonly number[])[]): number {
+  const a = m.map((r) => [...r])
+  let d = 1
+  for (let c = 0; c < a.length; c++) {
+    const p = a.reduce((best, r, k) => (k >= c && Math.abs(r[c]) > Math.abs(a[best][c]) ? k : best), c)
+    if (a[p][c] === 0) return 0
+    if (p !== c) [a[p], a[c], d] = [a[c], a[p], -d]
+    d *= a[c][c]
+    for (let r = c + 1; r < a.length; r++) {
+      const f = a[r][c] / a[c][c]
+      for (let k = c; k < a.length; k++) a[r][k] -= f * a[c][k]
+    }
+  }
+  return d
+}
+
+/** 軸 k が、どれだけ見えているか: 画面の中・奥行き・残り（正射影の、向きの内訳。3 つの和は 1） */
+export function axisShare(l: NdLens, k: number): { shown: number; depth: number; rest: number } {
+  const shown = l.axes.reduce((s, a) => s + (l.world[a]?.[k] ?? 0) ** 2, 0)
+  const depth = l.world[l.depth]?.[k] ?? 0
+  return { shown, depth, rest: Math.max(0, 1 - shown - depth ** 2) }
+}
