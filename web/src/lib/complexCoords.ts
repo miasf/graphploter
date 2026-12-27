@@ -3,7 +3,7 @@
 // 前は外しても 6 次元のまま残り、行列の定義の列ベクトルが矢印から先の無い線に変わった）
 
 import type { Space } from './types'
-import { resizeSpace } from './params.ts'
+import { prettyName, resizeSpace } from './params.ts'
 import { LINEAR_ROW } from './linearKeys.ts'
 
 /** 座標を複素数にしたときの次元（x, y, z と虚部 w, w₂, w₃） */
@@ -37,10 +37,33 @@ export function complexCoordsOffered(r: ComplexCoordsRow): boolean {
   return !LINEAR_ROW.test(r.text) && !/^線形写像 x ↦/.test(r.kind ?? '')
 }
 
+/** 座標を複素数にした行での、虚部の座標の呼び名（w は x の虚部、w₂ は y の虚部、w₃ は z の虚部） */
+export function partName(name: string): string {
+  return { w: 'Im x', w1: 'Im x', w2: 'Im y', w3: 'Im z' }[name] ?? prettyName(name)
+}
+
+/**
+ * 式のすぐ下に ℂ を出すか: x, y, z の等式（虚部の w, w₂, w₃ をもう使っている式は除く）と、入れたままの行。
+ * y = f(x) などの行は ⚙ から入れる（どの行にも出すと、一覧の行が 1 段ずつ伸びる）
+ */
+export function complexButtonOffered(offered: boolean, on: boolean, kind: string | undefined, hidden: readonly string[]): boolean {
+  return on || (offered && hidden.length === 0 && /^陰関数(?!（不等式)/.test(kind ?? ''))
+}
+
 /** 入れる前の次元と表示する軸（外したら戻す。保存データにも入る） */
 export interface ComplexFrom {
   dims: number
   axes: [number, number, number]
+  /** 2D の表示だった（虚部は 3D でしか見えないので、入れると 3D にする） */
+  flat?: true
+}
+
+/** x, y だけの式を複素数にしたとき表示する軸: x, y と x の虚部。残る y の虚部 w₂ を動かすと、解の面の全体になる */
+const PLANE_AXES: [number, number, number] = [0, 1, 3]
+
+/** 式が文字 z を使うか（\\frac などの命令・\\operatorname{…} の名前の中の z は数えない） */
+export function mentionsZ(latex: string): boolean {
+  return latex.replace(/\\(operatorname\*?|mathrm|text)\{[^{}]*\}|\\[A-Za-z]+/g, ' ').includes('z')
 }
 
 /** 座標の名前の一覧（行が使う名前）を描くのに要る次元（w なら 4、w₂ なら 5。x, y, z だけなら 3） */
@@ -57,10 +80,18 @@ export function dimsFor(names: Iterable<string>): number {
 /**
  * 入れたときの空間の設定（変えないなら null）。次元が 6 未満なら 6 にし、入れる前の次元と軸を覚える
  * （ほかの行がもう入れていて覚えがあれば、その覚えを引き継ぐ）
+ * @param plane z を使う行が 1 つも無い（x, y だけの式）。z の軸は要らないので、代わりに x の虚部を出す
+ * @param flat 今は 2D の表示
  */
-export function complexCoordsOn(space: Space): Space | null {
+export function complexCoordsOn(space: Space, plane = false, flat = false): Space | null {
   if (space.dims >= COMPLEX_DIMS) return null
-  return { ...resizeSpace(space, COMPLEX_DIMS), complexFrom: space.complexFrom ?? { dims: space.dims, axes: [...space.axes] } }
+  const next = resizeSpace(space, COMPLEX_DIMS)
+  const usual = space.axes.every((a, i) => a === i)
+  return {
+    ...next,
+    axes: plane && usual ? [...PLANE_AXES] : next.axes,
+    complexFrom: space.complexFrom ?? { dims: space.dims, axes: [...space.axes], ...(flat ? { flat: true as const } : {}) },
+  }
 }
 
 /**
@@ -85,11 +116,11 @@ export function complexCoordsOff(space: Space, othersOn: boolean, needed: number
 /** 保存データの覚え（壊れていれば undefined）。今の次元より小さく、軸が 3 つの別々の座標のときだけ使う */
 export function savedComplexFrom(v: unknown, dims: number): ComplexFrom | undefined {
   if (!v || typeof v !== 'object') return undefined
-  const f = v as { dims?: unknown; axes?: unknown }
+  const f = v as { dims?: unknown; axes?: unknown; flat?: unknown }
   const d = f.dims
   if (typeof d !== 'number' || !Number.isInteger(d) || d < 3 || d >= dims) return undefined
   const a = f.axes
   if (!Array.isArray(a) || a.length !== 3) return undefined
   if (!a.every((k) => typeof k === 'number' && Number.isInteger(k) && k >= 0 && k < d) || new Set(a).size !== 3) return undefined
-  return { dims: d, axes: [a[0], a[1], a[2]] }
+  return { dims: d, axes: [a[0], a[1], a[2]], ...(f.flat === true ? { flat: true as const } : {}) }
 }

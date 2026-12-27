@@ -7625,7 +7625,9 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
         let bounds = if prog.has_complex_const() { None } else { sweep_bounds(&f, &ranged, space.samples, &shown_refs, &consts) };
-        if bounds.is_none() && ranged.iter().any(|(_, a, b)| a.is_infinite() || b.is_infinite()) {
+        // 複素数の等式の跡は面なので、範囲が無限でも描ける（complex_sheet）
+        let sheet = prog.has_complex_const() && ranged.len() == 1;
+        if bounds.is_none() && !sheet && ranged.iter().any(|(_, a, b)| a.is_infinite() || b.is_infinite()) {
             return Err("この式は、範囲を決めないと重ねられません".into());
         }
         return Ok(Plot::Solid {

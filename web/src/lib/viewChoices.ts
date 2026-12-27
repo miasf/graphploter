@@ -1,6 +1,6 @@
 // 式のすぐ下の、見せ方の切り替え（ViewStrip.svelte）に並べるもの。⚙ の中の同じ設定と同じ値を変える（⚙ には細かい設定が残る）。
 // 行の種類ごとに 1 組だけ。選べるものが 2 つより少ない行には出さない
-import type { ComplexMode, HiddenStyle, VolumeLook } from './types.ts'
+import { DEFAULT_HIDDEN, type ComplexMode, type HiddenStyle, type VolumeLook } from './types.ts'
 
 export interface ViewChoice {
   id: string
@@ -56,6 +56,24 @@ export function solvedFor(latex: string, names: readonly string[]): boolean {
   return sides.length === 2 && sides.some((s) => names.includes(s.replace(/\\[,;:! ]|[\s{}_]/g, '')))
 }
 
+/** 値の色で塗る見せ方か（色の範囲は、隠れた座標の範囲を決めていなければ値の全体） */
+export const paintsValues = (mode: HiddenStyle['mode']) => mode === 'volume' || mode === 'planes'
+
+/** w = f(x, y, z) を打ったときの初めの見せ方: 値を色で（切らずに中が見える透かし） */
+const FIRST: HiddenStyle = { ...DEFAULT_HIDDEN, mode: 'volume' }
+/** 「隠れた座標 = x, y, z を使う式」か（`w=3` などは、断面のまま） */
+const graphOf = (latex: string, names: readonly string[]) => solvedFor(latex, names) && /[xyz]/.test(latex.replace(/\\[A-Za-z]+/g, ' '))
+/**
+ * 式を打ち替えたときの見せ方。まだ選んでいない行が w = f(x, y, z) の形になったら、色で値が読める見せ方で始める。
+ * その形でなくなったら、付けた見せ方を外す（自分で選んだ見せ方は変えない）。変えないなら undefined
+ */
+export function firstView(before: string, after: string, names: readonly string[], now: HiddenStyle | undefined): { hidden: HiddenStyle | undefined; look: VolumeLook | undefined } | undefined {
+  const [was, is] = [graphOf(before, names), graphOf(after, names)]
+  if (is && !was && now === undefined) return { hidden: { ...FIRST }, look: 'shells' }
+  if (was && !is && now !== undefined && JSON.stringify(now) === JSON.stringify(FIRST)) return { hidden: undefined, look: undefined }
+  return undefined
+}
+
 const c = (id: string, label: string, title: string): ViewChoice => ({ id, label, title })
 
 /** 断面だけ・通過範囲を重ねる・通過範囲だけ、の今の値 */
@@ -79,11 +97,12 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
     if (r.relation && !r.flat) list.push(c('both', '両方', `切り口に、${r.hidden[0]} を動かしたとき通る範囲の全体を薄く重ねる`))
     if (!r.flat) list.push(c('layers', '重ね描き', `${r.hidden[0]} の値を等分した切り口を何枚も。色が値`))
     if (r.solved && !r.flat) list.push(c('shells', '透かし', `切らずに、${w} の値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）`), c('cut', '切り欠き', `箱の中を ${w} の値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）`), c('grains', '粒', `小さな球を並べる。色 = ${w} の値、球の体積 ∝ |値|`))
-    if (r.solved) list.push(c('planes', '塗り分け', '平面の上を値の色で塗る'), c('volume', '霧', '値に色と濃さを付けて重ねる'))
+    // 2D では、どの値の見せ方も断面の塗り
+    if (r.solved) list.push(c('planes', '塗り分け', '平面の上を値の色で塗る'), ...(r.flat ? [] : [c('volume', '霧', '値に色と濃さを付けて重ねる')]))
     else if (r.region && !r.flat) list.push(c('fog', '霧', '領域の中身を薄く塗る'))
     // 2D には「両方」が無い（切り口だけを描く）ので、断面を選んでいるように出す
     const now = r.flat ? hiddenChoice(r.style) : hiddenChoice(r.style, r.look)
-    return { name: `${w} の見せ方`, value: now === 'both' && r.flat ? 'slice' : now, choices: list }
+    return { name: `${w} の見せ方`, value: r.flat && now === 'both' ? 'slice' : r.flat && now === 'volume' ? 'planes' : now, choices: list }
   }
   if (r.relationView) {
     const { value, square, arrows } = r.relationView

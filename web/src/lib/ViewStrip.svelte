@@ -12,9 +12,14 @@
     value: number
     /** 動かす範囲（端は ±∞ でもよい。式で書いた端なら null: ⚙ の欄で直す）。無ければ、この座標は断面の値で止めている */
     span?: readonly [number, number] | null
+    /** 範囲を決めていない値の色塗り（色の範囲は値の全体） */
+    auto?: boolean
   }
   interface Props {
     group: ViewGroup | null
+    /** 「座標を複素数にする」の今の値（出さない行は undefined） */
+    complex?: boolean
+    onComplex?: (on: boolean) => void
     onPick: (id: string) => void
     /** 式が使っている、隠れた座標（全部） */
     coords: Coord[]
@@ -25,7 +30,7 @@
     /** 範囲を決める（null なら動かすのをやめて、断面の値で止める） */
     onSpan: (k: number, span: readonly [number, number] | null) => void
   }
-  let { group, onPick, coords, range, ranged, onSlice, onSpan }: Props = $props()
+  let { group, complex, onComplex, onPick, coords, range, ranged, onSlice, onSpan }: Props = $props()
   const num = (v: number) => (Object.is(v, -0) ? '0' : String(+v.toPrecision(4))).replace('-', '−')
   /** スライダーの端（値がいつも中に入る） */
   function ends(q: Coord): [number, number] {
@@ -38,10 +43,13 @@
   const whole = (q: Coord) => !!q.span && q.span[0] === -Infinity && q.span[1] === Infinity
 </script>
 
-{#if group}
-  <div class="view-strip" role="group" aria-label={group.name}>
-    {#each group.choices as v (v.id)}
-      <button type="button" disabled={group.idle} aria-pressed={group.value === v.id} title={group.idle ? '変数を範囲で重ねている間は選べません' : v.title} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>
+{#if group || complex !== undefined}
+  <div class="view-strip" role="group" aria-label={group?.name ?? '座標'}>
+    {#if complex !== undefined}
+      <button type="button" class="field" aria-pressed={complex} aria-label="座標を複素数にする" title={complex ? '実数の座標に戻す' : '座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃）。実数の図の外にある解も見える'} onmousedown={(e) => e.preventDefault()} onclick={() => onComplex?.(!complex)}>ℂ</button>
+    {/if}
+    {#each group?.choices ?? [] as v (v.id)}
+      <button type="button" disabled={group?.idle} aria-pressed={group?.value === v.id} title={group?.idle ? '変数を範囲で重ねている間は選べません' : v.title} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>
     {/each}
   </div>
 {/if}
@@ -61,12 +69,12 @@
       <span>≤ <i>{q.name}</i> ≤</span>
       <EditableValue chars={5} value={q.span[1]} label="{q.name} の範囲の最大" onChange={(v) => q.span && v > q.span[0] && onSpan(q.k, [q.span[0], v])} />
     {:else}
-      <span class="say">{q.span ? '制限なし' : q.span === null ? '式で決めています（⚙）' : '断面の値で止めています'}</span>
+      <span class="say">{q.auto ? '値の全体（自動）' : q.span ? '制限なし' : q.span === null ? '式で決めています（⚙）' : '断面の値で止めています'}</span>
     {/if}
     <span class="gap"></span>
     <button type="button" class="chip" aria-pressed={whole(q)} title="{q.name} を実数全体で動かす（定義域の制限なし。もう一度押すと、元の範囲）" onclick={() => onSpan(q.k, whole(q) ? range : [-Infinity, Infinity])}>ℝ 全体</button>
     {#if coords.length > 1}
-      <button type="button" class="chip" aria-pressed={q.span !== undefined} title="{q.name} も動かして重ねる（切ると、断面の値で止める）" onclick={() => onSpan(q.k, q.span === undefined ? range : null)}>動かす</button>
+      <button type="button" class="chip" aria-pressed={q.span !== undefined || !!q.auto} title="{q.name} も動かして重ねる（切ると、断面の値で止める）" onclick={() => onSpan(q.k, q.span === undefined ? range : null)}>動かす</button>
     {/if}
   </div>
 {/each}
@@ -92,6 +100,11 @@
   }
   .view-strip button {
     height: 28px;
+  }
+  .view-strip button.field {
+    flex: 0 0 36px;
+    margin-right: 4px;
+    font-size: 16px;
   }
   button:hover:enabled {
     background: var(--hover);

@@ -8,7 +8,7 @@
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
-  import { complexCoordsOffered } from './complexCoords'
+  import { complexButtonOffered, complexCoordsOffered, partName } from './complexCoords'
   import { LINEAR_PLANES_GROUP, linearAxesHint, linearGroups, linearHint } from './linearKeys'
   import { linearGroupShown, linearOptional } from './linearKeys'
   import { canStage, stagedOn, stageLabels, stageTicks } from './linearCompose'
@@ -74,7 +74,7 @@
   import { complexEvalSource, hasNonReal } from './complexEval'
   import ComplexStrip from './ComplexStrip.svelte'
   import ViewStrip from './ViewStrip.svelte'
-  import { hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
+  import { hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
@@ -1245,6 +1245,8 @@
           .map(coordName)
           .filter((n) => item.usedParams.includes(n)),
   )
+  /** 式のすぐ下の ℂ（⚙「座標を複素数にする」と同じ） */
+  const complexButton = $derived(!item.param && complexButtonOffered(showComplexCoords, !!item.complexCoords, item.kind, hiddenCoords))
   /** 3 変数の関数 f(x, y, z)（= の無い式。文書 10 の D4）。3D は伝達関数、2D は断面の値の塗り */
   const scalarField = $derived(/^3 変数の関数/.test(item.kind ?? ''))
   /** 見せ方。3 変数の関数は、いつも伝達関数（見せ方を選ぶ欄は出さない） */
@@ -1254,8 +1256,10 @@
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
   const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.paintShared ?? item.valuePaint) : undefined)
+  /** 座標の呼び名（座標を複素数にした行では、w → Im x など） */
+  const coordText = (n: string) => (item.complexCoords ? partName(n) : prettyName(n))
   /** 影の色に使う、表示していない 1 つ目の座標の名前 */
-  const hiddenName = $derived(prettyName(coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
+  const hiddenName = $derived(coordText(hiddenCoords.find((n) => solvedFor(item.latex, [n])) ?? coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
   /** 4 次元以上で、今見えている図が断面か影か（式の下に書く。値はスライダーの今の値から） */
   const hiddenView = $derived(
     item.error || item.param || !item.visible
@@ -1270,6 +1274,7 @@
           parameters: item.params.length,
           cut: drawMode === 'section',
           many: hiddenCoords.length > 0 && !['slice', 'field', 'fog'].includes(hidden.mode),
+          ...(item.complexCoords ? { names: (k: number) => coordText(coordName(k)), used: Array.from({ length: dims }, (_, k) => k).filter((k) => hiddenCoords.includes(coordName(k))) } : {}),
         }),
   )
   const HIDDEN_MODES: { mode: HiddenStyle['mode']; label: string }[] = [
@@ -1291,14 +1296,14 @@
     if (integralView && !item.kind?.startsWith('z = ')) return null
     const group = viewGroup({
       flat: flatView,
-      hidden: hiddenCoords.map(prettyName),
+      hidden: hiddenCoords.map(coordText),
       style: hidden,
       region: isRegion || (hiddenCoords.length > 0 && /\\(le|ge|leq|geq|lt|gt)(?![a-z])|[<>≤≥]/.test(item.latex)),
       implicit: canField,
       scalar: scalarField,
       look: volumeLookOf(item),
       solved: solvedFor(item.latex, hiddenCoords),
-      relation: !item.complexCoords && (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice'),
+      relation: (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice' || !!item.complexCoords),
       field: isField && onField ? (item.field?.draw ?? 'arrows') : undefined,
       drawMode,
       params: item.params.length,
@@ -1328,6 +1333,7 @@
   /** 色が表すもの */
   const scaleName = $derived(
     hiddenColored ? hiddenName
+      : /動かした跡の面。色は /.test(item.kind ?? '') ? coordText(hiddenCoords.find((n) => item.ranges[n]) ?? hiddenCoords[0] ?? 'w')
       : !item.shownScale ? undefined
         : item.curvature && !flatView ? (item.curvature === 'mean' ? 'H' : 'K')
           : item.shownScale.map === 'facing' ? '垂直' : item.shownScale.map === 'vivid' ? '大きさ'
@@ -1371,7 +1377,7 @@
     viewChoices && viewCoords.length > 0 && onCut
       ? viewCoords.map((n, i) => {
           const k = Array.from({ length: dims }, (_, j) => j).find((j) => coordName(j) === n) ?? 3
-          return { k, name: prettyName(n), value: item.slice?.[n] ?? globalSlice[k] ?? 0, span: spanOf(n, i === 0) }
+          return { k, name: coordText(n), value: item.slice?.[n] ?? globalSlice[k] ?? 0, ...(paintsValues(hidden.mode) && !item.ranges[n] ? { auto: solvedFor(item.latex, [n]), span: undefined } : { span: spanOf(n, i === 0) }) }
         })
       : [],
   )
@@ -2072,8 +2078,8 @@
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
-    {#if viewChoices && item.visible}
-      <ViewStrip group={viewChoices} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
+    {#if (viewChoices || complexButton) && item.visible}
+      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}

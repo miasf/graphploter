@@ -409,7 +409,7 @@ export interface Space {
    * ⚙「座標を複素数にする」で 6 次元にする前の次元と表示する軸（外したら戻す。文書 14 の区切りの直し 組 A。
    * lib/complexCoords.ts）。入れていない・入れる前から 6 次元以上なら無し
    */
-  complexFrom?: { dims: number; axes: [number, number, number] }
+  complexFrom?: { dims: number; axes: [number, number, number]; flat?: true }
 }
 
 /** 座標面の断面の、1 つの座標系の状態（文書 10 の SL12。flatCoord.ts） */

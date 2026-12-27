@@ -60,7 +60,8 @@
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
-  import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
+  import { firstView, paintsValues } from './lib/viewChoices'
+  import { complexCoordsOff, complexCoordsOn, dimsFor, mentionsZ, partName, savedComplexFrom } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
@@ -6323,7 +6324,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(item.complexCoords ? res.kind.replace(/（(w[₂₃]?) を動かした跡の面。色は \1）/, (_, n: string) => `（${partName(n.replace('₂', '2').replace('₃', '3'))} を動かした跡の面）`) : res.kind, source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -6410,6 +6411,7 @@
   }
 
   function inputItem(item: PlotItem, latex: string) {
+    const before = item === draftItem ? '' : item.latex
     if (item === draftItem) {
       if (!latex.trim()) return
       const field = document.activeElement
@@ -6421,8 +6423,16 @@
         })
       }
     }
+    // 打った w = f(x, y, z) は、色で値が読める見せ方で始める（保存した行・サンプルは変えない）
+    const first = firstView(before, latex, hiddenNames(), item.hidden)
+    if (first) {
+      item.hidden = first.hidden
+      item.volumeLook = first.look
+    }
     setLatex(item, latex)
   }
+  /** 画面に出していない座標の名前（まだ次元が足りない w・w₂ も） */
+  const hiddenNames = () => Array.from({ length: 10 }, (_, k) => k).filter((k) => k >= 3 && !space.axes.includes(k)).map(coordName)
 
   /** 「＋ 行列」のマス目を開いているか、指しているマス */
   let matrixPicker = $state(false)
@@ -10108,11 +10118,16 @@
       if (next.colormap === 'viridis') next.colormap = 'shade'
     }
     item.hidden = next
+    // ほかの見せ方のために用意した範囲は、値の色塗りに持ち込まない（自分で決めた範囲は残す）
+    if (paintsValues(next.mode) && !paintsValues(prev.mode)) {
+      for (const [n, r] of Object.entries(item.ranges)) if (/^w\d*$/.test(n) && r[0] === String(space.sliceMin) && r[1] === String(space.sliceMax)) delete item.ranges[n]
+    }
     if (usesHiddenRanges(next.mode)) ensureHiddenRanges(item)
     // 見せ方を切り替えたら、面の濃さをその見せ方の既定値にする（自分で動かした値は変えない）。
     // 等値面・塗り分けは重なった面が見えるように薄く、伝達関数は面の濃さを全体の不透明度に掛けるので 100%
+    // 複素数の等式の跡は面（色 = 動かした座標）なので、薄くしない
     if (next.mode !== prev.mode && (item.opacity === 1 || item.opacity === HIDDEN_OPACITY[prev.mode])) {
-      item.opacity = HIDDEN_OPACITY[next.mode]
+      item.opacity = next.mode === 'stack' && (item.complexCoords || /^複素数/.test(item.kind ?? '')) ? 1 : HIDDEN_OPACITY[next.mode]
     }
     // 不等式の領域: 境目の面は最初から半透明（45%）にしているので、霧にするときは不透明に、境目の面に戻すときは 45% に戻す
     if (/^不等式の領域/.test(item.kind ?? '')) {
@@ -10146,9 +10161,12 @@
   function setComplexCoords(item: PlotItem, on: boolean) {
     item.complexCoords = on
     const others = items.filter((it) => it !== item)
-    const next = on ? complexCoordsOn(space) : complexCoordsOff(space, others.some((it) => it.complexCoords), dimsFor(others.flatMap((it) => it.usedParams)))
+    // 虚部の軸は 3D でしか見えないので、2D から入れたら 3D にする（外したら 2D に戻す）
+    const back = !on && !flat && space.complexFrom?.flat
+    const next = on ? complexCoordsOn(space, !items.some((it) => mentionsZ(it.latex)), flat) : complexCoordsOff(space, others.some((it) => it.complexCoords), dimsFor(others.flatMap((it) => it.usedParams)))
     if (next && next.dims !== space.dims) setLayout(next)
     else if (next) space = next
+    if (on ? flat : back && !space.complexFrom) setFlat(!on)
     schedule(item, 0)
   }
 
@@ -10161,6 +10179,8 @@
   /** 見せ方が断面でないとき、式が使っている表示していない座標の範囲の入力欄を用意する（断面のスライダーの範囲）。用意したら true */
   function ensureHiddenRanges(item: PlotItem): boolean {
     let added = false
+    // 値の色塗り（w = f）の範囲は、決めていなければ値の全体
+    if (item.hidden && paintsValues(item.hidden.mode)) return false
     // 1 つ目の座標だけ断面のスライダーの範囲にし、ほかは今の断面の値で止める（範囲の無い座標は、計算エンジンが断面の値を使う）。
     // 全部を動かすと、組み合わせの数だけ図形が増えて重く、見たい形も分からなくなる
     // （6 次元の (x + iw)² + (y + iw₂)² + (z + iw₃)² = 1 で z・w₂・w₃ の 64 通り）
@@ -10248,6 +10268,12 @@
 
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
+  /** 虚部の座標を Im x・Im y・Im z と呼ぶか: 座標を複素数にした行があり、w などを実の座標として使う行が無い */
+  const partsNamed = $derived(
+    items.some((it) => it.complexCoords && it.visible) && !items.some((it) => !it.complexCoords && it.visible && ['w', 'w2', 'w3'].some((n) => it.usedParams.includes(n))),
+  )
+  /** 画面に出す座標の名前 */
+  const axisText = (n: string) => (partsNamed ? partName(n) : prettyName(n))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
   const axisNames = $derived((!flat && ndView && isMany(ndView) ? wideAxes(space, ndView) : space.axes).map(coordName))
   /**
@@ -10308,7 +10334,7 @@
     const placed = sv && open && shape ? [unrolledName(shape, 0, sv.placed[0], sv.names[sv.st.plane]), unrolledName(shape, 1, sv.placed[1], sv.names[sv.st.plane]), sv.placed[2]] : sv?.placed
     // パラメータの平面（文書 18 の PP3）: 小窓が出ている間、横・縦の名前を束ねた文字に（傾けた断面・座標面の名前は替えない）
     const plane = !placed && !tilted ? paneAxes : null
-    const names = screenNames.map(prettyName).map((n, i) => (i < 2 && plane?.[i] ? prettyName(plane[i]) : n))
+    const names = screenNames.map(axisText).map((n, i) => (i < 2 && plane?.[i] ? prettyName(plane[i]) : n))
     viewer?.setAxisNames(placed ? placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : names)
   })
 
@@ -12045,7 +12071,7 @@
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const wide = isMany(ndView)
     const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : axisText(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
     if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
     const fixed = ndView.range === 'screen'
     if (fixed) f.box = boxLines(shownBox())
@@ -12132,7 +12158,7 @@
     const f = ndFrame(lens, {
       observed: space.axes,
       ranges: Object.fromEntries(space.axes.map((k) => [k, [shapeNow.lo[k], shapeNow.hi[k]] as const])),
-      names: (k) => prettyName(coordName(k)),
+      names: (k) => axisText(coordName(k)),
       grids: [[space.axes[0], space.axes[1]]],
       clip: { cut: shapeNow.cut, screen: false },
       rest: shapeNow.lo,
@@ -12156,7 +12182,7 @@
    * 4 次元以上の見方で範囲を決めていなければ、見ている箱の奥行き
    */
   function shadeSpans(item: PlotItem): Span[] {
-    if (item.params.length > 0 || item.param || item.complexCoords) return []
+    if (item.params.length > 0 || item.param) return []
     const used = Array.from({ length: space.dims }, (_, k) => k).filter((k) => !space.axes.includes(k) && item.usedParams.includes(coordName(k)))
     if (used.length === 0) return []
     const world = ndLens && ndWorld && !isMany(ndView!)
@@ -15215,7 +15241,7 @@
                     onExpr={(l) => bindField(`domain.${a}min`, l)}
                     exprState={fieldState[`domain.${a}min`]}
                   />
-                  <span class="axis">≤ {prettyName(axisNames[axes.indexOf(a)])} ≤</span>
+                  <span class="axis">≤ {axisText(axisNames[axes.indexOf(a)])} ≤</span>
                   <NumberInput
                     value={domain[`${a}max`]}
                     label="{axisNames[axes.indexOf(a)]} の最大値"

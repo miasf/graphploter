@@ -292,3 +292,19 @@ fn region_fog_distance() {
     assert!(v[((c - 5) * n + c) * n + c] > 0.0);
     assert!(v[((c + 5) * n + c) * n + c] < 0.0);
 }
+
+/// w = f(x, y, z) の値の色の範囲: 範囲を書いていない・無限（制限なし）なら、箱の全体の値から決める。色の帯に ∞ を出さない
+#[test]
+fn unbounded_ranges_take_the_values_of_the_box() {
+    for mode in [2.0, 3.0] {
+        let of = |ranges: &[(usize, f64, f64)]| run("w = x y z", 4, &style(mode, 3.0, 4, ranges)).unwrap().value_range();
+        let free = of(&[]);
+        assert!(free[0] < -3.0 && free[0] >= -27.0 && free[1] > 3.0 && free[1] <= 27.0, "{mode}: {free:?}");
+        assert_eq!(of(&[(3, f64::NEG_INFINITY, f64::INFINITY)]), free, "{mode}");
+        assert_eq!(of(&[(3, 0.0, f64::INFINITY)]), free, "{mode}");
+        assert_eq!(of(&[(3, -5.0, 5.0)]), vec![-5.0, 5.0], "{mode}");
+    }
+    // 5 次元の w₂ = f は、w₂ の名前で
+    let m = run("w_2 = x + w", 5, &style(3.0, 3.0, 5, &[])).unwrap();
+    assert!(m.kind().starts_with("w₂ の値の伝達関数"), "{}", m.kind());
+}

@@ -173,10 +173,14 @@ fn rotation_goes_to_the_affine_map() {
     assert_ne!(a.gpu2d_affine(), b.gpu2d_affine());
 }
 
-/// 3D には画素ごとの 2D の層を返さない（3D は伝達関数の格子）
+/// 3D は値の格子。切り欠きの断面を画素ごとに塗るために、2D と同じ GLSL も返す。陰関数の F の値の格子には付けない
 #[test]
-fn no_layer_in_3d() {
-    let m = run(DENSITY, &Opt { flat: false, slice: false, ..opt() });
-    assert!(m.gpu2d_glsl().is_empty());
+fn faces_in_3d_use_the_same_formula() {
+    let solid = Opt { flat: false, slice: false, ..opt() };
+    let m = run(DENSITY, &solid);
     assert!(m.volume_n() > 0);
+    assert_eq!(m.gpu2d_glsl(), run(DENSITY, &opt()).gpu2d_glsl());
+    // GLSL に移せない式は、格子だけ
+    let slow = run("besselJ(0, sqrt(x^2+y^2+z^2)) + 0 x y z", &solid);
+    assert!(slow.volume_n() > 0 && slow.gpu2d_glsl().is_empty());
 }

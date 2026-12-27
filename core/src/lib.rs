@@ -113,6 +113,7 @@ pub mod timing;
 pub mod topology;
 pub mod tube;
 pub mod weierstrass;
+pub mod complex_sheet;
 pub mod conformal;
 pub mod fourier;
 pub mod section;
@@ -7778,12 +7779,15 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
         }
         2 | 3 => {
             let (f, k) = equation::hidden_field(source, params, space)?;
-            let name = equation::coord_name(k);
-            // 2D: 断面（縦の座標 = 位置 c）の上の値の塗り（文書 10 の SL3）。色の範囲は式の範囲の欄（3D と同じ色）。欄が 1 点なら設定の箱の全体から
+            let name = numbered::shown(k);
+            // 色の範囲: 式の範囲の欄。欄が 1 点（書いていない）・無限（制限なし）なら、設定の箱の全体の値の 1 %〜99 %（2.6）
+            let paint = |f: &eval::Program| match range_of(k) {
+                (a, b) if a < b && a.is_finite() && b.is_finite() => (a, b),
+                _ => scalar_range(f, ctx.home),
+            };
+            // 2D: 断面（縦の座標 = 位置 c）の上の値の塗り（文書 10 の SL3）。色の範囲は 3D と同じ
             if ctx.flat {
-                let (a, b) = range_of(k);
-                let range = || if a < b { (a, b) } else { scalar_range(&f, ctx.home) };
-                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り"), || value_gpu(&f, None, space)));
+                return Ok(value_paint(&f, ctx, || paint(&f), format!("{name} の値の断面の塗り"), || value_gpu(&f, None, space)));
             }
             if mode == 2 {
                 // 平面は平らなので、陽関数の細かさの半分で足りる（色は頂点の間でなめらかに補間される）。
@@ -7800,7 +7804,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                 Ok(Built {
                     inner: m,
                     kind: format!("{name} の値で断面を塗り分け（{} 枚）", 3 * count),
-                    value_range: Some(range_of(k)),
+                    value_range: Some(paint(&f)),
                     ..Default::default()
                 })
             } else {
@@ -7816,11 +7820,9 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                     });
                 }
                 let (vals, volume_edge, volume_box) = field_grid(&f, dom, n);
-                // 色の範囲は式の範囲の欄。欄が 1 点（範囲を書いていない）なら、設定の箱の全体の値の 1 %〜99 %（2.6）
-                let (a, b) = range_of(k);
                 Ok(Built {
                     kind: format!("{name} の値の伝達関数（{n}³）"),
-                    value_range: Some(if a < b { (a, b) } else { scalar_range(&f, ctx.home) }),
+                    value_range: Some(paint(&f)),
                     volume: Some((vals, n)),
                     volume_edge,
                     volume_box,
@@ -9962,6 +9964,28 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.inner = mesh::merge(faces, false);
             b.fields.push(mesh::Field::region(&bounds.progs));
         }
+        // 複素数の等式を 1 つの座標の範囲で重ねた図: 等式 2 本（Re F = Im F = 0）なので、跡は立体でなく面（[`complex_sheet`]）
+        P::Solid { prog, ranges, names, .. } if ranges.len() == 1 && complex_sheet::is_complex(prog, dom, ranges[0]) => {
+            let name = equation::coord_index(&names[0]).map_or_else(|| names[0].clone(), numbered::shown);
+            match complex_sheet::sheet(prog, dom, ranges[0], ctx.implicit_resolution) {
+                Some(s) => {
+                    b.kind = format!("複素数の陰関数（{name} を動かした跡の面。色は {name}）");
+                    b.inner = s.mesh;
+                    b.value_range = Some(s.range);
+                }
+                // 実部と虚部が同じ所で 0 になる式は、実の等式 1 本と同じ立体
+                None if ranges[0].0.is_finite() && ranges[0].1.is_finite() => {
+                    let part = [functions::Func::Re, functions::Func::Im].map(|f| prog.part(f));
+                    let of = part.map(|p| (mesh::implicit_solid(&p, dom, ctx.implicit_resolution, ranges, space.samples), p));
+                    let [re, im] = of;
+                    let (m, p) = if re.0.indices.len() >= im.0.indices.len() { re } else { im };
+                    b.inner = m;
+                    b.kind.push_str(&b.inner.note);
+                    b.fields.push(mesh::Field::new(&p, ranges, space.samples, dom));
+                }
+                None => return Err("この式は、範囲を決めないと重ねられません".into()),
+            }
+        }
         P::Solid { prog, ranges, .. } => {
             b.inner = mesh::implicit_solid(prog, dom, ctx.implicit_resolution, ranges, space.samples);
             b.kind.push_str(&b.inner.note);
@@ -10658,6 +10682,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 None => "範囲で重ねた領域".into(),
             };
             b.inner = mesh::Field::region(&bounds.progs).cap(dom, 2, 0.0, true, res2 / 2);
+        }
+        // 複素数の等式（3D では面）の範囲は無限でもよいが、2D の塗りは等分した点で調べる
+        P::Solid { ranges, .. } if ranges.iter().any(|(a, b)| a.is_infinite() || b.is_infinite()) => {
+            return Err("この式は、範囲を決めないと重ねられません".into());
         }
         P::Solid { prog, ranges, .. } => {
             b.kind = "範囲で重ねた領域".into();

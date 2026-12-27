@@ -21,6 +21,10 @@ export interface HiddenViewInput {
   many: boolean
   /** 種類の文を計算したときの断面の値。今の値と違う（動かしている間の速い道）なら、断面の様子を書かない */
   drawnAt?: readonly number[]
+  /** 座標の呼び名（無ければ x, y, z, w, w₂, …） */
+  names?: (k: number) => string
+  /** 式が使う座標の番号（書けば、使わない座標の値を断面の文に入れない） */
+  used?: readonly number[]
 }
 
 /** 座標 = 値の関係から描く図（切り口になる）の種類の文 */
@@ -29,7 +33,7 @@ const RELATION = /^(?:陰関数|不等式の領域|連立方程式|[xyzw][₀-�
 const PLACED = /^(?:媒介変数表示|点(?:$|（)|点の列|有限集合|像集合)|（(?:曲線|曲面|立体|点) |次元の点の影/
 
 /** 座標の番号 → 名前（w₂ は添字） */
-function name(k: number): string {
+function usualName(k: number): string {
   if (k < 4) return 'xyzw'[k]
   return `w${[...String(k - 2)].map((c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]).join('')}`
 }
@@ -91,7 +95,9 @@ export function shownAs(kindText: string | undefined, parameters: number): 'plac
 /** 式の下に書く文。4 次元より低い表示・図の無い行では null */
 export function hiddenViewText(v: HiddenViewInput): string | null {
   if (v.dims < 4 || !v.kind) return null
-  const hidden = Array.from({ length: v.dims }, (_, k) => k).filter((k) => !v.axes.includes(k))
+  const name = v.names ?? usualName
+  const hidden = Array.from({ length: v.dims }, (_, k) => k).filter((k) => !v.axes.includes(k) && (!v.used || v.used.includes(k)))
+  if (hidden.length === 0) return null
   const as = shownAs(v.kind, v.parameters)
   const placed = as === 'placed'
   if (placed && !v.cut) {

@@ -519,25 +519,29 @@ impl SweepMin {
             return self.eval_last(cols, dst);
         }
         let len = dst.len();
-        let (mut f0, mut f1, mut cur) = (vec![f64::NAN; len], vec![f64::NAN; len], vec![0.0; len]);
+        // 続いた 5 つの等分点の値。真ん中の 3 点の放物線を、両隣も見て使う（最後に値の無い 1 列を足して、終わりの 3 点も見る）
+        let mut rows: [Vec<f64>; 5] = std::array::from_fn(|_| vec![f64::NAN; len]);
         dst.fill(f64::NAN);
-        for slice in &self.slices {
-            slice.eval_batch_real(cols, &mut cur);
+        let after = self.dips.then_some(None);
+        for slice in self.slices.iter().map(Some).chain(after) {
+            rows.rotate_left(1);
+            match slice {
+                Some(s) => s.eval_batch_real(cols, &mut rows[4]),
+                None => rows[4].fill(f64::NAN),
+            }
             for p in 0..len {
-                let v = cur[p];
+                let v = rows[4][p];
                 // dst が NaN（まだ値が無い）なら v
                 if v.is_finite() && !(dst[p] <= v) {
                     dst[p] = v;
                 }
                 if self.dips {
-                    let d = dip(f0[p], f1[p], v);
+                    let d = dip(rows[0][p], [rows[1][p], rows[2][p], rows[3][p]], rows[4][p]);
                     if d < dst[p] {
                         dst[p] = d;
                     }
                 }
             }
-            std::mem::swap(&mut f0, &mut f1);
-            std::mem::swap(&mut f1, &mut cur);
         }
     }
 
@@ -715,10 +719,14 @@ fn point(lo: f64, hi: f64, n: usize, k: usize) -> f64 {
 }
 
 /// 等間隔の 3 点 $(-1, f_0), (0, f_1), (1, f_2)$ を通る放物線が下に凸で、頂点が 3 点の間にあれば、頂点の値 $f_1 - d^2 / 8c$
-/// （$d = f_2 - f_0$、$c = f_0 - 2f_1 + f_2$）。そうでなければ（3 点の最小が端か点の上）+∞。値の無い点を含めば +∞
-fn dip(f0: f64, f1: f64, f2: f64) -> f64 {
+/// （$d = f_2 - f_0$、$c = f_0 - 2f_1 + f_2$）。そうでなければ（3 点の最小が端か点の上）+∞。値の無い点を含めば +∞。
+/// `left`・`right` は 3 点の外の両隣（無ければ NaN）。隣から頂点のある区間まで増える（減る）一方なら、そこに最小は無い
+/// （$e^a$ のように急に大きくなる所では、値が桁で違う 3 点の放物線の頂点が、どの値よりもずっと下に出る）
+fn dip(left: f64, [f0, f1, f2]: [f64; 3], right: f64) -> f64 {
     let (c, d) = (f0 - 2.0 * f1 + f2, f2 - f0);
-    if c > 0.0 && d.abs() < 2.0 * c {
+    if (d > 0.0 && left < f0 && f0 <= f1) || (d < 0.0 && right < f2 && f2 <= f1) {
+        f64::INFINITY
+    } else if c > 0.0 && d.abs() < 2.0 * c {
         f1 - d * d / (8.0 * c)
     } else {
         f64::INFINITY

@@ -1,5 +1,5 @@
 // complexCoords.ts のテスト（文書 14 の区切りの直し 組 A）。実行: npm test
-import { complexCoordsOff, complexCoordsOffered, complexCoordsOn, dimsFor, savedComplexFrom, type ComplexCoordsRow } from './complexCoords.ts'
+import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, dimsFor, mentionsZ, partName, savedComplexFrom, type ComplexCoordsRow } from './complexCoords.ts'
 import { latexToText } from './latex.ts'
 import { matrixShape } from './matrixEdit.ts'
 import { resizeSpace } from './params.ts'
@@ -64,6 +64,23 @@ check('外すと入れる前の軸', off.axes, [0, 1, 2])
 check('外すと覚えを消す', 'complexFrom' in off, false)
 check('外しても残る座標の回転角は引き継ぐ', off.rotation, [10, 20, 30, 0, 0, 0, 0, 0, 0, 0])
 check('外すと断面の値の並びも 3 つ', off.slice.length, 3)
+// x, y だけの式は、z の代わりに x の虚部 w を出す（残る w₂ を動かすと解の面の全体）。外せば元の軸と 2D
+const plane = complexCoordsOn(space3, true, true)!
+check('x, y だけの式の軸', plane.axes, [0, 1, 3])
+check('2D だったことを覚える', plane.complexFrom, { dims: 3, axes: [0, 1, 2], flat: true })
+check('x, y だけの式を外す', [complexCoordsOff(plane, false, 3)!.axes, complexCoordsOff(plane, false, 3)!.dims], [[0, 1, 2], 3])
+check('自分で選んだ軸は変えない', complexCoordsOn({ ...space3, axes: [1, 0, 2] }, true)!.axes, [1, 0, 2])
+check('2D の覚えを保存から読む', savedComplexFrom({ dims: 3, axes: [0, 1, 2], flat: true }, 6), { dims: 3, axes: [0, 1, 2], flat: true })
+check('z を使わない式', [r`x^2+y^2=1`, r`\frac{x}{y}=\zeta`, r`\operatorname{haz}\left(x\right)=y`].map(mentionsZ), [false, false, false])
+check('z を使う式', [r`x^2+z^2=1`, r`xz=1`, r`\sin z=x`].map(mentionsZ), [true, true, true])
+// 式のすぐ下の ℂ
+check('等式の行に ℂ', complexButtonOffered(true, false, '陰関数', []), true)
+check('2D の等式の行にも ℂ', complexButtonOffered(true, false, '陰関数の曲線', []), true)
+check('関数の行には出さない（⚙ から）', complexButtonOffered(true, false, 'z = f(x, y)', []), false)
+check('w を使う等式には出さない', complexButtonOffered(true, false, '陰関数', ['w']), false)
+check('もう複素数の等式には出さない', complexButtonOffered(true, false, '複素数の陰関数（Re F = Im F = 0 の曲線）', []), false)
+check('入れた行には、外せるようにいつも出す', complexButtonOffered(true, true, undefined, ['w']), true)
+check('虚部の呼び名', ['x', 'w', 'w2', 'w3', 'w4'].map(partName), ['x', 'Im x', 'Im y', 'Im z', 'w₄'])
 // 入れ直しても同じ
 check('入れて外して入れて外す', complexCoordsOff(complexCoordsOn(off)!, false, 3)!.dims, 3)
 // ほかに入れたままの行があれば、そのまま

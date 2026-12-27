@@ -1,4 +1,4 @@
-import { hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewRow } from './viewChoices.ts'
+import { firstView, hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewRow } from './viewChoices.ts'
 import { DEFAULT_HIDDEN } from './types.ts'
 
 let failed = 0
@@ -18,6 +18,14 @@ check('w = f(x, y, z)', ids({ hidden: ['w'], solved: true, implicit: true, relat
 check('2D', ids({ hidden: ['w'], flat: true, relation: true }), ['slice', 'stack'])
 check('解いた形', ['w=xy+z', 'x+y = w', 'w_2=x', 'w^2=x', 'x=w=y', 'wx=1'].map((l) => solvedFor(l, ['w', 'w2'])), [true, true, true, false, false, false])
 
+check('2D の w = f は、値の見せ方が 1 つ', [ids({ hidden: ['w'], flat: true, solved: true, relation: true }), viewGroup(row({ hidden: ['w'], flat: true, solved: true, style: { ...DEFAULT_HIDDEN, mode: 'volume' } }))?.value], [['slice', 'stack', 'planes'], 'planes'])
+// 打った w = f(x, y, z) は、色で値が読める見せ方で始まる
+const first = firstView('w=', 'w=x', ['w', 'w2'], undefined)
+check('w = f を打った', [first?.hidden?.mode, first?.look], ['volume', 'shells'])
+check('続きを打っても変えない', firstView('w=x', 'w=xy', ['w'], first?.hidden), undefined)
+check('等式に打ち替えたら外す', firstView('w=x', 'w^2=x', ['w'], first?.hidden), { hidden: undefined, look: undefined })
+check('自分で選んだ見せ方は変えない', [firstView('w=', 'w=x', ['w'], DEFAULT_HIDDEN), firstView('w=x', 'w^2=x', ['w'], { ...DEFAULT_HIDDEN, mode: 'stack' })], [undefined, undefined])
+check('値だけ・関数の名前だけの行は変えない', ['w=3', 'w=\\frac{1}{2}', 'z=x', 'w^2+x^2=1'].map((l) => firstView('', l, ['w'], undefined)), [undefined, undefined, undefined, undefined])
 // 選ぶ → 設定 → 選んだものに戻る
 for (const id of ['slice', 'stack', 'both', 'layers', 'planes', 'volume', 'fog']) check(`往復 ${id}`, hiddenChoice({ ...DEFAULT_HIDDEN, shell: true, ...hiddenPatch(id) }), id)
 
