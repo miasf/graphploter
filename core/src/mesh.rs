@@ -11245,6 +11245,11 @@ pub fn note_placed(view: &View) {
     }
 }
 
+/// 画面の座標で作った図（2 次式の影）: 世界の見方は、もう入れてある
+pub(crate) fn set_placed() {
+    PLACED.with(|p| p.set(true));
+}
+
 /// 覚えたことを読んで、消す
 pub fn take_placed() -> bool {
     PLACED.with(|p| p.replace(false))
@@ -11534,7 +11539,10 @@ fn clip_shape(shape: &NdShape, clip: &[(ViewRow, f64, f64)]) -> Option<NdShape> 
             low.into_iter().chain(high)
         })
         .collect();
-    let gap = |(c0, cs): &(f64, Vec<f64>), p: &[f64]| c0 + cs.iter().zip(p).map(|(c, x)| c * x).sum::<f64>();
+    // 箱の行は、ふつう 1 つの座標だけの式。0 の係数は掛けない（軸が 100 本でも遅くならない）
+    let planes: Vec<(f64, Vec<(usize, f64)>)> =
+        planes.into_iter().map(|(c0, cs)| (c0, cs.into_iter().enumerate().filter(|(_, c)| *c != 0.0).collect())).collect();
+    let gap = |(c0, cs): &(f64, Vec<(usize, f64)>), p: &[f64]| c0 + cs.iter().map(|&(k, c)| c * p[k]).sum::<f64>();
     let point = |k: usize| &shape.points[k * d..(k + 1) * d];
     let inside = |p: &[f64]| planes.iter().all(|pl| gap(pl, p) >= 0.0);
     if planes.is_empty() || (0..count).all(|k| !finite(point(k)) || inside(point(k))) {

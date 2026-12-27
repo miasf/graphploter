@@ -48,6 +48,7 @@
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
   import { hiddenColorOf, hiddenViewText } from './hiddenView'
+  import { MOST_AXES } from './manyAxes'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
@@ -3068,7 +3069,7 @@
           <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onRewriteEllipsis(latex)}>{label}</button>
         {/each}
       {/if}
-      {#if moreDims && moreDims <= MAX_DIMS}
+      {#if moreDims && moreDims <= MOST_AXES}
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}
           >次元を {moreDims} にする</button>
       {/if}
@@ -3111,7 +3112,7 @@
       {/if}
     {/if}
     {#if item.param && item.paramNote && !item.error}<p class="info">{item.paramNote}</p>{/if}
-    {#if !item.error && moreDims && moreDims <= MAX_DIMS}
+    {#if !item.error && moreDims && moreDims <= MOST_AXES}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}
     <ViewNotes {item} held={!!valueReserve} onAction={onSceneAction} />

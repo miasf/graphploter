@@ -4,13 +4,14 @@
 // 4D 以上で見る間は、計算の直前に observed() で依頼用の空間を作る。3D に戻れば、space がそのまま使われる
 
 import { rotationMatrix } from './flatTilt.ts'
+import { fitMany, isMany, MOST_AXES, parseMany, planeKey, wideSpace, type ManyAxes } from './manyAxes.ts'
 import { pairs, resizeSpace, rotDims } from './params.ts'
 import type { Space } from './types.ts'
 
 /** 保存する見方の版。読めない版なら、今までの表示で開く */
 const VERSION = 1
-/** 見る次元の上限（式の空間の上限と同じ） */
-export const MAX_VIEW_DIMS = 10
+/** 見る次元の上限。式の空間の上限（10）より先は、軸が多いときの見方（manyAxes.ts） */
+export const MAX_VIEW_DIMS = MOST_AXES
 
 export interface NdView {
   v: typeof VERSION
@@ -22,6 +23,8 @@ export interface NdView {
   turn?: Record<string, number>
   /** 範囲の箱。無ければ、世界と一緒に回る n 次元の箱。screen なら、画面に固定した今までの直方体 */
   range?: 'screen'
+  /** 11 次元からの項目（manyAxes.ts） */
+  many?: ManyAxes
 }
 export type NdMode = '2d' | '3d' | '4d' | '5d' | 'nd'
 
@@ -30,7 +33,8 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 /** n 次元で見始める。前に見ていたときの選び（透視か・座標を保つか）は引き継ぐ */
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.range ? { range: before.range } : {}) }
+  const many = fitMany(before?.many, dims)
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
@@ -58,6 +62,7 @@ export function setAside(space: Pick<Space, 'axes' | 'dims'>, rotation: readonly
  */
 export function observed(space: Space, view: NdView | undefined): Space {
   if (!view) return space
+  if (isMany(view)) return wideSpace(space, view)
   const axes = observedAxes(space, view.n)
   const out = resizeSpace(space, Math.max(space.dims, view.n, 1 + Math.max(...axes)))
   const rotation = pairs(rotDims(out.dims)).map(([i, j], k) => (axes.includes(i) && axes.includes(j) ? out.rotation[k] : 0))
@@ -77,7 +82,8 @@ export function parseView(raw: unknown): NdView | undefined {
   if (v !== VERSION || typeof n !== 'number' || !Number.isInteger(n) || n < 4 || n > MAX_VIEW_DIMS) return undefined
   const turn: Record<string, number> = {}
   if (typeof raw === 'object' && 'turn' in raw && typeof raw.turn === 'object' && raw.turn !== null) {
-    for (const [k, a] of Object.entries(raw.turn)) if (/^\d\.\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0) turn[k] = a
+    for (const [k, a] of Object.entries(raw.turn)) if (planeKey(k, n) && typeof a === 'number' && Number.isFinite(a) && a !== 0) turn[k] = a
   }
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}) }
+  const many = 'many' in raw ? parseMany(raw.many, n) : undefined
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}) }
 }

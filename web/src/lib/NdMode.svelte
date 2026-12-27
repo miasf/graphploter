@@ -2,6 +2,8 @@
   // どの空間から見るか（計画 ND の NV2。中身は ndView.ts）: 2D / 3D の切り替えの右の ▾ と、4D 以上のときの［座標を保つ｜透視］
   import { coordName, prettyName } from './params'
   import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, type NdView } from './ndView'
+  import { axisName, DENSE_AXES, isMany, type ManyAxes } from './manyAxes'
+  import ManyAxesBar from './ManyAxesBar.svelte'
   import type { Space } from './types'
 
   interface Props {
@@ -17,8 +19,13 @@
     onTurn: (turn: Record<string, number>) => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
+    /** 軸が多いとき（manyAxes.ts）の項目と、断面の値 */
+    onMany: (change: Partial<ManyAxes>) => void
+    onSliceAt: (k: number, v: number) => void
+    /** 隠れた座標の範囲の半幅 */
+    half: number
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, onMany, onSliceAt, half }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -26,7 +33,7 @@
   const mode = $derived(modeOf(flat, view))
   /** n 次元の欄の数（4・5 と、式が使う次元より先） */
   const more = $derived(view && view.n > 5 ? view.n : Math.max(6, space.dims))
-  const names = (n: number) => observedAxes(space, n).map((k) => prettyName(coordName(k))).join('・')
+  const names = (n: number) => n > DENSE_AXES ? `${axisName(0)}・${axisName(1)}・…・${axisName(n - 1)}` : observedAxes(space, n).map((k) => prettyName(coordName(k))).join('・')
   const items = $derived([
     { n: 2, id: '2d', label: '2D', note: '平面。切り口か、真上からの投影' },
     { n: 3, id: '3d', label: '3D', note: '横・奥・縦の 3 つの座標' },
@@ -36,7 +43,7 @@
   ])
   /** 世界を回す面（初めは、画面の横と奥行き） */
   let chosen = $state('0.3')
-  const planes = $derived(view ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
+  const planes = $derived(view && !isMany(view) ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
   const plane = $derived(planes.some((p) => p.key === chosen) ? chosen : (planes[2]?.key ?? ''))
   const angle = $derived(view?.turn?.[plane] ?? 0)
   const turned = $derived(!!view?.turn)
@@ -71,6 +78,7 @@
           <button class="item" role="menuitemradio" aria-checked={mode === it.id} onclick={() => choose(it.n)}><b>{it.label}</b><span>{it.note}</span></button>
           {#if it.id === 'nd'}
             <button class="step" aria-label="次元を減らす" disabled={more <= 6} onclick={() => onDims(more - 1)}>−</button>
+            <input class="count" type="number" min="6" max={MAX_VIEW_DIMS} value={more} aria-label="次元の数（{MAX_VIEW_DIMS} まで）" onchange={(e) => { const v = e.currentTarget.valueAsNumber; const n = Number.isFinite(v) ? Math.min(MAX_VIEW_DIMS, Math.max(6, Math.round(v))) : more; e.currentTarget.value = String(n); onDims(n) }} />
             <button class="step" aria-label="次元を増やす" disabled={more >= MAX_VIEW_DIMS} onclick={() => onDims(more + 1)}>＋</button>
           {/if}
         </div>
@@ -94,6 +102,9 @@
       <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
     </div>
   </div>
+  {#if isMany(view)}
+    <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} />
+  {:else}
   <div class="nd-look nd-turn" title="世界全体を回す。全部のグラフと、軸・格子・外枠が一緒に回る">
     <select bind:value={() => plane, (v) => (chosen = v)} aria-label="世界を回す面">
       {#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}
@@ -103,6 +114,7 @@
     <button class="tool" title="見ている {view.n} 本の軸を、画面の中で同じ長さに見せる" onclick={onEqual}>等長</button>
     <button class="tool" title="世界の回転を戻す" aria-label="世界の回転を戻す" disabled={!turned} onclick={() => onTurn({})}>⟲</button>
   </div>
+  {/if}
 {/if}
 
 <style>
@@ -120,6 +132,7 @@
   .range button { flex: 1; min-height: 34px; border-radius: 6px; color: var(--muted) }
   .range button.selected { color: var(--text); font-weight: 600 }
   .step { width: 36px; flex: none }
+  .count { width: 52px; flex: none; margin: 4px 0; padding: 0 4px; font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px }
   .step:disabled { opacity: 0.35; cursor: default }
   p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }
   .nd-look { position: fixed; top: 56px; right: 12px; z-index: 5; display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--panel); font-size: 13px; font-weight: 600 }

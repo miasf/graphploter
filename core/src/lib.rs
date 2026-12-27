@@ -152,6 +152,7 @@ pub(crate) mod space;
 mod sweep;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod many_definitions;
+pub mod many_axes;
 mod operations;
 mod own_letters;
 mod orbit;
@@ -1891,7 +1892,7 @@ fn with_pick_setting<R>(
         || slice.len() != n
         || param_values.len() != 2 * names.len()
         || ranges.len() != 2 * rnames.len()
-        || rotation.len() != equation::rot_dims(n) * (equation::rot_dims(n) - 1) / 2
+        || !many_axes::rotation_fits(n, rotation)
         || center.len() != equation::rot_dims(n)
     {
         return None;
@@ -2982,7 +2983,7 @@ fn plot_body(
         || dims < 3
         || slice.len() != n
         || coord_ranges.len() != 2 * n
-        || rotation.len() != equation::rot_dims(n) * (equation::rot_dims(n) - 1) / 2
+        || !many_axes::rotation_fits(n, rotation)
         || center.len() != equation::rot_dims(n)
     {
         return Err(err("内部エラー: 範囲や次元の指定が合っていません"));
@@ -4594,6 +4595,19 @@ pub fn nd_world(turn: &[f64], depth: u32, dist: f64, lo: &[f64], hi: &[f64]) {
         dist,
         range: lo.iter().copied().zip(hi.iter().copied()).collect(),
     }));
+}
+
+/// [`nd_world`] の、軸が多いとき: 世界の回転は、使う行 `rows`（画面の 3 本と奥行き）だけを、`dims` 個ずつ並べて渡す
+#[wasm_bindgen]
+pub fn nd_world_rows(dims: u32, rows: &[u32], turn: &[f64], depth: u32, dist: f64, lo: &[f64], hi: &[f64]) {
+    let n = dims as usize;
+    let mut full = vec![Vec::new(); n];
+    for (k, r) in rows.iter().zip(turn.chunks_exact(n.max(1))) {
+        if let Some(row) = full.get_mut(*k as usize) {
+            *row = r.to_vec();
+        }
+    }
+    equation::set_world(Some(equation::World { turn: full, depth: depth as usize, dist, range: lo.iter().copied().zip(hi.iter().copied()).collect() }));
 }
 
 /// 前に [`nd_world`] を呼んでから、図形の点を世界の見方で写したか。false なら、断面として計算した図（元の 3 座標のまま。画面側が写す）
@@ -8978,7 +8992,9 @@ fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space
     if !matches!(plot, P::Curve { .. } | P::Surface { .. } | P::Volume { .. } | P::Sheets { .. }) || space.dims < 4 {
         return false;
     }
-    let Some(h) = (0..space.dims).find(|k| !space.axes.contains(k)) else { return false };
+    // ⚙ の番号の座標（軸の多い空間。画面に出している座標でもよい）。無ければ、隠れた座標の 1 つ目
+    let chosen = views::settings().text("hiddenColorAxis").and_then(|v| v.trim().parse::<usize>().ok()).filter(|k| *k < space.dims);
+    let Some(h) = chosen.or_else(|| (0..space.dims).find(|k| !space.axes.contains(k))) else { return false };
     let Some(shape) = b.shape.as_mut().filter(|s| s.dims == space.dims) else { return false };
     let (c, row) = space.view_row(h, &space.rotation_matrix());
     let values: Vec<f64> = shape.points.chunks_exact(shape.dims).map(|p| c + row.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>()).collect();
@@ -8989,8 +9005,11 @@ fn color_by_hidden(plot: &equation::Plot, b: &mut Built, space: &equation::Space
     shape.complex = values.iter().flat_map(|v| [if v.is_finite() { *v as f32 } else { 0.0 }, 0.0, 0.0]).collect();
     // いつも同じ値なら、色の範囲に幅を持たせる
     let (lo, hi) = if hi - lo < 1e-9 * (1.0 + hi.abs()) { (lo - 1.0, hi + 1.0) } else { (lo, hi) };
+    // ⚙ の半幅があれば、決めた範囲（座標を動かすと色が変わる）
+    let half = views::settings().number("hiddenColorHalf", 0.0);
+    let (lo, hi) = if half > 0.0 { (-half, half) } else { (lo, hi) };
     b.value_range = Some((lo, hi));
-    let name = numbered::shown(h);
+    let name = if space.dims > many_axes::DENSE { many_axes::numbered_name(h) } else { numbered::shown(h) };
     let end = |v: f64| equation::format_number((v * 1000.0).round() / 1000.0);
     expand::add_note(&format!("色は {name} の値: 紫 {} 〜 黄 {}", end(lo), end(hi)));
     true
@@ -11619,9 +11638,8 @@ impl Shape {
     /// [`Shape::view_for`] の、射影の設定を作る前の座標の設定（断面の隠れた座標の行に使う）
     fn space_for(&self, domain: &[f64], dims: u32, axes: &[u32], rotation: &[f64], center: &[f64]) -> Result<(equation::Space, mesh::Domain), JsError> {
         let n = dims as usize;
-        let rn = equation::rot_dims(n);
         let dims_of = self.inner.borrow().as_ref().map_or_else(|| self.local.as_ref().map_or(0, |l| l.dims), |s| s.dims);
-        if domain.len() != 6 || axes.len() != 3 || rotation.len() != rn * (rn - 1) / 2 || n != dims_of {
+        if domain.len() != 6 || axes.len() != 3 || !many_axes::rotation_fits(n, rotation) || n != dims_of {
             return Err(JsError::new("内部エラー: 射影の指定が合っていません"));
         }
         let mut space = equation::Space::basic(n, [axes[0] as usize, axes[1] as usize, axes[2] as usize], vec![0.0; n]);

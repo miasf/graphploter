@@ -53,11 +53,16 @@ fn one(line: &str) {
     }
     slice.resize(dims, 0.0);
     let m = rot_dims(dims);
-    let mut angles = vec![0.0; m * (m - 1) / 2];
+    let many = dims > graph_core::many_axes::DENSE;
+    let mut angles = if many { Vec::new() } else { vec![0.0; m * (m - 1) / 2] };
     for (pair, deg) in &rot {
         let mut c = pair.char_indices().map(|(i, _)| i).skip(1);
         let cut = c.next().expect("座標の組");
         let (i, j) = (coord_index(&pair[..cut]).expect("座標"), coord_index(&pair[cut..]).expect("座標"));
+        if many {
+            angles.extend([i as f64, j as f64, deg.to_radians()]);
+            continue;
+        }
         angles[(0..i).map(|k| m - 1 - k).sum::<usize>() + j - i - 1] = deg.to_radians();
     }
     let params: Params = names.iter().zip(values.chunks_exact(2)).map(|(n, v)| (n.clone(), Complex64::new(v[0], v[1]))).collect();

@@ -24,6 +24,7 @@ import init, {
   view_settings,
   nd_world,
   nd_placed,
+  nd_world_rows,
   view_ask,
   fractal_style,
   deep_view,
@@ -266,6 +267,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   if (req.convex) (base as unknown[]).push(req.convex)
   // 分野ごとの見方の ⚙ の値（文書 25）。無い式は今までと同じ鍵
   if (req.view) (base as unknown[]).push(req.view)
+  // 軸が多いとき: 2 次式の影は、世界の見方を入れて作った図（写し直しでは作れない）
+  if (req.view?.includes('quadricShadow=true')) (base as unknown[]).push(Object.values(space.nd ?? {}).map((v) => (typeof v === 'object' ? Array.from(v) : v)), space.rotation)
   // 2D の縦の倍率（文書 25 の FV23a。矢印の間隔・形、画像の画素の形が変わる）。1 なら今までと同じ鍵
   if (req.aspect) (base as unknown[]).push({ aspect: req.aspect })
   // 2D の対数の軸（FV23b）。回転は計算エンジンが断るので、回転だけ変わっても使い回さない
@@ -810,7 +813,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     }
     // 世界の見方（どの依頼でも決め直す。前の依頼の値を残さない）
     const nd = req.space.nd
-    if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
+    if (nd?.rows) nd_world_rows(nd.turn.length / nd.rows.length, new Uint32Array(nd.rows), nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
+    else if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
     else nd_world(new Float64Array(0), 0, 0, new Float64Array(0), new Float64Array(0))
     let r: MeshResult | null = null
     let poi: Float64Array | undefined

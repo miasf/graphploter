@@ -44,7 +44,7 @@ pub struct Space {
     /// 範囲を何等分して重ねるか
     pub samples: usize,
     /// 回転角（ラジアン）。座標の組 (0,1), (0,2), …, (0,m−1), (1,2), … の順に mC2 個。
-    /// m = max(次元, 5)（次元が5未満でも、w, w₂ を使った5次元の回転ができる）
+    /// m = max(次元, 5)（次元が5未満でも、w, w₂ を使った5次元の回転ができる）。11 次元からは、使う組だけ（[`crate::many_axes`]）
     pub rotation: Vec<f64>,
     /// 回転の中心（m 個）
     pub center: Vec<f64>,
@@ -148,7 +148,7 @@ impl Space {
             ranges: vec![None; dims],
             param_ranges: Vec::new(),
             samples: 24,
-            rotation: vec![0.0; rot_dims(dims) * (rot_dims(dims) - 1) / 2],
+            rotation: if dims > crate::many_axes::DENSE { Vec::new() } else { vec![0.0; rot_dims(dims) * (rot_dims(dims) - 1) / 2] },
             center: vec![0.0; rot_dims(dims)],
             complex_height: None,
             lift_param: false,
@@ -229,6 +229,9 @@ impl Space {
 
     /// [`World`] から見る射影: 行の回転 → 世界の回転 → 奥行き 1 つの透視（中心は原点）
     fn world_view(&self, w: &World) -> crate::mesh::View {
+        if self.dims > crate::many_axes::DENSE {
+            return crate::many_axes::world_view(self, w);
+        }
         let m = self.rotation_matrix();
         let own: Vec<_> = (0..rot_dims(self.dims)).map(|k| self.view_row(k, &m)).collect();
         let mix = |c: &dyn Fn(usize) -> f64| {
@@ -261,23 +264,11 @@ impl Space {
     /// そうなら、表示中の3つの座標の空間は回転で自分自身に移るので、図形をそのまま回して描ける。
     /// `used` は式が使っている名前。
     pub fn rotation_keeps_shown(&self, used: &[String]) -> bool {
-        let n = rot_dims(self.dims);
-        let mut k = 0;
-        for i in 0..n {
-            for j in i + 1..n {
-                let angle = self.rotation.get(k).copied().unwrap_or(0.0);
-                k += 1;
-                if angle == 0.0 {
-                    continue;
-                }
-                let (si, sj) = (self.axes.contains(&i), self.axes.contains(&j));
-                let unused = |c: usize| !used.contains(&coord_name(c));
-                if !(si && sj || !si && !sj && unused(i) && unused(j)) {
-                    return false;
-                }
-            }
-        }
-        true
+        crate::many_axes::turns(self).into_iter().all(|(i, j, _)| {
+            let (si, sj) = (self.axes.contains(&i), self.axes.contains(&j));
+            let unused = |c: usize| !used.contains(&coord_name(c));
+            si && sj || !si && !sj && unused(i) && unused(j)
+        })
     }
 
     /// 範囲で重ねる名前と範囲（表示していない座標とパラメータ）
@@ -297,21 +288,13 @@ impl Space {
         }
         let n = rot_dims(self.dims);
         let mut m: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| (i == j) as u8 as f64).collect()).collect();
-        let mut k = 0;
-        for i in 0..n {
-            for j in i + 1..n {
-                let a = self.rotation.get(k).copied().unwrap_or(0.0);
-                k += 1;
-                if a == 0.0 {
-                    continue;
-                }
-                // 組 (i, j) の平面での回転を、これまでの回転の後にかける
-                let (c, s) = (a.cos(), a.sin());
-                let (ri, rj) = (m[i].clone(), m[j].clone());
-                for (col, (pi, pj)) in ri.iter().zip(&rj).enumerate() {
-                    m[i][col] = c * pi - s * pj;
-                    m[j][col] = s * pi + c * pj;
-                }
+        for (i, j, a) in crate::many_axes::turns(self) {
+            // 組 (i, j) の平面での回転を、これまでの回転の後にかける
+            let (c, s) = (a.cos(), a.sin());
+            let (ri, rj) = (m[i].clone(), m[j].clone());
+            for (col, (pi, pj)) in ri.iter().zip(&rj).enumerate() {
+                m[i][col] = c * pi - s * pj;
+                m[j][col] = s * pi + c * pj;
             }
         }
         Some(m)
@@ -4743,6 +4726,22 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
         let tuples: Vec<Expr> = chains.iter().map(|c| c.exprs[0].clone()).collect();
         if let Some(p) = point_list(&tuples, params, space)? {
             return Ok(p);
+        }
+    }
+    // 2 次式の影（軸の多い空間の ⚙。隠れた座標の全部の値）: 式から求めた境目を、回転の無い空間で描く
+    if let [crate::parser::Chain { exprs, rels, .. }] = chains.as_slice() {
+        if let ([l, r], [rel]) = (exprs.as_slice(), rels.as_slice()) {
+            match crate::many_axes::shadow_relation(l, *rel, r, params, space) {
+                Some(crate::many_axes::Drawn::Relation(e)) => {
+                    let plain = Space { rotation: vec![0.0; space.rotation.len()], ranges: vec![None; space.dims], ..space.clone() };
+                    return Ok(crate::shadow::settled(system_of(vec![(e, Rel::Le, Expr::Num(0.0))], params, &plain)?));
+                }
+                Some(crate::many_axes::Drawn::Text(t)) => {
+                    crate::expand::set_kind(t);
+                    return Ok(Plot::Multi(Vec::new()));
+                }
+                None => {}
+            }
         }
     }
     // 関係が「= 1 つだけ」か「無し」の 1 行の式は、今までの道（陽関数・陰関数・媒介変数表示・パラメータの定義）。それ以外は連立
