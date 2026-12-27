@@ -53,6 +53,35 @@ fn split(t: &Term, bar: bool) -> Result<Term, String> {
     })
 }
 
+/// 重ねた微分 $\partial_z\partial_{\bar z}f$・$\partial_{\bar z}^2f$ の、微分の並び（外から順に。$\bar z$ なら true）と、次の字句、分子の関数の名前
+fn chain(s: &Scan, mut k: usize) -> Option<(usize, Vec<bool>, Option<String>)> {
+    let mut bars = Vec::new();
+    loop {
+        // 階数つき @diff({bar_z},2)
+        if matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.tok(k + 3) == Some(&Tok::Comma) && s.tok(k + 5) == Some(&Tok::RParen) {
+            let bar = match s.tok(k + 2) {
+                Some(Tok::Var(v)) if v == "bar_z" => true,
+                Some(Tok::Var(v)) if v == "z" => false,
+                _ => return None,
+            };
+            let n: usize = s.chars(s.start(k + 4), s.end(k + 4)).trim().parse().ok().filter(|n| (1..=20).contains(n))?;
+            bars.resize(bars.len() + n, bar);
+            k += 6;
+        } else {
+            match head(s, k) {
+                Some((next, bar, top)) if bars.is_empty() || top.is_none() => {
+                    bars.push(bar);
+                    if top.is_some() {
+                        return Some((next, bars, top));
+                    }
+                    k = next;
+                }
+                _ => return (!bars.is_empty()).then_some((k, bars, None)),
+            }
+        }
+    }
+}
+
 /// 書き方 1 つの始まり: 次の字句と、$\bar z$ の微分か、関数の名前が分子にあるならその名前
 fn head(s: &Scan, k: usize) -> Option<(usize, bool, Option<String>)> {
     if matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.tok(k + 1) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::RParen) {
@@ -97,10 +126,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut spots = Vec::new();
     let mut k = 0;
     while k < s.len_tokens() {
-        let Some((next, bar, top)) = head(&s, k) else {
+        let Some((next, bars, top)) = chain(&s, k) else {
             k += 1;
             continue;
         };
+        let bar = bars[0];
         // 相手: 分子の名前・括弧の無い名前・括弧の式。後ろの (1+i) は点
         let (body, end) = match top {
             Some(f) => (Some(f), next - 1),
@@ -118,7 +148,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 Some((a, r)) if a == ["z"] => r,
                 Some((a, _)) if a == ["x", "y"] => {
                     let c = format!("{}(x,y)", crate::views::written(f));
-                    if !bar && !line.contains("bar_z") && !line.contains("conj") {
+                    if bars.len() > 1 || !bar && !line.contains("bar_z") && !line.contains("conj") {
                         return Ok(None);
                     }
                     spots.push((k, end, Err(format!("((1/2)*((@diff(x) {c}){}i*(@diff(y) {c})))", if bar { "+" } else { "-" })), None));
@@ -140,7 +170,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             }
             None => (None, end),
         };
-        spots.push((k, end, Ok((text, bar)), at));
+        // 点の無い重ねた微分は、今までの道（z̄ を文字と見る）
+        if bars.len() > 1 && at.is_none() {
+            return Ok(None);
+        }
+        spots.push((k, end, Ok((text, bars)), at));
         k = end + 1;
     }
     // ∂_z だけの行で、ほかに座標 x, y のある行は、今までの偏微分
@@ -159,8 +193,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         for (a, b, what, at) in &spots {
             let new = match what {
                 Err(t) => t.clone(),
-                Ok((text, bar)) => {
-                    let d = diff::diff(&value(text)?, if *bar { BAR } else { Z }).map_err(|_| "この式の微分は、まだ計算できません".to_string())?;
+                Ok((text, bars)) => {
+                    let mut d = value(text)?;
+                    for bar in bars.iter().rev() {
+                        d = diff::diff(&d, if *bar { BAR } else { Z }).map_err(|_| "この式の微分は、まだ計算できません".to_string())?;
+                    }
                     let d = simplify::simplify(&d, &Default::default(), simplify::Prefer::Any, &crate::exact::Budget::new(200_000));
                     let point = at.as_deref().unwrap_or("z");
                     // エンジンの文にして、z̄ と z に入れる

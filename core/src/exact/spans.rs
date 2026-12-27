@@ -128,14 +128,21 @@ fn needs_of_call(f: Func, a: &[Term], out: &mut Vec<Need>) -> Result<(), Stop> {
 }
 
 /// 書いた式 e の、正規化で消える所（√x·√x・sin(arcsin x)・(x² − 1)/(x − 1)）も入れた、形が変わりうる所。
-/// `term` は部分の式を正規化した式にする。定義した関数の中は見ない（正規化した式の側 [`needs_of_term`] で見る）
+/// `term` は部分の式を正規化した式にする。定義した関数は中身を開いて見る（$d(x)=x^2/x$ の $d(x)=x$ は $x\ne0$）
 pub fn needs_of_expr(e: &Expr, x: &str, term: &mut dyn FnMut(&Expr) -> Result<Term, Stop>, out: &mut Vec<Need>) -> Result<(), Stop> {
+    needs_within(e, x, term, out, 0)
+}
+
+/// 定義の中を開く深さの上限（自分を呼ぶ定義で止まるように）
+const DEPTH: usize = 12;
+
+fn needs_within(e: &Expr, x: &str, term: &mut dyn FnMut(&Expr) -> Result<Term, Stop>, out: &mut Vec<Need>, depth: usize) -> Result<(), Stop> {
     match e {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => {}
-        Expr::Neg(a) => needs_of_expr(a, x, term, out)?,
+        Expr::Neg(a) => needs_within(a, x, term, out, depth)?,
         Expr::Bin(op, a, b) => {
-            needs_of_expr(a, x, term, out)?;
-            needs_of_expr(b, x, term, out)?;
+            needs_within(a, x, term, out, depth)?;
+            needs_within(b, x, term, out, depth)?;
             match op {
                 BinOp::Div => {
                     let t = term(b)?;
@@ -152,13 +159,21 @@ pub fn needs_of_expr(e: &Expr, x: &str, term: &mut dyn FnMut(&Expr) -> Result<Te
             }
         }
         Expr::Call(f, args) => {
-            args.iter().try_for_each(|a| needs_of_expr(a, x, term, out))?;
+            args.iter().try_for_each(|a| needs_within(a, x, term, out, depth))?;
             let ts = args.iter().map(&mut *term).collect::<Result<Vec<_>, _>>()?;
             if ts.iter().any(|t| contains(t, x)) {
                 needs_of_call(*f, &ts, out)?;
             }
         }
-        Expr::Apply { args, .. } => args.iter().try_for_each(|a| needs_of_expr(a, x, term, out))?,
+        Expr::Apply { args, .. } => {
+            args.iter().try_for_each(|a| needs_within(a, x, term, out, depth))?;
+            if let Some(body) = crate::expand::inlined(e).filter(|_| args.iter().any(|a| a.uses_var(x))) {
+                if depth >= DEPTH {
+                    return Err(unknown());
+                }
+                needs_within(&body, x, term, out, depth + 1)?;
+            }
+        }
         _ => return Err(unknown()),
     }
     Ok(())

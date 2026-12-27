@@ -1955,6 +1955,13 @@ class Converter {
     return true
   }
 
+  /** 今の位置（空白は飛ばす）に、引数の括弧 (…) があるか */
+  private argumentsFollow(): boolean {
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
+    return bracketSpan(this.toks, k, ['(']) !== null
+  }
+
   /**
    * 関数の名前を分子に書いた微分の、点での値 \frac{df}{dx}(3)・\frac{\partial f}{\partial u}(1,2) → @at(@diff(u) f(u,v),u,1,v,2)（#389。前は f(3) を微分して 0 だった）。
    * 分子が座標の文字（dy/dx）・後ろに括弧が無いときは何も読まずに null
@@ -3181,7 +3188,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? derivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -5003,7 +5010,7 @@ function barredLetter(text: string): string | null {
  * 分母に \bar z のある微分 \frac{\partial f}{\partial\bar z}・\frac{\partial^2f}{\partial z\partial\bar z}（文書 39 の WF6）→ `(@diff(z) @diff({bar_z}) f)`。
  * 分子に関数があれば括弧でくくる（後ろに続く因子まで微分しない）。\bar z が無ければ null（[`derivative`] が読む）
  */
-function barDerivative(a: string, b: string): string | null {
+function barDerivative(a: string, b: string, called = false): string | null {
   const den = b.replace(/\s+/g, '')
   if (!/∂(?:conj\(|\{bar_)/.test(den)) return null
   const num = /^∂(?:\^\((\d+)\))?(.*)$/s.exec(a.trim())
@@ -5015,6 +5022,8 @@ function barDerivative(a: string, b: string): string | null {
   if (Number(num[1] ?? 1) !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
   const ops = parts.map((m, k) => `@diff(${names[k]}${m[2] && m[2] !== '1' ? `,${m[2]}` : ''}) `).join('')
   const f = num[2].trim()
+  // 関数の名前だけで、すぐ後ろに引数があれば、点での値 \frac{\partial f}{\partial\bar z}(1+i)（括弧でくくると、(1+i) が掛け算になる）
+  if (called && /^[A-Za-z]$/.test(f)) return ` ${ops}${f}`
   return f ? ` (${ops}${f}) ` : ` ${ops}`
 }
 

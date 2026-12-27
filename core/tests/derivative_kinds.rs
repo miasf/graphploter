@@ -648,3 +648,20 @@ fn matrices_named_by_units_keep_the_order() {
     // 数の関数は、今までどおり
     truths("f(x)=x^(2)", &["Df(3) @gauss(2) =12"], &["Df(3) @gauss(2) =6"]);
 }
+
+/// 共役の微分の、点での値（前は (1+i) を掛け算と読んで、正しい式を偽にしていた）
+#[test]
+fn conjugate_derivatives_at_a_point() {
+    let f = "f(z)=z conj(z)^(2)";
+    truths(f, &["@diff({bar_z}) f(1+i)=4", "@diff(z) @diff({bar_z}) f(3+i)=2(3-i)", "@diff({bar_z},2) f(3+i)=2(3+i)"], &["@diff({bar_z}) f(1+i)=5", "@diff(z) @diff({bar_z}) f(3+i)=2(3+i)", "@diff({bar_z},2) f(3+i)=0"]);
+}
+
+/// 定義した関数の中の、値の無い点（前は x ∈ ℝ と答えていた）
+#[test]
+fn holes_inside_defined_functions() {
+    latex("d(x)=((x^(2))/(x))", "d(x)=x", r"x\ne 0");
+    latex("f(x)=x^(4) ; d(x)=((f(2x)-f(x))/(x))", "d(x)=15x^(3)", r"x\ne 0");
+    latex("d(x)=((x^(2)-1)/(x-1))", "d(2x)=2x+1", r"x\ne \frac{1}{2}");
+    latex("g(x)=sqrt(x)^(2)", "g(x)=x", r"x\ge 0");
+    latex("g(x)=x^(2)", "g(x+1)=x^(2)+2x+1", r"x\in\mathbb{R}");
+}
