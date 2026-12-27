@@ -3466,13 +3466,14 @@ fn stitched_nets(
     }
     // 符号の変わる辺ごとに、交わる点と、周りの葉のセル
     let mut sums: crate::adaptive::HashMap<Leaf, ([f64; 3], f64)> = Default::default();
-    let mut polys: Vec<(Vec<Leaf>, bool)> = Vec::new();
+    // 周りの葉のセル（3 つか 4 つ。辺ごとに Vec を作らない）
+    let mut polys: Vec<([Leaf; 4], usize, bool)> = Vec::new();
     for &(p, a, len, f0, f1) in &edges {
         let t = (f0 / (f0 - f1)) as f64;
         let mut x = p.map(|v| v as f64);
         x[a] += t * len as f64;
         let (bx, cx) = ((a + 1) % 3, (a + 2) % 3);
-        let mut ring: Vec<Leaf> = Vec::with_capacity(4);
+        let (mut ring, mut count) = ([Leaf::Coarse([0; 3]); 4], 0);
         let mut ok = true;
         for (db, dc) in [(1i64, 1i64), (0, 1), (0, 0), (1, 0)] {
             let mut fc = p.map(|v| v as i64);
@@ -3480,8 +3481,9 @@ fn stitched_nets(
             fc[cx] -= dc * len as i64;
             match leaf(fc) {
                 Some(l) => {
-                    if ring.last() != Some(&l) {
-                        ring.push(l);
+                    if count == 0 || ring[count - 1] != l {
+                        ring[count] = l;
+                        count += 1;
                     }
                 }
                 None => {
@@ -3493,18 +3495,18 @@ fn stitched_nets(
         if !ok {
             continue;
         }
-        if ring.len() > 1 && ring.first() == ring.last() {
-            ring.pop();
+        if count > 1 && ring[0] == ring[count - 1] {
+            count -= 1;
         }
-        for l in &ring {
+        for l in &ring[..count] {
             let e = sums.entry(*l).or_insert(([0.0; 3], 0.0));
             for (s, v) in e.0.iter_mut().zip(x) {
                 *s += v;
             }
             e.1 += 1.0;
         }
-        if ring.len() >= 3 {
-            polys.push((ring, f0 < 0.0));
+        if count >= 3 {
+            polys.push((ring, count, f0 < 0.0));
         }
     }
     let mut mesh = Mesh::default();
@@ -3525,14 +3527,12 @@ fn stitched_nets(
         };
         cells.push((c[0] + n * (c[1] + n * c[2])) as u32);
     }
-    for (ring, neg) in polys {
-        let v: Vec<u32> = ring.iter().map(|l| ids[l]).collect();
+    for (ring, count, neg) in polys {
         let tri = |a: u32, b: u32, c: u32| if neg { [a, b, c] } else { [a, c, b] };
-        if v.len() == 3 {
-            mesh.indices.extend_from_slice(&tri(v[0], v[1], v[2]));
-        } else {
-            mesh.indices.extend_from_slice(&tri(v[0], v[1], v[2]));
-            mesh.indices.extend_from_slice(&tri(v[0], v[2], v[3]));
+        let (a, b, c) = (ids[&ring[0]], ids[&ring[1]], ids[&ring[2]]);
+        mesh.indices.extend_from_slice(&tri(a, b, c));
+        if count == 4 {
+            mesh.indices.extend_from_slice(&tri(a, c, ids[&ring[3]]));
         }
     }
     (mesh, cells)
@@ -5284,24 +5284,24 @@ fn refine_components(
     for group in groups {
         let mut blocks: HashSet<usize> = group.into_iter().collect();
         // 小さい成分は、図形を囲む箱に合わせた細かい格子で作り直す（図形の大きさによらず同じ細かさになる）
-        let mut best: Option<(Mesh, HashSet<usize>)> = None;
-        if let Some((fine, more)) = zoom_component(
-            prog, combos, dom, n, nb, &blocks, &has_vert, mesh, &vblock, cell_size, target, &mut zoom_budget,
-        ) {
+        let zoomed = zoom_component(prog, combos, dom, n, nb, &blocks, &has_vert, mesh, &vblock, cell_size, target, &mut zoom_budget);
+        let mut best: Option<(Mesh, HashSet<usize>)> = zoomed.map(|(fine, more)| {
             blocks.extend(more);
-            best = Some((fine, blocks.clone()));
-        }
+            (fine, std::mem::take(&mut blocks))
+        });
         let mut r = if best.is_some() || light { max_r + 1 } else { 2 };
         while r <= max_r {
             let Some(fine) = refine_blocks(prog, combos, dom, n, field, &mut blocks, r, &mut budget) else { break };
             let done = !fine.indices.is_empty() && !is_angular(&fine);
+            r *= 2;
             if !fine.indices.is_empty() {
-                best = Some((fine, blocks.clone()));
+                // 後の細かさで失敗したときの控え。もう変えないなら、写さずに渡す
+                let last = done || r > max_r;
+                best = Some((fine, if last { std::mem::take(&mut blocks) } else { blocks.clone() }));
             }
             if done {
                 break;
             }
-            r *= 2;
         }
         let Some((fine, blocks)) = best else { continue };
         if blocks.iter().any(|b| replaced.contains(b)) || added + fine.indices.len() / 3 > REFINE_MAX_TRIANGLES {
@@ -9118,27 +9118,31 @@ pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
             keep_far: shapes.iter().any(|s| s.keep_far),
             apparent: None,
         };
-        let (mut base_at, mut extra_at) = (0usize, base);
-        let mut extra = (Vec::new(), Vec::new(), Vec::new());
-        for s in &shapes {
-            let (c, b) = (count(s), base_of(s));
-            let grid = &s.grid.as_ref().map_or(&[][..], |g| &g.1[..]);
-            let cx = |k: usize| -> [f32; 3] {
-                if s.complex.is_empty() { [0.0; 3] } else { [s.complex[3 * k], s.complex[3 * k + 1], s.complex[3 * k + 2]] }
-            };
-            let (o, g) = out.grid.as_mut().map(|g| (&mut out.points, &mut g.1)).unwrap();
-            o.extend_from_slice(&s.points[..b * dims]);
-            g.extend_from_slice(&grid[..b * gd]);
-            extra.0.extend_from_slice(&s.points[b * dims..]);
-            extra.1.extend_from_slice(&grid[b * gd..]);
-            if complex {
-                for k in 0..b {
-                    out.complex.extend_from_slice(&cx(k));
-                }
-                for k in b..c {
-                    extra.2.extend_from_slice(&cx(k));
+        // 一様な格子の点を全部、その後に足した点を全部（長さは先に決まるので、途中の写しを作らない）
+        let total: usize = shapes.iter().map(count).sum();
+        out.points.reserve_exact(total * dims);
+        let g = &mut out.grid.as_mut().unwrap().1;
+        g.reserve_exact(total * gd);
+        if complex {
+            out.complex.reserve_exact(3 * total);
+        }
+        for extra in [false, true] {
+            for s in &shapes {
+                let (c, b) = (count(s), base_of(s));
+                let part = if extra { b..c } else { 0..b };
+                let grid = &s.grid.as_ref().map_or(&[][..], |g| &g.1[..]);
+                out.points.extend_from_slice(&s.points[part.start * dims..part.end * dims]);
+                g.extend_from_slice(&grid[part.start * gd..part.end * gd]);
+                if complex && s.complex.is_empty() {
+                    out.complex.resize(out.complex.len() + 3 * part.len(), 0.0);
+                } else if complex {
+                    out.complex.extend_from_slice(&s.complex[3 * part.start..3 * part.end]);
                 }
             }
+        }
+        let (mut base_at, mut extra_at) = (0usize, base);
+        for s in &shapes {
+            let (c, b) = (count(s), base_of(s));
             let map = |k: u32| if (k as usize) < b { (base_at + k as usize) as u32 } else { (extra_at + k as usize - b) as u32 };
             let tris = &mut out.tris.as_mut().unwrap().1;
             match &s.tris {
@@ -9148,9 +9152,6 @@ pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
             base_at += b;
             extra_at += c - b;
         }
-        out.points.extend_from_slice(&extra.0);
-        out.grid.as_mut().unwrap().1.extend_from_slice(&extra.1);
-        out.complex.extend_from_slice(&extra.2);
         return Some(out);
     }
     let mut out =

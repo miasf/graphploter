@@ -89,6 +89,8 @@ struct At<'a> {
     whole: &'a PointIntegral,
     at: &'a [f64],
     peaks: Vec<(f64, Option<f64>)>,
+    /// `at` の値を並べた列（[`At::eval`]。1 つの点の積分で何度も使う。長くするだけ）
+    cols: std::cell::RefCell<Vec<Vec<f64>>>,
 }
 
 /// 積分の値と $\int |f|$
@@ -130,7 +132,7 @@ impl PointIntegral {
         }
         let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
         let peaks = self.peaks.iter().map(|(p, h)| (one(p), *h)).filter(|(c, _)| c.is_finite()).collect();
-        let point = At { whole: self, at, peaks };
+        let point = At { whole: self, at, peaks, cols: vec![Vec::new(); at.len()].into() };
         let v = match (lo.is_finite(), hi.is_finite()) {
             (true, true) => match point.turn(lo, hi).filter(|_| self.path) {
                 Some(v) => v,
@@ -150,8 +152,14 @@ impl PointIntegral {
 impl At<'_> {
     /// `p`（最後の変数が積分の変数）の、`ts` での値
     fn eval(&self, p: &Program, ts: &[f64]) -> Vec<f64> {
-        let cols: Vec<Vec<f64>> = self.at.iter().map(|&v| vec![v; ts.len()]).collect();
-        let mut inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+        let mut cols = self.cols.borrow_mut();
+        for (col, &v) in cols.iter_mut().zip(self.at) {
+            if col.len() < ts.len() {
+                col.resize(ts.len(), v);
+            }
+        }
+        let mut inputs: Vec<&[f64]> = Vec::with_capacity(cols.len() + 1);
+        inputs.extend(cols.iter().map(|c| &c[..ts.len()]));
         inputs.push(ts);
         let mut out = vec![0.0; ts.len()];
         p.eval_batch_real(&inputs, &mut out);
@@ -469,13 +477,16 @@ impl At<'_> {
         let mut whole = 0.0;
         let mut used = 0;
         let mut errors: Vec<f64> = Vec::new();
+        let (mut ts, mut ws) = (Vec::new(), Vec::new());
         loop {
             used += todo.len();
             if used > if self.whole.path { PATH_PANELS } else { MAX_PANELS } {
                 return None;
             }
-            let mut ts = Vec::with_capacity(15 * todo.len());
-            let mut ws = Vec::with_capacity(15 * todo.len());
+            ts.clear();
+            ws.clear();
+            ts.reserve(15 * todo.len());
+            ws.reserve(15 * todo.len());
             for n in &todo {
                 let (c, h) = (0.5 * (n.v0 + n.v1), 0.5 * (n.v1 - n.v0));
                 for j in 0..15 {
@@ -535,17 +546,15 @@ impl At<'_> {
             }
             // 誤差の大きい小区間を半分にする。これ以上分けられない（丸めの程度の幅）・差が丸めの程度の小区間はそのまま
             let share = 0.5 * TARGET * size / done.len() as f64;
-            let mut keep = Vec::with_capacity(done.len());
-            for n in done {
-                if n.err > share && n.err > 1e-13 * n.size && n.v1 - n.v0 > 1e-10 {
+            done.retain(|n| {
+                let split = n.err > share && n.err > 1e-13 * n.size && n.v1 - n.v0 > 1e-10;
+                if split {
                     let mid = 0.5 * (n.v0 + n.v1);
-                    todo.push(Panel { v1: mid, ..n });
-                    todo.push(Panel { v0: mid, ..n });
-                } else {
-                    keep.push(n);
+                    todo.push(Panel { v1: mid, ..*n });
+                    todo.push(Panel { v0: mid, ..*n });
                 }
-            }
-            done = keep;
+                !split
+            });
             if todo.is_empty() {
                 return if err <= ACCEPT * size { finish(&done) } else { None };
             }
