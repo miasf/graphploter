@@ -460,7 +460,32 @@ fn reduce_mod_two(s: &Rat) -> Rat {
 }
 
 /// $N^{1/n} = c \cdot R^{1/d}$（$R$ は $d$ 乗の因子を持たない。$d \mid n$ まで次数を下げる）
+///
+/// 桁の多い数の素因数分解は重いので、答えを覚える（近い分数の端を入れた根号の式は、同じ数の根を何度も作る。issue 391）
 fn root_split(nn: &Int, n: u64) -> (Int, Int, u64) {
+    thread_local! {
+        static KNOWN: std::cell::RefCell<std::collections::HashMap<(Int, u64), (Int, Int, u64)>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    // 小さい数は、覚えるより分けるほうが速い
+    if u64::try_from(nn).is_ok() {
+        return root_split_new(nn, n);
+    }
+    let key = (nn.clone(), n);
+    if let Some(v) = KNOWN.with(|m| m.borrow().get(&key).cloned()) {
+        return v;
+    }
+    let v = root_split_new(nn, n);
+    KNOWN.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= 4096 {
+            m.clear();
+        }
+        m.insert(key, v.clone());
+    });
+    v
+}
+
+fn root_split_new(nn: &Int, n: u64) -> (Int, Int, u64) {
     let budget = Budget::new(20_000);
     let (fs, rest) = match num::factor_int(nn, &budget) {
         Ok(v) => v,

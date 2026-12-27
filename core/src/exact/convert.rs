@@ -1924,6 +1924,9 @@ impl<'a> Converter<'a> {
             Ok(found) => found,
             // 端が文字の $\sum_{1\le k<n}$・$\sum_{k\le n}$ は、端を書いた形で（端の文字が整数と分からなければ、その道が断る。bg1）
             Err(why) => {
+                if let Some(v) = super::cube::total(self, sum, vars, cond, body) {
+                    return v;
+                }
                 let Expr::Var(v) = vars else { return Err(Stop::NotFound(why)) };
                 let ends = crate::expand::ends::letter_ends(cond, v).filter(|_| v != "p").ok_or(Stop::NotFound(why))?;
                 return finite_sum_or_prod(self, v, &ends, body, sum);
@@ -2018,6 +2021,30 @@ fn finite_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resu
 }
 
 const MAX_FINITE_TERMS: i64 = 10_000;
+/// これより短い和は、多項式でも 1 項ずつ足す
+const SHORT_SUM: i64 = 64;
+
+/// 番号 `own` の多項式か: 数・番号・値の決まった外の番号の、和・差・積・正の整数の冪と、端が数の Σ だけでできた式（割り算が無いので、どの番号でも値がある）
+fn polynomial_body(c: &Converter, e: &Expr, own: &mut Vec<String>) -> bool {
+    match e {
+        Expr::Num(v) => v.is_finite(),
+        Expr::Var(v) => own.contains(v) || matches!(c.lookup(v), Some(Term::Num(_) | Term::Sym(_))),
+        Expr::Neg(a) => polynomial_body(c, a, own),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => polynomial_body(c, a, own) && polynomial_body(c, b, own),
+        Expr::Bin(BinOp::Pow, a, k) => matches!(**k, Expr::Num(k) if k.fract() == 0.0 && (1.0..=16.0).contains(&k)) && polynomial_body(c, a, own),
+        Expr::Binder { op, var, args, body } if op == "sum" => {
+            let whole = |e: &Expr| matches!(e, Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e15);
+            if args.len() != 2 || !args.iter().all(whole) || own.contains(var) {
+                return false;
+            }
+            own.push(var.clone());
+            let ok = polynomial_body(c, body, own);
+            own.pop();
+            ok
+        }
+        _ => false,
+    }
+}
 
 /// 中身が（外の添字だけの式）× 無限の和の $\sum_{m\ge a}\sum_{n\ge b}t$（[`super::double_sum`]）。
 /// この道で決まらなければ None（中の和を先に閉じた形にする、今までの道へ）
@@ -2123,6 +2150,13 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     let a = c.whole_end(lo, true)?;
     let b = c.whole_end(hi, false)?;
     let count = &b - &a + Int::ONE;
+    // 番号の多項式の長い和は、1 項ずつ足さずに冪の和の公式で（$\sum_{i=1}^{n}\sum_{j=1}^{n}ij$ の中の和を、外の番号ごとに足し直さない）
+    if sum && count > Int::from(SHORT_SUM) && polynomial_body(c, body, &mut vec![var.to_string()]) {
+        let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
+        if let Some(cs) = super::solve::poly_in(&t, var) {
+            return Ok(super::finite_sum::power_total(&cs, &a, &b));
+        }
+    }
     if count > Int::from(MAX_FINITE_TERMS) {
         return Err(Stop::NotFound("項が多すぎます（閉じた形はまだ計算できません）".into()));
     }

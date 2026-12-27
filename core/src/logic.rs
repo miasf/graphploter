@@ -15,7 +15,7 @@ pub(crate) mod endless;
 pub(crate) mod inclusion;
 pub(crate) mod lattice;
 mod ranges;
-pub(crate) use ranges::{atoms_at_most, clauses_formula, line_spans, many_clauses, single_point, spans_formula, PARTIAL_NOTE};
+pub(crate) use ranges::{atoms_at_most, clauses_formula, limited, line_spans, many_clauses, single_point, spans_formula, PARTIAL_NOTE};
 
 /// かたまりの数の上限（利用者の設定でなく、式の形から 2 の k 乗で増える数を止める守り。文書 23 の D12 で 16 → 64）
 pub const MAX_CLAUSES: usize = 64;

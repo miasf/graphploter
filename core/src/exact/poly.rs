@@ -2,15 +2,13 @@
 //!
 //! 四則・割り算の余り・GCD・微分・無平方分解（Yun）・有理数の根・因数分解・部分分数・[`Term`] との変換。
 //!
-//! 因数分解は、有理数の根（1 次の因数）を取り、残りは Kronecker の方法で低い次数の因数から順に探す
-//! （$d$ 次の因数は $d + 1$ 個の点の値の約数の組から補間して試す）。次数 $\lfloor n/2 \rfloor$ まで探して無ければ既約。
-//! 探す手間が予算を超えたら、分解しきれなかった印（`complete = false`）を返す。
-//! 計画の Zassenhaus（$\bmod p$ の分解とヘンゼル持ち上げ）の代わり（学校・工学の範囲の次数と係数で足りるため。0 章）
+//! 因数分解と有理数の根は [`super::zassenhaus`]（素数を法とした分解とヘンゼル持ち上げ。係数を素因数分解しない）。
+//! 探す手間が予算を超えたら、分解しきれなかった印（`complete = false`）を返す
 
-use super::num::{self, Int, Nat, Rat};
+use super::num::{self, Int, Rat};
 use super::term::{add, mul, pow, Term};
+use super::zassenhaus;
 use super::{spend, Budget, TimeUp};
-use dashu::base::Abs;
 
 /// 多項式（係数は低い次数から。末尾の 0 は持たない）
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -158,6 +156,14 @@ impl Poly {
 
 /// 最大公約数（モニック）
 pub fn gcd(a: &Poly, b: &Poly) -> Poly {
+    // 互いに素なら、割り算をせずに 1（互除法の途中の分数は、互いに素のときにいちばん長くなる）
+    if a.deg() > 0 && b.deg() > 0 {
+        if let (Some(f), Some(g)) = (integers(&a.primitive().1), integers(&b.primitive().1)) {
+            if zassenhaus::coprime(&f, &g) {
+                return Poly::constant(Rat::ONE);
+            }
+        }
+    }
     let (mut x, mut y) = (a.clone(), b.clone());
     while !y.is_zero() {
         let r = x.divrem(&y).1;
@@ -214,31 +220,9 @@ pub fn squarefree(p: &Poly) -> Vec<(Poly, u32)> {
     out
 }
 
-fn divisors(n: &Int, budget: &Budget) -> Result<Vec<Int>, TimeUp> {
-    let n = n.clone().abs();
-    if n.is_zero() {
-        return Ok(Vec::new());
-    }
-    let (fs, rest) = num::factor_int(&n, budget)?;
-    if rest.is_some() {
-        return Err(TimeUp);
-    }
-    let mut ds = vec![Int::ONE];
-    for (p, e) in fs {
-        let mut next = Vec::new();
-        for d in &ds {
-            let mut m = d.clone();
-            for _ in 0..=e {
-                next.push(m.clone());
-                m *= &p;
-            }
-        }
-        ds = next;
-        if ds.len() > 4096 {
-            return Err(TimeUp);
-        }
-    }
-    Ok(ds)
+/// 係数の整数（整数の係数でなければ None）
+fn integers(p: &Poly) -> Option<Vec<Int>> {
+    p.0.iter().map(num::as_int).collect()
 }
 
 /// 有理数の根（重なりは 1 つにする）
@@ -259,32 +243,10 @@ pub fn rational_roots(p: &Poly, budget: &Budget) -> Result<Vec<Rat>, TimeUp> {
     if g.deg() < 1 {
         return Ok(roots);
     }
-    let a0 = num::as_int(&g.0[0]).unwrap();
-    let an = num::as_int(&g.lc()).unwrap();
-    let ps = divisors(&a0, budget)?;
-    let qs = divisors(&an, budget)?;
-    // 候補 ±p/q は係数の桁が多いと何百万個にもなり（$c=-1.0999999999999999$ の $g(g(x))=x$ で 70 秒かかった）、分数のまま代入すると重い。
-    // 先に倍精度で代入し、項の大きさの和の 10⁻⁹ 倍より大きければ根でない（丸めの誤差はこれよりずっと小さい）。0 に近い候補だけを分数で確かめる
-    let float = |v: &Int| Rat::from(v.clone()).to_f64().value();
-    let coef: Vec<f64> = g.0.iter().map(|c| c.to_f64().value()).collect();
-    let far = |r: f64| {
-        let (value, size) = coef.iter().rev().fold((0.0, 0.0), |(v, s): (f64, f64), c| (v * r + c, s * r.abs() + c.abs()));
-        size.is_finite() && value.abs() > 1e-9 * size
-    };
-    let (pf, qf): (Vec<f64>, Vec<f64>) = (ps.iter().map(float).collect(), qs.iter().map(float).collect());
-    for (pp, pf) in ps.iter().zip(&pf) {
-        for (qq, qf) in qs.iter().zip(&qf) {
-            budget.charge(1)?;
-            for s in [1i64, -1] {
-                if far(s as f64 * (pf / qf)) {
-                    continue;
-                }
-                let r = Rat::from_parts_signed(pp.clone() * Int::from(s), qq.clone());
-                if !roots.contains(&r) && g.eval(&r).is_zero() {
-                    roots.push(r);
-                }
-            }
-        }
+    // 重なった因数を 1 つずつにしてから（根は変わらない）
+    let ints = integers(&g).filter(|v| zassenhaus::squarefree(v)).or_else(|| integers(&g.divrem(&gcd(&g, &g.deriv())).0.primitive().1)).unwrap_or_default();
+    for (u, v) in zassenhaus::rational_roots(&ints, budget)? {
+        roots.push(Rat::from_parts_signed(u, v));
     }
     roots.sort();
     Ok(roots)
@@ -306,60 +268,6 @@ pub fn interpolate(xs: &[Rat], ys: &[Rat]) -> Poly {
     acc
 }
 
-/// 整数の係数で、`f` を割り切る d 次の因数を Kronecker の方法で探す
-fn kronecker(f: &Poly, d: usize, budget: &Budget) -> Result<Option<Poly>, TimeUp> {
-    // 値の約数の少ない点を選ぶ
-    let mut cands: Vec<(usize, Rat, Rat)> = Vec::new();
-    for k in -8i64..=8 {
-        let x = ri(k);
-        let v = f.eval(&x);
-        if v.is_zero() {
-            continue;
-        }
-        let n = divisors(&num::as_int(&v).unwrap(), budget)?.len();
-        cands.push((n, x, v));
-    }
-    cands.sort_by(|a, b| a.0.cmp(&b.0));
-    if cands.len() < d + 1 {
-        return Ok(None);
-    }
-    let pts: Vec<(Rat, Vec<Int>)> = cands[..d + 1].iter().map(|(_, x, v)| (x.clone(), divisors(&num::as_int(v).unwrap(), budget).unwrap_or_default())).collect();
-    let xs: Vec<Rat> = pts.iter().map(|p| p.0.clone()).collect();
-    // 組み合わせを数え上げる（最初の点の値は正だけ。−g も同じ因数なので）
-    let sizes: Vec<usize> = pts.iter().enumerate().map(|(i, p)| p.1.len() * if i == 0 { 1 } else { 2 }).collect();
-    let mut idx = vec![0usize; d + 1];
-    loop {
-        budget.charge(1)?;
-        let ys: Vec<Rat> = (0..=d)
-            .map(|i| {
-                let k = idx[i];
-                let (dv, sg) = if i == 0 { (k, 1) } else { (k / 2, if k % 2 == 0 { 1 } else { -1 }) };
-                Rat::from(pts[i].1[dv].clone() * Int::from(sg))
-            })
-            .collect();
-        let g = interpolate(&xs, &ys);
-        if g.deg() == d as i64 && g.0.iter().all(|c| *c.denominator() == Nat::ONE) {
-            let (_, r) = f.divrem(&g);
-            if r.is_zero() {
-                return Ok(Some(g));
-            }
-        }
-        // 次の組
-        let mut k = 0;
-        loop {
-            idx[k] += 1;
-            if idx[k] < sizes[k] {
-                break;
-            }
-            idx[k] = 0;
-            k += 1;
-            if k > d {
-                return Ok(None);
-            }
-        }
-    }
-}
-
 /// 因数分解の結果: 定数倍・(既約な原始多項式, 重なり)・分解しきれたか
 #[derive(Debug, Clone)]
 pub struct Factored {
@@ -375,65 +283,11 @@ pub fn factor(p: &Poly, budget: &Budget) -> Factored {
     let mut complete = true;
     for (g, k) in squarefree(&prim) {
         let (_, g) = g.primitive();
-        let mut stack = vec![g];
-        while let Some(f) = stack.pop() {
-            if f.deg() <= 1 {
-                if f.deg() == 1 {
-                    factors.push((f, k));
-                }
-                continue;
-            }
-            // 1 次の因数（有理数の根）
-            match rational_roots(&f, budget) {
-                Ok(rs) if !rs.is_empty() => {
-                    let mut rest = f.clone();
-                    for r in rs {
-                        let lin = Poly::new(vec![-r.clone(), Rat::ONE]).primitive().1;
-                        rest = rest.divrem(&lin).0;
-                        factors.push((lin, k));
-                    }
-                    let (_, rest) = rest.primitive();
-                    if rest.deg() >= 1 {
-                        stack.push(rest);
-                    }
-                    continue;
-                }
-                Ok(_) => {}
-                Err(_) => {
-                    complete = false;
-                    factors.push((f, k));
-                    continue;
-                }
-            }
-            // 2 次以上の因数を、低い次数から探す
-            let mut split = None;
-            let mut gave_up = false;
-            for d in 2..=(f.deg() as usize / 2) {
-                match kronecker(&f, d, budget) {
-                    Ok(Some(g)) => {
-                        split = Some(g);
-                        break;
-                    }
-                    Ok(None) => {}
-                    Err(_) => {
-                        gave_up = true;
-                        break;
-                    }
-                }
-            }
-            match split {
-                Some(g) => {
-                    let (_, g) = g.primitive();
-                    let (h, _) = f.divrem(&g);
-                    stack.push(g);
-                    stack.push(h.primitive().1);
-                }
-                None => {
-                    if gave_up {
-                        complete = false;
-                    }
-                    factors.push((f, k));
-                }
+        match zassenhaus::factor(&integers(&g).unwrap_or_default(), budget) {
+            Ok(v) => factors.extend(v.into_iter().map(|f| (Poly::new(f.into_iter().map(Rat::from).collect()), k))),
+            Err(_) => {
+                complete = false;
+                factors.push((g, k));
             }
         }
     }

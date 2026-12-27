@@ -4,6 +4,7 @@
 //! （構造で 0 でなく、値で 0 を含まなければ 0 でない）。
 
 use super::ball;
+use super::num::{self, Int, Rat};
 use super::term::{add, mul, neg, pow, Term};
 use super::Stop;
 
@@ -199,8 +200,102 @@ pub fn entrywise(x: &EMat, y: &EMat) -> Result<EMat, Stop> {
     Ok(EMat { rows: x.rows, cols: x.cols, a: x.a.iter().zip(&y.a).map(|(p, q)| mul(vec![p.clone(), q.clone()])).collect() })
 }
 
+/// 成分が全部、文字も根号も無い分数なら、その並び
+fn rationals(m: &EMat) -> Option<Vec<Rat>> {
+    m.a.iter().map(|t| t.as_rat().cloned()).collect()
+}
+
+/// 分数の行列の行列式。行ごとに分母を払い、割り切れる割り算だけで掃き出す（Bareiss。途中の数が小行列式より長くならない）
+fn rational_det(a: &[Rat], n: usize) -> Rat {
+    let mut below = Int::ONE;
+    let mut m: Vec<Vec<Int>> = Vec::with_capacity(n);
+    for row in a.chunks_exact(n.max(1)) {
+        let d = row.iter().fold(Int::ONE, |d, q| num::lcm(&d, &Int::from(q.denominator().clone())));
+        m.push(row.iter().map(|q| q.numerator() * (&d / Int::from(q.denominator().clone()))).collect());
+        below *= d;
+    }
+    let mut last = Int::ONE;
+    let mut minus = false;
+    for c in 0..n {
+        let Some(p) = (c..n).find(|&i| !m[i][c].is_zero()) else { return Rat::ZERO };
+        if p != c {
+            m.swap(p, c);
+            minus = !minus;
+        }
+        let (above, rest) = m.split_at_mut(c + 1);
+        let top = &above[c];
+        for row in rest {
+            let f = std::mem::replace(&mut row[c], Int::ZERO);
+            for j in c + 1..n {
+                row[j] = (&row[j] * &top[c] - &f * &top[j]) / &last;
+            }
+        }
+        last = m[c][c].clone();
+        super::spend((n - c) as u64);
+    }
+    Rat::from(if minus { -last } else { last }) / Rat::from(below)
+}
+
+/// 分数の行列の [`rref`]
+fn rational_rref(mut a: Vec<Rat>, rows: usize, cols: usize) -> (EMat, Vec<usize>) {
+    let mut pivots = Vec::new();
+    for c in 0..cols {
+        let r = pivots.len();
+        let Some(p) = (r..rows).find(|&i| !a[i * cols + c].is_zero()) else { continue };
+        if p != r {
+            (0..cols).for_each(|j| a.swap(p * cols + j, r * cols + j));
+        }
+        let top: Vec<Rat> = (0..cols).map(|j| &a[r * cols + j] / &a[r * cols + c]).collect();
+        a[r * cols..(r + 1) * cols].clone_from_slice(&top);
+        for i in (0..rows).filter(|i| *i != r) {
+            let f = a[i * cols + c].clone();
+            if f.is_zero() {
+                continue;
+            }
+            for j in (c..cols).filter(|j| !top[*j].is_zero()) {
+                a[i * cols + j] -= &f * &top[j];
+            }
+        }
+        super::spend(rows as u64);
+        pivots.push(c);
+    }
+    (EMat { rows, cols, a: a.into_iter().map(Term::Num).collect() }, pivots)
+}
+
+/// 成分が分数と平方根だけ（$\sqrt2+\sqrt6$ など）の行列の行列式。割り算をせずに、上の k 行と k 個の列の選び方ごとの小行列式を
+/// 積み上げる（$n2^n$ 回の掛け算。掃き出しは、根号の和の逆数を何度も開くので、式が指数の指数で長くなる）
+fn radical_det(m: &EMat) -> Result<Option<Term>, Stop> {
+    let n = m.rows;
+    if n > 20 {
+        return Ok(None);
+    }
+    let Some(a) = m.a.iter().map(super::algebraic::of_term).collect::<Option<Vec<_>>>() else { return Ok(None) };
+    let mut minors = std::collections::BTreeMap::from([(0usize, super::algebraic::QRad::rational(Rat::ONE))]);
+    for i in 0..n {
+        let mut next: std::collections::BTreeMap<usize, super::algebraic::QRad> = std::collections::BTreeMap::new();
+        for (set, d) in &minors {
+            for j in (0..n).filter(|j| set & (1 << j) == 0) {
+                // 行 i は小行列の最後の行: 符号は、j より右にある列の個数
+                let t = a[i * n + j].mul(d);
+                super::spend(64);
+                let t = if (set >> j).count_ones() % 2 == 1 { t.mul(&super::algebraic::QRad::rational(-Rat::ONE)) } else { t };
+                let at = next.entry(set | 1 << j).or_insert_with(|| super::algebraic::QRad::rational(Rat::ZERO));
+                *at = at.add(&t);
+            }
+            if super::exhausted() {
+                return Err(Stop::TimeUp);
+            }
+        }
+        minors = next;
+    }
+    Ok(minors.into_values().next().map(|d| d.to_term()))
+}
+
 /// 簡約された行列と主成分の列（掃き出し法。ピボットは 0 でない最初の行）
 pub fn rref(m: &EMat) -> (EMat, Vec<usize>) {
+    if let Some(a) = rationals(m) {
+        return rational_rref(a, m.rows, m.cols);
+    }
     let mut a = m.clone();
     let mut pivots = Vec::new();
     let mut r = 0;
@@ -244,6 +339,15 @@ pub fn det(m: &EMat) -> Result<Term, Stop> {
     if !m.a.iter().all(Term::is_number) {
         return Ok(cofactor_det(m));
     }
+    if let Some(a) = rationals(m) {
+        return Ok(Term::Num(rational_det(&a, n)));
+    }
+    // 根号の成分の 7×7 から（小さいものは、今までの掃き出しで足りる）
+    if n > 6 {
+        if let Some(d) = radical_det(m)? {
+            return Ok(d);
+        }
+    }
     // e^A の行列式は、割り算の無い余因子展開で（e^p·e^q がまとまる）
     if n <= 3 && m.a.iter().any(powers_of_e) {
         return Ok(super::commands::expand(&cofactor_det(m)));
@@ -267,12 +371,28 @@ pub fn det(m: &EMat) -> Result<Term, Stop> {
             }
             let f = mul(vec![a.at(i, c).clone(), inv.clone()]);
             for j in c..n {
+                // cos 1, cos 2, … のように関係の無い数が並ぶと、消すたびに式の長さが掛け算で増える（5×5 でメモリを使い切った）
+                if super::exhausted() || n > 4 && nodes(&f).saturating_mul(nodes(a.at(c, j))) > LONG_PRODUCT {
+                    return Err(Stop::TimeUp);
+                }
                 let v = add(vec![a.at(i, j).clone(), neg(mul(vec![f.clone(), a.at(c, j).clone()]))]);
                 a.a[i * n + j] = v;
             }
         }
     }
     Ok(d)
+}
+
+/// 行列式の掃き出しで掛けてよい 2 つの式の、節の数の積
+const LONG_PRODUCT: usize = 50_000;
+
+/// 式の節の数
+fn nodes(t: &Term) -> usize {
+    1 + match t {
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().map(nodes).sum(),
+        Term::Pow(b, e) => nodes(b) + nodes(e),
+        _ => 0,
+    }
 }
 
 /// e の、数でない（か 1 乗でない）べきが入っているか
