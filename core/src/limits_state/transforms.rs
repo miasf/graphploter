@@ -11,6 +11,7 @@ use crate::exact::fourier;
 use crate::exact::limit::Point;
 use crate::exact::term::{has_i, pow, sub, Term};
 use crate::exact::{ball, num};
+use crate::functions::Func;
 use crate::parser::{Chain, Expr, Rel};
 use std::cell::RefCell;
 
@@ -64,6 +65,66 @@ fn split_roots(t: &Term) -> Term {
         },
         t => t.clone(),
     }
+}
+
+/// 値だけの行の、文字のままの値と条件の文（「b > 0 のとき √π·…」）。1 つの積分に、掛け算・足し算の付いた形も
+pub(super) fn told(e: &Expr, letters: &[String], params: &Params) -> Option<String> {
+    let (outer, found) = hollow(e);
+    let [Expr::Binder { var, args, body, .. }] = found.as_slice() else { return None };
+    if letters.contains(var) || eval::endless(&outer) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut c = Converter::new(&defs, params);
+    let mut end = |e: &Expr| match e.infinity_sign() {
+        Some(1) => Some(Point::PlusInf),
+        Some(_) => Some(Point::MinusInf),
+        None => c.with_letters(letters, &[], e).ok().map(Point::Finite),
+    };
+    let (a, b) = (end(&args[0])?, end(&args[1])?);
+    let inside: Vec<String> = letters.iter().cloned().chain([var.clone()]).collect();
+    let f = c.with_letters(&inside, &[], body).ok()?;
+    let real = inside.iter().fold(Assumptions::new(), |a, n| a.with(n, Props::REAL));
+    let waved = fourier::waved_top(&f, var, &real);
+    let found = match &waved {
+        Some(_) => fourier::waved_closed(&f, var, &a, &b, &real)?,
+        None => fourier::closed(&f, var, &a, &b, &real)?,
+    };
+    let outer = c.with_letters(&letters.iter().cloned().chain([HOLE.to_string()]).collect::<Vec<_>>(), &[], &outer).ok()?;
+    let value = subst(&outer, HOLE, &found.value);
+    if value.has_division_by_zero() {
+        return None;
+    }
+    let mut conds: Vec<String> = Vec::new();
+    for t in &found.positive {
+        let t = condition(&plain(t));
+        if !conds.contains(&t) {
+            conds.push(t);
+        }
+    }
+    conds.extend(found.nonzero.iter().map(|t| format!("{} ≠ 0", say::term(&crate::exact::term::split_coeff(t).1))));
+    let value = say::term(&value);
+    if value.contains(['@', '{', '#']) {
+        return None;
+    }
+    // 肩の係数が正なら振れ幅が限りなく大きくなり、0 なら、余弦は 0 に近づかない（正弦は、角が 0 なら中身がいつも 0 なので言わない）
+    fn cosines(t: &Term) -> bool {
+        match t {
+            Term::Fn(Func::Cos, v) => !matches!(&v[0], Term::Add(_)),
+            Term::Fn(..) => false,
+            Term::Add(v) | Term::Mul(v) => v.iter().all(cosines),
+            Term::Pow(b, e) => cosines(b) && cosines(e),
+            _ => true,
+        }
+    }
+    let rest = match (&waved, found.positive.as_slice()) {
+        (Some(_), [Term::Sym(n)]) if cosines(&f) => format!("、{} ≤ 0 では発散", say::term(&Term::Sym(n.clone()))),
+        _ => String::new(),
+    };
+    Some(match conds.join("、").as_str() {
+        "" => format!("どの実数 {} でも {value}", letters.iter().map(|n| crate::expand::screen_name(n).to_string()).collect::<Vec<_>>().join("、")),
+        c => format!("{c} のとき {value}{rest}"),
+    })
 }
 
 /// 等式の答えの文（決められなければ None）

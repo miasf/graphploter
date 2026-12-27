@@ -1422,7 +1422,7 @@ check('L システムの使えない文字', lsystemError, 'L システムの文
     check(`縦の直線でない ${l}`, vertical(l).kind, '定積分')
   }
   // 拡張した複素平面の間の写像の宣言
-  for (const l of [String.raw`f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`, String.raw`f\colon\hat{\mathbb{C}}\to\hat{\mathbb{C}},\ z\mapsto\frac1z`]) check(l, latexToText(l), latexToText(String.raw`f(z)=\frac1z`))
+  for (const l of [String.raw`f:\widehat{\mathbb C}\to\widehat{\mathbb C},\ f(z)=\frac1z`, String.raw`f\colon\hat{\mathbb{C}}\to\hat{\mathbb{C}},\ z\mapsto\frac1z`]) check(l, latexToText(l), `${latexToText(String.raw`f(z)=\frac1z`)} @sphere`)
   // 非交和
   check('∐ 番号の範囲', latexToText(String.raw`\coprod_{i=1}^3A_i`).replace(/\s+/g, ''), '@coprod(i;1<=i<=3)A_(i)')
   check('∐ 番号の集合', latexToSetText(String.raw`\bigsqcup_{i\in\{1,2\}}\{i,2i\}`).replace(/\s+/g, ''), '@coprod(i;i∈⦃1,2⦄)⦃i,2i⦄')

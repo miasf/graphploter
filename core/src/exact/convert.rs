@@ -323,7 +323,7 @@ impl<'a> Converter<'a> {
     }
 
     /// 場合分けの条件 1 つが成り立つか。決まらなければ None
-    fn condition(&mut self, c: &Expr) -> Result<Option<bool>, Stop> {
+    pub(crate) fn condition(&mut self, c: &Expr) -> Result<Option<bool>, Stop> {
         use crate::parser::Formula;
         match c {
             Expr::Op { op, args } => {
@@ -682,6 +682,11 @@ impl<'a> Converter<'a> {
             None
         };
         let args = ready.as_deref().unwrap_or(args);
+        // 付値 ν_p(n)・p 進の絶対値（Σ・Π の番号に数を入れた後の、有理数の値）
+        if let ("valuation" | "padicabs", [p, x]) = (op, args) {
+            let (p, x) = (self.term(p)?, self.term(x)?);
+            return crate::textbook::padic::exact(op == "padicabs", &p, &x).map_err(Stop::NotFound);
+        }
         // とびとびの微積分・q 解析・分数階（文書 41 の CG4）
         if let Some(form) = crate::discrete::exact_form(self.defs, self.params, op, args) {
             return self.term(&form.map_err(Stop::NotFound)?);
@@ -978,6 +983,12 @@ impl<'a> Converter<'a> {
             // 番号つきの関数の値 f_3(2)（$f_k(x)=x+k$）: 描く道と同じ読みで式に開く。小数で計算した答えが混ざれば、厳密値とは言わない
             Expr::Op { op, .. } if op == crate::parser::INDEXED => {
                 let unknown = || Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"));
+                // Σ・Π の番号に入れた数は、開く前に入れる（$\sum_{a=1}^3f_{a,1}(2)$）。文字のままの番号は、開いた後の式に残る
+                let filled = e.substitute(&|n: &str| match self.lookup(n) {
+                    Some(Term::Num(q)) => Some(crate::views::recursion::limit::num(&q).expr()),
+                    _ => None,
+                });
+                let e = &filled;
                 let opened = match crate::views::claimed_value(&mut crate::expand::Expander::new(&self.defs, &self.params), e) {
                     Ok(Some(crate::expand::Val::S(v))) if !rounded_numbers(&v) => v,
                     _ => return Err(unknown()),
@@ -2096,16 +2107,16 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
                 return Ok(sub(up, low));
             }
         }
+        // 端のスライダーの値を入れて、1 項ずつ（スライダーが無ければ None）
+        let one_by_one = |c: &mut Converter| {
+            let params = c.params;
+            let filled = |e: &Expr| e.substitute(&|v: &str| (v != var).then(|| params.get(v)).flatten().filter(|p| p.im == 0.0 && p.re.is_finite()).map(|p| Expr::Num(p.re)));
+            let now = [filled(lo), filled(hi)];
+            (now != [lo.clone(), hi.clone()]).then(|| finite_sum_or_prod(c, var, &now, &filled(body), sum))
+        };
         let t = match c.under(var, Props::INTEGER, |c| c.symbol_body(var, body)) {
-            // 番号を文字のままでは引けない中身（ベクトルの成分 $\sum_{i=1}^nv_i$）は、端のスライダーの値を入れて、1 項ずつ
-            Err(Stop::NotFound(why)) => {
-                let filled = |e: &Expr| e.substitute(&|v: &str| (v != var).then(|| c.params.get(v)).flatten().filter(|p| p.im == 0.0 && p.re.is_finite()).map(|p| Expr::Num(p.re)));
-                let now = [filled(lo), filled(hi)];
-                if now == [lo.clone(), hi.clone()] {
-                    return Err(Stop::NotFound(why));
-                }
-                return finite_sum_or_prod(c, var, &now, &filled(body), sum);
-            }
+            // 番号を文字のままでは引けない中身（ベクトルの成分 $\sum_{i=1}^nv_i$）
+            Err(Stop::NotFound(why)) => return one_by_one(c).unwrap_or(Err(Stop::NotFound(why))),
             t => t?,
         };
         c.analytic = true;
@@ -2114,10 +2125,15 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
             return Ok(Term::zero());
         }
         let budget = super::Budget::new(super::DEFAULT_WORK);
-        return if sum {
-            super::finite_sum::closed_form(&t, var, &lo_t, &hi_t, &budget)?.ok_or_else(|| Stop::NotFound("Σ の閉じた形は見つかりません".into()))
+        let closed = if sum {
+            super::finite_sum::closed_form(&t, var, &lo_t, &hi_t, &budget).and_then(|v| v.ok_or_else(|| Stop::NotFound("Σ の閉じた形は見つかりません".into())))
         } else {
-            super::finite_prod::closed_form(&t, var, &lo_t, &hi_t, &budget)?.ok_or_else(|| Stop::NotFound("Π の閉じた形は見つかりません".into()))
+            super::finite_prod::closed_form(&t, var, &lo_t, &hi_t, &budget).and_then(|v| v.ok_or_else(|| Stop::NotFound("Π の閉じた形は見つかりません".into())))
+        };
+        // 閉じた形が文字の値で分かれる $\sum_{j=0}^{n-1}e^{2\pi ijk/n}$（n ∣ k なら n、ほかは 0）は、今の値で
+        return match closed {
+            Err(Stop::NotFound(why)) => one_by_one(c).unwrap_or(Err(Stop::NotFound(why))),
+            r => r,
         };
     }
     let a = c.whole_end(lo, true)?;
@@ -2282,8 +2298,32 @@ fn limit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Re
             Some(e) => c.term(&e),
             None => Err(Stop::NotFound(why)),
         },
+        // $\lim_{R\to\infty}\int_{-R}^Rf\,dx$ は、広義積分が値を持てば、その値
+        Err(Stop::NotFound(why)) if args.len() == 1 && args[0].infinity_sign() == Some(1) => match widened(var, body).map(|e| c.term(&e)) {
+            Some(Ok(v)) => Ok(v),
+            _ => Err(Stop::NotFound(why)),
+        },
         found => found,
     }
+}
+
+/// 端が ±R だけに R を使う積分 $\int_{-R}^Rf\,dx$ の、R → ∞ とした広義積分
+fn widened(var: &str, body: &Expr) -> Option<Expr> {
+    let Expr::Binder { op, var: x, args, body: f } = body else { return None };
+    let is_r = |e: &Expr| matches!(e, Expr::Var(n) if n == var);
+    if op != "int" || args.len() != 2 || x == var || f.uses_var(var) || !args.iter().any(|a| a.uses_var(var)) {
+        return None;
+    }
+    let ends = args
+        .iter()
+        .map(|a| match a {
+            a if !a.uses_var(var) => Some(a.clone()),
+            a if is_r(a) => Some(Expr::Num(f64::INFINITY)),
+            Expr::Neg(a) if is_r(a) => Some(Expr::Neg(Box::new(Expr::Num(f64::INFINITY)))),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Expr::Binder { op: op.clone(), var: x.clone(), args: ends, body: f.clone() })
 }
 
 /// 数列の極限 `@seqlim(n, ∞) 項`。関数の極限があれば数列の極限も同じ（無ければ、数列では分からないので「見つからない」）

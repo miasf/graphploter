@@ -266,6 +266,9 @@ fn value(x: &mut Expander, claim: &Claim, u: &Use) -> Result<Option<Val>, String
     if index.len() != w.letters.len() {
         return Err(rows::count_error(w, index.len() - usize::from(w.staged && index.len() > 1), "…"));
     }
+    if let Some(v) = opened(x, &g, index, u.args)? {
+        return Ok(Some(v));
+    }
     let what = format!("{} の番号", shown(w, &w.letters));
     let k = index.iter().map(|e| x.integer(e, &what)).collect::<Result<Vec<_>, _>>()?;
     let v = match at(x, &g, k)? {
@@ -276,6 +279,33 @@ fn value(x: &mut Expander, claim: &Claim, u: &Use) -> Result<Option<Val>, String
         v => v,
     };
     Ok(Some(v))
+}
+
+/// 1 行で決めた、範囲の無い関数の族 $f_{a,b}(x)=ax+b$ の、番号が整数でない・文字のままの値 $f_{\frac12,1}(3)$・$f_{a,b}(2)$。
+/// 右辺の式に番号を入れるだけなので、番号は何でもよい。右辺に族や数列の項のある行・番号が全部整数の値は、今までの道（None）
+fn opened(x: &mut Expander, g: &Group, index: &[Expr], given: &[Expr]) -> Result<Option<Val>, String> {
+    let [f] = g.as_slice() else { return Ok(None) };
+    let w = &f.written;
+    if w.params.is_empty() || w.params.len() != given.len() || w.staged || w.set || !w.conditions.is_empty() {
+        return Ok(None);
+    }
+    let whole = |x: &mut Expander, e: &Expr| crate::expand::isolated(|| x.integer(e, "番号")).is_ok();
+    if index.iter().all(|e| whole(x, e)) {
+        return Ok(None);
+    }
+    let p = f.parsed()?;
+    let numbered = std::cell::Cell::new(false);
+    p.body.rewrite(&|e| {
+        numbered.set(numbered.get() || matches!(e, Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED));
+        None
+    });
+    if numbered.get() {
+        return Ok(None);
+    }
+    let index = index.iter().map(|e| x.scalar(e)).collect::<Result<Vec<_>, _>>()?;
+    let given = given.iter().map(|e| x.scalar(e)).collect::<Result<Vec<_>, _>>()?;
+    let put = |v: &str| w.letters.iter().position(|l| l == v).map(|k| index[k].clone()).or_else(|| (0..given.len()).find(|k| v == format!("#{k}")).map(|k| given[k].clone()));
+    x.val(&p.body.substitute(&put)).map(Some)
 }
 
 /// 番号が数に決まる点の族の項 `p_(2)` を、組に開いたもの（集合の要素を並べるとき）。点の族でなければ None

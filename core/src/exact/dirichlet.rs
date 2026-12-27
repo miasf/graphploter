@@ -333,7 +333,7 @@ fn radial(f: &Term, names: &[String], s: &Shape, sides: &[i32], letter: &str) ->
 }
 
 /// 条件が $\sum c_i\lvert x_i\rvert^{p_i}\le R$ の形の領域
-fn moments(f: &Term, names: &[String], conds: &[Term]) -> Option<Term> {
+pub(crate) fn moments(f: &Term, names: &[String], conds: &[Term]) -> Option<Term> {
     let n = names.len();
     // 変数 1 つだけの端と、変数がいくつも出てくる条件
     let mut ends: Vec<(usize, Term, bool)> = Vec::new();

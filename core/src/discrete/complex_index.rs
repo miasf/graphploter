@@ -128,6 +128,62 @@ fn punctured(v: &str, parts: &[Formula], body: &Expr, sum: bool) -> Option<Expr>
     Some(joined(all, sum))
 }
 
+/// 複素数の文字の多項式の等式と、除く値 z ≠ a で決まる、相異なる根。1 の n 乗根だけの条件・整数の文字の条件は None
+fn solved(z: &str, parts: &[Formula], params: &crate::eval::Params) -> Option<Vec<Expr>> {
+    use crate::exact::{assume::Props, complex::poly_roots, convert::Converter, poly, solve, term, Budget};
+    if !complex_letter(z) && z != "xi" {
+        return None;
+    }
+    let is_z = |e: &Expr| matches!(e, Expr::Var(v) if v == z);
+    let (mut equation, mut out) = (None, Vec::new());
+    for p in parts {
+        match p {
+            Formula::Chain(c) if c.rels == [crate::parser::Rel::Eq] && equation.is_none() => equation = Some((&c.exprs[0], &c.exprs[1])),
+            Formula::Ne(a, b) if is_z(a) && !b.uses_var(z) => out.push(value(b, params)?),
+            Formula::Ne(a, b) if is_z(b) && !a.uses_var(z) => out.push(value(a, params)?),
+            _ => return None,
+        }
+    }
+    let (l, r) = equation?;
+    let units = matches!(l, Expr::Bin(BinOp::Pow, b, _) if is_z(b)) && matches!(r, Expr::Num(v) if *v == 1.0);
+    if units && out.is_empty() {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut c = Converter::new(&defs, params);
+    let old = c.hold(z, term::Term::Sym(z.into()), Props::NONE);
+    let t = c.term(&Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone())));
+    c.release(z, old);
+    let t = t.ok()?;
+    let roots: Vec<Expr> = match poly::to_poly(&t, z).filter(|p| p.deg() > 0).and_then(|p| poly_roots(&p, &Budget::new(400_000)).ok().flatten()) {
+        Some(roots) => roots.iter().map(crate::judge::closed::expr).collect::<Option<_>>()?,
+        // zⁿ = c（c は複素数でもよい）: 絶対値の n 乗根 × 偏角を n 等分した向き
+        None => {
+            let coefficients = solve::poly_in(&t, z)?;
+            let (n, lead) = (coefficients.len() - 1, coefficients.last()?.clone());
+            if n == 0 || lead.is_zero() || !coefficients[1..n].iter().all(term::Term::is_zero) {
+                return None;
+            }
+            let c = crate::judge::closed::expr(&term::neg(term::mul(vec![coefficients[0].clone(), term::pow(lead, term::Term::int(-1))])))?;
+            let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+            let size = bin(BinOp::Pow, Expr::Call(Func::Abs, vec![c.clone()]), bin(BinOp::Div, Expr::Num(1.0), Expr::Num(n as f64)));
+            let turn = |k: usize| {
+                let angle = bin(BinOp::Add, Expr::Call(Func::Arg, vec![c.clone()]), bin(BinOp::Mul, Expr::Num(2.0 * k as f64), Expr::Const(Constant::Pi)));
+                Expr::Call(Func::Exp, vec![bin(BinOp::Mul, Expr::Const(Constant::I), bin(BinOp::Div, angle, Expr::Num(n as f64)))])
+            };
+            (0..n).map(|k| bin(BinOp::Mul, size.clone(), turn(k))).collect()
+        }
+    };
+    let mut kept = Vec::new();
+    for e in roots {
+        let v = value(&e, params)?;
+        if !out.iter().any(|o| (v - o).norm() <= 1e-9 * (1.0 + v.norm())) {
+            kept.push(e);
+        }
+    }
+    Some(kept)
+}
+
 /// `args` は [番号, 条件, 中身]
 pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
     let [Expr::Var(z), Expr::Cond(cond), body] = args else { return None };
@@ -172,6 +228,10 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) 
     }
     if let Some(e) = punctured(z, &parts, body, sum) {
         return Some(e);
+    }
+    // z³ = 8・z² + z + 1 = 0・z⁴ = 1, z ≠ 1
+    if let Some(roots) = solved(z, &parts, params) {
+        return Some(joined(roots.iter().map(put).collect(), sum));
     }
     // zⁿ = 1
     let [Formula::Chain(chain)] = parts.as_slice() else { return None };

@@ -127,7 +127,7 @@ fn top(t: &Term, v: &str) -> Option<(i64, Term)> {
 }
 
 /// $e(s)=c$ になる $s$（$e$ が $s$ を含まなければ空）
-fn roots(e: &Term, c: i64, s: &str, out: &mut Vec<Term>) -> Result<(), Stop> {
+pub(super) fn roots(e: &Term, c: i64, s: &str, out: &mut Vec<Term>) -> Result<(), Stop> {
     if !has(e, s) {
         return Ok(());
     }
@@ -369,7 +369,7 @@ pub(crate) fn transform(r: &mut Reader, e: &Expr, s: &str) -> Option<Vec<Range>>
 }
 
 /// 隣と同じ状態の範囲をまとめる
-fn merged(list: Vec<Range>, s: &str) -> Vec<Range> {
+pub(super) fn merged(list: Vec<Range>, s: &str) -> Vec<Range> {
     let joins = |a: &Range, b: &Range| -> bool {
         let (point, wide) = if a.is_point() { (a, b) } else { (b, a) };
         match (&point.state, &wide.state) {
@@ -423,6 +423,8 @@ enum Shape {
     Integral { f: Term, x: String, a: Point, b: Point, asm: Assumptions },
     Series { t: Term, n: String, from: Int },
     Limit { t: Term, n: String },
+    /// 三角関数とガウス関数の積（端が無限）
+    Waved { f: Term, x: String, a: Point, b: Point, asm: Assumptions },
 }
 
 impl Shape {
@@ -442,8 +444,17 @@ impl Shape {
                 let range = [multiple::Step::Range(var.to_string(), a.clone(), b.clone())];
                 let f = r.c.under(var, Props::REAL, |c| multiple::with_outer(&range, || c.symbol_body(var, body)))?;
                 no_inner_poles(&f, var, s, &a, &b)?;
-                let cuts = critical(&f, var, s, &[a.clone(), b.clone()], &[-1])?;
                 let asm = r.c.assume.clone();
+                // $\cos(ax)e^{-bx^2}$ は、肩の $x^2$ の係数の符号で分かれる
+                let waved = crate::exact::fourier::waved(&f, var, &asm.clone().with(var, Props::REAL).with(s, Props::REAL)).filter(|w| has(&w.0, s) || !w.0.is_zero());
+                if let Some((top, slopes)) = waved {
+                    let mut cuts = Vec::new();
+                    roots(&top, 0, s, &mut cuts)?;
+                    slopes.iter().try_for_each(|t| roots(t, 0, s, &mut cuts))?;
+                    sort_exact(&mut cuts)?;
+                    return Ok((Shape::Waved { f, x: var.into(), a, b, asm }, cuts));
+                }
+                let cuts = critical(&f, var, s, &[a.clone(), b.clone()], &[-1])?;
                 Ok((Shape::Integral { f, x: var.into(), a, b, asm }, cuts))
             }
             ("sum", [lo, hi]) if hi.infinity_sign() == Some(1) => {
@@ -469,16 +480,26 @@ impl Shape {
             Shape::Integral { f, x, a, b, asm } => gamma_form(f, x, a, b).or_else(|| {
                 let g = crate::exact::integrate::antiderivative_with(f, x, asm).ok().flatten().or_else(|| power_anti(f, x))?;
                 Some(add(vec![end_of(&g, x, s, b, inside)?, neg(end_of(&g, x, s, a, inside)?)]))
+            }).or_else(|| {
+                // 肩が 2 次式のガウス積分 $\int_{-\infty}^\infty e^{-bx^2}dx=\sqrt{\pi/b}$
+                let c = crate::exact::fourier::closed(f, x, a, b, &asm.clone().with(x, Props::REAL).with(s, Props::REAL))?;
+                c.positive.iter().all(|t| subst_checked(t, s, inside).is_ok_and(|v| super::apart(&v) == Some(true))).then_some(c.value).filter(|_| c.nonzero.is_empty())
             })?,
             Shape::Series { t, n, from } => crate::exact::infinite_sum::symbolic_sum(t, n, from).ok().or_else(|| zeta_form(t, n, from))?,
             Shape::Limit { t, n } => end_of(t, n, s, &Point::PlusInf, inside)?,
+            Shape::Waved { f, x, a, b, asm } => {
+                let c = crate::exact::fourier::waved_closed(f, x, a, b, &asm.clone().with(x, Props::REAL).with(s, Props::REAL))?;
+                let holds = |t: &Term| subst_checked(t, s, inside).is_ok_and(|v| super::apart(&v) == Some(true));
+                // 文字の残る条件は、間の数で成り立つものだけ（境目で分けてあるので、間の全部で同じ）
+                c.positive.iter().all(holds).then_some(c.value).filter(|_| c.nonzero.is_empty())?
+            }
         };
         let v = tidy(&v);
         (!v.has_division_by_zero()).then_some(v)
     }
 }
 
-fn tidy(t: &Term) -> Term {
+pub(super) fn tidy(t: &Term) -> Term {
     crate::exact::simplify::simplify(t, &Assumptions::new(), crate::exact::simplify::Prefer::Any, &Budget::new(100_000))
 }
 

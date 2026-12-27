@@ -304,7 +304,8 @@ fn rational(f: &Function, params: &Params) -> bool {
     plain && s.uses(&f.args[0]).next().is_some()
 }
 
-/// 球面の値 `T(a)=∞`・極での `T(a)=b`
+/// 球面の値 `T(a)=∞`・極での `T(a)=b`。∞ を値か引数に取れると宣言した写像（[`crate::textbook::spheres`]）だけ。宣言が無ければ、
+/// 値の無い理由を言う道（`limits_state/undefined.rs`）へ
 fn sphere(line: &str, known: &[Function], params: &Params) -> Option<(String, String)> {
     let scan = Scan::new(line)?;
     let Some(Tok::Var(name)) = scan.tok(0) else { return None };
@@ -318,6 +319,16 @@ fn sphere(line: &str, known: &[Function], params: &Params) -> Option<(String, St
     let infinite = right == "∞";
     let z = &f.args[0];
     let written = super::body::written(z);
+    let ends = crate::textbook::spheres::ends(name);
+    if ends.is_none_or(|e| !e.to || at == "∞" && !e.from) {
+        // 値のある点の T(5)=∞ は、宣言が無くても、数と ∞ の比べ
+        let known = at != "∞" && infinite && crate::equation::eval_constant_complex(at, params).ok().and_then(|a| {
+            let mut p = params.clone();
+            p.insert("s".into(), a);
+            crate::equation::eval_constant_complex(&super::letters::put(&Scan::new(&f.body)?, z, "s"), &p).ok()
+        }).is_some_and(|v| v.norm() < 1e9);
+        return known.then(|| (format!("abs({}({at}))=∞", super::body::written(name)), name.clone()));
+    }
     let size = format!("abs({}({written}))", super::body::written(name));
     if at == "∞" {
         // 有理関数の ∞ での値は、どの向きの極限でも同じ

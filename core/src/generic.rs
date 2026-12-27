@@ -636,6 +636,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
+    let mapped = crate::textbook::spheres::open(src, rows);
+    let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
     let src = apart.as_deref().unwrap_or(src);
     let own = crate::own_letters::open(src, rows, params);

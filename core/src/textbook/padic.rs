@@ -85,6 +85,11 @@ pub(crate) fn value(e: &Expr, of: &dyn Fn(&str) -> Option<Rat>) -> Result<Option
             Some([Value::Number(q)]) => Some(Value::Number(if *q < Rat::ZERO { -q.clone() } else { q.clone() })),
             _ => None,
         }),
+        // 階乗 8! は Γ(9) と読まれている
+        Expr::Call(Func::Gamma, v) if v.len() == 1 => Ok(match each(v)?.as_deref() {
+            Some([Value::Number(q)]) => as_int(q).and_then(|n| u64::try_from(&n).ok()).filter(|n| (1..=100_000).contains(n)).and_then(|n| crate::exact::num::factorial(n - 1, &crate::exact::Budget::new(10_000_000)).ok()).map(|n| Value::Number(Rat::from(n))),
+            _ => None,
+        }),
         Expr::Op { op, args } if op == "padicabs" || op == "valuation" => {
             let [p, x] = args.as_slice() else { return Ok(None) };
             let (Some(p), Some(x)) = (value(p, of)?, value(x, of)?) else { return Ok(None) };
@@ -103,6 +108,17 @@ pub(crate) fn value(e: &Expr, of: &dyn Fn(&str) -> Option<Rat>) -> Result<Option
         }
         _ => Ok(None),
     }
+}
+
+/// 有理数 `x` の付値か、$p$ 進の絶対値（`norm`）の厳密な値
+pub(crate) fn exact(norm: bool, p: &crate::exact::term::Term, x: &crate::exact::term::Term) -> Result<crate::exact::term::Term, String> {
+    use crate::exact::term::Term;
+    let (Some(p), Some(x)) = (p.as_rat(), x.as_rat()) else { return Err("p 進の絶対値・付値の厳密値は、p と中身が数に決まるときだけ出します".into()) };
+    let p = padic::prime(p)?;
+    if norm {
+        return Ok(Term::Num(padic::norm(x, &p)));
+    }
+    padic::valuation(x, &p).map(|v| Term::Num(Rat::from(v))).ok_or_else(|| "0 は何回でも割れるので、付値は ∞ です".into())
 }
 
 /// スライダーの値（実数）

@@ -42,7 +42,8 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let letters = |e: &Expr| {
         let mut names = Vec::new();
         e.collect_vars(&mut names);
-        names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+        let bound = super::moving::letters(e);
+        names.retain(|n| !bound.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
         names
     };
     let mut free: Vec<String> = sides.iter().flat_map(letters).collect();

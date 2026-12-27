@@ -215,6 +215,10 @@ impl<'a> Reader<'a> {
             Way::FinitePart => return parts::finite_part(f, x, a, b, &asm),
             Way::Improper => {}
         }
+        // 振れ幅が限りなく大きくなる $\cos(ax)e^{x^2}$
+        if let Some(Err(Stop::NotExist(_))) = crate::exact::fourier::waved_gauss(f, x, a, b, &asm) {
+            return Ok(State::Oscillates);
+        }
         let known = multiple::definite(f, x, a, b, &asm);
         match known {
             Ok(t) => return Ok(State::Value(t)),

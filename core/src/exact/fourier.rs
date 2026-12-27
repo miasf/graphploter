@@ -383,3 +383,112 @@ pub(crate) fn closed(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions)
     };
     (!value.has_division_by_zero()).then_some(Closed { value, positive: w.positive, nonzero: w.nonzero })
 }
+
+/// 端が無限の、$P(x)\cos(\dots)\,e^{q(x)}$（$q$ は実数の 2 次式。三角関数は 1 次式の、0 以上の整数のべきの積）の、肩の $x^2$ の係数。
+/// この形でなければ None
+pub(crate) fn waved_top(f: &Term, x: &str, asm: &Assumptions) -> Option<Term> {
+    waved(f, x, asm).map(|w| w.0)
+}
+
+/// [`waved_top`] と、三角関数の角の $x$ の係数（0 になる文字の値でも、振る舞いが変わる）
+pub(crate) fn waved(f: &Term, x: &str, asm: &Assumptions) -> Option<(Term, Vec<Term>)> {
+    let factors = if let Term::Mul(v) = f { v.clone() } else { vec![f.clone()] };
+    let (mut exponent, mut slopes) = (Vec::new(), Vec::new());
+    for t in factors.into_iter().filter(|t| has(t, x)) {
+        let base = match &t {
+            Term::Pow(b, e) if **b == Term::Atom(Atom::E) => {
+                exponent.push((**e).clone());
+                continue;
+            }
+            Term::Pow(b, e) => {
+                e.as_rat().and_then(super::num::as_int).and_then(|k| u32::try_from(&k).ok()).filter(|k| *k <= 8)?;
+                (**b).clone()
+            }
+            t => t.clone(),
+        };
+        match &base {
+            Term::Fn(Func::Cos | Func::Sin, v) if v.len() == 1 => {
+                let angle = coefficients(&v[0], x, 1)?;
+                if !angle.iter().all(|c| assume::is_real(c, asm)) {
+                    return None;
+                }
+                slopes.extend(angle.get(1).cloned());
+            }
+            p => {
+                coefficients(p, x, 12)?;
+            }
+        }
+    }
+    let q = coefficients(&add(exponent), x, 2)?;
+    let top = q.get(2).cloned()?;
+    (!slopes.is_empty() && q.iter().all(|t| assume::is_real(t, asm))).then_some((top, slopes))
+}
+
+/// $\sum c\,i^ke^{p+iq}$（$c,p,q$ は実数）の実部 $\sum c\,e^p\cos q$・$-\sum c\,e^p\sin q$
+fn real_exponentials(t: &Term, asm: &Assumptions) -> Option<Term> {
+    let i = Term::Atom(Atom::I);
+    let parts = match expand(t) {
+        Term::Add(v) => v,
+        t => vec![t],
+    };
+    let mut out = Vec::new();
+    for t in parts {
+        let (mut front, mut turned, mut exponent) = (Vec::new(), false, Vec::new());
+        for f in if let Term::Mul(v) = t { v } else { vec![t] } {
+            match f {
+                f if f == i => turned = !turned,
+                Term::Pow(b, e) if *b == Term::Atom(Atom::E) => exponent.push(*e),
+                f if assume::is_real(&f, asm) => front.push(f),
+                _ => return None,
+            }
+        }
+        let terms = match expand(&add(exponent)) {
+            Term::Add(v) => v,
+            t => vec![t],
+        };
+        let (angle, size): (Vec<Term>, Vec<Term>) = terms.into_iter().partition(super::term::has_i);
+        let angle = expand(&mul(vec![Term::int(-1), i.clone(), add(angle)]));
+        if !assume::is_real(&angle, asm) || !size.iter().all(|t| assume::is_real(t, asm)) {
+            return None;
+        }
+        front.push(e_to(add(size)));
+        front.push(if turned { neg(call(Func::Sin, vec![angle])) } else { call(Func::Cos, vec![angle]) });
+        out.push(mul(front));
+    }
+    Some(add(out))
+}
+
+/// 三角関数とガウス関数の積の、$(-\infty,\infty)$ か、偶関数の片側の積分（文字のまま。条件つき）
+pub(crate) fn waved_closed(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Option<Closed> {
+    let zero = |p: &Point| matches!(p, Point::Finite(t) if t.is_zero());
+    let share = match (a, b) {
+        (Point::MinusInf, Point::PlusInf) => Term::one(),
+        (Point::MinusInf, p) | (p, Point::PlusInf) if zero(p) => {
+            let mirrored = subst(f, x, &neg(Term::Sym(x.into())));
+            expand(&add(vec![f.clone(), neg(mirrored)])).is_zero().then(|| Term::rat(1, 2))?
+        }
+        _ => return None,
+    };
+    let c = closed(f, x, &Point::MinusInf, &Point::PlusInf, asm)?;
+    // 中身は実数なので、値は実部（$\frac{e^i+e^{-i}}2$ は $\cos1$）
+    let real = if super::term::has_i(&c.value) { real_exponentials(&c.value, asm)? } else { c.value };
+    Some(Closed { value: mul(vec![share, real]), ..c })
+}
+
+/// 三角関数とガウス関数の積 $\int\cos(ax)e^{-bx^2}dx$ の、数の値。この形でなければ None
+pub(crate) fn waved_gauss(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Option<Result<Term, super::Stop>> {
+    if matches!((a, b), (Point::Finite(_), Point::Finite(_))) || f.is_zero() {
+        return None;
+    }
+    let real = asm.clone().with(x, assume::Props::REAL);
+    let top = waved_top(f, x, &real)?;
+    if !top.is_number() || top.is_zero() {
+        return None;
+    }
+    if super::term::is_positive_number(&top) {
+        // 振れ幅が限りなく大きくなり、1 回の振れごとの積分も大きくなる
+        return Some(Err(super::Stop::NotExist("発散します（中身の振れ幅が限りなく大きくなります）".into())));
+    }
+    let c = waved_closed(f, x, a, b, &real).filter(|c| c.positive.is_empty() && c.nonzero.is_empty())?;
+    Some(Ok(c.value))
+}

@@ -3188,7 +3188,7 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
     Some(compile_formula(&crate::parser::Formula::Set(set), params, space))
 }
 
-/// 割り切るだけの行 `3 ∣ 12`・`a ∣ 12`（a はスライダー・定義）と、複素数を並べた集合の上の ∀・∃: 座標などの決まらない文字が無ければ、成り立つか。ほかの行は None
+/// 割り切る・割り切らないだけの行 `3 ∣ 12`・`5 ∤ 12`・`a ∣ 12`（a はスライダー・定義）と、複素数を並べた集合の上の ∀・∃: 座標などの決まらない文字が無ければ、成り立つか。ほかの行は None
 fn divides_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     // 複素数を並べた集合の上の ∀・∃ は、読んだときに要素ごとの条件に開いてある（`views/complex_sets.rs`）
     // 割り切るを条件に使う定義 `a H b ⇔ a ∣ b` は、別の道
@@ -3196,13 +3196,13 @@ fn divides_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
         return None;
     }
     let listed = source.starts_with("@forall(") || source.starts_with("@exists(");
-    if listed && !crate::views::complex_sets::over_listed(source) || !listed && !source.contains('∣') {
+    if listed && !crate::views::complex_sets::over_listed(source) || !listed && !source.contains(['∣', '∤']) {
         return None;
     }
     let mut depth = 0i32;
     let outside = source.chars().filter(|&c| {
         depth += i32::from("([{⟦⦃".contains(c)) - i32::from(")]}⟧⦄".contains(c));
-        depth == 0 && c == '∣'
+        depth == 0 && matches!(c, '∣' | '∤')
     });
     if !listed && outside.count() != 1 {
         return None;

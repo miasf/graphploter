@@ -231,6 +231,9 @@ pub(crate) fn contour_handler(c: &mut Converter, args: &[Expr]) -> Result<Term, 
     }
 }
 
+/// 円の上に極があるときの理由
+pub(crate) const ON_CIRCLE: &str = "経路の上に特異点があります";
+
 const NOT_CIRCLE: &str = "円の経路ではありません";
 
 /// 円の経路。中身の積分の文字は z か、別の z があれば印 `inner_w` の `#w`
@@ -291,7 +294,7 @@ pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Ter
                 // 経路の上: 極なら積分は発散する（文書 6 の 2.4）。正則なら数えない
                 let s = series::leading(f, z, &Map::Finite(p.clone(), 1));
                 if !matches!(&s, Ok((e, _)) if num::sign(e) >= 0) {
-                    return Err(nf("経路の上に特異点があります"));
+                    return Err(nf(ON_CIRCLE));
                 }
             }
         }

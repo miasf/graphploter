@@ -52,14 +52,15 @@ fn division_by_zero_and_infinity() {
 
 #[test]
 fn equations_on_the_extended_plane() {
-    let inverse = "f(z)=((1)/(z))";
-    let moebius = "f(z)=((z+1)/(z-1))";
+    // pa1: ℂ̂ の上の写像と宣言したとき（画面が付ける印 `@sphere`）だけ、∞ も値。宣言が無ければ「定義されません」
+    let inverse = "f(z)=((1)/(z)) @sphere";
+    let moebius = "f(z)=((z+1)/(z-1)) @sphere";
     for (def, yes, no) in [
         (inverse, "f(0)=∞", "f(0)=0"),
         (inverse, "f(∞)=0", "f(∞)=1"),
         (moebius, "f(1)=∞", "f(1)=2"),
         (moebius, "f(∞)=1", "f(∞)=-1"),
-        ("f(z)=z^(2)", "f(∞)=∞", "f(∞)=0"),
+        ("f(z)=z^(2) @sphere", "f(∞)=∞", "f(∞)=0"),
     ] {
         assert!(kind(&[def], yes).starts_with("成り立つ（真）"), "{def} {yes}: {}", kind(&[def], yes));
         assert!(kind(&[def], no).starts_with("成り立たない（偽）"), "{def} {no}: {}", kind(&[def], no));
