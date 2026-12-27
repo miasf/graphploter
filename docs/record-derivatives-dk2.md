@@ -8,7 +8,8 @@
 | A. 共変微分 | 148 | 0 | 58 | 3 | 87 | 0 |
 | B. 外微分・余微分 | 168 | 93 | 39 | 9 | 24 | 3 |
 | C. ラドン–ニコディム微分 | 284 | 177 | 0 | 18 | 61 | 28 |
-| 合計 | 600 | 270 | 97 | 30 | 172 | 31 |
+| D. リー微分 | 171 | 60 | 41 | 32 | 31 | 7 |
+| 合計 | 771 | 330 | 138 | 62 | 203 | 38 |
 
 分類は 1 行ごと: **◎** 正しい（同じ題目の記号の形も定義の形も、正しい主張か値を答える）／**○** 正しいが、その題目で正しく答えるのは片方の形だけ／**△** 読めるが、真偽・値を言わない（「決められません」・曲線の図だけ・20 秒で打ち切り）／
 **×** 読めない・断る／**‼** 間違った値・間違った真偽（結論だけ合っていて、途中の値が違うものも入れた）。書き方を変えて試した行も 1 行に数えるので、個数は「読めない記法の数」ではない。
@@ -788,3 +789,212 @@
 | 記号 | `\nu=\lambda+\delta_0`、**`\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)`** | 1 | 1 次の微分形式 0・厳密値 0 | ‼ |
 | 記号 | `\nu=\lambda+\delta_0`、**`\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)=1`** | 真 | 断る: 測度は数ではありません。μ([0, 1]) のように、集合を入れて使ってください | × |
 | 記号 | `\nu=\lambda+\delta_0`、**`\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)=0`** | 偽 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ‼ |
+
+## D. リー微分
+
+
+### D1 関数
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=0`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=1`** | 偽 | 成り立たない（偽）。値の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`\mathcal L_Xh=-y`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`\mathcal L_Xh=y`** | 偽 | 成り立たない（偽）。y = 1 で、値の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`L_Xf=0`** | 真 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`L_Xh=-y`** | 真 | 断る: h は関数です。h(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`L_Xh=y`** | 偽 | 断る: h は関数です。h(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\mathcal{L}_{X}f=X\cdot\nabla f`** | 真 | 真か偽か、この方法では決められません | △ |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`X(h)=-y`** | 真 | 断る: h は関数です。h(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`Xh=-y`** | 真 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=0`** | 真 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=1`** | 偽 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、**`\mathcal L_Xx=-y`** | 真 | L の定義 | △ |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、**`\mathcal L_Xx=y`** | 偽 | L の定義 | △ |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`f(x,y)=x^2+y^2`、**`Xf=0`** | 真 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X=-y\frac{\partial}{\partial x}+x\frac{\partial}{\partial y}`、**`\mathcal L_Xx=-y`** | 真 | L の定義 | △ |
+| 記号 | `X=-y\frac{\partial}{\partial x}+x\frac{\partial}{\partial y}`、**`\mathcal L_Xx=y`** | 偽 | L の定義 | △ |
+| 記号 | `X=-y\frac{\partial}{\partial x}+x\frac{\partial}{\partial y}`、**`\mathcal L_X(dx\wedge dy)=0`** | 真 | 断る: リー微分 𝓛_X の X が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください） | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`L_{X}h=-y`** | 真 | 断る: h は関数です。h(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`L_X(h)=-y`** | 真 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`L_X(h)=y`** | 偽 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`\pounds_Xh=-y`** | 真 | 読めない: \pounds はまだ使えません | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`\mathscr L_Xh=-y`** | 真 | 断る: h は関数です。h(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`X\cdot\nabla h=-y`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`h(x,y)=x`、**`X\cdot\nabla h=y`** | 偽 | 陰関数 | △ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=df(X)`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\mathcal L_Xf=df(X)+1`** | 偽 | 成り立たない（偽）。値の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\forall x,y\in\mathbb R,\ X\cdot\nabla f=0`** | 真 | 陰関数 | △ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`\forall x,y\in\mathbb R,\ X\cdot\nabla f=1`** | 偽 | 陰関数 | △ |
+| 記号 | `X=(-y,x)`、`f(x,y)=x`、**`\mathcal L_Xf=-y`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X=(-y,x)`、`f(x,y)=x`、**`\mathcal L_Xf=y`** | 偽 | 成り立たない（偽）。y = 1 で、値の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`X\cdot\nabla f=0`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`X\cdot\nabla f=1`** | 偽 | 成り立たない（偽）。どの点でも、差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`X(x,y)\cdot\nabla f(x,y)=0`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`f(x,y)=x^2+y^2`、**`X(x,y)\cdot\nabla f(x,y)=1`** | 偽 | 成り立たない（偽）。どの点でも、差（左 − 右）が −1 | ◎ |
+
+### D2 ベクトル場
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`\mathcal L_XY=[X,Y]`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`\mathcal L_XY=[Y,X]`** | 偽 | 成り立たない（偽）。y = 1 で、x 方向の成分の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`\mathcal L_XY=(-y,-x)`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`\mathcal L_XY=(y,x)`** | 偽 | 成り立たない（偽）。y = 1 で、x 方向の成分の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`L_XY=[X,Y]`** | 真 | 成り立たない（偽）。(L_X, x, y) = (1, 1, 1) で、x 方向の成分の差（左 − 右）が 2 | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`L_XY=[Y,X]`** | 偽 | 成り立たない（偽）。(L_X, x, y) = (2, 0, 1) で、x 方向の成分の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`[X,Y]=(X\cdot\nabla)Y-(Y\cdot\nabla)X`** | 真 | 断る: ここに値が必要です（21文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`[X,Y]=(X\cdot\nabla)Y+(Y\cdot\nabla)X`** | 偽 | 断る: ここに値が必要です（21文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、**`\mathcal L_XX=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ◎ |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`Y=x\,\partial_x`、**`[X,Y]=-y\,\partial_x-x\,\partial_y`** | 真 | 断る: 式が途中で終わっています（30文字目） | × |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`Y=x\,\partial_x`、**`[X,Y]=y\,\partial_x+x\,\partial_y`** | 偽 | 断る: 式が途中で終わっています（29文字目） | × |
+| 記号 | `X=-y\,\partial_x+x\,\partial_y`、`Y=x\,\partial_x`、**`\mathcal L_XY=[X,Y]`** | 真 | L の定義 | △ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`L_X Y=(-y,-x)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`L_X Y=Y`** | 偽 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`L_{X}Y=[X,Y]`** | 真 | 成り立たない（偽）。(L_X, x, y) = (1, 1, 1) で、x 方向の成分の差（左 − 右）が 2 | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、**`L_X\omega=\mathcal L_X\omega`** | 真 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −1 | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、**`L_X\omega=\omega`** | 偽 | 成り立たない（偽）。(L_X, x) = (0, 3) で、dy の係数の差（左 − 右）が −3 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、**`\mathcal L_X\omega=\omega`** | 偽 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が 1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`[X,Y](1,2)=(-2,-1)`** | 真 | 断る: スカラーと2 成分のベクトルは、掛け算だけが使えます（単位行列は I か E: 3I − A） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、**`[X,Y](1,2)=(2,1)`** | 偽 | 断る: スカラーと2 成分のベクトルは、掛け算だけが使えます（単位行列は I か E: 3I − A） | × |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、**`L_X\omega=x\,dx-y\,dy`** | 真 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −1 | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、**`L_X\omega=x\,dx+y\,dy`** | 偽 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、**`L_X(x\,dy)=x\,dx-y\,dy`** | 真 | 一般には成り立たない。反例:  なら、dx の係数の差（左 − 右）が −x | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、**`L_X(x\,dy)=x\,dx+y\,dy`** | 偽 | 一般には成り立たない。反例:  なら、dx の係数の差（左 − 右）が −x | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`L_Xg=g`** | 偽 | 成り立たない（偽）。L_X = 2 で、dx⊗dx の係数の差（左 − 右）が 1 | ◎ |
+
+### D3 形式・計量
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=d(i_X\omega)+i_Xd\omega`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=d(i_X\omega)-i_Xd\omega`** | 偽 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=d(\iota_X\omega)+\iota_X(d\omega)`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=d(\iota_X\omega)-\iota_X(d\omega)`** | 偽 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=x\,dx-y\,dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`\mathcal L_X\omega=x\,dx+y\,dy`** | 偽 | 成り立たない（偽）。y = 1 で、dy の係数の差（左 − 右）が −2 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`\mathcal L_X(dx\wedge dy)=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`\mathcal L_X(dx\wedge dy)=dx\wedge dy`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=g`** | 偽 | 成り立たない（偽）。dx⊗dx の係数の差（左 − 右）が −1 | ◎ |
+| 記号 | `X(x,y)=(-y,x)`、`\omega=x\,dy`、`g=dx^2+dy^2`、**`L_X\omega=d(i_X\omega)+i_Xd\omega`** | 真 | 成り立たない（偽）。x = 1 で、dx の係数の差（左 − 右）が −1 | ‼ |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`L_X(dx\wedge dy)=0`** | 真 | 断る: L の偏微分の文字を読めません | × |
+| 記号 | `X(x,y)=(-y,x)`、`g=dx^2+dy^2`、**`L_Xg=0`** | 真 | 成り立たない（偽）。L_X = 1 で、dx⊗dx の係数の差（左 − 右）が 1 | ‼ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=2g`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=0`** | 偽 | 成り立たない（偽）。dx⊗dx の係数の差（左 − 右）が 2 | ◎ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=g`** | 偽 | 成り立たない（偽）。dx⊗dx の係数の差（左 − 右）が 1 | ◎ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_X(dx\wedge dy)=2\,dx\wedge dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_X(dx\wedge dy)=dx\wedge dy`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が 1 | ◎ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_X(dx\wedge dy)=(\nabla\cdot X)\,dx\wedge dy`** | 真 | 真か偽か、この方法では決められません | △ |
+| 記号 | `X(x,y)=(x,y)`、`g=dx^2+dy^2`、**`\mathcal L_Xg=2dx\otimes dx+2dy\otimes dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+
+### D4 流れの定義（関数・形式）
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*(dx\wedge dy)=dx\wedge dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*(dx\wedge dy)=2\,dx\wedge dy`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が −1 | ◎ |
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*(x^2+y^2)=x^2+y^2`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ◎ |
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*(x^2+y^2)=x^2-y^2`** | 偽 | 成り立たない（偽）。y = 1 で、値の差（左 − 右）が 2 | ◎ |
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、`\omega=x\,dy`、**`F^*\omega=(x\cos t-y\sin t)(\sin t\,dx+\cos t\,dy)`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 定義 | スライダー `t=0.7`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、`\omega=x\,dy`、**`F^*\omega=(x\cos t-y\sin t)(\sin t\,dx-\cos t\,dy)`** | 偽 | 成り立たない（偽）。(x, y) = (1, 1) で、dy の係数の差（左 − 右）が 0.184517 | ◎ |
+| 定義 | `\omega=x\,dy`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\lim_{t\to0}\frac{F^*\omega-\omega}{t}=x\,dx-y\,dy`** | 真 | 真か偽か、この方法では決められません | △ |
+| 定義 | `\omega=x\,dy`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\lim_{t\to0}\frac{F^*\omega-\omega}{t}=x\,dx+y\,dy`** | 偽 | 真か偽か、この方法では決められません | △ |
+| 定義 | `\omega=x\,dy`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\left.\frac{d}{dt}F^*\omega\right\|_{t=0}=x\,dx-y\,dy`** | 真 | 断る: 引き戻し F^* の F が写像として決まっていません（F(t) = (t, t^3) のような行を足してください） | × |
+| 定義 | `\omega=x\,dy`、`\varphi_t(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}{t}=x\,dx-y\,dy`** | 真 | 断る: 関数は、f(x) のように引数を書いて使ってください | × |
+| 定義 | `\omega=x\,dy`、`\varphi_t(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}{t}=x\,dx+y\,dy`** | 偽 | 断る: 関数は、f(x) のように引数を書いて使ってください | × |
+| 定義 | `\omega=x\,dy`、`\varphi_t(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、`X(x,y)=(-y,x)`、**`\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}{t}=\mathcal L_X\omega`** | 真 | 断る: 引き戻し )^* の ) が写像として決まっていません（F(t) = (t, t^3) のような行を足してください） | × |
+| 定義 | `f(x,y)=x`、`p(t,x,y)=x\cos t-y\sin t`、`q(t,x,y)=x\sin t+y\cos t`、**`\lim_{t\to0}\frac{f(p(t,x,y),q(t,x,y))-f(x,y)}{t}=-y`** | 真 | 陰関数 | △ |
+| 定義 | `f(x,y)=x`、`p(t,x,y)=x\cos t-y\sin t`、`q(t,x,y)=x\sin t+y\cos t`、**`\lim_{t\to0}\frac{f(p(t,x,y),q(t,x,y))-f(x,y)}{t}=y`** | 偽 | 陰関数・厳密値 y=0 | △ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、**`\lim_{t\to0}\frac{p(t,x,y)\sin t}{t}=x`** | 真 | 陰関数 | △ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、**`\lim_{t\to0}\frac{p(t,x,y)\sin t}{t}=-x`** | 偽 | 陰関数・厳密値 x=0 | △ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、**`\lim_{t\to0}\frac{p(t,x,y)\cos t-x}{t}=-y`** | 真 | 陰関数 | △ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、**`\lim_{t\to0}\frac{p(t,x,y)\cos t-x}{t}=y`** | 偽 | 陰関数・厳密値 y=0 | △ |
+| 定義 | `f(x,y)=x`、`p(t,x,y)=x\cos t-y\sin t`、`q(t,x,y)=x\sin t+y\cos t`、**`\lim_{t\to0}\frac{f(p(t,2,3),q(t,2,3))-f(2,3)}{t}`** | -3 | -3 | ◎ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、`q(t,x,y)=x\sin t+y\cos t`、**`\lim_{t\to0}\frac{p(t,2,3)^2+q(t,2,3)^2-13}{t}=0`** | 真 | 真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません） | △ |
+| 定義 | `p(t,x,y)=x\cos t-y\sin t`、`q(t,x,y)=x\sin t+y\cos t`、**`\lim_{t\to0}\frac{p(t,2,3)^2+q(t,2,3)^2-13}{t}=1`** | 偽 | 成り立たない（偽）（左 0、右 1） | ◎ |
+| 定義 | スライダー `t=0.4`、`F(x,y)=(e^tx,e^ty)`、**`F^*(dx\wedge dy)=e^{2t}\,dx\wedge dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 定義 | スライダー `t=0.4`、`F(x,y)=(e^tx,e^ty)`、**`F^*(dx\wedge dy)=e^{t}\,dx\wedge dy`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が 0.733716 | ◎ |
+| 定義 | **`\lim_{s\to0}\frac{e^{2s}-1}{s}=2`** | 真 | 成り立つ（真） | ◎ |
+| 定義 | **`\lim_{s\to0}\frac{e^{2s}-1}{s}=1`** | 偽 | 成り立たない（偽）（左 2、右 1） | ◎ |
+| 定義 | `F(x,y)=(e^tx,e^ty)`、**`\lim_{t\to0}\frac{F^*(dx\wedge dy)-dx\wedge dy}{t}=2\,dx\wedge dy`** | 真 | 真か偽か、この方法では決められません | △ |
+| 定義 | `F(x,y)=(e^tx,e^ty)`、**`\lim_{t\to0}\frac{F^*(dx\wedge dy)-dx\wedge dy}{t}=dx\wedge dy`** | 偽 | 真か偽か、この方法では決められません | △ |
+| 定義 | `\omega=x\,dy`、スライダー `t=0.000001`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*\omega=(x\cos t-y\sin t)\,d(x\sin t+y\cos t)`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ◎ |
+| 定義 | `\omega=x\,dy`、スライダー `t=0.000001`、`F(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`F^*\omega=\omega`** | 偽 | 成り立たない（偽）。(x, y) = (1, 1) で、dx の係数の差（左 − 右）が 0.000001 | ◎ |
+| 定義 | **`\forall x,y\in\mathbb R,\ \lim_{s\to0}\frac{(x\cos s-y\sin s)\sin s}{s}=x`** | 真 | 真か偽か、この方法では決められません | △ |
+| 定義 | **`\forall x,y\in\mathbb R,\ \lim_{s\to0}\frac{(x\cos s-y\sin s)\sin s}{s}=-x`** | 偽 | 真か偽か、この方法では決められません | △ |
+| 定義 | **`\forall x,y\in\mathbb R,\ \lim_{s\to0}\frac{(x\cos s-y\sin s)\cos s-x}{s}=-y`** | 真 | 真か偽か、この方法では決められません | △ |
+| 定義 | **`\forall x,y\in\mathbb R,\ \lim_{s\to0}\frac{(x\cos s-y\sin s)\cos s-x}{s}=y`** | 偽 | 真か偽か、この方法では決められません | △ |
+| 定義 | **`\lim_{s\to0}\frac{(a\cos s-b\sin s)\cos s-a}{s}=-b`** | 真 | 成り立つ（真）。両辺が決まるどの a、b でも（両辺を別々に計算した式が同じ） | ◎ |
+| 定義 | **`\lim_{s\to0}\frac{(a\cos s-b\sin s)\cos s-a}{s}=b`** | 偽 | 断る: 変数 'a' はここでは使えません（パラメータとして定義してください） | × |
+| 定義 | **`\left.\frac{d}{ds}\left((a\cos s-b\sin s)\cos s\right)\right\|_{s=0}=-b`** | 真 | 成り立つ（真）。両辺が決まるどの a、b、s でも（両辺を別々に計算した式が同じ） | ◎ |
+| 定義 | **`\left.\frac{d}{ds}\left((a\cos s-b\sin s)\cos s\right)\right\|_{s=0}=b`** | 偽 | 断る: 変数 'a' はここでは使えません（パラメータとして定義してください） | × |
+| 定義 | **`\left.\frac{d}{ds}\left((2\cos s-3\sin s)\cos s\right)\right\|_{s=0}`** | -3 | -3 | ◎ |
+| 定義 | **`\lim_{s\to0}\frac{(2\cos s-3\sin s)^2+(2\sin s+3\cos s)^2-13}{s}=0`** | 真 | 真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません） | △ |
+| 定義 | **`\lim_{s\to0}\frac{(2\cos s-3\sin s)^2+(2\sin s+3\cos s)^2-13}{s}=1`** | 偽 | 成り立たない（偽）（左 0、右 1） | ◎ |
+| 定義 | `P(t,x,y)=x\cos t-y\sin t`、`Q(t,x,y)=x\sin t+y\cos t`、**`\forall x,y\in\mathbb R,\ \lim_{t\to0}\frac{P(t,x,y)Q(t,x,y)-xy}{t}=x^2-y^2`** | 真 | 真か偽か、この方法では決められません | △ |
+| 定義 | `P(t,x,y)=x\cos t-y\sin t`、`Q(t,x,y)=x\sin t+y\cos t`、**`\forall x,y\in\mathbb R,\ \lim_{t\to0}\frac{P(t,x,y)Q(t,x,y)-xy}{t}=x^2+y^2`** | 偽 | 真か偽か、この方法では決められません | △ |
+
+### D5 流れの定義（ベクトル場）
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | `R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix}`、**`\lim_{t\to0}\frac{R(-t)\begin{pmatrix}2\cos t-3\sin t\\0\end{pmatrix}-\begin{pmatrix}2\\0\end{pmatrix}}{t}=\begin{pmatrix}-3\\-2\end{pmatrix}`** | 真 | 成り立つ（真） | ◎ |
+| 定義 | `R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix}`、**`\lim_{t\to0}\frac{R(-t)\begin{pmatrix}2\cos t-3\sin t\\0\end{pmatrix}-\begin{pmatrix}2\\0\end{pmatrix}}{t}=\begin{pmatrix}3\\-2\end{pmatrix}`** | 偽 | 成り立たない（偽）（第 1 成分の差が −6） | ◎ |
+| 定義 | **`\lim_{t\to0}\frac{(x\cos t-y\sin t)\cos t-x}{t}=-y`** | 真 | 陰関数 | △ |
+| 定義 | **`\lim_{t\to0}\frac{(x\cos t-y\sin t)\cos t-x}{t}=y`** | 偽 | 陰関数・厳密値 y=0 | △ |
+| 定義 | **`\lim_{t\to0}\frac{-(x\cos t-y\sin t)\sin t}{t}=-x`** | 真 | 陰関数 | △ |
+| 定義 | **`\lim_{t\to0}\frac{-(x\cos t-y\sin t)\sin t}{t}=x`** | 偽 | 陰関数・厳密値 x=0 | △ |
+| 定義 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、`\varphi_t(x,y)=(x\cos t-y\sin t,x\sin t+y\cos t)`、**`\lim_{t\to0}\frac{(d\varphi_{-t})Y(\varphi_t(p))-Y(p)}{t}=[X,Y](p)`** | 真 | 断る: phi_t の引数は 2 個です（1 個あります） | × |
+
+### D6 ヤコビの恒等式
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、`Z(x,y)=(xy,y^2)`、**`[X,[Y,Z]]+[Y,[Z,X]]+[Z,[X,Y]]=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、`Z(x,y)=(xy,y^2)`、**`[X,[Y,Z]]-[Y,[Z,X]]+[Z,[X,Y]]=0`** | 偽 | 成り立たない（偽）。x = 1 で、x 方向の成分の差（左 − 右）が 2 | ○ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、`Z(x,y)=(xy,y^2)`、**`\mathcal L_X[Y,Z]=[\mathcal L_XY,Z]+[Y,\mathcal L_XZ]`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x,0)`、`Z(x,y)=(xy,y^2)`、**`\mathcal L_X[Y,Z]=[\mathcal L_XY,Z]-[Y,\mathcal L_XZ]`** | 偽 | 成り立たない（偽）。x = 1 で、x 方向の成分の差（左 − 右）が 2 | ○ |
+| 記号 | `X(x,y)=(A(x,y),B(x,y))`、`Y(x,y)=(C(x,y),D(x,y))`、`Z(x,y)=(E(x,y),F(x,y))`、**`[X,[Y,Z]]+[Y,[Z,X]]+[Z,[X,Y]]=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい（A, B, C, D, E, F は、どんななめらかな関数でも。偏微分の順は入れ替えてよいとしました） | ○ |
+| 記号 | `X(x,y)=(A(x,y),B(x,y))`、`Y(x,y)=(C(x,y),D(x,y))`、`Z(x,y)=(E(x,y),F(x,y))`、**`[X,[Y,Z]]+[Y,[Z,X]]-[Z,[X,Y]]=0`** | 偽 | 一般には成り立たない。反例: A = x、C = 1、E = x、F = 0、D = 0、B = 0 なら、x 方向の成分の差（左 − 右）が −2 | ○ |
+
+### D7 自分の例
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `X(x,y,z)=(y,-x,1)`、`\omega=z\,dx\wedge dy`、**`\mathcal L_X\omega=dx\wedge dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y,z)=(y,-x,1)`、`\omega=z\,dx\wedge dy`、**`\mathcal L_X\omega=0`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `X(x,y,z)=(y,-x,1)`、`\omega=z\,dx\wedge dy`、**`\mathcal L_X\omega=d(\iota_X\omega)+\iota_X(d\omega)`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y,z)=(y,-x,1)`、**`\mathcal L_X(dx\wedge dy\wedge dz)=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y,z)=(y,-x,1)`、**`\mathcal L_X(dx\wedge dy\wedge dz)=dx\wedge dy\wedge dz`** | 偽 | 成り立たない（偽）。dx∧dy∧dz の係数の差（左 − 右）が −1 | ○ |
+| 記号 | `V(u,v)=(u^2,uv)`、`\eta=v\,du`、**`\mathcal L_V\eta=3uv\,du`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `V(u,v)=(u^2,uv)`、`\eta=v\,du`、**`\mathcal L_V\eta=2uv\,du`** | 偽 | 成り立たない（偽）。(u, v) = (1, 1) で、du の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `V(u,v)=(u^2,uv)`、**`\mathcal L_V(du\wedge dv)=3u\,du\wedge dv`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `V(u,v)=(u^2,uv)`、**`\mathcal L_V(du\wedge dv)=2u\,du\wedge dv`** | 偽 | 成り立たない（偽）。u = 1 で、du∧dv の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `g=dr^2+r^2d\theta^2`、`T(r,\theta)=(0,1)`、**`\mathcal L_Tg=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `g=dr^2+r^2d\theta^2`、`T(r,\theta)=(0,1)`、**`\mathcal L_Tg=g`** | 偽 | 成り立たない（偽）。dr⊗dr の係数の差（左 − 右）が −1 | ○ |
+| 記号 | `g=dr^2+r^2d\theta^2`、`U(r,\theta)=(1,0)`、**`\mathcal L_Ug=0`** | 偽 | 成り立たない（偽）。r = 1 で、dθ⊗dθ の係数の差（左 − 右）が 2 | ○ |
+| 記号 | `g=dr^2+r^2d\theta^2`、`U(r,\theta)=(1,0)`、**`\mathcal L_Ug=2r\,d\theta\otimes d\theta`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `g=dr^2+r^2d\theta^2`、`U(r,\theta)=(1,0)`、**`\mathcal L_Ug=r\,d\theta\otimes d\theta`** | 偽 | 成り立たない（偽）。r = 1 で、dθ⊗dθ の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `X(x)=(x^2)`、**`\mathcal L_X\sin x=x^2\cos x`** | 真 | 断る: cal_L_(…) の添字: cal_L が定義されていません（数列なら cal_L_(n) = … の行、ベクトル・行列なら cal_L = … の行を足してください） | × |
+| 記号 | `X(x,y)=(x^2,0)`、`f(x,y)=\sin x`、**`\mathcal L_Xf=x^2\cos x`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ○ |
+| 記号 | `X(x,y)=(x^2,0)`、`f(x,y)=\sin x`、**`\mathcal L_Xf=x\cos x`** | 偽 | 成り立たない（偽）。x = 2 で、値の差（左 − 右）が −0.832294 | ○ |
+| 記号 | `X(x,y)=(x^2,0)`、`f(x,y)=\sin x`、**`\mathcal L_X(f\,dy)=x^2\cos x\,dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y)=(1,0)`、`f(x,y)=\|x\|`、**`\mathcal L_Xf=1`** | 偽 | 成り立たない（偽）。x = −5/3 で、値の差（左 − 右）が −2 | ○ |
+| 記号 | `X(x,y)=(1,0)`、`f(x,y)=\|x\|`、**`\mathcal L_Xf=0`** | 偽 | 成り立たない（偽）。x = 1 で、値の差（左 − 右）が 1 | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(dx\wedge dy)=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(dx\wedge dy)=k\,dx\wedge dy`** | 偽 | 成り立たない（偽）。dx∧dy の係数の差（左 − 右）が −2 | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(xy)=0`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(xy)=2xy`** | 偽 | 成り立たない（偽）。(x, y) = (1, 1) で、値の差（左 − 右）が −2 | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(x^2)=4x^2`** | 真 | 成り立つ（真）。スライダーの今の値で、両辺が等しい | ○ |
+| 記号 | スライダー `k=2`、`X(x,y)=(kx,-ky)`、**`\mathcal L_X(x^2)=2x^2`** | 偽 | 成り立たない（偽）。x = 1 で、値の差（左 − 右）が 2 | ○ |
+| 記号 | `X(x,y)=(1,0)`、`\omega=A(x,y)\,dx+B(x,y)\,dy`、**`\mathcal L_X\omega=A_x\,dx+B_x\,dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0（A, B は、どんななめらかな関数でも。偏微分の順は入れ替えてよいとしました） | ○ |
+| 記号 | `X(x,y)=(1,0)`、`\omega=A(x,y)\,dx+B(x,y)\,dy`、**`\mathcal L_X\omega=A_y\,dx+B_y\,dy`** | 偽 | 一般には成り立たない。反例: A = x なら、dx の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `X(x,y,z)=(1,0,y)`、`Y(x,y,z)=(0,1,0)`、**`[X,Y]=(0,0,-1)`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 記号 | `X(x,y,z)=(1,0,y)`、`Y(x,y,z)=(0,1,0)`、**`[X,Y]=(0,0,1)`** | 偽 | 成り立たない（偽）。z 方向の成分の差（左 − 右）が −2 | ○ |
+| 記号 | `X(x,y,z)=(1,0,y)`、**`\mathcal L_X(dz-y\,dx)=0`** | 偽 | 成り立たない（偽）。dy の係数の差（左 − 右）が 1 | ○ |
+| 記号 | `X(x,y,z)=(1,0,y)`、**`\mathcal L_X(dz-y\,dx)=dx`** | 偽 | 成り立たない（偽）。dx の係数の差（左 − 右）が −1 | ○ |
+| 記号 | `Y(x,y,z)=(0,1,0)`、**`\mathcal L_Y(dz-y\,dx)=-dx`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y)=(y,x)`、`g=dx^2-dy^2`、**`\mathcal L_Xg=0`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
+| 記号 | `X(x,y)=(y,x)`、`g=dx^2-dy^2`、**`\mathcal L_Xg=2g`** | 偽 | 成り立たない（偽）。dx⊗dx の係数の差（左 − 右）が −2 | ○ |
+| 記号 | `X(x,y,z)=(1,0,y)`、**`\mathcal L_X(dz-y\,dx)=dy`** | 真 | 成り立つ（真）。どの点でも、係数の差が全部 0 | ○ |
