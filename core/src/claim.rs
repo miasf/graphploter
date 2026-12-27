@@ -137,7 +137,7 @@ pub(crate) fn size_refusal(source: &str) -> Option<String> {
         return None;
     }
     // 個数を値に持つ関数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}|（n は引数）は、比べる等式ではない
-    if crate::parser::definition_head(source).is_some_and(|(_, args)| !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a))) {
+    if counting_definition(source).is_some() {
         return None;
     }
     // 座標の入った行 y = |{t ∈ A ∣ t > x}| は、グラフ
@@ -150,6 +150,16 @@ pub(crate) fn size_refusal(source: &str) -> Option<String> {
         let name = if g.chars().count() <= 6 { g } else { "この集合".into() };
         format!("{name} は有限集合と分からないので、要素の数を比べられません（長さ・面積なら λ(A) の形で書いてください）")
     })
+}
+
+/// 集合の個数・大きさを値に持つ関数の定義の行 $c(n)=\lvert\{k\in\mathbb N\mid k^2\le n\}\rvert$ なら、その名前。
+/// 引数の値が決まるまで数えられないので、図は描けないことがある
+pub(crate) fn counting_definition(source: &str) -> Option<String> {
+    let (name, args) = crate::parser::definition_head(source)?;
+    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
+    let right = source.split_once('=')?.1;
+    let sized = sized_groups(right).iter().any(|g| g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)));
+    (own && sized && crate::expand::is_defined(&name)).then_some(name)
 }
 
 /// 括弧の外の文字だけの文

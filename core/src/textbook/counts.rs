@@ -2,7 +2,7 @@
 //!
 //! | 書き方 | 直した文 |
 //! |---|---|
-//! | $\operatorname{supp}f=[-1,1]$・$\operatorname{supp}(f)\subseteq A$（f はほかの行で決めた関数） | `({supp} f)=[-1,1]`（supp という関数の定義と読まない） |
+//! | $\operatorname{supp}f=[-1,1]$・$\operatorname{supp}(f)\subseteq A$（f はほかの行で決めた関数） | `⟪{supp} f⟫=[-1,1]`（supp という関数の定義と読まない） |
 //! | $\sup_{s,t\in A}\lvert f(s)-f(t)\rvert$ | $\sup_Af-\inf_Af$（振れ幅の定義の式。2 つの文字を別々に動かして探すと、跳ぶ関数で端の外の値を拾う） |
 //! | $\prod_{i=1}^3A_i$（$A_i=[0,i]$ などの集合の行があるとき） | `A_1×A_2×A_3` の、右辺を開いたもの |
 //!
@@ -41,7 +41,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok((now != line).then_some(now))
 }
 
-/// $\operatorname{supp}f=[-1,1]$: 頭の `{supp} f` を括弧でくくる
+/// $\operatorname{supp}f=[-1,1]$: 頭の `{supp} f` を、計算で決まる集合の名前 1 つに包む
 fn supports(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     const WORD: &str = "{supp}";
     let t = line.trim_start();
@@ -56,7 +56,10 @@ fn supports(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if defines(f, sheet) && name_of(f).is_some() || inner.is_empty() {
         return Ok(None);
     }
-    Ok(Some(format!("({WORD} {inner}){}", &rest[at..])))
+    super::depends(line, name_of(f).into_iter().collect());
+    let new = format!("{}{}", crate::views::setmath::carried(&format!("{WORD} {f}")), &rest[at..]);
+    super::carry(line, &new);
+    Ok(Some(new))
 }
 
 /// 文の名前 `v` を `w` に替えた文（字句ごと。空きは除く）
@@ -73,14 +76,15 @@ fn renamed(text: &str, v: &str, w: &str) -> Option<String> {
 }
 
 /// $\sup\{\lvert f(s)-f(t)\rvert\mid s,t\in A\}$: 同じ式の、2 つの点での差の大きさ
-fn spreads(line: &str, _: &Sheet, _: &mut Vec<String>) -> Read {
+fn spreads(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     const HEAD: &str = "@supof(";
     let mut from = 0;
     while let Some(k) = line[from..].find(HEAD).map(|k| k + from) {
         let open = k + HEAD.len() - 1;
         let Some(end) = matching(&line[open..]).map(|e| e + open) else { return Ok(None) };
         if let Some((v, body, set)) = spread(&line[open + 1..end]) {
-            let new = format!("(@sup({v}∈{set}) ({body})-@inf({v}∈{set}) ({body}))");
+            // 振れ幅 osc と同じ文（次の段 `quantities.rs` が計算に直す）
+            let new = if crate::generic::uses(line, "osc") || sheet.params.contains_key("osc") { format!("(@sup({v}∈{set}) ({body})-@inf({v}∈{set}) ({body}))") } else { format!("{{osc}}_({v}∈{set})({body})") };
             return Ok(Some(format!("{}{new}{}", &line[..k], &line[end + 1..])));
         }
         from = end;

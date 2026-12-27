@@ -68,7 +68,7 @@ pub(crate) fn hidden(text: &str) -> String {
 }
 
 /// 集合の位置に置く文を、名前 1 つに包む（`⟪…⟫`。中身は [`evaluate`] が読む）
-pub(super) fn carried(text: &str) -> String {
+pub(crate) fn carried(text: &str) -> String {
     wrapped(text, false)
 }
 

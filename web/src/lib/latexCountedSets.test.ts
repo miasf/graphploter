@@ -35,5 +35,7 @@ both(raw`\left\lvert\bigcup_{i=1}^4\{i,i+2\}\right\rvert`, 'abs( @bigcup(i; 1<=i
 both(raw`\operatorname{diam}(A)=\sup_{p,q\in A}\lvert p-q\rvert`, '{diam} (A)= @supof(⦃abs(p-q)∣p,q∈A⦄)')
 both(raw`\sup_{p,q\in A}\lVert p-q\rVert=2`, '@supof(⦃@norm(p-q)∣p,q∈A⦄) =2')
 
+typed(raw`\operatorname{diam}(\{1,4,9\})=8`, '{diam} (⦃1,4,9⦄)=8')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCountedSets: すべて成功')

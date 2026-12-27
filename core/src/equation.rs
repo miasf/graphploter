@@ -1643,6 +1643,9 @@ fn coordinate_start_line(source: &str) -> Option<Plot> {
     })
 }
 
+/// 引数の値が決まらないために数えられないときの誤り
+const COUNT_NEEDS_VALUE: [&str; 3] = ["決められません", "値が決まらない", "はここでは使えません"];
+
 /// [`compile_with`] の、極限だけの行より後の道
 fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let out = compile_plain_row(source, params, space);
@@ -1652,6 +1655,15 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
         }
         Err(e) if e.starts_with("ここに値が必要") => Err(crate::numbered::unsettled(source, params).unwrap_or(e)),
+        // 個数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}| は、曲線には描けなくても、c(20) の値には使える
+        Err(e) if COUNT_NEEDS_VALUE.iter().any(|w| e.contains(w)) => match crate::claim::counting_definition(source) {
+            Some(name) => {
+                crate::expand::mark_def_line(&name, None);
+                crate::expand::set_kind(format!("{name} の定義（引数に数を入れると数えます）"));
+                Ok(Plot::Multi(Vec::new()))
+            }
+            None => Err(e),
+        },
         out => out,
     }
 }

@@ -56,7 +56,12 @@ pub(crate) fn listed(s: &SetE, params: &Params) -> Option<SetE> {
 /// 行の集合・所属の右の集合を [`listed`] に
 pub(crate) fn opened(f: Formula, params: &Params) -> Formula {
     match f {
-        Formula::Set(s) => Formula::Set(listed(&s, params).unwrap_or(s)),
+        // 点の組 {(j, k) ∈ I² ∣ w_j < w_k} の図は、全部の点を調べる道が描く
+        Formula::Set(SetE::Builder { point: point @ Expr::Tuple(_), cond }) => Formula::Set(SetE::Builder { point, cond }),
+        Formula::Set(s) => Formula::Set(match listed(&s, params) {
+            Some(new) => SetE::Builder { point: Expr::Var("x".into()), cond: Box::new(Formula::In(Expr::Var("x".into()), new)) },
+            None => s,
+        }),
         Formula::In(p, s) => {
             let new = listed(&s, params);
             Formula::In(p, new.unwrap_or(s))

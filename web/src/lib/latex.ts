@@ -1318,6 +1318,8 @@ const NAMED_ARGUMENT = {
   test(before: string): boolean {
     const m = /(?:\{([\p{L}\d]+)\}|(?:^|[^\p{L}@])(\p{Lu}\p{L}+))\((?:[^()]*,)?$/u.exec(before)
     const name = m?.[1] ?? m?.[2]
+    // 直径 diam(\{1,4,9\}) は、集合だけを受ける
+    if (name === 'diam') return true
     return name !== undefined && !/^[a-z]/.test(name) && !ENGINE_NAME_SET.has(name)
   },
 }

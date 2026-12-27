@@ -251,10 +251,12 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     let names = crate::expand::names();
     // 頭の関係の閉包 R⁺ = … も、定義ではない
-    let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none());
+    // 計算で決まる集合 supp f = [-1, 1] も
+    let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
+    let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none() && !made(&sides[0]));
+    signs |= made(&sides[0]);
     // 集合の計算で決めた定義の行 `K=⟪…⟫`（文書 26 の SN18）は、主張ではなく K の図
     if let [left, right] = sides.as_slice() {
-        let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
         if made(right) && crate::views::setmath::defined_as(left, right) {
             return false;
         }
