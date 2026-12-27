@@ -26,9 +26,9 @@ export const NEAR = 0.05
 /** 透視の強さ（%）と、基準の半幅 B から、視点までの距離: 1/D = 0.8 (s/100)/B。40% で深さ ±B の倍率は 25/17 と 25/33 */
 export const lensDistance = (strength: number, half: number) => (strength > 0 && half > 0 ? half / (0.8 * (strength / 100)) : 0)
 
-const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => { const d = v - (l.at?.[j] ?? 0); return s + (d === 0 ? 0 : (l.world[k]?.[j] ?? 0) * d) }, 0)
+export const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => { const d = v - (l.at?.[j] ?? 0); return s + (d === 0 ? 0 : (l.world[k]?.[j] ?? 0) * d) }, 0)
 /** 倍率の分母 1 − a/D（視点の所で 0、後ろで負） */
-const weight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
+export const weight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
 
 /** 点の像。視点の後ろ・手前すぎる点は null */
 export function projectNd(l: NdLens, q: readonly number[]): [number, number, number] | null {

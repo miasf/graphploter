@@ -18,6 +18,11 @@ const HIDDEN: &str = "coordsx";
 /// 次元の上限（画面の `MAX_DIMS` と同じ）
 pub(crate) const MAX_DIMS: usize = 10;
 
+/// 今の図の空間で、番号を割り当てる座標の数の上限（[`MAX_DIMS`]。軸の多い空間なら、その次元）
+fn most_dims() -> usize {
+    crate::generic::letters::dims().clamp(MAX_DIMS, crate::many_axes::MOST)
+}
+
 fn squeezed(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -65,8 +70,8 @@ fn declaration(line: &str, params: &Params) -> Option<Result<usize, String>> {
             return Some(Err(format!("成分が {last} 個の組と、ℝ^{n} の次元が合いません")));
         }
     }
-    if n > MAX_DIMS {
-        return Some(Err(format!("ℝ^{n} は描けません（次元は {MAX_DIMS} まで）")));
+    if n > crate::many_axes::MOST {
+        return Some(Err(format!("ℝ^{n} は描けません（次元は {} まで）", crate::many_axes::MOST)));
     }
     Some(Ok(n))
 }
@@ -424,12 +429,12 @@ fn wide(text: &str, top: usize, params: &Params, space: &Space) -> Option<Wide> 
     written.sort_unstable();
     written.dedup();
     let size = top.max(written.last().copied().unwrap_or(0));
-    if size > MAX_NUMBER || written.len() > MAX_DIMS {
+    if size > MAX_NUMBER || written.len() > most_dims() {
         return None;
     }
     let mut drawn = written;
     if ranged {
-        let want = space.dims.clamp(3, MAX_DIMS).max(drawn.len());
+        let want = space.dims.clamp(3, most_dims()).max(drawn.len());
         for k in 1..=size {
             if drawn.len() >= want {
                 break;
@@ -449,7 +454,7 @@ fn wide_note(w: &Wide) -> String {
     let list = w.drawn.iter().enumerate().map(one).collect::<Vec<_>>().join(", ");
     let rest = if !w.fixed {
         "。ほかの番号は式に無いので、どの値でも同じ形です".to_string()
-    } else if w.drawn.len() < MAX_DIMS {
+    } else if w.drawn.len() != MAX_DIMS && w.drawn.len() < crate::many_axes::MOST {
         format!("。残りの {} 個の座標は 0（そこで切った断面）。次元を上げると、動かせる座標が増えます", w.size - w.drawn.len())
     } else {
         format!("。残りの {} 個の座標は 0（そこで切った断面）", w.size - w.drawn.len())
@@ -468,7 +473,7 @@ fn compiled_with(text: &str, n: Option<usize>, wide: Option<&Wide>, params: &Par
     let replaced = hidden(&opened).ok_or("内部エラー: 番号の座標")?;
     let vector: Vec<Expr> = match wide {
         Some(w) => (1..=w.size).map(|k| w.drawn.iter().position(|d| *d == k).map_or(Expr::Num(0.0), |a| Expr::Var(coord_name(a)))).collect(),
-        None => (0..n.unwrap_or(MAX_DIMS)).map(|k| Expr::Var(coord_name(k))).collect(),
+        None => (0..n.unwrap_or(most_dims())).map(|k| Expr::Var(coord_name(k))).collect(),
     };
     let _held = crate::expand::with_value(HIDDEN, Expr::Tuple(vector));
     crate::expand::note_used("x");
@@ -508,7 +513,7 @@ fn reach(plot: &Plot, text: &str, params: &Params) -> usize {
     let most = top(text, params);
     // Σ_{i<j≤4} x_i x_j・x_{j+1} など: 式に残った、表示していない座標
     let hidden = plot.used_params().iter().filter_map(|v| coord_index(v)).max().map_or(0, |k| k + 1);
-    most.max(hidden).clamp(1, MAX_DIMS)
+    most.max(hidden).clamp(1, most_dims())
 }
 
 fn explain(n: usize) {
@@ -839,7 +844,7 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
     if Scan::new(&plain).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "choicemax" | "choicemin" | "choicesup" | "choiceinf")) || matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset")) && s.tok(k + 4) == Some(&Tok::Sym('⊤')))) {
         return Err("番号の動く範囲が決まっていません（x ∈ ℝ^4 のような行を足すか、1 ≤ j ≤ 4 のように書いてください）".into());
     }
-    let index = |e: &str| e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok()).filter(|k| *k > MAX_DIMS);
+    let index = |e: &str| e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok()).filter(|k| *k > most_dims());
     let first = compiled(source, None, params, read);
     // 次元の上限より大きい番号
     if let Some(w) = first.as_ref().err().and_then(|e| index(e)).and_then(|k| wide(source, k.max(top(source, params)), params, space)) {
@@ -850,7 +855,7 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
     // 読み替えた文の誤りが、書き方の誤り・番号 0 の成分なら、書いた行の誤りの方が正しい（文字の位置もずれない）
     let plot = first.map_err(|e| {
         if let Some(k) = index(&e) {
-            return format!("x{} まで使う式は描けません（次元は {MAX_DIMS} まで）", subscript(k));
+            return format!("x{} まで使う式は描けません（次元は {} まで）", subscript(k), crate::many_axes::MOST);
         }
         if e.contains("文字目") || e.contains("成分のベクトルなので") { err } else { e }
     })?;

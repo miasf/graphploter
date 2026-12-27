@@ -15,7 +15,7 @@
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { HEAVY_MS, consistentParams, outdated, settle, type Params } from './lib/settleParams'
-  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionFrameOf, ndFiberValues, ndOrigins } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -189,9 +189,18 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
+  import NdTour from './lib/NdTour.svelte'
+  import { bodyView } from './lib/complexBody'
+  import { worldPoints } from './lib/ndSamples'
+  import NdSix from './lib/NdSix.svelte'
+  import { NARROW_SIX } from './lib/ndSix'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
+  import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
+  import { regionBounds, regionLines } from './lib/regionFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
+  import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, type NdOrigins, type Told } from './lib/ndFiber'
+  import OriginList from './lib/OriginList.svelte'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -254,6 +263,11 @@
   let ndView = $state<NdView | undefined>()
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
+  /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
+  let ndTourOpen = $state(false)
+  let ndTouring = false
+  /** 超立方体を 6 つの向きで比べる札を開いている（保存しない） */
+  let ndSix = $state(false)
   /** 2D 表示の描き方: true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影（真上から押しつぶした形） */
   let flatSlice = $state(false)
   /** 立体の切り口 */
@@ -687,6 +701,7 @@
     // 押した注目する点（極値・零点など）は、頼み直した点が届いたら同じ種類の一番近い点に札を出し直す（断面の位置を動かしたときと同じ）
     if (flat && pressedPoi && pressedPoi.id === item.id) poiSliceRepick = pressedPoi
     pressedPoi = null
+    dropOrigins()
     viewer.showPick(null)
     if (flat && pickedId === item.id) viewer.selectRow(item.id)
   }
@@ -708,6 +723,7 @@
     poiPartnerInfo = []
     fractalPickAt = null
     pickLabelFor = null
+    dropOrigins()
     viewer?.showPick(null)
   }
 
@@ -927,6 +943,7 @@
       const q = planeToSpace(tiltMatrix(th, ph), boxCenter(tiltBox()), pt[0], pt[1], currentFlatPos())
       coords = `(${uncycle(q.map((v, k) => pickNum(v, spans[k])) as [string, string, string], planeOf(space)).join(', ')})`
     }
+    if (ndWorld) coords = `画面の ${coords}`
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
     // 2D で選んだ行の注目する点を上限で切ったとき（D13）
     notes.push(...extra)
@@ -951,6 +968,7 @@
    * 2D で選んでいない行を押したら、その行を選んで注目する点を頼み、届いたら押した所の近くの点へ札を寄せる（D11）
    */
   function handlePick(r: PickResult | null) {
+    dropOrigins()
     if (r?.scene) return pickScene(r)
     if (r && pickMulti(r)) return
     if (!pickOn()) {
@@ -1085,6 +1103,7 @@
     // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
     // 斜めの断面（SL10）では、押した点を式の上へ戻さず、縦の座標も計算し直さない
     if (flat && tiltActive()) return
+    if (ndWorld) return pickOrigins(item, seq, pt, show, (note) => (overlapNotes = [...overlapNotes, note]))
     const base = overlapNotes
     const onto = () => {
       if (seq !== pickSeq || !viewer) return
@@ -2023,6 +2042,7 @@
       cut,
       flat,
       ndView,
+      ndKept: !ndView && lastNd?.turns ? lastNd : undefined,
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       aspect2d: aspect2d === 1 ? undefined : aspect2d,
@@ -2135,6 +2155,7 @@
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
     ndView = parseView(s.ndView)
+    lastNd = parseView(s.ndKept)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     aspect2d = savedAspect(s.aspect2d)
@@ -2415,7 +2436,7 @@
   }
 
   /** 札の中だけで動いている ▶（影と断面・複素数の行・方向微分）の、止めるボタン */
-  const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"]')]
+  const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"], .nd-tour button.play[aria-label$="止める"]')]
   const anyPlaying = () =>
     shadowMoving || anyRotPlaying() || playingFlat || playingTilt || Object.keys(playingStory).length > 0 ||
     [playingParams, playingSlices, playingMorph, playingIntegral, playingLift, playingNestStage, playingConformal, playingLinear, playingIterate].some((p) => p.length > 0) || cardStops().length > 0
@@ -2669,6 +2690,7 @@
       viewer?.clearPoi()
       viewer?.setAspect(aspect2d)
       ndView = parseView(s.ndView)
+      lastNd = parseView(s.ndKept) ?? lastNd
       if (flat !== (s.flat ?? false)) setFlat(s.flat ?? false)
       viewer?.setLogs(logNow())
       // 断面の位置・傾きだけなら、画面は動かさない
@@ -3047,7 +3069,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => shadowMoving || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
+  const shapeChanging = () => shadowMoving || ndTouring || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -5546,6 +5568,7 @@
       tallFor(item, flat),
     )
     if (ndWorld && !ctx) req.space = { ...req.space, perspective: 0, nd: ndWorld }
+    if (region && !flat && !ctx) req.region = region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -5594,6 +5617,8 @@
     if (lane) req.view = `${view ? `${view}\n` : ''}lane=${lane}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
+    const many = flat || ctx ? [] : manySettings(ndView, ndHalf)
+    if (many.length > 0) req.view = [...(req.view ? [req.view] : []), ...many].join('\n')
     if (shownWidth && target && (wantsPixel(source) || worldPixel(source, item.view, items) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
@@ -10105,7 +10130,7 @@
   /** 「範囲で重ねる」にしている、表示していない座標の番号（式の下の「断面」「影」の文に使う） */
   const rangedCoords = $derived(space.ranges.flatMap((r, k) => (r && !space.axes.includes(k) ? [k] : [])))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
-  const axisNames = $derived(space.axes.map(coordName))
+  const axisNames = $derived((!flat && ndView && isMany(ndView) ? wideAxes(space, ndView) : space.axes).map(coordName))
   /**
    * 画面の横・奥・縦に出している座標の名前（2D では断面の平面に合わせて巡回させた後の名前。文書 10 の SL2）。
    * 設定の欄（表示範囲・3D の切り口）は axisNames（巡回させない）
@@ -11863,6 +11888,7 @@
   function setViewDims(n: number) {
     if (ndView) lastNd = ndView
     ndView = n >= 4 ? enter(n, ndView ?? lastNd) : undefined
+    if (!ndView) ndSix = false
     viewer?.clearRotationTrails()
     if (flat !== (n === 2)) setFlat(n === 2)
     else replotAll(0)
@@ -11872,6 +11898,7 @@
   /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
   const ndLens = $derived.by((): NdLens | null => {
     if (flat || !ndView) return null
+    if (isMany(ndView)) return wideLens(space, ndView, ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, ndView.n)
     return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
@@ -11880,20 +11907,34 @@
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
     if (!ndView) return {}
     const shown: Box3 = shownBox()
+    if (isMany(ndView)) {
+      const seen = wideAxes(space, ndView)
+      return Object.fromEntries(Array.from({ length: ndView.n }, (_, k) => [k, shown[seen.indexOf(k)] ?? [-ndHalf, ndHalf]]))
+    }
     return Object.fromEntries(observedAxes(space, ndView.n).map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]]))
   })
   const shownBox = (): Box3 => [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
   /** 計算エンジンに渡す、同じ変換と箱 */
   const ndWorld = $derived.by((): PlotRequest['space']['nd'] => {
     if (!ndLens || !ndView) return undefined
+    if (isMany(ndView)) return wideWorld(ndLens, ndView.range === 'screen' ? null : ndRanges)
     const end = (side: 0 | 1, none: number) => (ndView!.range === 'screen' ? new Float64Array(0) : Float64Array.from(ndLens!.world, (_, k) => ndRanges[k]?.[side] ?? none))
     return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(ndLens.at ?? []) }
   })
   $effect(() => {
     if (!viewer) return
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
-    const seen = observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: ndGrids(seen) })
+    const wide = isMany(ndView)
+    const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen) })
+    if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
+    if (region && !wide) {
+      const size = ndLens.world.length
+      const { lo, hi } = regionBounds(ndRanges, size)
+      const lines = regionFrameOf(region, regionDefs, JSON.parse(regionParams), lo, hi, () => regionReady++)
+      void regionReady
+      if (lines) f.box.push(...regionLines(ndLens, lines, size))
+    }
     viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
   })
   /** 帯で選んだ面（回している面）。床と違う面なら、その格子も出す */
@@ -11902,6 +11943,17 @@
     const own = ndPlane?.split('.').map(Number) ?? []
     const more = own.length === 2 && own.every((k) => seen.includes(k)) && !own.every((k) => k === seen[0] || k === seen[1])
     return [[seen[0], seen[1]], ...(more ? [[own[0], own[1]] as [number, number]] : [])]
+  }
+  /** 式で決めた表示範囲（計算エンジン用の条件の文。空なら無し）。設定の欄はまだ無く、開発用に window.__setRegion('x^2+y^2+z^2<=4') で決める */
+  let region = $state('')
+  /** 枠を作るときの、ほかの行の定義とスライダーの値（文にして、変わったときだけ枠を作り直す） */
+  const regionDefs = $derived(region && items.length > 0 ? `${currentDefinitions(items[0])}\n${engineTextOf(items[0].latex, items[0].view)}` : '')
+  const regionParams = $derived(region ? JSON.stringify(currentParams()) : '{}')
+  /** 枠を頼んだときに WASM の準備待ちだったら、準備ができて増える */
+  let regionReady = $state(0)
+  if (import.meta.env.DEV) (window as unknown as { __setRegion: (text: string) => void }).__setRegion = (text) => {
+    region = text.includes('\\') ? latexToText(text) : text
+    replotAll(0)
   }
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
@@ -11912,8 +11964,91 @@
     viewerFor(item.id)?.setPlot(item.id, placeInWorld(placement(ndLens, s.slice), ndView?.range === 'screen' ? null : shownBox(), { ...s.mesh, transform: s.transform }), item)
     return true
   }
+  /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、影と断面の札の状態 */
+  let ndOrigin = $state.raw<{ item: PlotItem; o: NdOrigins; told: Told | null } | null>(null)
+  let ndBefore = $state.raw<{ slices: { k: number; v: number }[]; shadow?: { state: ShadowState | undefined; open: number | null } } | null>(null)
+  function dropOrigins() {
+    ndOrigin = null
+    ndBefore = null
+    viewer?.setPickExtra(null)
+  }
+  const placeOrigins = (el: HTMLElement) => viewer?.setPickExtra(el)
+  function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void) {
+    dropOrigins()
+    const again = () => { if (seq === pickSeq) pickOrigins(item, seq, pt, show, say) }
+    const view = pickView(item, again)
+    if (view === 'wait' || !viewer || !ndWorld) return
+    const tol = 3 * viewer.pixelSizeAt(pt)
+    let o = view ? ndOrigins(ownSpace(view, space.dims), ndWorld, pt, tol, again) : 'none'
+    // 式の空間より多い座標を使う行（3 次元のまま打った 4 つの成分の点など）は、見る次元の空間で読む
+    if (o === 'none' && view && view.dims > space.dims) {
+      o = ndOrigins(view, ndWorld, pt, tol, again)
+      if (o && o !== 'none' && o.how === 'whole') o = 'none'
+    }
+    if (o === null) return
+    if (o === 'none') say('重なっている元の点は、この図形では調べられません')
+    else pt.splice(0, 3, ...o.y)
+    show()
+    if (o === 'none') return
+    ndOrigin = { item, o, told: tellOrigins(o, space.axes) }
+    if (ndOrigin.told) return
+    // 値を聞いて探す: 画面を止めず、少しずつ続ける
+    const run = searchOrigins(o, space.axes, (k) => ndRanges[k] ?? [-ndHalf, ndHalf], ndFiberValues, view ? view.slice : [])
+    const work = () => {
+      if (ndOrigin?.o !== o) return
+      const end = performance.now() + 12
+      let r = run.next()
+      while (!r.done && performance.now() < end) r = run.next()
+      if (r.done) ndOrigin = { item, o, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
+      else setTimeout(work)
+    }
+    work()
+  }
+  /** 断面へ移れるか: 等式・不等式は本体の断面の値、点の座標で決まる図形は影と断面の札の切る値 */
+  const ndMove = $derived.by(() => {
+    const as = ndOrigin && space.dims >= 4 ? shownAs(ndOrigin.item.kind, ndOrigin.item.params.length) : null
+    return as === 'placed' && space.dims > 4 ? null : as
+  })
+  const ndNow = $derived.by(() => {
+    if (!ndOrigin?.told || !ndMove) return -1
+    const { item, o, told } = ndOrigin
+    const at = ndMove === 'relation' ? sliceFor(item) : null
+    const cut = item.shadow?.open && !item.shadow.normal ? item.shadow.cut : undefined
+    return told.items.findIndex((i) => sectionOfOrigin(o, space.axes, i.p).every(({ k, v }) => Math.abs(v - (at ? (at[k] ?? 0) : (cut ?? NaN))) < 1e-6 * (1 + Math.abs(v))))
+  })
+  const setItemHidden = (item: PlotItem, k: number, v: number) => (item.slice?.[coordName(k)] !== undefined ? setItemSlice(item, coordName(k), v) : setSlice(k, v))
+  function setShadowState(item: PlotItem, state: ShadowState | undefined) {
+    item.shadow = savedShadow(state)
+    if (shadowId === item.id) shadowCard?.load(item.shadow)
+  }
+  function goOrigin(n: number) {
+    if (!ndOrigin?.told || !ndMove) return
+    const { item, o, told } = ndOrigin
+    const to = sectionOfOrigin(o, space.axes, told.items[n].p)
+    if (ndMove === 'relation') {
+      ndBefore ??= { slices: to.map(({ k }) => ({ k, v: sliceFor(item)[k] ?? 0 })) }
+      for (const { k, v } of to) setItemHidden(item, k, v)
+      return
+    }
+    ndBefore ??= { slices: [], shadow: { state: item.shadow, open: shadowId } }
+    setShadowState(item, { open: true, cut: to[0].v })
+    if (multiCardId !== null) closeMultiCard()
+    openShadow(item)
+  }
+  function backOrigin() {
+    if (!ndOrigin || !ndBefore) return
+    const { item } = ndOrigin
+    for (const { k, v } of ndBefore.slices) setItemHidden(item, k, v)
+    if (ndBefore.shadow) {
+      setShadowState(item, ndBefore.shadow.state)
+      openShadow(items.find((it) => it.id === ndBefore?.shadow?.open) ?? null)
+    }
+    ndBefore = null
+  }
   /** 見方だけが変わった: 断面の図は置き直すだけ、点の座標で決まる図は写し直しを頼む */
   function redrawWorld() {
+    // 押した点の場所は、前の見方のもの
+    if (ndOrigin) clearPick()
     for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || !placeSection(it)) schedule(it, 0)
   }
   function changeNdView(change: Partial<NdView>) {
@@ -11927,12 +12062,36 @@
   }
   /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
   const setWorldTurn = (turn: Record<string, number>) => changeNdView({ turn: Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0)) })
+  /** 軸が多いとき（manyAxes.ts）の項目を変える。画面の軸・色・影は、図を作り直す */
+  function changeMany(change: Partial<ManyAxes>) {
+    if (!ndView) return
+    const many = Object.fromEntries(Object.entries({ ...ndView.many, ...change }).filter(([, v]) => v !== undefined))
+    ndView = enter(ndView.n, { ...ndView, many })
+    if ('axes' in change || 'color' in change || 'quadric' in change) replotAll(0)
+    else if ('depth' in change) redrawWorld()
+  }
+  /** 式の空間より先の座標の断面の値 */
+  function setSliceAt(k: number, v: number) {
+    if (k < space.dims) return setSlice(k, v)
+    const at: Record<string, number> = { ...ndView?.many?.at, [k]: v }
+    if (v === 0) delete at[k]
+    changeMany({ at: Object.keys(at).length > 0 ? at : undefined })
+    paramsChanged([coordName(k)])
+  }
   /** 見ている全部の軸を、画面の中で同じ長さにする */
   function equalizeAxes() {
     if (!ndView || !ndLens) return
+    if (isMany(ndView)) return setWorldTurn(equalTurn(space, ndView))
     const size = ndLens.world.length
     const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
+  }
+  /** 向きを探すための、描いてある図の点（見ている座標の並び） */
+  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
+  /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
+  function complexBodyOf(item: PlotItem) {
+    if (!ndLens || !ndView) return undefined
+    return bodyView(space, ndView, { size: ndLens.world.length, distance: ndLens.distance, ranges: ndRanges, row: rotationIn(groupIdOf(item)), fixed: ndView.range === 'screen' })
   }
   // ---- 2D 表示 ----
 
@@ -14145,7 +14304,7 @@
             onAddPoints={() => toggleAddPoints(item)}
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
-            onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
+            onSetDims={(n) => { if (n > 10) setViewDims(n); else if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
           rangeLabels={rangeLabelsOf(item)}
@@ -14350,6 +14509,9 @@
       {/if}
     {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
+    {#if ndSix && ndLens && ndView && !isMany(ndView) && !viewerError}
+      <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
+    {/if}
     {#if shadowView && !viewerError}
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
       {#key sItem.id}
@@ -14448,6 +14610,8 @@
           onHeight={(height) => setComplexView(cItem, { height })}
           onCompress={(on) => setComplexView(cItem, { compress: on })}
           onTurn4={(turn) => (cItem.complexRow!.turn4 = turn)}
+          body={complexBodyOf(cItem)}
+          look={() => viewer?.cameraLook()}
           onProbe={(p, jump) => setComplexProbe(cItem, p, { jump })}
           trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
           going={complexGoing?.values ?? []}
@@ -15231,7 +15395,13 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} />
+  {#if ndOrigin}
+    <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
+  {/if}
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
+  {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
+    <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
+  {/if}
 </div>
 
 <style>

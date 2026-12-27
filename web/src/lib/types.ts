@@ -1582,8 +1582,13 @@ export interface PlotRequest {
     /** 4次元の遠近法の視点までの距離（0 なら遠近法なし） */
     perspective: number
     /** 4 次元以上の空間から見るときの、世界の回転（行ごとに並べた正方行列）・透視の奥行きの座標と距離・世界と一緒に回る箱（座標ごと。空なら箱なし）。無ければ今までの射影 */
-    nd?: { turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array; at: Float64Array }
+    nd?: { /** 軸が多いとき: turn に並べた行の番号（使う行だけ。1 行の長さが次元） */ rows?: number[]; turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array; at: Float64Array }
   }
+  /**
+   * 式で決めた表示範囲（計算エンジン用の条件の文。`x^2+y^2+z^2<=4`・`∧`・`∨`）。この内側だけを描く。変数は行の回転の後・世界の回転の前の座標
+   * （x, y, z, w, …）で、space.nd の箱と同じもの。計算する直方体（domain）は変わらない。無ければ今までどおり。2D と座標系を使う行には効かない
+   */
+  region?: string
   /** 範囲で重ねるパラメータ → [最小, 最大] */
   stacks: Record<string, [number, number]>
   /** 切り口（陰関数・範囲で重ねた立体のふたを作る） */
@@ -2027,6 +2032,10 @@ export type PlotResponse =
       reprojected: boolean
       /** 世界の見方（依頼の space.nd）で点を写したか。無ければ断面の図で、画面側が写す（ndPlace.ts） */
       ndPlaced?: boolean
+      /** 式で決めた表示範囲（依頼の region）が読めない理由（範囲なしで描いてある） */
+      regionError?: string
+      /** 式で決めた表示範囲が効いていない所がある（像集合・外側の境界・霧・分野ごとの絵。描いてあるが、切っていない） */
+      regionMissed?: boolean
       /** 計算時間が細かさの何乗に比例するか（budget.ts を参照） */
       cost: Cost
     }

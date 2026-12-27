@@ -30,6 +30,11 @@ pub(crate) fn set_dims(dims: usize) {
     DIMS.with(|d| d.set(dims));
 }
 
+/// 図の空間の次元
+pub(crate) fn dims() -> usize {
+    DIMS.with(|d| d.get())
+}
+
 /// 座標を使わない、数の式か（組・行列・集合は、名前の付いた値として展開が読む）
 fn free_of_coordinates(text: &str) -> bool {
     if text.contains(['⟦', '⦃', '[', ',', '"', '↦', '_', '∪', '∩', '×', '⊗', '∧']) {

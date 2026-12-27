@@ -4,6 +4,7 @@
   import { untrack } from 'svelte'
   import { argColor, cellsOf, drop4, heightOf, heightRange, hiddenColor, project, turn4, valueScale, type Vec4 } from './complexSurface'
   import type { HeightKind, Point, Turn4 } from './complexRow'
+  import { bodyPicture, seenRect, type BodyPose, type Look } from './complexBody'
 
   interface Props {
     width: number
@@ -13,6 +14,9 @@
     compress: boolean
     /** グラフ (x, y, u, v) を 4 次元で回す図 */
     turn?: Turn4
+    /** 本体と同じ向きで描くときの、本体の向きと視点 */
+    body?: BodyPose
+    look?: () => Look | undefined
     probe?: Point
     /** 変数の文字・関数の名前 */
     letter: string
@@ -23,7 +27,7 @@
     /** ▶ で 4 次元の角度を進める（度） */
     onAngle: (angle: number) => void
   }
-  let { width, height, rect, kind, compress, turn, probe, letter, name, turning, values, onTurnEnd, onAngle }: Props = $props()
+  let { width, height, rect, kind, compress, turn, body, look, probe, letter, name, turning, values, onTurnEnd, onAngle }: Props = $props()
 
   type Vec = readonly [number, number, number]
   const N = 72
@@ -31,11 +35,41 @@
   let pitch = $state(0.6)
   let canvas: HTMLCanvasElement
 
-  const box = $derived.by(() => {
-    const half = Math.min(rect[1] - rect[0], rect[3] - rect[2]) / 2
-    return { cx: (rect[0] + rect[1]) / 2, cy: (rect[2] + rect[3]) / 2, half }
+  /** 本体と同じ向きのときの、グラフが本体の範囲に入る z の長方形（文字にして、世界を回しても同じなら計算し直さない）。正方形には切らない */
+  const seen = $derived.by(() => {
+    if (!body) return ''
+    const n = 40
+    const spots = Array.from({ length: (n + 1) ** 2 }, (_, k): Point => [rect[0] + ((rect[1] - rect[0]) * (k % (n + 1))) / n, rect[2] + ((rect[3] - rect[2]) * Math.floor(k / (n + 1))) / n])
+    const w = values(spots)
+    return w ? JSON.stringify(seenRect(body, rect, n, w.map((v, k) => (v ? [spots[k][0], spots[k][1], v[0], v[1]] : null)))) : ''
   })
-  const got = $derived(values(Array.from({ length: (N + 1) ** 2 }, (_, k): Point => [box.cx + box.half * ((2 * (k % (N + 1))) / N - 1), box.cy + box.half * ((2 * Math.floor(k / (N + 1))) / N - 1)])))
+  const box = $derived.by(() => {
+    const r = seen ? (JSON.parse(seen) as typeof rect) : rect
+    const [hx, hy] = [(r[1] - r[0]) / 2, (r[3] - r[2]) / 2]
+    const half = Math.min(hx, hy)
+    return { cx: (r[0] + r[1]) / 2, cy: (r[2] + r[3]) / 2, half, ...(body ? { hx, hy } : { hx: half, hy: half }) }
+  })
+  const asked = $derived(Array.from({ length: (N + 1) ** 2 }, (_, k): Point => [box.cx + box.hx * ((2 * (k % (N + 1))) / N - 1), box.cy + box.hy * ((2 * Math.floor(k / (N + 1))) / N - 1)]))
+  const got = $derived(values(asked))
+  /** 本体の座標のままの点（縮めない）と、張ってよい四角 */
+  const real = $derived.by(() => {
+    if (!got || !body) return null
+    const r = body.ranges[2] ?? body.ranges[3] ?? [-1, 1]
+    return { points: got.map((w, k): Vec4 | null => (w ? [asked[k][0], asked[k][1], w[0], w[1]] : null)), cells: cellsOf(got, N, 'abs', (r[1] - r[0]) / 2) }
+  })
+  // 本体の視点が動いたら描き直す
+  let eye = $state.raw<Look | undefined>()
+  $effect(() => {
+    if (!body || !look) return
+    let was = ''
+    let id = requestAnimationFrame(function step() {
+      const now = look()
+      const key = JSON.stringify(now)
+      if (key !== was) [was, eye] = [key, now]
+      id = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(id)
+  })
   const surface = $derived.by(() => {
     if (!got) return null
     const heights = got.map((w) => (w ? heightOf(w, kind, compress) : NaN))
@@ -80,6 +114,10 @@
       ctx.strokeStyle = color
       ctx.lineWidth = w
       ctx.stroke()
+    }
+    if (turn && body) {
+      if (eye) paintBody(ctx, body, eye, text, style.backgroundColor)
+      return
     }
     if (turn) {
       paint4(ctx, turn, text, style.backgroundColor, at, line)
@@ -129,6 +167,46 @@
       diamond(ctx, at(probeAt))
     }
   })
+
+  function paintBody(ctx: CanvasRenderingContext2D, b: BodyPose, from: Look, text: string, back: string) {
+    const w = probe && values([probe])?.[0]
+    const picture = bodyPicture(b, from, {
+      width, height, points: real?.points ?? [], cells: real?.cells ?? [], color: (c) => `rgb(${argColor(c.value).join(',')})`,
+      ...(probe && w ? { spot: [probe[0], probe[1], w[0], w[1]] as Vec4 } : {}),
+    })
+    ctx.lineWidth = 0.7
+    for (const c of picture.cells) {
+      ctx.beginPath()
+      for (const p of c.points) ctx.lineTo(p[0], p[1])
+      ctx.closePath()
+      ctx.fillStyle = ctx.strokeStyle = c.color
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.font = '12px system-ui'
+    ctx.textAlign = 'center'
+    const names = [`Re ${letter}`, `Im ${letter}`, `Re ${name}`, `Im ${name}`]
+    for (const a of picture.axes) {
+      // 奥行きの向きを向いている軸は、図では長さがほとんど無い
+      if (!a.shown) continue
+      const color = a.k < 2 ? text : '#c74440'
+      ctx.globalAlpha = 0.7
+      ctx.beginPath()
+      ctx.moveTo(a.from[0], a.from[1])
+      ctx.lineTo(a.to[0], a.to[1])
+      ctx.strokeStyle = color
+      ctx.lineWidth = 1.2
+      ctx.stroke()
+      ctx.globalAlpha = 1
+      const [x, y] = [Math.min(width - 32, Math.max(32, a.to[0])), Math.min(height - 4, Math.max(12, a.to[1] + 4))]
+      ctx.lineWidth = 3
+      ctx.strokeStyle = back
+      ctx.fillStyle = color
+      ctx.strokeText(`${a.name} = ${names[a.k]}`, x, y)
+      ctx.fillText(`${a.name} = ${names[a.k]}`, x, y)
+    }
+    if (picture.spot) diamond(ctx, picture.spot)
+  }
 
   type Place = (p: Vec) => readonly [number, number, number]
   function paint4(ctx: CanvasRenderingContext2D, t: Turn4, text: string, back: string, at: Place, line: (points: Vec[], color: string, w?: number) => void) {
@@ -222,6 +300,8 @@
   const tilt = (p: number) => Math.min(Math.PI / 2, Math.max(0, p))
   function down(e: PointerEvent) {
     if (e.button !== 0 || !e.isPrimary) return
+    // 本体と同じ向きの間は、本体を回す
+    if (body) return
     e.preventDefault()
     canvas.setPointerCapture(e.pointerId)
     onTurnEnd()
@@ -234,7 +314,7 @@
   }
   function key(e: KeyboardEvent) {
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[e.key]
-    if (!d) return
+    if (!d || body) return
     e.preventDefault()
     onTurnEnd()
     yaw += d[0] * 0.1
@@ -250,7 +330,8 @@
   style:width="{width}px"
   style:height="{height}px"
   tabindex="0"
-  aria-label={turn ? '4 次元のグラフの図（ドラッグか矢印キーで見る向きを変える）' : '高さの 3D の図（ドラッグか矢印キーで回す）'}
+  style:cursor={body ? 'default' : undefined}
+  aria-label={body ? '4 次元のグラフの図（本体と同じ向き。本体を回すと一緒に回る）' : turn ? '4 次元のグラフの図（ドラッグか矢印キーで見る向きを変える）' : '高さの 3D の図（ドラッグか矢印キーで回す）'}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={() => (from = null)}

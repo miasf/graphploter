@@ -1768,6 +1768,7 @@ fn scalar_intervals(mesh: &Mesh, values: &[f64], guards: &[(usize, &Program)], o
 
 fn project(values: &[f64], arity: usize, ctx: &Ctx) -> Vec<f32> {
     crate::mesh::note_placed(&ctx.view);
+    crate::clip_region::note_missed();
     let mut point = vec![0.0; ctx.space.dims];
     values
         .chunks_exact(arity)
