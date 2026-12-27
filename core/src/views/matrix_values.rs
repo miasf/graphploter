@@ -416,7 +416,7 @@ pub(crate) fn flow(source: &str, params: &Params) -> Option<(String, Option<Stri
     let parts: Vec<String> = super::split_args(source)?.into_iter().map(|a| a.text).collect();
     let (left, right) = parts.first()?.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let (unknown, k) = rate(left.trim())?;
-    if params.contains_key("t") || super::matrix_functions::vector_equation(source, params).is_some() {
+    if params.contains_key("t") {
         return None;
     }
     let defs = crate::expand::current_defs();
