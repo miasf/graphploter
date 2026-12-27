@@ -35,7 +35,7 @@ fn style(mode: f64, count: f64, dims: usize, ranges: &[(usize, f64, f64)]) -> Ve
 #[test]
 fn layers_of_level_sets() {
     let m = run("w = x^2 + y^2 + z^2", 4, &style(1.0, 5.0, 4, &[(3, 1.0, 5.0)])).unwrap();
-    assert_eq!(m.kind(), "陰関数（w の値ごとに 5 枚）");
+    assert_eq!(m.kind(), "陰関数（w で 5 枚）");
     assert_eq!(m.value_range(), vec![1.0, 5.0]);
     let (p, c) = (m.positions(), m.complex_values());
     assert_eq!(c.len(), p.len());
@@ -49,7 +49,7 @@ fn layers_of_level_sets() {
     assert_eq!(seen.into_iter().collect::<Vec<_>>(), vec![10, 20, 30, 40, 50]);
     // 2 つの座標を使う式（5 次元）: 全部の組み合わせ
     let m = run("w = x + w_2 z", 5, &style(1.0, 3.0, 5, &[(3, -1.0, 1.0), (4, 0.0, 2.0)])).unwrap();
-    assert!(m.kind().ends_with("（w の値ごとに 9 枚）"), "{}", m.kind());
+    assert!(m.kind().ends_with("（w で 9 枚）"), "{}", m.kind());
     // 表示していない座標を使わない式は、今までと同じ
     let a = run("x^2 + y^2 + z^2 = 4", 4, &style(1.0, 5.0, 4, &[(3, 1.0, 5.0)])).unwrap();
     let b = run("x^2 + y^2 + z^2 = 4", 4, &[]).unwrap();
@@ -95,13 +95,58 @@ fn volume_values() {
 }
 
 #[test]
+fn the_edge_of_a_partly_defined_field_is_where_it_ends() {
+    // 値のある所の境目（球・斜めの平面・根号）: 距離の符号は値の有無、大きさは本当の距離
+    type D = fn([f32; 3]) -> f32;
+    let cases: [(&str, D); 3] = [
+        ("w = sqrt(4 - x^2 - y^2 - z^2)", |p| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() - 2.0),
+        ("w = x sqrt(1 - x - y - z)", |p| (p[0] + p[1] + p[2] - 1.0) / 3f32.sqrt()),
+        ("w = y + sqrt(x - 0.37)", |p| 0.37 - p[0]),
+    ];
+    for (src, want) in cases {
+        let mut m = run(src, 4, &style(3.0, 5.0, 4, &[(3, -3.0, 3.0)])).unwrap();
+        let n = m.volume_n() as usize;
+        // 値のある所を囲む箱で取り直した格子（斜めの平面は箱のほとんどを占めるので、表示範囲のまま）
+        let mut b = m.volume_box();
+        assert_eq!(b.is_empty(), src.contains("1 - x"), "{src} {b:?}");
+        if b.is_empty() {
+            b = vec![-R, R, -R, R, -R, R];
+        } else if src.contains("x - 0.37") {
+            assert!(b[0] < 0.37 && b[0] > 0.2 && b[1..] == [R, -R, R, -R, R], "{b:?}");
+        } else {
+            assert!(b.chunks(2).all(|r| r[0] <= -2.0 && r[0] > -2.2 && r[1] >= 2.0 && r[1] < 2.2), "{b:?}");
+        }
+        let (v, e) = (m.take_volume(), m.take_volume_edge());
+        assert_eq!(e.len(), v.len(), "{src}");
+        let h = ((b[1] - b[0]) / (n - 1) as f64) as f32;
+        let at = |i: usize, n: usize| -> [f32; 3] {
+            let q = [i % n, i / n % n, i / n / n];
+            std::array::from_fn(|a| (b[2 * a] + (b[2 * a + 1] - b[2 * a]) * q[a] as f64 / (n - 1) as f64) as f32)
+        };
+        let mut close = 0;
+        for i in 0..v.len() {
+            assert_eq!(v[i].is_finite(), e[i] < 0.0, "{src} {i}");
+            let d = want(at(i, n));
+            // 境目に接する点（曲がった縁は 1 マスの 1 割まで）
+            if d.abs() < 0.5 * h {
+                close += 1;
+                assert!((e[i] - d).abs() < 0.12 * h, "{src} {:?} {} {d}", at(i, n), e[i]);
+            }
+        }
+        assert!(close > 100, "{src} {close}");
+    }
+    // どこでも値があるなら空
+    assert!(run("w = x y z", 4, &style(3.0, 5.0, 4, &[(3, -1.0, 1.0)])).unwrap().take_volume_edge().is_empty());
+}
+
+#[test]
 fn own_style_wins_over_global_stack() {
     // 次元の設定で w を「範囲で重ねる」（0 〜 2）にしていても、式の見せ方が断面以外なら、式の設定を使う
     let stack = [f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, 0.0, 2.0];
     let m = run_stacked("w = x^2 + y^2 + z^2", 4, &[], &stack).unwrap();
     assert_eq!(m.kind(), "範囲で重ねた立体");
     let m = run_stacked("w = x^2 + y^2 + z^2", 4, &style(1.0, 5.0, 4, &[(3, 1.0, 5.0)]), &stack).unwrap();
-    assert_eq!(m.kind(), "陰関数（w の値ごとに 5 枚）");
+    assert_eq!(m.kind(), "陰関数（w で 5 枚）");
 }
 
 #[test]
@@ -136,7 +181,7 @@ fn fixed_coordinates_do_not_reduce_layers() {
         .ok()
         .unwrap()
     };
-    assert!(m.kind().ends_with("（z の値ごとに 7 枚）"), "{}", m.kind());
+    assert!(m.kind().ends_with("（z で 7 枚）"), "{}", m.kind());
     assert!(m.curve());
     // 曲線をまとめても、頂点ごとの値の数は頂点の数と同じ（区切りの点の分も入る）
     assert_eq!(m.complex_values().len(), m.positions().len());

@@ -190,3 +190,141 @@ fn six_turns_of_the_tesseract() {
         assert!((tesseract(pair, 45.0).1 - 2f64.sqrt()).abs() < 1e-6);
     }
 }
+
+/// 影（奥行きを消去した通過範囲）の境界と、原点から向き d の光線の交わり方: 点を挟んで [min F, −max F] の符号を見る
+fn shadow_radius(src: &str, s: &Space, range: (f64, f64), d: [f64; 3]) -> f64 {
+    use graph_core::equation::{compile_with, Plot};
+    let shaded = s.shaded(&|k| if k == 3 { range } else { (0.0, 0.0) }).expect("影の空間");
+    let Ok(Plot::Solid { bounds: Some(b), .. }) = compile_with(src, &Default::default(), &shaded) else { panic!("{src}: 影にならない") };
+    let inside = |r: f64| {
+        b.progs.iter().all(|p| {
+            let mut out = [num_complex::Complex64::default()];
+            p.eval_batch(&[&[(r * d[0]).into()], &[(r * d[1]).into()], &[(r * d[2]).into()]], &mut out);
+            out[0].re <= 0.0
+        })
+    };
+    // 外から内へ 0.01 刻みで探し、2 等分で詰める
+    let mut r = 8.0;
+    while r > 0.0 && !inside(r) {
+        r -= 0.01;
+    }
+    let (mut a, mut b) = (r, r + 0.01);
+    for _ in 0..40 {
+        let m = 0.5 * (a + b);
+        if inside(m) { a = m } else { b = m }
+    }
+    a
+}
+
+fn turn4(i: usize, j: usize, deg: f64) -> Vec<Vec<f64>> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let mut m = unit(4);
+    (m[i][i], m[i][j], m[j][i], m[j][j]) = (c, -s, s, c);
+    m
+}
+
+/// 等式の影は、世界の回転・遠近・行の回転・視点の移動を入れても正確（期待値は手計算）
+#[test]
+fn shadows_of_equations_follow_the_world() {
+    let four = space(4, &[]);
+    let r = |src: &str, s: &Space, w: World, d: [f64; 3]| {
+        set_world(Some(w));
+        let v = shadow_radius(src, s, (-5.0, 5.0), d);
+        set_world(None);
+        v
+    };
+    let e = 0.6f64.hypot(0.8);
+    let dirs = [[1.0, 0.0, 0.0], [0.6 / e, 0.0, 0.8 / e], [0.0, -1.0, 0.0]];
+    let ball = "x^2+y^2+z^2+w^2=4";
+    let (x, y) = ("x^2/9+y^2+z^2+w^2=1", "x^2+y^2+z^2+w^2/9=1");
+    for d in dirs {
+        // 球面はどう回しても半径 2 の球。遠近があると、視点 D から見た縁 R D/√(D² − R²)
+        assert!((r(ball, &four, World { turn: turn4(0, 3, 30.0), depth: 3, ..Default::default() }, d) - 2.0).abs() < 1e-9);
+        let want = 2.0 * 6.0 / 32f64.sqrt();
+        assert!((r(ball, &four, World { turn: turn4(0, 3, 30.0), depth: 3, dist: 6.0, ..Default::default() }, d) - want).abs() < 1e-9);
+    }
+    // 楕円体（半軸 a = 3, 1）の x 半幅は √(a² cos² + b² sin²)
+    let half = |a: f64, b: f64, t: f64| (a * t.to_radians().cos()).hypot(b * t.to_radians().sin());
+    let flat = |t| World { turn: turn4(0, 3, t), depth: 3, ..Default::default() };
+    assert!((r(x, &four, flat(30.0), dirs[0]) - half(3.0, 1.0, 30.0)).abs() < 1e-9);
+    assert!((r(y, &four, flat(30.0), dirs[0]) - half(1.0, 3.0, 30.0)).abs() < 1e-9);
+    // 行の回転と世界の回転は足される
+    let own = space(4, &[((0, 3), 20.0)]);
+    assert!((r(x, &own, flat(10.0), dirs[0]) - half(3.0, 1.0, 30.0)).abs() < 1e-9);
+    // 視点を x の向きへ 1 動かすと、影は −1 ずれる
+    let moved = World { at: vec![1.0, 0.0, 0.0, 0.0], ..flat(0.0) };
+    assert!((r(ball, &four, moved.clone(), [-1.0, 0.0, 0.0]) - 3.0).abs() < 1e-9);
+    assert!((r(ball, &four, moved, dirs[0]) - 1.0).abs() < 1e-9);
+}
+
+/// 超立方体の x 半幅: 影は (√3 + 1)/2、断面は 2/√3（30 度では違う）。画面の点の影は、世界の見方が無いと作れない
+#[test]
+fn the_shadow_of_a_turned_cube_is_wider_than_its_section() {
+    let four = space(4, &[]);
+    assert!(four.shaded(&|_| (-1.0, 1.0)).is_none());
+    set_world(Some(World { turn: turn4(0, 3, 30.0), depth: 3, ..Default::default() }));
+    let got = shadow_radius("max(max(abs(x),abs(y)),max(abs(z),abs(w)))=1", &four, (-5.0, 5.0), [1.0, 0.0, 0.0]);
+    set_world(None);
+    assert!((got - (3f64.sqrt() + 1.0) / 2.0).abs() < 1e-9, "{got}");
+}
+
+/// 範囲で重ねた形の中か（端は ±∞ でもよい。動かす座標は 2 つ以上でもよい）
+fn covered(src: &str, dims: usize, ranges: &[(usize, f64, f64)], p: [f64; 3]) -> bool {
+    use graph_core::equation::{compile_with, Plot};
+    let mut s = space(dims, &[]);
+    for &(k, a, b) in ranges {
+        s.ranges[k] = Some((a, b));
+    }
+    let Ok(Plot::Solid { bounds: Some(b), .. }) = compile_with(src, &Default::default(), &s) else { panic!("{src}: 重ならない") };
+    assert!(b.note.is_none(), "{src}: 近似になった {:?}", b.note);
+    b.progs.iter().all(|f| {
+        let mut out = [0.0];
+        f.eval_batch_real(&[&[p[0]], &[p[1]], &[p[2]]], &mut out);
+        out[0] <= 0.0
+    })
+}
+
+/// w を実数全体で動かしても、空間を埋め尽くさない形（境目は判別式）
+#[test]
+fn projections_over_all_reals_can_leave_space() {
+    let all = [(3, f64::NEG_INFINITY, f64::INFINITY)];
+    type Want = fn(f64, f64, f64) -> f64;
+    let cases: [(&str, Want); 6] = [
+        ("sin(x)*cos(y)+sin(y)*cos(z)+sin(z)*cos(x)=w^2", |x, y, z| -(x.sin() * y.cos() + y.sin() * z.cos() + z.sin() * x.cos())),
+        ("w^2-2*x*w+y^2+z^2=0", |x, y, z| y * y + z * z - x * x),
+        ("(x-w)^2+y^2+z^2=1+w^2/4", |x, y, z| 3.0 * (y * y + z * z) - x * x - 3.0),
+        ("x^2*w^2+y*w+z^2=0", |x, y, z| 2.0 * (x * z).abs() - y.abs()),
+        ("x^2+y^2+z^2=w^2+1", |x, y, z| 1.0 - x * x - y * y - z * z),
+        // どの点も w = (z − y)/x を持つ（x = 0 の面のほかは全部埋まる）
+        ("x*w+y=z", |_, _, _| -1.0),
+    ];
+    for (src, want) in cases {
+        let mut p = 0.31;
+        for _ in 0..200 {
+            let mut next = || {
+                p = (p * 9.17 + 0.137) % 1.0;
+                6.0 * p - 3.0
+            };
+            let q = [next(), next(), next()];
+            let v = want(q[0], q[1], q[2]);
+            if v.abs() > 1e-6 {
+                assert_eq!(covered(src, 4, &all, q), v < 0.0, "{src} {q:?}");
+            }
+        }
+    }
+}
+
+/// 5 次元以上: 座標ごとの範囲を順に消去しても正確。6 次元の球面の影は、残りを 0 に止めても全部動かしても半径 2 の球
+#[test]
+fn several_hidden_coordinates_are_eliminated_in_turn() {
+    const INF: f64 = f64::INFINITY;
+    let ball = "x^2+y^2+z^2+w^2+w_2^2+w_3^2=4";
+    let all = [(3, -INF, INF), (4, -INF, INF), (5, -INF, INF)];
+    for (r, inside) in [(1.999, true), (2.001, false), (0.3, true)] {
+        assert_eq!(covered(ball, 6, &all, [0.0, r * 0.6, r * 0.8]), inside, "{r}");
+        assert_eq!(covered(ball, 6, &[(3, -INF, INF)], [r, 0.0, 0.0]), inside, "{r}");
+        assert_eq!(covered(ball, 6, &[(3, -5.0, 5.0), (4, -INF, INF)], [r, 0.0, 0.0]), inside, "{r}");
+    }
+    // w を [1, 2] に限ると、影は 0 ≤ r ≤ √3
+    assert!(covered(ball, 6, &[(3, 1.0, 2.0)], [1.73, 0.0, 0.0]) && !covered(ball, 6, &[(3, 1.0, 2.0)], [1.74, 0.0, 0.0]));
+}

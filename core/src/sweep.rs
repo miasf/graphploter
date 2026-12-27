@@ -15,7 +15,7 @@ use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
 
-/// 区間の最小・最大の式
+/// 区間の最小・最大の式。端の無い区間では、符号だけが下限と同じ（−∞ の所は負の数）
 pub(crate) struct Extremum {
     /// 式（変数は元の式から a を除いたもの）
     pub expr: Expr,
@@ -23,7 +23,7 @@ pub(crate) struct Extremum {
     pub exact: bool,
 }
 
-/// $\min_{a \in [a_0, a_1]} e$ の式（`range` は $a_0 \le a_1$ の有限の区間。`n` は近似のときの等分の数）
+/// $\min_{a \in [a_0, a_1]} e$ の式（`range` は $a_0 \le a_1$ の区間。±∞ でもよい。`n` は近似のときの等分の数）
 pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
     least(e, var, range, n, params, false)
 }
@@ -58,13 +58,111 @@ fn least(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params, shar
             return Extremum { expr: max2(outer, m.expr), exact: m.exact };
         }
     }
-    if let Some(expr) = polynomial(e, var, range, params) {
+    let open = range.0.is_infinite() || range.1.is_infinite();
+    if let Some(expr) = if open { open_polynomial(e, var, range, params) } else { polynomial(e, var, range, params) } {
         return Extremum { expr, exact: true };
     }
-    if let Some(expr) = if sharp { piecewise(e, var, range, params) } else { None } {
+    // a が偶数乗でしか出てこなければ、u = a² の式として（4 次のトーラスの式も u の 2 次で正確になる）
+    if let Some((f, to)) = squares(e, var, range) {
+        if degree(&f, SQUARE).is_some() {
+            return least(&f, SQUARE, to, n, params, sharp);
+        }
+    }
+    if let Some(expr) = if sharp { piecewise(e, var, (range.0.max(-FAR), range.1.min(FAR)), params) } else { None } {
         return Extremum { expr, exact: true };
+    }
+    if open {
+        return compact(e, var, range, n);
     }
     Extremum { expr: sampled(e, var, range, n, false), exact: false }
+}
+
+/// 端の無い範囲で、折れ目のある式の「無限に遠い所」の代わりにする値（折れ目・頂点の値はそのまま使うので、効くのは遠くでの符号だけ）
+const FAR: f64 = 1e6;
+/// $u = a^2$ の名前（入力では書けない）
+const SQUARE: &str = "#u";
+
+/// e の中の a が偶数乗だけなら、u = a² の式と u の範囲
+fn squares(e: &Expr, var: &str, (lo, hi): (f64, f64)) -> Option<(Expr, (f64, f64))> {
+    let is = |x: &Expr| matches!(x, Expr::Var(n) if n == var);
+    let f = e.rewrite(&|x| match x {
+        Expr::Bin(BinOp::Pow, b, p) if is(b) => match **p {
+            Expr::Num(k) if k == 2.0 => Some(Expr::Var(SQUARE.into())),
+            Expr::Num(k) if k > 0.0 && k % 2.0 == 0.0 => Some(Expr::Bin(BinOp::Pow, Box::new(Expr::Var(SQUARE.into())), Box::new(Expr::Num(k / 2.0)))),
+            _ => None,
+        },
+        Expr::Bin(BinOp::Mul, a, b) if is(a) && is(b) => Some(Expr::Var(SQUARE.into())),
+        _ => None,
+    });
+    if f.uses_var(var) {
+        return None;
+    }
+    let (a, b) = (lo * lo, hi * hi);
+    let least = if lo <= 0.0 && hi >= 0.0 { 0.0 } else { a.min(b) };
+    Some((f, (least, a.max(b))))
+}
+
+/// 端の無い範囲（$a\in\mathbb R$・$a\ge a_0$・$a\le a_1$）での、2 次以下の式 $e = k a^2 + b a + c$ の下限。値が要るのは符号だけなので、
+/// 下限が $-\infty$ の所では負の数を返す。
+/// - k が正の定数: 頂点を範囲に収めた値（そのまま最小）。負の定数: いつも −∞
+/// - k が座標による: $\inf\le0$ となるのは、$k<0$、有限の端の値が 0 以下、または頂点が範囲の中で $4kc-b^2\le0$ のとき
+///   （k = 0 では $-b^2\le0$ で、1 次の式の「b ≠ 0 なら −∞」と合う）
+fn open_polynomial(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Option<Expr> {
+    let deg = degree(e, var)?;
+    let num = |v: f64| Expr::Num(v);
+    let bin = |op, x: Expr, y: Expr| Expr::Bin(op, Box::new(x), Box::new(y));
+    let at = |t: &Expr| e.substitute(&|name| (name == var).then(|| t.clone()));
+    let zero = |x: &Expr| x.substitute(&|name| (name == var).then_some(num(0.0)));
+    let slope = diff(e, var).ok()?;
+    let b = zero(&slope);
+    let ends = [lo, hi].into_iter().filter(|v| v.is_finite()).map(|v| at(&num(v)));
+    if deg <= 1 {
+        // 遠い端での符号は傾きで決まる
+        let far = [(hi, b.clone()), (lo, neg(b.clone()))].into_iter().filter(|(v, _)| v.is_infinite()).map(|(_, s)| s);
+        return match constant(&b, params) {
+            Some(k) if k > 0.0 && lo.is_finite() || k < 0.0 && hi.is_finite() => ends.reduce(min2),
+            Some(k) if k != 0.0 => Some(num(-1.0)),
+            _ => ends.chain(far).reduce(min2),
+        };
+    }
+    // 2k
+    let curv = zero(&diff(&slope, var).ok()?);
+    match constant(&curv, params) {
+        Some(k) if k > 0.0 => {
+            let t = div(neg(b), num(k));
+            let t = if lo.is_finite() { max2(num(lo), t) } else if hi.is_finite() { min2(num(hi), t) } else { t };
+            Some(at(&t))
+        }
+        Some(k) if k < 0.0 => Some(num(-1.0)),
+        _ => {
+            // 4kc − b²
+            let disc = bin(BinOp::Sub, bin(BinOp::Mul, bin(BinOp::Mul, num(2.0), curv.clone()), zero(e)), bin(BinOp::Pow, b.clone(), num(2.0)));
+            // 頂点が範囲の中: 有限の端での傾きの符号
+            let inner = [(lo, 1.0), (hi, -1.0)].into_iter().filter(|(v, _)| v.is_finite()).fold(disc, |d, (v, s)| {
+                let slope = bin(BinOp::Add, b.clone(), bin(BinOp::Mul, curv.clone(), num(v)));
+                max2(d, if s > 0.0 { slope } else { neg(slope) })
+            });
+            Some(ends.fold(min2(inner, curv), min2))
+        }
+    }
+}
+
+/// 端の無い範囲での、多項式でない式の近似: $a = 4s/(1-s^2)$（片側だけなら $a_0 \pm 4s/(1-s)$）で有限の範囲に写して、等分した点で
+fn compact(e: &Expr, var: &str, (lo, hi): (f64, f64), n: usize) -> Extremum {
+    const END: f64 = 0.99;
+    let num = |v: f64| Box::new(Expr::Num(v));
+    let s = || Box::new(Expr::Var(var.to_string()));
+    let bin = |op, x, y| Expr::Bin(op, x, y);
+    let one_less = |x| Box::new(bin(BinOp::Sub, num(1.0), x));
+    let top = |k: f64| Box::new(bin(BinOp::Mul, num(k), s()));
+    let (to, range) = if lo.is_finite() || hi.is_finite() {
+        let (from, k) = if lo.is_finite() { (lo, 4.0) } else { (hi, -4.0) };
+        (bin(BinOp::Add, num(from), Box::new(bin(BinOp::Div, top(k), one_less(s())))), (0.0, END))
+    } else {
+        (bin(BinOp::Div, top(4.0), one_less(Box::new(bin(BinOp::Pow, s(), num(2.0))))), (-END, END))
+    };
+    let f = e.substitute(&|name| (name == var).then(|| to.clone()));
+    Extremum { expr: sampled(&f, var, range, n.max(96), false), exact: false }
 }
 
 /// $\max_{a \in [a_0, a_1]} e = -\min_a (-e)$（[`minimum`]）
@@ -699,6 +797,60 @@ mod tests {
         }
         // 虚数の入る絶対値は ± に分けない
         assert!(!sharp_minimum(&parse("abs(x+i*a)-1"), "a", (-1.0, 1.0), 4, &Params::new()).exact);
+    }
+
+    /// 端の無い範囲: 判別式で書いた答えと、広い範囲を総当たりした符号が同じ
+    #[test]
+    fn open_ranges_keep_the_sign() {
+        const INF: f64 = f64::INFINITY;
+        for (src, exact) in [
+            ("sin(x)*cos(y)+sin(y)*cos(z)+sin(z)*cos(x)-a^2", true),
+            ("a^2-2*x*a+y^2+z^2", true),
+            ("(x-a)^2+y^2+z^2-1-a^2/4", true),
+            ("x^2*a^2+y*a+z^2", true),
+            ("x^2+y^2+z^2-a^2-1", true),
+            ("x*a+y-z", true),
+            ("(x^2+y^2+z^2+a^2+3)^2-16*(x^2+y^2)", true),
+            ("max(max(abs(x),abs(y)),abs(a))-1", true),
+            ("exp(a)*x+y^2-z", false),
+        ] {
+            let e = parse(src);
+            for (lo, hi) in [(-INF, INF), (0.5, INF), (-INF, -0.25)] {
+                for e in [e.clone(), neg(e.clone())] {
+                    let m = sharp_minimum(&e, "a", (lo, hi), 24, &Params::new());
+                    assert_eq!(m.exact, exact, "{src}");
+                    let f = Program::compile_with(&e, &["x", "y", "z", "a"], &Params::new()).unwrap();
+                    let mut p = 0.37;
+                    for k in 0..120 {
+                        let mut next = || {
+                            p = (p * 7.13 + 0.211 + k as f64 * 0.017) % 1.0;
+                            4.0 * p - 2.0
+                        };
+                        // x ≈ 0 では解が遠すぎて、総当たりの範囲に入らない
+                        let q = [next(), next(), next()];
+                        if q[0].abs() < 0.2 {
+                            continue;
+                        }
+                        // 0 の近くから遠くまで、対数の刻みで
+                        let real = (-400..=400)
+                            .map(|i| (i as f64).signum() * ((i as f64).abs() * 0.03).exp_m1() * 0.05)
+                            .filter(|a| *a >= lo && *a <= hi)
+                            .chain([lo, hi].into_iter().filter(|a| a.is_finite()))
+                            .map(|a| {
+                                let mut v = [0.0];
+                                f.eval_batch_real(&[&[q[0]], &[q[1]], &[q[2]], &[a]], &mut v);
+                                v[0]
+                            })
+                            .filter(|v| !v.is_nan())
+                            .fold(INF, f64::min);
+                        let got = value(&m.expr, &["x", "y", "z"], &q);
+                        if real.abs() > 0.05 {
+                            assert_eq!(got <= 0.0, real <= 0.0, "{src} [{lo}, {hi}] {q:?}: {got} と {real}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

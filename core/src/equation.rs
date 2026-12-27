@@ -70,6 +70,8 @@ pub struct Space {
     /// 座標系の座標面で切る（文書 10 の SL12）: 2D の切り口を、平面「縦 = c」ではなく、座標系の座標面「固定した座標 = c」にする。
     /// 関係の行・3 変数の関数は、元の座標に「座標系の値 → 元の座標」を代入した式にして、平面の上の図形として描く（[`compile_chains`]）
     pub surface: Option<std::rc::Rc<SurfaceMap>>,
+    /// 影（通過範囲）を世界の見方で描く: 世界の座標（番号順）を、画面の 3 つの座標と奥行きの座標で表した式（[`Space::shaded`]）
+    pub shade: Option<std::rc::Rc<Vec<Expr>>>,
 }
 
 /// 座標系の座標面（文書 10 の SL12）。式の変数 x, y, z は、画面の横・奥・縦に置いた座標系の座標の値（縦は固定した座標 = 切り口の位置 c）
@@ -161,6 +163,7 @@ impl Space {
             complex_coords: false,
             coord_names: None,
             surface: None,
+            shade: None,
         }
     }
 
@@ -269,10 +272,57 @@ impl Space {
         }
     }
 
+    /// 世界の見方（[`World`]）で見た影を描くための空間。世界の見方が無い・形が合わないなら None。
+    /// `range_of` は隠れた座標（回した後の、奥行きとそのほか）ごとの動かす範囲（端は ±∞ でもよい。1 点なら断面の値）
+    ///
+    /// 画面の点 y と奥行き a に写る世界の点は $r = o + W^{\mathsf T}(y(1 - a/D),\ a,\ \text{残りは断面の値})$ の 1 つだけなので、
+    /// F にこれを代入して a を [lo, hi] で動かせば、影（$\exists a$）が透視・回転ごと正確に決まる
+    /// （F が 2 次式なら a についても 2 次のまま）。a は視点の手前（a < D）まで
+    pub fn shaded(&self, range_of: &dyn Fn(usize) -> (f64, f64)) -> Option<Space> {
+        let w = WORLD.with(|w| w.borrow().clone())?;
+        let n = rot_dims(self.dims);
+        // 足りない行・列は単位行列（[`Space::world_view`] と同じ）
+        let turn = |j: usize, k: usize| w.turn.get(j).and_then(|r| r.get(k)).copied().unwrap_or((j == k) as u8 as f64);
+        if self.dims < 4 || self.dims > crate::many_axes::DENSE || w.depth >= self.dims || self.axes.contains(&w.depth) {
+            return None;
+        }
+        let (lo, hi) = range_of(w.depth);
+        let hi = if w.dist > 0.0 { hi.min(w.dist * 0.95) } else { hi };
+        if !(lo < hi) {
+            return None;
+        }
+        let at = |k: usize| w.at.get(k).copied().unwrap_or(0.0);
+        let deep = Expr::Var(coord_name(w.depth));
+        // 1 − a/D
+        let shrink = Expr::Bin(BinOp::Sub, Box::new(Expr::Num(1.0)), Box::new(Expr::Bin(BinOp::Div, Box::new(deep.clone()), Box::new(Expr::Num(w.dist)))));
+        let moves = |j: usize| j < self.dims && !self.axes.contains(&j) && j != w.depth && range_of(j).0 < range_of(j).1;
+        let turned: Vec<Expr> = (0..n)
+            .map(|j| {
+                let v = Expr::Var(coord_name(j));
+                match (j == w.depth, self.axes.contains(&j)) {
+                    (true, _) => v,
+                    (_, true) if w.dist > 0.0 => Expr::Bin(BinOp::Mul, Box::new(v), Box::new(shrink.clone())),
+                    (_, true) => v,
+                    _ if moves(j) => v,
+                    _ => Expr::Num(self.slice.get(j).copied().unwrap_or(0.0) - at(j)),
+                }
+            })
+            .collect();
+        let back = (0..n).map(|k| linear(at(k), (0..n).map(|j| (turn(j, k), turned[j].clone())).collect())).collect();
+        let mut out = Space { shade: Some(std::rc::Rc::new(back)), ..self.clone() };
+        out.ranges.iter_mut().for_each(|r| *r = None);
+        (0..self.dims).filter(|&j| moves(j)).for_each(|j| out.ranges[j] = Some(range_of(j)));
+        out.ranges[w.depth] = Some((lo, hi));
+        Some(out)
+    }
+
     /// 回転が「表示中の座標どうし」と「式が使っていない、表示していない座標どうし」だけか。
     /// そうなら、表示中の3つの座標の空間は回転で自分自身に移るので、図形をそのまま回して描ける。
     /// `used` は式が使っている名前。
     pub fn rotation_keeps_shown(&self, used: &[String]) -> bool {
+        if self.shade.is_some() {
+            return false;
+        }
         crate::many_axes::turns(self).into_iter().all(|(i, j, _)| {
             let (si, sj) = (self.axes.contains(&i), self.axes.contains(&j));
             let unused = |c: usize| !used.contains(&coord_name(c));
@@ -292,7 +342,7 @@ impl Space {
 
     /// 回転していれば、回転行列 R（n × n）。回転していなければ None
     pub fn rotation_matrix(&self) -> Option<Vec<Vec<f64>>> {
-        if self.rotation.iter().all(|&a| a == 0.0) {
+        if self.shade.is_none() && self.rotation.iter().all(|&a| a == 0.0) {
             return None;
         }
         let n = rot_dims(self.dims);
@@ -7420,13 +7470,23 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
 
 /// 1 つの文字 `var` を [lo, hi] で動かした F = 0 の通過領域の、min F と −max F の陰関数（両方が非正の所が通過領域）。
 /// 片方が 0 ならもう片方は必ず非正なので、境界面同士の切り取りは要らない。
-/// F が `var` について 2 次以下なら正確（係数が座標によってもよい）、それ以外は `n` 等分した点と放物線の補間での近似（[`crate::sweep`]）
-fn sweep_bounds(f: &Expr, var: &str, (lo, hi): (f64, f64), n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
-    if !(lo < hi && lo.is_finite() && hi.is_finite()) {
+/// F が `var` について 2 次以下の多項式と、それを絶対値・max・min でつないだ式なら正確（係数が座標によってもよい）、それ以外は `n` 等分した点と放物線の補間での近似（[`crate::sweep`]）
+///
+/// 動かす文字が 2 つ以上なら、1 つずつ順に消去する（最小の最小は、まとめた最小。2 次式で端の無い範囲なら、消去した後も 2 次式）。
+/// 端は ±∞ でもよい
+fn sweep_bounds(f: &Expr, ranged: &[(String, f64, f64)], n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
+    if ranged.is_empty() || ranged.iter().any(|(_, lo, hi)| !(lo < hi)) {
         return None;
     }
-    let low = crate::sweep::minimum(f, var, (lo, hi), n, params);
-    let high = crate::sweep::minimum(&crate::diff::neg(f.clone()), var, (lo, hi), n, params);
+    // 絶対値・max の折れ目（超立方体の面）も正確に
+    let least = |f: Expr| {
+        ranged.iter().fold(crate::sweep::Extremum { expr: f, exact: true }, |m, (var, lo, hi)| {
+            let next = crate::sweep::sharp_minimum(&m.expr, var, (*lo, *hi), n, params);
+            crate::sweep::Extremum { exact: m.exact && next.exact, ..next }
+        })
+    };
+    let (low, high) = (least(f.clone()), least(crate::diff::neg(f.clone())));
+    let var = ranged.iter().map(|(n, _, _)| n.as_str()).collect::<Vec<_>>().join("・");
     let compile = |e: &Expr| Program::compile_with(e, axes, params).ok();
     let note = (!(low.exact && high.exact)).then(|| format!("{var} の範囲を {n} 等分した点と、その間の放物線での近似"));
     Some(Box::new(SweepBounds { progs: [compile(&low.expr)?, compile(&high.expr)?], note }))
@@ -7483,7 +7543,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
     // 表示していない座標が絡む回転でも、傾いた座標系の陽関数になるなら、陽関数のまま描く（段差・壁・色分けが残る）。
     // 2D の切り口（Space::flat_slice）と、範囲で重ねる名前を使う式は、今までどおり陰関数・立体にする
     if let Some(m) = &rot {
-        if !space.flat_slice {
+        if !space.flat_slice && space.shade.is_none() {
             let ranged = space.ranged();
             let (rl, rr) = (rotate_coords(&l, m, space), rotate_coords(&r, m, space));
             if !ranged.iter().any(|(n, _, _)| rl.uses_var(n) || rr.uses_var(n)) {
@@ -7564,10 +7624,10 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         }
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
-        let bounds = match ranged.as_slice() {
-            [(name, lo, hi)] if !prog.has_complex_const() => sweep_bounds(&f, name, (*lo, *hi), space.samples, &shown_refs, &consts),
-            _ => None,
-        };
+        let bounds = if prog.has_complex_const() { None } else { sweep_bounds(&f, &ranged, space.samples, &shown_refs, &consts) };
+        if bounds.is_none() && ranged.iter().any(|(_, a, b)| a.is_infinite() || b.is_infinite()) {
+            return Err("この式は、範囲を決めないと重ねられません".into());
+        }
         return Ok(Plot::Solid {
             bounds,
             prog,
@@ -7943,7 +8003,8 @@ pub(crate) fn rotate_coords(e: &Expr, m: &[Vec<f64>], space: &Space) -> Expr {
     e.substitute(&|name: &str| {
         let k = coord_index(name).filter(|&k| k < n)?;
         let c0 = c[k] - (0..rn).map(|j| m[j][k] * c[j]).sum::<f64>();
-        Some(linear(c0, (0..rn).map(|j| (m[j][k], Expr::Var(coord_name(j)))).collect()))
+        let turned = |j: usize| space.shade.as_ref().and_then(|s| s.get(j).cloned()).unwrap_or_else(|| Expr::Var(coord_name(j)));
+        Some(linear(c0, (0..rn).map(|j| (m[j][k], turned(j))).collect()))
     })
 }
 

@@ -245,6 +245,10 @@ pub struct MeshResult {
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
     /// value_range が無ければ、不等式の領域の霧（値は G = max G_i。G ≤ 0 が中身）
     volume: Option<(Vec<f32>, usize)>,
+    /// 値のある所の境目までの距離（[`edge_distance`]。どこでも値があれば空）
+    volume_edge: Vec<f32>,
+    /// 格子の箱 [x の下・上, y, z]（表示範囲と違うときだけ。[`field_grid`]）
+    volume_box: Vec<f64>,
     /// 2D の値の塗りのためた格子（文書 10 の SL5。[`slice_volume`] を呼んだ plot だけ）
     slice_volume: Option<SliceVolume>,
     /// 座標系（[`coord_system`]）。回転だけ変わったときの射影し直し（[`Shape::project`]）でも同じ写像をかける
@@ -522,6 +526,8 @@ impl MeshResult {
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,
+            volume_edge: Vec::new(),
+            volume_box: Vec::new(),
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
@@ -761,6 +767,14 @@ impl MeshResult {
     /// 伝達関数の格子での値（Float32Array。x が最も速く変わり、次に y、z。定義されない所は NaN）
     pub fn take_volume(&mut self) -> Vec<f32> {
         self.volume.as_mut().map_or(Vec::new(), |v| std::mem::take(&mut v.0))
+    }
+    /// 同じ格子の、値のある所の境目までの距離（Float32Array。負なら値がある側。格子の 1.5 マスまで。どこでも値があれば空）
+    pub fn take_volume_edge(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.volume_edge)
+    }
+    /// 格子の箱 [x の下・上, y の下・上, z の下・上]。表示範囲と同じなら空（値のある所が一部だけの式では、そこを囲む箱）
+    pub fn volume_box(&self) -> Vec<f64> {
+        self.volume_box.clone()
     }
     /// 2D の値の塗りのためた格子（文書 10 の SL5。[`slice_volume`] を呼んだ plot だけ）の [1 辺の点の数 n, チャンネルの数, 作った層の始め z0, 終わり z1]。
     /// 値の塗りでなかった・頼んでいなければ空
@@ -1715,6 +1729,8 @@ pub fn coord_grid(
         slice_area: Vec::new(),
         slice_volume: None,
         volume: None,
+        volume_edge: Vec::new(),
+        volume_box: Vec::new(),
         defs: Default::default(),
         gpu2d: None,
         gpu3d: None,
@@ -3066,6 +3082,7 @@ fn plot_body(
         complex_coords,
         coord_names: None,
         surface: None,
+        shade: None,
     };
     if space.axes.iter().any(|&a| a >= space.dims) {
         return Err(err("内部エラー: 表示する座標の番号が次元を超えています"));
@@ -4277,6 +4294,8 @@ fn plot_body(
         slice_area: Vec::new(),
         slice_volume: built.slice_volume,
         volume: built.volume,
+        volume_edge: built.volume_edge,
+        volume_box: built.volume_box,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
         solid: (built.shape.as_ref().is_some_and(|s| s.solid) || apparent_closed) && !flat && coord.is_none(),
         // 添えの線・点のある式は、回転だけ変わったときも作り直す（射影し直す形を返さない）
@@ -7356,7 +7375,7 @@ thread_local! {
 /// `values` = [見せ方, 枚数, 座標 0 の範囲の最小, 最大, 座標 1 の …]（範囲は全部の座標の分。表示していない座標の分だけ使う。
 /// NaN なら断面の値だけ）。見せ方は 0: 断面（今まで）、1: 等値面を何枚も（範囲を `枚数` 等分した値ごとの図形を重ね、値で色を付ける）、
 /// 2: 断面の塗り分け（各軸に `枚数` 枚の平面を、値で塗る）、3: 伝達関数（格子での値を返す。描画側で光線を進めて塗る）。
-/// 4: 範囲で重ねる（式ごとの範囲で、通る領域を描く）。2・3 は「表示していない座標 = 式」の形のときだけ。
+/// 4: 範囲で重ねる（式ごとの範囲で、通る領域を描く）。7: 影（[`nd_world`] の世界の見方で、奥行きを範囲で動かした通過範囲を、画面の座標で描く）。2・3 は「表示していない座標 = 式」の形のときだけ。
 /// 6: 霧（不等式の領域の中身を霧で塗る。境目までの距離の格子を返す。ほかの式は断面と同じ）。
 /// 5: 陰関数の F の値の伝達関数（陰関数 F(x, y, z) = 0 の F の値を格子で返す。表示していない座標を使わない式にも使える）。
 /// 断面以外では、式が使っている表示していない座標について、次元の設定の「範囲で重ねる」より、この見せ方を優先する
@@ -7583,6 +7602,57 @@ pub fn complex_coords(on: bool) {
 /// 等値面を何枚も重ねるときの、図形の数の上限
 const MAX_HIDDEN_LAYERS: usize = 64;
 
+/// 等値面を何枚も重ねるとき、座標 k の範囲のうち、切り口が空でない所と、範囲を狭めたか・0 からの片側だけにしたか
+/// （k の符号を変えても同じ図形なら、同じ面が 2 枚ぴったり重なって色が混ざるので）。
+/// 範囲を細かく分けた値ごとに、粗い格子で F の符号が変わるか（等式）を見る。端の無い範囲は、箱の大きさの 4 倍まで。読めない式なら範囲のまま
+fn filled_layers(source: &str, params: &eval::Params, space: &equation::Space, k: usize, (a, b): (f64, f64), dom: mesh::Domain) -> ((f64, f64), bool, bool) {
+    const STEPS: usize = 160;
+    const N: usize = 18;
+    let far = 4.0 * (0..3).map(|i| (dom.hi[i] - dom.lo[i]) / 2.0).fold(1.0, f64::max);
+    let (a, b) = (if a.is_finite() { a } else { -far }, if b.is_finite() { b } else { far });
+    if a >= b {
+        return ((a, b), false, false);
+    }
+    let grid = |i: usize, axis: usize| dom.lo[axis] + (dom.hi[axis] - dom.lo[axis]) * (i as f64 + 0.41) / N as f64;
+    let cols: [Vec<f64>; 3] = [
+        (0..N * N * N).map(|q| grid(q % N, 0)).collect(),
+        (0..N * N * N).map(|q| grid(q / N % N, 1)).collect(),
+        (0..N * N * N).map(|q| grid(q / N / N, 2)).collect(),
+    ];
+    let mut out = vec![0.0; N * N * N];
+    let mut values = |w: f64| -> Option<Vec<f64>> {
+        let mut sp = space.clone();
+        sp.slice[k] = w;
+        let equation::Plot::Implicit { prog, .. } = equation::compile_with(source, params, &sp).ok()? else { return None };
+        prog.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], &mut out);
+        Some(out.clone())
+    };
+    // 符号を変えても同じか（範囲も 0 をはさんで左右同じとき）
+    let even = a == -b && [0.31, 0.77].iter().all(|t| values(t * b).zip(values(-t * b)).is_some_and(|(p, q)| p.iter().zip(&q).all(|(p, q)| (p - q).abs() <= 1e-9 * (1.0 + p.abs()) || p.is_nan() && q.is_nan())));
+    let mut there = |w: f64| values(w).map(|v| v.iter().any(|v| *v <= 0.0) && v.iter().any(|v| *v >= 0.0));
+    let at = |i: usize| a + (b - a) * i as f64 / STEPS as f64;
+    let (mut lo, mut hi) = (None, None);
+    for i in 0..=STEPS {
+        match there(at(i)) {
+            Some(true) => {
+                lo = lo.or(Some(i));
+                hi = Some(i);
+            }
+            Some(false) => {}
+            None => return ((a, b), false, false),
+        }
+    }
+    let (Some(lo), Some(hi)) = (lo, hi) else { return ((a, b), false, false) };
+    if even {
+        return ((0.0, at((hi + 1).min(STEPS))), true, true);
+    }
+    if lo == 0 && hi == STEPS {
+        return ((a, b), false, false);
+    }
+    // 格子の間に隠れた小さな切り口の分、両側へ 1 刻み広げる
+    ((at(lo.saturating_sub(1)), at((hi + 1).min(STEPS))), true, false)
+}
+
 /// [`hidden_style`] の見せ方で図形を作る
 fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     let space = ctx.space;
@@ -7590,7 +7660,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
     let count = (h.get(1).copied().unwrap_or(5.0) as usize).clamp(1, 16);
     // 座標 k の範囲（指定が無ければ断面の値だけ）
     let range_of = |k: usize| match (h.get(2 + 2 * k), h.get(3 + 2 * k)) {
-        (Some(&a), Some(&b)) if a.is_finite() && b.is_finite() => (a.min(b), a.max(b)),
+        (Some(&a), Some(&b)) if !a.is_nan() && !b.is_nan() => (a.min(b), a.max(b)),
         _ => {
             let v = space.slice.get(k).copied().unwrap_or(0.0);
             (v, v)
@@ -7609,6 +7679,14 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
         }
     }
     match mode {
+        // 影: 世界の見方で、奥行きの座標を消去する。世界の見方が無ければ、範囲で重ねる
+        7 => {
+            let Some(shaded) = own.shaded(&range_of) else {
+                return Err("この見方では影を描けません".into());
+            };
+            let p = equation::compile_with(source, params, &shaded)?;
+            build(&p, &Ctx { space: &shaded, ..ctx.clone() })
+        }
         // 範囲で重ねる: 式ごとの範囲で、通る領域（立体）を描く。範囲が 1 点の座標は断面
         4 => {
             for &k in &hidden {
@@ -7626,6 +7704,8 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             if hidden.is_empty() {
                 return build(plot, ctx);
             }
+            // 1 つ目の座標は、図形のある範囲だけを等分する（球 x² + y² + z² + w² = 4 を −5 ≤ w ≤ 5 で等分すると、w = 0 の 1 枚しか残らない）
+            let filled = filled_layers(source, params, &own, hidden[0], range_of(hidden[0]), dom);
             // 座標ごとの値の数（全部の組み合わせが上限を超えないように減らす。範囲が 1 点の座標は動かないので数えない）
             let moving = hidden.iter().filter(|&&k| range_of(k).0 < range_of(k).1).count().max(1);
             let mut per = count.max(2);
@@ -7635,9 +7715,13 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             let values: Vec<Vec<f64>> = hidden
                 .iter()
                 .map(|&k| {
-                    let (a, b) = range_of(k);
+                    let (a, b) = if k == hidden[0] { filled.0 } else { range_of(k) };
                     if a == b {
                         vec![a]
+                    } else if k == hidden[0] && filled.1 {
+                        // 端では点につぶれるので、等分した区間の真ん中で（0 からの片側だけなら、0 から）
+                        let from = if filled.2 { 0.0 } else { 0.5 };
+                        (0..per).map(|i| a + (b - a) * (i as f64 + from) / per as f64).collect()
                     } else {
                         (0..per).map(|i| a + (b - a) * i as f64 / (per - 1) as f64).collect()
                     }
@@ -7661,9 +7745,13 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                 let p = equation::compile_with(source, params, &sp)?;
                 let ctx2 = Ctx { space: &sp, ..ctx.clone() };
                 let b = build(&p, &ctx2)?.settle();
-                if *curve.get_or_insert(b.curve) != b.curve {
-                    return Err("等値面を何枚も重ねると、曲線と曲面が混ざります".into());
+                // 点・線につぶれた切り口（w = x² + y² + z² の w = 0）は、面の切り口があれば描かない
+                match curve {
+                    Some(false) if b.curve => continue,
+                    Some(true) if !b.curve => meshes.clear(),
+                    _ => {}
                 }
+                curve = Some(b.curve);
                 kind = b.kind.clone();
                 let mut m = match &b.shape {
                     Some(sh) => mesh::project(sh, &ctx.view, dom),
@@ -7678,12 +7766,13 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                 meshes.push(m);
             }
             let curve = curve.unwrap_or(false);
+            let drawn = meshes.len();
             let name = equation::coord_name(hidden[0]);
             Ok(Built {
                 inner: mesh::merge(meshes, curve),
                 curve,
-                kind: format!("{kind}（{name} の値ごとに {total} 枚）"),
-                value_range: Some(range_of(hidden[0])),
+                kind: format!("{kind}（{}{name} で {drawn} 枚）", if filled.2 { "±" } else { "" }),
+                value_range: Some(filled.0),
                 ..Default::default()
             })
         }
@@ -7726,13 +7815,15 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                         ..Default::default()
                     });
                 }
-                let vals = grid_values(&f, dom, n);
+                let (vals, volume_edge, volume_box) = field_grid(&f, dom, n);
                 // 色の範囲は式の範囲の欄。欄が 1 点（範囲を書いていない）なら、設定の箱の全体の値の 1 %〜99 %（2.6）
                 let (a, b) = range_of(k);
                 Ok(Built {
                     kind: format!("{name} の値の伝達関数（{n}³）"),
                     value_range: Some(if a < b { (a, b) } else { scalar_range(&f, ctx.home) }),
                     volume: Some((vals, n)),
+                    volume_edge,
+                    volume_box,
                     ..Default::default()
                 })
             }
@@ -7770,7 +7861,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                     ..Default::default()
                 });
             }
-            let vals = grid_values(prog, dom, n);
+            let (vals, volume_edge, volume_box) = field_grid(prog, dom, n);
             let mut mags: Vec<f32> = vals.iter().filter(|v| v.is_finite()).map(|v| v.abs()).collect();
             let q = if mags.is_empty() {
                 1.0
@@ -7779,10 +7870,14 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                 let (_, q, _) = mags.select_nth_unstable_by(i, |a, b| a.total_cmp(b));
                 if *q > 0.0 { *q as f64 } else { 1.0 }
             };
+            // 値の符号がどこでも同じなら、使わない側の色を取っておかない
+            let (neg, pos) = (vals.iter().any(|v| *v < 0.0), vals.iter().any(|v| *v > 0.0));
             Ok(Built {
                 kind: format!("陰関数の F の値の伝達関数（{n}³）"),
-                value_range: Some((-q, q)),
+                value_range: Some((if neg || !pos { -q } else { 0.0 }, if pos || !neg { q } else { 0.0 })),
                 volume: Some((vals, n)),
+                volume_edge,
+                volume_box,
                 ..Default::default()
             })
         }
@@ -7845,6 +7940,100 @@ fn region_distance(g: &[f32], dom: mesh::Domain, n: usize) -> Vec<f32> {
         }
     }
     out
+}
+
+/// 値の格子・縁までの距離（[`edge_distance`]）・格子の箱。値のある所が箱の一部だけ（積分する領域など）なら、そこを囲む箱で
+/// 格子を取り直す（同じ点の数で、領域の大きさに合った細かさになる）。箱が表示範囲のままなら空
+fn field_grid(f: &eval::Program, dom: mesh::Domain, n: usize) -> (Vec<f32>, Vec<f32>, Vec<f64>) {
+    let vals = grid_values(f, dom, n);
+    let edge = edge_distance(f, dom, n, &vals);
+    if edge.is_empty() {
+        return (vals, edge, Vec::new());
+    }
+    let (mut lo, mut hi) = ([n; 3], [0usize; 3]);
+    for (i, v) in vals.iter().enumerate() {
+        if v.is_finite() {
+            for (a, k) in [i % n, i / n % n, i / n / n].into_iter().enumerate() {
+                lo[a] = lo[a].min(k);
+                hi[a] = hi[a].max(k);
+            }
+        }
+    }
+    let mut sub = dom;
+    for a in 0..3 {
+        let at = |k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * k as f64 / (n - 1) as f64;
+        sub.lo[a] = at(lo[a].saturating_sub(1));
+        sub.hi[a] = at((hi[a] + 1).min(n - 1));
+    }
+    // ほとんど同じ箱なら、取り直さない
+    let share: f64 = (0..3).map(|a| (sub.hi[a] - sub.lo[a]) / (dom.hi[a] - dom.lo[a])).product();
+    if share > 0.7 {
+        return (vals, edge, Vec::new());
+    }
+    let vals = grid_values(f, sub, n);
+    let edge = edge_distance(f, sub, n, &vals);
+    (vals, edge, (0..3).flat_map(|a| [sub.lo[a], sub.hi[a]]).collect())
+}
+
+/// 格子の点から、`f` の値がある所とない所の境目までの、符号つきの距離（負なら値がある側。格子の 1.5 マスで頭打ち）。
+/// 積分する領域・根号の中が負の所などの縁を、格子の段々でなく本当の位置に描くためのもの。どこでも値がある・どこにも無いなら空。
+///
+/// 値の有無が入れ替わる格子の辺ごとに、入れ替わる位置を二分法で求める。点から 3 つの軸の向きに測った、境目までの長さ
+/// a, b, c から、その 3 点を通る平面までの距離 1/√(1/a² + 1/b² + 1/c²) にする（境目が平面なら正確）
+fn edge_distance(f: &eval::Program, dom: mesh::Domain, n: usize, vals: &[f32]) -> Vec<f32> {
+    let there = |i: usize| vals[i].is_finite();
+    let first = there(0);
+    if (0..vals.len()).all(|i| there(i) == first) {
+        return Vec::new();
+    }
+    let h: [f64; 3] = std::array::from_fn(|a| (dom.hi[a] - dom.lo[a]) / (n - 1) as f64);
+    let step = [1, n, n * n];
+    let at = |i: usize| [i % n, i / n % n, i / n / n];
+    // 入れ替わる辺（値がある側の点・軸・向き）
+    let mut edges: Vec<(usize, usize, bool)> = Vec::new();
+    for i in 0..vals.len() {
+        let q = at(i);
+        for a in 0..3 {
+            if q[a] + 1 < n && there(i) != there(i + step[a]) {
+                edges.push(if there(i) { (i, a, true) } else { (i + step[a], a, false) });
+            }
+        }
+    }
+    let mut range = vec![(0.0f64, 1.0f64); edges.len()];
+    let mut cols: [Vec<f64>; 3] = std::array::from_fn(|_| vec![0.0; edges.len()]);
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); edges.len()];
+    for _ in 0..12 {
+        for (k, &(i, a, up)) in edges.iter().enumerate() {
+            let q = at(i);
+            for b in 0..3 {
+                cols[b][k] = dom.lo[b] + (dom.hi[b] - dom.lo[b]) * q[b] as f64 / (n - 1) as f64;
+            }
+            let t = (range[k].0 + range[k].1) / 2.0;
+            cols[a][k] += if up { t * h[a] } else { -t * h[a] };
+        }
+        f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+        for (r, v) in range.iter_mut().zip(&out) {
+            let t = (r.0 + r.1) / 2.0;
+            if eval::as_real(*v).is_finite() { r.0 = t } else { r.1 = t }
+        }
+    }
+    // 点ごと・軸ごとの、いちばん近い入れ替わりまでの長さ
+    let mut near = vec![[f64::INFINITY; 3]; vals.len()];
+    for (&(i, a, up), r) in edges.iter().zip(&range) {
+        let t = (r.0 + r.1) / 2.0;
+        let j = if up { i + step[a] } else { i - step[a] };
+        near[i][a] = near[i][a].min(t * h[a]);
+        near[j][a] = near[j][a].min((1.0 - t) * h[a]);
+    }
+    let far = 1.5 * h.iter().fold(0.0f64, |m, v| m.max(*v));
+    near.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let s: f64 = d.iter().map(|v| 1.0 / (v * v).max(1e-300)).sum();
+            let v = if s > 0.0 { (1.0 / s.sqrt()).min(far) } else { far };
+            (if there(i) { -v } else { v }) as f32
+        })
+        .collect()
 }
 
 /// 表示範囲の格子（1 辺 `n` 点。x が最も速く変わる）での `f` の値（実部）
@@ -8468,6 +8657,10 @@ struct Built {
     value_sign: i8,
     /// 伝達関数の格子の値と、1 辺の点の数
     volume: Option<(Vec<f32>, usize)>,
+    /// 値のある所の境目までの距離（[`edge_distance`]。どこでも値があれば空）
+    volume_edge: Vec<f32>,
+    /// 格子の箱 [x の下・上, y, z]（表示範囲と違うときだけ。[`field_grid`]）
+    volume_box: Vec<f64>,
     /// 2D の値の塗りのためた格子（文書 10 の SL5）
     slice_volume: Option<SliceVolume>,
     /// 2D 表示で、画素ごとに描くための GLSL
@@ -9581,7 +9774,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.value_range = Some(range);
                 b.value_sign = sign;
                 b.value_paint = true;
-                b.volume = Some((grid_values(prog, dom, n), n));
+                let vals = grid_values(prog, dom, n);
+                b.volume_edge = edge_distance(prog, dom, n, &vals);
+                b.volume = Some((vals, n));
                 // 切り欠きの断面（箱の面・切った面）を画素ごとに塗る式。2D の値の塗りと同じもの
                 b.gpu2d = value_gpu(prog, gpu.as_deref(), space).ok();
             }
@@ -11600,6 +11795,8 @@ impl Shape {
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,
+            volume_edge: Vec::new(),
+            volume_box: Vec::new(),
             solid,
             field,
             shape: None,
@@ -11791,6 +11988,8 @@ impl CapSource {
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,
+            volume_edge: Vec::new(),
+            volume_box: Vec::new(),
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
