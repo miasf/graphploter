@@ -561,3 +561,13 @@ fn notes_do_not_leak_between_sheets() {
     let s = said(&["c_(n)=2^(n)", "c_(-1)"]);
     assert!(!s.contains("展開"), "{s}");
 }
+
+/// 行列の「正則」は可逆のこと。成分に x や i があっても、正則関数の行と読まない
+#[test]
+fn invertible_matrices_are_not_holomorphic_rows() {
+    for m in ["A=⟦x,1;1,2⟧", "A=⟦i,1;1,2⟧"] {
+        let e = Sets::new().def(m).error("{invertible}(A)");
+        assert!(e.contains("数とスライダー"), "{m}: {e}");
+    }
+    assert!(Sets::new().def("A=⟦2,1;1,2⟧").read("{invertible}(A)").unwrap().contains("真"));
+}

@@ -133,9 +133,9 @@ fn claims(page: &Page) -> Vec<Claim> {
                 _ => x.to_string(),
             },
         };
-        // 行列の名前（大文字だけの式）は、可逆の行
+        // 行列（成分を書いた式・大文字だけの式）は、可逆の行
         let used = names(&text);
-        if used.iter().all(|n| n.starts_with(char::is_uppercase)) || !tokens(&text).iter().any(|t| t == "i") && !used.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) {
+        if text.contains('⟦') || used.iter().all(|n| n.starts_with(char::is_uppercase)) || !tokens(&text).iter().any(|t| t == "i") && !used.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) {
             continue;
         }
         out.push(Claim { lines: vec![k], text, plane: !used.iter().any(|n| n == "z") });
