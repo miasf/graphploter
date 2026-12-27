@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, turned, waitsFor } from './params.ts'
+import { addButtons, complexLatex, definitionKey, dimsToRaise, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, turned, waitsFor } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -140,6 +140,23 @@ for (const [latex, name] of [
   [String.raw`y=x^2`, null],
   [String.raw`\gamma_1\left(2\right)=1`, null],
 ] as const) check(`定義の名前 ${latex}`, functionDefinitionName(latexToText(latex)), name)
+
+// 打った式の w で、空間の次元を自動で上げるか
+{
+  const four = 'w を使うには、次元を 4 以上にしてください'
+  for (const [latex, error, want] of [
+    ['w=x^2+y^2-z^2', four, 4],
+    ['x^2+y^2+z^2+w^2=4', four, 4],
+    [String.raw`x^2+w^2\le1`, four, 4],
+    ['x+w_2=1', 'w₂ を使うには、次元を 5 以上にしてください', 5],
+    ['w=2', four, null],
+    [String.raw`w=\exp(1)`, four, null],
+    ['xw', four, null],
+    [String.raw`(z,w)\in\mathbb{C}^2`, four, null],
+    ['w=x', '0 で割っています', null],
+    ['w=x', undefined, null],
+  ] as const) check(`次元を上げる ${latex}`, dimsToRaise(latex, error), want)
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('params.ts: すべて成功')

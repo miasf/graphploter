@@ -68,7 +68,7 @@
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -5850,6 +5850,7 @@
       if (res.error.startsWith('IFS の点を入れる場所が取れません') && ifsFailed(item, res.error)) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
+      if (!ctx) raiseFor(item)
       // 3D 表示の図の小窓の行で、2D 表示では描けない式（文書 25 の FV14a）: 小窓に出せない種類と同じく、本体で頼み直す
       if (ctx && res.error.startsWith('2D 表示では')) item.kind2d = { latex: inputLatex, kind: '' }
       // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
@@ -6420,6 +6421,16 @@
     listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"] :is(math-field, textarea)`)?.focus()
   }
 
+  /** 今打っている行。w を使う式になったら、空間の次元を 1 回だけ自動で上げる（取り消し・次元の欄で下げた後は、ボタンだけ） */
+  let typedRow: { id: number; raised: boolean } | null = null
+  function raiseFor(item: PlotItem) {
+    if (typedRow?.id !== item.id || typedRow.raised) return
+    const n = dimsToRaise(item.latex, item.error)
+    if (n === null || n <= space.dims) return
+    typedRow.raised = true
+    setLayout(resizeSpace(space, n))
+    showUndoNote(`w を使う式なので、空間を ${n} 次元にしました`)
+  }
   function inputItem(item: PlotItem, latex: string) {
     const before = item === draftItem ? '' : item.latex
     if (item === draftItem) {
@@ -6433,6 +6444,7 @@
         })
       }
     }
+    if (typedRow?.id !== item.id) typedRow = { id: item.id, raised: false }
     // 打った w = f(x, y, z) は、色で値が読める見せ方で始める（保存した行・サンプルは変えない）
     const first = firstView(before, latex, hiddenNames(), item.hidden)
     if (first) {

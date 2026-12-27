@@ -462,6 +462,17 @@ export function neededDims(error: string | undefined): number | null {
   return m ? Number(m[1]) : null
 }
 
+/**
+ * 打った式が 4 本目以降の座標（w, w₂, …）を x, y, z と一緒に使っていて、空間の次元が足りないとき、上げる次元。上げないなら null。
+ * `w = 2` のような値の行、x ∈ ℝ⁴・(z, w) ∈ ℂ² のような宣言の行は、書いた人が決めるので上げない（「次元を 4 にする」のボタンは出る）
+ */
+export function dimsToRaise(latex: string, error: string | undefined): number | null {
+  const need = /^w[₀-₉\d]* を使うには/.test(error ?? '') ? neededDims(error) : null
+  if (need === null || need > 10 || /\\in(?![a-zA-Z])/.test(latex)) return null
+  const letters = latex.replace(/\\(?:operatorname|mathrm|text)\{[^}]*\}/g, ' ').replace(/\\[a-zA-Z]+/g, ' ')
+  return /[xyz]/.test(letters) && /[=<>]|\\(?:le|ge|lt|gt|leq|geq)(?![a-zA-Z])/.test(latex) ? need : null
+}
+
 /** スライダーの刻み。刻み（Step）を決めていれば、その値。無ければ範囲のおよそ 1/200 のきりの良い値 */
 export function sliderStep(slider: { min: number; max: number; step?: number }): number {
   if (slider.step && slider.step > 0) return slider.step
