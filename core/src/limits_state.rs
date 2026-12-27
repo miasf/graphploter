@@ -26,7 +26,7 @@ mod waves;
 
 use crate::exact::assume::Assumptions;
 use crate::exact::term::{add, neg, sub, Term};
-use crate::exact::{ball, commands, latex, simplify, zero_test, Budget};
+use crate::exact::{angles, ball, commands, latex, simplify, zero_test, Budget};
 
 /// 値の状態
 #[derive(Debug, Clone, PartialEq)]
@@ -180,7 +180,8 @@ pub(crate) fn shown_zero(d: &Term) -> bool {
         return true;
     }
     let short = simplify::simplify(&logs, &none, simplify::Prefer::Any, &Budget::new(SAME_WORK));
-    zero(&short) || zero(&commands::expand(&short))
+    // 逆三角関数の値の和（マチンの公式など）は、複素数の積の偏角として
+    zero(&short) || zero(&commands::expand(&short)) || d.is_number() && angles::cancel(d, &shown_zero)
 }
 
 /// 2 つの状態が等しいか。値の無いものは、何とも等しくない
