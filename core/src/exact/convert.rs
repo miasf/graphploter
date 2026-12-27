@@ -507,6 +507,7 @@ impl<'a> Converter<'a> {
         if values.len() != arity {
             return Err(Stop::NotFound(format!("{op} の後ろの引数は {arity} 個です")));
         }
+        let body = self.apart(&body, &values);
         self.frames.push(Frame { vars: values.into_iter().enumerate().map(|(k, v)| (arg_name(k), v)).collect(), barrier: true });
         let r = self.term(&body);
         self.frames.pop();
@@ -1415,9 +1416,10 @@ impl<'a> Converter<'a> {
         if self.depth >= 32 {
             return Err(Stop::NotFound(format!("数列 {name} の計算が深すぎます")));
         }
+        let body = self.apart(body, std::slice::from_ref(&at));
         self.frames.push(Frame { vars: vec![(n.to_string(), at)], barrier: true });
         self.depth += 1;
-        let r = self.term(body);
+        let r = self.term(&body);
         self.depth -= 1;
         self.frames.pop();
         r
@@ -1527,12 +1529,43 @@ impl<'a> Converter<'a> {
             Some(m) => m.a,
             None => args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?,
         };
+        let body = self.apart(&body, &values);
         self.frames.push(Frame { vars: formal.into_iter().zip(values).collect(), barrier: true });
         self.depth += 1;
         let r = self.term(&body);
         self.depth -= 1;
         self.frames.pop();
         r
+    }
+
+    /// 定義の本体の積分・和・極限の変数が、渡した値の中の文字と同じ名前なら、別の文字に替えた本体。
+    /// $\hat f(\xi)=\int f(x)e^{-2\pi ix\xi}dx$ の $\hat f(x)$ で、外の $x$ が積分の変数と混ざらないように
+    fn apart(&self, body: &Expr, values: &[Term]) -> Expr {
+        let clash = |v: &str| values.iter().any(|t| super::circle::uses(t, v));
+        body.rewrite(&|e| {
+            let Expr::Binder { op, var, args, body } = e else { return None };
+            if !crate::parser::binds(op) || !clash(var) {
+                return None;
+            }
+            // 中で使っている文字（内側の積分・和の変数も）
+            let mut used = Vec::new();
+            e.collect_vars(&mut used);
+            let inner = std::cell::RefCell::new(Vec::new());
+            e.rewrite(&|e| {
+                if let Expr::Binder { var, .. } = e {
+                    inner.borrow_mut().push(var.clone());
+                }
+                None
+            });
+            used.extend(inner.into_inner());
+            let whole = matches!(var.as_bytes(), [b'i'..=b'n']);
+            let letters: &[&str] = if whole { &["k", "j", "m", "l", "n", "p", "q"] } else { &["t", "s", "r", "u", "v", "p", "q"] };
+            let new = letters.iter().find(|l| !clash(l) && !used.iter().any(|u| u == *l) && self.defs.get(l).is_none() && !self.params.contains_key(**l) && self.lookup(l).is_none())?;
+            let swap = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| Expr::Var((*new).into())));
+            // 範囲の端は変数の外。集合の条件は、変数を使う
+            let args = args.iter().map(|a| self.apart(&if matches!(a, Expr::Cond(_)) { swap(a) } else { a.clone() }, values)).collect();
+            Some(Expr::Binder { op: op.clone(), var: (*new).into(), args, body: Box::new(self.apart(&swap(body), values)) })
+        })
     }
 
     /// 点での値 `@at(式, x, a, y, b, …)`: 変数を文字のまま式を作ってから、値を入れる（`@at(@diff(x) …, x, π/3)` の微分係数）

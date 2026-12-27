@@ -226,6 +226,15 @@ fn kronecker(line: &str) -> String {
 }
 
 /// 式の一覧の中の、性質だけで決めた写像の全部
+/// 決めていない d の性質が 1 行だけで、微分形式の等式と読める（$d(d(xyz))=0$）なら、外微分の d
+fn exterior(sheet: &Sheet, name: &str, rows: &[Row]) -> bool {
+    let [row] = rows else { return false };
+    name == "d" && {
+        let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+        crate::forms::Book::new(lines, sheet.params).equation(&sheet.lines[row.line]).is_some()
+    }
+}
+
 fn answers(sheet: &Sheet) -> Vec<Rc<Answer>> {
     let mut names: Vec<String> = Vec::new();
     for (k, l) in sheet.lines.iter().enumerate() {
@@ -245,7 +254,7 @@ fn answers(sheet: &Sheet) -> Vec<Rc<Answer>> {
     let mut out = Vec::new();
     for n in names.iter().filter(|n| sheet.open_name(n)) {
         let rows: Vec<Row> = (0..sheet.lines.len()).filter(|k| !taken.contains(k)).filter_map(|k| sheet.row(k, n)).collect();
-        if !rows.iter().any(Row::structural) {
+        if !rows.iter().any(Row::structural) || exterior(sheet, n, &rows) {
             continue;
         }
         let rows: Vec<Row> = rows.into_iter().filter(|r| !r.coordinates || r.structural()).collect();

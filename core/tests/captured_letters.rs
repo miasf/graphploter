@@ -66,3 +66,28 @@ fn the_largest_product_over_a_polytope() {
         assert_eq!(row("a=(1,-3,2*b,0)", &format!("m({b})")).0, want, "{b}");
     }
 }
+
+/// 定義の本体の積分・和の変数は、渡した値の中の同じ文字と混ざらない。$G(a)=\int_0^1ax\,dx=a/2$ の $G(x)$ は $x/2$
+#[test]
+fn letters_of_integrals_and_sums_stay_inside() {
+    let g = "G(a)=@int(x,0,1)(a x)";
+    is("@int(x,0,2)(G(x))", &[g], "1");
+    is("@lim(x,2) G(x)", &[g], "1");
+    is("@sum(x,1,3) G(x)", &[g], "3");
+    // 2 段: H(x) = ∫₀¹ G(t x) dt = x/4
+    is("@int(x,0,4)(H(x))", &[g, "H(a)=@int(t,0,1)(G(a t))"], "2");
+    is("@int(t,0,4)(H(t))", &[g, "H(a)=@int(t,0,1)(G(a t))"], "2");
+    // 和の番号（a_k = 1 + 2 + … + k）
+    is("@sum(k,1,3) a_(k)", &["a_(n)=@sum(k,1,n) k"], "10");
+}
+
+/// ガウス関数のフーリエ変換は、自分自身。前は積分の $x$ と混ざって「実数の解はありません」と答えた
+#[test]
+fn the_transform_of_a_gaussian_at_x() {
+    let defs = ["f(x)=e^(- pi x^2)", "{hat_f}({xi})=@int(x,-∞,∞)(f(x)e^(-2 pi i x {xi}))"];
+    for row in ["{hat_f}(x)=f(x)", "{hat_f}(x)=2f(x)"] {
+        let (got, _) = exact(row, &defs, false);
+        assert!(row.contains('2') || !got.contains("ありません"), "{row}: {got}");
+    }
+    is("{hat_f}(1)", &defs, r"e^{-\pi}");
+}

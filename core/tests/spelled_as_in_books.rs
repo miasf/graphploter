@@ -378,3 +378,12 @@ fn integral_equations() {
     holds(&[same, "u(1)=(1+e^2)/2"]);
     fails(&[same, "u(1)=e"]);
 }
+
+/// 決めていない d の等式 1 行だけなら、外微分
+#[test]
+fn the_exterior_derivative_twice() {
+    holds(&["d(d(x y z))=0"]);
+    holds(&["d(d(x^2 y))=0"]);
+    // ほかの行が d を決めていれば、その d
+    assert!(!read(&["d(t)=t+1", "d(d(x))=0"]).contains("係数"));
+}
