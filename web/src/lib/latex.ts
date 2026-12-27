@@ -9423,6 +9423,25 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
 const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
 
+/** 2 つの複素数の経路の上の ∬ f |dz||dw|・∬ f dz dw（範囲は \\{(z,w)\\mid |z|=1,|w|=2\\} か、括弧の無い条件）の分類。ほかの形なら null */
+function twoPaths(sub: Token[], toks: Token[], from: number, span: { vars: string[] }): IntegralKind | null {
+  const arcs = doubleArcs(toks, from)
+  const vars = arcs?.vars ?? span.vars
+  if (vars.length !== 2 || !vars.every((v) => COMPLEX_PATH_LETTERS.has(v))) return null
+  const open = sub[0] === '\\left' && sub[1] === '\\{' ? 2 : sub[0] === '\\{' ? 1 : 0
+  const cond = open === 0 ? sub : splitTop(sub.slice(open, sub.length - open), (t) => t === '\\mid').slice(1).flat()
+  const paths = curvePair(cond, vars)
+  if (paths === null) return null
+  const [a, b] = vars.map((v) => PARAM_SYMBOL[v] ?? ({ '\\zeta': 'ζ', '\\xi': 'ξ' }[v] ?? v))
+  const [da, db] = arcs ? [`|d${a}|`, `|d${b}|`] : [`d${a}`, `d${b}`]
+  return {
+    kind: arcs ? '2 つの経路の弧長についての積分' : '2 つの経路の上の複素積分',
+    region: `複素平面の経路の組（${a} は ${plainText(paths[0]).trim()}、${b} は ${plainText(paths[1]).trim()} の上）`,
+    formula: `∬ f ${da} ${db} = ∫ (∫ f ${db}) ${da}（${arcs ? '経路ごとの弧長の積分を順に計算する。f = 1 なら 2 つの経路の長さの積' : '経路ごとの複素積分を順に計算する。閉じた経路の向きは反時計回り'}）`,
+    undrawn: '図はありません（2 つの複素数の組は、実数で 4 つの成分があります）',
+  }
+}
+
 function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = foldsOf(sym)
@@ -9486,6 +9505,8 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     }
     sub = tokenize(def)
   }
+  const pair = multi === 2 && !span.vector ? twoPaths(sub, toks, head.k, span) : null
+  if (pair !== null) return pair
   // 曲線を横切る F · n ds の曲線は、F · dr と同じ平面の曲線
   const across = span.vector && span.vars.length === 1 && span.vars[0] === 'n'
   const rt = regionTokens(sub, across ? ['r'] : span.vars, multi)
@@ -10869,7 +10890,9 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     { role: 'path', latex: regionDisplayLatex(region0) ?? region0, label: k === 1 ? '経路' : '積分する曲面' },
     ...(field ? [{ role: 'field' as const, latex: joinToks(field), label: 'ベクトル場' }] : []),
   ]
-  const f = joinToks(body)
+  // 名前だけで書いた場 F は、点 (x, y, z) での値の形にする（前は F · (∇G) が F(∇G) と読まれて、描けなかった）
+  const named = vector && fieldOf(body, true) === null
+  const f = named ? `\\left.${joinToks(body)}\\right|_{${names.map((v) => `${v}=${v}`).join(',')}}` : joinToks(body)
   const g = joinToks(eqs[0])
   const d = (v: string, eq = g) => `\\frac{\\partial}{\\partial ${v}}\\left(${eq}\\right)`
   const between = (h: string, v: string) => `\\min\\left(0,${h}\\right)\\le ${v}\\le\\max\\left(0,${h}\\right)`

@@ -191,10 +191,12 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
     let Some(m) = Mat::of(e) else { return false };
     let mut names = Vec::new();
     m.items.iter().for_each(|e| e.collect_vars(&mut names));
-    if !names.iter().all(|n| params.contains_key(n)) || m.items.iter().any(crate::parser::uses_i) {
+    // 成分が複素数の行列は、図は無いが値はある（∮ (zI − A)⁻¹ dz = 2πi I）。縦の並びは、今までどおり下の道
+    let complex = m.items.iter().any(crate::parser::uses_i);
+    if !names.iter().all(|n| params.contains_key(n)) || complex && (m.cols == 1 || matches!(e, Expr::Tuple(_))) {
         return false;
     }
-    let values = crate::expand::numbers(&m.items, params);
+    let values = if complex { None } else { crate::expand::numbers(&m.items, params) };
     // 列ベクトルは、表示の次元に入れば点として描く。行列は、列を矢印に描けなかったものだけがここに来る
     if m.cols == 1 && (m.rows <= dims.max(3) || matches!(e, Expr::Tuple(_)) && WRITTEN_POINT.get()) {
         return false;

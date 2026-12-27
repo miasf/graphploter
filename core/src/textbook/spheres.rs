@@ -26,7 +26,8 @@ fn marked(line: &str) -> Option<(&str, Ends)> {
     MARKS.iter().find_map(|(m, e)| Some((t.strip_suffix(m)?.trim_end(), *e)))
 }
 
-fn extended(set: &str) -> bool {
+/// ℂ ∪ {∞} の文か
+pub(crate) fn extended(set: &str) -> bool {
     let t: String = set.chars().filter(|c| !c.is_whitespace() && !matches!(c, '(' | ')')).collect();
     t == "ℂ∪⦃∞⦄" || t == "⦃∞⦄∪ℂ"
 }

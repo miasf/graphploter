@@ -19,6 +19,7 @@ use crate::scene::Scene;
 mod draw;
 pub(crate) mod functions;
 mod line;
+mod sphere;
 
 /// 宣言 1 つ（両側は計算エンジンの文の集合）
 #[derive(Debug, Clone, PartialEq)]
@@ -343,6 +344,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::Scene(s));
     };
     crate::expand::note_used(&d.name);
+    if let Some(s) = sphere::declared(&d.name, &head, &d.from, &d.to) {
+        return Ok(Shaped::Scene(s));
+    }
     let mut s = match from.listed().ok().as_ref().and_then(Set::items) {
         Some(items) => {
             let f = Finite::of(&d.name, &found, items, to);

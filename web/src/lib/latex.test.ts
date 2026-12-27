@@ -2469,6 +2469,26 @@ for (const [src, kind, region] of [
   check(`経路の説明 ${src}`, [got?.kind, got?.region], [kind, region])
 }
 
+// 2 つの複素数の経路の上の積分の説明（前は「範囲が点・大きさ 0 の範囲の上の積分は 0」と誤った説明だった）
+for (const [src, kind] of [
+  [String.raw`\iint_{|z|=1,|w|=2}|dz||dw|`, '2 つの経路の弧長についての積分'],
+  [String.raw`\iint_{\{(z,w)\mid|z|=1,|w|=2\}}|dz||dw|`, '2 つの経路の弧長についての積分'],
+  [String.raw`\iint_D|dz||dw|`, '2 つの経路の弧長についての積分'],
+  [String.raw`\iint_{|z|=1,|w|=2}\frac{dz\,dw}{zw}`, '2 つの経路の上の複素積分'],
+  [String.raw`\iint_{x^2+y^2=1,x=0}f\,dx\,dy`, '範囲が点'],
+]) check(`2 つの経路の説明 ${src}`, integralKinds(src, { D: String.raw`\{(z,w)\mid|z|=1,|w|=2\}` })[0]?.kind, kind)
+
+// 等式で書いた曲面・曲線の上の F · dS・F · dr の図では、名前だけの場 F を点での値の形にする（F · (∇G) は F(∇G) と読まれる）
+for (const [src, want] of [
+  [String.raw`\iint_{\{(x,y,z)\mid x^2+y^2+z^2=1\}}F\cdot dS`, '(@at(F,x,x,y,y,z,z))*('],
+  [String.raw`\iint_{\{(x,y,z)\mid x^2+y^2+z^2=1\}}\mathbf F\cdot d\mathbf S`, '(@at({vec_F},x,x,y,y,z,z))*('],
+  [String.raw`\iint_{\{(x,y,z)\mid x^2+y^2+z^2=1\}}(x,y,z)\cdot dS`, '((x,y,z))*('],
+  [String.raw`\oint_{\{(x,y)\mid x^2+y^2=1\}}F\cdot dr`, '(@at(F,x,x,y,y))*('],
+]) {
+  const v = integralDisplay(src, 1, 1, false)
+  check(`名前の場の図 ${src}`, v !== null && 'latex' in v && latexToSetText(v.latex).replace(/ /g, '').includes(want), true)
+}
+
 // 曲線を横切る F · n ds の説明（前は「範囲が点・積分は 0」か、接線の F · dr の説明だった）
 for (const curve of [String.raw`x^2+y^2=4`, String.raw`\{(x,y)\mid x^2+y^2=4\}`]) {
   check(`流束の説明 ${curve}`, integralKinds(String.raw`\oint_{${curve}}(x,y)\cdot\vec n\,ds`)[0]?.kind, 'ベクトル場の流束（曲線を横切る量）')

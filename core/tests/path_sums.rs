@@ -249,6 +249,14 @@ fn infinity_is_a_value_only_when_declared() {
     for row in ["T(0)=∞", "T(0)=0", "T(∞)=0"] {
         contains(&["T(z)=((1)/(z))", row], &[], &["誤り", "定義されません"]);
     }
+    // 宣言の行: 1 次分数変換は全単射。ほかの式では、標本の点から単射・全射を言わない
+    let line = |rule: &str| Sheet::new(&[map, rule]).kind(0);
+    assert!(line("T(z)=((1)/(z))").contains("全単射"), "{}", line("T(z)=((1)/(z))"));
+    assert!(line("T(z)=((2z+i)/(z-3))").contains("全単射"));
+    for rule in ["T(z)=z^(2)", "T(z)=((2z+2)/(z+1))"] {
+        let k = line(rule);
+        assert!(!k.contains("射でない") && !k.contains("全単射"), "{rule}: {k}");
+    }
     // 値の側だけの宣言では、∞ は引数にならない
     let half = "T(z)=((1)/(z)) @tosphere";
     contains(&[half, "T(0)=∞"], &[], &["成り立つ（真）"]);
@@ -282,4 +290,13 @@ fn flux_through_closed_surfaces() {
     is(&["@intset((x,y,z),1=x^(2)+y^(2)+z^(2); {vec},{d_S})((x,y,z))"], &[], r"-4\pi");
     // 半球（端のある曲面）は、今までの道のまま
     is(&["@intset((x,y,z),x^(2)+y^(2)+z^(2)=1, z>=0; {vec},{d_S})((x^(3),y^(3),z^(3)))"], &[], r"\frac{6\pi}{5}");
+}
+
+/// 成分が複素数の行列だけの行は、図が無くても誤りにしない（値は厳密値の道が出す）
+#[test]
+fn a_complex_matrix_alone_is_not_an_error() {
+    for row in ["@intset((z),abs(z)=2; {d_z})((z*I-A)^(-1))", "⟦i,1;0,i⟧", "2 i ⟦1,1;0,1⟧"] {
+        let k = says(&["A=⟦0,1;0,1⟧", row], &[]);
+        assert!(k.contains("2×2 の行列") && !k.contains("描けません"), "{row}: {k}");
+    }
 }

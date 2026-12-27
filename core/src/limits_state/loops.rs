@@ -371,6 +371,13 @@ pub(super) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     let (used, rest): (Vec<String>, Vec<String>) = names.into_iter().partition(|n| params.contains_key(n));
     let letters: Vec<String> = rest.into_iter().filter(|n| !crate::expand::is_defined(n)).collect();
     match (letters.as_slice(), chain.rels.is_empty()) {
+        // r を座標として描いた行 z = f(r, θ) にも、場合分けを添える
+        ([s], true) if old.is_ok() => {
+            if let Some(l) = of_side(&chain.exprs[0], s, params).filter(|l| l.len() > 1) {
+                crate::expand::add_note(&cases::text(&l, &crate::expand::screen_name(s)));
+            }
+            old
+        }
         ([s], true) => old.map_err(|e| match of_side(&chain.exprs[0], s, params).filter(|_| e.contains("ここでは使えません")) {
             Some(l) => format!("{e}。{}", cases::text(&l, &crate::expand::screen_name(s))),
             None => e,
