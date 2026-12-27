@@ -169,7 +169,7 @@ impl Parser<'_> {
             Some(Tok::Var(_)) if self.image_at(k + 1) == Some(end - 1) => return true,
             // 区間 1 つ（括弧がもう 1 組ある）
             Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
-            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "limset" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext") => return true,
+            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "limset" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext" | "derived") => return true,
             _ => {}
         }
         let mut depth = 0i32;

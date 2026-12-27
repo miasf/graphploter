@@ -140,14 +140,14 @@ pub(super) fn answer(text: &str) -> Result<Answer, String> {
             crate::timing::save(&key, k as u64, false);
             return Ok(Answer::Partial(k as u64, total));
         }
-        env.push((bind.var().into(), i.clone()));
+        bind.put(i.clone(), &mut env)?;
         if body.holds(&mut env)? != *all {
             // ∀ の反例は、中の ∀ の文字も
             let more = if *all { body.broken(&mut env) } else { Vec::new() };
             env.extend(more);
             return Ok(Answer::Known(!*all, env));
         }
-        env.pop();
+        env.clear();
     }
     Ok(Answer::Known(*all, Vec::new()))
 }

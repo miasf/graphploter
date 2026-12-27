@@ -574,7 +574,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 指示関数の値 @indicator(@cases(1, 条件; 0))（latex.ts が引数のある \mathbf{1}_S(x) から作る。文書 23 の ST1・D8）。中身のまま、読み方の行を出す
         "indicator" | "iverson" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
-        "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext" => OpKind::Func,
+        "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext" | DERIVED => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
         "class" => OpKind::Func,
         // 順序（文書 13 の PO0）: 上界・下界の集合 @ub(S)・@lb(S)、極大元・極小元 @maximal(S)・@minimal(S)（集合の式の中・1 行にそれだけ）、
@@ -4563,7 +4563,7 @@ impl Parser<'_> {
             _ => {}
         }
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）・同値類 @class(a, ∼)（文書 13 の QT0）・順序の集合 @ub(S) など（PO0）
-        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || RELATIVE_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
+        if matches!(self.peek(), Tok::Op(n) if n == DERIVED || TOPOLOGY_OPS.contains(&n.as_str()) || RELATIVE_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
             return Ok(Formula::Set(self.set_factor()?));
         }
         // 複素数の集合と並ぶ区間 A ∪ [2, 3]・ℂ ∖ (−∞, 0]（文書 26 の SN19）
@@ -5013,7 +5013,8 @@ impl Parser<'_> {
                     return err("集合の括弧 } が閉じていません", self.pos());
                 }
                 self.next();
-                let s = SetE::Builder { point, cond: Box::new(cond) };
+                // どこでも成り立たない複素数の条件 e^z = 0
+                let s = if crate::views::complex_sets::vacant(&cond) { SetE::Builder { point, cond: Box::new(Formula::False) } } else { SetE::Builder { point, cond: Box::new(cond) } };
                 // 条件「Σ … が収束」を、-1 ≤ x < 1 などの条件に（文書 33 の TS4）
                 crate::views::disc::condition::settle_set(&s).unwrap_or(s)
             }
@@ -5054,6 +5055,11 @@ impl Parser<'_> {
                     "interior" => SetE::Interior(inner),
                     _ => SetE::Exterior(inner),
                 }
+            }
+            // 導集合 E' `@derived(E)`
+            (Tok::Op(name), _) if name == DERIVED => {
+                self.next();
+                SetE::Image(DERIVED.into(), Box::new(self.set_factor()?))
             }
             // 部分空間 Y の中での閉包・内部・境界・外部 `@relcl(Y) A`（文書 26 の SN22）
             (Tok::Op(name), _) if RELATIVE_OPS.contains(&name.as_str()) => {
@@ -5177,6 +5183,11 @@ impl Parser<'_> {
             // 直積の冪 ℚ^(2)・[0, 1]^(3)（文書 26 の SN6）
             let times = |t: Option<&Tok>| match t {
                 Some(Tok::Num(n)) if *n >= 1.0 && *n <= 4096.0 && n.fract() == 0.0 => Some(*n as usize),
+                // 数をスライダーで決めた (-1, 1)^(n)
+                Some(Tok::Var(v)) => crate::expand::sliders().get(v).map(|n| n.re).filter(|n| (1.0..=4096.0).contains(n) && n.fract() == 0.0).map(|n| {
+                    crate::expand::note_params(std::slice::from_ref(v));
+                    n as usize
+                }),
                 _ => None,
             };
             let power = match (at(0), at(1)) {
@@ -5273,6 +5284,8 @@ pub fn relation_head(src: &str) -> Option<(String, Vec<String>, Vec<String>, Str
 }
 
 /// 閉包・内部・外部の演算子の名前（`@cl(A)`・`@interior(A)`・`@ext(A)`。文書 11 の BD3）
+/// 導集合の命令。集合の木では、この名前の像 [`SetE::Image`] として持ち、[`crate::views::topology`] が区間と点に直す
+pub const DERIVED: &str = "derived";
 pub const TOPOLOGY_OPS: [&str; 3] = ["cl", "interior", "ext"];
 
 /// 部分空間の中での閉包・内部・境界・外部の演算子の名前（`@relcl(Y) A`。文書 26 の SN22）

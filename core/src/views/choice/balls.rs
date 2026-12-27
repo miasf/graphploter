@@ -34,6 +34,10 @@ pub(super) struct Ball {
     pub kind: Kind,
     pub center: Vec<Num>,
     pub reach: Vec<Num>,
+    /// 縁の点が 1 つも入らないか（どの条件も <）。縁の入る条件と混ざる集合は読まない
+    pub open: bool,
+    /// 傾いた楕円体 $\sum_id_iy_i^2\le r$（$y=L^\top(x-c)$）の L（対角が 1 の下三角の、対角より左）。軸の向きなら空
+    pub turn: Vec<Vec<Num>>,
 }
 
 fn positive(n: &Num) -> bool {
@@ -44,7 +48,7 @@ fn negative(n: &Num) -> bool {
     n.sign_at(1.0) == Ordering::Less
 }
 
-/// 集合を読む（縁の入るものだけ）
+/// 集合を読む（縁が全部入るか、全部入らないもの）
 pub(super) fn read(s: &SetE, depth: usize) -> Option<Ball> {
     if depth > super::linear::DEEP {
         return None;
@@ -58,7 +62,9 @@ pub(super) fn read(s: &SetE, depth: usize) -> Option<Ball> {
         SetE::Product(v) => {
             let mut sides = Sides::new(0);
             for s in v {
-                let SetE::Interval { lo, hi, lo_open: false, hi_open: false } = s else { return None };
+                let SetE::Interval { lo, hi, lo_open, hi_open } = s else { return None };
+                sides.edge(*lo_open)?;
+                sides.edge(*hi_open)?;
                 sides.0.push((Some(number(lo).filter(|v| v.v.is_finite())?), Some(number(hi).filter(|v| v.v.is_finite())?)));
             }
             sides.cube()
@@ -73,16 +79,22 @@ pub(super) fn read(s: &SetE, depth: usize) -> Option<Ball> {
                 let Formula::Chain(c) = p else {
                     // x ∈ ℝⁿ・x ∈ [0,1]ⁿ
                     let [one] = <[Poly; 1]>::try_from(formula(p, &vars, depth + 1)?).ok()?;
-                    one.rows.iter().try_for_each(|(r, strict)| if *strict { None } else { sides.cut(r) })?;
+                    one.rows.iter().try_for_each(|(r, strict)| sides.edge(*strict).and_then(|_| sides.cut(r)))?;
                     continue;
                 };
                 for (k, r) in c.rels.iter().enumerate() {
                     let (a, b) = (expanded(&c.exprs[k])?, expanded(&c.exprs[k + 1])?);
                     let gap = match r {
-                        Rel::Le => sub(a, b),
-                        Rel::Ge => sub(b, a),
+                        // 球面・楕円面の上の 1 次式の最大は、中まで入れた形と同じ
+                        Rel::Eq if parts.len() == 1 && c.rels.len() == 1 && vars.len() > 1 => {
+                            let either = [sub(a.clone(), b.clone()), sub(b, a)].iter().find_map(|g| norm(g, &vars, &mut Sides::new(vars.len())).flatten().filter(|b| b.kind == Kind::Round));
+                            return either;
+                        }
+                        Rel::Le | Rel::Lt => sub(a, b),
+                        Rel::Ge | Rel::Gt => sub(b, a),
                         _ => return None,
                     };
+                    sides.edge(matches!(r, Rel::Lt | Rel::Gt))?;
                     match norm(&gap, &vars, &mut sides)? {
                         None => {}
                         Some(b) if found.is_none() => found = Some(b),
@@ -91,7 +103,7 @@ pub(super) fn read(s: &SetE, depth: usize) -> Option<Ball> {
                 }
             }
             match found {
-                Some(b) => sides.0.iter().all(|s| s.0.is_none() && s.1.is_none()).then_some(b),
+                Some(b) => sides.0.iter().all(|s| s.0.is_none() && s.1.is_none()).then(|| Ball { open: sides.1 == Some(true), ..b }),
                 None => sides.cube(),
             }
         }
@@ -100,11 +112,16 @@ pub(super) fn read(s: &SetE, depth: usize) -> Option<Ball> {
 }
 
 /// 軸ごとの下の端・上の端
-struct Sides(Vec<(Option<Num>, Option<Num>)>);
+struct Sides(Vec<(Option<Num>, Option<Num>)>, Option<bool>);
 
 impl Sides {
     fn new(n: usize) -> Sides {
-        Sides(vec![(None, None); n])
+        Sides(vec![(None, None); n], None)
+    }
+
+    /// 条件 1 つの縁の開閉。ほかの条件と違えば None
+    fn edge(&mut self, open: bool) -> Option<()> {
+        (*self.1.get_or_insert(open) == open).then_some(())
     }
 
     /// 1 次の条件 `row·(1, x) ≤ 0` を、1 つの軸の端に
@@ -124,7 +141,7 @@ impl Sides {
     /// どの軸も両端が決まっていれば箱（空なら None）
     fn cube(self) -> Option<Ball> {
         let half = Num::whole(1).div(&Num::whole(2));
-        let mut b = Ball { kind: Kind::Cube, center: Vec::new(), reach: Vec::new() };
+        let mut b = Ball { kind: Kind::Cube, center: Vec::new(), reach: Vec::new(), open: self.1 == Some(true), turn: Vec::new() };
         for (lo, hi) in self.0 {
             let (lo, hi) = (lo?, hi?);
             b.center.push(lo.add(&hi).mul(&half));
@@ -212,7 +229,7 @@ fn norm(gap: &Expr, vars: &[String], sides: &mut Sides) -> Option<Option<Ball>> 
             at[k] = Some((m.div(&c).neg(), up.div(&w.mul(&size))));
         }
         let (center, reach): (Vec<Num>, Vec<Num>) = at.into_iter().collect::<Option<Vec<_>>>()?.into_iter().unzip();
-        return (!negative(&up)).then_some(Some(Ball { kind: Kind::Cross, center, reach }));
+        return (!negative(&up)).then_some(Some(Ball { kind: Kind::Cross, center, reach, open: false, turn: Vec::new() }));
     }
     // Σ(x_i − c_i)² ≤ r²
     squares(&own, &up, vars).map(Some)
@@ -244,8 +261,92 @@ fn round(s: &Expr, r: &Num, vars: &[String]) -> Option<Ball> {
     squares(&list, &r.mul(r), vars)
 }
 
+/// 1 つの軸だけでない項（$x_1x_2$・$(x_1+x_2)^2$）か
+fn mixed(e: &Expr, vars: &[String]) -> bool {
+    !affine(e, vars) && vars.iter().filter(|v| e.uses_var(v)).count() > 1
+}
+
+/// 2 次式の係数 $\sum_{i\ge j}q_{ij}x_ix_j+\sum l_ix_i+m$ を足し込む。2 次より高い項があれば None
+struct Quadratic {
+    square: Vec<Vec<Num>>,
+    line: Vec<Num>,
+    rest: Num,
+}
+
+impl Quadratic {
+    fn read(list: &[(Num, Expr)], vars: &[String]) -> Option<Quadratic> {
+        let n = vars.len();
+        let mut q = Quadratic { square: vec![vec![Num::whole(0); n]; n], line: vec![Num::whole(0); n], rest: Num::whole(0) };
+        let flat = |e: &Expr| if affine(e, vars) { <[Row; 1]>::try_from(largest(e, vars)?).ok().map(|[r]| r) } else { None };
+        for (w, e) in list {
+            let (a, b) = match e {
+                Expr::Bin(BinOp::Pow, a, k) if number(k).is_some_and(|k| k.v == 2.0) => {
+                    let a = if let Expr::Call(Func::Abs, a) = &**a { a.first()? } else { a };
+                    (flat(a)?, flat(a)?)
+                }
+                Expr::Bin(BinOp::Mul, a, b) => (flat(a)?, flat(b)?),
+                e => (flat(e)?, std::iter::once(Num::whole(1)).chain(vars.iter().map(|_| Num::whole(0))).collect()),
+            };
+            q.rest = q.rest.add(&w.mul(&a[0].mul(&b[0])));
+            for i in 0..n {
+                q.line[i] = q.line[i].add(&w.mul(&a[i + 1].mul(&b[0]).add(&b[i + 1].mul(&a[0]))));
+                for j in 0..n {
+                    let (hi, lo) = (i.max(j), i.min(j));
+                    q.square[hi][lo] = q.square[hi][lo].add(&w.mul(&a[i + 1].mul(&b[j + 1])));
+                }
+            }
+        }
+        Some(q)
+    }
+
+    /// $q(x)\le$ `most` の、傾いた楕円体（2 次の部分が正定値のときだけ）
+    fn ball(self, most: &Num) -> Option<Ball> {
+        let n = self.line.len();
+        let half = Num::whole(1).div(&Num::whole(2));
+        // 対称な行列にして LDLᵀ に分ける
+        let at = |i: usize, j: usize| if i == j { self.square[i][i].clone() } else { self.square[i.max(j)][i.min(j)].mul(&half) };
+        let (mut low, mut d): (Vec<Vec<Num>>, Vec<Num>) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let mut row: Vec<Num> = Vec::new();
+            for j in 0..i {
+                let s = (0..j).fold(at(i, j), |s, k| s.sub(&row[k].mul(&low[j][k]).mul(&d[k])));
+                row.push(s.div(&d[j]));
+            }
+            let own = (0..i).fold(at(i, i), |s, k| s.sub(&row[k].mul(&row[k]).mul(&d[k])));
+            let size = self.square[i][i].v.abs();
+            if own.sign_at(size) != Ordering::Greater {
+                return None;
+            }
+            d.push(own);
+            low.push(row);
+        }
+        // 中心: 2Q c = −l
+        let mut y: Vec<Num> = Vec::new();
+        for i in 0..n {
+            y.push((0..i).fold(self.line[i].mul(&half).neg(), |s, k| s.sub(&low[i][k].mul(&y[k]))));
+        }
+        let center = back(&low, y.iter().zip(&d).map(|(y, d)| y.div(d)).collect());
+        // 残りの右辺: most − m + cᵀQc、cᵀQc = −l·c/2
+        let up = most.sub(&self.rest).sub(&self.line.iter().zip(&center).fold(Num::whole(0), |s, (l, c)| s.add(&l.mul(c))).mul(&half));
+        (!negative(&up)).then(|| Ball { kind: Kind::Round, center, reach: d.iter().map(|d| up.div(d)).collect(), open: false, turn: low })
+    }
+}
+
+/// $L^\top x=y$ の x
+fn back(low: &[Vec<Num>], mut y: Vec<Num>) -> Vec<Num> {
+    for i in (0..y.len()).rev() {
+        for k in i + 1..y.len() {
+            y[i] = y[i].sub(&low[k][i].mul(&y[k]));
+        }
+    }
+    y
+}
+
 /// 軸ごとの 2 次式の和 $\sum(q_ix_i^2+l_ix_i)+m\le$ `most`
 fn squares(list: &[(Num, Expr)], most: &Num, vars: &[String]) -> Option<Ball> {
+    if list.iter().any(|(_, e)| mixed(e, vars)) {
+        return Quadratic::read(list, vars)?.ball(most);
+    }
     let mut at: Vec<(Num, Num)> = vec![(Num::whole(0), Num::whole(0)); vars.len()];
     let mut most = most.clone();
     for (w, e) in list {
@@ -282,7 +383,7 @@ fn squares(list: &[(Num, Expr)], most: &Num, vars: &[String]) -> Option<Ball> {
     for ((q, _), c) in at.iter().zip(&center) {
         most = most.add(&q.mul(&c.mul(c)));
     }
-    (!negative(&most)).then(|| Ball { kind: Kind::Round, reach: at.iter().map(|(q, _)| most.div(q)).collect(), center })
+    (!negative(&most)).then(|| Ball { kind: Kind::Round, reach: at.iter().map(|(q, _)| most.div(q)).collect(), center, open: false, turn: Vec::new() })
 }
 
 /// `vars` の 1 次式の係数 [定数, a₁, a₂, …]（ほかの文字が残ってよい）
@@ -330,6 +431,16 @@ impl Total {
 }
 
 impl Ball {
+    /// 開いた形で、長さが 0 の軸がある（空集合）
+    pub fn hollow(&self) -> bool {
+        self.open && self.reach.iter().any(Num::is_zero)
+    }
+
+    /// 1 次式 `e` に、文字の値によらず 0 でない係数があるか（開いた集合の上では、上限を取らない）
+    pub fn slanted(e: &Expr, vars: &[String]) -> bool {
+        weights(e, vars).is_some_and(|a| a[1..].iter().any(|c| number(c).is_some_and(|n| !n.is_zero())))
+    }
+
     /// 絶対値の和の形の頂点 $c\pm s_ie_i$（同次座標）
     pub fn corners(&self) -> Vec<Vec<Num>> {
         let mut out = Vec::with_capacity(2 * self.center.len());
@@ -352,6 +463,8 @@ impl Ball {
         // 数に決まる係数（スライダーの入る式は、式のまま）
         let plain: Vec<Option<Num>> = a.iter().map(|e| if moving(e) { None } else { number(e) }).collect();
         let absolute = |n: &Num| if negative(n) { n.neg() } else { n.clone() };
+        // 傾いた軸 y での係数 L⁻¹a
+        let turned = self.turned(&a[1..], &plain[1..]);
         let mut sum = Total::default();
         let mut far = Total::default();
         sum.add(plain[0].clone().ok_or_else(|| a[0].clone()));
@@ -360,6 +473,7 @@ impl Ball {
             if !c.is_zero() {
                 sum.add(n.as_ref().map(|n| n.mul(c)).ok_or_else(|| mul(c.expr(), e.clone())));
             }
+            let (e, n) = turned.as_ref().map_or((e, n), |t| (&t[k].0, &t[k].1));
             far.add(match (self.kind, n) {
                 (Kind::Round, Some(n)) => Ok(n.mul(n).mul(s)),
                 (Kind::Round, None) => Err(mul(s.expr(), Expr::Bin(BinOp::Pow, Box::new(e.clone()), Box::new(Expr::Num(2.0))))),
@@ -374,6 +488,24 @@ impl Ball {
         };
         let value = if max { add(sum.expr(), far) } else { sub(sum.expr(), far) };
         Some((value, self.place(&a[1..], max)))
+    }
+
+    /// 傾いた楕円体の軸での係数 $L^{-1}a$（式と、数に決まればその数）
+    fn turned(&self, a: &[Expr], plain: &[Option<Num>]) -> Option<Vec<(Expr, Option<Num>)>> {
+        if self.turn.is_empty() {
+            return None;
+        }
+        let mut out: Vec<(Expr, Option<Num>)> = Vec::new();
+        for (i, row) in self.turn.iter().enumerate() {
+            let next = row.iter().zip(&out).fold((a[i].clone(), plain[i].clone()), |(e, n), (l, (f, m))| {
+                if l.is_zero() {
+                    return (e, n);
+                }
+                (sub(e, mul(l.expr(), f.clone())), n.zip(m.as_ref()).map(|(n, m)| n.sub(&l.mul(m))))
+            });
+            out.push(next);
+        }
+        Some(out)
     }
 
     /// 最大になる所の文
@@ -412,11 +544,16 @@ impl Ball {
     /// 係数が数に決まるときの所
     fn spot(&self, a: &[Num]) -> String {
         if self.kind == Kind::Round {
+            let whole: Vec<Option<Num>> = a.iter().cloned().map(Some).collect();
+            let own: Option<Vec<Num>> = self.turned(&a.iter().map(Num::expr).collect::<Vec<_>>(), &whole).and_then(|t| t.into_iter().map(|p| p.1).collect());
+            let a = own.as_deref().unwrap_or(a);
             let size = a.iter().zip(&self.reach).fold(Num::whole(0), |t, (a, s)| t.add(&a.mul(a).mul(s))).sqrt();
             if size.is_zero() {
                 return "集合の全部".into();
             }
-            let p: Vec<Num> = a.iter().zip(&self.reach).zip(&self.center).map(|((a, s), c)| c.add(&a.mul(s).div(&size))).collect();
+            let from: Vec<Num> = a.iter().zip(&self.reach).map(|(a, s)| a.mul(s).div(&size)).collect();
+            let from = if self.turn.is_empty() { from } else { back(&self.turn, from) };
+            let p: Vec<Num> = from.iter().zip(&self.center).map(|(a, c)| c.add(a)).collect();
             return format!("{} の 1 点だけ", point_text(&p));
         }
         // 両端

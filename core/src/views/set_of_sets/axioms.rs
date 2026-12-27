@@ -82,9 +82,10 @@ impl Walk {
             self.work.at.push(0);
         }
         while self.work.at[depth] < items.len() {
-            env.push((bind.var.clone(), items[self.work.at[depth]].clone()));
+            let before = env.len();
+            bind.put(items[self.work.at[depth]].clone(), env)?;
             let hit = self.go(body, depth + 1, env);
-            env.pop();
+            env.truncate(before);
             if hit? {
                 return Ok(true);
             }
@@ -146,7 +147,7 @@ fn answer(row: &Row, cond: &Cond) -> Result<Answer, String> {
         for k in &work.at {
             let Some((_, bind, body)) = at.outer() else { break };
             let i = read::moved(bind, body, env)?.0[*k].clone();
-            env.push((bind.var.clone(), i));
+            bind.put(i, env)?;
             at = body;
         }
         why = env.clone();

@@ -243,6 +243,61 @@ fn polyhedra(s: &SetE, depth: usize) -> Option<Vec<Poly>> {
     }
 }
 
+/// 空でない凸多面体 1 つの形
+#[derive(Debug, Clone)]
+pub(crate) struct Face {
+    pub dims: usize,
+    /// 頂点（同次座標でない）
+    pub vertices: Vec<Vec<Num>>,
+    pub bounded: bool,
+    /// 入らない縁があるか
+    pub open: bool,
+}
+
+/// 条件 `f` をみたす `vars` の点の全体を、空でない凸多面体の並びに。1 次の条件に読めなければ None
+pub(crate) fn section(f: &Formula, vars: &[String]) -> Option<Vec<Face>> {
+    let mut out: Vec<Face> = Vec::new();
+    for p in formula(f, vars, 0)? {
+        let Some(g) = p.generators()? else { continue };
+        // 頂点の差と伸びる向きの張る次元
+        let first = g.vertices.first()?;
+        let spans: Vec<Ray> = g.vertices[1..].iter().map(|v| v.iter().zip(first).map(|(a, b)| a.sub(b)).collect()).chain(g.rays.iter().cloned()).collect();
+        out.push(Face {
+            dims: rank(spans),
+            vertices: g.vertices.iter().map(|v| v[1..].to_vec()).collect(),
+            bounded: g.rays.is_empty(),
+            open: p.rows.iter().any(|(r, strict)| *strict && g.vertices.iter().any(|v| side(r, v) == Ordering::Equal)),
+        });
+    }
+    // 同じ点・同じ形は 1 つに
+    let mut kept: Vec<Face> = Vec::new();
+    for f in out {
+        let same = |g: &Face| g.dims == f.dims && g.open == f.open && g.bounded && f.bounded && g.vertices.len() == f.vertices.len() && g.vertices.iter().zip(&f.vertices).all(|(a, b)| a.iter().zip(b).all(|(a, b)| a.cmp(b).is_eq()));
+        if !kept.iter().any(same) {
+            kept.push(f);
+        }
+    }
+    Some(kept)
+}
+
+/// 向きの並びの階数（掃き出し）
+fn rank(mut rows: Vec<Ray>) -> usize {
+    let n = rows.first().map_or(0, Vec::len);
+    let mut done = 0;
+    for c in 0..n {
+        let Some(k) = (done..rows.len()).max_by(|a, b| rows[*a][c].v.abs().total_cmp(&rows[*b][c].v.abs())).filter(|k| rows[*k][c].sign_at(1.0) != Ordering::Equal) else { continue };
+        rows.swap(done, k);
+        for j in done + 1..rows.len() {
+            let by = rows[j][c].div(&rows[done][c]);
+            if !by.is_zero() {
+                rows[j] = rows[j].iter().zip(&rows[done]).map(|(a, b)| a.sub(&b.mul(&by))).collect();
+            }
+        }
+        done += 1;
+    }
+    done
+}
+
 /// 条件を、`vars` の多面体の並びに
 pub(super) fn formula(f: &Formula, vars: &[String], depth: usize) -> Option<Vec<Poly>> {
     let whole = || vec![Poly { dims: vars.len(), rows: Vec::new() }];
@@ -375,6 +430,15 @@ pub(super) fn in_order(vertices: &mut Vec<Ray>) {
 }
 
 impl Poly {
+    /// 点 `at`（同次座標）が入るか
+    fn holds(&self, at: &Ray) -> bool {
+        self.rows.iter().all(|(r, strict)| match side(r, at) {
+            Ordering::Less => true,
+            Ordering::Equal => !strict,
+            Ordering::Greater => false,
+        })
+    }
+
     /// 頂点と伸びる向き。空集合なら `Some(None)`、大きすぎて求められなければ None
     fn generators(&self) -> Option<Option<Generators>> {
         let n = self.dims + 1;
@@ -522,8 +586,20 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
     let word = if max { "最大値" } else { "最小値" };
     // 頂点を求めなくても分かる形
     let ball = if affine(&e, &vars) { super::balls::read(set, 0).filter(|b| b.center.len() == n) } else { None };
-    if let Some(b) = ball.as_ref().filter(|b| b.kind == Kind::Round || b.kind == Kind::Cube && n > SMALL) {
-        if let Some((v, place)) = b.best(&e, &vars, max) {
+    if ball.as_ref().is_some_and(|b| b.hollow()) {
+        return Err(format!("{word}は無い（集合が空です）"));
+    }
+    if let Some(b) = ball.as_ref().filter(|b| b.kind == Kind::Round || b.kind == Kind::Cube && n > SMALL || b.open) {
+        // 開いた絶対値の和の形は、頂点の値の最大
+        let found = if b.kind == Kind::Cross { corner_value(b, &e, &vars, max) } else { b.best(&e, &vars, max) };
+        if let Some((v, place)) = found {
+            if b.open {
+                // 係数が全部 0 かもしれない式（文字だけの係数）は、取るかが決まらない
+                if !super::balls::Ball::slanted(&e, &vars) {
+                    return Ok(None);
+                }
+                return unreached(&v, &e, max, taken).map(Some);
+            }
             let used: Vec<String> = crate::expand::sliders().keys().filter(|s| e.uses_var(s)).cloned().collect();
             crate::expand::note_params(&used);
             crate::expand::add_note(&format!("{word}になるのは {place}"));
@@ -543,6 +619,8 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
         },
     };
     let single = cross.is_some() || parts.len() == 1;
+    // 入らない縁のある部分: 頂点の値の上限を取るかを、部分ごとに見る
+    let mut open: Vec<(&Poly, Vec<Ray>)> = Vec::new();
     let cuts = crate::timing::cuts();
     for p in &parts {
         match p.generators() {
@@ -554,7 +632,12 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
             Some(Some(g)) => {
                 // 入らない縁があれば、頂点の値を取るとは限らない
                 if p.rows.iter().any(|r| r.1) {
-                    return Ok(None);
+                    if !affine(&e, &vars) || !g.rays.is_empty() {
+                        return Ok(None);
+                    }
+                    open.push((p, g.vertices.clone()));
+                } else if parts.len() > 1 {
+                    open.push((p, g.vertices.clone()));
                 }
                 vertices.extend(g.vertices);
                 rays.extend(g.rays);
@@ -563,6 +646,10 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
     }
     if vertices.is_empty() {
         return Err(format!("{word}は無い（集合が空です）"));
+    }
+    let strict = open.iter().any(|(p, _)| p.rows.iter().any(|r| r.1));
+    if strict && !rays.is_empty() {
+        return Ok(None);
     }
     let at = |v: &Ray| e.substitute(&|w| vars.iter().position(|n| n == w).map(|k| v[k + 1].expr()));
     let flat = affine(&e, &vars);
@@ -594,11 +681,28 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
         crate::expand::note_params(&used);
         let best = v.iter().fold(&v[0], |m, a| if better(a, m).is_gt() { a } else { m });
         let on: Vec<&Ray> = vertices.iter().zip(v).filter(|(_, a)| a.cmp(best).is_eq()).map(|p| p.0).collect();
+        if strict {
+            // 最大の面（その部分の、値が最大の頂点の全部で張る）の真ん中が入れば、取る
+            let face = |corners: &[Ray]| {
+                let on: Vec<&Ray> = corners.iter().filter(|r| number(&at(r)).is_some_and(|a| a.cmp(best).is_eq())).collect();
+                (!on.is_empty()).then(|| middle(&on))
+            };
+            let Some(hit) = open.iter().find_map(|(p, corners)| face(corners).filter(|m| p.holds(m))) else {
+                return unreached(&best.expr(), &e, max, taken).map(Some);
+            };
+            if sliders.keys().any(|s| e.uses_var(s)) {
+                return Ok(None);
+            }
+            crate::expand::add_note(&format!("{word}は {} で取る", point_text(&hit[1..])));
+            return Ok(Some(best.expr()));
+        }
         crate::expand::add_note(&format!("{word}になるのは {}", if rays.is_empty() { place_text(&on, edge) } else { format!("{} とそこから伸びる縁の上", place_text(&on, false)) }));
         // スライダーの残る式は、式のまま（動かすたびに描き直さない）
         if !sliders.keys().any(|s| e.uses_var(s)) {
             return Ok(Some(best.expr()));
         }
+    } else if strict {
+        return Ok(None);
     } else if let Some(text) = ranges(&vertices, &values, max, edge) {
         crate::expand::add_note(&format!("{word}になるのは {text}"));
     } else {
@@ -613,6 +717,35 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
     let mut values = kept;
     // max・min の命令は 2 つずつ
     Ok(if values.len() == 1 { values.pop() } else { crate::views::setmath::paired(values, if max { Func::Max } else { Func::Min }) })
+}
+
+/// 頂点の平均（面の内側の点）
+fn middle(face: &[&Ray]) -> Ray {
+    let count = Num::whole(face.len() as i32);
+    (0..face[0].len()).map(|k| face.iter().fold(zero(), |s, v| s.add(&v[k])).div(&count)).collect()
+}
+
+/// 開いた絶対値の和の形の、頂点での値の最大
+fn corner_value(b: &super::balls::Ball, e: &Expr, vars: &[String], max: bool) -> Option<(Expr, String)> {
+    let values: Option<Vec<Num>> = b.corners().iter().map(|v| number(&e.substitute(&|w| vars.iter().position(|n| n == w).map(|k| v[k + 1].expr())))).collect();
+    let best = values?.into_iter().reduce(|m, a| if a.cmp(&m).is_gt() == max { a } else { m })?;
+    Some((best.expr(), String::new()))
+}
+
+/// 近づくだけで取られない上限・下限 `v`: 最大・最小なら「無い」、上限・下限ならその値
+fn unreached(v: &Expr, e: &Expr, max: bool, taken: bool) -> Result<Expr, String> {
+    let sliders = crate::expand::sliders();
+    let used: Vec<String> = sliders.keys().filter(|s| e.uses_var(s)).cloned().collect();
+    crate::expand::note_params(&used);
+    if !taken {
+        crate::expand::add_note(&format!("{}に限りなく近づくが、ちょうど取る選び方は無い", if max { "上限" } else { "下限" }));
+        return Ok(v.clone());
+    }
+    let (word, side) = if max { ("最大値", "上限") } else { ("最小値", "下限") };
+    Err(match number(v) {
+        Some(n) => format!("{word}は無い（{side}は {}。取られない）", super::super::set_of_sets::number_text(&n)),
+        None => format!("{word}は無い（{side}は文字の値で決まり、どの値でも取られない）"),
+    })
 }
 
 /// 関数の定義の中の $\max\{f(x,y)\mid(x,y)\in D\}$ で、$f$ に仮引数が残るもの（集合の上限の道は、値の決まった式だけを読む）

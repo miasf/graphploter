@@ -85,7 +85,7 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
     let items = crate::relation::order::flat_points(&point);
     for e in &items {
         match j.number(e) {
-            Ok(n) if n.value.is_none() => {
+            Ok(n) if n.value.is_none() && !n.huge => {
                 crate::expand::add_note("左辺に値がありません");
                 return Some(Ok(Answer::No));
             }
@@ -151,6 +151,29 @@ struct Number {
 
 const HUGE: &str = "途中の数が大きすぎて、計算できません";
 pub(crate) const CLOSE: &str = "左右の差は 10⁻⁹ より小さい。等しいかは確かめていません";
+
+/// 途中の値が倍精度の範囲を超える（大きすぎて ∞・小さすぎて 0 になる）式か。0 で割るなど、値の無い式は [`Judge::has_value`] が見る
+fn passes_limits(e: &Expr, params: &Params) -> bool {
+    let found = Cell::new(false);
+    e.rewrite(&|x| {
+        if !found.get() && matches!(x, Expr::Call(..) | Expr::Bin(..)) {
+            if let Ok(p) = Program::compile_with(x, &[], params) {
+                let mut out = [C::new(0.0, 0.0)];
+                p.eval_batch(&[], &mut out);
+                let small = matches!(x, Expr::Call(Func::Exp, _) | Expr::Bin(BinOp::Pow, ..)) && out[0] == C::new(0.0, 0.0);
+                found.set(out[0].re.is_infinite() || out[0].im.is_infinite() || small && !is_exact_zero(x, params));
+            }
+        }
+        None
+    });
+    found.get()
+}
+
+/// 値のある式 `e` の途中の値が、倍精度の範囲を超えるか（$\frac1{\cosh^2a}$ の a = 1000）
+pub(crate) fn overflows(e: &Expr, params: &Params) -> bool {
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    passes_limits(e, params) && judge.has_value(e)
+}
 
 /// 値が実数か（丸めだけの虚部は実数とみる）
 fn on_real_line(v: C) -> bool {
@@ -272,7 +295,7 @@ impl Judge<'_> {
         let value = Program::compile_with(&open, &[], self.params).ok().and_then(|p| {
             let mut out = [C::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
-            beyond = out[0].re.is_infinite() || out[0].im.is_infinite();
+            beyond = out[0].re.is_infinite() || out[0].im.is_infinite() || out[0].re.is_nan() && passes_limits(&open, self.params);
             (out[0].re.is_finite() && out[0].im.is_finite()).then_some(out[0])
         });
         // √(−1) は、実数の計算では値が無い。複素数の値があるかは厳密値の道の式で
@@ -366,6 +389,26 @@ impl Judge<'_> {
         }
     }
 
+    /// 倍精度に収まらない数との差の符号を、厳密値の道の式で（決まらなければ None）
+    fn beyond(&self, a: &Number, b: &Number) -> Option<i32> {
+        if a.rounded || b.rounded || a.value.is_none() && !a.huge || b.value.is_none() && !b.huge {
+            return None;
+        }
+        let d = crate::exact::term::sub(a.term.clone()?, b.term.clone()?);
+        if let Some(q) = d.as_rat() {
+            return Some(num::sign(q));
+        }
+        if let Some((s, _)) = crate::claim::sure_sign(&d) {
+            return Some(s);
+        }
+        (zero_test::is_zero(&d, "x") == zero_test::Verdict::Zero).then_some(0)
+    }
+
+    /// 倍精度に収まらない数が、実数か（決まらなければ None）
+    fn huge_real(&self, n: &Number) -> Option<bool> {
+        n.term.as_ref().and_then(|t| ball::value(t, 64).ok()).map(|v| v.is_real())
+    }
+
     /// 値が実数でない数か（i・1 + i）
     fn off_line(&self, p: &Expr) -> bool {
         self.number(p).is_ok_and(|n| n.value.is_some_and(|v| !on_real_line(v)))
@@ -383,12 +426,22 @@ impl Judge<'_> {
             (None, None) => {}
             (Some(a), Some(b)) => return Ok(Answer::of(if a == b { matches!(op, Op::Le | Op::Eq) } else { op == Op::Ne || (a < b && op != Op::Eq) })),
             // 大小は実数どうしだけ（i < ∞ は成り立たない。文書 34 の NS1）
+            (Some(a), None) if self.number(r)?.huge => return Ok(self.huge_real(&self.number(r)?).map_or_else(|| Answer::Unsure(HUGE.into()), |real| Answer::of(op == Op::Ne || real && a < 0 && op != Op::Eq))),
+            (None, Some(b)) if self.number(l)?.huge => return Ok(self.huge_real(&self.number(l)?).map_or_else(|| Answer::Unsure(HUGE.into()), |real| Answer::of(op == Op::Ne || real && b > 0 && op != Op::Eq))),
             (Some(a), None) => return Ok(Answer::of(self.number(r)?.value.is_some_and(|v| op == Op::Ne || (a < 0 && op != Op::Eq && on_real_line(v))))),
             (None, Some(b)) => return Ok(Answer::of(self.number(l)?.value.is_some_and(|v| op == Op::Ne || (b > 0 && op != Op::Eq && on_real_line(v))))),
         }
         let (a, b) = (self.number(l)?, self.number(r)?);
         if a.huge || b.huge {
-            return Ok(Answer::Unsure(HUGE.into()));
+            return Ok(match self.beyond(&a, &b) {
+                Some(s) => Answer::of(match op {
+                    Op::Ne => s != 0,
+                    Op::Eq => s == 0,
+                    Op::Le => s <= 0,
+                    Op::Lt => s < 0,
+                }),
+                None => Answer::Unsure(HUGE.into()),
+            });
         }
         // 値の無い条件は成り立たない
         if a.value.is_none() || b.value.is_none() {
@@ -445,7 +498,11 @@ impl Judge<'_> {
     fn numbers(&self, p: &Expr, c: char) -> Result<Answer, Stop> {
         let n = self.number(p)?;
         if n.huge && c != 'ℂ' {
-            return Ok(if c == 'ℤ' { self.integer(&n) } else { Answer::Unsure(HUGE.into()) });
+            return Ok(match c {
+                'ℤ' => self.integer(&n),
+                'ℝ' => self.huge_real(&n).map_or_else(|| Answer::Unsure(HUGE.into()), Answer::of),
+                _ => Answer::Unsure(HUGE.into()),
+            });
         }
         let Some(v) = n.value else { return Ok(Answer::No) };
         let real = crate::eval::as_real(v).is_finite();

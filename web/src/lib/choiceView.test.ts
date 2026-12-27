@@ -1,5 +1,5 @@
 // 選んだ元（代表点）の読み（文書 28 の RL1。latex.ts の choiceExtreme・viewNames.ts の名前・つかむ割合）のテスト。実行: npm test -- choiceView
-import { latexToText } from './latex.ts'
+import { latexToSetText, latexToText } from './latex.ts'
 import { shareOf } from './dragPoints.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 import { SAMPLES } from './samples/views/choice.ts'
@@ -41,6 +41,9 @@ const texts: [string, string][] = [
   [raw`\inf_{x\in[0,3]^6}a^{\top}x`, '@choiceinf(x∈⦃x∣x∈[0,3]^(6)⦄)a^(T)x'],
   [raw`\max_{x\in[-1,1]^2}a^{\top}x`, '@max(x;x∈[-1,1]×[-1,1])a^(T)x'],
   [raw`\max_{t\in[0,1^n]}t`, '@max(t,0,1^(n))t'],
+  // 下付きの無い Σ・Π は、中身の番号の文字で（範囲は、計算エンジンが x の成分の数から決める）
+  [raw`\max_{x\in(-1,1)^n}\sum x_i`, '@max(x∈(-1,1)^(n))@sumset(i;⊤)x_(i)'],
+  [raw`\prod v_{j}=1`, '@prodset(j;⊤)v_(j)=1'],
   // 今までの読みのまま: 区間・ℝ の上の最大、順序の関係、幅
   [raw`\max_{t\in\left[0,1\right]}t^2`, '@max(t,0,1)t^(2)'],
   [raw`\sup_{t\in\left(0,1\right)}t^2`, '@sup(t∈(0,1))t^(2)'],
@@ -51,6 +54,14 @@ const texts: [string, string][] = [
   [raw`\max_k\Delta x_k`, '@mesh(x)'],
 ]
 for (const [latex, want] of texts) check(latex, plain(latex), want)
+
+// 開いた区間の冪は、新しい行だけ点の集合の形に（保存した行の (0,1)^4 は {0,1}^4 かもしれない。ベクトルの冪・3 つ組はそのまま）
+const fresh = (latex: string) => latexToSetText(latex).replace(/\s+/g, '')
+check('開いた箱', fresh(raw`D=\left(-1,1\right)^2`), 'D=⦃x∣x∈(-1,1)^(2)⦄')
+check('開いた箱（文字の次元）', fresh(raw`D=(-1,1)^n`), 'D=⦃x∣x∈(-1,1)^(n)⦄')
+check('小文字の名前', fresh(raw`a=(1,2)^2`), 'a=(1,2)^(2)')
+check('3 つ組', fresh(raw`D=(1,2,3)^2`), 'D=(1,2,3)^(2)')
+check('保存した行', plain(raw`D=(-1,1)^2`), 'D=(-1,1)^(2)')
 
 // 2. 計算の前の、行が決める名前（計算エンジンの claim と同じ。座標の名前・関係の続く行・商は決めない）
 const names: [string, string | null][] = [

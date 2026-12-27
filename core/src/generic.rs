@@ -940,7 +940,7 @@ impl<'a> World<'a> {
             }
             Some(Tok::Num(v)) => last == 0 && v.fract() == 0.0 && *v >= 0.0 && self.sets.contains(ZERO),
             Some(Tok::LParen) => inner(0),
-            Some(Tok::Op(o)) if matches!(o.as_str(), "cl" | "interior" | "ext") => inner(1),
+            Some(Tok::Op(o)) if matches!(o.as_str(), "cl" | "interior" | "ext" | "derived") => inner(1),
             Some(Tok::Func(f)) if *f == crate::functions::Func::Conj => inner(1),
             _ => false,
         }

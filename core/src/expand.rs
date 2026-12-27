@@ -613,7 +613,7 @@ impl Defs {
                 let command = crate::views::named(&name) && matches!(args.as_slice(), [f] if lines.iter().any(|l| definition_head(l).is_some_and(|h| h.0 == *f)));
                 // 集合の大きさの等式 `mu(A)=11/12`・`{length}(C)=2 pi`（A・C はほかの行の集合）も（文書 41 の CG1）
                 let measured = matches!(name.as_str(), "length" | "area" | "volume" | "count" | "lambda" | "mu" | "nu" | "m") || views.get(&name).is_some();
-                let sized = measured && matches!(args.as_slice(), [a] if a.starts_with(|c: char| c.is_ascii_uppercase()) && lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| set_def_name(h) == *a && r.trim_start().starts_with(['[', '⦃']))));
+                let sized = measured && matches!(args.as_slice(), [a] if a.starts_with(|c: char| c.is_ascii_uppercase()) && src.lines().any(|l| l.split_once('=').is_some_and(|(h, r)| (set_def_name(h) == *a || member_of(h.trim(), a)) && r.trim_start().trim_start_matches('(').starts_with(['[', '⦃']))));
                 if callable(&name) && !params.contains_key(&name) && !command && !sized {
                     match heads.iter().find(|h| h.1 == name) {
                         None => heads.push((k, name, args)),
@@ -4173,7 +4173,7 @@ impl<'a> Expander<'a> {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
                     // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
-                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || e.starts_with(crate::views::matrix_words::EXP_NEEDS_NUMBERS) || e.starts_with(crate::views::product_integral::END_NEEDS_NUMBER) || self.takes_extent(name, 0)) => {
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || e.starts_with(crate::views::matrix_words::EXP_NEEDS_NUMBERS) || e.starts_with(crate::views::product_integral::END_NEEDS_NUMBER) || e.starts_with(crate::views::choice::NEEDS_NUMBERS) || self.takes_extent(name, 0)) => {
                         self.stack.truncate(depth);
                         // 有理数かどうかは、書いた引数から決める（下の道は引数を小数にするので、f(1/3) の 1/3 が丸めた数になる）
                         if e.starts_with(crate::logic::NOT_DRAWN_Q) {
@@ -15058,6 +15058,13 @@ pub fn rewrite_inverse(l: Expr, r: Expr) -> (Expr, Expr) {
         return (arg, Expr::Apply { name: f, primes: 0, args: vec![l] });
     }
     (l, r)
+}
+
+/// `a`（`H_4`）が、番号つきの集合の族の頭 `H_(n)` の 1 つか
+fn member_of(head: &str, a: &str) -> bool {
+    let base = a.trim_end_matches(|c: char| c.is_ascii_digit());
+    let family = head.split_once("_(").map(|(b, _)| set_def_name(b));
+    base.len() < a.len() && family.is_some_and(|f| f == base.trim_end_matches('_'))
 }
 
 /// 定義した関数 `name` の引数の数（`f(x, y) = …` も、合成 `h = f ∘ g` も）。関数でなければ None（文書 3 の I1 の IFS の写像）

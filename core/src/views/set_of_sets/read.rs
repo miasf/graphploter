@@ -64,12 +64,8 @@ pub(super) struct Bind {
 }
 
 impl Bind {
-    pub(super) fn var(&self) -> &str {
-        &self.var
-    }
-
     /// 文字に値を入れる（組なら、成分ごとに）
-    fn put(&self, item: Item, env: &mut Env) -> Result<(), String> {
+    pub(super) fn put(&self, item: Item, env: &mut Env) -> Result<(), String> {
         if self.parts.is_empty() {
             env.push((self.var.clone(), item));
             return Ok(());
@@ -325,6 +321,10 @@ fn ordinary(t: &str) -> Result<Set, String> {
     }
     crate::views::note_sliders(t, &crate::expand::sliders());
     let set = crate::parser::parse_set(t, &crate::expand::names());
+    let set = match set {
+        Ok(s) => Ok(crate::views::topology::underived(&s)?),
+        e => e,
+    };
     if let Some(n) = crate::claim::undefined_name(t, set.as_ref().ok(), &crate::expand::sliders()) {
         return Err(format!("集合 {n} の定義がありません"));
     }
@@ -624,35 +624,14 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
         // (A, B) ∈ V×V
         if let [(k, '∈')] = at.as_slice() {
             let right = &p[k + '∈'.len_utf8()..];
-            let names = super::perms::parts(&p[..*k]).filter(|_| p.starts_with('(')).and_then(|v| v.into_iter().map(name_of).collect::<Option<Vec<_>>>());
+            let names = tuple_names(&p[..*k]);
             let fresh = |n: &String| !binds.iter().any(|b: &Bind| b.var == *n || b.parts.contains(n)) && !scope.contains(n);
-            if let Some(names) = names.filter(|v| v.iter().all(fresh) && v.iter().enumerate().all(|(k, n)| !v[..k].contains(n))) {
-                let each = factors(right);
-                if each.len() == names.len() {
-                    for (n, r) in names.into_iter().zip(&each) {
-                        if is_family(r) {
-                            sets.push(n.clone());
-                        }
-                        if super::perms::is_group(r) {
-                            perms.push(n.clone());
-                        }
-                        binds.push(Bind { var: n.clone(), parts: Vec::new(), over: node(r, &inner, depth)? });
-                        inner.push(n);
-                    }
-                } else {
-                    binds.push(Bind { var: format!("({})", names.join(",")), parts: names.clone(), over: node(right, &inner, depth)? });
-                    let sample = binds.last().and_then(|b| b.over.value(&mut Vec::new()).ok()).and_then(|s| s.items().and_then(|v| v.first().cloned()));
-                    if let Some(Item::Tuple(v)) = sample {
-                        for (n, i) in names.iter().zip(v.iter()) {
-                            match i {
-                                Item::Set(_) => sets.push(n.clone()),
-                                Item::Perm(_) => perms.push(n.clone()),
-                                _ => {}
-                            }
-                        }
-                    }
-                    inner.extend(names);
-                }
+            if let Some(names) = names.filter(|v| v.iter().all(fresh)) {
+                let t = tuple(names, right, &inner, depth, true)?;
+                sets.extend(t.sets);
+                perms.extend(t.perms);
+                inner.extend(t.names);
+                binds.extend(t.binds);
                 continue;
             }
         }
@@ -720,6 +699,55 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
     })
 }
 
+/// 組を動かす束縛 $(A,B)\in E$
+struct Tupled {
+    names: Vec<String>,
+    binds: Vec<Bind>,
+    /// 値が集合・置換の文字
+    sets: Vec<String>,
+    perms: Vec<String>,
+}
+
+/// 組の文字 `names` が `right` を動く束縛。`apart` で、直積の因子の数が成分の数と同じなら、成分ごとに分ける。分けられなければ組のまま
+fn tuple(names: Vec<String>, right: &str, scope: &[String], depth: usize, apart: bool) -> Result<Tupled, String> {
+    let (mut sets, mut perms) = (Vec::new(), Vec::new());
+    let each = factors(right);
+    let matched = each.len() == names.len();
+    for (n, r) in names.iter().zip(&each).filter(|_| matched) {
+        if is_family(r) {
+            sets.push(n.clone());
+        }
+        if super::perms::is_group(r) {
+            perms.push(n.clone());
+        }
+    }
+    if matched && apart {
+        let binds = names.iter().zip(&each).map(|(n, r)| Ok(Bind { var: n.clone(), parts: Vec::new(), over: node(r, scope, depth)? })).collect::<Result<_, String>>()?;
+        return Ok(Tupled { names, binds, sets, perms });
+    }
+    let bind = Bind { var: format!("({})", names.join(",")), parts: names.clone(), over: node(right, scope, depth)? };
+    if !matched {
+        // 名前の集合の成分が集合かは、元を 1 つ見る
+        let sample = bind.over.value(&mut Vec::new()).ok().and_then(|s| s.items().and_then(|v| v.first().cloned()));
+        if let Some(Item::Tuple(v)) = sample {
+            for (n, i) in names.iter().zip(v.iter()) {
+                match i {
+                    Item::Set(_) => sets.push(n.clone()),
+                    Item::Perm(_) => perms.push(n.clone()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(Tupled { names, binds: vec![bind], sets, perms })
+}
+
+/// 組 `(A,B)` に書いた、互いに違う文字
+fn tuple_names(text: &str) -> Option<Vec<String>> {
+    let names: Vec<String> = super::perms::parts(text).filter(|_| text.trim().starts_with('('))?.into_iter().map(name_of).collect::<Option<_>>()?;
+    (names.len() > 1 && names.iter().enumerate().all(|(k, n)| !names[..k].contains(n))).then_some(names)
+}
+
 /// 条件
 pub(super) fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String> {
     let t = bare(text);
@@ -734,10 +762,22 @@ pub(super) fn condition(text: &str, scope: &[String], depth: usize) -> Result<Co
         let end = matching(rest).filter(|_| rest.starts_with('(')).ok_or_else(bad)?;
         // 範囲を書かない ∃m は、実数の全体
         let (var, over) = rest[1..end].split_once('∈').unwrap_or((&rest[1..end], "ℝ"));
+        let body = rest[end + 1..].trim_start_matches([' ', ',']);
+        // 組のまま動かす ∀(A,B)∈E。無限の直積の上なら成分ごとの量化に（∃! は、組の数を数えるので分けない）
+        if let Some(names) = tuple_names(var) {
+            let endless = op != "@unique" && node(over, scope, depth).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.count().is_none());
+            let t = tuple(names, over, scope, depth, endless)?;
+            let inner: Vec<String> = scope.iter().cloned().chain(t.names).collect();
+            let mut body = super::with_letters(&t.sets, || super::perms::with(&t.perms, || condition(body, &inner, depth)))?;
+            for bind in t.binds.into_iter().rev() {
+                let (bind, inside) = (Box::new(bind), Box::new(body));
+                body = if op == "@unique" { Cond::One { bind, body: inside } } else { Cond::Quant { all: op == "@forall", bind, body: inside } };
+            }
+            return Ok(body);
+        }
         let var = name_of(var).ok_or_else(bad)?;
         let bind = Bind { var: var.clone(), parts: Vec::new(), over: node(over, scope, depth)? };
         let inner: Vec<String> = scope.iter().cloned().chain([var]).collect();
-        let body = rest[end + 1..].trim_start_matches([' ', ',']);
         // 集合の集合を動く文字は、中身の 𝒫(x)・x∪⦃x⦄ の中でも集合
         let last = &inner[inner.len() - 1..];
         let body = if is_family(over) {
@@ -1107,13 +1147,13 @@ impl Cond {
         };
         let Ok((items, _)) = moved(bind, body, env) else { return Vec::new() };
         for i in items.iter() {
-            env.push((bind.var.clone(), i.clone()));
+            let before = env.len();
             let mut out = Vec::new();
-            if body.holds(env) == Ok(truth) {
-                out.push((bind.var.clone(), i.clone()));
+            if bind.put(i.clone(), env).is_ok() && body.holds(env) == Ok(truth) {
+                out.extend_from_slice(&env[before..]);
                 out.extend(body.evidence(truth, env));
             }
-            env.pop();
+            env.truncate(before);
             if !out.is_empty() {
                 return out;
             }
@@ -1183,9 +1223,10 @@ impl Cond {
                     if k % 64 == 63 && super::axioms::late() {
                         return Err(super::axioms::LATE.into());
                     }
-                    env.push((bind.var.clone(), i.clone()));
+                    let before = env.len();
+                    bind.put(i.clone(), env)?;
                     let hit = body.holds(env);
-                    env.pop();
+                    env.truncate(before);
                     match hit {
                         Ok(h) if h != *all => return Ok(!*all),
                         Ok(_) => {}
@@ -1212,9 +1253,10 @@ impl Cond {
                     if k % 64 == 63 && super::axioms::late() {
                         return Err(super::axioms::LATE.into());
                     }
-                    env.push((bind.var.clone(), i.clone()));
+                    let before = env.len();
+                    bind.put(i.clone(), env)?;
                     let hit = body.holds(env);
-                    env.pop();
+                    env.truncate(before);
                     found += usize::from(hit?);
                     if found > 1 {
                         return Ok(false);

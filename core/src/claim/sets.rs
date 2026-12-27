@@ -226,7 +226,7 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             }
             // 閉包・内部 @cl(A)（文書 26 の SN22）は集合の演算
             let name: String = chars[k + 1..].iter().take_while(|c| c.is_ascii_alphabetic()).collect();
-            let topology = c == '@' && (crate::parser::TOPOLOGY_OPS.contains(&name.as_str()) || crate::parser::RELATIVE_OPS.contains(&name.as_str()));
+            let topology = c == '@' && (name == crate::parser::DERIVED || crate::parser::TOPOLOGY_OPS.contains(&name.as_str()) || crate::parser::RELATIVE_OPS.contains(&name.as_str()));
             // 集合の列の極限・上極限・下極限の等しさ lim A_n = [0, 1]（数の列なら、下で集合と読めない）
             let limit = c == '@' && matches!(name.as_str(), "limsup" | "liminf" | "limset");
             signs |= limit;
@@ -375,7 +375,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
                 let s = super::images::spelled(&s, params);
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
             };
-            let set = parse_set(text, &names).map(open).map_err(|e| e.message.clone());
+            let set = parse_set(text, &names).map_err(|e| e.message.clone()).and_then(|s| crate::views::topology::underived(&s)).map(open);
             if let Some(n) = undefined_name(text, set.as_ref().ok(), params) {
                 return Err(format!("集合 {n} の定義がありません"));
             }

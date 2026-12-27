@@ -459,8 +459,15 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             && [(&link.l, &link.l_text), (&link.r, &link.r_text)].iter().any(|(e, t)| crate::value::short_of_digits(e, params) && crate::value::mended(e, t, params).is_none())
             && blurred();
         let exact = exact.or_else(|| if starved { by_terms(link, &used, params, *a, *b) } else { None });
+        // 途中の値が f64 に収まらない側（$\frac1{\cosh^2a}$ の a = 1000）: 厳密の道か、スライダーの字のままの恒等式で
+        let beyond = exact.is_none() && !finite && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) && [&link.l, &link.r].iter().any(|e| crate::belongs::overflows(e, params));
+        let exact = exact.or_else(|| if beyond && whole { beyond_range(link, &used, params) } else { None });
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
+            None if beyond => {
+                crate::expand::set_kind(format!("真か偽か、値が大きすぎて決められません{when}"));
+                return Ok(Plot::Multi(Vec::new()));
+            }
             // f64 に収まらなかった値どうしは、同じ ∞ でも等しいとは言えない
             None if a.re.is_infinite() && a.re == b.re && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) => {
                 crate::expand::set_kind(format!("真か偽か、値が大きすぎて決められません{when}"));
@@ -494,7 +501,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
                 // 丸めた値を = で書いた行（π = 3.14159…）
                 let hint = if link.rel == Rel::Eq && link.has_decimals() && near(*a, *b) { "。丸めた値なら ≈ で" } else { "" };
-                let values = format!("（左 {ta}、右 {tb}{gap}{allowed}{hint}）");
+                let values = if beyond { "（途中の値が大きすぎるので、式のまま比べました）".to_string() } else { format!("（左 {ta}、右 {tb}{gap}{allowed}{hint}）") };
                 crate::expand::set_kind(if total == 1 {
                     format!("成り立たない（偽）{values}{when}")
                 } else {
@@ -785,6 +792,20 @@ fn by_terms(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option
     let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
     let small = 1e-9 * (1.0 + a.norm().max(b.norm()));
     compare_exactly(&link.l, &link.r, false, &given).filter(|(_, gap)| gap.is_none_or(|d| d.abs() > small)).map(|(order, _)| (order, None))
+}
+
+/// f64 の範囲を超える値を途中に持つ両辺の比べ。スライダーの値を入れた式を厳密の道で比べ、桁が足りなければ、字のままの両辺が同じ式かを見る
+fn beyond_range(link: &Link, used: &[String], params: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    if link.numeric {
+        return None;
+    }
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    if let Some((order, _)) = compare_exactly(&link.l, &link.r, false, &given).filter(|(order, _)| order.is_ne()) {
+        return Some((order, None));
+    }
+    let free: Vec<String> = used.iter().filter(|n| link.l.uses_var(n) || link.r.uses_var(n)).cloned().collect();
+    let rest: Params = params.iter().filter(|(n, _)| !free.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    (!free.is_empty() && crate::discrete::letters::proved(&link.l, &link.r, &free, &[], &rest)).then_some((std::cmp::Ordering::Equal, None))
 }
 
 /// [`exact_order`] の計算
