@@ -51,6 +51,23 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
+    label: '曲がった写像も、拡大すればただの行列 — 点 p のまわりの小さな格子を写して n 倍に拡大すると、青い網が橙の平行四辺形（1 次の写像 DF(p)）にぴったり重なっていく（n を ▶）',
+    flat: true,
+    openFolder: true,
+    play: 'n',
+    view: { dims: 3, half: 4, xy: [-4.2, 4.8, -2.8, 3.6] },
+    items: [
+      knob('n', 1, 1, 20, 0.5),
+      { latex: R`F\left(x,y\right)=\left(x^2-y,xy\right)`, options: { visible: false } },
+      { latex: R`p=\left(1,1\right)`, options: { visible: false } },
+      { latex: R`L=DF\left(p\right)`, options: { visible: false } },
+      { latex: R`\left\{L\left(u,v\right)\mid-1\le u\le1,-1\le v\le1\right\}`, options: { color: ORANGE, opacity: 0.35 } },
+      { latex: R`\left\{\frac{F\left(p+\frac1n\left(\frac k2,t\right)\right)-F\left(p\right)}{\frac1n}\mid k\in\{-2,\ldots,2\},-1\le t\le1\right\}`, options: { color: BLUE } },
+      { latex: R`\left\{\frac{F\left(p+\frac1n\left(t,\frac k2\right)\right)-F\left(p\right)}{\frac1n}\mid k\in\{-2,\ldots,2\},-1\le t\le1\right\}`, options: { color: BLUE } },
+      { latex: R`\lim_{\mathbf h\to\mathbf 0}\frac{\left\|F\left(p+\mathbf h\right)-F\left(p\right)-L\mathbf h\right\|}{\left\|\mathbf h\right\|}=0`, options: { color: GRAY } },
+    ],
+  },
+  {
     label: '微分も積分も、自分で決めてみる — L は「差を h で割って h → 0」、J は「0 から x まで足す」。この 2 行だけで、L が J を打ち消すことが確かめられる（h を ▶ で小さく）',
     flat: true,
     openFolder: true,
