@@ -200,6 +200,34 @@ fn trace(prog: &Program, dom: Domain, n: usize, out: &mut Vec<f32>) {
     }
 }
 
+/// 陽関数の曲線（折れ線。`axis` が値の向き）が、1 画素の幅の中で 1 往復より多く、目に見える高さ（3 画素）で振れる所を持つか。持てば、説明に足す文（線は正しくても、帯にしか見えない）
+pub(crate) fn note_curve(positions: &[f32], axis: usize, dom: Domain) -> Option<&'static str> {
+    let free = usize::from(axis == 0);
+    let columns = PIXELS as usize;
+    let width = (dom.hi[free] - dom.lo[free]) / PIXELS;
+    // 列ごとの、向きの変わり目の数と、値の範囲
+    let mut turns = vec![(0u32, f32::INFINITY, f32::NEG_INFINITY); columns];
+    let tall = 3.0 * ((dom.hi[axis] - dom.lo[axis]) / PIXELS) as f32;
+    let (mut last, mut way) = (f32::NAN, 0.0f32);
+    for p in positions.chunks_exact(3) {
+        let step = p[axis] - last;
+        last = p[axis];
+        // 切れ目（NaN）の前後では、向きを忘れる
+        if !step.is_finite() {
+            way = 0.0;
+        } else if step != 0.0 {
+            if step * way < 0.0 {
+                let at = (crate::origin::abs64(p[free], free) - dom.lo[free]) / width;
+                let c = &mut turns[(at.max(0.0) as usize).min(columns - 1)];
+                *c = (c.0 + 1, c.1.min(p[axis] - step).min(p[axis]), c.2.max(p[axis] - step).max(p[axis]));
+            }
+            way = step.signum();
+        }
+    }
+    // ごく一部（sin(1/x) の原点のそばなど）の 1 列だけでは言わない
+    (turns.windows(4).filter(|w| w.iter().map(|c| c.0).sum::<u32>() >= 8 && w.iter().all(|c| c.0 == 0 || c.2 - c.1 >= tall)).count() >= 4).then_some("（1 画素より細かく振れる所は、帯に見えます。細かすぎて、1 本ずつの波は見分けられません）")
+}
+
 /// 3D の面が、格子（`n`）より細かく重なっているか。重なっていれば、説明に足す文（描いた面は、間引いた標本でできた形なので、正しい形ではない）
 pub(crate) fn note_3d(prog: &Program, dom: Domain, n: usize) -> Option<&'static str> {
     if prog.branch_sites() > 0 || prog.has_slow_pointwise() || prog.has_stairs() || prog.vars().len() != 3 {

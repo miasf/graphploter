@@ -82,8 +82,8 @@ impl Signs {
 }
 
 /// 桁の足りない所がありそうな式か: 飽和・あふれのある関数を使うなめらかな式で、`pts` のうち 3 つ以上で値がちょうど 0 か ∞
-fn suspicious(prog: &Program, sides: &[Expr; 2], pts: &[P3]) -> bool {
-    if !sides.iter().any(crate::injective::saturates) || sides.iter().any(crate::crease_regions::has_crease) || prog.branch_sites() > 0 {
+fn suspicious(prog: &Program, sides: &[Expr; 2], params: &Params, pts: &[P3]) -> bool {
+    if !sides.iter().any(|s| crate::injective::saturates(s, params)) || sides.iter().any(crate::crease_regions::has_crease) || prog.branch_sites() > 0 {
         return false;
     }
     values_of(prog)(pts).iter().filter(|v| **v == 0.0 || !v.is_finite()).count() >= 3
@@ -100,7 +100,7 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
     let k = 21;
     let at = |a: usize, i: usize, s: f64| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (i as f64 + s) / k as f64;
     let pts: Vec<P3> = (0..k * k).map(|i| [at(0, i % k, 0.37), at(1, i / k, 0.61), 0.0]).collect();
-    if !suspicious(prog, sides, &pts) {
+    if !suspicious(prog, sides, params, &pts) {
         return None;
     }
     // 桁を増やしても点での値が無い式（定義域の外で ∞ になるだけ）は、今までの線のまま
@@ -112,11 +112,23 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let mut unsure = false;
     // 今ある線: 両側の符号が違うものだけ
+    // 桁を増やした計算は重いので、続きの 2 マスの線分は 1 回で決める
     let segs: Vec<[f32; 9]> = crate::system::segments(line);
-    let around: Vec<P3> = segs.iter().flat_map(|s| both_sides(crate::origin::abs3(&s[..3]), crate::origin::abs3(&s[3..6]), 0.3 * h)).collect();
+    let mut place: std::collections::BTreeMap<[i64; 2], usize> = Default::default();
+    let mut around: Vec<P3> = Vec::new();
+    let own: Vec<usize> = segs
+        .iter()
+        .map(|s| {
+            let (a, b) = (crate::origin::abs3(&s[..3]), crate::origin::abs3(&s[3..6]));
+            *place.entry([0, 1].map(|c| ((0.5 * (a[c] + b[c]) - dom.lo[c]) / (2.0 * h)).floor() as i64)).or_insert_with(|| {
+                around.extend(both_sides(a, b, 0.3 * h));
+                around.len() / 2 - 1
+            })
+        })
+        .collect();
     let found = signs.at(&around);
     let mut out: Vec<f32> = Vec::new();
-    for (s, v) in segs.iter().zip(found.chunks_exact(2)) {
+    for (s, v) in segs.iter().zip(own.iter().map(|&k| &found[2 * k..2 * k + 2])) {
         unsure |= v[0] == 0 || v[1] == 0;
         if v[0] * v[1] < 0 {
             out.extend(s);
@@ -134,7 +146,30 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
     // 角がちょうど線の上に乗る（x = y の対角線）と符号が決まらないので、少しずらす
     let off = [0.0131 * step[0], 0.0077 * step[1]];
     let nodes: Vec<P3> = (0..m * m).map(node).map(|p| [(p[0] + off[0]).min(dom.hi[0]), (p[1] + off[1]).min(dom.hi[1]), 0.0]).collect();
-    let sign = signs.at(&nodes);
+    // 1 つおきの角で符号がそろっている所（まわりも）は、間の角も同じとみなす
+    let half = CELLS / 2;
+    let coarse: Vec<usize> = (0..(half + 1) * (half + 1)).map(|k| 2 * (k / (half + 1)) * m + 2 * (k % (half + 1))).collect();
+    let first = signs.at(&coarse.iter().map(|&k| nodes[k]).collect::<Vec<_>>());
+    let mut sign = vec![0i8; m * m];
+    let mut rest: Vec<usize> = Vec::new();
+    for k in 0..m * m {
+        let (i, j) = (k % m, k / m);
+        if i % 2 == 0 && j % 2 == 0 {
+            sign[k] = first[j / 2 * (half + 1) + i / 2];
+            continue;
+        }
+        let near = |t: usize| (t / 2).saturating_sub(1)..=(t.div_ceil(2) + 1).min(half);
+        let mut ring = near(j).flat_map(|b| near(i).map(move |a| b * (half + 1) + a)).map(|q| first[q]);
+        let s = ring.next().unwrap_or(0);
+        if s != 0 && ring.all(|t| t == s) {
+            sign[k] = s;
+        } else {
+            rest.push(k);
+        }
+    }
+    for (&k, s) in rest.iter().zip(signs.at(&rest.iter().map(|&k| nodes[k]).collect::<Vec<_>>())) {
+        sign[k] = s;
+    }
     unsure |= sign.iter().filter(|s| **s == 0).count() * 50 > sign.len();
     let mut have = vec![false; CELLS * CELLS];
     let cell_of = |p: P3| {
@@ -181,7 +216,7 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
 /// 3D の面から、両側の符号が同じ三角形（飽和した所の縁の嘘の面）を捨てる。升ごとに 1 枚で決める。確かめたら、説明に足す文
 pub(crate) fn mend_3d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: &Params, dom: Domain, pts: &[P3], mesh: &mut Mesh) -> Option<&'static str> {
     const BLOCKS: f64 = 24.0;
-    if mesh.indices.is_empty() || !suspicious(prog, sides, pts) {
+    if mesh.indices.is_empty() || !suspicious(prog, sides, params, pts) {
         return None;
     }
     let signs = Signs::new(sides, vars, params)?;

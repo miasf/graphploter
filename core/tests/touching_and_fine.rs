@@ -160,6 +160,13 @@ fn fine_waves_are_not_other_curves() {
         let k = flat(row).kind;
         assert!(!k.contains("細か"), "{row}: {k}");
     }
+    // 陽関数の曲線（箱 ±5 の 1 画素は 0.011。sin(300x) は半周期 0.0105、sin(900x) は 0.0035）
+    for (row, fine) in [("sin(900x)=y", true), ("y=sin(1200x)", true), ("x=cos(900y)", true), ("y=sin(50x)", false), ("y=x^2", false), ("y=tan(x)", false)] {
+        let k = flat(row).kind;
+        assert_eq!(k.contains("細かすぎて") || k.contains("塗った帯"), fine, "{row}: {k}");
+    }
+    let k = Sets::new().half(12.0).shape("sin(300x)=y").kind;
+    assert!(k.contains("細かすぎて") || k.contains("塗った帯"), "{k}");
     let k = solid("sin(200(x^2+y^2+z^2))=0").kind;
     assert!(k.contains("正しい形ではありません"), "{k}");
     let k = solid("sin(x)+sin(y)+sin(z)=0").kind;

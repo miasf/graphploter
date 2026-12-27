@@ -10641,6 +10641,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 if !prog.has_slow_pointwise() {
                     mesh::reveal_hidden(prog, *axis, dom, &mut b.inner.positions, (dom.hi[*axis] - dom.lo[*axis]) / 900.0);
                 }
+                b.kind.push_str(unresolved::note_curve(&b.inner.positions, *axis, dom).unwrap_or_default());
             }
             curve_ends(&mut b, &breaks, *axis, ctx, |_| [true; 3]);
         }

@@ -274,10 +274,10 @@ fn step(l: &Expr, r: &Expr, params: &Params) -> Option<Peeled> {
 
 /// 飽和・あふれのある関数（外す値打ちのあるもの）を外した両辺。1 つも外さなければ None（足し算・定数倍だけの整理はしない）
 pub(crate) fn peel(l: &Expr, r: &Expr, params: &Params) -> Option<Peeled> {
-    if !saturates(l) && !saturates(r) || !real(l, params) || !real(r, params) {
+    if !saturates(l, params) && !saturates(r, params) || !real(l, params) || !real(r, params) {
         return None;
     }
-    let heavy = |a: &Expr, b: &Expr| count(a) + count(b);
+    let heavy = |a: &Expr, b: &Expr| count(a, params) + count(b, params);
     let (mut a, mut b, mut flipped) = (l.clone(), r.clone(), false);
     let mut best: Option<Peeled> = None;
     let mut least = heavy(l, r);
@@ -352,15 +352,19 @@ pub(crate) fn at_most(l: Expr, r: Expr, params: &Params) -> (Expr, Expr) {
 }
 
 /// 飽和・あふれ・桁の消えのある関数を使う式か
-pub(crate) fn saturates(e: &Expr) -> bool {
-    count(e) > 0
+pub(crate) fn saturates(e: &Expr, params: &Params) -> bool {
+    count(e, params) > 0
 }
 
-fn count(e: &Expr) -> usize {
+/// 座標によって値の変わる、飽和・あふれのある関数の数（10^(-20) のような数だけの累乗は数えない）
+fn count(e: &Expr, params: &Params) -> usize {
+    if constant(e, params).is_some() {
+        return 0;
+    }
     match e {
-        Expr::Neg(a) => count(a),
-        Expr::Bin(op, a, b) => count(a) + count(b) + usize::from(*op == BinOp::Pow && !matches!(**b, Expr::Num(_))),
-        Expr::Call(f, args) => args.iter().map(count).sum::<usize>() + usize::from(range_of(*f).is_some() || matches!(f, Func::Cosh | Func::Erfc)),
+        Expr::Neg(a) => count(a, params),
+        Expr::Bin(op, a, b) => count(a, params) + count(b, params) + usize::from(*op == BinOp::Pow && constant(b, params).is_none()),
+        Expr::Call(f, args) => args.iter().map(|a| count(a, params)).sum::<usize>() + usize::from(range_of(*f).is_some() || matches!(f, Func::Cosh | Func::Erfc)),
         _ => 0,
     }
 }
@@ -431,7 +435,7 @@ mod tests {
     /// スライダーの文字は、値にせず残す（動かしても GLSL が変わらない）
     #[test]
     fn sliders_stay_as_letters() {
-        for src in ["2e^x=a e^y", "1/(1+e^(-a x))=1/(1+e^(-a))", "tanh(a x)-tanh(a y)=0", "a^x=2^y"] {
+        for src in ["2e^x=a e^y", "1/(1+e^(-a x))=1/(1+e^(-a y))", "tanh(a x)-tanh(a y)=0", "a^x=2^y"] {
             let Some(Peeled::Sides(p, q, _)) = peeled(src) else { panic!("{src}") };
             let mut vars = Vec::new();
             p.collect_vars(&mut vars);
@@ -470,7 +474,7 @@ mod tests {
     /// 1 対 1 でない・定義域が変わる・複素数の式は外さない
     #[test]
     fn others_stay() {
-        for src in ["cosh(x)=cosh(y)", "sin(x)=sin(y)", "e^(c x)=e^(c y)", "1/x=1/y", "x^2=y^2", "x+1=y+1", "e^(sqrt(x))=e^(sqrt(y))", "tanh(x)=tanh(y)^3", "e^x=y"] {
+        for src in ["cosh(x)=cosh(y)", "sin(x)=sin(y)", "e^(c x)=e^(c y)", "1/x=1/y", "x^2=y^2", "x+1=y+1", "e^(sqrt(x))=e^(sqrt(y))", "tanh(x)=tanh(y)^3", "e^x=y", "10^20 (10^(-20) x^2+10^(-20) y^2)=10^20 10^(-20)"] {
             assert_eq!(peeled(src), None, "{src}");
         }
         // 範囲の中の値は、空ではない

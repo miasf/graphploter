@@ -1763,6 +1763,15 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
     }
     // ガウス・ニュートン法（まとめて計算する）
     let d = 1e-6 * h;
+    // 交わる線のある組では、2 つの面の向きが大きく違う谷（sin² θ > 1/4）は、接する所のそばではないので、寄せる前に外す
+    if mixed && !seeds.is_empty() {
+        let (a, b) = (gradients(f1, &seeds, 1e-5 * h), gradients(f2, &seeds, 1e-5 * h));
+        let mut k = 0;
+        seeds.retain(|_| {
+            k += 1;
+            1.0 - cos2(a[k - 1], b[k - 1]) < 0.25
+        });
+    }
     let start = seeds.clone();
     let mut cur = seeds;
     let mut alive = vec![true; cur.len()];
@@ -1837,10 +1846,14 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
 /// 点 `p` で、2 つの面の法線がほとんど平行か（接しているか）
 fn parallel_at(f1: &Program, f2: &Program, p: [f64; 3], h: f64) -> bool {
     let [a, b] = [f1, f2].map(|f| gradients(f, &[p], 1e-5 * h)[0]);
+    1.0 - cos2(a, b) < 1e-6
+}
+
+/// 2 つの向きのなす角の cos²（どちらかが 0 か、計算できなければ 0）
+fn cos2(a: [f64; 3], b: [f64; 3]) -> f64 {
     let dot = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     let size = dot(a, a) * dot(b, b);
-    // sin² θ = 1 − cos² θ
-    size > 0.0 && size.is_finite() && 1.0 - dot(a, b).powi(2) / size < 1e-6
+    if size > 0.0 && size.is_finite() { dot(a, b).powi(2) / size } else { 0.0 }
 }
 
 /// F₂ が F₁ = 0 の面（`surface`）の上でどこでもほぼ 0（|F₂| ≤ 10⁻⁷ × 表示範囲での |F₂| の最大）か。
