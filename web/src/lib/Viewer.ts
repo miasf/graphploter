@@ -6296,7 +6296,7 @@ export class Viewer {
         old.key = key
       }
       // 回転・断面・パラメータは uniform（GLSL は同じ）
-      setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info)
+      setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info, this.freshParams(info))
       old.base = info.affine.slice()
       old.frame = info.frame ?? null
       this.applyTiltAffine(id, old)
@@ -6318,7 +6318,7 @@ export class Viewer {
     if (old) this.removeGpu2d(id)
     const value = info.fill === 'value'
     const mat = value ? value2dMaterial(info) : gpu2dMaterial(info)
-    setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
+    setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info, this.freshParams(info))
     ;(mat.uniforms as Gpu2dUniforms).uPos.value = value ? this.paintPos : this.flatPos
     const m = gpu2dMesh(mat, d)
     const layer: Gpu2dLayer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value, hidden: [], dims: 0, shift: [], base: info.affine.slice(), frame: info.frame ?? null }
@@ -6891,7 +6891,7 @@ export class Viewer {
     // 表示中の座標から式の座標への 1 次式（回転・断面）・パラメータの値（GLSL が同じなら、これだけを変える）
     const setUniforms = (ray: RaycastUniforms) => {
       setRayAffine(ray, info.affine)
-      ray.uParam.value = info.values.slice()
+      ray.uParam.value = this.freshParams(info)
     }
     const key = rayBoxKey(d)
     if (old && old.glsl === glsl) {
@@ -7409,6 +7409,15 @@ export class Viewer {
       if (!this.flat && g3.ready && !g3.deciding && !g3.heavy && hiddenHas(g3.hidden, k, g3.dims)) covered = true
     }
     return covered
+  }
+
+  /** 今のスライダーの値（名前 → 値）。画面が入れる。届いた結果は頼んだときの値を持つので、層に入れる前にこれで今の値に直す */
+  gpuParamsNow: (() => Record<string, number>) | null = null
+
+  /** 届いた結果のパラメータの値を今の値にしたもの（動かしている間に、前の値の絵へ戻らない）。今の値の無い名前は、届いた値のまま */
+  private freshParams(info: { params: string[]; values: number[] }): number[] {
+    const now = info.params.length > 0 ? this.gpuParamsNow?.() : undefined
+    return now ? info.values.map((v, k) => now[info.params[k]] ?? v) : info.values.slice()
   }
 
   /**

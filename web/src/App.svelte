@@ -376,6 +376,7 @@
     }
     viewer.onPick = handlePick
     viewer.onValueScale = tellScale
+    viewer.gpuParamsNow = () => gpuParamValues()
     viewer.onComplexPress = pressComplex
     viewer.onZoomPoint = (point) => {
       if (pointAdder) return addPointAt(pointAdder, point)
@@ -4535,9 +4536,10 @@
     }
     // 積分の図: 途中までの積分の値は画面側で計算しているので、スライダーが変わったら計算し直す
     // （矢印・今の点も、範囲の端がスライダーの式なら動く）。待たずに頼む: 値は ▶ の間は毎コマ変わるので、待ってから頼むと、
-    // 毎コマ付け直されていつまでも計算されない（計算中に変わった分は、次の 1 回にまとまる）
+    // 毎コマ付け直されていつまでも計算されない（計算中に変わった分は、次の 1 回にまとまる）。
+    // 変わった値を使う図の行は上の一巡で頼んであるので、ここでは中身の変わった図だけを頼む（関係のないスライダーで ∫₀² t² dt の塗りを計算し直さない）
     for (const it of items) {
-      if (it !== except && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
+      if (it !== except && !isAux(it) && integralItem(it)) updateIntegral(it, 0, true)
     }
   }
 
@@ -8321,16 +8323,21 @@
   }
 
   /** 元の式・範囲の欄が書き換えられたとき: 描いている積分を作り直す（積分が無くなったら消す） */
-  function updateIntegral(item: PlotItem, delay = 200) {
+  /** 積分の図の、計算の頼みに入るもの（同じなら、頼み直しても同じ図） */
+  const integralLook = (v: PlotItem) => JSON.stringify([v.latex, v.hidden, v.opacity, v.valueColor, v.heightColor, v.heightRangeOf, v.curtain, v.complexMode, v.grid, v.bands, v.under, v.lineWidth])
+
+  /** `ifMoved` なら、図の中身が変わったときだけ頼む（使っている値が変わった行は、呼ぶ側が頼む） */
+  function updateIntegral(item: PlotItem, delay = 200, ifMoved = false) {
     const view = integralItem(item)
     if (!view) return
     if (!hasIntegral(item.latex)) {
       removeItem(view)
       return
     }
+    const before = ifMoved ? integralLook(view) : ''
     fillIntegral(view, item)
     if (view.latex === '') viewerFor(view.id)?.removePlot(view.id)
-    schedule(view, delay)
+    if (!ifMoved || view.error || integralLook(view) !== before) schedule(view, delay)
   }
 
   /**
@@ -9049,7 +9056,7 @@
     v.setAxisNames(paneNames.map(prettyName))
     // 本体の自動の判定で画素ごとに決まった GLSL は測り直さない（PP0 の測定から足したこと 4）
     v.adoptGpuAccepted(viewer)
-    v.setGpuParams(gpuParamValues())
+    v.gpuParamsNow = gpuParamValues
     paneCtx = ctx
     // 表示範囲は点の ⚙ の欄（空なら設定の表示範囲の x・y。PP3）。2D にして真上から見る（本体の 2D への切り替えと同じ順）
     paneDomain(ctx)

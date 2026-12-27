@@ -30,22 +30,21 @@ export function dotPositions(pts: Float32Array): number[] {
 }
 
 /**
- * 線の無い、点だけの並び（sup S の点・連立方程式の解）なら、点の数。線があれば頂点の数。点 1 つは同じ位置の頂点 2 つと区切りで届くので、
+ * 線の無い、点だけの並び（sup S の点・連立方程式の解）なら、点の数。線があれば有限な頂点の数（線の切れ目・値の無い所は数えない。全部が値なしなら 0）。点 1 つは同じ位置の頂点 2 つと区切りで届くので、
  * 頂点を数えると 1 点が「3 個の点」になっていた（文書 33 の TI13）
  */
 export function pointCount(pts: Float32Array): number {
-  const all = pts.length / 3
   // 点だけの並びは、どの点にも区切りがある。長い曲線は初めの一続きで分かる
   const head = dotPositions(pts.subarray(0, 9)).length / 3
-  if (head === 0 || pts.length < 6) return all
-  const dots = dotPositions(pts)
-  let runs = 0
+  const dots = head === 0 || pts.length < 6 ? [] : dotPositions(pts)
+  let [runs, points] = [0, 0]
   for (let k = 0, inside = false; k + 2 < pts.length; k += 3) {
     const ok = Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
+    if (ok) points++
     if (ok && !inside) runs++
     inside = ok
   }
-  return runs === dots.length / 3 ? runs : all
+  return runs === dots.length / 3 ? runs : points
 }
 
 /**
@@ -73,12 +72,13 @@ export function setKind(kind: string | undefined, setRow: boolean): boolean {
 
 /**
  * 曲線の行の説明の大きさ「1,200 個の点」。添えの点の列 `extra` に長さの無い部分（孤立した点。x² + y² = 0 の原点）があれば
- * 「孤立した点 n 個」も書く。曲線が無く点だけなら、点だけを書く（前は描いているのに「0 個の点」と出ていた）
+ * 「孤立した点 n 個」も書く。曲線が無く点だけなら、点だけを書く（前は描いているのに「0 個の点」と出ていた）。
+ * 何も無ければ、図が空なのを書く（値の無い所しか調べていない細い山かもしれないので、「無い」とは言い切らない）
  */
 export function curveSizeText(vertices: number, extra?: Float32Array): string {
   const dots = extra ? dotPositions(extra).length / 3 : 0
   const isolated = `孤立した点 ${dots.toLocaleString()} 個`
-  if (dots > 0 && vertices === 0) return isolated
+  if (vertices === 0) return dots > 0 ? isolated : '描ける点が見つかりません'
   const line = `${vertices.toLocaleString()} 個の点`
   return dots > 0 ? `${line} · ${isolated}` : line
 }

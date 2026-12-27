@@ -75,14 +75,14 @@ export interface Gpu2dUniforms {
   uOutside: { value: THREE.Vector4 }
 }
 
-/** 計算エンジンが返した 1 次式・パラメータの値を uniform にする（1 次式が無い、畳み込んだ式なら何もしない） */
-export function setGpu2dUniforms(u: Gpu2dUniforms, info: Gpu2dInfo) {
+/** 計算エンジンが返した 1 次式・パラメータの値を uniform にする（1 次式が無い、畳み込んだ式なら何もしない）。`values` はパラメータの今の値 */
+export function setGpu2dUniforms(u: Gpu2dUniforms, info: Gpu2dInfo, values: readonly number[] = info.values) {
   if (info.affine.length > 0) {
     const n = Math.floor(info.affine.length / 4)
     u.uPA.value = Array.from({ length: n }, (_, k) => new THREE.Vector3(info.affine[4 * k], info.affine[4 * k + 1], info.affine[4 * k + 2]))
     u.uPb.value = Array.from({ length: n }, (_, k) => info.affine[4 * k + 3])
   }
-  u.uParam.value = info.values.slice()
+  u.uParam.value = values.slice()
 }
 
 export const GPU2D_VERTEX = /* glsl */ `
