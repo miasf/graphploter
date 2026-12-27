@@ -3082,3 +3082,13 @@ fn da1_squeeze() {
         (&[r"f(x,y)= @cases(((y^(3))/(x^(2))), (x≠0); 0, (x=0))"], r"@mlim((x,y),(0,0)) f(x,y)=0", false, NotTrue),
     ]);
 }
+
+/// 式を決めていない関数の微分 ∂u/∂x を、動かない文字の微分 0 と読んで真偽を言わない（$c$ は文字のままの定数）
+#[test]
+fn da1_undefined_functions_are_not_constants() {
+    for row in [r"@diff(x) u=f'(x)", r"@diff(x) u=0", r"@diff(x) (c f(x))= @diff(x) u"] {
+        let got = ask(&[r"f(x)=x^(2)"], row, false);
+        assert!(got.verdict().is_none() && !got.error.is_empty(), "{row}: {got:?}");
+    }
+    check(&[(&[r"f(x)=x^(2)"], r"@diff(x) (c f(x))=2cx", false, True), (&[r"f(x)=x^(2)"], r"@diff(x) (c f(x))=cx", false, False)]);
+}

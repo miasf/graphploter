@@ -37,6 +37,17 @@ fn undecided(s: &Scan, sheet: &Sheet) -> bool {
     s.names().iter().any(|n| !matches!(n.as_str(), "x" | "y" | "z") && !bound.contains(&n) && !taken(sheet, n))
 }
 
+/// 決まっていない文字そのものを微分しているか（∂u/∂x・u'）。u は決めていない関数で、動かない文字ではない
+fn differentiated(s: &Scan, sheet: &Sheet) -> bool {
+    let open = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if crate::equation::coord_index(v).is_none() && !taken(sheet, v));
+    (0..s.len_tokens()).any(|k| match s.tok(k) {
+        Some(Tok::Op(o)) if matches!(o.as_str(), "diff" | "pdiff" | "bdiff" | "dirv" | "ddir") => s.close(k + 1).is_some_and(|e| open(e + 1)),
+        Some(Tok::Op(o)) if matches!(o.as_str(), "grad" | "lap" | "div" | "curl") => open(k + 1),
+        Some(Tok::Var(_)) => open(k) && s.tok(k + 1) == Some(&Tok::Prime),
+        _ => false,
+    })
+}
+
 /// ほかの行が、引数でない文字として使っているか（二重数の行 ε²=0・群の元 a∈G など。意味は、その行を読む段が知っている）
 fn told(name: &str, sheet: &Sheet) -> bool {
     let coordinate = crate::equation::coord_index(name).is_some();
@@ -96,13 +107,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
-    let known = line.contains("@diff(") || s.names().iter().any(|n| super::function(sheet, n).is_some());
+    let known = s.names().iter().any(|n| super::function(sheet, n).is_some());
     // 場合分けのある関数の、極限の極限（外の極限の文字は、内の極限では 0 でない一般の値）
     let nested = line.matches("@lim(").count() > 1 && s.names().iter().any(|n| super::function(sheet, n).is_some_and(|f| f.1.contains("@cases")));
     if !known || !(nested || undecided(&s, sheet)) || s.outside(|t| *t == Tok::Comma) {
         return Ok(None);
     }
-    if s.names().iter().any(|n| !taken(sheet, n) && told(n, sheet)) {
+    if differentiated(&s, sheet) || s.names().iter().any(|n| !taken(sheet, n) && told(n, sheet)) {
         return Ok(None);
     }
     let answer = with_definitions(sheet, || {

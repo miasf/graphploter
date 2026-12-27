@@ -692,7 +692,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     out.push_str(&s.chars(from, s.len()));
     super::remember(super::slope::names(line, sheet));
     // 止める文字を書いた等式は、図でなく、どの点でも成り立つかを答える
-    if plain && line.contains('=') && !matches!(line.split_once('=').map(|p| p.0.trim()), Some("x" | "y" | "z")) {
+    let alone = !line.contains('=') && !s.names().iter().any(|n| function(sheet, n).is_some());
+    if plain && (alone || line.contains('=')) && !matches!(line.split_once('=').map(|p| p.0.trim()), Some("x" | "y" | "z")) {
         if let Ok(t) = super::formula::row(&out, Default::default(), sheet, "式のまま計算すると", notes) {
             return Ok(Some(t));
         }
