@@ -38,6 +38,9 @@ check('半径の範囲', given([R`0<\varepsilon<1`, R`\oint_{\lvert z\rvert=\var
 check('R > 2', given(['R>2', R`\oint_{\lvert z\rvert=R}\frac{dz}{z^2+1}`]), [0])
 check('ほかの行には渡さない', given(['R>2', 'y=x^2']), [])
 check('座標の不等式は、文字の範囲でない', isComplexRow(latexToText('x>2')), false)
+// 確率微分方程式の初めの値は、方程式の行と、過程を使う行に
+check('X(0)=1', [0, 2, 3].map((at) => complexRowsFor([R`dX=-2X\,dt+0.3\,dW`, 'X(0)=1', R`E[X(1)]`, 'y=x'].map(latexToText), at)), [[1], [1], []])
+check('方程式が無ければ、ただの等式', given(['X(0)=1', 'X(1)']), [])
 check('ふつうの曲線', isComplexRow(latexToText('y=x^2')), false)
 
 // リーマン球面は、定義のまま ℂ ∪ {∞}

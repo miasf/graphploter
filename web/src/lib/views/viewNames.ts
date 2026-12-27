@@ -1374,7 +1374,8 @@ export function viewDefinitionName(source: string): string | null {
     return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
-  const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
+  // 時刻を省いた dX=-2X dt+0.3dW・関数の形 dX(t)=…（core/src/views/stochastic/untimed.rs）も
+  const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text) ?? /^d\s*([A-Z])\s*(?:\(t\)\s*)?=[^=]*(?<![A-Za-z])d\s*(?:W(?:_\w+|_\(\w+\)|\(t\))?|t)(?![A-Za-z(])/.exec(text)
   if (flow) return plainName(flow[1])
   // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…は D∧・D¬、組の行 K=(…)・演算表の行は K
   const operands = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'

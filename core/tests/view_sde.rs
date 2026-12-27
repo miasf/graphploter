@@ -266,6 +266,7 @@ fn time_may_be_left_out_or_written_as_an_argument() {
         rows[0].clone()
     };
     assert_eq!(read("dX=-2X dt+0.3 dW", "X(0)=1"), "X_0=1");
+    assert_eq!(read("dX=-2X dt+0.3 dW", "E[X(1)]"), "E[X_1]");
     // 過程でない関数の値の行は、そのまま
     assert_eq!(read("dY=-2Y dt+0.3 dW", "X(0)=1"), "X(0)=1");
     // W を決めていれば、確率微分方程式と読まない

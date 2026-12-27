@@ -3,6 +3,7 @@
 // - 展開の行 f(z)=Σ c_n(z-a)^n（c_{-1} を使う行へ。f の定義が上にあると「2 つ目の定義」なので、定義としては渡らない）と、円環の行 1<|z|<2
 // - 「u+iv が正則」・「v は u の調和共役」・コーシー・リーマンの方程式の 2 行（v を使う行、f′・Df のある行へ）
 // - 文字の範囲の行 0<ε<1・r>1（半径が ε の円の上の積分の行へ）
+// - 確率微分方程式の初めの値 X(0)=1（方程式の行と、X を使う行へ。X_0=1 はスライダーなので、もう渡っている）
 // - 複素数の係数の微分方程式 u'=iu と、その条件 u(0)=1（値 u(π) を使う行へ。実数の方程式は odeConditions.ts が渡す）
 
 const LETTER = String.raw`(?:[A-Za-z]|\{\w+\})`
@@ -22,6 +23,14 @@ const RIEMANN = new RegExp(String.raw`^\s*${HALF}\s*=\s*${HALF}\s*(?:[,∧]\s*${
 const EQUATION = new RegExp(String.raw`^\s*(?:@diff\(\s*[a-z](?:\s*,\s*\d)?\s*\)\s*\(?\s*)?([A-Za-z])\s*'*\s*(?:\(\s*[a-z]\s*\))?\s*\)?\s*[-+=]`)
 /** 条件の行 u(0)=1・u'(0)=i */
 const INITIAL = /^\s*([A-Za-z])\s*'*\s*\([^()=]*\)\s*=[^=]+$/
+
+/** 確率過程の初めの値の行 X(0)=1 の、過程の名前（方程式 dX=… の行があるとき） */
+const START = /^\s*([A-Z])\s*\(\s*-?[\d.]+\s*\)\s*=[^=]+$/
+const FLOW = /^\s*d\s*([A-Z])\s*(?:\(t\)|_\(t\))?\s*=[^=]*(?<![A-Za-z])d\s*(?:W|t(?![A-Za-z]))/
+function started(source: string, rows: readonly (string | null)[]): string | null {
+  const v = START.exec(source)?.[1]
+  return v !== undefined && rows.some((r) => r !== null && FLOW.exec(r)?.[1] === v) ? v : null
+}
 
 function unknown(source: string): string | null {
   if (!source.includes('=') || !/'|@diff\(/.test(source) || INITIAL.test(source) && !/^\s*[A-Za-z]\s*'+\s*\(\s*[a-z]\s*\)/.test(source)) return null
@@ -53,7 +62,7 @@ function rangeLetter(source: string): string | null {
 
 /** ほかの行の読み方を決める行か */
 export function isComplexRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null && imaginary(source))
+  return source !== null && !source.includes('\n') && (coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null && imaginary(source) || START.test(source))
 }
 
 /** 行 `at` に渡す行の番号（rows は計算エンジンの式の文。使わない行は null） */
@@ -63,6 +72,8 @@ export function complexRowsFor(rows: (string | null)[], at: number): number[] {
   const out = new Set<number>()
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return
+    const process = started(r, rows)
+    if (process !== null && new RegExp(String.raw`(?<![A-Za-z_@{])d?${process}(?![A-Za-z}])`).test(own)) out.add(k)
     if (coefficients(r).some((c) => new RegExp(String.raw`(?<![A-Za-z_@{])${c.replace(/[{}]/g, (b) => `\\${b}`)}_`).test(own))) out.add(k)
     if (HOLOMORPHIC.test(r) || RIEMANN.test(r)) {
       // 決めていない関数の行だけ（v・f′(z)・Df）

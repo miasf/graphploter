@@ -81,7 +81,8 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             if !(moved || names.iter().any(|x| x == n)) || s.tok(k + 1) == Some(&Tok::Sub) {
                 continue;
             }
-            let (time, next) = match at(&s, k + 1).filter(|(t, _)| called && (equation || t != "t" || !params.contains_key("t"))) {
+            // 方程式の外の X(1) は、初めの値がスライダー X_0 で届いても（関数の形だと分からなくても）時刻 1 の値
+            let (time, next) = match at(&s, k + 1).filter(|(t, _)| if equation { called } else { t != "t" || called && !params.contains_key("t") }) {
                 Some(found) => found,
                 None if equation => ("t".to_string(), k + 1),
                 None => continue,
