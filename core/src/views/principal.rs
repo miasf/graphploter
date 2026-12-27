@@ -85,7 +85,8 @@ pub(super) fn middle(x: &mut Expander, e: &Expr) -> Result<Option<Expr>, String>
     if super::random::named_in(e) || matches!(e, Expr::Tuple(_)) {
         return Ok(None);
     }
-    let Ok(Some(p)) = gather(x, e) else { return Ok(None) };
+    // 番号の付いた乱数 W_t を、標本 1 本の値で読まない
+    let Ok(Some(p)) = super::random::all(|| gather(x, e)) else { return Ok(None) };
     let all = p.values();
     let (n, d) = (all.len(), all.first().map_or(0, Vec::len));
     if p.matrix || d < 2 {

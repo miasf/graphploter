@@ -88,6 +88,7 @@ fn sums_over_the_values_of_a_variable() {
     let even = ["X∼U⦃1,2,3,4,5,6,7,8⦄"];
     value(&even, "E[X∣X>=5]", 6.5);
     value(&even, "@sumset(x; ⊤) x @prob(@cases(1,X=x;0),@cases(1,X>=5;0))", 6.5);
+    value(&even, "@sum(x,1,8) x @prob(@cases(1,X=x;0),@cases(1,X>=5;0))", 6.5);
     // Σx² P − (Σx P)² = 25.5 − 20.25
     value(&even, "@sumset(x; ⊤) x^(2) @prob(@cases(1,X=x;0)) - (@sumset(x; ⊤) x @prob(@cases(1,X=x;0)))^(2)", 5.25);
     value(&even, "@sumset(k; ⊤) (k-E[X])^(2) p_(X)(k)", 5.25);
@@ -251,6 +252,9 @@ fn definitions_and_closed_forms_agree() {
     for row in ["y=f_(X)(x)", "y=f_(Y∣X)(x∣1)", "y=F_(X)(x)", "z=f_(X,Y)(x,y)"] {
         read(&[PAIR], row);
     }
+    // 平均の曲線に、標本 1 本の値の注を付けない
+    let s = sheet(&DECAY).over("y=E[X_(x)]").map_or(Vec::new(), |s| s.notes);
+    assert!(!s.iter().any(|n| n.contains("本目")), "{s:?}");
     read(&[PAIR, "g(x)= @int(y,-∞,∞)(f_(X,Y)(x,y))"], "y=g(x)");
 }
 

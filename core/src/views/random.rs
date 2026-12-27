@@ -1959,8 +1959,9 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
         let e = if found.is_empty() { all } else { expand()? };
         return distribution(row, "分布", &e, &[], false).map(Some);
     }
-    // 分位・中央値などの値（文書 30 の DF1。見積もりには集めない）
-    if found.is_empty() && (super::spread::has_value(row.source) || shorthand::written(row.source, &current_defs().views) || row.source.contains("; ⊤)")) {
+    // 分位・中央値などの値（文書 30 の DF1。見積もりには集めない）・密度の値・確率を足した Σ の値
+    let summed = row.source.contains("@sum") && ["@prob(", "p_("].iter().any(|p| row.source.contains(p));
+    if found.is_empty() && (super::spread::has_value(row.source) || shorthand::written(row.source, &current_defs().views) || summed) {
         if let Some(v) = constant(&all, row.params) {
             return Ok(Some(Scene::new(format!("値 {}", short(v)))));
         }
