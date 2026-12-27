@@ -6081,6 +6081,14 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $f'(a+0)$・$f'(a-0)$ | **導関数の**片側の極限 $\lim_{x\to a\pm0}f'(x)$。$D_\pm f(a)$ とは別のもの（$x^2\sin\frac1x$ の 0 では、$D_+f=0$ で、こちらは無い） |
 | `D_{\mathrm{sym}}f(a)` | 対称微分 $\lim_{h\to0}\frac{f(a+h)-f(a-h)}{2h}$ |
 | $f'(a)$ | 接線が縦の点は $+\infty$・$-\infty$（$\sqrt[3]x$ の 0）。左右で違う点は「導関数は存在しません」に、左右の値を添える |
+| $f''_+(a)$・$D_+^2f(a)$・$D_+f'(a)$ | 2 階からの片側の微分係数 $\lim_{h\to0+}\frac{f'(a+h)-L}h$。$L$ は $f'_+(a)$（$D_+f'(a)$ だけは $f'(a)$ なので、$f'(a)$ が無ければ無い） |
+| $\frac{d^+f}{dx}(a)$・$\partial^+f(a)$・$\left(\frac{df}{dx}\right)_+(a)$・$f'(a^+)$ | 前の 3 つは $f'_+(a)$、最後は $f'(a+0)$ と同じ |
+| $\frac{\partial^+f}{\partial x}(a,b)$・$D^+_{(3,4)}f(p)$・$f'(p;v)$ | 片側の偏微分・片側の方向微分 $\lim_{t\to0+}\frac{f(p+tv)-f(p)}t$（$v$ の長さで割らない） |
+| $D_xf(a,b)$・$D_4F(1,2,3,4)$・$\frac{\partial f}{\partial x}\Big\vert_{(a,b)}$ | 点での偏微分（引数は $f$ の行の名前で） |
+| $\left(\frac{\partial f}{\partial x}\right)_u$・$\frac{\partial f}{\partial x}\Big\vert_u$ | $u$ を止めた偏微分。$u$・$x$ は $f$ の引数でも、同じ引数の関数でもよい（$n$ 変数なら $n-1$ 個を止める）: $\frac{\partial(f,u)}{\partial(x,y)}\big/\frac{\partial(x,u)}{\partial(x,y)}$。$P=\frac TV$ の $\left(\frac{\partial P}{\partial V}\right)_T\left(\frac{\partial V}{\partial T}\right)_P\left(\frac{\partial T}{\partial P}\right)_V=-1$ も |
+| $df(p)(v)$・$Df(p)(v)$・$f'(p)(v)$ | 全微分 $df_p$ に $v$ を入れた値。場合分けの境目・折れ目では、全微分できるかを確かめてから答える |
+| $\frac{\partial(F_1,F_2)}{\partial(x,y)}(1,2)$ | 点での関数行列式 |
+| $\frac{d}{dt}f(x,y)=f_x\,x'+f_y\,y'$ | ほかの行に $x(t)$・$y(t)$ があれば、引数を省いた合成と読む（$\frac{\partial}{\partial t}$ は $x$ を止めた微分のまま） |
 | $\partial f(a)$ | 劣微分 $\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}$。値は数直線の区間（空のこともある）。$s\in\partial f(a)$・$\partial f(0)=[-1,2]$ の真偽も |
 | $\partial_Cf(a)$・$\partial^\circ f(a)$ | クラークの劣微分（近くの傾きの極限を全部含む区間）。リプシッツ連続でない点は断る |
 | $DF$・$DF(p)$・$F'(p)$・$dF_p$ | **写像の微分（フレシェ微分）**: $\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}\to0$ となる 1 次の写像 $A$（行列）。点を書かない $DF$ は「点ごとに 1 次の写像」$(h,k)\mapsto\dots$ を式で答える |
@@ -6107,6 +6115,10 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   `core/src/derivatives/vector_step.rs`）。$f(p+tv)$ の $t$ は数。証明は、点のまわりのテイラー展開の次数くらべ（`core/src/exact/multilimit/taylor.rs`。2・3 変数、係数が有理数になる点）
 - **場合分けの境目の点**: 偏微分を並べた $J_f(p)$ があっても、上の極限が 0 でなければ $Df(p)$ は「ありません」と言う（$f=\frac{x^3}{x^2+y^2}$・$f(0,0)=0$ の原点では $J_f=(1\ \ 0)$、$Df$ は無い）。
   どの向きの微分もある（ガトー微分）のに $Df$ が無い例 $\frac{x^3y}{x^4+y^2}$ も区別する
+- **多変数の極限の等式**は、はさみうちでも示す（`core/src/derivatives/squeeze.rs`）: $\lvert E-c\rvert\le Cr^\alpha\ (\alpha>0)$ となる $\alpha$ を、式の形（正定値の分母・有界な $\sin$・テイラー展開の次数）から求める。
+  $(x^2+y^2)\sin\frac1{\sqrt{x^2+y^2}}$ のように原点だけ決め直した関数の、全微分の定義の文も「真」と言える。$\alpha$ が見つからなければ、今までどおり経路で調べる
+- **決まっていない文字の残る行**（`core/src/derivatives/letters.rs`）: $f_x(a,b)$・$\nabla f(1,1)\cdot(a,b)$・$\lim_{t\to0}\frac{f(ta,tb)-f(0,0)}t$ は、文字のまま計算した式で答え、等式はどの値でも成り立つかを言う。
+  場合分けのある関数では、文字が一般の値のときの枝を使ったこと・分母が 0 になる値は除くことを、式の下に書く
 - **`[ ]` の読み**: 微分した写像のすぐ右（$Df(X)[H]$・$D^2f(p)[u,v]$）だけを「入れる向き」と読む。ほかの $[x]$ は、今までどおりガウス記号・区間・類
 - **自分で決めた微分・積分**: $L(f)(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}h$・$J(f)(x)=\int_0^xf(t)\,dt$ と決めると、$L(J(p))(x)=p(x)$ と $J(L(p))(x)=p(x)-p(0)$ が式の計算で答えられる。
   $p$ の式を決めていなくてもよい（何回でも微分できる関数として、文字のまま計算する）。名前・商の形・積分の端を変えてもよい

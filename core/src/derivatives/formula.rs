@@ -77,6 +77,11 @@ pub(super) fn called(text: &str, f: &str, letters: &[String]) -> String {
         let end = (next == Some(&Tok::Sub)).then(|| s.close(k + 2)).flatten();
         let by: Option<Vec<String>> = end.and_then(|e| (k + 3..e).map(|j| if let Some(Tok::Var(v)) = s.tok(j) { letters.contains(v).then(|| v.clone()) } else { None }).collect());
         match (end, by) {
+            // 引数を書いた f_(x)(a,b) は、ratio::subscripts が読む
+            (Some(e), _) if s.tok(e + 1) == Some(&Tok::LParen) => {
+                out.push_str(&s.chars(s.start(k), s.end(e)));
+                from = s.end(e);
+            }
             (Some(e), Some(by)) if !by.is_empty() => {
                 out.push_str(&format!("({}{call})", by.iter().rev().map(|v| format!("@diff({v}) ")).collect::<String>()));
                 from = s.end(e);

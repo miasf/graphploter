@@ -69,7 +69,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }))
 }
 
-fn opened(what: &str, point: &[String], sheet: &Sheet) -> Result<String, String> {
+pub(super) fn opened(what: &str, point: &[String], sheet: &Sheet) -> Result<String, String> {
     let what = what.trim();
     let s = Scan::new(what).ok_or("式を読めません")?;
     let last = s.len_tokens().saturating_sub(1);

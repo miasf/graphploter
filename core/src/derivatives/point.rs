@@ -44,7 +44,7 @@ fn broken(text: &str) -> bool {
 }
 
 /// 関数 `name` の本体（引数は `#p0, #p1, …`。中で呼ぶ関数も開く）と、引数の名前
-fn body(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Expr)> {
+pub(super) fn body(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Expr)> {
     let (letters, text) = super::function(sheet, name)?;
     let own: Vec<Expr> = (0..letters.len()).map(|i| Expr::Var(slot(i))).collect();
     let e = opened(sheet, name, &own, 0)?;
@@ -192,6 +192,35 @@ fn chosen(e: &Expr, sign: &dyn Fn(&Expr) -> Option<i32>, open: &Cell<bool>) -> O
         new
     });
     (!failed.get()).then_some(out)
+}
+
+/// 引数 `args`（決まっていない文字の入った式）が一般の値のときの、枝の式。等号・≠ だけで分けた場合分けのほかは、どの値でも同じ枝のときだけ
+pub(super) fn branch(body: &Expr, args: &[Term], calc: &Calc) -> Option<Term> {
+    let put = |e: &Expr| filled(e, args, calc);
+    let ordered = Cell::new(false);
+    body.rewrite(&|e| {
+        let order = |f: &Formula| format!("{f:?}").contains("Lt") || ["Le", "Gt", "Ge"].iter().any(|w| format!("{f:?}").contains(w));
+        let hit = matches!(e, Expr::Cond(f) if order(f)) || matches!(e, Expr::Call(Func::Abs | Func::Sign | Func::Heaviside | Func::Max | Func::Min, _));
+        ordered.set(ordered.get() || hit);
+        None
+    });
+    let sign = |e: &Expr| -> Option<i32> {
+        let t = put(e)?;
+        if t.is_zero() || calc.zero(&t) {
+            return Some(0);
+        }
+        if t.is_number() {
+            return crate::exact::values::real_sign(&t).map(i32::from);
+        }
+        (!ordered.get()).then_some(1)
+    };
+    put(&chosen(body, &sign, &Cell::new(true))?)
+}
+
+/// 本体の式の引数 `#p0, #p1, …` に、式を入れた値
+pub(super) fn filled(e: &Expr, args: &[Term], calc: &Calc) -> Option<Term> {
+    let t = calc.term(e, &[]).ok()?;
+    args.iter().enumerate().try_fold(t, |t, (i, a)| calc.put(&t, &slot(i), a).ok()).filter(|t| !t.has_division_by_zero())
 }
 
 enum Value {
@@ -435,6 +464,12 @@ pub(super) fn identity(line: &str, sheet: &Sheet) -> Option<String> {
     if !line.contains("_(") || !line.contains('=') || !sheet.lines.iter().any(|l| broken(l)) {
         return None;
     }
+    let mut line = line.trim();
+    let mut bound: Vec<String> = Vec::new();
+    while let Some((v, rest)) = line.strip_prefix("@forall(").and_then(|r| r.split_once(')')) {
+        bound.push(crate::views::unwritten(v.trim()));
+        line = rest.trim_start();
+    }
     let s = &Scan::new(line)?;
     line.split_once('=').filter(|(_, r)| !r.contains('='))?;
     // 点を入れる所: f_(…) の終わりの字の番号と、書いてある引数の終わり
@@ -457,7 +492,7 @@ pub(super) fn identity(line: &str, sheet: &Sheet) -> Option<String> {
         letters = own;
         spots.push((s.end(end), s.end(to)));
     }
-    if spots.is_empty() {
+    if spots.is_empty() || !bound.is_empty() && letters.iter().any(|l| !bound.contains(l)) {
         return None;
     }
     let put = |p: &str| {
@@ -496,6 +531,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let (mut out, mut from, mut used) = (String::new(), 0, Vec::new());
+    let exact = line.matches('=').count() == 1 && sheet.lines.iter().any(|l| l.contains("@cases"));
     let mut k = 0;
     while k < s.len_tokens() {
         let hit = found(&s, k, sheet).filter(|f| (1..=ORDER).contains(&f.order.len())).filter(|f| {
@@ -508,7 +544,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
                 let Some((letters, body)) = body(sheet, &f.name).filter(|b| b.0.len() == f.at.len()) else { return Ok(None) };
                 let Some(at) = f.at.iter().map(|a| number(a, sheet)).collect::<Option<Vec<_>>>() else { return Ok(None) };
                 let p = Point { sheet, calc: Calc::new(sheet.params, BTreeSet::new()), body, letters, at };
-                if p.here().is_none_or(|h| h.1) {
+                // 枝の内側の点は、今までの道。等式の中の 2 変数以上の値だけは、厳密に比べられるように、ここで式のまま微分する
+                if p.here().is_none_or(|h| h.1) && !(exact && f.at.len() > 1 && !f.grad) {
                     return Ok(None);
                 }
                 let orders: Vec<Vec<usize>> = if f.grad { (0..f.at.len()).map(|i| vec![i]).collect() } else { vec![f.order.clone()] };

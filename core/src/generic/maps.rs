@@ -112,7 +112,9 @@ fn at_point<'a>(s: &Scan, k: usize, known: &'a [Function]) -> Option<(&'a Functi
             let end = s.close(k + 2)?;
             // f'(p)[v] は、向きを入れた微分
             let slot = matches!(s.tok(end + 1), Some(Tok::LBracket)) || matches!(s.tok(end + 1), Some(Tok::Op(o)) if o == "gauss");
-            (!slot).then(|| (f, s.arguments(k + 2, end), None, end))
+            // f'(p;v) は、点と向き（derivatives::spelled）
+            let paired = (k + 3..end).any(|j| s.tok(j) == Some(&Tok::Semi));
+            (!slot && !paired).then(|| (f, s.arguments(k + 2, end), None, end))
         }
         _ => None,
     }

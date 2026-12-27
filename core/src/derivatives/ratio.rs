@@ -246,7 +246,7 @@ pub(super) fn subscripts(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> 
         (!by.is_empty() && s.tok(e + 1) == Some(&Tok::LParen)).then_some(())?;
         // f_(x)(…)= と決めた行
         let own = format!("{}_({})(", crate::views::written(f), by.join(""));
-        if sheet.lines.iter().any(|l| l.starts_with(&own)) {
+        if sheet.lines.iter().any(|l| l.starts_with(&own) && l.contains('=') && l.trim() != line.trim()) {
             return None;
         }
         let to = s.close(e + 1)?;
