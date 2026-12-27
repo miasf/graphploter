@@ -595,7 +595,7 @@ pub enum Plot {
         exact: [Option<Vec<[f64; 3]>>; 2],
         /// GPU の画素ごとの描き方（2D）に渡す、回転・断面を入れる前の元の座標の式（[`GpuSystem`]）
         gpu: Option<Box<GpuSystem>>,
-        /// 不等式だけの領域で、回転が表示中の座標どうしだけなら、回す前の形（[`LocalRegion`]）。
+        /// 不等式だけの領域か、不等式で切った陰関数の面で、回転が表示中の座標どうしだけなら、回す前の形（[`LocalRegion`]）。
         /// 回転の再生・ドラッグ中は、これで作った面を回すだけで描く（陰関数の `local` と同じ）
         local: Option<Box<LocalRegion>>,
         /// 論理式・集合の書き方から作った 2D の領域の所属の式（文書 11 の BD2。線の種類はこれで決める。
@@ -613,6 +613,8 @@ pub struct LocalRegion {
     pub cuts: Vec<Program>,
     pub faces: Vec<Vec<(usize, Program)>>,
     pub max: Program,
+    /// 不等式で切る陰関数の面 F = 0 の、回す前の F（不等式だけの領域なら None）
+    pub surface: Option<Program>,
 }
 
 /// GPU の画素ごとの描き方に渡す連立方程式・不等式（[`GpuImplicit`] と同じ形。等式・不等式で変数の並びをそろえる）。
@@ -7304,10 +7306,14 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
             strict.push(matches!(rel, Rel::Lt | Rel::Gt));
         }
     }
+    let mut surface = None;
     let base = match eq_rows.as_slice() {
-        // 回す前の形（Plot::Implicit の local）は使わない（切り取った面は、回転が変わるたびに作り直す）
+        // 回す前の形（Plot::Implicit の local）は、不等式の回す前の形と一緒に [`LocalRegion`] が持つ
         [(l, r)] => Some(Box::new(match compile_pair(l.clone(), r.clone(), params, space)? {
-            Plot::Implicit { prog, from, sides, .. } => Plot::Implicit { prog, from, local: None, gpu: None, slice_source: None, sides },
+            Plot::Implicit { prog, from, sides, local, .. } => {
+                surface = local.filter(|_| from.is_none() && !cuts.is_empty());
+                Plot::Implicit { prog, from, local: None, gpu: None, slice_source: None, sides }
+            }
             p => p,
         })),
         _ => None,
@@ -7333,7 +7339,8 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     };
     // 回す前の形: 不等式だけで、回転が表示中の座標どうしだけ（使う座標が全部表示中）で、範囲で重ねる名前を使わないとき。
     // 回転していないときも作る（初めて回すときから、回すだけで描けるように）
-    let local = if eqs.is_empty() && !space.flat_slice {
+    // 陰関数の面と不等式（半球 x² + y² + z² = 9, x > 0）も
+    let local = if (eqs.is_empty() || surface.is_some()) && !space.flat_slice {
         let mut used = Vec::new();
         for (l, _, r) in &rels {
             l.collect_vars(&mut used);
@@ -7345,7 +7352,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
             let mut lc = Vec::new();
             let mut lf = Vec::new();
             let mut sides = Vec::new();
-            for (l, rel, r) in &rels {
+            for (l, rel, r) in rels.iter().filter(|r| r.1 != Rel::Eq) {
                 let (a, b) = if matches!(rel, Rel::Ge | Rel::Gt) { (r, l) } else { (l, r) };
                 lc.push(diff_with(a, b, &none)?);
                 lf.push(solve_face_with(a, b, &none));
@@ -7353,7 +7360,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
             }
             let max = sides.into_iter().reduce(|a, b| Expr::Call(crate::functions::Func::Max, vec![a, b]));
             match max.map(|m| Program::compile_with(&m, &shown_refs, &consts)) {
-                Some(Ok(max)) => Some(Box::new(LocalRegion { cuts: lc, faces: lf, max })),
+                Some(Ok(max)) => Some(Box::new(LocalRegion { cuts: lc, faces: lf, max, surface })),
                 _ => None,
             }
         } else {

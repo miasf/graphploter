@@ -4410,7 +4410,7 @@ fn plot_body(
             && !uncached_exclusion
             && coord.is_none()
             && scene_out.is_none()
-            && (matches!(&plot, equation::Plot::Implicit { local: Some(_), .. }) || matches!(&plot, equation::Plot::System { eqs, local: Some(_), .. } if eqs.is_empty())),
+            && (matches!(&plot, equation::Plot::Implicit { local: Some(_), .. }) || matches!(&plot, equation::Plot::System { eqs, local: Some(_), .. } if eqs.is_empty() || !has_extra && !curve)),
         gpu2d: if coord.is_some() || fully_excluded {
             None
         } else {
@@ -9862,7 +9862,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 mesh::implicit_solid_opt(lp, ext, ctx.implicit_resolution, &[], 0, mesh::Refine::Light)
             });
             mesh::add_cluster_lod(&mut m);
-            let local = mesh::LocalMesh { mesh: m, prog: lp.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone() };
+            let local = mesh::LocalMesh { mesh: m, prog: lp.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone(), cap: true };
             b.local = Some((local, lp.used_params().to_vec()));
         }
         // 不等式の領域の回す前の形（陰関数の上と同じ）: 回す前の不等式で、回転の中心から表示範囲の角までの距離 ρ の立方体に作る。
@@ -9886,9 +9886,28 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             mesh::add_cluster_lod(&mut m);
             // 点・線分に縮んだ領域は、向きごとに作り直す（面の無い形は回せない）
             if !matches!(flat_faces, Some(polytope::Shape::Point(_) | polytope::Shape::Segment(..))) {
-                let local = mesh::LocalMesh { mesh: m, prog: lr.max.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone() };
+                let local = mesh::LocalMesh { mesh: m, prog: lr.max.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone(), cap: true };
                 b.local = Some((local, lr.max.used_params().to_vec()));
             }
+        }
+        // 不等式で切った陰関数の面（半球・切ったハート）の回す前の形: 回す前の F の面を、回す前の不等式で切る
+        P::System { eqs, local: Some(lr), .. } if ctx.local && eqs.len() == 1 => {
+            let Some(lp) = &lr.surface else { return Ok(b) };
+            let ext = rotated_domain(space, dom);
+            let _zero = origin::Scope::enter([0.0; 3]);
+            let conds: Vec<Cond> = std::iter::once(Cond::Zero(lp)).chain(lr.cuts.iter().map(Cond::Below)).collect();
+            let mut m = fit_to_shape(ext, ctx.implicit_resolution, &conds, |d| {
+                let mut m = mesh::in_inscribed_ball(|| mesh::implicit_solid_opt(lp, d, ctx.implicit_resolution, &[], 0, mesh::Refine::Light));
+                for g in &lr.cuts {
+                    hidden_cuts::split_hidden(&mut m, g, false);
+                    system::trim_mesh(&mut m, &mut system::values_of(g), 8);
+                }
+                m
+            });
+            mesh::add_cluster_lod(&mut m);
+            let mut names = lp.used_params().to_vec();
+            names.extend(lr.max.used_params().iter().cloned());
+            b.local = Some((mesh::LocalMesh { mesh: m, prog: lp.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone(), cap: false }, names));
         }
         // 複素数の陰関数（値が複素数の F = 0）: Re F = Im F = 0 の線として、連立方程式の交わる線と同じ道で描く
         // 複素数の色分けをするなら、曲面（|F| = 1・Re F = 0・Im F = 0）を作って、頂点の F の値で色を付ける（陽関数の色分けと同じ色）
@@ -12013,7 +12032,7 @@ impl Shape {
         let mut inner = mesh::Mesh::default();
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
-        Ok(self.result(inner, Some((vec![l.field(&view, dom)], dom)), false, Some(tr)))
+        Ok(self.result(inner, l.cap.then(|| (vec![l.field(&view, dom)], dom)), false, Some(tr)))
     }
 
     /// 結果の入れ物（式の説明などは、この形のものを使う）

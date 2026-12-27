@@ -11515,6 +11515,8 @@ pub struct LocalMesh {
     pub dims: usize,
     pub axes: [usize; 3],
     pub slice: Vec<f64>,
+    /// 切り口のふたを作るか（不等式で切った面には、ふたが無い）
+    pub cap: bool,
 }
 
 impl LocalMesh {
