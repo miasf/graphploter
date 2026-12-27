@@ -30,6 +30,7 @@ pub mod branch;
 pub mod claim;
 pub mod coords;
 pub mod convergence;
+mod complex_shadow;
 pub mod accurate;
 pub mod critical;
 pub mod curvature;

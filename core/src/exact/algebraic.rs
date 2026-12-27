@@ -150,6 +150,11 @@ impl QRad {
         }
     }
 
+    /// $\sum q\sqrt r$ の項（平方因子の無い整数 r と、有理数の係数 q。r = 1 は有理数の項）
+    pub fn terms(&self) -> Vec<(Int, Rat)> {
+        self.0.iter().map(|(k, q)| (k.iter().fold(Int::ONE, |s, p| s * Int::from(*p)), q.clone())).collect()
+    }
+
     /// f64 の近似値（並べるため）
     pub fn approx(&self) -> f64 {
         self.0.iter().map(|(k, v)| v.to_f64().value() * (k.iter().product::<u64>() as f64).sqrt()).sum()
