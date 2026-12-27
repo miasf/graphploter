@@ -5374,8 +5374,8 @@
     // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）と、ほかの行と 1 つの図に合わせた行（jointRows.ts）: 図形にせず、どの図のことかを言う
     const member = jointed.members.get(item.id)
     // 複素数の媒介変数の範囲 |σ| ≤ 2（declarations.ts）も
-    const domain = declared.domains.get(item.id)
-    const spanRow = member !== undefined ? { info: member, error: undefined } : (domain !== undefined ? { info: domain, error: undefined } : spanned.rows.get(item.id))
+    const complexSpan = declared.domains.get(item.id)
+    const spanRow = member !== undefined ? { info: member, error: undefined } : complexSpan !== undefined ? { info: complexSpan, error: undefined } : spanned.rows.get(item.id)
     // 経路の範囲の行は、積分が使うことも言う（下の missingRangeSliders の道）
     if (spanRow && (member !== undefined || spanRow.error || rangePathOf(item) === null)) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる

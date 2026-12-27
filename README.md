@@ -472,6 +472,17 @@
     - 整数・自然数の文字のある組 $(n,x)\in\mathbb Z\times\mathbb R$・$(m,n)\in\mathbb N^2$（ℕ は 1 から）: その文字を使う行を、集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ として描く
       （$x^2+n^2\le5$ は線分 5 本。x・y・z は自分の軸、ほかの文字は空いた軸）。有理数 $\mathbb Q$ の文字を使う行は、絵では実数と見分けられないので、理由を書いて描かない。
       座標だけの組 $(x,y)\in\mathbb Z^2$ は、今までどおり格子点の図で、ほかの行の読みを変えない
+  - **複素数を媒介変数にした図形**（`core/src/declare/source.rs`・`domain.rs`・`web/src/lib/complexSpans.ts`）: $\sigma\in\mathbb C$ の行と $Q(\sigma)=(\sigma,\sigma^2)$ の行で、
+    実 2 つの媒介変数（$\operatorname{Re}\sigma,\operatorname{Im}\sigma$）の曲面を実 4 次元の中に描く（実の $t$ の曲線 $(t,t^2)$ とは別の図）。文字は $\tau$・$\zeta$・$\lambda$・$t$・$u_1$ でもよく、記号を直に打った τ・ζ も同じ
+    - 成分は、値がいつも実数なら 1 本の軸、そうでなければ実部・虚部の順に 2 本。$(\operatorname{Re}\sigma,\operatorname{Im}\sigma,\lvert\sigma\rvert)$ は 3 次元の曲面。どの軸が何かは行の説明に出る
+    - $(s,r)\in\mathbb C\times\mathbb R$ ; $Q(s,r)=(s,rs)$ は実 3 つの媒介変数の立体。$(z,w)\in\mathbb C^2$ も。組だけの行 $(\sigma,\sigma^2)$、1 行の集合 $\{(\sigma,\sigma^2)\mid\sigma\in\mathbb C\}$ も同じ
+    - 範囲の行: $\lvert\sigma\rvert\le2$（円板）・$1\le\lvert\sigma\rvert\le2$（環）・$0\le\operatorname{Im}\sigma\le\pi$（帯）・$0\le\arg\sigma\le\frac\pi3$（扇形）・$\lvert\sigma-1\rvert\le\lvert\sigma+1\rvert$（半平面）と、その組。
+      円板・環・帯・扇形・半円板・$\lvert\tau\rvert\ge1,\ \lvert\operatorname{Re}\tau\rvert\le\frac12,\ \operatorname{Im}\tau>0$ のような形は縁まで正しく、ほかの形の縁は折れ線の近似（説明にそう書く）。
+      $\lvert\sigma\rvert=1$・$\operatorname{Im}\sigma=1$ なら曲線。使う図のある範囲の行は、自分の図を描かずに、どの図に掛けたかを書く。範囲の無い向きは $[-2,2]$ だけを描き、そう書く
+    - 値が無限大になる点（$1/\sigma$ の $0$、$\tan\sigma$ の $\pm\frac\pi2$）は探して、まわりに穴を残す。$\sigma\ne0$ の行・$\sigma\in\mathbb C\setminus\{0\}$ で除いた点も
+    - $G(\sigma)=\operatorname{Re}(e^{ia}F(\sigma))$ のように、組を値にする関数の全体に $\operatorname{Re}$・$\operatorname{Im}$・共役・数の倍を掛けてよい。ほかの行が使う $F$ の行は、次元が足りなくても誤りにしない
+    - $Q(\sigma)=(\sigma^2,\sigma^4)$ は、像の点ごとに元の $\sigma$ が 2 つ（$\sigma$ と $-\sigma$）あると書く（範囲の中の 3 点の像で、方程式の解を全部数える）。頂点は元の $\sigma$ の値を持ち（`MeshResult::source_values`）、図の点を押すと $\operatorname{Re}\sigma$・$\operatorname{Im}\sigma$ が出る
+    - まだ描けないもの: 整数の文字との組、値が無限大になる点のある実 3 つ以上の媒介変数、2 つの文字を結ぶ等式の範囲、宣言の無い文字（どれも理由を書く）
   - **媒介変数の範囲を別の行に書く**（`web/src/lib/spanRows.ts`）: $P(u,v)=(u,v,uv)$ の行と、$0\le u\le2$・$-1\le v\le1$ の行。曲線・曲面の定義の引数と、組だけの行 $(u,v,t,u-v+t)$ の媒介変数に効く
     - 書き方は $0\le u\le2$・$2\ge u>0$・$0\le u,v\le1$・$u\in[0,1]$・$(s,\theta)\in[0,2]\times[0,\pi]$・$(u,v)\in[0,1]^2$。端にスライダーを使ってよい
     - 端が別の媒介変数の範囲 $0\le v\le u$・$0\le v\le u\le1$（三角形など）は、縁まで正しく描く。互いを端に使う $0\le u\le v$ と $0\le v\le u$ は、決まらないと書く
@@ -1295,6 +1306,7 @@ graphploter/
             ├── samples/discrete.ts    欄「離散数学」
             ├── samples/riemannSum.ts  欄「リーマン和とリーマン積分」（x の側を刻んで足すほう。2026-12-23 に「測度とルベーグ積分」から分けた）
             ├── samples/measure.ts     欄「測度とルベーグ積分」（集合の大きさを量って、値の側から足すほう。両方を比べるサンプルもここ）
+            ├── samples/complexSources.ts 複素数を媒介変数にした図形のサンプル 3 個（旧い欄「多変数（媒介変数4つ以上）」へ。画面では「4 次元の影と断面」）
             ├── samples/fv16a.ts       測度・積分・極限・点集合位相の動かして比べるサンプル 20 個（文書 25 の FV16a。上の 3 欄の終わりへ差し込む）
             ├── samples/fv17a.ts       複素・関数空間・偏微分方程式・数値計算と信号の動かして比べるサンプル 20 個（文書 25 の FV17a。6 欄の終わりへ差し込む）
             ├── samples/fv16b.ts       幾何（座標系・曲面と曲線・断面・凸・双曲幾何・フラクタルと敷き詰め）の動かして比べるサンプル 19 個（文書 25 の FV16b。欄「曲面・曲線」「座標系」「凸と不等式」「双曲幾何」「フラクタル」の終わりへ差し込む）

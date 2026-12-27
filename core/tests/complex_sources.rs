@@ -416,14 +416,20 @@ fn a_letter_without_some_points_is_declared_for_the_figure() {
 fn an_equation_with_an_integral_reads_the_declared_letter() {
     let k = |right: &str| kind(&["z∈ℂ", &format!("@int(r,0,1)((r+z)) ={right}")], &[], 3);
     let yes = k("((1)/(2))+z").unwrap();
-    assert!(yes.starts_with("成り立つ（真）"), "{yes}");
+    assert!(yes.starts_with("成り立つ（真）") && yes.contains("どの z でも"), "{yes}");
+    // 名前を付けた関数を通すと、今の判定では示せない（積分の中の決まっていない字）。真と言わずに、そう書く
+    let named = kind(&["z∈ℂ", "h(z)=@int(r,0,1)((r+z))", "h(z)=((1)/(2))+z"], &[], 3).unwrap();
+    assert!(named.starts_with("両辺は、調べた点のどれでも同じ値です（式では確かめられていません）"), "{named}");
     // 解のある等式は、真とも偽とも言わず、点を描く: ∫ = 0 は z = −1/2
     let zero = draw(&["z∈ℂ", "@int(r,0,1)((r+z)) =0"], &[], 3, XYZ);
     assert!(!zero.at.is_empty() && zero.at.iter().filter(|p| p[0].is_finite()).all(|p| (p[0] + 0.5).abs() < 1e-3 && p[1].abs() < 1e-3), "{} {:?}", zero.kind, zero.at);
-    for no in ["((1)/(3))+z", "((1)/(2))+conj(z)"] {
+    for no in ["((1)/(3))+z", "((1)/(2))+conj(z)", "((1)/(2))+ Re z"] {
         let got = k(no).unwrap_or_else(|e| e);
         assert!(!got.contains("成り立つ（真）"), "{no}: {got}");
     }
+    // 実数では真でも、複素数では偽
+    let got = kind(&["z∈ℂ", "@int(r,0,1)(ln(e^(z))) =z"], &[], 3).unwrap_or_else(|e| e);
+    assert!(!got.contains("成り立つ（真）"), "{got}");
 }
 
 #[test]

@@ -23,7 +23,7 @@ use crate::eval::{Params, Program};
 use crate::expand::Def;
 use crate::generic::body::{written, Scan};
 use crate::numbered::{shown, subscript, MAX_DIMS};
-use crate::parser::{Expr, Rel, Tok};
+use crate::parser::{Constant, Expr, Rel, Tok};
 use parts::{Pair, Poly, Splitter};
 use std::cell::RefCell;
 
@@ -696,7 +696,7 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
         split.letters.insert(n.clone(), (re, im));
     }
     let mut out = Out::default();
-    let mut whole = false;
+    let (mut whole, mut entire) = (false, true);
     for (at, chain) in chains.iter().enumerate() {
         // どの点でも成り立つ等式は、別の行の範囲があっても、今までの道が答える
         if at == own && out.parts.is_empty() {
@@ -704,6 +704,7 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
         }
         let mut sides: Vec<Vec<Pair>> = Vec::new();
         for (side, e) in chain.exprs.iter().enumerate() {
+            entire &= used.iter().all(|n| holomorphic(e, n, 0));
             let e = crate::expand::expand(e, params)?;
             let mut vars = Vec::new();
             e.collect_vars(&mut vars);
@@ -741,8 +742,9 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
             }
         }
     }
-    // ∫・Σ のある等式がどの点でも成り立つかは、座標と同じ字のままでは確かめられないので、ほかの字に替えて聞く
-    let renamed = |text: String, what: What| match (whole, used.as_slice()) {
+    // ∫・Σ のある等式がどの点でも成り立つかは、座標と同じ字のままでは確かめられないので、ほかの字に替えて聞く。
+    // その判定は字を実数と読むので、両辺が正則で、実数で成り立てば複素数でも成り立つとき（一致の定理）だけ
+    let renamed = |text: String, what: What| match (whole && entire, used.as_slice()) {
         (true, [n]) => match placed_letter(&s, n, params) {
             Some((ask, letter)) => (text, What::Renamed { ask, letter, face: face(n), reading: Box::new(what) }),
             None => (text, what),
@@ -788,6 +790,31 @@ fn written_side(row: &str, chains: usize, k: usize) -> Option<&str> {
     (chains == 1 && sides.len() == 2 && !row.contains(['<', '>'])).then(|| sides[k].trim()).filter(|t| t.contains("@int(") || t.contains("@sum(") || t.contains('('))
 }
 
+/// 展開の前の式が、文字 `n` の、枝分かれの無い正則な式（四則・整数乗・e^z・sin z などと、その ∫・Σ・定義した関数）と、形から分かるか
+fn holomorphic(e: &Expr, n: &str, depth: usize) -> bool {
+    use crate::functions::Func;
+    use crate::parser::BinOp;
+    let on = |e: &Expr| holomorphic(e, n, depth);
+    match e {
+        Expr::Apply { name, primes: 0, args } if depth < 8 => match crate::expand::current_defs().get(name) {
+            Some(Def::Function { args: ps, body }) if ps.len() == args.len() => ps.iter().zip(args).all(|(p, a)| !a.uses_var(n) || on(a) && holomorphic(body, p, depth + 1)),
+            _ => !e.uses_var(n),
+        },
+        _ if !e.uses_var(n) => true,
+        Expr::Var(_) => true,
+        Expr::Neg(a) => on(a),
+        Expr::Bin(BinOp::Pow, a, k) => match (&**a, &**k) {
+            (a, Expr::Num(k)) if k.fract() == 0.0 => on(a),
+            (Expr::Const(Constant::E), k) => on(k),
+            _ => false,
+        },
+        Expr::Bin(_, a, b) => on(a) && on(b),
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, v) => v.iter().all(on),
+        Expr::Binder { op, args, body, .. } if op == "int" || op == "sum" => args.iter().all(on) && on(body),
+        _ => false,
+    }
+}
+
 /// 行の文字 `n` を、行にもスライダーにも無い、座標でない字に替えた文と、その字
 fn placed_letter(s: &Scan, n: &str, params: &Params) -> Option<(String, String)> {
     let busy = s.names();
@@ -800,6 +827,10 @@ fn placed_letter(s: &Scan, n: &str, params: &Params) -> Option<(String, String)>
         from = s.end(k);
     }
     out.push_str(&s.chars(from, s.len()));
+    // h(q) = … のままだと、2 つ目の定義の行に読める
+    if let ([l, r], Some(Tok::LParen)) = (split_at(&out, '=').as_slice(), s.tok(1)) {
+        out = format!("{r}={l}");
+    }
     Some((out, free.to_string()))
 }
 

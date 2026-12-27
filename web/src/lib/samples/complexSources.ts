@@ -46,7 +46,8 @@ export const COMPLEX_SOURCES: Sample[] = [
       { latex: F`\left|\sigma\right|\le2.5` },
       { latex: F`P\left(\sigma\right)=\left(\sigma,\frac{b}{\sigma}\right)`, options: { color: PURPLE, opacity: 0.85 } },
     ],
-    view: { dims: 4, half: 2.8 },
+    // 4 次元の遠近法は切る（極のまわりは Im(b/σ) がいくらでも大きく、遠近で引き伸ばされて無い板に見える）
+    view: { dims: 4, rotation: {}, perspective: 0, half: 2.8 },
     play: 'b',
   },
 ]
