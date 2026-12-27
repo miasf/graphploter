@@ -197,11 +197,23 @@ fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Val> {
     }
     // 番号の範囲が有限個に決まるときだけ（#{k ∈ ℕ ∣ k² ≤ n} を、途中で打ち切った和にしない）。ほかは、引数の値を入れてから数える
     let range = SetE::Builder { point: point.clone(), cond: Box::new(Formula::And(outer.clone())) };
-    crate::views::set_size::elements(&range, x.params)?;
+    let endless = |f: &Formula| matches!(f, Formula::In(_, s) if whole_numbers(s));
+    if outer.iter().any(endless) {
+        crate::views::set_size::elements(&range, x.params)?;
+    }
     let cond = |list: Vec<Formula>| Expr::Cond(Box::new(Formula::And(list)));
     let case = |args: Vec<Expr>| Expr::Op { op: "case".into(), args };
     let one = Expr::Op { op: "cases".into(), args: vec![case(vec![Expr::Num(1.0), cond(inner)]), case(vec![Expr::Num(0.0)])] };
     x.val(&Expr::Op { op: "sumset".into(), args: vec![point.clone(), cond(outer), one] }).ok()
+}
+
+/// ℕ・ℤ か、それを因子に持つ直積か（終わりの無い番号の範囲）
+fn whole_numbers(s: &SetE) -> bool {
+    match s {
+        SetE::Numbers(_) => true,
+        SetE::Product(v) => v.iter().any(whole_numbers),
+        _ => false,
+    }
 }
 
 /// 集合の外から来る文字（内包の要素の名前は除く）

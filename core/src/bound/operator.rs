@@ -31,6 +31,12 @@ pub(super) fn letters(toks: &mut [Token], close: &[usize]) {
         let first = if toks[head + 1].tok == Tok::LParen { head + 2 } else { head + 1 };
         let semi = until(toks, close, head + 1, &|t| *t == Tok::Semi);
         let names = if semi < end { first..semi } else { first..first + 1 };
+        // 文字だけの並びのとき。式の極限 `@mlim((e^(x)),(1))` の頭の e は定数
+        let plain = |j: usize| name_at(toks, j).is_some() || matches!(toks[j].tok, Tok::Comma | Tok::RParen);
+        let alone = matches!(toks.get(names.end).map(|t| &t.tok), Some(Tok::Comma | Tok::Semi | Tok::RParen | Tok::Sym('∈')));
+        if !alone || !names.clone().all(plain) {
+            continue;
+        }
         let constant = |t: &Token| matches!(t.tok, Tok::Const(Constant::E)) || choice && matches!(t.tok, Tok::Const(Constant::I));
         let moved: Vec<String> = names.filter(|&j| constant(&toks[j])).filter_map(|j| name_at(toks, j).map(String::from)).collect();
         if moved.is_empty() {
@@ -86,7 +92,7 @@ mod tests {
         ] {
             assert_eq!(constants(src), 0, "{src}");
         }
-        for (src, n) in [("@sum(k,1,3) e^(k)", 1), ("@sum(e,1,3) e+e", 1), ("@sum(e,1,3) e=e", 1), ("@max(x,0,e) e x", 2), ("@sumset(k; k∈⦃1,2⦄) i^(k)", 1), ("e+@prod(e,1,2) e", 1)] {
+        for (src, n) in [("@sum(k,1,3) e^(k)", 1), ("@sum(e,1,3) e+e", 1), ("@sum(e,1,3) e=e", 1), ("@max(x,0,e) e x", 2), ("@sumset(k; k∈⦃1,2⦄) i^(k)", 1), ("@mlim((e^(x)),(1)) x", 1), ("e+@prod(e,1,2) e", 1)] {
             assert_eq!(constants(src), n, "{src}");
         }
     }
