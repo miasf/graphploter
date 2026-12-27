@@ -9022,7 +9022,7 @@ pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
 }
 
 /// 一様な格子（m × m 個の点が `count / m²` 枚）の三角形。[`project`] と同じ並び・向き
-fn grid_tris(m: usize, count: usize) -> Vec<u32> {
+pub(crate) fn grid_tris(m: usize, count: usize) -> Vec<u32> {
     let n = m - 1;
     let mut out = Vec::with_capacity(count / (m * m) * n * n * 6);
     for base in (0..count).step_by(m * m) {
@@ -11229,6 +11229,8 @@ pub struct View {
     pub clip: Vec<(ViewRow, f64, f64)>,
     /// 世界の見方で写すときの、世界の回転を掛ける前の 3 行（断面の図の 1 次式 [`local_affine`] に使う）。ふつうの射影では None
     pub own: Option<[ViewRow; 3]>,
+    /// 式で決めた表示範囲（[`crate::clip_region`]）
+    pub region: Option<crate::clip_region::Placed>,
 }
 
 /// 透視の倍率の分母（1 − 奥行き / 距離）の下の限り
@@ -11370,6 +11372,8 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
     }
     let cut = clip_shape(shape, &view.clip);
     let shape = cut.as_ref().unwrap_or(shape);
+    let kept = crate::clip_region::clip(shape, view, dom);
+    let shape = kept.as_ref().unwrap_or(shape);
     let d = shape.dims;
     let count = shape.points.len().checked_div(d).unwrap_or(0);
     let to3 = |k: usize| view.apply(&shape.points[k * d..(k + 1) * d]);
@@ -11513,7 +11517,7 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
         compute_normals(&mut mesh);
     }
     mesh.keep_full = shape.keep_full;
-    if cut.is_some() {
+    if cut.is_some() || kept.is_some() {
         mesh.lod.clear(); // 粗い版は切る前の格子なので使わない
     }
     mesh
