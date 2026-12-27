@@ -126,6 +126,12 @@ fn systems_of_equations_in_vectors() {
     assert_eq!(exact(&[A, "b=(1,0)"], "{vec_x} '=A {vec_x} +b"), exact(&[], "x'=3x+y+1, y'=x+3y"));
     assert_eq!(exact(&[A], "{vec_x} ''=-A {vec_x}"), exact(&[], "x''=-3x-y, y''=-x-3y"));
     assert_eq!(exact(&["R=⟦0,1,0;-1,0,0;0,0,1⟧"], "@diff(t) {vec_u} =R {vec_u}"), exact(&[], "x'=y, y'=-x, z'=z"));
+    // 初めの条件（ベクトルで・名前で・座標で）
+    let start = exact(&[], "x'=2y, y'=x, x(0)=1, y(0)=3");
+    assert!(start.starts_with("x="), "{start}");
+    all_give(&[B, "c=(1,3)"], &start, &["{vec_x} '=B {vec_x} , {vec_x} (0)=(1,3)", "@diff(t) {vec_x} =B {vec_x} , {vec_x} (0)= ⟦1;3⟧", "{vec_u} '=B {vec_u} , {vec_u} (0)=c", "@diff( t) (x,y)=(2y,x), x(0)=1, y(0)=3"]);
+    let kind = read(&[B], "@diff( t) (x,y)=B(x,y), x(0)=1, y(0)=3");
+    assert!(!kind.contains("関係しない"), "{kind}");
     // 数の方程式・決めた x(t) についての等式は、今までのまま
     assert_eq!(exact(&[], "x'=-x"), "x=C_1e^{-t}");
     let given = ["x(t)=t^(2)", "y(t)=t^(3)"];

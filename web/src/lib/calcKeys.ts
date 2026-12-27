@@ -584,7 +584,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     { ...key('A⁻¹', '#@^{-1}', '逆行列（長押しで擬似逆行列 A⁺。逆行列の無い行列・正方でない行列にも使え、A⁺b は Ax = b の最小の長さの最小二乗解。有限の関係 R なら R⁺ は推移閉包、R* は反射推移閉包）'), variants: ['#@^{+}', '#@^{\\ast}'] },
     // 行列の関数（文書 37 の LN4）
     { ...key('Aⁿ', '#@^{#?}', '行列のべき（整数。成分が整数・分数なら 1000 乗でも正確に。長押しで行列の指数関数 e^A・e^{tA}・平方根 √A・対数 ln A・成分ごとのべき・積分 ∫₀ᵗ e^{sA} ds・小さな変化を順に掛ける積の積分 ∏(I + A(s) ds) と P exp ∫ A(s) ds）'), variants: ['e^{#?}', 'e^{tA}', '\\sqrt{A}', '\\ln\\left(A\\right)', '#@^{\\circ#?}', '\\int_{0}^{#?}e^{sA}\\,ds', '\\prod_{#?}^{#?}\\left(I+A\\left(s\\right)\\,ds\\right)', '\\mathcal{P}\\exp\\int_{#?}^{#?}A\\left(s\\right)\\,ds'] },
-    key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
+    { ...key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列。長押しで、その次元 nullity A）'), variants: ['\\operatorname{nullity}#?'] },
     // 張る空間 span{v₁, v₂}（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）は Im の長押し
     {
       ...key('Im', '\\operatorname{Im}#?', '像 Im A（列ベクトルが張る空間。1 行にそれだけなら、点・直線・平面。説明に式も出る。長押しで張る空間 span{v₁, v₂}（ベクトルをカンマで並べる。1 本なら直線））'),
@@ -592,16 +592,16 @@ export const MATRIX_ROWS: CalcKey[][] = [
     },
     // 大きい順の固有値（文書 37 の LN8）
     {
-      ...key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル。長押しで、大きい順の固有値 λ₁(A)・いちばん小さい λ_min(A)・いちばん大きい λ_max(A)）'),
-      variants: ['\\lambda_{1}\\left(#?\\right)', '\\lambda_{\\min}\\left(#?\\right)', '\\lambda_{\\max}\\left(#?\\right)'],
+      ...key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル。長押しで、大きい順の固有値 λ₁(A)・いちばん小さい λ_min(A)・いちばん大きい λ_max(A)・固有多項式 χ_A(λ)）'),
+      variants: ['\\lambda_{1}\\left(#?\\right)', '\\lambda_{\\min}\\left(#?\\right)', '\\lambda_{\\max}\\left(#?\\right)', '\\chi_{A}\\left(\\lambda\\right)'],
     },
     // 行列の値（文書 30 の DF4）
     {
-      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),
-      variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\lVert #?\\rVert', '\\operatorname{cond}\\left(#?\\right)', '\\lVert A\\rVert\\lVert A^{-1}\\rVert', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
+      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・大きい方から k 番目の σ_k(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),
+      variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\sigma_{1}\\left(#?\\right)', '\\lVert #?\\rVert', '\\operatorname{cond}\\left(#?\\right)', '\\lVert A\\rVert\\lVert A^{-1}\\rVert', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
     },
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
-    { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角）・成分ごとの積 A ∘ B・交換子 [A, B] = AB − BA・列を縦に積んだ vec(A)）'), variants: ['\\oplus', '\\circ', '\\left[A,B\\right]', '\\operatorname{vec}\\left(#?\\right)'] },
+    { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角）・成分ごとの積 A ∘ B・A ⊙ B・交換子 [A, B] = AB − BA・列を縦に積んだ vec(A)）'), variants: ['\\oplus', '\\circ', '\\odot', '\\left[A,B\\right]', '\\operatorname{vec}\\left(#?\\right)'] },
   ],
 
   [

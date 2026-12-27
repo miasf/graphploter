@@ -156,7 +156,7 @@ fn argument(cs: &[char], at: usize) -> Option<(String, usize)> {
 
 /// 名前で呼ぶもの
 fn named(cs: &[char], k: usize, sizes: &Sizes) -> Option<(String, usize)> {
-    if !matches!(cs[k], '{' | 'p') || !starts_word(cs, k) {
+    if !matches!(cs[k], '{' | 'p' | 'n') || !starts_word(cs, k) {
         return None;
     }
     let here = |w: &str| cs[k..].iter().copied().take(w.chars().count()).eq(w.chars()).then(|| k + w.chars().count());
@@ -175,7 +175,7 @@ fn named(cs: &[char], k: usize, sizes: &Sizes) -> Option<(String, usize)> {
             n => format!("@{}({n},{inner})", super::matrix_values::SINGULAR),
         }, to));
     }
-    if let Some(at) = here("{nullity}").filter(|_| !sizes.taken("nullity")) {
+    if let Some(at) = here("{nullity}").or_else(|| here("nullity")).filter(|_| !sizes.taken("nullity")) {
         let (inner, to) = argument(cs, at)?;
         sizes.of(&inner)?;
         return Some((format!("@dim(@ker({inner}))"), to));
@@ -321,7 +321,7 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
 
 /// 行と定義の行を読み替える。直した定義の行（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    const MARKS: [&str; 12] = ["{cond}", ",op)", ",F)", "{sigma}_", "{nullity}", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall("];
+    const MARKS: [&str; 12] = ["{cond}", ",op)", ",F)", "{sigma}_", "nullity", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall("];
     let marked = |l: &str| MARKS.iter().any(|m| l.contains(m));
     let all = || src.lines().chain(rows.iter().map(String::as_str));
     // 行列が 1 つも無い頁は、すぐ帰る
@@ -362,6 +362,7 @@ mod tests {
         assert_eq!(opened(a, "{sigma}_1(A)+{sigma}_2(C)"), "{sigma}_(max)(A)+{sigma}_(min)(C)");
         assert_eq!(opened(a, "{sigma}_1(6)"), "{sigma}_1(6)");
         assert_eq!(opened(a, "{nullity} C^(T)"), "@dim(@ker(C^(T)))");
+        assert_eq!(opened(a, "2nullity (C)"), "2@dim(@ker(C))");
         assert_eq!(opened(a, "(A⊙A)^(2)⊙A"), "(A∘A)^(2)∘A");
         assert_eq!(opened(a, "P⊙Q"), "P⊙Q");
         assert_eq!(opened(a, "p_(A)( {lambda} )"), "{chi_A}( {lambda} )");

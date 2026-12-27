@@ -413,7 +413,8 @@ pub(crate) fn flow(source: &str, params: &Params) -> Option<(String, Option<Stri
     if !(source.contains('\'') || source.contains("@diff(") || source.contains("((d")) || source.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥".contains(c)) {
         return None;
     }
-    let (left, right) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
+    let parts: Vec<String> = super::split_args(source)?.into_iter().map(|a| a.text).collect();
+    let (left, right) = parts.first()?.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let (unknown, k) = rate(left.trim())?;
     if params.contains_key("t") || super::matrix_functions::vector_equation(source, params).is_some() {
         return None;
@@ -438,11 +439,13 @@ pub(crate) fn flow(source: &str, params: &Params) -> Option<(String, Option<Stri
                 return None;
             }
             let shown = bare.trim_start_matches("vec_").to_string();
-            let made = (2..=3).find_map(|n| {
+            let (n, made) = (2..=3).find_map(|n| {
                 let point = format!(" ⟦{}⟧ ", ["x", "y", "z"][..n].join(";"));
                 let text = put(right, &v, &point);
-                (text != right && fits(&text, n)).then(|| format!("{}={text}", head(n)))
+                (text != right && fits(&text, n)).then(|| (n, format!("{}={text}", head(n))))
             })?;
+            let given = parts[1..].iter().map(|p| start(p, &v, n)).collect::<Option<Vec<_>>>()?;
+            let made = std::iter::once(made).chain(given).collect::<Vec<_>>().join(", ");
             Some((made, Some(format!("{shown} は (x, y) などの点と読みました"))))
         }
         Unknown::Written(n, at) => {
@@ -451,9 +454,29 @@ pub(crate) fn flow(source: &str, params: &Params) -> Option<(String, Option<Stri
                 return None;
             }
             let text = if at { ["x", "y", "z"][..n].iter().fold(right.to_string(), |t, c| put_at(&t, c)) } else { right.to_string() };
-            fits(&text, n).then(|| (format!("{}={text}", head(n)), None))
+            fits(&text, n).then(|| (std::iter::once(format!("{}={text}", head(n))).chain(parts[1..].iter().cloned()).collect::<Vec<_>>().join(", "), None))
         }
     }
+}
+
+/// 初めの条件 $\vec x(0)=(1,0)$・$\vec x'(0)=b$ を、座標ごとの条件に。座標で書いた条件 `x(0)=1` はそのまま
+fn start(part: &str, v: &str, n: usize) -> Option<String> {
+    let (left, right) = part.split_once('=')?;
+    let left: String = left.chars().filter(|c| *c != ' ').collect();
+    let Some(at) = left.strip_prefix(v).filter(|r| r.trim_start_matches('\'').starts_with('(')) else {
+        return Some(part.to_string());
+    };
+    let t = right.trim();
+    let items: Vec<String> = if let Some(inner) = t.strip_prefix('⟦').and_then(|t| t.strip_suffix('⟧')).filter(|t| !t.contains(['⟦', ','])) {
+        inner.split(';').map(|c| c.trim().to_string()).collect()
+    } else if t.starts_with('(') && super::matching(&t.chars().collect::<Vec<_>>(), 0) == Some(t.chars().count() - 1) {
+        super::split_args(&t[1..t.len() - 1])?.into_iter().map(|a| a.text.trim().to_string()).collect()
+    } else if crate::expand::is_defined(t.trim_matches(['{', '}'])) {
+        (1..=n).map(|k| format!("{t}_({k})")).collect()
+    } else {
+        return None;
+    };
+    (items.len() == n).then(|| items.iter().zip(["x", "y", "z"]).map(|(c, x)| format!("{x}{at}={c}")).collect::<Vec<_>>().join(", "))
 }
 
 /// `x(t)` を `x` に
@@ -463,7 +486,7 @@ fn put_at(text: &str, c: &str) -> String {
 
 /// 左辺が座標の導関数の並び・右辺がある等式の形か（字だけで見る。値は [`flow`] が確かめる）
 pub(crate) fn is_flow(source: &str) -> bool {
-    !source.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥".contains(c)) && source.split_once('=').is_some_and(|(l, r)| !r.contains('=') && matches!(rate(l.trim()), Some((Unknown::Written(..), _))))
+    !source.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥".contains(c)) && super::split_args(source).and_then(|p| p.into_iter().next()).and_then(|p| rate(p.text.split_once('=')?.0.trim())).is_some_and(|(u, _)| matches!(u, Unknown::Written(..)))
 }
 
 /// 複素数の成分の行列の値も、行の下に大きさを出す（成分は厳密値の欄）
