@@ -318,6 +318,77 @@ enum Seen {
     Nothing,
 }
 
+/// 探している点の条件（∃ なら範囲と中身、∀ なら範囲と「中身の否定」）を、「かつ」の項に分けたもの。組の所属は座標の条件に開く
+fn wanted(h: &Heads) -> Vec<Formula> {
+    fn add(f: &Formula, depth: usize, out: &mut Vec<Formula>) {
+        for g in conjuncts(f) {
+            match g {
+                Formula::True | Formula::In(_, SetE::Numbers('ℂ')) => {}
+                Formula::Not(x) if matches!(**x, Formula::False | Formula::In(_, SetE::Empty)) => {}
+                Formula::In(Expr::Tuple(v), s) if depth < 8 => match super::opened(v, s, 0) {
+                    Some(o) => add(&o, depth + 1, out),
+                    None => out.push(g.clone()),
+                },
+                g => out.push(g.clone()),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    h.guards.iter().for_each(|g| add(g, 0, &mut out));
+    match &h.body {
+        body if h.exists => add(body, 0, &mut out),
+        Formula::Implies(a, b) => {
+            add(a, 0, &mut out);
+            add(&Formula::Not(b.clone()), 0, &mut out);
+        }
+        body => add(&Formula::Not(Box::new(body.clone())), 0, &mut out),
+    }
+    // A = ∅ は「A の点なら ∅ の点、かつ逆」と読むので、同じ条件が 2 度出る
+    let mut once: Vec<Formula> = Vec::new();
+    for g in out {
+        if !once.contains(&g) {
+            once.push(g);
+        }
+    }
+    once
+}
+
+/// 2 つ以上の変数の例・反例を、方程式を 1 つの変数について解いて作る: ほかの変数に簡単な数を入れ、残りの 1 変数の方程式の解を入れて調べる。
+/// 条件が多項式の方程式 1 つだけなら、解が式で書けなくても、代数学の基本定理で解はある
+fn by_solving(h: &Heads, holds: &dyn Fn(&[(Expr, Expr)]) -> Option<bool>) -> Option<Found> {
+    let all = wanted(h);
+    let equations: Vec<&Formula> = all.iter().filter(|g| matches!(region::single(g), Some((_, Rel::Eq, _)))).collect();
+    let others: Vec<(Expr, Expr)> = points().into_iter().take(6).collect();
+    for (k, z) in h.names.iter().enumerate().filter(|(_, z)| z.complex) {
+        for p in &others {
+            if p.1 != ZERO && h.names.iter().any(|n| !n.complex) {
+                continue;
+            }
+            let value = number(&p.0, &p.1);
+            for e in &equations {
+                let e = substitute(e, &|n: &str| (n != z.name && h.names.iter().any(|m| m.name == n)).then(|| value.clone()));
+                for (root, text_of) in roots(&e, &z.name).map_or(Vec::new(), |r| r.0) {
+                    let at: Vec<(Expr, Expr)> = (0..h.names.len()).map(|j| if j == k { region::split(&root) } else { p.clone() }).collect();
+                    if holds(&at) == Some(true) {
+                        let told = |j: usize| if j == k { text_of.clone() } else { text(p) };
+                        return Some(Found::known(h.exists, h.names.iter().enumerate().map(|(j, n)| (n.name.clone(), format!("= {}", told(j)))).collect()));
+                    }
+                }
+                if let (1, Some((a, _, b))) = (all.len(), region::single(&e)) {
+                    let d = super::open(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())));
+                    let mut names = Vec::new();
+                    d.collect_vars(&mut names);
+                    let closed = names.iter().all(|n| *n == z.name || crate::expand::is_slider(n));
+                    if closed && region::polynomial(&d, &z.name).is_some_and(|c| c.len() > 1) {
+                        return Some(Found::known(h.exists, Vec::new()));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 /// 頭の量化に点を入れて、例（∃）・反例（∀）を探す
 fn search(f: &Formula, params: &Params) -> Option<Seen> {
     let h = heads(f)?;
@@ -376,6 +447,9 @@ fn search(f: &Formula, params: &Params) -> Option<Seen> {
                 if holds(&at) == Some(true) {
                     return Some(shown(&at));
                 }
+            }
+            if let Some(found) = by_solving(&h, &holds) {
+                return Some(Seen::At(found));
             }
         }
         [] => {}
@@ -450,7 +524,34 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<Found> {
     Some(found)
 }
 
+/// 量化の文どうしの「でない・かつ・または」（A = ∅ は ¬∃p ∈ A）を、1 つずつ決めて合わせる。どれかが決まらず、残りでも決まらなければ None
+fn by_parts(f: &Formula, params: &Params) -> Option<Found> {
+    let quantified = |v: &[Formula]| v.iter().any(judge::quantified);
+    match f {
+        Formula::Not(g) if judge::quantified(g) => {
+            let mut found = decided(g, params)?;
+            found.truth = Some(!found.truth?);
+            Some(found)
+        }
+        Formula::And(v) | Formula::Or(v) if v.len() <= 8 && quantified(v) => {
+            // 「または」は 1 つ真なら真、「かつ」は 1 つ偽なら偽
+            let stop = matches!(f, Formula::Or(_));
+            let parts: Vec<Option<Found>> = v.iter().map(|g| decided(g, params)).collect();
+            let used: Vec<String> = parts.iter().flatten().flat_map(|p| p.used.iter().cloned()).collect();
+            if parts.iter().all(|p| p.as_ref().is_some_and(|p| p.truth == Some(!stop))) {
+                return Some(Found { truth: Some(!stop), at: Vec::new(), used });
+            }
+            let one = parts.into_iter().flatten().find(|p| p.truth == Some(stop))?;
+            Some(Found { used, ..one })
+        }
+        _ => None,
+    }
+}
+
 fn decided(f: &Formula, params: &Params) -> Option<Found> {
+    if let Some(found) = by_parts(f, params) {
+        return Some(found);
+    }
     let real = lower(f)?;
     let head = heads(f);
     let ready = match &real {

@@ -57,6 +57,21 @@ fn complex_lines_and_real_lines() {
     check(&s, &["B⊆A", "D⊆A", "D⊆B", "B⊆D", "B=D"], &[("A=B", "(i, i)"), ("A⊆B", "(i, i)"), ("A⊆D", "(i, i)")]);
 }
 
+/// 1 本の多項式の方程式は、解が式で書けなくても、複素数の点を必ずもつ（代数学の基本定理）。係数が全部 0 なら別
+#[test]
+fn one_polynomial_equation_always_has_complex_points() {
+    for a in [-1.0, -0.7, 0.2, 3.0] {
+        for f in ["x^(2)+y^(2)=a", "x^(5)-x y+y^(3)=a+7", "x^(5)-x+y^(5)-y=a", "a x+0 y=1"] {
+            let s = Sets::new().slider("a", a).def(&braces(&format!("A={{(x,y)∣((x,y)∈ℂ^(2))∧({f})}}")));
+            check(&s, &["A≠∅"], &[("A=∅", "")]);
+        }
+        for f in ["(a-a) x+(a-a) y=1", "(x y=1)∧(x=0)", "(x+y=1)∧(x+y=2)"] {
+            let s = Sets::new().slider("a", a).def(&braces(&format!("A={{(x,y)∣((x,y)∈ℂ^(2))∧({f})}}")));
+            check(&s, &["A=∅"], &[("A≠∅", "")]);
+        }
+    }
+}
+
 /// 決まらないときは「決められない」と言う（実数の点に反例が無いだけの「真」にしない）
 #[test]
 fn unknown_is_said_so() {
