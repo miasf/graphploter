@@ -472,6 +472,15 @@
     - 整数・自然数の文字のある組 $(n,x)\in\mathbb Z\times\mathbb R$・$(m,n)\in\mathbb N^2$（ℕ は 1 から）: その文字を使う行を、集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ として描く
       （$x^2+n^2\le5$ は線分 5 本。x・y・z は自分の軸、ほかの文字は空いた軸）。有理数 $\mathbb Q$ の文字を使う行は、絵では実数と見分けられないので、理由を書いて描かない。
       座標だけの組 $(x,y)\in\mathbb Z^2$ は、今までどおり格子点の図で、ほかの行の読みを変えない
+  - **複素数の関係式の影と、影の 1 点の上の解**（`core/src/complex_shadow.rs`。計算と口 `view_ask('complexshadow', …)` だけで、画面はまだ）:
+    $Z=p+iq\in\mathbb C^n$ と置き、実の切り口 $R(p)$・実部の影 $\{p\mid\exists q\ R(p+iq)\}$・虚部の影 $\{q\mid\exists p\ R(p+iq)\}$・決めた $p$ の上の $\{q\mid R(p+iq)\}$ を、別のものとして答える
+    - $x^2+y^2=4$ の切り口は半径 2 の円、実部の影は $x^2+y^2\ge4$（外側の全体）。$(3,0)$ の上は $(0,\pm\sqrt5)$ の 2 点、円の上は 1 点、中は空。
+      $2x^2+2y^2+2z^2=1$ の外の点の上は、$p$ に垂直な半径 $\sqrt{\lVert p\rVert^2-\frac12}$ の円。$x^2=3$（$\mathbb C^1$）の影は 2 点だけ
+    - $\lvert x\rvert^2+\lvert y\rvert^2=4$ は切り口が同じ円でも影は円板、$x^2+y^2=-1$ は切り口が空でも影は全体。$xy=1$ の影は $0<p_1p_2\le1$ と原点
+    - $\lVert(\operatorname{Im}x,\operatorname{Im}y)\rVert\le L$ を足すと影は円環・殻（$\lvert\operatorname{Im}x\rvert\le L$, $\lvert\operatorname{Im}y\rvert\le L$ の箱とは別の形）
+    - 読める式: 四則・整数乗・共役・$\operatorname{Re}$・$\operatorname{Im}$・$\lvert\cdot\rvert$・$\lVert\cdot\rVert$ の多項式の等式・不等式と、∧・∨・¬・カンマ、集合 $\{(x,y)\in\mathbb C^2\mid\dots\}$、名前の集合・関数・スライダー
+    - 2 次の正則な式と、文字を消せる式の影は、条件の式（厳密）で返す。消せない式（$x^4+y^4=1$ など）は「点ごと」で、点の上の解の有無・個数・種類（円・直線・双曲線など）と寸法を厳密に決める。
+      決められなければ「空」とは言わず理由を書く。$\pi$ のように平方根で書けない係数は丸めて、近似と書く
   - **媒介変数の範囲を別の行に書く**（`web/src/lib/spanRows.ts`）: $P(u,v)=(u,v,uv)$ の行と、$0\le u\le2$・$-1\le v\le1$ の行。曲線・曲面の定義の引数と、組だけの行 $(u,v,t,u-v+t)$ の媒介変数に効く
     - 書き方は $0\le u\le2$・$2\ge u>0$・$0\le u,v\le1$・$u\in[0,1]$・$(s,\theta)\in[0,2]\times[0,\pi]$・$(u,v)\in[0,1]^2$。端にスライダーを使ってよい
     - 端が別の媒介変数の範囲 $0\le v\le u$・$0\le v\le u\le1$（三角形など）は、縁まで正しく描く。互いを端に使う $0\le u\le v$ と $0\le v\le u$ は、決まらないと書く
