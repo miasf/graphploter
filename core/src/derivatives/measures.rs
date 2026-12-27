@@ -66,9 +66,11 @@ fn given(line: &str) -> Option<Given> {
         (n >= 2 && var(&s, n - 2) == Some("d")).then_some(())?;
         let v = var(&s, n - 1)?.to_string();
         let body = s.chars(0, s.start(n - 2)).trim().to_string();
+        // dη = 2u du∧dv・dg = e^v du+… は微分形式、dν = dF（F は関数）は増分の測度
+        let single = !body.contains(['∧', '⊗']) && !(0..n - 2).any(|k| var(&s, k) == Some("d"));
         let body = if body.is_empty() { "1".into() } else { body };
-        let letter = if v.chars().count() == 1 { Letter::One(v) } else { Letter::By(v) };
-        return (name != "x").then_some(Given { name, body, letter });
+        let letter = if matches!(v.as_str(), "x" | "t" | "s" | "u" | "y") { Letter::One(v) } else if v.chars().count() > 1 { Letter::By(v) } else { return None };
+        return (single && name.chars().count() > 1).then_some(Given { name, body, letter });
     }
     (h.len_tokens() == 4 && h.tok(1) == Some(&Tok::LParen) && var(&h, 2)?.chars().next()?.is_uppercase()).then_some(())?;
     let set = var(&h, 2)?.to_string();
@@ -76,7 +78,11 @@ fn given(line: &str) -> Option<Given> {
     let (v, rest) = rest.split_once("})")?;
     let s = Scan::new(rest)?;
     (s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1)).then_some(())?;
-    let letter = if v == "A" { Letter::Plane } else if v.chars().count() == 1 { Letter::One(v.into()) } else { return None };
+    let letter = match v {
+        "A" => Letter::Plane,
+        "x" | "t" | "s" | "u" | "y" => Letter::One(v.into()),
+        _ => return None,
+    };
     Some(Given { name: var(&h, 0)?.to_string(), body: rest.trim().to_string(), letter })
 }
 
@@ -104,8 +110,16 @@ pub(crate) fn letters(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
             let set = !line.trim_start().starts_with("d ");
             let turned = v != "x" && !crate::generic::uses(&g.body, "x") && !sheet.params.contains_key(v);
             let own = written(&g.name);
-            if first && (turned || set && !named && v == "x" && used(&g.name)) && (turned || v == "x") {
+            // dη=… の η を、ほかの行が形式・関数と決めていれば、測度の定義でない
+            let otherwise = sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| Scan::new(h).is_some_and(|h| var(&h, 0) == Some(g.name.as_str())))) && !set;
+            if first && !otherwise && (turned || set && !named && v == "x" && used(&g.name)) && (turned || v == "x") {
                 let body = if turned { renamed(&g.body, v, "x") } else { g.body.clone() };
+                // 1 文字の名前 m(A) は、集合の関数の形のまま
+                if set && g.name.chars().count() == 1 {
+                    let head = line.split('=').next().unwrap_or_default().trim_end();
+                    let a = head.rsplit('(').next().unwrap_or_default().trim_end_matches(')');
+                    return Ok(turned.then(|| format!("{head}= @intset((x,y),(x,y)∈{a}; {{d_x}})({body})")));
+                }
                 return Ok(Some(format!("d {own} =({body}) dx")));
             }
         }

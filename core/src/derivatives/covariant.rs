@@ -278,7 +278,7 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
             let pulled = |j: usize| s.tok(j) == Some(&Tok::Caret) && var(&s, j + 2) == Some("∗");
             // 数だけのベクトルの極限は、今までの道
             let moves = |j: usize| var(&s, j).is_some_and(|v| crate::equation::coord_index(v).is_some()) || is_op(&s, k, "diff") && inside(k + 1, n, &|j| var(&s, j).is_some_and(|v| constant_vector(sheet, v).is_some()));
-            return (inside(k + 1, n, &|j| vector(j) && s.tok(j + 1) == Some(&Tok::LParen)) && inside(0, n, &moves) || inside(k + 1, n, &pulled) || inside(k + 1, n, &|j| var(&s, j).is_some_and(|v| family(sheet, v).is_some()))) && !text.contains("@int");
+            return (inside(k + 1, n, &|j| vector(j) && s.tok(j + 1) == Some(&Tok::LParen)) && inside(0, n, &moves) || inside(k + 1, n, &pulled) || inside(k + 1, n, &|j| var(&s, j).is_some_and(|v| family(sheet, v).is_some_and(|f| f.1.len() > 1 && f.1.len() == f.2.len())))) && !text.contains("@int");
         }
         if indexed_gamma(&s, k, sheet) || slanted(&s, k, sheet).is_some() || indexed_tensor(&s, k, sheet) || braces(&s, k, sheet).is_some() {
             return true;
@@ -291,13 +291,16 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
         if text.contains('=') && vector(k) && !field(k) && s.tok(k + 1) == Some(&Tok::Prime) {
             let e = s.after_primes(k);
             let own = |j: usize| var(&s, j).is_some_and(|v| matches!(v, "x" | "y" | "z") || v != "t" && !taken(sheet, v));
-            let odd = (0..n).any(|j| own(j) || matches!(s.tok(j), Some(Tok::Op(_) | Tok::Cross | Tok::Rel(Rel::Lt | Rel::Le | Rel::Gt | Rel::Ge))));
+            // ‖c'(t)‖ のように、関数の中にベクトルがある式は、今までの道
+            let within = |j: usize| matches!(s.tok(j), Some(Tok::Func(_))) && s.tok(j + 1) == Some(&Tok::LParen) && s.close(j + 1).is_some_and(|e| inside(j + 2, e, &vector));
+            let odd = (0..n).any(|j| own(j) || within(j) || matches!(s.tok(j), Some(Tok::Op(_) | Tok::Cross | Tok::Rel(Rel::Lt | Rel::Le | Rel::Gt | Rel::Ge))));
             return !odd && s.tok(e) == Some(&Tok::LParen) && var(&s, e + 1) == Some("t") && s.tok(e + 2) == Some(&Tok::RParen);
         }
         // DY(p)[v]
         if var(&s, k) == Some("D") && !taken(sheet, "D") && vector(k + 1) {
             let after = if s.tok(k + 2) == Some(&Tok::LParen) { s.close(k + 2).map(|e| e + 1) } else { Some(k + 2) };
-            return after.is_some_and(|e| is_op(&s, e, "gauss") || s.tok(e) == Some(&Tok::LBracket));
+            // 向きに場 X(x,y) が入るときだけ（決まったベクトルは、今までの道）
+            return after.is_some_and(|e| (is_op(&s, e, "gauss") || s.tok(e) == Some(&Tok::LBracket)) && s.close(if is_op(&s, e, "gauss") { e + 1 } else { e }).is_some_and(|c| inside(e, c, &field)));
         }
         // (D/dt) c'
         if covariant_ratio(&s, k, sheet).is_some() {
@@ -311,7 +314,8 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
                     let one = s.arguments(k + 1, e).len() == 1 && vector_function(sheet, var(&s, k).unwrap_or_default()).is_some_and(|f| f.1 > 1);
                     one && (e == k + 3 && plain(k + 2) || (k + 2..e).any(|j| field(j) && s.tok(j - 1) == Some(&Tok::LParen) && s.tok(j + 1) == Some(&Tok::RParen)))
                 }),
-                _ => plain(k + 1),
+                // dg=J g da のような、微分形式の積は違う
+                _ => plain(k + 1) && !inside(0, n, &|j| var(&s, j) == Some("d")),
             };
         }
         // [X,Y](1,2)
@@ -335,7 +339,9 @@ fn covariant_ratio(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Option<(usize, 
 fn has_metric(sheet: &Sheet) -> bool {
     sheet.lines.iter().any(|l| crate::forms::interval(l).is_some() || l.split_once('=').is_some_and(|(h, r)| {
         let h = h.trim();
-        (h == "g" || h.starts_with("g(")) && (r.contains('⟦') || r.contains('d'))
+        // g=0, ∇f=μ∇g のような、g が関数の行は違う
+        let forms = || Scan::new(r).is_some_and(|s| (0..s.len_tokens()).any(|k| var(&s, k) == Some("d") && var(&s, k + 1).is_some()));
+        (h == "g" || h.starts_with("g(")) && (r.contains('⟦') || r.contains('d') && forms())
     }))
 }
 
@@ -373,7 +379,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !claims(line, sheet) {
         return Ok(None);
     }
-    opened(line, sheet, notes, false)
+    lenient(line, opened(line, sheet, notes, false))
+}
+
+/// ∇・Γ・R・点での dω のほかの形（$c''(t)$・$Xf$・極限など）は、計算できなければ今までの道に任せる
+fn lenient(line: &str, r: Read) -> Read {
+    let own = ["@bdiff(", "Gamma", "R_(", "R^(", "@falling("].iter().any(|w| line.contains(w));
+    if own { r } else { Ok(r.unwrap_or(None)) }
 }
 
 /// `∇_i V^j` の、決めていない V
@@ -409,7 +421,7 @@ pub(super) fn body(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !hinted(text) || text.contains('=') || !claims(text, sheet) {
         return Ok(None);
     }
-    opened(text, sheet, notes, true)
+    lenient(text, opened(text, sheet, notes, true))
 }
 
 /// 字の並びだけの目安
@@ -424,7 +436,8 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>, define: bool) -> R
     let done = with_definitions(sheet, || -> R<Option<(String, Vec<String>, Vec<String>)>> {
         let Some(e) = Eval::new(&s, line, sheet)? else { return Ok(None) };
         let text = e.row(&s, define)?;
-        { let used = e.used.take().into_iter().collect(); Ok(Some((text, e.book.said(), used))) }
+        let used = e.used.take().into_iter().collect();
+        Ok(Some((text, e.book.said(), used)))
     });
     match done {
         Ok(None) => Ok(None),
@@ -626,10 +639,12 @@ impl<'a> Eval<'a> {
         let mut letters: Vec<String> = self.chart.names.iter().filter(|v| moving.contains(*v) || written_letters.contains(v)).cloned().collect();
         letters.extend(moving.into_iter().filter(|v| !self.chart.names.contains(v)));
         letters.retain(|v| !self.sheet.params.contains_key(v));
-        let every = if letters.is_empty() { String::new() } else { {
-            let names = letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>().join(", ");
-            format!("。どの {} でも等しい", if letters.len() > 1 { format!("({names})") } else { names })
-        } };
+        let names = letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>().join(", ");
+        let every = match letters.len() {
+            0 => String::new(),
+            1 => format!("。どの {names} でも等しい"),
+            _ => format!("。どの ({names}) でも等しい"),
+        };
         let every = if free.is_empty() { every } else { format!("。{} のどの成分でも等しい", free.join(", ")) };
         Ok(said(format!("成り立つ（真）{every}")))
     }
@@ -1371,6 +1386,10 @@ impl<'a> Eval<'a> {
         if s.tok(k) == Some(&Tok::LBracket) {
             let e = s.close(k).filter(|e| *e < b && s.tok(*e) == Some(&Tok::RBracket)).ok_or("[ ] を読めません")?;
             let args = s.arguments(k, e);
+            // 入れる向き [v]
+            if let [v] = &args[..] {
+                return self.within(v).and_then(|v| if v.up == [true] { Ok((v, e + 1)) } else { Err("[ ] の中は、ベクトルにしてください".into()) });
+            }
             let [x, y] = &args[..] else { return Err("[X, Y] は、2 つのベクトル場で書いてください".into()) };
             return Ok((self.lie(&self.within(x)?, &self.within(y)?)?, e + 1));
         }

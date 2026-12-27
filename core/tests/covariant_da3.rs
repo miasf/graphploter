@@ -1,6 +1,8 @@
 //! 共変微分・リー微分・余微分・密度・擬微分の、名前と式と次元を変えた例（正しい主張と間違った主張の対）。答えは手計算。
 //! 点検の行は `derivative_audit_dk2.rs`。読み方は `core/src/derivatives/`（`covariant`・`fields`・`spectral`・`measures`・`notations`）。
 
+#![allow(dead_code)]
+
 use graph_core::equation::{eval_constant_with, Space};
 use graph_core::eval::Params;
 use num_complex::Complex64;
