@@ -325,6 +325,11 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::family::report(source) {
         return rep;
     }
+    // 計算で決まる集合の等式 ⟪supp f⟫ = [-1, 1] は主張（右辺の定義の行ではない）
+    if source.trim_start().starts_with('⟪') && source.contains('⟫') && source.split_once('⟫').is_some_and(|(_, r)| r.trim_start().starts_with('=')) {
+        let rep = evaluate_plain("", params, work_limit);
+        return Report { outcome: Outcome::NotFound("等式・不等式の真偽は、種類の文に出します".into()), ..rep };
+    }
     let rep = evaluate_plain(source, params, work_limit);
     // 値の無い式は、どう無いのか（+∞・振動・∞ − ∞）を言う。書いた順の計算で値が出れば、今の道の値と照らし合わせて出す（文書 41 の CG3）
     if !matches!(rep.outcome, Outcome::NotFound(_) | Outcome::NotExist(_)) {

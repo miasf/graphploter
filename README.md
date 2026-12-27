@@ -2838,6 +2838,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **集合の個数 $\lvert S\rvert$・$\#S$**: 有限個なら個数、無限個の可算集合なら ∞、ほかは長さ・面積・体積。条件で選んだ組 $\{(a,b)\in D^2\mid a+b=5\}$・式の像 $\{a+b\mid a\in A,\ b\in B\}$・
   $\{z\in\mathbb C\mid z^5=1\}$ も数える。数えられる集合の要素を全部は並べられないときは、長さ 0 と言わずに「個数を決められません」。
   引数のある個数 `r(n)=\lvert\{(a,b)\in\mathbb Z^2\mid a^2+b^2=n\}\rvert` は、`r(5)` のように引数の値を入れてから数える
+  - 面積・体積が 0 の集合（円 $\{(x,y)\mid x^2+y^2=1\}$・線分）は、0 と言わずに「個数を決められません」（面積の 0 は `\operatorname{area}(A)`・`\lambda(A)`）。
+    1 点に縮む $x^2+y^2\le0$ は 1、点の無い $x^2+y^2=-1$ は 0（`core/src/views/measure/flat.rs`）
+  - 並べた複素数の集合 $G=\{1,-1,i,-i\}$ から選んだ $\{z\in G\mid z^2=1\}$・$\{(z,w)\in G\times G\mid zw=1\}$・$\{z\mid z^4=1\}\cap\mathbb R$ も、
+    元を 1 つずつ調べて数える。$\forall z,w\in G\ (zw\in G)$ が偽なら反例「z = i、w = i」を言う（`core/src/views/complex_sets/counted.rs`）
+  - 条件に積分のある集合 $\{x\mid\int_{-2}^2e^{-t^2}\cos(xt)\,dt>1\}$ の行は、見えている範囲を細かい間隔で調べて区間を描く。いつも近似と書く
+    （`core/src/views/integral_sets.rs`）
+  - 番号で成分を引く条件 $\{k\in\{1,2,3,4\}\mid u_k=1\}$ は、図・等しさ・包含にも使える（`core/src/views/picked.rs`）
+  - 動く文字の名前は i・e でもよい（集合・$\Sigma$・$\Pi$・$\forall$・$\max$・$\sup$・$\bigcup$・写像。`core/src/bound.rs`・`core/src/bound/operator.rs`）。動かさない i・e は虚数単位・ネイピア数のまま
   - 要素の名前は i・e でもよい（$\{i\in\{1,2,3\}\mid i\ne3\}$。条件が範囲を書いた名前だけ。$\{z\in\mathbb C\mid z=2i\}$ の $i$ は虚数単位のまま）
   - 開いた端は外向きの角括弧でも書ける: `[0,1[`・`]0,1]`・`]0,1[`（`\left`・`\right` つきも）は $[0,1)$・$(0,1]$・$(0,1)$
   - 有限の関係 $R$ の推移閉包は `R^+`（`\bigcup_{n=1}^{\infty}R^n` でも同じ）、反射推移閉包は `R^*`。行の下に、足した組を書く（$(a,a)$ を足す元は、台を書いた関係なら台の全部、書いていなければ関係に出てくる元）
@@ -2875,6 +2883,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 添字の集合が空なら $\bigcup$ は $\varnothing$。$\bigcap$ は `X\cap\bigcap_{i\in I}A_i` のように外の集合があるときだけ
   - `X\setminus\bigcup_{i\in I}A_i=\bigcap_{i\in I}(X\setminus A_i)`・`f^{-1}(\bigcup A_i)=\bigcup f^{-1}(A_i)` は、どの族でも成り立つと答える。
   - 非交和 `\coprod_{i=1}^3A_i`・`\bigsqcup_{i\in I}A_i`・`A\sqcup B`・`A\amalg B` は、番号を付けた組の集合（`core/src/textbook/coproducts.rs`）。元の数・所属・等しいかに答える。
+    番号の無い集合と等号で比べ、集合が 2 つずつ交わらないと確かめられたとき（$\{1,2\}\sqcup\{3\}=\{1,2,3\}$・$[0,1)\sqcup[1,2]=[0,2]$）は、交わらない和（∪ と同じ）と読む
     `f(\bigcap A_i)=\bigcap f(A_i)` のように族によるものは、書いてある族で計算し、「書いてある族についての答え」と書く
   - `\limsup A_n`・`\liminf A_n`・`\overline{\lim}A_n` は、下を省くと $n\to\infty$。`\bigcup\mathcal A` は集合の集まりの和
   **無限の側**（文書 42 の ST9。`core/src/views/unbounded/`。サンプルは「無限と集合の世界」。キーは「無限と p 進」の頁）:
@@ -2971,6 +2980,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **直径** `\operatorname{diam}(A)`・**集合どうしの距離** `\operatorname{dist}(A,B)`（`core/src/views/setmath/extent.rs`）: 定義の行 `\sup\{\lVert p-q\rVert\mid p,q\in A\}`・`\inf\{\lVert a-b\rVert\mid a\in A,b\in B\}` と同じ答えで、
     その長さを取る 2 点を図に描く（集合に入らない端は ○。「上限で、取られない」と言う）。区間・直積・有限集合・球・多角形・円板は厳密値、ほかの平面の集合と曲線は数値。有界でなければ ∞
   - **台** `\operatorname{supp}f` は $\overline{\{x\mid f(x)\ne0\}}$、**振れ幅** `\operatorname{osc}_{[0,2]}f`・`\operatorname{osc}_{x\in A}f(x)`・`\operatorname{osc}(f,A)` は上限 − 下限（`\omega_f(A)` と同じ）
+    `\operatorname{supp}f=[-1,1]`・`\operatorname{diam}(A)=4` のような等式・包含にも答える。振れ幅の定義の式
+    `\sup_{s,t\in A}\lvert f(s)-f(t)\rvert` は、上限 − 下限で計算する（`core/src/textbook/counts.rs`）
   - **関数の内積** `\langle f,g\rangle_{L^2([a,b])}` は $\int_a^bf\,\overline g$（関数の名前か $x$ の式を入れる）。`\langle f,g\rangle=\int_0^1fg` と決まりの行を書けば、`\langle x,x^2\rangle` がその積分になる（数の組 `\langle(1,2),(3,4)\rangle` は今までどおり）。
     `\lVert\sin\rVert_\infty` のように、数直線の全体の上の周期のある関数は、1 周期から決める
   - **符号つき測度** $\nu$（`\nu=\delta_{-1}-2\delta_0+\delta_1`・`d\nu=x\,dx`）の全変動 `|\nu|(E)`・正の部分 `\nu^+(E)`・負の部分 `\nu^-(E)`（`core/src/views/measure/jordan.rs`）。`\mu=|\nu|` と名前を付けて描ける。同じ点の重みは足してから符号を見る。

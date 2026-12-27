@@ -113,6 +113,11 @@ const LINE_HEADS: &[&str] = &[
     "hpolygon", "hcircle", "tiling", "crit", "orient", "lsystem", "arrow",
 ];
 
+/// 値の範囲だけで空と決まる集合か
+pub(crate) fn is_vacant(s: &crate::parser::SetE, dim: usize, params: &Params) -> bool {
+    points::Members::vacant(s, dim, params)
+}
+
 /// 主張の行なら、その結果（定数の関係は図形なしで種類に真偽、恒等式の並びは定義される所の塗り）。主張の行でなければ None
 pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let before = crate::expand::notes();
@@ -128,6 +133,15 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
 
 /// 要素の数の等式 `abs(⦃1,2,3⦄)=3`・`{count}(⦃1,2⦄)=2` で、集合が有限と分からないときの誤り（文書 33 の TI13）。当てはまらない行は None
 pub(crate) fn size_refusal(source: &str) -> Option<String> {
+    // 個数を値に持つ関数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}|（n は引数）は、比べる等式ではない
+    if counting_definition(source).is_some() {
+        return None;
+    }
+    uncounted(source)
+}
+
+/// [`size_refusal`] の、定義の行 $p(b)=\#\{\dots\}$ も受けるもの（個数の決まらない集合が、等式・不等式の中にあるか）
+pub(crate) fn uncounted(source: &str) -> Option<String> {
     if !source.contains("abs(") && !source.contains("{count}") {
         return None;
     }
@@ -142,6 +156,16 @@ pub(crate) fn size_refusal(source: &str) -> Option<String> {
         let name = if g.chars().count() <= 6 { g } else { "この集合".into() };
         format!("{name} は有限集合と分からないので、要素の数を比べられません（長さ・面積なら λ(A) の形で書いてください）")
     })
+}
+
+/// 集合の個数・大きさを値に持つ関数の定義の行 $c(n)=\lvert\{k\in\mathbb N\mid k^2\le n\}\rvert$ なら、その名前。
+/// 引数の値が決まるまで数えられないので、図は描けないことがある
+pub(crate) fn counting_definition(source: &str) -> Option<String> {
+    let (name, args) = crate::parser::definition_head(source)?;
+    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
+    let right = source.split_once('=')?.1;
+    let sized = sized_groups(right).iter().any(|g| g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)));
+    (own && sized && crate::expand::is_defined(&name)).then_some(name)
 }
 
 /// 括弧の外の文字だけの文

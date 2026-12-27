@@ -251,10 +251,12 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     let names = crate::expand::names();
     // 頭の関係の閉包 R⁺ = … も、定義ではない
-    let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none());
+    // 計算で決まる集合 supp f = [-1, 1] も
+    let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
+    let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none() && !made(&sides[0]));
+    signs |= made(&sides[0]);
     // 集合の計算で決めた定義の行 `K=⟪…⟫`（文書 26 の SN18）は、主張ではなく K の図
     if let [left, right] = sides.as_slice() {
-        let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
         if made(right) && crate::views::setmath::defined_as(left, right) {
             return false;
         }
@@ -373,6 +375,8 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             // 写像の像 f[A] は、要素を式で書いた像にして（文書 36 の RG4）
             let open = |s: SetE| {
                 let s = super::images::spelled(&s, params);
+                // 番号で成分を引く集合 {k ∈ I ∣ u_k = 1} は、要素を並べた集合に
+                let s = crate::views::picked::listed(&s, params).unwrap_or(s);
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
             };
             let set = parse_set(text, &names).map_err(|e| e.message.clone()).and_then(|s| crate::views::topology::underived(&s)).map(open);

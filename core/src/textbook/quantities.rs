@@ -33,9 +33,19 @@ fn definitions<'a>(sheet: &'a Sheet<'_>) -> impl Iterator<Item = (String, usize,
     })
 }
 
-/// 利用者が決めた名前か
+/// 利用者が決めた名前か。`{diam}(A)=4`（A はほかの行の集合）は、diam の定義でなく値の主張
 fn taken(name: &str, sheet: &Sheet) -> bool {
-    sheet.params.contains_key(name) || definitions(sheet).any(|d| d.0 == name)
+    let claims = |l: &str| {
+        let own = l.split_once('=').and_then(|(h, _)| h.trim().split_once('('));
+        own.is_some_and(|(h, args)| name_of(h).is_some_and(|n| n == name) && args.strip_suffix(')').is_some_and(|a| !super::counts::defines(a, sheet)))
+    };
+    sheet.params.contains_key(name) || definitions(sheet).any(|d| d.0 == name) && !sheet.lines.iter().filter(|l| definitions_of(l).is_some_and(|n| n == name)).all(|l| claims(l))
+}
+
+/// 定義の形の行の、左辺の名前
+fn definitions_of(line: &str) -> Option<String> {
+    let head = line.split_once('=')?.0.trim();
+    name_of(head.split_once('(').filter(|(h, _)| !h.ends_with('_')).map_or(head, |(h, _)| h))
 }
 
 /// 1 変数の関数の名前か
