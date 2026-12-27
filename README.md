@@ -1713,7 +1713,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `[x^2y^3](1+x+y)^5`・`y=[t^3]\frac{1}{\sqrt{1-2xt+t^2}}`（ルジャンドル多項式のグラフ）。0 のまわりで厳密に展開し、∞ までの和・積は番号の入った指数が $n$ を越える所までで足りることを確かめる。
     読むのは、べきの付いた文字の角括弧のすぐ後ろに、その文字を使う括弧・分数・和・積・関数が続くときだけ。$[x^2]$ だけ・$[x^2]+1$・$[x^2]\cdot(1+x)$・$[x](1+x)$ はガウス記号のまま
   - 式の値の条件で決まる添字: `\sum_{a+b=n,\,a,b\ge0}ab`・`\sum_{a^2+b^2=n}1`・`\sum_{ab\le6,\,a,b\ge1}1`・`\sum_{k^2\le n}k`。2 つ以上の文字のある辺が添字で、反対の辺の $n$ は外の文字
-    （`core/src/expand/lattice.rs` が、正定値の 2 次式と、0 以上で増える式から範囲を出す）。範囲が決まらない $\sum_{i+j=5}$ は、決めつけずに範囲を聞く。
+    （`core/src/expand/lattice.rs` が、正定値の 2 次式と、0 以上で増える式から範囲を出す）。条件だけでは範囲が決まらない $\sum_{i<j,\,i+j=6}ij$・$\sum_{ab=12}a$ は、下の端の無い添字を 1 以上の整数と読む（0 から始めても同じ値のときだけ。読み方の行に出る。`core/src/expand/open_indices.rs`）。0 からか 1 からかで値の変わる $\sum_{i+j=n}\binom ni$ と、それでも決まらない $\sum_{i-j=2}$ は範囲を聞く。
     $n$ が座標なら点ごとに計算し、整数の係数の等式なら整数の点で描く。範囲を先に書いた $\sum_{1\le m\le n,\,\gcd(m,n)=1}$ は $m$ だけが添字
   - クロネッカーの $\delta_{ij}$: 番号が決まれば 1 か 0。`\int_0^{\pi}\sin(mx)\sin(nx)dx=\frac{\pi}{2}\delta_{mn}` は、$m\ne n$ と $m=n$ に分けて確かめる（`core/src/discrete/kronecker.rs`）。
   - とびとびの番号でだけ違う等式は、例外の番号を探してから答える（`core/src/discrete/stray.rs`）: `\int_0^{2\pi}\cos((n-3)x)dx=0` は $n=3$、`\oint_{|z|=1}z^ndz=0` は $n=-1$ が例外。円の上の積分は $z=a+re^{it}$ と置いて文字のまま計算する（`circles.rs`）。
@@ -1721,6 +1721,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 端の 2 点だけの線積分 `\int_{(0,0)}^{(1,1)}2xy\,dx+x^2\,dy` は、保存場か確かめてから値を出す。経路で値が変わる場には、経路を書くように言う（`core/src/expand/endpoints.rs`）。
     `\delta_x f`・`\delta_{x,h}f` は今までどおり差分
   - 複素数を動く和と積: `\sum_{z\in\{1,i,-1,-i\}}z^2`・`\sum_{z\in G}`（$G$ は並べた集合の名前）・`\sum_{z^6=1}z`・`\prod_{z^5=1}(2-z)`・`\sum_{z\in\mathbb{Z}[i],\,|z|\le2}|z|^2`（`core/src/discrete/complex_index.rs`）
+    方程式の根の上の `\sum_{z^3=8}z`・`\sum_{z^2+z+1=0}z^2`・`\sum_{\zeta^5=1}\zeta`・`\sum_{z^4=1,\,z\ne1}z` も。$n$・$k$ を決めていない `\sum_{z^n=1}z^k`（番号で書いた $\sum_{j=0}^{n-1}e^{2\pi ijk/n}$ も）は、
+    「$n\mid k$ のとき $n$、割り切らないとき 0」と条件を書き、同じ条件の場合分けとの等式を確かめる（`core/src/limits_state/root_sums.rs`）。割り切らない `\nmid` は条件にも行にも書ける
+  - $p$ の指数 $\nu_p(n)$ の入った和・積 `\sum_{p\mid n}\nu_p(n)`・`\prod_{p\mid n}p^{\nu_p(n)}`・`\sum_{k=1}^8\nu_2(k)=\nu_2(8!)` は、厳密な整数で
   - フーリエ変換・ラプラス変換の等式 $\int_{-\infty}^{\infty}e^{-x^2}e^{-ikx}dx=\sqrt\pi e^{-k^2/4}$・$\int_{-\infty}^{\infty}\frac{\cos kx}{x^2+a^2}dx=\frac\pi ae^{-a|k|}$: 文字のまま計算して比べ、
     「a > 0 のとき成り立つ」と範囲を、成り立たなければ反例を言う（`core/src/exact/fourier.rs`。肩が 1 次・2 次の指数と、分母が 2 次式かその 2 乗の分数。$\int_0^\infty\frac{\sin ax}xdx$・$\int_0^\infty t^ne^{-st}dt$・$\int_0^\infty\frac{dx}{1+x^n}$ も）。定義で書いた $F(k)$ のグラフも、この式で描く
   - 下だけに書いた添字: `\sum_{1\le i,j\le3}`・`\sum_{\substack{1\le i\le3\\1\le j\le i}}`・`\sum_{|k|\le N}`・`\sum_{n\text{ odd}}`（1 以上の奇数）・`\sum_{n=1,3,5,\dots}`・`\sum_{k=1,2,\dots,n}`。
@@ -2018,7 +2021,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **決めていない文字の入った等式** $\int_0^\infty e^{-st}\cos t\,dt=\frac s{s^2+1}$: 片側が積分・級数・極限 1 つで、どの範囲で成り立つかを式で示せるときだけ
     「s > 0 のとき成り立つ（真）」と言う。違えば反例の値。分からなければ、スライダーを足す案内（`core/src/limits_state/row.rs` の `conditioned`）
   - **複素数の値の極限と、値の無い点**: `\lim_{t\to\infty}(t+i)` は、実数の $+\infty$ でなく複素数の $\infty$（絶対値が限りなく大きくなる）と言う（`core/src/limits_state/complex_ends.rs`）。
-    $f(z)=\frac1z$ の `f(0)`・`f(\infty)` は「0 で割る」「∞ は数でない」と、$\widehat{\mathbb C}$ での値（$\infty$ と 0）を言う（`core/src/limits_state/undefined.rs`）
+    $f(z)=\frac1z$ の `f(0)`・`f(\infty)` は「0 で割る」「∞ は数でない」と、$\widehat{\mathbb C}$ での値（$\infty$ と 0）を言う（`core/src/limits_state/undefined.rs`）。
+    $f(0)=\infty$ が真か偽の文になるのは、`f\colon\widehat{\mathbb C}\to\widehat{\mathbb C}`（$\mathbb C\cup\{\infty\}$ でも。式と同じ行でも別の行でも）と宣言したときだけで、宣言が無ければ「定義されません」
   - **値の状態**（文書 41 の CG3。`core/src/limits_state.rs`）: 積分・級数・極限の答えは、有限の値・$+\infty$・$-\infty$・振動・左右で違う・
     正の部分と負の部分が両方無限（$\infty - \infty$）・まだ決められない、を分けて言う。端ごとに、原始関数の極限と、中身を $\frac1x$・$\frac1{x\ln x}$ などと
     比べた極限を式で求めて決める（数値の積分が大きくなっただけでは $+\infty$ と言わない）。値のパネルが出ない行（区間の中の特異点・等式・不等式）にも出る
@@ -2312,7 +2316,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       $D_n=\det(\dots)_{1\le i,j\le n}$ は n = 6 までの数列
     - **番号と範囲を付けた定義**（`core/src/textbook/index_rows.rs`・`core/src/views/index_rows.rs`。キーは「漸化式」の aₙ・aₙ₊₁ の長押し）: $x_i=i+a,\quad1\le i\le n$。右辺は数・点・集合のどれでも
       - 範囲は $i=1,\ldots,n$・$i\in I$（決めた有限集合）・$i\in\{1,2,3\}$・$0\le j<n,\ j\in\mathbb Z$・$i\in\mathbb Z/n\mathbb Z$（番号は n を法として回る）。範囲の外の番号は「範囲の外です」と言い、0 や端の値で埋めない。値は使う番号だけを計算する
-      - 番号は 2 つ以上でも: $T_{ijk}=\dots,\ 1\le i,j,k\le n$・$(i,j,k,l)\in I^4$・範囲なし。使う側は $T_{ljki}$・$T_{i+1,j}$・$T_{123}$（1 桁の番号の並び）・$\sum_kT_{ijk}$（定義の範囲を全部足す）・$M_{ij}(a)=\sum_{k=1}^aT_{ijk}$
+      - 番号は 2 つ以上でも: $T_{ijk}=\dots,\ 1\le i,j,k\le n$・$(i,j,k,l)\in I^4$・範囲なし。使う側は $T_{ljki}$・$T_{i+1,j}$・$T_{123}$（1 桁の番号の並び）・$\sum_kT_{ijk}$（定義の範囲を全部足す）・$M_{ij}(a)=\sum_{k=1}^aT_{ijk}$。範囲の無い関数の族 $f_{a,b}(x)=ax+b$ は、$f_{\frac12,1}(3)$・$\sum_{a=1}^3f_{a,1}(2)$ のように、整数でない番号・動く番号でも使える
       - 段と番号の漸化式は 2 行で: $u_i^{(0)}=\dots,\ i\in\mathbb Z/n\mathbb Z$ と $u_i^{(k+1)}=\frac{u_{i-1}^{(k)}+u_{i+1}^{(k)}}2$。$u_3^{(10)}$ のように使う（段を書かない $u_3$ は、段が無いと言う）
       - 初めの値は式や点でもよい: $a_0=2n$・$b_0=(1,2)$。定義の後の $T_{123}=1$・$s_3=9$ のように、もう決まっている番号の値の等式は主張（真・偽）。
         まだ決まっていない $m_0=m_{17}$ のような行は $m_0$ の定義になる
@@ -3822,6 +3826,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 線積分・面積分は、媒介変数の形はそのまま（$ds = |\mathbf r'|dt$、$d\mathbf S = \mathbf r_u \times \mathbf r_v\,du\,dv$）、陰の形は円・楕円・球面・楕円面・円柱を
       媒介変数に直し、1 次式に解ける等式は代入する。向きは数値の道と同じ（平面の曲線は $\{F<0\}$ を左に、曲面は $\nabla F$ の向き、`{rev}` で逆）:
       $\oint_{x^2+y^2=1}(-y\,dx + x\,dy) = 2\pi$、単位球面の外向きの流束 $\oiint (x, y, z)\cdot d\mathbf S = 4\pi$ は、グリーン・ガウスの定理の右辺
+      球面・楕円面・$x^4+y^4+z^4=1$ のような閉じた曲面の上の多項式は、切って積まずに、中の領域の積分の公式で出す（流束は $\iiint\operatorname{div}\mathbf F\,dV$。`core/src/exact/closed_surfaces.rs`）
       $\iint 2\,dA$・$\iiint 3\,dV$ と同じ値になる（`core/tests/exact_multiple.rs`）
     - 内側の積分が外側の変数を含むときは、外側の変数に 3 組の数を入れて、1 変数の厳密値の道の値と一致することを確かめてから使う
     - 見つからないもの: 絶対値・角のある範囲（$\lvert x\rvert + \lvert y\rvert \le 1$）、1 次式に解けない等式 2 つの空間の曲線、
@@ -3847,8 +3852,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - **円の上の複素積分**: `\oint_{|z|=2}\frac{dz}{z^2+1}` → $0$、$\oint_{|z|=4}\frac{dz}{\sin z} = -2\pi i$。円の中の特異点（多項式の根・$\sin$・$\cos$ の零点）の留数の和の $2\pi i$ 倍。
       経路の上に特異点があれば出さない。円でない閉じた経路（$\oint_{|z-1|+|z+1|=4}\frac{dz}z=2\pi i$）も、極と留数は厳密に、回転数はたどった経路から（極が経路に近すぎれば出さない）。
       端のある弧は数値だけ
+    - **文字で変わる円**: $\oint_{\lvert z\rvert=r}\frac{dz}{z(z-1)}$ は、極が円を横切る値で分けて「$r>1$ のとき 0、$r=1$ のとき値なし、$0<r<1$ のとき $-2\pi i$」（`core/src/limits_state/loops.rs`）。
+      スライダーの行の下にも、決めていない文字の行にも出る。円の中心・極が動く $\oint_{\lvert z\rvert=2}\frac{e^z}{z-a}dz$ も。場合分けとの等式は、範囲ごとに比べる
+    - **2 つの経路**: $\iint_D\lvert dz\rvert\,\lvert dw\rvert$・$\iint_D\frac{dz\,dw}{zw}$ は、$D=\{(z,w)\mid\lvert z\rvert=1,\lvert w\rvert=2\}$・$C_1\times C_2$・条件を下に書いた形のどれでも、経路ごとの積分の入れ子で（`core/src/textbook/arc_products.rs`）
     - **留数による実積分**: $\int_{-\infty}^{\infty}\frac{\cos x}{x^2+1}dx = \frac{\pi}{e}$、$\int_{-\infty}^{\infty}\frac{dx}{x^2+2x+5} = \frac{\pi}{2}$、$\int_{-\infty}^{\infty}\frac{\sin x}{x}dx = \pi$
       （有理関数 × $\cos$・$\sin$ はジョルダンの補題、実軸の上の 1 位の極は主値の半分の留数）。
+      ガウス関数との積 $\int_{-\infty}^\infty\cos(ax)\,e^{-bx^2}dx=\sqrt{\frac\pi b}\,e^{-a^2/(4b)}$（$b\le0$ は発散）は、指数に直して平方完成で（`core/src/exact/fourier.rs`）
       偶関数の $[0, \infty)$ は半分。周期 $2\pi$ の三角関数の有理式（$\int_0^{2\pi}\frac{d\theta}{(2+\sin\theta)^2} = \frac{4\sqrt3\,\pi}{9}$）は $z = e^{i\theta}$ と置いて単位円の中の留数
   - **形を指定する命令**（文書 8 の SC2）: `\operatorname{factor}\left(x^4-1\right)` → $(x-1)(x+1)(x^2+1)$、`\operatorname{factor}\left(2^{32}+1\right)` → $641 \cdot 6700417$、
     `\operatorname{expand}\left(\left(x+1\right)^3\right)` → $x^3+3x^2+3x+1$、`\operatorname{apart}\left(\frac{x}{x^2-3x+2}\right)` → $\frac{2}{x-2}-\frac{1}{x-1}$（部分分数）。
@@ -4215,7 +4224,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   媒介変数そのものの $d$（`r\,dr\,d\theta`・`dt`）なら、何も掛けない（$\int f\,dt$ そのもの）。曲線の上の座標の $d$ は向きの付いた線積分で、
   `\oint_{C} -y\,dx + x\,dy` は $\int (-y\,x'(t) + x\,y'(t))\,dt$（`P\,dx + Q\,dy + R\,dz` と続けて書ける）。曲面の上の `R\,dx\,dy` は法線の
   $z$ 成分を掛ける（向きの付いた面積）。`(P\,dx + Q\,dy)` と括弧で囲んでもよい。`\mathbf{F}\cdot\mathbf{T}\,ds`（単位接線）は $\mathbf F \cdot d\mathbf r$、
-  `\mathbf{F}\cdot\mathbf{n}\,dS`（単位法線。`\hat{\mathbf{n}}` も）は $\mathbf F \cdot d\mathbf S$、`\mathrm{d}\mathbf{r}` も読む。
+  `\mathbf{F}\cdot\mathbf{n}\,dS`（単位法線。`\hat{\mathbf{n}}` も）は $\mathbf F \cdot d\mathbf S$（太字にしない `F\cdot dS`・`F\cdot n\,dS` も）、`\mathrm{d}\mathbf{r}` も読む。
   積分記号の下には、条件だけ（`\iint_{x^2+y^2 \le 1} f\,dx\,dy`。点は d の文字か、積分記号の数で決める）・`\mathbb{R}^2`・
   添字の付いた名前（`C_1`・`D_{12}`）・集合どうしの $\cap$・$\cup$・$\setminus$（点が同じ変数の組なら 1 つの領域、媒介変数で書いた曲線・曲面どうしの
   $\cup$ はそれぞれの積分の和。三角形の経路 $\oint_{C_1 \cup C_2 \cup C_3}$ など）も書ける。式を全部書き並べてから計算するので、3 重の積分の

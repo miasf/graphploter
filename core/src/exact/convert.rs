@@ -1931,7 +1931,7 @@ impl<'a> Converter<'a> {
             num::as_int(&q).and_then(|v| i64::try_from(&v).ok()).filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64))
         };
         let cond = &crate::logic::substitute(cond, &given);
-        let (names, set) = match crate::expand::index_set(sum, vars, cond, self.params) {
+        let (names, set) = match crate::expand::index_set_for(sum, vars, cond, Some(body), self.params) {
             Ok(found) => found,
             // 端が文字の $\sum_{1\le k<n}$・$\sum_{k\le n}$ は、端を書いた形で（端の文字が整数と分からなければ、その道が断る。bg1）
             Err(why) => {

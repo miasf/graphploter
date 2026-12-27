@@ -7533,7 +7533,8 @@ function tiedIndices(pieces: string[]): string[] | null {
 function rootIndex(cond: string): string | undefined {
   const [first, ...rest] = topCommas(cond).map((s) => s.trim())
   const letter = /^[^<>=≠∈∉∣⊆]*=[^<>=≠∈∉∣⊆]*$/.test(first ?? '') ? /(?<![A-Za-z_{])(?:[zw]|\{(?:zeta|omega|xi)\})(?![A-Za-z_])/.exec(first)?.[0] : undefined
-  if (letter === undefined || /@/.test(first)) return undefined
+  // 上の端を書く前の \sum_{z=1} は、方程式でない
+  if (letter === undefined || /@/.test(first) || first.split('=').some((side) => side.trim() === letter)) return undefined
   return rest.every((p) => p.startsWith(`${letter}≠`) || p.startsWith(`${letter} ≠`)) ? letter : undefined
 }
 

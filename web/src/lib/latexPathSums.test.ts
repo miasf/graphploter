@@ -38,7 +38,8 @@ both(String.raw`\sum_{\substack{1\le d\le12\\d\nmid12}}d`, '@sumset(d; 1<=d<=12,
 both(String.raw`5\nmid12`, '5∤12')
 both(String.raw`5\not\mid12`, '5∤12')
 
-// 方程式の根の上の和
+// 方程式の根の上の和（上の端を書く前の \sum_{z=1} は、今までどおり誤り）
+both(String.raw`\sum_{z=1}z`, '誤り: Σ の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください')
 both(String.raw`\sum_{z^3=8}z`, '@sumset(z; z^(3)=8) z')
 both(String.raw`\sum_{z^2+z+1=0}z^2`, '@sumset(z; z^(2)+z+1=0) z^(2)')
 both(String.raw`\sum_{\zeta^5=1}\zeta^2`, '@sumset({zeta}; {zeta} ^(5)=1) {zeta} ^(2)')

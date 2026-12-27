@@ -3550,12 +3550,20 @@ pub(crate) enum IndexSet {
 
 /// 集合の上の Σ・Π（`@sumset(n; 条件)`）の添字の名前と集合（厳密値の道から使う。p の慣習の読み方の文も残す）
 pub(crate) fn index_set(sum: bool, vars: &Expr, cond: &crate::parser::Formula, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
+    index_set_for(sum, vars, cond, None, params)
+}
+
+/// [`index_set`]。中身 `body` が分かれば、範囲の書いていない添字の組も（[`Expander::enumerate_open`]）
+pub(crate) fn index_set_for(sum: bool, vars: &Expr, cond: &crate::parser::Formula, body: Option<&Expr>, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
     let defs = current();
     let mut x = Expander::new(&defs, params);
     let names = Expander::index_vars(vars)?;
     let cond = index_condition(if sum { "Σ" } else { "Π" }, &names, cond)?;
     let set = match x.unbounded_set(&names, &cond)? {
-        IndexSet::Values(_) => IndexSet::Values(x.enumerate_open(&names, &cond)?),
+        IndexSet::Values(_) => IndexSet::Values(match body {
+            Some(body) => x.enumerate_open(&names, &cond, body, sum)?,
+            None => x.enumerate(&names, &cond)?,
+        }),
         s => s,
     };
     Ok((names, set))
@@ -5810,7 +5818,7 @@ impl<'a> Expander<'a> {
         if let Some(e) = self.ranged_sum(sum, &names, &cond, body)? {
             return Ok(e);
         }
-        let values = match self.enumerate_open(&names, &cond) {
+        let values = match self.enumerate_open(&names, &cond, body, sum) {
             Ok(values) => values,
             // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
             Err(e) => return (if sum { self.lattice_sum(&names, &cond, body) } else { None }).unwrap_or(Err(e)),

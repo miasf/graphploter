@@ -481,8 +481,8 @@ impl Shape {
                 let g = crate::exact::integrate::antiderivative_with(f, x, asm).ok().flatten().or_else(|| power_anti(f, x))?;
                 Some(add(vec![end_of(&g, x, s, b, inside)?, neg(end_of(&g, x, s, a, inside)?)]))
             }).or_else(|| {
-                // 肩が 2 次式のガウス積分 $\int_{-\infty}^\infty e^{-bx^2}dx=\sqrt{\pi/b}$
-                let c = crate::exact::fourier::closed(f, x, a, b, &asm.clone().with(x, Props::REAL).with(s, Props::REAL))?;
+                // 収束が文字の符号で分かれるガウス積分 $\int_{-\infty}^\infty e^{-bx^2}dx=\sqrt{\pi/b}$
+                let c = crate::exact::fourier::closed(f, x, a, b, &asm.clone().with(x, Props::REAL).with(s, Props::REAL)).filter(|c| !c.positive.is_empty())?;
                 c.positive.iter().all(|t| subst_checked(t, s, inside).is_ok_and(|v| super::apart(&v) == Some(true))).then_some(c.value).filter(|_| c.nonzero.is_empty())
             })?,
             Shape::Series { t, n, from } => crate::exact::infinite_sum::symbolic_sum(t, n, from).ok().or_else(|| zeta_form(t, n, from))?,
