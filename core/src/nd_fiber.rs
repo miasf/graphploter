@@ -769,8 +769,17 @@ pub fn json(o: &Origins, s: &Setting) -> String {
         How::Single => ("single", 0, ""),
         How::Search { op } => ("search", 0, *op),
     };
-    let found: Vec<String> =
-        o.found.iter().map(|f| format!(r#"{{"p":{},"vars":{},"touch":{},"outside":{}}}"#, list(&f.p), nested(&f.vars), f.touch, f.outside)).collect();
+    // 複素数の媒介変数（declare/source.rs）は、元の文字の値で
+    let given = |vars: &Vec<f64>| crate::declare::source::original(&o.names, vars);
+    let names = o.found.iter().find_map(|f| given(f.vars.first()?)).map_or_else(|| o.names.clone(), |g| g.0);
+    let found: Vec<String> = o
+        .found
+        .iter()
+        .map(|f| {
+            let vars: Vec<Vec<f64>> = f.vars.iter().map(|v| given(v).map_or_else(|| v.clone(), |g| g.1)).collect();
+            format!(r#"{{"p":{},"vars":{},"touch":{},"outside":{}}}"#, list(&f.p), nested(&vars), f.touch, f.outside)
+        })
+        .collect();
     format!(
         r#"{{"id":{},"y":{},"base":{},"dirs":{},"free":{:?},"rows":{},"front":{},"near":{NEAR},"how":"{how}","cells":{cells},"op":"{op}","names":{:?},"found":[{}]}}"#,
         asked_id(),
@@ -780,7 +789,7 @@ pub fn json(o: &Origins, s: &Setting) -> String {
         o.fiber.free,
         nested(&rows),
         front.map_or("null".into(), |f| list(&f)),
-        o.names,
+        names,
         found.join(",")
     )
 }

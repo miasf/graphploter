@@ -13,15 +13,17 @@
 //! 画面は、行ごとに使う宣言の行を選んで定義の行と一緒に渡す（web/src/lib/declarations.ts）。まとまりを選んだときは、
 //! `@declared(まとまりの名前)` を頭に付ける。渡された宣言どうしが食い違えば、選ばずに誤りにする
 
+mod domain;
 pub(crate) mod joint;
 mod parts;
+pub(crate) mod source;
 
 use crate::equation::{coord_index, coord_name};
 use crate::eval::{Params, Program};
 use crate::expand::Def;
 use crate::generic::body::{written, Scan};
 use crate::numbered::{shown, subscript, MAX_DIMS};
-use crate::parser::{Expr, Rel, Tok};
+use crate::parser::{Constant, Expr, Rel, Tok};
 use parts::{Pair, Poly, Splitter};
 use std::cell::RefCell;
 
@@ -92,8 +94,12 @@ enum What {
     Drawn { dims: usize, small: String, notes: Vec<String>, always: bool },
     /// 散らした点のどれでも成り立つ不等式（$\lvert z+w\rvert\le\lvert z\rvert+\lvert w\rvert$）。元の文のまま今までの判定に聞き、「真」でなければ、この書き直した文を描く
     Asked(String),
+    /// ∫・Σ のある等式: 文字を座標でない字に替えた文を今までの判定に聞き、「真」でなければ、書き直した行を描く（聞く文・替えた字・元の字）
+    Renamed { ask: String, letter: String, face: String, reading: Box<What> },
     /// 実数と宣言した座標 w を使う行。元の読みのままだが、次元が足りないときは、w を複素数の文字と読まず、この誤りにする（要る座標の数・文）
     Real(usize, String),
+    /// 複素数を媒介変数にした図形（source.rs）
+    Image(Box<source::Source>),
 }
 
 thread_local! {
@@ -343,6 +349,7 @@ pub(crate) fn strip(src: &str, params: &Params) -> Option<String> {
 /// 誤りになるのは 1 つ目の行（描く行）だけで、ほかの行（交点の相手）は、読めなければそのまま
 pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: &Params) -> Result<(), String> {
     READING.with(|r| r.borrow_mut().clear());
+    source::clear();
     NAMED.with(|n| n.borrow_mut().clear());
     if !src.contains('∈') && !given.iter().any(|r| r.contains('∈')) {
         return Ok(());
@@ -362,6 +369,16 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
             lines.push(&given[k]);
         }
         let known = collect(&lines, params);
+        match source::drawn(row, &given[k], &lines, &known, &spans, params) {
+            Some(Ok((text, what))) => {
+                READING.with(|r| r.borrow_mut().push(Reading { text: text.clone(), what }));
+                *row = text;
+                continue;
+            }
+            Some(Err(e)) if k == 0 => return Err(e),
+            Some(Err(_)) => continue,
+            None => {}
+        }
         if known.is_empty() {
             continue;
         }
@@ -396,6 +413,13 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
 pub(crate) fn row(source: &str, space: &crate::equation::Space) -> Option<Result<crate::equation::Plot, String>> {
     let found = READING.with(|r| r.borrow().iter().find(|r| r.text == source).cloned())?;
     match found.what {
+        What::Renamed { reading, .. } => described(*reading, space),
+        what => described(what, space),
+    }
+}
+
+fn described(what: What, space: &crate::equation::Space) -> Option<Result<crate::equation::Plot, String>> {
+    match what {
         What::Declared(kind) => {
             crate::expand::set_kind(kind);
             Some(Ok(crate::equation::Plot::Multi(Vec::new())))
@@ -405,7 +429,8 @@ pub(crate) fn row(source: &str, space: &crate::equation::Space) -> Option<Result
             notes.iter().for_each(|n| crate::expand::add_note(n));
             None
         }
-        What::Asked(_) | What::Real(..) => None,
+        What::Image(s) => s.start(space),
+        What::Asked(_) | What::Real(..) | What::Renamed { .. } => None,
     }
 }
 
@@ -425,10 +450,18 @@ pub(crate) fn asked(source: &str) -> Option<String> {
     }))
 }
 
+/// ∫・Σ のある等式の、座標でない字に替えた文と、判定の文の字を戻す組
+pub(crate) fn renamed(source: &str) -> Option<(String, String, String)> {
+    READING.with(|r| r.borrow().iter().find_map(|r| match &r.what {
+        What::Renamed { ask, letter, face, .. } if r.text == source => Some((ask.clone(), letter.clone(), face.clone())),
+        _ => None,
+    }))
+}
+
 /// 書き直した行の誤り「解がありません」は、表示していない座標を止めた断面に点が無いだけのことがある（$z=2,\ w=i$ の Im w = 0 の断面）。
 /// 空の図にして、そう書く（文は core/src/section_point.rs と同じ）
 pub(crate) fn sliced(source: &str, err: String, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
-    let drawn = READING.with(|r| r.borrow().iter().any(|r| r.text == source && matches!(r.what, What::Drawn { .. })));
+    let drawn = READING.with(|r| r.borrow().iter().any(|r| r.text == source && matches!(&r.what, What::Drawn { .. } | What::Renamed { .. })));
     if !drawn || space.dims < 4 || !err.contains("解がありません") {
         return Err(err);
     }
@@ -663,13 +696,15 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
         split.letters.insert(n.clone(), (re, im));
     }
     let mut out = Out::default();
+    let (mut whole, mut entire) = (false, true);
     for (at, chain) in chains.iter().enumerate() {
         // どの点でも成り立つ等式は、別の行の範囲があっても、今までの道が答える
         if at == own && out.parts.is_empty() {
             return Ok(None);
         }
         let mut sides: Vec<Vec<Pair>> = Vec::new();
-        for e in &chain.exprs {
+        for (side, e) in chain.exprs.iter().enumerate() {
+            entire &= used.iter().all(|n| holomorphic(e, n, 0));
             let e = crate::expand::expand(e, params)?;
             let mut vars = Vec::new();
             e.collect_vars(&mut vars);
@@ -683,7 +718,14 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
             let parts: Result<Vec<Pair>, String> = parts.into_iter().map(|p| split.split(p)).collect();
             sides.push(match parts {
                 Ok(p) => p,
-                Err(why) => return refuse(&why),
+                // ∫・Σ は、式の全体の実部・虚部のまま（積分の変数 r は実数）
+                Err(why) => match written_side(row, chains.len(), side).filter(|_| ambient.complex() && !matches!(e, Expr::Tuple(_))) {
+                    Some(text) => {
+                        whole = true;
+                        vec![split.opaque(&placed(text, &ambient), &[])]
+                    }
+                    None => return refuse(&why),
+                },
             });
         }
         for (k, rel) in chain.rels.iter().enumerate() {
@@ -700,8 +742,21 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
             }
         }
     }
+    // ∫・Σ のある等式がどの点でも成り立つかは、座標と同じ字のままでは確かめられないので、ほかの字に替えて聞く。
+    // その判定は字を実数と読むので、両辺が正則で、実数で成り立てば複素数でも成り立つとき（一致の定理）だけ
+    let renamed = |text: String, what: What| match (whole && entire, used.as_slice()) {
+        (true, [n]) => match placed_letter(&s, n, params) {
+            Some((ask, letter)) => (text, What::Renamed { ask, letter, face: face(n), reading: Box::new(what) }),
+            None => (text, what),
+        },
+        _ => (text, what),
+    };
     // どの点でも成り立つ等式は、恒等式を確かめる今までの道が答える
     if out.parts.is_empty() {
+        if whole {
+            let told = "両辺は、調べた点のどれでも同じ値です（式では確かめられていません）".to_string();
+            return Ok(Some(renamed(row.to_string(), What::Declared(told))));
+        }
         return Ok(None);
     }
     if out.parts.iter().any(|p| p == "1=0") {
@@ -726,7 +781,65 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
         notes.push("虚部がいつも 0 のことは、いくつかの点の値で確かめました".into());
     }
     let small = format!("宣言 {} の図は、{n} つの実の座標（{}）の中にあります。次元を {n} 以上にしてください", ambient.cited, ambient.assignment());
-    Ok(Some((out.parts.join(","), What::Drawn { dims: n.max(3), small, notes, always: m == 0 && !out.breaks })))
+    Ok(Some(renamed(out.parts.join(","), What::Drawn { dims: n.max(3), small, notes, always: m == 0 && !out.breaks })))
+}
+
+/// 等式 1 つだけの行の、∫・Σ のある `k` 番目の辺の文
+fn written_side(row: &str, chains: usize, k: usize) -> Option<&str> {
+    let sides = split_at(row, '=');
+    (chains == 1 && sides.len() == 2 && !row.contains(['<', '>'])).then(|| sides[k].trim()).filter(|t| t.contains("@int(") || t.contains("@sum(") || t.contains('('))
+}
+
+/// 展開の前の式が、文字 `n` の、枝分かれの無い正則な式（四則・整数乗・e^z・sin z などと、その ∫・Σ・定義した関数）と、形から分かるか
+fn holomorphic(e: &Expr, n: &str, depth: usize) -> bool {
+    use crate::functions::Func;
+    use crate::parser::BinOp;
+    let on = |e: &Expr| holomorphic(e, n, depth);
+    match e {
+        Expr::Apply { name, primes: 0, args } if depth < 8 => match crate::expand::current_defs().get(name) {
+            Some(Def::Function { args: ps, body }) if ps.len() == args.len() => ps.iter().zip(args).all(|(p, a)| !a.uses_var(n) || on(a) && holomorphic(body, p, depth + 1)),
+            _ => !e.uses_var(n),
+        },
+        _ if !e.uses_var(n) => true,
+        Expr::Var(_) => true,
+        Expr::Neg(a) => on(a),
+        Expr::Bin(BinOp::Pow, a, k) => match (&**a, &**k) {
+            (a, Expr::Num(k)) if k.fract() == 0.0 => on(a),
+            (Expr::Const(Constant::E), k) => on(k),
+            _ => false,
+        },
+        Expr::Bin(_, a, b) => on(a) && on(b),
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, v) => v.iter().all(on),
+        Expr::Binder { op, args, body, .. } if op == "int" || op == "sum" => args.iter().all(on) && on(body),
+        _ => false,
+    }
+}
+
+/// 行の文字 `n` を、行にもスライダーにも無い、座標でない字に替えた文と、その字
+fn placed_letter(s: &Scan, n: &str, params: &Params) -> Option<(String, String)> {
+    let busy = s.names();
+    let defined = crate::expand::names();
+    let free = ["q", "p", "c", "s", "k", "h"].into_iter().find(|l| !busy.iter().any(|b| b == l) && !defined.iter().any(|b| b == l) && !params.contains_key(*l))?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in s.uses(n) {
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!(" {free} "));
+        from = s.end(k);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    // h(q) = … のままだと、2 つ目の定義の行に読める
+    if let ([l, r], Some(Tok::LParen)) = (split_at(&out, '=').as_slice(), s.tok(1)) {
+        out = format!("{r}={l}");
+    }
+    Some((out, free.to_string()))
+}
+
+/// 宣言した文字に、実の座標での値を入れた文
+fn placed(text: &str, ambient: &Ambient) -> String {
+    ambient.items.iter().fold(text.to_string(), |t, (n, f, k)| {
+        let at = |k: usize| written(&coord_name(k));
+        format!("@at({t},{},({}))", written(n), if *f == Field::Complex { format!("{}+i*{}", at(*k), at(k + 1)) } else { at(*k) })
+    })
 }
 
 /// 整数・自然数と宣言した文字のある行を、その集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ に
@@ -846,7 +959,10 @@ const POINTS: usize = 48;
 fn values(text: &str, params: &Params, size: f64) -> Option<Vec<(f64, f64)>> {
     let names: Vec<String> = (0..MAX_DIMS).map(coord_name).filter(|n| !params.contains_key(n)).collect();
     let vars: Vec<&str> = names.iter().map(String::as_str).collect();
-    let f = Program::compile_with(&crate::parser::parse(text).ok()?, &vars, params).ok()?;
+    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    // ∫・Σ のある辺（[`written_side`]）は、計算の形に開いてから
+    let e = if text.contains('@') { crate::expand::expand(&e, params).ok()? } else { e };
+    let f = Program::compile_with(&e, &vars, params).ok()?;
     // 規則のない点（無理数の倍数の小数部分の並び）
     let at = |k: usize, j: usize| ((j + 1) as f64 * ((k + 2) as f64 * 1.618_033_988_749_895).sqrt()).fract() * 4.0 - 2.0;
     let columns: Vec<Vec<f64>> = (0..vars.len()).map(|k| (0..POINTS).map(|j| at(k, j) * size).collect()).collect();

@@ -1369,6 +1369,16 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
 
 /// [`compile_with`] の、文字の元の名前を戻す前
 fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 宣言した複素数の、∫・Σ のある等式: 座標でない字に替えて、今までの判定が「真」と示せればその答え
+    if let Some((ask, letter, face)) = crate::declare::renamed(source) {
+        let judged = compile_undeclared(&ask, params, space);
+        let told = judged.as_ref().ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+        if let Some(k) = told.filter(|k| k.starts_with("成り立つ（真）")) {
+            crate::expand::set_kind(k.replace(&format!("どの {letter} でも"), &format!("どの {face} でも")));
+            return judged;
+        }
+        crate::expand::clear_kind();
+    }
     if let Some(done) = crate::declare::row(source, space) {
         return done;
     }
