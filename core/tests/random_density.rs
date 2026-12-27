@@ -386,3 +386,25 @@ fn principal_axes_of_points() {
     let s = scene(&["P=[(1,1),(2,2),(3,3)]"], "@eig ( {Cov} (P))");
     assert!(s.lines.iter().any(|l| l.name == "主成分 1") && !s.lines.iter().any(|l| l.name == "主成分 2"));
 }
+
+fn curve(defs: &[&str], row: &str) -> Vec<(f64, f64)> {
+    sheet(defs).mesh(row).positions().chunks(3).map(|p| (p[0] as f64, p[1] as f64)).filter(|p| p.0.is_finite() && p.1.is_finite()).collect()
+}
+
+/// 決めた乱数の密度の等高線 $f_{X,Y}(x,y)=0.05$ は、関数の族の定義でなく曲線
+#[test]
+fn level_curves_of_a_density() {
+    let pair = "(X,Y)∼N((0,0), ⟦2,1;1,2⟧ )";
+    // (x² − xy + y²)/3 = −ln(0.05·2π√3)
+    let c = -(0.05 * 2.0 * std::f64::consts::PI * 3f64.sqrt()).ln();
+    let points = curve(&[pair], "f_(X,Y)(x,y)=0.05");
+    assert!(points.len() > 20);
+    for (x, y) in points {
+        assert!(((x * x - x * y + y * y) / 3.0 - c).abs() < 0.02, "({x}, {y})");
+    }
+    for (x, _) in curve(&["X∼N(0,1)"], "f_(X)(x)=0.2") {
+        assert!((x.abs() - (-2.0 * (0.2 * (2.0 * std::f64::consts::PI).sqrt()).ln()).sqrt()).abs() < 0.02, "{x}");
+    }
+    // 乱数を決めていない名前は、今までどおり
+    value(&["f_(n)(x)=n x"], "f_(2)(3)", 6.0);
+}

@@ -131,7 +131,7 @@ pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
 }
 
 /// 文の中の文字の字句に `v` があるか
-pub(super) fn has_letter(text: &str, v: &str) -> bool {
+pub(crate) fn has_letter(text: &str, v: &str) -> bool {
     Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| entries::letter(s.tok(k)).as_deref() == Some(v)))
 }
 
@@ -405,7 +405,9 @@ fn free(row: &Row) -> bool {
 impl Table {
     pub(super) fn read(sheet: &Sheet) -> Table {
         let mut found: Vec<(Row, &String)> = Vec::new();
-        for l in sheet.lines.iter().filter(|l| l.contains("_(") && l.contains('=')) {
+        let all: Vec<&str> = sheet.lines.iter().map(|l| l.as_ref()).collect();
+        // 決めた乱数の密度の等高線 f_(X,Y)(x,y)=0.05 は、族の定義でない
+        for l in sheet.lines.iter().filter(|l| l.contains("_(") && l.contains('=') && !crate::views::random::shorthand::is_level(l, &all)) {
             if let Some(r) = Row::parse(l).or_else(|| raw(&spelled(l, sheet))) {
                 found.push((r, l));
             }

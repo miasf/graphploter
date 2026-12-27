@@ -91,6 +91,26 @@ fn defines(line: &str, head: char) -> bool {
     rest.is_empty() || rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).is_some_and(|a| a.split([',', '∣']).all(|v| v.trim().chars().count() == 1 && v.trim().chars().all(char::is_alphabetic)))
 }
 
+/// ほかの行 `X∼…` で決めた乱数の密度・分布関数の等高線 `f_(X,Y)(x,y)=0.05` か: 右辺が括弧の中の文字を使わない（使えば、関数の定義）。
+/// `X∼f_(X)` と、その名前の密度で乱数を決める行があれば、定義
+pub(crate) fn is_level(line: &str, lines: &[&str]) -> bool {
+    let c: Vec<char> = line.trim().chars().collect();
+    let Some(head) = c.first().filter(|h| matches!(h, 'f' | 'F' | 'p') && c.get(1) == Some(&'_') && c.get(2) == Some(&'(')) else { return false };
+    let Some((left, right)) = line.trim().split_once('=').filter(|(l, r)| !l.ends_with(['<', '>', '!', ':']) && !r.contains('=')) else { return false };
+    let Some(close) = matching(&c, 2) else { return false };
+    let sub: String = c[3..close].iter().collect();
+    let args: String = left.chars().skip(close + 1).collect();
+    let Some(args) = args.trim().strip_prefix('(').and_then(|a| a.strip_suffix(')')) else { return false };
+    let args: Vec<&str> = args.split(',').map(str::trim).collect();
+    let names: Vec<&str> = sub.split(',').map(str::trim).collect();
+    let declared = |n: &str| lines.iter().filter_map(|l| l.split_once('∼')).any(|(l, _)| l.split(|c: char| matches!(c, ',' | '(' | ')' | ' ')).any(|w| w == n));
+    let own = format!("{head}_({sub})");
+    names.len() == args.len()
+        && args.iter().all(|a| a.chars().count() == 1 && !crate::textbook::index_rows::has_letter(right, a))
+        && names.iter().all(|n| declared(n))
+        && !lines.iter().filter_map(|l| l.split_once('∼')).any(|(_, r)| r.contains(&own))
+}
+
 /// 等式の左辺が、決めた乱数の密度・分布関数の値 `f_(X)(1)` か（関数の定義でない）
 pub(super) fn is_value(left: &str, claims: &Claims) -> bool {
     let c: Vec<char> = left.trim().chars().collect();
@@ -119,7 +139,9 @@ fn law(c: &[char], k: usize, claims: &Claims) -> Option<(String, usize)> {
     }
     let end = matching(c, open)?;
     let given: String = c[open + 1..end].iter().collect();
-    if claims.lines().iter().any(|l| defines(l, head)) {
+    let lines = claims.lines();
+    let all: Vec<&str> = lines.iter().map(|l| l.as_ref()).collect();
+    if all.iter().any(|l| defines(l, head) && !is_level(l, &all)) {
         return None;
     }
     let list = |t: &str| Some(split_outside(t, ',')?.into_iter().map(|a| a.text.trim().to_string()).collect::<Vec<_>>());

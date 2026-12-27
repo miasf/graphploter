@@ -45,7 +45,7 @@ pub(super) mod laws;
 pub(super) mod increments;
 mod moments;
 mod pairs;
-mod shorthand;
+pub(crate) mod shorthand;
 mod truncated;
 mod vector;
 mod words;

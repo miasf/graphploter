@@ -42,6 +42,7 @@ mod normal;
 mod paths;
 mod picture;
 mod sums;
+mod untimed;
 
 use form::{Reached, Verdict, OUTER};
 pub(super) use limits::closed_integral;
@@ -85,6 +86,10 @@ pub(super) fn is_differential(l: &str) -> bool {
 
 /// 式の一覧の行 `src` と、これから読む行 `rows` の書き方をそろえる。過程が 1 つも無ければ `None`
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    // 時刻を省いた方程式 dX=-2X dt+0.3dW は、時刻を書いてから
+    if let Some(src) = untimed::open(src, rows, params) {
+        return Some(open(&src, rows, params).unwrap_or(src));
+    }
     // 相関のあるブラウン運動は、独立なものの式に直してから（文書 36 の RG9）
     if let Some(src) = correlated::open(src, rows, params) {
         return Some(opened_paths(&src, rows, params).unwrap_or(src));

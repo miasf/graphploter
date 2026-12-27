@@ -241,3 +241,25 @@ fn sliders_move_the_same_paths() {
     let (p, q) = (at(1.0), at(1.001));
     assert!(p.iter().zip(&q).all(|(a, b)| (a[1] - b[1]).abs() < 0.005) && p != q);
 }
+
+/// 時刻を省いた $dX=-2X\,dt+0.3\,dW$・関数の形 $dX(t)=\dots$ も、$dX_t=\dots$ と同じ方程式
+#[test]
+fn time_may_be_left_out_or_written_as_an_argument() {
+    let (mean, var) = ((-2f64).exp(), 0.0225 * (1.0 - (-4f64).exp()));
+    for rows in [
+        ["dX=-2X dt+0.3 dW", "X_0=1", "E[X_1]", "@var(X_1)"],
+        ["dX=-2X dt+0.3 dW_(t)", "X_0=1", "E[X_1]", "@var(X_1)"],
+        ["dX_(t)=-2X dt+0.3 dW", "X_0=1", "E[X_1]", "@var(X_1)"],
+        ["dX(t)=-2X(t)dt+0.3dW(t)", "X(0)=1", "E[X(1)]", "@var(X(1))"],
+    ] {
+        let s = sheet_of(&[rows[0], &rows[1].replace("(0)", "_0"), rows[2], rows[3]]);
+        exactly(&s, 2, mean, rows[0]);
+        exactly(&s, 3, var, rows[0]);
+    }
+    // 連立: 揺れの無い行も一緒に。E[Y_2] = 1 + 2
+    let s = sheet_of(&["dY=X dt", "dX=0.5 dW", "X_0=1", "Y_0=1", "E[Y_2]"]);
+    near(&s, 4, 3.0, "連立");
+    // W を決めていれば、確率微分方程式と読まない
+    let s = Sheet::new(&["W(x)=x^(2)", "dX=-2X dt+0.3 dW"]);
+    assert!(!s.read(1).is_ok_and(|l| l.kind.contains("の道")), "W の決まった行");
+}
