@@ -93,7 +93,7 @@ impl Lattice {
         }
         let tidy = |v: f64| if v.abs() <= 1e-13 * g.norm() { 0.0 } else { v };
         let (re, im) = (tidy(g.re), tidy(g.im));
-        if im == 0.0 { format!("({re:?})") } else { format!("({re:?}+({im:?})*i)") }.replace("e-", "*10^(-").replace("*10^(-", "*10^(-")
+        if im == 0.0 { format!("({re})") } else { format!("({re}+({im})*i)") }
     }
 
     /// 格子を自分に写す複素数 $c$（$c\Lambda=\Lambda$）。$\pm1$ と、正方形の $\pm i$・正三角形の $e^{\pi ik/3}$。$\wp(cz)=c^{-2}\wp(z)$
@@ -288,7 +288,7 @@ fn summed(t: &Total, l: &Lattice, page: &Page) -> Result<String, String> {
     let mut letters: Vec<(&str, Term, Props)> = vec![(&t.letter, sym(w), Props::NONE)];
     letters.extend(free.iter().map(|n| (n.as_str(), sym(n), Props::NONE)));
     let f = page.term(&t.body, &letters)?;
-    let shape = || format!("格子の上の和は、中身が ω の分数 c/(ω − p)^k（k ≥ 2）の和のときだけ計算できます");
+    let shape = || "格子の上の和は、中身が ω の分数 c/(ω − p)^k（k ≥ 2）の和のときだけ計算できます".to_string();
     // 項ごとに（係数, p, k）
     let mut parts: Vec<(Term, Term, i64)> = Vec::new();
     let split = |f: &Term| -> Option<Vec<(Term, Term, i64)>> {
@@ -483,13 +483,23 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         // 自分で書いた定義の行は、右辺の関数の図
         let right = Scan::new(&t).filter(|s| uses(s).first().is_some_and(|u| u.from == 0 && s.tok(u.close + 1) == Some(&Tok::Rel(crate::parser::Rel::Eq)))).filter(|_| defined.as_ref().is_some_and(|d| d.0 == rows[k].trim())).and_then(|_| t.split_once('=')).map(|p| p.1.to_string());
         if let Some(r) = right {
-            edit.rows.push((k, alone(&r, page).unwrap_or(t), told));
+            let picture = alone(&r, page);
+            if picture.is_some() {
+                told.note(HEIGHT);
+            }
+            edit.rows.push((k, picture.unwrap_or(t), told));
             continue;
         }
         let decimal = rows[k].contains('.');
         let new = match equation(&t, page, &made, &edit.more, decimal)? {
             Some(kind) => said(kind, String::new()),
-            None => alone(&t, page).unwrap_or(t),
+            None => {
+                let picture = alone(&t, page);
+                if picture.is_some() {
+                    told.note(HEIGHT);
+                }
+                picture.unwrap_or(t)
+            }
         };
         edit.rows.push((k, new, told));
     }
@@ -514,7 +524,10 @@ fn invariants(t: &str, l: &Lattice, page: &Page) -> String {
     out + &s.chars(from, s.len())
 }
 
-/// 行が z の関数だけの式なら、複素関数の図の行に
+/// 図が |f(z)| だと言う注
+const HEIGHT: &str = "図は絶対値 |f(x+iy)| です（行の ℂ を押すと、偏角の色の図）";
+
+/// 行が z の関数だけの式なら、複素関数の図の行に（値が複素数なので、高さは絶対値）
 fn alone(t: &str, page: &Page) -> Option<String> {
     if t.contains(['=', '<', '>', '∈', '⦃']) || !names(t).iter().any(|n| n == "z") || page.taken("z") || names(t).iter().any(|n| matches!(n.as_str(), "x" | "y")) {
         return None;
@@ -526,7 +539,7 @@ fn alone(t: &str, page: &Page) -> Option<String> {
         out.push_str("(x+i*y)");
         from = s.end(k);
     }
-    Some(format!("z={}{}", out, s.chars(from, s.len())))
+    Some(format!("z=abs({}{})", out, s.chars(from, s.len())))
 }
 
 /// $\wp$ の等式の真偽。文字が z だけの等式のときだけ（座標 x, y のある行・方程式は、今までの道）
@@ -537,9 +550,13 @@ fn equation(t: &str, page: &Page, made: &[(String, Lattice)], more: &[String], d
     if crate::parser::definition_head(&format!("{a}=0")).is_some_and(|h| !h.0.contains(MARK)) || free.iter().any(|n| n != "z" && n != "w") {
         return Ok(None);
     }
-    // 片側にだけ文字のある等式 ℘(z)=1 は、方程式
+    // 名前を決める行 g_2=60Σ…
+    if name_of(a).is_some_and(|n| !page.params.contains_key(&n)) {
+        return Ok(None);
+    }
+    // 片側にだけ文字のある等式 ℘(z)=1 は、方程式（…=0 は恒等式のことが多いので、調べる）
     let has = |t: &str| names(t).iter().any(|n| free.contains(n));
-    if !free.is_empty() && (!has(a) || !has(b)) && !vanishing(a, b) {
+    if !free.is_empty() && (!has(a) || !has(b)) && tight(b) != "0" {
         return Ok(None);
     }
     let mut lines = page.lines.clone();
@@ -574,11 +591,6 @@ fn equation(t: &str, page: &Page, made: &[(String, Lattice)], more: &[String], d
         Ok(Some(if seen == 0 { "真偽は決められません（両辺の値のある点が見つかりません）".into() } else { "真偽は決められません（調べた点では近似の値が合いますが、いつも等しいことは示せません）".to_string() }))
     })?;
     Ok(known)
-}
-
-/// 片側が 0 の等式か（$\wp'(z)^2-4\wp(z)^3+\dots=0$ は恒等式のことが多いので、調べる）
-fn vanishing(_: &str, b: &str) -> bool {
-    tight(b) == "0"
 }
 
 /// 差の式が、$\wp$ の周期・偶奇と微分方程式で 0 になるか

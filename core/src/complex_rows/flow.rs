@@ -37,10 +37,9 @@ fn condition(line: &str, y: &str) -> Option<(usize, String, String)> {
     (s.tok(open) == Some(&Tok::LParen) && (open..s.len_tokens()).all(number) && s.close(open) == Some(s.len_tokens() - 1)).then(|| (open - 1, s.chars(s.end(open), s.start(s.len_tokens() - 1)).trim().to_string(), r.trim().to_string()))
 }
 
-/// 解いた式と、その文字
+/// 解いた式（文字は x）と、未知関数の名前
 struct Solved {
     phi: Term,
-    var: String,
     name: String,
 }
 
@@ -139,7 +138,7 @@ fn solved(coeffs: &[Term], f: &Term, x: &str, conds: &[(usize, Term, Term)]) -> 
 /// 方程式の行 `line` と、ほかの条件の行から、解
 fn solution(line: &str, page: &Page) -> Option<Solved> {
     let sheet = crate::textbook::Sheet::new(page.params, &page.lines, &[]);
-    let (shape, pairs, var) = crate::textbook::ode_shape(line, &sheet)?;
+    let (shape, pairs, _) = crate::textbook::ode_shape(line, &sheet)?;
     let [(name, _)] = pairs.as_slice() else { return None };
     let name = name.clone();
     let mut given: Vec<(usize, String, String)> = page.lines.iter().filter_map(|l| condition(l, &name)).collect();
@@ -191,7 +190,7 @@ fn solution(line: &str, page: &Page) -> Option<Solved> {
         return None;
     }
     let phi = page.with("0", |_| Ok(solved(&coeffs, &f, "x", &conds))).ok()??;
-    Some(Solved { phi, var, name })
+    Some(Solved { phi, name })
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
@@ -214,7 +213,21 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             continue;
         }
         let others = Page { lines: page.lines.iter().filter(|x| !asks.iter().any(|k| rows[*k].trim() == **x)).cloned().collect(), params: page.params };
-        let Some(s) = solution(l, &others) else { continue };
+        let Some(s) = solution(l, &others) else {
+            // i のある方程式の値を、積 y·1 の図にしない
+            let given = others.lines.iter().any(|c| condition(c, name).is_some()) || l.contains(',');
+            let called = |k: &usize| {
+                Scan::new(&rows[*k]).is_some_and(|s| s.uses(name).any(|j| {
+                    let open = s.after_primes(j);
+                    s.tok(open) == Some(&Tok::LParen) && s.close(open).is_some_and(|e| (open + 1..e).all(|m| !matches!(s.tok(m), Some(Tok::Var(v)) if !page.taken(v))))
+                }))
+            };
+            if given && tokens_i(l) && asks.iter().any(called) {
+                let n = crate::expand::screen_name(name);
+                return Err(format!("{n} の値を決められません（複素数の微分方程式の解は、線形の 1 階と、係数が定数で右辺が 0 の 2〜4 階で、条件が階数の数だけそろったときだけ求めます）"));
+            }
+            continue;
+        };
         for k in asks {
             let Some(t) = put(&rows[k], &s, page)? else { continue };
             let mut told = Told::default();
@@ -244,7 +257,6 @@ fn tokens_i(l: &String) -> bool {
 fn put(line: &str, s: &Solved, page: &Page) -> Result<Option<String>, String> {
     let Some(scan) = Scan::new(line) else { return Ok(None) };
     let (mut out, mut from, mut any) = (String::new(), 0, false);
-    let _ = &s.var;
     for k in scan.uses(&s.name) {
         let open = scan.after_primes(k);
         if scan.start(k) < from || scan.tok(open) != Some(&Tok::LParen) {

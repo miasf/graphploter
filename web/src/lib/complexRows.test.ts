@@ -26,6 +26,13 @@ check('調和共役', given([R`u=x^2-y^2`, R`u+iv\text{ が正則}`, 'v']), [1])
 check('調和共役の値', given([R`u=x^2-y^2`, R`u+iv\text{ が正則}`, 'v(1,2)-v(0,0)']), [1])
 check('コーシー・リーマン', given([R`u=x^2-y^2`, R`\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}`, R`\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}`, 'v']), [1, 2])
 check('関係の無い行には渡さない', given([R`u+iv\text{ が正則}`, 'x^2+y^2=1']), [])
+check('f=u+iv の f の正則', given([R`u=x^2-y^2`, 'f=u+iv', R`f\text{ は正則}`, 'v']), [2])
+// 複素数の微分方程式と条件は、値の行に
+check('u(π)', given(["u'(t)=(1+i)u(t)", 'u(0)=2', R`u(\pi)`]), [0, 1])
+check('y(π)', given(["y'=iy", 'y(0)=1', R`y(\pi)=-1`]), [0, 1])
+check('条件だけ複素数', given(["y''=-y", 'y(0)=1', "y'(0)=i", R`y(\frac{\pi}{2})`]), [0, 1, 2])
+check('実数の方程式は渡さない', given(["y'=-y", 'y(0)=1', 'y(1)']), [])
+check('sin・π の i は虚数単位でない', given([R`u'=u\sin t+\pi`, 'u(0)=1', 'u(1)']), [])
 // 文字の範囲は、円の上の積分に
 check('半径の範囲', given([R`0<\varepsilon<1`, R`\oint_{\lvert z\rvert=\varepsilon}\frac{dz}{z(z-1)}`]), [0])
 check('R > 2', given(['R>2', R`\oint_{\lvert z\rvert=R}\frac{dz}{z^2+1}`]), [0])

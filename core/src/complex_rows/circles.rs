@@ -381,6 +381,9 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         // 値の決まっていない文字が、ちょうど 1 つ
         let open: Vec<String> = names(whole).into_iter().filter(|n| n != "z" && !n.starts_with("d_") && !n.starts_with("absd_") && page.free(n) && !matches!(n.as_str(), "x" | "y")).collect();
         let [e] = open.as_slice() else { continue };
+        if called(whole, e) {
+            continue;
+        }
         let given = condition(page, e);
         let Some(c) = cases(page, whole, e, &given)? else { continue };
         let c = joined(c);
@@ -405,11 +408,9 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             }
         }
         // 範囲ごとに、行の全体を計算する
-        let put = |v: &Term| format!("{}{{Iǀcase}}{}", &line[..a], &line[b..]).replace("{Iǀcase}", &text(v));
+        let put = |v: &Term| format!("{}{}{}", &line[..a], text(v), &line[b..]);
         let letters = [(e.as_str(), sym(e), Props::REAL)];
-        if let Some((p, q)) = sides(line) {
-            let (p0, q0) = (p.to_string(), q.to_string());
-            let _ = (p0, q0);
+        if sides(line).is_some() {
             let mut good = Vec::new();
             let mut bad = Vec::new();
             for cell in &c.cells {
@@ -427,7 +428,6 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             let tail = if edges.is_empty() { String::new() } else { format!("。{edges}") };
             let kind = match (good.is_empty(), bad.is_empty()) {
                 (true, _) => format!("成り立たない（偽）。{}{tail}", bad.join("、")),
-                (false, true) if c.edges.is_empty() || given.is_none() => format!("{} のとき成り立つ（真）{tail}", good.join("、")),
                 (false, true) => format!("{} のとき成り立つ（真）{tail}", good.join("、")),
                 _ => format!("{} のときだけ成り立つ（真）。{}{tail}", good.join("、"), bad.join("、")),
             };

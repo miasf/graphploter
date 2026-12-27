@@ -125,11 +125,10 @@ fn follow(page: &Page, f: &str, z: &str, path: &Path) -> Result<Carried, String>
         }
         let near = c.value(&s);
         let shapes = c.shapes();
-        let sheets = s.sheets.clone();
-        let value = |v: &Term, turned: bool| -> Result<Term, String> {
+        let value = |v: &Term, turned: Option<&[(i64, usize)]>| -> Result<Term, String> {
             let own = spots(&e, z);
             // 場所の並びが数えた並びと合わなければ、近似だけ
-            if turned && own.len() != shapes.len() {
+            if turned.is_some() && own.len() != shapes.len() {
                 return Err("場所の数が違います".into());
             }
             let mut held: Vec<(String, Term, Props)> = vec![(z.to_string(), v.clone(), Props::NONE)];
@@ -137,7 +136,7 @@ fn follow(page: &Page, f: &str, z: &str, path: &Path) -> Result<Carried, String>
                 let inner = own[..k].iter().enumerate().rev().fold(node.clone(), |e, (j, n)| swap(&e, n, &format!("#s{j}")));
                 let letters: Vec<(&str, Term, Props)> = held.iter().map(|(n, t, p)| (n.as_str(), t.clone(), *p)).collect();
                 let main = neat(&term_of(&inner, &letters, page.params)?);
-                let (n, j) = if turned { sheets[k] } else { (0, 0) };
+                let (n, j) = turned.map_or((0, 0), |s| s[k]);
                 let t = if (n, j) == (0, 0) { main } else { turn(&main, shapes[k], node, n, j)? };
                 held.push((format!("#s{k}"), t, Props::NONE));
             }
@@ -145,9 +144,20 @@ fn follow(page: &Page, f: &str, z: &str, path: &Path) -> Result<Carried, String>
             let letters: Vec<(&str, Term, Props)> = held.iter().map(|(n, t, p)| (n.as_str(), t.clone(), *p)).collect();
             Ok(neat(&term_of(&whole, &letters, page.params)?))
         };
-        let (first, principal) = (value(&start, false)?, value(&finish, false)?);
+        let (first, principal) = (value(&start, None)?, value(&finish, None)?);
         // 式の値と、数でたどった値が合うときだけ
-        let last = value(&finish, true).ok().filter(|t| number(t).is_some_and(|v| (v - near).norm() <= 1e-8 * (1.0 + near.norm())));
+        // （終わりの点が主値の切れ目の上なら、端の丸めで番号が 1 つずれることがあるので、となりの番号も見る）
+        let fits = |t: &Term| number(t).is_some_and(|v| (v - near).norm() <= 1e-8 * (1.0 + near.norm()));
+        let mut last = value(&finish, Some(&s.sheets)).ok().filter(fits);
+        for k in 0..s.sheets.len() {
+            for (d, j) in [(-1, 0), (1, 0), (0, 1), (-1, 1), (1, 1)] {
+                if last.is_none() {
+                    let mut near_by = s.sheets.clone();
+                    near_by[k] = (near_by[k].0 + d, (near_by[k].1 + j) % 2);
+                    last = value(&finish, Some(&near_by)).ok().filter(fits);
+                }
+            }
+        }
         Ok(Carried { first, principal, last, near })
     })
 }

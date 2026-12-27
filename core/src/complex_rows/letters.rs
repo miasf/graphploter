@@ -49,7 +49,7 @@ fn answered(source: &str, params: &Params) -> Option<String> {
         all.dedup();
         all
     };
-    if letters.is_empty() || letters.len() > 4 || letters.iter().any(|n| crate::equation::coord_index(n).is_some()) {
+    if letters.is_empty() || letters.len() > 4 || letters.iter().any(|n| crate::equation::coord_index(n).is_some() || called(source, n)) {
         return None;
     }
     // 近づく文字が複素数なら、決めていない文字も複素数かもしれない

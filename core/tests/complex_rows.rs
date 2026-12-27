@@ -121,6 +121,9 @@ fn laurent_coefficients() {
 fn coefficients_with_other_names() {
     values(&["g(w)=((cos w)/(w^(2)))", "g(w)= @sum(k,-2,∞) b_(k)w^(k)"], &[("b_(-2)", "1"), ("b_(-1)", "0"), ("b_0", r"-\frac{1}{2}"), ("b_2", r"\frac{1}{24}")]);
     values(&["f(z)=((1)/(z(z-1)))", "f(z)= @sum(n,-∞,∞) a_(n)(z-1)^(n)"], &[("a_(-1)", "1"), ("a_0", "-1"), ("a_2", "-1"), ("a_3", "1")]);
+    // 上の指数の無い展開: 1/(1−z) は |z| > 1 で −Σ_{n≥1} z⁻ⁿ
+    values(&["f(z)=((1)/(1-z))", "abs(z)>1", "f(z)= @sum(n,1,∞) ((b_(n))/(z^(n)))"], &[("b_1", "-1"), ("b_5", "-1")]);
+    values(&["f(z)= cot z", "f(z)= @sum(n,-1,∞) a_(n)z^(n)"], &[("a_(-1)", "1"), ("a_1", r"-\frac{1}{3}")]);
     // 真性特異点 e^{1/z} = Σ z^{-n}/n!
     values(&["f(z)=e^(1/z)", SERIES], &[("c_(-2)", r"\frac{1}{2}"), ("c_(-3)", r"\frac{1}{6}"), ("c_1", "0")]);
     // べき級数・重みのついた係数・枝のある関数の、特異点でない点
@@ -183,6 +186,8 @@ fn radii_of_convergence() {
 fn a_power_series_row_draws_its_disc() {
     tells(&["@sum(n,0,∞) (((z-1)^(n))/(3^(n)))"], &["不等式の領域", "収束半径は 3（中心 1）"]);
     tells(&["@sum(n,1,∞) ((z^(n))/(n^(2)))"], &["収束半径は 1（中心 0）"]);
+    // 周の上に確かめられない点があれば、集合とは言わない
+    tells(&["@sum(n,1,∞) ((z^(n^(2)))/(n))"], &["誤り"]);
 }
 
 #[test]
@@ -243,6 +248,8 @@ fn statements_of_holomorphy() {
     decided(&["f(z)=e^(z) sin z"], &["{invertible} (f(z))"], &[]);
     decided(&["f(z)= conj(z)"], &[], &["{invertible} (f)"]);
     decided(&["h(w)= abs(w)^(2)"], &[], &["{invertible} (h)"]);
+    // 式を決めていない f は、仮定の行
+    tells(&["{invertible} (f)"], &["f を正則関数とします"]);
     // 決めていない定数があっても
     decided(&["u=x^(2)-y^(2)", "v=2xy+C"], &["{invertible} (u+iv)"], &[]);
     tells(&["u=x^(2)-y^(2)+x", "{invertible} (u+iv)"], &["v = 2xy+y+C", "そのときに限り正則"]);
@@ -270,6 +277,10 @@ fn sets_on_the_riemann_sphere() {
     // (z−1)/(z+1) → 1
     decided(&["B= ⦃w∣(w∈(ℂ∪⦃∞⦄))∧(abs(((w-1)/(w+1)))<1)⦄"], &[], &["∞∈B"]);
     decided(&[], &["∞∈(ℂ∪⦃∞⦄)"], &["∞∈ℂ"]);
+    // 有限個の点を除いた球面・除いた残り
+    decided(&["A=(ℂ∪⦃∞⦄)∖⦃0,∞⦄"], &["1∈A", "∞∉A"], &["∞∈A", "0∈A"]);
+    decided(&["A=⦃0,∞⦄", "B=(ℂ∪⦃∞⦄)∖A"], &["1∈B"], &["0∈B", "∞∈B"]);
+    tells(&["A= ⦃w∣(w∈(ℂ∪⦃∞⦄))∧(w≠0)⦄"], &["A の定義"]);
 }
 
 #[test]
@@ -291,6 +302,8 @@ fn pictures_on_the_sphere() {
 fn infinity_that_is_not_decided() {
     // Re ∞ には値が無い
     tells(&["B= ⦃z∣(z∈(ℂ∪⦃∞⦄))∧(Re z>0)⦄", "∞∈B"], &["誤り", "決まりません"]);
+    // 図は描ける
+    tells(&["B= ⦃z∣(z∈(ℂ∪⦃∞⦄))∧(Re z>0)⦄"], &["B の定義", "∞ が入るかは決められません"]);
 }
 
 // ---- 6. ℘ ----
@@ -360,6 +373,14 @@ fn weierstrass_identities() {
         ],
     );
     decided(&[SQUARE, DEFINITION], &["{wp} (z+1)= {wp} (z)", "{wp} (z+i)= {wp} (z)"], &["{wp} (z+((i)/(2)))= {wp} (z)"]);
+    // 正三角形の格子は 60° 回しても変わらない: ℘(ρz) = ρ⁻²℘(z)、g₂ = 0
+    let hexagon = "{Lambda} =ℤ+e^(i pi /3)ℤ";
+    decided(&[hexagon], &["{wp_Lambda} (e^(i pi /3)z)=e^(-2i pi /3) {wp_Lambda} (z)"], &["{wp_Lambda} (iz)=- {wp_Lambda} (z)"]);
+    near(&[hexagon, "g_2"], 0.0, 0.0);
+    // 番号で書いた格子・微分の級数
+    decided(&["{Lambda} = ⦃m+ni∣m,n∈ℤ⦄"], &["{wp_Lambda} (z+1)= {wp_Lambda} (z)"], &["{wp_Lambda} (z+((1)/(2)))= {wp_Lambda} (z)"]);
+    decided(&[SQUARE], &["{wp_Lambda} '(z)=-2 @sumset({omega}; {omega} ∈ {Lambda}) ((1)/((z- {omega} )^(3)))"], &["{wp_Lambda} '(z)=2 @sumset({omega}; {omega} ∈ {Lambda}) ((1)/((z- {omega} )^(3)))"]);
+    decided(&["$tau=1+2i", "{Lambda} =ℤ+ tau ℤ"], &["{wp_Lambda} (z+ tau )= {wp_Lambda} (z)"], &["{wp_Lambda} (z+i)= {wp_Lambda} (z)"]);
     // 別の格子: 周期は格子の元だけ
     decided(&["{Lambda} =2ℤ+3iℤ"], &["{wp_Lambda} (z+2)= {wp_Lambda} (z)", "{wp_Lambda} (z+2-3i)= {wp_Lambda} (z)"], &["{wp_Lambda} (z+1)= {wp_Lambda} (z)", "{wp_Lambda} (iz)=- {wp_Lambda} (z)"]);
 }
@@ -368,9 +389,11 @@ fn weierstrass_identities() {
 fn weierstrass_rows() {
     // z の関数だけの行・定義の行は、x + iy の関数の図
     for row in ["{wp_Lambda} (z)", DEFINITION] {
-        tells(&[SQUARE, row], &["z = f(x, y)", "℘ は格子 Λ の関数"]);
+        tells(&[SQUARE, row], &["z = f(x, y)", "℘ は格子 Λ の関数", "絶対値 |f(x+iy)|"]);
     }
     tells(&["{wp} (z)"], &["誤り", "格子が決まっていません"]);
+    // 不変量に名前を付ける行は、値（スライダー）の行
+    tells(&[SQUARE, "g_2=60 @sumset({omega}; {omega} ∈ {Lambda} ∖⦃0⦄) ((1)/({omega} ^(4)))"], &["パラメータ"]);
     // 絶対収束しない和には、値を付けない
     tells(&[SQUARE, "@sumset({omega}; {omega} ∈ {Lambda} ∖⦃0⦄) ((1)/({omega} ^(2)))"], &["誤り", "絶対収束しない"]);
     // 冪集合の ℘(A) は、そのまま
@@ -408,6 +431,10 @@ fn complex_differential_equations() {
     // y = i(1 − e^{ix})
     values(&["y'=iy+1, y(0)=0"], &[("y( pi )", "2i")]);
     values(&["y'=2iy, y(0)=3"], &[("y(((pi)/(4)))", "3i")]);
+    // 実数の t の関数としても
+    decided(&["u'=iu", "u(0)=1"], &["abs(u(t))=1", "u( pi )+1=0"], &["u( pi )-1=0"]);
+    // 線形でない方程式は、積 y·1 と読まずに断る
+    tells(&["y'=iy^(2), y(0)=1", "y(1)"], &["誤り", "決められません"]);
 }
 
 #[test]
@@ -432,6 +459,8 @@ fn values_carried_along_a_path() {
     // √(z²−1) は、±1 の両方を回ると元に戻り、1 だけを回ると符号が変わる
     values(&["{gamma} (t)= @cases(2e^(it),0<=t<=2 pi)"], &[("sqrt(z^(2)-1) の {gamma} に沿った解析接続", r"\sqrt{3}")]);
     values(&["{gamma} (t)= @cases(1+e^(it),0<=t<=2 pi)"], &[("sqrt(z^(2)-1) の {gamma} に沿った解析接続", r"-\sqrt{3}")]);
+    // 主値の切れ目の上（ln(−1) = πi）から出て戻る。0 は回らない
+    values(&["{gamma} (t)= @cases(e^(it),0<=t<=2 pi)"], &[("ln (z-2) の {gamma} に沿った解析接続", r"\pi i"), ("z^(i) の {gamma} に沿った解析接続", r"e^{-2\pi}")]);
     // 枝分かれの点を通る道
     tells(&["{gamma} (t)= @cases(t,-1<=t<=1)", "sqrt(z) の {gamma} に沿った解析接続"], &["誤り", "枝分かれの点"]);
     tells(&["sqrt(z) の {gamma} に沿った解析接続"], &["誤り", "経路 γ が決まっていません"]);
@@ -515,6 +544,14 @@ fn real_determinants_of_complex_functions() {
     values(&["{invertible} (f)"], &[("@det Df", r"\left|f'(z)\right|^{2}")]);
     decided(&["{invertible} (f)"], &["@det Df= abs(f'(z))^(2)"], &[]);
     tells(&["{invertible} (f)", "@det Df= abs(f'(z))"], &["いつも成り立つ式ではありません"]);
+}
+
+/// 決めていない関数 f(…) は、文字の積と読まない
+#[test]
+fn open_functions_are_not_letters() {
+    for row in ["@lim(h,0) ((f(1+h)-f(1))/(h))=2", "@intset((z),abs(z)=1; {d_z})(f(z))", "@intset((z),abs(z)=1; {d_z})(((f(z))/(z)))"] {
+        tells(&[row], &["誤り", "f"]);
+    }
 }
 
 /// 前の一覧の注が、同じ文の別の行に残らない

@@ -309,6 +309,12 @@ fn names(t: &str) -> Vec<String> {
     Scan::new(t).map(|s| s.names()).unwrap_or_default()
 }
 
+/// 決めていない名前 `n` を、関数として呼んでいるか（`f(z)`。文字の積 `a(x+1)` と同じ形なので、関数によく使う字だけ）
+fn called(t: &str, n: &str) -> bool {
+    let usual = matches!(n.trim_end_matches(|c: char| c.is_ascii_digit()), "f" | "g" | "h" | "F" | "G" | "H" | "u" | "v" | "phi" | "varphi" | "psi" | "Phi" | "Psi");
+    usual && Scan::new(t).is_some_and(|s| s.uses(n).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen)))
+}
+
 /// 数の値
 fn number(t: &Term) -> Option<num_complex::Complex64> {
     if !t.is_number() || t.has_division_by_zero() {

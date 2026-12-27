@@ -348,9 +348,13 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         }
         // 集合そのもの
         let set = set_line(t).map_or(t, |s| s.1);
-        let inside = judge.holds(set, 0)?;
-        let head = &t[..t.len() - set.len()];
-        told.note(if inside { "リーマン球面の集合。∞（球の北極）も入ります。図は複素平面の部分です" } else { "リーマン球面の集合。∞（球の北極）は入りません。図は複素平面の部分です" });
+        let inside = judge.holds(set, 0);
+        let head = set_line(t).map_or_else(String::new, |s| format!("{}=", crate::views::written(&s.0)));
+        told.note(match inside {
+            Ok(true) => "リーマン球面の集合。∞（球の北極）も入ります。図は複素平面の部分です".to_string(),
+            Ok(false) => "リーマン球面の集合。∞（球の北極）は入りません。図は複素平面の部分です".to_string(),
+            Err(why) => format!("リーマン球面の集合。∞ が入るかは決められません（{why}）。図は複素平面の部分です"),
+        });
         edit.rows.push((r, format!("{head}{}", finite(set)), told));
     }
     if edit.rows.is_empty() {

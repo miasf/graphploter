@@ -251,6 +251,17 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     if !page.lines.iter().any(ours) {
         return Ok(edit);
     }
+    // 式を決めていない f の「f は正則」は、仮定の行（det Df など、使う行が読む）
+    for (r, line) in rows.iter().enumerate() {
+        let name = said_of(line).and_then(crate::views::set_of_sets::name_of).filter(|n| n.starts_with(char::is_lowercase) && !page.taken(n));
+        if let Some(n) = name {
+            let n = crate::expand::screen_name(&n);
+            edit.rows.push((r, said(format!("{n} を正則関数とします（{n} の式は決めていません。D{n} の行列式などの行が、この仮定を使います）"), String::new()), Told::default()));
+        }
+    }
+    if !edit.rows.is_empty() {
+        return Ok(edit);
+    }
     for c in claims(page) {
         let row = rows.iter().position(|r| c.lines.iter().any(|k| page.lines[*k] == r.trim()));
         if !c.plane {
@@ -291,8 +302,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
                 match page.with("0", |_| mate(&whole, page.params))? {
                     Mate::Missing(lap) => {
                         let why = format!("{} が正則になる {screen} はありません。決まっている方が調和関数でないからです（ラプラシアンが {}）", c.text.trim(), words(&lap));
-                        for (r, t) in rows.iter().enumerate().filter(|(r, t)| asks(t) || Some(*r) == row) {
-                            let _ = t;
+                        for r in (0..rows.len()).filter(|r| asks(&rows[*r]) || Some(*r) == row) {
                             edit.rows.push((r, said(why.clone(), String::new()), Told { names: used.clone(), ..Told::default() }));
                         }
                     }
@@ -318,7 +328,12 @@ fn answers(page: &Page, rows: &[String], edit: &mut Edit, w: &str, v: &Term, use
     let own = page.params.contains_key("C");
     let name = crate::views::written(w);
     let (value, tex) = (words(v), latex(v));
-    let c = if own { "C はスライダーの値" } else { "C は実数の定数" };
+    // 値の無い所で切れた範囲（ln の偏角など）では、つながった範囲ごとに定数が違ってよい
+    let c = match (own, crate::exact::ode::entire(v)) {
+        (true, _) => "C はスライダーの値",
+        (false, true) => "C は実数の定数",
+        (false, false) => "C は実数の定数。式の値のある、ひと続きの範囲ごとに決まります",
+    };
     let sum = if v.is_zero() { "C".to_string() } else { format!("{value}+C") };
     let sum_tex = if v.is_zero() { "C".to_string() } else { format!("{tex}+C") };
     let calls = rows.iter().any(|r| Scan::new(r).is_some_and(|s| s.uses(w).any(|k| s.tok(k + 1) == Some(&Tok::LParen))));
@@ -326,8 +341,8 @@ fn answers(page: &Page, rows: &[String], edit: &mut Edit, w: &str, v: &Term, use
     // C を決めていなければ、C が打ち消し合う行だけが値を持つ
     let free = |r: &str| {
         let Some(s) = Scan::new(r) else { return false };
-        let all = s.uses(w).all(|k| k > 0 && (matches!(s.tok(k - 1), Some(Tok::Op(o)) if o == "lap" || o == "grad") || s.tok(k - 1) == Some(&Tok::RParen) && differentiated(&s, k - 1)));
-        all
+        let settled = s.uses(w).all(|k| k > 0 && (matches!(s.tok(k - 1), Some(Tok::Op(o)) if o == "lap" || o == "grad") || s.tok(k - 1) == Some(&Tok::RParen) && differentiated(&s, k - 1)));
+        settled
     };
     let same = |r: &str| {
         let at = |c: i64| page.term(&put_calls(r, w, &format!("({}+{c})", text(v))), &[]).ok().filter(|t| t.is_number());
@@ -354,8 +369,7 @@ fn answers(page: &Page, rows: &[String], edit: &mut Edit, w: &str, v: &Term, use
         let mut told = told.clone();
         told.note(format!("{screen} = {sum}（{c}）"));
         // 等式 v = 2xy + y + C は、定義でなく文
-        if let Some((a, b)) = sides(&rows[r]).filter(|(a, _)| !own && (tight(a) == tight(&name) || tight(a) == tight(&format!("{name}(x,y)")))) {
-            let _ = a;
+        if let Some((_, b)) = sides(&rows[r]).filter(|(a, _)| !own && (tight(a) == tight(&name) || tight(a) == tight(&format!("{name}(x,y)")))) {
             let letters = [("x", sym("x"), Props::REAL), ("y", sym("y"), Props::REAL), ("C", sym("C"), Props::REAL)];
             if let Ok(t) = page.term(b, &letters) {
                 let d = plain(&add(vec![t.clone(), neg(v.clone())]));
@@ -413,7 +427,7 @@ fn put_calls(t: &str, w: &str, v: &str) -> String {
 fn holomorphic(page: &Page, f: &str) -> Result<(String, String), String> {
     let var = names(f).into_iter().find(|n| !page.taken(n)).unwrap_or_else(|| "z".into());
     let t = page.term(f, &[(&var, sym(Z), Props::NONE)])?;
-    page.with("0", |_| verdict(&split(&t, false)?, page.params, &[]))
+    page.with("0", |_| verdict(&split(&t, false)?, page.params))
 }
 
 /// x, y の式が、z = x + iy の関数として正則か
@@ -426,17 +440,17 @@ fn planar_verdict(page: &Page, whole: &str, constants: &[String]) -> Result<(Str
         // 2∂_z̄ = ∂_x + i∂_y
         let bar = plain(&add(vec![d("x")?, mul(vec![i(), d("y")?])]));
         let bar = plain(&mul(vec![Term::rat(1, 2), bar]));
-        judged(&bar, page.params, &["x", "y"])
+        judged(&bar, page.params)
     })
 }
 
 /// $z,\bar z$ の式が正則か
-fn verdict(t: &Term, params: &Params, _: &[&str]) -> Result<(String, String), String> {
+fn verdict(t: &Term, params: &Params) -> Result<(String, String), String> {
     let bar = diff::diff(t, BAR).map_err(|_| "この式の微分は、まだ計算できません".to_string())?;
-    judged(&neat(&crate::exact::commands::expand(&bar)), params, &[Z, BAR])
+    judged(&neat(&crate::exact::commands::expand(&bar)), params)
 }
 
-fn judged(bar: &Term, params: &Params, _: &[&str]) -> Result<(String, String), String> {
+fn judged(bar: &Term, params: &Params) -> Result<(String, String), String> {
     let shown = |t: &Term| latex(t).replace(BAR, r"\bar{z}").replace(Z, "z");
     if vanish::vanishes(bar) {
         return Ok(("成り立つ（真）。値のある所で ∂f/∂z̄ = 0（コーシー・リーマンの方程式）が成り立ちます".into(), String::new()));

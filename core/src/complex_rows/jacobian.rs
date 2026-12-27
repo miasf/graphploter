@@ -146,7 +146,7 @@ fn determinant(page: &Page, f: &str) -> Result<Term, String> {
 
 /// $z,\bar z$ の式の共役
 fn swapped(t: &Term) -> Result<Term, String> {
-    let c = split(&diff::subst(&diff::subst(t, BAR, &sym("#bar")), Z, &sym(Z)), true)?;
+    let c = split(&diff::subst(t, BAR, &sym("#bar")), true)?;
     Ok(diff::subst(&c, "#bar", &sym(Z)))
 }
 

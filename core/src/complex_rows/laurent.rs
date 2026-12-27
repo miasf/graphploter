@@ -73,10 +73,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if row.is_none() && !rows.iter().any(asked) {
             continue;
         }
-        let defs = match page.with("0", |_| definitions(&e, page.params)) {
-            Ok(d) => d,
-            Err(w) => return Err(w),
-        };
+        let defs = page.with("0", |_| definitions(&e, page.params))?;
         edit.lines.push((k, String::new()));
         edit.more.extend(defs.iter().cloned());
         if let Some(r) = row {
@@ -187,12 +184,11 @@ fn expansion(line: &str, page: &Page) -> Option<Expansion> {
     let head = crate::parser::definition_head(&format!("{left}=0"));
     let (body, var, shown) = match head.filter(|h| h.1.len() == 1) {
         Some((f, args)) => {
-            let (own, _) = page.lines.iter().filter(|l| !l.starts_with(&line)).find_map(|l| {
+            page.lines.iter().filter(|l| !l.starts_with(&line)).find_map(|l| {
                 let (h, r) = l.split_once('=')?;
                 let (n, args) = crate::parser::definition_head(&format!("{h}=0"))?;
-                (n == f && args.len() == 1 && !(r.contains("@sum") && r.contains("_("))).then_some((args, r))
+                (n == f && args.len() == 1 && !(r.contains("@sum") && r.contains("_("))).then_some(())
             })?;
-            let _ = own;
             used.push(f.clone());
             (left.trim().to_string(), args[0].clone(), format!("{}({})", crate::expand::screen_name(&f), args[0]))
         }
@@ -202,8 +198,7 @@ fn expansion(line: &str, page: &Page) -> Option<Expansion> {
             (left.trim().to_string(), v.clone(), "左辺の式".to_string())
         }
     };
-    let names_of = Vec::new();
-    let right = crate::parser::parse_with(&whole(&right), &names_of).ok()?;
+    let right = crate::parser::parse_with(&whole(&right), &[]).ok()?;
     let mut list = Vec::new();
     summands(&right, &mut list);
     let (mut parts, mut center): (Vec<Part>, Option<Term>) = (Vec::new(), None);
@@ -219,8 +214,7 @@ fn expansion(line: &str, page: &Page) -> Option<Expansion> {
         let Expr::Index { name, .. } = &all[at].0 else { return None };
         let letter = name.clone();
         let mut rest = Expr::Num(1.0);
-        for (k, (f, below)) in all.iter().enumerate().filter(|(k, _)| *k != at) {
-            let _ = k;
+        for (_, (f, below)) in all.iter().enumerate().filter(|(k, _)| *k != at) {
             rest = Expr::Bin(if *below { BinOp::Div } else { BinOp::Mul }, Box::new(rest), Box::new(f.clone()));
         }
         let t = term_of(&rest, &[(n, sym(n), Props::INTEGER), (&var, sym(&var), Props::NONE)], page.params).ok()?;
@@ -324,7 +318,7 @@ fn definitions(e: &Expansion, params: &Params) -> Result<Vec<String>, String> {
     let mut ranges: Vec<(i64, i64)> = e.parts.iter().map(Part::range).collect();
     ranges.sort();
     if ranges.windows(2).any(|w| w[1].0 <= w[0].1) {
-        return Err(format!("同じ指数の項が 2 つの和にあるので、係数が 1 つに決まりません"));
+        return Err("同じ指数の項が 2 つの和にあるので、係数が 1 つに決まりません".into());
     }
     if ranges.windows(2).any(|w| w[0].1.saturating_add(1) != w[1].0) || ranges.last().is_some_and(|r| r.1 != i64::MAX && top(&f, e).is_none_or(|k| k > r.1)) {
         return Err("和の番号の範囲に抜けがあるので、この形の展開になるとは限りません".into());

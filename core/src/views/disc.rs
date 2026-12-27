@@ -721,6 +721,11 @@ fn alone(row: &Row) -> Option<Shaped> {
         Radius::Zero => "0".to_string(),
         Radius::At(_, v) => number(*v),
     };
+    // 周の上に確かめられない点があれば、集合は決まらない（今までの誤りのまま）
+    let rest = crate::parser::parse_formula(&format!("{t} converges"), &crate::expand::names()).ok()?;
+    if matches!(&rest, crate::parser::Formula::In(Expr::Op { op, .. }, _) if op == condition::CONVERGES) {
+        return None;
+    }
     crate::expand::clear_notes();
     super::note_sliders(row.source, row.params);
     crate::expand::add_note(&format!("z のべき級数の、収束する点の集合です。収束半径は{} {radius}（中心 {}）", if c.proven { "" } else { "約" }, complex_text(series.center())));

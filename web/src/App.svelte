@@ -4453,12 +4453,25 @@
 
   /** はり合わせ・商の行（views/quotientRows.ts）の、最後に渡した文。変わったら、角括弧・∼ のある行を計算し直す */
   const lastCompanion = new Map<number, string>()
+  /** 積分記号の下に経路のある行。書き換わったら、範囲だけの行の文を直す */
+  const circleRows = new Set<number>()
   /** 範囲だけの行（0 ≤ t ≤ 1）ごとの、最後に見た経路の名前。経路や積分の行が変わったら、範囲の行の文を直す */
   const rangePaths = new Map<number, string | null>()
   const rangePathOf = (item: PlotItem) => pathOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
   const rangeOwnerOf = (item: PlotItem) => argumentOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
+  /** 文字の範囲だけの行 `item` を、別の行が使っているか */
+  function usedAsRange(item: PlotItem): boolean {
+    const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+    const own = items.indexOf(item)
+    return rows.some((r, k) => k !== own && r !== null && complexRowsFor(rows, k).includes(own))
+  }
   function noteCompanion(item: PlotItem, source: string | null) {
     for (const it of items) if (it !== item && rangePaths.has(it.id) && (rangePaths.get(it.id) !== rangePathOf(it) || !!it.error === (rangeOwnerOf(it) !== null))) schedule(it, 0)
+    if (source?.includes('@intset(') || circleRows.has(item.id)) {
+      if (source?.includes('@intset(')) circleRows.add(item.id)
+      else circleRows.delete(item.id)
+      for (const it of items) if (it !== item && it.rangeSliders !== undefined && !!it.error === usedAsRange(it)) schedule(it, 0)
+    }
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
     const complex = isComplexRow(source)
@@ -5454,6 +5467,16 @@
         return
       }
       const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
+      // 半径が文字の円の積分などが使っている範囲（views/complexRows.ts）
+      if (usedAsRange(item)) {
+        item.error = undefined
+        item.rangeSliders = pendingSliders
+        item.usedParams = []
+        item.info = `${names} の範囲（${names} の入った円の上の積分が使っています）`
+        noteCompanion(item, engineTextOf(item.latex, item.view))
+        return
+      }
+      noteCompanion(item, null)
       item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
       item.rangeSliders = pendingSliders
       return
