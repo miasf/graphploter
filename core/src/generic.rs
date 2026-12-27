@@ -408,6 +408,9 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 大きい順の固有値 λ_1(H)・λ_{\min}(H)（文書 37 の LN8）
+    if let Some(read) = crate::views::matrix_open::open(src, rows, params) {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     if let Some(read) = crate::views::conditions::open(src, rows, params) {
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
     }

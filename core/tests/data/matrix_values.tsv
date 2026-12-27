@@ -1,0 +1,61 @@
+# 行列の値と文の、答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。同じ形の、正しい文と間違った文を並べてある
+1	順序	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;A\succ0	真	固有値は 2 と 4
+2	順序	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;A\succeq4I	偽	A − 4I の固有値は −2 と 0
+3	順序	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;-A\prec0	真	−A の固有値は −2 と −4
+4	順序	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;-A\prec-3I	偽	3I − A の固有値は −1 と 1
+5	順序の鎖	K=\begin{pmatrix}5&2\\2&2\end{pmatrix};;I\preceq K\preceq6I	真	固有値は 1 と 6
+6	順序の鎖	K=\begin{pmatrix}5&2\\2&2\end{pmatrix};;I\prec K\preceq6I	偽	K − I の固有値に 0
+7	順序の鎖	K=\begin{pmatrix}5&2\\2&2\end{pmatrix};;0\prec K\prec7I	真	固有値は 1 と 6
+8	順序の鎖	K=\begin{pmatrix}5&2\\2&2\end{pmatrix};;0\prec K\prec5I	偽	5I − K の固有値に −1
+9	エルミート	H=\begin{pmatrix}2&i\\-i&2\end{pmatrix};;H\succ0	真	固有値は 1 と 3
+10	エルミート	H=\begin{pmatrix}2&i\\-i&2\end{pmatrix};;H\succ I	偽	H − I の固有値に 0
+11	エルミート	H=\begin{pmatrix}2&i\\-i&2\end{pmatrix};;H\succeq I	真	H − I の固有値は 0 と 2
+12	エルミート	H=\begin{pmatrix}2&3i\\-3i&2\end{pmatrix};;H\succeq0	偽	固有値は −1 と 5
+13	エルミート	H=\begin{pmatrix}2&1+i\\1-i&3\end{pmatrix};;H\succ0\land\det H=4	真	det = 6 − 2 = 4、左上 2 > 0（固有値 1, 4）
+14	エルミート	H=\begin{pmatrix}2&1+i\\1-i&3\end{pmatrix};;H\succeq2I\land\det H=4	偽	固有値 1 は 2 より小さい
+15	根号の順序	S=\begin{pmatrix}\sqrt2&\sqrt2\\\sqrt2&\sqrt2\end{pmatrix};;S\succeq0	真	固有値は 0 と 2√2
+16	根号の順序	S=\begin{pmatrix}\sqrt2&\sqrt2\\\sqrt2&\sqrt2\end{pmatrix};;S\succ0	偽	固有値 0
+17	正定値の定義	K=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\forall x\ne0\ (x^\top Kx>0)	真	固有値は 1 と 6
+18	正定値の定義	L=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\ne0\ (x^\top Lx>0)	偽	固有値 −1（x = (1, −1) で −2）
+19	等式	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;B=\begin{pmatrix}0&2\\1&0\end{pmatrix};;AB=BA	偽	(1,1) は 1 と 2
+20	等式	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;A^2-6A+8I=0	真	ケイリー・ハミルトン
+21	等式	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;A^2-6A+9I=0	偽	差は I
+22	等式	B=\begin{pmatrix}0&2\\1&0\end{pmatrix};;B^2=2I	真	2·1 と 1·2
+23	成分ごとの積	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;Q=\begin{pmatrix}5&0\\-1&2\end{pmatrix};;P\odot Q=\begin{pmatrix}5&0\\-3&8\end{pmatrix}	真	成分ごと
+24	成分ごとの積	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;Q=\begin{pmatrix}5&0\\-1&2\end{pmatrix};;P\odot Q=PQ	偽	PQ の (1,1) は 3
+25	成分ごとの積	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;Q=\begin{pmatrix}5&0\\-1&2\end{pmatrix};;(P\odot Q)_{21}=-3	真	3·(−1)
+26	成分ごとの積	u=(1,2,3);;v=(4,5,6);;u\odot v=(4,10,12)	偽	第 3 成分は 18
+27	複素数の長さ	v=(1,2i);;\lVert v\rVert=\sqrt5	真	1 + 4
+28	複素数の長さ	v=(1,2i);;\lVert v\rVert=\sqrt3	偽	1 − 4 ではなく 1 + 4
+29	複素数の長さ	w=(3+4i,0,12);;\sqrt{\langle w,w\rangle}=13	真	25 + 144
+30	複素数の長さ	w=(3+4i,0,12);;\sqrt{\langle w,w\rangle}=\lVert w\rVert+1	偽	13 と 14
+31	級数	B=\begin{pmatrix}0&2\\1&0\end{pmatrix};;\sum_{k=0}^\infty\frac{(tB)^k}{k!}=e^{tB}	真	指数関数の定義
+32	級数	B=\begin{pmatrix}0&2\\1&0\end{pmatrix};;\sum_{k=1}^\infty\frac{t^kB^k}{k!}=e^{tB}	偽	k = 0 の I が無い
+33	級数	M=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\sum_{k=0}^\infty M^k=\begin{pmatrix}1&1\\0&1\end{pmatrix}	真	M² = 0
+34	級数	J=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\sum_{k=0}^\infty\frac{J^k}{2^k}=(I-J)^{-1}	偽	(I − J/2)⁻¹
+35	級数	J=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\sum_{k=0}^\infty\frac{J^k}{2^k}=\left(I-\frac12J\right)^{-1}	真	スペクトル半径 1/2
+36	極限	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\lim_{n\to\infty}\left(I+\frac An\right)^n=e^A	真	指数関数の定義
+37	極限	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\lim_{n\to\infty}\left(I-\frac An\right)^n=e^A	偽	e^(−A)
+38	特異値	C=\begin{pmatrix}3&0&0\\0&4&0\end{pmatrix};;\sigma_1(C)=4	真	CCᵀ = diag(9, 16)
+39	特異値	C=\begin{pmatrix}3&0&0\\0&4&0\end{pmatrix};;\sigma_2(C)=4	偽	2 番目は 3
+40	特異値	D=\operatorname{diag}(2,-7,5);;\sigma_2(D)=5	真	7, 5, 2 の順
+41	特異値	D=\operatorname{diag}(2,-7,5);;\sigma_1(D)=5	偽	いちばん大きいのは 7
+42	ノルム	C=\begin{pmatrix}3&0&0\\0&4&0\end{pmatrix};;\lVert C\rVert_{op}=\sigma_1(C)	真	どちらも 4
+43	ノルム	C=\begin{pmatrix}3&0&0\\0&4&0\end{pmatrix};;\lVert C\rVert_F=\lVert C\rVert_{op}	偽	5 と 4
+44	ノルム	G=\begin{pmatrix}1&i\\0&2i\end{pmatrix};;\lVert G\rVert_F=\sqrt6	真	1 + 1 + 4
+45	ノルム	G=\begin{pmatrix}1&i\\0&2i\end{pmatrix};;\lVert G\rVert_F=2	偽	√6
+46	退化次数	C=\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix};;\operatorname{nullity}(C)=2	真	階数 1、列 3
+47	退化次数	C=\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix};;\operatorname{rank}C+\operatorname{nullity}C=2	偽	列の数 3
+48	条件数	D=\operatorname{diag}(2,8);;\kappa(D)=4	真	8 ÷ 2
+49	条件数	D=\operatorname{diag}(2,8);;\kappa(D)=8	偽	8 ÷ 2
+50	固有多項式	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\chi_M(\lambda)=\lambda^2-5\lambda-2	真	跡 5、行列式 −2
+51	固有多項式	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\chi_M(\lambda)=\lambda^2-5\lambda+2	偽	定数項は −2
+52	固有多項式	D=\operatorname{diag}(2,2,5);;m_D(\lambda)=(\lambda-2)(\lambda-5)	真	最小多項式に重なりは無い
+53	固有多項式	D=\operatorname{diag}(2,2,5);;m_D(\lambda)=\chi_D(\lambda)	偽	2 次と 3 次
+54	固有多項式	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\det(\lambda I-A)=(\lambda-2)(\lambda-4)	真	λ² − 6λ + 8
+55	固有多項式	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;p_A(1)=8	偽	1 − 6 + 8 = 3
+56	部分空間	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;E_4=\ker(A-4I);;(5,5)\in E_4	真	固有ベクトル (1, 1)
+57	部分空間	A=\begin{pmatrix}3&1\\1&3\end{pmatrix};;E_4=\ker(A-4I);;(5,-5)\in E_4	偽	固有値 2 のほう
+58	部分空間	W=\operatorname{span}\{(1,2,2)\};;W^\perp=\operatorname{span}\{(2,-1,0),(0,1,-1)\}	真	どちらも (1, 2, 2) に直交
+59	部分空間	W=\operatorname{span}\{(1,2,2)\};;W^\perp=\operatorname{span}\{(2,-1,0),(1,1,1)\}	偽	(1, 1, 1)·(1, 2, 2) = 5

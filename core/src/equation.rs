@@ -1482,6 +1482,21 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         crate::structure::maps::note(source, params);
         return Ok(plot);
     }
+    // ベクトルで書いた連立の微分方程式 d/dt (x,y) = B(x,y)・u'(t) = Bu(t)
+    if let Some((text, note)) = crate::views::matrix_values::flow(source, params) {
+        let plot = compile_row(&text, params, space)?;
+        note.iter().for_each(|n| crate::expand::add_note(n));
+        return Ok(plot);
+    }
+    // 複素数の成分の行列・対称でない行列の順序の入った論理の文
+    match crate::views::matrix_order::in_logic(source, params) {
+        Some(Ok(text)) => return compile_row(&text, params, space),
+        Some(Err(kind)) => {
+            crate::expand::set_kind(kind);
+            return Ok(Plot::Multi(Vec::new()));
+        }
+        None => {}
+    }
     // y 以外の名前の未知関数 −u''=1, u(0)=0, u(1)=0 と、(pu')' の形（文書 36 の RG2）は、y の行に直してから読む
     if let Some(o) = crate::ode::prepared(source, params) {
         let named = |s: String| if o.name == "y" { s } else { s.replace('y', &crate::expand::screen_name(&o.name)) };

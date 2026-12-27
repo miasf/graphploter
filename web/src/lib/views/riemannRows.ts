@@ -66,6 +66,9 @@ export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: s
   if (scene.feature === 'netlimit' || scene.feature === 'darboux') return true
   // 大きさが文字の行列の det・階数・逆行列は、n の式が答え（core/src/family.rs の report。文書 37 の LN2）
   if (scene.feature === 'matrix_family') return true
+  // 行列の行: 決めていない文字の固有多項式 χ_A(λ) と、級数・極限で書いた e^{tA}（core/src/views/matrix_values.rs）。e^{tA} だけの行の行列も
+  if (scene.feature === 'matrix_values') return true
+  if (scene.feature === 'canonical') return /^\s*(?:e\^\(|exp\b)/.test(source)
   // μ(A)・∫_A f dμ の行に重ねた絵（core/src/views/measure.rs の exact_form）。測度の定義・a.e. の行（重ねた絵ではない）には、値が無い
   if (scene.feature === 'measure') return scene.over
   // 乱数の平均・分散・共分散の値（core/src/views/random/closed.rs の exact_form）。宣言・分布の絵の行には値が無い

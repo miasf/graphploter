@@ -2231,7 +2231,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     括弧は `pmatrix`（丸）・`bmatrix`（角）のどちらでもよい。`vmatrix`（縦棒）は行列式
   - 計算: 和・差（同じ大きさ）、スカラー倍、積（行列 × 行列・行列 × ベクトル）、べき $A^n$（$n$ は整数。負は逆行列のべき。成分が整数・分数なら、厳密値の欄に $A^{1000}$ の全部の桁）、
     逆行列 $A^{-1}$、転置 $A^{T}$（`^{\top}` でも。$u=(1,i)^T$・$\psi=(1,i)^T/\sqrt2$ の行は縦ベクトルの定義。$T$ がスライダーでも、行列の右上の $T$ は転置）、共役転置 $A^{\dagger}$、
-    行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`（複素数の成分は $\sqrt{\sum|c|^2}$）、
+    行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`（複素数の成分は $\sqrt{\sum|c|^2}$。内積も、後ろの成分を共役にする）、
     行列のノルム `\left\Vert A\right\Vert`・`\left\Vert A\right\Vert_2`（作用素ノルム = 最大の特異値）・`\left\Vert A\right\Vert_F`（フロベニウス）・`_1`・`_\infty`（列・行の絶対値の和の最大）、
     なす角 `@angle(u, v)`（計算エンジンの書き方）。`Re`・`Im`・`conj` は成分ごと。
     クロネッカー積 `A\otimes B`・その累乗 `A^{\otimes 2}`、直和 `A\oplus B`（ブロック対角）、添字で重ねた `\bigotimes_{i=1}^{k}`・`\bigoplus_{i=1}^{k}`（文書 21 の RD14。
@@ -2261,7 +2261,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       $f(x)=\max_{1\le i\le2}x_i$ には、動く点 $f((t,0))$ と、成分を式で書いた名前の点 $f(v)$ も渡せる。$n$ 成分の点を取ると分かる $f$ の $f(0)$ は、零ベクトルの値
     - 行の終わりに書いた定義域 $f(x)=\dots,\ x\in\{0,1\}^n$（`core/src/textbook/domains.rs`）: 外の点では値が無い。$x\in\mathbb R^n$ は、書かないのと同じ。
       $\#\{x\in\{0,1\}^n\mid f(x)=1\}$・$\sum_{x\in\{0,1\}^n}f(x)$ の中でも使える
-    - 成分ごとの積 $A\circ B$ とべき $A^{\circ2}$、列を積んだ $\operatorname{vec}(A)$、逆の転置 $A^{-\mathsf T}$、交換子 $[A,B]=AB-BA$（2 つとも同じ大きさの正方行列のときだけ）
+    - 成分ごとの積 $A\circ B$・$A\odot B$（どちらも行列・ベクトルのとき）とべき $A^{\circ2}$、列を積んだ $\operatorname{vec}(A)$、逆の転置 $A^{-\mathsf T}$、交換子 $[A,B]=AB-BA$（2 つとも同じ大きさの正方行列のときだけ）
     - 1 つずつ決めた $M_1,M_2,M_3$ の $\prod_{j=1}^3M_j$（左から掛ける）・$\sum_jM_j$、行列を返す関数 $R(t)=e^{tA}$・行列を受け取る関数 $q(X)=X^2-5X-2I$・行列の漸化式 $M_{k+1}=AM_k$
     - ブロック行列の続き（文書 37 の LN9）: $\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$・$\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}$。
       ブロックの中の $I$・$O$ の大きさは、周りのブロックから決める。大きさが合わなければどの列かを、$A$ が正則でなければ逆行列が無いことを言う。$\det A(3)$ は $(\det A)\cdot3$
@@ -2405,7 +2405,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | 数の行列の等式 `AB=BA`・`A^2-3A+2I=O`・`R^4=I`（≠ も） | 真か偽か（違う成分も）。厳密値で差が 0 かを決められれば正確に（$F^{100}$ の最後の桁の違いも）、ほかは小数で調べる（`core/src/views/matrix_rows.rs`）。決めた漸化式の項 `M_3=A^3`・決めた関数の値 `q(A)=O` も等式として読む |
     | 行列を動く文 `\forall A,B\in\mathbb R^{2\times2}(\det(AB)=\det A\det B)`・`\exists B\in M_3(\mathbb R)(\dots)`（$\mathbb R^{m\times n}$・$\mathbb R^{n\times n}$（$n$ はスライダー）・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$。6×6 まで） | 真か偽か、反例・例を行列で（文書 35 の DT2。`core/src/judge/matrices.rs`・`many.rs`）。行列を成分の文字に直し、簡単な行列を入れて反例を探すのと、式の計算（展開・代入・平方の和・グレブナー基底）で決めるのと、両方をする。「成分の文字 18 個の式の計算で決まった」と出れば全部の行列で確か。行列を入れて見つからないだけなら「決められません」。仮定つき（$A^{\mathsf T}A=I\Rightarrow\dots$）・階数・逆行列・ブロック行列・ベクトルとの組み合わせも。$A_{1,2}$・$A_{12}$ は成分。答えの表は `core/tests/data/determinants.tsv` |
     | 数の行列の文 `\det A\ne0\Leftrightarrow\operatorname{rank}A=2` | 真か偽か（同じ所） |
-    | `A\succ0`・`A\succeq0`・`A\succeq B`（≺・≼ も） | 正定値の順序: $A-B$ が正定値・半正定値か。対称行列でなければそう言う。$\land$・$\Rightarrow$・$\forall A\in\mathbb R^{2\times2}(A^{\mathsf T}A\succeq O)$ の中でも（4 次まで。半正定値は、全部の主小行列式で調べる） |
+    | `A\succ0`・`A\succeq0`・`A\succeq B`（≺・≼ も） | 正定値の順序: $A-B$ が正定値・半正定値か。成分が複素数ならエルミート行列で、根号の成分は式のまま調べる。`2I\preceq A\preceq4I` のように続けてもよい。対称（エルミート）でない行列・正方でない行列は比べる順序が無いので、偽とは言わず「真偽が決まりません」（$\neg$・$\Rightarrow$ の中でも。`core/src/views/matrix_order.rs`）。$\land$・$\Rightarrow$・$\forall A\in\mathbb R^{2\times2}(A^{\mathsf T}A\succeq O)$ の中でも（4 次まで。半正定値は、全部の主小行列式で調べる） |
     | `\ker A` | $A\mathbf x = \mathbf 0$ の解（原点を通る点・直線・平面。表示範囲の箱の中だけ。全体なら箱）。成分は数とスライダーの文字 |
     | `\operatorname{Im} A`（`\operatorname{im}`・`Image`・`range` も） | 行全体が `Im` で、引数が成分の全部実数の行列（列が 2 つ以上）なら、列ベクトルが張る空間（像）。キーボードの「行列」タブの Im。それ以外（スカラー・ベクトル・複素数の成分がある行列・式の中の `Im`）は虚部（ベクトル・行列は成分ごと） |
     | `\operatorname{span}\left\{\mathbf v_1, \mathbf v_2, \ldots\right\}`（`\mathrm{span}`・`Span` も。波括弧の中にベクトルをカンマで並べる） | 列が $\mathbf v_i$ の行列の `Im` と同じ図と説明（原点を通る点・直線・平面・全体）。1 本でも直線（虚部と読まない）。ベクトルは組・ベクトルの名前（`\vec{u}`）・縦のベクトルで、成分は数とスライダーの文字。1 次従属なら階数の次元で、説明は `span{(1, 0, 0), (0, 1, 0), (1, 1, 0)} = span{(1, 0, 0), (0, 1, 0)}、…、z = 0（2 次元。平面）`。1 行にそれだけ（式の中では `\dim\operatorname{span}\{…\}`）。キーボードの「行列」タブの Im の長押し（文書 23 の ST4） |
@@ -5831,6 +5831,8 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **値になる名前**（どれも、式・曲線・面・集合の中で使える。成分に座標・スライダー・複素数が入ってよい）:
   - 擬似逆行列 `A^{+}`・`\operatorname{pinv}(A)`: 逆行列の無い行列・正方でない行列にも。$A^+\mathbf b$ は $A\mathbf x=\mathbf b$ の最小の長さの最小二乗解。肩の $+$ をこう読むのは、$A$ が行列・数の定義の名前か、行列・括弧の式のとき（$\mathbb R^+$ などは今までどおり）。有理数の行列なら、厳密値は分数で出る
   - 最小と最大の特異値 `\sigma_{\min}(M)`・`\sigma_{\max}(M)`、条件数 `\operatorname{cond}(M)`（階数が落ちていれば ∞）、スペクトル半径 `\rho(M)`（正方行列。$\rho$ のスライダーがあるか、括弧の中が行列でなければ、今までどおり $\rho$ との積）
+  - 大きい方から $k$ 番目の特異値 `\sigma_k(M)`（$M$ が行列のとき。$\sigma_1(6)$ は約数の和のまま）、`\kappa(M)`（条件数）、`\operatorname{nullity}M`（$=\dim\ker M$）。`\sigma_1(A)=4` は関数の定義でなく真偽の行になる。
+    厳密値は $M^*M$ の固有値が根号で書けるとき（3 次以上・複素数の成分でも。`core/src/views/matrix_open.rs`・`matrix_values.rs`）
   - `\sigma_{\min}(zI-A)=0.5` は、固有値の動きやすさの線。行に $x$・$y$ が無ければ、$z$ を $x+iy$ と読む（読んだと行に出る）。面にするときは `z=\sigma_{\min}((x+iy)I-A)`
 - **4 つの部分空間**（行列の行の ⚙「見せ方」）: 左（入力側）に行空間と核、右（出力側）に像と左の核を、直角の印つきで並べる。$A$ で移り合う行空間と像は同じ色。左の点 $\mathbf x$ をつかんで動かすと、行空間の成分 $\mathbf x_r$ と核の成分 $\mathbf x_n$ に分かれ、右に $A\mathbf x$ が出る。
   描けるのは 2D 表示で 2 次元まで、3D 表示で 3 次元までの側。ほかの側は、基底と次元だけを式の下に書く
@@ -5841,7 +5843,7 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
   - 出る行: 専用の名前 `\lVert A\rVert`・`\sigma_{\max}(A)`・`\sigma_{\min}(A)`・`\operatorname{cond}(A)`、教科書の定義 `\sup_{\lVert v\rVert=1}\lVert Av\rVert`・
     `\max\{\lVert Av\rVert\mid\lVert v\rVert=1\}`・`\sup_{v\ne0}\frac{\lVert Av\rVert}{\lVert v\rVert}`・`\frac{\max_{\lVert v\rVert=1}\lVert Av\rVert}{\min_{\lVert v\rVert=1}\lVert Av\rVert}`・`\lVert A\rVert\,\lVert A^{-1}\rVert`、
     名前を付けた `N(M)=\dots`・`N(A)`、$f(v)=Av$ と書いた $\lVert f(v)\rVert$、成分で書いた $\max_{x^2+y^2=1}\sqrt{(x+y)^2+y^2}$、行列の行そのもの。どれも式を開いて係数の行列を読むので、同じ値・同じ絵になる
-  - 行列の `\lVert A\rVert` は作用素ノルム（最大の特異値）と読む（読んだと行に出る。`\lVert A\rVert_2` も同じ）。`\lVert A\rVert_1`（列の和の最大）・`\lVert A\rVert_\infty`（行の和の最大）・`\lVert A\rVert_F`（成分の 2 乗の和の平方根）も値になる
+  - 行列の `\lVert A\rVert` は作用素ノルム（最大の特異値）と読む（読んだと行に出る。`\lVert A\rVert_2`・`\lVert A\rVert_{op}` も同じ）。`\lVert A\rVert_1`（列の和の最大）・`\lVert A\rVert_\infty`（行の和の最大）・`\lVert A\rVert_F`（成分の 2 乗の和の平方根）も値になる
   - 階数が落ちた行列は「0 につぶれる」向きと条件数 ∞、回転のように全部の向きが同じ倍率なら「1 つに決まりません」と条件数 1。横長の行列は核の向きが 0 になるので、
     条件数 $\sigma_{\max}/\sigma_{\min}$ と、核も入れた「最大 ÷ 最小」（∞）の両方を言う。$\lVert A\rVert\,\lVert A^{-1}\rVert$ は、逆行列が無ければ誤り
   - ほかのノルム（$\sup_{\lVert v\rVert_1=1}\lVert Av\rVert_1$・$\lVert A\rVert_1$ など）では、円の代わりにその条件の形（1 ノルムならひし形）を写し、値がいちばん大きい所と小さい所を出す
@@ -5887,7 +5889,9 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 
 - **多項式**: `\operatorname{charpoly}(A)` は $\det(tI-A)$ とその因数分解・グラフ・逆行列を $A$ の多項式で書いた形。`\operatorname{minpoly}(A)` は最小多項式と、$\mathbb Q$・$\mathbb R$・$\mathbb C$ のどれで対角化できるか。
   `\operatorname{minpoly}(A,(1,0))` は 1 本のベクトルの最小多項式で、$\mathbf v,A\mathbf v,A^2\mathbf v,\ldots$ の矢印と初めての 1 次関係の図（$\mathbf v$ をつかんで動かせる）。
-  名前 `\chi_A(t)`・`m_A(t)` は、$A$ を行列に決めれば、式の中でそのまま使える（自分で決めた同じ名前があれば、そちら）
+  名前 `\chi_A(t)`・`m_A(t)` は、$A$ を行列に決めれば、式の中でそのまま使える（自分で決めた同じ名前があれば、そちら）。
+  `p_A`・`\mu_A` も、p・μ を決めていなければ固有多項式・最小多項式。値を決めていない文字だけの行 `\chi_A(\lambda)`・`m_A(\lambda)`・`\det(\lambda I-A)` は多項式を答え、
+  `\chi_A(\lambda)=\lambda^2-6\lambda+8` はどの $\lambda$ でも成り立つか（成り立たなければ反例）、`\chi_A(\lambda)=0` は根を言う
 - **多項式に行列を入れる**: `p(t)=\det(tI-A)`・`q(t)=t^2-3t+2` と決めた関数に行列を入れると、$t$ の多項式として計算する（定数項は単位行列の倍）。字のまま置き換えて $\det(AI-A)=0$ とはしない。`p(A)=O`・`\chi_A(A)=O` は真偽を言う。
   $\det(M)$・$\operatorname{tr}(M)+1$ のように行列そのものを引数に取る関数は、今までどおり
 - **標準形**: `\operatorname{rcf}(A)`（有理標準形と不変因子）・`\operatorname{smith}(M)`（$UMV=D$）・`\operatorname{hermite}(M)`（$UM=H$）。後ろの 2 つは整数か、1 文字の多項式の行列。整数の 2 次なら、$M$ の列（行）の張る格子とそろった基底の図。
@@ -5896,9 +5900,13 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
   `charpoly`・`minpoly`・`rcf`・`triangularize`・`eig` には $\mathbb F_p$ も書ける
 - **ジョルダン細胞の図** `\operatorname{jordanblocks}(A)`: 固有値ごとに箱を積む。横の 1 段が細胞 1 つで、$j$ 列目の高さは $\dim\ker(A-\lambda I)^j$ の増えた数。▶ で $j$ を進める
 - **行列の関数**: $e^{tA}$・$\sin A$・$\cos A$・$\sinh A$・$\cosh A$・$\sqrt A$（`A^{1/2}` も）・$\ln A$。$t$ は文字のまま残るので、`e^{tA}(1,0)` は曲線になる。
+  定義の級数 $\sum_{k=0}^\infty\frac{(tA)^k}{k!}$・$\sum\frac{t^k}{k!}A^k$ と極限 $\lim_{n\to\infty}(I+\frac{tA}n)^n$ も同じ式・同じ図。$\sin A$・$\cos A$ の級数と、
+  スペクトル半径が 1 より小さい $\sum A^k=(I-A)^{-1}$ も厳密値が出る（始まりの番号は 0 でなくてもよい。`core/src/views/matrix_series.rs`）。
   $\sqrt A$・$\ln A$ は主値で、負の固有値があれば成分は複素数。無いとき（$\begin{pmatrix}0&1\\0&0\end{pmatrix}$ の平方根・正則でない行列の対数）は、理由を言う。文字の入った行列は、2 次か対角の等しい三角の指数関数だけ。
   `\operatorname{matpow}(A)` は $A^k$ を文字 $k$ の式で（固有値 0 の細胞があれば、成り立つ $k$ の範囲も）
-- **$e^{tA}$ だけの行**（2 次。$t$ のスライダーが無いとき）: 正方形と 2 本の矢印が、$x'=Ax$ の道すじに乗って運ばれる（▶）。`x'=Ax`・`\vec x'=A\vec x` は、座標で書いた連立の微分方程式と同じ
+- **$e^{tA}$ だけの行**（2 次。$t$ のスライダーが無いとき）: 正方形と 2 本の矢印が、$x'=Ax$ の道すじに乗って運ばれる（▶）。`x'=Ax`・`\vec x'=A\vec x` は、座標で書いた連立の微分方程式と同じ。
+  `\frac d{dt}(x,y)=(2y,x)`・`\frac d{dt}\begin{pmatrix}x\\y\end{pmatrix}=A\begin{pmatrix}x\\y\end{pmatrix}`・`\dot{\vec x}=A\vec x`・`\frac{d\vec u}{dt}=A\vec u+\vec b`・`\vec x'(t)=A\vec x(t)`・2 階の `\vec x''=-A\vec x` も（2・3 次。
+  ベクトルの名前は何でもよく、$(x,y)$ などの点と読む）
 - **円板と級数**: `\operatorname{gershgorin}(A)` は固有値の入る円板。▶ で対角行列から $A$ まで動かし、固有値の道すじを描く（行に書いた行列なら、中心をつかんで対角の成分を動かせる）。`\operatorname{neumann}(A)` は $\sum A^k$ が収束するか（スペクトル半径が 1 より小さいか）と、$\lVert A^k\rVert$ の動き
 - 小数で書いた成分は、書いたとおりの分数として計算する（行にそう書く）。$\sqrt2$ などの入った行列では、最小多項式・ジョルダン細胞は言わず、行列の関数は固有値が離れているときだけ小数で出す
 - キー: 「行列」のタブの Aⁿ の長押しに $e^{tA}$・$\sqrt A$・$\ln A$、「図と分解」の頁の charpoly・jordanblocks と、その長押し

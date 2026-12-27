@@ -84,7 +84,7 @@ for (const [latex, want] of texts) check(latex, latexToText(latex).trim(), want)
 const keys = MATRIX_ROWS.flat()
 const variants = (label: string) => (keys.find((k) => k.label === label)?.variants ?? []) as readonly string[]
 check('A⁺ のキー', variants('A⁻¹'), ['#@^{+}', '#@^{\\ast}'])
-check('σ のキー', variants('σₘᵢₙ').map((v) => latexToText(v.replaceAll('#?', 'M')).trim()), ['{sigma}_(max)(M)', '@norm(M)', '{cond} (M)', '@norm(A) @norm(A^(-1))', 'rho (M)', '{sigma}_(min)(zI-A)=0.5', 'Ax=b'])
+check('σ のキー', variants('σₘᵢₙ').map((v) => latexToText(v.replaceAll('#?', 'M')).trim()), ['{sigma}_(max)(M)', '{sigma}_1(M)', '@norm(M)', '{cond} (M)', '@norm(A) @norm(A^(-1))', 'rho (M)', '{sigma}_(min)(zI-A)=0.5', 'Ax=b'])
 
 // 4. サンプル: 6 個、座標の名前のスライダーを使わない、動かせるものがある
 const samples = Object.values(SAMPLES).flat()

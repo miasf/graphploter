@@ -101,11 +101,17 @@ fn numbers(e: &Expr, params: &Params) -> Result<Option<Numbers>, String> {
 enum Answer {
     Yes,
     No(String),
+    /// 比べる順序が無い（真でも偽でもない）
+    Nothing(String),
     Unsure,
 }
 
 /// 数の行列の主張の行。行列・ベクトルの行でなければ None（今までの道）
 pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
+    let one = |link: &str| row(link, params).map(|r| r.map(|()| crate::expand::kind_label().unwrap_or_default()));
+    if let Some(done) = super::matrix_order::chain(source, &one) {
+        return Some(done);
+    }
     let (left, claim, right) = sides(source)?;
     let ordered = matches!(claim, Claim::Above { .. });
     if ordered && crate::expand::relation_names().iter().any(|n| matches!(n.as_str(), "≻" | "≽" | "≺" | "≼")) {
@@ -135,6 +141,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     // どちらかが数の行列（順序は行列だけ。等式は、両辺のどちらかが書いた組でないベクトルでもよい）
     let (vl, vr) = (vector(&l), vector(&r));
     let Some(known) = vl.as_ref().or(vr.as_ref()) else {
+        if let (Claim::Above { strict, swap }, true) = (claim, super::matrix_order::complex(&l, params) || super::matrix_order::complex(&r, params)) {
+            let nothing = [zero(&l), zero(&r)];
+            return Some(hermitian(source, [l, r], nothing, strict, swap, params));
+        }
         // 両辺とも大きさの決まらない 1ᵀ1 = 3
         let left = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().filter(crate::expand::units::only_units).is_some();
         return if left(&l) || left(&r) { Some(numbers(&bin(BinOp::Sub, l, r), params).map(|_| ())) } else { None };
@@ -181,7 +191,18 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
                 },
                 None => (equal(&d, size), d.q.is_some()),
             },
-            Claim::Above { strict, swap } => (definite(&d, strict, swap, size), d.q.is_some()),
+            Claim::Above { strict, swap } => match definite(&d, strict, swap, size) {
+                // 根号の成分で、固有値がちょうど 0 かもしれないとき
+                Answer::Unsure => {
+                    let turned = if swap { Expr::Neg(Box::new(difference.clone())) } else { difference.clone() };
+                    match super::matrix_order::exact(&turned, strict, params) {
+                        Some(super::matrix_order::Order::Yes) => (Answer::Yes, true),
+                        Some(super::matrix_order::Order::No) => (Answer::No(if strict { "固有値 0 がある" } else { "負の固有値がある" }.into()), true),
+                        _ => (Answer::Unsure, false),
+                    }
+                }
+                answer => (answer, d.q.is_some()),
+            },
         };
         // 小数では「ほとんど等しい」までなので、根号の式でちょうど等しいかを確かめる（文書 37 の LN6）
         let proven = !sure && matches!(claim, Claim::Equal | Claim::Different) && matches!(answer, Answer::Yes | Answer::Unsure);
@@ -199,6 +220,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         crate::expand::note_params(&used);
         let when = crate::claim::when_text(&used, params);
         crate::expand::set_kind(match answer {
+            Answer::Nothing(why) => why,
             Answer::Yes if negated => format!("成り立たない（偽）{when}（両辺は等しい）{how}"),
             Answer::Yes => format!("成り立つ（真）{when}{how}"),
             Answer::No(why) if negated => format!("成り立つ（真）{when}（{why}）{how}"),
@@ -208,6 +230,31 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         });
         Ok(())
     })
+}
+
+/// 成分が複素数の行列の順序。`zero` は、それぞれの辺が 0・O と書いてあるか
+fn hermitian(source: &str, [l, r]: [Expr; 2], zero: [bool; 2], strict: bool, swap: bool, params: &Params) -> Result<(), String> {
+    use super::matrix_order::{exact, least, Order, NOT_ORDERED};
+    let d = match zero {
+        [_, true] => l,
+        [true, _] => Expr::Neg(Box::new(r)),
+        _ => bin(BinOp::Sub, l, r),
+    };
+    let d = if swap { Expr::Neg(Box::new(d)) } else { d };
+    let used = crate::expand::reached_in(&d, params);
+    crate::expand::note_params(&used);
+    super::note_sliders(source, params);
+    let when = crate::claim::when_text(&used, params);
+    crate::expand::set_kind(match exact(&d, strict, params) {
+        Some(Order::Yes) => format!("成り立つ（真）{when}"),
+        Some(Order::No) => {
+            let v = least(&d, params).map(|v| short(if swap { -v } else { v }));
+            format!("成り立たない（偽）{when}（{}）", v.map_or("負の固有値がある".into(), |v| format!("固有値 {v} がある")))
+        }
+        Some(Order::Lopsided) => NOT_ORDERED.replace("対称行列", "エルミート行列"),
+        None => "数値では決められません（成分が複素数の行列の順序を、式のまま決められませんでした）".into(),
+    });
+    Ok(())
 }
 
 /// 新しく打った行 `A=LU`・`M_14=1` の左が、ほかの行で決めた行列（かベクトル）・その成分なら、定義と読まれない同じ意味の文 `1A=LU`・`@submat(M,1,4)=1`。
@@ -347,7 +394,7 @@ fn equal(d: &Numbers, size: f64) -> Answer {
 fn definite(d: &Numbers, strict: bool, swap: bool, size: f64) -> Answer {
     let n = d.rows;
     if n != d.cols {
-        return Answer::No(format!("{}×{} の行列には、正定値の順序がありません", d.rows, d.cols));
+        return Answer::Nothing(format!("真偽が決まりません（{}×{} の行列には、正定値の順序がありません）", d.rows, d.cols));
     }
     let pairs = || (0..n).flat_map(|i| (0..i).map(move |j| (i * n + j, j * n + i)));
     let lopsided = match &d.q {
@@ -355,7 +402,7 @@ fn definite(d: &Numbers, strict: bool, swap: bool, size: f64) -> Answer {
         None => pairs().any(|(a, b)| (d.a[a] - d.a[b]).abs() > FAR * size),
     };
     if lopsided {
-        return Answer::No("対称行列ではないので、正定値の順序で比べられません".into());
+        return Answer::Nothing(super::matrix_order::NOT_ORDERED.into());
     }
     let sign = if swap { -1.0 } else { 1.0 };
     let m = Matrix::new(n, n, d.a.iter().map(|v| v * sign).collect());
@@ -417,10 +464,11 @@ fn kind(sub: Option<&Expr>) -> Result<Kind, String> {
     match sub {
         None => Ok(Kind::Operator),
         Some(Expr::Num(v)) if *v == 2.0 => Ok(Kind::Operator),
+        Some(e) if super::matrix_values::is_op(e) => Ok(Kind::Operator),
         Some(Expr::Num(v)) if *v == 1.0 => Ok(Kind::Columns),
         Some(e) if e.infinity_sign() == Some(1) => Ok(Kind::Rows),
         Some(Expr::Var(f)) if f == "F" => Ok(Kind::Frobenius),
-        Some(_) => Err("行列のノルムの下付きは、無し（作用素ノルム）・2・F・1・∞ のどれかにしてください".into()),
+        Some(_) => Err("行列のノルムの下付きは、無し・2・op（作用素ノルム）・F・1・∞ のどれかにしてください".into()),
     }
 }
 
@@ -453,7 +501,7 @@ pub(crate) fn exact_norm(name: &str, args: &[Expr], params: &Params) -> Option<R
         Err(e) => Err(e),
         Ok(Kind::Operator) => return super::subspaces::values::exact_form("sigmamax", std::slice::from_ref(a), params),
         // √tr(AᵀA)。成分の √ などを小数にしないよう、書いた式のまま渡す
-        Ok(Kind::Frobenius) if m.items.iter().any(crate::parser::uses_i) => Err("複素数の成分の行列のノルムは、まだ厳密に計算できません".into()),
+        Ok(Kind::Frobenius) if m.items.iter().any(crate::parser::uses_i) => Ok(super::matrix_values::frobenius(a)),
         Ok(Kind::Frobenius) => Ok(Expr::Call(Func::Sqrt, vec![op("tr", vec![bin(BinOp::Mul, op("transpose", vec![a.clone()]), a.clone())])])),
         Ok(Kind::Columns) => Ok(greatest_sum(&m, false, params)),
         Ok(Kind::Rows) => Ok(greatest_sum(&m, true, params)),
@@ -559,7 +607,8 @@ fn component(e: &Expr, k: usize, n: usize) -> Expr {
 
 /// 単位ベクトルとの内積（名前の行列との積など。展開の段が成分にする）
 fn dotted(e: &Expr, k: usize, n: usize) -> Expr {
-    op("dot", vec![Expr::Tuple((0..n).map(|j| Expr::Num(if j == k { 1.0 } else { 0.0 })).collect()), e.clone()])
+    // 単位ベクトルが後ろ（複素数の成分は、後ろを共役にするので）
+    op("dot", vec![e.clone(), Expr::Tuple((0..n).map(|j| Expr::Num(if j == k { 1.0 } else { 0.0 })).collect())])
 }
 
 /// ベクトルで書いた微分方程式の行を、成分ごとの行に分ける。ほかの行はそのまま

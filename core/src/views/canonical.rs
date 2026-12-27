@@ -121,7 +121,7 @@ fn shape_equation(row: &Row) -> Result<Shaped, String> {
 }
 
 /// $e^{tA}$ だけの行（t はスライダーでない。2 次）: 正方形が運ばれる図と、$x'=Ax$ の道すじ
-fn flow(row: &Row) -> Result<Option<Scene>, String> {
+pub(crate) fn flow(row: &Row) -> Result<Option<Scene>, String> {
     if row.params.contains_key("t") || crate::expand::is_defined("t") {
         return Ok(None);
     }
