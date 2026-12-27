@@ -470,7 +470,7 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
     (!found.is_empty()).then(|| format!("いつでも成り立つ式ではありません（偽）。例外: {}。例外でない値では、文字のまま計算した両辺の式が同じ（0・±1 と、文字どうしが ± で等しい所を調べた）", found.join("、")))
 }
 
-/// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭と、行列の行の区切りを除いた文
+/// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭と、行列式の中の行の区切りを除いた文
 fn outside_heads(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -484,7 +484,10 @@ fn outside_heads(s: &str) -> String {
         rest = end.map_or("", |(k, _)| &rest[at + k..]);
     }
     out += rest;
-    // 行列 ⟦a,b;c,d⟧ の行の区切りの ; も、条件の区切りではない
+    // 行列式 @det(⟦a,b;c,d⟧) の中の、行の区切りの ; も、条件の区切りではない（行列そのものの等式は、行列の行が判定する）
+    if out.matches('⟦').count() != out.matches("@det(⟦").count() + out.matches("@det ⟦").count() {
+        return out;
+    }
     let mut depth = 0;
     out.retain(|c| {
         depth += i32::from(c == '⟦') - i32::from(c == '⟧');

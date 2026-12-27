@@ -30,7 +30,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         // 名前の後ろに、引数・点・添字・肩（逆写像・合成）・プライムが無い
         let bare = |k: usize| !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::LBracket | Tok::Prime | Tok::Sub | Tok::Caret | Tok::Rel(crate::parser::Rel::Eq)))
             && !matches!(s.tok(k + 1), Some(Tok::Op(o)) if o == "gauss" || o == "at");
-        let args = |f: &str| function(sheet, f).map(|f| f.0).filter(|a| !a.is_empty());
+        // 複素数の関数 f(z) の det Df は、複素数の行の読み（実の 2 変数のヤコビ行列式）
+        let args = |f: &str| function(sheet, f).map(|f| f.0).filter(|a| !a.is_empty() && !matches!(a.as_slice(), [z] if z == "z" || z == "w"));
         let found = if mixed && var(s.tok(k)) == Some("D") {
             var(s.tok(k + 1)).filter(|_| bare(k + 1)).and_then(|f| args(f)).map(|a| (k + 1, a))
         } else if matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.tok(k + 1) == Some(&Tok::LParen) {

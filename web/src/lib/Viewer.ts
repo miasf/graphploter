@@ -504,6 +504,8 @@ type Gpu3dLayer = {
   axes: number[]
   params: string[]
   heavy: boolean
+  /** 今、代わりにメッシュの面を見せているか */
+  asMesh: boolean
   forced: boolean
   deciding: boolean
   hidden: number[]
@@ -2524,7 +2526,11 @@ export class Viewer {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     this.applyLineScale(ratio / this.basePixelRatio)
     for (const p of this.plots.values()) this.applyLod(p)
-    for (const g of this.gpu3d.values()) this.applyRayBudget(g.ray)
+    for (const [id, g] of this.gpu3d) {
+      this.applyRayBudget(g.ray)
+      const st = this.styles.get(id)
+      if (g.ready && st && g.asMesh !== this.showsMesh(id, g)) this.styleGpu3d(id, st)
+    }
     for (const g of this.des.values()) this.applyDeBudget(g.u)
     for (const f of this.fractals.values()) (f.mat.uniforms as FractalUniforms).uSamples.value = this.fractalSamples()
     this.dirty = true
@@ -2601,7 +2607,9 @@ export class Viewer {
     this.lodPlots = new Set(shown.filter((_, k) => pick[k]))
     // 光線の層（3D）と脱出時間の図（2D）は、遅いときだけ軽くする段階を持つ（脱出時間の図は画素の中の点 4 → 1。2026-12-11 に利用者が決めた）
     const light = this.flat ? this.fractals.size > 0 : this.gpu3d.size > 0 || this.des.size > 0
-    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, light)
+    // 自動で光線に決まった面のうち、同じ式のメッシュの面もあるもの（動かしていて遅ければ、その間だけメッシュで見せる）
+    const both = !this.flat && [...this.gpu3d].some(([id, g]) => g.ready && !g.forced && !this.meshEmpty(id))
+    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, light, both)
     let ms = 0
     if (!this.flat) for (const g of this.gpu3d.values()) if (g.ready && g.mesh.visible) ms += this.gpuFrameMs.get(g.glsl) ?? 0
     this.quality.setRayCost(ms)
@@ -2989,7 +2997,7 @@ export class Viewer {
   /**
    * 今のコマで、止まっているときより下げている質の印（Q10。docs/plan-performance.md）。
    * 1: 光線の層の光線の回数（RAY_MOVING・DE_MOVING）/ 2: 粗い版 / 4: 画素密度 / 8: 脱出時間の図の画素の中の点（4 → 1）/
-   * 16: 大きな式の光線の層の代わりにメッシュの面（スライダー・再生の間）
+   * 16: 光線の層の代わりにメッシュの面（大きな式のスライダー・再生の間と、視点を動かしていて光線を軽くしても遅い間）
    */
   private motionCuts(): number {
     const moving = this.camMoving || this.busy
@@ -3002,7 +3010,7 @@ export class Viewer {
     }
     if (this.renderer.getPixelRatio() < this.basePixelRatio) cut |= 4
     if (fractals > 0 && this.motionStage().ray) cut |= 8
-    if (this.busy) for (const g of this.gpu3d.values()) if (g.ready && g.heavy) cut |= 16
+    for (const g of this.gpu3d.values()) if (g.ready && g.asMesh) cut |= 16
     return cut
   }
 
@@ -6941,7 +6949,7 @@ export class Viewer {
     mat.depthWrite = src.depthWrite
     mat.alphaToCoverage = !src.transparent
     const m = raycastMesh(mat, ray, d)
-    const layer: Gpu3dLayer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES, forced, deciding: false, hidden: [], dims: 0, shift: [] }
+    const layer: Gpu3dLayer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES, asMesh: false, forced, deciding: false, hidden: [], dims: 0, shift: [] }
     this.resetGpuHidden(id, layer, info.hidden, info.affine.length, ray.uPb)
     this.gpu3d.set(id, layer)
     this.applyRayCut(layer.ray)
@@ -7453,6 +7461,12 @@ export class Viewer {
     if (c) ray.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
   }
 
+  /** 光線の面の代わりに、今はメッシュの面を見せるか: 大きな式の形が変わっている間と、視点を動かしていて光線を軽くしても遅い間 */
+  private showsMesh(id: number, layer: Gpu3dLayer): boolean {
+    if (layer.heavy && this.busy) return true
+    return this.camMoving && !!this.motionStage().mesh && !layer.forced && !this.meshEmpty(id)
+  }
+
   /** 光線の描き方の見た目: 面の色・不透明度は、隠したメッシュの面の材質と同じにする */
   private styleGpu3d(id: number, style: PlotStyle) {
     const p = this.plots.get(id)
@@ -7464,7 +7478,7 @@ export class Viewer {
       return
     }
     // 大きな式（RAY_HEAVY_LINES）は、スライダー・再生で形が変わっている間はメッシュの面を見せる
-    const meshNow = layer.heavy && this.busy
+    const meshNow = (layer.asMesh = this.showsMesh(id, layer))
     main.visible = meshNow && mainPlotVisible(p, style)
     layer.mesh.visible = !meshNow && mainPlotVisible(p, style)
     const src = main.material as THREE.MeshStandardMaterial

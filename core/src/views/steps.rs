@@ -1082,8 +1082,13 @@ fn any_rule(line: &str) -> Option<StepRule> {
     if super::subscripted(&name).is_some() {
         return None;
     }
-    let var = single_name(&index.chars().take_while(|c| c.is_alphabetic()).collect::<String>())?;
-    let shift: i64 = match &index[var.len()..] {
+    // 番号の文字は、1 文字か、波括弧の名前 `{lambda}`
+    let letter = match index.strip_prefix('{').and_then(|r| r.find('}')) {
+        Some(end) => &index[..end + 2],
+        None => &index[..index.find(|c: char| !c.is_alphabetic()).unwrap_or(index.len())],
+    };
+    let var = single_name(letter)?;
+    let shift: i64 = match &index[letter.len()..] {
         "" => 0,
         s if s.starts_with(['+', '-']) && s[1..].bytes().all(|b| b.is_ascii_digit()) => s.parse().ok()?,
         _ => return None,
@@ -1112,7 +1117,9 @@ fn any_rule(line: &str) -> Option<StepRule> {
     // 右辺が自分の段を使わない行は、P_n(x) = 0・P_n(x) = x + n のような特殊関数の方程式かもしれない: 特殊関数の名前の行は、引き受けない（今までの道）
     let own = format!("{}_", super::written(&name));
     let explicit = !right.text.contains(&own) && shift == 0;
-    if !right.text.contains(&own) && special(&name) || explicit && !starts.is_empty() || right.text.is_empty() || right.text.starts_with('=') {
+    // 番号に使わない文字で動かす族 $H_a(x)=\mathbf 1_{[a,\infty)}(x)$ は、名前が特殊関数と同じでも、書いたとおりの定義
+    let moving = explicit && !crate::generic::members::numbering(&var) && !matches!(var.as_str(), "nu" | "mu" | "alpha" | "beta") && crate::generic::Scan::new(&right.text).is_some_and(|s| s.names().contains(&var));
+    if !right.text.contains(&own) && special(&name) && !moving || explicit && !starts.is_empty() || right.text.is_empty() || right.text.starts_with('=') {
         return None;
     }
     if explicit {

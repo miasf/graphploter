@@ -203,3 +203,41 @@ fn measures_with_moving_ends() {
     fails(&[m, "P(t)=mu ([-t,t])", "P(1)=2"]);
     holds(&[m, "P(t)=mu ([1,1+t])", "P(1)=1"]);
 }
+
+/// 決めた関数の 2 つ目の式は、どの値でも等しいかを聞く文。番号の文字は整数だけ
+#[test]
+fn second_formula_of_a_function() {
+    holds(&["g(t)=t^2-1", "g(t)=(t-1)(t+1)"]);
+    holds(&["g(t)=t^2-1", "g(s)=(s-1)(s+1)"]);
+    fails(&["g(t)=t^2-1", "g(t)=t^2"]);
+    holds(&["k(n)=@sum(j,1,n) j", "k(n)=n(n+1)/2"]);
+    fails(&["k(n)=@sum(j,1,n) j", "k(n)=n(n+1)/3"]);
+    holds(&["h(u,v)=(u+v)^2", "h(u,v)=u^2+2u v+v^2"]);
+    fails(&["h(u,v)=(u+v)^2", "h(u,v)=u^2+v^2"]);
+    let a = "A=⟦1,2;0,3⟧";
+    holds(&[a, "p(t)=@det(t {I}_2-A)", "p(t)=t^2-4t+3"]);
+    fails(&[a, "p(t)=@det(t {I}_2-A)", "p(t)=t^2-4t+4"]);
+}
+
+/// 計算して決めた行列・ベクトルの N=0
+#[test]
+fn matrices_that_vanish() {
+    fails(&["A=⟦2,1;0,2⟧", "N=A-2 {I}_2", "N=0"]);
+    fails(&["A=⟦2,1;0,2⟧", "N=A-2 {I}_2", "N=O"]);
+    holds(&["A=⟦2,1;0,2⟧", "N=(A-2 {I}_2)^2", "N=0"]);
+}
+
+/// 下付きの文字で動かす族は、文字がギリシャ文字でも、名前が特殊関数（$H_n$・$P_n$）と同じでも、書いたとおりの定義
+#[test]
+fn families_with_a_moving_subscript() {
+    let g = "g_({lambda})(x)=e^(- {lambda} x)";
+    holds(&[g, "g_2(0)=1"]);
+    holds(&[g, "g_(1/2)(2)=e^(-1)"]);
+    fails(&[g, "g_2(1)=1"]);
+    let h = "H_(a)(x)= @indicator( @cases(1, a<=x; 0) )";
+    holds(&[h, "H_1(3)=1"]);
+    holds(&[h, "H_4(3)=0"]);
+    holds(&["P_(a)(x)=a x", "P_2(3)=6"]);
+    // 番号の文字の特殊関数は、そのまま
+    fails(&["P_2(3)=14"]);
+}

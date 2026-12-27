@@ -17,6 +17,8 @@ export type Stage = {
   ratio: number
   /** 光線で描く面の光線の回数を減らすか（動かしている間・形が変わっている間だけ。止まったら元に戻す） */
   ray: boolean
+  /** 光線で描く面を、動かしている間だけ同じ式のメッシュの面で見せるか（メッシュは止まっているときと同じ細かさ。止まったら光線に戻す） */
+  mesh?: boolean
 }
 
 /**
@@ -59,12 +61,19 @@ const SKIP_FIRST = 2
  * 遅いコマを何枚か出してから軽くすると、回し始めるたびに 0.1 秒ほどのコマが続いて、カクッと止まって見える
  */
 const RAY_START_MS = 8
+/**
+ * 光線を軽くしても遅い式を、動かしている間メッシュの面に替える条件（描画の監査 P2）: 今の段階で MESH_FRAMES コマ以上測り、
+ * その遅い側（8 割の所）が、目安のこの倍を超える（およそ 30 コマ/秒に届かない）。平均や最小では、ときどき止まる式を見落とす
+ */
+const MESH_SLOW = 2
+const MESH_FRAMES = 12
 /** 画面の更新間隔を見積もるのに使う、直近のコマの数 */
 const RECENT = 120
 
 /**
  * 段階の一覧（上ほど質が高い）。
- * keep: 0: そのまま / 1: 光線で描く面だけ光線の回数を減らす（光線の面がある場面だけ）。full: 段階 0 だけ。
+ * keep: 0: そのまま / 1: 光線で描く面だけ光線の回数を減らす（光線の面がある場面だけ）/
+ * 2: それでも 30 コマ/秒に届かなければ、光線の面をメッシュの面で見せる（メッシュに面のある式だけ）。full: 段階 0 だけ。
  * light（前の自動）: 基準の画素密度を r として
  * 0: そのままの版・r / 1: 重い面の粗い版・r / 2: 粗い版・max(1, 0.75r) / 3: 粗い版・min(r, 1) /
  * 4〜7: 粗い版・min(r, 1) × (0.75, 0.55, 0.4, 0.3)。光線の面は、どの段階でも動かしている間は軽くする（前の動き）。
@@ -72,9 +81,12 @@ const RECENT = 120
  * 粗くする面が無い場面では粗い版の段階は意味がないので、同じ描き方になる段階はまとめる
  * （r ≤ 1 の端末では画素密度の 3 段が同じなど。そうしないと、下げても何も変わらない段階で時間を使う）
  */
-export function stageList(base: number, hasLod: boolean, mode: MotionMode = 'light', hasRay = false): Stage[] {
+export function stageList(base: number, hasLod: boolean, mode: MotionMode = 'light', hasRay = false, hasMesh = false): Stage[] {
   if (mode === 'full') return [{ lod: false, ratio: base, ray: false }]
-  if (mode === 'keep') return [{ lod: false, ratio: base, ray: false }, ...(hasRay ? [{ lod: false, ratio: base, ray: true }] : [])]
+  if (mode === 'keep') {
+    const ray = { lod: false, ratio: base, ray: true }
+    return [{ lod: false, ratio: base, ray: false }, ...(hasRay ? [ray] : []), ...(hasRay && hasMesh ? [{ ...ray, mesh: true }] : [])]
+  }
   const low = Math.min(base, 1)
   const all: Stage[] = [
     { lod: false, ratio: base, ray: true },
@@ -121,6 +133,9 @@ export class MotionQuality {
   private base = 1
   private hasLod = false
   private hasRay = false
+  private hasMesh = false
+  /** 今の段階になってからのコマの時間（メッシュに替えるかを、遅い側で決める） */
+  private here: number[] = []
   private stages: Stage[] = [{ lod: false, ratio: 1, ray: false }]
   /** 光線の面の、止まっているときの描き方での 1 コマの時間（ms。分からなければ 0） */
   private rayMs = 0
@@ -157,12 +172,13 @@ export class MotionQuality {
     return this.stages[this.level]
   }
 
-  /** 場面（基準の画素密度・三角形の合計・粗い版にする面があるか・光線で描く面があるか）が変わったとき */
-  setScene(base: number, triangles: number, hasLod: boolean, hasRay = false) {
+  /** 場面（基準の画素密度・三角形の合計・粗い版にする面があるか・光線で描く面があるか・それにメッシュの面もあるか）が変わったとき */
+  setScene(base: number, triangles: number, hasLod: boolean, hasRay = false, hasMesh = false) {
     this.base = base
     this.hasLod = hasLod
     this.hasRay = hasRay
-    this.stages = stageList(base, hasLod, this.mode, hasRay)
+    this.hasMesh = hasMesh
+    this.stages = stageList(base, hasLod, this.mode, hasRay, hasMesh)
     this.triangles = triangles
     this.level = Math.min(this.level, this.stages.length - 1)
     this.saved = Math.min(this.saved, this.stages.length - 1)
@@ -177,7 +193,7 @@ export class MotionQuality {
   setMode(mode: MotionMode) {
     this.mode = mode
     this.level = this.saved = 0
-    this.setScene(this.base, this.triangles, this.hasLod, this.hasRay)
+    this.setScene(this.base, this.triangles, this.hasLod, this.hasRay, this.hasMesh)
   }
 
   /**
@@ -193,6 +209,7 @@ export class MotionQuality {
     if (this.mode === 'keep' && this.rayMs > RAY_START_MS) level = Math.max(level, 1)
     this.level = Math.min(level, this.stages.length - 1)
     this.avg = this.count = this.fast = 0
+    this.here = []
     this.raised = this.lowerFailed = false
     // keep では、動かしている途中で丁寧な光線に戻さない（戻した所で遅いコマが出る。止まれば必ず丁寧に描き直す）
     this.raiseFailed = this.mode === 'keep'
@@ -242,6 +259,8 @@ export class MotionQuality {
     }
     this.recent.push(dt)
     if (this.recent.length > RECENT) this.recent.shift()
+    this.here.push(dt)
+    if (this.here.length > 4 * MESH_FRAMES) this.here.shift()
     this.avg = this.count === 0 ? dt : this.avg * 0.8 + dt * 0.2
     if (++this.count < SETTLE_FRAMES) return false
     const budget = Math.max(this.interval(), FRAME_60)
@@ -268,7 +287,10 @@ export class MotionQuality {
       if (this.lowerFailed) return false
       // とても遅いときは、2段まとめて下げる
       const from = this.level
-      const changed = this.set(Math.min(this.level + (this.avg > 3 * budget ? 2 : 1), last))
+      let to = Math.min(this.level + (this.avg > 3 * budget ? 2 : 1), last)
+      if (this.stages[to].mesh && !this.steadilySlow(budget)) to = Math.min(to - 1, from + 1)
+      if (to <= from) return false
+      const changed = this.set(to)
       if (changed) this.probe = { from, before: this.avg }
       return changed
     }
@@ -286,10 +308,18 @@ export class MotionQuality {
     return false
   }
 
+  /** 光線を軽くした段階で、遅い側のコマが 30 コマ/秒に届かないか */
+  private steadilySlow(budget: number): boolean {
+    if (!this.stage.ray || this.here.length < MESH_FRAMES) return false
+    const sorted = [...this.here].sort((x, y) => x - y)
+    return sorted[Math.floor(0.8 * (sorted.length - 1))] > MESH_SLOW * budget
+  }
+
   private set(level: number): boolean {
     if (level === this.level) return false
     this.level = level
     this.count = 0
+    this.here = []
     return true
   }
 }

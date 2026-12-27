@@ -63,7 +63,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let surface = free.iter().any(|n| matches!(n.as_str(), "u" | "v"));
     // 行列の式なら、極座標の r・θ も（$r=1+\cos\theta$ は曲線の式のまま）
     let turning = free.iter().any(|n| matches!(n.as_str(), "r" | "theta" | "phi" | "rho"));
-    let worked = surface && sides.iter().any(works_out) || turning && sides.iter().any(has_matrix);
+    // 決めた関数の 2 つ目の式 $h(u,v)=u^2+v^2$（文は `0+h(u,v)=…`。textbook/again.rs）も
+    let again = matches!(&sides[0], Expr::Bin(crate::parser::BinOp::Add, zero, call) if **zero == Expr::Num(0.0) && matches!(&**call, Expr::Apply { args, .. } if args.iter().all(|a| matches!(a, Expr::Var(_)))));
+    let worked = again || surface && sides.iter().any(works_out) || turning && sides.iter().any(has_matrix);
     let complex = sides.iter().any(|e| uses_i(e, 0));
     let angles = free.iter().all(|n| ANGLES.contains(&n.as_str()));
     // 定義した関数の導関数のある式（$x''+x=0$）は、t の方程式でなく、どの t でも成り立つかの文

@@ -56,7 +56,34 @@ fn comes_back(name: &str, right: &str, line: &str, sheet: &Sheet) -> bool {
     reaches(right) && rows.iter().any(|r| r.0 == name && !reaches(r.1))
 }
 
+/// もう決めた関数の 2 つ目の式 `k(n)=n(n+1)/2`（$k(n)=\sum_{j=1}^nj$ の下の行）は、どの値でも等しいかを聞く文。
+/// 座標の文字の関数 $f(x)=(x+1)^2$ は、図の描ける方程式のまま
+fn formula(line: &str, sheet: &Sheet) -> Option<String> {
+    let (name, args) = crate::parser::definition_head(line)?;
+    let letters = !args.is_empty() && args.iter().enumerate().all(|(k, a)| crate::equation::coord_index(a).is_none() && a != "w" && !args[..k].contains(a));
+    let plain = |l: &str| l.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let before = |l: &&String| plain(l) != plain(line) && crate::parser::definition_head(l).is_some_and(|h| h.0 == name && h.1.len() == args.len());
+    // 値が数の式だけ（集合・行列・点の関数は、今までの道）
+    let values = |text: &str| {
+        let t = text.trim();
+        let point = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).is_some_and(|r| !outside(r, |c| c == ',').is_empty());
+        !point && !t.starts_with(['⦃', '⟦', '[']) && outside(t, |c| "=<>≤≥≠∈∉⊆⊂⊇⊃⊊⊋∧∨¬⇒⇔∼".contains(c)).is_empty()
+    };
+    let (_, right) = line.split_once('=')?;
+    (letters && values(right) && sheet.others.iter().any(|l| before(&l) && l.split_once('=').is_some_and(|(_, r)| values(r)))).then(|| format!("0+{}", line.trim()))
+}
+
+/// もう決めた行列・ベクトルの `N=0`・`N=O` は、零行列かを聞く文 `1N=0`
+fn vanishes(line: &str, sheet: &Sheet) -> Option<String> {
+    let (name, _) = definition(line).filter(|d| matches!(d.1, "0" | "O" | "{O}"))?;
+    let made = |r: &str| r.chars().any(|c| c.is_alphabetic() || matches!(c, '⟦' | '(')) && !matches!(r, "O" | "{O}");
+    sheet.others.iter().filter_map(|l| definition(l)).any(|d| d.0 == name && made(d.1)).then(|| format!("1{}=0", line.split('=').next().unwrap_or_default().trim()))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    if let Some(new) = formula(line, sheet).or_else(|| vanishes(line, sheet)) {
+        return Ok(Some(new));
+    }
     // 自分の名前を右辺に使う `E=conj(E)`・`A=A∪B` は、定義でなく主張
     if let Some((name, right)) = definition(line) {
         let own = crate::generic::Scan::new(right).is_some_and(|s| s.names().contains(&name));

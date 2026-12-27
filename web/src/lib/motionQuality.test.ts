@@ -173,6 +173,29 @@ check('(f) 重い式が 2 つ', pickLod([400_000, 13_000, 300_000], [true, true,
 check('(f) 軽い場面は粗くしない', pickLod([KEEP_FULL_TRIANGLES - 1, 0], [true, true]), [false, false])
 check('(f) 粗い版の無い面は飛ばす', pickLod([900_000, 200_000], [false, true]), [false, true])
 
+// 光線を軽くしても遅い式は、動かしている間だけメッシュの面（描画の監査 P2）
+{
+  const run = (ms: (k: number, mesh: boolean) => number, hasMesh = true) => {
+    const q = new MotionQuality()
+    q.setScene(1, 100_000, false, true, hasMesh)
+    q.setRayCost(40)
+    q.begin()
+    for (let k = 0; k < 90; k++) q.frame(ms(k, !!q.stage.mesh))
+    return q
+  }
+  check('(h) 遅ければメッシュの面で見せる', run((_, mesh) => (mesh ? 17 : 60)).stage.mesh, true)
+  check('(h) 30 コマ/秒に届いていれば光線のまま', run((_, mesh) => (mesh ? 17 : 27)).stage.mesh, undefined)
+  // 3 コマに 1 回だけ止まる式は、平均や最小では見落とす
+  check('(h) ときどき止まる式も、遅い側で決める', run((k, mesh) => (mesh ? 17 : k % 3 === 0 ? 70 : 17)).stage.mesh, true)
+  check('(h) たまに 1 コマ遅いだけなら替えない', run((k, mesh) => (mesh ? 17 : k % 30 === 0 ? 90 : 17)).stage.mesh, undefined)
+  check('(h) 替えても速くならなければ光線に戻す', run(() => 60).stage.mesh, undefined)
+  check('(h) メッシュに面の無い式は替えない', run(() => 60, false).stage.mesh, undefined)
+  const q = run((_, mesh) => (mesh ? 17 : 60))
+  q.end()
+  q.begin()
+  check('(h) 次に動かすときは初めからメッシュ', q.stage.mesh, true)
+}
+
 // 段階の一覧（?bench=1 の Q10 の記録が読む）: 場面に合わせた stageList と同じ。keep で光線の面があれば 2 段（そのまま・光線を軽く）
 {
   const q = new MotionQuality()
