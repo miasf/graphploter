@@ -37,6 +37,8 @@ const colored = 'p の定義（曲線 p(t)）（色は w の値: 紫 −1 〜 �
 check('影の色', say({ kind: colored, parameters: 1 }), '影（色は w: 紫 −1 〜 黄 1）')
 check('影の色は、種類の文から外す', withoutSectionNote(colored), 'p の定義（曲線 p(t)）')
 check('種類の文からは外す', withoutSectionNote(empty), '不等式の領域')
+check('曲率の色は、色の帯にあるので外す', withoutSectionNote('陰関数（色はガウス曲率 K: 青 −1.17 〜 白 0 〜 赤 1.17）'), '陰関数')
+check('どこでも 0 の曲率は短く', withoutSectionNote('陰関数（色は平均曲率 H: H ≈ 0（95 % の点で |H| ≤ 3.1 × 10⁻⁷））'), '陰関数（H ≈ 0）')
 check('ほかの注は残す', withoutSectionNote('陰関数（点だけの解）（この断面は 1 点 (0, 0, 0) だけ）'), '陰関数（点だけの解）')
 // 頂点の集合・番号の並びの、計算エンジンの文
 const four = Array(4).fill('⦃-1,1⦄').join('×')

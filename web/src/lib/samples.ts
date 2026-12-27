@@ -3412,13 +3412,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'w = sin x sin y sin z を伝達関数で（等値面風）',
+        label: 'w = sin x sin y sin z を、切らずに中まで見る（透かし）',
         view: { dims: 4, half: 3 },
         items: [
           {
             latex: 'w=\\sin x\\sin y\\sin z',
             options: {
-              hidden: { mode: 'volume', count: 4, colormap: 'turbo', opacity: 'bands', density: 0.5 },
+              volumeLook: 'shells', hidden: { mode: 'volume', count: 4, colormap: 'turbo', opacity: 'bands', density: 0.5 },
               ranges: { w: ['-1', '1'] },
             },
           },
@@ -3438,7 +3438,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジャイロイドの F をぼやけた面で（陰関数の F の値の伝達関数）',
+        label: 'ジャイロイドの F をぼやけた面で（F の値の霧）',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -3450,7 +3450,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '(x + iy)³ − z² = 1/2 の F = 0 を管で（複素数の値の伝達関数。色は偏角）',
+        label: '(x + iy)³ − z² = 1/2 の F = 0 を管で（複素数の F の値の霧。色は偏角）',
         view: { dims: 3, half: 2 },
         items: [
           {

@@ -628,10 +628,10 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '4次元', labels: [
         'w = x² + y² + z² を等値面で（w の値ごとに 6 枚）',
         'w = sin x + cos y + z の断面の塗り分け',
-        'w = sin x sin y sin z を伝達関数で（等値面風）',
+        'w = sin x sin y sin z を、切らずに中まで見る（透かし）',
         'w = sin x sin y sin z + cos(2x + y)/3 の最大値投影',
-        'ジャイロイドの F をぼやけた面で（陰関数の F の値の伝達関数）',
-        '(x + iy)³ − z² = 1/2 の F = 0 を管で（複素数の値の伝達関数。色は偏角）',
+        'ジャイロイドの F をぼやけた面で（F の値の霧）',
+        '(x + iy)³ − z² = 1/2 の F = 0 を管で（複素数の F の値の霧。色は偏角）',
         'w = sin(x + iy) + z の最小値投影（|w| が小さい所。色は偏角）',
       ] },
       { old: '断面', rest: true },

@@ -59,6 +59,10 @@ const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
 /** 影の色分け（⚙「隠れた成分の値で色を付ける」。core/src/lib.rs の color_by_hidden）の注 */
 const COLORS = /（色は (\S+) の値: (紫 \S+ 〜 黄 [^）]+)）/
 
+/** 曲率の色（⚙・帯。core/src/lib.rs の paint_curvature）の注。範囲は色の帯に出ているので外し、どこでも 0 の面だけ短く書く */
+const CURVATURE = /（色は\S+曲率 [HK]: 青 [^（）]+ 〜 白 0 〜 赤 [^（）]+）/
+const FLAT_CURVATURE = /（色は\S+曲率 [HK]: ([HK] ≈ 0)（[^（）]*））/
+
 /** 種類の文 → 影の色（座標の名前と、両端の値）。色を付けていなければ null */
 export function hiddenColorOf(kind: string | undefined): { name: string; lo: string; hi: string } | null {
   const m = COLORS.exec(kind ?? '')
@@ -67,11 +71,11 @@ export function hiddenColorOf(kind: string | undefined): { name: string; lo: str
 }
 
 /**
- * 種類の文から、断面の様子・影の色の部分を外す。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
+ * 種類の文から、断面の様子・影の色・曲率の色の部分を外す（どれも、選んだときに説明が 2 行に伸びて下の行が動く）。様子は「断面 w = 1」の行に続けて書く（種類の文に足すと、w を動かして断面が消えた所で
  * 説明が 2 行に伸び、下の行が動く。docs/ui-layout.md）
  */
 export function withoutSectionNote(kind: string): string {
-  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind).replace(COLORS, '')
+  return NOTES.reduce((k, [r]) => k.replace(r, ''), kind).replace(COLORS, '').replace(CURVATURE, '').replace(FLAT_CURVATURE, '（$1）')
 }
 
 /** 種類の文の、断面の様子の短い文（無ければ空） */

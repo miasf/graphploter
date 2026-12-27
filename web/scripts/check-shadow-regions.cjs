@@ -113,15 +113,10 @@ const shot = async (page, name) => shots && (await page.screenshot({ path: `${sh
     const page = await open()
     await type(page, '\\left(\\cos u\\cos v,\\cos u\\sin v,\\sin u\\cos t,\\sin u\\sin t\\right)')
     if (await page.locator('aside button', { hasText: '次元を 4 にする' }).count()) await raise(page)
-    let select = page.locator('select[aria-label="媒介変数が3つ以上の図形の描き方"]')
-    if (!(await select.count())) {
-      await page.evaluate(() => [...document.querySelectorAll('aside li.item button')].find((b) => /設定|⚙/.test(b.ariaLabel + b.title + b.textContent))?.click())
-      await page.waitForTimeout(500)
-      select = page.locator('select[aria-label="媒介変数が3つ以上の図形の描き方"]')
-    }
-    const place = () => select.first().evaluate((e) => Math.round(e.getBoundingClientRect().top))
+    const pick = page.locator('[aria-label="図形の見せ方"] button', { hasText: '断面' })
+    const place = () => pick.first().evaluate((e) => Math.round(e.getBoundingClientRect().top))
     const before = await place()
-    await select.first().selectOption('section')
+    await pick.first().click()
     await calm(page)
     const [text, b] = [await row(page, 0), await box(page)]
     check('断面: 面で描く', text.includes('w の断面') && b.count > 1000, [text, b])

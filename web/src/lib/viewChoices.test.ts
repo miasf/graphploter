@@ -1,4 +1,4 @@
-import { firstView, hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewRow } from './viewChoices.ts'
+import { fieldLook, firstView, hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewRow } from './viewChoices.ts'
 import { DEFAULT_HIDDEN } from './types.ts'
 
 let failed = 0
@@ -12,7 +12,10 @@ const row = (r: Partial<ViewRow>): ViewRow => ({ flat: false, hidden: [], style:
 const ids = (r: Partial<ViewRow>) => viewGroup(row(r))?.choices.map((c) => c.id) ?? null
 
 // 隠れた座標を使う行: 断面・断面＋範囲・通過範囲が、いつも先頭に並ぶ
-check('4 次元の等式', ids({ hidden: ['w'], implicit: true, relation: true }), ['slice', 'stack', 'both', 'layers'])
+check('4 次元の等式', ids({ hidden: ['w'], implicit: true, relation: true }), ['slice', 'stack', 'both', 'layers', 'fieldshells', 'fieldcut', 'fieldgrains', 'field'])
+for (const [look, id] of [['shells', 'fieldshells'], ['cut', 'fieldcut'], ['grains', 'fieldgrains'], ['fog', 'field']] as const)
+  check(`4 次元の等式の F の値: ${look}`, [viewGroup(row({ hidden: ['w'], implicit: true, relation: true, look, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, hiddenPatch(id).mode, fieldLook(id)], [id, 'field', look])
+check('2D の 4 次元の等式', ids({ hidden: ['w'], flat: true, implicit: true, relation: true }), ['slice', 'stack', 'field'])
 check('4 次元の不等式', ids({ hidden: ['w'], region: true, relation: true }), ['slice', 'stack', 'both', 'layers', 'fog'])
 check('w = f(x, y, z)', ids({ hidden: ['w'], solved: true, implicit: true, relation: true }), ['slice', 'stack', 'both', 'layers', 'shells', 'cut', 'grains', 'planes', 'volume'])
 check('2D', ids({ hidden: ['w'], flat: true, relation: true }), ['slice', 'stack'])
@@ -31,6 +34,12 @@ for (const id of ['slice', 'stack', 'both', 'layers', 'planes', 'volume', 'fog']
 
 // ほかの種類
 check('3 次元の等式', ids({ implicit: true }), ['slice', 'fieldshells', 'fieldcut', 'fieldgrains', 'field'])
+{
+  const surface = { height: false, heightOn: false, curvature: true, curvatureOn: 'mean' as const }
+  const names = ['slice', 'fieldshells', 'fieldcut', 'fieldgrains', 'field', 'gauss', 'mean']
+  check('曲率を塗れる等式', [ids({ implicit: true, surface }), viewGroup(row({ implicit: true, surface }))?.value], [names, 'mean'])
+  check('F の値を見せていれば、曲率より先', viewGroup(row({ implicit: true, surface, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, 'fieldshells')
+}
 check('3 変数の関数', [ids({ scalar: true, look: 'fog' }), viewGroup(row({ scalar: true }))?.value], [['shells', 'cut', 'grains', 'fog'], 'shells'])
 check('値の格子の描き方', (['cut', 'grains', 'fog'] as const).map((look) => [viewGroup(row({ implicit: true, look, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, hiddenChoice({ ...DEFAULT_HIDDEN, ...hiddenPatch(look === 'fog' ? 'volume' : look) }, look)]), [['fieldcut', 'cut'], ['fieldgrains', 'grains'], ['field', 'volume']])
 check('領域', ids({ region: true }), ['slice', 'fog'])

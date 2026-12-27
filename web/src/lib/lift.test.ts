@@ -7,7 +7,7 @@ function check(actual: unknown, expected: unknown) {
 }
 
 // 完了の条件（文書 12 の IV3）: 持ち上げの基準の高さ（D8）
-for (const k of ['z = f(x, y)', 'z = f(x, y)（色はガウス曲率 K: 青 −0.1 〜 白 0 〜 赤 0.1）', 'z = f(x, y)（測地線が端で止まりました）']) check(isGraphSurface(k), true)
+for (const k of ['z = f(x, y)', 'z = f(x, y)（色はガウス曲率 K: 青 −0.1 〜 白 0 〜 赤 0.1）', 'z = f(x, y)（測地線が端で止まりました）', 'z = f(x, y)（色は平均曲率 H: H ≈ 0（95 % の点で |H| ≤ 3.1 × 10⁻⁷））']) check(isGraphSurface(k), true)
 for (const k of [undefined, '陰関数', 'z = f(x, y)（回したもの）', 'z = f(x, y) のリーマン面']) check(isGraphSurface(k), false)
 check(liftBase(-5, 5), 0)
 check(liftBase(2, 8), 2)

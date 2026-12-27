@@ -205,8 +205,7 @@ try {
   await page.locator('button', { hasText: '式一覧' }).first().click()
   await settle(page, 1500)
   await type(page, '\\left(0.5-y,x-0.5\\right)')
-  await openSettings(page)
-  await page.locator('select[aria-label="ベクトル場の描き方"]').last().selectOption('lic')
+  await page.locator('[aria-label="ベクトル場の見せ方"] button', { hasText: '流れの筋' }).last().click()
   await settle(page, 3000)
   const st = await page.evaluate(() => window.__gpu277)
   const ok = warnings.length === 0 && st.linking === 0 && errors.length === 0

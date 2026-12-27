@@ -74,7 +74,7 @@
   import { complexEvalSource, hasNonReal } from './complexEval'
   import ComplexStrip from './ComplexStrip.svelte'
   import ViewStrip from './ViewStrip.svelte'
-  import { hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
+  import { fieldLook, hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
@@ -1278,11 +1278,11 @@
         }),
   )
   const HIDDEN_MODES: { mode: HiddenStyle['mode']; label: string }[] = [
-    { mode: 'slice', label: '断面（スライダーの値 1 つ）' },
-    { mode: 'layers', label: '等値面を何枚も' },
-    { mode: 'planes', label: '断面の塗り分け' },
-    { mode: 'volume', label: '伝達関数（色と透明度）' },
-    { mode: 'stack', label: '範囲で重ねる（通る領域）' },
+    { mode: 'slice', label: '断面' },
+    { mode: 'layers', label: '重ね描き' },
+    { mode: 'planes', label: '塗り分け' },
+    { mode: 'volume', label: '透かし・切り欠き・粒・霧' },
+    { mode: 'stack', label: '通過範囲' },
   ]
   /** 式のすぐ下の、見せ方の切り替え（viewChoices.ts）。⚙ の同じ設定を変える */
   /** 前に読めたときの帯。選んだ見せ方で計算できなかったときも、同じ式の間は出したままにする（消えると、前の見せ方に戻せない） */
@@ -1299,7 +1299,8 @@
       hidden: hiddenCoords.map(coordText),
       style: hidden,
       region: isRegion || (hiddenCoords.length > 0 && /\\(le|ge|leq|geq|lt|gt)(?![a-z])|[<>≤≥]/.test(item.latex)),
-      implicit: canField,
+      // 隠れた座標を使う等式は、見せ方を替えると種類の文が変わるので、式の形で決める（帯のボタンが出たり消えたりしない）
+      implicit: hiddenCoords.length > 0 ? /=/.test(item.latex) && item.params.length === 0 : canField,
       scalar: scalarField,
       look: volumeLookOf(item),
       solved: solvedFor(item.latex, hiddenCoords),
@@ -1315,8 +1316,9 @@
       complex: isComplexPlane ? 'plane' : isComplexImplicit ? 'implicit' : undefined,
       complexMode: item.complexMode,
       curve: isCurve && !isComplexPoint && !isConformal,
-      surface: heightRow || item.curvatureAvailable
-        ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && !!item.curvatureAvailable, curvatureOn: item.curvature }
+      // F の値を見せている間も、曲率のボタンは出しておく（帯の高さが変わらない）
+      surface: heightRow || item.curvatureAvailable || (item.curvature && !flatView) || (canField && hidden.mode === 'field' && !complexVolume)
+        ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (!!item.curvatureAvailable || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
         : undefined,
     })
     keptViews = group ? { latex: item.latex, group, hidden: hiddenCoords } : null
@@ -1342,13 +1344,17 @@
   const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
   function pickView(id: string) {
     if (viewCoords.length > 0) {
+      const field = fieldLook(id)
+      if (field && !flatView) onVolumeLook?.(field)
       if (id === 'shells' || id === 'cut' || id === 'grains' || id === 'volume') onVolumeLook?.(id === 'volume' ? 'fog' : id)
       return onHidden(hiddenPatch(id))
     }
     if (viewChoices?.name === '値の見せ方') return onVolumeLook?.(id as VolumeLook)
     if (viewChoices?.name === '等式の見せ方') {
-      if (id !== 'slice') onVolumeLook?.(id === 'fieldshells' ? 'shells' : id === 'fieldcut' ? 'cut' : id === 'fieldgrains' ? 'grains' : 'fog')
-      return onHidden({ mode: id === 'slice' ? 'slice' : 'field' })
+      const field = fieldLook(id)
+      if (field) onVolumeLook?.(field)
+      onCurvature?.(id === 'gauss' || id === 'mean' ? id : undefined)
+      return onHidden({ mode: field ? 'field' : 'slice' })
     }
     if (viewChoices?.name === 'ベクトル場の見せ方') return onField?.({ draw: id as 'arrows' | 'lic' | 'both' })
     if (viewChoices?.name === '関係の見せ方') return onRelationView?.(id === 'dots' ? undefined : (id as 'digraph' | 'closure' | 'hasse' | 'arrows'))
@@ -1418,10 +1424,10 @@
             { mode: 'fog' as const, label: '霧（中身を薄く塗る。回すと重い）' },
           ]
       : hiddenCoords.length > 0
-        ? [...HIDDEN_MODES, ...(canField || hidden.mode === 'field' ? [{ mode: 'field' as const, label: '陰関数の F の値を伝達関数で' }] : [])]
+        ? [...HIDDEN_MODES, ...(canField || hidden.mode === 'field' ? [{ mode: 'field' as const, label: 'F の値を色で' }] : [])]
         : [
             { mode: 'slice' as const, label: '曲面（F = 0）' },
-            { mode: 'field' as const, label: 'F の値を伝達関数で（色と透明度）' },
+            { mode: 'field' as const, label: 'F の値を色で' },
           ],
   )
   /** 伝達関数で描く見せ方か */
@@ -3666,8 +3672,9 @@
             </label>
           {/if}
           <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
-               出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ -->
-          {#if showComplexCoords}
+               出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ。
+               式のすぐ下に ℂ がある行（等式）では、同じものなので出さない -->
+          {#if showComplexCoords && !complexButton}
             <label class="check">
               <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
               座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
@@ -3686,20 +3693,23 @@
           {/snippet}
           {#snippet drawModeRow()}
             {#if item.params.length >= 3}
-              <div class="sliders">
-                <span class="label">描き方</span>
-                <select
-                  value={drawMode}
-                  aria-label="媒介変数が3つ以上の図形の描き方"
-                  onchange={(e) => onDrawMode(e.currentTarget.value as DrawMode)}
-                >
-                  <!-- 媒介変数 3 つの立体の既定は、範囲の直方体の 6 つの面の像（文書 16 の AC6） -->
-                  <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
-                  <option value="edges">辺だけ</option>
-                  {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
-                  {#if (item.params.length === 3 || item.params.length === 4) && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
-                </select>
-              </div>
+              <!-- 式の下の帯で選べる行では出さない -->
+              {#if viewChoices?.name !== '図形の見せ方'}
+                <div class="sliders">
+                  <span class="label">描き方</span>
+                  <select
+                    value={drawMode}
+                    aria-label="媒介変数が3つ以上の図形の描き方"
+                    onchange={(e) => onDrawMode(e.currentTarget.value as DrawMode)}
+                  >
+                    <!-- 媒介変数 3 つの立体の既定は、範囲の直方体の 6 つの面の像（文書 16 の AC6） -->
+                    <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
+                    <option value="edges">辺だけ</option>
+                    {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
+                    {#if (item.params.length === 3 || item.params.length === 4) && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
+                  </select>
+                </div>
+              {/if}
               <p class="hint draw-hint">{drawHint}</p>
             {/if}
           {/snippet}
@@ -3934,18 +3944,21 @@
           {/if}
           {#if isField && onField}
             <!-- ベクトル場の描き方（文書 4 の B3・D8）: 矢印・LIC・LIC と矢印。LIC は 2D 表示だけ -->
-            <div class="sliders">
-              <span class="label">描き方</span>
-              <select
-                value={item.field?.draw ?? 'arrows'}
-                aria-label="ベクトル場の描き方"
-                onchange={(e) => onField({ draw: e.currentTarget.value as 'arrows' | 'lic' | 'both' })}
-              >
-                <option value="arrows">矢印</option>
-                <option value="lic">LIC（流れの筋）</option>
-                <option value="both">LIC と矢印</option>
-              </select>
-            </div>
+            <!-- 式の下の帯で選べる行では出さない -->
+            {#if viewChoices?.name !== 'ベクトル場の見せ方'}
+              <div class="sliders">
+                <span class="label">描き方</span>
+                <select
+                  value={item.field?.draw ?? 'arrows'}
+                  aria-label="ベクトル場の描き方"
+                  onchange={(e) => onField({ draw: e.currentTarget.value as 'arrows' | 'lic' | 'both' })}
+                >
+                  <option value="arrows">矢印</option>
+                  <option value="lic">LIC（流れの筋）</option>
+                  <option value="both">LIC と矢印</option>
+                </select>
+              </div>
+            {/if}
             {#if (item.field?.draw ?? 'arrows') !== 'arrows'}
               <div class="sliders">
                 <span class="label">筋の長さ</span>
@@ -4039,21 +4052,24 @@
             </label>
           {/if}
           {#if onCurvature && !flatView && (item.curvatureAvailable || item.curvature)}
-            <div class="complex-mode">
-              <span class="label">曲率で色分け</span>
-              <select
-                value={item.curvature ?? 'off'}
-                aria-label="曲率で色分け"
-                onchange={(e) => {
-                  const v = e.currentTarget.value
-                  onCurvature(v === 'gauss' || v === 'mean' ? v : undefined)
-                }}
-              >
-                <option value="off">しない</option>
-                <option value="gauss">ガウス曲率 K</option>
-                <option value="mean">平均曲率 H</option>
-              </select>
-            </div>
+            <!-- 式の下の帯で選べる行では出さない -->
+            {#if !viewChoices?.choices.some((v) => v.id === 'gauss')}
+              <div class="complex-mode">
+                <span class="label">曲率で色分け</span>
+                <select
+                  value={item.curvature ?? 'off'}
+                  aria-label="曲率で色分け"
+                  onchange={(e) => {
+                    const v = e.currentTarget.value
+                    onCurvature(v === 'gauss' || v === 'mean' ? v : undefined)
+                  }}
+                >
+                  <option value="off">しない</option>
+                  <option value="gauss">ガウス曲率 K</option>
+                  <option value="mean">平均曲率 H</option>
+                </select>
+              </div>
+            {/if}
             {#if item.curvature && item.curvatureAvailable}
               <p class="hint">
                 {#if item.curvature === 'gauss'}
@@ -4680,7 +4696,7 @@
           {/if}
           {#if item.complexCoords}
             <p class="hint">
-              x, y, z の虚部を w, w₂, w₃ に割り当てています。表示する座標を (x, w, y) のように実部と虚部を混ぜて選ぶと、
+              x, y, z の虚部を Im x, Im y, Im z という座標にしています。表示する座標に実部と虚部を混ぜて選ぶと、
               実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
             </p>
           {/if}
@@ -4688,7 +4704,8 @@
             <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>
           {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
-            {#if !scalarField}
+            <!-- 見せ方は式のすぐ下の帯で選ぶ。帯の出ない行（2D の等式など）にだけ、ここに出す -->
+            {#if !viewChoices}
             <div class="complex-mode">
               <span class="label">{hiddenCoords.length > 0 ? `${hiddenCoords.map(prettyName).join('・')} の見せ方` : '描き方'}</span>
               <select value={hidden.mode} onchange={(e) => onHidden({ mode: e.currentTarget.value as HiddenStyle['mode'] })}>
@@ -4785,7 +4802,7 @@
               {/if}
               <p class="hint">
                 {#if painted2d}
-                  {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は画面の右上のスライダー（投影でも出ます）。
+                  {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は{hiddenCoords.length > 0 ? '式の下のスライダー' : '画面の上のスライダー'}で動かせます。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
                 {:else if volumeRow && look === 'shells'}
                   値の色の帯の目盛りごとの面（値がちょうどその数になる点の全部）を、薄い殻で重ねています。切らずに中まで見え、殻の色が値です。
@@ -4819,14 +4836,17 @@
             {/if}
           {/if}
           {#if isComplexImplicit}
-            <div class="complex-mode">
-              <span class="label">複素数の色分け</span>
-              <select value={item.complexMode ?? 'off'} onchange={(e) => onComplexMode(e.currentTarget.value as ComplexMode)}>
-                {#each IMPLICIT_COMPLEX_MODES as { mode, label } (mode)}
-                  <option value={mode}>{label}</option>
-                {/each}
-              </select>
-            </div>
+            <!-- 3D では、式の下の帯［複素数の等式の見せ方］と同じ選択になるので出さない -->
+            {#if !viewChoices}
+              <div class="complex-mode">
+                <span class="label">複素数の等式の見せ方</span>
+                <select value={item.complexMode ?? 'off'} onchange={(e) => onComplexMode(e.currentTarget.value as ComplexMode)}>
+                  {#each IMPLICIT_COMPLEX_MODES as { mode, label } (mode)}
+                    <option value={mode}>{label}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
             <p class="hint">
               {#if (item.complexMode ?? 'off') === 'off'}
                 値が複素数の F = 0 は、Re F = 0 と Im F = 0 の交わる線になります（複素数の等式 1 本 = 実数の等式 2 本）。
@@ -5097,17 +5117,20 @@
             {/if}
           {/if}
           {#if isComplexPlane}
-            <div class="complex-mode">
-              <span class="label">縦の軸</span>
-              <select
-                value={item.complexMode ?? 'off'}
-                onchange={(e) => onComplexMode(e.currentTarget.value as ComplexMode)}
-              >
-                {#each LIFT_MODES as { mode, label } (mode)}
-                  <option value={mode}>{label}</option>
-                {/each}
-              </select>
-            </div>
+            <!-- 式の下の帯で選べる行では出さない -->
+            {#if viewChoices?.name !== '縦の軸'}
+              <div class="complex-mode">
+                <span class="label">縦の軸</span>
+                <select
+                  value={item.complexMode ?? 'off'}
+                  onchange={(e) => onComplexMode(e.currentTarget.value as ComplexMode)}
+                >
+                  {#each LIFT_MODES as { mode, label } (mode)}
+                    <option value={mode}>{label}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
             <p class="hint">
               値 f を複素平面（横 = 実部 Re f、奥 = 虚部 Im f）の点として描いています。縦の軸に媒介変数や |f| を選ぶと、
               平面から持ち上げた形になります（e<sup>it</sup> なら、らせん）
