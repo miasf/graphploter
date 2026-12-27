@@ -4583,6 +4583,25 @@ pub fn view_settings(text: &str) {
     VIEW_SETTINGS.with(|s| *s.borrow_mut() = text.to_string());
 }
 
+/// 4 次元以上の空間から見るときの世界の回転（n × n を行ごとに並べたもの。空なら今までの射影）・奥行きの座標・視点までの距離と、
+/// 世界と一緒に回る箱の範囲（座標ごと。空なら箱なし。[`equation::World`]）。依頼ごとに呼ぶ
+#[wasm_bindgen]
+pub fn nd_world(turn: &[f64], depth: u32, dist: f64, lo: &[f64], hi: &[f64]) {
+    let n = turn.len().isqrt();
+    equation::set_world((n > 0 && n * n == turn.len()).then(|| equation::World {
+        turn: turn.chunks_exact(n).map(|r| r.to_vec()).collect(),
+        depth: depth as usize,
+        dist,
+        range: lo.iter().copied().zip(hi.iter().copied()).collect(),
+    }));
+}
+
+/// 前に [`nd_world`] を呼んでから、図形の点を世界の見方で写したか。false なら、断面として計算した図（元の 3 座標のまま。画面側が写す）
+#[wasm_bindgen]
+pub fn nd_placed() -> bool {
+    mesh::take_placed()
+}
+
 /// [`view_ask`] の答え
 #[wasm_bindgen]
 pub struct ViewAnswer {

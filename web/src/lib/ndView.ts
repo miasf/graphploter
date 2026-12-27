@@ -3,7 +3,7 @@
 //   NdView … 見方。無ければ（undefined）今までの 2D・3D の表示そのまま
 // 4D 以上で見る間は、計算の直前に observed() で依頼用の空間を作る。3D に戻れば、space がそのまま使われる
 
-import { givensAngles, rotationMatrix } from './flatTilt.ts'
+import { rotationMatrix } from './flatTilt.ts'
 import { pairs, resizeSpace, rotDims } from './params.ts'
 import type { Space } from './types.ts'
 
@@ -20,6 +20,8 @@ export interface NdView {
   look: 'keep' | 'lens'
   /** 世界全体（全部の行・軸・格子・外枠）の回転。座標の組 '0.3' → 度。0 の組は書かない */
   turn?: Record<string, number>
+  /** 範囲の箱。無ければ、世界と一緒に回る n 次元の箱。screen なら、画面に固定した今までの直方体 */
+  range?: 'screen'
 }
 export type NdMode = '2d' | '3d' | '4d' | '5d' | 'nd'
 
@@ -28,7 +30,7 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 /** n 次元で見始める。前に見ていたときの選び（透視か・座標を保つか）は引き継ぐ */
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.range ? { range: before.range } : {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
@@ -68,37 +70,6 @@ export function worldMatrix(space: Pick<Space, 'axes'>, view: NdView, size: numb
   return rotationMatrix(pairs(size).map(([i, j]) => (seen.includes(i) && seen.includes(j) ? ((view.turn?.[`${i}.${j}`] ?? 0) * Math.PI) / 180 : 0)), size)
 }
 
-/**
- * 行の回転（中心 c のまわりの R）の後に世界の回転 W（原点のまわり）を掛けた、1 つの回転 M = W R と中心 c'。
- * 点は c' + M (p − c') = W (c + R (p − c))。その中心が無い（ずれだけが残る）ときは null
- */
-export function withWorld(rotation: readonly number[], center: readonly number[], W: readonly (readonly number[])[]): { rotation: number[]; center: number[] } | null {
-  const n = W.length
-  const R = rotationMatrix(rotation.map((d) => (d * Math.PI) / 180), n)
-  const M = W.map((r) => Array.from({ length: n }, (_, j) => r.reduce((s, v, k) => s + v * R[k][j], 0)))
-  const angles = givensAngles(M).map((a) => (a * 180) / Math.PI)
-  const c = Array.from({ length: n }, (_, k) => center[k] ?? 0)
-  if (c.every((v) => v === 0)) return { rotation: angles, center: c }
-  // (I − M) c' = (W − M) c を解く。右辺が届かなければ null
-  const a = M.map((r, i) => [...r.map((v, j) => (i === j ? 1 : 0) - v), r.reduce((s, v, j) => s + (W[i][j] - v) * c[j], 0)])
-  const out = [...c].fill(0)
-  const pivots: [number, number][] = []
-  for (let col = 0, row = 0; col < n && row < n; col++) {
-    const p = a.reduce((b, r, k) => (k >= row && Math.abs(r[col]) > Math.abs(a[b][col]) ? k : b), row)
-    if (Math.abs(a[p][col]) < 1e-9) continue
-    ;[a[p], a[row]] = [a[row], a[p]]
-    for (let r = 0; r < n; r++) {
-      if (r === row) continue
-      const f = a[r][col] / a[row][col]
-      for (let k = col; k <= n; k++) a[r][k] -= f * a[row][k]
-    }
-    pivots.push([row++, col])
-  }
-  if (a.slice(pivots.length).some((r) => Math.abs(r[n]) > 1e-7 * (1 + Math.hypot(...c)))) return null
-  for (const [r, col] of pivots) out[col] = a[r][n] / a[r][col]
-  return { rotation: angles, center: out }
-}
-
 /** 保存データ・共有リンクの見方。無い・読めない・知らない版なら undefined（今までの表示） */
 export function parseView(raw: unknown): NdView | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
@@ -108,5 +79,5 @@ export function parseView(raw: unknown): NdView | undefined {
   if (typeof raw === 'object' && 'turn' in raw && typeof raw.turn === 'object' && raw.turn !== null) {
     for (const [k, a] of Object.entries(raw.turn)) if (/^\d\.\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0) turn[k] = a
   }
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}) }
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}) }
 }

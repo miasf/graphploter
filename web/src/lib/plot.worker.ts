@@ -22,6 +22,8 @@ import init, {
   ode_init,
   geodesic_spec,
   view_settings,
+  nd_world,
+  nd_placed,
   view_ask,
   fractal_style,
   deep_view,
@@ -806,6 +808,10 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       reply(stage, stage.ok && stage.values ? [stage.values.buffer as ArrayBuffer] : [])
       return
     }
+    // 世界の見方（どの依頼でも決め直す。前の依頼の値を残さない）
+    const nd = req.space.nd
+    if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
+    else nd_world(new Float64Array(0), 0, 0, new Float64Array(0), new Float64Array(0))
     let r: MeshResult | null = null
     let poi: Float64Array | undefined
     let sequenceTable: Float64Array | undefined
@@ -1373,7 +1379,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, ...(nd && nd_placed() ? { ndPlaced: true } : {}), cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

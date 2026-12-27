@@ -109,6 +109,30 @@ pub struct SurfaceGpu {
     pub value: bool,
 }
 
+/// 4 次元以上の空間から見るときの、世界の座標から画面への変換（計画 ND の 2.3・2.4）。
+/// 行の回転をした後の点 r を W で回し、奥行き a の 1 つだけで透視する: y = v / (1 − a/D)。直線の像は直線のまま
+#[derive(Debug, Clone, Default)]
+pub struct World {
+    /// 世界の回転 W（座標の番号の並びの正方行列）
+    pub turn: Vec<Vec<f64>>,
+    /// 透視の奥行きにする座標の番号（回した後）
+    pub depth: usize,
+    /// 視点までの距離（0 なら透視なし）
+    pub dist: f64,
+    /// 世界の座標ごとの範囲（世界と一緒に回る n 次元の箱。無限大なら切らない）。空なら箱なし
+    pub range: Vec<(f64, f64)>,
+}
+
+thread_local! {
+    static WORLD: std::cell::RefCell<Option<World>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 世界の見方を決める（None なら今までの射影）。依頼ごとに必ず呼ぶ
+pub fn set_world(w: Option<World>) {
+    crate::mesh::take_placed();
+    WORLD.with(|c| *c.borrow_mut() = w);
+}
+
 impl Space {
     /// ふつうの3次元（x, y, z をそのまま表示）
     pub fn standard() -> Space {
@@ -183,6 +207,9 @@ impl Space {
     /// 遠近法では、表示していない各座標 h の方向に、中心から距離 dist の所に視点を置き、
     /// 点を D / (D − (q_h − c_h)) 倍に縮める（視点から遠い＝奥にある点ほど小さく描く）
     pub fn view(&self, dist: f64) -> crate::mesh::View {
+        if let Some(v) = WORLD.with(|w| w.borrow().as_ref().map(|w| self.world_view(w))) {
+            return v;
+        }
         let m = self.rotation_matrix();
         let rn = rot_dims(self.dims);
         let center = |k: usize| self.center.get(k).copied().unwrap_or(0.0);
@@ -196,6 +223,37 @@ impl Space {
             center: self.axes.map(center),
             hidden,
             dist,
+            ..Default::default()
+        }
+    }
+
+    /// [`World`] から見る射影: 行の回転 → 世界の回転 → 奥行き 1 つの透視（中心は原点）
+    fn world_view(&self, w: &World) -> crate::mesh::View {
+        let m = self.rotation_matrix();
+        let own: Vec<_> = (0..rot_dims(self.dims)).map(|k| self.view_row(k, &m)).collect();
+        let mix = |c: &dyn Fn(usize) -> f64| {
+            own.iter().enumerate().fold((0.0, vec![0.0; self.dims]), |(s, mut v), (k, (c0, cs))| {
+                let a = c(k);
+                v.iter_mut().zip(cs).for_each(|(v, x)| *v += a * x);
+                (s + a * c0, v)
+            })
+        };
+        let turned = |a: usize| mix(&|k| w.turn.get(a).and_then(|r| r.get(k)).copied().unwrap_or((a == k) as u8 as f64));
+        let mut clip: Vec<_> = (0..own.len())
+            .filter_map(|k| w.range.get(k).filter(|(a, b)| a.is_finite() || b.is_finite()).map(|&(a, b)| (own[k].clone(), a, b)))
+            .collect();
+        let depth = turned(w.depth);
+        if w.dist > 0.0 {
+            // 視点の手前（分母が NEAR より小さい所）も、線や面の途中で切る
+            clip.push((depth.clone(), f64::NEG_INFINITY, w.dist * (1.0 - 1.0001 * crate::mesh::NEAR)));
+        }
+        crate::mesh::View {
+            rows: self.axes.map(turned),
+            center: [0.0; 3],
+            hidden: if w.dist > 0.0 { vec![(depth, 0.0)] } else { Vec::new() },
+            dist: w.dist,
+            clip,
+            own: Some(self.axes.map(|a| own[a].clone())),
         }
     }
 

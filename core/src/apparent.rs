@@ -233,7 +233,7 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
 /// 断面（AC4）。`report.flat` は「どの組の断面も空（か厚みが無い）」、`report.hidden` は標本の隠れた座標の最小・最大
 fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, dom: Domain, q: Quality) -> (Mesh, Report) {
     // 断面は遠近法を使わない（D8: 超平面の中の図形）
-    let flat_view = View { rows: view.rows.clone(), center: view.center, hidden: Vec::new(), dist: 0.0 };
+    let flat_view = View { rows: view.rows.clone(), center: view.center, ..Default::default() };
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut empty = 0;
     let mut meshes = Vec::new();

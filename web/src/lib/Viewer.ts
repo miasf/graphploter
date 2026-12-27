@@ -3460,17 +3460,10 @@ export class Viewer {
 
     // 範囲の外を切り落とす6枚の平面。ほんの少し（範囲の 1e-5 倍）外に置く: ちょうど端の高さにある平らな面
     // （階段 z = ⌊x⌋/2 + ⌊y⌋/4 の z = 6 の段など）が、切る面と重なって、残る所と消える所の砂嵐のような模様になるため
-    const ez = (d.zmax - d.zmin) * 1e-5
     this.boxPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()]
-    // 横・奥は、2D で画面に合わせて計算する範囲があれば、その範囲（VW2）
-    this.placeSidePlanes(this.planeRect() ?? d)
     // 2D 表示では、図形は z = 0 の平面にあるので z の範囲では切らない
-    if (!this.flat) {
-      this.boxPlanes.push(
-        new THREE.Plane(new THREE.Vector3(0, 0, 1), -d.zmin + ez),
-        new THREE.Plane(new THREE.Vector3(0, 0, -1), d.zmax + ez),
-      )
-    }
+    if (!this.flat) this.boxPlanes.push(new THREE.Plane(new THREE.Vector3(0, 0, 1)), new THREE.Plane(new THREE.Vector3(0, 0, -1)))
+    this.placeBoxPlanes()
     this.applyClipping()
     this.updateBoxUniforms()
     for (const [id, p] of this.plots) {
@@ -3914,6 +3907,18 @@ export class Viewer {
    * 切る平面の横・奥の 4 枚を長方形 d に合わせる（平面はそのまま、位置だけを変える。材質の作り直しは要らない）。
    * ほんの少し（範囲の 1e-5 倍）外に置く: ちょうど端の高さにある平らな面が、切る面と重なって砂嵐のような模様になるため
    */
+  /** 切る平面の位置。世界と一緒に回る箱（ndFrame）では、図が届く前に切ってあるので、画面の箱では切らない */
+  private placeBoxPlanes() {
+    const d = this.domain
+    if (!d) return
+    // 横・奥は、2D で画面に合わせて計算する範囲があれば、その範囲（VW2）
+    this.placeSidePlanes(this.planeRect() ?? d)
+    const ez = (d.zmax - d.zmin) * 1e-5
+    if (this.boxPlanes[4]) this.boxPlanes[4].constant = -d.zmin + ez
+    if (this.boxPlanes[5]) this.boxPlanes[5].constant = d.zmax + ez
+    if (this.ndFrame && !this.ndFrame.fixed && !this.flat) for (const p of this.boxPlanes) p.constant = 1e9
+  }
+
   private placeSidePlanes(d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
     const ex = (d.xmax - d.xmin) * 1e-5
     const ey = (d.ymax - d.ymin) * 1e-5
@@ -5100,6 +5105,7 @@ export class Viewer {
     const entered = !!f !== !!this.ndFrame
     this.ndFrame = f
     this.dirty = true
+    this.placeBoxPlanes()
     if (entered && !this.flat) {
       // 外枠の全体が収まる所まで、向きと注視点を変えずに下がる。3 次元に戻るときは、同じ割合だけ近づいて元の所へ
       const k = f ? this.ndSpread(f) : 1 / this.ndPulled
@@ -5358,6 +5364,10 @@ export class Viewer {
       }
     }
     this.dirty = true
+  }
+
+  hasPlot(id: number): boolean {
+    return this.plots.has(id)
   }
 
   setPlot(id: number, mesh: MeshData, style: PlotStyle) {

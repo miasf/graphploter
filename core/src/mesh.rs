@@ -11215,6 +11215,7 @@ pub type ViewRow = (f64, Vec<f64>);
 
 /// n 次元の点を、画面の3次元に移す方法（回転・射影・4次元の遠近法）
 #[derive(Debug, Clone)]
+#[derive(Default)]
 pub struct View {
     /// 画面の横・奥・縦の座標
     pub rows: [ViewRow; 3],
@@ -11224,13 +11225,36 @@ pub struct View {
     pub hidden: Vec<(ViewRow, f64)>,
     /// 遠近法の視点までの距離（0 なら遠近法なし）
     pub dist: f64,
+    /// 切り落とす範囲: 点の 1 次式と、その値の下と上の限り（世界と一緒に回る箱と、視点の手前。[`crate::equation::World`]）
+    pub clip: Vec<(ViewRow, f64, f64)>,
+    /// 世界の見方で写すときの、世界の回転を掛ける前の 3 行（断面の図の 1 次式 [`local_affine`] に使う）。ふつうの射影では None
+    pub own: Option<[ViewRow; 3]>,
+}
+
+/// 透視の倍率の分母（1 − 奥行き / 距離）の下の限り
+pub const NEAR: f64 = 0.05;
+
+thread_local! {
+    static PLACED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 世界の見方で点を写したことを覚える（[`take_placed`]）
+pub fn note_placed(view: &View) {
+    if view.own.is_some() {
+        PLACED.with(|p| p.set(true));
+    }
+}
+
+/// 覚えたことを読んで、消す
+pub fn take_placed() -> bool {
+    PLACED.with(|p| p.replace(false))
 }
 
 impl View {
     /// 回転なし・遠近法なしで、最初の3つの成分をそのまま画面の軸にする
     #[cfg(test)]
     pub fn identity(d: usize) -> View {
-        View { rows: identity_rows(d), center: [0.0; 3], hidden: Vec::new(), dist: 0.0 }
+        View { rows: identity_rows(d), ..Default::default() }
     }
 
     /// n 次元の点 p を画面の3次元の点にする。視点より後ろ（または近すぎる）点は NaN
@@ -11249,7 +11273,7 @@ impl View {
         let mut s = 1.0;
         for (r, c) in &self.hidden {
             let depth = self.dist - (row(r) - c);
-            if depth < self.dist * 0.05 {
+            if depth < self.dist * NEAR {
                 return [f64::NAN; 3];
             }
             s *= self.dist / depth;
@@ -11263,7 +11287,7 @@ impl View {
 pub fn local_affine(view: &View, dims: usize, axes: [usize; 3], slice: &[f64]) -> ([[f64; 3]; 3], [f64; 3]) {
     let mut m = [[0.0; 3]; 3];
     let mut t = [0.0; 3];
-    for (a, (c0, cs)) in view.rows.iter().enumerate() {
+    for (a, (c0, cs)) in view.own.as_ref().unwrap_or(&view.rows).iter().enumerate() {
         t[a] = *c0;
         for (k, &c) in cs.iter().enumerate().take(dims) {
             match axes.iter().position(|&x| x == k) {
@@ -11339,10 +11363,13 @@ impl LocalMesh {
 /// n 次元の点の集まりを、`view`（回転・射影・4次元の遠近法）で3次元に移してメッシュにする。
 /// 曲面なら三角形と法線も作る。曲線なら点の列（切れ目は NaN）だけ。
 pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
+    note_placed(view);
     // 外側の境界: 標本から、今の回転・射影の像の境界を作る（説明に足す文は Mesh::note）
     if let Some(a) = &shape.apparent {
         return crate::apparent::project(a, view, dom);
     }
+    let cut = clip_shape(shape, &view.clip);
+    let shape = cut.as_ref().unwrap_or(shape);
     let d = shape.dims;
     let count = shape.points.len().checked_div(d).unwrap_or(0);
     let to3 = |k: usize| view.apply(&shape.points[k * d..(k + 1) * d]);
@@ -11360,7 +11387,7 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
     // 4 次元の遠近法で視点の後ろに回った点（View::apply が NaN を返す）は、どちらでも捨てる
     let ok = |p: &[f64; 3]| {
         finite(p)
-            && (shape.keep_far
+            && (shape.keep_far || view.own.is_some()
                 || (0..3).all(|a| {
                     let h = dom.hi[a] - dom.lo[a];
                     p[a] >= dom.lo[a] - h && p[a] <= dom.hi[a] + h
@@ -11486,7 +11513,133 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
         compute_normals(&mut mesh);
     }
     mesh.keep_full = shape.keep_full;
+    if cut.is_some() {
+        mesh.lod.clear(); // 粗い版は切る前の格子なので使わない
+    }
     mesh
+}
+
+/// n 次元の形を、範囲（[`View::clip`]）の内側だけにしたもの。切らなくてよいなら None。
+/// 線は境目までで止め、三角形は境目で切り直す（写す前の座標で切るので、透視でも境目がずれない）。立体は、切り口の開いた面になる
+fn clip_shape(shape: &NdShape, clip: &[(ViewRow, f64, f64)]) -> Option<NdShape> {
+    let d = shape.dims;
+    let count = shape.points.len().checked_div(d).unwrap_or(0);
+    // 内側で 0 以上になる 1 次式（丸めで端の点を落とさないように、わずかに広げる）
+    let planes: Vec<(f64, Vec<f64>)> = clip
+        .iter()
+        .flat_map(|((c0, cs), lo, hi)| {
+            let slack = 1e-9 * if lo.is_finite() && hi.is_finite() { hi - lo } else { 1.0 };
+            let low = lo.is_finite().then(|| (c0 - lo + slack, cs.clone()));
+            let high = hi.is_finite().then(|| (hi - c0 + slack, cs.iter().map(|c| -c).collect()));
+            low.into_iter().chain(high)
+        })
+        .collect();
+    let gap = |(c0, cs): &(f64, Vec<f64>), p: &[f64]| c0 + cs.iter().zip(p).map(|(c, x)| c * x).sum::<f64>();
+    let point = |k: usize| &shape.points[k * d..(k + 1) * d];
+    let inside = |p: &[f64]| planes.iter().all(|pl| gap(pl, p) >= 0.0);
+    if planes.is_empty() || (0..count).all(|k| !finite(point(k)) || inside(point(k))) {
+        return None;
+    }
+    let colored = shape.complex.len() == 3 * count;
+    let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+    let Some((m, grid)) = &shape.grid else {
+        let mut out = NdShape { points: Vec::new(), complex: Vec::new(), grid: None, tris: None, apparent: None, ..*shape };
+        let mut push = |a: usize, b: usize, t: f64| {
+            out.points.extend((0..d).map(|c| mix(shape.points[a * d + c], shape.points[b * d + c], t)));
+            if colored {
+                out.complex.extend((0..3).map(|c| mix(shape.complex[3 * a + c] as f64, shape.complex[3 * b + c] as f64, t) as f32));
+            }
+        };
+        // 切れ目は NaN の点（shape の中の NaN の点を写すか、新しく作る）
+        for k in 0..count {
+            let ok = finite(point(k));
+            if ok && k > 0 && finite(point(k - 1)) {
+                let (mut t0, mut t1) = (0.0f64, 1.0f64);
+                for pl in &planes {
+                    let (ga, gb) = (gap(pl, point(k - 1)), gap(pl, point(k)));
+                    match (ga < 0.0, gb < 0.0) {
+                        (true, true) => t1 = -1.0,
+                        (true, false) => t0 = t0.max(ga / (ga - gb)),
+                        (false, true) => t1 = t1.min(ga / (ga - gb)),
+                        _ => {}
+                    }
+                }
+                if t0 > t1 {
+                    continue;
+                }
+                if t0 > 0.0 {
+                    push(k - 1, k, f64::NAN);
+                    push(k - 1, k, t0);
+                }
+                push(k - 1, k, t1);
+                if t1 < 1.0 {
+                    push(k - 1, k, f64::NAN);
+                }
+            } else if !ok || inside(point(k)) {
+                push(k, k, if ok { 0.0 } else { f64::NAN });
+            }
+        }
+        return Some(out);
+    };
+
+    let gd = if shape.solid { 3 } else { 2 };
+    let (base, tris) = match &shape.tris {
+        Some((base, t)) => (*base, std::borrow::Cow::Borrowed(t)),
+        None => (count, std::borrow::Cow::Owned(grid_tris(*m, count))),
+    };
+    let mut points = shape.points.clone();
+    let mut complex = shape.complex.clone();
+    let mut grid: Vec<f32> = grid.chunks_exact(gd).flat_map(|g| [g[0], g[1]]).collect();
+    // 同じ辺を同じ平面で切った点は、隣の三角形と分け合う
+    let mut made: std::collections::HashMap<(u32, u32, usize), u32> = Default::default();
+    let mut out = Vec::with_capacity(tris.len());
+    for tri in tris.chunks_exact(3) {
+        if tri.iter().any(|&v| !finite(point(v as usize))) {
+            continue;
+        }
+        let mut poly = tri.to_vec();
+        for (n, pl) in planes.iter().enumerate() {
+            let at = |v: u32, points: &[f64]| gap(pl, &points[v as usize * d..(v as usize + 1) * d]);
+            if poly.iter().all(|&v| at(v, &points) >= 0.0) {
+                continue;
+            }
+            let mut next = Vec::with_capacity(poly.len() + 1);
+            for (i, &a) in poly.iter().enumerate() {
+                let b = poly[(i + 1) % poly.len()];
+                let (ga, gb) = (at(a, &points), at(b, &points));
+                if ga >= 0.0 {
+                    next.push(a);
+                }
+                if (ga < 0.0) != (gb < 0.0) {
+                    let (p, q, gp, gq) = if a < b { (a, b, ga, gb) } else { (b, a, gb, ga) };
+                    next.push(*made.entry((p, q, n)).or_insert_with(|| {
+                        let t = gp / (gp - gq);
+                        let (p, q) = (p as usize, q as usize);
+                        for c in 0..d {
+                            points.push(mix(points[p * d + c], points[q * d + c], t));
+                        }
+                        for c in 0..2 {
+                            grid.push(mix(grid[2 * p + c] as f64, grid[2 * q + c] as f64, t) as f32);
+                        }
+                        if colored {
+                            for c in 0..3 {
+                                complex.push(mix(complex[3 * p + c] as f64, complex[3 * q + c] as f64, t) as f32);
+                            }
+                        }
+                        (points.len() / d - 1) as u32
+                    }));
+                }
+            }
+            poly = next;
+            if poly.len() < 3 {
+                break;
+            }
+        }
+        for i in 1..poly.len().saturating_sub(1) {
+            out.extend_from_slice(&[poly[0], poly[i], poly[i + 1]]);
+        }
+    }
+    Some(NdShape { points, complex, grid: Some((*m, grid)), solid: false, tris: Some((base, out)), apparent: None, ..*shape })
 }
 
 /// 再射影した完全な規則格子。grid_tris と同じ順序で外積を足し、隣の行を
@@ -12533,7 +12686,7 @@ mod tests {
         let shape = parametric_surface_nd(&[p], (0.0, 6.0), (0.0, 6.0), 10);
         assert_eq!(shape.dims, 4);
         let rows: [ViewRow; 3] = [0, 1, 3].map(|a| (0.0, (0..4).map(|k| (k == a) as u8 as f64).collect()));
-        let view = View { rows, center: [0.0; 3], hidden: Vec::new(), dist: 0.0 };
+        let view = View { rows, ..Default::default() };
         let m = project(&shape, &view, Domain { lo: [-2.0; 3], hi: [2.0; 3] });
         for q in m.positions.chunks_exact(3) {
             assert!(((q[0] * q[0] + q[1] * q[1]).sqrt() - 1.0).abs() < 1e-5);
@@ -12545,7 +12698,7 @@ mod tests {
         // 4次元の点 (1, 0, 0, w) を、w 方向の距離 4 の視点から見ると、x = 4 / (4 − w) 倍になる
         let rows = identity_rows(4);
         let w_row: ViewRow = (0.0, vec![0.0, 0.0, 0.0, 1.0]);
-        let view = View { rows, center: [0.0; 3], hidden: vec![(w_row, 0.0)], dist: 4.0 };
+        let view = View { rows, hidden: vec![(w_row, 0.0)], dist: 4.0, ..Default::default() };
         assert!((view.apply(&[1.0, 0.0, 0.0, 2.0])[0] - 2.0).abs() < 1e-12); // 手前（w = 2）は大きく
         assert!((view.apply(&[1.0, 0.0, 0.0, -4.0])[0] - 0.5).abs() < 1e-12); // 奥（w = −4）は小さく
         assert!(view.apply(&[1.0, 0.0, 0.0, 5.0])[0].is_nan()); // 視点より後ろは描かない
@@ -13427,9 +13580,7 @@ mod tests {
             let shape = explicit_nd(&p, 2, [0, 1, 2], &[0.0; 3], ext, 200, ComplexMode::Off, true, false, 12.0);
             let view = View {
                 rows: [(0.0, vec![a.cos(), -a.sin(), 0.0]), (0.0, vec![a.sin(), a.cos(), 0.0]), (0.0, vec![0.0, 0.0, 1.0])],
-                center: [0.0; 3],
-                hidden: Vec::new(),
-                dist: 0.0,
+                ..Default::default()
             };
             let m = slice_mesh(&project(&shape, &view, base), 0.0);
             assert!(!m.positions.is_empty());

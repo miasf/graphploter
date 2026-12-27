@@ -68,6 +68,15 @@ export interface NdFrame {
   axes: NdAxis[]
   /** 外枠を描いた座標の番号（多すぎるときは、はじめの MAX_BOX 本だけ） */
   boxed: number[]
+  /** 範囲の箱が画面に固定（今までの直方体で切る）。無ければ、世界と一緒に回る箱（図は届く前に切ってある） */
+  fixed?: boolean
+}
+/** 画面に固定した直方体の 12 辺 */
+export function boxLines(b: readonly (readonly [number, number])[]): number[] {
+  const out: number[] = []
+  const at = (c: number) => b.map((r, k) => r[(c >> k) & 1])
+  for (let c = 0; c < 8; c++) for (let k = 0; k < 3; k++) if (!((c >> k) & 1)) out.push(...at(c), ...at(c | (1 << k)))
+  return out
 }
 /** 外枠を全部描く次元の上限（6 次元で 192 辺） */
 const MAX_BOX = 6

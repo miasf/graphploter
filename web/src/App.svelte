@@ -189,8 +189,9 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
-  import { enter, observed, observedAxes, parseView, withWorld, worldMatrix, type NdView } from './lib/ndView'
-  import { equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
+  import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
+  import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
+  import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -5544,13 +5545,7 @@
       homeFor(ctx),
       tallFor(item, flat),
     )
-    if (ndLens && !ctx) {
-      // 4D 以上の空間から見る: 行の回転の後に世界の回転を掛け、透視の距離は軸・格子と同じにする
-      const deg = req.space.rotation.map((a) => (a * 180) / Math.PI)
-      const whole = withWorld(deg, req.space.center, ndLens.world)
-      if (whole) req.space = { ...req.space, rotation: whole.rotation.map((a) => (a * Math.PI) / 180), center: whole.center }
-      req.space.perspective = ndLens.distance
-    }
+    if (ndWorld && !ctx) req.space = { ...req.space, perspective: 0, nd: ndWorld }
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -6133,7 +6128,12 @@
       if (item.odeFade && EXACT_DRAWN.test(res.kind)) target.crossfade(item.id, 300)
       item.odeFade = false
     }
-    if (!res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    // 断面として計算した図は、元の 3 座標のまま届く。覚えておいて、4 次元以上では世界の中に置く（世界を回すときは、置き直すだけ）
+    const section = !ctx && !flat && !res.ndPlaced ? { mesh: res.mesh.transformOnly ? ndSections.get(item.id)?.mesh : res.mesh, transform: res.mesh.transform, slice: [...req.space.slice] } : null
+    if (section?.mesh && (ndLens || section.transform)) ndSections.set(item.id, { ...section, mesh: section.mesh })
+    else if (!ctx) ndSections.delete(item.id)
+    const inWorld = !ctx && placeSection(item)
+    if (!inWorld && !res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
     if (!res.mesh.transformOnly) noteKnotRow(item, req, res.mesh, target)
     // 3D のフラクタル（文書 3 の I3 の 4・I2）: 表示範囲が既定のままなら、図形の箱に合わせる（ほかに描く式があれば変えない）
@@ -6178,7 +6178,7 @@
     if (flat && pickedId === item.id && !coarse && preview === null) requestPoi(item)
     else if (flat && pickedId !== null && !coarse && preview === null) partnersChanged()
     else target.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
-    target.setPlotTransform(item.id, res.mesh.transform)
+    target.setPlotTransform(item.id, inWorld ? null : res.mesh.transform)
     target.setCap(item.id, res.cap, item)
     if (!ctx && !isAux(item) && trailGroups.includes(rotationGroup) && groupIdOf(item) === rotationGroup) {
       target.recordRotationTrail(item.id, pose.rotation, pose.center)
@@ -11875,25 +11875,49 @@
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
     return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: observedAxes(space, ndView.n)[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0 }
   })
+  /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
+  const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
+    if (!ndView) return {}
+    const shown: Box3 = shownBox()
+    return Object.fromEntries(observedAxes(space, ndView.n).map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]]))
+  })
+  const shownBox = (): Box3 => [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
+  /** 計算エンジンに渡す、同じ変換と箱 */
+  const ndWorld = $derived.by((): PlotRequest['space']['nd'] => {
+    if (!ndLens || !ndView) return undefined
+    const end = (side: 0 | 1, none: number) => (ndView!.range === 'screen' ? new Float64Array(0) : Float64Array.from(ndLens!.world, (_, k) => ndRanges[k]?.[side] ?? none))
+    return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity) }
+  })
   $effect(() => {
     if (!viewer) return
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const seen = observedAxes(space, ndView.n)
-    const shown: [number, number][] = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
-    viewer.setNdFrame(ndFrame(ndLens, {
-      observed: seen,
-      ranges: Object.fromEntries(seen.map((k, i) => [k, i < 3 ? shown[i] : [-ndHalf, ndHalf]])),
-      names: (k) => prettyName(coordName(k)),
-      grids: [[seen[0], seen[1]]],
-    }))
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: [[seen[0], seen[1]]] })
+    viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
   })
-  /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
-  function setWorldTurn(turn: Record<string, number>) {
-    if (!ndView) return
-    const kept = Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0))
-    ndView = { v: ndView.v, n: ndView.n, look: ndView.look, ...(Object.keys(kept).length > 0 ? { turn: kept } : {}) }
-    replotAll(0)
+  /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
+  const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
+  /** 断面の図を、今の世界の見方で置く。4 次元以上で見ていない・断面の図でないなら false */
+  function placeSection(item: PlotItem): boolean {
+    const s = ndSections.get(item.id)
+    if (!ndLens || !s) return false
+    viewerFor(item.id)?.setPlot(item.id, placeInWorld(placement(ndLens, s.slice), ndView?.range === 'screen' ? null : shownBox(), { ...s.mesh, transform: s.transform }), item)
+    return true
   }
+  /** 見方だけが変わった: 断面の図は置き直すだけ、点の座標で決まる図は写し直しを頼む */
+  function redrawWorld() {
+    for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || !placeSection(it)) schedule(it, 0)
+  }
+  function changeNdView(change: Partial<NdView>) {
+    if (!ndView) return
+    const next = { ...ndView, ...change }
+    if (!next.turn || Object.keys(next.turn).length === 0) delete next.turn
+    if (!next.range) delete next.range
+    ndView = next
+    redrawWorld()
+  }
+  /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
+  const setWorldTurn = (turn: Record<string, number>) => changeNdView({ turn: Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0)) })
   /** 見ている全部の軸を、画面の中で同じ長さにする */
   function equalizeAxes() {
     if (!ndView || !ndLens) return
@@ -11901,12 +11925,6 @@
     const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
   }
-  function setNdLook(look: NdView['look']) {
-    if (!ndView || ndView.look === look) return
-    ndView = { ...ndView, look }
-    replotAll(0)
-  }
-
   // ---- 2D 表示 ----
 
   function setFlat(on: boolean) {
@@ -15204,7 +15222,7 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={setNdLook} onTurn={setWorldTurn} onEqual={equalizeAxes} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} />
 </div>
 
 <style>

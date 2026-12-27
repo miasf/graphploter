@@ -11,12 +11,14 @@
     /** 2: 2D・3: 3D・4〜: その次元の空間から見る */
     onDims: (n: number) => void
     onLook: (look: NdView['look']) => void
+    /** 範囲の箱: 無しなら世界と一緒に回る、screen なら画面に固定 */
+    onRange: (range: NdView['range']) => void
     /** 世界全体の回転（座標の組 '0.3' → 度） */
     onTurn: (turn: Record<string, number>) => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
   }
-  let { flat, view, space, onDims, onLook, onTurn, onEqual }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -73,6 +75,13 @@
           {/if}
         </div>
       {/each}
+      {#if view && !flat}
+        <div class="range" role="group" aria-label="範囲の箱">
+          <span>範囲の箱</span>
+          <button role="menuitemradio" aria-checked={!view.range} class:selected={!view.range} title="{view.n} 次元の箱。世界を回すと、箱も一緒に回る" onclick={() => onRange(undefined)}>世界と一緒に回す</button>
+          <button role="menuitemradio" aria-checked={view.range === 'screen'} class:selected={view.range === 'screen'} title="3D と同じ直方体のまま。世界を回すと、中に見える所が変わる" onclick={() => onRange('screen')}>画面に固定</button>
+        </div>
+      {/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
   {/if}
@@ -106,6 +115,10 @@
   .item { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 8px; text-align: left }
   .item b { width: 30px; flex: none; font-size: 13px }
   .item span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .range { display: flex; flex-wrap: wrap; align-items: center; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid var(--border); font-size: 12px }
+  .range span { width: 100%; padding: 0 4px 4px; color: var(--muted) }
+  .range button { flex: 1; min-height: 34px; border-radius: 6px; color: var(--muted) }
+  .range button.selected { color: var(--text); font-weight: 600 }
   .step { width: 36px; flex: none }
   .step:disabled { opacity: 0.35; cursor: default }
   p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }

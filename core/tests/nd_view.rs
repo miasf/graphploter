@@ -1,7 +1,7 @@
 //! 高い次元の投影の基準値（計画 ND の V01・V02・V05 と、正八胞体の頂点の像）。
 //! 期待値は手計算。今までの方式（隠れた座標ごとに D / (D − h) を掛ける）が変わらないことも、ここで見張る
 
-use graph_core::equation::{rot_dims, Space};
+use graph_core::equation::{rot_dims, set_world, Space, World};
 use graph_core::mesh::{project, Domain, NdShape};
 
 const FAR: Domain = Domain { lo: [-1e6; 3], hi: [1e6; 3] };
@@ -50,6 +50,75 @@ fn the_earlier_perspective_multiplies_over_the_hidden_coordinates() {
     }
     assert!((x(&space(5, &[]), &[1.0, 0.0, 0.0, 2.0, 2.0]) - 9.0).abs() < 1e-5);
     assert!(x(&four, &[1.0, 0.0, 0.0, 3.0]).is_nan(), "視点の所の点は描かない");
+}
+
+fn unit(n: usize) -> Vec<Vec<f64>> {
+    (0..n).map(|i| (0..n).map(|j| (i == j) as u8 as f64).collect()).collect()
+}
+
+/// 世界の見方では奥行きの 1 座標だけが倍率を決める（強さ 40%・半幅 2 → 距離 6.25）
+#[test]
+fn one_depth_ignores_the_other_hidden_coordinates() {
+    let five = space(5, &[]);
+    let x = |p: &[f64], dist: f64| {
+        set_world(Some(World { turn: unit(5), depth: 3, dist, range: Vec::new() }));
+        image(&five, 0.0, &[p])[0][0]
+    };
+    // w = 1・w₂ = 1、距離 4: 4/3 倍（隠れた座標ごとに掛ける今までの方式では 16/9 倍）
+    assert!((x(&[1.0, 0.0, 0.0, 1.0, 1.0], 4.0) - 4.0 / 3.0).abs() < 1e-6);
+    // 奥行きでない座標を変えても、倍率は同じ
+    assert!([-3.0, 0.0, 2.5, 100.0].iter().all(|&h| (x(&[1.0, 0.0, 0.0, 1.0, h], 4.0) - 4.0 / 3.0).abs() < 1e-6));
+    assert!((x(&[1.0, 0.0, 0.0, 2.0, 0.0], 6.25) - 25.0 / 17.0).abs() < 1e-6);
+    assert!((x(&[1.0, 0.0, 0.0, -2.0, 0.0], 6.25) - 25.0 / 33.0).abs() < 1e-6);
+    set_world(None);
+    assert!((image(&five, 4.0, &[&[1.0, 0.0, 0.0, 1.0, 1.0]])[0][0] - 16.0 / 9.0).abs() < 1e-6);
+}
+
+/// 行の回転の中心がずれていても、世界の回転はその後に原点のまわりで掛かる: y = W (c + R (p − c))
+#[test]
+fn the_world_turns_after_the_row() {
+    let mut row = space(4, &[]);
+    row.rotation[0] = 90f64.to_radians(); // xy
+    row.center[0] = 1.0;
+    // p = (2, 0, 0, 0) → 行の回転で (1, 1, 0, 0) → 世界の xw 90° で x = −w = 0・w = x = 1
+    let mut turn = unit(4);
+    (turn[0][0], turn[0][3], turn[3][0], turn[3][3]) = (0.0, -1.0, 1.0, 0.0);
+    set_world(Some(World { turn, depth: 3, dist: 0.0, range: Vec::new() }));
+    let q = image(&row, 0.0, &[&[2.0, 0.0, 0.0, 0.0]])[0];
+    set_world(None);
+    assert!(q[0].abs() < 1e-6 && (q[1] - 1.0).abs() < 1e-6 && q[2].abs() < 1e-6, "{q:?}");
+}
+
+/// 世界と一緒に回る箱: w の範囲で線が切れ、切れ目は透視の後でも境目の上
+#[test]
+fn the_box_cuts_in_the_world() {
+    let inf = f64::INFINITY;
+    let range = vec![(-inf, inf), (-inf, inf), (-inf, inf), (-1.0, 1.0)];
+    set_world(Some(World { turn: unit(4), depth: 3, dist: 4.0, range }));
+    // (x, 0, 0, x) の x = −3〜3: w = ±1 で切れ、像の x は 1·4/3 と −1·4/5
+    let q = image(&space(4, &[]), 0.0, &[&[-3.0, 0.0, 0.0, -3.0], &[3.0, 0.0, 0.0, 3.0]]);
+    set_world(None);
+    let xs: Vec<f64> = q.iter().map(|p| p[0]).filter(|x| x.is_finite()).collect();
+    assert!(xs.len() == 2 && (xs[0] + 0.8).abs() < 1e-6 && (xs[1] - 4.0 / 3.0).abs() < 1e-6, "{xs:?}");
+}
+
+/// 面も同じ箱で切る: (u, v, 0, u) の |u|, |v| ≤ 3 を |w| ≤ 1 で切ると、像の面積は 2 × 6
+#[test]
+fn the_box_cuts_surfaces_too() {
+    let inf = f64::INFINITY;
+    let at = [-3.0, 0.5, 3.0];
+    let points = at.iter().flat_map(|&v| at.iter().flat_map(move |&u| [u, v, 0.0, u])).collect();
+    let shape = NdShape { dims: 4, points, grid: Some((3, vec![0.0; 18])), ..Default::default() };
+    set_world(Some(World { turn: unit(4), depth: 3, dist: 0.0, range: vec![(-inf, inf), (-inf, inf), (-inf, inf), (-1.0, 1.0)] }));
+    let m = project(&shape, &space(4, &[]).view(0.0), FAR);
+    set_world(None);
+    let p = |i: u32| [m.positions[3 * i as usize] as f64, m.positions[3 * i as usize + 1] as f64];
+    let area: f64 = m.indices.chunks_exact(3).map(|t| {
+        let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+        ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2.0
+    }).sum();
+    assert!((area - 12.0).abs() < 1e-4, "{area}");
+    assert!(m.indices.iter().all(|&i| p(i)[0].abs() <= 1.0 + 1e-6));
 }
 
 /// 正八胞体の 16 頂点を 1 つの面で回した像の、違う位置の数と横の半幅
