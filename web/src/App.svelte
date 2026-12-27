@@ -51,6 +51,7 @@
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
+  import { forgetHeights, holdHeights } from './lib/steadyHeight'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
   import { stepName, stepText } from './lib/historyText'
@@ -4434,6 +4435,8 @@
    * エラーの式（未定義だった文字が定義されたかもしれない）と、計算中の式（古い値で計算している）も含める
    */
   function paramsChanged(names: string[], except?: PlotItem, skip: PlotItem[] = []) {
+    // 説明の行数が変わっても下の行が揺れないように、欄の高さを今の高さで留めてから
+    holdHeights()
     // 値の決まる行 b = 2a・c = b − a を、図を頼む前に同じ瞬間の組にそろえる（lib/settleParams.ts）
     names = [...names, ...settleDerived(names, except)]
     // 数の欄の式（文書 20 の PF0）: 行を頼む前に欄の値を入れる（表示範囲の replotAll と a を使う行の schedule は同じ行の頼みにまとまる）
@@ -7139,6 +7142,7 @@
       if (!(opened && 'after' in opened && engineTextOf(latex, item.view) === engineTextOf(opened.after, item.view))) item.definition = undefined
     }
     const wasMulti = multiSourceOf(item.latex) !== null
+    if (item.latex !== latex) forgetHeights()
     item.latex = latex
     // 多変数関数の定義を打った: 図の無い型なら、初めの見方を付ける（前に保存した行・外した行はそのまま）
     const multi = wasMulti ? null : multiSourceOf(latex)

@@ -83,6 +83,7 @@
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { chainGhosts, conditionGhosts, edgeValueGhosts, exteriorGhosts, spaceGhosts, kindGhosts, kindText, groupGhosts, truthGhosts } from './kindReserve'
+  import { steadyHeight } from './steadyHeight'
   import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
@@ -1335,6 +1336,8 @@
   // （FTLE を外すと 3 行）、下の ⚙ の欄が上へずれて、続けて押した指が別の項目に当たった。計算の後で伸びるときも、
   // 前の高さまでは場所が残っているので、ずれない。⚙ を閉じたとき・式を書き換えたときに戻す
   // 「点｜区間」を選べる行・複素数の行（ℂ を出す行）も同じ（式を書き換えるまで縮めない）
+  /** 説明の欄の高さを留める鍵（変わったら中身の高さに戻す）: 式・⚙ の開け閉め。スライダーの行は、値が式に入るので名前だけ */
+  const steadyKey = $derived(`${item.param ? item.param.name : item.latex}|${!!item.showSettings}`)
   let statusEl = $state<HTMLElement>()
   let statusMin = $state(0)
   const keepsJoint = $derived(jointRow)
@@ -3026,6 +3029,9 @@
       <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
+    <!-- 計算の結果で出入りする説明・値・表は、全部この中に置く。スライダーを動かしている間、欄の高さが縮まない（steadyHeight.ts） -->
+    <div class="outcome" use:steadyHeight={steadyKey}>
+    <div class="outcome" use:steadyHeight={steadyKey}>
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
@@ -3133,6 +3139,7 @@
       <!-- 底を書かない log は底 10（README の決まり。2026-12-08 の Q6: 変えずに、説明に底を出す） -->
       <p class="hint log-hint">log は底 10（自然対数は ln）</p>
     {/if}
+    </div>
     </div>
 
     {#if ((flatView && item.setInfo) || (item.setProbe && item.setProbeResult)) && !item.error}
@@ -3400,6 +3407,7 @@
     {:else if item.exact && !item.error && !item.param}
       <ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />
     {/if}
+    </div>
 
     {#if hasSequenceTable && item.showSequenceTable}
       <SequenceTable values={item.sequenceTable} />
@@ -5524,6 +5532,10 @@
   }
   /* ℂ を出す行: 押す前の誤りの文（2 行）と、押した後の説明（1 行）で高さを変えない */
   /* 多変数関数の定義の行: 見方を替えても、計算の途中でも、説明は 1 行 */
+  .outcome {
+    /* 中の余白も高さに入れる（留めた高さと中身の高さを同じ測り方にする） */
+    display: flow-root;
+  }
   .status.one-line {
     display: flow-root;
     min-height: 26px;
