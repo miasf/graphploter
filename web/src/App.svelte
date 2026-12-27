@@ -190,6 +190,7 @@
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
   import NdSix from './lib/NdSix.svelte'
+  import { NARROW_SIX } from './lib/ndSix'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
@@ -15229,7 +15230,7 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} onSix={() => (ndSix = true)} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
 </div>
 
 <style>

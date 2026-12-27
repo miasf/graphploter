@@ -39,7 +39,7 @@ async function openCard(page) {
 /** 札の中の、押すもの・図・表の位置 */
 const places = (page) => page.evaluate((c) => [c, ...['.head', '.big', '.thumb', '.controls button', '.controls input', '.choose select', '.table'].map((s) => `${c} ${s}`)].flatMap((s) => [...document.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join() })), card)
 const rows = (page) => page.evaluate((c) => [...document.querySelectorAll(`${c} tbody tr`)].map((r) => [...r.children].map((e) => e.textContent.trim())), card)
-const captions = (page) => page.evaluate((c) => [...document.querySelectorAll(`${c} .thumb`)].map((e) => e.textContent.replace(/\s+/g, ' ').trim()), card)
+const captions = (page) => page.evaluate((c) => [...document.querySelectorAll(`${c} .thumb`)].map((e) => [...e.querySelectorAll('b, span')].map((x) => x.textContent.replace('変化 ', '')).join(' ')), card)
 const angle = (page) => page.evaluate((c) => document.querySelector(`${c} output`).textContent, card)
 const mark = (page, d) => page.locator(`${card} .marks button`, { hasText: new RegExp(`^${d}°$`) }).click()
 const pick = (page, value) => page.selectOption(`${card} .choose select`, value)
@@ -54,7 +54,7 @@ async function tour(page, name) {
   await openCard(page)
   check(`${name}: はみ出さない`, await outside(page), [false, false, false])
   const before = await places(page)
-  check(`${name}: 0° は、どの面でも変化なし`, (await captions(page)).map((t) => t.replace('変化 ', '')), ['xy', 'xz', 'yz', 'xw', 'yw', 'zw'].map((p) => `${p} 0/32`))
+  check(`${name}: 0° は、どの面でも変化なし`, await captions(page), ['xy', 'xz', 'yz', 'xw', 'yw', 'zw'].map((p) => `${p} 0/32`))
   check(`${name}: 透視ありの 0° は 16 点`, (await rows(page)).map((r) => r[1]), Array(6).fill('16'))
   await shot(page, `${name}-0`)
   await mark(page, 30)

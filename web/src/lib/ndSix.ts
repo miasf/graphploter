@@ -6,6 +6,9 @@ import { rotationMatrix } from './flatTilt.ts'
 import { projectNd, projectSegment, row, weight, type NdLens } from './ndFrame.ts'
 import { coordName, pairs, prettyName } from './params.ts'
 
+/** 札を狭い画面の形（1 枚＋6 つの候補）にする、グラフの所の幅 */
+export const NARROW_SIX = 640
+
 export type Plane = readonly [number, number]
 /** 選んだもの（頂点か辺の番号） */
 export type Picked = { kind: 'vertex' | 'edge'; k: number }

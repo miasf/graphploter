@@ -2,7 +2,7 @@
   // 超立方体 [−1,1]⁴ を、6 つの座標平面で同じ角だけ回して並べる札（中身は ndSix.ts）。右上の ▾ の「6 つの向きで比べる」で開く。
   // 左に 6 枚、右に選んだ 1 枚（狭い画面では上に 1 枚、下に 6 つの候補）。札の大きさは開いている間変えず、表は中で流す
   import { untrack } from 'svelte'
-  import { bounce, changedEdges, chooseAxes, clusters, EDGES, figure, frameHalf, MAX_HALF, num, pickAt, planeName, sixLens, sixPlanes, turnOf, vertexPoint, viewFrom, type Figure, type Picked } from './ndSix'
+  import { bounce, changedEdges, chooseAxes, clusters, EDGES, figure, frameHalf, MAX_HALF, NARROW_SIX, num, pickAt, planeName, sixLens, sixPlanes, turnOf, vertexPoint, viewFrom, type Figure, type Picked } from './ndSix'
   import type { NdLens } from './ndFrame'
   import { observedAxes, type NdView } from './ndView'
   import { coordName, prettyName } from './params'
@@ -86,9 +86,9 @@
   }
 
   // ---- 大きさ ----
-  const narrow = $derived(width < 640)
+  const narrow = $derived(width < NARROW_SIX)
   const cardW = $derived(Math.min(width - 16, 720))
-  const cardH = $derived(narrow ? Math.max(200, height - 64) : Math.min(view.n > 4 ? 634 : 600, Math.max(320, height - 156)))
+  const cardH = $derived(narrow ? Math.max(200, height - 64) : Math.min(view.n > 4 ? 664 : 624, Math.max(320, height - 156)))
   const inner = $derived(cardW - 18)
   const thumb = $derived(narrow ? Math.floor((inner - 20) / 6) : 112)
   const big = $derived(narrow ? Math.min(inner, Math.max(150, cardH - 250)) : Math.min(302, inner - 3 * thumb - 24))
@@ -120,7 +120,7 @@
   function up(e: PointerEvent & { currentTarget: HTMLElement }) {
     if (press && !press.moved) {
       const r = e.currentTarget.getBoundingClientRect()
-      picked = pickAt(figs[current], flatten(big), e.clientX - r.left, e.clientY - r.top, picked)
+      picked = pickAt(figs[current], flatten(big - 2), e.clientX - r.left - 1, e.clientY - r.top - 1, picked)
     }
     press = null
   }
@@ -179,7 +179,7 @@
 
 {#snippet bigPicture()}
   <button class="big" style:width="{big}px" style:height="{big}px" aria-label="{planeName(planes[current])} の図。押すと頂点か辺を選ぶ。ドラッグか矢印キーで、6 枚の視点を一緒に回す" title="頂点か辺を押すと、6 枚で光る。ドラッグで 6 枚の視点を回す" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (press = null)} onkeydown={arrows}>
-    {@render drawing(figs[current], big, true)}
+    {@render drawing(figs[current], big - 2, true)}
   </button>
 {/snippet}
 
@@ -244,7 +244,7 @@
             {:else}
               {#if picked.kind === 'edge'}<th>長さ</th>{/if}
               {#each ends as _, i (i)}<th>写した ({own.axes.map(nameOf).join(', ')}){ends.length > 1 ? (i === 0 ? ' 端 1' : ' 端 2') : ''}</th><th>奥行き</th><th>倍率</th>{/each}
-              {#if picked.kind === 'vertex'}<th>同じ点に写る頂点</th>{/if}
+              {#if picked.kind === 'vertex'}<th class="text">同じ点に写る頂点</th>{/if}
             {/if}
           </tr>
         </thead>
@@ -272,7 +272,7 @@
         </tbody>
       </table>
     </div>
-    <p>長さは、写した後の長さ ÷ 元の長さ 2。「変化」は、0° のときと長さが違う辺の数。点の数は、16 の頂点が写った点の数（少なければ、重なっている）。数は小数 3 桁に丸めた値。青い線は {nameOf(four[3])} の向きの辺。
+    <p>長さは、写した後の長さ ÷ 元の長さ 2。「変化」（図の下の ◯/32）は、0° のときと長さが違う辺の数。点の数は、16 の頂点が写った点の数（少なければ、重なっている）。数は小数 3 桁に丸めた値。青い線は {nameOf(four[3])} の向きの辺。
       {#if dropped.length > 0}{dropped.map(nameOf).join('・')} は、画面にも奥行きにも使っていない軸なので、回して混ざるまでは落ちて見えません。{/if}
       {#if cut}「写せない」・＊・不明: 透視が強く、視点の後ろか手前すぎる頂点があります。{/if}
       {#if over}透視が強いので、枠の外にはみ出す所があります。{/if}
@@ -282,8 +282,6 @@
 
 <style>
   .nd-six { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 2px 10px rgb(0 0 0 / 0.16); font-size: 13px }
-  /* 狭い画面では、右上の世界の回転の欄に重ねる（閉じれば戻る） */
-  .nd-six.narrow { z-index: 6 }
   .head { flex: none; display: flex; align-items: center; gap: 10px; height: 38px }
   .head span, .axes span { font-size: 12px; color: var(--muted); white-space: nowrap }
   .body { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin }
@@ -331,6 +329,6 @@
   thead th { color: var(--muted); border-bottom: 1px solid var(--border) }
   th:first-child { position: sticky; left: 0; background: var(--panel); text-align: left; font-weight: 600 }
   tr.selected td, tr.selected th { background: var(--hover) }
-  td.text { text-align: left }
+  .text { text-align: left }
   p { margin: 6px 0 8px; font-size: 12px; line-height: 1.5; color: var(--muted) }
 </style>

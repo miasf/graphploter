@@ -19,8 +19,10 @@
     onEqual: () => void
     /** 超立方体を 6 つの向きで比べる札（NdSix.svelte）を開く */
     onSix: () => void
+    /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
+    covered: boolean
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, onSix }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, onSix, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -89,7 +91,7 @@
     </div>
   {/if}
 </div>
-{#if view && !flat}
+{#if view && !flat && !covered}
   <div class="nd-look">
     <span class="now" title="見ている座標: {names(view.n)}">{view.n}D</span>
     <div role="radiogroup" aria-label="隠れた座標の扱い">
