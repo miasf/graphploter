@@ -262,6 +262,37 @@ fn choices(n: usize, k: usize) -> Vec<Vec<usize>> {
 
 /// 係数が有理数の関係の並びに、実数の解があるか。決められなければ Err
 pub(super) fn exists(sys: &Sys, w: &Work) -> Result<Exists, Stop> {
+    all_ways(sys, w).or_else(|Stop| sections(sys, w).ok_or(Stop))
+}
+
+/// 長くて決まらない連立は、文字を 1 つずつ小さな数に決めた切り口に解があるかを見る。あれば「ある」（厳密）。無くても「無い」とは言わない
+fn sections(sys: &Sys, w: &Work) -> Option<Exists> {
+    let n = sys.first()?.0.n;
+    if n < 2 || sys.iter().filter(|r| r.1 == R::Eq).count() >= n {
+        return None;
+    }
+    for (a, b) in [(0, 1), (1, 1), (-1, 1), (1, 2), (-1, 2), (2, 1), (-2, 1)] {
+        for i in 0..n {
+            let v = super::pol::div(&int(a), &int(b));
+            let less = |p: &Pol| p.at(i, &v).renumber(n - 1, &|k| if k > i { k - 1 } else { k });
+            let Some(cut) = super::project::simplified(&sys.iter().map(|(p, r)| (less(p), *r)).collect()) else { continue };
+            let put = |mut p: Vec<f64>| {
+                p.insert(i, v.approx());
+                p
+            };
+            if cut.is_empty() {
+                return Some(Exists::Yes(Some(put(vec![0.0; n - 1]))));
+            }
+            if let Ok(Exists::Yes(p)) = exists(&cut, &Work::new(w.1 / 4)) {
+                return Some(Exists::Yes(p.map(put)));
+            }
+        }
+    }
+    None
+}
+
+/// 等号で効く不等式の選び方の全部で [`nearest`]
+fn all_ways(sys: &Sys, w: &Work) -> Result<Exists, Stop> {
     let own = sys.first().map_or(0, |r| r.0.n);
     let open = sys.iter().filter(|r| matches!(r.1, R::Lt | R::Ne)).count();
     let n = own + open;

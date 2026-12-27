@@ -40,6 +40,8 @@ use solve::{classify, Ctx, Kind, Part, Side};
 
 /// 影の式を求める仕事の量
 const EFFORT: u64 = 20_000_000;
+/// 1 点の上の解を求める仕事の量（押した点 1 つなので、多めに）
+const POINT: u64 = 100_000_000;
 
 /// 読んだ関係式
 struct Relation {
@@ -63,8 +65,8 @@ impl Relation {
     }
 
     /// 関係を満たす点の全体（変数は 0..n）
-    fn figures(&self, systems: &[Sys]) -> Result<(Vec<Part>, bool), Why> {
-        let c = Ctx::new(self.rounded, EFFORT);
+    fn figures(&self, systems: &[Sys], effort: u64) -> Result<(Vec<Part>, bool), Why> {
+        let c = Ctx::new(self.rounded, effort);
         let mut out = Vec::new();
         for s in systems {
             for p in classify(s, self.n(), &c)? {
@@ -128,7 +130,7 @@ pub(crate) fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     };
     match job {
         "summary" => {
-            let slice = figure_json(rel.figures(&rel.fixed(false, &vec![zero(); n])), n, "実の点");
+            let slice = figure_json(rel.figures(&rel.fixed(false, &vec![zero(); n]), POINT), n, "実の点");
             Ok(Answer { head: head(format!("\"slice\":{slice},\"re\":{},\"im\":{}", shadow_json(&rel, true), shadow_json(&rel, false))), data: Vec::new() })
         }
         "over" | "under" => {
@@ -137,7 +139,7 @@ pub(crate) fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             let rounded = rel.rounded || reader.rounded.get();
             let rel = Relation { rounded, ..rel };
             let what = if real { "この実部の点の上の解" } else { "この虚部の点の上の解" };
-            let body = figure_json(rel.figures(&rel.fixed(real, &at)), n, what);
+            let body = figure_json(rel.figures(&rel.fixed(real, &at), POINT), n, what);
             let names: Vec<String> = rel.vars.iter().map(|v| format!("\"{}\"", written(v))).collect();
             Ok(Answer { head: format!("{{\"vars\":[{}],\"solutions\":{body}}}", names.join(",")), data: Vec::new() })
         }
@@ -157,7 +159,7 @@ pub(crate) fn answer(row: &Row, args: &str) -> Result<Answer, String> {
                 }
                 data.push(match &shadow {
                     Ok(parts) => f32::from(u8::from(parts.iter().any(|s| holds(s, p)))),
-                    Err(_) => rel.figures(&rel.fixed(real, p)).map_or(f32::NAN, |(v, _)| f32::from(u8::from(!v.is_empty()))),
+                    Err(_) => rel.figures(&rel.fixed(real, p), EFFORT).map_or(f32::NAN, |(v, _)| f32::from(u8::from(!v.is_empty()))),
                 });
             }
             Ok(Answer { head: head(format!("\"formula\":{},\"exact\":{}", shadow.is_ok(), !rel.rounded)), data })
