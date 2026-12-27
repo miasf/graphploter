@@ -54,6 +54,11 @@ const PROBE_FRAMES = 2 * SETTLE_FRAMES
  * 回数の上限を上げて丁寧に描く）の時間が入るので、それで「とても遅い」とみなして画素密度を 2 段下げていた
  */
 const SKIP_FIRST = 2
+/**
+ * keep で、止まっているときの光線の描き方の 1 コマ（画面に出す前に測ったもの）がこれより長ければ、動かし始めのコマから光線を軽くする（ms）。
+ * 遅いコマを何枚か出してから軽くすると、回し始めるたびに 0.1 秒ほどのコマが続いて、カクッと止まって見える
+ */
+const RAY_START_MS = 8
 /** 画面の更新間隔を見積もるのに使う、直近のコマの数 */
 const RECENT = 120
 
@@ -117,6 +122,8 @@ export class MotionQuality {
   private hasLod = false
   private hasRay = false
   private stages: Stage[] = [{ lod: false, ratio: 1, ray: false }]
+  /** 光線の面の、止まっているときの描き方での 1 コマの時間（ms。分からなければ 0） */
+  private rayMs = 0
   /** 操作の最中か（begin 〜 end） */
   private active = false
   /** 前の操作が終わったときの段階と、そのときの三角形の合計 */
@@ -161,6 +168,11 @@ export class MotionQuality {
     this.saved = Math.min(this.saved, this.stages.length - 1)
   }
 
+  /** 光線の面の、止まっているときの描き方での 1 コマの時間（ms）を知らせる */
+  setRayCost(ms: number) {
+    this.rayMs = ms
+  }
+
   /** 動かしている間の画質の設定を変える（前の操作で覚えた段階は捨てる） */
   setMode(mode: MotionMode) {
     this.mode = mode
@@ -178,9 +190,12 @@ export class MotionQuality {
     let level = this.saved
     const [a, b] = [this.triangles, this.savedTriangles]
     if (b > 0 && (a >= 2 * b || 2 * a <= b)) level = Math.max(0, level - 1)
+    if (this.mode === 'keep' && this.rayMs > RAY_START_MS) level = Math.max(level, 1)
     this.level = Math.min(level, this.stages.length - 1)
     this.avg = this.count = this.fast = 0
-    this.raised = this.raiseFailed = this.lowerFailed = false
+    this.raised = this.lowerFailed = false
+    // keep では、動かしている途中で丁寧な光線に戻さない（戻した所で遅いコマが出る。止まれば必ず丁寧に描き直す）
+    this.raiseFailed = this.mode === 'keep'
     this.probe = null
     this.skip = SKIP_FIRST
   }

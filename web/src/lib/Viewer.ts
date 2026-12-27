@@ -33,7 +33,8 @@ import { heat2dLook, setValue2dLook, value2dLook, value2dMaterial, type Value2dU
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
 import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type SliceVolumeData } from './sliceVolume'
 import { decideAuto, deviceAuto, EMPTY_MESH_LIMIT_MS, FRAME_BUDGET_MS, MOVING_LIMIT_MS, nextSize, perPixelCost, slowReason, STILL_LIMIT_MS, wantGpu, type AutoChoice } from './renderMode'
-import { PROBE_LARGE_W, probeLayer, type ProbeResult, type ProbeTarget, type ProbeView } from './gpuProbe'
+import { PROBE_LARGE_W, PROBE_SMALL_W, probeAborts, probeTime, type ProbeResult, type ProbeTarget, type ProbeView } from './gpuProbe'
+import { fastRaycast, prepareRaycast } from './meshRay'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
@@ -381,6 +382,13 @@ const RAY_HEAVY_LINES = 300
  * （RTX 2060 で 300 ms 空けると、時計が下がって 1 回目と同じくらい遅いことがあった）。1 回ずつ別のタスクにして、長く止めない
  */
 const PROBE_RETRY_MS = 50
+/**
+ * 試しに描いて測るのは、視点・スライダーに触らなくなってこれだけたってから（ms）。測る間は画面が止まるので、回している途中や
+ * 手を離した直後（すぐ次に動かし始める）に測ると、急にカクッと止まって見える
+ */
+const PROBE_QUIET_MS = 700
+/** 再生などでいつまでも静かにならないとき、これだけ待ったら測る（ms。指・マウスで触っている間は待ち続ける） */
+const PROBE_WAIT_MS = 4000
 /** メッシュに決まった式を測り直すまでの間（ms）。この回数だけ測り直す */
 const GPU_RECHECK_MS = [4000, 20000, 90000]
 
@@ -2593,6 +2601,9 @@ export class Viewer {
     // 光線の層（3D）と脱出時間の図（2D）は、遅いときだけ軽くする段階を持つ（脱出時間の図は画素の中の点 4 → 1。2026-12-11 に利用者が決めた）
     const light = this.flat ? this.fractals.size > 0 : this.gpu3d.size > 0 || this.des.size > 0
     this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, light)
+    let ms = 0
+    if (!this.flat) for (const g of this.gpu3d.values()) if (g.ready && g.mesh.visible) ms += this.gpuFrameMs.get(g.glsl) ?? 0
+    this.quality.setRayCost(ms)
   }
 
   /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
@@ -2715,6 +2726,7 @@ export class Viewer {
     this.lastCamPos.copy(this.camera.position)
     this.lastCamQuat.copy(this.camera.quaternion)
     const idle = !this.interacting && this.wheelPending === 0 && performance.now() > this.wheelHoldUntil
+    if (visible || !idle || this.busy) this.lastActiveAt = now
     if (visible) {
       this.stillFrames = 0
       this.setCamMoving(true)
@@ -7067,6 +7079,7 @@ export class Viewer {
     layer.ready = true
     this.root.add(layer.mesh)
     this.quality.forget()
+    this.sceneChanged = true
     const st = this.styles.get(id)
     if (st) this.setStyle(id, st)
     // 測ったときは左下を塗ったので、画面に出る前に、ふつうの絵で描き直す
@@ -7183,7 +7196,67 @@ export class Viewer {
       this.rejectGpu(id, glsl, known)
       return done(false, false)
     }
-    const m = probeLayer(this.renderer, this.scene, this.camera, t, this.probeView())
+    const m: ProbeResult = { small: { px: 1, ms: [] }, large: { px: 1, ms: [] }, abortRatio: null, totalMs: 0 }
+    // 1 回描くごとに別のコマにする（続けて 5 回描いて待つと、0.1〜0.4 秒止まる）。小・大・小・大
+    const shots = [PROBE_SMALL_W, PROBE_LARGE_W, PROBE_SMALL_W, PROBE_LARGE_W]
+    const next = () => {
+      const width = shots.shift()
+      if (width === undefined) return this.judgeAuto(id, glsl, m, t, kind, alive, done)
+      this.whenQuiet(id, alive, () => {
+        const s = probeTime(this.renderer, this.scene, this.camera, t, this.probeView(), width)
+        const out = width === PROBE_SMALL_W ? m.small : m.large
+        out.px = s.px
+        out.ms.push(s.ms)
+        m.totalMs += s.ms
+        this.renderScene(true) // 測りで塗ったので、画面に出る前に、ふつうの絵で描き直す
+        next()
+      })
+    }
+    this.whenQuiet(id, alive, () => {
+      // 待つ間に、同じ GLSL の別の行で決まった
+      if (this.gpuAccepted.has(glsl)) return this.autoDecide(id, glsl, t, kind, alive, done)
+      probeAborts(this.renderer, this.scene, this.camera, t, this.probeView(), (ratio) => {
+        m.abortRatio = ratio
+        next()
+      })
+      this.renderScene(true)
+    })
+  }
+
+  /** 視点・スライダーに最後に触った時刻（loop が毎コマ書く） */
+  private lastActiveAt = -Infinity
+
+  /**
+   * 静かになったら（PROBE_QUIET_MS）run を呼ぶ。いつも次のタスク以降に呼ぶ。alive() が偽になったらやめる。
+   * スライダーだけが動いていて、メッシュに面が 1 つも無い式は、待つ間ずっと何も見えないので待たない
+   */
+  private whenQuiet(id: number, alive: () => boolean, run: () => void) {
+    const since = performance.now()
+    const check = () => {
+      if (this.stopped || !alive()) return
+      const now = performance.now()
+      const touching = this.interacting || this.wheelPending !== 0
+      const unseen = !this.camMoving && this.meshEmpty(id)
+      if (document.visibilityState === 'visible' && !touching && (unseen || now - this.lastActiveAt >= PROBE_QUIET_MS || now - since >= PROBE_WAIT_MS)) return run()
+      setTimeout(check, PROBE_RETRY_MS)
+    }
+    setTimeout(check, 0)
+  }
+
+  private rayPlan: ReturnType<typeof setTimeout> | null = null
+  /** 面が変わらなくなって手が空いたら、カーソルの下の図形を探すための箱を作っておく（拡大の始めのコマを止めない） */
+  private planRaycast() {
+    if (this.rayPlan !== null) clearTimeout(this.rayPlan)
+    this.rayPlan = setTimeout(() => {
+      this.rayPlan = null
+      if (this.stopped) return
+      if (performance.now() - this.lastActiveAt < PROBE_QUIET_MS) return this.planRaycast()
+      for (const p of this.plots.values()) if (p.kind === 'surface' && p.group.visible) prepareRaycast(p.geo)
+    }, 500)
+  }
+
+  /** 測った数から決める（autoDecide の続き） */
+  private judgeAuto(id: number, glsl: string, m: ProbeResult, t: ProbeTarget, kind: '2d' | '3d', alive: () => boolean, done: (gpu: boolean, probed: boolean) => void) {
     // 画面の画素数は、止まっているときの画素密度のもの（動かしている間に下げた画素密度ではない）
     const still = this.basePixelRatio
     const pixels = Math.round((this.viewW || 1) * still) * Math.round((this.viewH || 1) * still)
@@ -7219,12 +7292,12 @@ export class Viewer {
     let moving = false
     let stillMs = 0
     const step = () => {
-      if (this.stopped || !alive()) return
       const view = this.probeView()
       const full = Math.floor(view.cssW * view.ratio)
       width = Math.min(width, full)
-      const m = probeLayer(this.renderer, this.scene, this.camera, t, view, false, { width, budget: moving ? RAY_MOVING : undefined })
-      ms.push(m.large.ms[0])
+      const one = probeTime(this.renderer, this.scene, this.camera, t, view, width, moving ? RAY_MOVING : undefined)
+      const m: ProbeResult = { small: { px: 1, ms: [] }, large: { px: one.px, ms: [one.ms] }, abortRatio: null, totalMs: one.ms }
+      ms.push(one.ms)
       const best = Math.min(...ms)
       const next = nextSize(width, full, ms, moving ? MOVING_LIMIT_MS : limit)
       this.dirty = true
@@ -7245,10 +7318,9 @@ export class Viewer {
       }
       // 測りで塗ったので、ふつうの絵で描き直してから待つ
       this.renderScene(true)
-      setTimeout(step, PROBE_RETRY_MS)
+      setTimeout(() => this.whenQuiet(id, alive, step), PROBE_RETRY_MS)
     }
-    this.renderScene(true)
-    setTimeout(step, PROBE_RETRY_MS)
+    setTimeout(() => this.whenQuiet(id, alive, step), PROBE_RETRY_MS)
   }
 
   /** 自動の判定の結果を覚えて、終わりを知らせる。メッシュなら ⚙ に理由を出し、間を置いて測り直す */
@@ -7760,6 +7832,8 @@ export class Viewer {
     // 点を 1 つずつ読んで求める（再生中は返事のたびに。数十万点の形で数十 ms）。カーソルの下の点を探すときは、
     // three.js が必要になったときに求める
     surface.frustumCulled = false
+    surface.raycast = fastRaycast
+    this.planRaycast()
     group.add(surface)
     const uvSpan = mesh.params.length >= 2 ? mesh.paramSpan : null
     this.applyValueRange(grid, mesh)
@@ -8021,26 +8095,28 @@ export class Viewer {
     const hi = u.uRayMax.value
     const geo = new THREE.BoxGeometry(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
     geo.translate((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+    // 前半は表向き、後半は同じ三角形の裏返し（下の onBeforeRender でどちらかを描く）
+    const front = Array.from(geo.index!.array)
+    geo.setIndex([...front, ...front.map((_, k) => front[k - (k % 3) + 2 - (k % 3)])])
+    geo.clearGroups()
+    geo.setDrawRange(0, front.length)
     const now = this.styles.get(this.idOf(p))
     const look: VolumeLook = now && u.uRegion.value < 0.5 ? volumeLookOf(now) : 'fog'
     const box = new THREE.Mesh(geo, this.lookMaterial(u, now ? look : 'fog', now?.opacity ?? 1))
     box.raycast = () => {} // 視点の操作の「カーソルの下の図形」には使わない
     box.renderOrder = 1 // 半透明の面より後に重ねる
     // ふだんは箱の表の面を描く（中の不透明な図形より手前に霧を重ねる）。視点が箱の中（か、表の面が近くの切り捨ての面で
-    // 切られるほど近く）に入ると表の面が画面に無くなり、霧が消えるので、そのときは裏の面を描く（光線は視点から進める）
+    // 切られるほど近く）に入ると表の面が画面に無くなり、霧が消えるので、そのときは裏の面を描く（光線は視点から進める）。
+    // 材質の side を替えると three.js がシェーダーを組み立て直し、中へ寄った瞬間に 1.4 秒止まる。頂点の並びを裏返した三角形で描く
     const eye = new THREE.Vector3()
     box.onBeforeRender = (_r, _s, camera) => {
       eye.setFromMatrixPosition(camera.matrixWorld)
       box.worldToLocal(eye)
       const margin = 2 * ((camera as THREE.PerspectiveCamera).near ?? 0)
       const inside = eye.x > lo.x - margin && eye.x < hi.x + margin && eye.y > lo.y - margin && eye.y < hi.y + margin && eye.z > lo.z - margin && eye.z < hi.z + margin
-      const side = inside ? THREE.BackSide : THREE.FrontSide
+      geo.setDrawRange(inside ? front.length : 0, front.length)
       const mat = box.material as THREE.ShaderMaterial
       if (p.volume?.look === 'cut' && openCorner(u, lo, hi, eye, p.volume.depth)) mat.uniformsNeedUpdate = true
-      if (mat.side !== side) {
-        mat.side = side
-        mat.needsUpdate = true
-      }
     }
     p.volume = { box, u, look, depth: now?.cutDepth ?? CUT_DEPTH, mesh: v, grains: null }
     this.applyVolumeCut(p)

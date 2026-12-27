@@ -54,26 +54,19 @@ export function countAborts(px: Uint8Array): number {
 }
 
 /**
- * 層 t を画面の左下に描いて測る。光ありのふつうの描画（uProbe = 0）で、横 192 画素と 384 画素を 2 回ずつ（小・大・小・大）描き、
- * 1 画素の readPixels で描き終わりを待って時間を取る。3D で abort なら先に、打ち切りの数え（uProbe = 1、横 192 画素）を 1 回描く
- * （描画は 5 回。これが温めにもなる）。光線の回数は止まっているときの上限で、1 画素の大きさは画面の大きさのもの（同じ深さまで詰める）。
- * only なら、横 only.width 画素（画面まで）の絵を 1 回だけ描き、時間を large に入れる（実際の大きさで確かめるとき。budget は光線の回数の上限）。
- * 測る間だけ層をシーンに足し、ほかを隠す。終わったら全部元に戻す（呼んだ側が、ふつうの絵で描き直すこと）
+ * 層 t だけを画面の左下に描ける形にして run を呼ぶ。測る間だけ層をシーンに足し、ほかを隠す。終わったら全部元に戻す
+ * （呼んだ側が、画面に出る前に、ふつうの絵で描き直すこと）。光線の 1 画素の大きさは画面の大きさのもの（同じ深さまで詰める）
  */
-export function probeLayer(
+function withLayer<T>(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   t: ProbeTarget,
   view: ProbeView,
-  abort = true,
-  only: { width: number; budget?: { maxIter: number; work: number } } | null = null,
-): ProbeResult {
-  const start = performance.now()
+  use: { maxIter: number; work: number } | undefined,
+  run: (gl: WebGL2RenderingContext, draw: (s: { w: number; h: number }) => void) => T,
+): T {
   const ratio = view.ratio
-  const small = probeSize(PROBE_SMALL_W, view)
-  const large = probeSize(only?.width ?? PROBE_LARGE_W, view)
-  const counted = probeSize(PROBE_ABORT_W, view)
   const added = t.mesh.parent !== scene
   if (added) scene.add(t.mesh)
   const meshVisible = t.mesh.visible
@@ -97,7 +90,6 @@ export function probeLayer(
   scene.background = null
   const ray = t.ray
   const budget = ray ? { maxIter: ray.uMaxIter.value, work: ray.uWork.value } : null
-  const use = only?.budget ?? t.still
   if (ray && use) {
     ray.uMaxIter.value = use.maxIter
     ray.uWork.value = use.work
@@ -108,43 +100,18 @@ export function probeLayer(
   const prevViewport = renderer.getViewport(new THREE.Vector4())
   const prevScissor = renderer.getScissor(new THREE.Vector4())
   const prevScissorTest = renderer.getScissorTest()
-  const gl = renderer.getContext()
-  const one = new Uint8Array(4)
+  const gl = renderer.getContext() as WebGL2RenderingContext
   const draw = (s: { w: number; h: number }) => {
     renderer.setViewport(0, 0, s.w / ratio, s.h / ratio)
     renderer.setScissor(0, 0, s.w / ratio, s.h / ratio)
     renderer.clear()
     renderer.render(scene, camera)
   }
-  const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
-  const res: ProbeResult = { small: { px: small.w * small.h, ms: [] }, large: { px: large.w * large.h, ms: [] }, abortRatio: null, totalMs: 0 }
   try {
     renderer.setRenderTarget(null)
     renderer.setScissorTest(true)
     renderer.setClearColor(0x000000, 0)
-    // 前に頼んだ描画が終わるのを待つ（その時間を測りに入れない）
-    wait()
-    if (ray && abort) {
-      ray.uProbe.value = 1
-      draw(counted)
-      const px = new Uint8Array(counted.w * counted.h * 4)
-      gl.readPixels(0, 0, counted.w, counted.h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-      ray.uProbe.value = 0
-      res.abortRatio = countAborts(px)
-    }
-    for (let k = 0; k < (only ? 1 : 2); k++) {
-      for (const [s, out] of only
-        ? ([[large, res.large]] as const)
-        : ([
-            [small, res.small],
-            [large, res.large],
-          ] as const)) {
-        const t0 = performance.now()
-        draw(s)
-        wait()
-        out.ms.push(performance.now() - t0)
-      }
-    }
+    return run(gl, draw)
   } finally {
     renderer.setScissorTest(prevScissorTest)
     renderer.setScissor(prevScissor)
@@ -163,6 +130,71 @@ export function probeLayer(
     t.mesh.visible = meshVisible
     if (added) scene.remove(t.mesh)
   }
-  res.totalMs = performance.now() - start
-  return res
+}
+
+/**
+ * 横 width 画素（画面まで）の絵を 1 回だけ描き、描き終わるまでの時間を測る。1 画素の readPixels で待つので、その間は画面が止まる。
+ * 1 回ずつ別のコマに分けて呼ぶ（続けて何回も測ると、急に止まって見える）。budget は光線の回数の上限（無ければ止まっているときのもの）
+ */
+export function probeTime(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  t: ProbeTarget,
+  view: ProbeView,
+  width: number,
+  budget?: { maxIter: number; work: number },
+): { px: number; ms: number } {
+  const s = probeSize(width, view)
+  return withLayer(renderer, scene, camera, t, view, budget ?? t.still, (gl, draw) => {
+    const one = new Uint8Array(4)
+    const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
+    // 前に頼んだ描画が終わるのを待つ（その時間を測りに入れない）
+    wait()
+    const t0 = performance.now()
+    draw(s)
+    wait()
+    return { px: s.w * s.h, ms: performance.now() - t0 }
+  })
+}
+
+/**
+ * 打ち切りの割合を数える描画（uProbe = 1、横 192 画素）を 1 回頼む。新しいシェーダーの最初の描画は GPU の側の用意で 0.2〜0.4 秒かかることが
+ * あるので、終わりを待たずに GPU の中の置き場へ写し、済んだころに受け取る（画面のスレッドを止めない）。時間を測る前の温めも兼ねる。
+ * 光線の層でなければ、数えずに温めだけ。done は次のタスク以降に呼ぶ（文脈が失われたら null）
+ */
+export function probeAborts(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  t: ProbeTarget,
+  view: ProbeView,
+  done: (ratio: number | null) => void,
+) {
+  const s = probeSize(PROBE_ABORT_W, view)
+  const bytes = 4 * s.w * s.h
+  const [gl, buf, fence] = withLayer(renderer, scene, camera, t, view, t.still, (gl, draw) => {
+    if (t.ray) t.ray.uProbe.value = 1
+    draw(s)
+    const buf = gl.createBuffer()
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf)
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ)
+    gl.readPixels(0, 0, s.w, s.h, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+    return [gl, buf, fence] as const
+  })
+  const poll = () => {
+    if (gl.isContextLost() || !fence) return done(null)
+    if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(poll, 8)
+    gl.deleteSync(fence)
+    const px = new Uint8Array(bytes)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf)
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    gl.deleteBuffer(buf)
+    done(t.ray ? countAborts(px) : null)
+  }
+  setTimeout(poll, 8)
 }
