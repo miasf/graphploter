@@ -1246,7 +1246,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                 let field = mesh::Field::region(cuts);
                 let n = (ctx.implicit_resolution * 4).clamp(8, 1200) / 2;
                 let make = |d| field.cap(d, 2, 0.0, true, n);
-                let inner = if ctx.refine { crate::fit_to_shape(dom, n, make) } else { make(dom) };
+                let inner = if ctx.refine { crate::fit_to_shape(dom, n, &[], make) } else { make(dom) };
                 Built {
                     inner,
                     ..Default::default()

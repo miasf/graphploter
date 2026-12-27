@@ -500,6 +500,23 @@ fn explicit_surface_in(
     let t_base = crate::timing::now_ms();
     prog.eval_batch(&[&us, &vs], &mut vals);
     let base_ms = timed_ms(crate::timing::now_ms() - t_base);
+    // 格子のどの点にも値が無い: 定義域が格子の 1 マスより狭いかもしれない。値のあり得る箱が表示範囲よりずっと小さければ、そこで作り直す
+    if mode == ComplexMode::Off && prog.vars().len() == 2 && prog.supports_interval() && vals.iter().all(|&z| !as_real(z).is_finite()) {
+        let most = (4_000 * 40 / prog.op_count().max(40)).max(500);
+        let found = surviving_box([dom.lo[ua], dom.lo[va]], [dom.hi[ua], dom.hi[va]], most, &|b| !prog.eval_interval_dec(b).is_empty());
+        if let Some((lo, hi)) = found {
+            let mut fit = dom;
+            for (k, a) in [ua, va].into_iter().enumerate() {
+                let pad = (hi[k] - lo[k]) / n as f64;
+                fit.lo[a] = (lo[k] - pad).max(dom.lo[a]);
+                fit.hi[a] = (hi[k] + pad).min(dom.hi[a]);
+            }
+            let narrow = |a: usize| (fit.hi[a] - fit.lo[a]) / (dom.hi[a] - dom.lo[a]);
+            if narrow(ua) > 0.0 && narrow(va) > 0.0 && narrow(ua).min(narrow(va)) <= 0.5 {
+                return explicit_surface_in(prog, fit, n, axis, mode, walls, refine, h, shown);
+            }
+        }
+    }
 
     // 表示範囲の上下に、範囲の高さ1つ分の余裕を持たせる。
     // はみ出た部分は描画側（Three.js のクリッピング）で切り落とす。
@@ -8491,7 +8508,9 @@ pub fn parametric_curve_nd_ts(sets: &[Vec<Program>], t: (f64, f64), n: usize, to
             params.push(f64::NAN);
         }
         let set = ProgramSet::new(progs);
-        let (p, ts) = curve_nd_ts(&|ts: &[f64]| eval_nd(&set, &[ts], ts.len()), progs.len(), t, n, tol);
+        let ask = |a: f64, b: f64| progs.iter().all(|p| p.vars().len() != 1 || !p.eval_interval_dec(&[crate::interval::Interval::new(a, b)]).is_empty());
+        let may = MayHold::new(progs, &ask);
+        let (p, ts) = curve_nd_ts_passes(&|ts: &[f64]| eval_nd(&set, &[ts], ts.len()), progs.len(), t, n, tol, CURVE_PASSES, may);
         points.extend(p);
         params.extend(ts);
     }
@@ -8536,7 +8555,7 @@ pub fn curve_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n:
 
 /// 1本の曲線の点（適応サンプリング）。`eval` は媒介変数の値の列から、d 次元の点を並べたものを計算する
 fn curve_nd(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> Vec<f64> {
-    curve_nd_passes(eval, d, t, n, tol, CURVE_PASSES)
+    curve_nd_ts_passes(eval, d, t, n, tol, CURVE_PASSES, None).0
 }
 
 /// 曲線を細かくする回数の上限（[`curve_nd`]）
@@ -8552,14 +8571,9 @@ fn curve_grid(t: (f64, f64), n: usize) -> Vec<f64> {
     ts
 }
 
-/// [`curve_nd`] で、細かくする回数の上限を `passes` にしたもの
-fn curve_nd_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> Vec<f64> {
-    curve_nd_ts_passes(eval, d, t, n, tol, passes).0
-}
-
 /// [`curve_nd`] の点と、点ごとの媒介変数の値（線の切れ目の点は NaN）
 fn curve_nd_ts(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> (Vec<f64>, Vec<f64>) {
-    curve_nd_ts_passes(eval, d, t, n, tol, CURVE_PASSES)
+    curve_nd_ts_passes(eval, d, t, n, tol, CURVE_PASSES, None)
 }
 
 thread_local! {
@@ -8692,8 +8706,90 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
     }
 }
 
-/// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
-fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> (Vec<f64>, Vec<f64>) {
+/// 箱 [lo, hi] を長い辺から順に半分にしながら、`may` が偽（求めるものが中のどこにも無いと示せた）の箱を捨て、残った箱を囲む箱を返す。
+/// 求めるものは必ずこの箱の中にある。尋ねる回数は `most` まで。どこにも無いと示せたら None
+pub(crate) fn surviving_box<const N: usize>(
+    lo: [f64; N], hi: [f64; N], most: usize, may: &dyn Fn(&[crate::interval::Interval; N]) -> bool,
+) -> Option<([f64; N], [f64; N])> {
+    use crate::interval::Interval;
+    let mut boxes = vec![std::array::from_fn(|a| Interval::new(lo[a], hi[a]))];
+    let mut asked = 0;
+    while asked + 2 * boxes.len() <= most {
+        // 箱はどの回も同じ大きさ
+        let width = |a: usize| boxes[0][a].hi - boxes[0][a].lo;
+        let axis = (0..N).fold(0, |k, a| if width(a) > width(k) { a } else { k });
+        // 1 点に縮んだ図形は、これ以上分けても変わらない
+        if width(axis) <= 1e-9 * (hi[axis] - lo[axis]) {
+            break;
+        }
+        asked += 2 * boxes.len();
+        let mut next: Vec<[Interval; N]> = Vec::with_capacity(2 * boxes.len());
+        for b in &boxes {
+            let m = 0.5 * (b[axis].lo + b[axis].hi);
+            for half in [Interval::new(b[axis].lo, m), Interval::new(m, b[axis].hi)] {
+                let mut b = *b;
+                b[axis] = half;
+                if may(&b) {
+                    next.push(b);
+                }
+            }
+        }
+        if next.is_empty() {
+            return None;
+        }
+        boxes = next;
+    }
+    Some((
+        std::array::from_fn(|a| boxes.iter().map(|b| b[a].lo).fold(f64::INFINITY, f64::min)),
+        std::array::from_fn(|a| boxes.iter().map(|b| b[a].hi).fold(f64::NEG_INFINITY, f64::max)),
+    ))
+}
+
+/// 区間の上に値があり得るか（false なら、区間のどこでも値が無いと示せた）と、尋ねてよい回数
+struct MayHold<'a>(&'a dyn Fn(f64, f64) -> bool, usize);
+
+impl<'a> MayHold<'a> {
+    /// 飾り付きの区間演算で答える `ask` から作る。区間演算が使えない式（箱を捨てられない）では探さない。
+    /// 命令の多い式（100 項の和など）は、手間がおよそ同じになるように回数を減らす
+    fn new<'p>(progs: impl IntoIterator<Item = &'p Program>, ask: &'a dyn Fn(f64, f64) -> bool) -> Option<MayHold<'a>> {
+        let mut ops = 0;
+        for p in progs {
+            if !p.supports_interval() {
+                return None;
+            }
+            ops += p.op_count();
+        }
+        Some(MayHold(ask, (3_000 * 40 / ops.max(40)).max(400)))
+    }
+}
+
+/// 最初の点の間に収まってしまう狭い定義域（$y=\sqrt{1-((x-a)/0.003)^2}$ など、値の有る区間が点の間隔より狭い「島」）を探し、
+/// 島の中の値を小さい順に返す。`gaps` は両端とも値の無い区間。どこにも値が無いと示せた区間を捨てながら、真ん中に値が有るまで二分する
+fn domain_islands(mut gaps: Vec<(f64, f64)>, may: &MayHold, defined: &dyn Fn(&[f64]) -> Vec<bool>) -> Vec<f64> {
+    let (mut asked, mut found) = (0, Vec::new());
+    while !gaps.is_empty() && asked + gaps.len() <= may.1 {
+        asked += gaps.len();
+        gaps.retain(|&(a, b)| (may.0)(a, b));
+        let mids: Vec<f64> = gaps.iter().map(|&(a, b)| 0.5 * (a + b)).collect();
+        let ok = defined(&mids);
+        let mut halves = Vec::with_capacity(2 * gaps.len());
+        for ((&(a, b), &m), ok) in gaps.iter().zip(&mids).zip(ok) {
+            if ok {
+                found.push(m); // 島の端は、曲線を細かくする所で探す
+            } else if a < m && m < b {
+                halves.extend([(a, m), (m, b)]);
+            }
+        }
+        gaps = halves;
+    }
+    found.sort_by(f64::total_cmp);
+    found
+}
+
+/// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの。`may` があれば、点の間に収まる狭い定義域も探す
+fn curve_nd_ts_passes(
+    eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize, may: Option<MayHold>,
+) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
     // 点の列は、1 点 d 個ずつの続いた並びで持つ（点ごとに置き場を確保しない）
     fn nth(flat: &[f64], d: usize, k: usize) -> &[f64] {
@@ -8722,6 +8818,17 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
 
     let mut ts = curve_grid(t, n);
     let mut ps = eval(&ts);
+    if let Some(may) = may.filter(|_| passes > 0) {
+        let ok: Vec<bool> = ps.chunks_exact(d).map(finite).collect();
+        let gaps = (1..ts.len()).filter(|&k| !ok[k - 1] && !ok[k]).map(|k| (ts[k - 1], ts[k])).collect();
+        let more = domain_islands(gaps, &may, &|ts| eval(ts).chunks_exact(d).map(finite).collect());
+        // 後ろから入れるので、前の番号は変わらない
+        for (&s, p) in more.iter().zip(eval(&more).chunks_exact(d)).rev() {
+            let k = ts.partition_point(|x| *x < s);
+            ts.insert(k, s);
+            ps.splice(k * d..k * d, p.iter().copied());
+        }
+    }
     let (mut nts, mut nps, mut ntodo, mut both) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // 区間 [ts[k], ts[k+1]] をまだ分け直す必要があるか
     let mut todo = vec![true; ts.len() - 1];
@@ -9621,7 +9728,12 @@ pub(crate) fn explicit_curve_passes(
                 positions.extend([f32::NAN; 3]);
             }
             let n = (EXPLICIT_CURVE_POINTS as f64 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
-            let part = with_stairs(prog.has_stairs(), || curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes));
+            let ask = |a: f64, b: f64| {
+                let boxes = [crate::interval::Interval::new(a, b), crate::interval::Interval::point(0.0)];
+                !prog.eval_interval_dec(&boxes[..prog.vars().len()]).is_empty()
+            };
+            let may = MayHold::new([prog], &ask);
+            let part = with_stairs(prog.has_stairs(), || curve_nd_ts_passes(&eval, 3, (left.0, right.0), n, tol, passes, may).0);
             positions.extend(crate::origin::seq32(part));
         }
         if let Some(next) = next {

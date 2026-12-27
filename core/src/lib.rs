@@ -9843,7 +9843,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 Some(polytope::Shape::Solid(faces)) => polytope::mesh_of(faces),
                 Some(polytope::Shape::Flat(face)) => polytope::mesh_of(std::slice::from_ref(face)),
                 Some(_) => mesh::Mesh::default(),
-                None => fit_to_shape(ext, ctx.implicit_resolution, |d| {
+                None => fit_to_shape(ext, ctx.implicit_resolution, &lr.cuts.iter().map(Cond::Below).collect::<Vec<_>>(), |d| {
                     system::region_faces_typed(&lr.cuts, strict, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref())
                 }),
             };
@@ -9903,7 +9903,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             // 段差の枝の中で恒等的に成り立つ解（体積がある）は、下で枝の範囲から作るので、ふつうの面は作らない
             let volumes = mesh::branch_volumes_3d(prog, dom);
             if volumes.is_empty() {
-                b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| mesh::implicit_solid_opt(prog, d, ctx.implicit_resolution, &[], 0, ctx.implicit_refine));
+                b.inner = fit_to_shape(dom, ctx.implicit_resolution, &[Cond::Zero(prog)], |d| mesh::implicit_solid_opt(prog, d, ctx.implicit_resolution, &[], 0, ctx.implicit_refine));
                 b.kind.push_str(&b.inner.note);
                 b.fields.push(mesh::Field::new(prog, &[], 0, dom));
             }
@@ -10049,7 +10049,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 }
                 m
             };
-            let m = if cuts.is_empty() { trimmed(dom) } else { fit_to_shape(dom, ctx.implicit_resolution, trimmed) };
+            let conds: Vec<Cond> = eqs.iter().map(Cond::Zero).chain(cuts.iter().map(Cond::Below)).collect();
+            let m = if cuts.is_empty() { trimmed(dom) } else { fit_to_shape(dom, ctx.implicit_resolution, &conds, trimmed) };
             let (curve, kind, mut dashed) = made.into_inner().unwrap_or_else(|| Err("内部エラー".into()))?;
             for g in cuts {
                 system::clip_segments(&mut dashed, &mut system::values_of(g), 12);
@@ -10214,7 +10215,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             if let Some(halves) = &flat_faces {
                 flat_faced_region(&mut b, halves, typing.as_ref(), dom, ctx);
             } else {
-                b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| {
+                // 「または」「∂」のある集合では、条件が全部は成り立たない所にも面がある
+                let conds: Vec<Cond> = if scene.is_none() { cuts.iter().map(Cond::Below).collect() } else { Vec::new() };
+                b.inner = fit_to_shape(dom, ctx.implicit_resolution, &conds, |d| {
                     let m = system::region_faces_typed(cuts, strict, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref());
                     match &typing {
                         Some(t) if thin => mesh::merge(vec![m, t.thin_faces(d, ctx.implicit_resolution, ctx.implicit_refine)], false),
@@ -10465,7 +10468,7 @@ fn cut_flat_map(prog: &eval::Program, names: &[String; 3], expr: &parser::Expr, 
         let on: Vec<[f64; 3]> = pts.iter().zip(z).map(|(p, z)| [p[0], p[1], eval::as_real(z)]).collect();
         system::values_of(g)(&on)
     };
-    let inner = fit_to_shape(ctx.dom, ctx.resolution, |d| {
+    let inner = fit_to_shape(ctx.dom, ctx.resolution, &[], |d| {
         let mut m = mesh::flat_map(prog, d, ctx.resolution, ctx.complex_mode);
         for g in cuts {
             system::trim_mesh(&mut m, &mut |pts| cut(g, pts), 12);
@@ -11494,12 +11497,17 @@ fn mark_excluded<'a>(mesh: &mesh::Mesh, curve: bool, hs: impl Iterator<Item = &'
 /// 格子のマスの数は表示範囲の 1 辺あたり `n` なので、表示範囲を 4 倍に広げると、半径 1 の球は 1 辺 4 マスほどで粗くなっていた。
 /// まず表示範囲の格子で作り、できた面の外接箱（1.5 マスの余白つき）の 1 辺が表示範囲の 2/3 以下なら、その箱を立方体に広げた所
 /// （表示範囲に収まるように寄せる）に同じマスの数の格子を置いて作り直す。作り直した面が箱の端（表示範囲の端でない所）に触れたら、
-/// 粗い格子で見落とした部分が箱で切れたとみなして、表示範囲の格子の面のままにする
-fn fit_to_shape(dom: mesh::Domain, n: usize, make: impl Fn(mesh::Domain) -> mesh::Mesh) -> mesh::Mesh {
+/// 粗い格子で見落とした部分が箱で切れたとみなして、表示範囲の格子の面のままにする。
+///
+/// 薄い図形・小さい図形は、表示範囲の格子では一部しか（まったく）見つからないことがある。`conds`（面の上で成り立つ条件）を渡すと、
+/// 解を必ず含む箱（[`solution_box`]）と比べて、できた面が届いていなければ、その箱で作り直す
+fn fit_to_shape(dom: mesh::Domain, n: usize, conds: &[Cond], make: impl Fn(mesh::Domain) -> mesh::Mesh) -> mesh::Mesh {
     let n = n.max(2) as f64;
     let side = |d: &mesh::Domain| (0..3).map(|a| d.hi[a] - d.lo[a]).fold(0.0, f64::max);
     let (mut best, mut box_) = (make(dom), dom);
     let first_lines = best.edge_lines.clone();
+    // 周りだけの箱で作り直した面が箱の端に触れた（粗い格子で落ちていた部分がある）
+    let mut missed = false;
     // 1 回目は表示範囲の 2/3 以下になるとき。粗い格子の余白（1.5 マス）が大きいので、作り直した面でもう一度だけ詰める（8 割以下になるとき）
     for shrink in [2.0 / 3.0, 0.8] {
         let Some((lo, hi)) = bounds(&best.positions) else { break };
@@ -11522,14 +11530,77 @@ fn fit_to_shape(dom: mesh::Domain, n: usize, make: impl Fn(mesh::Domain) -> mesh
         let tol = 0.5 * ext / n;
         let touches = (0..3).any(|a| (lo2[a] - fit.lo[a] < tol && fit.lo[a] > dom.lo[a] + tol) || (fit.hi[a] - hi2[a] < tol && fit.hi[a] < dom.hi[a] - tol));
         if touches {
+            missed = true;
             break;
         }
         (best, box_) = (next, fit);
+    }
+    if let Some(sure) = solution_box(&dom, conds) {
+        let cells = n;
+        let ext = (0..3).map(|a| sure.hi[a] - sure.lo[a]).fold(0.0, f64::max) * (1.0 + 3.0 / cells);
+        let mut fit = dom;
+        for a in 0..3 {
+            // 細長い図形では、マスも細長くする（縦横比 16 まで）。立方体の格子では、太さが 2 マスしかなく、尖った先が落ちる
+            let side = ((sure.hi[a] - sure.lo[a]) * (1.0 + 3.0 / cells)).max(ext / 16.0);
+            if side < dom.hi[a] - dom.lo[a] {
+                fit.lo[a] = (0.5 * (sure.lo[a] + sure.hi[a]) - 0.5 * side).clamp(dom.lo[a], dom.hi[a] - side);
+                fit.hi[a] = fit.lo[a] + side;
+            }
+        }
+        // 面が届いていない長さ（格子のマスより大きければ、見落としたとみなす）
+        let short = |m: &mesh::Mesh, slack: f64| bounds(&m.positions).is_none_or(|(lo, hi)| (0..3).any(|a| lo[a] - sure.lo[a] > slack || sure.hi[a] - hi[a] > slack));
+        let slack = if missed { 0.5 * ext / cells } else { 2.0 * side(&box_) / cells };
+        if ext > 0.0 && ext <= side(&dom) * (2.0 / 3.0) && short(&best, slack) {
+            let next = make(fit);
+            // 解を含む箱は広めに出ることがある（区間の見積もりすぎ）。作り直して広がったときだけ替える
+            let wider = match (bounds(&best.positions), bounds(&next.positions)) {
+                (None, new) => new.is_some(),
+                (Some((lo, hi)), Some((lo2, hi2))) => (0..3).any(|a| lo[a] - lo2[a] > ext / cells || hi2[a] - hi[a] > ext / cells),
+                _ => false,
+            };
+            if wider {
+                best = next;
+            }
+        }
     }
     // 面にならない特異点の線（mesh::singular::trace_singular_lines）は、表示範囲の格子で作った 1 回目のものを使う
     // （ローマ曲面のひげは面の外へ伸びるので、面の周りだけの箱では途中で切れる。線はニュートン法で寄せるので格子の粗さによらない）
     best.edge_lines = first_lines;
     best
+}
+
+/// 面の上で成り立つ条件（変数は表示中の 3 つの座標）
+#[derive(Clone, Copy)]
+enum Cond<'a> {
+    /// F = 0
+    Zero(&'a eval::Program),
+    /// G ≤ 0
+    Below(&'a eval::Program),
+}
+
+impl<'a> Cond<'a> {
+    fn program(&self) -> &'a eval::Program {
+        match *self {
+            Cond::Zero(p) | Cond::Below(p) => p,
+        }
+    }
+}
+
+/// `dom` の中の、条件を全部満たす点を必ず全部含む箱。表示範囲を二分しながら、区間演算で「この箱には無い」と示せた箱を捨て、
+/// 残った箱を囲む。条件が無い・区間演算が使えない・どこにも無いと示せたときは None
+fn solution_box(dom: &mesh::Domain, conds: &[Cond]) -> Option<mesh::Domain> {
+    use interval::Interval;
+    if conds.is_empty() || conds.iter().any(|c| !c.program().supports_interval() || c.program().vars().len() != 3) {
+        return None;
+    }
+    // 命令の多い式は、手間がおよそ同じになるように箱を減らす
+    let ops: usize = conds.iter().map(|c| c.program().op_count()).sum();
+    let most = (4_000 * 40 / ops.max(40)).max(500);
+    let may = |b: &[Interval; 3]| conds.iter().all(|c| {
+        let v = c.program().eval_interval_dec(b);
+        !v.is_empty() && v.lo <= 0.0 && (matches!(c, Cond::Below(_)) || v.hi >= 0.0)
+    });
+    mesh::surviving_box(dom.lo, dom.hi, most, &may).map(|(lo, hi)| mesh::Domain { lo, hi })
 }
 
 /// 頂点の外接箱（有限な頂点だけ）。頂点が無ければ None
