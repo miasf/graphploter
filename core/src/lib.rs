@@ -162,6 +162,12 @@ mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 mod oscillation;
+mod crease_regions;
+mod injective;
+mod saturated;
+mod specks;
+mod touching;
+mod unresolved;
 mod perfect_square;
 mod permutation;
 pub mod perturb;
@@ -9897,13 +9903,47 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = kind;
             b.curve = true;
         }
-        P::Implicit { prog, .. } => {
+        P::Implicit { prog, sides, .. } => {
             // 段差の枝の中で恒等的に成り立つ解（体積がある）は、下で枝の範囲から作るので、ふつうの面は作らない
             let volumes = mesh::branch_volumes_3d(prog, dom);
+            // 絶対値・max の場合分けの 1 つで恒等的に成り立つ解（max(|x|, |y|) = max(|x|, 1)。体積がある）と、残りの面
+            let flat_parts = sides.as_deref().filter(|_| volumes.is_empty() && prog.may_crease() && prog.branch_sites() == 0).and_then(|s| {
+                let pts = grid_3d(dom);
+                let zero = crease_regions::flat_points(prog, &pts, 1e-3 * ctx.size);
+                // 高い精度では 0 でない（桁落ち）なら、体積のある解ではない
+                if zero.is_empty() || cancelled_at(s, prog, ctx, zero) {
+                    return None;
+                }
+                let shown = ctx.space.shown();
+                let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+                crease_regions::split(s, &vars, &ctx.space.with_hidden(ctx.params), &pts)
+            });
+            if let Some(pieces) = &flat_parts {
+                let (m, inside) = crease_regions::solid(pieces, prog, dom, ctx.implicit_resolution, ctx.implicit_refine);
+                b.inner = m;
+                b.kind = "陰関数（体積のある解を含む）".into();
+                b.fields = inside.iter().map(|cuts| mesh::Field::region_strict(cuts, &vec![false; cuts.len()])).collect();
+                b.gpu3d_off = Some("体積のある解と、面だけの解の両方があるので、メッシュで描きます".into());
+                return Ok(b);
+            }
             if volumes.is_empty() {
                 b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| mesh::implicit_solid_opt(prog, d, ctx.implicit_resolution, &[], 0, ctx.implicit_refine));
                 b.kind.push_str(&b.inner.note);
                 b.fields.push(mesh::Field::new(prog, &[], 0, dom));
+                if let Some(s) = sides.as_deref() {
+                    let shown = ctx.space.shown();
+                    let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+                    if let Some(note) = saturated::mend_3d(prog, s, &vars, &ctx.space.with_hidden(ctx.params), dom, &grid_3d(dom), &mut b.inner) {
+                        b.kind.push_str(note);
+                        b.gpu3d_off = Some("64 ビットの値が飽和・あふれる所があるので、メッシュで描きます".into());
+                    }
+                }
+                if let Some(note) = unresolved::note_3d(prog, dom, ctx.implicit_resolution) {
+                    b.kind.push_str(note);
+                } else {
+                    let small = specks::balls_3d(&b.inner, dom);
+                    b.kind.push_str(&specks::note(&small, "閉じた面", 3));
+                }
             }
             // 段差の枝の中で恒等的に成り立つ解（floor(x) + floor(y) + floor(z) = 0 の単位立方体の並び。体積がある）: 枝の範囲の境目の面を、
             // 枝ごとに小さい箱の中で作る（メッシュでも体積の解を描く。スマートフォンの「自動」はメッシュ）。光線（GPU）はそのまま使える
@@ -10084,11 +10124,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
             b.curve = true;
             b.inner = system::intersection_curve(&eqs[0], &eqs[1], dom, n, ctx.implicit_refine);
+            touching::smooth_short(&eqs[0], &eqs[1], &mut b.inner.positions, (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min));
             // 面どうしが接するだけの所（球 2 つが 1 点で、球と円柱が赤道の円で接する。#119・#206）
             let touch = system::touching_points(&eqs[0], &eqs[1], &surface, dom, n);
             if !touch.is_empty() {
                 let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
-                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), system::touching_mesh(&touch, h)], true);
+                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), touching::link(&touch, h)], true);
             }
             // 縦の座標を使わない 2 本の等式で、符号の変わる所が無い（接するだけ: y = x², y = 0 は x = y = 0 の直線）なら、
             // グレブナー基底で求めた平面の解（exact[1]）を縦にのばした直線にする
@@ -10114,11 +10155,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             // 上の道に線があるときは、先に 3D の格子と同じ粗さで長さを見積もり（細かい格子の 1/10 ほどの時間）、明らかに足りていれば細かい線は作らない
             if let Some(s) = subst.as_deref().filter(|_| !mesh::field_mode_is_split()) {
                 let now_len = system::curve_length(&b.inner.positions);
-                let maybe = now_len == 0.0 || now_len < 0.8 * 1.05 * system::curve_length(&system::substituted_curve(s, dom, n.max(8)).positions);
+                // 接する線は、散らばった点をつないだ近似なので、代入した線（重根を外して正確）があればそちら
+                let maybe = now_len == 0.0 || !touch.is_empty() || now_len < 0.8 * 1.05 * system::curve_length(&system::substituted_curve(s, dom, n.max(8)).positions);
                 if maybe {
                     let alt = system::substituted_curve(s, dom, (n * 4).clamp(8, 1200));
                     let alt_len = system::curve_length(&alt.positions);
-                    let better = if now_len == 0.0 { alt_len > 0.0 || b.inner.positions.is_empty() } else { now_len < 0.8 * alt_len };
+                    let better = if !touch.is_empty() { alt_len > 0.0 } else if now_len == 0.0 { alt_len > 0.0 || b.inner.positions.is_empty() } else { now_len < 0.8 * alt_len };
                     if better && !alt.positions.is_empty() {
                         b.inner = alt;
                     }
@@ -10197,6 +10239,22 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         _ => m,
                     }
                 });
+            }
+            // 三角形が 1 つも残らなかった面（(x − 1)² < 0）の、頂点だけを残さない
+            if b.inner.indices.is_empty() {
+                b.inner = mesh::Mesh::default();
+            }
+            // 体積の無い領域（x² + y² ≤ 0 の z 軸・接する円柱と平面の線）: 面が 1 つもできなければ、縮んだ線・点を探す
+            if b.inner.indices.is_empty() && b.extra.is_empty() && typing.as_ref().is_none_or(|t| t.scene.is_one_clause() && t.scene.topology_label().is_none()) && flat_faces.is_none() && !strict.iter().any(|s| *s) && !origin::active() {
+                let m = touching::thin_region_lines(cuts, dom, ctx.implicit_resolution, &|i| mesh::implicit_solid_opt(&cuts[i], dom, ctx.implicit_resolution, &[], 0, mesh::Refine::Light));
+                if system::curve_length(&m.positions) > 0.0 {
+                    b.extra = m.positions;
+                    b.kind.push_str("（体積の無い線の部分だけ。数値で見つけたもの）");
+                } else if cuts.len() > 1 && !m.positions.is_empty() {
+                    // 接する 2 つの球など。1 本の式の 1 点（x² + y² + z² ≤ 0）は、後で丸めなしで確かめる（section_point）
+                    b.extra = m.positions;
+                    b.kind.push_str("（体積の無い点だけ。数値で見つけたもの）");
+                }
             }
             // 点を調べる（文書 11 の PT1 の 6）: 内点・境界点・外点と、境界の面のメッシュの頂点までの距離（近似。表示範囲の端のふたは除く）
             b.probe_available = true;
@@ -10632,7 +10690,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = "陰関数（面積のある解を含む）".into();
             (b.inner, b.extra) = flat.take().flatten().unwrap_or_default();
         }
-        P::Implicit { prog, from, gpu, .. } => {
+        P::Implicit { prog, from, gpu, sides, .. } => {
             b.curve = true;
             b.kind = match from {
                 // 回した陽関数（2D の切り口）: 縦の座標 = 0 の曲線
@@ -10642,6 +10700,29 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             (b.inner, b.extra) = mesh::implicit_curve_2d_parts(prog, dom, res2);
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
             b.gpu2d = implicit_gpu(prog, gpu, space);
+            let (line, extra) = (&mut b.inner.positions, &mut b.extra);
+            let shown = ctx.space.shown();
+            let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+            // f64 の値が飽和する所の嘘の線（画素ごとの描き方は 32 ビットなので、もっと早く飽和する）
+            let checked = sides.as_deref().filter(|_| from.is_none()).and_then(|s| saturated::mend_2d(prog, s, &vars, &ctx.space.with_hidden(ctx.params), dom, res2, ctx.refine, line));
+            if let Some(note) = checked {
+                b.gpu2d = None;
+                b.kind.push_str(note);
+            }
+            let fine = if checked.is_none() { unresolved::mend_2d(prog, dom, res2, ctx.refine, line, extra) } else { None };
+            b.kind.push_str(fine.unwrap_or_default());
+            // 見えないほど小さい閉じた曲線: 場所を言い、画素ごとの描き方でも消えないように、添えの線でも描く
+            let (small, own) = specks::loops_2d(line, dom);
+            if !small.is_empty() && fine.is_none() {
+                b.kind.push_str(&specks::note(&small, "閉じた曲線", 2));
+                if !b.extra.is_empty() {
+                    b.extra.extend([f32::NAN; 3]);
+                }
+                b.extra.extend(own);
+            }
+            if b.inner.positions.is_empty() && b.extra.is_empty() && section_point::nowhere(prog) {
+                b.kind.push_str("（集合が空です。どの点でも成り立ちません）");
+            }
         }
         // ∃a ∈ [a₀, a₁] の x, y の多項式の族（通過領域。文書 6 の L6）: 点ごとの正確な判定で塗り、境目は二分法で詰めた点を結ぶ
         P::Solid { exact: Some(sweep), .. } => {
@@ -10789,6 +10870,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 } else {
                     (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
                     b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
+                    if let Some(note) = unresolved::mend_2d(&eqs[0], dom, res2, ctx.refine, &mut b.inner.positions, &mut b.extra) {
+                        b.kind.push_str(note);
+                    }
                     let whole = b.inner.positions.clone();
                     for (i, g) in cuts.iter().enumerate() {
                         // 曲線が不等式の縁の上に乗る所は、等号の有無で残すか決める（文書 26 の SN8）
@@ -11070,6 +11154,17 @@ fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &C
     solid.sort_by(|a, b| b.1.total_cmp(&a.1));
     if sides.is_some_and(|s| cancelled_at(s, prog, ctx, solid.iter().map(|p| p.0).collect())) {
         return None;
+    }
+    // 折れ目が絶対値・max・min だけなら、場合ごとの条件で、縁と残りの線をちょうど作る
+    if let Some(s) = sides.filter(|_| prog.branch_sites() == 0) {
+        let shown = ctx.space.shown();
+        let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+        if let Some(pieces) = crease_regions::split(s, &vars, &ctx.space.with_hidden(ctx.params), &pts) {
+            let (region, extra) = crease_regions::flat(&pieces, prog, dom, n);
+            if !region.indices.is_empty() {
+                return Some((region, extra));
+            }
+        }
     }
     let region = mesh::Field::region_strict(&[prog.level_of(Func::Abs, ZERO)], &[false]).cap(dom, 2, 0.0, true, n);
     if region.indices.is_empty() {

@@ -4600,7 +4600,7 @@ fn compile_on_surface(chains: Vec<crate::parser::Chain>, params: &Params, space:
                 sides.push(match rel {
                     // 重根の因数は外す（[`zero_set_reduced`]）
                     Rel::Eq => {
-                        let (l, r) = zero_set_reduced_pair(&l, &r);
+                        let (l, r) = zero_set_reduced_pair(&l, &r, params);
                         (true, false, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r)))
                     }
                     Rel::Le | Rel::Lt => (false, *rel == Rel::Lt, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r))),
@@ -7166,6 +7166,21 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     let shown_refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
     let consts = space.with_hidden(params);
     let rot = space.rotation_matrix();
+    // 不等式の両辺に掛かった単調な関数も外す（飽和した所が「等しい」になって、入らない所まで塗らないように）
+    let rels: Vec<(Expr, Rel, Expr)> = rels
+        .into_iter()
+        .map(|(l, rel, r)| match rel {
+            Rel::Eq => (l, rel, r),
+            Rel::Le | Rel::Lt => {
+                let (l, r) = crate::injective::at_most(l, r, params);
+                (l, rel, r)
+            }
+            Rel::Ge | Rel::Gt => {
+                let (r, l) = crate::injective::at_most(r, l, params);
+                (l, rel, r)
+            }
+        })
+        .collect();
     // 左辺 − 右辺（回転していれば、座標を回した後の座標の式に置き換えてから引く。`rot` が None なら回す前の式）
     let diff_with = |a: &Expr, b: &Expr, rot: &Option<Vec<Vec<f64>>>| -> Result<Program, String> {
         let (a, b) = match rot {
@@ -7220,7 +7235,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
         match rel {
             Rel::Eq => {
                 // 重根の因数は外す（z² = 0 → z = 0。集合は同じ。[`zero_set_reduced`]）
-                let (fl, fr) = zero_set_reduced_pair(l, r);
+                let (fl, fr) = zero_set_reduced_pair(l, r, &consts);
                 eqs.push(diff(&fl, &fr)?);
                 eq_sides.push(match &rot {
                     Some(m) => (rotate_coords(&fl, m, space), rotate_coords(&fr, m, space)),
@@ -7321,7 +7336,7 @@ fn substituted_system(sides: &[(Expr, Expr)], shown: &[&str; 3], consts: &Params
             };
             let (ol, or) = &sides[1 - k];
             let put = |e: &Expr| e.substitute(&|n: &str| (n == c).then(|| h.clone()));
-            let (gl, gr) = zero_set_reduced_pair(&put(ol), &put(or));
+            let (gl, gr) = zero_set_reduced_pair(&put(ol), &put(or), consts);
             let g = Expr::Bin(BinOp::Sub, Box::new(gl), Box::new(gr));
             let (u, v) = others(axis);
             let vars = [shown[u], shown[v]];
@@ -7423,7 +7438,7 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
         .iter()
         .map(|(l, rel, r)| match rel {
             Rel::Eq => {
-                let (l, r) = zero_set_reduced_pair(l, r);
+                let (l, r) = zero_set_reduced_pair(l, r, params);
                 (true, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r)))
             }
             Rel::Le | Rel::Lt => (false, Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))),
@@ -7565,7 +7580,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         r.collect_vars(&mut used);
         if space.rotation_keeps_shown(&used) && shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
             // 重根の書き換え（[`zero_set_reduced`]。下の `prog`・`gpu` と同じ）
-            let (fl, fr) = zero_set_reduced_pair(&l, &r);
+            let (fl, fr) = zero_set_reduced_pair(&l, &r, params);
             let f = Expr::Bin(BinOp::Sub, Box::new(fl), Box::new(fr));
             Some((Program::compile_with(&f, &shown_refs, &consts)?, f))
         } else {
@@ -7597,7 +7612,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
     // GPU の光線の描き方の F: 回転・断面を入れる前の元の座標の式（[`GpuImplicit`]）。光線の描き方が苦手な形は、同じ解の得意な形に言い換える
     // 重根（偶数乗の因数）は外した形で（[`zero_set_reduced`]。集合は同じ）
     let unrotated = {
-        let (fl, fr) = zero_set_reduced_pair(&l, &r);
+        let (fl, fr) = zero_set_reduced_pair(&l, &r, params);
         gpu_friendly(&fl, &fr)
     };
     // 回す前の両辺（桁落ちをまとめる式の元。文書 22 の RC4）。回した陽関数は陽関数の形なので、まとめない
@@ -7678,7 +7693,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         None => (l, r),
     };
     let sides = Some(Box::new([l.clone(), r.clone()]));
-    let (l, r) = zero_set_reduced_pair(&l, &r);
+    let (l, r) = zero_set_reduced_pair(&l, &r, &consts);
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
     let prog = Program::compile_with(&f, &shown_refs, &consts)?;
     LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Implicit(f.clone(), shown.clone())));
@@ -8071,9 +8086,14 @@ pub(crate) fn zero_set_reduced(f: &Expr) -> Option<Expr> {
     (g != *f && !nonzero_const(&g)).then_some(g)
 }
 
-/// 等式 l = r の、描く形: 重根の因数の累乗と絶対値を外し（[`zero_set_reduced`]）、展開した完全平方は 2 乗を外す（[`crate::perfect_square`]）
-fn zero_set_reduced_pair(l: &Expr, r: &Expr) -> (Expr, Expr) {
-    let (l, r) = zero_side_reduced(l, r);
+/// 等式 l = r の、描く形: 重根の因数の累乗と絶対値を外し（[`zero_set_reduced`]）、両辺に同じ単調な関数を外し（[`crate::injective`]）、展開した完全平方は 2 乗を外す（[`crate::perfect_square`]）
+fn zero_set_reduced_pair(l: &Expr, r: &Expr, params: &Params) -> (Expr, Expr) {
+    let (l, r) = match crate::injective::without_constants(l, r) {
+        Some(rest) => zero_side_reduced(&rest, &Expr::Num(0.0)),
+        None => zero_side_reduced(l, r),
+    };
+    // 両辺に掛かった単調な関数（tanh・e^ など。f64 では飽和・あふれで嘘の線が出る）は外す
+    let (l, r) = crate::injective::equal(l, r, params);
     // 展開した完全平方（x² − 2xy + y² = 0）は G = 0 に
     match crate::perfect_square::reduced(&l, &r) {
         Some(g) => (g, Expr::Num(0.0)),
