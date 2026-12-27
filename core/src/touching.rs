@@ -166,7 +166,7 @@ pub(crate) fn thin_region_lines(cuts: &[Program], dom: Domain, n: usize, surface
 /// 格子の数マスしかない短い交わりの線（半径 0.1 の円が 6 角形になる）を、線分の真ん中を 2 つの面へ寄せて 3 回分け、なめらかにする
 pub(crate) fn smooth_short(f1: &Program, f2: &Program, positions: &mut Vec<f32>, h: f64) {
     let length = crate::system::curve_length(positions);
-    if !(length > 0.0 && length < 40.0 * h) {
+    if !(length > 0.0 && length < 16.0 * h) {
         return;
     }
     for _ in 0..3 {
