@@ -148,6 +148,7 @@ pub(crate) fn may_be_matrix(e: &Expr) -> bool {
             defs.seq(name).is_none() && (name.starts_with(|c: char| c.is_ascii_uppercase()) || vectors())
         }
         Expr::Binder { op, body, .. } => matches!(op.as_str(), "sum" | "prod" | "bigoplus" | "bigotimes") && may_be_matrix(body),
+        Expr::Op { op, args } if op == "compose" => args.iter().all(may_be_matrix),
         Expr::Op { op, .. } => {
             matches!(op.as_str(), "transpose" | "inv" | "adj" | "diag" | "submat" | "hadamard" | "hadamardpow" | "vec" | "minor" | "pinv") || [crate::parser::KRONECKER, crate::parser::DIRECT_SUM, crate::parser::KRONECKER_POWER].contains(&op.as_str())
         }
@@ -191,6 +192,9 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
     let Some(m) = Mat::of(e) else { return false };
     let mut names = Vec::new();
     m.items.iter().for_each(|e| e.collect_vars(&mut names));
+    if super::matrix_values::complex_shown(e, params) {
+        return true;
+    }
     if !names.iter().all(|n| params.contains_key(n)) || m.items.iter().any(crate::parser::uses_i) {
         return false;
     }

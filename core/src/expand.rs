@@ -565,7 +565,7 @@ impl Defs {
         let _complex = crate::views::complex_sets::later(src);
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
-        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem") && !crate::views::matrix_functions::is_claim(l, src.lines())).collect();
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem") && !crate::views::matrix_functions::is_claim(l, src.lines()) && !crate::views::matrix_values::is_claim(l, src.lines())).collect();
         // 1 行に並べた 0・1 の漸化式 x_(n+1)=…,y_(n+1)=… は、1 つずつの定義の行に分ける（文書 32 の BA8）
         let steps = crate::views::transitions::separated(&lines);
         let lines: Vec<&str> = steps.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
@@ -4438,6 +4438,11 @@ impl<'a> Expander<'a> {
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（[`Expander::nest_limit`]）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(NEST_COORDINATES.into()),
             // 分割の点を使う Σ_{k=1}^{n} の n は、決めていなければ区間の数（文書 28 の 2.2）
+            // Σ (tA)^k/k!・Σ A^k・lim (I + A/n)^n は、行列の関数の式で
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "lim" | "seqlim") && crate::views::matrix_series::closed(op, var, args, body, self.params).is_some() => {
+                let e = crate::views::matrix_series::closed(op, var, args, body, self.params).ok_or("内部エラー: 行列の級数")?;
+                self.val(&e)?
+            }
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => match crate::views::partition::bounds(self, var, args, body)? {
                 Some(args) => Val::S(self.sum_or_prod(op == "sum", var, &args, body)?),
                 None => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
@@ -4966,7 +4971,19 @@ impl<'a> Expander<'a> {
                 }
                 let d = match (u.items.len() == v.items.len()).then(|| self.real_values(&u.items).zip(self.real_values(&v.items))).flatten() {
                     Some((a, b)) => Expr::Num(crate::accurate::dot(&a, &b)),
-                    None => linalg::dot(&u.items, &v.items)?,
+                    None => {
+                        // 複素数の成分: 後ろを共役にする（関数の内積 ∫ f ḡ と同じ。‖v‖² = ⟨v,v⟩）
+                        let complex = |m: &Mat| m.items.iter().any(|e| crate::parser::uses_i(e) || self.params.iter().any(|(n, z)| z.im != 0.0 && e.uses_var(n)));
+                        if op == "dot" && (complex(&u) || complex(&v)) {
+                            if args[0] != args[1] {
+                                add_note("⟨u, v⟩ は、後ろの成分を共役にして掛けた和（複素数の内積）と読みました");
+                            }
+                            let turned: Vec<Expr> = v.items.iter().map(|e| Expr::Call(crate::functions::Func::Conj, vec![e.clone()])).collect();
+                            linalg::dot(&u.items, &turned)?
+                        } else {
+                            linalg::dot(&u.items, &v.items)?
+                        }
+                    }
                 };
                 if op == "dot" {
                     d

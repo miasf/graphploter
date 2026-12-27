@@ -4250,7 +4250,9 @@ class Converter {
           this.out += ` conj(${this.repeatingDots()}) `
           return
         }
-        const named = this.dotted(start) ?? (/^[A-Za-z]$/.test(v) ? v : null)
+        // ベクトルの名前 \dot{\vec x}・\dot{\mathbf x} は、矢印・太字の名前のまま
+        const arrow = this.toks.slice(start, this.i).some((t) => ['\\vec', '\\overrightarrow', '\\mathbf', '\\boldsymbol', '\\bm'].includes(t))
+        const named = this.dotted(start) ?? (/^[A-Za-z]$/.test(v) ? (arrow ? ` {vec_${v}} ` : v) : null)
         if (named === null) throw new LatexError(`\\${name}{ } の中には、文字を 1 つ書いてください`)
         this.out += named + "'".repeat(name === 'dot' ? 1 : name === 'ddot' ? 2 : 3)
         return

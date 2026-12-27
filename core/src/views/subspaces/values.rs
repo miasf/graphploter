@@ -134,6 +134,7 @@ fn power(e: &Expr) -> Option<Power> {
     match e {
         Expr::Num(v) if *v == 1.0 => Some(Power::One),
         Expr::Num(v) if *v == 2.0 => Some(Power::Two),
+        e if crate::views::matrix_values::is_op(e) => Some(Power::Two),
         Expr::Var(n) if n == "F" => Some(Power::Frobenius),
         e if e.infinity_sign() == Some(1) => Some(Power::Infinite),
         _ => None,
@@ -165,7 +166,7 @@ pub(crate) fn matrix_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>
         Some(Power::One) => largest(cols.map(|j| sum(rows.clone().map(|i| size(m.at(i, j))))).collect()),
         Some(Power::Infinite) => largest(rows.map(|i| sum(cols.clone().map(|j| size(m.at(i, j))))).collect()),
         Some(Power::Frobenius) => root(sum(m.items.iter().map(|e| size2(&parts(e, &|n: &str| !n.starts_with('#') && x.params.get(n).is_none_or(|v| v.im == 0.0)))))),
-        None => return Err("行列のノルム ‖A‖_p の p は、1・2・∞ か F にしてください".into()),
+        None => return Err("行列のノルム ‖A‖_p の p は、1・2・∞・op か F にしてください".into()),
     })))
 }
 

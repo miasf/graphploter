@@ -358,12 +358,20 @@ fn rounded(t: &Term) -> Option<Term> {
 }
 
 fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
+    // ベクトルで書いた微分方程式 d/dt (x,y) = B(x,y)
+    if let Some((text, _)) = crate::views::matrix_values::flow(source, params) {
+        return evaluate_with(&text, params, work_limit);
+    }
     // y 以外の名前の未知関数 u と (pu')'（文書 36 の RG2）
     if let Some(o) = crate::ode::prepared(source, params) {
         let mut rep = evaluate_with(&o.text, params, work_limit);
         if o.name != "y" {
             rep.latex = rep.latex.replace("y=", &format!("{}=", o.name));
         }
+        return rep;
+    }
+    // 決めていない文字の固有多項式 χ_A(λ)
+    if let Some(rep) = crate::views::matrix_values::report(source, params) {
         return rep;
     }
     // 数列・多項式の作用素の行（文書 37 の LN7）

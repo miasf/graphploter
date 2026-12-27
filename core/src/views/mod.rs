@@ -90,6 +90,10 @@ pub mod lines;
 pub(crate) mod matrix_claims;
 pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
+pub(crate) mod matrix_open;
+pub(crate) mod matrix_order;
+pub(crate) mod matrix_series;
+pub(crate) mod matrix_values;
 pub(crate) mod matrix_rows;
 pub(crate) mod principal;
 pub(crate) mod product_integral;
@@ -269,6 +273,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("groups", groups::row),
     // 数列・多項式の作用素の行 `@operator(番号)`（文書 37 の LN7。`operators::open` が作る。無ければすぐ帰る）
     ("operators", operators::row),
+    // ベクトルで書いた連立の微分方程式・決めていない文字の固有多項式 χ_A(λ)
+    ("matrix_values", matrix_values::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
@@ -584,6 +590,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // σ_min(M)・σ_max(M)・ρ(M)（文書 30 の DF4）
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),
+    (matrix_values::SINGULAR, matrix_values::singular),
     ("specrad", subspaces::values::radius),
     // 右に並べた行列 [A∣b] と、分解の部品（文書 37 の LN3。`elimination/claims.rs` が PA=LU を書き直す）
     ("beside", elimination::values::beside),
@@ -1046,7 +1053,7 @@ impl Claims {
 fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
     // m_A(B) = O は、最小多項式に行列を入れた等式（文書 37 の LN4）
     // d(W_t³) = 3W_t² dW_t + … は、関数 d の定義でなく、微分の等式（文書 41 の CG5）
-    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) || unbounded::owns(line, known.params, known.lines) {
+    if matrix_functions::is_claim(line, known.lines.iter().copied()) || matrix_values::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) || unbounded::owns(line, known.params, known.lines) {
         return None;
     }
     CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))

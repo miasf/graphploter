@@ -278,6 +278,11 @@ impl<'a> Converter<'a> {
         hit.map(Term::Num).ok_or_else(|| no("分数でない根"))
     }
 
+    /// [`Converter::framed`] のうち、文字がその文字のままでないもの（関数に渡した値など）
+    fn replaced(&self, e: &Expr) -> bool {
+        self.frames.iter().flat_map(|f| &f.vars).any(|(n, v)| e.uses_var(n) && !matches!(v, Term::Sym(s) if s == n))
+    }
+
     /// 式が、関数の仮引数など、いま値を結び付けている文字を使っているか（行の外の定義から読む命令には渡せない。同じ名前の行列と取り違える）
     fn framed(&self, args: &[Expr]) -> bool {
         self.frames.iter().flat_map(|f| &f.vars).any(|(n, _)| args.iter().any(|a| a.uses_var(n)))
@@ -689,8 +694,8 @@ impl<'a> Converter<'a> {
         let form = crate::views::matrix_rows::exact_norm(op, args, self.params).or_else(|| crate::views::subspaces::values::exact_form(op, args, self.params)).or_else(|| crate::views::chain::values::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params)).or_else(|| crate::views::random::exact_form(self.defs, self.params, op, args));
         match form {
             Some(Ok(e)) => self.term(&e),
-            Some(Err(why)) => Err(Stop::NotFound(why)),
-            None => Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            Some(Err(why)) => crate::views::matrix_values::exact_singular(op, args, &mut |e| self.term(e)).and_then(Result::ok).ok_or(Stop::NotFound(why)),
+            None => crate::views::matrix_values::exact_singular(op, args, &mut |e| self.term(e)).unwrap_or_else(|| Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません")))),
         }
     }
 
@@ -994,6 +999,11 @@ impl<'a> Converter<'a> {
                 let e = crate::expand::Expander::new(self.defs, self.params).sub_call(args).map_err(Stop::NotFound)?;
                 self.term(&e)?
             }
+            // Σ (tA)^k/k!・Σ A^k・lim (I + A/n)^n（行列の関数の式に）
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "lim" | "seqlim") && !self.replaced(body) && crate::views::matrix_series::closed(op, var, args, body, self.params).is_some() => {
+                let e = crate::views::matrix_series::closed(op, var, args, body, self.params).unwrap_or(Expr::Num(0.0));
+                self.term(&e)?
+            }
             // Σ A^n/n! は e^A
             Expr::Binder { op, var, args, body } if op == "sum" && crate::views::matrix_language::may_be_matrix(body) && exponential_series(var, args, body).is_some() => {
                 let a = exponential_series(var, args, body).cloned().unwrap_or(Expr::Num(0.0));
@@ -1069,6 +1079,13 @@ impl<'a> Converter<'a> {
                     self.term(&e)?
                 }
             },
+            // 零空間・像の次元
+            Expr::Op { op, args } if op == "dim" && matches!(args.as_slice(), [Expr::Op { op, args }] if matches!(op.as_str(), "ker" | "im") && args.len() == 1) => {
+                let [Expr::Op { op: of, args }] = args.as_slice() else { return Err(Stop::NotFound("内部エラー: dim の形".into())) };
+                let m = super::matrix::EMat::of_term(&self.term(&args[0])?).filter(|m| m.a.iter().all(Term::is_number)).ok_or_else(|| Stop::NotFound("次元を求める行列の成分は、数にしてください".into()))?;
+                let rank = super::matrix::rank(&m);
+                Term::int(if of == "ker" { m.cols - rank } else { rank } as i64)
+            }
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
                 // 大きさを周りから決める I・O（ブロック行列の中だけ。文書 35 の DT2）
@@ -1689,6 +1706,9 @@ impl<'a> Converter<'a> {
                 if x.a.len() != y.a.len() {
                     return Err(Stop::NotFound("内積の成分の数が違います".into()));
                 }
+                // 複素数の成分は、後ろを共役に（描く道と同じ）
+                let turned = |t: &Term| t.is_number() && !super::ball::value(t, 64).is_ok_and(|b| b.is_real());
+                let y = if x.a.iter().chain(&y.a).any(turned) { conjugated(&y) } else { y };
                 add(x.a.iter().zip(&y.a).map(|(p, q)| mul(vec![p.clone(), q.clone()])).collect())
             }
             _ => return Err(Stop::NotFound(format!("@{op} の書き方はまだ厳密に計算できません"))),

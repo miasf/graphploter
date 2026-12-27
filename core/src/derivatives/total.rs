@@ -139,6 +139,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let chars: Vec<char> = line.chars().collect();
     let found = marks(&chars);
     let Some(v) = found.first().map(|m| m.by).filter(|v| found.iter().all(|m| m.by == *v)) else { return Ok(Some(plain(line))) };
+    // d/dt (x,y) = … は、x・y を決める連立の微分方程式
+    if v == 't' && crate::views::matrix_values::is_flow(&plain(line)) && !['x', 'y', 'z'].iter().any(|c| super::function(sheet, &c.to_string()).is_some()) {
+        return Ok(Some(plain(line)));
+    }
     // 変数によって変わるかもしれない座標の文字
     let candidates: &[char] = match v {
         'x' => &['y', 'z'],
