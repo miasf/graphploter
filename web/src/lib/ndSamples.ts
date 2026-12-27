@@ -27,7 +27,7 @@ export async function worldPoints(rows: readonly SampleRow[], observed: readonly
     if (!base) return null
     const size = rotDims(Math.max(base.space.dims, 1 + Math.max(...observed)))
     // 回さず・透視なし・箱なしの世界。表示範囲から外れた頂点が、見せる座標ごとに違って落ちるのを防ぐ（落ちると番号が合わない）
-    const nd = { turn: Float64Array.from({ length: size * size }, (_, k) => (k % (size + 1) === 0 ? 1 : 0)), depth: observed[3], distance: 0, lo: new Float64Array(size).fill(-Infinity), hi: new Float64Array(size).fill(Infinity) }
+    const nd = { turn: Float64Array.from({ length: size * size }, (_, k) => (k % (size + 1) === 0 ? 1 : 0)), depth: observed[3], distance: 0, lo: new Float64Array(size).fill(-Infinity), hi: new Float64Array(size).fill(Infinity), at: new Float64Array(0) }
     const space = { ...base.space, nd }
     const parts: { axes: [number, number, number]; points: Float32Array }[] = []
     for (let k = 0; k < observed.length; k += 3) {
