@@ -2042,6 +2042,7 @@ impl Compiler<'_> {
             renamed = body.substitute(&|n| (n == var).then(|| Expr::Var(fresh.clone())));
             &renamed
         };
+        let aim = target;
         let target = Program::compile_with(target, &coords, self.params)?;
         let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
         // 座標を使う入れ子の …（文書 19 の EL4。`expand.rs` の `nest_report`）: 文脈・種・前置きを、座標の後ろに穴・番号を並べた式にする。
@@ -2121,8 +2122,9 @@ impl Compiler<'_> {
         }
         let mut inner_vars = coords.clone();
         inner_vars.push(&fresh);
+        let quotient = if *sequence == 0.0 { crate::pointwise::quotient::Quotient::new(body, &fresh, aim, &coords, self.params) } else { None };
         let body = Program::compile_with(body, &inner_vars, self.params)?;
-        let limit = crate::pointwise::PointwiseLimit::new(body, target, *side as i8, *sequence != 0.0, *start);
+        let limit = crate::pointwise::PointwiseLimit::new(body, target, *side as i8, *sequence != 0.0, *start).with_quotient(quotient);
         Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
     }
 

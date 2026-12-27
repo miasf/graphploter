@@ -3670,13 +3670,24 @@ class Converter {
         const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
         // 多変数の極限 \lim_{(x,y)\to(a,b)}（文書 2 の X0。D8）
         const multi = multiLimitApproach(sub, sup)
+        if (multi?.condition) {
+          this.i = k
+          this.out += ` @mlimon((${multi.variables.join(',')}),(${multi.targets.join(',')});${multi.condition}) `
+          return
+        }
         if (multi) {
           this.i = k
           this.out += ` @mlim((${multi.variables.join(',')}),(${multi.targets.join(',')})) `
           return
         }
-        const { variable, target, side, sequence } = limitApproach(sub, sup)
+        const { variable, target, side, sequence, condition } = limitApproach(sub, sup, true)
         this.i = k
+        // 近づき方の条件 h ∈ E・h ∈ ℂ・x ≠ a（計算エンジンの derivatives/along.rs）
+        if (condition) {
+          if (side || !LIMIT_VARIABLE.test(variable)) throw new LatexError('近づき方の条件（x ∈ E など）は、x → a の形の極限に書いてください')
+          this.out += ` @limon(${variable},${target};${condition}) `
+          return
+        }
         // → の左が式 \lim_{2x\to1}・\lim_{x^2\to0^+}（文書 2 の X5。D12）: 左の式が近づく先に近づく近づき方すべて。
         // 変数（左の式の文字のうち、定義・パラメータでないもの）は計算エンジンが決める
         if (!LIMIT_VARIABLE.test(variable)) {
@@ -7687,13 +7698,18 @@ const LIMIT_VARIABLE = /^(?:[A-Za-z][0-9]*|theta|phi|rho|sigma|tau|mu|nu|\{[A-Za
  * 多変数の極限の下付き（文書 2 の X0。D8）: `(x,y)\to(a,b)`（3 変数まで。\left( \right) でもよい）なら変数と近づく先の成分。
  * 1 変数の形なら null（[`limitApproach`] が読む）。`x\to a, y\to b` は「(x, y) → (a, b) の形で」の誤り
  */
-function multiLimitApproach(sub: Token[] | null, sup: Token[] | null): { variables: string[]; targets: string[] } | null {
+function multiLimitApproach(sub: Token[] | null, sup: Token[] | null): { variables: string[]; targets: string[]; condition?: string } | null {
   let conditions = sub ?? []
   if (conditions[0] === '\\substack' && conditions[1] === '{' && conditions.at(-1) === '}') conditions = conditions.slice(2, -1)
   const groups = splitTop(conditions, (t) => t === ',' || t === ';' || t === '\\\\')
   // x → a, y → b（矢印が 2 つ以上）
   if (groups.filter((g) => splitTop(g, (t) => LIMIT_ARROWS.has(t)).length === 2).length >= 2) {
     throw new LatexError('多変数の極限は (x, y) → (a, b) の形で書いてください')
+  }
+  // 除く所の条件 (u,v) → (a,a), u ≠ v
+  if (groups.length === 2 && groups[1].some((t) => t === '\\ne' || t === '\\neq')) {
+    const whole = multiLimitApproach(groups[0], sup)
+    return whole && { ...whole, condition: setText(groups[1]).trim() }
   }
   const listed = listedLimitApproach(groups, sup)
   if (listed) return listed
@@ -7753,7 +7769,7 @@ function listedLimitApproach(groups: Token[][], sup: Token[] | null): { variable
   return { variables, targets }
 }
 
-function limitApproach(sub: Token[] | null, sup: Token[] | null) {
+function limitApproach(sub: Token[] | null, sup: Token[] | null, conditioned = false) {
   let conditions = sub ?? []
   if (conditions[0] === '\\substack' && conditions[1] === '{' && conditions.at(-1) === '}') {
     conditions = conditions.slice(2, -1)
@@ -7761,7 +7777,7 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const [head, domain, ...extra] = splitTop(conditions, (t) => t === ',' || t === ';' || t === '\\\\')
   // 矢印を略した \lim_n・\lim_{n}（文字 1 つだけ）は n → ∞（文書 21 の RD7）
   const bare = (head ?? []).filter((t) => !SPACES.has(t))
-  if (!domain && sup === null && bare.length === 1 && /^[A-Za-z]$/.test(bare[0])) return { variable: bare[0], target: '∞', side: 0, sequence: false }
+  if (!domain && sup === null && bare.length === 1 && /^[A-Za-z]$/.test(bare[0])) return { variable: bare[0], target: '∞', side: 0, sequence: false, condition: '' }
   const parts = splitTop(head, (t) => LIMIT_ARROWS.has(t))
   const invalid = () => new LatexError('lim の下に x → a の形で変数と近づく先を書いてください')
   if (extra.length > 0 || parts.length !== 2) throw invalid()
@@ -7780,6 +7796,7 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const domainText = domain ? new Converter(domain).run().replace(/\s/g, '') : ''
   const sequence = domainText === variable + '∈ℕ'
   let restrictedSide = 0
+  let condition = ''
   if (domain && !sequence) {
     // x>a と a<x は同じ側。極限点と異なる境界は方向の指定として読まない。
     const relation = /^(.*?)([<>])([^<>]+)$/.exec(domainText)
@@ -7787,11 +7804,13 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
     const isPoint = (s: string) => s === boundary || '(' + s + ')' === boundary || s === '(' + boundary + ')'
     if (relation && relation[1] === variable && isPoint(relation[3])) restrictedSide = relation[2] === '>' ? 1 : -1
     if (relation && relation[3] === variable && isPoint(relation[1])) restrictedSide = relation[2] === '<' ? 1 : -1
-    if (!restrictedSide) throw new LatexError('片側極限は x → a, x > a または x → a, x < a の形で書いてください')
+    // 近づき方の条件 h ∈ E・x ≠ a
+    if (!restrictedSide && conditioned && /^[^∈≠]+[∈≠][^∈≠]+$/.test(domainText)) condition = setText(domain).trim()
+    if (!restrictedSide && !condition) throw new LatexError('片側極限は x → a, x > a または x → a, x < a の形で書いてください')
   }
   const sides = [arrow, sign(mark?.[1] ?? mark?.[2] ?? ''), sign(zero?.[1] ?? ''), markedSide, restrictedSide].filter(Boolean)
   if ((sequence && sides.length > 0) || sides.some((side) => side !== sides[0])) throw new LatexError('極限の近づく向きが一致していません')
-  return { variable: variable.trim(), target, side: sides[0] ?? 0, sequence }
+  return { variable: variable.trim(), target, side: sides[0] ?? 0, sequence, condition }
 }
 
 // ---- 意味を付けた記号（文書 21 の RD14。D19〜D23）----

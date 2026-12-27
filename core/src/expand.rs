@@ -38,7 +38,7 @@ pub(crate) mod cycles;
 mod double_contour;
 mod endpoints;
 mod holomorphic;
-pub(crate) use holomorphic::{toward, EVERY_WAY, NOT_HOLOMORPHIC};
+pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
 mod many;
 pub(crate) use many::as_region;
@@ -6694,7 +6694,8 @@ impl<'a> Expander<'a> {
                 explain(&result.1);
                 return Ok(done(result));
             }
-            let removable = limit::removable_quotient(&expanded, &local, point, self.params);
+            let removable = limit::removable_quotient(&expanded, &local, point, self.params)
+                .or_else(|| crate::pointwise::quotient::at_point(&expanded, &local, point, self.params));
             let mut report = limit::analyze(&mut sample, var, point, side, removable, graph)?;
             if removable.is_none() {
                 limit::settle_slow_decay(&mut sample, &mut report)?;

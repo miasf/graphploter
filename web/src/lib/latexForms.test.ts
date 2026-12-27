@@ -104,6 +104,12 @@ for (const [latex, want] of [
   [R`\frac{\partial}{\partial\bar z}(z\bar z)`, '@diff({bar_z})(zconj(z))'],
   [R`\frac{\partial^2f}{\partial z\partial\bar z}`, '(@diff(z)@diff({bar_z})f)'],
   [R`\frac{\partial^2f}{\partial\bar z^2}`, '(@diff({bar_z},2)f)'],
+  // 近づき方の条件（core/src/derivatives/along.rs）
+  [R`\lim_{h\to0,\,h\in E}\frac{f(h)}{h}`, '@limon(h,0;h∈E)((f(h))/(h))'],
+  [R`\lim_{\substack{h\to0\\h\in\mathbb{C}}}\frac{\bar h}{h}`, '@limon(h,0;h∈ℂ)((conj(h))/(h))'],
+  [R`\lim_{x\to1,\,x\ne1}x`, '@limon(x,1;x≠1)x'],
+  [R`\lim_{\substack{(u,v)\to(1,1)\\u\ne v}}\frac{f(u)-f(v)}{u-v}`, '@mlimon((u,v),(1,1);u≠v)((f(u)-f(v))/(u-v))'],
+  [R`\lim_{x\to2,\,x>2}x`, '@lim(x,2,1)x'],
   [R`\frac{\partial f}{\partial\bar z}(1+i)=4`, '@diff({bar_z})f(1+i)=4'],
   [R`\frac{\partial f}{\partial\bar z}\cdot(1+i)`, '(@diff({bar_z})f)*(1+i)'],
   [R`\frac{\partial^2f}{\partial\bar z^2}(2)`, '@diff({bar_z},2)f(2)'],

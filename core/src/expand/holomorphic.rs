@@ -28,6 +28,24 @@ fn plain(e: &Expr, v: &str, size: bool) -> bool {
     found.get()
 }
 
+/// 変数 `v` の共役・実部・虚部・偏角・絶対値が無いか
+pub(crate) fn analytic(e: &Expr, v: &str) -> bool {
+    !plain(e, v, true)
+}
+
+/// i·h の積があるか
+fn imaginary_step(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        if let Expr::Bin(BinOp::Mul, a, b) = x {
+            let (i, h) = (|e: &Expr| matches!(e, Expr::Const(Constant::I)), |e: &Expr| matches!(e, Expr::Var(v) if v == "h"));
+            found.set(found.get() || i(a) && h(b) || h(a) && i(b));
+        }
+        None
+    });
+    found.get()
+}
+
 fn point(re: Expr, im: Expr) -> Expr {
     Expr::Bin(BinOp::Add, Box::new(re), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(Constant::I)), Box::new(im))))
 }
@@ -179,7 +197,13 @@ impl Expander<'_> {
             local.push('#');
         }
         let opened = isolated(|| self.limit_body(&body.substitute(&|n| (n == var).then(|| Expr::Var(local.clone()))))).ok()?;
-        let whole = at.im != 0.0 || (usual(var) || var == "h") && plain(&opened, &local, false);
+        // ih と書いた h は、虚軸の向きの実数の刻み（複素ステップ Im f(x+ih)/h）
+        if var == "h" && imaginary_step(body) {
+            return None;
+        }
+        let forced = var.starts_with(crate::derivatives::along::COMPLEX);
+        let var = var.strip_prefix(crate::derivatives::along::COMPLEX).unwrap_or(var);
+        let whole = forced || at.im != 0.0 || (usual(var) || var == "h") && plain(&opened, &local, false);
         if !whole && !(usual(var) && plain(&opened, &local, true)) || !self.free_names(&opened, &local).is_empty() {
             return None;
         }

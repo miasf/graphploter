@@ -35,6 +35,7 @@ use std::sync::{Mutex, MutexGuard};
 
 pub mod integral;
 pub(crate) mod mend;
+pub(crate) mod quotient;
 pub mod ranged;
 pub mod series;
 
@@ -157,6 +158,8 @@ pub struct PointwiseLimit {
     integral: Option<integral::PointIntegral>,
     /// 範囲に座標の入る Σ・Π（文書 36 の RG3。[`ranged`]）。ほかの極限では None
     ranged: Option<ranged::RangedSum>,
+    /// 差分の割り算の極限を、微分した式の比で求める道（[`quotient`]）。作れない式では None
+    quotient: Option<quotient::Quotient>,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
     /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`。
     /// 真偽は、入れ子の … の点を境目を詰めている間（[`DEEP`]）に深く調べた結果か
@@ -200,8 +203,15 @@ impl PointwiseLimit {
             series: None,
             integral: None,
             ranged: None,
+            quotient: None,
             memo: Mutex::new(HashMap::default()),
         }
+    }
+
+    /// 差分の割り算として求める道を付ける（[`quotient`]）
+    pub(crate) fn with_quotient(mut self, quotient: Option<quotient::Quotient>) -> PointwiseLimit {
+        self.quotient = quotient;
+        self
     }
 
     /// 座標を含む ∞ の積（文書 19 の EL11）。`product` の命令列の最初の変数は座標（`target` と同じ並び）
@@ -282,6 +292,7 @@ impl PointwiseLimit {
             series: None,
             integral: None,
             ranged: None,
+            quotient: None,
             memo: Mutex::new(HashMap::default()),
         }
     }
@@ -399,6 +410,18 @@ impl PointwiseLimit {
         if let Some(product) = &self.product {
             return which.iter().map(|&i| product_point(product, &coords.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();
         }
+        if let Some(quotient) = &self.quotient {
+            let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
+            let values = quotient.values(&picked.iter().map(Vec::as_slice).collect::<Vec<_>>(), which.len());
+            let rest: Vec<usize> = which.iter().zip(&values).filter(|(_, v)| v.is_none()).map(|(&i, _)| i).collect();
+            let mut sampled = if rest.is_empty() { Vec::new() } else { self.sampled(coords, &rest) }.into_iter();
+            return values.into_iter().map(|v| v.map_or_else(|| sampled.next().unwrap_or(Point::Unknown), Point::Value)).collect();
+        }
+        self.sampled(coords, which)
+    }
+
+    /// 標本で近づけて調べる
+    fn sampled(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
         let m = which.len();
         let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
         let picked_refs: Vec<&[f64]> = picked.iter().map(Vec::as_slice).collect();

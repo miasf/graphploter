@@ -5,6 +5,7 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
 //! | [`subgradient`] | 劣微分 $\partial f(a)$・クラークの劣微分 $\partial_Cf(a)$ |
 //! | [`sided`] | $D_+f(a)$・$D_-f(a)$・$f'_+(a)$・$f'(a+0)$・$D^+f(a)$（ディニ微分）・$D_{\mathrm{sym}}f(a)$（対称微分） |
 //! | [`matrix`] | 行列の写像の $Df(X)[H]$・$D\det(A)[H]$（積の順を保つ） |
@@ -28,6 +29,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
+pub(crate) mod along;
 mod calc;
 mod direction;
 mod distribution;
@@ -46,7 +48,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
+const STEPS: &[Step] = &[along::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -117,7 +119,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac"].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;

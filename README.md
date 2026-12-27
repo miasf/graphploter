@@ -1717,6 +1717,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   ⚙ の **段 m** で初めの $m$ 項の部分積も描ける（D28。下の「入れ子」の段 m と同じ欄。説明は「Π の ∞ を k = 1 から 3 項の部分積で打ち切った値（⚙ の段 m）」）
 - 極限: `\lim_{x\to0}\frac{\sin x}{x}`（`lim` と手入力するか、数式キーボードの「∑∫∈」→「微積」から入力）。`x\to a^{+}` は右から、`x\to a^{-}` は左から近づく。
   `x\downarrow a`・`x\searrow a`・`x\to a+0` は右から、`x\uparrow a`・`x\nearrow a`・`x\to a-0` は左から（日本式の `x\to+0`・`x\to-0` も、0 に右から・左から）。同じ向きは `\lim_{x\to a,\,x>a}` や `\lim_{\substack{x\to a\\x>a}}` のように条件でも書ける。
+  **近づき方の条件**: `\lim_{h\to0,\,h\in E}` は、集合 $E$ の中だけから近づける極限（$E$ は区間・$\mathbb Q$・点の列 $\{\frac1n\mid n\in\mathbb N\}$ など）。
+  $a$ が $E$ の集積点でなければ「この極限は考えられません」、実数の全体からは振動しても $E$ に沿えば決まる極限（$\lim_{h\to0,\,h\in\{1/n\}}\sin\frac\pi h=0$）はその値を答える。
+  `h\in\mathbb{C}` は複素数・`h\in\mathbb{R}` は実数の $h$（$\frac{\bar h}h$ は、実数なら 1、複素数なら極限なし）。`x\ne a`・`(u,v)\to(a,a),\ u\ne v` は、分母が 0 になる所を除く条件。
+  $f(x+ih)$ のように $ih$ と書いた $h$ は、虚軸の向きの実数の刻みと読む（$\lim_{h\to0}\frac{\operatorname{Im}f(x+ih)}h=f'(x)$）。
   矢印を略した `\lim_n a_n`・`\lim_{n}`（下が文字 1 つだけ）は $n \to \infty$。
   上極限・下極限 `\limsup_{n\to\infty}(-1)^n\left(1+\frac1n\right)`・`\liminf`（`\overline{\lim}`・`\underline{\lim}`・`\varlimsup` も。下付きは `\lim` と同じ）は、
   数列なら末尾の上限 $s_N = \max_{N \le k \le 4N} a_k$ を $N = 2^j$ で並べて今の極限と同じ外挿で（外挿が決まらなければ $k \le 16384$ までの上限）、
