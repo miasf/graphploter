@@ -502,6 +502,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
   // 微分形式の行 θ=g^{-1}dg・dθ+θ∧θ=0 の θ は、形式の名前か、形式の中の座標（文書 39 の WF7）
   if (!defined.has('d') && /(?:^|[^A-Za-z{_])d\s*(?:[A-Za-z(⟦]|\{)/.test(t) && /∧|⟦|\^\(-1\)|^(?:theta|phi)\s*=/.test(t)) return null
+  // 計量の行 ds²=… と、クリストッフェル記号・共変微分の等式の r・θ は、計量の座標の名前（core/src/derivatives/covariant.rs が真偽を答える）
+  if (/^ds\^\(2\)\s*=|\{Gamma\}\s*(?:_\d+)?\s*[_^]\(|@bdiff\((?:\{?\w+\}?\s*'|[A-Zijk])|@bdiff\((?:r|theta|phi)\)\s*[A-Zg](?![a-z])/.test(t)) return null
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）

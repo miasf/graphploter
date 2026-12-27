@@ -242,6 +242,18 @@ fn inner_products_use_the_metric() {
     ]);
 }
 
+/// 計量の行と、違う座標の場
+#[test]
+fn a_metric_in_other_coordinates() {
+    check(&[
+        (Both, &["ds^(2)=dr^(2)+r^(2)d theta ^(2)", "X(x,y)=(-y,x)", "h(x,y)=x"], "Xh=-y", Yes),
+        (Both, &["ds^(2)=dr^(2)+r^(2)d theta ^(2)", "X(x,y)=(-y,x)", "h(x,y)=x"], "Xh=y", No),
+        (Both, &["ds^(2)=dr^(2)+r^(2)d theta ^(2)", "X(x,y)=(-y,x)"], "@bdiff(X) X=(-x,-y)", Yes),
+        (Both, &["ds^(2)=dr^(2)+r^(2)d theta ^(2)", "X(x,y)=(-y,x)"], "@bdiff(X) X=(x,y)", No),
+        (Both, &["ds^(2)=dr^(2)+r^(2)d theta ^(2)", "X(x,y)=(-y,x)"], "@bdiff(i) X^(j)= @diff(i) X^(j)+{Gamma}_(ik)^(j)X^(k)", Nothing),
+    ]);
+}
+
 /// LaTeX の直しで届く形
 #[test]
 fn rows_from_the_screen() {

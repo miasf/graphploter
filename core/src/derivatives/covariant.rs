@@ -460,12 +460,23 @@ impl<'a> Eval<'a> {
         let book = Book::new(lines, sheet.params);
         let mut opaque = BTreeSet::new();
         let own = (0..s.len_tokens()).any(|k| indexed_gamma(s, k, sheet));
-        let chart = if has_metric(sheet) {
+        // 計量の行の座標が (r, θ) で、行の場が (x, y) の関数なら、その計量は使えない
+        let metric = has_metric(sheet).then(|| {
             // 行列の計量の座標は、行に書いた添字の文字と、場の引数からも決める（曲線の時刻 t は座標でない）
             let labels = (0..s.len_tokens()).flat_map(|k| if var(s, k).is_some() { slots(s, k + 1, "") } else { Vec::new() }).map(|x| x.0);
             let args = s.names().into_iter().filter_map(|v| function(sheet, &v)).filter(|f| f.0.len() > 1).flat_map(|f| f.0);
             let letters: Vec<String> = labels.chain(args).filter(|l| matches!(l.as_str(), "x" | "y" | "z" | "u" | "v" | "r" | "theta" | "phi")).map(|l| written(&l)).collect();
-            let m = book.chart(&letters.join(" "))?;
+            book.chart(&letters.join(" "))
+        }).transpose()?;
+        let foreign = metric.as_ref().is_some_and(|m| s.names().iter().filter_map(|v| vector_function(sheet, v.strip_prefix("D_").unwrap_or(v))).filter(|f| f.0.len() == f.1).any(|f| f.0.iter().any(|a| !m.names.iter().any(|c| c.name() == unwritten(a)))));
+        let uses_metric = own || (0..s.len_tokens()).any(|k| indexed_tensor(s, k, sheet) || braces(s, k, sheet).is_some() || var(s, k) == Some("g"));
+        if let Some(m) = metric.as_ref().filter(|_| foreign) {
+            if uses_metric {
+                return Err(format!("ベクトル場の引数と、計量の座標 {} が違います（同じ座標で書いてください）", m.order()));
+            }
+            book.say_line(&format!("計量の行の座標 {} と場の引数が違うので、その計量は使わず、場の座標の標準の計量で計算しました", m.order()));
+        }
+        let chart = if let Some(m) = metric.filter(|_| !foreign) {
             Chart { names: m.names.iter().map(|c| c.name()).collect(), metric: m.rows.clone(), inverse: m.inverse().to_vec(), label: m.label().to_string(), gamma: Default::default() }
         } else {
             // 場の引数の文字（無ければ、関数の引数の文字）
@@ -1172,8 +1183,18 @@ impl<'a> Eval<'a> {
         }).collect()
     }
 
+    /// 関数 `name` の引数が、この座標のものか（極座標の (r, θ) と直交座標の (x, y) を、並びだけで入れ替えない）
+    fn fits(&self, name: &str) -> R<()> {
+        let round = |v: &[String]| v.iter().any(|a| matches!(unwritten(a).as_str(), "r" | "theta" | "phi"));
+        match function(self.sheet, name) {
+            Some((a, _)) if a.len() == self.chart.n() && a.len() > 1 && round(&a) != round(&self.chart.names) => Err(format!("{}({}) の引数が、座標 ({}) と違います（同じ座標で書いてください）", screen_name(name), a.iter().map(|a| screen_name(&unwritten(a))).collect::<Vec<_>>().join(", "), self.chart.listed())),
+            _ => Ok(()),
+        }
+    }
+
     /// ベクトル場 `name` の、座標の点での値
     fn field(&self, name: &str) -> R<Val> {
+        self.fits(name)?;
         let v = Val::vector(self.applied(name, &self.symbols(), 0)?);
         self.sized(&v)?;
         Ok(v)
@@ -1185,6 +1206,7 @@ impl<'a> Eval<'a> {
             let call = (s.tok(k + 1) == Some(&Tok::LParen)).then(|| s.close(k + 1)).flatten().filter(|e| *e < b);
             let known = is_field(self.sheet, v) || function(self.sheet, v).is_some_and(|f| f.0.len() == self.chart.n()) && v != "g";
             if known {
+                self.fits(v)?;
                 let c = self.applied(v, &self.symbols(), 0)?;
                 let v = if is_field(self.sheet, v) { Val::vector(c) } else { Val::scalar(c[0].clone()) };
                 let Some(e) = call else { return Ok((v, k + 1, None)) };
@@ -1745,6 +1767,7 @@ impl<'a> Eval<'a> {
             if called || args.len() != self.chart.n() {
                 continue;
             }
+            self.fits(v)?;
             out.push_str(&s.chars(from, s.end(j)));
             out.push_str(&format!("({})", self.chart.names.iter().map(|n| written(n)).collect::<Vec<_>>().join(",")));
             from = s.end(j);
