@@ -192,7 +192,8 @@ fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> 
             let mut free = Vec::new();
             rest.iter().for_each(|f| f.collect_vars(&mut free));
             let v = free.into_iter().find(|v| !vars.contains(v) && !x.params.contains_key(v) && !crate::expand::is_defined(v))?;
-            if rest.iter().any(|f| matches!(f, Formula::In(..))) {
+            // 値の決まっていない n・媒介変数 t だけの行は、数えられないと言う
+            if !crate::expand::is_argument(&v) && !matches!(v.as_str(), "x" | "y" | "z") || rest.iter().any(|f| matches!(f, Formula::In(..))) {
                 return None;
             }
             // 1 次でない端 #{k ∈ ℕ ∣ k² ≤ n} は、和の側が端を見つける
@@ -543,7 +544,15 @@ pub(crate) fn innercontent(x: &mut Expander, args: &[Expr]) -> Result<Val, Strin
 
 /// $|A|$（有限集合なら個数、ほかは長さ・面積・体積）
 pub(crate) fn size(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    command(x, "size", args)
+    match command(x, "size", args) {
+        // 定義の行 f(n) = |{k ∈ ℤ ∣ 1 ≤ k ≤ n, …}| は、#{…} と同じく、引数の入った範囲の和に
+        Err(e) if !e.contains("'#") => {
+            let integers = |s: &Expr| matches!(set_of(s), Some(SetE::Builder { point, cond }) if crate::bound::distinct_names(point).is_some_and(|v| super::set_of_sets::integer_conditions(cond, &v.into_iter().map(String::from).collect::<Vec<_>>()).is_some()));
+            let count = args.last().filter(|s| integers(s)).and_then(|set| count_as_sum(x, &[Expr::Var("count".into()), set.clone()]));
+            count.unwrap_or(Err(e))
+        }
+        r => r,
+    }
 }
 
 /// 長さ

@@ -491,7 +491,7 @@ mod tests {
         assert_eq!(res("x-a", "x-b"), "a-b");
         assert_eq!(res("x-b", "x-a"), "-a+b");
         // Res(f, g) = (−1)^{mn} Res(g, f)
-        assert_eq!(res("x^3-2", "x-1"), "-1");
+        assert_eq!(res("x^3-2", "x-1"), "1");
         assert_eq!(res("x-1", "x^3-2"), "-1");
         assert_eq!(res("x^2+1", "x^2-1"), "4");
         // 同じ根があれば 0

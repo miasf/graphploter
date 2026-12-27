@@ -187,6 +187,11 @@ fn definitions_give_the_same_numbers() {
         "f(n)=abs( ⦃k∣(k∈ℤ)∧(1<=k<=n, gcd (k,n)=1)⦄ )",
     ] {
         values(&page(&[def]), &[("f(20)", 8.0), ("f(7)", 6.0), ("f(1)", 1.0)]);
+        // 定義の行そのもの（前は「要素の数を比べられません」の誤り）
+        says(&page(&[def]), &[(def, "f の定義")]);
+    }
+    for def in ["N(n)={count} (⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x>=0, y>=0, 2x+5y<=n)⦄)", "N(n)={count} (⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(a^(2)+b^(2)=n)⦄)", "N(n)={count} (⦃d∣d∣n⦄)"] {
+        says(&page(&[def]), &[(def, "N の定義")]);
     }
     values(&page(&["phi (n)={count} (⦃k∣(k∈ℤ)∧(k<=n)∧(gcd (k,n)=1)⦄)"]), &[("phi (20)", 8.0)]);
     values(&page(&["f(n)={count} (⦃d∣(d∈ℕ)∧(d∣n)⦄)"]), &[("f(20)", 6.0), ("f(13)", 2.0)]);

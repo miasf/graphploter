@@ -110,9 +110,9 @@ pub(super) fn value(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 }
 
 /// 出力が b になる割合の定義 $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$: b が 0・1 のときの 2 点。
-/// 個数が b で変わるので、今までは「有限集合と分からない」の誤りだった行だけ
+/// 個数が b で変わるので、今までは「有限集合と分からない」の誤りだった行だけ。整数を動く個数 $\#\{k\in\mathbb N\mid k\le n\}$ は、ふつうの関数
 pub(super) fn shares(row: &Row) -> Result<Shaped, String> {
-    if crate::claim::size_refusal(row.source).is_none() {
+    if row.source.contains(['ℤ', 'ℕ']) || crate::claim::size_refusal(row.source).is_none() {
         return Ok(Shaped::No);
     }
     let Some((name, args)) = crate::parser::definition_head(row.source).filter(|h| h.1.len() == 1) else { return Ok(Shaped::No) };

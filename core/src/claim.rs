@@ -131,6 +131,7 @@ pub(crate) fn size_refusal(source: &str) -> Option<String> {
     if !source.contains("abs(") && !source.contains("{count}") {
         return None;
     }
+
     // 座標の入った行 y = |{t ∈ A ∣ t > x}| は、グラフ
     let rest = outside(source);
     if !rest.contains(['=', '<', '>', '≠', '≤', '≥']) || rest.contains(['x', 'y', 'z']) {
