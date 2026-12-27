@@ -168,7 +168,10 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
         }
         let ends: Vec<P3> = (0..4).filter(|&e| sign[ring[e]] != sign[ring[(e + 1) % 4]]).map(|e| (ring[e], ring[(e + 1) % 4])).map(|(a, b)| cross(a, b)).collect();
         for pair in ends.chunks_exact(2) {
-            out.extend(crate::origin::seg2([pair[0][0], pair[0][1]], [pair[1][0], pair[1][1]]));
+            let s = crate::origin::seg2([pair[0][0], pair[0][1]], [pair[1][0], pair[1][1]]);
+            if s[..3] != s[3..6] {
+                out.extend(s);
+            }
         }
     }
     *line = out;

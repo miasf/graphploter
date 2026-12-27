@@ -84,11 +84,21 @@ fn alone(found: &mut Vec<Speck>, positions: &[f32], side: f64) {
     if found.is_empty() {
         return;
     }
+    // 小さい部分も頂点も多いことがある（細かい波）ので、近い升だけを見る
+    let reach = side / 80.0;
+    let key = |p: P3| p.map(|v| (v / reach).floor() as i64);
+    let mut cells: crate::adaptive::HashMap<[i64; 3], Vec<usize>> = Default::default();
+    for (k, f) in found.iter().enumerate() {
+        let c = key(f.center);
+        for d in 0..27 {
+            cells.entry([c[0] + d % 3 - 1, c[1] + d / 3 % 3 - 1, c[2] + d / 9 - 1]).or_default().push(k);
+        }
+    }
     let mut crowded = vec![false; found.len()];
     for p in positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(crate::origin::abs3) {
-        for (f, c) in found.iter().zip(&mut crowded) {
-            let far = (0..3).map(|c| (p[c] - f.center[c]).abs()).fold(0.0, f64::max);
-            *c |= far > f.width && far < side / 80.0;
+        for &k in cells.get(&key(p)).into_iter().flatten().filter(|&&k| !crowded[k]).collect::<Vec<_>>() {
+            let far = (0..3).map(|c| (p[c] - found[k].center[c]).abs()).fold(0.0, f64::max);
+            crowded[k] = far > found[k].width && far < reach;
         }
     }
     let mut crowded = crowded.iter();

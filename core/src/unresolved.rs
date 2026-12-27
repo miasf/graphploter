@@ -191,7 +191,11 @@ fn trace(prog: &Program, dom: Domain, n: usize, out: &mut Vec<f32>) {
             _ => &[],
         };
         for &(a, b) in pairs {
-            out.extend(crate::origin::seg2([ends[a][0], ends[a][1]], [ends[b][0], ends[b][1]]));
+            let s = crate::origin::seg2([ends[a][0], ends[a][1]], [ends[b][0], ends[b][1]]);
+            // 格子点をちょうど通る所の長さの無い線は、画面が点とみなして丸を付ける
+            if s[..3] != s[3..6] {
+                out.extend(s);
+            }
         }
     }
 }

@@ -149,7 +149,8 @@ fn fine_waves_are_not_other_curves() {
         assert!(k.contains("細かすぎて"), "{row}: {k}");
     }
     let g = flat("sin(150x)=0");
-    assert!(!g.kind.contains("細かすぎて"));
+    assert!(!g.kind.contains("細かすぎて") && g.points.is_empty(), "{:?}", g.points);
+    assert!(flat("sin(50x)sin(50y)=1/2").points.is_empty());
     close(g.solid, 4770.0, 0.01, "477 本の縦線");
     all_on(&Sets::new(), "sin(150x)=0", 2e-3, |p| {
         let t = p[0] * 150.0 / PI;

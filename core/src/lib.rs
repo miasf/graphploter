@@ -10712,8 +10712,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let fine = if checked.is_none() { unresolved::mend_2d(prog, dom, res2, ctx.refine, line, extra) } else { None };
             b.kind.push_str(fine.unwrap_or_default());
             // 見えないほど小さい閉じた曲線: 場所を言い、画素ごとの描き方でも消えないように、添えの線でも描く
-            let (small, own) = specks::loops_2d(line, dom);
-            if !small.is_empty() && fine.is_none() {
+            let (small, own) = if fine.is_none() { specks::loops_2d(line, dom) } else { Default::default() };
+            if !small.is_empty() {
                 b.kind.push_str(&specks::note(&small, "閉じた曲線", 2));
                 if !b.extra.is_empty() {
                     b.extra.extend([f32::NAN; 3]);
