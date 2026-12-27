@@ -56,9 +56,29 @@ pub(crate) fn forget() {
 }
 
 /// 数直線の区間。空・端の無い側は None
-enum Slopes {
+pub(super) enum Slopes {
     Empty,
     Between(Option<Term>, Option<Term>),
+}
+
+impl Slopes {
+    /// 符号を替えた傾きの集合
+    pub(super) fn reversed(self) -> Slopes {
+        use crate::exact::term::neg;
+        match self {
+            Slopes::Empty => Slopes::Empty,
+            Slopes::Between(l, h) => Slopes::Between(h.map(neg), l.map(neg)),
+        }
+    }
+}
+
+/// 直積の因子に書く形
+pub(super) fn interval(s: &Slopes) -> String {
+    match s {
+        Slopes::Empty => "∅".into(),
+        Slopes::Between(Some(l), Some(h)) if l == h => format!("⦃{}⦄", to_engine(l)),
+        Slopes::Between(l, h) => format!("{},{}", l.as_ref().map_or("(-∞".into(), |l| format!("[{}", to_engine(l))), h.as_ref().map_or("∞)".into(), |h| format!("{}]", to_engine(h)))),
+    }
 }
 
 pub(super) fn not_above(a: &Term, b: &Term) -> Option<bool> {
@@ -149,7 +169,12 @@ fn support(f: &str, a: &str, right: bool, sheet: &Sheet) -> Option<Edge> {
 }
 
 /// 定義のとおりの劣微分
-fn slopes(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
+pub(super) fn slopes(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
+    everywhere(f, a, sheet).or_else(|e| super::supports::inside(f, a, sheet).ok_or(e))
+}
+
+/// 全部の点で値のある関数の劣微分
+fn everywhere(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
     let quotient = format!("(({f}(x)-{f}({a}))/(x-({a})))");
     if let (Edge::At(l), Edge::At(r)) = (limit_of(&quotient, a, -1, sheet), limit_of(&quotient, a, 1, sheet)) {
         if not_above(&l, &r) == Some(false) {
@@ -160,6 +185,9 @@ fn slopes(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
         if l == r && always(&format!("@forall(x) {f}(x)>={f}({a})+({})(x-({a}))", to_engine(&l)), sheet) == Some(false) {
             return Ok(Slopes::Empty);
         }
+    }
+    if super::supports::steps(f, a, sheet) {
+        return Ok(Slopes::Empty);
     }
     let end = |right: bool| support(f, a, right, sheet).or_else(|| extreme(f, a, right, sheet));
     let (Some(low), Some(high)) = (end(false), end(true)) else {
@@ -229,7 +257,7 @@ fn clarke(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
     Ok(Slopes::Between(Some(out.0), Some(out.1)))
 }
 
-fn text(s: &Slopes, v: &str) -> String {
+pub(super) fn text(s: &Slopes, v: &str) -> String {
     match s {
         Slopes::Empty => "∅".into(),
         Slopes::Between(None, None) => "ℝ".into(),
@@ -243,7 +271,7 @@ fn text(s: &Slopes, v: &str) -> String {
 }
 
 /// 注に書く区間「[−1, 2]」
-fn shown(s: &Slopes) -> String {
+pub(super) fn shown(s: &Slopes) -> String {
     let n = |t: &Option<Term>, inf: &str| t.as_ref().map_or(inf.into(), |t| crate::exact::plain::text(t).unwrap_or_else(|| to_engine(t)));
     match s {
         Slopes::Empty => "∅（空）".into(),
@@ -352,8 +380,21 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             super::remember(names);
             continue;
         }
+        if args.len() > 2 && !f.clarke {
+            let at = super::direction::components(&f.at.split(',').map(String::from).collect::<Vec<_>>(), args.len(), sheet).ok_or_else(|| format!("劣微分 ∂{name}({}) の点は、{} つの成分で書いてください", f.at, args.len()))?;
+            let (t, said) = with_definitions(sheet, || super::supports::separable(&g, &args, &at, sheet))?;
+            notes.push(format!("∂{name}({}) = {said}（劣微分。変数ごとの劣微分の直積）", at.join(", ")));
+            let mut names = vec![f.name.clone()];
+            names.extend(super::slope::names(&f.at, sheet));
+            out.push_str(&s.chars(from, s.start(f.from)));
+            out.push_str(&t);
+            from = s.end(f.to);
+            k = f.to + 1;
+            super::remember(names);
+            continue;
+        }
         if args.len() != 1 {
-            return Err(format!("{what}は、{} 変数の関数で計算できます（{name} は {} 変数です）", if f.clarke { "1" } else { "1・2" }, args.len()));
+            return Err(format!("{what}は、1 変数の関数で計算できます（{name} は {} 変数です）", args.len()));
         }
         let (set, at, place) = with_definitions(sheet, || {
             let Some(place) = number(&f.at, sheet) else {

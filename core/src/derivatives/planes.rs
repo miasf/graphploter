@@ -42,7 +42,7 @@ fn zero(t: &Term) -> Option<bool> {
 }
 
 /// 全平面でなめらかな式か（[`super::distribution::entire`] の 2 変数の版）
-fn smooth(t: &Term) -> bool {
+pub(super) fn smooth(t: &Term) -> bool {
     match t {
         Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
         Term::Add(v) | Term::Mul(v) => v.iter().all(smooth),

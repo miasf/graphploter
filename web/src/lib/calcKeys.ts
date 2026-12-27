@@ -219,7 +219,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     ],
   },
   {
-    // 微分の仲間（文書 41 の CG2・CG4・RD15 の差分）。1 段目は分数階・q・片側・劣微分、2 段目は番号や幅で引く差分、3 段目は汎関数と超関数
+    // 微分の仲間（文書 41 の CG2・CG4・RD15 の差分）。1 段目は分数階・q・片側・劣微分、2 段目は番号や幅で引く差分、3 段目は汎関数・超関数・形状・距離・シュワルツ
     title: '微分の種類',
     rows: [
       [
@@ -230,7 +230,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('D₊f', 'D_{+}f\\left(#?\\right)', '右からの微分係数 D₊f(a)（長押しで、上極限で決める D⁺f(a)）'), variants: ['D^{+}f\\left(#?\\right)'] },
         key('D₋f', 'D_{-}f\\left(#?\\right)', '左からの微分係数 D₋f(a)'),
         key("f′(a+0)", "f'\\left(#?+0\\right)", '導関数の右からの極限 f′(a+0)（右からの微分係数とは別）'),
-        { ...key('∂f(a)', '\\partial f\\left(#?\\right)', '劣微分 ∂f(a)（下から支える直線の傾きの全部。長押しで、2 変数・クラークの ∂_C f(a)）'), variants: ['\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'] },
+        { ...key('∂f(a)', '\\partial f\\left(#?\\right)', '劣微分 ∂f(a)（下から支える直線の傾きの全部。長押しで、2 変数・クラークの ∂_C f(a)・余微分 D^*f(a)(v)）'), variants: ['D^{*}f\\left(#?\\right)\\left(#?\\right)', '\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'] },
       ],
       [
         { ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ）'), variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}'] },
@@ -246,6 +246,9 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         },
         key('⟨Dδ,φ⟩', '\\left\\langle D\\delta,\\varphi\\right\\rangle', '超関数の微分を、試す関数 φ に当てた値'),
         key('H′=δ', "H'=\\delta", '階段関数の微分は、デルタ（超関数の等式）'),
+        key('dJ(Ω)[V]', 'dJ\\left(\\Omega\\right)\\left[V\\right]', '形状微分 dJ(Ω)[V]（領域 Ω を場 V の向きに動かしたときの J の変わり方。J(D) = ∬_D g dA・Ω = {(x, y) | …}・V(x, y) = (…) の行と一緒に）'),
+        key('|γ̇|(t)', '\\left|\\dot{\\gamma}\\right|\\left(#?\\right)', '距離微分 |γ̇|(t)（曲線 γ の点の動く速さ。lim |γ(s) − γ(t)| / |s − t|）'),
+        { ...key('{f,x}', '\\left\\{f,x\\right\\}', 'シュワルツ微分 {f, x} = f‴/f′ − (3/2)(f″/f′)²（1 次分数の関数なら 0。長押しで S(f)(x)）'), variants: ['S\\left(f\\right)\\left(x\\right)'] },
       ],
     ],
   },

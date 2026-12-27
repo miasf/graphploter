@@ -397,7 +397,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 点の内積・長さの式だけの行 p(t)·v・‖p(t)‖ は、横が t のグラフ
     ("vector_values", vector_values::row),
     // Δ・∇・Σ だけの、文字の入った等式（文書 41 の CG4）。ほかの機能の後で
-    ("discrete_late", crate::discrete::letters::late),
+    ("discrete_late", crate::derivatives::moving::late),
 ];
 
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。

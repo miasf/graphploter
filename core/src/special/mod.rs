@@ -157,6 +157,10 @@ pub fn binomial(n: C, r: C) -> C {
             return sign * binomial(C::new(ri - ni - 1.0, 0.0), r);
         }
     }
+    // r が大きい整数なら、ガンマ関数が桁あふれする（nCr(1/2, 171) が 0 になる）ので、定義の積 n(n−1)…(n−r+1)/r! で
+    if let Some(k) = as_integer(r).filter(|k| (140.0..=DIRECT_LIMIT).contains(k)) {
+        return (0..k as usize).fold(C::new(1.0, 0.0), |v, j| v * (n - j as f64) / (j as f64 + 1.0));
+    }
     // 実数なら、割り算も実数で（複素数の割り算は遅く、途中で桁あふれしやすい）。有限でなければ複素数で計算し直す
     if n.im == 0.0 && r.im == 0.0 {
         let v = gamma(n + 1.0).re / (gamma(r + 1.0).re * gamma(n - r + 1.0).re);
