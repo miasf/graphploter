@@ -224,7 +224,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         // D_v f(p)（v は決めたベクトルの名前）
         let named = matches!(s.tok(k), Some(Tok::Var(d)) if d == "D") && s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 4) == Some(&Tok::RParen);
         if let (true, Some(Tok::Var(v)), Some(Tok::Var(f))) = (named, s.tok(k + 3), s.tok(k + 5)) {
-            let many = function(sheet, f).is_some_and(|(a, r)| a.len() > 1 && !r.contains(['∧', '∨', '¬', '⊕']));
+            let many = function(sheet, f).is_some_and(|(a, r)| a.len() > 1 && (r.contains("@cases(") || !r.contains(['∧', '∨', '¬', '⊕'])));
             if vector(sheet, v) && many {
                 let v = crate::views::written(v);
                 match (s.tok(k + 6) == Some(&Tok::LParen)).then(|| s.close(k + 6)).flatten() {

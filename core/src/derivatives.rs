@@ -5,6 +5,10 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`spelled`] | 同じ微分のほかの書き方 $f''_+(a)$・$\frac{\partial^+f}{\partial x}$・$D_xf(p)$・$df(p)(v)$・$f'(p;v)$・$D_v^2f(p)$ |
+//! | [`held`] | 止める文字を書いた偏微分 $\left(\frac{\partial f}{\partial x}\right)_u$ |
+//! | [`squeeze`] | 多変数の極限の等式（全微分の定義の文）を、はさみうちで |
+//! | [`chain`] | 引数を省いた $\frac d{dt}f(x,y)$（$x(t)$・$y(t)$ の行があるとき） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
@@ -22,6 +26,7 @@
 //! | [`distribution`] | 超関数の微分 $\langle Du,\varphi\rangle$・$H'=\delta$ |
 //! | [`whole`] | 点を決めない写像の微分 $DF$・$D(G\circ F)$ の行（点ごとに 1 次の写像） |
 //! | [`slope`] | $f'(a)$ が無限大・左右で違う点 |
+//! | [`letters`] | 決まっていない文字の残る $f_x(a,b)$・$\nabla f(1,1)\cdot(a,b)$ を、文字のまま |
 //! | [`operators`] | 自分で決めた微分・積分 $L(J(p))(x)=p(x)$（計算は [`calc`]） |
 //!
 //! - 読む形が無ければ、字の並びだけ見てすぐ帰る。利用者が同じ名前（$D$ など）を決めていれば、今までの読みのまま
@@ -37,11 +42,14 @@ use crate::textbook::{Read, Sheet};
 
 pub(crate) mod along;
 mod calc;
+mod chain;
 mod direction;
 mod distribution;
 mod flow;
 mod formula;
 mod functional;
+mod held;
+mod letters;
 mod matrix;
 mod named;
 pub(crate) mod operators;
@@ -52,6 +60,8 @@ mod ratio;
 pub(crate) mod show;
 mod sided;
 mod slope;
+mod spelled;
+mod squeeze;
 pub(crate) mod subgradient;
 mod total;
 mod vector_step;
@@ -60,7 +70,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
+const STEPS: &[Step] = &[spelled::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read, letters::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -77,6 +87,15 @@ fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
 /// 画面が `@argat(…)` と書いた、点での偏微分を、関数の行の引数の名前で開く。1 つも無ければ None
 pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Read {
     let marked = src.contains(named::NAME) || rows.iter().any(|r| r.contains(named::NAME));
+    if rows.iter().any(|r| r.contains("D_")) {
+        let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        let sheet = Sheet::new(params, &lines, rows);
+        for r in rows.iter_mut() {
+            if let Some(t) = spelled::numbered(r, &sheet)? {
+                *r = t.trim().into();
+            }
+        }
+    }
     if !marked && !rows.iter().any(|r| r.contains("@diff(") && r.contains(',')) {
         return Ok(None);
     }
@@ -119,7 +138,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let Some((head, body)) = definition(line, sheet) else { return settled(line, sheet, notes) };
     // 値にして消した名前は、行の全体の文で覚える
-    let new = opened(body.trim(), sheet, notes)?.filter(|t| answered(t).is_none());
+    let new = letters::quiet(|| opened(body.trim(), sheet, notes))?.filter(|t| answered(t).is_none());
     Ok(new.map(|t| {
         let line = format!("{head}={t}");
         crate::textbook::carry(&t, &line);
@@ -130,6 +149,10 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 /// 比で決めた微分・流れに乗った微分（[`ratio`]・[`flow`]）の行は、微分を済ませた式に。描けない文字（時刻 $t$ など）の残る式と、
 /// ベクトルの等式は、式のまま計算した答えにする。ほかの行は [`opened`]
 fn settled(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    // x(t) の行があるときの x は座標なので、df/dg の比より先に
+    if let Some(t) = chain::read(line, sheet, notes)? {
+        return Ok(Some(t));
+    }
     let first = ratio::read(line, sheet, notes)?;
     let second = flow::read(first.as_deref().unwrap_or(line), sheet, notes)?;
     let Some(text) = second.or(first) else { return opened(line, sheet, notes) };
@@ -207,7 +230,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || ratio::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;
