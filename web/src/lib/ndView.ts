@@ -20,6 +20,8 @@ export interface NdView {
   n: number
   /** keep: 隠れた座標を落とすだけ（座標を保つ）・lens: 高い次元の透視 */
   look: 'keep' | 'lens'
+  /** 透視の強さ（%）。無ければ標準（DEPTH_4D）。3D 表示の「4次元の遠近感」（space.perspective。標準は 0）とは別 */
+  strength?: number
   /** 世界全体（全部の行・軸・格子・外枠）の回転。座標の組 '0.3' → 度。0 の組は書かない */
   turn?: Record<string, number>
   /** 視点の移動: 世界の座標の番号 → 動かした量。0 の座標は書かない */
@@ -32,6 +34,9 @@ export interface NdView {
   turns?: NamedTurn[]
   tour?: TourState
 }
+/** 4 次元の透視の標準の強さ（%） */
+export const DEPTH_4D = 40
+export const strengthOf = (view: NdView | undefined) => view?.strength ?? DEPTH_4D
 export type NdMode = '2d' | '3d' | '4d' | '5d' | 'nd'
 
 export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat ? '2d' : !view ? '3d' : view.n === 4 ? '4d' : view.n === 5 ? '5d' : 'nd')
@@ -40,7 +45,7 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
   const many = fitMany(before?.many, dims)
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
@@ -92,5 +97,5 @@ export function parseView(raw: unknown): NdView | undefined {
   }
   const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
   const many = 'many' in raw ? parseMany(raw.many, n) : undefined
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
 }

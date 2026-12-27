@@ -1,5 +1,6 @@
 // 「元に戻す」「やり直す」で何を戻したかの短い文（「断面 w = 0.3 に戻しました」）と、ボタンの名前。段の中身は history.ts
 
+import { DEPTH_4D } from './ndView.ts'
 import type { Flat, Step } from './history.ts'
 import { cycle, planeOf } from './flatSlice.ts'
 import { coordName, pairs, prettyName, rotDims } from './params.ts'
@@ -113,7 +114,7 @@ function subject(step: Step, back: boolean, now: Flat): string {
 
   const seen = change('g/ndView')
   const differs = (k: string) => JSON.stringify(seen?.from?.[k]) !== JSON.stringify(seen?.to?.[k])
-  if (seen && !keys.has('g/flat') && seen.to?.n === seen.from?.n && !differs('look')) return differs('turn') ? '世界の向きを' : differs('turns') ? '覚えた向きを' : differs('range') ? '範囲の箱の見せ方を' : '世界の巡りを'
+  if (seen && !keys.has('g/flat') && seen.to?.n === seen.from?.n && !differs('look')) return differs('turn') ? '世界の向きを' : differs('strength') ? `4次元の遠近感を ${num(seen.to?.strength ?? DEPTH_4D)}% に` : differs('turns') ? '覚えた向きを' : differs('range') ? '範囲の箱の見せ方を' : '世界の巡りを'
   if (seen && !keys.has('g/flat')) return seen.to?.n === seen.from?.n ? `隠れた座標を${seen.to?.look === 'keep' ? '落とすだけ（座標を保つ）' : '透視'}に` : `見る空間を ${seen.to?.n ?? 3}D に`
   if (keys.has('g/flat')) return `${at('g/flat') ? '2D' : '3D'} 表示に`
   if (keys.has('g/flatSlice')) return `2D 表示を${at('g/flatSlice') ? '切り口' : '投影'}に`

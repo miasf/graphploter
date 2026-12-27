@@ -194,7 +194,7 @@
   import { worldPoints } from './lib/ndSamples'
   import NdSix from './lib/NdSix.svelte'
   import { NARROW_SIX } from './lib/ndSix'
-  import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
+  import { DEPTH_4D, strengthOf, enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { regionBounds, regionLines, screenText } from './lib/regionFrame'
@@ -4632,7 +4632,7 @@
     if (key === 'resolution') return { get: () => resolution, set: (v) => { resolution = v; replotAll(0) } }
     if (key === 'implicitResolution') return { get: () => implicitResolution, set: (v) => { implicitResolution = v; replotAll(0) } }
     if (key === 'space.samples') return { get: () => space.samples, set: (v) => { space.samples = v; replotAll(0) } }
-    if (key === 'space.perspective') return { get: () => space.perspective, set: (v) => { space.perspective = v; replotAll(0) } }
+    if (key === 'space.perspective') return { get: depth4, set: setDepth4 }
     if (key === 'perspective') return { get: () => perspective, set: (v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) } }
     if (key === 'cut.pos') return { get: () => cut.pos, set: (v) => void setCut({ pos: v }) }
     // A8: 表示しない座標の断面の値（setSlice の GPU の速い道を通る）
@@ -10117,8 +10117,15 @@
 
   // ---- 次元（4次元以上）----
 
-  /** 4次元の遠近感の標準（%） */
-  const PERSPECTIVE_4D = 40
+  /** ⚙ の「4次元の遠近感」が指す強さ。4 次元以上で見ているときはその透視、3D・2D では隠れた座標の縮み方（軸と目盛りは縮まないので、標準は 0） */
+  const depth4 = () => (ndView ? strengthOf(ndView) : space.perspective)
+  function setDepth4(v: number) {
+    if (ndView) changeNdView({ strength: v })
+    else {
+      space.perspective = v
+      replotAll(0)
+    }
+  }
   let space = $state<Space>({
     dims: 3,
     axes: [0, 1, 2],
@@ -10129,7 +10136,7 @@
     samples: 24,
     rotation: Array(10).fill(0), // 5次元の回転（5C2 = 10 通り）
     center: Array(5).fill(0),
-    perspective: PERSPECTIVE_4D,
+    perspective: 0,
     flatPlane: 2,
     flatPos: [0, 0, 0],
     flatTilt: [0, 0],
@@ -11840,7 +11847,7 @@
       center: Array(rotDims(dims)).fill(0),
       sliceMin: view.sliceRange?.[0] ?? SLICE_RANGE[0],
       sliceMax: view.sliceRange?.[1] ?? SLICE_RANGE[1],
-      perspective: view.perspective ?? PERSPECTIVE_4D,
+      perspective: view.perspective ?? (dims > 3 ? DEPTH_4D : 0),
       // 次元を決める例なので、「座標を複素数にする」の前の次元の覚えは捨てる
       complexFrom: undefined,
     }
@@ -11914,10 +11921,10 @@
   /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
   const ndLens = $derived.by((): NdLens | null => {
     if (flat || !ndView) return null
-    if (isMany(ndView)) return wideLens(space, ndView, ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0)
+    if (isMany(ndView)) return wideLens(space, ndView, ndView.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, ndView.n)
-    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
+    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
   })
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
@@ -15163,8 +15170,8 @@
             <div class="slider">
               <span>
                 4次元の遠近感:
-                <EditableValue value={space.perspective} label="4次元の遠近感" suffix={space.perspective === 0 ? '%（なし: 平行な射影）' : '%'}
-                  field="space.perspective" onChange={(v) => { space.perspective = v; replotAll(0) }} {...settingField('space.perspective')} />
+                <EditableValue value={depth4()} label="4次元の遠近感" suffix={depth4() === 0 ? '%（なし: 平行な射影）' : '%'}
+                  field="space.perspective" onChange={setDepth4} {...settingField('space.perspective')} />
               </span>
               <input
                 type="range"
@@ -15174,10 +15181,10 @@
                 min="0"
                 max="100"
                 step="1"
-                bind:value={space.perspective}
-                oninput={() => replotAll(0)}
+                value={depth4()}
+                oninput={(e) => setDepth4(e.currentTarget.valueAsNumber)}
               />
-              <span class="note">w などの奥にある部分ほど小さく描く（媒介変数表示・回した陽関数に効く）</span>
+              <span class="note">w などの奥にある部分ほど小さく描く。4D 以上の表示では軸も一緒に縮む。3D 表示では軸と目盛りは縮まないので、最初は 0% で、4D とは別の値になる</span>
             </div>
             <div class="slider">
               <span>
