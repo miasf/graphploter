@@ -320,3 +320,17 @@ fn a_declared_vector_of_a_hundred() {
     let d = page(100, &["x∈ℝ^(100)", "@sumset(i; ⊤) i x_(i)^(2)=1"]).draw();
     near("Σᵢ i xᵢ² = 1", &d.half(), &[1.0, 0.5f64.sqrt(), (1.0 / 3.0f64).sqrt()], 5e-3);
 }
+
+/// 座標を少ししか使わない行は、100 次元の空間でも 10 次元と同じ図・同じ文
+#[test]
+fn other_rows_look_the_same_in_a_hundred() {
+    for row in [
+        "z=x^2-y^2", "y=sin(x)", "x^2+y^2+z^2+w^2=4", "x^2+y^2<=1", "x+y+z<=1,x>=0,y>=0,z>=0", "(cos(t),sin(t),t/4)", "(u,v,u*v)", "(cos(u),sin(u),cos(v),sin(v))",
+        "(1,2,3)", "[(0,0,0),(1,1,1)]", "x*y*z=1,x+y=2", "w_2=x*y+z", "abs(x)+abs(y)+abs(z)=1", "x=2",
+    ] {
+        let (a, b) = (page(10, &[row]).draw(), page(100, &[row]).draw());
+        assert_eq!(a.kind, b.kind, "{row}");
+        assert!(a.points == b.points, "{row}: 点が違う");
+        assert!(!a.points.is_empty(), "{row}: 図が無い");
+    }
+}
