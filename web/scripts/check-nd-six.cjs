@@ -45,7 +45,7 @@ const mark = (page, d) => page.locator(`${card} .marks button`, { hasText: new R
 const pick = (page, value) => page.selectOption(`${card} .choose select`, value)
 const lit = (page) => page.evaluate((c) => [document.querySelectorAll(`${c} svg circle.lit`).length, document.querySelectorAll(`${c} svg line.lit`).length], card)
 const outside = (page) => page.evaluate((c) => { const w = innerWidth, h = innerHeight; const r = document.querySelector(c).getBoundingClientRect(); return [r.left < 0 || r.right > w || r.top < 0 || r.bottom > h, document.documentElement.scrollWidth > w, document.querySelector(`${c} .body`).scrollWidth > document.querySelector(`${c} .body`).clientWidth] }, card)
-const world = (page) => page.evaluate(() => [document.querySelector('.nd-turn select').value, document.querySelector('.nd-turn output').textContent, document.querySelector('.nd-turn .tool[aria-label="世界の回転を戻す"]').disabled])
+const world = (page) => page.evaluate(() => [document.querySelector('.nd-turn select').value, document.querySelector('.nd-turn output').textContent, document.querySelector('.nd-turn .tool[aria-label="世界の回転と視点を戻す"]').disabled])
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
 
 async function tour(page, name) {
