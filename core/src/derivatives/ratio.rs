@@ -251,6 +251,10 @@ pub(super) fn subscripts(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> 
         }
         let to = s.close(e + 1)?;
         let at = super::direction::components(&s.arguments(e + 1, to), args.len(), sheet)?;
+        // 番号の付いた点 S_u(σ_i, τ_j)（リーマン和の接する小片など）は、書いた形のまま渡す（値は式の計算が同じに読み、分野ごとの見方は形で見分ける）
+        if at.iter().any(|a| a.contains("_(")) {
+            return None;
+        }
         let names: Vec<String> = args.iter().map(|a| crate::views::written(a)).collect();
         let orders: String = by.iter().rev().map(|v| format!("@diff({}) ", crate::views::written(v))).collect();
         let body = format!("{orders}{}({})", crate::views::written(f), names.join(","));

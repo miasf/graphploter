@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { clip_region_frame, clip_region_set, converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask, nd_fiber_values, nd_origins, nd_world } from '../wasm-core/graph_core.js'
+import init, { clip_region_box, clip_region_frame, clip_region_segments, clip_region_set, clip_region_shell, converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask, nd_fiber_values, nd_origins, nd_world } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { NdOrigins } from './ndFiber'
@@ -504,19 +504,49 @@ export function linearKeysNow(source: string, params: Record<string, ParamValue>
   }
 }
 
-/**
- * 式で決めた表示範囲（PlotRequest.region と同じ文）の、境目の枠の線分（点は座標 lo.length 個ずつ、線分は 2 点ずつ。regionFrame.ts で写す）。
- * WASM の準備待ちなら null、読めない式なら空
- */
-export function regionFrameOf(region: string, defs: string, params: Record<string, ParamValue>, lo: Float64Array, hi: Float64Array, onReady: () => void): Float64Array | null {
+/** 式で決めた表示範囲の外枠。点の座標は、下と上の並び（lo・hi）と同じ順 */
+export interface RegionScene {
+  /** 範囲を必ず含む小さい箱 */
+  lo: number[]
+  hi: number[]
+  /** 境目の代表の線（線分ごとに 2 点） */
+  frame: Float64Array
+  /** 範囲を包む面（座標 axes の 3 つ。axes を渡したときだけ） */
+  shell: { positions: Float32Array; indices: Uint32Array } | null
+  /** ばらばらの線分の、範囲の中の部分 */
+  cut: (ends: number[], size: number) => number[]
+}
+/** region は PlotRequest.region と同じ文。WASM の準備待ちなら null、読めない式ならそのわけ、範囲が無ければ空の文字 */
+export function regionScene(region: string, defs: string, params: Record<string, ParamValue>, lo: Float64Array, hi: Float64Array, axes: readonly number[] | null, onReady: () => void): RegionScene | string | null {
   if (!ready(onReady)) return null
-  const none = new Float64Array(0)
+  const names = Object.keys(params).join(',')
+  const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
+  const within = <T>(run: () => T): T => {
+    try {
+      clip_region_set(region, defs, names, values)
+      return run()
+    } finally {
+      clip_region_set('', '', '', new Float64Array(0))
+    }
+  }
   try {
-    clip_region_set(region, defs, Object.keys(params).join(','), new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im])))
-    return clip_region_frame(lo, hi)
-  } catch {
-    return none
-  } finally {
-    clip_region_set('', '', '', none)
+    return within(() => {
+      const box = clip_region_box(lo, hi)
+      if (box.length === 0) return ''
+      const n = lo.length
+      const raw = axes ? clip_region_shell(lo, hi, Uint32Array.from(axes), SHELL_CELLS) : null
+      const count = raw?.[0] ?? 0
+      return {
+        lo: Array.from(box.slice(0, n)),
+        hi: Array.from(box.slice(n, 2 * n)),
+        frame: clip_region_frame(lo, hi),
+        shell: raw && count > 0 ? { positions: Float32Array.from(raw.subarray(1, 1 + 3 * count)), indices: Uint32Array.from(raw.subarray(1 + 3 * count)) } : null,
+        cut: (ends: number[], size: number) => within(() => Array.from(clip_region_segments(Float64Array.from(ends), size))),
+      }
+    })
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e)
   }
 }
+/** 外枠の面の細かさ（一番長い辺の分割） */
+const SHELL_CELLS = 32

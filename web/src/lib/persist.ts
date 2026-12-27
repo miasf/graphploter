@@ -210,6 +210,8 @@ export interface SavedState {
   flat?: boolean
   /** 4D 以上の空間から見る（lib/ndView.ts。無ければ 2D・3D。読めない版なら無視する） */
   ndView?: unknown
+  /** 表示範囲の形（lib/regionShape.ts。直方体だけなら無い。形の合わないものは直方体で開く） */
+  region?: unknown
   /** 3D・2D で見ている間の、前の 4D 以上の見方（名前を付けた向きを持つときだけ） */
   ndKept?: unknown
   /**
@@ -356,7 +358,7 @@ export function drawableDomain(d: Domain): boolean {
 }
 
 /** 表示範囲が数値で、最小 < 最大か */
-function validDomain(d: unknown): d is Domain {
+export function validDomain(d: unknown): d is Domain {
   if (!d || typeof d !== 'object') return false
   const v = d as Record<string, unknown>
   const num = (k: string) => typeof v[k] === 'number' && Number.isFinite(v[k])

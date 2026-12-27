@@ -58,7 +58,7 @@ export interface NdAxis {
   /** 座標の番号 */
   k: number
   name: string
-  /** 像の線分（視点の手前だけなら null） */
+  /** 像の線分（視点の手前だけなら null。形の範囲で切ると、いくつかに分かれることがある） */
   line: number[] | null
   /** 名前を置く所 */
   end: [number, number, number] | null
@@ -86,10 +86,27 @@ export function boxLines(b: readonly (readonly [number, number])[]): number[] {
 /** 外枠を全部描く次元の上限（6 次元で 192 辺） */
 const MAX_BOX = 6
 
-/** ranges は座標の番号 → 範囲、observed は見ている座標の番号、grids は格子を描く座標の組 */
-export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Record<number, readonly [number, number]>; names: (k: number) => string; grids: readonly (readonly [number, number])[] }): NdFrame {
+/** 形の範囲（球・トーラスなど）で切る口。cut は、ばらばらの線分（点は size 個の座標）の内側の部分。screen なら、写した後の 3 座標で切る */
+export interface FrameClip {
+  cut: (ends: number[], size: number) => number[]
+  screen: boolean
+}
+
+/** clip があれば、格子・軸・目盛りは範囲の中だけ。rest は見ていない座標の値。ranges は座標の番号 → 範囲、observed は見ている座標の番号、grids は格子を描く座標の組 */
+export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Record<number, readonly [number, number]>; names: (k: number) => string; grids: readonly (readonly [number, number])[]; clip?: FrameClip; rest?: readonly number[] }): NdFrame {
   const size = l.world.length
-  const point = (at: Record<number, number>) => Array.from({ length: size }, (_, k) => at[k] ?? 0)
+  const point = (at: Record<number, number>) => Array.from({ length: size }, (_, k) => at[k] ?? v.rest?.[k] ?? 0)
+  const { clip } = v
+  /** 線分の像。形の範囲があれば、その中だけ */
+  const images = (ends: number[]): number[] => {
+    const raw = clip && !clip.screen ? clip.cut(ends, size) : ends
+    const out: number[] = []
+    for (let k = 0; k + 2 * size <= raw.length; k += 2 * size) {
+      const s = projectSegment(l, raw.slice(k, k + size), raw.slice(k + size, k + 2 * size))
+      if (s) out.push(...s)
+    }
+    return clip?.screen ? clip.cut(out, 3) : out
+  }
   const clamp = (k: number) => Math.min(v.ranges[k][1], Math.max(v.ranges[k][0], 0))
   /** 原点（範囲の外なら端に寄せる） */
   const home = Object.fromEntries(v.observed.map((k) => [k, clamp(k)]))
@@ -106,9 +123,9 @@ export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Rec
   }
 
   const grids = v.grids.map((pair) => {
-    const lines: number[] = []
-    for (const [a, b] of [pair, [pair[1], pair[0]]]) for (const t of axisTicks(...v.ranges[a]).grid) add(lines, { ...home, [a]: t, [b]: v.ranges[b][0] }, { ...home, [a]: t, [b]: v.ranges[b][1] })
-    return { pair, lines }
+    const ends: number[] = []
+    for (const [a, b] of [pair, [pair[1], pair[0]]]) for (const t of axisTicks(...v.ranges[a]).grid) ends.push(...point({ ...home, [a]: t, [b]: v.ranges[b][0] }), ...point({ ...home, [a]: t, [b]: v.ranges[b][1] }))
+    return { pair, lines: images(ends) }
   })
 
   const axes = v.observed.map((k): NdAxis => {
@@ -117,7 +134,21 @@ export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Rec
     const long = line ? Math.hypot(line[3] - line[0], line[4] - line[1], line[5] - line[2]) : 0
     const collapsed = !!line && long < 1e-6 * (hi - lo)
     const { step, labels } = axisTicks(lo, hi)
+    // 形の範囲: 軸は中を通る所だけ。目盛りは、その上にあるものだけ。名前は、範囲を出る所のすぐ外
+    const kept = clip && line && !collapsed ? images([...point({ ...home, [k]: lo }), ...point({ ...home, [k]: hi })]) : null
+    const along = (p: readonly number[]) => [0, 1, 2].reduce((s, c) => s + (p[c] - line![c]) * (line![c + 3] - line![c]), 0) / (long * long)
+    const spans = kept ? Array.from({ length: kept.length / 6 }, (_, i) => [along(kept.slice(6 * i, 6 * i + 3)), along(kept.slice(6 * i + 3, 6 * i + 6))].sort((a, b) => a - b)) : null
+    const seen = (p: readonly number[]) => !!spans?.some(([a, b]) => along(p) >= a - 1e-6 && along(p) <= b + 1e-6)
     const over = projectNd(l, point({ ...home, [k]: hi + 0.4 * step }))
+    const last = spans?.length ? Math.max(...spans.map((s) => s[1])) + (0.4 * step) / (hi - lo) : null
+    if (spans) {
+      const end = last === null ? null : ([0, 1, 2].map((c) => line![c] + last * (line![c + 3] - line![c])) as [number, number, number])
+      const inside = axisTicks(lo, hi).labels.flatMap(({ value, edge }) => {
+        const at = value === home[k] || edge ? null : projectNd(l, point({ ...home, [k]: value }))
+        return at && seen(at) ? [{ at, text: axisTickText(value, step), edge }] : []
+      })
+      return { k, name: v.names(k), line: kept!.length > 0 ? kept : null, end, ticks: inside, collapsed }
+    }
     const end = collapsed ? projectNd(l, point(home)) : (over ?? (line ? [line[3], line[4], line[5]] : null))
     const ticks = collapsed ? [] : labels.flatMap(({ value, edge }) => {
       const at = value === home[k] ? null : projectNd(l, point({ ...home, [k]: value }))

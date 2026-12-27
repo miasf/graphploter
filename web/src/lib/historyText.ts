@@ -117,6 +117,7 @@ function subject(step: Step, back: boolean, now: Flat): string {
   if (seen && !keys.has('g/flat')) return seen.to?.n === seen.from?.n ? `隠れた座標を${seen.to?.look === 'keep' ? '落とすだけ（座標を保つ）' : '透視'}に` : `見る空間を ${seen.to?.n ?? 3}D に`
   if (keys.has('g/flat')) return `${at('g/flat') ? '2D' : '3D'} 表示に`
   if (keys.has('g/flatSlice')) return `2D 表示を${at('g/flatSlice') ? '切り口' : '投影'}に`
+  if (keys.has('g/region')) return '表示範囲の形を'
   const ends = (['x', 'y', 'z'] as const).filter((a) => keys.has(`domain/${a}min`) || keys.has(`domain/${a}max`))
   if (ends.length === 1) return `表示範囲 ${ends[0]} を ${num(at(`domain/${ends[0]}min`))} 〜 ${num(at(`domain/${ends[0]}max`))} に`
   if (ends.length) return '表示範囲を'

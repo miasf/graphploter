@@ -36,10 +36,15 @@ function drawsOther(m: Drawn): boolean {
   return !!(m.gpu2d || m.gpu3d || m.raster || m.fractal || m.de || m.volume || m.scene) || some(m.positions) || some(m.outline) || some(m.extra)
 }
 
-/** 面の図の大きさ。三角形が無ければ、そのわけ */
-export function surfaceSizeText(kind: string, mesh: Drawn): string {
+/** 式で決めた表示範囲（球・トーラスなど）で切ったら、何も残らなかった */
+export const REGION_EMPTY = '表示範囲の形の中に、図形がありません'
+
+/** 面の図の大きさ。三角形が無ければ、そのわけ。shaped は、表示範囲の形（regionShape.ts）で切った図 */
+export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false): string {
   const n = mesh.indices.length / 3
   if (n > 0) return `${n.toLocaleString()} 個の三角形`
+  // 面は、切った後も元の頂点を残して届く（三角形だけが無くなる）
+  if (shaped && FIGURE.test(kind) && !drawsOther({ ...mesh, positions: new Float32Array(0) })) return REGION_EMPTY
   for (const [r, say] of REASONS) {
     const m = r.exec(kind)
     if (m) return say(m)

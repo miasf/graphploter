@@ -491,6 +491,12 @@ type Gpu3dLayer = {
   shift: number[]
 }
 
+/** 範囲を包む面 */
+export interface ShapeShell {
+  positions: Float32Array
+  indices: Uint32Array
+}
+
 export class Viewer {
   private renderer: THREE.WebGLRenderer
   /** 目盛りの数字・軸の名前 */
@@ -3652,7 +3658,7 @@ export class Viewer {
    */
   private clearFrame(dropCache: boolean) {
     this.frame.traverse((o) => {
-      if (o instanceof THREE.LineSegments) {
+      if (o instanceof THREE.LineSegments || o instanceof THREE.Mesh) {
         o.geometry.dispose()
         this.retired.push(o.material as THREE.Material)
       }
@@ -5125,6 +5131,37 @@ export class Viewer {
     if (this.domain && !this.flat) this.buildFrame(this.domain)
   }
 
+  /** 形の範囲（球・トーラスなど）の外枠。中の格子・軸は frame（3 次元のときだけ。4 次元以上は setNdFrame）、shell は範囲を包む面 */
+  private shape: { frame: NdFrame | null; shell: ShapeShell | null } | null = null
+  setShape(shape: { frame: NdFrame | null; shell: ShapeShell | null } | null) {
+    if (!shape && !this.shape) return
+    this.shape = shape
+    this.dirty = true
+    if (this.domain && !this.flat) this.buildFrame(this.domain)
+  }
+
+  /** 透けた入れ物の面: 正面は薄く、縁ほど濃い（中の図形を隠さずに、枠の形が分かる）。奥の面を先に描く */
+  private buildShell(s: ShapeShell) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3))
+    g.setIndex(new THREE.BufferAttribute(s.indices, 1))
+    g.computeVertexNormals()
+    for (const [k, side] of [THREE.BackSide, THREE.FrontSide].entries()) {
+      const m = new THREE.ShaderMaterial({
+        uniforms: { tint: { value: new THREE.Color(this.theme.box) } },
+        vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vP = p.xyz; gl_Position = projectionMatrix * p; }',
+        fragmentShader: `uniform vec3 tint; varying vec3 vN; varying vec3 vP; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(tint, ${k === 0 ? '0.05 + 0.18' : '0.04 + 0.42'} * f * f * f); #include <colorspace_fragment>\n }`.replace('; #include', ';\n#include'),
+        transparent: true,
+        depthWrite: false,
+        side,
+      })
+      const mesh = new THREE.Mesh(g, m)
+      mesh.raycast = () => {}
+      mesh.renderOrder = k === 0 ? -9999 : 5
+      this.frame.add(mesh)
+    }
+  }
+
   /** 4 次元以上で見始めたときに、下がった割合 */
   private ndPulled = 1
   /** n 次元の外枠の広がりが、3 次元の直方体の何倍か（1 以上） */
@@ -5168,7 +5205,9 @@ export class Viewer {
   }
 
   private buildFrameLines(d: Domain) {
-    if (this.ndFrame && !this.flat) return this.buildNdLines(this.ndFrame)
+    if (!this.flat && this.shape?.shell) this.buildShell(this.shape.shell)
+    const drawn = this.flat ? null : (this.ndFrame ?? this.shape?.frame)
+    if (drawn) return this.buildNdLines(drawn)
     const label = (text: string, kind: 'tick' | 'edge' | 'axis-name', pos: THREE.Vector3, nudgeX = 0) => {
       const font = kind === 'tick' ? TICK_FONT : kind === 'edge' ? EDGE_FONT : AXIS_FONT
       const l = makeLabel(text, font, kind === 'tick' ? this.theme.tick : this.theme.text, pos)
@@ -5186,8 +5225,7 @@ export class Viewer {
     if (this.flat) {
       lo.z = hi.z = 0
     }
-    const box = new THREE.Box3Helper(new THREE.Box3(lo, hi), t.box)
-    this.frame.add(box)
+    this.frame.add(new THREE.Box3Helper(new THREE.Box3(lo, hi), t.box))
 
     // 床（z = 0、範囲外なら一番下）の方眼
     const zFloor = this.flat ? 0 : d.zmin <= 0 && 0 <= d.zmax ? 0 : d.zmin

@@ -298,6 +298,8 @@
     onZoomHere?: (coords?: [string, string]) => void
     onZoomPick?: () => void
     onZoomSettings?: () => void
+    /** この行の条件を表示範囲の形にする（条件・陰関数の行だけ） */
+    onAsRange?: () => void
     zoomPicking?: boolean
     /** 点の群を動かす見せ方（文書 3 の F5）の回数 t を変えたとき（計算し直さない） */
     onIterateT?: (t: number) => void
@@ -616,6 +618,7 @@
     onZoomHere,
     onZoomPick,
     onZoomSettings,
+    onAsRange,
     zoomPicking = false,
     onIterateT,
     onPlayIterate,
@@ -3482,6 +3485,9 @@
           <span class="label">色</span>
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
+        {#if onAsRange}
+          <button class="add-slider" title="この式の内側を、全部の式の表示範囲にする（設定の「表示範囲」で直方体に戻せます）" onclick={onAsRange}>この中だけを表示</button>
+        {/if}
           <!-- 分野ごとの見方のうち、入れると行の種類が変わって下の項目が出入りするもの（べき級数の収束円。文書 33 の TS4） -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} top />
           <!-- 出す場所（小窓・本体。文書 18 の D2・文書 25 の FV14a）: 本体が 3D 表示だと、選ぶと曲面 ⇄ 2D の曲線で下の項目が入れ替わるので、

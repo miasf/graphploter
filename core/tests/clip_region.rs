@@ -404,3 +404,44 @@ fn sections_are_cut_with_the_slice_value() {
     assert!(cut.t().len() == 2 && close(cut.t()[0], 0.5, 1e-9));
     assert_eq!((dots.a(), dots.t()), (vec![1], vec![0.0]));
 }
+
+/// 外枠の面: 閉じていて、頂点は境目の上、体積は形の体積
+#[test]
+fn shell_is_a_closed_surface_around_the_region() {
+    use std::collections::HashMap;
+    let pi = std::f64::consts::PI;
+    for (text, volume) in [
+        ("(sqrt(x^2+y^2)-3)^2+z^2<=1", 6.0 * pi * pi),
+        ("x^2+y^2+z^2<=9", 36.0 * pi),
+        ("x^2+y^2<=4", 48.0 * pi), // 直方体の上と下の面でふたをする
+    ] {
+        let r = Region::parse(text, &Default::default()).unwrap();
+        let (lo, hi) = ([-10.0, -10.0, -6.0], [10.0, 10.0, 6.0]);
+        let (p, tris) = r.shell(&lo, &hi, [0, 1, 2], 40);
+        let mut edges: HashMap<(u32, u32), i32> = HashMap::new();
+        let mut v = 0.0;
+        for t in tris.chunks_exact(3) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *edges.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
+            }
+            let q = [t[0], t[1], t[2]].map(|i| [p[3 * i as usize], p[3 * i as usize + 1], p[3 * i as usize + 2]]);
+            v += (q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0])) / 6.0;
+        }
+        assert!(edges.values().all(|&n| n == 0), "{text}: 閉じていない");
+        assert!((v / volume - 1.0).abs() < 0.03, "{text}: 体積 {v}（正しくは {volume}）");
+    }
+}
+
+/// 格子・軸の線分: 範囲の中だけが残る
+#[test]
+fn segments_keep_only_the_inside() {
+    let r = Region::parse("(sqrt(x^2+y^2)-3)^2+z^2<=1", &Default::default()).unwrap();
+    let s = r.segments(&[-10.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, -6.0, 0.0, 0.0, 6.0], 3);
+    let x: Vec<f64> = s.chunks_exact(3).map(|p| p[0]).collect();
+    assert!((x[0] + 4.0).abs() < 1e-6 && (x[x.len() - 1] - 4.0).abs() < 1e-6, "{x:?}");
+    assert!(x.iter().all(|v| v.abs() > 2.0 - 1e-6), "{x:?}");
+    // 4 次元の球の中の w 軸
+    let r = Region::parse("x^2+y^2+z^2+w^2<=4", &Default::default()).unwrap();
+    let s = r.segments(&[0.0, 0.0, 0.0, -9.0, 0.0, 0.0, 0.0, 9.0], 4);
+    assert!((s[3] + 2.0).abs() < 1e-6 && (s[s.len() - 1] - 2.0).abs() < 1e-6, "{s:?}");
+}

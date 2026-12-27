@@ -1,5 +1,5 @@
 // 図が空のときの文（emptyFigure.ts）。実行: npm test -- emptyFigure
-import { surfaceSizeText, withoutEmptyNote } from './emptyFigure.ts'
+import { REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './emptyFigure.ts'
 import { withoutSectionNote } from './hiddenView.ts'
 
 let failures = 0
@@ -48,4 +48,6 @@ check('面', surfaceSizeText('陰関数', face), '1 個の三角形')
 check('面のある図の種類', withoutEmptyNote('不等式の領域（2 本）'), '不等式の領域（2 本）')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
+check('表示範囲の形で切ったら空', surfaceSizeText('陰関数', { ...nothing, positions: new Float32Array(9) }, true), REGION_EMPTY)
+check('点の行は数えない', surfaceSizeText('点', { ...nothing, positions: new Float32Array(9) }, true), '')
 console.log('OK emptyFigure')

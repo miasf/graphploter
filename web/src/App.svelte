@@ -15,7 +15,7 @@
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { HEAVY_MS, consistentParams, outdated, settle, type Params } from './lib/settleParams'
-  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionFrameOf, ndFiberValues, ndOrigins } from './lib/evalExpr'
+  import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionScene, ndFiberValues, ndOrigins } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -46,13 +46,13 @@
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { numberedOdeNames } from './lib/views/numberedOde'
-  import { surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
+  import { REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
   import { forgetHeights, holdHeights } from './lib/steadyHeight'
-  import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { validDomain, DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
   import { stepName, stepText } from './lib/historyText'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
@@ -197,7 +197,9 @@
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
-  import { regionBounds, regionLines } from './lib/regionFrame'
+  import { regionBounds, regionLines, screenText } from './lib/regionFrame'
+  import RegionPanel from './lib/RegionPanel.svelte'
+  import { BOX_REGION, regionEnds, regionRow, regionText, savedRegion, type RegionSpec } from './lib/regionShape'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
   import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, type NdOrigins, type Told } from './lib/ndFiber'
   import OriginList from './lib/OriginList.svelte'
@@ -2043,6 +2045,7 @@
       flat,
       ndView,
       ndKept: !ndView && lastNd?.turns ? lastNd : undefined,
+      region: regionSpec.shape === 'box' ? undefined : { ...regionSpec, home: regionHome },
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       aspect2d: aspect2d === 1 ? undefined : aspect2d,
@@ -2156,6 +2159,7 @@
     flat = s.flat ?? false
     ndView = parseView(s.ndView)
     lastNd = parseView(s.ndKept)
+    openRegion(s.region)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     aspect2d = savedAspect(s.aspect2d)
@@ -2716,7 +2720,8 @@
     }
     viewer?.setPerspective(flat ? 0 : perspective / 100)
     if (JSON.stringify(cut) !== JSON.stringify(s.cut) && s.cut) void setCut(s.cut)
-    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall|ndView))/)) {
+    if (hit(/^g\/region$/)) openRegion(s.region)
+    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall|ndView|region$))/)) {
       refreshCoordGrids()
       updateSpaceRangeErrors()
       replotAll(0)
@@ -2963,6 +2968,14 @@
   function closeSettings() {
     settingsOpen = false
     settingsCat = null
+  }
+
+  /** 式の ⚙ の［この中だけを表示］: その行の条件を表示範囲の形にする（行の図は隠す）。等号の行は、設定の欄で ≤ か ≥ を選ぶ */
+  function regionFromRow(item: PlotItem) {
+    setRegionSpec({ ...regionSpec, center: [...regionSpec.center], shape: 'formula', formula: item.latex })
+    if (item.visible) toggle(item)
+    settingsCat = 'range'
+    settingsOpen = true
   }
 
   /** 式の ⚙ の「回転」から、そのグループの回転の設定を開く（この式だけの回転なら全体のタブ） */
@@ -5568,7 +5581,7 @@
       tallFor(item, flat),
     )
     if (ndWorld && !ctx) req.space = { ...req.space, perspective: 0, nd: ndWorld }
-    if (region && !flat && !ctx) req.region = region
+    if (region && !flat && !ctx) req.region = regionFixed && ndLens ? screenText(region, ndLens) : region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -6245,6 +6258,7 @@
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
     // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない（分野ごとの見方の絵だけの行も）
+    const shaped = !!req.region
     const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source) || res.mesh.scene?.over === false
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
@@ -6263,10 +6277,12 @@
       ? '' // 文を調べた行（文書 31）: 答えは真か偽か。値の無い積分・級数（文書 41 の CG3。「値: +∞ に発散」）
       : CONSTANT_KIND.test(res.kind) || (res.value && !res.mesh.curve && res.mesh.indices.length === 0)
       ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
+      : res.mesh.curve && shaped && res.mesh.positions.length === 0 && !res.mesh.extra?.length
+      ? REGION_EMPTY
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)
-      : surfaceSizeText(res.kind, res.mesh)
+      : surfaceSizeText(res.kind, res.mesh, shaped)
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
@@ -6312,7 +6328,7 @@
     if (!res.mesh.curve && res.mesh.indices.length === 0 && constant === undefined && / = f\(/.test(res.kind) && (item.complexMode ?? 'off') === 'off') {
       // 値は実数だが表示範囲の外（y = 14・y = Σ_{n∈{1,4,9}} n。頂点は範囲の端に寄せた有限の値）なら、範囲の外と知らせる（AB3）
       if (upright && res.mesh.positions.some(Number.isFinite)) {
-        item.info += ' · 値が表示範囲の外なので、見えません'
+        if (!shaped) item.info += ' · 値が表示範囲の外なので、見えません'
         return
       }
       // 不等式で切り取った面が空なのは、条件を満たす所が無いから（わけは emptyFigure.ts の文）
@@ -11926,16 +11942,12 @@
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const wide = isMany(ndView)
     const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen) })
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : prettyName(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
     if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
-    if (region && !wide) {
-      const size = ndLens.world.length
-      const { lo, hi } = regionBounds(ndRanges, size)
-      const lines = regionFrameOf(region, regionDefs, JSON.parse(regionParams), lo, hi, () => regionReady++)
-      void regionReady
-      if (lines) f.box.push(...regionLines(ndLens, lines, size))
-    }
-    viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
+    const fixed = ndView.range === 'screen'
+    if (fixed) f.box = boxLines(shownBox())
+    if (shapeNow && !wide) f.box = fixed ? Array.from(shapeNow.frame) : regionLines(ndLens, shapeNow.frame, ndLens.world.length)
+    viewer.setNdFrame(fixed ? { ...f, fixed: true } : f)
   })
   /** 帯で選んだ面（回している面）。床と違う面なら、その格子も出す */
   let ndPlane = $state<string | null>(null)
@@ -11944,17 +11956,86 @@
     const more = own.length === 2 && own.every((k) => seen.includes(k)) && !own.every((k) => k === seen[0] || k === seen[1])
     return [[seen[0], seen[1]], ...(more ? [[own[0], own[1]] as [number, number]] : [])]
   }
-  /** 式で決めた表示範囲（計算エンジン用の条件の文。空なら無し）。設定の欄はまだ無く、開発用に window.__setRegion('x^2+y^2+z^2<=4') で決める */
-  let region = $state('')
+  /** 表示範囲の形（設定の「表示範囲」。直方体のほかは、欄の文字から条件の式を作る） */
+  let regionSpec = $state.raw<RegionSpec>(BOX_REGION)
+  /** 直方体から替える前の範囲（［直方体］で戻す） */
+  let regionHome = $state.raw<{ domain: Domain; exprs: FieldExprs } | undefined>()
+  /** 替える前の範囲の半幅（形の大きさのスライダーの端。形に合わせて縮んだ箱からは決めない） */
+  const regionHalf = $derived.by(() => {
+    const d = regionHome?.domain ?? domain
+    return Math.min(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin) / 2
+  })
+  const regionN = $derived(ndView?.n ?? 3)
+  /** 計算エンジン用の条件の文（空なら無し） */
+  const region = $derived(regionText(regionSpec, regionN).text)
+  /** 4 次元以上で、範囲を画面に固定しているか */
+  const regionFixed = $derived(!!region && ndView?.range === 'screen')
+  /** 保存データ・元に戻すから */
+  function openRegion(v: unknown) {
+    regionSpec = savedRegion(v)
+    const home = (v as { home?: { domain?: unknown; exprs?: unknown } } | undefined)?.home
+    regionHome = regionSpec.shape !== 'box' && validDomain(home?.domain) ? { domain: home.domain, exprs: validFieldExprs(home.exprs, 'global') ?? {} } : undefined
+  }
+  /**
+   * 形・欄を変えた。球・円柱・トーラスは、設定の箱（計算する範囲）もその形がちょうど入る箱にする（欄がスライダーの式なら、箱の端も式で決めて一緒に動く）。
+   * 直方体に戻すと、箱も替える前のものに戻す
+   */
+  function setRegionSpec(next: RegionSpec) {
+    const [before, picked] = [region, next.shape !== regionSpec.shape]
+    if (regionSpec.shape === 'box' && next.shape !== 'box') regionHome = { domain: { ...domain }, exprs: Object.fromEntries(Object.entries(fieldExprs).filter(([key]) => domainKeyOf(key))) }
+    regionSpec = next
+    if (picked && regionHome && (next.shape === 'box' || next.shape === 'formula' || next.shape === 'cylinder')) {
+      dropDomainExprs()
+      domain = { ...regionHome.domain }
+      Object.assign(fieldExprs, regionHome.exprs)
+      if (next.shape === 'box') regionHome = undefined
+    }
+    const ends = regionEnds(next)
+    for (const [k, v] of Object.entries(ends)) {
+      const i = space.axes.indexOf(Number(k) as (typeof space.axes)[number])
+      if (i < 0) continue
+      const a = (['x', 'y', 'z'] as const)[i]
+      ;[fieldExprs[`domain.${a}min`], fieldExprs[`domain.${a}max`]] = v
+    }
+    evalFieldKeys(Object.keys(fieldExprs).filter((key) => domainKeyOf(key)), 60)
+    // 新しい枠（4 次元以上では、写した外枠の広がり）が渡ってから、画面を合わせる
+    if (picked) void tick().then(() => viewer?.setDomain(viewerDomain(), true))
+    if (region !== before) replotAll(regionSpec.shape === 'formula' ? 300 : 60)
+  }
   /** 枠を作るときの、ほかの行の定義とスライダーの値（文にして、変わったときだけ枠を作り直す） */
   const regionDefs = $derived(region && items.length > 0 ? `${currentDefinitions(items[0])}\n${engineTextOf(items[0].latex, items[0].view)}` : '')
   const regionParams = $derived(region ? JSON.stringify(currentParams()) : '{}')
   /** 枠を頼んだときに WASM の準備待ちだったら、準備ができて増える */
   let regionReady = $state(0)
-  if (import.meta.env.DEV) (window as unknown as { __setRegion: (text: string) => void }).__setRegion = (text) => {
-    region = text.includes('\\') ? latexToText(text) : text
-    replotAll(0)
-  }
+  /** 式で決めた範囲の外枠（境目の線・包む面・線分を切る口）。点は座標の番号の順（画面に固定なら画面の 3 座標）。読めない式なら、そのわけ */
+  const regionMade = $derived.by(() => {
+    if (!region || flat || isMany(ndView)) return null
+    const turning = !!ndView && !regionFixed
+    const size = turning ? (ndLens?.world.length ?? 3) : ndView ? 3 : Math.max(space.dims, 3)
+    const { lo, hi } = regionBounds(turning ? ndRanges : Object.fromEntries(shownBox().map((r, k) => [ndView ? k : space.axes[k], r])), size)
+    // 3 次元: 画面に無い座標は、断面の値
+    if (!ndView) for (let k = 0; k < size; k++) if (!space.axes.includes(k)) lo[k] = hi[k] = space.slice[k] ?? 0
+    void regionReady
+    return regionScene(region, regionDefs, JSON.parse(regionParams), lo, hi, turning ? null : ndView ? [0, 1, 2] : space.axes, () => regionReady++)
+  })
+  const shapeNow = $derived(regionMade && typeof regionMade !== 'string' ? regionMade : null)
+  $effect(() => {
+    if (!viewer) return
+    if (!shapeNow || flat) return viewer.setShape(null)
+    if (ndView) return viewer.setShape({ frame: null, shell: shapeNow.shell })
+    // 3 次元: 画面の横・奥・縦の座標で、4 次元以上と同じ枠を作る（格子・軸・目盛りは範囲の中だけ）
+    const size = shapeNow.lo.length
+    const lens = { world: Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => (i === j ? 1 : 0))), axes: space.axes as [number, number, number], depth: 0, distance: 0 }
+    const f = ndFrame(lens, {
+      observed: space.axes,
+      ranges: Object.fromEntries(space.axes.map((k) => [k, [shapeNow.lo[k], shapeNow.hi[k]] as const])),
+      names: (k) => prettyName(coordName(k)),
+      grids: [[space.axes[0], space.axes[1]]],
+      clip: { cut: shapeNow.cut, screen: false },
+      rest: shapeNow.lo,
+    })
+    viewer.setShape({ frame: { ...f, box: regionLines(lens, shapeNow.frame, size), fixed: true }, shell: shapeNow.shell })
+  })
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
   /** 断面の図を、今の世界の見方で置く。4 次元以上で見ていない・断面の図でないなら false */
@@ -12049,7 +12130,8 @@
   function redrawWorld() {
     // 押した点の場所は、前の見方のもの
     if (ndOrigin) clearPick()
-    for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || !placeSection(it)) schedule(it, 0)
+    // 画面に固定した形の範囲は、世界を回すたびに切り口が変わるので、断面の図も計算し直す
+    for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || regionFixed || !placeSection(it)) schedule(it, 0)
   }
   function changeNdView(change: Partial<NdView>) {
     if (!ndView) return
@@ -13879,6 +13961,8 @@
   /** 「表示範囲をリセット」: 設定の箱を既定に戻し、画面（2D の拡大・移動、3D の視点）もその範囲に合わせる */
   function resetDomain() {
     dropDomainExprs()
+    regionSpec = { ...regionSpec, shape: 'box' }
+    regionHome = undefined
     domain = { ...HOME_DOMAIN }
     domainError = ''
     log2d = LINEAR
@@ -14338,6 +14422,7 @@
             onSlider={(sl) => setSlider(item, sl)}
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
+            onAsRange={!flat && !item.param && regionRow(item.latex) ? () => regionFromRow(item) : undefined}
             onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
             onAddSlider={(name, range) => addSlider(item, name, range)}
             onSplitRow={() => splitRow(item)}
@@ -14911,8 +14996,12 @@
               </p>
             {/if}
           {:else if settingsCat === 'range'}
+            <RegionPanel spec={regionSpec} n={regionN} {flat} half={regionHalf}
+              error={typeof regionMade === 'string' ? regionMade : ''} onChange={setRegionSpec}
+              turning={ndView && !isMany(ndView) ? ndView.range !== 'screen' : undefined} onTurning={(on) => changeNdView({ range: on ? undefined : 'screen' })}>
             <div class="ranges">
-              {#each axes as a (a)}
+              <!-- 形で端が決まっている座標の欄は出さない（円柱の高さ・式の範囲だけ） -->
+              {#each axes.filter((_, i) => !(space.axes[i] in regionEnds(regionSpec))) as a (a)}
                 <div class="range-row">
                   <!-- a などのパラメータの式も書ける（文書 20 の PF0。式は欄に出したまま、値は下の 1 行） -->
                   <NumberInput
@@ -14935,6 +15024,7 @@
                 </div>
               {/each}
             </div>
+            </RegionPanel>
             <!-- 理由や「今の画面」の行より上に置く（出入りしてもボタンが動かない。docs/ui-layout.md） -->
             <button class="secondary range-reset" onclick={resetDomain}
               title="表示範囲を既定（横・奥は -10 〜 10、縦は -6 〜 6）に戻し、画面もその範囲に合わせる">表示範囲をリセット</button>
