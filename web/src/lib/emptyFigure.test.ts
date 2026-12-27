@@ -1,5 +1,5 @@
 // 図が空のときの文（emptyFigure.ts）。実行: npm test -- emptyFigure
-import { REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './emptyFigure.ts'
+import { emptyReason, REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './emptyFigure.ts'
 import { withoutSectionNote } from './hiddenView.ts'
 
 let failures = 0
@@ -24,6 +24,9 @@ for (const [kind, want] of [
   // 種類の文には残さない（同じことを 2 度書かない）
   check(`${kind} の種類`, withoutEmptyNote(kind), kind.startsWith('陰') ? '陰関数' : kind.startsWith('不等式の領域（2') ? '不等式の領域（2 本）' : '不等式の領域')
 }
+// 線の行（2D の tanh(9x) = 1）の大きさの欄にも、同じ理由を出す
+check('線の空', emptyReason('陰関数の曲線（集合が空です。どの点でも成り立ちません）'), '空（成り立つ点が 1 つもありません）')
+check('理由の無い線', emptyReason('陰関数の曲線'), '')
 // 理由が分からないときは、空と言わない
 check('分からない', surfaceSizeText('z = f(x, y)', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
 // 箱の端のふただけがある立体は、箱いっぱい（解の無い式には、ふたも無い）

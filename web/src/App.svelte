@@ -47,7 +47,7 @@
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { numberedOdeNames } from './lib/views/numberedOde'
-  import { REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
+  import { emptyReason, REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
   import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
@@ -6382,6 +6382,8 @@
       ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
       : res.mesh.curve && shaped && res.mesh.positions.length === 0 && !res.mesh.extra?.length
       ? REGION_EMPTY
+      : res.mesh.curve && res.mesh.positions.length === 0 && !res.mesh.extra?.length && emptyReason(res.kind)
+      ? emptyReason(res.kind) // 線が 1 本も無いわけ（tanh(9x) = 1 は空）。「0 個の点」では、見つからないだけなのかが分からない
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)

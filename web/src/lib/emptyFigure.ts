@@ -24,6 +24,15 @@ export function withoutEmptyNote(kind: string): string {
   return REASONS.reduce((k, [r]) => k.replace(r, ''), kind)
 }
 
+/** 種類の文にある、図が空のわけ（大きさの欄の文に直したもの）。無ければ空文字 */
+export function emptyReason(kind: string): string {
+  for (const [r, say] of REASONS) {
+    const m = r.exec(kind)
+    if (m) return say(m)
+  }
+  return ''
+}
+
 /** 点の集まりを面で描く種類（陰関数・不等式・関数の曲面・連立・立体・範囲で重ねた図）。図が無いことに、わけが要るのはこれだけ。
  *  数列・ベクトルの定義や、描かない関係の行は、初めから図が無い */
 const FIGURE = /陰関数|不等式|領域|[a-zA-Zθφρw₂-₉]\s*=\s*[a-zA-Z]\(|曲面|曲線|連立|立体|集合の図|切り口|断面/
@@ -45,10 +54,8 @@ export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false, cap: 
   if (n > 0) return `${n.toLocaleString()} 個の三角形`
   // 面は、切った後も元の頂点を残して届く（三角形だけが無くなる）
   if (shaped && FIGURE.test(kind) && !drawsOther({ ...mesh, positions: new Float32Array(0) })) return REGION_EMPTY
-  for (const [r, say] of REASONS) {
-    const m = r.exec(kind)
-    if (m) return say(m)
-  }
+  const reason = emptyReason(kind)
+  if (reason) return reason
   // 範囲で重ねた立体で、境目の面が無いのに箱の端のふただけがある: 箱いっぱいに広がっている
   if (/^範囲で重ねた/.test(kind) && cap && cap.indices.length > 0) return '表示範囲の全体に広がっています（中に境の面は見つかりません）'
   if (SECTION.test(kind) || CUT.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''

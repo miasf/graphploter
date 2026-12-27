@@ -10885,6 +10885,16 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         }
     }
     let f = eval_2d(prog, &xs, &ys);
+    // 小さい輪の中に、格子点が 1 つだけ入った所（その点だけ符号が逆で、値がまわりよりずっと小さい）。
+    // 辺の上の点を直線で求めると、輪の大きさが何桁も違って出る（(x − 1)² + y² = 10⁻⁷）ので、下で輪の大きさの格子で作り直す
+    let ringed = |k: usize| {
+        let (i, j) = (k % m, k / m);
+        i > 0 && j > 0 && i + 1 < m && j + 1 < m && f[k].is_finite() && f[k] != 0.0
+            && [k - m - 1, k - m, k - m + 1, k - 1, k + 1, k + m - 1, k + m, k + m + 1].iter().all(|&q| f[q].is_finite() && f[q] * f[k].signum() < 0.0 && f[k].abs() < 0.05 * f[q].abs())
+    };
+    // こういう点ばかりなら、格子より細かい波（[`crate::unresolved`]）で、輪ではない
+    const RINGS: usize = 64;
+    let mut ringed_nodes: Vec<usize> = Vec::new();
     // 符号は変わるが F = 0 になる点が無い辺（tan(x) = y の極の縦線など。[`false_crossings`]）。
     // 辺の番号は 2 × 小さいほうの格子点 + (縦なら 1)
     let mut crossings = Vec::new();
@@ -10914,8 +10924,20 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         };
         let flags = false_crossings(&mut eval, &edges);
         // 符号が変わる辺はこの時点で全て分かっている。交点の補正用に格子を走査し直さない。
+        for (id, e) in ids.iter().zip(&edges) {
+            // 片端の値がもう片端よりずっと小さい辺だけを見る（ふつうの辺で、まわりの 8 点を調べない）
+            let own = [id / 2, id / 2 + if id % 2 == 0 { 1 } else { m }][(e.f1.abs() < e.f0.abs()) as usize];
+            if e.f0.abs().min(e.f1.abs()) < 0.05 * e.f0.abs().max(e.f1.abs()) && !ringed_nodes.contains(&own) && ringed(own) {
+                ringed_nodes.push(own);
+                if ringed_nodes.len() > RINGS {
+                    ringed_nodes.clear();
+                    break;
+                }
+            }
+        }
         ids.into_iter().zip(flags).filter_map(|(id, bad)| {
-            if bad {
+            let ring = !ringed_nodes.is_empty() && [id / 2, id / 2 + if id % 2 == 0 { 1 } else { m }].iter().any(|k| ringed_nodes.contains(k));
+            if bad || ring {
                 Some(id)
             } else {
                 let k = id / 2;
@@ -11062,11 +11084,12 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         let (i, j) = (cell(0), cell(1));
         (i.saturating_sub(1)..(i + 2).min(n)).any(|a| (j.saturating_sub(1)..(j + 2).min(n)).any(|b| touch_cell[b * n + a]))
     };
-    let (found_points, loops) = touch_points_2d(prog, &f, &xs, &ys, m, |i, j| {
+    let (found_points, mut loops) = touch_points_2d(prog, &f, &xs, &ys, m, |i, j| {
         if touch_cell.is_empty() { return false; }
         // 格子点 (i, j) の周りのマス（2 マス先まで）に、接するだけの線分があれば調べない
         (i.saturating_sub(2)..(i + 2).min(n)).any(|a| (j.saturating_sub(2)..(j + 2).min(n)).any(|b| touch_cell[b * n + a]))
     });
+    loops.extend(ringed_nodes.iter().map(|&k| ([xs[k], ys[k]], -f[k].signum())));
     let dots: Vec<[f64; 2]> = touch
         .values()
         .map(|&(p, _)| p)

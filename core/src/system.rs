@@ -47,6 +47,15 @@ pub fn contour_on_mesh(positions: &[[f64; 3]], indices: &[u32], values: &[f64]) 
     (points, segs)
 }
 
+/// 折れ線の並び（NaN の点で区切る。区切りが続くこと・無いこともある）を、線分（2 点と NaN の 9 個）ずつに分ける。長さの無い点（同じ点 2 つ）もそのまま
+pub(crate) fn segments(line: &[f32]) -> Vec<[f32; 9]> {
+    let pts: Vec<&[f32]> = line.chunks_exact(3).collect();
+    pts.windows(2)
+        .filter(|w| w.iter().all(|p| p.iter().all(|v| v.is_finite())))
+        .map(|w| [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], f32::NAN, f32::NAN, f32::NAN])
+        .collect()
+}
+
 /// 式 `prog`（変数は 3 つの座標）の、点ごとの値（実数でなければ NaN）
 pub(crate) fn values_at(prog: &Program, cols: &[Vec<f64>; 3]) -> Vec<f64> {
     let mut out = vec![0.0; cols[0].len()];
@@ -1710,19 +1719,19 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
         return Vec::new();
     }
     let h = cell(dom, n);
-    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pos.iter().map(|p| p[c]).collect());
-    let g = values_at(f2, &cols);
+    // 頂点は面から 10⁻⁴ マスほどずれている。そのままの値だと、内側から接する球のように F₂ の符号が変わって見える
+    let pos = onto_surface(f1, &pos, h);
+    let g = values_at(f2, &cols_of(&pos));
     let scale = g.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
     if scale == 0.0 {
         return Vec::new();
     }
-    // 符号が変わる（交わる線がある）なら、接するだけの所ではない（わずかな丸めの値 |F₂| ≤ 10⁻⁹ × 最大 は数えない）
+    // 符号の変わる所（交わる線）のそばは、接するだけの所ではない（わずかな丸めの値 |F₂| ≤ 10⁻⁹ × 最大 は数えない）。
+    // 交わる線と接する点の両方がある組もあるので、頂点ごとに、隣と符号がそろっているかを見る
     let tiny = 1e-9 * scale;
     let (pos_n, neg_n) = g.iter().filter(|v| v.is_finite()).fold((0, 0), |(p, q), &v| (p + (v > tiny) as usize, q + (v < -tiny) as usize));
+    let mixed = pos_n.min(neg_n) > 0;
     let sign = if pos_n >= neg_n { 1.0 } else { -1.0 };
-    if pos_n.min(neg_n) > 0 {
-        return Vec::new();
-    }
     // 頂点の隣（三角形の辺）
     let mut nbr: Vec<Vec<u32>> = vec![Vec::new(); pos.len()];
     for t in surface.indices.chunks_exact(3) {
@@ -1735,24 +1744,28 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
             }
         }
     }
-    // 谷の頂点: 値 a = sign·F₂ が、向かい合う 2 つの隣（間の向きが 120° より開いた組）のどちらよりも小さい
-    let a = |k: usize| sign * g[k];
+    // 谷の頂点: 値 a = sign·F₂ が、向かい合う 2 つの隣（間の向きが 120° より開いた組）のどちらより大きくなく、片方よりは小さい
+    // （接する線を挟んで頂点が左右同じに並ぶと、いちばん小さい 2 つの値が同じになる）
+    let a = |k: usize| if mixed { g[k].abs() } else { sign * g[k] };
     let mut seeds: Vec<[f64; 3]> = Vec::new();
     for k in 0..pos.len() {
-        if !g[k].is_finite() {
+        if !g[k].is_finite() || a(k) > 0.25 * scale {
             continue;
         }
         let around = &nbr[k];
+        if mixed && around.iter().any(|&q| g[q as usize] * g[k] <= 0.0) {
+            continue;
+        }
         let valley = around.iter().enumerate().any(|(i, &p)| {
             around[i + 1..].iter().any(|&q| {
                 let (p, q) = (p as usize, q as usize);
                 let (u, v) = ([0, 1, 2].map(|c| pos[p][c] - pos[k][c]), [0, 1, 2].map(|c| pos[q][c] - pos[k][c]));
                 let dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
                 let len = (u.iter().map(|x| x * x).sum::<f64>() * v.iter().map(|x| x * x).sum::<f64>()).sqrt();
-                dot < -0.5 * len && a(p) > a(k) && a(q) > a(k)
+                dot < -0.5 * len && a(p) >= a(k) && a(q) >= a(k) && a(p).max(a(q)) > a(k)
             })
         });
-        if valley && a(k) <= 0.25 * scale {
+        if valley {
             seeds.push(pos[k]);
         }
         if seeds.len() > 20_000 {
@@ -1761,6 +1774,16 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
     }
     // ガウス・ニュートン法（まとめて計算する）
     let d = 1e-6 * h;
+    // 交わる線のある組では、2 つの面の向きが大きく違う谷（sin² θ > 1/4）は、接する所のそばではないので、寄せる前に外す
+    if mixed && !seeds.is_empty() {
+        let (a, b) = (gradients(f1, &seeds, 1e-5 * h), gradients(f2, &seeds, 1e-5 * h));
+        let mut k = 0;
+        seeds.retain(|_| {
+            k += 1;
+            1.0 - cos2(a[k - 1], b[k - 1]) < 0.25
+        });
+    }
+    let start = seeds.clone();
     let mut cur = seeds;
     let mut alive = vec![true; cur.len()];
     for _ in 0..60 {
@@ -1808,6 +1831,11 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
     let rad = 1e-6 * h;
     let mut out: Vec<[f64; 3]> = Vec::new();
     for (k, p) in cur.into_iter().enumerate() {
+        // 交わる線のある組では、寄せた先が交わる線（2 つの面の向きが違う所）なら、接する点ではない
+        let far = || (0..3).map(|c| (p[c] - start[k][c]).powi(2)).sum::<f64>() > (2.0 * h).powi(2);
+        if mixed && alive[k] && (far() || !parallel_at(f1, f2, p, h)) {
+            continue;
+        }
         if !alive[k] || (0..3).any(|c| p[c] < dom.lo[c] - 1e-9 || p[c] > dom.hi[c] + 1e-9) {
             continue;
         }
@@ -1826,34 +1854,17 @@ pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, 
     out
 }
 
-/// 接する所の点（[`touching_points`]）を、1 か所に集まっていれば 1 点、そうでなければ近い点（1.6h 以内）どうしを結んだ線にする
-pub fn touching_mesh(points: &[[f64; 3]], h: f64) -> Mesh {
-    if points.is_empty() {
-        return Mesh::default();
-    }
-    let center = [0, 1, 2].map(|c| points.iter().map(|p| p[c]).sum::<f64>() / points.len() as f64);
-    let spread = points.iter().map(|p| (0..3).map(|c| (p[c] - center[c]).powi(2)).sum::<f64>().sqrt()).fold(0.0f64, f64::max);
-    if spread < h {
-        return points_mesh(&[center]);
-    }
-    let mut out = Vec::new();
-    for (i, p) in points.iter().enumerate() {
-        // いちばん近い 2 点（向きが反対のもの）と結ぶ
-        let mut near: Vec<(f64, usize)> = points
-            .iter()
-            .enumerate()
-            .filter(|&(j, _)| j > i)
-            .map(|(j, q)| ((0..3).map(|c| (q[c] - p[c]).powi(2)).sum::<f64>().sqrt(), j))
-            .filter(|&(dd, _)| dd < 1.6 * h)
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for &(_, j) in near.iter().take(2) {
-            out.extend(crate::origin::p32(*p));
-            out.extend(crate::origin::p32(points[j]));
-            out.extend([f32::NAN; 3]);
-        }
-    }
-    Mesh { positions: out, ..Default::default() }
+/// 点 `p` で、2 つの面の法線がほとんど平行か（接しているか）
+fn parallel_at(f1: &Program, f2: &Program, p: [f64; 3], h: f64) -> bool {
+    let [a, b] = [f1, f2].map(|f| gradients(f, &[p], 1e-5 * h)[0]);
+    1.0 - cos2(a, b) < 1e-6
+}
+
+/// 2 つの向きのなす角の cos²（どちらかが 0 か、計算できなければ 0）
+fn cos2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dot = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    let size = dot(a, a) * dot(b, b);
+    if size > 0.0 && size.is_finite() { dot(a, b).powi(2) / size } else { 0.0 }
 }
 
 /// F₂ が F₁ = 0 の面（`surface`）の上でどこでもほぼ 0（|F₂| ≤ 10⁻⁷ × 表示範囲での |F₂| の最大）か。

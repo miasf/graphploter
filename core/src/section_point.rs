@@ -241,6 +241,11 @@ fn shown(p: [f64; 3], unit: f64) -> String {
     p.map(|v| crate::equation::format_number((v * unit).round() / unit)).join(", ")
 }
 
+/// 等式が、表示範囲の外も含めてどの点でも成り立たないか（区間の計算で示せるときだけ真）
+pub(crate) fn nowhere(prog: &Program) -> bool {
+    !prog.eval_interval(&[Interval::new(-FAR, FAR); 3][..prog.vars().len().min(3)]).may_contain_zero()
+}
+
 /// 図が空だったときの、説明に足す文と、描く点。3D 表示の、座標の関係の行だけ
 pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Option<(String, Option<[f64; 3]>)> {
     if flat {
