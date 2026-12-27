@@ -17,8 +17,10 @@
     onTurn: (turn: Record<string, number>) => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
+    /** 超立方体を 6 つの向きで比べる札（NdSix.svelte）を開く */
+    onSix: () => void
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, onSix }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -55,7 +57,7 @@
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     e.preventDefault()
-    const all = [...(root?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+    const all = [...(root?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])]
     all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
   }
 </script>
@@ -81,6 +83,7 @@
           <button role="menuitemradio" aria-checked={!view.range} class:selected={!view.range} title="{view.n} 次元の箱。世界を回すと、箱も一緒に回る" onclick={() => onRange(undefined)}>世界と一緒に回す</button>
           <button role="menuitemradio" aria-checked={view.range === 'screen'} class:selected={view.range === 'screen'} title="3D と同じ直方体のまま。世界を回すと、中に見える所が変わる" onclick={() => onRange('screen')}>画面に固定</button>
         </div>
+        <button class="item six" role="menuitem" title="4 次元の超立方体を、6 つの座標平面で同じ角だけ回して並べる" onclick={() => { onSix(); open = false; button?.focus() }}>6 つの向きで比べる</button>
       {/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
@@ -119,6 +122,7 @@
   .range span { width: 100%; padding: 0 4px 4px; color: var(--muted) }
   .range button { flex: 1; min-height: 34px; border-radius: 6px; color: var(--muted) }
   .range button.selected { color: var(--text); font-weight: 600 }
+  .six { width: 100%; border-radius: 6px; font-size: 12px }
   .step { width: 36px; flex: none }
   .step:disabled { opacity: 0.35; cursor: default }
   p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }

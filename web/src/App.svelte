@@ -189,6 +189,7 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
+  import NdSix from './lib/NdSix.svelte'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
@@ -254,6 +255,8 @@
   let ndView = $state<NdView | undefined>()
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
+  /** 超立方体を 6 つの向きで比べる札を開いている（保存しない） */
+  let ndSix = $state(false)
   /** 2D 表示の描き方: true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影（真上から押しつぶした形） */
   let flatSlice = $state(false)
   /** 立体の切り口 */
@@ -11863,6 +11866,7 @@
   function setViewDims(n: number) {
     if (ndView) lastNd = ndView
     ndView = n >= 4 ? enter(n, ndView ?? lastNd) : undefined
+    if (!ndView) ndSix = false
     viewer?.clearRotationTrails()
     if (flat !== (n === 2)) setFlat(n === 2)
     else replotAll(0)
@@ -14341,6 +14345,9 @@
       {/if}
     {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
+    {#if ndSix && ndLens && ndView && !viewerError}
+      <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
+    {/if}
     {#if shadowView && !viewerError}
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
       {#key sItem.id}
@@ -15222,7 +15229,7 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} onSix={() => (ndSix = true)} />
 </div>
 
 <style>
