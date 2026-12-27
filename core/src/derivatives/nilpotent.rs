@@ -326,7 +326,9 @@ fn defines(line: &str, sheet: &Sheet) -> bool {
 /// 決まりの行・環の行そのもの。ほかの段が答える形（$\varepsilon^2=0$・文字 1 つの環）なら None
 fn stated(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let power = |v: &str, n: usize| format!("{}{} = 0", crate::expand::screen_name(v), crate::rings::ring::raised(n));
-    if let Some((v, n)) = rule(line).filter(|(v, n)| special(v, sheet) && !sheet.params.contains_key(v) && !(*n == 2 && matches!(v.as_str(), "epsilon" | "varepsilon"))) {
+    // ξ=e_1∧e_2 と決めた文字の ξ²=0 は、決まりでなく主張
+    let decided = |v: &String| sheet.lines.iter().any(|l| rule(l).is_none() && super::decides(l, &crate::views::written(v)));
+    if let Some((v, n)) = rule(line).filter(|(v, n)| special(v, sheet) && !sheet.params.contains_key(v) && !decided(v) && !(*n == 2 && matches!(v.as_str(), "epsilon" | "varepsilon"))) {
         return Some(answer(Answer { kind: format!("何乗かで 0 になる文字の決まり {}（0 ではない、数とは別の文字）", power(&v, n)), latex: String::new() }));
     }
     let (name, right) = line.split_once('=').map_or((None, line), |(h, r)| (Some(crate::views::unwritten(h)), r));

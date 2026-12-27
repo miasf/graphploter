@@ -395,7 +395,12 @@ pub(crate) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read 
     // 決めていない関数どうしの等式 F(u+v)−F(u)−… = …
     let equation = (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Rel(Rel::Eq))) && !line.contains(['⦃', '∈', '∀', '∃', '⇒', '⇔', '∧', '∨', ';']) && {
         // 引数を関数として呼ぶ u(x)・u'(x) 定義だけ（F(k)=∫f(t)cos(kt)dt の k は数）
-        let called = |n: &String| functional(&own, n).is_some_and(|(u, r)| Scan::new(&r).is_some_and(|s| s.uses(&u).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen))));
+        // J(p)=∫_0^x p(t)dt は、値が x の関数（作用素。ほかの段が読む）
+        let called = |n: &String| functional(&own, n).is_some_and(|(u, r)| Scan::new(&r).is_some_and(|s| {
+            let bound = s.bound(&|_| false);
+            let number = s.names().iter().all(|v| *v == u || bound.contains(v) || crate::equation::coord_index(v).is_none());
+            number && s.uses(&u).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen))
+        }));
         let all = if s.names().iter().any(called) { letters(&now.line, &own, &[]) } else { Vec::new() };
         !all.is_empty() && all.iter().any(|v| function(&own, v).is_none())
     };
