@@ -128,6 +128,8 @@ pub(crate) struct Sheet<'a> {
     entries: std::cell::OnceCell<entries::Tables>,
     /// 番号と範囲を付けた定義の行
     families: std::cell::OnceCell<index_rows::Table>,
+    /// 関数の定義の行の、引数と右辺
+    functions: std::cell::OnceCell<std::collections::HashMap<String, (Vec<String>, String)>>,
 }
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
@@ -282,7 +284,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
 
 impl<'a> Sheet<'a> {
     pub(crate) fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
-        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new() }
+        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new(), functions: std::cell::OnceCell::new() }
+    }
+
+    /// 関数の定義の行の表
+    pub(crate) fn functions(&self) -> &std::collections::HashMap<String, (Vec<String>, String)> {
+        self.functions.get_or_init(|| crate::derivatives::functions(&self.lines))
     }
 
     fn families(&self) -> &index_rows::Table {

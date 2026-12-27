@@ -119,7 +119,7 @@ pub(crate) fn letters(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
     let n = s.len_tokens();
     // ν(A)=∫_A … +1: ν も A も、ほかの行が決めた名前
     if let (Some(nu), Some(a)) = (var(&s, 0), var(&s, 2)) {
-        if s.tok(1) == Some(&Tok::LParen) && s.tok(3) == Some(&Tok::RParen) && s.tok(4) == Some(&Tok::Rel(Rel::Eq)) && is_measure(sheet, nu) && line.contains("@rnd(") {
+        if s.tok(1) == Some(&Tok::LParen) && s.tok(3) == Some(&Tok::RParen) && s.tok(4) == Some(&Tok::Rel(Rel::Eq)) && line.contains("@rnd(") && is_measure(sheet, nu) {
             let set = sheet.lines.iter().find_map(|l| l.split_once('=').filter(|(h, r)| unwritten(h.trim()) == a && r.trim_start().starts_with(['[', '(', '⦃'])).map(|x| x.1.trim().to_string()));
             if let Some(set) = set {
                 return Ok(Some(format!("{} ({set}){}", written(nu), s.from(4))));

@@ -137,7 +137,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let cut: Vec<usize> = (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Rel(Rel::Eq))).collect();
     let [cut] = cut[..] else { return Ok(None) };
     let sides = [s.until(cut), s.from(cut + 1)];
-    if !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if field(v))) {
+    if sides.iter().all(|t| parts(t.trim(), sheet).is_none()) || !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if field(v))) {
         return Ok(None);
     }
     let mut found = false;

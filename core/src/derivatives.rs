@@ -394,11 +394,19 @@ fn point_text(a: &str, sheet: &Sheet) -> String {
 
 /// 一覧の行 `名前(引数,…)=右辺` の、引数と右辺
 pub(crate) fn function(sheet: &Sheet, name: &str) -> Option<(Vec<String>, String)> {
-    sheet.lines.iter().find_map(|l| {
-        let (head, right) = l.split_once('=')?;
-        let (n, args) = crate::parser::definition_head(&format!("{head}=0"))?;
-        (n == name).then(|| (args, right.trim().to_string()))
-    })
+    sheet.functions().get(name).cloned()
+}
+
+/// 一覧の、関数の定義の行の全部（同じ名前なら、上の行）。[`Sheet::functions`] が 1 回だけ作る
+pub(crate) fn functions(lines: &[String]) -> std::collections::HashMap<String, (Vec<String>, String)> {
+    let mut out = std::collections::HashMap::new();
+    for l in lines {
+        let Some((head, right)) = l.split_once('=') else { continue };
+        if let Some((n, args)) = crate::parser::definition_head(&format!("{head}=0")) {
+            out.entry(n).or_insert_with(|| (args, right.trim().to_string()));
+        }
+    }
+    out
 }
 
 /// 名前 `name` を、どれかの行かスライダーが決めているか（$D$・$L$ などを自分で決めた人の行は、今までの読みのまま）

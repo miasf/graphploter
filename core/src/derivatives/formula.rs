@@ -75,7 +75,9 @@ pub(super) fn undecided(line: &str, sheet: &Sheet) -> Option<String> {
     // 名前は全部、決めていない 1 文字
     let letter = |v: &String| v.chars().count() == 1 && crate::equation::coord_index(v).is_none() && !sheet.params.contains_key(v) && !super::taken(sheet, v);
     let called = (0..n).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if !bound.contains(v)) && matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)));
-    if free.is_empty() || !free.iter().all(letter) || called {
+    // 両辺に決めていない文字がある等式だけ（片側が数なら、文字の値を聞く）
+    let both = line.split('=').all(|t| free.iter().any(|v| crate::generic::uses(t, v)));
+    if free.is_empty() || !both || !free.iter().all(letter) || called {
         return None;
     }
     let said = with_definitions(sheet, || {

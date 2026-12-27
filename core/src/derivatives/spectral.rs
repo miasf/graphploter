@@ -95,7 +95,9 @@ fn identity(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
     let v = crate::views::unwritten(&s.arguments(k + 1, e)[0]);
     // 外にも、中にも、座標 x がある
     let outside = (0..k).chain(to..n).any(|j| var(&s, j) == Some("x"));
-    (v != "x" && outside && (e..to).any(|j| var(&s, j) == Some("x"))).then_some(())?;
+    // y=x+∫… のような、グラフの行ではない
+    let graph = (0..k).chain(to..n).any(|j| matches!(var(&s, j), Some("y" | "z" | "r" | "theta")));
+    (v != "x" && outside && !graph && (e..to).any(|j| var(&s, j) == Some("x"))).then_some(())?;
     let said = with_definitions(sheet, || {
         let eval = Eval { sheet, calc: Calc::new(sheet.params, BTreeSet::new()), vars: vec![v] };
         let body = formula::read(&s.chars(s.start(e + 1), s.end(to)), &eval.calc).ok()?;
