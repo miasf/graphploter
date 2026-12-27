@@ -1,0 +1,245 @@
+# いろいろな微分の点検（dk2。2026-12-27）
+
+共変・外・余・ラドン–ニコディム・リー・擬の 6 種類の微分を、「記号の形」と「定義どおりの形」で書いて、今の計算エンジンの答えを記録したもの（外と余は B にまとめた）。
+エンジンと画面は直していない。正しく答えた行は `core/tests/derivative_audit_dk2.rs` のふつうのテスト、‼ と × は同じファイルの `#[ignore]` のテスト（正しい答えを期待値にした）。
+
+| 種類 | 行 | ◎ | ○ | △ | × | ‼ |
+|---|---|---|---|---|---|---|
+| A. 共変微分 | 148 | 0 | 58 | 3 | 87 | 0 |
+| 合計 | 148 | 0 | 58 | 3 | 87 | 0 |
+
+分類は 1 行ごと: **◎** 正しい（同じ題目の記号の形も定義の形も、正しい主張か値を答える）／**○** 正しいが、その題目で正しく答えるのは片方の形だけ／**△** 読めるが、真偽・値を言わない（「決められません」・曲線の図だけ・20 秒で打ち切り）／
+**×** 読めない・断る／**‼** 間違った値・間違った真偽（結論だけ合っていて、途中の値が違うものも入れた）。書き方を変えて試した行も 1 行に数えるので、個数は「読めない記法の数」ではない。
+
+**直すなら（多く直る順の見込み）**
+
+1. 計量の行 $g$ から $\Gamma$ と $\nabla_XY$・$\nabla_{\dot\gamma}\dot\gamma$ を成分で計算する土台。A の × のほとんど。リー微分（$[X,Y]$・$\mathcal L_X$）と同じベクトル場の仕組みに載せられる
+2. 積分の文字に $\xi$・$\omega$・$\eta$・$\zeta$ を使えるようにする（$d\theta$ は今も読める）。E の定義の行が、文字を $k$ に替えると多く読めたので、いちばん小さい直しで済みそう
+3. 作用素 $|D|$・$(-\Delta)^{s}$・$(1-\Delta)^{-1}$ を、フーリエの記号 $p(\xi)$ を掛ける演算として読む。E の記号の行
+4. $x$ の等式（$\frac{d\nu}{d\mu}(x)=2x$・極限の等式）を、方程式の図でなく「どの $x$ でも成り立つか」と答える口。C と D の △
+5. $\frac{d\nu}{d\mu}=2x$ のように点を書かない密度と、$P_X$・$\rho$ などの測度の名前。C の ×
+6. $L_X$ を $\mathcal L_X$ と同じに、$X=-y\,\partial_x+x\,\partial_y$ をベクトル場の行として、$\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}t$ を形式の極限として読む。D の ×・‼
+
+## ‼ 間違った値・間違った真偽
+
+いちばん短い再現の行（ほかの行 → 見る行）。1〜3 は、注意書きなしに違う数を出すので重い。
+
+1. **名前を付けた積分を、もう一度積分すると、数がずれる**。`G(k)=\int_0^\infty e^{-x}\cos(kx)\,dx` → `\int_0^3G(k)\,dk` は $\arctan3=1.2490458$ が正しいが、1.2515702。
+   `F(k)=\int_{-\infty}^{\infty}e^{-ikx}e^{-x^2}\,dx` → `\int_{-10}^{10}F(k)\,dk` は $2\pi=6.2831853$ が正しいが、6.1934829。注意書きは出ない。$F(1)$ などの 1 点の値は正しく、名前を使わず重ねて書いた
+   `\int_{-10}^{10}\int_{-\infty}^{\infty}e^{-x^2}\cos(kx)\,dx\,dk` も正しい。$\hat u$ を定義して逆変換する行（擬微分の定義そのもの）が全部これに当たる
+2. **スライダーの名前が `q` だと、積分で決めた測度が ∞ になる**。`q=0.3`、`\nu(A)=\int_A2x\,dx` → `\nu([0,q])=q^2` に「成り立たない（偽）（左 ∞、右 0.09）」。試したほかの 25 個の名前（$a,b,c,p,r,s$・$Q$・$q_1$ など）では正しく、
+   `d\nu=2x\,dx` と決めた測度や `\int_{[0,q]}2x\,dx` でも正しい。中で仮に使う文字とぶつかっているらしい（場所は確かめていない）
+3. **測度の微分を、数の微分と読んで 0 にする**。`\mu=\lambda`、`\nu(A)=\int_A2x\,dx` → `d\nu=3x\,d\mu` に「成り立つ（真）」（正しい `d\nu=2x\,d\mu` の「真」も、両辺を 0 と見ただけ）。
+   `\rho(A)=\int_A3x^2\,dx` → `\frac{d\rho}{d\lambda}(2)` は 12 が正しいが 0。`\nu=\lambda+\delta_0` → `\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)` は 1 が正しいが 0（どちらも「$=0$」に真と言う）
+4. **$L_X$ を、ただの数の文字と読む**。`X(x,y)=(-y,x)`、`g=dx^2+dy^2` → `L_Xg=0` に「成り立たない（偽）。L_X = 1 で…」。`L_XY=[X,Y]`・`L_X\omega=\dots`・`L_X(x\,dy)=\dots` も偽になる（$\mathcal L_X$ なら全部正しい）
+5. **$\delta f$ を、ディラックの $\delta$ と $f$ の積と読む**。`f(x,y)=x+1` → `\delta f=0` に「成り立たない（偽）」。$\delta$ は両方の意味で使う記号なので余微分と決まるわけではないが、
+   同じエンジンが `\delta df=-\Delta f` と `d\delta f+\delta df=-\Delta f` は余微分として正しく答えるので、行ごとに意味が変わっている
+6. **ある値を「無い」と言う**。`B(x)=\int_0^\infty\frac{2e^{-x^2}-e^{-(x+s)^2}-e^{-(x-s)^2}}{s^2}\,ds` → `B(0)` に「0/0 の形になるので、B(0) という数はありません」。正しくは $2\sqrt\pi$（$s=0$ で中身が 0/0 になるだけで、積分はある。$|D|$ の積分の形）
+
+重いものに入れなかった気づき: `\int_{-\infty}^{\infty}\left(\ln\frac{q(x)}{p(x)}\right)q(x)\,dx`（正規分布どうし。答え $\frac12$）は、厳密値の欄に $\frac12$ が出るのに、行は「積分が収束しないようです」と断る（× に数えた）。
+
+## 決めたこと
+
+- **余微分の符号**: $\delta=(-1)^{n(k+1)+1}\star d\star$（エンジンの注記と同じ）。$\mathbb R^3$ の 1 形式で $\delta\omega=-\operatorname{div}$、2 形式で $\delta\beta=+\star d\star\beta$
+- **文**: 保存した行は `latexToText`、打った行は `latexToSetText`（⚙ の `line` の印つき）と、画面の `rowText` の 3 通り。答えが違ったのは 2 行だけで、
+  `A=[0,a]` のある `\nu(A)=\int_A\frac{d\nu}{d\mu}\,d\mu` は、打った行では正しく真、保存した行では $\nu$ の 2 つ目の定義と読む（`+1` を付けた偽の行も同じで、保存した行では断る）。分類は打った行の答えで付けた
+- **確かめた範囲**: エンジンの入口（種類の文・値・厳密値の欄）まで。ブラウザの画面では見ていない。時間は 1 行ごとに 20 秒で切った（切れたのは $\hat u$ を積分で決めたまま $\pm\infty$ で積む行だけ）
+- **半分の微分**: 記号 $(i\xi)^{1/2}$ に当たるのは $-\infty$ から始める `D_{-\infty}^{1/2}`。何も書かない `D^{1/2}` は 0 から始めるので、`D^{1/2}\sin x=\sin(x+\frac\pi4)` の正しい答えは「偽」
+- 下の表の LaTeX は、縦棒を `\|` と書いた（表の区切りと分けるため）。「正しい答え」の「値が無い」は、断るか「∞ に発散」と言うのが正しい行
+
+
+## A. 共変微分
+
+
+### A1 クリストッフェル記号
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^r_{\theta\theta}=-r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^r_{\theta\theta}=r`** | 偽 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^{\theta}_{r\theta}=\frac1r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^{\theta}_{r\theta}=-\frac1r`** | 偽 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^1_{22}=-r`** | 真 | 断る: 変数 'Gamma22' はここでは使えません（パラメータとして定義してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^1_{22}=r`** | 偽 | 断る: 変数 'Gamma22' はここでは使えません（パラメータとして定義してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^{r}{}_{\theta\theta}=-r`** | 真 | 読めない: 添字は文字の後ろに付けてください（例: w₂） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^r_{\theta\theta}(r,\theta)=-r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、**`\Gamma^r_{\theta\theta}=-r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、**`\Gamma^r_{\theta\theta}=r`** | 偽 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、**`\Gamma^{\theta}_{r\theta}=\frac1r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma_{\theta\theta}^{r}=-r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\begin{Bmatrix}r\\\theta\,\theta\end{Bmatrix}=-r`** | 真 | 断る: ベクトルの等式・不等式は、両側を同じ成分の数のベクトルにしてください | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^r_{22}=-r`** | 真 | 断る: 変数 'Gamma22' はここでは使えません（パラメータとして定義してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma_{1,22}=-r`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+
+### A2 クリストッフェルの定義（成分の和）
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | `a(r,\theta)=1`、`b(r,\theta)=r^2`、**`\frac12\cdot\frac{1}{a(r,\theta)}\left(-\frac{\partial}{\partial r}b(r,\theta)\right)=-r`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `a(r,\theta)=1`、`b(r,\theta)=r^2`、**`\frac12\cdot\frac{1}{a(r,\theta)}\left(-\frac{\partial}{\partial r}b(r,\theta)\right)=r`** | 偽 | 成り立たない（偽）。r = 1 で 左 − 右 = −2 | ○ |
+| 定義 | `b(r,\theta)=r^2`、**`\frac{1}{2b(r,\theta)}\frac{\partial}{\partial r}b(r,\theta)=\frac1r`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `b(r,\theta)=r^2`、**`\frac{1}{2b(r,\theta)}\frac{\partial}{\partial r}b(r,\theta)=\frac{1}{r^2}`** | 偽 | 成り立たない（偽）。r = 2 で 左 − 右 = 0.25 | ○ |
+| 定義 | `g_{11}(r,\theta)=1`、`g_{12}(r,\theta)=0`、`g_{22}(r,\theta)=r^2`、**`\frac{1}{2g_{11}}\left(\partial_\theta g_{12}+\partial_\theta g_{12}-\partial_rg_{22}\right)=-r`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `g_{11}(r,\theta)=1`、`g_{12}(r,\theta)=0`、`g_{22}(r,\theta)=r^2`、**`\frac{1}{2g_{11}}\left(\partial_\theta g_{12}+\partial_\theta g_{12}-\partial_rg_{22}\right)=r`** | 偽 | 成り立たない（偽）。r = 1 で 左 − 右 = −2 | ○ |
+| 定義 | `x_1=r`、`g=\begin{pmatrix}1&0\\0&x_1^2\end{pmatrix}`、**`\Gamma^k_{ij}=\frac12\sum_{l=1}^{2}g^{kl}\left(\partial_ig_{jl}+\partial_jg_{il}-\partial_lg_{ij}\right)`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 定義 | `g(r,\theta)=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\frac12\left(g(r,\theta)^{-1}\right)_{11}\left(-\frac{\partial}{\partial r}g(r,\theta)_{22}\right)=-r`** | 真 | 読めない: 添字は文字の後ろに付けてください（例: w₂） | × |
+| 定義 | `g(r,\theta)=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\frac12\left(g(r,\theta)^{-1}\right)_{11}\left(-\frac{\partial}{\partial r}g(r,\theta)_{22}\right)=r`** | 偽 | 読めない: 添字は文字の後ろに付けてください（例: w₂） | × |
+| 定義 | **`\Gamma^k_{ij}=\frac12\sum_{l=1}^{2}g^{kl}\left(\partial_ig_{jl}+\partial_jg_{il}-\partial_lg_{ij}\right)`** | 真 | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+
+### A3 ベクトル場の共変微分
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `g=dx^2+dy^2`、`X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY=(-2xy,x^2-y^2)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `g=dx^2+dy^2`、`X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY=(2xy,x^2-y^2)`** | 偽 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `g=dx^2+dy^2`、`X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY-\nabla_YX=[X,Y]`** | 真 | 断る: 閉じ括弧 ')' が必要です（14文字目） | × |
+| 記号 | `g=dx^2+dy^2`、`X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY-\nabla_YX=[Y,X]`** | 偽 | 断る: 閉じ括弧 ')' が必要です（14文字目） | × |
+| 記号 | `g=dx^2+dy^2`、`X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`D_XY=(-2xy,x^2-y^2)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY=(-2xy,x^2-y^2)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY=(2xy,x^2-y^2)`** | 偽 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY-\nabla_YX=[X,Y]`** | 真 | 断る: 閉じ括弧 ')' が必要です（14文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY-\nabla_YX=[Y,X]`** | 偽 | 断る: 閉じ括弧 ')' が必要です（14文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\left(X\cdot\nabla\right)Y=(-2xy,x^2-y^2)`** | 真 | 断る: ここに値が必要です（11文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\left(X\cdot\nabla\right)Y=(2xy,x^2-y^2)`** | 偽 | 断る: ここに値が必要です（11文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\left(X\cdot\nabla\right)Y-\left(Y\cdot\nabla\right)X=[X,Y]`** | 真 | 断る: ここに値が必要です（21文字目） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\left(X\cdot\nabla\right)Y-\left(Y\cdot\nabla\right)X=[Y,X]`** | 偽 | 断る: ここに値が必要です（21文字目） | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`V(r,\theta)=\left(\cos\theta,-\frac{\sin\theta}{r}\right)`、**`\nabla_iV^j=0`** | 真 | 断る: 関数のべき乗 f² は使えません（f(x)^2 と書いてください） | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`V(r,\theta)=\left(\cos\theta,-\frac{\sin\theta}{r}\right)`、**`\nabla_rV=0`** | 真 | 断る: V は関数です。V(x) のように引数を書いてください | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`V(r,\theta)=\left(\cos\theta,-\frac{\sin\theta}{r}\right)`、**`\nabla_\theta V=0`** | 真 | 断る: V は関数です。V(x) のように引数を書いてください | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`V(r,\theta)=\left(\cos\theta,-\frac{\sin\theta}{r}\right)`、**`\partial_\theta V=0`** | 偽 | 真か偽か、この方法では決められません | △ |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`V(r,\theta)=\left(\cos\theta,-\frac{\sin\theta}{r}\right)`、**`\nabla V=0`** | 真 | 断る: ∇（勾配） はスカラーの式に使ってください | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`X(r,\theta)=(0,1)`、**`\nabla_XX=(-r,0)`** | 真 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`X(r,\theta)=(0,1)`、**`\nabla_XX=(r,0)`** | 偽 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `ds^2=dr^2+r^2d\theta^2`、`X(r,\theta)=(0,1)`、**`\nabla_XX=0`** | 偽 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_{X}Y(x,y)=(-2xy,x^2-y^2)`** | 真 | 断る: ベクトルの等式・不等式は、両側を同じ成分の数のベクトルにしてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_{X}Y(x,y)=(2xy,x^2-y^2)`** | 偽 | 断る: ベクトルの等式・不等式は、両側を同じ成分の数のベクトルにしてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY(1,2)=(-4,-3)`** | 真 | 断る: スカラーと2 成分のベクトルは、掛け算だけが使えます（単位行列は I か E: 3I − A） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`\nabla_XY(1,2)=(4,-3)`** | 偽 | 断る: スカラーと2 成分のベクトルは、掛け算だけが使えます（単位行列は I か E: 3I − A） | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`(\nabla_XY)(1,2)=(-4,-3)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`(X\cdot\nabla Y)(1,2)=(-4,-3)`** | 真 | 断る: ∇（勾配） はスカラーの式に使ってください | × |
+| 定義 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`DY(x,y)\left[X(x,y)\right]=(-2xy,x^2-y^2)`** | 真 | 断る: 向きは 2 つの成分のベクトルで書いてください | × |
+| 定義 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`DY(x,y)\left[X(x,y)\right]=(2xy,x^2-y^2)`** | 偽 | 断る: 向きは 2 つの成分のベクトルで書いてください | × |
+| 定義 | `Y(x,y)=(x^2,xy)`、**`DY(1,2)\left[(-2,1)\right]=(-4,-3)`** | 真 | 断る: @limset はまだ使えません | × |
+| 定義 | `Y(x,y)=(x^2,xy)`、**`DY(1,2)\left[(-2,1)\right]=(4,-3)`** | 偽 | 断る: @limset はまだ使えません | × |
+| 定義 | `Y(x,y)=(x^2,xy)`、**`\lim_{h\to0}\frac{Y(1-2h,2+h)-Y(1,2)}{h}=(-4,-3)`** | 真 | 断る: ここに値が必要です（41文字目） | × |
+| 定義 | `Y(x,y)=(x^2,xy)`、**`\lim_{h\to0}\frac{Y(1-2h,2+h)-Y(1,2)}{h}=(4,-3)`** | 偽 | 断る: ここに値が必要です（41文字目） | × |
+| 定義 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`DY(1,2)[(-2,1)]-DX(1,2)[(1,2)]=(-2,-4)`** | 真 | 断る: @limset はまだ使えません | × |
+| 定義 | `X(x,y)=(-y,x)`、`Y(x,y)=(x^2,xy)`、**`DY(1,2)[(-2,1)]-DX(1,2)[(1,2)]=(2,4)`** | 偽 | 断る: @limset はまだ使えません | × |
+
+### A4 共変微分の成分の式（定義）
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | `P(r,\theta)=\cos\theta`、`Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial\theta}P(r,\theta)-rQ(r,\theta)=0`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `P(r,\theta)=\cos\theta`、**`\frac{\partial}{\partial\theta}P(r,\theta)=0`** | 偽 | 成り立たない（偽）。θ = 1 で 左 − 右 = −0.841471 | ○ |
+| 定義 | `P(r,\theta)=\cos\theta`、`Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial\theta}P(r,\theta)+rQ(r,\theta)=0`** | 偽 | 成り立たない（偽）。(r, θ) = (1, 1) で 左 − 右 = −1.682942 | ○ |
+| 定義 | `Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial r}Q(r,\theta)+\frac1rQ(r,\theta)=0`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial r}Q(r,\theta)=0`** | 偽 | 成り立たない（偽）。(r, θ) = (1, 1) で 左 − 右 = 0.841471 | ○ |
+| 定義 | `P(r,\theta)=\cos\theta`、`Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial\theta}Q(r,\theta)+\frac1rP(r,\theta)=0`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\frac{\partial}{\partial\theta}Q(r,\theta)=0`** | 偽 | 成り立たない（偽）。(r, θ) = (1, 1) で 左 − 右 = −0.540302 | ○ |
+| 定義 | `P(r,\theta)=\cos\theta`、`Q(r,\theta)=-\frac{\sin\theta}{r}`、**`\partial_\theta P-rQ=0`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `P(r,\theta)=\cos\theta`、**`\partial_\theta P=0`** | 偽 | 成り立たない（偽）。θ = 1 で 左 − 右 = −0.841471 | ○ |
+
+### A5 計量は平行
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\nabla_kg_{ij}=0`** | 真 | 断る: g（計量の行の名前）は、この式の中ではまだ使えません | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\nabla g=0`** | 真 | 断る: ∇ の相手の関数 g がありません（g が決まっていません。g(x, y) = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\nabla g=g`** | 偽 | 断る: ∇ の相手の関数 g がありません（g が決まっていません。g(x, y) = … の行を足してください） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\nabla_rg=0`** | 真 | 断る: g（計量の行の名前）は、この式の中ではまだ使えません | × |
+| 定義 | `b(r,\theta)=r^2`、**`\frac{\partial}{\partial r}b(r,\theta)-\frac1rb(r,\theta)-\frac1rb(r,\theta)=0`** | 真 | 成り立つ（真）。どの (r, θ) でも等しい（恒等式） | ○ |
+| 定義 | `b(r,\theta)=r^2`、**`\frac{\partial}{\partial r}b(r,\theta)-\frac1rb(r,\theta)=0`** | 偽 | 成り立たない（偽）。r = 1 で 左 − 右 = 1 | ○ |
+| 定義 | `b(r,\theta)=r^2`、**`\frac{\partial}{\partial r}b(r,\theta)=0`** | 偽 | 成り立たない（偽）。r = 1 で 左 − 右 = 2 | ○ |
+
+### A6 測地線
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`\gamma(t)=\left(\frac\pi2,t\right)`、**`\nabla_{\dot\gamma}\dot\gamma=0`** | 真 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`\gamma(t)=\left(\frac\pi2,t\right)`、**`\nabla_{\gamma'}\gamma'=0`** | 真 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`\gamma(t)=\left(\frac\pi4,t\right)`、**`\nabla_{\dot\gamma}\dot\gamma=0`** | 偽 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`\gamma(t)=\left(\frac\pi4,t\right)`、**`\nabla_{\gamma'}\gamma'=0`** | 偽 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 定義 | `p(t)=\frac\pi2`、`q(t)=t`、**`p''(t)-\sin(p(t))\cos(p(t))q'(t)^2=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=\frac\pi2`、`q(t)=t`、**`q''(t)+2\frac{\cos(p(t))}{\sin(p(t))}p'(t)q'(t)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=t`、`q(t)=1`、**`p''(t)-\sin(p(t))\cos(p(t))q'(t)^2=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=t`、`q(t)=1`、**`q''(t)+2\frac{\cos(p(t))}{\sin(p(t))}p'(t)q'(t)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=\frac\pi4`、`q(t)=t`、**`p''(t)-\sin(p(t))\cos(p(t))q'(t)^2=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -0.5・右辺 0 | ○ |
+| 定義 | `p(t)=\frac\pi4`、`q(t)=t`、**`p''(t)-\sin(p(t))\cos(p(t))q'(t)^2=-\frac12`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=\frac\pi4`、`q(t)=t`、**`p''(t)-\sin(p(t))\cos(p(t))q'(t)^2=\frac12`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -0.5・右辺 0.5 | ○ |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`c(t)=\left(\frac\pi2,t\right)`、**`\nabla_{c'}c'=0`** | 真 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`c(t)=\left(\frac\pi2,t\right)`、**`\frac{D}{dt}c'(t)=0`** | 真 | 断る: 表示中の座標（x, y, z）のどれかを使った式にしてください | × |
+| 記号 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`c(t)=\left(\frac\pi2,t\right)`、**`\nabla_{\dot c}\dot c=0`** | 真 | 読めない: \nabla の下には、差分をとる変数を書いてください（例: \nabla_{x}、幅を変えるなら \nabla_{x, h}） | × |
+| 定義 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`\forall t\in\mathbb R,\ \|c''(t)-(c''(t)\cdot c(t))c(t)\|=\frac12`** | 真 | 成り立つ（真） | ○ |
+| 定義 | `g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}`、`c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`\forall t\in\mathbb R,\ \|c''(t)-(c''(t)\cdot c(t))c(t)\|=0`** | 偽 | 成り立たない（偽）。反例: t = 1 | ○ |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`\forall t\in\mathbb R,\ \|c''(t)-(c''(t)\cdot c(t))c(t)\|=\frac12`** | 真 | 成り立つ（真） | ○ |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`\forall t\in\mathbb R,\ \|c''(t)-(c''(t)\cdot c(t))c(t)\|=0`** | 偽 | 成り立たない（偽）。反例: t = 1 | ○ |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`\forall t\in\mathbb R,\ \|c''(t)-(c''(t)\cdot c(t))c(t)\|=1`** | 偽 | 成り立たない（偽）。反例: t = 1 | ○ |
+
+### A7 平行移動・緯線 1 周
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、`h(t)=-\frac{\sin(t\cos c)}{\sin c}`、**`f'(t)-\sin(c)\cos(c)h(t)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、`h(t)=-\frac{\sin(t\cos c)}{\sin c}`、**`f'(t)+\sin(c)\cos(c)h(t)=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -0.399023・右辺 0・厳密値 t=\frac{\pi n}{\cos 1}\quad\left(n\in\mathbb{Z}\right) | ○ |
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、`h(t)=-\frac{\sin(t\cos c)}{\sin c}`、**`h'(t)+\frac{\cos c}{\sin c}f(t)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、`h(t)=-\frac{\sin(t\cos c)}{\sin c}`、**`h'(t)-\frac{\cos c}{\sin c}f(t)=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -1.193427・右辺 0・厳密値 t=\frac{\pi}{2\cos 1}+\frac{\pi n}{\cos 1}\quad\left(n\in\mathbb{Z}\right) | ○ |
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、**`\cos(2\pi(1-\cos c))=f(2\pi)`** | 真 | 成り立つ（真）（c = 1 のとき） | ○ |
+| 定義 | スライダー `c=1`、`f(t)=\cos(t\cos c)`、**`\cos(2\pi(1-\sin c))=f(2\pi)`** | 偽 | 成り立たない（偽）（左 0.5436…、右 −0.9681…）（c = 1 のとき） | ○ |
+| 定義 | **`\int_0^{2\pi}\int_0^{\pi/3}\sin\theta\,d\theta\,d\phi`** | 3.14159265 | 3.1415926535897927 | ○ |
+| 定義 | **`\int_0^{2\pi}\int_0^{\pi/3}\sin\theta\,d\theta\,d\phi=2\pi\left(1-\cos\frac\pi3\right)`** | 真 | 成り立つ（真） | ○ |
+| 定義 | **`\int_0^{2\pi}\int_0^{\pi/3}\sin\theta\,d\theta\,d\phi=2\pi\cos\frac\pi3+1`** | 偽 | 成り立たない（偽）（左 3.141…、右 4.141…） | ○ |
+| 定義 | **`x''=\sin(x)\cos(x)y'^2,\ y''=-2\frac{\cos(x)}{\sin(x)}x'y',\ x(0)=\frac\pi2,\ y(0)=0,\ x'(0)=0,\ y'(0)=1`** | 真 | 常微分方程式の解曲線 | △ |
+| 定義 | スライダー `b=1`、**`2\pi(1-\cos b)+2\pi\cos b=2\pi`** | 真 | 成り立つ（真）（b = 1 のとき） | ○ |
+| 定義 | スライダー `b=1`、**`2\pi(1-\cos b)-2\pi\cos b=2\pi`** | 偽 | 成り立たない（偽）（左 −0.5064…、右 6.283…）（b = 1 のとき） | ○ |
+
+### A8 はめ込んだ曲面の正射影
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 定義 | `c(t)=(\cos t,\sin t,0)`、`N(t)=(\cos t,\sin t,0)`、**`c''(t)-(c''(t)\cdot N(t))N(t)=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 定義 | `c(t)=(\cos t,\sin t,0)`、**`c''(t)=0`** | 偽 | 断る: 表示中の座標（x, y, z）のどれかを使った式にしてください | × |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`c''(t)-(c''(t)\cdot c(t))c(t)=0`** | 偽 | 成り立たない（偽）。両辺の値がある、どの点でも、第 3 成分の差（左 − 右）が 0.353553 | ○ |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`c''(t)-(c''(t)\cdot c(t))c(t)=\left(-\frac{\cos t}{2\sqrt2},-\frac{\sin t}{2\sqrt2},\frac{1}{2\sqrt2}\right)`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `c(t)=\left(\frac{\cos t}{\sqrt2},\frac{\sin t}{\sqrt2},\frac1{\sqrt2}\right)`、**`c''(t)-(c''(t)\cdot c(t))c(t)=\left(\frac{\cos t}{2\sqrt2},-\frac{\sin t}{2\sqrt2},\frac{1}{2\sqrt2}\right)`** | 偽 | 断る: 表示中の座標（x, y, z）のどれかを使った式にしてください | × |
+| 定義 | `c(t)=(\sin t,0,\cos t)`、**`c''(t)-(c''(t)\cdot c(t))c(t)=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 定義 | `c(t)=(\sin t,0,\cos t)`、**`c''(t)+(c''(t)\cdot c(t))c(t)=0`** | 偽 | 断る: 表示中の座標（x, y, z）のどれかを使った式にしてください | × |
+| 定義 | `c(t)=\left(\cos t,\sin t,t\right)`、`N(t)=\left(\cos t,\sin t,0\right)`、**`c''(t)-(c''(t)\cdot N(t))N(t)=0`** | 真 | 成り立つ（真）。どの点でも、成分が全部等しい | ○ |
+| 定義 | `c(t)=\left(\cos t,\sin t,t\right)`、`N(t)=\left(\cos t,\sin t,0\right)`、**`c''(t)-(c''(t)\cdot N(t))N(t)=(0,0,1)`** | 偽 | 成り立たない（偽）。どの点でも、第 3 成分の差（左 − 右）が −1 | ○ |
+
+### A9 自分の例
+
+| 形 | 書いた LaTeX（終わりの太字が見る行） | 正しい答え | 出た答え | 分類 |
+|---|---|---|---|---|
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、**`\Gamma^x_{xy}=-\frac1y`** | 真 | 断る: 変数 'Gamma' はここでは使えません | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、**`\Gamma^x_{xy}=\frac1y`** | 偽 | 断る: 変数 'Gamma' はここでは使えません | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、**`\Gamma^y_{xx}=\frac1y`** | 真 | 断る: 変数 'Gamma' はここでは使えません | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、`Y(x,y)=(1,0)`、**`\nabla_YY=\left(0,\frac1y\right)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、`Y(x,y)=(1,0)`、**`\nabla_YY=(0,0)`** | 偽 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、`X(x,y)=(0,1)`、**`\nabla_XX=\left(0,-\frac1y\right)`** | 真 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 記号 | `g=\frac{dx^2+dy^2}{y^2}`、`X(x,y)=(0,1)`、**`\nabla_XX=(0,0)`** | 偽 | 断る: X は関数です。X(x) のように引数を書いてください | × |
+| 定義 | `E(x,y)=\frac1{y^2}`、**`-\frac{1}{2E(x,y)}\frac{\partial}{\partial y}E(x,y)=\frac1y`** | 真 | 成り立つ（真）。どの (x, y) でも等しい（恒等式） | ○ |
+| 定義 | `E(x,y)=\frac1{y^2}`、**`-\frac{1}{2E(x,y)}\frac{\partial}{\partial y}E(x,y)=-\frac1y`** | 偽 | 陰関数・厳密値 \text{実数の解はありません} | △ |
+| 定義 | `E(x,y)=\frac1{y^2}`、**`\frac{1}{2E(x,y)}\frac{\partial}{\partial y}E(x,y)=-\frac1y`** | 真 | 成り立つ（真）。どの (x, y) でも等しい（恒等式） | ○ |
+| 定義 | `p(t)=\tanh t`、`q(t)=\frac{1}{\cosh t}`、**`p''(t)-\frac{2}{q(t)}p'(t)q'(t)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=\tanh t`、`q(t)=\frac{1}{\cosh t}`、**`p''(t)+\frac{2}{q(t)}p'(t)q'(t)=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -1.534465・右辺 0 | ○ |
+| 定義 | `p(t)=\tanh t`、`q(t)=\frac{1}{\cosh t}`、**`q''(t)+\frac{1}{q(t)}\left(p'(t)^2-q'(t)^2\right)=0`** | 真 | 成り立つ（真）。両辺が決まるどの t でも（両辺を別々に計算した式が同じ） | ○ |
+| 定義 | `p(t)=\tanh t`、`q(t)=\frac{1}{\cosh t}`、**`q''(t)-\frac{1}{q(t)}\left(p'(t)^2-q'(t)^2\right)=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 -0.429391・右辺 0 | ○ |
+| 定義 | `p(t)=t`、`q(t)=1`、**`q''(t)+\frac{1}{q(t)}\left(p'(t)^2-q'(t)^2\right)=0`** | 偽 | 成り立たない（偽）。反例: t = 0.7 のとき、左辺 1・右辺 0 | ○ |
+| 記号 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\nabla_X(fY)=f\nabla_XY+(Xf)Y`** | 真 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\nabla_X(fY)=f\nabla_XY`** | 偽 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\nabla_{fX}Y=f\nabla_XY`** | 真 | 断る: 閉じ括弧 ')' が必要です（9文字目） | × |
+| 記号 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\nabla_{fX}Y=2f\nabla_XY`** | 偽 | 断る: 閉じ括弧 ')' が必要です（9文字目） | × |
+| 記号 | `X(x,y)=(1,y)`、`f(x,y)=x^2y`、**`\nabla_Xf=2xy+x^2y`** | 真 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 記号 | `X(x,y)=(1,y)`、`f(x,y)=x^2y`、**`\nabla_Xf=2xy`** | 偽 | 断る: f は関数です。f(x) のように引数を書いてください | × |
+| 定義 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\left(X\cdot\nabla\right)(fY)=f\left(X\cdot\nabla\right)Y+(X\cdot\nabla f)Y`** | 真 | 断る: ここに値が必要です（11文字目） | × |
+| 定義 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、`f(x,y)=x^2y`、**`\left(X\cdot\nabla\right)(fY)=f\left(X\cdot\nabla\right)Y`** | 偽 | 断る: ここに値が必要です（11文字目） | × |
+| 定義 | `X(x,y)=(1,y)`、`f(x,y)=x^2y`、**`X\cdot\nabla f=2xy+x^2y`** | 真 | 成り立つ（真）。どの点でも、両辺が等しい | ○ |
+| 定義 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、**`\lim_{h\to0}\frac{Y((x,y)+hX(x,y))-Y(x,y)}{h}=(y,1)`** | 真 | 断る: ここに値が必要です（46文字目） | × |
+| 定義 | `X(x,y)=(1,y)`、`Y(x,y)=(y,x)`、**`\lim_{h\to0}\frac{Y((x,y)+hX(x,y))-Y(x,y)}{h}=(1,y)`** | 偽 | 断る: ここに値が必要です（46文字目） | × |
+| 記号 | `X(u,v)=(v,1)`、`Y(u,v)=(uv,u)`、**`\nabla_XY=(v^2+u,v)`** | 真 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 記号 | `X(u,v)=(v,1)`、`Y(u,v)=(uv,u)`、**`\nabla_XY=(v^2,v)`** | 偽 | 断る: Y は関数です。Y(x) のように引数を書いてください | × |
+| 定義 | `A(u,v)=u^4`、**`\frac{1}{2A(u,v)}\frac{\partial}{\partial u}A(u,v)=\frac2u`** | 真 | 成り立つ（真）。どの (u, v) でも等しい（恒等式） | ○ |
+| 定義 | `A(u,v)=u^4`、**`\frac{1}{2A(u,v)}\frac{\partial}{\partial u}A(u,v)=\frac4u`** | 偽 | 成り立たない（偽）。u = 1 で 左 − 右 = −2・厳密値 \text{実数の解はありません} | ○ |
+| 記号 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、**`\Gamma^{\theta}_{r\theta}(0,0)`** | 値が無い | 断る: Gamma_(…) の添字: Gamma が定義されていません（数列なら Gamma_(n) = … の行、ベクトル・行列なら Gamma = … の行を足してください） | × |
+| 定義 | `g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}`、`b(r)=r^2`、**`\frac{b'(0)}{2b(0)}`** | 値が無い | z = f(x, y)（0/0 の形なので、値は決まりません） | ○ |
