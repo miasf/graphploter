@@ -2762,6 +2762,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     1 点に縮む $x^2+y^2\le0$ は 1、点の無い $x^2+y^2=-1$ は 0（`core/src/views/measure/flat.rs`）
   - 並べた複素数の集合 $G=\{1,-1,i,-i\}$ から選んだ $\{z\in G\mid z^2=1\}$・$\{(z,w)\in G\times G\mid zw=1\}$・$\{z\mid z^4=1\}\cap\mathbb R$ も、
     元を 1 つずつ調べて数える。$\forall z,w\in G\ (zw\in G)$ が偽なら反例「z = i、w = i」を言う（`core/src/views/complex_sets/counted.rs`）
+  - 条件に積分のある集合 $\{x\mid\int_{-2}^2e^{-t^2}\cos(xt)\,dt>1\}$ の行は、見えている範囲を細かい間隔で調べて区間を描く。いつも近似と書く
+    （`core/src/views/integral_sets.rs`）
   - 番号で成分を引く条件 $\{k\in\{1,2,3,4\}\mid u_k=1\}$ は、図・等しさ・包含にも使える（`core/src/views/picked.rs`）
   - 動く文字の名前は i・e でもよい（集合・$\Sigma$・$\Pi$・$\forall$・$\max$・$\sup$・$\bigcup$・写像。`core/src/bound.rs`・`core/src/bound/operator.rs`）。動かさない i・e は虚数単位・ネイピア数のまま
   - 要素の名前は i・e でもよい（$\{i\in\{1,2,3\}\mid i\ne3\}$。条件が範囲を書いた名前だけ。$\{z\in\mathbb C\mid z=2i\}$ の $i$ は虚数単位のまま）

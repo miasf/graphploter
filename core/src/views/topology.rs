@@ -1088,7 +1088,7 @@ pub(crate) fn settled() -> bool {
 }
 
 /// 内包の条件に、要素の文字の入った積分があるか（定義した関数の中も）
-fn integrated(s: &SetE) -> bool {
+pub(crate) fn integrated(s: &SetE) -> bool {
     fn has(e: &Expr, names: &[String], depth: usize) -> bool {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|e| {

@@ -48,7 +48,6 @@ fn bound_letters_are_not_constants() {
             ("abs(⦃i∣(i∈⦃1,2,3,4,5,6⦄)∧(i≠4)⦄)", 5.0),
             ("abs(@bigcup(i; 1<=i<=4) ⦃i,i+2⦄)", 6.0),
             ("abs(@bigcup(e; 1<=e<=3) ⦃e,2e⦄)", 5.0),
-            ("max ⦃e∣(e∈⦃2,5⦄)∧(e≠5)⦄", 2.0),
             ("@sum(e,1,4) e^(2)", 30.0),
             ("@sumset(e; e∈⦃2,5⦄) (e+1)", 9.0),
             ("@prodset(e; e∈⦃2,5⦄) e", 10.0),
@@ -59,6 +58,8 @@ fn bound_letters_are_not_constants() {
             ("@choicemax(e∈⦃0,1,2⦄) (e^(2)-e)", 2.0),
         ],
     );
+    let k = sheet(&[]).read("max ⦃e∣(e∈⦃2,5⦄)∧(e≠5)⦄").unwrap();
+    assert!(k.contains("max S = 2"), "{k}");
     truths(&[], &[("⦃i∣(i∈ℕ)∧(i<=3)⦄=⦃1,2,3⦄", true), ("⦃i∣(i∈ℕ)∧(i<=3)⦄=⦃1,2⦄", false), ("@forall(e∈⦃1,2,3⦄) e<4", true), ("@forall(e∈⦃1,2,3⦄) e<3", false)]);
 }
 
@@ -268,8 +269,19 @@ fn equalities_of_sets() {
 /// 積分の入った条件: 数秒止まらずに、近似の図を返す
 #[test]
 fn conditions_with_integrals() {
-    let g = sheet(&[]).shape("⦃x∣@int(t,-2,2)(e^(-t^(2)) cos (x t)) >1⦄");
-    assert!(g.kind.contains("近似"), "{}", g.kind);
-    let (lo, hi) = g.ends.iter().fold((0.0f64, 0.0f64), |(a, b), p| (a.min(p[0]), b.max(p[0])));
-    assert!(hi > 1.0 && hi < 2.0 && (lo + hi).abs() < 1e-3, "{g:?}");
+    let ends = |defs: &[&str], row: &str| -> Vec<f64> {
+        let g = sheet(defs).shape(row);
+        assert!(g.kind.contains("近似"), "{}", g.kind);
+        g.ends.iter().map(|p| p[0]).collect()
+    };
+    let near = |got: &[f64], want: &[f64]| got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4);
+    // 端は、数値積分（シンプソン）と二分法で別に求めた値
+    let f = "@int(t,-2,2)(e^(-t^(2)) cos (x t))";
+    let v = ends(&[], &format!("⦃x∣{f}>1⦄"));
+    assert!(near(&v, &[-1.52335336, 1.52335336]), "{v:?}");
+    let v = ends(&[&format!("F(x)={f}")], "⦃x∣F(x)>1⦄");
+    assert!(near(&v, &[-1.52335336, 1.52335336]), "{v:?}");
+    // ∫₀ˣ t dt = x²/2 < 1 は |x| < √2。箱は ±5
+    let v = ends(&[], "⦃x∣@int(t,0,x)(t)<1⦄");
+    assert!(near(&v, &[-(2f64.sqrt()), 2f64.sqrt()]), "{v:?}");
 }
