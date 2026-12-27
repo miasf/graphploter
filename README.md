@@ -6146,15 +6146,19 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $df(p)(v)$・$Df(p)(v)$・$f'(p)(v)$ | 全微分 $df_p$ に $v$ を入れた値。場合分けの境目・折れ目では、全微分できるかを確かめてから答える |
 | $\frac{\partial(F_1,F_2)}{\partial(x,y)}(1,2)$ | 点での関数行列式 |
 | $\frac{d}{dt}f(x,y)=f_x\,x'+f_y\,y'$ | ほかの行に $x(t)$・$y(t)$ があれば、引数を省いた合成と読む（$\frac{\partial}{\partial t}$ は $x$ を止めた微分のまま） |
-| $\partial f(a)$ | 劣微分 $\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}$。値は数直線の区間（空のこともある）。$s\in\partial f(a)$・$\partial f(0)=[-1,2]$ の真偽も |
+| $\partial f(a)$ | 劣微分 $\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}$。値は数直線の区間（空のこともある）。$s\in\partial f(a)$・$\partial f(0)=[-1,2]$ の真偽も。3 変数からは、変数ごとの関数の和（$\lvert x\rvert+\lvert y\rvert+\lvert z\rvert$）だけ。$\partial\lvert\cdot\rvert(0)$・$\partial\lVert\cdot\rVert(0,0)$ も |
+| $\{s\mid\forall y\ f(y)\ge f(a)+s(y-a)\}$・$\{(a,b)\mid\forall s\,\forall t\ \dots\ge as+bt\}$ | 劣微分の定義の条件のままの集合。$\partial f(a)$ と同じ計算で、端まで厳密に決める（条件が傾きの 1 次式で、支える点で等号になるもの） |
+| $D^*f(a)(v)$ | 余微分: 導関数の転置に $v$ を掛けた値 $Df(a)^{\mathsf T}v$（1 変数なら $f'(a)v$。$=\{12\}$ と集合で書いてもよい） |
+| $\lvert\dot\gamma\rvert(t)$・$\left\lvert\frac{d\gamma}{dt}\right\rvert$・$\lim_{s\to t}\frac{d(\gamma(s),\gamma(t))}{\lvert s-t\rvert}$ | 距離微分。定義の極限は、近づく点が文字のままでも決める（$\lvert u\rvert$・$\sqrt{\ }$・$\max$・$\operatorname{arcosh}$ で書いた距離） |
+| $dJ(\Omega)[V]$・$DJ(\Omega)[V]$・$\delta J(\Omega)[V]$ | 形状微分。$J(D)=\iint_Dg\,dA$ と決めたとき、領域を $x+tV$ で動かした $t=0$ での変わり方 $\iint_\Omega\nabla\cdot(gV)\,dA$ |
 | $\partial_Cf(a)$・$\partial^\circ f(a)$ | クラークの劣微分（近くの傾きの極限を全部含む区間）。リプシッツ連続でない点は断る |
 | $DF$・$DF(p)$・$F'(p)$・$dF_p$ | **写像の微分（フレシェ微分）**: $\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}\to0$ となる 1 次の写像 $A$（行列）。点を書かない $DF$ は「点ごとに 1 次の写像」$(h,k)\mapsto\dots$ を式で答える |
 | $DF(p)v$・$dF_p(v)$・$F_{*p}(v)$ | その 1 次の写像に $v$ を入れた値 |
 | $D(G\circ F)(p)=DG(F(p))\circ DF(p)$ | 連鎖律。左辺は合成した写像を微分して、右辺とは別に計算する。微分した写像どうしの $\circ$ は合成（ほかの行列の $A\circ B$ は成分ごとの積） |
 | $L=DF(p)$・$L=DF$・$g=f'$・$h=f'\circ f$ | 微分した写像に名前を付けて、ほかの行で $L(v)$・$\det L$・$\ker L$・$L\circ M$・$L(x,y)$・$g(2)$・$\int g$ と使う |
-| $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ | 物質微分 $\frac{\partial T}{\partial t}+(\mathbf u\cdot\nabla)T$。速度は $\mathbf u(x,y,t)=(\dots)$・$\mathbf v$ の行（どれを使ったかを注に書く。2 つあれば聞き返す）。$T$ はベクトルの場でもよい。$T$ に $t$ があるとき、$\mathbf u\cdot\nabla T$ の $\nabla$ は場所だけ |
+| $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ | 物質微分 $\frac{\partial T}{\partial t}+(\mathbf u\cdot\nabla)T$。速度は $\mathbf u(x,y,t)=(\dots)$・$\mathbf v$ の行（どれを使ったかを注に書く。2 つあれば聞き返す）。$T$ はベクトルの場でもよい。$T$ に $t$ があるとき、$\mathbf u\cdot\nabla T$ の $\nabla$ は場所だけ。$D_tT$（$T$ に引数 $t$ があるとき）は $\frac{\partial T}{\partial t}$ |
 | $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$・$\frac{\partial\ln Y}{\partial\ln K}$ | 小さな変わり方の比 $\frac{df/dx}{dg/dx}$（弾力性など） |
-| $\{f,x\}$・$S(f)(a)$ | シュワルツ微分 $\frac{f'''}{f'}-\frac32\left(\frac{f''}{f'}\right)^2$（$S$ を決めた行があれば、そちら） |
+| $\{f,x\}$・$\{f;x\}$・$S(f)(a)$・$S_f(x)$・$(Sf)(x)$・$S(e^x)$ | シュワルツ微分 $\frac{f'''}{f'}-\frac32\left(\frac{f''}{f'}\right)^2$（$S$ を決めた行があれば、そちら） |
 | $f[a,b,c]$ | 差分商 $\frac{f[b,c]-f[a,b]}{c-a}$。同じ点が並べば微分（$f[a,a]=f'(a)$）。区間の像は $f([a,b])$ |
 | $D_vf(p)$・$Df(p)[v]$ | 向き $v$ の微分 $\lim_{h\to0}\frac{f(p+hv)-f(p)}h$。$v$ の長さで割らない |
 | $D^2f(p)[u,v]$ | $D_u(D_vf)$ の $p$ での値 |
@@ -6165,7 +6169,6 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\nabla_gf$・`\operatorname{grad}_gf` | 計量 $g$（行列と決めた名前）の勾配 $g^{-1}\nabla f$。$g$ が行列でなければ、今までどおり後退差分 |
 | $DJ(u)[h]$・$\delta J(u)[h]$・$\frac{\delta J}{\delta u}$ | 汎関数 $J(u)=\int_a^bL(x,u,u',\dots)\,dx$ の微分と、オイラー–ラグランジュの式。部分積分の端の項は落とさない |
 | $J(u)=\iint_D\lvert\nabla u\rvert^2\,dA$ の $\frac{\delta J}{\delta u}$ | 2 変数の $u(x,y)$（$-2\Delta u$。文書 41 の CG9）。範囲の違う積分の和 $\int_0^1u^2\,dx+\int_0^2u'^2\,dx$ なら区間ごとの式、$u(t)=(\cos t,\sin t)$ のような値がベクトルの関数でも |
-| $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える |
 | $\Gamma^k_{ij}$・$\Gamma^r_{\theta\theta}$・$\Gamma^1_{22}$ | 計量の行（$g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}$・$ds^2=dr^2+r^2d\theta^2$・$g=\frac{dx^2+dy^2}{y^2}$）から決まるクリストッフェル記号。添字は座標の名前か 1 からの番号。後ろに $(r,\theta)$ や $(3,1)$ と点を書ける |
 | $\nabla_XY$・$D_XY$・$(X\cdot\nabla)Y$・$\nabla_rV$・$\nabla V$・$\nabla g$ | 共変微分。$X,Y$ は $X(x,y)=(-y,x)$ と決めた場。計量の行が無ければ、座標の文字から決まる標準の計量（$(r,\theta)$ なら極座標） |
 | $\nabla_iV^j=\partial_iV^j+\Gamma^j_{ik}V^k$ | 添字の等式。決めていない番号は全部の成分で確かめ、1 つの項に 2 度出る番号は和を取る。計量の行が無い $\Gamma^k_{ij}=\frac12\sum_lg^{kl}(\dots)$ は、成分の決まっていない計量のまま確かめる。$R_{ij}$・$R^k{}_{lij}$ も |
@@ -6174,6 +6177,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}t=\mathcal L_X\omega$ | $\varphi_t(x,y)=(\dots)$ と決めた流れの引き戻しの極限（リー微分の定義）。$(d\varphi_{-t})Y(\varphi_t(p))$ も |
 | $\lvert D\rvert u$・$(-\Delta)^su$・$\sqrt{-\Delta}\,u$・$(1-\Delta)^{-1}u$・$e^{-\lvert D\rvert}u$ | 擬微分作用素。フーリエの記号（$D\mapsto i\xi$、$\Delta\mapsto-\xi^2$）を掛ける。$\cos$・$\sin$ の和は式のまま、$x^ne^{-ax^2+bx+c}$ と $e^{-a\lvert x\rvert}$ は点での値 $(\lvert D\rvert u)(0)$。重ねると記号の積（$\lvert D\rvert(\lvert D\rvert u)=-u''$） |
 | $[D,x]u=u$・$xDu$ と $D(xu)$ | 作用素の交換子と順序 |
+| $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える。$\frac d{dx}H(x-2)=\delta(x-2)$・$\operatorname{sgn}'(x)=2\delta(x)$・$(\ln\lvert x\rvert)'=\mathrm{p.v.}\frac1x$（等式の中の $\frac1x$ は主値と読む）も |
 
 - **方向を長さ 1 に直す**（⚙。文書 41 の D5）: 前に保存した行とサンプルは入（$D_{\mathbf u}f$ を、向きの長さで割って計算する。値は前と同じ）、新しく打った行は切。どちらで読んだかは式の下に出る
 - **フレシェ微分の定義のまま**: $\lim_{h\to0}\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}=0$ は、$h$ をベクトルと読んで真偽を言う（$h$ が $F$ の 1 つの引数に足してあるか、$h\to(0,0)$ のとき。
@@ -6195,8 +6199,12 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   曲率の符号は $R^k{}_{lij}=\partial_i\Gamma^k_{jl}-\partial_j\Gamma^k_{il}+\dots$、$R_{lj}=R^i{}_{lij}$（球面で正）
 - **作用素の値が決まらないとき**（`core/src/derivatives/spectral.rs`）: フーリエ変換を式で書けない関数・決めた振動数で記号が無限大になる作用素（定数への $(-\Delta)^{-1}$）は、理由を言って断る。
   積分の文字には $\xi$・$\omega$・$\eta$・$\zeta$ も使える（$\int_{-\infty}^\infty\dots\,d\xi$）。積分で決めた $\hat u(\xi)$ をもう一度 $\infty$ まで積むときは、先に式にする（ガウス関数のとき）
-- 計算できないもの: 劣微分は 1 変数と、凸だと示せる 2 変数だけ（「測度・劣微分・極限と積分・時間尺度の図」）、$e^X$ のほかの行列の関数（$\ln X$・$\sqrt X$）の微分、対数や根号の入った関数の $\partial_{\bar z}$ の一部、
-  $\frac1x$ のように局所可積分でない関数の超関数。どれも、何が足りないかを言って断る
+- **時刻 $t$ だけの等式** $X'(t)=u(X(t))$・$\frac d{dt}\int_0^{e^t}x\,dx=e^{2t}$: $t$ は図の座標でないので、どの $t$ でも成り立つかを、両辺を別々に計算して答える（ベクトルは成分ごと。`core/src/derivatives/moving.rs`）。
+  決まっていない関数の微分の規則 $\frac d{dt}(q'q'')=q''^2+q'q^{(3)}$ の形の等式も。$f''(x)=-f(x)$ のような微分方程式は、今までどおり
+- **境界の上の $\oint_{\partial\Omega}V\cdot n\,ds$**（$n$ は外向きの単位法線）: $V$ がどこでもなめらかで、$\Omega$ が不等式だけで書いた領域なら、発散定理で $\iint_\Omega\nabla\cdot V\,dA$ にして厳密に。
+  $fV$ のような場と関数の積も書ける。$\operatorname{area}(T(D))$・$\lvert T(D)\rvert$ は、$T$ が 1 次の写像なら $\lvert\det T\rvert$ 倍（`core/src/derivatives/shape.rs`）
+- 計算できないもの: 劣微分は 1 変数と、凸だと示せる 2 変数・変数ごとの和に分かれる 3 変数からだけ（「測度・劣微分・極限と積分・時間尺度の図」）、保存した行の $\{e^x,x\}$（ベクトル場と同じ文になる。$S(e^x)$ と書く）、$e^X$ のほかの行列の関数（$\ln X$・$\sqrt X$）の微分、対数や根号の入った関数の $\partial_{\bar z}$ の一部、
+  $f(x)=\frac1x$ のように局所可積分でない関数の超関数（$\ln\lvert x-a\rvert$ とその微分は計算できる）。どれも、何が足りないかを言って断る
 
 #### ベクトル解析の行（微分形式・未定乗数・偏微分の文）
 

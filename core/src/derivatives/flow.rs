@@ -114,7 +114,7 @@ fn ratio(s: &Scan, k: usize) -> Option<(usize, usize)> {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let (nabla, big) = (line.contains("@grad"), line.contains("(Dt)") && !taken(sheet, "D"));
+    let (nabla, big) = (line.contains("@grad"), (line.contains("(Dt)") || line.contains("(D t)")) && !taken(sheet, "D"));
     if !nabla && !big {
         return Ok(None);
     }
@@ -178,4 +178,21 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     out.push_str(&s.chars(from, s.len()));
     Ok(Some(out))
+}
+
+/// 時刻のある場の微分を足し引きしただけの式 $\frac{\partial f}{\partial t}+x\frac{\partial f}{\partial x}$（等式でない行）の、引数を省いた関数の名前に引数を付ける。
+/// 時刻は図の座標でないので、式のまま計算した答えにする
+pub(super) fn timed(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains("@diff(t)") || line.contains(|c| "=<>≤≥≠∈⦃∣⇔⇒∧∨¬;".contains(c)) {
+        return None;
+    }
+    let s = Scan::new(line).filter(|s| !s.outside(|t| *t == Tok::Comma))?;
+    let bare = |k: usize| matches!(s.tok(k), Some(Tok::Var(f)) if !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)) && function(sheet, f).is_some_and(|(a, _)| a.len() > 2 && a.iter().any(|a| a == "t")));
+    let any = (0..s.len_tokens()).any(|k| bare(k) && k > 0 && s.tok(k - 1) == Some(&Tok::RParen));
+    any.then(|| super::ratio::called(line, "x", sheet)).flatten()
+}
+
+/// 等式の両辺が、時刻のある場の式か（$\frac{Df}{Dt}=x$ は、曲線でなく、どの点・時刻でも成り立つかの文）
+pub(super) fn in_time(line: &str, sheet: &Sheet) -> bool {
+    line.contains('=') && Scan::new(line).is_some_and(|s| s.names().iter().any(|n| function(sheet, n).is_some_and(|(a, _)| a.len() > 1 && a.iter().any(|a| a == "t"))))
 }

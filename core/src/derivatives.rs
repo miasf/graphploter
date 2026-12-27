@@ -9,6 +9,11 @@
 //! | [`held`] | 止める文字を書いた偏微分 $\left(\frac{\partial f}{\partial x}\right)_u$ |
 //! | [`squeeze`] | 多変数の極限の等式（全微分の定義の文）を、はさみうちで |
 //! | [`chain`] | 引数を省いた $\frac d{dt}f(x,y)$（$x(t)$・$y(t)$ の行があるとき） |
+//! | [`heads`] | 頭の書き方の別名 $D_tf$・$D^*f(a)(v)$・$S_f(x)$・$(f,x)$ |
+//! | [`shape`] | 形状微分 $dJ(\Omega)[V]$・$\int_{\partial\Omega}V\cdot n\,ds$・$\nabla\cdot(fV)$・$T(D)$ の面積 |
+//! | [`supports`] | 定義の条件で書いた、支える傾きの集合 $\{s\mid\forall y\ f(y)\ge f(a)+s(y-a)\}$ |
+//! | [`rate`] | 距離微分 $\lvert\dot\gamma\rvert(t)$ と、その定義の極限 |
+//! | [`moving`] | 時刻 $t$ だけの微分・積分・極限の等式、決まっていない関数の微分の規則の等式 |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
@@ -59,13 +64,17 @@ mod held;
 mod letters;
 mod matrix;
 pub(crate) mod measures;
+mod heads;
+pub(crate) mod moving;
 mod named;
 pub(crate) mod notations;
 pub(crate) mod operators;
 mod planes;
 mod point;
 mod products;
+mod rate;
 mod ratio;
+mod shape;
 pub(crate) mod show;
 mod sided;
 mod slope;
@@ -73,6 +82,7 @@ mod spelled;
 mod squeeze;
 pub(crate) mod spectral;
 pub(crate) mod subgradient;
+mod supports;
 mod total;
 mod vector_step;
 pub(crate) mod whole;
@@ -80,7 +90,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[covariant::body, spectral::read, spelled::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read, letters::read];
+const STEPS: &[Step] = &[heads::read, shape::read, supports::read, rate::read, moving::identity, covariant::body, spectral::read, spelled::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read, letters::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -155,7 +165,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
     }
     // f_(xy)=f_(yx) は、名前を決める行と同じ形
-    if let Some(t) = point::identity(line, sheet) {
+    if let Some(t) = point::identity(line, sheet).or_else(|| shape::image(line, sheet)) {
         return Ok(Some(t));
     }
     let Some((head, body)) = definition(line, sheet) else { return settled(line, sheet, notes) };
@@ -175,9 +185,14 @@ fn settled(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(t) = chain::read(line, sheet, notes)? {
         return Ok(Some(t));
     }
+    let head = heads::read(line, sheet, notes)?;
+    let line = head.as_deref().unwrap_or(line);
     let first = ratio::read(line, sheet, notes)?;
     let second = flow::read(first.as_deref().unwrap_or(line), sheet, notes)?;
-    let Some(text) = second.or(first) else { return opened(line, sheet, notes) };
+    let carried = second.is_some() && flow::in_time(line, sheet);
+    let done = second.or(first);
+    let field = flow::timed(done.as_deref().unwrap_or(line), sheet);
+    let Some(text) = field.or(done).or(head.clone()) else { return opened(line, sheet, notes) };
     let done = with_definitions(sheet, || {
         let calc = calc::Calc::new(sheet.params, std::collections::BTreeSet::new());
         let sides = text.split('=').map(|t| formula::read(t.trim(), &calc).ok()).collect::<Option<Vec<_>>>()?;
@@ -201,7 +216,7 @@ fn settled(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let numbers = letters.is_empty() && !vector;
         let names: Vec<String> = letters.iter().map(|l| crate::expand::screen_name(l)).collect();
         let said = if numbers { String::new() } else { formula::verdict(&calc, &sides, &names) };
-        if said.starts_with("成り立つ（真）") || said.starts_with("成り立たない（偽）") && (vector || !drawn) {
+        if said.starts_with("成り立つ（真）") || said.starts_with("成り立たない（偽）") && (vector || !drawn || carried) {
             return Some(answer(Answer { kind: said, latex: String::new() }));
         }
         let sides = sides.iter().map(|t| calc.engine(&calc.neat(t))).collect::<Option<Vec<_>>>()?;
@@ -252,7 +267,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
 use subgradient::not_above;

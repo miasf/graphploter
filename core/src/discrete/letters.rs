@@ -209,13 +209,19 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     // 1 文字の名前だけ（関数の名前 u・v や、決め忘れた長い名前は、今までの誤りの案内へ）
     // f^Δ(t) = 2t + 1 の t（𝕋 の点の文字）も、決めていない文字に数える
     let scale = s.contains("({Delta})") || s.contains("^(@lap)");
-    let alone = scale && !free.is_empty() && free.iter().all(|n| n == "t");
+    // 微積分の等式 $\frac d{dt}\int_0^{e^t}x\,dx=e^{2t}$・$\lim_{s\to t}\frac{|s^3-t^3|}{|s-t|}=3t^2$ の t も（描く座標が無いので、どの t でも成り立つかの文）
+    let moving = calculus && !circle && free.len() == 1 && free[0] == "t";
+    let mut alone = moving || scale && !free.is_empty() && free.iter().all(|n| n == "t");
     // 座標の文字だけの等式（I^{1/2}I^{1/2}f(x) = x³/3）は、どの x でも成り立つときだけ答える。ほかは、今までどおり x の方程式
     if letters.is_empty() && !alone && own && matches!(free.as_slice(), [x] if x == "x" || x == "t") {
         if chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], row.params)) {
             return Ok(Shaped::Scene(Scene::new(format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", free[0]))));
         }
-        return Ok(Shaped::No);
+        // t は図の座標でないので、方程式の図にならない。数を入れて、違えば偽
+        if free[0] == "x" {
+            return Ok(Shaped::No);
+        }
+        alone = true;
     }
     let letters = if alone { free.clone() } else { letters };
     if let Some(kind) = super::kronecker::answer(&chain.exprs, &free, row.params) {
@@ -239,7 +245,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         if letters.iter().any(called) {
             return Ok(Shaped::No);
         }
-        let both = |n: &String| chain.exprs.iter().all(|e| e.uses_var(n));
+        // t で微分した式は、片側だけに t があっても、t の方程式でなく、どの t でも成り立つかの文
+        let slope = moving && chain.exprs.iter().any(|e| differentiates(e, "t"));
+        let both = |n: &String| slope || chain.exprs.iter().all(|e| e.uses_var(n));
         // 未知の関数の微分 dy/dx は、微分方程式
         let unknown = |e: &Expr| {
             let found = std::cell::Cell::new(false);
@@ -368,6 +376,16 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 文字 `v` での微分が入っているか
+fn differentiates(e: &Expr, v: &str) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && var == v) || matches!(x, Expr::Apply { primes: 1.., args, .. } if args.iter().any(|a| a.uses_var(v))));
+        None
+    });
+    found.get()
 }
 
 /// 文字に `k` 番目の数の組を入れると、隣り合う辺のどれかの値が違うか

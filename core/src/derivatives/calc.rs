@@ -477,6 +477,9 @@ impl<'a> Calc<'a> {
                 return Ok(t);
             }
         }
+        if let Some(t) = self.power_kernel(f, v, a, b) {
+            return Ok(t);
+        }
         // 端が文字: 途中で切れない式だけ、原始関数の差で
         if !tame(f, v) {
             return Err("途中で値の切れるかもしれない式の積分は、端が文字のままでは計算できません".into());
@@ -486,6 +489,51 @@ impl<'a> Calc<'a> {
             return Err("原始関数が、途中で切れるかもしれない形です".into());
         }
         Ok(sub(self.put(&p, v, b)?, self.put(&p, v, a)?))
+    }
+
+    /// 分数階の積分の核 $\int_0^bv^p(b-v)^q\,dv=B(p+1,q+1)\,b^{p+q+1}$（$p,q>-1$ の数。$b$ は文字の式。$b>0$ での値）
+    fn power_kernel(&self, f: &Term, v: &str, a: &Term, b: &Term) -> Option<Term> {
+        use crate::functions::Func;
+        if !a.is_zero() || b.is_number() {
+            return None;
+        }
+        if let Term::Add(items) = commands::expand(f) {
+            return Some(add(items.iter().map(|t| self.power_kernel(t, v, a, b)).collect::<Option<Vec<_>>>()?));
+        }
+        let (mut c, mut p, mut q) = (Vec::new(), Vec::new(), Vec::new());
+        let factors = if let Term::Mul(v) = f { v.clone() } else { vec![f.clone()] };
+        for t in factors {
+            if !self.moves(&t, v) {
+                c.push(t);
+                continue;
+            }
+            let (base, e) = if let Term::Pow(b, e) = &t { ((**b).clone(), (**e).clone()) } else { (t.clone(), Term::one()) };
+            if !e.is_number() {
+                return None;
+            }
+            if base == Term::Sym(v.into()) {
+                p.push(e);
+            } else if self.zero(&sub(base.clone(), sub(b.clone(), Term::Sym(v.into())))) {
+                q.push(e);
+            } else {
+                return None;
+            }
+        }
+        // 核の無い多項式は、ふつうの原始関数で
+        if q.is_empty() {
+            return None;
+        }
+        let (p, q) = (add(p), add(q));
+        let more = |t: &Term| crate::exact::values::real_sign(&add(vec![t.clone(), Term::one()])) == Some(1);
+        if !more(&p) || !more(&q) {
+            return None;
+        }
+        let gamma = |t: Vec<Term>| crate::exact::term::call(Func::Gamma, vec![add(t)]);
+        c.push(gamma(vec![p.clone(), Term::one()]));
+        c.push(gamma(vec![q.clone(), Term::one()]));
+        c.push(pow(gamma(vec![p.clone(), q.clone(), Term::int(2)]), Term::int(-1)));
+        c.push(pow(b.clone(), add(vec![p, q, Term::one()])));
+        Some(mul(c))
     }
 
     /// $\lim_{h\to a}$。`side` は 0（両側）・±1
@@ -623,6 +671,11 @@ impl<'a> Calc<'a> {
                     }
                 }
                 let Some(Def::Function { args: letters, body }) = self.defs.get(name).cloned() else { return Some(Err(format!("関数 {} が決まっていません", crate::expand::screen_name(name)))) };
+                // 点を 1 つ渡した u(X(t)) は、成分ごと
+                let args = match args.as_slice() {
+                    [one] if letters.len() > 1 => components(one).filter(|c| c.len() == letters.len()).unwrap_or(args),
+                    _ => args,
+                };
                 if letters.len() != args.len() || k > 0 && args.len() != 1 {
                     return Some(Err(format!("{} の引数の数が違います", crate::expand::screen_name(name))));
                 }
@@ -640,7 +693,8 @@ impl<'a> Calc<'a> {
                 (|| {
                     let own = self.name("h");
                     let t = self.term(body, &with(env, var, Term::Sym(own.clone())))?;
-                    self.limit(&t, &own, &self.term(to, env)?, side)
+                    let to = self.term(to, env)?;
+                    self.limit(&t, &own, &to, side).or_else(|e| super::rate::leading(self, &t, &own, &to).ok_or(e))
                 })()
             }
             Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 => {

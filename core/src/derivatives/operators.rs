@@ -41,6 +41,13 @@ fn statement(line: &str, before: &[&str]) -> Option<String> {
 /// これから読む行 `rows` の中で、2 段の括弧の定義に渡した、式の決まっていない関数 `p` を見つけ、定義の一覧に印の行を足す
 pub(crate) fn prepare(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     OPAQUE.with(|o| o.borrow_mut().clear());
+    // 名前に添字の付いた演算子 D_t(f)(x,t) = …
+    let named = super::heads::subscripted(src, rows);
+    let src = named.as_deref().unwrap_or(src);
+    prepared(src, rows, params).or_else(|| named.clone())
+}
+
+fn prepared(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     if !src.contains(")(") && !rows.iter().any(|r| r.contains(")(")) {
         return None;
     }
@@ -67,7 +74,10 @@ pub(crate) fn prepare(src: &str, rows: &mut [String], params: &Params) -> Option
 
 fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
     let lines: Vec<&str> = src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect();
-    let known: Vec<(String, Vec<String>, bool)> = lines.iter().filter_map(|l| curried(l)).filter(|c| c.2).collect();
+    // 微分・積分の無い演算子 S(p)(x) = 1/p(x) は、等式の行だけ（値の行は、関数が決まっていない案内のまま）
+    // グラフの行 y=D(x↦ax)(x) は値の行
+    let equality = rows.iter().any(|r| r.contains('=') && !r.trim_start().starts_with(['y', 'z']) && curried(r).is_none());
+    let known: Vec<(String, Vec<String>, bool)> = lines.iter().filter_map(|l| curried(l)).filter(|c| c.2 || equality && c.1.len() == 1).collect();
     if known.is_empty() {
         return None;
     }
@@ -79,9 +89,13 @@ fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
             let from = if s.tok(k - 1) == Some(&Tok::RParen) { (0..k).rev().find(|&j| s.tok(j) == Some(&Tok::LParen) && s.close(j) == Some(k - 1)).unwrap_or(k) } else { k - 1 };
             (from..k).filter_map(|j| if let Some(Tok::Var(v)) = s.tok(j) { Some(v.clone()) } else { None }).collect::<Vec<_>>()
         }).collect();
-        for (name, _, _) in &known {
+        for (name, _, operated) in &known {
             for k in s.uses(name).filter(|k| s.tok(k + 1) == Some(&Tok::LParen)) {
                 let Some(end) = s.close(k + 1) else { continue };
+                // 微分・積分の無い演算子では、式で書いた関数 x↦ax の中の文字は、決め忘れた数
+                if !operated && (k + 2..end).any(|j| s.tok(j) == Some(&Tok::Sym('↦'))) {
+                    continue;
+                }
                 // 引数の中の、呼び出していない名前
                 for j in k + 2..end {
                     let Some(Tok::Var(v)) = s.tok(j) else { continue };
@@ -180,7 +194,7 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Read, String>>
     let deep = chain.exprs.iter().map(|e| layers(e, 0)).max().unwrap_or(0);
     let used = |n: &String| chain.exprs.iter().any(|e| reaches(e, n, 0));
     let opaque: BTreeSet<String> = opaque.into_iter().filter(used).collect();
-    if deep == 0 {
+    if deep == 0 && (opaque.is_empty() || chain.exprs.len() < 2) {
         return opaque_left(&opaque);
     }
     let calc = Calc::new(params, opaque.clone());
@@ -220,7 +234,8 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Read, String>>
     // 等式: 座標 y のある式は曲線
     let mut vars = Vec::new();
     chain.exprs.iter().for_each(|e| e.collect_vars(&mut vars));
-    if vars.iter().any(|v| matches!(v.as_str(), "y" | "z")) && opaque.is_empty() && deep < 2 {
+    // 時刻 t もあれば、曲線の式でなく、どの点・時刻でも成り立つかの文
+    if vars.iter().any(|v| matches!(v.as_str(), "y" | "z")) && !vars.iter().any(|v| v == "t") && opaque.is_empty() && deep < 2 {
         return None;
     }
     let mut sides: Vec<Term> = Vec::new();

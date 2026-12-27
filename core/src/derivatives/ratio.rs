@@ -18,7 +18,7 @@ pub(super) fn maybe(line: &str) -> bool {
 }
 
 /// 微分・極限の中身の終わりの字句の次: 括弧の外の、関係・足し引き・閉じ括弧の手前まで
-fn body_end(s: &Scan, from: usize) -> usize {
+pub(super) fn body_end(s: &Scan, from: usize) -> usize {
     let mut k = from;
     while k < s.len_tokens() {
         match s.tok(k) {
@@ -35,7 +35,7 @@ fn body_end(s: &Scan, from: usize) -> usize {
 }
 
 /// 引数を書いていない関数の名前に、引数を付ける（1 変数なら `v`、多変数なら自分の引数）。付けた後の文と、使った引数の名前
-fn called(text: &str, v: &str, sheet: &Sheet) -> Option<String> {
+pub(super) fn called(text: &str, v: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(text)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -111,14 +111,21 @@ fn quotient(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
 }
 
 /// 1 変数の、数の関数か
-fn single(sheet: &Sheet, f: &str) -> bool {
+pub(super) fn single(sheet: &Sheet, f: &str) -> bool {
     function(sheet, f).is_some_and(|(a, _)| a.len() == 1 && !a[0].starts_with(char::is_uppercase))
 }
 
 /// シュワルツ微分の定義の式
-fn schwarzian(f: &str, a: &str) -> String {
+pub(super) fn schwarzian(f: &str, a: &str) -> String {
     let f = crate::views::written(f);
     format!("(({f}'''({a}))/({f}'({a}))-(3/2)*(({f}''({a}))/({f}'({a})))^(2))")
+}
+
+/// 名前の無い式の、シュワルツ微分の定義の式
+pub(super) fn schwarzian_of(body: &str, v: &str) -> String {
+    let v = crate::views::written(v);
+    let d = |n: usize| format!("(@diff({v},{n}) ({body}))");
+    format!("(({})/({})-(3/2)*(({})/({}))^(2))", d(3), d(1), d(2), d(1))
 }
 
 /// 字句 `k` から、$\{f,x\}$・$S(f)(a)$・$S(f)$・$(Sf)(a)$: 式と、終わりの字句
@@ -193,7 +200,7 @@ fn divided_at(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
     Some((divided(f, &at), e))
 }
 
-fn replaced(line: &str, notes: &mut Vec<String>, note: impl Fn(usize) -> &'static str, mut find: impl FnMut(&Scan, usize) -> Option<(String, usize, usize)>) -> Option<String> {
+pub(super) fn replaced(line: &str, notes: &mut Vec<String>, note: impl Fn(usize) -> &'static str, mut find: impl FnMut(&Scan, usize) -> Option<(String, usize, usize)>) -> Option<String> {
     let s = Scan::new(line)?;
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     let mut any = false;

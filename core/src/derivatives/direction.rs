@@ -52,6 +52,14 @@ pub(super) fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec
         let s = Scan::new(t.trim())?;
         (s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1)).then(|| s.arguments(0, s.len_tokens() - 1)).filter(|v| v.len() == n)
     };
+    // 決めた場の、点での値 u(2,3)
+    if let Some((s, end)) = Scan::new(one).and_then(|s| Some((s.close(1).filter(|_| s.tok(1) == Some(&Tok::LParen))?, s))).map(|(e, s)| (s, e)) {
+        let Tok::Var(u) = s.tok(0)? else { return None };
+        let (letters, right) = function(sheet, u).filter(|_| end + 1 == s.len_tokens())?;
+        let at = components(&s.arguments(1, end), letters.len(), sheet)?;
+        let point: String = letters.iter().zip(&at).map(|(l, a)| format!(",{},{a}", crate::views::written(l))).collect();
+        return Some(inner(&right)?.iter().map(|g| format!("@at({g}{point})")).collect());
+    }
     let name = Scan::new(one).filter(|s| s.len_tokens() == 1)?;
     let Tok::Var(p) = name.tok(0)? else { return None };
     sheet.lines.iter().find_map(|l| {
