@@ -50,17 +50,24 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     // 名前の値を、使う名前から順に計算する（一覧の表は、数だけの行をスライダーと見て入れないため、値の式を直に入れる）
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     let sheet = crate::textbook::Sheet::new(params, &lines, &[]);
+    // 式で使う、ほかの数の名前（v_2=v_1^2）の値も
+    let mut wanted = change.clone();
+    for (v, n, from, s) in &heads {
+        if *n == 0 && plain(s, *from) && !params.contains_key(v) && !wanted.iter().any(|w| w.0 == *v && w.1 == 0) {
+            wanted.push((v.clone(), 0, String::new()));
+        }
+    }
     let mut known: Vec<(String, usize, String)> = Vec::new();
-    for _ in 0..change.len() {
+    for _ in 0..wanted.len() {
         let before = known.len();
-        for (v, n, _) in &change {
+        for (v, n, _) in &wanted {
             if known.iter().any(|k| k.0 == *v && k.1 == *n) {
                 continue;
             }
             let Some(h) = heads.iter().find(|h| h.0 == *v && h.1 == *n) else { continue };
             let right = put(&h.3.from(h.2), &known);
             // まだ値の出ていない名前が残る
-            let left = Scan::new(&right).is_none_or(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(u)) if change.iter().any(|c| c.0 == *u && c.1 == s.after_primes(k) - k - 1))));
+            let left = Scan::new(&right).is_none_or(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(u)) if wanted.iter().any(|c| c.0 == *u && c.1 == s.after_primes(k) - k - 1))));
             if left {
                 continue;
             }
@@ -72,6 +79,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             break;
         }
     }
+    known.retain(|k| change.iter().any(|c| c.0 == k.0 && c.1 == k.1));
     if known.is_empty() {
         return None;
     }

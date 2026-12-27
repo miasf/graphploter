@@ -128,7 +128,8 @@ pub(super) fn letters(line: &str, sheet: &Sheet, vars: &[String]) -> Vec<String>
         for j in k + 2..end {
             let Some(Tok::Var(v)) = s.tok(j) else { continue };
             let defined = function(sheet, v).is_some_and(|(a, _)| a.len() == 1);
-            let free = !defined && !taken(sheet, v) && !NUMBERS.contains(&v.as_str());
+            // y=F(x) の x は、座標
+            let free = !defined && !taken(sheet, v) && !NUMBERS.contains(&v.as_str()) && crate::equation::coord_index(v).is_none();
             if (defined || free) && !vars.contains(v) && !out.contains(v) {
                 out.push(v.clone());
             }
@@ -393,7 +394,9 @@ pub(crate) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read 
     let spelled = renamed && (0..s.len_tokens()).any(|k| super::found(&s, k).is_some());
     // 決めていない関数どうしの等式 F(u+v)−F(u)−… = …
     let equation = (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Rel(Rel::Eq))) && !line.contains(['⦃', '∈', '∀', '∃', '⇒', '⇔', '∧', '∨', ';']) && {
-        let all = letters(&now.line, &own, &[]);
+        // 引数を関数として呼ぶ u(x)・u'(x) 定義だけ（F(k)=∫f(t)cos(kt)dt の k は数）
+        let called = |n: &String| functional(&own, n).is_some_and(|(u, r)| Scan::new(&r).is_some_and(|s| s.uses(&u).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen))));
+        let all = if s.names().iter().any(called) { letters(&now.line, &own, &[]) } else { Vec::new() };
         !all.is_empty() && all.iter().any(|v| function(&own, v).is_none())
     };
     if !fresh && !spelled && !equation {

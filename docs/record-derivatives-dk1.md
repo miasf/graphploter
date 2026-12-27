@@ -2348,3 +2348,30 @@
 | 定義 | `\lim_{s\to0}g(s,s^3)` | `\frac{1}{2}` | `\frac{1}{2}` | 正 |
 | 主張 | `\lim_{(s,t)\to(0,0)}\frac{\|g(s,t)\|}{\sqrt{s^2+t^2}}=0` | 偽（か、値が無いと断る） | 誤りの文: 極限は存在しません（t = 0（s > 0） に沿うと 0、t = s³（s > 0） に沿うと +∞ に発散） | 正 |
 | 主張 | `\lim_{s\to0}g(s,s^3)=\frac{1}{2}` | 真 | 成り立つ（真） | 正 |
+
+## 読めるようにした行（da2。2026-12-27）
+
+D1〜D3・E1〜E3 の「読めない」の行（`…_unread` の 40 テスト・184 行）を全部、正しく答えるようにした。`core/tests/derivative_audit_dk1.rs` では `…_read` に名前を替えて、ふだん流す。
+始める前に、ほかの担当の直しで E1-4・E1-6・E1-11・E2-11・E3-3・E3-5b の全部と、ほかのテストの行の一部は、もう通っていた。
+
+| 土台 | 場所 |
+|---|---|
+| ほかの段より先に読む行の入口（$F(u+tv)$ の極限など、後の段が数の式と読む行） | `core/src/derivatives/ahead.rs` |
+| 何乗かで 0 になる文字の計算（テイラー展開。$\varepsilon^2=0$・$\varepsilon^3=0$・$\varepsilon_1,\varepsilon_2$・環の行） | `derivatives/nilpotent.rs` |
+| 汎関数の、ほかの書き方と定義の極限（ガトー・フレシェ・片側。$F[u]$・$P(u)=u(1)^2$・$\int\lvert u\rvert$） | `derivatives/functional/limits.rs` |
+| 決めた行列でのフレシェ微分の定義、$Df(X)(H)$・$df_X(H)$、$\lVert X\rVert_F$ | `derivatives/matrix.rs` |
+| 行列の写像の微分に名前を付けた行（$L(H)=Df(X)[H]$・$L=Df(A)$・$Y=XH+HX$） | `derivatives/matrix/named.rs` |
+| 行列の集合の像 $f(S)$・$\{AX+XA\mid X\in S\}$ | `derivatives/matrix_images.rs` |
+| 決めていない文字を残した値、点だけ別に決めた場合分けの極限 | `derivatives/letters.rs` |
+| 途中の値の名前 $w_5$・$\dot v_5$ | `derivatives/names.rs` |
+
+- 見つけた間違い: 行列の集合 $S=\{\begin{pmatrix}a&b\\0&a\end{pmatrix}\}$・$f(X)=X^2$ の $\begin{pmatrix}4&4\\0&4\end{pmatrix}\in f(S)$ が「偽」（正しくは真。$a=2,b=1$）、
+  $\{AX+XA\mid X\in S\}$ が $X\in S$ を見ずに「動く成分が 4 個」になっていた。どちらも直した。
+- 期待のほうを直した所: $df_{(0,0)}((1,1))$ の「写像の微分 Df（フレシェ微分）はありません（理由つき）」は、値が無いという正しい答えなので、テストの「無い」の言葉に足した。
+- 変えた答え: 環の行 $D=\mathbb R[\varepsilon]/(\varepsilon^2)$ があるとき、終わりに $\text{ in }D$ を書かない $(1+\varepsilon)^3$ は、前は断って書き方を案内した。今は $1+3\varepsilon$（数とまぎれる $j$ は、今までどおり案内する）。
+
+残り（この担当の範囲で、まだ読めないもの）:
+
+- E1-12 の 4 行（4 変数の極限 $\lim_{(p,q,r,s)\to(0,0,0,0)}$）: 画面の変換と極限の計算が、どちらも 3 変数まで。テストには文が無い
+- 成分の文字で書いていない行列の集合 $\{M\in M_2(\mathbb R)\mid M^{\mathsf T}=M\}$・和集合の像: 断る（成分の文字に開く段が要る）
+- フレシェ微分の定義で、中身に根号・割り算のある汎関数（$\int\sqrt{1+u'^2}dx$）: 剰余がどの $v$ でも同じ速さで小さいことを式の形から言えないので、「決められません」と断る（ガトー微分の極限は計算する）

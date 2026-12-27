@@ -105,6 +105,9 @@ fn functionals_by_definition() {
         // 数の文字 c は関数と読まない
         (&["F(u)= @int(x,0,1)(u(x)^(2))"], "F(cu)=c^(2)F(u)", "F(cu)=cF(u)"),
     ]);
+    // 引数が数の積分（フーリエ変換など）は、汎関数ではない
+    let fourier: &[&str] = &["g(t)= max (1-abs(t),0)", "G(k)= @int(t,-∞,∞)(g(t)e^(-ikt))"];
+    assert!(!kind(fourier, "y=G(x)").starts_with("誤り"), "{}", kind(fourier, "y=G(x)"));
     // ∫|u| は、u=0 では両側の微分が違い、u=1 では ∫h
     let n: &[&str] = &["N(u)= @int(x,0,1)(abs(u(x)))", "u(x)=0", "v(x)=x^(2)"];
     says(&[(n, "DN(u) @gauss(v)", "存在しません"), (n, "@lim(t,0) ((N(u+tv)-N(u))/(t))", "存在しません")]);
