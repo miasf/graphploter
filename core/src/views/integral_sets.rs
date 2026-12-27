@@ -2,13 +2,15 @@
 //!
 //! 積分を開いた式は長く、数直線の全体を区間演算で解く道（`line_set`）は、時間が切れるまで何も見つけられない。ここは、見えている範囲に
 //! 等しい間隔の点を取り、両辺の差の符号の変わる所を二分法で詰める。範囲の外と、点の間に収まる狭い所は調べないので、いつも近似と書く。
-//! 値の決まらない所（積分の誤差が大きい）は描かず、そう書く。半分より多くの点で決まらなければ、今までの道に任せる
+//! 値の決まらない所（積分の誤差が大きい）は描かず、そう書く。続けて決まる所が無ければ、今までの道に任せる
 
 use crate::eval::{Params, Program};
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
 
 /// 見えている範囲に取る点の数
 const POINTS: usize = 1200;
+/// 値の決まる点が、続けてこの数より少ない所は、決まらない所とみなす（誤差の見積もりがたまたま小さい、飛び飛びの点）
+const RUN: usize = 12;
 
 /// 差 l − r と、関係
 struct Side {
@@ -91,16 +93,24 @@ pub(crate) fn seen(s: &SetE, params: &Params) -> Option<SetE> {
     let mut cuts: Vec<f64> = Vec::new();
     let gaps: Vec<Vec<f64>> = sides.iter().map(|s| values(&s.gap, &xs)).collect();
     // 値の決まる点。決まる所と決まらない所の境（決まる側の点）でも分ける
-    let known: Vec<bool> = (0..xs.len()).map(|k| gaps.iter().all(|g| g[k].is_finite())).collect();
-    if 2 * known.iter().filter(|k| **k).count() < xs.len() {
+    let mut known: Vec<bool> = (0..xs.len()).map(|k| gaps.iter().all(|g| g[k].is_finite())).collect();
+    let mut k = 0;
+    while k < known.len() {
+        let end = (k..known.len()).find(|&j| known[j] != known[k]).unwrap_or(known.len());
+        if known[k] && end - k < RUN {
+            known[k..end].fill(false);
+        }
+        k = end;
+    }
+    if !known.contains(&true) {
         return None;
     }
     let edges: Vec<f64> = (1..xs.len()).filter(|&k| known[k] != known[k - 1]).map(|k| if known[k] { xs[k] } else { xs[k - 1] }).collect();
     cuts.extend(&edges);
     for (s, at) in sides.iter().zip(&gaps) {
-        cuts.extend(xs.iter().zip(at).filter(|(_, g)| **g == 0.0).map(|(x, _)| *x));
+        cuts.extend((0..xs.len()).filter(|&k| known[k] && at[k] == 0.0).map(|k| xs[k]));
         for k in 1..xs.len() {
-            if at[k - 1] * at[k] < 0.0 {
+            if known[k - 1] && known[k] && at[k - 1] * at[k] < 0.0 {
                 let (mut a, mut b) = (xs[k - 1], xs[k]);
                 for _ in 0..60 {
                     let mid = 0.5 * (a + b);
@@ -117,7 +127,8 @@ pub(crate) fn seen(s: &SetE, params: &Params) -> Option<SetE> {
     cuts.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * (1.0 + b.abs()));
     let signs = |x: f64| -> Vec<i32> { sides.iter().map(|s| sign(values(&s.gap, &[x])[0])).collect() };
     // 境目の上では、そこで変わる差を 0 とみなす
-    let defined = |x: f64| sides.iter().all(|s| values(&s.gap, &[x])[0].is_finite());
+    let settled = |x: f64| known[(((x - x0) / (x1 - x0) * POINTS as f64).round().max(0.0) as usize).min(POINTS)];
+    let defined = |x: f64| settled(x) && sides.iter().all(|s| values(&s.gap, &[x])[0].is_finite());
     let on = |x: f64| -> bool {
         if edges.contains(&x) {
             return holds(&tree, &sides, &signs(x));
