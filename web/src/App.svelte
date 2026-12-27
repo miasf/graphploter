@@ -15391,7 +15391,7 @@
                 のように書くと、組み合わせの数だけまとめて描きます
               </li>
               <li>立体: <code>((3 + t cos v) cos u, (3 + t cos v) sin u, t sin v)</code>（u, v, t の3つを使う）</li>
-              <li>2D 表示: グラフ右上の「2D」で、真上から見た平面に描きます（z = f(x, y) は値の塗り分け）</li>
+              <li>2D 表示: グラフ右上の「3D」を押すと 2D になり、真上から見た平面に描きます（もう一度押すと 3D）（z = f(x, y) は値の塗り分け）</li>
               <li>媒介変数は t（曲線）、u と v（曲面）、または t₁ と t₂。組 (…) の外では t, u, v もパラメータにできます</li>
               <li>
                 パラメータ: <code>a=1</code> と書くとスライダーになり、ほかの式で <code>a</code> を使えます。
@@ -15481,9 +15481,11 @@
   <button
     class="mode-toggle"
     onclick={() => setViewDims(flat ? 3 : 2)}
-    title={flat ? '3D 表示に切り替える' : '2D 表示に切り替える（真上から見た平面に描く）'}
+    title={flat ? '今は 2D 表示。押すと 3D に切り替わります' : `今は ${ndView?.n ?? 3}D 表示。押すと 2D（真上から見た平面）に切り替わります`}
+    aria-label={flat ? '2D 表示（押すと 3D へ）' : `${ndView?.n ?? 3}D 表示（押すと 2D へ）`}
   >
-    {flat ? '3D' : '2D'}
+    <!-- 今の表示の名前（押した先ではない。2026-12-27） -->
+    {flat ? '2D' : `${ndView?.n ?? 3}D`}
   </button>
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />

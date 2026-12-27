@@ -200,7 +200,7 @@ const TESTS = {
       const f = page.locator('[aria-label="x の最大値"]:visible').first()
       await f.click(); await page.keyboard.press('Control+a'); await page.waitForTimeout(300); await page.keyboard.press('End'); await page.keyboard.press('Backspace'); await page.waitForTimeout(1500); await blur(page)
     }, /表示範囲 x を −10 〜 10 に戻しました/)
-    await one(page, '2D', () => exact(page, '2D'), /3D 表示に戻しました/)
+    await one(page, '2D', () => page.locator('button.mode-toggle').click(), /3D 表示に戻しました/)
     await one(page, '切り口', () => exact(page, '切り口'), /2D 表示を投影に戻しました/)
     await one(page, '切る向き', () => exact(page, 'yz'), /切る向きを xy 平面に戻しました/)
     await click(page, 'button[aria-label="設定を閉じる"]')

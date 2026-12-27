@@ -195,7 +195,7 @@ try {
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 120000 })
   await settle(page, 1000)
   const toggle = page.locator('button.mode-toggle').first()
-  if ((await toggle.innerText()).trim() === '2D') await toggle.click()
+  if ((await toggle.innerText()).trim() !== '2D') await toggle.click()
   await settle(page, 1000)
   for (const l of ['y=0.5', 'y=x^2', '\\left(0.3,0.6\\right)', '\\left(y-0.5,0.5-x\\right)', "x'=y-0.5,\\ y'=0.5-x", 'x^2+y^2=0.5']) await type(page, l)
   await settle(page, 1500)

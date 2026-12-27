@@ -84,7 +84,7 @@ const shapes = (page) =>
 const shot = async (page, name) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))
 const mode = async (page, want) => {
   const b = page.locator('button.mode-toggle').first()
-  if ((await b.innerText()).trim() === want) await b.click()
+  if (((await b.innerText()).trim() === '2D') !== (want === '2D')) await b.click()
   await settle(page)
 }
 

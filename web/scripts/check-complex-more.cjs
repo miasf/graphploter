@@ -131,7 +131,7 @@ const touch = async (page, k, x, y, dx = 0, dy = 0) => {
     await press(page, '.complex-strip button', '断面', 1500)
     check('見方のボタンを押すと閉じる', [await page.locator('.complex-more').count(), await pressed(page)], [0, ['ℂ', '断面']])
     await press(page, '.complex-card button', 'ほか')
-    await press(page, 'button', '2D', 2500)
+    await press(page, 'button.mode-toggle', '3D', 2500)
     check('2D でも出る', await page.locator('.complex-more canvas').count(), 2)
     check('console の誤り', page.errors, [])
     await page.context().close()

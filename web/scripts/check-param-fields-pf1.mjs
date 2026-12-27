@@ -167,7 +167,7 @@ export async function checkPanelFields(browser, mode, { url, shots = null }) {
       async openFlat() {
         await ctx.closeSettings()
         await ctx.closeRow()
-        if ((await page.locator('button.mode-toggle').textContent()).trim() === '2D') await ctx.press(page.locator('button.mode-toggle'))
+        if ((await page.locator('button.mode-toggle').textContent()).trim() === '3D') await ctx.press(page.locator('button.mode-toggle'))
         const sl = page.locator('.flat-mode button', { hasText: '切り口' })
         if ((await sl.getAttribute('aria-checked')) !== 'true') await ctx.press(sl)
         await page.locator('.flat-slice math-field[aria-label="断面の位置 z"]').waitFor()
@@ -373,7 +373,7 @@ export async function checkPanelFields(browser, mode, { url, shots = null }) {
     if (!paneOnly) {
       await ctx.closeSettings()
       await ctx.closeRow()
-      if ((await page.locator('button.mode-toggle').textContent()).trim() === '3D') await ctx.press(page.locator('button.mode-toggle'))
+      if ((await page.locator('button.mode-toggle').textContent()).trim() === '2D') await ctx.press(page.locator('button.mode-toggle'))
       await page.waitForTimeout(900)
       // 保存に式を足して開き直す（欄を 1 つずつ書くのと同じ結び付け。鍵は欄の表と同じ）
       await page.evaluate(() => {
@@ -458,7 +458,7 @@ export async function checkPanelFields(browser, mode, { url, shots = null }) {
       await page.evaluate(() => localStorage.clear())
       await open()
       for (const l of ['a=1', 'b=1', String.raw`\left(a,b\right)`, 'y=ax^2+b']) await addRow(l)
-      if ((await page.locator('button.mode-toggle').textContent()).trim() === '2D') await ctx.press(page.locator('button.mode-toggle'))
+      if ((await page.locator('button.mode-toggle').textContent()).trim() === '3D') await ctx.press(page.locator('button.mode-toggle'))
       const pointGear = async () => {
         // 行の並び = __view2d().ids の並び（点の行の数式の欄の value は組の中身だけを返すことがあるので、式で探す）
         const k = (await view()).ids.findIndex((r) => r.latex.replace(/\\left|\\right|\s/g, '') === '(a,b)')

@@ -118,10 +118,10 @@ async function settle(page, ms) {
         await target.click()
         await page.waitForTimeout(300)
       } else if (op === '--2d' || op === '--3d') {
-        // 右上の切り替え（button.mode-toggle）は、押すと移る先の名前を出す。今と違うときだけ押す
+        // 右上の切り替え（button.mode-toggle）は、今の表示の名前（2D・3D・4D）を出す。今と違うときだけ押す
         const want = op === '--2d' ? '2D' : '3D'
         const toggle = page.locator('button.mode-toggle').first()
-        if ((await toggle.innerText()).trim() === want) {
+        if (((await toggle.innerText()).trim() === '2D') !== (want === '2D')) {
           await toggle.click()
           out({ step: 'mode', to: want, settledMs: await settle(page, 1000) })
         } else out({ step: 'mode', to: want, already: true })

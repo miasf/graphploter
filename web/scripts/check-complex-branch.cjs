@@ -22,7 +22,7 @@ async function open(browser, mobile) {
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
   await page.waitForTimeout(800)
   const b = page.locator('button.mode-toggle').first()
-  if ((await b.innerText()).trim() === '2D') await b.click()
+  if ((await b.innerText()).trim() !== '2D') await b.click()
   await page.waitForTimeout(400)
   return page
 }

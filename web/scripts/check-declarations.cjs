@@ -610,7 +610,7 @@ const TESTS = {
   },
   async 整数の宣言(browser) {
     const page = await open(browser)
-    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '2D')?.click())
+    await page.evaluate(() => document.querySelector('button.mode-toggle')?.click())
     const [D, ROW, SET] = [String.raw`(n,x)\in\mathbb{Z}\times\mathbb{R}`, String.raw`x^2+n^2\le5`, String.raw`\{(x,n)\in\mathbb{R}\times\mathbb{Z}\mid x^2+n^2\le5\}`]
     for (const l of [D, ROW, SET]) await type(page, l)
     has('宣言の行', await says(page, D), 'n は整数、x は実数')
