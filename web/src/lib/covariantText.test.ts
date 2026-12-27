@@ -42,7 +42,7 @@ eq('\\pounds_Xh=-y', '{scr_L}_(X)h=-y')
 eq('\\int_{-1}^1\\int_{-1}^1\\langle da,\\beta\\rangle\\,dx\\,dy', '@int(y,-1,1)(@int(x,-1,1)(@dot(da,{beta})))')
 
 // Γ・∇ の行の r・θ は、極座標の図の変数でない。r=1+cos θ は、今までどおり極座標
-for (const latex of ['ds^2=dr^2+r^2d\\theta^2', '\\Gamma^r_{\\theta\\theta}=-r', '\\Gamma^{r}{}_{\\theta\\theta}=-r', '\\Gamma^1_{22}=-r', '\\nabla_XY=(r,\\theta)', '\\nabla_\\theta V=(r,0)']) {
+for (const latex of ['ds^2=dr^2+r^2d\\theta^2', '\\Gamma^r_{\\theta\\theta}=-r', '\\Gamma^{r}{}_{\\theta\\theta}=-r', '\\Gamma^1_{22}=-r', '\\nabla_XY=(r,\\theta)', '\\nabla_\\theta V=(r,0)', '\\lim_{r\\to0}\\frac{\\nu((1-r,1+r))}{2r}=3']) {
   if (autoCoord(latexToText(latex), false, new Set()) !== null) failures.push(`${latex}: 図の座標の行と読んだ`)
 }
 if (autoCoord(latexToText('r=1+\\cos\\theta'), true, new Set())?.kind !== 'polar') failures.push('r=1+cos θ: 極座標でない')

@@ -512,7 +512,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   // 集合の書き方の中で範囲の条件に出る r・θ などは媒介変数の領域の媒介変数（#282）。束縛されていない r・θ は今のまま
   const bound = boundInSets(t)
   // ∀r>0 … のように量化された r・θ も座標ではない（文書 31 の文の行）
-  for (const m of t.matchAll(/@(?:forall|exists|unique)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
+  // 極限 lim_{r→0} の r も（測度の微分 ν((x−r, x+r))/2r など）
+  for (const m of t.matchAll(/@(?:forall|exists|unique|limsup|liminf|lim)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
   // \bigcap_{r>0}\bigcup_{0<t<r}A_t の r も（集合の極限の定義。文書 34）
   for (const m of t.matchAll(/@(?:bigcup|bigcap)\(\s*\{?([A-Za-z]+)\}?\s*;/g)) bound.add(ALIAS[m[1]] ?? m[1])
   if (['r', 'theta', 'phi', 'rho'].some((n) => bound.has(n))) return null
