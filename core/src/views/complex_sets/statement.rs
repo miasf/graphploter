@@ -37,6 +37,70 @@ impl Found {
     }
 }
 
+/// 点の名前と、座標の番号の間の印（[`spread`]）
+const AXIS: char = '‿';
+
+/// 点の集合を動く ∀p ∈ A・∃p ∈ A（A は複素数の座標のある点の集合）を、座標の並びの量化に開く
+fn spread(f: &Formula) -> Formula {
+    let bx = |g: &Formula| Box::new(spread(g));
+    let all = |v: &[Formula]| v.iter().map(spread).collect::<Vec<_>>();
+    match f {
+        Formula::Quant { exists, var, range: Some(s), body } => {
+            let Some(axes) = super::complex_axes(s) else {
+                return Formula::Quant { exists: *exists, var: var.clone(), range: Some(s.clone()), body: bx(body) };
+            };
+            let names: Vec<String> = (0..axes.len()).map(|k| format!("{var}{AXIS}{}", k + 1)).collect();
+            let point = Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect());
+            let inside = Formula::In(point.clone(), (**s).clone());
+            let body = spread(&substitute(body, &|n: &str| (n == var).then(|| point.clone())));
+            let body = if *exists { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
+            names.into_iter().rev().fold(body, |g, n| Formula::Quant { exists: *exists, var: n, range: None, body: Box::new(g) })
+        }
+        Formula::Quant { exists, var, range: None, body } => Formula::Quant { exists: *exists, var: var.clone(), range: None, body: bx(body) },
+        Formula::Not(a) => Formula::Not(bx(a)),
+        Formula::And(v) => Formula::And(all(v)),
+        Formula::Or(v) => Formula::Or(all(v)),
+        Formula::Xor(a, b) => Formula::Xor(bx(a), bx(b)),
+        Formula::Iff(a, b) => Formula::Iff(bx(a), bx(b)),
+        Formula::Implies(a, b) => Formula::Implies(bx(a), bx(b)),
+        // 点どうしの等式 p = (1, i) は、座標ごとに
+        Formula::Chain(c) if c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.iter().all(|e| matches!(e, Expr::Tuple(_))) => {
+            let rows: Vec<&Vec<Expr>> = c.exprs.iter().filter_map(|e| if let Expr::Tuple(v) = e { Some(v) } else { None }).collect();
+            if rows.windows(2).any(|w| w[0].len() != w[1].len()) {
+                return f.clone();
+            }
+            Formula::And(rows.windows(2).flat_map(|w| w[0].iter().zip(w[1]).map(|(a, b)| super::condition::chain(a.clone(), Rel::Eq, b.clone()))).collect())
+        }
+        f => f.clone(),
+    }
+}
+
+/// 座標の並びの例・反例 p‿1 = 1、p‿2 = i を、点 p = (1, i) に戻す
+fn gathered(at: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (n, v) in at {
+        let Some((name, _)) = n.split_once(AXIS) else {
+            out.push((n, v));
+            continue;
+        };
+        let (sign, v) = match v.split_once(' ') {
+            Some((s @ ("=" | "≈"), v)) => (s, v.to_string()),
+            _ => ("=", v),
+        };
+        match out.iter_mut().find(|(m, _)| m == name) {
+            Some((_, p)) => {
+                let head = p.trim_end_matches(')').to_string();
+                *p = format!("{head}, {v})");
+                if sign == "≈" {
+                    *p = p.replacen('=', "≈", 1);
+                }
+            }
+            None => out.push((name.to_string(), format!("{sign} ({v})"))),
+        }
+    }
+    out
+}
+
 /// 名前の無い条件の真偽（正確に決まるときだけ。数値の近さで決めた答えは None）
 pub(super) fn exactly(f: &Formula, params: &Params) -> Option<bool> {
     match f {
@@ -142,10 +206,11 @@ pub(crate) fn roots(f: &Formula, z: &str) -> Option<(Vec<(Expr, String)>, bool)>
 /// 文に、複素数の集合が出てくるか
 fn mentions(f: &Formula) -> bool {
     match f {
-        Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|r| is_complex(r) || super::inside(r)) || mentions(body),
+        Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|r| is_complex(r) || super::inside(r) || super::complex_axes(r).is_some()) || mentions(body),
         Formula::Not(a) => mentions(a),
         Formula::And(v) | Formula::Or(v) => v.iter().any(mentions),
         Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => mentions(a) || mentions(b),
+        Formula::In(Expr::Tuple(_), s) if super::complex_axes(s).is_some() => true,
         f => super::mentions(f),
     }
 }
@@ -438,10 +503,10 @@ fn deep_member(f: &Formula) -> bool {
 
 /// 複素数の集合の入った ∀・∃ の行と、条件に ∀・∃ のある集合への所属の行。ほかの行は None
 pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    if !["@exists", "@forall", "@unique", "∈", "∉"].iter().any(|q| source.contains(q)) {
+    if !["@exists", "@forall", "@unique", "∈", "∉", "∅"].iter().any(|q| source.contains(q)) {
         return None;
     }
-    let f = super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?;
+    let f = spread(&super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?);
     let deep = deep_member(&f);
     // 複素数の集合が無くても、虚数単位の入った式の文（∀t ∈ ℝ, |e^{it}| = 1）は、決まるときだけ
     if !(judge::quantified(&f) && (mentions(&f) || region::mentions_i(&f)) || deep) {
@@ -459,12 +524,71 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let kind = match found {
-        Some(Found { truth: Some(t), at, used }) => return judge::report(Answer::Known(t, at), &used, params),
+        Some(Found { truth: Some(t), at, used }) => return judge::report(Answer::Known(t, gathered(at)), &used, params),
         Some(_) => format!("真偽は決められません（{}）", doubt(&f)),
         None => "真偽は決められません（集合か式を、実部と虚部の条件に直せません）".into(),
     };
     crate::expand::set_kind(kind);
     Some(Ok(Plot::Multi(Vec::new())))
+}
+
+/// 点が組の集合の包含 A ⊆ B の答え
+pub(crate) enum Tuples {
+    /// 複素数の座標が無い（今までの道で）
+    Real,
+    /// 正確に決まった。偽なら、A にあって B に無い点の文も
+    Known(bool, Option<String>),
+    /// 決められない（実数の点だけで調べた答えは言わない）
+    Open,
+}
+
+/// 包含 A ⊆ B で、どちらかの点に複素数の座標があるとき
+pub(crate) fn subset_of_tuples(a: &SetE, b: &SetE, params: &Params) -> Tuples {
+    let Some(axes) = super::complex_axes(a).or_else(|| super::complex_axes(b)) else { return Tuples::Real };
+    if a == b || *a == SetE::Empty {
+        return Tuples::Known(true, None);
+    }
+    // P ∪ Q ⊆ B は両方、A ⊆ P ∩ Q も両方。P ∩ Q ⊆ B と A ⊆ P ∪ Q は、片方で足りる
+    let part = |p: &SetE, q: &SetE| match subset_of_tuples(p, q, params) {
+        Tuples::Real => None,
+        Tuples::Known(t, at) => Some((t, at)),
+        Tuples::Open => None,
+    };
+    let both = match (a, b) {
+        (SetE::Union(p, q), _) => Some([part(p, b), part(q, b)]),
+        (_, SetE::Inter(p, q)) => Some([part(a, p), part(a, q)]),
+        _ => None,
+    };
+    if let Some(v) = both {
+        if let Some((_, at)) = v.iter().flatten().find(|r| !r.0) {
+            return Tuples::Known(false, at.clone());
+        }
+        if v.iter().all(Option::is_some) {
+            return Tuples::Known(true, None);
+        }
+    }
+    let either = match (a, b) {
+        (SetE::Inter(p, q), _) => [part(p, b), part(q, b)].into_iter().flatten().any(|r| r.0),
+        (_, SetE::Union(p, q)) => [part(a, p), part(a, q)].into_iter().flatten().any(|r| r.0),
+        _ => false,
+    };
+    if either {
+        return Tuples::Known(true, None);
+    }
+    let names: Vec<String> = (0..axes.len()).map(|k| format!("ω′{}", k + 1)).collect();
+    let point = Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect());
+    let mut f = Formula::Implies(Box::new(Formula::In(point.clone(), a.clone())), Box::new(Formula::In(point, b.clone())));
+    for n in names.iter().rev() {
+        f = Formula::Quant { exists: false, var: n.clone(), range: None, body: Box::new(f) };
+    }
+    match decide(&f, params) {
+        Some(Found { truth: Some(t), at, .. }) => {
+            let value = |n: &String| at.iter().find(|(m, _)| m == n).map(|(_, v)| v.trim_start_matches(['=', '≈', ' ']).to_string());
+            let point = names.iter().map(value).collect::<Option<Vec<_>>>();
+            Tuples::Known(t, point.map(|v| format!("({})", v.join(", "))))
+        }
+        _ => Tuples::Open,
+    }
 }
 
 /// 包含 A ⊆ B（どちらかが複素数の集合）が、正確に決まるか。偽なら、A にあって B に無い点の文も

@@ -185,7 +185,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         };
         // 小数では「ほとんど等しい」までなので、根号の式でちょうど等しいかを確かめる（文書 37 の LN6）
         let proven = !sure && matches!(claim, Claim::Equal | Claim::Different) && matches!(answer, Answer::Yes | Answer::Unsure);
-        let (answer, sure) = match proven.then(|| super::decompose::vanishes(&gap, params)).flatten() {
+        // 範囲の端での γ'(0) は、枝の導関数にほどいた式（数に丸めない）で
+        let open = || crate::diff::exactly(|| crate::expand::isolated(|| crate::expand::expand(&gap, params))).ok().and_then(|e| super::decompose::vanishes(&e, params));
+        let (answer, sure) = match proven.then(|| super::decompose::vanishes(&gap, params).or_else(open)).flatten() {
             Some(true) => (Answer::Yes, true),
             Some(false) => (Answer::No("差は 0 にとても近いが、0 ではない".into()), true),
             None => (answer, sure),

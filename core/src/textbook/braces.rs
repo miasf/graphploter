@@ -98,10 +98,12 @@ fn position(line: &str, a: usize, b: usize, sheet: &[String]) -> bool {
     }
     // ∅・波括弧の並びとの等号（数の等式 {2.5}=0.5・{a}={b} は小数部分のまま）
     let plain = |t: &str| t.trim_matches([' ', '(', ')']) == "∅" || bare(t.trim()).starts_with('⦃') && bare(t.trim()).ends_with('⦄');
+    // B={1} の行があるときの {1}=B
+    let set = |t: &str| plain(t) || named(t.trim(), sheet, false);
     let whole = |side: &str| !side.contains(['=', '≠', '<', '>', '≤', '≥', ',']);
     if matches!(after, Some('=' | '≠')) && left.is_empty() {
         let other = &right[after.map_or(0, char::len_utf8)..];
-        if whole(other) && plain(other) {
+        if whole(other) && set(other) {
             return true;
         }
     }

@@ -12743,6 +12743,17 @@ impl<'a> Expander<'a> {
         if k == 0 {
             return Ok(None);
         }
+        // 点の関数 γ(t) = (x(t), y(t)) は、成分ごとに
+        if let (Expr::Tuple(fs), Expr::Tuple(ds)) = (f, d) {
+            if fs.len() != ds.len() {
+                return Ok(None);
+            }
+            let parts = fs.iter().zip(ds).map(|(f, d)| self.derivative_at(f, var, k, d, a)).collect::<Result<Vec<_>, _>>()?;
+            if parts.iter().all(Option::is_none) {
+                return Ok(None);
+            }
+            return Ok(Some(Expr::Tuple(parts.into_iter().zip(ds).map(|(p, d)| p.unwrap_or_else(|| d.substitute(&|v| (v == var).then(|| a.clone())))).collect())));
+        }
         let Some(at) = self.numeric_value(a).filter(|c| c.re.is_finite() && c.im == 0.0).map(|c| c.re) else { return Ok(None) };
         let kinks = std::cell::RefCell::new(Vec::new());
         let _ = d.rewrite(&|node| {
@@ -12783,6 +12794,7 @@ impl<'a> Expander<'a> {
         }
         let Some((value, near)) = point_near(d, var, at, self.params) else { return Ok(None) };
         match near {
+            Near::Limit(..) if branch_derivative(f, var, k, at, a, self.params).is_some() => Ok(branch_derivative(f, var, k, at, a, self.params)),
             Near::Limit(l, err) if finite(value) && (l - value).norm() <= 10.0 * err + 1e-12 * l.norm() => Ok(None),
             Near::Limit(l, _) if l.im.abs() <= 1e-12 * l.re.abs().max(1.0) => Ok(Some(Expr::Num(l.re))),
             Near::Limit(l, _) => Ok(Some(crate::diff::add(Expr::Num(l.re), crate::diff::mul(Expr::Num(l.im), Expr::Const(crate::parser::Constant::I))))),
@@ -15168,6 +15180,48 @@ pub(crate) fn is_polynomial_in(e: &Expr, var: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// 場合分け f の境目 `a`（値は `at`）での k 階の導関数を、隣の枝の式のまま（印の無い式。厳密の道が読める）で返す。
+/// 端（片側にだけ枝がある $0\le t\le 1$ の 0）はその枝の導関数、両側に枝があれば、値と k 階までの導関数が厳密に等しいときだけ。
+/// 決まらなければ None（呼ぶ側が数値の極限で答える）
+fn branch_derivative(f: &Expr, var: &str, k: usize, at: f64, a: &Expr, params: &Params) -> Option<Expr> {
+    use crate::functions::Func;
+    let Expr::Call(Func::Piece, args) = f else { return None };
+    let branch = |x: f64| -> Option<usize> {
+        let values: Vec<f64> = args.iter().map(|e| point_check(e, &[var], &[x], params).map_or(f64::NAN, |(v, _)| if v.im == 0.0 { v.re } else { f64::NAN })).collect();
+        crate::functions::piece_index(args.len(), |i| values[i])
+    };
+    let h = 1e-7 * at.abs().max(1.0);
+    let (left, right) = (branch(at - h), branch(at + h));
+    let own = branch(at)?;
+    // 枝 i の j 階の導関数の、点での式（折れ目・段差の印や場合分けが残る枝は、ここでは決めない）
+    let value = |i: usize, j: usize| -> Option<Expr> {
+        let d = if j == 0 { args[i].clone() } else { crate::diff::diff_n_marked(&args[i], var, j).ok()? };
+        let marked = std::cell::Cell::new(false);
+        let _ = d.rewrite(&|n| {
+            if matches!(n, Expr::Call(Func::Guard | Func::Piece, _)) {
+                marked.set(true);
+            }
+            None
+        });
+        (!marked.get()).then(|| d.substitute(&|v| (v == var).then(|| a.clone())))
+    };
+    let same = |i: usize, l: usize, j: usize| -> Option<()> {
+        if i == l {
+            return Some(());
+        }
+        let gap = crate::claim::combined_value(&crate::diff::sub(value(i, j)?, value(l, j)?), params)?;
+        matches!(gap.expr, Expr::Num(0.0)).then_some(())
+    };
+    let near = left.or(right)?;
+    same(own, near, 0)?;
+    if let (Some(l), Some(r)) = (left, right) {
+        for j in 0..=k {
+            same(l, r, j)?;
+        }
+    }
+    value(near, k)
 }
 
 /// 1 変数の式 e の点 a での値と、まわりからの極限（[`crate::series::near`]）。`near` が極限を決められないとき

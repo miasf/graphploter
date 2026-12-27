@@ -20,6 +20,7 @@ use crate::parser::{parse_set, parse_system_with, Expr, SetE, SUBSET_CHARS};
 use super::line::{self, Outcome, Reach};
 use super::points::{self, Members};
 use super::shapes;
+use crate::views::complex_sets::statement::Tuples;
 use num_complex::Complex64 as C;
 
 /// 包含の関係
@@ -458,6 +459,13 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
     let plane = crate::views::complex_sets::pair(a, b, params);
     let (a, b) = plane.as_ref().map_or((a, b), |(p, q)| (p, q));
     let sub = |x: &SetE, y: &SetE| -> Result<Check, String> {
+        // 複素数の座標のある点の集合 {(z, w) ∈ ℂ² ∣ …}: 実数の点だけを調べて「含まれる」と言わない
+        let (p, q) = complex.map_or((x, y), |(p, q)| if std::ptr::eq(x, a) { (p, q) } else { (q, p) });
+        match crate::views::complex_sets::statement::subset_of_tuples(p, q, params) {
+            Tuples::Known(holds, at) => return Ok(Check::exact(holds, at)),
+            Tuples::Open => return Ok(Check::unsure("複素数の座標の条件に直しても、決まりません".into())),
+            Tuples::Real => {}
+        }
         // 複素数の集合は、まず実部と虚部の条件で正確に（文書 34 の NS4）。決まらなければ、平面の集合どうしの今までの道
         let whole = |(p, q): &&(SetE, SetE)| plane.is_some() || (*p == SetE::Numbers('ℂ')) != (*q == SetE::Numbers('ℂ'));
         if let Some((p, q)) = complex.filter(whole) {

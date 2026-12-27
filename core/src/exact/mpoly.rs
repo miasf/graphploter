@@ -6,6 +6,7 @@
 
 use super::num::Rat;
 use super::poly::Poly;
+use dashu::base::BitTest;
 use std::collections::BTreeMap;
 
 /// 式が大きくなりすぎた（項の数の上限を超えた）
@@ -14,6 +15,9 @@ pub struct Big;
 
 /// 1 つの多項式の項の数の上限
 const MAX_TERMS: usize = 20_000;
+
+/// べきの係数のビット数の上限（$3^{34000000}$ を整数で作らない）
+const MAX_COEFF_BITS: u64 = 1 << 20;
 
 /// 多変数の多項式。鍵は変数ごとの指数（長さは変数の数）
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,7 +117,7 @@ impl MPoly {
         let mut t: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
         for (e1, c1) in &self.t {
             for (e2, c2) in &o.t {
-                let e: Vec<u32> = e1.iter().zip(e2).map(|(a, b)| a + b).collect();
+                let e: Vec<u32> = e1.iter().zip(e2).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
                 let v = t.entry(e).or_insert(Rat::ZERO);
                 *v += c1.clone() * c2;
             }
@@ -123,6 +127,24 @@ impl MPoly {
     }
 
     pub fn pow(&self, k: u32) -> Result<MPoly, Big> {
+        // 1 つの項のべきは、指数と係数だけで決まる（$e^{-36000000}$ を 3600 万回の掛け算にしない）
+        if self.t.len() == 1 && k > 1 {
+            let (e, c) = self.t.iter().next().unwrap();
+            let e = e.iter().map(|a| a.checked_mul(k)).collect::<Option<Vec<u32>>>().ok_or(Big)?;
+            let one = c.numerator().is_one() || (-c.numerator()).is_one();
+            let bits = (c.numerator().bit_len() + c.denominator().bit_len()) as u64;
+            if !(one && c.denominator().is_one()) && bits * u64::from(k) > MAX_COEFF_BITS {
+                return Err(Big);
+            }
+            return Ok(MPoly { n: self.n, t: BTreeMap::from([(e, c.pow(k as isize))]) });
+        }
+        // 2 つ以上の項のべきは、項の数が指数より増える
+        if self.t.len() > 1 && k as usize > MAX_TERMS {
+            return Err(Big);
+        }
+        if self.t.is_empty() {
+            return Ok(if k == 0 { MPoly::one(self.n) } else { self.clone() });
+        }
         let mut acc = MPoly::one(self.n);
         for _ in 0..k {
             acc = acc.mul(self)?;
@@ -275,7 +297,8 @@ impl Frac {
         } else {
             self.clone()
         };
-        let k = k.unsigned_abs() as u32;
+        // 切り捨てない（$e^{2^{32}+1}$ を e と見誤る）
+        let k = u32::try_from(k.unsigned_abs()).map_err(|_| Big)?;
         Ok(Some(Frac { num: base.num.pow(k)?, den: base.den.pow(k)? }.tidy()))
     }
 }

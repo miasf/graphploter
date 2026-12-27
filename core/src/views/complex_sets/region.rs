@@ -398,6 +398,26 @@ fn solvable(z: &str, s: &SetE, body: &Formula) -> Option<Formula> {
 
 /// 範囲を中身に書いた量化 ∃z (z ∈ S ∧ …)・∀z (z ∈ S ⇒ …) の、複素数の集合 S と残り
 pub(super) fn complex_range(exists: bool, z: &str, body: &Formula) -> Option<(SetE, Formula)> {
+    // 組 (z, w) ∈ S の z: S のその座標が複素数なら ℂ を動く（条件は残す）。残りの座標の量化は、間にはさまる
+    let mut inner = body;
+    while let Formula::Quant { exists: e, var, body, .. } = inner {
+        if *e != exists || var == z {
+            break;
+        }
+        inner = body;
+    }
+    let point = match inner {
+        Formula::Implies(a, _) if !exists => conjuncts(a),
+        f if exists => conjuncts(f),
+        _ => Vec::new(),
+    };
+    let whole = point.iter().any(|f| match f {
+        Formula::In(Expr::Tuple(p), s) => p.iter().position(|e| matches!(e, Expr::Var(n) if n == z)).is_some_and(|k| super::complex_axes(s).is_some_and(|a| a.len() == p.len() && a[k])),
+        _ => false,
+    });
+    if whole {
+        return Some((SetE::Numbers('ℂ'), body.clone()));
+    }
     let (given, rest) = match body {
         Formula::Implies(a, b) if !exists => (&**a, Some(b)),
         f if exists => (f, None),
@@ -557,6 +577,10 @@ fn member(p: &Expr, s: &SetE) -> Option<Formula> {
             if sides.len() == items.len() {
                 return Some(and(items.iter().zip(sides).map(|(e, s)| member(e, s)).collect::<Option<_>>()?));
             }
+        }
+        // 複素数の座標のある集合・点を並べた集合は、座標ごとの条件に開く
+        if items.len() != 2 || super::complex_axes(&s).is_some() || matches!(s, SetE::Finite(_) | SetE::Empty) {
+            return lower(&super::opened(items, &s, 0)?);
         }
         let [a, b] = items.as_slice() else { return None };
         let ((a, p), (b, q)) = (split(a), split(b));
