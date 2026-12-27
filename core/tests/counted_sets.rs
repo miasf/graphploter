@@ -279,6 +279,9 @@ fn conditions_with_integrals() {
     let f = "@int(t,-2,2)(e^(-t^(2)) cos (x t))";
     let v = ends(&[], &format!("⦃x∣{f}>1⦄"));
     assert!(near(&v, &[-1.52335336, 1.52335336]), "{v:?}");
+    // 広い表示範囲では、|x| の大きい所で積分の誤差が大きい。そこは描かないと言い、決まる所は描く
+    let wide = sheet(&[]).half(40.0).shape(&format!("⦃x∣{f}>1⦄"));
+    assert!(wide.ends.iter().any(|p| (p[0] - 1.52335336).abs() < 1e-4) && wide.kind.contains("決まらない所"), "{wide:?}");
     let v = ends(&[&format!("F(x)={f}")], "⦃x∣F(x)>1⦄");
     assert!(near(&v, &[-1.52335336, 1.52335336]), "{v:?}");
     // ∫₀ˣ t dt = x²/2 < 1 は |x| < √2。箱は ±5
