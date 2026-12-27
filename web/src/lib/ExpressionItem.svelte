@@ -1988,122 +1988,6 @@
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
-    {#if !item.error && item.limit}
-      {@const result = item.limit}
-      {@const variable = prettyName(result.variable)}
-      {@const target = limitNumber(result.target)}
-      {@const finite = Number.isFinite(result.target)}
-      {@const conv = result.convergence}
-      {#snippet limitSide(numeric: LimitBehavior, side: number)}
-        {@const shown = conv ? { behavior: numeric, exact: false, clash: false } : limitSideShown(numeric, item.exact)}
-        {@const behavior = shown.behavior}
-        <dt>
-          {conv ? (conv.product ? '無限積' : conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
-          {#if nestMarkup}
-            <!-- 入れ子の …: 見出しは書いた式のまま（文書 19 の EL3） -->
-            <span class="limit-body">{@html nestMarkup}</span>
-          {:else}
-            <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
-              {#if conv}{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
-          {/if}
-        </dt>
-        <dd>
-          {#if behavior.kind === 'finite' && conv?.product && behavior.value === 0}
-            <!-- 積の「収束」は 0 でない値に近づくこと。部分積が 0 に近づくのは「0 に発散」（文書 19 の D21） -->
-            0 に発散
-            <span class="limit-why">積の収束は 0 でない値に近づくことなので、0 に近づく積は発散と言います</span>
-          {:else if behavior.kind === 'finite'}
-            <span>≈ {limitNumber(behavior.value)}</span>
-            <span class="limit-state">収束</span>
-          {:else if behavior.kind === 'infinite'}
-            {limitNumber(behavior.value)} に発散
-          {:else if behavior.kind === 'oscillating'}
-            振動{#if result.cycle}（{cycleText(result.cycle)}）{/if}
-          {:else}
-            数値では判定できません
-          {/if}
-          {#if shown.exact}
-            <span class="limit-why">式の計算で求めた値です</span>
-          {:else if shown.clash}
-            <span class="limit-why">数値の計算の答えが、式の計算で求めた値と違います。どちらかが誤っています</span>
-          {/if}
-        </dd>
-      {/snippet}
-      <div class="limit-result" aria-label="極限の数値判定" aria-live="polite">
-        <dl>
-          {#if finite ? result.side >= 0 : result.target > 0}{@render limitSide(result.right, 1)}{/if}
-          {#if finite ? result.side <= 0 : result.target < 0}{@render limitSide(result.left, -1)}{/if}
-          {#if finite && !conv}
-            <dt>f({target})</dt>
-            <dd>{result.defined === undefined ? '未定義' : limitNumber(result.defined)}</dd>
-          {/if}
-        </dl>
-        {#if conv}
-          <!-- 級数は部分和 S_n、広義積分は F(R) の極限（文書 2 の X3） -->
-          <p class="partial">
-            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if} =</span>
-            {#if partialMarkup}<span class="limit-body">{@html partialMarkup}</span>{:else}{conv.series ? (conv.product ? '部分積' : '部分和') : '端を R にした積分'}{/if}
-          </p>
-          {@const lines = hintLines(conv)}
-          {#if lines.length > 0}
-            <ul class="convergence-hints" aria-label="判定の理由と目安">
-              {#each lines as line, i (i)}
-                <li class:certain={line.certain}><span class="hint-kind">{line.certain ? '理由' : '目安'}</span>{line.text}</li>
-              {/each}
-            </ul>
-          {/if}
-          {#if lines.some((l) => !l.certain)}
-            <p class="hint">目安は証明ではありません（項・中身の大きさの数値の傾向から推したものです）</p>
-          {/if}
-        {/if}
-        {#if finite && result.side === 0 && result.value === undefined}
-          {#if 'value' in result.left && 'value' in result.right}
-            <p>極限なし（左右で値が異なります）</p>
-          {:else if result.left.kind === 'oscillating' || result.right.kind === 'oscillating'}
-            <p>極限なし（振動）</p>
-          {/if}
-        {/if}
-        <p class="hint">数値判定</p>
-      </div>
-      <div class="limit-legend">
-        {#if result.value !== undefined && Number.isFinite(Math.fround(result.value))}
-          <label>
-            <input type="checkbox" checked={!item.limitValueHidden} onchange={(e) => onLimitValue(e.currentTarget.checked)} />
-            <i class="limit-key" style:--key={item.color} aria-hidden="true"></i>
-            極限値
-          </label>
-        {/if}
-        <label>
-          <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
-          <i class="limit-key source-key" class:sequence-key={result.sequence} aria-hidden="true"></i>
-          {#if conv}
-            {conv.series ? (conv.product ? '部分積' : '部分和') : '端を動かした積分'}
-            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
-          {:else if nestMarkup}
-            <!-- 入れ子の …: m 段で打ち切った値の列（文書 19 の EL3） -->
-            {variable} 段で打ち切った値
-          {:else}
-            {result.sequence ? '元の数列' : '元の関数'}
-            {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
-          {/if}
-        </label>
-      </div>
-      {#if result.samples.length > 0}
-        <LimitLesson {result} {variable} body={conv ? partialSymbol : limitBodyMarkup} />
-      {/if}
-    {/if}
-    {#if !item.error && item.multiLimit}
-      <!-- 多変数の極限（文書 2 の X0） -->
-      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} ownPaths={ownPathsDrawn(item)} />
-    {/if}
-    {#if !item.error && item.vectorLimit}
-      <!-- 中身がベクトルの極限（文書 2 の X6） -->
-      <VectorLimitPanel result={item.vectorLimit} components={vectorComponentsMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
-    {/if}
-    {#if !item.error && item.preimageLimit}
-      <!-- → の左が式の極限（文書 2 の X5） -->
-      <PreimageLimitPanel result={item.preimageLimit} body={limitBodyMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
-    {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
       <div class="region">
@@ -2133,7 +2017,8 @@
         </label>
       </div>
     {/each}
-    <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
+    <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）。値によって出入りするので、下の「計算の結果」と同じに高さを留める -->
+    <div class="outcome" use:steadyHeight={steadyKey}>
     {#if pictured || integralView}
       <div class="integral">
         {#if undrawn && !integralView}
@@ -2755,6 +2640,126 @@
         {/each}
       </div>
     {/if}
+    </div>
+    <!-- 極限の結果（広義積分では、値によって出入りする。上のボタンが動かないように、積分の図の設定の下に置く） -->
+    <div class="outcome" use:steadyHeight={steadyKey}>
+    {#if !item.error && item.limit}
+      {@const result = item.limit}
+      {@const variable = prettyName(result.variable)}
+      {@const target = limitNumber(result.target)}
+      {@const finite = Number.isFinite(result.target)}
+      {@const conv = result.convergence}
+      {#snippet limitSide(numeric: LimitBehavior, side: number)}
+        {@const shown = conv ? { behavior: numeric, exact: false, clash: false } : limitSideShown(numeric, item.exact)}
+        {@const behavior = shown.behavior}
+        <dt>
+          {conv ? (conv.product ? '無限積' : conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
+          {#if nestMarkup}
+            <!-- 入れ子の …: 見出しは書いた式のまま（文書 19 の EL3） -->
+            <span class="limit-body">{@html nestMarkup}</span>
+          {:else}
+            <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
+              {#if conv}{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+          {/if}
+        </dt>
+        <dd>
+          {#if behavior.kind === 'finite' && conv?.product && behavior.value === 0}
+            <!-- 積の「収束」は 0 でない値に近づくこと。部分積が 0 に近づくのは「0 に発散」（文書 19 の D21） -->
+            0 に発散
+            <span class="limit-why">積の収束は 0 でない値に近づくことなので、0 に近づく積は発散と言います</span>
+          {:else if behavior.kind === 'finite'}
+            <span>≈ {limitNumber(behavior.value)}</span>
+            <span class="limit-state">収束</span>
+          {:else if behavior.kind === 'infinite'}
+            {limitNumber(behavior.value)} に発散
+          {:else if behavior.kind === 'oscillating'}
+            振動{#if result.cycle}（{cycleText(result.cycle)}）{/if}
+          {:else}
+            数値では判定できません
+          {/if}
+          {#if shown.exact}
+            <span class="limit-why">式の計算で求めた値です</span>
+          {:else if shown.clash}
+            <span class="limit-why">数値の計算の答えが、式の計算で求めた値と違います。どちらかが誤っています</span>
+          {/if}
+        </dd>
+      {/snippet}
+      <div class="limit-result" aria-label="極限の数値判定" aria-live="polite">
+        <dl>
+          {#if finite ? result.side >= 0 : result.target > 0}{@render limitSide(result.right, 1)}{/if}
+          {#if finite ? result.side <= 0 : result.target < 0}{@render limitSide(result.left, -1)}{/if}
+          {#if finite && !conv}
+            <dt>f({target})</dt>
+            <dd>{result.defined === undefined ? '未定義' : limitNumber(result.defined)}</dd>
+          {/if}
+        </dl>
+        {#if conv}
+          <!-- 級数は部分和 S_n、広義積分は F(R) の極限（文書 2 の X3） -->
+          <p class="partial">
+            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if} =</span>
+            {#if partialMarkup}<span class="limit-body">{@html partialMarkup}</span>{:else}{conv.series ? (conv.product ? '部分積' : '部分和') : '端を R にした積分'}{/if}
+          </p>
+          {@const lines = hintLines(conv)}
+          {#if lines.length > 0}
+            <ul class="convergence-hints" aria-label="判定の理由と目安">
+              {#each lines as line, i (i)}
+                <li class:certain={line.certain}><span class="hint-kind">{line.certain ? '理由' : '目安'}</span>{line.text}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if lines.some((l) => !l.certain)}
+            <p class="hint">目安は証明ではありません（項・中身の大きさの数値の傾向から推したものです）</p>
+          {/if}
+        {/if}
+        {#if finite && result.side === 0 && result.value === undefined}
+          {#if 'value' in result.left && 'value' in result.right}
+            <p>極限なし（左右で値が異なります）</p>
+          {:else if result.left.kind === 'oscillating' || result.right.kind === 'oscillating'}
+            <p>極限なし（振動）</p>
+          {/if}
+        {/if}
+        <p class="hint">数値判定</p>
+      </div>
+      <div class="limit-legend">
+        {#if result.value !== undefined && Number.isFinite(Math.fround(result.value))}
+          <label>
+            <input type="checkbox" checked={!item.limitValueHidden} onchange={(e) => onLimitValue(e.currentTarget.checked)} />
+            <i class="limit-key" style:--key={item.color} aria-hidden="true"></i>
+            極限値
+          </label>
+        {/if}
+        <label>
+          <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
+          <i class="limit-key source-key" class:sequence-key={result.sequence} aria-hidden="true"></i>
+          {#if conv}
+            {conv.series ? (conv.product ? '部分積' : '部分和') : '端を動かした積分'}
+            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
+          {:else if nestMarkup}
+            <!-- 入れ子の …: m 段で打ち切った値の列（文書 19 の EL3） -->
+            {variable} 段で打ち切った値
+          {:else}
+            {result.sequence ? '元の数列' : '元の関数'}
+            {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
+          {/if}
+        </label>
+      </div>
+      {#if result.samples.length > 0}
+        <LimitLesson {result} {variable} body={conv ? partialSymbol : limitBodyMarkup} />
+      {/if}
+    {/if}
+    {#if !item.error && item.multiLimit}
+      <!-- 多変数の極限（文書 2 の X0） -->
+      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} ownPaths={ownPathsDrawn(item)} />
+    {/if}
+    {#if !item.error && item.vectorLimit}
+      <!-- 中身がベクトルの極限（文書 2 の X6） -->
+      <VectorLimitPanel result={item.vectorLimit} components={vectorComponentsMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
+    {/if}
+    {#if !item.error && item.preimageLimit}
+      <!-- → の左が式の極限（文書 2 の X5） -->
+      <PreimageLimitPanel result={item.preimageLimit} body={limitBodyMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
+    {/if}
+    </div>
     {#if paintRange && item.visible && !complexVolume && !multiSource}{@render paintBar(paintRange)}{/if}
     {#snippet colorBar(lo: string, hi: string, map: 'viridis' | 'turbo')}
       <div class="color-scale" aria-label="値の色: {lo} 〜 {hi}">

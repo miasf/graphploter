@@ -2,11 +2,11 @@
 //
 // 条件・式の形・真偽が変わると、説明の行数が変わる。文の種類ごとに一番長い文を用意する方式（kindReserve.ts）は、用意の無い文で漏れるので、
 // 欄ごとに「スライダーが動き始めてから一番高かった高さ」を下回らせない（伸びることはあっても、縮んでまた伸びる往復は起きない）。
-// 式を書き換えた・欄の幅が変わった・⚙ を開け閉めしたときに戻す。スライダーを動かすまでは何もしない（式を打っている間の高さは中身のとおり）。
+// 式を書き換えた・欄の幅が変わった・⚙ を開け閉めした・その行のボタンを押したときに戻す。スライダーを動かすまでは何もしない（式を打っている間の高さは中身のとおり）。
 //
 // 初めて伸びるときは、つかんでいるスライダーが指の下から逃げないように、一覧を同じだけ送る。
 
-type Box = { hold: () => void; free: () => void }
+type Box = { el: Element; hold: () => void; free: () => void }
 const boxes = new Set<Box>()
 
 /** スライダーの値が変わる直前に呼ぶ（つかんで動かす・再生・図の点のドラッグ）。まだ留めていない欄を、今の高さで留める */
@@ -46,6 +46,11 @@ function watchGrip(): void {
   }
   addEventListener('pointerdown', down, true)
   for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, up, true)
+  // 欄の中のボタン・チェックで中身を減らしたときは、その行だけ中身の高さに戻す（空いた余白を残さない）
+  addEventListener('click', (ev) => {
+    const row = ev.target instanceof Element && ev.target.closest('button, select, summary, input:not([type="range"])')?.closest('li')
+    if (row) for (const b of boxes) if (row.contains(b.el)) b.free()
+  })
   addEventListener('wheel', () => requestAnimationFrame(moved), { capture: true, passive: true })
 }
 let watching = false
@@ -71,6 +76,7 @@ export function steadyHeight(box: HTMLElement, key: string) {
     box.style.minHeight = h > 0 ? `${h}px` : ''
   }
   const self: Box = {
+    el: box,
     hold() {
       if (held) return
       held = true
