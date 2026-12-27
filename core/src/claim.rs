@@ -133,11 +133,16 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
 
 /// 要素の数の等式 `abs(⦃1,2,3⦄)=3`・`{count}(⦃1,2⦄)=2` で、集合が有限と分からないときの誤り（文書 33 の TI13）。当てはまらない行は None
 pub(crate) fn size_refusal(source: &str) -> Option<String> {
-    if !source.contains("abs(") && !source.contains("{count}") {
-        return None;
-    }
     // 個数を値に持つ関数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}|（n は引数）は、比べる等式ではない
     if counting_definition(source).is_some() {
+        return None;
+    }
+    uncounted(source)
+}
+
+/// [`size_refusal`] の、定義の行 $p(b)=\#\{\dots\}$ も受けるもの（個数の決まらない集合が、等式・不等式の中にあるか）
+pub(crate) fn uncounted(source: &str) -> Option<String> {
+    if !source.contains("abs(") && !source.contains("{count}") {
         return None;
     }
     // 座標の入った行 y = |{t ∈ A ∣ t > x}| は、グラフ

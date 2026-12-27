@@ -112,7 +112,8 @@ pub(super) fn value(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 /// 出力が b になる割合の定義 $p(b)=2^{-2}\#\{v\in\{0,1\}^2\mid f(v)=b\}$: b が 0・1 のときの 2 点。
 /// 個数が b で変わるので、今までは「有限集合と分からない」の誤りだった行だけ
 pub(super) fn shares(row: &Row) -> Result<Shaped, String> {
-    if crate::claim::size_refusal(row.source).is_none() {
+    // 終わりの無い番号 k ∈ ℕ を数える定義は、0・1 の 2 点の図にしない
+    if crate::claim::uncounted(row.source).is_none() || row.source.contains(['ℕ', 'ℤ']) {
         return Ok(Shaped::No);
     }
     let Some((name, args)) = crate::parser::definition_head(row.source).filter(|h| h.1.len() == 1) else { return Ok(Shaped::No) };
