@@ -18,8 +18,10 @@ use std::collections::{BinaryHeap, HashMap};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// 端の点を丸めで落とさない許し（両辺の大きさに対する割合）
-const TOL: f64 = 1e-9;
+/// 端の点を丸めで落とさない許し（両辺の大きさに対する割合）。$\le$ は広げ、$<$ は狭める（境目に重なった面を、粒の抜けた面にしない）
+const EXACT: [f64; 2] = [1e-9, -1e-9];
+/// f32 で届いた頂点の許し
+const ROUNDED: [f64; 2] = [1e-6, -1e-6];
 /// 範囲の式に使える座標の数（$x, y, z, w, w_2, \dots, w_7$）
 const MAX_COORDS: usize = 10;
 
@@ -41,6 +43,8 @@ pub struct Region {
     pub used_coords: Vec<usize>,
     /// 使ったパラメータ（スライダー）の名前
     pub used_params: Vec<String>,
+    /// 今の許し（$\le$ と $<$）
+    tol: Cell<[f64; 2]>,
 }
 
 /// 点の列（座標ごと）
@@ -81,7 +85,7 @@ impl Region {
         used_params.sort();
         used_params.dedup();
         let clauses = read.into_iter().map(|c| c.into_iter().map(|([l, r], op)| Atom { l, r, op }).collect()).collect();
-        Ok(Region { clauses, coords: used_coords.last().map_or(1, |k| k + 1), used_coords, used_params })
+        Ok(Region { clauses, coords: used_coords.last().map_or(1, |k| k + 1), used_coords, used_params, tol: Cell::new(EXACT) })
     }
 
     /// 点ごとの $h$（内側 ⇔ 0 以下。定義されない所は +∞）
@@ -97,7 +101,7 @@ impl Region {
                 a.l.eval_batch_real(&inputs, &mut l);
                 a.r.eval_batch_real(&inputs, &mut r);
                 for ((w, &l), &r) in worst.iter_mut().zip(&l).zip(&r) {
-                    let h = a.value(l, r);
+                    let h = a.value(l, r, self.tol.get());
                     *w = if h.is_nan() { f64::INFINITY } else { w.max(h) };
                 }
             }
@@ -120,7 +124,7 @@ impl Region {
         for clause in &self.clauses {
             let mut m = (f64::NEG_INFINITY, f64::NEG_INFINITY);
             for a in clause {
-                let r = a.range(&full);
+                let r = a.range(&full, self.tol.get());
                 m = (m.0.max(r.0), m.1.max(r.1));
                 if m.0 > 0.0 {
                     break;
@@ -176,21 +180,21 @@ impl Region {
 
 impl Atom {
     /// 左 − 右（内側で 0 以下）。端の点を落とさない許しを付ける。$<$ と ≠ は境目を含めない
-    fn value(&self, l: f64, r: f64) -> f64 {
-        let slack = TOL * (l.abs() + r.abs() + 1e-3);
+    fn value(&self, l: f64, r: f64, tol: [f64; 2]) -> f64 {
+        let size = l.abs() + r.abs() + 1e-3;
         match self.op {
-            Op::Le => l - r - slack,
+            Op::Le => l - r - tol[0] * size,
             Op::Lt => {
-                let h = l - r + slack;
+                let h = l - r - tol[1] * size;
                 if h == 0.0 { f64::MIN_POSITIVE } else { h }
             }
             Op::Ne | Op::Eq => {
-                if (l - r).abs() > slack { -1.0 } else if l.is_nan() || r.is_nan() { f64::NAN } else { 1.0 }
+                if (l - r).abs() > tol[0] * size { -1.0 } else if l.is_nan() || r.is_nan() { f64::NAN } else { 1.0 }
             }
         }
     }
 
-    fn range(&self, b: &[Interval]) -> (f64, f64) {
+    fn range(&self, b: &[Interval], tol: [f64; 2]) -> (f64, f64) {
         let (l, r) = (self.l.eval_interval_dec(b), self.r.eval_interval_dec(b));
         if l.is_empty() || r.is_empty() {
             return (f64::INFINITY, f64::INFINITY);
@@ -201,7 +205,7 @@ impl Atom {
             return (-1.0, if partial { f64::INFINITY } else { -1.0 });
         }
         let size = |a: f64, b: f64| a.abs().max(b.abs());
-        let slack = 2.0 * TOL * (size(l.lo, l.hi) + size(r.lo, r.hi) + 1e-3);
+        let slack = 2.0 * tol[0].abs().max(tol[1].abs()) * (size(l.lo, l.hi) + size(r.lo, r.hi) + 1e-3);
         let (lo, hi) = (l.lo - r.hi - slack, l.hi - r.lo + slack);
         (if lo.is_nan() { f64::NEG_INFINITY } else { lo }, if partial || hi.is_nan() { f64::INFINITY } else { hi })
     }
@@ -372,8 +376,9 @@ pub fn cut_line(region: &Region, cols: &Cols, extent: f64) -> Option<Vec<Mix>> {
     Some(out)
 }
 
-/// 三角形の集まりの、内側の部分。全部が内側なら None。`cols` には足した頂点の座標も続けて入る
-pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64) -> Option<Cut> {
+/// 三角形の集まりの、内側の部分。全部が内側なら None。`cols` には足した頂点の座標も続けて入る。
+/// `again` は、一度切った図が混ざっているとき: 頂点が全部内側の細かい三角形は、そのまま残す（へこんだ境目の弦は、わずかに外を通る）
+pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64, again: bool) -> Option<Cut> {
     const OPEN: u8 = 0;
     const IN: u8 = 1;
     const LEAF: u8 = 2;
@@ -412,7 +417,9 @@ pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64
                 } else {
                     let size = longest(cols, &t);
                     let sides = t.iter().filter(|&&v| h[v as usize] <= 0.0).count();
-                    if size > s / if sides % 3 == 0 { 96.0 } else { 48.0 } {
+                    if again && sides == 3 && size <= s / 24.0 {
+                        state = IN;
+                    } else if size > s / if sides % 3 == 0 { 96.0 } else { 48.0 } {
                         mark(cols, &t, size, &length, &mut wanted);
                     } else if sides % 3 != 0 && size > s / 512.0 {
                         probe.push(kept.len());
@@ -635,7 +642,7 @@ pub(crate) fn clip(shape: &NdShape, view: &View, dom: Domain) -> Option<NdShape>
         Some((base, t)) => (*base, std::borrow::Cow::Borrowed(t)),
         None => (count, std::borrow::Cow::Owned(crate::mesh::grid_tris(*m, count))),
     };
-    let cut = cut_triangles(region, &mut cols, &tris, extent)?;
+    let cut = cut_triangles(region, &mut cols, &tris, extent, false)?;
     let mut points = shape.points.clone();
     let mut complex = shape.complex.clone();
     let gd = if shape.solid { 3 } else { 2 };
@@ -961,6 +968,9 @@ pub fn clip_region_cut(positions: &[f32], indices: &[u32], dots: bool, offset: &
     if count == 0 || axes.len() != 3 {
         return None;
     }
+    // 計算エンジンが一度切った図の境目の頂点は、f32 の丸めで外に出ていても残す（切り直すと、細い三角形が欠ける）
+    let again = MARKS.with(|m| m.get()) & 1 == 1;
+    region.tol.set(if again { [ROUNDED[0]; 2] } else { ROUNDED });
     let shown = |p: &[f32], a: usize| {
         let q = [0, 1, 2].map(|k| p[k] as f64 + offset.get(k).copied().unwrap_or(0.0));
         if transform.len() == 12 { transform[4 * a] * q[0] + transform[4 * a + 1] * q[1] + transform[4 * a + 2] * q[2] + transform[4 * a + 3] } else { q[a] }
@@ -976,19 +986,17 @@ pub fn clip_region_cut(positions: &[f32], indices: &[u32], dots: bool, offset: &
             cols[0][k] = f64::NAN;
         }
     }
-    let (made, tris) = if !indices.is_empty() {
-        let cut = cut_triangles(&region, &mut cols, indices, extent)?;
-        (cut.made, cut.tris)
+    let cut = if !indices.is_empty() {
+        cut_triangles(&region, &mut cols, indices, extent, again).map(|cut| (cut.made, cut.tris))
     } else if dots {
         let h = region.values(&cols);
         let kept: Vec<Mix> = (0..count).filter(|&k| h[k] <= 0.0 && cols[0][k].is_finite()).map(|k| (k as u32, k as u32, 0.0)).collect();
-        if kept.len() == count {
-            return None;
-        }
-        (kept, Vec::new())
+        (kept.len() < count).then(|| (kept, Vec::new()))
     } else {
-        (cut_line(&region, &cols, extent)?, Vec::new())
+        cut_line(&region, &cols, extent).map(|line| (line, Vec::new()))
     };
+    region.tol.set(EXACT);
+    let (made, tris) = cut?;
     Some(RegionCut { a: made.iter().map(|m| m.0).collect(), b: made.iter().map(|m| m.1).collect(), t: made.iter().map(|m| m.2).collect(), tris })
 }
 

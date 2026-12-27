@@ -387,6 +387,14 @@ fn sections_are_cut_with_the_slice_value() {
     // 頂点の基準点（z = √3 の平面 → 半径 1）と、画面側で掛ける行の回転（xz を 90°・平行移動で x = 1 の平面 → 半径 √3）
     assert!(close(run(&[0.0, 0.0, 3f64.sqrt()], &[], 0.0), PI, 0.01));
     assert!(close(run(&[], &[0.0, 0.0, -1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 0.0), 3.0 * PI, 0.01));
+    // 計算エンジンが切った図は、f32 にした後で調べ直しても、もう切らない（境目の頂点が丸めで外に出ても欠けない）
+    for text in [TORUS, "(sqrt(x^2+y^2)-3)^2+z^2 < 1"] {
+        with_region(text, || {
+            let m = surface(&plain(3), 60, (-5.0, 5.0), (-5.0, 5.0), |u, v| vec![u, v, 0.3 * u]);
+            assert_eq!(clip_region_marks(), 1);
+            assert!(m.indices.len() > 1000 && clip_region_cut(&m.positions, &m.indices, false, &[], &[], &[0, 1, 2], &[0.0; 3], 20.0).is_none(), "{text}");
+        });
+    }
     // 線と、ばらばらの点
     let line = [-5.0f32, 0.0, 0.0, 5.0, 0.0, 0.0];
     let (cut, dots) = with_region("x >= 0", || {

@@ -1,4 +1,5 @@
 // 式で決めた表示範囲（regionClip.ts・regionFrame.ts）: 頂点ごとの配列の混ぜ方、切り直してよいかの判断と、計算エンジンを通した断面の図
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'
 import { rotationMatrix } from './flatTilt.ts'
 import { projectNd, type NdLens } from './ndFrame.ts'
@@ -22,8 +23,8 @@ check('足した頂点の値', near(mixed(f32(0, 10), 1, c, true), [0, 10, 5, 6.
 check('線の切れ目', near(mixed(f32(0, 10), 1, { ...c, a: new Uint32Array([0, 0]), b: new Uint32Array([0, 0]), t: new Float64Array([0, NaN]) }, false), [0, NaN]))
 
 // 2. 画面の 3 座標から切り直してよいか
-const base = { coords: [0, 1, 3], marks: 0, placed: false, axes: [0, 1, 2], stacked: [], perspective: false }
-const says = (r: Partial<typeof base> & { stacked?: number[] }) => { const v = reach({ ...base, ...r }); return `${v.again ? '切る' : 'そのまま'}${v.missed ? '・漏れ' : ''}` }
+const base = { coords: [0, 1, 3], marks: 0, placed: false, axes: [0, 1, 2], stacked: [] as number[], perspective: false }
+const says = (r: Partial<typeof base>) => { const v = reach({ ...base, ...r }); return `${v.again ? '切る' : 'そのまま'}${v.missed ? '・漏れ' : ''}` }
 check('断面の図は、隠れた座標が断面の値', says({}) === '切る')
 check('w を重ねた図は、w が決まらない', says({ stacked: [3] }) === 'そのまま・漏れ')
 check('w を重ねても、範囲が w を使わなければ切れる', says({ stacked: [3], coords: [0, 1] }) === '切る')
