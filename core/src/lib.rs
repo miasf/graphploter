@@ -4116,8 +4116,10 @@ fn plot_body(
     let mut near = Some(())
         .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty())
         .and_then(|_| near::look(&plot, inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(origin::abs3), dom));
-    // 点につぶれた面・見えない大きさの図形・何も描けなかった行は、空・全部・1 点のどれかを、丸めなしで確かめる
+    // 点につぶれた面・見えない大きさの図形・何も描けなかった行は、空・全部・1 点のどれかを、丸めなしで確かめる。
+    // 代数の証明は 1 秒を超えることがあるので、スライダーを動かしている間の下書きでは確かめない（止めた後の本計算で言う）
     let settled = Some(())
+        .filter(|_| flags & FLAG_NO_REFINE == 0)
         .filter(|_| !flat && coord.is_none() && !hidden_on && !logs.any() && !vector_arrows && scene_out.is_none() && extra.is_empty() && !origin::active())
         // 連立方程式を解いて点を描いた行は、そのまま
         .filter(|_| inner.positions.is_empty() || !inner.indices.is_empty())
@@ -10631,7 +10633,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             } else {
                 add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
                 if !prog.has_slow_pointwise() {
-                    mesh::reveal_hidden(prog, *axis, dom, &mut b.inner.positions, (dom.hi[*axis] - dom.lo[*axis]) / 900.0);
+                    mesh::reveal_hidden(prog, *axis, dom, &mut b.inner.positions, (dom.hi[*axis] - dom.lo[*axis]) / 900.0, !ctx.refine);
                 }
             }
             curve_ends(&mut b, &breaks, *axis, ctx, |_| [true; 3]);

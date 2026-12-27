@@ -956,6 +956,18 @@ impl Code {
         use crate::interval::{self as iv, dec_domain, dec_mod, dec_of, dec_step, Dec, DecInterval as D};
         regs.reserve(self.ops.len());
         for op in &self.ops {
+            // 変数と有限の実の定数（式の半分ほど）は、下の確かめを通らずに
+            match op {
+                Op::Var(k) => {
+                    regs.push(D::new(boxes[*k], Dec::Com));
+                    continue;
+                }
+                Op::Const(c) if c.im == 0.0 && c.re.is_finite() => {
+                    regs.push(D::new(Interval::point(c.re), Dec::Com));
+                    continue;
+                }
+                _ => {}
+            }
             // 包み min(+∞, g)・max(−∞, g): g が箱の全部で定義されていれば g、そうでなければ（空も。外の +∞ になる所がある）何も言えない。
             // 空にすると、「または」の min が空を拾って、ほかの条件で中の所まで外にしてしまう
             if let Some(g) = nan_wrapped(&self.ops, op) {

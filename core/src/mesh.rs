@@ -9573,15 +9573,20 @@ pub fn fill_unresolved(prog: &Program, axis: usize, dom: Domain, positions: &mut
 ///
 /// 区間演算で、短い区間の上の値の範囲を保証つきで出し、曲線の折れ線がその区間で取る範囲と比べる。違いが `tol` を超える区間だけを
 /// 半分に分けて真ん中の点を足す（範囲が同じでも、中の点の高さが違えば分ける）。違いが無くなれば、見落とした山は無い。定義されない・連続と言えない区間（極・跳び）は、
-/// 切れ目を作る今までの道に任せて触らない。標本や導関数では見えない（値も傾きも 0 に丸まる）山も見つかる
-pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut Vec<f32>, tol: f64) {
+/// 切れ目を作る今までの道に任せて触らない。標本や導関数では見えない（値も傾きも 0 に丸まる）山も見つかる。
+///
+/// `light`（スライダーを動かしている間）は、長い式（百項の和など）だけ調べる回数を減らす。止めた後の本計算が全部を調べる
+pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut Vec<f32>, tol: f64, light: bool) {
     use crate::interval::{Dec, Interval};
     /// 最初に分ける区間の数
     const COLUMNS: usize = 512;
     /// 区間の範囲を計算する回数の上限（波打つ式で時間をかけない）
     const WORK: usize = 12_000;
+    /// 動かしている間の、（回数 × 式の命令の数）の上限。命令が 40 個までの式は減らない
+    const LIGHT_OPS: usize = 40 * WORK;
     /// 半分に分ける回数の上限
     const LEVELS: usize = 44;
+    let work = if light { (LIGHT_OPS / prog.op_count().max(1)).clamp(2 * COLUMNS, WORK) } else { WORK };
     let free = if axis == 0 { 1 } else { 0 };
     let (lo, hi) = (dom.lo[free], dom.hi[free]);
     let tall = dom.hi[axis] - dom.lo[axis];
@@ -9626,7 +9631,7 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
         let (mut next, mut settled) = (Vec::new(), Vec::new());
         for &[a, b] in &open {
             spent += 1;
-            if spent > WORK {
+            if spent > work {
                 break;
             }
             let e = prog.eval_interval_dec(&boxes(a, b)[..wide]);
@@ -9641,7 +9646,7 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
                 settled.push(same);
             }
         }
-        if spent > WORK || next.is_empty() {
+        if spent > work || next.is_empty() {
             break;
         }
         // 区間の中の点の高さを、折れ線と比べる（1 画素より広い区間は 7 点、狭ければ真ん中だけ）。範囲も、どの点の高さも同じ区間は終わり
