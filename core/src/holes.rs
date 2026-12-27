@@ -285,7 +285,20 @@ pub(crate) fn curve(
     let isolated: Vec<(f64, f64)> = candidates.iter().zip(&defined).filter(|(_, y)| y.is_finite()).map(|(&x, &y)| (x, y)).collect();
     let mut candidates: Vec<_> =
         candidates.into_iter().zip(defined).filter_map(|(x, y)| (!y.is_finite()).then_some(x)).collect();
-    approximate.retain(|x| !candidates.iter().any(|y| (x - y).abs() <= 8.0 * f64::EPSILON * x.abs().max(1.0)));
+    // 式から解いた根が丸めで隣の数にずれて値が無くても、すぐ横に、その点だけ値のある点（√(x−a)+√(a−x) の x = a）があれば、そちらを使う
+    let near = |x: f64, y: f64| (x - y).abs() <= 8.0 * f64::EPSILON * x.abs().max(1.0);
+    let single: Vec<f64> = isolated
+        .iter()
+        .map(|p| p.0)
+        .filter(|&x| candidates.iter().any(|&y| near(x, y)))
+        .filter(|&x| {
+            let d = 1e-9 * x.abs().max(1.0);
+            sample(&[x - d, x + d]).iter().all(|v| !v.is_finite())
+        })
+        .collect();
+    candidates.retain(|&x| !single.iter().any(|&y| near(x, y)));
+    // 二分法が隣の数で止まった点は、式から正確に求めた点（値の無い点も、その点だけ値のある √(x−a)+√(a−x) の x = a も）があれば、そちらを使う
+    approximate.retain(|x| !candidates.iter().chain(isolated.iter().map(|(y, _)| y)).any(|y| (x - y).abs() <= 8.0 * f64::EPSILON * x.abs().max(1.0)));
     candidates.extend(approximate);
     let undefined = candidates.len();
     corners.retain(|x| !candidates.iter().any(|y| (x - y).abs() <= 8.0 * f64::EPSILON * x.abs().max(1.0)));

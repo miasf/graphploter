@@ -10299,6 +10299,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.kind.push_str("（1 画素より細かく振れる所は、取る値の範囲を塗った帯）");
             } else {
                 add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
+                if !prog.has_slow_pointwise() {
+                    mesh::reveal_hidden(prog, *axis, dom, &mut b.inner.positions, (dom.hi[*axis] - dom.lo[*axis]) / 900.0);
+                }
             }
             curve_ends(&mut b, &breaks, *axis, ctx, |_| [true; 3]);
         }

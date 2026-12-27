@@ -9397,6 +9397,147 @@ pub fn fill_unresolved(prog: &Program, axis: usize, dom: Domain, positions: &mut
     true
 }
 
+/// 標本の間に隠れた山・谷・急な坂（$y=e^{-(10^4(x-a))^2}$ の幅 $10^{-4}$ の山）を、曲線に足す。
+///
+/// 区間演算で、短い区間の上の値の範囲を保証つきで出し、曲線の折れ線がその区間で取る範囲と比べる。違いが `tol` を超える区間だけを
+/// 半分に分けて真ん中の点を足す（範囲が同じでも、中の点の高さが違えば分ける）。違いが無くなれば、見落とした山は無い。定義されない・連続と言えない区間（極・跳び）は、
+/// 切れ目を作る今までの道に任せて触らない。標本や導関数では見えない（値も傾きも 0 に丸まる）山も見つかる
+pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut Vec<f32>, tol: f64) {
+    use crate::interval::{Dec, Interval};
+    /// 最初に分ける区間の数
+    const COLUMNS: usize = 512;
+    /// 区間の範囲を計算する回数の上限（波打つ式で時間をかけない）
+    const WORK: usize = 12_000;
+    /// 半分に分ける回数の上限
+    const LEVELS: usize = 44;
+    let free = if axis == 0 { 1 } else { 0 };
+    let (lo, hi) = (dom.lo[free], dom.hi[free]);
+    let tall = dom.hi[axis] - dom.lo[axis];
+    if !prog.supports_interval() || !(hi > lo) || !(tall > 0.0) || positions.len() < 6 {
+        return;
+    }
+    // 窓の外の高さは、どちらの端も窓の高さ 1 つ分で止めて比べる
+    let clip = |v: f64| v.clamp(dom.lo[axis] - tall, dom.hi[axis] + tall);
+    // 曲線の頂点（左から右へ。値の無い点は切れ目）
+    let mut line: Vec<[f64; 2]> = positions.chunks_exact(3).map(|p| [crate::origin::abs64(p[free], free), crate::origin::abs64(p[axis], axis)]).collect();
+    if line.windows(2).any(|w| w[0][0] > w[1][0]) {
+        return;
+    }
+    // 頂点 k と k + 1 の間の、x での高さ
+    let height = |line: &[[f64; 2]], k: usize, x: f64| {
+        let (p, q) = (line[k], line[k + 1]);
+        if q[0] > p[0] { p[1] + (q[1] - p[1]) * ((x - p[0]) / (q[0] - p[0])) } else { q[1] }
+    };
+    // 区間 [a, b] で折れ線が取る高さの範囲。切れ目のある所・線の無い所は None
+    let reach = |line: &[[f64; 2]], finite: &[usize], a: f64, b: f64| -> Option<[f64; 2]> {
+        // finite[j] は、切れ目でない頂点の番号（x の順）
+        let i = finite.partition_point(|&k| line[k][0] <= a).checked_sub(1)?;
+        let j = finite.partition_point(|&k| line[k][0] < b);
+        let (first, last) = (finite[i], *finite.get(j)?);
+        // 間に切れ目があれば、番号が連続しない
+        if last - first != j - i {
+            return None;
+        }
+        let ends = [clip(height(line, first, a)), clip(height(line, last - 1, b))];
+        let mut out = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        for p in &line[first + 1..last] {
+            out = [out[0].min(clip(p[1])), out[1].max(clip(p[1]))];
+        }
+        Some(out)
+    };
+    let boxes = |a: f64, b: f64| [Interval::new(a, b), Interval::point(0.0)];
+    let wide = prog.vars().len();
+    let mut open: Vec<[f64; 2]> = (0..COLUMNS).map(|k| [lo + (hi - lo) * k as f64 / COLUMNS as f64, lo + (hi - lo) * (k + 1) as f64 / COLUMNS as f64]).collect();
+    let (mut spent, mut changed) = (0, false);
+    for _ in 0..LEVELS {
+        let finite: Vec<usize> = (0..line.len()).filter(|&k| line[k][0].is_finite() && line[k][1].is_finite()).collect();
+        let (mut next, mut settled) = (Vec::new(), Vec::new());
+        for &[a, b] in &open {
+            spent += 1;
+            if spent > WORK {
+                break;
+            }
+            let e = prog.eval_interval_dec(&boxes(a, b)[..wide]);
+            if e.dec < Dec::Dac {
+                continue;
+            }
+            let Some([low, high]) = reach(&line, &finite, a, b) else { continue };
+            let same = (clip(e.hi) - high).abs() <= tol && (clip(e.lo) - low).abs() <= tol;
+            let mid = 0.5 * (a + b);
+            if a < mid && mid < b {
+                next.push([a, mid, b]);
+                settled.push(same);
+            }
+        }
+        if spent > WORK || next.is_empty() {
+            break;
+        }
+        // 区間の中の点の高さを、折れ線と比べる（1 画素より広い区間は 7 点、狭ければ真ん中だけ）。範囲も、どの点の高さも同じ区間は終わり
+        // （範囲だけでは、細い山と太い三角を見分けられない）
+        let parts = if next[0][2] - next[0][0] > (hi - lo) / 4096.0 { 8 } else { 2 };
+        let inner: Vec<f64> = next.iter().flat_map(|&[a, _, b]| (1..parts).map(move |j| a + (b - a) * j as f64 / parts as f64)).collect();
+        let values = crate::holes::curve_samples(prog, &inner);
+        let mut found: Vec<[f64; 2]> = Vec::new();
+        let mut keep = Vec::with_capacity(next.len());
+        for (k, v) in next.iter().enumerate() {
+            let at = k * (parts - 1)..(k + 1) * (parts - 1);
+            let off: Vec<[f64; 2]> = inner[at.clone()]
+                .iter()
+                .zip(&values[at])
+                .filter(|&(&x, y)| {
+                    let i = finite.partition_point(|&k| line[k][0] <= x);
+                    y.is_finite() && i > 0 && i < finite.len() && finite[i] == finite[i - 1] + 1 && (clip(*y) - clip(height(&line, finite[i - 1], x))).abs() > 0.5 * tol
+                })
+                .map(|(&x, &y)| [x, y])
+                .collect();
+            keep.push(!settled[k] || !off.is_empty());
+            if off.is_empty() {
+                continue;
+            }
+            // 区間の両端も一緒に足す（山の斜面が、もう確かめ終わった隣の区間へはみ出さない）
+            let ends = crate::holes::curve_samples(prog, &[v[0], v[2]]);
+            let (left, right) = ([v[0], ends[0]], [v[2], ends[1]]);
+            found.extend(std::iter::once(left).chain(off).chain(std::iter::once(right)).filter(|p| p[1].is_finite()));
+        }
+        found.dedup_by(|a, b| a[0] == b[0]);
+        let mut kept = keep.iter();
+        next.retain(|_| kept.next().is_some_and(|k| *k));
+        if !found.is_empty() {
+            changed = true;
+            let mut merged = Vec::with_capacity(line.len() + found.len());
+            let mut more = found.into_iter().peekable();
+            for (k, p) in line.iter().enumerate() {
+                merged.push(*p);
+                // 次の頂点までに入る点
+                if let Some(q) = line.get(k + 1).filter(|q| q[0].is_finite() && p[0].is_finite()) {
+                    while more.peek().is_some_and(|m| m[0] <= p[0]) {
+                        more.next();
+                    }
+                    while more.peek().is_some_and(|m| m[0] < q[0]) {
+                        merged.extend(more.next());
+                    }
+                }
+            }
+            line = merged;
+        }
+        open = next.iter().flat_map(|&[a, m, b]| [[a, m], [m, b]]).collect();
+    }
+    if !changed {
+        return;
+    }
+    let mut out = Vec::with_capacity(3 * line.len());
+    for p in line {
+        let mut q = [f64::NAN; 3];
+        if p[0].is_finite() && p[1].is_finite() {
+            q = [0.0; 3];
+            q[free] = p[0];
+            q[axis] = p[1];
+        }
+        out.extend(crate::origin::p32(q));
+    }
+    *positions = out;
+}
+
 /// 2D の陽関数の曲線の、最初の 400 等分の点（区切りの無いとき。[`curve_nd`] の最初の点と同じ。点ごとの極限の描かない点を数えるのに使う）
 pub(crate) fn explicit_curve_grid(dom: Domain, axis: usize) -> Vec<f64> {
     let free = if axis == 0 { 1 } else { 0 };
