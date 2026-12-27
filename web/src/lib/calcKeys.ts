@@ -247,7 +247,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('⟨Dδ,φ⟩', '\\left\\langle D\\delta,\\varphi\\right\\rangle', '超関数の微分を、試す関数 φ に当てた値'),
         key('H′=δ', "H'=\\delta", '階段関数の微分は、デルタ（超関数の等式）'),
         key('dJ(Ω)[V]', 'dJ\\left(\\Omega\\right)\\left[V\\right]', '形状微分 dJ(Ω)[V]（領域 Ω を場 V の向きに動かしたときの J の変わり方。J(D) = ∬_D g dA・Ω = {(x, y) | …}・V(x, y) = (…) の行と一緒に）'),
-        key('|γ̇|(t)', '\\left|\\dot{\\gamma}\\right|\\left(#?\\right)', '距離微分 |γ̇|(t)（曲線 γ の点の動く速さ。lim |γ(s) − γ(t)| / |s − t|）'),
+        key('|γ′|(t)', '\\left|\\dot{\\gamma}\\right|\\left(#?\\right)', '距離微分 |γ̇|(t)（曲線 γ の点の動く速さ。lim |γ(s) − γ(t)| / |s − t|）'),
         { ...key('{f,x}', '\\left\\{f,x\\right\\}', 'シュワルツ微分 {f, x} = f‴/f′ − (3/2)(f″/f′)²（1 次分数の関数なら 0。長押しで S(f)(x)）'), variants: ['S\\left(f\\right)\\left(x\\right)'] },
       ],
     ],
