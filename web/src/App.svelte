@@ -189,6 +189,9 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
+  import NdTour from './lib/NdTour.svelte'
+  import { bodyView } from './lib/complexBody'
+  import { worldPoints } from './lib/ndSamples'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
@@ -258,6 +261,9 @@
   let ndView = $state<NdView | undefined>()
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
+  /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
+  let ndTourOpen = $state(false)
+  let ndTouring = false
   /** 2D 表示の描き方: true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影（真上から押しつぶした形） */
   let flatSlice = $state(false)
   /** 立体の切り口 */
@@ -2032,6 +2038,7 @@
       cut,
       flat,
       ndView,
+      ndKept: !ndView && lastNd?.turns ? lastNd : undefined,
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       aspect2d: aspect2d === 1 ? undefined : aspect2d,
@@ -2144,6 +2151,7 @@
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
     ndView = parseView(s.ndView)
+    lastNd = parseView(s.ndKept)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     aspect2d = savedAspect(s.aspect2d)
@@ -2424,7 +2432,7 @@
   }
 
   /** 札の中だけで動いている ▶（影と断面・複素数の行・方向微分）の、止めるボタン */
-  const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"]')]
+  const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"], .nd-tour button.play[aria-label$="止める"]')]
   const anyPlaying = () =>
     shadowMoving || anyRotPlaying() || playingFlat || playingTilt || Object.keys(playingStory).length > 0 ||
     [playingParams, playingSlices, playingMorph, playingIntegral, playingLift, playingNestStage, playingConformal, playingLinear, playingIterate].some((p) => p.length > 0) || cardStops().length > 0
@@ -2678,6 +2686,7 @@
       viewer?.clearPoi()
       viewer?.setAspect(aspect2d)
       ndView = parseView(s.ndView)
+      lastNd = parseView(s.ndKept) ?? lastNd
       if (flat !== (s.flat ?? false)) setFlat(s.flat ?? false)
       viewer?.setLogs(logNow())
       // 断面の位置・傾きだけなら、画面は動かさない
@@ -3056,7 +3065,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => shadowMoving || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
+  const shapeChanging = () => shadowMoving || ndTouring || pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -12072,6 +12081,13 @@
     const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
   }
+  /** 向きを探すための、描いてある図の点（見ている座標の並び） */
+  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
+  /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
+  function complexBodyOf(item: PlotItem) {
+    if (!ndLens || !ndView) return undefined
+    return bodyView(space, ndView, { size: ndLens.world.length, distance: ndLens.distance, ranges: ndRanges, row: rotationIn(groupIdOf(item)), fixed: ndView.range === 'screen' })
+  }
   // ---- 2D 表示 ----
 
   function setFlat(on: boolean) {
@@ -14586,6 +14602,8 @@
           onHeight={(height) => setComplexView(cItem, { height })}
           onCompress={(on) => setComplexView(cItem, { compress: on })}
           onTurn4={(turn) => (cItem.complexRow!.turn4 = turn)}
+          body={complexBodyOf(cItem)}
+          look={() => viewer?.cameraLook()}
           onProbe={(p, jump) => setComplexProbe(cItem, p, { jump })}
           trail={complexGoing?.spots.length ? trailPoints(cItem.complexRow!) : []}
           going={complexGoing?.values ?? []}
@@ -15372,7 +15390,10 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} />
+  {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
+    <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
+  {/if}
 </div>
 
 <style>

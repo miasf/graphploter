@@ -3,6 +3,7 @@
   // 値は計算エンジンに点を渡して聞く（values）。ここでは線のつなぎ方と絵だけを決める
   import { untrack } from 'svelte'
   import ComplexSurface from './ComplexSurface.svelte'
+  import type { BodyPose, Look } from './complexBody'
   import { snapTarget, type Solution } from './complexBranch'
   import {
     arrowsAlong, complexText, fitHeight, fitWindow, niceUp, RANGES, roundTo, sectionOf, sectionPoint, sectionRange, sectionShare, traceCurve,
@@ -25,6 +26,9 @@
     onHeight: (kind: HeightKind) => void
     onCompress: (on: boolean) => void
     onTurn4: (turn: Turn4 | undefined) => void
+    /** 本体を 4 次元以上で見ているときの、本体の向き（［本体と同じ向き］。無ければ選べない）と視点 */
+    body?: BodyPose
+    look?: () => Look | undefined
     /** 点を動かす。jump は「動かした」のでなく「そこに置いた」（枝を続けて追う道が、そこから始まる） */
     onProbe: (p: Point, jump?: boolean) => void
     /** 動かした道と、道の点ごとの続けた値（枝の無い関数では空） */
@@ -39,7 +43,7 @@
     /** 「ほかの見せ方」の札（ComplexMore.svelte）に替える */
     onMore: () => void
   }
-  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, onProbe, trail, going, solutions, onTarget, onMap, onSection, on3d, onMore }: Props = $props()
+  let { index, row, source, rect, flat, width, height, values, onHeight, onCompress, onTurn4, body, look, onProbe, trail, going, solutions, onTarget, onMap, onSection, on3d, onMore }: Props = $props()
 
   const v = $derived(source.variable === 'zeta' ? 'ζ' : source.variable)
   const f = $derived(source.name ?? 'f')
@@ -71,7 +75,8 @@
     { plane: 'both', label: `${v} と ${f} を丸ごと` },
   ])
   const four = $derived(row.turn4)
-  const fourNote = $derived(!four ? '' : four.plane === 'uv' ? `高さは 0° で Re ${f}、90° で Im ${f}` : four.plane === 'both' ? `90° で床が ${f} の値になる（逆関数の面）` : '0° は高さ Re ' + f)
+  const same = $derived(!!four?.same && !!body)
+  const fourNote = $derived(!four ? '' : same ? '本体の世界の回転・視点と一緒に回る。z と f は同じ縮尺' : four.plane === 'uv' ? `高さは 0° で Re ${f}、90° で Im ${f}` : four.plane === 'both' ? `90° で床が ${f} の値になる（逆関数の面）` : '0° は高さ Re ' + f)
 
   // ---- 大きさ（グラフの見えている所に収める。低い画面では図を小さくし、ボタンは押せる高さのまま） ----
   /** 狭い画面: 普段は結果（像・3D・断面のグラフ）だけの小さな窓。z と c は、後ろの図で動かす。⤢ で全部の札 */
@@ -409,16 +414,17 @@
   {#if row.view === 'height'}
     {#if four && !mini}
     <div class="bar">
-      <button type="button" class="play" aria-label={turning ? '止める' : '4 次元で回す'} title={turning ? '止める' : '回す'} onclick={() => (turning = !turning)}>{turning ? '❚❚' : '▶'}</button>
-      <select aria-label="回す面" title="回す面" value={four.plane} onchange={(e) => { turning = false; onTurn4({ ...four, plane: e.currentTarget.value as Turn4['plane'], angle: 0 }) }}>
+      <button type="button" class="play" aria-label={turning ? '止める' : '4 次元で回す'} title={turning ? '止める' : '回す'} disabled={same} onclick={() => (turning = !turning)}>{turning ? '❚❚' : '▶'}</button>
+      <select aria-label="回す面" title="回す面" value={same ? 'body' : four.plane} onchange={(e) => { turning = false; const to = e.currentTarget.value; onTurn4(to === 'body' ? { ...four, same: true } : { ...four, plane: to as Turn4['plane'], angle: 0, same: undefined }) }}>
+        <option value="body" disabled={!body}>本体と同じ向き（4D〜で見るとき）</option>
         {#each PLANES as p (p.plane)}<option value={p.plane}>回す面: {p.label}</option>{/each}
       </select>
-      <label><input type="checkbox" checked={!!four.near} onchange={(e) => onTurn4({ ...four, near: e.currentTarget.checked || undefined })} />遠近</label>
+      <label class:off={same}><input type="checkbox" disabled={same} checked={!!four.near} onchange={(e) => onTurn4({ ...four, near: e.currentTarget.checked || undefined })} />遠近</label>
     </div>
     <div class="bar">
-      <input type="range" min="0" max="360" step="1" value={four.angle} aria-label="回す角度" title="回す角度" oninput={(e) => { turning = false; onTurn4({ ...four, angle: e.currentTarget.valueAsNumber % 360 }) }} />
-      <span class="value">{Math.round(four.angle) % 360}°</span>
-      <select aria-label="色" title="色" value={four.hidden ? 'q' : 'arg'} onchange={(e) => onTurn4({ ...four, hidden: e.currentTarget.value === 'q' || undefined })}>
+      <input type="range" min="0" max="360" step="1" disabled={same} value={four.angle} aria-label="回す角度" title="回す角度" oninput={(e) => { turning = false; onTurn4({ ...four, angle: e.currentTarget.valueAsNumber % 360 }) }} />
+      <span class="value">{same ? '—' : `${Math.round(four.angle) % 360}°`}</span>
+      <select aria-label="色" title="色" disabled={same} value={four.hidden && !same ? 'q' : 'arg'} onchange={(e) => onTurn4({ ...four, hidden: e.currentTarget.value === 'q' || undefined })}>
         <option value="arg">色: 偏角</option>
         <option value="q">色: 隠れた軸</option>
       </select>
@@ -443,7 +449,7 @@
     </div>
     {/if}
     {#if flat || (four && !mini)}
-      <ComplexSurface width={surfaceW} height={surfaceH} {rect} kind={row.height} compress={row.height === 'abs' && !!row.compress} turn={four} probe={row.probe} letter={v} name={f} {turning} {values} onTurnEnd={() => { if (!four) turning = false }} onAngle={(angle) => four && onTurn4({ ...four, angle })} />
+      <ComplexSurface width={surfaceW} height={surfaceH} {rect} kind={row.height} compress={row.height === 'abs' && !!row.compress} turn={four} body={same ? body : undefined} {look} probe={row.probe} letter={v} name={f} {turning} {values} onTurnEnd={() => { if (!four) turning = false }} onAngle={(angle) => four && onTurn4({ ...four, angle })} />
     {/if}
   {:else}
     {#if row.view === 'map'}

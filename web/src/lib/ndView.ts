@@ -6,6 +6,7 @@
 import { rotationMatrix } from './flatTilt.ts'
 import { fitMany, isMany, MOST_AXES, parseMany, planeKey, wideSpace, type ManyAxes } from './manyAxes.ts'
 import { pairs, resizeSpace, rotDims } from './params.ts'
+import { savedTourParts, type NamedTurn, type TourState } from './ndTourSave.ts'
 import type { Space } from './types.ts'
 
 /** 保存する見方の版。読めない版なら、今までの表示で開く */
@@ -27,6 +28,9 @@ export interface NdView {
   range?: 'screen'
   /** 11 次元からの項目（manyAxes.ts） */
   many?: ManyAxes
+  /** 名前を付けた世界の向きと、巡りの続き（ndTour.ts） */
+  turns?: NamedTurn[]
+  tour?: TourState
 }
 export type NdMode = '2d' | '3d' | '4d' | '5d' | 'nd'
 
@@ -36,7 +40,7 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
   const many = fitMany(before?.many, dims)
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
@@ -88,5 +92,5 @@ export function parseView(raw: unknown): NdView | undefined {
   }
   const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
   const many = 'many' in raw ? parseMany(raw.many, n) : undefined
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}) }
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
 }
