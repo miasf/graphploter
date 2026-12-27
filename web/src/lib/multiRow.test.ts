@@ -28,8 +28,9 @@ const plot = (latex: string, patch: object) => {
   return multiPlot(s, { ...newMultiRow(s), ...patch }, () => 7)
 }
 const f3 = R`f(x,y,z)=x^2+y^2-z^2`
-check('打ったときの等値面', plot(f3, {}), 'f(x,y,z)=7')
-check('等値面の値', plot(f3, { c: [-2] }), 'f(x,y,z)=-2')
+check('打ったときは、値の透かし', [plot(f3, {}), newMultiRow(multiSourceOf(f3)!).view], ['f(x,y,z)', 'shells'])
+check('等値面', plot(f3, { view: 'level' }), 'f(x,y,z)=7')
+check('等値面の値', plot(f3, { view: 'level', c: [-2] }), 'f(x,y,z)=-2')
 check('霧', plot(f3, { view: 'fog' }), 'f(x,y,z)')
 check('外す', plot(f3, { view: 'off' }), null)
 check('大きさの等値面', plot(R`F(x,y,z)=(x^2+y^2,z)`, { view: 'level', norm: true, c: [null, null, 2] }), 'abs(F(x,y,z))=2')
@@ -40,7 +41,7 @@ check('大きさの文', multiText(multiSourceOf(R`F(x,y,z)=(x^2+y^2,z)`)!, { vi
 check('大きさの保存', savedMultiRow({ view: 'fog', norm: true, c: [], at: [], part: 0, probe: [1, 2, 'x'] }), { view: 'fog', c: [], at: [], part: 0, norm: true })
 check('点の保存', savedMultiRow({ view: 'fog', norm: 1, c: [], at: [], part: 0, probe: [1, 2, 3] }), { view: 'fog', c: [], at: [], part: 0, probe: [1, 2, 3] })
 check('その型に無い見方', plot(f3, { view: 'curve' }), null)
-check('4 つ目を決める', plot(R`f(x,y,z,w)=xw`, { at: [-0.5], c: [1] }), 'f(x,y,z,(-0.5))=1')
+check('4 つ目を決める', plot(R`f(x,y,z,w)=xw`, { view: 'level', at: [-0.5], c: [1] }), 'f(x,y,z,(-0.5))=1')
 const pair = R`F(x,y,z)=(x^2+y^2,z)`
 check('ベクトル場の図がある型は、そのまま', plot(pair, {}), null)
 check('交線', plot(pair, { view: 'curve', c: [1, null] }), 'F(x,y,z)=(1,7)')

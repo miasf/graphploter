@@ -63,6 +63,8 @@ export type OpacityShape = 'flat' | 'high' | 'low' | 'bands' | 'zero' | 'abs'
 export type VolumeBlend = 'over' | 'max' | 'min' | 'mean'
 export interface HiddenStyle {
   mode: HiddenMode
+  /** 断面の図に、隠れた座標を動かしたとき通る範囲の全体を薄く重ねるか（mode が slice のとき。rangeShell.ts） */
+  shell?: boolean
   /** 等値面の枚数（layers）・各軸の平面の枚数（planes）・濃い所の数（volume の bands）・ぼやけた面の幅（zero。格子の 0.5 マス単位） */
   count: number
   colormap: ColorMap
@@ -79,6 +81,12 @@ export interface HiddenStyle {
    */
   log?: boolean
 }
+/** 値の格子（3 変数の関数・w = f・陰関数の F の値・体積分）の描き方: shells は目盛りの値ごとの面を透けた殻で重ねる（切らずに中が見える。shellMaterial.ts）、cut は手前の角を切り開いた不透明な立体（色がそのまま値）、grains は色の粒（grains.ts）、fog は霧（伝達関数） */
+export type VolumeLook = 'shells' | 'cut' | 'grains' | 'fog'
+/** 切り口の深さの初めの値（0〜1） */
+export const CUT_DEPTH = 0.5
+/** 決めていなければ透かし（自動で切り抜かない。12-27 に利用者が決めた）。前の版で霧の設定（hidden）を変えて保存した行は、霧のまま */
+export const volumeLookOf = (s: { volumeLook?: VolumeLook; hidden?: HiddenStyle }): VolumeLook => s.volumeLook ?? (s.hidden ? 'fog' : 'shells')
 export const DEFAULT_HIDDEN: HiddenStyle = { mode: 'slice', count: 5, colormap: 'viridis', opacity: 'flat', density: 0.5 }
 
 /**
@@ -293,6 +301,11 @@ export interface PlotStyle {
    * 色の範囲は図形の高さのうち縦の表示範囲に入るものの最小〜最大（発散型は ±最大。D7）。無ければ今まで（3D は式の色 1 色、2D は式の色の明暗）。保存する
    */
   heightColor?: HeightColor
+  /** 値で塗る図の配色（どの図でも同じ選び方。valueRamp.ts）。無ければ、その図の今までの配色 */
+  valueColors?: { palette: PaletteSpec; reverse?: boolean; zero?: boolean }
+  /** 値の格子の描き方（volumeLookOf）と、切り口の深さ */
+  volumeLook?: VolumeLook
+  cutDepth?: number
   /** 高さの色の範囲を借りる行の id（幕と曲面で色をそろえる。IV6）。無ければ自分の高さの範囲 */
   heightRangeOf?: number
   /**
@@ -483,6 +496,8 @@ export interface SliderStyle {
   complex: boolean
   /** 範囲で重ねる（min〜max で動かしたときに図形が通る領域を描く） */
   stack: boolean
+  /** 重ねたまま値を動かした: 今の値の図形を描き、通る領域は薄い層で重ねる（古い保存データには無い） */
+  stackAt?: boolean
   /** 範囲を式（LaTeX）で決めるときの [最小, 最大]。ほかのパラメータも使える（a ≤ c ≤ 2b など）。
    *  あれば min, max はこの式の値（古い保存データや、数値だけのときは無い） */
   bounds?: [string, string]
@@ -578,6 +593,8 @@ export interface PlotItem extends PlotStyle {
   auxColorChoice?: boolean
   /** 積分を描くための行: 値の色の範囲 ±q の q（計算エンジンが返した色の範囲。式の下の色の帯の目盛り） */
   auxColorScale?: number
+  /** 積分を描くための行: 領域の中を値の色で塗る図（体積分） */
+  auxField?: boolean
   /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
   integralColor?: boolean
   /** 積分の式（元の式）: 値の色で塗った積分の図を、色の段（帯。IV2）で塗る（およその段の数。無ければなめらか）。保存する */
@@ -642,6 +659,8 @@ export interface PlotItem extends PlotStyle {
    * あればそちら）。値の塗りでなければ無し。保存しない
    */
   valuePaint?: [number, number]
+  /** 図が今使っている値の色の範囲と色（Viewer が知らせる。式の下の色の帯）。保存しない */
+  shownScale?: import('./valueScale').DrawnScale
   /** 表示していない座標（w 以降）の見せ方（無ければ断面）。範囲は ranges に座標の名前（w, w2, …）で入れる */
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
@@ -1126,6 +1145,8 @@ export interface IntegralViewInfo {
   valueColor?: boolean
   /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
   colorScale?: number
+  /** 体積分の図（領域の中の値の色）: 描き方と、図が使っている色の範囲 */
+  field?: { look: VolumeLook; scale?: import('./valueScale').DrawnScale }
   /** 値の色の段（IV2）: およその段の数（無ければなめらか） */
   bands?: number
   /** 持ち上げ λ（IV3。3D 表示で、図の高さが縦の向きのときだけ。無ければスライダーを出さない） */
@@ -1291,9 +1312,10 @@ export interface MeshData {
   /**
    * 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略。
    * Uint16Array は実数の伝達関数の (値, x差分, y差分, z差分) の半精度テクスチャ。
-   * normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
+   * box は格子の箱 [x の下・上, y, z]（表示範囲と違うときだけ）。edge は値のある所の縁までの距離（負なら値がある側。どこでも値があれば無し）。normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
    */
-  volume?: { n: number; values: Float32Array | Uint16Array; normals?: Uint8Array }
+  /** unit は GPU に渡すときに値を割る数（volumeGradient.ts の valueUnit。無ければ 1）。Uint16Array の values はもう割ってある */
+  volume?: { n: number; values: Float32Array | Uint16Array; unit?: number; normals?: Uint8Array; edge?: Float32Array; box?: number[] }
   /** 2D 表示の曲線・不等式の領域を画素ごとに描くための GLSL（計画 12 章の G4）。GPU に移せない式では省略 */
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */

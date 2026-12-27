@@ -37,7 +37,7 @@ function near(name: string, got: number, want: number, tol = 1e-6) {
 }
 
 // 用意した配色: 12 個ほど・名前と id は重ならない・止まりは使える形
-check('用意した配色の数（紺と橙を足した）', PALETTE_PRESETS.length, 14)
+check('用意した配色の数（値の色と同じ一覧にした）', PALETTE_PRESETS.length, 27)
 check('id は重ならない', new Set(PALETTE_PRESETS.map((p) => p.id)).size, PALETTE_PRESETS.length)
 for (const p of PALETTE_PRESETS) check(`止まりの形 ${p.id}`, paletteStops(p.stops)?.length, p.stops.length)
 // 淡い青（Nova の図）は 紺 → 水色 → 白 → 淡い黄

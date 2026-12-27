@@ -9,6 +9,15 @@ import * as THREE from 'three'
  * 色の対応表（GLSL）。t は 0〜1、base は式の色。返す色は線形の色空間（three.js の diffuseColor と同じ）。
  * viridis・turbo は多項式で近似したもの（matplotlib の viridis の近似と、Google の Turbo の近似）
  */
+/** 選んだ配色（valueRamp.ts）の 256 色の表を読む */
+export const RAMP_GLSL = /* glsl */ `
+uniform highp sampler2D uRampTex;
+vec3 cmapRamp(float t) {
+  float x = t * 255.0;
+  int k = int(min(floor(x), 254.0));
+  return mix(texelFetch(uRampTex, ivec2(k, 0), 0).rgb, texelFetch(uRampTex, ivec2(k + 1, 0), 0).rgb, x - float(k));
+}
+`
 export const COLORMAP_GLSL = /* glsl */ `
 vec3 cmapViridis(float t) {
   const vec3 c0 = vec3(0.2777273272234177, 0.005407344544966578, 0.3340998053353061);
@@ -133,8 +142,9 @@ vec3 cmapFacing(float t) {
   if (x < 3.0) return mix(s2, s3, x - 2.0);
   return mix(s3, s4, x - 3.0);
 }
-vec3 colormap(float t, float which, vec3 base) {
+${RAMP_GLSL}vec3 colormap(float t, float which, vec3 base) {
   t = clamp(t, 0.0, 1.0);
+  if (which > 6.5) return cmapRamp(t);
   if (which > 5.5) return pow(cmapFacing(t), vec3(2.2));
   if (which > 4.5) return pow(cmapSigned(t), vec3(2.2));
   if (which > 3.5) return pow(cmapDiverge(t), vec3(2.2));

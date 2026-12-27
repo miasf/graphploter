@@ -1,6 +1,6 @@
 // 図が空のときの、説明の大きさの欄の文。前はどれも「0 個の三角形」で、集合が空なのか・表示範囲の外にあるのか・まだ見つからないだけなのかが分からなかった。
 // 理由は計算エンジンが区間の計算で確かめて、種類の文の終わりに付ける（core/src/section_point.rs）。ここではその印を大きさの欄の文に替える
-import type { MeshData } from './types'
+import type { CapData, MeshData } from './types'
 
 /** 計算エンジンの印 → 大きさの欄の文 */
 const REASONS: [RegExp, (m: RegExpExecArray) => string][] = [
@@ -40,7 +40,7 @@ function drawsOther(m: Drawn): boolean {
 export const REGION_EMPTY = '表示範囲の形の中に、図形がありません'
 
 /** 面の図の大きさ。三角形が無ければ、そのわけ。shaped は、表示範囲の形（regionShape.ts）で切った図 */
-export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false): string {
+export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false, cap: CapData | null = null): string {
   const n = mesh.indices.length / 3
   if (n > 0) return `${n.toLocaleString()} 個の三角形`
   // 面は、切った後も元の頂点を残して届く（三角形だけが無くなる）
@@ -49,6 +49,8 @@ export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false): stri
     const m = r.exec(kind)
     if (m) return say(m)
   }
+  // 範囲で重ねた立体で、境目の面が無いのに箱の端のふただけがある: 箱いっぱいに広がっている
+  if (/^範囲で重ねた/.test(kind) && cap && cap.indices.length > 0) return '表示範囲の全体に広がっています（中に境の面は見つかりません）'
   if (SECTION.test(kind) || CUT.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
   if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''

@@ -103,7 +103,7 @@ import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { contourData } from './contourView'
 import { forcedOrigin, proxyOff, wasmSource } from './wasmLoad'
-import { volumeGradient } from './volumeGradient'
+import { tooWide, valueUnit, volumeGradient } from './volumeGradient'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
@@ -177,7 +177,11 @@ function range(
 ): [number, number] {
   const names = Object.keys(params).join(',')
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
+  // 隠れた座標は、実数全体・片側だけの範囲でもよい（rangeShell.ts。計算エンジンが端の無いまま消去する）
+  const open = /^w\d*$/.test(name)
   const value = (src: string) => {
+    if (open && src === '∞') return Infinity
+    if (open && src === '-∞') return -Infinity
     // 定義は計算 1 回で消費されるので、範囲の式ごとに入れ直す（t の範囲 [0, f(2)] の f。#208）
     if (rangeDefinitions !== '') definitions(rangeDefinitions)
     const v = eval_range(src, names, values)
@@ -188,7 +192,7 @@ function range(
   try {
     const a = value(lo)
     const b = value(hi)
-    if (!Number.isFinite(a) || !Number.isFinite(b)) throw new Error('値が有限ではありません')
+    if (Number.isNaN(a) || Number.isNaN(b) || (!open && !(Number.isFinite(a) && Number.isFinite(b)))) throw new Error('値が有限ではありません')
     // 両端が同じ値はよい（長さ 0: 何も描かない）。0 ≤ u ≤ c の c を再生すると、最小値の 0 に戻るたびにこうなる
     if (!anyOrder && !(a <= b)) throw new Error('左の値を右の値以下にしてください')
     return [a, b]
@@ -1010,11 +1014,17 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const vr = r.value_range()
     const volumeN = r.volume_n()
     const volumeValues = volumeN > 0 ? r.take_volume() : null
+    const volumeEdge = volumeN > 0 ? (r as { take_volume_edge?: () => Float32Array }).take_volume_edge?.() : undefined
+    const volumeBox = volumeN > 0 ? (r as { volume_box?: () => Float64Array }).volume_box?.() : undefined
     // 不等式の領域の霧（値の範囲が無い格子）は、点ごとの境目の向きも作る（霧の陰影の法線。画面のスレッドで作ると n = 128 で数十 ms 止まる。Q7）
+    const unit = volumeValues ? valueUnit(volumeValues) : 1
     const volume = volumeValues
       ? {
           n: volumeN,
-          values: vr.length === 2 && !req.skipVolumeGradient ? (volumeGradient(volumeValues, volumeN) ?? volumeValues) : volumeValues,
+          ...(unit !== 1 ? { unit } : {}),
+          ...(volumeBox?.length === 6 ? { box: Array.from(volumeBox) } : {}),
+          ...(volumeEdge?.length ? { edge: volumeEdge } : {}),
+          values: vr.length === 2 && !req.skipVolumeGradient && !tooWide(volumeValues, unit) ? (volumeGradient(volumeValues, volumeN, unit) ?? volumeValues) : volumeValues,
           ...(vr.length !== 2
             ? { normals: regionNormals(volumeValues, volumeN, [0, 1, 2].map((a) => (domainArr[2 * a + 1] - domainArr[2 * a]) / (volumeN - 1)) as [number, number, number]) }
             : {}),
@@ -1472,6 +1482,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
         ...(res.limit?.samples.length ? [res.limit.samples.buffer as ArrayBuffer] : []),
         ...(res.multiLimit?.radial?.grid ? [res.multiLimit.radial.grid.buffer as ArrayBuffer] : []),
         ...(res.mesh.volume ? [res.mesh.volume.values.buffer] : []),
+        ...(res.mesh.volume?.edge ? [res.mesh.volume.edge.buffer as ArrayBuffer] : []),
         ...(res.mesh.volume?.normals ? [res.mesh.volume.normals.buffer as ArrayBuffer] : []),
         ...(res.mesh.outline ? [res.mesh.outline.buffer] : []),
         ...(res.mesh.outlineDashed ? [res.mesh.outlineDashed.buffer] : []),

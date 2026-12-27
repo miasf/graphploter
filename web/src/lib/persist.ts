@@ -7,7 +7,7 @@ import { savedView2d, type View2d } from './view2dSave.ts'
 import { savedDeep, type DeepSaved } from './deepView.ts'
 import { validFieldExprs, type FieldExprs } from './fieldExprs.ts'
 import type { RiemannMethod } from './latex'
-import type { ApparentMode, ComplexMode, FractalOptions, MultiplicityOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
+import type { ApparentMode, ComplexMode, FractalOptions, MultiplicityOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, PaletteSpec, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
@@ -179,6 +179,10 @@ export interface SavedItem {
   integralValueKind?: 'f' | 'stretch' | 'both'
   /** 高さの色（文書 12 の IV3。viridis・shade・signed。古い保存データには無い。無ければ今までの塗り方） */
   heightColor?: string
+  /** 値で塗る図の配色（valueRamp.ts の savedColors で検査して読む） */
+  volumeLook?: 'shells' | 'cut' | 'grains' | 'fog'
+  cutDepth?: number
+  valueColors?: { palette: PaletteSpec; reverse?: boolean; zero?: boolean }
   /** z = f の行の持ち上げ λ（IV3。0〜1。古い保存データには無い。無ければ 1 で、高さを広く作らない） */
   lift?: number
   /** 点の行の小窓（文書 18 の PP3。入れたときだけ。古い保存データには無い。無ければ出さない。読むときは paramPane の savedPane で検査する） */

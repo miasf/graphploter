@@ -18,8 +18,8 @@ export interface NdLens {
   at?: readonly number[]
 }
 const COLORS = ['#d9534f', '#4caf50', '#3f7fd9', '#b05fd0', '#d98a1f', '#1fa6a0', '#c2518a', '#8a8f2a', '#7a6fe0', '#8b6b4a']
-/** i 本目の軸の色（線と、割合の棒。初めの 3 本は 3 次元の横・奥・縦と同じ） */
-export const ndAxisColor = (i: number) => COLORS[i % COLORS.length]
+/** 座標 k の色（軸の線・割合の棒・断面のスライダーで同じ。x, y, z は 3 次元の軸と同じ） */
+export const ndAxisColor = (k: number) => COLORS[k % COLORS.length]
 /** 視点の手前で切る倍率の分母 */
 export const NEAR = 0.05
 
@@ -65,6 +65,8 @@ export interface NdAxis {
   ticks: { at: [number, number, number]; text: string; edge: boolean }[]
   /** 奥行きの向きに重なって、1 点に見えている */
   collapsed: boolean
+  /** 1 点に見えている軸のうち、奥行きの向きのもの。ほかは、画面にも奥行きにも使わずに落ちている軸 */
+  depth: boolean
 }
 export interface NdFrame {
   box: number[]
@@ -133,6 +135,7 @@ export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Rec
     const line = projectSegment(l, point({ ...home, [k]: lo }), point({ ...home, [k]: hi }))
     const long = line ? Math.hypot(line[3] - line[0], line[4] - line[1], line[5] - line[2]) : 0
     const collapsed = !!line && long < 1e-6 * (hi - lo)
+    const depth = collapsed && (l.world[l.depth]?.[k] ?? 0) ** 2 > 0.5
     const { step, labels } = axisTicks(lo, hi)
     // 形の範囲: 軸は中を通る所だけ。目盛りは、その上にあるものだけ。名前は、範囲を出る所のすぐ外
     const kept = clip && line && !collapsed ? images([...point({ ...home, [k]: lo }), ...point({ ...home, [k]: hi })]) : null
@@ -147,14 +150,14 @@ export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Rec
         const at = value === home[k] || edge ? null : projectNd(l, point({ ...home, [k]: value }))
         return at && seen(at) ? [{ at, text: axisTickText(value, step), edge }] : []
       })
-      return { k, name: v.names(k), line: kept!.length > 0 ? kept : null, end, ticks: inside, collapsed }
+      return { k, name: v.names(k), line: kept!.length > 0 ? kept : null, end, ticks: inside, collapsed, depth }
     }
     const end = collapsed ? projectNd(l, point(home)) : (over ?? (line ? [line[3], line[4], line[5]] : null))
     const ticks = collapsed ? [] : labels.flatMap(({ value, edge }) => {
       const at = value === home[k] ? null : projectNd(l, point({ ...home, [k]: value }))
       return at ? [{ at, text: axisTickText(value, step), edge }] : []
     })
-    return { k, name: v.names(k), line, end, ticks, collapsed }
+    return { k, name: v.names(k), line, end, ticks, collapsed, depth }
   })
   return { box, grids, axes, boxed }
 }

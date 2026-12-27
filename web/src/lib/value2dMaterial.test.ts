@@ -50,8 +50,8 @@ function lines(width: number) {
         ok(Math.max(...thick) - Math.min(...thick) <= 0.2, `太さ ${width}: 場所で太さが変わる ${thick.map((t) => t.toFixed(3))}`)
       }
     }
-    // 線どうしが近づいたら薄くし、3 画素より近い所には引かない（一様に塗ると、縮小したとき値の色が見えなくなる）
-    const near = [0.05, 0.15, 0.2, 0.25, 0.35, 10].map((w) => g.call('vLine', 0, w, 1) as number)
+    // 線どうしが近づいたら薄くし、2.8 画素より近い所には引かない（一様に塗ると、縮小したとき値の色が見えなくなる）
+    const near = [0.05, 0.18, 0.2, 0.25, 0.4, 10].map((w) => g.call('vLine', 0, w, 1) as number)
     ok(near.every((v, i) => i === 0 || v <= near[i - 1]) && near[0] === Math.min(width, 1) && near[4] === 0 && near[5] === 0, `細かい等値線の濃さ ${near}`)
     // 間隔 0・勾配 0・NaN は引かない
     ok(g.call('vLine', 0.5, 0.01, 0) === 0, '間隔 0 で線を引いた')

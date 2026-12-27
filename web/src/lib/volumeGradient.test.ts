@@ -1,5 +1,5 @@
 import { DataUtils } from 'three'
-import { volumeGradient } from './volumeGradient.ts'
+import { valueUnit, volumeGradient } from './volumeGradient.ts'
 
 function check(ok: boolean, label: string) {
   if (!ok) throw Error(label)
@@ -24,4 +24,13 @@ for (const v of [NaN, Infinity, -Infinity, 70000]) {
 cube[0] = -60000
 cube[2] = 60000
 check(volumeGradient(cube, 3) === null, '差だけが半精度を超える')
+// とても小さい・大きい値も、単位で割って渡せば、半精度の相対の誤差（切り捨てで 2⁻¹⁰）で戻る
+for (const k of [1e-30, 1e-9, 1e6, 1e25]) {
+  const v = Float32Array.from({ length: 27 }, (_, i) => k * (i + 1))
+  const unit = valueUnit(v)
+  const half = volumeGradient(v, 3, unit)!
+  check(!!half && v.every((x, i) => Math.abs(DataUtils.fromHalfFloat(half[4 * i]) * unit - x) <= x / 1000), '単位 ' + k)
+}
+check(valueUnit(Float32Array.from([0.5, 3, NaN, 100])) === 1, 'ふつうの大きさはそのまま')
+check(valueUnit(new Float32Array(9)) === 1, '全部 0')
 console.log('volumeGradient: 成功')

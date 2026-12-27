@@ -186,7 +186,7 @@
       {#if !curve && source.outs > 1}
         <div class="bar">
           <span class="head">|{f}| を図に</span>
-          {#each (source.args.length === 2 ? [['surface', '高さ']] : [['level', '等値面'], ['fog', '霧']]) as [view, label] (view)}
+          {#each (source.args.length === 2 ? [['surface', '高さ']] : [['level', '等値面'], ['shells', '透かし'], ['cut', '切り欠き'], ['fog', '霧']]) as [view, label] (view)}
             {@const on = !!row.norm && row.view === view}
             <button type="button" aria-pressed={on} title={on ? 'もう 1 回で前の図に戻す' : `大きさ |${f}| の${label}`} onclick={() => onNorm(on ? null : (view as MultiView))}>{label}</button>
           {/each}

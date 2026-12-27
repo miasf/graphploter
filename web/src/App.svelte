@@ -99,6 +99,7 @@
     GridStyle,
     HeightColor,
     HiddenStyle,
+    VolumeLook,
     MeshData,
     OdeBasin,
     OdeSection,
@@ -131,7 +132,7 @@
   import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, volumeLookOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type ComplexMarks, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -155,8 +156,10 @@
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
+  import { savedColors, type ValueColors } from './lib/valueRamp'
+  import { readText, type DrawnScale } from './lib/valueScale'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
-  import { liftBase } from './lib/lift'
+  import { isGraphSurface, liftBase } from './lib/lift'
   import ComplexCard from './lib/ComplexCard.svelte'
   import ComplexMore from './lib/ComplexMore.svelte'
   import { newMore } from './lib/complexMore'
@@ -166,6 +169,7 @@
   import PreimageCard from './lib/PreimageCard.svelte'
   import { apart, branchLines, Follower, moveProbe, preimageText, readoutTail, restartTrail, trailPoints, type Followed, type Preimage } from './lib/complexBranch'
   import ShadowCard from './lib/ShadowCard.svelte'
+  import { SHADE, closedShell, shellKey, shellRequest, spanRanges, sweptRequest, type Span } from './lib/rangeShell'
   import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { conditionsOf, type Condition } from './lib/shadowConditions'
@@ -370,6 +374,7 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    viewer.onValueScale = tellScale
     viewer.onComplexPress = pressComplex
     viewer.onZoomPoint = (point) => {
       if (pointAdder) return addPointAt(pointAdder, point)
@@ -712,7 +717,10 @@
   /** 選んだ行と相手の行の重なり（最後に届いた注目する点の付けたし。文書 15 の PI4・D14） */
   let poiPartnerInfo: PoiPartnerInfo[] = []
 
+  /** 切り欠き・粒の図で押した点の値（その行の色の帯に印を出す。図を作り直したら消す） */
+  let valueAt = $state<{ id: number; plot: number; value: number } | null>(null)
   function clearPick() {
+    valueAt = null
     if (flat && pickedId !== null) viewer?.setPoi(pickedId, undefined)
     pickedId = null
     pickSeq++
@@ -971,7 +979,15 @@
    */
   function handlePick(r: PickResult | null) {
     dropOrigins()
+    valueAt = null
     if (r?.scene) return pickScene(r)
+    if (r?.value !== undefined && viewer) {
+      const it = items.find((x) => x.id === r.id)
+      if (!it) return clearPick()
+      if (!pickMulti(r)) viewer.showPick(r.point, `値 ≈ ${readText(r.value)}\n(${r.point.map((v) => readText(Number(v.toPrecision(3)))).join(', ')})`, it.color, it.id, null)
+      valueAt = { id: it.integralOf ?? it.id, plot: it.id, value: r.value }
+      return
+    }
     if (r && pickMulti(r)) return
     if (!pickOn()) {
       // 分野ごとの見方の札（下の pickScene）だけが出ている
@@ -1207,7 +1223,7 @@
 
   /** 動かせるスライダー（実数のスライダー。範囲で重ねるものは除く） */
   function dragSliders(): { name: string; min: number; max: number }[] {
-    return items.filter((it) => it.param && !it.error && !it.slider.complex && !it.slider.stack).map((it) => ({ name: it.param!.name, min: it.slider.min, max: it.slider.max }))
+    return items.filter((it) => it.param && !it.error && !it.slider.complex && (!it.slider.stack || it.slider.stackAt)).map((it) => ({ name: it.param!.name, min: it.slider.min, max: it.slider.max }))
   }
 
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
@@ -2014,6 +2030,9 @@
       integralValueKind: it.integralValueKind,
       // 高さの色・z = f の行の持ち上げ（IV3。行の設定なので保存する）
       heightColor: it.heightColor,
+      valueColors: it.valueColors,
+      volumeLook: it.volumeLook,
+      cutDepth: it.cutDepth,
       lift: it.lift,
       // パラメータの平面の小窓（文書 18 の PP3）: 入れたときだけ。範囲は 4 つとも読めるときだけ。追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
       // 小窓を選んだ行（文書 25 の FV14a）は範囲・大きさだけでも残す。点の ⚙ を切ったことは、選んだ行がある図だけ（無ければ「切 = 無い」のまま）
@@ -2207,6 +2226,10 @@
         : undefined,
       bands: savedBands(si.bands),
       heightColor: savedHeightColor(si.heightColor),
+      valueColors: savedColors(si.valueColors),
+      // 切り欠きの無い版で［霧］・［3 断面］を選んで保存した行は、霧のまま
+      volumeLook: si.volumeLook === 'shells' || si.volumeLook === 'cut' || si.volumeLook === 'grains' || si.volumeLook === 'fog' ? si.volumeLook : si.multiRow?.view === 'fog' || si.multiRow?.view === 'slices' ? ('fog' as const) : undefined,
+      cutDepth: typeof si.cutDepth === 'number' && si.cutDepth >= 0 && si.cutDepth <= 1 ? si.cutDepth : undefined,
       lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
       // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
       pane: savedPane(si.pane, undefined, true),
@@ -2591,7 +2614,7 @@
     }
     if (changed.includes('rotation') || changed.includes('rotGroup')) viewerFor(it.id)?.clearRotationTrail(it.id)
     // 色・濃さ・太さだけなら、計算し直さない
-    const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'visible', 'folder', 'rotRates', 'shadow']
+    const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'valueColors', 'volumeLook', 'cutDepth', 'bands', 'visible', 'folder', 'rotRates', 'shadow']
     if (changed.some((k) => !look.includes(k)) || (it.visible && it.stale)) schedule(it, 0)
     if (integralItem(it)) updateIntegral(it, 0)
   }
@@ -4455,11 +4478,11 @@
     if (changed) defsChanged([...new Set([prev, name, ...more])].filter((n): n is string => n !== null), item)
   }
 
-  /** 範囲で重ねるパラメータ → [最小, 最大] */
-  function currentStacks(): Record<string, [number, number]> {
+  /** 範囲で重ねるパラメータ → [最小, 最大]。at なら、値を動かしていて、通る領域を薄い層で重ねるもの（syncShell） */
+  function currentStacks(at = false): Record<string, [number, number]> {
     const out: Record<string, [number, number]> = {}
     for (const it of items) {
-      if (it.param && !it.error && it.slider.stack && !(it.param.name in out)) {
+      if (it.param && !it.error && it.slider.stack && !!it.slider.stackAt === at && !(it.param.name in out)) {
         out[it.param.name] = [it.slider.min, it.slider.max]
       }
     }
@@ -5581,6 +5604,12 @@
       tallFor(item, flat),
     )
     if (ndWorld && !ctx) req.space = { ...req.space, perspective: 0, nd: ndWorld }
+    // 通過範囲だけを描く行: 4 次元以上の見方では、その向き・遠近での影（結果は画面の座標のまま置く）
+    const shade = !ctx && !flat && ndWorld && req.hidden?.mode === HIDDEN_MODE_ORDER.indexOf('stack') ? shadeSpans(item) : []
+    if (shade.length > 0) {
+      req.hidden = { mode: SHADE, count: 5 }
+      req.ranges = spanRanges(req.ranges, shade)
+    }
     if (region && !flat && !ctx) req.region = regionFixed && ndLens ? screenText(region, ndLens) : region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
@@ -5851,6 +5880,12 @@
     if (!res.defName || !/（数列の(?:点|軌道)/.test(res.kind)) item.showSequenceTable = false
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
+    if (res.usedParams.some((n) => /^w(_?\d+)?$/.test(n))) viewer?.warmShells()
+    // 4 次元以上の見方では、「次元」を増やしていなくても w₂ などが使えて図も出る。式の次元もそろえないと、行に断面のスライダーが出ない
+    if (ndView && item.latex === inputLatex) {
+      const need = 1 + Array.from({ length: 10 }, (_, k) => k).findLastIndex((k) => k >= 3 && res.usedParams.includes(coordName(k)))
+      if (need > space.dims && need <= ndView.n) setTimeout(() => need > space.dims && setLayout(resizeSpace(space, need)))
+    }
     item.usedDefs = res.usedDefs
     // 押した点の札の値が古くなった（パラメータ・式が変わった）: 数え直すか消す（#262）
     if (!res.mesh.transformOnly) pickLabelArrived(item, req)
@@ -6101,6 +6136,7 @@
     }
     // 見せ方が断面でない式で、新しく表示していない座標を使うようになったら、範囲を用意して計算し直す
     if (item.hidden && usesHiddenRanges(item.hidden.mode) && ensureHiddenRanges(item)) schedule(item, 0)
+    if (valueAt?.plot === item.id) clearPick()
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
     const mapRow = mapOf(item)
@@ -6167,10 +6203,11 @@
       item.odeFade = false
     }
     // 断面として計算した図は、元の 3 座標のまま届く。覚えておいて、4 次元以上では世界の中に置く（世界を回すときは、置き直すだけ）
-    const section = !ctx && !flat && !res.ndPlaced ? { mesh: res.mesh.transformOnly ? ndSections.get(item.id)?.mesh : res.mesh, transform: res.mesh.transform, slice: [...req.space.slice] } : null
+    const section = !ctx && !flat && !res.ndPlaced && shade.length === 0 ? { mesh: res.mesh.transformOnly ? ndSections.get(item.id)?.mesh : res.mesh, transform: res.mesh.transform, slice: [...req.space.slice] } : null
     if (section?.mesh && (ndLens || section.transform)) ndSections.set(item.id, { ...section, mesh: section.mesh })
     else if (!ctx) ndSections.delete(item.id)
     const inWorld = !ctx && placeSection(item)
+    if (!ctx) syncShell(item)
     if (!inWorld && !res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
     if (!res.mesh.transformOnly) noteKnotRow(item, req, res.mesh, target)
@@ -6282,11 +6319,11 @@
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)
-      : surfaceSizeText(res.kind, res.mesh, shaped)
+      : surfaceSizeText(res.kind, res.mesh, shaped, res.cap)
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(res.kind, source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -7151,6 +7188,7 @@
       playPos.delete(item.id)
       turnPos.delete(item.id)
     }
+    if (item.slider.stack && !item.slider.stackAt) item.slider = { ...item.slider, stackAt: true }
     const step = sliderStep(item.slider)
     // 刻みを決めているなら、最小値から刻みの整数倍の所にそろえる（Desmos の Step と同じ）。決めていなければ、行に書く桁
     // （自動の刻みの桁）に丸めて使う（#278。前は 3.61… で計算して行には a=3.6 と書いた）。▶ の再生中は刻みにそろえる前の値で
@@ -7609,6 +7647,8 @@
       view.hidden = field ? { ...DEFAULT_HIDDEN, mode: 'field', opacity: 'abs', colormap: 'turbo', density: 0.6, lit: true } : { ...DEFAULT_HIDDEN }
       view.opacity = field ? 1 : 0.55
     }
+    view.auxField = field || undefined
+    if (field) fieldLook(view, item)
     // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）。線積分の幕（IV4）は、値の色の曲線として頼み、
     // Viewer が節の列から幕を組み立てる（見た目は今までの幕: 半透明・格子線。色は高さの発散型（D6: 今の値の色と同じ色））
     const valueColor = ok?.valueColor ?? false
@@ -7832,7 +7872,7 @@
       const src = items.find((x) => x.id === it.integralOf)
       return src && integralItem(src)?.auxLift ? src.integralLift : undefined
     }
-    return kind === 'z = f(x, y)' ? rowLift(it) : undefined
+    return isGraphSurface(kind) ? rowLift(it) : undefined
   }
 
   /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
@@ -7933,6 +7973,24 @@
     const get = () => (integral ? item.integralLift : item.lift) ?? 1
     const put = (v: number) => (integral ? setIntegralLift(item, v) : setLift(item, v))
     playSlider(`${integral ? 'integral' : 'row'}:${item.id}`, item, get, put)
+  }
+  /** 色の付いた面を平面へつぶす・元の高さへ戻す（0.5 秒で動かし、どの点がどこへ行くかが見えるようにする） */
+  function flipLift(item: PlotItem) {
+    const key = `row:${item.id}`
+    const from = item.lift ?? 1
+    const to = from > 0.5 ? 0 : 1
+    playingLift = playingLift.filter((k) => k !== key)
+    const start = performance.now()
+    let last = from
+    const frame = (now: number) => {
+      // 途中でスライダー・▶ が触られたら、そちらに任せる
+      if (!items.includes(item) || playingLift.includes(key) || (item.lift ?? 1) !== last) return
+      const t = Math.min(1, Math.max(0, (now - start) / 500))
+      setLift(item, t === 1 ? to : from + (to - from) * t * t * (3 - 2 * t))
+      last = item.lift ?? 1
+      if (t < 1) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }
   /** 0〜1 の値を 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（1 のときは 0 から。再生中にもう一度押すと止める） */
   function playSlider(key: string, item: PlotItem, get: () => number, put: (v: number) => void) {
@@ -8331,6 +8389,7 @@
                     }
                   })()
                 : undefined,
+              field: it.auxField ? { look: volumeLookOf(it), scale: it.shownScale } : undefined,
               valueColor: it.auxColorChoice ? !!it.valueColor && !it.curtain : undefined,
               colorScale: it.valueColor && it.auxFlatten?.kind !== 'stretch' ? it.auxColorScale : undefined,
               bands: it.valueColor ? it.bands : undefined,
@@ -8421,6 +8480,39 @@
   function setColor(item: PlotItem, color: string) {
     item.color = color
     viewerFor(item.id)?.setStyle(item.id, item)
+  }
+
+  /** 図が使っている値の色が変わった（式の下の帯） */
+  function tellScale(id: number, s: DrawnScale | null) {
+    const it = items.find((x) => x.id === id)
+    if (it) it.shownScale = s ?? undefined
+  }
+  /** 値で塗る図の配色（どの図でも同じ選び方）。計算し直さない */
+  function setValueColors(item: PlotItem, c: ValueColors | undefined) {
+    item.valueColors = c
+    restyle(item)
+  }
+  /** 見た目だけを変えた行を描き直す。体積分の図の行には、元の式の設定を写す */
+  function restyle(item: PlotItem) {
+    viewerFor(item.id)?.setStyle(item.id, item)
+    const view = integralItem(item)
+    if (!view?.auxField) return
+    fieldLook(view, item)
+    viewerFor(view.id)?.setStyle(view.id, view)
+  }
+  function fieldLook(view: PlotItem, item: PlotItem) {
+    view.volumeLook = item.volumeLook ?? 'shells'
+    view.cutDepth = item.cutDepth
+    view.valueColors = item.valueColors
+  }
+  /** 値の格子の描き方（切り欠き・霧）。同じ格子を使うので、計算し直さない */
+  function setVolumeLook(item: PlotItem, look: VolumeLook) {
+    item.volumeLook = look
+    restyle(item)
+  }
+  function setCutDepth(item: PlotItem, v: number) {
+    item.cutDepth = Math.min(1, Math.max(0, v))
+    restyle(item)
   }
 
   /** 値の塗りの色の範囲を手で決める（undefined なら自動に戻す）。計算し直さずに描き方だけ変える（文書 10 の 2.6） */
@@ -8850,7 +8942,7 @@
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
     const params = currentParams()
-    const names = paneHostItem ? paneBound : paneLabelNames(paneShown, items.flatMap((it) => (it.param && !it.slider.stack && !it.slider.complex ? [it.param.name] : [])))
+    const names = paneHostItem ? paneBound : paneLabelNames(paneShown, items.flatMap((it) => (it.param && (!it.slider.stack || it.slider.stackAt) && !it.slider.complex ? [it.param.name] : [])))
     return paneHostItem || names.length > 0 ? paneLabel(names, params, prettyName) : ''
   })
 
@@ -10006,6 +10098,8 @@
   function setHidden(item: PlotItem, patch: Partial<HiddenStyle>) {
     const prev = hiddenOf(item.hidden, item.valueSign)
     const next = { ...prev, ...patch }
+    // 霧の設定を初めて変えても、今の描き方（切り欠きか霧か）は変えない
+    item.volumeLook ??= volumeLookOf(item)
     // 陰関数の F の値に切り替えたら、F = 0 の面がぼやけて見える形にする。色は式の色の明暗（ぼやけた面は F ≈ 0 の所だけなので、
     // viridis・turbo だと真ん中の 1 色になる）
     if (next.mode === 'field' && prev.mode !== 'field' && !patch.opacity) {
@@ -10025,6 +10119,7 @@
       if (next.mode === 'fog' && prev.mode !== 'fog' && item.opacity === 0.45) item.opacity = 1
       if (prev.mode === 'fog' && next.mode === 'slice' && item.opacity === 1) item.opacity = 0.45
     }
+    syncShell(item)
     const recompute = next.mode !== prev.mode || (next.count !== prev.count && next.mode !== 'volume' && next.mode !== 'field')
     if (recompute) schedule(item, next.mode === prev.mode ? 150 : 0)
     else viewerFor(item.id)?.setStyle(item.id, item)
@@ -10058,7 +10153,7 @@
   }
 
   /** 見せ方ごとの面の濃さの既定値 */
-  const HIDDEN_OPACITY: Record<HiddenStyle['mode'], number> = { slice: 1, layers: 0.35, planes: 0.6, volume: 1, stack: 0.45, field: 1, fog: 1 }
+  const HIDDEN_OPACITY: Record<HiddenStyle['mode'], number> = { slice: 1, layers: 1, planes: 0.6, volume: 1, stack: 0.45, field: 1, fog: 1 }
 
   /** 表示していない座標の範囲の欄を使う見せ方か（断面・陰関数の F の値・不等式の領域の霧は、断面の値を使う） */
   const usesHiddenRanges = (mode: HiddenStyle['mode']) => mode !== 'slice' && mode !== 'field' && mode !== 'fog'
@@ -10066,8 +10161,9 @@
   /** 見せ方が断面でないとき、式が使っている表示していない座標の範囲の入力欄を用意する（断面のスライダーの範囲）。用意したら true */
   function ensureHiddenRanges(item: PlotItem): boolean {
     let added = false
-    // 1 つ目の座標だけ断面のスライダーの範囲にし、ほかは今の断面の値に固定する（両端が同じ）。全部を動かすと、組み合わせの数だけ
-    // 図形が増えて重く、見たい形も分からなくなる（6 次元の (x + iw)² + (y + iw₂)² + (z + iw₃)² = 1 で z・w₂・w₃ の 64 通り）
+    // 1 つ目の座標だけ断面のスライダーの範囲にし、ほかは今の断面の値で止める（範囲の無い座標は、計算エンジンが断面の値を使う）。
+    // 全部を動かすと、組み合わせの数だけ図形が増えて重く、見たい形も分からなくなる
+    // （6 次元の (x + iw)² + (y + iw₂)² + (z + iw₃)² = 1 で z・w₂・w₃ の 64 通り）
     let first = !Object.keys(item.ranges).some((n) => {
       const k = Array.from({ length: space.dims }, (_, j) => j).find((j) => coordName(j) === n)
       return k !== undefined && !space.axes.includes(k)
@@ -10075,8 +10171,8 @@
     for (let k = 0; k < space.dims; k++) {
       const name = coordName(k)
       if (space.axes.includes(k) || !item.usedParams.includes(name) || name in item.ranges) continue
-      if (first) item.ranges[name] = [String(space.sliceMin), String(space.sliceMax)]
-      else item.ranges[name] = [String(space.slice[k] ?? 0), String(space.slice[k] ?? 0)]
+      if (!first) continue
+      item.ranges[name] = [String(space.sliceMin), String(space.sliceMax)]
       first = false
       added = true
     }
@@ -11881,7 +11977,7 @@
     if (next.bounds || next.stepExpr !== undefined) updateSliderBounds()
     else item.sliderError = undefined
     next = item.slider
-    const stackChanged = prev.stack !== next.stack || (next.stack && (prev.min !== next.min || prev.max !== next.max))
+    const stackChanged = prev.stack !== next.stack || prev.stackAt !== next.stackAt || (next.stack && (prev.min !== next.min || prev.max !== next.max))
     // 複素数のスライダーにした・戻したときも、それを使う式を計算し直す（定数の式が点になる・平面に戻る）
     if (item.param && (stackChanged || prev.complex !== next.complex)) paramsChanged([item.param.name], item)
   }
@@ -12045,6 +12141,90 @@
   })
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
+  // ---- 通過範囲（影）を断面の図に重ねる（rangeShell.ts） ----
+  /** 行の id → 今の層の形の鍵・計算中か・計算中に変わったか */
+  const shells = new Map<number, { key: string; busy: boolean; again: boolean; mesh?: MeshData | null }>()
+  /** 行の範囲の欄（LaTeX）の数。式で書いた範囲・無い範囲なら null */
+  function spanNumbers(item: PlotItem, name: string): readonly [number, number] | null {
+    const r = item.ranges[name]
+    if (!r) return null
+    const v = r.map((s) => (/^\s*-\s*\\infty\s*$/.test(s) ? -Infinity : /^\s*\\infty\s*$/.test(s) ? Infinity : s.trim() === '' ? NaN : Number(s)))
+    return v[0] < v[1] ? [v[0], v[1]] : null
+  }
+  /**
+   * 影で消去する座標と範囲: 式が使う隠れた座標の 1 つ目（4 次元以上の見方なら、その奥行き）と、行の範囲を決めたほかの座標。
+   * 4 次元以上の見方で範囲を決めていなければ、見ている箱の奥行き
+   */
+  function shadeSpans(item: PlotItem): Span[] {
+    if (item.params.length > 0 || item.param || item.complexCoords) return []
+    const used = Array.from({ length: space.dims }, (_, k) => k).filter((k) => !space.axes.includes(k) && item.usedParams.includes(coordName(k)))
+    if (used.length === 0) return []
+    const world = ndLens && ndWorld && !isMany(ndView!)
+    if (world && ndLens!.depth >= space.dims) return []
+    const first = world ? ndLens!.depth : used[0]
+    const fallback: readonly [number, number] = world ? [-ndHalf, ndHalf] : [space.sliceMin, space.sliceMax]
+    return [first, ...used.filter((k) => k !== first)].flatMap((k, i) => {
+      const range = spanNumbers(item, coordName(k)) ?? (i === 0 ? fallback : null)
+      return range ? [{ k, name: coordName(k), range }] : []
+    })
+  }
+  /** 式の下の欄で、隠れた座標の動かす範囲を決める（null なら、断面の値で止める） */
+  function setSpan(item: PlotItem, k: number, span: readonly [number, number] | null) {
+    const end = (v: number) => (v === Infinity ? '\\infty' : v === -Infinity ? '-\\infty' : String(v))
+    if (span) item.ranges[coordName(k)] = [end(span[0]), end(span[1])]
+    else delete item.ranges[coordName(k)]
+    schedule(item, 0)
+  }
+  function syncShell(item: PlotItem) {
+    const base = poiBase.get(item.id)
+    const spans = item.hidden?.shell && item.hidden.mode === 'slice' && !flat && !item.error && base && placed.get(item.id) !== 'pane' ? shadeSpans(item) : []
+    // 範囲で重ねるパラメータを動かしている間は、その通る領域
+    const swept = Object.entries(currentStacks(true)).filter(([n]) => item.usedParams.includes(n) || item.params.includes(n))
+    const sweeping = swept.length > 0 && !item.error && placed.get(item.id) !== 'pane'
+    if ((spans.length === 0 && !sweeping) || !base) {
+      if (shells.delete(item.id)) viewer?.setRangeShell(item.id, null)
+      return
+    }
+    const state = shells.get(item.id) ?? { key: '', busy: false, again: false }
+    shells.set(item.id, state)
+    if (state.busy) return void (state.again = true)
+    const world = ndLens && ndWorld && !isMany(ndView!) ? ndWorld : undefined
+    const from = sweeping ? sweptRequest(base, Object.fromEntries(swept)) : base
+    const req = spans.length === 0 ? from : shellRequest(from, { spans, axes: space.axes, nd: world, resolution: turningWorld() ? Math.min(28, implicitResolution) : implicitResolution })
+    if (!turningWorld()) req.flags &= ~PLOT_NO_REFINE
+    const key = shellKey(req)
+    // 変数を動かした通る領域は、断面と同じ 3 座標で計算して、世界の中に置く（回すときは置き直すだけ）
+    const put = () => {
+      const m = state.mesh ?? null
+      const at = m && spans.length === 0 && ndLens ? placeInWorld(placement(ndLens, [...base.space.slice]), ndView?.range === 'screen' ? null : shownBox(), m) : m
+      viewer?.setRangeShell(item.id, at, item)
+    }
+    if (key === state.key && viewer?.hasRangeShell(item.id)) return spans.length === 0 && ndLens ? put() : undefined
+    state.busy = true
+    void requestSlicePane(req).then((res) => {
+      if (shells.get(item.id) !== state) return
+      state.busy = false
+      state.key = key
+      state.mesh = res.ok && !res.param && !res.mesh.curve ? closedShell(res.mesh, res.cap) : null
+      put()
+      if (state.again) {
+        state.again = false
+        syncShell(item)
+      }
+    }, () => shells.delete(item.id))
+  }
+  /** 世界を回している間か（層を粗く作る。止まったら細かく作り直す） */
+  let worldTurnedAt = -Infinity
+  let shellTimer = 0
+  const turningWorld = () => performance.now() - worldTurnedAt < 180
+  function turnShells() {
+    if (shells.size === 0) return
+    worldTurnedAt = performance.now()
+    const all = () => { for (const it of items) if (shells.has(it.id)) syncShell(it) }
+    all()
+    clearTimeout(shellTimer)
+    shellTimer = window.setTimeout(all, 200)
+  }
   /** 断面の図を、今の世界の見方で置く。4 次元以上で見ていない・断面の図でないなら false */
   function placeSection(item: PlotItem): boolean {
     const s = ndSections.get(item.id)
@@ -12139,6 +12319,7 @@
     if (ndOrigin) clearPick()
     // 画面に固定した形の範囲は、世界を回すたびに切り口が変わるので、断面の図も計算し直す
     for (const it of items) if (!it.visible || !viewerFor(it.id)?.hasPlot(it.id) || regionFixed || !placeSection(it)) schedule(it, 0)
+    turnShells()
   }
   function changeNdView(change: Partial<NdView>) {
     if (!ndView) return
@@ -12766,7 +12947,7 @@
   /** 4 変数以上の関数の値の色の範囲（霧・3 断面）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
   function multiPaint(item: PlotItem, s: MultiSource): [number, number] | undefined {
     const size = s.outs > 1 && !!item.multiRow?.norm
-    if (s.args.length < 4 || (s.outs > 1 && !size) || (item.multiRow?.view !== 'fog' && item.multiRow?.view !== 'slices')) return undefined
+    if (s.args.length < 4 || (s.outs > 1 && !size) || !['shells', 'cut', 'grains', 'fog', 'slices'].includes(item.multiRow?.view ?? '')) return undefined
     const old = multiPaintCache.get(item.id)
     if (old?.key === s.def + size) return old.range
     const [params, defs] = [currentParams(), `${currentDefinitions(item, false)}\n${s.def}`]
@@ -12793,6 +12974,8 @@
     row.view = choice?.view ?? 'off'
     row.norm = undefined
     if (choice) row.part = choice.part
+    if (row.view === 'shells' || row.view === 'cut' || row.view === 'grains') item.volumeLook = row.view
+    else if (row.view === 'fog' || row.view === 'slices') item.volumeLook = 'fog'
     const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
     item.view = row.view === 'slices' ? { ...rest, [TRIPLE_ON]: true } : rest
     schedule(item, 0)
@@ -14212,11 +14395,16 @@
             onIntegralColor={(on) => setIntegralColor(item, on)}
             onIntegralBands={(n) => setIntegralBands(item, n)}
             onBands={(n) => setBands(item, n)}
+            onValueColors={(c) => setValueColors(item, c)}
+            valueAt={valueAt?.id === item.id ? valueAt.value : null}
+            onVolumeLook={(l) => setVolumeLook(item, l)}
+            onCutDepth={(v) => setCutDepth(item, v)}
             onHeightColor={(hc) => setHeightColor(item, hc)}
             onLift={(v) => {
               playingLift = playingLift.filter((k) => k !== `row:${item.id}`)
               setLift(item, v)
             }}
+            onFlipLift={() => flipLift(item)}
             onPlayLift={() => togglePlayLift(item, false)}
             playingLift={playingLift.includes(`row:${item.id}`)}
             onIntegralLift={(v) => {
@@ -14290,6 +14478,14 @@
             onComplexZ={(on) => setComplexZ(item, on)}
             multiView={multiViewOf(item)}
             shadowOpen={shadowId === item.id}
+            onCut={(k, v) => {
+              // 断面の値を使わない見せ方で値を動かしたら、その値の断面を（通る範囲に重ねて）描く
+              if (item.hidden && usesHiddenRanges(item.hidden.mode)) setHidden(item, { mode: 'slice', shell: true })
+              if (item.slice?.[coordName(k)] !== undefined ) setItemSlice(item, coordName(k), v)
+              else setSlice(k, v)
+            }}
+            cutRange={[space.sliceMin, space.sliceMax]}
+            onSpan={(k, span) => setSpan(item, k, span)}
             onShadow={() => { if (multiCardId !== null) closeMultiCard(); openShadow(shadowId === item.id ? null : item) }}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}

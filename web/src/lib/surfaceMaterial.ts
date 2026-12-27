@@ -42,8 +42,12 @@ export interface GridUniforms {
   uValueLogRange: { value: THREE.Vector2 }
   /** 色の対応表（0: viridis, 1: turbo, 2: 式の色の明暗） */
   uColormap: { value: number }
+  /** 選んだ配色の表（uColormap が RAMP のとき。valueRamp.ts） */
+  uRampTex: { value: THREE.Texture | null }
   /** 1 なら裏面を暗くしない（2D 表示では面の表裏に意味が無い） */
   uNoBackShade: { value: number }
+  /** 1 なら、正面は薄く・輪郭は濃い透けた面にする（重ね描き。切らずに奥の層まで見せる） */
+  uSheer: { value: number }
   /** 裏面の色（rgb）と、使うか（w = 1）。使うときは、裏面を暗くする代わりにこの色で塗る（向きの見分け。球の裏返しなど） */
   uBackColor: { value: THREE.Vector4 }
   /**
@@ -86,7 +90,9 @@ export function createGridUniforms(
     uValueLog: { value: 0 },
     uValueLogRange: { value: new THREE.Vector2(0, 1) },
     uColormap: { value: 0 },
+    uRampTex: { value: null },
     uNoBackShade: { value: 0 },
+    uSheer: { value: 0 },
     uBackColor: { value: new THREE.Vector4(0, 0, 0, 0) },
     uGridWorld: { value: 0 },
     uBandStep: { value: 0 },
@@ -150,6 +156,7 @@ uniform float uHeat;
 uniform vec2 uHeatRange;
 uniform float uHeightMap;
 uniform float uNoBackShade;
+uniform float uSheer;
 uniform vec4 uBackColor;
 uniform vec3 uGridSpacing;
 uniform vec3 uGridColor;
@@ -275,7 +282,7 @@ export const FRAGMENT_APPLY = /* glsl */ `
     if (uHeightMap > 0.5) {
       // 高さの色（IV3）: 対応表で塗る。発散型は値 0 の所に少し濃い線（積分の図の値の色と同じ）
       diffuseColor.rgb = colormap(h, uHeightMap - 1.0, diffuseColor.rgb);
-      if (uHeightMap > 5.5) {
+      if (uHeightMap > 5.5 && uHeightMap < 6.5) {
         float q = max(abs(uHeatRange.x), abs(uHeatRange.y));
         if (q > 0.0) {
           float c = vGridPos.z / (0.25 * q);
@@ -289,6 +296,7 @@ export const FRAGMENT_APPLY = /* glsl */ `
     }
     diffuseColor.rgb *= 1.0 - 0.2 * bandLine;
   }
+  vec3 gLayer = diffuseColor.rgb;
   // 裏面は暗くして、どちら側を見ているか分かるようにする（表と裏を1回で描けるので、メッシュが1つで済む）
   // 裏の色を選んでいれば、その色で塗る（格子線もその色を暗くしたもの）
   vec3 gLineColor = uGridColor;
@@ -309,6 +317,13 @@ export const FRAGMENT_APPLY = /* glsl */ `
   // 面は uFillOpacity の濃さ、線の上は不透明にする。ほぼ透明な所は描かない
   diffuseColor.a = max(uFillOpacity, g);
   if (diffuseColor.a < 0.01) discard;
+  if (uSheer > 0.5) {
+    // 何枚も重なるので、格子線は引かず、裏も暗くしない（層の色 = 値）
+    float turned = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    float rim = smoothstep(0.35, 1.0, turned);
+    diffuseColor.rgb = gLayer * (1.0 - 0.25 * rim);
+    diffuseColor.a = uFillOpacity * mix(0.16, 0.9, rim);
+  }
 }
 `
 
@@ -343,7 +358,7 @@ export function createSurfaceMaterial(grid: GridUniforms, clippingPlanes: THREE.
       // 符号付きの値の色（積分の図）は、少し自分で光らせて、陰の側でも色がくすまないようにする
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5 && uColormap < 5.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
+        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5 && uColormap < 5.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;\n// 重ね描き: 光の向きで色が値からずれないよう、半分は自分で光らせる\nif (uSheer > 0.5) { totalEmissiveRadiance += 0.6 * diffuseColor.rgb; diffuseColor.rgb *= 0.4; }',
       )
   }
   m.customProgramCacheKey = () => 'surface-with-grid'

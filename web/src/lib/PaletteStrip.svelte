@@ -6,6 +6,7 @@
   import EditableValue from './EditableValue.svelte'
   import { sortStops, stopKey, type ItemFieldHost } from './fieldExprs'
   import {
+    PALETTE_KINDS,
     PALETTE_PRESETS,
     loadPalettes,
     onPalettesChange,
@@ -26,6 +27,7 @@
     onChange,
     fields,
     fieldPrefix,
+    grouped = false,
   }: {
     /** 今の配色（用意した名前か、自分で作った止まり） */
     value: PaletteSpec
@@ -36,6 +38,8 @@
     fields?: ItemFieldHost
     /** 止まりの欄の鍵の頭（FractalOptions の配色の名前: 'palette'・'insidePalette'・'divergePalette'）。無ければ式は書けない */
     fieldPrefix?: string
+    /** 種類（大きさ・正負・一周・多色）ごとに分けて並べる */
+    grouped?: boolean
   } = $props()
 
   let saved = $state<SavedPalette[]>(loadPalettes())
@@ -111,7 +115,9 @@
 </script>
 
 <div class="strip" role="group" aria-label={label}>
-  {#each PALETTE_PRESETS as p (p.id)}
+  {#each grouped ? PALETTE_KINDS : [null] as g (g?.kind ?? '')}
+  {#if g}<span class="kind" title={g.hint}>{g.name}</span>{/if}
+  {#each PALETTE_PRESETS.filter((p) => !g || (p.kind ?? 'many') === g.kind) as p (p.id)}
     <button
       type="button"
       class="swatch"
@@ -123,6 +129,8 @@
       onclick={() => choose(p.id)}
     ></button>
   {/each}
+  {/each}
+  {#if grouped && saved.length > 0}<span class="kind">自分の</span>{/if}
   {#each saved as p (p.name)}
     <button
       type="button"
@@ -137,7 +145,7 @@
   {/each}
   <button type="button" class="edit" class:on={editing} aria-expanded={editing} onclick={openEditor}>✎ 作る・変える</button>
 </div>
-<p class="now">{specName(value)}{typeof value === 'object' && !savedName ? '（この式だけ）' : ''}</p>
+<p class="now">{value === '' ? 'この図のはじめの色' : specName(value)}{typeof value === 'object' && !savedName ? '（この式だけ）' : ''}</p>
 {#if editing}
   <div class="editor">
     <div class="bar" style:background={specGradient(value === 'hue' ? { stops } : value)}></div>
@@ -198,6 +206,12 @@
     flex-wrap: wrap;
     gap: 4px;
     align-items: center;
+  }
+  .kind {
+    flex: 1 0 100%;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--muted);
   }
   .swatch {
     width: 44px;

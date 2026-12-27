@@ -47,9 +47,9 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { hiddenColorOf, hiddenViewText } from './hiddenView'
+  import { hiddenColorOf, hiddenViewText, shownAs } from './hiddenView'
   import { MOST_AXES } from './manyAxes'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { CUT_DEPTH, DEFAULT_HIDDEN, GLOBAL_GROUP, volumeLookOf, type VolumeLook, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
   import { fibreText, multiplicityText } from './multiplicityText'
@@ -66,22 +66,25 @@
   import { FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import DePaint from './DePaint.svelte'
+  import { isGraphSurface } from './lift'
   import PaletteStrip from './PaletteStrip.svelte'
+  import ValueBar from './ValueBar.svelte'
+  import ValueColors from './ValueColors.svelte'
   import { tilingLook } from './tilingMaterial'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import ComplexStrip from './ComplexStrip.svelte'
+  import ViewStrip from './ViewStrip.svelte'
+  import { hiddenChoice, hiddenPatch, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
   import { hintLines } from './convergenceText'
-  import { SIGNED_STOPS } from './surfaceMaterial'
-  import { valueGradient } from './valueColor'
   import SliceGraph from './SliceGraph.svelte'
   import type { SliceAreaData } from './sliceArea'
   import type { PaneFieldsView, PanePlaceView } from './paramPane'
-  import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
+  import { BANDS_DEFAULT } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { chainGhosts, conditionGhosts, edgeValueGhosts, exteriorGhosts, spaceGhosts, kindGhosts, kindText, groupGhosts, truthGhosts } from './kindReserve'
   import { steadyHeight } from './steadyHeight'
@@ -146,6 +149,13 @@
     onIntegralBands?: (n: number | undefined) => void
     /** 行の色の段（IV2。⚙ の「色の段」）を変える（およその段の数。無ければなめらか） */
     onBands?: (n: number | undefined) => void
+    /** 値で塗る図の配色（無ければ、はじめの色） */
+    onValueColors?: (c: PlotItem['valueColors']) => void
+    /** 値の格子の描き方（切り欠き・霧）と、切り口の深さ */
+    onVolumeLook?: (look: VolumeLook) => void
+    /** 図で押した点の値（色の帯に印を出す） */
+    valueAt?: number | null
+    onCutDepth?: (v: number) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
     /** 図・途中の値・近似を当てる積分を選んだ（0 から数えた番号。#198） */
@@ -207,6 +217,11 @@
     /** 影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
     shadowOpen?: boolean
     onShadow?: () => void
+    /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
+    onCut?: (k: number, v: number) => void
+    cutRange?: readonly [number, number]
+    /** 式の下の欄で、隠れた座標の動かす範囲を決めたとき（null なら止める） */
+    onSpan?: (k: number, span: readonly [number, number] | null) => void
     /** 行の「ℂ」（complexRow.ts） */
     onComplexRow?: (on: boolean) => void
     onComplexView?: (view: ComplexView) => void
@@ -361,6 +376,8 @@
     onHeightColor?: (hc: HeightColor | undefined) => void
     /** z = f の行の持ち上げ λ を変える（IV3。計算し直さない） */
     onLift?: (v: number) => void
+    /** 平面へつぶす・元の高さへ戻す */
+    onFlipLift?: () => void
     /** 持ち上げの再生・停止（z = f の行） */
     onPlayLift?: () => void
     /** 持ち上げを再生中か（z = f の行） */
@@ -539,6 +556,10 @@
     onIntegralColor,
     onIntegralBands,
     onBands,
+    onValueColors,
+    onVolumeLook,
+    valueAt = null,
+    onCutDepth,
     onRiemann,
     onIntegralTarget,
     paramAllowed,
@@ -570,6 +591,9 @@
     multiView,
     shadowOpen = false,
     onShadow,
+    onCut,
+    cutRange = [-5, 5],
+    onSpan,
     onComplexRow,
     onComplexView,
     complexHint = false,
@@ -651,6 +675,7 @@
     onLinearPath,
     onHeightColor,
     onLift,
+    onFlipLift,
     onPlayLift,
     playingLift = false,
     onIntegralLift,
@@ -1254,11 +1279,102 @@
     { mode: 'volume', label: '伝達関数（色と透明度）' },
     { mode: 'stack', label: '範囲で重ねる（通る領域）' },
   ]
-  const COLORMAPS: { map: HiddenStyle['colormap']; label: string }[] = [
-    { map: 'viridis', label: 'viridis（紫 → 緑 → 黄）' },
-    { map: 'turbo', label: 'turbo（青 → 赤）' },
-    { map: 'shade', label: '式の色の明暗' },
-  ]
+  /** 式のすぐ下の、見せ方の切り替え（viewChoices.ts）。⚙ の同じ設定を変える */
+  /** 前に読めたときの帯。選んだ見せ方で計算できなかったときも、同じ式の間は出したままにする（消えると、前の見せ方に戻せない） */
+  let keptViews = null as { latex: string; group: ViewGroup; hidden: string[] } | null
+  const viewChoices = $derived.by(() => {
+    if (item.param || complexStrip || multiView) return null
+    if (item.error || !item.kind) return keptViews?.latex === item.latex ? { ...keptViews.group, value: keptViews.hidden.length > 0 ? hiddenChoice(hidden, volumeLookOf(item)) : keptViews.group.value } : null
+    // 変数を範囲で重ねている間は、面の色などの見せ方は効かない。押せない形で残す（消すと下の行が動く）
+    if (/^範囲で重ねた/.test(item.kind) && hiddenCoords.length === 0) return keptViews?.latex === item.latex ? { ...keptViews.group, idle: true } : null
+    // 積分の行の図は、下の「図」で選ぶ
+    if (integralView && !item.kind?.startsWith('z = ')) return null
+    const group = viewGroup({
+      flat: flatView,
+      hidden: hiddenCoords.map(prettyName),
+      style: hidden,
+      region: isRegion || (hiddenCoords.length > 0 && /\\(le|ge|leq|geq|lt|gt)(?![a-z])|[<>≤≥]/.test(item.latex)),
+      implicit: canField,
+      scalar: scalarField,
+      look: volumeLookOf(item),
+      solved: solvedFor(item.latex, hiddenCoords),
+      relation: !item.complexCoords && (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice'),
+      field: isField && onField ? (item.field?.draw ?? 'arrows') : undefined,
+      drawMode,
+      params: item.params.length,
+      section: sectionCoord === null ? undefined : sectionName,
+      motion: onFractal && (iterateMotion || item.fractal?.motion !== undefined || /^(脱出時間|ニュートン法|収束)/.test(item.kind)) && !/^反復の写像/.test(item.kind) ? item.fractal?.motion === true : undefined,
+      relationView: onRelationView && (item.diagramAvailable || item.diagramArrows || item.relation?.view)
+        ? { value: item.relation?.view ?? 'dots', square: !!item.diagramAvailable || (!item.diagramArrows && !!item.relation?.view), arrows: !!item.diagramArrows || item.relation?.view === 'arrows' }
+        : undefined,
+      complex: isComplexPlane ? 'plane' : isComplexImplicit ? 'implicit' : undefined,
+      complexMode: item.complexMode,
+      curve: isCurve && !isComplexPoint && !isConformal,
+      surface: heightRow || item.curvatureAvailable
+        ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && !!item.curvatureAvailable, curvatureOn: item.curvature }
+        : undefined,
+    })
+    keptViews = group ? { latex: item.latex, group, hidden: hiddenCoords } : null
+    return group
+  })
+  /** 帯のある行の、式が使っている隠れた座標（計算できなかったときは、前に読めたもの） */
+  const viewCoords = $derived(viewChoices && (item.error || !item.kind) ? (keptViews?.hidden ?? []) : hiddenCoords)
+  const look = $derived(volumeLookOf(item))
+  /** 値の格子を 3D で描いている行か */
+  const volumeRow = $derived(!flatView && (scalarField || hidden.mode === 'field' || (hidden.mode === 'volume' && hiddenCoords.length > 0)))
+  const hiddenColored = $derived(hiddenCoords.length > 0 && !flatView && (hidden.mode === 'layers' || hidden.mode === 'planes' || hidden.mode === 'volume'))
+  /** 値の色の帯を出す行か。面の色を選べる行では、単色の間も場所を取っておく（選んだときに下の行が動かない） */
+  const scaleHere = $derived(item.visible && !item.error && !item.param && (!!item.shownScale || ['面の色', '等式の見せ方'].includes(viewChoices?.name ?? '')))
+  /** 色が表すもの */
+  const scaleName = $derived(
+    hiddenColored ? hiddenName
+      : !item.shownScale ? undefined
+        : item.curvature && !flatView ? (item.curvature === 'mean' ? 'H' : 'K')
+          : item.shownScale.map === 'facing' ? '垂直' : item.shownScale.map === 'vivid' ? '大きさ'
+          : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined,
+  )
+  const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
+  function pickView(id: string) {
+    if (viewCoords.length > 0) {
+      if (id === 'shells' || id === 'cut' || id === 'grains' || id === 'volume') onVolumeLook?.(id === 'volume' ? 'fog' : id)
+      return onHidden(hiddenPatch(id))
+    }
+    if (viewChoices?.name === '値の見せ方') return onVolumeLook?.(id as VolumeLook)
+    if (viewChoices?.name === '等式の見せ方') {
+      if (id !== 'slice') onVolumeLook?.(id === 'fieldshells' ? 'shells' : id === 'fieldcut' ? 'cut' : id === 'fieldgrains' ? 'grains' : 'fog')
+      return onHidden({ mode: id === 'slice' ? 'slice' : 'field' })
+    }
+    if (viewChoices?.name === 'ベクトル場の見せ方') return onField?.({ draw: id as 'arrows' | 'lic' | 'both' })
+    if (viewChoices?.name === '関係の見せ方') return onRelationView?.(id === 'dots' ? undefined : (id as 'digraph' | 'closure' | 'hasse' | 'arrows'))
+    if (viewChoices?.name === '反復の見せ方') return onFractal?.({ motion: id === 'motion' ? true : undefined })
+    if (viewChoices?.name === '図形の見せ方') return onDrawMode(id as DrawMode)
+    if (isComplexPlane || isComplexImplicit) return onComplexMode(id as ComplexMode)
+    if (viewChoices?.name === '面の色') {
+      onHeightColor?.(id === 'height' ? (item.heightColor ?? 'viridis') : undefined)
+      return onCurvature?.(id === 'gauss' || id === 'mean' ? id : undefined)
+    }
+    onHidden({ mode: id as HiddenStyle['mode'] })
+  }
+  /**
+   * 隠れた座標の動かす範囲（端は ±∞ でもよい）。1 つ目の座標は、決めていなければ設定の範囲。ほかの座標は、決めたときだけ動かす
+   * （両端が同じ範囲は、前の版の「断面の値で止める」）。式で書いた端なら null（下の欄で直す）
+   */
+  function spanOf(name: string, first: boolean): readonly [number, number] | null | undefined {
+    const r = item.ranges[name]
+    if (!r) return first ? cutRange : undefined
+    const v = r.map((s) => (/^\s*-\s*\\infty\s*$/.test(s) ? -Infinity : /^\s*\+?\s*\\infty\s*$/.test(s) ? Infinity : /^\s*-?[\d.]+(e-?\d+)?\s*$/.test(s) ? Number(s) : NaN))
+    if (v.some(Number.isNaN)) return null
+    return v[0] < v[1] ? [v[0], v[1]] : first ? cutRange : undefined
+  }
+  /** 式の下のスライダーで動かす、隠れた座標（全部） */
+  const cutCoords = $derived(
+    viewChoices && viewCoords.length > 0 && onCut
+      ? viewCoords.map((n, i) => {
+          const k = Array.from({ length: dims }, (_, j) => j).find((j) => coordName(j) === n) ?? 3
+          return { k, name: prettyName(n), value: item.slice?.[n] ?? globalSlice[k] ?? 0, span: spanOf(n, i === 0) }
+        })
+      : [],
+  )
   const OPACITY_SHAPES: { shape: HiddenStyle['opacity']; label: string }[] = [
     { shape: 'flat', label: '一様' },
     { shape: 'high', label: '値が大きいほど濃い' },
@@ -1460,64 +1576,24 @@
   const sweepName = (n: string) => prettyName(n.replace(/^\\(var)?/, ''))
 
   /** 積分の値を短く出す（有効 6 桁） */
-  /** 積分の図の値の色の帯（左 −q の深い藍 〜 真ん中 0 〜 右 +q の深い紅）。グラフの色と同じ色の点 */
-  const SIGNED_GRADIENT = `linear-gradient(to right, ${SIGNED_STOPS.map((c, k) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')}) ${((100 * k) / (SIGNED_STOPS.length - 1)).toFixed(1)}%`).join(', ')})`
-  /** 符号付きの値の色（SIGNED_STOPS を sRGB のまま 1 次式でつなぐ。t は 0〜1） */
-  function signedCss(t: number): string {
-    const x = Math.min(1, Math.max(0, t)) * (SIGNED_STOPS.length - 1)
-    const k = Math.min(SIGNED_STOPS.length - 2, Math.floor(x))
-    const f = x - k
-    return `rgb(${[0, 1, 2].map((c) => Math.round(255 * (SIGNED_STOPS[k][c] + (SIGNED_STOPS[k + 1][c] - SIGNED_STOPS[k][c]) * f))).join(' ')})`
-  }
-  /**
-   * 色の段（IV2）のときの色の帯: 範囲 ±q を、図と同じ境（bandEdges。0 は必ず境）で段にした CSS の色と、境の位置。
-   * 目盛りの数字は、境が多ければ 1 つおき（0 を残す）
-   */
-  function bandScale(q: number, n: number) {
-    const step = bandStep(-q, q, n)
-    const edges = bandEdges(-q, q, step)
-    const pct = (v: number) => ((v + q) / (2 * q)) * 100
-    const cuts = [-q, ...edges.filter((e) => e > -q && e < q), q]
-    const stops: string[] = []
-    for (let k = 0; k + 1 < cuts.length; k++) {
-      const col = signedCss((bandValue((cuts[k] + cuts[k + 1]) / 2, step) + q) / (2 * q))
-      stops.push(`${col} ${pct(cuts[k]).toFixed(2)}% ${pct(cuts[k + 1]).toFixed(2)}%`)
-    }
-    const labels = edges.length > 7 ? edges.filter((e) => Math.round(e / step) % 2 === 0) : edges
-    return {
-      gradient: `linear-gradient(to right, ${stops.join(', ')})`,
-      edges: edges.map((e) => ({ value: e, left: pct(e) })),
-      labels: labels.map((e) => ({ value: e, left: pct(e) })),
-      step,
-    }
-  }
   /** 色の段を付けられる見せ方か（IV2）: 2D の z = f の塗り分け・曲率の色・表示していない座標の値の色（等値面・断面の塗り分け） */
   /**
    * 3D の z = f(x, y) の曲面か。測地線（N3）の知らせ「（測地線が…で止まりました）」が式の説明に付いても同じ
    * （付くと高さの色・持ち上げの欄が消え、⚙ の「曲面の上の測地線を描く」が 89 px 上へ跳んでいた。#265）
    */
-  const surfaceKind = $derived(item.kind === 'z = f(x, y)' || (!!item.geodesic && /^z = f\(x, y\)（測地線[^）]*）$/.test(item.kind ?? '')))
+  const surfaceKind = $derived(isGraphSurface(item.kind))
   /** 高さの色を選べる行か（IV3）: 2D の z = f の塗り分けと、3D の z = f(x, y) の曲面（複素数の色分けをしていないとき） */
   const heightRow = $derived(
     (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && surfaceKind)),
   )
-  /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
-  // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）。
-  // 4 次元以上の表示では出さない: ⚙ を切ると「z = f(x, y)（回したもの）」になって欄が消え、チェックが 56 px 上へずれていた
-  // （2026-12-10 の文書 1 の区切り。回した面に持ち上げは使えない）
-  const liftRow = $derived(
-    !flatView && (surfaceKind || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
-  )
+  /** 平面へつぶせる行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
+  const liftRow = $derived(!flatView && surfaceKind)
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
       (heightRow && !!item.heightColor) ||
       (!flatView && !!item.curvature && !!item.curvatureAvailable) ||
       (hiddenCoords.length > 0 && (hidden.mode === 'layers' || hidden.mode === 'planes')),
   )
-  /** 色の帯の目盛り（有効数字 3 桁） */
-  const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
-  /** 色の範囲の欄の数（4 桁） */
-  const rangeText = (v: number) => (Math.abs(v) < 1e-12 ? '0' : String(Number(v.toPrecision(4))))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
   /** 極限のパネルの数（値の表示と同じ書式。V1） */
   const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
@@ -1989,11 +2065,14 @@
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}
       <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt} open={multiView.open} onOpen={multiView.onOpen}>
-        {#if hiddenColor}{@render colorBar(hiddenColor.lo, hiddenColor.hi, 'viridis')}{:else if paintRange && item.visible && !complexVolume}{@render paintBar(paintRange)}{/if}
+        {#if hiddenColor}<ValueBar scale={{ range: [textNumber(hiddenColor.lo), textNumber(hiddenColor.hi)], map: 'viridis', base: item.color }} />{:else if scaleHere}{@render valueColors()}{/if}
       </MultiStrip>
     {/if}
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
+    {/if}
+    {#if viewChoices && item.visible}
+      <ViewStrip group={viewChoices} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
@@ -2099,6 +2178,28 @@
           <button class="riemann-chip" class:on={integralView.arrows} aria-pressed={integralView.arrows} title="ベクトル場（この積分が使う場の行も）・接線・法線・回る向きの矢印を出す" onclick={() => onIntegralArrows(true)}>表示</button>
           <button class="riemann-chip" class:on={!integralView.arrows} aria-pressed={!integralView.arrows} title="矢印を全部消す（この積分が使うベクトル場の行の矢印も。経路だけを見る）" onclick={() => onIntegralArrows(false)}>非表示</button>
         </div>
+      {/if}
+      {#if integralView?.field && !integralView.error}
+        <!-- 体積分: 領域の中の値の色。切り欠き（不透明で、色 = 値）か霧か -->
+        {@const f = integralView.field}
+        {#if !flatView}
+          <div class="riemann-methods" role="group" aria-label="体積分の見せ方">
+            <span class="riemann-title">図</span>
+            <button class="riemann-chip" class:on={f.look === 'shells'} aria-pressed={f.look === 'shells'} title="切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）" onclick={() => onVolumeLook?.('shells')}>透かし</button>
+            <button class="riemann-chip" class:on={f.look === 'cut'} aria-pressed={f.look === 'cut'} title="領域を値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）" onclick={() => onVolumeLook?.('cut')}>切り欠き</button>
+            <button class="riemann-chip" class:on={f.look === 'grains'} aria-pressed={f.look === 'grains'} title="領域を小さな立方体に分け、1 つずつ球で表す。色 = 値、球の体積 ∝ |f| ΔV（足し合わせると積分の値に近づく）" onclick={() => onVolumeLook?.('grains')}>粒</button>
+            <button class="riemann-chip" class:on={f.look === 'fog'} aria-pressed={f.look === 'fog'} title="値に色と濃さを付けて重ねる" onclick={() => onVolumeLook?.('fog')}>霧</button>
+          </div>
+        {/if}
+        <ValueColors
+          name="f"
+          scale={f.scale ?? null}
+          at={valueAt}
+          base={item.color}
+          colors={item.valueColors}
+          onColors={(c) => onValueColors?.(c)}
+          cut={!flatView && f.look === 'cut' && onCutDepth ? { value: item.cutDepth ?? CUT_DEPTH, home: CUT_DEPTH, set: onCutDepth } : undefined}
+        />
       {/if}
       {#if integralView && !integralView.error && (integralBandsAvailable || integralView.flatten || integralView.valueColor !== undefined) && onIntegralBands}
         <!-- 値の色の段（IV2）: なめらかな色か、きりの良い値で区切った段（帯）か。形は作り直さない -->
@@ -2367,50 +2468,13 @@
         {#if sumNote}<p class="sum-note" role="status">{sumNote}</p>{/if}
         {#if integralView && !integralView.error && integralView.colorScale !== undefined}
           {@const q = integralView.colorScale}
-          {#if integralView.bands && q > 0}
-            {@const bs = bandScale(q, integralView.bands)}
-            <!-- 色の段（IV2）: 図と同じ境で段にした色の帯。目盛りは段の境の値 -->
-            <div class="color-scale" aria-label="値の色の段: {scaleLabel(bs.step)} ごと（深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}）">
-              <div class="color-bar" style:background={bs.gradient}>
-                {#each bs.edges as e (e.value)}
-                  <span class="color-tick" class:zero={e.value === 0} style:left="{e.left}%"></span>
-                {/each}
-              </div>
-              <div class="color-labels banded">
-                {#each bs.labels as e (e.value)}
-                  <span style:left="{e.left}%">{scaleLabel(e.value)}</span>
-                {/each}
-              </div>
-            </div>
-          {:else}
-          <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
-          <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
-            <div class="color-bar" style:background={SIGNED_GRADIENT}>
-              {#each [0.125, 0.25, 0.375, 0.625, 0.75, 0.875] as f (f)}
-                <span class="color-tick" style:left="{f * 100}%"></span>
-              {/each}
-              <span class="color-tick zero" style:left="50%"></span>
-            </div>
-            <div class="color-labels">
-              <span>−{scaleLabel(q)}</span>
-              <span>0</span>
-              <span>{scaleLabel(q)}</span>
-            </div>
-          </div>
-          {/if}
+          <ValueBar scale={{ range: [-q, q], map: 'signed', base: item.color, bands: integralView.bands }} />
         {/if}
         {#if integralView?.flatten && !integralView.error}
           {@const fl = integralView.flatten}
           {#if fl.kind === 'stretch' && fl.stretchMax !== undefined}
             <!-- 面積の伸び J は 0 以上なので、viridis で 0〜最大 -->
-            <div class="color-scale" aria-label="面積の伸び J の色: 紫が 0、黄が {scaleLabel(fl.stretchMax)}">
-              <div class="color-bar" style:background={valueGradient('viridis', item.color)}></div>
-              <div class="color-labels">
-                <span>0</span>
-                <span>{scaleLabel(fl.stretchMax / 2)}</span>
-                <span>{scaleLabel(fl.stretchMax)}</span>
-              </div>
-            </div>
+            <ValueBar name="J" scale={{ range: [0, fl.stretchMax], map: 'viridis', base: item.color }} />
           {/if}
           {#if fl.s > 0}
             <div class="integral-value unroll-values">
@@ -2767,23 +2831,29 @@
       <PreimageLimitPanel result={item.preimageLimit} body={limitBodyMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
     {/if}
     </div>
-    {#if paintRange && item.visible && !complexVolume && !multiSource}{@render paintBar(paintRange)}{/if}
-    {#snippet colorBar(lo: string, hi: string, map: 'viridis' | 'turbo')}
-      <div class="color-scale" aria-label="値の色: {lo} 〜 {hi}">
-        <div class="color-bar" style:background={valueGradient(map, item.color)}></div>
-        <div class="color-labels"><span>{lo}</span><span>{hi}</span></div>
-      </div>
-    {/snippet}
-    {#snippet paintBar(r: readonly [number, number])}
-      <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
-      <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
-        <div class="color-bar" style:background={valueGradient(hidden.colormap, item.color)}></div>
-        <div class="color-labels">
-          <span>{scaleLabel(r[0])}</span>
-          <span>{scaleLabel((r[0] + r[1]) / 2)}</span>
-          <span>{scaleLabel(r[1])}</span>
-        </div>
-      </div>
+    {#if scaleHere && !multiSource && !hiddenView}{@render valueColors()}{/if}
+    {#snippet valueColors()}
+      <ValueColors
+        name={scaleName}
+        scale={item.shownScale ?? null}
+        base={item.color}
+        at={valueAt}
+        colors={item.valueColors}
+        onColors={(c) => onValueColors?.(c)}
+        onRange={paintRange && onPaintRange ? (r) => {
+          // 自動に戻すと、範囲の欄の式も外す（⟲ と同じ。D4）
+          if (!r) for (const k of ['paintRange.0', 'paintRange.1']) onFieldExpr?.(k, null)
+          onPaintRange(r)
+        } : undefined}
+        ownRange={!!item.paintRange}
+        fieldProps={(side) => fieldProps(`paintRange.${side}`)}
+        bands={item.bands}
+        onBands={bandable || (volumeRow && look !== 'fog') ? onBands : undefined}
+        lift={onLift && liftRow ? { value: item.lift ?? 1, playing: !!playingLift, set: onLift, flip: () => onFlipLift?.(), play: () => onPlayLift?.() } : undefined}
+        cut={volumeRow && look === 'cut' && onCutDepth ? { value: item.cutDepth ?? CUT_DEPTH, home: CUT_DEPTH, set: onCutDepth } : undefined}
+        log={hidden.log ?? false}
+        onLog={!painted2d && (hidden.mode === 'planes' || hidden.mode === 'layers') ? (on) => onHidden({ log: on }) : undefined}
+      />
     {/snippet}
     <!-- 断面の積分のグラフ A(c)（文書 10 の SL6）: 横は断面の位置、縦は断面の上の積分。押すとその位置へ断面が動く -->
     {#if sliceGraph && onSlicePos}
@@ -2819,7 +2889,7 @@
         {@render fieldLineRows(fieldLines('slice', (k) => k === `slice.${name}`), true)}
       {/each}
     {:else}
-      {#each hiddenCoords.filter((n) => n in item.ranges) as name (name)}
+      {#each hiddenCoords.filter((n, i) => n in item.ranges && (cutCoords.length <= i || cutCoords[i].span === null)) as name (name)}
         <div class="param-range">
           <MathInput small value={item.ranges[name][0]} label="{name} の最小値" onInput={(v) => onRange(name, 0, v)} />
           <span>≤ {prettyName(name)} ≤</span>
@@ -3097,9 +3167,9 @@
         {/if}
       </p>
       {#if hiddenView}
-        <!-- 断面か影か（4 次元以上の表示だけ）。いつも 1 行で、値の桁が変わっても折り返さない（下の行が動かない） -->
-        <!-- 押すと、座標の一覧と、影・断面の並べ見（ShadowCard）がグラフの上に開く。行の高さ・位置は変わらない -->
-        <button type="button" class="info shadow-open" aria-expanded={shadowOpen} title="座標の一覧と、影・断面を並べて見る" onclick={onShadow}><span class="hidden-view">{hiddenView}</span></button>
+        <!-- 断面か影か（4 次元以上の表示だけ）。いつも 1 行で、値の桁が変わっても折り返さない（下の行が動かない）。
+             色が値を表す見せ方では、同じ高さの場所に値の色の帯を出す -->
+        {#if scaleHere && !multiSource}{@render valueColors()}{:else}<p class="info"><span class="hidden-view">{hiddenView}</span></p>{/if}
       {/if}
       {#if readingParts.length > 0}
         <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md）。
@@ -3918,7 +3988,6 @@
                 垂直な成分を色で（手前が赤・奥が青）
               </label>
               {#if !(item.field?.normalOff ?? false) && /面に垂直な成分/.test(item.kind ?? '')}
-                <div class="color-bar" style:background={valueGradient('facing', item.color)} aria-label="垂直な成分の色: 奥（−）が青、0 が灰、手前（+）が赤"></div>
                 <p class="hint">
                   矢印は面の中の 2 成分、色は面を突き抜ける成分（赤 = 手前、縦の座標が増える向き・青 = 奥）。色の範囲は設定の箱の全体で決め、断面を動かしても変えません。
                   面の中の成分が 0 の点は、丸で示します
@@ -3987,79 +4056,6 @@
                 {/if}
                 色の範囲は |値| の 95 % が入る ±q（説明の欄に出ます）。曲率の色分けをしている式はメッシュで描きます
               </p>
-            {/if}
-          {/if}
-          {#if onHeightColor && (heightRow || item.heightColor)}
-            <!-- 高さの色（文書 12 の IV3）: 高さ（値）を色の対応表で塗る。計算し直さない。虹色は選べない（D6） -->
-            <div class="complex-mode">
-              <span class="label">高さの色</span>
-              <select
-                value={item.heightColor ?? 'off'}
-                aria-label="高さの色"
-                onchange={(e) => {
-                  const v = e.currentTarget.value
-                  onHeightColor(v === 'viridis' || v === 'shade' || v === 'signed' ? v : undefined)
-                }}
-              >
-                <option value="off">{flatView ? '式の色の明暗（値の範囲）' : 'しない（式の色）'}</option>
-                <option value="viridis">viridis</option>
-                <option value="shade">式の色の明暗</option>
-                <option value="signed">発散型（0 が白）</option>
-              </select>
-            </div>
-          {/if}
-          {#if onLift && liftRow}
-            <!-- 持ち上げ（IV3）: 曲面を基準の高さから縦に λ 倍して描く。0 で色の付いた平面、1 で曲面。計算し直さない -->
-            <div class="sliders">
-              <span class="label">持ち上げ</span>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.005"
-                value={item.lift ?? 1}
-                aria-label="持ち上げ（0 で平面、1 で曲面）"
-                oninput={(e) => onLift(e.currentTarget.valueAsNumber)}
-              />
-              <span class="value">{(item.lift ?? 1).toFixed(2)}</span>
-              <button
-                type="button"
-                class="sweep-play"
-                class:on={playingLift}
-                onclick={() => onPlayLift?.()}
-                aria-label={playingLift ? '止める' : '持ち上げを再生する'}
-                title={playingLift ? '止める' : '0（平面）から 1（曲面）まで 4 秒で動かす'}>{playingLift ? '❚❚' : '▶'}</button
-              >
-            </div>
-          {/if}
-          {#if onBands && bandable}
-            <!-- 色の段（文書 12 の IV2）: 色の付け方だけを変える（計算し直さない） -->
-            <div class="complex-mode">
-              <span class="label">色の段</span>
-              <select
-                value={item.bands ? 'bands' : 'smooth'}
-                aria-label="色の段"
-                onchange={(e) => onBands(e.currentTarget.value === 'bands' ? BANDS_DEFAULT : undefined)}
-              >
-                <option value="smooth">なめらか</option>
-                <option value="bands">帯（きりの良い値で区切る）</option>
-              </select>
-            </div>
-            {#if item.bands}
-              <div class="sliders">
-                <span class="label">段の数</span>
-                <input
-                  type="range"
-                  min={BANDS_MIN}
-                  max={BANDS_MAX}
-                  step="1"
-                  value={item.bands}
-                  aria-label="およその段の数"
-                  oninput={(e) => onBands(e.currentTarget.valueAsNumber)}
-                />
-                <span class="value">約 {item.bands}</span>
-              </div>
-              <p class="hint">段の境は、きりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数。0 は必ず境）です。段の数は目安で、境がきりの良い値になる数に寄せます</p>
             {/if}
           {/if}
           {#if onFreehand && /^周転円/.test(item.kind ?? '')}
@@ -4681,6 +4677,9 @@
               実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
             </p>
           {/if}
+          {#if hiddenView && onShadow}
+            <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>
+          {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
             {#if !scalarField}
             <div class="complex-mode">
@@ -4725,7 +4724,7 @@
               </p>
             {/if}
             {#if hidden.mode !== 'slice' && hidden.mode !== 'fog'}
-              {#if !painted2d && (hidden.mode === 'layers' || hidden.mode === 'planes' || (isVolume && ((hidden.opacity === 'bands' && !complexVolume) || hidden.opacity === 'zero')))}
+              {#if !painted2d && (hidden.mode === 'layers' || hidden.mode === 'planes' || (isVolume && look === 'fog' && ((hidden.opacity === 'bands' && !complexVolume) || hidden.opacity === 'zero')))}
                 <div class="sliders">
                   <span class="label">{hidden.mode === 'layers' ? '枚数' : hidden.mode === 'planes' ? '各軸の枚数' : hidden.opacity === 'zero' ? '面の幅' : '濃い所の数'}</span>
                   <input
@@ -4740,40 +4739,7 @@
                   <span class="value">{hidden.count}</span>
                 </div>
               {/if}
-              {#if hidden.mode !== 'stack' && !(isVolume && complexVolume)}
-              <div class="complex-mode">
-                <span class="label">色</span>
-                <select value={hidden.colormap} onchange={(e) => onHidden({ colormap: e.currentTarget.value as HiddenStyle['colormap'] })}>
-                  {#each COLORMAPS as { map, label } (map)}
-                    <option value={map}>{label}</option>
-                  {/each}
-                </select>
-              </div>
-              {/if}
-              {#if paintRange && onPaintRange}
-                {@const r = paintRange}
-                <div class="paint-range" role="group" aria-label="色の範囲">
-                  <span class="label">色の範囲</span>
-                  <EditableValue chars={7} value={r[0]} label="色の範囲の最小" format={rangeText} onChange={(v) => v < r[1] && onPaintRange([v, r[1]])} {...fieldProps('paintRange.0')} />
-                  <span>〜</span>
-                  <EditableValue chars={7} value={r[1]} label="色の範囲の最大" format={rangeText} onChange={(v) => v > r[0] && onPaintRange([r[0], v])} {...fieldProps('paintRange.1')} />
-                  {#if item.paintRange}
-                    <!-- 自動に戻すと、範囲の欄の式も外す（⟲ と同じ。D4） -->
-                    <button class="link" onclick={() => {
-                      onFieldExpr?.('paintRange.0', null)
-                      onFieldExpr?.('paintRange.1', null)
-                      onPaintRange(undefined)
-                    }}>自動に戻す</button>
-                  {/if}
-                </div>
-              {/if}
-              {#if !painted2d && (hidden.mode === 'planes' || hidden.mode === 'layers')}
-                <label class="check">
-                  <input type="checkbox" checked={hidden.log ?? false} onchange={(e) => onHidden({ log: e.currentTarget.checked })} />
-                  対数の目盛り（値の差が何桁もあるとき、小さな値の違いも色で見分けられる）
-                </label>
-              {/if}
-              {#if isVolume && !painted2d}
+              {#if isVolume && !painted2d && look === 'fog'}
                 <div class="complex-mode">
                   <span class="label">重ね方</span>
                   <select value={hidden.blend ?? 'over'} onchange={(e) => onHidden({ blend: e.currentTarget.value as HiddenStyle['blend'] })}>
@@ -4814,6 +4780,14 @@
                 {#if painted2d}
                   {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は画面の右上のスライダー（投影でも出ます）。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
+                {:else if volumeRow && look === 'shells'}
+                  値の色の帯の目盛りごとの面（値がちょうどその数になる点の全部）を、薄い殻で重ねています。切らずに中まで見え、殻の色が値です。
+                  枚数は「色の段」で変えられます。
+                {:else if volumeRow && look === 'cut'}
+                  表示範囲の箱（値のある所が一部だけなら、その形）を値の色で塗り、手前の角を切り開いて中を見せています。視線が初めに当たる所の値だけを塗るので、
+                  色がそのまま値です（線は等値線）。切り口の深さは、色の帯の右のスライダー（2 度押しで初めの深さ）。角は、いつも見ている側が開きます。
+                {:else if volumeRow && look === 'grains'}
+                  表示範囲の箱を小さな立方体に分け、1 つずつ球で表しています。色 = 真ん中の値、球の体積 ∝ |値|（0 の所は点になります）。
                 {:else if scalarField && !complexVolume}
                   f(x, y, z) の値に色と不透明度を割り当て、表示範囲の箱の中を光線で重ね塗りしています。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（外の値は端の色）。値の符号がどこでも同じなら、不透明度の既定は「|値| が大きいほど濃い」。2D にすると、断面の上の値で塗ります。
@@ -5048,11 +5022,7 @@
               {:else if item.ftleRange || flatView}
                 <!-- 計算が終わる前（2D 表示）も場所を取っておく（後から帯が出ると下の項目がずれて、押した指が別の項目に当たった） -->
                 {@const backward = item.ftleRange ? item.ftleRange.backward : item.ftle.dir === 'backward'}
-                <div class="ftle-bar" aria-label="FTLE の色の帯">
-                  <span>{item.ftleRange ? ftleNum(item.ftleRange.lo) : '…'}</span>
-                  <span class="ftle-gradient"></span>
-                  <span>{item.ftleRange ? ftleNum(item.ftleRange.hi) : '…'}</span>
-                </div>
+                <ValueBar scale={item.ftleRange ? { range: [item.ftleRange.lo, item.ftleRange.hi], map: 'viridis', base: item.color } : null} />
                 <p class="hint">
                   明るい（黄色い）ほど、そこにいた近くの点どうしが速く引き離されます（{backward ? '後ろ向き: 時間を戻したとき' : '前向き'}。値は 1 時間あたりの指数の率）。
                   明るい線が、流れの分かれ目です
@@ -5150,12 +5120,6 @@
           {/if}
           {#if onHeightColor && item.heightColor}
             <p class="hint">色の範囲は、図形の高さのうち縦の表示範囲に入る所の最小〜最大です（発散型は 0 を真ん中に ±最大）</p>
-          {/if}
-          {#if onLift && liftRow}
-            <p class="hint">
-            高さ z₀（縦の表示範囲に 0 があれば 0、無ければ近い端）から縦に縮めて描きます。0 にすると色の付いた平面（2D の塗り分けと同じ見え方）になり、
-            色と等高線は面に付いたまま動きません。高さの色と一緒に使うと、塗り分けと曲面が同じものだと分かります
-            </p>
           {/if}
           <!-- パラメータの平面の小窓（文書 18 の PP1）: 共通の項目より後ろ。説明の 1 行は先に高さを取る（入れ切り・場所が変わっても、上の項目は動かない） -->
           {#if paneOption && onPane}
@@ -5576,32 +5540,6 @@
     margin: 4px 0 0;
     font-size: 12px;
   }
-  /* 押せる行（影と断面の並べ見）。大きさはふつうの説明の行と同じで、押せる所だけ上下に広げる */
-  .shadow-open {
-    position: relative;
-    display: block;
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-family: inherit;
-    line-height: inherit;
-    text-align: left;
-    text-decoration: underline dotted;
-    text-underline-offset: 3px;
-    cursor: pointer;
-  }
-  .shadow-open::after {
-    position: absolute;
-    inset: -6px 0;
-    content: '';
-  }
-  .shadow-open span {
-    display: block;
-  }
-  .shadow-open[aria-expanded='true'] {
-    color: var(--accent, #2d70b3);
-  }
   .error {
     /* 種類の文（.info）と同じ余白。誤りが消えたときに、下の行が動かない */
     margin: 4px 0 0;
@@ -5694,19 +5632,6 @@
     text-align: right;
     touch-action: manipulation;
     user-select: none;
-  }
-  .ftle-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .ftle-gradient {
-    flex: 1;
-    height: 10px;
-    border-radius: 3px;
-    background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725);
   }
   .ftle-swatch {
     display: inline-block;
@@ -6435,47 +6360,6 @@
     color: var(--muted);
     font-size: 12px;
   }
-  .color-scale {
-    margin: 6px 0 2px;
-    max-width: 260px;
-  }
-  .color-bar {
-    position: relative;
-    height: 10px;
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
-  }
-  .color-tick {
-    position: absolute;
-    top: 2px;
-    bottom: 2px;
-    width: 1px;
-    background: rgb(0 0 0 / 0.18);
-  }
-  .color-tick.zero {
-    top: 0;
-    bottom: 0;
-    background: rgb(0 0 0 / 0.35);
-  }
-  .color-labels {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    margin-top: 2px;
-  }
-  /* 色の段の目盛り: 境の位置に数字を置く */
-  .color-labels.banded {
-    position: relative;
-    display: block;
-    height: 14px;
-  }
-  .color-labels.banded span {
-    position: absolute;
-    transform: translateX(-50%);
-    white-space: nowrap;
-  }
   .integral-kinds {
     display: flex;
     flex-direction: column;
@@ -6574,17 +6458,6 @@
     margin-top: 6px;
     font-size: 12px;
     color: var(--muted);
-  }
-  .paint-range {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
-    margin-top: 6px;
-    font-size: 13px;
-  }
-  .paint-range .label {
-    margin-right: 4px;
   }
   .param-range {
     display: grid;

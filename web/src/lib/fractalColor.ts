@@ -20,9 +20,22 @@ import type { FractalOptions, PaletteSpec, PaletteStop } from './types.ts'
 
 // ---- 用意した配色（F8 の 7） ----
 
+/** 配色の種類: 大きさ（明るさが一方向に変わる）・正負（真ん中が中間の色）・一周（両端がつながる）・多色 */
+export type PaletteKind = 'size' | 'sign' | 'cycle' | 'many'
+export const PALETTE_KINDS: { kind: PaletteKind; name: string; hint: string }[] = [
+  { kind: 'size', name: '大きさ', hint: '明るさが一方向に変わる。大小の順が、白黒の印刷や色の見え方の違いによらず読める' },
+  { kind: 'sign', name: '正負', hint: '真ん中が中間の色。0 を真ん中に置くと、正と負・0 からの離れ方が読める' },
+  { kind: 'cycle', name: '一周', hint: '両端が同じ色。角度のように、一周して元に戻る値に' },
+  { kind: 'many', name: '多色', hint: '細かい違いを見分けやすい。大小の順は帯の数字で読む' },
+]
+/** 等間隔の色の止まり */
+const even = (...c: string[]): PaletteStop[] => c.map((v, k) => [k / (c.length - 1), v])
+
 export interface PalettePreset {
   id: string
   name: string
+  /** 何を読む配色か（並べる欄。無ければ「多色」） */
+  kind?: PaletteKind
   /** 色の止まり（位置 0〜1・sRGB の色）。色相の環は式で作る（今までの色と同じ） */
   stops: PaletteStop[]
 }
@@ -40,23 +53,36 @@ export function hueRing(t: number): [number, number, number] {
 /** 用意した配色（色見本の帯で選ぶ。名前の一覧にはしない） */
 export const PALETTE_PRESETS: PalettePreset[] = [
   // 色相の環の止まり（自分で作るときの出発点。表は hueRing の式で作る）
-  { id: 'hue', name: '色相の環', stops: [[0, '#ff6060'], [1 / 6, '#ffff60'], [2 / 6, '#60ff60'], [3 / 6, '#60ffff'], [4 / 6, '#6060ff'], [5 / 6, '#ff60ff'], [1, '#ff6060']] },
+  { id: 'hue', name: '色相の環', kind: 'cycle', stops: [[0, '#ff6060'], [1 / 6, '#ffff60'], [2 / 6, '#60ff60'], [3 / 6, '#60ffff'], [4 / 6, '#6060ff'], [5 / 6, '#ff60ff'], [1, '#ff6060']] },
   // 紺 → 青 → 白 → 橙 → 黒 → 紺（循環する）。2D の脱出時間の図の既定（2026-12-11 に利用者が決めた）: 遠くの点（ν が小さい）は紺のなめらかな濃淡、縁は明るい白と橙（青・白・橙の位置を後ろに寄せ、R = 256 の遠くの点（t ≈ 0.1〜0.15）が青でなく紺になるように）
-  { id: 'classic', name: '紺と橙', stops: [[0, '#000764'], [0.3, '#206bcb'], [0.5, '#edffff'], [0.7, '#ffaa00'], [0.88, '#000200'], [1, '#000764']] },
+  { id: 'classic', name: '紺と橙', kind: 'cycle', stops: [[0, '#000764'], [0.3, '#206bcb'], [0.5, '#edffff'], [0.7, '#ffaa00'], [0.88, '#000200'], [1, '#000764']] },
   // Nova の図（108hassium「ニュートンフラクタルと仲間たち」）の銀世界のような塗り
   { id: 'paleblue', name: '淡い青', stops: [[0, '#1f3366'], [1 / 3, '#5aa8e0'], [2 / 3, '#ffffff'], [1, '#f4f7a8']] },
-  { id: 'fire', name: '炎', stops: [[0, '#000000'], [0.25, '#8b0a00'], [0.5, '#e8400a'], [0.7, '#ffa01c'], [0.87, '#ffe85a'], [1, '#ffffff']] },
-  { id: 'sea', name: '海', stops: [[0, '#06163a'], [0.3, '#0b4f8a'], [0.6, '#1aa39a'], [0.82, '#94e0cc'], [1, '#ffffff']] },
-  { id: 'forest', name: '森', stops: [[0, '#0b2e13'], [0.35, '#2f6b2a'], [0.7, '#86ba3c'], [1, '#f3f1ab']] },
-  { id: 'sunset', name: '夕焼け', stops: [[0, '#2d0b4e'], [0.3, '#8a1d5c'], [0.55, '#d7302a'], [0.78, '#f5871f'], [1, '#fde9a0']] },
+  { id: 'fire', name: '炎', kind: 'size', stops: [[0, '#000000'], [0.25, '#8b0a00'], [0.5, '#e8400a'], [0.7, '#ffa01c'], [0.87, '#ffe85a'], [1, '#ffffff']] },
+  { id: 'sea', name: '海', kind: 'size', stops: [[0, '#06163a'], [0.3, '#0b4f8a'], [0.6, '#1aa39a'], [0.82, '#94e0cc'], [1, '#ffffff']] },
+  { id: 'forest', name: '森', kind: 'size', stops: [[0, '#0b2e13'], [0.35, '#2f6b2a'], [0.7, '#86ba3c'], [1, '#f3f1ab']] },
+  { id: 'sunset', name: '夕焼け', kind: 'size', stops: [[0, '#2d0b4e'], [0.3, '#8a1d5c'], [0.55, '#d7302a'], [0.78, '#f5871f'], [1, '#fde9a0']] },
   { id: 'metal', name: '金属', stops: [[0, '#050505'], [0.35, '#6b7078'], [0.65, '#f4f6f8'], [1, '#8a9098']] },
-  { id: 'neon', name: 'ネオン', stops: [[0, '#07020f'], [0.25, '#9d2bff'], [0.5, '#1de9ff'], [0.75, '#ff3fa4'], [1, '#07020f']] },
-  { id: 'pastel', name: 'パステル', stops: [[0, '#ffc8d6'], [1 / 6, '#ffe2b4'], [2 / 6, '#fff6c2'], [3 / 6, '#c6f0c6'], [4 / 6, '#bde4ff'], [5 / 6, '#e2cbff'], [1, '#ffc8d6']] },
-  { id: 'gray', name: '白黒', stops: [[0, '#000000'], [1, '#ffffff']] },
+  { id: 'neon', name: 'ネオン', kind: 'cycle', stops: [[0, '#07020f'], [0.25, '#9d2bff'], [0.5, '#1de9ff'], [0.75, '#ff3fa4'], [1, '#07020f']] },
+  { id: 'pastel', name: 'パステル', kind: 'cycle', stops: [[0, '#ffc8d6'], [1 / 6, '#ffe2b4'], [2 / 6, '#fff6c2'], [3 / 6, '#c6f0c6'], [4 / 6, '#bde4ff'], [5 / 6, '#e2cbff'], [1, '#ffc8d6']] },
+  { id: 'gray', name: '白黒', kind: 'size', stops: [[0, '#000000'], [1, '#ffffff']] },
   { id: 'rainbow', name: '虹', stops: [[0, '#e40303'], [0.2, '#ff8c00'], [0.4, '#ffed00'], [0.6, '#008026'], [0.8, '#24408e'], [1, '#732982']] },
   // 知覚の均一な配色（明るさが単調に増える。色覚の多様性に配慮）
-  { id: 'viridis', name: 'viridis', stops: [[0, '#440154'], [1 / 9, '#482878'], [2 / 9, '#3e4989'], [3 / 9, '#31688e'], [4 / 9, '#26828e'], [5 / 9, '#1f9e89'], [6 / 9, '#35b779'], [7 / 9, '#6ece58'], [8 / 9, '#b5de2b'], [1, '#fde725']] },
-  { id: 'magma', name: 'magma', stops: [[0, '#000004'], [1 / 9, '#180f3d'], [2 / 9, '#440f76'], [3 / 9, '#721f81'], [4 / 9, '#9e2f7f'], [5 / 9, '#cd4071'], [6 / 9, '#f1605d'], [7 / 9, '#fd9668'], [8 / 9, '#feca8d'], [1, '#fcfdbf']] },
+  { id: 'viridis', name: 'viridis', kind: 'size', stops: [[0, '#440154'], [1 / 9, '#482878'], [2 / 9, '#3e4989'], [3 / 9, '#31688e'], [4 / 9, '#26828e'], [5 / 9, '#1f9e89'], [6 / 9, '#35b779'], [7 / 9, '#6ece58'], [8 / 9, '#b5de2b'], [1, '#fde725']] },
+  { id: 'magma', name: 'magma', kind: 'size', stops: [[0, '#000004'], [1 / 9, '#180f3d'], [2 / 9, '#440f76'], [3 / 9, '#721f81'], [4 / 9, '#9e2f7f'], [5 / 9, '#cd4071'], [6 / 9, '#f1605d'], [7 / 9, '#fd9668'], [8 / 9, '#feca8d'], [1, '#fcfdbf']] },
+  { id: 'inferno', name: 'inferno', kind: 'size', stops: even('#000004', '#1b0c41', '#4a0c6b', '#781c6d', '#a52c60', '#cf4446', '#ed6925', '#fb9b06', '#f7d13d', '#fcffa4') },
+  { id: 'plasma', name: 'plasma', kind: 'size', stops: even('#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786', '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921') },
+  { id: 'cividis', name: 'cividis（青と黄だけ）', kind: 'size', stops: even('#00224e', '#123570', '#3b496c', '#575d6d', '#707173', '#8a8678', '#a59c74', '#c3b369', '#e1cc55', '#fee838') },
+  { id: 'blues', name: '青の濃淡', kind: 'size', stops: even('#f7fbff', '#deebf7', '#c6dbef', '#9ecae1', '#6baed6', '#4292c6', '#2171b5', '#08519c', '#08306b') },
+  { id: 'greens', name: '緑の濃淡', kind: 'size', stops: even('#f7fcf5', '#e5f5e0', '#c7e9c0', '#a1d99b', '#74c476', '#41ab5d', '#238b45', '#006d2c', '#00441b') },
+  { id: 'oranges', name: '橙の濃淡', kind: 'size', stops: even('#fff5eb', '#fee6ce', '#fdd0a2', '#fdae6b', '#fd8d3c', '#f16913', '#d94801', '#a63603', '#7f2704') },
+  { id: 'bluered', name: '青・白・赤', kind: 'sign', stops: even('#1b306b', '#276ac3', '#80c1ef', '#f8f6f0', '#fbb47a', '#e15236', '#880e26') },
+  { id: 'purpleorange', name: '紫・白・橙', kind: 'sign', stops: even('#2d004b', '#542788', '#8073ac', '#b2abd2', '#d8daeb', '#f7f7f7', '#fee0b6', '#fdb863', '#e08214', '#b35806', '#7f3b08') },
+  { id: 'tealbrown', name: '緑青・白・茶', kind: 'sign', stops: even('#003c30', '#01665e', '#35978f', '#80cdc1', '#c7eae5', '#f5f5f5', '#f6e8c3', '#dfc27d', '#bf812d', '#8c510a', '#543005') },
+  { id: 'greenpurple', name: '緑・白・紫', kind: 'sign', stops: even('#00441b', '#1b7837', '#5aae61', '#a6dba0', '#d9f0d3', '#f7f7f7', '#e7d4e8', '#c2a5cf', '#9970ab', '#762a83', '#40004b') },
+  { id: 'bluedarkred', name: '青・黒・赤', kind: 'sign', stops: even('#9ecbff', '#3f86e0', '#1d4a94', '#101014', '#8f2a24', '#e0523f', '#ffc0a8') },
+  { id: 'twilight', name: '薄明', kind: 'cycle', stops: even('#e2d9e2', '#9ebbc9', '#6785be', '#5e43a5', '#2f1436', '#8e2c50', '#c0755e', '#d6bdab', '#e2d9e2') },
+  { id: 'turbo', name: 'turbo', kind: 'many', stops: even('#30123b', '#4662d7', '#36aaf9', '#1ae4b6', '#72fe5e', '#c8ef34', '#faba39', '#f66b19', '#ca2a04', '#7a0403') },
 ]
 
 const PRESET_BY_ID = new Map(PALETTE_PRESETS.map((p) => [p.id, p]))
@@ -171,6 +197,12 @@ function writeRow(data: Float32Array, row: number, fill: LutFill) {
     data[o + 2] = rgb[2]
     data[o + 3] = 1
   }
+}
+
+/** 配色の n 色（t = i/(n − 1) の色。線形） */
+export function specColors(spec: PaletteSpec, n: number): [number, number, number][] {
+  const stops = specStops(spec)
+  return Array.from({ length: n }, (_, i) => (spec === 'hue' ? hueRing(i / (n - 1)) : (stopsColor(stops, i / (n - 1)).map(srgbToLinear) as [number, number, number])))
 }
 
 /** 図の種類（色の行の既定が違う） */

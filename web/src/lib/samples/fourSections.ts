@@ -1,4 +1,4 @@
-// 欄「隠れた座標で切る」「隠れた座標の解」: 見えていない座標 w の値だけで、断面が出たり消えたりする式。
+// 欄「隠れた座標で切る」「隠れた座標の解」「どこまでも動かして残る形」: 見えていない座標 w の値だけで、断面が出たり消えたりする式。
 // 前半は w を動かして形の変わり目を見る例、後半は w だけの式（影のどの点の上でも、当てはまる w は同じ）。端を含むか・重なった解・
 // 値の無い所・0 が続く所を、式の下の「断面」の札で確かめられる。答えは shadowWalk.test.ts・fiber.test.ts・figures_nd.rs のテストにもある
 import type { Sample, SampleGroup, SampleItem } from '../samples.ts'
@@ -53,6 +53,30 @@ export const FOUR_CUT: SampleGroup = {
       ],
       view: { dims: 4, half: 5 },
     },
+  ],
+}
+
+/** w を実数全体で動かしたとき通る範囲（薄い層）と、今の w の切り口。境目は w の 2 次式の判別式（tests/nd_view.rs で照らし合わせる） */
+const whole = (label: string, latex: string, color: string, half: number, range: [number, number]): Sample => ({
+  label,
+  items: [{ latex, options: { color, hidden: { mode: 'slice', shell: true, count: 5, colormap: 'viridis', opacity: 'flat', density: 0.5 }, ranges: { w: [F`-\infty`, F`\infty`] } } }],
+  view: { dims: 4, half, playSlice: 3, sliceRange: range },
+})
+
+export const WHOLE_SWEEPS: SampleGroup = {
+  field: '高次元',
+  title: 'どこまでも動かして残る形',
+  samples: [
+    whole('はみ出さない球の列 — 中心が w、半径 √(1 + w²/4) の球。w をどこまで動かしても、薄い一葉双曲面 3(y² + z²) − x² = 3 の外へは出ない',
+      F`(x-w)^2+y^2+z^2=1+\frac{w^2}{4}`, BLUE, 5, [-4, 4]),
+    whole('球が掃く 2 つの円錐 — 中心 (w, 0, 0)、半径 |w| の球から内側をくり抜いた式。通るのは x² ≥ y² + z² の円錐の中だけ',
+      F`w^2-2xw+y^2+z^2=0`, ORANGE, 4, [-3, 3]),
+    whole('迷路の片側だけ — 左辺が w² なので、負になる所へは入れない。残るのは、空間を 2 つに分けるジャイロイドの片側',
+      F`\sin x\cos y+\sin y\cos z+\sin z\cos x=w^2`, GREEN, 5, [-1.2, 1.2]),
+    whole('ねじれたすき間 — w の 2 次式 x²w² + yw + z² = 0 に解がある所だけ。残るのは |y| ≥ 2|xz| で、4 枚の曲がった面が境目',
+      F`x^2w^2+yw+z^2=0`, PURPLE, 2.5, [-3, 3]),
+    whole('中身の詰まったハート — w = 0 でいちばん大きく、w が 0 から離れると縮んで消える。全部を重ねると、ハートの中身がすき間なく埋まる',
+      F`x^2z^3+\frac{9}{80}y^2z^3-\left(x^2+\frac94y^2+z^2-1\right)^3=w^2`, RED, 1.5, [-1, 1]),
   ],
 }
 

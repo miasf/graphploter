@@ -9,7 +9,7 @@ import { latexToText } from './latex.ts'
 import { functionDefinitionName } from './params.ts'
 
 /** off: 定義の行の今までの図。level: 値が c の点の全部。part は level の、成分 1 つ。path: 4 成分以上の曲線（part は色にする成分） */
-export type MultiView = 'off' | 'level' | 'fog' | 'slices' | 'field' | 'surface' | 'curve' | 'path'
+export type MultiView = 'off' | 'level' | 'shells' | 'cut' | 'grains' | 'fog' | 'slices' | 'field' | 'surface' | 'curve' | 'path'
 
 export interface MultiRow {
   view: MultiView
@@ -111,7 +111,10 @@ export function multiChoices(s: MultiSource): MultiChoice[] {
   if (s.args.length === 2) return [one('surface', '曲面', '(x, y) を動かしたときの値の点の全部（像）')]
   if (s.outs === 1)
     return [
+      one('shells', '透かし', '切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）'),
+      one('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'),
       one('level', '等値面', '値が c になる点の全部（逆像）'),
+      one('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'),
       one('fog', '霧', '空間の各点の値を、色と濃さで'),
       one('slices', '3 断面', '霧と、3 つの平面で切った値の色'),
     ]
@@ -145,7 +148,7 @@ export function multiPlot(s: MultiSource, r: MultiRow | undefined, level: (part:
   if (r?.norm && s.outs > 1) {
     if (s.args.length === 2) return `z=abs(${s.name}(x,y))`
     const size = `abs(${s.name}(${['x', 'y', 'z', ...s.args.slice(3).map((_, k) => text(r.at[k] ?? 1))].join(',')}))`
-    return r.view === 'fog' ? size : `${size}=${r.c[s.outs] ?? level(s.outs)}`
+    return r.view === 'fog' || r.view === 'shells' || r.view === 'cut' || r.view === 'grains' ? size : `${size}=${r.c[s.outs] ?? level(s.outs)}`
   }
   if (!r || r.view === 'off' || !multiChoices(s).some((c) => c.view === r.view)) return null
   if (r.view === 'surface') return `${s.name}(u,v)`
@@ -204,9 +207,12 @@ export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: stri
   if (!r || r.view === 'off') return s.outs > 1 && s.args.length <= 3 ? '今は矢印（ベクトル場）' : '見方を選ぶと図が出ます'
   const cut = s.args.length > 3 ? `（${s.args.slice(3).join(', ')} を決めた断面）` : ''
   const f = s.latexName.replace(/[\\{}]/g, '')
-  if (r.norm && s.outs > 1) return (s.args.length === 2 ? `高さ = |${f}|` : r.view === 'fog' ? `領域の各点の |${f}|` : `|${f}| = c の点の全部（逆像）`) + cut
+  if (r.norm && s.outs > 1) return (s.args.length === 2 ? `高さ = |${f}|` : r.view === 'fog' || r.view === 'shells' || r.view === 'cut' || r.view === 'grains' ? `領域の各点の |${f}|` : `|${f}| = c の点の全部（逆像）`) + cut
   const what = {
     level: s.outs > 1 ? `成分 ${r.part + 1} = c の点の全部` : 'f = c の点の全部（逆像）',
+    shells: '領域の各点の値',
+    cut: '領域の各点の値',
+    grains: '領域の各点の値',
     fog: '領域の各点の値',
     slices: '領域の各点の値',
     field: '点ごとの矢印',
@@ -221,7 +227,7 @@ export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: stri
 export function savedMultiRow(v: unknown): MultiRow | undefined {
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
-  const views: MultiView[] = ['off', 'level', 'fog', 'slices', 'field', 'surface', 'curve', 'path']
+  const views: MultiView[] = ['off', 'level', 'shells', 'cut', 'grains', 'fog', 'slices', 'field', 'surface', 'curve', 'path']
   if (!views.includes(o.view as MultiView)) return undefined
   const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e30
   const list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 10) : [])

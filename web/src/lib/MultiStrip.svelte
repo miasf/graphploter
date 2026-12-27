@@ -56,7 +56,7 @@
   <button type="button" class="read" aria-expanded={open} title={source.args.length === 1 ? '成分ごとのグラフと、点の値' : '点の値とヤコビ行列'} onmousedown={(e) => e.preventDefault()} onclick={onOpen}><span>{multiText(source, row, hidden)}</span></button>
   {#each { length: rows } as _, k (k)}
     <div class="line" class:tall={source.outs === 1 || source.args.length === 1}>
-      {#if row && (row.view === 'fog' || row.view === 'slices' || row.view === 'path')}
+      {#if row && (row.view === 'shells' || row.view === 'cut' || row.view === 'grains' || row.view === 'fog' || row.view === 'slices' || row.view === 'path')}
         <div class="bar">{@render children?.()}</div>
       {:else if k < parts.length && levels[parts[k]]}
         {@const p = parts[k]}

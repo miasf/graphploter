@@ -3,7 +3,7 @@
   // 実数モード: スライダー / 複素数モード: 複素平面の上で点を動かす
   import ComplexPad from './ComplexPad.svelte'
   import MathInput from './MathInput.svelte'
-  import { addButtons, formatNumber, formatShown, prettyName, sliderStep } from './params'
+  import { addButtons, formatShown, prettyName, sliderStep } from './params'
   import { missingOf } from './evalExpr'
   import type { ParamValue, SliderStyle } from './types'
 
@@ -55,14 +55,14 @@
 
   function toggleComplex() {
     const complex = !slider.complex
-    onSlider({ ...slider, complex, stack: complex ? false : slider.stack })
+    onSlider({ ...slider, complex, stack: complex ? false : slider.stack, stackAt: complex ? undefined : slider.stackAt })
     if (!complex && value.im !== 0) onChange(value.re, 0) // 実数モードに戻すときは虚部を 0 に
   }
 
-  /** 範囲で重ねる: 最小値〜最大値で動かしたときに図形が通る領域を描く（実数だけ） */
+  /** 範囲で重ねる: 最小値〜最大値で動かしたときに図形が通る領域を描く（実数だけ）。スライダーは残し、動かしたらその値の図形も重ねる */
   function toggleStack() {
     const stack = !slider.stack
-    onSlider({ ...slider, stack, complex: stack ? false : slider.complex })
+    onSlider({ ...slider, stack, stackAt: undefined, complex: stack ? false : slider.complex })
     if (stack && value.im !== 0) onChange(value.re, 0)
   }
 </script>
@@ -71,16 +71,14 @@
   <!-- 切り替えで高さが変わる平面・スライダーは共通操作の後ろに置く。 -->
   <div class="modes">
     <button class="mode" class:on={slider.complex} aria-pressed={!!slider.complex} onclick={toggleComplex} title="複素数の値にする">複素数</button>
-    <button class="mode stack" class:on={slider.stack} aria-pressed={!!slider.stack} onclick={toggleStack} title="範囲で動かしたときに図形が通る領域を描く">範囲で重ねる</button>
+    <button class="mode stack" class:on={slider.stack} aria-pressed={!!slider.stack} onclick={toggleStack} title="範囲で動かしたときに図形が通る領域を描く（スライダーを動かすと、その値の図形も重ねる）">範囲で重ねる</button>
   </div>
   <div class="bounds">
     <MathInput small value={bounds[0]} label="{displayName} の最小値" onInput={(v) => setBound(0, v)} />
     <span class="dots">{slider.complex ? '≤ Re, Im ≤' : `≤ ${displayName} ≤`}</span>
     <MathInput small value={bounds[1]} label="{displayName} の最大値" onInput={(v) => setBound(1, v)} />
   </div>
-  {#if slider.stack}
-    <p class="value">{displayName} を {formatNumber(slider.min, step, slider.min)} 〜 {formatNumber(slider.max, step, slider.max)} で動かして重ねています</p>
-  {:else if slider.complex}
+  {#if slider.complex}
     <ComplexPad re={value.re} im={value.im} min={slider.min} max={slider.max} {step} {onChange} />
     <div class="slider-row">
       <button class="play" class:on={playing} onclick={onPlay} aria-label="{displayName} を{playing ? '止める' : '円に沿って回す'}" title={playing ? '止める' : '絶対値を変えずに、円に沿って回す'}>{playing ? '❚❚' : '▶'}</button>
@@ -122,7 +120,6 @@
     </div>
   {/if}
 
-  {#if !slider.stack}
     <div class="step-row">
       <span>刻み</span>
       <MathInput
@@ -133,7 +130,6 @@
         onInput={(v) => onSlider({ ...slider, stepExpr: v })}
       />
     </div>
-  {/if}
   {#if error}
     <p class="error">
       {error}

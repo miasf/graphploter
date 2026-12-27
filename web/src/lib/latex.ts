@@ -10326,7 +10326,7 @@ function integralView(
     if (names.length === 3) {
       return {
         latex: cases!,
-        note: '領域の中を、被積分関数の値の色で塗る（赤は正・青は負、|値| が大きいほど濃い）',
+        note: '領域の中を、被積分関数の値の色で塗る',
         field: true,
         cases,
         ...swept,

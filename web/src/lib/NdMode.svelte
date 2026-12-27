@@ -143,10 +143,10 @@
   </div>
   {#if lens}
     <ul class="nd-look nd-share" aria-label="軸ごとの、画面に見えている割合">
-      {#each lines as a, i (a.key)}
+      {#each lines as a (a.key)}
         {@const s = axisShare(lens, Number(a.key))}
         <li title="{a.name} 軸の向き: 画面の中 {percent(s.shown)}%・奥行き {percent(s.depth ** 2)}%{s.depth ** 2 > 0.005 ? (s.depth > 0 ? '（正の側が手前）' : '（正の側が奥）') : ''}{s.rest > 0.005 ? `・どちらでもない ${percent(s.rest)}%` : ''}">
-          <b>{a.name}</b><i style:--share={s.shown} style:background-color={ndAxisColor(i)}></i>
+          <b>{a.name}</b><i style:--share={s.shown} style:color={ndAxisColor(Number(a.key))}></i>
         </li>
       {/each}
     </ul>
@@ -183,7 +183,8 @@
   .nd-turn output { width: 40px; text-align: right; font-variant-numeric: tabular-nums }
   .nd-share { top: 144px; gap: 8px; margin: 0; padding: 4px 10px; list-style: none; font-size: 12px }
   .nd-share li { width: 24px; text-align: center }
-  .nd-share i { display: block; height: 4px; border-radius: 2px; transform: scaleX(var(--share)); transform-origin: left }
+  /* 薄い所も軸の色にする（画面に出ていない軸も、どの色の座標か分かる） */
+  .nd-share i { display: block; height: 5px; border-radius: 2px; background: linear-gradient(currentColor, currentColor) 0 0 / calc(var(--share) * 100%) 100% no-repeat, color-mix(in srgb, currentColor 28%, transparent) }
   .tool { height: 32px; min-width: 32px; padding: 0 6px }
   .tool:disabled { opacity: 0.35; cursor: default }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }

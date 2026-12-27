@@ -1,6 +1,6 @@
 // valueColor.ts のテスト（文書 10 の SL3）。GLSL（COLORMAP_GLSL + VALUE_COLOR_GLSL）を glslEval で JS の数のまま計算し、
 // JS の valueColor と同じ色かを確かめる。範囲の両端・真ん中・範囲の外で、viridis・turbo・式の色の明暗
-import { COLORMAP_GLSL, COLORMAP_INDEX, VALUE_COLOR_GLSL, levelStep, validRange, valueColor, valueGradient, type ValueColormap } from './valueColor.ts'
+import { COLORMAP_GLSL, RAMP_GLSL, COLORMAP_INDEX, VALUE_COLOR_GLSL, levelStep, validRange, valueColor, valueGradient, type ValueColormap } from './valueColor.ts'
 import { glslProgram } from './glslEval.ts'
 
 function check(actual: unknown, expected: unknown, msg = '') {
@@ -12,7 +12,10 @@ function ok(cond: boolean, msg: string) {
   if (!cond) throw new Error(msg)
 }
 
-const glsl = glslProgram(COLORMAP_GLSL + VALUE_COLOR_GLSL)
+// 選んだ配色の表はテクスチャなので、ここでは読む所だけ差し替える（表の色は valueRamp.test.ts と画面で確かめる）
+if (!COLORMAP_GLSL.includes(RAMP_GLSL)) throw new Error('配色の表の GLSL が見つからない')
+const glsl = glslProgram(COLORMAP_GLSL.replace(RAMP_GLSL, 'vec3 cmapRamp(float t) { return vec3(t); }\n') + VALUE_COLOR_GLSL)
+check(glsl.call('colormap', 0.25, 7, [0, 0, 0]), [0.25, 0.25, 0.25], '選んだ配色の番号')
 
 // 解釈器そのものの確かめ（成分の取り出し・広げ方・繰り返し・三項演算子）
 {

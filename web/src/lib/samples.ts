@@ -21,7 +21,7 @@ import { GROUP as DISCRETE } from './samples/discrete.ts'
 import { GROUP as GROUP_PROBABILITY } from './samples/probability.ts'
 import { GROUP as GROUP_NUMERICS } from './samples/numerics.ts'
 import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
-import { FOUR_CUT, HIDDEN_SOLUTIONS } from './samples/fourSections.ts'
+import { FOUR_CUT, HIDDEN_SOLUTIONS, WHOLE_SWEEPS } from './samples/fourSections.ts'
 import { ANCHORS } from './samples/anchors.ts'
 import { MEASURED, NUMBERED } from './samples/countable.ts'
 // 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
@@ -4320,6 +4320,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   GROUP_KNOTS,
   FOUR_CUT,
   HIDDEN_SOLUTIONS,
+  WHOLE_SWEEPS,
   ANCHORS,
   NUMBERED,
   MEASURED,

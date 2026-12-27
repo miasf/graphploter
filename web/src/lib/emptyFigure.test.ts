@@ -26,6 +26,10 @@ for (const [kind, want] of [
 }
 // 理由が分からないときは、空と言わない
 check('分からない', surfaceSizeText('z = f(x, y)', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
+// 箱の端のふただけがある立体は、箱いっぱい（解の無い式には、ふたも無い）
+const cap = { positions: new Float32Array(9), normals: new Float32Array(9), indices: new Uint32Array([0, 1, 2]) }
+check('箱いっぱい', surfaceSizeText('範囲で重ねた立体', nothing, false, cap), '表示範囲の全体に広がっています（中に境の面は見つかりません）')
+check('ふたも無い', surfaceSizeText('範囲で重ねた立体', nothing), 'この表示範囲では、描ける所が見つかりません（空とは限りません）')
 // 初めから図の無い行には、何も足さない
 for (const kind of ['a の定義', '平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描くか、4 次元の図形として見るには次元を 4 にしてください）', 'A の定義（値が 2×2 の行列の関数）']) {
   check(kind, surfaceSizeText(kind, nothing), '')

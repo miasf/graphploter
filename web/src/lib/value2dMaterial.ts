@@ -12,7 +12,7 @@
  *   画素ごとにずらした 32 点の色を、中心に重みのある平均（標準偏差 0.5 画素の正規分布）にする。規則正しい点や、画素の四角い平均だと、
  *   画素と同じくらいの細かさの縞から、本当は無い輪や縞が浮き出て、拡大縮小で点滅する
  * - 等値線: 二重数の勾配で、いちばん近い段までの距離を画素で出し（|v − 段| / |∇v · 画素|）、線の太さとの差でなめらかに塗る。
- *   fwidth より正確で、急な所でも太さがそろう。線どうしが 10 画素より近づいたら薄くし、3 画素で消す（一様に塗ると値の色が見えなくなり、
+ *   fwidth より正確で、急な所でも太さがそろう。線どうしが 5.5 画素より近づいたら薄くし、2.8 画素で消す（一様に塗ると値の色が見えなくなり、
  *   残すと拡大縮小で模様が点滅する）
  * - 領域の縁: 不等式ごとに、境目までの距離（G / |∇G · 画素|）で塗る割合を決める（格子の階段が出ない）
  * - 色の段（文書 12 の IV2）・x・y の格子線も、メッシュの塗り（surfaceMaterial）と同じ見た目
@@ -21,6 +21,7 @@
  */
 import * as THREE from 'three'
 import { GPU2D_VERTEX, type Gpu2dInfo } from './gpu2dMaterial.ts'
+import { RAMP, rampTexture, zeroed, type ValueColors } from './valueRamp.ts'
 import { COLORMAP_GLSL, COLORMAP_INDEX, VALUE_COLOR_GLSL, levelStep, validRange, type ValueColormap } from './valueColor.ts'
 import { bandStep } from './bands.ts'
 
@@ -33,6 +34,7 @@ export interface Value2dUniforms {
   uRange: { value: THREE.Vector2 }
   /** 色の対応表（COLORMAP_INDEX） */
   uColormap: { value: number }
+  uRampTex: { value: THREE.Texture | null }
   /** 式の色（線形。式の色の明暗に使う） */
   uBase: { value: THREE.Color }
   /** 等値線の間隔（0 なら引かない） */
@@ -74,7 +76,7 @@ float vLine(float v, float g, float step) {
   float width = uGridWidth * uRatio;
   float hw = 0.5 * width;
   float line = (1.0 - smoothstep(hw - 0.5, hw + 0.5, d)) * min(width, 1.0);
-  return line * (1.0 - smoothstep(0.1, 0.3, w));
+  return line * (1.0 - smoothstep(0.18, 0.36, w));
 }
 float vBand(float v, float g, float step, vec2 range) {
   if (!(step > 0.0) || !(abs(v) < 1e30)) return 0.0;
@@ -222,6 +224,7 @@ export function value2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
   const uniforms: Value2dUniforms = {
     uRange: { value: new THREE.Vector2(0, 1) },
     uColormap: { value: 0 },
+    uRampTex: { value: null },
     uBase: { value: new THREE.Color(1, 1, 1) },
     uLevel: { value: 0 },
     uBandStep: { value: 0 },
@@ -256,6 +259,8 @@ export function value2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
 export interface Value2dLook {
   range: [number, number]
   colormap: number
+  /** 選んだ配色（colormap が RAMP のとき） */
+  colors?: ValueColors
   /** 等値線の間隔（0 なら引かない） */
   level: number
   bandStep: number
@@ -278,18 +283,20 @@ export function value2dLook(
     opacity: number
     paintRange?: unknown
     bands?: number
+    valueColors?: ValueColors
     hidden?: { colormap?: ValueColormap }
     grid: { enabled: boolean; x: number; y: number; z: number; width: number }
   },
 ): Value2dLook {
-  const range = validRange(style.paintRange) ?? [paint[0], paint[1]]
+  const range = zeroed(validRange(style.paintRange) ?? paint, style.valueColors)
   const g = style.grid
   const sp = (v: number) => (g.enabled && Number.isFinite(v) && v > 0 ? v : 0)
   const opacity = Math.min(1, Math.max(0, style.opacity))
   const n = style.bands ?? 0
   return {
     range: [range[0], range[1]],
-    colormap: COLORMAP_INDEX[style.hidden?.colormap ?? 'viridis'],
+    colormap: style.valueColors ? RAMP : COLORMAP_INDEX[style.hidden?.colormap ?? 'viridis'],
+    colors: style.valueColors,
     level: sp(g.z > 0 ? g.z : levelStep(range)),
     bandStep: n > 0 ? bandStep(range[0], range[1], n) : 0,
     grid: [sp(g.x), sp(g.y)],
@@ -306,13 +313,14 @@ export function value2dLook(
  */
 export function heat2dLook(
   range: readonly [number, number],
-  style: { heightColor?: ValueColormap | null; bands?: number; grid: { enabled: boolean; z: number } },
+  style: { valueColors?: ValueColors; heightColor?: ValueColormap | null; bands?: number; grid: { enabled: boolean; z: number } },
 ): Partial<Value2dLook> {
   const n = style.bands ?? 0
   const z = style.grid.z
   return {
     range: [range[0], range[1]],
-    colormap: style.heightColor ? COLORMAP_INDEX[style.heightColor] : HEAT_SHADE,
+    colormap: style.valueColors ? RAMP : style.heightColor ? COLORMAP_INDEX[style.heightColor] : HEAT_SHADE,
+    colors: style.valueColors,
     level: style.grid.enabled && Number.isFinite(z) && z > 0 ? z : 0,
     bandStep: n > 0 ? bandStep(range[0], range[1], n) : 0,
   }
@@ -322,6 +330,7 @@ export function heat2dLook(
 export function setValue2dLook(u: Value2dUniforms, look: Value2dLook, color: THREE.ColorRepresentation) {
   u.uRange.value.set(look.range[0], look.range[1])
   u.uColormap.value = look.colormap
+  u.uRampTex.value = look.colors ? rampTexture(look.colors) : null
   u.uBase.value.set(color)
   u.uLevel.value = look.level
   u.uBandStep.value = look.bandStep

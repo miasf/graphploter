@@ -4,6 +4,12 @@
 // 高さの色の範囲（D7）: 図形の高さのうち、縦の表示範囲に入るものの最小〜最大（発散型は ±最大）。
 
 /** 持ち上げの基準の高さ z₀（D8）: 縦の表示範囲に 0 が入っていれば 0、入っていなければ近いほうの端 */
+/**
+ * 図形の種類の文が、持ち上げ・高さの色を使える z = f(x, y) の曲面か。曲率の色分け・測地線の知らせが後ろに付いても同じ
+ * （付いたときに選ぶボタンが消えると、戻せなくなる）。回した面（4 次元以上）は縦に縮めても平面の塗り分けにならないので除く
+ */
+export const isGraphSurface = (kind: string | undefined) => /^z = f\(x, y\)(（(色は|測地線)[^）]*）)*$/.test(kind ?? '')
+
 export function liftBase(zmin: number, zmax: number): number {
   return Math.min(zmax, Math.max(zmin, 0))
 }

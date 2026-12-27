@@ -4,6 +4,7 @@
 
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
+import { RAMP, rampTexture, type ValueColors } from './valueRamp.ts'
 import type { HiddenStyle } from './types.ts'
 
 /**
@@ -40,6 +41,7 @@ export interface VolumeUniforms {
   /** 色を付ける値の範囲（外の値は描かない） */
   uRange: { value: THREE.Vector2 }
   uColormap: { value: number }
+  uRampTex: { value: THREE.Texture | null }
   /** 不透明度の形（0: 一様, 1: 値が大きいほど濃い, 2: 小さいほど濃い, 3: 何枚かの値の所だけ濃い, 4: 値 0 の近くだけ濃い, 5: |値| が大きいほど濃い） */
   uShape: { value: number }
   /** 濃さ（0〜1） */
@@ -94,9 +96,26 @@ export interface VolumeUniforms {
    */
   uNrm: { value: THREE.Data3DTexture | null }
   uNormals: { value: number }
+  /** 1 なら、テクスチャの b が値のある所の縁までの距離（負なら値がある側。切り欠き solidMaterial.ts） */
+  uEdge: { value: number }
+  /** テクスチャの値・縁までの距離に掛ける数（volumeGradient.ts の valueUnit） */
+  uUnit: { value: number }
+  uEdgeUnit: { value: number }
+  /** 切り欠き: 開く角の位置と向き（0 なら開かない） */
+  uOpenAt: { value: THREE.Vector3 }
+  uOpenSide: { value: THREE.Vector3 }
+  /** 切り欠き: 等値線の間隔・色の段の幅（0 なら無し） */
+  uLevel: { value: number }
+  /** 透かしの殻の値（小さい順）と枚数（shellMaterial.ts） */
+  uShells: { value: Float32Array }
+  uShellCount: { value: number }
+  /** 殻の値が不等間隔のとき（uUneven = 1）の、殻ごとの色の場所（0〜1） */
+  uShellPlaces: { value: Float32Array }
+  uUneven: { value: number }
+  uBandStep: { value: number }
 }
 
-const VERTEX = /* glsl */ `
+export const VOLUME_VERTEX = /* glsl */ `
 varying vec3 vWorld;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
@@ -109,6 +128,7 @@ const FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
 uniform sampler3D uTex;
+uniform float uUnit;
 uniform float uGradient;
 uniform sampler3D uNrm;
 uniform float uNormals;
@@ -181,7 +201,9 @@ vec3 argColor(vec2 z) {
 float gReads = 0.0; // テクスチャを読んだ回数（uProbe の数え用）
 float valueAt(vec3 q) {
   gReads += 1.0;
-  vec4 t = texture(uTex, q);
+  vec4 t = textureLod(uTex, q, 0.0);
+  t.r *= uUnit;
+  if (uComplex > 0.5) t.g *= uUnit;
   return uComplex > 0.5 ? length(t.rg) : t.r / max(t.g, 1e-3);
 }
 
@@ -292,7 +314,10 @@ void main() {
     vec3 p = cameraPosition + dir * t;
     vec3 q = (p - uBoxMin) / size;
     gReads += 1.0;
-    vec4 texel = texture(uTex, q);
+    vec4 texel = textureLod(uTex, q, 0.0);
+    texel.r *= uUnit;
+    if (uGradient > 0.5) texel.gba *= uUnit;
+    else if (uComplex > 0.5) texel.g *= uUnit;
     vec2 z = texel.rg;
     float v;
     if (uGradient > 0.5) {
@@ -398,37 +423,98 @@ void main() {
 }
 `
 
+const filled = new WeakMap<Float32Array, Float32Array>()
+/**
+ * 値の無い格子点のうち、縁のすぐ外の 2 層に、内側から延ばした値を入れた格子（ほかは NaN のまま）。縁の上の値を、格子の升ごとの段なしに補間するため。
+ * 26 の向きのそれぞれで、続けて 3 点に値があれば 2 次式、2 点なら 1 次式で延ばし、平均する
+ */
+export function fillOutside(values: Float32Array, n: number): Float32Array {
+  const had = filled.get(values)
+  if (had) return had
+  const out = values.slice()
+  const steps: [number, number, number, number][] = []
+  for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (x || y || z) steps.push([x, y, z, (z * n + y) * n + x])
+  for (let layer = 0; layer < 2; layer++) {
+    const from = out.slice()
+    const ok = Uint8Array.from(from, (v) => (Number.isFinite(v) ? 1 : 0))
+    let i = 0
+    for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+      if (ok[i]) continue
+      let [sum, count] = [0, 0]
+      for (const [dx, dy, dz, d] of steps) {
+        const [x2, y2, z2] = [x + 2 * dx, y + 2 * dy, z + 2 * dz]
+        if (x2 < 0 || y2 < 0 || z2 < 0 || x2 >= n || y2 >= n || z2 >= n || !ok[i + d] || !ok[i + 2 * d]) continue
+        const [x3, y3, z3] = [x2 + dx, y2 + dy, z2 + dz]
+        const third = x3 >= 0 && y3 >= 0 && z3 >= 0 && x3 < n && y3 < n && z3 < n && ok[i + 3 * d]
+        sum += third ? 3 * from[i + d] - 3 * from[i + 2 * d] + from[i + 3 * d] : 2 * from[i + d] - from[i + 2 * d]
+        count++
+      }
+      if (count) out[i] = sum / count
+    }
+  }
+  filled.set(values, out)
+  return out
+}
+
 /**
  * 値の格子（1 辺 n 点。x が最も速く変わる）から 3 次元のテクスチャを作る。定義されない所は描かない。
- * 長さが 2n³ なら複素数（実部・虚部の組）として、2 チャンネル（r, g）にする
+ * 長さが 2n³ なら複素数（実部・虚部の組）として、2 チャンネル（r, g）にする。edge（値のある所の縁までの距離）があれば、b に入れ、a には縁の外へ延ばした値（fillOutside）を入れる
  */
-export function volumeTexture(values: Float32Array | Uint16Array, n: number): THREE.Data3DTexture {
+export function volumeTexture(values: Float32Array | Uint16Array, n: number, edge?: Float32Array, unit = 1, edgeUnit = 1, float = false): THREE.Data3DTexture {
+  if (float && values instanceof Float32Array && values.length === n * n * n) return floatTexture(values, n, edge)
   const complex = values.length === 2 * n * n * n
   let half: Uint16Array
   if (values instanceof Uint16Array) {
     half = values
   } else if (complex) {
     half = new Uint16Array(values.length)
-    for (let i = 0; i < values.length; i++) half[i] = THREE.DataUtils.toHalfFloat(values[i])
+    for (let i = 0; i < values.length; i++) half[i] = THREE.DataUtils.toHalfFloat(values[i] / unit)
   } else {
     // 実数は (値, 1)、定義されない所は (0, 0) にする。NaN のまま入れると、スマホの GPU の多くは補間や比較で NaN を正しく扱わず
     // （0 や任意の値になる）、描かないはずの所（場合分けで値の無い所）が塗られる。補間した (値 · m, m) を m で割れば、
     // 定義される所と無い所の境目の近くでも、定義される所の値になる
-    half = new Uint16Array(2 * values.length)
+    const w = edge ? 4 : 2
+    half = new Uint16Array(w * values.length)
     const one = THREE.DataUtils.toHalfFloat(1)
+    const wide = edge && fillOutside(values, n)
     for (let i = 0; i < values.length; i++) {
       const v = values[i]
       if (Number.isFinite(v)) {
-        half[2 * i] = THREE.DataUtils.toHalfFloat(v)
-        half[2 * i + 1] = one
+        half[w * i] = THREE.DataUtils.toHalfFloat(v / unit)
+        half[w * i + 1] = one
       }
+      if (edge) half[w * i + 2] = THREE.DataUtils.toHalfFloat(edge[i] / edgeUnit)
+      if (wide && Number.isFinite(wide[i])) half[w * i + 3] = THREE.DataUtils.toHalfFloat(wide[i] / unit)
     }
   }
   const tex = new THREE.Data3DTexture(half, n, n, n)
-  tex.format = values instanceof Uint16Array ? THREE.RGBAFormat : THREE.RGFormat
+  tex.format = values instanceof Uint16Array || (edge && !complex) ? THREE.RGBAFormat : THREE.RGFormat
   tex.type = THREE.HalfFloatType
   tex.minFilter = THREE.LinearFilter
   tex.magFilter = THREE.LinearFilter
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping
+  tex.unpackAlignment = 1
+  tex.needsUpdate = true
+  return tex
+}
+
+/** 32 ビットのままのテクスチャ（値の桁の幅が、半精度の数に収まらない格子。OES_texture_float_linear のある GPU だけ） */
+function floatTexture(values: Float32Array, n: number, edge?: Float32Array): THREE.Data3DTexture {
+  const w = edge ? 4 : 2
+  const data = new Float32Array(w * values.length)
+  const wide = edge && fillOutside(values, n)
+  for (let i = 0; i < values.length; i++) {
+    if (Number.isFinite(values[i])) {
+      data[w * i] = values[i]
+      data[w * i + 1] = 1
+    }
+    if (edge) data[w * i + 2] = edge[i]
+    if (wide && Number.isFinite(wide[i])) data[w * i + 3] = wide[i]
+  }
+  const tex = new THREE.Data3DTexture(data, n, n, n)
+  tex.format = edge ? THREE.RGBAFormat : THREE.RGFormat
+  tex.type = THREE.FloatType
+  tex.minFilter = tex.magFilter = THREE.LinearFilter
   tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping
   tex.unpackAlignment = 1
   tex.needsUpdate = true
@@ -484,7 +570,7 @@ export function regionBounds(values: Float32Array, n: number, lo: number[], hi: 
 export function createVolumeMaterial(u: VolumeUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: u as unknown as Record<string, THREE.IUniform>,
-    vertexShader: VERTEX,
+    vertexShader: VOLUME_VERTEX,
     fragmentShader: FRAGMENT,
     side: THREE.FrontSide,
     transparent: true,
@@ -492,16 +578,28 @@ export function createVolumeMaterial(u: VolumeUniforms): THREE.ShaderMaterial {
   })
 }
 
-export function createVolumeUniforms(tex: THREE.Data3DTexture): VolumeUniforms {
+export function createVolumeUniforms(tex: THREE.Data3DTexture, edge = false): VolumeUniforms {
   return {
     uTex: { value: tex },
-    uGradient: { value: tex.format === THREE.RGBAFormat ? 1 : 0 },
+    uGradient: { value: tex.format === THREE.RGBAFormat && !edge ? 1 : 0 },
+    uEdge: { value: edge && tex.format === THREE.RGBAFormat ? 1 : 0 },
+    uOpenAt: { value: new THREE.Vector3() },
+    uOpenSide: { value: new THREE.Vector3() },
+    uLevel: { value: 0 },
+    uShells: { value: new Float32Array(16) },
+    uShellCount: { value: 0 },
+    uShellPlaces: { value: new Float32Array(16) },
+    uUneven: { value: 0 },
+    uUnit: { value: 1 },
+    uEdgeUnit: { value: 1 },
+    uBandStep: { value: 0 },
     uBoxMin: { value: new THREE.Vector3() },
     uBoxMax: { value: new THREE.Vector3(1, 1, 1) },
     uRayMin: { value: new THREE.Vector3() },
     uRayMax: { value: new THREE.Vector3(1, 1, 1) },
     uRange: { value: new THREE.Vector2(0, 1) },
     uColormap: { value: 0 },
+    uRampTex: { value: null },
     uShape: { value: 0 },
     uDensity: { value: 0.5 },
     uBands: { value: 5 },
@@ -525,8 +623,9 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture): VolumeUniforms {
 }
 
 /** 見せ方の設定を、材質の値にする。`paint` は 3 変数の関数の伝達関数（値の塗り。範囲の外の値も端の色で描く。文書 22 の RC9・D9） */
-export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, color: THREE.Color, opacity: number, paint = false) {
-  u.uColormap.value = ['viridis', 'turbo', 'shade'].indexOf(h?.colormap ?? 'viridis')
+export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, color: THREE.Color, opacity: number, paint = false, colors?: ValueColors) {
+  u.uColormap.value = colors ? RAMP : ['viridis', 'turbo', 'shade'].indexOf(h?.colormap ?? 'viridis')
+  u.uRampTex.value = colors ? rampTexture(colors) : null
   u.uShape.value = Math.max(0, ['flat', 'high', 'low', 'bands', 'zero', 'abs'].indexOf(h?.opacity ?? 'flat'))
   u.uDensity.value = h?.density ?? 0.5
   u.uBands.value = Math.max(1, h?.count ?? 5)
@@ -537,4 +636,26 @@ export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, 
   u.uLit.value = h?.lit === false ? 0 : 1
   u.uBase.value.copy(color)
   u.uOpacity.value = Math.max(0, Math.min(1, opacity))
+}
+
+const sorted = new WeakMap<object, Float32Array>()
+/** 格子の値の抜き出し（1 万個ほど）を小さい順に。値の無い点は除く。複素数の格子は絶対値 */
+export function sortedValues(mesh: { n: number; values: Float32Array | Uint16Array; unit?: number }): Float32Array {
+  const had = sorted.get(mesh.values)
+  if (had) return had
+  const { n, values } = mesh
+  const total = n ** 3
+  const complex = values.length === 2 * total
+  const half = values instanceof Uint16Array
+  // 格子の 1 列と歩幅がそろうと偏るので、格子の数と互いに素に近い歩幅にする
+  let step = Math.max(1, Math.floor(total / 10000))
+  while (step > 1 && (n % step === 0 || step % n === 0 || step % 2 === 0)) step++
+  const out: number[] = []
+  for (let i = 0; i < total; i += step) {
+    const v = half ? THREE.DataUtils.fromHalfFloat(values[4 * i]) * (mesh.unit ?? 1) : complex ? Math.hypot(values[2 * i], values[2 * i + 1]) : values[i]
+    if (Number.isFinite(v)) out.push(v)
+  }
+  const got = Float32Array.from(out).sort()
+  sorted.set(mesh.values, got)
+  return got
 }
