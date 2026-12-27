@@ -40,7 +40,7 @@ check('3 次元の等式', ids({ implicit: true }), ['slice', 'fieldshells', 'fi
   check('曲率を塗れる等式', [ids({ implicit: true, surface }), viewGroup(row({ implicit: true, surface }))?.value], [names, 'mean'])
   check('F の値を見せていれば、曲率より先', viewGroup(row({ implicit: true, surface, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, 'fieldshells')
 }
-check('3 変数の関数', [ids({ scalar: true, look: 'fog' }), viewGroup(row({ scalar: true }))?.value], [['shells', 'cut', 'grains', 'fog'], 'shells'])
+check('3 変数の関数', [ids({ scalar: true, look: 'fog' }), viewGroup(row({ scalar: true }))?.value], [['shells', 'cut', 'grains', 'slices', 'fog'], 'shells'])
 check('値の格子の描き方', (['cut', 'grains', 'fog'] as const).map((look) => [viewGroup(row({ implicit: true, look, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, hiddenChoice({ ...DEFAULT_HIDDEN, ...hiddenPatch(look === 'fog' ? 'volume' : look) }, look)]), [['fieldcut', 'cut'], ['fieldgrains', 'grains'], ['field', 'volume']])
 check('領域', ids({ region: true }), ['slice', 'fog'])
 check('ベクトル場', viewGroup(row({ field: 'lic', flat: true }))?.value, 'lic')

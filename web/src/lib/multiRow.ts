@@ -115,8 +115,8 @@ export function multiChoices(s: MultiSource): MultiChoice[] {
       one('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'),
       one('level', '等値面', '値が c になる点の全部（逆像）'),
       one('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'),
+      one('slices', '3 断面', '1 点を通る 3 枚の面を、値の色で塗る。点は小窓の十字で動かす（色 = 値）'),
       one('fog', '霧', '空間の各点の値を、色と濃さで'),
-      one('slices', '3 断面', '霧と、3 つの平面で切った値の色'),
     ]
   const parts = Array.from({ length: s.outs }, (_, k) => one('level', `成分 ${k + 1}`, `${k + 1} つ目の成分が c になる点の全部`, k))
   if (s.outs === 2) return [one('curve', '交線', '2 つの成分が、どちらも決めた値になる点の全部（逆像）'), ...parts]

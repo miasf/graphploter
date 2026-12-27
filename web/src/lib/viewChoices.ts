@@ -78,7 +78,7 @@ export function firstView(before: string, after: string, names: readonly string[
 const c = (id: string, label: string, title: string): ViewChoice => ({ id, label, title })
 
 /** 等式 F = 0 の、F の値を色で読む見せ方。3 次元の等式と、隠れた座標を使う等式（今の断面の上の値）で同じもの */
-const FIELD_LOOKS = { shells: 'fieldshells', cut: 'fieldcut', grains: 'fieldgrains', fog: 'field' } as const
+const FIELD_LOOKS: Partial<Record<VolumeLook, string>> = { shells: 'fieldshells', cut: 'fieldcut', grains: 'fieldgrains', fog: 'field' }
 const FIELD_CHOICES = [
   c('fieldshells', '値の透かし', '切らずに、F の値の目盛りごとの面を薄い殻で重ねる（色 = 値）'),
   c('fieldcut', '値の切り欠き', '箱の中を F の値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）'),
@@ -89,13 +89,13 @@ const FIELD_CHOICES = [
 const CURVATURES = [c('gauss', 'ガウス曲率', '曲がり方 K を色で（正は赤・負は青）'), c('mean', '平均曲率', '曲がり方 H を色で')]
 /** F の値の見せ方なら、値の格子の描き方。違えば undefined */
 export function fieldLook(id: string): VolumeLook | undefined {
-  return (Object.keys(FIELD_LOOKS) as (keyof typeof FIELD_LOOKS)[]).find((k) => FIELD_LOOKS[k] === id)
+  return (Object.keys(FIELD_LOOKS) as VolumeLook[]).find((k) => FIELD_LOOKS[k] === id)
 }
 
 /** 断面だけ・通過範囲を重ねる・通過範囲だけ、の今の値 */
 export function hiddenChoice(s: HiddenStyle, look: VolumeLook = 'fog'): string {
   if (s.mode === 'volume' && look !== 'fog') return look
-  if (s.mode === 'field') return FIELD_LOOKS[look]
+  if (s.mode === 'field') return FIELD_LOOKS[look] ?? look
   return s.mode === 'slice' ? (s.shell ? 'both' : 'slice') : s.mode
 }
 /** 選んだものを、見せ方の設定に直す */
@@ -144,11 +144,11 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
   if (r.complex === 'plane' && !r.flat)
     return { name: '縦の軸', value: r.complexMode ?? 'off', choices: [c('off', '平面', '縦は 0'), ...(r.curve ? [c('param', '媒介変数', '縦を媒介変数に')] : []), c('abs', '|f|', '縦を絶対値に'), c('arg', 'arg f', '縦を偏角に'), c('re', 'Re f', '縦を実部に'), c('im', 'Im f', '縦を虚部に')] }
   if (r.region && !r.flat) return { name: '領域の見せ方', value: r.style.mode === 'fog' ? 'fog' : 'slice', choices: [c('slice', '面', '境目の面'), c('fog', '霧', '領域の中身を薄く塗る')] }
-  if (r.scalar && !r.flat) return { name: '値の見せ方', value: r.look ?? 'shells', choices: [c('shells', '透かし', '切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）'), c('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'), c('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'), c('fog', '霧', '値に色と濃さを付けて重ねる')] }
+  if (r.scalar && !r.flat) return { name: '値の見せ方', value: r.look ?? 'shells', choices: [c('shells', '透かし', '切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）'), c('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'), c('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'), c('slices', '3 断面', '1 点を通る 3 枚の面を、値の色で塗る。点は小窓の十字で動かす（色 = 値）'), c('fog', '霧', '値に色と濃さを付けて重ねる')] }
   if (r.implicit && !r.flat) {
     const s = r.surface
     const bends = s?.curvature ? CURVATURES : []
-    return { name: '等式の見せ方', value: r.style.mode === 'field' ? FIELD_LOOKS[r.look ?? 'shells'] : (s?.curvatureOn ?? 'slice'), choices: [c('slice', '面', 'F = 0 の面'), ...FIELD_CHOICES, ...bends] }
+    return { name: '等式の見せ方', value: r.style.mode === 'field' ? (FIELD_LOOKS[r.look ?? 'shells'] ?? 'slices') : (s?.curvatureOn ?? 'slice'), choices: [c('slice', '面', 'F = 0 の面'), ...FIELD_CHOICES, ...bends] }
   }
   if (r.surface && !r.flat) {
     const s = r.surface

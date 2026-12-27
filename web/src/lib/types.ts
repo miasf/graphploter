@@ -81,8 +81,9 @@ export interface HiddenStyle {
    */
   log?: boolean
 }
-/** 値の格子（3 変数の関数・w = f・陰関数の F の値・体積分）の描き方: shells は目盛りの値ごとの面を透けた殻で重ねる（切らずに中が見える。shellMaterial.ts）、cut は手前の角を切り開いた不透明な立体（色がそのまま値）、grains は色の粒（grains.ts）、fog は霧（伝達関数） */
-export type VolumeLook = 'shells' | 'cut' | 'grains' | 'fog'
+/** 値の格子（3 変数の関数・w = f・陰関数の F の値・体積分）の描き方: shells は目盛りの値ごとの面を透けた殻で重ねる（切らずに中が見える。shellMaterial.ts）、cut は手前の角を切り開いた不透明な立体（色がそのまま値）、grains は色の粒（grains.ts）、slices は十字の点を通る 3 枚の面、fog は霧（伝達関数） */
+export type VolumeLook = 'shells' | 'cut' | 'grains' | 'slices' | 'fog'
+export const VOLUME_LOOKS: readonly VolumeLook[] = ['shells', 'cut', 'grains', 'slices', 'fog']
 /** 切り口の深さの初めの値（0〜1） */
 export const CUT_DEPTH = 0.5
 /** 決めていなければ透かし（自動で切り抜かない。12-27 に利用者が決めた）。前の版で霧の設定（hidden）を変えて保存した行は、霧のまま */
@@ -317,6 +318,8 @@ export interface PlotStyle {
   /** 値の格子の描き方（volumeLookOf）と、切り口の深さ */
   volumeLook?: VolumeLook
   cutDepth?: number
+  /** ⚙ の値（Viewer は、3 枚の断面の十字の点だけを読む。tripleSlices.ts の crossOf） */
+  view?: Record<string, number | string | boolean>
   /** 高さの色の範囲を借りる行の id（幕と曲面で色をそろえる。IV6）。無ければ自分の高さの範囲 */
   heightRangeOf?: number
   /**

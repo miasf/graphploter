@@ -49,7 +49,10 @@ const calm = async (page) => {
 }
 const press = async (page, label) => {
   await page.evaluate((t) => [...document.querySelectorAll('.multi-strip button')].find((b) => b.textContent.trim() === t).click(), label)
-  await page.waitForTimeout(1200)
+  await page.waitForTimeout(700)
+  // 重い計算の途中の文（「計算に 2 秒かかっています」）を、種類と読まない
+  await page.waitForFunction(() => !/計算中|かかっています/.test(document.querySelector('aside').innerText), null, { timeout: 20000 }).catch(() => {})
+  await page.waitForTimeout(500)
 }
 const slide = async (page, name, v) => {
   await page.evaluate(([n, v]) => {
@@ -63,9 +66,9 @@ const value = (page, name) => page.evaluate((n) => document.querySelector(`.mult
 
 /** 式, 打った直後の種類, [見方, 種類]… */
 const TYPES = [
-  ['3 変数', 'f\\left(x,y,z\\right)=x^2+y^2-z^2', '陰関数', [['霧', '3 変数の関数の伝達関数'], ['3 断面', '3 変数の関数の伝達関数'], ['等値面', '陰関数'], ['等値面', 'f の定義']]],
-  ['ほかの文字', 'g\\left(a,b,c\\right)=a^2+b^2+c^2', '陰関数', [['霧', '3 変数の関数の伝達関数']]],
-  ['4 変数', 'f\\left(x,y,z,w\\right)=xw+yz', '陰関数', [['霧', '3 変数の関数の伝達関数']]],
+  ['3 変数', 'f\\left(x,y,z\\right)=x^2+y^2-z^2', '3 変数の関数の値', [['等値面', '陰関数'], ['霧', '3 変数の関数の値'], ['3 断面', '3 変数の関数の値'], ['3 断面', 'f の定義']]],
+  ['ほかの文字', 'g\\left(a,b,c\\right)=a^2+b^2+c^2', '3 変数の関数の値', [['霧', '3 変数の関数の値']]],
+  ['4 変数', 'f\\left(x,y,z,w\\right)=xw+yz', '3 変数の関数の値', [['霧', '3 変数の関数の値'], ['等値面', '陰関数']]],
   ['平面から空間', 'F\\left(x,y\\right)=\\left(x\\cos y,x\\sin y,y\\right)', '媒介変数表示の曲面', [['曲面', 'F の定義（ベクトル場）']]],
   ['空間から平面', 'F\\left(x,y,z\\right)=\\left(x^2+y^2,z\\right)', 'F の定義（ベクトル場）', [['交線', '連立方程式の曲線'], ['成分 1', '陰関数'], ['成分 1', 'F の定義（ベクトル場）']]],
   ['4 変数から空間', 'F\\left(x,y,z,w\\right)=\\left(xw,yw,zw\\right)', 'ベクトル場', [['成分 2', '陰関数']]],
@@ -79,6 +82,7 @@ const TYPES = [
     // 位置は、計算が終わる前から同じ
     const early = await places(page)
     await page.waitForFunction(() => document.querySelector('aside li.item .status .info, aside li.item .status .error'), null, { timeout: 15000 }).catch(() => {})
+    await calm(page)
     check(`${name}: 打った直後の図`, (await kinds(page))[0], first)
     const at = early
     for (const [label, kind] of steps) {
@@ -98,6 +102,7 @@ const TYPES = [
     // 打った行（空の行を飛ばして、式で探す）の、画面に出ている値
     const text = () => page.evaluate(() => [...document.querySelectorAll('aside li.item')].find((li) => li.querySelector('math-field')?.value.includes('1,2,3,1'))?.innerText ?? '行が無い')
     check('ほかの行の f(1, 2, 3, 1) = 13', /(^|\D)13(\D|$)/.test(await text()) || (await text()), true)
+    await press(page, '等値面')
     await calm(page)
     const at = await places(page)
     await slide(page, 'c', 8)
@@ -126,7 +131,7 @@ const TYPES = [
     await press(page, '霧')
     check('390: 霧の前後で位置は同じ', await places(page), at)
     // 残りの引数を動かしても、色の基準は同じ
-    const scale = () => page.evaluate(() => document.querySelector('.multi-strip .color-scale').innerText)
+    const scale = () => page.evaluate(() => document.querySelector('.multi-strip .bar').innerText)
     await slide(page, 'w', -4)
     const before = await scale()
     await slide(page, 'w', 5)

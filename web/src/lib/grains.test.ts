@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { shellLevels, shellPlaces } from './shellMaterial.ts'
 import { grainHit, pickGrains } from './grains.ts'
-import { definedBounds, levelHit, openCorner, solidHit } from './solidMaterial.ts'
+import { definedBounds, levelHit, openCorner, placeSheets, solidHit } from './solidMaterial.ts'
 import { createVolumeUniforms, volumeTexture } from './volumeMaterial.ts'
 
 let failures = 0
@@ -60,6 +60,12 @@ check('深さ 0 は開かない', openCorner(u, L, H, new THREE.Vector3(-3, -5, 
   openCorner(w, L2, H2, new THREE.Vector3(9, 9, 9), 0)
   const round = solidHit(down(0.3, 0.1), w, { n, values: part, edge })!
   check('球の縁', Math.abs(Math.hypot(round.point.x, round.point.y, round.point.z - 1) - 0.8) < 0.01 && Math.abs(round.value - f(round.point)) < 1e-3, round)
+  // 3 断面: 上から見て、横の面（z = 0.5）に当たる。値の無い所は通り抜ける
+  check('3 断面を置く', placeSheets(w, [0.2, 0.3, 0.5]) && !placeSheets(w, [0.2, 0.3, 0.5]) && w.uOpenSide.value.x === 0)
+  const sheet = solidHit(down(-0.4, 0.1), w, { n, values })!
+  check('3 断面の横の面', Math.abs(sheet.point.z - 0.5) < 1e-6 && Math.abs(sheet.value - f(sheet.point)) < 1e-4, sheet)
+  check('値の無い所の面は無い', solidHit(down(-1.5, 0.1), w, { n, values: part, edge }) === null)
+  w.uPlanes.value = 0
   // 透かし: 上から見て初めの目盛りの面（1 + 2x − y + 3z は上ほど大きいので、箱の上の面での値のすぐ下の目盛り）
   w.uShells.value.set([-2, 0, 2, 4, 6])
   w.uShellCount.value = 5

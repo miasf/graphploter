@@ -21,7 +21,7 @@
     /** 点の値・ヤコビ行列・成分のグラフの札（MultiCard.svelte）が開いているか・開け閉め */
     open?: boolean
     onOpen?: () => void
-    /** 値の色の帯（霧・3 断面のとき。値のスライダーと同じ場所に出す） */
+    /** 値の色の帯（透かし・切り欠き・粒・3 断面・霧のとき。値のスライダーと同じ場所に出す） */
     children?: Snippet
   }
   let { source, row, levels, ranged = false, range, hidden, onChoose, onLevel, onAt, open = false, onOpen, children }: Props = $props()
@@ -148,9 +148,6 @@
   .bar {
     flex: 1;
     min-width: 0;
-  }
-  .bar :global(.color-scale) {
-    margin: 0;
   }
   .ranges {
     height: 86px;

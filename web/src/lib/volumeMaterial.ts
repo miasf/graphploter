@@ -104,6 +104,8 @@ export interface VolumeUniforms {
   /** 切り欠き: 開く角の位置と向き（0 なら開かない） */
   uOpenAt: { value: THREE.Vector3 }
   uOpenSide: { value: THREE.Vector3 }
+  /** 1 なら、切り欠きの代わりに uOpenAt を通る 3 枚の面を塗る（solidMaterial.ts） */
+  uPlanes: { value: number }
   /** 切り欠き: 等値線の間隔・色の段の幅（0 なら無し） */
   uLevel: { value: number }
   /** 透かしの殻の値（小さい順）と枚数（shellMaterial.ts） */
@@ -602,6 +604,7 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture, edge = false): Vo
     uEdge: { value: edge && tex.format === THREE.RGBAFormat ? 1 : 0 },
     uOpenAt: { value: new THREE.Vector3() },
     uOpenSide: { value: new THREE.Vector3() },
+    uPlanes: { value: 0 },
     uLevel: { value: 0 },
     uShells: { value: new Float32Array(16) },
     uShellCount: { value: 0 },

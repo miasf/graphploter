@@ -1249,7 +1249,8 @@
           .filter((n) => item.usedParams.includes(n)),
   )
   /** 式のすぐ下の ℂ（⚙「座標を複素数にする」と同じ） */
-  const complexButton = $derived(!item.param && complexButtonOffered(showComplexCoords, !!item.complexCoords, item.kind, hiddenCoords))
+  // 多変数関数の定義の行には出さない（見方ごとに種類が変わり、帯が出たり消えたりして下の行が動く。使うときは f(x, y, z) = c と書く）
+  const complexButton = $derived(!item.param && (!multiView || !!item.complexCoords) && complexButtonOffered(showComplexCoords, !!item.complexCoords, item.kind, hiddenCoords))
   /** 3 変数の関数 f(x, y, z)（= の無い式。文書 10 の D4）。3D は伝達関数、2D は断面の値の塗り */
   const scalarField = $derived(/^3 変数の関数/.test(item.kind ?? ''))
   /** 見せ方。3 変数の関数は、いつも伝達関数（見せ方を選ぶ欄は出さない） */
@@ -3166,8 +3167,10 @@
       <!-- 計算時間（〇〇 ms）は桁数が変わっても幅が変わらないようにする。
            そうしないと、1桁 ⇔ 2桁で改行の位置が変わり、下の行が上下にカクカク動く -->
       {#snippet infoText(text: string)}
-        {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(text)}
-        {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{text}{/if}
+        <!-- 「伝達関数」は霧だけの呼び名。同じ格子を透かし・3 断面などでも描くので、値と書く -->
+        {@const shown = text.replace(/(?:の値)?の伝達関数（/, 'の値（')}
+        {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
+        {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{shown}{/if}
       {/snippet}
       <p class="info" class:kind-reserve={!!infoGhosts} class:loose={!!item.linearLoose}>
         {#if infoGhosts}
@@ -4821,6 +4824,8 @@
                   色がそのまま値です（線は等値線）。切り口の深さは、色の帯の右のスライダー（2 度押しで初めの深さ）。角は、いつも見ている側が開きます。
                 {:else if volumeRow && look === 'grains'}
                   表示範囲の箱を小さな立方体に分け、1 つずつ球で表しています。色 = 真ん中の値、球の体積 ∝ |値|（0 の所は点になります）。
+                {:else if volumeRow && look === 'slices'}
+                  1 点を通る 3 枚の面を値の色で塗っています（線は等値線）。点は、小窓の十字か、「3 つの断面」の欄で動かせます。
                 {:else if scalarField && !complexVolume}
                   f(x, y, z) の値に色と不透明度を割り当て、表示範囲の箱の中を光線で重ね塗りしています。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（外の値は端の色）。値の符号がどこでも同じなら、不透明度の既定は「|値| が大きいほど濃い」。2D にすると、断面の上の値で塗ります。

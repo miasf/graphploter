@@ -182,7 +182,7 @@ export interface SavedItem {
   /** 高さの色（文書 12 の IV3。viridis・shade・signed。古い保存データには無い。無ければ今までの塗り方） */
   heightColor?: string
   /** 値で塗る図の配色（valueRamp.ts の savedColors で検査して読む） */
-  volumeLook?: 'shells' | 'cut' | 'grains' | 'fog'
+  volumeLook?: 'shells' | 'cut' | 'grains' | 'slices' | 'fog'
   cutDepth?: number
   valueColors?: { palette: PaletteSpec; reverse?: boolean; zero?: boolean }
   /** z = f の行の持ち上げ λ（IV3。0〜1。古い保存データには無い。無ければ 1 で、高さを広く作らない） */

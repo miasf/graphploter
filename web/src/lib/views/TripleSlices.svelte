@@ -161,9 +161,11 @@
   /** 行の図・写した先の絵の番号と重ならない番号（imagePane.ts の IMAGE_ID） */
   const MARK_ID = 2 ** 29 - 16
   const FACE = 0.16
+  /** 本体の面が値の色で塗ってある（［3 断面］）なら、枠だけを描く */
+  const painted = $derived(rows.some((r) => r.volumeLook === 'slices'))
   $effect(() => {
     const [m, p, b, plane] = [main, at, box, mainPlane]
-    for (const k of TRIPLE_PLANES) m.setOverlay(MARK_ID + k, plane === null ? planeScene(p, b, k) : null, { color: PLANE_COLORS[k], lineWidth: 2.5, opacity: FACE })
+    for (const k of TRIPLE_PLANES) m.setOverlay(MARK_ID + k, plane === null ? planeScene(p, b, k) : null, { color: PLANE_COLORS[k], lineWidth: 2.5, opacity: painted ? 0 : FACE })
     m.setOverlay(MARK_ID + 3, plane === null ? crossScene(p, b) : plane === undefined ? null : flatCross(p, b, plane), { color: dark ? '#e0e0e0' : '#333333', lineWidth: 1.5, opacity: 1 })
   })
   onDestroy(() => {

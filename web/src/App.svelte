@@ -137,7 +137,7 @@
   import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
-  import { blendOf, DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, volumeLookOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
+  import { blendOf, DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, volumeLookOf, VOLUME_LOOKS, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type ComplexMarks, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -156,7 +156,7 @@
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { STATEMENT_KIND } from './lib/views/evidenceRow'
   import TripleSlices from './lib/views/TripleSlices.svelte'
-  import { crossWrites, slicedRows, TRIPLE_ON, type P3 } from './lib/tripleSlices'
+  import { crossWrites, slicedRows, TRIPLE_AT, TRIPLE_ON, type P3 } from './lib/tripleSlices'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -1483,6 +1483,7 @@
       item.viewFrame = undefined
       viewerFor(item.id)?.setSceneFrame(item.id, null)
     }
+    if (item.volumeLook === 'slices' && TRIPLE_AT.some((k) => k in patch)) restyle(item)
     if (viewRequest(item.view, []) === before) return
     schedule(item, 0)
     const name = defNameOf(item)
@@ -2236,8 +2237,8 @@
       bands: savedBands(si.bands),
       heightColor: savedHeightColor(si.heightColor),
       valueColors: savedColors(si.valueColors),
-      // 切り欠きの無い版で［霧］・［3 断面］を選んで保存した行は、霧のまま
-      volumeLook: si.volumeLook === 'shells' || si.volumeLook === 'cut' || si.volumeLook === 'grains' || si.volumeLook === 'fog' ? si.volumeLook : si.multiRow?.view === 'fog' || si.multiRow?.view === 'slices' ? ('fog' as const) : undefined,
+      // 切り欠きの無い版で［霧］を選んで保存した行は、霧のまま。［3 断面］は、どの版の行でも 3 枚の面
+      volumeLook: si.multiRow?.view === 'slices' ? ('slices' as const) : VOLUME_LOOKS.find((l) => l === si.volumeLook) ?? (si.multiRow?.view === 'fog' ? ('fog' as const) : undefined),
       cutDepth: typeof si.cutDepth === 'number' && si.cutDepth >= 0 && si.cutDepth <= 1 ? si.cutDepth : undefined,
       lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
       // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
@@ -8599,8 +8600,14 @@
     view.cutDepth = item.cutDepth
     view.valueColors = item.valueColors
   }
+  /** ［3 断面］の十字を動かす小窓を、一緒に開け閉めする */
+  function showSlices(item: PlotItem, on: boolean) {
+    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
+    item.view = on ? { ...rest, [TRIPLE_ON]: true } : rest
+  }
   /** 値の格子の描き方（切り欠き・霧）。同じ格子を使うので、計算し直さない */
   function setVolumeLook(item: PlotItem, look: VolumeLook) {
+    if ((item.volumeLook === 'slices') !== (look === 'slices')) showSlices(item, look === 'slices')
     item.volumeLook = look
     restyle(item)
   }
@@ -13154,7 +13161,7 @@
     return levels
   }
   const multiPaintCache = new Map<number, { key: string; range: [number, number] | undefined }>()
-  /** 4 変数以上の関数の値の色の範囲（霧・3 断面）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
+  /** 4 変数以上の関数の値の色の範囲（透かし・切り欠き・粒・3 断面・霧）。残りの引数のスライダーの範囲の全部から決め、断面を替えても同じ色が同じ値になるようにする */
   function multiPaint(item: PlotItem, s: MultiSource): [number, number] | undefined {
     const size = s.outs > 1 && !!item.multiRow?.norm
     if (s.args.length < 4 || (s.outs > 1 && !size) || !['shells', 'cut', 'grains', 'fog', 'slices'].includes(item.multiRow?.view ?? '')) return undefined
@@ -13184,10 +13191,9 @@
     row.view = choice?.view ?? 'off'
     row.norm = undefined
     if (choice) row.part = choice.part
-    if (row.view === 'shells' || row.view === 'cut' || row.view === 'grains') item.volumeLook = row.view
-    else if (row.view === 'fog' || row.view === 'slices') item.volumeLook = 'fog'
-    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
-    item.view = row.view === 'slices' ? { ...rest, [TRIPLE_ON]: true } : rest
+    const look = VOLUME_LOOKS.find((l) => l === row.view)
+    if (look) item.volumeLook = look
+    showSlices(item, look === 'slices')
     schedule(item, 0)
   }
   function multiViewOf(item: PlotItem) {
@@ -13301,8 +13307,9 @@
     row.norm = view ? true : undefined
     row.view = view ?? first.view
     row.part = first.part
-    const { [TRIPLE_ON]: _, ...rest } = item.view ?? {}
-    item.view = rest
+    const look = VOLUME_LOOKS.find((l) => l === row.view)
+    if (look) item.volumeLook = look
+    showSlices(item, false)
     schedule(item, 0)
     markMulti(item, s)
   }

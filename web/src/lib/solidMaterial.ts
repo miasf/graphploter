@@ -1,6 +1,7 @@
-// 値の格子を、霧でなく不透明な立体として描く材質（切り欠き）。値のある所の表面と、手前の角を切り開いた断面を、値の色で塗る。
+// 値の格子を、霧でなく不透明な立体として描く材質（切り欠き・3 断面）。値のある所の表面と、手前の角を切り開いた断面を、値の色で塗る。
 //   視線がいちばん初めに当たる所だけを塗るので、色がそのまま値になる（霧は奥の値と混ざる）。切り口・箱の面には光を当てない。
 //   曲がった縁（積分する領域の境目など）だけ、形が分かるように軽く陰を付け、切り開いて無くなった所の縁は薄いガラスで残す。等値線は値の色の帯の目盛りと同じ値。
+//   3 断面（uPlanes）は、uOpenAt を通る 3 枚の面だけを、同じ色・等値線で塗る。
 //   使う値は霧と同じ（volumeMaterial.ts の VolumeUniforms）なので、霧との切り替えで計算し直さない
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
@@ -29,6 +30,7 @@ uniform float uOpacity;
 uniform float uN;
 uniform vec3 uOpenAt;
 uniform vec3 uOpenSide;
+uniform float uPlanes;
 uniform float uLevel;
 uniform float uBandStep;
 varying vec3 vWorld;
@@ -138,8 +140,18 @@ void main() {
   }
   bool flatFace;
   bool inner = false;
-  float t = enter(dir, tn, min(tf, c0), flatFace);
-  if (t < 0.0 && c1 > c0 && tf > c1) {
+  float t = -1.0;
+  // 3 断面: 視線が横切る面のうち、値のある所でいちばん手前
+  int sheet = -1;
+  if (uPlanes > 0.5) {
+    flatFace = true;
+    vec3 a = (uOpenAt - cameraPosition) * inv;
+    for (int i = 0; i < 3; i++) {
+      if (!(a[i] > tn && a[i] < tf) || (t >= 0.0 && a[i] >= t)) continue;
+      if (edgeAt(cameraPosition + dir * a[i]) < 0.0) { t = a[i]; sheet = i; }
+    }
+  } else t = enter(dir, tn, min(tf, c0), flatFace);
+  if (uPlanes < 0.5 && t < 0.0 && c1 > c0 && tf > c1) {
     t = enter(dir, c1 + 1e-4 * cell, tf, flatFace);
     inner = flatFace;
   }
@@ -197,7 +209,8 @@ void main() {
     // 平らな面: 向き（どの軸に垂直か）ごとに明るさを少し変える。切り口は、さらに少し暗く（凹んで見える）
     vec3 w = inner ? abs(p - uOpenAt) : min(abs(p - uRayMin), abs(p - uRayMax));
     vec3 face = w.x <= w.y && w.x <= w.z ? vec3(1.0, 0.0, 0.0) : w.y <= w.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
-    if (uCutOn < 0.5 || inner) c *= dot(face, vec3(0.93, 0.86, 1.0)) * (inner ? 0.93 : 1.0);
+    if (sheet >= 0) face = vec3(sheet == 0, sheet == 1, sheet == 2);
+    if (uCutOn < 0.5 || inner || sheet >= 0) c *= dot(face, vec3(0.93, 0.86, 1.0)) * (inner ? 0.93 : 1.0);
     // 斜めに見る面では、画素 1 つが面の上で長くなる（線の太さをそろえる）
     px /= max(abs(dot(face, dir)), 0.2);
   } else {
@@ -207,6 +220,12 @@ void main() {
       c *= 0.6 + 0.4 * smoothstep(0.0, 0.8, dot(n, L));
       c += 0.12 * pow(max(dot(n, normalize(L - dir)), 0.0), 40.0);
     }
+  }
+  if (sheet >= 0) {
+    // 3 枚の面が交わる線
+    vec3 w = abs(p - uOpenAt);
+    w[sheet] = 1e30;
+    c = mix(c, vec3(0.02), 0.75 * (1.0 - smoothstep(1.0, 2.2, min(w.x, min(w.y, w.z)) / px)));
   }
   if (uOpenSide.x != 0.0) {
     // 切り口の折れ目と縁の線
@@ -265,6 +284,15 @@ export function openCorner(u: VolumeUniforms, lo: THREE.Vector3, hi: THREE.Vecto
   return changed
 }
 
+/** 3 断面の面を at に置く（切り欠きは閉じる）。書き換えたら true */
+export function placeSheets(u: VolumeUniforms, at: readonly [number, number, number]): boolean {
+  const same = u.uPlanes.value === 1 && at.every((v, k) => u.uOpenAt.value.getComponent(k) === v)
+  u.uPlanes.value = 1
+  u.uOpenAt.value.fromArray(at)
+  u.uOpenSide.value.set(0, 0, 0)
+  return !same
+}
+
 /** 値のある所（edge が負の点）を囲む箱（1 マス広げる。格子の箱 lo〜hi の中）。無ければ null */
 export function definedBounds(edge: Float32Array, n: number, lo: readonly number[], hi: readonly number[]): [number[], number[]] | null {
   const mn = [n, n, n]
@@ -299,7 +327,7 @@ function sample(read: (i: number) => number, n: number, q: readonly number[]): n
   return weight > 1e-3 ? sum / weight : NaN
 }
 
-/** 切り欠きの図で、視線が初めに当たる点と、そこの値（シェーダーと同じ進め方）。当たらなければ null */
+/** 切り欠き・3 断面の図で、視線が初めに当たる点と、そこの値（シェーダーと同じ進め方）。当たらなければ null */
 export function solidHit(
   ray: THREE.Ray,
   u: VolumeUniforms,
@@ -325,6 +353,16 @@ export function solidHit(
     tf = Math.min(tf, Math.max(a, b))
   }
   if (!(tf > tn)) return null
+  if (u.uPlanes.value > 0.5) {
+    const t = (['x', 'y', 'z'] as const)
+      .map((k) => (u.uOpenAt.value[k] - ray.origin[k]) / ray.direction[k])
+      .filter((s) => s > tn && s < tf && inside(s))
+      .sort((a, b) => a - b)[0]
+    if (t === undefined) return null
+    const point = at(t)
+    const value = sample(read, n, frac(point))
+    return Number.isFinite(value) ? { point, value, t } : null
+  }
   let [c0, c1] = [tf, tf]
   if (u.uOpenSide.value.x !== 0) {
     let [o0, o1] = [tn, tf]

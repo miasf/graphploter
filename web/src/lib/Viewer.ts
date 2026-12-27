@@ -50,8 +50,9 @@ import { POI_STRIDE } from './poiText'
 import { fitRange, heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { grainHit, grainMesh, pickGrains, type Grains } from './grains'
-import { createSolidMaterial, definedBounds, levelHit, openCorner, solidHit } from './solidMaterial'
+import { createSolidMaterial, definedBounds, levelHit, openCorner, placeSheets, solidHit } from './solidMaterial'
 import { createShellMaterial, shellLevels, shellPlaces } from './shellMaterial'
+import { crossOf } from './tripleSlices'
 import { valueUnit } from './volumeGradient'
 import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import { CUT_DEPTH, hiddenOf, volumeLookOf, type VolumeLook, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
@@ -1866,7 +1867,7 @@ export class Viewer {
       if (p.kind !== 'surface' || !p.volume || p.volume.look === 'fog' || !shown(id)) continue
       const v = p.volume
       const r = v.u.uRange.value
-      const hit = v.look === 'cut' ? solidHit(ray, v.u, v.mesh) : v.look === 'shells' ? levelHit(ray, v.u, v.mesh) : v.grains ? grainHit(ray, v.grains.userData.grains as Grains, [r.x, r.y]) : null
+      const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(ray, v.u, v.mesh) : v.look === 'shells' ? levelHit(ray, v.u, v.mesh) : v.grains ? grainHit(ray, v.grains.userData.grains as Grains, [r.x, r.y]) : null
       if (hit && (!best || hit.t < best.t)) best = { id, ...hit }
     }
     return best
@@ -8162,13 +8163,17 @@ export class Viewer {
     this.setShells(p, v, [r.x, r.y])
     v.depth = style.cutDepth ?? CUT_DEPTH
     const want = v.u.uRegion.value < 0.5 ? volumeLookOf(style) : 'fog'
+    if (want === 'slices') {
+      const [a, b] = [v.u.uBoxMin.value, v.u.uBoxMax.value]
+      if (placeSheets(v.u, crossOf(style.view, { xmin: a.x, xmax: b.x, ymin: a.y, ymax: b.y, zmin: a.z, zmax: b.z }))) (v.box.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+    } else v.u.uPlanes.value = 0
     // 0 をはさむ F の値・被積分関数は、0 が白の正負の色（配色を選んでいれば、それ）
     if (want !== 'fog' && !style.valueColors) v.u.uColormap.value = COLORMAP_INDEX[this.solidMap(style, r)]
     if (want === 'grains') this.showGrains(p, v, style)
     else if (v.grains) v.grains.visible = false
     v.box.visible = want !== 'grains' || !v.grains
     const old = v.box.material as THREE.ShaderMaterial
-    if (want === 'cut' && v.look === 'cut') {
+    if (want === v.look && (want === 'cut' || want === 'slices')) {
       const clear = style.opacity < 1 || v.u.uEdge.value > 0.5
       if (old.transparent !== clear) {
         old.transparent = clear
@@ -8218,7 +8223,7 @@ export class Viewer {
   }
 
   private lookMaterial(u: VolumeUniforms, look: VolumeLook, opacity: number) {
-    return look === 'cut' ? createSolidMaterial(u, opacity) : look === 'shells' ? createShellMaterial(u) : createVolumeMaterial(u)
+    return look === 'cut' || look === 'slices' ? createSolidMaterial(u, opacity) : look === 'shells' ? createShellMaterial(u) : createVolumeMaterial(u)
   }
 
   /** 透かし・切り欠き・粒の色の対応表（配色を選んでいないとき） */
