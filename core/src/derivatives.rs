@@ -6,6 +6,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
+//! | [`vector_step`] | ベクトルのまま書いた $\lim_{\mathbf h\to\mathbf0}$（写像の微分の定義） |
 //! | [`named`] | $\frac{\partial f}{\partial x}(1,5)$ の $x$ は $f$ の行の引数の名前 |
 //! | [`point`] | 場合分けの境目・折れ目の $f'(a)$・$f_{xy}(a,b)$（定義の極限） |
 //! | [`subgradient`] | 劣微分 $\partial f(a)$・クラークの劣微分 $\partial_Cf(a)$ |
@@ -17,6 +18,7 @@
 //! | [`wirtinger`] | $\partial_zf$・$\partial_{\bar z}f$ |
 //! | [`functional`] | 汎関数の $DJ(u)[h]$・$\frac{\delta J}{\delta u}$ |
 //! | [`distribution`] | 超関数の微分 $\langle Du,\varphi\rangle$・$H'=\delta$ |
+//! | [`whole`] | 点を決めない写像の微分 $DF$・$D(G\circ F)$ の行（点ごとに 1 次の写像） |
 //! | [`slope`] | $f'(a)$ が無限大・左右で違う点 |
 //! | [`operators`] | 自分で決めた微分・積分 $L(J(p))(x)=p(x)$（計算は [`calc`]） |
 //!
@@ -48,11 +50,13 @@ mod sided;
 mod slope;
 pub(crate) mod subgradient;
 mod total;
+mod vector_step;
+pub(crate) mod whole;
 mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[along::read, point::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
+const STEPS: &[Step] = &[matrix::whole, along::read, vector_step::read, point::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -156,7 +160,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;

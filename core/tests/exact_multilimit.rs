@@ -1,5 +1,5 @@
 //! 多変数の極限の厳密な判定（計画 `docs/plan-exact-areas.md` の LM3 の完了の条件）。
-//! いちばん大事なのは、存在しない極限に「存在する」を出さないこと（値を出すのは有理関数の証明があるときだけ）
+//! いちばん大事なのは、存在しない極限に「存在する」を出さないこと（値を出すのは、有理関数かテイラー展開の証明があるときだけ）
 
 use graph_core::eval::Params;
 use graph_core::exact::{evaluate, Outcome};
@@ -103,13 +103,46 @@ fn not_exist_for_other_functions() {
     assert!(reason("@mlim((x,y),(π,0)) sin(x) y/((x-π)^2+y^2)").contains(r"\frac{1}{2}"));
 }
 
+/// 有理関数でない式は、テイラー展開の次数くらべで「存在する」を示す
+#[test]
+fn exists_by_taylor_expansion() {
+    for (src, value) in [
+        ("@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)", "1"),
+        ("@mlim((x,y),(0,0)) (x^2+y^2)/sin(x^2+y^2)", "1"),
+        ("@mlim((x,y),(0,0)) x y/sqrt(x^2+y^2)", "0"),
+        ("@mlim((x,y),(0,0)) e^(x y)", "1"),
+        ("@mlim((x,y),(0,0)) sin(x^3)/(x^2+y^2)", "0"),
+        ("@mlim((x,y),(0,0)) (tan(x)-x)/(x^2+y^2)", "0"),
+    ] {
+        assert_eq!(found(src), value, "{src}");
+    }
+    // よく似た形で、存在しないもの（次数が足りない・平方根の中が同じ次数・分母が定値でない）
+    for src in [
+        "@mlim((x,y),(0,0)) sin(x^2-y^2)/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) sin(x^2 y)/(x^4+y^2)",
+        "@mlim((x,y),(0,0)) (e^(x^2 y)-1)/(x^4+y^2)",
+        "@mlim((x,y),(0,0)) (e^(x y)-1)/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) (1-cos(x))/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) (sqrt(1+x y)-1)/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) sin(x+y)/sqrt(x^2+y^2)",
+        "@mlim((x,y),(0,0)) x y/sqrt(x^4+y^4)",
+        "@mlim((x,y),(0,0)) x^2 y/sqrt(x^8+y^4)",
+        "@mlim((x,y),(0,0)) x y/sqrt(x^2 y^2)",
+        "@mlim((x,y),(0,0)) sqrt(x^2 y^2)/(x^2+y^2)",
+    ] {
+        assert!(!reason(src).is_empty(), "{src}");
+    }
+}
+
 #[test]
 fn says_nothing_when_unproved() {
-    // 極限は存在するが、有理関数でないので「存在する」は示さない（数値の言葉のまま）。「存在しない」とも言わない
+    // 極限は存在するが、次数くらべでは「存在する」を示せない（数値の言葉のまま）。「存在しない」とも言わない
     for src in [
-        "@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)",
-        "@mlim((x,y),(0,0)) x y/sqrt(x^2+y^2)",
-        "@mlim((x,y),(0,0)) e^(x y)",
+        // 分母が原点の近くのほかの点でも 0 になる
+        "@mlim((x,y),(0,0)) sin(x y)/x",
+        // 原点でテイラー展開できない
+        "@mlim((x,y),(0,0)) e^(-1/(x^2+y^2))/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) sin(1/x) y",
         // 有理関数で極限は 0（x + y）だが、分母の低い部分が定値でないので示せない
         "@mlim((x,y),(0,0)) (x^2-y^2)/(x-y)",
     ] {

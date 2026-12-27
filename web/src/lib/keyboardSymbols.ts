@@ -280,6 +280,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\nabla\\times #?', '回転 ∇×F（rot）', '∇×'),
       tpl('\\nabla^{2}#?', 'ラプラシアン ∇²f', '∇²'),
       tpl('J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（関数 F の偏微分を並べた行列。行列式は det J_F(u, v)）', 'J_F'),
+      tpl('D#?\\left(#?\\right)', '写像の微分 DF(p)（フレシェ微分。点のそばで F にいちばん近い 1 次の写像。DF(p)v で向き v の変化）', 'DF(p)'),
       tpl('\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(#?,#?\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換の面積の倍率）', '∂(x,y)/∂(u,v)'),
       tpl('\\int_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\,ds', 'スカラー場の線積分 ∫_C f ds（曲線は {(cos t, sin t) | 0 ≤ t ≤ 2π} でも {(x, y) | x² + y² = 1} でも）', '∫_C ds'),
       tpl('\\oint_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\cdot d\\mathbf{r}', 'ベクトル場の線積分 ∮_C F · dr（接線成分の積分。向きに依る）', '∮ F·dr'),

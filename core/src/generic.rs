@@ -374,7 +374,7 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     let src = named.as_deref().unwrap_or(src);
     // 値が有限個の乱数の平均・写像の Df・行列の周回積分
     used.extend(laws::open(src, rows, params));
-    let (mapped, more) = maps::open(src, rows, params);
+    let (mapped, more) = maps::open(src, rows, params)?;
     used.extend(more);
     let named = mapped.or(named.clone());
     let src = named.as_deref().unwrap_or(src);

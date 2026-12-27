@@ -300,6 +300,36 @@ impl Point<'_, '_> {
     }
 }
 
+/// 写像 `name` の、点での偏微分の表（成分ごとの行）。どの成分も近くで式が 1 つに決まる（普通の微分でよい）か、決められなければ None。
+/// 無い偏微分があれば、そのわけ
+pub(super) fn partials(name: &str, at: &[String], sheet: &Sheet) -> Result<Option<Vec<Vec<Term>>>, String> {
+    if !sheet.lines.iter().any(|l| broken(l)) {
+        return Ok(None);
+    }
+    with_definitions(sheet, || {
+        let Some((letters, all)) = body(sheet, name).filter(|b| b.0.len() == at.len()) else { return Ok(None) };
+        let Some(at) = at.iter().map(|a| number(a, sheet)).collect::<Option<Vec<_>>>() else { return Ok(None) };
+        let parts = if let Expr::Tuple(v) = all { v } else { vec![all] };
+        let points: Vec<Point> = parts.into_iter().map(|body| Point { sheet, calc: Calc::new(sheet.params, BTreeSet::new()), body, letters: letters.clone(), at: at.clone() }).collect();
+        if points.iter().all(|p| p.here().is_none_or(|h| h.1)) {
+            return Ok(None);
+        }
+        let mut rows = Vec::new();
+        for p in &points {
+            let mut row = Vec::new();
+            for v in 0..at.len() {
+                match p.value(&[v]) {
+                    Some(Value::Is(t)) => row.push(t),
+                    Some(Value::None(why)) => return Err(why),
+                    None => return Ok(None),
+                }
+            }
+            rows.push(row);
+        }
+        Ok(Some(rows))
+    })
+}
+
 /// `@diff(x) @diff(y,2) …` の並び（書いた順の (文字, 回数)）と、その次の字句
 fn diffs(s: &Scan, mut k: usize) -> (Vec<(String, usize)>, usize) {
     let mut out = Vec::new();
