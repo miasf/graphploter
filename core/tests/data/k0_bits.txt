@@ -21,9 +21,9 @@
 3D	d2aaac34b6c73668	(x + i y)^2 - z = 0
 3D	a99640348514b72b	z = sin(x)/x + y
 2D	6086f2e81e484dab	y = x^2
-2D	bbe34198f9bf08d7	y = tan(x)/x
+2D	5d40e009bdec0e98	y = tan(x)/x
 2D	c6a2d8a1d908e648	y = sin(x)/x
-2D	42ada5552cd68ab5	y = 1/x
+2D	7a6f6e7381263585	y = 1/x
 2D	f5ae36436cc5bdeb	x^2 + y^2 = 1
 2D	adc3dd5c94832901	x^2+y^2<=1
 2D	d1a4667bfd8f51f7	y=±sqrt(1-x^2)

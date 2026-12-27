@@ -8653,12 +8653,12 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
                 continue;
             }
             let next = w.at(&p[..d]);
-            let moved = (next[0] - end[0]).hypot(next[1] - end[1]);
-            (on, end) = (m, next);
-            more.push((m, p[..d].to_vec()));
-            if moved <= still {
+            // 見えないほどしか動かない点は足さない（(√x)² の境目のすぐ外 x = −10⁻¹⁸ は、途中の i·10⁻⁹ が丸めの許しに入って値が有ると読まれる）
+            if (next[0] - end[0]).hypot(next[1] - end[1]) <= still {
                 break;
             }
+            (on, end) = (m, next);
+            more.push((m, p[..d].to_vec()));
         }
         if more.is_empty() {
             continue;
