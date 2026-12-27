@@ -29,6 +29,8 @@ pub(crate) use limits::{early, plain_heads};
 const STEP: &str = "#eps";
 /// 汎関数微分の、向きの関数の名前（$h$ の代わり）
 const HIDDEN: &str = "#dir";
+/// 点での値 $u(1)$ を計算するときの、動く文字
+const POINT: &str = "#pt";
 
 /// 汎関数か: 1 つの引数を、積分の中で関数として（裸の u・u'・u(x)）使う定義
 fn functional(sheet: &Sheet, name: &str) -> Option<(String, String)> {
@@ -95,7 +97,12 @@ fn valued(e: &Expr, sheet: &Sheet, names: &[String], functions: &BTreeSet<String
             match (&x, k) {
                 (Expr::Var(v), 0) => at(v),
                 (Expr::Var(v), _) => Expr::Binder { op: "diff".into(), var: v.clone(), args: if k == 1 { vec![] } else { vec![Expr::Num(f64::from(k))] }, body: Box::new(at(v)) },
-                _ => Expr::Apply { name: u.clone(), primes: k, args: vec![x] },
+                // u(1)・u'(0): 引数の式を関数と見て、その点での値
+                _ => {
+                    let at = at(POINT);
+                    let at = if k == 0 { at } else { Expr::Binder { op: "diff".into(), var: POINT.into(), args: if k == 1 { vec![] } else { vec![Expr::Num(f64::from(k))] }, body: Box::new(at) } };
+                    Expr::Op { op: "at".into(), args: vec![at, Expr::Var(POINT.into()), x] }
+                }
             }
         };
         Some(dressed(&body, &u, None, &on))

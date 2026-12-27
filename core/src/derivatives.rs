@@ -8,6 +8,7 @@
 //! | [`ahead`] | ほかの段より先に読む行（[`nilpotent`]・汎関数の定義の極限など） |
 //! | [`nilpotent`] | 何乗かで 0 になる文字 $\varepsilon$（二重数）の計算 $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ |
 //! | [`letters`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
+//! | [`matrix_images`] | 行列の集合の像 $f(S)$・$\{XH+HX\mid X\in S\}$ |
 //! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
@@ -49,6 +50,7 @@ mod formula;
 mod functional;
 mod letters;
 mod matrix;
+mod matrix_images;
 mod named;
 mod names;
 mod nilpotent;
@@ -219,6 +221,7 @@ fn maybe(line: &str) -> bool {
 }
 
 pub(crate) use ahead::{open as ahead, told};
+pub(crate) use names::open as names;
 use subgradient::not_above;
 
 thread_local! {

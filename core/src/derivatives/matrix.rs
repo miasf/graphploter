@@ -24,6 +24,8 @@ use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
 use crate::textbook::{Read, Sheet};
 
+mod named;
+
 type R<T> = Result<T, String>;
 
 /// 行列の因子: 文字か、和のまま逆行列になった式。`turned` は転置、`inverse` は逆行列
@@ -942,10 +944,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if quotient {
         notes.push("大文字の名前は行列と読みました（積の順を保って計算します）".into());
     }
+    judged(&sides).map(Some)
+}
+
+/// 決めていない行列の文字の残る式・等式の答え
+fn judged(sides: &[Val]) -> Result<String, String> {
     let first = shown(&sides[0], Style::Latex);
     let text = |l: &str| super::show::words(l).unwrap_or_else(|| "右下の式".into());
     if sides.len() == 1 {
-        return Ok(Some(super::answer(Answer { kind: format!("行列の写像の微分（積の順を保つ）: {}", text(&first)), latex: first })));
+        return Ok(super::answer(Answer { kind: format!("行列の写像の微分（積の順を保つ）: {}", text(&first)), latex: first }));
     }
     for p in sides.windows(2) {
         if p[0].matrix != p[1].matrix && !p[0].words.is_empty() && !p[1].words.is_empty() {
@@ -960,11 +967,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 Some(why) => format!("成り立たない（偽）。{why}"),
                 None => "真か偽か、この方法では決められません".into(),
             };
-            return Ok(Some(super::answer(Answer { kind, latex: String::new() })));
+            return Ok(super::answer(Answer { kind, latex: String::new() }));
         }
     }
     let which = if sides.iter().any(Val::inverts) { "逆行列のある、どの行列でも等しい" } else { "どの行列でも等しい" };
-    Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
+    Ok(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() }))
 }
 
 /// ほかの段より先に読む形: 丸い括弧の $Df(X)(H)$・$df_X(H)$ を $Df(X)[H]$ に、決めた行列 $X$ での定義の極限
@@ -972,6 +979,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 pub(super) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let round = parenthesized(line, sheet);
     let line = round.as_deref().unwrap_or(line);
+    if let Some(t) = named::early(line, sheet, notes)? {
+        return Ok(Some(t));
+    }
     Ok(frechet(line, sheet, notes)?.or(round))
 }
 

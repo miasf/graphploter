@@ -228,6 +228,10 @@ impl SequenceHead {
     }
 }
 
+/// 方向微分の、向きの長さの読み方の注
+pub(crate) const ALONG_UNIT: &str = "向きは単位ベクトル û = u / ‖u‖ に直して計算";
+pub(crate) const ALONG: &str = "向きのベクトルの長さでは割らずに、定義の極限のとおりに計算（長さ 1 に直す読みは ⚙）";
+
 /// 定義の表（名前 → 定義）
 #[derive(Debug, Clone, Default)]
 pub struct Defs {
@@ -9202,9 +9206,9 @@ impl<'a> Expander<'a> {
             None => pow(comps.iter().fold(Expr::Num(0.0), |s, c| add(s, mul(c.clone(), c.clone()))), Expr::Num(0.5)),
         };
         if norm != Expr::Num(1.0) {
-            add_note("向きは単位ベクトル û = u / ‖u‖ に直して計算");
+            add_note(ALONG_UNIT);
         } else if !unit && self.real_values(&comps).is_none_or(|v| (crate::accurate::norm(&v) - 1.0).abs() > 1e-12) {
-            add_note("向きのベクトルの長さでは割らずに、定義の極限のとおりに計算（長さ 1 に直す読みは ⚙）");
+            add_note(ALONG);
         }
         let mut s = Expr::Num(0.0);
         // 定義の中では、引数の x, y, z は内部の名前になっている（勾配・∇· と同じ決まり）。引数が x, y, z のどれでもない定義の中の

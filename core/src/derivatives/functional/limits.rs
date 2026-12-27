@@ -108,7 +108,10 @@ fn moved(s: &Scan, a: usize, b: usize, var: &str, known: &dyn Fn(&str) -> bool) 
         let Some(Tok::Var(f)) = s.tok(k) else { return None };
         (known(f) && s.tok(k + 1) == Some(&Tok::LParen)).then_some(())?;
         let end = s.close(k + 1)?;
-        (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if v == var)).then(|| f.clone())
+        // g(t) のような、数だけの引数は、ふつうの関数の極限
+        let moving = (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if v == var));
+        let function = (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if v != var && !NUMBERS.contains(&v.as_str())));
+        (moving && function).then(|| f.clone())
     })
 }
 
@@ -371,7 +374,7 @@ pub(crate) fn plain_heads(src: &str, rows: &mut [String]) -> Option<String> {
 
 /// ほかの段より先に読む行（$F(u+tv)$ の極限など。後の段は、引数の $u+tv$ を数の式と読む）
 pub(crate) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('(') || !sheet.lines.iter().any(|l| l.contains('=') && l.contains('(') && l.split_once('(').is_some_and(|(h, _)| h.trim_end().chars().count() <= 12)) {
+    if !line.contains(['(', '[']) || !sheet.lines.iter().any(|l| l.contains('=') && l.contains('(') && l.split_once('(').is_some_and(|(h, _)| h.trim_end().chars().count() <= 12)) {
         return Ok(None);
     }
     if super::super::definition(line, sheet).is_some_and(|(h, _)| crate::parser::definition_head(&format!("{h}=0")).is_some()) {

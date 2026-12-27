@@ -6,7 +6,7 @@
 //! $\varepsilon^2=0$ なら $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ で、$\varepsilon$ の係数が微分になる。
 //!
 //! 文字 1 つの環を行の終わりに書いた行（`… in D`）は、今までどおり [`crate::textbook::hypercomplex`] が読む。
-//! 名前を決める行 $u=1+\varepsilon$ と、$\varepsilon$ をスライダーや式で決めている一覧は、ここでは読まない
+//! $u=1+\varepsilon$ と決めた名前も、同じ計算に入れる。$\varepsilon$ をスライダーや式で決めている一覧は、ここでは読まない
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -34,9 +34,8 @@ struct Rules(Vec<(String, usize)>);
 type Element = BTreeMap<Vec<usize>, Term>;
 type Res<T> = Result<T, String>;
 
-const GREEK: [&str; 24] = [
-    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "rho", "sigma", "tau", "phi", "varphi", "chi", "psi", "omega", "vartheta",
-];
+/// 極座標の $\theta,\varphi,\rho$ は、図形の式の文字なので入れない
+const GREEK: [&str; 18] = ["alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "iota", "kappa", "lambda", "mu", "nu", "xi", "sigma", "tau", "chi", "omega"];
 
 /// 何乗かで 0 と書けば、0 でない別の文字と読む名前か: ギリシャ文字（番号つきも）。ラテン文字は $d\ne0$ と書いてあるときだけ
 /// （数の $a^2=0$ は $a=0$ のこと）
@@ -324,10 +323,60 @@ fn defines(line: &str, sheet: &Sheet) -> bool {
     })
 }
 
+/// 決まりの行・環の行そのもの。ほかの段が答える形（$\varepsilon^2=0$・文字 1 つの環）なら None
+fn stated(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let power = |v: &str, n: usize| format!("{}{} = 0", crate::expand::screen_name(v), crate::rings::ring::raised(n));
+    if let Some((v, n)) = rule(line).filter(|(v, n)| special(v, sheet) && !sheet.params.contains_key(v) && !(*n == 2 && matches!(v.as_str(), "epsilon" | "varepsilon"))) {
+        return Some(answer(Answer { kind: format!("何乗かで 0 になる文字の決まり {}（0 ではない、数とは別の文字）", power(&v, n)), latex: String::new() }));
+    }
+    let (name, right) = line.split_once('=').map_or((None, line), |(h, r)| (Some(crate::views::unwritten(h)), r));
+    let r = ring(right).filter(|r| r.0.len() > 1)?;
+    let list = |f: &dyn Fn(&(String, usize)) -> String| r.0.iter().map(f).collect::<Vec<_>>().join(", ");
+    let ring = format!("ℝ[{}]/({})", list(&|(v, _)| crate::expand::screen_name(v)), list(&|(v, n)| format!("{}{}", crate::expand::screen_name(v), crate::rings::ring::raised(*n))));
+    let kind = format!("{}剰余環 {ring}（{}）", name.as_ref().map_or(String::new(), |n| format!("{} = ", crate::expand::screen_name(n))), list(&|(v, n)| power(v, *n)));
+    let mark = answer(Answer { kind: kind.clone(), latex: String::new() });
+    if let Some(n) = name {
+        notes.push(kind);
+        crate::textbook::hypercomplex::define(&mark, &n);
+    }
+    Some(mark)
+}
+
+/// ε の入った式で決めた名前 $u=1+\varepsilon$ を、その式に開いた文
+fn inlined(text: &str, line: &str, rules: &[(String, usize)], sheet: &Sheet) -> String {
+    let named: Vec<(String, &str)> = sheet.lines.iter().filter(|l| l.trim() != line).filter_map(|l| {
+        let (h, r) = l.split_once('=')?;
+        let s = Scan::new(h).filter(|s| s.len_tokens() == 1)?;
+        let Tok::Var(v) = s.tok(0)? else { return None };
+        (!r.contains(['=', '⦃', '∈', '/']) || r.contains(")/(") && !r.contains(['=', '⦃', '∈'])).then(|| (v.clone(), r.trim()))
+    }).filter(|(v, _)| !sheet.params.contains_key(v) && !rules.iter().any(|r| r.0 == *v) && crate::equation::coord_index(v).is_none()).collect();
+    // ε に行き着く名前だけ
+    let mut moving: Vec<String> = rules.iter().map(|r| r.0.clone()).collect();
+    for _ in 0..named.len() {
+        for (v, r) in &named {
+            if !moving.contains(v) && moving.iter().any(|m| crate::generic::uses(r, m)) {
+                moving.push(v.clone());
+            }
+        }
+    }
+    let mut now = text.to_string();
+    for _ in 0..8 {
+        let new = named.iter().filter(|(v, _)| moving.contains(v)).fold(now.clone(), |t, (v, r)| if crate::generic::uses(&t, v) { super::direction::renamed(&t, v, &format!("({r})")) } else { t });
+        if new == now {
+            break;
+        }
+        now = new;
+    }
+    now
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     if line.starts_with(super::DERIVED) || !sheet.lines.iter().any(|l| l.contains('^') && (l.contains("=0") || l.contains("= 0") || l.contains("]/") || l.contains(") /"))) {
         return Ok(None);
+    }
+    if let Some(t) = stated(line, sheet, notes) {
+        return Ok(Some(t));
     }
     let (body, place) = match placed(line) {
         Some((b, p)) => (b, Some(p)),
@@ -348,12 +397,31 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             all
         }
     };
+    if rules.is_empty() || rule(line).is_some() || sheet.lines.iter().any(|l| anticommutes(l)) {
+        return Ok(None);
+    }
+    let Some(before) = Scan::new(&body).map(|s| s.names()) else { return Ok(None) };
+    // 名前を決める行 u=√(4+ε) は、右辺の値。和・積だけの式は、今までの道（クリフォード代数の元）が答える
+    let own = place.is_none() && defines(line, sheet) && !rules.iter().any(|r| line.split_once('=').is_some_and(|(h, b)| crate::views::unwritten(h) == r.0 && b.trim() == "0"));
+    let head = if own {
+        let Some((h, b)) = body.split_once('=') else { return Ok(None) };
+        let plain = rules.iter().all(|r| r.1 == 2 && matches!(r.0.as_str(), "epsilon" | "varepsilon"));
+        let simple = Scan::new(b).is_none_or(|s| (0..s.len_tokens()).all(|k| !matches!(s.tok(k), Some(Tok::Func(_) | Tok::Slash))));
+        let name = Scan::new(h).filter(|s| s.len_tokens() == 1);
+        if name.is_none() || plain && simple || crate::equation::coord_index(h.trim()).is_some() {
+            return Ok(None);
+        }
+        Some((crate::views::unwritten(h), b.to_string()))
+    } else {
+        None
+    };
+    let body = inlined(head.as_ref().map_or(&body, |h| &h.1), line, &rules, sheet);
     let Some(s) = Scan::new(&body) else { return Ok(None) };
     let used = s.names();
     let mut rules: Vec<(String, usize)> = rules.into_iter().filter(|(v, _)| used.contains(v)).collect();
     rules.sort();
     rules.dedup();
-    if rules.is_empty() || rule(line).is_some() || sheet.lines.iter().any(|l| anticommutes(l)) || place.is_none() && defines(line, sheet) {
+    if rules.is_empty() {
         return Ok(None);
     }
     // 同じ文字に違う決まり・スライダーや式で決めた文字は、読まない。ε=0 は、名前を決める行でなく主張
@@ -363,13 +431,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let Some((parts, signs)) = sides(&body) else { return Ok(None) };
     let rules = Rules(rules);
-    let out = with_definitions(sheet, || row(&parts, &signs, &rules, sheet, notes))?;
+    let out = with_definitions(sheet, || row(&parts, &signs, &rules, head.as_ref().map(|h| h.0.as_str()), sheet, notes))?;
     let known = |n: &String| sheet.params.contains_key(n) || super::taken(sheet, n);
-    super::remember(used.into_iter().filter(known).collect());
+    super::remember(before.into_iter().filter(known).collect());
     Ok(Some(out))
 }
 
-fn row(parts: &[String], signs: &[char], rules: &Rules, sheet: &Sheet, notes: &mut Vec<String>) -> Res<String> {
+fn row(parts: &[String], signs: &[char], rules: &Rules, name: Option<&str>, sheet: &Sheet, notes: &mut Vec<String>) -> Res<String> {
     let calc = Calc { rules, sheet, free: RefCell::default() };
     let values = parts.iter().map(|p| calc.eval(&parsed(p)?, &[], DEPTH)).collect::<Res<Vec<Element>>>()?;
     let free = calc.free.borrow().clone();
@@ -378,6 +446,13 @@ fn row(parts: &[String], signs: &[char], rules: &Rules, sheet: &Sheet, notes: &m
     notes.push(format!("{} として計算しました{real}", said.join("、")));
     if signs.is_empty() {
         let v = &values[0];
+        if let Some(n) = name {
+            let kind = format!("{} = {}", crate::expand::screen_name(n), calc.shown(v));
+            notes.insert(0, kind.clone());
+            let mark = answer(Answer { kind, latex: calc.latex(v) });
+            crate::textbook::hypercomplex::define(&mark, n);
+            return Ok(mark);
+        }
         // ε の消えた数は、ふつうの数の行
         if calc.tail(v).is_empty() && calc.head(v).is_number() {
             return Ok(format!("({})", crate::exact::latex::to_engine(&calc.head(v))));

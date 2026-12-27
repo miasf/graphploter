@@ -1659,7 +1659,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   場合分けの条件に組を書ける: $(x,y)\ne(0,0)$ は「$x\ne0$ か $y\ne0$」、$(x,y)=(a,b)$ は「$x=a$ かつ $y=b$」（`core/src/textbook/tuple_conditions.rs`）。
   引数の名前が $e$ の関数 $f(e)=e^2$ の $e$ は引数、関数の式の中の決めていない $H(x)$ は段の関数（$f(x)=xH(x)$ の $f(2)=2$）、$\varepsilon^2=0$ と書いた行がある $f(a+\varepsilon)$ は二重数の値 $f(a)+f'(a)\varepsilon$。
   二重数の計算（`core/src/derivatives/nilpotent.rs`）: `\varepsilon^2=0`・`\eta^2=0`・`\varepsilon^3=0`・`\varepsilon_1^2=0` と `\varepsilon_2^2=0` の行か、`D=\mathbb R[\varepsilon]/(\varepsilon^2)` の行があれば、
-  その文字を使う行（ギリシャ文字と、番号つきのギリシャ文字）を、$g(a+N)=\sum_k\frac{g^{(k)}(a)}{k!}N^k$ で計算する。割り算・根号・対数・三角関数も、決めていない文字 $a$ のままでよい（$\sin(a+\varepsilon)=\sin a+\varepsilon\cos a$）。$\frac1\varepsilon$・$\sqrt\varepsilon$ は「存在しません」。
+  その文字を使う行（ギリシャ文字と、番号つきのギリシャ文字。極座標の $\theta,\varphi,\rho$ のほか）と、$u=2+\varepsilon$ と決めた名前の行を、$g(a+N)=\sum_k\frac{g^{(k)}(a)}{k!}N^k$ で計算する。割り算・根号・対数・三角関数も、決めていない文字 $a$ のままでよい（$\sin(a+\varepsilon)=\sin a+\varepsilon\cos a$）。$\frac1\varepsilon$・$\sqrt\varepsilon$ は「存在しません」。
   決めていない文字の残る極限・行列（`core/src/derivatives/letters.rs`）: $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ は $\cos a$、`\begin{pmatrix}a&1\\0&a\end{pmatrix}^3` は成分の式。
   点だけ別に決めた場合分けの $\lim_{t\to0}\frac{f(ta,tb)-f(0,0)}t$ は、文字が 0 の場合も別に確かめて答える。
   前向きの微分の途中の値の名前に、$w_1,w_2,\dots$（互いの式で決めた行があるとき。座標の番号と読まない）と $\dot v_1,\dot v_2,\dots$ を使える（`core/src/derivatives/names.rs`）。
@@ -6107,6 +6107,8 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\delta F(u;v)$・$\delta F[u;v]$・$\delta F(u,v)$・$dF(u)(v)$・$DF[u][v]$ | 上の $DF(u)[v]$ と同じ。定義の行は $F[u]=\int\dots$ でも、点の値だけの $P(u)=u(1)^2$ でもよい（`core/src/derivatives/functional/limits.rs`） |
 | $\lim_{t\to0}\frac{F(u+tv)-F(u)}t$・$\left.\frac d{dt}F(u+tv)\right\rvert_{t=0}$・$\lim_{v\to0}\frac{\lvert F(u+v)-F(u)-\dots\rvert}{\lVert v\rVert}$ | 汎関数のガトー微分・フレシェ微分の、定義のままの行。$u,v$ は決めても、決めなくてもよい。$\int\lvert u\rvert dx$ の $u=0$ のように左右の極限が違えば「存在しません」（$t\to0^+$ は値） |
 | $Df(X)(H)$・$df_X(H)$・$\lim_{H\to0}\frac{\lVert f(X+H)-f(X)-(XH+HX)\rVert}{\lVert H\rVert}$ | 行列の写像の微分の、丸い括弧の書き方と、定義のままの行（$X$ は決めた行列でも文字でも。$f$ には $\lVert X\rVert_F$ も使える） |
+| $L(H)=Df(X)[H]$・$L=Df(A)$・$Y=Df(X)[H]$ | 行列の写像の微分に名前を付けた行。$X,H$ を決めていなくても、$L(K)=XK+KX$・$Df(X)[H]=Y$ の真偽を、積の順を保って答える（`core/src/derivatives/matrix/named.rs`） |
+| $f(S)$・$\{XH+HX\mid X\in S\}$（$S$ は行列の集合） | $S=\{\begin{pmatrix}a&b\\0&a\end{pmatrix}\mid a,b\in\mathbb R\}$ の像を、成分の式の集合に開く（図・$\in$ は行列の集合と同じ。`core/src/derivatives/matrix_images.rs`）。$\{M\in M_2(\mathbb R)\mid\dots\}$ の像は断る |
 | $J(u)=\iint_D\lvert\nabla u\rvert^2\,dA$ の $\frac{\delta J}{\delta u}$ | 2 変数の $u(x,y)$（$-2\Delta u$。文書 41 の CG9）。範囲の違う積分の和 $\int_0^1u^2\,dx+\int_0^2u'^2\,dx$ なら区間ごとの式、$u(t)=(\cos t,\sin t)$ のような値がベクトルの関数でも |
 | $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える |
 

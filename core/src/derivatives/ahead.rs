@@ -23,13 +23,19 @@ pub(crate) fn told(rows: &[String]) -> Vec<Told> {
     TOLD.with(|t| t.borrow().iter().filter(|x| rows.iter().any(|r| r.trim() == x.0)).cloned().collect())
 }
 
+/// 書き直した行 `row` が使った名前を覚える（[`super::names`]）
+pub(super) fn tell(row: &str, names: Vec<String>) {
+    TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
+}
+
 /// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     TOLD.with(|t| t.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
     if let Some(read) = super::functional::plain_heads(src, rows) {
         return Ok(Some(read));
     }
-    if let Some(read) = super::names::open(src, rows, params) {
+    let mut told = |row: &str, note: String, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], names)));
+    if let Some(read) = super::matrix_images::open(src, rows, params, &mut told)? {
         return Ok(Some(read));
     }
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();

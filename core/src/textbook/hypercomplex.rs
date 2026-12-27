@@ -54,6 +54,11 @@ pub(crate) fn arrow(source: &str) -> Option<[f64; 3]> {
     ARROWS.with(|d| d.borrow().iter().rev().find(|x| x.0 == source.trim()).map(|x| x.1))
 }
 
+/// 答えの印の行 `mark` が、名前 `name` を決める
+pub(crate) fn define(mark: &str, name: &str) {
+    DEFINES.with(|d| d.borrow_mut().push((mark.trim().into(), name.into())));
+}
+
 /// 答えの印の行が決める名前
 pub(crate) fn defines(source: &str) -> Option<String> {
     DEFINES.with(|d| d.borrow().iter().rev().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))

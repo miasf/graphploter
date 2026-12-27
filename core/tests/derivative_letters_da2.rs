@@ -47,7 +47,7 @@ fn dual_numbers() {
         // 2^x の微分は 2^x ln 2
         (E, "2^(1+ {varepsilon})=2+2 {varepsilon} ln 2", "2^(1+ {varepsilon})=2+2 {varepsilon}"),
         // 名前の違う文字・関数と、積の微分
-        (&["{theta} ^(2)=0", "g(s)=s^(2)", "h(s)= cos s"], "g(a+ {theta} )h(a+ {theta} )=g(a)h(a)+(g'(a)h(a)+g(a)h'(a)) {theta}", "g(a+ {theta} )h(a+ {theta} )=g(a)h(a)+g'(a)h'(a) {theta}"),
+        (&["{kappa} ^(2)=0", "g(s)=s^(2)", "h(s)= cos s"], "g(a+ {kappa} )h(a+ {kappa} )=g(a)h(a)+(g'(a)h(a)+g(a)h'(a)) {kappa}", "g(a+ {kappa} )h(a+ {kappa} )=g(a)h(a)+g'(a)h'(a) {kappa}"),
         // 3 変数の関数を 1 度に: ∇f·(1,0,2) = yz + 2xy
         (&["{eta} ^(2)=0", "f(x,y,z)=xyz"], "f(a+ {eta} ,b,c+2 {eta} )=abc+(bc+2ab) {eta}", "f(a+ {eta} ,b,c+2 {eta} )=abc+(bc+ab) {eta}"),
         // ε³=0 は 2 階まで: e^ε = 1 + ε + ε²/2
@@ -56,6 +56,20 @@ fn dual_numbers() {
         // 混ざった 2 階: f(a+ε₁+ε₂) の ε₁ε₂ の係数は f″(a)
         (&["{varepsilon}_1^(2)=0", "{varepsilon}_2^(2)=0"], "sin ( {varepsilon}_1+ {varepsilon}_2+a)= sin a+ cos (a)( {varepsilon}_1+ {varepsilon}_2)- sin (a) {varepsilon}_1 {varepsilon}_2", "sin ( {varepsilon}_1+ {varepsilon}_2+a)= sin a+ cos (a)( {varepsilon}_1+ {varepsilon}_2)+ sin (a) {varepsilon}_1 {varepsilon}_2"),
     ]);
+    // ε で決めた名前と、ε そのものの主張
+    let named: &[&str] = &["{varepsilon} ^(2)=0", "u=2+ {varepsilon}"];
+    pairs(&[
+        (named, "sin u= sin 2+ {varepsilon} cos 2", "sin u= sin 2"),
+        (E, "2 {varepsilon} ^(2)=0", "{varepsilon} =0"),
+    ]);
+    says(&[
+        (&["{varepsilon} ^(2)=0", "u=sqrt(4+ {varepsilon})"], "u=sqrt(4+ {varepsilon})", "u = 2+1/4 ε"),
+        (&["{varepsilon} ^(2)=0", "u=sqrt(4+ {varepsilon})"], "u^(2)", "値 4+ε"),
+        (&[], "{varepsilon}_1^(2)=0", "ε_1² = 0"),
+        (&[], "D=ℝ[ {varepsilon}_1, {varepsilon}_2]/( {varepsilon}_1^(2), {varepsilon}_2^(3))", "剰余環"),
+    ]);
+    // 極座標の θ の方程式は、そのまま
+    assert_eq!(kind(&["{theta}^(2)=0"], "r= {theta}"), kind(&[], "r= {theta}"));
     // 微分できない所・割れない元は、値を言わない
     says(&[
         (E, "sqrt({varepsilon})", "存在しません"),
@@ -142,11 +156,69 @@ fn limits_outside_the_point() {
     assert!(!kind(diagonal, "@lim(t,0) ((f(ta,tb)-f(0,0))/(t))=0").contains("（真）"));
 }
 
+/// 行列の写像の微分に名前を付けた行（$X,H$ は決めていない）
+#[test]
+fn named_matrix_maps() {
+    let f = "f(X)=X^( 2)";
+    pairs(&[
+        (&[f, "L(H)=Df(X) @gauss(H)"], "L(H)=XH+HX", "L(H)=2XH"),
+        (&[f, "L(H)=Df(X) @gauss(H)"], "L(K)=XK+KX", "L(K)=XK"),
+        (&[f, "L=Df(A)"], "L(B)=AB+BA", "L(B)=2AB"),
+        (&[f, "L=Df(A)"], "L(B+C)=L(B)+L(C)", "L(BC)=L(B)L(C)"),
+        (&[f, "Y=XH+HX"], "Df(X) @gauss(H) =Y", "Df(X) @gauss(H) =2Y"),
+        (&["g(P)=P^(-1)", "Z=Dg(P) @gauss(K)"], "Z=-P^(-1)KP^(-1)", "Z=-P^(-2)K"),
+    ]);
+    says(&[
+        (&[f, "L(H)=Df(X) @gauss(H)"], "L(H)=Df(X) @gauss(H)", "行列の写像 H ↦ HX+XH"),
+        (&[f, "Y=XH+HX", "L=Df(X)"], "Y=XH+HX", "決めていない行列の式 HX+XH"),
+    ]);
+    // 決めた行列では、数の行列の等式: X=(1 2;3 4), H=(0 1;1 1) で XH+HX=(5 7;8 13)
+    let given: &[&str] = &[f, "X= ⟦1,2;3,4⟧", "H= ⟦0,1;1,1⟧", "L=Df(X)"];
+    assert!(kind(given, "L(H)=XH+HX").contains("（真）") && kind(given, "L(H)=2XH").contains("（偽）"), "{} / {}", kind(given, "L(H)=XH+HX"), kind(given, "L(H)=2XH"));
+    // 数の式の大文字は、行列と読まない
+    assert_eq!(kind(&["R=2"], "V=IR"), kind(&[], "V=IR"));
+}
+
+/// 行列の集合の像
+#[test]
+fn images_of_matrix_sets() {
+    let s = "S=⦃⟦a,b;0,a⟧∣a∈ℝ∧b∈ℝ⦄";
+    let square: &[&str] = &[s, "f(X)=X^( 2)"];
+    pairs(&[
+        // (a b;0 a)² = (a² 2ab;0 a²)
+        (square, "⟦4,4;0,4⟧∈f(S)", "⟦-1,0;0,-1⟧∈f(S)"),
+        (square, "⟦9,0;0,9⟧∈⦃X^( 2)∣X∈S⦄", "⟦0,1;0,0⟧∈⦃X^( 2)∣X∈S⦄"),
+        (&[s, "f(X)=X^( 2)", "T=f(S)"], "⟦1,2;0,1⟧∈T", "⟦1,2;0,2⟧∈T"),
+        // AX+XA（A=(0 1;0 0)、X=(a b;0 a)）= (0 2a;0 0)
+        (&[s, "A= ⟦0,1;0,0⟧"], "⟦0,6;0,0⟧∈⦃AX+XA∣X∈S⦄", "⟦1,0;0,0⟧∈⦃AX+XA∣X∈S⦄"),
+        // det は a²
+        (&[s, "f(X)= @det X"], "3∈f(S)", "-1∈f(S)"),
+        // 並べた集合
+        (&["S=⦃⟦1,0;0,1⟧,⟦0,1;1,0⟧⦄", "f(X)= @det X"], "-1∈f(S)", "0∈f(S)"),
+    ]);
+    // 集合の中の文字は、同じ名前のスライダーより強く、写像の式のスライダーとは別
+    let slider = |row: &str| Sets::new().slider("a", 3.0).def(s).def("f(X)=aX").read(row).unwrap();
+    assert!(slider("⟦6,3;0,6⟧∈f(S)").contains("（真）") && slider("⟦6,3;0,5⟧∈f(S)").contains("（偽）"), "{}", slider("⟦6,3;0,6⟧∈f(S)"));
+    // 開けない集合は、断る
+    assert!(kind(&["S=⦃M∣(M∈M_2(ℝ))∧(M^(T)=M)⦄", "f(X)=X^( 2)"], "⟦1,0;0,1⟧∈f(S)").starts_with("誤り"));
+    // 点の集合の像は、今までのまま
+    assert!(!kind(&["S=[0,1]×[0,1]", "f(x,y)=(x+y,y)"], "f(S)").contains("行列の集合"));
+}
+
 /// 途中の値の名前
 #[test]
 fn names_of_passing_values() {
     // f = (x²)·e^x の x=1: v3=e, ẇ: 2·e + 1·e = 3e
-    let forward: &[&str] = &["v_1=1", "v_2=v_1^(2)", "v_3=e^(v_1)", "w_1=1", "w_2=2v_1w_1", "w_3=v_3w_1", "w_4=w_2v_3+v_2w_3"];
-    let dots: &[&str] = &["v_1=1", "v_2=v_1^(2)", "v_3=e^(v_1)", "v_1'=1", "v_2'=2v_1v_1'", "v_3'=v_3v_1'", "v_4'=v_2'v_3+v_2v_3'"];
-    pairs(&[(forward, "w_4=3e", "w_4=2e"), (dots, "v_4'=3e", "v_4'=2e")]);
+    // v_1=1 は、画面ではスライダー
+    let read = |rows: &[&str], row: &str| rows.iter().fold(Sets::new().slider("v1", 1.0), |s, d| s.def(d)).read(row).unwrap_or_else(|e| format!("誤り: {e}"));
+    let forward = ["v_2=v_1^(2)", "v_3=e^(v_1)", "w_1=1", "w_2=2v_1w_1", "w_3=v_3w_1", "w_4=w_2v_3+v_2w_3"];
+    let dots = ["v_2=v_1^(2)", "v_3=e^(v_1)", "v_4=v_2v_3", "v_2'=2v_1", "v_3'=v_3", "v_4'=v_2'v_3+v_2v_3'"];
+    for (rows, yes, no) in [(&forward, "w_4=3e", "w_4=2e"), (&dots, "v_4'=3e", "v_4'=2e")] {
+        assert!(read(rows, yes).contains("（真）") && read(rows, no).contains("（偽）"), "{} / {}", read(rows, yes), read(rows, no));
+    }
+    assert!(read(&forward, "w_2=2v_1w_1").contains("w_2 = 2"), "{}", read(&forward, "w_2=2v_1w_1"));
+    // 微分方程式の系は、そのまま
+    let system = ["p'=q", "q'=-p"];
+    assert!(!read(&system, "p'=q").contains("途中の値"));
+    pairs(&[(&[], "@diff(x_1) (x_1x_2+x_2^(2))=x_2", "@diff(x_2) (x_1x_2+x_2^(2))=x_2")]);
 }

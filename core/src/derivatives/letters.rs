@@ -106,9 +106,13 @@ fn opened(text: &str, sheet: &Sheet) -> Option<Expr> {
 
 /// 文字 `free` を残して計算した値
 fn valued(text: &str, free: &[String], sheet: &Sheet) -> Option<Term> {
-    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    settled(&crate::parser::parse_with(text, &crate::expand::names()).ok()?, free, sheet)
+}
+
+/// [`valued`] の、読んだ式から
+pub(super) fn settled(e: &Expr, free: &[String], sheet: &Sheet) -> Option<Term> {
     let defs = crate::expand::current_defs();
-    crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || Converter::new(&defs, sheet.params).with_letters(free, &[], &e).ok()).0.filter(|t| !t.has_division_by_zero())
+    crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || Converter::new(&defs, sheet.params).with_letters(free, &[], e).ok()).0.filter(|t| !t.has_division_by_zero())
 }
 
 /// $\lim_{v\to a}$ の中身（場合分けの関数の入った式）の極限。`put` は、0 にする文字
@@ -282,8 +286,8 @@ fn body_end(s: &Scan, k: usize) -> Option<usize> {
     }.filter(|e| matches!(s.tok(e + 1), None | Some(Tok::Rel(_) | Tok::Plus | Tok::Minus | Tok::RParen | Tok::Comma | Tok::Sym('≠'))))
 }
 
-/// 等式の行の $D_vf(p)$ の、場合分けの $f$ での厳密な値（定義の極限）
-fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, String)> {
+/// 等式の行の $D_vf(p)$ の、場合分けの $f$ での厳密な値（定義の極限）・終わりの字句・長さで割ったか（長さ 1 なら None）
+fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, Option<bool>)> {
     matches!(s.tok(k), Some(Tok::Op(o)) if o == "at").then_some(())?;
     let to = s.close(k + 1)?;
     let args = s.arguments(k + 1, to);
@@ -299,10 +303,13 @@ fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, String
     (v.len() == n && at.len() == n).then_some(())?;
     let h = super::letter(sheet, &[&at.join(","), &v.join(",")]);
     let moved: Vec<String> = at.iter().zip(&v).map(|(a, c)| format!("({a})+{h}*({c})")).collect();
+    // 長さ 1 の向きは、どちらの読みでも同じ
+    let square = v.iter().map(|c| format!("({c})^(2)")).collect::<Vec<_>>().join("+");
+    let one = super::number(&square, sheet).is_some_and(|t| t.is_one());
     let name = crate::views::written(f);
-    let size = if unit { format!("*sqrt({})", v.iter().map(|c| format!("({c})^(2)")).collect::<Vec<_>>().join("+")) } else { String::new() };
+    let size = if unit { format!("*sqrt({square})") } else { String::new() };
     let body = format!("(({name}({})-{name}({}))/({h}{size}))", moved.join(","), at.join(","));
-    Some((approached(&h, &["0".into()], &body, &[], &[], sheet)?, to, f.clone()))
+    Some((approached(&h, &["0".into()], &body, &[], &[], sheet)?, to, (!one).then_some(unit)))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -317,7 +324,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let split = s.names().iter().any(|n| function(sheet, n).is_some()) && sheet.lines.iter().any(|l| l.contains("@cases("));
     let equation = line.contains('=');
     if split {
-        if let Some(t) = with_definitions(sheet, || replaced(&s, sheet, equation)) {
+        if let Some(t) = with_definitions(sheet, || replaced(&s, sheet, equation, notes)) {
             super::remember(super::slope::names(line, sheet));
             return Ok(Some(t));
         }
@@ -327,12 +334,35 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         if let Some((kind, latex)) = with_definitions(sheet, || lettered(line, &free, sheet)) {
             notes.push(format!("{} は、決めていない実数の文字のまま計算しました", letters_text(&free)));
             super::remember(super::slope::names(line, sheet));
+            // どの文字でも同じ数
+            if kind.is_empty() {
+                return Ok(Some(latex));
+            }
             return Ok(Some(answer(Answer { kind, latex })));
         }
     }
     // 式だけの行
     let own = |v: &String| !PLACES.contains(&v.as_str());
     let marked = if line.contains("@diff(") { free.iter().any(|v| numbered(v)) && free.iter().all(|v| numbered(v) || own(v)) } else { free.iter().all(own) };
+    // 番号つきの文字の偏微分の等式 ∂/∂x_1(x_1x_2)=x_2
+    if equation && marked && line.contains("@diff(") {
+        let Some((parts, signs)) = sides(line).filter(|p| p.1.iter().all(|c| *c == '=')) else { return Ok(None) };
+        let mut all: Vec<String> = free.clone();
+        all.extend(s.names().into_iter().filter(|v| numbered(v) && !free.contains(v) && !sheet.params.contains_key(v) && !taken(sheet, v)));
+        let Some(v) = with_definitions(sheet, || parts.iter().map(|p| valued(p, &all, sheet)).collect::<Option<Vec<Term>>>()) else { return Ok(None) };
+        debug_assert_eq!(signs.len() + 1, v.len());
+        let mut example = Vec::new();
+        let found: Vec<Option<bool>> = v.windows(2).map(|p| same(&p[0], &p[1], &all, &mut example)).collect();
+        let kind = if found.contains(&Some(false)) {
+            format!("成り立たない（偽）。反例: {}", example.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、"))
+        } else if found.contains(&None) {
+            "真か偽か、この方法では決められません".into()
+        } else {
+            format!("成り立つ（真）。両辺が決まるどの実数 {} でも", letters_text(&all))
+        };
+        super::remember(super::slope::names(line, sheet));
+        return Ok(Some(answer(Answer { kind, latex: String::new() })));
+    }
     if equation || !marked || line.contains(['[', '_']) && !free.iter().any(|v| numbered(v)) || line.contains("⟦") && line.contains(['×', '⊗']) {
         return Ok(None);
     }
@@ -344,21 +374,26 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if t.is_number() || matches!(t, Term::Tuple(_)) {
         return Ok(None);
     }
-    let latex = to_latex(&t, &Style { decimal: false, input: false });
-    notes.push(format!("{} は、決めていない実数の文字のまま計算しました（値を入れるなら a = 2 のような行を足してください）", letters_text(&free)));
+    let mut latex = to_latex(&t, &Style { decimal: false, input: false });
+    // x2 は x_{2} と書く（長い番号から）
+    let all = s.names();
+    let mut by_length: Vec<&String> = all.iter().filter(|v| numbered(v)).collect();
+    by_length.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    by_length.iter().for_each(|v| latex = latex.replace(v.as_str(), &super::show::name_latex(v)));
+    notes.push(format!("{} は、決めていない実数の文字のまま計算しました（値を入れるなら {} = 2 のような行を足してください）", letters_text(&free), crate::expand::screen_name(&free[0])));
     super::remember(super::slope::names(line, sheet));
     let kind = format!("式のまま計算すると: {}", super::show::words(&latex).unwrap_or_else(|| "右下の式".into()));
     Ok(Some(answer(Answer { kind, latex })))
 }
 
 /// 展開した形のほうが短ければ、そちら
-fn neat(t: Term) -> Term {
+pub(super) fn neat(t: Term) -> Term {
     let (a, b) = (vanish::simple(&t, &crate::exact::assume::Assumptions::new()), tidy(t));
     if b.size() < a.size() { b } else { a }
 }
 
 /// 文字を残さずに読める所（多変数の極限・点での方向微分）を、場合分けの無い式に
-fn replaced(s: &Scan, sheet: &Sheet, equation: bool) -> Option<String> {
+fn replaced(s: &Scan, sheet: &Sheet, equation: bool, notes: &mut Vec<String>) -> Option<String> {
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < s.len_tokens() {
         let hit = match s.tok(k) {
@@ -372,7 +407,13 @@ fn replaced(s: &Scan, sheet: &Sheet, equation: bool) -> Option<String> {
                 let l: Vec<String> = l.iter().map(|v| crate::views::unwritten(v)).collect();
                 Some((surrounded(&l, &a, &s.chars(s.start(end + 1), s.end(to)), sheet)?, to))
             })(),
-            Some(Tok::Op(o)) if o == "at" && equation => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, _)| (format!("({})", to_engine(&t)), to)),
+            Some(Tok::Op(o)) if o == "at" && equation => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, unit)| {
+                let how = if unit == Some(true) { crate::expand::ALONG_UNIT } else { crate::expand::ALONG };
+                if unit.is_some() && !notes.iter().any(|n| n == how) {
+                    notes.push(how.into());
+                }
+                (format!("({})", to_engine(&t)), to)
+            }),
             _ => None,
         };
         let Some((text, to)) = hit else {
@@ -421,6 +462,9 @@ fn lettered(line: &str, free: &[String], sheet: &Sheet) -> Option<(String, Strin
             if !same_form.is_some_and(|t| tidy(crate::exact::term::sub(t, now.clone())).is_zero()) {
                 apart.push(format!("{} では {}", zeros(put), shown(&now).0));
             }
+        }
+        if apart.is_empty() && values[0].is_number() {
+            return Some((String::new(), format!("({})", to_engine(&values[0]))));
         }
         let (words, latex) = shown(&values[0]);
         let also = if apart.is_empty() { String::new() } else { format!("（{}）", apart.join("、")) };

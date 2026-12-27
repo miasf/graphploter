@@ -159,7 +159,8 @@ impl Got {
     }
 
     fn says_nothing(&self) -> bool {
-        const WHY: [&str; 6] = ["存在しません", "実数になりません", "実数値がありません", "振動", "逆行列はありません", "両側の方向微分はありません"];
+        // 「写像の微分 Df（フレシェ微分）はありません」も、わけを付けた「無い」
+        const WHY: [&str; 7] = ["存在しません", "（フレシェ微分）はありません", "実数になりません", "実数値がありません", "振動", "逆行列はありません", "両側の方向微分はありません"];
         let told = WHY.iter().any(|w| self.error.contains(w) || self.kind.contains(w));
         self.verdict() != Some(true) && !self.parts().iter().any(|v| v.is_finite()) && (self.status == 3 || told || self.card.is_some_and(|c| !c.is_finite()))
     }
