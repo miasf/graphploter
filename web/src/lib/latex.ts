@@ -1963,11 +1963,14 @@ class Converter {
   }
 
   /**
-   * 関数の名前を分子に書いた微分の、点での値 \frac{df}{dx}(3)・\frac{\partial f}{\partial u}(1,2) → @at(@diff(u) f(u,v),u,1,v,2)（#389。前は f(3) を微分して 0 だった）。
+   * 関数の名前を分子に書いた微分の、点での値 \frac{df}{dx}(3)・\frac{\partial f}{\partial u}(1,2) → @argat(@diff(u) f,1,2)・@at(@diff(x) f(x),x,3)（#389。前は f(3) を微分して 0 だった）。
    * 分子が座標の文字（dy/dx）・後ろに括弧が無いときは何も読まずに null
    */
   private derivativeAt(a: string, b: string): string | null {
     const name = /^(?:d|∂)(?:\^\(\d+\))?([A-Za-z]\w*)$/.exec(a.replace(/\s+/g, ''))?.[1]
+    // 向きのベクトルで割る形 ∂f/∂**v** は、方向微分（v が決めたベクトルなら。計算エンジンの derivatives/direction.rs）
+    const along = /^∂(\{vec_[A-Za-z]\})$/.exec(b.replace(/\s+/g, ''))?.[1]
+    if (name && along && a.replace(/\s+/g, '').startsWith('∂')) return ` @diff(${along}) ${name} `
     const of = [...b.replace(/\s+/g, '').matchAll(/(?:d|∂)([A-Za-z]\w*?)(?:\^\(\d+\))?(?=d|∂|$)/g)].map((m) => m[1])
     if (!name || of.length === 0 || /^[eidxyzt]$/.test(name)) return null
     let k = this.i
@@ -1975,16 +1978,12 @@ class Converter {
     const args = bracketSpan(this.toks, k, ['('])
     const parts = args ? splitTop(args.inner, (t) => t === ',') : []
     if (!args || parts.length === 0 || parts.length > 3 || parts.some((p) => p.length === 0)) return null
-    const letters = parts.length === 1 ? [of[0]] : [['x', 'y', 'z'], ['u', 'v', 'w']].find((l) => of.every((v) => l.slice(0, parts.length).includes(v)))
-    if (!letters || of.some((v) => !letters.includes(v))) {
-      throw new LatexError(`${of.join('・')} が何番目の引数か決められません（点での値は \\left.\\frac{\\partial}{\\partial ${of[0]}}${name}\\left(x,${of[0]}\\right)\\right|_{x=1,${of[0]}=2} の形で書いてください）`)
-    }
-    const f = `${name}(${letters.slice(0, parts.length).join(',')})`
     const d = derivative(a, b)
     if (d === null) return null
     this.i = args.next
-    const point = parts.map((p, j) => `${letters[j]},${new Converter(p).run()}`).join(',')
-    return ` @at(${d.trim().replace(new RegExp(`${name}$`), '')}${f},${point}) `
+    if (parts.length === 1) return ` @at(${d.trim().replace(new RegExp(`${name}$`), '')}${name}(${of[0]}),${of[0]},${new Converter(parts[0]).run()}) `
+    // どの引数かは、f の行の引数の名前で計算エンジンが決める（core/src/derivatives/named.rs）
+    return ` @argat(${d.trim()},${parts.map((p) => new Converter(p).run().trim()).join(',')}) `
   }
 
   /**

@@ -764,7 +764,18 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     let cuts = cuts_at(f, x, (a, &ra), (b, &rb), &sing, &kinks)?;
     let mut total = Vec::new();
     for w in cuts.points.windows(2) {
-        for p in pieces(&integrand_between(f, x, &w[0], &w[1], &cuts), x, &w[0], &w[1], &cuts, asm)? {
+        let piece = integrand_between(f, x, &w[0], &w[1], &cuts);
+        // 段や折れ目で分けて式が 1 つになった区間は、原始関数の無い公式（∫₀^∞ e^{−x²}dx など）も使う
+        if cuts.folded && !complex && !has_abs(&piece) {
+            if piece.is_zero() {
+                continue;
+            }
+            if let Some(v) = table(&piece, x, &w[0].at, &w[1].at)? {
+                total.push(v);
+                continue;
+            }
+        }
+        for p in pieces(&piece, x, &w[0], &w[1], &cuts, asm)? {
             let vb = end_value(&p.anti, x, &p.b.0, -1, p.b.1, &p.a.0)?;
             let va = end_value(&p.anti, x, &p.a.0, 1, p.a.1, &p.b.0)?;
             total.push(add(vec![vb, neg(va)]));

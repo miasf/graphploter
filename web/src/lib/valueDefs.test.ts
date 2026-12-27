@@ -37,6 +37,9 @@ check(
 check('変換できない行', valueDefinitionNames([null, latexToText(A)], []), [null, 'A'])
 check('自分だけを使う行', names(['a=2a']), [null])
 
+// 環を書いて決めた元（隠した行でも、下の行が使える）
+check('四元数の元', names([raw`q=e^{\frac{s}{2}\mathbf n}\in\mathbb{H}`, raw`p=1+2i\text{ in }\mathbb{H}`, 'r=qp', raw`s\in\mathbb{H}`, raw`qp=pq\text{ in }\mathbb{H}`]), ['q', 'p', 'r', null, null])
+
 // ほかのスライダーから値の決まる行（隠した行も計算する）
 const dependent = (rows: string[], known: string[]) => dependentParamNames(rows.map((r) => latexToText(r)), known)
 check('スライダーを使う値', dependent(['q=a+1', 'c=2q', raw`k=\sqrt{1+a^2}\sin(2a)`], ['a']), ['q', 'c', 'k'])

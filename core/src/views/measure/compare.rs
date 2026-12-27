@@ -526,6 +526,87 @@ pub(super) fn title(e: &Expr, other: &str) -> String {
     }
 }
 
+/// 密度の等式の行 `@rnd(nu,mu,x)=2x`（$d\nu=2x\,d\mu$）の答え: $\mu$ で測って 0 の所を除いて等しいか
+pub(super) fn density_row(row: &Row) -> Option<Result<Shaped, String>> {
+    let text = row.source.trim();
+    let (l, r) = text.split_once('=').filter(|(l, r)| l.trim_start().starts_with("@rnd(") && !r.contains(['=', '<', '>', '≤', '≥', '≠', '@', '∈', '⇔', '⇒', '∧', '∨']))?;
+    let names = crate::expand::names();
+    let (Ok(Expr::Op { op, args }), Ok(f)) = (crate::parser::parse_with(l.trim(), &names), crate::parser::parse_with(r.trim(), &names)) else { return None };
+    let [nu, mu, Expr::Var(at)] = args.as_slice() else { return None };
+    if op != "rnd" || !matches!(at.as_str(), "x" | "t") || row.params.contains_key(at) {
+        return None;
+    }
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    if used.iter().any(|v| v != at && crate::equation::coord_index(v).is_some()) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    if !super::read::is_measure(&x, nu) || !super::read::is_measure(&x, mu) {
+        return None;
+    }
+    let mut go = || -> Result<Shaped, String> {
+        let (n, m) = (super::measure_value(&mut x, nu)?, super::measure_value(&mut x, mu)?);
+        if let Some(n) = [&n, &m].into_iter().find_map(|m| m.assumed.as_ref()) {
+            return Err(format!("測度 {n} を決める行がありません（{n} = 2λ + 3δ_1 のような行を足してください。長さなら λ と書きます）"));
+        }
+        let names = [title(nu, "左の測度"), title(mu, "右の測度")];
+        let say = |holds: bool, why: String| {
+            let answer = if holds { "成り立つ（真）" } else { "成り立たない（偽）" };
+            let mut s = Scene::new(format!("{answer}。{why}"));
+            s.note(format!("{} で測って 0 の所を除いて、密度 d{}/d{} と比べました", names[1], names[0], names[1]));
+            Ok(Shaped::Scene(s))
+        };
+        let v = dominated(&mut x, &n, &m, [&names[0], &names[1]])?;
+        if !v.holds {
+            return say(false, format!("{} は {} に対して絶対連続でないので、密度がありません: {}", names[0], names[1], v.why));
+        }
+        let f = x.scalar(&exprs::put(&f, at, &var("x")))?;
+        let (a, b) = (split(&mut x, &n)?, split(&mut x, &m)?);
+        if [&a, &b].iter().any(|s| !s.endless.is_empty() || !s.fractal.is_empty()) {
+            return Err("番号の終わらない点の重みや、自己相似な部分のある測度の密度の等式は、まだ確かめられません".into());
+        }
+        let mut open = None;
+        for (p, w) in &b.atoms {
+            let own = exprs::total(a.atoms.iter().filter(|(q, _)| crate::belongs::order(q, p, row.params) == Some(0)).map(|(_, w)| w.clone()).collect());
+            let here = place(&x, p);
+            match crate::belongs::order(&div(own.clone(), w.clone()), &exprs::put(&f, "x", p), row.params) {
+                Some(0) => {}
+                Some(_) => {
+                    let ratio = exprs::value(&div(own, w.clone()), row.params).map_or("?".into(), short);
+                    return say(false, format!("点 {here} の重みの比は {ratio}、右辺は {}", exprs::value(&exprs::put(&f, "x", p), row.params).map_or("?".into(), short)));
+                }
+                None => open = Some(format!("点 {here} の重みの比と、右辺が等しいか、数値では決められません")),
+            }
+        }
+        if b.dense != num(0.0) {
+            let gap = sub(a.dense.clone(), mul(f.clone(), b.dense.clone()));
+            for p in pieces(&x, [&b.dense, &gap])? {
+                if p.nonzero != [true, true] {
+                    continue;
+                }
+                // 違いの見える点（端のそばは避ける）
+                let (lo, hi) = (p.a.max(-10.0).min(p.b), p.b.min(10.0).max(p.a));
+                let mut xs: Vec<f64> = [0.5, 0.3, 0.7, 0.15, 0.85].iter().map(|k| lo + k * (hi - lo)).collect();
+                xs.extend(xs.clone().iter().map(|v| v.round()).filter(|v| p.a < *v && *v < p.b).collect::<Vec<_>>());
+                let (Some(own), Some(right)) = (exprs::values(&div(a.dense.clone(), b.dense.clone()), "x", &xs, row.params), exprs::values(&f, "x", &xs, row.params)) else { continue };
+                let shown = (0..xs.len()).rev().find(|&k| own[k].is_finite() && (own[k] - right[k]).abs() > 1e-9 * (1.0 + own[k].abs()));
+                let at = shown.map_or(String::new(), |k| format!("。x = {} で、密度は {}、右辺は {}", short(xs[k]), short(own[k]), short(right[k])));
+                let range = match (p.a <= -FAR, p.b >= FAR) {
+                    (true, true) => "数直線の全体".to_string(),
+                    (true, false) => format!("区間 (−∞, {})", short(p.b)),
+                    (false, true) => format!("区間 ({}, ∞)", short(p.a)),
+                    _ => format!("区間 ({}, {})", short(p.a), short(p.b)),
+                };
+                return say(false, format!("{range}で違います{at}"));
+            }
+        }
+        open.map_or_else(|| say(true, "密度が等しい".into()), Err)
+    };
+    Some(go())
+}
+
 /// 関係の行の答え
 pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
     if !relates(row.source, row.params) {

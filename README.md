@@ -1588,9 +1588,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   f を定義していない `f'(x)`・`f^{(3)}(x)` は「f(x) の定義を追加」のボタンが出る（文書 21 の RD4）。
   偏微分は添字でも書ける: `f(x, y) = x^3y^2` なら `f_x` = $\partial f/\partial x$ = $3x^2y^2$、`f_{yx}` = $\frac{\partial}{\partial x}\frac{\partial f}{\partial y}$ = $6x^2y$
   （添字の文字の順に微分する。添字が x, y, z だけで、f が数列でないとき）。`D_1 f`・`D_2 f` は 1 番目・2 番目の引数での偏微分、`D_1 f(1, 2)` はその点での値。
-  引数は座標 x, y, z に当てはめる（`f(u, v) = u^2v` でも `f_x` = $2xy$）。どれも読み方の行に「f_{yx} を偏微分 … と読みました」（文書 21 の RD4）。
+  引数は座標 x, y, z に当てはめる（`f(u, v) = u^2v` でも `f_x` = $2xy$）。ただし $x$ と名付けた引数があれば、その引数で微分する（`f(t,x)=tx^2` の `f_x(1,5)` = 10）。どれも読み方の行に「f_{yx} を偏微分 … と読みました」（文書 21 の RD4）。
   **点での値**: `\nabla f(1,2)`・`(\nabla f)(1,2)`・`\nabla f(P)`・`\nabla\cdot F(1,2)`・`\nabla\times G(1,2,3)`・`\Delta f(1,2)`・`\partial_x f(1,2)`・`(\partial_x f)(1,2)`・`\frac{d}{dx}g(2)` は、
   微分してから点を入れた値（`core/src/parser/at_point.rs`。`\frac{d}{dx}g(2)` は読み方の行に書く）。引数に微分する文字が入る `\frac{d}{dx}g(2x)`・`\nabla f(x,2y)` は、合成した式の微分。
+  場合分けの境目・折れ目・$\frac00$ になる点では、枝の式を微分せず、定義の極限 $\lim_{h\to0}\frac{f(a+h)-f(a)}h$ で決める（$f(x,y)=\frac{xy}{x^2+y^2}$・$f(0,0)=0$ の $f_x(0,0)=0$。値が無ければその理由。`core/src/derivatives/point.rs`）。
+  $f'(p)[v]$・$\nabla_vf(p)$・$\frac{\partial f}{\partial v}(p)$（$v$ は決めたベクトル）は、長さで割らない方向微分。行列の関数の $f'(X)[H]$ と $\lim_{t\to0}\frac{f(X+tH)-f(X)}t$ は、$X$ での $H$ の向きの微分（決めていない大文字が 2 つ以上なら行列と読む）。
+  ベクトル場 $X(x,y)=(-y,x)$ を決めてあれば $L_Xf$・$L_X\omega$ はリー微分、2 変数以上の関数の、点を書かない $\delta f$ は余微分（0 形式なので 0）（`core/src/textbook/lie_letters.rs`）。
+  場合分けの条件に組を書ける: $(x,y)\ne(0,0)$ は「$x\ne0$ か $y\ne0$」、$(x,y)=(a,b)$ は「$x=a$ かつ $y=b$」（`core/src/textbook/tuple_conditions.rs`）。
+  引数の名前が $e$ の関数 $f(e)=e^2$ の $e$ は引数、関数の式の中の決めていない $H(x)$ は段の関数（$f(x)=xH(x)$ の $f(2)=2$）、$\varepsilon^2=0$ と書いた行がある $f(a+\varepsilon)$ は二重数の値 $f(a)+f'(a)\varepsilon$。
   2 変数の関数の `\nabla f(1,2)` は成分 2 つの点 $(4, 5)$。決めていない関数の `\Delta u=-1`・`\frac{\partial u}{\partial x}=0` は「u が決まっていません」。
   くり返しの合成 `f^{\circ 3}(x)` は $f(f(f(x)))$（回数は 0〜1000 の整数か、整数のスライダー）。`\varphi(x)=\ldots`・`\theta(x)`・`\rho(x)`・`t(x)` も関数の名前にできる（括弧の無い $\varphi$・$t$ は、今までどおり角度・媒介変数）。
   `(n)_r` は下降階乗 $n(n-1)\cdots(n-r+1)$（${}_n\mathrm P_r$ と同じ。上昇階乗は `pochhammer(a, n)`。D15）。
@@ -4449,6 +4454,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - $\mathbb Q(\sqrt d)$: `\frac1{3+\sqrt2}\text{ in }K`・`N_{K/\mathbb Q}(3+\sqrt2)`・`\operatorname{Tr}_{K/\mathbb Q}(\dots)`・`\overline{3+\sqrt2}\text{ in }K` を分数のまま。$d$ が平方数なら断る
     - 二重数・分解型複素数・四元数（`core/src/textbook/hypercomplex.rs`）: `D=\mathbb R[\varepsilon]/(\varepsilon^2)` の後の `(1+\varepsilon)^3=1+3\varepsilon\text{ in }D`、$\mathbb R[j]/(j^2-1)$、
       `ij=k\text{ in }\mathbb H`・`q=1+2i+3j+4k\in\mathbb H`・`|q|`・`q^{-1}`。文字 $\varepsilon$・$j$・$k$ をこう読むのは環を書いた行だけで、ほかの行は変わらない
+    - 四元数は数とベクトルの組: `q=(2,\mathbf u)\in\mathbb H`・`p=4+\mathbf v\in\mathbb H`。$(s,\mathbf u)(t,\mathbf v)=(st-\mathbf u\cdot\mathbf v,\ s\mathbf v+t\mathbf u+\mathbf u\times\mathbf v)$ を文字のまま確かめられる。
+      `\text{ in }\mathbb H` の行では $\mathbf u\cdot\mathbf v$ は内積、$\mathbf u\times\mathbf v$ は外積、並べて書いた $\mathbf u\mathbf v$ は四元数の積（$\mathbf u\mathbf v=-\mathbf u\cdot\mathbf v+\mathbf u\times\mathbf v$）
     - 体を変えた根の集合 `V_{\mathbb F_5}(x^2+1)`・`V_{\mathbb Q}(\dots)`・`V_{\mathbb R}(\dots)`・`V_{\mathbb C}(\dots)`: 4 つの世界を並べた図（▶ で $p$ を変える）
   - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。
     `=`・`\ne`・`(5,7)\in[(1,3)]`・`[(1,3)]\cap[(2,5)]=\emptyset`・`\forall a,b\in\mathbb N,\ [(a,b)]=[(a+1,b+1)]`・`C=[(1,3)]` に書ける。数の関係 `a\sim b\iff a-b\in\mathbb Z` なら `[0.5]=[1.5]` も（座標を使う `[x]=[y]` は床関数のまま）。
@@ -5625,6 +5632,7 @@ $A$ は区間とその和・差、条件で書いた集合、$\mathbb N$ など�
   多項式は自己相似の式から厳密に（$\int_0^1x(1-x)\,dC=\frac18$、$\int_{[0,1/3]}x\,dC=\frac1{12}$）、ほかの関数は誤差の限界つきの数値で。$F(x)=x+C(x)+\lfloor2x\rfloor$ のように混じっていてもよい。
   $f(x)=\frac x3$・$g(x)=\frac x3+\frac23$ の行と、測度の等式 $\mu=\frac12f_*\mu+\frac12g_*\mu$ でも決められる（重みと縮み方は自由）
 - **密度** $\frac{d\nu}{d\mu}(x)$・**絶対連続** $\nu\ll\mu$・**互いに特異** $\nu\perp\mu$: 点の重み・密度・自己相似な部分ごとに比べる。成り立たないときは、$\mu$ で 0 なのに $\nu$ で 0 でない点や区間を挙げる。
+  $\nu$ をほかの行で決めてあるときの $d\nu=f\,d\mu$・$\frac{d\nu}{d\mu}(x)=f(x)$ は、$\mu$ で測って 0 の所を除いた密度の等式として真偽を言う（重みのある点も比べる。`core/src/textbook/densities.rs`）。$\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)$ も書ける。
   $\nu\ll\mu$ でなければ、密度はその理由を言って断る。$\int_A\frac{d\nu}{d\mu}\,d\mu=\nu(A)$ も計算できる。ルベーグ分解の部分は $\nu_{\mathrm{ac}}(A)$（密度）・$\nu_s(A)$（特異）・$\nu_{\mathrm{pp}}(A)$（点の重み）・$\nu_{\mathrm{sc}}(A)$（残り）
 - **$\delta(g(x))$**: $\int_{\mathbb R}\delta(x^2-4)e^x\,dx=\frac{e^2+e^{-2}}4$。$g$ の根ごとに、中身を傾きの大きさで割って足す。重なった根・範囲の端の根・全部を数えきれない根・根の所で跳ぶ関数では、値が決まらないので理由を言う
 - **曲線の長さ** $\mathcal H^1(C)$・$\mathcal H^1(\gamma([0,4\pi]))$（$\operatorname{length}(C)$ も）: 同じ所を何回なぞっても 1 回だけ数える像の長さ。円を 2 周する道なら $2\pi$ で、道の長さ $4\pi$ との違いを言う。$\mathcal H^0$ は個数、$\mathcal H^2$ は面積

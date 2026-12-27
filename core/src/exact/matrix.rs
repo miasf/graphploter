@@ -407,8 +407,15 @@ pub fn exponential(m: &EMat) -> Result<EMat, Stop> {
         return Ok(sum);
     }
     let later = || Stop::NotFound("この行列の e^A は、まだ厳密に計算できません".into());
-    if n != 2 || !m.a.iter().all(|t| t.as_rat().is_some()) {
+    if !m.a.iter().all(|t| t.as_rat().is_some()) {
         return Err(later());
+    }
+    if n != 2 {
+        // 重なった固有値の細胞も、ちょうど
+        let budget = super::Budget::new(super::DEFAULT_WORK);
+        let e = super::eigen::eigen(m, super::eigen::MAX_EIG, &budget)?;
+        let a = super::matfun::exact(&super::matfun::MatFn::Exp, &Term::int(1), &e, &budget)?.items;
+        return Ok(EMat { rows: n, cols: n, a });
     }
     // (A − tr(A)/2·I)² = q·I（q = tr²/4 − det）
     let half = pow(Term::int(2), Term::int(-1));

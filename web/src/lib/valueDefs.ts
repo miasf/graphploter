@@ -24,6 +24,13 @@ function letterVector(name: string, rhs: string): boolean {
   return /^[uvw]$/.test(name) && hasVectorOrMatrix(rhs) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
 }
 
+/** 環を書いて決めた元 `q=1+2i∈ {vec_H}`・`q=e^(…) in {vec_H}`・`p=1+3ε in ℝ[ε]/(ε^2)`（計算エンジンの textbook/hypercomplex.rs と同じ形）の名前 */
+function ringElement(source: string): string | null {
+  const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*=[^=<>≠∈∉⇔⇒]+(?:∈\s*\{vec_H\}|\sin\s+(?:\{vec_H\}|\S.*\/.*))\s*$/.exec(source)
+  const name = m && (m[3] ?? m[1] + m[2])
+  return name && !NOT_DEFINABLE.test(name) ? name : null
+}
+
 /** 式が行列 ⟦…⟧ か組 (1, 2) を含むか（関数の引数の括弧 f(1, 2) のカンマは組でない） */
 function hasVectorOrMatrix(text: string): boolean {
   if (text.includes('⟦')) return true
@@ -114,11 +121,12 @@ function integratesVector(text: string, vectors: ReadonlySet<string>): boolean {
 export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
+  const elements = sources.map((s) => (s === null ? null : ringElement(s)))
   const vectors = vectorFunctions(sources)
   const known = new Set(defined)
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
-  const out = rows.map((r) => (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors)) ? r.name : null))
+  const out = rows.map((r, k) => elements[k] ?? (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false

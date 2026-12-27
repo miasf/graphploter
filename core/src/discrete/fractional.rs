@@ -119,7 +119,7 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
         crate::expand::mark_numeric();
         // 小さい誤差は同じ文にする（スライダーを動かすたびに文が変わって、下の行がずれないように）
         crate::expand::add_note(&if op == "glfd" {
-            format!("定義の和を {n} 個まで足して外挿した近似（誤差の見積もり {} ほど）", shown(e))
+            format!("{EXTRAPOLATED} {n} 個まで足して外挿した近似（誤差の見積もり {} ほど）", shown(e))
         } else if e < 1e-10 {
             format!("分数階の積分を求積の和で近似（{TINY}）")
         } else {
@@ -133,6 +133,9 @@ pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Re
     let from = sub(Expr::Var(var.clone()), job.a.clone());
     Ok(Expr::Call(Func::Guard, vec![out, from]))
 }
+
+/// 外挿した値の注の頭（主張の判定が、誤差の見積もりより細かい差で真偽を言わないように見る）
+pub(crate) const EXTRAPOLATED: &str = "定義の和を";
 
 /// 和に分ける。積の片方が和なら、分けて配る（個数が増えすぎれば、そのまま）
 fn addends(e: &Expr, var: &str, out: &mut Vec<Expr>) {
@@ -489,6 +492,10 @@ impl Job<'_, '_, '_> {
     /// グリュンワルト–レトニコフの定義の和。$h=\frac{x-a}N$ を半分ずつにした 3 つの和から、$h$ と $h^2$ の誤差を消す
     fn by_definition(&mut self, f: &Expr) -> Result<Expr, String> {
         if self.exact {
+            // 多項式の定義の和の極限は、リーマン–リウヴィルの微分と同じ（厳密値だけはその式で）
+            if taylor(f, self.var, &self.a).is_some() {
+                return self.operate(f);
+            }
             return Err("グリュンワルト–レトニコフの微分は、極限の定義のまま数値で計算します".into());
         }
         let (v, name, from) = (self.v, self.var, self.point());

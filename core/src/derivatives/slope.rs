@@ -35,7 +35,7 @@ fn point(line: &str) -> Option<(String, String, String)> {
     }
 }
 
-fn value(e: &Edge) -> Option<String> {
+pub(super) fn value(e: &Edge) -> Option<String> {
     Some(match e {
         Edge::At(t) => super::show::term_text(t)?,
         Edge::Up => "+∞".into(),

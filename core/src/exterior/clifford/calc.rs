@@ -435,6 +435,10 @@ impl Reader<'_> {
                 }
                 self.root(&square).map(|x| Some(Value::Num(x)))
             }
+            Some(Tok::Func(f @ (Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Ln | Func::Sqrt))) => {
+                let Some(close) = group(k + 1) else { return Ok(None) };
+                self.expanded(*f, t, (k + 2, close), at, env)
+            }
             // Cl(V,g)・Cl(ℝ^3)
             Some(Tok::Op(o)) if o == "cl" => {
                 let Some(close) = group(k + 1) else { return Ok(None) };
@@ -506,6 +510,45 @@ impl Reader<'_> {
             return say("動く文字のベクトルの長さは、2 乗の形 |v|² で書いてください");
         }
         Ok(self.s.letter(Letter::Text(format!("sqrt({})", Style::Engine.coef(&self.s, c)))))
+    }
+
+    /// $f(a+N)=\sum_k\frac{f^{(k)}(a)}{k!}N^k$（$N$ は、何乗かで 0 になる部分。$\varepsilon^2=0$ なら $f(a)+f'(a)\varepsilon$）
+    fn expanded(&self, f: Func, t: &Scan, (a, b): (usize, usize), at: &mut usize, env: &Env) -> Got<Option<Value>> {
+        let x = match self.range(t, a, b, env) {
+            Ok(Value::Elem(e)) => e,
+            Ok(_) | Err(Halt::Not) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let r = &self.s.ring;
+        let name = f.names()[0];
+        self.touch();
+        *at = b + 1;
+        let rest = Ext { terms: x.x.terms.iter().filter(|(k, _)| !k.is_empty()).map(|(k, c)| (k.clone(), c.clone())).collect() };
+        let Some(base) = self.s.rational(&x.x.at(r, &[])) else {
+            return say(format!("{name}(a + N)（N は何乗かで 0 になる元）は、a が分数のときに計算できます"));
+        };
+        let form = self.form()?;
+        let mut out = Ext::zero();
+        let mut power = Ext::zero();
+        power.put(r, Vec::new(), r.one());
+        for k in 0..=16u32 {
+            let text = format!("(@at((@diff(x,{}) {name}(x)),x,({base})))/({k}!)", k.max(1));
+            let text = if k == 0 { format!("{name}({base})") } else { text };
+            let value = crate::exact::evaluate_term(&text, self.sheet.params).ok().map(|t| t.0).filter(|t| t.is_number() && !t.has_division_by_zero());
+            let Some(value) = value else { return say(format!("{name} は {base} のまわりで展開できません")) };
+            let c = match value.as_rat() {
+                Some(q) => self.s.number(q).ok_or(Halt::Big)?,
+                None => self.s.letter(Letter::Text(crate::exact::latex::to_engine(&value))),
+            };
+            for (key, v) in &power.terms {
+                out.put(r, key.clone(), r.mul(&c, v));
+            }
+            power = form.product(r, &power, &rest).ok_or(Halt::Big)?;
+            if power.terms.values().all(|c| r.is_zero(c)) {
+                return Ok(Some(Value::Elem(Elem { x: out, ..x })));
+            }
+        }
+        say(format!("{name}(…) の中は、数と、何乗かで 0 になる元の和にしてください"))
     }
 
     /// $e^x$: $x$ の数でない部分 $c\,b$ の $b^2$ が数のとき、cos・sin（$b^2<0$）か cosh・sinh（$b^2>0$）か $1+x$（$b^2=0$）

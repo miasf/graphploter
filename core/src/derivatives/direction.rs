@@ -67,17 +67,44 @@ fn listed(t: &str, n: usize) -> Option<Vec<String>> {
 }
 
 /// 名前 `v` が、どれかの行で組（ベクトル）と決めてあるか
-fn vector(sheet: &Sheet, v: &str) -> bool {
+pub(super) fn vector(sheet: &Sheet, v: &str) -> bool {
     sheet.lines.iter().any(|l| {
         let Some((h, r)) = l.split_once('=') else { return false };
         crate::views::unwritten(h.trim()) == v && Scan::new(r.trim()).is_some_and(|s| s.tok(0) == Some(&Tok::LParen) && s.close(0).is_some_and(|e| s.arguments(0, e).len() > 1))
     })
 }
 
+/// 字句 `k` から、$f'(p)[v]$・$f''(p)[u,v]$: 関数の名前・点の引数・向き・終わりの字句
+pub(super) fn slotted(s: &Scan, k: usize) -> Option<(String, Vec<String>, Vec<String>, usize)> {
+    let Tok::Var(f) = s.tok(k)? else { return None };
+    let open = s.after_primes(k);
+    (open > k + 1 && s.tok(open) == Some(&Tok::LParen)).then_some(())?;
+    let end = s.close(open)?;
+    let (dirs, to) = slots(s, end + 1)?;
+    (dirs.len() == open - k - 1).then(|| (f.clone(), s.arguments(open, end), dirs, to))
+}
+
+/// 字句 `k` から、`@bdiff(v) f(p)`（$\nabla_vf(p)$）・`@diff(v) f(p)`（$\frac{\partial f(p)}{\partial v}$）。`v` が決めたベクトルの名前のときだけ
+fn toward(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, String, Option<Vec<String>>, usize)> {
+    matches!(s.tok(k)?, Tok::Op(o) if o == "diff" || o == "bdiff").then_some(())?;
+    let end = s.close(k + 1)?;
+    let (Some(Tok::Var(v)), true) = (s.tok(k + 2), end == k + 3) else { return None };
+    let Tok::Var(f) = s.tok(end + 1)? else { return None };
+    let (letters, _) = function(sheet, f)?;
+    (letters.len() > 1 && !letters.contains(v) && vector(sheet, v)).then_some(())?;
+    match s.tok(end + 2) {
+        Some(Tok::LParen) => {
+            let e = s.close(end + 2)?;
+            Some((v.clone(), f.clone(), Some(s.arguments(end + 2, e)), e))
+        }
+        _ => Some((v.clone(), f.clone(), None, end + 1)),
+    }
+}
+
 const LETTERS: [&str; 3] = ["x", "y", "z"];
 
 /// $D_{v_1}\cdots D_{v_k}f$ の、点での値の文
-fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Option<String>, String> {
+pub(super) fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Option<String>, String> {
     let Some((letters, _)) = function(sheet, f) else { return Ok(None) };
     let (n, name) = (letters.len(), crate::views::written(f));
     let shown = crate::expand::screen_name(f);
@@ -119,7 +146,10 @@ fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Opt
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('D') || taken(sheet, "D") {
+    let primed = line.contains('\'') && line.contains(['[', '@']);
+    let along = line.contains("diff(") && sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim_start().starts_with('(')));
+    let own = line.contains('D') && !taken(sheet, "D");
+    if !primed && !along && !own {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
@@ -130,6 +160,32 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             out.push_str(&text);
             from = s.end(to);
         };
+        // f'(p)[v]
+        if let Some((f, args, dirs, to)) = primed.then(|| slotted(&s, k)).flatten().filter(|f| function(sheet, &f.0).is_some()) {
+            if let Some(t) = value(&f, &args, &dirs, sheet)? {
+                put(t, to, &mut out);
+                notes.push("[ ] は、微分に入れる向きと読みました（ガウス記号は \\lfloor \\rfloor で書けます）".into());
+                k = to + 1;
+                continue;
+            }
+        }
+        // ∇_v f(p)・∂f/∂v（v は決めたベクトルの名前）
+        if let Some((v, f, args, to)) = along.then(|| toward(&s, k, sheet)).flatten() {
+            let v = crate::views::written(&v);
+            let text = match args {
+                Some(args) => value(&f, &args, &[v], sheet)?,
+                None => Some(format!("@dirv({v}) {}", crate::views::written(&f))),
+            };
+            if let Some(t) = text {
+                put(t, to, &mut out);
+                k = to + 1;
+                continue;
+            }
+        }
+        if !own {
+            k += 1;
+            continue;
+        }
         if let Some((order, f, args, dirs, to)) = applied(&s, k) {
             if dirs.len() != order {
                 if function(sheet, &f).is_some() {

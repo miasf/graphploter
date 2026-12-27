@@ -17,10 +17,10 @@ const R = String.raw
 check(R`\frac{df}{dx}\left(3\right)`, '@at(@diff(x) f(x),x,3)')
 check(R`\frac{\mathrm{d}f}{\mathrm{d}t}(2)`, '@at(@diff(t) f(t),t,2)')
 check(R`\frac{d^2f}{dx^2}\left(x+1\right)`, '@at(@diff(x,2) f(x),x,x+1)')
-check(R`\frac{\partial g}{\partial u}\left(1,3\right)`, '@at(@diff(u) g(u,v),u,1,v,3)')
-check(R`\frac{\partial^2g}{\partial x\partial y}\left(5,1\right)`, '@at(@diff(x) @diff(y) g(x,y),x,5,y,1)')
-// 何番目の引数か分からない名前は、黙って違う答えにせず書き方を言う
-check(R`\frac{\partial u}{\partial t}\left(1,2\right)`, /^誤り: t が何番目の引数か/)
+check(R`\frac{\partial g}{\partial u}\left(1,3\right)`, '@argat(@diff(u) g,1,3)')
+check(R`\frac{\partial^2g}{\partial x\partial y}\left(5,1\right)`, '@argat(@diff(x) @diff(y) g,5,1)')
+// 何番目の引数かは、計算エンジンが g の行の引数の名前で決める（分からなければ、黙って違う答えにせずに言う）
+check(R`\frac{\partial u}{\partial t}\left(1,2\right)`, '@argat(@diff(t) u,1,2)')
 // 点が無い・分子が座標の文字・分子に式が付いた形は今までどおり
 check(R`\frac{df}{dx}`, '@diff(x) f')
 check(R`\frac{dy}{dx}\left(x+1\right)`, '@diff(x) y (x+1)')

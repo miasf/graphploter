@@ -3864,9 +3864,15 @@ impl<'a> Expander<'a> {
             None if self.undefined_name(name) => return Err(format!("変数 '{name}' はここでは使えません")),
             None => Expr::Var(name.into()),
         };
+        // f(t, x) = … の f_x は、x と名付けた引数で。引数に無い文字（f(u, v) の f_x）は、座標に当てはめた順
+        let own = match self.defs.get(name) {
+            Some(Def::Function { args, .. }) if vars.iter().all(|v| args.iter().any(|a| a == v)) => Some(args.clone()),
+            _ => None,
+        };
         let mut d = f;
         for v in vars {
-            d = crate::diff::diff_n_marked(&d, v, 1)?;
+            let at = own.as_ref().and_then(|a| a.iter().position(|a| a == v)).map_or(*v, |k| DIRECTIONAL_XYZ[k]);
+            d = crate::diff::diff_n_marked(&d, at, 1)?;
         }
         Ok(d)
     }
@@ -4147,7 +4153,8 @@ impl<'a> Expander<'a> {
                     }
                 }
                 // 端が両方 ∞ の複素数の積分で決めた f(1): 引数を数にしてから、留数で
-                if *primes == 0 && self.whole_line_inside(name) && args.iter().all(|a| self.numeric_value(a).is_some()) {
+                // 積分で決めた関数の、数での値も（決まった点の和より細かく積める。0/0 になる中身も、引数を入れてから）
+                if *primes == 0 && (self.whole_line_inside(name) || self.integral_inside(name)) && args.iter().all(|a| self.numeric_value(a).is_some()) {
                     if let Some(v) = self.apply_by_substitution(name, args)? {
                         return Ok(v);
                     }
@@ -4431,6 +4438,9 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if op == "int" => {
                 let spelled = crate::views::measure::lebesgue::spelled_body(self, var, body);
                 let body = spelled.as_ref().unwrap_or(body);
+                // ∫ G(k) dk の G が積分で決めた関数なら、中の積分を書いたときと同じに（決まった点の和を、もう一度積まない）
+                let named = self.integrals_opened(body, 0);
+                let body = named.as_ref().unwrap_or(body);
                 let before = notes();
                 let whole = self.integral(var, args, body);
                 // 値がベクトル・行列の積分は、成分ごとに（文書 41 の CG6）
@@ -8294,6 +8304,14 @@ impl<'a> Expander<'a> {
                 return Ok(Some(v));
             }
         }
+        // ∫(a + ∫f) = ∫a + ∫∫f（端が有限のとき）
+        if let (false, Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b)) = (pv || lo.infinity_sign().is_some() || hi.infinity_sign().is_some(), body) {
+            if has_integral(a) || has_integral(b) {
+                if let (Some(a), Some(b)) = (self.closed_integral(var, lo, hi, a)?, self.closed_integral(var, lo, hi, b)?) {
+                    return Ok(Some(if *op == BinOp::Add { a + b } else { a - b }));
+                }
+            }
+        }
         // 端に ∞ がある積分で誤差が目標に届かないのは、ほとんど発散しているとき（∫₀^∞ 1 dt など）
         let found = self.closed_integral_value(var, lo, hi, body, pv);
         let unsure = matches!(&found, Some(Ok((_, true, true)))) || matches!(&found, Some(Err(e)) if e.starts_with(SLOW_WAVES));
@@ -8309,6 +8327,91 @@ impl<'a> Expander<'a> {
             Some(Ok((v, _, _))) => Ok(Some(v)),
             None => Ok(None),
         }
+    }
+
+    /// 関数 `name` の本体に積分があるか（呼んでいる関数の中は見ない）
+    fn integral_inside(&self, name: &str) -> bool {
+        // 引数で微分する式 d/dx ∫₀ˣ… には、数を先に入れない
+        matches!(self.defs.get(name), Some(Def::Function { args, body }) if integral_binder(body) && !moved_by(body, args))
+    }
+
+    /// 積分で決めた関数の本体の、積分の残らない式（仮引数は文字のまま）。3 つの点で、数で積んだ値と合うときだけ
+    fn integral_closed(&mut self, name: &str) -> Option<Expr> {
+        thread_local! {
+            static KNOWN: std::cell::RefCell<Vec<(String, Option<Expr>)>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let Some(Def::Function { args: letters, body }) = self.defs.get(name).cloned() else { return None };
+        let mut used: Vec<String> = Vec::new();
+        body.collect_vars(&mut used);
+        let sliders: Vec<_> = self.params.iter().filter(|p| used.contains(p.0)).collect();
+        let key = format!("{letters:?}{body:?}{sliders:?}");
+        if let Some(k) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+            return k;
+        }
+        // 仮引数は実数の全部を動くとして、答えを 3 つの数で確かめさせる
+        let every: Vec<crate::exact::multiple::Step> = letters.iter().map(|l| crate::exact::multiple::Step::Range(l.clone(), crate::exact::limit::Point::MinusInf, crate::exact::limit::Point::PlusInf)).collect();
+        let (t, _) = crate::exact::with_work_limit(60_000, || crate::exact::multiple::with_outer(&every, || crate::exact::convert::Converter::new(&self.defs, self.params).with_letters(&letters, &[], &body)).ok());
+        let text = t.filter(|t| !t.has_division_by_zero()).map(|t| crate::exact::latex::to_engine(&t)).filter(|t| !t.contains('@'));
+        let closed = text.and_then(|t| crate::parser::parse(&t).ok()).filter(|e| {
+            [0.7, -1.3, 2.1].iter().all(|v| {
+                let at = |k: usize| Expr::Num(v + 0.3 * k as f64);
+                let own = e.substitute(&|n| letters.iter().position(|l| l == n).map(at));
+                let args: Vec<Expr> = (0..letters.len()).map(at).collect();
+                let depth = self.stack.len();
+                let sum = self.apply_by_substitution(name, &args).ok().flatten();
+                self.stack.truncate(depth);
+                let Some(Val::S(sum)) = sum else { return false };
+                matches!((self.constant_value(&own), self.constant_value(&sum)), (Some(a), Some(b)) if (a - b).norm() <= 1e-7 * (1.0 + b.norm()))
+            })
+        });
+        KNOWN.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.len() >= 16 {
+                k.remove(0);
+            }
+            k.push((key, closed.clone()));
+        });
+        closed
+    }
+
+    /// 式の中の、積分で決めた関数の呼び出し $G(k)$ を、積分の残らない式か、引数を入れた積分に。無ければ None
+    fn integrals_opened(&mut self, e: &Expr, depth: usize) -> Option<Expr> {
+        if depth > 3 {
+            return None;
+        }
+        let names = std::cell::RefCell::new(Vec::<String>::new());
+        e.rewrite(&|e| {
+            if let Expr::Apply { name, primes: 0, .. } = e {
+                if self.integral_inside(name) && !names.borrow().contains(name) {
+                    names.borrow_mut().push(name.clone());
+                }
+            }
+            None
+        });
+        let closed: Vec<(String, Expr)> = names.into_inner().into_iter().filter_map(|n| self.integral_closed(&n).map(|c| (n, c))).collect();
+        let found = std::cell::Cell::new(false);
+        let out = e.rewrite(&|e| {
+            let Expr::Apply { name, primes: 0, args } = e else { return None };
+            let Some(Def::Function { args: params, body }) = self.defs.get(name) else { return None };
+            if params.len() != args.len() || !integral_binder(body) || self.whole_line_inside(name) && args.iter().all(|a| self.numeric_value(a).is_some()) {
+                return None;
+            }
+            if let Some((_, c)) = closed.iter().find(|c| c.0 == *name) {
+                found.set(true);
+                return Some(c.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())));
+            }
+            // 引数の式と同じ名前の積分の文字は、別の名前に
+            let body = body.rewrite(&|b| match b {
+                Expr::Binder { op, var, args: ends, body } if op == "int" && args.iter().any(|a| a.uses_var(var)) => {
+                    let own = fresh_local(&args.iter().chain([&**body]).collect::<Vec<_>>(), &format!("#{var}"));
+                    Some(Expr::Binder { op: op.clone(), var: own.clone(), args: ends.clone(), body: Box::new(body.substitute(&|v| (v == var).then(|| Expr::Var(own.clone())))) })
+                }
+                _ => None,
+            });
+            found.set(true);
+            Some(body.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())))
+        });
+        found.get().then(|| self.integrals_opened(&out, depth + 1).unwrap_or(out))
     }
 
     /// 関数 `name` の本体に、$i$ のある $\int_{-\infty}^\infty$ があるか（ラプラス逆変換 $f(t)=\frac1{2\pi i}\int_{c-i\infty}^{c+i\infty}F(s)e^{st}ds$ など）
@@ -8384,7 +8487,9 @@ impl<'a> Expander<'a> {
         let real = |v: f64| num_complex::Complex64::new(v, 0.0);
         use crate::eval::Program;
         let mut levels: Vec<(String, Expr, Expr)> = vec![(var.to_string(), lo.clone(), hi.clone())];
-        let mut inner = body;
+        // 中の積分に掛かる因子は、内側の中身へ（cos k・∫f dx = ∫cos k・f dx。外に置くと、決まった点の粗い和になる）
+        let carried = factor_inside(body);
+        let mut inner = carried.as_ref().unwrap_or(body);
         while let Expr::Binder { op, var: v, args, body: b } = inner {
             if op != "int" || args.len() != 2 || levels.len() >= 3 || levels.iter().any(|l| &l.0 == v) {
                 break;
@@ -14242,6 +14347,49 @@ fn hides_steps(e: &Expr) -> bool {
 }
 
 /// 式の中に積分（`@int`・`@intset`）があるか
+/// 式の中に $\int_a^b$ があるか（関数の引数・場合分けの中も）
+/// 積分に掛かる因子 $c\int f\,dx$・$\int f\,dx/c$・$-\int f\,dx$（入れ子の積分も）を、中身へ入れた式。変えなければ None
+fn factor_inside(e: &Expr) -> Option<Expr> {
+    let into = |whole: &Expr, by: &dyn Fn(Expr) -> Expr, others: &[&Expr]| -> Option<Expr> {
+        let whole = factor_inside(whole).unwrap_or_else(|| whole.clone());
+        let Expr::Binder { op, var, args, body } = &whole else { return None };
+        if op != "int" || args.len() != 2 {
+            return None;
+        }
+        let clash = others.iter().any(|o| o.uses_var(var));
+        let name = if clash { fresh_local(&others.iter().copied().chain([&**body]).collect::<Vec<_>>(), &format!("#{var}")) } else { var.clone() };
+        let body = if clash { body.substitute(&|v| (v == var).then(|| Expr::Var(name.clone()))) } else { (**body).clone() };
+        let body = by(body);
+        let body = factor_inside(&body).unwrap_or(body);
+        Some(Expr::Binder { op: op.clone(), var: name, args: args.clone(), body: Box::new(body) })
+    };
+    match e {
+        Expr::Neg(a) if has_integral(a) => into(a, &|b| Expr::Neg(Box::new(b)), &[]),
+        Expr::Bin(BinOp::Mul, a, b) if has_integral(b) && !has_integral(a) => into(b, &|x| Expr::Bin(BinOp::Mul, a.clone(), Box::new(x)), &[a]),
+        Expr::Bin(op @ (BinOp::Mul | BinOp::Div), a, b) if has_integral(a) && !has_integral(b) => into(a, &|x| Expr::Bin(*op, Box::new(x), b.clone()), &[b]),
+        _ => None,
+    }
+}
+
+/// 仮引数 `args` のどれかで微分・極限・積分をする式か（仮引数の文字が、束縛の文字として出る）
+fn moved_by(e: &Expr, args: &[String]) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::Binder { var, .. } if args.contains(var)));
+        None
+    });
+    found.get()
+}
+
+fn integral_binder(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::Binder { op, .. } if op == "int"));
+        None
+    });
+    found.get()
+}
+
 fn has_integral(e: &Expr) -> bool {
     match e {
         Expr::Binder { op, body, args, .. } => op == "int" || has_integral(body) || args.iter().any(has_integral),

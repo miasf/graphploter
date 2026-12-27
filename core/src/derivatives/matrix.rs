@@ -370,6 +370,8 @@ fn turn(e: &Expr) -> bool {
     matches!(e, Expr::Var(t) if matches!(t.as_str(), "T" | "⊤" | "top")) || matches!(e, Expr::Text(t) if t == "T")
 }
 
+const LIMIT: &str = "行列の極限は、差の商 (f(X+tH)−f(X))/t の形で計算できます";
+
 /// 式と、微分（動く文字が無ければ None の代わりに 0）
 struct Pair {
     v: Val,
@@ -432,6 +434,33 @@ impl Reader<'_> {
                     return Err("積分の入った行列の写像の微分は、まだ計算できません".into());
                 }
                 still(inside.v.averaged(var)?)
+            }
+            // lim_{t→0} N(t)/t は、N(0)=0 なら N'(0)
+            Expr::Binder { op, var, args, body } if op == "lim" && matches!(args.first(), Some(Expr::Num(0.0))) && env.iter().all(|p| p.1.d.words.is_empty()) => {
+                let Expr::Bin(BinOp::Div, top, by) = &**body else { return Err(LIMIT.into()) };
+                let at_zero = |d: Val, e: &Expr| -> R<Pair> {
+                    let mut env: Vec<(String, Pair)> = env.iter().map(|(n, p)| (n.clone(), Pair { v: p.v.clone(), d: p.d.clone() })).collect();
+                    env.insert(0, (var.clone(), Pair { v: Val::zero(d.matrix), d }));
+                    self.both(e, &env, depth + 1)
+                };
+                match (&**by, &**top) {
+                    (Expr::Var(t), _) if t == var => {
+                        let n = at_zero(Val::number(1, 1), top)?;
+                        if !n.v.words.is_empty() {
+                            return Err(LIMIT.into());
+                        }
+                        still(n.d)
+                    }
+                    // ‖N(H)‖/‖H‖ → 0 は、N(0)=0 で、N の 1 次の部分が 0 のとき
+                    (Expr::Op { op: a, args: h }, Expr::Op { op: b, args: n }) if a == "norm" && b == "norm" && matches!(h.as_slice(), [Expr::Var(h)] if h == var) && n.len() == 1 => {
+                        let n = at_zero(Val::letter(var, true), &n[0])?;
+                        if !n.v.words.is_empty() || !n.d.words.is_empty() {
+                            return Err(format!("極限は 0 になりません（{} の 1 次の項 {} が残るので、近づく向きによって値が違います）", crate::expand::screen_name(var), super::show::words(&shown(&n.d, Style::Latex)).unwrap_or_default()));
+                        }
+                        still(Val::zero(false))
+                    }
+                    _ => return Err(LIMIT.into()),
+                }
             }
             Expr::Bin(BinOp::Pow, a, n) if turn(n) => {
                 let a = go(a)?;
@@ -749,7 +778,12 @@ fn shaped(sheet: &Sheet, e: &Expr, own: &[(String, bool)], depth: usize) -> bool
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('D') || !line.contains(['[', '@', '↦', '_']) || taken(sheet, "D") {
+    let own = !taken(sheet, "D");
+    // f'(X)[H] は Df(X)[H]
+    let primed = own.then(|| slotted(line, sheet)).flatten();
+    let line = primed.as_deref().unwrap_or(line);
+    let quotient = line.contains("@lim(") && !line.contains(['D', '⟦']);
+    if !quotient && (!line.contains('D') || !line.contains(['[', '@', '↦', '_']) || !own) {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
@@ -828,7 +862,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             super::remember(vec![n]);
         }
     }
-    if from == 0 {
+    if from == 0 && !(quotient && undecided(&s, sheet)) {
         return Ok(None);
     }
     out.push_str(&s.chars(from, s.len()));
@@ -845,7 +879,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     // 決めていない行列の文字が残る: 式のまま
     let sides: Vec<&str> = out.split('=').collect();
-    let sides = sides.iter().map(|t| Ok(reader.both(&crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?, &[], 0)?.v)).collect::<R<Vec<Val>>>()?;
+    let sides = match sides.iter().map(|t| Ok(reader.both(&crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?, &[], 0)?.v)).collect::<R<Vec<Val>>>() {
+        // 数の文字と読む今までの道へ（極限が 0 にならないと分かったときは、そのわけを言う）
+        Err(e) if quotient && !e.starts_with("極限は") => return Ok(None),
+        Err(e) if quotient && line.contains('=') => return Ok(Some(super::answer(Answer { kind: format!("成り立たない（偽）。{e}"), latex: String::new() }))),
+        sides => sides?,
+    };
+    if quotient {
+        notes.push("大文字の名前は行列と読みました（積の順を保って計算します）".into());
+    }
     let first = shown(&sides[0], Style::Latex);
     let text = |l: &str| super::show::words(l).unwrap_or_else(|| "右下の式".into());
     if sides.len() == 1 {
@@ -869,6 +911,39 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let which = if sides.iter().any(Val::inverts) { "逆行列のある、どの行列でも等しい" } else { "どの行列でも等しい" };
     Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
+}
+
+/// 文の中の $f'(X)[H]$（X か H が行列）を、$Df(X)[H]$ に
+fn slotted(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains('\'') || !line.contains(['[', '@']) {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let hit = super::direction::slotted(&s, k).filter(|(f, at, dirs, _)| {
+            let matrix = |t: &String| Scan::new(t).is_some_and(|s| s.names().iter().any(|n| defined(sheet, n)));
+            dirs.len() == 1 && function(sheet, f).is_some_and(|(l, _)| l.len() == 1) && at.iter().chain(dirs).any(matrix)
+        });
+        let Some((f, at, dirs, to)) = hit else {
+            k += 1;
+            continue;
+        };
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!(" D{}({}) @gauss({}) ", crate::views::written(&f), at.join(","), dirs.join(",")));
+        from = s.end(to);
+        k = to + 1;
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
+/// 決めていない大文字の名前が 2 つ以上、掛け算で並ぶ極限か（$\lim_{t\to0}\frac{f(X+tH)-f(X)}t$ の X・H）
+fn undecided(s: &Scan, sheet: &Sheet) -> bool {
+    let mut names: Vec<String> = s.names().into_iter().filter(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !taken(sheet, n) && !sheet.params.contains_key(n)).collect();
+    names.sort();
+    names.dedup();
+    let called = |n: &String| s.uses(n).any(|k| matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)));
+    names.len() >= 2 && !names.iter().any(called)
 }
 
 fn generic_uses(line: &str, n: &str) -> bool {
