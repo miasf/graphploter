@@ -1385,6 +1385,7 @@
   ]
   const BLENDS: { blend: NonNullable<HiddenStyle['blend']>; label: string }[] = [
     { blend: 'over', label: '手前から重ね塗り' },
+    { blend: 'lift', label: '重ね塗り（奥の強い値を隠さない）' },
     { blend: 'max', label: '視線上の最大値' },
     { blend: 'min', label: '視線上の最小値' },
     { blend: 'mean', label: '視線上の平均値' },
@@ -4748,7 +4749,7 @@
                     {/each}
                   </select>
                 </div>
-                {#if (hidden.blend ?? 'over') === 'over'}
+                {#if ['over', 'lift'].includes(hidden.blend ?? 'over')}
                   <label class="check">
                     <input type="checkbox" checked={hidden.lit ?? true} onchange={(e) => onHidden({ lit: e.currentTarget.checked })} />
                     勾配で陰影を付ける（値の変わる向きを面の向きとみなして光を当てる）

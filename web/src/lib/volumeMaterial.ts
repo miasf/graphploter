@@ -57,7 +57,7 @@ export interface VolumeUniforms {
   uOpacity: { value: number }
   /** 視線を進める歩数（格子の 1 辺の点の数の 1.5 倍。64〜192。不等式の領域の霧は 2.5 倍、256 まで） */
   uSteps: { value: number }
-  /** 重ね方（0: 手前から重ね塗り, 1: 最大値, 2: 最小値, 3: 平均値） */
+  /** 重ね方（0: 手前から重ね塗り, 1: 最大値, 2: 最小値, 3: 平均値, 4: 奥の強い値を隠さない重ね塗り） */
   uBlend: { value: number }
   /**
    * 1 なら範囲の外の値も端の色で描く（陰関数の F の値・3 変数の関数。範囲は分布から決めた目安なので。
@@ -292,7 +292,8 @@ void main() {
   vec4 acc = vec4(0.0);
   float span = uRange.y - uRange.x;
   // 最大値・最小値・平均値: 視線上の値を 1 つにまとめる
-  float best = uBlend < 1.5 ? -1e30 : 1e30;
+  bool lift = uBlend > 3.5 && uRegion < 0.5;
+  float best = lift ? 0.0 : uBlend < 1.5 ? -1e30 : 1e30;
   float sum = 0.0;
   float cnt = 0.0;
   // 複素数: まとめた値をとった点の値（最大値・最小値）と、値の和（平均値）。色はこの偏角
@@ -354,7 +355,7 @@ void main() {
         vec3 g;
         if (uNormals > 0.5) {
           gReads += 1.0;
-          g = texture(uNrm, q).xyz * 2.0 - 1.0;
+          g = textureLod(uNrm, q, 0.0).xyz * 2.0 - 1.0;
         } else {
           g = gradAt(q, size);
         }
@@ -369,7 +370,7 @@ void main() {
     // 複素数の |f| は範囲 [0, q] の外（q より大きい値）も端として描く（q は分布から決めた目安なので）
     if (uClamp > 0.5 || uComplex > 0.5) s = clamp(s, 0.0, 1.0);
     if (s < 0.0 || s > 1.0) continue;
-    if (uBlend > 0.5) {
+    if (uBlend > 0.5 && !lift) {
       if (uBlend < 1.5 ? s > best : uBlend < 2.5 ? s < best : false) {
         best = s;
         bestZ = z;
@@ -396,6 +397,20 @@ void main() {
       float gl = length(gGrad);
       if (gl > 0.0) c *= 0.3 + 0.7 * abs(dot(gGrad / gl, dir));
     }
+    if (lift) {
+      // これまでより強い値が出たら、手前にたまった色を、その分だけこの値の色に寄せる（濃さは残す。薄めると、そこだけ白く抜ける。最大値の投影と重ね塗りの間。maximum intensity difference accumulation）。
+      // 強さは範囲の中の位置。0 をまたぐ範囲では 0 からの離れ具合
+      float z0 = uRange.x < 0.0 && uRange.y > 0.0 ? -uRange.x / span : 0.0;
+      float power = abs(s - z0) / max(z0, 1.0 - z0);
+      if (power > best) {
+        acc.rgb = mix(acc.rgb, acc.a * c, (power - best) / max(1.0 - best, 1e-6));
+        best = power;
+      }
+      acc.rgb += (1.0 - acc.a) * a * c;
+      acc.a += (1.0 - acc.a) * a;
+      if (acc.a > 0.98 && best > 0.98) break;
+      continue;
+    }
     acc.rgb += (1.0 - acc.a) * a * c;
     acc.a += (1.0 - acc.a) * a;
     if (acc.a > 0.98) break;
@@ -406,7 +421,7 @@ void main() {
     return;
   }
   // 不等式の領域の霧は、重ね方によらず重ね塗り
-  if (uBlend > 0.5 && uRegion < 0.5) {
+  if (uBlend > 0.5 && uRegion < 0.5 && !lift) {
     if (cnt < 0.5) discard;
     float s = uBlend > 2.5 ? sum / cnt : best;
     // 不透明度は、まとめた値での濃さの形を最大 1 にそろえて 1.5 乗したもの × 濃さの 2 倍（濃さ 50% で、形の最大の所が不透明）。
@@ -629,7 +644,7 @@ export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, 
   u.uShape.value = Math.max(0, ['flat', 'high', 'low', 'bands', 'zero', 'abs'].indexOf(h?.opacity ?? 'flat'))
   u.uDensity.value = h?.density ?? 0.5
   u.uBands.value = Math.max(1, h?.count ?? 5)
-  u.uBlend.value = Math.max(0, ['over', 'max', 'min', 'mean'].indexOf(h?.blend ?? 'over'))
+  u.uBlend.value = Math.max(0, ['over', 'max', 'min', 'mean', 'lift'].indexOf(h?.blend ?? 'over'))
   u.uClamp.value = h?.mode === 'field' || paint ? 1 : 0
   // ぼやけた面の幅: 枚数の欄の 1 目盛りで 0.5 マス
   u.uWidth.value = 0.5 * Math.max(1, h?.count ?? 4)

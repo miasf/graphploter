@@ -57,10 +57,10 @@ export type ColorMap = 'viridis' | 'turbo' | 'shade'
  */
 export type OpacityShape = 'flat' | 'high' | 'low' | 'bands' | 'zero' | 'abs'
 /**
- * 伝達関数の重ね方。over: 手前から重ね塗り、max: 視線上の最大値（最大値投影）、min: 最小値、mean: 平均値。
+ * 伝達関数の重ね方。over: 手前から重ね塗り、max: 視線上の最大値（最大値投影）、min: 最小値、mean: 平均値、lift: 奥に強い値があれば手前を薄めて見せる重ね塗り。
  * max・min・mean では、視線ごとに 1 つの値の色を出し、不透明度はその値で決める
  */
-export type VolumeBlend = 'over' | 'max' | 'min' | 'mean'
+export type VolumeBlend = 'over' | 'max' | 'min' | 'mean' | 'lift'
 export interface HiddenStyle {
   mode: HiddenMode
   /** 断面の図に、隠れた座標を動かしたとき通る範囲の全体を薄く重ねるか（mode が slice のとき。rangeShell.ts） */
