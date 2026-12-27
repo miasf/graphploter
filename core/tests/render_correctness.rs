@@ -1031,3 +1031,20 @@ fn rc12_erf_surface_fills_the_quadrant() {
     });
     assert!(rc3_vertices(&before).iter().any(|v| v[0] < -1.0), "約束を切ると x < 0 にも面があるはず");
 }
+
+/// 2D の z = f(x, y) の塗りは、画素ごとの値の式でも渡す: 頂点の値だけで塗ると、縮小したとき本当は無い円や縞が並ぶ。
+/// GLSL に移せない式と、塗らない式（定数）には付けない
+#[test]
+fn flat_heights_are_also_given_per_pixel() {
+    for src in ["z = sin(x^2 + y^2)", "z = floor(x + y)", "z = x y", "z = sqrt(1 - x^2 - y^2)"] {
+        let m = run_2d(src, (-10.0, 10.0));
+        assert!(m.kind().contains("値で塗り分け"), "{src}: {}", m.kind());
+        let info = m.gpu2d_info();
+        assert!(m.gpu2d_glsl().starts_with("#define G_VALUE 1\n") && info.len() == 4 && info[0] == 1 && info[3] == 1, "{src}: {info:?}");
+        // 計算した図形（値の範囲・カーソルの値に使う）も残る
+        assert!(!m.positions().is_empty(), "{src}");
+    }
+    for src in ["z = 1", "z = gamma(x + y)"] {
+        assert!(run_2d(src, (-10.0, 10.0)).gpu2d_glsl().is_empty(), "{src}");
+    }
+}

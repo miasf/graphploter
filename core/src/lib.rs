@@ -9568,7 +9568,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
         }
         // 3 変数の関数（文書 10 の SL3）: 見せ方 3（伝達関数）と同じ格子の値。色の範囲は設定の箱の全体の 1 %〜99 %
-        P::Scalar { prog, .. } => {
+        P::Scalar { prog, gpu, .. } => {
             let n = ctx.implicit_resolution.clamp(24, 96);
             if system::is_complex_valued(prog, dom) {
                 let (vals, q) = complex_volume(prog, dom, n);
@@ -9582,6 +9582,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.value_sign = sign;
                 b.value_paint = true;
                 b.volume = Some((grid_values(prog, dom, n), n));
+                // 切り欠きの断面（箱の面・切った面）を画素ごとに塗る式。2D の値の塗りと同じもの
+                b.gpu2d = value_gpu(prog, gpu.as_deref(), space).ok();
             }
         }
         // 表示していない座標が絡む回転をした陽関数: 傾いた座標系の陽関数として作る。
@@ -10355,6 +10357,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.inner = mesh::flat_map(prog, dom, ctx.resolution, ctx.complex_mode);
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, 2, &space.with_hidden(ctx.params), dom, true);
+                // 塗りは画素ごと（値の塗りと同じ GLSL）: 頂点の値だけで塗ると、格子より細かい波や段差（z = sin(x² + y²) を縮小した所）で、
+                // 本当は無い円や縞が並び、拡大縮小のたびに入れ替わる。GLSL に移せない式は、今までどおり頂点で塗る
+                b.gpu2d = equation::gpu_value(expr, ctx.params, space).and_then(|g| value_gpu(prog, Some(&g), space).ok());
             }
         }
         // 点ごとの極限（文書 2 の X7）の曲線は、再生・ドラッグ中は最初の 400 等分の点だけ（1 点ごとに極限を求めるので重い）

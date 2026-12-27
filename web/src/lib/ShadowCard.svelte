@@ -1153,6 +1153,7 @@
         {#each stops as s, k (k)}<i class="tick" style:--at={(s - Math.min(sliderSpan[0], sliderValue)) / (Math.max(sliderSpan[1], sliderValue) - Math.min(sliderSpan[0], sliderValue) || 1)}></i>{/each}
       </span>
       <EditableValue value={+sliderValue.toPrecision(6)} chars={6} label="断面の値" onChange={slideTo} />
+      <button type="button" class="play" disabled={sliding === h && !linked ? ownCut === null : sliderValue === 0} aria-label="断面の値を初めに戻す" title="{num(sliding === h && !linked ? first : 0)} に戻す" onclick={() => { if (sliding === h && !linked) { halt(); ownCut = null } else slideTo(0) }}>⟲</button>
     </div>
     <div class="bar" title={linked ? '断面の値のスライダーの両端。影の点の上の値も、この範囲で調べます' : undefined}>
       <span class="lead">範囲</span>

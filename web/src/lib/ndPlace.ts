@@ -103,8 +103,8 @@ function clip(planes: Plane[], pos: Float32Array, indices: Uint32Array, more: { 
   const n = pos.length / 3
   const out = new Uint8Array(n)
   let any = false
-  for (let k = 0; k < n; k++) {
-    if (planes.some((p) => !(on(p, pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]) >= 0))) { out[k] = 1; any = true }
+  for (const [a, b, c, d] of planes) {
+    for (let k = 0; k < n; k++) if (!(a * pos[3 * k] + b * pos[3 * k + 1] + c * pos[3 * k + 2] + d >= 0)) { out[k] = 1; any = true }
   }
   if (!any) return { pos, indices, more: more.map((m) => m.data) }
   const P = Array.from(pos)
@@ -144,13 +144,49 @@ function clip(planes: Plane[], pos: Float32Array, indices: Uint32Array, more: { 
   return { pos: new Float32Array(P), indices: new Uint32Array(idx), more: M.map((m) => new Float32Array(m.data)) }
 }
 
+type Cut = ReturnType<typeof clip>
+
+/** 届いた図形を、行の回転を掛けて箱で切ったもの。世界を回しても変わらないので、図形と箱が同じ間は使い回す */
+const boxes = new WeakMap<Float32Array, { key: string; cut: Cut }>()
+
+function boxed(box: Box3 | null, mesh: MeshData): Cut {
+  const t = mesh.transform
+  const o = mesh.origin ?? [0, 0, 0]
+  const key = JSON.stringify([box, o, t && Array.from(t)])
+  const had = boxes.get(mesh.positions)
+  if (had?.key === key) return had.cut
+  let pos = o.some((v) => v !== 0) ? mesh.positions.map((v, k) => v + o[k % 3]) : mesh.positions
+  let nor = mesh.normals
+  if (t) {
+    // 回す前の形で届いた面は、行の回転を先に掛ける
+    const move = (a: Float32Array, shift: number) => {
+      const out = new Float32Array(a.length)
+      for (let i = 0; i + 2 < a.length; i += 3) for (let r = 0; r < 3; r++) out[i + r] = t[4 * r] * a[i] + t[4 * r + 1] * a[i + 1] + t[4 * r + 2] * a[i + 2] + shift * t[4 * r + 3]
+      return out
+    }
+    pos = move(pos, 1)
+    nor = move(nor, 0)
+  }
+  const n = pos.length / 3
+  const more = [nor, mesh.gridCoords.length > 0 ? mesh.gridCoords : pos, mesh.complexValues].map((data) => ({ data, wide: n > 0 ? data.length / n : 0 }))
+  const cut = clip(planesOf(STILL, box), pos, mesh.indices, more)
+  boxes.set(mesh.positions, { key, cut })
+  return cut
+}
+const STILL: Placement = { rows: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], depth: [0, 0, 0, 0], same: true }
+
+/** 視点の手前で切る（手前に入る頂点が無ければ、そのまま） */
+function nearCut(m: Placement, c: Cut): Cut {
+  const n = c.pos.length / 3
+  return clip(planesOf(m, null), c.pos, c.indices, c.more.map((data) => ({ data, wide: n > 0 ? data.length / n : 0 })))
+}
+
 /**
  * 断面の図のメッシュを、世界の中に置いたもの。box は世界と一緒に回る箱（画面の 3 座標の範囲。null なら切らない）。
  * 格子線は元の座標で引く。光線・霧・切り口のふたは、写した形では使えないので外す（世界を回していなければ、元のまま）
  */
 export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): MeshData {
   const o = mesh.origin ?? [0, 0, 0]
-  const t = mesh.transform
   const shifted = (a: Float32Array) => (o.some((v) => v !== 0) ? a.map((v, k) => v + o[k % 3]) : a)
   const line = (a: Float32Array | undefined, v?: Float32Array) => (a && a.length > 0 ? placeLine(m, box, shifted(a), v) : { points: a, values: v })
   const outline = line(mesh.outline, mesh.outlineValues)
@@ -167,33 +203,46 @@ export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): Me
     const c = line(mesh.positions, mesh.complexValues.length > 0 ? mesh.complexValues : undefined)
     return { ...mesh, ...kept, origin: undefined, positions: c.points!, complexValues: c.values ?? mesh.complexValues }
   }
-  // 回す前の形で届いた面は、行の回転を先に掛ける
-  let pos = shifted(mesh.positions)
-  let nor = mesh.normals
-  if (t) {
-    const move = (a: Float32Array, shift: number) => a.map((_, k) => { const [r, i] = [k % 3, k - (k % 3)]; return t[4 * r] * a[i] + t[4 * r + 1] * a[i + 1] + t[4 * r + 2] * a[i + 2] + shift * t[4 * r + 3] })
-    pos = move(pos, 1)
-    nor = move(nor, 0)
-  }
-  const n = pos.length / 3
-  const extra = [nor, mesh.gridCoords.length > 0 ? mesh.gridCoords : pos, mesh.complexValues].map((data) => ({ data, wide: n > 0 ? data.length / n : 0 }))
-  const cut = clip(planesOf(m, box), pos, mesh.indices, extra)
+  const cut = m.depth.some((v) => v !== 0) ? nearCut(m, boxed(box, mesh)) : boxed(box, mesh)
   const flags = { ...mesh, ...kept, origin: undefined, transform: null, gridSide: undefined, lodIndices: new Uint32Array(0), lod: null }
   const [normals, gridCoords, complexValues] = cut.more
   if (m.same) return { ...flags, positions: cut.pos, normals, gridCoords, complexValues, indices: cut.indices }
   const positions = new Float32Array(cut.pos.length)
   const turned = new Float32Array(normals.length)
-  const { rows, depth: d } = m
-  for (let k = 0; k < cut.pos.length; k += 3) {
-    const y = placePoint(m, cut.pos[k], cut.pos[k + 1], cut.pos[k + 2])
-    positions.set(y, k)
-    if (normals.length === 0) continue
+  // 世界を回す間は毎コマ、全部の頂点で計算するので、途中の配列を作らない
+  const [[a0, a1, a2, a3], [b0, b1, b2, b3], [c0, c1, c2, c3]] = m.rows
+  const [d0, d1, d2, d3] = m.depth
+  const at = cut.pos
+  const some = normals.length > 0
+  for (let k = 0; k < at.length; k += 3) {
+    const x = at[k], y = at[k + 1], z = at[k + 2]
+    const w = 1 - (d0 * x + d1 * y + d2 * z + d3)
+    if (!(w >= NEAR * 0.999)) {
+      positions[k] = positions[k + 1] = positions[k + 2] = NaN
+      if (some) turned[k + 2] = 1
+      continue
+    }
+    const p = (a0 * x + a1 * y + a2 * z + a3) / w
+    const q = (b0 * x + b1 * y + b2 * z + b3) / w
+    const r = (c0 * x + c1 * y + c2 * z + c3) / w
+    positions[k] = p
+    positions[k + 1] = q
+    positions[k + 2] = r
+    if (!some) continue
     // 面の向き: 写像の微分（の定数倍）B = A + y ⊗ c の余因子行列を掛ける
-    const [a, b, c] = rows.map((r, i) => [r[0] + y[i] * d[0], r[1] + y[i] * d[1], r[2] + y[i] * d[2]])
-    const by = (u: number[], v: number[]) => (u[1] * v[2] - u[2] * v[1]) * normals[k] + (u[2] * v[0] - u[0] * v[2]) * normals[k + 1] + (u[0] * v[1] - u[1] * v[0]) * normals[k + 2]
-    const v = [by(b, c), by(c, a), by(a, b)]
-    const long = Math.hypot(...v)
-    turned.set(long > 0 ? v.map((x) => x / long) : [0, 0, 1], k)
+    const e0 = a0 + p * d0, e1 = a1 + p * d1, e2 = a2 + p * d2
+    const f0 = b0 + q * d0, f1 = b1 + q * d1, f2 = b2 + q * d2
+    const g0 = c0 + r * d0, g1 = c1 + r * d1, g2 = c2 + r * d2
+    const n0 = normals[k], n1 = normals[k + 1], n2 = normals[k + 2]
+    const u = (f1 * g2 - f2 * g1) * n0 + (f2 * g0 - f0 * g2) * n1 + (f0 * g1 - f1 * g0) * n2
+    const v = (g1 * e2 - g2 * e1) * n0 + (g2 * e0 - g0 * e2) * n1 + (g0 * e1 - g1 * e0) * n2
+    const s = (e1 * f2 - e2 * f1) * n0 + (e2 * f0 - e0 * f2) * n1 + (e0 * f1 - e1 * f0) * n2
+    const long = Math.sqrt(u * u + v * v + s * s)
+    if (long > 0) {
+      turned[k] = u / long
+      turned[k + 1] = v / long
+      turned[k + 2] = s / long
+    } else turned[k + 2] = 1
   }
   return { ...flags, positions, normals: turned, gridCoords, complexValues, indices: cut.indices, solid: false, gpu3d: undefined, volume: undefined }
 }

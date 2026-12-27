@@ -29,7 +29,7 @@ import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGri
 import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
 import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
-import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
+import { heat2dLook, setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
 import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type SliceVolumeData } from './sliceVolume'
 import { decideAuto, deviceAuto, EMPTY_MESH_LIMIT_MS, FRAME_BUDGET_MS, MOVING_LIMIT_MS, nextSize, perPixelCost, slowReason, STILL_LIMIT_MS, wantGpu, type AutoChoice } from './renderMode'
@@ -92,6 +92,8 @@ interface TextLabel {
   placement: number | null
   x: number
   y: number
+  /** 3D の枠の数字: 字体・色・文字（同じなら、枠を作り直すとき使い回す） */
+  key?: string
 }
 
 /** halo: 文字の周りを縁取る色（2D の数字は図形の上に重なるので、背景の色で縁取って読めるようにする。VW1） */
@@ -3638,12 +3640,45 @@ export class Viewer {
       this.clearFrame(false)
       this.flatFrame = null
     } else {
+      // 3D の数字は、同じ文字・同じ色のものを使い回す（世界を回す間は毎コマ作り直すので、画像を描き直すとそれだけで 4 ms ほどかかる）
+      if (!this.flat) this.spareLabels = this.takeSpares()
       this.clearFrame(true)
       this.buildFrameLines(d)
+      for (const list of this.spareLabels.values()) for (const l of list) this.disposeLabel(l)
+      this.spareLabels = new Map()
     }
     this.labels.sort((a, b) => b.priority - a.priority)
     this.labelLayoutWidth = 0
     this.applyLineScale(this.pixelScale.value) // 画素密度を下げている最中に作り直したときも、線の濃さを合わせる
+  }
+
+  /** 枠を作り直す間、使い回せる 3D の数字（文字・字体・色ごと） */
+  private spareLabels = new Map<string, TextLabel[]>()
+
+  /** 今の 3D の数字を、使い回しに回す（clearFrame が捨てないよう、labels から外す） */
+  private takeSpares() {
+    const out = new Map<string, TextLabel[]>()
+    for (const l of this.labels) {
+      if (l.key === undefined) continue
+      const list = out.get(l.key)
+      if (list) list.push(l)
+      else out.set(l.key, [l])
+    }
+    this.labels = this.labels.filter((l) => l.key === undefined)
+    return out
+  }
+
+  /** 3D の数字: 使い回せるものがあれば位置だけ変え、無ければ作る */
+  private frameLabel(text: string, font: string, color: string, pos: THREE.Vector3): TextLabel {
+    const key = `${font}|${color}|${text}`
+    const old = this.spareLabels.get(key)?.pop()
+    if (!old) return Object.assign(makeLabel(text, font, color, pos), { key })
+    old.anchor = pos
+    old.sprite.position.copy(pos)
+    old.sprite.visible = true
+    old.nudgeX = 0
+    old.placement = null
+    return old
   }
 
   /** 数字を捨てる（材質は次に描いた後で捨てる。retired） */
@@ -5189,7 +5224,7 @@ export class Viewer {
       this.frame.add(s)
     }
     const label = (text: string, font: string, color: string, at: readonly number[], priority: number) => {
-      const l = makeLabel(text, font, color, new THREE.Vector3(at[0], at[1], at[2]))
+      const l = this.frameLabel(text, font, color, new THREE.Vector3(at[0], at[1], at[2]))
       l.priority = priority
       this.labels.push(l)
       this.frame.add(l.sprite)
@@ -5210,7 +5245,7 @@ export class Viewer {
     if (drawn) return this.buildNdLines(drawn)
     const label = (text: string, kind: 'tick' | 'edge' | 'axis-name', pos: THREE.Vector3, nudgeX = 0) => {
       const font = kind === 'tick' ? TICK_FONT : kind === 'edge' ? EDGE_FONT : AXIS_FONT
-      const l = makeLabel(text, font, kind === 'tick' ? this.theme.tick : this.theme.text, pos)
+      const l = this.frameLabel(text, font, kind === 'tick' ? this.theme.tick : this.theme.text, pos)
       l.priority = kind === 'tick' ? 0 : kind === 'axis-name' ? 1 : 2
       l.nudgeX = nudgeX
       this.labels.push(l)
@@ -7368,6 +7403,12 @@ export class Viewer {
     if (layer.value) {
       // 値の塗り（SL4）: メッシュの塗りと同じ色の範囲・等値線・色の段・格子線
       const look = value2dLook(p.kind === 'surface' && p.paint ? p.paint : [0, 1], style)
+      if (p.kind === 'surface' && p.heat && !p.paint) {
+        // z = f(x, y) の塗り分け: 色はメッシュの塗り（uHeat）と同じ。範囲は元の座標の値に戻す（画素ごとの式の値は、ずらしていない）
+        const s = this.heatShift.get(id) ?? 0
+        const r = p.grid.uHeatRange.value
+        Object.assign(look, heat2dLook([r.x + s, r.y + s], style))
+      }
       setValue2dLook(layer.mat.uniforms as Value2dUniforms, look, style.color)
       return
     }
@@ -7773,6 +7814,8 @@ export class Viewer {
       else g.uHeatRange.value.set(d.zmin - s, d.zmax - s)
     }
     this.applyBands(g, style)
+    // 画素ごとの塗りも、同じ範囲で
+    if (style && this.gpu2d.get(id)?.value) this.styleGpu2d(id, style)
     // 2D の平らな幕の縁の線（値の色）も、面と同じ範囲で塗り直す（範囲を借りる行が変わった・借りている行が作り直された。IV6）
     if (this.curtains.has(id)) this.curtainLineColors(id)
   }

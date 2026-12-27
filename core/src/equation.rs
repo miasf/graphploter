@@ -7753,20 +7753,22 @@ fn scalar(e: Expr, params: &Params, space: &Space) -> Result<Plot, String> {
         None => e.clone(),
     };
     let prog = Program::compile_with(&rotated, &shown_refs, &space.with_hidden(params))?;
-    // 画素ごとに塗るための元の座標の式（陰関数の gpu と同じ作り方）
-    let gpu = {
-        let coords: Vec<String> = (0..space.dims).map(coord_name).collect();
-        let names: Vec<String> =
-            params.iter().filter(|(n, v)| v.im == 0.0 && e.uses_var(n) && !coords.contains(n)).map(|(n, _)| n.clone()).collect();
-        let mut cs = params.clone();
-        for n in names.iter().chain(&coords) {
-            cs.remove(n);
-        }
-        let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
-        vars.extend(names.iter().map(String::as_str));
-        Program::compile_with(&e, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
-    };
+    let gpu = gpu_value(&e, params, space);
     Ok(Plot::Scalar { prog, expr: Box::new(e), gpu })
+}
+
+/// 値を画素ごとに塗るための、元の座標の式（陰関数の gpu と同じ作り方。スライダーの実数のパラメータは変数として残す）
+pub fn gpu_value(e: &Expr, params: &Params, space: &Space) -> Option<Box<GpuImplicit>> {
+    let coords: Vec<String> = (0..space.dims).map(coord_name).collect();
+    let names: Vec<String> =
+        params.iter().filter(|(n, v)| v.im == 0.0 && e.uses_var(n) && !coords.contains(n)).map(|(n, _)| n.clone()).collect();
+    let mut cs = params.clone();
+    for n in names.iter().chain(&coords) {
+        cs.remove(n);
+    }
+    let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+    vars.extend(names.iter().map(String::as_str));
+    Program::compile_with(e, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
 }
 
 /// 傾いた座標系の陽関数の変数 u, v の名前（利用者が打てない名前にして、パラメータ u・v と衝突しないようにする）

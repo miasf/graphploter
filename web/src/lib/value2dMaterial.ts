@@ -7,9 +7,13 @@
  * gpu2dMaterial.ts と同じ（gpu2dMesh をそのまま使う）。断面の位置 c は uniform の uPos（GLSL は c によらない。位置を動かしても作り直さない）。
  *
  * - 色: v を valueColor（valueColor.ts。メッシュの塗り・格子の塗りと同じ GLSL）。v が NaN の画素は塗らない
- * - 画素の中の平均: 画素の矩形の区間（gFI）の幅が色の範囲の 1/4 を超えたら（値が画素より細かく振動する）、2 × 2 の 4 点の色の平均
+ * - 画素の中の平均: 画素の矩形の区間（gFI）の幅が、色の違いとして見える大きさ（色の範囲の 1/50）を超えたら 2 × 2 の 4 点の色の平均。
+ *   値が画素の中で折り返す所（1 画素の変化 |∇v · 画素| が区間の幅より大きい。段差・剰余・細かい波）と、幅が色の範囲の 1/4 を超える所は、
+ *   画素ごとにずらした 32 点の色を、中心に重みのある平均（標準偏差 0.5 画素の正規分布）にする。規則正しい点や、画素の四角い平均だと、
+ *   画素と同じくらいの細かさの縞から、本当は無い輪や縞が浮き出て、拡大縮小で点滅する
  * - 等値線: 二重数の勾配で、いちばん近い段までの距離を画素で出し（|v − 段| / |∇v · 画素|）、線の太さとの差でなめらかに塗る。
- *   fwidth より正確で、急な所でも太さがそろう。線が 1 画素に何本も入る所は、覆う割合の濃さで一様に塗る（メッシュの格子線と同じ）
+ *   fwidth より正確で、急な所でも太さがそろう。線どうしが 10 画素より近づいたら薄くし、3 画素で消す（一様に塗ると値の色が見えなくなり、
+ *   残すと拡大縮小で模様が点滅する）
  * - 領域の縁: 不等式ごとに、境目までの距離（G / |∇G · 画素|）で塗る割合を決める（格子の階段が出ない）
  * - 色の段（文書 12 の IV2）・x・y の格子線も、メッシュの塗り（surfaceMaterial）と同じ見た目
  *
@@ -19,6 +23,9 @@ import * as THREE from 'three'
 import { GPU2D_VERTEX, type Gpu2dInfo } from './gpu2dMaterial.ts'
 import { COLORMAP_GLSL, COLORMAP_INDEX, VALUE_COLOR_GLSL, levelStep, validRange, type ValueColormap } from './valueColor.ts'
 import { bandStep } from './bands.ts'
+
+/** 色の対応表の代わりに、式の色の濃淡で塗る印（uColormap。surfaceMaterial の uHeat の塗り方と同じ） */
+export const HEAT_SHADE = -1
 
 export interface Value2dUniforms {
   [k: string]: THREE.IUniform
@@ -67,7 +74,7 @@ float vLine(float v, float g, float step) {
   float width = uGridWidth * uRatio;
   float hw = 0.5 * width;
   float line = (1.0 - smoothstep(hw - 0.5, hw + 0.5, d)) * min(width, 1.0);
-  return mix(line, min(width * w, 1.0), smoothstep(0.2, 0.5, w));
+  return line * (1.0 - smoothstep(0.1, 0.3, w));
 }
 float vBand(float v, float g, float step, vec2 range) {
   if (!(step > 0.0) || !(abs(v) < 1e30)) return 0.0;
@@ -102,9 +109,20 @@ float gLen(vec2 v) {
   return m > 0.0 ? m * length(v / m) : 0.0;
 }
 
+// 画素ごとのずれ（0〜1 の 2 つの数。時間によらない）
+vec2 vHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
+}
+
 // 値 v の色（色の段があれば、段の真ん中の値の色）
 vec3 vColor(float v) {
   if (uBandStep > 0.0) v = (floor(v / uBandStep) + 0.5) * uBandStep;
+  if (uColormap < -0.5) {
+    float span = uRange.y - uRange.x;
+    return mix(uBase * 0.25, mix(uBase, vec3(1.0), 0.75), span > 0.0 ? clamp((v - uRange.x) / span, 0.0, 1.0) : 0.5);
+  }
   return valueColor(v, uRange, uColormap, uBase);
 }
 
@@ -123,12 +141,14 @@ void main() {
   vec4 dv = vec4(0.0);
   vec3 acc = vec3(0.0);
   float n = 0.0;
-  // 画素の矩形の上の値の幅が色の範囲の 1/4 を超えたら、4 点の色の平均にする（縮小したときのちらつき）。
+  // 画素の矩形の上で値の色が変わる所は、何点かの色の平均にする（縮小したときのちらつき。点の数はループの中で決める）。
   // gFI はループの外で呼ぶ（ループの中の分岐で呼ぶと、Windows の Chrome（Direct3D）のコンパイルが何倍も遅くなる:
   // 三角関数の多い式で 14 秒 → 2 秒。座標面の断面（SL12）の写像の区間が加わると 17 秒 → 3 秒）
   float span = abs(uRange.y - uRange.x);
   Div r = gFI(0, vQ - 0.5 * px, vQ + 0.5 * px);
-  bool sub = span > 0.0 && !(r.hi - r.lo <= 0.25 * span);
+  float wide = r.hi - r.lo;
+  int subs = span > 0.0 && !(wide <= 0.02 * span) ? 4 : 0;
+  vec2 shift = vHash(gl_FragCoord.xy);
   for (int it = 0; it < uIters; it++) {
     int f = 0;
     vec2 p = vQ;
@@ -136,8 +156,14 @@ void main() {
       f = G_EQ + it;
     } else if (it > G_CUTS) {
       int i = it - G_CUTS - 1;
-      if (!sub || i >= 4) break;
-      p = vQ + (vec2(float(i & 1), float(i >> 1)) - 0.5) * 0.5 * px;
+      if (i >= subs) break;
+      // 4 点は 2 × 2。16 点は、かたよりの少ない点の列（黄金比の 2 次元版）を画素ごとにずらしたもの
+      vec2 at = (vec2(float(i & 1), float(i >> 1)) - 0.5) * 0.5;
+      if (subs == 32) {
+        vec2 u = fract(shift + float(i) * vec2(0.7548777, 0.5698403));
+        at = 0.5 * sqrt(-2.0 * log(1.0 - 0.999 * u.x)) * vec2(cos(6.2831853 * u.y), sin(6.2831853 * u.y));
+      }
+      p = vQ + at * px;
     }
     vec4 d = gFD(f, p);
     if (it < G_CUTS) {
@@ -156,20 +182,26 @@ void main() {
         cover = 0.0;
         break;
       }
+      if (subs > 0 && (!(wide <= 0.25 * span) || gLen(d.yz * px) > wide)) subs = 32;
     } else if (d.x == d.x && abs(d.x) < 3.0e38) {
       acc += vColor(d.x);
       n += 1.0;
     }
   }
-  if (cover <= 0.0) discard;
   vec3 col = n > 0.0 ? acc / n : vColor(dv.x);
+  // 画素の中で必ず折り返す所に残る粒は、2 × 2 画素の平均でならす（隣の画素も同じときだけ。画面の微分は分岐の外で取る）
+  float many = subs == 32 && cover > 0.0 && gLen(dv.yz * px) > 2.0 * wide ? 1.0 : 0.0;
+  vec2 odd = mod(floor(gl_FragCoord.xy), 2.0);
+  vec2 side = (0.5 - odd) * vec2(sign(dFdx(odd.x)), sign(dFdy(odd.y)));
+  vec3 near = side.x * dFdx(col) + side.y * dFdy(col);
+  if (many > 0.5 && fwidth(many) == 0.0) col = clamp(col + near, 0.0, 1.0);
+  if (cover <= 0.0) discard;
   // 1 画素で値がどれだけ変わるか（勾配の向きに）
   float g = gLen(dv.yz * px);
   // 1 画素の変化 g（二重数）が、画素の矩形の上の区間の幅（打ち消し合う項の変化の和の目安）の 10⁻⁵ 倍より小さい所は、
   // 32 ビットの丸めの雑音とみなして等値線・段の境の線を引かない。座標面がちょうど等値面のとき（球の中の密度を球面 r = c で切ると
   // 値は一定。文書 10 の SL12）、項が打ち消し合った残りの丸めの雑音が線の模様になるため（区間が無限なら今までどおり引く）
-  float w = r.hi - r.lo;
-  bool level = !(w < 3.0e38) || g > 1e-5 * w;
+  bool level = !(wide < 3.0e38) || g > 1e-5 * wide;
   col *= 1.0 - 0.2 * (level ? vBand(dv.x, g, uBandStep, uRange) : 0.0);
   float line = max(level ? vLine(dv.x, g, uLevel) : 0.0, max(vGrid(vQ.x, uGridSpacing.x, px.x), vGrid(vQ.y, uGridSpacing.y, px.y)));
   col = mix(col, uGridColor, line * uGridStrength);
@@ -265,6 +297,24 @@ export function value2dLook(
     gridStrength: 0.75 + 0.25 * (1 - opacity),
     gridShade: 0.3 + 0.7 * (1 - opacity),
     fill: opacity,
+  }
+}
+
+/**
+ * z = f(x, y) の 2D の塗り分けの見た目（surfaceMaterial の uHeat と同じ）: 高さの色を選んでいなければ式の色の濃淡（HEAT_SHADE）、
+ * 選んでいればその対応表。等値線は、格子線の z の間隔を書いたときだけ
+ */
+export function heat2dLook(
+  range: readonly [number, number],
+  style: { heightColor?: ValueColormap | null; bands?: number; grid: { enabled: boolean; z: number } },
+): Partial<Value2dLook> {
+  const n = style.bands ?? 0
+  const z = style.grid.z
+  return {
+    range: [range[0], range[1]],
+    colormap: style.heightColor ? COLORMAP_INDEX[style.heightColor] : HEAT_SHADE,
+    level: style.grid.enabled && Number.isFinite(z) && z > 0 ? z : 0,
+    bandStep: n > 0 ? bandStep(range[0], range[1], n) : 0,
   }
 }
 

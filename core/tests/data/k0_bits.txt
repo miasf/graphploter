@@ -45,7 +45,7 @@
 2D	a0a42d2165554006	@escape(z_0, 100)
 2D	270f1d4453244868	@hcircle(0.2, 0.5)
 2D	8234215f3f9a37e0	@lsystem("F", "F=F+F--F+F", 60^(°), 3)
-2D	e6d101da7399b81a	z = x^2 + y^2
+2D	759351b810d51c0f	z = x^2 + y^2
 2D	f31a94736c5bc991	x^2+y^2+z^2=4
 2D	0c4d04e12a06cbe2	⦃(cos t, sin t)∣0<=t<=2 pi⦄
 2D	252235ebfd8781ad	y = abs(x) + floor(x)

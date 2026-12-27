@@ -116,6 +116,7 @@
         <input type="text" value={axisName(cut)} autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="断面の値を決める軸" onchange={(e) => pick(e, cut, (k) => (cutAxis = k))} />
         <input type="range" min={-half} max={half} step={half / 100} value={cutValue} aria-label="{axisName(cut)} の値" oninput={(e) => onSliceAt(cut, +e.currentTarget.valueAsNumber.toPrecision(6))} />
         <output>{num(cutValue)}</output>
+        <button class="tool" disabled={cuts.length === 0} aria-label="断面の値を全部 0 に戻す" title="断面の値を、全部の座標で 0 に戻す" onclick={() => { for (const k of cuts) onSliceAt(k, 0) }}>⟲</button>
       </div>
       <p class="fixed">{cuts.length === 0 ? '隠れた座標は、全部 0' : `0 でない: ${cuts.slice(0, 4).map(axisName).join('・')}${cuts.length > 4 ? ` ほか ${cuts.length - 4} 個` : ''}`}</p>
       <div class="two" role="radiogroup" aria-label="2 次式の描き方">

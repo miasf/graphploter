@@ -36,13 +36,14 @@
   const step = (lo: number, hi: number) => 10 ** Math.floor(Math.log10((hi - lo) / 100))
 </script>
 
-{#snippet slider(name: string, value: number, lo: number, hi: number, set: (v: number) => void)}
+{#snippet slider(name: string, value: number, lo: number, hi: number, set: (v: number) => void, home: number)}
   {@const unit = step(Math.min(lo, value), Math.max(hi, value))}
   {@const from = Math.floor(Math.min(lo, value) / unit) * unit}
   {@const to = Math.ceil(Math.max(hi, value) / unit) * unit}
   <span class="name">{name} =</span>
   <input type="range" min={from} max={to} step={unit} {value} aria-label="{name} の値" oninput={(e) => set(Number(e.currentTarget.valueAsNumber.toPrecision(12)))} />
   <span class="value">{num(value)}</span>
+  <button type="button" class="home" disabled={value === home} aria-label="{name} の値を初めに戻す" title="初めの値 {num(home)} に戻す" onmousedown={(e) => e.preventDefault()} onclick={() => set(home)}>⟲</button>
 {/snippet}
 
 <div class="multi-strip" role="group" aria-label="多変数関数の見方">
@@ -59,14 +60,14 @@
         <div class="bar">{@render children?.()}</div>
       {:else if k < parts.length && levels[parts[k]]}
         {@const p = parts[k]}
-        {@render slider(source.outs === 1 ? 'c' : row!.norm ? 'c' : `c${'₁₂₃₄₅₆₇₈₉'[p]}`, row!.c[p] ?? levels[p].c, levels[p].lo, levels[p].hi, (v) => onLevel(p, v))}
+        {@render slider(source.outs === 1 ? 'c' : row!.norm ? 'c' : `c${'₁₂₃₄₅₆₇₈₉'[p]}`, row!.c[p] ?? levels[p].c, levels[p].lo, levels[p].hi, (v) => onLevel(p, v), levels[p].c)}
       {/if}
     </div>
   {/each}
   <!-- 曲線の範囲の欄 1 行・曲面の範囲の欄 2 行の場所（欄が出るまで・曲面でないとき） -->
   {#if source.args.length < 3 && !ranged}<div class="ranges" class:one={source.args.length === 1}></div>{/if}
   {#each fixed as a, k (a)}
-    <div class="line" class:off={!row || row.view === 'off'}>{@render slider(a, row?.at[k] ?? 1, range[0], range[1], (v) => onAt(k, v))}</div>
+    <div class="line" class:off={!row || row.view === 'off'}>{@render slider(a, row?.at[k] ?? 1, range[0], range[1], (v) => onAt(k, v), 1)}</div>
   {/each}
 </div>
 
@@ -173,7 +174,29 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .home {
+    flex: 0 0 26px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .home:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .home:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
   @media (pointer: coarse) {
+    .home {
+      flex-basis: 40px;
+      height: 40px;
+    }
     .buttons,
     .line {
       height: 44px;
