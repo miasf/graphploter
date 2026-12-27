@@ -1093,6 +1093,8 @@ fn integrated(s: &SetE) -> bool {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|e| {
             let hit = match e {
+                // 積分を開いた、値と誤差の見積もりの式（定義した関数 F(x) = ∫ … の中身）
+                Expr::Call(Func::Guard, _) => true,
                 Expr::Binder { op, args, body, .. } if op == "int" => args.iter().chain([&**body]).any(|a| names.iter().any(|n| a.uses_var(n))),
                 Expr::Apply { name, args, .. } if depth < 8 && args.iter().any(|a| names.iter().any(|n| a.uses_var(n))) => crate::expand::function_body(name).is_some_and(|b| {
                     let mut inner = Vec::new();
