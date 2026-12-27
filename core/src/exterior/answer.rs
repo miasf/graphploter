@@ -630,6 +630,10 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                 (_, Some(n)) => format!("空間 {name}（{n} 次元）"),
                 _ => format!("空間 {name}"),
             };
+            // 体 𝔽₇ だけの行: 逆元の一覧
+            if let (Kind::Base, 1, super::value::Field::P(p)) = (&v.kind, v.n, &v.field) {
+                out.notes.extend(crate::rings::inverses(&crate::rings::ring::Ring::modulo(*p)));
+            }
         }
         Value::General(g) => {
             out.kind = format!("空間 {}（次元 {}）", g.text(s, Style::Plain), g.dimension(s).map_or("は、式で書けません".into(), |d| Style::Plain.coef(s, &d)));

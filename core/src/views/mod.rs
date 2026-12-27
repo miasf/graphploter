@@ -133,6 +133,11 @@ pub(crate) mod set_size;
 pub(crate) use set_of_sets::exact_points as relation_points;
 pub(crate) use setmath::Num as SetNum;
 
+/// 点の文 `(1, 3)`（数 1 つなら数）
+pub(crate) fn point_words(p: &[SetNum]) -> String {
+    set_size::point_text(p)
+}
+
 /// 数の有限集合の式 `@cupof ⦃V∣…⦄`・`⦃x∣…⦄` の要素の、分数の文（並べられなければ None）
 pub(crate) fn set_items(text: &str, params: &Params) -> Option<Vec<String>> {
     if let Some(v) = crate::value_logic::finite::points(text, params) {

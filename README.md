@@ -2770,9 +2770,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | 書いたもの | 意味 |
   |---|---|
   | `a\equiv b`、`a\equiv b\pmod{n}` | `a = b`、$\operatorname{mod}(a - b, n) = 0$（集合の条件の中でも: `\{(x,y)\mid x\equiv y\pmod{3},\ 0\le x,y\le5\}`） |
-  | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ）。整数のべきは余りを取りながら計算する（`5^{100}\bmod7` = 2）。`3^{-1}\bmod11` = 4 は法の下の逆元（法と互いに素でなければ「逆元がありません」） |
+  | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ）。整数のべき・階乗・二項係数は余りを取りながら計算する（`5^{100}\bmod7` = 2、`100!\bmod101` = 100、`\binom{100}{50}\bmod7` = 4）。`3^{-1}\bmod11` = 4 は法の下の逆元（法と互いに素でなければ「逆元がありません」） |
   | `a\mid b`（集合の括弧の外）・`\divides` | $b$ が $a$ で割り切れる（整数。負の $a$ でもよく、$0\mid b$ は $b=0$ のときだけ）。行の全体が $3\mid12$ なら真偽。$\sum_{d\mid n}$・$\prod_{d\mid n}$ の $d$ は正の約数 |
-  | `x\equiv1\pmod4,\ x\equiv2\pmod5`（`\begin{cases}` でも） | 1 つの合同式 $x\equiv17\pmod{20}$ にまとめて描く。`\lfloor x\rfloor=1,\ y=2`・`\operatorname{sgn}x=1,\ y=0` のような床・天井・符号の等式は、$1\le x<2$・$x>0$ に開く（`core/src/step_equations.rs`） |
+  | `x\equiv1\pmod4,\ x\equiv2\pmod5`（`\begin{cases}` でも） | 1 つの合同式 $x\equiv17\pmod{20}$ にまとめて描く。`\lfloor x\rfloor=1,\ y=2`・`\operatorname{sgn}x=1,\ y=0` のような床・天井・符号の等式は、$1\le x<2$・$x>0$ に開く（`core/src/step_equations.rs`）。`\lfloor x\rfloor=1,\ \lfloor3x\rfloor=4` は $\frac43\le x<\frac53$ と書き添え、区間が重ならなければ「解がありません」。集合の条件の中の床・天井も同じ |
   | `\prod_{i=1}^{2}[0,1]`・`\prod_{i=1}^{3}\{0,1\}` | 集合の直積（3 つまで） |
   | `u\perp v`・`u\parallel v` | $\mathbf u \cdot \mathbf v = 0$・$\mathbf u \times \mathbf v = \mathbf 0$ |
   | `\nless`・`\ngtr`・`\nleq`・`\ngeq`・`\lneq`・`\gneq` など | 逆の不等号 |
@@ -2808,7 +2808,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   引数のある個数 `r(n)=\lvert\{(a,b)\in\mathbb Z^2\mid a^2+b^2=n\}\rvert` は、`r(5)` のように引数の値を入れてから数える
   - 要素の名前は i・e でもよい（$\{i\in\{1,2,3\}\mid i\ne3\}$。条件が範囲を書いた名前だけ。$\{z\in\mathbb C\mid z=2i\}$ の $i$ は虚数単位のまま）
   - 開いた端は外向きの角括弧でも書ける: `[0,1[`・`]0,1]`・`]0,1[`（`\left`・`\right` つきも）は $[0,1)$・$(0,1]$・$(0,1)$
-  - 有限の関係 $R$ の推移閉包は `R^+`、反射推移閉包は `R^*`（$(a,a)$ を足す元は、台を書いた関係なら台の全部、書いていなければ関係に出てくる元）
+  - 有限の関係 $R$ の推移閉包は `R^+`（`\bigcup_{n=1}^{\infty}R^n` でも同じ）、反射推移閉包は `R^*`。行の下に、足した組を書く（$(a,a)$ を足す元は、台を書いた関係なら台の全部、書いていなければ関係に出てくる元）
 - **集合の書き方**（文書 21 の RD5）: 区間の直積の行 `Q = [-1,1]\times[0,2]\times[-0.5,1.5]` は箱 $\{(x,y,z) \mid (x,y,z) \in \dots\}$（2 つなら長方形）。
   有限の `\bigcup`・`\bigcap` で区間を組んだ行 `C = \bigcap_{n=1}^{2}\bigcup_{k=0}^{3^{n-1}-1}\left[\frac{3k}{3^n},\frac{3k+1}{3^n}\right]` は数直線の集合（`x \in` と同じ）。
   `\{x ; x>0\}` は左が変数・組のときだけ `\{x \mid x>0\}` と同じ。1 行だけで `&` の無い `\begin{cases} 1<x^2+y^2<4 \end{cases}` は中身そのまま。
@@ -5026,11 +5026,17 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 2 つの引数の関数: `mod(a, b)`（余り）, `min(a, b)`, `max(a, b)`, `nCr(n, r)`（二項係数）, `nPr(n, r)`（順列）
 - カントール関数: `cantor(x)`・`cantor(x, s)`（真ん中を抜くときに残す割合 $s$。$0<s\le\frac12$、省けば 1/3）
 - 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）、`moebius(n)`・`mangoldt(n)`・`divisorSigma(k, n)`・`primeomega(n)`・`primebigomega(n)`・`primepi(x)`・`legendreSymbol(a, p)`・`jacobiSymbol(a, n)`（下の「数論の関数」）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
-- **数論の関数**（文書 36 の RG3。`core/src/arith.rs`）: 教科書の 1 文字の書き方 $\varphi(n)$・$\mu(n)$・$\Lambda(n)$・$\sigma_k(n)$・$\sigma(n)$・$d(n)$（約数の個数）・$\omega(n)$・$\Omega(n)$ は、
+- **数論の関数**（文書 36 の RG3。`core/src/arith.rs`）: 教科書の 1 文字の書き方 $\varphi(n)$・$\mu(n)$・$\Lambda(n)$・$\sigma_k(n)$・$\sigma(n)$・$d(n)$・$\tau(n)$（どちらも約数の個数）・$\omega(n)$・$\Omega(n)$ は、
   **同じ名前の行・スライダー・測度が無く、引数が整数の式**（数と $n, m, k, p, \dots$ の文字）のときだけ数論の関数と読み、行の下に「オイラーの φ 関数と読みました」と書く。$\varphi(x)$・$\omega(t)$ は今までどおりの積。
   どんな引数でも関数にしたいときは長い名前（`totient`・`moebius` など）で書く
   - 素数の個数は $\pi_{\mathbb P}(x)$（`primepi`。$10^{12}$ まで）。$\pi(x)$ は $\pi\cdot x$ のまま
-  - ルジャンドルの記号は $\left(\frac ap\right)_{\mathrm L}$、ヤコビの記号は $\left(\frac an\right)_{\mathrm J}$。合同式 $\left(\frac ap\right)\equiv a^{\frac{p-1}2}\pmod p$ の中では、分母が法と同じなら印が無くてもルジャンドルの記号と読む。ほかの $\left(\frac37\right)$ は分数
+  - ルジャンドルの記号は $\left(\frac ap\right)_{\mathrm L}$、ヤコビの記号は $\left(\frac an\right)_{\mathrm J}$。合同式 $\left(\frac ap\right)\equiv a^{\frac{p-1}2}\pmod p$ の中では、分母が法と同じなら印が無くてもルジャンドルの記号と読む。
+    括弧の分数だけの行 $\left(\frac25\right)$ と、$\pm1$・0 との等式 $\left(\frac27\right)=1$ も、分母が奇素数なら同じ（行の下に、そう書く）。式の中の $\left(\frac37\right)+1$ は分数
+  - **定義の式の個数** $\varphi(n)=\#\{k\le n\mid\gcd(k,n)=1\}$・$\#\{d\mid d\mid20\}$: $\gcd$・約数の条件の文字は整数で、下の端が無ければ 1 から。引数の入った範囲も、その端まで数える（`core/src/textbook/whole_numbers.rs`）
+  - **整数の点の個数** $\lvert\{(x,y)\in\mathbb Z^2\mid x\ge0,\ y\ge0,\ 2x+5y\le20\}\rvert=29$: 調べる範囲を 1 次の不等式から決める（文字を 1 つずつ消す。`core/src/integer_ranges.rs`）。文字が 3 つ以上でも、$N(n)=\#\{\dots\le n\}$ でもよい
+  - **判別式と終結式** $\operatorname{disc}(x^3+ax+b)=-4a^3-27b^2$・$\operatorname{Res}(x^2-2,x-a)=a^2-2$（`core/src/textbook/resultants.rs`）: 係数は文字のまま。等式は展開して比べ、偽なら反例を出す。
+    主の文字は $x,z,t,\dots$ のうち次数のいちばん高いもの（同じなら前のもの）で、$\operatorname{disc}_t$・$\operatorname{Res}_x(f,g)$ と書いてもよい。$\operatorname{disc}(f)$（$f$ は関数の名前だけ）は不連続点の集合、$\operatorname{Res}(f,0)$ は留数のまま
+  - **𝔽ₚ[x] の中の計算**（`core/src/rings/polys.rs`）: `(x^5+2x^2)'=4x\text{ in }\mathbb F_5[x]`・`(x+1)^5=x^5+1\text{ in }\mathbb F_5[x]`・`\gcd`・割り切れる割り算・代入。`f=x^5+2x^2\text{ in }\mathbb F_5[x]` と決めれば、ほかの行の $f'$・$f(2)$ も。関数でなく式として比べる（$x^5=x$ は偽）
   - **範囲に引数や座標の入る和・積**: $f(n)=\sum_{d\mid n}d$・$\prod_{p\mid n}(1-\frac1p)$・$\sum_{1\le k\le n,\ \gcd(k,n)=1}k$ は、関数の定義の中で使える。グラフは引数が整数の点。
     $\sum_{p\le x}\ln p$・$\sum_{n\le x}\frac1n$・$\sum_{n=1}^{\lfloor x\rfloor}\mu(n)$ は $x$ の階段（跳ぶ所に ○●。縦線は引かない）。上の端だけの $\sum_{n\le x}$ の $n$ は 1 からと読む。
     階段は 1 回のふるいで前から足した表を引くので、広い範囲でも速い（`core/src/pointwise/ranged.rs`。1 点の項は $2^{26}$ 個まで）
@@ -5274,6 +5280,7 @@ $P$ はその場に直に書いてもよく、点の成分にはスライダー�
 |---|---|
 | $\operatorname{table}(c, m, n)$ | $c(i, j)$ の $m$ 行 $n$ 列の表（行 $i$ は上から、列 $j$ は左から。$1$ から）。$\operatorname{table}(\operatorname{mod}(ij, 7), 12, 12)$ のように $i$, $j$ の式も書ける |
 | $\operatorname{table}(f, N)$・$\operatorname{table}(f, N, w)$ | $f(1), \dots, f(N)$ を 1 段 $w$ 個で折り返す（$w$ はスライダーでもよい）。数列の名前・$\operatorname{isprime}$・$n$ の式も |
+| $\operatorname{table}(\mathbb F_7)$・$\operatorname{table}(K)$ | 有限の環・体（$K=\mathbb F_3[x]/(x^2+1)$ など）の足し算と掛け算の表 |
 | $\operatorname{table}(A)$ | 行列の成分の大きさ、有限の関係 $R = \{(x, y) \in A \times A \mid \dots\}$ に入る組 |
 | $\operatorname{table}(S, m, n)$ | 番号の点 $(i, j)$ が平面の集合 $S$ に入るか |
 | $\operatorname{table}(C, N)$ | 番号つきの数の集合 $C_n = \{x \mid \dots n \dots\}$（区間の列 $C_n = [a_n, b_n]$ も）を、$n$ 段目に帯で積む |

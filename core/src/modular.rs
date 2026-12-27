@@ -1,6 +1,8 @@
 //! 整数の余りの正確な計算。$5^{100}\bmod7$ を小数で計算すると、べきの下の桁が丸めで消えて、余りが黙って違う数になる。
 //!
-//! 整数の和・差・積・べきだけの式は、一歩ごとに余りを取りながら計算する。負のべきは法の下の逆元（$3^{-1}\bmod11=4$）で、
+//! 階乗 $100!\bmod101$ と二項係数 $\binom{100}{50}\bmod7$ も同じ（二項係数は、素数ごとの重複度から）。
+//!
+//! 整数の和・差・積・べき・階乗・二項係数だけの式は、一歩ごとに余りを取りながら計算する。負のべきは法の下の逆元（$3^{-1}\bmod11=4$）で、
 //! 法と互いに素でなければ「逆元がありません」。小数のままで正しい式（途中が全部 2⁵³ まで）には何もしない。
 //!
 //! - [`fold`]: 式を読むとき（数だけの式。2⁵³ を超える整数の字句は、もとの桁の並びを [`Literals`] から引く）
@@ -11,6 +13,8 @@ use crate::parser::{BinOp, Expr};
 
 /// 小数で全部の整数が表せる大きさ
 const EXACT: i128 = 1 << 53;
+/// 階乗・二項係数を余りで計算する n の目安（掛け算の回数）
+const FACTORS: i128 = 10_000_000;
 
 /// 2⁵³ を超える整数の字句（小数に丸めた値, 桁の並び）
 pub(crate) type Literals = Vec<(f64, String)>;
@@ -146,11 +150,59 @@ impl Reader<'_> {
                 let whole = u32::try_from(n).ok().and_then(|n| a.whole.and_then(|v| v.checked_pow(n)));
                 Ok(self.done(out, whole))
             }
-            _ => match (self.leaf)(e) {
-                Some(v) => self.number(v),
-                None => no(),
-            },
+            // n! は Γ(n + 1)
+            Expr::Call(Func::Gamma, args) if args.len() == 1 => {
+                let n = match self.whole_value(&args[0])? {
+                    Some(k) if (1..=FACTORS).contains(&k) => k - 1,
+                    _ => return self.leaf(e),
+                };
+                let m = self.m;
+                let rest = if n >= m { 0 } else { (2..=n).fold(1 % m, |s, k| s * (k % m) % m) };
+                let whole = (n <= 33).then(|| (2..=n).product());
+                Ok(self.done(rest, whole))
+            }
+            Expr::Call(Func::NCr, args) if args.len() == 2 => {
+                let (Some(n), Some(k)) = (self.whole_value(&args[0])?, self.whole_value(&args[1])?) else { return self.leaf(e) };
+                if !(0..=FACTORS).contains(&n) {
+                    return self.leaf(e);
+                }
+                if !(0..=n).contains(&k) {
+                    return Ok(self.whole(0));
+                }
+                // 素数 p の重複度は、k と n − k を足すときの p 進の繰り上がりの回数（クンマー）
+                let carries = |p: i128| {
+                    let (mut a, mut b, mut c, mut count) = (k, n - k, 0, 0u32);
+                    while a + b + c > 0 {
+                        c = i128::from(a % p + b % p + c >= p);
+                        count += c as u32;
+                        (a, b) = (a / p, b / p);
+                    }
+                    count
+                };
+                let (mut rest, mut whole) = (1 % self.m, Some(1i128));
+                for p in crate::primes::small_primes(n as u64) {
+                    let p = i128::from(p);
+                    for _ in 0..carries(p) {
+                        rest = rest * (p % self.m) % self.m;
+                        whole = whole.and_then(|w| w.checked_mul(p));
+                    }
+                }
+                Ok(self.done(rest, whole))
+            }
+            _ => self.leaf(e),
         }
+    }
+
+    fn leaf(&mut self, e: &Expr) -> Read<Residue> {
+        match (self.leaf)(e) {
+            Some(v) => self.number(v),
+            None => no(),
+        }
+    }
+
+    /// 余りでない、そのままの値（整数の式で、i128 に入るとき）
+    fn whole_value(&mut self, e: &Expr) -> Read<Option<i128>> {
+        self.exponent(e)
     }
 
     fn exponent(&mut self, e: &Expr) -> Read<Option<i128>> {
@@ -257,6 +309,11 @@ mod tests {
         assert_eq!(number("3^(-1)%%11"), 4.0);
         assert_eq!(number("3^(-2)%%11"), 5.0);
         assert!(parse("2^(-1)%%4").unwrap_err().message.contains("逆元がありません"));
+        // ウィルソンの定理 100! ≡ −1 (mod 101)、100 = 202₇・50 = 101₇ なので C(100, 50) ≡ C(2,1)·C(0,0)·C(2,1) = 4 (mod 7)
+        assert_eq!(number("100!%%101"), 100.0);
+        assert_eq!(number("(50!*51!)%%53"), 26.0);
+        assert_eq!(number("nCr(100,50)%%7"), 4.0);
+        assert_eq!(number("nCr(100,50)%%4"), 0.0);
         // 小数で正しい式・整数でない式は、書いた形のまま
         for src in ["17%%5", "x%%3", "0.5%%2", "2^(-1)%%1", "(1/3)%%2", "x^(-1)%%3"] {
             assert!(!matches!(parse(src), Ok(Expr::Num(_))), "{src}");

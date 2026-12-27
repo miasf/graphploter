@@ -559,7 +559,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "exists" | "forall" | "unique" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
-        "logbase" => OpKind::Func,
+        "logbase" | "resultant" => OpKind::Func,
         // q-ポッホハマー記号 `@qpoch(a, q, n)` = Π_{j=0}^{n-1}(1 − a q^j)（latex.ts が (a;q)_n から作る。文書 19 の EL16・D27）
         "qpoch" => OpKind::Func,
         // 数の書き方（文書 21 の RD5・D6）: ガウス記号 @gauss(x) = ⌊x⌋（latex.ts が [x] から）・小数部分 @fracpart(x) = x − ⌊x⌋（\{x\} から）・

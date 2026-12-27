@@ -3592,6 +3592,11 @@ class Converter {
           const parts = paren === null ? [] : splitTop(paren.inner, (t) => t === ',' || t === ';')
           if (paren !== null && parts.length === 2 && parts.every((p) => p.length > 0)) {
             const eq = splitTop(parts[1], (t) => t === '=')
+            if (eq.length === 1 && isResultant(parts[0], parts[1])) {
+              this.i = paren.next
+              this.out += ` @resultant(${new Converter(parts[0]).run().trim()};${new Converter(parts[1]).run().trim()}) `
+              return
+            }
             const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : (['z', 'w', 's'].find((c) => parts[0].includes(c)) ?? 'z')
             this.i = paren.next
             this.out += ` (@res(${v},${new Converter(eq[eq.length - 1]).run().trim()}) (${new Converter(parts[0]).run().trim()})) `
@@ -3602,6 +3607,14 @@ class Converter {
         if ((s === 'Res' || s === 'res') && this.peek() === '_') {
           this.i++
           const eq = splitTop(this.rawTokens(), (t) => t === '=')
+          // 文字を書いた終結式 Res_x(f, g)
+          const paren = bracketSpan(this.toks, this.skipSpaces(this.i), ['(', '['])
+          const pair = paren === null ? [] : splitTop(paren.inner, (t) => t === ',')
+          if (paren !== null && eq.length === 1 && eq[0].length === 1 && /^[A-Za-z]$/.test(eq[0][0]) && pair.length === 2 && pair.every((p) => p.length > 0)) {
+            this.i = paren.next
+            this.out += ` @resultant(${pair.map((p) => new Converter(p).run().trim()).join(';')};${eq[0][0]}) `
+            return
+          }
           // 点だけの Res_{i} f・Res_∞ f の文字は z
           const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : 'z'
           const a = eq.length <= 2 ? new Converter(eq[eq.length - 1]).run().trim() : ''
@@ -13487,6 +13500,19 @@ function productsOfSets(toks: Token[]): Token[] {
     toks = [...toks.slice(0, p), ...factors.flat(), ...toks.slice(end + 1)]
   }
   return toks
+}
+
+/**
+ * `\operatorname{Res}(f,g)` が 2 つの多項式の終結式か（留数 `\operatorname{Res}(f,a)` でなく）: 右が f の文字を使う式 `x-a`・`x^2+1`・`g(x)`、
+ * または関数の名前どうし `\operatorname{Res}(f,g)`。右が文字 1 つだけなら、留数の点
+ */
+function isResultant(f: Token[], g: Token[]): boolean {
+  const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t))
+  const [a, b] = [solid(f), solid(g)]
+  if (a.length === 1 && b.length === 1) return /^[fghFGHPQ]$/.test(a[0]) && /^[fghFGHPQ]$/.test(b[0])
+  if (b.length === 1 || a.some((t) => /^\\(d|t)?frac$/.test(t)) || a.includes('/')) return false
+  const main = ['z', 'w', 's', 'x', 't', 'y', 'X'].find((v) => a.includes(v))
+  return main !== undefined && b.includes(main)
 }
 
 /** `\frac{a}{p}` だけの括弧 `\left(\frac{a}{p}\right)` が `at` から始まれば、分子・分母と、閉じ括弧の次の位置 */

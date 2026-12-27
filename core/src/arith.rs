@@ -329,7 +329,7 @@ pub fn letter(name: &str, sub: bool) -> Option<Letter> {
         ("Lambda", false) => (Func::Mangoldt, "フォン・マンゴルト関数", None),
         ("sigma", true) => (Func::DivisorSigma, "約数の累乗の和", None),
         ("sigma", false) => (Func::DivisorSigma, "約数の和", Some(1.0)),
-        ("d", false) => (Func::DivisorSigma, "約数の個数", Some(0.0)),
+        ("d" | "tau", false) => (Func::DivisorSigma, "約数の個数", Some(0.0)),
         ("omega", false) => (Func::PrimeOmega, "異なる素因数の個数", None),
         ("Omega", false) => (Func::PrimeBigOmega, "重複を込めた素因数の個数", None),
         _ => return None,
@@ -344,6 +344,8 @@ pub fn integer_shape(name: &str, e: &Expr) -> bool {
     let letters: &[&str] = match name {
         "phi" | "mu" | "Lambda" => &["n", "m", "k", "d", "p", "q", "N", "M", "a", "b", "c", "i", "j", "l"],
         "omega" => &["n", "m", "p", "q", "N", "M"],
+        // $\sum_{d\mid n}\tau(d)$・$\sum_{d\mid n}\sigma(d)$
+        "tau" | "sigma" => &["n", "m", "k", "d", "p", "q", "N", "M"],
         _ => &["n", "m", "k", "p", "q", "N", "M"],
     };
     fn shape(e: &Expr, letters: &[&str]) -> bool {

@@ -674,6 +674,10 @@ impl<'a> Meter<'_, 'a> {
         if crate::claim::vacant(&s, self.x.params) {
             return self.mass(num(0.0), true);
         }
+        // 1 次の不等式だけで決まる整数の点（多くても、端の差で数える）
+        if let Some(n) = crate::views::set_of_sets::polygon_count(&s) {
+            return self.mass(num(n), true);
+        }
         // 要素を並べられる集合（式の像・ほかの集合との差・方程式の解）
         if let Some(n) = crate::views::set_of_sets::finite_count(&s) {
             return self.mass(num(n), true);

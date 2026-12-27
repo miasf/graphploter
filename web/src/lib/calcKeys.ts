@@ -323,6 +323,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('gcd', '\\gcd\\left(#?,#?\\right)', '最大公約数'),
         key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
         key('d∣n', '\\mid', '割り切る d ∣ n'),
+        {
+          ...key('disc', '\\operatorname{disc}\\left(#?\\right)', '多項式の判別式 disc(x³ + ax + b)（係数は文字のままでよい。長押しで、2 つの多項式の終結式 Res(f, g)・𝔽₅[x] の中の形式微分・体 𝔽₇ の演算の表）'),
+          variants: ['\\operatorname{Res}\\left(#?,#?\\right)', '\\left(#?\\right)^{\\prime}\\text{ in }\\mathbb{F}_{5}[x]', '\\operatorname{table}\\left(\\mathbb{F}_{7}\\right)'],
+        },
       ],
       // 数論の関数（文書 36 の RG3）。長押しは、どんな式でも使える長い名前
       [
@@ -332,7 +336,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('σₖ(n)', '\\sigma_{#?}\\left(#?\\right)', '約数の k 乗の和 σ_k(n)（長押しで、divisorSigma(k, n)）'), variants: ['\\operatorname{divisorSigma}\\left(#?,#?\\right)'] },
       ],
       [
-        key('d(n)', 'd\\left(#?\\right)', '約数の個数 d(n)'),
+        { ...key('d(n)', 'd\\left(#?\\right)', '約数の個数 d(n)（長押しで、同じ意味の τ(n)）'), variants: ['\\tau\\left(#?\\right)'] },
         { ...key('ω(n)', '\\operatorname{primeomega}\\left(#?\\right)', '違う素因数の個数 ω(n)（長押しで、教科書の書き方 ω(n)）'), variants: ['\\omega\\left(#?\\right)'] },
         { ...key('Ω(n)', '\\operatorname{primebigomega}\\left(#?\\right)', '重ねて数えた素因数の個数 Ω(n)（長押しで、教科書の書き方 Ω(n)）'), variants: ['\\Omega\\left(#?\\right)'] },
         {

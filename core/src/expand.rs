@@ -13054,7 +13054,7 @@ impl<'a> Expander<'a> {
     fn big_remainder(&mut self, a: &Expr, m: &Expr) -> Result<Option<Expr>, String> {
         fn grows(e: &Expr) -> bool {
             match e {
-                Expr::Bin(BinOp::Pow, ..) => true,
+                Expr::Bin(BinOp::Pow, ..) | Expr::Call(Func::Gamma | Func::NCr, _) => true,
                 Expr::Bin(_, a, b) => grows(a) || grows(b),
                 Expr::Neg(a) => grows(a),
                 _ => false,

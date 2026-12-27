@@ -3,7 +3,7 @@
 //! | 行 | 図 | ▶ |
 //! |---|---|---|
 //! | 体 $\mathbb F_p[t]/(f)$・その元 | 0 でない元を生成元 $g$ の累乗の順に並べた円。真ん中が 0 | $g^0,g^1,g^2,\dots$ と 1 周する |
-//! | 体でない環・$R/I$ | 足し算と掛け算の表。掛けて 0 になるマス（零因子）を別の色に | 1 行ずつ |
+//! | 体でない環・$R/I$・$\operatorname{table}(K)$ | 足し算と掛け算の表。掛けて 0 になるマス（零因子）を別の色に | 1 行ずつ |
 //! | $\{I\mid I\trianglelefteq R\}$・$\operatorname{Spec}R$ | 包含の束。素イデアルを別の色に | イデアルを順に選び、それを含むもの（$R/I$ のイデアル）を光らせる |
 //! | $\mathbb Q(\sqrt d)$ の元・$\mathbb Z^2/A\mathbb Z^2$・$V_K(f)$ | [`plane`] | 根の図は $p$ を変える |
 //! | 部分集合 | 元の全部の並びの中で、入る元を濃く | |
@@ -37,6 +37,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if row.draw {
         match &s.picture {
             Some(Picture::Whole(r)) => whole(row, r, None, &mut out),
+            Some(Picture::Tables(r)) if r.order <= TABLE => tables(row, r, &mut out),
+            Some(Picture::Tables(_)) => out.note(format!("表の図は、元が {TABLE} 個までのときに描きます")),
             Some(Picture::Element(r, a)) => whole(row, r, Some(*a), &mut out),
             Some(Picture::Part(r, m)) => part(row, r, m, &mut out),
             Some(Picture::Lattice(r, v)) => lattice(row, r, v, &mut out),

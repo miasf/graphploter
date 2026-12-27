@@ -1419,6 +1419,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
     let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
     crate::numbered::declared(read, params, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space)).inspect(|_| {
         crate::textbook::explain(source);
+        crate::relation::closure::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
         crate::rings::explain(source, params);
@@ -1777,7 +1778,8 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         return p;
     }
     // |ℕ| = 3 など、要素の数を比べられない等式（文書 33 の TI13）
-    if let Some(e) = crate::claim::size_refusal(source) {
+    // 個数で決めた関数の行 f(n) = #{k ≤ n ∣ …} は、比べる文でない（n の値が無いので、有限かは分からない）
+    if let Some(e) = crate::claim::size_refusal(source).filter(|_| crate::parser::definition_head(source).is_none()) {
         return Err(e);
     }
     if let Some(p) = crate::claim::claim_row(source, params, space) {
