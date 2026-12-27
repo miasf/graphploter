@@ -664,7 +664,8 @@ impl Parser<'_> {
             }
             // 条件で定義した集合・区間の集合だけ（波括弧の並びの名前は、今までどおりベクトルの大きさ）
             if let (Some(Tok::LParen), Some(Tok::Var(a)), Some(Tok::RParen)) = (self.at(i), self.at(i + 1), self.at(i + 2)) {
-                if crate::expand::is_set_name(a) && !crate::expand::brace_list(a) {
+                // 同じ行で A ∪ B のように集合として使っていれば、集合（|A ∪ B| = |A| + |B| − |A ∩ B|）
+                if crate::expand::is_set_name(a) && (!crate::expand::brace_list(a) || self.joined_name(a)) {
                     return Ok(Some(op("size", vec![self.set_in_parens()?])));
                 }
             }
@@ -833,6 +834,12 @@ impl Parser<'_> {
         }
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         Ok(op(name, args))
+    }
+
+    /// 行のどこかで、名前 `a` が集合の演算 ∪・∩・∖・△ の隣にあるか
+    fn joined_name(&self, a: &str) -> bool {
+        let sign = |k: Option<usize>| k.and_then(|k| self.at(k)).is_some_and(|t| matches!(t, Tok::Sym('∪' | '∩' | '∖' | '△')));
+        (0..self.toks.len()).any(|k| self.at(k) == Some(&Tok::Var(a.into())) && (sign(k.checked_sub(1)) || sign(Some(k + 1))))
     }
 
     /// `{名前}(…)` が集合を取る命令か（[`Parser::after_name`] から）

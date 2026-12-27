@@ -1087,11 +1087,44 @@ pub(crate) fn settled() -> bool {
     crate::expand::noted(&|n| n.split('・').any(|p| p.starts_with(LENGTH)))
 }
 
+/// 内包の条件に、要素の文字の入った積分があるか（定義した関数の中も）
+fn integrated(s: &SetE) -> bool {
+    fn has(e: &Expr, names: &[String], depth: usize) -> bool {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|e| {
+            let hit = match e {
+                Expr::Binder { op, args, body, .. } if op == "int" => args.iter().chain([&**body]).any(|a| names.iter().any(|n| a.uses_var(n))),
+                Expr::Apply { name, args, .. } if depth < 8 && args.iter().any(|a| names.iter().any(|n| a.uses_var(n))) => crate::expand::function_body(name).is_some_and(|b| {
+                    let mut inner = Vec::new();
+                    b.collect_vars(&mut inner);
+                    has(&b, &inner, depth + 1)
+                }),
+                _ => false,
+            };
+            found.set(found.get() || hit);
+            None
+        });
+        found.get()
+    }
+    let SetE::Builder { point, cond } = s else { return false };
+    let names = crate::bound::names(point, cond, &crate::expand::is_slider);
+    let found = std::cell::Cell::new(false);
+    cond.rewrite_exprs(&|e| {
+        found.set(found.get() || has(e, &names, 0));
+        None
+    });
+    found.get()
+}
+
 /// 数直線の集合の行に添える文: 開閉と長さ、相対位相なら「A は Y の中で開」
 pub(super) fn facts(s: &SetE) -> Vec<String> {
     let mut out = Vec::new();
     if let Some((a, y)) = relative_parts(s) {
         out.extend(relative_note(a, y));
+    }
+    // 条件に積分のある {x ∣ ∫ e^{−t²} cos(xt) dt > 1} は、端が正確には決まらない。図（近似）は別に描くので、全体を調べる数秒をかけない
+    if integrated(s) {
+        return out;
     }
     let Ok((state, false)) = read(s, Scope::Everywhere) else { return out };
     let open = openness(&state).map(|(open, closed)| match (open, closed) {

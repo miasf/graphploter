@@ -50,6 +50,7 @@ mod curve;
 mod draw;
 mod ends;
 mod exprs;
+mod flat;
 mod increment;
 mod jordan;
 #[path = "lebesgue.rs"]
@@ -194,6 +195,9 @@ fn count_as_sum(x: &mut Expander, args: &[Expr]) -> Option<Val> {
     if inner.is_empty() || outer.is_empty() {
         return None;
     }
+    // 番号の範囲が有限個に決まるときだけ（#{k ∈ ℕ ∣ k² ≤ n} を、途中で打ち切った和にしない）。ほかは、引数の値を入れてから数える
+    let range = SetE::Builder { point: point.clone(), cond: Box::new(Formula::And(outer.clone())) };
+    crate::views::set_size::elements(&range, x.params)?;
     let cond = |list: Vec<Formula>| Expr::Cond(Box::new(Formula::And(list)));
     let case = |args: Vec<Expr>| Expr::Op { op: "case".into(), args };
     let one = Expr::Op { op: "cases".into(), args: vec![case(vec![Expr::Num(1.0), cond(inner)]), case(vec![Expr::Num(0.0)])] };
@@ -335,6 +339,10 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 m.notes.push("有限集合なので、個数".into());
                 return Ok(m);
             }
+            // 複素数の有限集合 {z ∈ G ∣ z² = 1}・{z ∣ z⁴ = 1} ∩ ℝ
+            if let Some(n) = args.last().and_then(set_of).and_then(super::complex_sets::counted::count) {
+                return Ok(count(n as f64, "有限集合なので、個数"));
+            }
             // 数えられる集合（長さ・面積は 0）の要素を並べられないとき: 長さ 0 とは答えない
             let sets = sets::Sets::new(x.params);
             if sets.countable(&set) || sets.discrete(&set) || crossed(&set, x.params) {
@@ -355,10 +363,20 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 };
             }
             // 定義の引数の入った端（|[0,a]∪[3,4]| の a）は、引数の値を入れてから
-            measured(x, None, "|A|").map_err(|e| match unsettled(&set, x.params) {
+            let m = measured(x, None, "|A|").map_err(|e| match unsettled(&set, x.params) {
                 Some(v) => format!("変数 '{v}' の値が決まらないので、集合の大きさを決められません"),
                 None => e,
-            })
+            })?;
+            // 面積 0（円・線分・1 点）は、「有限個と分からない」であって、大きさ 0 ではない
+            if m.value != 0.0 {
+                return Ok(m);
+            }
+            let dims = Meter { x }.arity(&set)?;
+            match flat::size(&set, dims, x.params) {
+                flat::Size::Points(0) => Ok(m.noted("空集合")),
+                flat::Size::Points(n) => Ok(count(n as f64, "有限集合なので、個数")),
+                flat::Size::Unknown(why) => Err(why),
+            }
         }
     }
 }

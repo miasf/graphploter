@@ -14,6 +14,7 @@
 //! $\{f(z)\mid z\in\mathbb C,\ \dots\}$・$\{e^{it}\mid\dots\}$ だけの行も、今までの像の道（SN9）のまま
 
 mod condition;
+pub(crate) mod counted;
 mod region;
 pub(crate) mod statement;
 mod zeros;

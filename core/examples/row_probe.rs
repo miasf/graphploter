@@ -66,6 +66,26 @@ fn main() {
         let _ = graph_core::ellipsis::take_readings();
         let look = graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, &settings);
         println!("  種類: {:?} [{} ms]", look.as_ref().map(|l| &l.kind), start.elapsed().as_millis());
+        // 数 1 つの行の、画面に出る値（ほかの行の書き直しを通した後の答え）
+        if look.is_ok() {
+            graph_core::definitions(&rows.join("\n"));
+            graph_core::view_settings(&settings);
+            let names: Vec<String> = params.keys().cloned().collect();
+            let values: Vec<f64> = names.iter().flat_map(|n| [params[n].re, params[n].im]).collect();
+            let drawn = std::panic::catch_unwind(|| {
+                graph_core::plot(
+                    src, &[-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], 20, 20, "", &[], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10],
+                    &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+                )
+                .ok()
+                .map(|m| m.values())
+            });
+            if let Ok(Some(v)) = drawn {
+                if v.len() == 7 && v[6] == 0.0 {
+                    println!("  行の値: {}", v[5]);
+                }
+            }
+        }
         // 図に付く注
         if let Ok(l) = &look {
             let own = if let graph_core::equation::Plot::Scene(s) = &l.plot { s.notes.clone() } else { Vec::new() };

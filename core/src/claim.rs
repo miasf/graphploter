@@ -113,6 +113,11 @@ const LINE_HEADS: &[&str] = &[
     "hpolygon", "hcircle", "tiling", "crit", "orient", "lsystem", "arrow",
 ];
 
+/// 値の範囲だけで空と決まる集合か
+pub(crate) fn is_vacant(s: &crate::parser::SetE, dim: usize, params: &Params) -> bool {
+    points::Members::vacant(s, dim, params)
+}
+
 /// 主張の行なら、その結果（定数の関係は図形なしで種類に真偽、恒等式の並びは定義される所の塗り）。主張の行でなければ None
 pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let before = crate::expand::notes();
@@ -129,6 +134,10 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
 /// 要素の数の等式 `abs(⦃1,2,3⦄)=3`・`{count}(⦃1,2⦄)=2` で、集合が有限と分からないときの誤り（文書 33 の TI13）。当てはまらない行は None
 pub(crate) fn size_refusal(source: &str) -> Option<String> {
     if !source.contains("abs(") && !source.contains("{count}") {
+        return None;
+    }
+    // 個数を値に持つ関数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}|（n は引数）は、比べる等式ではない
+    if crate::parser::definition_head(source).is_some_and(|(_, args)| !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a))) {
         return None;
     }
     // 座標の入った行 y = |{t ∈ A ∣ t > x}| は、グラフ

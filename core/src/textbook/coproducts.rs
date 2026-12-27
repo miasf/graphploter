@@ -70,12 +70,24 @@ fn put(text: &str, v: &str, n: &str) -> String {
     out
 }
 
-struct Reading<'a, 'b> {
+pub(super) struct Reading<'a, 'b> {
     sheet: &'a Sheet<'b>,
     used: Vec<String>,
+    /// 番号の札を付けずに ∪ でつなぐ（交わらない和 $\{1,2\}\sqcup\{3\}=\{1,2,3\}$）。つないだ集合は `parts` に残す
+    plain: bool,
+    parts: std::cell::RefCell<Vec<String>>,
 }
 
-impl Reading<'_, '_> {
+impl<'a, 'b> Reading<'a, 'b> {
+    pub(super) fn new(sheet: &'a Sheet<'b>) -> Self {
+        Reading { sheet, used: Vec::new(), plain: false, parts: Default::default() }
+    }
+
+    /// 開いた行の名前
+    pub(super) fn used(self) -> Vec<String> {
+        self.used
+    }
+
     /// ほかの行の、名前 `A`・`A_1`・`A_(n)` の右辺
     fn rows(&self) -> impl Iterator<Item = (String, &str)> + '_ {
         self.sheet.others.iter().filter_map(|l| l.split_once('=')).map(|(h, r)| (bare(h), r.trim()))
@@ -104,7 +116,7 @@ impl Reading<'_, '_> {
     }
 
     /// 部品の文が集合か。集合なら、名前を開いた文
-    fn set(&mut self, text: &str) -> Option<String> {
+    pub(super) fn set(&mut self, text: &str) -> Option<String> {
         let t = text.trim();
         let c: Vec<char> = t.chars().collect();
         match c.first()? {
@@ -178,6 +190,11 @@ impl Reading<'_, '_> {
     fn union(&self, parts: &[(String, String)]) -> String {
         // 空の集合は、札を付けても空
         let empty = |t: &str| t.trim_matches(['(', ')', ' ']) == "∅" || bare(t).trim_matches(['(', ')']) == "⦃⦄";
+        if self.plain {
+            let own: Vec<String> = parts.iter().filter(|(_, a)| !empty(a)).map(|(_, a)| a.clone()).collect();
+            self.parts.borrow_mut().extend(own.iter().cloned());
+            return if own.is_empty() { "∅".into() } else { format!("({})", own.join("∪")) };
+        }
         let mut v: Vec<String> = parts.iter().filter(|(_, a)| !empty(a)).map(|(i, a)| format!("(⦃{i}⦄×{a})")).collect();
         // 1 つだけなら、同じものとの和（括弧の中の直積だけの式は、集合の読み手が要素の数・等式で読まない）
         if let [one] = v.as_slice() {
@@ -319,13 +336,72 @@ fn lattice(sheet: &Sheet) -> bool {
     })
 }
 
+/// 集合の等式の片側が ⊔・∐ で、もう片側の元に番号の札が無い $\{1,2\}\sqcup\{3\}=\{1,2,3\}$・$[0,1)\sqcup[1,2]=[0,2]$:
+/// 集合が 2 つずつ交わらないと確かめられれば、⊔ は ∪ と同じ。その文と、使った名前。ほかは None（札を付けた組の集合と読む）
+fn disjoint(line: &str, sheet: &Sheet) -> Option<(String, Vec<String>)> {
+    use crate::views::set_of_sets::{outside, split};
+    let marked = |t: &str| t.contains(['⊔', '⨿']) || t.contains("@coprod(");
+    if outside(line, |c| c == '=').len() != 1 || !outside(line, |c| "≠<>≤≥∈⊆⊂⊇⊃∧∨⇒⇔,;:".contains(c)).is_empty() {
+        return None;
+    }
+    let line = singletons(line);
+    let sides = split(&line, |c| c == '=');
+    let [left, right] = sides.as_slice() else { return None };
+    let other = match (marked(left), marked(right)) {
+        (true, false) => right,
+        // A = B ⊔ C は、A の定義の行かもしれない
+        (false, true) if left.contains(['⦃', '[', '∪']) => left,
+        _ => return None,
+    };
+    if lattice(sheet) {
+        return None;
+    }
+    let mut r = Reading { plain: true, ..Reading::new(sheet) };
+    // もう片側の、名前を開いた文
+    let own = { let c: Vec<char> = bare(other).chars().collect(); if piece(&c, 0) == Some(c.len()) { r.set(&bare(other)) } else { Some(other.to_string()) } }?;
+    let mut now = line.clone();
+    while let Some(t) = r.indexed(&now, false).ok()? {
+        now = t;
+    }
+    now = bare(&now);
+    while let Some(t) = r.pairs(&now).ok()? {
+        now = t;
+    }
+    if marked(&now) {
+        return None;
+    }
+    let parts = r.parts.borrow().clone();
+    let dims = |t: &str| crate::logic::arity(&crate::parser::parse_set(t, &[]).ok()?, &|_| None).ok();
+    let whole = dims(&own)?;
+    if parts.is_empty() || !parts.iter().all(|p| dims(p) == Some(whole)) {
+        return None;
+    }
+    let apart = |a: &str, b: &str| -> Option<bool> {
+        let both = crate::parser::parse_set(&format!("({a})∩({b})"), &[]).ok()?;
+        Some(crate::views::set_size::elements(&both, sheet.params)?.is_empty())
+    };
+    for (k, a) in parts.iter().enumerate() {
+        for b in &parts[..k] {
+            if apart(a, b) != Some(true) {
+                return None;
+            }
+        }
+    }
+    Some((now, r.used))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let (sum, pair) = (line.contains("@coprod("), line.contains(['⊔', '⨿']));
     let tagged = line.contains("@bigcup(") && line.contains("⦄×");
     if !sum && !pair && !tagged {
         return Ok(None);
     }
-    let mut r = Reading { sheet, used: Vec::new() };
+    if let Some((t, used)) = disjoint(line, sheet) {
+        notes.push("⊔ は、交わらない集合の和（元の重ならない和集合 ∪）と読みました".into());
+        super::depends(&t, used);
+        return Ok(Some(t));
+    }
+    let mut r = Reading::new(sheet);
     let mut now = if sum || !lattice(sheet) { singletons(line) } else { line.to_string() };
     let mut hit = false;
     while let Some(t) = r.indexed(&now, false)? {

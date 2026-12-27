@@ -1084,7 +1084,13 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         }
     }
     let r = match found {
-        Err(e) if e == FREE => return with_coordinates(x, body, &name, max, taken),
+        Err(e) if e == FREE => {
+            // 中身がほかの文字も使う m(a) = max_{k ∈ {1, 2, 3}} (ak − k²): 有限個の元なら、並べた値の最大・最小の式
+            if let Some(v) = single.as_ref().and_then(|s| among(x, s, &name, body, max)) {
+                return Ok(Val::S(v));
+            }
+            return with_coordinates(x, body, &name, max, taken);
+        }
         Err(e) => return Err(e),
         // 動く元を使わない式
         Ok(None) => return x.val(body),
@@ -1134,6 +1140,29 @@ fn with_coordinates(x: &mut Expander, body: &Expr, name: &str, max: bool, taken:
 /// 有限個の数の集合の上の最大・最小 $\max_{j\in I}s_j$: 1 つずつ値を求めて比べ、いちばん大きい（小さい）値の式を返す。
 /// 集合が有限個の数でない・値が数にならない所があれば None
 fn over_list(x: &mut Expander, set: &SetE, name: &str, body: &Expr, max: bool) -> Option<Expr> {
+    let mut best: Option<(f64, Expr)> = None;
+    for k in elements(x, set)? {
+        let e = x.scalar(&body.substitute(&|v: &str| (v == name).then(|| k.clone()))).ok()?;
+        let v = crate::views::measure::number(&e, x.params).filter(|v| v.is_finite())?;
+        if best.as_ref().is_none_or(|b| if max { v > b.0 } else { v < b.0 }) {
+            best = Some((v, e));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// 有限個の数の集合の元ごとの値を並べた $\max(f(k_1),f(k_2),\dots)$（中身にほかの文字が残るとき）
+fn among(x: &mut Expander, set: &SetE, name: &str, body: &Expr, max: bool) -> Option<Expr> {
+    /// 並べる元の数（式が大きくなりすぎないように）
+    const SPREAD: usize = 64;
+    let at = elements(x, set).filter(|v| v.len() <= SPREAD)?;
+    let values = at.iter().map(|k| x.scalar(&body.substitute(&|v: &str| (v == name).then(|| k.clone()))).ok()).collect::<Option<Vec<Expr>>>()?;
+    let f = if max { crate::functions::Func::Max } else { crate::functions::Func::Min };
+    values.into_iter().reduce(|a, b| Expr::Call(f, vec![a, b]))
+}
+
+/// 有限個の数の集合の元の全部（そうでなければ None）
+fn elements(x: &mut Expander, set: &SetE) -> Option<Vec<Expr>> {
     const MOST: usize = 4096;
     let Place::Line { pieces, class, complete: true } = super::place::place(x, set).ok()? else { return None };
     let mut at: Vec<Expr> = Vec::new();
@@ -1163,15 +1192,7 @@ fn over_list(x: &mut Expander, set: &SetE, name: &str, body: &Expr, max: bool) -
             return None;
         }
     }
-    let mut best: Option<(f64, Expr)> = None;
-    for k in at {
-        let e = x.scalar(&body.substitute(&|v: &str| (v == name).then(|| k.clone()))).ok()?;
-        let v = crate::views::measure::number(&e, x.params).filter(|v| v.is_finite())?;
-        if best.as_ref().is_none_or(|b| if max { v > b.0 } else { v < b.0 }) {
-            best = Some((v, e));
-        }
-    }
-    best.map(|b| b.1)
+    Some(at)
 }
 
 /// 自然数の番号を動かす $\sup_{n\in\mathbb N}a_n$（文書 33 の TI10）: 初めの項と、間を空けた項の値と、$n\to\infty$ の極限から。

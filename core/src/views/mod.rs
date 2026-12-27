@@ -73,6 +73,7 @@ pub(crate) mod form_pictures;
 pub(crate) mod forms;
 pub(crate) mod lagrange;
 pub(crate) mod partials;
+pub(crate) mod picked;
 pub mod family;
 pub(crate) mod finite_topology;
 pub mod frame;

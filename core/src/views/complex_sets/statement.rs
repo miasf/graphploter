@@ -137,7 +137,7 @@ pub(super) fn few(exists: bool, z: &str, s: &SetE, body: &Formula) -> Option<Vec
     })
 }
 
-fn listed_in(s: &SetE, depth: usize) -> Option<Vec<Expr>> {
+pub(super) fn listed_in(s: &SetE, depth: usize) -> Option<Vec<Expr>> {
     if depth > super::DEPTH {
         return None;
     }
@@ -458,7 +458,7 @@ fn search(f: &Formula, params: &Params) -> Option<Seen> {
 }
 
 /// 複素数の値の文: −i・1/2+(√3/2)i
-fn text((re, im): &(Expr, Expr)) -> String {
+pub(super) fn text((re, im): &(Expr, Expr)) -> String {
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     if zero(im) {
         return written(re);

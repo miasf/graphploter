@@ -373,6 +373,8 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             // 写像の像 f[A] は、要素を式で書いた像にして（文書 36 の RG4）
             let open = |s: SetE| {
                 let s = super::images::spelled(&s, params);
+                // 番号で成分を引く集合 {k ∈ I ∣ u_k = 1} は、要素を並べた集合に
+                let s = crate::views::picked::listed(&s, params).unwrap_or(s);
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
             };
             let set = parse_set(text, &names).map(open).map_err(|e| e.message.clone());

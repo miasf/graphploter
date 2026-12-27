@@ -10,6 +10,7 @@
 //! 外の名前とぶつかる束縛は、描く前に [`freshen`] が、利用者の書けない名前（[`fresh`]）に付け替える
 
 pub(crate) mod family;
+mod operator;
 
 use crate::equation::{coord_index, is_param_var};
 use crate::functions::Func;
@@ -419,10 +420,11 @@ pub(crate) fn naming<T>(names: &[String], f: impl FnOnce() -> T) -> T {
 /// 作用域の中の定数の字は、名前にする（[`letters`]）
 pub(crate) fn scopes(toks: &mut [Token]) -> Vec<Scope> {
     let binder = |t: &Tok| matches!(t, Tok::Sym('⦃')) || matches!(t, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique" | "bigcup" | "bigcap" | "bigvee" | "bigwedge"));
-    if !toks.iter().any(|t| binder(&t.tok)) {
+    if !toks.iter().any(|t| binder(&t.tok) || operator::binds(&t.tok)) {
         return Vec::new();
     }
     let Some(close) = closes(toks) else { return Vec::new() };
+    operator::letters(toks, &close);
     let mut out = Vec::new();
     let mut letters = Vec::new();
     for k in 0..toks.len() {

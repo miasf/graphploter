@@ -2791,7 +2791,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
                 let families = crate::bound::family::take_texts();
-                let f = crate::views::terms::open_formula(crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c)));
+                let f = crate::views::picked::opened(crate::views::terms::open_formula(crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c))), params);
                 if let Some(set) = crate::logic::as_set(&f) {
                     if !params.contains_key(name) {
                         crate::expand::mark_def_line(name, None);
@@ -2818,7 +2818,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| set_equality_error(source).unwrap_or_else(|| e.to_string()))?;
     let families = crate::bound::family::take_texts();
-    let formula = crate::views::terms::open_formula(crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c)));
+    let formula = crate::views::picked::opened(crate::views::terms::open_formula(crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c))), params);
     if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
@@ -3212,9 +3212,14 @@ fn divides_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     let set = crate::parser::SetE::Builder { point: Expr::Var("#row".into()), cond: Box::new(cond) };
     let eliminate = |_: &crate::parser::Formula| Err("割り切るかどうかを決められません".to_string());
     let text = match crate::belongs::judge(&Expr::Num(0.0), &set, params, &eliminate)? {
-        Ok(crate::belongs::Answer::Yes) => "成り立つ（真）".into(),
-        Ok(crate::belongs::Answer::No) => "成り立たない（偽）".into(),
         Ok(crate::belongs::Answer::Unsure(why)) => format!("真偽は決められません（{why}）"),
+        Ok(answer) => {
+            let yes = answer == crate::belongs::Answer::Yes;
+            // 並べた元のうち、例（真の ∃）・反例（偽の ∀）になるもの
+            let at = if listed && yes == source.starts_with("@exists(") { crate::views::complex_sets::counted::witness(source) } else { None };
+            let at = at.map_or(String::new(), |t| format!("。{}: {t}", if yes { "例" } else { "反例" }));
+            format!("{}{at}", if yes { "成り立つ（真）" } else { "成り立たない（偽）" })
+        }
         Err(e) => return Some(Err(e)),
     };
     crate::views::note_sliders(source, params);

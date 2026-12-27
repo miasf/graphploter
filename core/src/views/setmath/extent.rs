@@ -114,6 +114,17 @@ fn line(s: &SetE) -> Option<Option<Seg>> {
     Some(hull)
 }
 
+/// 区間の並びに直せない集合（点の列 {1/n ∣ n ∈ ℕ} など）の両端: 上限・下限の正確な値と、それを取るか
+fn bounds(s: &SetE) -> Option<Seg> {
+    let params = crate::expand::sliders();
+    let ask = |op: &str| {
+        let e = crate::relation::order::exact_value(op, &[Expr::Cond(Box::new(Formula::Set(s.clone())))], &params)?;
+        super::number(&e)
+    };
+    let (lo, hi) = (ask("infof")?, ask("supof")?);
+    Some(Seg { lo: Some((lo, ask("minof").is_none())), hi: Some((hi, ask("maxof").is_none())) })
+}
+
 /// 直径。空集合なら誤り
 pub(super) fn diameter(s: &SetE) -> Result<Pair, String> {
     let k = super::dims(s)?;
@@ -121,7 +132,10 @@ pub(super) fn diameter(s: &SetE) -> Result<Pair, String> {
         return Err(EMPTY.into());
     }
     if k == 1 {
-        let hull = line(s).ok_or(ONLY)?.ok_or(EMPTY)?;
+        let hull = match line(s) {
+            Some(h) => h.ok_or(EMPTY)?,
+            None => bounds(s).ok_or(ONLY)?,
+        };
         let (Some((lo, p)), Some((hi, q))) = (hull.lo, hull.hi) else { return Ok(Pair::endless()) };
         return Ok(Pair::of(hi.sub(&lo), [vec![lo], vec![hi]], Some(!p && !q)));
     }
