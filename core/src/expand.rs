@@ -3888,7 +3888,15 @@ impl<'a> Expander<'a> {
         if !self.undefined_name(&written) {
             return self.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(written)), Box::new(body.clone())));
         }
-        let v = DIRECTIONAL_XYZ[k - 1];
+        // f(y, x) = … の 1 番目の引数は、y と名付けた引数
+        let own = match body {
+            Expr::Var(name) => match self.defs.get(name) {
+                Some(Def::Function { args, .. }) => args.get(k - 1).cloned(),
+                _ => None,
+            },
+            _ => None,
+        };
+        let v = own.as_deref().unwrap_or(DIRECTIONAL_XYZ[k - 1]);
         let (d, f) = match body {
             Expr::Var(name) if crate::equation::coord_index(name).is_none() => {
                 let value = self.def_value(name)?;

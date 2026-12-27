@@ -74,6 +74,11 @@ fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
     let mut found = BTreeSet::new();
     for r in rows.iter().filter(|r| curried(r).is_none()) {
         let Some(s) = Scan::new(r) else { continue };
+        // t ↦ t²・(s, t) ↦ st の仮引数
+        let bound: BTreeSet<String> = (1..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Sym('↦'))).flat_map(|k| {
+            let from = if s.tok(k - 1) == Some(&Tok::RParen) { (0..k).rev().find(|&j| s.tok(j) == Some(&Tok::LParen) && s.close(j) == Some(k - 1)).unwrap_or(k) } else { k - 1 };
+            (from..k).filter_map(|j| if let Some(Tok::Var(v)) = s.tok(j) { Some(v.clone()) } else { None }).collect::<Vec<_>>()
+        }).collect();
         for (name, _, _) in &known {
             for k in s.uses(name).filter(|k| s.tok(k + 1) == Some(&Tok::LParen)) {
                 let Some(end) = s.close(k + 1) else { continue };
@@ -81,7 +86,7 @@ fn marked(src: &str, rows: &[String], params: &Params) -> Option<String> {
                 for j in k + 2..end {
                     let Some(Tok::Var(v)) = s.tok(j) else { continue };
                     let head = |l: &&str| Scan::new(l.split('=').next().unwrap_or_default()).is_some_and(|h| matches!(h.tok(0), Some(Tok::Var(n)) if n == v) && l.contains('='));
-                    if s.tok(j + 1) != Some(&Tok::LParen) && !lines.iter().any(head) && !params.contains_key(v) && crate::equation::coord_index(v).is_none() && crate::expand::callable(v) {
+                    if s.tok(j + 1) != Some(&Tok::LParen) && !bound.contains(v) && !lines.iter().any(head) && !params.contains_key(v) && crate::equation::coord_index(v).is_none() && crate::expand::callable(v) {
                         found.insert(v.clone());
                     }
                 }

@@ -459,7 +459,8 @@ fn limit_reports_divergence_and_uncertainty() {
     assert_eq!([oscillation[2], oscillation[4]], [3.0, 3.0]);
     assert!(oscillation[7].is_nan());
     assert_eq!(result("@lim(x,0) x sin(1/x)")[2], 1.0);
-    assert_eq!(result("@lim(x,0) ((1-cos(x))/x^2+2)")[2], 0.0);
+    let half = result("@lim(x,0) ((1-cos(x))/x^2+2)");
+    assert_eq!([half[2], half[7]], [1.0, 2.5]);
     assert_eq!(result("@lim(x,0,-1) sqrt(x)")[2], 0.0);
     assert!(error_of("z = @lim(x,0) 1/x", "").contains("一致しません"));
     assert!(error_of("z = @lim(x,0) sin(1/x)", "").contains("振動"));

@@ -5,6 +5,8 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
+//! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
 //! | [`vector_step`] | ベクトルのまま書いた $\lim_{\mathbf h\to\mathbf0}$（写像の微分の定義） |
 //! | [`named`] | $\frac{\partial f}{\partial x}(1,5)$ の $x$ は $f$ の行の引数の名前 |
@@ -37,6 +39,7 @@ pub(crate) mod along;
 mod calc;
 mod direction;
 mod distribution;
+mod flow;
 mod formula;
 mod functional;
 mod matrix;
@@ -45,6 +48,7 @@ pub(crate) mod operators;
 mod planes;
 mod point;
 mod products;
+mod ratio;
 pub(crate) mod show;
 mod sided;
 mod slope;
@@ -56,7 +60,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[matrix::whole, along::read, vector_step::read, point::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
+const STEPS: &[Step] = &[ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -113,7 +117,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(t) = point::identity(line, sheet) {
         return Ok(Some(t));
     }
-    let Some((head, body)) = definition(line, sheet) else { return opened(line, sheet, notes) };
+    let Some((head, body)) = definition(line, sheet) else { return settled(line, sheet, notes) };
     // 値にして消した名前は、行の全体の文で覚える
     let new = opened(body.trim(), sheet, notes)?.filter(|t| answered(t).is_none());
     Ok(new.map(|t| {
@@ -121,6 +125,49 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         crate::textbook::carry(&t, &line);
         line
     }))
+}
+
+/// 比で決めた微分・流れに乗った微分（[`ratio`]・[`flow`]）の行は、微分を済ませた式に。描けない文字（時刻 $t$ など）の残る式と、
+/// ベクトルの等式は、式のまま計算した答えにする。ほかの行は [`opened`]
+fn settled(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let first = ratio::read(line, sheet, notes)?;
+    let second = flow::read(first.as_deref().unwrap_or(line), sheet, notes)?;
+    let Some(text) = second.or(first) else { return opened(line, sheet, notes) };
+    let done = with_definitions(sheet, || {
+        let calc = calc::Calc::new(sheet.params, std::collections::BTreeSet::new());
+        let sides = text.split('=').map(|t| formula::read(t.trim(), &calc).ok()).collect::<Option<Vec<_>>>()?;
+        let mut letters: Vec<String> = sides.iter().flat_map(|t| calc.letters(t)).filter(|l| !sheet.params.contains_key(l)).collect();
+        letters.sort();
+        letters.dedup();
+        // 図にできない: 座標でない文字か、ベクトルの等式
+        let drawn = letters.iter().all(|l| ["x", "y", "z"].contains(&l.as_str()));
+        if let [t] = sides.as_slice() {
+            let t = calc.neat(t);
+            if t.has_division_by_zero() {
+                return None;
+            }
+            if drawn {
+                return calc.engine(&t);
+            }
+            let latex = calc.latex(&t);
+            return Some(answer(Answer { kind: format!("式のまま計算すると {}", show::words(&latex).unwrap_or_else(|| "右下の式".into())), latex }));
+        }
+        let vector = sides.iter().any(|t| calc::components(t).is_some() || matches!(t, Term::Matrix(..)));
+        let numbers = letters.is_empty() && !vector;
+        let names: Vec<String> = letters.iter().map(|l| crate::expand::screen_name(l)).collect();
+        let said = if numbers { String::new() } else { formula::verdict(&calc, &sides, &names) };
+        if said.starts_with("成り立つ（真）") || said.starts_with("成り立たない（偽）") && (vector || !drawn) {
+            return Some(answer(Answer { kind: said, latex: String::new() }));
+        }
+        let sides = sides.iter().map(|t| calc.engine(&calc.neat(t))).collect::<Option<Vec<_>>>()?;
+        Some(sides.join("="))
+    });
+    let Some(new) = done else { return Ok(opened(&text, sheet, notes)?.or(Some(text))) };
+    let used = reached(slope::names(line, sheet), sheet);
+    if !used.is_empty() {
+        crate::textbook::depends(&new, used);
+    }
+    Ok(Some(new))
 }
 
 fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -160,7 +207,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || ratio::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;
@@ -356,7 +403,10 @@ fn decides(line: &str, name: &str) -> bool {
             });
             // D(H)=δ は超関数の等式
             let equation = e == 3 && matches!(s.tok(2), Some(Tok::Var(v)) if v == "H") && s.tok(e + 1).is_none() && line[at..].contains("{delta}");
-            plain && !equation && matches!(s.tok(e + 1), None | Some(Tok::LParen))
+            // S(f)(2)=… は、値の主張
+            let second = (s.tok(e + 1) == Some(&Tok::LParen)).then(|| s.close(e + 1)).flatten();
+            let named = second.is_none_or(|to| (e + 2..to).any(|k| matches!(s.tok(k), Some(Tok::Var(_)))));
+            plain && !equation && named && matches!(s.tok(e + 1), None | Some(Tok::LParen))
         }),
         Some(Tok::Sub) => s.close(2).is_some_and(|e| e + 1 == s.len_tokens()),
         _ => false,
