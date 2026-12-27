@@ -327,7 +327,7 @@ fn defines(line: &str, sheet: &Sheet) -> bool {
 fn stated(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let power = |v: &str, n: usize| format!("{}{} = 0", crate::expand::screen_name(v), crate::rings::ring::raised(n));
     // ξ=e_1∧e_2 と決めた文字の ξ²=0 は、決まりでなく主張
-    let decided = |v: &String| sheet.lines.iter().any(|l| rule(l).is_none() && super::decides(l, &crate::views::written(v)));
+    let decided = |v: &String| sheet.lines.iter().any(|l| rule(l).is_none() && super::decides(l, v));
     if let Some((v, n)) = rule(line).filter(|(v, n)| special(v, sheet) && !sheet.params.contains_key(v) && !decided(v) && !(*n == 2 && matches!(v.as_str(), "epsilon" | "varepsilon"))) {
         return Some(answer(Answer { kind: format!("何乗かで 0 になる文字の決まり {}（0 ではない、数とは別の文字）", power(&v, n)), latex: String::new() }));
     }
@@ -427,7 +427,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     // 同じ文字に違う決まり・スライダーや式で決めた文字は、読まない。ε=0 は、名前を決める行でなく主張
-    let decided = |v: &String| sheet.params.contains_key(v) || sheet.lines.iter().any(|l| l.trim() != line && super::decides(l, &crate::views::written(v)) && rule(l).is_none());
+    let decided = |v: &String| sheet.params.contains_key(v) || sheet.lines.iter().any(|l| l.trim() != line && super::decides(l, v) && rule(l).is_none());
     if rules.windows(2).any(|w| w[0].0 == w[1].0) || rules.iter().any(|(v, _)| decided(v)) {
         return Ok(None);
     }
