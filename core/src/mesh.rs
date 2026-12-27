@@ -7823,7 +7823,14 @@ fn dist(a: &[f64], b: &[f64]) -> f64 {
 
 /// 媒介変数表示の曲面を、`n × n` マスの格子で計算する。`sets` の1つ1つが1枚の曲面（n 次元の成分の式）
 pub fn parametric_surface_nd(sets: &[Vec<Program>], u: (f64, f64), v: (f64, f64), n: usize) -> NdShape {
-    parametric_surface_nd_opt(sets, u, v, n, None)
+    parametric_surface_nd_opt(sets, u, v, n, None, &[])
+}
+
+/// 三角形 `t`（(u, v) の 3 点）が、点 `h` を含むか、辺のすぐ脇に持つか（`h` から見て 90° 以上に開く辺がある）。
+/// 値が無限大になる点を挟む辺は、両端が反対向きの遠い点なので、まっすぐ結ぶと面に無い近くの点を通る
+fn covers(t: &[[f64; 2]; 3], h: &[f64; 2]) -> bool {
+    let d = t.map(|p| [p[0] - h[0], p[1] - h[1]]);
+    [(0, 1), (1, 2), (2, 0)].iter().any(|&(a, b)| d[a][0] * d[b][0] + d[a][1] * d[b][1] <= 0.0)
 }
 
 /// 媒介変数の曲面の、値が飛ぶ所（[`param_jumps`]）
@@ -8000,7 +8007,7 @@ fn param_jumps(
 
 /// [`parametric_surface_nd`] で、`tol` があれば、急に曲がる所・定義域の縁を細かくする（[`crate::adaptive`]）。
 /// 分けるのは、斜辺の中点の点と、斜辺の両端の点の中点との n 次元の距離が `tol` を超える三角形と、
-/// 頂点・中点で定義される所とされない所が混ざる三角形。回転は距離を変えず、射影は距離を縮めるだけなので、
+/// 頂点・中点で定義される所とされない所が混ざる三角形と、`holes`（値が無限大になる (u, v)。面を張らない）を含む三角形。回転は距離を変えず、射影は距離を縮めるだけなので、
 /// 回した・射影した後もこの許容量に収まる。2 回分けてもずれが半分にならない所（飛びの疑い）は、それ以上分けない
 pub fn parametric_surface_nd_opt(
     sets: &[Vec<Program>],
@@ -8008,6 +8015,7 @@ pub fn parametric_surface_nd_opt(
     v: (f64, f64),
     n: usize,
     tol: Option<f64>,
+    holes: &[[f64; 2]],
 ) -> NdShape {
     let n = n.max(2);
     let m = n + 1;
@@ -8030,6 +8038,14 @@ pub fn parametric_surface_nd_opt(
         grid.extend_from_slice(&grid1);
     }
     let Some(tol) = tol.filter(|t| *t > 0.0 && dims > 0) else {
+        // 細かくしないときは、穴を含むマスの角を捨てる
+        let cell = |x: f64, r: (f64, f64)| (((x - r.0) / (r.1 - r.0) * n as f64).floor().max(0.0) as usize).min(n - 1);
+        for [a, b] in holes {
+            let (i, j) = (cell(*a, u), cell(*b, v));
+            for k in (0..sets.len()).flat_map(|s| [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(i, j)| s * m * m + j * m + i)) {
+                points[k * dims..(k + 1) * dims].fill(f64::NAN);
+            }
+        }
         return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     };
     // 曲面ごとに細かくする。足した点は、全部の曲面の一様な格子の点の後ろに並べる
@@ -8056,6 +8072,9 @@ pub fn parametric_surface_nd_opt(
             if defined < 4 {
                 return Some(f64::INFINITY); // 定義域の縁
             }
+            if holes.iter().any(|h| covers(&c.pos, h)) {
+                return Some(f64::INFINITY);
+            }
             let e = c.mid.iter().zip(c.vals[0].iter().zip(c.vals[1])).map(|(&q, (&a, &b))| (q - 0.5 * (a + b)).powi(2)).sum::<f64>().sqrt();
             if e <= tol {
                 return None;
@@ -8070,8 +8089,11 @@ pub fn parametric_surface_nd_opt(
         let mut r = crate::adaptive::refine_keep(n, u, v, first, &mut eval, &mut decide, limits);
         // 値が飛ぶ所（floor の段差、tan の極）を探して、三角形を切り分ける（S20 と同じく、段差の線が終わる・交わる所だけ細かくする）
         let mut cut = param_jumps(&mut r, &mut eval, diag);
-        let r = r.finish();
-        if r.uv.len() > m * m || !cut.jumps.is_empty() {
+        let mut r = r.finish();
+        if !holes.is_empty() {
+            r.tris.retain(|t| !holes.iter().any(|h| covers(&t.map(|k| r.uv[k as usize]), h)));
+        }
+        if r.uv.len() > m * m || !cut.jumps.is_empty() || !holes.is_empty() {
             refined_any = true;
         }
         keep_full |= !cut.jumps.is_empty();
@@ -12395,7 +12417,7 @@ mod tests {
         let r = (-5.0, 5.0);
         let tol = 3f64.sqrt() * 10.0 * 1e-3;
         for src in [["u", "v", "floor(u)"], ["u cos(v)", "u sin(v)", "floor(3u)/2"]] {
-            let s = parametric_surface_nd_opt(&[progs3(src, &["u", "v"])], r, r, 150, Some(tol));
+            let s = parametric_surface_nd_opt(&[progs3(src, &["u", "v"])], r, r, 150, Some(tol), &[]);
             assert!(s.keep_full, "{src:?}");
             let bad = shape_tris(&s)
                 .iter()
@@ -12414,7 +12436,7 @@ mod tests {
         // tan(u) の極をまたぐ偽の面（z > 3 と z < −3 の頂点を両方持つ三角形）が無い
         let r = (-5.0, 5.0);
         let tol = 3f64.sqrt() * 10.0 * 1e-3;
-        let s = parametric_surface_nd_opt(&[progs3(["u", "v", "tan(u)"], &["u", "v"])], r, r, 150, Some(tol));
+        let s = parametric_surface_nd_opt(&[progs3(["u", "v", "tan(u)"], &["u", "v"])], r, r, 150, Some(tol), &[]);
         let bridges = shape_tris(&s)
             .iter()
             .filter(|t| t.iter().any(|q| q[2] > 3.0) && t.iter().any(|q| q[2] < -3.0))
@@ -12430,7 +12452,7 @@ mod tests {
         let r = (-5.03, 4.97);
         let tol = 3f64.sqrt() * 10.0 * 1e-3; // 表示範囲 ±5 の対角線の 10⁻³ 倍（lib.rs と同じ）
         let uniform = parametric_surface_nd(std::slice::from_ref(&p), r, r, 150);
-        let fine = parametric_surface_nd_opt(&[p], r, r, 150, Some(tol));
+        let fine = parametric_surface_nd_opt(&[p], r, r, 150, Some(tol), &[]);
         let high = |s: &NdShape| s.points.chunks_exact(3).filter(|q| q[2] > 0.1).count();
         let top = |s: &NdShape| s.points.chunks_exact(3).map(|q| q[2]).fold(0.0, f64::max);
         assert!(high(&uniform) < 20, "{}", high(&uniform));
@@ -12446,7 +12468,7 @@ mod tests {
         // 媒介変数の平面 (u, v) の上で、細かくした三角形の継ぎ目に隙間が無い（リストで 2 枚にしても）
         let bump = progs3(["u", "v", "exp(-200 (u^2 + v^2))"], &["u", "v"]);
         let edge = progs3(["u", "v", "sqrt(1 - u^2 - v^2)"], &["u", "v"]);
-        let s = parametric_surface_nd_opt(&[bump, edge], (-2.0, 2.0), (-2.0, 2.0), 40, Some(0.01));
+        let s = parametric_surface_nd_opt(&[bump, edge], (-2.0, 2.0), (-2.0, 2.0), 40, Some(0.01), &[]);
         let (base, tris) = s.tris.clone().expect("細かくなっていない");
         assert_eq!(base, 2 * 41 * 41);
         let grid = &s.grid.as_ref().unwrap().1;
@@ -12477,7 +12499,7 @@ mod tests {
         let bump = progs3(["u", "v", "exp(-200 (u^2 + v^2))"], &["u", "v"]);
         let plane = progs3(["u", "v", "1"], &["u", "v"]);
         let d = Domain { lo: [-5.0; 3], hi: [5.0; 3] };
-        let a = parametric_surface_nd_opt(&[bump], (-2.03, 1.97), (-2.03, 1.97), 30, Some(0.01));
+        let a = parametric_surface_nd_opt(&[bump], (-2.03, 1.97), (-2.03, 1.97), 30, Some(0.01), &[]);
         let b = parametric_surface_nd(&[plane], (-2.0, 2.0), (-2.0, 2.0), 30);
         assert!(a.tris.is_some() && b.tris.is_none());
         let (ma, mb) = (project(&a, &View::identity(3), d), project(&b, &View::identity(3), d));
@@ -12575,7 +12597,7 @@ mod tests {
         let torus = progs3(["(3 + cos v) cos u", "(3 + cos v) sin u", "sin v"], &["u", "v"]);
         let tau = std::f64::consts::TAU;
         let tol = 3f64.sqrt() * 10.0 * 1e-3;
-        let s = parametric_surface_nd_opt(&[torus], (0.0, tau), (0.0, tau), 150, Some(tol));
+        let s = parametric_surface_nd_opt(&[torus], (0.0, tau), (0.0, tau), 150, Some(tol), &[]);
         assert!(s.tris.is_none());
         assert_eq!(s.points.len(), 151 * 151 * 3);
     }

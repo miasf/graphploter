@@ -175,6 +175,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct MeshResult {
     inner: mesh::Mesh,
+    /// 複素数の媒介変数との対応（[`MeshResult::source_values`]）
+    source: Option<Box<declare::source::Source>>,
     /// f32 の座標の配列（頂点・線・点）が引いた基準点（画面の横・奥・縦。文書 3 の K0・[`origin`]）。ふつうの表示範囲では 0
     origin: [f64; 3],
     kind: String,
@@ -466,6 +468,7 @@ impl MeshResult {
     /// 何も無い結果（注目する点だけの頼み。文書 15 の PI2）
     fn blank(flat: bool) -> MeshResult {
         MeshResult {
+            source: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
             near: None,
@@ -1464,6 +1467,12 @@ impl MeshResult {
     pub fn grid_coords(&self) -> Vec<f32> {
         self.inner.grid_coords.clone()
     }
+    /// 複素数を媒介変数にした曲面の、頂点ごとの元の値 (Re σ, Im σ)（Float32Array。ほかの図では空）。
+    /// 像の同じ点に来る 2 つの頂点も、元の値で見分けられる
+    #[wasm_bindgen(getter)]
+    pub fn source_values(&self) -> Vec<f32> {
+        self.source.as_ref().map(|s| s.vertices(&self.inner.grid_coords, 3)).unwrap_or_default()
+    }
     /// この式で使われたパラメータの名前（カンマ区切り）
     #[wasm_bindgen(getter)]
     pub fn used_params(&self) -> String {
@@ -1526,6 +1535,7 @@ impl MeshResult {
             None => self.explicit_used.clone(),
         };
         Some(Shape {
+            source: self.source.clone(),
             inner: std::cell::RefCell::new(inner),
             source_holes: std::mem::take(&mut self.source_holes),
             source_dashed: std::mem::take(&mut self.source_dashed),
@@ -1687,6 +1697,7 @@ pub fn coord_grid(
     let target = c.apply_line(&mut positions, flat);
     let inner = mesh::Mesh { positions, target, ..Default::default() };
     Ok(MeshResult {
+        source: None,
         scene: None,
         locus: LocusMesh::default(),
         unfinished: String::new(),
@@ -1967,6 +1978,16 @@ pub fn pick_onto(
         pick::onto(source, s, p, tol)
     });
     let Some(Ok(Some((q, kind, vars)))) = found else { return Vec::new() };
+    // 複素数の媒介変数（declare/source.rs）は、元の文字の値で返す
+    let given = match kind {
+        pick::Onto::Implicit => Vec::new(),
+        pick::Onto::Curve { t } => vec![t],
+        pick::Onto::Surface { u, v } => vec![u, v],
+    };
+    if let Some((names, values)) = declare::source::original(&vars, &given) {
+        PICK_VARS.with(|v| *v.borrow_mut() = names.join(","));
+        return q.into_iter().chain([given.len() as f64]).chain(values).collect();
+    }
     PICK_VARS.with(|v| *v.borrow_mut() = vars.join(","));
     let mut out = q.to_vec();
     match kind {
@@ -4269,6 +4290,7 @@ fn plot_body(
         inverse_branches.parts.extend([first as u32, (lines.len() / 3 - first) as u32, 0, 1]);
     }
     Ok(MeshResult {
+        source: declare::source::current(),
         locus,
         unfinished: String::new(),
         near: near.map(|n| { let side = (0..3).map(|c| dom.hi[c] - dom.lo[c]).fold(0.0, f64::max); Box::new((n.text(side), n.view())) }),
@@ -9971,7 +9993,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Surface { sets, vars } => {
             let tol = ctx.refine.then_some(ctx.size * 1e-3);
             let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
-            b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol));
+            b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol, &declare::source::holes()));
         }
         // 極小曲面（文書 4 の J0）: 格子の上で積分した点を、媒介変数の曲面と同じ形にする
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
@@ -10666,7 +10688,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Surface { sets, vars } => {
             let tol = ctx.refine.then_some(ctx.size * 1e-3);
             let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
-            b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol));
+            b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol, &declare::source::holes()));
         }
         // 辺だけ描く: 媒介変数を 1 つだけ動かした曲線（媒介変数の直方体の辺の像）
         P::Volume { sets, vars } | P::Sheets { sets, vars } if ctx.edges => {
@@ -11533,6 +11555,7 @@ fn rotated_domain(space: &equation::Space, dom: mesh::Domain) -> mesh::Domain {
 /// 媒介変数表示の、回転・射影する前の形（n 次元の点）。Worker が式ごとに持っておく
 #[wasm_bindgen]
 pub struct Shape {
+    source: Option<Box<declare::source::Source>>,
     /// 点の色の範囲（隠れた座標の色。無ければ None）。射影し直しても同じ
     value_range: Option<(f64, f64)>,
     /// n 次元の点（媒介変数表示・回した陽関数）。回す前の形で作った陰関数なら None で、`local` を使う。
@@ -11767,6 +11790,7 @@ impl Shape {
         let lines = std::mem::take(&mut inner.edge_lines);
         let inner_complex_empty = inner.complex.is_empty();
         MeshResult {
+            source: self.source.clone(),
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
@@ -11946,6 +11970,7 @@ impl CapSource {
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
         Ok(MeshResult {
+            source: None,
             scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),

@@ -5,9 +5,13 @@
 //   - 行の使う文字ごとに、近い宣言を選ぶ: 自分のまとまり → 上の近いまとまり → 下の近いまとまり
 //   - 使っていた宣言が消えたら、ほかのまとまりの宣言へ黙って移さず、元の読みに戻す（使った宣言を行が覚える。`Bound`）
 //   - 宣言した実数の座標 t の範囲だけの行 0 ≤ t ≤ 2π は、同じ宣言の t を使う行に @within(t)0≤t≤2π で渡す（自分のまとまりに範囲の行があれば、それだけ）
+//   - 宣言した複素数の範囲の行 |σ| ≤ 2 も、σ を媒介変数にした図の行 Q(σ) = (σ, σ²) に同じ印で渡す（complexSpans.ts）。使う図があれば、範囲の行は自分の図を描かない
 //   - 選んだ宣言の行を、定義の行と一緒に計算エンジンへ渡す。同じ文字の宣言が 2 つ以上のまとまりにあるときだけ、頭に @declared(まとまりの名前) を付ける
 //
 // 文字が決まっているか（所属の文か）・食い違い・図のことは、計算エンジンが決める（core/src/declare.rs）。ここでは式の値を見ない。
+
+import { hasLetter, imageRows, puncturedLetter, spanLetters } from './complexSpans.ts'
+import { prettyName } from './params.ts'
 
 export interface DeclarationRow {
   id: number
@@ -162,7 +166,7 @@ interface Found {
  *
  * 前に使っていた宣言が消えた行は、ほかのまとまりの宣言へ移さない（元の読みに戻し、`@undeclared(…)` でそう書かせる）
  */
-export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: Map<number, string[]>; bound: Map<number, Bound>; spans: Map<number, string[]> } {
+export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: Map<number, string[]>; bound: Map<number, Bound>; spans: Map<number, string[]>; images: Set<number>; domains: Map<number, string> } {
   const lines = new Map<number, string[]>()
   const bounds = new Map<number, Bound>()
   const names = ['']
@@ -261,7 +265,50 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
       for (const s of own.length > 0 ? own : of.filter((s) => s.group === f.group)) lines.get(row.id)!.push(`@within(${n})${s.text}`)
     }
   })
-  return { lines, bound: bounds, spans: ranges }
+  const { images, domains } = complexSpans(rows, groups, uses, lines)
+  return { lines, bound: bounds, spans: ranges, images, domains }
+}
+
+/** 複素数の媒介変数の図の行と、その範囲の行（説明の文）。範囲は、図の行の `lines` に足す */
+function complexSpans(rows: readonly DeclarationRow[], groups: readonly number[], uses: ReadonlyMap<number, Map<string, Found>>, lines: Map<number, string[]>) {
+  const domains = new Map<number, string>()
+  const images = new Set<number>()
+  /** σ ∈ ℂ∖{0} の行は、図の行の引数にだけ効く宣言（ほかの行の読みは変えない） */
+  const punctured = rows.flatMap((row, k): Found[] => {
+    const name = puncturedLetter(row.text)
+    return name === null ? [] : [{ row, group: groups[k], letters: [name] }]
+  })
+  const of = (k: number): Map<string, Found> => {
+    const out = new Map([...(uses.get(rows[k].id) ?? [])].filter(([n, f]) => declaredAs(f.row.text!).get(n)?.base === 'ℂ'))
+    for (const n of new Set(punctured.flatMap((f) => f.letters))) {
+      if (uses.get(rows[k].id)?.has(n) || puncturedLetter(rows[k].text) !== null) continue
+      const all = punctured.filter((f) => f.letters.includes(n))
+      out.set(n, all.find((f) => f.group === groups[k]) ?? all.filter((f) => f.group < groups[k]).at(-1) ?? all[0])
+    }
+    return out
+  }
+  const complex = rows.map((r, k) => (r.text === null ? new Map<string, Found>() : of(k)))
+  if (complex.every((m) => m.size === 0)) return { images, domains }
+  const drawn = imageRows(rows.map((r) => r.text), (k) => [...complex[k].keys()])
+  drawn.forEach((k) => images.add(rows[k].id))
+  const spans = rows.flatMap((row, k) => {
+    const names = drawn.has(k) ? [] : spanLetters(row.text, [...complex[k].keys()])
+    return names.map((n) => ({ k, n, of: complex[k].get(n)!, used: [] as string[] }))
+  })
+  for (const k of drawn)
+    for (const [n, f] of complex[k]) {
+      const all = spans.filter((s) => s.n === n && s.of === f)
+      const own = all.filter((s) => groups[s.k] === groups[k])
+      const add: string[] = punctured.includes(f) && hasLetter(rows[k].text!, n) ? [f.row.text!] : []
+      for (const s of own.length > 0 ? own : all.filter((s) => groups[s.k] === f.group)) {
+        add.push(`@within(${n})${rows[s.k].text}`)
+        s.used.push(/^[^(=]*(?=\([^()]*\)=)/.exec(rows[k].text!.replace(/\s/g, ''))?.[0].replace(/[{}]/g, '') || '組')
+      }
+      if (add.length > 0) lines.set(rows[k].id, [...(lines.get(rows[k].id) ?? []), ...add])
+    }
+  for (const s of spans)
+    if (s.used.length > 0) domains.set(rows[s.k].id, `${prettyName(s.n.replace(/[{}_()]/g, ''))} の範囲（${[...new Set(s.used)].join('・')} の図に掛けています）`)
+  return { images, domains }
 }
 
 export const declarationsFor = (rows: readonly DeclarationRow[]) => resolveDeclarations(rows).lines

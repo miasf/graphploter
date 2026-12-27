@@ -4068,7 +4068,7 @@
     const { bound } = declared
     untrack(() => items.forEach((it) => { if (!sameBound(it.declared, bound.get(it.id))) it.declared = bound.get(it.id) }))
   })
-  const declarationText = $derived(JSON.stringify([...declarationKeys(declarations, [...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])]))
+  const declarationText = $derived(JSON.stringify([...declarationKeys(declarations, [...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])].map(([id, key]) => [id, key + (declared.domains.get(id) ?? '')])))
   let hadDeclarations = '[]'
   $effect(() => {
     const now = declarationText
@@ -5373,7 +5373,9 @@
     }
     // 別の行の曲線・曲面の、媒介変数の範囲（spanRows.ts）と、ほかの行と 1 つの図に合わせた行（jointRows.ts）: 図形にせず、どの図のことかを言う
     const member = jointed.members.get(item.id)
-    const spanRow = member !== undefined ? { info: member, error: undefined } : spanned.rows.get(item.id)
+    // 複素数の媒介変数の範囲 |σ| ≤ 2（declarations.ts）も
+    const domain = declared.domains.get(item.id)
+    const spanRow = member !== undefined ? { info: member, error: undefined } : (domain !== undefined ? { info: domain, error: undefined } : spanned.rows.get(item.id))
     // 経路の範囲の行は、積分が使うことも言う（下の missingRangeSliders の道）
     if (spanRow && (member !== undefined || spanRow.error || rangePathOf(item) === null)) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
@@ -12909,7 +12911,7 @@
 
   /** 見方を付けて描く定義の行なら、その読み方。同じ名前の定義が上にある行（方程式として読む）は null */
   function multiShown(item: PlotItem): MultiSource | null {
-    if (!item.multiRow || item.param || item.boolean || isAux(item) || shadowedDefs[item.id] || (item.multiRow.view !== 'path' && spanned.uses.has(item.id))) return null
+    if (!item.multiRow || item.param || item.boolean || isAux(item) || declared.images.has(item.id) || shadowedDefs[item.id] || (item.multiRow.view !== 'path' && spanned.uses.has(item.id))) return null
     const s = multiSourceOf(item.latex)
     return s && multiPlot(s, item.multiRow, () => 1) !== null ? s : null
   }
@@ -12982,7 +12984,7 @@
   }
   function multiViewOf(item: PlotItem) {
     const s = item.param || item.boolean ? null : multiSourceOf(item.latex)
-    if (!s || (s.args.length > 1 && spanned.uses.has(item.id))) return undefined
+    if (!s || declared.images.has(item.id) || (s.args.length > 1 && spanned.uses.has(item.id))) return undefined
     const change = (list: 'c' | 'at', k: number, v: number) => {
       const row = (item.multiRow ??= newMultiRow(s))
       while (row[list].length < k) (row[list] as (number | null)[]).push(list === 'c' ? null : 1)

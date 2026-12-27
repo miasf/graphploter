@@ -10,7 +10,7 @@
 //!
 //! 計算の中身は [`crate::branch::carry`] と [`roots`]。説明の文は画面で作る（`web/src/lib/complexBranch.ts`）
 
-mod roots;
+pub(crate) mod roots;
 
 use super::image_pane::PlaneMap;
 use super::{Answer, Row};

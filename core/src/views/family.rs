@@ -849,7 +849,7 @@ fn surface(f: &Family, m: &Member, row: &Row, total: u64, work: &mut Work) -> Re
     while progs.len() < row.space.dims {
         progs.push(row.compile(&Expr::Num(0.0), &[&u.name, &v.name])?);
     }
-    let shape = crate::mesh::parametric_surface_nd_opt(&[progs], (u.lo, u.hi), (v.lo, v.hi), n, (!row.coarse).then(|| size(row) * 1e-3));
+    let shape = crate::mesh::parametric_surface_nd_opt(&[progs], (u.lo, u.hi), (v.lo, v.hi), n, (!row.coarse).then(|| size(row) * 1e-3), &[]);
     let r = &row.view;
     let dom = crate::mesh::Domain { lo: [r[0], r[2], r[4]], hi: [r[1], r[3], r[5]] };
     let mesh = crate::mesh::project(&shape, &row.space.view(0.0), dom);

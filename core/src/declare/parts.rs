@@ -114,6 +114,11 @@ impl Splitter {
         Poly::atom(k)
     }
 
+    /// 座標で決まる実数の値の文 `text`（媒介変数の範囲の写し方など）を 1 つの文字に
+    pub fn atom(&mut self, text: String) -> Poly {
+        self.named(text, true)
+    }
+
     /// 実の座標 `k`
     pub fn coordinate(&mut self, k: usize) -> Poly {
         self.named(super::written(&crate::equation::coord_name(k)), true)

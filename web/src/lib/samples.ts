@@ -2,6 +2,7 @@
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
 // 文書 23 の新しい欄（1 欄 1 ファイル。D6）
+import { COMPLEX_SOURCES } from './samples/complexSources.ts'
 import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
 import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
@@ -3750,6 +3751,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: 'x^2+y^2+z^2+\\left(w^2-1\\right)^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
         view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.5, 1.5] },
       },
+      ...COMPLEX_SOURCES,
       {
         label: '同じ w = z² − 1 を、実数と複素数で読みくらべる — (x, y, z, w) ∈ ℝ⁴ と決めた行の下では 2 枚の板（赤）、(z, w) ∈ ℂ² と決めた行の下では 2 本の放物線（紫）。上の 1 行が変わるだけで、式の意味が変わる',
         openFolder: true,
