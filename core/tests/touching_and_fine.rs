@@ -265,6 +265,7 @@ fn regions_without_volume() {
         ("sqrt(x^2+y^2)<=0", 10.0),
         ("0>=x^2+y^2, x+z<=1", 6.0),
         ("x^2+y^2<=1, x>=1", 10.0),
+        ("⦃(x,y,z)∣x^(2)+y^(2)<=0, 0<=z<=3⦄", 3.0),
     ] {
         let g = solid(row);
         assert_eq!(g.triangles, 0, "{row}");

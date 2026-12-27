@@ -102,7 +102,8 @@ fn length(a: &[f32], b: &[f32]) -> f64 {
 /// 2D の曲線（2 点と NaN の組の列）の中の、小さい閉じた曲線と、その線分
 pub(crate) fn loops_2d(line: &[f32], dom: Domain) -> (Vec<Speck>, Vec<f32>) {
     let side = (0..2).map(|c| dom.hi[c] - dom.lo[c]).fold(0.0, f64::max);
-    let segs: Vec<&[f32]> = line.chunks_exact(9).filter(|s| s[..6].iter().all(|v| v.is_finite()) && s[..3] != s[3..6] && length(&s[..3], &s[3..6]) <= EDGE * side).collect();
+    let lines = crate::system::segments(line);
+    let segs: Vec<&[f32; 9]> = lines.iter().filter(|s| s[..3] != s[3..6] && length(&s[..3], &s[3..6]) <= EDGE * side).collect();
     let mut all = Pieces::default();
     for s in &segs {
         let (a, b) = (all.add(&s[..3]), all.add(&s[3..6]));
@@ -111,7 +112,7 @@ pub(crate) fn loops_2d(line: &[f32], dom: Domain) -> (Vec<Speck>, Vec<f32>) {
     let mut found = all.closed(SMALL * side);
     alone(&mut found, line, side);
     let inside = |s: &[f32]| found.iter().any(|f| (0..2).all(|c| (crate::origin::abs64(s[c], c) - f.center[c]).abs() <= f.width));
-    let own = segs.iter().filter(|s| inside(s)).flat_map(|s| s.iter().copied()).collect();
+    let own = segs.iter().filter(|s| inside(&s[..])).flat_map(|s| s.iter().copied()).collect();
     (found, own)
 }
 

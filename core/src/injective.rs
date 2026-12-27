@@ -50,6 +50,16 @@ fn constant(e: &Expr, params: &Params) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
+/// 定数の式を、文字（スライダー）が無ければ数 1 つに。文字があれば式のまま（値を入れると、スライダーを動かすたびに画面の GLSL が変わる）
+fn folded(e: Expr, params: &Params) -> Expr {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    match constant(&e, params).filter(|_| vars.is_empty()) {
+        Some(v) => Expr::Num(v),
+        None => e,
+    }
+}
+
 /// いつも実数の式か（定義されない点はあってよい）
 fn real(e: &Expr, params: &Params) -> bool {
     use Func::*;
@@ -129,13 +139,16 @@ fn absorb_sign(e: Expr) -> Expr {
 /// 指数関数と正の定数だけの積なら、その対数（$2e^{x}e^{-y}$ → $\ln2+x-y$）と、指数関数があったか
 fn log_of(e: &Expr, params: &Params) -> Option<(Expr, bool)> {
     if let Some(v) = constant(e, params) {
-        return (v > 0.0).then(|| (Expr::Num(v.ln()), false));
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        let ln = if vars.is_empty() { Expr::Num(v.ln()) } else { Expr::Call(Func::Ln, vec![e.clone()]) };
+        return (v > 0.0).then_some((ln, false));
     }
     match e {
         Expr::Call(Func::Exp, a) if a.len() == 1 => Some((a[0].clone(), true)),
         Expr::Bin(BinOp::Pow, a, k) => {
             if let Some(b) = constant(a, params) {
-                let at = if matches!(**a, Expr::Const(Constant::E)) { (**k).clone() } else { bin(BinOp::Mul, Expr::Num(b.ln()), (**k).clone()) };
+                let at = if matches!(**a, Expr::Const(Constant::E)) { (**k).clone() } else { bin(BinOp::Mul, log_of(a, params)?.0, (**k).clone()) };
                 return (b > 0.0).then_some((at, true));
             }
             let (l, found) = log_of(a, params)?;
@@ -182,6 +195,7 @@ fn step(l: &Expr, r: &Expr, params: &Params) -> Option<Peeled> {
         // 同じ単調な関数
         (Expr::Call(f, a), Expr::Call(g, b)) if f == g && a.len() == 1 && b.len() == 1 && range_of(*f).is_some() => return sides(a[0].clone(), b[0].clone(), false),
         (Expr::Neg(a), Expr::Neg(b)) => return sides((**a).clone(), (**b).clone(), true),
+        (Expr::Neg(a), _) if c(r).is_some() && c(l).is_none() => return sides((**a).clone(), folded(Expr::Neg(Box::new(r.clone())), params), true),
         // 値の範囲の外の定数
         (Expr::Call(f, a), _) if a.len() == 1 => {
             if let (Some((lo, hi)), Some(v)) = (range_of(*f), c(r)) {
@@ -200,19 +214,21 @@ fn step(l: &Expr, r: &Expr, params: &Params) -> Option<Peeled> {
         return sides(a, b, false);
     }
     // 両辺（片方は定数でもよい）に同じ足し算・掛け算・逆数
-    let other = |r: &Expr, op: BinOp, k: f64, left: bool| -> Option<Expr> {
+    let other = |r: &Expr, op: BinOp, by: &Expr, left: bool| -> Option<Expr> {
+        let k = c(by)?;
         if let Some(v) = c(r) {
             // v = w ∘ k（left なら v = k ∘ w）を w について解く
+            let (r, by) = (r.clone(), by.clone());
             let w = match (op, left) {
-                (BinOp::Add, _) => v - k,
-                (BinOp::Sub, false) => v + k,
-                (BinOp::Sub, true) => k - v,
-                (BinOp::Mul, _) => v / k,
-                (BinOp::Div, false) => v * k,
-                (BinOp::Div, true) if v * k > 0.0 => k / v,
+                (BinOp::Add, _) => bin(BinOp::Sub, r, by),
+                (BinOp::Sub, false) => bin(BinOp::Add, r, by),
+                (BinOp::Sub, true) => bin(BinOp::Sub, by, r),
+                (BinOp::Mul, _) => bin(BinOp::Div, r, by),
+                (BinOp::Div, false) => bin(BinOp::Mul, r, by),
+                (BinOp::Div, true) if v * k > 0.0 => bin(BinOp::Div, by, r),
                 _ => return None,
             };
-            return w.is_finite().then_some(Expr::Num(w));
+            return c(&w).map(|_| folded(w, params));
         }
         match r {
             Expr::Bin(o, a, b) if *o == op => {
@@ -232,21 +248,21 @@ fn step(l: &Expr, r: &Expr, params: &Params) -> Option<Peeled> {
         if let Some(k) = c(b).filter(|k| *k != 0.0 && c(a).is_none()) {
             if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) {
                 let flip = matches!(op, BinOp::Mul | BinOp::Div) && k < 0.0;
-                return sides((**a).clone(), other(r, *op, k, false)?, flip);
+                return sides((**a).clone(), other(r, *op, b, false)?, flip);
             }
         }
         // k ∘ w
         if let Some(k) = c(a).filter(|k| *k != 0.0 && c(b).is_none()) {
             match op {
-                BinOp::Add => return sides((**b).clone(), other(r, *op, k, true)?, false),
-                BinOp::Mul => return sides((**b).clone(), other(r, *op, k, true)?, k < 0.0),
-                BinOp::Sub => return sides((**b).clone(), other(r, *op, k, true)?, true),
+                BinOp::Add => return sides((**b).clone(), other(r, *op, a, true)?, false),
+                BinOp::Mul => return sides((**b).clone(), other(r, *op, a, true)?, k < 0.0),
+                BinOp::Sub => return sides((**b).clone(), other(r, *op, a, true)?, true),
                 // k / w は、w がいつも正のときだけ（定義域・向きが変わらない）
                 BinOp::Div if positive(b, params) => {
                     if let Some(v) = c(r).filter(|v| v * k <= 0.0) {
                         return Some(if k > 0.0 && v <= 0.0 { Peeled::Above } else { Peeled::Below });
                     }
-                    let w = other(r, *op, k, true)?;
+                    let w = other(r, *op, a, true)?;
                     return positive(&w, params).then_some(Peeled::Sides((**b).clone(), w, k > 0.0));
                 }
                 _ => {}
@@ -409,6 +425,18 @@ mod tests {
             "erf(9x)=erf(9y)",
         ] {
             same_order(src);
+        }
+    }
+
+    /// スライダーの文字は、値にせず残す（動かしても GLSL が変わらない）
+    #[test]
+    fn sliders_stay_as_letters() {
+        for src in ["2e^x=a e^y", "1/(1+e^(-a x))=1/(1+e^(-a))", "tanh(a x)-tanh(a y)=0", "a^x=2^y"] {
+            let Some(Peeled::Sides(p, q, _)) = peeled(src) else { panic!("{src}") };
+            let mut vars = Vec::new();
+            p.collect_vars(&mut vars);
+            q.collect_vars(&mut vars);
+            assert!(vars.iter().any(|v| v == "a"), "{src}: {p:?} {q:?}");
         }
     }
 

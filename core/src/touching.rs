@@ -48,7 +48,7 @@ impl Buckets {
 /// 線の上に散らばった点を、線（2 点と NaN の組の列）につなぐ。1 か所（差し渡し h 未満）に集まった点は 1 点にする。`h` は格子の 1 マス
 ///
 /// 点は 0.5h 間隔に間引いてから、近い組の順に結ぶ。近い点を全部結ぶと、同じ所に線が何本も重なっていた（円の長さが 2 倍になった）
-pub fn link(points: &[P3], h: f64) -> Mesh {
+pub(crate) fn link(points: &[P3], h: f64, dom: Domain) -> Mesh {
     let mut kept: Vec<P3> = Vec::new();
     let mut near = Buckets::new(0.5 * h);
     for &p in points {
@@ -97,6 +97,16 @@ pub fn link(points: &[P3], h: f64) -> Mesh {
         out.extend(crate::origin::p32(kept[b]));
         out.extend([f32::NAN; 3]);
     }
+    // 箱の縁の手前で終わる線は、縁までまっすぐ延ばす（点は格子の頂点から寄せたものなので、縁の 1 マスほど手前で終わる）
+    for (k, to) in next.iter().enumerate().filter(|n| n.1.len() == 1) {
+        let (p, d) = (kept[k], sub(kept[k], kept[to[0]]));
+        let reach = (0..3).filter(|&c| d[c] != 0.0).map(|c| (if d[c] > 0.0 { dom.hi[c] - p[c] } else { dom.lo[c] - p[c] }) / d[c]).fold(f64::INFINITY, f64::min);
+        if reach > 0.0 && reach * dot(d, d).sqrt() <= 1.5 * h {
+            out.extend(crate::origin::p32(p));
+            out.extend(crate::origin::p32([0, 1, 2].map(|c| p[c] + reach * d[c])));
+            out.extend([f32::NAN; 3]);
+        }
+    }
     let alone: Vec<P3> = (0..kept.len())
         .filter(|&k| next[k].is_empty() && !table.around(kept[k]).any(|q| !next[q].is_empty() && dot(sub(kept[q], kept[k]), sub(kept[q], kept[k])) < h * h))
         .map(|k| kept[k])
@@ -135,7 +145,7 @@ pub(crate) fn thin_region_lines(cuts: &[Program], dom: Domain, n: usize, surface
     for (i, g) in cuts.iter().enumerate() {
         let found = valley_points(g, dom, n.clamp(8, 48));
         if !found.is_empty() {
-            parts.push(clip(link(&found, h.max(crate::system::cell(dom, n.clamp(8, 48)))), &[i]));
+            parts.push(clip(link(&found, h.max(crate::system::cell(dom, n.clamp(8, 48))), dom), &[i]));
         }
     }
     if parts.iter().all(|m| m.positions.is_empty()) && cuts.len() <= 6 {
@@ -144,7 +154,7 @@ pub(crate) fn thin_region_lines(cuts: &[Program], dom: Domain, n: usize, surface
             for j in i + 1..cuts.len() {
                 let found = crate::system::touching_points(&cuts[i], &cuts[j], &surfaces[i], dom, n);
                 if !found.is_empty() {
-                    parts.push(clip(link(&found, h), &[i, j]));
+                    parts.push(clip(link(&found, h, dom), &[i, j]));
                 }
             }
         }
@@ -156,11 +166,11 @@ pub(crate) fn thin_region_lines(cuts: &[Program], dom: Domain, n: usize, surface
 /// 格子の数マスしかない短い交わりの線（半径 0.1 の円が 6 角形になる）を、線分の真ん中を 2 つの面へ寄せて 3 回分け、なめらかにする
 pub(crate) fn smooth_short(f1: &Program, f2: &Program, positions: &mut Vec<f32>, h: f64) {
     let length = crate::system::curve_length(positions);
-    if !(length > 0.0 && length < 40.0 * h) || positions.chunks(9).any(|s| s.len() < 9 || s[..6].iter().any(|v| !v.is_finite()) || s[6].is_finite()) {
+    if !(length > 0.0 && length < 40.0 * h) {
         return;
     }
     for _ in 0..3 {
-        let ends: Vec<(P3, P3)> = positions.chunks_exact(9).map(|s| (crate::origin::abs3(&s[..3]), crate::origin::abs3(&s[3..6]))).collect();
+        let ends: Vec<(P3, P3)> = crate::system::segments(positions).iter().map(|s| (crate::origin::abs3(&s[..3]), crate::origin::abs3(&s[3..6]))).collect();
         let mids: Vec<P3> = ends.iter().map(|(a, b)| [0, 1, 2].map(|c| 0.5 * (a[c] + b[c]))).collect();
         let moved = crate::system::newton_onto(&[f1, f2], &mids, h);
         let mut out = Vec::with_capacity(2 * positions.len());

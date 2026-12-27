@@ -10129,7 +10129,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let touch = system::touching_points(&eqs[0], &eqs[1], &surface, dom, n);
             if !touch.is_empty() {
                 let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
-                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), touching::link(&touch, h)], true);
+                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), touching::link(&touch, h, dom)], true);
             }
             // 縦の座標を使わない 2 本の等式で、符号の変わる所が無い（接するだけ: y = x², y = 0 は x = y = 0 の直線）なら、
             // グレブナー基底で求めた平面の解（exact[1]）を縦にのばした直線にする

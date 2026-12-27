@@ -122,7 +122,8 @@ pub(crate) fn split(sides: &[Expr; 2], vars: &[&str], params: &Params, pts: &[P3
     out.iter().any(|p| p.zero).then_some(out)
 }
 
-/// 点 `p` から向き `d` へ両側に `e` だけ離れた所の、どちらかで F = 0 か（面積・体積のある解の縁か、その中）
+/// 点 `p` から向き `d` へ両側に `e` だけ離れた所で、それぞれ F = 0 か（面積・体積のある解の縁か、その中）。
+/// `e` は格子の 1 マスの 1/20〜1/10（曲がった縁では、折れ線・三角形の真ん中が縁から少し離れている）
 fn beside(prog: &Program, at: &[(P3, P3)], e: f64) -> Vec<[bool; 2]> {
     let pts: Vec<P3> = at.iter().flat_map(|(p, d)| [e, -e].map(|s| [0, 1, 2].map(|c| p[c] + s * d[c]))).collect();
     values_of(prog)(&pts).chunks_exact(2).map(|v| [v[0].abs() <= ZERO, v[1].abs() <= ZERO]).collect()
@@ -138,14 +139,14 @@ pub(crate) fn flat(pieces: &[Piece], whole: &Program, dom: Domain, n: usize) -> 
         for g in &p.cuts {
             crate::system::clip_segments(&mut line, &mut values_of(g), 40);
         }
-        for run in line.chunks_exact(9).filter(|s| s[..6].iter().all(|v| v.is_finite())) {
+        for run in crate::system::segments(&line) {
             let (a, b) = (crate::origin::abs3(&run[..3]), crate::origin::abs3(&run[3..6]));
             let (d, len) = ([b[0] - a[0], b[1] - a[1]], (b[0] - a[0]).hypot(b[1] - a[1]));
             // 長さの無い点は、どの向きにも 0 でない所があるかを見る
             let way = if len > 0.0 { [-d[1] / len, d[0] / len, 0.0] } else { [0.6, 0.8, 0.0] };
             let mid = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.0];
-            if beside(whole, &[(mid, way)], 1e-5 * size)[0] == [false, false] {
-                lines.extend_from_slice(run);
+            if beside(whole, &[(mid, way)], 0.05 * size / (2 * n) as f64)[0] == [false, false] {
+                lines.extend_from_slice(&run);
             }
         }
     }
@@ -169,7 +170,7 @@ pub(crate) fn solid(pieces: &[Piece], whole: &Program, dom: Domain, n: usize, re
                 ([0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0), w.map(|x| x / len))
             })
             .collect();
-        let found = beside(whole, &sides, 1e-5 * size);
+        let found = beside(whole, &sides, 0.1 * size / n.max(2) as f64);
         let mut found = found.iter();
         m.indices = m.indices.chunks_exact(3).filter(|_| found.next().is_some_and(|b| keep(*b))).flatten().copied().collect();
         m.lod_mesh = None;
@@ -263,8 +264,8 @@ mod tests {
         near(plane("max(x,y)", "max(y,2)"), 25.5, 7.0);
         near(plane("abs(x)+abs(y)", "abs(x+y)"), 50.0, 0.0);
         near(plane("abs(abs(x)-1)", "1-abs(x)"), 20.0, 0.0);
-        // 斜めの縁: x + y ≥ 0 の半分と、残りの x = y + 1 の半直線
-        near(plane("abs(x+y)+max(0,-x-y)(x-y-1)", "x+y"), 50.0, 5.5 * 2f64.sqrt());
+        // 斜めの縁: x + y ≥ 0 の半分と、x + y < 0 の残り −(x + y)(x − y + 1) = 0 の半直線（(−1/2, 1/2) から (−5, −4) まで）
+        near(plane("abs(x+y)+max(0,-x-y)(x-y-1)", "x+y"), 50.0, 4.5 * 2f64.sqrt());
         assert!(plane("max(x,y)", "1").is_none());
         assert!(plane("abs(x)", "abs(y)").is_none());
     }

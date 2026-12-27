@@ -47,6 +47,15 @@ pub fn contour_on_mesh(positions: &[[f64; 3]], indices: &[u32], values: &[f64]) 
     (points, segs)
 }
 
+/// 折れ線の並び（NaN の点で区切る。区切りが続くこと・無いこともある）を、線分（2 点と NaN の 9 個）ずつに分ける。長さの無い点（同じ点 2 つ）もそのまま
+pub(crate) fn segments(line: &[f32]) -> Vec<[f32; 9]> {
+    let pts: Vec<&[f32]> = line.chunks_exact(3).collect();
+    pts.windows(2)
+        .filter(|w| w.iter().all(|p| p.iter().all(|v| v.is_finite())))
+        .map(|w| [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], f32::NAN, f32::NAN, f32::NAN])
+        .collect()
+}
+
 /// 式 `prog`（変数は 3 つの座標）の、点ごとの値（実数でなければ NaN）
 pub(crate) fn values_at(prog: &Program, cols: &[Vec<f64>; 3]) -> Vec<f64> {
     let mut out = vec![C::new(0.0, 0.0); cols[0].len()];

@@ -112,7 +112,7 @@ pub(crate) fn mend_2d(prog: &Program, sides: &[Expr; 2], vars: &[&str], params: 
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let mut unsure = false;
     // 今ある線: 両側の符号が違うものだけ
-    let segs: Vec<[f32; 9]> = line.chunks_exact(9).filter(|s| s[..6].iter().all(|v| v.is_finite())).map(|s| s.try_into().expect("9 個")).collect();
+    let segs: Vec<[f32; 9]> = crate::system::segments(line);
     let around: Vec<P3> = segs.iter().flat_map(|s| both_sides(crate::origin::abs3(&s[..3]), crate::origin::abs3(&s[3..6]), 0.3 * h)).collect();
     let found = signs.at(&around);
     let mut out: Vec<f32> = Vec::new();

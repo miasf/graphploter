@@ -123,7 +123,7 @@ pub(crate) fn mend_2d(prog: &Program, dom: Domain, n: usize, refine: bool, line:
         let at = |c: usize| (((0.5 * (crate::origin::abs64(p[c], c) + crate::origin::abs64(p[c + 3], c)) - dom.lo[c]) / size[c]).max(0.0) as usize).min(m - 1);
         at(1) * m + at(0)
     };
-    let outside = |line: &[f32]| -> Vec<f32> { line.chunks(9).filter(|s| s.len() < 9 || !s[..6].iter().all(|v| v.is_finite()) || !fine(block(s))).flatten().copied().collect() };
+    let outside = |line: &[f32]| -> Vec<f32> { crate::system::segments(line).into_iter().filter(|s| !fine(block(s))).flatten().collect() };
     *extra = outside(extra);
     let mut out = outside(line);
     let mut seg = |a: [f64; 2], b: [f64; 2]| out.extend(crate::origin::seg2(a, b));
