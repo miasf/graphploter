@@ -89,6 +89,8 @@ fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Resu
     }
     let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
+    // 決めていない文字の残る極限の等式は、文字の値で答える
+    let out = crate::complex_rows::letters::settle(source, params, out);
     if !source.contains("@int(") || !(open(&out) || matches!(&out, Err(e) if e.contains("ここでは使えません"))) {
         return out;
     }

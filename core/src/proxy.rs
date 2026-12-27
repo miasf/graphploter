@@ -335,6 +335,8 @@ pub fn proxyable(f: Func) -> bool {
             | JacobiSN
             | JacobiCN
             | JacobiDN
+            | WeierstrassP
+            | WeierstrassPPrime
             | LambertW
     )
 }

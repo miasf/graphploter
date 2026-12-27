@@ -633,6 +633,7 @@ impl Scan<'_> {
             (Hyp0F1, 2) => fixed(0),
             (Hyp1F1, 3) => fixed(0) && fixed(1),
             (JacobiSN | JacobiCN | JacobiDN, 2) => fixed(1),
+            (WeierstrassP | WeierstrassPPrime, 3) => fixed(1) && fixed(2),
             _ => false,
         }
     }

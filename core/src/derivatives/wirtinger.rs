@@ -13,9 +13,9 @@ use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
 /// $\bar z$ の文字（私用の字）
-const BAR: &str = "\u{E0F0}";
+pub(crate) const BAR: &str = "\u{E0F0}";
 /// $z$ の文字。座標の z（実数）と読まれて $|z|^2=z^2$ と簡約されないように、別の字にする
-const Z: &str = "\u{E0F1}";
+pub(crate) const Z: &str = "\u{E0F1}";
 
 fn half() -> Term {
     Term::rat(1, 2)
@@ -26,7 +26,7 @@ fn i() -> Term {
 }
 
 /// $z$ と $\bar z$ の式に（`bar` なら、式全体の共役）
-fn split(t: &Term, bar: bool) -> Result<Term, String> {
+pub(crate) fn split(t: &Term, bar: bool) -> Result<Term, String> {
     let go = |u: &Term| split(u, bar);
     let all = |v: &[Term]| v.iter().map(go).collect::<Result<Vec<_>, _>>();
     Ok(match t {

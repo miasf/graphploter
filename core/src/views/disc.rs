@@ -700,8 +700,53 @@ fn line(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
     s
 }
 
+/// 行の全体が、z のべき級数 $\sum a_n(z-a)^n$ だけ（⚙ を入れていないとき）: 収束する点の集合に、半径と中を言う注を付ける。
+/// ⚙「収束円と部分和」・「z を複素数として読む」を入れた行は、その図のまま
+fn alone(row: &Row) -> Option<Shaped> {
+    let t = row.source.trim();
+    if !t.starts_with("@sum(") || !t.contains("∞)") || !t.contains('z') || row.settings.on("pscircle", false) || row.params.contains_key("z") {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    let e = crate::parser::parse_with(t, &crate::expand::names()).ok()?;
+    // 和の外に何も無いときだけ
+    let (series, outer) = read::find(&mut x, &e, true).ok()?;
+    if series.letter != "z" || outer != Expr::Var(TOTAL.into()) {
+        return None;
+    }
+    let c = series.circle.as_ref()?;
+    let radius = match &c.radius {
+        Radius::Infinite => return None,
+        Radius::Zero => "0".to_string(),
+        Radius::At(_, v) => number(*v),
+    };
+    // 周の上に確かめられない点があれば、集合は決まらない（今までの誤りのまま）
+    let rest = crate::parser::parse_formula(&format!("{t} converges"), &crate::expand::names()).ok()?;
+    if matches!(&rest, crate::parser::Formula::In(Expr::Op { op, .. }, _) if op == condition::CONVERGES) {
+        return None;
+    }
+    crate::expand::clear_notes();
+    super::note_sliders(row.source, row.params);
+    crate::expand::add_note(&format!("z のべき級数の、収束する点の集合です。収束半径は{} {radius}（中心 {}）", if c.proven { "" } else { "約" }, complex_text(series.center())));
+    Some(Shaped::Rewrite(format!("⦃z∣(z∈ℂ)∧({t} converges)⦄")))
+}
+
+fn complex_text(v: C) -> String {
+    let i = |y: f64| if y == 1.0 { "i".to_string() } else { format!("{}i", number(y)) };
+    match (v.re, v.im) {
+        (x, 0.0) => number(x),
+        (0.0, y) if y > 0.0 => i(y),
+        (0.0, y) => format!("−{}", i(-y)),
+        (x, y) => format!("{}{}{}", number(x), if y > 0.0 { "+" } else { "−" }, i(y.abs())),
+    }
+}
+
 /// 行の全体が「Σ … が収束」「Σ … が発散」: 変数が無ければ真偽、あれば、収束する点の集合（SHAPES から呼ばれる）
 pub fn statement(row: &Row) -> Result<Shaped, String> {
+    if let Some(shaped) = alone(row) {
+        return Ok(shaped);
+    }
     if !condition::ends_with_word(row.source) || row.source.contains(['⦃', '∧', '∨', '⇒', '⇔', '¬', '@']) && !row.source.trim_start().starts_with("@sum(") && !row.source.trim_start().starts_with("@lim(") {
         return Ok(Shaped::No);
     }

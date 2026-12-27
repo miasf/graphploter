@@ -40,6 +40,7 @@
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
+  import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
@@ -4338,6 +4339,11 @@
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
       for (const k of curveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
+    // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
+    if (!isAux(except) && !except.param) {
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      for (const k of complexRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+    }
     // 解の値 y(2) の行には、その解を決める方程式の行も
     const equation = odeUses.get(except.id)
     if (equation !== undefined) {
@@ -4469,15 +4475,29 @@
 
   /** はり合わせ・商の行（views/quotientRows.ts）の、最後に渡した文。変わったら、角括弧・∼ のある行を計算し直す */
   const lastCompanion = new Map<number, string>()
+  /** 積分記号の下に経路のある行。書き換わったら、範囲だけの行の文を直す */
+  const circleRows = new Set<number>()
   /** 範囲だけの行（0 ≤ t ≤ 1）ごとの、最後に見た経路の名前。経路や積分の行が変わったら、範囲の行の文を直す */
   const rangePaths = new Map<number, string | null>()
   const rangePathOf = (item: PlotItem) => pathOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
   const rangeOwnerOf = (item: PlotItem) => argumentOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
+  /** 文字の範囲だけの行 `item` を、別の行が使っているか */
+  function usedAsRange(item: PlotItem): boolean {
+    const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+    const own = items.indexOf(item)
+    return rows.some((r, k) => k !== own && r !== null && complexRowsFor(rows, k).includes(own))
+  }
   function noteCompanion(item: PlotItem, source: string | null) {
     for (const it of items) if (it !== item && rangePaths.has(it.id) && (rangePaths.get(it.id) !== rangePathOf(it) || !!it.error === (rangeOwnerOf(it) !== null))) schedule(it, 0)
+    if (source?.includes('@intset(') || circleRows.has(item.id)) {
+      if (source?.includes('@intset(')) circleRows.add(item.id)
+      else circleRows.delete(item.id)
+      for (const it of items) if (it !== item && it.rangeSliders !== undefined && !!it.error === usedAsRange(it)) schedule(it, 0)
+    }
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
-    const now = range || curve || isCompanionRow(source) ? source : null
+    const complex = isComplexRow(source)
+    const now = range || curve || complex || isCompanionRow(source) ? source : null
     const before = lastCompanion.get(item.id) ?? null
     if (now === (lastCompanion.get(item.id) ?? null)) return
     if (now === null) lastCompanion.delete(item.id)
@@ -4485,6 +4505,15 @@
     const curves = curve || isCurveRow(before) || equationOfMotion(before)
     const reads = (it: PlotItem) => (curves && (readsCurve(engineTextOf(it.latex, it.view)) || equationOfMotion(engineTextOf(it.latex, it.view)))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
     for (const it of items) if (it !== item && !isAux(it) && reads(it)) schedule(it, 0)
+    // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
+    if (complex || isComplexRow(before)) {
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      const old = rows.with(items.indexOf(item), before)
+      const own = items.indexOf(item)
+      items.forEach((it, k) => {
+        if (it !== item && rows[k] !== null && (complexRowsFor(rows, k).includes(own) || complexRowsFor(old, k).includes(own))) schedule(it, 0)
+      })
+    }
   }
 
   /** 計算の結果から、この行が定義の行かを覚え、定義が変わったら使う式を計算し直す */
@@ -5463,6 +5492,16 @@
         return
       }
       const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
+      // 半径が文字の円の積分などが使っている範囲（views/complexRows.ts）
+      if (usedAsRange(item)) {
+        item.error = undefined
+        item.rangeSliders = pendingSliders
+        item.usedParams = []
+        item.info = `${names} の範囲（${names} の入った円の上の積分が使っています）`
+        noteCompanion(item, engineTextOf(item.latex, item.view))
+        return
+      }
+      noteCompanion(item, null)
       item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
       item.rangeSliders = pendingSliders
       return

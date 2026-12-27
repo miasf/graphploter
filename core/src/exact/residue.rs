@@ -65,6 +65,28 @@ pub(super) fn meromorphic(t: &Term, z: &str) -> bool {
     }
 }
 
+/// 点 `at` のまわりで 1 つの値の、正則か極の式か。$\ln u$・$u^{p/q}$ は、$u(at)$ が 0・∞・負の実数（主値の切れ目）でないときだけ
+fn single(t: &Term, z: &str, at: &Term) -> bool {
+    if !has(t, z) {
+        return true;
+    }
+    let apart = |u: &Term| {
+        let Ok(v) = super::diff::subst_checked(u, z, at) else { return false };
+        let Ok(b) = ball::value(&v, 64) else { return false };
+        let (re, im) = b.to_f64();
+        !b.contains_zero() && re.is_finite() && im.is_finite() && (re > 0.0 || im.abs() > 1e-12 * re.abs())
+    };
+    match t {
+        Term::Add(v) | Term::Mul(v) => v.iter().all(|a| single(a, z, at)),
+        Term::Pow(b, e) if e.as_rat().is_some_and(|q| num::as_int(q).is_none()) => single(b, z, at) && apart(b),
+        Term::Pow(b, e) if !has(e, z) && e.as_rat().is_some() => single(b, z, at),
+        Term::Pow(b, e) if has(e, z) && !has(b, z) && (term::is_positive_number(b) || **b == Term::Atom(Atom::E)) => single(e, z, at),
+        Term::Fn(Func::Ln, a) if a.len() == 1 => single(&a[0], z, at) && apart(&a[0]),
+        Term::Fn(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh | Func::Exp, a) => a.iter().all(|u| single(u, z, at)),
+        t => meromorphic(t, z),
+    }
+}
+
 /// 展開の $h^{-1}$ の係数（指数が整数でない・$\ln h$ がある・打ち切りが足りないなら None）
 fn coefficient(s: &series::Ser, k: i64) -> Option<Term> {
     let target = Rat::from(Int::from(k));
@@ -79,7 +101,7 @@ fn coefficient(s: &series::Ser, k: i64) -> Option<Term> {
 
 /// $\operatorname{Res}_{z=a} f$。極（と、$a$ の外で正則な形の真性特異点）だけ。求められなければ None
 pub fn residue(f: &Term, z: &str, at: &Term, budget: &Budget) -> Result<Option<Term>, Stop> {
-    if !at.is_number() || !meromorphic(f, z) {
+    if !at.is_number() || !meromorphic(f, z) && !single(f, z, at) {
         return Ok(None);
     }
     let map = Map::Finite(at.clone(), 1);
@@ -438,6 +460,22 @@ fn zeros(b: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, out: &mu
             }
         }
     }
+}
+
+/// 有理型の f の、円の中か近くの特異点の候補（求められなければ None）
+pub(crate) fn singular_points(f: &Term, z: &str, center: &Term, rad: &Term) -> Option<Vec<Term>> {
+    if !meromorphic(f, z) {
+        return None;
+    }
+    let mut out = pole_candidates(f, z, center, rad, &Budget::new(super::DEFAULT_WORK)).ok()??;
+    // 分子で消える点は、特異点でない
+    out.retain(|p| !matches!(series::leading(f, z, &Map::Finite(p.clone(), 1)), Ok((e, _)) if num::sign(&e) >= 0));
+    Some(out)
+}
+
+/// 円 $\lvert z-c\rvert=r$ の上の、有理型の f の積分
+pub(crate) fn around_circle(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Term, Stop> {
+    around(f, z, center, rad)
 }
 
 // ---------------------------------------------------------------- 留数による実積分

@@ -3831,6 +3831,8 @@ class Converter {
             (big ? cond.match(/^\s*(?:0\s*<\s*)?abs\(\s*([A-Za-z]\w*|\{\w+\})\s*(?:[-+][^()]*)?\)\s*(?:<=|<)/)?.[1] : undefined) ??
             // ギリシャ文字の \bigcap_{\varepsilon>0}
             (big ? (cond.match(/^\s*(\{\w+\})\s*(?:∈|<=|<|>=|>)/) ?? cond.match(/^[^,]*?(?:<=|<|>=|>)\s*(\{\w+\})\s*(?:<=|<|>=|>)/))?.[1] : undefined) ??
+            // 格子の上の和 \sum_{\omega\in\Lambda\setminus\{0\}}（core の complex_rows/elliptic.rs）
+            (big ? undefined : cond.match(/^\s*(\{\w+\})\s*∈/)?.[1]) ??
             // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
             cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 方程式の根を動く \sum_{z^3=8}・\sum_{\zeta^3=1}
@@ -11132,7 +11134,8 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row, mark } = extendedPlaneMap(latex)
+    const { row: planar, mark } = extendedPlaneMap(latex)
+    const row = riemannSphere(planar)
     const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
     textCache.set(latex, text)
     return text
@@ -11162,6 +11165,18 @@ function extendedPlaneMap(latex: string): { row: string; mark: string } {
   }
   if (new RegExp(`${head}\\s*$`).test(latex)) return { row: latex.replace(new RegExp(hat, 'g'), String.raw`\mathbb C\cup\{\infty\}`), mark: '' }
   return same
+}
+
+/**
+ * リーマン球面 `\widehat{\mathbb C}`・`\hat{\mathbb C}`・`\mathbb C_\infty` は、定義のまま `\mathbb C\cup\{\infty\}`（∞ が入るかは core の complex_rows/sphere.rs）。
+ * 正則な f の複素の行列式 `\det_{\mathbb C}Df` は f'(z)
+ */
+function riemannSphere(latex: string): string {
+  if (!latex.includes('\\mathbb')) return latex
+  const plane = String.raw`\\mathbb\s*(?:\{\s*C\s*\}|C)`
+  const sphere = new RegExp(String.raw`\\(?:wide)?hat\s*(?:\{\s*${plane}\s*\}|${plane})|${plane}\s*_\s*(?:\{\s*\\infty\s*\}|\\infty(?![A-Za-z]))`, 'g')
+  const det = new RegExp(String.raw`\\det\s*(?:\\nolimits\s*)?_\s*(?:\{\s*${plane}\s*\}|${plane})\s*D\s*([A-Za-z])(?!\s*(?:\\left)?\()`, 'g')
+  return latex.replace(sphere, String.raw`(\mathbb{C}\cup\{\infty\})`).replace(det, "$1'(z)")
 }
 
 /** 余りの環の上の和・積の行（[`residueSums`]） */
@@ -11347,7 +11362,8 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row, mark } = extendedPlaneMap(latex)
+    const { row: planar, mark } = extendedPlaneMap(latex)
+    const row = riemannSphere(planar)
     const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row))))))))))) + mark
     setTextCache.set(latex, text)
     return text

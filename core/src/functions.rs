@@ -160,6 +160,9 @@ pub enum Func {
     JacobiSN,
     JacobiCN,
     JacobiDN,
+    /// ワイエルシュトラスの $\wp(z)$・$\wp'(z)$。引数は $z,\omega_1,\tau=\omega_2/\omega_1$（`complex_rows/elliptic.rs` が作る。利用者は `\wp` と書く）
+    WeierstrassP,
+    WeierstrassPPrime,
     // その他
     LambertW,
     /// 場合分け（計画 `docs/plan-math-notation.md` の M2）。利用者は名前で呼べない（`@cases` を展開して作る）。
@@ -326,6 +329,8 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::JacobiSN, &["jacobiSN"], &[2]),
     (Func::JacobiCN, &["jacobiCN"], &[2]),
     (Func::JacobiDN, &["jacobiDN"], &[2]),
+    (Func::WeierstrassP, &["wpǀ0"], &[3]),
+    (Func::WeierstrassPPrime, &["wpǀ1"], &[3]),
     (Func::LambertW, &["lambertW", "productLog"], &[1, 2]),
     (Func::Piece, &[], &[]),
     (Func::Guard, &[], &[2]),
@@ -578,6 +583,8 @@ impl Func {
             (Func::JacobiSN, 2) => sp::jacobi_elliptic(x[0], x[1]).0,
             (Func::JacobiCN, 2) => sp::jacobi_elliptic(x[0], x[1]).1,
             (Func::JacobiDN, 2) => sp::jacobi_elliptic(x[0], x[1]).2,
+            (Func::WeierstrassP, 3) => sp::weierstrass_p(x[0], x[1], x[2]),
+            (Func::WeierstrassPPrime, 3) => sp::weierstrass_p_prime(x[0], x[1], x[2]),
             (Func::LambertW, 1) => sp::lambert_w(0.0, x[0]),
             (Func::RandAt, 7) => crate::views::random::rand_at(x),
             (Func::MatVal, n) if n > 3 => crate::views::subspaces::values::at_complex(x),

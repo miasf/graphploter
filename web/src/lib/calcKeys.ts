@@ -439,7 +439,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         // 数の集合だけの行は、その集合を描く（文書 26 の SN5a）
-        { ...key('ℝ', '\\mathbb{R}', '実数（この字だけの行は x 軸。長押しで平面 ℝ²・空間 ℝ³・複素平面 ℂ・正の実数 ℝ_{>0}）'), variants: ['\\mathbb{R}^2', '\\mathbb{R}^3', '\\mathbb{C}', '\\mathbb{R}_{>0}'] },
+        { ...key('ℝ', '\\mathbb{R}', '実数（この字だけの行は x 軸。長押しで平面 ℝ²・空間 ℝ³・複素平面 ℂ・リーマン球面 ℂ̂・正の実数 ℝ_{>0}）'), variants: ['\\mathbb{R}^2', '\\mathbb{R}^3', '\\mathbb{C}', '\\widehat{\\mathbb{C}}', '\\mathbb{R}_{>0}'] },
         { ...key('ℤ', '\\mathbb{Z}', '整数（長押しで格子点 ℤ²・有理数 ℚ・群で割った商 ℝ/ℤ・ℝ²/ℤ²・ℤ/nℤ と、その類 [a]）'), variants: ['\\mathbb{Z}^2', '\\mathbb{Q}', '\\mathbb{R}/\\mathbb{Z}', '\\mathbb{R}^2/\\mathbb{Z}^2', '\\mathbb{Z}/#?\\mathbb{Z}', '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}'] },
         { ...key('ℕ', '\\mathbb{N}', '自然数（1 以上。長押しで 0 も入る ℕ₀）'), variants: ['\\mathbb{N}_0'] },
         key('[a,b]', '\\left[#?,#?\\right]', '閉区間'),
@@ -490,7 +490,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         // 条件「〜が収束」（文書 33 の TS4）
         {
           ...key('Σ収束', '\\left\\{x\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '級数が収束する点の集合 {x | Σ aₙxⁿ が収束}（長押しで複素数 z ∈ ℂ・「が収束」だけ・「が発散」。級数の行は ⚙ で収束円が描ける）'),
-          variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}'],
+          variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}', '#?\\text{ の収束半径}'],
         },
         // f = O(g) など（文書 36 の RG3）は長押しに
         {
@@ -735,7 +735,8 @@ export const FUNCTION_PAGES = [
       [call('factor', '式', '因数分解'), call('expand', '式', '展開'), call('apart', '式', '部分分数分解')],
       [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式。後ろに (2) と書くと s = 2 での値）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
         key('H', '\\operatorname{H}\\left(#0\\right)', 'ヘヴィサイドの階段関数'), key('δ', '\\delta\\left(#0\\right)', 'ディラックのデルタ関数')],
-      [key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式）'), key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例）'),
+      [{ ...key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式。長押しで、係数 c_n を決める展開の行 f(z)=Σcₙ(z−a)ⁿ・「〜は正則」）'), variants: ['f\\left(z\\right)=\\sum_{n=-\\infty}^{\\infty}c_{n}\\left(z-#?\\right)^{n}', '#?\\text{ は正則}'] },
+        { ...key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例。長押しで、経路 γ に沿って続けた値）'), variants: ['#?\\text{ の }\\gamma\\text{ に沿った解析接続}'] },
         { ...key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分（長押しで、アダマールの有限部分 f.p. ∫）'), variants: ['\\operatorname{f.p.}\\int_{#?}^{#?}#0\\,dt'] }],
     ],
   },
@@ -903,6 +904,7 @@ export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
       sp('sn(u,m)', 'jacobiSN', 'u, m', 'ヤコビの楕円関数 sn'),
       sp('cn(u,m)', 'jacobiCN', 'u, m', 'ヤコビの楕円関数 cn'),
       sp('dn(u,m)', 'jacobiDN', 'u, m', 'ヤコビの楕円関数 dn'),
+      sp('℘(z)', '℘_Λ', 'z', 'ワイエルシュトラスの ℘ 関数（格子の行 Λ=ℤ+iℤ が要る）', '\\wp_{\\Lambda}'),
     ],
   },
   {

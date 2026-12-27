@@ -96,7 +96,7 @@ mod supports;
 mod total;
 mod vector_step;
 pub(crate) mod whole;
-mod wirtinger;
+pub(crate) mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;

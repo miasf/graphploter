@@ -4901,7 +4901,7 @@ impl<'a> Expander<'a> {
                 },
                 // 決めていない名前の添字（数列の項 a_n など）: 何を定義すればよいかを言う（文書 21 の RD4。前は「添字はまだ使えません」）
                 None if self.undefined_name(name) => {
-                    return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）"))
+                    return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）{}", crate::complex_rows::guidance(name, self.defs)))
                 }
                 _ => return Err(format!("{name}_(…) の添字はまだ使えません")),
             },
