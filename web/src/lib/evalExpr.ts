@@ -38,18 +38,25 @@ export function lastUsedParams(): string[] {
   return lastUsed
 }
 
+/** 数と π・√ だけの式。スライダー・定義によらないので、値を覚える（範囲の欄の 2π を、行ごと・コマごとに計算し直さない） */
+const FIXED = /^(?:\d+\.?\d*|\.\d+|\bpi\b|\bsqrt\b|[-+*/^()\s])+$/
+const fixedValues = new Map<string, number>()
+
 /** 式の値。WASM の準備がまだなら null（準備ができたら onReady を呼ぶ） */
 function evaluate(latex: string, params: Record<string, ParamValue>, onReady: () => void, defs = ''): number | null {
   lastUsed = []
   const text = latexToText(latex).trim()
   if (text === '') throw new Error('値を入れてください')
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return Number(text)
+  const known = fixedValues.get(text)
+  if (known !== undefined) return known
   if (!ready(onReady)) return null
   const names = Object.keys(params).join(',')
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   if (defs !== '') definitions(defs)
   try {
     const v = eval_range_now(text, names, values)
+    if (FIXED.test(text) && fixedValues.size < 1000) fixedValues.set(text, v)
     lastUsed = last_used_params().split(',').filter((n) => n !== '')
     return v
   } catch (e) {

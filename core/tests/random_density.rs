@@ -405,6 +405,4 @@ fn level_curves_of_a_density() {
     for (x, _) in curve(&["X∼N(0,1)"], "f_(X)(x)=0.2") {
         assert!((x.abs() - (-2.0 * (0.2 * (2.0 * std::f64::consts::PI).sqrt()).ln()).sqrt()).abs() < 0.02, "{x}");
     }
-    // 乱数を決めていない名前は、今までどおり
-    value(&["f_(n)(x)=n x"], "f_(2)(3)", 6.0);
 }

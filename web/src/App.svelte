@@ -1231,8 +1231,8 @@
     return items.filter((it) => it.param && !it.error && !it.slider.complex && (!it.slider.stack || it.slider.stackAt)).map((it) => ({ name: it.param!.name, min: it.slider.min, max: it.slider.max }))
   }
 
-  /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
-  const HANDLE_ROW = /^\s*(@locus|@class|\(|[A-Za-z]\w*\s*=)/
+  /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない。座標の等式 y = f(x) には取っ手が無い: locus.rs の handles_of） */
+  const HANDLE_ROW = /^\s*(@locus|@class|\(|(?![xyz]\s*=)[A-Za-z]\w*\s*=)/
   /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
   const LOCUS_ROW = /^\s*@(locus|envelope)\s*\(/
 
@@ -3921,7 +3921,20 @@
   /** 計算エンジン用の式の、点のリストの定義 `P_1=[(1,1),…]`（周転円の γ に名前で使う。文書 4 の E2）。名前の _ は計算エンジンでは消える（P_1 → P1） */
   const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
 
+  /** sourceDefinitionName の覚え。文だけで決まる。スライダーを動かすと、コマごとに 行の数 × 行の数 回呼ばれる */
+  const sourceNames = new Map<string, string | null>()
   function sourceDefinitionName(source: string): string | null {
+    let name = sourceNames.get(source)
+    if (name === undefined) {
+      name = readDefinitionName(source)
+      // スライダーの行 a=1.23 は値ごとに違う文なので、溜まり続けないように
+      if (sourceNames.size >= 4000) sourceNames.clear()
+      sourceNames.set(source, name)
+    }
+    return name
+  }
+
+  function readDefinitionName(source: string): string | null {
     // 1 行に並べた定義 p=0.99, q=0.01 は、初めの名前（全部の名前は systemNames）
     const listed = definedNames(source)
     if (listed.length > 0) return listed[0]
