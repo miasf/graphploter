@@ -2,7 +2,7 @@
 // ⚙ で選んだもの・保存した行（hidden がある）は今のまま勝つ
 import * as THREE from 'three'
 import { applyVolumeStyle, createVolumeUniforms, volumeTexture } from './volumeMaterial.ts'
-import { DEFAULT_HIDDEN, hiddenOf, type HiddenStyle } from './types.ts'
+import { blendOf, DEFAULT_HIDDEN, hiddenOf, type HiddenStyle } from './types.ts'
 
 let failures = 0
 function check(name: string, ok: boolean, detail = '') {
@@ -45,6 +45,19 @@ check('⚙ で選んだ形が勝つ', hiddenOf(high, 1).opacity === 'high')
   const u = uniforms()
   applyVolumeStyle(u, { ...DEFAULT_HIDDEN, mode: 'volume' }, color, 1)
   check('w = f の伝達関数: 範囲の外は描かない', u.uClamp.value === 0 && u.uShape.value === 0)
+}
+// 重ね方の既定: 奥の強い値を隠さない。決まった値の面を見せる形では手前から。選んだものは勝つ
+{
+  const blend = (h: Partial<HiddenStyle>, complex = 0) => {
+    const u = uniforms()
+    u.uComplex.value = complex
+    applyVolumeStyle(u, { ...DEFAULT_HIDDEN, ...h }, color, 1)
+    return u.uBlend.value
+  }
+  check('重ね方の既定', blendOf(undefined) === 'lift' && blend({}) === 4 && blend({ opacity: 'low' }) === 4)
+  check('値 0 の面・何枚かの値は手前から', blend({ opacity: 'zero' }) === 0 && blend({ opacity: 'bands' }) === 0)
+  check('範囲の外を描かない w = f は手前から（複素数は端の色で描くので既定のまま）', blend({ mode: 'volume' }) === 0 && blend({ mode: 'volume' }, 1) === 4 && blend({ mode: 'field' }) === 4)
+  check('選んだ重ね方が勝つ', blend({ blend: 'over' }) === 0 && blend({ blend: 'max' }) === 1)
 }
 // 陰関数の F の値は今までどおり端の色
 {

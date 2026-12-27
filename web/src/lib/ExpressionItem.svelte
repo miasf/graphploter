@@ -49,7 +49,7 @@
   import { prettyCoordName } from './coords'
   import { hiddenColorOf, hiddenViewText, shownAs } from './hiddenView'
   import { MOST_AXES } from './manyAxes'
-  import { CUT_DEPTH, DEFAULT_HIDDEN, GLOBAL_GROUP, volumeLookOf, type VolumeLook, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { blendOf, liftable, CUT_DEPTH, DEFAULT_HIDDEN, GLOBAL_GROUP, volumeLookOf, type VolumeLook, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { limitSideShown } from './limitExact'
   import { topologyText } from './topologyText'
   import { fibreText, multiplicityText } from './multiplicityText'
@@ -1384,8 +1384,8 @@
     { shape: 'abs', label: '|値| が大きいほど濃い（正も負も）' },
   ]
   const BLENDS: { blend: NonNullable<HiddenStyle['blend']>; label: string }[] = [
-    { blend: 'over', label: '手前から重ね塗り' },
     { blend: 'lift', label: '重ね塗り（奥の強い値を隠さない）' },
+    { blend: 'over', label: '手前から重ね塗り' },
     { blend: 'max', label: '視線上の最大値' },
     { blend: 'min', label: '視線上の最小値' },
     { blend: 'mean', label: '視線上の平均値' },
@@ -4743,13 +4743,13 @@
               {#if isVolume && !painted2d && look === 'fog'}
                 <div class="complex-mode">
                   <span class="label">重ね方</span>
-                  <select value={hidden.blend ?? 'over'} onchange={(e) => onHidden({ blend: e.currentTarget.value as HiddenStyle['blend'] })}>
+                  <select value={blendOf(hidden, complexVolume)} onchange={(e) => onHidden({ blend: e.currentTarget.value as HiddenStyle['blend'] })}>
                     {#each BLENDS as { blend, label } (blend)}
-                      <option value={blend}>{label}</option>
+                      <option value={blend} disabled={blend === 'lift' && !liftable(hidden, complexVolume)}>{label}</option>
                     {/each}
                   </select>
                 </div>
-                {#if ['over', 'lift'].includes(hidden.blend ?? 'over')}
+                {#if ['over', 'lift'].includes(blendOf(hidden, complexVolume))}
                   <label class="check">
                     <input type="checkbox" checked={hidden.lit ?? true} onchange={(e) => onHidden({ lit: e.currentTarget.checked })} />
                     勾配で陰影を付ける（値の変わる向きを面の向きとみなして光を当てる）

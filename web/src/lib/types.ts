@@ -71,7 +71,7 @@ export interface HiddenStyle {
   opacity: OpacityShape
   /** 伝達関数の濃さ（0〜1） */
   density: number
-  /** 伝達関数の重ね方（古い保存データには無い。無ければ over） */
+  /** 伝達関数の重ね方（古い保存データには無い。無ければ blendOf の既定） */
   blend?: VolumeBlend
   /** 伝達関数で、値の勾配を面の法線とみなして光を当てるか（重ね塗りのとき。無ければ当てる） */
   lit?: boolean
@@ -88,6 +88,17 @@ export const CUT_DEPTH = 0.5
 /** 決めていなければ透かし（自動で切り抜かない。12-27 に利用者が決めた）。前の版で霧の設定（hidden）を変えて保存した行は、霧のまま */
 export const volumeLookOf = (s: { volumeLook?: VolumeLook; hidden?: HiddenStyle }): VolumeLook => s.volumeLook ?? (s.hidden ? 'fog' : 'shells')
 export const DEFAULT_HIDDEN: HiddenStyle = { mode: 'slice', count: 5, colormap: 'viridis', opacity: 'flat', density: 0.5 }
+
+/**
+ * 霧の重ね方。選んでいなければ、奥の強い値を隠さない重ね塗り（2026-12-27 から。前は手前からの重ね塗り）。次の 2 つでは手前からの重ね塗りにする:
+ * 決まった値の所だけを濃くする形（値 0 の近く・何枚かの値。強さに差が無い）と、色の範囲の外を描かない w = f の霧
+ * （`complex` でない mode が volume。視線がどれも範囲の端を横切るので、いちばん強い値が歩く位置だけで決まり、ざらつく）
+ */
+export const liftable = (h: HiddenStyle | undefined, complex = false) => h?.opacity !== 'zero' && h?.opacity !== 'bands' && (h?.mode !== 'volume' || complex)
+export function blendOf(h: HiddenStyle | undefined, complex = false): VolumeBlend {
+  const blend = h?.blend ?? 'lift'
+  return blend === 'lift' && !liftable(h, complex) ? 'over' : blend
+}
 
 /**
  * 式の見せ方: ⚙ で選んだもの・保存したもの（`hidden`）があればそれ、無ければ既定。3 変数の関数の伝達関数で値の符号がどこでも同じ

@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
 import { RAMP, rampTexture, type ValueColors } from './valueRamp.ts'
-import type { HiddenStyle } from './types.ts'
+import { blendOf, type HiddenStyle } from './types.ts'
 
 /**
  * 不等式の領域の霧の歩幅可変（docs/plan-performance.md の Q7）で、境目からの距離 x（格子の 1.5 マスを 1）がこれより大きい所では跳ぶ。
@@ -224,11 +224,9 @@ vec3 gradAt(vec3 q, vec3 size) {
 }
 
 // 値 0 の近くだけ濃い形（重ね塗りのとき）: 0 の面からの距離を |v| / |∇v| で見積もり、格子の uWidth マスの幅のぼやけた面にする
-// （値の大きさで幅を決めると、勾配の大きい所は薄く、小さい所は厚くなる）。勾配を gGrad に入れる（光を当てるときに使い回す）
-vec3 gGrad;
-float shell(float v, vec3 q, vec3 size) {
-  gGrad = gradAt(q, size);
-  float gl = length(gGrad);
+// （値の大きさで幅を決めると、勾配の大きい所は薄く、小さい所は厚くなる）。g は値の勾配
+float shell(float v, vec3 g, vec3 size) {
+  float gl = length(g);
   if (!(gl > 0.0)) return 0.0;
   float w = uWidth * max(max(size.x, size.y), size.z) / uN;
   float d = v / gl / w;
@@ -332,7 +330,16 @@ void main() {
       if (!(z.y >= 0.5)) continue;
       v = z.x / z.y;
     }
-    if (uRegion > 0.5) {
+    // この点の濃さ a・色 c と、光の当て方（勾配 g を面の法線とみなす。near: 光を当てる強さ）。勾配と光の計算は 1 か所に置く
+    // （同じ計算を分かれ道ごとに書くと、Windows でシェーダーの組み立てが何秒も延びる）
+    float a = 0.0;
+    float s = 0.0;
+    vec3 c = uBase;
+    vec3 g = vec3(0.0);
+    float near = 1.0;
+    bool region = uRegion > 0.5;
+    bool sh = !region && uShape > 3.5 && uShape < 4.5;
+    if (region) {
       // 境目からの距離（格子の 1.5 マスを 1 とする）。中身は薄く、境目は濃く塗る（中身だけだと形の縁が分からず、ただの色の塊に見える）。
       // 境目の幅が視線の 1 歩より細いと、歩く所によって境目を踏んだり外したりして、点々のムラになる
       float x = v / unit;
@@ -347,61 +354,56 @@ void main() {
       float skin = exp(-0.5 * x * x);
       float dens = 0.35 * (1.0 - smoothstep(-1.0, 1.0, x)) + 1.6 * skin;
       if (dens < 1e-4) continue;
-      float a = 1.0 - exp(-k * dens * m * dt);
-      vec3 c = uBase;
+      a = 1.0 - exp(-k * dens * m * dt);
       // 陰影は境目の近くだけ（値は距離なので、勾配がそのまま面の法線。中の霧は勾配があてにならず、計算も重い）
-      if (uLit > 0.5 && abs(x) < 4.0 && a > 0.002) {
-        // 法線: 格子の点ごとに求めておいた向き（1 回の読み。Q7）か、値の差分（6 回の読み）
-        vec3 g;
-        if (uNormals > 0.5) {
-          gReads += 1.0;
-          g = textureLod(uNrm, q, 0.0).xyz * 2.0 - 1.0;
-        } else {
-          g = gradAt(q, size);
+      near = abs(x) < 4.0 ? exp(-0.125 * x * x) : 0.0;
+    } else {
+      s = span > 0.0 ? (v - uRange.x) / span : 0.5;
+      // 複素数の |f| は範囲 [0, q] の外（q より大きい値）も端として描く（q は分布から決めた目安なので）
+      if (uClamp > 0.5 || uComplex > 0.5) s = clamp(s, 0.0, 1.0);
+      if (s < 0.0 || s > 1.0) continue;
+      if (uBlend > 0.5 && !lift) {
+        if (uBlend < 1.5 ? s > best : uBlend < 2.5 ? s < best : false) {
+          best = s;
+          bestZ = z;
         }
-        c = mix(c, lit(c, g, dir, size, 1.0, 1.0), exp(-0.125 * x * x));
+        // 範囲の端に達した最大値・最小値は以後変わらない。同値なら先に見つけた色を使う。
+        if (uBlend < 2.5 && (uBlend < 1.5 ? best == 1.0 : best == 0.0)) {
+          cnt = 1.0;
+          break;
+        }
+        sum += s;
+        sumZ += z;
+        cnt += 1.0;
+        continue;
       }
-      acc.rgb += (1.0 - acc.a) * a * c;
-      acc.a += (1.0 - acc.a) * a;
-      if (acc.a > 0.98) break;
-      continue;
+      if (!sh) a = 1.0 - exp(-k * shapeAt(s, v) * dt);
+      if (!sh && a == 0.0) continue;
+      c = uComplex > 0.5 ? argColor(z) : colormap(s, uColormap, uBase);
     }
-    float s = span > 0.0 ? (v - uRange.x) / span : 0.5;
-    // 複素数の |f| は範囲 [0, q] の外（q より大きい値）も端として描く（q は分布から決めた目安なので）
-    if (uClamp > 0.5 || uComplex > 0.5) s = clamp(s, 0.0, 1.0);
-    if (s < 0.0 || s > 1.0) continue;
-    if (uBlend > 0.5 && !lift) {
-      if (uBlend < 1.5 ? s > best : uBlend < 2.5 ? s < best : false) {
-        best = s;
-        bestZ = z;
-      }
-      // 範囲の端に達した最大値・最小値は以後変わらない。同値なら先に見つけた色を使う。
-      if (uBlend < 2.5 && (uBlend < 1.5 ? best == 1.0 : best == 0.0)) {
-        cnt = 1.0;
-        break;
-      }
-      sum += s;
-      sumZ += z;
-      cnt += 1.0;
-      continue;
+    // ほとんど透明な点は光の計算を省く（勾配に 6 回テクスチャを読むので重い）
+    bool shine = uLit > 0.5 && near > 0.0 && a > 0.002;
+    if (region && shine && uNormals > 0.5) {
+      // 法線: 格子の点ごとに求めておいた向き（1 回の読み。Q7）
+      gReads += 1.0;
+      g = textureLod(uNrm, q, 0.0).xyz * 2.0 - 1.0;
+    } else if (sh || shine) {
+      g = gradAt(q, size);
     }
-    bool sh = uShape > 3.5 && uShape < 4.5;
-    float a = 1.0 - exp(-k * (sh ? shell(v, q, size) : shapeAt(s, v)) * dt);
-    if (a == 0.0) continue;
-    vec3 c = uComplex > 0.5 ? argColor(z) : colormap(s, uColormap, uBase);
-    if (uLit > 0.5) {
-      // ほとんど透明な点は光の計算を省く（勾配に 6 回テクスチャを読むので重い）
-      if (a > 0.002) c = lit(c, sh ? gGrad : gradAt(q, size), dir, size, span, sh ? 1.0 : 0.0);
-    } else if (sh) {
+    if (sh) {
+      a = 1.0 - exp(-k * shell(v, g, size) * dt);
+      if (a == 0.0) continue;
+      shine = uLit > 0.5 && a > 0.002;
       // 光を当てない設定でも、ぼやけた面には視線の向きからの光で陰を付ける（付けないと、面の向きが分からず円盤のように見える）
-      float gl = length(gGrad);
-      if (gl > 0.0) c *= 0.3 + 0.7 * abs(dot(gGrad / gl, dir));
+      float gl = length(g);
+      if (uLit < 0.5 && gl > 0.0) c *= 0.3 + 0.7 * abs(dot(g / gl, dir));
     }
+    if (shine) c = mix(c, lit(c, g, dir, size, region ? 1.0 : span, region || sh ? 1.0 : 0.0), near);
     if (lift) {
       // これまでより強い値が出たら、手前にたまった色を、その分だけこの値の色に寄せる（濃さは残す。薄めると、そこだけ白く抜ける。最大値の投影と重ね塗りの間。maximum intensity difference accumulation）。
-      // 強さは範囲の中の位置。0 をまたぐ範囲では 0 からの離れ具合
-      float z0 = uRange.x < 0.0 && uRange.y > 0.0 ? -uRange.x / span : 0.0;
-      float power = abs(s - z0) / max(z0, 1.0 - z0);
+      // 強さは |値| の大きさの、範囲の中での位置（0 をまたげば 0 から、負だけなら上の端からの離れ具合）。「値が小さいほど濃い」形では小さい値が強い
+      float z0 = uRange.x < 0.0 && uRange.y > 0.0 ? -uRange.x / span : uRange.x < 0.0 ? 1.0 : 0.0;
+      float power = uShape > 1.5 && uShape < 2.5 ? 1.0 - s : uShape > 0.5 && uShape < 1.5 ? s : abs(s - z0) / max(z0, 1.0 - z0);
       if (power > best) {
         acc.rgb = mix(acc.rgb, acc.a * c, (power - best) / max(1.0 - best, 1e-6));
         best = power;
@@ -644,7 +646,7 @@ export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, 
   u.uShape.value = Math.max(0, ['flat', 'high', 'low', 'bands', 'zero', 'abs'].indexOf(h?.opacity ?? 'flat'))
   u.uDensity.value = h?.density ?? 0.5
   u.uBands.value = Math.max(1, h?.count ?? 5)
-  u.uBlend.value = Math.max(0, ['over', 'max', 'min', 'mean', 'lift'].indexOf(h?.blend ?? 'over'))
+  u.uBlend.value = Math.max(0, ['over', 'max', 'min', 'mean', 'lift'].indexOf(blendOf(h, u.uComplex.value > 0.5)))
   u.uClamp.value = h?.mode === 'field' || paint ? 1 : 0
   // ぼやけた面の幅: 枚数の欄の 1 目盛りで 0.5 マス
   u.uWidth.value = 0.5 * Math.max(1, h?.count ?? 4)
