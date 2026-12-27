@@ -66,7 +66,19 @@ export const onScreen = (y: readonly number[], look: Look, scale: number): Vec3 
 /** 札の縮尺（1 が何画素か）。箱の角までの長さで決めるので、世界を回しても・視点を回しても変わらない */
 export function bodyScale(b: BodyPose, width: number, height: number): number {
   const half = Object.values(b.ranges).map(([lo, hi]) => (hi - lo) / 2)
-  return (0.62 * Math.min(width, height)) / Math.max(1e-300, Math.hypot(...half.slice(0, 4)))
+  return (0.85 * Math.min(width, height)) / Math.max(1e-300, Math.hypot(...half.slice(0, 4)))
+}
+
+/**
+ * グラフが範囲の中に入る z の長方形 [x0, x1, y0, y1]（n × n マスの粗い値から。1 マスの余りを付ける）。どこも入らなければ元のまま。
+ * 範囲の広い本体では、z² などは真ん中の少しだけが見えるので、そこだけを細かく計算する
+ */
+export function seenRect(b: BodyPose, rect: readonly [number, number, number, number], n: number, points: readonly (Vec4 | null)[]): [number, number, number, number] {
+  const [w, h] = [(rect[1] - rect[0]) / n, (rect[3] - rect[2]) / n]
+  const hit = points.filter((p) => p !== null && bodyPoint(b, p) !== null) as Vec4[]
+  if (b.fixed || hit.length === 0) return [...rect]
+  const of = (k: 0 | 1) => hit.map((p) => p[k])
+  return [Math.max(rect[0], Math.min(...of(0)) - w), Math.min(rect[1], Math.max(...of(0)) + w), Math.max(rect[2], Math.min(...of(1)) - h), Math.min(rect[3], Math.max(...of(1)) + h)]
 }
 
 export interface BodyPicture {

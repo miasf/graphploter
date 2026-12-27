@@ -1,5 +1,5 @@
 // 見る向きを探すための点の標本（ndSamples.ts）。実行: npm test -- ndSamples
-import { samplePoints } from './ndSamples.ts'
+import { worldPoints } from './ndSamples.ts'
 import type { MeshData, PlotRequest } from './types.ts'
 
 let bad = 0
@@ -16,15 +16,15 @@ const ask = async (req: PlotRequest) => {
   return { ok: true, mesh: mesh(real.flatMap((p) => req.space.axes.map((k) => p[k]))) }
 }
 const base = { itemId: 3, view: '', space: { dims: 6, axes: [0, 1, 2], slice: Array(6).fill(0), ranges: Array(6).fill(null), rotation: Array(15).fill(0), center: Array(6).fill(0), perspective: 4, samples: 10, nd: { depth: 3 } } } as unknown as PlotRequest
-same('5 本を見る', (await samplePoints([{ base }], [0, 1, 2, 3, 4], ask)).rows, [real.map((p) => p.slice(0, 5))])
-same('頼むのは、世界の回転・透視なしの図', asked.map((r) => [r.space.axes, r.space.perspective, r.space.nd ?? null]), [[[0, 1, 2], 0, null], [[3, 4, 0], 0, null]])
-same('元の依頼は変えない', [base.space.nd !== undefined, base.space.perspective], [true, 4])
-same('画面の軸が w・y・w₃', (await samplePoints([{ base }], [3, 1, 5, 0], ask)).rows, [real.map((p) => [p[3], p[1], p[5], p[0]])])
+same('5 本を見る', (await worldPoints([{ base }], [0, 1, 2, 3, 4], ask)).rows, [real.map((p) => p.slice(0, 5))])
+same('頼むのは、世界の回転・透視・箱なしの図', asked.map((r) => [r.space.axes, r.space.perspective, r.space.nd!.distance, [...r.space.nd!.turn].filter((v) => v === 1).length, r.space.nd!.turn.length, r.space.nd!.hi[3] === Infinity]), [[[0, 1, 2], 0, 0, 6, 36, true], [[3, 4, 0], 0, 0, 6, 36, true]])
+same('元の依頼は変えない', [base.space.nd, base.space.perspective], [{ depth: 3 }, 4])
+same('画面の軸が w・y・w₃', (await worldPoints([{ base }], [3, 1, 5, 0], ask)).rows, [real.map((p) => [p[3], p[1], p[5], p[0]])])
 // 断面の図: 画面の 3 座標と、断面の値
 const section = { mesh: mesh([1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 1, 1]), transform: Float64Array.from([1, 0, 0, 10, 0, 1, 0, 0, 0, 0, 1, 0]), slice: [0, 0, 0, 0.5] }
-same('断面の図', (await samplePoints([{ section }], [0, 1, 2, 3], ask)).rows, [[[11, 2, 3, 0.5], [14, 5, 6, 0.5], [17, 8, 9, 0.5], [11, 1, 1, 0.5]]])
-same('集められない行は数える', await samplePoints([{ base }, {}], [0, 1, 2, 3], async () => ({ ok: false })), { rows: [], missing: 2 })
+same('断面の図', (await worldPoints([{ section }], [0, 1, 2, 3], ask)).rows, [[[11, 2, 3, 0.5], [14, 5, 6, 0.5], [17, 8, 9, 0.5], [11, 1, 1, 0.5]]])
+same('集められない行は数える', await worldPoints([{ base }, {}], [0, 1, 2, 3], async () => ({ ok: false })), { rows: [], missing: 2 })
 let turn = 0
-same('頂点の数が見せる座標で変わる図は、合わせない', await samplePoints([{ base }], [0, 1, 2, 3], async () => ({ ok: true, mesh: mesh(Array(12 + 3 * turn++).fill(1)) })), { rows: [], missing: 1 })
+same('頂点の数が見せる座標で変わる図は、合わせない', await worldPoints([{ base }], [0, 1, 2, 3], async () => ({ ok: true, mesh: mesh(Array(12 + 3 * turn++).fill(1)) })), { rows: [], missing: 1 })
 if (bad) throw new Error(`${bad} 件失敗`)
 console.log('ndSamples: すべて成功')

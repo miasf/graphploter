@@ -130,7 +130,7 @@
   .nd-look [role='radio'] { padding: 8px 12px; color: var(--muted); font-weight: 600 }
   .nd-look [role='radio'].selected { color: var(--text) }
   .nd-turn { top: 100px; gap: 6px; padding: 0 4px; height: 36px }
-  .nd-turn select { font: inherit; color: var(--text); background: var(--panel); border: none; height: 30px }
+  .nd-turn select { width: 72px; font: inherit; color: var(--text); background: var(--panel); border: none; height: 30px }
   .nd-turn input { width: 104px }
   .nd-turn output { width: 40px; text-align: right; font-variant-numeric: tabular-nums }
   .tool { height: 32px; min-width: 32px; padding: 0 6px }

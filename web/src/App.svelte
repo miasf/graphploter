@@ -191,7 +191,7 @@
   import NdMode from './lib/NdMode.svelte'
   import NdTour from './lib/NdTour.svelte'
   import { bodyView } from './lib/complexBody'
-  import { samplePoints } from './lib/ndSamples'
+  import { worldPoints } from './lib/ndSamples'
   import { enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
@@ -11935,7 +11935,7 @@
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
   }
   /** 向きを探すための、描いてある図の点（見ている座標の並び） */
-  const ndSamples = () => samplePoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
+  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
   /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
   function complexBodyOf(item: PlotItem) {
     if (!ndLens || !ndView) return undefined

@@ -1,5 +1,5 @@
 // 複素のグラフの札を、本体と同じ向きで描く（complexBody.ts）。期待値は手計算。実行: npm test -- complexBody
-import { bodyPoint, bodyScale, bodyView, onScreen, turnedNorm, type BodyPose } from './complexBody.ts'
+import { bodyPoint, bodyScale, bodyView, onScreen, seenRect, turnedNorm, type BodyPose } from './complexBody.ts'
 import { turn4, type Vec4 } from './complexSurface.ts'
 import { rotationMatrix } from './flatTilt.ts'
 import { projectNd } from './ndFrame.ts'
@@ -77,5 +77,13 @@ check('画面に固定の箱: 像 (−2, 1, 0) が横の範囲 ±3 の中', near
 check('視点の後ろは描かない', bodyPoint(pose({}, 1.5), sq) === null)
 // 範囲 ±3・±3・±3・±1.5 の箱の角までの長さは √29.25。箱を回しても、札の縮尺は変わらない
 check('縮尺は向きで変わらない', Math.abs(bodyScale(tight, 200, 100) - bodyScale({ ...tight, lens: b.lens }, 200, 100)) < 1e-12 && bodyScale(tight, 200, 100) > 0)
+{
+  // z² を |z² の成分| ≤ 4・|x|, |y| ≤ 10 の範囲で: 1 刻みの標本で入るのは |x| ≤ 2（z = ±2）・|y| ≤ 2 まで。1 マスの余りで ±3
+  const n = 20
+  const grid = Array.from({ length: (n + 1) ** 2 }, (_, k) => graph['z²']([(k % (n + 1)) - 10, Math.floor(k / (n + 1)) - 10]))
+  const box: BodyPose = { ...pose({ '0.3': 20 }), ranges: { 0: [-10, 10], 1: [-10, 10], 2: [-4, 4], 3: [-4, 4] } }
+  check('見える所だけ', near(seenRect(box, [-10, 10, -10, 10], n, grid), [-3, 3, -3, 3]), seenRect(box, [-10, 10, -10, 10], n, grid))
+  check('どこも入らなければ、そのまま', near(seenRect(box, [5, 6, 5, 6], 1, [graph['z²']([5, 5]), null]), [5, 6, 5, 6]))
+}
 if (bad) throw new Error(`${bad} 件失敗`)
 console.log('complexBody: すべて成功')

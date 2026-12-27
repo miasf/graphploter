@@ -4,7 +4,7 @@
   import { untrack } from 'svelte'
   import { argColor, cellsOf, drop4, heightOf, heightRange, hiddenColor, project, turn4, valueScale, type Vec4 } from './complexSurface'
   import type { HeightKind, Point, Turn4 } from './complexRow'
-  import { bodyPicture, type BodyPose, type Look } from './complexBody'
+  import { bodyPicture, seenRect, type BodyPose, type Look } from './complexBody'
 
   interface Props {
     width: number
@@ -35,11 +35,19 @@
   let pitch = $state(0.6)
   let canvas: HTMLCanvasElement
 
+  /** 本体と同じ向きのときの、グラフが本体の範囲に入る z の長方形（文字にして、世界を回しても同じなら計算し直さない）。正方形には切らない */
+  const seen = $derived.by(() => {
+    if (!body) return ''
+    const n = 40
+    const spots = Array.from({ length: (n + 1) ** 2 }, (_, k): Point => [rect[0] + ((rect[1] - rect[0]) * (k % (n + 1))) / n, rect[2] + ((rect[3] - rect[2]) * Math.floor(k / (n + 1))) / n])
+    const w = values(spots)
+    return w ? JSON.stringify(seenRect(body, rect, n, w.map((v, k) => (v ? [spots[k][0], spots[k][1], v[0], v[1]] : null)))) : ''
+  })
   const box = $derived.by(() => {
-    const [hx, hy] = [(rect[1] - rect[0]) / 2, (rect[3] - rect[2]) / 2]
+    const r = seen ? (JSON.parse(seen) as typeof rect) : rect
+    const [hx, hy] = [(r[1] - r[0]) / 2, (r[3] - r[2]) / 2]
     const half = Math.min(hx, hy)
-    // 本体と同じ向きのときは、正方形に切らずに範囲の全部を描く
-    return { cx: (rect[0] + rect[1]) / 2, cy: (rect[2] + rect[3]) / 2, half, ...(body ? { hx, hy } : { hx: half, hy: half }) }
+    return { cx: (r[0] + r[1]) / 2, cy: (r[2] + r[3]) / 2, half, ...(body ? { hx, hy } : { hx: half, hy: half }) }
   })
   const asked = $derived(Array.from({ length: (N + 1) ** 2 }, (_, k): Point => [box.cx + box.hx * ((2 * (k % (N + 1))) / N - 1), box.cy + box.hy * ((2 * Math.floor(k / (N + 1))) / N - 1)]))
   const got = $derived(values(asked))

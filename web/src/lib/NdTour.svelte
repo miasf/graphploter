@@ -242,13 +242,13 @@
   button:disabled { opacity: 0.35; cursor: default }
   .play { font-variant-emoji: text }
   select { flex: 1; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel) }
-  .text { box-sizing: border-box; height: 5.6em; margin: 4px 8px; overflow-y: auto; font-size: 12px; line-height: 1.4; color: var(--muted) }
+  .text { box-sizing: border-box; height: 4.3em; margin: 4px 8px; overflow-y: auto; font-size: 12px; line-height: 1.4; color: var(--muted) }
   label { flex: 1; padding-left: 8px }
   .off { opacity: 0.35 }
   input { box-sizing: border-box; width: 78px; height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel) }
   .name { flex: 1; min-width: 0 }
   ul { margin: 4px 0 0; padding: 4px 0 0; border-top: 1px solid var(--border); list-style: none }
-  .call { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left }
+  .call { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left }
   .call span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   small { color: var(--muted) }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }
