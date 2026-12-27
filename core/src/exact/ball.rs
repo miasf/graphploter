@@ -416,6 +416,28 @@ fn real_lipschitz1(z: &Ball, f: impl Fn(&F) -> F) -> Result<Ball, Undecided> {
     Ok(Ball::real(x, rad, z.p))
 }
 
+/// $\sin x$・$\cos x$ の値。同じ式の中の同じ角（導関数の $\cos^2x\sin x+\dots$ など）は、直前の何個かの値から選ぶ
+/// （高い精度の三角関数は、掛け算の何百倍もかかる）
+fn turned(sine: bool, x: &F) -> F {
+    const KEPT: usize = 16;
+    thread_local! {
+        static LAST: RefCell<Vec<(bool, usize, F, F)>> = const { RefCell::new(Vec::new()) };
+    }
+    let p = x.precision();
+    if let Some(v) = LAST.with(|l| l.borrow().iter().rev().find(|k| k.0 == sine && k.1 == p && k.2 == *x).map(|k| k.3.clone())) {
+        return v;
+    }
+    let v = if sine { x.sin() } else { x.cos() };
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.len() >= KEPT {
+            l.remove(0);
+        }
+        l.push((sine, p, x.clone(), v.clone()));
+    });
+    v
+}
+
 /// 中心だけを正しく丸めた値で置き換えたボール（半径は導関数の上限 `d` × 引数の半径）
 fn real_with(z: &Ball, x: F, d: f64) -> Ball {
     let rad = z.rad.scale(d).add(round_err(&x, z.p).scale(2.0)).add(Mag::pow2(2 - z.p as i64));
@@ -669,7 +691,7 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
                 return Ok(Ball::real(zero(p), Mag::pow2(0), p));
             }
             if z.is_real() {
-                return real_lipschitz1(&z, |x| if f == Func::Sin { x.sin() } else { x.cos() });
+                return real_lipschitz1(&z, |x| turned(f == Func::Sin, x));
             }
             // sin z = (e^{iz} − e^{−iz}) / 2i、cos z = (e^{iz} + e^{−iz}) / 2
             let iz = mul(&z, &constant(Atom::I, p));

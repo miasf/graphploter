@@ -63,7 +63,51 @@ pub(crate) fn open_formula(f: Formula) -> Formula {
 
 /// 集合の点の成分の数（2 以上で、描く・調べる道のある数まで）
 fn size(s: &SetE) -> Option<usize> {
-    crate::logic::arity(s, &crate::expand::set_def).ok().filter(|n| (2..=64).contains(n))
+    size_within(s, 64)
+}
+
+fn size_within(s: &SetE, most: usize) -> Option<usize> {
+    crate::logic::arity(s, &crate::expand::set_def).ok().filter(|n| (2..=most).contains(n))
+}
+
+/// 中の Σ・Π を 1 項ずつに書き直すときの、項の数の合計（入れ子は積）
+const SPELLED: usize = 1 << 14;
+
+/// 番号が点の Σ_{p ∈ A} の中身の、成分の番号を動かす Σ・Π（$\sum_{i=1}^{n}x_i$・$\prod_i(1+x_i)$）を、1 項ずつの和・積に開く。
+/// 番号が文字のままでは、どの成分か決まらず、「x が定義されていません」になる
+fn spelled(e: &Expr, new: &[(String, Vec<Expr>)], left: &std::cell::Cell<usize>) -> Expr {
+    e.rewrite(&|e| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let (sum, [Expr::Num(a), Expr::Num(b)]) = (op == "sum", args.as_slice()) else { return None };
+        if !sum && op != "prod" || a.fract() != 0.0 || b.fract() != 0.0 || b < a || new.iter().any(|(n, _)| n == var) {
+            return None;
+        }
+        let used = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            used.set(used.get() || matches!(e, Expr::Index { name, index } if !matches!(**index, Expr::Num(_)) && new.iter().any(|(n, _)| n == name)));
+            None
+        });
+        let count = b - a + 1.0;
+        if !used.get() || count > left.get() as f64 {
+            return None;
+        }
+        left.set(left.get() / count as usize);
+        let index = |e: &Expr, k: f64| {
+            let put = e.substitute(&|v| (v == var).then(|| Expr::Num(k)));
+            // 番号 i は、虚数単位として読まれている
+            if var == "i" { put.rewrite(&|e| matches!(e, Expr::Const(crate::parser::Constant::I)).then(|| Expr::Num(k))) } else { put }
+        };
+        // 番号が 1+1 のような式なら、数に
+        let settle = |e: Expr| {
+            e.rewrite(&|e| match e {
+                Expr::Index { name, index } if new.iter().any(|(n, _)| n == name) => Some(Expr::Index { name: name.clone(), index: Box::new(Expr::Num(super::setmath::number(index)?.v)) }),
+                _ => None,
+            })
+        };
+        let terms = (0..count as usize).map(|k| spelled(&settle(index(body, a + k as f64)), new, left)).collect();
+        left.set(left.get() * count as usize);
+        Some(crate::expand::balanced(terms, if sum { crate::parser::BinOp::Add } else { crate::parser::BinOp::Mul }))
+    })
 }
 
 fn letter(e: &Expr) -> Option<&String> {
@@ -72,13 +116,19 @@ fn letter(e: &Expr) -> Option<&String> {
 
 /// 条件（「かつ」の並び）の所属 $p\in S$・$(p,q)\in A\times B$ が決める、文字の成分の数
 fn sizes(cond: &Formula, out: &mut Vec<(String, usize)>) {
+    sizes_within(cond, 64, out);
+}
+
+/// [`sizes`] の、成分の数が `most` までの版
+fn sizes_within(cond: &Formula, most: usize, out: &mut Vec<(String, usize)>) {
+    let size = |s: &SetE| size_within(s, most);
     let mut put = |n: &String, k: usize| {
         if !out.iter().any(|(m, _)| m == n) {
             out.push((n.clone(), k));
         }
     };
     match cond {
-        Formula::And(v) => v.iter().for_each(|g| sizes(g, out)),
+        Formula::And(v) => v.iter().for_each(|g| sizes_within(g, most, out)),
         Formula::In(Expr::Var(n), s) => {
             if let Some(k) = size(s) {
                 put(n, k);
@@ -260,13 +310,24 @@ fn quantified(exists: bool, var: String, range: Option<Box<SetE>>, body: Formula
 
 /// Σ_{p ∈ A} の番号 p が点なら、成分の組に開いた引数 [番号, 条件, 中身]
 pub(crate) fn sum_arguments(args: &[Expr]) -> Option<Vec<Expr>> {
+    opened_arguments(args, false)
+}
+
+/// [`sum_arguments`] と同じ。中身の、成分の番号を動かす Σ・Π も、1 項ずつに開く
+pub(crate) fn spelled_arguments(args: &[Expr]) -> Option<Vec<Expr>> {
+    opened_arguments(args, true)
+}
+
+fn opened_arguments(args: &[Expr], spell: bool) -> Option<Vec<Expr>> {
     let [vars, Expr::Cond(cond), body] = args else { return None };
     let mut found = Vec::new();
-    sizes(cond, &mut found);
+    // 描かずに足すだけなので、直積の冪に書ける大きさ（{0,1}^4096）まで
+    sizes_within(cond, 4096, &mut found);
     found.retain(|(n, _)| vars.uses_var(n));
     if found.is_empty() {
         return None;
     }
     let new: Vec<(String, Vec<Expr>)> = found.into_iter().map(|(n, k)| (n.clone(), parts(&n, k))).collect();
-    Some(vec![put_expr(vars, &new), Expr::Cond(Box::new(put(cond, &new))), put_expr(body, &new)])
+    let body = if spell { spelled(body, &new, &std::cell::Cell::new(SPELLED)) } else { body.clone() };
+    Some(vec![put_expr(vars, &new), Expr::Cond(Box::new(put(cond, &new))), put_expr(&body, &new)])
 }

@@ -71,6 +71,8 @@ pub const MAX_NODES: usize = 1_500_000;
 pub const MAX_SYMBOLIC_TERM_DEPTH: usize = 500;
 /// Σ・Π の項の数の上限
 const MAX_TERMS: usize = 2_000;
+/// 有限集合の直積の点を、並べて足す個数（これより多い点の和は、[`crate::exact::cube`] が並べずに足す。厳密値の道の項の数の上限 10,000 より小さく）
+const LISTED_POINTS: usize = 1 << 13;
 /// 座標の入る ∞ までの和（[`Expander::truncated_sum`]）の 1 行の時間の目安 [ms]（文書 8 の LM5）
 const SUM_LINE_MS: f64 = 50.0;
 /// 打ち切った和を描く時間が、項を調べる時間（257 点）の何倍か（見積もり）。2 次元の曲線 Σ sin(nx)/n（400 項）で、
@@ -5572,6 +5574,10 @@ impl<'a> Expander<'a> {
             }
         } else {
             // 条件の不等式から、添字ごとの整数の範囲を出す（「または」で分かれていれば、全部を含む範囲）
+            // $x\in\{0,1\}^n$ は「x_i = 0 または 1」に分けると $2^n$ 個になる。分けずに、集合の要素の組を並べる
+            if let Some(n) = crate::exact::cube::large(vars, cond) {
+                return crate::exact::cube::listed(vars, cond, LISTED_POINTS).ok_or_else(|| format!("条件が複雑すぎます（点が {} 個の集合の上の和・積を、点を並べずには計算できません）", crate::timing::count_text(n)));
+            }
             let clauses = crate::logic::clauses(cond, vars, &lookup)?;
             let mut lo = vec![f64::INFINITY; vars.len()];
             let mut hi = vec![f64::NEG_INFINITY; vars.len()];
@@ -5785,7 +5791,7 @@ impl<'a> Expander<'a> {
             return self.scalar(&e);
         }
         // Σ_{p ∈ A} の番号が点（文書 30 の NX2）
-        let points = crate::views::point_letters::sum_arguments(args);
+        let points = crate::views::point_letters::spelled_arguments(args);
         let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err("内部エラー: 集合の上の総和の形".into()) };
         let names = Self::index_vars(vars)?;
@@ -5812,13 +5818,26 @@ impl<'a> Expander<'a> {
             IndexSet::Values(_) => {}
         }
         // 範囲に座標が入る（文書 36 の RG3）
-        if let Some(e) = self.ranged_sum(sum, &names, &cond, body)? {
+        let ranged = if crate::exact::cube::large(&names, &cond).is_some() { None } else { self.ranged_sum(sum, &names, &cond, body)? };
+        if let Some(e) = ranged {
             return Ok(e);
         }
         let values = match self.enumerate(&names, &cond) {
             Ok(values) => values,
             // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
-            Err(e) => return (if sum { self.lattice_sum(&names, &cond, body) } else { None }).unwrap_or(Err(e)),
+            Err(e) => {
+                if let Some(v) = if sum { crate::exact::cube::value(self.defs, self.params, &names, &cond, body) } else { None } {
+                    let mut used = Vec::new();
+                    body.collect_vars(&mut used);
+                    used.iter().filter(|p| self.params.contains_key(*p) && !names.contains(p)).for_each(|p| note_param(p));
+                    return Ok(Expr::Num(v));
+                }
+                // 並べずに足せない式は、もう少し多くまで並べる
+                match crate::exact::cube::listed(&names, &cond, 1 << 17) {
+                    Some(values) => values,
+                    None => return (if sum { self.lattice_sum(&names, &cond, body) } else { None }).unwrap_or(Err(e)),
+                }
+            }
         };
         if values.len() > MAX_TERMS {
             // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
@@ -13649,6 +13668,33 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// 展開せずに番号を回す Σ・Π
+    fn looped(&mut self, sum: bool, var: &str, (a, b): (i64, i64), body: &Expr) -> Option<Expr> {
+        // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
+        if let Some(v) = self.many_terms(sum, var, a, b, body) {
+            return Some(Expr::Num(v));
+        }
+        // 座標の入る項は、式に展開すると木が大きくなるので、点ごとに k = a..b を回して足す・掛ける命令にする
+        // （`pointwise::series`。BF17・決めたこと 2。⚙ の段 m が 2,000 を超えた ∞ の Σ・Π の部分和・部分積もここ）
+        let g = self.scalar(body).ok().filter(|g| !self.free_names(g, var).is_empty())?;
+        let node = crate::pointwise::series::node(sum, a, b, g);
+        let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(a as f64)];
+        Some(Expr::Binder { op: crate::pointwise::OP.into(), var: var.to_string(), args, body: Box::new(node) })
+    }
+
+    /// 項の値を足した `total` が、整数を正しく持てない大きさ（$2^{53}$ 以上）の項どうしの打ち消しで桁を失っていれば、厳密値の道の値
+    /// （$\sum_{k=0}^{100}(-1)^k\binom{100}k$ は 0。項の丸めだけが残ると $10^{14}$ になる）
+    fn cancelled(&self, var: &str, (a, b): (i64, i64), body: &Expr, values: &[f64], total: f64) -> Option<f64> {
+        let most = values.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        if most < 9_007_199_254_740_992.0 || !most.is_finite() || total.abs() > 1e-9 * most {
+            return None;
+        }
+        let e = Expr::Binder { op: "sum".into(), var: var.to_string(), args: vec![Expr::Num(a as f64), Expr::Num(b as f64)], body: Box::new(body.clone()) };
+        let t = crate::exact::term_of(&e, self.params).filter(|t| t.is_number())?;
+        let (re, im) = crate::exact::ball::value(&t, 80).ok()?.to_f64();
+        (im == 0.0 && re.is_finite()).then_some(re)
+    }
+
     /// Σ・Π（番号は a から b まで）
     fn finite_sum_or_prod(&mut self, sum: bool, var: &str, (a, b): (i64, i64), body: &Expr) -> Result<Expr, String> {
         let sym = if sum { "Σ" } else { "Π" };
@@ -13672,16 +13718,8 @@ impl<'a> Expander<'a> {
             return self.numbered_terms(sum, &[var.to_string()], (a..=b).map(|k| vec![k as f64]), (b - a + 1) as usize, body);
         }
         if (b - a) as u64 >= MAX_TERMS as u64 {
-            // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
-            if let Some(v) = self.many_terms(sum, var, a, b, body) {
-                return Ok(Expr::Num(v));
-            }
-            // 座標の入る項は、式に展開すると木が大きくなるので、点ごとに k = a..b を回して足す・掛ける命令にする
-            // （`pointwise::series`。BF17・決めたこと 2。⚙ の段 m が 2,000 を超えた ∞ の Σ・Π の部分和・部分積もここ）
-            if let Some(g) = self.scalar(body).ok().filter(|g| !self.free_names(g, var).is_empty()) {
-                let node = crate::pointwise::series::node(sum, a, b, g);
-                let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(a as f64)];
-                return Ok(Expr::Binder { op: crate::pointwise::OP.into(), var: var.to_string(), args, body: Box::new(node) });
+            if let Some(e) = self.looped(sum, var, (a, b), body) {
+                return Ok(e);
             }
             return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", b - a + 1));
         }
@@ -13691,6 +13729,12 @@ impl<'a> Expander<'a> {
         // 展開できなければ（範囲が束縛する変数で決まる入れ子の Σ など）、項ごとに数を入れてから展開する
         let symbolic = if whole { None } else { self.scalar(body).ok() };
         let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
+        // 展開すると木が大きくなりすぎる和（$\sum_{i=1}^{1000}\sum_{j=1}^{1000}$）は、項の多い和と同じに、展開せずに番号を回す
+        if symbolic.as_ref().is_some_and(|s| !matches!(s, Expr::Tuple(_) | Expr::Matrix { .. }) && s.node_count().saturating_mul((b - a + 1) as usize) > MAX_NODES) {
+            if let Some(e) = self.looped(sum, var, (a, b), body) {
+                return Ok(e);
+            }
+        }
         for k in a..=b {
             let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then_some(Expr::Num(k as f64)));
             let t = match &symbolic {
@@ -13720,7 +13764,8 @@ impl<'a> Expander<'a> {
         }
         // 項が全部定数なら、桁を保って計算する（10¹⁶ + 1 − 10¹⁶ を 0 にしない、10²⁰⁰ · 10²⁰⁰ · 10⁻²⁰⁰ を途中であふれさせない。#204）
         if let Some(values) = self.real_values(&terms[..1]).and_then(|_| self.real_values(&terms)) {
-            return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
+            let total = if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) };
+            return Ok(Expr::Num(if sum { self.cancelled(var, (a, b), body, &values, total) } else { None }.unwrap_or(total)));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
     }

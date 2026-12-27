@@ -918,10 +918,14 @@ fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
     Some(exact.map_or(Given::Near(near), Given::Exact))
 }
 
+/// [`end_value`] で、範囲の端を求めるときに調べる条件（原子）の数
+const END_WORK: u64 = 300;
+
 /// 区間と点を合わせた範囲（$(0,2)\cup\{c\}$）の、端と点
 fn end_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
     let Formula::Quant { range: Some(range), .. } = f else { return None };
-    let ends = crate::views::line_ends(range, params)?;
+    // 番号が 2 つ以上の像 $\{\frac p{2^m5^n}\}$ は、番号の値の組ごとに条件が分かれて何分もかかる。例が見つからなくても、答えは変わらない
+    let ends = crate::logic::limited(END_WORK, || crate::views::line_ends(range, params))?;
     let hit = |e: &Expr| Some(attempt(&put(f, 0, std::slice::from_ref(e))?.0, params, TRY_WORK, &[true, false])?.truth == Some(truth));
     ends.into_iter().flat_map(|(a, b)| [a, b]).filter(|(v, _, open)| v.is_finite() && !open).map(|(_, e, _)| e).find(|e| hit(e) == Some(true)).map(Given::Exact)
 }

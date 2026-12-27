@@ -23,7 +23,7 @@ use crate::exact::Outcome;
 use crate::functions::Func;
 use crate::interval::{Interval, Range};
 use num_complex::Complex64;
-use crate::parser::{Rel, Tok};
+use crate::parser::{Expr, Rel, Tok};
 use std::rc::Rc;
 
 /// 積分の値
@@ -288,6 +288,53 @@ fn ends_heavy(n: usize) -> Vec<(f64, f64)> {
     nodes(n).into_iter().map(|(s, w)| (s * s * (3.0 - 2.0 * s), w * 6.0 * s * (1.0 - s))).collect()
 }
 
+/// 片 1 つの積分の厳密値と、計算が足した注
+type Known = (String, Option<Term>, Vec<String>);
+
+thread_local! {
+    /// 近ごろ計算した片の積分（[`exact_value`]）。新しいものが後ろ
+    static KNOWN: std::cell::RefCell<Vec<Known>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 片の積分 `text` の厳密値（数になるときだけ）。同じ片は、定義の行の読み・値・図・ストークスの定理の左右で何度も積分するので、
+/// 文だけで値の決まるもの（スライダー・ほかの行の名前を使わないもの）は、答えを覚える
+fn exact_value(text: &str, params: &crate::eval::Params) -> Option<Term> {
+    let evaluate = || match crate::exact::without_guess(|| crate::exact::evaluate(text, params)).outcome {
+        Outcome::Found(t) => Some(tidy(&t)).filter(|t| number(t).is_some()),
+        _ => None,
+    };
+    let alone = crate::parser::parse_with(text, &crate::expand::names()).is_ok_and(|e| {
+        let mut free = Vec::new();
+        e.collect_vars(&mut free);
+        let named = std::cell::Cell::new(!free.is_empty());
+        e.rewrite(&|e| {
+            named.set(named.get() || matches!(e, Expr::Apply { .. } | Expr::Index { .. } | Expr::Prime { .. }));
+            None
+        });
+        !named.get()
+    });
+    if !alone {
+        return evaluate();
+    }
+    if let Some((_, v, notes)) = KNOWN.with(|k| k.borrow().iter().find(|k| k.0 == text).cloned()) {
+        notes.iter().for_each(|n| crate::expand::add_note(n));
+        return v;
+    }
+    let before = crate::expand::notes();
+    let v = evaluate();
+    if !crate::exact::timed_out() {
+        let notes = crate::expand::notes().into_iter().filter(|n| !before.contains(n)).collect();
+        KNOWN.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.len() >= 64 {
+                k.remove(0);
+            }
+            k.push((text.to_string(), v.clone(), notes));
+        });
+    }
+    v
+}
+
 impl Book<'_> {
     // ---- 片の上の積分 ----
 
@@ -340,10 +387,8 @@ impl Book<'_> {
             _ => cut || cell.args.is_empty(),
         };
         let quick = turn.or(quick).filter(agrees).or_else(|| self.separated(&c, cell));
-        let found = quick.or_else(|| match crate::exact::evaluate(&text, self.params).outcome {
-            Outcome::Found(t) if !cut && !cell.rough => Some(tidy(&t)).filter(|t| number(t).is_some()),
-            _ => None,
-        });
+        // 端が近い分数の片は、厳密値を使わないので計算しない（桁の長い端を入れた根号の式の約分に何分もかかっていた。issue 391）
+        let found = quick.or_else(|| if cut || cell.rough { None } else { exact_value(&text, self.params) });
         // 切った端 N のままで原始関数に入れられなければ、はじめから端を ∞ にした広義積分
         let found = found.or_else(|| {
             if !cut {
@@ -352,10 +397,7 @@ impl Book<'_> {
             let far = |s: &str, t: &Term| if *t == Term::Sym(CUT.into()) { "∞".to_string() } else if uses(t, CUT) { "-∞".to_string() } else { s.to_string() };
             let text = ends.iter().zip(&cell.args).rev().fold(format!("({c})"), |inner, ((v, a, b), arg)| format!("(@int({v},{},{}){inner})", far(a, &arg.lo), far(b, &arg.hi)));
             if !cell.comps.iter().any(|t| uses(t, CUT)) {
-                return match crate::exact::evaluate(&text, self.params).outcome {
-                    Outcome::Found(t) => Some(tidy(&t)).filter(|t| number(t).is_some()),
-                    _ => None,
-                };
+                return exact_value(&text, self.params);
             }
             // 遠くの面 y = N の上の、x の端も N の積分: 先に x の端を ∞ にした値が、同じ N で切った値と合うときだけ
             let whole = self.value(&text, &[CUT.to_string()])?;

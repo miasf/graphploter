@@ -235,6 +235,10 @@ fn crossed(s: &SetE, params: &Params) -> bool {
 fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
     // 次元の高い、とびとびの成分のある直積の部分集合は、点を並べずに数える
     let counts = matches!((op, args.first()), ("measure", Some(Expr::Var(m))) if m == "count") || op == "size";
+    if let Some(n) = args.last().and_then(set_of).filter(|_| counts).and_then(super::product_sets::whole_product) {
+        let (value, expr) = n?;
+        return Ok(Mass { expr, value, exact: true, notes: vec!["有限集合なので、個数".into()] });
+    }
     if let Some(n) = args.last().and_then(set_of).filter(|_| counts).and_then(super::product_sets::count) {
         let n = n?;
         let note = if n.is_infinite() { "点が無限個あるので、個数は ∞" } else { "有限集合なので、個数" };

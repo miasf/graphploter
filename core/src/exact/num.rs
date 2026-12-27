@@ -201,8 +201,34 @@ pub fn exact_root(a: &Int, n: usize) -> Option<Int> {
         }
         return exact_root(&-a, n).map(|r| -r);
     }
-    let r = Int::from(a.unsigned_abs().nth_root(n));
+    let r = Int::from(floor_root(&a.unsigned_abs(), n));
     (r.pow(n) == *a).then_some(r)
+}
+
+/// $\lfloor a^{1/n}\rfloor$（$n\ge1$）。倍精度の対数から、根より少し大きい始めの値を作り、整数のニュートン法で下げる
+/// （dashu の `nth_root` は始めの値が粗く、$n$ が大きいと 100 桁の数でも 1 回に何十ミリ秒もかかる）
+fn floor_root(a: &Nat, n: usize) -> Nat {
+    let bits = a.bit_len();
+    if n == 1 || bits <= 1 {
+        return a.clone();
+    }
+    if bits <= n {
+        return Nat::ONE;
+    }
+    // log₂ a（上の 53 桁から。誤差は 2⁻⁴⁵ 以下）を n で割り、2 のべきの整数の部分と端の部分に
+    let low = bits.saturating_sub(53);
+    let log = low as f64 + u64::try_from(&(a >> low)).map_or(53.0, |v| (v as f64 + 1.0).log2());
+    let whole = (log / n as f64).floor();
+    let head = Nat::from(((log / n as f64 - whole).exp2() * (1.0 + 1e-10) * (1u64 << 50) as f64).ceil() as u64);
+    let whole = whole as usize;
+    let mut x = if whole >= 50 { head << (whole - 50) } else { (head >> (50 - whole)) + Nat::ONE };
+    loop {
+        let y = (&x * Nat::from(n - 1) + a / x.pow(n - 1)) / Nat::from(n);
+        if y >= x {
+            return x;
+        }
+        x = y;
+    }
 }
 
 /// Miller–Rabin の 1 回（底 b）。n は奇数で 3 以上、n − 1 = d·2^s
@@ -422,46 +448,70 @@ fn push_factor(out: &mut Vec<(Int, u32)>, p: Int) {
     }
 }
 
-/// $m = r^k$（$k \ge 2$）なら (r, k)（k はいちばん大きいもの）
+/// $m = r^k$（$k \ge 2$）なら (r, k)（k はいちばん大きいもの）。$m$ は $10^4$ までの素数で割り切れないので $r > 10^4 > 2^{13}$、$k$ は桁数の 1/13 以下。
+/// 素数の指数だけを順に試し（$k = k_1 k_2$ なら、$k_1$ 乗根の $k_2$ 乗根）、根を求める前に、小さな素数を法とした余りで見分ける
+/// （前は桁数までの指数の全部で根を求めていて、1000 桁の数 1 つに何秒もかかった。issue 391）
 fn perfect_power(m: &Int) -> Option<(Int, u32)> {
-    let bits = m.unsigned_abs().bit_len();
-    for k in (2..=bits.max(2)).rev() {
-        if let Some(r) = exact_root(m, k) {
-            if r > Int::ONE {
-                return Some((r, k as u32));
+    let (mut root, mut power) = (m.clone(), 1u32);
+    let mut k = 2usize;
+    while 13 * k <= (&root).unsigned_abs().bit_len() {
+        if (2..).take_while(|d| d * d <= k).all(|d| k % d != 0) {
+            while may_be_power(&root, k as u64) {
+                let Some(r) = exact_root(&root, k) else { break };
+                root = r;
+                power *= k as u32;
             }
         }
+        k += 1;
     }
-    None
+    (power > 1).then_some((root, power))
+}
+
+/// $m$ が $k$ 乗（$k$ は素数）でありうるか。素数 $q \equiv 1 \pmod k$ を法とした $k$ 乗の余りは、$q-1$ 個のうち $(q-1)/k$ 個だけ
+fn may_be_power(m: &Int, k: u64) -> bool {
+    let mut seen = 0;
+    let mut q = 2 * k + 1;
+    while seen < 6 {
+        if (2..).take_while(|d| d * d <= q).all(|d| q % d != 0) {
+            seen += 1;
+            let r = mod_pow(m, &Nat::from((q - 1) / k), &Int::from(q));
+            if r != Int::ONE && !r.is_zero() {
+                return false;
+            }
+        }
+        q += 2 * k;
+    }
+    true
 }
 
 /// Pollard–Brent の ρ で、m（合成数）の 1 でも m でもない約数を 1 つ探す。見つからなければ None
 fn pollard_brent(m: &Int, budget: &Budget) -> Result<Option<Int>, TimeUp> {
-    let modm = |a: Int| modulo(&a, m);
+    // 割る数が同じなので、前もって逆数を作っておく
+    let ring = ConstDivisor::new(m.unsigned_abs());
+    let common = |q: Nat| gcd(&Int::from(q), m);
     for c in 1..20u64 {
-        let c = Int::from(c);
-        let f = |y: &Int| modm(y * y + &c);
-        let mut y = Int::from(2);
+        let c = ring.reduce(Nat::from(c));
+        let mut y = ring.reduce(Nat::from(2u8));
         let mut r = 1u64;
-        let mut q = Int::ONE;
+        let mut q = ring.reduce(Nat::ONE);
         let mut g = Int::ONE;
         let mut x = y.clone();
         let mut ys = y.clone();
         while g == Int::ONE {
             x = y.clone();
             for _ in 0..r {
-                y = f(&y);
+                y = y.sqr() + &c;
             }
             let mut k = 0;
             while k < r && g == Int::ONE {
                 ys = y.clone();
                 let steps = std::cmp::min(128, r - k);
                 for _ in 0..steps {
-                    y = f(&y);
-                    q = modm(q * (&x - &y).abs());
+                    y = y.sqr() + &c;
+                    q *= &x - &y;
                 }
                 budget.charge(steps)?;
-                g = gcd(&q, m);
+                g = common(q.residue());
                 k += steps;
             }
             r *= 2;
@@ -472,8 +522,8 @@ fn pollard_brent(m: &Int, budget: &Budget) -> Result<Option<Int>, TimeUp> {
         if g == *m {
             // 戻って 1 歩ずつ
             loop {
-                ys = f(&ys);
-                g = gcd(&(&x - &ys).abs(), m);
+                ys = ys.sqr() + &c;
+                g = common((&x - &ys).residue());
                 budget.charge(1)?;
                 if g != Int::ONE {
                     break;

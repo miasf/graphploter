@@ -167,6 +167,21 @@ fn faulhaber(p: usize, b: &[Rat]) -> Poly {
     Poly::new(c)
 }
 
+/// 係数が式の多項式の和 $\sum_{k=a}^{b}\sum_p c_p k^p$（$a\le b$。項の数によらない）
+pub(super) fn power_total(cs: &[Term], a: &Int, b: &Int) -> Term {
+    let numbers = bernoulli(cs.len());
+    let (from, to) = (Rat::from(a.clone()), Rat::from(b + Int::ONE));
+    add(cs
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.is_zero())
+        .map(|(p, c)| {
+            let f = faulhaber(p, &numbers);
+            mul(vec![c.clone(), Term::Num(f.eval(&to) - f.eval(&from))])
+        })
+        .collect())
+}
+
 /// 係数が式の多項式 $\sum_p c_p k^p$ の不定和 $\sum_p c_p F_p(k)$
 fn faulhaber_terms(cs: &[Term], k: &str) -> Term {
     let b = bernoulli(cs.len());

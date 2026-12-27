@@ -18,7 +18,7 @@ use dashu::integer::{IBig, UBig};
 use super::setmath::{self, Num, Seg};
 use super::set_of_sets::{number_text, outside, SHOWN};
 use super::{Row, Shaped};
-use crate::parser::{Expr, Formula, SetE};
+use crate::parser::{BinOp, Expr, Formula, SetE};
 use crate::scene::Scene;
 
 /// 表の行の数の限り（超えたら、和では数えない）
@@ -142,6 +142,32 @@ fn chosen(e: &Expr) -> Option<Expr> {
     None
 }
 
+/// [`chosen`] の形の場合分けの、番号 `var` ごとの値の表（どの場合の条件も「番号 = 整数」のとき）
+fn by_number(e: &Expr, var: &str) -> Option<HashMap<i64, Expr>> {
+    let Expr::Op { op, args } = e else { return None };
+    if op != "cases" {
+        return None;
+    }
+    let own = |e: &Expr| matches!(e, Expr::Var(v) if v == var) || var == "i" && matches!(e, Expr::Const(crate::parser::Constant::I));
+    let mut out = HashMap::with_capacity(args.len());
+    for c in args {
+        let Expr::Op { op, args } = c else { return None };
+        let ("case", [v, Expr::Op { op: rel, args: sides }]) = (op.as_str(), args.as_slice()) else { return None };
+        let ("rel:=", [a, b]) = (rel.as_str(), sides.as_slice()) else { return None };
+        let n = match (a, b) {
+            (a, Expr::Num(n)) if own(a) => *n,
+            (Expr::Num(n), b) if own(b) => *n,
+            _ => return None,
+        };
+        if n.fract() != 0.0 || n.abs() > 1e9 || v.uses_var(var) {
+            return None;
+        }
+        // 同じ番号は、先に書いた場合
+        out.entry(n as i64).or_insert_with(|| v.clone());
+    }
+    Some(out)
+}
+
 impl Space {
     fn finite(&self) -> Vec<usize> {
         (0..self.axes.len()).filter(|k| matches!(self.axes[*k], Axis::Finite(_))).collect()
@@ -243,9 +269,22 @@ impl Space {
                 if a.fract() != 0.0 || b.fract() != 0.0 || b - a > 1e5 {
                     return None;
                 }
+                // 番号で選ぶ場合分けは、先に「番号 → 成分」の表にする（番号ごとに n 個の場合を書き直すと、n² 個の節を作る）
+                let picks = std::cell::RefCell::new(Vec::<HashMap<i64, Expr>>::new());
+                let body = body.rewrite(&|e| {
+                    let table = by_number(e, var)?;
+                    picks.borrow_mut().push(table);
+                    Some(Expr::Var(format!("?pick{}", picks.borrow().len() - 1)))
+                });
+                let picks = picks.into_inner();
                 let at = |j: i64| {
-                    let j = Expr::Num(j as f64);
-                    let put = body.substitute(&|v| (v == var).then(|| j.clone())).rewrite(&|e| matches!(e, Expr::Const(crate::parser::Constant::I) if var == "i").then(|| j.clone()));
+                    let n = Expr::Num(j as f64);
+                    let put = body.substitute(&|v| (v == var).then(|| n.clone())).rewrite(&|e| match e {
+                        Expr::Const(crate::parser::Constant::I) if var == "i" => Some(n.clone()),
+                        // 表に無い番号は、場合分けの値が無い（成分として読めない名前のまま残し、和の形でないとする）
+                        Expr::Var(v) => picks.get(v.strip_prefix("?pick")?.parse::<usize>().ok()?)?.get(&j).cloned(),
+                        _ => None,
+                    });
                     put.rewrite(&chosen)
                 };
                 (a as i64..=b as i64).map(at).collect()
@@ -614,14 +653,57 @@ fn takes(s: &Space) -> bool {
     s.grouped() || s.lines().is_empty() && s.axes.len() > 3
 }
 
+/// 有限集合の直積そのもの $\{0,1\}^n$ の点の個数（成分ごとの個数の積。点も成分も並べない）。成分が 4 つ以上のとき
+pub(crate) fn whole_product(set: &SetE) -> Option<Result<(f64, Expr), String>> {
+    let mut s = set.clone();
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        let next = crate::expand::set_as_written(n)?;
+        crate::expand::note_used(n);
+        s = next;
+    }
+    if !matches!(s, SetE::Product(_)) {
+        return None;
+    }
+    let mut all = Vec::new();
+    axes(&s, &mut all, 0)?;
+    let space = Space { letters: Vec::new(), axes: all, conds: Vec::new() };
+    if space.axes.len() <= 3 || !space.lines().is_empty() {
+        return None;
+    }
+    let total = space.total();
+    let value = total.to_f64().value();
+    if !value.is_finite() {
+        return Some(Err(format!("点が {} 個あり、f64 の数で表せる大きさを超えます", count_text(&total))));
+    }
+    // 同じ個数の成分をまとめて、冪の積に
+    let mut sizes: Vec<(usize, u32)> = Vec::new();
+    for k in 0..space.axes.len() {
+        let n = space.values(k).len();
+        match sizes.iter_mut().find(|s| s.0 == n) {
+            Some(s) => s.1 += 1,
+            None => sizes.push((n, 1)),
+        }
+    }
+    let power = |(n, k): (usize, u32)| Expr::Bin(BinOp::Pow, Box::new(Expr::Num(n as f64)), Box::new(Expr::Num(f64::from(k))));
+    let expr = if value < 9_007_199_254_740_992.0 { Some(Expr::Num(value)) } else { sizes.into_iter().map(power).reduce(|a, b| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b))) };
+    Some(Ok((value, expr?)))
+}
+
 /// 命令の個数 $\#E$・$|E|$。今までの道が数え切れない大きさ・形のときだけ
 pub(crate) fn count(set: &SetE) -> Option<Result<f64, String>> {
     let s = read(set).filter(takes)?;
     let total = s.total().to_f64().value();
-    if !s.grouped() && total <= SMALL {
+    // 小さい直積も、和の表で数えられるなら、点を並べるより速い
+    let small = !s.grouped() && total <= SMALL;
+    if small && (!s.lines().is_empty() || matches!(s.table(), Counted::Other)) {
         return None;
     }
-    Some(crate::timing::whole(|| answer(&s, true)).and_then(|f| match f {
+    let found = crate::timing::whole(|| answer(&s, true));
+    if small && found.is_err() {
+        return None;
+    }
+    Some(found.and_then(|f| match f {
         Found::Points { count, .. } => Ok(count.to_f64().value()),
         Found::Partial { total, .. } => Err(too_many(&total)),
         Found::Mixed { pieces, .. } => {

@@ -27,6 +27,7 @@ pub mod complex;
 pub mod consts;
 pub mod convert;
 pub mod definite;
+pub(crate) mod cube;
 pub mod diff;
 pub(crate) mod dirichlet;
 pub(crate) mod double_sum;
@@ -77,6 +78,7 @@ pub mod term;
 pub(crate) mod two_sided;
 pub mod values;
 pub mod vanish;
+pub(crate) mod zassenhaus;
 pub mod zero_test;
 
 use crate::eval::Params;
@@ -97,6 +99,24 @@ pub enum Stop {
 thread_local! {
     /// 式の正規化で数える仕事の量（使った量、上限）。上限を超えたら [`exhausted`] が真になり、呼び出し側が時間切れにする
     static WORK: Cell<(u64, u64)> = const { Cell::new((0, u64::MAX)) };
+}
+
+thread_local! {
+    /// [`without_guess`] の間か
+    static NO_GUESS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 見つからなかったときの高い精度の数値（60 桁・100 桁の積分）と形の推定をせずに `f` を動かす。
+/// 見つかった（[`Outcome::Found`]）答えだけを使う所のため（桁・推定は、捨てるなら計算しない）
+pub(crate) fn without_guess<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            NO_GUESS.with(|g| g.set(self.0));
+        }
+    }
+    let _back = Back(NO_GUESS.with(|g| g.replace(true)));
+    f()
 }
 
 /// 正規化の仕事を `n` だけ数える（式の関数は Result を返さないので、超えたら印だけ付ける）
@@ -737,7 +757,7 @@ const DEEP: &str = "合成の回数が多いので、分数の桁が大きくな
 /// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
 /// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
 fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
-    if !matches!(rep.outcome, Outcome::NotFound(_)) {
+    if NO_GUESS.with(Cell::get) || !matches!(rep.outcome, Outcome::NotFound(_)) {
         return rep;
     }
     // まず 60 桁（発散・振動する問題はここで値なしになり、100 桁は計算しない）

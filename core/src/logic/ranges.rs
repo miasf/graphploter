@@ -88,6 +88,38 @@ pub(super) struct Domain {
     pub ints: Vec<Span>,
 }
 
+thread_local! {
+    /// [`limited`] の残りの仕事の量（限りが無ければ None）
+    static LEFT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// ∃・∀ を消すときに調べる原子の数を `most` までにして `f` を動かす（超えたら、消せない（誤り）とする）。
+/// 真偽の決まった後の「例の値」探しのような、無くてもよい計算のための守り。時計でなく仕事の量なので、答えは機械の速さによらない
+pub(crate) fn limited<T>(most: u64, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            LEFT.with(|l| l.set(self.0));
+        }
+    }
+    let _back = Back(LEFT.with(|l| l.replace(Some(most))));
+    f()
+}
+
+fn spend(n: u64) -> Result<(), String> {
+    LEFT.with(|l| match l.get() {
+        Some(left) if left < n => {
+            l.set(Some(0));
+            Err("∃・∀ を消す計算が重すぎます".into())
+        }
+        Some(left) => {
+            l.set(Some(left - n));
+            Ok(())
+        }
+        None => Ok(()),
+    })
+}
+
 impl Domain {
     fn none() -> Domain {
         Domain { spans: Vec::new(), ints: Vec::new() }
@@ -821,6 +853,7 @@ impl Eliminator<'_> {
         let ps = self.params();
         let mut out = Vec::new();
         for clause in clauses(body, &self.opts.coords, self.sets)? {
+            spend(clause.len() as u64 + 1)?;
             let mut lits = Vec::with_capacity(clause.len());
             for l in clause {
                 lits.push(Lit { l: crate::expand::expand(&l.l, &ps)?, op: l.op, r: crate::expand::expand(&l.r, &ps)? });
