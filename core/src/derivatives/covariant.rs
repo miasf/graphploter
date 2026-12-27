@@ -951,6 +951,7 @@ impl<'a> Eval<'a> {
     fn term(&self, s: &Scan, a: usize, b: usize) -> R<Val> {
         let twice: Vec<String> = self.counted(s, a, b).into_iter().filter(|x| x.1 >= 2).map(|x| x.0).collect();
         let Some(l) = twice.first() else { return self.product(s, a, b) };
+        self.book.say_line("1 つの項に 2 度出る番号は、和を取りました");
         let mut out = Vec::new();
         for k in 0..self.chart.n() {
             self.index.borrow_mut().insert(l.clone(), k);
@@ -1007,10 +1008,24 @@ impl<'a> Eval<'a> {
         acc.ok_or_else(|| "式が途中で終わっています".into())
     }
 
+    /// ふつうの計量（単位行列）か
+    fn flat(&self) -> bool {
+        self.chart.metric.iter().enumerate().all(|(i, r)| r.iter().enumerate().all(|(j, t)| if i == j { t.is_one() } else { t.is_zero() })) && !self.chart.metric.is_empty()
+    }
+
     fn times(&self, a: &Val, b: &Val) -> R<Val> {
         match (a.up.len(), b.up.len()) {
             (0, _) => b.map(|t| Ok(mul(vec![a.c[0].clone(), t.clone()]))),
             (_, 0) => a.map(|t| Ok(mul(vec![t.clone(), b.c[0].clone()]))),
+            // 計量の座標の成分どうしなら、計量の内積 g(X, Y)
+            (1, 1) if a.up == [true] && b.up == [true] && a.c.len() == b.c.len() && a.c.len() == self.chart.n() && !self.flat() => {
+                if self.sheet.lines.iter().any(|l| l.split_once('=').and_then(|(h, _)| var(&Scan::new(h)?, 0).map(String::from)).is_some_and(|v| vector_function(self.sheet, &v).is_some_and(|f| f.0.len() == 1 && f.1 == self.chart.n()))) {
+                    return Err("曲線の上の、計量での内積は、まだ計算できません（g の成分を書いてください）".into());
+                }
+                let low = self.moved(a, 0)?;
+                self.book.say_line("内積は、計量 g(X, Y) で計算しました");
+                Ok(Val::scalar(self.calc.simple(&add(low.c.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))))
+            }
             // 内積（はめ込んだ空間の、ふつうの内積）
             (1, 1) if a.up == b.up && a.c.len() == b.c.len() => Ok(Val::scalar(add(a.c.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))),
             // X·∇Y

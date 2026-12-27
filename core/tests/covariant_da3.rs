@@ -227,6 +227,19 @@ fn weak_and_almost_everywhere() {
     ]);
 }
 
+/// 内積は計量で
+#[test]
+fn inner_products_use_the_metric() {
+    check(&[
+        (Both, &["g= ⟦1,0;0,r^(2)⟧", "A(r, theta )=(0,1)", "B(r, theta )=(1,2)"], "A*B- {Gamma}_(theta theta)^(r)=2r^(2)+r", Yes),
+        (Both, &["g= ⟦1,0;0,r^(2)⟧", "A(r, theta )=(0,1)", "B(r, theta )=(1,2)"], "A*B- {Gamma}_(theta theta)^(r)=2+r", No),
+        (Both, &["A(x,y)=(0,1)", "B(x,y)=(1,2)", "h(x,y)=x"], "A*B+A(h)=2", Yes),
+        (Both, &["A(x,y)=(0,1)", "B(x,y)=(1,2)", "h(x,y)=x"], "A*B+A(h)=3", No),
+        (Both, &["g= ⟦1,0;0,r^(2)⟧", "A(r, theta )=(0,1)", "h(r, theta )= theta"], "A* @grad h+@bdiff(A) h=2", Yes),
+        (Both, &["g= ⟦1,0;0,r^(2)⟧", "A(r, theta )=(0,1)", "h(r, theta )= theta"], "A* @grad h+@bdiff(A) h=1+r^(2)", No),
+    ]);
+}
+
 /// LaTeX の直しで届く形
 #[test]
 fn rows_from_the_screen() {

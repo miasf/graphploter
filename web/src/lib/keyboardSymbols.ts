@@ -283,6 +283,12 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('D#?\\left(#?\\right)', '写像の微分 DF(p)（フレシェ微分。点のそばで F にいちばん近い 1 次の写像。DF(p)v で向き v の変化）', 'DF(p)'),
       tpl('\\frac{D#?}{Dt}', '物質微分 DT/Dt = ∂T/∂t + (u·∇)T（流れ u に乗った点から見た変わり方。速度の行 u(x, y, t) = (…) も書く）', 'D/Dt'),
       tpl('\\left(#?\\cdot\\nabla\\right)#?', '(u·∇)T（流れ u の向きの変わり方。T はベクトルの場でもよい）', '(u·∇)'),
+      // 計量の行 g = … か ds² = … と使う（core/src/derivatives/covariant.rs）と、フーリエの記号の作用素（spectral.rs）
+      tpl('\\Gamma^{#?}_{#?}', 'クリストッフェル記号 Γ^r_{θθ}（計量の行 g = … か ds² = … から計算。添字は座標の名前か番号）', 'Γᵏᵢⱼ'),
+      tpl('\\nabla_{X}Y', '共変微分 ∇_X Y（X(x, y) = (−y, x) のように決めたベクトル場。計量の行が無ければ、ふつうの平面）', '∇_X Y'),
+      tpl('\\frac{D}{dt}#?', '曲線に沿った共変微分 D/dt（(D/dt)c′(t) = 0 なら測地線。計量の行と、その座標の曲線 c(t) = (…) も書く）', 'D/dt'),
+      tpl('\\left|D\\right|#?', '擬微分作用素 |D|（フーリエの記号 |ξ| を掛ける。|D| cos(3x) = 3 cos(3x)）', '|D|'),
+      tpl('\\left(-\\Delta\\right)^{#?}#?', '分数べきのラプラシアン (−Δ)^s（フーリエの記号 |ξ|^{2s} を掛ける）', '(−Δ)ˢ'),
       tpl('\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(#?,#?\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換の面積の倍率）', '∂(x,y)/∂(u,v)'),
       tpl('\\int_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\,ds', 'スカラー場の線積分 ∫_C f ds（曲線は {(cos t, sin t) | 0 ≤ t ≤ 2π} でも {(x, y) | x² + y² = 1} でも）', '∫_C ds'),
       tpl('\\oint_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\cdot d\\mathbf{r}', 'ベクトル場の線積分 ∮_C F · dr（接線成分の積分。向きに依る）', '∮ F·dr'),
