@@ -118,7 +118,7 @@ pub(super) fn size(text: &str, sheet: &Sheet, depth: usize) -> Option<String> {
 }
 
 /// 組 `(a, b, c)` の成分の数
-fn tuple(text: &str) -> Option<usize> {
+pub(super) fn tuple(text: &str) -> Option<usize> {
     let t = text.trim();
     (t.starts_with('(') && matching(t) == Some(t.len() - 1)).then(|| split(&t[1..t.len() - 1], |c| c == ',').len()).filter(|n| *n > 1)
 }
@@ -272,7 +272,12 @@ fn listed(cond: &str, i: &str, sheet: &Sheet) -> Option<Vec<i64>> {
 }
 
 /// 数列の項を並べた集合 $\{a_j\mid1\le j\le3\}$ の番号に、整数という条件を足す（前は、間の実数 $a_{1.5}$ も入る集合と読むことがあった）
+///
+/// ほかの集合との比べ・所属の行だけ。集合だけの行と定義は、番号を並べる今までの道が読む（場合分け・範囲つきの数列・点の列も）
 fn whole(line: &str, sheet: &Sheet) -> Option<String> {
+    if outside(line, |c| "=≠⊆⊂⊇⊃⊊⊋∈∉".contains(c)).is_empty() || outside(line, |c| c == '=').first().is_some_and(|(k, _)| name_of(&line[..*k]).is_some()) {
+        return None;
+    }
     for (at, open) in line.match_indices('⦃') {
         let Some(end) = matching(&line[at..]).map(|e| at + e) else { continue };
         let inner = &line[at + open.len()..end];
@@ -282,7 +287,7 @@ fn whole(line: &str, sheet: &Sheet) -> Option<String> {
             let owners = indexed(head, i);
             // 番号の範囲を不等式で書いてあり、どの数の番号かは書いていないとき
             let ranged = split(cond, |c| "<>≤≥=,∧".contains(c)).iter().any(|t| bare(t).trim_matches(['(', ')']).trim() == i);
-            if owners.is_empty() || !ranged || cond.contains('∈') || sheet.params.contains_key(i) || !owners.iter().all(|o| sequence(o, sheet)) {
+            if owners.is_empty() || !ranged || tuple(head).is_some() || cond.contains('∈') || sheet.params.contains_key(i) || !owners.iter().all(|o| sequence(o, sheet)) {
                 continue;
             }
             let out = |head: &str| format!("{}⦃{head}∣({i}∈ℤ)∧({cond})⦄{}", &line[..at], &line[end + '⦄'.len_utf8()..]);
@@ -295,6 +300,9 @@ fn whole(line: &str, sheet: &Sheet) -> Option<String> {
                 return Some(out(&h));
             }
             // 前の項から決める数列は、項を並べる
+            if !owners.iter().all(|o| super::family_claims::recursive(o, sheet)) {
+                continue;
+            }
             return listed(cond, i, sheet).map(|ks| {
                 let items: Vec<String> = ks.iter().map(|k| head.replace(&format!("_({i})"), &format!("_({k})"))).collect();
                 format!("{}(⦃{}⦄){}", &line[..at], items.join(","), &line[end + '⦄'.len_utf8()..])

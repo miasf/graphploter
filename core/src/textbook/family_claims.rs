@@ -298,6 +298,17 @@ fn member(line: &str, sheet: &Sheet) -> Option<String> {
     family.then(|| format!("{left}∪{left}={right}"))
 }
 
+/// 前の項から決める数列 `a_(n+1)=2a_(n)` か
+pub(super) fn recursive(name: &str, sheet: &Sheet) -> bool {
+    let head = format!("{}_(", written(name));
+    sheet.lines.iter().any(|l| {
+        outside(l, |c| c == '=').first().is_some_and(|(k, _)| {
+            let (h, body) = (l[..*k].trim(), &l[k + 1..]);
+            h.strip_prefix(head.as_str()).and_then(|v| v.strip_suffix(')')).and_then(step).is_some_and(|s| s.1 > 0) && body.contains(&head) && outside(body, |c| c == ',').is_empty()
+        })
+    })
+}
+
 /// 数列の一般項 `a_(j)=j^(2)` の、番号 `i` を入れた値の文。前の項から決める数列は None
 pub(super) fn term(name: &str, i: &str, sheet: &Sheet) -> Option<String> {
     let mut found: Vec<String> = Vec::new();
@@ -307,7 +318,8 @@ pub(super) fn term(name: &str, i: &str, sheet: &Sheet) -> Option<String> {
         let Some((b, v)) = head.split_once("_(").filter(|(b, _)| name_of(b).as_deref() == Some(name)) else { continue };
         let v = v.strip_suffix(')').filter(|v| step(v).is_some_and(|s| s.1 == 0))?.trim();
         let body = l[at + 1..].trim();
-        if body.contains(&format!("{b}_")) || !outside(body, |c| "=,<>≤≥∈∣".contains(c)).is_empty() {
+        // 点の列・場合分け（範囲つきの番号）は、番号を並べる道が読む
+        if body.contains(&format!("{b}_")) || !outside(body, |c| "=,<>≤≥∈∣".contains(c)).is_empty() || body.contains(['@', ';', '⟦']) || super::components::tuple(body).is_some() {
             return None;
         }
         found.push(put(body, v, i)?);

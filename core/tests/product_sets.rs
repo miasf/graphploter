@@ -143,8 +143,9 @@ fn a_word_and_a_number_in_an_interval() {
         let k = kind(&Sets::new().slider("n", n), "S= ⦃(x,y)∣((x,y)∈⦃0,1⦄^(n)×[0,1])∧(@sum(i,1,n) x_(i)+y=2)⦄");
         assert!(k.contains(want), "n = {n}: {k}");
     }
-    // 連続の成分が 2 つ
-    assert!(s.error("S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(2)×[0,1]×[0,1])∧(@sum(i,1,2) x_(i)+y+z=2)⦄").contains("2 つ以上"));
+    // 連続の成分が 2 つ: 和 0 で y + z = 2 の 1 点 (1, 1)、和 1（2 通り）で線分、和 2 で (0, 0)。前は誤りだった（`set_pairs_rest.rs`）
+    let k = kind(&s, "S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(2)×[0,1]×[0,1])∧(@sum(i,1,2) x_(i)+y+z=2)⦄");
+    assert!(k.contains("次元 1") && k.contains("(1, 1) の 1 点（1 通り）") && k.contains("を結ぶ線分（2 通り）") && k.contains("(0, 0) の 1 点（1 通り）"), "{k}");
 }
 
 #[test]

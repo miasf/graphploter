@@ -211,6 +211,10 @@ fn unclear(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    // 有限の位相 (X,T) の行があれば、A′・Ā はその中の意味（[`crate::views::finite_topology`]）
+    if sheet.lines.iter().any(|l| crate::views::finite_topology::pair(l).is_some()) {
+        return Ok(None);
+    }
     if let Some(why) = unclear(line, sheet) {
         return Err(why);
     }

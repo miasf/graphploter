@@ -306,10 +306,19 @@ fn nowhere(cond: &Formula) -> bool {
         .collect();
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     let fixed: Vec<&String> = equations.iter().flat_map(|(a, b)| [(a, b), (b, a)]).filter_map(|(a, b)| if let (Expr::Var(n), true) = (a, zero(b)) { Some(n) } else { None }).collect();
+    // e の冪のある式だけ（1/z = 0 などは、解の道がわけを言う）
+    let powered = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Call(Func::Exp, _)) || matches!(x, Expr::Bin(BinOp::Pow, b, _) if **b == Expr::Const(Constant::E)));
+            None
+        });
+        found.get()
+    };
     let put = |e: &Expr| e.substitute(&|n| fixed.iter().any(|m| *m == n).then_some(Expr::Num(0.0)));
     equations.iter().any(|(a, b)| {
         let (a, b) = (put(a), put(b));
-        zero(&a) && never_zero(&b) || zero(&b) && never_zero(&a)
+        zero(&a) && powered(&b) && never_zero(&b) || zero(&b) && powered(&a) && never_zero(&a)
     })
 }
 
