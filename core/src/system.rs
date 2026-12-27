@@ -49,9 +49,9 @@ pub fn contour_on_mesh(positions: &[[f64; 3]], indices: &[u32], values: &[f64]) 
 
 /// 式 `prog`（変数は 3 つの座標）の、点ごとの値（実数でなければ NaN）
 pub(crate) fn values_at(prog: &Program, cols: &[Vec<f64>; 3]) -> Vec<f64> {
-    let mut out = vec![C::new(0.0, 0.0); cols[0].len()];
-    prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
-    out.into_iter().map(as_real).collect()
+    let mut out = vec![0.0; cols[0].len()];
+    prog.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    out
 }
 
 /// 小さな連立 1 次方程式 $M x = b$（$m \times m$。部分ピボットのガウスの消去法）。解けなければ None
@@ -874,8 +874,13 @@ pub fn is_complex_valued(prog: &Program, dom: Domain) -> bool {
 
 /// 式 `prog`（変数は 3 つの座標）を、点の列での値の関数にする（[`trim_mesh`]・[`clip_segments`] の条件）
 pub fn values_of(prog: &Program) -> impl FnMut(&[[f64; 3]]) -> Vec<f64> + '_ {
+    // 境目を探す繰り返しで何度も呼ばれるので、座標の列の置き場は使い回す
+    let mut cols: [Vec<f64>; 3] = Default::default();
     move |pts: &[[f64; 3]]| {
-        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+        for (c, col) in cols.iter_mut().enumerate() {
+            col.clear();
+            col.extend(pts.iter().map(|p| p[c]));
+        }
         values_at(prog, &cols)
     }
 }
@@ -1052,12 +1057,13 @@ fn rebuild_trimmed(mesh: &mut Mesh, inside: &[bool], edges: &[(u32, u32)], edge_
         map[v]
     };
     let mut cut_at = vec![u32::MAX; edges.len()];
+    let mut poly: Vec<u32> = Vec::with_capacity(4);
     for t in mesh.indices.chunks_exact(3) {
         let n_in = t.iter().filter(|&&v| inside[v as usize]).count();
         if n_in == 0 {
             continue;
         }
-        let mut poly: Vec<u32> = Vec::with_capacity(4);
+        poly.clear();
         for k in 0..3 {
             let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
             if inside[a] {
@@ -1166,18 +1172,19 @@ pub(crate) fn cols_of(pts: &[[f64; 3]]) -> [Vec<f64>; 3] {
 /// 点 p での G の勾配（中心差分。幅 δ）
 pub(crate) fn gradients(g: &Program, pts: &[[f64; 3]], delta: f64) -> Vec<[f64; 3]> {
     let mut out = vec![[0.0; 3]; pts.len()];
+    // 6 回とも同じ列を使い、動かす軸の列だけを書き換える。いつも元の点から作る（足して引くと、丸めで元に戻らない）
+    let mut cols = cols_of(pts);
+    let (mut plus, mut minus) = (vec![0.0; pts.len()], vec![0.0; pts.len()]);
     for a in 0..3 {
-        let shifted = |s: f64| -> Vec<f64> {
-            let q: Vec<[f64; 3]> = pts.iter().map(|p| {
-                let mut q = *p;
-                q[a] += s;
-                q
-            }).collect();
-            values_at(g, &cols_of(&q))
-        };
-        let (plus, minus) = (shifted(delta), shifted(-delta));
+        for (s, to) in [(delta, &mut plus), (-delta, &mut minus)] {
+            for (x, p) in cols[a].iter_mut().zip(pts) {
+                *x = p[a] + s;
+            }
+            g.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], to);
+        }
         for (k, o) in out.iter_mut().enumerate() {
             o[a] = (plus[k] - minus[k]) / (2.0 * delta);
+            cols[a][k] = pts[k][a];
         }
     }
     out

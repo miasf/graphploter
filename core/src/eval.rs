@@ -40,6 +40,7 @@ thread_local! {
     static SCRATCH_RE: std::cell::Cell<Vec<f64>> = const { std::cell::Cell::new(Vec::new()) };
     static SCRATCH_CX: std::cell::Cell<Vec<C>> = const { std::cell::Cell::new(Vec::new()) };
     static SCRATCH_IV: std::cell::Cell<Vec<Interval>> = const { std::cell::Cell::new(Vec::new()) };
+    static SCRATCH_DEC: std::cell::Cell<Vec<crate::interval::DecInterval>> = const { std::cell::Cell::new(Vec::new()) };
     /// 決めていない名前で失敗したコンパイルの、その式で決めていない名前の全部（新しいものが後ろ。[`unknown_names`]。BF23）
     static UNKNOWN: std::cell::RefCell<Vec<Vec<String>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -943,8 +944,17 @@ impl Code {
     /// 飾り付きの区間演算（[`Program::eval_interval_dec`]）。今の区間演算の関数（`iv::*`）をそのまま使い、
     /// 「分からない」になった理由（極・定義域・あふれ）で飾りを決める
     fn interval_dec(&self, boxes: &[Interval]) -> crate::interval::DecInterval {
+        // 命令ごとの区間の置き場は使い回す（[`Code::interval`] と同じ）。取り出して使うので、中から呼び直されても（`Op::Sweep`）ぶつからない
+        let mut regs = SCRATCH_DEC.with(|c| c.take());
+        regs.clear();
+        let r = self.interval_dec_with(boxes, &mut regs);
+        SCRATCH_DEC.with(|c| c.set(regs));
+        r
+    }
+
+    fn interval_dec_with(&self, boxes: &[Interval], regs: &mut Vec<crate::interval::DecInterval>) -> crate::interval::DecInterval {
         use crate::interval::{self as iv, dec_domain, dec_mod, dec_of, dec_step, Dec, DecInterval as D};
-        let mut regs: Vec<D> = Vec::with_capacity(self.ops.len());
+        regs.reserve(self.ops.len());
         for op in &self.ops {
             // 包み min(+∞, g)・max(−∞, g): g が箱の全部で定義されていれば g、そうでなければ（空も。外の +∞ になる所がある）何も言えない。
             // 空にすると、「または」の min が空を拾って、ほかの条件で中の所まで外にしてしまう
@@ -953,11 +963,15 @@ impl Code {
                 regs.push(if !v.is_empty() && v.dec >= Dec::Def { v } else { D::entire(Dec::Trv) });
                 continue;
             }
-            let args: Vec<usize> = match op {
-                Op::Const(_) | Op::Var(_) => Vec::new(),
-                Op::Neg(a) | Op::Call1(_, a) => vec![*a],
-                Op::Bin(_, a, b) | Op::Call2(_, a, b) => vec![*a, *b],
-                Op::CallN(_, a) | Op::Limit(_, a) | Op::Sweep(_, a) | Op::Root(_, a) => a.clone(),
+            let pair;
+            let args: &[usize] = match op {
+                Op::Const(_) | Op::Var(_) => &[],
+                Op::Neg(a) | Op::Call1(_, a) => std::slice::from_ref(a),
+                Op::Bin(_, a, b) | Op::Call2(_, a, b) => {
+                    pair = [*a, *b];
+                    &pair
+                }
+                Op::CallN(_, a) | Op::Limit(_, a) | Op::Sweep(_, a) | Op::Root(_, a) => a,
             };
             // 引数のどれかが空なら空。結果の飾りは、引数の飾りの弱い方以下
             if args.iter().any(|&k| regs[k].is_empty()) {

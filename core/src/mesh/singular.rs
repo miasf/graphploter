@@ -32,12 +32,15 @@ const MAX_CANDIDATES: usize = 5_000;
 /// 点ごとの値・勾配・ヘッセ行列（19 点の中心差分。幅 `e`）。どれかが有限でなければ None
 fn derivs(prog: &Program, pts: &[[f64; 3]], e: f64) -> Vec<Option<(f64, [f64; 3], [[f64; 3]; 3])>> {
     // 並び: 中心, +x, −x, +y, −y, +z, −z, そして i < j の組ごとに (+i+j, +i−j, −i+j, −i−j)
-    let mut offs: Vec<[f64; 3]> = vec![[0.0; 3]];
+    const K: usize = 19;
+    let mut offs = [[0.0; 3]; K];
+    let mut at = 1;
     for i in 0..3 {
         for s in [1.0, -1.0] {
             let mut o = [0.0; 3];
             o[i] = s * e;
-            offs.push(o);
+            offs[at] = o;
+            at += 1;
         }
     }
     for i in 0..3 {
@@ -46,12 +49,12 @@ fn derivs(prog: &Program, pts: &[[f64; 3]], e: f64) -> Vec<Option<(f64, [f64; 3]
                 let mut o = [0.0; 3];
                 o[i] = si * e;
                 o[j] = sj * e;
-                offs.push(o);
+                offs[at] = o;
+                at += 1;
             }
         }
     }
-    let k = offs.len();
-    let mut cols: [Vec<f64>; 3] = [Vec::with_capacity(k * pts.len()), Vec::with_capacity(k * pts.len()), Vec::with_capacity(k * pts.len())];
+    let mut cols: [Vec<f64>; 3] = std::array::from_fn(|_| Vec::with_capacity(K * pts.len()));
     for p in pts {
         for o in &offs {
             for c in 0..3 {
@@ -59,11 +62,10 @@ fn derivs(prog: &Program, pts: &[[f64; 3]], e: f64) -> Vec<Option<(f64, [f64; 3]
             }
         }
     }
-    let mut out = vec![C::new(0.0, 0.0); cols[0].len()];
-    prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
-    out.chunks_exact(k)
-        .map(|v| {
-            let f: Vec<f64> = v.iter().map(|z| as_real(*z)).collect();
+    let mut out = vec![0.0; cols[0].len()];
+    prog.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    out.chunks_exact(K)
+        .map(|f| {
             if f.iter().any(|x| !x.is_finite()) {
                 return None;
             }
@@ -164,8 +166,8 @@ fn onto_singular(prog: &Program, starts: &[[f64; 3]], h: f64, reach: f64) -> Vec
                 continue;
             }
             // (HᵀH + λI) δ = −Hᵀ g（H は対称なので Hᵀ = H）
-            let mut a = vec![vec![0.0; 3]; 3];
-            let mut b = vec![0.0; 3];
+            let mut a = [[0.0; 3]; 3];
+            let mut b = [0.0; 3];
             for i in 0..3 {
                 for j in 0..3 {
                     a[i][j] = (0..3).map(|m| hm[m][i] * hm[m][j]).sum();
@@ -238,7 +240,7 @@ fn onto_surface(prog: &Program, pts: &[[f64; 3]], h: f64) -> Vec<[f64; 3]> {
 }
 
 /// 3 × 3 の連立 1 次方程式（部分ピボット）
-fn solve3(mut m: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<[f64; 3]> {
+fn solve3(mut m: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
     for c in 0..3 {
         let p = (c..3).max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs()))?;
         if m[p][c] == 0.0 || !m[p][c].is_finite() {

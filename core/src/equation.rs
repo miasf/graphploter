@@ -350,10 +350,11 @@ impl Space {
         for (i, j, a) in crate::many_axes::turns(self) {
             // 組 (i, j) の平面での回転を、これまでの回転の後にかける
             let (c, s) = (a.cos(), a.sin());
-            let (ri, rj) = (m[i].clone(), m[j].clone());
-            for (col, (pi, pj)) in ri.iter().zip(&rj).enumerate() {
-                m[i][col] = c * pi - s * pj;
-                m[j][col] = s * pi + c * pj;
+            let [ri, rj] = m.get_disjoint_mut([i, j]).expect("回転の組は別々の座標");
+            for (x, y) in ri.iter_mut().zip(rj) {
+                let (pi, pj) = (*x, *y);
+                *x = c * pi - s * pj;
+                *y = s * pi + c * pj;
             }
         }
         Some(m)

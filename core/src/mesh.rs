@@ -914,8 +914,8 @@ fn explicit_surface_in(
         }
         let ids = [index_of[vtx[0]], index_of[vtx[1]], index_of[vtx[2]]];
         let (pieces, lone) = cut_by_jumps(ids, jv);
-        for piece in pieces {
-            emit(&mut mesh, piece);
+        for piece in pieces.iter() {
+            emit(&mut mesh, *piece);
         }
         if jumped.len() == 3 {
             // 段差の線の交わる所: 3 つの飛ぶ所への距離の和がいちばん小さい点 c（フェルマー点）を、段差の線が交わる点とみなす。
@@ -1053,42 +1053,47 @@ fn fermat_point(p: [(f64, f64); 3]) -> (f64, f64) {
     x
 }
 
+/// [`cut_by_jumps`] の三角形（多くても 3 枚）と、その枚数。三角形ごとに呼ぶので、置き場を確保しない
+struct Pieces([[u32; 3]; 3], usize);
+
+impl Pieces {
+    fn iter(&self) -> impl Iterator<Item = &[u32; 3]> {
+        self.0[..self.1].iter()
+    }
+}
+
 /// 値が飛ぶ辺のある三角形を、飛ぶ所で切り分ける（陽関数と媒介変数の曲面で共通。頂点の中身によらない）。
 /// `t` は三角形の頂点の番号、`jv[e]` は辺 e（頂点 e → e+1）が飛ぶなら、飛ぶ所に置いた (頂点 e の側の頂点, 頂点 e+1 の側の頂点)。
-/// 戻り値は、三角形の一覧（向きは `t` と同じ）と、2 辺で飛ぶときの「段差の片側に 1 つだけある頂点」（壁を作るのに使う）。
+/// 戻り値は、三角形の一覧（向きは `t` と同じ。[`Pieces`]）と、2 辺で飛ぶときの「段差の片側に 1 つだけある頂点」（壁を作るのに使う）。
 /// - 2 辺で飛ぶ（段差の線が横切る）: 1 つだけの頂点の側の三角形と、反対側の四角形（三角形 2 つ）
 /// - 1 辺だけ飛ぶ（段差の線が三角形の中で終わる）: 飛ぶ所と向かいの頂点を結ぶ線で 2 つに分け、それぞれの側の値で描く
 ///   （段差は向かいの頂点に向かって細くなる。描かないと、そこだけ穴が空く）
 /// - 3 辺とも飛ぶ（段差の線の交わる所・値が細かく暴れる所）: 頂点ごとに、頂点とその両側の辺の飛ぶ所（頂点の側）を結ぶ
 ///   三角形を描く。真ん中（3 つの飛ぶ所を結ぶ三角形）は値が決まらないので描かない
-fn cut_by_jumps(t: [u32; 3], jv: [Option<(u32, u32)>; 3]) -> (Vec<[u32; 3]>, Option<usize>) {
-    let jumped: Vec<usize> = (0..3).filter(|&e| jv[e].is_some()).collect();
-    match jumped.len() {
-        0 => (vec![t], None),
+fn cut_by_jumps(t: [u32; 3], jv: [Option<(u32, u32)>; 3]) -> (Pieces, Option<usize>) {
+    const NONE: [u32; 3] = [0; 3];
+    match jv.iter().flatten().count() {
+        0 => (Pieces([t, NONE, NONE], 1), None),
         1 => {
-            let e = jumped[0];
+            let e = (0..3).find(|&e| jv[e].is_some()).unwrap_or(0);
             let (near_p, near_q) = jv[e].unwrap();
             let (p, q, w) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
-            (vec![[p, near_p, w], [near_q, q, w]], None)
+            (Pieces([[p, near_p, w], [near_q, q, w], NONE], 2), None)
         }
         2 => {
             // 辺 e は頂点 e → e+1 なので、飛ばない辺 ne の反対の頂点は ne + 2
-            let ne = (0..3).find(|e| !jumped.contains(e)).unwrap_or(0);
+            let ne = (0..3).find(|&e| jv[e].is_none()).unwrap_or(0);
             let lone = (ne + 2) % 3;
             // lone から出る辺 e_out の始点の側と、lone に入る辺 e_in の終点の側が、lone の側
             let (e_out, e_in) = (lone, (lone + 2) % 3);
             let (out_lone, out_far) = jv[e_out].unwrap();
             let (in_far, in_lone) = jv[e_in].unwrap();
             let (p, q, r) = (t[lone], t[(lone + 1) % 3], t[(lone + 2) % 3]);
-            (vec![[p, out_lone, in_lone], [out_far, q, r], [out_far, r, in_far]], Some(lone))
+            (Pieces([[p, out_lone, in_lone], [out_far, q, r], [out_far, r, in_far]], 3), Some(lone))
         }
         _ => {
-            let mut out = Vec::with_capacity(3);
-            for k in 0..3 {
-                // 辺 k（k → k+1）の k の側と、辺 k+2（k+2 → k）の k の側
-                out.push([t[k], jv[k].unwrap().0, jv[(k + 2) % 3].unwrap().1]);
-            }
-            (out, None)
+            // 辺 k（k → k+1）の k の側と、辺 k+2（k+2 → k）の k の側
+            (Pieces(std::array::from_fn(|k| [t[k], jv[k].unwrap().0, jv[(k + 2) % 3].unwrap().1]), 3), None)
         }
     }
 }
@@ -2500,11 +2505,11 @@ fn gradient_normals(mesh: &mut Mesh, prog: &Program, h: f64) {
             }
         }
     }
-    let mut out = vec![C::new(0.0, 0.0); 4 * count];
-    prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    let mut out = vec![0.0; 4 * count];
+    prog.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], &mut out);
     let cos_limit = 70f64.to_radians().cos();
     for k in 0..count {
-        let v = |i: usize| as_real(out[4 * k + i]);
+        let v = |i: usize| out[4 * k + i];
         let g = [0, 1, 2].map(|a| (v(a + 1) - v(0)) / h);
         let len = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
         if !(len.is_finite() && len > 1e-12) {
@@ -5943,8 +5948,12 @@ fn refine_blocks(
         let coord_q = |q: [u32; 3], a: usize| axis_coord[a][q[a] as usize];
         let mut vals = vec![f32::NAN; need.len()];
         let mut sc = FieldScratch::default();
+        let mut cols: [Vec<f64>; 3] = Default::default();
         for (part, part_q) in list.chunks(FIELD_CHUNK).zip(list_q.chunks(FIELD_CHUNK)) {
-            let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| part_q.iter().map(|&q| coord_q(q, a)).collect());
+            for (a, col) in cols.iter_mut().enumerate() {
+                col.clear();
+                col.extend(part_q.iter().map(|&q| coord_q(q, a)));
+            }
             let v = field_values_with(prog, combos, [&cols[0], &cols[1], &cols[2]], &mut sc);
             for (&l, &x) in part.iter().zip(v) {
                 vals[l] = x as f32;
@@ -6647,21 +6656,20 @@ fn block_occupancy(prog: &Program, ranges: &[(f64, f64)], dom: Domain, n: usize,
     if !prog.supports_interval() {
         return vec![true; nb * nb * nb];
     }
-    let extra: Vec<Interval> = ranges.iter().map(|&(a, b)| Interval::new(a.min(b), a.max(b))).collect();
+    // 初めの 3 つはセルの箱（判定のたびに書く）、残りは範囲で動く座標
+    let mut boxes = vec![Interval::new(0.0, 0.0); 3];
+    boxes.extend(ranges.iter().map(|&(a, b)| Interval::new(a.min(b), a.max(b))));
     // セル [c0, c1) の箱で 0 を含むかもしれないか
-    let may_cross = |c0: [usize; 3], c1: [usize; 3]| {
-        let mut boxes: Vec<Interval> = (0..3)
-            .map(|ax| {
-                let (a, b) = (dom.at(ax, c0[ax] as f64, n), dom.at(ax, c1[ax].min(n) as f64, n));
-                Interval::new(a.min(b), a.max(b))
-            })
-            .collect();
-        boxes.extend_from_slice(&extra);
+    let mut may_cross = |c0: [usize; 3], c1: [usize; 3]| {
+        for (ax, b) in boxes[..3].iter_mut().enumerate() {
+            let (lo, hi) = (dom.at(ax, c0[ax] as f64, n), dom.at(ax, c1[ax].min(n) as f64, n));
+            *b = Interval::new(lo.min(hi), lo.max(hi));
+        }
         prog.eval_interval(&boxes).may_contain_zero()
     };
     // まず 2 ブロックおき（各軸で1つおき。全体の 1/8）のブロックで、あるブロックの割合を見積もる
     let id = |b: [usize; 3]| b[0] + nb * (b[1] + nb * b[2]);
-    let test = |b: [usize; 3]| {
+    let mut test = |b: [usize; 3]| {
         let c0 = b.map(|x| BLOCK * x);
         may_cross(c0, c0.map(|c| c + BLOCK))
     };
@@ -8107,8 +8115,8 @@ pub fn parametric_surface_nd_opt(
                 }
             }
             let (pieces, _) = cut_by_jumps(t.map(map), jv);
-            for piece in pieces {
-                tris.extend_from_slice(&piece);
+            for piece in pieces.iter() {
+                tris.extend_from_slice(piece);
             }
         }
     }
@@ -8275,7 +8283,7 @@ pub fn explicit_nd(
     h: f64,
 ) -> NdShape {
     let mesh = explicit_surface_scaled(prog, dom, n, axis, mode, walls, refine, h);
-    mesh_to_nd(&mesh, axes, base, Some(axis))
+    mesh_to_nd(mesh, axes, base, Some(axis))
 }
 
 /// 傾いた座標系の陽関数 t = g(u, v)（[`crate::equation::Plot::Tilted`]）の曲面を、表示中の座標で作る。
@@ -8355,17 +8363,17 @@ pub fn explicit_tilted(
 /// 表示中の座標で作ったメッシュを、n 次元の点（表示していない座標は `base` の値）の形にする。
 /// 曲面（`surface` が Some(高さの軸)）なら、三角形は [`NdShape::tris`] にそのまま入れ（一様な格子の点は無い）、
 /// 格子線用の座標には高さでない2つの座標の値を入れる。None なら曲線（NaN は線の切れ目）
-fn mesh_to_nd(mesh: &Mesh, axes: [usize; 3], base: &[f64], surface: Option<usize>) -> NdShape {
+fn mesh_to_nd(mesh: Mesh, axes: [usize; 3], base: &[f64], surface: Option<usize>) -> NdShape {
     let d = base.len();
     let count = mesh.positions.len() / 3;
     let mut points = Vec::with_capacity(count * d);
     for q in mesh.positions.chunks_exact(3) {
         if q.iter().all(|v| v.is_finite()) {
-            let mut p = base.to_vec();
+            let at = points.len();
+            points.extend_from_slice(base);
             for k in 0..3 {
-                p[axes[k]] = crate::origin::abs64(q[k], k);
+                points[at + axes[k]] = crate::origin::abs64(q[k], k);
             }
-            points.extend_from_slice(&p);
         } else {
             points.extend(std::iter::repeat_n(f64::NAN, d));
         }
@@ -8381,8 +8389,8 @@ fn mesh_to_nd(mesh: &Mesh, axes: [usize; 3], base: &[f64], surface: Option<usize
         // 一様な格子の点は無い（m は 2 にしておく。0 個の点を m × m 個ずつ見ても何もしない）
         grid: Some((2, grid)),
         solid: false,
-        complex: mesh.complex.clone(),
-        tris: Some((0, mesh.indices.clone())),
+        complex: mesh.complex,
+        tris: Some((0, mesh.indices)),
         keep_full: mesh.keep_full,
         // 陽関数の点は、高さを「計算する範囲 ± 表示範囲の高さ」にそろえてあるので、遠くても f32 で無限大にならない
         keep_far: true,
@@ -8412,7 +8420,7 @@ pub(crate) fn explicit_curve_nd_with_holes(
     let mut base = base.to_vec();
     base[axes[2]] = 0.0; // 2D 表示では縦の座標は 0
     let holes = holes.chunks_exact(3).map(crate::origin::abs3);
-    (mesh_to_nd(&mesh, axes, &base, None), points_in_axes(holes, axes, &base))
+    (mesh_to_nd(mesh, axes, &base, None), points_in_axes(holes, axes, &base))
 }
 
 pub(crate) fn points_in_axes(
@@ -8636,19 +8644,19 @@ pub fn with_window<T>(w: Option<Window>, f: impl FnOnce() -> T) -> T {
 
 /// 値の有る所と無い所の境目（$\ln x$ の x = 0）へ、線の端が窓の外に出るか動かなくなるまで、半分ずつ近づける。
 /// 決まった回数だけでは、$y=\ln x$ を縦 [−30, 0] で見たとき、線が窓の下の端の手前で止まる
-fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &mut Vec<f64>, ps: &mut Vec<Vec<f64>>, todo: &mut Vec<bool>) {
+fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &mut Vec<f64>, ps: &mut Vec<f64>, todo: &mut Vec<bool>) {
     const EDGES: usize = 64;
     const HALVINGS: usize = 200;
-    let edges: Vec<usize> = (0..todo.len()).filter(|&k| todo[k] && finite(&ps[k]) != finite(&ps[k + 1])).collect();
+    let edges: Vec<usize> = (0..todo.len()).filter(|&k| todo[k] && finite(&ps[k * d..][..d]) != finite(&ps[(k + 1) * d..][..d])).collect();
     if edges.len() > EDGES {
         return;
     }
     let still = 1e-5 * (w.hi[0] - w.lo[0]).hypot((w.hi[1] - w.lo[1]) * w.up);
     // 後ろの境目から入れるので、前の番号は変わらない
     for &k in edges.iter().rev() {
-        let right = finite(&ps[k + 1]);
+        let right = finite(&ps[(k + 1) * d..][..d]);
         let (mut on, mut off) = if right { (ts[k + 1], ts[k]) } else { (ts[k], ts[k + 1]) };
-        let mut end = w.at(&ps[if right { k + 1 } else { k }]);
+        let mut end = w.at(&ps[if right { k + 1 } else { k } * d..][..d]);
         let mut more: Vec<(f64, Vec<f64>)> = Vec::new();
         for _ in 0..HALVINGS {
             let m = on + 0.5 * (off - on);
@@ -8678,7 +8686,7 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
         let n = more.len();
         let (t, p): (Vec<f64>, Vec<Vec<f64>>) = more.into_iter().unzip();
         ts.splice(k + 1..k + 1, t);
-        ps.splice(k + 1..k + 1, p);
+        ps.splice((k + 1) * d..(k + 1) * d, p.concat());
         // 境目の区間（値の無い側）だけは分け直しの途中のまま。足した点の間は決まった線
         todo.splice(k..k + 1, if right { [vec![true], vec![false; n]].concat() } else { [vec![false; n], vec![true]].concat() });
     }
@@ -8687,15 +8695,19 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
 /// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
 fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
-    let split = |flat: Vec<f64>| -> Vec<Vec<f64>> { flat.chunks_exact(d).map(|c| c.to_vec()).collect() };
+    // 点の列は、1 点 d 個ずつの続いた並びで持つ（点ごとに置き場を確保しない）
+    fn nth(flat: &[f64], d: usize, k: usize) -> &[f64] {
+        &flat[k * d..(k + 1) * d]
+    }
     let budget = CURVE_MS.with(|c| c.get());
     let start = crate::timing::now_ms();
     let window = WINDOW.with(|c| c.borrow().clone());
     // 点 m・q（区間の中点と黄金比の位置）が、両端 a・b を結ぶ線分の同じ位置から、許すずれより離れているか
     let bent = |a: &[f64], b: &[f64], m: &[f64], q: &[f64], probe: f64| -> bool {
         let off = |[a, b, m, q]: [&[f64]; 4], tol: f64| {
-            let on = |s: f64| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x + s * (y - x)).collect() };
-            dist(m, &on(0.5)) > tol || (finite(q) && dist(q, &on(probe)) > tol)
+            // 点 p と、線分 a → b の比 s の所との距離（[`dist`] と同じ計算の順）
+            let from = |p: &[f64], s: f64| p.iter().zip(a.iter().zip(b).map(|(x, y)| x + s * (y - x))).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt();
+            from(m, 0.5) > tol || (finite(q) && from(q, probe) > tol)
         };
         let Some(w) = &window else { return off([a, b, m, q], tol) };
         let [a, b, m, q] = [a, b, m, q].map(|p| w.at(p));
@@ -8703,12 +8715,14 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
         if ![a, b, m].iter().all(|p| finite(p)) {
             return true;
         }
-        let seen: Vec<[f64; 2]> = [a, b, m, q].into_iter().filter(|p| finite(p)).collect();
-        off([&a, &b, &m, &q], w.allowed(&seen, tol * w.up.max(1.0)))
+        // a・b・m は有限（上で確かめた）。q は有限のときだけ数える
+        let seen = [a, b, m, q];
+        off([&a, &b, &m, &q], w.allowed(&seen[..if finite(&q) { 4 } else { 3 }], tol * w.up.max(1.0)))
     };
 
     let mut ts = curve_grid(t, n);
-    let mut ps = split(eval(&ts));
+    let mut ps = eval(&ts);
+    let (mut nts, mut nps, mut ntodo, mut both) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // 区間 [ts[k], ts[k+1]] をまだ分け直す必要があるか
     let mut todo = vec![true; ts.len() - 1];
 
@@ -8718,41 +8732,44 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
         }
         // 分け直す候補の区間の中点をまとめて計算する
         let cand: Vec<usize> =
-            (0..todo.len()).filter(|&k| todo[k] && (finite(&ps[k]) || finite(&ps[k + 1]))).collect();
+            (0..todo.len()).filter(|&k| todo[k] && (finite(nth(&ps, d, k)) || finite(nth(&ps, d, k + 1)))).collect();
         if cand.is_empty() || ts.len() + cand.len() > MAX_POINTS {
             break;
         }
-        let mids: Vec<f64> = cand.iter().map(|&k| 0.5 * (ts[k] + ts[k + 1])).collect();
+        both.clear();
+        both.reserve(2 * cand.len());
+        both.extend(cand.iter().map(|&k| 0.5 * (ts[k] + ts[k + 1])));
         // 中点だけでは、区間の幅が周期のほぼ整数倍のとき（(cos t, sin t, 0.01 t) を t ∈ [0, 10⁴] で 400 等分すると、1 歩が 25 ≈ 8π）、
         // 中点も両端とほぼ同じ所に来て、曲がっているのを見落とす。黄金比の位置（半分の位置と周期が揃いにくい）でも調べる
         const PROBE: f64 = 0.381_966_011_250_105;
-        let probes: Vec<f64> = cand.iter().map(|&k| ts[k] + PROBE * (ts[k + 1] - ts[k])).collect();
-        let mut both = mids.clone();
-        both.extend_from_slice(&probes);
-        let all = split(eval(&both));
-        let (mps, pps) = all.split_at(mids.len());
+        both.extend(cand.iter().map(|&k| ts[k] + PROBE * (ts[k + 1] - ts[k])));
+        let all = eval(&both);
+        let (mps, pps) = all.split_at(cand.len() * d);
 
         // 中点を入れるべきか判定しながら、新しい列を作る
-        let mut nts = Vec::with_capacity(ts.len() + cand.len());
-        let mut nps = Vec::with_capacity(ts.len() + cand.len());
-        let mut ntodo = Vec::with_capacity(ts.len() + cand.len());
+        nts.clear();
+        nps.clear();
+        ntodo.clear();
+        nts.reserve(ts.len() + cand.len());
+        nps.reserve((ts.len() + cand.len()) * d);
+        ntodo.reserve(ts.len() + cand.len());
         let mut c = 0;
         for k in 0..ts.len() {
             nts.push(ts[k]);
-            nps.push(ps[k].clone());
+            nps.extend_from_slice(nth(&ps, d, k));
             if k + 1 == ts.len() {
                 break;
             }
             if c < cand.len() && cand[c] == k {
-                let (a, b, m, q) = (&ps[k], &ps[k + 1], &mps[c], &pps[c]);
+                let (a, b, m, q) = (nth(&ps, d, k), nth(&ps, d, k + 1), nth(mps, d, c), nth(pps, d, c));
                 let insert = if finite(a) && finite(b) && finite(m) {
                     bent(a, b, m, q, PROBE)
                 } else {
                     true // 定義されない点との境目を探す
                 };
                 if insert {
-                    nts.push(mids[c]);
-                    nps.push(m.clone());
+                    nts.push(both[c]);
+                    nps.extend_from_slice(m);
                     ntodo.extend_from_slice(&[true, true]);
                 } else {
                     ntodo.push(false);
@@ -8762,9 +8779,9 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
                 ntodo.push(todo[k]);
             }
         }
-        ts = nts;
-        ps = nps;
-        todo = ntodo;
+        std::mem::swap(&mut ts, &mut nts);
+        std::mem::swap(&mut ps, &mut nps);
+        std::mem::swap(&mut todo, &mut ntodo);
     }
 
     if let Some(w) = window.as_ref().filter(|_| passes == CURVE_PASSES) {
@@ -8774,28 +8791,30 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
     // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る。
     // 階段（[`with_stairs`]）は、狭めきった区間なら低い段でも切る（狭めきれないほど段が混んだ所は、つないだまま）
     let (jump, stairs) = (tol * 200.0, STAIRS.with(std::cell::Cell::get));
-    let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(&ps[k - 1], &ps[k]) > tol;
-    let far = |k: usize| k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && dist(&ps[k - 1], &ps[k]) > jump;
+    let count = ts.len();
+    let at = |k: usize| nth(&ps, d, k);
+    let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(at(k - 1), at(k)) > tol;
+    let far = |k: usize| k > 0 && todo[k - 1] && finite(at(k - 1)) && finite(at(k)) && dist(at(k - 1), at(k)) > jump;
     // ただし、間の 3 点へ順に進んでいる区間は、飛びではなく急な坂（y = 10¹²(x − 1)² の谷の腕）なので切らない
-    let long: Vec<usize> = (0..ps.len()).filter(|&k| far(k) && !stairs).collect();
+    let long: Vec<usize> = (0..count).filter(|&k| far(k) && !stairs).collect();
     let quarters: Vec<f64> =
         long.iter().flat_map(|&k| [0.25, 0.5, 0.75].map(|s| ts[k - 1] + s * (ts[k] - ts[k - 1]))).collect();
-    let between = if quarters.is_empty() { Vec::new() } else { split(eval(&quarters)) };
-    let mut steep = vec![false; ps.len()];
-    for (&k, q) in long.iter().zip(between.chunks_exact(3)) {
-        let whole = dist(&ps[k - 1], &ps[k]);
-        let way = [&ps[k - 1], &q[0], &q[1], &q[2], &ps[k]];
-        let steps: Vec<f64> = way.windows(2).map(|w| dist(w[0], w[1])).collect();
-        steep[k] = q.iter().all(|p| finite(p)) && steps.iter().all(|s| *s <= 0.75 * whole) && steps.iter().sum::<f64>() <= 1.05 * whole;
+    let between = if quarters.is_empty() { Vec::new() } else { eval(&quarters) };
+    let mut steep = vec![false; count];
+    for (&k, q) in long.iter().zip(between.chunks_exact(3 * d)) {
+        let whole = dist(at(k - 1), at(k));
+        let way = [at(k - 1), nth(q, d, 0), nth(q, d, 1), nth(q, d, 2), at(k)];
+        let steps: [f64; 4] = std::array::from_fn(|i| dist(way[i], way[i + 1]));
+        steep[k] = finite(q) && steps.iter().all(|s| *s <= 0.75 * whole) && steps.iter().sum::<f64>() <= 1.05 * whole;
     }
-    let mut points = Vec::with_capacity(ps.len() * d);
-    let mut params = Vec::with_capacity(ps.len());
-    for k in 0..ps.len() {
-        if far(k) && !steep[k] || k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && narrow(k) {
+    let mut points = Vec::with_capacity(count * d);
+    let mut params = Vec::with_capacity(count);
+    for k in 0..count {
+        if far(k) && !steep[k] || k > 0 && todo[k - 1] && finite(at(k - 1)) && finite(at(k)) && narrow(k) {
             points.extend(std::iter::repeat_n(f64::NAN, d));
             params.push(f64::NAN);
         }
-        points.extend_from_slice(&ps[k]);
+        points.extend_from_slice(at(k));
         params.push(ts[k]);
     }
     (points, params)
@@ -8837,6 +8856,21 @@ impl MeshAcc {
     }
 
     pub fn push(&mut self, mut m: Mesh) {
+        // 初めの 1 枚は、写さずにそのまま受け取る（ほとんどの行は 1 枚だけ。まとめの間、頂点と三角形を二重に持たない）
+        if self.lods.is_none() && m.lod_mesh.is_none() && self.out.positions.is_empty() && self.out.indices.is_empty() && self.out.edge_lines.is_empty() {
+            let Mesh { positions, normals, indices, grid_coords, complex, lod, keep_full, edge_lines, .. } = m;
+            // 空のメッシュが先に来て、色分けなどの値を埋めると決めた後は、下の道で埋める
+            let filled = |own: bool, v: usize| !own || v != 0;
+            if filled(self.grid, grid_coords.len()) && filled(self.complex, complex.len()) && filled(self.lod, lod.len()) {
+                self.grid |= !grid_coords.is_empty();
+                self.complex |= !complex.is_empty();
+                self.lod |= !lod.is_empty();
+                let keep_full = self.out.keep_full | keep_full;
+                self.out = Mesh { positions, normals, indices, grid_coords, complex, lod, keep_full, edge_lines, ..Default::default() };
+                return;
+            }
+            m = Mesh { positions, normals, indices, grid_coords, complex, lod, keep_full, edge_lines, ..Default::default() };
+        }
         // 粗い版の無いメッシュは、そのまま（三角形の番号の粗い版があればそれ）を粗い版として使う
         let fallback = |m: &Mesh, lod: Option<&[u32]>| Mesh {
             positions: m.positions.clone(),

@@ -35,12 +35,12 @@ pub fn turns(space: &Space) -> Vec<(usize, usize, f64)> {
     pairs.zip(&space.rotation).filter(|(_, a)| **a != 0.0).map(|((i, j), a)| (i, j, *a)).collect()
 }
 
-/// 回した後の座標の 1 次式 $w\cdot(c+R(p-c))$ を、元の点 p の 1 次式にする。$w^TR$ は、最後の回転から順に掛けて作る
-fn pulled(mut w: Vec<f64>, turns: &[(usize, usize, f64)], center: &[f64]) -> ViewRow {
+/// 回した後の座標の 1 次式 $w\cdot(c+R(p-c))$ を、元の点 p の 1 次式にする。$w^TR$ は、最後の回転から順に掛けて作る。
+/// `turns` は座標の組と、角の正弦・余弦（掛ける順）
+fn pulled(mut w: Vec<f64>, turns: &[(usize, usize, (f64, f64))], center: &[f64]) -> ViewRow {
     let at = |w: &[f64]| w.iter().zip(center).map(|(a, c)| if *a == 0.0 { 0.0 } else { a * c }).sum::<f64>();
     let before = at(&w);
-    for &(i, j, a) in turns.iter().rev() {
-        let (s, c) = a.sin_cos();
+    for &(i, j, (s, c)) in turns.iter().rev() {
         (w[i], w[j]) = (c * w[i] + s * w[j], c * w[j] - s * w[i]);
     }
     (before - at(&w), w)
@@ -49,7 +49,7 @@ fn pulled(mut w: Vec<f64>, turns: &[(usize, usize, f64)], center: &[f64]) -> Vie
 /// 世界の見方の射影（[`DENSE`] より上の次元）。作るのは、画面の 3 行・奥行きの 1 行と、範囲のある座標の行だけ
 pub fn world_view(space: &Space, w: &World) -> crate::mesh::View {
     let n = space.dims;
-    let turns = turns(space);
+    let turns: Vec<_> = turns(space).into_iter().map(|(i, j, a)| (i, j, a.sin_cos())).collect();
     let unit = |k: usize| (0..n).map(|j| f64::from(u8::from(j == k))).collect::<Vec<_>>();
     let own = |k: usize| pulled(unit(k), &turns, &space.center);
     let turned = |a: usize| {
@@ -249,7 +249,8 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
     let deep = view.hidden.first().filter(|_| view.dist > 0.0).map(|(r, _)| r);
     // 式にも画面の 4 行にも出てこない座標は、どの値でも同じなので外す
     let shown = |k: usize| view.rows.iter().chain(deep).any(|r| r.1.get(k).is_some_and(|c| *c != 0.0));
-    let written = |k: usize| q.linear.contains_key(&k) || q.square.keys().any(|(i, j)| *i == k || *j == k);
+    let squared: std::collections::BTreeSet<usize> = q.square.keys().flat_map(|&(i, j)| [i, j]).collect();
+    let written = |k: usize| q.linear.contains_key(&k) || squared.contains(&k);
     let kept: Vec<usize> = (0..dims).filter(|&k| shown(k) || written(k)).collect();
     let n = kept.len();
     let place: BTreeMap<usize, usize> = kept.iter().enumerate().map(|(a, k)| (*k, a)).collect();
@@ -269,13 +270,15 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
         a.iter_mut().flatten().chain(b.iter_mut()).for_each(|v| *v = -*v);
         *c = -*c;
     };
-    if rel == Rel::Eq && cholesky(&a).is_none() {
+    let mut factor = cholesky(&a);
+    if rel == Rel::Eq && factor.is_none() {
         let turned: Dense = a.iter().map(|r| r.iter().map(|v| -v).collect()).collect();
-        if cholesky(&turned).is_some() {
+        factor = cholesky(&turned);
+        if factor.is_some() {
             flip(&mut a, &mut b, &mut c);
         }
     }
-    if let Some(l) = cholesky(&a) {
+    if let Some(l) = factor {
         // 楕円体 (x − m)ᵀA(x − m) ≤ ρ。写した先の双対の 2 次曲面 S − μμᵀ の逆が、影の境目
         let lb = forward(&l, &b);
         let rho = dot(&lb, &lb) - c;
