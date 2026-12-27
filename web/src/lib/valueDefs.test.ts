@@ -23,6 +23,13 @@ check('成分がスライダーの行列', names([raw`R=\begin{pmatrix}\cos a&-\
 check('行列の積・逆行列', names([raw`P=X(X^TX)^{-1}X^T`, 'C=AB', A, B, raw`X=\begin{pmatrix}1&0\\1&1\\1&2\end{pmatrix}`, 'D=C^{-1}']), ['P', 'C', 'A', 'B', 'X', 'D'])
 check('関数の合成', names([raw`h=f\circ g`, 'k=2h'], ['f', 'g']), ['h', 'k'])
 
+// 微分した写像に付けた名前（点での微分は行列、点の無い形は関数）
+const F = raw`F(x,y)=\left(x^2-y,xy\right)`
+const G = raw`G(u,v)=\left(u+v,uv\right)`
+const derived = (row: string, above: string[] = [], functions = ['F', 'G', 'f']) => names([F, G, 'f(x)=x^3', ...above, row], functions).at(-1)
+for (const row of ['L=DF(1,2)', "L=F'(1,2)", 'L=dF_{(1,2)}', 'L=dF_p', 'L=J_F(1,2)', raw`L=D(G\circ F)(1,2)`, raw`L=DG(F(1,2))\circ DF(1,2)`, 'L=DF', "L=f'"]) check(row, derived(row), 'L')
+check('D が行列のとき', derived('L=DF(1,2)', ['D=3']), null)
+
 // 行列の括弧の無い定義（文書 37 の LN1）。同じ名前を数で決めてあれば、そちら
 check('単位行列・行列単位・1 のベクトル', names(['J=E_{21}-E_{12}', 'C=I_2+kE_{12}', raw`Z=O_{2\times3}`, raw`N=\frac{\mathbf 1\mathbf 1^{\mathsf T}}{3}`, 'D=JC']), ['J', 'C', 'Z', 'N', 'D'])
 check('スライダー E_12 があるとき', valueDefinitionNames(['q=2E_12', 'c=I_3'].map((r) => latexToText(r)), [], ['E12', 'I3']), [null, null])

@@ -114,6 +114,28 @@ function integratesVector(text: string, vectors: ReadonlySet<string>): boolean {
   return [...text.matchAll(/([A-Za-z])_?(\d*)\s*\(|\{(\w+)\}\s*\(/g)].some((m) => vectors.has(m[3] ?? m[1] + m[2]))
 }
 
+/** 2 つ以上の引数の関数 `F(x,y)=…` の名前 */
+function severalVariables(sources: readonly (string | null)[]): Set<string> {
+  const out = new Set<string>()
+  for (const s of sources) {
+    const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*\([^()=]*,[^()=]*\)\s*=/.exec(s ?? '')
+    if (m) out.add(m[3] ?? m[1] + m[2])
+  }
+  return out
+}
+
+/**
+ * 2 つ以上の引数の関数の、点での微分 `DF(p)`・`F'(p)`・`dF_(p)`・`D(G∘F)(p)` を含むか。値は行列（計算エンジンの generic/maps.rs の `named`）。
+ * `D` を決めた行があれば、`D` の付いた形はその名前との積
+ */
+function differentiatesMap(text: string, maps: ReadonlySet<string>, taken: ReadonlySet<string>): boolean {
+  const name = String.raw`(?:([A-Za-z])_?(\d*)|\{(\w+)\})`
+  const has = (pattern: string) => [...text.matchAll(new RegExp(pattern, 'g'))].some((m) => maps.has(m[3] ?? m[1] + m[2]))
+  if (has(String.raw`(?<![A-Za-z{@_])${name}'\s*\(`)) return true
+  if (!taken.has('d') && has(String.raw`(?<![A-Za-z{@_])d\s*(?:([A-Za-z])()|\{(\w+)\})_\(`)) return true
+  return !taken.has('D') && (has(String.raw`(?<![A-Za-z{@_])D\s*${name}\s*\(`) || has(String.raw`(?<![A-Za-z{@_])D\s*\([^()]*∘\s*${name}\s*\)`))
+}
+
 /**
  * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
  * `defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
@@ -123,10 +145,11 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
   const elements = sources.map((s) => (s === null ? null : ringElement(s)))
   const vectors = vectorFunctions(sources)
+  const maps = severalVariables(sources)
   const known = new Set(defined)
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
-  const out = rows.map((r, k) => elements[k] ?? (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors)) ? r.name : null))
+  const out = rows.map((r, k) => elements[k] ?? (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false
