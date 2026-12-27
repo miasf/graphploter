@@ -439,6 +439,8 @@
     /** 回転: 次元と表示中の座標 */
     dims: number
     viewAxes: number[]
+    /** 4D 以上の空間から見ているときの、その次元 */
+    viewDims?: number
     /** 回転のグループの一覧と、この式の回転の番号（負ならこの式だけ、GLOBAL_GROUP なら全体） */
     groups: RotationGroup[]
     groupId: number
@@ -692,6 +694,7 @@
     dragging,
     dims,
     viewAxes,
+    viewDims,
     groups,
     groupId,
     groupSizes,
@@ -5279,7 +5282,7 @@
                 : `「${groupName}」の回転で描いています。同じグループを選んだ式は一緒に回ります（同期）。`}
             <button class="link" onclick={onOpenRotation}>まとめて設定</button>
           </p>
-          <RotationPanel {dims} axes={viewAxes} {rotation} {center} {onRotate} playing={rotPlaying} onPlay={onPlayRot} onStop={onStopRot} {trailEnabled} {onTrail} {onClearTrail} fields={rotFields} />
+          <RotationPanel {dims} {viewDims} axes={viewAxes} {rotation} {center} {onRotate} playing={rotPlaying} onPlay={onPlayRot} onStop={onStopRot} {trailEnabled} {onTrail} {onClearTrail} fields={rotFields} />
         {:else if tab === 'coord'}
           <div class="group-row">
             <span class="label">座標系</span>

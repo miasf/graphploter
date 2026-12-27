@@ -1,0 +1,98 @@
+<script lang="ts">
+  // どの空間から見るか（計画 ND の NV2。中身は ndView.ts）: 2D / 3D の切り替えの右の ▾ と、4D 以上のときの［座標を保つ｜透視］
+  import { coordName, prettyName } from './params'
+  import { MAX_VIEW_DIMS, modeOf, observedAxes, type NdView } from './ndView'
+  import type { Space } from './types'
+
+  interface Props {
+    flat: boolean
+    view: NdView | undefined
+    space: Space
+    /** 2: 2D・3: 3D・4〜: その次元の空間から見る */
+    onDims: (n: number) => void
+    onLook: (look: NdView['look']) => void
+  }
+  let { flat, view, space, onDims, onLook }: Props = $props()
+
+  let open = $state(false)
+  let root = $state<HTMLElement>()
+  let button = $state<HTMLButtonElement>()
+  const mode = $derived(modeOf(flat, view))
+  /** n 次元の欄の数（4・5 と、式が使う次元より先） */
+  const more = $derived(view && view.n > 5 ? view.n : Math.max(6, space.dims))
+  const names = (n: number) => observedAxes(space, n).map((k) => prettyName(coordName(k))).join('・')
+  const items = $derived([
+    { n: 2, id: '2d', label: '2D', note: '平面。切り口か、真上からの投影' },
+    { n: 3, id: '3d', label: '3D', note: '横・奥・縦の 3 つの座標' },
+    { n: 4, id: '4d', label: '4D', note: names(4) },
+    { n: 5, id: '5d', label: '5D', note: names(5) },
+    { n: more, id: 'nd', label: `${more}D`, note: names(more) },
+  ])
+  function choose(n: number) {
+    onDims(n)
+    open = false
+    button?.focus()
+  }
+  function keys(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      open = false
+      button?.focus()
+      return
+    }
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const all = [...(root?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+    all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
+  }
+</script>
+
+<svelte:window onpointerdown={(e) => { if (open && root && !root.contains(e.target as Node)) open = false }} />
+
+<div class="nd-menu" bind:this={root}>
+  <button class="arrow" bind:this={button} aria-haspopup="menu" aria-expanded={open} aria-label="見る空間の次元を選ぶ（今は {mode === 'nd' ? `${view?.n}D` : mode.toUpperCase()}）" title="見る空間の次元" onclick={() => (open = !open)}>▾</button>
+  {#if open}
+    <div class="menu" role="menu" tabindex="-1" aria-label="見る空間の次元" onkeydown={keys}>
+      {#each items as it (it.id)}
+        <div class="line" class:selected={mode === it.id}>
+          <button class="item" role="menuitemradio" aria-checked={mode === it.id} onclick={() => choose(it.n)}><b>{it.label}</b><span>{it.note}</span></button>
+          {#if it.id === 'nd'}
+            <button class="step" aria-label="次元を減らす" disabled={more <= 6} onclick={() => onDims(more - 1)}>−</button>
+            <button class="step" aria-label="次元を増やす" disabled={more >= MAX_VIEW_DIMS} onclick={() => onDims(more + 1)}>＋</button>
+          {/if}
+        </div>
+      {/each}
+      <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
+    </div>
+  {/if}
+</div>
+{#if view && !flat}
+  <div class="nd-look">
+    <span class="now" title="見ている座標: {names(view.n)}">{view.n}D</span>
+    <div role="radiogroup" aria-label="隠れた座標の扱い">
+      <button role="radio" aria-checked={view.look === 'keep'} class:selected={view.look === 'keep'} title="隠れた座標を落とすだけ。画面の 3 つの座標の値は、元の点のまま" onclick={() => onLook('keep')}>座標を保つ</button>
+      <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .nd-menu { position: fixed; top: 12px; right: 12px; z-index: 6 }
+  button { font: inherit; color: var(--text); background: none; border: none; cursor: pointer }
+  .arrow { width: 28px; height: 36px; padding: 0; border: 1px solid var(--border-strong); border-left: none; border-radius: 0 6px 6px 0; background: var(--panel); box-shadow: 0 2px 5px rgb(0 0 0 / 0.06) }
+  .arrow:hover, .item:hover, .step:hover:not(:disabled), .selected { background: var(--hover) }
+  .menu { position: absolute; top: 42px; right: 0; width: min(290px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 28px rgb(0 0 0 / 0.2) }
+  .line { display: flex; border-radius: 6px }
+  .item { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 8px; text-align: left }
+  .item b { width: 30px; flex: none; font-size: 13px }
+  .item span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .step { width: 36px; flex: none }
+  .step:disabled { opacity: 0.35; cursor: default }
+  p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }
+  .nd-look { position: fixed; top: 56px; right: 12px; z-index: 5; display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--panel); font-size: 13px; font-weight: 600 }
+  .nd-look .now { padding: 0 10px; border-right: 1px solid var(--border) }
+  .nd-look [role='radio'] { padding: 8px 12px; color: var(--muted); font-weight: 600 }
+  .nd-look [role='radio'].selected { color: var(--text) }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }
+</style>

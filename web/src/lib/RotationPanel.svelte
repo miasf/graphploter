@@ -7,6 +7,7 @@
   import { rotKey, type FieldHost } from './fieldExprs'
   import { coordName, prettyName, rotDims } from './params'
   import { rateKey } from './rotationPlay'
+  import { observedAxes, setAside } from './ndView'
 
   interface Props {
     /** 次元 */
@@ -33,8 +34,10 @@
      * （つまみは値に付いていく）。⟲・「回転をリセット」・欄に数を書くと式が外れる。無ければ今までどおり数だけ
      */
     fields?: FieldHost
+    /** 4D 以上の空間から見ているときの、その次元（ndView.ts）。見えている座標の組だけを出す（4D は 6 組）。ほかの角は残したまま使わない */
+    viewDims?: number
   }
-  let { dims, axes, rotation, center, onRotate, playing, rates, onPlay, onStop, trailEnabled, onTrail, onClearTrail, fields }: Props = $props()
+  let { viewDims, dims, axes, rotation, center, onRotate, playing, rates, onPlay, onStop, trailEnabled, onTrail, onClearTrail, fields }: Props = $props()
 
   /** 最初から見せる回転の数。これより多い分は折りたたむ */
   const SHOW = 6
@@ -44,15 +47,19 @@
     const out: { i: number; j: number; k: number; order: number }[] = []
     let k = 0
     const n = rotDims(dims)
+    const seen = viewDims === undefined ? null : observedAxes({ axes: axes as [number, number, number] }, viewDims)
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
         const shown = Number(axes.includes(i)) + Number(axes.includes(j))
-        out.push({ i, j, k: k++, order: 2 - shown })
+        if (!seen || (seen.includes(i) && seen.includes(j))) out.push({ i, j, k, order: 2 - shown })
+        k++
       }
     }
     return out.sort((a, b) => a.order - b.order || a.k - b.k)
   })
-  const nonzero = $derived(rotation.filter((a) => a !== 0).length)
+  const nonzero = $derived(planes.filter((p) => (rotation[p.k] ?? 0) !== 0).length)
+  /** 0 でないのに、この見方では使わない角 */
+  const aside = $derived(viewDims === undefined ? [] : setAside({ axes: axes as [number, number, number], dims }, rotation, viewDims))
 
   function setAngle(k: number, deg: number) {
     const next = [...rotation]
@@ -84,10 +91,12 @@
   })
 
   function reset() {
-    if (playing.length > 0) onStop([...playing]) // リセットしたら再生も止める
+    const shown = planes.map((p) => p.k)
+    const moving = playing.filter((k) => shown.includes(k))
+    if (moving.length > 0) onStop(moving) // リセットしたら再生も止める
     for (const b of bound) fields?.of(b.key).onExpr(null) // 式で決めている角・中心も外す
     onRotate(
-      rotation.map(() => 0),
+      rotation.map((a, k) => (shown.includes(k) ? 0 : a)), // 見えていない組の角は残す
       center.map(() => 0),
     )
   }
@@ -141,7 +150,7 @@
 {/snippet}
 
 <div class="rotation">
-  <p class="status">{planes.length} 通りの回転{nonzero > 0 ? `（${nonzero} 個を回転中）` : ''}</p>
+  <p class="status">{planes.length} 通りの回転{nonzero > 0 ? `（${nonzero} 個を回転中）` : ''}{aside.length > 0 ? `・${viewDims}D では使わない角 ${aside.length} 個は保存したまま` : ''}</p>
   <div class="trail-controls">
     <label>
       <input type="checkbox" checked={trailEnabled} onchange={(e) => onTrail(e.currentTarget.checked)} />

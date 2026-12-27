@@ -111,6 +111,8 @@ function subject(step: Step, back: boolean, now: Flat): string {
   const cut = change('g/cut')
   if (cut) return cut.to?.enabled && cut.from?.axis === cut.to.axis ? `立体の切り口の位置を ${num(cut.to.pos)} に` : '立体の切り口を'
 
+  const seen = change('g/ndView')
+  if (seen && !keys.has('g/flat')) return seen.to?.n === seen.from?.n ? `隠れた座標を${seen.to?.look === 'keep' ? '落とすだけ（座標を保つ）' : '透視'}に` : `見る空間を ${seen.to?.n ?? 3}D に`
   if (keys.has('g/flat')) return `${at('g/flat') ? '2D' : '3D'} 表示に`
   if (keys.has('g/flatSlice')) return `2D 表示を${at('g/flatSlice') ? '切り口' : '投影'}に`
   const ends = (['x', 'y', 'z'] as const).filter((a) => keys.has(`domain/${a}min`) || keys.has(`domain/${a}max`))

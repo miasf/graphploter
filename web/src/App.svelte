@@ -188,6 +188,8 @@
   import { fitsNow, sampleBox, type Box, type Screen } from './lib/sampleRange'
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
+  import NdMode from './lib/NdMode.svelte'
+  import { enter, observed, parseView, type NdView } from './lib/ndView'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -246,6 +248,10 @@
   let perspective = $state(41)
   /** 2D 表示（縦の座標を 0 にして、横・奥の平面に描く） */
   let flat = $state(false)
+  /** 4D 以上の空間から見る（lib/ndView.ts）。無ければ今までの 3D。式の空間（space）は書き換えない */
+  let ndView = $state<NdView | undefined>()
+  /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
+  let lastNd: NdView | undefined
   /** 2D 表示の描き方: true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影（真上から押しつぶした形） */
   let flatSlice = $state(false)
   /** 立体の切り口 */
@@ -2014,6 +2020,7 @@
       space,
       cut,
       flat,
+      ndView,
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       aspect2d: aspect2d === 1 ? undefined : aspect2d,
@@ -2125,6 +2132,7 @@
     }
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
+    ndView = parseView(s.ndView)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     aspect2d = savedAspect(s.aspect2d)
@@ -2649,7 +2657,7 @@
     })
 
     // 画面: 範囲・2D と 3D・切る面が変わったら、開くときと同じ順に置き直す
-    const camera = hit(/^(domain\/|space\/(dims|axes|flat\w*)$|g\/(flat|flatSlice|aspect2d|log2d|deep)$)/)
+    const camera = hit(/^(domain\/|space\/(dims|axes|flat\w*)$|g\/(flat|ndView\S*|flatSlice|aspect2d|log2d|deep)$)/)
     if (camera) {
       flatSlice = s.flatSlice ?? false
       aspect2d = savedAspect(s.aspect2d)
@@ -2658,6 +2666,7 @@
       if (deepFrame) setDeepFrame(null)
       viewer?.clearPoi()
       viewer?.setAspect(aspect2d)
+      ndView = parseView(s.ndView)
       if (flat !== (s.flat ?? false)) setFlat(s.flat ?? false)
       viewer?.setLogs(logNow())
       // 断面の位置・傾きだけなら、画面は動かさない
@@ -2683,7 +2692,7 @@
     }
     viewer?.setPerspective(flat ? 0 : perspective / 100)
     if (JSON.stringify(cut) !== JSON.stringify(s.cut) && s.cut) void setCut(s.cut)
-    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall))/)) {
+    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall|ndView))/)) {
       refreshCoordGrids()
       updateSpaceRangeErrors()
       replotAll(0)
@@ -5509,7 +5518,7 @@
       used.ires,
       ranges,
       requestParams(item),
-      { ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
+      observed({ ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose }, flat ? undefined : ndView),
       currentStacks(),
       flat ? null : cutRequest(),
       complexIdle(item) ? (item.complexRow?.plain?.complexMode ?? 'off') : (item.complexMode ?? 'off'),
@@ -11840,6 +11849,22 @@
     paramsChanged([coordName(k)], undefined, skip)
   }
 
+  // ---- 見る空間の次元 ----
+
+  /** 2D・3D・4D… から見る。式・回転・断面の値は変えない */
+  function setViewDims(n: number) {
+    if (ndView) lastNd = ndView
+    ndView = n >= 4 ? enter(n, ndView ?? lastNd) : undefined
+    viewer?.clearRotationTrails()
+    if (flat !== (n === 2)) setFlat(n === 2)
+    else replotAll(0)
+  }
+  function setNdLook(look: NdView['look']) {
+    if (!ndView || ndView.look === look) return
+    ndView = { ...ndView, look }
+    replotAll(0)
+  }
+
   // ---- 2D 表示 ----
 
   function setFlat(on: boolean) {
@@ -14101,6 +14126,7 @@
             dragging={dragId === item.id || (dragFolderId !== null && item.folder === dragFolderId)}
             dims={space.dims}
             viewAxes={space.axes}
+            viewDims={flat ? undefined : ndView?.n}
             {groups}
             groupId={groupIdOf(item)}
             {groupSizes}
@@ -14587,6 +14613,7 @@
               onTrail={(enabled) => setTrail(rotTab, enabled)}
               onClearTrail={() => clearTrail(rotTab)}
               fields={rotationFields(rotTab)}
+              viewDims={flat ? undefined : ndView?.n}
             />
           {:else if settingsCat === 'coords'}
             <div class="group-tabs" role="tablist" aria-label="座標系">
@@ -15130,11 +15157,12 @@
   {/if}
   <button
     class="mode-toggle"
-    onclick={() => setFlat(!flat)}
+    onclick={() => setViewDims(flat ? 3 : 2)}
     title={flat ? '3D 表示に切り替える' : '2D 表示に切り替える（真上から見た平面に描く）'}
   >
     {flat ? '3D' : '2D'}
   </button>
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={setNdLook} />
 </div>
 
 <style>
@@ -15440,7 +15468,7 @@
   .settings-anchor {
     position: fixed;
     top: 12px;
-    right: 68px;
+    right: 88px;
     z-index: 20;
     display: flex;
     flex-direction: column;
@@ -15475,7 +15503,7 @@
   .settings-card {
     position: absolute;
     top: 44px;
-    right: -56px;
+    right: -76px;
     width: min(380px, calc(100vw - 24px));
     max-height: calc(100dvh - 68px - var(--keyboard-h));
     display: flex;
@@ -16072,13 +16100,13 @@
   .mode-toggle {
     position: fixed;
     top: 12px;
-    right: 12px;
+    right: 40px;
     z-index: 5;
-    min-width: 44px;
+    min-width: 40px;
     height: 36px;
-    padding: 0 12px;
+    padding: 0 8px;
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
+    border-radius: 6px 0 0 6px;
     background: var(--panel);
     color: var(--text);
     font-weight: 600;

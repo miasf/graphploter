@@ -208,6 +208,8 @@ export interface SavedState {
   cut?: CutStyle
   /** 2D 表示（古い保存データには無い） */
   flat?: boolean
+  /** 4D 以上の空間から見る（lib/ndView.ts。無ければ 2D・3D。読めない版なら無視する） */
+  ndView?: unknown
   /**
    * 2D で拡大・移動した画面（画面の中心と、映っている高さ。文書 10 の VW4・D11）。2D で設定の箱の長方形から動かしたときだけ。
    * 古い保存データ・⟲ の後には無い（無ければ設定の箱の長方形で開く）
