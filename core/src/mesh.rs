@@ -7736,13 +7736,22 @@ fn clip_poly(poly: &[[f64; 3]], axis: usize, pos: f64, below: bool) -> Vec<[f64;
     out
 }
 
-/// 範囲 `ranges` の中から、計算に使う点の組を作る。各範囲を等分し、組の総数は 4096 個まで
+/// `count` 個の範囲に `samples` 段ずつを頼んだときに、本当に使う 1 つの範囲の段の数（2 段以上で、組の総数は 4096 個まで）。
+/// 画面の文（web/src/lib/hiddenSets.ts の `usedSamples`）も同じ数を出す
+pub fn samples_per(count: usize, samples: usize) -> usize {
+    let mut per = samples.clamp(2, 4096);
+    while per > 2 && (per as f64).powi(count as i32) > 4096.0 {
+        per -= 1;
+    }
+    per
+}
+
+/// 範囲 `ranges` の中から、計算に使う点の組を作る。各範囲を等分し、組の総数は 4096 個まで（[`samples_per`]）
 fn sample_combos(ranges: &[(f64, f64)], samples: usize) -> Vec<Vec<f64>> {
     if ranges.is_empty() {
         return vec![vec![]];
     }
-    let k = ranges.len() as f64;
-    let per = ((samples.max(2) as f64).min(4096f64.powf(1.0 / k))).floor().max(2.0) as usize;
+    let per = samples_per(ranges.len(), samples);
     let mut combos: Vec<Vec<f64>> = vec![vec![]];
     for &(a, b) in ranges {
         let vals: Vec<f64> = (0..per).map(|s| a + (b - a) * s as f64 / (per - 1) as f64).collect();
@@ -13115,6 +13124,11 @@ mod tests {
         assert_eq!(sample_combos(&[], 10), vec![Vec::<f64>::new()]);
         assert_eq!(sample_combos(&[(0.0, 1.0)], 3), vec![vec![0.0], vec![0.5], vec![1.0]]);
         assert_eq!(sample_combos(&[(0.0, 1.0), (0.0, 1.0)], 100).len(), 64 * 64);
+        // web/src/lib/hiddenSets.test.ts の「段の数」と同じ表
+        let asked = [24, 25, 15, 7, 5, 5, 5, 5, 5, 5, 5, 5];
+        let used: Vec<usize> = asked.iter().enumerate().map(|(k, &s)| samples_per(k + 1, s)).collect();
+        assert_eq!(used, [24, 25, 15, 7, 5, 4, 3, 2, 2, 2, 2, 2]);
+        assert_eq!([samples_per(3, 100), samples_per(1, 10_000)], [16, 4096]);
     }
 
     #[test]

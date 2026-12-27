@@ -187,6 +187,7 @@
   import NoteItem from './lib/NoteItem.svelte'
   import { fitsNow, sampleBox, type Box, type Screen } from './lib/sampleRange'
   import { sampleNotes } from './lib/samples/notes'
+  import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -14753,6 +14754,7 @@
                 範囲で重ねる枚数:
                 <EditableValue value={space.samples} label="範囲で重ねる枚数" field="space.samples"
                   onChange={(v) => { space.samples = v; replotAll(0) }} {...settingField('space.samples')} />
+                {#if rangedCoords.length > 1 && usedSamples(rangedCoords.length, space.samples) < space.samples}<span title="座標 {rangedCoords.length} つの組の数は {MAX_COMBOS} までなので、1 座標の段を減らしています">（実際は {usedSamples(rangedCoords.length, space.samples)}）</span>{/if}
               </span>
               <input
                 type="range"

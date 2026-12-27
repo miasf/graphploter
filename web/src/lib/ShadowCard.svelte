@@ -6,7 +6,7 @@
   import PairPane from './PairPane.svelte'
   import ShadowPane from './ShadowPane.svelte'
   import SliceEnds from './SliceEnds.svelte'
-  import { cutPair, fullPoints, pairsOf, planesOf, roundCuts, sampling, setText, solveSet, tupleText, type Batch } from './hiddenSets'
+  import { cutPair, fullPoints, pairsOf, planesOf, roundCuts, samplingText, setText, solveSetSteps, tupleText, type Batch, type HiddenSet } from './hiddenSets'
   import { coordName, niceStep, pairs, prettyName, rotDims } from './params'
   import { partnerAngle, rateKey, twinPlanes, type Plane } from './rotationPlay'
   import { BLANK_TEXT, blankOf, coordStates, cornersOf, currentNormal, cutShape, evenCuts, normalText, raysHit, shadowRequest, shapeOf, turnTo, unturn, valuesOver, type Hit, type P3, type Shape } from './shadowSection'
@@ -360,6 +360,8 @@
     head?: string
     tail?: string
     example?: number[]
+    /** 離れた点を見つけたときの、その点（1 つ目が example） */
+    examples?: number[][]
     /** 全部の座標（回した後） */
     spot?: number[]
   }
@@ -367,6 +369,8 @@
   const empty = { parts: [], on: () => false, note: '' }
   const pickKey = $derived(`${axes}\n${range}\n${high ? `${squash}/${held.map((k) => slice[k])}` : ''}\n${base.source}\n${turned.rotation.join()}\n${JSON.stringify(base.params)}`)
   const over = $derived(picked?.key === pickKey ? picked : null)
+  /** 押すとそこで切る、組の例 */
+  const spots = $derived(over?.examples ?? (over?.example ? [over.example] : []))
   const same = (a: number, b: number) => Math.abs(a - b) <= (range[1] - range[0]) * 1e-9
   /** 選んだ点が、今の断面の上にあるか */
   const onCut = $derived.by(() => {
@@ -464,6 +468,7 @@
     return points.length + spans.length > 0 ? 'likely' : none === 'nowhere' ? 'empty' : null
   })
   const CANNOT = 'この式では調べられません'
+  const SEARCH = '隠れた座標の組を探しています'
   const EARLY = '影を計算中です。出たら、もう一度押してください'
   $effect(() => {
     if (shadow) untrack(() => { if (picked?.note === EARLY) picked = null })
@@ -495,7 +500,7 @@
     if (layers.length === 1 && region) {
       // 外へ続く領域の境目を 1 度だけ通る視線: 中身は境目のどちらかの側
       for (const side of [0.5, -0.5]) {
-        pickFormula(sight(layers[0].depth + side), null, again)
+        pickFormula(sight(layers[0].depth + side), null, again, false, side > 0 ? sight(layers[0].depth - side) : undefined)
         if (picked?.some || picked?.note) return
       }
     }
@@ -530,8 +535,9 @@
     picked = { ...empty, point, key: pickKey, axis: h, parts, on: (c) => values.some((v) => same(v, c)), note: shadow?.shape?.hidden ? '' : 'この図形では調べられません' }
   }
   /** 等式・不等式: 式の値から。now は、断面の点を押したときの今の値（影の点を押したなら null） */
-  /** exact は、前に選んだ点をそのまま調べる（画素の粗さで寄せない） */
-  function pickFormula(point: P3, now: number | null, again: () => void, exact = false) {
+  /** exact は、前に選んだ点をそのまま調べる（画素の粗さで寄せない）。other は、後から見つからないと分かったときに調べ直す点 */
+  function pickFormula(point: P3, now: number | null, again: () => void, exact = false, other?: P3) {
+    searchNo++
     const fail = (note: string) => (picked = { ...empty, point, key: pickKey, note })
     if (!relation) return fail(CANNOT)
     if (!relation.ready) {
@@ -553,7 +559,7 @@
     }
     const equal = fields.filter((c) => c.op === '=')
     const { f, op } = (equal[0] ?? fields[0]) as { f: Field; op: Op }
-    if (!single) return pickSet(exact ? point : at === null || fields.length > 1 ? tidyPoint(point, pixel, nice) : onSection(f, point, at, lo, hi, pixel, nice).point, at !== null)
+    if (!single) return pickSet(exact ? point : at === null || fields.length > 1 ? tidyPoint(point, pixel, nice) : onSection(f, point, at, lo, hi, pixel, nice).point, at !== null, other)
     if (exact) {
       const touch = fields.length === 1 && fiberAt(f, point, '=', lo, hi).points.some((r) => r.order % 2 === 0)
       return (picked = { ...told({ point, rim: touch, fiber: solveAll(fields, point)! }, k, unit), key: pickKey })
@@ -583,8 +589,12 @@
     squash.forEach((k, d) => (q[k] = v[d]))
     return q
   }
+  /** 探している組の番号。別の点を押す・札を閉じると変わり、古い探索は続きをやめる */
+  let searchNo = 0
   /** 隠れた座標を 2 つ以上つぶした影: 組の全体。here なら、例は今の断面の値 */
-  function pickSet(point: P3, here: boolean) {
+  function pickSet(point: P3, here: boolean, other?: P3) {
+    const mine = ++searchNo
+    const key = pickKey
     const formula = (q: number[]) => unturn(turned.matrix, base.space.center, q).slice(0, dims)
     const conditions = relation!.parts
     // 不等式だけなら、差の最大 ≤ 0 の 1 本にする。等式の混ざる行は、組の全体を出せない
@@ -611,15 +621,42 @@
       const y = highest(Array(dims).fill(0), formula(spotOf(point, v)), Array(dims).fill(0), [0, 0.25, 0.5, 0.75, 1].map((c) => [c, 0])) ?? []
       return 4 * (y.map((c) => Math.abs(c ?? 0)).sort((a, b) => a - b)[2] ?? 0)
     }
-    const set = solveSet(batch, squash.map(() => [range[0], range[1]]), conditions.length === 1 ? (conditions[0].op as Op) : open ? '<' : '≤', terms)
+    const op = conditions.length === 1 ? (conditions[0].op as Op) : open ? '<' : '≤'
+    const run = solveSetSteps(batch, squash.map(() => [range[0], range[1]]), op, terms)
+    /** 例の点を元の式に入れて、確かめる */
+    const holds = (v: number[]) => {
+      const y = batch([v])?.[0]
+      return typeof y === 'number' && Number.isFinite(y) && (op === '=' ? Math.abs(y) <= 1e-9 * terms(v) : op === '<' ? y < 0 : y <= 1e-12 * terms(v))
+    }
+    const work = (budget: number) => {
+      const end = performance.now() + budget
+      for (;;) {
+        const r = run.next()
+        if (r.done) return finish(r.value)
+        if (performance.now() > end) break
+      }
+      // 座標が多くて長くかかるとき: 画面を止めず、少しずつ続ける
+      if (picked?.note !== SEARCH || picked.key !== key) picked = { ...empty, point, key, note: SEARCH }
+      setTimeout(() => { if (mine === searchNo && key === pickKey) work(8) })
+    }
+    const finish = (set: HiddenSet | null) => {
+      if (other && set?.kind === 'none' && picked?.note === SEARCH) return pickSet(other, here)
+      tellSet(point, here, set && set.example && !here && !holds(set.example) ? null : set)
+    }
+    work(40)
+  }
+  /** 組の全体を、札の文に */
+  function tellSet(point: P3, here: boolean, set: HiddenSet | null) {
+    const conditions = relation!.parts
     // 端を含むものと含まないものが混ざるときは、触れるだけの所を決められない
-    if (!set || (set.kind === 'point' && !open && conditions.some((c) => c.op === '<'))) return (picked = { ...empty, point, key: pickKey, note: CANNOT })
+    if (!set || ((set.kind === 'point' || set.kind === 'points') && !open && conditions.some((c) => c.op === '<'))) return (picked = { ...empty, point, key: pickKey, note: CANNOT })
     if (here) {
       set.example = squash.map((k) => (k === h ? cut / size : (slice[k] ?? 0)))
       if (set.kind === 'none') set.kind = 'point'
+      if (set.kind === 'point') set.found = [set.example]
     }
     const text = setText(set, squash.map((k) => (k === h ? left : nameOf(k))))
-    picked = { ...empty, point, key: pickKey, some: set.kind !== 'none', head: text.head, tail: text.tail, example: set.example ?? undefined, spot: set.example ? spotOf(point, set.example) : undefined }
+    picked = { ...empty, point, key: pickKey, some: set.kind !== 'none', head: text.head, tail: text.tail, example: set.example ?? undefined, examples: set.found.length > 1 ? set.found.slice(0, 4) : undefined, spot: set.example ? spotOf(point, set.example) : undefined }
   }
   /** 隠れた座標を 2 つ以上つぶした影の点: ほかの座標を今の値にしたときの、切る値の座標の値（組で決まるので、座標ごとの範囲を掛け合わせない） */
   const beside = $derived.by(() => {
@@ -745,7 +782,7 @@
   const at = (p: P3) => tupleText(p.map((v) => +v.toFixed(Math.min(12, Math.max(0, 3 - Math.ceil(Math.log10(box.half)))))))
   const step = $derived(niceStep(sliderSpan[1] - sliderSpan[0], 200))
   /** 影の図の 2 行目: 止めている座標と、標本の段の数（1 つだけつぶす影は、細かく調べるので書かない） */
-  const shadowNote = $derived(placed ? '' : [held.map((k) => `${nameOf(k)} = ${num(slice[k] ?? 0)}`).join(', '), squash.length > 1 ? `標本 1 座標 ${sampling(squash.length).per} 段` : ''].filter(Boolean).join('・'))
+  const shadowNote = $derived(placed ? '' : [held.map((k) => `${nameOf(k)} = ${num(slice[k] ?? 0)}`).join(', '), squash.length > 1 ? samplingText(squash.length) : ''].filter(Boolean).join('・'))
   const names = $derived(axes.map((k) => (oblique ? `${prettyName(coordName(k))}′` : prettyName(coordName(k)))) as [string, string, string])
 
   // ---- 断面の値を動かす: 値のボタンを押したらその値へ、▶ なら端から端まで（中身は shadowWalk.ts） ----
@@ -775,6 +812,7 @@
   }
   function halt() {
     turnNo++
+    searchNo++
     cancelAnimationFrame(frame)
     clearTimeout(timer)
     playing2 = false
@@ -1057,9 +1095,9 @@
       {:else if over.note}
         {over.note}
       {:else if over.head !== undefined}
-        {over.head}{#if over.example}<button type="button" class="value" title="この値で切る" disabled={oblique} onclick={() => { show('cut'); glide(over.example!.map((v, k) => ({ k: squash[k], to: v }))) }}>{tupleText(over.example)}</button>{/if}
+        {over.head}{#each spots as spot, n (n)}<button type="button" class="value" title="この値で切る" disabled={oblique} onclick={() => { show('cut'); glide(spot.map((v, k) => ({ k: squash[k], to: v }))) }}>{tupleText(spot)}</button>{/each}
         {#if beside}<span>{beside.lead}</span>{@render said(beside.parts, beside.k)}{/if}
-        {#if over.example}<span>{over.tail}</span>{/if}
+        {#if over.tail}<span>{over.tail}</span>{/if}
       {:else}
         <span>{at(over.point!)} の上:</span>
         {@render said(over.parts, over.axis!)}
@@ -1098,7 +1136,7 @@
     {@render spare()}
   {:else if !mini && view === 'pairs'}
     <div class="bar note">{unmatched ? 'ほかの座標をつぶした影。この図形では、点は選べません' : placed ? '点を押すと、全部の図で同じ点が光ります' : 'ほかの座標をつぶした影。点は［影と断面］の影を押して選びます'}</div>
-    <div class="bar note">{letters ? `左から ${letters.join('・')} の平面。` : ''}どの図も同じ縮尺{placed ? '' : `・標本 1 座標 ${sampling(dims - 3).per} 段`}</div>
+    <div class="bar note">{letters ? `左から ${letters.join('・')} の平面。` : ''}どの図も同じ縮尺{placed ? '' : `・${samplingText(dims - 3)}`}</div>
     {@render spare()}
   {:else if !mini}
     <div class="bar">
