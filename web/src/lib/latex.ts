@@ -3222,7 +3222,16 @@ class Converter {
         return
       }
       if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
-      this.out += ` @diff(${v.replace(/[{}]/g, '')}) `
+      // 2 階の \partial_x^2u → @diff(x,2) u
+      let order = ''
+      if (this.peek() === '^') {
+        const save = this.i
+        this.i++
+        const n = this.arg().replace(/\s+/g, '')
+        if (/^[1-9]$/.test(n)) order = `,${n}`
+        else this.i = save
+      }
+      this.out += ` @diff(${v.replace(/[{}]/g, '')}${order}) `
       return
     }
     // 括弧の続かない \Gamma は変数 Γ（渦の循環 Γ など。文書 21 の D2）。括弧・累乗・' が続けばガンマ関数（\Gamma'(x) は Γ の導関数。計算エンジンが読む）

@@ -54,7 +54,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     free.sort();
     free.dedup();
-    let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "lambda" | "omega") || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
+    let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || super::letters::GREEK.contains(&n.as_str()) || n == "omega" || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
     let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "D" | "I" | "E");
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;

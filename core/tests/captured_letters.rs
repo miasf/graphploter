@@ -91,3 +91,20 @@ fn the_transform_of_a_gaussian_at_x() {
     }
     is("{hat_f}(1)", &defs, r"e^{-\pi}");
 }
+
+/// ギリシャ文字の恒等式も、a・b と同じに判定する
+#[test]
+fn identities_in_greek_letters() {
+    let read = |defs: &[&str], row: &str| defs.iter().fold(Sets::new().set("line=true"), |s, d| s.def(d)).read(row).unwrap_or_else(|e| format!("誤り: {e}"));
+    let hat = ["f(x)=e^(- pi x^2)", "{hat_f}({xi})=@int(x,-∞,∞)(f(x)e^(-2 pi i x {xi}))"];
+    for (defs, row, mark) in [
+        (&hat[..], "{hat_f}({xi})=f({xi})", "成り立つ"),
+        (&hat[..], "{hat_f}({xi})=2f({xi})", "（偽）"),
+        (&["G(a)=@int(x,0,1)(a x)"][..], "G({tau})={tau}/2", "（真）"),
+        (&["G(a)=@int(x,0,1)(a x)"][..], "G({tau})={tau}/3", "（偽）"),
+        (&[][..], "({xi}+{eta})^2={xi}^2+2{xi} {eta}+{eta}^2", "（真）"),
+    ] {
+        let got = read(defs, row);
+        assert!(got.contains(mark), "{defs:?} {row}: {got}");
+    }
+}

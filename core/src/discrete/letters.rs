@@ -26,6 +26,9 @@ const ALSO: [&str; 7] = ["@sum(", "@prod(", "@sumset(", "@prodset(", "({Delta})"
 /// 極限 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$ も
 const CALCULUS: [&str; 4] = ["@int(", "@diff(", "@lim(", ")'="];
 
+/// 決めていない値の名前に使うギリシャ文字（角の $\theta$ などは [`super::complex_letters`] に別にある）
+pub(super) const GREEK: [&str; 11] = ["alpha", "beta", "gamma", "lambda", "xi", "eta", "zeta", "tau", "sigma", "kappa", "mu"];
+
 const XYZT: [&str; 4] = ["x", "y", "z", "t"];
 
 /// 記号で 0 と示せるか
@@ -223,7 +226,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     // 名前から整数と読んだ文字
     let mut numbers: Vec<String> = Vec::new();
-    let short = |n: &String| n.chars().count() == 1 || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "nu" | "lambda");
+    let short = |n: &String| n.chars().count() == 1 || GREEK.contains(&n.as_str()) || n == "nu";
     if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
         return Ok(Shaped::No);
     }

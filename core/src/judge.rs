@@ -21,6 +21,7 @@ pub(crate) mod regions;
 mod monotone;
 mod sandwich;
 mod simplify;
+mod waves;
 
 pub(crate) use build::{put_set, POWER_SET};
 
@@ -288,6 +289,13 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
+        let mut used = Vec::new();
+        f.collect_vars(&mut used);
+        used.retain(|v| params.contains_key(v));
+        return Some((Answer::Known(t, Vec::new()), used));
+    }
+    // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
+    if let Some(t) = waves::decide(f, params) {
         let mut used = Vec::new();
         f.collect_vars(&mut used);
         used.retain(|v| params.contains_key(v));
@@ -658,7 +666,11 @@ impl Search<'_> {
                     }
                     let (h, exists, names) = put(f, at, &c)?;
                     let before = algebra::used();
-                    let got = attempt(&h, self.params, TRY_WORK, &[true, false]);
+                    // 数だけになった等式・不等式は、値の差の符号で
+                    let got = match numbers(&h, self.params) {
+                        Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
+                        None => attempt(&h, self.params, TRY_WORK, &[true, false]),
+                    };
                     self.left -= algebra::used() - before + TRY_WORK / 60;
                     // その数では読めない（a_0 の無い数列の n = 0 など）なら、次の数へ
                     let Some(got) = got else { continue };
@@ -674,6 +686,40 @@ impl Search<'_> {
         }
         None
     }
+}
+
+/// 指数関数・三角関数の値を比べる、文字の残っていない等式・不等式の真偽（値の差の符号が正確に分かるときだけ）
+fn numbers(f: &Formula, params: &Params) -> Option<bool> {
+    let c = match f {
+        Formula::Chain(c) => c,
+        // 範囲の中の数か
+        Formula::Implies(inside, then) if matches!(**inside, Formula::In(..)) => {
+            return if attempt(inside, params, TRY_WORK, &[true])?.truth? { numbers(then, params) } else { Some(true) };
+        }
+        _ => return None,
+    };
+    let sides: Vec<Expr> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
+    let curved = |e: &Expr| {
+        let text = format!("{e:?}");
+        ["Exp", "Sin", "Cos", "Const(E)"].iter().any(|w| text.contains(w))
+    };
+    let mut left = Vec::new();
+    sides.iter().for_each(|e| e.collect_vars(&mut left));
+    if !sides.iter().any(curved) || left.iter().any(|v| !params.contains_key(v)) {
+        return None;
+    }
+    let mut all = true;
+    for (r, w) in c.rels.iter().zip(sides.windows(2)) {
+        let order = crate::claim::sign_of_difference(&w[0], &w[1], params)?;
+        all &= match r {
+            Rel::Eq => order.is_eq(),
+            Rel::Lt => order.is_lt(),
+            Rel::Le => order.is_le(),
+            Rel::Gt => order.is_gt(),
+            Rel::Ge => order.is_ge(),
+        };
+    }
+    Some(all)
 }
 
 /// at 番目（`pair` なら次も）の量化に入れてみる数

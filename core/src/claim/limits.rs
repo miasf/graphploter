@@ -260,9 +260,10 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
 fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("→ の左右に式を書いてください".into()) };
     let l = &at_integers(l);
-    let expanded = crate::expand::expand(l, params)?;
     let mut free = Vec::new();
-    expanded.collect_vars(&mut free);
+    // 番号の付いた数列 a_n は、番号の決まらないまま開けない（極限の中で開く）
+    let numbered = matches!(l, Expr::Index { index, .. } if **index == Expr::Var("n".into()));
+    if numbered { l.clone() } else { crate::expand::expand(l, params)? }.collect_vars(&mut free);
     free.retain(|n| n != "n" && !params.contains_key(n));
     if free.is_empty() && rest.is_empty() {
         let lim = Expr::Binder { op: "lim".into(), var: "n".into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(l.clone()) };
@@ -282,7 +283,7 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
                 Ok((t.into(), format!("極限 {}", target_text(v, target, t))))
             }
             Err(e) if no_limit(&e) => {
-                let p = compiled(l, &["n"], params)?;
+                let Ok(p) = compiled(l, &["n"], params) else { return Ok((Seen::False, format!("極限がありません（{e}）"))) };
                 let stays = stays_at(target, &|ns: &[f64]| {
                     let mut out = vec![C::new(0.0, 0.0); ns.len()];
                     p.eval_batch(&[ns], &mut out);

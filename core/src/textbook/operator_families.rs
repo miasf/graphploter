@@ -78,15 +78,20 @@ impl Families {
 
     /// 字句 `k` から始まる当てはめの文と、次の字句
     fn applied(&self, s: &Scan, k: usize) -> Option<(String, usize)> {
-        let (Some(Tok::Var(t)), Some(Tok::Sub), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2)) else { return None };
-        let (_, dummy, _) = self.names.iter().find(|n| n.0 == *t)?;
-        let end = s.close(k + 2)?;
-        let index = s.chars(s.end(k + 2), s.start(end));
-        let j = end + 1;
+        let Some(Tok::Var(t)) = s.tok(k) else { return None };
+        // 番号が数字だけの `T_2` は、1 つの名前の字句
+        let short = self.names.iter().find_map(|n| t.strip_prefix(n.0.as_str()).filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())).map(|d| (n, d)));
+        let ((t, dummy, _), index, j) = if let Some((family, digits)) = short {
+            (family, digits.to_string(), k + 1)
+        } else {
+            let (Some(Tok::Sub), Some(Tok::LParen)) = (s.tok(k + 1), s.tok(k + 2)) else { return None };
+            let end = s.close(k + 2)?;
+            (self.names.iter().find(|n| n.0 == *t)?, s.chars(s.end(k + 2), s.start(end)), end + 1)
+        };
         let (of, next) = match s.tok(j)? {
             Tok::Func(_) => (s.chars(s.start(j), s.end(j)).trim().to_string(), j + 1),
-            Tok::Var(v) if self.names.iter().any(|n| n.0 == *v) => self.applied(s, j)?,
             Tok::Var(v) if v == dummy || self.functions.contains(v) => (written(v), j + 1),
+            Tok::Var(_) => self.applied(s, j)?,
             Tok::LParen => {
                 let close = s.close(j)?;
                 let inner = s.chars(s.end(j), s.start(close));
@@ -137,7 +142,7 @@ impl Families {
         if next >= s.len_tokens() {
             return Some(format!("y={new}(x)"));
         }
-        let simple = self.names.iter().any(|n| n.2 && s.tok(start) == Some(&Tok::Var(n.0.clone())));
+        let simple = self.names.iter().any(|n| n.2 && matches!(s.tok(start), Some(Tok::Var(t)) if t.trim_end_matches(|c: char| c.is_ascii_digit()) == n.0));
         let equation = (s.tok(next), s.tok(next + 1), s.tok(next + 2), s.tok(next + 3));
         if let (true, None, (Some(Tok::LParen), Some(Tok::Var(x)), Some(Tok::RParen), Some(Tok::Rel(Rel::Eq)))) = (simple, head(line), equation) {
             if x.chars().count() == 1 && !s.from(next + 4).contains(['=', '<', '>', '∈', ',', '{']) {

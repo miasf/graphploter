@@ -102,8 +102,18 @@ fn prefixed<'t>(name: &str, after: &'t str, op: &str) -> Option<((String, String
     }
 }
 
-pub(super) fn read(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Read {
+/// 番号を入れて書いた式だけの $\inf_{n\ge1}\sup_{k\ge n}(-1)^k(1+\frac1k)$ は、番号を類に分けて正確に決める道がもうある。
+/// 決めた数列 $a_n$ を使うものと、集合・極限の形だけを直す
+fn needed(line: &str, sheet: &Sheet) -> bool {
+    let sequence = |l: &String| l.split_once("_(").and_then(|(n, _)| name_of(n)).filter(|_| l.contains('='));
+    ["@supof", "@infof", "@lim("].iter().any(|w| line.contains(w)) || sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(sequence).any(|n| uses(line, &n))
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !(line.contains("@sup") && (line.contains("@inf") || line.contains("@lim(")) || line.contains("@inf") && line.contains("@lim(")) {
+        return Ok(None);
+    }
+    if !needed(line, sheet) {
         return Ok(None);
     }
     let (mut out, mut from, mut kinds) = (String::new(), 0, Vec::new());

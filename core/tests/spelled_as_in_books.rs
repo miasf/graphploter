@@ -387,3 +387,25 @@ fn the_exterior_derivative_twice() {
     // ほかの行が d を決めていれば、その d
     assert!(!read(&["d(t)=t+1", "d(d(x))=0"]).contains("係数"));
 }
+
+/// 決めた数列の収束 $a_n\to L$
+#[test]
+fn a_sequence_tends_to_a_number() {
+    holds(&["a_(n)=1/n", "@tends((a_(n)),(0))"]);
+    fails(&["a_(n)=1/n", "@tends((a_(n)),(1))"]);
+    fails(&["a_(n)=(-1)^(n)", "@tends((a_(n)),(1))"]);
+    holds(&["a_(n)=(1+1/n)^(n)", "@tends((a_(n)),(e))"]);
+}
+
+/// 減衰する振動のエネルギー: 指数関数と三角関数の積の和の符号
+#[test]
+fn the_energy_of_a_damped_oscillation_decreases() {
+    let rows = ["u(t)=e^(-t)sin(t)", "E(t)=u'(t)^(2)/2+u(t)^(2)"];
+    let with = |last: &'static str| [rows[0], rows[1], last];
+    for t in ["@forall(t) E'(t)<=0", "@forall(t) E(t)>=0", "@forall(t) E(t)>0", "@forall(t∈[0,∞)) E'(t)<=0", "@forall(t) E'(t)=-2u'(t)^(2)", "@forall(t) u''(t)+2u'(t)+2u(t)=0", "@forall(t) sin(t)+cos(t)<=3/2", "@forall(t) sin(2 pi t)^(2)<=1"] {
+        holds(&with(t));
+    }
+    for t in ["@forall(t) E'(t)<0", "@forall(t) E'(t)<=-1", "@forall(t) sin(t)+cos(t)<=7/5", "@forall(t) sin(t)<1"] {
+        fails(&with(t));
+    }
+}

@@ -68,6 +68,8 @@ const cases: [string, string][] = [
   [String.raw`\overline{z}`, 'conj(z)'],
   [String.raw`\frac{\partial f}{\partial x}`, '@diff(x) f'],
   [String.raw`\partial_x f`, '@diff(x) f'],
+  [String.raw`\partial_x^2u(x,t)`, '@diff(x,2) u(x,t)'],
+  [String.raw`\partial_{x}^{2}f`, '@diff(x,2) f'],
   [String.raw`\overline{A\cup B}`, '@cl(A∪B)'],
   [String.raw`\overline{\partial A}`, '@cl(∂A)'],
   [String.raw`\overline{A^{\circ}}`, 'conj(A^(°))'],
