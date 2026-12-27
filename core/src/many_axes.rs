@@ -70,6 +70,7 @@ pub fn world_view(space: &Space, w: &World) -> crate::mesh::View {
         hidden: if w.dist > 0.0 { vec![(depth, 0.0)] } else { Vec::new() },
         dist: w.dist,
         clip,
+        region: crate::clip_region::placed(own, n, n),
         own: Some(space.axes.map(own)),
     }
 }
