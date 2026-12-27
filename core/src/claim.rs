@@ -476,8 +476,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED)) => {
-                crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、積分の誤差の見積もりより小さい）{when}", place(link)));
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED)) => {
+                crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
             None if starved => {

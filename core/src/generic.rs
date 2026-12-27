@@ -213,6 +213,24 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 場合分けの条件 (x,y)≠(0,0) を、成分の条件に
+    let conditions = crate::textbook::tuple_conditions::opened;
+    if src.contains("@cases(") || rows.iter().any(|r| r.contains("@cases(")) {
+        for r in rows.iter_mut() {
+            if let Some(t) = conditions(r) {
+                *r = t;
+            }
+        }
+        let lines: Vec<Option<String>> = src.lines().map(conditions).collect();
+        if lines.iter().any(Option::is_some) {
+            let read = src.lines().zip(lines).map(|(l, t)| t.unwrap_or_else(|| l.to_string())).collect::<Vec<_>>().join("\n");
+            return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+        }
+    }
+    // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
+    if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // 矢印で並べた写像 f:X→Y, a↦1, b↦2 を、宣言と値の行に
     if let Some(read) = crate::textbook::value_tables::split(src, rows) {
         return Ok(Some(open_structures(&read, rows, params)?.unwrap_or(read)));
@@ -725,7 +743,9 @@ impl<'a> World<'a> {
             }
             let Some(body) = Scan::new(&scan.from(from)).map(|b| b.with_letters(&ps)) else { continue };
             // 座標・媒介変数と同じ字の w(u,v)=u_1v_2-u_2v_1 も、点の成分を使う行なら（数の関数 w(x)=x² は今までの道）
-            if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some())) {
+            // 集合を渡す ρ(A)=∫_A 3x² dx も
+            let measured = |p: &String| body.uses(p).any(|k| k > 0 && body.tok(k - 1) == Some(&Tok::Sym('∈')));
+            if !crate::expand::definable(&name) && !(crate::expand::callable(&name) && ps.iter().any(|p| body.components(p).is_some() || measured(p))) {
                 continue;
             }
             // 測度で決めた集合関数 ν(A) = λ(A)²・P_X(A)²・A⊆[0,1]（文書 41 の CG8）は、文に入れずに、測った大きさから計算する

@@ -1170,7 +1170,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(Shaped::No);
     }
-    if let Some(r) = lebesgue::iterated::row(row).or_else(|| compare::row(row)) {
+    if let Some(r) = lebesgue::iterated::row(row).or_else(|| compare::row(row)).or_else(|| compare::density_row(row)) {
         return r;
     }
     // 密度だけの行 dν/dμ は、そのグラフ

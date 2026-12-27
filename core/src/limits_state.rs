@@ -151,7 +151,52 @@ pub(crate) fn same_value(a: &Term, b: &Term) -> Option<bool> {
     if apart(&d).is_some() {
         return Some(false);
     }
-    shown_zero(&d).then_some(true)
+    (shown_zero(&d) || zero_for_every_angle(&d)).then_some(true)
+}
+
+/// $\cos1-\cos^2\frac12+\sin^2\frac12$ のように、sin・cos の中が分数だけの数: 角を共通の単位 θ の整数倍に置き換えた式が、どの θ でも 0 なら 0
+fn zero_for_every_angle(d: &Term) -> bool {
+    use crate::exact::num::as_int;
+    use crate::functions::Func;
+    const ANGLE: &str = "#angle";
+    fn walk(t: &Term, f: &mut dyn FnMut(&Term) -> Option<Term>) -> Term {
+        match t {
+            Term::Fn(g @ (Func::Sin | Func::Cos), a) if a.len() == 1 => Term::Fn(*g, vec![f(&a[0]).unwrap_or_else(|| a[0].clone())]),
+            Term::Fn(g, a) => Term::Fn(*g, a.iter().map(|t| walk(t, f)).collect()),
+            Term::Add(v) => crate::exact::term::add(v.iter().map(|t| walk(t, f)).collect()),
+            Term::Mul(v) => crate::exact::term::mul(v.iter().map(|t| walk(t, f)).collect()),
+            Term::Pow(b, e) => crate::exact::term::pow(walk(b, f), walk(e, f)),
+            _ => t.clone(),
+        }
+    }
+    let mut angles: Vec<(i64, i64)> = Vec::new();
+    walk(d, &mut |a| {
+        let q = a.as_rat()?;
+        let den = i64::try_from(&crate::exact::num::Int::from(q.denominator().clone())).ok()?;
+        let top = as_int(&(q.clone() * crate::exact::num::Rat::from(den))).and_then(|n| i64::try_from(&n).ok())?;
+        angles.push((top, den));
+        None
+    });
+    let gcd = |mut a: i64, mut b: i64| {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a.abs()
+    };
+    let whole = angles.iter().fold(1i64, |l, a| l.saturating_mul(a.1 / gcd(l, a.1).max(1)));
+    if angles.len() < 2 || !(1..=1_000_000).contains(&whole) {
+        return false;
+    }
+    let unit = angles.iter().fold(0, |g, a| gcd(g, a.0.saturating_mul(whole / a.1)));
+    // 角の倍率が大きいと、式の展開が重い
+    if unit == 0 || angles.iter().any(|a| (a.0.saturating_mul(whole / a.1) / unit).abs() > 24) {
+        return false;
+    }
+    let free = walk(d, &mut |a| {
+        let k = as_int(&(a.as_rat()?.clone() * crate::exact::num::Rat::from(whole))).and_then(|n| i64::try_from(&n).ok())? / unit;
+        Some(crate::exact::term::mul(vec![Term::int(k), Term::Sym(ANGLE.into())]))
+    });
+    matches!(crate::exact::zero_test::is_zero(&free, ANGLE), crate::exact::zero_test::Verdict::Zero)
 }
 
 /// 数の式の符号（誤差の範囲が 0 を含まないときだけ）

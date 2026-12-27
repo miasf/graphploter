@@ -125,7 +125,8 @@ fn layers(e: &Expr, depth: usize) -> usize {
 fn body_is_plain(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|e| {
-        if matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "int" | "diff")) {
+        // p''(x)/p'(x) のように、プライムで書いた微分も
+        if matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "int" | "diff")) || matches!(e, Expr::Apply { primes: 1.., .. } | Expr::Prime { .. }) {
             found.set(true);
         }
         None
@@ -158,7 +159,15 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Read, String>>
         return None;
     }
     let names = crate::expand::names();
-    let chains = crate::parser::parse_system_with(source, &names).ok()?;
+    // `S(f)(x)=0` は「どの x でも」の文 ∀x∈ℝ として届く。等式はどの文字についても恒等式として見るので、頭を外す
+    let mut source = source.trim();
+    while let Some((var, rest)) = source.strip_prefix("@forall(").and_then(|r| r.split_once(')')) {
+        if !var.split('∈').next().is_some_and(|v| crate::equation::coord_index(v.trim()).is_some()) || !(var.ends_with('ℝ') || !var.contains('∈')) {
+            return opaque_left(&opaque);
+        }
+        source = rest.trim_start();
+    }
+    let Ok(chains) = crate::parser::parse_system_with(source, &names) else { return if opaque.is_empty() { None } else { opaque_left(&opaque) } };
     let [chain] = chains.as_slice() else { return opaque_left(&opaque) };
     if chain.rels.iter().any(|r| *r != Rel::Eq) || crate::generic::definition(source).is_some() {
         return opaque_left(&opaque);
@@ -269,8 +278,9 @@ fn reaches(e: &Expr, n: &str, depth: usize) -> bool {
     let found = std::cell::Cell::new(false);
     let defs = crate::expand::current_defs();
     e.rewrite(&|e| {
-        if let Expr::Apply { name, .. } = e {
-            let inside = || depth < 24 && matches!(defs.get(name), Some(Def::Function { body, .. }) if reaches(body, n, depth + 1));
+        if let Expr::Apply { name, .. } | Expr::Prime { name, .. } | Expr::Var(name) = e {
+            // 関数どうしの式 f∘g・fg に付けた名前も、中まで見る
+            let inside = || depth < 24 && matches!(defs.get(name), Some(Def::Function { body, .. } | Def::Value(body)) if reaches(body, n, depth + 1));
             if name == n || !found.get() && inside() {
                 found.set(true);
             }

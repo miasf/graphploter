@@ -607,7 +607,7 @@ pub(crate) fn exists_over(qs: &[Expr], range: Option<SetE>, body: Formula) -> Re
         if names.len() == n {
             break;
         }
-        if !taken.iter().any(|t| t == candidate) && !defined.iter().any(|d| d == candidate) {
+        if !taken.iter().any(|t| t == candidate) && !defined.iter().any(|d| d == candidate) && !crate::expand::is_slider(candidate) {
             names.push(candidate.to_string());
         }
     }
@@ -826,7 +826,7 @@ fn exists_named(names: &[String], holes: &[Expr], range: Option<SetE>, body: For
     for (name, hole) in names.iter().zip(holes).rev() {
         let Expr::Var(hole) = hole else { continue };
         let original = crate::bound::shown(name).to_string();
-        let usable = |n: &str| !taken.iter().any(|t| t == n) && crate::equation::coord_index(n).is_none() && !crate::expand::is_defined(n);
+        let usable = |n: &str| !taken.iter().any(|t| t == n) && crate::equation::coord_index(n).is_none() && !crate::expand::is_defined(n) && !crate::expand::is_slider(n);
         let mut fresh = std::iter::once(original.as_str())
             .chain(["t", "s", "q", "p", "k", "m", "n", "b", "c", "d", "g", "h"])
             .find(|n| usable(n))

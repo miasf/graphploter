@@ -70,6 +70,36 @@ fn dressed(e: &Expr, u: &str, var: Option<&str>, on: &dyn Fn(u8, Expr) -> Expr) 
     })
 }
 
+/// 式の中の汎関数の値 $J(v)$・$J(u+tv)$ を、定義の積分に（引数は関数。`functions` は、関数と読む文字）
+fn valued(e: &Expr, sheet: &Sheet, names: &[String], functions: &BTreeSet<String>) -> Result<Expr, String> {
+    let failed = std::cell::RefCell::new(None);
+    let out = e.rewrite(&|e| {
+        let Expr::Apply { name, primes: 0, args } = e else { return None };
+        let (u, right) = functional(sheet, name)?;
+        let [arg] = args.as_slice() else { return None };
+        let mut names = names.to_vec();
+        names.push(u.clone());
+        let body = match crate::parser::parse_with(&right, &names) {
+            Ok(b) => b,
+            Err(e) => {
+                *failed.borrow_mut() = Some(e.to_string());
+                return None;
+            }
+        };
+        // u^{(k)} の所に、引数の式を関数と見た k 階の導関数
+        let on = |k: u8, x: Expr| {
+            let at = |v: &str| functions.iter().fold(arg.clone(), |e, f| dressed(&e, f, Some(v), &plain(f)));
+            match (&x, k) {
+                (Expr::Var(v), 0) => at(v),
+                (Expr::Var(v), _) => Expr::Binder { op: "diff".into(), var: v.clone(), args: if k == 1 { vec![] } else { vec![Expr::Num(f64::from(k))] }, body: Box::new(at(v)) },
+                _ => Expr::Apply { name: u.clone(), primes: k, args: vec![x] },
+            }
+        };
+        Some(dressed(&body, &u, None, &on))
+    });
+    failed.into_inner().map_or(Ok(out), Err)
+}
+
 fn plain(name: &str) -> impl Fn(u8, Expr) -> Expr + '_ {
     move |k, x| Expr::Apply { name: name.into(), primes: k, args: vec![x] }
 }
@@ -223,7 +253,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         names.extend(functions.iter().cloned());
         let mut sides = Vec::new();
         for t in text.split('=') {
-            let mut e = crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?;
+            let e = crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?;
+            let mut e = valued(&e, sheet, &names, &functions)?;
             for f in &functions {
                 e = dressed(&e, f, Some("x"), &plain(f));
             }

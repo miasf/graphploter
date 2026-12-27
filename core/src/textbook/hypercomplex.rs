@@ -9,6 +9,9 @@
 //! - $\mathbb R[t]/(f)$: 掛けて $f$ で割った余り。2 次なら逆元と、$t^2=0$・$t^2=1$ では関数の値も
 //!   （$g(a+b\varepsilon)=g(a)+g'(a)b\varepsilon$、$g(a+bj)=\frac{g(a+b)+g(a-b)}2+\frac{g(a+b)-g(a-b)}2j$。べき級数に代入したものと同じ）
 //! - $\mathbb H$: $i^2=j^2=k^2=ijk=-1$。積は順番を変えない。共役・ノルム・逆元。割り算 $p/q$ は、分母が実数のときだけ（$pq^{-1}$ と $q^{-1}p$ が違うので）
+//! - $\mathbb H$ の元は、スカラー部とベクトル部の組 $(s,\mathbf v)$・$(a,b,c,d)$ とも、和 $s+\mathbf v$ とも書ける（$\mathbf v=(b,c,d)$ は $bi+cj+dk$）:
+//!   $(0,\mathbf u)(0,\mathbf v)=(-\mathbf u\cdot\mathbf v,\mathbf u\times\mathbf v)$。$\mathbf u\cdot\mathbf v$・$\mathbf u\times\mathbf v$ は今までどおり内積・外積、
+//!   並べて書いた $\mathbf u\mathbf v$ は四元数の積。$\operatorname{Im}q$ はベクトル部。答えのベクトル部は矢印でも描く
 //! - 係数が分数だけの $\mathbb R[t]/(f)$ の行は、先に `rings/numbers.rs` が答える
 
 use std::cell::RefCell;
@@ -39,6 +42,16 @@ type Res<T> = Result<T, String>;
 thread_local! {
     /// 答えの印の行と、その行が決める名前
     static DEFINES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// 答えの印の行と、描くベクトル部
+    static ARROWS: RefCell<Vec<(String, [f64; 3])>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 答えの印の行の四元数の、ベクトル部（矢印で描く）
+pub(crate) fn arrow(source: &str) -> Option<[f64; 3]> {
+    ARROWS.with(|d| d.borrow().iter().rev().find(|x| x.0 == source.trim()).map(|x| x.1))
 }
 
 /// 答えの印の行が決める名前
@@ -144,6 +157,14 @@ impl Algebra {
     /// 1 変数の関数 $g$（`#u` の式）の値
     fn apply(&self, g: &Term, a: &[Term]) -> Res<Element> {
         const U: &str = "#u";
+        // e^{s+v} = e^s (cos|v| + sin|v| v/|v|)
+        if *self == Algebra::Quaternion && *g == call(Func::Exp, vec![Term::Sym(U.into())]) && !a[1..].iter().all(zero) {
+            let axis: Vec<usize> = (1..4).filter(|&k| !zero(&a[k])).collect();
+            let size = if let [k] = axis.as_slice() { a[*k].clone() } else { pow(tidy(add(a[1..].iter().map(|t| pow(t.clone(), Term::int(2))).collect())), Term::rat(1, 2)) };
+            let grow = call(Func::Exp, vec![a[0].clone()]);
+            let turned = div(call(Func::Sin, vec![size.clone()]), size.clone());
+            return Ok(a.iter().enumerate().map(|(k, t)| if k == 0 { tidy(mul(vec![grow.clone(), call(Func::Cos, vec![size.clone()])])) } else { tidy(mul(vec![grow.clone(), turned.clone(), t.clone()])) }).collect());
+        }
         let at = |g: &Term, v: &Term| diff::subst_checked(g, U, v).ok().filter(|t| !t.has_division_by_zero()).ok_or_else(|| "0 で割ることになるので、値がありません".to_string());
         if a[1..].iter().all(zero) {
             return Ok(self.scalar(at(g, &a[0])?));
@@ -305,6 +326,51 @@ impl Page<'_, '_> {
         crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || Converter::new(&defs, self.sheet.params).with_letters(free, &[], e).ok()).0.filter(|t| !t.has_division_by_zero())
     }
 
+    /// 3 つの成分のベクトルに決めた名前 `{vec_u}=(2,1,0)`・$\mathbf w=\mathbf u\times\mathbf v$ の、右辺の文
+    fn vector(&self, name: &str) -> Option<String> {
+        let body = self.right(name).filter(|b| placed(b).is_none() && !b.contains(['=', '⦃', '⟦', '∈']))?;
+        fn is(page: &Page, e: &Expr, depth: usize) -> bool {
+            depth > 0 && match e {
+                Expr::Tuple(v) => v.len() == 3,
+                Expr::Op { op, .. } => op == "cross",
+                Expr::Var(n) => page.right(n).filter(|b| placed(b).is_none()).and_then(|b| parsed(b).ok()).is_some_and(|e| is(page, &e, depth - 1)),
+                Expr::Neg(a) => is(page, a, depth - 1),
+                Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => is(page, a, depth - 1) && is(page, b, depth - 1),
+                Expr::Bin(BinOp::Mul, a, b) => is(page, a, depth - 1) != is(page, b, depth - 1),
+                Expr::Bin(BinOp::Div, a, _) => is(page, a, depth - 1),
+                _ => false,
+            }
+        }
+        is(self, &parsed(body).ok()?, DEPTH).then(|| self.dotted(body))
+    }
+
+    /// 文が、ベクトルの名前か組を使うか（元の名前 $q=e^{\mathbf n}$ の中も見る）
+    fn uses_vectors(&self, text: &str) -> bool {
+        fn go(page: &Page, text: &str, depth: usize) -> bool {
+            let Some(s) = crate::generic::Scan::new(text).filter(|_| depth > 0) else { return false };
+            let tuple = (0..s.len_tokens()).any(|k| s.tok(k) == Some(&crate::parser::Tok::LParen) && s.close(k).is_some_and(|e| s.arguments(k, e).len() > 1));
+            tuple || s.names().iter().any(|n| page.vector(n).is_some() || page.element(n).is_some_and(|(_, b)| go(page, &b, depth - 1)))
+        }
+        go(self, text, DEPTH)
+    }
+
+    /// 文の `u * v`（どちらもベクトルの名前。$\cdot$ と書いた積）を内積 `@dot(u,v)` に。並べて書いた $\mathbf u\mathbf v$ は四元数の積のまま
+    fn dotted(&self, text: &str) -> String {
+        use crate::parser::Tok;
+        let Some(s) = crate::generic::Scan::new(text) else { return text.into() };
+        let name = |k: usize| matches!(s.tok(k), Some(Tok::Var(n)) if self.vector(n).is_some());
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 1..s.len_tokens() {
+            if s.tok(k) == Some(&Tok::Star) && s.start(k - 1) >= from && name(k - 1) && name(k + 1) {
+                out.push_str(&s.chars(from, s.start(k - 1)));
+                out.push_str(&format!("@dot({},{})", s.chars(s.start(k - 1), s.end(k - 1)), s.chars(s.start(k + 1), s.end(k + 1))));
+                from = s.end(k + 1);
+            }
+        }
+        out.push_str(&s.chars(from, s.len()));
+        out
+    }
+
     /// 元に決めた名前と、その環・式の文
     fn element(&self, name: &str) -> Option<(Algebra, String)> {
         let (body, place) = placed(self.right(name)?)?;
@@ -332,6 +398,9 @@ impl Calc<'_, '_, '_> {
         let mut names = Vec::new();
         e.collect_vars(&mut names);
         let quaternion = *self.of == Algebra::Quaternion;
+        if quaternion && (names.iter().any(|n| !env.iter().any(|v| v.0 == *n) && self.page.vector(n).is_some()) || has_tuple(e)) {
+            return true;
+        }
         quaternion && crate::parser::uses_i(e) || names.iter().any(|n| env.iter().any(|v| v.0 == *n) || self.unit(n).is_some() || self.page.element(n).is_some())
     }
 
@@ -357,8 +426,49 @@ impl Calc<'_, '_, '_> {
             return Ok(self.of.scalar(tidy(t)));
         }
         let go = |e: &Expr| self.eval(e, env, depth - 1);
+        // ベクトル (b, c, d) は b i + c j + d k
+        let pure = |e: &Expr| -> Res<Element> {
+            let v = go(e)?;
+            if zero(&v[0]) { Ok(v) } else { Err("内積・外積は、スカラー部が 0 のもの（ベクトル）どうしだけです".into()) }
+        };
         match e {
             Expr::Const(Constant::I) if quaternion => Ok(self.of.unit(1)),
+            Expr::Tuple(v) if quaternion => match v.as_slice() {
+                // (s, v)
+                [s, w] => {
+                    let (s, mut w) = (go(s)?, go(w)?);
+                    if !s[1..].iter().all(zero) || !zero(&w[0]) {
+                        return Err("四元数の組 (s, v) は、1 つ目がスカラー、2 つ目が 3 つの成分のベクトルです".into());
+                    }
+                    w[0] = s[0].clone();
+                    Ok(w)
+                }
+                [_, _, _] | [_, _, _, _] => {
+                    let mut out = if v.len() == 3 { vec![Term::zero()] } else { Vec::new() };
+                    for c in v {
+                        let mut c = go(c)?;
+                        if !c[1..].iter().all(zero) {
+                            return Err("四元数の成分は実数です".into());
+                        }
+                        out.push(c.swap_remove(0));
+                    }
+                    Ok(out)
+                }
+                _ => Err("四元数の組は (スカラー, ベクトル) か、4 つの成分 (a, b, c, d) です".into()),
+            },
+            Expr::Op { op, args } if quaternion && args.len() == 2 && matches!(op.as_str(), "cross" | "dot") => {
+                // uv = −u·v + u×v
+                let mut p = self.of.times(&pure(&args[0])?, &pure(&args[1])?);
+                if op == "dot" {
+                    return Ok(self.of.scalar(tidy(neg(p.swap_remove(0)))));
+                }
+                p[0] = Term::zero();
+                Ok(p)
+            }
+            Expr::Var(v) if quaternion && !env.iter().any(|x| x.0 == *v) && self.page.vector(v).is_some() => {
+                let inner = parsed(&self.page.vector(v).unwrap_or_default())?;
+                self.eval(&inner, &[], depth - 1)
+            }
             Expr::Var(v) => {
                 if let Some((_, x)) = env.iter().find(|x| x.0 == *v) {
                     return Ok(x.clone());
@@ -394,6 +504,11 @@ impl Calc<'_, '_, '_> {
             Expr::Call(Func::Conj, a) if a.len() == 1 => self.of.conjugate(&go(&a[0])?),
             Expr::Call(Func::Abs, a) if a.len() == 1 && quaternion => Ok(self.of.scalar(pow(self.of.norm(&go(&a[0])?)?, Term::rat(1, 2)))),
             Expr::Call(Func::Re, a) if a.len() == 1 && quaternion => Ok(self.of.scalar(go(&a[0])?.swap_remove(0))),
+            Expr::Call(Func::Im, a) if a.len() == 1 && quaternion => {
+                let mut v = go(&a[0])?;
+                v[0] = Term::zero();
+                Ok(v)
+            }
             Expr::Call(Func::Abs | Func::Re | Func::Im | Func::Arg, _) => Err(format!("{} の元の、絶対値・実部・虚部・偏角は決めていません", self.of.name())),
             Expr::Call(f, a) if a.len() == 1 => self.of.apply(&call(*f, vec![Term::Sym("#u".into())]), &go(&a[0])?),
             Expr::Apply { name, primes, args } => {
@@ -430,6 +545,18 @@ impl Calc<'_, '_, '_> {
             None => self.of.apply(&pow(Term::Sym("#u".into()), k), &x),
         }
     }
+}
+
+/// 式に、組 (a, b, …)・内積・外積があるか
+fn has_tuple(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        if matches!(e, Expr::Tuple(_)) || matches!(e, Expr::Op { op, .. } if matches!(op.as_str(), "cross" | "dot")) {
+            found.set(true);
+        }
+        None
+    });
+    found.get()
 }
 
 fn parsed(text: &str) -> Res<Expr> {
@@ -547,14 +674,18 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let Some((parts, signs)) = sides(&body) else { return Ok(None) };
     let calc = Calc { page: &page, of: &of, free: RefCell::default() };
-    let values = parts.iter().map(|p| calc.eval(&parsed(p)?, &[], DEPTH * 3)).collect::<Res<Vec<Element>>>()?;
+    let values = parts.iter().map(|p| calc.eval(&parsed(&if of == Algebra::Quaternion { page.dotted(p) } else { p.clone() })?, &[], DEPTH * 3)).collect::<Res<Vec<Element>>>()?;
     let free = calc.free.borrow().clone();
 
+    // ベクトルから作った四元数は、数 1 つと矢印 1 本の組で見せる
+    let paired = of == Algebra::Quaternion && parts.iter().any(|p| page.uses_vectors(p));
+    let shown = |v: &[Term]| if paired { format!("{}（{}）", of.shown(v), pair(v)) } else { of.shown(v) };
+    let rule = if paired { "四元数は、数 1 つと矢印 1 本の組（i, j, k が x, y, z の向き）".to_string() } else { format!("{} の中で計算しました: {}", of.name(), of.rule()) };
     let real = if free.is_empty() { String::new() } else { format!("。{} は実数", letters_text(&free)) };
     if signs.is_empty() {
         let v = &values[0];
-        notes.push(format!("{} の中で計算しました: {}{real}", of.name(), of.rule()));
-        if free.is_empty() && !v[1..].iter().all(zero) {
+        notes.push(format!("{rule}{real}"));
+        if !paired && free.is_empty() && !v[1..].iter().all(zero) {
             if let Ok(c) = of.conjugate(v) {
                 let n = of.norm(v)?;
                 let size = if of == Algebra::Quaternion { format!("、大きさ {}", crate::limits_state::say::term(&pow(n.clone(), Term::rat(1, 2)))) } else { String::new() };
@@ -565,8 +696,16 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 });
             }
         }
-        let text = of.shown(v);
-        return done(if name.is_some() { text } else { format!("値 {text}") }, String::new());
+        let text = shown(v);
+        let out = done(if name.is_some() { text } else { format!("値 {text}") }, String::new());
+        // ベクトル部を矢印で
+        let part = |t: &Term| crate::exact::vanish::at_sliders(t, sheet.params).and_then(|t| crate::exact::ode::real_value(&t));
+        if let (Algebra::Quaternion, Ok(Some(mark)), Some(at)) = (&of, &out, v[1..].iter().map(part).collect::<Option<Vec<f64>>>()) {
+            if at.iter().any(|c| *c != 0.0) {
+                ARROWS.with(|a| a.borrow_mut().push((mark.clone(), [at[0], at[1], at[2]])));
+            }
+        }
+        return out;
     }
     if name.is_some() {
         return Ok(None);
@@ -582,18 +721,25 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             (Some(false), false) if free.is_empty() => {}
             (Some(e), equality) if e != equality => {
                 let when = if example.is_empty() { String::new() } else { format!("。反例: {}", example.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、")) };
-                notes.push(format!("{} の中で計算しました: {}{real}", of.name(), of.rule()));
-                return done(format!("成り立たない（偽）{when}（左辺を計算すると {}、右辺は {}）", of.shown(a), of.shown(b)), String::new());
+                notes.push(format!("{rule}{real}"));
+                return done(format!("成り立たない（偽）{when}（左辺を計算すると {}、右辺は {}）", shown(a), shown(b)), String::new());
             }
             _ => open = true,
         }
     }
-    notes.push(format!("{} の中で計算しました: {}{real}", of.name(), of.rule()));
+    notes.push(format!("{rule}{real}"));
     if open {
         return done("真か偽か、この方法では決められません".into(), String::new());
     }
     let every = if free.is_empty() { String::new() } else { format!("。両辺が決まるどの実数 {} でも", letters_text(&free)) };
-    done(format!("成り立つ（真）{every}（計算すると {}）", of.shown(&values[0])), String::new())
+    done(format!("成り立つ（真）{every}（計算すると {}）", shown(&values[0])), String::new())
+}
+
+/// 数の部分と矢印の部分
+fn pair(v: &[Term]) -> String {
+    let one = |t: &Term| if zero(t) { "0".to_string() } else { coefficient(t) };
+    let arrow = if v[1..].iter().all(zero) { "0".to_string() } else { format!("({})", v[1..].iter().map(one).collect::<Vec<_>>().join(", ")) };
+    format!("数 {} と矢印 {arrow}", one(&v[0]))
 }
 
 /// $a+b\varepsilon$ の形

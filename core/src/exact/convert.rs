@@ -994,6 +994,14 @@ impl<'a> Converter<'a> {
                 let e = crate::expand::Expander::new(self.defs, self.params).sub_call(args).map_err(Stop::NotFound)?;
                 self.term(&e)?
             }
+            // Σ A^n/n! は e^A
+            Expr::Binder { op, var, args, body } if op == "sum" && crate::views::matrix_language::may_be_matrix(body) && exponential_series(var, args, body).is_some() => {
+                let a = exponential_series(var, args, body).cloned().unwrap_or(Expr::Num(0.0));
+                match self.term(&a)? {
+                    t @ Term::Matrix(..) => super::matrix::exponential(&super::matrix::EMat::of_term(&t).ok_or_else(|| Stop::NotFound("行列の形".into()))?)?.into_term(),
+                    _ => return Err(Stop::NotFound("行列の級数の形".into())),
+                }
+            }
             // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && (crate::views::matrix_language::may_be_matrix(body) || self.vector_items(body)) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
@@ -2702,4 +2710,22 @@ fn short(e: &Expr) -> String {
 /// 成分ごとの共役
 fn conjugated(m: &super::matrix::EMat) -> super::matrix::EMat {
     super::matrix::EMat { rows: m.rows, cols: m.cols, a: m.a.iter().map(|t| call(crate::functions::Func::Conj, vec![t.clone()])).collect() }
+}
+
+/// $\sum_{n=0}^\infty\frac{A^n}{n!}$ の $A$（$\frac1{n!}A^n$ とも書く）
+fn exponential_series<'a>(var: &str, args: &[Expr], body: &'a Expr) -> Option<&'a Expr> {
+    let index = |e: &Expr| matches!(e, Expr::Var(n) if n == var);
+    // 解析器は n! を Γ(n+1) と読む
+    let factorial = |e: &Expr| matches!(e, Expr::Call(crate::functions::Func::Gamma, a) if matches!(a.as_slice(), [Expr::Bin(BinOp::Add, n, one)] if index(n) && **one == Expr::Num(1.0)));
+    let power = |e: &'a Expr| if let Expr::Bin(BinOp::Pow, a, n) = e { (index(n) && !a.uses_var(var)).then_some(&**a) } else { None };
+    let [Expr::Num(0.0), end] = args else { return None };
+    matches!(end, Expr::Num(v) if v.is_infinite() && *v > 0.0).then_some(())?;
+    match body {
+        Expr::Bin(BinOp::Div, a, b) if factorial(b) => power(a),
+        Expr::Bin(BinOp::Mul, a, b) => match &**a {
+            Expr::Bin(BinOp::Div, one, f) if **one == Expr::Num(1.0) && factorial(f) => power(b),
+            _ => None,
+        },
+        _ => None,
+    }
 }

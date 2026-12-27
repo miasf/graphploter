@@ -753,8 +753,18 @@ impl Judge<'_> {
         if !matches!(answer, Answer::Unsure(_)) {
             return Ok(answer);
         }
+        // 文の行と同じ、変数の厳密な消去（√(s²+t²) ≥ as+bt が全部の s・t で成り立つか）
+        if let Some(b) = crate::judge::truth(f, self.params) {
+            self.numeric.set(before);
+            return Ok(Answer::of(b));
+        }
         // 決まらなければ、描く道と同じ消去の答え（近似なら注記つきで）
         let Ok((g, notes)) = (self.eliminate)(f) else { return Ok(answer) };
+        // 終わりの無い範囲を表示範囲に切って、等分した点で近似した消去からは、どちらとも言えない
+        if notes.iter().any(|n| n.contains("範囲を表示範囲の") && n.contains("等分した点")) {
+            self.numeric.set(before);
+            return Ok(answer);
+        }
         // 整数を途中まで調べた消去なら、∃ は「見つかった」、∀ は「反例があった」だけを信じる。残りの整数にあるかもしれない
         if notes.iter().any(|n| n.contains(crate::logic::PARTIAL_NOTE)) {
             let seen = self.formula(&g, depth + 1)?;

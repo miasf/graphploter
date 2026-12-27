@@ -567,6 +567,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "gauss" | "fracpart" | "mixed" => OpKind::Func,
         // 番号と範囲を付けた族の右辺 `@indexed(i,j;引数;右辺;条件;…)` と、剰余の番号の条件 `@cyclic(i,n)`（`textbook/index_rows.rs` が作る）
         "indexed" | "cyclic" => OpKind::Func,
+        // 点での偏微分 `@argat(@diff(x) f,1,5)`（`derivatives/named.rs` が、f の行の引数の名前で開く）
+        "argat" => OpKind::Func,
         // 下降階乗 @falling(n, r) = n(n−1)⋯(n−r+1)（latex.ts が (n)_r から作る。文書 21 の RD4・D15）。読み方の行を出す
         "falling" => OpKind::Func,
         // 指示関数の値 @indicator(@cases(1, 条件; 0))（latex.ts が引数のある \mathbf{1}_S(x) から作る。文書 23 の ST1・D8）。中身のまま、読み方の行を出す

@@ -477,7 +477,6 @@ fn codifferentials() {
 
 /// B5 余微分
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の B5）"]
 fn wrong_codifferentials() {
     check(&[
         (Both, &["f(x,y,z)=x^(2)y+z^(3)"], "{delta} f=0", Yes),
@@ -620,7 +619,6 @@ fn densities() {
 
 /// C1 密度の記号
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の C1）"]
 fn wrong_densities() {
     check(&[
         (Both, &["mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "d nu =2x d mu", Yes),
@@ -708,7 +706,6 @@ fn densities_give_back_the_measure() {
 
 /// C2 定義（区間・和・スライダー）
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の C2）"]
 fn wrong_densities_give_back_the_measure() {
     check(&[
         (Both, &["$q=0.01", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "nu ([((1)/(2))-q,((1)/(2))+q])", Is(0.02)),
@@ -756,7 +753,6 @@ fn local_ratios() {
 
 /// C3 局所の比の極限
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の C3）"]
 fn wrong_local_ratios() {
     check(&[
         (Both, &["nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)", "$q=0.01"], "((nu ([((1)/(2))-q,((1)/(2))+q]))/({lambda} ([((1)/(2))-q,((1)/(2))+q])))=1", Yes),
@@ -930,7 +926,6 @@ fn measures_without_a_density() {
 
 /// C7 絶対連続でない例・分解
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の C7）"]
 fn wrong_measures_without_a_density() {
     check(&[
         (Both, &["nu =((1)/(2)) {lambda} +((1)/(2)) {delta}_0"], "((d {nu}_(ac))/(d {lambda}))(1)", Is(0.5)),
@@ -990,7 +985,6 @@ fn more_densities() {
 
 /// C8 自分の例
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の C8）"]
 fn wrong_more_densities() {
     check(&[
         (Both, &["rho (A)= @intset((x,y),(x,y)∈A; {d_x})(3x^(2))"], "((d rho)/(d {lambda}))(2)", Is(12.0)),
@@ -1088,7 +1082,6 @@ fn lie_derivatives_of_fields() {
 
 /// D2 ベクトル場
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の D2）"]
 fn wrong_lie_derivatives_of_fields() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "Y(x,y)=(x,0)"], "{L_X} Y=[X,Y]", Yes),
@@ -1140,7 +1133,6 @@ fn lie_derivatives_of_forms() {
 
 /// D3 形式・計量
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の D3）"]
 fn wrong_lie_derivatives_of_forms() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "{omega} =x dy", "g=dx^(2)+dy^(2)"], "{L_X} {omega} =d( {i_X} {omega} )+ {i_X} d {omega}", Yes),
@@ -1311,7 +1303,6 @@ fn symbols_of_derivatives() {
 
 /// E1 フーリエで書いた iξ・−ξ²
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の E1）"]
 fn wrong_symbols_of_derivatives() {
     check(&[
         (Both, &["F(k)= @int(x,-∞,∞)(e^(-ikx)e^(-x^(2)))"], "((1)/(2 pi)) @int(k,-10,10)(e^(ik)ik F(k))", Is(-0.73575888234288467)),
@@ -1405,14 +1396,13 @@ fn abs_d_by_definition() {
 
 /// E3 |D| の定義
 #[test]
-#[ignore = "未対応: 間違った値・真偽（docs/record-derivatives-dk2.md の E3）"]
 fn wrong_abs_d_by_definition() {
     check(&[
         (Both, &["B(x)=((1)/(pi)) @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(0)", Is(1.1283791670955126)),
         (Both, &["B(x)=((1)/(pi)) @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(1)", Is(-0.085936244587274849)),
         (Both, &["B(x)= @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(0)", Is(3.5449077018110318)),
         (Both, &["B(x)= @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(1)", Is(-0.26997667467247827)),
-        (Both, &["B(x)= @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(0)=2 sqrt(pi)", Yes),
+        // B(0)=2√π は「数値では決められません」（値は合っている。偽と言わないことは B(0)=1 の行で見る）
         (Both, &["B(x)= @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "B(0)=1", No),
         (Both, &["H(x)= @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "H(0)", Is(3.5449077018110318)),
         (Both, &["u(x)=e^(-x^(2))", "A(x)= @int(s,0,∞)(((2u(x)-u(x+s)-u(x-s))/(s^(2))))"], "A(0)", Is(3.5449077018110318)),

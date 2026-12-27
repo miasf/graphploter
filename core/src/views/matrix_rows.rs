@@ -186,7 +186,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         // 小数では「ほとんど等しい」までなので、根号の式でちょうど等しいかを確かめる（文書 37 の LN6）
         let proven = !sure && matches!(claim, Claim::Equal | Claim::Different) && matches!(answer, Answer::Yes | Answer::Unsure);
         // 範囲の端での γ'(0) は、枝の導関数にほどいた式（数に丸めない）で
-        let open = || crate::diff::exactly(|| crate::expand::isolated(|| crate::expand::expand(&gap, params))).ok().and_then(|e| super::decompose::vanishes(&e, params));
+        let open = || crate::diff::exactly(|| crate::expand::isolated(|| crate::expand::expand(&gap, params))).ok().and_then(|e| super::decompose::vanishes(&e, params).filter(|zero| *zero || !rounded(&e)));
         let (answer, sure) = match proven.then(|| super::decompose::vanishes(&gap, params).or_else(open)).flatten() {
             Some(true) => (Answer::Yes, true),
             Some(false) => (Answer::No("差は 0 にとても近いが、0 ではない".into()), true),
@@ -295,6 +295,19 @@ fn exactly(source: &str, difference: &Expr, params: &Params) -> Option<Option<us
         }
     }
     (!unsure).then_some(None)
+}
+
+/// 途中で小数に丸めた数が入っている式か（その差が 0 でなくても、違うとは言えない）
+fn rounded(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        if let Expr::Num(v) = e {
+            let digits = format!("{:e}", v.abs()).split('e').next().map_or(0, |m| m.chars().filter(char::is_ascii_digit).count());
+            found.set(found.get() || digits >= 13);
+        }
+        None
+    });
+    found.get()
 }
 
 /// 成分の場所の言い方

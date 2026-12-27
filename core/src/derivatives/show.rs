@@ -99,7 +99,7 @@ pub(crate) fn words(latex: &str) -> Option<String> {
                 let (b, rest) = group(rest)?;
                 out.push_str(&format!("{}/{}", wrapped(&words(a)?, false), wrapped(&words(b)?, true)));
                 s = rest;
-                if s.chars().next().is_some_and(|c| c.is_alphanumeric() || c == '\\') {
+                if s.chars().next().is_some_and(|c| c.is_alphanumeric() || c == '\\') && !s.starts_with("\\right") {
                     out.push(' ');
                 }
             }

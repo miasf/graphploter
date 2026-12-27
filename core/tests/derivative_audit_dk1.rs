@@ -342,7 +342,6 @@ fn a1_8_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a1_8_wrong_2() {
     check(&[
         (&[r"f(x)= @cases(x sin ((1)/(x)), (x≠0); 0, (x=0))"], r"f'(0)", false, Nothing),
@@ -389,7 +388,6 @@ fn a1_10_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（π の倍数などの折れ目を見つけない）"]
 fn a1_10_wrong_3() {
     check(&[
         (&[r"f(x)= abs( sin x)"], r"f'( pi )", false, Nothing),
@@ -456,14 +454,14 @@ fn a1_13_right() {
 #[test]
 fn a2_1_right() {
     check(&[
-        (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f(x,y),x,1,y,2)", false, Latex(r"4")),
+        (&[r"f(x,y)=x^(2)y"], r"@argat(@diff(x)  f,1,2)", false, Latex(r"4")),
         (&[r"f(x,y)=x^(2)y"], r"f_(x)(1,2)", false, Number(4.0)),
         (&[r"f(x,y)=x^(2)y"], r"@diff(x) f(1,2)", false, Latex(r"4")),
         (&[r"f(x,y)=x^(2)y"], r"@at(@pdiff(1) f,x,1,y,2)", false, Number(4.0)),
         (&[r"f(x,y)=x^(2)y"], r"@restrict(@diff(x) f,(1,2))", false, Number(4.0)),
         (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f,x,1,y,2)", false, Latex(r"4")),
         (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f,(x,y),(1,2))", false, Number(4.0)),
-        (&[r"f(x,y)=x^(2)y"], r"@at(@diff(y) f(x,y),x,1,y,2)", false, Latex(r"1")),
+        (&[r"f(x,y)=x^(2)y"], r"@argat(@diff(y)  f,1,2)", false, Latex(r"1")),
         (&[r"f(x,y)=x^(2)y"], r"@at(@pdiff(2) f,x,1,y,2)", false, Number(1.0)),
         (&[r"f(x,y)=x^(2)y"], r"f_(y)(3,2)", false, Number(9.0)),
         (&[r"f(x,y)=x^(2)y"], r"@lim(h,0) ((f(1+h,2)-f(1,2))/(h))", false, Latex(r"4")),
@@ -471,8 +469,8 @@ fn a2_1_right() {
         (&[r"f(x,y)=x^(2)y"], r"@lim(k,0) ((f(1,2+k)-f(1,2))/(k))", false, Latex(r"1")),
         (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f(x,2),x,1)", false, Latex(r"4")),
         (&[r"f(x,y)=x^(2)y"], r"@lim(h,0) ((f((1,2)+he_1)-f(1,2))/(h))", false, Latex(r"4")),
-        (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f(x,y),x,1,y,2) = @lim(h,0) ((f(1+h,2)-f(1,2))/(h))", false, True),
-        (&[r"f(x,y)=x^(2)y"], r"@at(@diff(x) f(x,y),x,1,y,2) = @lim(h,0) ((f(1,2+h)-f(1,2))/(h))", false, False),
+        (&[r"f(x,y)=x^(2)y"], r"@argat(@diff(x)  f,1,2) = @lim(h,0) ((f(1+h,2)-f(1,2))/(h))", false, True),
+        (&[r"f(x,y)=x^(2)y"], r"@argat(@diff(x)  f,1,2) = @lim(h,0) ((f(1,2+h)-f(1,2))/(h))", false, False),
         (&[r"f(x,y)=x^(2)y"], r"f_(x)=2xy", false, True),
         (&[r"f(x,y)=x^(2)y"], r"@diff(x) f = @pdiff(1) f", false, True),
     ]);
@@ -494,8 +492,8 @@ fn a2_2_unread() {
     check(&[
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"f_(xy)(0,0)", false, Number(-1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"f_(yx)(0,0)", false, Number(1.0)),
-        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@diff(y) @diff(x) f(x,y),x,0,y,0)", false, Number(-1.0)),
-        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@diff(x) @diff(y) f(x,y),x,0,y,0)", false, Number(1.0)),
+        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@argat(@diff(y) @diff(x)  f,0,0)", false, Number(-1.0)),
+        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@argat(@diff(x) @diff(y)  f,0,0)", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@restrict(@diff(x) @diff(y) f,(0,0))", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@diff(y) @diff(x) f(0,0)", false, Number(-1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@diff(x) @diff(y) f(0,0)", false, Number(1.0)),
@@ -598,9 +596,9 @@ fn a2_5_unread() {
 fn a2_6_right() {
     check(&[
         (&[r"f(x,y,z)=xe^(yz)"], r"f_(y)(1,0,2)", false, Number(2.0)),
-        (&[r"f(x,y,z)=xe^(yz)"], r"@at(@diff(y) f(x,y,z),x,1,y,0,z,2)", false, Latex(r"2")),
+        (&[r"f(x,y,z)=xe^(yz)"], r"@argat(@diff(y)  f,1,0,2)", false, Latex(r"2")),
         (&[r"f(x,y,z)=xe^(yz)"], r"f_(xyz)(1,0,2)", false, Number(1.0)),
-        (&[r"f(x,y,z)=xe^(yz)"], r"@at(@diff(z) @diff(y) @diff(x) f(x,y,z),x,1,y,0,z,2)", false, Latex(r"1")),
+        (&[r"f(x,y,z)=xe^(yz)"], r"@argat(@diff(z) @diff(y) @diff(x)  f,1,0,2)", false, Latex(r"1")),
         (&[r"f(x,y,z)=xe^(yz)"], r"@at(@pdiff(2) f,x,1,y,0,z,2)", false, Number(2.0)),
         (&[r"f(x,y,z)=xe^(yz)"], r"@lim(h,0) ((f(1,h,2)-f(1,0,2))/(h))", false, Latex(r"2")),
         (&[r"f(x,y,z)=xe^(yz)"], r"@at(@diff(t) f(1,t,2),t,0)", false, Latex(r"2")),
@@ -653,10 +651,9 @@ fn a2_8_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（引数の名前の順が x, y, z でないと、別の引数で微分する）"]
 fn a2_8_wrong_4() {
     check(&[
-        (&[r"f(y,x)=y^(2)x"], r"@at(@diff(x) f(x,y),x,3,y,5)", false, Number(9.0)),
+        (&[r"f(y,x)=y^(2)x"], r"@argat(@diff(x)  f,3,5)", false, Number(9.0)),
         (&[r"f(y,x)=y^(2)x"], r"f_(x)(3,5)", false, Number(9.0)),
         (&[r"f(y,x)=y^(2)x"], r"f_(y)(3,5)", false, Number(30.0)),
         (&[r"f(y,x)=y^(2)x"], r"f_(x)(3,5)=9", false, True),
@@ -669,7 +666,7 @@ fn a2_8_wrong_4() {
 fn a2_9_right() {
     check(&[
         (&[r"f(x,y)= abs(x)+y"], r"f_(x)(0,1)", false, Nothing),
-        (&[r"f(x,y)= abs(x)+y"], r"@at(@diff(x) f(x,y),x,0,y,1)", false, Nothing),
+        (&[r"f(x,y)= abs(x)+y"], r"@argat(@diff(x)  f,0,1)", false, Nothing),
         (&[r"f(x,y)= abs(x)+y"], r"f_(y)(0,1)", false, Number(1.0)),
         (&[r"f(x,y)= abs(x)+y"], r"f_(x)(2,1)", false, Number(1.0)),
         (&[r"f(x,y)= abs(x)+y"], r"@lim(h,0) ((f(h,1)-f(0,1))/(h))", false, Nothing),
@@ -711,7 +708,6 @@ fn a2_11_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（番号つきの文字の偏微分で、点の入った値が 0 になる）"]
 fn a2_11_wrong_5() {
     check(&[
         (&[r"F(x_1,x_2,x_3,x_4)=x_1x_2+x_3x_4^(2)"], r"@diff(x_4) F (1,2,3,4)", false, Number(24.0)),
@@ -825,7 +821,6 @@ fn b_2_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（自分で決めた x(t)・y(t) の行を使わない）"]
 fn b_2_wrong_6() {
     check(&[
         (&[r"f(x,y)=x^(2)y", r"x(t)= cos t", r"y(t)= sin t"], r"@diff( t) f(x(t),y(t))= cos ^(3)t-2 cos t sin ^(2)t", false, True),
@@ -963,7 +958,6 @@ fn b_9_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（引数の名前の順が x, y, z でないと、別の引数で微分する）"]
 fn b_9_wrong_4() {
     check(&[
         (&[r"f(t,x)=tx^(2)", r"x(t)=t^(3)"], r"f_(t)(1,x(1))+f_(x)(1,x(1))x'(1)", false, Number(7.0)),
@@ -971,7 +965,6 @@ fn b_9_wrong_4() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（自分で決めた x(t)・y(t) の行を使わない）"]
 fn b_9_wrong_6() {
     check(&[
         (&[r"f(t,x)=tx^(2)", r"x(t)=t^(3)"], r"@diff( t) f(t,x(t))=7t^(6)", false, True),
@@ -1058,10 +1051,9 @@ fn c_1_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（ベクトルの名前が下にある ∇・∂ を、差分・成分ごとの微分と読む）"]
 fn c_1_wrong_7() {
     check(&[
-        (&[r"f(x,y)=x^(2)y", r"v=(1,2)"], r"@at(@diff(v) f(u,v),u,1,v,2)", false, Number(6.0)),
+        (&[r"f(x,y)=x^(2)y", r"v=(1,2)"], r"@argat(@diff(v)  f,1,2)", false, Number(6.0)),
         (&[r"f(x,y)=x^(2)y", r"v=(1,2)"], r"@bdiff(v) f(1,2)", false, Number(6.0)),
         (&[r"f(x,y)=x^(2)y", r"v=(1,2)"], r"@diff(v) f(1,2)", false, Number(6.0)),
         (&[r"f(x,y)=x^(2)y", r"v=(1,2)"], r"@bdiff(v) f(1,2)=6", false, True),
@@ -1380,7 +1372,6 @@ fn d1_5_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（ε²=0 の行の ε を、解析関数の中で展開しない）"]
 fn d1_5_wrong_11() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"sqrt(4+ {varepsilon})=2+(({varepsilon})/(4))", false, True),
@@ -1547,7 +1538,6 @@ fn d2_5_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（丸めた行列どうしを「0 ではない」と言い切る）"]
 fn d2_5_wrong_10() {
     check(&[
         (&[r"A= ⟦2,1;0,2⟧"], r"@sum(n,0,∞) ((A^(n))/(n!))= ⟦e^(2),e^(2);0,e^(2)⟧", false, True),
@@ -1578,7 +1568,6 @@ fn d2_6_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（丸めた行列どうしを「0 ではない」と言い切る）"]
 fn d2_6_wrong_10() {
     check(&[
         (&[r"J= ⟦2,1,0;0,2,1;0,0,2⟧"], r"e^(J)= ⟦e^(2),e^(2),((e^(2))/(2));0,e^(2),e^(2);0,0,e^(2)⟧", false, True),
@@ -1720,7 +1709,6 @@ fn e1_1_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（f′ の後ろの [ ] をガウス記号と読む）"]
 fn e1_1_wrong_8() {
     check(&[
         (&[r"f(X)=X^( 2)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"f'(X) @gauss(H)", false, Same(r"f'(X) @gauss(H) = ⟦5,7;8,13⟧")),
@@ -1728,7 +1716,6 @@ fn e1_1_wrong_8() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない行列の極限を、数の文字として計算する）"]
 fn e1_1_wrong_1() {
     check(&[
         (&[r"f(X)=X^( 2)"], r"@lim(t,0) ((f(X+tH)-f(X))/(t))=2XH", false, NotTrue),
@@ -1764,7 +1751,6 @@ fn e1_2_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（f′ の後ろの [ ] をガウス記号と読む）"]
 fn e1_2_wrong_8() {
     check(&[
         (&[r"f(X)=X^(-1)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"f'(X) @gauss(H)", false, Same(r"f'(X) @gauss(H) = ⟦((7)/(2)),-((3)/(2));-((5)/(2)),1⟧")),
@@ -1772,7 +1758,6 @@ fn e1_2_wrong_8() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない行列の極限を、数の文字として計算する）"]
 fn e1_2_wrong_1() {
     check(&[
         (&[r"f(X)=X^(-1)"], r"@lim(t,0) ((f(X+tH)-f(X))/(t))=-X^(-2)H", false, NotTrue),
@@ -1807,7 +1792,6 @@ fn e1_3_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（f′ の後ろの [ ] をガウス記号と読む）"]
 fn e1_3_wrong_8() {
     check(&[
         (&[r"f(X)= @det X", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"f'(X) @gauss(H)", false, Number(-4.0)),
@@ -1960,7 +1944,6 @@ fn e2_1_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない関数を汎関数に渡すと、数として積分する）"]
 fn e2_1_wrong_9() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))"], r"DF(u) @gauss(v) = @lim(t,0) ((F(u+tv)-F(u))/(t))", true, True),
@@ -2297,7 +2280,6 @@ fn a1_14_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（π の倍数などの折れ目を見つけない）"]
 fn a1_14_wrong_3() {
     check(&[
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"f'( pi )", false, Nothing),
@@ -2327,7 +2309,6 @@ fn a1_15_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a1_15_wrong_2() {
     check(&[
         (&[r"f(x)= @cases(x^(2), (x≠0); 1, (x=0))", r"g(x)= @cases(((1- cos x)/(x)), (x≠0); 0, (x=0))", r"p(x)= @cases(((sin x)/(x)), (x≠0); 1, (x=0))", r"q(x)= @cases(x^(2) sin ((1)/(x)), (x≠0); 0, (x=0))", r"r(x)= @cases(x+1, (x>=0); x, (x<0))", r"s(x)= @cases(x sin ((1)/(x)), (x≠0); 0, (x=0))"], r"g'(0)", false, Number(0.5)),
@@ -2351,16 +2332,15 @@ fn a2_14_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a2_14_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"f_(x)(0,0)", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"f_(y)(0,0)", false, Number(0.0)),
-        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@at(@diff(x) g(x,y),x,0,y,0)", false, Number(1.0)),
-        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@at(@diff(y) g(x,y),x,0,y,0)", false, Number(-2.0)),
+        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@argat(@diff(x)  g,0,0)", false, Number(1.0)),
+        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@argat(@diff(y)  g,0,0)", false, Number(-2.0)),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@at(@pdiff(1) f,x,0,y,0)", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"p_(x)(0,0)", false, Nothing),
-        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@grad g(0,0)", false, Number(-2.0)),
+        (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@grad g(0,0)", false, Latex(r"\left(1,-2\right)")),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"f_(x)(0,0)=1", false, True),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"g_(y)(0,0)=-2", false, True),
         (&[r"f(x,y)= @cases(((x^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"g(x,y)= @cases(((x^(3)-2y^(3))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))", r"p(x,y)= @cases(x+y, (x^(2)+y^(2)≠0); 1, (x^(2)+y^(2)=0))"], r"@grad g(0,0)=(1,-2)", false, True),
@@ -2378,11 +2358,10 @@ fn a2_15_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a2_15_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(yx)(0,0)", false, Number(1.0)),
-        (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@at(@diff(x) @diff(y) f(x,y),x,0,y,0)", false, Number(1.0)),
+        (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@argat(@diff(x) @diff(y)  f,0,0)", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(xx)(0,0)", false, Number(0.0)),
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(xy)(0,0)=f_(yx)(0,0)", false, NotTrue),
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(yx)(0,0)=1", false, True),
@@ -2401,11 +2380,10 @@ fn a2_16_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（引数の名前の順が x, y, z でないと、別の引数で微分する）"]
 fn a2_16_wrong_4() {
     check(&[
         (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"f_(x)(1,5)", false, Number(10.0)),
-        (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"@at(@diff(x) f(x,y),x,1,y,5)", false, Number(10.0)),
+        (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"@argat(@diff(x)  f,1,5)", false, Number(10.0)),
         (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"g_(x)(2,0,3)", false, Number(12.0)),
         (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"k_(x)(1,1)", false, Number(3.0)),
         (&[r"f(t,x)=tx^(2)", r"g(y,z,x)=x^(2)y", r"k(u,x)=u+3x"], r"f_(x)(1,5)=10", false, True),
@@ -2453,7 +2431,6 @@ fn b_13_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（自分で決めた x(t)・y(t) の行を使わない）"]
 fn b_13_wrong_6() {
     check(&[
         (&[r"x(t)=t^(3)"], r"@diff( t) x(t)^(2)=6t^(5)", false, True),
@@ -2511,7 +2488,6 @@ fn d1_10_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（ε²=0 の行の ε を、解析関数の中で展開しない）"]
 fn d1_10_wrong_11() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"sqrt(1+ {varepsilon})=1+(({varepsilon})/(2))", false, True),
@@ -2551,10 +2527,10 @@ fn d2_8_right() {
 fn d3_8_right() {
     check(&[
         (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"F_(x)(2,5)", false, Number(4.583853163452858)),
-        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@at(@diff(x) F(x,y),x,2,y,5)", false, Latex(r"5+\cos 2")),
+        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@argat(@diff(x)  F,2,5)", false, Latex(r"5+\cos 2")),
         (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"m_5", false, Latex(r"5+\cos 2")),
-        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@at(@diff(x) F(x,y),x,2,y,5)=m_5", true, True),
-        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@at(@diff(y) F(x,y),x,2,y,5)=m_5", true, False),
+        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@argat(@diff(x)  F,2,5)=m_5", true, True),
+        (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"@argat(@diff(y)  F,2,5)=m_5", true, False),
         (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"5+ cos 2=m_5", false, True),
         (&[r"v_1=2", r"v_2=5", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"m_1=1", r"m_2=0", r"m_3=m_1v_2+v_1m_2", r"m_4=m_1 cos v_1", r"m_5=m_3+m_4", r"F(x,y)=xy+ sin x"], r"5- cos 2=m_5", false, False),
     ]);
@@ -2588,7 +2564,6 @@ fn e1_11_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない行列の極限を、数の文字として計算する）"]
 fn e1_11_wrong_1() {
     check(&[
         (&[r"f(X)=X^( 3)", r"g(P)=P^( 2)", r"k(X)=XAX"], r"@lim(t,0) ((f(X+tH)-f(X))/(t))=3X^(2)H", false, NotTrue),
@@ -2629,7 +2604,6 @@ fn e1_13_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（f′ の後ろの [ ] をガウス記号と読む）"]
 fn e1_13_wrong_8() {
     check(&[
         (&[r"f(X)=X^( 2)", r"X= ⟦1,0;0,1⟧", r"H= ⟦0,3;0,0⟧", r"g(x)=x^(3)"], r"g'(2) @gauss(((1)/(2)))", false, Number(6.0)),
@@ -2655,7 +2629,6 @@ fn e2_10_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない関数を汎関数に渡すと、数として積分する）"]
 fn e2_10_wrong_9() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)", r"v(x)=x", r"g(t)= @int(x,0,1)((u(x)+tv(x))^(2))"], r"DF(u) @gauss(v) = @lim(t,0) ((F(u+tv)-F(u))/(t))", true, True),
@@ -2673,7 +2646,6 @@ fn e2_11_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（決めていない関数を汎関数に渡すと、数として積分する）"]
 fn e2_11_wrong_9() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u'(x)^(2))", r"E(u)= @int(x,0,1)(u(x))"], r"DE(u) @gauss(v) = @lim(t,0) ((E(u+tv)-E(u))/(t))", true, True),
@@ -2737,13 +2709,12 @@ fn a2_2b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a2_2b_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(xy)(0,0)", false, Number(-1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(yx)(0,0)", false, Number(1.0)),
-        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@at(@diff(y) @diff(x) f(x,y),x,0,y,0)", false, Number(-1.0)),
-        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@at(@diff(x) @diff(y) f(x,y),x,0,y,0)", false, Number(1.0)),
+        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@argat(@diff(y) @diff(x)  f,0,0)", false, Number(-1.0)),
+        (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@argat(@diff(x) @diff(y)  f,0,0)", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@restrict(@diff(x) @diff(y) f,(0,0))", false, Number(1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@diff(y) @diff(x) f(0,0)", false, Number(-1.0)),
         (&[r"f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@diff(x) @diff(y) f(0,0)", false, Number(1.0)),
@@ -2771,7 +2742,6 @@ fn a2_10b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn a2_10b_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((xy)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(xy)(0,0)", false, Nothing),
@@ -2792,7 +2762,6 @@ fn b_3b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn b_3b_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((xy)/(sqrt(x^(2)+y^(2)))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(x)(0,0)", false, Number(0.0)),
@@ -2821,7 +2790,6 @@ fn b_8b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn b_8b_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases((x^(2)+y^(2)) sin ((1)/(sqrt(x^(2)+y^(2)))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(x)(0,0)", false, Number(0.0)),
@@ -2869,7 +2837,6 @@ fn c_2b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn c_2b_wrong_2() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(2)y)/(x^(4)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"f_(x)(0,0)", false, Number(0.0)),
@@ -2995,7 +2962,6 @@ fn e3_6b_right() {
 }
 
 #[test]
-#[ignore = "未対応: 間違った答え（1 点だけ決め直した点の導関数を、近くの枝の式で出す）"]
 fn e3_6b_wrong_2() {
     check(&[
         (&[r"f(x,y,z)= @cases(((xyz)/(x^(2)+y^(2)+z^(2))), (x^(2)+y^(2)+z^(2)≠0); 0, (x^(2)+y^(2)+z^(2)=0))"], r"f_(x)(0,0,0)", false, Number(0.0)),

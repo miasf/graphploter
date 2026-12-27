@@ -612,6 +612,37 @@ fn numbered(line: &str) -> String {
     out
 }
 
+/// 括弧でくくった式の導関数 $(|x|)''$・$(\cos x\,H)'$ を `D^(2)(…)`・`D(…)` に。δ の無い行は、段の関数 H と x のある括弧だけ
+/// （跳びの無い式の導関数は、ふつうの微分のまま）。1 つも無ければ None
+fn grouped(line: &str, delta: bool) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if s.tok(k) != Some(&Tok::LParen) || s.start(k) < from {
+            continue;
+        }
+        // f(x)'・sin(x)' は括弧の式ではない
+        if k > 0 && !matches!(s.tok(k - 1), Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_) | Tok::LParen | Tok::Rel(_))) {
+            continue;
+        }
+        let Some(end) = s.close(k) else { continue };
+        let next = s.after_primes(end);
+        let n = next - end - 1;
+        let has = |v: &str| (k + 1..end).any(|j| matches!(s.tok(j), Some(Tok::Var(w)) if w == v));
+        if !(1..=6).contains(&n) || !(delta || has("H") && has("x")) {
+            continue;
+        }
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&if n == 1 { " D".to_string() } else { format!(" D^({n})") });
+        out.push_str(&s.chars(s.start(k), s.end(end)));
+        from = s.end(next - 1);
+    }
+    (from > 0).then(|| {
+        out.push_str(&s.chars(from, s.len()));
+        out
+    })
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // H・δ を自分で決めていれば、書き直さない
     let own = |n: &str| taken(sheet, n) || sheet.params.contains_key(n);
@@ -620,11 +651,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let pairing = line.contains("@dot(");
     // H' は、常微分方程式の行 H′ = −H の未知の名前かもしれないので、δ か積分のある行だけ
     let step = line.contains("H'") && line.contains("@int") && !taken(sheet, "H") && !sheet.params.contains_key("H");
-    if !delta && !pairing && !step && !line.trim_start().starts_with('D') || taken(sheet, "D") {
+    let primed_group = line.contains(")'") && line.contains('H');
+    if !delta && !pairing && !step && !primed_group && !line.trim_start().starts_with('D') || taken(sheet, "D") {
         return Ok(None);
     }
-    let Some(s) = Scan::new(line) else { return Ok(None) };
     let h = !taken(sheet, "H") && !sheet.params.contains_key("H");
+    // (|x|)''・(e^x H)' は D^2(|x|)・D(e^x H) と同じ
+    let grouped = if delta || h && line.contains(")'") { grouped(line, delta) } else { None };
+    let line = grouped.as_deref().unwrap_or(line);
+    let Some(s) = Scan::new(line) else { return Ok(None) };
     let single = |f: &str| function(sheet, f).is_some_and(|(a, r)| a.len() == 1 && !r.contains(['⦃', '⟦', '∧', '∨']));
     let known = |f: &str| f == "delta" && delta || f == "H" && h || single(f);
     // 微分があるか（δ だけの積分・等式は、ほかの道の受け持ち）

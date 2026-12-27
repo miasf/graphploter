@@ -615,6 +615,13 @@ impl<'a> Calc<'a> {
                     order[0] = *primes;
                     return Some(Ok(self.fun(name, order, args)));
                 }
+                // 関数どうしの式 fg・f∘g・f+cg に付けた名前（L(fg)(x) の引数）
+                if let (Some(Def::Value(e)), [_]) = (self.defs.get(name).cloned(), args.as_slice()) {
+                    const X: &str = "#x";
+                    if let Some(body) = self.at_point(&e, &Expr::Var(X.into())) {
+                        return Some(self.applied(&[X.to_string()], &body, args, k));
+                    }
+                }
                 let Some(Def::Function { args: letters, body }) = self.defs.get(name).cloned() else { return Some(Err(format!("関数 {} が決まっていません", crate::expand::screen_name(name)))) };
                 if letters.len() != args.len() || k > 0 && args.len() != 1 {
                     return Some(Err(format!("{} の引数の数が違います", crate::expand::screen_name(name))));
@@ -677,6 +684,26 @@ impl<'a> Calc<'a> {
             })(),
             _ => return None,
         })
+    }
+
+    /// 関数どうしの式 $fg$・$f\circ g$・$3f-g$ の、点 `x` での値の式。関数が 1 つも無ければ None
+    fn at_point(&self, e: &Expr, x: &Expr) -> Option<Expr> {
+        let function = |n: &String| self.opaque.contains(n) || matches!(self.defs.get(n), Some(Def::Function { args, .. }) if args.len() == 1);
+        match e {
+            Expr::Var(n) if function(n) => Some(Expr::Apply { name: n.clone(), primes: 0, args: vec![x.clone()] }),
+            Expr::Prime { name, order } if function(name) => Some(Expr::Apply { name: name.clone(), primes: *order, args: vec![x.clone()] }),
+            Expr::Op { op, args } if op == "compose" => args.iter().rev().try_fold(x.clone(), |x, f| self.at_point(f, &x)),
+            Expr::Neg(a) => Some(Expr::Neg(Box::new(self.at_point(a, x)?))),
+            Expr::Bin(op, a, b) => {
+                let (p, q) = (self.at_point(a, x), self.at_point(b, x));
+                if p.is_none() && q.is_none() {
+                    return None;
+                }
+                let part = |p: Option<Expr>, e: &Expr| Box::new(p.unwrap_or_else(|| e.clone()));
+                Some(Expr::Bin(*op, part(p, a), part(q, b)))
+            }
+            _ => None,
+        }
     }
 
     /// 関数の本体に引数を入れた値（`k` 回微分してから）

@@ -67,5 +67,37 @@ export const SAMPLES: ViewSamples = {
         { latex: R`q^2=v^2`, options: { color: RED } },
       ],
     },
+    // 四元数（core/src/textbook/hypercomplex.rs）。元は、数 1 つと矢印 1 本の組
+    {
+      label: '内積と外積は、もともと 1 つの掛け算だった — 数 1 つと矢印 1 本を組にしたものが四元数。青と緑の矢印を四元数として掛けると、数の部分に内積（の符号を変えたもの）、矢印の部分に外積（赤）が、いっぺんに出てくる。順番を入れ替えると、赤だけが逆を向く（s を ▶）',
+      openFolder: true,
+      play: 's',
+      view: { dims: 3, half: 5 },
+      items: [
+        { latex: 's=1', param: 's', options: slider(0, 6.2, 0.1) },
+        { latex: R`\mathbf u=\left(2,0,0\right)`, options: { color: BLUE } },
+        { latex: R`\mathbf v=\left(2\cos s,2\sin s,0\right)`, options: { color: GREEN } },
+        { latex: R`\mathbf u\mathbf v\text{ in }\mathbb{H}`, options: { color: RED } },
+        { latex: R`\mathbf v\mathbf u\text{ in }\mathbb{H}`, options: { color: RED, visible: false } },
+        { latex: R`\left(0,\mathbf u\right)\left(0,\mathbf v\right)=\left(-\mathbf u\cdot\mathbf v,\mathbf u\times\mathbf v\right)\text{ in }\mathbb{H}`, options: { color: RED } },
+        { latex: R`\mathbf u\cdot\mathbf v=-\frac{\mathbf u\mathbf v+\mathbf v\mathbf u}{2}\text{ in }\mathbb{H}`, options: { color: PURPLE } },
+        { latex: R`\mathbf u\times\mathbf v=\frac{\mathbf u\mathbf v-\mathbf v\mathbf u}{2}\text{ in }\mathbb{H}`, options: { color: PURPLE } },
+      ],
+    },
+    {
+      label: '半分の角度を 2 回掛けると、矢印が回る — 青い矢印を、緑の軸のまわりに回す。左から q を掛けただけでは、数の部分が混ざって矢印だけでは済まない。右から逆数も掛けると、角 s だけ回った赤い矢印になる。q を −q に替えても、同じ回転（s を ▶）',
+      openFolder: true,
+      play: 's',
+      view: { dims: 3, half: 5 },
+      items: [
+        { latex: 's=1', param: 's', options: slider(0, 12.5, 0.1) },
+        { latex: R`\mathbf n=\frac{1}{\sqrt{3}}\left(1,1,1\right)`, options: { color: GREEN } },
+        { latex: R`\mathbf v=\left(3,0,0\right)`, options: { color: BLUE } },
+        { latex: R`q=e^{\frac{s}{2}\mathbf n}\in\mathbb{H}`, options: { color: PURPLE, visible: false } },
+        { latex: R`q\mathbf vq^{-1}\text{ in }\mathbb{H}`, options: { color: RED } },
+        { latex: R`q\mathbf vq^{-1}=\left(\cos s\right)\mathbf v+\left(\sin s\right)\left(\mathbf n\times\mathbf v\right)+\left(1-\cos s\right)\left(\mathbf n\cdot\mathbf v\right)\mathbf n\text{ in }\mathbb{H}`, options: { color: RED } },
+        { latex: R`\left(-q\right)\mathbf v\left(-q\right)^{-1}=q\mathbf vq^{-1}\text{ in }\mathbb{H}`, options: { color: PURPLE } },
+      ],
+    },
   ],
 }

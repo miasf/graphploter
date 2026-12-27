@@ -100,7 +100,6 @@ fn check(table: &[(&str, &str, &str)]) {
 // ---------------------------------------------------------------- 間違った値・真偽（‼）
 
 #[test]
-#[ignore = "未対応: 割り算のある自分の演算子の等式を、いつも「真」と言う"]
 fn own_operator_quotients_are_not_always_true() {
     check(&[
         ("S(p)(x)=((p'''(x))/(p'(x)))-((3)/(2))(((p''(x))/(p'(x))))^(2)", "S(f∘g)(x)=S(f)(g(x))+S(g)(x)", "偽"),
@@ -112,7 +111,6 @@ fn own_operator_quotients_are_not_always_true() {
 }
 
 #[test]
-#[ignore = "未対応: 定義の中の xH(x) を x·H·x と読む"]
 fn heaviside_in_a_definition_keeps_its_argument() {
     check(&[
         ("f(x)=xH(x)", "D^(2)f= {delta}", "真"),
@@ -124,7 +122,6 @@ fn heaviside_in_a_definition_keeps_its_argument() {
 }
 
 #[test]
-#[ignore = "未対応: (…)′ が跳び・折れ目を見ない微分になり、δ と比べて間違える"]
 fn a_prime_on_parentheses_is_the_same_derivative() {
     check(&[
         ("", "( abs(x))''=2 dirac (x)", "真"),
@@ -140,7 +137,6 @@ fn a_prime_on_parentheses_is_the_same_derivative() {
 }
 
 #[test]
-#[ignore = "未対応: ふつうの積分の中の H(x) を文字 H·x と読み、反例を出す"]
 fn heaviside_inside_an_ordinary_integral() {
     check(&[
         ("phi (x)=e^(-x^(2))", "- @int(x,-∞,∞)(H(x) phi '(x)) = phi (0)", "真"),
@@ -149,7 +145,6 @@ fn heaviside_inside_an_ordinary_integral() {
 }
 
 #[test]
-#[ignore = "未対応: 外挿の誤差 1e-7 を見ずに等式を「偽」と言う"]
 fn grunwald_letnikov_is_compared_with_its_error() {
     check(&[
         ("f(x)=x", "@glfd(1/2) f(1)=D^(1/2)f(1)", "真"),
@@ -159,7 +154,6 @@ fn grunwald_letnikov_is_compared_with_its_error() {
 }
 
 #[test]
-#[ignore = "未対応: ∀ を 2 つ重ねた √ の条件の所属を、12 等分の点の近似で「偽」と言う"]
 fn two_quantifiers_with_a_root() {
     check(&[
         ("", "(((3)/(5)),((4)/(5)))∈ ⦃(a,b)∣@forall(x) @forall(y) sqrt(x^(2)+y^(2))>=ax+by⦄", "真"),
@@ -169,12 +163,11 @@ fn two_quantifiers_with_a_root() {
 }
 
 #[test]
-#[ignore = "未対応: 組で受け取る仮引数 e・i を、数の e・虚数単位と読む"]
 fn parameters_named_e_or_i_in_a_pair() {
     check(&[
         ("d((a,b),(c,e))= abs(a-c)+ abs(b-e) ; {gamma} (t)=(t,t^(2))", "@lim(s,1) ((d( {gamma} (s), {gamma} (1)))/(abs(s-1)))", "~3"),
         ("d((a,b),(c,e))= abs(a-c)+ abs(b-e)", "d((1,2),(2,4))", "~3"),
-        ("d((a,b),(c,e))= abs(a-c)+ abs(b-e) ; g(s)=(s,s^(2))", "d(g(2),g(1))", "~3"),
+        ("d((a,b),(c,e))= abs(a-c)+ abs(b-e) ; g(s)=(s,s^(2))", "d(g(2),g(1))", "~4"),
         ("d((a,b),(c,e))= abs(a-c)+ abs(b-e)", "@lim(s,1) ((d((s,s^(2)),(1,1)))/(abs(s-1)))", "~3"),
         ("d((a,b),(c,e))=c+e", "d((0,0),(1,2))", "~3"),
         ("d((a,b),(c,i))=c+i", "d((0,0),(1,2))", "~3"),

@@ -108,6 +108,30 @@ fn declared(sheet: &Sheet, chars: &[char], line: &str, c: char, v: char) -> bool
     told || primed || ratio || bare.contains(&call)
 }
 
+/// 決めた $x(t)$・$y(t)$・$z(t)$ の呼び出しを、その式に（座標と同じ名前の関数は、名前で呼べないため）
+fn inlined(line: &str, sheet: &Sheet) -> String {
+    use crate::parser::Tok;
+    let Some(s) = crate::generic::Scan::new(line) else { return line.into() };
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(c)) = s.tok(k).filter(|c| matches!(c, Tok::Var(c) if matches!(c.as_str(), "x" | "y" | "z")) && s.start(k) >= from) else { continue };
+        let Some((letters, body)) = super::function(sheet, c).filter(|f| f.0.len() == 1 && s.tok(k + 1) == Some(&Tok::LParen)) else { continue };
+        let Some(end) = s.close(k + 1) else { continue };
+        let arg = inlined(&s.arguments(k + 1, end).join(","), sheet);
+        out.push_str(&s.chars(from, s.start(k)));
+        let Some(b) = crate::generic::Scan::new(&body) else { return line.into() };
+        let (mut put, mut at) = (String::new(), 0);
+        for j in b.uses(&letters[0]).collect::<Vec<_>>() {
+            put.push_str(&b.chars(at, b.start(j)));
+            put.push_str(&format!("({arg})"));
+            at = b.end(j);
+        }
+        out.push_str(&format!("({}{})", put, b.chars(at, b.len())));
+        from = s.end(end);
+    }
+    out + &s.chars(from, s.len())
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains(MARK) {
         return Ok(None);
@@ -122,8 +146,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         't' => &['x', 'y', 'z'],
         _ => &[],
     };
+    // x(t)=t^3 と決めた行があれば、その式で（決まっていない関数ではない）
+    let known = |c: char| super::function(sheet, &c.to_string()).is_some_and(|f| f.0.len() == 1);
+    let written = |c: char| chars.windows(2).any(|w| w[0] == c && w[1] == '(') && !line.contains(&format!("{c}'"));
     let inside = |c: char| found.iter().any(|m| (m.body.0..m.body.1).any(|k| chars[k] == c && dependent_letter(&chars, k)));
-    let moving: Vec<char> = candidates.iter().copied().filter(|c| inside(*c) && !sheet.params.contains_key(&c.to_string())).collect();
+    let moving: Vec<char> = candidates.iter().copied().filter(|c| inside(*c) && !sheet.params.contains_key(&c.to_string()) && !(known(*c) && written(*c))).collect();
+    // 決めた x(t) だけの等式は、式のまま両辺を比べる
+    if moving.is_empty() && line.matches('=').count() == 1 && candidates.iter().any(|c| known(*c) && written(*c)) && !line.contains(|c| "∈⦃⇔⇒∧∨¬∀∃".contains(c)) {
+        return formula::row(&inlined(&plain(line), sheet), BTreeSet::new(), sheet, "式のまま計算すると", notes).map(Some);
+    }
     if moving.is_empty() || line.contains(|c| "∈⦃⇔⇒∧∨¬∀∃".contains(c)) {
         return Ok(Some(plain(line)));
     }

@@ -6,6 +6,8 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
+//! | [`named`] | $\frac{\partial f}{\partial x}(1,5)$ の $x$ は $f$ の行の引数の名前 |
+//! | [`point`] | 場合分けの境目・折れ目の $f'(a)$・$f_{xy}(a,b)$（定義の極限） |
 //! | [`subgradient`] | 劣微分 $\partial f(a)$・クラークの劣微分 $\partial_Cf(a)$ |
 //! | [`sided`] | $D_+f(a)$・$D_-f(a)$・$f'_+(a)$・$f'(a+0)$・$D^+f(a)$（ディニ微分）・$D_{\mathrm{sym}}f(a)$（対称微分） |
 //! | [`matrix`] | 行列の写像の $Df(X)[H]$・$D\det(A)[H]$（積の順を保つ） |
@@ -36,8 +38,10 @@ mod distribution;
 mod formula;
 mod functional;
 mod matrix;
+mod named;
 pub(crate) mod operators;
 mod planes;
+mod point;
 mod products;
 pub(crate) mod show;
 mod sided;
@@ -48,7 +52,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[along::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
+const STEPS: &[Step] = &[along::read, point::read, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -62,6 +66,35 @@ fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
     (name || crate::parser::definition_head(&format!("{head}=0")).is_some()).then_some((head, body))
 }
 
+/// 画面が `@argat(…)` と書いた、点での偏微分を、関数の行の引数の名前で開く。1 つも無ければ None
+pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Read {
+    let marked = src.contains(named::NAME) || rows.iter().any(|r| r.contains(named::NAME));
+    if !marked && !rows.iter().any(|r| r.contains("@diff(") && r.contains(',')) {
+        return Ok(None);
+    }
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let sheet = Sheet::new(params, &lines, rows);
+    let mut found = marked;
+    for k in 0..rows.len() {
+        if let Some(t) = named::valued(&rows[k], &sheet) {
+            rows[k] = t.trim().into();
+            found = true;
+        }
+    }
+    if !found {
+        return Ok(None);
+    }
+    for r in rows.iter_mut() {
+        if r.contains(named::NAME) {
+            let t = named::read(r, &sheet, &mut Vec::new())?.filter(|t| !t.contains(named::NAME));
+            *r = t.ok_or("点での偏微分の式を読めません")?.trim().into();
+        }
+    }
+    // ほかの行の誤りは、その行を読むときに言う（印を残すと、ここへ戻り続ける）
+    let line = |l: &String| named::read(l, &sheet, &mut Vec::new()).ok().flatten().or_else(|| (!l.contains(named::NAME)).then(|| l.clone())).unwrap_or_default();
+    Ok(Some(lines.iter().map(line).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")))
+}
+
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
@@ -71,6 +104,10 @@ pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> R
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !maybe(line) {
         return Ok(None);
+    }
+    // f_(xy)=f_(yx) は、名前を決める行と同じ形
+    if let Some(t) = point::identity(line, sheet) {
+        return Ok(Some(t));
     }
     let Some((head, body)) = definition(line, sheet) else { return opened(line, sheet, notes) };
     // 値にして消した名前は、行の全体の文で覚える
@@ -119,7 +156,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;
@@ -238,7 +275,12 @@ pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, Strin
         if let Some(n) = crate::textbook::hypercomplex::defines(row.source) {
             crate::expand::mark_def_line(&n, None);
         }
-        return Ok(Shaped::Scene(crate::scene::Scene::new(a.kind)));
+        let mut scene = crate::scene::Scene::new(a.kind);
+        if let Some(to) = crate::textbook::hypercomplex::arrow(row.source) {
+            use crate::scene::{Arrow, Role};
+            scene.arrows.push(Arrow { role: Role::Main, tone: 0, from: [0.0; 3], to, tag: String::new() });
+        }
+        return Ok(Shaped::Scene(scene));
     }
     Ok(match operators::row(row.source, row.params) {
         None => Shaped::No,

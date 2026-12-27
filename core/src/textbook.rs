@@ -40,6 +40,10 @@
 //! | [`partial_bounds`] | $\forall N$ の中の $\bigcap_{n=1}^{N}U_n$ を、端の番号の区間に（文書 42 の ST9） |
 //! | [`padic`] | $p$ 進の $\lvert x\rvert_p$・$v_p(x)$ を、分数の値と割り切れる条件に（文書 42 の ST9） |
 //! | [`unbounded`] | 段の共通部分に付けた名前 $C=\bigcap_nC_n$ を開く（文書 42 の ST9） |
+//! | [`tuple_conditions`] | 場合分けの条件 $(x,y)\ne(0,0)$ は $x\ne0\lor y\ne0$ |
+//! | [`densities`] | 決めた測度の $\frac{d\nu}{d\lambda}(2)$・$d\nu=2x\,d\mu$ は密度 |
+//! | [`lie_letters`] | ベクトル場 $X$ の $L_X$ はリー微分・関数の $\delta f$ は余微分 |
+//! | [`plain_letters`] | 決めていない $H(x)$ は段の関数・引数の名前に使った $e$・$i$ は引数 |
 //! | [`principal`] | 主値の名前 $\operatorname{Log}$・$\operatorname{Arg}$（自分で決めた名前なら、その定義） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
@@ -85,6 +89,10 @@ pub(crate) mod padic;
 mod partial_bounds;
 mod patterns;
 pub(crate) mod permutations;
+mod densities;
+pub(crate) mod tuple_conditions;
+mod lie_letters;
+mod plain_letters;
 pub(crate) mod principal;
 mod point_classes;
 mod quantities;
@@ -124,7 +132,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[index_rows::read, captures::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read, domains::read, solutions::read];
+const STEPS: &[Step] = &[plain_letters::steps, index_rows::read, captures::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, paths::read, domains::read, solutions::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 
@@ -211,10 +219,24 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             depends(new, used.clone());
         }
     }
+    // 引数の名前の e・i と、定義の中の段の関数 H(x)
+    let mut changed = now.is_some();
+    let mut lines: Vec<String> = now.take().unwrap_or(listed);
+    for (step, with_rows) in [(plain_letters::arguments as Step, true), (plain_letters::steps, false)] {
+        let sheet = Sheet::new(params, &lines, rows);
+        for l in lines.iter_mut() {
+            if let Some(t) = step(l, &sheet, &mut Vec::new())? {
+                remember(l, &t, Vec::new());
+                *l = t;
+                changed = true;
+            }
+        }
+        if with_rows {
+            step_rows(step, &sheet, rows)?;
+        }
+    }
     // 微分の書き方（文書 41 の CG2）。値の行の計算は重いことがあるので、ほかの行は定義の行だけ開く
     {
-        let mut changed = now.is_some();
-        let mut lines: Vec<String> = now.take().unwrap_or(listed);
         let sheet = Sheet::new(params, &lines, rows);
         for l in lines.iter_mut() {
             let mut notes = Vec::new();
@@ -224,7 +246,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
                 changed = true;
             }
         }
-        step_rows(crate::derivatives::read, &sheet, rows)?;
+        for step in [lie_letters::read, densities::read, crate::derivatives::read] {
+            step_rows(step, &sheet, rows)?;
+        }
         if changed {
             now = Some(lines);
         }
@@ -257,7 +281,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
 }
 
 impl<'a> Sheet<'a> {
-    fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
+    pub(crate) fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
         Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new() }
     }
 

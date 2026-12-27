@@ -117,7 +117,7 @@ pub(super) fn name_of(text: &str) -> Option<String> {
     let word = !name.is_empty() && name.chars().all(char::is_alphanumeric) && !name.starts_with(|c: char| c.is_ascii_digit());
     let bare = |s: &str| s.replace([' ', '{', '}'], "");
     let same = bare(&crate::views::written(&name)) == bare(t);
-    (word && same && crate::expand::definable(&name)).then_some(name)
+    (word && same && crate::expand::callable(&name)).then_some(name)
 }
 
 /// 行を測度の行と読めれば、名前と中身（全部の行で呼ばれるので、文字の並びで早く返す）
