@@ -2,7 +2,7 @@
   // 複素数まで広げた等式の影の札（complexShadow.ts）。どちらの影かを選び、影の 1 点 p（虚部の影なら q）を決めて、その上の解の全体を小さな図と文で出す。
   // グラフの左下に重ねるので、式の一覧の位置は動かない。札の高さは、点を動かしても変わらない（文の場所を取っておく）
   import EditableValue from './EditableValue.svelte'
-  import { drawFigures, shadowWords, type ComplexShadow, type Figures, type ShadowSide, type ShadowSummary } from './complexShadow'
+  import { drawFigures, readable, shadowWords, type ComplexShadow, type Figures, type ShadowSide, type ShadowSummary } from './complexShadow'
 
   interface Props {
     index: number
@@ -33,7 +33,7 @@
 
   // ---- 解の図 ----
   const W = 268
-  const H = $derived(height < 460 ? 110 : 170)
+  const H = $derived(height < 460 || width < 480 ? 100 : 170)
   let turn = $state<[number, number]>([0.6, 0.42])
   const n = $derived(vars.length)
   /** 図の大きさ（解が入る切りのよい数。点を動かしても跳ねないように、2 倍ごと） */
@@ -68,7 +68,7 @@
     el.addEventListener('pointercancel', up)
   }
   const told = $derived(
-    problem || (over === null ? '計算中…' : over.state === 'empty' ? `この点の上に解はありません（影の外）` : over.state === 'undecided' ? (over.why ?? '') : (over.words ?? '')),
+    problem || (over === null ? '計算中…' : over.state === 'empty' ? `この点の上に解はありません（影の外）` : over.state === 'undecided' ? (over.why ?? '') : readable(over.words ?? '')),
   )
 </script>
 
@@ -99,7 +99,7 @@
   </svg>
   <div class="point">
     {#each vars as v, k (v)}
-      <span><i>{own} {v}</i> = <EditableValue chars={6} value={tidy(shadow.at[k] ?? 0)} label="{own} {v}" onChange={(x) => onPoint(vars.map((_, j) => (j === k ? x : (shadow.at[j] ?? 0))))} /></span>
+      <span><i>{own} {v}</i>{n < 3 ? ' = ' : ' '}<EditableValue chars={n < 3 ? 6 : 4} value={tidy(shadow.at[k] ?? 0)} label="{own} {v}" onChange={(x) => onPoint(vars.map((_, j) => (j === k ? x : (shadow.at[j] ?? 0))))} /></span>
     {/each}
   </div>
   <p class="told" title={told}><b>この点の上の {other}:</b> {told}</p>
@@ -198,9 +198,13 @@
     stroke: var(--panel);
     stroke-width: 1.5;
   }
+  .point span {
+    white-space: nowrap;
+  }
   .point {
     display: flex;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 4px;
     height: 26px;
     align-items: center;
   }

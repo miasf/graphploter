@@ -3983,6 +3983,13 @@ export class Viewer {
     this.onViewRect?.(r.view, r.moving, true)
   }
 
+  /** 計算する範囲を捨てたが視点は動かしていない: 今の画面を、止まった画面としてその場で知らせ直す（動かないと知らせが来ず、設定の箱だけで計算してしまう） */
+  tellView() {
+    if (!this.watchingView()) return
+    const r = this.viewWatch.jump(this.coordViewRect())
+    this.onViewRect?.(r.view, r.moving, false)
+  }
+
   /** 表示範囲の外を切る横・奥の平面と、画素ごとに描く四角形を置く長方形（2D で計算する範囲があればそれ、無ければ設定の表示範囲） */
   private planeRect(): { xmin: number; xmax: number; ymin: number; ymax: number } | null {
     const r = this.flat && this.view2dCompute ? this.flatCompute : null

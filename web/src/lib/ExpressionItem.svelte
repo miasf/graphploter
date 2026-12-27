@@ -181,6 +181,8 @@
     onHidden: (patch: Partial<HiddenStyle>) => void
     /** 座標を複素数にする・やめる */
     onComplexCoords: (on: boolean) => void
+    /** 複素数の解の影（等式の行。lib/complexShadow.ts）を出す・消す */
+    onComplexShadow?: (on: boolean) => void
     /** 次元の設定の断面の値（座標の番号順）と、スライダーの範囲 */
     globalSlice: number[]
     /** 次元の設定で「範囲」にしている（範囲で重ねる）座標の番号 */
@@ -575,6 +577,7 @@
     onComplexMode,
     onHidden,
     onComplexCoords,
+    onComplexShadow,
     globalSlice,
     rangedCoords,
     sliceMin,
@@ -2085,7 +2088,7 @@
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
     {#if (viewChoices || complexButton) && item.visible}
-      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
+      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
@@ -3679,6 +3682,12 @@
               <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
               座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
             </label>
+            {#if onComplexShadow && /=/.test(item.latex)}
+              <label class="check">
+                <input type="checkbox" checked={!!item.complexShadow} onchange={(e) => onComplexShadow(e.currentTarget.checked)} />
+                複素数の解の影（解の実部が動ける所を重ね、選んだ 1 点の上の虚部を全部出す）
+              </label>
+            {/if}
           {/if}
           <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
                （前は辺だけにすると「辺だけ描く」のチェックが面の側にしか無く、消えて戻せなかった） -->

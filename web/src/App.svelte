@@ -61,6 +61,9 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { firstView, paintsValues } from './lib/viewChoices'
+  import { SHADOW_ID_BASE } from './lib/shadowSection'
+  import ComplexShadowCard from './lib/ComplexShadowCard.svelte'
+  import { drawFigures, shadeStarts, onScreen, readShadow, shadeText, shadeAxes, type ComplexShadow, type Figures, type ShadowSummary } from './lib/complexShadow'
   import { complexCoordsOff, complexCoordsOn, dimsFor, mentionsZ, partName, savedComplexFrom } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
@@ -1288,6 +1291,7 @@
     if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
     // 複素数の行の、押した点と断面の線の両端（complexRow.ts）
     if (complexPicture?.id === item.id) list.push(...complexPicture.params, ...complexPicture.handles)
+    if (shadePicture?.id === item.id && shadePicture.handle) list.push({ kind: 'probe', role: 'shadow', at: shadePicture.handle })
     viewer.setHandles(item.id, list)
     notePaneHandles(item.id, list)
   }
@@ -1303,7 +1307,8 @@
     if (item && held.kind === 'class') return moveClass(item, held, p, ray)
     const h = viewer?.handlesOf(id)[k]
     if (!item || !h) return
-    if (h.kind === 'probe') return dragComplex(item, h.role, p, span)
+    if (h.kind === 'probe' && h.role === 'shadow') return dragShade(item, p, span)
+    if (h.kind === 'probe') return dragComplex(item, h.role as 'probe' | 'p' | 'q', p, span)
     if (h.kind === 'julia') {
       // 押した点の札は、前に押した点のもの（c とずれるので消す）
       viewer?.showPick(null)
@@ -1943,6 +1948,7 @@
       paintRange: validRange(it.paintRange),
       sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
+      complexShadow: it.complexShadow,
       declared: savedBound(it.declared),
       spanned: savedSpanBound(it.spanned),
       joined: it.joined || undefined,
@@ -2251,6 +2257,7 @@
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
       complexRow: savedComplexRow(si.complexRow),
+      complexShadow: readShadow(si.complexShadow),
       multiRow: savedMultiRow(si.multiRow),
       shadow: savedShadow(si.shadow),
       declared: restoredBound(si.declared),
@@ -6211,6 +6218,7 @@
     else if (!ctx) ndSections.delete(item.id)
     const inWorld = !ctx && placeSection(item)
     if (!ctx) syncShell(item)
+    if (!ctx) askShade(item)
     if (!inWorld && !res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
     if (!res.mesh.transformOnly) noteKnotRow(item, req, res.mesh, target)
@@ -10166,6 +10174,7 @@
    * やめたら、ほかに入れている行が無ければ、入れる前の次元と表示する軸に戻す（lib/complexCoords.ts。文書 14 の区切りの直し 組 A）
    */
   function setComplexCoords(item: PlotItem, on: boolean) {
+    if (on && item.complexShadow) setShade(item, false)
     item.complexCoords = on
     const others = items.filter((it) => it !== item)
     // 虚部の軸は 3D でしか見えないので、2D から入れたら 3D にする（外したら 2D に戻す）
@@ -12253,6 +12262,101 @@
   let worldTurnedAt = -Infinity
   let shellTimer = 0
   const turningWorld = () => performance.now() - worldTurnedAt < 180
+  // ---- 複素数まで広げた解の影（lib/complexShadow.ts・ComplexShadowCard.svelte） ----
+  /** 影を出している行（1 つだけ） */
+  const shadeItem = $derived(items.find((it) => it.complexShadow && it.visible && !it.error && !it.param) ?? null)
+  let shadeRead = $state.raw<{ id: number; key: string; summary: ShadowSummary | null; over: Figures | null; problem: string } | null>(null)
+  const shadeRun = { busy: false, again: false, drawn: '' }
+  function setShade(item: PlotItem, on: boolean) {
+    for (const it of items) if (it !== item && it.complexShadow) setShade(it, false)
+    if (on && item.complexCoords) setComplexCoords(item, false)
+    item.complexShadow = on ? { side: 're', at: [] } : undefined
+    if (on) return askShade(item)
+    shadeRead = null
+    shadeRun.drawn = ''
+    viewer?.setRangeShell(item.id, null)
+  }
+  function changeShade(item: PlotItem, patch: Partial<ComplexShadow>) {
+    if (!item.complexShadow) return
+    item.complexShadow = { ...item.complexShadow, ...patch }
+    askShade(item)
+  }
+  /** 影の形（式・スライダーが変わったときだけ）と、今の点の上の解を頼む。計算中に変わったら、終わってからもう 1 回 */
+  function askShade(item: PlotItem) {
+    const base = poiBase.get(item.id)
+    if (!item.complexShadow || item !== shadeItem || !base) return
+    if (shadeRun.busy) return void (shadeRun.again = true)
+    shadeRun.busy = true
+    void (async () => {
+      const key = JSON.stringify([base.source, base.params, base.definitions])
+      let now = shadeRead?.id === item.id && shadeRead.key === key ? shadeRead : null
+      try {
+        if (!now?.summary) {
+          const summary = (await askView(base, 'complexshadow', 'summary')).head as unknown as ShadowSummary
+          now = { id: item.id, key, summary, over: shadeRead?.id === item.id ? shadeRead.over : null, problem: '' }
+          if (item.complexShadow) shadeRead = now
+        }
+        const n = now.summary!.vars.length
+        const s = item.complexShadow
+        if (!s) return
+        const vars = now.summary!.vars.join(',')
+        const solve = async (c: ComplexShadow) => (await askView(base, 'complexshadow', `${c.side === 're' ? 'over' : 'under'};${vars};${c.at.join(',')}`)).head.solutions as Figures
+        if (s.at.length !== n) {
+          // 開いたとき: 上に解のある点から始める（無ければ 1 つ目）
+          const starts = [...shadeStarts(n, Math.min(domain.xmax - domain.xmin, domain.ymax - domain.ymin) / 2), ...(now.summary!.re.parts ?? []).flatMap((p) => p.points ?? [])]
+          let at = starts[0]
+          for (const c of now.summary!.re.state === 'empty' ? [] : starts) if ((await solve({ ...s, at: c })).state !== 'empty') { at = c; break }
+          if (!item.complexShadow) return
+          item.complexShadow = { ...item.complexShadow, at }
+        }
+        await paintShade(item, base, now.summary!)
+        if (!item.complexShadow) return
+        const over = await solve(item.complexShadow)
+        if (item.complexShadow) shadeRead = { ...now, over, problem: '' }
+      } catch (e) {
+        if (item.complexShadow) shadeRead = { id: item.id, key, summary: now?.summary ?? null, over: null, problem: e instanceof Error ? e.message : String(e) }
+      }
+    })().finally(() => {
+      shadeRun.busy = false
+      if (shadeRun.again) {
+        shadeRun.again = false
+        askShade(item)
+      }
+    })
+  }
+  /** 実部の影を、図に薄く重ねる（虚部の影は別の空間なので、図には重ねない） */
+  async function paintShade(item: PlotItem, base: PlotRequest, summary: ShadowSummary) {
+    const text = item.complexShadow?.side === 're' && shadeAxes(summary.vars) ? shadeText(summary.re) : null
+    if (!text) {
+      shadeRun.drawn = ''
+      return viewer?.setRangeShell(item.id, null)
+    }
+    const { poiOnly: _p, sliceArea: _a, field: _f, strip: _s, ...rest } = base
+    const req: PlotRequest = { ...rest, itemId: SHADOW_ID_BASE + 128 * (item.id % 2 ** 21) + 102, source: text, written: undefined, inset: true, flags: base.flags & ~PLOT_NO_REFINE }
+    const key = shellKey(req)
+    if (key === shadeRun.drawn) return
+    const res = await requestSlicePane(req)
+    if (!item.complexShadow || item.complexShadow.side !== 're') return
+    shadeRun.drawn = key
+    viewer?.setRangeShell(item.id, res.ok && !res.param && !res.mesh.curve ? closedShell(res.mesh, res.cap, !flat) : null, item)
+  }
+  /** 図の上の印: 影の点 p（つかめる）と、その上の解。虚部 q は p + q の所に、虚部の影なら解の実部をそのままの所に */
+  const shadePicture = $derived.by((): (ComplexMarks & { id: number; handle: Vec3 | null }) | null => {
+    const [it, s, now] = [shadeItem, shadeItem?.complexShadow, shadeRead]
+    if (!it || !s || !now?.summary || now.id !== it.id || s.at.length !== now.summary.vars.length) return null
+    const axes = shadeAxes(now.summary.vars)
+    const plain = flat ? pointsAddable && !tiltActive() : space.axes.every((a, k) => a === k) && rotationOf(it).rotation.every((a: number) => a === 0)
+    if (!axes || !plain) return null
+    const real = s.side === 're'
+    const drawn = now.over ? drawFigures(now.over, domain.xmax - domain.xmin) : { lines: [], dots: [] }
+    const at = (q: readonly number[]) => onScreen(real ? q.map((v, k) => v + s.at[k]) : q, axes, [0, 0, 0])
+    const p = real ? onScreen(s.at, axes, [0, 0, 0]) : null
+    return { id: it.id, handle: p, line: [], cross: drawn.lines.map((l) => ({ points: l.map(at), color: '#d81b3c' })), dots: drawn.dots.map((q) => ({ at: at(q), kind: 'root' as const })), points: p ? [{ at: p, big: true, label: 'p' }] : [] }
+  })
+  function dragShade(item: PlotItem, p: Vec3, span: number) {
+    const axes = shadeRead?.summary && shadeAxes(shadeRead.summary.vars)
+    if (axes) changeShade(item, { at: axes.map((k) => roundTo(p[k], span)) })
+  }
   function turnShells() {
     if (shells.size === 0) return
     worldTurnedAt = performance.now()
@@ -12646,6 +12750,7 @@
     }
     syncViewerFlatPos()
     viewer?.setDomain(viewerDomain(), resetCamera)
+    if (!resetCamera) viewer?.tellView()
     refreshSurfaceShape()
     replotAll(0)
   }
@@ -13392,17 +13497,18 @@
   let complexShown: number | null = null
   $effect(() => {
     const now = complexPicture
+    const shade = shadePicture
     if (!loaded || !viewer) return
     untrack(() => {
-      viewer!.setComplexMarks(now && { line: now.line, cross: now.cross, dots: now.dots, points: [
+      viewer!.setComplexMarks(!now ? shade : { line: now.line, cross: now.cross, dots: now.dots, points: [
         ...now.params.map((h) => ({ at: h.at, big: true, round: true, label: prettyName(h.param) })),
         ...now.handles.map((h) => ({ at: h.at, big: h.role === 'probe', ...(h.role === 'probe' ? { label: complexLetter, sub: complexSize } : {}) })),
       ] })
-      for (const id of new Set([complexShown, now?.id ?? null])) {
+      for (const id of new Set([complexShown, now?.id ?? shade?.id ?? null])) {
         const it = items.find((x) => x.id === id)
         if (it) refreshHandles(it)
       }
-      complexShown = now?.id ?? null
+      complexShown = now?.id ?? shade?.id ?? null
     })
   })
   /** 圧縮した高さの縦の目盛りは、元の値で書く（ほかの図が同じ縦の軸を使っていれば、ふつうの数のまま） */
@@ -13449,6 +13555,12 @@
 
   /** 図を押した: 複素数の行の所なら、そこに点を置く（ほかの行の曲線・面なら今までどおり） */
   function pressComplex(r: PickResult | null, x: number, y: number): boolean {
+    // 複素数の解の影: 押した所を、影の点にする（2D）
+    if (flat && !complexItem && shadeItem?.complexShadow?.side === 're' && (!r || r.id === shadeItem.id) && viewer) {
+      const p = viewer.levelPoint(x, y, 0)
+      if (p) dragShade(shadeItem, p, viewer.viewSpan())
+      return !!p
+    }
     const hit = r && items.find((it) => it.id === r.id)
     if (hit && hit !== complexItem && hit.complexZ && hit.complexRow) touchComplex(hit)
     const it = complexItem
@@ -14496,6 +14608,7 @@
             onComplexMode={(m) => setComplexMode(item, m)}
             onHidden={(patch) => setHidden(item, patch)}
             onComplexCoords={(on) => setComplexCoords(item, on)}
+            onComplexShadow={(on) => setShade(item, on)}
             globalSlice={space.slice}
             {rangedCoords}
             sliceMin={space.sliceMin}
@@ -14951,6 +15064,22 @@
       {/if}
     {:else if complexItem?.complexRow && complexLines && !viewerError}
       <div class="complex-dock">{@render complexNotes(complexItem)}</div>
+    {:else if shadeItem?.complexShadow && !viewerError}
+      {@const zItem = shadeItem}
+      <div class="complex-dock">
+        <ComplexShadowCard
+          index={items.indexOf(zItem) + 1}
+          shadow={zItem.complexShadow!}
+          summary={shadeRead?.id === zItem.id ? shadeRead.summary : null}
+          over={shadeRead?.id === zItem.id ? shadeRead.over : null}
+          problem={shadeRead?.id === zItem.id ? shadeRead.problem : ''}
+          width={viewerW}
+          height={viewerH}
+          onSide={(side) => changeShade(zItem, { side })}
+          onPoint={(at) => changeShade(zItem, { at })}
+          onClose={() => setShade(zItem, false)}
+        />
+      </div>
     {/if}
     {#if juliaItem}
       {@const jItem = juliaItem}
@@ -15633,7 +15762,7 @@
               <li>2D 表示: グラフ右上の「3D」を押すと 2D になり、真上から見た平面に描きます（もう一度押すと 3D）（z = f(x, y) は値の塗り分け）</li>
               <li>
                 見せ方: 式のすぐ下のボタンで替えます。<code>w = x^2 + y^2 - z^2</code> は［透かし］［切り欠き］［粒］で値を色に、<code>x^2 + y^2 + z^2 + w^2 = 4</code> は［断面］［通過範囲］［両方］。
-                ［ℂ］は座標を複素数にします（実数の図の外にある解も見えます）
+                ［ℂ］は座標を複素数にします（実数の図の外にある解も見えます）。［影］は、複素数の解の実部が動ける所を薄く重ね、選んだ 1 点の上の虚部を全部出します
               </li>
               <li>媒介変数は t（曲線）、u と v（曲面）、または t₁ と t₂。組 (…) の外では t, u, v もパラメータにできます</li>
               <li>

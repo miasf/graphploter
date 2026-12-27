@@ -11548,8 +11548,16 @@ fn fit_to_shape(dom: mesh::Domain, n: usize, conds: &[Cond], make: impl Fn(mesh:
                 fit.hi[a] = fit.lo[a] + side;
             }
         }
-        // 面が届いていない長さ（格子のマスより大きければ、見落としたとみなす）
-        let short = |m: &mesh::Mesh, slack: f64| bounds(&m.positions).is_none_or(|(lo, hi)| (0..3).any(|a| lo[a] - sure.lo[a] > slack || sure.hi[a] - hi[a] > slack));
+        // 面が `slack` より長く届いていない向きがあり、その先に解があるかもしれないか。箱は広めに出ることがある（区間の見積もりすぎ）ので、
+        // 届いていない所だけをもう一度調べて、無いと示せたら作り直さない
+        let short = |m: &mesh::Mesh, slack: f64| bounds(&m.positions).is_none_or(|(lo, hi)| {
+            (0..3).any(|a| {
+                let (mut below, mut above) = (sure, sure);
+                below.hi[a] = lo[a] - slack;
+                above.lo[a] = hi[a] + slack;
+                [below, above].iter().any(|part| part.hi[a] > part.lo[a] && solution_box(part, conds).is_some())
+            })
+        });
         let slack = if missed { 0.5 * ext / cells } else { 2.0 * side(&box_) / cells };
         if ext > 0.0 && ext <= side(&dom) * (2.0 / 3.0) && short(&best, slack) {
             let next = make(fit);

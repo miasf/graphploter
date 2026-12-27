@@ -36,6 +36,8 @@ export interface SavedItem {
   sliceGraph?: boolean
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
+  /** 複素数まで広げた解の影と、その 1 点（lib/complexShadow.ts） */
+  complexShadow?: import('./complexShadow').ComplexShadow
   /** 使っていた変数の宣言（文字 → 宣言の行の文。lib/declarations.ts の Bound） */
   declared?: Record<string, string>
   /** 使った範囲の行 0 ≤ u ≤ 2（lib/spanRows.ts）: 名前 → 行の文 */

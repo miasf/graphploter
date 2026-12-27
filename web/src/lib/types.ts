@@ -676,6 +676,8 @@ export interface PlotItem extends PlotStyle {
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
   complexCoords?: boolean
+  /** 複素数まで広げた解の影（lib/complexShadow.ts）。無ければ出さない */
+  complexShadow?: import('./complexShadow').ComplexShadow
   /** 使っている変数の宣言 (z,w)∈ℂ²（文字 → 宣言の行。消えたときに、ほかのまとまりの宣言へ黙って移さないため。lib/declarations.ts） */
   declared?: Bound
   /** 使った範囲の行（lib/spanRows.ts） */

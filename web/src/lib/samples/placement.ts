@@ -2171,6 +2171,11 @@ export const PLACEMENT: readonly Placement[] = [
     ],
   },
   {
+    field: '複素解析と特殊関数', title: '複素数の解の影',
+    // 実数の図には出ない解の実部と、その上の虚部（行の［影］）
+    from: [{ old: '複素数の解の影', rest: true }],
+  },
+  {
     field: '複素解析と特殊関数', title: '特殊関数',
     // ガンマ・誤差関数・ベッセル・楕円関数など
     from: [

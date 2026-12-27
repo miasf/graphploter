@@ -80,7 +80,8 @@ void main() {
   float facing = len > 0.0 ? abs(dot(vN / len, normalize(vV))) : 1.0;
   // 正面は薄く、輪郭に近い所は濃く（重なる順番によらず、形の縁が読める）
   float rim = pow(1.0 - facing, 3.0);
-  gl_FragColor = vec4(uColor, uStrength * (0.16 + 0.6 * rim));
+  // 向きの無い所（薄いふた）は、2 枚重なっても中の図が読める濃さに
+  gl_FragColor = vec4(uColor, uStrength * (len > 0.0 ? 0.16 + 0.6 * rim : 0.07));
   #include <colorspace_fragment>
 }
 `
@@ -111,8 +112,11 @@ void main() {
 /** 縁取りの太さ（CSS の画素） */
 const EDGE = 2
 
-/** 境目の面に、表示範囲の端のふた（箱に切られた所。箱いっぱいに広がる範囲なら 6 つの面だけ）を足す。どちらも無ければ null */
-export function closedShell(m: MeshData, cap: CapData | null = null): MeshData | null {
+/**
+ * 境目の面に、表示範囲の端のふた（箱に切られた所。箱いっぱいに広がる範囲なら 6 つの面だけ）を足す。どちらも無ければ null。
+ * faint なら、ふたは向きを 0 にして、縁取り無しの薄い塗りにする（外側へ限りなく広がる範囲で、箱の面が中の図を隠さないように）
+ */
+export function closedShell(m: MeshData, cap: CapData | null = null, faint = false): MeshData | null {
   const parts = [{ positions: m.positions, normals: m.normals, indices: m.indices, origin: m.origin }, ...(cap ? [cap] : [])].filter((p) => p.indices.length > 0)
   if (parts.length === 0) return null
   const o = m.origin ?? [0, 0, 0]
@@ -123,7 +127,7 @@ export function closedShell(m: MeshData, cap: CapData | null = null): MeshData |
   for (const p of parts) {
     const d = (p.origin ?? [0, 0, 0]).map((v, k) => v - o[k])
     for (let i = 0; i < p.positions.length; i++) positions[at + i] = p.positions[i] + d[i % 3]
-    normals.set(p.normals, at)
+    if (!faint || p !== cap) normals.set(p.normals, at)
     for (let i = 0; i < p.indices.length; i++) indices[to + i] = p.indices[i] + at / 3
     at += p.positions.length
     to += p.indices.length

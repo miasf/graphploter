@@ -50,7 +50,7 @@ export interface ShadowSummary {
 }
 
 /** 影を塗る依頼の文（不等式の和集合）。塗る条件の無い影（全体・点だけ・式にできない）は null */
-export function regionText(s: ShadowSet): string | null {
+export function shadeText(s: ShadowSet): string | null {
   if (s.state !== 'formula') return null
   const all = (s.parts ?? []).filter((p) => p.kind !== 'whole').map((p) => p.text?.trim() ?? '')
   if (all.length === 0 || (s.parts ?? []).length !== all.length || all.some((t) => t === '')) return null
@@ -60,12 +60,18 @@ export function regionText(s: ShadowSet): string | null {
 /** 影の全体か（どの点の上にも解がある） */
 export const isWhole = (s: ShadowSet) => s.state === 'formula' && (s.parts ?? []).some((p) => p.kind === 'whole')
 
+const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+/** 計算エンジンの式の書き方を、読む文の書き方に（`<=` → ≤、`^2` → ²、∧ → かつ） */
+export const readable = (t: string) =>
+  t.replace(/\^\(?(\d+)\)?/g, (_, d: string) => [...d].map((c) => RAISED[+c]).join('')).replace(/\s*<=\s*/g, ' ≤ ').replace(/\s*>=\s*/g, ' ≥ ').replace(/\s*([<>])\s*/g, ' $1 ')
+    .replace(/\s*∧\s*/g, ' かつ ').replace(/\s*∨\s*/g, ' または ')
+
 /** 影の 1 行の文 */
 export function shadowWords(s: ShadowSet, side: ShadowSide): string {
   const what = side === 're' ? '実部' : '虚部'
   if (s.state === 'empty') return `空（解が 1 つも無い）`
   if (isWhole(s)) return `全体（どの${what}の上にも解がある）`
-  return s.words || s.why || '点ごとに決める形です（図の点を動かすと、その上の解が出ます）'
+  return readable((s.words ?? '').replace(/^[実虚]部の影: /, '')) || s.why || '点ごとに決める形です（図の点を動かすと、その上の解が出ます）'
 }
 
 /** 解の図形を描く線（折れ線の組）と点。`reach` は、端の無い線を描く長さ */
@@ -118,7 +124,7 @@ export function drawFigures(f: Figures, reach: number): Drawn {
 }
 
 /** 影の文字の並びが、画面の x, y, z か（違えば、図に重ねられない） */
-export function screenAxes(vars: readonly string[]): number[] | null {
+export function shadeAxes(vars: readonly string[]): number[] | null {
   const at = vars.map((v) => ['x', 'y', 'z'].indexOf(v))
   return at.length <= 3 && at.every((k) => k >= 0) ? at : null
 }
@@ -129,9 +135,13 @@ export function onScreen(p: readonly number[], axes: readonly number[], rest: Ve
   return out
 }
 
-/** 初めの点: 実の切り口の外で、影の中に入りやすい所（箱の端の 6 割。軸の上だと対称すぎて解が重なるので、少しずらす） */
-export function firstPoint(n: number, half: number): number[] {
-  return Array.from({ length: n }, (_, k) => Number(((k === 0 ? 0.45 : k === 1 ? 0.25 : 0.15) * half).toPrecision(2)))
+/**
+ * 初めの点の候補（近い順に試し、解のある最初の点を使う）。軸の上だと対称すぎて解が重なるので、少しずらす。
+ * 1 桁の数にすると、解の値も読みやすい（±10 の表示なら (4, 2, 1)）。影が狭いときのために、内側と、2 つ目の座標の符号を替えた点も
+ */
+export function shadeStarts(n: number, half: number): number[][] {
+  const at = (r: number, sign: number) => Array.from({ length: n }, (_, k) => Number((r * half * (k === 0 ? 1 : k === 1 ? 0.5 * sign : 0.25)).toPrecision(1)))
+  return [0.4, 0.1, 0.04, 0.8].flatMap((r) => (n > 1 ? [at(r, 1), at(r, -1)] : [at(r, 1), at(-r, 1)]))
 }
 
 /** 保存データから（形が合わなければ無し） */

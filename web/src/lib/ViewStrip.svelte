@@ -20,6 +20,9 @@
     /** 「座標を複素数にする」の今の値（出さない行は undefined） */
     complex?: boolean
     onComplex?: (on: boolean) => void
+    /** 複素数の解の影の今の値（出さない行は undefined） */
+    shadow?: boolean
+    onShadow?: (on: boolean) => void
     onPick: (id: string) => void
     /** 式が使っている、隠れた座標（全部） */
     coords: Coord[]
@@ -30,7 +33,7 @@
     /** 範囲を決める（null なら動かすのをやめて、断面の値で止める） */
     onSpan: (k: number, span: readonly [number, number] | null) => void
   }
-  let { group, complex, onComplex, onPick, coords, range, ranged, onSlice, onSpan }: Props = $props()
+  let { group, complex, onComplex, shadow, onShadow, onPick, coords, range, ranged, onSlice, onSpan }: Props = $props()
   const num = (v: number) => (Object.is(v, -0) ? '0' : String(+v.toPrecision(4))).replace('-', '−')
   /** スライダーの端（値がいつも中に入る） */
   function ends(q: Coord): [number, number] {
@@ -47,6 +50,9 @@
   <div class="view-strip" role="group" aria-label={group?.name ?? '座標'}>
     {#if complex !== undefined}
       <button type="button" class="field" aria-pressed={complex} aria-label="座標を複素数にする" title={complex ? '実数の座標に戻す' : '座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃）。実数の図の外にある解も見える'} onmousedown={(e) => e.preventDefault()} onclick={() => onComplex?.(!complex)}>ℂ</button>
+    {/if}
+    {#if shadow !== undefined}
+      <button type="button" class="field shade" aria-pressed={shadow} aria-label="複素数の解の影" title={shadow ? '複素数の解の影を消す' : '複素数の解を、実部だけ見た影で重ねる。影の 1 点を選ぶと、その上にある虚部の解が全部出る'} onmousedown={(e) => e.preventDefault()} onclick={() => onShadow?.(!shadow)}>影</button>
     {/if}
     {#each group?.choices ?? [] as v (v.id)}
       <button type="button" disabled={group?.idle} aria-pressed={group?.value === v.id} title={group?.idle ? '変数を範囲で重ねている間は選べません' : v.title} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>
@@ -105,6 +111,10 @@
     flex: 0 0 36px;
     margin-right: 4px;
     font-size: 16px;
+  }
+  .view-strip button.shade {
+    margin-left: -4px;
+    font-size: 13px;
   }
   button:hover:enabled {
     background: var(--hover);
