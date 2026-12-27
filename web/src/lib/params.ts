@@ -426,15 +426,47 @@ function paramNameOk(name: string): boolean {
 /**
  * 決めていない名前の「追加」ボタン（BF23）: スライダーにする名前は 1 つのボタン（「a, b のスライダーを追加」。押すと全部足す。
  * 1 つずつのボタンにすると、押した後に残りのボタンの位置がずれる）、関数の呼び出しの形 f(…) の名前は、1 つずつ「f(x) の定義を追加」。
+ * a(x^2-y^2) のように、掛け算とも読める形（looksLikeProduct）なら、スライダーのほうを先に出し、関数の定義も選べる（`as` = スライダーの行にする）。
  * `latex` は呼び出しの形を見る式（欄の式なら、その欄の LaTeX）
  */
-export function addButtons(names: string[], latex = ''): { label: string; names: string[] }[] {
+export function addButtons(names: string[], latex = ''): { label: string; names: string[]; as?: 'slider' }[] {
   const calls = names.filter((n) => calledAsFunction(latex, n))
-  const sliders = names.filter((n) => !calls.includes(n))
+  const products = calls.filter((n) => looksLikeProduct(latex, n))
+  const sliders = names.filter((n) => !calls.includes(n) || products.includes(n))
   return [
-    ...(sliders.length ? [{ label: `${sliders.map(prettyName).join(', ')} のスライダーを追加`, names: sliders }] : []),
+    ...(sliders.length ? [{ label: `${sliders.map(prettyName).join(', ')} のスライダーを追加`, names: sliders, ...(products.length ? { as: 'slider' as const } : {}) }] : []),
     ...calls.map((n) => ({ label: `${prettyName(n)}(x) の定義を追加`, names: [n] })),
   ]
+}
+
+/**
+ * 名前 name の後ろの括弧が、どれも和か差 a(x^2-y^2)・k\left(x+1\right) だけで、文字も係数によく使うものか（掛け算とも読める）。
+ * f・g・h・p・q・F・G・u・v など関数によく使う文字、f'(…)・a(x)・a(x, y) は、今までどおり関数の呼び出し
+ */
+export function looksLikeProduct(latex: string, name: string): boolean {
+  if (!/^[a-eklmnrsABCKM]\d*$/.test(name)) return false
+  const text = latex.replace(/\\left(?![a-z])|\\right(?![a-z])/g, '')
+  const head = new RegExp(`(^|[^a-zA-Z\\\\])${name[0]}${name.length > 1 ? `_(?:\\{\\s*${name.slice(1)}\\s*\\}|${name.slice(1)})` : ''}\\s*([('^])`, 'g')
+  let found = false
+  for (let m = head.exec(text); m; m = head.exec(text)) {
+    if (m[2] !== '(') {
+      if (m[2] === "'") return false
+      continue
+    }
+    let depth = 1
+    let sum = false
+    let k = head.lastIndex
+    for (; k < text.length && depth > 0; k++) {
+      const c = text[k]
+      if ('({['.includes(c)) depth++
+      else if (')}]'.includes(c)) depth--
+      else if (depth === 1 && c === ',') return false
+      else if (depth === 1 && (c === '+' || c === '-') && text.slice(head.lastIndex, k).trim() !== '') sum = true
+    }
+    if (!sum) return false
+    found = true
+  }
+  return found
 }
 
 /** 数式入力欄の LaTeX で、文字 name が関数の呼び出しの形 name(…) で使われているか（name\left( か name( が続く） */

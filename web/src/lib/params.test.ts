@@ -102,6 +102,13 @@ check('関数の呼び出しは定義', addButtons(['a', 'g'], 'y=a+g\\left(x\\r
   { label: 'a のスライダーを追加', names: ['a'] },
   { label: 'g(x) の定義を追加', names: ['g'] },
 ])
+check('掛け算とも読める形は両方', addButtons(['a'], String.raw`z=a\left(x^2-y^2\right)`), [
+  { label: 'a のスライダーを追加', names: ['a'], as: 'slider' },
+  { label: 'a(x) の定義を追加', names: ['a'] },
+])
+check('1 つでも関数の形なら関数', addButtons(['a'], 'y=a(x+1)+a(x)').map((b) => b.label), ['a(x) の定義を追加'])
+for (const s of ['y=f(x+1)', "y=a'(x+1)", 'y=a(x)', 'z=a(x+1,y)', 'y=a(-x)']) check(`関数のまま ${s}`, addButtons([s[2]], s).map((b) => b.as), [undefined])
+check('添字と中の括弧', addButtons(['a1'], String.raw`y=2a_{1}\left(\left(x-1\right)^2+3\right)`)[0], { label: 'a₁ のスライダーを追加', names: ['a1'], as: 'slider' })
 check('名前なし', addButtons([]), [])
 
 // 「x を v と読む」（文書 21 の RD10）: 組の行で使えない x を、使っていない媒介変数 v と読み替える

@@ -433,7 +433,7 @@
     paramPlaying: boolean
     onPlayParam: () => void
     /** 「a のスライダーを追加」を押したとき（条件の行の範囲つきなら range。Q2） */
-    onAddSlider: (name: string, range?: RangeSlider) => void
+    onAddSlider: (name: string, range?: RangeSlider, as?: 'slider') => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
     /** 「明示の形に書き直す」・読み方の候補を押したとき（LaTeX。複数行は改行で区切る。文書 19 の D7・D6） */
@@ -862,8 +862,8 @@
   /** 名前が z・w・ζ の集合で ℂ を書いていない行を、複素数の集合に書き換えるボタン（文書 26 の SN19） */
   const asComplex = $derived(item.param || item.boolean ? null : readAsComplex(item.latex))
   /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
-  function addAll(names: string[]) {
-    for (const n of names) onAddSlider(n)
+  function addAll(names: string[], as?: 'slider') {
+    for (const n of names) onAddSlider(n, undefined, as)
   }
   const hasSequenceTable = $derived(item.visible && !item.error && !item.param && !!item.def && /（数列の(?:点|軌道)/.test(item.kind ?? ''))
   /**
@@ -3137,7 +3137,7 @@
       {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
              フォーカスを動かさないようにする -->
-        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => addAll(b.names)}>＋ {b.label}</button>
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => addAll(b.names, b.as)}>＋ {b.label}</button>
       {/each}
       {#if rangeSliders}
         <!-- 条件の行（a ∈ [0, 2]・n ∈ ℕ）の名前のスライダーを、条件の範囲で足す（Q2）。ボタンは式の欄より下なので、出ても欄・⚙ は動かない -->

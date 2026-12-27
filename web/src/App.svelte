@@ -6913,12 +6913,13 @@
 
   /**
    * 「a のスライダーを追加」: その式のすぐ上に a = 1 の行を足す。
-   * 条件の行の範囲（range。a \in [0, 2] なら 0 〜 2、n \in \mathbb{N} なら 1 から刻み 1。Q2）があれば、その範囲のスライダーにする
+   * 条件の行の範囲（range。a \in [0, 2] なら 0 〜 2、n \in \mathbb{N} なら 1 から刻み 1。Q2）があれば、その範囲のスライダーにする。
+   * as が 'slider' なら、a(x^2-y^2) の形でも、関数の定義でなくスライダーにする（addButtons）
    */
-  function addSlider(item: PlotItem, name: string, range?: RangeSlider) {
+  function addSlider(item: PlotItem, name: string, range?: RangeSlider, as?: 'slider') {
     const k = items.indexOf(item)
     // f(…) の形で使われていれば、スライダーではなく関数の定義 f(x) = x を足す
-    const line = !range && calledAsFunction(item.latex, name) ? `${latexName(name)}\\left(x\\right)=x` : `${latexName(name)}=${range ? plainNumber(range.value) : 1}`
+    const line = !range && as !== 'slider' && calledAsFunction(item.latex, name) ? `${latexName(name)}\\left(x\\right)=x` : `${latexName(name)}=${range ? plainNumber(range.value) : 1}`
     // 足した行には印（added）を付ける: r = 1 のような座標の名前の行でも、座標系の自動の判定に使わずパラメータにする（文書 21 の D14）
     const slider = { ...(range ? { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) } : { min: -10, max: 10, complex: false, stack: false }), added: true }
     items.splice(k, 0, newItem(line, { folder: item.folder, slider }))
@@ -14803,7 +14804,7 @@
             onPlayParam={() => togglePlayParam(item)}
             onAsRange={!flat && !item.param && regionRow(item.latex) ? () => regionFromRow(item) : undefined}
             onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
-            onAddSlider={(name, range) => addSlider(item, name, range)}
+            onAddSlider={(name, range, as) => addSlider(item, name, range, as)}
             onSplitRow={() => splitRow(item)}
             onRewriteEllipsis={(latex) => rewriteEllipsis(item, latex)}
             onCriticalStart={(latex) => setCriticalStart(item, latex)}
