@@ -5007,9 +5007,11 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 
 - **分布**: $N(\mu, \sigma^2)$（**2 つ目は分散**）・$U(a, b)$・$\operatorname{Exp}(\lambda)$（平均 $\frac1\lambda$）・$\operatorname{Bin}(n, p)$・$\operatorname{Poisson}(\lambda)$・$\operatorname{Beta}(a, b)$・$\operatorname{Gamma}(k, \theta)$（平均 $k\theta$）、
   ベルヌーイ $\operatorname{Ber}(p)$・幾何 $\operatorname{Geom}(p)$（初めて当たるまでに引く回数。$k \ge 1$）・負の二項 $\operatorname{NB}(r, p)$（$r$ 回当たるまでに引く回数）・超幾何 $\operatorname{HG}(N, K, n)$・
-  $t(\nu)$（$t_5$ も）・$\chi^2(\nu)$（$\chi^2_5$ も）・$F(d_1, d_2)$・コーシー $\operatorname{Cauchy}(x_0, \gamma)$（平均が無い、と言う）・対数正規 $\operatorname{LogNormal}(\mu, \sigma^2)$・ワイブル $\operatorname{Weibull}(k, \lambda)$、
+  $t(\nu)$（$t_5$ も）・$\chi^2(\nu)$（$\chi^2_5$ も）・$F(d_1, d_2)$・コーシー $\operatorname{Cauchy}(x_0, \gamma)$（平均が無い、と言う）・対数正規 $\operatorname{LogNormal}(\mu, \sigma^2)$（この 2 つは、母数を省くと $(0, 1)$）・ワイブル $\operatorname{Weibull}(k, \lambda)$、
   有限集合 $X \sim \{1, 2, 3, 4, 5, 6\}$（$U\{1, \dots, 6\}$ も。どれも等しい確率。点の集合もよい）、**自分の密度** $X \sim f$（$f(x) \ge 0$ の 1 変数の関数。合計を 1 に直し、割った数を出す）。母数にはスライダー・式・ほかの乱数も書ける（$X_k \sim N(k, 1)$・$X \sim N(M, 1)$）
 - **番号つき** $X_k \sim U(0, 1)$ は、$k$ ごとに独立。$X, Y \sim N(0, 1)$ は独立な 2 つ。同じ名前・同じ番号なら、どの行のどこに書いても同じ値（$X - X = 0$）
+- **正規分布の組** $(X, Y) \sim N\left((0, 0), \begin{pmatrix}2 & 1 \\ 1 & 2\end{pmatrix}\right)$（`core/src/views/random/vector.rs`。3 つ以上も、列ベクトル・$\mathcal{N}_2$・$N(\mu_1, \mu_2, \sigma_1^2, \sigma_2^2, \rho)$ も）: 平均の点と共分散の行列で、まとめて決める。
+  宣言の行は散布図に 1σ・2σ の楕円（半分の長さは固有値の平方根の 1 倍と 2 倍）。対称でない行列・負の固有値のある行列は、理由を言って断る
 - **独立な並び** $X_1, \dots, X_n \overset{\mathrm{iid}}{\sim} U(0, 1)$（`core/src/views/random/family.rs`）: 番号つきの $n$ 個（$n$ はスライダーでも）。ほかの行で $X_1$・$X_i$。並びの外の番号は誤り。
   独立の印は $\stackrel{\mathrm{i.i.d.}}{\sim}$・$\sim$ の上付きや下付き・行の終わりの $\text{i.i.d.}$ でも、書かなくても同じ意味（宣言した乱数は、名前と番号が違えば独立）
 - **並びの最大・最小** $M = \max_{1 \le i \le n} X_i$（$\max(X_1, \dots, X_n)$ も）: $F(a) = P(M \le a)$ は標本でなく分布関数の積から（$U(0, 1)$ なら $a^n$、$\min$ は $1 - (1 - a)^n$）。番号で分布が違ってもよい。最大と最小の差などは標本から（± つき）
@@ -5024,9 +5026,18 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - **続いた値の乱数 2 つの量**（`core/src/views/random/pairs.rs`）: $P(X + Y < 1)$・$P(XY < \frac14)$・$E[\max(X, Y)]$・$E[Z^2 \mid Z^2 + W^2 < 1]$ は、標本でなく 2 重積分から（行に「密度の積分から」と書く）。
   $X + Y$・$XY$・$\max(X, Y)$ の分布の行には、同じ計算で求めた密度の線が付く。乱数が 3 つ以上・求めた値が標本と合わないときは標本から
 - **端が座標の条件** $y = E[Z \mid Z > x]$・$y = \operatorname{Var}(X \mid X < x)$ は、切り取った積率の式の曲線
+- **密度と分布関数** $f_X(x)$・$F_X(x)$・$p_X(k)$（`core/src/views/random/density.rs`。添字は乱数か、その式 $f_{X+Y}$）: 標本でなく式。とびとびの値の乱数なら、密度でなく確率 $P(X = x)$。
+  組 $f_{X,Y}(x, y)$、条件つき $f_{Y \mid X}(y \mid x)$・$f_{Y \mid X = 1}(y)$、範囲に限った $f_{X \mid X > 1}(x)$ も。$\int_{-\infty}^{\infty} x f_X(x)\,dx$・$\int_{-\infty}^{\infty} f_{X,Y}(x, y)\,dy$ のような定義の積分にも使える。
+  - 求められるのは、宣言した乱数・その 1 次式・$e^X$・$\ln X$・$\lvert X\rvert$・$\sqrt X$・$X^n$・$\frac1X$、独立な 2 つの和と差（たたみ込みの積分）、正規分布の 1 次式の組、離散の乱数との和。積 $XY$ などは断る。
+    ちょうど 1 つの値になる確率が 0 でない量・1 本の直線の上にある組は「密度がありません」
+  - $f_n(x) = \dots$ や $f_X(x) = \dots$ の行を自分で書けば、そちらが勝つ
+- **範囲を書かない Σ** $\sum_x x\,P(X = x \mid X \ge 5)$・$\sum_{x,y} xy\,P(X = x, Y = y)$・$-\sum_x P(X = x)\ln P(X = x)$: $x$ は $X$ の取る値の全部を動くと読む（そう書く）。確率の掛かっていない項があれば、範囲が決まらないので断る
+- **添字の平均と標準偏差** $\mu_X$・$\sigma_X$・$\sigma_X^2$・$\rho_{X,Y}$・$\sigma_{XY}$（共分散）。$P(\dots)$ のある行で $\mu$・$\sigma$ を決めていなければ、行に出る乱数がただ 1 つのとき、その平均と標準偏差と読む（そう書く）:
+  $P(\lvert X - \mu\rvert \ge k\sigma) \le \frac{1}{k^2}$
 - **不等式の行** $P(X \ge 3) \le \frac{E[X]}{3}$・$P(\lvert X - E[X]\rvert \ge 2) \le \frac{\operatorname{Var}(X)}{4}$・$e^{E[X]} \le E[e^X]$: 両辺の値を棒で並べて真か偽を言う。片方でも標本からの値なら、真とは言わない
 - **大数の法則と中心極限定理**: $\frac1n\sum_{k=1}^n X_k \xrightarrow{P} \frac12$・$\xrightarrow{d} N(0, 1)$・$\lim_{n\to\infty} P(\dots)$。真偽は「分布の極限では」（平均と分散から定理で）、絵の道は「標本では」と分けて書く
-- **分散・標準偏差・共分散・相関**: $\operatorname{Var}(X)$・$V(X)$・$\sigma(X)$・$\operatorname{Cov}(X, Y)$・$\rho(X, Y)$（$\operatorname{Corr}$ も）、平均は $E(X)$ とも書ける。$V$・$\sigma$・$\rho$・$E$ を自分で決めていれば、そちらが勝つ。点の集まり $P$ 1 つの $\operatorname{Cov}(P)$ は、共分散行列。
+- **分散・標準偏差・共分散・相関**: $\operatorname{Var}(X)$・$V(X)$・$\sigma(X)$・$\operatorname{Cov}(X, Y)$・$\rho(X, Y)$（$\operatorname{Corr}$ も）、平均は $E(X)$ とも書ける。$V$・$\sigma$・$\rho$・$E$ を自分で決めていれば、そちらが勝つ。点の集まり $P$ 1 つの $\operatorname{Cov}(P)$ は、共分散行列、$E[P]$ は平均の点。
+  $\operatorname{eig}(\operatorname{Cov}(P))$ は**主成分**: 固有値と向きに加えて、点・平均・主成分の向き（長さは固有値の平方根）・1σ と 2σ の楕円を描く（`core/src/views/scatter.rs`）
   1 次式は分布の式から、離散の量は値の組の和、続いた値の乱数 1 つの量は密度の積分で求め、どれもできないときだけ標本から（± つき）。$\frac{35}{12}$ のような分数や $\sqrt{\frac2\pi}$ の形で出せるときは、行の右下に出る。
   両辺が値の行 $\operatorname{Var}(X) = E[X^2] - E[X]^2$ は、両辺の値を並べて同じかを言う（標本の値が入るときは決めない）
 - **条件つきの平均** $E[X \mid X \ge 2]$・$E[X \mid X + Y = 4]$・$\operatorname{Var}(X \mid X > 0)$: 条件は $P(\cdot \mid \cdot)$ と同じ書き方で、カンマは「かつ」。縦棒は $\mid$ でも $|$ 1 本でもよい。確率 0 の条件（続いた値で $X = 1$ など）は、決まらないと言って断る
@@ -5046,6 +5057,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 行 $dX_t = -X_t\,dt + 0.5\,dW_t$ と初めの値 $X_0 = 1$ で、道を 20 本描く。1 本は太く、赤い線は平均、うすい帯は時刻ごとの 5〜95 % の範囲。▶ で時刻に沿って伸びる（`core/src/views/sde.rs`）。
 
 - 右辺は $dt$ と $dW_t$ の 1 次式。係数には $X_t$・$t$・スライダー・ほかの行の過程 $Y_t$・自分の関数が使える。$W_t$・$B_t$ のように名前が違えば別のブラウン運動、同じ名前なら同じ揺れ。伊藤の意味で積分する
+- **厳密な平均と分散**（`core/src/views/sde/affine.rs`）: $dX_t = (aX_t + b)\,dt + (cX_t + d)\,dW_t$（係数は時刻に依らない。$dW$ はいくつでも）なら、$E[X_t]$・$\operatorname{Var}(X_t)$・$\operatorname{Cov}(X_s, X_t)$・$E[X_t^2]$ は標本でなく式。
+  $dX_t = -2X_t\,dt + 0.3\,dW_t$ の図の平均の線は $e^{-2t}$、分散は $\frac{0.09}{4}(1 - e^{-4t})$。$E[X_t] = e^{-2t}$ の行は真か偽を言う。$c = 0$ なら帯も正規分布から、$P(X_1 > 0.2)$ も正確。
+  ほかの方程式（$X_t^3$・$\sqrt{X_t}$・時刻で変わる係数・連立）と、同じ揺れを使う 2 つの過程の共分散は、標本から（± つき）
 - **平面の道**: 2 つの行を書いて $(X_t, Y_t)$。3 つなら空間。$X_t^2$・$W_t$ だけの行も描ける
 - ほかの行の $X_1$・$X_{0.5}$ はその時刻の値の乱数で、$P(X_1 > 2)$・$E[X_1]$・$\operatorname{Cov}(X_1, X_2)$・$y = X_x$ に使える。初めの値は $X_0 \sim N(0, 1)$ でもよい
 - ⚙ で、種（引き直す）・時刻の刻み（$\frac1{128}$）・太くする道・本数・標本の数・終わりの時刻・帯の割合。刻みを細かくしても、ブラウン運動の道は変わらない

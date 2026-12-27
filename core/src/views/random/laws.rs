@@ -86,6 +86,10 @@ pub(super) fn read(right: &str) -> Option<(usize, Vec<String>)> {
         let args = texts(right[open..].strip_prefix('(')?.strip_suffix(')')?)?;
         return (args.len() == count && args.iter().all(|a| !a.is_empty())).then_some((kind, args));
     }
+    // 母数を省いた標準の形（標準コーシー分布・ln X が標準正規分布）
+    if let Some((kind, count)) = find(right).filter(|k| matches!(name(k.0), "Cauchy" | "LogNormal")) {
+        return Some((kind, (0..count).map(|k| k.to_string()).collect()));
+    }
     // 添字
     let r = right.replace(' ', "");
     let (base, sub) = if let Some(s) = r.strip_prefix("{chi").and_then(|s| s.strip_suffix("^(2)")) {

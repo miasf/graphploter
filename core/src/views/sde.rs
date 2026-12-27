@@ -37,6 +37,8 @@ use crate::parser::{BinOp, Expr};
 use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
 use crate::timing;
 
+pub(super) mod affine;
+
 /// 過程の値: [`PATH`], 表の番号, 何番目の量か, 0, 0, 時刻, 標本の番号
 pub(super) const PATH: usize = 17;
 
@@ -721,6 +723,8 @@ pub(super) struct Paths {
     curve: Vec<Vec<Option<Program>>>,
     /// 量ごとの意味と名前
     meanings: Vec<(Meaning, String)>,
+    /// 量ごとの、1 次式の方程式（平均と分散が式で書けるもの。[`affine`]）
+    affine: Vec<Option<Rc<affine::Affine>>>,
     /// 終わりの量の、積分の補正（[`Added`]）
     integrals: Vec<Refined>,
     blocks: RefCell<Vec<Block>>,
@@ -861,6 +865,7 @@ impl Paths {
             spread: s.spread.iter().map(|own| own.iter().map(some).collect()).collect::<Result<_, _>>()?,
             curve,
             meanings,
+            affine: (0..s.states.len()).map(|k| affine::of(s, k, params).map(Rc::new)).collect(),
             integrals,
             blocks: RefCell::default(),
         })
@@ -878,6 +883,7 @@ impl Paths {
             spread: Vec::new(),
             curve: Vec::new(),
             meanings: vec![(Meaning::Integral(of.clone()), "sdewhole".into())],
+            affine: vec![None],
             integrals: Vec::new(),
             blocks: RefCell::default(),
         }
@@ -1314,6 +1320,18 @@ pub(super) fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bo
             break;
         }
     }
+    // 1 次式の方程式の過程は、平均と分散が式で書ける（標本の数は使わない）
+    let law = if size == 1 && !still { random::increments::course(&parts[0], row.params) } else { None };
+    if let Some(law) = &law {
+        let run = |e: &Expr, t: f64| -> f64 { random::constant(&e.substitute(&|v| (v == "t").then(|| num(t))), row.params).unwrap_or(f64::NAN) };
+        for m in &mut c.moments {
+            let (mean, sd) = (run(&law.mean, m.t), run(&law.var, m.t).max(0.0).sqrt());
+            (m.mean, m.sd) = (vec![mean], sd);
+            if law.normal {
+                m.marks = [band[0], 0.5, band[1]].map(|p| if sd == 0.0 { mean } else { mean + sd * random::normal_level(p) });
+            }
+        }
+    }
     let done = c.paths.len();
     let place = |t: f64, v: &dyn Fn(usize) -> f64| -> P3 {
         let p: Vec<f64> = if size == 1 { vec![t, v(0)] } else { (0..size).map(v).collect() };
@@ -1375,7 +1393,13 @@ pub(super) fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bo
     };
     if let Some(m) = c.moments.last() {
         let count = timing::count_text(count as f64);
-        s.note(if size == 1 { format!("t = {} の分散 {}（標本 {count} 個から）", short(m.t), rough(m.sd * m.sd)) } else { format!("平均の線と遠さ（2 乗の平均の √）は標本 {count} 個から") });
+        s.note(if let Some(law) = &law {
+            let shown = |e: &Expr| super::stochastic::plain(e, row.params).filter(|t| t.chars().count() <= 60);
+            match (shown(&law.mean), shown(&law.var)) {
+                (Some(m), Some(v)) => format!("平均 {m}、分散 {v}（標本でなく、方程式から{}）", if law.normal { "。帯も正規分布から" } else { "" }),
+                _ => format!("t = {} の平均 {}、分散 {}（標本でなく、方程式から{}）", short(m.t), short(m.mean[0]), short(m.sd * m.sd), if law.normal { "。帯も正規分布から" } else { "" }),
+            }
+        } else if size == 1 { format!("t = {} の分散 {}（標本 {count} 個から）", short(m.t), rough(m.sd * m.sd)) } else { format!("平均の線と遠さ（2 乗の平均の √）は標本 {count} 個から") });
     }
     if copies > 1 {
         s.note(format!("道 {copies} 本。太い線は {} 本目{}", sample + 1, if size == 1 { format!("、帯は時刻ごとの {}〜{} % の範囲", short(100.0 * band[0]), short(100.0 * band[1])) } else { String::new() }));

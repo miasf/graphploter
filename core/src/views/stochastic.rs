@@ -382,6 +382,11 @@ fn integral(x: &mut Expander, kind: Kind, by: &str, v: &str, a: &Expr, b: &Expr,
 // 平均・分散（random/moments.rs と random/closed.rs から）
 // ---------------------------------------------------------------------------
 
+/// 式を簡約した、画面の字
+pub(super) fn plain(e: &Expr, params: &Params) -> Option<String> {
+    form::plain(e, params)
+}
+
 /// 何の値か
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum What {

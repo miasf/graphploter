@@ -28,6 +28,9 @@ pub(crate) fn exact_row(source: &str, params: &Params) -> Option<String> {
 
 /// 命令 `op` の値の、分数・積分の式
 pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, args: &[Expr]) -> Option<Result<Expr, String>> {
+    if matches!(op, "pdf" | "pdfgiven" | "pdfwithin") {
+        return Some(super::density::exact(defs, params, op, args));
+    }
     let what = match op {
         "mean" => Statistic::Mean,
         "var" => Statistic::Var,
@@ -41,6 +44,12 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
         if !named_in(p) {
             let why = || "この点の共分散行列は、厳密値にできません（成分が整数か短い小数の点だけ）".to_string();
             return Some(crate::views::principal::exact_cov(&mut Expander::new(defs, params), p).and_then(|m| m.ok_or_else(why)));
+        }
+    }
+    // 点の並びの平均の点
+    if let (Statistic::Mean, [p]) = (what, args) {
+        if let Ok(Some(m)) = crate::views::principal::middle(&mut Expander::new(defs, params), p) {
+            return Some(Ok(m));
         }
     }
     let refs: Vec<&Expr> = args.iter().collect();

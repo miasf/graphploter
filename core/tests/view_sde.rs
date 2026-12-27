@@ -31,6 +31,12 @@ fn height(line: &[[f64; 3]], x: f64) -> f64 {
     if b[0] == a[0] { a[1] } else { a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]) }
 }
 
+/// 標本でない値の行
+fn exactly(sheet: &Sheet, k: usize, want: f64, what: &str) {
+    let s = sheet.scene(k);
+    assert!(!s.kind.contains('±') && (number_after(&s.kind, "値 ") - want).abs() <= 1e-5 * want.abs().max(1.0), "{what}: {} と {want}", s.kind);
+}
+
 /// 値の行（標本から）と、書いた ± の 2.5 倍（標準誤差の 5 倍）で比べる
 fn near(sheet: &Sheet, k: usize, want: f64, what: &str) {
     let s = sheet.scene(k);
@@ -69,17 +75,18 @@ fn without_noise_it_is_the_ordinary_equation() {
 /// 幾何ブラウン運動: 平均 $X_0e^{at}$、分散 $X_0^2e^{2at}(e^{b^2t}-1)$、$\ln X_t$ は正規分布
 #[test]
 fn a_growing_price() {
+    // 平均・分散は方程式から、ほかは ln X_t が正規分布なので積分から（標本からの近似だったのを、2026-12-27 に式に）
     let rows = ["dX_(t)=0.1X_(t) dt+0.3X_(t) dW_(t)", "X_0=2", "E[X_2]", "V[X_2]", "E[ ln(X_2)]", "@prob(@cases(1,X_2>2;0))", "E[X_1X_2]"];
     let sheet = sheet_of(&rows).set("n", 20_000);
     let grow = 0.2f64.exp();
-    near(&sheet, 2, 2.0 * grow, "平均");
-    near(&sheet, 3, 4.0 * grow * grow * (0.18f64.exp() - 1.0), "分散");
+    exactly(&sheet, 2, 2.0 * grow, "平均");
+    exactly(&sheet, 3, 4.0 * grow * grow * (0.18f64.exp() - 1.0), "分散");
     // ln X_t = ln 2 + (a − b²/2)t + bW_t
-    near(&sheet, 4, 2f64.ln() + 0.2 - 0.09, "ln の平均");
+    exactly(&sheet, 4, 2f64.ln() + 0.2 - 0.09, "ln の平均");
     // P(X_2 > 2) = Φ((a − b²/2)·2/(b√2)) = Φ(0.259272486) = 0.602288
-    near(&sheet, 5, 0.602288, "2 を超える確率");
+    exactly(&sheet, 5, 0.602288, "2 を超える確率");
     // E[X_1X_2] = X_0² e^{3a + b²}
-    near(&sheet, 6, 4.0 * (0.3f64 + 0.09).exp(), "2 つの時刻の積の平均");
+    exactly(&sheet, 6, 4.0 * (0.3f64 + 0.09).exp(), "2 つの時刻の積の平均");
     // 正確な解 2e^{(a − b²/2)t + bW_t} に、道ごとに合う（同じブラウン運動 W）
     let sheet = sheet_of(&["dX_(t)=0.1X_(t) dt+0.3X_(t) dW_(t)", "X_0=2", "(X_3,2e^(0.055*3+0.3W_3))"]);
     points(&sheet.scene(2).points[0]).iter().for_each(|p| assert!((p[0] / p[1] - 1.0).abs() < 0.01, "{p:?}"));
@@ -91,15 +98,24 @@ fn a_pull_towards_the_middle() {
     let rows = ["dX_(t)=- theta X_(t) dt+ sigma dW_(t)", "X_0=3", "E[X_1]", "V[X_1]", "V[X_6]", "{Cov} (X_6,X_7)"];
     let sheet = sheet_of(&rows).param("theta", 1.5).param("sigma", 0.8).set("n", 20_000);
     let var = |t: f64| 0.64 / 3.0 * (1.0 - (-3.0 * t).exp());
-    near(&sheet, 2, 3.0 * (-1.5f64).exp(), "平均");
-    near(&sheet, 3, var(1.0), "分散");
-    near(&sheet, 4, 0.64 / 3.0, "落ち着いた分散 σ²/(2θ)");
-    near(&sheet, 5, 0.64 / 3.0 * (-1.5f64).exp(), "1 だけ離れた共分散");
+    exactly(&sheet, 2, 3.0 * (-1.5f64).exp(), "平均");
+    exactly(&sheet, 3, var(1.0), "分散");
+    exactly(&sheet, 4, 0.64 / 3.0, "落ち着いた分散 σ²/(2θ)");
+    exactly(&sheet, 5, 0.64 / 3.0 * (-1.5f64).exp(), "1 だけ離れた共分散");
     let l = sheet.read(0).unwrap();
     assert!(l.used_params.contains(&"theta".to_string()) && l.used_params.contains(&"sigma".to_string()), "{:?}", l.used_params);
     // 初めの値も乱数にできる
     let s = sheet_of(&["dX_(t)=-X_(t) dt+dW_(t)", "X_0∼N(0,4)", "V[X_1]"]).set("n", 20_000);
-    near(&s, 2, 4.0 * (-2f64).exp() + 0.5 * (1.0 - (-2f64).exp()), "初めが乱数");
+    exactly(&s, 2, 4.0 * (-2f64).exp() + 0.5 * (1.0 - (-2f64).exp()), "初めが乱数");
+}
+
+/// 揺れの大きさが √X_t の方程式（1 次式でない）は標本から: 平均 1 + 2e^{−t}、分散 X_0·σ²(e^{−t} − e^{−2t}) + σ²(1 − e^{−t})²/2
+#[test]
+fn a_square_root_noise_is_sampled() {
+    let sheet = sheet_of(&["dX_(t)=(1-X_(t)) dt+0.5 sqrt(X_(t)) dW_(t)", "X_0=3", "E[X_1]", "V[X_1]"]).set("n", 20_000);
+    let r = (-1f64).exp();
+    near(&sheet, 2, 1.0 + 2.0 * r, "平均");
+    near(&sheet, 3, 0.75 * (r - r * r) + 0.125 * (1.0 - r).powi(2), "分散");
 }
 
 /// 絵: 道の束・太い 1 本・平均・帯と、時刻の ▶
