@@ -6084,6 +6084,10 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $DF(p)v$・$dF_p(v)$・$F_{*p}(v)$ | その 1 次の写像に $v$ を入れた値 |
 | $D(G\circ F)(p)=DG(F(p))\circ DF(p)$ | 連鎖律。左辺は合成した写像を微分して、右辺とは別に計算する。微分した写像どうしの $\circ$ は合成（ほかの行列の $A\circ B$ は成分ごとの積） |
 | $L=DF(p)$・$L=DF$・$g=f'$・$h=f'\circ f$ | 微分した写像に名前を付けて、ほかの行で $L(v)$・$\det L$・$\ker L$・$L\circ M$・$L(x,y)$・$g(2)$・$\int g$ と使う |
+| $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ | 物質微分 $\frac{\partial T}{\partial t}+(\mathbf u\cdot\nabla)T$。速度は $\mathbf u(x,y,t)=(\dots)$・$\mathbf v$ の行（どれを使ったかを注に書く。2 つあれば聞き返す）。$T$ はベクトルの場でもよい。$T$ に $t$ があるとき、$\mathbf u\cdot\nabla T$ の $\nabla$ は場所だけ |
+| $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$・$\frac{\partial\ln Y}{\partial\ln K}$ | 小さな変わり方の比 $\frac{df/dx}{dg/dx}$（弾力性など） |
+| $\{f,x\}$・$S(f)(a)$ | シュワルツ微分 $\frac{f'''}{f'}-\frac32\left(\frac{f''}{f'}\right)^2$（$S$ を決めた行があれば、そちら） |
+| $f[a,b,c]$ | 差分商 $\frac{f[b,c]-f[a,b]}{c-a}$。同じ点が並べば微分（$f[a,a]=f'(a)$）。区間の像は $f([a,b])$ |
 | $D_vf(p)$・$Df(p)[v]$ | 向き $v$ の微分 $\lim_{h\to0}\frac{f(p+hv)-f(p)}h$。$v$ の長さで割らない |
 | $D^2f(p)[u,v]$ | $D_u(D_vf)$ の $p$ での値 |
 | $Df(X)[H]$・$D\det(A)[H]$ | 行列の写像の微分。積の順を保つ（$X^3$ なら $X^2H+XHX+HX^2$）。和・積・整数乗・$X^{\mathsf T}$・$\operatorname{tr}$・$\det$・$e^X$ で書いた式。$e^X$ なら $\int_0^1e^{sX}He^{(1-s)X}\,ds$ |

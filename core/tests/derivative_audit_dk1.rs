@@ -2271,9 +2271,9 @@ fn a1_14_right() {
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"@lim(h,0) ((g(h)-g(0))/(h))", false, Nothing),
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"@lim(h,0) ((q(((pi)/(2))+h)-q(((pi)/(2))))/(h))", false, Nothing),
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"@lim(h,0) ((p( pi +h)-p( pi ))/(h))", false, Nothing),
-        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"f'( pi )=1", false, False),
-        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"p'( pi )=0", false, False),
-        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"q'(((pi)/(2)))=1", false, False),
+        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"f'( pi )=1", false, Nothing),
+        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"p'( pi )=0", false, Nothing),
+        (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"q'(((pi)/(2)))=1", false, Nothing),
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"g'(0)=1", false, Nothing),
         (&[r"f(x)= abs( sin x)", r"g(x)= abs(e^(x)-1)", r"p(x)= max ( sin x,0)", r"q(x)= abs( cos x)", r"r(x)= abs(x^(3)-x)", r"s(x)= abs( ln x)"], r"r'(1)=2", false, Nothing),
     ]);
