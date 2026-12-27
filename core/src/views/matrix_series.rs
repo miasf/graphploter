@@ -171,10 +171,18 @@ fn sum(var: &str, from: i64, body: &Expr, params: &Params) -> Option<Expr> {
             let x = signed(times(ratio, base.clone()));
             let whole = call(Func::Exp, x.clone());
             let start = from + f;
-            let rest = (0..start).fold(whole, |s, k| sub(s, over_factorial(&x, k, n)));
+            let rest = if start > LONG {
+                // 前の項が多ければ、有限個の和のまま引く
+                let index = Expr::Var(var.into());
+                let term = Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Pow, Box::new(x.clone()), Box::new(index.clone()))), Box::new(call(Func::Gamma, crate::diff::add(index, Expr::Num(1.0)))));
+                let first = Expr::Binder { op: "sum".into(), var: var.into(), args: vec![Expr::Num(0.0), Expr::Num((start - 1) as f64)], body: Box::new(term) };
+                sub(whole, first)
+            } else {
+                (0..start).fold(whole, |s, k| sub(s, over_factorial(&x, k, n)))
+            };
             if f == 0 && q > 0 { times(raised(base, q), rest) } else { rest }
         }
-        Some((2, f)) if p == 2 && f == q && (q == 0 || q == 1) && plain(&ratio) => {
+        Some((2, f)) if p == 2 && from <= LONG && f == q && (q == 0 || q == 1) && plain(&ratio) => {
             let f = match (q, minus) {
                 (0, true) => Func::Cos,
                 (0, false) => Func::Cosh,
@@ -206,14 +214,18 @@ fn sum(var: &str, from: i64, body: &Expr, params: &Params) -> Option<Expr> {
     Some(times(scale, whole))
 }
 
+/// 1 つずつの式にして引く、前の項の数
+const LONG: i64 = 64;
+
 /// $X^k/k!$
 fn over_factorial(x: &Expr, k: i64, n: usize) -> Expr {
     if k == 0 {
         return identity(n);
     }
-    let by: f64 = (1..=k).map(|j| j as f64).product();
     let e = raised(x.clone(), k);
-    if by == 1.0 { e } else { Expr::Bin(BinOp::Div, Box::new(e), Box::new(Expr::Num(by))) }
+    // 18! までは、小数でもちょうどの整数
+    let by = if k <= 18 { Expr::Num((1..=k).map(|j| j as f64).product()) } else { call(Func::Gamma, Expr::Num((k + 1) as f64)) };
+    if k == 1 { e } else { Expr::Bin(BinOp::Div, Box::new(e), Box::new(by)) }
 }
 
 /// $\lim_{n\to\infty}(I+\frac Xn)^{cn}=e^{cX}$
@@ -283,7 +295,7 @@ pub(crate) fn closed(op: &str, var: &str, args: &[Expr], body: &Expr, params: &P
     match (op, args) {
         ("sum", [a, b]) if endless(b) => {
             let from = crate::expand::numbers(std::slice::from_ref(a), params)?[0];
-            (from.fract() == 0.0 && (0.0..=64.0).contains(&from)).then(|| sum(var, from as i64, body, params)).flatten()
+            (from.fract() == 0.0 && (0.0..9e15).contains(&from)).then(|| sum(var, from as i64, body, params)).flatten()
         }
         ("lim" | "seqlim", [a]) if endless(a) => power_limit(var, body, params),
         _ => None,

@@ -90,6 +90,11 @@ fn other_power_series() {
     // (I − J/2)⁻¹ と、その k = 1 から
     assert_eq!(exact(&[J], "@sum(k,0,∞) ((J^(k))/(2^(k)))"), r"\begin{pmatrix}\frac{4}{5} & -\frac{2}{5}\\\frac{2}{5} & \frac{4}{5}\end{pmatrix}");
     assert_eq!(exact(&[J], "@sum(k,1,∞) ((J^(k))/(2^(k)))"), r"\begin{pmatrix}-\frac{1}{5} & -\frac{2}{5}\\\frac{2}{5} & -\frac{1}{5}\end{pmatrix}");
+    // 途中の番号から: 前の項を引いた残り（N² = O なので 0、J は 24 項を引いた cos の残り）
+    assert_eq!(exact(&[n], "@sum(k,2,∞) ((N^(k))/(k!))"), r"\begin{pmatrix}0 & 0\\0 & 0\end{pmatrix}");
+    for (from, want) in [(4, "e-1-1-1/2-1/6"), (24, "e-@sum(j,0,23) 1/(j!)"), (100, "e-@sum(j,0,99) 1/(j!)")] {
+        assert!(read(&["U=⟦1,0;0,0⟧"], &format!("@falling(@sum(k,{from},∞) ((U^(k))/(k!)),11)={want}")).contains("（真）"), "{from}: {}", read(&["U=⟦1,0;0,0⟧"], &format!("@falling(@sum(k,{from},∞) ((U^(k))/(k!)),11)={want}")));
+    }
     // スペクトル半径が 1・4
     for row in ["@sum(k,0,∞) J^(k)", "@sum(k,0,∞) A^(k)"] {
         assert!(!exact(&[A, J], row).contains("pmatrix"), "{row}: {}", exact(&[A, J], row));
@@ -193,6 +198,17 @@ fn entrywise_products() {
     assert_eq!(exact(&[A, B, "D=A⊙B"], "@det D"), "-2");
     // 論理の ⊙ は、今までのまま
     assert!(exact(&[], "P⊙Q").contains(r"\land"));
+}
+
+/// 大きさを書かないベクトルの範囲は、行列の大きさから
+#[test]
+fn vectors_take_their_size_from_the_matrix() {
+    let (t, u) = ("T=⟦2,1,0;1,2,1;0,1,2⟧", "U=⟦2,1,0;1,2,1;0,1,-1⟧");
+    assert!(read(&[t], "@forall(x∈ℝ∖⦃0⦄) x^(T)Tx>0").contains("（真）"));
+    assert!(read(&[u], "@forall(x∈ℝ∖⦃0⦄) x^(T)Ux>0").contains("（偽）"));
+    // 4 次
+    let d = "D=⟦1,0,0,0;0,2,0,0;0,0,3,0;0,0,0,-4⟧";
+    assert!(read(&[d], "@forall(x∈ℝ∖⦃0⦄) x^(T)Dx>0").contains("（偽）"));
 }
 
 /// 値の行列は、行の下にも（複素数の成分・4 次）

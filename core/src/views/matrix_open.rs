@@ -284,7 +284,7 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
             }
             let from = atom_before(&cs, end)?;
             let t = text(&cs[from..end]);
-            sizes.of(&t).map(|s| s.1).filter(|n| (2..=3).contains(n))
+            sizes.of(&t).map(|s| s.1).filter(|n| *n >= 2)
         })
     };
     for q in ["@forall(", "@exists("] {
