@@ -489,7 +489,7 @@ impl<'a> Calc<'a> {
     }
 
     /// $\lim_{h\to a}$。`side` は 0（両側）・±1
-    fn limit(&self, t: &Term, h: &str, a: &Term, side: i32) -> R<Term> {
+    pub fn limit(&self, t: &Term, h: &str, a: &Term, side: i32) -> R<Term> {
         if !self.moves(t, h) {
             return Ok(t.clone());
         }
@@ -536,7 +536,7 @@ impl<'a> Calc<'a> {
 
     /// 恒等的に 0 と示せるか（印は、別々の文字）
     pub fn zero(&self, t: &Term) -> bool {
-        if t.is_zero() || self.tidy(t).is_zero() || self.settle(t).is_ok_and(|t| t.is_zero()) {
+        if t.is_zero() || self.tidy(t).is_zero() || self.settle(t).is_ok_and(|t| t.is_zero()) || commands::expand(&fused(&commands::expand(t))).is_zero() {
             return true;
         }
         let mut vars = Vec::new();
@@ -860,6 +860,42 @@ impl<'a> Calc<'a> {
 
     pub fn partial(&self, t: &Term, mark: &str) -> R<Term> {
         plain::diff(t, mark).map_err(stop)
+    }
+}
+
+/// 指数関数の積 $e^ae^{-b}$ を 1 つ $e^{a-b}$ にし、指数を展開する（正規分布どうしの比など）
+pub(super) fn fused(t: &Term) -> Term {
+    use crate::exact::term::Atom;
+    let base = |b: &Term| matches!(b, Term::Atom(Atom::E));
+    match t {
+        Term::Mul(v) => {
+            let (mut e, mut rest) = (Vec::new(), Vec::new());
+            for f in v {
+                match f {
+                    Term::Pow(b, q) if base(b) => e.push((**q).clone()),
+                    // (c e^q)^(−1) の中の指数も
+                    Term::Pow(b, k) if k.as_rat().and_then(num::as_int).is_some() => match &**b {
+                        Term::Mul(inner) => {
+                            for g in inner {
+                                match g {
+                                    Term::Pow(b, q) if base(b) => e.push(mul(vec![(**k).clone(), (**q).clone()])),
+                                    g => rest.push(pow(g.clone(), (**k).clone())),
+                                }
+                            }
+                        }
+                        _ => rest.push(fused(f)),
+                    },
+                    f => rest.push(fused(f)),
+                }
+            }
+            if !e.is_empty() {
+                rest.push(pow(Term::Atom(Atom::E), commands::expand(&add(e))));
+            }
+            mul(rest)
+        }
+        Term::Add(v) => add(v.iter().map(fused).collect()),
+        Term::Pow(b, q) if base(b) => pow((**b).clone(), commands::expand(q)),
+        _ => t.clone(),
     }
 }
 

@@ -2887,6 +2887,11 @@ class Converter {
         this.out = `${this.out.slice(0, adic.index)} @adic(${adic[1]},${sub.trim()}) `
         return
       }
+      // 上下の添字の並びをずらす空の { }: \Gamma^{r}{}_{\theta\theta}・R^{k}{}_{lij} は \Gamma^r_{\theta\theta} と同じ
+      if (/(?:[A-Za-z]|\}) *\^\([^()]*\)(?:\(\))?$/.test(this.out) && emptyGroupBefore(this.toks, this.i)) {
+        this.out = `${this.out.replace(/\(\)$/, '')}_(${sub})`
+        return
+      }
       // 計量の名前つきの X^{\flat_h}・\omega^{\sharp_h}（文書 39）
       if (!/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
@@ -3361,6 +3366,10 @@ class Converter {
         this.out += ` ${this.arg()} `
         return
       }
+      // リー微分の \pounds_X は \mathscr L_X と同じ
+      case 'pounds':
+        this.out += ' {scr_L}'
+        return
       case 'mathcal':
       case 'mathscr':
       case 'mathfrak':
@@ -3964,7 +3973,9 @@ class Converter {
         }
         const v = (cut < 0 ? sub : sub.slice(0, cut)).trim()
         const h = cut < 0 ? '' : sub.slice(cut + 1).trim()
-        if (!/^[A-Za-z]\w*$/.test(v)) throw new LatexError(`${t} の下には、差分をとる変数を書いてください（例: ${t}_{x}、幅を変えるなら ${t}_{x, h}）`)
+        // 曲線の速度に沿った共変微分 \nabla_{\dot\gamma}\dot\gamma・\nabla_{c'}c'
+        const speed = name === 'nabla' && cut < 0 && sup === null && /^(?:\{\w+\}|[A-Za-z])\s*'(?:\(\w\))?$/.test(v)
+        if (!speed && !/^[A-Za-z]\w*$/.test(v)) throw new LatexError(`${t} の下には、差分をとる変数を書いてください（例: ${t}_{x}、幅を変えるなら ${t}_{x, h}）`)
         const order = sup?.trim() ?? ''
         if (order !== '' && !/^\d+$/.test(order)) throw new LatexError(`${t} の右上には、階数（整数）を書いてください`)
         const parts = [v, ...(h !== '' || order !== '' ? [h === '' ? '1' : h] : []), ...(order !== '' ? [order] : [])]
@@ -5464,6 +5475,18 @@ function movingLetter(toks: Token[]): string | null {
   return letters.length === 1 ? letters[0] : letters.includes('x') ? 'x' : null
 }
 
+/** 読み終えた下付き（`_` と、その後の 1 文字か { }。次の番号が i）のすぐ前が、空の { } か */
+function emptyGroupBefore(toks: Token[], i: number): boolean {
+  let k = i - 1
+  if (toks[k] === '}') {
+    for (let depth = 0; k >= 0; k--) {
+      if (toks[k] === '}') depth++
+      else if (toks[k] === '{' && --depth === 0) break
+    }
+  }
+  return toks[k - 1] === '_' && toks[k - 2] === '}' && toks[k - 3] === '{'
+}
+
 /**
  * 積分の中身の範囲。toks[start..end) が中身、vars はその後の「d + 文字」の変数、next は読み終わった位置。
  * 中身は、同じ深さで最初に出てくる「d + 文字」の手前まで。中身の中の積分（入れ子）の「d + 文字」は、その積分のものとして飛ばす
@@ -5491,8 +5514,9 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
       p++
       continue
     }
-    if (['{', '(', '[', '\\lbrack', '\\{', '\\begin'].includes(t2)) depth++
-    else if (['}', ')', ']', '\\rbrack', '\\}', '\\end'].includes(t2)) {
+    // 内積 ⟨da, β⟩ の中の d a は、積分の dx ではない
+    if (['{', '(', '[', '\\lbrack', '\\{', '\\begin', '\\langle'].includes(t2)) depth++
+    else if (['}', ')', ']', '\\rbrack', '\\}', '\\end', '\\rangle'].includes(t2)) {
       if (depth === 0) break
       depth--
     }

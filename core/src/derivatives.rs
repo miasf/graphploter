@@ -10,6 +10,11 @@
 //! | [`squeeze`] | 多変数の極限の等式（全微分の定義の文）を、はさみうちで |
 //! | [`chain`] | 引数を省いた $\frac d{dt}f(x,y)$（$x(t)$・$y(t)$ の行があるとき） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
+//! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
+//! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
+//! | [`spectral`] | 擬微分作用素 $|D|u$・$(-\Delta)^su$・$(1-\Delta)^{-1}u$・$[D,x]u$ と、$\int\dots\,d\xi$ の文字 |
+//! | [`measures`] | 密度の比 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・動く端の区間の測度 $\nu((x-r,x+r))$・$\nu'(x)$ |
+//! | [`notations`] | 余微分の $d^*$・$(d\delta+\delta d)f$・$f'=g$ a.e. など、もう読める書き方への書き換え |
 //! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
 //! | [`vector_step`] | ベクトルのまま書いた $\lim_{\mathbf h\to\mathbf0}$（写像の微分の定義） |
@@ -43,15 +48,19 @@ use crate::textbook::{Read, Sheet};
 pub(crate) mod along;
 mod calc;
 mod chain;
+mod covariant;
 mod direction;
 mod distribution;
+pub(crate) mod fields;
 mod flow;
 mod formula;
 mod functional;
 mod held;
 mod letters;
 mod matrix;
+pub(crate) mod measures;
 mod named;
+pub(crate) mod notations;
 pub(crate) mod operators;
 mod planes;
 mod point;
@@ -62,6 +71,7 @@ mod sided;
 mod slope;
 mod spelled;
 mod squeeze;
+pub(crate) mod spectral;
 pub(crate) mod subgradient;
 mod total;
 mod vector_step;
@@ -70,7 +80,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[spelled::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read, letters::read];
+const STEPS: &[Step] = &[covariant::body, spectral::read, spelled::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read, letters::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -131,6 +141,18 @@ pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> R
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !maybe(line) {
         return Ok(None);
+    }
+    // Γ^r_(θθ)=-r・X(h)=-y は、名前を決める行と同じ形
+    if let Some(t) = covariant::read(line, sheet, notes)? {
+        return Ok(Some(t));
+    }
+    if definition(line, sheet).is_none() {
+        if let Some(t) = formula::undecided(line, sheet) {
+            return Ok(Some(t));
+        }
+        if let Some(t) = spectral::read(line, sheet, notes)? {
+            return Ok(Some(t));
+        }
     }
     // f_(xy)=f_(yx) は、名前を決める行と同じ形
     if let Some(t) = point::identity(line, sheet) {
@@ -230,7 +252,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;
@@ -395,11 +417,19 @@ fn point_text(a: &str, sheet: &Sheet) -> String {
 
 /// 一覧の行 `名前(引数,…)=右辺` の、引数と右辺
 pub(crate) fn function(sheet: &Sheet, name: &str) -> Option<(Vec<String>, String)> {
-    sheet.lines.iter().find_map(|l| {
-        let (head, right) = l.split_once('=')?;
-        let (n, args) = crate::parser::definition_head(&format!("{head}=0"))?;
-        (n == name).then(|| (args, right.trim().to_string()))
-    })
+    sheet.functions().get(name).cloned()
+}
+
+/// 一覧の、関数の定義の行の全部（同じ名前なら、上の行）。[`Sheet::functions`] が 1 回だけ作る
+pub(crate) fn functions(lines: &[String]) -> std::collections::HashMap<String, (Vec<String>, String)> {
+    let mut out = std::collections::HashMap::new();
+    for l in lines {
+        let Some((head, right)) = l.split_once('=') else { continue };
+        if let Some((n, args)) = crate::parser::definition_head(&format!("{head}=0")) {
+            out.entry(n).or_insert_with(|| (args, right.trim().to_string()));
+        }
+    }
+    out
 }
 
 /// 名前 `name` を、どれかの行かスライダーが決めているか（$D$・$L$ などを自分で決めた人の行は、今までの読みのまま）

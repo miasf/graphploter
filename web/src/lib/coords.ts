@@ -502,6 +502,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
   // 微分形式の行 θ=g^{-1}dg・dθ+θ∧θ=0 の θ は、形式の名前か、形式の中の座標（文書 39 の WF7）
   if (!defined.has('d') && /(?:^|[^A-Za-z{_])d\s*(?:[A-Za-z(⟦]|\{)/.test(t) && /∧|⟦|\^\(-1\)|^(?:theta|phi)\s*=/.test(t)) return null
+  // 計量の行 ds²=… と、クリストッフェル記号・共変微分の等式の r・θ は、計量の座標の名前（core/src/derivatives/covariant.rs が真偽を答える）
+  if (/^ds\^\(2\)\s*=|\{Gamma\}\s*(?:_\d+)?\s*[_^]\(|@bdiff\((?:\{?\w+\}?\s*'|[A-Zijk])|@bdiff\((?:r|theta|phi)\)\s*[A-Zg](?![a-z])/.test(t)) return null
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）
@@ -510,7 +512,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   // 集合の書き方の中で範囲の条件に出る r・θ などは媒介変数の領域の媒介変数（#282）。束縛されていない r・θ は今のまま
   const bound = boundInSets(t)
   // ∀r>0 … のように量化された r・θ も座標ではない（文書 31 の文の行）
-  for (const m of t.matchAll(/@(?:forall|exists|unique)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
+  // 極限 lim_{r→0} の r も（測度の微分 ν((x−r, x+r))/2r など）
+  for (const m of t.matchAll(/@(?:forall|exists|unique|limsup|liminf|lim)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
   // \bigcap_{r>0}\bigcup_{0<t<r}A_t の r も（集合の極限の定義。文書 34）
   for (const m of t.matchAll(/@(?:bigcup|bigcap)\(\s*\{?([A-Za-z]+)\}?\s*;/g)) bound.add(ALIAS[m[1]] ?? m[1])
   if (['r', 'theta', 'phi', 'rho'].some((n) => bound.has(n))) return null

@@ -375,14 +375,15 @@ impl Reader<'_> {
     }
 
     /// 試験関数との対 $\langle T,\varphi\rangle$
-    fn paired(&self, d: &Dist, phi: &str) -> R<Term> {
+    /// （$n$ 階の導関数とは $\langle T,\varphi^{(n)}\rangle$）
+    fn paired_with(&self, d: &Dist, phi: &str, n: usize) -> R<Term> {
         let mut out = Vec::new();
         for (a, k, c) in &d.points {
-            let e = Expr::Apply { name: phi.into(), primes: *k as u8, args: vec![Expr::Var("#a".into())] };
+            let e = Expr::Apply { name: phi.into(), primes: (*k + n) as u8, args: vec![Expr::Var("#a".into())] };
             let v = self.calc.term(&e, &[("#a".into(), a.clone())])?;
             out.push(mul(vec![Term::int(if k % 2 == 0 { 1 } else { -1 }), c.clone(), v]));
         }
-        let test = self.calc.term(&Expr::Apply { name: phi.into(), primes: 0, args: vec![Expr::Var("x".into())] }, &[])?;
+        let test = self.calc.term(&Expr::Apply { name: phi.into(), primes: n as u8, args: vec![Expr::Var("x".into())] }, &[])?;
         for (k, p) in d.pieces.iter().enumerate() {
             if p.is_zero() {
                 continue;
@@ -392,6 +393,24 @@ impl Reader<'_> {
             out.push(self.calc.over(&f, "x", ends.0, ends.1)?);
         }
         Ok(add(out))
+    }
+
+    /// 対の値を、積分を書いた計算エンジンの文に
+    fn paired_text(&self, d: &Dist, phi: &str, n: usize) -> R<String> {
+        let write = |t: &Term| self.calc.engine(&self.calc.neat(t)).ok_or_else(|| "値を式で書けません".to_string());
+        let mut out = Vec::new();
+        for (a, k, c) in &d.points {
+            let e = Expr::Apply { name: phi.into(), primes: (*k + n) as u8, args: vec![Expr::Var("#a".into())] };
+            let v = self.calc.term(&e, &[("#a".into(), a.clone())])?;
+            out.push(format!("({})", write(&mul(vec![Term::int(if k % 2 == 0 { 1 } else { -1 }), c.clone(), v]))?));
+        }
+        let test = self.calc.term(&Expr::Apply { name: phi.into(), primes: n as u8, args: vec![Expr::Var("x".into())] }, &[])?;
+        for (k, p) in d.pieces.iter().enumerate().filter(|p| !p.1.is_zero()) {
+            let (lo, hi) = (k.checked_sub(1).map(|j| write(&d.cuts[j])), d.cuts.get(k).map(write));
+            let body = write(&mul(vec![p.clone(), test.clone()]))?;
+            out.push(format!("(@int(x,{},{})({body}))", lo.transpose()?.unwrap_or_else(|| "-∞".into()), hi.transpose()?.unwrap_or_else(|| "∞".into())));
+        }
+        Ok(if out.is_empty() { "0".into() } else { out.join("+") })
     }
 
     /// 地の文「{式} + 2δ(x)」と LaTeX
@@ -707,7 +726,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 if s.tok(k) == Some(&Tok::Op("dot".into())) {
                     let Some(end) = s.close(k + 1) else { continue };
                     let args = s.arguments(k + 1, end);
-                    let Some(Tok::Var(p)) = args.get(1).and_then(|a| Scan::new(a)).filter(|s| s.len_tokens() == 1).and_then(|s| s.tok(0).cloned()) else {
+                    let Some(Tok::Var(p)) = args.get(1).and_then(|a| Scan::new(a)).filter(|s| s.len_tokens() == s.after_primes(0)).and_then(|s| s.tok(0).cloned()) else {
                         return Err("⟨T, φ⟩ の φ には、関数の名前を 1 つ書いてください".to_string());
                     };
                     if function(sheet, &p).is_none() {
@@ -746,6 +765,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             for p in &opaque {
                 notes.push(format!("{} は試験関数（何回でも微分できて、遠くで 0）として計算しました", crate::expand::screen_name(p)));
             }
+            // 原始関数の書けない試験関数（e^(−(x−1)²) と |x| など）
+            let known: BTreeSet<String> = phis.iter().filter(|p| !opaque.contains(*p)).cloned().collect();
+            if !known.is_empty() {
+                if let Some(t) = unwritten_integrals(sheet, &sides, &known, &opaque, &parse)? {
+                    return Ok(Some(t));
+                }
+            }
             let mut values = Vec::new();
             for t in &sides {
                 let s = Scan::new(t).ok_or("式を読めません")?;
@@ -756,7 +782,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                         let end = s.close(k + 1).ok_or("括弧")?;
                         let args = s.arguments(k + 1, end);
                         let d = reader.dist(&parse(&args[0])?)?;
-                        let v = reader.paired(&d, &crate::views::unwritten(&args[1]))?;
+                        // ⟨T, φ′⟩ は、φ の導関数との対
+                        let phi = args[1].trim();
+                        let primes = phi.chars().rev().take_while(|c| matches!(c, '\'' | ' ')).filter(|c| *c == '\'').count();
+                        let v = reader.paired_with(&d, &crate::views::unwritten(phi.trim_end_matches(['\'', ' '])), primes)?;
                         out.push_str(&s.chars(from, s.start(k)));
                         out.push_str(&format!(" {{pair{k}}} "));
                         env.push((format!("pair{k}"), v));
@@ -781,6 +810,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         if line.contains("@int") {
             return integral(&reader, &sides, &parse).map(Some);
+        }
+        if let Some(t) = varying(sheet, &sides) {
+            return Ok(Some(t));
         }
         let dists = sides.iter().map(|t| reader.dist(&parse(t)?)).collect::<R<Vec<_>>>()?;
         let (words, latex) = reader.shown(&dists[0]);
@@ -808,6 +840,101 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         Ok(Some(answer(Answer { kind: format!("成り立つ（真）。超関数として等しい（左辺は {words}）"), latex: String::new() })))
     })
+}
+
+/// `Df=0`・`f'(x)=0`: 超関数の微分が 0 なのは、$f$ が（ほとんど至る所で）定数のときだけ。カントール関数の入った連続な $f$ は、2 つの点の値が違えば偽
+fn varying(sheet: &Sheet, sides: &[String]) -> Option<String> {
+    let [l, r] = sides else { return None };
+    let d = if r.trim() == "0" { l } else if l.trim() == "0" { r } else { return None };
+    let s = Scan::new(d)?;
+    let Tok::Var(f) = s.tok(0)? else { return None };
+    (s.tok(1) == Some(&Tok::Prime) && matches!(s.len_tokens(), 2 | 5)).then_some(())?;
+    let (args, right) = function(sheet, f).filter(|(a, r)| a.len() == 1 && r.contains("cantor"))?;
+    // 連続な部品だけ
+    let b = Scan::new(&right)?;
+    let smooth = (0..b.len_tokens()).all(|k| match b.tok(k) {
+        Some(Tok::Func(f)) => matches!(f, Func::Cantor | Func::Abs | Func::Sin | Func::Cos | Func::Exp),
+        Some(Tok::Op(_) | Tok::Slash | Tok::Sym(_)) => false,
+        Some(Tok::Var(v)) => *v == args[0] || sheet.params.contains_key(v),
+        _ => true,
+    });
+    let at = |x: &str| crate::equation::eval_constant_with(&format!("{}({x})", crate::views::written(f)), sheet.params).ok().map(|v| v.0).filter(|v| v.is_finite());
+    let v: Vec<f64> = ["0", "1/2", "1"].iter().map(|x| at(x)).collect::<Option<_>>().filter(|_| smooth)?;
+    let k = (1..3).find(|k| (v[*k] - v[0]).abs() > 1e-9)?;
+    let name = crate::expand::screen_name(f);
+    let kind = format!("成り立たない（偽）。超関数の微分が 0 になるのは定数の関数だけですが、{name}(0) = {}、{name}({}) = {}（ほとんど至る所の傾きは 0 でも、増える分が超関数の微分に残ります）", crate::critical::num_text(v[0]), ["0", "1/2", "1"][k], crate::critical::num_text(v[k]));
+    Some(answer(Answer { kind, latex: String::new() }))
+}
+
+/// 決めた試験関数 `known` との対で、積分の値を式で書けないもの。どの試験関数でも成り立つ等式（部分積分）なら真、ほかは積分のまま
+/// 計算エンジンの文に。値を式で書けるなら None
+fn unwritten_integrals(sheet: &Sheet, sides: &[String], known: &BTreeSet<String>, opaque: &BTreeSet<String>, parse: &dyn Fn(&str) -> R<Expr>) -> R<Option<String>> {
+    let pairs = |t: &str, f: &mut dyn FnMut(&str, &str, usize) -> R<String>| -> R<String> {
+        let s = Scan::new(t).ok_or("式を読めません")?;
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            if s.tok(k) != Some(&Tok::Op("dot".into())) {
+                continue;
+            }
+            let end = s.close(k + 1).ok_or("括弧")?;
+            let args = s.arguments(k + 1, end);
+            let phi = args[1].trim();
+            let name = phi.trim_end_matches(['\'', ' ']);
+            let new = f(&args[0], &crate::views::unwritten(name), phi[name.len()..].matches('\'').count())?;
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&format!("({new})"));
+            from = s.end(end);
+        }
+        Ok(out + &s.chars(from, s.len()))
+    };
+    let plain = Calc::new(sheet.params, opaque.clone());
+    let reader = Reader { sheet, calc: &plain };
+    let mut hard = false;
+    let mut texts = Vec::new();
+    for t in sides {
+        texts.push(pairs(t, &mut |d, phi, n| {
+            let d = reader.dist(&parse(d)?)?;
+            if known.contains(phi) {
+                match reader.paired_with(&d, phi, n) {
+                    Err(w) if w.contains("原始関数") => hard = true,
+                    Err(w) => return Err(w),
+                    Ok(_) => {}
+                }
+            }
+            if known.contains(phi) { reader.paired_text(&d, phi, n) } else { Ok("0".into()) }
+        })?);
+    }
+    if !hard || !opaque.is_empty() {
+        return Ok(None);
+    }
+    if sides.len() > 1 {
+        // 試験関数を文字のまま
+        let calc = Calc::new(sheet.params, known.clone());
+        let reader = Reader { sheet, calc: &calc };
+        let mut names = crate::expand::names();
+        names.extend(known.iter().cloned());
+        let mut values = Vec::new();
+        for t in sides {
+            let mut env = Vec::new();
+            let text = pairs(t, &mut |d, phi, n| {
+                let v = reader.paired_with(&reader.dist(&parse(d)?)?, phi, n)?;
+                env.push((format!("pair{}", env.len()), v));
+                Ok(format!(" {{pair{}}} ", env.len() - 1))
+            })?;
+            let e = crate::parser::parse_with(&text, &names).map_err(|e| e.to_string())?;
+            values.push(calc.simple(&calc.term(&e, &env)?));
+        }
+        let same = values.windows(2).all(|p| matches!(calc.decide(&sub(p[0].clone(), p[1].clone())), super::calc::Verdict::True));
+        let finite = texts.iter().all(|t| crate::equation::eval_constant_with(t, sheet.params).is_ok_and(|v| v.0.is_finite()));
+        if !finite {
+            return Err("対の積分が有限になることを確かめられません（試験関数は、遠くで 0 になる関数にしてください）".into());
+        }
+        if same {
+            let shown = known.iter().map(|p| crate::expand::screen_name(p)).collect::<Vec<_>>().join(", ");
+            return Ok(Some(answer(Answer { kind: format!("成り立つ（真）。部分積分で、どの試験関数 {shown} でも等しい（{shown} は遠くで 0 に近づき、両辺の積分は有限）"), latex: String::new() })));
+        }
+    }
+    Ok(Some(texts.join("=")))
 }
 
 /// 超関数の微分の入った積分 $\int_a^b\delta'(x)f(x)\,dx$・$\int H'(x)\varphi(x)\,dx$

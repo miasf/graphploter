@@ -15,7 +15,7 @@ fn field(name: &str, sheet: &Sheet) -> bool {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains("L_") && !line.contains("{delta}") {
+    if !line.contains("L_") && !line.contains("{delta}") && !line.contains("scr_L") {
         return Ok(None);
     }
     // 汎関数微分 δJ/δu・変分 δJ[u;h] の δ は、関数の余微分ではない
@@ -27,12 +27,12 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < n {
         let lie = match s.tok(k) {
-            Some(Tok::Var(v)) if v == "L" && s.tok(k + 1) == Some(&Tok::Sub) && s.close(k + 2) == Some(k + 4) => if let Some(Tok::Var(x)) = s.tok(k + 3) { Some((x.clone(), k + 4)) } else { None },
+            Some(Tok::Var(v)) if (v == "L" || v == "scr_L") && s.tok(k + 1) == Some(&Tok::Sub) && s.close(k + 2) == Some(k + 4) => if let Some(Tok::Var(x)) = s.tok(k + 3) { Some((x.clone(), k + 4)) } else { None },
             Some(Tok::Var(v)) => v.strip_prefix("L_").map(|x| (x.to_string(), k)),
             _ => None,
         };
         let lie = lie.filter(|(x, to)| {
-            let own = ["L".to_string(), format!("L_{x}")].iter().any(|l| crate::derivatives::taken(sheet, l));
+            let own = ["L".to_string(), "scr_L".into(), format!("L_{x}")].iter().any(|l| crate::derivatives::taken(sheet, l));
             !own && field(x, sheet) && !matches!(s.tok(to + 1), None | Some(Tok::Rel(_)))
         });
         // δ のすぐ右の、点を書かない関数の名前

@@ -128,6 +128,8 @@ pub(crate) struct Sheet<'a> {
     entries: std::cell::OnceCell<entries::Tables>,
     /// 番号と範囲を付けた定義の行
     families: std::cell::OnceCell<index_rows::Table>,
+    /// 関数の定義の行の、引数と右辺
+    functions: std::cell::OnceCell<std::collections::HashMap<String, (Vec<String>, String)>>,
 }
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
@@ -222,7 +224,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     // 引数の名前の e・i と、定義の中の段の関数 H(x)
     let mut changed = now.is_some();
     let mut lines: Vec<String> = now.take().unwrap_or(listed);
-    for (step, with_rows) in [(plain_letters::arguments as Step, true), (plain_letters::steps, false)] {
+    for (step, with_rows) in [(plain_letters::arguments as Step, true), (plain_letters::steps, false), (crate::derivatives::fields::read, true), (crate::derivatives::spectral::letters, true), (crate::derivatives::measures::letters, true)] {
         let sheet = Sheet::new(params, &lines, rows);
         for l in lines.iter_mut() {
             if let Some(t) = step(l, &sheet, &mut Vec::new())? {
@@ -246,7 +248,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
                 changed = true;
             }
         }
-        for step in [lie_letters::read, densities::read, crate::derivatives::read] {
+        for step in [crate::derivatives::notations::read, lie_letters::read, densities::read, crate::derivatives::measures::ratios, crate::derivatives::measures::intervals, crate::derivatives::spectral::closed, crate::derivatives::read] {
             step_rows(step, &sheet, rows)?;
         }
         if changed {
@@ -282,7 +284,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
 
 impl<'a> Sheet<'a> {
     pub(crate) fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
-        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new() }
+        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new(), functions: std::cell::OnceCell::new() }
+    }
+
+    /// 関数の定義の行の表
+    pub(crate) fn functions(&self) -> &std::collections::HashMap<String, (Vec<String>, String)> {
+        self.functions.get_or_init(|| crate::derivatives::functions(&self.lines))
     }
 
     fn families(&self) -> &index_rows::Table {

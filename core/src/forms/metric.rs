@@ -119,6 +119,16 @@ impl Metric {
     pub fn order(&self) -> String {
         listed(&self.names)
     }
+
+    /// $g^{ij}$
+    pub fn inverse(&self) -> &[Vec<Term>] {
+        &self.inverse
+    }
+
+    /// 「 g = dr² + r² dθ²」（どの計量か）
+    pub fn label(&self) -> &str {
+        &self.label
+    }
 }
 
 fn shown(c: &Coord) -> String {
@@ -281,6 +291,35 @@ impl Book<'_> {
         Ok(m)
     }
 
+    /// 共変微分の座標と計量（[`crate::derivatives::covariant`]）: 計量の行 `g=…`・`ds^2=…`
+    pub(crate) fn chart(&self, line: &str) -> Result<Rc<Metric>, String> {
+        self.gather(line);
+        for n in ["g", LINE] {
+            crate::expand::note_used(n);
+        }
+        let s = self.metric_source(None).ok_or("計量の行を読めません（g = dx² + dy² か、対称な行列の行にしてください）")?;
+        crate::views::note_sliders(&s.2, self.params);
+        self.built(s, &BTreeSet::new())
+    }
+
+    /// 計量の行が無いときの、座標 `names` の標準の計量
+    pub(crate) fn chart_on(&self, names: &[String]) -> Result<Rc<Metric>, String> {
+        self.plain(&names.iter().map(|n| Coord::named(n)).collect())
+    }
+
+    /// 行の中の形式に出る座標の、ふつうの並び（2 つ以上に広げる）
+    pub(crate) fn coordinates(&self, line: &str) -> Option<Vec<String>> {
+        self.gather(line);
+        let used = self.world.borrow().clone();
+        let names = self.ambient_of(&used, used.len().max(2)).ok().or_else(|| self.ambient_of(&used, 3).ok()).filter(|_| !used.is_empty())?;
+        Some(names.iter().map(Coord::name).collect())
+    }
+
+    /// 行の下に書く約束を足す
+    pub(crate) fn say_line(&self, text: &str) {
+        self.say(text.into());
+    }
+
     /// 行の右辺から
     fn built(&self, (name, args, right): (String, Vec<Coord>, String), used: &BTreeSet<Coord>) -> Result<Rc<Metric>, String> {
         if let Some(m) = self.metrics.borrow().iter().find(|m| m.source.as_deref() == Some(name.as_str()) && used.iter().all(|c| m.names.contains(c))) {
@@ -301,6 +340,11 @@ impl Book<'_> {
             } else {
                 let own: BTreeSet<Coord> = cells.iter().flatten().flat_map(|c| self.letters(c, 0)).chain(used.iter().cloned()).collect();
                 let wide: BTreeSet<Coord> = own.union(&self.world.borrow()).cloned().collect();
+                // sin²θ のように θ だけの 2 次元の計量は、球面の (θ, φ)
+                let angles = [Coord::named("theta"), Coord::named("phi")];
+                if n == 2 && own.iter().eq(angles[..1].iter()) && wide.iter().all(|c| angles.contains(c)) {
+                    return self.arranged(name, angles.to_vec(), &cells, &what);
+                }
                 time_first(self.ambient_of(&wide, n).or_else(|_| self.ambient_of(&own, n)).map_err(|e| format!("{what} の行・列と座標の対応が決まりません（{e}）"))?)
             };
             (names, rows)
@@ -317,6 +361,18 @@ impl Book<'_> {
         }
         let label = format!("{} {}", if name == LINE { String::new() } else { format!(" {} =", crate::expand::screen_name(&name)) }, quadratic_text(&names, &rows));
         let m = Rc::new(self.finished(names, rows, label, Some(name), &what)?);
+        self.metrics.borrow_mut().push(m.clone());
+        Ok(m)
+    }
+
+    /// 座標の並びの決まった行列の計量
+    fn arranged(&self, name: String, names: Vec<Coord>, cells: &[Vec<String>], what: &str) -> Result<Rc<Metric>, String> {
+        let rows = cells.iter().map(|r| r.iter().map(|c| self.coefficient_term(c)).collect()).collect::<Result<Vec<Vec<Term>>, String>>()?;
+        if !simple(&crate::exact::term::sub(rows[0][1].clone(), rows[1][0].clone()), &Assumptions::new()).is_zero() {
+            return Err(format!("{what} は対称ではないので、計量になりません"));
+        }
+        let label = format!(" {} = {}", crate::expand::screen_name(&name), quadratic_text(&names, &rows));
+        let m = Rc::new(self.finished(names, rows, label, Some(name), what)?);
         self.metrics.borrow_mut().push(m.clone());
         Ok(m)
     }
@@ -562,6 +618,10 @@ impl Book<'_> {
         self.say(format!("向きは {} の順", m.order()));
         let n = m.names.len();
         if f.degree > n {
+            // d⋆f のように、次元を超えた次数の形式は 0
+            if f.terms.is_empty() {
+                return Ok(Form::default());
+            }
             return Err(format!("{n} 次元には、{} 次の形式はありません", f.degree));
         }
         let x = exterior::star(&Terms::new(), &self.inverse_of(&m), &self.volume_of(&m), &self.ext(f, &m, "星 ⋆ ")?).ok_or(LARGE)?;
@@ -596,6 +656,8 @@ impl Book<'_> {
             let next = if k == 0 {
                 // 0 次の δ は 0（−1 次の形式は無い）
                 Form { degree: 0, ..Default::default() }
+            } else if let (1, Some(next)) = (k, self.one_letter(&part, name)?) {
+                next
             } else {
                 let once = self.star(&part, name)?;
                 let n = k + once.degree;
@@ -610,6 +672,19 @@ impl Book<'_> {
             });
         }
         Ok(out.unwrap_or_default())
+    }
+
+    /// 計量の行の無い、文字 1 つの 1 次の形式 $P(x)\,dx$ の余微分 $-P'(x)$（平らな空間なら、何次元でも同じ）。ほかは None
+    fn one_letter(&self, f: &Form, name: Option<&str>) -> Result<Option<Form>, String> {
+        let used = self.used(f);
+        let [c] = &used.iter().collect::<Vec<_>>()[..] else { return Ok(None) };
+        if name.is_some() || self.metric_source(None).is_some() || !matches!(c.name().as_str(), "x" | "y" | "z" | "u" | "v" | "s" | "t") || self.plain(&used).is_ok() {
+            return Ok(None);
+        }
+        let Some(p) = f.terms.get(&vec![(*c).clone()]) else { return Ok(None) };
+        let d = self.derivative(&Form::scalar(p))?;
+        let slope = d.terms.values().next().cloned().unwrap_or_else(|| "0".into());
+        Ok(Some(self.tidy(Form::scalar(&format!("-({slope})")))))
     }
 
     /// $\Delta_H=d\delta+\delta d$

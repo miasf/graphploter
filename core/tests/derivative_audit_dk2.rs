@@ -96,8 +96,7 @@ fn check(rows: &[Row]) {
 
 /// A1 クリストッフェル記号
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A1）"]
-fn unread_christoffel_symbols() {
+fn read_christoffel_symbols() {
     check(&[
         (Both, &["g= ⟦1,0;0,r^(2)⟧"], "{Gamma}_(theta theta)^(r)=-r", Yes),
         (Both, &["g= ⟦1,0;0,r^(2)⟧"], "{Gamma}_(theta theta)^(r)=r", No),
@@ -131,8 +130,7 @@ fn christoffel_by_definition() {
 
 /// A2 クリストッフェルの定義（成分の和）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A2）"]
-fn unread_christoffel_by_definition() {
+fn read_christoffel_by_definition() {
     check(&[
         (Both, &["x_1=r", "g= ⟦1,0;0,x_1^(2)⟧"], "{Gamma}_(ij)^(k)=((1)/(2)) @sum(l,1,2) g^(kl)( @diff(i) g_(jl)+ @diff(j) g_(il)- @diff(l) g_(ij))", Yes),
         (Both, &[], "{Gamma}_(ij)^(k)=((1)/(2)) @sum(l,1,2) g^(kl)( @diff(i) g_(jl)+ @diff(j) g_(il)- @diff(l) g_(ij))", Yes),
@@ -141,8 +139,7 @@ fn unread_christoffel_by_definition() {
 
 /// A3 ベクトル場の共変微分
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A3）"]
-fn unread_covariant_derivatives_of_fields() {
+fn read_covariant_derivatives_of_fields() {
     check(&[
         (Both, &["g=dx^(2)+dy^(2)", "X(x,y)=(-y,x)", "Y(x,y)=(x^(2),xy)"], "@bdiff(X) Y=(-2xy,x^(2)-y^(2))", Yes),
         (Both, &["g=dx^(2)+dy^(2)", "X(x,y)=(-y,x)", "Y(x,y)=(x^(2),xy)"], "@bdiff(X) Y=(2xy,x^(2)-y^(2))", No),
@@ -209,8 +206,7 @@ fn the_metric_is_parallel() {
 
 /// A5 計量は平行
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A5）"]
-fn unread_the_metric_is_parallel() {
+fn read_the_metric_is_parallel() {
     check(&[
         (Both, &["g= ⟦1,0;0,r^(2)⟧"], "@bdiff(k) g_(ij)=0", Yes),
         (Both, &["g= ⟦1,0;0,r^(2)⟧"], "@grad g=0", Yes),
@@ -240,8 +236,7 @@ fn geodesics() {
 
 /// A6 測地線
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A6）"]
-fn unread_geodesics() {
+fn read_geodesics() {
     check(&[
         (Both, &["g= ⟦1,0;0,sin ^(2) theta⟧", "c(t)=(((pi)/(2)),t)"], "((D)/(dt))c'(t)=0", Yes),
     ]);
@@ -280,8 +275,7 @@ fn projection_to_the_tangent_plane() {
 
 /// A8 はめ込んだ曲面の正射影
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A8）"]
-fn unread_projection_to_the_tangent_plane() {
+fn read_projection_to_the_tangent_plane() {
     check(&[
         (Both, &["c(t)=( cos t, sin t,0)"], "c''(t)=0", No),
         (Both, &["c(t)=(((cos t)/(sqrt(2))),((sin t)/(sqrt(2))),((1)/(sqrt(2))))"], "c''(t)-(c''(t)*c(t))c(t)=(((cos t)/(2 sqrt(2))),-((sin t)/(2 sqrt(2))),((1)/(2 sqrt(2))))", No),
@@ -309,8 +303,7 @@ fn more_covariant() {
 
 /// A9 自分の例
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の A9）"]
-fn unread_more_covariant() {
+fn read_more_covariant() {
     check(&[
         (Both, &["g=((dx^(2)+dy^(2))/(y^(2)))"], "{Gamma}_(xy)^(x)=-((1)/(y))", Yes),
         (Both, &["g=((dx^(2)+dy^(2))/(y^(2)))"], "{Gamma}_(xy)^(x)=((1)/(y))", No),
@@ -359,8 +352,7 @@ fn exterior_derivatives() {
 
 /// B1 外微分
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の B1）"]
-fn unread_exterior_derivatives() {
+fn read_exterior_derivatives() {
     check(&[
         (Both, &["f(x,y)=x^(2)y"], "d^(2)f=0", Yes),
     ]);
@@ -400,8 +392,7 @@ fn exterior_derivative_on_two_fields() {
 
 /// B3 定義 X(ω(Y))−Y(ω(X))−ω([X,Y])
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の B3）"]
-fn unread_exterior_derivative_on_two_fields() {
+fn read_exterior_derivative_on_two_fields() {
     check(&[
         (Both, &["{omega} =x dy", "X(x,y)=(1,y)", "Y(x,y)=(xy,x)"], "d {omega} (X,Y)=X( {omega} (Y))-Y( {omega} (X))- {omega} ([X,Y])", Yes),
         (Both, &["{omega} =x dy", "X(x,y)=(1,y)", "Y(x,y)=(xy,x)"], "d {omega} (X,Y)=X( {omega} (Y))-Y( {omega} (X))", No),
@@ -430,8 +421,7 @@ fn exterior_derivative_as_a_limit_of_integrals() {
 
 /// B4 定義（小さな四辺形・円のまわりの積分）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の B4）"]
-fn unread_exterior_derivative_as_a_limit_of_integrals() {
+fn read_exterior_derivative_as_a_limit_of_integrals() {
     check(&[
         (Both, &[], "@lim(r,0) ((1)/(pi r^(2))) @intset((x,y),x^(2)+y^(2)=r^(2); {d_y})(x)", Is(1.0)),
     ]);
@@ -487,8 +477,7 @@ fn wrong_codifferentials() {
 
 /// B5 余微分
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の B5）"]
-fn unread_codifferentials() {
+fn read_codifferentials() {
     check(&[
         (Both, &["{omega} =x^(2) dx+yz dy+xz dz"], "d^(∗) {omega} =-3x-z", Yes),
         (Both, &["{omega} =x^(2) dx+yz dy+xz dz"], "d^(∗) {omega} =3x+z", No),
@@ -557,8 +546,7 @@ fn codifferential_by_inner_products() {
 
 /// B8 内積での定義
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の B8）"]
-fn unread_codifferential_by_inner_products() {
+fn read_codifferential_by_inner_products() {
     check(&[
         (Both, &["a(x,y)=(1-x^(2))(1-y^(2))", "{beta} =xy^(2) dx"], "@intset([-1,1]×[-1,1]; {form})(da∧⋆ {beta}) =-((16)/(45))", Yes),
         (Both, &["a(x,y)=(1-x^(2))(1-y^(2))", "{beta} =xy^(2) dx"], "@intset([-1,1]×[-1,1]; {form})(da∧⋆ {beta}) =((16)/(45))", No),
@@ -628,8 +616,7 @@ fn wrong_densities() {
 
 /// C1 密度の記号
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C1）"]
-fn unread_densities() {
+fn read_densities() {
     check(&[
         (Both, &["mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "@rnd(nu,mu) =2x", Yes),
         (Both, &["mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "@rnd(nu,mu) =x", No),
@@ -730,8 +717,7 @@ fn wrong_densities_give_back_the_measure() {
 
 /// C2 定義（区間・和・スライダー）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C2）"]
-fn unread_densities_give_back_the_measure() {
+fn read_densities_give_back_the_measure() {
     check(&[
         (Saved, &["$a=0.3", "mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)", "A=[0,a]"], "nu (A)= @intset((x,y),(x,y)∈A; {d_A},{by_mu})(@rnd(nu,mu)) +1", No),
         (Both, &["nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "@forall(a,0,1) nu ([0,a])=a^(2)", Yes),
@@ -762,8 +748,7 @@ fn wrong_local_ratios() {
 
 /// C3 局所の比の極限
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C3）"]
-fn unread_local_ratios() {
+fn read_local_ratios() {
     check(&[
         (Both, &["mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "@lim(r,0) ((nu ((((1)/(2))-r,((1)/(2))+r)))/(mu ((((1)/(2))-r,((1)/(2))+r))))", Is(1.0)),
         (Both, &["mu = {lambda}", "nu (A)= @intset((x,y),(x,y)∈A; {d_x})(2x)"], "@lim(r,0,1) ((nu ((((1)/(2))-r,((1)/(2))+r)))/(mu ((((1)/(2))-r,((1)/(2))+r))))=1", Yes),
@@ -794,8 +779,7 @@ fn chains_and_inverses() {
 
 /// C4 連鎖・逆数
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C4）"]
-fn unread_chains_and_inverses() {
+fn read_chains_and_inverses() {
     check(&[
         (Both, &["d mu =e^(-x) dx", "d nu =2x d mu"], "@rnd(nu,{lambda}) = @rnd(nu,mu) @rnd(mu,{lambda})", Yes),
         (Both, &["d mu =e^(-x) dx", "d nu =2x d mu"], "@rnd(nu,{lambda}) = @rnd(nu,mu)", No),
@@ -860,21 +844,28 @@ fn likelihood_ratios() {
 
 /// C6 尤度比（正規分布）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C6）"]
-fn unread_likelihood_ratios() {
+fn read_likelihood_ratios() {
     check(&[
         (Both, &["X∼N(0,1)", "Y∼N(1,1)"], "@rnd(P_(Y),P_(X),x) =e^(x-((1)/(2)))", Yes),
         (Both, &["X∼N(0,1)", "Y∼N(1,1)"], "@rnd(P_(Y),P_(X),x) =e^(x+((1)/(2)))", No),
         (Both, &["X∼N(0,1)", "Y∼N(1,1)"], "@rnd(P_(Y),P_(X),1) = sqrt(e)", Yes),
         (Both, &["X∼N(0,1)", "Y∼N(1,1)"], "@rnd(P_(Y),P_(X),1) =e", No),
         (Both, &["X∼N(0,1)", "Y∼N(1,1)"], "@rnd(P_(Y),P_(X),1)", Is(1.6487212707001282)),
-        (Both, &["p(x)=((1)/(sqrt(2 pi)))e^(-((x^(2))/(2)))", "q(x)=((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2)))"], "@int(x,-∞,∞)(ln (((q(x))/(p(x)))q(x))) =((1)/(2))", Yes),
         (Both, &["d mu =((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))) dx", "d nu =((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2))) dx"], "@lebint(ℝ; mu)(@rnd(nu,mu)) =1", Yes),
         (Both, &["d mu =((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))) dx", "d nu =((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2))) dx"], "@lebint(ℝ; mu)(@rnd(nu,mu)) =2", No),
         (Both, &["X∼N(0,1)", "Y∼N(1,1)", "p(x)=((1)/(sqrt(2 pi)))e^(-((x^(2))/(2)))", "q(x)=((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2)))"], "@int(x,-∞,∞)(( ln ((q(x))/(p(x))))q(x))", Is(0.5)),
         (Both, &["d mu =((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))) dx", "d nu =((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2))) dx"], "@forall(x) @rnd(nu,mu,x) =e^(x-((1)/(2)))", Yes),
         (Both, &["d mu =((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))) dx", "d nu =((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2))) dx"], "@forall(x) @rnd(nu,mu,x) =e^(x+((1)/(2)))", No),
         (Both, &["p(x)=((1)/(sqrt(2 pi)))e^(-((x^(2))/(2)))", "q(x)=((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2)))"], "@int(x,-∞,∞)(( ln ((q(x))/(p(x))))q(x))", Is(0.5)),
+    ]);
+}
+
+/// C6 尤度比（正規分布）
+#[test]
+#[ignore = "未対応: \\ln\\frac{q}{p}q(x) の q(x) まで ln の中と読む（\\ln\\left(\\frac{q}{p}q\\right) と同じ文で届くので、計算の側では見分けられない。\\left(\\ln\\frac{q}{p}\\right)q(x) なら真）"]
+fn unread_likelihood_ratios() {
+    check(&[
+        (Both, &["p(x)=((1)/(sqrt(2 pi)))e^(-((x^(2))/(2)))", "q(x)=((1)/(sqrt(2 pi)))e^(-(((x-1)^(2))/(2)))"], "@int(x,-∞,∞)(ln (((q(x))/(p(x)))q(x))) =((1)/(2))", Yes),
     ]);
 }
 
@@ -934,8 +925,7 @@ fn wrong_measures_without_a_density() {
 
 /// C7 絶対連続でない例・分解
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C7）"]
-fn unread_measures_without_a_density() {
+fn read_measures_without_a_density() {
     check(&[
         (Both, &[], "{lambda} (⦃0⦄) =0∧ {delta}_0( @fracpart(0) )=1", Yes),
         (Saved, &[], "{lambda} (⦃0⦄) = {delta}_0( @fracpart(0) )", No),
@@ -998,8 +988,7 @@ fn wrong_more_densities() {
 
 /// C8 自分の例
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の C8）"]
-fn unread_more_densities() {
+fn read_more_densities() {
     check(&[
         (Both, &["d rho =3t^(2) dt"], "((d rho)/(d {lambda}))(t)=3t^(2)", Yes),
         (Both, &["d rho =3t^(2) dt"], "((d rho)/(d {lambda}))(t)=2t^(2)", No),
@@ -1043,8 +1032,7 @@ fn lie_derivatives_of_functions() {
 
 /// D1 関数
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D1）"]
-fn unread_lie_derivatives_of_functions() {
+fn read_lie_derivatives_of_functions() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "f(x,y)=x^(2)+y^(2)"], "{L_X} f=0", Yes),
         (Both, &["X(x,y)=(-y,x)", "h(x,y)=x"], "{L_X} h=-y", Yes),
@@ -1094,8 +1082,7 @@ fn wrong_lie_derivatives_of_fields() {
 
 /// D2 ベクトル場
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D2）"]
-fn unread_lie_derivatives_of_fields() {
+fn read_lie_derivatives_of_fields() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "Y(x,y)=(x,0)"], "[X,Y]=(X* @grad )Y-(Y* @grad )X", Yes),
         (Both, &["X(x,y)=(-y,x)", "Y(x,y)=(x,0)"], "[X,Y]=(X* @grad )Y+(Y* @grad )X", No),
@@ -1142,8 +1129,7 @@ fn wrong_lie_derivatives_of_forms() {
 
 /// D3 形式・計量
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D3）"]
-fn unread_lie_derivatives_of_forms() {
+fn read_lie_derivatives_of_forms() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "g=dx^(2)+dy^(2)"], "L_(X)(dx∧dy)=0", Yes),
     ]);
@@ -1176,8 +1162,7 @@ fn flows_of_forms() {
 
 /// D4 流れの定義（関数・形式）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D4）"]
-fn unread_flows_of_forms() {
+fn read_flows_of_forms() {
     check(&[
         (Both, &["{omega} =x dy", "F(x,y)=(x cos t-y sin t,x sin t+y cos t)"], "@at(@diff(t) F^(∗) {omega},t,0) =x dx-y dy", Yes),
         (Both, &["{omega} =x dy", "{phi}_(t)(x,y)=(x cos t-y sin t,x sin t+y cos t)"], "@lim(t,0) (({phi}_(t)^(∗) {omega} - {omega})/(t))=x dx-y dy", Yes),
@@ -1199,8 +1184,7 @@ fn flows_of_fields() {
 
 /// D5 流れの定義（ベクトル場）
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D5）"]
-fn unread_flows_of_fields() {
+fn read_flows_of_fields() {
     check(&[
         (Both, &["X(x,y)=(-y,x)", "Y(x,y)=(x,0)", "{phi}_(t)(x,y)=(x cos t-y sin t,x sin t+y cos t)"], "@lim(t,0) (((d {phi}_(-t))Y( {phi}_(t)(p))-Y(p))/(t))=[X,Y](p)", Yes),
     ]);
@@ -1263,8 +1247,7 @@ fn more_lie() {
 
 /// D7 自分の例
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の D7）"]
-fn unread_more_lie() {
+fn read_more_lie() {
     check(&[
         (Both, &["X(x)=(x^(2))"], "{cal_L}_(X) sin x=x^(2) cos x", Yes),
     ]);
@@ -1324,8 +1307,7 @@ fn wrong_symbols_of_derivatives() {
 
 /// E1 フーリエで書いた iξ・−ξ²
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E1）"]
-fn unread_symbols_of_derivatives() {
+fn read_symbols_of_derivatives() {
     check(&[
         (Both, &["F( {xi} )= @int(x,-∞,∞)(e^(-ix {xi})e^(-x^(2)))"], "((1)/(2 pi)) @int({auto},-∞,∞)(e^(i {xi})i {xi} F( {xi} ) d {xi})", Is(-0.73575888234288467)),
         (Both, &["F( {xi} )= @int(x,-∞,∞)(e^(-ix {xi})e^(-x^(2)))"], "((1)/(2 pi)) @int({auto},-∞,∞)(e^(i {xi})(- {xi} ^(2))F( {xi} ) d {xi})", Is(0.73575888234288467)),
@@ -1350,8 +1332,7 @@ fn unread_symbols_of_derivatives() {
 
 /// E2 |D| の記号
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E2）"]
-fn unread_abs_d() {
+fn read_abs_d() {
     check(&[
         (Both, &["u(x)=e^(-x^(2))"], "( abs(D)u)(0)", Is(1.1283791670955126)),
         (Both, &["u(x)=e^(-x^(2))"], "abs(D)u(0)", Is(1.1283791670955126)),
@@ -1412,19 +1393,26 @@ fn wrong_abs_d_by_definition() {
 
 /// E3 |D| の定義
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E3）"]
-fn unread_abs_d_by_definition() {
+fn read_abs_d_by_definition() {
     check(&[
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} ) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi})", Is(1.1283791670955126)),
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} ) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi}) =((2)/(sqrt(pi)))", Yes),
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} ) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi}) =((1)/(sqrt(pi)))", No),
-        (Both, &["A(x)=((1)/(2 pi)) @int(k,-∞,∞)(e^(ixk) abs(k) sqrt(pi)e^(-((k^(2))/(4))))", "B(x)=((1)/(pi)) @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "A(1)=B(1)", Yes),
         (Both, &["A(x)=((1)/(2 pi)) @int(k,-∞,∞)(e^(ixk) abs(k) sqrt(pi)e^(-((k^(2))/(4))))", "B(x)=((1)/(pi)) @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "A(1)=B(1)+1", No),
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} )* abs( {xi} ) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi})", Is(2.0)),
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} )^(2) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi}) =2", Yes),
         (Both, &[], "((1)/(2 pi)) @int({auto},-∞,∞)(abs( {xi} )^(2) sqrt(pi)e^(-(({xi} ^(2))/(4))) d {xi}) =-2", No),
-        (Both, &["B(x)= @int(s,0,∞)(((1- cos (xs))/(s^(2))))"], "B(3)=((3 pi)/(2))", Yes),
         (Both, &["B(x)= @int(s,0,∞)(((1- cos (xs))/(s^(2))))"], "B(3)=((9 pi)/(2))", No),
+    ]);
+}
+
+/// E3 |D| の定義
+#[test]
+#[ignore = "未対応: 差は 10⁻⁹ より小さいが、∫(1−cos bs)/s² ds と e^(−x²) の 2 階差分の積分を式で書く公式が無いので「決められません」と答える"]
+fn unread_abs_d_by_definition() {
+    check(&[
+        (Both, &["A(x)=((1)/(2 pi)) @int(k,-∞,∞)(e^(ixk) abs(k) sqrt(pi)e^(-((k^(2))/(4))))", "B(x)=((1)/(pi)) @int(s,0,∞)(((2e^(-x^(2))-e^(-(x+s)^(2))-e^(-(x-s)^(2)))/(s^(2))))"], "A(1)=B(1)", Yes),
+        (Both, &["B(x)= @int(s,0,∞)(((1- cos (xs))/(s^(2))))"], "B(3)=((3 pi)/(2))", Yes),
     ]);
 }
 
@@ -1448,8 +1436,7 @@ fn resolvents() {
 
 /// E4 (1−Δ)⁻¹
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E4）"]
-fn unread_resolvents() {
+fn read_resolvents() {
     check(&[
         (Both, &[], "(1- {Delta} )^(-1) cos (2x)=((cos (2x))/(5))", Yes),
         (Both, &[], "(1- {Delta} )^(-1) cos (2x)=5 cos (2x)", No),
@@ -1496,8 +1483,7 @@ fn order_of_operators() {
 
 /// E6 x の係数と順序
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E6）"]
-fn unread_order_of_operators() {
+fn read_order_of_operators() {
     check(&[
         (Both, &["u(x)=e^(-x^(2))"], "[D,x]u=u", Yes),
         (Both, &["u(x)=e^(-x^(2))"], "xDu=D(xu)", No),
@@ -1542,13 +1528,12 @@ fn weak_derivatives() {
 
 /// E7 弱微分
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E7）"]
-fn unread_weak_derivatives() {
+fn read_weak_derivatives() {
     check(&[
         (Both, &["u(x)= abs(x)"], "@dot(Du,phi) =- @dot(u,phi ')", Yes),
         (Both, &["u(x)= abs(x)"], "@dot(Du,phi) = @dot(u,phi ')", No),
-        (Both, &["u(x)= abs(x)", "f(x)=(1-x^(2))^(2)(1+x)"], "@dot(Du,f) =- @dot(u,f')", Yes),
-        (Both, &["u(x)= abs(x)", "f(x)=(1-x^(2))^(2)(1+x)"], "@dot(Du,f) = @dot(u,f')", No),
+        (Both, &["u(x)= abs(x)", "f(x)=(1-x^(2))^(2)(1+x)"], "@dot(Du,f) =- @dot(u,f')", Nothing),
+        (Both, &["u(x)= abs(x)", "f(x)=(1-x^(2))^(2)(1+x)"], "@dot(Du,f) = @dot(u,f')", Nothing),
         (Both, &["u(x)= abs(x)", "f(x)=e^(-(x-1)^(2))"], "@dot(Du,f) =- @dot(u,f')", Yes),
         (Both, &["u(x)= abs(x)", "f(x)=e^(-(x-1)^(2))"], "@dot(Du,f) = @dot(u,f')", No),
         (Both, &["u(x)= abs(x)", "f(x)=e^(-(x-1)^(2))"], "@dot(Du,f)", Is(1.493648265624854)),
@@ -1582,8 +1567,7 @@ fn almost_everywhere() {
 
 /// E8 ペティス・ほとんど至る所の微分
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E8）"]
-fn unread_almost_everywhere() {
+fn read_almost_everywhere() {
     check(&[
         (Both, &["f(t)=( cos t, sin t)", "g(t)=(- sin t, cos t)", "a=(2,3)"], "@diff(t) (a*f(t))=a*g(t)", Yes),
         (Both, &["f(t)=( cos t, sin t)", "g(t)=(- sin t, cos t)", "a=(2,3)"], "@diff(t) (a*f(t))=a*f(t)", No),
@@ -1617,8 +1601,7 @@ fn more_pseudo() {
 
 /// E9 自分の例
 #[test]
-#[ignore = "未対応: 読めない・断る（docs/record-derivatives-dk2.md の E9）"]
-fn unread_more_pseudo() {
+fn read_more_pseudo() {
     check(&[
         (Both, &[], "abs(D) sin (5t)=5 sin (5t)", Yes),
         (Both, &[], "abs(D) sin (5t)=5 cos (5t)", No),
@@ -1627,3 +1610,4 @@ fn unread_more_pseudo() {
         (Both, &[], "e^(- abs(D)) cos x=((cos x)/(e))", Yes),
     ]);
 }
+
