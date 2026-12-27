@@ -5,6 +5,10 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`ahead`] | ほかの段より先に読む行（[`nilpotent`]・汎関数の定義の極限など） |
+//! | [`nilpotent`] | 何乗かで 0 になる文字 $\varepsilon$（二重数）の計算 $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ |
+//! | [`letters`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
+//! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
@@ -35,6 +39,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
+mod ahead;
 pub(crate) mod along;
 mod calc;
 mod direction;
@@ -42,8 +47,11 @@ mod distribution;
 mod flow;
 mod formula;
 mod functional;
+mod letters;
 mod matrix;
 mod named;
+mod names;
+mod nilpotent;
 pub(crate) mod operators;
 mod planes;
 mod point;
@@ -210,6 +218,7 @@ fn maybe(line: &str) -> bool {
     line.contains(['D', '∂', '\'']) || ratio::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
+pub(crate) use ahead::{open as ahead, told};
 use subgradient::not_above;
 
 thread_local! {

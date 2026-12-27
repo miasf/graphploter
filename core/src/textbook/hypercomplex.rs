@@ -59,11 +59,11 @@ pub(crate) fn defines(source: &str) -> Option<String> {
     DEFINES.with(|d| d.borrow().iter().rev().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
 }
 
-fn tidy(t: Term) -> Term {
+pub(crate) fn tidy(t: Term) -> Term {
     crate::exact::commands::expand(&t)
 }
 
-fn zero(t: &Term) -> bool {
+pub(crate) fn zero(t: &Term) -> bool {
     t.is_zero() || t.is_number() && ball::is_zero(t, &mut Vec::new()) == Some(true)
 }
 
@@ -235,13 +235,13 @@ impl Algebra {
 }
 
 /// 係数の文 $3a^2b$
-fn coefficient(c: &Term) -> String {
+pub(crate) fn coefficient(c: &Term) -> String {
     let latex = crate::exact::latex::to_latex(c, &crate::exact::latex::Style { decimal: false, input: false });
     crate::derivatives::show::words(&latex).unwrap_or_else(|| crate::limits_state::say::term(c))
 }
 
 /// 文の、括弧の外の ` in R`・`∈ {vec_H}` を分ける
-fn placed(text: &str) -> Option<(String, String)> {
+pub(crate) fn placed(text: &str) -> Option<(String, String)> {
     let mut depth = 0i32;
     for (k, c) in text.char_indices() {
         depth += i32::from(matches!(c, '(' | '⦃' | '[')) - i32::from(matches!(c, ')' | '⦄' | ']'));
@@ -559,12 +559,12 @@ fn has_tuple(e: &Expr) -> bool {
     found.get()
 }
 
-fn parsed(text: &str) -> Res<Expr> {
+pub(crate) fn parsed(text: &str) -> Res<Expr> {
     crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())
 }
 
 /// 括弧の外の `=`・`≠` で分ける。ほかの関係・論理があれば None
-fn sides(text: &str) -> Option<(Vec<String>, Vec<char>)> {
+pub(crate) fn sides(text: &str) -> Option<(Vec<String>, Vec<char>)> {
     let (mut depth, mut out, mut signs) = (0i32, vec![String::new()], Vec::new());
     for c in text.chars() {
         depth += i32::from(matches!(c, '(' | '⦃' | '[')) - i32::from(matches!(c, ')' | '⦄' | ']'));
@@ -581,7 +581,7 @@ fn sides(text: &str) -> Option<(Vec<String>, Vec<char>)> {
 }
 
 /// 2 つの係数が等しいか: 真なら Some(true)、反例の文字の値があれば Some(false)
-fn same(a: &Term, b: &Term, free: &[String], example: &mut Vec<(String, i64)>) -> Option<bool> {
+pub(crate) fn same(a: &Term, b: &Term, free: &[String], example: &mut Vec<(String, i64)>) -> Option<bool> {
     let d = tidy(sub(a.clone(), b.clone()));
     if d.is_zero() || crate::discrete::letters::vanishes(&d, free) {
         return Some(true);
@@ -601,7 +601,7 @@ fn same(a: &Term, b: &Term, free: &[String], example: &mut Vec<(String, i64)>) -
     None
 }
 
-fn letters_text(free: &[String]) -> String {
+pub(crate) fn letters_text(free: &[String]) -> String {
     free.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・")
 }
 
@@ -646,7 +646,11 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         notes.push(match &of {
             Algebra::Quaternion => "a + bi + cj + dk（係数は実数）の全体。この行の文字 i・j・k は、行の終わりに in ℍ と書いた行と、∈ ℍ と決めた名前の行だけで使えます".into(),
-            of => format!("どの元も、{} の形にただ 1 通りに書けます（係数は実数）。この文字は、行の終わりに in と環を書いた行だけで使えます", general(of)),
+            // ε のように何乗かで 0 になる文字は、環を書かない行でも読む（derivatives/nilpotent.rs）
+            of => {
+                let free = matches!(of, Algebra::Quotient { letter, low, .. } if letter.chars().count() > 1 && low.iter().all(Term::is_zero));
+                format!("どの元も、{} の形にただ 1 通りに書けます（係数は実数）。{}", general(of), if free { "この文字を使う行は、この環の中で計算します" } else { "この文字は、行の終わりに in と環を書いた行だけで使えます" })
+            }
         });
         notes.push(of.rule());
         return done(if of == Algebra::Quaternion { of.name() } else { format!("剰余環 {}", of.name()) }, String::new());

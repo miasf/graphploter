@@ -227,6 +227,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
             return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
         }
     }
+    // 二重数・汎関数の定義の極限などの、数の文字と読むと意味の変わる行
+    if let Some(read) = crate::derivatives::ahead(src, rows, params)? {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));

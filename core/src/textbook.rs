@@ -207,6 +207,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             depends(r, t.names);
         }
     }
+    for (row, notes, names) in crate::derivatives::told(rows) {
+        NOTES.with(|n| n.borrow_mut().push((row.clone(), notes)));
+        depends(&row, names);
+    }
     principal::remember(src.lines().chain(rows.iter().map(String::as_str)), params);
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）

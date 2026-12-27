@@ -56,7 +56,7 @@ fn body(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Expr)> {
     found.then_some((letters, e))
 }
 
-fn opened(sheet: &Sheet, name: &str, args: &[Expr], depth: usize) -> Option<Expr> {
+pub(super) fn opened(sheet: &Sheet, name: &str, args: &[Expr], depth: usize) -> Option<Expr> {
     if depth > 8 {
         return None;
     }
@@ -97,7 +97,7 @@ fn less(a: &Expr, b: &Expr) -> Expr {
 }
 
 /// 条件の真偽。`sign` は式の符号
-fn holds(f: &Formula, sign: &dyn Fn(&Expr) -> Option<i32>) -> Option<bool> {
+pub(super) fn holds(f: &Formula, sign: &dyn Fn(&Expr) -> Option<i32>) -> Option<bool> {
     Some(match f {
         Formula::True => true,
         Formula::False => false,

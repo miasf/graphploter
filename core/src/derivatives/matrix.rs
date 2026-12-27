@@ -18,6 +18,7 @@
 use std::collections::BTreeMap;
 
 use super::{direction::slots, function, taken, Answer};
+use crate::exact::term::Term;
 use crate::functions::Func;
 use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
@@ -366,6 +367,18 @@ fn integer(e: &Expr) -> Option<i64> {
     }
 }
 
+/// フロベニウスのノルム $\lVert A\rVert_F$ の A
+fn frobenius(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Op { op, args } if op == "lpnorm" => match args.as_slice() {
+            [a, Expr::Var(f)] if f == "F" => Some(a),
+            [a, Expr::Text(f)] if f == "F" => Some(a),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn turn(e: &Expr) -> bool {
     matches!(e, Expr::Var(t) if matches!(t.as_str(), "T" | "⊤" | "top")) || matches!(e, Expr::Text(t) if t == "T")
 }
@@ -462,6 +475,17 @@ impl Reader<'_> {
                     _ => return Err(LIMIT.into()),
                 }
             }
+            // ‖A‖_F² = tr(AᵀA)
+            Expr::Bin(BinOp::Pow, a, n) if frobenius(a).is_some() && integer(n).is_some_and(|n| n > 0 && n % 2 == 0) => {
+                let square = self.squared(frobenius(a).unwrap_or(a), env, depth)?;
+                let half = integer(n).unwrap_or(2) / 2;
+                Pair { d: square.v.power(half - 1)?.scaled(half, 1)?.mul(&square.d)?, v: square.v.power(half)? }
+            }
+            Expr::Op { .. } if frobenius(e).is_some() => {
+                let square = self.squared(frobenius(e).unwrap_or(e), env, depth)?;
+                let v = Val::scalar(Scalar::Call("sqrt".into(), square.v));
+                Pair { d: v.inverse()?.scaled(1, 2)?.mul(&square.d)?, v }
+            }
             Expr::Bin(BinOp::Pow, a, n) if turn(n) => {
                 let a = go(a)?;
                 Pair { v: a.v.turned()?, d: a.d.turned()? }
@@ -524,6 +548,16 @@ impl Reader<'_> {
             }
             _ => return Err("行列の写像の微分は、和・積・整数乗・e^X・転置・tr・det で書いた式で計算できます".into()),
         })
+    }
+
+    /// $\operatorname{tr}(A^{\mathsf T}A)$ と、その微分
+    fn squared(&self, a: &Expr, env: &[(String, Pair)], depth: usize) -> R<Pair> {
+        let a = self.both(a, env, depth)?;
+        if !a.v.matrix && !a.d.matrix {
+            return Err("フロベニウスのノルムの中には、行列を書いてください".into());
+        }
+        let t = a.v.turned()?;
+        Ok(Pair { v: t.mul(&a.v)?.trace()?, d: a.d.turned()?.mul(&a.v)?.add(t.mul(&a.d)?)?.trace()? })
     }
 
     /// $e^A$ と、その微分
@@ -931,6 +965,165 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let which = if sides.iter().any(Val::inverts) { "逆行列のある、どの行列でも等しい" } else { "どの行列でも等しい" };
     Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
+}
+
+/// ほかの段より先に読む形: 丸い括弧の $Df(X)(H)$・$df_X(H)$ を $Df(X)[H]$ に、決めた行列 $X$ での定義の極限
+/// $\lim_{H\to0}\frac{\lVert f(X+H)-f(X)-L(H)\rVert}{\lVert H\rVert}$ を値に
+pub(super) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let round = parenthesized(line, sheet);
+    let line = round.as_deref().unwrap_or(line);
+    Ok(frechet(line, sheet, notes)?.or(round))
+}
+
+/// 行列と読む名前か: 決めた行列か、決めていない大文字 1 つ
+fn lettered(sheet: &Sheet, t: &str) -> bool {
+    let open = |n: &str| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !taken(sheet, n) && !sheet.params.contains_key(n);
+    Scan::new(t).is_some_and(|s| s.names().iter().any(|n| defined(sheet, n) || open(n)))
+}
+
+fn parenthesized(line: &str, sheet: &Sheet) -> Option<String> {
+    let has = |d: &str| line.contains(d) && !taken(sheet, d) && !sheet.params.contains_key(d);
+    let (small, large) = (has("d") && line.contains("_("), has("D") && line.contains(")("));
+    (small || large).then_some(())?;
+    let s = Scan::new(line)?;
+    let hit = |k: usize| -> Option<(String, String, String, usize)> {
+        let (Tok::Var(d), Tok::Var(f)) = (s.tok(k)?, s.tok(k + 1)?) else { return None };
+        // Df(X) の ( か、df_(X) の (
+        let open = if large && d == "D" { k + 2 } else if small && d == "d" && s.tok(k + 2) == Some(&Tok::Sub) { k + 3 } else { return None };
+        (s.tok(open) == Some(&Tok::LParen)).then_some(())?;
+        let end = s.close(open)?;
+        let (dirs, to) = match s.tok(end + 1)? {
+            Tok::LParen => s.close(end + 1).map(|to| (s.arguments(end + 1, to), to))?,
+            _ if d == "d" => slots(&s, end + 1)?,
+            _ => return None,
+        };
+        let at = s.arguments(open, end);
+        let ([a], [h]) = (at.as_slice(), dirs.as_slice()) else { return None };
+        (function(sheet, f).is_some_and(|(l, _)| l.len() == 1) && lettered(sheet, a) && lettered(sheet, h)).then(|| (f.clone(), a.clone(), h.clone(), to))
+    };
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let Some((f, a, h, to)) = hit(k) else {
+            k += 1;
+            continue;
+        };
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!(" D{}({a}) @gauss({h}) ", crate::views::written(&f)));
+        from = s.end(to);
+        k = to + 1;
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
+/// 決めた行列での、フレシェ微分の定義の極限。分子の $H$ の 1 次の部分を、行列単位 $E_{ij}$ ごとに計算する
+fn frechet(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains("@lim(") || !line.contains("@norm(") && !line.contains("@lpnorm(") {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let hit = (|| {
+            matches!(s.tok(k), Some(Tok::Op(o)) if o == "lim").then_some(())?;
+            let end = s.close(k + 1)?;
+            let args = s.arguments(k + 1, end);
+            let [h, zero] = args.as_slice() else { return None };
+            let upper = h.chars().count() == 1 && h.chars().all(|c| c.is_ascii_uppercase());
+            (upper && matches!(zero.as_str(), "0" | "O") && s.tok(end + 1) == Some(&Tok::LParen)).then_some(())?;
+            let to = s.close(end + 1)?;
+            Some((h.clone(), s.chars(s.end(end + 1), s.start(to)), to))
+        })();
+        let Some((h, body, to)) = hit else {
+            k += 1;
+            continue;
+        };
+        let Some(zero) = vanishing(&h, &body, sheet)? else { return Ok(None) };
+        if let Err(why) = zero {
+            return Err(format!("極限は存在しません（分子に {h} の 1 次の項が残るので、近づく向きによって比が違います。{why}）"));
+        }
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str("(0)");
+        from = s.end(to);
+        k = to + 1;
+    }
+    if from == 0 {
+        return Ok(None);
+    }
+    notes.push("f(X+H) を H の 1 次の項まで展開し、行列の成分 1 つずつの向きで、1 次の項が 0 になることを確かめました（2 次より先の項は ‖H‖ より速く 0 に近づきます）".into());
+    super::remember(super::slope::names(line, sheet));
+    Ok(Some(out + &s.chars(from, s.len())))
+}
+
+/// 比の分子の 1 次の項が 0 か。0 でなければ、残る向きの文。この形でなければ None
+fn vanishing(h: &str, body: &str, sheet: &Sheet) -> R<Option<Result<(), String>>> {
+    let names = names(sheet);
+    let Ok(Expr::Bin(BinOp::Div, top, by)) = crate::parser::parse_with(body, &names) else { return Ok(None) };
+    let size = |e: &Expr| -> Option<Expr> {
+        match e {
+            Expr::Op { op, args } if op == "norm" && args.len() == 1 => Some(args[0].clone()),
+            e => frobenius(e).cloned(),
+        }
+    };
+    if !matches!(size(&by), Some(Expr::Var(v)) if v == h) {
+        return Ok(None);
+    }
+    let inside = match &*top {
+        Expr::Call(Func::Abs, a) if a.len() == 1 => a[0].clone(),
+        e => match size(e) {
+            Some(e) => e,
+            None => return Ok(None),
+        },
+    };
+    let open = |n: &str| n.chars().next().is_some_and(char::is_uppercase) && !taken(sheet, n) && n != "D";
+    let matrices = |n: &str| n == h || defined(sheet, n) || open(n);
+    let reader = Reader { sheet, matrices: &matrices };
+    let Ok(n) = reader.both(&inside, &[(h.to_string(), Pair { v: Val::zero(true), d: Val::letter(h, true) })], 0) else { return Ok(None) };
+    // 決めていない行列のある式は、式のまま比べる段が読む
+    let mut letters = Vec::new();
+    letters_of(&n.d, &mut letters);
+    letters_of(&n.v, &mut letters);
+    if letters.iter().any(|(l, _)| l != h && open(l)) || !sheet.lines.iter().any(|l| l.contains('⟦')) {
+        return Ok(None);
+    }
+    let value = |t: &str| crate::exact::evaluate_term(t, sheet.params).ok().map(|t| t.0).filter(|t| !t.has_division_by_zero());
+    super::with_definitions(sheet, || {
+        let parts = |t: Term| if let Term::Matrix(_, _, v) = t { v } else { vec![t] };
+        let gone = |t: &Term| if t.is_zero() { Some(true) } else { crate::exact::ball::is_zero(t, &mut Vec::new()) };
+        // H = 0 での分子
+        if !n.v.words.is_empty() {
+            let Some(at) = value(&shown(&n.v, Style::Engine)) else { return Ok(None) };
+            for t in parts(at) {
+                match gone(&t) {
+                    Some(true) => {}
+                    Some(false) => return Err("極限は存在しません（H = 0 で分子が 0 にならないので、発散します）".into()),
+                    None => return Ok(None),
+                }
+            }
+        }
+        if n.d.words.is_empty() {
+            return Ok(Some(Ok(())));
+        }
+        // H の大きさは、決めた行列に合わせる（正方だけ）
+        let Some(m) = letters.iter().filter(|(l, m)| *m && l != h).find_map(|(l, _)| match value(&crate::views::written(l)) {
+            Some(Term::Matrix(m, n, _)) if m == n => Some(m),
+            _ => None,
+        }) else { return Ok(None) };
+        let text = shown(&n.d, Style::Engine);
+        for i in 0..m {
+            for j in 0..m {
+                let rows: Vec<String> = (0..m).map(|a| (0..m).map(|b| if (a, b) == (i, j) { "1" } else { "0" }).collect::<Vec<_>>().join(",")).collect();
+                let Some(t) = value(&super::direction::renamed(&text, h, &format!("⟦{}⟧", rows.join(";")))) else { return Ok(None) };
+                for t in parts(t) {
+                    match gone(&t) {
+                        Some(true) => {}
+                        Some(false) => return Ok(Some(Err(format!("{h} の ({}, {}) 成分だけを動かすと残ります", i + 1, j + 1)))),
+                        None => return Ok(None),
+                    }
+                }
+            }
+        }
+        Ok(Some(Ok(())))
+    })
 }
 
 /// 文の中の $f'(X)[H]$（X か H が行列）を、$Df(X)[H]$ に
