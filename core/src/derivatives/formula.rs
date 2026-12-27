@@ -62,6 +62,30 @@ pub(super) fn row(line: &str, opaque: BTreeSet<String>, sheet: &Sheet, what: &st
     })
 }
 
+/// 値を決めていない文字 $a, b$ の入った極限・微分の等式が、どの値でも成り立つか。成り立たないときだけ答える
+/// （成り立つものは、今までの恒等式の道が答える）
+pub(super) fn undecided(line: &str, sheet: &Sheet) -> Option<String> {
+    if !(line.contains("@lim(") || line.contains("@at(@diff(")) || line.contains(['∈', '⦃', '⇔', '⇒', '<', '>', '≤', '≥', '∧']) || line.matches('=').count() != 1 {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let n = s.len_tokens();
+    let bound: BTreeSet<String> = (0..n).filter(|k| matches!(s.tok(*k), Some(Tok::Op(o)) if matches!(o.as_str(), "lim" | "diff"))).filter_map(|k| if let Some(Tok::Var(v)) = s.tok(k + 2) { Some(v.clone()) } else { None }).collect();
+    let free: BTreeSet<String> = s.names().into_iter().filter(|v| !bound.contains(v)).collect();
+    // 名前は全部、決めていない 1 文字
+    let letter = |v: &String| v.chars().count() == 1 && crate::equation::coord_index(v).is_none() && !sheet.params.contains_key(v) && !super::taken(sheet, v);
+    let called = (0..n).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if !bound.contains(v)) && matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)));
+    if free.is_empty() || !free.iter().all(letter) || called {
+        return None;
+    }
+    let said = with_definitions(sheet, || {
+        let calc = Calc::new(sheet.params, BTreeSet::new());
+        let sides = line.split('=').map(|t| read(t.trim(), &calc).ok()).collect::<Option<Vec<_>>>()?;
+        Some(verdict(&calc, &sides, &[]))
+    })?;
+    said.starts_with("成り立たない（偽）").then(|| answer(Answer { kind: format!("{said}（値を決めていない文字 {} は、どの実数でもよいと見ました）", free.into_iter().collect::<Vec<_>>().join(", ")), latex: String::new() }))
+}
+
 /// 文の中の、括弧の無い関数の名前 `f` と添字の微分 `f_(xy)` を、引数を書いた形に
 pub(super) fn called(text: &str, f: &str, letters: &[String]) -> String {
     let Some(s) = Scan::new(text) else { return text.into() };

@@ -6,6 +6,11 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
+//! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
+//! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
+//! | [`spectral`] | 擬微分作用素 $|D|u$・$(-\Delta)^su$・$(1-\Delta)^{-1}u$・$[D,x]u$ と、$\int\dots\,d\xi$ の文字 |
+//! | [`measures`] | 密度の比 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・動く端の区間の測度 $\nu((x-r,x+r))$・$\nu'(x)$ |
+//! | [`notations`] | 余微分の $d^*$・$(d\delta+\delta d)f$・$f'=g$ a.e. など、もう読める書き方への書き換え |
 //! | [`flow`] | 物質微分 $\frac{DT}{Dt}$・$(\mathbf u\cdot\nabla)T$ |
 //! | [`along`] | 近づき方に条件を付けた極限 $\lim_{h\to a,\,h\in E}$ |
 //! | [`vector_step`] | ベクトルのまま書いた $\lim_{\mathbf h\to\mathbf0}$（写像の微分の定義） |
@@ -37,13 +42,17 @@ use crate::textbook::{Read, Sheet};
 
 pub(crate) mod along;
 mod calc;
+mod covariant;
 mod direction;
 mod distribution;
+pub(crate) mod fields;
 mod flow;
 mod formula;
 mod functional;
 mod matrix;
+pub(crate) mod measures;
 mod named;
+pub(crate) mod notations;
 pub(crate) mod operators;
 mod planes;
 mod point;
@@ -52,6 +61,7 @@ mod ratio;
 pub(crate) mod show;
 mod sided;
 mod slope;
+pub(crate) mod spectral;
 pub(crate) mod subgradient;
 mod total;
 mod vector_step;
@@ -60,7 +70,7 @@ mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
+const STEPS: &[Step] = &[covariant::body, spectral::read, ratio::read, flow::read, matrix::whole, along::read, vector_step::read, point::read, ratio::subscripts, total::read, sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read, whole::read];
 
 /// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
 fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
@@ -112,6 +122,18 @@ pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> R
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !maybe(line) {
         return Ok(None);
+    }
+    // Γ^r_(θθ)=-r・X(h)=-y は、名前を決める行と同じ形
+    if let Some(t) = covariant::read(line, sheet, notes)? {
+        return Ok(Some(t));
+    }
+    if definition(line, sheet).is_none() {
+        if let Some(t) = formula::undecided(line, sheet) {
+            return Ok(Some(t));
+        }
+        if let Some(t) = spectral::read(line, sheet, notes)? {
+            return Ok(Some(t));
+        }
     }
     // f_(xy)=f_(yx) は、名前を決める行と同じ形
     if let Some(t) = point::identity(line, sheet) {
@@ -207,7 +229,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || ratio::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
+    line.contains(['D', '∂', '\'']) || covariant::hinted(line) || ratio::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w))
 }
 
 use subgradient::not_above;

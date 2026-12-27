@@ -1656,6 +1656,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   場合分けの境目・折れ目・$\frac00$ になる点では、枝の式を微分せず、定義の極限 $\lim_{h\to0}\frac{f(a+h)-f(a)}h$ で決める（$f(x,y)=\frac{xy}{x^2+y^2}$・$f(0,0)=0$ の $f_x(0,0)=0$。値が無ければその理由。`core/src/derivatives/point.rs`）。
   $f'(p)[v]$・$\nabla_vf(p)$・$\frac{\partial f}{\partial v}(p)$（$v$ は決めたベクトル）は、長さで割らない方向微分。行列の関数の $f'(X)[H]$ と $\lim_{t\to0}\frac{f(X+tH)-f(X)}t$ は、$X$ での $H$ の向きの微分（決めていない大文字が 2 つ以上なら行列と読む）。
   ベクトル場 $X(x,y)=(-y,x)$ を決めてあれば $L_Xf$・$L_X\omega$ はリー微分、2 変数以上の関数の、点を書かない $\delta f$ は余微分（0 形式なので 0）（`core/src/textbook/lie_letters.rs`）。
+  余微分は $d^*\omega$・$d^\dagger\omega$、リー微分は $\mathscr L_X$・`\pounds_X` とも書ける。$(d\delta+\delta d)f$・$f'=g$ a.e. も読む（`core/src/derivatives/notations.rs`）。
   場合分けの条件に組を書ける: $(x,y)\ne(0,0)$ は「$x\ne0$ か $y\ne0$」、$(x,y)=(a,b)$ は「$x=a$ かつ $y=b$」（`core/src/textbook/tuple_conditions.rs`）。
   引数の名前が $e$ の関数 $f(e)=e^2$ の $e$ は引数、関数の式の中の決めていない $H(x)$ は段の関数（$f(x)=xH(x)$ の $f(2)=2$）、$\varepsilon^2=0$ と書いた行がある $f(a+\varepsilon)$ は二重数の値 $f(a)+f'(a)\varepsilon$。
   2 変数の関数の `\nabla f(1,2)` は成分 2 つの点 $(4, 5)$。決めていない関数の `\Delta u=-1`・`\frac{\partial u}{\partial x}=0` は「u が決まっていません」。
@@ -5695,6 +5696,8 @@ $A$ は区間とその和・差、条件で書いた集合、$\mathbb N$ など�
   $f(x)=\frac x3$・$g(x)=\frac x3+\frac23$ の行と、測度の等式 $\mu=\frac12f_*\mu+\frac12g_*\mu$ でも決められる（重みと縮み方は自由）
 - **密度** $\frac{d\nu}{d\mu}(x)$・**絶対連続** $\nu\ll\mu$・**互いに特異** $\nu\perp\mu$: 点の重み・密度・自己相似な部分ごとに比べる。成り立たないときは、$\mu$ で 0 なのに $\nu$ で 0 でない点や区間を挙げる。
   $\nu$ をほかの行で決めてあるときの $d\nu=f\,d\mu$・$\frac{d\nu}{d\mu}(x)=f(x)$ は、$\mu$ で測って 0 の所を除いた密度の等式として真偽を言う（重みのある点も比べる。`core/src/textbook/densities.rs`）。$\frac{d\nu_{\mathrm{ac}}}{d\lambda}(1)$ も書ける。
+  連鎖律 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・逆数・$\forall x$ の等式・正規分布の尤度比 $\frac{dP_Y}{dP_X}(x)$（$X\sim N(0,1)$ の行）・平面の密度 $\frac{d\mu}{d\lambda}(1,2)$ は、長さ（面積）に対する密度の式の比で確かめる。
+  端の動く区間の $\lim_{r\to0}\frac{\nu((x-r,x+r))}{\mu((x-r,x+r))}$ と $\forall a\in[0,1],\ \nu([0,a])=a^2$ は、密度の積分と中に入る点の重みで（点の重みがあれば $+\infty$ に発散と言う）。測度の名前と積分の文字は、$\rho$・$dt$ などでもよい（`core/src/derivatives/measures.rs`）。
   $\nu\ll\mu$ でなければ、密度はその理由を言って断る。$\int_A\frac{d\nu}{d\mu}\,d\mu=\nu(A)$ も計算できる。ルベーグ分解の部分は $\nu_{\mathrm{ac}}(A)$（密度）・$\nu_s(A)$（特異）・$\nu_{\mathrm{pp}}(A)$（点の重み）・$\nu_{\mathrm{sc}}(A)$（残り）
 - **$\delta(g(x))$**: $\int_{\mathbb R}\delta(x^2-4)e^x\,dx=\frac{e^2+e^{-2}}4$。$g$ の根ごとに、中身を傾きの大きさで割って足す。重なった根・範囲の端の根・全部を数えきれない根・根の所で跳ぶ関数では、値が決まらないので理由を言う
 - **曲線の長さ** $\mathcal H^1(C)$・$\mathcal H^1(\gamma([0,4\pi]))$（$\operatorname{length}(C)$ も）: 同じ所を何回なぞっても 1 回だけ数える像の長さ。円を 2 周する道なら $2\pi$ で、道の長さ $4\pi$ との違いを言う。$\mathcal H^0$ は個数、$\mathcal H^2$ は面積
@@ -6101,6 +6104,14 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $DJ(u)[h]$・$\delta J(u)[h]$・$\frac{\delta J}{\delta u}$ | 汎関数 $J(u)=\int_a^bL(x,u,u',\dots)\,dx$ の微分と、オイラー–ラグランジュの式。部分積分の端の項は落とさない |
 | $J(u)=\iint_D\lvert\nabla u\rvert^2\,dA$ の $\frac{\delta J}{\delta u}$ | 2 変数の $u(x,y)$（$-2\Delta u$。文書 41 の CG9）。範囲の違う積分の和 $\int_0^1u^2\,dx+\int_0^2u'^2\,dx$ なら区間ごとの式、$u(t)=(\cos t,\sin t)$ のような値がベクトルの関数でも |
 | $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える |
+| $\Gamma^k_{ij}$・$\Gamma^r_{\theta\theta}$・$\Gamma^1_{22}$ | 計量の行（$g=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}$・$ds^2=dr^2+r^2d\theta^2$・$g=\frac{dx^2+dy^2}{y^2}$）から決まるクリストッフェル記号。添字は座標の名前か 1 からの番号。後ろに $(r,\theta)$ や $(3,1)$ と点を書ける |
+| $\nabla_XY$・$D_XY$・$(X\cdot\nabla)Y$・$\nabla_rV$・$\nabla V$・$\nabla g$ | 共変微分。$X,Y$ は $X(x,y)=(-y,x)$ と決めた場。計量の行が無ければ、座標の文字から決まる標準の計量（$(r,\theta)$ なら極座標） |
+| $\nabla_iV^j=\partial_iV^j+\Gamma^j_{ik}V^k$ | 添字の等式。決めていない番号は全部の成分で確かめ、1 つの項に 2 度出る番号は和を取る。計量の行が無い $\Gamma^k_{ij}=\frac12\sum_lg^{kl}(\dots)$ は、成分の決まっていない計量のまま確かめる。$R_{ij}$・$R^k{}_{lij}$ も |
+| $\frac D{dt}\dot\gamma$・$\nabla_{\dot\gamma}\dot\gamma=0$ | 曲線に沿った共変微分（測地線か）。$\gamma(t)=(\frac\pi2,t)$ は計量の座標での曲線 |
+| $X(h)$・$Xh$・$d\omega(X,Y)=X(\omega(Y))-Y(\omega(X))-\omega([X,Y])$ | 場を関数に掛ける。$X=-y\,\partial_x+x\,\partial_y$ と書いた場も同じ |
+| $\lim_{t\to0}\frac{\varphi_t^*\omega-\omega}t=\mathcal L_X\omega$ | $\varphi_t(x,y)=(\dots)$ と決めた流れの引き戻しの極限（リー微分の定義）。$(d\varphi_{-t})Y(\varphi_t(p))$ も |
+| $\lvert D\rvert u$・$(-\Delta)^su$・$\sqrt{-\Delta}\,u$・$(1-\Delta)^{-1}u$・$e^{-\lvert D\rvert}u$ | 擬微分作用素。フーリエの記号（$D\mapsto i\xi$、$\Delta\mapsto-\xi^2$）を掛ける。$\cos$・$\sin$ の和は式のまま、$x^ne^{-ax^2+bx+c}$ と $e^{-a\lvert x\rvert}$ は点での値 $(\lvert D\rvert u)(0)$。重ねると記号の積（$\lvert D\rvert(\lvert D\rvert u)=-u''$） |
+| $[D,x]u=u$・$xDu$ と $D(xu)$ | 作用素の交換子と順序 |
 
 - **方向を長さ 1 に直す**（⚙。文書 41 の D5）: 前に保存した行とサンプルは入（$D_{\mathbf u}f$ を、向きの長さで割って計算する。値は前と同じ）、新しく打った行は切。どちらで読んだかは式の下に出る
 - **フレシェ微分の定義のまま**: $\lim_{h\to0}\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}=0$ は、$h$ をベクトルと読んで真偽を言う（$h$ が $F$ の 1 つの引数に足してあるか、$h\to(0,0)$ のとき。
@@ -6113,6 +6124,11 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - **式を決めていない関数**: $u$・$f$・$\varphi$ の行が無ければ、答えは式（$2u(x)-2u''(x)$）になる。等式は、左右の差が式のまま 0 になるときだけ「真」、
   具体的な関数を入れて外れる点が見つかったときだけ「偽」（どの関数で外れたかを出す）、ほかは「決められません」
 - **行列の文字を決めていない式**も同じ（$Df(X)[H]=3X^2H$ は、外れる 2 × 2 の行列を付けて「偽」）
+- **共変微分の土台**（`core/src/derivatives/covariant.rs`）: 行の中の記号を、座標の上の成分の表に替えて計算する。式の形は見ないので、記号の形と、成分を書いた定義の式が同じ答えになる。
+  どの計量で計算したかは式の下に出る。計量の行 $g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}$ のように文字が $\theta$ だけなら、座標は球面の $(\theta,\varphi)$。
+  曲率の符号は $R^k{}_{lij}=\partial_i\Gamma^k_{jl}-\partial_j\Gamma^k_{il}+\dots$、$R_{lj}=R^i{}_{lij}$（球面で正）
+- **作用素の値が決まらないとき**（`core/src/derivatives/spectral.rs`）: フーリエ変換を式で書けない関数・決めた振動数で記号が無限大になる作用素（定数への $(-\Delta)^{-1}$）は、理由を言って断る。
+  積分の文字には $\xi$・$\omega$・$\eta$・$\zeta$ も使える（$\int_{-\infty}^\infty\dots\,d\xi$）。積分で決めた $\hat u(\xi)$ をもう一度 $\infty$ まで積むときは、先に式にする（ガウス関数のとき）
 - 計算できないもの: 劣微分は 1 変数と、凸だと示せる 2 変数だけ（「測度・劣微分・極限と積分・時間尺度の図」）、$e^X$ のほかの行列の関数（$\ln X$・$\sqrt X$）の微分、対数や根号の入った関数の $\partial_{\bar z}$ の一部、
   $\frac1x$ のように局所可積分でない関数の超関数。どれも、何が足りないかを言って断る
 
