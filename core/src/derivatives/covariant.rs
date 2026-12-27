@@ -626,9 +626,12 @@ impl<'a> Eval<'a> {
         let mut letters: Vec<String> = self.chart.names.iter().filter(|v| moving.contains(*v) || written_letters.contains(v)).cloned().collect();
         letters.extend(moving.into_iter().filter(|v| !self.chart.names.contains(v)));
         letters.retain(|v| !self.sheet.params.contains_key(v));
-        let every = if letters.is_empty() { String::new() } else { format!("どの ({}) でも等しい", letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>().join(", ")) };
-        let every = if free.is_empty() { every } else { format!("{}のどの成分でも等しい", free.join(", ") + " ") };
-        Ok(said(format!("成り立つ（真）。{every}")))
+        let every = if letters.is_empty() { String::new() } else { {
+            let names = letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>().join(", ");
+            format!("。どの {} でも等しい", if letters.len() > 1 { format!("({names})") } else { names })
+        } };
+        let every = if free.is_empty() { every } else { format!("。{} のどの成分でも等しい", free.join(", ")) };
+        Ok(said(format!("成り立つ（真）{every}")))
     }
 
     fn vanishes(&self, v: &Val) -> bool {
