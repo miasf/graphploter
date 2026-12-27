@@ -18,7 +18,7 @@ use crate::eval::Params;
 
 /// 名前の頭（この前が文字なら、別の名前の途中）
 fn starts_word(cs: &[char], at: usize) -> bool {
-    at == 0 || !(cs[at - 1].is_alphanumeric() || matches!(cs[at - 1], '_' | '}' | '@'))
+    at == 0 || !(cs[at - 1].is_alphabetic() || matches!(cs[at - 1], '_' | '}' | '@'))
 }
 
 fn spaces(cs: &[char], mut at: usize) -> usize {
