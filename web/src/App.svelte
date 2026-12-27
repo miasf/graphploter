@@ -11873,7 +11873,8 @@
   const ndLens = $derived.by((): NdLens | null => {
     if (flat || !ndView) return null
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
-    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: observedAxes(space, ndView.n)[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0 }
+    const seen = observedAxes(space, ndView.n)
+    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(space.perspective, ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
   })
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
@@ -11886,15 +11887,22 @@
   const ndWorld = $derived.by((): PlotRequest['space']['nd'] => {
     if (!ndLens || !ndView) return undefined
     const end = (side: 0 | 1, none: number) => (ndView!.range === 'screen' ? new Float64Array(0) : Float64Array.from(ndLens!.world, (_, k) => ndRanges[k]?.[side] ?? none))
-    return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity) }
+    return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(ndLens.at ?? []) }
   })
   $effect(() => {
     if (!viewer) return
     if (!ndLens || !ndView) return viewer.setNdFrame(null)
     const seen = observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: [[seen[0], seen[1]]] })
+    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => prettyName(coordName(k)), grids: ndGrids(seen) })
     viewer.setNdFrame(ndView.range === 'screen' ? { ...f, box: boxLines(shownBox()), fixed: true } : f)
   })
+  /** 帯で選んだ面（回している面）。床と違う面なら、その格子も出す */
+  let ndPlane = $state<string | null>(null)
+  const ndGrids = (seen: number[]): [number, number][] => {
+    const own = ndPlane?.split('.').map(Number) ?? []
+    const more = own.length === 2 && own.every((k) => seen.includes(k)) && !own.every((k) => k === seen[0] || k === seen[1])
+    return [[seen[0], seen[1]], ...(more ? [[own[0], own[1]] as [number, number]] : [])]
+  }
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
   /** 断面の図を、今の世界の見方で置く。4 次元以上で見ていない・断面の図でないなら false */
@@ -11912,6 +11920,7 @@
     if (!ndView) return
     const next = { ...ndView, ...change }
     if (!next.turn || Object.keys(next.turn).length === 0) delete next.turn
+    if (!next.eye || Object.keys(next.eye).length === 0) delete next.eye
     if (!next.range) delete next.range
     ndView = next
     redrawWorld()
@@ -15222,7 +15231,7 @@
   >
     {flat ? '3D' : '2D'}
   </button>
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} onTurn={setWorldTurn} onEqual={equalizeAxes} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} />
 </div>
 
 <style>

@@ -810,8 +810,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     }
     // 世界の見方（どの依頼でも決め直す。前の依頼の値を残さない）
     const nd = req.space.nd
-    if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
-    else nd_world(new Float64Array(0), 0, 0, new Float64Array(0), new Float64Array(0))
+    if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi, nd.at)
+    else nd_world(new Float64Array(0), 0, 0, new Float64Array(0), new Float64Array(0), new Float64Array(0))
     let r: MeshResult | null = null
     let poi: Float64Array | undefined
     let sequenceTable: Float64Array | undefined

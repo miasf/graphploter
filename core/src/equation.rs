@@ -110,7 +110,8 @@ pub struct SurfaceGpu {
 }
 
 /// 4 次元以上の空間から見るときの、世界の座標から画面への変換（計画 ND の 2.3・2.4）。
-/// 行の回転をした後の点 r を W で回し、奥行き a の 1 つだけで透視する: y = v / (1 − a/D)。直線の像は直線のまま
+/// 行の回転をした後の点 r を W (r − o) と回し、奥行き a の 1 つだけで透視する: y = v / (1 − a/D)。直線の像は直線のまま。
+/// 視点は o から奥行きの向きに D の所。o を動かすと、視点と投影面が一緒に動く
 #[derive(Debug, Clone, Default)]
 pub struct World {
     /// 世界の回転 W（座標の番号の並びの正方行列）
@@ -121,6 +122,8 @@ pub struct World {
     pub dist: f64,
     /// 世界の座標ごとの範囲（世界と一緒に回る n 次元の箱。無限大なら切らない）。空なら箱なし
     pub range: Vec<(f64, f64)>,
+    /// 投影の基準点 o（世界の座標。足りない分は 0）
+    pub at: Vec<f64>,
 }
 
 thread_local! {
@@ -238,7 +241,11 @@ impl Space {
                 (s + a * c0, v)
             })
         };
-        let turned = |a: usize| mix(&|k| w.turn.get(a).and_then(|r| r.get(k)).copied().unwrap_or((a == k) as u8 as f64));
+        let turned = |a: usize| {
+            let c = |k: usize| w.turn.get(a).and_then(|r| r.get(k)).copied().unwrap_or((a == k) as u8 as f64);
+            let (c0, cs) = mix(&c);
+            (c0 - w.at.iter().enumerate().map(|(k, o)| c(k) * o).sum::<f64>(), cs)
+        };
         let mut clip: Vec<_> = (0..own.len())
             .filter_map(|k| w.range.get(k).filter(|(a, b)| a.is_finite() || b.is_finite()).map(|&(a, b)| (own[k].clone(), a, b)))
             .collect();

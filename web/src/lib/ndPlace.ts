@@ -21,7 +21,7 @@ export interface Placement {
 export function placement(l: NdLens, slice: readonly number[]): Placement {
   const row = (k: number, scale = 1): Plane => {
     const r = l.world[k] ?? []
-    const rest = r.reduce((s, v, j) => (l.axes.includes(j) ? s : s + v * (slice[j] ?? 0)), 0)
+    const rest = r.reduce((s, v, j) => s + v * ((l.axes.includes(j) ? 0 : (slice[j] ?? 0)) - (l.at?.[j] ?? 0)), 0)
     return [...l.axes.map((a) => scale * (r[a] ?? 0)), scale * rest] as Plane
   }
   const rows = l.axes.map((a) => row(a))

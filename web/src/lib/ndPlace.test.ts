@@ -36,6 +36,12 @@ check('世界を回さず w = 0 なら、動かさない', still.same)
 check('w = 2 は奥行きが変わるので動く', !placement(lens({}, 12), [0, 0, 0, 2, 0]).same)
 check('座標を保つ見方では、w = 2 でも動かない', placement(lens({}, 0), [0, 0, 0, 2, 0]).same)
 
+{
+  const moved = { ...l, at: [1, 0, -2, 0.5, 0] }
+  const got = placeInWorld(placement(moved, [0, 0, 0, 1.5, 0]), null, tri(P, [...N, ...N, ...N]))
+  check('視点を動かしても、軸と同じ所に写る', near(got.positions, [0, 3, 6].flatMap((k) => projectNd(moved, [P[k], P[k + 1], P[k + 2], 1.5, 0])!)), got.positions)
+}
+
 const box = [[-1, 1], [-1, 1], [-1, 1]] as const
 const cut = placeInWorld(still, box, tri([-3, -3, 0, 3, -3, 0, 0, 6, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1]))
 let area = 0

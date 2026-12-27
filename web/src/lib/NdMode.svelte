@@ -2,6 +2,7 @@
   // どの空間から見るか（計画 ND の NV2。中身は ndView.ts）: 2D / 3D の切り替えの右の ▾ と、4D 以上のときの［座標を保つ｜透視］
   import { coordName, prettyName } from './params'
   import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, type NdView } from './ndView'
+  import { axisShare, ndAxisColor, type NdLens } from './ndFrame'
   import type { Space } from './types'
 
   interface Props {
@@ -15,10 +16,20 @@
     onRange: (range: NdView['range']) => void
     /** 世界全体の回転（座標の組 '0.3' → 度） */
     onTurn: (turn: Record<string, number>) => void
+    /** 今の変換（軸ごとの見えている割合を出す） */
+    lens: NdLens | null
+    /** 視点を動かすつまみの幅（隠れた座標の範囲の半幅） */
+    half: number
+    /** 選んだ面（座標の組 '0.3'）。その面の格子を足す。視点を動かす向きを選んだら null */
+    onPlane: (plane: string | null) => void
+    /** 視点の移動（世界の座標の番号 → 量） */
+    onEye: (eye: Record<string, number>) => void
+    /** 世界の回転と視点を、初めの姿勢に戻す */
+    onHome: () => void
     /** 全部の軸を同じ長さに見せる */
     onEqual: () => void
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual }: Props = $props()
+  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -37,9 +48,13 @@
   /** 世界を回す面（初めは、画面の横と奥行き） */
   let chosen = $state('0.3')
   const planes = $derived(view ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
-  const plane = $derived(planes.some((p) => p.key === chosen) ? chosen : (planes[2]?.key ?? ''))
-  const angle = $derived(view?.turn?.[plane] ?? 0)
-  const turned = $derived(!!view?.turn)
+  const plane = $derived(planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
+  /** 動かしている物: 座標の組（回す面）か、1 つの座標（視点を動かす向き） */
+  const eye = $derived(plane.includes('.') ? null : plane)
+  const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
+  const turned = $derived(!!view?.turn || !!view?.eye)
+  const lines = $derived(view ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
+  const percent = (v: number) => Math.round(v * 100)
   function choose(n: number) {
     onDims(n)
     open = false
@@ -94,15 +109,31 @@
       <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
     </div>
   </div>
-  <div class="nd-look nd-turn" title="世界全体を回す。全部のグラフと、軸・格子・外枠が一緒に回る">
-    <select bind:value={() => plane, (v) => (chosen = v)} aria-label="世界を回す面">
-      {#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}
+  <div class="nd-look nd-turn" title="世界全体を回すか、視点を動かす。式の点は動かない">
+    <select bind:value={() => plane, (v) => { chosen = v; onPlane(v.includes('.') ? v : null) }} aria-label="世界を回す面か、視点を動かす向き">
+      <optgroup label="世界を回す">{#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
+      <optgroup label="視点を動かす">{#each lines as p (p.key)}<option value={p.key}>視点 {p.name}{view.eye?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
     </select>
-    <input type="range" min="-180" max="180" step="1" value={angle} aria-label="世界の回転角" oninput={(e) => onTurn({ ...view.turn, [plane]: e.currentTarget.valueAsNumber })} />
-    <output>{Math.round(angle)}°</output>
+    {#if eye}
+      <input type="range" min={-half} max={half} step={half / 100} value={angle} aria-label="視点の位置" oninput={(e) => onEye({ ...view.eye, [eye]: e.currentTarget.valueAsNumber })} />
+      <output>{+angle.toPrecision(3)}</output>
+    {:else}
+      <input type="range" min="-180" max="180" step="1" value={angle} aria-label="世界の回転角" oninput={(e) => { onPlane(plane); onTurn({ ...view.turn, [plane]: e.currentTarget.valueAsNumber }) }} />
+      <output>{Math.round(angle)}°</output>
+    {/if}
     <button class="tool" title="見ている {view.n} 本の軸を、画面の中で同じ長さに見せる" onclick={onEqual}>等長</button>
-    <button class="tool" title="世界の回転を戻す" aria-label="世界の回転を戻す" disabled={!turned} onclick={() => onTurn({})}>⟲</button>
+    <button class="tool" title="世界の回転と視点を戻す" aria-label="世界の回転と視点を戻す" disabled={!turned} onclick={onHome}>⟲</button>
   </div>
+  {#if lens}
+    <ul class="nd-look nd-share" aria-label="軸ごとの、画面に見えている割合">
+      {#each lines as a, i (a.key)}
+        {@const s = axisShare(lens, Number(a.key))}
+        <li title="{a.name} 軸の向き: 画面の中 {percent(s.shown)}%・奥行き {percent(s.depth ** 2)}%{s.depth ** 2 > 0.005 ? (s.depth > 0 ? '（正の側が手前）' : '（正の側が奥）') : ''}{s.rest > 0.005 ? `・どちらでもない ${percent(s.rest)}%` : ''}">
+          <b>{a.name}</b><i style:--share={s.shown} style:background-color={ndAxisColor(i)}></i>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 {/if}
 
 <style>
@@ -127,9 +158,12 @@
   .nd-look [role='radio'] { padding: 8px 12px; color: var(--muted); font-weight: 600 }
   .nd-look [role='radio'].selected { color: var(--text) }
   .nd-turn { top: 100px; gap: 6px; padding: 0 4px; height: 36px }
-  .nd-turn select { font: inherit; color: var(--text); background: var(--panel); border: none; height: 30px }
+  .nd-turn select { font: inherit; color: var(--text); background: var(--panel); border: none; height: 30px; width: 92px }
   .nd-turn input { width: 104px }
   .nd-turn output { width: 40px; text-align: right; font-variant-numeric: tabular-nums }
+  .nd-share { top: 144px; gap: 8px; margin: 0; padding: 4px 10px; list-style: none; font-size: 12px }
+  .nd-share li { width: 24px; text-align: center }
+  .nd-share i { display: block; height: 4px; border-radius: 2px; transform: scaleX(var(--share)); transform-origin: left }
   .tool { height: 32px; min-width: 32px; padding: 0 6px }
   .tool:disabled { opacity: 0.35; cursor: default }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }

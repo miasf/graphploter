@@ -1,5 +1,5 @@
 // 4 次元以上の空間から見るときの、軸・目盛り・格子・外枠（計画 ND の 2.3・2.4）。グラフの点と同じ変換で写す。
-//   元の点 q（世界の座標）→ 世界の回転 W → 画面の 3 座標 v と奥行き a → y = v / (1 − a/D)
+//   元の点 q（世界の座標）→ 基準点 o からの差に世界の回転 W → 画面の 3 座標 v と奥行き a → y = v / (1 − a/D)
 // 直線は、奥行きが 1 つだけの透視でも直線に写るので、視点の手前で切ってから両端だけを写す。
 // 軸の数だけ線がある。奥行きの向きにちょうど重なった軸は 1 点に縮むので、架空の線を足さずに collapsed で知らせる
 
@@ -14,14 +14,19 @@ export interface NdLens {
   depth: number
   /** 視点までの距離。0 なら透視なし（隠れた座標を落とすだけ） */
   distance: number
+  /** 投影の基準点 o（世界の座標。視点は o から奥行きの向きに distance の所。無ければ原点） */
+  at?: readonly number[]
 }
+const COLORS = ['#d9534f', '#4caf50', '#3f7fd9', '#b05fd0', '#d98a1f', '#1fa6a0', '#c2518a', '#8a8f2a', '#7a6fe0', '#8b6b4a']
+/** i 本目の軸の色（線と、割合の棒。初めの 3 本は 3 次元の横・奥・縦と同じ） */
+export const ndAxisColor = (i: number) => COLORS[i % COLORS.length]
 /** 視点の手前で切る倍率の分母 */
 export const NEAR = 0.05
 
 /** 透視の強さ（%）と、基準の半幅 B から、視点までの距離: 1/D = 0.8 (s/100)/B。40% で深さ ±B の倍率は 25/17 と 25/33 */
 export const lensDistance = (strength: number, half: number) => (strength > 0 && half > 0 ? half / (0.8 * (strength / 100)) : 0)
 
-const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => s + (v === 0 ? 0 : (l.world[k]?.[j] ?? 0) * v), 0)
+const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => { const d = v - (l.at?.[j] ?? 0); return s + (d === 0 ? 0 : (l.world[k]?.[j] ?? 0) * d) }, 0)
 /** 倍率の分母 1 − a/D（視点の所で 0、後ろで負） */
 const weight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
 

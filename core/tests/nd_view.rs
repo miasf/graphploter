@@ -61,7 +61,7 @@ fn unit(n: usize) -> Vec<Vec<f64>> {
 fn one_depth_ignores_the_other_hidden_coordinates() {
     let five = space(5, &[]);
     let x = |p: &[f64], dist: f64| {
-        set_world(Some(World { turn: unit(5), depth: 3, dist, range: Vec::new() }));
+        set_world(Some(World { turn: unit(5), depth: 3, dist, ..Default::default() }));
         image(&five, 0.0, &[p])[0][0]
     };
     // w = 1・w₂ = 1、距離 4: 4/3 倍（隠れた座標ごとに掛ける今までの方式では 16/9 倍）
@@ -83,10 +83,24 @@ fn the_world_turns_after_the_row() {
     // p = (2, 0, 0, 0) → 行の回転で (1, 1, 0, 0) → 世界の xw 90° で x = −w = 0・w = x = 1
     let mut turn = unit(4);
     (turn[0][0], turn[0][3], turn[3][0], turn[3][3]) = (0.0, -1.0, 1.0, 0.0);
-    set_world(Some(World { turn, depth: 3, dist: 0.0, range: Vec::new() }));
+    set_world(Some(World { turn, depth: 3, dist: 0.0, ..Default::default() }));
     let q = image(&row, 0.0, &[&[2.0, 0.0, 0.0, 0.0]])[0];
     set_world(None);
     assert!(q[0].abs() < 1e-6 && (q[1] - 1.0).abs() < 1e-6 && q[2].abs() < 1e-6, "{q:?}");
+}
+
+/// 視点を動かす: 基準点を w に 2 動かすと、w = 2 の点が倍率 1・w = 0 の点が 4/(4 + 2)。x に 1 動かすと、像は −1 ずれてから広がる
+#[test]
+fn the_eye_moves_and_the_points_stay() {
+    let x = |p: &[f64], at: &[f64]| {
+        set_world(Some(World { turn: unit(4), depth: 3, dist: 4.0, at: at.to_vec(), ..Default::default() }));
+        let q = image(&space(4, &[]), 0.0, &[p])[0][0];
+        set_world(None);
+        q
+    };
+    assert!((x(&[1.0, 0.0, 0.0, 2.0], &[0.0, 0.0, 0.0, 2.0]) - 1.0).abs() < 1e-6);
+    assert!((x(&[1.0, 0.0, 0.0, 0.0], &[0.0, 0.0, 0.0, 2.0]) - 2.0 / 3.0).abs() < 1e-6);
+    assert!((x(&[3.0, 0.0, 0.0, 2.0], &[1.0]) - 4.0).abs() < 1e-6);
 }
 
 /// 世界と一緒に回る箱: w の範囲で線が切れ、切れ目は透視の後でも境目の上
@@ -94,7 +108,7 @@ fn the_world_turns_after_the_row() {
 fn the_box_cuts_in_the_world() {
     let inf = f64::INFINITY;
     let range = vec![(-inf, inf), (-inf, inf), (-inf, inf), (-1.0, 1.0)];
-    set_world(Some(World { turn: unit(4), depth: 3, dist: 4.0, range }));
+    set_world(Some(World { turn: unit(4), depth: 3, dist: 4.0, range, ..Default::default() }));
     // (x, 0, 0, x) の x = −3〜3: w = ±1 で切れ、像の x は 1·4/3 と −1·4/5
     let q = image(&space(4, &[]), 0.0, &[&[-3.0, 0.0, 0.0, -3.0], &[3.0, 0.0, 0.0, 3.0]]);
     set_world(None);
@@ -109,7 +123,7 @@ fn the_box_cuts_surfaces_too() {
     let at = [-3.0, 0.5, 3.0];
     let points = at.iter().flat_map(|&v| at.iter().flat_map(move |&u| [u, v, 0.0, u])).collect();
     let shape = NdShape { dims: 4, points, grid: Some((3, vec![0.0; 18])), ..Default::default() };
-    set_world(Some(World { turn: unit(4), depth: 3, dist: 0.0, range: vec![(-inf, inf), (-inf, inf), (-inf, inf), (-1.0, 1.0)] }));
+    set_world(Some(World { turn: unit(4), depth: 3, dist: 0.0, range: vec![(-inf, inf), (-inf, inf), (-inf, inf), (-1.0, 1.0)], ..Default::default() }));
     let m = project(&shape, &space(4, &[]).view(0.0), FAR);
     set_world(None);
     let p = |i: u32| [m.positions[3 * i as usize] as f64, m.positions[3 * i as usize + 1] as f64];

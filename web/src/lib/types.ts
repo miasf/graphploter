@@ -1582,7 +1582,7 @@ export interface PlotRequest {
     /** 4次元の遠近法の視点までの距離（0 なら遠近法なし） */
     perspective: number
     /** 4 次元以上の空間から見るときの、世界の回転（行ごとに並べた正方行列）・透視の奥行きの座標と距離・世界と一緒に回る箱（座標ごと。空なら箱なし）。無ければ今までの射影 */
-    nd?: { turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array }
+    nd?: { turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array; at: Float64Array }
   }
   /** 範囲で重ねるパラメータ → [最小, 最大] */
   stacks: Record<string, [number, number]>

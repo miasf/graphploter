@@ -2,7 +2,7 @@
 // 「座標軸・目盛り・枠」と「各式の曲面」を管理する。
 // 座標は数学と同じく z 軸が上向き。
 
-import type { NdFrame } from './ndFrame'
+import { ndAxisColor, type NdFrame } from './ndFrame'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/lines/LineMaterial.js'
@@ -102,9 +102,6 @@ interface TextLabel {
 function lineMaterial(p: LineMaterialParameters = {}): LineMaterial {
   return new LineMaterial({ side: THREE.DoubleSide, ...p })
 }
-
-/** 4 次元以上の軸の色（初めの 3 本は 3 次元の横・奥・縦と同じ） */
-const ND_AXIS_COLORS = [0xd9534f, 0x4caf50, 0x3f7fd9, 0xb05fd0, 0xd98a1f, 0x1fa6a0, 0xc2518a, 0x8a8f2a, 0x7a6fe0, 0x8b6b4a]
 
 function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3, halo?: string): TextLabel {
   const dpr = 2 // くっきり見えるよう、2倍の細かさで描いておく
@@ -5152,7 +5149,7 @@ export class Viewer {
     lines(f.box, t.box)
     for (const g of f.grids) lines(g.lines, t.grid, true)
     for (const [i, a] of f.axes.entries()) {
-      if (a.line && !a.collapsed) lines(a.line, ND_AXIS_COLORS[i % ND_AXIS_COLORS.length])
+      if (a.line && !a.collapsed) lines(a.line, ndAxisColor(i))
       // 奥行きの向きに重なった軸は線にならない。名前だけを原点に出す（架空の線は描かない）
       if (a.end) label(a.collapsed ? `${a.name}（奥行き）` : a.name, a.collapsed ? TICK_FONT : AXIS_FONT, t.text, a.end, a.collapsed ? 1 : 3)
       for (const k of a.ticks) label(k.text, k.edge ? EDGE_FONT : TICK_FONT, k.edge ? t.text : t.tick, k.at, k.edge ? 2 : 0)

@@ -20,6 +20,8 @@ export interface NdView {
   look: 'keep' | 'lens'
   /** 世界全体（全部の行・軸・格子・外枠）の回転。座標の組 '0.3' → 度。0 の組は書かない */
   turn?: Record<string, number>
+  /** 視点の移動: 世界の座標の番号 → 動かした量。0 の座標は書かない */
+  eye?: Record<string, number>
   /** 範囲の箱。無ければ、世界と一緒に回る n 次元の箱。screen なら、画面に固定した今までの直方体 */
   range?: 'screen'
 }
@@ -30,7 +32,7 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 /** n 次元で見始める。前に見ていたときの選び（透視か・座標を保つか）は引き継ぐ */
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.range ? { range: before.range } : {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
@@ -79,5 +81,6 @@ export function parseView(raw: unknown): NdView | undefined {
   if (typeof raw === 'object' && 'turn' in raw && typeof raw.turn === 'object' && raw.turn !== null) {
     for (const [k, a] of Object.entries(raw.turn)) if (/^\d\.\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0) turn[k] = a
   }
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}) }
+  const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}) }
 }

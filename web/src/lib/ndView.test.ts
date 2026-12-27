@@ -57,6 +57,7 @@ check('選びは引き継ぐ', enter(5, { v: 1, n: 4, look: 'keep' }).look, 'kee
   check('見ていない組の世界の回転は使わない', W[4], [0, 0, 0, 0, 1])
 }
 check('世界の回転も読み込む', parseView({ v: 1, n: 4, turn: { '0.3': 30, '0.1': 0, x: 5, '1.2': 'a' } }), { v: 1, n: 4, look: 'lens', turn: { '0.3': 30 } })
+check('視点の移動も読み込む', parseView({ v: 1, n: 4, eye: { '3': 2, '0': 0, a: 1, '1': 'b' } }), { v: 1, n: 4, look: 'lens', eye: { '3': 2 } })
 check('範囲を画面に固定', [parseView({ v: 1, n: 4, range: 'screen' }), parseView({ v: 1, n: 4, range: 'x' }), enter(5, { ...enter(4), range: 'screen' })], [{ v: 1, n: 4, look: 'lens', range: 'screen' }, { v: 1, n: 4, look: 'lens' }, { v: 1, n: 5, look: 'lens', range: 'screen' }])
 check('読み込み', [parseView({ v: 1, n: 5, look: 'keep' }), parseView({ v: 1, n: 4 })], [{ v: 1, n: 5, look: 'keep' }, { v: 1, n: 4, look: 'lens' }])
 check('読めないものは今までの表示', [undefined, null, 4, {}, { v: 2, n: 4 }, { v: 1, n: 3 }, { v: 1, n: 11 }, { v: 1, n: 4.5 }, { v: 1, n: '4' }].map((r) => parseView(r) ?? null), Array(9).fill(null))
