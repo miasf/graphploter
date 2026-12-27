@@ -12169,7 +12169,7 @@
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
   // ---- 通過範囲（影）を断面の図に重ねる（rangeShell.ts） ----
   /** 行の id → 今の層の形の鍵・計算中か・計算中に変わったか */
-  const shells = new Map<number, { key: string; busy: boolean; again: boolean; mesh?: MeshData | null }>()
+  const shells = new Map<number, { key: string; busy: boolean; again: boolean; seen?: boolean; mesh?: MeshData | null }>()
   /** 行の範囲の欄（LaTeX）の数。式で書いた範囲・無い範囲なら null */
   function spanNumbers(item: PlotItem, name: string): readonly [number, number] | null {
     const r = item.ranges[name]
@@ -12216,8 +12216,10 @@
     if (state.busy) return void (state.again = true)
     const world = ndLens && ndWorld && !isMany(ndView!) ? ndWorld : undefined
     const from = sweeping ? sweptRequest(base, Object.fromEntries(swept)) : base
-    const req = spans.length === 0 ? from : shellRequest(from, { spans, axes: space.axes, nd: world, resolution: turningWorld() ? Math.min(28, implicitResolution) : implicitResolution })
-    if (!turningWorld()) req.flags &= ~PLOT_NO_REFINE
+    // 初めて出すときは、まず粗い層を出してから細かくする（細かい計算だけだと、終わるまで何も出ない）
+    const rough = turningWorld() || (spans.length > 0 && !state.seen)
+    const req = spans.length === 0 ? from : shellRequest(from, { spans, axes: space.axes, nd: world, resolution: rough ? Math.min(28, implicitResolution) : implicitResolution })
+    if (!rough) req.flags &= ~PLOT_NO_REFINE
     const key = shellKey(req)
     // 変数を動かした通る領域は、断面と同じ 3 座標で計算して、世界の中に置く（回すときは置き直すだけ）
     const put = () => {
@@ -12230,10 +12232,11 @@
     void requestSlicePane(req).then((res) => {
       if (shells.get(item.id) !== state) return
       state.busy = false
+      state.seen = true
       state.key = key
       state.mesh = res.ok && !res.param && !res.mesh.curve ? closedShell(res.mesh, res.cap) : null
       put()
-      if (state.again) {
+      if (state.again || (rough && !turningWorld())) {
         state.again = false
         syncShell(item)
       }
