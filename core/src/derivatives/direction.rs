@@ -110,7 +110,7 @@ fn toward(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, String, Option<V
 }
 
 /// 式の中の文字 `from` を `to` に
-fn renamed(text: &str, from: &str, to: &str) -> String {
+pub(super) fn renamed(text: &str, from: &str, to: &str) -> String {
     let Some(s) = Scan::new(text) else { return text.into() };
     let (mut out, mut at) = (String::new(), 0);
     for k in s.uses(from).collect::<Vec<_>>() {

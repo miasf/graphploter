@@ -227,6 +227,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
             return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
         }
     }
+    // 二重数・汎関数の定義の極限などの、数の文字と読むと意味の変わる行
+    if let Some(read) = crate::derivatives::ahead(src, rows, params)? {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
@@ -640,6 +644,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = apart.as_deref().unwrap_or(src);
     let own = crate::own_letters::open(src, rows, params);
     let src = own.as_ref().map_or(src, |o| o.src.as_str());
+    // 途中の値の名前 w_5・v_5'（座標・微分方程式の行と読む前に）
+    let named = crate::derivatives::names(src, rows, params);
+    let src = named.as_deref().unwrap_or(src);
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);

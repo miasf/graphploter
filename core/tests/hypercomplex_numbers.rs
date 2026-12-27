@@ -125,8 +125,10 @@ fn letters_of_other_rows_do_not_change() {
         assert_eq!(with.read(row), plain.read(row), "{row}");
         assert_eq!(with.shape(row).bits, plain.shape(row).bits, "{row}");
     }
-    // 環を書き忘れた行には、書き方を案内する（値は出さない）
+    // 何乗かで 0 になる ε は、環を書き忘れた行でもその元と読む（前は断って書き方を案内した。da2）。数とまぎれる j の行には、書き方を案内する
     let k = kind(&[&dual], "(1+ {varepsilon} )^(3)");
+    assert!(k.starts_with("値 1+3 ε"), "{k}");
+    let k = kind(&[&split], "(1+j)^(3)");
     assert!(k.starts_with("誤り") && k.contains("in（"), "{k}");
     // 決まりの行が無い ij = k は、四元数の単位と読む（注は `named_values.rs`）
     assert!(kind(&[], "ij=k").contains("（真）"));

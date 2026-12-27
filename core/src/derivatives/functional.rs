@@ -21,18 +21,23 @@ use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
 use crate::textbook::{Read, Sheet};
 
+mod limits;
 mod plane;
+
+pub(crate) use limits::{early, plain_heads};
 
 const STEP: &str = "#eps";
 /// 汎関数微分の、向きの関数の名前（$h$ の代わり）
 const HIDDEN: &str = "#dir";
+/// 点での値 $u(1)$ を計算するときの、動く文字
+const POINT: &str = "#pt";
 
 /// 汎関数か: 1 つの引数を、積分の中で関数として（裸の u・u'・u(x)）使う定義
 fn functional(sheet: &Sheet, name: &str) -> Option<(String, String)> {
     let (args, right) = function(sheet, name)?;
     let [u] = args.as_slice() else { return None };
     if !right.contains("@int(") {
-        return None;
+        return limits::pointed(&right, u).then(|| (u.clone(), right.clone()));
     }
     let s = Scan::new(&right)?;
     // 端だけに出てくる J(x) = ∫_0^x f は、ふつうの関数
@@ -92,7 +97,12 @@ fn valued(e: &Expr, sheet: &Sheet, names: &[String], functions: &BTreeSet<String
             match (&x, k) {
                 (Expr::Var(v), 0) => at(v),
                 (Expr::Var(v), _) => Expr::Binder { op: "diff".into(), var: v.clone(), args: if k == 1 { vec![] } else { vec![Expr::Num(f64::from(k))] }, body: Box::new(at(v)) },
-                _ => Expr::Apply { name: u.clone(), primes: k, args: vec![x] },
+                // u(1)・u'(0): 引数の式を関数と見て、その点での値
+                _ => {
+                    let at = at(POINT);
+                    let at = if k == 0 { at } else { Expr::Binder { op: "diff".into(), var: POINT.into(), args: if k == 1 { vec![] } else { vec![Expr::Num(f64::from(k))] }, body: Box::new(at) } };
+                    Expr::Op { op: "at".into(), args: vec![at, Expr::Var(POINT.into()), x] }
+                }
             }
         };
         Some(dressed(&body, &u, None, &on))
@@ -115,13 +125,25 @@ struct Found {
     point: Option<String>,
     from: usize,
     to: usize,
+    form: Form,
+}
+
+/// 微分の書き方
+#[derive(PartialEq)]
+enum Form {
+    /// 記号 $DJ(u)[h]$・$\frac{\delta J}{\delta u}$
+    Direct,
+    /// 定義の極限 $\lim_{t\to0}\frac{F(u+tv)-F(u)}t$（文字・側・中身）
+    Limit { var: String, side: i32, body: String },
+    /// $\left.\frac d{dt}F(u+tv)\right\rvert_{t=p}$
+    Slope { var: String, body: String, point: String },
 }
 
 fn found(s: &Scan, k: usize) -> Option<Found> {
     // DJ(u)[h]
     if let Some((1, name, args, dirs, to)) = super::direction::applied(s, k) {
         let ([u], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
-        return Some(Found { name, at: u.clone(), along: Some(h.clone()), point: None, from: k, to });
+        return Some(Found { name, at: u.clone(), along: Some(h.clone()), point: None, from: k, to, form: Form::Direct });
     }
     let delta = |k: usize| matches!(s.tok(k), Some(Tok::Var(d)) if d == "delta");
     // δJ(u)[h]
@@ -130,7 +152,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
         let end = s.close(k + 2)?;
         let (dirs, to) = slots(s, end + 1)?;
         let [h] = dirs.as_slice() else { return None };
-        return Some(Found { name: name.clone(), at: s.arguments(k + 2, end).join(","), along: Some(h.clone()), point: None, from: k, to });
+        return Some(Found { name: name.clone(), at: s.arguments(k + 2, end).join(","), along: Some(h.clone()), point: None, from: k, to, form: Form::Direct });
     }
     // ((δJ)/(δu))・((δJ(u))/(δu))・((δJ)/(δu(x)))
     if s.tok(k) != Some(&Tok::LParen) || s.tok(k + 1) != Some(&Tok::LParen) || !delta(k + 2) {
@@ -149,7 +171,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
         point = Some(s.arguments(end + 1, e).join(","));
         to = e;
     }
-    Some(Found { name: name.clone(), at: u.clone(), along: None, point, from: k, to })
+    Some(Found { name: name.clone(), at: u.clone(), along: None, point, from: k, to, form: Form::Direct })
 }
 
 /// 印 1 つ: 文の中の場所と、計算した値を入れる名前
@@ -159,12 +181,18 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains(['D']) && !line.contains("{delta}") {
         return Ok(None);
     }
+    with(line, sheet, notes, false)
+}
+
+/// 行の中の汎関数の書き方を値にする。`early` なら、定義の極限・$\delta F(u;v)$・決めていない関数どうしの等式も読む（[`limits`]）
+fn with(line: &str, sheet: &Sheet, notes: &mut Vec<String>, early: bool) -> Read {
     let Some(s) = Scan::new(line) else { return Ok(None) };
+    let known = |n: &str| functional(sheet, n).is_some();
     let own_d = taken(sheet, "D");
     let mut spots = Vec::new();
     let mut k = 0;
     while k < s.len_tokens() {
-        match found(&s, k).filter(|f| !(own_d && f.along.is_some() && s.tok(f.from) == Some(&Tok::Var("D".into())))) {
+        match early.then(|| limits::found(&s, k, &known)).flatten().or_else(|| found(&s, k)).filter(|f| !(own_d && f.along.is_some() && s.tok(f.from) == Some(&Tok::Var("D".into())))) {
             Some(f) if plane::functional(sheet, &f.name).is_some() || functional(sheet, &f.name).is_some() => {
                 k = f.to + 1;
                 spots.push(f);
@@ -176,7 +204,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             _ => k += 1,
         }
     }
-    if spots.is_empty() {
+    if spots.is_empty() && !early {
         return Ok(None);
     }
     match spots.iter().filter(|f| plane::functional(sheet, &f.name).is_some()).count() {
@@ -188,6 +216,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut opaque = BTreeSet::new();
     let mut functions = BTreeSet::new();
     for f in &spots {
+        if f.form != Form::Direct {
+            continue;
+        }
         for n in std::iter::once(&f.at).chain(&f.along) {
             let one = Scan::new(n).filter(|s| s.len_tokens() == 1).and_then(|s| if let Some(Tok::Var(v)) = s.tok(0) { Some(v.clone()) } else { None });
             let Some(v) = one else { return Err(format!("{n} の所には、関数の名前を 1 つ書いてください（h(x) = … と決めて、[h] の形で）")) };
@@ -198,6 +229,20 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 None => {
                     opaque.insert(v.clone());
                 }
+            }
+            functions.insert(v);
+        }
+    }
+    if early {
+        // 近づける文字は、その極限の中だけの文字（v→0 の v は関数）
+        let vars: Vec<String> = spots.iter().filter_map(|f| match &f.form {
+            Form::Limit { var, body, .. } if !body.contains(&format!("@norm({})", crate::views::written(var))) => Some(var.clone()),
+            Form::Slope { var, .. } => Some(var.clone()),
+            _ => None,
+        }).collect();
+        for v in limits::letters(line, sheet, &vars) {
+            if function(sheet, &v).is_none() {
+                opaque.insert(v.clone());
             }
             functions.insert(v);
         }
@@ -236,7 +281,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         let mut slots: Vec<Slot> = Vec::new();
         for f in &spots {
-            let v = value(f, sheet, &calc)?;
+            let v = if f.form == Form::Direct { value(f, sheet, &calc)? } else { limits::value(f, sheet, &calc, &functions)? };
             slots.push((s.start(f.from), s.end(f.to), v));
         }
         // ほかの所の裸の u・h は、いちばん内の積分の文字（無ければ x）の関数
@@ -410,9 +455,9 @@ fn variation(f: &Found, h: &str, sheet: &Sheet, calc: &Calc) -> Result<Term, Str
     let body = dressed(&body, &u, None, &moved);
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
         calc.hold(true);
-        let r = calc.term(&body, &[]).and_then(|t| calc.diff(&t, STEP)).and_then(|t| calc.put(&t, STEP, &Term::zero()));
+        let r = calc.term(&body, &[]);
         calc.hold(false);
-        r
+        limits::both(calc, &r?)
     }).0
 }
 

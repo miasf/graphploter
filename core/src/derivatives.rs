@@ -14,6 +14,11 @@
 //! | [`supports`] | 定義の条件で書いた、支える傾きの集合 $\{s\mid\forall y\ f(y)\ge f(a)+s(y-a)\}$ |
 //! | [`rate`] | 距離微分 $\lvert\dot\gamma\rvert(t)$ と、その定義の極限 |
 //! | [`moving`] | 時刻 $t$ だけの微分・積分・極限の等式、決まっていない関数の微分の規則の等式 |
+//! | [`ahead`] | ほかの段より先に読む行（[`nilpotent`]・汎関数の定義の極限など） |
+//! | [`nilpotent`] | 何乗かで 0 になる文字 $\varepsilon$（二重数）の計算 $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ |
+//! | [`kept`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
+//! | [`matrix_images`] | 行列の集合の像 $f(S)$・$\{XH+HX\mid X\in S\}$ |
+//! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
@@ -50,6 +55,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
+mod ahead;
 pub(crate) mod along;
 mod calc;
 mod chain;
@@ -68,6 +74,10 @@ mod heads;
 pub(crate) mod moving;
 mod named;
 pub(crate) mod notations;
+mod kept;
+mod matrix_images;
+mod names;
+mod nilpotent;
 pub(crate) mod operators;
 mod planes;
 mod point;
@@ -270,6 +280,8 @@ fn maybe(line: &str) -> bool {
     line.contains(['D', '∂', '\'']) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
+pub(crate) use ahead::{open as ahead, told};
+pub(crate) use names::open as names;
 use subgradient::not_above;
 
 thread_local! {

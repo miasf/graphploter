@@ -912,6 +912,68 @@ impl<'a> Calc<'a> {
         }).collect()
     }
 
+    /// 文字 `v` の入った、折れ目・段のある関数（$\lvert u+vh\rvert$ など）があるか（積分の中も）
+    pub fn bent(&self, t: &Term, v: &str) -> bool {
+        use crate::functions::Func;
+        let own = match t {
+            Term::Fn(f, a) => {
+                let whole = matches!(f, Func::Sin | Func::Cos | Func::Tan | Func::Exp | Func::Ln | Func::Sqrt | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Asin | Func::Acos);
+                a.iter().any(|a| self.bent(a, v)) || !whole && a.iter().any(|a| self.moves(a, v))
+            }
+            Term::Add(a) | Term::Mul(a) | Term::Tuple(a) => a.iter().any(|a| self.bent(a, v)),
+            Term::Pow(a, b) => self.bent(a, v) || self.bent(b, v),
+            Term::Num(_) | Term::Atom(_) => false,
+            Term::Sym(n) => match self.of(n) {
+                Some(Kind::Int { body, lo, hi, .. }) => [body, lo, hi].iter().any(|a| self.bent(a, v)),
+                Some(Kind::Fun { at, .. }) => at.iter().any(|a| self.bent(a, v)),
+                None => false,
+            },
+            _ => self.moves(t, v),
+        };
+        own
+    }
+
+    /// $v=0$ の `side` の側（±1）での、1 次までの近似が同じ、折れ目の無い式: $u(0)=0$ の $\lvert u\rvert$ を $\pm v\lvert u'(0)\rvert$ に。
+    /// ほかの $\lvert u\rvert$ は、$u(0)\ne0$ なので（積分の中なら、ほとんどの点で）そのまま微分できる
+    pub fn sided(&self, t: &Term, v: &str, side: i32) -> R<Term> {
+        use crate::functions::Func;
+        if !self.bent(t, v) {
+            return Ok(t.clone());
+        }
+        let all = |a: &[Term]| a.iter().map(|a| self.sided(a, v, side)).collect::<R<Vec<_>>>();
+        Ok(match t {
+            Term::Fn(Func::Abs, a) if a.len() == 1 => {
+                let inner = self.sided(&a[0], v, side)?;
+                let at = self.settle(&self.put(&inner, v, &Term::zero())?)?;
+                match self.decide(&at) {
+                    Verdict::True => {
+                        let slope = self.settle(&self.put(&self.diff(&inner, v)?, v, &Term::zero())?)?;
+                        mul(vec![Term::int(i64::from(side)), Term::Sym(v.into()), crate::exact::term::call(Func::Abs, vec![slope])])
+                    }
+                    Verdict::False(_) => crate::exact::term::call(Func::Abs, vec![inner]),
+                    Verdict::Unknown => return Err("絶対値の中が 0 かどうかを決められないので、微分できるか分かりません".into()),
+                }
+            }
+            Term::Add(a) => add(all(a)?),
+            Term::Mul(a) => mul(all(a)?),
+            Term::Pow(a, b) => pow(self.sided(a, v, side)?, self.sided(b, v, side)?),
+            Term::Fn(f, a) if !a.iter().any(|a| self.moves(a, v)) || a.iter().any(|a| self.bent(a, v)) => crate::exact::term::call(*f, all(a)?),
+            Term::Sym(n) => match self.of(n) {
+                Some(Kind::Int { var, body, lo, hi }) if !self.bent(&lo, v) && !self.bent(&hi, v) => self.formal(&self.sided(&body, v, side)?, &var, &lo, &hi)?,
+                _ => return Err("折れ目のある関数の入ったこの式の微分は、まだ計算できません".into()),
+            },
+            _ => return Err("折れ目・段のある関数の微分は、絶対値だけ計算できます".into()),
+        })
+    }
+
+    /// 多項式・指数関数・三角関数だけの式か（積分の中も）。決まっていない関数が小さければ、2 次より先の項はその 2 乗より小さい
+    pub fn calm(&self, t: &Term) -> bool {
+        smooth(t) && whole_powers(t) && self.marks_in(t).all(|(_, k)| match k {
+            Kind::Int { body, lo, hi, .. } => [body, lo, hi].iter().all(|a| self.calm(a)),
+            Kind::Fun { at, .. } => at.iter().all(|a| self.calm(a)),
+        })
+    }
+
     pub fn partial(&self, t: &Term, mark: &str) -> R<Term> {
         plain::diff(t, mark).map_err(stop)
     }
@@ -950,6 +1012,15 @@ pub(super) fn fused(t: &Term) -> Term {
         Term::Add(v) => add(v.iter().map(fused).collect()),
         Term::Pow(b, q) if base(b) => pow((**b).clone(), commands::expand(q)),
         _ => t.clone(),
+    }
+}
+
+/// 文字の入った累乗が、0 以上の整数乗か、数の累乗だけか
+fn whole_powers(t: &Term) -> bool {
+    match t {
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().all(whole_powers),
+        Term::Pow(b, e) => whole_powers(b) && whole_powers(e) && (b.is_number() || e.as_rat().and_then(num::as_int).is_some_and(|k| k >= num::Int::ZERO)),
+        _ => true,
     }
 }
 

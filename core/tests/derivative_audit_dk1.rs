@@ -4,6 +4,7 @@
 //! - `…_right`: 今、正しく答える行
 //! - `…_wrong_番号`: 間違った値・真偽を出す行（番号は記録の原因の番号）。`…_unread`: 読めない・断る行。どちらも `#[ignore]`。直ったら外す
 //! - `da1_…`: 記録に無い例（片側・偏・全・方向の、ほかの書き方と定義の文）
+//! - `…_read`: 前は読めず、読めるようにした行（2026-12-27 の da2）
 //! - 画面の変換（latex.ts）が断る行は、ここには文が無いので入っていない（記録だけ）
 
 use graph_core::equation::{compile_with, eval_constant_with, Plot, Space};
@@ -160,6 +161,7 @@ impl Got {
     }
 
     fn says_nothing(&self) -> bool {
+        // 「写像の微分 Df（フレシェ微分）はありません」も、わけを付けた「無い」
         const WHY: [&str; 7] = ["存在しません", "（フレシェ微分）はありません", "実数になりません", "実数値がありません", "振動", "逆行列はありません", "両側の方向微分はありません"];
         let told = WHY.iter().any(|w| self.error.contains(w) || self.kind.contains(w));
         self.verdict() != Some(true) && !self.parts().iter().any(|v| v.is_finite()) && (self.status == 3 || told || self.card.is_some_and(|c| !c.is_finite()))
@@ -1252,8 +1254,7 @@ fn d1_1_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_1_unread() {
+fn d1_1_read() {
     check(&[
         (&[r"D=ℝ @gauss({varepsilon}) /( {varepsilon} ^(2))"], r"(2+ {varepsilon} )^(3)", false, Same(r"(2+ {varepsilon} )^(3)=8+12 {varepsilon}")),
         (&[r"D=ℝ @gauss({varepsilon}) /( {varepsilon} ^(2))"], r"(2+ {varepsilon} )^(3)=8+12 {varepsilon}", false, True),
@@ -1272,8 +1273,7 @@ fn d1_2_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_2_unread() {
+fn d1_2_read() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"sin (a+ {varepsilon} )", false, Same(r"sin (a+ {varepsilon} )= sin a+ {varepsilon} cos a")),
         (&[r"{varepsilon} ^(2)=0"], r"sin (((pi)/(3))+ {varepsilon} )", false, Same(r"sin (((pi)/(3))+ {varepsilon} )=((sqrt(3))/(2))+((1)/(2)) {varepsilon}")),
@@ -1296,8 +1296,7 @@ fn d1_3_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_3_unread() {
+fn d1_3_read() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"((1)/(a+ {varepsilon}))", false, Same(r"((1)/(a+ {varepsilon}))=((1)/(a))-(({varepsilon})/(a^(2)))")),
         (&[r"{varepsilon} ^(2)=0"], r"((1)/(2+ {varepsilon}))", false, Same(r"((1)/(2+ {varepsilon}))=((1)/(2))-((1)/(4)) {varepsilon}")),
@@ -1324,8 +1323,7 @@ fn d1_4_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_4_unread() {
+fn d1_4_read() {
     check(&[
         (&[r"f(x)=x^(3)-2x", r"D=ℝ @gauss({varepsilon}) /( {varepsilon} ^(2))"], r"f(3+ {varepsilon} )", false, Same(r"f(3+ {varepsilon} )=21+25 {varepsilon}")),
         (&[r"f(x)=x^(3)-2x", r"{varepsilon} ^(2)=0"], r"f(a+b {varepsilon} )=f(a)+bf'(a) {varepsilon}", false, True),
@@ -1354,8 +1352,7 @@ fn d1_5_wrong_11() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_5_unread() {
+fn d1_5_read() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"ln (1+ {varepsilon} )", false, Same(r"ln (1+ {varepsilon} )= {varepsilon}")),
         (&[r"{varepsilon} ^(2)=0"], r"sqrt(4+ {varepsilon})", false, Same(r"sqrt(4+ {varepsilon})=2+((1)/(4)) {varepsilon}")),
@@ -1389,8 +1386,7 @@ fn d1_7_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_7_unread() {
+fn d1_7_read() {
     check(&[
         (&[r"{eta} ^(2)=0", r"f(x,y)=x^(2)y"], r"(1+ {eta} )^(5)", false, Same(r"(1+ {eta} )^(5)=1+5 {eta}")),
         (&[r"{eta} ^(2)=0", r"f(x,y)=x^(2)y"], r"f(1+ {eta} ,2)", false, Same(r"f(1+ {eta} ,2)=2+4 {eta}")),
@@ -1414,8 +1410,7 @@ fn d1_8_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_8_unread() {
+fn d1_8_read() {
     check(&[
         (&[r"{varepsilon}_1^(2)=0", r"{varepsilon}_2^(2)=0"], r"(2+ {varepsilon}_1+ {varepsilon}_2)^(3)", false, Same(r"(2+ {varepsilon}_1+ {varepsilon}_2)^(3)=8+12 {varepsilon}_1+12 {varepsilon}_2+12 {varepsilon}_1 {varepsilon}_2")),
         (&[r"{varepsilon} ^(3)=0"], r"(2+ {varepsilon} )^(3)", false, Same(r"(2+ {varepsilon} )^(3)=8+12 {varepsilon} +6 {varepsilon} ^(2)")),
@@ -1488,8 +1483,7 @@ fn d2_4_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d2_4_unread() {
+fn d2_4_read() {
     check(&[
         (&[r"f(X)=X^( 3)", r"A= ⟦2,1;0,2⟧"], r"⟦a,1;0,a⟧ ^(3)", false, Same(r"⟦a,1;0,a⟧ ^(3)= ⟦a^(3),3a^(2);0,a^(3)⟧")),
     ]);
@@ -1520,8 +1514,7 @@ fn d2_5_wrong_10() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d2_5_unread() {
+fn d2_5_read() {
     check(&[
         (&[r"A= ⟦2,1;0,2⟧"], r"exp ⟦a,1;0,a⟧", false, Same(r"exp ⟦a,1;0,a⟧ = ⟦e^(a),e^(a);0,e^(a)⟧")),
     ]);
@@ -1571,8 +1564,7 @@ fn d3_1_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d3_1_unread() {
+fn d3_1_read() {
     check(&[
         (&[r"p=2", r"q=5", r"v_1=p", r"v_2=q", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4"], r"@diff(x_1) (x_1x_2+ sin x_1)", false, Same(r"@diff(x_1) (x_1x_2+ sin x_1)=x_2+ cos x_1")),
         (&[r"p=2", r"q=5", r"v_1=p", r"v_2=q", r"v_3=v_1v_2", r"v_4= sin v_1", r"v_5=v_3+v_4", r"w_1=1", r"w_2=0", r"w_3=w_1v_2+v_1w_2", r"w_4=w_1 cos v_1", r"w_5=w_3+w_4"], r"w_5", false, Number(4.583853163452858)),
@@ -1698,8 +1690,7 @@ fn e1_1_wrong_1() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_1_unread() {
+fn e1_1_read() {
     check(&[
         (&[r"f(X)=X^( 2)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"Df(X)(H)", false, Same(r"Df(X)(H)= ⟦5,7;8,13⟧")),
         (&[r"f(X)=X^( 2)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"df_(X)(H)", false, Same(r"df_(X)(H)= ⟦5,7;8,13⟧")),
@@ -1739,8 +1730,7 @@ fn e1_2_wrong_1() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_2_unread() {
+fn e1_2_read() {
     check(&[
         (&[r"f(X)=X^(-1)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"Df(X)(H)", false, Same(r"Df(X)(H)= ⟦((7)/(2)),-((3)/(2));-((5)/(2)),1⟧")),
         (&[r"f(X)=X^(-1)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"df_(X)(H)", false, Same(r"df_(X)(H)= ⟦((7)/(2)),-((3)/(2));-((5)/(2)),1⟧")),
@@ -1773,8 +1763,7 @@ fn e1_3_wrong_8() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_3_unread() {
+fn e1_3_read() {
     check(&[
         (&[r"f(X)= @det X", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"Df(X)(H)", false, Number(-4.0)),
         (&[r"f(X)= @det X", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"df_(X)(H)", false, Number(-4.0)),
@@ -1797,8 +1786,7 @@ fn e1_4_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_4_unread() {
+fn e1_4_read() {
     check(&[
         (&[r"g(A)=A^(T)A"], r"@lim(s,0) ((g(A+sK)-g(A))/(s))=K^(T)A+A^(T)K", false, True),
         (&[r"g(A)=A^(T)A"], r"@lim(s,0) ((g(A+sK)-g(A))/(s))=2A^(T)K", false, NotTrue),
@@ -1833,8 +1821,7 @@ fn e1_6_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_6_unread() {
+fn e1_6_read() {
     check(&[
         (&[r"f(X)=AXB", r"g(X)=XAX"], r"@lim(t,0) ((f(X+tH)-f(X))/(t))", false, Same(r"@lim(t,0) ((f(X+tH)-f(X))/(t))=AHB")),
         (&[r"f(X)=AXB", r"g(X)=XAX"], r"@lim(t,0) ((g(X+tH)-g(X))/(t))=HAX+XAH", false, True),
@@ -1877,8 +1864,7 @@ fn e1_9_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_9_unread() {
+fn e1_9_read() {
     check(&[
         (&[r"f(X)= @lpnorm(X,F) ^(2)", r"X= ⟦1,2;3,4⟧", r"H= ⟦0,1;1,1⟧"], r"Df(X) @gauss(H)", false, Number(18.0)),
         (&[r"f(X)= @lpnorm(X,F) ^(2)"], r"Df(X) @gauss(H) =2 @tr (X^(T)H)", false, True),
@@ -1927,8 +1913,7 @@ fn e2_1_wrong_9() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_1_unread() {
+fn e2_1_read() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"{delta} F(u;v)", false, Number(0.5)),
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"{delta} F[u;v]", false, Number(0.5)),
@@ -1945,8 +1930,7 @@ fn e2_1_unread() {
 
 // E2-2 角の括弧で書いた F[u]
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_2_unread() {
+fn e2_2_read() {
     check(&[
         (&[r"F[u]= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)"], r"F[u]", false, Number(0.2)),
         (&[r"F[u]= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"{delta} F[u;v]", false, Number(0.5)),
@@ -1979,8 +1963,7 @@ fn e2_3_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_3_unread() {
+fn e2_3_read() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u'(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"@lim(t,0) ((F(u+tv)-F(u))/(t))", true, Number(2.0)),
         (&[r"F(u)= @int(x,0,1)(u'(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"@at(@diff(t) F(u+tv),t,0)", false, Number(2.0)),
@@ -2000,8 +1983,7 @@ fn e2_4_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_4_unread() {
+fn e2_4_read() {
     check(&[
         (&[r"K(y)= @int(t,0,pi)((y'(t)^(2)-y(t)^(2)))", r"y(t)= sin t", r"w(t)=t( pi -t)"], r"DK(y) @gauss(w)", false, Number(0.0)),
         (&[r"K(y)= @int(t,0,pi)((y'(t)^(2)-y(t)^(2)))", r"y(t)= sin t", r"w(t)=t( pi -t)"], r"@lim(s,0) ((K(y+sw)-K(y))/(s))", true, Number(0.0)),
@@ -2023,8 +2005,7 @@ fn e2_5_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_5_unread() {
+fn e2_5_read() {
     check(&[
         (&[r"S(u)= @int(x,0,1)(sqrt(1+u'(x)^(2)))", r"u(x)=x", r"v(x)=x"], r"@lim(t,0) ((S(u+tv)-S(u))/(t))", true, Number(0.7071067811865476)),
     ]);
@@ -2044,8 +2025,7 @@ fn e2_6_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_6_unread() {
+fn e2_6_read() {
     check(&[
         (&[r"E(u)= @int(x,0,1)(xe^(u(x)))", r"u(x)=0", r"v(x)=x"], r"@lim(t,0) ((E(u+tv)-E(u))/(t))", true, Number(0.3333333333333333)),
     ]);
@@ -2053,8 +2033,7 @@ fn e2_6_unread() {
 
 // E2-7 積分でない汎関数 u(1)²
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_7_unread() {
+fn e2_7_read() {
     check(&[
         (&[r"P(u)=u(1)^(2)", r"u(x)=x+2", r"v(x)=x^(2)"], r"DP(u) @gauss(v)", false, Number(6.0)),
         (&[r"P(u)=u(1)^(2)", r"u(x)=x+2", r"v(x)=x^(2)"], r"@lim(t,0) ((P(u+tv)-P(u))/(t))", true, Number(6.0)),
@@ -2065,8 +2044,7 @@ fn e2_7_unread() {
 
 // E2-8 ∫|u|dx の u=0（ガトー微分が無い）
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_8_unread() {
+fn e2_8_read() {
     check(&[
         (&[r"N(u)= @int(x,0,1)(abs(u(x)))", r"u(x)=0", r"v(x)=x"], r"DN(u) @gauss(v)", false, Nothing),
         (&[r"N(u)= @int(x,0,1)(abs(u(x)))", r"u(x)=0", r"v(x)=x"], r"@lim(t,0) ((N(u+tv)-N(u))/(t))", true, Nothing),
@@ -2085,8 +2063,7 @@ fn e2_9_right() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_9_unread() {
+fn e2_9_read() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))", r"u(x)=x^(2)", r"v(x)=x"], r"@lim(t,0) ((abs(F(u+tv)-F(u)-2 @int(x,0,1)(u(x)tv(x)) ))/(abs(t)))", false, Number(0.0)),
         (&[r"F(u)= @int(x,0,1)(u(x)^(2))"], r"@lim(v,0) ((abs(F(u+v)-F(u)-2 @int(x,0,1)(u(x)v(x)) ))/(@norm(v)))=0", false, True),
@@ -2100,7 +2077,7 @@ fn e2_9_unread() {
 
 // E3-1 x³y/(x⁶+y²)
 #[test]
-fn e3_1_unread() {
+fn e3_1_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(6)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@dirv((1,1)) f,x,0,y,0)", false, Number(0.0)),
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(6)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@dirv((2,-3)) f,x,0,y,0)", false, Number(0.0)),
@@ -2125,7 +2102,7 @@ fn e3_1_unread() {
 
 // E3-2 x²y/(x²+y²)（向きについて 1 次でない）
 #[test]
-fn e3_2_unread() {
+fn e3_2_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(2)y)/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@dirv((1,1)) f,x,0,y,0)", false, Number(0.5)),
         (&[r"f(x,y)= @cases(((x^(2)y)/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@ddir((1,1)) f,x,0,y,0)", false, Number(0.35355339059327373)),
@@ -2144,7 +2121,7 @@ fn e3_2_unread() {
 
 // E3-3 xy²/(x²+y⁴)（y²=x の上で 1/2）
 #[test]
-fn e3_3_unread() {
+fn e3_3_read() {
     check(&[
         (&[r"f(x,y)= @cases(((xy^(2))/(x^(2)+y^(4))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@dirv((1,2)) f,x,0,y,0)", false, Number(4.0)),
         (&[r"f(x,y)= @cases(((xy^(2))/(x^(2)+y^(4))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@ddir((1,2)) f,x,0,y,0)", false, Number(1.7888543819998317)),
@@ -2174,7 +2151,7 @@ fn e3_4_right() {
 }
 
 #[test]
-fn e3_4_unread() {
+fn e3_4_read() {
     check(&[
         (&[r"f(x,y)= @cases(x, (y=x^(2)); 0, (y≠x^(2)))"], r"df_((0,0))((1,1))", false, Nothing),
     ]);
@@ -2182,7 +2159,7 @@ fn e3_4_unread() {
 
 // E3-5 フレシェ微分もある例 x²y²/(x²+y²)
 #[test]
-fn e3_5_unread() {
+fn e3_5_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(2)y^(2))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"@at(@dirv((1,1)) f,x,0,y,0)", false, Number(0.0)),
         (&[r"f(x,y)= @cases(((x^(2)y^(2))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))"], r"df_((0,0))((1,1))", false, Number(0.0)),
@@ -2196,7 +2173,7 @@ fn e3_5_unread() {
 
 // E3-6 3 変数 xyz/(x²+y²+z²) の原点
 #[test]
-fn e3_6_unread() {
+fn e3_6_read() {
     check(&[
         (&[r"f(x,y,z)= @cases(((xyz)/(x^(2)+y^(2)+z^(2))), ((x,y,z)≠(0,0,0)); 0, ((x,y,z)=(0,0,0)))"], r"@at(@dirv((1,1,1)) f,x,0,y,0,z,0)", false, Number(0.3333333333333333)),
         (&[r"f(x,y,z)= @cases(((xyz)/(x^(2)+y^(2)+z^(2))), ((x,y,z)≠(0,0,0)); 0, ((x,y,z)=(0,0,0)))"], r"@at(@ddir((1,1,1)) f,x,0,y,0,z,0)", false, Number(0.19245008972987526)),
@@ -2211,7 +2188,7 @@ fn e3_6_unread() {
 
 // E3-7 文字の名前 g(s,t)=s³t/(s⁶+t²)（E3-1 の名前を替えたもの）
 #[test]
-fn e3_7_unread() {
+fn e3_7_read() {
     check(&[
         (&[r"g(s,t)= @cases(((s^(3)t)/(s^(6)+t^(2))), ((s,t)≠(0,0)); 0, ((s,t)=(0,0)))"], r"@at(@dirv((1,1)) g,x,0,y,0)", false, Number(0.0)),
         (&[r"g(s,t)= @cases(((s^(3)t)/(s^(6)+t^(2))), ((s,t)≠(0,0)); 0, ((s,t)=(0,0)))"], r"dg_((0,0))((1,1))", false, Nothing),
@@ -2462,8 +2439,7 @@ fn d1_10_wrong_11() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn d1_10_unread() {
+fn d1_10_read() {
     check(&[
         (&[r"{varepsilon} ^(2)=0"], r"sqrt(1+ {varepsilon})=1", false, NotTrue),
         (&[r"{varepsilon} ^(2)=0"], r"sin {varepsilon} = {varepsilon}", false, True),
@@ -2539,8 +2515,7 @@ fn e1_11_wrong_1() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e1_11_unread() {
+fn e1_11_read() {
     check(&[
         (&[r"f(X)=X^( 3)", r"g(P)=P^( 2)", r"k(X)=XAX"], r"@lim(t,0) (((X+tH)^(2)-X^(2))/(t))", false, Same(r"@lim(t,0) (((X+tH)^(2)-X^(2))/(t))=XH+HX")),
         (&[r"f(X)=X^( 3)", r"g(P)=P^( 2)", r"k(X)=XAX"], r"Df(X) @gauss(H) = @lim(t,0) ((f(X+tH)-f(X))/(t))", false, True),
@@ -2621,8 +2596,7 @@ fn e2_11_wrong_9() {
 }
 
 #[test]
-#[ignore = "未対応: 読めない"]
-fn e2_11_unread() {
+fn e2_11_read() {
     check(&[
         (&[r"F(u)= @int(x,0,1)(u'(x)^(2))", r"E(u)= @int(x,0,1)(u(x))"], r"DF(u) @gauss(v) = @lim(t,0) ((F(u+tv)-F(u))/(t))", true, True),
     ]);
@@ -2839,7 +2813,7 @@ fn e3_1b_right() {
 }
 
 #[test]
-fn e3_1b_unread() {
+fn e3_1b_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(6)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"df_((0,0))((1,1))", false, Nothing),
         (&[r"f(x,y)= @cases(((x^(3)y)/(x^(6)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@lim(t,0) ((f(ta,tb)-f(0,0))/(t))", false, Number(0.0)),
@@ -2865,7 +2839,7 @@ fn e3_2b_right() {
 }
 
 #[test]
-fn e3_2b_unread() {
+fn e3_2b_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(2)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"df_((0,0))((1,1))", false, Nothing),
         (&[r"f(x,y)= @cases(((x^(2)y)/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"@lim(t,0) ((f(ta,tb)-f(0,0))/(t))", false, Same(r"@lim(t,0) ((f(ta,tb)-f(0,0))/(t))=((a^(2)b)/(a^(2)+b^(2)))")),
@@ -2901,7 +2875,7 @@ fn e3_5b_right() {
 }
 
 #[test]
-fn e3_5b_unread() {
+fn e3_5b_read() {
     check(&[
         (&[r"f(x,y)= @cases(((x^(2)y^(2))/(x^(2)+y^(2))), (x^(2)+y^(2)≠0); 0, (x^(2)+y^(2)=0))"], r"df_((0,0))((1,1))", false, Number(0.0)),
     ]);
@@ -2929,7 +2903,7 @@ fn e3_6b_wrong_2() {
 }
 
 #[test]
-fn e3_6b_unread() {
+fn e3_6b_read() {
     check(&[
         (&[r"f(x,y,z)= @cases(((xyz)/(x^(2)+y^(2)+z^(2))), (x^(2)+y^(2)+z^(2)≠0); 0, (x^(2)+y^(2)+z^(2)=0))"], r"df_((0,0,0))((1,1,1))", false, Nothing),
     ]);
@@ -2948,7 +2922,7 @@ fn e3_7b_right() {
 }
 
 #[test]
-fn e3_7b_unread() {
+fn e3_7b_read() {
     check(&[
         (&[r"g(s,t)= @cases(((s^(3)t)/(s^(6)+t^(2))), (s^(2)+t^(2)≠0); 0, (s^(2)+t^(2)=0))"], r"dg_((0,0))((1,1))", false, Nothing),
     ]);

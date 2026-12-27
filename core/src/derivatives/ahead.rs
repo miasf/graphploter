@@ -1,0 +1,59 @@
+//! 微分の書き方のうち、一覧のほかの段より**先に**読む行（[`crate::generic::open`] の入口が呼ぶ）。
+//!
+//! ほかの段は、決めていない文字を数・関数の引数と読むので、$F(u+tv)$ の極限・$\varepsilon$・行列の成分の文字は、その前にここで値にする。
+//! どの段も、自分の形でなければ何もしない。読んだ決まりの注と、文から消えた名前は、[`crate::textbook::open`] が [`told`] で受け取る
+
+use std::cell::RefCell;
+
+use crate::eval::Params;
+use crate::textbook::{Read, Sheet};
+
+type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
+const STEPS: &[Step] = &[super::nilpotent::read, super::functional::early, super::matrix::early, super::kept::read];
+
+/// 読んだ行の文・注・使った名前
+type Told = (String, Vec<String>, Vec<String>);
+
+thread_local! {
+    static TOLD: RefCell<Vec<Told>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 読む行のうち、先に読んだものの注と名前
+pub(crate) fn told(rows: &[String]) -> Vec<Told> {
+    TOLD.with(|t| t.borrow().iter().filter(|x| rows.iter().any(|r| r.trim() == x.0)).cloned().collect())
+}
+
+/// 書き直した行 `row` が使った名前を覚える（[`super::names`]）
+pub(super) fn tell(row: &str, names: Vec<String>) {
+    TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
+}
+
+/// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
+    TOLD.with(|t| t.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
+    if let Some(read) = super::functional::plain_heads(src, rows) {
+        return Ok(Some(read));
+    }
+    let mut told = |row: &str, note: String, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], names)));
+    if let Some(read) = super::matrix_images::open(src, rows, params, &mut told)? {
+        return Ok(Some(read));
+    }
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    for k in 0..rows.len() {
+        let row = rows[k].trim().to_string();
+        if row.is_empty() || super::answered(&row).is_some() {
+            continue;
+        }
+        let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        for step in STEPS {
+            let mut notes = Vec::new();
+            super::USED.with(|u| u.borrow_mut().clear());
+            let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            let names = super::reached(super::USED.take(), &sheet);
+            TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
+            rows[k] = new;
+            break;
+        }
+    }
+    Ok(None)
+}
