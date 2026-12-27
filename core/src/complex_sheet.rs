@@ -338,65 +338,91 @@ pub fn sheet(prog: &Program, dom: Domain, range: (f64, f64), n: usize) -> Option
     Some(Sheet { mesh, range: (end(range.0, -l), end(range.1, l)) })
 }
 
-/// 頂点をニュートン法（いちばん短い一歩）で $F=0$ へ寄せる。寄ったか・画面の 3 座標での法線
-fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec<[f64; 3]>) {
-    let h = step.map(|s| 1e-4 * s);
-    let n = corners.len();
-    let start: Vec<[f64; 4]> = corners.iter().map(|c| c.p).collect();
-    let mut good = vec![false; n];
-    let mut normals = vec![[0.0, 0.0, 1.0]; n];
-    const TURNS: usize = 7;
-    for turn in 0..=TURNS {
-        // 値と、4 方向の中心差分
-        let mut pts = Vec::with_capacity(9 * n);
-        for c in corners.iter() {
-            pts.push(c.p);
-            for a in 0..4 {
-                for s in [1.0, -1.0] {
-                    let mut q = c.p;
-                    q[a] += s * h[a];
-                    pts.push(q);
-                }
+/// 頂点での値と勾配（マスの幅を 1 とした勾配。座標ごとに幅が違っても、一歩がマスの中に収まる）。`which` の頂点だけ
+fn slopes(f: &Field4, corners: &[Corner], which: &[usize], step: [f64; 4]) -> Vec<(C, [C; 4])> {
+    let mut pts = Vec::with_capacity(9 * which.len());
+    for &k in which {
+        let p = corners[k].p;
+        pts.push(p);
+        for a in 0..4 {
+            for s in [1e-4, -1e-4] {
+                let mut q = p;
+                q[a] += s * step[a];
+                pts.push(q);
             }
         }
-        let v = f.eval(&pts);
-        for (k, c) in corners.iter_mut().enumerate() {
-            let v = &v[9 * k..9 * k + 9];
-            // マスの幅を 1 とした勾配（座標ごとに幅が違っても、一歩がマスの中に収まる）
-            let d: [C; 4] = std::array::from_fn(|a| (v[1 + 2 * a] - v[2 + 2 * a]) / 2e-4);
-            if turn == TURNS {
-                good[k] = v[0].norm() <= 1e-4 * c.size && (0..4).all(|a| (c.p[a] - start[k][a]).abs() <= 1.5 * step[a]);
-                let nn: [f64; 3] = std::array::from_fn(|a| (d[a].re * d[3].im - d[a].im * d[3].re) / step[a]);
-                let len = nn.iter().map(|x| x * x).sum::<f64>().sqrt();
-                if len > 0.0 && len.is_finite() {
-                    normals[k] = nn.map(|x| x / len);
-                }
+    }
+    let v = f.eval(&pts);
+    v.chunks_exact(9).map(|v| (v[0], std::array::from_fn(|a| (v[1 + 2 * a] - v[2 + 2 * a]) / 2e-4))).collect()
+}
+
+/// 頂点をニュートン法（いちばん短い一歩）で $F=0$ へ寄せる。寄ったか・画面の 3 座標での法線。
+/// 勾配は 3 歩に 1 回だけ作り直し（1 頂点 9 回の計算が 1 回で済む）、寄った頂点は次の歩から外す
+fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec<[f64; 3]>) {
+    let start: Vec<[f64; 4]> = corners.iter().map(|c| c.p).collect();
+    let mut left: Vec<usize> = (0..corners.len()).collect();
+    let mut known: Vec<(C, [C; 4])> = Vec::new();
+    const TURNS: usize = 12;
+    for turn in 0..TURNS {
+        if turn % 3 == 0 {
+            known = slopes(f, corners, &left, step);
+        } else {
+            let pts: Vec<[f64; 4]> = left.iter().map(|&k| corners[k].p).collect();
+            for (own, v) in known.iter_mut().zip(f.eval(&pts)) {
+                own.0 = v;
+            }
+        }
+        let mut stay = Vec::with_capacity(left.len());
+        for (&k, (v, d)) in left.iter().zip(&known) {
+            let c = &mut corners[k];
+            if v.norm() <= 1e-10 * c.size {
+                stay.push(false);
                 continue;
             }
             // 箱の端の上の頂点は、端の上だけを動かす
-            let j = |a: usize| if c.held[a] { C::new(0.0, 0.0) } else { d[a] };
+            let j: [C; 4] = std::array::from_fn(|a| if c.held[a] { C::new(0.0, 0.0) } else { d[a] });
             let (mut aa, mut ab, mut bb) = (0.0, 0.0, 0.0);
-            for a in 0..4 {
-                let g = j(a);
+            for g in j {
                 aa += g.re * g.re;
                 ab += g.re * g.im;
                 bb += g.im * g.im;
             }
             let det = aa * bb - ab * ab;
-            if !(det > 1e-14 * (aa + bb).powi(2)) || !v[0].is_finite() {
+            if !(det > 1e-14 * (aa + bb).powi(2)) || !v.is_finite() {
+                // 今の勾配では動けない（次に勾配を作り直しても同じ所なので、外す）
+                stay.push(false);
                 continue;
             }
-            let (x, y) = ((bb * v[0].re - ab * v[0].im) / det, (aa * v[0].im - ab * v[0].re) / det);
-            let go: [f64; 4] = std::array::from_fn(|a| -(j(a).re * x + j(a).im * y));
+            let (x, y) = ((bb * v.re - ab * v.im) / det, (aa * v.im - ab * v.re) / det);
+            let go: [f64; 4] = std::array::from_fn(|a| -(j[a].re * x + j[a].im * y));
             // 1 度に動かすのは、マスの半分まで
             let long = go.iter().map(|x| x.abs()).fold(0.0, f64::max);
             let cut = if long > 0.5 { 0.5 / long } else { 1.0 };
             for a in 0..4 {
                 c.p[a] = (c.p[a] + cut * go[a] * step[a]).clamp(f.lo[a], f.hi[a]);
             }
+            stay.push(true);
+        }
+        let mut keep = stay.iter();
+        left.retain(|_| *keep.next().unwrap());
+        let mut keep = stay.iter();
+        known.retain(|_| *keep.next().unwrap());
+        if left.is_empty() {
+            break;
         }
     }
-    (good, normals)
+    let all: Vec<usize> = (0..corners.len()).collect();
+    slopes(f, corners, &all, step)
+        .into_iter()
+        .enumerate()
+        .map(|(k, (v, d))| {
+            let c = &corners[k];
+            let good = v.norm() <= 1e-4 * c.size && (0..4).all(|a| (c.p[a] - start[k][a]).abs() <= 1.5 * step[a]);
+            let nn: [f64; 3] = std::array::from_fn(|a| (d[a].re * d[3].im - d[a].im * d[3].re) / step[a]);
+            let len = nn.iter().map(|x| x * x).sum::<f64>().sqrt();
+            (good, if len > 0.0 && len.is_finite() { nn.map(|x| x / len) } else { [0.0, 0.0, 1.0] })
+        })
+        .unzip()
 }
 
 #[cfg(test)]
