@@ -2328,6 +2328,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **番号で書いた偏微分** $\partial_1f(1,2)$・$\partial_1\partial_2f$・$\partial_{12}f$・$\partial_1^2f$: 番号は、$f$ を決めた行の引数の順（`core/src/derivatives/numbered.rs`）
   - **成分で決めた行列の大きさ**: $T_{ij}=u_iv_j$（点 $u$・$v$ の成分の数）・$H_{ij}=\partial_i\partial_jf(0,0)$（$f$ の引数の数）は、番号の範囲を書かなくてよい
   - **条件付き確率** $P(A\mid B)$（$A$・$B$ が集合の行）: $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{|A\cap B|}{|B|}$（注に書く）。回転数は $\operatorname{ind}(c,0)$ とも書ける
+  - **番号の付いた作用素** $(T_af)(x)=f(x-a)$・$(D_rf)(x)=f(rx)$: $(T_1f)(3)$・$T_2\sin$（グラフ）・$(T_1(T_2f))(x)=(T_3f)(x)$（どの $x$ でも成り立つか）。番号の無い $(Tf)(x)=\dots$ と同じ使い方
+  - **積分方程式** $u(t)=1+\int_0^tu(s)^2ds$・$u(t)=t-\int_0^t(t-s)u(s)\,ds$（上の端が $t$ のもの）: 微分した方程式と、始まりの点での値に直して解く。図と、ほかの行の $u(1/2)=2$ は、微分方程式の行と同じ。$\int_0^1$ のように両端が数の方程式はまだ解かない
   - **各点での極限** $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=0$（級数も）: $x$ の範囲ごとの値と $X$ を比べ、偽なら反例の点を出す。$x^n\to0$ は $[0,1)$ で真、$[0,1]$ では「反例: $x=1$」（`core/src/limits_state/pointwise.rs`）
   - **部分和の極限** $\lim_{N\to\infty}S(N,x)$（$S(N,x)=\sum_{n=1}^N\frac{x^n}n$）は、無限級数の和の定義どおりに読む（`endless_sums`）
   - **端に引数のある集合の大きさ**: $F(t)=\lambda([0,t])$・$G(s,t)=\lambda([s,t])$・$P(t)=\mu([-t,t])$・$\lambda(\{x\mid x\le t\}\cap[-1,1])$ は曲線になり、$G(3,1)=0$ のように端が逆さなら空集合で 0。$\mu$ に点の重み $\delta_a$ があってもよい（`core/src/views/lebesgue/layers.rs`）

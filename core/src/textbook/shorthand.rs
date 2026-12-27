@@ -3,6 +3,7 @@
 //! | 書き方 | 開いた文 |
 //! |---|---|
 //! | 作用素 $Tf(x)=\int_0^xf(t)\,dt$ の行と、$T\sin$・$TTf$・$T^2f(x)$・$(Tf)(x)$ | `T(f)(x)=…`・`T(sin)`・`T(T(f))`（一般の定義の呼び出し） |
+//! | 番号の付いた作用素 $(T_af)(x)=f(x-a)$（[`super::operator_families`]） | `T(f,a)(x)=…` |
 //! | 台を書かない $\{z\mid\operatorname{Im}z>0\}$（実部・虚部・偏角を使う） | $\{z\in\mathbb C\mid\dots\}$（実数の集合と読むと空になる） |
 //! | 零化する集合 $\{v\in\mathbb R^2\mid Bv=0\}$（$B$ は数の行列） | `@ker(B)`（読む行だけ） |
 //! | 類の集合の中の、範囲を書かない $\exists b$ | 同じ $\mathbb Z/n\mathbb Z$ を動く $\exists b\in\mathbb Z/n\mathbb Z$ |
@@ -46,7 +47,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let sheet: Vec<String> = lines.iter().chain(&own).cloned().collect();
     lines.iter_mut().chain(now.iter_mut()).for_each(|l| *l = super::braces::open(l, &sheet).unwrap_or_else(|| l.clone()));
 
-    let operators = Operators::read(&lines, &own, params);
+    if let Some(f) = super::operator_families::Families::read(&lines, &now, params) {
+        lines.iter_mut().for_each(|l| *l = f.line(l).unwrap_or_else(|| l.clone()));
+        now.iter_mut().for_each(|r| *r = f.row(r).unwrap_or_else(|| r.clone()));
+    }
+    let operators = Operators::read(&lines, &now, params);
     if let Some(o) = &operators {
         lines.iter_mut().for_each(|l| *l = o.line(l).unwrap_or_else(|| l.clone()));
         for (k, r) in now.iter_mut().enumerate() {

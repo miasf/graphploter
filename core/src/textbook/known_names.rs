@@ -59,7 +59,7 @@ fn operand(s: &Scan, k: usize) -> Option<(usize, String)> {
 
 /// 集合の行 `A=⦃…⦄`・`A=[0,2]` の右辺
 fn set_row<'a>(sheet: &'a Sheet, n: &str) -> Option<&'a str> {
-    sheet.lines.iter().filter_map(|l| l.split_once('=')).find(|(l, _)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n)).map(|x| x.1.trim()).filter(|r| r.starts_with(['⦃', '[', '(', ']']) || r.contains(['∪', '∩', '∖']))
+    sheet.lines.iter().filter_map(|l| l.split_once('=')).find(|(l, _)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n)).map(|x| crate::views::set_of_sets::bare(x.1)).filter(|r| r.starts_with(['⦃', '[', '(', ']']) || r.contains(['∪', '∩', '∖']))
 }
 
 /// 条件付き確率 $P(A\mid B)$。両側が、集合の行の名前と ∩・∪・∖ だけのとき（確率変数の $P(X>1\mid Y=2)$ は、確率の行の読み）

@@ -243,20 +243,36 @@ impl Reader<'_> {
         p.0.iter().all(|(key, (k, _))| *k > 0.0 && key.iter().all(|(i, n)| n % 2 == 0 || calm(*i)))
     }
 
-    /// 2 つの式の大きいほう・小さいほうが、式の形で決まれば、それ
-    fn extreme(&mut self, a: &Expr, b: &Expr, max: bool) -> Option<Poly> {
+    /// 2 つの式の大きいほう・小さいほう。式の形で決まれば、それ。決まらなければ、中をそろえたかたまり
+    /// （中を読むのは 1 回だけ: 決まらないたびに読み直すと、$\min(\min(\min(a,b),c),d)$ の 1 段ごとに時間が 2 倍になる）
+    fn extreme(&mut self, f: Func, a: &Expr, b: &Expr) -> Option<Poly> {
+        let max = f == Func::Max;
         for (u, v) in [(a, b), (b, a)] {
             if u.infinity_sign() == Some(if max { -1 } else { 1 }) {
-                return self.read(v);
+                return match self.read(v) {
+                    Some(p) => Some(p),
+                    None => self.lumped(Expr::Call(f, vec![a.clone(), b.clone()])),
+                };
             }
         }
-        let (p, q) = (self.read(a)?, self.read(b)?);
-        let gap = p.clone().add(&q, -1.0)?;
+        let (p, q) = (self.read(a), self.read(b));
+        if let (Some(p), Some(q)) = (&p, &q) {
+            if let Some(one) = self.larger(p, q, max) {
+                return Some(one);
+            }
+        }
+        let sides = [(p, a), (q, b)].map(|(p, e)| p.map_or_else(|| e.clone(), |p| self.written(&p)));
+        self.lumped(Expr::Call(f, sides.to_vec()))
+    }
+
+    /// $\max(p,q)$・$\min(p,q)$ が、差の形で決まれば、それ
+    fn larger(&self, p: &Poly, q: &Poly, max: bool) -> Option<Poly> {
+        let gap = p.clone().add(q, -1.0)?;
         if self.never_negative(&gap) {
-            return Some(if max { p } else { q });
+            return Some(if max { p } else { q }.clone());
         }
         let back = Poly::default().add(&gap, -1.0)?;
-        self.never_negative(&back).then_some(if max { q } else { p })
+        self.never_negative(&back).then(|| if max { q } else { p }.clone())
     }
 
     /// $\sqrt p$（`root`）・$\lvert p\rvert$ を、項が 1 つで根が開けるときに書き直す
@@ -357,8 +373,7 @@ impl Reader<'_> {
                 Some(self.atom(Expr::Call(Func::Sin, inner), Some(square)))
             }
             Expr::Call(f @ (Func::Max | Func::Min), a) if a.len() == 2 => {
-                let found = self.extreme(&a[0], &a[1], *f == Func::Max);
-                found.or_else(|| self.lump(e))
+                self.extreme(*f, &a[0], &a[1])
             }
             _ => self.lump(e),
         }
@@ -371,6 +386,11 @@ impl Reader<'_> {
             Expr::Call(f, a) => Expr::Call(*f, a.iter().map(|a| self.sorted(a)).collect()),
             e => e.clone(),
         };
+        self.lumped(own)
+    }
+
+    /// 中をそろえた式の、かたまり
+    fn lumped(&mut self, own: Expr) -> Option<Poly> {
         if self.fixed(&own) {
             return self.value(&own).map(Poly::number)?.tidy();
         }
@@ -417,6 +437,12 @@ pub fn quadratic_shape(g: &Expr, v: &str, names: &[&str], params: &Params) -> Op
         }
     }
     Some(Shape { fixed })
+}
+
+/// e が、式の形でどこでも 0 と分かるか。`names` は式の文字の全部
+pub fn vanishes(e: &Expr, names: &[&str]) -> bool {
+    let params = Params::new();
+    Reader { names, params: &params, atoms: Vec::new() }.read(e).is_some_and(|p| p.0.is_empty())
 }
 
 /// e が `coords` の多項式と、式の形で分かれば、その全体の次数。係数は `coords` を使わない式でよい。`names` は `coords` を含む座標・文字の全部
@@ -472,6 +498,16 @@ pub fn expr_of(p: &Program) -> Option<Expr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 入れ子の min は、段の数に比例する時間で読む（前は 1 段ごとに 2 倍で、40 段なら終わらなかった）
+    #[test]
+    fn nested_extremes_are_read_once() {
+        let disk = |k: usize| crate::parser::parse(&format!("(x-{k})^2+y^2-1/9")).unwrap();
+        let e = (1..=40).map(disk).reduce(|a, b| Expr::Call(Func::Min, vec![a, b])).unwrap();
+        assert!(quadratic_shape(&e, "x", &["x", "y"], &Params::new()).is_none());
+        let away = Expr::Call(Func::Max, vec![Expr::Num(f64::NEG_INFINITY), disk(1)]);
+        assert_eq!(quadratic_shape(&away, "x", &["x", "y"], &Params::new()), Some(Shape { fixed: [true, true] }));
+    }
     use crate::parser::parse;
 
     fn shape(src: &str) -> Option<[bool; 2]> {

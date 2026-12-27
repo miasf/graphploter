@@ -463,7 +463,7 @@ impl<'a> Converter<'a> {
             }
             Nearby::Between(p, q) => {
                 let (a, b) = super::infinite_sum::linear_in(d, &v)?;
-                let mut end = |p: &Point, c: &mut Self| match p {
+                let end = |p: &Point, c: &mut Self| match p {
                     Point::Finite(t) => c.near_sign(&add(vec![mul(vec![a.clone(), t.clone()]), b.clone()]), at),
                     Point::PlusInf => c.near_sign(&a, at),
                     Point::MinusInf => c.near_sign(&a, at).map(|s| -s),

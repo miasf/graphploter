@@ -328,6 +328,9 @@ fn conditional_probability() {
     let (a, b) = ("A=⦃2,4,6⦄", "B=⦃4,5,6⦄");
     holds(&[a, b, "P(A∣B)=2/3"]);
     fails(&[a, b, "P(A∣B)=1/2"]);
+    // 画面は、集合の定義を括弧で包んで渡す
+    holds(&["A=(⦃2,4,6⦄)", "B=(⦃4,5,6⦄)", "P(A∣B)=2/3"]);
+    fails(&["A=(⦃2,4,6⦄)", "B=(⦃4,5⦄∪⦃6⦄)", "P(A∣B)=1/2"]);
     let (i, j, p) = ("A=⦃x∣x∈([0,2])⦄", "B=⦃x∣x∈([1,4])⦄", "P(S)=(({lambda} (S))/(6))");
     holds(&[i, j, p, "P(A∣B)=1/3"]);
     fails(&[i, j, p, "P(A∣B)=1/6"]);
@@ -341,4 +344,37 @@ fn unions_of_many_intervals() {
     assert!(!got.contains("誤り"), "{got}");
     holds(&[u, "50.25∈@bigcup(n; 1<=n<=100) U_(n)"]);
     fails(&[u, "50.75∈@bigcup(n; 1<=n<=100) U_(n)"]);
+}
+
+/// 番号の付いた作用素 $(T_af)(x)=f(x-a)$
+#[test]
+fn operators_with_an_index() {
+    let (f, t) = ("f(x)=x^2+x", "(T_(a)f)(x)=f(x-a)");
+    holds(&[f, t, "(T_(1)f)(3)=6"]);
+    fails(&[f, t, "(T_(1)f)(3)=5"]);
+    holds(&[f, t, "(T_(1)(T_(2)f))(x)=(T_(3)f)(x)"]);
+    fails(&[f, t, "(T_(1)(T_(2)f))(x)=(T_(2)f)(x)"]);
+    holds(&[t, "(T_( pi )sin)(x)=-sin(x)"]);
+    // 順序で変わる 2 つの作用素
+    let d = "(D_(r)f)(x)=f(r x)";
+    holds(&[f, t, d, "(D_(2)(T_(1)f))(x)=f(2x-1)"]);
+    fails(&[f, t, d, "(D_(2)(T_(1)f))(x)=(T_(1)(D_(2)f))(x)"]);
+}
+
+/// 端の動く積分の方程式は、微分した方程式と初期値で解く
+#[test]
+fn integral_equations() {
+    let square = "u(t)=1+@int(s,0,t)(u(s)^2)";
+    holds(&[square, "u(1/2)=2"]);
+    fails(&[square, "u(1/2)=3/2"]);
+    let grow = "y(x)=1+@int(t,0,x)(y(t))";
+    holds(&[grow, "y(1)=e"]);
+    // 核が t を使う: u'' = −u, u(0) = 0, u'(0) = 1
+    let wave = "u(t)=t-@int(s,0,t)((t-s)u(s))";
+    holds(&[wave, "u( pi /2)=1"]);
+    fails(&[wave, "u( pi /2)=0"]);
+    // 残る積分が元の積分と同じ: u' = 2u − 1
+    let same = "u(t)=1+@int(s,0,t)(e^(t-s)u(s))";
+    holds(&[same, "u(1)=(1+e^2)/2"]);
+    fails(&[same, "u(1)=e"]);
 }
