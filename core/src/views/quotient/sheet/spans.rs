@@ -65,6 +65,10 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
     if line.contains("@gen(") && line.contains('⦃') && !line.contains("∈ℤ⦄") {
         return Ok(None);
     }
+    // ⟨4⟩ だけの行も、群の行を足すように言う今までの道
+    if line.trim().strip_prefix("@gen").is_some_and(|t| t.starts_with('(') && matching(t).is_some_and(|e| e + 1 == t.len())) {
+        return Ok(None);
+    }
     let mut text = line.to_string();
     let mut notes: Vec<String> = Vec::new();
     for word in ["@zspan", "@dot", "@gen"] {

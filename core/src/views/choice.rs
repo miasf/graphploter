@@ -1472,10 +1472,10 @@ fn ks_ok(p: &Place) -> bool {
 /// 画面に出す名前（ギリシャ文字は記号で）
 pub(crate) fn greek(name: &str) -> String {
     let (head, digits) = crate::expand::split_subscript(name).unwrap_or((name, ""));
-    const NAMES: [(&str, &str); 24] = [
+    const NAMES: [(&str, &str); 26] = [
         ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ϵ"), ("varepsilon", "ε"), ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"),
         ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"), ("rho", "ρ"), ("sigma", "σ"), ("tau", "τ"), ("phi", "φ"),
-        ("varphi", "φ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("pi", "π"),
+        ("varphi", "φ"), ("varrho", "ρ"), ("vartheta", "θ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("pi", "π"),
     ];
     let head = NAMES.iter().find(|n| n.0 == head).map_or(head, |n| n.1);
     format!("{head}{}", digits.parse().map_or(String::new(), subscript))

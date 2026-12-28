@@ -418,11 +418,10 @@ pub(crate) fn pretty_name(name: &str) -> String {
 
 /// 画面に出す名前: [`pretty_name`] に、ギリシャ文字は文字そのもので（`varepsilon` → ε、`delta0` → δ_0）
 pub(crate) fn screen_name(name: &str) -> String {
-    const GREEK: [(&str, &str); 26] = [
+    const GREEK: [(&str, &str); 24] = [
         ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ε"), ("varepsilon", "ε"), ("zeta", "ζ"), ("eta", "η"),
         ("theta", "θ"), ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"), ("rho", "ρ"),
         ("sigma", "σ"), ("tau", "τ"), ("phi", "φ"), ("varphi", "φ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("pi", "π"),
-        ("varrho", "ρ"), ("vartheta", "θ"),
     ];
     let n = pretty_name(name);
     let (head, rest) = n.split_at(n.find('_').unwrap_or(n.len()));
