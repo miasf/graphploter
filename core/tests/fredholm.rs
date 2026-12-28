@@ -359,3 +359,15 @@ fn weakly_singular_kernels() {
     // 端の近くでとてもゆっくり変わる解（1/ln x のような形）は、残差が小さくならないので断る
     says(&["u(x)=1+@int(y,0,1)(x^(y)u(y))"], &["誤り", "残差が小さくならない"]);
 }
+
+/// 核の図が描けない行（端が ∞）では、わけを書いて解の図のまま（誤りの行にすると、ボタンも消えて戻せない）
+#[test]
+fn a_kernel_without_a_picture_keeps_the_solution() {
+    for show in ["row", "svd", "steps"] {
+        let s = Sheet::new(&["u(x)=x+@int(y,0,∞)(e^(-x-y)u(y))"]).set("ikShow", show);
+        let l = s.read(0).unwrap();
+        assert_eq!(l.def.as_deref(), Some("u"), "{show}");
+        assert_eq!(l.over.as_ref().map(|o| o.feature), Some("kernel"), "{show}");
+        assert!(notes(&s, 0).contains("端が ∞"), "{show}");
+    }
+}

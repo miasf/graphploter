@@ -59,11 +59,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !row.draw {
         return Ok(Shaped::Scene(s));
     }
-    match (&f.answer, row.settings.text("ikShow")) {
-        (Answer::Eigen, _) => eigen(row, &f, &mut s)?,
-        (_, Some("svd")) => expansion(row, &f, &mut s)?,
-        (_, Some("steps")) => steps(row, &f, &mut s)?,
-        (a, _) => open_ended(row, &f, a, &mut s)?,
+    if let Err(e) = match (&f.answer, row.settings.text("ikShow")) {
+        (Answer::Eigen, _) => eigen(row, &f, &mut s),
+        (_, Some("svd")) => expansion(row, &f, &mut s),
+        (_, Some("steps")) => steps(row, &f, &mut s),
+        (a, _) => open_ended(row, &f, a, &mut s),
+    } {
+        s = Scene::new(head(&f));
+        s.note(e);
     }
     Ok(Shaped::Scene(s))
 }
@@ -87,17 +90,23 @@ pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
     }
     let Some(f) = solver::found(row.source) else { return Ok((feature, shaped)) };
     let mut s = Scene::new(head(&f));
-    match row.settings.text("ikShow") {
-        Some("row") => product(row, &f, &mut s)?,
-        Some("svd") => expansion(row, &f, &mut s)?,
-        Some("steps") => steps(row, &f, &mut s)?,
-        _ => {
-            if let Answer::Exact { latex, .. } = &f.answer {
-                s.note(format!("解: ${}\\left({}\\right)={latex}$", super::recursion::latex(&f.eq.unknown), super::recursion::latex(&f.eq.var)));
-            }
-            tried(&f, &mut s);
-            return Ok((FEATURE, Shaped::Over(s)));
+    let made = match row.settings.text("ikShow") {
+        Some("row") => product(row, &f, &mut s).map(|()| true),
+        Some("svd") => expansion(row, &f, &mut s).map(|()| true),
+        Some("steps") => steps(row, &f, &mut s).map(|()| true),
+        _ => Ok(false),
+    };
+    if made != Ok(true) {
+        // 核の図が描けない（端が ∞ など）ときは、わけを書いて解の図のまま。誤りの行にすると、⚙ とボタンも消えて戻せない
+        s = Scene::new(head(&f));
+        if let Err(e) = made {
+            s.note(e);
         }
+        if let Answer::Exact { latex, .. } = &f.answer {
+            s.note(format!("解: ${}\\left({}\\right)={latex}$", super::recursion::latex(&f.eq.unknown), super::recursion::latex(&f.eq.var)));
+        }
+        tried(&f, &mut s);
+        return Ok((FEATURE, Shaped::Over(s)));
     }
     // 図は替わっても、行は u の定義のまま
     crate::expand::mark_def_line(&f.eq.unknown, Some(s.kind.clone()));
@@ -171,6 +180,9 @@ fn kernel_at(f: &Found, xs: &[f64], ys: &[f64]) -> Vec<f64> {
 /// 図が表示範囲に対して小さすぎるか、はみ出すときの「図に合わせて拡大」（`low`〜`high` は高さ）。2D の核の図は、縦も区間
 fn zoom(row: &Row, f: &Found, s: &mut Scene, low: f64, high: f64, square: bool) {
     let (a, b) = f.ends;
+    if !(a.is_finite() && b.is_finite()) {
+        return;
+    }
     let (v, mid) = (&row.view, (a + b) / 2.0);
     let (low, high) = if square && row.flat { (a, b) } else { (low.min(0.0), high.max(0.0)) };
     let up = if row.flat { 2 } else { 4 };
@@ -509,6 +521,8 @@ fn steps(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
         }
         None => s.note("解が無いか 1 つに決まらないので、「解」と「差」はありません。「1 項」と「和」は見られます"),
     }
+    let (low, high) = reach(&shown.iter().flatten().chain(u.iter().flatten()).copied().collect::<Vec<_>>());
+    zoom(row, f, s, low, high, false);
     let top = numeric::spectrum(f).and_then(|e| e.first().map(|z| z.0.hypot(z.1))).unwrap_or(f64::NAN);
     let rate = f.lambda.abs() * top;
     s.note(format!(
@@ -541,6 +555,8 @@ fn open_ended(row: &Row, f: &Found, answer: &Answer, s: &mut Scene) -> Result<()
                 s.line(graph(row, &xs, &with(k), Role::Faint, ""));
             }
             s.line(graph(row, &xs, &with(c), Role::Main, &format!("C = {}", numeric::number(c))));
+            let (low, high) = reach(&[with(-3.0), with(3.0)].concat());
+            zoom(row, f, s, low, high, false);
             let plus: String = null
                 .iter()
                 .enumerate()
@@ -602,6 +618,8 @@ fn eigen(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
                     ys.iter_mut().for_each(|v| *v = -*v);
                 }
                 s.line(graph(row, &xs, &ys, Role::Main, &format!("{r} 番目の固有関数")));
+                let (low, high) = reach(&ys);
+                zoom(row, f, s, low, high, false);
             }
         }
         s.note(if z.1.abs() <= 1e-12 * top {
