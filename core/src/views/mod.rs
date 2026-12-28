@@ -178,6 +178,7 @@ pub(crate) fn line_ends(s: &crate::parser::SetE, params: &crate::eval::Params) -
 }
 pub(crate) mod setmath;
 pub mod signal;
+pub(crate) mod ray_depth;
 pub mod slice_point;
 pub mod spread;
 pub mod states;
@@ -740,7 +741,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increm
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("complexrow", complex_row::answer), ("complexshadow", crate::complex_shadow::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("complexrow", complex_row::answer), ("complexshadow", crate::complex_shadow::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer), ("raydepth", ray_depth::answer), ("sightmask", ray_depth::mask)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;

@@ -162,6 +162,9 @@
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { STATEMENT_KIND } from './lib/views/evidenceRow'
   import TripleSlices from './lib/views/TripleSlices.svelte'
+  import SightCard from './lib/views/SightCard.svelte'
+  import SightMasks from './lib/views/SightMasks.svelte'
+  import { hasSight, RAY_AT, rayFrom, rayOf, rayPatch, SIGHT, sightOf } from './lib/sight'
   import { crossWrites, slicedRows, TRIPLE_AT, TRIPLE_ON, type P3 } from './lib/tripleSlices'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
@@ -1019,6 +1022,10 @@
     dropOrigins()
     valueAt = null
     if (r?.scene) return pickScene(r)
+    if (r?.sight) {
+      openSight(r.id, r.sight)
+      if (r.value === undefined) return clearPick()
+    }
     if (r?.value !== undefined && viewer) {
       const it = items.find((x) => x.id === r.id)
       if (!it) return clearPick()
@@ -1515,7 +1522,7 @@
       item.viewFrame = undefined
       viewerFor(item.id)?.setSceneFrame(item.id, null)
     }
-    if (item.volumeLook === 'slices' && TRIPLE_AT.some((k) => k in patch)) restyle(item)
+    if (SIGHT in patch || (item.volumeLook === 'slices' && TRIPLE_AT.some((k) => k in patch))) restyle(item)
     if (viewRequest(item.view, []) === before) return
     schedule(item, 0)
     const name = defNameOf(item)
@@ -5924,7 +5931,7 @@
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     if (item.id === shadowId) shadowRev++
-    if (item.view?.[TRIPLE_ON] === true) sliceRev++
+    if (item.view?.[TRIPLE_ON] === true || hasSight(item)) sliceRev++
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
     noteVolumeKey(item, vKey)
@@ -8714,6 +8721,7 @@
     view.volumeLook = item.volumeLook ?? 'shells'
     view.cutDepth = item.cutDepth
     view.valueColors = item.valueColors
+    if (sightOf(item.view) || sightOf(view.view)) view.view = patchView(view.view, { [SIGHT]: sightOf(item.view) ?? undefined })
   }
   /** ［3 断面］の十字を動かす小窓を、一緒に開け閉めする */
   function showSlices(item: PlotItem, on: boolean) {
@@ -8724,6 +8732,8 @@
   function setVolumeLook(item: PlotItem, look: VolumeLook) {
     if ((item.volumeLook === 'slices') !== (look === 'slices')) showSlices(item, look === 'slices')
     item.volumeLook = look
+    // 見せ方を選んだら、奥行きをまとめるのはやめる
+    if (sightOf(item.view)) return setView(item, { [SIGHT]: undefined })
     restyle(item)
   }
   function setCutDepth(item: PlotItem, v: number) {
@@ -9154,6 +9164,27 @@
       }
       if (Object.keys(patch).length > 0) setViewByHand(row, patch)
     }
+  }
+  // ---- 体積の図の、押した視線の上の値（lib/sight.ts・views/SightCard.svelte） ----
+  /** 行の値の図を描いている行（3 重積分の行では、図のために足した行）。値の図でなければ undefined */
+  function sightPlot(item: PlotItem): PlotItem | undefined {
+    if (hasSight(item)) return item
+    const view = integralItem(item)
+    return view?.auxField && hasSight(view) ? view : undefined
+  }
+  const sightCard = $derived.by(() => {
+    if (flat || viewerError) return null
+    const item = items.find((it) => it.visible && !it.param && it.integralOf === undefined && rayOf(it.view) && sightPlot(it))
+    const plot = item && sightPlot(item)
+    return item && plot ? { item, plot, ray: rayOf(item.view)! } : null
+  })
+  /** 値の図を押した: その視線を行に覚える（札は 1 つだけ） */
+  function openSight(id: number, s: { eye: readonly number[]; dir: readonly number[] }) {
+    const plot = items.find((it) => it.id === id)
+    const item = plot && (items.find((it) => it.id === plot.integralOf) ?? plot)
+    if (!item || !sightPlot(item)) return
+    for (const it of items) if (it !== item && rayOf(it.view)) setView(it, rayPatch(null))
+    setView(item, rayPatch(rayFrom(s.eye, s.dir, domain)))
   }
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
@@ -10324,6 +10355,8 @@
       if (next.colormap === 'viridis') next.colormap = 'shade'
     }
     item.hidden = next
+    // 見せ方を選んだら、奥行きをまとめるのはやめる
+    if (patch.mode && sightOf(item.view)) setView(item, { [SIGHT]: undefined })
     // ほかの見せ方のために用意した範囲は、値の色塗りに持ち込まない（自分で決めた範囲は残す）
     if (paintsValues(next.mode) && !paintsValues(prev.mode)) {
       for (const [n, r] of Object.entries(item.ranges)) if (/^w\d*$/.test(n) && r[0] === String(space.sliceMin) && r[1] === String(space.sliceMax)) delete item.ranges[n]
@@ -15416,6 +15449,34 @@
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
         <button class="julia-close" title={imageItem && !paneHostItem ? '小窓を閉じる（写像の ⚙ の「写した先を小窓に出す」を切る）' : paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
+    {/if}
+    {#if viewer && !flat && region}
+      <SightMasks rows={items.filter((it) => it.visible && hasSight(it) && sightOf(it.view))} {viewer} box={domain} rev={sliceRev} base={sliceBase} />
+    {/if}
+    {#if sightCard && viewer}
+      {@const { item: yItem, plot: yPlot, ray: yRay } = sightCard}
+      {@const yAt = yItem.view?.[RAY_AT]}
+      <SightCard
+        index={items.indexOf(yItem) + 1}
+        color={yItem.color}
+        plot={yPlot.id}
+        hidden={/ の値の伝達関数/.test(yPlot.kind ?? '') && !/^陰関数/.test(yPlot.kind ?? '')}
+        ray={yRay}
+        at={typeof yAt === 'number' && Number.isFinite(yAt) ? yAt : undefined}
+        main={viewer}
+        box={domain}
+        cut={JSON.stringify(cut)}
+        base={() => sliceBase(yPlot)}
+        rev={sliceRev}
+        {dark}
+        width={viewerW}
+        height={viewerH}
+        raised={sliceRows.length > 0 || !!shadowView || !!multiCard || !!complexItem?.complexRow}
+        crossing={sliceRows.includes(yItem)}
+        onCross={setSliceCross}
+        onAt={(v) => setView(yItem, { [RAY_AT]: v })}
+        onClose={() => setView(yItem, rayPatch(null))}
+      />
     {/if}
     {#if sliceRows.length > 0 && viewer}
       <TripleSlices

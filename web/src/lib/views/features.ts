@@ -16,6 +16,7 @@ import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { isFlowRow } from './flowRow.ts'
 import { canSlice } from '../tripleSlices.ts'
+import { hasSight } from '../sight.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
@@ -72,6 +73,8 @@ export const VIEW_FEATURES = [
   'partial_sums',
   // 順序と履歴の展開: 道の反復積分・遅れの積・順番のある指数・遠くから見た電荷（core/src/views/histories.rs）
   'histories',
+  // 体積の図の奥行きの読み方
+  'sight',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -217,6 +220,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 3 つの断面（文書 30 の DF12）: 3 変数の関数・陰関数の曲面・立体の行
     case 'tripleslices':
       return canSlice(item)
+    // 体積の図の奥行きの読み方: 値の格子を描く行
+    case 'sight':
+      return hasSight(item)
     // 漸化式の項の ∀n∈ℕ・有界・極限（文書 33）: 調べた番号の数の注が付いた行
     case 'orbit':
       return !item.error && /= \d+〜\d+ (?:まで|で)調べた近似。/.test(item.kind ?? '')

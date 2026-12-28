@@ -44,6 +44,8 @@
   import ViewAbove from './views/ViewAbove.svelte'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
+  import SightSettings from './views/SightSettings.svelte'
+  import { hasSight, SIGHTS, sightName, sightOf } from './sight'
   import SequenceTable from './SequenceTable.svelte'
   import { readAsComplex } from './views/complexSet'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
@@ -1321,7 +1323,7 @@
     if (/^範囲で重ねた/.test(item.kind) && hiddenCoords.length === 0) return keptViews?.latex === item.latex ? { ...keptViews.group, idle: true } : null
     // 積分の行の図は、下の「図」で選ぶ
     if (integralView && !item.kind?.startsWith('z = ')) return null
-    const group = viewGroup({
+    const made = viewGroup({
       flat: flatView,
       hidden: hiddenCoords.map(coordText),
       style: hidden,
@@ -1348,6 +1350,8 @@
         ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (!!item.curvatureAvailable || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
         : undefined,
     })
+    // 奥行きをまとめる見せ方（⚙）の間は、どのボタンも選ばれていない（押すと、その見せ方に戻る）
+    const group = made && ((hasSight(item) && sightOf(item.view)) || (integralView?.field && sightOf(item.view))) ? { ...made, value: '' } : made
     keptViews = group ? { latex: item.latex, group, hidden: hiddenCoords } : null
     return group
   })
@@ -1361,13 +1365,13 @@
   const scaleHere = $derived(item.visible && !item.error && !item.param && (!!item.shownScale || ['面の色', '等式の見せ方'].includes(viewChoices?.name ?? '')))
   /** 色が表すもの */
   const scaleName = $derived(
-    hiddenColored ? hiddenName
+    sightName(item) ?? (hiddenColored ? hiddenName
       : /動かした跡の面。色は /.test(item.kind ?? '') ? coordText(hiddenCoords.find((n) => item.ranges[n]) ?? hiddenCoords[0] ?? 'w')
       : !item.shownScale ? undefined
         : item.shownScale.map === 'arg' ? 'arg F' : hidden.mode === 'field' && !flatView ? 'F'
         : item.curvature && !flatView ? (item.curvature === 'mean' ? 'H' : 'K')
           : item.shownScale.map === 'facing' ? '垂直' : item.shownScale.map === 'vivid' ? '大きさ'
-          : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined,
+          : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined),
   )
   const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
   function pickView(id: string) {
@@ -2240,7 +2244,7 @@
           </div>
         {/if}
         <ValueColors
-          name="f"
+          name={sightOf(item.view) && !flatView ? SIGHTS.find((s) => s.id === sightOf(item.view))?.bar : "f"}
           scale={f.scale ?? null}
           at={valueAt}
           base={item.color}
@@ -4855,7 +4859,8 @@
                   <span class="value">{Math.round(hidden.density * 100)}%</span>
                 </div>
               {/if}
-              <p class="hint">
+              <!-- 奥行きをまとめる見せ方の間は、式の下の見せ方の説明を隠す（場所は残す: 下の項目が動かない） -->
+              <p class="hint" style:visibility={hasSight(item) && sightOf(item.view) && !flatView ? 'hidden' : undefined}>
                 {#if painted2d}
                   {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は{hiddenCoords.length > 0 ? '式の下のスライダー' : '画面の上のスライダー'}で動かせます。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
@@ -5221,6 +5226,8 @@
           <!-- 点の行が無い小窓の範囲・大きさ（文書 25 の FV14a。「出す場所」は「色」のすぐ下）: 小窓を選んだときだけ出るので、共通の項目の後ろ -->
           {#if panePlace?.fields && !panePlace.image}{@render paneFields(panePlace.fields)}{/if}
           <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
+          <!-- 3 重積分の行: 値の図の行は別なので、ここに出す（ほかの行は panels.ts の表から） -->
+          {#if integralView?.field}<div class="view-settings"><SightSettings {item} {onView} ask={onAskView} field={fieldProps} /></div>{/if}
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />
           <!-- 写した先の小窓の範囲・大きさ（文書 25 の FV14b）: 入れたときだけ出るので、入れるチェック（上の ViewSettings）の下 -->
           {#if panePlace?.fields && panePlace.image}{@render paneFields(panePlace.fields)}{/if}

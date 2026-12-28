@@ -49,6 +49,7 @@ import PlaneTransformSettings from './PlaneTransformSettings.svelte'
 import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
 import RiemannSettings from './RiemannSettings.svelte'
+import SightSettings from './SightSettings.svelte'
 import SignalSettings from './SignalSettings.svelte'
 import SoundBar from './SoundBar.svelte'
 import SpreadSettings from './SpreadSettings.svelte'
@@ -158,6 +159,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
+  { feature: 'sight', settings: SightSettings },
   { feature: 'tripleslices', settings: TripleSlicesSettings },
   { feature: 'sound', panel: SoundBar },
   // 推移の図を入れると subspaces の項目は消えるので、その上に
