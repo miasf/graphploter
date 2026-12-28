@@ -7,6 +7,7 @@ import type { ViewAnswer } from '../plotClient'
 import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
+import AmoebasSettings from './AmoebasSettings.svelte'
 import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import PermutationSettings from './PermutationSettings.svelte'
@@ -120,6 +121,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'steps', settings: StepsSettings },
   { feature: 'table', settings: TableSettings },
   { feature: 'act', settings: ActSettings },
+  { feature: 'amoebas', settings: AmoebasSettings },
   { feature: 'states', settings: StatesSettings },
   { feature: 'signal', settings: SignalSettings },
   { feature: 'frame', settings: FrameSettings },

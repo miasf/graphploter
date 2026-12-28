@@ -46,6 +46,7 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod amoebas;
 pub(crate) mod axioms;
 pub(crate) mod bands;
 pub mod canonical;
@@ -207,6 +208,11 @@ mod unfold;
 /// 名前で始まる行 `act(S, f)`（行の全体がこの形のとき）: 名前, 機能（ファイルの名前。[`Scene::feature`]）, 関数。`No` なら今までの道
 pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("viewprobe", "probe", probe::row),
+    // 複素数の等式の、対数・偏角の平面での像（`amoebas::open` が先に `@amoeba(番号)` に替える。利用者が同じ名前を決めた行だけがここへ来る）
+    ("amoeba", "amoebas", amoebas::row),
+    ("coamoeba", "amoebas", amoebas::row),
+    ("dominant", "amoebas", amoebas::row),
+    ("termpolygon", "amoebas", amoebas::row),
     ("orbit", "steps", steps::orbit),
     ("descent", "steps", steps::descent),
     ("act", "act", act::row),
@@ -264,6 +270,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
+    ("amoebas", amoebas::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）

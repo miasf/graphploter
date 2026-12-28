@@ -20,6 +20,11 @@ export interface ViewName {
 }
 
 export const VIEW_NAMES: readonly ViewName[] = [
+  // 複素数の等式の、対数・偏角の平面での像（core/src/views/amoebas.rs）
+  { name: 'amoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の全部を、(ln|z|, ln|w|) の平面に写した領域（アメーバ）' },
+  { name: 'coamoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の全部を、偏角 (arg z, arg w) の正方形に写した領域（コアメーバ）' },
+  { name: 'dominant', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '大きさが最大の項ごとに (ln|z|, ln|w|) の平面を塗り分け、最大が 2 つ並ぶ折れ線を引く（max(0, x, y) のような 1 次式の max も）' },
+  { name: 'termpolygon', feature: 'amoebas', args: ['1+z+w+3zw', '\\left(1+i,-1\\right)'], ja: '点 (z₀, w₀) での各項の値を、頭と尾でつないだ矢印（閉じない隙間が f(z₀, w₀)）' },
   { name: 'fit', feature: 'data', args: ['P', 'ax+b'], ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める）' },
   { name: 'interp', feature: 'data', args: ['P'], ja: '点を全部通る多項式' },
   { name: 'spline', feature: 'data', args: ['P'], ja: '点を滑らかに通る 3 次スプライン' },
@@ -126,6 +131,23 @@ function command(group: string, name: string): ViewKey {
 }
 
 export const VIEW_KEYS: readonly ViewKey[] = [
+  {
+    ...command('複素曲線', 'amoeba'), ja: '複素数の等式の解の全部を、対数の絶対値の平面に写した領域（長押しで、定義の式のままの書き方・点の上の解の数）',
+    variants: [
+      { label: '(ln|z|,ln|w|)', insert: '\\left(\\ln\\left|z\\right|,\\ln\\left|w\\right|\\right)', ja: '定義の式のまま（(z,w)∈ℂ² の行と、等式の行 z+w=1 の下で）' },
+      { label: '{(ln|z|,ln|w|) | …}', insert: '\\left\\{\\left(\\ln\\left|z\\right|,\\ln\\left|w\\right|\\right)\\mid\\left(z,w\\right)\\in\\mathbb{C}^{2},z+w=1\\right\\}', ja: '集合で書いた像' },
+      { label: '(ln|z|,ln|w|)=(a,b)', insert: '\\left(\\ln\\left|z\\right|,\\ln\\left|w\\right|\\right)=\\left(0,0\\right),z+w=1', ja: '点の上の解の数（(z,w)∈ℂ² の行の下で）' },
+    ],
+  },
+  {
+    ...command('複素曲線', 'coamoeba'),
+    variants: [{ label: '(arg z,arg w)', insert: '\\left(\\arg z,\\arg w\\right)', ja: '定義の式のまま（(z,w)∈ℂ² の行と、等式の行の下で）' }],
+  },
+  {
+    ...command('複素曲線', 'dominant'),
+    variants: [{ label: 'dominant(max)', insert: '\\operatorname{dominant}\\left(\\max\\left(0,x,y\\right)\\right)', ja: '1 次式の max が折れる線' }],
+  },
+  command('複素曲線', 'termpolygon'),
   // 空間と写像（文書 37 の LN5）
   {
     group: '空間', feature: 'subspaces', label: 'U∩W', insert: 'U\\cap W', ja: '部分空間の共通部分（次元と基底が出る。長押しで、和・直和・商・次元・直交する空間・1 次関係・基底の延長・𝔽₅ の上の空間）',
@@ -1208,6 +1230,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
  * **機能が入ったら、その行の // を外す**（VIEW_KEYS のその機能のキーが、下の頁に出る）
  */
 export const READY_FEATURES: readonly ViewFeature[] = [
+  'amoebas',
   'random',
   'data',
   'evolve',
@@ -1265,6 +1288,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },
+  { title: '複素数の等式の像', groups: ['複素曲線'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   { title: '環・体・加群', groups: ['環と体'], tab: 'calc' },
   // ブール代数とその拡張（文書 32）

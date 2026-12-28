@@ -5150,6 +5150,22 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - **図の線・点・三角形・マス**: たたくと、その番号や値の札が出る（マスは乗せるだけでも出る）
 - **つかめる点**: 動かすと、式の中の数（$(4, 1)$ など）かスライダーが書き換わる
 
+#### 複素数の等式の、対数と偏角の像
+
+2 つの複素数の等式 $f(z, w) = 0$（多項式。分数も可）の解の全部を、平面に写す（`core/src/views/amoebas.rs`・`core/fieldnum/src/amoeba.rs`）。
+
+- **対数の像**（アメーバ）: 宣言 $(z, w) \in \mathbb C^2$ と等式の行 $z + w = 1$ の下で $(\ln\lvert z\rvert, \ln\lvert w\rvert)$ と書く。
+  $\{(\ln\lvert z\rvert, \ln\lvert w\rvert) \mid (z, w) \in \mathbb C^2,\ z + w = 1\}$・$V = \{(z, w) \in \mathbb C^2 \mid \dots\}$ と $(z, w) \in V$・組の後ろに等式を書いた行・$\operatorname{amoeba}(f)$ も同じ図。
+  組の成分は $\log_{10}$・順番の入れ替え・$\ln\lvert zw\rvert$ でもよい。集合の条件 $\lvert z\rvert \le 2$ で切れる
+- **偏角の像**（コアメーバ）: $(\arg z, \arg w)$・$\operatorname{coamoeba}(f)$。$[-\pi, \pi]^2$ の中に描く（端どうしはつながっている）
+- **点の上の解の数**: 赤い点をつかむか、⚙ に座標を入れると、その点に写る解の数と値を言う（$z + w = 1$ の内部なら共役な 2 つ、縁の上は 1 つ）。$(\ln\lvert z\rvert, \ln\lvert w\rvert) = (0, 0)$ と書いてもよい
+- $z = 0$ や $w = 0$ の解は図に出ないので、式の下に並べる。有限の穴の数も言う（項の指数の多角形の内側に整数の点が無ければ「ありません」。あるときは数値で探し、見つからなくても「無い」とは言わない）
+- 縁は画素の格子でなく、縦の列ごとに解いた区間の端をつなぐ。$\lvert e^u - e^v\rvert \le 1 \le e^u + e^v$ と比べて、500 × 500 の画素で間違いは 0.02 % 以下
+- **最大の項**: $\operatorname{dominant}(f)$ は、$\lvert a_jz^{m_j}w^{n_j}\rvert$ が最大の項ごとに塗り分け、最大が 2 つ以上並ぶ折れ線を引く（像そのものではない）。
+  $\operatorname{dominant}(\max(0, x, y, \ln 3 + x + y))$ と 1 次式で書いても同じ折れ線。⚙ で塗りを消せる
+- **項の多角形**: $\operatorname{termpolygon}(f, (z_0, w_0))$・$\operatorname{termpolygon}(f(z_0, w_0))$ は、各項の値を頭と尾でつないだ矢印。閉じない隙間の矢印が $f(z_0, w_0)$
+- $e^z + w = 1$・共役・絶対値のある等式は、列の中の解の全部を求められないので、理由を言って断る
+
 #### 乱数の標本
 
 行 $X \sim N(0, 1)$ で乱数 $X$ を決め、ほかの行の式の中で使う。
@@ -6612,6 +6628,10 @@ $D$・$I$・$E$・$q$・$\sigma$・$\mu$ と同じ名前のスライダー・行
 | newton | $\operatorname{newton}(f,N)$（ニュートン法） | $x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}$ | **まだ**: 命令は、平面の初めの点ごとに、どの根へ着くかを塗る図。定義の行は 1 つの初めの点の列なので、図どうしは比べられない（収束する値は手計算と合う） |
 | converge | $\operatorname{converge}(z_0,N)$（収束先で塗る） | $\lim_{n\to\infty}z_n$ | **まだ**: newton と同じ。塗り分けを集合として書く形（どの根へ着くか）が、文の極限の判定に無い |
 | epicycles | $\operatorname{epicycles}(\gamma(t),N,\tau)$（周転円） | $c_n=\frac1{2\pi}\int_0^{2\pi}\gamma(t)e^{-int}\,dt$ | **まだ**: 円と腕の図は、係数の和の曲線とは別の図。係数は fourier の対と同じ道 |
+| amoeba | $\operatorname{amoeba}(f)$（複素数の等式の、対数の像） | $\{(\ln\lvert z\rvert,\ln\lvert w\rvert)\mid(z,w)\in\mathbb C^2,\;f(z,w)=0\}$ |  |
+| coamoeba | $\operatorname{coamoeba}(f)$（複素数の等式の、偏角の像） | $\{(\arg z,\arg w)\mid(z,w)\in\mathbb C^2,\;f(z,w)=0\}$ |  |
+| dominant | $\operatorname{dominant}(f)$（最大の項の塗り分けと折れ線） | $\max_j\left(\ln\lvert a_j\rvert+m_jx+n_jy\right)$ |  |
+| termpolygon | $\operatorname{termpolygon}(f,(z_0,w_0))$（項の値をつないだ矢印） | $\left(0,\;a_1z_0^{m_1}w_0^{n_1},\;a_1z_0^{m_1}w_0^{n_1}+a_2z_0^{m_2}w_0^{n_2},\dots\right)$ |  |
 | voronoi | $\operatorname{voronoi}(P)$（ボロノイ図） | $\{p\mid\lVert p-P_1\rVert\le\lVert p-P_j\rVert\}$ | **まだ**: 定義の行は 1 つの点の領分だけを塗る領域で、命令は全部の境目の図。領分を 1 つ取り出す書き方が無い |
 | delaunay | $\operatorname{delaunay}(P)$（三角形分割） | 外接円の中に、ほかの点が無い三角形 | **まだ**: 3 点の組を動かして三角形を描く書き方が無い |
 | act | $\operatorname{act}(S,f)$（図形を写像でくり返し写す） | $\bigcup_{n\in\mathbb Z}f^n(S)$ | **まだ**: 定義の側（写した図形の和集合）は描けて所属も答えるが、命令の側に名前を付けて ∈ で使えない |

@@ -654,6 +654,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
+    let marked = crate::views::amoebas::open(src, rows, params);
+    let src = marked.as_deref().unwrap_or(src);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
     let mapped = crate::textbook::spheres::open(src, rows);

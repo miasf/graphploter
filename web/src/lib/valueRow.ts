@@ -24,7 +24,7 @@ const OVER_SETS = /@(intset|lebint)\(/
 /** 図の座標・媒介変数になる名前 */
 const COORDINATES = new Set(['x', 'y', 'z', 'w', 'r', 't', 'u', 'v', 'theta', 'phi', 'rho', 'θ', 'φ', 'ρ'])
 /** 図・表を作る名前（`\operatorname{table}(…)` など） */
-const PICTURES = /\{(frame|table|cells|voronoi|delaunay|hull|spectrum|mapping|descent|act)\}/
+const PICTURES = /\{(frame|table|cells|voronoi|delaunay|hull|spectrum|mapping|descent|act|amoeba|coamoeba|dominant|termpolygon)\}/
 /** 集合の個数・長さ（中の条件の文字は、その集合の中だけのもの） */
 const SIZES = /(?:\{count\}|#|abs)\s*\(\s*⦃/
 /** 真偽を答える関係（数から始まる行だけ。`a=3`・`f(1)=2` のように左が名前の行は、定義かもしれない） */
