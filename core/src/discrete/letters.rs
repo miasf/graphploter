@@ -753,7 +753,11 @@ pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
 /// 値（複素数のまま）と、数値の手続きを通ったか
 pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
     let placed = after_differentiating(e, params);
-    let e = placed.as_ref().unwrap_or(e);
+    let mut open = params.clone();
+    if let Some(Expr::Op { args, .. }) = &placed {
+        open.retain(|n, _| !args[1..].iter().step_by(2).any(|v| *v == Expr::Var(n.clone())));
+    }
+    let (e, params) = (placed.as_ref().unwrap_or(e), &open);
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;

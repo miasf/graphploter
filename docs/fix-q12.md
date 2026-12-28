@@ -26,3 +26,37 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/q12` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:40 JST。本体の知らせで止めた）
+
+検算の台本は `core/scripts/qa_forms/`（`gen.py`・`more.py` が 66 組、`algebra.py` が形式とクリフォード積の素直な計算、`./run.sh 種 1組の数 [組…]`。`pip install sympy numpy mpmath` と `web/` の `npm ci` が要る）。
+文への変換と突き合わせは `qa_logic/` のものを使う（`compare.py` に「恒等式としては偽」の注を偽と数える 1 か所を足した）。
+
+直す前は、始めの 45 組の 1080 行のうち 964 行が合い、5 行が違う答え。後から足した 21 組は 504 行のうち 439 行が合い、7 行が違う答え（うち 3 行は比の微分の直しで直った後に残った分）。
+止めた時点では、66 組の 924 行のうち 889 行が合い、機械の判定で「違う」は 0 行。ただし、真の主張を「いつでも成り立つ式ではありません（偽）」と言う 2 行が「真偽でない」に入っていた（その後に直し、その組は流し直して合った。全体は流し直していない）。
+
+## できたこと
+
+- `\frac{df}{dx}g(x)`・`\frac{\partial r}{\partial u}\times\frac{\partial r}{\partial v}` が、後ろの積まで微分していた（値が違う）。`web/src/lib/latexClosedDerivative.ts`
+- `x(t)`・`y(t)` の行がある `\frac{d^2y}{dx^2}` が 0、同じ一覧の `f(x,y)` の `\frac{\partial f}{\partial x}` が別の値。`derivatives/ratio.rs`
+- `\frac d{dt}|\gamma(t)|^2=2\gamma\cdot\gamma'` を偽と言っていた（数を入れてから微分していた）。`discrete/letters.rs`
+- `(\operatorname{div}X)\,dx\wedge dy\wedge dz` を 0 次と読んで偽。`forms/read.rs`
+- `\nabla f\times\nabla g`・`\Delta f\cdot g`・`\Delta f\Delta g` の結びつきと、`F(\nabla\cdot G)`。`parser/at_point.rs`
+- 読めるようにした形: `r_u\times r_v`・`f_xg_y-f_yg_x`（`derivatives/uncalled.rs`）、曲面の行の `\frac{\partial z}{\partial x}|_{(a,b,c)}`（`generic/dependent.rs`）、`\frac{d^n}{dx^n}`、`(fg)^{(4)}(1)`
+- 1 変数の `f'(x)=\dots` と `\nabla f=(\dots)` などの等式に、恒等式としての真偽（`views/identities.rs`）
+
+確かめたこと: サンプルの行 2376 個で、種類の文と図の数（頂点・三角形・線）が変更の前後で同じ（`row_digest`）。座標のハッシュは比べていない。
+**まだ流していない**: core の全体のテスト、`npm run check`、画面での確かめ。
+
+## 残り（次にすること）
+
+1. `core/tests/qa_forms.rs` と `core/tests/data/qa_forms.tsv`（まだ無い。直した形を、名前・数・次元を変えた対で）と、`latexClosedDerivative` の web のテスト、README
+2. `f_{xx}(1,2)>0\land\dots`: 点での偏微分のある ∧・∨・¬ が誤りか図になる（`parser.rs` の `collect_vars` で `@at` の文字を束縛にしたが、まだ直っていない）
+3. 絶対値の付いた外積 `|a\wedge b|`（4 次元から）・`|a\wedge b\wedge c|`・`\langle a\wedge b,c\wedge d\rangle` が値にならない
+4. `(F^*\omega)_{(1,2)}(u,v)`（`@falling` と読む）、`\int_{[0,1]^2}F^*\omega`（引き戻しの写像の名前が `)` になる）、`\int_{(0,1)\to(2,1)}\omega`（名前の形式だと変換で断る）
+5. `\mathcal L_X(f\alpha)=(Xf)\alpha+f\mathcal L_X\alpha`（形式の係数の `Xf`）
+6. グリーン・ガウスの等式の一部が「数値では決められません」、`\frac d{dx}\int_0^{x^2}f(t)\,dt=2xf(x^2)` が図だけ、`F(x)=\int_x^{x^2}\dots` の `F''(2)` が 10 秒を超える
+7. `\nabla\cdot(F\times G)=\dots`・`\nabla\times(fF)=\dots` の偽の主張に、外れる点の注が付かない
+8. 直した後、種を変えて組ごとに 60 行以上で流し直す
+
+組み立て: `CARGO_PROFILE_DEV_OPT_LEVEL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --example row_answers` なら、直すたびの組み立てが 80〜100 秒（fasttest は 7 分以上）。

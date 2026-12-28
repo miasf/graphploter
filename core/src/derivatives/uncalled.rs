@@ -44,6 +44,10 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Option<String> {
         }
         out += &s.chars(from, s.end(e));
         out += &format!("({})", args.iter().map(|a| crate::views::written(a)).collect::<Vec<_>>().join(","));
+        // f_x g_y: 並べた積の印を書く（(f_x)(g_y) の後ろの括弧は、点と読まれる）
+        if matches!(s.tok(e + 1), Some(Tok::Var(_) | Tok::Num(_) | Tok::Func(_) | Tok::Op(_) | Tok::Const(_))) {
+            out.push('*');
+        }
         from = s.end(e);
     }
     (from > 0).then(|| {
