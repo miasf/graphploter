@@ -246,19 +246,13 @@ fn partial_sums_of_the_iteration() {
     assert!(t.contains("「解」と「差」はありません"), "{t}");
 }
 
-/// どの見方でも、行は u の定義のまま。ボタンは 1 つ
+/// どの見方でも、行は u の定義のまま
 #[test]
 fn the_row_stays_a_definition() {
     for show in ["", "row", "svd", "steps"] {
         let s = Sheet::new(&["u(x)=1+@int(y,0,1)(x y u(y))"]).set("ikShow", show);
         let l = s.read(0).unwrap();
         assert_eq!(l.def.as_deref(), Some("u"), "{show}");
-        let actions = match (&l.plot, &l.over) {
-            (graph_core::equation::Plot::Scene(s), _) => s.actions.len(),
-            (_, Some(s)) => s.actions.len(),
-            _ => 0,
-        };
-        assert_eq!(actions, 1, "{show}");
     }
 }
 
@@ -330,4 +324,14 @@ fn long_exact_answers_become_approximate() {
     all(&[row], &[("abs(u(0)+0.16011326696)<10^(-8)", true), ("u(0)>0", false)]);
     // 周期の 1 周なら、どの積の積分も π か 0 で、厳密に: 1 + 右辺の積分が 0 なので u = 1
     says(&["u(x)=1+@int(y,0,2 pi )((cos (x-y)+cos (2x-2y))u(y))"], &["4 個の a(x)b(y)", "厳密"]);
+}
+
+/// 図が表示範囲に対して小さければ、「図に合わせて拡大」
+#[test]
+fn a_small_picture_can_be_zoomed() {
+    let s = Sheet::new(&["u(x)=1+@int(y,0,1)(x y u(y))"]).set("ikShow", "row");
+    assert_eq!(s.scene(0).actions.len(), 1);
+    let mut near = s.clone();
+    near.view = [-0.2, 1.6, -0.2, 2.0, -1.0, 1.0];
+    assert!(near.scene(0).actions.is_empty(), "{:?}", near.scene(0).actions);
 }

@@ -65,9 +65,6 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         (_, Some("steps")) => steps(row, &f, &mut s)?,
         (a, _) => open_ended(row, &f, a, &mut s)?,
     }
-    if !matches!(f.answer, Answer::Eigen) {
-        button(row, &mut s);
-    }
     Ok(Shaped::Scene(s))
 }
 
@@ -83,7 +80,7 @@ fn head(f: &Found) -> String {
     }
 }
 
-/// 解けた積分方程式の行に、図とボタンを付ける
+/// 解けた積分方程式の行の図（式の下のボタン「積分核の図」と ⚙ は、画面の `kernelRow.ts`・`KernelSettings.svelte`）
 pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Result<(&'static str, Shaped), String> {
     if !matches!(shaped, Shaped::No) || !row.draw || super::DEPTH.with(|d| d.get()) > 0 {
         return Ok((feature, shaped));
@@ -99,21 +96,12 @@ pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
                 s.note(format!("解: ${}\\left({}\\right)={latex}$", super::recursion::latex(&f.eq.unknown), super::recursion::latex(&f.eq.var)));
             }
             tried(&f, &mut s);
-            button(row, &mut s);
             return Ok((FEATURE, Shaped::Over(s)));
         }
     }
-    button(row, &mut s);
     // 図は替わっても、行は u の定義のまま
     crate::expand::mark_def_line(&f.eq.unknown, Some(s.kind.clone()));
     Ok((FEATURE, Shaped::Scene(s)))
-}
-
-/// 行の下の、いつも同じ所の 1 つのボタン
-fn button(row: &Row, s: &mut Scene) {
-    let away = matches!(row.settings.text("ikShow"), Some("row" | "svd" | "steps"));
-    let first = if row.source.starts_with(MARK) { "svd" } else { "row" };
-    s.actions.push(Action { label: if away { "解の図に戻す".into() } else { "積分核を図で見る".into() }, what: Act::Set("ikShow".into(), if away { String::new() } else { first.into() }) });
 }
 
 /// 点を増やしたときの残差の小さなグラフ（近似の解だけ）
@@ -178,6 +166,25 @@ fn kernel_at(f: &Found, xs: &[f64], ys: &[f64]) -> Vec<f64> {
     let mut out = vec![0.0; xs.len()];
     f.kernel.eval_batch_real(&[xs, ys], &mut out);
     out
+}
+
+/// 図が表示範囲に対して小さすぎるか、はみ出すときの「図に合わせて拡大」（`low`〜`high` は高さ）。2D の核の図は、縦も区間
+fn zoom(row: &Row, f: &Found, s: &mut Scene, low: f64, high: f64, square: bool) {
+    let (a, b) = f.ends;
+    let (v, mid) = (&row.view, (a + b) / 2.0);
+    let (low, high) = if square && row.flat { (a, b) } else { (low.min(0.0), high.max(0.0)) };
+    let up = if row.flat { 2 } else { 4 };
+    let half = 0.6 * (b - a).max(high - low);
+    let wide = (high - low) * 0.02;
+    let inside = v[0] <= a && v[1] >= b && v[up] <= low + wide && v[up + 1] >= high - wide && (row.flat || v[2] <= a && v[3] >= b);
+    if half > 0.0 && half.is_finite() && (!inside || v[1] - v[0] > 5.0 * half) {
+        let h = (low + high) / 2.0;
+        s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom(if row.flat { [mid, h, 0.0, half] } else { [mid, mid, h, half] }) });
+    }
+}
+
+fn reach(v: &[f64]) -> (f64, f64) {
+    v.iter().filter(|v| v.is_finite()).fold((0.0f64, 0.0f64), |(l, h), v| (l.min(*v), h.max(*v)))
 }
 
 fn label(s: &mut Scene, at: P3, text: String) {
@@ -294,6 +301,9 @@ fn product(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
         s.line(Layer::new(Role::Main, &line(&k)).named(&format!("K({x}₀,{y})")));
         surface(row, f, s, &|xs, ys| kernel_at(f, xs, ys), None);
     }
+    let all: Vec<f64> = v.iter().chain(&k).copied().chain(if row.flat { u(&ys) } else { Vec::new() }).collect();
+    let (low, high) = reach(&all);
+    zoom(row, f, s, low, high, false);
     // 横の軸（2D）・底の辺（3D）の上の、x₀ を動かす点
     let grip = if row.flat { [x0, 0.0, 0.0] } else { row.place(&[x0, a, 0.0]) };
     s.point(Layer::new(Role::Result, &[grip]));
@@ -421,8 +431,9 @@ fn expansion(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
     let line = along(a, b, 41);
     let (xs, ys): (Vec<f64>, Vec<f64>) = (0..41 * 41).map(|k| (line[k % 41], line[k / 41])).unzip();
     let k = kernel_at(f, &xs, &ys);
-    let range = k.iter().filter(|v| v.is_finite()).fold((0.0f64, 0.0f64), |(l, h), v| (l.min(*v), h.max(*v)));
+    let range = reach(&k);
     surface(row, f, s, &z, Some(range));
+    zoom(row, f, s, range.0, range.1, true);
     s.kind = match which {
         Part::Whole => format!("核 K({}, {})", f.eq.var, f.eq.dummy),
         Part::Term => format!("核の展開の {r} 番目の項 σᵣuᵣ({})vᵣ({})", f.eq.var, f.eq.dummy),

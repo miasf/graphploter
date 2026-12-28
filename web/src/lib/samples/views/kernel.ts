@@ -46,13 +46,13 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '山の尾根を、掛け算の面だけで積み上げる — 離れるほど弱まる核 e^{−3|x−y|} を、大きい順に n 個の σu(x)v(y) の和でまねる。⚙ で「選んだ 1 項」「元との差」に替えても、場所と色はそのまま',
+      label: '山の尾根を、掛け算の面だけで積み上げる — 離れるほど弱まる核 e^{−2|x−y|} を、大きい順に n 個の σu(x)v(y) の和でまねる。⚙ で「選んだ 1 項」「元との差」に替えても、場所と色はそのまま',
       play: 'n',
-      view: { dims: 3, half: 0.9, center: [0.5, 0.5, 0.4] },
+      view: { dims: 3, half: 1.1 },
       items: [
         { latex: 'n=2', param: 'n', options: slider(1, 12, 1) },
         {
-          latex: R`u\left(x\right)=1+\int_0^1e^{-3\left|x-y\right|}u\left(y\right)\,dy`,
+          latex: R`u\left(x\right)=1+\int_{-1}^1e^{-2\left|x-y\right|}u\left(y\right)\,dy`,
           options: { color: BLUE, view: { ikShow: 'svd', ikPart: 'sum' }, fieldExprs: { 'view.ikR': 'n' } },
         },
       ],

@@ -37,6 +37,7 @@
   import type { SceneAction } from './views/scene'
   import OpenDefinition from './views/OpenDefinition.svelte'
   import ViewNotes from './views/ViewNotes.svelte'
+  import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
   import ViewPanel from './views/ViewPanel.svelte'
@@ -2101,7 +2102,8 @@
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
-    {#if (viewChoices || complexButton) && item.visible}
+    <!-- 積分方程式の行は、解の図と核の図で行の種類が変わる。ここが出入りすると、下の「積分核の図」のボタンが動くので出さない（⚙ にはある） -->
+    {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
       <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
@@ -2147,6 +2149,10 @@
             aria-pressed={!!integralView}
             title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
             onclick={onIntegralShow}>∫ 積分を描く</button>
+        {/if}
+        <!-- 積分方程式の行: 核の図と解の図を切り替える（押しても字と位置は変わらない。細かい項目は ⚙ の KernelSettings） -->
+        {#if isKernelRow(item)}
+          <button class="region-show" class:on={kernelShown(item)} style:--region-color={item.color} aria-pressed={kernelShown(item)} title={kernelShown(item) ? '解の図に戻す' : '積分核 K(x, y) の図に替える（1 行の面積・展開は ⚙ で選ぶ）'} onclick={() => onView(kernelToggle(item))}>積分核の図</button>
         {/if}
         <!-- 積分が 2 つ以上なら、図・途中の値・近似を当てる積分を選ぶ（1 つだけ。#198） -->
         {#if targets.length > 1 && onIntegralTarget}

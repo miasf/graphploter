@@ -2,14 +2,15 @@
   // 積分核 K(x, y) と積分方程式の図の ⚙。計算の側は core/src/views/kernel.rs（鍵の名前の一覧はその頭）。
   // 展開の 4 つの見方（元・1 項・足した所まで・差）は 1 つの選ぶ欄。使わない項目は消さずに薄くする（選び直しても、ほかの項目が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
+  import { isEigenRow, isOpenRow } from './kernelRow'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
   const show = $derived(String(item.view?.ikShow ?? ''))
   /** 固有値の式（解の図・1 行の積が無い）・解の行にできない式 */
-  const eigen = $derived(/固有値/.test(item.kind ?? ''))
-  const open = $derived(/積分方程式: /.test(item.kind ?? '') || item.view?.ikC !== undefined)
+  const eigen = $derived(isEigenRow(item))
+  const open = $derived(isOpenRow(item))
   const line = $derived(!eigen && show === 'row')
   const bars = $derived(line && item.view?.ikBars === true)
   const series = $derived(!eigen && (show === 'svd' || show === 'steps'))
