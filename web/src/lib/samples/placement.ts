@@ -20,6 +20,7 @@ import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
+import { SAMPLES as TENSOR_PICTURE } from './views/tensorPicture.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
@@ -27,7 +28,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensorPicture: TENSOR_PICTURE, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -1139,6 +1140,8 @@ export const PLACEMENT: readonly Placement[] = [
         '行列 (1 a; b 1) の成分の平面: 点 (a, b) を動かすと小窓の格子の写り方が変わる（曲線 ab = 1 の上で det = 1 − ab = 0 に潰れ、その向こうで裏返る）',
       ] },
       { old: '線形写像', rest: true },
+      // 2 枚の行列を混ぜる図・足す軸の内訳（views/tensorPicture.ts）
+      { old: 'ベクトル・行列', file: 'tensorPicture' },
       // 行列の積の順番・射影・指数・数え上げ（文書 37 の LN1）
       { old: 'ベクトル・行列', labels: [
         '順番を入れ替えたずれは、行列 1 つで測れる — 縦にずらしてから横にずらした点（青）と、横が先の点（赤）は、別の所に着く。その差（緑）は、どの点から始めても [A, B] を掛けたもの。黒い点の a・b と、ずらす量 k を動かして',

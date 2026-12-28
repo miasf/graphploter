@@ -5,6 +5,8 @@
 //! | 行列（`A=⟦…⟧`・`A`・`A B`） | `four` | 入力側に行空間と核、出力側に像と左の核（[`figure::four`]） |
 //! | 行列・点の並び `[(1,2),(3,4)]`・`@gramschmidt(…)` | `qr` | 列（並び）の直交化を 1 段ずつ（[`stages::row`]） |
 //! | 行列・`‖A‖`・`σ_max(A)`・`cond(A)`・`sup_{‖v‖=1}‖Av‖` など | `norm` | 単位円と像の楕円、いちばん伸びる・縮む向き（[`stretch::row`]。文書 33 の TS3） |
+//! | 行列（`M=uA+vB`） | `mix` | 単位円の像・つぶれる向き・面積の倍率（[`super::tensor_picture::mixing`]） |
+//! | 行列 | `cells` | 成分の格子・足す軸の内訳（[`super::tensor_picture::grid`]） |
 //! | `Ax=b`・`A{vec_x}={vec_b}` | （いつも） | 像への射影・残差・最小の長さの解と、解の全部（[`figure::fit`]） |
 //! | `A⟦x;y⟧=⟦1;2⟧`（座標で書いた方程式） | `fit` | 同じ（入れなければ、今までどおり方程式の図） |
 //!
@@ -67,6 +69,19 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         },
         "norm" => match numbers(row, expr)? {
             Some(m) if m.cols > 1 => Some(stretch::picture(row, &stretch::Found::matrix(m, label(expr)))),
+            _ => None,
+        },
+        "mix" => match numbers(row, expr)? {
+            Some(m) if m.cols > 1 => {
+                let items = matrix_value(expr, row.params)?.map(|v| v.2).unwrap_or_default();
+                Some(super::tensor_picture::mixing::image(row, &name.as_deref().map_or_else(|| mixed_label(expr), crate::expand::screen_name), &m, &items))
+            }
+            _ => None,
+        },
+        "cells" => match matrix_value(expr, row.params)? {
+            Some((r, c, items)) if c > 1 && crate::expand::numbers(&items, row.params).is_some() => {
+                Some(super::tensor_picture::grid::picture(row, &name.as_deref().map_or_else(|| mixed_label(expr), crate::expand::screen_name), None, &[r, c], &items)?)
+            }
             _ => None,
         },
         "qr" => match columns(row, expr)? {
@@ -170,6 +185,12 @@ fn label(e: &Expr) -> String {
         Expr::Bin(BinOp::Mul, a, b) => format!("{}{}", label(a), label(b)),
         e => matrix_label(e),
     }
+}
+
+/// 混ぜ方の図の呼び名: 和は括弧に入れる（det (uA + vB)）
+fn mixed_label(e: &Expr) -> String {
+    let name = label(e);
+    if matches!(e, Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_)) { format!("({name})") } else { name }
 }
 
 /// 左辺が、行列と、まだ決めていないベクトル x の積かもしれないか（文字の並びだけで決める）

@@ -181,6 +181,7 @@ pub(crate) mod support;
 pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
+pub(crate) mod tensor_picture;
 pub(crate) mod point_letters;
 pub(crate) mod terms;
 pub(crate) mod time_frequency;
@@ -267,6 +268,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // スライダー 2 つの平面で、数の等式・不等式が成り立つ所（⚙ で入れた行だけ）
+    ("tensor_picture", tensor_picture::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）

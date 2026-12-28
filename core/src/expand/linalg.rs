@@ -262,6 +262,19 @@ fn minors(m: &Mat, rows: &[usize], cols: &[usize]) -> Expr {
     go(m, rows, (1u32 << cols.len()) - 1, cols, &mut memo)
 }
 
+/// 紙の上で縦のベクトルを横に書いた $(a,b)^{\mathsf T}$ なら、その組 $(a,b)$（成分 2 つ以上を、その場に書いたものだけ）。
+///
+/// 組は縦のベクトルと読むので、ふつう $(a,b)^{\mathsf T}$ は 1×2 の行列。ただし 2 列の行列の右に掛けた $M(a,b)^{\mathsf T}$ は、
+/// そう読むと積にならず、縦のベクトルの意味しかない。名前の付いた $v$ の $Mv^{\mathsf T}$ は、縦か横かが決まっているので、誤りのまま
+pub(crate) fn stood(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Bin(BinOp::Pow, t, k) if matches!(&**k, Expr::Var(k) if k == "T") => Some(&**t),
+        Expr::Op { op, args } if op == "transpose" => args.first(),
+        _ => None,
+    }
+    .filter(|t| matches!(t, Expr::Tuple(v) if v.len() > 1))
+}
+
 /// ベクトルの大きさ √(Σ |cᵢ|²)。実数の成分は √(Σ cᵢ²)（微分できる形）、i のある成分は絶対値の 2 乗
 pub fn norm(items: &[Expr]) -> Expr {
     let s = items.iter().fold(Expr::Num(0.0), |s, c| {

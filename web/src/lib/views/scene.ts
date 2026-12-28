@@ -7,6 +7,9 @@ export type Span = [number, number]
 /** 役目（色・太さ・丸の塗りは画面が決める）。closed は含む端の点 ●、open は含まない端の点 ○ */
 export type SceneRole = 'main' | 'aux' | 'faint' | 'result' | 'warn' | 'closed' | 'open'
 
+/** 頂点ごとの値の塗り方。phase は偏角の色の輪（値は 0〜1 で 1 周） */
+export type ScenePalette = 'value' | 'diverging' | 'class' | 'phase'
+
 /** 線・点・三角形の 1 層。座標は数の列の at から n 個（3 つずつ x, y, z。ほかの図形と同じ基準点からの差。線は NaN で切る） */
 export interface SceneLayer {
   role: SceneRole
@@ -20,7 +23,7 @@ export interface SceneLayer {
   values: Span | null
   /** 値の色の範囲（無ければ最小〜最大） */
   range: [number, number] | null
-  palette: 'value' | 'diverging' | 'class'
+  palette: ScenePalette
   /** かたまりの始まりの頂点の番号（写し 1 枚ごと）と、かたまりごとの札（たたくと出る） */
   pieces: number[]
   tags: string[]

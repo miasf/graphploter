@@ -1269,9 +1269,10 @@
   /** 行の取っ手を求め直して Viewer に置く（描き直しの結果が届いたとき） */
   function refreshHandles(item: PlotItem) {
     if (!viewer) return
-    // 小窓の行（文書 18 の PP1）: 小窓の中の取っ手は出さない（2.2）。本体に残った取っ手も消す
+    // 小窓の行（文書 18 の PP1）: 小窓の中の取っ手は、スライダーに書き戻す点（スライダー 2 つの平面の今の点）だけ。ほかは出さない（2.2）。本体に残った取っ手も消す
     if ((placed.get(item.id) ?? 'main') !== 'main') {
       viewer.setHandles(item.id, [])
+      paneCtx?.viewer.setHandles(item.id, paneSceneHandles(item))
       notePaneHandles(item.id, [])
       return
     }
@@ -1326,6 +1327,15 @@
     notePaneHandles(item.id, list)
   }
 
+  /** 小窓の行の、つかめる点: 絵の点のうち、値の置き場がスライダーだけのもの（小窓だけの値は持たない。D3）。軸を入れ替えていない・回していない画面だけ */
+  function paneSceneHandles(item: PlotItem): Handle[] {
+    if (!item.scene || item.error || placed.get(item.id) !== 'pane' || !space.axes.every((a, k) => a === k) || space.rotation.some((a) => a !== 0)) return []
+    return item.scene.handles.flatMap((h): Handle[] => {
+      const write: typeof h.write = [h.write[0], h.write[1], null]
+      return write.some((w) => w !== null) && write.every((w) => w === null || 'param' in w) ? [{ kind: 'text', at: [h.at[0], h.at[1], 0], write, within: h.within }] : []
+    })
+  }
+
   /** 常微分方程式を解いた初期時刻（最後の結果。初期時刻の欄が空のときの取っ手の位置） */
   const lastOdeT0 = new Map<number, number>()
   /** 複素平面の点の行の、描いた点の位置（最後の結果。複素数のスライダーの点の取っ手の位置） */
@@ -1335,7 +1345,7 @@
   function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number, held: Handle, ray: { from: Vec3; dir: Vec3 } | null) {
     const item = items.find((it) => it.id === id)
     if (item && held.kind === 'class') return moveClass(item, held, p, ray)
-    const h = viewer?.handlesOf(id)[k]
+    const h = viewerFor(id)?.handlesOf(id)[k]
     if (!item || !h) return
     if (h.kind === 'probe' && h.role === 'shadow') return dragShade(item, p, span)
     if (h.kind === 'probe') return dragComplex(item, h.role as 'probe' | 'p' | 'q', p, span)
@@ -9219,9 +9229,15 @@
     v.onContextRestored = () => {
       if (paneCtx === ctx) for (const it of items) if (placed.get(it.id) === 'pane') schedule(it, 0)
     }
+    // 小窓の中のつかめる点（スライダーに書き戻すものだけ。paneSceneHandles）
+    v.onDragHandle = dragHandle
+    v.onDragState = (on) => {
+      draggingHandle = on
+      if (!on) refine()
+    }
     v.setControlMode(controlMode)
     v.setDark(dark)
-    v.setAxisNames(paneNames.map(prettyName))
+    v.setAxisNames(paneAxisNames)
     // 本体の自動の判定で画素ごとに決まった GLSL は測り直さない（PP0 の測定から足したこと 4）
     v.adoptGpuAccepted(viewer)
     v.gpuParamsNow = gpuParamValues
@@ -9365,7 +9381,7 @@
     paneCtx?.viewer.setControlMode(controlMode)
   })
   $effect(() => {
-    const names = paneNames.map(prettyName)
+    const names = paneAxisNames
     paneCtx?.viewer.setAxisNames(names)
   })
   $effect(() => {
@@ -10467,6 +10483,13 @@
   const screenNames = $derived((flat ? cycle(space.axes, planeOf(space)) : space.axes).map(coordName))
   /** 小窓の横・縦・奥の座標の名前（中はいつも 2D。本体が 3D 表示でも、2D 表示のときと同じ平面） */
   const paneNames = $derived(cycle(space.axes, planeOf(space)).map(coordName))
+  /** 小窓の軸の名前: 小窓の行がどれも同じスライダー 2 つの平面なら、そのスライダーの名前（core/src/views/tensor_picture/plane.rs）。ほかは座標の名前 */
+  const paneAxisKey = $derived.by((): string => {
+    const own = paneShown.map((it) => (it.scene?.feature === 'tensor_picture' ? (it.scene.knobs ?? []).map((k) => k.name) : []))
+    return own.length > 0 && own.every((n) => n.length === 2 && n[0] === own[0][0] && n[1] === own[0][1]) ? own[0].join(' ') : ''
+  })
+  /** 文字列で比べてから配列にする（点を動かすたびに、軸の枠を作り直さない） */
+  const paneAxisNames = $derived(paneAxisKey ? paneAxisKey.split(' ') : paneNames.map(prettyName))
 
   /** 図をたたいて点を足している行（⚙「点を足す」。いなければ null） */
   let addingPointsId = $state<number | null>(null)

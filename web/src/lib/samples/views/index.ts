@@ -44,6 +44,7 @@ import { SAMPLES as UNIVERSE } from './universe.ts'
 import { SAMPLES as SET_LIMITS } from './setLimits.ts'
 import { SAMPLES as SPREAD } from './spread.ts'
 import { SAMPLES as SUBSPACES } from './subspaces.ts'
+import { SAMPLES as TENSOR_PICTURE } from './tensorPicture.ts'
 import { SAMPLES as ELIMINATION } from './elimination.ts'
 import { SAMPLES as DECOMPOSE } from './decompose.ts'
 import { SAMPLES as SUPREMUM } from './supremum.ts'
@@ -160,6 +161,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   LINEAR_THEOREMS,
   // 線型代数の続き（文書 37 の LN9）
   LINEAR_REST,
+  // 2 枚の行列を混ぜる図・成分の格子
+  TENSOR_PICTURE,
   // 特異点のほどき・絡み目
   SINGULAR]
 

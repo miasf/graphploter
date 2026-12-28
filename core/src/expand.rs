@@ -4418,7 +4418,12 @@ impl<'a> Expander<'a> {
                 self.bin(BinOp::Pow, va, vb, e)?
             }
             Expr::Bin(op, a, b) => {
-                let (va, vb) = (self.val(a)?, self.val(b)?);
+                let va = self.val(a)?;
+                let vb = match (op, linalg::stood(b)) {
+                    // M(cos t, sin t)^T: 縦のベクトルを横に書いたもの
+                    (BinOp::Mul, Some(t @ Expr::Tuple(v))) if matches!(&va, Val::S(Expr::Matrix { cols, .. }) if *cols == v.len()) => self.val(t)?,
+                    _ => self.val(b)?,
+                };
                 if let Some(v) = given::endless_ratio(*op, (a, &va), (b, &vb)) {
                     return Ok(Val::S(v));
                 }

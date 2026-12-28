@@ -56,7 +56,7 @@
 
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
@@ -65,12 +65,12 @@
     // 薄い役目も、凡例では地の色に寄せすぎない（白と混ぜた色のまま）
     const css = (role: Parameters<typeof roleColor>[0], tone: number) => cssOf(roleColor(role, tone, row, [0.97, 0.97, 0.96]))
     const seen = new Set<string>()
-    const out: { name: string; css: string; dot: boolean }[] = []
+    const out: { name: string; css: string; dot: boolean; wheel?: boolean }[] = []
     for (const [list, dot] of [[scene.lines, false], [scene.points, true], [scene.fills, true]] as const) {
       for (const l of list) {
         if (!l.name || seen.has(l.name)) continue
         seen.add(l.name)
-        out.push({ name: l.name, css: l.values ? '' : css(l.role, l.tone), dot })
+        out.push({ name: l.name, css: l.values ? '' : css(l.role, l.tone), dot, wheel: !!l.values && l.palette === 'phase' })
       }
     }
     scene.cells?.labels.forEach((name, c) => name && scene.cells!.kind !== 'value' && out.push({ name, css: cellCss(scene.cells!, c), dot: true }))
@@ -98,7 +98,7 @@
     {#if legend.length > 0}
       <p class="note legend" aria-label="凡例">
         {#each legend as l (l.name)}
-          <span class="key"><i class:dot={l.dot} class:ramp={!l.css} style:background={l.css || null}></i>{l.name}</span>
+          <span class="key"><i class:dot={l.dot && !l.wheel} class:ramp={!l.css && !l.wheel} class:wheel={l.wheel} style:background={l.css || null}></i>{l.name}{#if l.wheel}<small>0・π/2・π・3π/2 の順に赤・黄緑・水色・紫</small>{/if}</span>
         {/each}
       </p>
     {/if}
@@ -188,6 +188,13 @@
   .formula::-webkit-scrollbar-thumb {
     border-radius: 4px;
     background: color-mix(in srgb, var(--muted) 45%, transparent);
+  }
+  .key i.wheel {
+    background: linear-gradient(90deg, #e02929, #85e029, #29e0e0, #8529e0, #e02929);
+  }
+  .key small {
+    margin-left: 4px;
+    font-size: 11px;
   }
   .legend {
     display: flex;
