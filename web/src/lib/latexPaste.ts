@@ -1,6 +1,8 @@
 // 外部の LaTeX を、数式欄と計算エンジンで扱える形にそろえる。
 import { parseMatrix } from './matrixEdit.ts'
 import { plainLatex } from './latexDecor.ts'
+import { foreignLatex, pastedLatex, plainMath } from './foreignLatex.ts'
+import { FUNCTION_SHORTCUTS } from './autoNames.ts'
 
 const MATH_WRAPPERS = [
   ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
@@ -48,6 +50,7 @@ const LAYOUT = new RegExp([
 
 export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'plain'): string {
   let latex = plainLatex(source.trim())
+  if (clipboard) latex = pastedLatex(latex)
   const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
   if (clipboard || wrapped) {
     // 明示的な LaTeX では % はコメント。通常の式にはアプリで使える剰余 %% がある。
@@ -78,6 +81,9 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
     if (row) return row
     return decoration ? ' ' : token
   }).trim()
+  // 古い TeX・パッケージの命令、Unicode の記号（foreignLatex.ts）
+  if (clipboard) latex = pastedLatex(latex)
+  latex = foreignLatex(latex)
   // 古い教科書などで使われる「左波括弧 + 整列・配列」の連立。
   if (clipboard) {
     latex = formatBracedArraySystem(latex)
@@ -107,6 +113,10 @@ export function clipboardLatex(data: DataTransfer | null, plain: string | null):
   const latex = data?.getData('application/x-latex') || data?.getData('text/x-latex') || data?.getData('text/latex')
   if (!latex && data?.getData('application/json')) return null
   const source = latex || data?.getData('text/plain') || plain
+  const plainText = source && !latex ? plainMath(pastedLatex(source), FUNCTION_SHORTCUTS) : null
+  if (plainText !== null) return plainText
+  // 文から写した `y=x^2.` の句読点。関数の名前・/ のある文は、MathLive の読み方（字の並び → 式）に任せる
+  if (source && !latex && !/\\|[a-zA-Z]{2,}|["/]/.test(source) && pastedLatex(source) !== source.trim()) return pastedLatex(source)
   if (!source || (!latex && !/\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
   return normalizeExternalLatex(source, latex ? 'latex' : 'plain') || null
 }

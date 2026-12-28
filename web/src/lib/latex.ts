@@ -21,6 +21,7 @@ import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
+import { foreignLatex } from './foreignLatex.ts'
 import { bracedModulus, plainLatex } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { residueSums } from './residueRange.ts'
@@ -11476,6 +11477,7 @@ function boundaryView(
 
 /** LaTeX を計算エンジン用の式の文字列に変換する。変換できなければ LatexError を投げる */
 export function latexToText(latex: string): string {
+  latex = foreignLatex(latex)
   const hit = textCache.get(latex)
   if (hit !== undefined) {
     if (hit instanceof LatexError) throw hit
@@ -11718,6 +11720,7 @@ const setTextCache = new Map<string, string | LatexError>()
  * - 集合どうしの等式 \{0\}=[0,0] の 1 要素の波括弧も集合（[`setEqualityRow`]。文書 26 の SN12）
  */
 export function latexToSetText(latex: string): string {
+  latex = foreignLatex(latex)
   const known = setTextCache.get(latex)
   if (known instanceof LatexError) throw known
   if (known !== undefined) return known

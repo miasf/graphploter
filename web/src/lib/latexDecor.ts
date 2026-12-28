@@ -19,7 +19,7 @@ const FRAMES = new Set(['fcolorbox', 'fbox', 'framebox'])
 export const isDecorated = (latex: string): boolean => DECOR.test(latex)
 
 /** k から始まる引数 `{…}`・1 つの記号の [中身, 次の位置]。閉じていなければ null */
-function argument(s: string, k: number): [string, number] | null {
+export function argument(s: string, k: number): [string, number] | null {
   while (/\s/.test(s[k] ?? '')) k++
   if (k >= s.length || s[k] === '}') return null
   if (s[k] !== '{') {

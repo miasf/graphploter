@@ -1,5 +1,6 @@
 // autoNames.ts のテスト。実行: npm test
 import { findShortcut, FUNCTION_SHORTCUTS } from './autoNames.ts'
+import { latexToSetText } from './latex.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -36,6 +37,23 @@ const real = (word: string) => findShortcut([...word], FUNCTION_SHORTCUTS)
 for (const name of ['escape', 'lsystem', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'menger', 'mandelbulb', 'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling']) {
   check(`${name}（本物の表）`, real(name), { count: name.length, latex: `\\operatorname{${name}}` })
 }
+
+// 記号と同じ意味の名前（担当 kb1）: 続けて打った字が、記号で書いた式と同じ文になる
+const typedWord = (word: string, rest: string) => bareText(`${FUNCTION_SHORTCUTS[word] ?? word}${rest}`)
+const bareText = (latex: string) => latexToSetText(latex).replace(/\s+/g, '')
+for (const [word, rest, symbol] of [
+  ['grad', ' f', '\\nabla f'], ['div', '\\vec{F}', '\\nabla\\cdot\\vec{F}'], ['curl', '\\vec{F}', '\\nabla\\times\\vec{F}'], ['rot', '\\vec{F}', '\\nabla\\times\\vec{F}'],
+  ['laplacian', ' f', '\\nabla^{2}f'], ['dim', ' V', '\\dim V'], ['det', ' A', '\\det A'], ['ker', ' A', '\\ker A'], ['deg', '(p)', '\\deg\\left(p\\right)'],
+  ['sup', '_{x\\in[0,1]}x', '\\sup_{x\\in\\left[0,1\\right]}x'], ['limsup', '_{n\\to\\infty}a_n', '\\limsup_{n\\to\\infty}a_n'],
+  ['forall', ' x\\in[0,1],x<2', '\\forall x\\in\\left[0,1\\right],x<2'], ['partial', ' A', '\\partial A'], ['sgn', '(x)', '\\operatorname{sign}\\left(x\\right)'],
+  ['alpha', '+1', '\\alpha+1'], ['Res', '_{z=0}\\frac{1}{z}', '\\operatorname{Res}_{z=0}\\frac{1}{z}'],
+]) check(`打った ${word}${rest}`, typedWord(word, rest), bareText(symbol))
+// 似た名前を取り違えない・途中までの名前で決めない
+check('dim・div・det・disc・dist', ['dim', 'div', 'det', 'disc', 'dist'].map((w) => real(w)?.latex), ['\\dim', ...['div', 'det', 'disc', 'dist'].map((w) => `\\operatorname{${w}}`)])
+check('sup の後の p → supp', findShortcut(['\\sup', 'p'], FUNCTION_SHORTCUTS), { count: 2, latex: '\\operatorname{supp}' })
+check('dist の前の h → hdist', real('hdist')?.latex, '\\operatorname{hdist}')
+check('教科書の大文字の名前', ['\\operatorname{Ker}A', '\\operatorname{Tr}A', '\\operatorname{Det}A', '\\operatorname{rk}A', '\\operatorname{Grad}f'].map(bareText), ['\\ker A', '\\operatorname{tr}A', '\\det A', '\\operatorname{rank}A', '\\nabla f'].map(bareText))
+check('変数の積は変えない', ['var', 'ext', 'cap', 'eta', 'tr', 'im'].map(real), [null, null, null, null, null, null])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('autoNames.ts: すべて成功')

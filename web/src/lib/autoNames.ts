@@ -38,7 +38,21 @@ export const OPERATOR_FUNCTIONS = [
   'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling',
   // 分野ごとの見方の命令（文書 25。views/viewNames.ts の 4 文字以上の名前）
   ...TYPED_VIEW_NAMES,
+  // 記号と同じ意味の名前と、教科書の名前（担当 kb1）。続けて打つと文字の積になっていた。
+  // 小文字の var・cov・ext・ind や、2 文字の tr・im・cl・rk は、変数の積のことがあるので入れない
+  'grad', 'div', 'curl', 'rot', 'laplacian', 'Res', 'disc', 'Sing', 'Spec', 'ord', 'Taylor', 'crit',
+  'supp', 'osc', 'conv', 'dist', 'diam', 'vol', 'area', 'Area', 'argmin', 'argmax', 'Var', 'Cov', 'sgn', 'Log', 'Arg', 'nullity', 'adj',
 ]
+
+/**
+ * 命令 1 つの記号になる名前（\dim・\forall・\alpha など）。beta・zeta・psi は計算エンジンの関数の名前、eta は e・t・a の積、
+ * cup・cap は c・a・p の積とも読めるので入れない
+ */
+export const WORD_COMMANDS: Record<string, string> = {
+  ...Object.fromEntries(['dim', 'ker', 'deg', 'sup', 'inf', 'limsup', 'liminf', 'forall', 'exists', 'partial', 'notin', 'subseteq', 'setminus', 'mapsto',
+    'alpha', 'delta', 'epsilon', 'kappa', 'lambda', 'omega', 'Delta', 'Lambda', 'Sigma', 'Omega'].map((w) => [w, `\\${w}`])),
+  emptyset: '\\varnothing',
+}
 
 /**
  * 計算エンジンが 1 つの名前として読む関数・定数の名前（core/src/functions.rs の TABLE と parser.rs の RECIPROCAL_NAMES・named_tokens。
@@ -68,6 +82,7 @@ export const ENGINE_NAMES: readonly string[] = [
 export const FUNCTION_SHORTCUTS: Record<string, string> = {
   ...Object.fromEntries(OPERATOR_FUNCTIONS.map((f) => [f, `\\operatorname{${f}}`])),
   ...Object.fromEntries(BUILTIN_FUNCTIONS.map((f) => [f, `\\${f}`])),
+  ...WORD_COMMANDS,
 }
 
 /**
