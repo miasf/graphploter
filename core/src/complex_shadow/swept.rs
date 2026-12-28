@@ -82,6 +82,31 @@ pub(crate) fn of(rels: &[(Expr, Rel, Expr)], swept: &[(String, f64, f64)], const
     Some(Swept { parts, loose, rounded: reader.rounded.get() })
 }
 
+/// 行 `source`（座標の関係。多項式だけ）を満たす実数の点が、どこかにあるか。断面が空のときに、ほかの断面に点があるかを言う。決められなければ None
+pub(crate) fn anywhere(source: &str, params: &Params) -> Option<bool> {
+    let (f, vars) = super::read::relation(source, &[], params).ok()?;
+    if vars.iter().any(|v| coord_index(v).is_none()) {
+        return None;
+    }
+    let n = vars.len();
+    // 断面を動かすたびに調べるので、少しだけ
+    let reader = Reader { params, vars, real: true, rounded: false.into(), work: Work::new(EFFORT / 20) };
+    let systems = reader.formula(&f, false, 0).ok()?;
+    if reader.rounded.get() {
+        return None;
+    }
+    let all: Vec<usize> = (0..n).collect();
+    let mut sure = true;
+    for s in systems.iter().filter_map(simplified) {
+        match project(&s, &all, &reader.work) {
+            Ok(p) if p.is_empty() => {}
+            Ok(_) => return Some(true),
+            Err(_) => sure = false,
+        }
+    }
+    sure.then_some(false)
+}
+
 /// 残す座標と消す座標が $p_j+iq_j$ の組になっている 2 次の式（[`quadric`]）。組の作り方は、書いた順番によらず探す
 fn paired(s: &Sys, m: usize, n: usize, w: &Work) -> Option<Vec<Sys>> {
     if n != 2 * m || m > 3 {

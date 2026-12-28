@@ -4155,6 +4155,12 @@ fn plot_body(
         let found = settled.flatten().or_else(|| section_point::settle(&plot, &space, dom, flat));
         if let Some((note, point)) = found.filter(|f| f.1.is_some() || inner.positions.is_empty()) {
             section_note = note;
+            // 断面だけが空なのか、どこにも点が無いのか
+            if section_note.contains("空です") && section_point::cuts(&space) {
+                if let Some(some) = complex_shadow::swept::anywhere(&source, &consts) {
+                    section_note.push_str(if some { "）（ほかの断面には点があります" } else { "）（どの断面も空です" });
+                }
+            }
             if let Some(p) = point.filter(|_| inner.positions.is_empty() && extra.is_empty()) {
                 let p = p.map(|c| c as f32);
                 extra.extend([p, p, [f32::NAN; 3]].concat());

@@ -106,3 +106,20 @@ fn several_moving_coordinates_become_conditions() {
     assert!(whole(&[C3, row], &[(3, ALL), (4, ALL), (5, ALL)]).contains("全部の点"));
     assert!(whole(&[C3, row], &[(4, ALL), (5, ALL)]).contains("全部の点"));
 }
+
+/// 断面だけが空なのか、どこにも点が無いのか。複素数の宣言の行は、実数の式としてでなく判定する
+#[test]
+fn empty_sections_say_whether_others_have_points() {
+    // 軸は Re x, Re y, Im y。Im x = 0 で止めた断面
+    let kind = |rows: &[&str], axes: [usize; 3]| Page { rows, dims: 4, axes, over: &[] }.draw().unwrap_or_else(|e| panic!("{e}")).kind;
+    let k = kind(&[C2, "x^(2)=-1"], [0, 2, 3]);
+    assert!(k.contains("空です") && k.contains("ほかの断面には点があります"), "{k}");
+    // |x|² + |y|² = −1 は、どこにも無い
+    let k = kind(&[C2, "abs(x)^(2)+abs(y)^(2)=-1"], [0, 1, 2]);
+    assert!(!k.contains("ほかの断面には"), "{k}");
+    // 実数の行: w² = x² + y² + z² + 1 は w = 0 だけ空、x² + y² + z² + w² = −1 はどこにも無い
+    let k = kind(&["w^(2)=x^(2)+y^(2)+z^(2)+1"], [0, 1, 2]);
+    assert!(k.contains("ほかの断面には点があります"), "{k}");
+    let k = kind(&["x^(2)+y^(2)+z^(2)+w^(2)=-1"], [0, 1, 2]);
+    assert!(!k.contains("ほかの断面には"), "{k}");
+}

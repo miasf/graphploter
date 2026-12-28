@@ -1,5 +1,5 @@
 // complexCoords.ts のテスト（文書 14 の区切りの直し 組 A）。実行: npm test
-import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, type ComplexCoordsRow } from './complexCoords.ts'
+import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, sweptName, type ComplexCoordsRow } from './complexCoords.ts'
 import { latexToText } from './latex.ts'
 import { matrixShape } from './matrixEdit.ts'
 import { resizeSpace } from './params.ts'
@@ -86,6 +86,8 @@ check('実の宣言の呼び名', declaredNames('y = f(x, z)（宣言 (x, y, a) 
 check('括弧の入った名前', declaredNames('曲線（宣言 t ∈ ℂ: x = Re(t²), y = Im(t²), z = Re(t−t³/3)）'), { x: 'Re(t²)', y: 'Im(t²)' })
 check('宣言の無い行', [declaredNames('陰関数'), declaredNames(undefined)], [null, null])
 check('軸の共通の呼び名', [sharedNames([c3, { x: 'Re x' }])?.w, sharedNames([c3, { x: 'Re t' }]), sharedNames([c3, null]), sharedNames([])], ['Im y', null, null, null])
+const swept = '連立方程式（w を動かした跡の面。色は w）'
+check('動かした座標の名前', [sweptName(swept, false), sweptName(swept.replaceAll('w', 'w₂'), true), sweptName(`${swept}（宣言 (x, y) ∈ ℂ²: x = Re x, y = Im x, z = Re y, w = Im y。）`, false).split('（宣言')[0]], [swept, '連立方程式（Im y を動かした跡の面）', '連立方程式（Im y を動かした跡の面）'])
 check('虚部の呼び名', ['x', 'w', 'w2', 'w3', 'w4'].map(partName), ['x', 'Im x', 'Im y', 'Im z', 'w₄'])
 // 入れ直しても同じ
 check('入れて外して入れて外す', complexCoordsOff(complexCoordsOn(off)!, false, 3)!.dims, 3)

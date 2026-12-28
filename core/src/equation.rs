@@ -7067,14 +7067,14 @@ fn pair_sheet(rels: &[crate::shadow::Relation], params: &Params, space: &Space) 
 
 /// 重ねる文字を消した影（[`crate::shadow`]）。重ねる文字を使わない関係だけなら None
 fn stacked(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
-    if let Some(sheet) = pair_sheet(rels, params, space)? {
-        return Ok(Some(sheet));
-    }
     let s = match crate::shadow::of(rels, params, space) {
         Ok(None) => return Ok(None),
         Ok(Some(s)) => s,
-        // 係数が厳密な多項式の連立は、条件の式に（範囲が無限でもよい）
-        Err(why) => crate::shadow::exact(rels, params, space).ok_or(why)?,
+        // 正確に消せないときだけ、動かした跡の面・多項式の条件の式に（範囲が無限でもよい）
+        Err(why) => match pair_sheet(rels, params, space)? {
+            Some(sheet) => return Ok(Some(sheet)),
+            None => crate::shadow::exact(rels, params, space).ok_or(why)?,
+        },
     };
     // 重ねない座標・スライダーは、数だけの関係に決まって図の式に残らないことがある
     let mut used = Vec::new();

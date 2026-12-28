@@ -57,6 +57,16 @@ export function declaredNames(kind: string | undefined): Record<string, string> 
   return out
 }
 
+/** 説明の「（w を動かした跡の面。色は w）」を、座標の呼び名で（宣言の行は Im y、座標を複素数にした行 on は Im x）。色は下の帯に名前がある */
+export function sweptName(kind: string, on: boolean): string {
+  const given = declaredNames(kind)
+  if (!given && !on) return kind
+  return kind.replace(/（(w[₀-₉]*) を動かした跡の面。色は \1）/, (_, n: string) => {
+    const plain = n.replace(/[₀-₉]/g, (c) => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(c)))
+    return `（${given?.[plain] ?? (on ? partName(plain) : n)} を動かした跡の面）`
+  })
+}
+
 /** 一覧の行（宣言を使った行の呼び名か、使わずに座標で描いた行の null）の、軸に出す共通の呼び名。食い違えば null（座標の名前のまま） */
 export function sharedNames(rows: readonly (Record<string, string> | null)[]): Record<string, string> | null {
   const out: Record<string, string> = {}

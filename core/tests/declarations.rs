@@ -143,7 +143,7 @@ fn undeclared_w_is_the_fourth_coordinate() {
     // z・w は実数: |z|² + |w|² = 1 は z = ±1 の 2 枚（w = 0）、zw = 1 は w = 0 で空
     let s = page(&["abs(z)^(2)+ abs(w)^(2)=1"]).draw();
     boxed("|z|²+|w|²=1", &s, [-EDGE, -EDGE, -1.0], [EDGE, EDGE, 1.0], 2e-3);
-    assert_eq!(page(&["zw=1"]).draw().kind, "陰関数（この断面は、表示範囲の中では空です）");
+    assert_eq!(page(&["zw=1"]).draw().kind, "陰関数（この断面は、表示範囲の中では空です）（ほかの断面には点があります）");
     let s = page(&["zw=1"]).at(0.5).draw();
     boxed("zw=1, w=0.5", &s, [-EDGE, -EDGE, 2.0], [EDGE, EDGE, 2.0], 2e-3);
 }

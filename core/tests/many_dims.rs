@@ -506,9 +506,20 @@ fn shadows_of_systems_of_equations() {
     // どちらも w の 1 次式でないが、差し引けば消える: x²+w² = 1, y²+w² = 1 は |x| = |y|
     let d = wide(&["x^2+w^2=1,y^2+w^2=1"], -3.0, 3.0);
     assert!(d.triangles > 50 && d.positions.chunks_exact(3).all(|p| (p[0].abs() - p[1].abs()).abs() < 0.02 && p[0].abs() < 1.02));
-    // 使う座標が違うだけの、同じ形の式を、同じ・比例すると言わない（xw = 1 と yw = 1 の影は、x = y でなく、消せないので断る）
-    let e = page(&["x*w=1,y*w=1"]).over(3, -3.0, 3.0).kind().unwrap_err();
-    assert!(e.contains("断面にしてください"), "{e}");
+    // 式の上で消せない等式 2 本は、w を動かした跡の面: どの点も、w を消した式に乗り、w の範囲の外の点は無い
+    // （xw = 1, yw = 1, |w| ≦ 3 の影は、平面 x = y の全体でなく |x| ≧ 1/3 だけ）
+    let on = |row: &str, off: &dyn Fn(f64, f64) -> f64, least: f64| {
+        let m = wide(&[row], -3.0, 3.0);
+        assert!(m.triangles > 100, "{row}: {}", m.triangles);
+        let far = m.positions.chunks_exact(3).map(|p| off(p[0] as f64, p[1] as f64).abs()).fold(0.0, f64::max);
+        assert!(far < 0.02, "{row}: 式からのずれ {far}");
+        let near = m.positions.chunks_exact(3).map(|p| (p[0] as f64).abs()).fold(f64::INFINITY, f64::min);
+        assert!((near - least).abs() < 0.03, "{row}: |x| の最小 {near}（答えは {least}）");
+    };
+    on("x*w=1,y*w=1", &|x, y| x - y, 1.0 / 3.0);
+    on("x= sin(w),y= cos(2w)", &|x, y| y - 1.0 + 2.0 * x * x, 0.0);
+    // y = 2 − 1/x² は、表示範囲の下の端 y = −3 で |x| = 1/√5
+    on("x*w=1,y+w^2=2", &|x, y| (y - 2.0) * x * x + 1.0, 0.2f64.sqrt());
     // 等式と不等式: w = x の点だけが残る
     let v = wide(&["w=x,x^2+y^2+z^2+w^2<=1"], -3.0, 3.0);
     near("楕円体の体積", v.volume, ball / 2f64.sqrt(), 0.02);
@@ -525,7 +536,7 @@ fn shadows_of_systems_of_equations() {
     assert_eq!(wide(&["x^2+y^2+z^2=w,2x^2+2y^2+2z^2=2w+0.001"], -1.0, 1.0).triangles, 0);
     near("同じ式 2 本は、1 本の影（w の範囲から半径 1 の球）と同じ", wide(&["x^2+y^2+z^2=w,2x^2+2y^2+2z^2=2w"], -1.0, 1.0).volume, ball, 0.03);
     // 消せない連立は、断る（空とは言わない）
-    for row in ["x=w^3+w,x^2+y^2+z^2+w^2<=1", "x= sin(w),y= cos(2w)", "x*w=1,y+w^2=2"] {
+    for row in ["x=w^3+w,x^2+y^2+z^2+w^2<=1", "x= sin(w),y>= cos(2w)"] {
         let e = page(&[row]).over(3, -3.0, 3.0).kind().unwrap_err();
         assert!(e.contains("断面にしてください"), "{row}: {e}");
     }
