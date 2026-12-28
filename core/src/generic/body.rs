@@ -336,10 +336,22 @@ impl Scan {
             };
             let Some(scan) = head.and_then(|end| Scan::new(&self.chars(self.start(q), self.end(end)))) else { continue };
             // 集合は、いちばん外の ∣ の左だけ（中の命令は、それぞれの届く所で見る）
+            let given = if set { scan.given_to_maps() } else { BTreeSet::new() };
             let own = if set { scan.bar().and_then(|bar| Scan::new(&format!("{}∣0=0⦄", scan.until(bar)))) } else { Some(scan) };
-            out.extend(own.iter().flat_map(|s| s.bound(&none)));
+            out.extend(own.iter().flat_map(|s| s.bound(&none)).filter(|v| !given.contains(v)));
         }
         out
+    }
+
+    /// 集合 $\{(f(a),f(b))\mid f\in Y^X\}$ の、動く写像 $f$ に渡した名前だけの引数（$a$・$b$ は $X$ の元で、束縛した文字でない）
+    fn given_to_maps(&self) -> BTreeSet<String> {
+        let Some(bar) = self.bar() else { return BTreeSet::new() };
+        let var = |k: usize| if let Some(Tok::Var(v)) = self.tok(k) { Some(v) } else { None };
+        let moves = |f: &String| (bar + 1..self.toks.len()).any(|j| var(j) == Some(f) && self.tok(j + 1) == Some(&Tok::Sym('∈')));
+        (1..bar)
+            .filter(|&j| self.tok(j + 1) == Some(&Tok::LParen) && self.tok(j + 3) == Some(&Tok::RParen) && var(j).is_some_and(|f| moves(f)))
+            .filter_map(|j| var(j + 2).filter(|v| !moves(v)).cloned())
+            .collect()
     }
 
     /// `⦃…∣…⦄` の、いちばん外の ∣

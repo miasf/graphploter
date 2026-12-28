@@ -49,6 +49,18 @@ fn whole(n: &str) -> String {
     }
 }
 
+/// 文 `ℤ/6ℤ`、または行 $R=\mathbb Z/6\mathbb Z$ で決めた名前の、代表元の個数
+pub(crate) fn residues(text: &str) -> Option<usize> {
+    let count = |t: &str| quotient(t)?.parse::<usize>().ok().filter(|n| (1..=60).contains(n));
+    if let Some(n) = count(text) {
+        return Some(n);
+    }
+    let name = crate::views::set_of_sets::name_of(text)?;
+    let defs = crate::expand::current_defs();
+    let line = defs.views.get(&name)?.line.clone();
+    count(line.split_once('=')?.1).inspect(|_| crate::expand::note_used(&name))
+}
+
 struct World<'a> {
     sheet: &'a Sheet<'a>,
     /// 類の集合の名前（書いてある行の順）

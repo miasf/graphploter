@@ -20,7 +20,7 @@ fn var(t: Option<&Tok>) -> Option<&str> {
 }
 
 /// 名前 `n` で始まる行 `n=…`・`n(…)=…`・`n_(…)…=…` があるか
-fn given(sheet: &Sheet, n: &str) -> bool {
+pub(super) fn given(sheet: &Sheet, n: &str) -> bool {
     let head = |l: &str| -> Option<bool> {
         let s = Scan::new(l)?;
         let mut k = 1;
@@ -145,6 +145,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(new) = independent(line, sheet, notes) {
         return new.map(Some);
     }
+    if let Some(new) = divisors(line, sheet, notes) {
+        return Ok(Some(new));
+    }
     let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_", "S^(", "{vec_S}"];
     if let Some(new) = conditional(line, sheet, notes) {
         return Ok(Some(new));
@@ -166,6 +169,19 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         k = end;
     }
     Ok((from > 0).then(|| out + &s.chars(from, s.len())))
+}
+
+/// 環 $R$ の 0 でない零因子の全部 $Z_{\mathrm{div}}(R)$
+fn divisors(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let k = line.find("Z_(div)(")?;
+    if given(sheet, "Z") {
+        return None;
+    }
+    let open = k + "Z_(div)".len();
+    let end = open + crate::views::set_of_sets::matching(&line[open..])?;
+    let ring = line[open + 1..end].trim();
+    notes.push(format!("Z_div({0}) は、{0} の 0 でない零因子 {{a ≠ 0 ∣ ∃b ≠ 0, ab = 0}}", ring));
+    Some(format!("{}⦃a∣(a∈{ring})∧(a≠0)∧(@exists(b∈{ring}∖⦃0⦄) ab=0)⦄{}", &line[..k], &line[end + 1..]))
 }
 
 /// $\mathbb H$・$\mathbb D$: 複素数の関数の引数か、$z\in$ の右
@@ -210,7 +226,13 @@ fn ball(s: &Scan, k: usize, sheet: &Sheet, notes: &mut Vec<String>) -> Option<(u
     if !notes.contains(&said) {
         notes.push(said);
     }
-    Some((end + 1, format!("⦃{point}∣{}({point},{})<{}⦄", s.chars(s.start(k + 3), s.end(k + 3)).trim(), center.trim(), radius.trim())))
+    // p 進の距離は、整数の中で
+    let whole = point == "x" && function(sheet, d).is_some_and(|f| f.1.contains("@padicabs("));
+    if whole {
+        notes.push(format!("p 進の距離の球 B_{} は、整数の中で調べました", crate::expand::screen_name(d)));
+    }
+    let inside = if whole { "(x∈ℤ)∧" } else { "" };
+    Some((end + 1, format!("⦃{point}∣{inside}{}({point},{})<{}⦄", s.chars(s.start(k + 3), s.end(k + 3)).trim(), center.trim(), radius.trim())))
 }
 
 /// 単位球面 $S^n$（$n\le3$）の行か

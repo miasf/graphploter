@@ -199,6 +199,10 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
         return node(&made?, &[], depth + 1);
     }
     let free = mentions(t, scope);
+    // 剰余の集合 ℤ/nℤ は、代表元 0〜n−1 の集合
+    if let Some(n) = crate::textbook::residues(t).filter(|_| !free) {
+        return Ok(Node::Const(Set::of((0..n).map(|v| Item::Point(vec![Num::of(v as f64)])).collect())));
+    }
     if super::digits::is(t) {
         return super::digits::set(t).map(Node::Const);
     }

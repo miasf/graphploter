@@ -2338,6 +2338,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **体の拡大と添加した環** $\mathbb Q(\sqrt2,\sqrt3)$・$\mathbb Q(\sqrt[3]2)$・$\mathbb Q(i)$・$\mathbb Z[\sqrt{-5}]$・$\mathbb Z[\tfrac12]$（`views/numbers/extensions.rs`）: 次数と基底、所属 $1+\sqrt2\in\mathbb Q(\sqrt2)$、
     等しいか $\mathbb Q(\sqrt2+\sqrt3)=\mathbb Q(\sqrt2,\sqrt3)$、次数の式 $[L:K][K:\mathbb Q]=[L:\mathbb Q]$、体の元を動く文 $\exists u\in\mathbb Q(\sqrt2),\ u^2=3$（偽。解が入らない）。根号の数の計算（`exact/radical_field.rs`）でちょうど決め、
     $\sqrt{2+\sqrt2}$ のように外れない入れ子は「判定できません」
+  - **写像を全部動かした値** $\{(f(a),f(b))\mid f:X\to Y\}$・$\{f(1)+f(2)\mid f\in Y^X\}$（`textbook/map_values.rs`）: 始域の元ごとに終域の元を自由に選んだ組。終域は区間でもよい
+  - **有限の位相群** $(G,m,T)$・$(G,+,T)$（`views/finite_topology/groups.rs`）: 群か、積と逆元が連続かを、反例の開集合つきで。空間の台には $\mathbb Z/n\mathbb Z$ も書ける
+  - **零因子** $Z_{\mathrm{div}}(R)$、**$p$ 進の距離の球** $B_d(0,1)$（$d(x,y)=\lvert x-y\rvert_3$。整数の中で）、**逆数で決める文字** $\frac1R=\limsup_{n\to\infty}\lvert a_n\rvert^{1/n}$・$R^{-1}=c$（$R$ をほかで決めていなければ $R$ の定義）
   - **元で決めた写像** $\sigma(a+b\sqrt2)=a-b\sqrt2$・$N(a+bi)=a^2+b^2$・$\varphi(a+bi)=\begin{pmatrix}a&-b\\b&a\end{pmatrix}$（`views/numbers/elements.rs`）: 値 $\sigma(3+2\sqrt2)$ と、$\forall u,v\in\mathbb Q(\sqrt2),\ \sigma(uv)=\sigma(u)\sigma(v)$ のような文
   - **行列・集合・関数の間の関係** $A\sim B\iff\det A=\det B$・$f\sim g\iff f'=g'$・$f\sim g\iff\lambda(\{x\mid f(x)\ne g(x)\})=0$（`textbook/related_things.rs`）: $A\sim B$ と $[f]=[g]$（同値関係だと条件の形から言えるときだけ）。関数の名前どうしの $f\le g$ は、どの点でも。
     行列の群を動く $\exists P\in GL_2(\mathbb R),\ B=P^{-1}AP$（SL・O・SO も）

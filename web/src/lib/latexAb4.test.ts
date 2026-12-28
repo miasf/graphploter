@@ -92,6 +92,10 @@ check('∀u∈ℤ[i]', latexToSetText(raw`\forall u\in\mathbb{Z}[i],\ u=u`).repl
 check('ℚ の後ろの括弧は中身', latexToSetText(raw`\forall a\in\mathbb{Q}(a^2\ne2)`).replace(/\s+/g, ''), '@forall(a∈ℚ)a^(2)≠2')
 check('∃P∈GL_2', latexToSetText(raw`\exists P\in GL_2(\mathbb{R}),\ AP=PB`).replace(/\s+/g, ''), '@exists(P∈M_2(ℝ))(@detP≠0)∧(AP=PB)')
 check('∀P∈SL_2', latexToSetText(raw`\forall P\in\mathrm{SL}_2(\mathbb R),\ \det P=1`).replace(/\s+/g, ''), '@forall(P∈M_2(ℝ))(@detP=1)⇒(@detP=1)')
+// 写像を全部動かした値の組。写像そのものを並べる集合は、矢印のまま
+check('{(f(a),f(b)) | f:X→Y}', latexToSetText(raw`\{(f(a),f(b))\mid f:X\to Y\}`).replace(/\s+/g, ''), '⦃(f(a),f(b))∣(f∈Y^(X))⦄')
+check('{f(1) | f:{1,2}→[0,1], 条件}', latexToSetText(raw`\{f(1)\mid f:\{1,2\}\to[0,1],f(1)<f(2)\}`).replace(/\s+/g, ''), '⦃f(1)∣(f∈([0,1])^(⦃1,2⦄))∧(f(1)<f(2))⦄')
+check('{f | f:X→Y}', latexToSetText(raw`\{f\mid f:X\to Y\}`).replace(/\s+/g, ''), '⦃f∣(f:X→Y)⦄')
 check('関数の定義', sheetSetDefinition('f(x)=x^2'), null)
 check('ふつうの式', sheetSetDefinition('y=x'), null)
 check('欄が空', regionFieldEmpty(''), true)

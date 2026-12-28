@@ -4742,7 +4742,7 @@ class Converter {
     // 写像の集まり {f \mid f:X\to Y, 条件}（文書 42 の ST3）
     const maps = mapCollection(head, this.toks.slice(sep + 1, close), this.toks[sep] === ':' || this.toks[sep] === '\\colon')
     if (maps !== null) {
-      this.out += ` ⦃${maps.name}∣(${maps.name}:${maps.from}→${maps.to})${maps.rest.length > 0 ? `∧(${new Converter(maps.rest).run().trim()})` : ''}⦄`
+      this.out += ` ⦃${maps.value ? new Converter(maps.value).run().trim() : maps.name}∣(${maps.value ? `${maps.name}∈${/^(?:[\w{}]+|⦃[^⦃⦄]*⦄)$/.test(maps.to) ? maps.to : `(${maps.to})`}^(${maps.from})` : `${maps.name}:${maps.from}→${maps.to}`})${maps.rest.length > 0 ? `∧(${new Converter(maps.rest).run().trim()})` : ''}⦄`
       this.i = close + (end === '\\right' ? 2 : 1)
       return true
     }
@@ -12674,10 +12674,13 @@ function memberSet(part: Token[]): string {
  * 写像の集まり $\{f\mid f:X\to Y\}$・$\{f:X\to Y\mid 条件\}$ の、写像の名前・両側（計算エンジンの文）・残りの条件。ほかの集合なら null。
  * `head` は区切りの左、`cond` は右、`colon` は区切りがコロンか（`f` の後ろのコロンで切れた形）
  */
-function mapCollection(head: Token[], cond: Token[], colon: boolean): { name: string; from: string; to: string; rest: Token[] } | null {
-  const own = head.filter((t) => !SPACES.has(t))
-  if (own.length !== 1 || !/^[A-Za-z]$/.test(own[0])) return null
+function mapCollection(head: Token[], cond: Token[], colon: boolean): { name: string; from: string; to: string; rest: Token[]; value?: Token[] } | null {
+  let own = head.filter((t) => !SPACES.has(t))
   let toks = cond.filter((t) => !SPACES.has(t))
+  // 値の組や式の集まり {(f(a),f(b)) \mid f:X\to Y}: 左の式は、そのまま渡す
+  const value = own.length > 1 && !colon && /^[A-Za-z]$/.test(toks[0] ?? '') && (toks[1] === ':' || toks[1] === '\\colon') && own.includes(toks[0]) ? own : undefined
+  if (value) own = [toks[0]]
+  if (own.length !== 1 || !/^[A-Za-z]$/.test(own[0])) return null
   if (!colon) {
     if (toks[0] !== own[0] || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
     toks = toks.slice(2)
@@ -12688,7 +12691,7 @@ function mapCollection(head: Token[], cond: Token[], colon: boolean): { name: st
   const after = toks.slice(sides[0].length + 1)
   const first = splitTop(after, (t) => t === ',' || t === '\\land' || t === '\\wedge' || t === '\\mid' || t === '∣' || t === '|' || t === ';')[0]
   if (sides[0].length === 0 || first.length === 0) return null
-  return { name: own[0], from: memberSet(sides[0]), to: memberSet(first), rest: after.slice(first.length + 1) }
+  return { name: own[0], from: memberSet(sides[0]), to: memberSet(first), rest: after.slice(first.length + 1), ...(value ? { value } : {}) }
 }
 
 /** 演算の宣言の頭に書ける記号（文書 43）。`+`・`\\cdot` などは、添字の付いたものだけ */

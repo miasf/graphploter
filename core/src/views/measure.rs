@@ -749,8 +749,24 @@ fn numeric_limit(text: &str) -> bool {
         return false;
     }
     let Ok(toks) = crate::parser::tokenize(&text[at..]) else { return false };
-    let after = toks.iter().position(|t| t.tok == Tok::RParen).and_then(|k| toks.get(k + 1));
-    let number = matches!(after.map(|t| &t.tok), Some(Tok::Func(_) | Tok::Num(_) | Tok::Minus | Tok::Const(_)));
+    let Some(mut k) = toks.iter().position(|t| t.tok == Tok::RParen).map(|k| k + 1) else { return false };
+    // (−1)^n・(1/n) の括弧は中を見る。区間 (−1, 1/n) は、括弧の中の一番外にカンマがある
+    while toks.get(k).is_some_and(|t| t.tok == Tok::LParen) {
+        let mut depth = 0;
+        for t in &toks[k..] {
+            match t.tok {
+                Tok::LParen => depth += 1,
+                Tok::RParen => depth -= 1,
+                Tok::Comma if depth == 1 => return false,
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+        k += 1;
+    }
+    let number = matches!(toks.get(k).map(|t| &t.tok), Some(Tok::Func(_) | Tok::Num(_) | Tok::Minus | Tok::Const(_)));
     number || text[..at].contains('/')
 }
 

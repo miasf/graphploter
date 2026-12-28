@@ -20,6 +20,7 @@ use super::{Claim, Known, Row, Shaped};
 
 mod count;
 mod draw;
+mod groups;
 mod maps;
 mod settle;
 
@@ -375,6 +376,11 @@ pub(crate) fn spoken(lines: &[String]) -> bool {
     lines.iter().any(|l| pair(l).is_some()) || !implied(lines).is_empty()
 }
 
+/// 点の閉包で決める順序 `x≼y⇔x∈cl{y}` の行か（ほかの段が閉包を直した後の文は、`mentions_families` で分かる）
+fn compares_closures(line: &str) -> bool {
+    line.contains('⇔') && line.contains('∈') && line.contains("@cl(⦃")
+}
+
 /// 空間の行 `(X,T)` が無くても、$T=\{\varnothing,\{0\},X\}$ のように ∅ と台の名前を並べた族は、$X$ の位相。
 /// 文字の元 $X=\{a,b,c\}$ だけ（数の台では、書いていない $\overline A$ は数直線の閉包とも読めるので、空間の行を待つ）
 fn implied(lines: &[String]) -> Vec<Pair> {
@@ -389,7 +395,7 @@ fn implied(lines: &[String]) -> Vec<Pair> {
     let named: Vec<(String, Vec<String>)> = lines.iter().filter_map(list).collect();
     let mut out: Vec<Pair> = Vec::new();
     for (t, items) in named.iter().filter(|n| n.1.iter().any(|i| i == "∅")) {
-        let ground = items.iter().find(|i| named.iter().any(|(n, own)| name_of(i).as_ref() == Some(n) && n != t && own.iter().all(|o| lettered(o))));
+        let ground = items.iter().find(|i| named.iter().any(|(n, own)| name_of(i).as_ref() == Some(n) && n != t && (own.iter().all(|o| lettered(o)) || lines.iter().any(|l| compares_closures(l)))));
         if let Some(x) = ground {
             let pair = Pair { name: None, first: x.clone(), second: super::written(t) };
             if !out.contains(&pair) {
@@ -461,6 +467,9 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     if !(text.starts_with('(') || text.contains("=(")) || !text.ends_with(')') {
         return Ok(Shaped::No);
     }
+    if let Some(s) = groups::row(row, text)? {
+        return Ok(Shaped::Scene(s));
+    }
     let Some(p) = pair(text) else { return Ok(Shaped::No) };
     if let Some((names, edges)) = p.graph() {
         let scene = crate::structure::spaces::graph(row, &p.shown(), &names, &edges);
@@ -500,7 +509,7 @@ fn order(text: &str) -> Result<Option<crate::scene::Scene>, String> {
     let signs = [("<=", '≤'), (">=", '≥'), ("≼", '≼'), ("≽", '≽')];
     let Some((a, sign, b)) = signs.iter().find_map(|(t, c)| head.split_once(t).map(|(a, b)| (a, *c, b))) else { return Ok(None) };
     let (Some(a), Some(b)) = (name_of(a), name_of(b)) else { return Ok(None) };
-    if a == b || !super::set_of_sets::mentions_families(cond) {
+    if a == b || !(super::set_of_sets::mentions_families(cond) || compares_closures(text)) {
         return Ok(None);
     }
     let pairs = sheet().pairs;
