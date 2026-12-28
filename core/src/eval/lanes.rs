@@ -5,6 +5,7 @@
 //! `docs/perf/eval.md`、確かめは下のテスト
 
 use super::{div, pow, real_integer_pow, C};
+use crate::functions::Func;
 use crate::parser::BinOp;
 
 /// 整数の定数の指数か（べきを掛け算にする範囲。[`super::pow`] と同じ）
@@ -129,25 +130,45 @@ pub(super) fn bin_complex(o: BinOp, a: &[C], b: &[C], fixed: Option<C>, dst: &mu
 }
 
 /// 列ごとの計算と、[`super::all_finite`] の確かめを 1 回の走査でする（別の走査にすると、四則では確かめのほうが重かった）。
-/// 値が全部有限なら真。有限でない値があっても、列は最後まで計算する
+/// 値が全部有限なら真。有限でない値があっても、列は最後まで計算する。
+/// 8 個を手元の配列に作ってから書く: 列に 1 つずつ書くと、大きな関数に埋め込まれたとき、書く先と読む列が重なるかもしれないと見て
+/// 1 つずつの計算になる（前より 1 割遅かった）
 #[inline(always)]
 pub(super) fn map2_finite(a: &[f64], b: &[f64], dst: &mut [f64], f: impl Fn(f64, f64) -> f64) -> bool {
     let mut acc = [0.0f64; 8];
     let ((xs, x_rest), (ys, y_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
     let (ds, d_rest) = dst.as_chunks_mut::<8>();
     for ((d, x), y) in ds.iter_mut().zip(xs).zip(ys) {
+        let v: [f64; 8] = std::array::from_fn(|k| f(x[k], y[k]));
         for k in 0..8 {
-            d[k] = f(x[k], y[k]);
+            acc[k] += v[k] * 0.0;
         }
-        for k in 0..8 {
-            acc[k] += d[k] * 0.0;
-        }
+        *d = v;
     }
     for (((d, &x), &y), s) in d_rest.iter_mut().zip(x_rest).zip(y_rest).zip(&mut acc) {
         *d = f(x, y);
         *s += *d * 0.0;
     }
     !acc.iter().sum::<f64>().is_nan()
+}
+
+/// 複素数の列の |z|・Re・Im（点ごとに関数を見分けない）。ほかの関数なら何もせずに偽。
+/// 虚部の −0 は +0 とみなす（[`crate::functions::Func::call`] と同じ）
+pub(super) fn call_complex(f: Func, a: &[C], dst: &mut [C]) -> bool {
+    macro_rules! each {
+        ($f:expr) => {
+            for (d, z) in dst.iter_mut().zip(a) {
+                *d = C::new($f(z), 0.0);
+            }
+        };
+    }
+    match f {
+        Func::Abs => each!(|z: &C| z.norm()),
+        Func::Re => each!(|z: &C| z.re),
+        Func::Im => each!(|z: &C| z.im + 0.0),
+        _ => return false,
+    }
+    true
 }
 
 /// 実数とみなせない値（[`super::real_ish`] でない、虚部が NaN でない数）が 1 つでもあるか
@@ -165,12 +186,11 @@ pub(super) fn map1_finite(a: &[f64], dst: &mut [f64], f: impl Fn(f64) -> f64) ->
     let mut acc = [0.0f64; 8];
     let ((xs, x_rest), (ds, d_rest)) = (a.as_chunks::<8>(), dst.as_chunks_mut::<8>());
     for (d, x) in ds.iter_mut().zip(xs) {
+        let v: [f64; 8] = std::array::from_fn(|k| f(x[k]));
         for k in 0..8 {
-            d[k] = f(x[k]);
+            acc[k] += v[k] * 0.0;
         }
-        for k in 0..8 {
-            acc[k] += d[k] * 0.0;
-        }
+        *d = v;
     }
     for ((d, &x), s) in d_rest.iter_mut().zip(x_rest).zip(&mut acc) {
         *d = f(x);
@@ -227,6 +247,20 @@ mod tests {
                 same_columns(o, &a, &b, None);
             }
         }
+    }
+
+    #[test]
+    fn complex_parts_are_the_same_bits() {
+        let a = plane();
+        let mut got = vec![C::new(7.0, 7.0); a.len()];
+        for f in [Func::Abs, Func::Re, Func::Im] {
+            assert!(call_complex(f, &a, &mut got));
+            for (z, g) in a.iter().zip(&got) {
+                let w = f.eval1(*z);
+                assert!(same(g.re, w.re) && same(g.im, w.im), "{f:?} {z:?}: {g:?} でなく {w:?}");
+            }
+        }
+        assert!(!call_complex(Func::Conj, &a, &mut got));
     }
 
     #[test]

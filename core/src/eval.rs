@@ -778,6 +778,7 @@ impl Code {
                     let fixed = if let Op::Const(c) = self.ops[*b] { Some(c) } else { None };
                     lanes::bin_complex(*o, arg(*a), arg(*b), fixed, dst);
                 }
+                Op::Call1(f, a) if lanes::call_complex(*f, arg(*a), dst) => {}
                 // 引数が直前の点とビットまで同じなら、直前の値を使う（[`Code::chunk_real`] の map1_memo と同じ）。
                 // 複素数の関数・特殊関数はどれも重いので、全部この形にする
                 Op::Call1(f, a) => {
