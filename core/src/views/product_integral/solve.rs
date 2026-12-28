@@ -6,10 +6,10 @@ use crate::eval::{Params, Program};
 use crate::parser::Expr;
 use num_complex::Complex64;
 
-pub(super) type C = Complex64;
+pub(crate) type C = Complex64;
 
 /// ある時刻までの、積の積分と、成分ごとの $\int A$（どちらも行の順）
-pub(super) struct Reached {
+pub(crate) struct Reached {
     pub y: Vec<C>,
     pub sum: Vec<C>,
 }
@@ -22,7 +22,7 @@ const DEEPEST: usize = 90;
 const STEPS: usize = 12_000;
 
 /// $A(s)$（n 次の正方。成分は行の順）
-pub(super) struct Field {
+pub(crate) struct Field {
     pub n: usize,
     prog: Vec<Program>,
     items: Vec<Expr>,

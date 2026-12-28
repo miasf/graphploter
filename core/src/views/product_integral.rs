@@ -21,7 +21,8 @@ use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 pub(crate) use draw::row;
-use solve::{Field, C};
+pub(crate) use solve::Field;
+use solve::C;
 
 /// $\prod_a^b(\dots ds\dots)$
 pub(crate) const PRODUCT: &str = "prodint";
@@ -114,7 +115,7 @@ pub(crate) fn generator(op: &str, body: &Expr, params: &Params) -> Result<Expr, 
 }
 
 /// 展開した $A(s)$（成分の式と、その中の文字の名前）
-fn field_of(x: &mut Expander, op: &str, var: &str, body: &Expr) -> Result<(Mat, String), String> {
+pub(crate) fn field_of(x: &mut Expander, op: &str, var: &str, body: &Expr) -> Result<(Mat, String), String> {
     let a = generator(op, body, x.params)?;
     let mut local = "prodvar".to_string();
     while a.uses_var(&local) {

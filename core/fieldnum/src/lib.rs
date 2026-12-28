@@ -20,6 +20,7 @@ pub mod decompose;
 pub mod dist;
 pub mod edge_bits;
 pub mod elimination;
+pub mod expansion;
 pub mod exterior;
 pub mod finite_algebra;
 pub mod hidden;

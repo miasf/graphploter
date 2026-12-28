@@ -2092,6 +2092,15 @@ class Converter {
     while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
     const name = this.toks[k]
     if (name === undefined || !/^[A-Za-z]$/.test(name) || 'eid'.includes(name)) return false
+    // D_1D_2=0・D_2D_2^{\mathsf T}: 後ろに関数の無い D_k の並びは、行列の名前どうしの積
+    if (name === 'D' && this.toks[k + 1] === '_') {
+      let next = k
+      while (this.toks[next] === 'D' && this.toks[next + 1] === '_') {
+        next = limitsAt(this.toks, next).k
+        while (SPACES.has(this.toks[next] ?? '')) next++
+      }
+      if (!/^[A-Za-z(]$/.test(this.toks[next] ?? '')) return false
+    }
     const args = bracketSpan(this.toks, k + 1, ['('])
     const parts = args ? splitTop(args.inner, (t) => t === ',') : []
     if (args && parts.length >= 1 && parts.length <= 3 && parts.every((p) => p.length > 0)) {
