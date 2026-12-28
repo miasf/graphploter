@@ -84,6 +84,7 @@ import { SAMPLES as DETERMINANTS } from './determinants.ts'
 import { SAMPLES as AXIOMS } from './axioms.ts'
 import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as EXTERIOR_PICTURES } from './exteriorPictures.ts'
+import { SAMPLES as AREAS } from './areas.ts'
 import { SAMPLES as CLIFFORD } from './clifford.ts'
 import { SAMPLES as FROM_KEYS } from './fromKeys.ts'
 import { SAMPLES as CANONICAL } from './canonical.ts'
@@ -127,7 +128,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AM
   DETERMINANTS,
   // 性質だけで決めた写像（文書 35 の DT3）
   AXIOMS,
-  EXTERIOR, EXTERIOR_PICTURES,
+  EXTERIOR, EXTERIOR_PICTURES, AREAS,
   // クリフォード代数の積（文書 40 の EA6）
   CLIFFORD,
   FROM_KEYS,

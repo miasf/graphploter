@@ -48,6 +48,8 @@ export const VIEW_FEATURES = [
   'unbounded',
   // 外積の図（文書 40 の EA5）
   'exterior',
+  // 曲面の面積の、座標面ごとの寄与（core/src/areas/surface.rs。⚙ の項目は SurfaceAreaSettings.svelte が行の形で出す）
+  'surface_area',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
   // 環・体・加群の図（文書 42 の ST8）

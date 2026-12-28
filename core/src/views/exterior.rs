@@ -2,7 +2,7 @@
 //! 文字の入った係数の簡約（$\sqrt2$・$\sin t$ のある式）と、描くことだけをする。
 //!
 //! 絵（文書 40 の EA5）。どれを描くかは ⚙「見せ方」（鍵 [`SHOW`]）で選ぶ: [`plane`] 平行四辺形と、差を間隔で割る図・[`space`] 3 枚の壁への影と、
-//! 体積の高さ・[`tables`] 展開の升・6 項・小行列式の升・[`cards`] 4 次元からの影のカード。成分・係数・書き戻す先は [`crate::exterior::picture`] が決めたもの。
+//! 体積の高さ・[`tables`] 展開の升・6 項・小行列式の升・[`cards`] 4 次元からの影のカード・[`world`] 4 次元からの形そのものと、成分の棒。成分・係数・書き戻す先は [`crate::exterior::picture`] が決めたもの。
 //!
 //! 平行四辺形と平行六面体の動き（`views/unfold.rs`）: 平面の 2 本のベクトルの外積 $u\wedge v$・$T(e_1)\wedge T(e_2)$・$(\Lambda^2T)(e_1\wedge e_2)$ は、2 本の張る平行四辺形。▶ で
 //! 4 枚に分け、同じものがつぶれ、裏返った 1 枚と差し引いて 1 枚にまとまる。空間の 3 本は平行六面体で、▶ で 6 つの項を 1 つずつ足す。
@@ -24,6 +24,7 @@ mod cards;
 mod plane;
 mod space;
 mod tables;
+mod world;
 
 use board::{Board, V};
 
@@ -141,6 +142,8 @@ const SHOW: &str = "extpic";
 /// ⚙ に出す見せ方の並び（1 つ目が既定）を渡す鍵
 const CHOICES: &str = "extpics";
 const NONE: &str = "none";
+/// 4 次元から上の形を、空間の中に描く見せ方
+const WORLD: &str = "world";
 /// たたいて選んだ升・影の番号の鍵
 const PICK: &str = "extpick";
 
@@ -223,11 +226,16 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
         (2 | 3, 2) if b.arms.len() == 2 => &[whole, NONE],
         (2 | 3, 2) => &[NONE],
         (3, _) => &["solid", "terms", NONE],
-        (_, 3) => &["solids", NONE],
-        _ if b.written => &["cards", "table", NONE],
-        _ => &["cards", NONE],
+        (_, 3) => &["solids", WORLD, NONE],
+        _ if b.written => &["cards", WORLD, "table", NONE],
+        _ => &["cards", WORLD, NONE],
     };
     let show = choose(choices, out);
+    if choices.contains(&WORLD) {
+        // 行の下の 1 つのボタンで、カードと行き来する
+        let (label, to) = if show == WORLD { ("影のカードに戻す", choices[0]) } else { ("形と影を、空間の中に描く", WORLD) };
+        out.actions.push(Action { label: label.into(), what: Act::Set(SHOW.into(), to.into()) });
+    }
     if !row.draw {
         return false;
     }
@@ -240,6 +248,7 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
         ("terms", _) => tables::terms(&board, &b, &look, out),
         ("cards", _) => cards::draw(&board, &b, out),
         ("solids", _) => cards::solids(&board, &b, out),
+        (WORLD, _) => world::draw(&board, &b, out),
         _ => return false,
     }
     true

@@ -642,6 +642,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("jacobianof", jacobian::jacobianof),
     // 小行列 A_{\hat i\hat j}（文書 35 の DT1）
     ("minor", permutation::minor),
+    // 平行体の大きさ・座標面への影（`areas/read.rs` が |u∧v| などから作る）
+    (crate::areas::blade::NAME, crate::areas::blade::value),
     // 行列の部分 (A)_{:,2}・後ろの添字 (A^3)_{12}・成分ごとのべき（文書 37 の LN1）
     ("submat", matrix_language::submat),
     ("falling", matrix_language::suffix),

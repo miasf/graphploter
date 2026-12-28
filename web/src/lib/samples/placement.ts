@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as AREAS } from './views/areas.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
@@ -26,7 +27,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, areas: AREAS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -1327,6 +1328,7 @@ export const PLACEMENT: readonly Placement[] = [
         '掛けた後の行列式は、列を 2 本ずつ選んだ積の和 — 横長の表と縦長の表を掛けた行列式を、2 通りに計算する。s を動かすと両方の数が変わるのに、いつも同じ。升は、選んだ 2 列の小さな行列式',
         'どの大きさでも、同じ式で書ける — 対角だけが 2 で、ほかは全部 1 の表。大きさ n も、選ぶ行と列の数 k も文字のまま、小さな行列式の和が答えになる。係数を 1 つ変えた赤い行は、合わない大きさまで言い当てる',
       ] },
+      { old: 'ベクトル・行列', file: 'areas' },
       { old: 'ベクトル・行列', file: 'clifford' },
     ],
   },

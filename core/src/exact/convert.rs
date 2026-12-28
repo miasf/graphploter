@@ -638,6 +638,9 @@ impl<'a> Converter<'a> {
         if matches!(op, "submat" | "falling" | "hadamardpow" | "vec") {
             return self.matrix_part(op, args);
         }
+        if op == crate::areas::blade::NAME {
+            return crate::areas::blade::exact(&args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?);
+        }
         // 小行列と、符号を付けない置換の和（文書 35 の DT1）
         if let ("minor", [a, i, j]) = (op, args) {
             let t = self.term(a)?;

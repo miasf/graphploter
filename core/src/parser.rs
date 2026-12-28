@@ -1582,6 +1582,28 @@ impl Parser<'_> {
         }
     }
 
+    /// 微分の掛かる項。関数 1 つのすぐ後ろに次の微分が続く積 $\partial_sf(s,t)\cdot\partial_tg(s,t)$・$\frac{d}{dt}a(t)\cdot\frac{d}{dt}b(t)$ は、
+    /// 微分どうしの積（積の全体を微分しない）。$\frac{d}{dx}x\frac{d}{dx}f$ のように式の続くものと、$\frac d{dx}f(x)g(x)$ は、今までどおり項の全部
+    fn derivand(&mut self) -> Result<Expr, ParseError> {
+        let (from, dots, values) = (self.i, self.cfrac_dots.len(), self.values_at.len());
+        if let Ok(own) = self.unary() {
+            let function = match &own {
+                Expr::Apply { .. } | Expr::Prime { .. } => true,
+                Expr::Var(n) | Expr::Index { name: n, .. } => self.names.contains(n),
+                Expr::Binder { op, .. } => op == "diff",
+                _ => false,
+            };
+            let next = if *self.peek() == Tok::Star { self.i + 1 } else { self.i };
+            if function && matches!(self.toks.get(next).map(|t| &t.tok), Some(Tok::Op(o)) if o == "diff") {
+                return Ok(own);
+            }
+        }
+        self.i = from;
+        self.cfrac_dots.truncate(dots);
+        self.values_at.truncate(values);
+        self.term()
+    }
+
     fn term(&mut self) -> Result<Expr, ParseError> {
         let mut lhs = self.unary()?;
         loop {
@@ -3014,7 +3036,7 @@ impl Parser<'_> {
                     self.open_function_name();
                 }
                 let from = self.i;
-                let body = self.term()?;
+                let body = if name == "diff" { self.derivand()? } else { self.term()? };
                 let (body, after) = match (name == "prod").then(|| self.next_product(&body, from, std::slice::from_ref(&var))).flatten() {
                     Some((own, rest)) => (own, Some(rest)),
                     None => (body, None),

@@ -2,7 +2,7 @@
   // 外積の図の ⚙ の項目（文書 40 の EA5）。計算エンジンの側は core/src/views/exterior.rs（鍵の意味もそこ）
   // 見せ方で使わない項目も薄く出しておく（見せ方を選んでも、項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
-  import { EXTERIOR_PICTURES, EXTERIOR_PLACE, exteriorChoices, exteriorShow, showPatch } from './exteriorPictures.ts'
+  import { EXTERIOR_PICTURES, EXTERIOR_PLACE, exteriorChoices, exteriorShadows, exteriorShow, showPatch } from './exteriorPictures.ts'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
@@ -10,6 +10,8 @@
   const choices = $derived(exteriorChoices(item))
   const show = $derived(exteriorShow(item))
   const wall = $derived(Number(item.view?.extwall ?? 0))
+  const shadows = $derived(exteriorShadows(item))
+  const picked = $derived(Math.min(Math.max(0, Number(item.view?.extpick ?? 0)), Math.max(0, shadows.length - 1)))
   const one = $derived(String(item.view?.extone ?? 3))
   const placed = $derived(EXTERIOR_PLACE.some((k) => item.view?.[k] !== undefined) && show !== 'none')
 </script>
@@ -27,6 +29,16 @@
     <div class="sliders" class:off={show !== 'shadows'}>
       <span class="label">壁までの距離</span>
       <span class="value"><EditableValue chars={5} value={wall} label="壁までの距離" onChange={(v) => show === 'shadows' && v > 0 && onView({ extwall: v })} {...field('view.extwall')} /></span>
+    </div>
+  {/if}
+  {#if choices.includes('world')}
+    <div class="sliders" class:off={show !== 'world'}>
+      <span class="label">影を落とす座標面</span>
+      <select value={String(picked)} disabled={show !== 'world'} aria-label="影を落とす座標面" onchange={(e) => onView({ extpick: Number(e.currentTarget.value) })}>
+        {#each shadows.length > 0 ? shadows : ['—'] as name, k (k)}
+          <option value={String(k)}>{name}</option>
+        {/each}
+      </select>
     </div>
   {/if}
   {#if choices.includes('solid')}
