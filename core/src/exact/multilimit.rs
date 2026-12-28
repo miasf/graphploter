@@ -37,6 +37,7 @@ use super::{latex, Budget, Stop};
 use crate::parser::Expr;
 
 mod taylor;
+pub(crate) use taylor::polynomial_near;
 
 /// 点からのずれの文字（`#` で始まるので入力の名前とぶつからない）
 const SHIFT: [&str; 3] = ["#u0", "#u1", "#u2"];

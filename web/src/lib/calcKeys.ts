@@ -486,8 +486,14 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         key('limₙ', '\\lim_{n\\to\\infty,n\\in\\mathbb{N}}#0', '数列の極限'),
         key('limₓᵧ', '\\lim_{(x,y)\\to(#?,#?)}#0', '2 変数の極限'),
-        key('Tₙ', '\\operatorname{Taylor}\\left(#?,x,0,#?\\right)', 'テイラー多項式 Taylor(f, x, a, n)（中心 a・n 次。多変数は Taylor(f, (x, y), (a, b), n)。説明に多項式が出る。n をスライダーにすると次数を動かせる）'),
-        key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、ヘッセ行列で極大・極小・鞍点に分ける。1 行にそれだけ。説明に一覧、図に点）'),
+        {
+          ...key('Tₙ', '\\operatorname{Taylor}\\left(#?,x,0,#?\\right)', 'テイラー多項式 Taylor(f, x, a, n)（中心 a・n 次。説明に多項式が出る。n をスライダーにすると次数を動かせる。⚙ で元の式・1 項・差・収束する範囲。長押しで、多変数 Taylor(f, (x, y), (a, b), n)・3 次の項だけ・混合項 x²y だけ・別の関数 eˣ − 1 の冪・定義の Σ のまま）'),
+          variants: ['\\operatorname{Taylor}\\left(#?,\\left(x,y\\right),\\left(0,0\\right),#?\\right)', '\\operatorname{Taylor}\\left(#?,\\left(x,y\\right),\\left(0,0\\right),3,3\\right)', '\\operatorname{Taylor}\\left(#?,\\left(x,y\\right),\\left(0,0\\right),\\left(2,1\\right)\\right)', '\\operatorname{Taylor}\\left(#?,e^{x},0,#?\\right)', '\\sum_{k=0}^{#?}\\frac{1}{k!}D^{k}f\\left(0,0\\right)\\left[\\left(x,y\\right),\\dots,\\left(x,y\\right)\\right]', '\\sum_{\\left|\\alpha\\right|\\le #?}\\frac{\\partial^{\\alpha}f\\left(0,0\\right)}{\\alpha!}\\left(x,y\\right)^{\\alpha}'],
+        },
+        {
+          ...key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、極大・極小・鞍点に分ける。ヘッセ行列で決まらなければ、もっと高い次数の項で。1 行にそれだけ。長押しで、1 点を確かめる文「f は (0,0) で極小」と、その定義の式）'),
+          variants: ['f\\text{ は }\\left(0,0\\right)\\text{ で極小}', '\\exists\\delta>0\\ \\forall x\\ \\forall y\\ \\left(x^2+y^2<\\delta^2\\Rightarrow f\\left(x,y\\right)\\ge f\\left(0,0\\right)\\right)'],
+        },
         // 上極限・漸近等価・一様収束（文書 21 の RD14）
         { ...key('lim sup', '\\limsup_{n\\to\\infty}#0', '上極限 lim sup（数列は n → ∞、関数は x → a。長押しで下極限 lim inf）'), variants: ['\\liminf_{n\\to\\infty}#0'] },
         // 条件「〜が収束」（文書 33 の TS4）

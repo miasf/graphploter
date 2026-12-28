@@ -22,6 +22,7 @@
 //! | [`kept`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
 //! | [`matrix_images`] | 行列の集合の像 $f(S)$・$\{XH+HX\mid X\in S\}$ |
 //! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
+//! | [`repeated`] | 階数が文字の $D^kf(a)[h,\dots,h]$ と、多重指数の和 $\sum_{\lvert\alpha\rvert\le N}$（[`crate::textbook::open`] が先に呼ぶ） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
@@ -92,6 +93,7 @@ mod point;
 mod products;
 mod rate;
 mod ratio;
+pub(crate) mod repeated;
 mod shape;
 pub(crate) mod show;
 mod sided;
@@ -298,7 +300,7 @@ thread_local! {
     static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-fn remember(names: Vec<String>) {
+pub(crate) fn remember(names: Vec<String>) {
     USED.with(|u| {
         let mut u = u.borrow_mut();
         for n in names {

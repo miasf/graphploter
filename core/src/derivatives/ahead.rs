@@ -9,7 +9,7 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[super::nilpotent::read, super::functional::early, super::matrix::early, super::kept::read];
+const STEPS: &[Step] = &[crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::matrix::early, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];

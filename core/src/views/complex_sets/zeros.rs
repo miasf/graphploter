@@ -629,7 +629,7 @@ fn tidy(z: C) -> C {
 }
 
 /// 多項式の解（重なった解は 1 つ）
-fn polynomial_roots(p: &[C]) -> Option<Vec<C>> {
+pub(crate) fn polynomial_roots(p: &[C]) -> Option<Vec<C>> {
     // 0 の解は先に外す
     let low = p.iter().position(|c| *c != ZERO)?;
     let q = &p[low..];

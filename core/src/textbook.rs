@@ -281,7 +281,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     // 引数の名前の e・i と、定義の中の段の関数 H(x)
     let mut changed = now.is_some();
     let mut lines: Vec<String> = now.take().unwrap_or(listed);
-    for (step, with_rows) in [(plain_letters::arguments as Step, true), (plain_letters::steps, false), (crate::derivatives::fields::read, true), (crate::derivatives::spectral::letters, true), (crate::derivatives::measures::letters, true)] {
+    for (step, with_rows) in [(crate::derivatives::repeated::read as Step, true), (plain_letters::arguments, true), (plain_letters::steps, false), (crate::derivatives::fields::read, true), (crate::derivatives::spectral::letters, true), (crate::derivatives::measures::letters, true)] {
         let sheet = Sheet::new(params, &lines, rows);
         for l in lines.iter_mut() {
             if let Some(t) = step(l, &sheet, &mut Vec::new())? {

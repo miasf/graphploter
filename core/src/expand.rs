@@ -12956,9 +12956,16 @@ impl<'a> Expander<'a> {
     }
 
     fn taylor(&mut self, args: &[Expr]) -> Result<Expr, String> {
-        let [f, vars, centers, order] = args else {
-            return Err("テイラー展開は Taylor(f, x, a, n)（多変数なら Taylor(f, (x, y), (a, b), n)）の形で書いてください".into());
+        // 5 つ目は、いちばん低い次数（書かなければ 0）: Taylor(f, x, a, 3, 3) は 3 次の項だけ
+        let ([f, vars, centers, order], least) = match args {
+            [f, vars, centers, order, least] => ([f, vars, centers, order], self.integer(least, "テイラー展開の、いちばん低い次数")?),
+            [f, vars, centers, order] => ([f, vars, centers, order], 0),
+            _ => return Err("テイラー展開は Taylor(f, x, a, n)（多変数なら Taylor(f, (x, y), (a, b), n)。5 つ目に m を書くと m 次から n 次まで）の形で書いてください".into()),
         };
+        let least = usize::try_from(least).map_err(|_| "テイラー展開の、いちばん低い次数は 0 以上にしてください")?;
+        if let Some(e) = crate::expansion::powers::expand(self, f, vars, centers, order, least)? {
+            return Ok(e);
+        }
         let names: Vec<String> = match vars {
             Expr::Var(v) => vec![v.clone()],
             Expr::Tuple(items) => items
@@ -12983,7 +12990,17 @@ impl<'a> Expander<'a> {
         if centers.iter().any(|c| names.iter().any(|v| c.uses_var(v))) {
             return Err("テイラー展開の中心に、展開する変数は使えません".into());
         }
-        let n = self.integer(order, "テイラー展開の次数")?;
+        // 次数の代わりに組 (i, j) を書くと、混合項 x^i y^j だけ
+        let only: Option<Vec<usize>> = match order {
+            Expr::Tuple(items) if items.len() == k && k > 1 => Some(items.iter().map(|e| self.integer(e, "混合項の次数").and_then(|v| usize::try_from(v).map_err(|_| "混合項の次数は 0 以上にしてください".into()))).collect::<Result<_, String>>()?),
+            Expr::Tuple(_) => return Err(format!("混合項の次数は、変数と同じ {k} 個の組にしてください")),
+            _ => None,
+        };
+        let n = match &only {
+            Some(a) => a.iter().sum::<usize>() as i64,
+            None => self.integer(order, "テイラー展開の次数")?,
+        };
+        let kept = |a: &[usize]| only.as_ref().map_or(a.iter().sum::<usize>() >= least, |o| o == a);
         let max = [20, 10, 6][k - 1];
         if !(0..=max).contains(&n) {
             return Err(format!("{k} 変数のテイラー展開の次数は 0〜{max} にしてください"));
@@ -13017,7 +13034,7 @@ impl<'a> Expander<'a> {
                     let real = coefs.iter().all(|c| c.im.abs() <= 1e-12 * c.re.abs().max(1.0)) && a.im == 0.0;
                     let mut terms = Vec::new();
                     for (j, c) in coefs.iter().enumerate() {
-                        if c.norm() < 1e-14 {
+                        if c.norm() < 1e-14 || !kept(&[j]) {
                             continue;
                         }
                         let coef = if c.im.abs() <= 1e-12 * c.re.abs().max(1.0) {
@@ -13029,8 +13046,8 @@ impl<'a> Expander<'a> {
                         terms.push(if j == 0 { coef } else { crate::diff::mul(coef, crate::diff::pow(shift, Expr::Num(j as f64))) });
                     }
                     if real {
-                        let shown: Vec<(Vec<usize>, num_complex::Complex64)> = coefs.iter().enumerate().map(|(j, c)| (vec![j], num_complex::Complex64::new(c.re, 0.0))).collect();
-                        add_note(&taylor_text(n, &names, &[a.re], &shown));
+                        let shown: Vec<(Vec<usize>, num_complex::Complex64)> = coefs.iter().enumerate().filter(|(j, _)| kept(&[*j])).map(|(j, c)| (vec![j], num_complex::Complex64::new(c.re, 0.0))).collect();
+                        add_note(&crate::expansion::part_text(taylor_text(n, &names, &[a.re], &shown), n, least, &only));
                     }
                     return Ok(balanced(terms, BinOp::Add));
                 }
@@ -13067,6 +13084,9 @@ impl<'a> Expander<'a> {
             }
             for p in start..indices.len() {
                 let alpha = &indices[p];
+                if !kept(alpha) {
+                    continue;
+                }
                 let fact: f64 = alpha.iter().map(|&a| (1..=a).map(|i| i as f64).product::<f64>()).product();
                 // 展開点の値とまわりからの極限で、∂^α f(a) が存在するかを確かめる（#116。|x| の f′(0) を sign(0) = 0 にしない）
                 let checked = match (check(&derivs[p]), &center_values) {
@@ -13107,7 +13127,7 @@ impl<'a> Expander<'a> {
         }
         // 中心が数なら、説明に多項式を出す
         if let (true, Some(cv)) = (numeric, center_values) {
-            add_note(&taylor_text(n, &names, &cv, &shown));
+            add_note(&crate::expansion::part_text(taylor_text(n, &names, &cv, &shown), n, least, &only));
         }
         Ok(balanced(terms, BinOp::Add))
     }
@@ -15895,7 +15915,7 @@ fn taylor_value(
 }
 
 /// 説明に出すテイラー多項式（`T₃(x) = x − x³/6`、`T₂(x, y) = 1 + (x − 1) + …`）
-fn taylor_text(n: usize, names: &[String], centers: &[f64], terms: &[(Vec<usize>, num_complex::Complex64)]) -> String {
+pub(crate) fn taylor_text(n: usize, names: &[String], centers: &[f64], terms: &[(Vec<usize>, num_complex::Complex64)]) -> String {
     let sub: String = n.to_string().chars().map(|c| "₀₁₂₃₄₅₆₇₈₉".chars().nth(c.to_digit(10).unwrap() as usize).unwrap()).collect();
     let shift = |i: usize, wrap: bool| -> String {
         let c = centers[i];
