@@ -1168,11 +1168,14 @@ pub(crate) fn is_convergence(t: &Tok) -> bool {
 }
 
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
-    // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
-    if let Some(text) = crate::views::set_of_sets::counted(src) {
-        return tokenize(&text);
-    }
-    let mut out = lexed::of(src)?;
+    let mut out = match lexed::known(src) {
+        Some((known, true)) => known?,
+        // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
+        known => match crate::views::set_of_sets::counted(src) {
+            Some(text) => return tokenize(&text),
+            None => known.map_or_else(|| lexed::read(src), |k| k.0)?,
+        },
+    };
     crate::bound::letters(&mut out);
     Ok(out)
 }

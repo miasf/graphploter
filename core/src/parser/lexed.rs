@@ -14,24 +14,26 @@ type Answer = Result<Vec<Token>, ParseError>;
 const KEEP: usize = 4096;
 
 thread_local! {
-    static KNOWN: RefCell<HashMap<String, Answer>> = RefCell::new(HashMap::new());
+    /// 文 → 字句と、個数の命令（[`crate::views::set_of_sets::counted`]）の書き方が出てこない文か
+    static KNOWN: RefCell<HashMap<String, (Answer, bool)>> = RefCell::new(HashMap::new());
 }
 
-/// `src` の字句（[`read_tokens`] と同じ答え）
-pub(super) fn of(src: &str) -> Answer {
-    if crate::textbook::principal::mentioned(src) {
-        return read_tokens(src);
-    }
-    if let Some(known) = KNOWN.with(|k| k.borrow().get(src).cloned()) {
-        return known;
-    }
+/// 覚えている `src` の字句。後ろが偽なら、使う前に、今の定義の表で個数の命令に替わらないかを確かめる
+pub(super) fn known(src: &str) -> Option<(Answer, bool)> {
+    KNOWN.with(|k| k.borrow().get(src).cloned())
+}
+
+/// `src` を字句に分ける（[`read_tokens`]）。文だけで決まるなら覚える
+pub(super) fn read(src: &str) -> Answer {
     let new = read_tokens(src);
-    KNOWN.with(|k| {
-        let mut k = k.borrow_mut();
-        if k.len() >= KEEP {
-            k.clear();
-        }
-        k.insert(src.to_string(), new.clone());
-    });
+    if !crate::textbook::principal::mentioned(src) {
+        KNOWN.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.len() >= KEEP {
+                k.clear();
+            }
+            k.insert(src.to_string(), (new.clone(), !crate::views::set_of_sets::counts(src)));
+        });
+    }
     new
 }

@@ -2482,14 +2482,17 @@ impl ProgramSet {
     /// そうでなければ [`ProgramSet::eval_points`] と同じ。値は [`ProgramSet::eval_points`] と同じ
     pub fn eval_point(&self, vars: &[f64], regs: &mut Vec<f64>, out: &mut [f64]) {
         assert_eq!(vars.len(), self.nvars);
-        let inputs: Vec<&[f64]> = vars.chunks(1).collect();
+        // 変数が少なければ、列の並びを確保しない
+        let (mut few, many) = ([&[] as &[f64]; 8], if vars.len() > 8 { vars.chunks(1).collect() } else { Vec::new() });
+        few.iter_mut().zip(vars.chunks(1)).for_each(|(f, v)| *f = v);
+        let inputs = few.get(..vars.len()).unwrap_or(&many);
         if self.code.try_real {
             let m = self.code.ops.len();
             if regs.len() != m {
                 regs.clear();
                 regs.extend(self.code.ops.iter().map(|op| if let Op::Const(c) = op { c.re } else { 0.0 }));
             }
-            if self.code.chunk_real(&inputs, 0, 1, 1, regs) {
+            if self.code.chunk_real(inputs, 0, 1, 1, regs) {
                 for (d, &o) in out.iter_mut().zip(&self.code.outs) {
                     *d = regs[o];
                 }
@@ -2497,7 +2500,7 @@ impl ProgramSet {
             }
         }
         let mut v = Vec::with_capacity(out.len());
-        self.eval_points(&inputs, 1, &mut v);
+        self.eval_points(inputs, 1, &mut v);
         out.copy_from_slice(&v);
     }
 

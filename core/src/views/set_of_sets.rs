@@ -741,10 +741,15 @@ fn tops_rest(text: &str) -> Option<&str> {
     super::finite_topology::tops_of(&text[..text.len() - rest.len() + end + 1]).map(|_| &rest[end + 1..])
 }
 
+/// 個数の書き方（[`counted`]）が出てくる文か。出てこなければ、定義の表によらず、いつも替えない
+pub(crate) fn counts(text: &str) -> bool {
+    text.contains("abs(") || text.contains("{count}") || text.contains("@rank")
+}
+
 /// 式の文の中の、集合の集合の個数 `abs({cal_P}(A))`・`{count}(F)`・`{count} {cal_P}(A)` を、命令 `@setcount(…)` に替えた文（無ければ None）。
 /// 解析器の字句の頭で呼ぶので、値の計算・定義・主張のどこに書いても同じ値になる
 pub(crate) fn counted(text: &str) -> Option<String> {
-    if !(text.contains("abs(") || text.contains("{count}") || text.contains("@rank")) || !maybe(text) && !super::mappings::functions::maybe(text) {
+    if !counts(text) || !maybe(text) && !super::mappings::functions::maybe(text) {
         return None;
     }
     let mut out = String::new();
