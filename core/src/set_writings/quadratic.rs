@@ -197,10 +197,8 @@ fn below(s: &[Vec<Rat>], strict: bool) -> Option<Vec<Rat>> {
     flat.filter(|_| strict)
 }
 
-/// 行列式（成分は式）
+/// 番号 `rows` の行と列の主小行列式（成分は式。1 行目で開く）
 fn determinant(m: &[Vec<Term>], rows: &[usize]) -> Term {
-    let [first, rest @ ..] = rows else { return Term::one() };
-    // rows の行と列の主小行列を、1 行目で開く
     fn minor(m: &[Vec<Term>], r: &[usize], c: &[usize]) -> Term {
         let [i, below @ ..] = r else { return Term::one() };
         add(c.iter()
@@ -212,7 +210,6 @@ fn determinant(m: &[Vec<Term>], rows: &[usize]) -> Term {
             })
             .collect())
     }
-    let _ = (first, rest);
     minor(m, rows, rows)
 }
 
@@ -302,15 +299,14 @@ impl Family {
         }
         let half = Term::rat(if self.sign > 0 { 1 } else { -1 }, 2);
         let s: Vec<Vec<Term>> = (0..n).map(|i| (0..n).map(|j| mul(vec![half.clone(), add(vec![a[i][j].clone(), a[j][i].clone()])])).collect()).collect();
-        let word = |t: &str| t.to_string();
         Ok(match against(&s, self.strict)? {
-            None => (true, word(match (self.sign > 0, self.strict) {
+            None => (true, String::from(match (self.sign > 0, self.strict) {
                 (true, false) => "xᵀAx は平方の和なので、どの x でも 0 以上です",
                 (true, true) => "xᵀAx は平方の和で、0 になるのは x = 0 だけです",
                 (false, false) => "−xᵀAx は平方の和なので、どの x でも xᵀAx は 0 以下です",
                 (false, true) => "−xᵀAx は平方の和で、0 になるのは x = 0 だけです",
             })),
-            Some(None) => (false, word("主小行列式に、符号の合わないものがあります")),
+            Some(None) => (false, "主小行列式に、符号の合わないものがあります".into()),
             Some(Some(x)) => {
                 let (v, text) = shown(&x);
                 let t = value(a, &v);

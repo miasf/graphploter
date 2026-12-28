@@ -277,6 +277,27 @@ fn measured(line: &str, page: &Page, told: &mut Told) -> Option<String> {
     }
     let letter = free?;
     told.note("どの段も初めの区間の中にあり、写した先が重ならないので、長さは段ごとに同じ倍になります");
+    // 等式の両辺が c·rⁿ の形なら、初めの値と比で決まる
+    let marks = crate::views::set_of_sets::outside(&out, |c| "=<>≠≤≥∧∨⇒⇔∈".contains(c));
+    if let ([(k, '=')], Some(name)) = (&marks[..], told.names.last().cloned()) {
+        let read = |t: &str| {
+            let t = if letter == "x" { t.to_string() } else { crate::textbook::index_sets::put(t, &letter, "x")? };
+            let mut params = page.params.clone();
+            params.remove("x");
+            geometric(&crate::exact::convert_source_with(&t, &params, 50_000).0.ok()?.term, "x")
+        };
+        if let (Some(p), Some(q)) = (read(&out[..*k]), read(&out[k + 1..])) {
+            let first = lengths(&name, page).map_or(0, |l| l.2);
+            let at = |v: &(Rat, Rat), n: i64| (0..n).fold(v.0.clone(), |a, _| a * v.1.clone());
+            // 違う c·rⁿ は、続いた 2 つの番号のどちらかで違う
+            let bad = (first.max(0)..first.max(0) + 2).find(|n| at(&p, *n) != at(&q, *n));
+            let kind = match bad {
+                Some(n) => format!("成り立たない（偽）。反例: {letter} = {n}（左辺 {}、右辺 {}）", super::said(&at(&p, n)), super::said(&at(&q, n))),
+                None => format!("成り立つ（真）: 両辺とも {letter} を 1 増やすごとに {} 倍になり、初めの値も同じです", super::said(&p.1)),
+            };
+            return Some(crate::derivatives::answer(crate::derivatives::Answer { kind, latex: String::new() }));
+        }
+    }
     // 等式・不等式の行は、どの番号でも成り立つかの主張
     let claim = !crate::views::set_of_sets::outside(&out, |c| "=<>≠".contains(c)).is_empty() && !out.trim_start().starts_with('@');
     changed.then(|| if claim { format!("@forall({letter}∈ℕ) {}", out.trim()) } else { out })

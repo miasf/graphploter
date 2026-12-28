@@ -59,13 +59,18 @@ fn count(s: &Scan, k: usize) -> Option<Count> {
         Tok::Sym('≠') => None,
         _ => return None,
     };
-    let Some(Tok::Num(v)) = s.tok(end + 2) else { return None };
+    // 無限個 = ∞ も
+    let v = match s.tok(end + 2)? {
+        Tok::Num(v) => *v,
+        _ if s.chars(s.start(end + 2), s.end(end + 2)).trim() == "∞" => f64::INFINITY,
+        _ => return None,
+    };
     // 条件の終わりまでが、数 1 つ
     let last = match s.tok(end + 3) {
         None => true,
         Some(t) => matches!(t, Tok::RParen | Tok::Comma | Tok::Sym('∧' | '∨' | '⦄')),
     };
-    (last && v.fract() == 0.0 && v.abs() < 1e6).then(|| Count { from: s.start(k), to: s.end(end + 2), set: s.chars(s.end(k + 1), s.start(end)), rel, number: *v as i64 })
+    (last && (v.fract() == 0.0 && v.abs() < 1e6 || v.is_infinite())).then(|| Count { from: s.start(k), to: s.end(end + 2), set: s.chars(s.end(k + 1), s.start(end)), rel, number: v as i64 })
 }
 
 /// 文の文字の読み: 外の文字は x、中の文字は t、スライダーは値（厳密な式は、値の決まっていない a を読まない）

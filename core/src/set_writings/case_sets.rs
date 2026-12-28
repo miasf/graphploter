@@ -133,6 +133,27 @@ fn truth(cond: &str, letter: &str, n: i64, page: &Page) -> Option<bool> {
     })
 }
 
+/// 条件 `n=2k+1, k∈ℕ` の k の範囲を、番号の条件に（k∈ℤ なら要らない。ℕ は 1 から）
+fn ranged(mut parts: Vec<String>, letter: &str, page: &Page) -> Vec<String> {
+    while let Some(at) = parts.iter().position(|p| p.split_once('∈').is_some_and(|(k, s)| bare(k) != letter && k.trim().chars().count() == 1 && matches!(s.trim(), "ℤ" | "ℕ"))) {
+        let own = parts[at].clone();
+        let Some((k, set)) = own.split_once('∈') else { break };
+        let first = parts.iter().filter(|p| crate::generic::uses(p, k.trim())).find_map(|p| {
+            let (a, _, b) = relation(p).filter(|r| r.1 == "=")?;
+            let right = if bare(a) == letter { b } else { a };
+            stepped(p, letter, page)?;
+            number(&put(right, k.trim(), "1")?, page.params)
+        });
+        let Some(first) = first else { break };
+        if set.trim() == "ℕ" {
+            parts[at] = format!("{letter}>={first}");
+        } else {
+            parts.remove(at);
+        }
+    }
+    parts
+}
+
 /// 割り切る条件 `4∣n`・`2∤n`・「n が 4 の倍数」を、余りの条件に
 fn divides(cond: &str) -> String {
     let t = bare(cond);
@@ -197,7 +218,9 @@ impl Cased {
         }
         let mut pieces = Vec::new();
         for p in split(body, |c| c == ';') {
-            let parts = split(p, |c| c == ',');
+            // 集合の後ろの「,」は区切りだけ。k∈ℕ は、n=2k+1 の k の範囲
+            let parts = ranged(split(p, |c| c == ',').into_iter().filter(|t| !t.is_empty()).map(String::from).collect(), letter, page);
+            let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
             let set = crate::textbook::braces::as_set(parts[0]).unwrap_or_else(|| parts[0].to_string());
             pieces.push((set, (parts.len() > 1).then(|| parts[1..].iter().map(|c| divides(c)).collect::<Vec<_>>().join("∧"))));
         }
@@ -387,6 +410,15 @@ fn expanded(b: &Big, all: &[Cased], page: &Page) -> Option<Result<String, String
     }
     if period > MOST {
         return None;
+    }
+    // 先のほうに、どの場合にも当てはまらない番号がある
+    for n in start..start + period {
+        for (_, _, j, index) in &used {
+            let k = number(&put(index, &b.letter, &format!("({n})"))?, page.params)? as i64;
+            if all[*j].piece(k, page).is_none() {
+                return Some(Err(format!("{}_{k} が、どの場合にも当てはまりません（「それ以外」の場合を足してください）", all[*j].name)));
+            }
+        }
     }
     let union = matches!(b.head, "@limsup(" | "@bigcup(");
     let mut parts: Vec<String> = Vec::new();

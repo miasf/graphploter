@@ -4,7 +4,8 @@
 //! |---|---|---|
 //! | $\{(x,f(x))\mid x\in D\}$・$\{(x,y)\mid y=f(x)\}$ | $\{(a(s),b(s))\mid s\in E\}$ | $\{(a(s),f(b(s)))\mid s\in E,\ b(s)\in D\}$（いつも成り立つ $b(s)\in D$ は書かない） |
 //! | 組の並び | 組の並び | つながる組の並び |
-//! | ほかの組の集合 | 同じ | $\exists y$ の定義のとおり |
+//! | ほかの組の集合 | $\{(s,b(s))\mid s\in E\}$ | $\{(s,z)\mid s\in E,\ (b(s),z)\in R\}$ |
+//! | ほかの組の集合 | 同じ | $\exists y$ の定義のとおり（行の全体が合成だけのとき。等式などの中は、今までの関係の道が読む） |
 //!
 //! 名前で書いた $R\circ S$ は、どちらの行も 1 つ目と 2 つ目の形のときだけ直す（ほかは、今までの関係の道）
 
@@ -70,8 +71,8 @@ fn stays(b: &str, letter: &str, over: &str, into: &str, page: &Page) -> bool {
     !whole || (0..=p.deg().max(0) as i64).all(|k| p.eval(&crate::exact::num::Rat::from(k)).denominator().is_one())
 }
 
-/// R∘S の文
-fn composed(r: &str, s: &str, page: &Page) -> Option<String> {
+/// R∘S の文（`alone` は、行の全体が合成か）
+fn composed(r: &str, s: &str, alone: bool, page: &Page) -> Option<String> {
     let (f, g) = (pairs(r)?, pairs(s)?);
     if let (Pairs::Listed(f), Pairs::Listed(g)) = (&f, &g) {
         let same = |a: &str, b: &str| match (rational(a, page.params), rational(b, page.params)) {
@@ -110,11 +111,18 @@ fn composed(r: &str, s: &str, page: &Page) -> Option<String> {
             return Some(format!("⦃({p},{z})∣{}⦄", conds.join(", ")));
         }
     }
-    // 定義のとおり
     let busy = format!("{r} {s}");
-    let own = |from: &[&str]| page.letter(&busy, from);
-    let (x, y, z) = (own(&["x", "u", "a"])?, own(&["y", "v", "b", "s"])?, own(&["z", "w", "c", "t"])?);
-    Some(format!("⦃({x},{z})∣@exists({y}) ((({x},{y})∈{s})∧(({y},{z})∈{r}))⦄"))
+    if let Pairs::Traced { letter, a, b, over, more, .. } = &g {
+        if bare(a) == *letter {
+            // 途中の点は (s, b(s)) だけなので、∃ が要らない
+            let z = ["y", "z", "v", "w"].into_iter().find(|l| l != letter && !page.params.contains_key(*l) && !crate::generic::uses(b, l))?;
+            let more = more.iter().map(|c| format!(", {c}")).collect::<String>();
+            return Some(format!("⦃({letter},{z})∣{letter}∈{over}{more}, ((({b}),{z})∈{r})⦄"));
+        }
+    }
+    // 定義のとおり。∃ の文字は、座標でない文字で
+    let y = page.letter(&busy, &["s", "v", "b", "u", "w"]).filter(|_| alone && !page.params.contains_key("x") && !page.params.contains_key("y"))?;
+    Some(format!("⦃(x,y)∣@exists({y}) (((x,{y})∈{s})∧(({y},y)∈{r}))⦄"))
 }
 
 /// 1 文字の多項式は、展開した式に
@@ -150,7 +158,8 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
         if !(literal(left) || literal(right)) && !(traced(&r) && traced(&s)) {
             continue;
         }
-        let Some(new) = composed(&r, &s, page) else { continue };
+        let alone = out[..a].trim().is_empty() && out[from + len..].trim().is_empty();
+        let Some(new) = composed(&r, &s, alone, page) else { continue };
         own.names.iter().for_each(|n| told.uses(n));
         let before = out[..a].to_string();
         out = placed(&before, &new, &out[from + len..]);

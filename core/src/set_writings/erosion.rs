@@ -381,7 +381,8 @@ pub(super) fn line_text(v: &[Span]) -> String {
         return "∅".into();
     }
     let one = |s: &Span| match (&s.lo.0, &s.hi.0) {
-        (Point::MinusInf, Point::PlusInf) => "ℝ".to_string(),
+        // ℝ=… の行は、記号の決め直しと読まれる
+        (Point::MinusInf, Point::PlusInf) => "⦃x∣x∈ℝ⦄".to_string(),
         _ if s.kind() == Some(Some(false)) => format!("⦃{}⦄", end(&s.lo.0)),
         _ => format!("{}{},{}{}", if s.lo.1 { '[' } else { '(' }, end(&s.lo.0), end(&s.hi.0), if s.hi.1 { ']' } else { ')' }),
     };
@@ -538,8 +539,9 @@ fn wide(text: &str, page: &Page) -> bool {
 pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<String>, String> {
     let mut out = line.to_string();
     let mut changed = false;
-    for sign in ['⊖', '⊕'] {
-        if !line.contains(sign) || declared(sign, page) {
+    // (A⊕B)⊖B のように重なるので、変わらなくなるまで
+    for sign in ['⊖', '⊕', '⊖', '⊕'] {
+        if !out.contains(sign) || declared(sign, page) {
             continue;
         }
         let mut from = 0;
@@ -547,6 +549,10 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             from = k + sign.len_utf8();
             let (Some(a), Some(len)) = (factor_before(&out[..k]), factor(&out[from..])) else { continue };
             let (left, right) = (out[a..k].trim().to_string(), out[from..from + len].trim().to_string());
+            // まだ計算していない C=A⊖B を使う行は、次の回で
+            if [&left, &right].iter().any(|t| page.spelled(t, &mut Told::default()).contains(['⊖', '⊕']) && name_of(t).is_some()) {
+                continue;
+            }
             // (0,5) と決めた A は、集合の演算の中では開区間
             if !page.is_set(&left) || !page.is_set(&right) || sign == '⊕' && !(wide(&left, page) && wide(&right, page)) {
                 continue;

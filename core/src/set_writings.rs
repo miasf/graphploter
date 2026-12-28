@@ -65,8 +65,9 @@ pub(crate) struct Page<'a> {
     named: RefCell<Vec<(String, String)>>,
 }
 
+/// 上から順に掛ける段。`erosion` は、名前 C=A⊖B を使う行が、C の計算の後に読めるように 3 度
 type Step = fn(&str, &Page, &mut Told) -> Result<Option<String>, String>;
-const STEPS: &[Step] = &[complements::read, staged::listed, staged::read, case_sets::read, polynomials::read, quadratic::read, arrows::read, composed::read, pairs::read, erosion::read];
+const STEPS: &[Step] = &[complements::read, staged::listed, staged::read, case_sets::read, polynomials::read, quadratic::read, arrows::read, composed::read, pairs::read, erosion::read, erosion::read, erosion::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは、直した `src` と、これから読む行の注（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<(String, Told)>, String> {
@@ -79,14 +80,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         for l in lines.iter_mut() {
             let mut own = Told::default();
             if let Ok(Some(t)) = step(l.trim(), &page, &mut own) {
-                *l = t;
+                *l = defined(t);
                 more.extend(own.more);
                 changed = true;
             }
         }
         for r in rows.iter_mut() {
             if let Some(t) = step(r.trim(), &page, &mut told)? {
-                *r = tidied(t, &page);
+                *r = defined(tidied(t, &page));
                 more.append(&mut told.more);
                 changed = true;
             }
@@ -98,6 +99,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         }
     }
     Ok(changed.then(|| (lines.join("\n"), told)))
+}
+
+/// 直した結果が、区間 1 つの定義 `C=[0,3]` か、区間だけの行なら、並び・組と読まれない形に
+fn defined(line: String) -> String {
+    let (head, right) = match line.split_once('=') {
+        Some((h, r)) if name_of(h).is_some() => (format!("{h}="), r.trim()),
+        Some(_) => return line,
+        None => (String::new(), line.trim()),
+    };
+    if interval(right).is_some() { format!("{head}⦃x∣x∈({right})⦄") } else { line }
 }
 
 /// 集合にした辺の、等号の相手: 1 つだけの波括弧（小数部分の字で届く）を集合に、数 2 つの組を開区間に
@@ -159,7 +170,7 @@ impl Page<'_> {
         if t.starts_with(['[', ']']) && split(t.get(1..t.len() - 1).unwrap_or(""), |c| c == ',').len() == 2 {
             return true;
         }
-        name_of(t).is_some_and(|n| self.right(&n).is_some_and(|r| self.set_within(r, depth + 1) || n.starts_with(|c: char| c.is_ascii_uppercase()) && interval(r).is_some()))
+        name_of(t).is_some_and(|n| self.right(&n).is_some_and(|r| self.set_within(r, depth + 1) || n.starts_with(|c: char| c.is_ascii_uppercase()) && split(r, |c| c == '×').iter().all(|f| interval(f).is_some())))
     }
 
     /// 集合の元の成分の数（分からなければ None）

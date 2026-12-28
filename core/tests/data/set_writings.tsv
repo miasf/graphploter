@@ -233,3 +233,42 @@
 231	解の個数（続き）	\{x\in[0,5]\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]	真	
 232	解の個数（続き）	f(t)=t^2;;\{x\mid\#\{t\in[0,2]\mid f(t)=x\}=1\}=[0,4]	真	名前の付いた関数
 233	解の個数（続き）	f(t)=t^2;;\{x\mid\#\{t\in[0,2]\mid f(t)=x\}=1\}=[0,5]	偽	
+234	場合分けの列（続き 2）	A_n=\begin{cases}[0,9]&n=0\\ [1,3]&n\ge1\end{cases};;\bigcup_{n=0}^\infty A_n=[0,9]	真	1 つの番号だけ違う
+235	場合分けの列（続き 2）	A_n=\begin{cases}[0,9]&n=0\\ [1,3]&n\ge1\end{cases};;\bigcup_{n=1}^\infty A_n=[0,9]	偽	
+236	場合分けの列（続き 2）	A_n=\begin{cases}[0,1]&n\equiv0\pmod2\\ [2,3]&n\equiv0\pmod3\\ [4,5]&\text{otherwise}\end{cases};;\limsup A_n=[0,1]\cup[2,3]\cup[4,5]	真	周期 6
+237	場合分けの列（続き 2）	A_n=\begin{cases}[0,1]&n\equiv0\pmod2\\ [2,3]&n\equiv0\pmod3\\ [4,5]&\text{otherwise}\end{cases};;A_6=[2,3]	偽	初めの場合が先
+238	場合分けの列（続き 2）	A_n=\begin{cases}[-\frac1n,1]&n\text{ が偶数}\\ [0,1-\frac1n)&n\text{ が奇数}\end{cases};;\liminf A_n=[0,1)	真	
+239	場合分けの列（続き 2）	A_n=\begin{cases}[-\frac1n,1]&n\text{ が偶数}\\ [0,1-\frac1n)&n\text{ が奇数}\end{cases};;\liminf A_n=[0,1]	偽	
+240	場合分けの列（続き 2）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;(\limsup A_n)\setminus(\liminf A_n)=[0,1)\cup(2,3]	真	
+241	場合分けの列（続き 2）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n\subseteq\liminf A_n	偽	
+242	場合分けの列（続き 2）	A_n=\begin{cases}[0,2],&n=2k,\ k\in\mathbb N\\ [1,3],&n=2k+1,\ k\in\mathbb N\end{cases};;\limsup A_n=[0,3]	真	k の範囲つき
+243	集合の漸化式（続き 2）	C_0=[0,1],\ C_{n+1}=\frac13C_n\cup\left(\frac13C_n+\frac23\right);;\lambda(C_{n+1})=\frac23\lambda(C_n)	真	
+244	集合の漸化式（続き 2）	C_0=[0,1],\ C_{n+1}=\frac13C_n\cup\left(\frac13C_n+\frac23\right);;\lambda(C_{n+1})=\frac13\lambda(C_n)	偽	
+245	集合の漸化式（続き 2）	F_{n+1}=F_n\cup\{n\},\ F_0=\varnothing;;F_3=\{0,1,2\}	真	番号の入った段
+246	集合の漸化式（続き 2）	F_{n+1}=F_n\cup\{n\},\ F_0=\varnothing;;F_3=\{0,1,2,3\}	偽	
+247	集合の漸化式（続き 2）	D_{n+1}=\frac{D_n}2\cup\left(1-\frac{D_n}3\right),\ D_0=[0,1];;\lambda(D_n)=\left(\frac56\right)^n	真	裏返す写像
+248	2 元の部分集合（続き）	S=\{p,q,r\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=3	真	文字の元
+249	2 元の部分集合（続き）	S=\varnothing;;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=0	真	
+250	平行移動して入る点（続き 2）	A=[0,5];;B=\varnothing;;A\ominus B=\mathbb R	真	
+251	平行移動して入る点（続き 2）	A=\mathbb R\setminus\{0\};;B=[0,2];;A\ominus B=(-\infty,-2)\cup(0,\infty)	真	
+252	平行移動して入る点（続き 2）	A=\mathbb R\setminus\{0\};;B=[0,2];;A\ominus B=(-\infty,-2]\cup[0,\infty)	偽	
+253	平行移動して入る点（続き 2）	A=[0,\sqrt{10}];;B=[0,\sqrt2];;A\ominus B=[0,\sqrt{10}-\sqrt2]	真	
+254	平行移動して入る点（続き 2）	A=[1,5];;B=[1,2];;A\ominus B\subseteq A	偽	[0,3]
+255	平行移動して入る点（続き 2）	A=[0,5];;B=[0,2];;C=A\ominus B;;C\oplus B=A	真	名前を付けてから
+256	平行移動して入る点（続き 2）	A=\{0,3\};;B=[0,1];;(A\oplus B)\ominus B=A	真	
+257	平行移動して入る点（続き 2）	A=(0,4)\times(0,4);;B=\{(x,y)\mid x^2+y^2<1\};;A\ominus B=[1,3]\times[1,3]	真	開いたものどうし
+258	平行移動して入る点（続き 2）	A=(0,4)\times(0,4);;B=\{(x,y)\mid x^2+y^2<1\};;A\ominus B=(1,3)\times(1,3)	偽	
+259	平行移動して入る点（続き 2）	A=[0,4]\times[0,4];;B=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le1\};;A\ominus B=[0,3]\times[0,3]	真	
+260	その場の合成（続き 2）	\{(x^2,x)\mid x\in\mathbb R\}\circ\{(x,x)\mid x\in\mathbb R\}=\{(x^2,x)\mid x\in\mathbb R\}	真	写像でない関係
+261	その場の合成（続き 2）	\{(x,1)\mid x\in\mathbb R\}\circ\{(x,x)\mid x\in\mathbb Z\}=\{(x,1)\mid x\in\mathbb Z\}	真	
+262	その場の合成（続き 2）	\{(x,\sqrt x)\mid x\ge0\}\circ\{(x,x^2)\mid x\in\mathbb R\}=\{(x,x)\mid x\in\mathbb R\}	偽	
+263	名前の無い写像（続き 2）	\operatorname{im}(x\mapsto\frac{x}{1+x^2})=[-\frac12,\frac12]	真	
+264	名前の無い写像（続き 2）	\operatorname{im}(x\in(0,1)\mapsto\frac1x)=(1,\infty)	真	
+265	名前の無い写像（続き 2）	\operatorname{dom}(x\mapsto\sqrt x)\cap\operatorname{dom}(x\mapsto\sqrt{1-x})=[0,1]	真	2 つ同時に
+266	解の個数（続き 2）	\{x\mid\#\{t\in[0,2]\mid(t-1)^2=x\}=1\}=\{0\}	真	両側から同じ値
+267	解の個数（続き 2）	\{x\mid\#\{t\in[0,3\pi]\mid\sin t=x\}=4\}=[0,1)	真	0 は 0, π, 2π, 3π
+268	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\cos t=x\}=\infty\}=[-1,1]	真	
+269	解の個数（続き 2）	\{x\mid\#\{t\in[-2,2]\mid\frac{t^2}t=x\}=1\}=[-2,0)\cup(0,2]	真	約分で消える 0
+270	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\frac{t}{t^2+1}=x\}=2\}=(-\frac12,0)\cup(0,\frac12)	真	0 は 1 個
+271	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\lvert t^2-1\rvert=x\}=3\}=\{1\}	真	
+272	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\lvert t^2-1\rvert=x\}=4\}=(0,1]	偽	
