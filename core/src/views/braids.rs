@@ -143,8 +143,20 @@ fn given(line: &str, params: &Params) -> Option<Given> {
     (spans.len() < 2).then(|| Given { name: name.clone(), arg, body: body.trim().into(), span: spans.into_iter().next(), line: line.into() })
 }
 
+/// 数・文字・四則・累乗・関数だけの式（番号つきの名前 $X_t$・Σ・∫・行列などのある行は、ほかの機能の行。展開すると、乱数などの状態に触る）
 fn parse(text: &str) -> Option<Expr> {
-    crate::parser::parse_with(text, &crate::expand::names()).ok()
+    crate::parser::parse_with(text, &crate::expand::names()).ok().filter(simple)
+}
+
+fn simple(e: &Expr) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => simple(a),
+        Expr::Bin(_, a, b) => simple(a) && simple(b),
+        Expr::Call(_, args) => args.iter().all(simple),
+        Expr::Apply { primes, args, .. } => *primes == 0 && args.iter().all(simple),
+        _ => false,
+    }
 }
 
 /// 複素数・実数と宣言した文字
@@ -487,14 +499,14 @@ pub(crate) fn find(src: &str, given: &str, params: &Params) -> Option<String> {
         return None;
     }
     let lines: Vec<&str> = src.lines().filter(|l| !l.trim().is_empty()).collect();
-    let world = World { lines: lines.iter().copied().filter(|l| l.trim() != own).collect(), params };
-    let found = match world.read(own) {
-        Some(r) => Own::Braid(Box::new(r)),
-        None => {
+    // 自分の行でなかったときに、試し読みの注を残さない
+    let found = crate::expand::isolated(|| {
+        let world = World { lines: lines.iter().copied().filter(|l| l.trim() != own).collect(), params };
+        world.read(own).map(|r| Own::Braid(Box::new(r))).or_else(|| {
             let all = World { lines: lines.iter().copied().chain(std::iter::once(own)).collect(), params };
-            all.companion(own)?
-        }
-    };
+            all.companion(own)
+        })
+    })?;
     FOUND.with(|f| *f.borrow_mut() = Some(found));
     Some(MARK.into())
 }
@@ -1125,6 +1137,15 @@ mod tests {
         assert_eq!(turns(&[1, 0, 3, 4, 2]), 6);
         assert_eq!(then(&[1, 0, 2], &[0, 2, 1]), vec![2, 0, 1]);
         assert_eq!(inverse(&[2, 0, 1]), vec![1, 2, 0]);
+    }
+
+    /// 確率過程・Σ・微分の行は、展開もしない（展開すると、乱数の状態が進んで、その行の図が変わった）
+    #[test]
+    fn rows_of_other_features_are_not_expanded() {
+        for t in ["dX_(t)", "(-((X_(t))/(5))-2Y_(t))dt+b dW_(t)", "@sum(n,1,3) z^(n)", "z'", "(z,t)"] {
+            assert!(parse(t).is_none(), "{t}");
+        }
+        assert!(parse("z^(3)-3z+2e^(2 pi it)").is_some());
     }
 
     #[test]
