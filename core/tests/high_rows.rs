@@ -90,6 +90,30 @@ fn ranges_are_conditions() {
     has(&["a>0", "abs(x)< {varepsilon}"], "誤り");
 }
 
+/// 文字どうしの条件 0 < a < b と、両立しない範囲（場合分けの一覧）
+#[test]
+fn ranges_between_letters() {
+    has(&["0<a<b"], "範囲の宣言（0 < a < b）");
+    has(&["Im tau >0"], "範囲の宣言（Im τ > 0）");
+    for (cond, yes, no) in [("0<a<b", "((1)/(a))>((1)/(b))", "((1)/(a))<((1)/(b))"), ("0<a<b", "a<((a+b)/(2))", "b<((a+b)/(2))"), ("a>b", "a-b>0", "a-b>1"), ("0<p<q", "p^(2)<q^(2)", "p^(2)>q^(2)")] {
+        judged(true, &[cond, yes]);
+        judged(false, &[cond, no]);
+        judged(true, &[&format!("{cond}⇒{yes}")]);
+        judged(false, &[&format!("{cond}⇒{no}")]);
+    }
+    // 0 を挟むと、2 乗の順番は決まらない
+    judged(false, &["a<b", "a^(2)<b^(2)"]);
+    judged(true, &["a>0", "a<2", "a^(2)<4"]);
+    judged(false, &["a>0", "a<2", "a^(2)<1"]);
+    // a > 0 と a < 0 の両方は満たせないので、「真」と言わない
+    for rows in [&["a>0", "a<0", "sqrt(a^(2))=a"][..], &["0<a<b", "b<0", "a^(2)=b"]] {
+        let k = kind(rows);
+        assert!(!k.contains("（真）"), "{rows:?}: {k}");
+    }
+    judged(true, &["a∈ℝ, a>0", "sqrt(a^(2))=a"]);
+    judged(false, &["a∈ℝ, a<0", "sqrt(a^(2))=a"]);
+}
+
 /// Re s > 1: 実数で確かめて、正則な式だけ複素数でも真と言う
 #[test]
 fn real_parts_as_conditions() {
@@ -148,6 +172,15 @@ fn polar_quaternions() {
     judged(false, &[p, same, "pq=cos({alpha}-{beta})+ {vec_n} sin({alpha}-{beta})"]);
     judged(true, &[p, same, "pq=qp"]);
     judged(false, &[p, "q= cos {beta} + {vec_m} sin {beta}", "pq=qp"]);
+    // e^{θn} = cos θ + n sin θ
+    let power = "q=e^(theta {vec_n})";
+    judged(true, &[power, "abs(q)=1"]);
+    judged(true, &[power, "q=cos theta + {vec_n} sin theta"]);
+    judged(false, &[power, "q=cos theta - {vec_n} sin theta"]);
+    has(&["q= cos ((theta)/(2))+k sin ((theta)/(2))"], "角は θ");
+    // p i p⁻¹ は、文では円周率の pi と p に見える
+    judged(true, &["p=((i+j)/(sqrt(2)))", "pip^(-1)=j"]);
+    judged(false, &["p=((i+j)/(sqrt(2)))", "pip^(-1)=i"]);
     // z 軸のまわりの角 θ の回転
     let turn = ["{vec_n}=(0,0,1)", "q= cos ((theta)/(2))+ {vec_n} sin ((theta)/(2))", "{vec_v}=(1,0,0)"];
     judged(true, &[turn[0], turn[1], turn[2], "q {vec_v} q^(-1)=(cos theta,sin theta,0)"]);
@@ -257,6 +290,8 @@ fn definiteness_and_conditions() {
 fn curves_for_each_integer() {
     has(&["(x,k)∈ℝ×ℤ", "y=x^(2)+k"], "番号ごとに 1 つの曲線の族（k ∈ ℤ）");
     has(&["(t,n)∈ℝ×ℕ", "y=nt"], "番号ごとに 1 つの曲線の族（n ∈ ℕ）");
+    has(&["(x,k)∈ℝ×ℤ, y=x^(2)+k"], "番号ごとに 1 つの曲線の族（k ∈ ℤ）");
+    has(&["(x,k)∈ℝ×⦃0,1,2⦄", "y=x^(2)+k"], "番号ごとに 1 つの曲線の族（k ∈ {0,1,2}）");
     has(&["(x,y,n)∈[-∞,∞]×[-∞,∞]×ℤ", "z=x^(2)+y^(2)+n"], "曲面の族");
     // 組の中だけの行は、今までの読み
     has(&["(x,k)∈ℝ×ℤ", "x^(2)+k^(2)=4"], "宣言 (x, k)");
@@ -320,6 +355,12 @@ fn residues_of_gamma_and_zeta() {
         judged(true, &[yes]);
         judged(false, &[no]);
     }
+    // 番号を文字のまま
+    judged(true, &["@res(z,-n) gamma (z)=(((-1)^(n))/(n!))"]);
+    judged(true, &["@forall(n∈ℕ) @res(z,-n) gamma (z)=(((-1)^(n))/(n!))"]);
+    judged(false, &["@forall(n∈ℕ) @res(z,-n) gamma (z)=((1)/(n!))"]);
+    // 0 の極が重なる形は、読まない
+    has(&["@res(z,-n) ((gamma (z))/(z))"], "誤り");
 }
 
 #[test]

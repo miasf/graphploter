@@ -9,14 +9,24 @@ use crate::generic::{left_name, Scan};
 use crate::parser::Tok;
 
 pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    let row = rows.first()?.trim().to_string();
-    if !row.contains(['=', '<', '>', '≤', '≥']) || row.contains(['∈', '⦃', '⇒', '⇔', '∧', '∨', '¬', '∣', '@', ',']) || !src.contains(['ℤ', 'ℕ']) {
+    let whole = rows.first()?.trim().to_string();
+    // 1 行に並べた `(x,k)∈ℝ×ℤ, y=x^(2)+k` は、宣言と等式に
+    let parts = crate::views::split_args(&whole)?;
+    let (row, own) = match parts.as_slice() {
+        [a, b] if a.text.contains('∈') != b.text.contains('∈') => if a.text.contains('∈') { (b.text.clone(), Some(a.text.clone())) } else { (a.text.clone(), Some(b.text.clone())) },
+        [_] => (whole.clone(), None),
+        _ => return None,
+    };
+    if !row.contains(['=', '<', '>', '≤', '≥']) || row.contains(['∈', '⦃', '⇒', '⇔', '∧', '∨', '¬', '∣', '@']) || !src.contains(['ℤ', 'ℕ', '⦃']) && own.is_none() {
         return None;
     }
     let s = Scan::new(&row)?;
     let names = s.names();
-    let (reals, wholes) = src.lines().find_map(|l| declared(l, &names))?;
-    let decided = |v: &str| params.contains_key(v) || src.lines().any(|l| l.trim() != row && left_name(l).as_deref() == Some(v));
+    let (reals, wholes) = match &own {
+        Some(l) => declared(l, &names)?,
+        None => src.lines().find_map(|l| declared(l, &names))?,
+    };
+    let decided = |v: &str| params.contains_key(v) || src.lines().any(|l| l.trim() != whole && left_name(l).as_deref() == Some(v));
     if reals.iter().chain(wholes.iter().map(|(n, _)| n)).any(|v| decided(v)) || !wholes.iter().any(|(n, _)| names.contains(n)) {
         return None;
     }
@@ -45,19 +55,19 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         at = s.end(k);
     }
     body.push_str(&s.chars(at, s.len()));
-    let used: Vec<&(String, char)> = wholes.iter().filter(|(n, _)| names.contains(n)).collect();
+    let used: Vec<&(String, String)> = wholes.iter().filter(|(n, _)| names.contains(n)).collect();
     let heads: String = used.iter().map(|(n, set)| format!("@exists({}∈{set}) ", crate::views::written(n))).collect();
     let now = format!("⦃({})∣{heads}{body}⦄", points.join(","));
     let shape = if points.len() == 2 { "曲線" } else { "曲面" };
-    let list = used.iter().map(|(n, set)| format!("{} ∈ {set}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
+    let list = used.iter().map(|(n, set)| format!("{} ∈ {}", crate::expand::screen_name(n), set.replace('⦃', "{").replace('⦄', "}"))).collect::<Vec<_>>().join("、");
     super::inline::tell(format!("番号ごとに 1 つの{shape}の族（{list}）"));
-    let out: Vec<String> = src.lines().map(|l| if l.trim() == row { now.clone() } else { l.to_string() }).collect();
+    let out: Vec<String> = src.lines().map(|l| if l.trim() == whole { now.clone() } else { l.to_string() }).collect();
     rows[0] = now;
     Some(out.join("\n"))
 }
 
 /// 組の宣言 `(x,k)∈ℝ×ℤ` の、実数の文字と、整数の文字（台も）。行の文字を 1 つも含まなければ None
-fn declared(line: &str, names: &[String]) -> Option<(Vec<String>, Vec<(String, char)>)> {
+fn declared(line: &str, names: &[String]) -> Option<(Vec<String>, Vec<(String, String)>)> {
     let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     let (left, right) = t.split_once('∈')?;
     let inner = left.strip_prefix('(')?.strip_suffix(')')?;
@@ -74,21 +84,22 @@ fn declared(line: &str, names: &[String]) -> Option<(Vec<String>, Vec<(String, c
     let mut kinds = Vec::new();
     for f in right.split('×') {
         let (set, n) = match f.split_once('^') {
-            Some((s, k)) => (s, k.trim_matches(['(', ')']).parse::<usize>().ok().filter(|n| *n <= 10)?),
-            None => (f, 1),
+            Some((s, k)) if !s.starts_with('⦃') => (s, k.trim_matches(['(', ')']).parse::<usize>().ok().filter(|n| *n <= 10)?),
+            _ => (f, 1),
         };
         let kind = match set {
-            "ℝ" | "[-∞,∞]" => 'ℝ',
-            "ℤ" => 'ℤ',
-            "ℕ" => 'ℕ',
+            "ℝ" | "[-∞,∞]" => "ℝ",
+            // 書き並べた番号 {0, 1, 2} も
+            "ℤ" | "ℕ" => set,
+            s if s.starts_with('⦃') && s.ends_with('⦄') && !s.contains('∣') => s,
             _ => return None,
         };
-        kinds.extend(std::iter::repeat_n(kind, n));
+        kinds.extend(std::iter::repeat_n(kind.to_string(), n));
     }
     if kinds.len() != letters.len() || !letters.iter().any(|v| names.contains(v)) {
         return None;
     }
-    let (reals, wholes): (Vec<_>, Vec<_>) = letters.into_iter().zip(kinds).partition(|(_, k)| *k == 'ℝ');
+    let (reals, wholes): (Vec<_>, Vec<_>) = letters.into_iter().zip(kinds).partition(|(_, k)| k == "ℝ");
     // 番号に使う文字が座標の名前なら、その座標の格子の図（今までの読み）
     if reals.is_empty() || wholes.is_empty() || wholes.iter().any(|(n, _)| coord_index(n).is_some()) {
         return None;

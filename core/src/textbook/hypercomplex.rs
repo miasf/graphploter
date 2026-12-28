@@ -165,7 +165,7 @@ impl Algebra {
         // e^{s+v} = e^s (cos|v| + sin|v| v/|v|)
         if *self == Algebra::Quaternion && *g == call(Func::Exp, vec![Term::Sym(U.into())]) && !a[1..].iter().all(zero) {
             let axis: Vec<usize> = (1..4).filter(|&k| !zero(&a[k])).collect();
-            let size = if let [k] = axis.as_slice() { a[*k].clone() } else { pow(tidy(add(a[1..].iter().map(|t| pow(t.clone(), Term::int(2))).collect())), Term::rat(1, 2)) };
+            let size = if let [k] = axis.as_slice() { a[*k].clone() } else { super::quaternion_rows::length(&a[1..]) };
             let grow = call(Func::Exp, vec![a[0].clone()]);
             let turned = div(call(Func::Sin, vec![size.clone()]), size.clone());
             return Ok(a.iter().enumerate().map(|(k, t)| if k == 0 { tidy(mul(vec![grow.clone(), call(Func::Cos, vec![size.clone()])])) } else { tidy(mul(vec![grow.clone(), turned.clone(), t.clone()])) }).collect());
@@ -696,7 +696,7 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let shown = |v: &[Term]| if paired { format!("{}（{}）", of.shown(v), pair(v)) } else { of.shown(v) };
     let rule = if paired { "四元数は、数 1 つと矢印 1 本の組（i, j, k が x, y, z の向き）".to_string() } else { format!("{} の中で計算しました: {}", of.name(), of.rule()) };
     // 主張の答えに添える式は、長ければ書かない
-    let brief = |v: &[Term]| Some(shown(v)).filter(|t| t.chars().count() <= 160).unwrap_or_else(|| "長い式".into());
+    let brief = |v: &[Term]| Some(shown(v)).filter(|t| t.chars().count() <= 400).unwrap_or_else(|| "長い式".into());
     let real = if free.is_empty() { String::new() } else { format!("。{} は実数", letters_text(&free)) };
     if signs.is_empty() {
         let v = &values[0];

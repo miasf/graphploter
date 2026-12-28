@@ -29,9 +29,23 @@ struct Span {
     real_part: bool,
     /// 画面に出す文
     text: String,
+    /// 文字どうしの条件 $0<a<b$ の、文字の全部と文（1 つの区間でない）
+    linked: Option<(Vec<String>, String)>,
+    /// 宣言としてだけ読む条件 $\Im\tau>0$
+    only_told: bool,
 }
 
 impl Span {
+    fn letters(&self) -> Vec<String> {
+        self.linked.as_ref().map_or_else(|| vec![self.letter.clone()], |l| l.0.clone())
+    }
+
+    /// 範囲が空でないと、数で分かるか（文字の無い側は、数の式）
+    fn ends(&self, params: &Params) -> Option<(f64, f64)> {
+        let value = |x: &End, open: f64| x.as_ref().map_or(Some(open), |(t, _)| crate::equation::eval_constant_with(t, params).ok().map(|v| v.0));
+        Some((value(&self.lo, f64::NEG_INFINITY)?, value(&self.hi, f64::INFINITY)?))
+    }
+
     /// 計算エンジンの集合の文
     fn set(&self) -> String {
         if let Some(c) = &self.hole {
@@ -76,6 +90,7 @@ fn chain(text: &str) -> Option<(Vec<String>, Vec<&'static str>)> {
 enum Side {
     Letter(String),
     RealPart(String),
+    ImaginaryPart(String),
     /// $\lvert r\rvert$
     Size(String),
     Constant(String),
@@ -92,9 +107,10 @@ fn side(text: &str, params: &Params) -> Option<Side> {
     match (n, s.tok(0)?) {
         (1, Tok::Var(_)) => return name(0).map(Side::Letter),
         (2, Tok::Func(Func::Re)) if name(1).is_some() => return name(1).map(Side::RealPart),
-        (4, Tok::Func(f @ (Func::Re | Func::Abs))) if s.tok(1) == Some(&Tok::LParen) && s.close(1) == Some(3) => {
+        (2, Tok::Func(Func::Im)) if name(1).is_some() => return name(1).map(Side::ImaginaryPart),
+        (4, Tok::Func(f @ (Func::Re | Func::Im | Func::Abs))) if s.tok(1) == Some(&Tok::LParen) && s.close(1) == Some(3) => {
             if let Some(v) = name(2) {
-                return Some(if *f == Func::Re { Side::RealPart(v) } else { Side::Size(v) });
+                return Some(match f { Func::Re => Side::RealPart(v), Func::Im => Side::ImaginaryPart(v), _ => Side::Size(v) });
             }
         }
         _ => {}
@@ -104,21 +120,38 @@ fn side(text: &str, params: &Params) -> Option<Side> {
     plain.then(|| Side::Constant(t.to_string()))
 }
 
+fn sign_text(sign: &str) -> &'static str {
+    match sign { "<=" => " ≤ ", ">=" => " ≥ ", "<" => " < ", ">" => " > ", _ => " ≠ " }
+}
+
 /// 条件 1 つ `0<a<=1`・`Re s>1`・`abs(r)<1`・`a≠0`
 fn span(text: &str, params: &Params) -> Option<Span> {
     let (parts, signs) = chain(text)?;
     let sides: Vec<Side> = parts.iter().map(|p| side(p, params)).collect::<Option<_>>()?;
     let at = sides.iter().position(|s| !matches!(s, Side::Constant(_)))?;
+    let bare: Vec<String> = sides.iter().filter_map(|s| if let Side::Letter(v) = s { Some(v.clone()) } else { None }).collect();
+    if bare.len() > 1 && sides.iter().all(|s| matches!(s, Side::Letter(_) | Side::Constant(_))) {
+        // 0 < a < b
+        let face = |t: &str, s: &Side| if let Side::Letter(v) = s { screen_name(v) } else { shown(t) };
+        let mut told = String::new();
+        for (k, s) in sides.iter().enumerate() {
+            told.push_str(&face(&parts[k], s));
+            told.push_str(&signs.get(k).map_or(String::new(), |s| sign_text(s).to_string()));
+        }
+        return Some(Span { letter: bare[0].clone(), lo: None, hi: None, hole: None, real_part: false, text: told, linked: Some((bare, text.trim().to_string())), only_told: false });
+    }
     if sides.len() > 3 || sides.iter().filter(|s| !matches!(s, Side::Constant(_))).count() != 1 || sides.len() == 3 && at != 1 {
         return None;
     }
     let (letter, real_part, size) = match &sides[at] {
         Side::Letter(v) => (v.clone(), false, false),
         Side::RealPart(v) => (v.clone(), true, false),
+        Side::ImaginaryPart(v) => (v.clone(), false, false),
         Side::Size(v) => (v.clone(), false, true),
         Side::Constant(_) => return None,
     };
-    let mut out = Span { letter, lo: None, hi: None, hole: None, real_part, text: String::new() };
+    let imaginary = matches!(sides[at], Side::ImaginaryPart(_));
+    let mut out = Span { letter, lo: None, hi: None, hole: None, real_part, text: String::new(), linked: None, only_told: imaginary };
     for (k, sign) in signs.iter().enumerate() {
         // k 番目の記号の、文字でない側
         let (other, below) = if k < at { (&sides[k], sign.starts_with('<')) } else { (&sides[k + 1], sign.starts_with('>')) };
@@ -133,7 +166,7 @@ fn span(text: &str, params: &Params) -> Option<Span> {
         }
     }
     let face = screen_name(&out.letter);
-    let word = if real_part { format!("Re {face}") } else if size { format!("|{face}|") } else { face };
+    let word = if real_part { format!("Re {face}") } else if imaginary { format!("Im {face}") } else if size { format!("|{face}|") } else { face };
     let mut text = String::new();
     for (k, s) in sides.iter().enumerate() {
         text.push_str(&match s {
@@ -141,7 +174,7 @@ fn span(text: &str, params: &Params) -> Option<Span> {
             _ => word.clone(),
         });
         if let Some(sign) = signs.get(k) {
-            text.push_str(match *sign { "<=" => " ≤ ", ">=" => " ≥ ", "<" => " < ", ">" => " > ", _ => " ≠ " });
+            text.push_str(sign_text(sign));
         }
     }
     out.text = text;
@@ -164,6 +197,10 @@ fn spans(text: &str, params: &Params) -> Option<Vec<Span>> {
             // a, b > 0 は、どちらも正
             if let Some(Side::Letter(v)) = side(&part.text, params) {
                 waiting.push(v);
+                continue;
+            }
+            // a ∈ ℝ は、範囲を狭めない
+            if part.text.split_once('∈').is_some_and(|(v, set)| matches!(set.trim(), "ℝ" | "[-∞,∞]") && matches!(side(v, params), Some(Side::Letter(_)))) {
                 continue;
             }
             let one = span(&part.text, params)?;
@@ -225,7 +262,7 @@ fn sets(letters: &[String], given: &[Span]) -> Vec<(String, String)> {
     letters
         .iter()
         .map(|v| {
-            let own: Vec<String> = given.iter().filter(|g| g.letter == *v).map(Span::set).collect();
+            let own: Vec<String> = given.iter().filter(|g| g.letter == *v && g.linked.is_none()).map(Span::set).collect();
             let set = match own.as_slice() {
                 [] => "ℝ".to_string(),
                 [one] => one.clone(),
@@ -248,10 +285,11 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     if source.trim_start().starts_with("@exists(") {
         return if old.is_err() { over_ranges(source, params, again).map_or(old, said) } else { old };
     }
-    if old.is_ok() && (kind().starts_with("成り立つ（真）") || kind().is_empty()) || source.contains(['⦃', '∈', '∣']) || source.contains("@forall") {
+    if old.is_ok() && (kind().starts_with("成り立つ（真）") || kind().is_empty()) || source.contains(['⦃', '∣']) || source.contains("@forall") {
         return old;
     }
     let missing = matches!(&old, Err(e) if e.starts_with("変数 '") || e.starts_with("表示中の座標") || e.contains("括弧の外に書いてください"));
+    let missing = missing || old.is_err() && source.contains('∈');
     if old.is_err() && !missing {
         return old;
     }
@@ -261,6 +299,9 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
             return said(declared(&given));
         }
     }
+    if source.contains('∈') {
+        return old;
+    }
     let lines = others(source);
     if !relation(source) && !lines.iter().any(|l| relation(l)) {
         return old;
@@ -268,8 +309,8 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     let (claim, mut given) = separated(source, params);
     given.extend(lines.iter().filter_map(|l| spans(l, params)).flatten());
     let Some(letters) = free(&claim, params) else { return old };
-    given.retain(|g| letters.contains(&g.letter));
-    if given.is_empty() || crate::generic::left_name(&claim).is_some() {
+    given.retain(|g| !g.only_told && g.letters().iter().all(|v| letters.contains(v)));
+    if given.is_empty() || crate::generic::left_name(&claim).is_some() || !possible(&letters, &given, params, again) {
         return old;
     }
     // 途中の記録（注・種類の文）は、答えが出たときだけ替える
@@ -278,12 +319,36 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     said(text)
 }
 
+/// 条件を全部満たす値があるか。場合分けで $a>0$ と $a<0$ の行が両方ある一覧の条件を全部掛けると、空の範囲で何でも「真」になるので使わない
+fn possible(letters: &[String], given: &[Span], params: &Params, again: &dyn Fn(&str) -> Drawn) -> bool {
+    for v in letters {
+        let (mut lo, mut hi, mut closed) = (f64::NEG_INFINITY, f64::INFINITY, true);
+        for g in given.iter().filter(|g| g.letter == *v && g.linked.is_none()) {
+            let Some((a, b)) = g.ends(params) else { return false };
+            if a.is_nan() || b.is_nan() {
+                return false;
+            }
+            closed &= g.lo.as_ref().is_none_or(|e| e.1) && g.hi.as_ref().is_none_or(|e| e.1);
+            (lo, hi) = (lo.max(a), hi.min(b));
+        }
+        if lo > hi || lo == hi && !closed {
+            return false;
+        }
+    }
+    let links: Vec<String> = given.iter().filter_map(|g| g.linked.as_ref().map(|l| format!("({})", l.1))).collect();
+    if links.is_empty() {
+        return true;
+    }
+    let head: String = sets(letters, given).iter().map(|(v, set)| format!("@exists({}∈{set}) ", crate::views::written(v))).collect();
+    crate::expand::isolated(|| again(&format!("{head}{}", links.join("∧"))).ok().and_then(|_| crate::expand::kind_label())).is_some_and(|k| k.starts_with("成り立つ（真）"))
+}
+
 /// 範囲の行 $\varepsilon>0$ のある文字を使う $\exists\delta>0,\ \delta<\varepsilon$: どの ε でも成り立つか
 fn over_ranges(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> Option<String> {
     let mut given: Vec<Span> = others(source).iter().filter_map(|l| spans(l, params)).flatten().collect();
     let letters = free(source, params)?;
-    given.retain(|g| letters.contains(&g.letter) && !g.real_part);
-    if given.is_empty() || letters.iter().any(|v| !given.iter().any(|g| g.letter == *v)) {
+    given.retain(|g| g.letters().iter().all(|v| letters.contains(v)) && !g.real_part && !g.only_told);
+    if given.is_empty() || letters.iter().any(|v| !given.iter().any(|g| g.letters().contains(v))) || !possible(&letters, &given, params, again) {
         return None;
     }
     crate::expand::isolated(|| judged(source, &letters, &given, again))
@@ -304,7 +369,7 @@ fn quantified(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> O
     }
     let parts = split_outside(&rest, '⇒').filter(|p| p.len() == 2)?;
     let given = spans(&parts[0].text, params)?;
-    if given.iter().any(|g| g.real_part || !heads.iter().any(|h| h.0 == g.letter)) {
+    if given.iter().any(|g| g.real_part || g.only_told || g.linked.is_some() || !heads.iter().any(|h| h.0 == g.letter)) {
         return None;
     }
     let letters: Vec<String> = heads.iter().map(|h| h.0.clone()).collect();
@@ -319,9 +384,16 @@ fn quantified(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> O
 /// 範囲だけの行の種類の文
 fn declared(given: &[Span]) -> String {
     let text = given.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join("、");
-    let mut names: Vec<String> = given.iter().map(|g| screen_name(&g.letter)).collect();
-    names.dedup();
+    let mut names: Vec<String> = Vec::new();
+    for v in given.iter().flat_map(Span::letters).map(|v| screen_name(&v)) {
+        if !names.contains(&v) {
+            names.push(v);
+        }
+    }
     let names = names.join("・");
+    if given.iter().all(|g| g.only_told) {
+        return format!("{names} の範囲の宣言（{text}）");
+    }
     format!("{names} の範囲の宣言（{text}）。{names} を使うほかの行の、条件として使います")
 }
 
@@ -338,7 +410,7 @@ fn judged(claim: &str, letters: &[String], given: &[Span], again: &dyn Fn(&str) 
     let mut notes = Vec::new();
     for (v, set) in sets(letters, given) {
         let written = crate::views::written(&v);
-        let own: Vec<&Span> = given.iter().filter(|g| g.letter == v).collect();
+        let own: Vec<&Span> = given.iter().filter(|g| g.letter == v && g.linked.is_none()).collect();
         // n ≥ 1 の n は整数
         let first = match own.as_slice() {
             [Span { lo: Some((c, closed)), hi: None, .. }] if whole(&v) => c.trim().parse::<i64>().ok().map(|c| c + i64::from(!closed)),
@@ -352,9 +424,11 @@ fn judged(claim: &str, letters: &[String], given: &[Span], again: &dyn Fn(&str) 
             None => head.push_str(&format!("@forall({written}∈{set}) ")),
         }
     }
-    let plot = again(&format!("{head}{claim}"));
+    let links: Vec<String> = given.iter().filter_map(|g| g.linked.as_ref().map(|l| format!("({})", l.1))).collect();
+    let body = if links.is_empty() { claim.to_string() } else { format!("{}⇒({claim})", links.join("∧")) };
+    let plot = again(&format!("{head}{body}"));
     let kind = plot.ok().and_then(|_| crate::expand::kind_label())?;
-    let covered = letters.iter().all(|v| given.iter().any(|g| g.letter == *v));
+    let covered = letters.iter().all(|v| given.iter().any(|g| g.letters().contains(v)));
     let truth = kind.starts_with("成り立つ（真）");
     // 条件の無い文字のある偽は、値の決まらない所を反例にしたかもしれない
     if !truth && !(kind.starts_with("成り立たない（偽）") && covered) {
@@ -413,7 +487,7 @@ fn value(claim: &str, letters: &[String], given: &[Span], params: &Params) -> Op
     use crate::exact::limit::Point;
     use std::cmp::Ordering;
     let ([letter], [g]) = (letters, given) else { return None };
-    if g.hole.is_some() {
+    if g.hole.is_some() || g.linked.is_some() {
         return None;
     }
     let e = crate::parser::parse_with(claim, &crate::expand::names()).ok()?;

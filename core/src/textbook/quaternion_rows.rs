@@ -3,6 +3,7 @@
 //! 計算は [`super::hypercomplex`] がする。ここは、書いてある形から四元数と分かる一覧に、印 `∈ ℍ`・`in ℍ` を付けるだけ:
 //!
 //! - **数とベクトルの和** $\cos\theta+\mathbf n\sin\theta$ で決めた名前（数とベクトルは足せないので、四元数のほかに読み方が無い）
+//! - **指数がベクトルの** $e^{\theta\mathbf n}$（$=\cos\theta+\mathbf n\sin\theta$）
 //! - **単位 j・k の入った式**で決めた名前のうち、名前が p・q（番号つきも）か、単位が 2 つ以上と数の項があるもの。j・k がスライダー・番号・引数・
 //!   決めた名前の一覧では読まない（$a=1+k$ の k は、ふつう数の文字）
 //! - 四元数の名前だけで作った $v=i$・$r=pq$ も。使う行に j・k があれば、行の終わりに `in ℍ` を付ける
@@ -99,6 +100,19 @@ impl Page<'_> {
         scalar && arrow
     }
 
+    /// $e^{\theta\mathbf n}$: 指数がベクトルなら、四元数
+    fn exponential(&self, right: &str) -> bool {
+        let Some(s) = Scan::new(right) else { return false };
+        let n = s.len_tokens();
+        s.tok(0) == Some(&Tok::Const(crate::parser::Constant::E)) && s.tok(1) == Some(&Tok::Caret) && s.close(2) == Some(n - 1) && {
+            let inside = s.chars(s.end(2), s.start(n - 1));
+            Scan::new(&inside).is_some_and(|t| {
+                let vector = |k: usize| matches!(t.tok(k), Some(Tok::Var(v)) if self.vector(v));
+                (0..t.len_tokens()).any(|k| vector(k) && !t.in_norm(k) && t.tok(k + 1) != Some(&Tok::Star) && t.tok(k + 1) != Some(&Tok::Sub) && (k == 0 || t.tok(k - 1) != Some(&Tok::Star)))
+            })
+        }
+    }
+
     /// j・k が、数の文字として使われているか
     fn letters_are_numbers(&self) -> bool {
         ["j", "k"].iter().any(|u| {
@@ -138,8 +152,9 @@ impl Page<'_> {
             // p = 2k + 1 の k は、ふつう整数。2i + 3j は、ベクトルの書き方でもある
             let exponential = s.tok(0) == Some(&Tok::Const(crate::parser::Constant::E));
             let sum = scalar && (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Plus | Tok::Minus))) || exponential;
-            let named = matches!(usual, "p" | "q") && (sum && (found.contains("j") || found.contains("i") || exponential) || self.conjugated(n));
-            if self.mixed(r) || units_ok && beyond && (named || found.len() > 1 && scalar && !s.outside(|t| *t == Tok::Comma)) {
+            let polar = s.outside(|t| *t == Tok::Func(Func::Sin)) && s.outside(|t| *t == Tok::Func(Func::Cos));
+            let named = matches!(usual, "p" | "q") && (sum && (found.contains("j") || found.contains("i") || exponential) || polar || self.conjugated(n));
+            if self.mixed(r) || self.exponential(r) || units_ok && beyond && (named || found.len() > 1 && scalar && !s.outside(|t| *t == Tok::Comma)) {
                 out.insert(n.clone());
             }
         }
@@ -166,13 +181,20 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     NOTES.take();
     let all: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     // 字の並びだけで早く返す
-    if !all.iter().any(|l| l.contains('=') && l.contains(['j', 'k', '+', '-']) && l.contains(['p', 'q', '+'])) || all.iter().any(|l| l.contains("@gauss(") || l.trim_start().starts_with("{vec_H}")) {
+    if !all.iter().any(|l| l.contains('=') && (l.contains(['j', 'k', '+', '-']) && l.contains(['p', 'q', '+']) || l.contains("e^") && l.contains("vec_"))) || all.iter().any(|l| l.contains("@gauss(") || l.trim_start().starts_with("{vec_H}")) {
         return None;
     }
     let page = Page { lines: all, params };
     let mut names = page.quaternions();
     if names.is_empty() || crate::exterior::reads_units(&page.lines) {
         return None;
+    }
+    // p i p^{-1} は、文では円周率の pi と p に見える（\pi は、後ろに空白が付く）
+    let apart = |l: &str| if names.contains("p") { l.replace("pip", "p i p") } else { l.to_string() };
+    let written = src.lines().map(apart).collect::<Vec<_>>().join("\n");
+    let src = written.as_str();
+    for r in rows.iter_mut() {
+        *r = apart(r);
     }
     // もう ℍ と書いてある名前とも一緒に使える
     for l in &page.lines {
@@ -185,7 +207,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let used: BTreeSet<String> = page.lines.iter().filter_map(|l| Scan::new(l)).flat_map(|s| s.names()).collect();
     let mut pool = ["alpha", "beta", "delta", "lambda", "omega", "psi", "chi", "eta", "xi", "kappa"].into_iter().filter(|v| !used.contains(*v) && !params.contains_key(*v));
     // 決めていない矢印
-    for n in page.lines.iter().filter_map(|l| definition(l)).filter(|(n, r)| names.contains(n) && page.mixed(r)).flat_map(|(_, r)| Scan::new(&r).map(|s| s.names()).unwrap_or_default()) {
+    for n in page.lines.iter().filter_map(|l| definition(l)).filter(|(n, r)| names.contains(n) && (page.mixed(r) || page.exponential(r))).flat_map(|(_, r)| Scan::new(&r).map(|s| s.names()).unwrap_or_default()) {
         let written = crate::views::written(&n);
         if n.starts_with("vec_") && page.right(&n).is_none() && !extra.iter().any(|e| e.starts_with(&written)) {
             // 向きを表す文字は、ベクトルごとに違うもの
@@ -395,6 +417,22 @@ fn reduced(t: &Term) -> Term {
         }
         t => t.clone(),
     }
+}
+
+/// ベクトルの長さ（か、その符号を変えたもの）。$\theta\mathbf n$（$\lvert\mathbf n\rvert=1$）なら $\theta$。
+/// $\cos r$・$\frac{\sin r}r$ は r の符号で変わらないので、$e^{\mathbf v}$ にはどちらでもよい
+pub(crate) fn length(v: &[Term]) -> Term {
+    let square = tidy(add(v.iter().map(|t| pow(t.clone(), Term::int(2))).collect()));
+    let short = squares_joined(&square);
+    let factors = if let Term::Mul(f) = &short { f.clone() } else { vec![short.clone()] };
+    let roots: Option<Vec<Term>> = factors
+        .iter()
+        .map(|t| match t {
+            Term::Pow(b, e) if e.as_rat().is_some_and(|q| *q == Rat::from(num::Int::from(2))) => Some((**b).clone()),
+            _ => None,
+        })
+        .collect();
+    roots.map_or_else(|| pow(square, Term::rat(1, 2)), mul)
 }
 
 /// いつも同じ数になる三角関数の式 $\sin^2\theta+\cos^2\theta$ は、その数に

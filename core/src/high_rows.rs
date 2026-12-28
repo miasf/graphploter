@@ -8,6 +8,7 @@
 //! | [`frames`] | 列の直交する行列の全体 $U\in\mathbb R^{4\times2},\ U^\top U=I$ と、その次元 |
 //! | [`definite`] | 決めていない文字の入った行列の順序 $M\succ0$・$M\succeq0$ を、文字の条件の領域に |
 //! | [`numbered_curves`] | とびとびの座標との組 $(x,k)\in\mathbb R\times\mathbb Z$ の下の $y=x^2+k$（番号ごとの曲線） |
+//! | [`poles`] | 番号を文字のままにした $\operatorname{Res}_{z=-n}\Gamma(z)$ |
 //! | [`volumes`] | $n$ 次元の球・球面・立方体の体積 $\operatorname{vol}(B^4)$・$\mu(\{x\in\mathbb R^4\mid\lVert x\rVert\le1\})$ |
 //!
 //! 四元数の値の行は [`crate::textbook::quaternion_rows`]、$\Gamma$・$\zeta$ の極は [`crate::exact::known_poles`]。
@@ -19,6 +20,7 @@ mod definite;
 mod frames;
 mod inline;
 mod numbered_curves;
+mod poles;
 mod ranges;
 mod volumes;
 
@@ -28,7 +30,7 @@ type Drawn = Result<Plot, String>;
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     inline::notes();
     let mut now: Option<String> = None;
-    for step in [frames::open, volumes::open, crate::textbook::quaternion_rows::open, inline::open, numbered_curves::open] {
+    for step in [frames::open, poles::open, volumes::open, crate::textbook::quaternion_rows::open, inline::open, numbered_curves::open] {
         if let Some(t) = step(now.as_deref().unwrap_or(src), rows, params) {
             now = Some(t);
         }
