@@ -44,15 +44,24 @@ export function partName(name: string): string {
 
 /**
  * 宣言 $(x,y,z)\in\mathbb C^3$ を使った行の、座標の呼び名（計算エンジンの説明「宣言 …: x = Re x, y = Im x, z = Re y, w = Im y, …。」から）。
- * 式の値のような長い名前は使わない。宣言を使っていない行は null
+ * 式の値のような長い名前と、名前の無い成分（「成分 1」）は使わない。宣言を使っていない行は null
  */
 export function declaredNames(kind: string | undefined): Record<string, string> | null {
+  const all = placedNames(kind)
+  return all && Object.fromEntries(Object.entries(all).filter(([, name]) => fits(name)))
+}
+
+/** 軸・スライダーに出せる名前か（Re(cosh t)・Im(t²−1) は出す） */
+const fits = (name: string) => name.length <= 12 && !name.startsWith('成分')
+
+/** 同じ説明の、長い名前も含む全部の呼び名（ほかの行と食い違わないかを見るため） */
+export function placedNames(kind: string | undefined): Record<string, string> | null {
   const list = /宣言 [^:。]*: (x = [^。）]*(?:）[^。）]*)*)/.exec(kind ?? '')?.[1]
   if (!list) return null
   const out: Record<string, string> = {}
   for (const one of list.split(/, (?=(?:[yzw]|w[₀-₉]+) = )/)) {
     const m = /^([xyzw])([₀-₉]*) = (.+)$/.exec(one)
-    if (m && m[3].length <= 8) out[m[1] + [...m[2]].map((c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).join('')] = m[3]
+    if (m) out[m[1] + [...m[2]].map((c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).join('')] = m[3]
   }
   return out
 }
@@ -67,7 +76,7 @@ export function sweptName(kind: string, on: boolean): string {
   })
 }
 
-/** 一覧の行（宣言を使った行の呼び名か、使わずに座標で描いた行の null）の、軸に出す共通の呼び名。食い違えば null（座標の名前のまま） */
+/** 一覧の行（宣言を使った行の全部の呼び名か、使わずに座標で描いた行の null）の、軸に出す共通の呼び名。食い違えば null（座標の名前のまま） */
 export function sharedNames(rows: readonly (Record<string, string> | null)[]): Record<string, string> | null {
   const out: Record<string, string> = {}
   for (const row of rows) {
@@ -77,7 +86,7 @@ export function sharedNames(rows: readonly (Record<string, string> | null)[]): R
       out[n] = name
     }
   }
-  return rows.length > 0 ? out : null
+  return rows.length > 0 ? Object.fromEntries(Object.entries(out).filter(([, name]) => fits(name))) : null
 }
 
 /**

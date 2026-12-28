@@ -47,6 +47,8 @@ function value(v: number): string {
 
 /** 計算エンジンが種類の文に付ける、描けなかった断面の様子（core/src/section_point.rs）→ 1 行に収まる短い文 */
 const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/（この断面は、表示範囲の中では空です）（(ほかの断面には点があります|どの断面も空です)）/, (m) => `空（表示範囲の中。${m[1]}）`],
+  [/（この断面は空です）（(ほかの断面には点があります|どの断面も空です)）/, (m) => `空（${m[1]}）`],
   [/（この断面は、表示範囲の中では空です）/, () => '空（表示範囲の中）'],
   [/（この断面は、表示範囲の外にあります。\([^()]*\) の近く）/, () => '表示範囲の外'],
   [/（この断面は空です）/, () => '空'],
@@ -106,6 +108,10 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
   const placed = as === 'placed'
   if (placed && !v.cut) {
     const color = COLORS.exec(v.kind)
+    // 成分の数だけの座標にある図形（宣言を使った行の「実 3 次元の中にあります」）は、無い成分の向きにはつぶしていない
+    const own = Number(/実 (\d+) 次元の中にあります/.exec(v.kind)?.[1] ?? Infinity)
+    while (hidden.length > 0 && hidden[hidden.length - 1] >= own) hidden.pop()
+    if (hidden.length === 0) return null
     // 色の範囲も同じ行に（色を付けたとき・外したときに、下の行が動かない）
     return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
   }

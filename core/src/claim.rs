@@ -406,7 +406,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             let mut rest = rest;
             crate::equation::expand_chains(&mut rest, params)?;
             let plot = crate::equation::compile_chains(rest, params, space)?;
-            crate::expand::add_note(&format!("恒等式: {}", shown.join("、")));
+            crate::expand::add_note(&format!("恒等式: {}", subscripts(&shown.join("、"))));
             Ok(plot)
         })());
     }
@@ -1761,4 +1761,22 @@ fn expr_spans(chars: &[char], chains: &[Chain]) -> Vec<Vec<(usize, usize)>> {
                 .collect()
         })
         .collect()
+}
+
+/// 計算エンジンの名前 `w_3` を画面の字 w₃ に
+fn subscripts(text: &str) -> String {
+    let mut out = String::new();
+    let mut low = false;
+    for c in text.chars() {
+        match c.to_digit(10) {
+            Some(d) if low => out.push(['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'][d as usize]),
+            _ => {
+                low = c == '_';
+                if !low {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out
 }

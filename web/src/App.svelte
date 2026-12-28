@@ -65,7 +65,7 @@
   import { SHADOW_ID_BASE } from './lib/shadowSection'
   import ComplexShadowCard from './lib/ComplexShadowCard.svelte'
   import { drawFigures, shadeStarts, onScreen, readShadow, shadeText, shadeAxes, type ComplexShadow, type Figures, type ShadowSummary } from './lib/complexShadow'
-  import { complexCoordsOff, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, sweptName } from './lib/complexCoords'
+  import { complexCoordsOff, complexCoordsOn, placedNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, sweptName } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
@@ -10425,7 +10425,7 @@
   /** 宣言 (x, y, z) ∈ ℂ³ の一覧の、軸の呼び名（x = Re x, y = Im x, z = Re y, …）。宣言を使わずに座標で描く行が混ざれば、座標の名前のまま */
   const givenAxes = $derived.by(() => {
     const drawn = items.filter((it) => it.visible && !it.param && !it.error && !isAux(it) && !!it.kind && !it.kind.includes('この一覧の行で使います'))
-    const named = drawn.map((it) => declaredNames(it.kind))
+    const named = drawn.map((it) => placedNames(it.kind))
     return named.some((n) => n !== null) ? sharedNames(named.filter((n, k) => n !== null || /(?:^|[^a-zA-Z\\])[xyzw](?![a-zA-Z])/.test(drawn[k].latex))) : null
   })
   /** 画面に出す座標の名前 */
@@ -14880,7 +14880,7 @@
             onAddPoints={() => toggleAddPoints(item)}
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
-            onSetDims={(n) => { if (n > 10) setViewDims(n); else if (n > space.dims) setLayout(resizeSpace(space, n)) }}
+            onSetDims={(n) => { if (n > 10) return setViewDims(n); if (flat && n > 3) setFlat(false); if (n > space.dims) setLayout(resizeSpace(space, n)) }}
             asAxes={item.error?.startsWith("変数 '") ? (axesFor(item)?.label ?? null) : null}
             onAsAxes={() => declareAxes(item)}
           onLineWidth={(w) => setLineWidth(item, w)}

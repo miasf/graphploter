@@ -1,5 +1,5 @@
 // complexCoords.ts のテスト（文書 14 の区切りの直し 組 A）。実行: npm test
-import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, sweptName, type ComplexCoordsRow } from './complexCoords.ts'
+import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, placedNames, savedComplexFrom, sharedNames, sweptName, type ComplexCoordsRow } from './complexCoords.ts'
 import { latexToText } from './latex.ts'
 import { matrixShape } from './matrixEdit.ts'
 import { resizeSpace } from './params.ts'
@@ -83,8 +83,11 @@ check('入れた行には、外せるようにいつも出す', complexButtonOff
 const c3 = declaredNames('連立方程式の曲線（宣言 (x, y, z) ∈ ℂ³: x = Re x, y = Im x, z = Re y, w = Im y, w₂ = Re z, w₃ = Im z。実の等式 2 つなので、ふつう 4 次元の図形）')
 check('宣言の呼び名', c3, { x: 'Re x', y: 'Im x', z: 'Re y', w: 'Im y', w2: 'Re z', w3: 'Im z' })
 check('実の宣言の呼び名', declaredNames('y = f(x, z)（宣言 (x, y, a) ∈ ℝ³: x = x, y = y, z = a。実の等式 1 つなので、ふつう 2 次元の図形）'), { x: 'x', y: 'y', z: 'a' })
-check('括弧の入った名前', declaredNames('曲線（宣言 t ∈ ℂ: x = Re(t²), y = Im(t²), z = Re(t−t³/3)）'), { x: 'Re(t²)', y: 'Im(t²)' })
+check('括弧の入った名前', declaredNames('曲線（宣言 t ∈ ℂ: x = Re(t²), y = Im(t²), z = Re(t−t³/3)。実 2 つの媒介変数）'), { x: 'Re(t²)', y: 'Im(t²)', z: 'Re(t−t³/3)' })
 check('宣言の無い行', [declaredNames('陰関数'), declaredNames(undefined)], [null, null])
+const long = '曲面（宣言 t ∈ ℂ: x = Re(t−t³/3 + t⁵/5), y = Im t。実 2 つの媒介変数）'
+check('長い名前は出さないが、食い違いには数える', [declaredNames(long), sharedNames([placedNames(long), { x: 'Re t' }]), sharedNames([placedNames(long)])], [{ y: 'Im t' }, null, { y: 'Im t' }])
+check('成分 1 は名前でない・10 字の名前は出す', [declaredNames('（宣言 t ∈ ℂ: x = 成分 1, y = Re(cosh t)。実）')], [{ y: 'Re(cosh t)' }])
 check('軸の共通の呼び名', [sharedNames([c3, { x: 'Re x' }])?.w, sharedNames([c3, { x: 'Re t' }]), sharedNames([c3, null]), sharedNames([])], ['Im y', null, null, null])
 const swept = '連立方程式（w を動かした跡の面。色は w）'
 check('動かした座標の名前', [sweptName(swept, false), sweptName(swept.replaceAll('w', 'w₂'), true), sweptName(`${swept}（宣言 (x, y) ∈ ℂ²: x = Re x, y = Im x, z = Re y, w = Im y。）`, false).split('（宣言')[0]], [swept, '連立方程式（Im y を動かした跡の面）', '連立方程式（Im y を動かした跡の面）'])

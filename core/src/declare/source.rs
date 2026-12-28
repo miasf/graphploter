@@ -949,6 +949,8 @@ fn pretty(text: &str) -> String {
         match c {
             '{' | '}' => {}
             ' ' if named && chars.get(k + 1).is_some_and(|c| *c != '(') => out.push(' '),
+            // 文字のすぐ後の、名前が 2 文字以上の関数の前は空ける（i sinh t）
+            ' ' if out.ends_with(char::is_alphanumeric) && chars[k + 1..].iter().take_while(|c| c.is_alphabetic()).count() > 1 => out.push(' '),
             ' ' => {}
             '*' => out.push('·'),
             '-' => out.push('−'),
