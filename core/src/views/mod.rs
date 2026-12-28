@@ -69,7 +69,7 @@ pub(crate) mod decompose;
 pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
-mod expansion;
+mod partial_sums;
 mod ranged_points;
 pub(crate) mod exterior;
 pub mod evolve;
@@ -1449,12 +1449,12 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
-    // 有限和の展開を 1 項ずつ見る（views/expansion.rs）: ⚙ で入れた行だけ
-    if expansion::wanted(&row) {
+    // 有限和の展開を 1 項ずつ見る（views/partial_sums.rs）: ⚙ で入れた行だけ
+    if partial_sums::wanted(&row) {
         if matches!(shaped, Shaped::No) {
-            feature = "expansion";
+            feature = "partial_sums";
         }
-        shaped = expansion::attach(&row, shaped);
+        shaped = partial_sums::attach(&row, shaped);
     }
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);

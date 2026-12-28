@@ -1,7 +1,7 @@
-// 有限和の展開を 1 項ずつ見る（views/expansion.ts）: 行の見分け・係数の図の寸法・サンプル・番号の積 ln
+// 有限和の展開を 1 項ずつ見る（views/partialSums.ts）: 行の見分け・係数の図の寸法・サンプル・番号の積 ln
 import { latexToText } from './latex.ts'
-import { SAMPLES } from './samples/views/expansion.ts'
-import { bars, isExpansion, latticeCells, PLOT_HEIGHT } from './views/expansion.ts'
+import { SAMPLES } from './samples/views/partialSums.ts'
+import { bars, isPartialSum, latticeCells, PLOT_HEIGHT } from './views/partialSums.ts'
 import type { SceneImage } from './views/scene.ts'
 
 let failures = 0
@@ -13,7 +13,7 @@ function check(name: string, actual: unknown, expected: unknown) {
 }
 
 // ---- どの行に ⚙ を出すか ----
-const row = (latex: string, kind: string, more = {}) => isExpansion({ latex, kind, ...more } as Parameters<typeof isExpansion>[0])
+const row = (latex: string, kind: string, more = {}) => isPartialSum({ latex, kind, ...more } as Parameters<typeof isPartialSum>[0])
 const Y = 'y = f(x)'
 const Z = 'z = f(x, y)'
 check('多項式の有限和', row(String.raw`y=\sum_{n=0}^{N}c_nP_n\left(x\right)`, Y), true)
@@ -58,4 +58,4 @@ check('サンプルの数', all.length, 8)
 check('見方を入れてある例', all.filter((s) => s.items.some((i) => (i.options as { view?: { exMode?: string } } | undefined)?.view?.exMode === 'sum')).length, 5)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
-console.log('expansionView: ok')
+console.log('partialSumsView: ok')

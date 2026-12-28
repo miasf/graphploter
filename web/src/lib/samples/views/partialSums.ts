@@ -1,4 +1,4 @@
-// 波・直交多項式・ハール・円板と球面の波・制御点での展開のサンプル（core/src/views/expansion.rs・core/src/textbook/two_indices.rs）。
+// 波・直交多項式・ハール・円板と球面の波・制御点での展開のサンプル（core/src/views/partial_sums.rs・core/src/textbook/two_indices.rs）。
 // 係数はどれも、教科書の定義の積分・和をそのまま書いた行。欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
 import type { ViewSamples } from './index.ts'
 

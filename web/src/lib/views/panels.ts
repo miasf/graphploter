@@ -25,8 +25,8 @@ import DiscSettings from './DiscSettings.svelte'
 import EliminationPanel from './EliminationPanel.svelte'
 import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
-import ExpansionPanel from './ExpansionPanel.svelte'
-import ExpansionSettings from './ExpansionSettings.svelte'
+import PartialSumsPanel from './PartialSumsPanel.svelte'
+import PartialSumsSettings from './PartialSumsSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
@@ -109,7 +109,7 @@ export interface ViewPanels {
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
-  { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true },
+  { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'evidence', settings: EvidenceSettings },

@@ -1,15 +1,15 @@
-// 展開のサンプルを、画面と同じ手順（LaTeX → 計算エンジンの文 → WASM → 絵）で通すテスト。実行: npm test -- expansionEngine
+// 展開のサンプルを、画面と同じ手順（LaTeX → 計算エンジンの文 → WASM → 絵）で通すテスト。実行: npm test -- partialSumsEngine
 // 数の正しさは core/tests/expansions.rs。ここは、どの行も誤りにならず、4 つの図のどれを選んでも図形・注・係数の図が届くことを見る
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
-import { SAMPLES } from './samples/views/expansion.ts'
-import { EXPAND_MODES, layer } from './views/expansion.ts'
+import { SAMPLES } from './samples/views/partialSums.ts'
+import { EXPAND_MODES, layer } from './views/partialSums.ts'
 import { readScene } from './views/scene.ts'
 import { viewRequest, type ViewSettings } from './views/settings.ts'
 
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
-if (!existsSync(wasm)) console.log('expansionEngine: WASM が無いので飛ばした（npm run wasm -- --fast）')
+if (!existsSync(wasm)) console.log('partialSumsEngine: WASM が無いので飛ばした（npm run wasm -- --fast）')
 else {
   const api = await import('../wasm-core/graph_core.js')
   await api.default({ module_or_path: readFileSync(wasm) })
@@ -51,5 +51,5 @@ else {
     })
   }
   if (shown !== 4 * 3 + 2 * 3) throw new Error(`見た図が ${shown} 枚`)
-  console.log('expansionEngine: すべて成功')
+  console.log('partialSumsEngine: すべて成功')
 }

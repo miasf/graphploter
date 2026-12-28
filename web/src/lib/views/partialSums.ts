@@ -1,4 +1,4 @@
-// 有限和の展開を 1 項ずつ見る（core/src/views/expansion.rs）の、行の見分けと、係数の図の寸法。部品を使わない計算だけ（テストする）。
+// 有限和の展開を 1 項ずつ見る（core/src/views/partial_sums.rs）の、行の見分けと、係数の図の寸法。部品を使わない計算だけ（テストする）。
 import type { PlotItem } from '../types'
 import { part, type SceneData, type SceneImage } from './scene.ts'
 
@@ -23,7 +23,7 @@ export const EXPAND_SHAPES: readonly (readonly [string, string])[] = [
 type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param' | 'value'> & { view?: PlotItem['view'] }
 
 /** 番号の有限和で描いた曲線・曲面の行か（⚙ を入れる前から出す） */
-export function isExpansion(item: Row): boolean {
+export function isPartialSum(item: Row): boolean {
   if (item.param) return false
   if (item.view?.[EXPAND]) return true
   if (item.error || item.value) return false

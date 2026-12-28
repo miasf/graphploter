@@ -22,7 +22,7 @@
 | `core/src/discrete/parameter_points.rs` | 媒介変数だけの点の等式の反例 |
 | `core/src/views/ranged_points.rs` | 範囲を後ろに書いた、値が点の和 $\sum P_iB_i(t)\ (0\le t\le1)$ |
 | `core/src/judge/each.rs` | 書き並べた集合の ∀・∃ を、元を 1 つずつ入れて厳密値の道で |
-| `core/src/views/expansion.rs`・`web/src/lib/views/Expansion*.svelte`・`expansion.ts` | 展開を 1 項ずつ見る図 |
+| `core/src/views/partial_sums.rs`・`web/src/lib/views/PartialSums*.svelte`・`partialSums.ts` | 展開を 1 項ずつ見る図 |
 
 ## 決めごと
 

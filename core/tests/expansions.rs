@@ -1,5 +1,5 @@
 //! 波・直交多項式・ハール・円板と球面の波・制御点での展開のテスト: 番号 2 つの関数（`textbook/two_indices.rs`）、変数を分ける重積分
-//! （`separable.rs`）、直交多項式の厳密値（`exact/orthogonal.rs`）、1 項ずつ見る図（`views/expansion.rs`）。正解は手計算。
+//! （`separable.rs`）、直交多項式の厳密値（`exact/orthogonal.rs`）、1 項ずつ見る図（`views/partial_sums.rs`）。正解は手計算。
 //! 流すのは `cd core && cargo nextest run --cargo-profile fasttest -E 'binary(expansions)' < /dev/null`
 #[path = "common/view.rs"]
 mod view;
@@ -288,7 +288,7 @@ fn one_row_shows_four_pictures() {
 fn the_coefficient_bars_and_the_choice() {
     let (s, k) = sheet(&format!("{POLY};;$N=4;;y= @sum(n,0,N) c_(n)P_(n)(x)"));
     let scene = s.clone().set("exMode", "sum").over(k);
-    assert_eq!(scene.feature, "expansion");
+    assert_eq!(scene.feature, "partial_sums");
     let real = image(&scene, "real");
     near(at(real, 0, 0), 0.5, 1e-6);
     near(at(real, 1, 0), 0.0, 1e-6);

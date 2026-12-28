@@ -1,9 +1,9 @@
 <script lang="ts">
-  // 有限和の展開を 1 項ずつ見る ⚙（core/src/views/expansion.rs）: 入り切り・元の式・足す範囲の形・対の項。
-  // どれを描くか・どの項かは、式の下の欄（ExpansionPanel.svelte）で選ぶ。入り切りのスイッチはいちばん上で、項目はその下に出る（docs/ui-layout.md）
+  // 有限和の展開を 1 項ずつ見る ⚙（core/src/views/partial_sums.rs）: 入り切り・元の式・足す範囲の形・対の項。
+  // どれを描くか・どの項かは、式の下の欄（PartialSumsPanel.svelte）で選ぶ。入り切りのスイッチはいちばん上で、項目はその下に出る（docs/ui-layout.md）
   import { latexToText } from '../latex.ts'
   import type { ViewPanelProps } from './panels'
-  import { EXPAND, EXPAND_SHAPES } from './expansion'
+  import { EXPAND, EXPAND_SHAPES } from './partialSums'
 
   let { item, onView }: ViewPanelProps = $props()
 
