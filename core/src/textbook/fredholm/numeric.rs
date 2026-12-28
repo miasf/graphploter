@@ -210,6 +210,10 @@ pub(super) fn answer(f: &Found) -> Result<Answer, String> {
             if better {
                 best = Some((r / size, Near { graded: step.is_none(), growth: s.growth, size, probes: at.len(), basis, c: s.c, tried: Vec::new(), text: String::new() }, s.growth));
             }
+            // 残差のグラフがいつも 2 点以上になるように（λ = 0 を通るときに、グラフの欄が消えて下が動かない）
+            if tried.len() < 2 {
+                continue;
+            }
             if settled || best.as_ref().is_some_and(|b| b.0 <= GOAL) || step.is_none() && best.as_ref().is_some_and(|b| b.0 < 1e-7) {
                 break;
             }

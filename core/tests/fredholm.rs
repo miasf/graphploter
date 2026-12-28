@@ -268,6 +268,15 @@ fn the_number_of_notes_does_not_change() {
     for v in [-3.0, -0.5, 0.0, 0.3, 1.0, 2.0] {
         assert_eq!(count(v), first, "{v}");
     }
+    // 近似の解の行も（残差のグラフも消えない）
+    let near = |v: f64| {
+        let l = Sheet::new(&["u(x)=1+ {lambda} @int(y,0,1)(min (x,y)u(y))"]).param("lambda", v).read(0).unwrap();
+        let o = l.over.unwrap();
+        (l.kind.matches('（').count(), o.notes.len(), o.graphs.len())
+    };
+    for v in [-2.0, 0.0, 0.01, 2.0] {
+        assert_eq!(near(v), near(1.0), "{v}");
+    }
 }
 
 /// 別の方程式で決めた u を右辺に使う・逆向きの端・4 項以上の核
