@@ -1,6 +1,7 @@
 // ほかの行の読み方を決める行（はり合わせ・商・商の上の写像）の見分け（文書 42 の ST7）と、違う類 [a]≠[b] の変換
 import { latexToSetText, latexToText } from './latex.ts'
 import { argumentOfRange, isCompanionRow, isRangeRow, readsCompanions, readsRanges, pathOfRange } from './views/quotientRows.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
 
 const R = String.raw
 let failures = 0
@@ -44,6 +45,22 @@ for (const convert of [latexToText, latexToSetText]) {
     check(latex, isCompanionRow(convert(latex)), false)
 }
 check('変換できない行', isCompanionRow(null), false)
+
+// 乱数の分布を決める行は、全部をほかの行へ渡す（名前 f で 1 つに絞らない）
+for (const latex of [
+  R`f_{X,Y}(x,y)=x+y\ (0\le x,y\le1)`,
+  R`f_X(x)=2x,\ 0\le x\le1`,
+  R`f_X(x)=\frac{1}{\sqrt{2\pi}}e^{-x^2/2}`,
+  R`p_X(k)=\frac{k}{10},\ k=1,2,3,4`,
+  R`P(X=k)=\frac{k}{10},\ k=1,2,3,4`,
+  R`f_{X_1,X_2}(x_1,x_2)=x_1+x_2\ (0\le x_1,x_2\le1)`,
+  R`f_X(x)=1,\ 0\le x\le1`,
+]) {
+  check(latex, isCompanionRow(latexToText(latex)), true)
+  check(latex, viewDefinitionName(latexToText(latex)), null)
+}
+for (const latex of [R`f_{X,Y}(x,y)=1`, R`f_n(x)=x^n`, R`p_A(x)=x^2-3x+2`, R`f(x)=2x`, R`P(X=1)=\frac12`]) check(latex, isCompanionRow(latexToText(latex)), false)
+for (const latex of [R`E[X]`, R`P(X+Y\le1)`, R`Y=X^2`, R`f_X(x)`]) check(latex, readsCompanions(latex), true)
 
 // 経路の範囲だけの行（別の行の C(t)=(1+i)t の範囲。積分の行にだけ渡す）
 for (const latex of [R`0\le t\le1`, R`0\leq t<2\pi`, R`-\frac{\pi}{2}\le\theta\le\frac{\pi}{2}`, R`a\le s\le b`]) check(latex, isRangeRow(latexToText(latex)), true)

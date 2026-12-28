@@ -682,6 +682,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
     let written = rows.to_vec();
+    // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
+    let laws = crate::views::random::given::open(src, rows, params);
+    let src = laws.as_deref().unwrap_or(src);
     let mapped = crate::textbook::spheres::open(src, rows);
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);

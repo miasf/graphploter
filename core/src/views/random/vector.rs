@@ -129,7 +129,12 @@ pub(super) fn value(x: &mut Expander, line: &str, v: &Vector, of: &Use) -> Resul
     }
     let i = v.names.iter().position(|n| n == of.name).ok_or("内部エラー: 組の成分の名前")?;
     let (mean, cov) = numbers(x, v)?;
-    let (l, d) = split(&cov)?;
+    component(line, &mean, &cov, i).map(Val::S)
+}
+
+/// 平均と共分散で決めた組の `i` 番目の、独立な正規分布の 1 次式（`line` は決めた行の名前）
+pub(super) fn component(line: &str, mean: &[f64], cov: &[Vec<f64>], i: usize) -> Result<Expr, String> {
+    let (l, d) = split(cov)?;
     let kind = laws::find("N").ok_or("内部エラー: 正規分布")?.0;
     let sample = sample_expr();
     let mut out = num(mean[i]);
@@ -139,7 +144,7 @@ pub(super) fn value(x: &mut Expander, line: &str, v: &Vector, of: &Use) -> Resul
         let t = if l[i][j] == 1.0 { node } else { mul(num(l[i][j]), node) };
         out = if out == num(0.0) { t } else { add(out, t) };
     }
-    Ok(Val::S(out))
+    Ok(out)
 }
 
 /// 楕円（1σ・2σ）の倍

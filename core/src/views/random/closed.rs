@@ -64,6 +64,10 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
     if parts.iter().any(|p| matches!(p, Expr::Tuple(_)) || !free_vars(p, params).is_empty()) {
         return None;
     }
+    // 自分で決めた分布の乱数は、分数のままの積分から
+    if let Some(own) = given::form(what, parts, params) {
+        return own;
+    }
     // ブラウン運動の道に沿った積分（文書 41 の CG5）
     use crate::views::stochastic::{closed, What};
     let path = match (what, parts) {
@@ -151,6 +155,8 @@ fn values(node: &Expr) -> Option<Vec<f64>> {
     if args[0] != num(FROM_TABLE as f64) {
         return None;
     }
+    // 等しい確率の表だけ
+    matches!(&args[1], Expr::Num(id) if matches!(table(*id as u64).as_deref(), Some(Table::Values(..)))).then_some(())?;
     let v: Vec<f64> = atoms_of(node)?.into_iter().map(|p| p.0).collect();
     v.iter().all(|v| clean(*v)).then_some(v)
 }

@@ -1330,6 +1330,30 @@ function isAlgebraText(text: string): boolean {
   return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗⊞⊠+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
+/**
+ * 乱数の分布を決める行 f_{X,Y}(x,y)=x+y（0≤x,y≤1）・p_X(k)=k/10（k=1,2,3,4）・P(X=k)=… か（core/src/views/random/given/reading.rs の read）。
+ * 右辺が引数を使わず範囲も無い f_{X,Y}(x,y)=1 は等高線
+ */
+export function isLawRow(source: string | null): boolean {
+  const name = '[A-Z](?:_\\d+)?'
+  const letter = '[a-z](?:_\\d+)?'
+  const head = new RegExp(`^\\s*(?:[fpF]_\\((${name}(?:,${name})*|[A-Z]{2,})\\)\\s*\\((${letter}(?:,${letter})*)\\)|@prob\\(@cases\\(1,([^;]*);0\\)\\))\\s*=(.+)$`, 's').exec(source ?? '')
+  if (!head) return false
+  let names = head[1]?.split(',') ?? []
+  let letters = head[2]?.split(',') ?? []
+  if (head[3] !== undefined) {
+    const pairs = head[3].split('∧').map((t) => new RegExp(`^\\(?(${name})=(${letter})\\)?$`).exec(t.replace(/\s+/g, '')))
+    if (pairs.some((p) => p === null)) return false
+    names = pairs.map((p) => p![1])
+    letters = pairs.map((p) => p![2])
+  }
+  if (names.length === 1 && letters.length > 1) names = [...names[0]]
+  if (names.length !== letters.length) return false
+  if (!names.every((n, k) => n.toLowerCase() === letters[k]) && !names.every((n) => /^[XYZW]/.test(n))) return false
+  const right = head[4].replace(/@\w+|\{\w+\}|(?:sqrt|ln|sin|cos|abs|exp|pi)\b/g, '')
+  return right.includes(',') || letters.some((l) => right.includes(l))
+}
+
 /** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
 const DISTRIBUTION =
   /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
@@ -1347,6 +1371,8 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 乱数の分布を決める行は、名前で 1 つに絞らず全部をほかの行へ渡す（views/quotientRows.ts の isCompanionRow。食い違いを言うため）
+  if (isLawRow(text)) return null
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
   const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
   if (endless) return plainName(endless[1]) + (endless[2] ?? '')

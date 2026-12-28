@@ -72,7 +72,8 @@ pub(super) fn is_statement(line: &str, claims: &Claims) -> bool {
     let left = left.trim();
     let head = |t: &str| HEADS.iter().any(|h| !h.name.is_empty() && t.strip_prefix(h.text).is_some_and(|r| r.trim_start().starts_with(['(', '['])));
     let valued = (0..right.len()).filter(|k| right.is_char_boundary(*k)).any(|k| head(&right[k..]) || ["@mean(", "@var(", "@prob("].iter().any(|m| right[k..].starts_with(m)));
-    head(left) && mentions(left, claims) && (valued || !names_random(right, claims))
+    // E[X]=∫ x f_X(x) dx（右辺が X の密度の積分）も、定義でなく値の等式
+    head(left) && mentions(left, claims) && (valued || !names_random(right, claims) || super::shorthand::written(right, claims))
 }
 
 /// 乱数が無くても読める、綴りの決まった頭か（データの分散 `{Var} (L)`）
