@@ -143,6 +143,31 @@ fn line_fans_match_the_formula() {
     close(s[0][1], 2.0);
 }
 
+/// 縦の直線の因数: $(z-2)^2(z+3)(w-3)$ の列は、$|z|=2,3$ の所でも $w=3$ だけ
+#[test]
+fn vertical_factors_are_divided_out() {
+    let times = |a: &[(f64, i32, i32)], b: &[(f64, i32, i32)]| a.iter().flat_map(|p| b.iter().map(move |q| (p.0 * q.0, p.1 + q.1, p.2 + q.2))).collect::<Vec<_>>();
+    let (two, three) = ([(1.0, 1, 0), (-2.0, 0, 0)], [(1.0, 1, 0), (3.0, 0, 0)]);
+    let c = curve(&times(&times(&two, &two), &times(&three, &[(1.0, 0, 1), (-3.0, 0, 0)])));
+    assert_eq!(c.upright().len(), 2);
+    for u in [2f64.ln(), 3f64.ln(), 0.3] {
+        let s = c.column(u);
+        assert_eq!(s.len(), 1);
+        close(s[0][0], 3f64.ln());
+        close(s[0][1], 3f64.ln());
+    }
+    // 直線 4 本 (z−1)(z−3)(w−1)(w−3) の囲む長方形は、有限の穴
+    let one = [(1.0, 1, 0), (-1.0, 0, 0)];
+    let flip = |t: &[(f64, i32, i32)]| t.iter().map(|t| (t.0, t.2, t.1)).collect::<Vec<_>>();
+    let three = [(1.0, 1, 0), (-3.0, 0, 0)];
+    let box4 = times(&times(&one, &three), &times(&flip(&one), &flip(&three)));
+    let h = curve(&box4).holes(100);
+    assert_eq!(h.len(), 1, "{h:?}");
+    close(h[0].across[0], 0.0);
+    close(h[0].across[1], 3f64.ln());
+    close(h[0].up[1], 3f64.ln());
+}
+
 /// とても大きい・小さい $z$ でも、係数があふれず、脚の先の値が合う: $z+w^2=1$ は $\ln|w|\to u/2$
 #[test]
 fn far_legs() {

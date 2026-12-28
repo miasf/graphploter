@@ -56,6 +56,10 @@ pub struct Term {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Curve {
     pub terms: Vec<Term>,
+    /// $w$ によらず成り立つ $z$（縦の直線）
+    lines: Vec<Z>,
+    /// 縦の直線の因数を割った残りの項。列の計算はこちらで（$z$ がその値のとき 0/0 にならない）
+    rest: Vec<Term>,
     low: i32,
     /// $w$ の次数の幅
     d: usize,
@@ -265,7 +269,30 @@ impl Curve {
         terms.sort_by_key(|t| (t.m + t.n, t.n));
         let low = terms.iter().map(|t| t.n).min().unwrap_or(0);
         let high = terms.iter().map(|t| t.n).max().unwrap_or(0);
-        Curve { terms, low, d: (high - low) as usize }
+        let mut out = Curve { rest: terms.clone(), terms, lines: Vec::new(), low, d: (high - low) as usize };
+        // 重なった因数もあるので、無くなるまで割る
+        while let Some(z) = out.shared().first().copied() {
+            out.rest = (0..=out.d as i32).flat_map(|k| out.without(out.low + k, z)).collect();
+            if !out.lines.iter().any(|s| abs(sub(*s, z)) <= 1e-6 * abs(z)) {
+                out.lines.push(z);
+            }
+        }
+        out
+    }
+
+    /// $w^n$ の係数を $z-z_0$ で割った項
+    fn without(&self, n: i32, z0: Z) -> Vec<Term> {
+        let c = self.in_z(n);
+        let from = self.rest.iter().filter(|t| t.n == n).map(|t| t.m).min().unwrap_or(0);
+        let mut carry = (0.0, 0.0);
+        let mut out = Vec::new();
+        for k in (1..c.len()).rev() {
+            carry = add(c[k], mul(carry, z0));
+            if abs(carry) > 0.0 {
+                out.push(Term { a: carry, m: from + k as i32 - 1, n });
+            }
+        }
+        out
     }
 
     /// $z$ と $w$ を入れ替えたもの
@@ -279,13 +306,18 @@ impl Curve {
 
     /// $w^n$ の係数（$z$ の多項式）の並び。指数の低い方から、間の 0 も入れる
     fn in_z(&self, n: i32) -> Vec<Z> {
-        let own = || self.terms.iter().filter(move |t| t.n == n);
+        let own = || self.rest.iter().filter(move |t| t.n == n);
         let (Some(a), Some(b)) = (own().map(|t| t.m).min(), own().map(|t| t.m).max()) else { return Vec::new() };
         (a..=b).map(|m| own().find(|t| t.m == m).map_or((0.0, 0.0), |t| t.a)).collect()
     }
 
     /// $w$ の係数のどれもが 0 になる $z\ne0$（等式が $w$ によらず成り立つ、縦の直線）
     pub fn upright(&self) -> Vec<Z> {
+        self.lines.clone()
+    }
+
+    /// 残りの項の、縦の直線
+    fn shared(&self) -> Vec<Z> {
         let mut parts = (0..=self.d as i32).map(|k| self.in_z(self.low + k)).filter(|c| !c.is_empty()).collect::<Vec<_>>();
         parts.sort_by_key(Vec::len);
         let Some(first) = parts.first() else { return Vec::new() };
@@ -310,11 +342,11 @@ impl Curve {
         c.clear();
         c.resize(self.d + 1, (0.0, 0.0));
         let size = |x: &Term| abs(x.a).ln() + x.m as f64 * u;
-        let end = |n: i32| self.terms.iter().filter(|x| x.n == n).map(size).fold(f64::NEG_INFINITY, f64::max);
+        let end = |n: i32| self.rest.iter().filter(|x| x.n == n).map(size).fold(f64::NEG_INFINITY, f64::max);
         let sigma = if self.d == 0 { 0.0 } else { (end(self.low) - end(self.low + self.d as i32)) / self.d as f64 };
         let part = |x: &Term| x.m as f64 * u + (x.n - self.low) as f64 * sigma;
-        let scale = self.terms.iter().map(|x| abs(x.a).ln() + part(x)).fold(f64::NEG_INFINITY, f64::max);
-        for x in &self.terms {
+        let scale = self.rest.iter().map(|x| abs(x.a).ln() + part(x)).fold(f64::NEG_INFINITY, f64::max);
+        for x in &self.rest {
             let k = polar((part(x) - scale).exp(), x.m as f64 * t);
             let at = &mut c[(x.n - self.low) as usize];
             *at = add(*at, mul(x.a, k));
@@ -491,9 +523,9 @@ impl Curve {
 
     /// 端の係数の根の、大きさの対数の範囲（この外では、像は細い脚だけ）
     fn reach(&self) -> f64 {
-        let logs: Vec<f64> = self.terms.iter().map(|t| abs(t.a).ln()).collect();
+        let logs: Vec<f64> = self.rest.iter().map(|t| abs(t.a).ln()).collect();
         let wide = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max) - logs.iter().copied().fold(f64::INFINITY, f64::min);
-        wide + (self.terms.len() as f64).ln() + 1.0
+        wide.max(0.0) + (self.rest.len().max(1) as f64).ln() + 1.0
     }
 
     /// 半直線 $\arg z=\theta$ の上で根を追った道: 段ごとの $(\ln r,\omega)$（[`Curve::roots`] の $\omega$。偏角は根と同じ）。根の並びは隣の段とつながっている
@@ -648,26 +680,43 @@ impl Curve {
         let us: Vec<f64> = (0..=columns).map(|k| end * (2.0 * k as f64 / columns as f64 - 1.0)).collect();
         let all: Vec<Vec<Span>> = us.iter().map(|u| self.bands(*u)).collect();
         let gap = |b: &[Span], k: usize| b[k][0] - b[k - 1][1];
+        // 縦の直線も、穴の壁になる
+        let mut walls: Vec<f64> = self.lines.iter().map(|z| abs(*z).ln()).collect();
+        walls.sort_by(f64::total_cmp);
+        walls.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
         let mut out: Vec<Hole> = Vec::new();
         for k in 1..self.d {
             let g: Vec<f64> = all.iter().map(|b| gap(b, k)).collect();
+            let mut tops: Vec<(usize, f64, f64)> = Vec::new();
             for i in 1..columns {
-                if !(g[i] >= g[i - 1] && g[i] > g[i + 1]) {
-                    continue;
+                if g[i] >= g[i - 1] && g[i] > g[i + 1] {
+                    let (u, wide) = climb(&mut |u| gap(&self.bands(u), k), us[i - 1], us[i + 1]);
+                    tops.push((i, u, wide));
                 }
-                let (u, wide) = climb(&mut |u| gap(&self.bands(u), k), us[i - 1], us[i + 1]);
+            }
+            for w in walls.windows(2) {
+                let u = (w[0] + w[1]) / 2.0;
+                let i = us.partition_point(|x| *x < u);
+                tops.push((i, u, gap(&self.bands(u), k)));
+            }
+            for (i, u, wide) in tops {
                 if wide <= 1e-7 {
                     continue;
                 }
                 // 左右へ、閉じる所まで
                 let edge = |dir: i64| -> Option<f64> {
-                    let mut j = i as i64;
+                    // 山の隣の列から（山のすぐそばの列は、向きで飛ばす）
+                    let mut j = i as i64 - 2 * dir;
                     let mut open = u;
                     loop {
                         j += dir;
                         let next = *us.get(usize::try_from(j).ok()?)?;
                         if (next - u) * dir as f64 <= 0.0 {
                             continue;
+                        }
+                        let wall = walls.iter().copied().filter(|w| (w - open) * dir as f64 > 0.0 && (next - w) * dir as f64 >= 0.0);
+                        if let Some(w) = wall.min_by(|a, b| (a - open).abs().total_cmp(&(b - open).abs())) {
+                            return Some(w);
                         }
                         if g[j as usize] <= SHUT {
                             let mut shut = next;
