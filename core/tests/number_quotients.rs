@@ -28,7 +28,11 @@ fn truths(s: &Sets, rows: &[(&str, bool)]) {
 
 #[track_caller]
 fn says(s: &Sets, row: &str, words: &[&str]) {
-    let got = read(s, row);
+    // 種類の文と、式の下の注
+    let mut got = read(s, row);
+    if let Ok(Plot::Scene(p)) = s.plot(row) {
+        got.push_str(&p.notes.join(" / "));
+    }
     for w in words {
         assert!(got.contains(w), "{row}: {got} に「{w}」が無い");
     }
@@ -95,6 +99,13 @@ fn maps_are_well_defined_or_not() {
         ("@quotmap(f;ℤ/2ℤ×ℤ/3ℤ;ℤ/6ℤ;[(a,b)];[a+b])", false),
         ("@quotmap(f;ℤ/4ℤ;ℂ;[k];i^(k))", true),
         ("@quotmap(f;ℤ/3ℤ;ℂ;[k];i^(k))", false),
+        ("@quotmap(f;ℝ/ℤ;ℂ^(×);[x];e^(2 pi ix))", true),
+        ("@quotmap(f;ℝ/ℤ;ℂ^(×);[x]; sin 2 pi x)", false),
+        ("@quotmap(f;ℝ/ℤ;S^(1);[x];e^(2 pi ix))", true),
+        ("@quotmap(f;ℝ/ℤ;S^(1);[x];e^(ix))", false),
+        // 値の決まらない点がある: w = 0・x = 1/2
+        ("@quotmap(f;ℂP^(1);ℂ;[z:w];((z)/(w)))", false),
+        ("@quotmap(f;ℝ/ℤ;ℝ;[x]; tan pi x)", false),
     ]);
     says(&Sets::new(), "@quotmap(f;ℝ/ℤ;ℝ/ℤ;[x];[((x)/(2))])", &["なのに", "[0]", "[1/2]"]);
 }
@@ -125,6 +136,9 @@ fn injective_surjective_and_order() {
     says(&s, "@quotmap(f;ℝ/ℤ;ℝ^(2)/ℤ^(2);[t];[(2t,3t)])", &["単射", "全射でない"]);
     says(&s, "@quotmap(f;ℂ/(z∼-z);ℂ;[z];z^(2))", &["全単射", "平面 ℂ と同じ形"]);
     says(&s, "@quotmap(f;ℂ/(z∼-z);ℂ;[z];z^(4))", &["単射でない", "2 個ずつ", "全射"]);
+    // 行き先も商なら、値の等しさは類で見る: [z] ↦ [z²] は、ℂ/± の中では [1] と [i] の値が同じ。単射とは言わない
+    let got = read(&s, "@quotmap(f;ℂ/(z∼-z);ℂ/(z∼-z);[z];[z^(2)])");
+    assert!(got.contains("（真）") && !got.contains("単射") && !got.contains("平面 ℂ"), "{got}");
     // ℤ から: 5 で割った余り・無理数の回転
     says(&s, "@quotmap(f;ℤ;ℤ/5ℤ;n;[2n])", &["単射でない", "全射"]);
     says(&s, "@quotmap(f;ℤ;ℝ/ℤ;n;[n sqrt(2)])", &["単射・", "全射でない"]);
@@ -239,6 +253,8 @@ fn indexed_sets_of_classes() {
         ("⦃ [((n)/(3))]_(ℝ/ℤ) ∣n∈ℕ⦄=⦃ [0]_(ℝ/ℤ), [((1)/(3))]_(ℝ/ℤ), [((2)/(3))]_(ℝ/ℤ)⦄", true),
         ("⦃ [((n)/(3))]_(ℝ/ℤ) ∣n∈ℕ⦄=⦃ [0]_(ℝ/ℤ), [((1)/(3))]_(ℝ/ℤ)⦄", false),
     ]);
+    // 番号が有限個
+    truths(&s, &[("abs( ⦃ [((n)/(7))]_(ℝ/ℤ) ∣1<=n<=3⦄ )=3", true), ("abs( ⦃ [((n)/(2))]_(ℝ/ℤ) ∣n∈⦃1,2,3⦄⦄ )=2", true), ("abs( ⦃ [((n)/(2))]_(ℝ/ℤ) ∣n∈⦃1,2,3⦄⦄ )=3", false)]);
     // 関係の行から
     says(&list(&["x∼y⇔x-y∈ℤ"]), "⦃[((3n)/(7))]∣n∈ℕ⦄", &["7 個の類"]);
 }
@@ -254,8 +270,8 @@ fn planes_divided_by_one_motion() {
     says(&s, "(ℂ∖⦃0⦄)/(z∼3z)", &["トーラス"]);
     // |2i| = 2
     says(&s, "ℂ^(×)/(w∼2iw)", &["トーラス", "1 ≤ |z| < 2"]);
-    says(&s, "ℂ/(z∼-z)", &["円すい", "2π/2", "上半平面", "z ↦ z^2"]);
-    says(&s, "ℂ/⦃±1⦄", &["円すい", "2π/2"]);
+    says(&s, "ℂ/(z∼-z)", &["円すい", "角 π", "上半平面", "z ↦ z^2"]);
+    says(&s, "ℂ/⦃±1⦄", &["円すい", "角 π"]);
     says(&s, "ℂ/(z∼iz)", &["2π/4"]);
     says(&s, "ℂ/(z∼e^(2 pi i/5)z)", &["2π/5"]);
     says(&s, "ℂ/(z∼e^(i)z)", &["ハウスドルフでない"]);
@@ -263,6 +279,8 @@ fn planes_divided_by_one_motion() {
     says(&s, "ℂ/(z∼z+1,z∼z+i)", &["トーラス", "面積 1"]);
     says(&s, "ℂ/(z∼z+1)", &["円柱"]);
     says(&s, "ℝ^(2)/(p∼-p)", &["円すい"]);
+    says(&s, "ℂ/⦃1,i,-1,-i⦄", &["2π/4"]);
+    refuses(&s, "ℂ/⦃1,i⦄", "1 のべき根の全部ではない");
     refuses(&s, "ℂ/(z∼0z)", "0 を掛ける");
     // 関係の行で割った商
     says(&list(&["z∼w⇔w=±z"]), "ℂ/∼", &["円すい"]);
@@ -328,6 +346,15 @@ fn values_go_inside_bare_arguments() {
     truths(&s, &[("f( @gauss(((1)/(2))) )=-1", true), ("f( @gauss(((1)/(2))) )=1", false)]);
 }
 
+/// 倍率のスライダーを動かしても、説明の行の数は変わらない
+#[test]
+fn notes_do_not_jump() {
+    for row in ["ℂ/(z∼az)", "ℂ^(×)/(z∼az)"] {
+        let counts: Vec<usize> = [-1.0, 0.5, 1.0, 2.0, 3.0].iter().map(|a| scene(&Sets::new().slider("a", *a), row).notes.len()).collect();
+        assert!(counts.windows(2).all(|w| w[0] == w[1]), "{row}: {counts:?}");
+    }
+}
+
 /// 図が出て、3D では貼るコマがある
 #[test]
 fn pictures() {
@@ -370,6 +397,13 @@ fn integers_from_pairs() {
         // 類どうしの等しさは、今までどおり
         ("@gauss((1,3)) = @gauss((4,6))", true),
         ("@gauss((1,3)) = @gauss((4,7))", false),
+        ("@gauss((1,3)) @gauss((5,2)) = @gauss((1,7))", true),
+        ("@gauss((1,3)) @gauss((5,2)) = @gauss((1,6))", false),
+        // 前は内積と読んで「偽」と答えていた
+        ("@gauss((1,3)) * @gauss((5,2)) =-6", true),
+        ("@gauss((1,3)) * @gauss((5,2)) =11", false),
+        ("@gauss((a,b)) =a-b", true),
+        ("@gauss((a,b)) =a+b", false),
         // 演算の決まり
         ("@gauss((a,b)) + @gauss((c,d)) = @gauss((a+c,b+d))", true),
         ("@gauss((a,b)) * @gauss((c,d)) = @gauss((ac+bd,ad+bc))", true),
@@ -382,7 +416,9 @@ fn integers_from_pairs() {
     truths(&s, &[("ℤ=(ℕ×ℕ)/∼", true), ("ℕ=(ℕ×ℕ)/∼", false), ("@gauss((1,3)) ∈(ℕ×ℕ)/∼", true), ("@gauss((1,-3)) ∈(ℕ×ℕ)/∼", false)]);
     truths(&s, &[("@forall(a∈ℕ) @forall(b∈ℕ) @gauss((a,b)) + @gauss((b,a)) =0", true), ("@forall(a∈ℕ) @forall(b∈ℕ) @gauss((a,b)) + @gauss((a,b)) =0", false)]);
     // 文字を変えて
-    truths(&list(&["(m,n)∼(k,l)⇔m+l=n+k"]), &[("@gauss((m,n)) * @gauss((k,l)) = @gauss((mk+nl,ml+nk))", true), ("@gauss((m,n)) + @gauss((k,l)) = @gauss((m+l,n+k))", false)]);
+    truths(&list(&["(m,n)∼(k,l)⇔m+l=n+k"]), &[("@gauss((m,n)) * @gauss((k,l)) = @gauss((mk+nl,ml+nk))", true), ("@gauss((m,n)) - @gauss((k,l)) = @gauss((m+l,n+k))", true)]);
+    // 代表によらないが、整数の足し算（m − n + k − l）ではない決まり
+    says(&list(&["(m,n)∼(k,l)⇔m+l=n+k"]), "@gauss((m,n)) + @gauss((k,l)) = @gauss((m+l,n+k))", &["代表の取り方で変わりません", "足し算とは違う値"]);
 }
 
 #[test]
@@ -401,6 +437,12 @@ fn rationals_from_pairs() {
         ("@gauss((p,q)) * @gauss((r,s)) = @gauss((pr,qs))", true),
         ("@gauss((1,2)) = @gauss((2,4))", true),
     ]);
+    // 比の類の上の写像
+    truths(&s, &[("f( @gauss((p,q)) )=((p)/(q))", true), ("f( @gauss((p,q)) )=p+q", false), ("f( @gauss((p,q)) )=((p^(2)+q^(2))/(pq+q^(2)))", true)]);
+    let t = list(&[RATIO, "f( @gauss((p,q)) )=((p^(2))/(q^(2)))"]);
+    truths(&t, &[("f( @gauss((2,3)) )=((4)/(9))", true), ("f( @gauss((2,3)) )=((2)/(3))", false)]);
+    refuses(&list(&[RATIO, "f( @gauss((p,q)) )=p+q"]), "f( @gauss((2,3)) )=5", "代表の取り方で値が変わる");
+    truths(&s, &[("@gauss((p,q)) ^(-1)= @gauss((q,p))", true), ("@gauss((1,2)) / @gauss((1,3)) = @gauss((3,2))", true)]);
     truths(&s, &[("ℚ=(ℤ×(ℤ∖⦃0⦄))/∼", true), ("ℤ=(ℤ×(ℤ∖⦃0⦄))/∼", false)]);
     refuses(&s, "(ℤ×ℤ)/∼", "0 がある");
     for rel in ["(a,b)∼(c,d)⇔((a)/(b))=((c)/(d))", "(p,q)∼(r,s)⇔ps=qr, q≠0, s≠0"] {

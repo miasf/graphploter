@@ -1246,9 +1246,16 @@ function convertRow(latex: string): string {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
     let own: string | null = null
     try {
-      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex) ?? quotientNotation(latex, convertRow)) : null
+      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex)) : null
     } catch {
       // 初めの誤りの文の方が、何が読めないかを言っている
+    }
+    if (own === null && e instanceof LatexError) {
+      try {
+        own = quotientNotation(latex, convertRow)
+      } catch {
+        // 同じく、初めの誤りの文を出す
+      }
     }
     if (own === null) throw e
     return own

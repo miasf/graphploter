@@ -31,6 +31,8 @@ enum Right {
     Signs,
     /// $\langle3\rangle$・$3^{\mathbb Z}$ の掛け算
     Powers(String),
+    /// 書き並べた 1 のべき根 $\{1,i,-1,-i\}$ の掛け算
+    Roots(Vec<String>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +73,8 @@ impl Text {
         let right = peel(raw);
         let right = if matches!(right, "⦃±1⦄" | "⦃1,-1⦄" | "⦃-1,1⦄" | "±1" | "1,-1" | "-1,1") {
             Right::Signs
+        } else if let Some(v) = right.strip_prefix('⦃').and_then(|x| x.strip_suffix('⦄')).filter(|x| base == Base::Complex && !x.contains(['∣', '∼', '±'])) {
+            Right::Roots(split_args(v)?.into_iter().map(|p| p.text).collect())
         } else if let Some(a) = right.strip_prefix("@gen(").and_then(|x| x.strip_suffix(')')).or_else(|| right.strip_prefix('⟨').and_then(|x| x.strip_suffix('⟩'))) {
             // ⟨(1,0)⟩ は、足し算の群の生成元
             if !star || a.contains([',', 'ℤ']) {
@@ -113,6 +117,11 @@ impl Text {
 
     pub fn real(&self) -> bool {
         self.base == Base::Real
+    }
+
+    /// 0 を除いた集合を割るか
+    pub fn starred(&self) -> bool {
+        self.star
     }
 
     /// 全部がずらす動きなら、足し算の群で割った商の文
@@ -210,6 +219,19 @@ impl Plane {
                 let v = terms(row, a, &[], false, false)?;
                 let [a] = v.as_slice() else { return Err("掛ける数は、1 つにしてください".into()) };
                 (a.clone(), Term::zero(), label(&format!("⟨{}⟩", number(a))))
+            }
+            Right::Roots(list) => {
+                let v = list.iter().map(|t| terms(row, t, &[], false, false).and_then(|v| <[Term; 1]>::try_from(v).map(|[t]| t).map_err(|_| "割る側の数は、1 つずつ書いてください".to_string()))).collect::<Result<Vec<_>, _>>()?;
+                let n = v.len();
+                let bad = || format!("{{{}}} は、掛け算で閉じた 1 のべき根の全部ではないので、群で割った商になりません", v.iter().map(number).collect::<Vec<_>>().join(", "));
+                let apart = (0..n).all(|i| (0..i).all(|j| !equal(&v[i], &v[j])));
+                if !apart || !v.iter().all(|t| equal(&pow(t.clone(), Term::int(n as i64)), &Term::one())) {
+                    return Err(bad());
+                }
+                // n 個の違う n 乗根なら、n 乗根の全部。生成元は、角がいちばん小さいもの
+                let turn = |t: &Term| near(t).map_or(f64::INFINITY, |[x, y]| y.atan2(x).rem_euclid(TAU));
+                let first = v.iter().filter(|t| !equal(t, &Term::one())).min_by(|a, b| turn(a).total_cmp(&turn(b))).cloned().unwrap_or(Term::one());
+                (first, Term::zero(), label(&format!("{{{}}}", v.iter().map(number).collect::<Vec<_>>().join(", "))))
             }
             Right::Items(items) => {
                 let [[z, e]] = items.as_slice() else {
@@ -381,19 +403,33 @@ impl Plane {
     pub fn row(&self, row: &Row) -> Scene {
         let mut s = Scene::new(format!("{}（{}）", self.label, self.describe()));
         let n = |t: &Term| Some(number(t)).map(|t| if t.contains(' ') { format!("({t})") } else { t }).unwrap_or_default();
-        match (self.base, self.act) {
-            (Base::Complex | Base::Pairs, Act::Spin(k)) => {
+        // 説明の行の数は、いつも 2 つ（倍率のスライダーを動かしても、下が動かないように）
+        let notes: [String; 2] = match (self.base, self.act) {
+            (Base::Real, Act::Scale) if self.star => ["代表の区間の両端は、同じ点です".into(), "log |x| にすると、一定の長さずつずらす商と同じ".into()],
+            (Base::Real, Act::Scale) => ["0 を除けば、円の形になります".into(), "0 のどの近くにも、ほかの全部の類の点があります".into()],
+            (Base::Real, _) => ["同じ類の点は、x と、動かした点だけです".into(), "動かない点の類は 1 点だけです".into()],
+            (_, Act::Spin(k)) => [
                 if !self.star && vanishes(&self.center) {
-                    s.note(format!("z ↦ z^{k} の値は同じ類で等しく、違う類で違うので、{} は平面 ℂ と同じ形（同相）です", self.label));
-                }
-                s.note("▶ は、扇形の 2 つの辺を貼り合わせて円すいにする動き（長さは変わりません）");
-            }
-            (Base::Complex, Act::Scale) if self.star => {
+                    format!("z ↦ z^{k} の値は同じ類で等しく、違う類で違うので、{} は平面 ℂ と同じ形（同相）です", self.label)
+                } else {
+                    format!("動かない点のほかの類は、どれも {k} 個の点です")
+                },
+                "▶ は、扇形の 2 つの辺を貼り合わせて円すいにする動き（長さは変わりません）".into(),
+            ],
+            (_, Act::Scale) if self.star => {
                 let (length, _) = self.ratio().unwrap_or((Term::one(), [1.0, 0.0]));
-                s.note(format!("内側の円の点 z と、外側の円の点 {}z は同じ類。log z にすると、横に log {1} ずつ・縦に 2πi ずつずらす商（ℂ を格子で割ったトーラス）と同じ", if float(&length) > 0.0 && equal(&length, &pow(square(&self.a).unwrap_or(Term::one()), Term::rat(1, 2))) { n(&self.a) } else { n(&div(Term::one(), self.a.clone())) }, numeral(&length)));
+                let outward = equal(&length, &pow(square(&self.a).unwrap_or(Term::one()), Term::rat(1, 2)));
+                [
+                    format!("内側の円の点 z と、外側の円の点 {}z は同じ類。▶ は、2 つの円を貼り合わせてトーラスにする動き", if outward { n(&self.a) } else { n(&div(Term::one(), self.a.clone())) }),
+                    format!("log z にすると、横に log {} ずつ・縦に 2πi ずつずらす商（ℂ を格子で割ったトーラス）と同じ", numeral(&length)),
+                ]
             }
-            _ => {}
-        }
+            (_, Act::Scale) => [format!("動かない点 {} を除けば、トーラスになります", number(&self.center)), "同じ類の点は、動かない点のまわりに等比で並びます".into()],
+            (_, Act::Swirl) => ["同じ類の点は、動かない点からの距離がどれも等しい円周の上にあります".into(), "その円周のどの弧にも、同じ類の点が限りなくあります".into()],
+            (_, Act::Still) => ["倍率が 1 なので、どの点も自分だけの類です".into(), "倍率を変えると、点が重なります".into()],
+            (_, Act::Flip) => ["実軸の点の類は 1 点だけで、ほかの類は 2 点です".into(), "平面を、実軸で折り重ねた形です".into()],
+        };
+        notes.into_iter().for_each(|t| s.note(t));
         if row.draw {
             self.draw(row, &mut s);
         }
@@ -491,7 +527,8 @@ impl Plane {
     pub fn fibres(&self, parts: &[Term], vars: &[String], to: &Space, out: &mut Checked, notes: &mut Vec<String>) {
         let ([f], [z]) = (parts, vars) else { return };
         let Act::Spin(n) = self.act else { return };
-        if !vanishes(&self.b) || self.star {
+        let plain = matches!(&to.kind, Kind::Plain(l) if l == &[if self.real { 'ℝ' } else { 'ℂ' }]);
+        if !vanishes(&self.b) || self.star || !plain {
             return;
         }
         let Some(k) = change::degrees(f, vars).map(|d| d[0]).filter(|k| *k > 0) else { return };

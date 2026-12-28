@@ -24,6 +24,8 @@ pub(super) enum Kind {
     Proj(usize),
     Circle,
     Plain(Vec<char>),
+    /// $\mathbb C^\times$（行き先だけ）
+    Units,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +98,9 @@ impl Space {
         if t == "S^(1)" {
             return made(Kind::Circle);
         }
+        if matches!(t, "ℂ^(×)" | "ℂ^(∗)" | "ℂ∖⦃0⦄") {
+            return made(Kind::Units);
+        }
         if let Some(n) = projective(t) {
             return made(Kind::Proj(n));
         }
@@ -116,7 +121,7 @@ impl Space {
 
     /// 商か（割っていない $\mathbb R$・$S^1$ でない）
     pub fn divided(&self) -> bool {
-        !matches!(self.kind, Kind::Circle | Kind::Plain(_))
+        !matches!(self.kind, Kind::Circle | Kind::Plain(_) | Kind::Units)
     }
 
     /// 有限の $\mathbb Z/n\mathbb Z$（とその積）の形か
@@ -225,6 +230,7 @@ impl Flat {
                 let q = Quot::new(row, &written("ℝ/(2 pi )ℤ").ok_or("S^1 を読めません")?)?;
                 Flat { label, axes: vec![Axis::Real], complex: false, quot: Some(q), local: None }
             }
+            Kind::Units => Flat { label, axes: vec![Axis::Real; 2], complex: true, quot: None, local: None },
             Kind::Plane(_) | Kind::Proj(_) => return Ok(None),
         }))
     }

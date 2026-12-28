@@ -22,6 +22,8 @@ for (const [latex, want] of [
   [R`F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F\left(\left[x,y\right]\right)=x`, '@quotmap(F;ℝ^(2)/ℤ^(2);ℝ;[x,y];x)'],
   [R`\varphi:\mathbb R/\mathbb Z\to S^1,\ \varphi([t])=e^{2\pi it}`, '@quotmap(phi;ℝ/ℤ;S^(1);[t];e^(2piit))'],
   [R`f:\mathbb C/(z\sim-z)\to\mathbb C,\ f([z])=z^2`, '@quotmap(f;ℂ/(z∼-z);ℂ;[z];z^(2))'],
+  [R`f:\mathbb Z\to\mathbb Z/6\mathbb Z,\ n\mapsto[n]`, '@quotmap(f;ℤ;ℤ/6ℤ;n;[n])'],
+  [R`f:T\to T,\ f([x])=[3x]`, '@quotmap(f;T;T;[x];[3x])'],
   // 今までの道のまま: 有限の群の矢印・ベクトル空間の商・宣言だけ
   [R`f:\mathbb Z/6\mathbb Z\to\mathbb Z/4\mathbb Z,\ x\mapsto2x`, '@arrowf=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/4ℤ)∧(y=2x)⦄'],
   [R`f:\mathbb Z/6\mathbb Z\to\mathbb Z/4\mathbb Z`, '@groupmap(f;ℤ/6ℤ;ℤ/4ℤ)'],
@@ -34,6 +36,8 @@ for (const [latex, want] of [
   [R`\operatorname{ord}\left(\left[\frac38\right]_{\mathbb{Q}/\mathbb{Z}}\right)=8`, '{ord}([((3)/(8))]_(ℚ/ℤ))=8'],
   [R`[3]_{12}+[10]_{12}=[1]_{12}`, '[3]_(12)+[10]_(12)=[1]_(12)'],
   [R`\{[\frac{3n}{7}]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}`, '⦃[((3n)/(7))]_(ℝ/ℤ)∣n∈ℕ⦄'],
+  [R`[3]_7^2=[2]_7`, '[3]_(7)^(2)=[2]_(7)'],
+  [R`\forall a\in\mathbb Z\ [a]_2=[0]_2\lor[a]_2=[1]_2`, '@forall(a∈ℤ)[a]_(2)=[0]_(2)∨[a]_(2)=[1]_(2)'],
   // 評価の角括弧・関係の類は、そのまま
   [R`[x^2]_0^1`, bare(latexToSetText(R`\left[x^2\right]_{0}^{1}`))],
   [R`[a]_{\sim}`, '@class(a,∼)'],

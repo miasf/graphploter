@@ -75,8 +75,8 @@ function argument(latex: string, convert: (t: string) => string): string | null 
  * 商の間の写像の宣言と規則の行 → `@quotmap(名前;始まり;行き先;引数;値)`。
  * 始まりか行き先が数の集合の商（か $S^1$・射影空間）のときだけ。角括弧の無い `x\mapsto2x` の、有限の群どうしは今までの道（null）
  */
-export function quotientMapRow(latex: string, convert: (t: string) => string): string | null {
-  if (!ARROW.test(latex) || !/\\mathbb|S\s*\^/.test(latex)) return null
+export function quotientMapRow(latex: string, convert: (t: string) => string, named = false): string | null {
+  if (!ARROW.test(latex) || !(named || /\\mathbb|S\s*\^/.test(latex))) return null
   const head = HEAD.exec(latex)
   if (!head) return null
   const [name, rest] = [head[1], head[2]]
@@ -93,14 +93,16 @@ export function quotientMapRow(latex: string, convert: (t: string) => string): s
   } catch {
     return null
   }
-  if (!space(from) || !space(to) || !(divided(from) || divided(to))) return null
+  // 名前つきの商 T=ℝ/ℤ の間の写像は、ほかに読み方の無いときだけ（何の名前かは、計算エンジンが一覧から決める）
+  const known = (t: string) => space(t) || (named && /^[A-Z]$/.test(t))
+  if (!known(from) || !known(to) || !(divided(from) || divided(to) || (named && /\[/.test(rule)))) return null
   const maps = outside(rule, MAPS)
   let args: string | null
   let body: string
   if (maps >= 0) {
     const left = rule.slice(0, maps)
     const finite = (t: string) => /^[ℤ\d()^×/\s]+$|^ℤ\/\w+ℤ$/.test(t)
-    if (!/\[/.test(left) && finite(from) && finite(to)) return null
+    if (!/\[/.test(rule) && finite(from) && finite(to)) return null
     args = argument(left, convert)
     body = rule.slice(maps).replace(MAPS, '')
   } else {
@@ -157,7 +159,10 @@ function classes(latex: string, convert: (t: string) => string, kept: string[]):
       const stop = plain[at] === '{' ? closing(plain, at) : at
       const sub = plain[at] === '{' ? plain.slice(at + 1, stop) : plain[at]
       const number = /^\s*\d+\s*$/.test(sub)
-      if (stop > 0 && (number || /\\mathbb/.test(sub)) && !(number && /^\s*\^\s*(?:\{\s*)?\d/.test(plain.slice(stop + 1)))) {
+      // 評価の角括弧 [F]_0^1 と区別する: 同じ法の、上付きの無い類がほかにあるときだけ、数の上付きをべきと読む
+      const raised = number && /^\s*\^\s*(?:\{\s*)?\d/.test(plain.slice(stop + 1))
+      const same = new RegExp(String.raw`\]\s*_\s*(?:\{\s*)?${sub.trim()}(?!\d)(?:\s*\})?(?!\s*[\^\d}])`)
+      if (stop > 0 && (number || /\\mathbb/.test(sub)) && !(raised && !same.test(latex))) {
         const text = convert(sub).trim()
         if (number || (space(text) && divided(text))) {
           kept.push(`[${convert(inner).trim()}]_(${text})`)
@@ -177,6 +182,8 @@ function classes(latex: string, convert: (t: string) => string, kept: string[]):
 
 /** ほかの変換で読めなかった行の、商の書き方を直して読む（直す所が無ければ null） */
 export function quotientNotation(latex: string, convert: (t: string) => string): string | null {
+  const map = quotientMapRow(latex, convert, true)
+  if (map !== null) return map
   const kept: string[] = []
   let now = latex
   now = now.replace(/(?:\\left\s*)?\\langle(?![A-Za-z])((?:(?!\\langle|\\rangle).)*?)(?:\\right\s*)?\\rangle\s*_\s*(?:\{\s*\\mathbb\s*(?:\{\s*Z\s*\}|Z)\s*\}|\\mathbb\s*(?:\{\s*Z\s*\}|Z))/gs, (_, inner: string) => `\\operatorname{zspan}\\left(${inner}\\right)`)

@@ -43,7 +43,7 @@ impl MapText {
 
     /// 見せる名前（phi は φ）
     pub fn shown(&self) -> String {
-        super::super::pretty(&crate::expand::pretty_name(&self.name))
+        crate::expand::screen_name(&self.name)
     }
 
     /// 値の文に、代表の成分を入れたもの
@@ -65,6 +65,8 @@ pub(super) enum Truth {
 /// 写像の値（文字の式）
 pub(super) struct Rule {
     pub parts: Vec<Term>,
+    /// 見せる値（$S^1$ への写像は、`parts` が角なので、書いたままの値）
+    shown: Vec<Term>,
 }
 
 /// 文の式を、文字 `vars` を残した式に。`real` なら文字は実数、`integer` なら整数
@@ -129,7 +131,7 @@ fn samples(from: Option<&Flat>, space: &Space, letters: usize) -> Vec<Vec<Term>>
     let complex = matches!(&space.kind, Kind::Plane(p) if !p.real()) || matches!(space.kind, Kind::Proj(_)) || from.is_some_and(|f| f.complex && letters == 1);
     let one: Vec<Term> = match from {
         Some(f) if f.axes.iter().all(|a| *a == Axis::Whole) => (0..24).chain([-1, -2]).map(Term::int).collect(),
-        _ if complex => vec![Term::one(), Term::int(2), i(), add(vec![Term::one(), i()]), add(vec![Term::one(), mul(vec![Term::int(2), i()])]), rational_term(1, 2), Term::zero()],
+        _ if complex => vec![Term::one(), Term::int(2), i(), Term::zero(), add(vec![Term::one(), i()]), add(vec![Term::one(), mul(vec![Term::int(2), i()])]), rational_term(1, 2)],
         _ => {
             let denominators: Vec<u64> = match from.and_then(|f| f.local.as_ref()).and_then(|m| u64::try_from(m).ok()) {
                 Some(m) => vec![m, m * m, m * m * m],
@@ -197,6 +199,7 @@ pub(super) fn check(row: &Row, m: &MapText) -> Result<Checked, String> {
     let real = from.as_ref().is_some_and(|f| !(f.complex && n == 1)) || source_plane.as_ref().is_some_and(|p| p.real);
     let mut parts = terms(row, &m.body, &m.vars, real, axes_whole)?;
     let mut notes = Vec::new();
+    let shown = parts.clone();
     if matches!(m.to.kind, Kind::Circle) {
         match angle(&parts) {
             Some(u) => parts = vec![u],
@@ -216,7 +219,7 @@ pub(super) fn check(row: &Row, m: &MapText) -> Result<Checked, String> {
             return Err(format!("{} の値は、{} の点の成分 {want} 個で書いてください（{} 個あります）", m.left(), t.label, parts.len()));
         }
     }
-    let rule = Rule { parts };
+    let rule = Rule { parts, shown };
     let gens: Vec<Move> = match (&from, &source_plane) {
         (Some(f), _) => f.generators(n).into_iter().map(Move::Add).collect(),
         (_, Some(p)) => p.moves(),
@@ -370,7 +373,8 @@ fn counterexample(rule: &Rule, m: &MapText, from: Option<&Flat>, g: &Move, same:
                 let t = value_text(v);
                 if m.class { format!("[{t}]") } else { t }
             };
-            return Some(format!("[{}] = [{}] なのに、値は {} と {}", at_text(&p, sep), at_text(&q, sep), class(&a), class(&b)));
+            let value = |p: &[Term]| -> Vec<Term> { rule.shown.iter().map(|f| put(f, &m.vars, p)).collect() };
+            return Some(format!("[{}] = [{}] なのに、値は {} と {}", at_text(&p, sep), at_text(&q, sep), class(&value(&p)), class(&value(&q))));
         }
     }
     None
@@ -392,6 +396,27 @@ fn value_text(v: &[Term]) -> String {
     }
 }
 
+/// 点 p で、分母が 0 になる所か（tan・sec・cot・csc の極も）
+fn pole(t: &Term, vars: &[String], p: &[Term]) -> bool {
+    use crate::functions::Func::{Cot, Csc, Ln, Sec, Tan};
+    let at = |t: &Term| put(t, vars, p);
+    let turns = |t: &Term| crate::exact::term::re_im(&crate::exact::term::div(at(t), Term::Atom(Atom::Pi))).map(|x| x.0);
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(|x| pole(x, vars, p)),
+        Term::Pow(b, e) => pole(b, vars, p) || pole(e, vars, p) || e.as_rat().is_some_and(|q| *q < Rat::ZERO) && uses(b, vars) && change::vanishes(&at(b)),
+        Term::Fn(f, v) => {
+            v.iter().any(|x| pole(x, vars, p))
+                || match (f, v.as_slice()) {
+                    (Tan | Sec, [x]) => turns(x).is_some_and(|q| super::super::whole(&sub(q, Term::rat(1, 2)))),
+                    (Cot | Csc, [x]) => turns(x).is_some_and(|q| super::super::whole(&q)),
+                    (Ln, [x]) => change::vanishes(&at(x)),
+                    _ => false,
+                }
+        }
+    }
+}
+
 /// 値が行き先の集合（ℤ・ℚ・$\mathbb Z[\frac1m]$・ℝ）に入るか
 fn inside(rule: &Rule, m: &MapText, from: Option<&Flat>, to: &Flat) -> Truth {
     let example = || {
@@ -402,6 +427,28 @@ fn inside(rule: &Rule, m: &MapText, from: Option<&Flat>, to: &Flat) -> Truth {
     };
     if let Some(e) = example() {
         return Truth::No(e);
+    }
+    let sep = if matches!(m.from.kind, Kind::Proj(_)) { " : " } else { ", " };
+    let star = matches!(&m.from.kind, Kind::Plane(p) if p.starred());
+    let broken = samples(from, &m.from, m.vars.len()).into_iter().find(|p| from.is_none_or(|f| f.holds(p) != Some(false)) && !((star || matches!(m.from.kind, Kind::Proj(_))) && p.iter().all(Term::is_zero)) && rule.parts.iter().any(|t| pole(t, &m.vars, p)));
+    if let Some(p) = broken {
+        let p = at_text(&p, sep);
+        return Truth::No(format!("{} の値が、{} で決まらない（分母が 0）", m.left(), if m.from.divided() { format!("[{p}]") } else { p }));
+    }
+    if matches!(m.to.kind, Kind::Units) {
+        // 0 にならないと言えるのは、指数関数と、0 でない数を掛けたもの
+        let power = |t: &Term| matches!(t, Term::Pow(b, _) if !uses(b, &m.vars) && !change::vanishes(b)) || !uses(t, &m.vars) && !change::vanishes(t);
+        let never = match rule.parts.as_slice() {
+            [Term::Mul(v)] => v.iter().all(power),
+            [t] => power(t),
+            _ => false,
+        };
+        let zero_at = samples(from, &m.from, m.vars.len()).into_iter().find(|p| rule.parts.iter().all(|f| change::vanishes(&put(f, &m.vars, p))));
+        return match (never, zero_at) {
+            (true, _) => Truth::Yes,
+            (_, Some(p)) => Truth::No(format!("[{}] の値が 0 で、ℂ^× の点でない", at_text(&p, ", "))),
+            _ => Truth::Open,
+        };
     }
     if to.axes.iter().all(|a| *a == Axis::Real) {
         return Truth::Yes;
@@ -517,7 +564,11 @@ fn finite(rule: &Rule, m: &MapText, f: &Flat, t: &Flat, out: &mut Checked) {
     let mut image = Vec::with_capacity(from.len());
     for p in &from {
         let at: Vec<Term> = p.iter().map(|x| int_term(*x)).collect();
-        let key = class_at(rule, m, t, &at);
+        let value: Vec<Term> = rule.parts.iter().map(|f| put(f, &m.vars, &at)).collect();
+        if t.split(&value).is_none_or(|v| v.iter().any(|x| x.as_rat().is_none())) {
+            return;
+        }
+        let key = t.class_text(&value);
         let next = keys.len();
         let k = *index.entry(key.clone()).or_insert(next);
         if k == next {
@@ -786,6 +837,9 @@ fn round(rule: &Rule, m: &MapText, f: &Flat, t: &Flat, out: &mut Checked, notes:
     if k != 0 {
         out.surjective = Truth::Yes;
     }
+    if k.abs() == 1 {
+        notes.push("単射か（同じ値を 2 回通らないか）は、1 次式でないので決めていません".into());
+    }
     if k.abs() != 1 {
         out.injective = Truth::No(if k == 0 { "写像度が 0 なので、同じ値を 2 回通る".into() } else { "2 回以上まわるので、同じ値を何度も通る".into() });
     }
@@ -812,8 +866,8 @@ pub(super) fn row(row: &Row, m: &MapText) -> Result<Scene, String> {
     let left = m.left();
     let head = format!("{}: {} → {}", m.shown(), m.from.label(), m.to.label());
     let mut s = match (&c.well, &c.inside) {
-        (Truth::No(e), _) => Scene::new(format!("成り立たない（偽）: {left} の値は、代表の取り方で変わるので、写像になりません（{e}）")),
         (_, Truth::No(e)) => Scene::new(format!("成り立たない（偽）: {head} の写像になりません（{e}）")),
+        (Truth::No(e), _) => Scene::new(format!("成り立たない（偽）: {left} の値は、代表の取り方で変わるので、写像になりません（{e}）")),
         (Truth::Open, _) => return Err(format!("{left} の値が代表の取り方によらないかを、式から決められません")),
         (Truth::Yes, inside) => {
             let shape = match (&c.injective, &c.surjective) {
@@ -847,6 +901,9 @@ pub(super) fn row(row: &Row, m: &MapText) -> Result<Scene, String> {
         }
     };
     c.notes.iter().for_each(|n| s.note(n.clone()));
+    if matches!(c.well, Truth::No(_)) && c.notes.is_empty() {
+        s.note("代表を取りかえると値の類が変わるので、類ごとに 1 つの値が決まりません");
+    }
     if row.draw {
         picture::map(row, m, &c, &mut s);
     }

@@ -387,6 +387,8 @@ struct Listed {
     body: String,
     letters: Vec<String>,
     space: Space,
+    /// 番号が有限個なら、その文の並び（文字ごと）
+    ranges: Option<Vec<Vec<String>>>,
 }
 
 /// 類の集合（値を求めたもの）
@@ -425,6 +427,36 @@ fn numbers(cond: &str) -> Option<Vec<String>> {
     (open.is_empty() && !out.is_empty()).then_some(out)
 }
 
+/// 有限の範囲 `1<=n<=3`・`n∈⦃1,2,3⦄` の、文字と番号の並び
+fn limited(cond: &str, page: &Page) -> Option<Vec<(String, Vec<String>)>> {
+    let mut out = Vec::new();
+    let compact: String = cond.split_whitespace().collect();
+    let whole = |t: &str| quietly(page, t, |row| row.number(t, "番号の範囲")).ok().filter(|v| v.is_finite() && v.fract() == 0.0).map(|v| v as i64);
+    let letter = |t: &str| t.chars().count() == 1 && t.starts_with(char::is_alphabetic) && !page.params.contains_key(t);
+    let mut parts: Vec<&str> = split(&compact, |c| ",∧".contains(c));
+    // n∈ℤ・n∈ℕ と書き添えた範囲
+    parts.retain(|p| !matches!(p.split_once('∈'), Some((_, "ℤ" | "ℕ"))));
+    for p in parts {
+        if let Some((v, r)) = p.split_once('∈') {
+            let items = braced(r).filter(|_| letter(v))?;
+            let list: Vec<String> = split(items, |c| c == ',').into_iter().map(String::from).collect();
+            list.iter().all(|t| known(t, page)).then(|| out.push((v.to_string(), list)))?;
+            continue;
+        }
+        let t = p.replace("<=", "≤");
+        let at = outside(&t, |c| "<≤".contains(c));
+        let [(i, a), (j, b)] = at.as_slice() else { return None };
+        let v = &t[i + a.len_utf8()..*j];
+        let (lo, hi) = (whole(&t[..*i])? + i64::from(*a == '<'), whole(&t[j + b.len_utf8()..])? - i64::from(*b == '<'));
+        if !letter(v) || hi - lo > ROUND as i64 {
+            return None;
+        }
+        out.push((v.to_string(), (lo..=hi).map(|n| format!("({n})")).collect()));
+    }
+    page.reads(cond);
+    (!out.is_empty()).then_some(out)
+}
+
 fn listed(set: &str, right: Option<&Space>, page: &Page) -> Option<Listed> {
     let inner = braced(set)?;
     let parts = split(inner, |c| c == '∣');
@@ -435,7 +467,13 @@ fn listed(set: &str, right: Option<&Space>, page: &Page) -> Option<Listed> {
     if c.from != 0 || c.to != head.len() {
         return None;
     }
-    let letters = numbers(cond)?;
+    let (letters, ranges) = match numbers(cond) {
+        Some(l) => (l, None),
+        None => limited(cond, page).map(|v| {
+            let (l, r) = v.into_iter().unzip();
+            (l, Some(r))
+        })?,
+    };
     let own = match &c.space {
         Some(t) => Some(page.space(t)?),
         None => right.cloned().or_else(|| page.only()).or_else(|| by_difference(page)),
@@ -446,7 +484,7 @@ fn listed(set: &str, right: Option<&Space>, page: &Page) -> Option<Listed> {
         return None;
     }
     page.reads(&c.inner);
-    Some(Listed { body: grouped(&c.inner), letters, space })
+    Some(Listed { body: grouped(&c.inner), letters, space, ranges })
 }
 
 /// 差で決まる関係 $x\sim y\iff x-y\in\mathbb Z$ の商 $\mathbb R/\mathbb Z$
@@ -482,6 +520,9 @@ fn orbit(row: &Row, l: &Listed) -> Result<Orbit, String> {
     };
     if v.len() != q.axes.len() {
         return Err(format!("{label} の点の成分の数が違います"));
+    }
+    if let Some(ranges) = &l.ranges {
+        return few(l, ranges, &v, flat);
     }
     let (along, across) = q.coords(&v);
     let mut out = Orbit { points: None, count: None, why: String::new(), inside: None, flat };
@@ -554,6 +595,33 @@ fn orbit(row: &Row, l: &Listed) -> Result<Orbit, String> {
     }
     out.inside = if real { Some(true) } else { inside(&out, l, &v).ok() };
     Ok(out)
+}
+
+/// 番号が有限個の集合: 全部を計算する
+fn few(l: &Listed, ranges: &[Vec<String>], v: &[Term], flat: Flat) -> Result<Orbit, String> {
+    let label = flat.label.clone();
+    let q = flat.quot.as_ref().ok_or_else(|| format!("{label} は割っていない集合です"))?;
+    let total = ranges.iter().map(|r| r.len() as u64).try_fold(1u64, u64::checked_mul).filter(|n| *n <= ROUND / 10).ok_or("番号の組が多すぎるので、個数を数えていません")?;
+    let mut points: Vec<Vec<Rat>> = Vec::new();
+    let mut inside = true;
+    for mut k in 0..total {
+        let mut at = Vec::new();
+        for r in ranges {
+            let n = r.len() as u64;
+            at.push(crate::exact::term_of(&crate::parser::parse_with(&r[(k % n) as usize], &[]).map_err(|e| e.to_string())?, &crate::eval::Params::new()).ok_or("番号の値を決められません")?);
+            k /= n;
+        }
+        let p: Vec<Term> = v.iter().map(|t| put(t, &l.letters, &at)).collect();
+        inside &= flat.holds(&p).ok_or_else(|| format!("値が {label} の点かを決められません"))?;
+        let (along, across) = q.coords(&p);
+        if !zero(&across) {
+            return Err(format!("{label} の割っていない向きに散らばる点の個数は、まだ数えられません"));
+        }
+        points.push(along.iter().map(|c| rational(c).ok().flatten().map(|c| part(&c))).collect::<Option<Vec<_>>>().ok_or("値の座標が分数でないので、個数を決められません")?);
+    }
+    points.sort();
+    points.dedup();
+    Ok(Orbit { count: Some(Int::from(points.len())), points: (points.len() <= DRAWN).then_some(points), why: String::new(), inside: Some(inside), flat })
 }
 
 /// どの番号の値も、割る前の集合（ℚ・$\mathbb Z[\frac1m]$・ℤ）の点か

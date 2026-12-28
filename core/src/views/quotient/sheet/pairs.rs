@@ -311,6 +311,76 @@ fn examine(page: &Page, p: &Pairs, w: &Law) -> Result<Verdict, String> {
     Ok(if open { Verdict::Open } else { Verdict::Other })
 }
 
+/// 比の類の上の写像の決まり $f([(p,q)])=\frac pq$ の、名前・文字・値の文
+fn functions(page: &Page) -> Vec<(String, [String; 2], String)> {
+    page.lines.iter().filter_map(|l| super::rule(l, page.params)).filter_map(|(n, args, body)| {
+        let v = components(&args)?;
+        (v.iter().all(|x| x.chars().count() == 1) && v[0] != v[1] && classes(&body).is_empty()).then_some((n, v, body))
+    }).collect()
+}
+
+/// 値が代表の取り方によらないか（よらなければ `Ok(None)`、よれば例）
+fn invariant(page: &Page, p: &Pairs, vars: &[String; 2], body: &str) -> Result<Option<String>, String> {
+    let v = quietly(page, body, |row| terms(row, body, vars, true, false))?;
+    let own = [Term::Sym(vars[0].clone()), Term::Sym(vars[1].clone())];
+    let s = "s′".to_string();
+    let open = || "値が代表の取り方によらないかを、式から決められません".to_string();
+    let moved = p.moved(&own, &Term::Sym(s.clone())).ok_or_else(open)?;
+    let all = [vars[0].clone(), vars[1].clone(), s.clone()];
+    let same = v.iter().map(|t| identical(&put(t, vars, &moved), t, &all)).collect::<Option<Vec<_>>>().ok_or_else(open)?;
+    if same.iter().all(|x| *x) {
+        return Ok(None);
+    }
+    let show = |q: [i64; 2]| format!("[({}, {})]", q[0], q[1]);
+    for q in small(2).filter(|q| q[1] != 0) {
+        let at = |k: i64| v.iter().map(|t| put(t, vars, &[Term::int(k * q[0]), Term::int(k * q[1])])).collect::<Vec<_>>();
+        let (a, b) = (at(1), at(2));
+        if a.iter().zip(&b).any(|(a, b)| identical(a, b, &[]) == Some(false)) {
+            let text = |v: &[Term]| v.iter().map(|t| term_text(t, false)).collect::<Vec<_>>().join(", ");
+            return Ok(Some(format!("{} = {} なのに、値は {} と {}", show([q[0], q[1]]), show([2 * q[0], 2 * q[1]]), text(&a), text(&b))));
+        }
+    }
+    Err(open())
+}
+
+/// 比の類の上の写像の行と、その値を使う行（差の類は、今までの道 `descents` が答える）
+fn function(line: &str, p: &Pairs, page: &Page) -> Result<Option<Answer>, String> {
+    if !matches!(p.kernel, Kernel::Ratio) {
+        return Ok(None);
+    }
+    let all = functions(page);
+    if let Some((name, vars, body)) = super::rule(line, page.params).and_then(|r| all.iter().find(|f| f.0 == r.0)) {
+        page.uses(&p.sign);
+        let left = format!("{}([({}, {})])", crate::expand::screen_name(name), vars[0], vars[1]);
+        let kind = match invariant(page, p, vars, body)? {
+            None => format!("成り立つ（真）: {left} の値は、代表の取り方で変わりません（2 つ目の成分が 0 でない組の上で）"),
+            Some(e) => format!("成り立たない（偽）: {left} の値は、代表の取り方で変わるので、商の上の写像になりません（{e}）"),
+        };
+        return Ok(Some(Answer::Own(Rc::new(move |_| Ok(Scene::new(kind.clone()))))));
+    }
+    let mut text = line.to_string();
+    let mut notes = Vec::new();
+    for (name, vars, body) in &all {
+        while let Some((from, to, parts)) = classes(&text).into_iter().find_map(|c| {
+            let before = text[..c.from].trim_end().strip_suffix('(')?.trim_end();
+            let head = before.strip_suffix('}').map_or(before, |b| b).strip_suffix(name.as_str())?;
+            let head = head.strip_suffix('{').unwrap_or(head);
+            let end = text[c.to..].len() - text[c.to..].trim_start().strip_prefix(')')?.len() + c.to;
+            (!head.ends_with(|c: char| c.is_alphanumeric() || c == '_')).then_some((head.len(), end, components(&c.inner)?))
+        }) {
+            if let Some(e) = invariant(page, p, vars, body)? {
+                return Err(format!("{} は代表の取り方で値が変わるので、商の上の写像になりません（{e}）", crate::expand::screen_name(name)));
+            }
+            let value = crate::algebra::put(body, &vars.iter().collect::<Vec<_>>(), &parts.map(|t| format!("({t})"))).ok_or("値の式に、組の成分を入れられません")?;
+            text.replace_range(from..to, &format!("({value})"));
+            notes = vec![format!("{} の値は代表の取り方によらないので、書いた代表で計算しました", crate::expand::screen_name(name))];
+            page.uses(name);
+        }
+    }
+    page.uses(&p.sign);
+    Ok((text != line).then_some(Answer::Text(text, notes)))
+}
+
 /// 演算の呼び名
 fn operation(left: &str) -> &'static str {
     let bare: String = left.chars().filter(|c| !c.is_whitespace() && *c != '(' && *c != ')').collect();
@@ -320,6 +390,7 @@ fn operation(left: &str) -> &'static str {
         "\u{2}0\u{3}*\u{2}1\u{3}" | "\u{2}0\u{3}\u{2}1\u{3}" | "\u{2}0\u{3}·\u{2}1\u{3}" => "掛け算",
         "\u{2}0\u{3}/\u{2}1\u{3}" => "割り算",
         "-\u{2}0\u{3}" => "符号を変えること",
+        "\u{2}0\u{3}^-1" => "逆数を取ること",
         _ => "この計算",
     }
 }
@@ -460,6 +531,9 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
         return Ok(None);
     }
     let Some(p) = relation(page) else { return Ok(None) };
+    if let Some(a) = function(line, &p, page)? {
+        return Ok(Some(a));
+    }
     if !all.iter().all(|c| c.space.as_ref().is_none_or(|s| *s == p.sign)) {
         return Ok(None);
     }
@@ -486,7 +560,8 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
         return Ok(Some(Answer::Text(line.into(), vec![format!("この類は、{what} と見ると {}", term_text(&v[0], false))])));
     }
     // 類どうしの等しさは、今までの道
-    let bare = rest.chars().all(|c| "=≠ ".contains(c));
+    let joined = |c: &Class| all.iter().any(|b| b.to <= c.from && line[b.to..c.from].trim().is_empty());
+    let bare = rest.chars().all(|c| "=≠ ".contains(c)) && !all.iter().any(joined);
     let plain = |t: &str| {
         // 量化の頭のほかは、数と計算の記号だけ
         let mut t = t.to_string();
@@ -496,9 +571,15 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
                 t.replace_range(k..k + q.len() + e, " ");
             }
         }
-        t.chars().all(|c| "+-*/()^·=≠<>≤≥∧∨⇒¬. ".contains(c) || c.is_ascii_digit())
+        t.chars().all(|c| "+-*/()^·=≠<>≤≥∧∨⇒¬. ".contains(c) || c.is_ascii_alphanumeric())
     };
-    if bare || !plain(&rest) {
+    // 類の外の文字は、スライダーか、類の中にも出る文字だけ（関数の値 f([…]) は、ほかの道）
+    let foreign = crate::parser::tokenize(&rest).map_or(true, |t| t.iter().any(|t| match &t.tok {
+        crate::parser::Tok::Func(_) | crate::parser::Tok::Recip(..) => true,
+        crate::parser::Tok::Var(v) => !page.params.contains_key(v) && !all.iter().any(|c| crate::generic::uses(&c.inner, v)),
+        _ => false,
+    }));
+    if bare || foreign || !plain(&rest) {
         return Ok(None);
     }
     // 差・比のほかの値は、演算の決まりが 1 通りでない
@@ -534,13 +615,32 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
             }
         }
     }
+    // 決めていない文字の入った等式は、どの値でも成り立つか（恒等式か）
+    let mut free: Vec<String> = Vec::new();
+    if let (Ok(toks), false) = (crate::parser::tokenize(line), line.contains("@forall(") || line.contains("@exists(")) {
+        for t in toks {
+            if let crate::parser::Tok::Var(v) = t.tok {
+                if !page.params.contains_key(&v) && !free.contains(&v) && v.chars().count() == 1 {
+                    free.push(v);
+                }
+            }
+        }
+    }
     let texts: Option<Vec<String>> = all.iter().map(value).collect();
     let Some(texts) = texts else { return Ok(None) };
     let next = std::cell::RefCell::new(texts.into_iter());
     let new = replaced(line, &all, |c| {
         // 並べて書いた類の積
-        let joined = all.iter().any(|b| b.to <= c.from && line[b.to..c.from].trim().is_empty());
-        format!("{}{}", if joined { "*" } else { "" }, next.borrow_mut().next().unwrap_or_default())
+        format!("{}{}", if joined(c) { "*" } else { "" }, next.borrow_mut().next().unwrap_or_default())
     });
+    if !free.is_empty() {
+        let sides = split(&new, |c| c == '=');
+        let [a, b] = sides.as_slice() else { return Ok(None) };
+        let read = |t: &str| quietly(page, t, |row| terms(row, t, &free, true, false)).ok().filter(|v| v.len() == 1).map(|v| v[0].clone());
+        let (Some(a), Some(b)) = (read(a), read(b)) else { return Ok(None) };
+        let Some(same) = identical(&a, &b, &free) else { return Ok(None) };
+        let kind = if same { format!("成り立つ（真）: どの {} でも、類を {} と見た値が等しくなります", free.join(", "), p.name()) } else { format!("成り立たない（偽）: 類を {} と見た値は、{} によっては違います", p.name(), free.join(", ")) };
+        return Ok(Some(Answer::Own(Rc::new(move |_| Ok(Scene::new(kind.clone()))))));
+    }
     Ok(Some(Answer::Text(new, vec![format!("[ ] は、関係 {sign} の類。類を {} と見て計算しました", p.name())])))
 }
