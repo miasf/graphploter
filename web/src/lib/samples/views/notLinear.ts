@@ -31,9 +31,9 @@ export const SAMPLES: ViewSamples = {
         knob('n', 1, 1, 5, 1),
         { latex: R`\left\{\left(\frac{a+b\sqrt2}{n},\frac{a-b\sqrt2}{n}\right)\mid a\in\left\{-6n,\dots,6n\right\},b\in\left\{-5n,\dots,5n\right\}\right\}`, options: { color: BLUE, lineWidth: 4 } },
         { latex: 'y=x', options: { color: GRAY, opacity: 0.5 } },
-        { latex: R`f\left(a,b\right)=a-b\sqrt2`, options: hidden },
-        { latex: R`\forall a\in\mathbb{Q}\ \forall b\in\mathbb{Q}\ \forall c\in\mathbb{Q}\ \forall d\in\mathbb{Q}\ f\left(a+c,b+d\right)=f\left(a,b\right)+f\left(c,d\right)`, options: { color: GRAY } },
-        { latex: R`f\left(0,1\right)=\sqrt2f\left(1,0\right)`, options: { color: GRAY } },
+        { latex: R`\sigma\left(a+b\sqrt2\right)=a-b\sqrt2`, options: hidden },
+        { latex: R`\forall u,v\in\mathbb Q\left(\sqrt2\right),\ \sigma\left(u+v\right)=\sigma\left(u\right)+\sigma\left(v\right)`, options: { color: GRAY } },
+        { latex: R`\sigma\left(\sqrt2\right)=\sqrt2\,\sigma\left(1\right)`, options: { color: GRAY } },
       ],
     },
     {

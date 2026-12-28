@@ -273,7 +273,8 @@ export const GROUP: SampleGroup = {
       items: [
         knob('K', 1, 0, 30, 0.1),
         { latex: String.raw`y\left(3x^2+8x+5-y^2\right)=0`, options: { color: GRAY, lineWidth: 1.5 } },
-        { latex: String.raw`\left(x+iy\right)^3+4\left(x+iy\right)^2+5\left(x+iy\right)+K=0`, options: { color: RED, lineWidth: 5 } },
+        { latex: String.raw`s\in\mathbb C` },
+        { latex: 's^3+4s^2+5s+K=0', options: { color: RED, lineWidth: 5 } },
         { latex: String.raw`x^3 + 4x^2 + 5x + y = 0`, options: { color: PURPLE, lineWidth: 3, place: 'pane', pane: { range: ['-4', '1', '-1', '3'] } } },
         { latex: String.raw`y=K`, options: { color: ORANGE, place: 'pane' } },
       ],

@@ -44,12 +44,13 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2 行目は足した行（臨界線 x = ½）
-      label: 'ζ(x + iy) = 0 の点 — 実軸の負の偶数に並ぶ「自明な零点」と、臨界線 x = ½（灰色）の上の零点 y ≈ 14.13, 21.02, 25.01',
+      label: 'ζ(s) = 0 の点 — 実軸の負の偶数に並ぶ「自明な零点」と、臨界線 x = ½（灰色）の上の零点 y ≈ 14.13, 21.02, 25.01',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 14, xy: [-8, 4, -1, 26] },
       items: [
-        { latex: String.raw`\zeta(x + iy) = 0`, options: { color: '#c74440', lineWidth: 4 } },
+        { latex: String.raw`s\in\mathbb C` },
+        { latex: String.raw`\zeta\left(s\right)=0`, options: { color: '#c74440', lineWidth: 4 } },
         { latex: String.raw`x=\frac{1}{2}`, options: { color: GRAY, lineWidth: 1.5 } },
       ],
     },

@@ -91,6 +91,8 @@ const T = '(u_1,u_2,u_1u_2)'
 const box2 = [[1, { u: ['-1', '1'], v: ['-1', '1'] }]]
 check('u₁, u₂ の組の箱', ranges(raw`(u_1,u_2)\in[-1,1]^2`, T), box2)
 check('ベクトルの箱', ranges(raw`u\in[-1,1]^{2}`, raw`(u_{1},u_{2},u_{1}u_{2})`), box2)
+check('係数の文字に続く u₁', source(raw`u\in[-1,1]^2`, '(u_1,u_2,ku_1u_2+au_1^2)'), ['(u,v,kuv+au^(2))'])
+check('命令の中の字は番号つきの名前でない', source(raw`u\in[-1,1]^2`, raw`(u_1,u_2,\nu_1u_2)`), ['(u,v,{nu}_1v)'])
 check('違う区間の直積', ranges(raw`u\in[0,1]\times[0,\pi]`, T), [[1, { u: ['0', '1'], v: ['0', raw`\pi`] }]])
 check('1 つずつの範囲', ranges(raw`0\le u_1\le1`, raw`0\le u_2\le2`, 'P(u_1,u_2)=(u_1,u_2,1)'), [[2, { u: ['0', '1'], v: ['0', '2'] }]])
 check('計算エンジンへ渡す文は u, v', source(raw`u\in[-1,1]^2`, T), ['(u,v,uv)'])

@@ -162,9 +162,9 @@ export const GROUP: SampleGroup = {
       items: [{ latex: String.raw`\lvert x\rvert^{1/3}+\lvert y\rvert^{1/3}=1` }],
     },
     {
-      label: '複素数のフェルマー三次 (x+iy)³+(z+iw)³ = 1（4 次元に広がる曲線）',
+      label: '複素数のフェルマー三次 z³ + w³ = 1（4 次元に広がる曲線）',
       view: { dims: 4, half: 5 },
-      items: [{ latex: String.raw`(x+iy)^3+(z+iw)^3=1` }],
+      items: [{ latex: String.raw`\left(z,w\right)\in\mathbb C^2` }, { latex: 'z^3+w^3=1' }],
     },
     {
       label: 'デカルトの卵形線（2 つの焦点からの距離の和 r₁ + 2r₂ = 4）',
