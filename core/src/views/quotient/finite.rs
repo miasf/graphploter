@@ -21,7 +21,7 @@ const SHOWN: usize = 12;
 type Point = Vec<Num>;
 
 /// 商の文の、台と関係の文と、その後ろ
-fn parts(text: &str) -> Option<(&str, &str, &str)> {
+pub(super) fn parts(text: &str) -> Option<(&str, &str, &str)> {
     let rest = super::super::set_of_sets::bare(text).strip_prefix(FINITE.strip_suffix('(')?)?;
     let end = matching(rest)?;
     let inner = &rest[1..end];
@@ -36,18 +36,18 @@ pub(crate) fn is_quotient(text: &str) -> bool {
     parts(text).is_some_and(|p| p.2.trim().is_empty())
 }
 
-struct Classes {
-    points: Vec<Point>,
+pub(super) struct Classes {
+    pub(super) points: Vec<Point>,
     /// 要素ごとの、類の番号
-    class: Vec<usize>,
-    count: usize,
+    pub(super) class: Vec<usize>,
+    pub(super) count: usize,
 }
 
 fn expr(p: &Point) -> Vec<Expr> {
     p.iter().map(Num::expr).collect()
 }
 
-fn text(p: &Point) -> String {
+pub(super) fn text(p: &Point) -> String {
     let v: Vec<String> = p.iter().map(|n| n.q.as_ref().map_or_else(|| number_text(n.v), |q| q.0.to_string().replace('-', "−"))).collect();
     if v.len() == 1 { v[0].clone() } else { format!("({})", v.join(", ")) }
 }
@@ -65,12 +65,12 @@ pub(super) fn parse(t: &str) -> Result<SetE, String> {
 }
 
 /// 関係を示す文字（断る文に出す）
-fn sign(rel: &str) -> String {
+pub(super) fn sign(rel: &str) -> String {
     if name_of(rel).is_some() || rel.chars().count() == 1 { crate::relation::sign_text(rel) } else { "R".into() }
 }
 
 /// 類に分ける。同値関係でなければ、壊れた組を示した誤り
-fn classes(set: &str, rel: &str) -> Result<Classes, String> {
+pub(super) fn classes(set: &str, rel: &str) -> Result<Classes, String> {
     let params = crate::expand::sliders();
     crate::views::note_sliders(set, &params);
     crate::views::note_sliders(rel, &params);
@@ -149,7 +149,7 @@ pub(super) fn parted(set: &str, rel: &str) -> Option<Result<Parted, String>> {
     Some(classes(set, rel).and_then(sorted))
 }
 
-fn sorted(c: Classes) -> Result<Parted, String> {
+pub(super) fn sorted(c: Classes) -> Result<Parted, String> {
     let points = c.points.iter().map(written).collect::<Result<_, _>>()?;
     let shown = |p: &Point| -> String { if let [n] = p.as_slice() { crate::generic::atoms::name_of(n.v).unwrap_or_else(|| text(p)) } else { crate::generic::atoms::shown(&text(p)) } };
     Ok(Parted { points, shown: c.points.iter().map(shown).collect(), at: c.points.iter().map(|p| p.iter().map(|n| n.v).collect()).collect(), class: c.class })
@@ -192,6 +192,9 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     };
     let Some((set, rel, rest)) = parts(body).filter(|p| p.2.trim().is_empty()) else { return Ok(Shaped::No) };
     let _ = rest;
+    if let Some(s) = super::integers::row(row, set, rel) {
+        return s;
+    }
     let c = classes(set, rel)?;
     let name = name_of(set).map_or_else(|| "A".to_string(), |n| crate::expand::pretty_name(&n));
     let mut scene = Scene::new(format!("商 {name}/{}（{} 個の類）", sign(rel), c.count));

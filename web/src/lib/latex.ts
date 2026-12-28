@@ -1162,8 +1162,8 @@ const GATHERED = /@big(?:cup|cap)\([^()]*\)\s*$/
 const TOPOLOGY_PLACE = /(?:∂|@(?:cl|interior|ext)|@(?:rel(?:cl|int|bd|ext)|bigcup|bigcap)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))\(?$/
 /** 部分空間の中での演算の名前 */
 const RELATIVE: Record<string, string> = { '∂': '@relbd', '@cl': '@relcl', '@interior': '@relint', '@ext': '@relext' }
-/** 部分空間の下付きに書いた集合の式か（区間・波括弧・ℝ・集合の演算） */
-const isSpaceText = (t: string) => isIntervalText(t) || /^[ℝℤℕℚ]$|[⦃∪∩∖△]/.test(t)
+/** 部分空間の下付きに書いた集合の式か（区間・波括弧・ℝ・単位円周 S^1・集合の演算） */
+const isSpaceText = (t: string) => isIntervalText(t) || /^[ℝℤℕℚ]$|^[SD]\^\([1-3]\)$|[⦃∪∩∖△]/.test(t)
 /** 集合の集合の行か（文書 26 の SN21。波括弧を、入れ子でも 1 要素でも全部 ⦃…⦄ にする。[`nestsSets`]） */
 let setsOfSets = false
 
@@ -5128,10 +5128,12 @@ function jacobian(a: string, b: string): string | null {
  */
 function derivative(a: string, b: string): string | null {
   // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
-  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/)
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/) ?? bracedGreek(a, b)
   if (!num) return null
   const den = b.replace(/\s+/g, '')
-  const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?)(?:\^\((\d+)\))?(?=d|∂|$)/g)]
+  const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?|\{[A-Za-z]+\})(?:\^\((\d+)\))?(?=d|∂|$)/g)]
+  // dμ/dλ は測度の密度（@diff にしない）
+  if (num[1] === 'd' && /\{/.test(den) && (/^(?:mu|nu|\{\w+\})$/.test(num[3] ?? '') || (den === 'd{lambda}' && /^[A-Z]$/.test(num[3] ?? '')))) return null
   if (parts.length === 0 || parts.map((m) => m[0]).join('') !== den) return null
   if (parts.some((m) => m[1] !== num[1])) return null
   const order = Number(num[2] ?? 1)
@@ -5141,6 +5143,11 @@ function derivative(a: string, b: string): string | null {
   const mark = num[1] === 'd' && !num[3] && parts.length === 1 && /^[xyt]$/.test(parts[0][2]) ? TOTAL : ''
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** 波括弧で写すギリシャ文字の \frac{d\omega}{dt}・\frac{\partial\omega}{\partial x}（分母が英字の変数のとき。dλ/dμ は測度の密度） */
+function bracedGreek(a: string, b: string): RegExpMatchArray | null {
+  return /^(?:(?:d|∂)[a-z](?:\^\(\d+\))?)+$/.test(b.replace(/\s+/g, '')) ? a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?(\{[A-Za-z]+\}(?:\([^()=]*\))?)$/) : null
 }
 
 /** 常微分 \frac{d}{dx}(…) の仮の印。行の文が決まったところで totalMark が、空白か無しにする */

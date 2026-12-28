@@ -1,5 +1,6 @@
 <script lang="ts">
   // アプリの画面全体。左に式の一覧、右に3D表示。
+  import { withIntegrandArguments } from './lib/bareIntegrand'
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
@@ -193,6 +194,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
+  import { odeTakenNames, odeLine } from './lib/odeSystems'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
@@ -1594,9 +1596,11 @@
    * 変わったら、方程式の行と条件の行を計算し直す
    */
   const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : it.odeStates })))
-  const odeGiven = $derived(givenConditions(odeRows))
+  /** ほかの行・スライダーが決めた名前（別々の行の連立の状態には使わない。odeSystems.ts） */
+  const odeTaken = $derived(odeTakenNames(items.filter((it) => !isAux(it)).map((it) => it.latex)))
+  const odeGiven = $derived(givenConditions(odeRows, odeTaken))
   /** 解の値 y(2) を使う行 → その解を決める方程式の行（条件つき）。変わったら、使う行を計算し直す */
-  const odeUses = $derived(solutionUses(odeRows, odeGiven))
+  const odeUses = $derived(solutionUses(odeRows, odeGiven, odeTaken))
   let odeUsesSeen = new Map<number, string>()
   $effect(() => {
     const [now, before] = [odeUses, odeUsesSeen]
@@ -5448,7 +5452,9 @@
       item.usedParams = []
       scheduleExact(item, '', true)
       item.info = owner
-        ? '微分方程式の条件（いちばん近い方程式の行の解に使っています）'
+        ? odeLine(item.latex)
+          ? '連立の微分方程式の 1 つ（絵は、連立のいちばん上の式の行）'
+          : '微分方程式の条件（いちばん近い方程式の行の解に使っています）'
         : `微分方程式の条件（使う方程式の行がありません。${loose!.join(', ')} の方程式で、この条件をまだ書いていない行に付きます）`
       noteDefinition(item, null, '')
       return
@@ -7789,7 +7795,7 @@
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
     const d = integralDisplay(
-      item.latex,
+      withIntegrandArguments(item.latex, items.map((it) => it.latex)),
       item.integralProgress ?? 1,
       arrowScale(),
       flat,
@@ -10711,6 +10717,9 @@
     if (item.coordSys !== undefined && coordOf(item)) return null
     if (mapOf(item)) return null
     if (item.param && !COORD_PARAM_NAMES.has(item.param.name)) return null
+    // 微分方程式 \dot\theta=\omega の θ は、座標でなく時間で変わる状態
+    const states = odeLine(item.latex)
+    if (states && [...states.unknowns.keys()].some((n) => COORD_PARAM_NAMES.has(n))) return null
     let text: string
     try {
       text = rowText(item.latex, item.view)
@@ -10728,6 +10737,7 @@
       const d = defNameOf(it)
       if (d) defined.add(d)
       if (it.param) defined.add(it.param.name)
+      else for (const n of odeLine(it.latex)?.unknowns.keys() ?? []) if (COORD_PARAM_NAMES.has(n)) defined.add(n)
       if (own && it.visible && !it.param && !isAux(it)) {
         try {
           for (const n of nonCoordUses(rowText(it.latex, it.view))) nonCoord.add(n)
@@ -14329,9 +14339,10 @@
   /** 3 重積分の行の、断面の積分を頼む式（cases(f, 領域) = 0。3 重積分でなければ undefined） */
   function integralCases(item: PlotItem): string | undefined {
     // 画面を描き直すたび（断面の再生中は毎コマ）に呼ばれるので、式ごとに覚える（範囲の欄の中身も鍵に入れる）
-    const memoKey = `${item.latex}\u0000${item.integralTarget ?? 0}\u0000${JSON.stringify(regions)}`
+    const full = withIntegrandArguments(item.latex, items.map((it) => it.latex))
+    const memoKey = `${full}\u0000${item.integralTarget ?? 0}\u0000${JSON.stringify(regions)}`
     if (casesMemo.has(memoKey)) return casesMemo.get(memoKey)
-    const d = integralDisplay(item.latex, 1, 1, true, false, undefined, item.integralTarget ?? 0)
+    const d = integralDisplay(full, 1, 1, true, false, undefined, item.integralTarget ?? 0)
     const cases = d && !('error' in d) ? d.cases : undefined
     if (casesMemo.size > 200) casesMemo.clear()
     casesMemo.set(memoKey, cases)

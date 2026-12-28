@@ -121,9 +121,20 @@ fn opened(line: &str, sheet: &Sheet) -> Option<String> {
         at = k + 1;
         let (Some(from), Some(len)) = (left_operand(&out[..k]), right_operand(&out[k + 1..])) else { continue };
         let (a, r) = (out[from..k].trim().to_string(), out[k + 1..k + 1 + len].trim().to_string());
-        if !is_carrier(&a, sheet) || !is_relation(&r, sheet) {
+        // 2ℤ の ℤ ではない
+        let integers = crate::views::quotient::integer_carrier(&a).is_some() && !out[..from].trim_end().ends_with(|c: char| c.is_alphanumeric());
+        if !integers && !is_carrier(&a, sheet) {
             continue;
         }
+        // その場に書いた条件 (a≡b)・(n∼−n)
+        let made = if is_relation(&r, sheet) {
+            None
+        } else if let Some(t) = crate::views::quotient::inline_relation(&r).filter(|_| integers && r.starts_with('(')) {
+            Some(t)
+        } else {
+            continue;
+        };
+        let r = made.unwrap_or(r);
         // 2 変数の文 R(x,y) は、2 つ組の集合に
         let rel = bare(&r);
         let stated = sheet.lines.iter().any(|l| predicate(l).is_some_and(|n| Some(n) == name_of(rel)) && crate::parser::relation_head(l).is_none());

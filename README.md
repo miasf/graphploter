@@ -2349,6 +2349,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\pi_x[A\cap B]=\pi_x[A]\cap\pi_x[B]$ の真偽も調べる
   - **引数や定義を略した書き方**（`textbook/abbreviations.rs`）: $\int_0^1f\,dx$・$\iint_Df\,dA$・$\int_0^1fg\,dx$、$D_xf(x)$・$D_x^2f(x)$、行列の $A^t$・$A^H$、
     $\mathfrak R(z)$・$\operatorname{Ln}z$・$\operatorname{frac}(x)$・$\operatorname{Vol}(\{\dots\})$、$X\sim B(10,0.3)$ と $E[X]$。同じ名前を自分で決めてあれば、そちらを使う
+  - **整数を関係で割った商** $\mathbb Z/{\sim}$・$\mathbb N_0/{\sim}$・$\mathbb Z/(a\equiv b\pmod4)$・$\mathbb Z/(n\sim n+4)$・$\mathbb Z/(n\sim-n)$（`views/quotient/integers.rs`）: 同値関係だと示せて、くり返しの周期も示せたときだけ、
+    類の数を言う（$\lvert\mathbb Z/{\sim}\rvert=4$ の真偽も）。周期が無ければ（$a^2=b^2$）、0 の近くの元だけを分けて見せる
+  - **集合まわりの略した書き方**（同じ所）: 導集合 $\{\frac1n\mid n\in\mathbb N\}'$、部分空間の中の閉包 $\overline A^{X}$、点から集合までの距離 $d(x,A)$、像の上限 $\sup g[S]$、
+    $\overline{\mathbb Q\times\mathbb Z}$、$\gcd(p,q)=1$ と書いた $p,q$ は整数、曲線から点を除いた $T\setminus\{(1,0)\}$、4 成分以上の箱に名前を付けた $X=[-1,1]^4$
   - **平面・空間の集合の閉包・内部・境界の主張** $\overline A=A$・$\partial A=\overline A\setminus\operatorname{int}A$・$\overline{A\cap B}=\overline A\cap\overline B$（`core/src/belongs/regions.rs`）:
     偽なら反例の点。真は「表示範囲の格子で確かめた。証明ではない」と書く
   - **留数の公式** $\left.\frac d{dz}\bigl(z^2f(z)\bigr)\right|_{z=0}$・$\lim_{z\to i}\frac d{dz}\frac{(z-i)^2}{(z^2+1)^2}$: 極の点では式が決まっていないので、続けた値（そこへ近づけた極限）で答え、そう注に書く（文字が $z$・$w$・$\zeta$ のとき）
@@ -5413,6 +5417,9 @@ $\operatorname{act}(S, f, g, \dots)$: 図形 $S$ を、写像 $f, g, \dots$ と�
 
 状態に好きな文字を使った微分方程式の系を、カンマで並べて 1 行に書く。
 
+- **式を別々の行に書く**（`web/src/lib/odeSystems.ts`）: `\dot\theta=\omega` の行と `\dot\omega=-\sin\theta` の行は、同じ行に並べたのと同じ 1 つの連立。条件 `\theta(0)=1` も別の行でよい。絵はいちばん上の式の行に描き、
+  条件がそろえば `x(1)` は値、`x(\pi)=-1` は真偽になる。ほかの行で決めた関数・スライダーの文字はまとめない。`y'=x-y` の $x$ は独立変数とも読めるので、$\dot y$・$\frac{dy}{dt}$ と書いたときだけ $x$ の行とまとめる。
+  微分方程式の中の $\theta$・$r$ は、極座標でなく時間で変わる状態
 - 書き方: $q' = p,\ p' = -\sin q$・$\dot q = p$・$\frac{dq}{dt} = p$・2 階以上の $q'' = -\sin q$・番号つきの $x_1'' = \dots$・ギリシャ文字。1 本だけの $N' = rN(1 - \frac NK)$ なら、横は時間 $t$。
   $x, y, z$ だけの系（$x' = y,\ y' = -x$）と 1 本だけの $y' = \dots$ は、今までの常微分方程式の行のまま
 - 初めの条件は同じ行に $q(0) = 1$。値はリスト $[0.1, 1, 3]$ でもよい（組ごとに 1 本）。書いていなければ状態は 1・導関数は 0 と仮に置いて、そう知らせる（行に足すボタンも出る）。初めの点はつかんで動かせる

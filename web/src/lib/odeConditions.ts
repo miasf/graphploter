@@ -2,6 +2,10 @@
 // 計算エンジンは行の条件を初期値・初期時刻の欄より優先して解く（core/src/equation.rs の ode_line）。ここでは欄と行を同じ値にそろえる
 
 import { latexToText } from './latex.ts'
+import { bare, baseOf, odeSystems, type OdeSystem } from './odeSystems.ts'
+
+/** 状態の名前になるギリシャ文字 */
+const GREEK = /^\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega)$/
 
 /** 行の中の条件 1 つ */
 export interface OdeCondition {
@@ -126,7 +130,8 @@ export function odeConditions(latex: string): OdeCondition[] {
     } catch {
       return
     }
-    if (!/^[A-Za-z]'*$/.test(name)) return
+    name = bare(name)
+    if (!/^[A-Za-z]'*$/.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
     let v = eq + 1
     while (v < p.to && SPACE.has(toks[v].t)) v++
     if (v >= p.to) return
@@ -262,7 +267,7 @@ function lettersIn(latex: string): Set<string> {
   for (let k = 0; k < toks.length; k++) {
     if (toks[k].t === '_') {
       if (toks[++k]?.t === '{') while (k < toks.length && toks[k].t !== '}') k++
-    } else if (/^[A-Za-z]$/.test(toks[k].t) && toks[k + 1]?.t !== '_') out.add(toks[k].t)
+    } else if ((/^[A-Za-z]$/.test(toks[k].t) || GREEK.test(toks[k].t)) && toks[k + 1]?.t !== '_') out.add(toks[k].t.replace('\\', ''))
   }
   return out
 }
@@ -273,13 +278,13 @@ function lettersIn(latex: string): Set<string> {
  */
 function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
   const used = lettersIn(c.at)
-  return ![c.label[0], 'x', 'y', 'z', 't', ...states.map((s) => s[0])].some((n) => used.has(n))
+  return ![baseOf(c.label), 'x', 'y', 'z', 't', ...states.map(baseOf)].some((n) => used.has(n))
 }
 
 /** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
 export function initialRow(latex: string): OdeCondition[] | null {
   // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
-  if (!/^[\s\\,;:!~]*[A-Za-z]\s*(?:['’^{(\\]|$)/.test(latex) || !latex.includes('=')) return null
+  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(\\]|$)/.test(latex) || !latex.includes('=')) return null
   const toks = tokenize(latex)
   const conds = odeConditions(latex)
   const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
@@ -296,7 +301,25 @@ export function looseCondition(latex: string): string[] | null {
   return [...new Set(conds.map((c) => c.label[0]))]
 }
 
-/** 方程式の行に付く、別の行の条件 */
+/** 一覧の行。`states` は計算エンジンが返した状態の成分の名前 */
+export interface OdeRow {
+  id: number
+  latex: string
+  states?: string[]
+}
+
+/** 連立の行は、文から読んだ状態の名前と、残りの行もつないだ式に。残りの式の行は状態を持たない */
+function joinedRows(rows: OdeRow[], systems: OdeSystem[]): OdeRow[] {
+  if (systems.length === 0) return rows
+  const latexOf = (id: number) => rows.find((r) => r.id === id)!.latex.trim()
+  return rows.map((r) => {
+    const own = systems.find((s) => s.owner === r.id)
+    if (own) return { id: r.id, latex: [r.id, ...own.members].map(latexOf).join(',\\ '), states: own.states }
+    return systems.some((s) => s.members.includes(r.id)) ? { id: r.id, latex: r.latex } : r
+  })
+}
+
+/** 方程式の行に付く、別の行の条件（と、連立の残りの式の行） */
 export interface GivenConditions {
   /** `,` でつないだ条件（方程式の後ろに足す） */
   latex: string
@@ -308,10 +331,16 @@ export interface GivenConditions {
  * 条件だけの行を、常微分方程式の行に割り当てる（文書 33 の TI7）。同じ行に並べて書いたのと同じ意味にする。
  * 条件の文字を全部未知関数に持つ、いちばん近い上の方程式に付ける（上に無ければ、いちばん近い下）。
  * 方程式の行が自分で同じ成分の条件を持っていれば、そちらを使い、別の行の条件は付けない。
- * 解が 1 つに決まる数（成分の数）だけそろったら、それより下の $y(2)=2$ は条件でなく、解の値の主張（[`solutionUses`]）。`states` は計算エンジンが返した状態の名前
+ * 解が 1 つに決まる数（成分の数）だけそろったら、それより下の $y(2)=2$ は条件でなく、解の値の主張（[`solutionUses`]）。`states` は計算エンジンが返した状態の名前。
+ * 別々の行に書いた連立（odeSystems.ts）は、残りの式の行も条件と同じように、いちばん上の式の行に付ける
  */
-export function givenConditions(rows: { id: number; latex: string; states?: string[] }[]): Map<number, GivenConditions> {
+export function givenConditions(given: OdeRow[], taken?: ReadonlySet<string>): Map<number, GivenConditions> {
   const out = new Map<number, GivenConditions>()
+  const systems = odeSystems(given, taken)
+  const rows = joinedRows(given, systems)
+  for (const s of systems) {
+    if (s.members.length > 0) out.set(s.owner, { latex: s.members.map((id) => given.find((r) => r.id === id)!.latex.trim()).join(',\\ '), rows: [...s.members] })
+  }
   if (!rows.some((r) => r.states?.length)) return out
   const count = new Map<number, number>()
   rows.forEach((row, k) => {
@@ -338,8 +367,9 @@ export function givenConditions(rows: { id: number; latex: string; states?: stri
  * 解の値 $y(2)$・$x'(0)$ を使う行に、その解を決める方程式の行（条件を付けた LaTeX）を割り当てる。行の id → LaTeX。
  * 条件がそろって解が 1 つに決まる方程式だけ。いちばん近い上、無ければいちばん近い下
  */
-export function solutionUses(rows: { id: number; latex: string; states?: string[] }[], given: Map<number, GivenConditions>): Map<number, string> {
+export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>, taken?: ReadonlySet<string>): Map<number, string> {
   const out = new Map<number, string>()
+  const rows = joinedRows(list, odeSystems(list, taken)).map((r, k) => ({ ...r, latex: list[k]!.latex }))
   const whole = (r: (typeof rows)[number]) => (given.has(r.id) ? `${r.latex},\\ ${given.get(r.id)!.latex}` : r.latex)
   const settled = rows.map((r) => {
     if (!r.states?.length) return false
@@ -353,13 +383,13 @@ export function solutionUses(rows: { id: number; latex: string; states?: string[
     const toks = tokenize(row.latex).filter((t) => !SPACE.has(t.t))
     const called = new Set<string>()
     toks.forEach((t, i) => {
-      if (!/^[A-Za-z]$/.test(t.t)) return
+      if (!/^[A-Za-z]$/.test(t.t) && !GREEK.test(t.t)) return
       let j = i + 1
       while (toks[j]?.t === "'" || toks[j]?.t === '’') j++
       if (toks[j]?.t === '\\left') j++
-      if (toks[j]?.t === '(') called.add(t.t)
+      if (toks[j]?.t === '(') called.add(t.t.replace('\\', ''))
     })
-    const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(s[0]))
+    const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(baseOf(s)))
     const near = rows.slice(0, k).findLastIndex(fits)
     const at = near >= 0 ? near : rows.findIndex((r, n) => n > k && fits(r, n))
     if (at >= 0) out.set(row.id, whole(rows[at]))

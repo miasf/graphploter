@@ -552,6 +552,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if whole(text) || definition(text).is_some_and(|d| whole(d.1)) {
         return Ok(Shaped::No);
     }
+    // 整数の台を関係で割った商の、類の数 |ℤ/∼|
+    if let Some(s) = super::quotient::integers::count(row, text) {
+        return s;
+    }
     PARTIAL.with(|p| p.set(false));
     let defs = crate::expand::current_defs();
     if let Some(t) = defs.views.iter().filter(|c| c.label == LABEL && c.line == text).find_map(|c| c.data.clone()?.downcast::<numerals::Tower>().ok()) {

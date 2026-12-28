@@ -902,7 +902,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     }
     // 関係の定義の行（平面の点どうしの関係）は、今までの説明のまま。点を座標の名前で書いた S = {(x, y, z, w) ∣ …} と、
     // 成分に式のある P = {(i, i², k, −k) ∣ …} は、4 次元の図形
-    if name.is_some() && !(single && k > 4) && !crate::relation::figure(&set) && !crate::relation::spelled(&set) {
+    // 書いた直積 X = [−1, 1]⁴ も（有限集合どうしの直積は、今までの説明）
+    let product = matches!(&set, SetE::Product(_)) && finite_count(&set, 0).is_none();
+    if name.is_some() && !(single && k > 4) && !product && !crate::relation::figure(&set) && !crate::relation::spelled(&set) {
         return Ok(Shaped::No);
     }
     let count = match finite_count(&set, 0) {

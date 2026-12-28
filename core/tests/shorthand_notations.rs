@@ -91,3 +91,79 @@ fn letters_that_stand_for_operations() {
     equal(&[], "{frac} (2.75)", "3/4", "1/4");
     equal(&[], "{frak_I} (1+2i)", "2", "1");
 }
+
+#[test]
+fn small_set_notations() {
+    // 導集合・部分空間の中の閉包
+    check(&[], "0∈⦃1/n∣n∈ℕ⦄ '", true);
+    check(&[], "1∈⦃1/n∣n∈ℕ⦄ '", false);
+    assert!(list(&[]).shape("@cl((0,1))^((0,∞))").kind.contains("(0, 1]"));
+    // 括弧の中の [0,1]²
+    check(&[], "(1,1)∈([0,1]^(2)∪[1,2]^(2))∖⦃(1,1)⦄", false);
+    check(&[], "(1/2,1)∈([0,1]^(2)∪[1,2]^(2))∖⦃(1,1)⦄", true);
+    // 集合までの距離
+    check(&["A=⦃x∣1<=x<=2⦄"], "0∈⦃x∣d(x,A)=1⦄", true);
+    check(&["A=⦃x∣1<=x<=2⦄"], "0.5∈⦃x∣d(x,A)=1⦄", false);
+    // 閉包の直積
+    assert!(list(&[]).shape("conj(ℚ×ℤ)").kind.starts_with("ℝ×ℤ"));
+    check(&[], "(2∣4)", true);
+    check(&[], "(3∣4)", false);
+}
+
+#[test]
+fn elements_named_by_a_letter() {
+    // 中心から [0, 1] の端までは 1/2
+    let s = "S=⦃s∣@exists(y,0,1) @forall(x,0,1) abs(x-y)<=s⦄";
+    check(&[s], "0.6∈S", true);
+    check(&[s], "0.4∈S", false);
+    let t = "T=⦃(s,t^2)∣0<=t<=s⦄";
+    check(&[t], "(2,1)∈T", true);
+    check(&[t], "(1,2)∈T", false);
+}
+
+#[test]
+fn suprema_of_images() {
+    let rows = ["g(x)=x^(2)", "S=[0,3)"];
+    for (op, value) in [("supof", 9.0), ("infof", 0.0)] {
+        for call in [format!("@{op}(g) @gauss(S)"), format!("@{op}(g) (S)")] {
+            let s = list(&rows);
+            let k = s.shape(&call).kind;
+            assert!(k.contains(&format!("= {value}")), "{call}: {k}");
+        }
+    }
+}
+
+#[test]
+fn whole_letters_and_removed_points() {
+    // 分母が 8 以下の既約分数は 23 個
+    let f = "F=⦃((p)/(q))∣1<=q<=8,0<=p<=q,gcd(p,q)=1⦄";
+    check(&[f], "abs(F)=23", true);
+    check(&[f], "abs(F)=24", false);
+    let t = "T=⦃(cos t,sin t)∣0<=t<2pi⦄";
+    check(&[t], "(1,0)∈T∖⦃(1,0)⦄", false);
+    check(&[t], "(0,1)∈T∖⦃(1,0)⦄", true);
+    assert!(list(&[t]).shape("T∖⦃(1,0)⦄").solid > 6.0);
+}
+
+#[test]
+fn named_boxes_with_many_components() {
+    for (line, k) in [("X=([-1,1]×[-1,1]×[-1,1]×[-1,1])", 4), ("X=([-1,1]×[-1,1]×[-1,1]×[-1,1]×[-1,1])", 5)] {
+        let s = list(&[]).shape(line);
+        assert!(s.kind.contains(&format!("次元を {k} に")), "{line}: {}", s.kind);
+    }
+    let x = "X=([-1,1]×[-1,1]×[-1,1]×[-1,1])";
+    check(&[x], "(0,0,0,1)∈X", true);
+    check(&[x], "(0,0,0,2)∈X", false);
+}
+
+#[test]
+fn letters_that_are_not_bare_functions() {
+    // 添字の J_F は関数の値ではない: ∫₀¹∫₀¹ |det J_F| = ∫∫ 4(u²+v²) = 8/3
+    check(&["F(u,v)=(u^(2)-v^(2),2uv)"], "@int(v,0,1)(@int(u,0,1)(abs( @det J_(F)(u,v))))=8/3", true);
+    // gcd に使った文字でも、元に出てこない n は外の引数
+    let a = "a(n)=abs(⦃k∣(k∈ℕ)∧(1<=k<=n, gcd (k,n)=1)⦄)";
+    check(&[a], "a(10)=4", true);
+    check(&[a], "a(10)=5", false);
+    // 線分までの距離・商の類の距離は、前からの読み
+    assert!(list(&[]).shape("⦃p∣d(p,((-2,0),(2,0)))<1⦄").kind.contains("領域"));
+}

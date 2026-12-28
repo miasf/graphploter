@@ -296,6 +296,8 @@ pub(crate) fn finite_elements(point: &Expr, cond: &Formula, params: &Params) -> 
 }
 
 pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 束縛する名前（条件で範囲を決めていない {(s, t²) ∣ 0 ≤ t ≤ s} の s も）
+    let own = crate::bound::names(point, cond, &|n| params.contains_key(n));
     let point = crate::expand::expand(point, params)?;
     let mut items = match point {
         Expr::Tuple(items) => items,
@@ -344,6 +346,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     names.retain(|n| !params.contains_key(n));
     let mut declared = Vec::new();
     declared_inputs(&cond, params, &mut declared);
+    declared.extend(own);
     if let Some(name) = names.iter().find(|n| {
         equation::coord_index(n).is_none()
             && !equation::is_param_var(n)

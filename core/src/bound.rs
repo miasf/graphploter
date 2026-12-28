@@ -4,6 +4,7 @@
 //! 要素の名前は、次の順に決める（SN3・D9）:
 //! 1. 条件が宣言している名前（[`declared`]）は、同じ名前のスライダーがあっても束縛
 //! 2. 要素が別々の名前だけの組で、座標の名前が無ければ、条件に出てくる名前は束縛
+//!    （成分が名前だけの {(s, t²) ∣ 0 ≤ t ≤ s} の s と、{s ∣ ∃t ∀u |t − u| ≤ s} の s も。スライダーか外の番号があれば、そちら）
 //! 3. 座標と、スライダーでない媒介変数（t・u・v）は束縛
 //! 4. ほかは外の名前
 //!
@@ -34,6 +35,11 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
     let coordinate = |n: &str| coord_index(shown(n)).is_some();
     let any_coordinate = elements.iter().any(|n| coordinate(n));
     let whole_tuple = !any_coordinate && distinct_names(point).is_some_and(|v| v.len() >= 2);
+    let items = match point {
+        Expr::Tuple(items) => items.as_slice(),
+        e => std::slice::from_ref(e),
+    };
+    let lone = |n: &str| !any_coordinate && !outer(n) && items.iter().any(|e| matches!(e, Expr::Var(v) if v == n));
     let mut found: Vec<String> = elements
         .iter()
         .filter(|n| {
@@ -42,6 +48,7 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
                 || (coordinate(n) && !slider(n))
                 || (is_param_var(n) && !slider(n) && !(index(n) && (any_coordinate || !given.is_empty() || !used)))
                 || (whole_tuple && used && !(index(n) && !given.is_empty()))
+                || (used && lone(n))
         })
         .cloned()
         .collect();

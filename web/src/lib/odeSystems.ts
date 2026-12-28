@@ -1,0 +1,160 @@
+// 別々の行に書いた連立の微分方程式 \dot x=v ／ \dot v=-x を、1 行に並べて書いたのと同じ連立として読む。
+// 計算エンジンは 1 行の連立（`x'=v,v'=-x`。core/src/views/states.rs）を解くので、ここではどの行どうしが 1 つの連立かだけを決める。
+// 番号の付いた連立 \dot x_i=… は計算エンジンが自分でまとめる（views/numberedOde.ts）
+
+import { latexToText } from './latex.ts'
+
+const GREEK = 'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega'
+const NAME = `(\\{?(?:[A-Za-z]|${GREEK})\\}?)`
+const PRIMED = new RegExp(`^${NAME}('+)(?:\\(t\\))?$`)
+const LEIBNIZ = new RegExp(`^@diff\\(t(?:,(\\d))?\\)${NAME}(?:\\(t\\))?$`)
+const CONDITION = new RegExp(`^${NAME}'*\\(.+\\)$`)
+const DEFINITION = new RegExp(`^${NAME}(?:\\([A-Za-z](?:,[A-Za-z])*\\))?=`)
+
+/** 名前の波括弧を除く（{theta} → theta） */
+export const bare = (name: string) => name.replace(/[{}]/g, '')
+/** 状態の成分の名前 x'' から、文字だけ */
+export const baseOf = (label: string) => label.replace(/'+$/, '')
+
+/** 微分方程式だけの行 */
+export interface OdeLine {
+  /** 未知関数の名前と階数 */
+  unknowns: Map<string, number>
+  /** 行が使う文字 */
+  letters: Set<string>
+  /** 時間の微分だと書いてある（\dot x・dx/dt・x'(t)）。y'=x-y は x の関数の方程式とも読める */
+  timed: boolean
+}
+
+function topLevel(text: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let from = 0
+  for (let k = 0; k <= text.length; k++) {
+    const c = text[k]
+    if (c === undefined || (c === ',' && depth === 0)) {
+      out.push(text.slice(from, k))
+      from = k + 1
+    } else if ('([{⟦⦃'.includes(c)) depth++
+    else if (')]}⟧⦄'.includes(c)) depth--
+  }
+  return out
+}
+
+/** 行の文字（関数の名前・番号の付いた名前・\begin{…} の中は数えない） */
+function lettersOf(latex: string): Set<string> {
+  const plain = latex.replace(/\\(?:operatorname|mathrm|text|begin|end)\s*\*?\s*\{[^{}]*\}/g, ' ').replace(/\\?[A-Za-z]+_(?:\{[^{}]*\}|.)/g, ' ')
+  const out = new Set<string>()
+  for (const m of plain.matchAll(/\\([A-Za-z]+)|([A-Za-z])/g)) out.add(m[1] ?? m[2]!)
+  return out
+}
+
+/** 微分方程式（と、その初めの条件）だけの行。ほかの部分が混ざれば null */
+export function odeLine(latex: string): OdeLine | null {
+  // 速い見分け
+  if (!latex.includes('=') || !/['’]|\\d{1,3}ot(?!s)|\\prime|\\frac/.test(latex)) return null
+  let known = READ.get(latex)
+  if (known === undefined) {
+    known = readLine(latex)
+    if (READ.size > 500) READ.clear()
+    READ.set(latex, known)
+  }
+  return known
+}
+
+/** 読んだ行（一覧の全部の行について何度も聞かれるので覚える） */
+const READ = new Map<string, OdeLine | null>()
+
+function readLine(latex: string): OdeLine | null {
+  let text: string
+  try {
+    text = latexToText(latex).replace(/\s+/g, '').replace(/′/g, "'")
+  } catch {
+    return null
+  }
+  if (/[<>≤≥∈≠]/.test(text)) return null
+  const unknowns = new Map<string, number>()
+  for (const part of topLevel(text)) {
+    const sides = part.split('=')
+    if (sides.length !== 2 || sides[1] === '') return null
+    const [a, b] = [PRIMED.exec(sides[0]!), LEIBNIZ.exec(sides[0]!)]
+    const name = a ? bare(a[1]!) : b ? bare(b[2]!) : null
+    if (name === null) {
+      if (CONDITION.test(sides[0]!)) continue
+      return null
+    }
+    if (name === 't' || unknowns.has(name)) return null
+    unknowns.set(name, a ? a[2]!.length : Number(b![1] ?? 1))
+  }
+  if (unknowns.size === 0) return null
+  return { unknowns, letters: lettersOf(latex), timed: /\\d{1,3}ot(?!s)|\\frac\s*\{\s*d|\(t\)/.test(latex.replace(/\\left|\\right|\s/g, '')) }
+}
+
+/** 1 つの連立 */
+export interface OdeSystem {
+  /** 絵を描く行（いちばん上の式の行） */
+  owner: number
+  /** 残りの式の行 */
+  members: number[]
+  /** 状態の成分の名前（x・x'・v。上の行から） */
+  states: string[]
+}
+
+/** 値・関数を決めた行 `f(x)=…`・`v=3` の名前 */
+export function odeTakenNames(latexes: string[]): Set<string> {
+  const out = new Set<string>()
+  for (const l of latexes) {
+    if (!l.includes('=')) continue
+    try {
+      const m = DEFINITION.exec(latexToText(l).replace(/\s+/g, ''))
+      if (m) out.add(bare(m[1]!))
+    } catch {
+      // 変換できない行は名前を決めない
+    }
+  }
+  return out
+}
+
+/**
+ * 互いの文字を使う式の行を 1 つの連立にまとめる。1 行だけで式が 2 本以上の行も、その行だけの連立として返す。
+ * `taken` は、ほかの行が決めた名前（関数 f, g の $f'=g$ は等式の主張なので、まとめない）。
+ * 同じ文字の式が 2 行あれば、近いほう（下を先に）を使う
+ */
+export function odeSystems(rows: { id: number; latex: string }[], taken: ReadonlySet<string> = new Set()): OdeSystem[] {
+  const lines = rows.map((r) => {
+    const l = odeLine(r.latex)
+    return l && ![...l.unknowns.keys()].some((n) => taken.has(n)) ? l : null
+  })
+  if (!lines.some((l) => l !== null)) return []
+  /** 行 k の式が使う文字 n を決める行 */
+  const giver = (k: number, n: string) => {
+    const has = (l: OdeLine | null, j: number) => j !== k && l !== null && l.unknowns.has(n)
+    const below = lines.findIndex((l, j) => j > k && has(l, j))
+    return below >= 0 ? below : lines.slice(0, k).findLastIndex(has)
+  }
+  const uses = lines.map((l, k) => (l === null ? [] : [...l.letters].filter((n) => !l.unknowns.has(n)).map((n) => [n, giver(k, n)] as const).filter(([, j]) => j >= 0)))
+  const reaches = (from: number, to: number) => {
+    const seen = new Set([from])
+    const todo = [from]
+    while (todo.length > 0) for (const [, j] of uses[todo.pop()!]!) if (!seen.has(j)) (seen.add(j), todo.push(j))
+    return seen.has(to)
+  }
+  // y'=x-y の x は独立変数とも読めるので、時間の微分と書いてあるか、互いに使い合うときだけ
+  const group = lines.map((_, k) => k)
+  uses.forEach((list, k) => {
+    for (const [n, j] of list) {
+      if (n === 'x' && !lines[k]!.timed && !reaches(j, k)) continue
+      const [a, b] = [group[k]!, group[j]!]
+      if (a === b) continue
+      const names = (g: number) => lines.flatMap((l, i) => (group[i] === g && l ? [...l.unknowns.keys()] : []))
+      if (names(a).some((x) => names(b).includes(x))) continue
+      for (let i = 0; i < group.length; i++) if (group[i] === Math.max(a, b)) group[i] = Math.min(a, b)
+    }
+  })
+  return [...new Set(group)].flatMap((g) => {
+    const own = group.flatMap((x, k) => (x === g && lines[k] ? [k] : []))
+    const unknowns = own.flatMap((k) => [...lines[k]!.unknowns])
+    if (unknowns.length < 2) return []
+    return [{ owner: rows[own[0]!]!.id, members: own.slice(1).map((k) => rows[k]!.id), states: unknowns.flatMap(([n, order]) => Array.from({ length: order }, (_, i) => n + "'".repeat(i))) }]
+  })
+}

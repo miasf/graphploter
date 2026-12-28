@@ -14,7 +14,7 @@
 //!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）
 //! - 割る側が詰まった商（ℝ/ℚ。NQ5）は `quotient/dense.rs`
 //! - 関係 $\sim$ の類どうしの等しさ $[(1,3)]=[(2,4)]$（文書 34 の NS6）は `quotient/classes.rs`、数列どうしの関係は `quotient/sequences.rs`
-//! - 有限集合の商 $A/R$（文書 36 の RG4）は `quotient/finite.rs`
+//! - 有限集合の商 $A/R$（文書 36 の RG4）は `quotient/finite.rs`、整数の台を関係で割った商 $\mathbb Z/{\sim}$ は `quotient/integers.rs`
 //! - 商の元としての類 $[a]\in X/{\sim}$（文書 42 の ST7）は `quotient/members.rs`
 //! - 商の写像・商の上の写像 $\bar f([x])=f(x)$（文書 42 の ST7）は `quotient/descents.rs`
 //! - 多項式の剰余環 $\mathbb R[X]/(X^2+1)$（文書 34 の NS7）は `quotient/ring.rs`
@@ -40,6 +40,7 @@ pub(super) mod finite;
 mod glued;
 mod groups;
 mod identify;
+pub(crate) mod integers;
 pub(super) mod descents;
 pub(super) mod members;
 mod moves;
@@ -51,6 +52,7 @@ mod trace;
 pub use moves::answer;
 pub(crate) use descents::PROJECTION;
 pub(crate) use finite::FINITE;
+pub(crate) use integers::{carrier as integer_carrier, inline as inline_relation};
 
 /// はり合わせの宣言の行 `{gluing}(X/((0,t)∼(1,1-t)))` の頭（`textbook/gluings.rs` が作る）
 pub(crate) const GLUING: &str = "{gluing}(";

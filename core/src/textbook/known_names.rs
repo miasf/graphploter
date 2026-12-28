@@ -285,7 +285,9 @@ fn in_operation(s: &Scan, k: usize, sheet: &Sheet, notes: &mut Vec<String>) -> O
     let after = k + 5;
     let joins = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('∖' | '∩' | '∪' | '△' | '⊆' | '⊂' | '⊊' | '⊇' | '⊃' | '⊋') | Tok::Cross));
     let before = k.checked_sub(1).and_then(|j| s.tok(j));
-    if !joins(before) && !joins(s.tok(after)) {
+    // 部分空間の中の演算 @relbd(S^(1)) の空間
+    let space = before == Some(&Tok::LParen) && matches!(k.checked_sub(2).and_then(|j| s.tok(j)), Some(Tok::Op(o)) if o.starts_with("rel"));
+    if !space && !joins(before) && !joins(s.tok(after)) {
         return None;
     }
     // トーラス S¹×S¹ の図
