@@ -469,6 +469,16 @@ pub(crate) fn at_matrix(c: &[Expr], m: &Mat) -> Result<Mat, String> {
     Ok(out)
 }
 
+/// 和・積の項の単位行列 I を数 1 に（$X^2-5X+6I$）。$\det(tI-A)$ などの中の I は行列のまま
+fn ones(e: &Expr) -> Expr {
+    match e {
+        Expr::Var(v) if v == "I" => Expr::Num(1.0),
+        Expr::Neg(a) => Expr::Neg(Box::new(ones(a))),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), a, b) => Expr::Bin(*op, Box::new(ones(a)), Box::new(ones(b))),
+        _ => e.clone(),
+    }
+}
+
 /// $p(A)$（引数 1 つの関数に、2 列以上の行列を渡した）。多項式と読まない本体なら None
 pub(crate) fn polynomial_at(x: &mut Expander, name: &str, body: &Expr, t: &str, m: &Mat) -> Option<Result<Val, String>> {
     if m.cols == 1 {
@@ -487,8 +497,8 @@ pub(crate) fn polynomial_at(x: &mut Expander, name: &str, body: &Expr, t: &str, 
         return None;
     }
     const HELD: &str = "#p";
-    let unit = |v: &str| v == "I" && !x.params.contains_key(v) && !crate::expand::is_defined(v);
-    let held = body.substitute(&|v: &str| if unit(v) { Some(Expr::Num(1.0)) } else { (v == t).then(|| Expr::Var(HELD.into())) });
+    let unit = !x.params.contains_key("I") && !crate::expand::is_defined("I");
+    let held = if unit { ones(body) } else { body.clone() }.substitute(&|v: &str| (v == t).then(|| Expr::Var(HELD.into())));
     Some(x.scalar(&held).and_then(|e| {
         let c = coefficients(&e, HELD).ok_or_else(|| format!("{name} を多項式に直せないので、行列を入れられません"))?;
         crate::expand::add_note(&format!("{name} に行列を入れました（定数項は単位行列の倍）"));

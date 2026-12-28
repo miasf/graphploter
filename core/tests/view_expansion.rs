@@ -542,3 +542,22 @@ fn flows_are_compared_by_name() {
     fails(&[parts[0], parts[1], F, "F=G+R"]);
     holds(&[parts[0], parts[1], parts[2], F, "F-H=G+R"]);
 }
+
+/// 名前だけの式に引数を補うのは、名前の和・差だけ。微分の添字・ヤコビ行列・微分形式・固有多項式は、今までの読みのまま
+#[test]
+fn other_rows_keep_their_reading() {
+    let f = "f(x,y)=x^(2)y";
+    holds(&[f, "f_(x)(1,2)=4"]);
+    fails(&[f, "f_(x)(1,2)=5"]);
+    holds(&[f, "df=2xy dx+x^(2) dy"]);
+    fails(&[f, "df=x^(2) dx+2xy dy"]);
+    holds(&[f, "d(df)=0"]);
+    kind(&[f, "z=f_(yx)"]); // 読めなければ kind が止まる
+    let map = "F(x,y)=(x^(2)-y^(2),2xy)";
+    holds(&[map, "@det J_(F)(1,2)=20"]);
+    fails(&[map, "@det J_(F)(1,2)=21"]);
+    // p(A) の中の I は、det の中では行列のまま
+    let a = "A=⟦1,2;3,4⟧";
+    holds(&[a, "p(t)= @det (tI-A)", "p(A)=O"]);
+    fails(&[a, "B=⟦1,1;0,1⟧", "p(t)= @det (tI-A)", "p(B)=O"]);
+}

@@ -377,10 +377,11 @@ fn meshed(row: &Row, f: &Field, choice: Choice, s: &mut Scene) -> Result<(), Str
     Ok(())
 }
 
-/// 関数の名前だけの等式 $F=G+R+H$（F は別の行で決めた、値が組の関数）に、引数を補った文 $G(x,y)+R(x,y)+H(x,y)=F(x,y)$
+/// 関数の名前だけの等式 $F=G+R+H$ に、引数を補った文 $G(x,y)+R(x,y)+H(x,y)=F(x,y)$。
+/// 両辺が、名前の数の倍の和・差（と $\nabla p$・組）だけのときに限る。$df$・$f_{yx}$・$J_F$・$[X,Y]$・$h(P,Q)$ などは、ほかの機能が読む
 pub(super) fn names_row(row: &Row) -> Option<String> {
     let s = row.source;
-    if s.matches('=').count() != 1 || s.contains(['<', '>', '∈', '⦃', '\'', ';', '⇒', '⇔', '∀', '∃', '≤', '≥', ':', '∘']) {
+    if s.matches('=').count() != 1 {
         return None;
     }
     let (left, right) = s.split_once('=')?;
@@ -391,36 +392,64 @@ pub(super) fn names_row(row: &Row) -> Option<String> {
             _ => None,
         }
     };
+    let number = |name: &str| row.params.contains_key(name);
     let own = args(&unwritten(left.trim()));
     // 初めに見つけた名前の引数にそろえる
     let mut list = own.clone();
-    let (r, more) = with_arguments(right, &args, &mut list)?;
+    let (r, more) = with_arguments(right, &args, &number, &mut list)?;
     if let Some(own) = &own {
         return more.then(|| format!("{r}={}({})", left.trim(), own.join(",")));
     }
-    let (l, some) = with_arguments(left, &args, &mut list)?;
+    let (l, some) = with_arguments(left, &args, &number, &mut list)?;
     (some || more).then(|| format!("{l}={r}"))
 }
 
-/// 引数を書いていない関数の名前に、引数を補った文と、補ったか。引数の違う名前が混ざれば None
-fn with_arguments(text: &str, args: &dyn Fn(&str) -> Option<Vec<String>>, list: &mut Option<Vec<String>>) -> Option<(String, bool)> {
+/// 引数を書いていない関数の名前に、引数を補った文と、補ったか。引数の違う名前・和と差でない形が混ざれば None
+fn with_arguments(text: &str, args: &dyn Fn(&str) -> Option<Vec<String>>, number: &dyn Fn(&str) -> bool, list: &mut Option<Vec<String>>) -> Option<(String, bool)> {
     let toks = crate::parser::tokenize(text).ok()?;
     let mut chars: Vec<String> = text.chars().map(String::from).collect();
     let mut added = false;
+    // 開いている括弧: 名前・命令の引数の括弧か
+    let mut open: Vec<bool> = Vec::new();
     for (k, t) in toks.iter().enumerate() {
-        let Tok::Var(name) = &t.tok else { continue };
-        let Some(theirs) = args(name) else { continue };
-        if toks.get(k + 1).is_some_and(|n| matches!(n.tok, Tok::LParen | Tok::Prime)) {
+        let before = k.checked_sub(1).map(|k| &toks[k].tok);
+        let name = match &t.tok {
+            Tok::Num(_) | Tok::Const(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Eof => continue,
+            Tok::LParen => {
+                open.push(matches!(before, Some(Tok::Var(_) | Tok::Op(_))));
+                continue;
+            }
+            Tok::RParen => {
+                open.pop()?;
+                continue;
+            }
+            Tok::Comma if !open.is_empty() => continue,
+            Tok::Op(op) if op == "grad" || op == "diff" => continue,
+            Tok::Var(name) => name,
+            _ => return None,
+        };
+        let inside = open.contains(&true);
+        let Some(theirs) = args(name) else {
+            // スライダーと、書いてある引数の中の座標
+            if number(name) || inside && AXES.contains(&name.as_str()) {
+                continue;
+            }
+            return None;
+        };
+        if toks.get(k + 1).is_some_and(|n| n.tok == Tok::LParen) {
             continue;
         }
-        // @grad p・@diff(y) q は、引数を書かなくても読める
-        let before: String = text.chars().take(t.pos).collect::<String>().trim_end().to_string();
-        let head = if before.ends_with(')') { before.rfind("@diff(").filter(|at| !before[*at..before.len() - 1].contains(')')) } else { before.rfind('@').filter(|at| before[at + 1..].chars().all(char::is_alphanumeric)) };
-        if head.is_some() {
-            continue;
+        if inside || !toks.get(k + 1).is_none_or(|n| matches!(n.tok, Tok::Plus | Tok::Minus | Tok::Slash | Tok::RParen | Tok::Eof)) {
+            return None;
         }
         if *list.get_or_insert_with(|| theirs.clone()) != theirs {
             return None;
+        }
+        // @grad p・@diff(y) q は、引数を書かなくても読める
+        let head: String = text.chars().take(t.pos).collect::<String>().trim_end().to_string();
+        let derived = if head.ends_with(')') { head.rfind("@diff(").is_some_and(|at| !head[at..head.len() - 1].contains(')')) } else { matches!(before, Some(Tok::Op(_))) };
+        if derived {
+            continue;
         }
         let end = toks.get(k + 1).map_or(chars.len(), |n| n.pos);
         let last = (t.pos..end).rev().find(|j| !chars[*j].trim().is_empty())?;
