@@ -178,6 +178,7 @@ pub(crate) mod stochastic;
 pub mod subspaces;
 pub(crate) mod singular;
 pub(crate) mod support;
+pub(crate) mod tensors;
 pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
@@ -291,6 +292,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_values", matrix_values::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // 添字つきのテンソルの行 `@tensor(番号)`（`tensors::open` が作る。無ければすぐ帰る）
+    ("tensors", tensors::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
     ("exterior", exterior::row),
     // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）

@@ -1432,6 +1432,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
         crate::groups::explain(params);
         crate::views::operators::explain(params);
         crate::exterior::explain(source);
+        crate::tensors::explain(source);
         crate::views::exterior::lay(source, params, space);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);

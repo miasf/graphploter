@@ -5,7 +5,7 @@
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, TENSOR_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
 import { VIEW_FEATURES } from './views/features.ts'
 import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
@@ -45,7 +45,7 @@ function convert(insert: string): string | null {
 const allKeys: AnyKey[] = [
   ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...CALC_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()),
-  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
+  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...TENSOR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...SPECIAL_PAGES.flatMap((p) => p.keys),
   ...SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))),
 ]
@@ -92,7 +92,7 @@ const MOST = 8
 for (const k of allKeys) {
   if (typeof k !== 'string' && Array.isArray(k.variants) && k.variants.length > MOST) fail(`${k.label ?? k.latex} の長押しの候補が ${k.variants.length} 個（${MOST} 個まで。仲間のキーに分けるか、例はサンプルへ）`)
 }
-for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
+for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }, { title: 'テンソル', rows: TENSOR_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
 for (const page of CALC_PAGES) {
   page.rows.forEach((row, i) => { if (row.length > 9) fail(`∑∫∈ の ${page.title} の ${i + 1} 段目: ${row.length} 個`) })
 }
