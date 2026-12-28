@@ -418,6 +418,7 @@ pub(super) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Re
         .filter_map(|s| if let Some(Tok::Var(v)) = s.tok(0) { Some(v.clone()) } else { None })
         .collect();
     families.retain(|(n, _), f| f.arity > 0 || !valued.contains(n));
+    heads.retain(|h| families.contains_key(&h.1));
     // 並びの並び P=[[A,B],[C,D]] の P_{1,2}（番号は 1 から）。使う行があるときだけ
     for l in all().filter(|l| l.contains("=[[")) {
         let Some(s) = Scan::new(l) else { continue };

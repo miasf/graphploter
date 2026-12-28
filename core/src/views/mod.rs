@@ -70,6 +70,7 @@ pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
 mod expansion;
+mod ranged_points;
 pub(crate) mod exterior;
 pub mod evolve;
 pub mod families;
@@ -337,6 +338,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_forms", matrix_forms::row),
     ("forms", forms::row),
     ("two_indices", crate::textbook::two_indices::row),
+    // 範囲を後ろに書いた、値が点の和・関数 Σ P_i B_i(t) (0≤t≤1)
+    ("ranged_points", ranged_points::row),
     // 媒介変数だけの、点どうしの等式の反例
     ("parameter_points", crate::discrete::parameter_points::row),
     ("lagrange", lagrange::row),

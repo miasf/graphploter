@@ -44,7 +44,8 @@ pub(super) fn wanted(row: &Row) -> bool {
 
 /// 行の形 `shaped` に、展開の見方を重ねる。読めないわけは注に書く（行そのものは、前のとおり描く）
 pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
-    if !matches!(shaped, Shaped::No | Shaped::Over(_)) {
+    // 範囲を後ろに書いた曲線の行は、範囲を外した文に書き直してある（views/ranged_points.rs）
+    if !matches!(shaped, Shaped::No | Shaped::Over(_) | Shaped::Rewrite(_)) {
         return shaped;
     }
     let mut mine = Scene::default();
@@ -56,13 +57,14 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
             None
         }
     };
+    let ranged = if let Shaped::Rewrite(t) = &shaped { Some(t.clone()) } else { None };
     if let Shaped::Over(s) = shaped {
         mine.notes.splice(0..0, s.notes);
         mine.lines.extend(s.lines);
         mine.points.extend(s.points);
         mine.handles.extend(s.handles);
     }
-    match text {
+    match text.or(ranged) {
         Some(t) => Shaped::Recast(t, mine),
         None => Shaped::Over(mine),
     }
@@ -860,7 +862,7 @@ fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<St
         s.knobs.push(knob(["exT0", "exU0"][j], name, ranges[j].0));
         s.knobs.push(knob(["exT1", "exU1"][j], name, ranges[j].1));
     }
-    Ok(term.then(|| format!("{}{}", sum.one(&chosen_at, false), sum.tail)))
+    Ok(term.then(|| sum.one(&chosen_at, false)))
 }
 
 /// 媒介変数の範囲: 行の後ろの条件 `0≤t≤1`、無ければ 0〜1

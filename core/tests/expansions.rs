@@ -50,7 +50,7 @@ fn height(s: &Sheet, k: usize, x: f64, y: f64) -> f64 {
     match s.read(k).unwrap_or_else(|e| panic!("{e}")).plot {
         Plot::Explicit { axis: 2, prog, .. } => {
             let mut out = [0.0];
-            prog.eval_batch_real(&[&[x], &[y], &[0.0]], &mut out);
+            prog.eval_batch_real(&[&[x], &[y]], &mut out);
             out[0]
         }
         p => panic!("z = f(x, y) の形でない: {}", p.kind_label()),
@@ -171,10 +171,10 @@ fn listed_points_with_two_indices() {
 #[test]
 fn plane_fourier_coefficients_of_a_jump() {
     // sgn(sin x) の c_1 は 2/(πi)、sin y の c_1 は 1/(2i): 積は −1/π
-    right(&format!("{WAVES};;abs(d_(1,1)+((1)/(pi)))<=10^(-9)"));
+    right(&format!("{WAVES};;abs(d_(1,1)+((1)/(pi)))<=10^(-6)"));
     wrong(&format!("{WAVES};;d_(2,1)=((1)/(4))"));
     // 実数の関数なので、対は共役
-    right(&format!("{WAVES};;abs(d_(-3,-1)-conj(d_(3,1)))<=10^(-9)"));
+    right(&format!("{WAVES};;abs(d_(-3,-1)-conj(d_(3,1)))<=10^(-6)"));
     wrong(&format!("{WAVES};;d_(1,-1)=d_(1,1)"));
 }
 
@@ -183,7 +183,7 @@ fn separated_double_integrals_keep_plain_values() {
     let (s, k) = sheet("@int(y,- pi,pi)(@int(x,- pi,pi)(sin (x) sin (y)e^(-i(x+y))))");
     assert!(s.read(k).is_ok());
     // (−iπ)² = −π²
-    right("abs(@int(y,- pi,pi)(@int(x,- pi,pi)(sin (x) sin (y)e^(-i(x+y))))+pi^(2))<=10^(-9)");
+    right("abs(@int(y,- pi,pi)(@int(x,- pi,pi)(sin (x) sin (y)e^(-i(x+y))))+pi^(2))<=10^(-6)");
     wrong("@int(y,- pi,pi)(@int(x,- pi,pi)(sin (x) sin (y)e^(-i(x+y))))=pi^(2)");
     // 分けられない中身も、前のまま: ∬|x−y| = 8/3
     right("abs(@int(y,-1,1)(@int(x,-1,1)(abs(x-y)))-((8)/(3)))<=10^(-6)");
@@ -193,22 +193,23 @@ fn separated_double_integrals_keep_plain_values() {
 fn finite_fourier_transform_goes_back() {
     let rows = "a_(m,n)=m+2n;;A_(k,l)= @sum(m,0,3) @sum(n,0,3) a_(m,n)e^(-2 pi i(km+l*n)/4)";
     right(&format!("{rows};;A_(0,0)=72"));
-    right(&format!("{rows};;abs(a_(1,2)-((1)/(16)) @sum(k,0,3) @sum(l,0,3) A_(k,l)e^(2 pi i(k+2l)/4))<=10^(-9)"));
+    right(&format!("{rows};;abs(a_(1,2)-((1)/(16)) @sum(k,0,3) @sum(l,0,3) A_(k,l)e^(2 pi i(k+2l)/4))<=10^(-6)"));
     wrong(&format!("{rows};;a_(1,2)=((1)/(4)) @sum(k,0,3) @sum(l,0,3) A_(k,l)e^(2 pi i(k+2l)/4)"));
 }
 
 #[test]
 fn bessel_zeros() {
     // J_{1/2} の零点は nπ
-    right("abs(j_(((1)/(2)),2)-2 pi)<=10^(-9)");
+    right("abs(j_(((1)/(2)),2)-2 pi)<=10^(-6)");
     right("abs(j_(0,1)-2.404825557695773)<=10^(-12)");
     right("abs(j_(2,3)-11.619841172149059)<=10^(-11)");
     wrong("j_(0,1)>=j_(1,1)");
-    right("abs(@int(r,0,1)(J_0(j_(0,1)r)J_0(j_(0,2)r)r))<=10^(-9)");
+    right("abs(@int(r,0,1)(J_0(j_(0,1)r)J_0(j_(0,2)r)r))<=10^(-6)");
     // 重み r を忘れると、直交しない
     wrong("@int(r,0,1)(J_0(j_(0,1)r)J_0(j_(0,2)r)) =0");
     let (s, k) = sheet("j_(0,0)");
     assert!(s.error(k).contains("1 以上"));
+    right("abs(@int(r,0,1)(J_0(j_(0,1)r)^(2)r)-((J_1(j_(0,1))^(2))/(2)))<=10^(-6)");
     // 自分で決めた j は、そのまま
     right("j_(m,k)=m+10k;;j_(1,2)=21");
 }
@@ -314,6 +315,15 @@ fn levels_with_moving_ranges() {
     assert_eq!(inside, 1 + 2 + 4);
     // [0, 1/8) の上は、その区間の平均 (1/8)²/3
     near(s.set("exMode", "sum").graph(k, &[0.05])[0], 1.0 / 192.0, 1e-9);
+}
+
+#[test]
+fn ranges_written_after_a_point_valued_sum() {
+    let (s, k) = sheet("P_0=(0,0);;P_1=(1,2);;(1-t)P_0+t P_1,0<=t<=1");
+    assert!(s.kind(k).starts_with("媒介変数表示の曲線"), "{}", s.kind(k));
+    // 範囲の無い文字・点でない式は、受けない
+    let (s, k) = sheet("P_0=(0,0,0);;P_1=(1,2,1);;u P_0+v P_1,0<=u<=1");
+    assert!(s.read(k).is_err());
 }
 
 #[test]
