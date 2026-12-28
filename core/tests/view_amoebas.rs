@@ -213,6 +213,8 @@ fn rows_tell_what_they_use() {
     assert!(used(&["V= ⦃(z,w)∈ℂ^(2)∣z+w=1⦄", "{amoeba} (V)"]).contains(&"V".to_string()));
     assert!(used(&["f(z,w)=z+w-1", "{amoeba} (f)"]).contains(&"f".to_string()));
     assert!(used(&["f(z,w)=1+z+w", "p=(1,2)", "{termpolygon} (f,p)"]).contains(&"p".to_string()));
+    let own = Sheet::new(&[a]).read(0).unwrap();
+    assert!(own.def.as_deref() == Some("A") && own.kind.contains("A の定義") && own.kind.contains("対数の像"), "{:?} {}", own.def, own.kind);
     assert!(!used(&[a, "{amoeba} (z+w-1)"]).contains(&"A".to_string()));
 }
 

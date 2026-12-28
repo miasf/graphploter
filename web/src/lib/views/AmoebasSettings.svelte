@@ -6,8 +6,8 @@
 
   let { item, onView, field }: ViewPanelProps = $props()
 
-  const image = $derived(/^(?:対数|偏角)の像/.test(item.kind ?? '') && !/\\right\)=|\)=\(/.test(item.latex))
-  const angles = $derived((item.kind ?? '').startsWith('偏角の像'))
+  const image = $derived(/(?:対数|偏角)の像 \(/.test(item.kind ?? '') && !/\\right\)=|\)=\(/.test(item.latex))
+  const angles = $derived((item.kind ?? '').includes('偏角の像 ('))
   const regions = $derived(/dominant/.test(item.latex))
   const at = $derived([Number(item.view?.ampx ?? (angles ? 1 : 0)), Number(item.view?.ampy ?? (angles ? -1 : 0))])
   const fill = $derived(!(item.view?.ampfill === false || item.view?.ampfill === 'false'))

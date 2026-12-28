@@ -80,7 +80,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         Kind::Dominant => dominant(row, &r),
         Kind::Terms => polygon(row, &r),
     }
-    .map(Shaped::Scene)
+    .map(|s| {
+        // 名前を使う行が、この行を直したときに計算し直されるように
+        r.name.iter().for_each(|n| crate::expand::mark_def_line(n, Some(s.kind.clone())));
+        Shaped::Scene(s)
+    })
 }
 
 /// 数の文（有効数字 4 桁）

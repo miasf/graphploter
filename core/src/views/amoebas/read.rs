@@ -42,6 +42,8 @@ pub(super) struct Reading {
     pub at: Option<[String; 2]>,
     /// 点 `at` が像に入るか（∈ なら真・∉ なら偽）を聞く行
     pub member: Option<bool>,
+    /// 行が決める名前 A = …
+    pub name: Option<String>,
     /// 中身を読んだ、ほかの行の名前（その行を直したら、この行も計算し直す）
     pub uses: Vec<String>,
     /// 読めない理由
@@ -445,10 +447,13 @@ impl<'a> Book<'a> {
     fn told(&self, line: &str) -> Option<Reading> {
         let line = squeezed(line);
         let own = line.clone();
-        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, member: None, uses: Vec::new(), wrong: None };
+        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, member: None, name: None, uses: Vec::new(), wrong: None };
         // 名前を付けた行 A = …
         let line = match line.split_once('=') {
-            Some((n, rest)) if name_of(n).is_some() && (rest.starts_with('⦃') || command(rest).is_some()) => rest.to_string(),
+            Some((n, rest)) if name_of(n).is_some() && (rest.starts_with('⦃') || command(rest).is_some()) => {
+                r.name = name_of(n);
+                rest.to_string()
+            }
             _ => line,
         };
         if let Some((kind, name, inner)) = command(&line) {
@@ -528,7 +533,7 @@ impl<'a> Book<'a> {
             return None;
         }
         let r = self.told(&set).filter(|r| matches!(r.kind, Kind::Log | Kind::Arg))?;
-        Some(Reading { at: Some(at), member: Some(line.contains('∈')), ..r })
+        Some(Reading { at: Some(at), member: Some(line.contains('∈')), name: None, ..r })
     }
 
     /// 項の多角形の引数: `f,(a,b)`・`f,a,b`・`f(a,b)`・足し算の式
