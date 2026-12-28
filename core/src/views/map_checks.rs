@@ -261,6 +261,8 @@ struct Checked {
     cover: Option<Cover>,
     /// 折り目の線（写す前）と、符号の変わらない臨界点
     folds: Vec<Vec<P>>,
+    /// 領域の外まで続けた折り目の線（本体の絵に薄く。領域が見えている範囲そのものなら無し）
+    beyond: Vec<Vec<P>>,
     touches: Vec<(P, Bend)>,
     rim: Vec<Split>,
     fold_image: Vec<Split>,
@@ -291,6 +293,13 @@ fn check(row: &Row, map: &PlaneMap, ranges: &str, source: &str, area: &[f64; 4],
     let flat = sheet.bend.iter().map(|b| b.det()).filter(|v| v.is_finite()).all(|v| v.abs() <= tiny);
     let cover = if flat || sheet.broken { None } else { Cover::new(pairs.iter().map(|c| (&c.0, &c.1)), LINES) };
     let (folds, touches) = if flat { (Vec::new(), Vec::new()) } else { (sheet.folds(map), sheet.touches(map)) };
+    let beyond = if flat || source.is_empty() {
+        Vec::new()
+    } else {
+        let [x0, x1, y0, y1] = *area;
+        let (a, b, c, d) = ([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
+        Sheet::new(map, &[[a, b, c], [a, c, d]]).map_or(Vec::new(), |s| s.folds(map))
+    };
     let mut rect = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
     for p in pairs.iter().flat_map(|c| c.1) {
         rect = [rect[0].min(p[0]), rect[1].max(p[0]), rect[2].min(p[1]), rect[3].max(p[1])];
@@ -307,7 +316,7 @@ fn check(row: &Row, map: &PlaneMap, ranges: &str, source: &str, area: &[f64; 4],
     let fold_image: Vec<Split> = folds.iter().cloned().map(|l| trace(&Path::Line(l))).collect();
     let lines: Vec<Vec<P>> = region.rim.iter().map(|r| r.at(&fine(r))).collect();
     let back = roots::back(map, &sheet, &lines, about);
-    let mut out = Checked { sheet, cover, folds, touches, rim, fold_image, flat, back, about, notes: Vec::new() };
+    let mut out = Checked { sheet, cover, folds, beyond, touches, rim, fold_image, flat, back, about, notes: Vec::new() };
     out.notes = notes(&out, map, region.cut);
     let out = Rc::new(out);
     LAST.with(|l| *l.borrow_mut() = Some((key, out.clone())));
@@ -519,6 +528,9 @@ fn fill_bends(out: &mut Scene, c: &Checked) {
 /// 本体の絵: 折り目の線と、調べる点に戻る点
 fn origin(c: &Checked) -> Scene {
     let mut out = Scene::new("写像の検査");
+    if !c.beyond.is_empty() {
+        out.line(Layer::new(Role::Aux, &lift(&chain(c.beyond.iter()))).tone(FOLD_TONE).named("det DF = 0（領域の外も）"));
+    }
     if !c.folds.is_empty() {
         out.line(Layer::new(Role::Main, &lift(&chain(c.folds.iter()))).tone(FOLD_TONE).named("det DF = 0"));
     }

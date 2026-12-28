@@ -27,12 +27,12 @@
   {#if item.view?.[IMAGE_AREA] === true}<p class="line two">{info?.area ?? ''}</p>{/if}
   {#if checking}
     <!-- 説明は、いつも同じ数の行。数が変わっても、下の式が動かない -->
-    <div class="checks" use:holdHeight={item.latex}>
-      <p class="line two">{info?.bend ?? '図の上を指すと、その点の F_z と F_z̄ が出ます'}</p>
+    <div>
+      <p class="line two" use:holdHeight={item.latex}>{info?.bend ?? '図の上を指すと、その点の F_z と F_z̄ が出ます'}</p>
       {#each Array(CHECK_NOTES) as _, k (k)}
-        <p class="line two">{info?.checksProblem ? (k === 0 ? info.checksProblem : '') : (info?.checks?.notes[k] ?? '')}</p>
+        <p class="line two" use:holdHeight={item.latex}>{info?.checksProblem ? (k === 0 ? info.checksProblem : '') : (info?.checks?.notes[k] ?? '')}</p>
       {/each}
-      <p class="line two keys" aria-label="像の検査の凡例">
+      <p class="line two" use:holdHeight={item.latex} aria-label="像の検査の凡例">
         {#each keys as k (k.name)}<span class="key"><i class:dot={k.dot} class:ramp={!k.css} style:background={k.css || null}></i>{k.name}</span>{/each}
       </p>
     </div>

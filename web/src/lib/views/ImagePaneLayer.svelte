@@ -126,7 +126,11 @@
 
   const mapped = (id: number) => rows.find((it) => it.id === id)
 
+  /** 検査の絵が、像そのものを描いている行（行の塗りを重ねると、枚数・等角の色が隠れる） */
+  const covered = (id: number) => check !== undefined && region?.id === id
+
   function figure(id: number) {
+    if (covered(id)) return pane.setOverlay(IMAGE_ID + id, null)
     const it = mapped(id)
     if (!it || dots.has(id) || !shown.has(id)) return
     run(`row${id}`, id, () => {
@@ -134,7 +138,7 @@
       return req ? askFigure(from(), paneRect(), req.ranges, req.source) : null
     }, (scene) => {
       const now = plain ? mapped(id) : undefined
-      pane.setOverlay(IMAGE_ID + id, now && !dots.has(id) ? scene : null, now)
+      pane.setOverlay(IMAGE_ID + id, now && !dots.has(id) && !covered(id) ? scene : null, now)
     })
   }
 
@@ -260,6 +264,15 @@
   $effect(() => {
     void [check, region?.id, ...about]
     untrack(checks)
+  })
+  // 検査の入り切り・領域の選び直しで、行の塗りを出し入れする
+  let before: string | undefined
+  $effect(() => {
+    const now = check && region ? String(region.id) : undefined
+    if (now === before) return
+    const ids = [before, now].filter((v) => v !== undefined).map(Number)
+    before = now
+    untrack(() => ids.forEach(figure))
   })
   // 見えなくなった行・小窓へ移した行を消す。見えるようになった行を写す。色・太さを合わせる
   let last = new Set<number>()

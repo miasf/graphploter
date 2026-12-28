@@ -60,9 +60,19 @@ fn tuple(t: &str) -> Option<Vec<String>> {
     }
 }
 
+/// 要素を 1 つ書いた集合 `⦃p⦄` の要素
+fn single(t: &str) -> Option<&str> {
+    let inside = t.trim().strip_prefix('⦃')?.strip_suffix('⦄')?;
+    (!inside.contains(['∣', '⦃', '⦄', '…']) && crate::views::set_of_sets::split(inside, |c| c == ',').len() == 1).then_some(inside)
+}
+
 /// 外側の余分な括弧と、中かっこ `@fracpart(…)`（$\{p\}$）を外した文
 fn bare(t: &str) -> String {
     let t = t.trim();
+    // 新しく打った行の {p}（要素が 1 つの集合）
+    if let Some(one) = single(t) {
+        return bare(one);
+    }
     let Some(s) = Scan::new(t) else { return t.into() };
     let n = s.len_tokens();
     let braces = matches!(s.tok(0), Some(Tok::Op(o)) if o == "fracpart") && s.tok(1) == Some(&Tok::LParen) && s.close(1) == Some(n - 1);
@@ -474,11 +484,16 @@ fn fibre(s: &Scan, page: &Page, k: usize, counted: bool) -> Option<(usize, Strin
     }
     let end = s.close(open)?;
     let inside = s.chars(s.end(open), s.start(end));
-    let braced = inside.contains("@fracpart") || Scan::new(inside.trim()).is_some_and(|i| i.tok(0) == Some(&Tok::LParen) && i.close(0) == Some(i.len_tokens() - 1));
+    let set = single(&inside).is_some();
+    // 要素が 2 つ以上の集合の逆像は、ここでは読まない
+    if inside.trim_start().starts_with('⦃') && !set {
+        return None;
+    }
+    let braced = set || inside.contains("@fracpart") || Scan::new(inside.trim()).is_some_and(|i| i.tok(0) == Some(&Tok::LParen) && i.close(0) == Some(i.len_tokens() - 1));
     let (args, body) = page.function(name)?;
     let one = args.len() == 1;
     // f⁻¹(1) は逆関数の値。{1} と書いたときか、個数を数えるときだけ、戻る点の集合
-    if !(braced && (inside.contains("@fracpart") || !one)) && !counted {
+    if !(braced && (set || inside.contains("@fracpart") || !one)) && !counted {
         return None;
     }
     let point = bare(&inside);
