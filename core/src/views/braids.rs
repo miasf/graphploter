@@ -1008,7 +1008,9 @@ fn orders(row: &Row, r: &Reading, start: &[C], whole: Option<&[usize]>) -> Strin
 fn draw(row: &Row, r: &Reading, parts: &[Part], w: &Walk, s: &mut Scene) {
     let d = w.samples[0].z.len();
     let total: f64 = parts.iter().map(Part::length).sum();
-    let base = if r.word { 0.0 } else { parts[0].from };
+    // 縦: 道 1 つなら t。道の並びなら、道 1 つごとに 1（t の長さが違う道もあるので）
+    let height = |part: usize, t: f64| if r.word { part as f64 + (t - parts[part].from).abs() / parts[part].length() } else { t };
+    let tall = height(parts.len() - 1, parts[parts.len() - 1].to) - height(0, parts[0].from);
     // 間を細かくした点（高さ・根・前とつながるか）
     let mut fine: Vec<(f64, Vec<C>, bool)> = Vec::new();
     for (k, here) in w.samples.iter().enumerate() {
@@ -1018,14 +1020,15 @@ fn draw(row: &Row, r: &Reading, parts: &[Part], w: &Walk, s: &mut Scene) {
                 let u = j as f64 / n as f64;
                 let guess: Vec<C> = back.z.iter().zip(&here.z).map(|(a, b)| a + (b - a) * u).collect();
                 if let Some(z) = track::roots(&parts[here.part].at_time(back.t + (here.t - back.t) * u), Some(&guess)).filter(|z| z.iter().zip(&guess).all(|(a, b)| (a - b).norm() <= closest(&guess).0)) {
-                    fine.push((base + back.s + (here.s - back.s) * u, z, true));
+                    fine.push((height(here.part, back.t + (here.t - back.t) * u), z, true));
                 }
             }
         }
         // 特別な所の近くの、とても細かい刻みは間引く
-        let skip = here.joined && k + 1 < w.samples.len() && fine.last().is_some_and(|f| base + here.s - f.0 < total / (8.0 * FINE) && f.1.iter().zip(&here.z).all(|(a, b)| (a - b).norm() < 2e-3 * (1.0 + b.norm())));
+        let h = height(here.part, here.t);
+        let skip = here.joined && k + 1 < w.samples.len() && fine.last().is_some_and(|f| h - f.0 < tall / (8.0 * FINE) && f.1.iter().zip(&here.z).all(|(a, b)| (a - b).norm() < 2e-3 * (1.0 + b.norm())));
         if !skip {
-            fine.push((base + here.s, here.z.clone(), here.joined));
+            fine.push((h, here.z.clone(), here.joined));
         }
     }
     let place = |z: C, h: f64| if z.norm() < 1e6 { row.place(&[z.re, z.im, h]) } else { BREAK };
@@ -1071,14 +1074,13 @@ fn draw(row: &Row, r: &Reading, parts: &[Part], w: &Walk, s: &mut Scene) {
         .iter()
         .filter_map(|x| {
             let Kind::Merge(z) = x.kind else { return None };
-            let before: f64 = parts[..x.part].iter().map(Part::length).sum();
-            Some(place(z, base + before + (x.t - parts[x.part].from).abs()))
+            Some(place(z, height(x.part, x.t)))
         })
         .collect();
     if !merged.is_empty() {
         s.point(Layer::new(Role::Warn, &merged).named("重なる所"));
     }
-    // ▶: 根が動く
+    // ▶: 根が動く（道の並びでは、1.5 が 2 つ目の道の真ん中）
     let frames = if row.coarse { FRAMES / 4 } else { FRAMES };
     let mut data = Vec::new();
     let mut times = Vec::new();

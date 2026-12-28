@@ -28,8 +28,5 @@ check('曲線', all(R`y=x^2`, R`c=3`, R`0\le c\le1`), [[], [], []])
 check('実の係数で動かない式', all(R`z^2+c=0`, R`c=3`), [[], []])
 check('複素解析の口から渡る', complexRowsFor([R`z^4+cz+1=0`, R`c=3e^{it}`, R`0\le t\le2\pi`].map(latexToText), 0), [1, 2])
 
-if (failed > 0) {
-  console.error(`${failed} 件失敗`)
-  process.exit(1)
-}
+if (failed) throw Error(`${failed} 件落ちました`)
 console.log('braidRows: 全部通過')

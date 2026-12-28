@@ -301,3 +301,17 @@ fn quintic_loops_right() {
     has(&["z^(5)-z-1=3e^(it),0<=t<=2 pi"], &["一周の置換 (1 2 3 4 5)", "逆向きに回ると (1 5 4 3 2)"]);
     has(&["z^(5)-z=e^(it)/2,0<=t<=2 pi"], &["恒等置換"]);
 }
+
+/// 道の並びの縦は、道 1 つごとに 1。印は重なった所の高さ
+#[test]
+fn heights_and_marks() {
+    let all = looped("c={gamma}_1* {gamma}_2");
+    let scene = Sheet::new(&all).solid().scene(0);
+    let p = points(&scene.lines[0]);
+    assert_eq!((p[0][2], p[p.len() - 1][2]), (0.0, 2.0));
+    assert!(p.windows(2).all(|w| w[1][2] >= w[0][2]));
+    // z² = t − 1/3: 重なるのは高さ 1/3 の z = 0
+    let s = Sheet::new(&["z^(2)=t-1/3,0<=t<=1"]).solid().scene(0);
+    let marks: Vec<_> = s.points.iter().filter(|l| l.name == "重なる所").flat_map(points).collect();
+    assert!(marks.len() == 1 && marks[0][0].hypot(marks[0][1]) < 1e-9 && (marks[0][2] - 1.0 / 3.0).abs() < 1e-9, "{marks:?}");
+}
