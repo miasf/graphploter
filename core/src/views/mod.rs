@@ -71,6 +71,7 @@ pub(crate) mod disc;
 pub(crate) mod evidence;
 pub(crate) mod exterior;
 pub mod evolve;
+pub(crate) mod expansion;
 pub mod families;
 pub(crate) mod form_pictures;
 pub(crate) mod forms;
@@ -264,6 +265,9 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("bdd", "waveform", waveform::bdd),
     // 置換だけの行（文書 35 の DT1。`textbook/permutations.rs` が作る）
     ("permutation", "permutation", permutation::single),
+    // ルンゲ・クッタの表の次数・三角形の網の上の流れの残りの次元（`expansion.rs`）
+    ("rkorder", "expansion", expansion::order_row),
+    ("hodge", "expansion", expansion::mesh_row),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -284,6 +288,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("hulls", hulls::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
+    // U′ = A(t)U・決めていない f の y″ = f′f・関数の名前だけの流れの等式など（`expansion.rs`。記号が無ければすぐ帰る）
+    ("expansion", expansion::row),
     // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）
     ("braids", braids::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
@@ -543,6 +549,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("Stab", walsh::stability),
     ("luk", fuzzy::luk),
     ("entropy", edge_bits::entropy),
+    // 三角形の網の接続行列（`expansion/mesh.rs`）
+    ("incidence", expansion::incidence),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
 ];
@@ -1426,6 +1434,10 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "plane_transform";
         }
         shaped = plane_transform::attach(&row, shaped);
+    }
+    // 行列と流れの展開（views/expansion.rs）: ⚙ で入れた行だけ、その行の絵に替える
+    if expansion::wanted(&row) {
+        (feature, shaped) = expansion::attach(&row, feature, shaped)?;
     }
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);

@@ -214,6 +214,9 @@ fn assemble(f: &matfun::MatFn, p: &Pieces, n: usize) -> Vec<Expr> {
     out
 }
 
+/// 文字のままでは値を書けないときの誤りの頭
+pub(crate) const NO_LETTERS: &str = "文字の入った行列の指数関数は、tA";
+
 /// 文字の入った行列の指数関数（対角の等しい三角・対角・2 次）
 fn letters(x: &mut Expander, m: &Mat) -> Result<Mat, String> {
     let n = m.rows;
@@ -468,11 +471,24 @@ pub(crate) fn at_matrix(c: &[Expr], m: &Mat) -> Result<Mat, String> {
 
 /// $p(A)$（引数 1 つの関数に、2 列以上の行列を渡した）。多項式と読まない本体なら None
 pub(crate) fn polynomial_at(x: &mut Expander, name: &str, body: &Expr, t: &str, m: &Mat) -> Option<Result<Val, String>> {
-    if m.cols == 1 || !takes_matrix_as_polynomial(body, t) {
+    if m.cols == 1 {
+        return None;
+    }
+    // tr(X)I + X² の tr(X)・det(X) は、入れた行列の跡・行列式（数）
+    let body = &body.rewrite(&|e| match e {
+        Expr::Op { op, args } if matches!(args.as_slice(), [Expr::Var(v)] if v == t) && m.rows == m.cols => match op.as_str() {
+            "tr" => m.trace().ok(),
+            "det" => m.det().ok(),
+            _ => None,
+        },
+        _ => None,
+    });
+    if !takes_matrix_as_polynomial(body, t) {
         return None;
     }
     const HELD: &str = "#p";
-    let held = body.substitute(&|v: &str| (v == t).then(|| Expr::Var(HELD.into())));
+    let unit = |v: &str| v == "I" && !x.params.contains_key(v) && !crate::expand::is_defined(v);
+    let held = body.substitute(&|v: &str| if unit(v) { Some(Expr::Num(1.0)) } else { (v == t).then(|| Expr::Var(HELD.into())) });
     Some(x.scalar(&held).and_then(|e| {
         let c = coefficients(&e, HELD).ok_or_else(|| format!("{name} を多項式に直せないので、行列を入れられません"))?;
         crate::expand::add_note(&format!("{name} に行列を入れました（定数項は単位行列の倍）"));

@@ -76,6 +76,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  { name: 'rkorder', feature: 'expansion', args: ['A', 'b'], ja: 'ルンゲ・クッタの表 (A, b) の次数（根のある木の重みが、何次の木まで全部合うか）' },
+  { name: 'hodge', feature: 'expansion', args: ['K'], ja: '三角形の網 K = [(1,2,3),…] の辺の上の流れで、頂点の値の差でも三角形を回る流れでもない、残りの次元（穴の数）' },
+  { name: 'incidence', feature: 'expansion', args: ['K', '1'], ja: '三角形の網 K の、向きの付いた接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
   // 行列の標準形（文書 37 の LN4）
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
@@ -401,6 +404,16 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('行列', 'cond'), ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く。長押しで、A は可逆か（同値な条件の表））',
     variants: [{ label: 'invertible', insert: '\\operatorname{invertible}\\left(#?\\right)', ja: '行列 A は可逆か（det・核・階数・固有値などの 8 つの条件を並べて見せる）' }],
   }, command('行列', 'adj'), command('行列', 'diag'), command('行列', 'vec'),
+  {
+    group: '展開', feature: 'expansion', label: 'eᴬeᴮ', insert: 'e^{#?}e^{#?}', ja: '指数の積（下の「展開」で、指数の中身を次数ごとに。長押しで、U′ = A(t)U・木の式・表の次数・網）',
+    variants: [
+      { label: "U'=A(t)U", insert: "U'=A\\left(t\\right)U", ja: '行列の微分方程式（行列の関数 A(t) = … の行の下で）' },
+      { label: "y'''=f''(f,f)+f'f'f", insert: "y'''=f''\\left(f,f\\right)+f'f'f", ja: "y' = f(y) の解の 3 階の導関数（y' = f(y) の行の下で。根のある木の式）" },
+      { label: 'rkorder', insert: '\\operatorname{rkorder}\\left(#?,#?\\right)', ja: 'ルンゲ・クッタの表の次数' },
+      { label: 'hodge', insert: '\\operatorname{hodge}\\left(#?\\right)', ja: '三角形の網の上の流れの、残りの次元（穴の数）' },
+      { label: 'incidence', insert: '\\operatorname{incidence}\\left(#?,1\\right)', ja: '三角形の網の接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
+    ],
+  },
   {
     ...command('行列', 'rref'), ja: '簡約した階段形（掃き出しの終わりの形。⚙ の「掃き出し」で 1 手ずつ。長押しで、階段形・左逆・右逆）',
     variants: [
@@ -1284,7 +1297,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分', groups: ['置換'], tab: 'matrix' },
+  { title: '置換と成分', groups: ['置換', '展開'], tab: 'matrix' },
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },

@@ -26,6 +26,8 @@ import EliminationPanel from './EliminationPanel.svelte'
 import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
+import ExpansionPanel from './ExpansionPanel.svelte'
+import ExpansionSettings from './ExpansionSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
@@ -107,6 +109,8 @@ export interface ViewPanels {
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
+  // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
+  { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'evidence', settings: EvidenceSettings },

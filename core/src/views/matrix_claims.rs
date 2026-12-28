@@ -330,7 +330,8 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
         super::note_sliders(source, params);
         return Ok(Plot::Multi(Vec::new()));
     }
-    if !why.contains(crate::equation::MATRIX_EQUATION) {
+    // e^{t(A+B)+t^2[A,B]} のように、文字のままでは指数の値を書けない行も、数を入れて比べる
+    if !why.contains(crate::equation::MATRIX_EQUATION) && !why.contains(super::matrix_functions::NO_LETTERS) {
         return Err(why);
     }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return Err(why) };

@@ -1,0 +1,354 @@
+//! 直交するどの Q でも成り立つか: $F(QSQ^{\mathsf T})=QF(S)Q^{\mathsf T}$。
+//!
+//! Q は別の行で $Q^{\mathsf T}Q=I$・$Q\in O(n)$・$Q\in SO(n)$ と決めるか、行の頭に $\forall Q\in O(n)$ と書く。
+//!
+//! 1. 両辺を、行列の名前の並び（語）の 1 次結合に開き、$Q^{\mathsf T}Q=QQ^{\mathsf T}=I$ で縮める。$\operatorname{tr}$ の中は回しても同じ並びにそろえ、
+//!    $\det(XY)=\det X\det Y$・$\det Q^{\mathsf T}=\det Q$・$(\det Q)^2=1$ を使う。同じ形になれば「真」（ほかの行列の成分によらない）
+//! 2. ならなければ、Q に回転と折り返しの行列をいくつか入れて成分を比べ、違えばそれを反例に「偽」
+//! 3. どちらでもなければ「決められません」。両辺の値がどの Q でも計算できない行は None（今までの道の答えのまま）
+//!
+//! $e^{QXQ^{\mathsf T}}=Qe^XQ^{\mathsf T}$ も使う（べきの和なので、多項式と同じ）
+
+use std::collections::BTreeMap;
+
+use super::{plain, square, Row};
+use crate::exact::num::{self, Rat};
+use crate::expand::Def;
+use crate::functions::Func;
+use crate::parser::{BinOp, Constant, Expr, Rel};
+use fieldnum::expansion::size;
+
+/// 語の文字: 名前と、転置か
+type Word = Vec<(String, bool)>;
+/// 係数の数の因子: `t:語`（跡）・`d:名前`（行列式）と、その指数
+type Scalars = BTreeMap<String, i32>;
+/// 行列の式: （語, 数の因子）→ 係数
+type Sum = BTreeMap<(Word, Scalars), Rat>;
+/// 開く項の数の上限（仕事の量の守り）
+const TERMS: usize = 4000;
+
+struct Open<'a> {
+    row: &'a Row<'a>,
+    /// 直交する行列の名前
+    q: &'a str,
+    /// 対称と分かっている名前
+    symmetric: Vec<String>,
+    /// $\det Q=1$ のものだけか
+    proper: bool,
+}
+
+fn put(out: &mut Sum, k: (Word, Scalars), v: Rat) {
+    let now = out.remove(&k).unwrap_or(Rat::ZERO) + v;
+    if now != Rat::ZERO {
+        out.insert(k, now);
+    }
+}
+
+fn unit(c: Rat) -> Sum {
+    if c == Rat::ZERO { Sum::new() } else { Sum::from([((Word::new(), Scalars::new()), c)]) }
+}
+
+impl Open<'_> {
+    /// $QQ^{\mathsf T}$・$Q^{\mathsf T}Q$ を消す
+    fn shorten(&self, w: Word) -> Word {
+        let mut out = Word::new();
+        for l in w {
+            let l = if self.symmetric.contains(&l.0) { (l.0, false) } else { l };
+            if l.0 == self.q && out.last().is_some_and(|p| p.0 == l.0 && p.1 != l.1) {
+                out.pop();
+            } else {
+                out.push(l);
+            }
+        }
+        out
+    }
+
+    fn turned(&self, w: &Word) -> Word {
+        self.shorten(w.iter().rev().map(|(n, t)| (n.clone(), !t)).collect())
+    }
+
+    fn times(&self, a: &Sum, b: &Sum) -> Option<Sum> {
+        if a.len() * b.len() > TERMS {
+            return None;
+        }
+        let mut out = Sum::new();
+        for ((p, x), c) in a {
+            for ((q, y), d) in b {
+                let mut s = x.clone();
+                for (k, e) in y {
+                    *s.entry(k.clone()).or_insert(0) += e;
+                }
+                // (det Q)² = 1
+                let own = format!("d:{}", self.q);
+                if let Some(e) = s.get_mut(&own) {
+                    *e = if self.proper { 0 } else { e.rem_euclid(2) };
+                }
+                s.retain(|_, e| *e != 0);
+                put(&mut out, (self.shorten(p.iter().chain(q).cloned().collect()), s), c.clone() * d.clone());
+            }
+        }
+        Some(out)
+    }
+
+    fn plus(a: &Sum, b: &Sum, sign: i32) -> Sum {
+        let mut out = a.clone();
+        for (k, v) in b {
+            put(&mut out, k.clone(), v.clone() * Rat::from(sign));
+        }
+        out
+    }
+
+    fn trace(&self, s: &Sum) -> Sum {
+        let mut out = Sum::new();
+        for ((w, k), c) in s {
+            let mut w = w.clone();
+            // 端どうしの Q も消える
+            while w.len() > 1 && w[0].0 == self.q && w[w.len() - 1].0 == self.q && w[0].1 != w[w.len() - 1].1 {
+                w = w[1..w.len() - 1].to_vec();
+            }
+            // 回した並びと、転置の回した並びの中で、いちばん小さいもの
+            let turns = |w: &Word| (0..w.len().max(1)).map(|k| [&w[k.min(w.len())..], &w[..k.min(w.len())]].concat()).collect::<Vec<_>>();
+            let mut all = turns(&w);
+            all.extend(turns(&self.turned(&w)));
+            let best = all.into_iter().min().unwrap_or_default();
+            let name = format!("t:{}", best.iter().map(|(n, t)| format!("{n}{}", if *t { "^T" } else { "" })).collect::<Vec<_>>().join(" "));
+            let mut k = k.clone();
+            *k.entry(name).or_insert(0) += 1;
+            put(&mut out, (Word::new(), k), c.clone());
+        }
+        out
+    }
+
+    /// 行列の式を開く。`env` は、関数の引数の中身
+    fn open(&self, e: &Expr, env: &[(String, Sum)], depth: usize) -> Option<Sum> {
+        if depth > 24 {
+            return None;
+        }
+        let go = |e: &Expr| self.open(e, env, depth + 1);
+        Some(match e {
+            Expr::Num(v) => unit(num::rat_of_literal(*v)?),
+            Expr::Neg(a) => Self::plus(&Sum::new(), &go(a)?, -1),
+            Expr::Var(n) => {
+                if let Some((_, v)) = env.iter().rev().find(|x| x.0 == *n) {
+                    return Some(v.clone());
+                }
+                if n == "I" && !crate::expand::is_defined(n) && !self.row.params.contains_key(n) {
+                    return Some(unit(Rat::ONE));
+                }
+                // 行列の名前だけ（スライダー・数の名前は、値で比べる）
+                (n == self.q || self.symmetric.contains(n) || square(e, self.row).is_some()).then_some(())?;
+                Sum::from([((vec![(n.clone(), false)], Scalars::new()), Rat::ONE)])
+            }
+            Expr::Bin(BinOp::Add, a, b) => Self::plus(&go(a)?, &go(b)?, 1),
+            Expr::Bin(BinOp::Sub, a, b) => Self::plus(&go(a)?, &go(b)?, -1),
+            Expr::Bin(BinOp::Mul, a, b) => self.times(&go(a)?, &go(b)?)?,
+            Expr::Bin(BinOp::Div, a, b) => {
+                let Expr::Num(d) = **b else { return None };
+                let d = num::rat_of_literal(d).filter(|d| *d != Rat::ZERO)?;
+                self.times(&go(a)?, &unit(Rat::ONE / d))?
+            }
+            Expr::Bin(BinOp::Pow, a, x) if matches!(**a, Expr::Const(Constant::E)) => self.exponential(&go(x)?),
+            Expr::Call(Func::Exp, x) => self.exponential(&go(x.first()?)?),
+            Expr::Bin(BinOp::Pow, a, k) => match &**k {
+                Expr::Var(t) if t == "T" => self.transposed(&go(a)?),
+                Expr::Num(k) if *k >= 0.0 && k.fract() == 0.0 && *k <= 16.0 => {
+                    let base = go(a)?;
+                    let mut out = unit(Rat::ONE);
+                    for _ in 0..*k as usize {
+                        out = self.times(&out, &base)?;
+                    }
+                    out
+                }
+                _ => return None,
+            },
+            Expr::Op { op, args } => match (op.as_str(), args.as_slice()) {
+                ("transpose", [a]) => self.transposed(&go(a)?),
+                ("tr", [a]) => {
+                    let inner = go(a)?;
+                    self.trace(&inner)
+                }
+                ("det", [a]) => {
+                    // 1 つの語だけの行列式
+                    let inner = go(a)?;
+                    let mut all = inner.iter();
+                    let (Some(((w, k), c)), None) = (all.next(), all.next()) else { return None };
+                    if *c != Rat::ONE || !k.is_empty() {
+                        return None;
+                    }
+                    let mut s = Scalars::new();
+                    for (n, _) in w {
+                        *s.entry(format!("d:{n}")).or_insert(0) += 1;
+                    }
+                    self.times(&Sum::from([((Word::new(), s), Rat::ONE)]), &unit(Rat::ONE))?
+                }
+                _ => return None,
+            },
+            Expr::Apply { name, primes: 0, args } => {
+                let defs = crate::expand::current_defs();
+                let Some(Def::Function { args: letters, .. }) = defs.get(name) else { return None };
+                if letters.len() != args.len() {
+                    return None;
+                }
+                let inside: Vec<(String, Sum)> = letters.iter().cloned().zip(args.iter().map(go).collect::<Option<Vec<_>>>()?).collect();
+                let body = body_of(name)?;
+                crate::expand::note_used(name);
+                self.open(&body, &inside, depth + 1)?
+            }
+            _ => return None,
+        })
+    }
+
+    /// $e^X$ を、X の形を名前にした 1 つの文字に。X の全部の語が $Q\cdots Q^{\mathsf T}$（か、その逆）なら、Q を外に出す
+    fn exponential(&self, s: &Sum) -> Sum {
+        let own = |l: Option<&(String, bool)>, t: bool| l.is_some_and(|l| l.0 == self.q && l.1 == t);
+        for t in [false, true] {
+            if s.keys().any(|k| !k.0.is_empty()) && s.keys().all(|k| k.0.is_empty() || k.0.len() > 1 && own(k.0.first(), t) && own(k.0.last(), !t)) {
+                let inside: Sum = s.iter().map(|((w, k), c)| ((if w.is_empty() { w.clone() } else { w[1..w.len() - 1].to_vec() }, k.clone()), c.clone())).collect();
+                let word = vec![(self.q.to_string(), t), (format!("e{inside:?}"), false), (self.q.to_string(), !t)];
+                return Sum::from([((word, Scalars::new()), Rat::ONE)]);
+            }
+        }
+        Sum::from([((vec![(format!("e{s:?}"), false)], Scalars::new()), Rat::ONE)])
+    }
+
+    fn transposed(&self, s: &Sum) -> Sum {
+        let mut out = Sum::new();
+        for ((w, k), c) in s {
+            put(&mut out, (self.turned(w), k.clone()), c.clone());
+        }
+        out
+    }
+}
+
+/// 関数の行の、右辺（書いたまま）
+fn body_of(name: &str) -> Option<Expr> {
+    let defs = crate::expand::current_defs();
+    let head = crate::views::written(name);
+    let line = defs.views.lines().into_iter().find_map(|l| {
+        let (left, right) = l.split_once('=')?;
+        let rest = left.trim().strip_prefix(head.as_str())?.trim();
+        (rest.starts_with('(') && rest.ends_with(')')).then(|| right.to_string())
+    })?;
+    crate::parser::parse_with(&line, &crate::expand::names()).ok()
+}
+
+/// 直交する行列を決める行 $Q^{\mathsf T}Q=I$・$QQ^{\mathsf T}=I$・$Q\in O(n)$ の名前と、$\det Q=1$ のもの（$SO(n)$）だけか、書いてあれば次数 n
+fn orthogonal(line: &str) -> Option<(String, bool, Option<usize>)> {
+    let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some((n, set)) = t.split_once('∈') {
+        let set = set.replace(['{', '}'], "");
+        let inner = set.strip_prefix("SO(").or_else(|| set.strip_prefix("O("))?.strip_suffix(')')?;
+        return inner.parse::<usize>().ok().map(|size| (n.to_string(), set.starts_with('S'), Some(size)));
+    }
+    let left = t.strip_suffix("=I")?;
+    let name = left.strip_suffix("^(T)").and_then(|w| w.strip_prefix(&w[..w.len() / 2]).filter(|b| *b == &w[..w.len() / 2]).map(str::to_string)).or_else(|| {
+        let (a, b) = left.split_once("^(T)")?;
+        (a == b).then(|| a.to_string())
+    })?;
+    (!name.is_empty() && name.chars().all(char::is_alphanumeric)).then_some((name, false, None))
+}
+
+/// 行の答えの文。直交する文字が無い・読めない・決められないなら None
+pub(super) fn decide(row: &Row) -> Option<String> {
+    let mut text = row.source.trim().to_string();
+    let mut found = None;
+    // ∀Q∈O(3) は、文の変換で @forall(Q∈O) (3) … になる
+    if let Some(rest) = text.strip_prefix("@forall(") {
+        let ((head, rest), proper) = rest.split_once("∈O)").map(|r| (r, false)).or_else(|| rest.split_once("∈SO)").map(|r| (r, true)))?;
+        let (n, body) = rest.trim_start().strip_prefix('(')?.split_once(')')?;
+        let size = n.trim().parse::<usize>().ok()?;
+        found = Some((head.trim().to_string(), proper, Some(size)));
+        let body = body.trim();
+        let c: Vec<char> = body.chars().collect();
+        let wrapped = c.first() == Some(&'(') && crate::views::matching(&c, 0) == Some(c.len() - 1);
+        text = if wrapped { c[1..c.len() - 1].iter().collect() } else { body.to_string() };
+    }
+    if text.matches('=').count() != 1 || text.contains(['∀', '∃', '⇒', '⇔', '∈', '≠', '<', '>', '⦃']) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    let taken = |n: &str| crate::expand::is_defined(n) || row.params.contains_key(n);
+    let tokens = crate::parser::tokenize(&text).ok()?;
+    let used = |n: &str| tokens.iter().any(|t| matches!(&t.tok, crate::parser::Tok::Var(v) if v == n));
+    let (q, proper, size) = found.or_else(|| lines.iter().filter(|l| l.trim() != row.source.trim()).filter_map(|l| orthogonal(l)).find(|n| used(&n.0)))?;
+    if taken(&q) || !used(&q) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(&text, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
+    // S^T = S の行がある名前
+    let squeeze = |l: &str| l.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let mut symmetric: Vec<String> = lines
+        .iter()
+        .filter_map(|l| {
+            let l = squeeze(l);
+            if let Some((n, set)) = l.split_once('∈') {
+                return set.replace(['{', '}'], "").starts_with("Sym(").then(|| n.to_string());
+            }
+            let (a, b) = l.split_once('=')?;
+            let n = a.strip_suffix("^(T)").filter(|n| *n == b).or_else(|| b.strip_suffix("^(T)").filter(|n| *n == a))?;
+            Some(n.to_string())
+        })
+        .collect();
+    // 成分が対称に書いてある行列の名前
+    for t in &tokens {
+        let crate::parser::Tok::Var(n) = &t.tok else { continue };
+        if let Some((m, items)) = square(&Expr::Var(n.clone()), row).filter(|_| *n != q && crate::expand::is_defined(n)) {
+            if (0..m * m).all(|k| items[k] == items[k % m * m + k / m]) {
+                symmetric.push(n.clone());
+            }
+        }
+    }
+    let of = Open { row, q: &q, symmetric, proper };
+    let shown = crate::expand::screen_name(&q).to_string();
+    let same = (|| Some(Open::plus(&of.open(l, &[], 0)?, &of.open(r, &[], 0)?, -1)))();
+    if same.is_some_and(|d| d.is_empty()) {
+        return Some(format!("成り立つ（真）。直交するどの {shown} でも（両辺を開き、{shown}ᵀ{shown} = {shown}{shown}ᵀ = I で縮めると同じ式）"));
+    }
+    match counter(row, l, r, &q, proper, size) {
+        (_, Some(why)) => Some(format!("成り立たない（偽）。反例: {why}")),
+        (0, None) => None,
+        (tried, None) => Some(format!("直交するどの {shown} でも成り立つかは、決められません（回転・折り返しを {tried} 通り入れた所では等しい）")),
+    }
+}
+
+/// Q に数の行列を入れて、違う成分を探す（比べられた Q の数と、反例の文）
+fn counter(row: &Row, l: &Expr, r: &Expr, q: &str, proper: bool, size_of: Option<usize>) -> (usize, Option<String>) {
+    let mut tried = 0;
+    let shown = crate::expand::screen_name(q).to_string();
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let tries: [(usize, Vec<f64>, String); 6] = [
+        (3, vec![0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], "z 軸のまわりの 90° の回転".into()),
+        (3, vec![1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0], "x 軸のまわりの 90° の回転".into()),
+        (3, vec![half, -half, 0.0, half, half, 0.0, 0.0, 0.0, 1.0], "z 軸のまわりの 45° の回転".into()),
+        (3, vec![-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "x の向きの折り返し".into()),
+        (2, vec![0.0, -1.0, 1.0, 0.0], "90° の回転".into()),
+        (2, vec![half, -half, half, half], "45° の回転".into()),
+    ];
+    for (n, m, name) in tries.into_iter().filter(|t| !(proper && t.2.ends_with("折り返し")) && size_of.is_none_or(|n| n == t.0)) {
+        let number = |v: &f64| if *v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(*v) };
+        let matrix = Expr::Matrix { rows: n, cols: n, items: m.iter().map(number).collect() };
+        let value = |e: &Expr| -> Option<Vec<f64>> {
+            let e = e.substitute(&|v| (v == q).then(|| matrix.clone()));
+            let e = crate::views::matrix_rows::opened(&e, row.params).unwrap_or(e);
+            let items = match square(&e, row) {
+                Some((_, items)) => items,
+                None => vec![crate::expand::isolated(|| crate::expand::number_value(&e, row.params)).ok()??],
+            };
+            crate::expand::numbers(&items, row.params)
+        };
+        let (Some(a), Some(b)) = (value(l), value(r)) else { continue };
+        if a.len() != b.len() {
+            continue;
+        }
+        tried += 1;
+        let far = 1e-9 * size(&a).max(size(&b)).max(1.0);
+        if let Some(k) = (0..a.len()).find(|k| (a[*k] - b[*k]).abs() > far) {
+            let part = if a.len() == 1 { String::new() } else { format!("{}が、", crate::expand::parts::place(k, n)) };
+            return (tried, Some(format!("{shown} が {name}のとき、{part}左辺 {}・右辺 {}", plain(a[k]), plain(b[k]))));
+        }
+    }
+    (tried, None)
+}
