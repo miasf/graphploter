@@ -407,6 +407,30 @@ fn searching_finds_easy_decompositions_and_shows_the_escape() {
     assert!(two.relative < 0.1 && two.relative > 1e-12 && two.largest > 3.0, "{} {}", two.relative, two.largest);
 }
 
+/// 束の不変因子から出した実の階数と、数値の探索（別の方法）: その項の数なら届き、1 つ少ないと届かないか、項が大きくなり続ける
+#[test]
+fn searching_agrees_with_the_pencil_theorem() {
+    let eye = |n: usize| (0..n * n).map(|k| i64::from(k / n == k % n)).collect::<Vec<_>>();
+    let three = eye(3);
+    let four = eye(4);
+    let table: Vec<([usize; 3], Vec<E>, usize)> = vec![
+        ([2, 3, 3], sheets(&three, &[0, -1, 0, 1, 0, 0, 0, 0, 1]), 4),
+        ([2, 3, 3], sheets(&three, &[1, 0, 0, 0, 2, 0, 0, 0, 3]), 3),
+        ([2, 3, 3], sheets(&[1, 0, 0, 0, 0, 1, 0, 0, 0], &[0, 1, 0, 0, 0, 0, 0, 0, 1]), 4),
+        ([2, 2, 3], sheets(&[1, 0, 0, 0, 1, 0], &[0, 1, 0, 0, 0, 1]), 3),
+        ([2, 4, 4], sheets(&four, &[0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 0, -2, 0, 0, 2, 0]), 5),
+        ([2, 4, 4], sheets(&four, &[0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0]), 6),
+    ];
+    for (shape, t, r) in table {
+        assert_eq!(ranks(Over::Real, &shape, &t).exact(), Some(r));
+        let x = floats(&t);
+        let (at, below) = (num::search(&shape, &x, r, 12, 3000).unwrap(), num::search(&shape, &x, r - 1, 6, 1500).unwrap());
+        println!("{shape:?} {r}: {:.1e} ({:.1}) / {:.1e} ({:.1})", at.relative, at.largest, below.relative, below.largest);
+        assert!(at.relative < 1e-6, "{shape:?} {r}: {}", at.relative);
+        assert!(below.relative > 1e-6, "{shape:?} {}: {}", r - 1, below.relative);
+    }
+}
+
 #[test]
 fn repeated_roots_are_counted_exactly() {
     // (t−1)²(t−2)(t−3)²
