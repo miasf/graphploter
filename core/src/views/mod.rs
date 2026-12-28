@@ -69,6 +69,7 @@ pub(crate) mod decompose;
 pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
+mod expansion;
 pub(crate) mod exterior;
 pub mod evolve;
 pub mod families;
@@ -335,6 +336,9 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 成分が微分形式の行列（文書 39 の WF7）。1 つの形式の行より先に
     ("matrix_forms", matrix_forms::row),
     ("forms", forms::row),
+    ("two_indices", crate::textbook::two_indices::row),
+    // 媒介変数だけの、点どうしの等式の反例
+    ("parameter_points", crate::discrete::parameter_points::row),
     ("lagrange", lagrange::row),
     ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
@@ -551,6 +555,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 番号が式の単位ベクトル e_i と、全部 1 のベクトル（`textbook/index_rows.rs` が次元を決めて作る）
+    // ベッセル関数の零点 j_{m,k}（`textbook/two_indices.rs` が作る）
+    ("jzero", crate::textbook::two_indices::zero),
     ("unitvec", index_rows::unit_vector),
     ("onesvec", index_rows::ones_vector),
     // p 進の絶対値と付値（文書 42 の ST9）
@@ -1426,6 +1432,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "plane_transform";
         }
         shaped = plane_transform::attach(&row, shaped);
+    }
+    // 有限和の展開を 1 項ずつ見る（views/expansion.rs）: ⚙ で入れた行だけ
+    if expansion::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "expansion";
+        }
+        shaped = expansion::attach(&row, shaped);
     }
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);

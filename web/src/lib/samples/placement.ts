@@ -14,6 +14,7 @@ import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
+import { SAMPLES as EXPANSION } from './views/expansion.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
@@ -26,7 +27,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, expansion: EXPANSION, exterior: EXTERIOR, modal: MODAL,
   mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -2245,6 +2246,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '特殊関数と直交多項式', labels: [
         '|Y₃²| を半径にした面 — 大きさだけを取ると φ による回り方が消え、z 軸のまわりの回転体（上下 2 つの輪）になる',
       ] },
+      { old: '特殊関数と直交多項式', file: 'expansion' },
     ],
   },
   // ---- 微分方程式と力学系 ----

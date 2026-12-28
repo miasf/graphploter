@@ -60,6 +60,7 @@ pub mod nest;
 pub mod num;
 pub mod ode;
 pub mod ode_linear;
+mod orthogonal;
 pub mod laplace;
 pub mod plain;
 pub mod poly;

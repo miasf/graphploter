@@ -921,6 +921,10 @@ impl<'a> Converter<'a> {
                         });
                     }
                 }
+                // 次数の決まった直交多項式・球面調和関数は、多項式に開く
+                if let Some(t) = super::orthogonal::open(*f, &args) {
+                    return Ok(t);
+                }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }

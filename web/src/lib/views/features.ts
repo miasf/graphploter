@@ -10,6 +10,7 @@ import { supremumKind } from './supremumRow.ts'
 import { isEvidenceRow } from './evidenceRow.ts'
 import { isApproximation } from './convergence.ts'
 import { isPowerSeries } from './disc.ts'
+import { isExpansion } from './expansion.ts'
 import { isChainRow } from '../chainView.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
@@ -60,6 +61,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 有限和の展開を 1 項ずつ見る（core/src/views/expansion.rs）
+  'expansion',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -154,6 +157,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // べき級数の収束円と部分和（文書 33 の TS4）: ⚙ を入れる前から出す
     case 'disc':
       return isPowerSeries(item)
+    // 有限和の展開を 1 項ずつ: ⚙ を入れる前から出す
+    case 'expansion':
+      return isExpansion(item)
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

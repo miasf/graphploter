@@ -330,7 +330,7 @@ function greekCommands(toks: Token[]): Token[] {
 }
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(rawTokenize(congruenceModulus(bracedModulus(plainLatex(src)))))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(plainLatex(src))))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(dividedDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks))))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -1119,6 +1119,25 @@ function boxPower(toks: Token[], k: number, before: Token[]): { toks: Token[]; n
   const outToks: Token[] = []
   for (let i = 0; i < n; i++) outToks.push(...(i > 0 ? ['\\times'] : []), ...box)
   return { toks: outToks, next: j + (braced ? 4 : 2) }
+}
+
+/**
+ * `\` の無い `l` と `n` の並びは、番号の積 $l\cdot n$（$e^{-2\pi i(km+ln)/N}$）。計算エンジンの文では `ln` が対数の名前なので、間に · を入れる。
+ * 対数の打ちかけ（後ろに引数がある `ln(x)`・`ln x`）と、立体の名前・添字の中（`\operatorname{ln}`・`a_{ln}`）は、そのまま
+ */
+function letterProducts(toks: Token[]): Token[] {
+  if (!toks.some((t, k) => t === 'l' && toks[k + 1] === 'n')) return toks
+  const open: Token[] = []
+  return toks.flatMap((t, k) => {
+    if (t === '{') open.push(toks[k - 1] ?? '')
+    else if (t === '}') open.pop()
+    const next = toks[k + 2]
+    const ends = next === undefined ? open.length > 0 : [')', '\\right', '}', '+', '-', ',', '/'].includes(next)
+    const named = open.some((o) => o === '_' || /^\\(?:operatorname|mathrm|text|textrm|mathbf|mathit)$/.test(o))
+    // 括弧も波括弧も無い所の `ln` だけは、打ちかけの対数
+    const inside = open.length > 0 || toks.slice(0, k).some((o) => o === '(' || o === '[')
+    return t === 'l' && toks[k + 1] === 'n' && ends && inside && !named ? [t, '\\cdot'] : [t]
+  })
 }
 
 function rawTokenize(src: string): Token[] {

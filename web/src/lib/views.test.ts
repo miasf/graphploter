@@ -30,7 +30,7 @@ const own = (n: string) => !['viewprobe', 'mapping', 'permutation', 'orbit', 'pr
 check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
 for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
 const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))
-check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands', 'convergence', 'plane_transform', 'tripleslices', 'orbit', 'support', 'approach'])
+check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands', 'convergence', 'plane_transform', 'tripleslices', 'orbit', 'support', 'approach', 'expansion'])
 
 // 2. 4 文字以上の名前は、打った字が立体の名前になる。fit・act は文字の積のまま
 check('打った字', ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => FUNCTION_SHORTCUTS[n]), ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => `\\operatorname{${n}}`))
@@ -111,6 +111,12 @@ const names: [string, string | null][] = [
   [String.raw`a=[2]`, null],
   [String.raw`I=(4)`, null],
   [String.raw`2\cdot3=0\text{ in }R`, null],
+  // 番号 2 つの関数と、1 つずつ書いた点（core/src/textbook/two_indices.rs）
+  [String.raw`\psi_{j,k}(x)=2^{j/2}\psi(2^jx-k)`, 'psi'],
+  [String.raw`B_i^n(t)=t^i`, 'B'],
+  [String.raw`N_{i,0}(t)=1`, 'N'],
+  [String.raw`P_{0,1}=(0,1,0)`, 'P'],
+  [String.raw`B_2^3(t)>0`, null],
   // 番号の座標の宣言（core/src/numbered.rs）
   [String.raw`x\in\mathbb{R}^5`, 'x'],
   [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
@@ -131,6 +137,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
   try {
     // 番号の付いた族 x_i=…,\quad 1\le i\le n と、関数の列 f_{n+1}(x)=…・g_n(x)=…、点の所属 p\in D（samples/countable.ts）は、名前が正しい
     if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$/.test(it.latex)) return false
+    // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と点 P_{0,1}=…（core/src/textbook/two_indices.rs）も、名前が正しい
+    if (/^(?:[A-Zc]|\\psi)_(?:\{\w,\w\}|i\^n)(?:\\left\(\w\\right\))?=/.test(it.latex) && !/_\{1\\le/.test(it.latex)) return false
     // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい
     if (/^(?:Z\\in\\mathbb C\^3|s\\in\\mathbb C|K=\\mathbb Q\\left\(\\sqrt2\\right\)|G=\\mathbb Z\/4\\mathbb Z|\\left\([A-Z]_[a-z]f\\right\)\\left\(x\\right\)=f.*)$/.test(it.latex)) return false
     // 群の言葉で決めた名前 H=⟨4⟩・G=D_4 と宣言 H ⊴ G（文書 42 の ST5）は、名前が正しい（groupText.test.ts が見る）

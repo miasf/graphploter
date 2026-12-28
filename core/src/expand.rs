@@ -8687,6 +8687,42 @@ impl<'a> Expander<'a> {
         Some(sum)
     }
 
+    /// 端が数で、変数を分けられる累次積分の値（[`crate::separable`]）。どの 1 変数の積分も、目標の誤差で有限のときだけ
+    fn separated(&mut self, levels: &[(String, Expr, Expr)], g: &Expr) -> Option<num_complex::Complex64> {
+        let vars: Vec<&str> = levels.iter().map(|l| l.0.as_str()).collect();
+        if levels.iter().any(|l| vars.iter().any(|v| l.1.uses_var(v) || l.2.uses_var(v)) || l.1.infinity_sign().is_some() || l.2.infinity_sign().is_some()) {
+            return None;
+        }
+        let parts = crate::separable::terms(g, &vars)?;
+        // 同じ因子の積分は 1 回だけ（2 変数の係数 c_{kl} の表では、k ごと・l ごとの積分が何度も出る）
+        let mut total = num_complex::Complex64::default();
+        for p in &parts {
+            let mut value = num_complex::Complex64::new(1.0, 0.0);
+            for (k, f) in crate::separable::by_variable(p, &vars).into_iter().enumerate() {
+                let mut names = Vec::new();
+                [&f, &levels[k].1, &levels[k].2].iter().for_each(|e| e.collect_vars(&mut names));
+                let values: Vec<(&String, num_complex::Complex64)> = names.iter().filter_map(|n| self.params.get(n).map(|v| (n, *v))).collect();
+                let key = crate::timing::digest(&[&levels[k], &f, &values]);
+                let v = match crate::separable::known(&key) {
+                    Some(v) => {
+                        values.iter().for_each(|(n, _)| note_param(n));
+                        v
+                    }
+                    None => match self.closed_integral_value(&levels[k].0, &levels[k].1, &levels[k].2, &f, false) {
+                        Some(Ok((v, false, _))) if v.is_finite() => {
+                            crate::separable::remember(key, v);
+                            v
+                        }
+                        _ => return None,
+                    },
+                };
+                value *= v;
+            }
+            total += value;
+        }
+        Some(total)
+    }
+
     /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err。
     /// 値は、中身が複素数の 1 重の定積分（文書 6 の Z2）だけ複素数で、ほかは実数
     fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(num_complex::Complex64, bool, bool), String>> {
@@ -8742,6 +8778,12 @@ impl<'a> Expander<'a> {
             }
         });
         let limit_sample = self.limit_sample_depth > 0;
+        // 複素数の波・跳びのある中身は、変数ごとの積分の積に分けられれば、先に分けて（separable.rs）
+        if levels.len() > 1 && !limit_sample && !pv && (crate::parser::uses_i(&g) || crate::separable::jumps(&g)) {
+            if let Some(v) = self.separated(&levels, &g) {
+                return Some(Ok((v, false, false)));
+            }
+        }
         let budget = crate::quad::Budget::new(if limit_sample { 24_000 } else { CLOSED_BUDGET });
         let infinite = bounds.iter().any(|(a, b)| matches!(a, Bound::Inf(_)) || matches!(b, Bound::Inf(_)));
         let v = if levels.len() == 1 && !limit_sample {
