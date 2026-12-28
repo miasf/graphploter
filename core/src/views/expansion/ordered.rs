@@ -18,7 +18,7 @@ use crate::exact::term::Term;
 use crate::exact::vanish;
 use crate::expand::{Expander, Val};
 use crate::functions::Func;
-use crate::parser::{BinOp, Constant, Expr, Rel};
+use crate::parser::{BinOp, Constant, Expr, Rel, Tok};
 use crate::scene::{Act, Action, Arrow, Follow, Frames, InputPoint, Knob, MiniSeries, Part, Role, Scene, Series, Target, Track, Write, P3};
 use crate::views::product_integral::{self as product, closed};
 use crate::views::{Claim, Use};
@@ -261,6 +261,47 @@ fn named(line: &str) -> Option<(String, String, String)> {
     Some((name, from, a))
 }
 
+/// 積の中の時刻の名前
+const INSIDE: &str = "prods";
+
+/// 行の中の $U(t_1)$ を、積の積分 $\operatorname{P}\exp\int_{t_0}^{t_1}A\,ds$ と書き直した文（$U'=A(t)U$ の行があるとき）。
+/// $\det U(2)=1$・$\frac{d}{dt}U(t)=A(t)U(t)$ などが、積の積分の規則で決まる
+pub(super) fn spelled(row: &Row) -> Option<String> {
+    let defs = crate::expand::current_defs();
+    let toks = crate::parser::tokenize(row.source).ok()?;
+    let chars: Vec<char> = row.source.chars().collect();
+    let mut out = String::new();
+    let mut done = 0;
+    for (k, t) in toks.iter().enumerate() {
+        let Tok::Var(n) = &t.tok else { continue };
+        if t.pos < done || toks.get(k + 1).is_none_or(|p| p.tok != Tok::LParen) {
+            continue;
+        }
+        let Some(c) = defs.views.get(n).filter(|c| c.line.trim() != row.source.trim()) else { continue };
+        let Some((name, from, a)) = named(&c.line).filter(|m| m.0 == *n) else { continue };
+        let open = toks[k + 1].pos;
+        let close = crate::views::matching(&chars, open)?;
+        let at: String = chars[open + 1..close].iter().collect();
+        // 入れ子 U(U(1)…) は書かない
+        if at.contains(name.as_str()) {
+            return None;
+        }
+        let mut inner: Vec<String> = a.chars().map(String::from).collect();
+        for t in crate::parser::tokenize(&a).ok()? {
+            if matches!(&t.tok, Tok::Var(v) if v == "t") {
+                inner[t.pos] = format!("{{{INSIDE}}}");
+            }
+        }
+        out.extend(&chars[done..t.pos]);
+        out.push_str(&format!(" (@{}({{{INSIDE}}},{from},{at})({}))", product::ORDERED, inner.concat()));
+        done = close + 1;
+        crate::expand::note_used(&name);
+        super::super::note_sliders(&c.line, row.params);
+    }
+    out.extend(&chars[done..]);
+    (done > 0).then_some(out)
+}
+
 /// 式の中の $U(t_1)$: 始めの時刻からの積の積分
 fn value_at(x: &mut Expander, c: &Claim, of: &Use) -> Result<Option<Val>, String> {
     let ([at], None) = (of.args, of.index) else {
@@ -268,13 +309,15 @@ fn value_at(x: &mut Expander, c: &Claim, of: &Use) -> Result<Option<Val>, String
     };
     let Some((_, from, a)) = named(&c.line) else { return Ok(None) };
     let read = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string());
-    let (ends, body) = (vec![read(&from)?, x.scalar(at)?], read(&a)?);
+    // 端に t があっても、中の時刻と混ざらない
+    let body = read(&a)?.substitute(&|v| (v == "t").then(|| Expr::Var(INSIDE.into())));
+    let ends = vec![read(&from)?, x.scalar(at)?];
     // 式で書ければ、式の値（小数で解いた近似にしない）
-    if let Ok(m) = closed::form(x, product::ORDERED, "t", &ends, &body) {
+    if let Ok(m) = closed::form(x, product::ORDERED, INSIDE, &ends, &body) {
         let items = m.items.iter().map(|e| x.scalar(e)).collect::<Result<Vec<_>, _>>()?;
         return Ok(Some(Val::S(crate::expand::linalg::Mat { items, ..m }.into_expr())));
     }
-    x.val(&Expr::Binder { op: product::ORDERED.into(), var: "t".into(), args: ends, body: Box::new(body) }).map(Some)
+    x.val(&Expr::Binder { op: product::ORDERED.into(), var: INSIDE.into(), args: ends, body: Box::new(body) }).map(Some)
 }
 
 /// ⚙ を入れた行

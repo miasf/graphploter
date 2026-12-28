@@ -141,6 +141,14 @@ fn with_note(feature: &'static str, shaped: Shaped, why: String) -> (&'static st
 /// ⚙ を入れなくても読む行（`SHAPES` から）。印の字が無ければすぐ帰る
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
+    // U(2) を使う行は、積の積分に直して、その規則で決める
+    if let Some(text) = ordered::spelled(row) {
+        let own = Row { source: &text, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
+        let shaped = super::product_integral::row(&own)?;
+        if !matches!(shaped, Shaped::No) {
+            return Ok(shaped);
+        }
+    }
     if let Some(shaped) = trees::claim_row(row)? {
         return Ok(shaped);
     }

@@ -285,6 +285,13 @@ fn the_solution_is_a_function_of_time() {
     holds(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,3;0,1⟧"]);
     fails(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,2;0,1⟧"]);
     holds(&["M= ⟦0,1;0,0⟧", "V'=MV,V(1)=I", "V(3)= ⟦1,2;0,1⟧"]);
+    // 式で書けない解でも、方程式の規則で決まること
+    let a = ["A(s)= ⟦0,1;s,0⟧", "U'=A(t)U"];
+    holds(&[a[0], a[1], " @det U(2)=1"]);
+    fails(&[a[0], a[1], " @det U(2)=2"]);
+    holds(&[a[0], a[1], " @diff(t) U(t)=A(t)U(t)"]);
+    fails(&[a[0], a[1], "U(2)=U(1)U(1)"]);
+    holds(&["M= ⟦0,1;-1,0⟧", "U'=MU", "U(2)=U(1)U(1)"]);
     let look = Sheet::new(&["N'=rN,N(0)=5"]).param("r", 0.5).kind(0);
     assert!(look.contains("系") || look.contains("微分方程式"), "{look}");
 }
