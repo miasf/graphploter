@@ -537,6 +537,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
     ("absorbtime", chain::values::absorb_time),
+    // 見えない状態の列: 前向きの和・観測の全部で分かる確率・一番起きやすい道
+    ("forward", chain::hidden::forward),
+    ("posterior", chain::hidden::posterior),
+    ("viterbi", chain::hidden::viterbi),
     // ブール代数とその拡張（文書 32）
     ("Inf", cube::influence),
     ("anf", cube::anf),
@@ -564,6 +568,10 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
+    // キュムラント κ_3(X)・κ(X,Y,Z)（`random/cumulant.rs`）と、0・1 の乱数の ⊕（`random/exclusive.rs`）
+    ("cumulant", random::cumulant),
+    ("cumulantof", random::cumulant_of),
+    ("xorof", random::xor),
     ("meangiven", random::given_mean),
     ("vargiven", random::given_var),
     // 密度 f_X(x)・f_{X,Y}(x,y)・f_{Y∣X}(y∣x)・f_{X∣X>1}(x)（`random/shorthand.rs` が書き直す）

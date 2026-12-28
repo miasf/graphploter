@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CHANCE_EXPANSIONS } from './views/chanceExpansions.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
@@ -26,7 +27,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -48,7 +49,9 @@ export const NEW_FIELDS = [
 ]
 
 /** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など）。今は 1 つも無い */
-export const SMALL_GROUPS: Record<string, string> = {}
+export const SMALL_GROUPS: Record<string, string> = {
+  '確率を項に分ける': '「確率の分布」が 25 個で一杯。題材（量を項の和に分ける・見えない状態の列）がほかの欄と違う',
+}
 
 /** 規則が指す題（rest は、ほかの規則が取らなかったものなので、ここでは空） */
 function ruleLabels(rule: Rule): string[] {
@@ -2965,6 +2968,11 @@ export const PLACEMENT: readonly Placement[] = [
         '円板に点をむらなくまくには — 半径を U^p、向きを 2πV で決める。p = 1（半径を一様に選ぶ）では真ん中に集まり、p = 1/2 でどの六角のマスもほぼ同じ数。p を 0 に近づけると縁に集まる。上と右は、横と縦の値の分布',
       ] },
     ],
+  },
+  {
+    field: '確率・統計・離散', title: '確率を項に分ける',
+    // キュムラント・組み分け・主効果と交互作用・直交多項式・見えない状態の列
+    from: [{ old: '確率・統計・情報', file: 'chanceExpansions' }],
   },
   {
     field: '確率・統計・離散', title: 'でたらめな動き',

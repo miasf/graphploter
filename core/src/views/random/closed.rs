@@ -37,6 +37,19 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
         "cov" | "Cov" => Statistic::Cov,
         "corr" => Statistic::Corr,
         "prob" => Statistic::Ratio,
+        "cumulant" | "cumulantof" => {
+            let refs: Vec<&Expr> = if op == "cumulant" { args.iter().skip(1).collect() } else { args.iter().collect() };
+            let own = match inner(&mut Expander::new(defs, params), &refs) {
+                Ok(p) => p,
+                Err(e) => return Some(Err(e)),
+            };
+            let own = match (op, args.first().and_then(|n| constant(n, params))) {
+                ("cumulant", Some(k)) if (1.0..=12.0).contains(&k) && k.fract() == 0.0 && own.len() == 1 => vec![own[0].clone(); k as usize],
+                ("cumulant", _) => return Some(Err("この次数のキュムラントは、厳密値の式にできません".into())),
+                _ => own,
+            };
+            return Some(cumulant::form(&own, params).ok_or_else(|| "このキュムラントは、厳密値の式にできません".into()));
+        }
         _ => return None,
     };
     // 点の並びの共分散行列 cov(P)
@@ -61,6 +74,12 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
 }
 
 pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<Expr> {
+    // 文字の残った母関数 E[e^{tX}]（ln を取って t で微分すると、キュムラント）
+    if let (Statistic::Mean, [g]) = (what, parts) {
+        if !free_vars(g, params).is_empty() {
+            return generating::formal(g);
+        }
+    }
     if parts.iter().any(|p| matches!(p, Expr::Tuple(_)) || !free_vars(p, params).is_empty()) {
         return None;
     }
@@ -108,14 +127,14 @@ fn clean(v: f64) -> bool {
 }
 
 /// 数を分数の式に（`clean` でない数があれば `None`）
-fn fraction(v: f64) -> Option<Expr> {
+pub(super) fn fraction(v: f64) -> Option<Expr> {
     if !clean(v) {
         return None;
     }
     Some(if v.fract() == 0.0 { num(v) } else { div(num(v * 1024.0), num(1024.0)) })
 }
 
-fn named_law(node: &Expr) -> Option<Dist> {
+pub(super) fn named_law(node: &Expr) -> Option<Dist> {
     let d = law_of_node(node)?.0;
     let Expr::Call(_, args) = node else { return None };
     (args[1..3].iter().all(|a| matches!(a, Expr::Num(v) if clean(*v)))).then_some(d)
@@ -150,7 +169,7 @@ fn law_moments(node: &Expr) -> Option<(Expr, Expr)> {
 }
 
 /// 書き並べた値（どれも等しい確率）
-fn values(node: &Expr) -> Option<Vec<f64>> {
+pub(super) fn values(node: &Expr) -> Option<Vec<f64>> {
     let Expr::Call(_, args) = node else { return None };
     if args[0] != num(FROM_TABLE as f64) {
         return None;
