@@ -60,7 +60,8 @@ export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false, cap: 
   if (/^範囲で重ねた/.test(kind) && cap && cap.indices.length > 0) return '表示範囲の全体に広がっています（中に境の面は見つかりません）'
   if (SECTION.test(kind) || CUT.test(kind) || /空集合/.test(kind) || drawsOther(mesh)) return ''
   if (/恒等式/.test(kind)) return '空間の全体なので、塗りません'
-  if (/描きません|の定義$/.test(kind) || !FIGURE.test(kind)) return ''
+  // 関数を決めただけの行（y を t で決めた関数）は、初めから図が無い
+  if (/描きません|の定義$|で決めた(?:関数|式)（/.test(kind) || !FIGURE.test(kind)) return ''
   // 条件で切った面 x = w, 1 ≤ |w| の w = 0 の断面など
   if (/不等式で切り取り/.test(kind)) return '条件を満たす所が、今の表示範囲（と断面の値）に見つかりません（空とは限りません）'
   return 'この表示範囲では、描ける所が見つかりません（空とは限りません）'
