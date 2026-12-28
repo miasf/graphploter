@@ -355,6 +355,24 @@ fn operators_with_an_index() {
     holds(&[f, t, "(T_(1)(T_(2)f))(x)=(T_(3)f)(x)"]);
     fails(&[f, t, "(T_(1)(T_(2)f))(x)=(T_(2)f)(x)"]);
     holds(&[t, "(T_( pi )sin)(x)=-sin(x)"]);
+    // ギリシャ文字の名前（頭を括弧で包んだもの）: f(3−1) = 6
+    let shift = "(tau_(c)f)(x)=f(x-c)";
+    holds(&[f, shift, "(tau_(1)f)(3)=6"]);
+    fails(&[f, shift, "(tau_(1)f)(3)=12"]);
+    holds(&[f, shift, "(tau_1(tau_2f))(x)=(tau_3f)(x)"]);
+    // D を決めれば、画面が番号の偏微分にして渡す D_2 f も、決めた作用素: f(2·3) = 42、偏微分なら 0
+    let scale = "(D_(c)f)(x)=f(cx)";
+    holds(&[f, scale, "( @pdiff(2) f )(3)=42"]);
+    fails(&[f, scale, "( @pdiff(2) f )(3)=0"]);
+    // 番号がギリシャ文字: 頭の {D_lambda} も、数の D_3（f(3) = 12）も同じ作用素
+    let lambda = "( {D_lambda} f)(x)=f( {lambda} x)";
+    holds(&[f, lambda, "( @pdiff(3) f )(1)=12"]);
+    fails(&[f, lambda, "( @pdiff(3) f )(1)=0"]);
+    holds(&[f, lambda, "(D_(2)f)(1)=6"]);
+    // ずらしてから縮めると f(2x−1)、縮めてからずらすと f(2x−2)
+    holds(&[f, t, scale, "( @pdiff(2) (T_(1)f))(x)=f(2x-1)"]);
+    holds(&[f, t, scale, "(T_(1)( @pdiff(2) f ))(x)=f(2x-2)"]);
+    fails(&[f, t, scale, "(T_(1)( @pdiff(2) f ))(x)=f(2x-1)"]);
     // 順序で変わる 2 つの作用素
     let d = "(D_(r)f)(x)=f(r x)";
     holds(&[f, t, d, "(D_(2)(T_(1)f))(x)=f(2x-1)"]);
@@ -562,6 +580,17 @@ fn a_group_generated_by_maps_of_the_plane() {
     for row in ["abs(G)=4", "abs(O(p))=8", "abs(H(p))=1", "abs(O((1,2)))=4", "O(p)=⦃(1,0),(0,1)⦄", "(1,1)∈O(p)"] {
         fails(&with(row));
     }
+    // 生成元 3 つ: 群の行も読む（前は「@dot の引数は 2 個です」）。座標の入れかえと符号は 3!·2³ = 48 個
+    let cube = ["r(x,y,z)=(y,z,x)", "s(x,y,z)=(y,x,z)", "q(x,y,z)=(-x,y,z)", "K= @dot(r,s,q)"];
+    assert!(read(&cube).contains("48 個の元の群"), "{}", read(&cube));
+    holds(&[cube[0], cube[1], cube[2], cube[3], "abs(K)=48"]);
+    fails(&[cube[0], cube[1], cube[2], cube[3], "abs(K)=24"]);
+    // 平面の 3 つの折り返し（四元群 V₄ は 2 つで足りるので、3 つ目を足しても 4 個）
+    let four = ["a(x,y)=(x,-y)", "b(x,y)=(-x,y)", "c(x,y)=(-x,-y)", "V= @dot(a,b,c)"];
+    assert!(read(&four).contains(" 4 個の元の群"), "{}", read(&four));
+    // 終わらない 3 つは、元の数を言わない
+    let endless = read(&["a(x,y)=(x+1,y)", "b(x,y)=(-x,y)", "c(x,y)=(x,-y)", "V= @dot(a,b,c)"]);
+    assert!(endless.contains("並べられません"), "{endless}");
     // 60° の回転 1 つは 6 個、1 ラジアンの回転は終わらない
     let turn = "r(x,y)=(cos(π/3)x-sin(π/3)y,sin(π/3)x+cos(π/3)y)";
     holds(&[turn, "G= @gen(r)", "abs(G)=6"]);

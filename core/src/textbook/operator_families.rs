@@ -6,7 +6,9 @@
 //! | $(T_1f)(3)$・$T_2\sin$・$T_2(T_1f)$ | `T(f,1)(3)`・`T(sin,2)`・`T(T(f,1),2)` |
 //! | $(T_1(T_2f))(x)=(T_3f)(x)$ | $\forall x\in\mathbb R$ を付けた文（積分・極限を使わない作用素だけ） |
 //!
-//! 名前は決めておかない: 「大文字 1 つに添字の文字、その後ろに小文字の関数」の頭で、右辺がその関数を使う行で見つける
+//! 名前は決めておかない: 「大文字 1 つに添字の文字、その後ろに小文字の関数」の頭で、右辺がその関数を使う行で見つける。
+//! 頭の全部を括弧で包んだ $(\tau_af)(x)=\dots$ なら、ギリシャ文字の名前も。
+//! $(D_cf)(x)=f(cx)$ を決めた一覧では、画面が番号の偏微分 `@pdiff(2) f` にして渡す $D_2f$ も、決めた作用素
 
 use crate::eval::Params;
 use crate::generic::Scan;
@@ -27,7 +29,28 @@ struct Head {
     simple: bool,
 }
 
+/// 作用素の名前・番号に書くギリシャ文字
+const GREEK: &[&str] = &["alpha", "beta", "gamma", "delta", "epsilon", "eta", "theta", "lambda", "mu", "nu", "rho", "sigma", "tau", "phi", "psi", "omega"];
+
+/// 添字がギリシャ文字の名前 `{D_lambda}` を `D_({lambda})` に（`own` の名前だけ。None なら全部）
+fn parted(line: &str, own: Option<&[(String, String, bool)]>) -> String {
+    let (mut out, mut rest) = (String::new(), line);
+    while let Some(at) = rest.find('{') {
+        let Some(end) = rest[at..].find('}').map(|e| at + e) else { break };
+        let inside = &rest[at + 1..end];
+        let greek = inside.split_once('_').filter(|(t, l)| t.len() == 1 && t.starts_with(|c: char| c.is_ascii_uppercase()) && GREEK.contains(l));
+        out += &rest[..at];
+        match greek.filter(|(t, _)| own.is_none_or(|o| o.iter().any(|n| n.0 == *t))) {
+            Some((t, l)) => out += &format!("{t}_({{{l}}})"),
+            None => out += &rest[at..=end],
+        }
+        rest = &rest[end + 1..];
+    }
+    out + rest
+}
+
 fn head(line: &str) -> Option<Head> {
+    let line = &parted(line, None);
     let s = Scan::new(line)?;
     let wrapped = s.tok(0) == Some(&Tok::LParen);
     let at = usize::from(wrapped);
@@ -35,7 +58,8 @@ fn head(line: &str) -> Option<Head> {
     let end = s.close(at + 2)?;
     let index = s.chars(s.end(at + 2), s.start(end));
     let letters: Vec<&str> = index.split(',').map(str::trim).collect();
-    if !letters.iter().all(|l| crate::views::set_of_sets::name_of(l).is_some()) || !(t.chars().count() == 1 && t.starts_with(char::is_uppercase)) {
+    let greek = wrapped && GREEK.contains(&t.as_str());
+    if !letters.iter().all(|l| crate::views::set_of_sets::name_of(l).is_some()) || !(greek || t.chars().count() == 1 && t.starts_with(char::is_uppercase)) {
         return None;
     }
     let (of, mut next) = match (s.tok(end + 1)?, s.tok(end + 2), s.tok(end + 3)) {
@@ -102,7 +126,34 @@ impl Families {
         Some((format!("{}({of},{})", written(t), index.trim()), next))
     }
 
+    /// 決めた作用素の番号を `D_(…)` の形にそろえる: 添字のギリシャ文字と、番号の偏微分 `@pdiff(2) f`（$D$ を決めた一覧だけ）
+    fn plainly(&self, line: &str) -> String {
+        let line = parted(line, Some(&self.names));
+        if !self.names.iter().any(|n| n.0 == "D") {
+            return line;
+        }
+        let (mut out, mut rest) = (String::new(), line.as_str());
+        while let Some(at) = rest.find("@pdiff(") {
+            let tail = &rest[at + "@pdiff(".len()..];
+            let digits = tail.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 && tail[digits..].starts_with(')') {
+                out += rest[..at].trim_end();
+                out += &format!("D_({})", &tail[..digits]);
+                rest = tail[digits + 1..].trim_start();
+            } else {
+                out += &rest[..at + "@pdiff(".len()];
+                rest = tail;
+            }
+        }
+        out + rest
+    }
+
     fn inside(&self, line: &str) -> Option<String> {
+        let own = self.plainly(line);
+        self.opened(&own).or_else(|| (own != line).then_some(own))
+    }
+
+    fn opened(&self, line: &str) -> Option<String> {
         let s = Scan::new(line)?;
         let (mut out, mut from, mut k) = (String::new(), 0, 0);
         while k < s.len_tokens() {
@@ -135,6 +186,7 @@ impl Families {
     /// 読む行。関数だけの $T_2\sin$ はそのグラフ、等式 $(T_1f)(x)=\dots$ は「どの $x$ でも」
     pub(super) fn row(&self, line: &str) -> Option<String> {
         let new = self.line(line)?;
+        let line = &self.plainly(line);
         let s = Scan::new(line)?;
         let start = usize::from(s.tok(0) == Some(&Tok::LParen));
         let Some((_, next)) = self.applied(&s, start) else { return Some(new) };

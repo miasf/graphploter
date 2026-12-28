@@ -19,7 +19,7 @@ export function operatorDefinition(text: string): string | null {
   const letters = String.raw`(?:[A-Za-z]|\{?[a-z]+\}?)`
   const index = String.raw`_\(\s*${letters}(?:\s*,\s*${letters})*\s*\)\s*`
   const value = String.raw`\s*\(\s*[a-z]\s*\)\s*=(?!=)([^]*)$`
-  const greek = String.raw`\{?(alpha|beta|gamma|delta|lambda|mu|rho|sigma|tau|phi|psi|omega)\}?`
+  const greek = String.raw`\{?(alpha|beta|gamma|delta|epsilon|eta|theta|lambda|mu|nu|rho|sigma|tau|phi|psi|omega)\}?`
   text = text.replace(/^\(\s*\{([A-Z])_([a-z]+)\}/, '($1_({$2})')
   const family =
     new RegExp(String.raw`^\(\s*(?:([A-Z])|${greek})${index}([a-z])\s*\)${value}`).exec(text) ??
