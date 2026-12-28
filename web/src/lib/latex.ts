@@ -1429,6 +1429,20 @@ class Converter {
     if (end !== null) throw new LatexError('括弧が閉じていません')
   }
 
+  /** 範囲を書かない \min_{a,b}・\inf_{a,b}・\min_{a}: どの文字も実数全体を動く（\inf_{R} は順序の関係の名前なので、1 文字は \min・\max だけ） */
+  private freeExtreme(name: string): boolean {
+    if (this.peek() !== '_') return false
+    const save = this.i
+    this.i++
+    const names = this.rawTokens().filter((t) => !SPACES.has(t)).join('').split(',')
+    if (names.every((v) => /^[a-z](?:_\d|_\{\d+\})?$/.test(v)) && new Set(names).size === names.length && (names.length > 1 || name === 'min' || name === 'max')) {
+      for (const v of names) this.out += ` @${name}(${v.replace(/[{}]/g, '')}∈ℝ) `
+      return true
+    }
+    this.i = save
+    return false
+  }
+
   /** 引数1つ分（{…} か 1 トークン）を変換した文字列を返す */
   private arg(): string {
     const saved = this.out
@@ -2491,6 +2505,9 @@ class Converter {
     if (!sup) throw new LatexError('ノルムの下付きは、L^p・L^p(\\mu) か p の形で書いてください')
     const p = new Converter(sup).run()
     const over = bracketSpan(sub, k, ['('])
+    // 丸括弧を省いた L^2[0,1]
+    const range = over ? null : bracketSpan(sub, k, ['['])
+    if (range && range.next >= sub.length) return { p, set: lineSetText(sub.slice(k), false), measure: null }
     if (!over) return { p, set: null, measure: null }
     // 平面の L^2([0,1]×[0,1]) は、区間の直積
     const set = lineSetText(over.inner, false) ?? (over.inner.includes('\\times') && over.inner.includes('[') ? setText(over.inner) : null)
@@ -3011,6 +3028,7 @@ class Converter {
     // 集合の上限・下限・最大・最小（順序。文書 13 の PO0）: \sup S・\inf\left(S\right)・\sup_{\preceq}S → @supof(S)・@infof(S)・@supof(S,≼)。
     // \max・\min は、引数が名前 1 つ（\max S・\max(S)）のときだけ（\max(a,b) は今までどおり 2 つの数の大きいほう）
     if (['max', 'min', 'sup', 'inf'].includes(name)) {
+      if (this.freeExtreme(name)) return
       if (this.countedExtreme(name)) return
       const order = this.orderValue(name)
       if (order !== null) {
@@ -3628,7 +3646,9 @@ class Converter {
         // 中身は組・ベクトルの名前・スライダーの文字を含む成分。dim span{…} は階数
         if ((name === 'operatorname' || name === 'mathrm') && (s === 'span' || s === 'Span')) {
           while (SPACES.has(this.peek() ?? '')) this.i++
-          const brace = braceSpan(this.toks, this.i)
+          // 丸括弧の span(1, x)（関数の並び）も。数だけの span(1, 2) は、1 本のベクトルとも読めるので受けない
+          const round = bracketSpan(this.toks, this.i, ['('])
+          const brace = braceSpan(this.toks, this.i) ?? (round && round.inner.some((t) => /^[A-Za-z(]$|^\\(?:left|sin|cos|exp|ln|sqrt|sinh|cosh)$/.test(t)) ? round : null)
           if (!brace) throw new LatexError('span の後には、span\\{v_1, v_2\\} のように、ベクトルを波括弧に入れて並べてください')
           const parts = splitTop(brace.inner, (t) => t === ',').map((p) => new Converter(p).run().trim())
           if (parts.some((p) => p === '')) throw new LatexError('span\\{…\\} の中に、ベクトルをカンマで区切って書いてください')
@@ -11547,7 +11567,7 @@ function textbookQuantity(written: string): string {
   if (!m || m[2] === m[3]) return latex
   const end = /(?:\\[,;:! ]\s*)*\s*d\s*x\s*$/.exec(m[4])
   const body = end ? m[4].slice(0, end.index) : m[4]
-  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})(?![A-Za-z])(?!\s*(?:\\left\s*)?\()`, 'g')
+  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})'*(?![A-Za-z'])(?!\s*(?:\\left\s*)?\()`, 'g')
   // 1 文字ずつの並び fg を分けて見る
   const letters = body.replace(/\\[A-Za-z]+/g, (c) => `${c} `).replace(new RegExp(`(?<![A-Za-z\\\\])([${m[2]}${m[3]}])(?=[${m[2]}${m[3]}](?![A-Za-z]))`, 'g'), '$1 ')
   if (!end && /(?<![A-Za-z\\])d\s*(?:[a-z]|\\[a-z]+)/.test(letters) || !bare.test(letters)) return latex

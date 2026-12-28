@@ -10,6 +10,20 @@
 //! （$f$ が続いていて $f'$ に極限があれば、そこで微分でき、$f'$ も続く）。点を全部は求められない式は、決められないと言う。
 //!
 //! `C`・`L` を自分で決めていれば、その名前のまま。テストは `core/tests/view_function_spaces.rs`
+//!
+//! 内積の行 $\langle f,g\rangle=\int\dots$・作用素の行 $(Tf)(x)=\dots$ のある一覧の、関数を元とする計算は [`open`] が開く（テストは `core/tests/function_spaces.rs`）:
+//!
+//! - `sheet`: 引数を書かない関数・番号の付いた関数・射影・作用素の入った式を、定義の行から $x$ の式 1 つに。内積・直交化・射影
+//! - `rows`: 定義・値・等式・$f\perp g$・$f\in V$・最小の距離・$\lVert f\rVert_p$ の行
+//! - `bounds`: 作用素のノルム
+//! - `image`: 写した測度 $f_*\mu$ の密度と点の重み（式のまま）・$f_*\mu(A)=\mu(f^{-1}(A))$ の行
+
+mod bounds;
+pub(super) mod image;
+mod rows;
+mod sheet;
+
+use std::cell::{Cell, RefCell};
 
 use super::{Row, Shaped};
 use crate::textbook::Sheet;
@@ -343,7 +357,177 @@ pub(crate) fn integrable(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> 
     }))
 }
 
+/// 文で答える行
+#[derive(Debug, Clone, Default)]
+struct Said {
+    kind: String,
+    notes: Vec<String>,
+    /// この行が決める名前
+    defines: Option<String>,
+    /// 式の一覧が決まってから調べる等式（両辺と、集合の文字）
+    check: Option<[String; 3]>,
+}
+
+/// 行が使った名前（スライダーと定義）
+type Used = Vec<String>;
+
+thread_local! {
+    static SAID: RefCell<Vec<(String, Said, Used)>> = const { RefCell::new(Vec::new()) };
+    /// 計算した式の文に書き直した行の、注と使った名前
+    static TOLD: RefCell<Vec<(Vec<String>, Used)>> = const { RefCell::new(Vec::new()) };
+    /// 今のスライダーの値で計算した式を、行に入れたか
+    static PUT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 行の式に、スライダーで変わる数を入れたか
+pub(crate) fn numbers_put() -> bool {
+    PUT.with(Cell::get)
+}
+
+/// 関数の式の文
+fn shown(t: &Term) -> String {
+    // 小数にした数は、分数でなく小数で
+    let text = super::operators::function_text(t).replace(")1/", ")·1/");
+    let cs: Vec<char> = text.chars().collect();
+    let (mut out, mut k) = (String::new(), 0);
+    while k < cs.len() {
+        let run = |from: usize| cs[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+        let n = run(k);
+        let m = if n > 0 && cs.get(k + n) == Some(&'/') { run(k + n + 1) } else { 0 };
+        if n > 0 && m >= 9 {
+            let number = |a: usize, b: usize| cs[a..b].iter().collect::<String>().parse::<f64>().unwrap_or(f64::NAN);
+            out.push_str(&crate::equation::format_number(number(k, k + n) / number(k + n + 1, k + n + 1 + m)));
+            k += n + 1 + m;
+        } else {
+            out.extend(&cs[k..k + n.max(1)]);
+            k += n.max(1);
+        }
+    }
+    out
+}
+
+/// 場合分け・絶対値・段差の無い式か（値が一定の区間があれば、どこでも一定）
+fn analytic(t: &Term) -> bool {
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(analytic),
+        Term::Pow(a, b) => analytic(a) && analytic(b),
+        Term::Fn(Func::Sin | Func::Cos | Func::Tan | Func::Exp | Func::Ln | Func::Sqrt | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan, v) => v.iter().all(analytic),
+        _ => false,
+    }
+}
+
+/// 数列・関数の作用素に決めている名前か（行列は、今までの道）
+fn operator(lines: &[String], name: &str) -> bool {
+    let own = super::written(name);
+    lines.iter().any(|l| {
+        let l = l.trim_start();
+        l.strip_prefix(&own).is_some_and(|r| r.trim_start().starts_with("@falling(") || r.trim_start().starts_with('(') && r.contains('=')) || l.strip_prefix('(').and_then(|l| l.strip_prefix(&own)).is_some_and(|r| r.contains(")("))
+    })
+}
+
+/// 式の一覧の行 `src`（改行区切り）と、これから読む行 `rows` の、関数を元とする行を開く。返すのは書き直した `src`（変わらなければ None）
+pub(crate) fn open(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Result<Option<String>, String> {
+    SAID.with(|s| s.borrow_mut().clear());
+    TOLD.with(|s| s.borrow_mut().clear());
+    PUT.with(|p| p.set(false));
+    let worth = |l: &str| l.contains("→L^(2)") || l.contains("@min(") && l.contains("@int(") || l.contains("@dot(") || l.contains("norm(") || l.contains("_(*)") || l.contains("_(∗)");
+    if !src.lines().any(worth) && !rows.iter().any(|r| worth(r)) {
+        return Ok(None);
+    }
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    for r in rows.iter() {
+        if !lines.iter().any(|l| l == r.trim()) {
+            lines.push(r.trim().to_string());
+        }
+    }
+    for r in rows.iter_mut() {
+        if let Some(t) = rows::suprema(r, &|n| operator(&lines, n)) {
+            *r = t;
+        }
+        if let Some(s) = image::identity(r.trim(), &lines, params) {
+            *r = keep(r, s, Vec::new());
+        }
+    }
+    let Some(world) = sheet::World::read(&lines, params) else { return Ok(None) };
+    for r in rows.iter_mut() {
+        let line = r.trim().to_string();
+        let Some((out, used)) = world.fresh().answer(&line)? else { continue };
+        match out {
+            rows::Out::Said(s) => *r = keep(&line, s, used),
+            rows::Out::Text(t, notes) => {
+                PUT.with(|p| p.set(p.get() || used.iter().any(|u| params.contains_key(u))));
+                TOLD.with(|x| x.borrow_mut().push((notes, used)));
+                *r = t;
+            }
+        }
+    }
+    // ほかの行が使う定義 e_2=f_2−… を、x の式に
+    let mut changed = false;
+    let all: Vec<String> = src
+        .lines()
+        .map(|l| match world.fresh().defined(l.trim()) {
+            Some(t) => {
+                changed = true;
+                t
+            }
+            None => l.to_string(),
+        })
+        .collect();
+    Ok(changed.then(|| all.join("\n")))
+}
+
+/// 答えの文を覚えて、行の代わりの印を返す
+fn keep(line: &str, s: Said, used: Used) -> String {
+    let n = line.bytes().chain(s.kind.bytes()).fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let key = format!("@functionspace({})", n % 1_000_000_007);
+    SAID.with(|x| x.borrow_mut().push((key.clone(), s, used)));
+    key
+}
+
+fn used_names(names: &[String], params: &crate::eval::Params) {
+    for n in names {
+        if params.contains_key(n) {
+            crate::expand::note_params(std::slice::from_ref(n));
+        } else {
+            crate::expand::note_used(n);
+        }
+    }
+}
+
+/// 行を読んだ後に、書き直した所で使った名前と注を付ける
+pub(crate) fn explain(params: &crate::eval::Params) {
+    TOLD.with(|t| {
+        for (notes, used) in t.borrow().iter() {
+            notes.iter().for_each(|n| crate::expand::add_note(n));
+            used_names(used, params);
+        }
+    });
+}
+
+fn said_row(source: &str) -> Option<(Said, Used)> {
+    SAID.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| (x.1.clone(), x.2.clone())))
+}
+
+/// 右下の式（答えは行の下に書く）
+pub(crate) fn report(source: &str) -> Option<crate::exact::Report> {
+    said_row(source).map(|_| crate::exact::Report::new(crate::exact::Outcome::NotFound("答えは式の下に書きました".into())))
+}
+
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some((mut s, used)) = said_row(row.source) {
+        if let Some(c) = &s.check {
+            s.kind = image::checked(c, row.params);
+        }
+        used_names(&used, row.params);
+        if let Some(n) = &s.defines {
+            crate::expand::mark_def_line(n, Some(s.kind.clone()));
+        }
+        crate::expand::set_kind(s.kind.clone());
+        let mut out = Scene::new(s.kind.clone());
+        s.notes.iter().for_each(|n| out.note(n.clone()));
+        return Ok(Shaped::Scene(out));
+    }
     if !row.source.contains(['∈', '∉']) || !row.source.contains('C') {
         return Ok(Shaped::No);
     }

@@ -330,6 +330,16 @@ fn open_sums(src: &str, rows: &mut [String], params: &Params) -> Result<Option<S
 
 /// [`open`] の、確率積分の書き方をそろえた後
 fn opened_marks(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 関数を元とする空間の計算: 直交化・射影・作用素のノルム
+    let read = crate::views::function_spaces::open(src, rows, params)?;
+    match read {
+        Some(src) => Ok(Some(opened_operators(&src, rows, params)?.unwrap_or(src))),
+        None => opened_operators(src, rows, params),
+    }
+}
+
+/// [`open`] の、関数の空間の行を開いた後
+fn opened_operators(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 数列・多項式の作用素（文書 37 の LN7）
     let operators = crate::views::operators::open(src, rows, params)?;
     if let Some(src) = operators {
