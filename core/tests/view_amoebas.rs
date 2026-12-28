@@ -166,6 +166,38 @@ fn solutions_over_a_point() {
     assert!(note(&s, "の上の解: ").contains("限りなく多く"));
 }
 
+/// 像を集合として使う: 正しい主張と間違った主張の対・縁の上は決めない
+#[test]
+fn membership() {
+    let kind = |rows: &[&str]| Sheet::new(rows).kind(rows.len() - 1);
+    let a = "A= ⦃( ln abs(z), ln abs(w))∣(z,w)∈ℂ^(2),z+w=1⦄";
+    let b = "B={coamoeba} (z+w-1)";
+    for (rows, want) in [
+        (&[a, "(0,0)∈A"][..], "真"),
+        (&[a, "(2,0)∈A"], "偽"),
+        (&[a, "(2,0)∉A"], "真"),
+        (&[a, "(0,0)∉A"], "偽"),
+        (&[a, "( ln 2, ln 2.9)∈A"], "真"),
+        (&[a, "( ln 2, ln 3.1)∈A"], "偽"),
+        (&["(0,0)∈{amoeba} (z+w=3)"], "偽"),
+        (&["(1,1)∈{amoeba} (z+w=3)"], "真"),
+        (&["(0,0)∈⦃( ln abs(z), ln abs(w))∣(z,w)∈ℂ^(2),z+w=1,abs(z)>=2⦄"], "偽"),
+        (&[b, "(1,-1)∈B"], "真"),
+        (&[b, "(1,1)∈B"], "偽"),
+        // 主値の範囲の外
+        (&[b, "(1,-1+2pi)∈B"], "偽"),
+        // 直線になる像の上の点は、丸めで決められない
+        (&[a, "( ln 2, ln 3)∈A"], "決められません"),
+        (&["(1,2)∈{amoeba} (w=z^(2))"], "決められません"),
+        (&["(1,3)∈{amoeba} (w=z^(2))"], "偽"),
+    ] {
+        let k = kind(rows);
+        assert!(k.contains(want), "{rows:?}: {k}");
+    }
+    let s = Sheet::new(&[a, "(s,0)∈A"]);
+    assert!(s.clone().param("s", 0.5).kind(1).contains("真") && s.param("s", 0.8).kind(1).contains("偽"));
+}
+
 /// 図に出ない解（z = 0・w = 0）
 #[test]
 fn solutions_on_the_axes_are_told() {

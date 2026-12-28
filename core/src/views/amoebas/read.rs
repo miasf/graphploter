@@ -39,6 +39,8 @@ pub(super) struct Reading {
     pub bounds: Vec<String>,
     /// 値を決めた点（$(\ln\lvert z\rvert,\ln\lvert w\rvert)=(0,1)$ の右辺・項の多角形の点）
     pub at: Option<[String; 2]>,
+    /// 点 `at` が像に入るか（∈ なら真・∉ なら偽）を聞く行
+    pub member: Option<bool>,
     /// 読めない理由
     pub wrong: Option<String>,
 }
@@ -420,7 +422,7 @@ impl<'a> Book<'a> {
     fn told(&self, line: &str) -> Option<Reading> {
         let line = squeezed(line);
         let own = line.clone();
-        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, wrong: None };
+        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, member: None, wrong: None };
         // 名前を付けた行 A = …
         let line = match line.split_once('=') {
             Some((n, rest)) if name_of(n).is_some() && (rest.starts_with('⦃') || command(rest).is_some()) => rest.to_string(),
@@ -453,6 +455,9 @@ impl<'a> Book<'a> {
         if !line.starts_with('(') {
             return None;
         }
+        if let Some(r) = self.asked(&line) {
+            return Some(r);
+        }
         // 組 (ln|z|, ln|w|)[ = (a, b)][, 条件…]
         let mut parts = split_at(&line, &[',']);
         let head = parts.remove(0);
@@ -482,6 +487,25 @@ impl<'a> Book<'a> {
             return None;
         }
         Some(r)
+    }
+
+    /// 点が像に入るかを聞く行 $(0,1)\in A$・$(0,1)\notin\{\dots\}$・`(0,1)∈{amoeba}(f)`
+    fn asked(&self, line: &str) -> Option<Reading> {
+        let sides = split_at(line, &['∈', '∉']);
+        let [point, set] = sides.as_slice() else { return None };
+        let at = pair(point)?;
+        if !self.free(&at.join("+"), 0).is_empty() {
+            return None;
+        }
+        let set = match name_of(set) {
+            Some(n) => self.define(&n)?.1,
+            None => set.clone(),
+        };
+        if !set.starts_with(['{', '⦃']) {
+            return None;
+        }
+        let r = self.told(&set).filter(|r| matches!(r.kind, Kind::Log | Kind::Arg))?;
+        Some(Reading { at: Some(at), member: Some(line.contains('∈')), ..r })
     }
 
     /// 項の多角形の引数: `f,(a,b)`・`f,a,b`・`f(a,b)`・足し算の式

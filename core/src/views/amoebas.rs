@@ -43,6 +43,9 @@ thread_local! {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     READ.with(|r| r.borrow_mut().clear());
     let worth = |r: &String| ["amoeba}", "Amoeba}", "{dominant}", "{termpolygon}"].iter().any(|w| r.contains(w)) || r.contains('(') && ["ln", "log", "arg", "Arg"].iter().any(|w| r.contains(w));
+    // 像に名前を付けた集合の所属 (0,1)∈A
+    let named = src.contains('∣') && ["ln", "log", "arg", "Arg"].iter().any(|w| src.contains(w)) || src.contains("moeba}");
+    let worth = |r: &String| worth(r) || named && r.contains(['∈', '∉']) && r.trim_start().starts_with('(');
     if rows.iter().any(worth) {
         let book = Book::new(src, params);
         for row in rows.iter_mut().filter(|r| worth(r)) {
@@ -497,6 +500,10 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
             [0, 1].map(|k| row.settings.number(AT[k], first[k]))
         }
     };
+    let real_limit = 600.0 / e.top.keys().map(|k| k.0.abs().max(k.1.abs())).max().unwrap_or(1).max(1) as f64;
+    if let Some(yes) = r.member {
+        return Ok(member(row, &e, &c, log, &axes, &keep, at, yes, real_limit));
+    }
     let mut out = Scene::new(format!("{what} {plane}: {} = 0 の解の全部を写したもの", sum_text(&e.top, &e.names)));
     if !row.draw {
         return Ok(out);
@@ -504,7 +511,6 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
     let shown = axes.window(row.view);
     let (u, clip, fine, thin);
     let slabs;
-    let real_limit = 600.0 / e.top.keys().map(|k| k.0.abs().max(k.1.abs())).max().unwrap_or(1).max(1) as f64;
     let grain = if row.coarse { 4.0 } else { 1.0 };
     if log {
         u = [shown[0][0].max(-real_limit), shown[0][1].min(real_limit)];
@@ -574,6 +580,49 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
         out.note(format!("左右の端どうし・上下の端どうしは同じ偏角で、つながっています（トーラス）。{}", if empty { "解が無いので、像は空です" } else { "縁の線は、大きさが 0 か ∞ に近づく極限のことがあり、像に入るとは限りません" }));
     }
     Ok(out)
+}
+
+/// 点が像に入るか。縁から丸めの分しか離れていなければ、決めない
+#[allow(clippy::too_many_arguments)]
+fn member(row: &Row, e: &Equation, c: &Curve, log: bool, axes: &Axes, keep: &[Affine], at: [f64; 2], yes: bool, limit: f64) -> Scene {
+    const NEAR: f64 = 1e-8;
+    let own = axes.back(at);
+    let sides: Vec<f64> = keep.iter().map(|h| (h[0] + h[1] * own[0] + h[2] * own[1]) / h[1].hypot(h[2]).max(1e-300)).collect();
+    // 偏角は (−π, π] の値だけ
+    let turned = !log && own.iter().any(|v| *v <= -PI - NEAR || *v > PI + NEAR);
+    let lines = c.upright();
+    let on_line = |tol: f64| lines.iter().any(|z| ((if log { z.0.hypot(z.1).ln() } else { z.1.atan2(z.0) }) - own[0]).abs() <= tol);
+    // 縁からの距離（中が正）
+    let depth = |s: &Span| [0.0, 2.0 * PI, -2.0 * PI].iter().take(if log { 1 } else { 3 }).map(|h| (own[1] + h - s[0]).min(s[1] - own[1] - h)).fold(f64::NEG_INFINITY, f64::max);
+    let found = if turned || sides.iter().any(|v| *v < -NEAR) || c.terms.len() < 2 {
+        Some(false)
+    } else if own.iter().any(|v| !v.is_finite() || log && v.abs() > limit) || e.under.len() > 1 {
+        None
+    } else {
+        let spans = if log { c.column(own[0]) } else { c.fan(own[0]) };
+        let best = spans.iter().map(depth).fold(f64::NEG_INFINITY, f64::max);
+        // 偏角の列は、1 本の半直線の上の弧なので、全部が像に入る点（端を除く）
+        if sides.iter().any(|v| *v < NEAR) {
+            (best < -NEAR && !on_line(NEAR)).then_some(false)
+        } else if best > NEAR {
+            Some(true)
+        } else if best < -NEAR && !on_line(NEAR) {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let kind = match found {
+        None => "数値では決められません（像の縁の上か、縁に近すぎる点です）",
+        Some(v) if v == yes => "成り立つ（真）",
+        Some(_) => "成り立たない（偽）",
+    };
+    let mut out = Scene::new(kind);
+    if row.draw {
+        out.point(Layer::new(Role::Main, &[row.place(&[at[0], at[1], 0.0])]));
+        out.note(over_text(e, c, log, at, own, !sides.iter().any(|v| *v < -NEAR), limit));
+    }
+    out
 }
 
 /// 点の上の解の文（いつも 1 行）
